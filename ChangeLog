@@ -55,6 +55,12 @@
       link. The generated directory of such schemas gains these files.
     * Tests: tests/tests-randomized builds on Windows (no <sysexits.h>
       there; the random test driver uses _mkdir()).
+    * C runtime: on Windows asn_GT2time(), asn_UT2time() and
+      asn_time2GT() work for dates before 1970 and after 3000: the UTC
+      conversions (values with Z or an offset, canonical encoding) use
+      calendar arithmetic instead of _mkgmtime() and gmtime_s(), which
+      refuse negative time_t; local time outside 1970..3000 uses the zone's
+      standard offset. Nothing changes on other platforms.
 
 0.9.29-go.22:
     * C runtime (BER): an EXPLICIT tag around an ANY ([1] EXPLICIT ANY as

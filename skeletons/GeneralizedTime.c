@@ -30,21 +30,114 @@
 /*
  * The Windows C runtime (MSVC, mingw-w64) has thread-safe localtime_s() and
  * gmtime_s(), and _mkgmtime() in place of timegm(). Note that its
- * mktime() and _mkgmtime() do not handle dates before 1970-01-01.
+ * mktime(), localtime_s(), gmtime_s() and _mkgmtime() do not handle dates
+ * before 1970-01-01. The UTC conversions (timegm() and gmtime_r()) are
+ * therefore done here by calendar arithmetic, which works for any date.
+ * Local time conversions go through the C runtime; where it refuses a date
+ * before 1970 (or after 3000), the time zone's standard (non-DST) offset is
+ * applied.
  */
-#ifndef	_POSIX_THREAD_SAFE_FUNCTIONS	/* else mingw-w64 time.h has them */
-static struct tm *localtime_r(const time_t *tloc, struct tm *result) {
-	return localtime_s(result, tloc) ? 0 : result;
-}
-
-static struct tm *gmtime_r(const time_t *tloc, struct tm *result) {
-	return gmtime_s(result, tloc) ? 0 : result;
-}
-#endif	/* _POSIX_THREAD_SAFE_FUNCTIONS */
-
 #define	tzset()	_tzset()
 #define	putenv(c)	_putenv(c)
-#define	timegm(tm)	_mkgmtime(tm)
+
+/* Days since 1970-01-01 of a proleptic Gregorian date (month is 1..12). */
+static long long asn_days_from_civil(long long y, int m, int d) {
+	long long era, yoe, doy, doe;
+	y -= m <= 2;
+	era = (y >= 0 ? y : y - 399) / 400;
+	yoe = y - era * 400;
+	doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return era * 146097 + doe - 719468;
+}
+
+/* Inverse of the above. */
+static void asn_civil_from_days(long long z, long long *y, int *m, int *d) {
+	long long era, doe, yoe, doy, mp;
+	z += 719468;
+	era = (z >= 0 ? z : z - 146096) / 146097;
+	doe = z - era * 146097;
+	yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+	doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+	mp = (5 * doy + 2) / 153;
+	*d = (int)(doy - (153 * mp + 2) / 5 + 1);
+	*m = (int)(mp < 10 ? mp + 3 : mp - 9);
+	*y = yoe + era * 400 + (*m <= 2);
+}
+
+/* gmtime_r() for any time_t, including negative values. */
+static struct tm *asn_win_gmtime_r(const time_t *tloc, struct tm *r) {
+	long long t = (long long)*tloc;
+	long long days = t / 86400, y;
+	long long secs = t % 86400;
+	int m, d;
+
+	if(secs < 0) { secs += 86400; days--; }
+	asn_civil_from_days(days, &y, &m, &d);
+	if(y - 1900 < INT_MIN || y - 1900 > INT_MAX) return 0;
+	r->tm_year = (int)(y - 1900);
+	r->tm_mon = m - 1;
+	r->tm_mday = d;
+	r->tm_hour = (int)(secs / 3600);
+	r->tm_min = (int)(secs % 3600 / 60);
+	r->tm_sec = (int)(secs % 60);
+	r->tm_wday = (int)((days % 7 + 11) % 7);	/* 1970-01-01 is Thursday */
+	r->tm_yday = (int)(days - asn_days_from_civil(y, 1, 1));
+	r->tm_isdst = 0;
+	return r;
+}
+
+/* timegm() for any date; normalizes *tm like timegm() does. */
+static time_t asn_win_timegm(struct tm *tm) {
+	long long y = (long long)tm->tm_year + 1900;
+	long long mon = tm->tm_mon;
+	long long t;
+	time_t ret;
+
+	y += mon / 12;
+	mon %= 12;
+	if(mon < 0) { mon += 12; y--; }
+	t = asn_days_from_civil(y, (int)mon + 1, 1) + (tm->tm_mday - 1);
+	t = t * 86400 + tm->tm_hour * 3600LL + tm->tm_min * 60LL + tm->tm_sec;
+	ret = (time_t)t;
+	if((long long)ret != t) return (time_t)-1;
+	if(!asn_win_gmtime_r(&ret, tm)) return (time_t)-1;
+	return ret;
+}
+
+/* localtime_r(): the C runtime's, or standard time for dates before 1970. */
+static struct tm *asn_win_localtime_r(const time_t *tloc, struct tm *r) {
+	time_t t;
+	int saved_errno = errno;
+	if(localtime_s(r, tloc) == 0) return r;
+	errno = saved_errno;
+	_tzset();
+	t = *tloc - (time_t)_timezone;
+	return asn_win_gmtime_r(&t, r);
+}
+
+/* mktime(): the C runtime's, or standard time for dates before 1970. */
+static time_t asn_win_mktime(struct tm *tm) {
+	struct tm c = *tm;
+	int saved_errno = errno;
+	time_t t = mktime(tm);
+	if(t != (time_t)-1) return t;
+	errno = saved_errno;
+	t = asn_win_timegm(&c);
+	if(t == (time_t)-1) return t;
+	_tzset();
+	t += (time_t)_timezone;
+	if(!asn_win_localtime_r(&t, tm)) return (time_t)-1;
+	return t;
+}
+
+#undef	gmtime_r
+#undef	localtime_r
+#undef	mktime
+#define	gmtime_r(t, r)	asn_win_gmtime_r((t), (r))
+#define	localtime_r(t, r)	asn_win_localtime_r((t), (r))
+#define	mktime(tm)	asn_win_mktime(tm)
+#define	timegm(tm)	asn_win_timegm(tm)
 
 #endif	/* _WIN32 */
 
@@ -78,7 +171,7 @@ static struct tm *gmtime_r(const time_t *tloc, struct tm *result) {
 #endif	/* HAVE_TM_GMTOFF */
 
 #if	defined(_WIN32)
-/* timegm() is _mkgmtime(), see above */
+/* timegm() is asn_win_timegm(), see above */
 #else
 #if	(defined(_EMULATE_TIMEGM) || !defined(HAVE_TM_GMTOFF))
 #warning "PLEASE STOP AND READ!"

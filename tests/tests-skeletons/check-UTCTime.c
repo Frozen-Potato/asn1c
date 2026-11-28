@@ -65,6 +65,13 @@ main(int ac, char **av) {
 	check("040125093007+00", 1075023007, 0);
 	check("040125093007-0800", 1075051807, 0);
 
+	/* UTCTime years 60..69 are 1960..1969, before the Unix epoch */
+	check("600101000000Z", -315619200, 0);
+	check("600101010000+0100", -315619200, 0);
+	check("691231235958Z", -2, 0);
+	check("691231235959Z", -1, 0);	/* time_t of -1 is an error */
+	check("700101000000Z", 0, 0);
+
 	if(ac > 1) {
 		/* These will be valid only inside PST time zone */
 		check("040125093007", 1075051807, 0);
