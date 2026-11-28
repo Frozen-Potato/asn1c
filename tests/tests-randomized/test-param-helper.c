@@ -7,7 +7,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef	_WIN32
+#define	EX_USAGE	64	/* no <sysexits.h> on Windows */
+#else
 #include <sysexits.h>
+#endif
 
 static void
 usage(const char *progname) {

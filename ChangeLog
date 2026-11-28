@@ -53,6 +53,8 @@
       copied: BIT_STRING.c and OCTET_STRING.c, which are always copied,
       refer to them. Schemas that use neither type directly failed to
       link. The generated directory of such schemas gains these files.
+    * Tests: tests/tests-randomized builds on Windows (no <sysexits.h>
+      there; the random test driver uses _mkdir()).
 
 0.9.29-go.22:
     * C runtime (BER): an EXPLICIT tag around an ANY ([1] EXPLICIT ANY as

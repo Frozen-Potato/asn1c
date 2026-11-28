@@ -5,7 +5,16 @@
 #include <errno.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#ifdef	_WIN32
+#include <direct.h>
+#define	mkdir(path, mode)	_mkdir(path)
+/* no <sysexits.h> on Windows */
+#define	EX_DATAERR	65
+#define	EX_UNAVAILABLE	69
+#define	EX_SOFTWARE	70
+#else
 #include <sysexits.h>
+#endif
 
 #ifdef ASN1_TEXT
 #define STRINGIFY(x)    #x
