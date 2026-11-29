@@ -967,9 +967,10 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				          value, ct->lower_bound);
 			}
 			return rval;
-		} else {
+		} else if(!(ct->flags & APC_SEMI_CONSTRAINED)) {
 			ASN__DECODE_FAILED;
 		}
+		/* Semi-constrained (X.691 #12.2.3): length and octets below */
 	} else {
 		ASN_DEBUG("Decoding unconstrained integer %s", td->name);
 	}
