@@ -1,3 +1,9 @@
+0.9.29-go.24 (unreleased):
+    * Go backend: asn1c -Fgo= no longer prints the "asn1cgo: census:"
+      lines (OPTIONAL members with extra marker bits) to stderr on every
+      run. The report is now printed only when ASN1CGO_DUMP_CENSUS is set
+      to a non-empty value. Generated output is unchanged.
+
 0.9.29-go.23:
     * Go backend: Windows is now refused cleanly. Windows is LLP64 (C long
       is 32 bits) and the generated glue and the runtime assume 64-bit long,

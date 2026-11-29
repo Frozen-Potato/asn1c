@@ -574,6 +574,7 @@ hand-written imports of `…/asn1cgo-rt/rt` to
 | `ASN1CGO_DUMP_NAMES` | Write the identifier name rows (module, kind, C id, Go name) to the named file. |
 | `ASN1CGO_DUMP_COVERAGE` | Write the per-kind construct coverage tally to the named file. |
 | `ASN1CGO_DUMP_CHOICE_ALTS` | Print the running maximum CHOICE alternative / extension-index counts. |
+| `ASN1CGO_DUMP_CENSUS` | Print to stderr the OPTIONAL members whose marker carries bits beyond the plain OPTIONAL flag, plus a count. Silent when unset. |
 | `ASN1CGO_FLATDBG` | Trace the layout engine (debugging). |
 
 ## Platform and limits

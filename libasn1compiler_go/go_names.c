@@ -718,10 +718,12 @@ done:
         }
         /* Census: every OPTIONAL member whose marker carries
          * bits beyond EM_OPTIONAL (the nested-mask star-loss shape the
-         * containment test must still star). Report to stderr ALWAYS (the
-         * answer to "how many across the specs" must not depend on a dump
-         * env), one line per member + a count. Purely informational. */
-        {
+         * containment test must still star). Purely informational: printed to
+         * stderr (one line per member + a count) only when
+         * ASN1CGO_DUMP_CENSUS is set and non-empty, like the other
+         * ASN1CGO_DUMP_* reports; silent otherwise. */
+        const char *census_env = getenv("ASN1CGO_DUMP_CENSUS");
+        if(census_env && *census_env) {
             int census = 0;
             for(int j = 0; j < bag.n_rows; j++) {
                 struct name_row *r = &bag.rows[j];
