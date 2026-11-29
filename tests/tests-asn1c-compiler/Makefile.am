@@ -4,5 +4,6 @@ dist_check_SCRIPTS += check-oer-width.sh
 TESTS_ENVIRONMENT= top_srcdir=${top_srcdir} top_builddir=${top_builddir}
 TESTS = $(dist_check_SCRIPTS)
 CLEANFILES = .check-parsing.*.tmp
+dist_check_SCRIPTS += check-int64-literals.sh
 
 EXTRA_DIST = README $(srcdir)/*asn1*

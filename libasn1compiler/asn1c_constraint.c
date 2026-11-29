@@ -535,6 +535,9 @@ static void
 abuf_oint(abuf *ab, asn1c_integer_t v) {
     if(v == (-2147483647L - 1)) {
         abuf_printf(ab, "(-2147483647L - 1)");
+    } else if(v == (asn1c_integer_t)(-9223372036854775807LL - 1)) {
+        /* A bare -9223372036854775808 is an unsigned constant in C. */
+        abuf_printf(ab, "(-9223372036854775807L - 1)");
     } else {
         abuf_printf(ab, "%s", asn1p_itoa(v));
     }
