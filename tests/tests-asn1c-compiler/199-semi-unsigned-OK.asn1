@@ -1,0 +1,18 @@
+-- OK: Everything is fine
+-- A semi-constrained INTEGER (0..MAX) is an unsigned long in C. Its PER
+-- encoding is the minimum number of octets of the non-negative value
+-- (X.691 #12.2.3), its DER encoding has a sign octet where the top bit is set.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .199
+
+ModuleSemiUnsigned
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 199 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	T ::= INTEGER (0..MAX)
+
+END

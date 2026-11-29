@@ -818,7 +818,16 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 		ASN__ENCODE_FAILED;
 	}
 
-	for(buf = st->buf, end = st->buf + st->size; buf < end;) {
+	buf = st->buf;
+	end = st->buf + st->size;
+	if(ct && (ct->flags & APC_SEMI_CONSTRAINED)) {
+		/*
+		 * X.691 #12.2.3: (value - lb) is a non-negative-binary-integer
+		 * in the minimum number of octets; drop the sign octet(s).
+		 */
+		while(end - buf > 1 && buf[0] == 0) buf++;
+	}
+	for(; buf < end;) {
         int need_eom = 0;
         ssize_t mayEncode = uper_put_length(po, end - buf, &need_eom);
         if(mayEncode < 0)
@@ -1117,7 +1126,13 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 		ASN__ENCODE_FAILED;
 	}
 
-	for(buf = st->buf, end = st->buf + st->size; buf < end;) {
+	buf = st->buf;
+	end = st->buf + st->size;
+	if(ct && (ct->flags & APC_SEMI_CONSTRAINED)) {
+		/* X.691 #12.2.3: minimum number of octets, see the UPER encoder */
+		while(end - buf > 1 && buf[0] == 0) buf++;
+	}
+	for(; buf < end;) {
 		ssize_t mayEncode = aper_put_length(po, -1, end - buf);
 		if(mayEncode < 0)
 			ASN__ENCODE_FAILED;
