@@ -1,3 +1,50 @@
+0.9.29-go.25 (unreleased):
+    * OER: the encoded width of a constrained INTEGER whose upper bound
+      is above 2^64-1 (lower bound >= 0) was computed from a truncated
+      bound, so values were written in a fixed 4-octet field that cannot
+      hold them. Such types now use the length-prefixed form (`01 05` for
+      5). WIRE CHANGE for those types only; (0..2^64-1) and smaller ranges
+      are unchanged. (clang rejects such bounds in the generated C, so this
+      only concerns gcc builds.)
+    * UPER/APER: INTEGER (0..2^64-1) and similar ranges with a lower bound
+      >= 0 and an upper bound in 2^63..2^64-1 failed to encode and decode
+      for every value, and the value check rejected values >= 2^63. The
+      generated type is now `unsigned long`, and encoding, decoding and
+      the value check work for the whole range (UPER: 64 bits; APER:
+      3-bit length plus octets), in C and in Go. Bytes that used to be
+      valid are unchanged. Go: Encode of such a type now succeeds instead
+      of returning an error.
+    * C runtime: asn_ulong2INTEGER() turned values >= 2^63 into negative
+      INTEGERs (ULONG_MAX became -1). It now produces the non-negative
+      value. This changes the encoding of unsigned native values >= 2^63
+      (for example INTEGER (0..MAX) mapped to unsigned long) in OER, where
+      encoding used to fail, and in UPER/APER. WIRE CHANGE.
+    * Value checks in generated C no longer contain the bare literal
+      -9223372036854775808. Its magnitude does not fit a signed 64-bit
+      constant, so with clang `value >= -9223372036854775808` was false
+      for every non-negative value, and types with that lower bound
+      rejected valid values. The generated text is now
+      (-9223372036854775807L - 1). No change in behaviour with gcc.
+    * C runtime: APER encoding and decoding of INTEGER with a constrained
+      range no longer rely on signed overflow (reported by UBSan).
+      Encoded bytes are unchanged.
+    * UPER/APER: semi-constrained INTEGER (lower bound, no upper bound,
+      such as INTEGER (0..MAX)) held in an unsigned native is now encoded
+      with the minimum number of octets, as X.691 requires: 128 is
+      `01 80`, not `02 00 80`. DER (and BER) of unsigned natives >= 2^63
+      now carries the sign octet (`02 09 00 80 ...`); before, the value
+      was written as a negative INTEGER. WIRE CHANGE for existing users of
+      such types: encoded bytes differ from go.24 for values 128..255,
+      32768..65535 and so on in UPER/APER, and for values >= 2^63 in DER.
+      The UPER and APER decoders accept both the old and the new form.
+    * APER: decoding a semi-constrained INTEGER (such as INTEGER (0..MAX))
+      always failed. It now reads the length and octets as X.691 requires,
+      as UPER already did. Encoded bytes are unchanged.
+    * UPGRADING: regenerate; the C runtime (INTEGER.c, NativeInteger.c)
+      and its copy in the Go runtime module changed. If you compare
+      encoded bytes against stored files, expect the differences listed
+      above.
+
 0.9.29-go.24:
     * Go backend: asn1c -Fgo= no longer prints the "asn1cgo: census:"
       lines (OPTIONAL members with extra marker bits) to stderr on every
