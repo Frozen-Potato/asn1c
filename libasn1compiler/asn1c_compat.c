@@ -5,7 +5,7 @@
 #include <sys/file.h>	/* flock(2) */
 #else
 #include <dirent.h>	/* mingw-w64 */
-#include <windows.h>	/* CreateMutex */
+#include <windows.h>	/* LockFileEx */
 #endif
 #include <asn1_portable.h>	/* Windows stand-ins: mkstemp, rename, ... */
 
@@ -305,47 +305,60 @@ int
 asn1c_outdir_lock(const char *destdir) {
 #ifdef	_WIN32
 	/*
-	 * A directory cannot be locked here: take a named mutex that stands
-	 * for it (its canonical path, lower-cased), no lock file in -D. It is
-	 * released when the process ends, even if killed.
+	 * A directory cannot be locked here, so lock a small hidden file in it
+	 * (LockFileEx, byte 0, exclusive). A file in -D is the same object for
+	 * every process that can write -D: unlike a named mutex ("Local\" is
+	 * per logon session, "Global\" is per machine, per container and open
+	 * to any local user) it excludes runs of other users, services and
+	 * scheduled tasks, and it does not depend on how the path is spelled.
+	 * The lock is dropped when the process ends, even if killed. The file
+	 * is left in place (empty; the existence of the file means nothing).
 	 */
 	const char *dir = destdir && *destdir ? destdir : ".";
-	char *canon = asn1c_canonical_path(dir);
-	char name[64];
-	unsigned long long h = 14695981039346656037ULL;
-	const char *c;
-	HANDLE mx;
-	DWORD w;
+	size_t n = strlen(dir);
+	char *lk = malloc(n + 32);
+	HANDLE h;
+	OVERLAPPED ov;
+	DWORD err = 0;
 
-	if(!canon) {
-		fprintf(stderr, "asn1c: cannot open %s: %s\n", dir,
-				strerror(errno));
+	if(!lk) {
+		fprintf(stderr, "asn1c: out of memory\n");
 		return -1;
 	}
-	for(c = canon; *c; c++) {
-		h ^= (unsigned char)((*c >= 'A' && *c <= 'Z') ? *c + 32 : *c);
-		h *= 1099511628211ULL;
-	}
-	free(canon);
-	snprintf(name, sizeof(name), "Local\\asn1c-outdir-%016llx", h);
-	mx = CreateMutexA(NULL, FALSE, name);
-	if(!mx) {
-		fprintf(stderr, "asn1c: cannot lock %s: error %lu\n", dir,
+	snprintf(lk, n + 32, "%s%s.asn1c-outdir.lock", dir,
+			 (dir[n - 1] == '/' || dir[n - 1] == '\\') ? "" : "/");
+	/* not inheritable, no FILE_SHARE_DELETE: nobody removes it under us */
+	h = CreateFileA(lk, GENERIC_READ | GENERIC_WRITE,
+					FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
+					FILE_ATTRIBUTE_HIDDEN, NULL);
+	if(h == INVALID_HANDLE_VALUE) {
+		fprintf(stderr, "asn1c: cannot open %s: error %lu\n", lk,
 				(unsigned long)GetLastError());
+		free(lk);
 		return -1;
 	}
-	w = WaitForSingleObject(mx, 0);
-	if(w == WAIT_TIMEOUT) {
-		fprintf(stderr, "asn1c: waiting for another asn1c run that "
-				"writes %s\n", dir);
-		w = WaitForSingleObject(mx, INFINITE);
+	memset(&ov, 0, sizeof(ov));
+	if(!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+				   0, 1, 0, &ov)) {
+		err = GetLastError();
+		if(err == ERROR_LOCK_VIOLATION) {
+			fprintf(stderr, "asn1c: waiting for another asn1c run that "
+					"writes %s\n", dir);
+			memset(&ov, 0, sizeof(ov));
+			if(LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &ov))
+				err = 0;
+			else
+				err = GetLastError();
+		}
 	}
-	if(w != WAIT_OBJECT_0 && w != WAIT_ABANDONED) {
-		fprintf(stderr, "asn1c: cannot lock %s: error %lu\n", dir,
-				(unsigned long)GetLastError());
-		CloseHandle(mx);
+	if(err) {
+		fprintf(stderr, "asn1c: cannot lock %s: error %lu\n", lk,
+				(unsigned long)err);
+		CloseHandle(h);
+		free(lk);
 		return -1;
 	}
+	free(lk);
 	return 0;	/* the handle stays open: the lock lasts until exit */
 #else
 	/* flock(2) on the directory itself: no lock file in -D. */

@@ -3,6 +3,14 @@
       lines (OPTIONAL members with extra marker bits) to stderr on every
       run. The report is now printed only when ASN1CGO_DUMP_CENSUS is set
       to a non-empty value. Generated output is unchanged.
+    * asn1c on Windows: the lock that makes asn1c -Fgo runs on the same -D
+      take turns is now a lock on the hidden file .asn1c-outdir.lock in -D
+      (LockFileEx; the file is created if absent and left in place, empty).
+      It was a named mutex in the per-logon-session namespace, so a run
+      from a service, a scheduled task or another user's session did not
+      exclude an interactive run on the same -D. The lock is dropped when
+      the run ends, even if it is killed. Linux and other POSIX systems are
+      unchanged (flock on -D itself, no file).
 
 0.9.29-go.23:
     * Go backend: Windows is now refused cleanly. Windows is LLP64 (C long

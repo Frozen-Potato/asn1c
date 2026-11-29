@@ -100,10 +100,13 @@ refuses to write to that `-D` (`backup files of a run that was killed`).
 lock on the `-D` directory itself (no lock file is created) from before the
 C pass until it exits, so runs that write the same `-D` at the same time
 take turns (asn1c prints `waiting for another asn1c run`) and each leaves a
-consistent C and Go generation. A `-D` that is `<dir>` or inside it is refused
-before the C pass: `<dir>` is replaced as a whole, so the C output would be
-lost. `<dir>` inside `-D` (for example `-D . -Fgo=go`) is fine. Paths are
-compared after resolving symbolic links. The lock is advisory (`flock`) and
+consistent C and Go generation. On Windows, where a directory cannot be
+locked, the lock is on the empty hidden file `.asn1c-outdir.lock` in `-D`;
+the file stays there and can be ignored (or listed in `.gitignore`). A `-D`
+that is `<dir>` or inside it is refused before the C pass: `<dir>` is
+replaced as a whole, so the C output would be lost. `<dir>` inside `-D`
+(for example `-D . -Fgo=go`) is fine. Paths are compared after resolving
+symbolic links. The lock is advisory (`flock`, `LockFileEx` on Windows) and
 may not work on some network file systems.
 
 Without `-Fgo`, asn1c writes `-D` as upstream asn1c does.
