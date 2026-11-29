@@ -1,4 +1,4 @@
-0.9.29-go.23 (unreleased):
+0.9.29-go.23:
     * Go backend: Windows is now refused cleanly. Windows is LLP64 (C long
       is 32 bits) and the generated glue and the runtime assume 64-bit long,
       so values wider than 32 bits were silently read back wrong. Generated
@@ -10,8 +10,6 @@
       and the extra file.
     * Tests: run-e2e.sh, run-feature-matrix.sh and run-rt-fetch.sh skip
       (exit 77) when GOOS is windows.
-    * UPGRADING: nothing to change on Linux. Regenerate to get the new
-      build line; Windows users of the Go backend run it under WSL2.
     * C runtime: builds and runs with mingw-w64 on Windows x86-64 (msvcrt
       and UCRT): C99 printf family, <inttypes.h>, thread-safe time
       conversion without setenv, a random() replacement, binary stdin and
@@ -61,6 +59,16 @@
       calendar arithmetic instead of _mkgmtime() and gmtime_s(), which
       refuse negative time_t; local time outside 1970..3000 uses the zone's
       standard offset. Nothing changes on other platforms.
+    * Go backend: generated go.mod files now require rt v0.4.12; run
+      `go mod tidy` once after regenerating. Same module path, no change
+      of the Go API. The runtime module gains unsupported_windows.go and
+      the new build line; its C files are kept in step with the skeletons.
+    * UPGRADING: nothing to change for existing code on Linux. Go users
+      regenerate (new build line, one more file per package) and run
+      `go mod tidy`; on Windows use the Go backend under WSL2. C users copy
+      the skeleton files of this version; the generated directory may gain
+      runtime files (BIT_STRING_oer.c etc.) and the .c files of types with
+      constants wider than 32 bits start with a LONG_MAX guard.
 
 0.9.29-go.22:
     * C runtime (BER): an EXPLICIT tag around an ANY ([1] EXPLICIT ANY as
