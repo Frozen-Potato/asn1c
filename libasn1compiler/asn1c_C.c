@@ -2126,11 +2126,17 @@ emit_single_member_OER_constraint_value(arg_t *arg, asn1cnst_range_t *range) {
                 width = 1;
             } else if(ub <= 65535) {
                 width = 2;
-            } else if((unsigned long long)ub <= 4294967295UL) {
+            } else if(ub <= (asn1c_integer_t)4294967295UL) {
                 width = 4;
-            } else if((unsigned long long)ub <= 18446744073709551615ULL) {
+#ifdef HAVE_128_BIT_INT
+            } else if(ub <= (asn1c_integer_t)18446744073709551615ULL) {
                 width = 8;
+            }   /* else: wider than 64 bits, variable length (width 0) */
+#else
+            } else {
+                width = 8;  /* ub never exceeds INT64_MAX here */
             }
+#endif
             positive = 1;
         } else {
             positive = 0;
