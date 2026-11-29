@@ -1,5 +1,7 @@
 #include <stdio.h>
 #include <assert.h>
+#include <limits.h>
+#include <string.h>
 
 #include <asn_application.h>
 #include <INTEGER.h>
@@ -218,6 +220,34 @@ main() {
 	UCHECK(buf14, 0x800000, 0);
 	UCHECK(buf15, 0x80000000UL, 0);
 	UCHECK(buf16, 0xffff0000UL, 0);
+
+#ifdef  TEST_64BIT
+	if(sizeof(long) == 8) {
+		/* asn_ulong2INTEGER() must not go through a signed intmax_t */
+		uint8_t buf17[] = { 0, 0x80, 0, 0, 0, 0, 0, 0, 0 };
+		uint8_t buf18[] = { 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+		INTEGER_t big;
+		unsigned long u = 0;
+		long l = 0;
+
+		UCHECK(buf17, 0x8000000000000000UL, 0);
+		UCHECK(buf18, 0xffffffffffffffffUL, 0);
+
+		big.buf = 0;
+		big.size = 0;
+		assert(asn_ulong2INTEGER(&big, ULONG_MAX) == 0);
+		assert(big.size == sizeof(buf18));
+		assert(memcmp(big.buf, buf18, sizeof(buf18)) == 0);
+		assert(asn_INTEGER2ulong(&big, &u) == 0 && u == ULONG_MAX);
+		assert(asn_INTEGER2long(&big, &l) == -1);	/* does not fit */
+		ASN_STRUCT_RESET(asn_DEF_INTEGER, &big);
+
+		assert(asn_ulong2INTEGER(&big, (unsigned long)LONG_MAX + 1) == 0);
+		assert(big.size == sizeof(buf17));
+		assert(memcmp(big.buf, buf17, sizeof(buf17)) == 0);
+		ASN_STRUCT_RESET(asn_DEF_INTEGER, &big);
+	}
+#endif
 
 	CHECK_XER(-1, "", 0);
 	CHECK_XER(-1, "<INTEGER></INTEGER>", 0);
