@@ -1,4 +1,4 @@
-0.9.29-go.24 (unreleased):
+0.9.29-go.24:
     * Go backend: asn1c -Fgo= no longer prints the "asn1cgo: census:"
       lines (OPTIONAL members with extra marker bits) to stderr on every
       run. The report is now printed only when ASN1CGO_DUMP_CENSUS is set
@@ -11,6 +11,11 @@
       exclude an interactive run on the same -D. The lock is dropped when
       the run ends, even if it is killed. Linux and other POSIX systems are
       unchanged (flock on -D itself, no file).
+    * UPGRADING: nothing to regenerate; generated C and Go are unchanged
+      apart from the version banner, and generated go.mod files still
+      require rt v0.4.12.
+      On Windows, -Fgo runs leave an empty .asn1c-outdir.lock in -D: list
+      it in .gitignore if -D is under version control.
 
 0.9.29-go.23:
     * Go backend: Windows is now refused cleanly. Windows is LLP64 (C long
