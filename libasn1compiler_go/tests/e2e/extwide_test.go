@@ -13,9 +13,6 @@ package e2e
 import (
 	"bytes"
 	"math"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"testing"
 
 	ew "asn1cgo.test/go/extwide"
@@ -228,37 +225,46 @@ func equalExt(a, b *ew.ExtNew) bool {
 	return a.A == b.A && a.B == nil && b.B == nil && a.C == nil && b.C == nil
 }
 
-// The full uint64 range: the converted values are right (the generated C
-// compiles and the INTEGER_t <-> uint64 conversion is what the cases above
-// exercise), but the C runtime's PER codec stores constraint bounds in a long
-// and cannot encode a present value of INTEGER (0..2^64-1) -- the C
-// converter fails on exactly the same values. Go must fail where the converter
-// fails, with an error and not a crash or a wrong encoding.
+// The full uint64 range: INTEGER (0..2^64-1) encodes in every value. The C
+// converter's XER input cannot be used to build the reference for values
+// >= 2^63 (its XER decoder models INTEGER on a signed 64-bit), so the C
+// codec is checked on the Go bytes instead: converter APER -> APER must give
+// them back unchanged, and the Go decode must give the value back.
 func TestU64RangeMatchesC(t *testing.T) {
 	bin := converter(t)
-	cFails := func(pdu, xer string) bool {
-		f := filepath.Join(t.TempDir(), "in")
-		if err := os.WriteFile(f, []byte(xer), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return exec.Command(bin, "-p", pdu, "-ixer", "-oaper", f).Run() != nil
-	}
-	for _, v := range []uint64{0, 5, 1 << 63, math.MaxUint64} {
+	for _, v := range []uint64{0, 5, 1 << 63, 1<<63 + 5, math.MaxUint64} {
 		b := utoa(v)
-		_, err := (&ew.U64Mem{A: v}).Encode()
-		if (err != nil) != cFails("U64Mem", "<U64Mem><a>"+b+"</a></U64Mem>") {
-			t.Errorf("U64Mem %s: Go err=%v, C failure=%v", b, err, cFails("U64Mem", "<U64Mem><a>"+b+"</a></U64Mem>"))
-		}
 		vv := v
-		_, err = (&ew.U64Opt{A: true, B: &vv}).Encode()
-		x := "<U64Opt><a><true/></a><b>" + b + "</b></U64Opt>"
-		if (err != nil) != cFails("U64Opt", x) {
-			t.Errorf("U64Opt b=%s: Go err=%v, C failure=%v", b, err, cFails("U64Opt", x))
+		check := func(name, pdu string, aper []byte, err error) {
+			t.Helper()
+			if err != nil {
+				t.Errorf("%s %s: encode: %v", name, b, err)
+				return
+			}
+			if re := convPDU(t, bin, pdu, aper, "-iaper", "-oaper"); !bytes.Equal(re, aper) {
+				t.Errorf("%s %s: C APER round trip % x, Go % x", name, b, re, aper)
+			}
 		}
-		_, err = (&ew.U64Alt{Present: ew.U64AltPrA, A: &vv}).Encode()
-		x = "<U64Alt><a>" + b + "</a></U64Alt>"
-		if (err != nil) != cFails("U64Alt", x) {
-			t.Errorf("U64Alt a=%s: Go err=%v, C failure=%v", b, err, cFails("U64Alt", x))
+		aper, err := (&ew.U64Mem{A: v}).Encode()
+		check("U64Mem", "U64Mem", aper, err)
+		if err == nil {
+			if d, err := ew.DecodeU64Mem(aper); err != nil || d.A != v {
+				t.Errorf("U64Mem %s: decode: %+v, %v", b, d, err)
+			}
+		}
+		aper, err = (&ew.U64Opt{A: true, B: &vv}).Encode()
+		check("U64Opt", "U64Opt", aper, err)
+		if err == nil {
+			if d, err := ew.DecodeU64Opt(aper); err != nil || d.B == nil || *d.B != v {
+				t.Errorf("U64Opt %s: decode: %+v, %v", b, d, err)
+			}
+		}
+		aper, err = (&ew.U64Alt{Present: ew.U64AltPrA, A: &vv}).Encode()
+		check("U64Alt", "U64Alt", aper, err)
+		if err == nil {
+			if d, err := ew.DecodeU64Alt(aper); err != nil || d.A == nil || *d.A != v {
+				t.Errorf("U64Alt %s: decode: %+v, %v", b, d, err)
+			}
 		}
 	}
 }

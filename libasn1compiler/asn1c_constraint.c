@@ -784,6 +784,13 @@ native_long_sign(arg_t *arg, asn1cnst_range_t *r) {
 	if(r->left.type == ARE_VALUE
 	&& r->left.value >= 0
 	&& r->right.type == ARE_VALUE
+	&& r->right.value > (asn1c_integer_t)9223372036854775807LL
+	&& r->right.value <= (asn1c_integer_t)18446744073709551615ULL) {
+		/* Does not fit `long`: compare as unsigned long (0..2^64-1) */
+		return 1;
+	} else if(r->left.type == ARE_VALUE
+	&& r->left.value >= 0
+	&& r->right.type == ARE_VALUE
 	&& r->right.value > 2147483647
 	&& r->right.value <= (asn1c_integer_t)(4294967295UL)) {
 		if(r->el_count == 0

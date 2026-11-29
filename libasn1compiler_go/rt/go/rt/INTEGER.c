@@ -602,6 +602,18 @@ INTEGER_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 #ifndef	ASN_DISABLE_PER_SUPPORT
 
+/*
+ * Whether a constrained value is handled as an unsigned long: either the
+ * native type is unsigned, or the constraint is (lb..ub) with 0 <= lb and
+ * ub > LONG_MAX. The latter, e.g. INTEGER (0..18446744073709551615), has its
+ * upper bound stored in the signed `upper_bound` as the wrapped (negative)
+ * value; a valid signed range never has upper_bound < lower_bound >= 0.
+ */
+#define INTEGER__PER_UNSIGNED(specs, ct)                                   \
+    (((specs) && (specs)->field_unsigned)                                  \
+     || ((ct) && ((ct)->flags & APC_CONSTRAINED) && (ct)->lower_bound >= 0 \
+         && (ct)->upper_bound < 0))
+
 asn_dec_rval_t
 INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                     const asn_TYPE_descriptor_t *td,
@@ -654,7 +666,7 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			if((size_t)ct->range_bits > 8 * sizeof(unsigned long))
 				ASN__DECODE_FAILED;
 
-			if(specs && specs->field_unsigned) {
+			if(INTEGER__PER_UNSIGNED(specs, ct)) {
 				unsigned long uvalue = 0;
 				if(uper_get_constrained_whole_number(pd,
 					&uvalue, ct->range_bits))
@@ -741,10 +753,15 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 
 	if(ct) {
 		int inext = 0;
-		if(specs && specs->field_unsigned) {
+		if(INTEGER__PER_UNSIGNED(specs, ct)) {
 			unsigned long uval;
-			if(asn_INTEGER2ulong(st, &uval))
+			if(st->buf[0] & 0x80) {
+				/* Negative; asn_INTEGER2ulong() would ignore the sign */
+				uval = 0;
+				inext = 1;
+			} else if(asn_INTEGER2ulong(st, &uval)) {
 				ASN__ENCODE_FAILED;
+			}
 			/* Check proper range */
 			if(ct->flags & APC_SEMI_CONSTRAINED) {
 				if(uval < (unsigned long)ct->lower_bound)
@@ -792,7 +809,7 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 		/* #11.5.6 -> #11.3 */
 		ASN_DEBUG("Encoding integer %ld (%lu) with range %d bits",
 			value, value - ct->lower_bound, ct->range_bits);
-	if(specs && specs->field_unsigned) {
+	if(INTEGER__PER_UNSIGNED(specs, ct)) {
 		if (  ((unsigned long)ct->lower_bound > (unsigned long)(ct->upper_bound)
 		   || ((unsigned long)value < (unsigned long)ct->lower_bound))
 		   || ((unsigned long)value > (unsigned long)ct->upper_bound)
@@ -892,7 +909,7 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				int max_range_bytes = (ct->range_bits >> 3) +
 				                      (((ct->range_bits % 8) > 0) ? 1 : 0);
 				int length = 0, i;
-				long value = 0;
+				unsigned long value = 0;
 
 				for (i = 1; ; i++) {
 					int upper = 1 << i;
@@ -914,15 +931,15 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 					int buf = per_get_few_bits(pd, 8);
 					if (buf < 0)
 						ASN__DECODE_FAILED;
-					value += (((long)buf) << (8 * length));
+					value += (((unsigned long)buf) << (8 * length));
 				}
 
-				value += ct->lower_bound;
-				if((specs && specs->field_unsigned)
-				        ? asn_uint642INTEGER(st, (unsigned long)value)
-				        : asn_int642INTEGER(st, value))
+				value += (unsigned long)ct->lower_bound;
+				if(INTEGER__PER_UNSIGNED(specs, ct)
+				        ? asn_uint642INTEGER(st, value)
+				        : asn_int642INTEGER(st, (long)value))
 					ASN__DECODE_FAILED;
-				ASN_DEBUG("Got value %ld + low %ld",
+				ASN_DEBUG("Got value %lu + low %ld",
 				          value, ct->lower_bound);
 			} else {
 				long value = 0;
@@ -1013,10 +1030,15 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 
 	if(ct) {
 		int inext = 0;
-		if(specs && specs->field_unsigned) {
+		if(INTEGER__PER_UNSIGNED(specs, ct)) {
 			unsigned long uval;
-			if(asn_INTEGER2ulong(st, &uval))
+			if(st->buf[0] & 0x80) {
+				/* Negative; asn_INTEGER2ulong() would ignore the sign */
+				uval = 0;
+				inext = 1;
+			} else if(asn_INTEGER2ulong(st, &uval)) {
 				ASN__ENCODE_FAILED;
+			}
 			/* Check proper range */
 			if(ct->flags & APC_SEMI_CONSTRAINED) {
 				if(uval < (unsigned long)ct->lower_bound)

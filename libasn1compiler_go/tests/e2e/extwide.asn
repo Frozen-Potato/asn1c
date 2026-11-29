@@ -54,9 +54,7 @@ BEGIN
 		x	CHOICE { p INTEGER (0..1099511627775), q BOOLEAN }
 	}
 
-	-- The full unsigned 64-bit range. The generated C compiles and converts,
-	-- but the C runtime's PER codec keeps bounds in a long, so it cannot encode
-	-- a present value (see extwide_test.go: Go and converter-example agree).
+	-- The full unsigned 64-bit range (see extwide_test.go, TestU64RangeMatchesC).
 	U64Mem ::= SEQUENCE {
 		a	INTEGER (0..18446744073709551615)
 	}
