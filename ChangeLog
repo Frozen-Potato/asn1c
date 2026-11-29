@@ -1,4 +1,4 @@
-0.9.29-go.25 (unreleased):
+0.9.29-go.25:
     * OER: the encoded width of a constrained INTEGER whose upper bound
       is above 2^64-1 (lower bound >= 0) was computed from a truncated
       bound, so values were written in a fixed 4-octet field that cannot
@@ -40,10 +40,15 @@
     * APER: decoding a semi-constrained INTEGER (such as INTEGER (0..MAX))
       always failed. It now reads the length and octets as X.691 requires,
       as UPER already did. Encoded bytes are unchanged.
-    * UPGRADING: regenerate; the C runtime (INTEGER.c, NativeInteger.c)
-      and its copy in the Go runtime module changed. If you compare
-      encoded bytes against stored files, expect the differences listed
-      above.
+    * UPGRADING: regenerate and recompile. The C runtime (INTEGER.c,
+      NativeInteger.c) and its copy in the Go runtime module changed, so
+      generated go.mod files now require rt v0.4.13. If you compare
+      encoded bytes against stored files, expect these wire changes:
+      (a) OER of INTEGER ranges with an upper bound above 2^64-1 (gcc
+      builds); (b) UPER/APER of semi-constrained (0..MAX) values held in
+      an unsigned native whose top octet has the high bit set (minimal
+      octets); (c) DER of unsigned natives >= 2^63; (d) asn_ulong2INTEGER()
+      of values >= 2^63.
 
 0.9.29-go.24:
     * Go backend: asn1c -Fgo= no longer prints the "asn1cgo: census:"
