@@ -1053,9 +1053,11 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 
 		/* #10.5.6 */
 		ASN_DEBUG("Encoding integer %ld (%lu) with range %d bits",
-		          value, value - ct->lower_bound, ct->range_bits);
+		          value, (unsigned long)value - (unsigned long)ct->lower_bound,
+		          ct->range_bits);
 
-		v = value - ct->lower_bound;
+		/* Unsigned arithmetic: value - lb may exceed LONG range. */
+		v = (unsigned long)value - (unsigned long)ct->lower_bound;
 
 		/* #12 <= 8 -> alignment ? */
 		if (ct->range_bits < 8) {
