@@ -299,7 +299,7 @@ with `rt.ErrDepth`.
 | ASN.1 | Go |
 |---|---|
 | BOOLEAN | `bool` |
-| INTEGER | `int64`; for a range that does not fit a C `long`: `uint64` (lower bound >= 0, upper <= 2^64-1) or `int64`. A range that fits neither is refused |
+| INTEGER | `int64`; for a range with lower bound >= 0 and upper bound above 2^63-1 (up to 2^64-1): `uint64`. A range that fits neither is refused |
 | ENUMERATED | `type <T> int32` plus one constant per enumerator |
 | REAL | `float64`; `float32` when a `WITH COMPONENTS` constraint (mantissa, base 2, exponent) makes asn1c store it as a C `float`, so the Go type matches C and values round-trip bit for bit |
 | NULL | `struct{}` |
@@ -519,8 +519,10 @@ FROM, NumericString and time-syntax checks are the C runtime's and surface from
 **Wide INTEGER and the C runtime.** Since go.25 the full 64-bit ranges
 `INTEGER (0..18446744073709551615)` (Go `uint64`) and
 `INTEGER (-9223372036854775808..9223372036854775807)` (Go `int64`) encode and
-decode every value (KNOWN-ISSUES #1). A range that fits neither `int64` nor
-`uint64` is refused (see below).
+decode every value (KNOWN-ISSUES #1). Since go.26 the C runtime holds native
+INTEGER values in `asn_int_t` / `asn_uint_t` (`int64_t` / `uint64_t`) instead
+of `long`. A range that fits neither `int64` nor `uint64` is refused (see
+below), as is generating PER code for it in C.
 
 ## Not supported
 
@@ -586,7 +588,8 @@ hand-written imports of `…/asn1cgo-rt/rt` to
   `//go:build (amd64 || arm64) && !windows`. CI runs the C and Go test jobs
   natively on both.
 - **Windows is not supported by the Go backend.** Windows is LLP64 (C `long`
-  is 32 bits) and the generated glue and the runtime assume 64-bit `long`.
+  is 32 bits) and the generated glue and the runtime still assume 64-bit
+  `long` (planned for a later release).
   Rather than build code that silently mangles values wider than 32 bits,
   the runtime and every generated package refuse to build with GOOS=windows
   (`go build` / `go vet` print `undefined:
