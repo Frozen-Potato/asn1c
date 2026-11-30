@@ -232,7 +232,7 @@ go_conv_ioc_has(const char *spec_cid) {
 
 void
 go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
-                       long id, long criticality, int present,
+                       int64_t id, int64_t criticality, int present,
                        const char *alt_token, const char *alt_msg,
                        int is_envelope, const char *id_gov,
                        const char *crit_gov, int id_literal) {

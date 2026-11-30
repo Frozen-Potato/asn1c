@@ -34,6 +34,7 @@
  * files (arena/err/types) are copied once per module into c/rt/ by
  * go_flat_copy_rt; every <P><pkg>_flat.h includes "rt/types.h".
  */
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -165,7 +166,7 @@ struct flat_member {
                         * slot is filled by the C arc functions             */
     int wide;          /* INTEGER_t-backed int64/uint64 member (the tree slot
                         * is an INTEGER_t, not a native long)               */
-    unsigned long offset;  /* computed (LP64 layout rule)                   */
+    uint64_t offset;  /* computed (LP64 layout rule)                   */
 };
 
 typedef enum {
@@ -221,7 +222,7 @@ struct flat_type {
                          * unnamed leaf mapping, e.g. int64); NULL = a named
                          * Go type (the camel of the Flat name)             */
     int is_choice;      /* 1 = a CHOICE layout (present first)              */
-    unsigned long size, align;
+    uint64_t size, align;
     int laid_out, in_progress;
 };
 
@@ -769,8 +770,8 @@ int go_flat_ir_member_nested_ix(flat_member *m) { return m ? m->nested_ix : -1; 
  * unexported, so cross-package const references cannot compile). The glue
  * emits its own local const decl for a foreign offset, spelled by its own
  * rule (the <P><pkg>-collision-safe local alias; go_glue.c gconst_glue). */
-long go_flat_ir_member_offset(flat_member *m) { return m ? (long)m->offset : -1; }
-long go_flat_ir_node_size(flat_type *t) { return t ? (long)t->size : -1; }
+int64_t go_flat_ir_member_offset(flat_member *m) { return m ? (int64_t)m->offset : -1; }
+int64_t go_flat_ir_node_size(flat_type *t) { return t ? (int64_t)t->size : -1; }
 const char *go_flat_ir_elem(flat_type *t) { return t ? t->elem : NULL; }
 int go_flat_ir_elem_prim(flat_type *t) { return t ? t->elem_prim : 0; }
 int go_flat_ir_is_set_of(flat_type *t) { return t ? t->is_set_of : 0; }
@@ -802,8 +803,8 @@ go_conv_tree_typename(flat_type *t) {
  * LP64 layout engine (the Flat layout rule) — no compiler involved.
  * ------------------------------------------------------------------------ */
 static int
-flat_prim_layout(const char *prim, unsigned long *size, unsigned long *align) {
-    static const struct { const char *tok; unsigned long s, a; } tab[] = {
+flat_prim_layout(const char *prim, uint64_t *size, uint64_t *align) {
+    static const struct { const char *tok; uint64_t s, a; } tab[] = {
         {"int8_t", 1, 1},   {"uint8_t", 1, 1},
         {"int16_t", 2, 2},  {"uint16_t", 2, 2},
         {"int32_t", 4, 4},  {"uint32_t", 4, 4},  {"_bool32", 4, 4},
@@ -904,7 +905,7 @@ flat_ref_resolve_scan(const char *ref) {
 }
 
 static void
-flat_member_layout(flat_member *m, unsigned long *size, unsigned long *align) {
+flat_member_layout(flat_member *m, uint64_t *size, uint64_t *align) {
     switch(m->kind) {
     case FT_PRIM:
         if(m->stars) { *size = 8; *align = 8; return; }   /* pointer slot */
@@ -983,10 +984,10 @@ flat_layout(flat_type *t) {
         return;
     }
     t->in_progress = 1;
-    unsigned long off = 0, maxa = 1;
+    uint64_t off = 0, maxa = 1;
     for(int i = 0; i < t->n_members; i++) {
         flat_member *m = &t->members[i];
-        unsigned long ms = 0, ma = 1;
+        uint64_t ms = 0, ma = 1;
         flat_member_layout(m, &ms, &ma);
         off = (off + ma - 1) / ma * ma;
         m->offset = off;
@@ -1338,7 +1339,7 @@ rtrim(char *s) {
  * wrapper's offset from the top of t. */
 static void
 render_nested_asserts(flat_type *t, flat_member *m, const char *lhs,
-                      const char *acc, const char *label, unsigned long abs,
+                      const char *acc, const char *label, uint64_t abs,
                       char **s) {
     flat_type *n = flat_at(m->nested_ix);
     if(!n) return;
@@ -1355,12 +1356,12 @@ render_nested_asserts(flat_type *t, flat_member *m, const char *lhs,
         char num[32];
         *s = fa(*s, "_Static_assert(");
         *s = fa(*s, sub);
-        snprintf(num, sizeof num, " == %lu, \"", abs + im->offset);
+        snprintf(num, sizeof num, " == %" PRIu64 ", \"", abs + im->offset);
         *s = fa(*s, num);
         *s = fa(*s, label);
         *s = fa(*s, ".");
         *s = fa(*s, im->token);
-        snprintf(num, sizeof num, "@%lu", im->offset);
+        snprintf(num, sizeof num, "@%" PRIu64 "", im->offset);
         *s = fa(*s, num);
         *s = fa(*s, "\");\n");
         if(im->kind == FT_NESTED && !im->stars) {
@@ -1392,14 +1393,14 @@ static char *camel_tok_in(const char *node_name, const char *token);
 static void
 layout_nested_consts(flat_type *t, flat_member *m, const char *chain,
                      const char *lhs, const char *acc, const char *label,
-                     unsigned long abs, char **lconsts, char **probe_c,
+                     uint64_t abs, char **lconsts, char **probe_c,
                      char **probe_go, size_t *probe_n) {
     flat_type *n = flat_at(m->nested_ix);
     if(!n) return;
     for(int j = 0; j < n->n_members; j++) {
         flat_member *im = &n->members[j];
         char ob[32];
-        snprintf(ob, sizeof ob, "%lu", abs + im->offset);
+        snprintf(ob, sizeof ob, "%" PRIu64 "", abs + im->offset);
         char *itc = camel_tok_in(n->name, im->token);
         char *oc = go_off_const2(t->name, chain, itc);
         *lconsts = fa(*lconsts, "const ");
@@ -1458,7 +1459,7 @@ render_node_asserts(flat_type *t, char **s) {
     *s = fa(*s, ") == ");
     {
         char buf[32];
-        snprintf(buf, sizeof buf, "%lu", t->size);
+        snprintf(buf, sizeof buf, "%" PRIu64 "", t->size);
         *s = fa(*s, buf);
     }
     *s = fa(*s, ", \"");
@@ -1467,7 +1468,7 @@ render_node_asserts(flat_type *t, char **s) {
     for(int i = 0; i < t->n_members; i++) {
         flat_member *m = &t->members[i];
         char off[32], moff[32], msize[32];
-        snprintf(off, sizeof off, "%lu", m->offset);
+        snprintf(off, sizeof off, "%" PRIu64 "", m->offset);
         *s = fa(*s, "_Static_assert(offsetof(");
         *s = fa(*s, t->name);
         *s = fa(*s, ", ");
@@ -1503,7 +1504,7 @@ render_node_asserts(flat_type *t, char **s) {
             *s = fa(*s, ")) == ");
             {
                 char nb[32];
-                snprintf(nb, sizeof nb, "%lu", n->size);
+                snprintf(nb, sizeof nb, "%" PRIu64 "", n->size);
                 *s = fa(*s, nb);
             }
             *s = fa(*s, ", \"");
@@ -1973,7 +1974,7 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
                 flat_type *t = &g_flat.types[pu->order[oi]];
                 if(t->nested_only) continue;
                 char nb[32];
-                snprintf(nb, sizeof nb, "%lu", t->size);
+                snprintf(nb, sizeof nb, "%" PRIu64 "", t->size);
                 char *sz = go_sizeof_const(t->name);
                 lconsts = fa(lconsts, "const ");
                 lconsts = fa(lconsts, sz);
@@ -1998,7 +1999,7 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
                 for(int i = 0; i < t->n_members; i++) {
                     flat_member *m = &t->members[i];
                     char ob[32];
-                    snprintf(ob, sizeof ob, "%lu", m->offset);
+                    snprintf(ob, sizeof ob, "%" PRIu64 "", m->offset);
                     char *oc = go_off_const(t->name, m->token);
                     lconsts = fa(lconsts, "const ");
                     lconsts = fa(lconsts, oc);

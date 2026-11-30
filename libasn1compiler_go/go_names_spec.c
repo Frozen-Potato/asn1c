@@ -512,7 +512,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
          * is a SUPPORTED shape (rows carry no criticality; the
          * constructors omit the field). */
         {
-            long row_id = -1, row_crit = -1;
+            int64_t row_id = -1, row_crit = -1;
             const char *row_id_member = "id";
             char *id_gov = NULL;   /* Go name of the id column's declared type */
             char *crit_gov = NULL; /* ... of &criticality; NULL = no column */
@@ -572,19 +572,19 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                        ? cv->value : NULL;
                 if(strcmp(fid, "&procedureCode") == 0) {
                     row_id_member = "procedureCode";
-                    if(v) row_id = (long)v->value.v_integer;
+                    if(v) row_id = (int64_t)v->value.v_integer;
                     free(id_gov);
                     id_gov = column_governing_go(ctx, ocell->field);
                     id_literal = cell_id_is_literal(cv)
                                  || column_is_inline(ocell->field);
                 } else if(strcmp(fid, "&id") == 0) {
-                    if(v) row_id = (long)v->value.v_integer;
+                    if(v) row_id = (int64_t)v->value.v_integer;
                     free(id_gov);
                     id_gov = column_governing_go(ctx, ocell->field);
                     id_literal = cell_id_is_literal(cv)
                                  || column_is_inline(ocell->field);
                 } else if(strcmp(fid, "&criticality") == 0) {
-                    if(v) row_crit = (long)v->value.v_integer;
+                    if(v) row_crit = (int64_t)v->value.v_integer;
                     free(crit_gov);
                     crit_gov = column_governing_go(ctx, ocell->field);
                 } else if(strcmp(fid, "&presence") == 0) {

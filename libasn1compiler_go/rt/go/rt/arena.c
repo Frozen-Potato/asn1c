@@ -53,28 +53,28 @@ static chunk *chunk_new(size_t cap, chunk *prev_link_into_next) {
 /* Balance counter (see arena.h). Relaxed atomics: arenas are created and
  * freed from many goroutines concurrently, so the counter must not race. The
  * value is exact only when no new/free calls are in flight. */
-static _Atomic long arena_live = 0;
+static _Atomic int64_t arena_live = 0;
 
 /* Fault injection is TEST-ONLY and single-threaded, and compiled in only
  * under ASN1CGO_ARENA_FAULTS (Go build tag asn1cgo_faults). Without it
  * asn1cgo_arena_fail_at() is a no-op, asn1cgo_arena_events() returns 0 and
  * no per-allocation counter exists on the hot path. */
 #ifdef ASN1CGO_ARENA_FAULTS
-static long arena_fail_ctr = 0;      /* allocation events since fail_at set */
-static long arena_fail_at_n = 0;     /* 0 = injection off (counting on) */
-static unsigned long arena_events_total = 0;  /* events since fail_at(0) arm */
+static int64_t arena_fail_ctr = 0;      /* allocation events since fail_at set */
+static int64_t arena_fail_at_n = 0;     /* 0 = injection off (counting on) */
+static uint64_t arena_events_total = 0;  /* events since fail_at(0) arm */
 
 #define ARENA_EVENT_FAILS() (arena_fail_at_n > 0 && ++arena_fail_ctr >= arena_fail_at_n)
 #define ARENA_EVENT() (arena_events_total++)
 
-void asn1cgo_arena_fail_at(long n) { arena_fail_ctr = 0; arena_fail_at_n = n; arena_events_total = 0; }
-unsigned long asn1cgo_arena_events(void) { return arena_events_total; }
+void asn1cgo_arena_fail_at(int64_t n) { arena_fail_ctr = 0; arena_fail_at_n = n; arena_events_total = 0; }
+uint64_t asn1cgo_arena_events(void) { return arena_events_total; }
 #else
 #define ARENA_EVENT_FAILS() 0
 #define ARENA_EVENT() ((void)0)
 
-void asn1cgo_arena_fail_at(long n) { (void)n; }
-unsigned long asn1cgo_arena_events(void) { return 0; }
+void asn1cgo_arena_fail_at(int64_t n) { (void)n; }
+uint64_t asn1cgo_arena_events(void) { return 0; }
 #endif
 
 /* Counted allocation hook for the generated encode-side converters
@@ -98,7 +98,7 @@ void *asn1cgo_block_alloc(size_t n) {
 
 void asn1cgo_block_free(void *p) { free(p); }
 
-long asn1cgo_arena_balance(void) {
+int64_t asn1cgo_arena_balance(void) {
     return atomic_load_explicit(&arena_live, memory_order_relaxed);
 }
 

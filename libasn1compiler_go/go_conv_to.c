@@ -266,19 +266,19 @@ bits_copy_blk(const char *ind, const char *len, const char *out_buf,
 }
 
 /* tree-side scalar ctype of a Flat prim token, as the emitted casts need it:
- * int64/int32 (NativeInteger/ENUM) -> long; uint64 -> unsigned long/long per
+ * int64/int32 (NativeInteger/ENUM) -> asn_int_t; uint64 -> asn_uint_t per
  * the comparison set' member casts; double -> double. */
 static const char *
 tree_scalar(const char *prim) {
     if(prim && strcmp(prim, "double") == 0) return "double";
     if(prim && strcmp(prim, "float") == 0) return "float";
     if(prim && strcmp(prim, "_bool32") == 0) return "BOOLEAN_t";
-    if(prim && strcmp(prim, "uint64_t") == 0) return "unsigned long";
+    if(prim && strcmp(prim, "uint64_t") == 0) return "asn_uint_t";
     /* BOOLEAN mapping row: the tree member is BOOLEAN_t (int), not long. An
      * INT32 prim here is a BOOLEAN leaf or an ENUM inline member; ENUM tree
      * members are long (NativeInteger) — distinguish by the FLAT-vs-tree
      * context at the call sites (this helper only serves BOOLEAN leaves). */
-    return "long";
+    return "asn_int_t";
 }
 
 /* FT_NESTED member arm: the member's nested node under token <tok>.
@@ -439,7 +439,7 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
                 /* an inline leaf alt reference (scalar leaf): by value */
                 const char *prim = go_flat_ir_prim(r);
                 const char *ct = tree_scalar(prim);
-                if(prim && strcmp(prim, "uint64_t") == 0) ct = "unsigned long";
+                if(prim && strcmp(prim, "uint64_t") == 0) ct = "asn_uint_t";
                 if(prim && (strcmp(prim, "asn1cgo_bytes_flat") == 0
                             || strcmp(prim, "asn1cgo_bits_flat") == 0)) {
                     {
@@ -600,7 +600,7 @@ leaf_to_body(void *t, const char *label) {
      * slot) */
     if(prim && strcmp(prim, "_bool32") == 0)
         return go_cstrdup("    *(BOOLEAN_t *)out = (BOOLEAN_t)*in;\n");
-    return go_cstrdup("    *(long *)out = (long)*in;\n");
+    return go_cstrdup("    *(asn_int_t *)out = (asn_int_t)*in;\n");
 }
 
 /* ---- struct member arms --------------------------------------------------- */
@@ -683,7 +683,7 @@ arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
             { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        %s = asn1cgo_calloc(1, sizeof(*%s));\n", out_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        if (!%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", out_acc, label, mlab); s = go_ca(s, _cf); free(_cf); }
-            { char *_cf = go_cfmt("        *%s = (unsigned long)*%s;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        *%s = (asn_uint_t)*%s;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
             s = go_ca(s, "    }\n");
         } else {
             const char *ct = tree_scalar(prim);
@@ -719,8 +719,8 @@ arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
         { char *_cf = go_cfmt("    %s.size = %s.len;\n    %s.bits_unused = (int)%s.bits_unused;\n", out_acc, in_acc, out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
     } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
         /* the Unknown alternative (-fopen-type-unknown): OPEN_TYPE_raw_t
-         * {long codec; OCTET_STRING_t raw} from {int64 codec; bytes raw} */
-        { char *_cf = go_cfmt("    %s.codec = (long)%s.codec;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+         * {asn_int_t codec; OCTET_STRING_t raw} from {int64 codec; bytes raw} */
+        { char *_cf = go_cfmt("    %s.codec = (asn_int_t)%s.codec;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
         {
             char *_len = go_cfmt("%s.raw.len", in_acc);
             char *_ob = go_cfmt("%s.raw.buf", out_acc);
@@ -735,7 +735,7 @@ arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
     } else if(prim && strcmp(prim, "float") == 0) {
         { char *_cf = go_cfmt("    %s = (float)%s;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
     } else if(prim && strcmp(prim, "uint64_t") == 0) {
-        { char *_cf = go_cfmt("    %s = (unsigned long)%s;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("    %s = (asn_uint_t)%s;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
     } else {
         { char *_cf = go_cfmt("    %s = (%s)%s;\n", out_acc, tree_scalar(prim), in_acc); s = go_ca(s, _cf); free(_cf); }
     }
@@ -853,7 +853,7 @@ arm_ref_to(void *t, void *m, const char *in_acc, const char *out_acc) {
              * (long/int32/double); a named leaf typedef on the Flat side. */
             if(stars) {
                 const char *ct = tree_scalar(prim);
-                if(prim && strcmp(prim, "uint64_t") == 0) ct = "unsigned long";
+                if(prim && strcmp(prim, "uint64_t") == 0) ct = "asn_uint_t";
                 { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("        %s = asn1cgo_calloc(1, sizeof(*%s));\n", out_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("        if (!%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", out_acc, label, mlab); s = go_ca(s, _cf); free(_cf); }
@@ -861,7 +861,7 @@ arm_ref_to(void *t, void *m, const char *in_acc, const char *out_acc) {
                 s = go_ca(s, "    }\n");
             } else {
                 const char *ct = tree_scalar(prim);
-                if(prim && strcmp(prim, "uint64_t") == 0) ct = "unsigned long";
+                if(prim && strcmp(prim, "uint64_t") == 0) ct = "asn_uint_t";
                 { char *_cf = go_cfmt("    %s = (%s)%s;\n", out_acc, ct, in_acc); s = go_ca(s, _cf); free(_cf); }
             }
         }
@@ -1361,7 +1361,7 @@ ioc_node_to_body(void *t) {
             for(int j = 0; j < i; j++)
                 if(rows[j]->id == rows[i]->id) { dupid = 1; break; }
             if(dupid) continue;
-            { char *_cf = go_cfmt("        case %ld:\n", rows[i]->id); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        case %" PRId64 ":\n", rows[i]->id); s = go_ca(s, _cf); free(_cf); }
         }
         { char *_cf = go_cfmt("            break;\n        default:\n"); s = go_ca(s, _cf); free(_cf); }
         if(unk_pm) {
@@ -1378,7 +1378,7 @@ ioc_node_to_body(void *t) {
         for(int i = 0; i < nrows; i++) {
             const conv_ioc_row *r = rows[i];
             { char *_cf = go_cfmt("        case (int32_t)%s_PR_%s:\n", prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
-            { char *_cf = go_cfmt("            want_id = %ld; break;\n", r->id); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("            want_id = %" PRId64 "; break;\n", r->id); s = go_ca(s, _cf); free(_cf); }
         }
         if(unk_pm) {
             { char *_cf = go_cfmt("        case (int32_t)%s_PR_unknown:\n", prbase); s = go_ca(s, _cf); free(_cf); }
@@ -1392,12 +1392,12 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("        default:\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_CHOICE_BAD, \"%s\", \"value\", \"present=%%d\", (int)in->value.present);\n", label); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        if (in->%s != want_id)\n", id_member); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        if ((int64_t)in->%s != want_id)\n", id_member); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", \"Flat=%%lld derived(from present)=%%lld\", (long long)in->%s, (long long)want_id);\n",
                        label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        out->%s = (%s)want_id;\n", id_member, is_env ? "long" : "long"); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        out->%s = (asn_int_t)want_id;\n", id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
-        { char *_cf = go_cfmt("        out->criticality = (long)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        out->criticality = (asn_int_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        out->value.present = (%s_PR)in->value.present;\n", prbase); s = go_ca(s, _cf); free(_cf); }
         /* alt switch: build the selected alt into the union slot. The alt
          * payload's converter base is the PREFIXED cid (alt_msg, run-prefixed);
@@ -1462,7 +1462,7 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("        switch (in->%s) {\n", id_member); s = go_ca(s, _cf); free(_cf); }
         for(int i = 0; i < nrows; i++) {
             const conv_ioc_row *r = rows[i];
-            { char *_cf = go_cfmt("        case %ld:\n", r->id); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        case %" PRId64 ":\n", r->id); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("            want_pr = (int32_t)%s_PR_%s; break;\n",
                            prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
         }
@@ -1475,9 +1475,9 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)in->%s);\n",
                        label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        out->%s = (long)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        out->%s = (asn_int_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
-        { char *_cf = go_cfmt("        out->criticality = (long)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        out->criticality = (asn_int_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (in->value.present == 0)\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_CHOICE_NOTHING, \"%s\", \"value\", NULL);\n", label); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (in->value.present != want_pr)\n"); s = go_ca(s, _cf); free(_cf); }

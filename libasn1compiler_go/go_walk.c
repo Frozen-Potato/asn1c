@@ -24,6 +24,7 @@
  */
 #include "go_constructs.h"
 
+#include <inttypes.h>
 #include <stdio.h>             /* size_t/NULL transitively (asn1 headers need them) */
 #include <string.h>
 #include <stdlib.h>
@@ -50,7 +51,7 @@
 #define COV_MAX_TYPES_PER_KIND 8
 struct cov_type { const char *module; const char *type; };
 static struct {
-    long count;
+    int64_t count;
     struct cov_type types[COV_MAX_TYPES_PER_KIND];
     int n_types;
 } g_cov[GO_CONSTR__COUNT];
@@ -174,7 +175,7 @@ cov_write(void) {
     if(!f) return;
     int k;
     for(k = 0; k < GO_CONSTR__COUNT; k++) {
-        fprintf(f, "%s\t%ld", go_construct_name((go_construct_e)k),
+        fprintf(f, "%s\t%" PRId64, go_construct_name((go_construct_e)k),
                 g_cov[k].count);
         int i;
         for(i = 0; i < g_cov[k].n_types; i++)

@@ -605,7 +605,7 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
                 "// copies live here (the glue is self-contained per package; the\n"
                 "// owning package's layout.go consts are unexported).\n");
             for(int i = 0; i < g_go_n_loconsts; i++)
-                go_sb_am(&sb, go_gfmt("const %s = %ld\n",
+                go_sb_am(&sb, go_gfmt("const %s = %" PRId64 "\n",
                                    g_go_loconsts[i].name, g_go_loconsts[i].value));
             go_sb_a(&sb, "\n");
         }

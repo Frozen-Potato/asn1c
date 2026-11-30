@@ -9,6 +9,7 @@
  */
 #ifndef GO_GLUE_INTERNAL_H
 #define GO_GLUE_INTERNAL_H
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,7 +30,7 @@
                                  * outlives the glue emit) */
 #define GFAIL(msg) do { fprintf(stderr, "asn1cgo: glue: %s\n", (msg)); \
                         go_glue_failed = 1; } while(0)
-typedef struct { char *name; long value; } goneconst;
+typedef struct { char *name; int64_t value; } goneconst;
 #define g_asserts (g_go_asserts_sb.p)
 
 /* ---- the fn registry ----------------------------------------------------

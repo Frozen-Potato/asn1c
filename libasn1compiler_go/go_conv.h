@@ -62,7 +62,7 @@
  * id_literal: the id cell is a bare INTEGER literal (no value assignment
  * to name a const from; the ctor carries a typed literal instead). */
 void go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
-                            long id, long criticality, int present,
+                            int64_t id, int64_t criticality, int present,
                             const char *alt_token, const char *alt_msg,
                             int is_envelope, const char *id_gov,
                             const char *crit_gov, int id_literal);
@@ -148,8 +148,8 @@ const char *go_flat_ir_member_tree_token(flat_member *m);
 const char *go_flat_ir_member_tree_member(flat_member *m);
 int go_flat_ir_member_nested_ix(flat_member *m);
 /* Glue scope: layout VALUES (foreign-offset local-const emission). */
-long go_flat_ir_member_offset(flat_member *m);
-long go_flat_ir_node_size(flat_type *t);
+int64_t go_flat_ir_member_offset(flat_member *m);
+int64_t go_flat_ir_node_size(flat_type *t);
 
 /* Shared void* IR surface for the conv TUs (one set of definitions in
  * go_flat.c; the flat_type* forms above stay go_flat.c-internal to keep

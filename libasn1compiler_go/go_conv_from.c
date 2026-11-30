@@ -179,7 +179,7 @@ arm_prim_from(void *t, void *m, const char *in_acc, const char *out_acc) {
         s = go_ca(s, "    }\n");
     } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
         /* the Unknown alternative (-fopen-type-unknown): {int64 codec;
-         * bytes raw} from OPEN_TYPE_raw_t {long codec; OCTET_STRING_t raw} */
+         * bytes raw} from OPEN_TYPE_raw_t {asn_int_t codec; OCTET_STRING_t raw} */
         { char *_cf = go_cfmt("    %s.codec = (int64_t)%s.codec;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("    %s.raw.len = (size_t)%s.raw.size;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("    if (%s.raw.len) {\n", out_acc); s = go_ca(s, _cf); free(_cf); }
@@ -853,9 +853,9 @@ node_from_body(void *t) {
             /* BOOLEAN_t is an int: read 4 bytes, not a long */
             s = go_ca(s, "    *out = (int32_t)(*(const BOOLEAN_t *)in);\n");
         } else if(prim && strcmp(prim, "uint64_t") == 0) {
-            s = go_ca(s, "    *out = (uint64_t)(*(const unsigned long *)in);\n");
+            s = go_ca(s, "    *out = (uint64_t)(*(const asn_uint_t *)in);\n");
         } else {
-            s = go_ca(s, "    *out = (int64_t)(*(const long *)in);\n");
+            s = go_ca(s, "    *out = (int64_t)(*(const asn_int_t *)in);\n");
         }
         free(label);
         return s;
@@ -979,7 +979,7 @@ ioc_node_from_body(void *t) {
     { char *_cf = go_cfmt("        switch (in->%s) {\n", id_member); s = go_ca(s, _cf); free(_cf); }
     for(int i = 0; i < nrows; i++) {
         const conv_ioc_row *r = rows[i];
-        { char *_cf = go_cfmt("        case %ld:\n", r->id); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        case %" PRId64 ":\n", r->id); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            want_pr = (int32_t)%s_PR_%s; break;\n",
                        prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
     }

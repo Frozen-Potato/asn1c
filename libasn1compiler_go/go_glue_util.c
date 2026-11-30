@@ -385,7 +385,7 @@ int g_go_n_loconsts = 0, g_go_cap_loconsts = 0;
 
 gsmap g_go_loconst_seen;   /* names in g_go_loconsts (reset with it) */
 
-static void loconst_add(char *name, long value) {
+static void loconst_add(char *name, int64_t value) {
     { int v; if(gsmap_get(&g_go_loconst_seen, name, &v)) { free(name); return; } }
     if(g_go_n_loconsts == g_go_cap_loconsts) {
         int nc = g_go_cap_loconsts ? g_go_cap_loconsts * 2 : 64;
@@ -426,11 +426,11 @@ void go_asserts_reset(void) {
 /* one assert line, appended under its const name as the failure message */
 static void assert_add(const char *kind, const char *node_name,
                        const char *designator, const char *const_name,
-                       long value) {
+                       int64_t value) {
     char *line = designator
-        ? go_gfmt("_Static_assert(%s(%s, %s) == %ld, \"%s\");\n",
+        ? go_gfmt("_Static_assert(%s(%s, %s) == %" PRId64 ", \"%s\");\n",
                kind, node_name, designator, value, const_name)
-        : go_gfmt("_Static_assert(%s(%s) == %ld, \"%s\");\n",
+        : go_gfmt("_Static_assert(%s(%s) == %" PRId64 ", \"%s\");\n",
                kind, node_name, value, const_name);
     assert_line(line);
     free(line);
@@ -446,7 +446,7 @@ static void assert_add(const char *kind, const char *node_name,
  * wrapper's offset from the node top. */
 static void nested_consts(const char *nm, const char *node_id,
                           flat_member *m, const char *chain, const char *lhs,
-                          const char *acc, long abs, int emit_assert) {
+                          const char *acc, int64_t abs, int emit_assert) {
     int nix = go_flat_ir_member_nested_ix(m);
     flat_type *n = nix >= 0 ? go_flat_ir_type(nix) : NULL;
     if(!n) return;
@@ -456,13 +456,13 @@ static void nested_consts(const char *nm, const char *node_id,
         if(!itok || !*itok) continue;
         char *itc = go_gcamel_tok_in(go_flat_ir_name(n), itok);
         char *oc2 = g_offconst2(nm, chain, itc);
-        long ioff = abs + go_flat_ir_member_offset(im);
+        int64_t ioff = abs + go_flat_ir_member_offset(im);
         char *sub = go_gfmt("%s + offsetof(typeof(((%s *)0)->%s), %s)",
                          lhs, node_id, acc, itok);
         if(emit_assert) {
             /* the typeof-sum designator form (offsetof(T,a) +
              * offsetof(typeof(((T*)0)->a),b) == host+inner) */
-            char *line = go_gfmt("_Static_assert(%s == %ld, \"%s\");\n",
+            char *line = go_gfmt("_Static_assert(%s == %" PRId64 ", \"%s\");\n",
                               sub, ioff, oc2);
             assert_line(line);
             free(line);

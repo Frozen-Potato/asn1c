@@ -30,6 +30,10 @@ func ifCases() []ifCase {
 	blt := func(name, aper, xer string, v iof.BuiltinIE) {
 		cs = append(cs, ifCase{siMk(name, "BuiltinIE", xer, &v, iof.DecodeBuiltinIE), aper})
 	}
+	wid := func(name, xer string, v iof.WideIE) {
+		// no fixed bytes: the case proves the ids survive the C converter
+		cs = append(cs, ifCase{siMk(name, "WideIE", xer, &v, iof.DecodeWideIE), ""})
+	}
 	ie := func(pdu string, id int64, alt string) string {
 		return "<" + pdu + "><id>" + itoa(id) + "</id><value>" + alt + "</value></" + pdu + ">"
 	}
@@ -53,6 +57,11 @@ func ifCases() []ifCase {
 	// id 7 shares the BOOLEAN alternative with id 1
 	blt("builtin-shared-alt", "070100", ie("BuiltinIE", 7, "<BOOLEAN><false/></BOOLEAN>"), iof.NewBuiltinIEId7(false))
 	blt("builtin-named", "08010b", ie("BuiltinIE", 8, "<Small>11</Small>"), iof.NewBuiltinIEId8(11))
+
+	// row ids above the signed 32-bit range (3000000000, 4294967295): the
+	// generator handles them as 64-bit values
+	wid("wide-id-named", ie("WideIE", 3000000000, "<Small>5</Small>"), iof.NewWideIEIdBig(5))
+	wid("wide-id-literal", ie("WideIE", 4294967295, "<OnOff><true/></OnOff>"), iof.NewWideIEId4294967295(true))
 	return cs
 }
 
@@ -63,7 +72,7 @@ func TestIocFormsRoundTrip(t *testing.T) {
 			t.Errorf("%s: encode: %v", c.name, err)
 			continue
 		}
-		if got := hex.EncodeToString(aper); got != c.aper {
+		if got := hex.EncodeToString(aper); c.aper != "" && got != c.aper {
 			t.Errorf("%s: APER %s, want %s", c.name, got, c.aper)
 		}
 		if err := c.dec(aper); err != nil {
@@ -114,5 +123,26 @@ func TestIocFormsIdMismatch(t *testing.T) {
 	// a BOOLEAN payload under id 2 is not a valid INTEGER encoding
 	if _, err := iof.DecodeBuiltinIE([]byte{0x02, 0x01, 0x80}); err == nil {
 		t.Error("DecodeBuiltinIE(02 01 80) succeeded")
+	}
+}
+
+// The ids above the signed 32-bit range keep their value through the Go
+// encode/decode (the C converter checks the same rows in TestIocFormsCConverter).
+func TestIocFormsWideIds(t *testing.T) {
+	for _, v := range []iof.WideIE{iof.NewWideIEIdBig(5), iof.NewWideIEId4294967295(true)} {
+		b, err := v.Encode()
+		if err != nil {
+			t.Fatalf("encode id %d: %v", v.Id, err)
+		}
+		w, err := iof.DecodeWideIE(b)
+		if err != nil {
+			t.Fatalf("decode id %d: %v", v.Id, err)
+		}
+		if w.Id != v.Id {
+			t.Errorf("decoded id %d, want %d", w.Id, v.Id)
+		}
+	}
+	if iof.NewWideIEIdBig(1).Id != 3000000000 || iof.NewWideIEId4294967295(false).Id != 4294967295 {
+		t.Error("constructor ids")
 	}
 }

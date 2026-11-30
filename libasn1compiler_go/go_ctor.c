@@ -98,8 +98,8 @@ typedef struct {
     char *alt_field;   /* A (union field goName) */
     char *alt_type;    /* T (payload type, star stripped) */
     int null_alt;      /* TYPE NULL: no payload, the ctor takes no value */
-    long id;           /* the IOC row's id (wire value, documentation) */
-    long crit;         /* the IOC row's criticality (-1 = class has none) */
+    int64_t id;         /* the IOC row's id (wire value, documentation) */
+    int64_t crit;       /* the IOC row's criticality (-1 = class has none) */
 } ctor_info;
 
 /* goType equality under cross-module qualification: a const's goType may
@@ -116,9 +116,9 @@ gotype_is(const char *gt, const char *gov);
  * ambiguity. */
 /* (fn, module) pair outputs: malloc'd, freed by caller. */
 static char *
-criticality_const2(long crit, const char *crit_gov, char **out_mod) {
+criticality_const2(int64_t crit, const char *crit_gov, char **out_mod) {
     char want[32];
-    snprintf(want, sizeof want, "%ld", crit);
+    snprintf(want, sizeof want, "%" PRId64 "", crit);
     char *found = NULL;
     for(int i = 0; i < go_names_rows_n(); i++) {
         if(strcmp(go_names_row_kind(i) ? go_names_row_kind(i) : "",
@@ -165,9 +165,9 @@ gotype_is(const char *gt, const char *gov) {
  * id-* assignments are the value consts typed by the class's id column
  * type; distinct values make the pair unique). */
 static char *
-id_const_by_value2(long id, const char *id_gov, char **out_mod) {
+id_const_by_value2(int64_t id, const char *id_gov, char **out_mod) {
     char want[32];
-    snprintf(want, sizeof want, "%ld", id);
+    snprintf(want, sizeof want, "%" PRId64 "", id);
     char *found = NULL;
     for(int i = 0; i < go_names_rows_n(); i++) {
         if(strcmp(go_names_row_kind(i) ? go_names_row_kind(i) : "",
@@ -180,7 +180,7 @@ id_const_by_value2(long id, const char *id_gov, char **out_mod) {
         if(!gotype_is(gt, id_gov)) continue;
         if(found && strcmp(found, gn) != 0) {
             fprintf(stderr,
-                    "asn1cgo: ctor: ambiguous %s const %ld: %s and %s\n",
+                    "asn1cgo: ctor: ambiguous %s const %" PRId64 ": %s and %s\n",
                     id_gov, id, found, gn);
             free(found);
             return NULL;
@@ -379,7 +379,7 @@ go_ctor_emit(const char *go_outdir) {
              * reach a silently-wrong const. */
             fprintf(stderr,
                     "asn1cgo: ctor: id column of %s has no resolvable "
-                    "governing type (row id %ld)\n", row->spec_cid,
+                    "governing type (row id %" PRId64 ")\n", row->spec_cid,
                     row->id);
             conv_failed_set();
             rc = -1;
@@ -390,7 +390,7 @@ go_ctor_emit(const char *go_outdir) {
             idc = id_const_by_value2(row->id, row->id_gov, &id_mod);
             if(!idc) {
                 fprintf(stderr,
-                        "asn1cgo: ctor: no %s-typed const for id %ld "
+                        "asn1cgo: ctor: no %s-typed const for id %" PRId64 " "
                         "(row %s)\n", row->id_gov, row->id, row->spec_cid);
                 conv_failed_set();
                 rc = -1;
@@ -404,7 +404,7 @@ go_ctor_emit(const char *go_outdir) {
             if(!critc) {
                 free(id_mod);
                 fprintf(stderr,
-                        "asn1cgo: ctor: no %s const for value %ld (row %s)\n",
+                        "asn1cgo: ctor: no %s const for value %" PRId64 " (row %s)\n",
                         row->crit_gov, row->criticality, row->spec_cid);
                 free(idc);
                 conv_failed_set();
@@ -423,7 +423,7 @@ go_ctor_emit(const char *go_outdir) {
             if(row->id_literal) {
                 char *q = go_ctor_qualify(row->id_gov, sk_module, NULL);
                 if(q) {
-                    id_ref = cfmt2("%s%s(%ld)", q, row->id_gov, row->id);
+                    id_ref = cfmt2("%s%s(%" PRId64 ")", q, row->id_gov, row->id);
                     free(q);
                 }
             } else {
@@ -468,7 +468,7 @@ go_ctor_emit(const char *go_outdir) {
             if(row->id_literal) {
                 size_t n = 24;
                 r2i = malloc(n);
-                if(r2i) snprintf(r2i, n, "Id%ld", row->id);
+                if(r2i) snprintf(r2i, n, "Id%" PRId64 "", row->id);
             } else {
                 /* the const name is <Gov> + GoName(I); strip the governing
                  * head — no re-derivation, the length IS the gov's. */
@@ -476,7 +476,7 @@ go_ctor_emit(const char *go_outdir) {
                 if(strncmp(idc, row->id_gov, hl) != 0) {
                     fprintf(stderr,
                             "asn1cgo: ctor: id const %s does not carry the "
-                            "%s governing head (row %s id %ld)\n",
+                            "%s governing head (row %s id %" PRId64 ")\n",
                             idc, row->id_gov, row->spec_cid, row->id);
                     free(idc); free(critc); free(id_ref); free(crit_ref);
                     free(present);
@@ -488,7 +488,7 @@ go_ctor_emit(const char *go_outdir) {
             }
             if(!r2i || !*r2i) {
                 fprintf(stderr,
-                        "asn1cgo: ctor: empty Go name of id for row %s id %ld\n",
+                        "asn1cgo: ctor: empty Go name of id for row %s id %" PRId64 "\n",
                         row->spec_cid, row->id);
                 free(r2i); free(idc); free(critc); free(id_ref); free(crit_ref); free(present);
                 conv_failed_set();
@@ -649,7 +649,7 @@ go_ctor_emit(const char *go_outdir) {
                   ? cfmt2("\t\tCriticality: %s,\n", ct[j].crit_ref) : NULL;
               if(fprintf(f,
                        "// %s constructs a %s carrying NULL (IOC row "
-                       "id=%ld).\n"
+                       "id=%" PRId64 ").\n"
                        "func %s() %s {\n"
                        "\treturn %s{\n"
                        "\t\tId:          %s,\n"
@@ -678,7 +678,7 @@ go_ctor_emit(const char *go_outdir) {
             } else if(crit_on) {
               if(fprintf(f,
                        "// %s constructs a %s carrying %s (IOC row "
-                       "id=%ld crit=%ld).\n"
+                       "id=%" PRId64 " crit=%" PRId64 ").\n"
                        "func %s(v %s) %s {\n"
                        "\treturn %s{\n"
                        "\t\tId:          %s,\n"
@@ -712,7 +712,7 @@ go_ctor_emit(const char *go_outdir) {
                * id+value; the literal emits exactly those members. */
               if(fprintf(f,
                        "// %s constructs a %s carrying %s (IOC row "
-                       "id=%ld).\n"
+                       "id=%" PRId64 ").\n"
                        "func %s(v %s) %s {\n"
                        "\treturn %s{\n"
                        "\t\tId:    %s,\n"

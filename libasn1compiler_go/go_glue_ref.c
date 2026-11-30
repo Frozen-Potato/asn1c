@@ -45,10 +45,10 @@ go_emit_ref(ectx *E, flat_member *m, flat_type *r) {
          * (tsz feeds BOTH), so consumption stays exactly the reservation.
          * Sizes that are multiples of 8 keep the const name, so unaffected
          * types emit byte-identical glue. */
-        long nsz = go_flat_ir_node_size(r);
+        int64_t nsz = go_flat_ir_node_size(r);
         if(nsz % 8) {
             free(tsz);
-            tsz = go_gfmt("%ld", nsz + 8 - nsz % 8);
+            tsz = go_gfmt("%" PRId64 "", nsz + 8 - nsz % 8);
         }
     }
     int scc = go_dep_is_scc(r);

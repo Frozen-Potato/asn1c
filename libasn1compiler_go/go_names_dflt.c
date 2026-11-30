@@ -172,8 +172,8 @@ go_mint_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
         const char *under = go_types_leaf_underlying(lk);
         const char *ctype = NULL;
         switch(lk) {
-        case GLEAF_INT64:  ctype = wide ? "INTEGER_t" : "long"; break;
-        case GLEAF_UINT64: ctype = wide ? "INTEGER_t" : "unsigned long"; break;
+        case GLEAF_INT64:  ctype = wide ? "INTEGER_t" : "asn_int_t"; break;
+        case GLEAF_UINT64: ctype = wide ? "INTEGER_t" : "asn_uint_t"; break;
         case GLEAF_BOOL:   ctype = "BOOLEAN_t"; break;
         case GLEAF_NULL:   ctype = "NULL_t"; break;
         case GLEAF_REAL:   ctype = "double"; break;
@@ -186,7 +186,7 @@ go_mint_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
         case GLEAF_STRING_BMP:
         case GLEAF_STRING_UNIV: ctype = go_string_ctype(elem); break;
         case GLEAF_BITSTRING: ctype = "BIT_STRING_t"; break;
-        case GLEAF_ENUM:   ctype = "long"; break;
+        case GLEAF_ENUM:   ctype = "asn_int_t"; break;
         default: break;
         }
         if(!ctype || !under) {

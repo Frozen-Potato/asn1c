@@ -51,7 +51,7 @@ func ArenaBalance() int64 { return int64(C.asn1cgo_arena_balance()) }
 // n<=0 disables injection but keeps counting events). Test-only and
 // single-threaded: it works only when built with -tags asn1cgo_faults
 // and is a no-op otherwise.
-func ArenaFailAt(n int64) { C.asn1cgo_arena_fail_at(C.long(n)) }
+func ArenaFailAt(n int64) { C.asn1cgo_arena_fail_at(C.int64_t(n)) }
 
 // ArenaEvents reports the rt allocation-event count since the last
 // ArenaFailAt arm (always 0 without -tags asn1cgo_faults). The sweep reads it after an un-injected run

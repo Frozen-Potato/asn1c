@@ -10,6 +10,7 @@
 #define ASN1CGO_RT_ARENA_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 typedef struct asn1cgo_arena asn1cgo_arena;
 
@@ -61,8 +62,8 @@ void asn1cgo_block_free(void *p);
  * the skeletons are not counted.)
  * The sweep is n = 1..asn1cgo_arena_events() (the event count of the
  * un-injected run, read after asn1cgo_arena_fail_at(0) + the call). */
-long asn1cgo_arena_balance(void);
-void asn1cgo_arena_fail_at(long n);
-unsigned long asn1cgo_arena_events(void);
+int64_t asn1cgo_arena_balance(void);
+void asn1cgo_arena_fail_at(int64_t n);
+uint64_t asn1cgo_arena_events(void);
 
 #endif /* ASN1CGO_RT_ARENA_H */

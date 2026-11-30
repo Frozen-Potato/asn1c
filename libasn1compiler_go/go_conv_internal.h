@@ -24,6 +24,7 @@
 #ifndef GO_CONV_INTERNAL_H
 #define GO_CONV_INTERNAL_H
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,8 +73,8 @@ char *go_conv_member_label(const void *m);
 typedef struct {
     char *spec_cid;      /* prefix-stripped spec node cid (<X>_IEs / envelope) */
     char *id_member;     /* "id" (id-dispatch) or "procedureCode" (procedure-dispatch) */
-    long id;
-    long criticality;    /* Criticality numbering: reject=0/ignore=1/notify=2;
+    int64_t id;
+    int64_t criticality;    /* Criticality numbering: reject=0/ignore=1/notify=2;
                           * -1 when the class has no &criticality column */
     int present;         /* the row's __value_PR slot (deduped alt sequence) */
     char *alt_token;     /* the value-union member token */
