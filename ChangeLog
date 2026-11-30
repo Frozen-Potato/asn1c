@@ -12,6 +12,13 @@
     * Value checks: the generated check of INTEGER (lb..MAX) with lb above
       9223372036854775807 compares by value (asn_INTEGER_cmp_bound());
       it accepted -1 and rejected 9223372036854775808 before.
+    * C runtime: the BER, XER and JER decoders of a native unsigned INTEGER
+      (INTEGER (0..MAX) and other ranges held in an unsigned native type)
+      and the JER decoder of an unsigned native ENUMERATED now fail on a
+      negative value. BER -1 (02 01 FF) was read as 255, JER and XER -1 as
+      255 and -256 as 65280; the generated Go DecodeJER<T> had the same
+      result. Values 0..2^64-1 are unchanged. The OER and PER decoders, whose
+      values carry no sign, are not changed.
 
 0.9.29-go.26:
     * C runtime: native INTEGER and ENUMERATED values are now held in

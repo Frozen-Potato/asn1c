@@ -13,10 +13,12 @@
 #include <asn_internal.h>
 #include <NativeInteger.h>
 
+#ifndef ASN_DISABLE_PER_SUPPORT
 /*
- * Read an INTEGER into an asn_uint_t the way asn_INTEGER2ulong() did: the sign
- * is ignored (a negative INTEGER reads as a large unsigned value), -1/ERANGE
- * if it does not fit. asn_INTEGER2uint64() would reject negative values.
+ * Read an INTEGER into an asn_uint_t ignoring the sign (a negative INTEGER
+ * reads as a large unsigned value), -1/ERANGE if it does not fit. Only for
+ * the PER decoders, whose offsets carry no sign; BER/XER/JER decoders use
+ * asn_INTEGER2uint64(), which rejects negative values.
  */
 static int
 Native__INTEGER2uint_nosign(const INTEGER_t *st, asn_uint_t *out) {
@@ -31,6 +33,7 @@ Native__INTEGER2uint_nosign(const INTEGER_t *st, asn_uint_t *out) {
     *out = (asn_uint_t)v;
     return 0;
 }
+#endif
 
 /*
  * NativeInteger basic type description.
@@ -165,7 +168,7 @@ NativeInteger_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		tmp.size = length;
 
 		if((specs&&specs->field_unsigned)
-			? Native__INTEGER2uint_nosign(&tmp, (asn_uint_t *)&l) /* sic */
+			? asn_INTEGER2uint64(&tmp, (asn_uint_t *)&l) /* sic; rejects < 0 */
 			: asn_INTEGER2int64(&tmp, &l)) {
 			rval.code = RC_FAIL;
 			rval.consumed = 0;
@@ -250,7 +253,7 @@ NativeInteger_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 	if(rval.code == RC_OK) {
 		asn_int_t l;
 		if((specs&&specs->field_unsigned)
-			? Native__INTEGER2uint_nosign(&st, (asn_uint_t *)&l) /* sic */
+			? asn_INTEGER2uint64(&st, (asn_uint_t *)&l) /* sic; rejects < 0 */
 			: asn_INTEGER2int64(&st, &l)) {
 			rval.code = RC_FAIL;
 			rval.consumed = 0;

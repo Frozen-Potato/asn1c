@@ -14,6 +14,7 @@ check_PROGRAMS =            \
     check-XER               \
     check-JER               \
     check-JER-support       \
+    check-NativeInteger-unsigned \
     check-JER-disabled      \
     check-OER-support       \
     check-OER-INTEGER       \
@@ -112,6 +113,7 @@ endif
 #  check-JER-disabled: JER OFF, linked with libasn1cskeletons_c89.la (OFF).
 check_JER_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_JER_support_CFLAGS = -DASN_ENABLE_JER_SUPPORT
+check_NativeInteger_unsigned_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_JER_disabled_LDADD = -lm $(top_builddir)/skeletons/libasn1cskeletons_c89.la
 
 #Filter out the coverage options from CFLAGS as we don't need

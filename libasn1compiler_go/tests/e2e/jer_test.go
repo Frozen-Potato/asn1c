@@ -85,6 +85,28 @@ func TestJERErrors(t *testing.T) {
 	wantErr(t, "EncodeJER(Present=0)", err, rt.ErrChoiceNothing)
 }
 
+// TestJERUnsignedNegative: a negative JER value is not a valid value of an
+// unsigned native INTEGER (0..MAX); it used to read as a large positive one
+// (-1 as 255). Valid magnitudes up to 2^64-1 still decode.
+func TestJERUnsignedNegative(t *testing.T) {
+	for _, s := range []string{"-1", "-256", "-9223372036854775808", "18446744073709551616"} {
+		_, err := ex.DecodeJERUnsignedAny([]byte(s))
+		wantErr(t, "DecodeJER("+s+")", err, rt.ErrDecode)
+	}
+	for _, c := range []struct {
+		s string
+		v uint64
+	}{{"0", 0}, {"255", 255}, {"9223372036854775808", 1 << 63}, {"18446744073709551615", 1<<64 - 1}} {
+		out, err := ex.DecodeJERUnsignedAny([]byte(c.s))
+		if err != nil {
+			t.Fatalf("DecodeJER(%s): %v", c.s, err)
+		}
+		if uint64(*out) != c.v {
+			t.Fatalf("DecodeJER(%s) = %d, want %d", c.s, *out, c.v)
+		}
+	}
+}
+
 // TestJERIOCMemberOrder: an open-type member decodes whatever the position of
 // its identifier member in the object (known issue #42: the identifier had to
 // come first). An identifier outside the object set still fails.

@@ -31,4 +31,6 @@ Ext-Choice ::= CHOICE {
     extNum  INTEGER (0..255),
     extFlag BOOLEAN
 }
+-- An unsigned native INTEGER: a negative JER value must be refused.
+Unsigned-Any ::= INTEGER (0..MAX)
 END
