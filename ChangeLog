@@ -1,4 +1,4 @@
-0.9.29-go.26 (unreleased):
+0.9.29-go.26:
     * C runtime: native INTEGER and ENUMERATED values are now held in
       fixed-width types. asn_system.h defines asn_int_t (int64_t) and
       asn_uint_t (uint64_t), with ASN_PRId_INT, ASN_PRIu_INT, ASN_INT_MIN,
@@ -41,11 +41,12 @@
       and works on unsigned values. The APER decoder now rejects an
       out-of-range value as the UPER decoder does, and honours unsigned
       bounds. Input that used to decode and then fail the constraint check
-      now fails in the decoder. In Go, Decode of such input may now return
-      rt.ErrDecode where it used to return rt.ErrConstraint (the Go
-      wrapper reports a decoder failure as ErrDecode and a failed
-      post-decode constraint check as ErrConstraint). Valid input is
-      unaffected.
+      now fails in the decoder. In Go, Decode of APER input whose constrained
+      value is out of range returned rt.ErrConstraint ("INTEGER:
+      constraint failed ...") in go.25 and now returns rt.ErrDecode
+      (message "aper decode RC=2 (malformed input, ...)"); code that
+      tests errors.Is(err, rt.ErrConstraint) for such input must also
+      accept rt.ErrDecode. Valid input is unaffected.
     * UPER/APER: semi-constrained INTEGER with a lower bound other than 0
       (INTEGER (1..MAX), (-5..MAX)) failed to encode for every value. It
       now encodes the value minus the lower bound in the fewest octets
@@ -83,11 +84,18 @@
       class ids in the Go end-to-end tests.
     * UPGRADING: regenerate and recompile with the skeletons of this
       release; the C runtime and its copy in the Go runtime module
-      changed. Wire changes: UPER/APER of semi-constrained INTEGER with a
-      lower bound other than 0 (formerly an encode error). Behaviour
-      changes: APER decode errors, XER of negative values into native
-      unsigned types, the PER range refusal above. Rebuild any C code that
-      passes native members as long pointers on macOS-like hosts.
+      changed. Generated C from go.25 does not carry APC_UNSIGNED_BOUNDS
+      and must be regenerated and built with these skeletons. Native
+      INTEGER and ENUMERATED members are now asn_int_t/asn_uint_t; where
+      int64_t is long long (macOS and similar) change code that passes
+      their addresses as `long *` or `unsigned long *`. Go: generated
+      go.mod files now require rt v0.4.14, so regenerate (or bump the
+      pin) and run go mod tidy; also expect rt.ErrDecode instead of
+      rt.ErrConstraint for out-of-range APER input (see above). Wire
+      changes: UPER/APER of semi-constrained INTEGER with a lower bound
+      other than 0 (formerly an encode error). Behaviour changes: APER
+      decode errors, XER of negative values into native unsigned types,
+      the PER range refusal above.
 
 0.9.29-go.25:
     * OER: the encoded width of a constrained INTEGER whose upper bound
