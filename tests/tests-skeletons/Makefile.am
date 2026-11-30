@@ -20,7 +20,8 @@ check_PROGRAMS =            \
     check-OER-NativeEnumerated \
     check-PER-support       \
     check-PER-UniversalString  \
-    check-PER-INTEGER
+    check-PER-INTEGER       \
+    check-random-fill
 
 if EXPLICIT_M32
 check_PROGRAMS +=                   \
