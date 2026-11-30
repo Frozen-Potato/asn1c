@@ -2,6 +2,8 @@
 #include <assert.h>
 #include <limits.h>
 #include <string.h>
+#include <errno.h>
+#include <inttypes.h>
 
 #include <asn_application.h>
 #include <INTEGER.h>
@@ -180,6 +182,31 @@ check_xer(int lineno, int tofail, char *xmldata, long orig_value) {
 	ASN_STRUCT_FREE(asn_DEF_INTEGER, st);
 }
 
+/* Compile-time: asn_int_t is exactly 64 bits wide. */
+typedef char check_asn_int_size[(sizeof(asn_int_t) == 8 && sizeof(asn_uint_t) == 8) ? 1 : -1];
+
+/* asn_INTEGER2int64()/asn_INTEGER2uint64() against an expected result. */
+static void
+check64(const uint8_t *buf, size_t size, int ok_i, int64_t vi, int ok_u, uint64_t vu) {
+	INTEGER_t st;
+	int64_t i = 0x5555;
+	uint64_t u = 0x5555;
+	st.buf = (uint8_t *)buf;
+	st.size = size;
+	errno = 0;
+	if(ok_i) {
+		assert(asn_INTEGER2int64(&st, &i) == 0 && i == vi);
+	} else {
+		assert(asn_INTEGER2int64(&st, &i) == -1 && errno == ERANGE && i == 0x5555);
+	}
+	errno = 0;
+	if(ok_u) {
+		assert(asn_INTEGER2uint64(&st, &u) == 0 && u == vu);
+	} else {
+		assert(asn_INTEGER2uint64(&st, &u) == -1 && errno == ERANGE && u == 0x5555);
+	}
+}
+
 int
 main() {
 	uint8_t buf1[] = { 1 };
@@ -220,6 +247,50 @@ main() {
 	UCHECK(buf14, 0x800000, 0);
 	UCHECK(buf15, 0x80000000UL, 0);
 	UCHECK(buf16, 0xffff0000UL, 0);
+
+	{
+		static const uint8_t z0[] = { 0 };
+		static const uint8_t p1[] = { 1 };
+		static const uint8_t m1[] = { 0xff };
+		static const uint8_t m256[] = { 0xff, 0x00 };
+		static const uint8_t imin[] = { 0x80, 0, 0, 0, 0, 0, 0, 0 };
+		static const uint8_t imax[] = { 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+		static const uint8_t p63[] = { 0, 0x80, 0, 0, 0, 0, 0, 0, 0 };
+		static const uint8_t umax[] = { 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+		static const uint8_t p64[] = { 1, 0, 0, 0, 0, 0, 0, 0, 0 };
+		static const uint8_t imin1[] = { 0xff, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+		static const uint8_t pad0[] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5 };
+		static const uint8_t padf[] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe };
+		char pb[64];
+		INTEGER_t empty;
+
+		check64(z0, sizeof(z0), 1, 0, 1, 0);
+		check64(p1, sizeof(p1), 1, 1, 1, 1);
+		check64(m1, sizeof(m1), 1, -1, 0, 0);
+		check64(m256, sizeof(m256), 1, -256, 0, 0);
+		check64(imin, sizeof(imin), 1, INT64_MIN, 0, 0);
+		check64(imax, sizeof(imax), 1, INT64_MAX, 1, (uint64_t)INT64_MAX);
+		check64(p63, sizeof(p63), 0, 0, 1, (uint64_t)1 << 63);
+		check64(umax, sizeof(umax), 0, 0, 1, UINT64_MAX);
+		check64(p64, sizeof(p64), 0, 0, 0, 0);
+		check64(imin1, sizeof(imin1), 0, 0, 0, 0);
+		check64(pad0, sizeof(pad0), 1, 5, 1, 5);
+		check64(padf, sizeof(padf), 1, -2, 0, 0);
+
+		empty.buf = 0;
+		empty.size = 0;
+		errno = 0;
+		assert(asn_INTEGER2int64(&empty, (int64_t *)pb) == -1 && errno == EINVAL);
+		errno = 0;
+		assert(asn_INTEGER2uint64(&empty, (uint64_t *)pb) == -1 && errno == EINVAL);
+
+		assert(sizeof(asn_int_t) == 8 && sizeof(asn_uint_t) == 8);
+		assert(ASN_INT_MIN == INT64_MIN && ASN_INT_MAX == INT64_MAX);
+		assert(ASN_UINT_MAX == UINT64_MAX);
+		snprintf(pb, sizeof(pb), "%" ASN_PRId_INT " %" ASN_PRIu_INT,
+			(asn_int_t)INT64_MIN, (asn_uint_t)UINT64_MAX);
+		assert(strcmp(pb, "-9223372036854775808 18446744073709551615") == 0);
+	}
 
 #ifdef  TEST_64BIT
 	if(sizeof(long) == 8) {

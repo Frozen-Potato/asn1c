@@ -177,4 +177,26 @@ typedef	unsigned int	uint32_t;
 #endif
 #endif
 
+/*
+ * Canonical native ASN.1 INTEGER representation: exactly 64 bits on every
+ * platform (LP64: identical to long/unsigned long; LLP64/ILP32: wider than
+ * long). <stdint.h>/<inttypes.h> are included on every branch above.
+ */
+#ifndef PRId64	/* pre-C99 MSVC has no <inttypes.h> */
+#define PRId64 "I64d"
+#define PRIu64 "I64u"
+#endif
+#ifndef INT64_MIN
+#define INT64_MIN  (-9223372036854775807LL - 1)
+#define INT64_MAX  9223372036854775807LL
+#define UINT64_MAX 18446744073709551615ULL
+#endif
+typedef int64_t  asn_int_t;
+typedef uint64_t asn_uint_t;
+#define ASN_PRId_INT PRId64
+#define ASN_PRIu_INT PRIu64
+#define ASN_INT_MIN  INT64_MIN
+#define ASN_INT_MAX  INT64_MAX
+#define ASN_UINT_MAX UINT64_MAX
+
 #endif	/* ASN_SYSTEM_H */

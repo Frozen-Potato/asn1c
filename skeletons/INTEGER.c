@@ -1404,6 +1404,53 @@ asn_INTEGER2long(const INTEGER_t *iptr, long *l) {
 }
 
 int
+asn_INTEGER2int64(const INTEGER_t *iptr, int64_t *l) {
+    intmax_t v;
+    if(asn_INTEGER2imax(iptr, &v) == 0) {
+        if(!l) {
+            errno = EINVAL;
+            return -1;
+        }
+#if INTMAX_MAX > INT64_MAX
+        if(v < INT64_MIN || v > INT64_MAX) {
+            errno = ERANGE;
+            return -1;
+        }
+#endif
+        *l = (int64_t)v;
+        return 0;
+    } else {
+        return -1;
+    }
+}
+
+int
+asn_INTEGER2uint64(const INTEGER_t *iptr, uint64_t *l) {
+    uintmax_t v;
+    if(!iptr || !iptr->buf || !l) {
+        errno = EINVAL;
+        return -1;
+    }
+    /* Unlike asn_INTEGER2umax(), a negative INTEGER is out of range. */
+    if(iptr->size > 0 && (iptr->buf[0] & 0x80)) {
+        errno = ERANGE;
+        return -1;
+    }
+    if(asn_INTEGER2umax(iptr, &v) == 0) {
+#if UINTMAX_MAX > UINT64_MAX
+        if(v > UINT64_MAX) {
+            errno = ERANGE;
+            return -1;
+        }
+#endif
+        *l = (uint64_t)v;
+        return 0;
+    } else {
+        return -1;
+    }
+}
+
+int
 asn_INTEGER2ulong(const INTEGER_t *iptr, unsigned long *l) {
     uintmax_t v;
     if(asn_INTEGER2umax(iptr, &v) == 0) {

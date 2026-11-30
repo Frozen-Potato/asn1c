@@ -81,6 +81,13 @@ int asn_long2INTEGER(INTEGER_t *i, long l);
 int asn_ulong2INTEGER(INTEGER_t *i, unsigned long l);
 int asn_int642INTEGER(INTEGER_t *i, int64_t l);
 int asn_uint642INTEGER(INTEGER_t *i, uint64_t l);
+/*
+ * Fixed-width 64-bit readers, independent of the width of long/intmax_t.
+ * -1/ERANGE if the value does not fit; asn_INTEGER2uint64() also rejects
+ * every negative INTEGER with -1/ERANGE.
+ */
+int asn_INTEGER2int64(const INTEGER_t *i, int64_t *l);
+int asn_INTEGER2uint64(const INTEGER_t *i, uint64_t *l);
 
 /* A version of strtol/strtoimax(3) with nicer error reporting. */
 enum asn_strtox_result_e {
