@@ -4,7 +4,9 @@
 # succeeds, `go vet ./...` runs over the output. Each case is classified:
 #   OK       generated and vetted clean
 #   REFUSED  asn1c exited non-zero with a clean `asn1cgo: <construct> in module
-#            ...` style refusal (no internal error)
+#            ...` style refusal (no internal error), or with the C
+#            generator's refusal of a PER range beyond 64 bits (that pass
+#            runs first with -gen-PER)
 #   BROKEN   an internal error (`asn1cgo: conv:|glue:|flat:|ctor:`), a
 #            non-asn1cgo failure, or generated code that fails `go vet`
 # and compared with feature-matrix/expected.tsv (tab separated):
@@ -64,7 +66,7 @@ run_case() {
         return
     fi
     if [ "$rc" != 0 ]; then
-        d=$(grep -E '^asn1cgo: ' "$w/asn1c.log" | grep -v '^asn1cgo: census:' | head -1)
+        d=$(grep -E '^asn1cgo: |^FATAL: .*PER cannot encode the constraint' "$w/asn1c.log" | grep -v '^asn1cgo: census:' | head -1)
         if [ -z "$d" ]; then
             d="exit $rc without an asn1cgo refusal: $(tail -1 "$w/asn1c.log")"
             printf 'BROKEN\t%s\n' "$d" >"$tmp/$n.res"

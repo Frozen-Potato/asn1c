@@ -18,8 +18,8 @@ fam-set-expl	OK
 fam-sof	OK
 fam-str	OK
 fam-xmod	OK
-int-wide-refused	REFUSED	asn1cgo: INTEGER T.a range [-1..18446744073709551615] fits neither int64 nor uint64
-int-wide-refused-alt	REFUSED	fits neither int64 nor uint64
+int-wide-refused	REFUSED	PER cannot encode the constraint (-1..18446744073709551615)
+int-wide-refused-alt	REFUSED	PER cannot encode the constraint
 ioc-hyphen	OK
 ioc-type-null	OK
 pdu-func-clash	REFUSED	asn1cgo: collision in module Probe

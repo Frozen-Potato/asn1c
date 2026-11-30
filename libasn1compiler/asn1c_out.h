@@ -85,20 +85,25 @@ int asn1c_make_long_guard(arg_t *arg, compiler_streams_t *cs);
 
 #define EMBED(ev)                                        \
     do {                                                 \
+        int _embed_ret;                                  \
         arg->embed++;                                    \
         INDENTED(arg_t _tmp = *arg; _tmp.expr = ev;      \
-                 _tmp.default_cb(&_tmp, NULL););         \
+                 _embed_ret = _tmp.default_cb(&_tmp, NULL);); \
         arg->embed--;                                    \
+        if(_embed_ret) return -1;                        \
         assert(arg->target->target == OT_TYPE_DECLS      \
                || arg->target->target == OT_FWD_DEFS);   \
     } while(0)
 
 #define EMBED_WITH_IOCT(ev, ioc)                                   \
     do {                                                           \
+        int _embed_ret;                                            \
         arg->embed++;                                              \
         INDENTED(arg_t _tmp = *arg; _tmp.expr = ev;                \
-                 _tmp.default_cb(&_tmp, ((ioc).ioct ? &ioc : 0));); \
+                 _embed_ret = _tmp.default_cb(&_tmp,               \
+                                    ((ioc).ioct ? &ioc : 0));); \
         arg->embed--;                                              \
+        if(_embed_ret) return -1;                                  \
         assert(arg->target->target == OT_TYPE_DECLS                \
                || arg->target->target == OT_FWD_DEFS);             \
     } while(0)

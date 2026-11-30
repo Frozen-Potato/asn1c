@@ -111,6 +111,12 @@ enum asn1c_flags {
 	 * -fopen-type-unknown
 	 */
 	A1C_OPEN_TYPE_UNKNOWN = 0x1000000,
+
+	/*
+	 * The Go backend (-Fgo) runs after the C pass: set by the driver so
+	 * that C diagnostics need not suggest options that do not apply.
+	 */
+	A1C_GO_BACKEND = 0x2000000,
 };
 
 /*

@@ -485,6 +485,7 @@ emit_tag2member_reference(arg_t *arg, asn1p_expr_t *expr,
 
 static int
 asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
+	int def_failed;
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *v;
 	int elements;	/* Number of elements */
@@ -624,14 +625,14 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 	/*
 	 * Emit asn_DEF_xxx table.
 	 */
-	emit_type_DEF(arg, expr, tv_mode, tags_count, all_tags_count, elements,
-			ETD_HAS_SPECIFICS);
+	def_failed = emit_type_DEF(arg, expr, tv_mode, tags_count,
+			all_tags_count, elements, ETD_HAS_SPECIFICS);
 
 	REDIR(saved_target);
 
 	if(tag2el) free(tag2el);
 
-	return 0;
+	return def_failed ? -1 : 0;
 } /* _SEQUENCE_def() */
 
 int
@@ -743,6 +744,7 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 
 static int
 asn1c_lang_C_type_SET_def(arg_t *arg) {
+	int def_failed;
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *v;
 	int elements;
@@ -771,7 +773,7 @@ asn1c_lang_C_type_SET_def(arg_t *arg) {
 		return -1;
 	}
 	if(tag2el_cxer_count == tag2el_count
-	&& memcmp(tag2el, tag2el_cxer, tag2el_count) == 0) {
+	&& (tag2el_count == 0 || memcmp(tag2el, tag2el_cxer, tag2el_count) == 0)) {
 		free(tag2el_cxer);
 		tag2el_cxer = 0;
 	}
@@ -801,7 +803,8 @@ asn1c_lang_C_type_SET_def(arg_t *arg) {
 				if(comp_mode == 2)
 					ext_end = elements;
 			} else {
-				emit_member_table(arg, v, NULL);
+				if(emit_member_table(arg, v, NULL))
+					return -1;
 				elements++;
 			}
 		});
@@ -884,15 +887,15 @@ asn1c_lang_C_type_SET_def(arg_t *arg) {
 	/*
 	 * Emit asn_DEF_xxx table.
 	 */
-	emit_type_DEF(arg, expr, tv_mode, tags_count, all_tags_count, elements,
-			ETD_HAS_SPECIFICS);
+	def_failed = emit_type_DEF(arg, expr, tv_mode, tags_count,
+			all_tags_count, elements, ETD_HAS_SPECIFICS);
 
 	REDIR(saved_target);
 
 	if (tag2el) free(tag2el);
 	if (tag2el_cxer) free(tag2el_cxer);
 
-	return 0;
+	return def_failed ? -1 : 0;
 } /* _SET_def() */
 
 int
@@ -1031,7 +1034,10 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 		}
 		v->_anonymous_type = 1;
 		arg->embed++;
-		emit_member_table(arg, v, NULL);
+		if(emit_member_table(arg, v, NULL)) {
+			arg->embed--;
+			return -1;
+		}
 		arg->embed--;
 		free(v->Identifier);
 		v->Identifier = (char *)NULL;
@@ -1061,8 +1067,11 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 	/*
 	 * Emit asn_DEF_xxx table.
 	 */
-	emit_type_DEF(arg, expr, tv_mode, tags_count, all_tags_count, 1,
-			ETD_HAS_SPECIFICS);
+	if(emit_type_DEF(arg, expr, tv_mode, tags_count, all_tags_count, 1,
+			ETD_HAS_SPECIFICS)) {
+		REDIR(saved_target);
+		return -1;
+	}
 
 	REDIR(saved_target);
 
@@ -1183,6 +1192,7 @@ static int
 asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
                       const char *column_name) {
     arg_t tmp_arg = *arg;
+    int ret;
 
     ssize_t column_index = find_column_index(arg, opt_ioc, column_name);
     if(column_index < 0) {
@@ -1221,13 +1231,14 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
 
     tmp_arg.expr = open_type_choice;
     GEN_INCLUDE_STD("OPEN_TYPE");
-    asn1c_lang_C_type_CHOICE(&tmp_arg);
+    ret = asn1c_lang_C_type_CHOICE(&tmp_arg);
     asn1p_expr_free(tmp_arg.expr);
-    return 0;
+    return ret;
 }
 
 static int
 asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
+	int def_failed;
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *v;
 	int elements;	/* Number of elements */
@@ -1268,7 +1279,8 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 		INDENTED(TQ_FOR(v, &(expr->members), next) {
 			if(v->expr_type == A1TC_EXTENSIBLE)
 				continue;
-			emit_member_table(arg, v, NULL);
+			if(emit_member_table(arg, v, NULL))
+				return -1;
 			elements++;
 		});
 		if(ot_unknown) {
@@ -1367,14 +1379,14 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	/*
 	 * Emit asn_DEF_xxx table.
 	 */
-	emit_type_DEF(arg, expr, tv_mode, tags_count, all_tags_count, elements,
-			ETD_HAS_SPECIFICS);
+	def_failed = emit_type_DEF(arg, expr, tv_mode, tags_count,
+			all_tags_count, elements, ETD_HAS_SPECIFICS);
 
 	REDIR(saved_target);
 
 	if (tag2el) free(tag2el);
 
-	return 0;
+	return def_failed ? -1 : 0;
 } /* _CHOICE_def() */
 
 int
@@ -1588,8 +1600,9 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	DEBUG("emit tag vectors for %s %d, %d, %d", expr->Identifier,
 		tv_mode, tags_count, all_tags_count);
 
-	emit_type_DEF(arg, expr, tv_mode, tags_count, all_tags_count,
-		0, etd_spec);
+	if(emit_type_DEF(arg, expr, tv_mode, tags_count, all_tags_count,
+		0, etd_spec))
+		return -1;
 
 	REDIR(OT_CODE);
 
@@ -1775,6 +1788,7 @@ _fill_tag2el_map(arg_t *arg, tag2el_t **tag2el, int *count, int el_no, fte_e fla
 
 	if(flags == FTE_CANONICAL_XER) {
 		if(sort_until == -1) sort_until = *count;
+		if(sort_until - original_count > 1)
 		qsort((*tag2el) + original_count,
 			sort_until - original_count,
 				sizeof(**tag2el), _tag2el_cmp);
@@ -1788,7 +1802,8 @@ _fill_tag2el_map(arg_t *arg, tag2el_t **tag2el, int *count, int el_no, fte_e fla
 		 * Sort the map according to canonical order of their
 		 * tags and element numbers.
 		 */
-		qsort(*tag2el, *count, sizeof(**tag2el), _tag2el_cmp);
+		if(*count > 1)
+			qsort(*tag2el, *count, sizeof(**tag2el), _tag2el_cmp);
 	}
 
 	/*
@@ -2183,6 +2198,42 @@ emit_single_member_OER_constraint_size(arg_t *arg, asn1cnst_range_t *range) {
 	return 0;
 }
 
+/*
+ * PER encodes a constrained INTEGER as an offset from the lower bound in at
+ * most 64 bits (asn_per_constraint_t holds the bounds in 64 bits). Refuse a
+ * value constraint whose bounds are outside -2^63..2^64-1, or which spans more
+ * than 2^64 values. Nothing is computed beyond ub - lb, which fits in the
+ * compiler's integer after the bounds have been checked.
+ */
+static int
+PER_value_range_too_wide(const asn1cnst_range_t *range) {
+	asn1c_integer_t lb = range->left.value;
+	asn1c_integer_t ub = range->right.value;
+
+	if(sizeof(asn1c_integer_t) <= 8)
+		return 0;
+	if(range->empty_constraint)
+		return 0;
+	if(lb < (asn1c_integer_t)INT64_MIN
+	|| lb > (asn1c_integer_t)UINT64_MAX)
+		return 1;
+	if(range->right.type != ARE_VALUE)
+		return 0;
+	if(ub < (asn1c_integer_t)INT64_MIN
+	|| ub > (asn1c_integer_t)UINT64_MAX)
+		return 1;
+	return (ub - lb) >= ((asn1c_integer_t)UINT64_MAX) + 1;
+}
+
+static const char *
+PER_bound_string(char *buf, size_t size, asn1c_integer_t v) {
+	size_t len;
+	snprintf(buf, size, "%s", asn1p_itoa(v));
+	len = strlen(buf);
+	if(len && buf[len - 1] == 'U') buf[len - 1] = '\0';
+	return buf;
+}
+
 static int
 emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alphabetsize, const char *type) {
     if(!range || range->incompatible || range->not_PER_visible) {
@@ -2195,6 +2246,26 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
         OUT("{ APC_UNCONSTRAINED,\t-1, -1,  0,  0 }");
         return 0;
     }
+
+    if(!alphabetsize && !type
+	&& range->left.type == ARE_VALUE
+	&& PER_value_range_too_wide(range)) {
+		char lbuf[48], rbuf[48];
+		FATAL("%s: %s at line %d: PER cannot encode the constraint "
+			"(%s..%s): its bounds must lie within "
+			"-9223372036854775808..18446744073709551615 and span "
+			"at most 2^64 values%s",
+			arg->expr->module->ModuleName, arg->expr->Identifier,
+			arg->expr->_lineno,
+			PER_bound_string(lbuf, sizeof lbuf, range->left.value),
+			range->right.type == ARE_VALUE
+				? PER_bound_string(rbuf, sizeof rbuf,
+						range->right.value)
+				: "MAX",
+			(arg->flags & A1C_GO_BACKEND) ? ""
+				: " (use -no-gen-PER, or narrower bounds)");
+		return -1;
+	}
 
     if(range->left.type == ARE_VALUE) {
 		if(range->right.type == ARE_VALUE) {
@@ -2258,7 +2329,9 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 			unsigned_bounds = !alphabetsize && !type
 				&& range->left.value >= 0
 				&& range->right.value
-					> (asn1c_integer_t)0x7fffffffffffffffLL;
+					> (asn1c_integer_t)0x7fffffffffffffffLL
+				&& range->right.value
+					<= (asn1c_integer_t)UINT64_MAX;
 
 			OUT("{ APC_CONSTRAINED%s%s,%s% d, % d, ",
 				unsigned_bounds ? " | APC_UNSIGNED_BOUNDS" : "",

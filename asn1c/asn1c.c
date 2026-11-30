@@ -569,6 +569,7 @@ main(int ac, char **av) {
      * Compile the ASN.1 tree into a set of source files
      * of another language.
      */
+    if(go_outdir) asn1_compiler_flags |= A1C_GO_BACKEND;
     if(asn1_compile(asn, skeletons_dir, destdir ? destdir : "",
                     asn1_compiler_flags, ac + optind, optind, av - optind)) {
         exit_code = EX_SOFTWARE;
