@@ -15,6 +15,9 @@ BEGIN
 	-- Fits an unsigned 64-bit: OER 8 octets, PER 64-bit range
 	U64 ::= INTEGER (0..18446744073709551615)
 
+	-- Native unsigned long (XER text above 2^63 must decode)
+	Un ::= INTEGER (0..MAX)
+
 	-- Lowest signed 64-bit value in a comparison
 	Neg64 ::= INTEGER (-9223372036854775808..0)
 	S64 ::= INTEGER (-9223372036854775808..9223372036854775807)
@@ -22,7 +25,8 @@ BEGIN
 	T ::= SEQUENCE {
 		u64	U64,
 		neg	Neg64,
-		s64	S64
+		s64	S64,
+		un	Un
 	}
 
 END

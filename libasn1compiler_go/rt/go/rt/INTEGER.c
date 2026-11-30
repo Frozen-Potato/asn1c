@@ -343,6 +343,8 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
         (const asn_INTEGER_specifics_t *)td->specifics;
     INTEGER_t *st = (INTEGER_t *)sptr;
 	intmax_t dec_value;
+	uintmax_t udec_value = 0;	/* Used instead of dec_value if is_udec */
+	int is_udec = 0;
 	intmax_t hex_value = 0;
 	const char *lp;
 	const char *lstart = (const char *)chunk_buf;
@@ -520,28 +522,59 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 		/* FALL THROUGH */
 	case ST_DIGITS_TRAILSPACE:
 		/* The last symbol encountered was a digit. */
-        switch(asn_strtoimax_lim(dec_value_start, &dec_value_end, &dec_value)) {
-        case ASN_STRTOX_OK:
-            if(specs && specs->field_unsigned && (uintmax_t) dec_value <= ULONG_MAX) {
-                break;
-            } else if(dec_value >= LONG_MIN && dec_value <= LONG_MAX) {
-                break;
-            } else {
-                /*
-                 * We model INTEGER on long for XER,
-                 * to avoid rewriting all the tests at once.
-                 */
-                ASN_DEBUG("INTEGER exceeds long range");
+        {
+            const char *const text_end = dec_value_end;
+            int try_unsigned = (specs && specs->field_unsigned);
+
+            if(!try_unsigned) {
+                switch(asn_strtoimax_lim(dec_value_start, &dec_value_end,
+                                         &dec_value)) {
+                case ASN_STRTOX_OK:
+                    if(dec_value >= LONG_MIN && dec_value <= LONG_MAX)
+                        break;
+                    /* FALL THROUGH */
+                case ASN_STRTOX_ERROR_RANGE:
+                    /*
+                     * We model INTEGER on long for XER, to avoid rewriting
+                     * all the tests at once. A positive value above the
+                     * signed range may still be a valid unsigned one, e.g.
+                     * INTEGER (0..18446744073709551615): the constraints
+                     * are checked separately.
+                     */
+                    if(*dec_value_start == '-') {
+                        ASN_DEBUG("INTEGER decode %s hit range limit",
+                                  td->name);
+                        return XPBD_DECODER_LIMIT;
+                    }
+                    dec_value_end = text_end;
+                    try_unsigned = 1;
+                    break;
+                case ASN_STRTOX_ERROR_INVAL:
+                case ASN_STRTOX_EXPECT_MORE:
+                case ASN_STRTOX_EXTRA_DATA:
+                    return XPBD_BROKEN_ENCODING;
+                }
             }
-            /* Fall through */
-        case ASN_STRTOX_ERROR_RANGE:
-            ASN_DEBUG("INTEGER decode %s hit range limit", td->name);
-            return XPBD_DECODER_LIMIT;
-		case ASN_STRTOX_ERROR_INVAL:
-		case ASN_STRTOX_EXPECT_MORE:
-		case ASN_STRTOX_EXTRA_DATA:
-			return XPBD_BROKEN_ENCODING;
-		}
+            if(try_unsigned) {
+                /* Negative values do not parse here. */
+                switch(asn_strtoumax_lim(dec_value_start, &dec_value_end,
+                                         &udec_value)) {
+                case ASN_STRTOX_OK:
+                    if(udec_value <= ULONG_MAX) {
+                        is_udec = 1;
+                        break;
+                    }
+                    /* FALL THROUGH */
+                case ASN_STRTOX_ERROR_RANGE:
+                    ASN_DEBUG("INTEGER decode %s hit range limit", td->name);
+                    return XPBD_DECODER_LIMIT;
+                case ASN_STRTOX_ERROR_INVAL:
+                case ASN_STRTOX_EXPECT_MORE:
+                case ASN_STRTOX_EXTRA_DATA:
+                    return XPBD_BROKEN_ENCODING;
+                }
+            }
+        }
 		break;
 	case ST_HEXCOLON:
 	case ST_HEXDIGITS_TRAILSPACE:
@@ -564,7 +597,8 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	 * Convert the result of parsing of enumeration or a straight
 	 * decimal value into a BER representation.
 	 */
-	if(asn_imax2INTEGER(st, dec_value)) {
+	if(is_udec ? asn_umax2INTEGER(st, udec_value)
+	           : asn_imax2INTEGER(st, dec_value)) {
                 ASN_DEBUG("INTEGER decode %s conversion failed", td->name);
 		return XPBD_SYSTEM_FAILURE;
         }

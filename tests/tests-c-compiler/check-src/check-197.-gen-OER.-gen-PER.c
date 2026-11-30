@@ -14,6 +14,8 @@
 #include <U64.h>
 #include <Neg64.h>
 #include <S64.h>
+#include <Un.h>
+#include <T.h>
 #include <OCTET_STRING.h>
 
 #define	NELEM(a)	(sizeof(a) / sizeof((a)[0]))
@@ -74,6 +76,104 @@ roundtrip_u(const asn_TYPE_descriptor_t *td, enc_f enc, const char *syntax,
 	ASN_STRUCT_RESET(*td, &in);
 }
 
+/* XER text of a bare INTEGER of type `td` must decode (ok) or not (!ok) */
+static void
+xer_dec(const asn_TYPE_descriptor_t *td, const char *text, int ok) {
+	char xml[96];
+	void *p = 0;
+	asn_dec_rval_t dr;
+
+	snprintf(xml, sizeof(xml), "<%s>%s</%s>", td->name, text, td->name);
+	dr = xer_decode(0, td, &p, xml, strlen(xml));
+	fprintf(stderr, "XER %s: code %d\n", xml, (int)dr.code);
+	assert((dr.code == RC_OK) == ok);
+	ASN_STRUCT_FREE(*td, p);
+}
+
+/* XER text must decode to the exact unsigned value in an INTEGER_t */
+static void
+xer_dec_u64(const char *text, uint64_t expect) {
+	char xml[96];
+	INTEGER_t *p = 0;
+	uintmax_t back = 0;
+	asn_dec_rval_t dr;
+
+	snprintf(xml, sizeof(xml), "<U64>%s</U64>", text);
+	dr = xer_decode(0, &asn_DEF_U64, (void **)&p, xml, strlen(xml));
+	assert(dr.code == RC_OK);
+	assert(asn_INTEGER2umax(p, &back) == 0);
+	assert(back == expect);
+	assert(asn_check_constraints(&asn_DEF_U64, p, 0, 0) == 0);
+	ASN_STRUCT_FREE(asn_DEF_U64, p);
+}
+
+static void
+xer_test(void) {
+	static const char *const bad[] = {"18446744073709551616", "-1",
+	                                  "-9223372036854775808", "1x", ""};
+	static const char *const bad_wide[] = {"18446744073709551616", "1x", ""};
+	size_t i;
+	unsigned long *n = 0;
+	asn_dec_rval_t dr;
+	const char *x = "<Un>18446744073709551615</Un>";
+
+	/* INTEGER_t with an unsigned 64-bit range */
+	xer_dec_u64("0", 0);
+	xer_dec_u64("9223372036854775807", 0x7fffffffffffffffull);
+	xer_dec_u64("9223372036854775808", 0x8000000000000000ull);
+	xer_dec_u64("18446744073709551615", 0xffffffffffffffffull);
+	for(i = 0; i < NELEM(bad_wide); i++)
+		xer_dec(&asn_DEF_U64, bad_wide[i], 0);
+	/* An INTEGER_t is range-checked separately: it decodes, then fails */
+	{
+		INTEGER_t *q = 0;
+		const char *neg = "<U64>-1</U64>";
+		assert(xer_decode(0, &asn_DEF_U64, (void **)&q, neg, strlen(neg))
+		           .code == RC_OK);
+		assert(asn_check_constraints(&asn_DEF_U64, q, 0, 0) != 0);
+		ASN_STRUCT_FREE(asn_DEF_U64, q);
+	}
+
+	/* Native unsigned long */
+	assert(sizeof(unsigned long) == 8);
+	xer_dec(&asn_DEF_Un, "0", 1);
+	xer_dec(&asn_DEF_Un, "9223372036854775807", 1);
+	xer_dec(&asn_DEF_Un, "9223372036854775808", 1);
+	for(i = 0; i < NELEM(bad); i++) xer_dec(&asn_DEF_Un, bad[i], 0);
+	dr = xer_decode(0, &asn_DEF_Un, (void **)&n, x, strlen(x));
+	assert(dr.code == RC_OK && n && *n == 0xfffffffffffffffful);
+	ASN_STRUCT_FREE(asn_DEF_Un, n);
+
+	/* Signed 64-bit values are unchanged */
+	xer_dec(&asn_DEF_S64, "-9223372036854775808", 1);
+	xer_dec(&asn_DEF_S64, "-1", 1);
+	xer_dec(&asn_DEF_S64, "9223372036854775807", 1);
+	xer_dec(&asn_DEF_S64, "-9223372036854775809", 0);
+	{	/* Decodes as INTEGER_t, then the constraint check rejects it */
+		INTEGER_t *q = 0;
+		const char *big = "<S64>9223372036854775808</S64>";
+		assert(xer_decode(0, &asn_DEF_S64, (void **)&q, big, strlen(big))
+		           .code == RC_OK);
+		assert(asn_check_constraints(&asn_DEF_S64, q, 0, 0) != 0);
+		ASN_STRUCT_FREE(asn_DEF_S64, q);
+	}
+
+	/* An unsigned member of a SEQUENCE */
+	{
+		const char *t = "<T><u64>18446744073709551615</u64>"
+		                "<neg>-1</neg><s64>-9223372036854775808</s64>"
+		                "<un>9223372036854775808</un></T>";
+		T_t *tp = 0;
+		uintmax_t b = 0;
+		dr = xer_decode(0, &asn_DEF_T, (void **)&tp, t, strlen(t));
+		assert(dr.code == RC_OK && tp);
+		assert(asn_INTEGER2umax(&tp->u64, &b) == 0
+		       && b == 0xffffffffffffffffull);
+		assert(tp->un == 0x8000000000000000ul);
+		ASN_STRUCT_FREE(asn_DEF_T, tp);
+	}
+}
+
 int
 main() {
 	static const uint64_t vals[] = {
@@ -85,6 +185,8 @@ main() {
 	uint8_t buf[32];
 	INTEGER_t v;
 	asn_enc_rval_t er;
+
+	xer_test();
 
 	/* U64: every value round-trips in all three syntaxes. */
 	for(i = 0; i < NELEM(vals); i++) {
