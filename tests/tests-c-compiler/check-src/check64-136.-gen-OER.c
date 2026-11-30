@@ -20,7 +20,7 @@ int main() {
     memset(&source, 0, sizeof(source));
 
     /* Fill in complex INTEGER */
-    asn_long2INTEGER(&source.unsigned33, 0);
+    asn_int642INTEGER(&source.unsigned33, 0);
 
     asn_enc_rval_t er =
         oer_encode_to_buffer(&asn_DEF_T, 0, &source, tmpbuf, sizeof(tmpbuf));

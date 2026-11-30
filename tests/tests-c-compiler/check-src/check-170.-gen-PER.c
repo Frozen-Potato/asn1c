@@ -22,8 +22,8 @@ check_bytes(const void *got, ssize_t bits, const uint8_t *exp, size_t n) {
 }
 
 static void
-add_int(SoInt_t *s, long v) {
-	long *p = calloc(1, sizeof(*p));
+add_int(SoInt_t *s, asn_int_t v) {
+	asn_int_t *p = calloc(1, sizeof(*p));
 	*p = v;
 	assert(asn_set_add(&s->list, p) == 0);
 }

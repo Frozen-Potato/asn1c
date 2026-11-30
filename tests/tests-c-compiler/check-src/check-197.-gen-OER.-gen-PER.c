@@ -115,7 +115,7 @@ xer_test(void) {
 	                                  "-9223372036854775808", "1x", ""};
 	static const char *const bad_wide[] = {"18446744073709551616", "1x", ""};
 	size_t i;
-	unsigned long *n = 0;
+	asn_uint_t *n = 0;
 	asn_dec_rval_t dr;
 	const char *x = "<Un>18446744073709551615</Un>";
 
@@ -136,14 +136,14 @@ xer_test(void) {
 		ASN_STRUCT_FREE(asn_DEF_U64, q);
 	}
 
-	/* Native unsigned long */
-	assert(sizeof(unsigned long) == 8);
+	/* Native asn_uint_t */
+	assert(sizeof(asn_uint_t) == 8);
 	xer_dec(&asn_DEF_Un, "0", 1);
 	xer_dec(&asn_DEF_Un, "9223372036854775807", 1);
 	xer_dec(&asn_DEF_Un, "9223372036854775808", 1);
 	for(i = 0; i < NELEM(bad); i++) xer_dec(&asn_DEF_Un, bad[i], 0);
 	dr = xer_decode(0, &asn_DEF_Un, (void **)&n, x, strlen(x));
-	assert(dr.code == RC_OK && n && *n == 0xfffffffffffffffful);
+	assert(dr.code == RC_OK && n && *n == 0xffffffffffffffffull);
 	ASN_STRUCT_FREE(asn_DEF_Un, n);
 
 	/* Signed 64-bit values are unchanged */
@@ -227,7 +227,7 @@ main() {
 	memset(&v, 0, sizeof(v));
 	assert(asn_int642INTEGER(&v, -1) == 0);
 	assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) != 0);
-	assert(asn_int642INTEGER(&v, LONG_MIN) == 0);
+	assert(asn_int642INTEGER(&v, ASN_INT_MIN) == 0);
 	assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) != 0);
 	assert(asn_uint642INTEGER(&v, 0) == 0);
 	assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) == 0);
@@ -244,20 +244,20 @@ main() {
 
 	/* Constraint of (-2^63..0): the bound is a signed constant. */
 	memset(&v, 0, sizeof(v));
-	assert(asn_long2INTEGER(&v, 0) == 0);
+	assert(asn_int642INTEGER(&v, 0) == 0);
 	assert(asn_check_constraints(&asn_DEF_Neg64, &v, 0, 0) == 0);
-	assert(asn_long2INTEGER(&v, LONG_MIN) == 0);
+	assert(asn_int642INTEGER(&v, ASN_INT_MIN) == 0);
 	assert(asn_check_constraints(&asn_DEF_Neg64, &v, 0, 0) == 0);
-	assert(asn_long2INTEGER(&v, -1) == 0);
+	assert(asn_int642INTEGER(&v, -1) == 0);
 	assert(asn_check_constraints(&asn_DEF_Neg64, &v, 0, 0) == 0);
-	assert(asn_long2INTEGER(&v, 1) == 0);
+	assert(asn_int642INTEGER(&v, 1) == 0);
 	assert(asn_check_constraints(&asn_DEF_Neg64, &v, 0, 0) != 0);
 	ASN_STRUCT_RESET(asn_DEF_Neg64, &v);
 
 	memset(&v, 0, sizeof(v));
-	assert(asn_long2INTEGER(&v, 5) == 0);
+	assert(asn_int642INTEGER(&v, 5) == 0);
 	assert(asn_check_constraints(&asn_DEF_S64, &v, 0, 0) == 0);
-	assert(asn_long2INTEGER(&v, LONG_MIN) == 0);
+	assert(asn_int642INTEGER(&v, ASN_INT_MIN) == 0);
 	assert(asn_check_constraints(&asn_DEF_S64, &v, 0, 0) == 0);
 	ASN_STRUCT_RESET(asn_DEF_S64, &v);
 

@@ -90,17 +90,17 @@ check_round_trips() {
 #define NO_UNREBASE(w, l, u) check_unrebase(__LINE__, 1, w, l, u, 0)
 
 static void
-check_unrebase(int lineno, int expected_to_fail, unsigned long wire_value,
-               long lb, long ub, long control) {
-    fprintf(stderr, "%03d: Checking recovery of %lu (%ld..%ld)", lineno,
+check_unrebase(int lineno, int expected_to_fail, asn_uint_t wire_value,
+               asn_int_t lb, asn_int_t ub, asn_int_t control) {
+    fprintf(stderr, "%03d: Checking recovery of %" ASN_PRIu_INT " (%" ASN_PRId_INT "..%" ASN_PRId_INT ")", lineno,
             wire_value, lb, ub);
     if(expected_to_fail) {
         fprintf(stderr, " to FAIL\n");
     } else {
-        fprintf(stderr, " into %ld\n", control);
+        fprintf(stderr, " into %" ASN_PRId_INT "\n", control);
     }
 
-    long outcome;
+    asn_int_t outcome;
     int ret = per_long_range_unrebase(wire_value, lb, ub, &outcome);
     if(ret == 0) {
         assert(!expected_to_fail);
@@ -120,12 +120,12 @@ check_unrebase(int lineno, int expected_to_fail, unsigned long wire_value,
     check_range_rebase_round_trip(__LINE__, 1, v, l, u)
 
 static void
-check_range_rebase_round_trip(int lineno, int expected_to_fail, long value,
-                              long lb, long ub) {
-    unsigned long wire_value;
+check_range_rebase_round_trip(int lineno, int expected_to_fail, asn_int_t value,
+                              asn_int_t lb, asn_int_t ub) {
+    asn_uint_t wire_value;
     int ret;
 
-    fprintf(stderr, "%03d: Rebase %ld into (%ld..%ld) %s\n", lineno, value, lb,
+    fprintf(stderr, "%03d: Rebase %" ASN_PRId_INT " into (%" ASN_PRId_INT "..%" ASN_PRId_INT ") %s\n", lineno, value, lb,
             ub, expected_to_fail ? "FAIL" : "OK");
 
     ret = per_long_range_rebase(value, lb, ub, &wire_value);
@@ -133,32 +133,32 @@ check_range_rebase_round_trip(int lineno, int expected_to_fail, long value,
         if(expected_to_fail) {
             return;
         } else {
-            fprintf(stderr, "%03d: Original %ld (%ld..%ld) failed to rebase\n",
+            fprintf(stderr, "%03d: Original %" ASN_PRId_INT " (%" ASN_PRId_INT "..%" ASN_PRId_INT ") failed to rebase\n",
                     lineno, value, lb, ub);
             assert(ret == 0);
         }
     } if(expected_to_fail) {
         fprintf(
             stderr,
-            "%03d: Original %ld (%ld..%ld) rebased to %lu where it shouldn't\n",
+            "%03d: Original %" ASN_PRId_INT " (%" ASN_PRId_INT "..%" ASN_PRId_INT ") rebased to %" ASN_PRIu_INT " where it shouldn't\n",
             lineno, value, lb, ub, wire_value);
         assert(expected_to_fail && ret == -1);
     }
 
-    fprintf(stderr, "%03d: Recover %lu into (%ld..%ld)\n", lineno,
+    fprintf(stderr, "%03d: Recover %" ASN_PRIu_INT " into (%" ASN_PRId_INT "..%" ASN_PRId_INT ")\n", lineno,
             wire_value, lb, ub);
 
-    long recovered;
+    asn_int_t recovered;
     ret = per_long_range_unrebase(wire_value, lb, ub, &recovered);
     if(ret != 0) {
-        fprintf(stderr, "%03d: Wire value %lu (%ld..%ld) failed to unrebase\n",
+        fprintf(stderr, "%03d: Wire value %" ASN_PRIu_INT " (%" ASN_PRId_INT "..%" ASN_PRId_INT ") failed to unrebase\n",
                 lineno, wire_value, lb, ub);
         assert(ret == 0);
     }
 
     if(value != recovered) {
         fprintf(stderr,
-                "%03d: Value %ld (%ld..%ld) failed to round-trip (=%ld)\n",
+                "%03d: Value %" ASN_PRId_INT " (%" ASN_PRId_INT "..%" ASN_PRId_INT ") failed to round-trip (=%" ASN_PRId_INT ")\n",
                 lineno, value, lb, ub, recovered);
         assert(value == recovered);
     }
@@ -170,10 +170,10 @@ check_range_rebase() {
 
     OK_UNREBASE(0U, 0, 0, 0);
     NO_UNREBASE(1U, 0, 0);
-    OK_UNREBASE(0, LONG_MAX, LONG_MAX, LONG_MAX);
-    NO_UNREBASE(1, LONG_MAX, LONG_MAX);
-    OK_UNREBASE(0, LONG_MAX-1, LONG_MAX-1, LONG_MAX-1);
-    NO_UNREBASE(1, LONG_MAX-1, LONG_MAX-1);
+    OK_UNREBASE(0, ASN_INT_MAX, ASN_INT_MAX, ASN_INT_MAX);
+    NO_UNREBASE(1, ASN_INT_MAX, ASN_INT_MAX);
+    OK_UNREBASE(0, ASN_INT_MAX-1, ASN_INT_MAX-1, ASN_INT_MAX-1);
+    NO_UNREBASE(1, ASN_INT_MAX-1, ASN_INT_MAX-1);
 
     OK_REBASE_ROUNDTRIP(0, 0, 0);
     OK_REBASE_ROUNDTRIP(0, 0, 1);
@@ -181,38 +181,38 @@ check_range_rebase() {
 
     NO_REBASE_ROUNDTRIP(-1, 0, 0);
     NO_REBASE_ROUNDTRIP(1, 0, 0);
-    NO_REBASE_ROUNDTRIP(LONG_MIN, 0, 0);
-    NO_REBASE_ROUNDTRIP(LONG_MAX, 0, 0);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN, 0, 0);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MAX, 0, 0);
 
     OK_REBASE_ROUNDTRIP(-2, -2, -1);
     OK_REBASE_ROUNDTRIP(-1, -2, -1);
     NO_REBASE_ROUNDTRIP(-3, -2, -1);
     NO_REBASE_ROUNDTRIP(0, -2, -1);
 
-    OK_REBASE_ROUNDTRIP(LONG_MAX, LONG_MAX, LONG_MAX);
-    NO_REBASE_ROUNDTRIP(LONG_MAX-1, LONG_MAX, LONG_MAX);
-    NO_REBASE_ROUNDTRIP(0, LONG_MAX, LONG_MAX);
-    NO_REBASE_ROUNDTRIP(LONG_MIN, LONG_MAX, LONG_MAX);
-    NO_REBASE_ROUNDTRIP(LONG_MIN+1, LONG_MAX, LONG_MAX);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MAX, ASN_INT_MAX, ASN_INT_MAX);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MAX-1, ASN_INT_MAX, ASN_INT_MAX);
+    NO_REBASE_ROUNDTRIP(0, ASN_INT_MAX, ASN_INT_MAX);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN, ASN_INT_MAX, ASN_INT_MAX);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN+1, ASN_INT_MAX, ASN_INT_MAX);
 
-    OK_REBASE_ROUNDTRIP(LONG_MIN, LONG_MIN, LONG_MIN);
-    NO_REBASE_ROUNDTRIP(LONG_MIN+1, LONG_MIN, LONG_MIN);
-    NO_REBASE_ROUNDTRIP(0, LONG_MIN, LONG_MIN);
-    NO_REBASE_ROUNDTRIP(LONG_MAX-1, LONG_MIN, LONG_MIN);
-    NO_REBASE_ROUNDTRIP(LONG_MAX, LONG_MIN, LONG_MIN);
-    OK_REBASE_ROUNDTRIP(LONG_MAX-10, LONG_MAX-10, LONG_MAX-5);
-    OK_REBASE_ROUNDTRIP(LONG_MAX-5, LONG_MAX-10, LONG_MAX-5);
-    OK_REBASE_ROUNDTRIP(LONG_MAX-7, LONG_MAX-10, LONG_MAX-5);
-    NO_REBASE_ROUNDTRIP(LONG_MAX-4, LONG_MAX-10, LONG_MAX-5);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MIN, ASN_INT_MIN, ASN_INT_MIN);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN+1, ASN_INT_MIN, ASN_INT_MIN);
+    NO_REBASE_ROUNDTRIP(0, ASN_INT_MIN, ASN_INT_MIN);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MAX-1, ASN_INT_MIN, ASN_INT_MIN);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MAX, ASN_INT_MIN, ASN_INT_MIN);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MAX-10, ASN_INT_MAX-10, ASN_INT_MAX-5);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MAX-5, ASN_INT_MAX-10, ASN_INT_MAX-5);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MAX-7, ASN_INT_MAX-10, ASN_INT_MAX-5);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MAX-4, ASN_INT_MAX-10, ASN_INT_MAX-5);
 
-    NO_REBASE_ROUNDTRIP(LONG_MIN, LONG_MIN+1, LONG_MIN+2);
-    OK_REBASE_ROUNDTRIP(LONG_MIN+1, LONG_MIN+1, LONG_MIN+2);
-    OK_REBASE_ROUNDTRIP(LONG_MIN+2, LONG_MIN+1, LONG_MIN+2);
-    NO_REBASE_ROUNDTRIP(LONG_MIN+3, LONG_MIN+1, LONG_MIN+2);
-    OK_REBASE_ROUNDTRIP(LONG_MIN, LONG_MIN, LONG_MIN+1);
-    OK_REBASE_ROUNDTRIP(LONG_MIN+1, LONG_MIN, 0);
-    OK_REBASE_ROUNDTRIP(LONG_MIN+1, LONG_MIN, LONG_MIN+1);
-    NO_REBASE_ROUNDTRIP(LONG_MIN+2, LONG_MIN, LONG_MIN+1);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN, ASN_INT_MIN+1, ASN_INT_MIN+2);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MIN+1, ASN_INT_MIN+1, ASN_INT_MIN+2);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MIN+2, ASN_INT_MIN+1, ASN_INT_MIN+2);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN+3, ASN_INT_MIN+1, ASN_INT_MIN+2);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MIN, ASN_INT_MIN, ASN_INT_MIN+1);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MIN+1, ASN_INT_MIN, 0);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MIN+1, ASN_INT_MIN, ASN_INT_MIN+1);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN+2, ASN_INT_MIN, ASN_INT_MIN+1);
 
     OK_REBASE_ROUNDTRIP(-1, -1, 1);
     OK_REBASE_ROUNDTRIP(0, -1, 1);
@@ -220,51 +220,51 @@ check_range_rebase() {
 
     NO_REBASE_ROUNDTRIP(-2, -1, 1);
     NO_REBASE_ROUNDTRIP(2, -1, 1);
-    NO_REBASE_ROUNDTRIP(LONG_MIN, -1, 1);
-    NO_REBASE_ROUNDTRIP(LONG_MAX, -1, 1);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN, -1, 1);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MAX, -1, 1);
 
-    OK_REBASE_ROUNDTRIP(-1, LONG_MIN, LONG_MAX);
-    OK_REBASE_ROUNDTRIP(0, LONG_MIN, LONG_MAX);
-    OK_REBASE_ROUNDTRIP(1, LONG_MIN, LONG_MAX);
-    OK_REBASE_ROUNDTRIP(LONG_MIN, LONG_MIN, LONG_MAX);
-    OK_REBASE_ROUNDTRIP(LONG_MAX, LONG_MIN, LONG_MAX);
+    OK_REBASE_ROUNDTRIP(-1, ASN_INT_MIN, ASN_INT_MAX);
+    OK_REBASE_ROUNDTRIP(0, ASN_INT_MIN, ASN_INT_MAX);
+    OK_REBASE_ROUNDTRIP(1, ASN_INT_MIN, ASN_INT_MAX);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MIN, ASN_INT_MIN, ASN_INT_MAX);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MAX, ASN_INT_MIN, ASN_INT_MAX);
 
 #ifndef  EXPLICIT_32BIT
-    if(sizeof(long) == 8) {
-        OK_REBASE_ROUNDTRIP(0, LONG_MIN, LONG_MAX);
+    {
+        OK_REBASE_ROUNDTRIP(0, ASN_INT_MIN, ASN_INT_MAX);
 
         /* Too wide range, would not fit uint32_t */
-        OK_REBASE_ROUNDTRIP(INT32_MIN, (long)INT32_MIN - 1,
-                            (long)INT32_MAX + 1);
-        OK_REBASE_ROUNDTRIP(INT32_MAX, (long)INT32_MIN - 1,
-                            (long)INT32_MAX + 1);
-        OK_REBASE_ROUNDTRIP((long)INT32_MIN - 1, (long)INT32_MIN - 1,
-                            (long)INT32_MAX + 1);
-        OK_REBASE_ROUNDTRIP((long)INT32_MAX + 1, (long)INT32_MIN - 1,
-                            (long)INT32_MAX + 1);
-        NO_REBASE_ROUNDTRIP(LONG_MIN, (long)INT32_MIN - 1,
-                            (long)INT32_MAX + 1);
-        NO_REBASE_ROUNDTRIP(LONG_MAX, (long)INT32_MIN - 1,
-                            (long)INT32_MAX + 1);
+        OK_REBASE_ROUNDTRIP(INT32_MIN, (asn_int_t)INT32_MIN - 1,
+                            (asn_int_t)INT32_MAX + 1);
+        OK_REBASE_ROUNDTRIP(INT32_MAX, (asn_int_t)INT32_MIN - 1,
+                            (asn_int_t)INT32_MAX + 1);
+        OK_REBASE_ROUNDTRIP((asn_int_t)INT32_MIN - 1, (asn_int_t)INT32_MIN - 1,
+                            (asn_int_t)INT32_MAX + 1);
+        OK_REBASE_ROUNDTRIP((asn_int_t)INT32_MAX + 1, (asn_int_t)INT32_MIN - 1,
+                            (asn_int_t)INT32_MAX + 1);
+        NO_REBASE_ROUNDTRIP(ASN_INT_MIN, (asn_int_t)INT32_MIN - 1,
+                            (asn_int_t)INT32_MAX + 1);
+        NO_REBASE_ROUNDTRIP(ASN_INT_MAX, (asn_int_t)INT32_MIN - 1,
+                            (asn_int_t)INT32_MAX + 1);
 
-        NO_REBASE_ROUNDTRIP(((long)INT32_MIN)-1, INT32_MIN, INT32_MAX);
-        NO_REBASE_ROUNDTRIP(((long)INT32_MAX)+1, INT32_MIN, INT32_MAX);
-        NO_REBASE_ROUNDTRIP(LONG_MIN, INT32_MIN, INT32_MAX);
-        NO_REBASE_ROUNDTRIP(LONG_MAX, INT32_MIN, INT32_MAX);
+        NO_REBASE_ROUNDTRIP(((asn_int_t)INT32_MIN)-1, INT32_MIN, INT32_MAX);
+        NO_REBASE_ROUNDTRIP(((asn_int_t)INT32_MAX)+1, INT32_MIN, INT32_MAX);
+        NO_REBASE_ROUNDTRIP(ASN_INT_MIN, INT32_MIN, INT32_MAX);
+        NO_REBASE_ROUNDTRIP(ASN_INT_MAX, INT32_MIN, INT32_MAX);
     }
 #endif
 
-    OK_REBASE_ROUNDTRIP(-1, LONG_MIN + 1, LONG_MAX - 1);
-    OK_REBASE_ROUNDTRIP(0, LONG_MIN + 1, LONG_MAX - 1);
-    OK_REBASE_ROUNDTRIP(-1, LONG_MIN + 1, LONG_MAX - 1);
-    OK_REBASE_ROUNDTRIP(LONG_MIN + 1, LONG_MIN + 1, LONG_MAX - 1);
-    OK_REBASE_ROUNDTRIP(LONG_MAX - 1, LONG_MIN + 1, LONG_MAX - 1);
-    NO_REBASE_ROUNDTRIP(LONG_MIN, LONG_MIN + 1, LONG_MAX - 1);
-    NO_REBASE_ROUNDTRIP(LONG_MAX, LONG_MIN + 1, LONG_MAX - 1);
+    OK_REBASE_ROUNDTRIP(-1, ASN_INT_MIN + 1, ASN_INT_MAX - 1);
+    OK_REBASE_ROUNDTRIP(0, ASN_INT_MIN + 1, ASN_INT_MAX - 1);
+    OK_REBASE_ROUNDTRIP(-1, ASN_INT_MIN + 1, ASN_INT_MAX - 1);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MIN + 1, ASN_INT_MIN + 1, ASN_INT_MAX - 1);
+    OK_REBASE_ROUNDTRIP(ASN_INT_MAX - 1, ASN_INT_MIN + 1, ASN_INT_MAX - 1);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MIN, ASN_INT_MIN + 1, ASN_INT_MAX - 1);
+    NO_REBASE_ROUNDTRIP(ASN_INT_MAX, ASN_INT_MIN + 1, ASN_INT_MAX - 1);
 
-    if(sizeof(long) == 8) {
-        NO_REBASE_ROUNDTRIP(LONG_MIN, INT32_MIN + 1, INT32_MAX - 1);
-        NO_REBASE_ROUNDTRIP(LONG_MAX, INT32_MIN + 1, INT32_MAX - 1);
+    {
+        NO_REBASE_ROUNDTRIP(ASN_INT_MIN, INT32_MIN + 1, INT32_MAX - 1);
+        NO_REBASE_ROUNDTRIP(ASN_INT_MAX, INT32_MIN + 1, INT32_MAX - 1);
     }
 }
 

@@ -431,12 +431,12 @@ build(int k, const char *spec) {
     }
     case V_NINT:
     case V_NENUM:
-        v = xcalloc(1, sizeof(long));
-        *(long *)v = strtol(spec, 0, 10);
+        v = xcalloc(1, sizeof(asn_int_t));
+        *(asn_int_t *)v = (asn_int_t)strtoll(spec, 0, 10);
         return v;
     case V_ENUM: {
         INTEGER_t *i = (INTEGER_t *)xcalloc(1, sizeof(*i));
-        assert(asn_long2INTEGER(i, strtol(spec, 0, 10)) == 0);
+        assert(asn_int642INTEGER(i, (asn_int_t)strtoll(spec, 0, 10)) == 0);
         return i;
     }
     case V_REAL: {
@@ -646,7 +646,7 @@ static const struct {
     { V_INT, "1.5" }, { V_INT, "1.0" }, { V_INT, "1e3" }, { V_INT, "01" },
     { V_INT, "-" }, { V_INT, "+1" }, { V_INT, "\"5\"" }, { V_INT, "abc" },
     { V_INT, "0x10" }, { V_INT, "1 2" }, { V_INT, "true" },
-    /* Out of range for the native type (long, 32 or 64 bits) */
+    /* Out of range for the native type (asn_int_t, 64 bits) */
     { V_NINT, "99999999999999999999" }, { V_NINT, "-99999999999999999999" },
     { V_NINT, "1.5" }, { V_NINT, "\"1\"" },
     { V_ENUM, "\"purple\"" }, { V_ENUM, "1" }, { V_ENUM, "\"Red\"" },
@@ -790,7 +790,7 @@ check_encode_failures(void) {
     OCTET_STRING_t os = {0, 0, {0, 0, 0, 0}};
     BIT_STRING_t bs;
     ENUMERATED_t en;
-    long unknown = 7;
+    asn_int_t unknown = 7;
     UTCTime_t ut;
     OCTET_STRING_t bmp;
 
@@ -801,7 +801,7 @@ check_encode_failures(void) {
 
     /* Unknown ENUMERATED value */
     assert(encode(&td_nenum, &unknown, ATS_JER) == 0);
-    assert(asn_long2INTEGER(&en, 7) == 0);
+    assert(asn_int642INTEGER(&en, 7) == 0);
     assert(encode(&td_enum, &en, ATS_JER) == 0);
     ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_INTEGER, &en);
 

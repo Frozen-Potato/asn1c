@@ -23,7 +23,7 @@ static void normalize(asn_per_outp_t *po) {
 }
 
 static void
-check_per_encode_constrained(int lineno, int unsigned_, long value, long lbound, unsigned long ubound, int bit_range) {
+check_per_encode_constrained(int lineno, int unsigned_, asn_int_t value, asn_int_t lbound, asn_uint_t ubound, int bit_range) {
 	INTEGER_t st;
 	INTEGER_t *reconstructed_st = 0;
 	struct asn_INTEGER_specifics_s specs;
@@ -34,13 +34,15 @@ check_per_encode_constrained(int lineno, int unsigned_, long value, long lbound,
 	asn_per_data_t pd;
 
 	if(unsigned_)
-		printf("%d: Recoding %s %lu [%ld..%lu]\n", lineno,
+		printf("%d: Recoding %s %" ASN_PRIu_INT " [%" ASN_PRId_INT
+		  "..%" ASN_PRIu_INT "]\n", lineno,
 		  unsigned_ ? "unsigned" : "signed", value, lbound, ubound);
 	else
-		printf("%d: Recoding %s %ld [%ld..%lu]\n", lineno,
+		printf("%d: Recoding %s %" ASN_PRId_INT " [%" ASN_PRId_INT
+		  "..%" ASN_PRIu_INT "]\n", lineno,
 		  unsigned_ ? "unsigned" : "signed", value, lbound, ubound);
 
-    if(ubound > LONG_MAX) {
+    if(ubound > ASN_INT_MAX) {
         printf("Skipped test, unsupported\n");
         return;
     }
@@ -58,16 +60,16 @@ check_per_encode_constrained(int lineno, int unsigned_, long value, long lbound,
 	cts.value.upper_bound = ubound;
 
 	if(unsigned_)
-		asn_ulong2INTEGER(&st, (unsigned long)value);
+		asn_uint642INTEGER(&st, (asn_uint_t)value);
 	else
-		asn_long2INTEGER(&st, value);
+		asn_int642INTEGER(&st, value);
 
 	po.buffer = po.tmpspace;
 	po.nboff = 0;
 	po.nbits = 8 * sizeof(po.tmpspace);
 	po.output = FailOut;
 
-	specs.field_width = sizeof(long);
+	specs.field_width = sizeof(asn_int_t);
 	specs.field_unsigned = unsigned_;
 
 	asn_DEF_INTEGER.specifics = &specs;
@@ -79,21 +81,21 @@ check_per_encode_constrained(int lineno, int unsigned_, long value, long lbound,
 	assert(po.buffer == &po.tmpspace[bit_range / 8]);
 
 	if(unsigned_) {
-		unsigned long recovered_value =
+		asn_uint_t recovered_value =
 			  ((uint32_t)po.tmpspace[0] << 24)
 			| ((uint32_t)po.tmpspace[1] << 16)
 			| ((uint32_t)po.tmpspace[2] << 8)
 			| ((uint32_t)po.tmpspace[3] << 0);
 		recovered_value >>= (32 - bit_range);
 		recovered_value += cts.value.lower_bound;
-		assert(recovered_value == (unsigned long)value);
+		assert(recovered_value == (asn_uint_t)value);
 	} else {
-		long recovered_value =
+		asn_int_t recovered_value =
 			  ((uint32_t)po.tmpspace[0] << 24)
 			| ((uint32_t)po.tmpspace[1] << 16)
 			| ((uint32_t)po.tmpspace[2] << 8)
 			| ((uint32_t)po.tmpspace[3] << 0);
-		recovered_value = (unsigned long)recovered_value >> (32 - bit_range);
+		recovered_value = (asn_uint_t)recovered_value >> (32 - bit_range);
         if(per_long_range_unrebase(recovered_value, cts.value.lower_bound,
                                    cts.value.upper_bound, &recovered_value)
            < 0) {
@@ -113,12 +115,12 @@ check_per_encode_constrained(int lineno, int unsigned_, long value, long lbound,
 					(void **)&reconstructed_st, &pd);
 	assert(dec_rval.code == RC_OK);
 	if(unsigned_) {
-		unsigned long reconstructed_value = 0;
-		asn_INTEGER2ulong(reconstructed_st, &reconstructed_value);
-		assert(reconstructed_value == (unsigned long)value);
+		asn_uint_t reconstructed_value = 0;
+		asn_INTEGER2uint64(reconstructed_st, &reconstructed_value);
+		assert(reconstructed_value == (asn_uint_t)value);
 	} else {
-		long reconstructed_value = 0;
-		asn_INTEGER2long(reconstructed_st, &reconstructed_value);
+		asn_int_t reconstructed_value = 0;
+		asn_INTEGER2int64(reconstructed_st, &reconstructed_value);
 		assert(reconstructed_value == value);
 	}
 	ASN_STRUCT_RESET(asn_DEF_INTEGER, &st);
@@ -204,7 +206,7 @@ main() {
 	CHECK(1, 11, 10, 4294967285UL, 32);
 
 #ifdef  TEST_64BIT
-	if(sizeof(long) > sizeof(uint32_t)) {
+	{
 		CHECK(0,   0, -10, 4294967285UL, 32);
 		CHECK(0,   1, -10, 4294967285UL, 32);
 		CHECK(0,  -1, -10, 4294967285UL, 32);

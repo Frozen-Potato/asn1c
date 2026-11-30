@@ -32,9 +32,9 @@ mk(size_t sz) {
 	return p;
 }
 
-static unsigned long *
-mkulong(unsigned long v) {
-	unsigned long *p = mk(sizeof(*p));
+static asn_uint_t *
+mkuint(asn_uint_t v) {
+	asn_uint_t *p = mk(sizeof(*p));
 	*p = v;
 	return p;
 }
@@ -93,11 +93,11 @@ int main() {
 	{
 		WideTop_t t;
 		memset(&t, 0, sizeof(t));
-		ASN_SEQUENCE_ADD(&t.list, mkulong(5));
+		ASN_SEQUENCE_ADD(&t.list, mkuint(5));
 		bits = RT(WideTop, &t);
 		assert(bits == 40);
 		assert(buf[0] == 0x01 && buf[4] == 0x05);
-		ASN_SEQUENCE_ADD(&t.list, mkulong(4294967295UL));
+		ASN_SEQUENCE_ADD(&t.list, mkuint(UINT64_C(4294967295)));
 		bits = RT(WideTop, &t);
 		assert(bits == 72);
 		ASN_STRUCT_RESET(asn_DEF_WideTop, &t);
@@ -105,8 +105,8 @@ int main() {
 	{
 		WideTopSet_t t;
 		memset(&t, 0, sizeof(t));
-		ASN_SEQUENCE_ADD(&t.list, mkulong(70000));
-		ASN_SEQUENCE_ADD(&t.list, mkulong(0));
+		ASN_SEQUENCE_ADD(&t.list, mkuint(70000));
+		ASN_SEQUENCE_ADD(&t.list, mkuint(0));
 		bits = RT(WideTopSet, &t);
 		assert(bits > 0);
 		ASN_STRUCT_RESET(asn_DEF_WideTopSet, &t);
@@ -115,15 +115,15 @@ int main() {
 	/* A wide element in sized lists, one of them OPTIONAL */
 	{
 		WideMember_t *t = mk(sizeof(*t));
-		ASN_SEQUENCE_ADD(&t->l.list, mkulong(1));
-		ASN_SEQUENCE_ADD(&t->l.list, mkulong(4294967295UL));
+		ASN_SEQUENCE_ADD(&t->l.list, mkuint(1));
+		ASN_SEQUENCE_ADD(&t->l.list, mkuint(UINT64_C(4294967295)));
 		bits = RT(WideMember, t);
 		assert(bits > 0);
 		/* Lists of 0 and of 5 elements violate SIZE(1..4). */
 		assert(!violates(&asn_DEF_WideMember, t));
 		t->s = mk(sizeof(*t->s));
 		assert(violates(&asn_DEF_WideMember, t));
-		ASN_SEQUENCE_ADD(&t->s->list, mkulong(0));	/* below (1..) */
+		ASN_SEQUENCE_ADD(&t->s->list, mkuint(0));	/* below (1..) */
 		assert(violates(&asn_DEF_WideMember, t));
 		*t->s->list.array[0] = 9;
 		bits = RT(WideMember, t);
@@ -195,7 +195,7 @@ int main() {
 		NestWide_t t;
 		struct NestWide__Member *m = mk(sizeof(*m));
 		memset(&t, 0, sizeof(t));
-		ASN_SEQUENCE_ADD(&m->list, mkulong(123456789));
+		ASN_SEQUENCE_ADD(&m->list, mkuint(123456789));
 		ASN_SEQUENCE_ADD(&t.list, m);
 		bits = RT(NestWide, &t);
 		assert(bits == 48);	/* 8 + 8 + 32 */
@@ -254,7 +254,7 @@ int main() {
 		SizedWide_t t;
 		struct SizedWide__Member *m = mk(sizeof(*m));
 		memset(&t, 0, sizeof(t));
-		ASN_SEQUENCE_ADD(&m->list, mkulong(4294967295UL));
+		ASN_SEQUENCE_ADD(&m->list, mkuint(UINT64_C(4294967295)));
 		ASN_SEQUENCE_ADD(&t.list, m);
 		bits = RT(SizedWide, &t);
 		assert(bits == 35);	/* 1 (outer SIZE) + 2 (inner SIZE) + 32 */
@@ -263,13 +263,13 @@ int main() {
 	{
 		SizedMember_t *t = mk(sizeof(*t));
 		struct SizedMember__m__Member *m = mk(sizeof(*m));
-		ASN_SEQUENCE_ADD(&m->list, mk(sizeof(long)));
-		ASN_SEQUENCE_ADD(&m->list, mk(sizeof(long)));
-		*(long *)m->list.array[1] = 7;
+		ASN_SEQUENCE_ADD(&m->list, mk(sizeof(asn_int_t)));
+		ASN_SEQUENCE_ADD(&m->list, mk(sizeof(asn_int_t)));
+		*(asn_int_t *)m->list.array[1] = 7;
 		ASN_SEQUENCE_ADD(&t->m.list, m);
 		bits = RT(SizedMember, t);
 		assert(bits > 0);
-		*(long *)m->list.array[1] = 8;	/* (0..7) */
+		*(asn_int_t *)m->list.array[1] = 8;	/* (0..7) */
 		assert(violates(&asn_DEF_SizedMember, t));
 		ASN_STRUCT_FREE(asn_DEF_SizedMember, t);
 	}

@@ -54,7 +54,7 @@ static T_t *roundtrip(const T_t *ti, uint8_t *buf, size_t bufsz, ssize_t *bits) 
  * pointer.
  */
 static void u_check(int aper, const U_t *ui, const uint8_t *want, size_t wbytes,
-                    ssize_t wbits, long zero, long non) {
+                    ssize_t wbits, asn_int_t zero, asn_int_t non) {
 	uint8_t buf[64];
 	asn_enc_rval_t er;
 	asn_dec_rval_t rv;
@@ -79,7 +79,7 @@ static void u_check(int aper, const U_t *ui, const uint8_t *want, size_t wbytes,
 static void u_cases(int aper) {
 	U_t u;
 	BOOLEAN_t f = 0;
-	long n6 = 6, n5 = 5, n3 = 3;
+	asn_int_t n6 = 6, n5 = 5, n3 = 3;
 
 	/* All defaults: ext(0) + presence of a (0) -> 00 (2 bits), both PERs. */
 	memset(&u, 0, sizeof(u));
@@ -359,7 +359,7 @@ int main() {
 	ssize_t bits;
 	T_t t, *to;
 	BOOLEAN_t a = 0;
-	long c = 3, y = 1;
+	asn_int_t c = 3, y = 1;
 
 	/* Everything absent: ext(0) + presence bits a,b,c (000), decoded filled. */
 	memset(&t, 0, sizeof(t));
@@ -388,7 +388,7 @@ int main() {
 
 	/* A DEFAULT-equal root value is omitted: c == 5. */
 	{
-		long c5 = 5;
+		asn_int_t c5 = 5;
 		memset(&t, 0, sizeof(t));
 		t.c = &c5;
 		memset(buf, 0xff, sizeof(buf));

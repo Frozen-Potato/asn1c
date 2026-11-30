@@ -23,19 +23,19 @@ static int chk(const asn_TYPE_descriptor_t *td, const void *p) {
 	return asn_check_constraints(td, p, 0, 0);
 }
 
-static void fill_int(void *list, long n) {
-	long i;
+static void fill_int(void *list, asn_int_t n) {
+	asn_int_t i;
 	for(i = 0; i < n; i++) {
-		long *v = calloc(1, sizeof(*v));
+		asn_int_t *v = calloc(1, sizeof(*v));
 		*v = i;
 		assert(ASN_SEQUENCE_ADD(list, v) == 0);
 	}
 }
 
-static void fill_it(BLi_t *l, int n, long val) {
+static void fill_it(BLi_t *l, int n, asn_int_t val) {
 	int i;
 	for(i = 0; i < n; i++) {
-		long *v = calloc(1, sizeof(*v));
+		asn_int_t *v = calloc(1, sizeof(*v));
 		*v = val;
 		assert(ASN_SEQUENCE_ADD(&l->list, v) == 0);
 	}
@@ -90,7 +90,7 @@ int main(void) {
 	assert(chk(&asn_DEF_BLi, &bli) == -1);
 	ASN_STRUCT_RESET(asn_DEF_BLi, &bli);
 	fill_it(&bli, 4, 7);
-	*(long *)bli.list.array[2] = 300;
+	*(asn_int_t *)bli.list.array[2] = 300;
 	assert(chk(&asn_DEF_BLi, &bli) == -1);
 	ASN_STRUCT_RESET(asn_DEF_BLi, &bli);
 
@@ -100,7 +100,7 @@ int main(void) {
 	t.b = calloc(1, sizeof(*t.b));
 	fill_it(t.b, 2, 1);
 	assert(chk(&asn_DEF_T, &t) == 0);
-	*(long *)t.b->list.array[1] = 300;
+	*(asn_int_t *)t.b->list.array[1] = 300;
 	assert(chk(&asn_DEF_T, &t) == -1);
 	ASN_STRUCT_RESET(asn_DEF_T, &t);
 

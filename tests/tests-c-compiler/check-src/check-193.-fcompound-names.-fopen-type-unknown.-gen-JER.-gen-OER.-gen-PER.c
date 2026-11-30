@@ -98,7 +98,7 @@ static const enum asn_transfer_syntax enc_ats[] = {
 	ATS_DER, ATS_CANONICAL_OER, ATS_UNALIGNED_CANONICAL_PER,
 	ATS_ALIGNED_CANONICAL_PER, ATS_JER_MINIFIED
 };
-static const long raw_codec[] = {
+static const asn_int_t raw_codec[] = {
 	OPEN_TYPE_RAW_BER, OPEN_TYPE_RAW_OER, OPEN_TYPE_RAW_UPER,
 	OPEN_TYPE_RAW_APER, OPEN_TYPE_RAW_JER
 };

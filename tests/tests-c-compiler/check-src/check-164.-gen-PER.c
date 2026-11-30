@@ -223,7 +223,7 @@ check_ch(int aligned) {
 
 static void
 check_en(int aligned) {
-	static const long vals[] = { En70_v0, En70_v63, En70_v64, En70_v65, En70_v69 };
+	static const asn_int_t vals[] = { En70_v0, En70_v63, En70_v64, En70_v65, En70_v69 };
 	int k;
 	for(k = 0; k < 5; k++) {
 		uint8_t buf[64], buf2[64];

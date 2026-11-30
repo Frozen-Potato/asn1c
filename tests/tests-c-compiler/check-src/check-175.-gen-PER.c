@@ -39,7 +39,7 @@ static void *roundtrip(int aper, const asn_TYPE_descriptor_t *td, void *ti,
 	return to;
 }
 
-static void chk_pt(const Pt_t *p, long x, long y) {
+static void chk_pt(const Pt_t *p, asn_int_t x, asn_int_t y) {
 	assert(p);
 	assert(p->x == x);
 	assert(p->y && *p->y == y);
@@ -68,8 +68,8 @@ static void run_T(int aper) {
 	ssize_t bits;
 	T_t t, *to, *to2;
 	Pt_t pt;
-	long y;
-	long *e0;
+	asn_int_t y;
+	asn_int_t *e0;
 
 	/* Everything absent: only z is encoded ("02"). */
 	memset(&t, 0, sizeof(t));

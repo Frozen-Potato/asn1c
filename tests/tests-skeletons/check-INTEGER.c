@@ -20,6 +20,11 @@ static int _print2buf(const void *buf, size_t size, void *key) {
 	return 0;
 }
 
+/*
+ * check() and check_unsigned() test the kept long compatibility wrappers
+ * (asn_INTEGER2long(), asn_long2INTEGER() and the unsigned twins); every value
+ * they are given fits in 32 bits, so they hold wherever long is 32 or 64 bits.
+ */
 static void
 check(uint8_t *buf, size_t size, long check_long, int check_ret) {
 	char scratch[128];
@@ -151,13 +156,13 @@ check_unsigned(uint8_t *buf, int size, unsigned long check_long, int check_ret) 
 }
 
 static void
-check_xer(int lineno, int tofail, char *xmldata, long orig_value) {
+check_xer(int lineno, int tofail, char *xmldata, asn_int_t orig_value) {
 	INTEGER_t *st = 0;
 	asn_dec_rval_t rc;
-	long value;
+	asn_int_t value;
 	int ret;
 
-	printf("%03d: [%s] vs %ld: ", lineno, xmldata, orig_value);
+	printf("%03d: [%s] vs %" ASN_PRId_INT ": ", lineno, xmldata, orig_value);
 
 	rc = xer_decode(0, &asn_DEF_INTEGER, (void *)&st,
 		xmldata, strlen(xmldata));
@@ -172,10 +177,10 @@ check_xer(int lineno, int tofail, char *xmldata, long orig_value) {
 	        assert(!tofail);
         }
 
-	ret = asn_INTEGER2long(st, &value);
+	ret = asn_INTEGER2int64(st, &value);
 	assert(ret == 0);
 
-	printf("\t%ld\n", value);
+	printf("\t%" ASN_PRId_INT "\n", value);
 
 	assert(value == orig_value);
 
@@ -430,16 +435,39 @@ main() {
 	}
 
 #ifdef  TEST_64BIT
+	{
+		/* asn_uint642INTEGER() must not go through a signed intmax_t */
+		uint8_t buf17[] = { 0, 0x80, 0, 0, 0, 0, 0, 0, 0 };
+		uint8_t buf18[] = { 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+		INTEGER_t big;
+		uint64_t u = 0;
+		int64_t l = 0;
+
+		big.buf = 0;
+		big.size = 0;
+		assert(asn_uint642INTEGER(&big, UINT64_MAX) == 0);
+		assert(big.size == sizeof(buf18));
+		assert(memcmp(big.buf, buf18, sizeof(buf18)) == 0);
+		assert(asn_INTEGER2uint64(&big, &u) == 0 && u == UINT64_MAX);
+		assert(asn_INTEGER2int64(&big, &l) == -1);	/* does not fit */
+		ASN_STRUCT_RESET(asn_DEF_INTEGER, &big);
+
+		assert(asn_uint642INTEGER(&big, (uint64_t)INT64_MAX + 1) == 0);
+		assert(big.size == sizeof(buf17));
+		assert(memcmp(big.buf, buf17, sizeof(buf17)) == 0);
+		ASN_STRUCT_RESET(asn_DEF_INTEGER, &big);
+	}
+
 	if(sizeof(long) == 8) {
-		/* asn_ulong2INTEGER() must not go through a signed intmax_t */
+		/* The same through the long wrappers, where long is 64 bits */
 		uint8_t buf17[] = { 0, 0x80, 0, 0, 0, 0, 0, 0, 0 };
 		uint8_t buf18[] = { 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
 		INTEGER_t big;
 		unsigned long u = 0;
 		long l = 0;
 
-		UCHECK(buf17, 0x8000000000000000UL, 0);
-		UCHECK(buf18, 0xffffffffffffffffUL, 0);
+		UCHECK(buf17, (unsigned long)LONG_MAX + 1, 0);
+		UCHECK(buf18, ULONG_MAX, 0);
 
 		big.buf = 0;
 		big.size = 0;
@@ -456,6 +484,37 @@ main() {
 		ASN_STRUCT_RESET(asn_DEF_INTEGER, &big);
 	}
 #endif
+
+	{
+		/*
+		 * The long wrappers range-check to the width of long: a value
+		 * outside 32 bits is rejected where long is 32 bits wide.
+		 */
+		INTEGER_t v;
+		long l = 0;
+		unsigned long u = 0;
+
+		v.buf = 0;
+		v.size = 0;
+		assert(asn_int642INTEGER(&v, 2147483648LL) == 0);
+		errno = 0;
+		if(sizeof(long) == 4) {
+			assert(asn_INTEGER2long(&v, &l) == -1 && errno == ERANGE);
+		} else {
+			assert(asn_INTEGER2long(&v, &l) == 0);
+			assert((long long)l == 2147483648LL);
+		}
+		assert(asn_INTEGER2ulong(&v, &u) == 0 && u == 2147483648UL);
+		assert(asn_uint642INTEGER(&v, 4294967296ULL) == 0);
+		errno = 0;
+		if(sizeof(long) == 4) {
+			assert(asn_INTEGER2ulong(&v, &u) == -1 && errno == ERANGE);
+		} else {
+			assert(asn_INTEGER2ulong(&v, &u) == 0);
+			assert((unsigned long long)u == 4294967296ULL);
+		}
+		ASN_STRUCT_RESET(asn_DEF_INTEGER, &v);
+	}
 
 	CHECK_XER(-1, "", 0);
 	CHECK_XER(-1, "<INTEGER></INTEGER>", 0);
@@ -496,22 +555,9 @@ main() {
 	CHECK_XER(0, "<INTEGER>-2147483648</INTEGER>", -2147483647-1);
 	CHECK_XER(0, "<INTEGER>+2147483647</INTEGER>", 2147483647);
 	CHECK_XER(0, "<INTEGER>2147483647</INTEGER>", 2147483647);
-	if(sizeof(long) == 4) {
-		CHECK_XER( 0, "<INTEGER>-2147483648</INTEGER>", -2147483648);
-		CHECK_XER(-1, "<INTEGER>-2147483649</INTEGER>", 0);
-		CHECK_XER(-1, "<INTEGER>2147483648</INTEGER>", 0);
-		CHECK_XER(-1, "<INTEGER>2147483649</INTEGER>", 0);
-		CHECK_XER(-1, "<INTEGER>3147483649</INTEGER>", 0);
-		CHECK_XER(-1, "<INTEGER>4147483649</INTEGER>", 0);
-		CHECK_XER(-1, "<INTEGER>5147483649</INTEGER>", 0); /* special */
-		CHECK_XER(-1, "<INTEGER>9147483649</INTEGER>", 0);
-		CHECK_XER(-1, "<INTEGER>9999999999</INTEGER>", 0);
-		CHECK_XER(-1, "<INTEGER>-5147483649</INTEGER>", 0);/* special */
-		CHECK_XER(-1, "<INTEGER>-9147483649</INTEGER>", 0);
-		CHECK_XER(-1, "<INTEGER>-9999999999</INTEGER>", 0);
-	}
 #ifdef  TEST_64BIT
-	if(sizeof(long) == 8) {
+	{
+		CHECK_XER(0, "<INTEGER>-2147483649</INTEGER>", -2147483649);
 		CHECK_XER(0, "<INTEGER>2147483648</INTEGER>", 2147483648);
 		CHECK_XER(0, "<INTEGER>2147483649</INTEGER>", 2147483649);
 		CHECK_XER(0, "<INTEGER>3147483649</INTEGER>", 3147483649);
@@ -531,9 +577,7 @@ main() {
 		CHECK_XER(-1, "<INTEGER>-50223372036854775807</INTEGER>", 0);
 		CHECK_XER(-1, "<INTEGER>-100223372036854775807</INTEGER>", 0);
 		CHECK_XER(-1, "<INTEGER>-500223372036854775807</INTEGER>", 0);
-	} else {
-                assert(sizeof(long) == 8);
-        }
+	}
 #endif
 
 	return 0;
