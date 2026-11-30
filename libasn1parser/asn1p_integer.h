@@ -33,6 +33,12 @@ typedef	__int128 asn1c_integer_t;
 #else
 typedef	intmax_t asn1c_integer_t;
 #endif
+#ifdef  HAVE_128_BIT_INT
+#define ASN_INTEGER_MAX ((asn1c_integer_t)(~(unsigned __int128)0 >> 1))
+#else
+#define ASN_INTEGER_MAX INTMAX_MAX
+#endif
+#define ASN_INTEGER_MIN (-(ASN_INTEGER_MAX)-1)
 
 int asn1p_atoi(const char *ptr, asn1c_integer_t *r_value);
 const char *asn1p_itoa(asn1c_integer_t value);   /* Ptr to a static buf */

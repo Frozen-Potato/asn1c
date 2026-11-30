@@ -9,11 +9,6 @@
 
 #include "asn1p_integer.h"
 
-#define ASN_INTEGER_MAX    \
-    (~((asn1c_integer_t)0) \
-     & ~((asn1c_integer_t)1 << (8 * sizeof(asn1c_integer_t) - 1)))
-#define ASN_INTEGER_MIN (-(ASN_INTEGER_MAX)-1)
-
 /*
  * Parse the number in the given string until the given *end position,
  * returning the position after the last parsed character back using the
@@ -109,7 +104,11 @@ const char *asn1p_itoa(asn1c_integer_t v) {
     }
 }
 
+static int itoa_core(char *buf, size_t size, asn1c_integer_t v, int usuffix);
 int asn1p_itoa_s(char *buf, size_t size, asn1c_integer_t v) {
+    return itoa_core(buf, size, v, 1);
+}
+static int itoa_core(char *buf, size_t size, asn1c_integer_t v, int usuffix) {
     char tmp_buf[128];
 
     if(v >= LONG_MIN && v < LONG_MAX) {
@@ -127,13 +126,13 @@ int asn1p_itoa_s(char *buf, size_t size, asn1c_integer_t v) {
             case 16:
                 if(size < 41)
                     return -1;
-                memcpy(buf, "-170141183460469231731687303715884105729", 41);
-                return 41;
+                memcpy(buf, "-170141183460469231731687303715884105728", 41);
+                return 40;
             case 8:
                 if(size < 21)
                     return -1;
-                memcpy(buf, "-9223372036854775809", 21);
-                return 21;
+                memcpy(buf, "-9223372036854775808", 21);
+                return 20;
             default:
                 assert(!"unreachable");
             }
@@ -151,8 +150,10 @@ int asn1p_itoa_s(char *buf, size_t size, asn1c_integer_t v) {
     memcpy(restbuf + (9 - restlen), rest, restlen);
     rest = restbuf;
 
-    const char *head = asn1p_itoa(v / 1000000000L);
-    assert(head);
+    char headbuf[64];
+    int hl = itoa_core(headbuf, sizeof(headbuf), v / 1000000000L, 0);
+    assert(hl > 0);
+    const char *head = headbuf;
     int ret = snprintf(tmp_buf, sizeof(tmp_buf), "%s%s%s", sign ? "-" : "",
                        head, rest);
     if(ret < 0 || (size_t)ret >= size) {
@@ -162,7 +163,7 @@ int asn1p_itoa_s(char *buf, size_t size, asn1c_integer_t v) {
 
     /* Avoid warning with positive values > INT64_MAX, 
        and mark them as an unsigned value */
-    if (sign == 0) {
+    if (sign == 0 && usuffix) {
       const char* max_int64 = "9223372036854775807";
 
       tmp_buf[ret] = 0;
