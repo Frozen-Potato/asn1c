@@ -639,10 +639,23 @@ range_value_extent(asn1cnst_range_t *range, int *any, asn1c_integer_t *lo,
     }
 }
 
+/* Is there an (lb..MAX) with a lower bound above 2^63-1? */
+static int
+range_has_high_semi_bound(asn1cnst_range_t *range) {
+    int i;
+
+    for(i = 0; i < range->el_count; i++)
+        if(range_has_high_semi_bound(range->elements[i]))
+            return 1;
+    return range->left.type == ARE_VALUE && range->right.type == ARE_MAX
+           && range->left.value > (asn1c_integer_t)9223372036854775807LL;
+}
+
 /*
  * Is there a bound that the C check cannot compare against (outside
- * -2^63..2^64-1), or a range that is neither within int64 nor within
- * uint64 (a negative bound together with one above 2^63-1)?
+ * -2^63..2^64-1), a range that is neither within int64 nor within
+ * uint64 (a negative bound together with one above 2^63-1), or a
+ * semi-constrained range with a lower bound above 2^63-1?
  */
 static int
 range_has_wide_bound(asn1cnst_range_t *range) {
@@ -656,6 +669,7 @@ range_has_wide_bound(asn1cnst_range_t *range) {
     if(!any)
         return 0;
     return bound_is_wide(lo) || bound_is_wide(hi)
+           || range_has_high_semi_bound(range)
            || (lo < 0 && hi > (asn1c_integer_t)9223372036854775807LL);
 }
 

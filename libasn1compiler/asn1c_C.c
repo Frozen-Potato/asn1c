@@ -2200,10 +2200,16 @@ emit_single_member_OER_constraint_size(arg_t *arg, asn1cnst_range_t *range) {
 
 /*
  * PER encodes a constrained INTEGER as an offset from the lower bound in at
- * most 64 bits (asn_per_constraint_t holds the bounds in 64 bits). Refuse a
- * value constraint whose bounds are outside -2^63..2^64-1, or which spans more
- * than 2^64 values. Nothing is computed beyond ub - lb, which fits in the
- * compiler's integer after the bounds have been checked.
+ * most 64 bits (asn_per_constraint_t holds the bounds in 64 bits, signed or,
+ * with APC_UNSIGNED_BOUNDS, unsigned). Refuse a value constraint
+ *  - whose bounds are outside -2^63..2^64-1, or which spans more than 2^64
+ *    values (reason 1);
+ *  - which has a negative lower bound and an upper bound above 2^63-1, so
+ *    that the bounds are neither all signed nor all unsigned (reason 2);
+ *  - which is semi-constrained (lb..MAX) with a lower bound above 2^63-1
+ *    (reason 3).
+ * Nothing is computed beyond ub - lb, which fits in the compiler's integer
+ * after the bounds have been checked. Returns 0 when the range is supported.
  */
 static int
 PER_value_range_too_wide(const asn1cnst_range_t *range) {
@@ -2218,11 +2224,15 @@ PER_value_range_too_wide(const asn1cnst_range_t *range) {
 	|| lb > (asn1c_integer_t)UINT64_MAX)
 		return 1;
 	if(range->right.type != ARE_VALUE)
-		return 0;
+		return lb > (asn1c_integer_t)INT64_MAX ? 3 : 0;
 	if(ub < (asn1c_integer_t)INT64_MIN
 	|| ub > (asn1c_integer_t)UINT64_MAX)
 		return 1;
-	return (ub - lb) >= ((asn1c_integer_t)UINT64_MAX) + 1;
+	if((ub - lb) >= ((asn1c_integer_t)UINT64_MAX) + 1)
+		return 1;
+	if(lb < 0 && ub > (asn1c_integer_t)INT64_MAX)
+		return 2;
+	return 0;
 }
 
 static const char *
@@ -2236,6 +2246,8 @@ PER_bound_string(char *buf, size_t size, asn1c_integer_t v) {
 
 static int
 emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alphabetsize, const char *type) {
+    int too_wide;
+
     if(!range || range->incompatible || range->not_PER_visible) {
         OUT("{ APC_UNCONSTRAINED,\t-1, -1,  0,  0 }");
 		return 0;
@@ -2249,12 +2261,10 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 
     if(!alphabetsize && !type
 	&& range->left.type == ARE_VALUE
-	&& PER_value_range_too_wide(range)) {
+	&& (too_wide = PER_value_range_too_wide(range)) != 0) {
 		char lbuf[48], rbuf[48];
 		FATAL("%s: %s at line %d: PER cannot encode the constraint "
-			"(%s..%s): its bounds must lie within "
-			"-9223372036854775808..18446744073709551615 and span "
-			"at most 2^64 values%s",
+			"(%s..%s): %s%s",
 			arg->expr->module->ModuleName, arg->expr->Identifier,
 			arg->expr->_lineno,
 			PER_bound_string(lbuf, sizeof lbuf, range->left.value),
@@ -2262,6 +2272,15 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 				? PER_bound_string(rbuf, sizeof rbuf,
 						range->right.value)
 				: "MAX",
+			too_wide == 2
+			? "its bounds mix negative values with values above "
+			  "9223372036854775807"
+			: too_wide == 3
+			? "a lower bound above 9223372036854775807 is not "
+			  "supported without an upper bound"
+			: "its bounds must lie within "
+			  "-9223372036854775808..18446744073709551615 and "
+			  "span at most 2^64 values",
 			(arg->flags & A1C_GO_BACKEND) ? ""
 				: " (use -no-gen-PER, or narrower bounds)");
 		return -1;

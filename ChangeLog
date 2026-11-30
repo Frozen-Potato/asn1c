@@ -1,3 +1,18 @@
+0.9.29-go.27 (unreleased):
+    * PER: asn1c now refuses to generate PER code for an INTEGER range that
+      crosses the signed/unsigned 64-bit boundary: a negative lower bound
+      with an upper bound above 9223372036854775807
+      (INTEGER (-1..9223372036854775808)), and a semi-constrained range
+      with a lower bound above 9223372036854775807
+      (INTEGER (9223372036854775808..MAX)). Both were accepted before and
+      encoded or decoded wrongly. The error is the existing "PER cannot
+      encode the constraint" (exit 70) with the reason. Supported: finite
+      ranges within -2^63..2^63-1 or within 0..2^64-1, and lb..MAX with lb
+      within -2^63..2^63-1. With -no-gen-PER the ranges are accepted.
+    * Value checks: the generated check of INTEGER (lb..MAX) with lb above
+      9223372036854775807 compares by value (asn_INTEGER_cmp_bound());
+      it accepted -1 and rejected 9223372036854775808 before.
+
 0.9.29-go.26:
     * C runtime: native INTEGER and ENUMERATED values are now held in
       fixed-width types. asn_system.h defines asn_int_t (int64_t) and

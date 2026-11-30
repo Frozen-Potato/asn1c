@@ -2,7 +2,8 @@
 
 # The generated constraint check of an INTEGER whose bounds no C integer type
 # holds (outside -2^63..2^64-1, or a range with a negative bound and one
-# above 2^63-1) compares the INTEGER_t by value with asn_INTEGER_cmp_bound().
+# above 2^63-1; a semi-constrained range (lb..MAX) with lb above 2^63-1)
+# compares the INTEGER_t by value with asn_INTEGER_cmp_bound().
 # The check used to compare against truncated C constants. With OER alone
 # such ranges are accepted: generate, compile the result with warnings as
 # errors, and ask asn_check_constraints() about the bounds, the values next to
@@ -31,6 +32,8 @@ TestWide DEFINITIONS AUTOMATIC TAGS ::= BEGIN
   TK ::= INTEGER (-170141183460469231731687303715884105728..0)
   TU ::= INTEGER (0..5 | 18446744073709551616..18446744073709551625)
   TX ::= INTEGER (0..18446744073709551616, ...)
+  TM ::= INTEGER (-1..9223372036854775808)
+  TN ::= INTEGER (9223372036854775808..MAX)
   TS ::= SEQUENCE { a INTEGER (0..1), v INTEGER (18446744073709551616..18446744073709551620) }
 END
 EOF_ASN
@@ -50,6 +53,8 @@ cat > "$tmp/driver.c" <<'EOF_C'
 #include <TK.h>
 #include <TU.h>
 #include <TX.h>
+#include <TM.h>
+#include <TN.h>
 #include <TS.h>
 
 /* type, value label, the value as hex octets (two's complement) */
@@ -142,6 +147,18 @@ static const struct {
 	{ "TS", "p18446744073709551619", "010000000000000003" },
 	{ "TS", "p18446744073709551620", "010000000000000004" },
 	{ "TS", "p18446744073709551621", "010000000000000005" },
+	{ "TM", "m2", "fe" },
+	{ "TM", "m1", "ff" },
+	{ "TM", "p0", "00" },
+	{ "TM", "p9223372036854775807", "7fffffffffffffff" },
+	{ "TM", "p9223372036854775808", "008000000000000000" },
+	{ "TM", "p9223372036854775809", "008000000000000001" },
+	{ "TN", "m1", "ff" },
+	{ "TN", "p0", "00" },
+	{ "TN", "p9223372036854775807", "7fffffffffffffff" },
+	{ "TN", "p9223372036854775808", "008000000000000000" },
+	{ "TN", "p18446744073709551615", "00ffffffffffffffff" },
+	{ "TN", "p18446744073709551616", "010000000000000000" },
 	{ "TA", "nonmin-00-00-05", "000005" },
 	{ "TA", "empty-is-zero", "" },
 	{ "TB", "empty-is-zero", "" },
@@ -155,7 +172,8 @@ static const struct {
 	{ "TA", &asn_DEF_TA }, { "TB", &asn_DEF_TB }, { "TE", &asn_DEF_TE },
 	{ "TF", &asn_DEF_TF }, { "TG", &asn_DEF_TG }, { "TI", &asn_DEF_TI },
 	{ "TJ", &asn_DEF_TJ }, { "TK", &asn_DEF_TK }, { "TU", &asn_DEF_TU },
-	{ "TX", &asn_DEF_TX }, { "TS", &asn_DEF_TS }
+	{ "TX", &asn_DEF_TX }, { "TM", &asn_DEF_TM },
+	{ "TN", &asn_DEF_TN }, { "TS", &asn_DEF_TS }
 };
 
 int
@@ -295,6 +313,18 @@ TS p18446744073709551618 chk=0 oer=0109010000000000000002
 TS p18446744073709551619 chk=0 oer=0109010000000000000003
 TS p18446744073709551620 chk=0 oer=0109010000000000000004
 TS p18446744073709551621 chk=-1 oer=0109010000000000000005
+TM m2 chk=-1 oer=01fe
+TM m1 chk=0 oer=01ff
+TM p0 chk=0 oer=0100
+TM p9223372036854775807 chk=0 oer=087fffffffffffffff
+TM p9223372036854775808 chk=0 oer=09008000000000000000
+TM p9223372036854775809 chk=-1 oer=09008000000000000001
+TN m1 chk=-1 oer=ERR
+TN p0 chk=-1 oer=0100
+TN p9223372036854775807 chk=-1 oer=087fffffffffffffff
+TN p9223372036854775808 chk=0 oer=088000000000000000
+TN p18446744073709551615 chk=0 oer=08ffffffffffffffff
+TN p18446744073709551616 chk=0 oer=09010000000000000000
 TA nonmin-00-00-05 chk=0 oer=0105
 TA empty-is-zero chk=0 oer=ERR
 TB empty-is-zero chk=-1 oer=ERR
