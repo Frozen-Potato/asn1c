@@ -516,11 +516,11 @@ buffer that is not valid Unicode makes `Decode` return `rt.ErrDecode`. SIZE,
 FROM, NumericString and time-syntax checks are the C runtime's and surface from
 `Encode` as errors.
 
-**Wide INTEGER and the C runtime.** The C PER codec keeps constraint bounds in a
-`long`, so it cannot encode a present value of a type like
-`INTEGER (0..18446744073709551615)`; `Encode` returns the same error as
-`converter-example` (KNOWN-ISSUES #1). Ranges that exceed 32 bits but fit a
-`long`, such as `INTEGER (0..1099511627775)`, encode fine.
+**Wide INTEGER and the C runtime.** Since go.25 the full 64-bit ranges
+`INTEGER (0..18446744073709551615)` (Go `uint64`) and
+`INTEGER (-9223372036854775808..9223372036854775807)` (Go `int64`) encode and
+decode every value (KNOWN-ISSUES #1). A range that fits neither `int64` nor
+`uint64` is refused (see below).
 
 ## Not supported
 
