@@ -97,6 +97,7 @@ TESTS += check-src/check-163.-gen-PER.c
 TESTS += check-src/check-163.-fwide-types.-gen-PER.c
 TESTS += check-src/check-164.-gen-PER.c
 TESTS += check-src/check-197.-gen-OER.-gen-PER.c
+TESTS += check-src/check-200.-gen-PER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 
@@ -109,6 +110,7 @@ XFAIL_TESTS += check-src/check64-134.-gen-PER.c
 XFAIL_TESTS += check-src/check64-136.-gen-OER.c
 XFAIL_TESTS += check-src/check-161.-gen-PER.c
 XFAIL_TESTS += check-src/check-197.-gen-OER.-gen-PER.c
+XFAIL_TESTS += check-src/check-200.-gen-PER.c
 endif
 
 EXTRA_DIST =    \
