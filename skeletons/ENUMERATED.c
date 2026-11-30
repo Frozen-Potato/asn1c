@@ -73,7 +73,7 @@ ENUMERATED_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                       const void *ptr, size_t size) {
     asn_dec_rval_t rval;
     ENUMERATED_t *st = (ENUMERATED_t *)*sptr;
-    long value;
+    asn_int_t value;
     void *vptr = &value;
 
     if(!st) {
@@ -84,7 +84,7 @@ ENUMERATED_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     rval = NativeEnumerated_decode_oer(opt_codec_ctx, td, constraints,
                                        (void **)&vptr, ptr, size);
     if(rval.code == RC_OK) {
-        if(asn_long2INTEGER(st, value)) {
+        if(asn_imax2INTEGER(st, value)) {
             rval.code = RC_FAIL;
         }
     }
@@ -97,9 +97,9 @@ ENUMERATED_encode_oer(const asn_TYPE_descriptor_t *td,
                       const void *sptr, asn_app_consume_bytes_f *cb,
                       void *app_key) {
     const ENUMERATED_t *st = sptr;
-	long value;
+	asn_int_t value;
 
-	if(asn_INTEGER2long(st, &value)) {
+	if(asn_INTEGER2int64(st, &value)) {
         ASN__ENCODE_FAILED;
     }
 
@@ -117,7 +117,7 @@ ENUMERATED_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                        asn_per_data_t *pd) {
     asn_dec_rval_t rval;
     ENUMERATED_t *st = (ENUMERATED_t *)*sptr;
-    long value;
+    asn_int_t value;
     void *vptr = &value;
 
     if(!st) {
@@ -128,7 +128,7 @@ ENUMERATED_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
     rval = NativeEnumerated_decode_uper(opt_codec_ctx, td, constraints,
                                         (void **)&vptr, pd);
     if(rval.code == RC_OK) {
-        if(asn_long2INTEGER(st, value)) {
+        if(asn_imax2INTEGER(st, value)) {
             rval.code = RC_FAIL;
         }
     }
@@ -140,9 +140,9 @@ ENUMERATED_encode_uper(const asn_TYPE_descriptor_t *td,
                        const asn_per_constraints_t *constraints,
                        const void *sptr, asn_per_outp_t *po) {
     const ENUMERATED_t *st = (const ENUMERATED_t *)sptr;
-    long value;
+    asn_int_t value;
 
-    if(asn_INTEGER2long(st, &value)) {
+    if(asn_INTEGER2int64(st, &value)) {
         ASN__ENCODE_FAILED;
     }
 
@@ -155,7 +155,7 @@ ENUMERATED_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
                        const asn_per_constraints_t *constraints, void **sptr, asn_per_data_t *pd) {
 	asn_dec_rval_t rval;
 	ENUMERATED_t *st = (ENUMERATED_t *)*sptr;
-	long value;
+	asn_int_t value;
 	void *vptr = &value;
 
 	if(!st) {
@@ -166,7 +166,7 @@ ENUMERATED_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	rval = NativeEnumerated_decode_aper(opt_codec_ctx, td, constraints,
 	                                    (void **)&vptr, pd);
 	if(rval.code == RC_OK)
-		if(asn_long2INTEGER(st, value))
+		if(asn_imax2INTEGER(st, value))
 			rval.code = RC_FAIL;
 	return rval;
 }
@@ -176,9 +176,9 @@ ENUMERATED_encode_aper(const asn_TYPE_descriptor_t *td,
                        const asn_per_constraints_t *constraints,
                        const void *sptr, asn_per_outp_t *po) {
 	const ENUMERATED_t *st = (const ENUMERATED_t *)sptr;
-	long value;
+	asn_int_t value;
 
-	if(asn_INTEGER2long(st, &value))
+	if(asn_INTEGER2int64(st, &value))
 		ASN__ENCODE_FAILED;
 
 	return NativeEnumerated_encode_aper(td, constraints, &value, po);

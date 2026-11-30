@@ -35,7 +35,7 @@ typedef enum OPEN_TYPE_raw_codec {
 } OPEN_TYPE_raw_codec_e;
 
 typedef struct OPEN_TYPE_raw {
-	long codec;		/* OPEN_TYPE_raw_codec_e */
+	asn_int_t codec;		/* OPEN_TYPE_raw_codec_e */
 	OCTET_STRING_t raw;	/* the encoding, as received */
 } OPEN_TYPE_raw_t;
 

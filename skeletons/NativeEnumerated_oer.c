@@ -9,14 +9,14 @@
 #include <NativeEnumerated.h>
 #include <errno.h>
 
-static long
+static asn_int_t
 asn__nativeenumerated_convert(const uint8_t *b, const uint8_t *end) {
-    unsigned long value;
+    asn_uint_t value;
 
     /* Perform the sign initialization */
     /* Actually value = -(*b >> 7); gains nothing, yet unreadable! */
     if((*b >> 7)) {
-        value = (unsigned long)(-1);
+        value = (asn_uint_t)(-1);
     } else {
         value = 0;
     }
@@ -35,7 +35,7 @@ NativeEnumerated_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                             const asn_oer_constraints_t *constraints,
                             void **nint_ptr, const void *ptr, size_t size) {
     asn_dec_rval_t rval = {RC_OK, 0};
-    long *native = (long *)*nint_ptr;
+    asn_int_t *native = (asn_int_t *)*nint_ptr;
     const uint8_t *b = ptr;
 
     (void)opt_codec_ctx;
@@ -50,7 +50,7 @@ NativeEnumerated_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
          * X.696 (08/2015) #11.2 Short form for Enumerated.
          */
         if(!native) {
-            native = (long *)(*nint_ptr = CALLOC(1, sizeof(*native)));
+            native = (asn_int_t *)(*nint_ptr = CALLOC(1, sizeof(*native)));
             if(!native) ASN__DECODE_FAILED;
         }
 
@@ -62,7 +62,7 @@ NativeEnumerated_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
          */
         size_t length = *b & 0x7f;
         const uint8_t *bend;
-        long value;
+        asn_int_t value;
 
         if(length < 1 || length > sizeof(*native)) {
             ASN__DECODE_FAILED;
@@ -83,7 +83,7 @@ NativeEnumerated_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         }
 
         if(!native) {
-            native = (long *)(*nint_ptr = CALLOC(1, sizeof(*native)));
+            native = (asn_int_t *)(*nint_ptr = CALLOC(1, sizeof(*native)));
             if(!native) ASN__DECODE_FAILED;
         }
 
@@ -104,13 +104,13 @@ NativeEnumerated_encode_oer(const asn_TYPE_descriptor_t *td,
                             const void *sptr, asn_app_consume_bytes_f *cb,
                             void *app_key) {
     asn_enc_rval_t er = {0,0,0};
-    long native;
+    asn_int_t native;
 
     (void)constraints;
 
     if(!sptr) ASN__ENCODE_FAILED;
 
-    native = *(const long *)sptr;
+    native = *(const asn_int_t *)sptr;
 
     if(native >= 0 && native <= 127) {
         /* #11.2 Short form */
@@ -124,7 +124,7 @@ NativeEnumerated_encode_oer(const asn_TYPE_descriptor_t *td,
         /* #11.2 Long form */
         uint8_t buf[1 + sizeof(native)];
         uint8_t *b = &buf[sizeof(native)];  /* Last addressable */
-        long final_pattern = -1 * (native < 0);
+        asn_int_t final_pattern = -1 * (native < 0);
 
         for(;;) {
             *b-- = native;

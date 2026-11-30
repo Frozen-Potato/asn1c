@@ -19,7 +19,7 @@ extern asn_TYPE_operation_t asn_OP_INTEGER;
 
 /* Map with <tag> to integer value association */
 typedef struct asn_INTEGER_enum_map_s {
-	long		 nat_value;	/* associated native integer value */
+	asn_int_t		 nat_value;	/* associated native integer value */
 	size_t		 enum_len;	/* strlen("tag") */
 	const char	*enum_name;	/* "tag" */
 } asn_INTEGER_enum_map_t;
@@ -110,7 +110,7 @@ enum asn_strtox_result_e asn_strtoumax_lim(const char *str, const char **end,
  * Convert the integer value into the corresponding enumeration map entry.
  */
 const asn_INTEGER_enum_map_t *INTEGER_map_value2enum(
-    const asn_INTEGER_specifics_t *specs, long value);
+    const asn_INTEGER_specifics_t *specs, asn_int_t value);
 
 /*
  * Find the enumeration element by its identifier [name, name_end).

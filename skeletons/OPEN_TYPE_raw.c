@@ -90,7 +90,7 @@ OPEN_TYPE_raw_free(const asn_TYPE_descriptor_t *td, void *sptr,
 }
 
 static const char *
-raw_codec_name(long codec) {
+raw_codec_name(asn_int_t codec) {
 	switch(codec) {
 	case OPEN_TYPE_RAW_BER:  return "BER";
 	case OPEN_TYPE_RAW_OER:  return "OER";

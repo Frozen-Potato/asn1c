@@ -62,7 +62,7 @@ ENUMERATED_encode_jer(const asn_TYPE_descriptor_t *td,
         (const asn_INTEGER_specifics_t *)td->specifics;
     const INTEGER_t *st = (const INTEGER_t *)sptr;
     asn_enc_rval_t er = {0, 0, 0};
-    long value;
+    asn_int_t value;
     const asn_INTEGER_enum_map_t *el;
 
     (void)constraints;
@@ -70,7 +70,7 @@ ENUMERATED_encode_jer(const asn_TYPE_descriptor_t *td,
     (void)flags;
 
     if(!st || !st->buf) ASN__ENCODE_FAILED;
-    if(asn_INTEGER2long(st, &value)) ASN__ENCODE_FAILED;
+    if(asn_INTEGER2int64(st, &value)) ASN__ENCODE_FAILED;
 
     el = INTEGER_map_value2enum(specs, value);
     if(!el) {

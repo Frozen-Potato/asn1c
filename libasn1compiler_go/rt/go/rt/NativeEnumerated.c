@@ -74,7 +74,7 @@ NativeEnumerated_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
     const asn_INTEGER_specifics_t *specs =
         (const asn_INTEGER_specifics_t *)td->specifics;
     asn_enc_rval_t er = {0,0,0};
-    const long *native = (const long *)sptr;
+    const asn_int_t *native = (const asn_int_t *)sptr;
     const asn_INTEGER_enum_map_t *el;
 
     (void)ilevel;
@@ -103,9 +103,9 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                              void **sptr, asn_per_data_t *pd) {
     const asn_INTEGER_specifics_t *specs = td->specifics;
     asn_dec_rval_t rval = { RC_OK, 0 };
-	long *native = (long *)*sptr;
+	asn_int_t *native = (asn_int_t *)*sptr;
 	const asn_per_constraint_t *ct = NULL;
-	long value;
+	asn_int_t value;
 
 	(void)opt_codec_ctx;
 
@@ -116,7 +116,7 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	if(!specs) ASN__DECODE_FAILED;
 
 	if(!native) {
-		native = (long *)(*sptr = CALLOC(1, sizeof(*native)));
+		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
 		if(!native) ASN__DECODE_FAILED;
 	}
 
@@ -148,7 +148,7 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 
 	*native = specs->value2enum[value].nat_value;
-	ASN_DEBUG("Decoded %s = %ld", td->name, *native);
+	ASN_DEBUG("Decoded %s = %" ASN_PRId_INT, td->name, *native);
 
 	return rval;
 }
@@ -171,7 +171,7 @@ NativeEnumerated_encode_uper(const asn_TYPE_descriptor_t *td,
 	const asn_INTEGER_specifics_t *specs =
         (const asn_INTEGER_specifics_t *)td->specifics;
 	asn_enc_rval_t er = {0,0,0};
-	long native, value;
+	asn_int_t native, value;
 	const asn_per_constraint_t *ct = NULL;
 	int inext = 0;
 	asn_INTEGER_enum_map_t key;
@@ -189,13 +189,13 @@ NativeEnumerated_encode_uper(const asn_TYPE_descriptor_t *td,
 
 	er.encoded = 0;
 
-	native = *(const long *)sptr;
+	native = *(const asn_int_t *)sptr;
 
 	key.nat_value = native;
 	kf = bsearch(&key, specs->value2enum, specs->map_count,
 		sizeof(key), NativeEnumerated__compar_value2enum);
 	if(!kf) {
-		ASN_DEBUG("No element corresponds to %ld", native);
+		ASN_DEBUG("No element corresponds to %" ASN_PRId_INT, native);
 		ASN__ENCODE_FAILED;
 	}
 	value = kf - specs->value2enum;
@@ -226,7 +226,7 @@ NativeEnumerated_encode_uper(const asn_TYPE_descriptor_t *td,
 	/*
 	 * X.691, #10.6: normally small non-negative whole number;
 	 */
-	ASN_DEBUG("value = %ld, ext = %d, inext = %d, res = %ld",
+	ASN_DEBUG("value = %" ASN_PRId_INT ", ext = %d, inext = %d, res = %" ASN_PRId_INT,
 		value, specs->extension, inext,
 		value - (inext ? (specs->extension - 1) : 0));
 	if(uper_put_nsnnwn(po, value - (inext ? (specs->extension - 1) : 0)))
@@ -242,9 +242,9 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
                              void **sptr, asn_per_data_t *pd) {
 	const asn_INTEGER_specifics_t *specs = (const asn_INTEGER_specifics_t *)td->specifics;
 	asn_dec_rval_t rval = { RC_OK, 0 };
-	long *native = (long *)*sptr;
+	asn_int_t *native = (asn_int_t *)*sptr;
 	const asn_per_constraint_t *ct = NULL;
-	long value;
+	asn_int_t value;
 
 	(void)opt_codec_ctx;
 
@@ -255,7 +255,7 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	if(!specs) ASN__DECODE_FAILED;
 
 	if(!native) {
-		native = (long *)(*sptr = CALLOC(1, sizeof(*native)));
+		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
 		if(!native) ASN__DECODE_FAILED;
 	}
 
@@ -272,7 +272,7 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		int padding = 0;
 		padding = (8 - (pd->moved % 8)) % 8;
 		ASN_DEBUG("For NativeEnumerated %s,offset= %lu Padding bits = %d", td->name, (unsigned long)pd->moved, padding);
-		ASN_DEBUG("For NativeEnumerated %s, upper bound = %lu", td->name, ct->upper_bound);
+		ASN_DEBUG("For NativeEnumerated %s, upper bound = %" ASN_PRIu_INT, td->name, ct->upper_bound);
 		if(padding > 0)
 			per_get_few_bits(pd, padding);
 	}
@@ -297,7 +297,7 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 
 	*native = specs->value2enum[value].nat_value;
-	ASN_DEBUG("Decoded %s = %ld", td->name, *native);
+	ASN_DEBUG("Decoded %s = %" ASN_PRId_INT, td->name, *native);
 
 	return rval;
 }
@@ -308,7 +308,7 @@ NativeEnumerated_encode_aper(const asn_TYPE_descriptor_t *td,
                              const void *sptr, asn_per_outp_t *po) {
 	const asn_INTEGER_specifics_t *specs = (const asn_INTEGER_specifics_t *)td->specifics;
 	asn_enc_rval_t er = {0,0,0};
-	long native, value;
+	asn_int_t native, value;
 	const asn_per_constraint_t *ct = NULL;
 	int inext = 0;
 	asn_INTEGER_enum_map_t key;
@@ -326,14 +326,14 @@ NativeEnumerated_encode_aper(const asn_TYPE_descriptor_t *td,
 
 	er.encoded = 0;
 
-	native = *(const long *)sptr;
+	native = *(const asn_int_t *)sptr;
 	if(native < 0) ASN__ENCODE_FAILED;
 
 	key.nat_value = native;
 	kf = bsearch(&key, specs->value2enum, specs->map_count,
 	             sizeof(key), NativeEnumerated__compar_value2enum);
 	if(!kf) {
-		ASN_DEBUG("No element corresponds to %ld", native);
+		ASN_DEBUG("No element corresponds to %" ASN_PRId_INT, native);
 		ASN__ENCODE_FAILED;
 	}
 	value = kf - specs->value2enum;
@@ -364,7 +364,7 @@ NativeEnumerated_encode_aper(const asn_TYPE_descriptor_t *td,
 	/*
 	 * X.691, #10.6: normally small non-negative whole number;
 	 */
-	ASN_DEBUG("value = %ld, ext = %d, inext = %d, res = %ld",
+	ASN_DEBUG("value = %" ASN_PRId_INT ", ext = %d, inext = %d, res = %" ASN_PRId_INT,
 	          value, specs->extension, inext,
 	          value - (inext ? (specs->extension - 1) : 0));
 	if(aper_put_nsnnwn_ext(po, value - (inext ? (specs->extension - 1) : 0)))
