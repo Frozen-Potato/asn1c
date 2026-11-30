@@ -15,11 +15,11 @@ typedef enum e {
 /*** <<< TYPE-DECLS [Narrow] >>> ***/
 
 typedef struct Narrow {
-	long	 signed32;
-	unsigned long	 unsigned32;
-	long	*dflt;	/* DEFAULT 5 */
-	unsigned long	*dfltu32;	/* DEFAULT 4294967295 */
-	long	 e;
+	asn_int_t	 signed32;
+	asn_uint_t	 unsigned32;
+	asn_int_t	*dflt;	/* DEFAULT 5 */
+	asn_uint_t	*dfltu32;	/* DEFAULT 4294967295 */
+	asn_int_t	 e;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
@@ -81,7 +81,7 @@ dfltu32_5_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 static int
 memb_signed32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -90,7 +90,7 @@ memb_signed32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= (-2147483647L - 1) && value <= 2147483647)) {
 		/* Constraint check succeeded */
@@ -122,7 +122,7 @@ memb_unsigned32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 static int
 memb_dflt_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -131,7 +131,7 @@ memb_dflt_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 100)) {
 		/* Constraint check succeeded */
@@ -227,7 +227,7 @@ asn_TYPE_descriptor_t asn_DEF_unsigned32_3 = {
 };
 
 static int asn_DFL_4_cmp_5(const void *sptr) {
-	const long *st = sptr;
+	const asn_int_t *st = sptr;
 	
 	if(!st) {
 		return -1; /* No value is not a default value */
@@ -237,7 +237,7 @@ static int asn_DFL_4_cmp_5(const void *sptr) {
 	return (*st != 5);
 }
 static int asn_DFL_4_set_5(void **sptr) {
-	long *st = *sptr;
+	asn_int_t *st = *sptr;
 	
 	if(!st) {
 		st = (*sptr = CALLOC(1, sizeof(*st)));
@@ -249,7 +249,7 @@ static int asn_DFL_4_set_5(void **sptr) {
 	return 0;
 }
 static int asn_DFL_5_cmp_4294967295(const void *sptr) {
-	const unsigned long *st = sptr;
+	const asn_uint_t *st = sptr;
 	
 	if(!st) {
 		return -1; /* No value is not a default value */
@@ -259,7 +259,7 @@ static int asn_DFL_5_cmp_4294967295(const void *sptr) {
 	return (*st != 4294967295);
 }
 static int asn_DFL_5_set_4294967295(void **sptr) {
-	unsigned long *st = *sptr;
+	asn_uint_t *st = *sptr;
 	
 	if(!st) {
 		st = (*sptr = CALLOC(1, sizeof(*st)));
@@ -459,7 +459,7 @@ int
 WrapsToRange_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -468,7 +468,7 @@ WrapsToRange_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if(asn_INTEGER2long(st, &value)) {
+	if(asn_INTEGER2int64(st, &value)) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value too large (%s:%d)",
 			td->name, __FILE__, __LINE__);
@@ -561,7 +561,7 @@ int
 Above32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -570,7 +570,7 @@ Above32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if(asn_INTEGER2long(st, &value)) {
+	if(asn_INTEGER2int64(st, &value)) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value too large (%s:%d)",
 			td->name, __FILE__, __LINE__);
@@ -663,7 +663,7 @@ int
 Below32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -672,7 +672,7 @@ Below32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if(asn_INTEGER2long(st, &value)) {
+	if(asn_INTEGER2int64(st, &value)) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value too large (%s:%d)",
 			td->name, __FILE__, __LINE__);
@@ -765,7 +765,7 @@ int
 Huge_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -774,7 +774,7 @@ Huge_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if(asn_INTEGER2long(st, &value)) {
+	if(asn_INTEGER2int64(st, &value)) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value too large (%s:%d)",
 			td->name, __FILE__, __LINE__);
@@ -867,7 +867,7 @@ int
 Unsigned64_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	unsigned long value;
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -876,14 +876,14 @@ Unsigned64_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	/* asn_INTEGER2ulong() ignores the sign */
+	/* Reject negative values before the unsigned read */
 	if(st->size && (st->buf[0] & 0x80)) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: constraint failed (%s:%d)",
 			td->name, __FILE__, __LINE__);
 		return -1;
 	}
-	if(asn_INTEGER2ulong(st, &value)) {
+	if(asn_INTEGER2uint64(st, &value)) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value too large (%s:%d)",
 			td->name, __FILE__, __LINE__);
@@ -943,8 +943,8 @@ asn_TYPE_descriptor_t asn_DEF_Unsigned64 = {
 /*** <<< TYPE-DECLS [Dflt] >>> ***/
 
 typedef struct Dflt {
-	long	*v;	/* DEFAULT 5 */
-	long	*w;	/* DEFAULT 5000000000 */
+	asn_int_t	*v;	/* DEFAULT 5 */
+	asn_int_t	*w;	/* DEFAULT 5000000000 */
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
@@ -971,7 +971,7 @@ extern asn_TYPE_descriptor_t asn_DEF_Dflt;
 static int
 memb_v_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -980,7 +980,7 @@ memb_v_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 10)) {
 		/* Constraint check succeeded */
@@ -1005,7 +1005,7 @@ static asn_per_constraints_t asn_PER_memb_v_constr_2 CC_NOTUSED = {
 /*** <<< STAT-DEFS [Dflt] >>> ***/
 
 static int asn_DFL_2_cmp_5(const void *sptr) {
-	const long *st = sptr;
+	const asn_int_t *st = sptr;
 	
 	if(!st) {
 		return -1; /* No value is not a default value */
@@ -1015,7 +1015,7 @@ static int asn_DFL_2_cmp_5(const void *sptr) {
 	return (*st != 5);
 }
 static int asn_DFL_2_set_5(void **sptr) {
-	long *st = *sptr;
+	asn_int_t *st = *sptr;
 	
 	if(!st) {
 		st = (*sptr = CALLOC(1, sizeof(*st)));
@@ -1027,7 +1027,7 @@ static int asn_DFL_2_set_5(void **sptr) {
 	return 0;
 }
 static int asn_DFL_3_cmp_5000000000(const void *sptr) {
-	const long *st = sptr;
+	const asn_int_t *st = sptr;
 	
 	if(!st) {
 		return -1; /* No value is not a default value */
@@ -1037,7 +1037,7 @@ static int asn_DFL_3_cmp_5000000000(const void *sptr) {
 	return (*st != 5000000000);
 }
 static int asn_DFL_3_set_5000000000(void **sptr) {
-	long *st = *sptr;
+	asn_int_t *st = *sptr;
 	
 	if(!st) {
 		st = (*sptr = CALLOC(1, sizeof(*st)));

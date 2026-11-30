@@ -7,7 +7,7 @@
 /*** <<< TYPE-DECLS [Freq] >>> ***/
 
 typedef struct Freq {
-	long	 f;
+	asn_int_t	 f;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
@@ -24,7 +24,7 @@ extern asn_TYPE_member_t asn_MBR_Freq_1[1];
 static int
 memb_f_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -33,7 +33,7 @@ memb_f_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 16383)) {
 		/* Constraint check succeeded */
@@ -151,7 +151,7 @@ struct Freq;
 /*** <<< TYPE-DECLS [M] >>> ***/
 
 typedef struct M {
-	long	 a;
+	asn_int_t	 a;
 	struct Freq	*pf;	/* OPTIONAL */
 	
 	/* Context for parsing across buffer boundaries */
@@ -171,7 +171,7 @@ extern asn_TYPE_descriptor_t asn_DEF_M;
 static int
 memb_a_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -180,7 +180,7 @@ memb_a_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 3)) {
 		/* Constraint check succeeded */
@@ -270,7 +270,7 @@ struct Freq;
 typedef struct C {
 	C_PR present;
 	union C_u {
-		long	 a;
+		asn_int_t	 a;
 		struct Freq	*pf;
 	} choice;
 	
@@ -291,7 +291,7 @@ extern asn_TYPE_descriptor_t asn_DEF_C;
 static int
 memb_a_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -300,7 +300,7 @@ memb_a_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 3)) {
 		/* Constraint check succeeded */

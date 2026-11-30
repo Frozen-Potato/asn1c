@@ -82,11 +82,11 @@ typedef enum value_PR {
 /*** <<< TYPE-DECLS [SpecializedContent] >>> ***/
 
 typedef struct RegionalExtension {
-	long	 id;
+	asn_int_t	 id;
 	struct value {
 		value_PR present;
 		union RegionalExtension__value_u {
-			long	 INTEGER;
+			asn_int_t	 INTEGER;
 			BOOLEAN_t	 BOOLEAN;
 		} choice;
 		
@@ -106,8 +106,8 @@ extern asn_TYPE_member_t asn_MBR_RegionalExtension_1[2];
 
 /*** <<< IOC-TABLES [SpecializedContent] >>> ***/
 
-static const long asn_VAL_1_1 = 1;
-static const long asn_VAL_2_2 = 2;
+static const asn_int_t asn_VAL_1_1 = 1;
+static const asn_int_t asn_VAL_2_2 = 2;
 static const asn_ioc_cell_t asn_IOS_RegionalExtension_1_rows[] = {
 	{ "&id", aioc__value, &asn_DEF_NativeInteger, &asn_VAL_1_1, { 0, 0 } },
 	{ "&Type", aioc__type, &asn_DEF_NativeInteger, 0, { 0, 0 } },
@@ -146,7 +146,7 @@ select_RegionalExtension_value_type(const asn_TYPE_descriptor_t *parent_type, co
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 1; /* &Type */
 	size_t row, presence_index = 0;
-	const long *constraining_value = (const long *)((const char *)parent_sptr + offsetof(struct RegionalExtension, id));
+	const asn_int_t *constraining_value = (const asn_int_t *)((const char *)parent_sptr + offsetof(struct RegionalExtension, id));
 	
 	for(row=0; row < itable->rows_count; row++) {
 	    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];

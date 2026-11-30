@@ -5,7 +5,7 @@
 
 /*** <<< TYPE-DECLS [PacketId] >>> ***/
 
-typedef long	 PacketId_t;
+typedef asn_int_t	 PacketId_t;
 
 /*** <<< FUNC-DECLS [PacketId] >>> ***/
 
@@ -29,7 +29,7 @@ per_type_encoder_f PacketId_encode_aper;
 int
 PacketId_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -38,7 +38,7 @@ PacketId_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 65535)) {
 		/* Constraint check succeeded */
@@ -99,7 +99,7 @@ typedef enum Color {
 
 /*** <<< TYPE-DECLS [Color] >>> ***/
 
-typedef long	 Color_t;
+typedef asn_int_t	 Color_t;
 
 /*** <<< FUNC-DECLS [Color] >>> ***/
 
@@ -186,7 +186,7 @@ typedef enum Valid {
 
 /*** <<< TYPE-DECLS [Valid] >>> ***/
 
-typedef long	 Valid_t;
+typedef asn_int_t	 Valid_t;
 
 /*** <<< FUNC-DECLS [Valid] >>> ***/
 
@@ -604,9 +604,9 @@ extern asn_TYPE_member_t asn_MBR_ClassItem_1[3];
 
 /*** <<< IOC-TABLES [Packet] >>> ***/
 
-static const long asn_VAL_1_id_TYPE1 = 1;
-static const long asn_VAL_1_blue = 2;
-static const long asn_VAL_1_crc_ok = 1;
+static const asn_int_t asn_VAL_1_id_TYPE1 = 1;
+static const asn_int_t asn_VAL_1_blue = 2;
+static const asn_int_t asn_VAL_1_crc_ok = 1;
 static const asn_ioc_cell_t asn_IOS_ClassItem_1_rows[] = {
 	{ "&id", aioc__value, &asn_DEF_PacketId, &asn_VAL_1_id_TYPE1, { 0, 0 } },
 	{ "&color", aioc__value, &asn_DEF_Color, &asn_VAL_1_blue, { 0, 0 } },
@@ -622,7 +622,7 @@ static const asn_ioc_set_t asn_IOS_ClassItem_1[] = {
 static int
 memb_id_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -631,7 +631,7 @@ memb_id_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 65535)) {
 		/* Constraint check succeeded */
@@ -651,7 +651,7 @@ select_ClassItem_color_type(const asn_TYPE_descriptor_t *parent_type, const void
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 1; /* &color */
 	size_t row, presence_index = 0;
-	const long *constraining_value = (const long *)((const char *)parent_sptr + offsetof(struct ClassItem, id));
+	const asn_int_t *constraining_value = (const asn_int_t *)((const char *)parent_sptr + offsetof(struct ClassItem, id));
 	
 	for(row=0; row < itable->rows_count; row++) {
 	    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];
@@ -697,7 +697,7 @@ select_ClassItem_value_type(const asn_TYPE_descriptor_t *parent_type, const void
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 2; /* &Value */
 	size_t row, presence_index = 0;
-	const long *constraining_value = (const long *)((const char *)parent_sptr + offsetof(struct ClassItem, id));
+	const asn_int_t *constraining_value = (const asn_int_t *)((const char *)parent_sptr + offsetof(struct ClassItem, id));
 	
 	for(row=0; row < itable->rows_count; row++) {
 	    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];

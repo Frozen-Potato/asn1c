@@ -349,9 +349,9 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
 	        if(expr->expr_type == ASN_BASIC_REAL) {
 		    return "double";
 		} else if(asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN) {
-		    return "unsigned long";
+		    return "asn_uint_t";
 		} else {
-		    return "long";
+		    return "asn_int_t";
 	      }
             case TNF_CTYPE:
             case TNF_RSAFE:
@@ -367,9 +367,9 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
                         return "double";
                     }
                 } else if(asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN) {
-                    return "unsigned long";
+                    return "asn_uint_t";
                 } else {
-                    return "long";
+                    return "asn_int_t";
                 }
             default:
 				typename = 0;

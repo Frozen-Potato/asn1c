@@ -5004,8 +5004,8 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			OUT("return (*st != %s);\n",
 				default_c_literal(expr->marker.default_value->value.v_integer));
 		} else {
-			OUT("long value;\n");
-			OUT("if(asn_INTEGER2long(st, &value))\n");
+			OUT("asn_int_t value;\n");
+			OUT("if(asn_INTEGER2int64(st, &value))\n");
 			OUT("\treturn -1;\n");
 			OUT("return (value != %s);\n",
 				default_c_literal(expr->marker.default_value->value.v_integer));
@@ -5032,7 +5032,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			OUT(";\n");
 			OUT("return 0;\n");
 		} else {
-			OUT("return asn_long2INTEGER(st, ");
+			OUT("return asn_int642INTEGER(st, ");
 			OUT("%s", default_c_literal(expr->marker.default_value->value.v_integer));
 			OUT(");\n");
 		}
@@ -5470,10 +5470,10 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         break;
       case FL_PRESUMED:
       case FL_FITS_SIGNED:
-        OUT("const long *constraining_value = (const long *)");
+        OUT("const asn_int_t *constraining_value = (const asn_int_t *)");
         break;
       case FL_FITS_UNSIGN:
-        OUT("const unsigned long *constraining_value = (const unsigned long *)");
+        OUT("const asn_uint_t *constraining_value = (const asn_uint_t *)");
         break;
       }
       if(constraining_memb->marker.flags & EM_INDIRECT) {
@@ -5562,10 +5562,10 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         break;
       case FL_PRESUMED:
       case FL_FITS_SIGNED:
-        OUT("const long *constraining_value = (const long *)");
+        OUT("const asn_int_t *constraining_value = (const asn_int_t *)");
         break;
       case FL_FITS_UNSIGN:
-        OUT("const unsigned long *constraining_value = (const unsigned long *)");
+        OUT("const asn_uint_t *constraining_value = (const asn_uint_t *)");
         break;
       }
       if(constraining_memb->marker.flags & EM_INDIRECT) {

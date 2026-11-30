@@ -114,10 +114,10 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 					ulong_optimize = ulong_optimization(arg, etype, r_size, r_value);
 					if(!ulong_optimize) {
 						value_unsigned = 1;
-						OUT("unsigned long value;\n");
+						OUT("asn_uint_t value;\n");
 					}
 				} else {
-					OUT("long value;\n");
+					OUT("asn_int_t value;\n");
 				}
 				break;
 			case ASN_BASIC_REAL:
@@ -683,9 +683,9 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 	case ASN_BASIC_INTEGER:
 	case ASN_BASIC_ENUMERATED:
 		if(asn1c_type_fits_long(arg, arg->expr) == FL_FITS_UNSIGN) {
-			OUT("value = *(const unsigned long *)sptr;\n");
+			OUT("value = *(const asn_uint_t *)sptr;\n");
 		} else if(asn1c_type_fits_long(arg, arg->expr) != FL_NOTFIT) {
-			OUT("value = *(const long *)sptr;\n");
+			OUT("value = *(const asn_int_t *)sptr;\n");
 		} else {
 			/*
 			 * In some cases we can explore our knowledge of
@@ -708,9 +708,20 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 				break;
 			}
 
+			/*
+			 * A plain (lb..MAX) or (MIN..ub) has no upper (lower)
+			 * limit, so a value beyond 64 bits is not a violation.
+			 */
+			int open_above = (r_value->el_count == 0
+				&& r_value->left.type == ARE_VALUE
+				&& r_value->right.type == ARE_MAX);
+			int open_below = (r_value->el_count == 0
+				&& r_value->left.type == ARE_MIN
+				&& r_value->right.type == ARE_VALUE);
+
 			if(native_long_sign(arg, r_value) >= 0) {
 				/* Special case for treating unsigned longs */
-				OUT("/* asn_INTEGER2ulong() ignores the sign */\n");
+				OUT("/* Reject negative values before the unsigned read */\n");
 				OUT("if(st->size && (st->buf[0] & 0x80)) {\n");
 				INDENT(+1);
 				OUT("ASN__CTFAIL(app_key, td, sptr,\n");
@@ -719,21 +730,44 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 				OUT("return -1;\n");
 				INDENT(-1);
 				OUT("}\n");
-				OUT("if(asn_INTEGER2ulong(st, &value)) {\n");
+				OUT("if(asn_INTEGER2uint64(st, &value)) {\n");
 				INDENT(+1);
-				OUT("ASN__CTFAIL(app_key, td, sptr,\n");
-				OUT("\t\"%%s: value too large (%%s:%%d)\",\n");
-				OUT("\ttd->name, __FILE__, __LINE__);\n");
-				OUT("return -1;\n");
+				if(open_above) {
+					OUT("/* Above 2^64-1, still inside the range */\n");
+					OUT("value = ASN_UINT_MAX;\n");
+				} else {
+					OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+					OUT("\t\"%%s: value too large (%%s:%%d)\",\n");
+					OUT("\ttd->name, __FILE__, __LINE__);\n");
+					OUT("return -1;\n");
+				}
 				INDENT(-1);
 				OUT("}\n");
 			} else {
-				OUT("if(asn_INTEGER2long(st, &value)) {\n");
+				OUT("if(asn_INTEGER2int64(st, &value)) {\n");
 				INDENT(+1);
-				OUT("ASN__CTFAIL(app_key, td, sptr,\n");
-				OUT("\t\"%%s: value too large (%%s:%%d)\",\n");
-				OUT("\ttd->name, __FILE__, __LINE__);\n");
-				OUT("return -1;\n");
+				if(open_above || open_below) {
+					/*
+					 * The value is beyond 64 bits. It is inside the
+					 * range if it lies on the unbounded side.
+					 */
+					OUT("if(%sst->size && (st->buf[0] & 0x80)%s) {\n",
+						open_above ? "" : "!(", open_above ? "" : ")");
+					INDENT(+1);
+					OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+					OUT("\t\"%%s: constraint failed (%%s:%%d)\",\n");
+					OUT("\ttd->name, __FILE__, __LINE__);\n");
+					OUT("return -1;\n");
+					INDENT(-1);
+					OUT("}\n");
+					OUT("value = %s;\n",
+						open_above ? "ASN_INT_MAX" : "ASN_INT_MIN");
+				} else {
+					OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+					OUT("\t\"%%s: value too large (%%s:%%d)\",\n");
+					OUT("\ttd->name, __FILE__, __LINE__);\n");
+					OUT("return -1;\n");
+				}
 				INDENT(-1);
 				OUT("}\n");
 			}
@@ -785,6 +819,12 @@ _find_terminal_type(arg_t *arg) {
 
 static int
 native_long_sign(arg_t *arg, asn1cnst_range_t *r) {
+    if((arg->flags & A1C_USE_WIDE_TYPES) && r->el_count == 0
+       && r->left.type == ARE_VALUE && r->right.type == ARE_MAX
+       && r->left.value > 0) {
+        /* (lb..MAX) with lb > 0: values up to 2^64-1 and beyond are valid */
+        return 1;
+    }
     if(!(arg->flags & A1C_USE_WIDE_TYPES) && r->left.type == ARE_VALUE
        && r->left.value >= 0 && r->left.value <= 2147483647
         && r->right.type == ARE_MAX) {

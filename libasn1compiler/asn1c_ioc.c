@@ -127,10 +127,10 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             case FL_PRESUMED:
             case FL_FITS_SIGNED:
                 primitive_representation = 1;
-                prim_type = "long";
+                prim_type = "asn_int_t";
                 break;
             case FL_FITS_UNSIGN:
-                prim_type = "unsigned long";
+                prim_type = "asn_uint_t";
                 primitive_representation = 1;
                 break;
             }
@@ -172,7 +172,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                 asn1c_note_wide_long(arg, "object field value",
                                      expr_value->value->value.v_integer,
                                      expr_value->value->value.v_integer,
-                                     !strcmp(prim_type, "long"));
+                                     !strcmp(prim_type, "asn_int_t"));
                 OUT("%s", asn1p_itoa(expr_value->value->value.v_integer));
                 break;
             } else {

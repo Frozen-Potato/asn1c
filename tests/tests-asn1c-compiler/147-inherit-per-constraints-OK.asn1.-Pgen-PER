@@ -5,7 +5,7 @@
 
 /*** <<< TYPE-DECLS [Short] >>> ***/
 
-typedef long	 Short_t;
+typedef asn_int_t	 Short_t;
 
 /*** <<< FUNC-DECLS [Short] >>> ***/
 
@@ -28,7 +28,7 @@ per_type_encoder_f Short_encode_aper;
 int
 Short_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -37,7 +37,7 @@ Short_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 65535)) {
 		/* Constraint check succeeded */
@@ -113,7 +113,7 @@ per_type_encoder_f Alias_encode_aper;
 int
 Alias_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -122,7 +122,7 @@ Alias_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 65535)) {
 		/* Constraint check succeeded */
@@ -179,7 +179,7 @@ asn_TYPE_descriptor_t asn_DEF_Alias = {
 /*** <<< TYPE-DECLS [Soo] >>> ***/
 
 typedef struct Soo {
-	long	 foo;
+	asn_int_t	 foo;
 	Short_t	 bar;
 	Alias_t	 baz;
 	
@@ -196,7 +196,7 @@ extern asn_TYPE_descriptor_t asn_DEF_Soo;
 static int
 memb_foo_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -205,7 +205,7 @@ memb_foo_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= 0 && value <= 65535)) {
 		/* Constraint check succeeded */

@@ -229,13 +229,13 @@ typedef enum PDU_2_PR {
 typedef struct PDU_2 {
 	PDU_2_PR present;
 	union PDU_2_u {
-		long	 main;
+		asn_int_t	 main;
 		/*
 		 * This type is extensible,
 		 * possible extensions are below.
 		 */
-		long	 ext1;
-		long	 ext0;
+		asn_int_t	 ext1;
+		asn_int_t	 ext0;
 	} choice;
 	
 	/* Context for parsing across buffer boundaries */

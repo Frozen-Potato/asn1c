@@ -5,7 +5,7 @@
 
 /*** <<< TYPE-DECLS [CN-IntegerUnlimited] >>> ***/
 
-typedef long	 CN_IntegerUnlimited_t;
+typedef asn_int_t	 CN_IntegerUnlimited_t;
 
 /*** <<< FUNC-DECLS [CN-IntegerUnlimited] >>> ***/
 
@@ -52,7 +52,7 @@ asn_TYPE_descriptor_t asn_DEF_CN_IntegerUnlimited = {
 
 /*** <<< TYPE-DECLS [CN-IntegerMinMax] >>> ***/
 
-typedef long	 CN_IntegerMinMax_t;
+typedef asn_int_t	 CN_IntegerMinMax_t;
 
 /*** <<< FUNC-DECLS [CN-IntegerMinMax] >>> ***/
 
@@ -118,7 +118,7 @@ asn_TYPE_descriptor_t asn_DEF_CN_IntegerMinMax = {
 
 /*** <<< TYPE-DECLS [CN-IntegerMinLow] >>> ***/
 
-typedef long	 CN_IntegerMinLow_t;
+typedef asn_int_t	 CN_IntegerMinLow_t;
 
 /*** <<< FUNC-DECLS [CN-IntegerMinLow] >>> ***/
 
@@ -136,7 +136,7 @@ xer_type_encoder_f CN_IntegerMinLow_encode_xer;
 int
 CN_IntegerMinLow_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -145,7 +145,7 @@ CN_IntegerMinLow_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value <= 1)) {
 		/* Constraint check succeeded */
@@ -209,7 +209,7 @@ int
 NO_IntegerMinHigh_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -218,11 +218,14 @@ NO_IntegerMinHigh_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if(asn_INTEGER2long(st, &value)) {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: value too large (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	if(asn_INTEGER2int64(st, &value)) {
+		if(!(st->size && (st->buf[0] & 0x80))) {
+			ASN__CTFAIL(app_key, td, sptr,
+				"%s: constraint failed (%s:%d)",
+				td->name, __FILE__, __LINE__);
+			return -1;
+		}
+		value = ASN_INT_MIN;
 	}
 	
 	if((value <= 3000000000)) {
@@ -268,7 +271,7 @@ asn_TYPE_descriptor_t asn_DEF_NO_IntegerMinHigh = {
 
 /*** <<< TYPE-DECLS [NO-IntegerLowHigh] >>> ***/
 
-typedef unsigned long	 NO_IntegerLowHigh_t;
+typedef asn_uint_t	 NO_IntegerLowHigh_t;
 
 /*** <<< FUNC-DECLS [NO-IntegerLowHigh] >>> ***/
 
@@ -286,7 +289,7 @@ xer_type_encoder_f NO_IntegerLowHigh_encode_xer;
 int
 NO_IntegerLowHigh_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	unsigned long value;
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -295,7 +298,7 @@ NO_IntegerLowHigh_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const unsigned long *)sptr;
+	value = *(const asn_uint_t *)sptr;
 	
 	if((value >= 1 && value <= 3000000000)) {
 		/* Constraint check succeeded */
@@ -345,7 +348,7 @@ asn_TYPE_descriptor_t asn_DEF_NO_IntegerLowHigh = {
 
 /*** <<< TYPE-DECLS [CN-IntegerLowMax] >>> ***/
 
-typedef unsigned long	 CN_IntegerLowMax_t;
+typedef asn_uint_t	 CN_IntegerLowMax_t;
 
 /*** <<< FUNC-DECLS [CN-IntegerLowMax] >>> ***/
 
@@ -363,7 +366,7 @@ xer_type_encoder_f CN_IntegerLowMax_encode_xer;
 int
 CN_IntegerLowMax_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	unsigned long value;
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -372,7 +375,7 @@ CN_IntegerLowMax_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const unsigned long *)sptr;
+	value = *(const asn_uint_t *)sptr;
 	
 	if((value >= 1)) {
 		/* Constraint check succeeded */
@@ -441,7 +444,7 @@ int
 NO_IntegerHighMax_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -450,11 +453,14 @@ NO_IntegerHighMax_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if(asn_INTEGER2long(st, &value)) {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: value too large (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	if(asn_INTEGER2int64(st, &value)) {
+		if(st->size && (st->buf[0] & 0x80)) {
+			ASN__CTFAIL(app_key, td, sptr,
+				"%s: constraint failed (%s:%d)",
+				td->name, __FILE__, __LINE__);
+			return -1;
+		}
+		value = ASN_INT_MAX;
 	}
 	
 	if((value >= 3000000000)) {
@@ -531,7 +537,7 @@ int
 NO_IntegerLowestMax_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -540,11 +546,14 @@ NO_IntegerLowestMax_constraint(const asn_TYPE_descriptor_t *td, const void *sptr
 		return -1;
 	}
 	
-	if(asn_INTEGER2long(st, &value)) {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: value too large (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	if(asn_INTEGER2int64(st, &value)) {
+		if(st->size && (st->buf[0] & 0x80)) {
+			ASN__CTFAIL(app_key, td, sptr,
+				"%s: constraint failed (%s:%d)",
+				td->name, __FILE__, __LINE__);
+			return -1;
+		}
+		value = ASN_INT_MAX;
 	}
 	
 	if((value >= -3000000000)) {
@@ -590,7 +599,7 @@ asn_TYPE_descriptor_t asn_DEF_NO_IntegerLowestMax = {
 
 /*** <<< TYPE-DECLS [NO-IntegerOutRange] >>> ***/
 
-typedef unsigned long	 NO_IntegerOutRange_t;
+typedef asn_uint_t	 NO_IntegerOutRange_t;
 
 /*** <<< FUNC-DECLS [NO-IntegerOutRange] >>> ***/
 
@@ -608,7 +617,7 @@ xer_type_encoder_f NO_IntegerOutRange_encode_xer;
 int
 NO_IntegerOutRange_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	unsigned long value;
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -617,7 +626,7 @@ NO_IntegerOutRange_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const unsigned long *)sptr;
+	value = *(const asn_uint_t *)sptr;
 	
 	if((value >= 3000000000 && value <= 3000000001)) {
 		/* Constraint check succeeded */
@@ -667,7 +676,7 @@ asn_TYPE_descriptor_t asn_DEF_NO_IntegerOutRange = {
 
 /*** <<< TYPE-DECLS [NO-IntegerOutValue] >>> ***/
 
-typedef unsigned long	 NO_IntegerOutValue_t;
+typedef asn_uint_t	 NO_IntegerOutValue_t;
 
 /*** <<< FUNC-DECLS [NO-IntegerOutValue] >>> ***/
 
@@ -685,7 +694,7 @@ xer_type_encoder_f NO_IntegerOutValue_encode_xer;
 int
 NO_IntegerOutValue_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	unsigned long value;
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -694,7 +703,7 @@ NO_IntegerOutValue_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const unsigned long *)sptr;
+	value = *(const asn_uint_t *)sptr;
 	
 	if((value == 3000000000)) {
 		/* Constraint check succeeded */
@@ -744,7 +753,7 @@ asn_TYPE_descriptor_t asn_DEF_NO_IntegerOutValue = {
 
 /*** <<< TYPE-DECLS [OK-IntegerInRange1] >>> ***/
 
-typedef long	 OK_IntegerInRange1_t;
+typedef asn_int_t	 OK_IntegerInRange1_t;
 
 /*** <<< FUNC-DECLS [OK-IntegerInRange1] >>> ***/
 
@@ -762,7 +771,7 @@ xer_type_encoder_f OK_IntegerInRange1_encode_xer;
 int
 OK_IntegerInRange1_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -771,7 +780,7 @@ OK_IntegerInRange1_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= -100 && value <= 100)) {
 		/* Constraint check succeeded */
@@ -816,7 +825,7 @@ asn_TYPE_descriptor_t asn_DEF_OK_IntegerInRange1 = {
 
 /*** <<< TYPE-DECLS [OK-IntegerInRange2] >>> ***/
 
-typedef long	 OK_IntegerInRange2_t;
+typedef asn_int_t	 OK_IntegerInRange2_t;
 
 /*** <<< FUNC-DECLS [OK-IntegerInRange2] >>> ***/
 
@@ -834,7 +843,7 @@ xer_type_encoder_f OK_IntegerInRange2_encode_xer;
 int
 OK_IntegerInRange2_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -843,7 +852,7 @@ OK_IntegerInRange2_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if(((value == -100) || (value == 100))) {
 		/* Constraint check succeeded */
@@ -888,7 +897,7 @@ asn_TYPE_descriptor_t asn_DEF_OK_IntegerInRange2 = {
 
 /*** <<< TYPE-DECLS [OK-IntegerInRange3] >>> ***/
 
-typedef long	 OK_IntegerInRange3_t;
+typedef asn_int_t	 OK_IntegerInRange3_t;
 
 /*** <<< FUNC-DECLS [OK-IntegerInRange3] >>> ***/
 
@@ -906,7 +915,7 @@ xer_type_encoder_f OK_IntegerInRange3_encode_xer;
 int
 OK_IntegerInRange3_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -915,7 +924,7 @@ OK_IntegerInRange3_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if((value >= (-2147483647L - 1) && value <= 2147483647)) {
 		/* Constraint check succeeded */
@@ -960,7 +969,7 @@ asn_TYPE_descriptor_t asn_DEF_OK_IntegerInRange3 = {
 
 /*** <<< TYPE-DECLS [OK-IntegerInRange4] >>> ***/
 
-typedef long	 OK_IntegerInRange4_t;
+typedef asn_int_t	 OK_IntegerInRange4_t;
 
 /*** <<< FUNC-DECLS [OK-IntegerInRange4] >>> ***/
 
@@ -978,7 +987,7 @@ xer_type_encoder_f OK_IntegerInRange4_encode_xer;
 int
 OK_IntegerInRange4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -987,7 +996,7 @@ OK_IntegerInRange4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if(((value == (-2147483647L - 1)) || (value == 2147483647))) {
 		/* Constraint check succeeded */
@@ -1032,7 +1041,7 @@ asn_TYPE_descriptor_t asn_DEF_OK_IntegerInRange4 = {
 
 /*** <<< TYPE-DECLS [OK-IntegerInRange5] >>> ***/
 
-typedef long	 OK_IntegerInRange5_t;
+typedef asn_int_t	 OK_IntegerInRange5_t;
 
 /*** <<< FUNC-DECLS [OK-IntegerInRange5] >>> ***/
 
@@ -1050,7 +1059,7 @@ xer_type_encoder_f OK_IntegerInRange5_encode_xer;
 int
 OK_IntegerInRange5_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	long value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -1059,7 +1068,7 @@ OK_IntegerInRange5_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const long *)sptr;
+	value = *(const asn_int_t *)sptr;
 	
 	if(((value == (-2147483647L - 1)) || (value == 2147483647))) {
 		/* Constraint check succeeded */
@@ -1104,7 +1113,7 @@ asn_TYPE_descriptor_t asn_DEF_OK_IntegerInRange5 = {
 
 /*** <<< TYPE-DECLS [NO-IntegerInRange6] >>> ***/
 
-typedef unsigned long	 NO_IntegerInRange6_t;
+typedef asn_uint_t	 NO_IntegerInRange6_t;
 
 /*** <<< FUNC-DECLS [NO-IntegerInRange6] >>> ***/
 
@@ -1179,7 +1188,7 @@ typedef enum CN_IntegerEnumerated1 {
 
 /*** <<< TYPE-DECLS [CN-IntegerEnumerated1] >>> ***/
 
-typedef long	 CN_IntegerEnumerated1_t;
+typedef asn_int_t	 CN_IntegerEnumerated1_t;
 
 /*** <<< FUNC-DECLS [CN-IntegerEnumerated1] >>> ***/
 
