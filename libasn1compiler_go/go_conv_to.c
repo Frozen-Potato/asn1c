@@ -1330,7 +1330,6 @@ ioc_node_to_body(void *t) {
                 one_to_one = 0;
                 break;
             }
-    int is_env = rows[0]->is_envelope;
     const char *id_member = rows[0]->id_member;
     int has_crit = (rows[0]->crit_gov != NULL);   /* a class without a
                                                    * &criticality column has

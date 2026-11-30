@@ -34,42 +34,65 @@ asn_random_fill(const struct asn_TYPE_descriptor_s *td, void **struct_ptr,
     }
 }
 
+/*
+ * A random offset in 0..range, range may be 2^64-1. No unsigned operation
+ * here wraps around.
+ */
+static uintmax_t
+asn_random_offset(uintmax_t range) {
+    uintmax_t value = 0;
+    uintmax_t got_entropy = 0;
+
+    assert(ASN__RANDOM_MAX > 0xffffff);    /* Seen 7ffffffd! */
+
+    for(; got_entropy < range;) {
+        got_entropy = (got_entropy << 24) | 0xffffff;
+        value = (value << 24) | (random() % 0xffffff);
+    }
+
+    /* range + 1 would wrap to zero for the full range. */
+    if(range != ~(uintmax_t)0) {
+        value %= (range + 1);
+    }
+
+    return value;
+}
+
 intmax_t
 asn_random_between(intmax_t lb, intmax_t rb) {
     if(lb == rb) {
         return lb;
     } else {
-        /* The range is computed in unsigned arithmetic, it may be 2^64-1. */
-        uintmax_t range = (uintmax_t)rb - (uintmax_t)lb;
-        uintmax_t value = 0;
-        uintmax_t got_entropy = 0;
+        uintmax_t range;
+        uintmax_t value;
+        uintmax_t below;    /* The number of values lb..-1 less one: -lb-1 */
 
         assert(lb < rb);
-        assert(ASN__RANDOM_MAX > 0xffffff);    /* Seen 7ffffffd! */
 
-        for(; got_entropy < range;) {
-            got_entropy = (got_entropy << 24) | 0xffffff;
-            value = (value << 24) | (random() % 0xffffff);
+        if(lb >= 0 || rb < 0) {
+            /* The same sign: the signed difference does not overflow. */
+            range = (uintmax_t)(rb - lb);
+        } else {
+            /* rb - lb + 1 summed in unsigned; it may be 2^64-1. */
+            range = (uintmax_t)rb + (uintmax_t)(-(lb + 1)) + 1;
         }
 
-        /* range + 1 would wrap to zero for the full intmax_t range. */
-        if(range != ~(uintmax_t)0) {
-            value %= (range + 1);
-        }
+        value = asn_random_offset(range);
 
-        return (intmax_t)((uintmax_t)lb + value);
+        if(lb >= 0) {
+            return (intmax_t)((uintmax_t)lb + value);   /* <= rb */
+        }
+        below = (uintmax_t)(-(lb + 1));
+        if(value <= below) {
+            return lb + (intmax_t)value;                /* <= -1 */
+        }
+        return (intmax_t)(value - below - 1);           /* 0..rb */
     }
 }
 
 uintmax_t
 asn_random_between_unsigned(uintmax_t lb, uintmax_t rb) {
-    /* Shift the range to start at INTMAX_MIN, draw there, shift back. */
-    uintmax_t shift = (uintmax_t)INTMAX_MAX + 1;    /* 2^63 on 64 bits */
-    uintmax_t span = rb - lb;
-    intmax_t r;
-
     assert(lb <= rb);
-    if(span == 0) return lb;
-    r = asn_random_between((intmax_t)shift, (intmax_t)(shift + span));
-    return lb + ((uintmax_t)r - shift);
+    if(lb >= rb) return lb;
+    return lb + asn_random_offset(rb - lb);     /* <= rb, no wrap */
 }

@@ -702,10 +702,9 @@ INTEGER__add_lower_bound(INTEGER_t *st, asn_int_t lb) {
     if(asn_INTEGER2uint64(st, &offset))
         return -1;
     if(lb >= 0) {
-        asn_uint_t sum = offset + (asn_uint_t)lb;
-        if(sum < offset)
+        if(offset > ASN_UINT_MAX - (asn_uint_t)lb)
             return -1;  /* Beyond 64 bits */
-        return asn_umax2INTEGER(st, sum);
+        return asn_umax2INTEGER(st, offset + (asn_uint_t)lb);
     } else {
         asn_uint_t neg = (asn_uint_t)-(lb + 1) + 1;  /* -lb */
         if(offset >= neg)
@@ -717,10 +716,10 @@ INTEGER__add_lower_bound(INTEGER_t *st, asn_int_t lb) {
 /*
  * X.691 #12.2.3 (#11.7): the octets of (st - lb) for a semi-constrained
  * value, as a non-negative-binary-integer in the minimum number of octets.
- * On success *obuf/*olen point to them (into st or into tmp), and *below
+ * On success *obuf and *olen give them (into st or into tmp), and *below
  * is set (the octets are not valid) if st is under the lower bound.
  * Fails if the offset needs more than 64 bits and st is not simply
- * non-negative with lb == 0. Unsigned arithmetic only.
+ * non-negative with lb == 0. Unsigned arithmetic only, none of it wraps.
  */
 static int
 INTEGER__sub_lower_bound(const INTEGER_t *st,
@@ -768,9 +767,9 @@ INTEGER__sub_lower_bound(const INTEGER_t *st,
         if(asn_INTEGER2uint64(st, &uv))
             return -1;
         if(lbneg) {
-            offset = uv + lbmag;
-            if(offset < uv)
+            if(uv > ASN_UINT_MAX - lbmag)
                 return -1;  /* Beyond 64 bits */
+            offset = uv + lbmag;
         } else if(uv < lbmag) {
             *below = 1;
             return 0;
@@ -783,8 +782,8 @@ INTEGER__sub_lower_bound(const INTEGER_t *st,
         ;
     *olen = n;
     *obuf = tmp;
-    while(n--) {
-        tmp[*olen - 1 - n] = (uint8_t)(offset >> (8 * n));
+    for(; n > 0; n--) {
+        tmp[*olen - n] = (uint8_t)(offset >> (8 * (n - 1)));
     }
     return 0;
 }
