@@ -52,10 +52,16 @@ BEGIN
 	BigLo ::= INTEGER (9223372036854775808..9223372036854775812)
 	BigHi ::= INTEGER (18446744073709551610..18446744073709551615)
 
-	-- Semi-constrained, lower bound other than 0 (decoding only)
+	-- Semi-constrained, lower bound other than 0
 	SA ::= INTEGER (5..MAX)
 	SB ::= INTEGER (-5..MAX)
 	SC ::= INTEGER (-9223372036854775808..MAX)
 	SD ::= INTEGER (1..MAX)
+	SX ::= INTEGER (4611686018427387904..MAX)
+	SemiSeq ::= SEQUENCE {
+		f BOOLEAN,
+		a INTEGER (1..MAX),
+		b INTEGER (-5..MAX)
+	}
 
 END

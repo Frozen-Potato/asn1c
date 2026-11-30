@@ -714,6 +714,81 @@ INTEGER__add_lower_bound(INTEGER_t *st, asn_int_t lb) {
     }
 }
 
+/*
+ * X.691 #12.2.3 (#11.7): the octets of (st - lb) for a semi-constrained
+ * value, as a non-negative-binary-integer in the minimum number of octets.
+ * On success *obuf/*olen point to them (into st or into tmp), and *below
+ * is set (the octets are not valid) if st is under the lower bound.
+ * Fails if the offset needs more than 64 bits and st is not simply
+ * non-negative with lb == 0. Unsigned arithmetic only.
+ */
+static int
+INTEGER__sub_lower_bound(const INTEGER_t *st,
+                         const asn_INTEGER_specifics_t *specs,
+                         const asn_per_constraint_t *ct, uint8_t tmp[8],
+                         const uint8_t **obuf, size_t *olen, int *below) {
+    asn_uint_t lbmag;
+    int lbneg = 0;
+    asn_uint_t offset;
+    size_t n;
+
+    *below = 0;
+    if(INTEGER__PER_UNSIGNED(specs, ct)) {
+        lbmag = (asn_uint_t)ct->lower_bound;
+    } else if(ct->lower_bound < 0) {
+        lbneg = 1;
+        lbmag = (asn_uint_t)-(ct->lower_bound + 1) + 1;
+    } else {
+        lbmag = (asn_uint_t)ct->lower_bound;
+    }
+
+    if(st->buf[0] & 0x80) {
+        asn_int_t v;
+        asn_uint_t vmag;
+        /* A negative value beyond 64 bits is under any 64-bit bound */
+        if(asn_INTEGER2int64(st, &v) || !lbneg) {
+            *below = 1;
+            return 0;
+        }
+        vmag = (asn_uint_t)-(v + 1) + 1;
+        if(vmag > lbmag) {
+            *below = 1;
+            return 0;
+        }
+        offset = lbmag - vmag;
+    } else if(lbmag == 0 && !lbneg) {
+        const uint8_t *b = st->buf;
+        size_t len = st->size;
+        while(len > 1 && b[0] == 0) { b++; len--; }
+        *obuf = b;
+        *olen = len;
+        return 0;
+    } else {
+        asn_uint_t uv;
+        if(asn_INTEGER2uint64(st, &uv))
+            return -1;
+        if(lbneg) {
+            offset = uv + lbmag;
+            if(offset < uv)
+                return -1;  /* Beyond 64 bits */
+        } else if(uv < lbmag) {
+            *below = 1;
+            return 0;
+        } else {
+            offset = uv - lbmag;
+        }
+    }
+
+    for(n = 1; n < 8 && (offset >> (8 * n)) != 0; n++)
+        ;
+    *olen = n;
+    *obuf = tmp;
+    while(n--) {
+        tmp[*olen - 1 - n] = (uint8_t)(offset >> (8 * n));
+    }
+    return 0;
+}
+
 asn_dec_rval_t
 INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                     const asn_TYPE_descriptor_t *td,
@@ -821,6 +896,9 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 	const uint8_t *end;
 	const asn_per_constraint_t *ct;
 	asn_int_t value = 0;
+	uint8_t semi_tmp[8];
+	const uint8_t *semi_buf = 0;
+	size_t semi_len = 0;
 
 	if(!st || st->size == 0) ASN__ENCODE_FAILED;
 
@@ -831,7 +909,12 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 
 	if(ct) {
 		int inext = 0;
-		if(INTEGER__PER_UNSIGNED(specs, ct)) {
+		if(ct->flags & APC_SEMI_CONSTRAINED) {
+			/* X.691 #12.2.3 */
+			if(INTEGER__sub_lower_bound(st, specs, ct, semi_tmp,
+			                            &semi_buf, &semi_len, &inext))
+				ASN__ENCODE_FAILED;
+		} else if(INTEGER__PER_UNSIGNED(specs, ct)) {
 			asn_uint_t uval;
 			if(st->buf[0] & 0x80) {
 				/* Negative; asn_INTEGER2uint64() would reject it */
@@ -841,10 +924,7 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 				ASN__ENCODE_FAILED;
 			}
 			/* Check proper range */
-			if(ct->flags & APC_SEMI_CONSTRAINED) {
-				if(uval < (asn_uint_t)ct->lower_bound)
-					inext = 1;
-			} else if(ct->range_bits >= 0) {
+			if(ct->range_bits >= 0) {
 				if(uval < (asn_uint_t)ct->lower_bound
 				|| uval > (asn_uint_t)ct->upper_bound)
 					inext = 1;
@@ -858,10 +938,7 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 			if(asn_INTEGER2int64(st, &value))
 				ASN__ENCODE_FAILED;
 			/* Check proper range */
-			if(ct->flags & APC_SEMI_CONSTRAINED) {
-				if(value < ct->lower_bound)
-					inext = 1;
-			} else if(ct->range_bits >= 0) {
+			if(ct->range_bits >= 0) {
 				if(value < ct->lower_bound
 				|| value > ct->upper_bound)
 					inext = 1;
@@ -897,20 +974,13 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 	ASN__ENCODED_OK(er);
 	}
 
-	if(ct && ct->lower_bound) {
-		ASN_DEBUG("Adjust lower bound to %" ASN_PRId_INT, ct->lower_bound);
-		/* TODO: adjust lower bound */
-		ASN__ENCODE_FAILED;
-	}
-
-	buf = st->buf;
-	end = st->buf + st->size;
 	if(ct && (ct->flags & APC_SEMI_CONSTRAINED)) {
-		/*
-		 * X.691 #12.2.3: (value - lb) is a non-negative-binary-integer
-		 * in the minimum number of octets; drop the sign octet(s).
-		 */
-		while(end - buf > 1 && buf[0] == 0) buf++;
+		/* (value - lb) in the minimum number of octets */
+		buf = semi_buf;
+		end = semi_buf + semi_len;
+	} else {
+		buf = st->buf;
+		end = st->buf + st->size;
 	}
 	for(; buf < end;) {
         int need_eom = 0;
@@ -1066,6 +1136,9 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 	const uint8_t *end;
 	const asn_per_constraint_t *ct;
 	asn_int_t value = 0;
+	uint8_t semi_tmp[8];
+	const uint8_t *semi_buf = 0;
+	size_t semi_len = 0;
 
 	if(!st || st->size == 0) ASN__ENCODE_FAILED;
 
@@ -1076,7 +1149,12 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 
 	if(ct) {
 		int inext = 0;
-		if(INTEGER__PER_UNSIGNED(specs, ct)) {
+		if(ct->flags & APC_SEMI_CONSTRAINED) {
+			/* X.691 #12.2.3 */
+			if(INTEGER__sub_lower_bound(st, specs, ct, semi_tmp,
+			                            &semi_buf, &semi_len, &inext))
+				ASN__ENCODE_FAILED;
+		} else if(INTEGER__PER_UNSIGNED(specs, ct)) {
 			asn_uint_t uval;
 			if(st->buf[0] & 0x80) {
 				/* Negative; asn_INTEGER2uint64() would reject it */
@@ -1086,10 +1164,7 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 				ASN__ENCODE_FAILED;
 			}
 			/* Check proper range */
-			if(ct->flags & APC_SEMI_CONSTRAINED) {
-				if(uval < (asn_uint_t)ct->lower_bound)
-					inext = 1;
-			} else if(ct->range_bits >= 0) {
+			if(ct->range_bits >= 0) {
 				if(uval < (asn_uint_t)ct->lower_bound
 				        || uval > (asn_uint_t)ct->upper_bound)
 					inext = 1;
@@ -1102,10 +1177,7 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 		} else {
 			if(asn_INTEGER2int64(st, &value)) ASN__ENCODE_FAILED;
 			/* Check proper range */
-			if(ct->flags & APC_SEMI_CONSTRAINED) {
-				if(value < ct->lower_bound)
-					inext = 1;
-			} else if(ct->range_bits >= 0) {
+			if(ct->range_bits >= 0) {
 				if(value < ct->lower_bound
 				        || value > ct->upper_bound)
 					inext = 1;
@@ -1184,17 +1256,13 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 		ASN__ENCODED_OK(er);
 	}
 
-	if(ct && ct->lower_bound) {
-		ASN_DEBUG("Adjust lower bound to %" ASN_PRId_INT, ct->lower_bound);
-		/* TODO: adjust lower bound */
-		ASN__ENCODE_FAILED;
-	}
-
-	buf = st->buf;
-	end = st->buf + st->size;
 	if(ct && (ct->flags & APC_SEMI_CONSTRAINED)) {
-		/* X.691 #12.2.3: minimum number of octets, see the UPER encoder */
-		while(end - buf > 1 && buf[0] == 0) buf++;
+		/* (value - lb) in the minimum number of octets */
+		buf = semi_buf;
+		end = semi_buf + semi_len;
+	} else {
+		buf = st->buf;
+		end = st->buf + st->size;
 	}
 	for(; buf < end;) {
 		ssize_t mayEncode = aper_put_length(po, -1, end - buf);
