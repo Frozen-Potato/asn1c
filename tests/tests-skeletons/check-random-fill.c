@@ -19,8 +19,9 @@ check_range(intmax_t lb, intmax_t rb) {
         if(v == rb) seen_rb = 1;
     }
 
-    /* Narrow ranges must reach both ends. */
-    if((uintmax_t)rb - (uintmax_t)lb < 4) {
+    /* Narrow ranges must reach both ends (no unsigned wraparound here). */
+    if((lb >= 0 || rb < 0) ? (rb - lb < 4)
+                           : (rb < 4 && lb > -4 && rb - lb < 4)) {
         assert(seen_lb && seen_rb);
     }
 }

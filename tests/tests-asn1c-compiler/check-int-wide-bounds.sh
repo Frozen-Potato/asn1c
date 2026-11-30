@@ -324,8 +324,10 @@ srcs=$(cd "$tmp/c" && ls *.c | grep -v '^converter-example' | grep -v '^pdu_coll
 (cd "$tmp/c" && "$cc" -w -O1 $san -I. -o ../driver $srcs -lm) >"$tmp/cc.log" 2>&1 || {
 	echo "FAIL: cannot build the driver"; cat "$tmp/cc.log"; exit 1; }
 
-"$tmp/driver" > "$tmp/actual" 2>"$tmp/stderr" || {
+"$tmp/driver" > "$tmp/actual.raw" 2>"$tmp/stderr" || {
 	echo "FAIL: driver"; cat "$tmp/stderr"; exit 1; }
+# Windows (MSYS2) writes CRLF line ends.
+tr -d '\r' < "$tmp/actual.raw" > "$tmp/actual"
 [ -s "$tmp/stderr" ] && { echo "FAIL: driver diagnostics"; cat "$tmp/stderr"; exit 1; }
 
 # The generated code must use the value comparison, not truncated constants.
