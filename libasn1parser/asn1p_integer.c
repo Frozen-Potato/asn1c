@@ -104,6 +104,14 @@ const char *asn1p_itoa(asn1c_integer_t v) {
     }
 }
 
+const char *asn1p_c_literal(asn1c_integer_t v) {
+    if(v == (asn1c_integer_t)(-2147483647L - 1))
+        return "(-2147483647L - 1)";
+    if(v == (asn1c_integer_t)(-9223372036854775807LL - 1))
+        return "(-9223372036854775807L - 1)";
+    return asn1p_itoa(v);
+}
+
 static int itoa_core(char *buf, size_t size, asn1c_integer_t v, int usuffix);
 int asn1p_itoa_s(char *buf, size_t size, asn1c_integer_t v) {
     return itoa_core(buf, size, v, 1);

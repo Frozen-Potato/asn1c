@@ -170,22 +170,16 @@ int asn1c_make_long_guard(arg_t *arg, compiler_streams_t *cs);
 } while(0)
 
 /*
- * Format LONG_MIN according to C90 rules.
+ * Format an integer constant portably (see asn1p_c_literal).
  */
-#define OINT(iv)                       \
-    do {                               \
-        if(iv == (-2147483647L - 1))   \
-            OUT("(-2147483647L - 1)"); \
-        else                           \
-            OUT("%s", asn1p_itoa(iv)); \
+#define OINT(iv)                         \
+    do {                                 \
+        OUT("%s", asn1p_c_literal(iv));  \
     } while(0)
 
-#define OINTS(iv)                                              \
-    do {                                                       \
-        if(iv == (-2147483647L - 1))                           \
-            OUT("(-2147483647L - 1)");                         \
-        else                                                   \
-            OUT("%s%s", (iv >= 0) ? " " : "", asn1p_itoa(iv)); \
+#define OINTS(iv)                                                \
+    do {                                                         \
+        OUT("%s%s", (iv >= 0) ? " " : "", asn1p_c_literal(iv));  \
     } while(0)
 
 #endif	/* ASN1_COMPILED_OUTPUT_H */

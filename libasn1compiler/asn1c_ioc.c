@@ -173,7 +173,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                                      expr_value->value->value.v_integer,
                                      expr_value->value->value.v_integer,
                                      !strcmp(prim_type, "asn_int_t"));
-                OUT("%s", asn1p_itoa(expr_value->value->value.v_integer));
+                OUT("%s", asn1p_c_literal(expr_value->value->value.v_integer));
                 break;
             } else {
                 asn1c_integer_t v = expr_value->value->value.v_integer;

@@ -8,5 +8,6 @@ TESTS = $(dist_check_SCRIPTS)
 CLEANFILES = .check-parsing.*.tmp
 dist_check_SCRIPTS += check-int64-literals.sh
 dist_check_SCRIPTS += check-int-wide-bounds.sh
+dist_check_SCRIPTS += check-int-literals-portable.sh
 
 EXTRA_DIST = README $(srcdir)/*asn1*

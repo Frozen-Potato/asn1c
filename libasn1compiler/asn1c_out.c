@@ -152,10 +152,7 @@ asn1c_note_wide_long(arg_t *arg, const char *what, asn1c_integer_t lo,
  * for the most negative 64-bit value. */
 static void
 long_guard_literal(char *buf, size_t size, asn1c_integer_t v) {
-	if(v == (asn1c_integer_t)(-9223372036854775807LL - 1))
-		snprintf(buf, size, "(-9223372036854775807 - 1)");
-	else
-		snprintf(buf, size, "%s", asn1p_itoa(v));
+	snprintf(buf, size, "%s", asn1p_c_literal(v));
 }
 
 int

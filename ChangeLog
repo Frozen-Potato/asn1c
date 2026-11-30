@@ -19,6 +19,14 @@
       255 and -256 as 65280; the generated Go DecodeJER<T> had the same
       result. Values 0..2^64-1 are unchanged. The OER and PER decoders, whose
       values carry no sign, are not changed.
+    * C output: the most negative 64-bit and 32-bit integer values are now
+      written as (-9223372036854775807L - 1) and (-2147483647L - 1) in every
+      generated constant: the PER constraint table, DEFAULT values, value
+      assignments in asn_constant.h, ENUMERATED members, and information
+      object values (the -Fgo glue included). A bare -9223372036854775808
+      is an unsigned constant in C and stopped a build with -Werror
+      (clang -Wimplicitly-unsigned-literal; gcc "integer constant is so large
+      that it is unsigned"). One helper, asn1p_c_literal(), writes them.
 
 0.9.29-go.26:
     * C runtime: native INTEGER and ENUMERATED values are now held in

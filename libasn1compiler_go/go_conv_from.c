@@ -979,7 +979,7 @@ ioc_node_from_body(void *t) {
     { char *_cf = go_cfmt("        switch (in->%s) {\n", id_member); s = go_ca(s, _cf); free(_cf); }
     for(int i = 0; i < nrows; i++) {
         const conv_ioc_row *r = rows[i];
-        { char *_cf = go_cfmt("        case %" PRId64 ":\n", r->id); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        case %s:\n", asn1p_c_literal((asn1c_integer_t)r->id)); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            want_pr = (int32_t)%s_PR_%s; break;\n",
                        prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
     }

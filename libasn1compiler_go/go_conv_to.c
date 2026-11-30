@@ -1360,7 +1360,7 @@ ioc_node_to_body(void *t) {
             for(int j = 0; j < i; j++)
                 if(rows[j]->id == rows[i]->id) { dupid = 1; break; }
             if(dupid) continue;
-            { char *_cf = go_cfmt("        case %" PRId64 ":\n", rows[i]->id); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        case %s:\n", asn1p_c_literal((asn1c_integer_t)rows[i]->id)); s = go_ca(s, _cf); free(_cf); }
         }
         { char *_cf = go_cfmt("            break;\n        default:\n"); s = go_ca(s, _cf); free(_cf); }
         if(unk_pm) {
@@ -1377,7 +1377,7 @@ ioc_node_to_body(void *t) {
         for(int i = 0; i < nrows; i++) {
             const conv_ioc_row *r = rows[i];
             { char *_cf = go_cfmt("        case (int32_t)%s_PR_%s:\n", prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
-            { char *_cf = go_cfmt("            want_id = %" PRId64 "; break;\n", r->id); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("            want_id = %s; break;\n", asn1p_c_literal((asn1c_integer_t)r->id)); s = go_ca(s, _cf); free(_cf); }
         }
         if(unk_pm) {
             { char *_cf = go_cfmt("        case (int32_t)%s_PR_unknown:\n", prbase); s = go_ca(s, _cf); free(_cf); }
@@ -1461,7 +1461,7 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("        switch (in->%s) {\n", id_member); s = go_ca(s, _cf); free(_cf); }
         for(int i = 0; i < nrows; i++) {
             const conv_ioc_row *r = rows[i];
-            { char *_cf = go_cfmt("        case %" PRId64 ":\n", r->id); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        case %s:\n", asn1p_c_literal((asn1c_integer_t)r->id)); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("            want_pr = (int32_t)%s_PR_%s; break;\n",
                            prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
         }

@@ -206,7 +206,7 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 				OUT("\t");
 				OUT("%s", c_member_name(arg, v));
 				OUT("\t= %s%s\n",
-					asn1p_itoa(v->value->value.v_integer),
+					asn1p_c_literal(v->value->value.v_integer),
 					(eidx+1 < el_count) ? "," : "");
 				v2e[eidx].name = v->Identifier;
 				v2e[eidx].value = v->value->value.v_integer;
@@ -248,7 +248,7 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 			asn1c_note_wide_long(arg, "ENUMERATED value",
 				v2e[eidx].value, v2e[eidx].value, 1);
 			OUT("\t{ %s,\t%ld,\t\"%s\" }%s\n",
-				asn1p_itoa(v2e[eidx].value),
+				asn1p_c_literal(v2e[eidx].value),
 				(long)strlen(v2e[eidx].name), v2e[eidx].name,
 				(eidx + 1 < el_count) ? "," : "");
 		}
@@ -344,7 +344,7 @@ asn1c_lang_C_type_BIT_STRING(arg_t *arg) {
 			OUT("\t");
 			OUT("%s", c_member_name(arg, v));
 			OUT("\t= %s%s\n",
-				asn1p_itoa(v->value->value.v_integer),
+				asn1p_c_literal(v->value->value.v_integer),
 				(eidx < el_count) ? "," : "");
 		}
 		OUT("} %s;\n", c_name(arg).members_name);
@@ -1418,7 +1418,7 @@ asn1c_lang_C_type_REFERENCE_Value(arg_t *arg) {
 		OUT("#define %s_", MKID(ref_type));
 		OUT("%s\t", c_name(arg).base_name);
 		OUT("((%s)", asn1c_type_name(arg, expr, TNF_CTYPE));
-		OUT("%s)\n", asn1p_itoa(expr->value->value.v_integer));
+		OUT("%s)\n", asn1p_c_literal(expr->value->value.v_integer));
 	}
 
 	REDIR(saved_target);
@@ -2862,11 +2862,7 @@ default_name_suffix(asn1c_integer_t v) {
 static const char *
 default_c_literal(asn1c_integer_t v) {
 	static char buf[128];
-	if(v == (asn1c_integer_t)(-9223372036854775807LL - 1))
-		return "(-9223372036854775807L - 1)";
-	if(v == (asn1c_integer_t)(-2147483647L - 1))
-		return "(-2147483647L - 1)";
-	const char *s = asn1p_itoa(v);
+	const char *s = asn1p_c_literal(v);
 	snprintf(buf, sizeof(buf), "%s", s ? s : "0");
 	return buf;
 }

@@ -43,6 +43,13 @@ typedef	intmax_t asn1c_integer_t;
 int asn1p_atoi(const char *ptr, asn1c_integer_t *r_value);
 const char *asn1p_itoa(asn1c_integer_t value);   /* Ptr to a static buf */
 /*
+ * Like asn1p_itoa(), but the text is a portable C integer constant: the most
+ * negative 32- and 64-bit values, whose magnitudes do not fit the signed type
+ * a plain decimal literal would get, are written as (-N - 1); values above
+ * the signed 64-bit maximum carry the U suffix. Ptr to a static buf.
+ */
+const char *asn1p_c_literal(asn1c_integer_t value);
+/*
  * Return values:
  * -1: The value did not fit in the buffer.
  * >0: The length in bytes of the stringified numeric value.

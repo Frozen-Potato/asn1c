@@ -1014,7 +1014,7 @@ generate_constant_collection(arg_t *arg) {
             if(arg->expr->expr_type == ASN_BASIC_INTEGER) {
                 abuf_printf(buf, "#define %s (%s)\n",
                             asn1c_make_identifier(AMI_USE_PREFIX, arg->expr, 0),
-                            asn1p_itoa(arg->expr->value->value.v_integer));
+                            asn1p_c_literal(arg->expr->value->value.v_integer));
                 empty_file = 0;
             }
         }
