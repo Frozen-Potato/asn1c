@@ -1,7 +1,8 @@
 /*
  * INTEGER constraints at and beyond the 64-bit limits:
  *  - UPER/APER of INTEGER (0..18446744073709551615);
- *  - value checks of the lowest signed 64-bit bound and of values >= 2^63.
+ *  - value checks of the lowest signed 64-bit bound and of values >= 2^63;
+ *  - the PER table flag of the unsigned 64-bit range and its random fill.
  */
 #undef	NDEBUG
 #include <stdio.h>
@@ -17,6 +18,7 @@
 #include <Un.h>
 #include <T.h>
 #include <OCTET_STRING.h>
+#include <asn_random_fill.h>
 
 #define	NELEM(a)	(sizeof(a) / sizeof((a)[0]))
 
@@ -202,6 +204,13 @@ main() {
 	roundtrip_u(&asn_DEF_U64, uper_enc, "UPER", 1, 0xffffffffffffffffull,
 	            "\xff\xff\xff\xff\xff\xff\xff\xff", 8);
 	roundtrip_u(&asn_DEF_U64, aper_enc, "APER", 1, 5, "\x00\x05", 2);
+	roundtrip_u(&asn_DEF_U64, uper_enc, "UPER", 1, 0,
+	            "\x00\x00\x00\x00\x00\x00\x00\x00", 8);
+	roundtrip_u(&asn_DEF_U64, uper_enc, "UPER", 1, 0x8000000000000000ull,
+	            "\x80\x00\x00\x00\x00\x00\x00\x00", 8);
+	roundtrip_u(&asn_DEF_U64, aper_enc, "APER", 1, 0, "\x00\x00", 2);
+	roundtrip_u(&asn_DEF_U64, aper_enc, "APER", 1, 0x8000000000000000ull,
+	            "\xe0\x80\x00\x00\x00\x00\x00\x00\x00", 9);
 	roundtrip_u(&asn_DEF_U64, aper_enc, "APER", 1, 0x8000000000000005ull,
 	            "\xe0\x80\x00\x00\x00\x00\x00\x00\x05", 9);
 
@@ -251,6 +260,36 @@ main() {
 	assert(asn_long2INTEGER(&v, LONG_MIN) == 0);
 	assert(asn_check_constraints(&asn_DEF_S64, &v, 0, 0) == 0);
 	ASN_STRUCT_RESET(asn_DEF_S64, &v);
+
+	/* The unsigned 64-bit range carries APC_UNSIGNED_BOUNDS, others do not. */
+	{
+		const asn_per_constraint_t *pc =
+		    &asn_DEF_U64.encoding_constraints.per_constraints->value;
+		assert(pc->flags == (APC_CONSTRAINED | APC_UNSIGNED_BOUNDS));
+		assert(pc->lower_bound == 0);
+		assert((asn_uint_t)pc->upper_bound == 0xffffffffffffffffull);
+		pc = &asn_DEF_S64.encoding_constraints.per_constraints->value;
+		assert(!(pc->flags & APC_UNSIGNED_BOUNDS));
+		pc = &asn_DEF_Neg64.encoding_constraints.per_constraints->value;
+		assert(!(pc->flags & APC_UNSIGNED_BOUNDS));
+	}
+
+	/* Random fill covers the whole unsigned range and stays within it. */
+	{
+		int big = 0, k;
+		srandom(197);
+		for(k = 0; k < 20000; k++) {
+			INTEGER_t *rv = 0;
+			uint64_t u = 0;
+			assert(asn_random_fill(&asn_DEF_U64, (void **)&rv, 64) == 0);
+			assert(asn_check_constraints(&asn_DEF_U64, rv, 0, 0) == 0);
+			assert(asn_INTEGER2uint64(rv, &u) == 0);
+			if(u > 0x7fffffffffffffffull) big++;
+			ASN_STRUCT_FREE(asn_DEF_U64, rv);
+		}
+		assert(big > 0);
+		fprintf(stderr, "U64 random fill: %d of 20000 above INT64_MAX\n", big);
+	}
 
 	(void)er;
 	return 0;

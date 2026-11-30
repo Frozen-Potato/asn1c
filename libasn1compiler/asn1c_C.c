@@ -2203,6 +2203,7 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 					      - range->left.value;
 			size_t rbits;	/* Value range bits */
 			ssize_t ebits;	/* Value effective range bits */
+			int unsigned_bounds;
 
 			if(range->empty_constraint)
 				r = 0;
@@ -2249,10 +2250,22 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 			}
 			}
 
-			OUT("{ APC_CONSTRAINED%s,%s% d, % d, ",
+			/*
+			 * A value range 0 <= lb, ub > INT64_MAX does not fit
+			 * the signed bound fields: the bounds are emitted as
+			 * unsigned literals and flagged for the runtime.
+			 */
+			unsigned_bounds = !alphabetsize && !type
+				&& range->left.value >= 0
+				&& range->right.value
+					> (asn1c_integer_t)0x7fffffffffffffffLL;
+
+			OUT("{ APC_CONSTRAINED%s%s,%s% d, % d, ",
+				unsigned_bounds ? " | APC_UNSIGNED_BOUNDS" : "",
 				range->extensible
 					? " | APC_EXTENSIBLE" : "",
-				range->extensible ? " " : "\t", (int)rbits, (int)ebits);
+				(range->extensible || unsigned_bounds) ? " " : "\t",
+				(int)rbits, (int)ebits);
 
 			if(alphabetsize) {
 				asn1c_integer_t lv = range->left.value;

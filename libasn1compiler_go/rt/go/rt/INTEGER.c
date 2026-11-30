@@ -637,16 +637,16 @@ INTEGER_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 #ifndef	ASN_DISABLE_PER_SUPPORT
 
 /*
- * Whether a constrained value is handled as an unsigned 64-bit value: either the
- * native type is unsigned, or the constraint is (lb..ub) with 0 <= lb and
- * ub > ASN_INT_MAX. The latter, e.g. INTEGER (0..18446744073709551615), has its
- * upper bound stored in the signed `upper_bound` as the wrapped (negative)
- * value; a valid signed range never has upper_bound < lower_bound >= 0.
+ * Whether a constrained value is handled as an unsigned 64-bit value: either
+ * the native type is unsigned, or the compiler flagged the constraint with
+ * APC_UNSIGNED_BOUNDS (0 <= lb, ub > ASN_INT_MAX, e.g.
+ * INTEGER (0..18446744073709551615)), whose bounds are asn_uint_t values
+ * stored in the signed bound fields. Code generated without the flag is not
+ * recognized: regenerate it with the matching skeletons.
  */
-#define INTEGER__PER_UNSIGNED(specs, ct)                                   \
-    (((specs) && (specs)->field_unsigned)                                  \
-     || ((ct) && ((ct)->flags & APC_CONSTRAINED) && (ct)->lower_bound >= 0 \
-         && (ct)->upper_bound < 0))
+#define INTEGER__PER_UNSIGNED(specs, ct)              \
+    (((specs) && (specs)->field_unsigned)             \
+     || ((ct) && ((ct)->flags & APC_UNSIGNED_BOUNDS)))
 
 asn_dec_rval_t
 INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
@@ -1848,11 +1848,29 @@ INTEGER_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
 
         if(!constraints) constraints = &td->encoding_constraints;
         ct = constraints ? constraints->per_constraints : 0;
+        if(ct && (ct->value.flags & APC_UNSIGNED_BOUNDS)) {
+            /* Unsigned range lb..ub, ub > INT64_MAX: draw it as unsigned. */
+            asn_uint_t lb = (asn_uint_t)ct->value.lower_bound;
+            asn_uint_t ub = (asn_uint_t)ct->value.upper_bound;
+            asn_uint_t uvalue = (asn_uint_t)value;
+            if(value < 0 || uvalue < lb || uvalue > ub) {
+                uvalue = asn_random_between_unsigned(lb, ub);
+            }
+            if(asn_umax2INTEGER(st, uvalue)) {
+                if(st == *sptr) {
+                    ASN_STRUCT_RESET(*td, st);
+                } else {
+                    ASN_STRUCT_FREE(*td, st);
+                }
+                return result_failed;
+            }
+            *sptr = st;
+            result_ok.length = st->size;
+            return result_ok;
+        }
         if(ct && (ct->value.flags & APC_CONSTRAINED)) {
             asn_int_t lb = ct->value.lower_bound;
             asn_int_t ub = ct->value.upper_bound;
-            /* An upper bound above LONG_MAX wraps negative: draw below it. */
-            if(lb >= 0 && ub < lb) ub = LONG_MAX;
             if(value < lb || value > ub) {
                 value = asn_random_between(lb, ub);
             }

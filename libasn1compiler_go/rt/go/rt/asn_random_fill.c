@@ -60,3 +60,16 @@ asn_random_between(intmax_t lb, intmax_t rb) {
         return (intmax_t)((uintmax_t)lb + value);
     }
 }
+
+uintmax_t
+asn_random_between_unsigned(uintmax_t lb, uintmax_t rb) {
+    /* Shift the range to start at INTMAX_MIN, draw there, shift back. */
+    uintmax_t shift = (uintmax_t)INTMAX_MAX + 1;    /* 2^63 on 64 bits */
+    uintmax_t span = rb - lb;
+    intmax_t r;
+
+    assert(lb <= rb);
+    if(span == 0) return lb;
+    r = asn_random_between((intmax_t)shift, (intmax_t)(shift + span));
+    return lb + ((uintmax_t)r - shift);
+}

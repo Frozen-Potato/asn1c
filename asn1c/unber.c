@@ -867,3 +867,9 @@ asn_random_between(intmax_t a, intmax_t b) {
     return a;
 };
 
+
+uintmax_t
+asn_random_between_unsigned(uintmax_t a, uintmax_t b) {
+    (void)b;
+    return a;
+}

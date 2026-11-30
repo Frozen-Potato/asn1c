@@ -20,7 +20,10 @@ typedef struct asn_per_constraint_s {
 		APC_UNCONSTRAINED	= 0x0,	/* No PER visible constraints */
 		APC_SEMI_CONSTRAINED	= 0x1,	/* Constrained at "lb" */
 		APC_CONSTRAINED		= 0x2,	/* Fully constrained */
-		APC_EXTENSIBLE		= 0x4	/* May have extension */
+		APC_EXTENSIBLE		= 0x4,	/* May have extension */
+		APC_UNSIGNED_BOUNDS	= 0x8	/* lower_bound and upper_bound hold asn_uint_t
+					 * values (cast); set by the compiler for
+					 * ranges with lb >= 0 and ub > INT64_MAX */
 	} flags;
 	int  range_bits;		/* Full number of bits in the range */
 	int  effective_bits;		/* Effective bits */
