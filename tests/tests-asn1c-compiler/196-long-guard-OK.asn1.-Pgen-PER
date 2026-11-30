@@ -876,6 +876,13 @@ Unsigned64_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
+	/* asn_INTEGER2ulong() ignores the sign */
+	if(st->size && (st->buf[0] & 0x80)) {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
+	}
 	if(asn_INTEGER2ulong(st, &value)) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value too large (%s:%d)",

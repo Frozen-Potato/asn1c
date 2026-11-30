@@ -710,6 +710,15 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 
 			if(native_long_sign(arg, r_value) >= 0) {
 				/* Special case for treating unsigned longs */
+				OUT("/* asn_INTEGER2ulong() ignores the sign */\n");
+				OUT("if(st->size && (st->buf[0] & 0x80)) {\n");
+				INDENT(+1);
+				OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+				OUT("\t\"%%s: constraint failed (%%s:%%d)\",\n");
+				OUT("\ttd->name, __FILE__, __LINE__);\n");
+				OUT("return -1;\n");
+				INDENT(-1);
+				OUT("}\n");
 				OUT("if(asn_INTEGER2ulong(st, &value)) {\n");
 				INDENT(+1);
 				OUT("ASN__CTFAIL(app_key, td, sptr,\n");

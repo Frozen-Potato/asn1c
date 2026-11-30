@@ -14,6 +14,7 @@
 #include <U64.h>
 #include <Neg64.h>
 #include <S64.h>
+#include <OCTET_STRING.h>
 
 #define	NELEM(a)	(sizeof(a) / sizeof((a)[0]))
 
@@ -109,6 +110,25 @@ main() {
 	           .encoded == -1);
 	assert(aper_encode_to_buffer(&asn_DEF_U64, 0, &v, buf, sizeof(buf))
 	           .encoded == -1);
+	ASN_STRUCT_RESET(asn_DEF_U64, &v);
+
+	/* asn_check_constraints() must not read a negative INTEGER_t as unsigned */
+	memset(&v, 0, sizeof(v));
+	assert(asn_int642INTEGER(&v, -1) == 0);
+	assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) != 0);
+	assert(asn_int642INTEGER(&v, LONG_MIN) == 0);
+	assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) != 0);
+	assert(asn_uint642INTEGER(&v, 0) == 0);
+	assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) == 0);
+	assert(asn_uint642INTEGER(&v, 0x8000000000000000ull) == 0);
+	assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) == 0);
+	assert(asn_uint642INTEGER(&v, 0xffffffffffffffffull) == 0);
+	assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) == 0);
+	{	/* 2^64: nine octets 01 00.. 00 */
+		static const uint8_t b[9] = {1, 0, 0, 0, 0, 0, 0, 0, 0};
+		assert(OCTET_STRING_fromBuf((OCTET_STRING_t *)&v, (const char *)b, 9) == 0);
+		assert(asn_check_constraints(&asn_DEF_U64, &v, 0, 0) != 0);
+	}
 	ASN_STRUCT_RESET(asn_DEF_U64, &v);
 
 	/* Constraint of (-2^63..0): the bound is a signed constant. */
