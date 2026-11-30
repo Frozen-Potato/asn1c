@@ -89,6 +89,18 @@ int asn_uint642INTEGER(INTEGER_t *i, uint64_t l);
 int asn_INTEGER2int64(const INTEGER_t *i, int64_t *l);
 int asn_INTEGER2uint64(const INTEGER_t *i, uint64_t *l);
 
+/*
+ * Compare an INTEGER with a constant of any size, by value. The bound is a
+ * big-endian two's complement number of bound_size octets (the generated
+ * constraint checks use it for bounds that no C integer type holds).
+ * Returns a negative number if (i) is less than the bound, zero if they are
+ * equal and a positive number if (i) is greater. Redundant leading 0x00 or
+ * 0xFF octets in either operand are allowed; an INTEGER with no octets (or
+ * a NULL (i)) is zero, and so is a bound of zero octets.
+ */
+int asn_INTEGER_cmp_bound(const INTEGER_t *i, const uint8_t *bound,
+                          size_t bound_size);
+
 /* A version of strtol/strtoimax(3) with nicer error reporting. */
 enum asn_strtox_result_e {
     ASN_STRTOX_ERROR_RANGE = -3,  /* Input outside of supported numeric range */

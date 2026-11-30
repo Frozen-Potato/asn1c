@@ -207,6 +207,141 @@ check64(const uint8_t *buf, size_t size, int ok_i, int64_t vi, int ok_u, uint64_
 	}
 }
 
+/*
+ * asn_INTEGER_cmp_bound(): the sign of the result, for (a) against (b), where
+ * both are two's complement octets in any (possibly redundant) form.
+ */
+static void
+check_cmp_bound(uint8_t *a, size_t asize, const uint8_t *b, size_t bsize,
+                int expect) {
+	INTEGER_t val;
+	int ret;
+
+	val.buf = a;
+	val.size = asize;
+	ret = asn_INTEGER_cmp_bound(&val, b, bsize);
+	assert((ret < 0) == (expect < 0));
+	assert((ret > 0) == (expect > 0));
+	assert((ret == 0) == (expect == 0));
+}
+
+static void
+check_cmp_bounds(void) {
+	/* 2^64 = 01 00 .. 00 (9 octets), 2^64-1 = 00 ff .. ff or ff .. ff */
+	static uint8_t p64[] = { 1, 0, 0, 0, 0, 0, 0, 0, 0 };
+	static uint8_t p64p1[] = { 1, 0, 0, 0, 0, 0, 0, 0, 1 };
+	static uint8_t p64m1[] = { 0, 255, 255, 255, 255, 255, 255, 255, 255 };
+	static uint8_t p64m1b[] = { 255, 255, 255, 255, 255, 255, 255, 255 };
+	static uint8_t n63m1[] = { 255, 127, 255, 255, 255, 255, 255, 255, 255 };
+	static uint8_t n63[] = { 128, 0, 0, 0, 0, 0, 0, 0 };
+	/* 2^127-1 (16 octets), -2^127 (16 octets), 2^127 (17), -2^127-1 (17) */
+	static uint8_t p127m1[] = { 127, 255, 255, 255, 255, 255, 255, 255,
+		255, 255, 255, 255, 255, 255, 255, 255 };
+	static uint8_t n127[] = { 128, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0 };
+	static uint8_t p127[] = { 0, 128, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0 };
+	static uint8_t n127m1[] = { 255, 127, 255, 255, 255, 255, 255, 255,
+		255, 255, 255, 255, 255, 255, 255, 255, 255 };
+	/* 10^29 = 0x1431e0fae6d7217caa0000000 (13 octets) */
+	static uint8_t e29[] = { 0x01, 0x43, 0x1e, 0x0f, 0xae, 0x6d, 0x72,
+		0x17, 0xca, 0xa0, 0x00, 0x00, 0x00 };
+	static uint8_t e29p1[] = { 0x01, 0x43, 0x1e, 0x0f, 0xae, 0x6d, 0x72,
+		0x17, 0xca, 0xa0, 0x00, 0x00, 0x01 };
+	static uint8_t ne29[] = { 0xfe, 0xbc, 0xe1, 0xf0, 0x51, 0x92, 0x8d,
+		0xe8, 0x35, 0x60, 0x00, 0x00, 0x00 };
+	static uint8_t zero[] = { 0 };
+	static uint8_t five[] = { 5 };
+	static uint8_t five_wide[] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5 };
+	static uint8_t m1[] = { 255 };
+	static uint8_t m1_wide[] = { 255, 255, 255, 255, 255 };
+	static uint8_t m128[] = { 128 };
+	static uint8_t m128_wide[] = { 255, 255, 128 };
+	static uint8_t m129[] = { 255, 127 };
+	static uint8_t p128[] = { 0, 128 };
+	static uint8_t p128_wide[] = { 0, 0, 0, 128 };
+	INTEGER_t none;
+
+#define	CMP(a, b, e)	check_cmp_bound(a, sizeof(a), b, sizeof(b), e)
+
+	/* Equal, in minimal and in redundant forms */
+	CMP(p64, p64, 0);
+	CMP(five, five_wide, 0);
+	CMP(five_wide, five, 0);
+	CMP(m1, m1_wide, 0);
+	CMP(m1_wide, m1, 0);
+	CMP(m128, m128_wide, 0);
+	CMP(m128_wide, m128, 0);
+	CMP(p128, p128_wide, 0);
+	CMP(p64m1, p64m1, 0);
+	CMP(e29, e29, 0);
+	CMP(ne29, ne29, 0);
+	CMP(p127m1, p127m1, 0);
+	CMP(n127, n127, 0);
+
+	/* Same sign, different sizes */
+	CMP(p64, p64m1, 1);
+	CMP(p64m1, p64, -1);
+	CMP(p64p1, p64, 1);
+	CMP(p64, p64p1, -1);
+	CMP(p64m1b, p64m1, -1);		/* 0xff..ff as 8 octets is negative */
+	CMP(five, p64, -1);
+	CMP(p64, five, 1);
+	CMP(p127, p127m1, 1);
+	CMP(p127m1, p127, -1);
+	CMP(e29p1, e29, 1);
+	CMP(e29, e29p1, -1);
+	CMP(n127, n127m1, 1);
+	CMP(n127m1, n127, -1);
+	CMP(n63m1, n63, -1);
+	CMP(n63, n63m1, 1);
+	CMP(m129, m128, -1);
+	CMP(m128, m129, 1);
+	CMP(m128_wide, m129, 1);
+	CMP(m129, m128_wide, -1);
+	CMP(m1, m128, 1);
+	CMP(m128, m1, -1);
+
+	/* Different signs */
+	CMP(five, m1, 1);
+	CMP(m1, five, -1);
+	CMP(p64, ne29, 1);
+	CMP(ne29, p64, -1);
+	CMP(e29, ne29, 1);
+	CMP(ne29, e29, -1);
+	CMP(p127m1, n127, 1);
+	CMP(n127, p127m1, -1);
+	CMP(p128, m128, 1);
+	CMP(m128, p128_wide, -1);
+
+	/* Zero: the empty INTEGER, the empty bound, redundant zeros */
+	none.buf = 0;
+	none.size = 0;
+	assert(asn_INTEGER_cmp_bound(&none, zero, sizeof(zero)) == 0);
+	assert(asn_INTEGER_cmp_bound(&none, five, sizeof(five)) < 0);
+	assert(asn_INTEGER_cmp_bound(&none, m1, sizeof(m1)) > 0);
+	assert(asn_INTEGER_cmp_bound(&none, p64, sizeof(p64)) < 0);
+	assert(asn_INTEGER_cmp_bound(&none, ne29, sizeof(ne29)) > 0);
+	assert(asn_INTEGER_cmp_bound(&none, 0, 0) == 0);
+	assert(asn_INTEGER_cmp_bound(0, zero, sizeof(zero)) == 0);
+	assert(asn_INTEGER_cmp_bound(0, five, sizeof(five)) < 0);
+	assert(asn_INTEGER_cmp_bound(0, 0, 0) == 0);
+	CMP(zero, zero, 0);
+	CMP(five_wide, zero, 1);
+	CMP(zero, five_wide, -1);
+	CMP(m1_wide, zero, -1);
+	{
+		INTEGER_t v;
+		v.buf = five;
+		v.size = sizeof(five);
+		assert(asn_INTEGER_cmp_bound(&v, 0, 0) > 0);
+		v.buf = m1;
+		v.size = sizeof(m1);
+		assert(asn_INTEGER_cmp_bound(&v, 0, 0) < 0);
+	}
+#undef	CMP
+}
+
 int
 main() {
 	uint8_t buf1[] = { 1 };
@@ -225,6 +360,8 @@ main() {
 	uint8_t buf14[] = { 0x00, 0x80, 0x00, 0x00 };
 	uint8_t buf15[] = { 0x00, 0x80, 0x00, 0x00, 0x00 };
 	uint8_t buf16[] = { 0x00, 0xff, 0xff, 0x00, 0x00 };
+
+	check_cmp_bounds();
 
 #define	UCHECK(buf, val, ret)	check_unsigned(buf, sizeof(buf), val, ret)
 

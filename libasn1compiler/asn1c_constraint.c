@@ -12,10 +12,26 @@ static int emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range);
 static int emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *r_value);
 static int emit_size_determination_code(arg_t *arg, asn1p_expr_type_e etype);
 static asn1p_expr_type_e _find_terminal_type(arg_t *arg);
+/*
+ * Bounds of an INTEGER value constraint that no C integer type holds
+ * (outside -2^63..2^64-1) are emitted as big-endian two's complement byte
+ * arrays and compared by value with asn_INTEGER_cmp_bound().
+ */
+struct wide_bounds {
+    int uidx;   /* Unique index of the type (for the array names) */
+    int count;
+    struct {
+        uint8_t buf[sizeof(asn1c_integer_t)];
+        int len;
+    } *bound;
+};
+
 static abuf *emit_range_comparison_code(asn1cnst_range_t *range,
                                           const char *varname,
                                           asn1c_integer_t natural_start,
-                                          asn1c_integer_t natural_stop);
+                                          asn1c_integer_t natural_stop,
+                                          struct wide_bounds *wb);
+static int range_has_wide_bound(asn1cnst_range_t *range);
 static int native_long_sign(arg_t *arg, asn1cnst_range_t *r);	/* -1, 0, 1 */
 static void note_value_range_long(arg_t *arg, asn1cnst_range_t *range);
 
@@ -41,6 +57,11 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	int ulong_optimize = 0;
 	int value_unsigned = 0;
 	int ret = 0;
+	struct wide_bounds wide_bounds;
+	abuf *wide_ab = 0;
+	int i;
+
+	memset(&wide_bounds, 0, sizeof(wide_bounds));
 
 	ct = expr->combined_constraints;
 	if(ct == NULL)
@@ -106,7 +127,23 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		if(r_size) {
 			OUT("size_t size;\n");
 		}
-		if(r_value)
+		if(r_value && etype == ASN_BASIC_INTEGER && produce_st
+		   && range_has_wide_bound(r_value)) {
+			/* Compare the INTEGER_t by value, no C type holds the bounds */
+			wide_bounds.uidx = arg->expr->_type_unique_index;
+			wide_ab = emit_range_comparison_code(r_value, "st", -1, -1,
+							     &wide_bounds);
+			for(i = 0; i < wide_bounds.count; i++) {
+				char hex[sizeof(asn1c_integer_t) * 6 + 1];
+				int j;
+				hex[0] = '\0';
+				for(j = 0; j < wide_bounds.bound[i].len; j++)
+					sprintf(hex + strlen(hex), "%s0x%02x", j ? ", " : "",
+						wide_bounds.bound[i].buf[j]);
+				OUT("static const uint8_t asn_bound_%d_%d[] = {%s};\n",
+					wide_bounds.uidx, i, hex);
+			}
+		} else if(r_value)
 			switch(etype) {
 			case ASN_BASIC_INTEGER:
 			case ASN_BASIC_ENUMERATED:
@@ -146,7 +183,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	OUT("}\n");
 	OUT("\n");
 
-	if((r_value) && (!ulong_optimize))
+	if((r_value) && (!ulong_optimize) && !wide_ab)
 		emit_value_determination_code(arg, etype, r_value);
 	if(r_size)
 		emit_size_determination_code(arg, etype);
@@ -178,7 +215,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	OUT("if(");
 	INDENT(+1);
 		if(r_size) {
-            abuf *ab = emit_range_comparison_code(r_size, "size", 0, -1);
+            abuf *ab = emit_range_comparison_code(r_size, "size", 0, -1, 0);
             if(ab->length)  {
                 OUT("(%s)", ab->buffer);
                 got_something++;
@@ -188,13 +225,16 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		if(r_value) {
 			if(got_something) { OUT("\n"); OUT(" && "); }
             abuf *ab;
-            if(etype != ASN_BASIC_BOOLEAN)
+            if(wide_ab) {
+                ab = wide_ab;
+                wide_ab = 0;
+            } else if(etype == ASN_BASIC_BOOLEAN) {
+                ab = emit_range_comparison_code(r_value, "value", 0, 1, 0);
+            } else {
                 note_value_range_long(arg, r_value);
-            if(etype == ASN_BASIC_BOOLEAN)
-                ab = emit_range_comparison_code(r_value, "value", 0, 1);
-            else
                 ab = emit_range_comparison_code(r_value, "value",
-                                                value_unsigned ? 0 : -1, -1);
+                                                value_unsigned ? 0 : -1, -1, 0);
+            }
             if(ab->length)  {
                 OUT("(%s)", ab->buffer);
                 got_something++;
@@ -254,6 +294,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	OUT("}\n");
 
 end:
+	if (wide_ab) abuf_free(wide_ab);
+	free(wide_bounds.bound);
 	if (r_value) asn1constraint_range_free(r_value);
 	if (r_size) asn1constraint_range_free(r_size);
 
@@ -515,7 +557,7 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range) {
 	}
 
 	if(range) {
-        abuf *ab = emit_range_comparison_code(range, "cv", 0, natural_stop);
+        abuf *ab = emit_range_comparison_code(range, "cv", 0, natural_stop, 0);
         if(ab->length) {
             OUT("if(!(%s)) return -1;\n", ab->buffer);
         } else {
@@ -566,10 +608,104 @@ note_value_range_long(arg_t *arg, asn1cnst_range_t *range) {
     }
 }
 
+static int
+bound_is_wide(asn1c_integer_t v) {
+    if(sizeof(asn1c_integer_t) <= 8)
+        return 0;
+    return v < (-(asn1c_integer_t)9223372036854775807LL - 1)
+           || v > (asn1c_integer_t)18446744073709551615ULL;
+}
+
+/* Lowest and highest explicit bound among the (leaf) ranges */
+static void
+range_value_extent(asn1cnst_range_t *range, int *any, asn1c_integer_t *lo,
+                   asn1c_integer_t *hi) {
+    int i;
+
+    if(range->el_count) {
+        for(i = 0; i < range->el_count; i++)
+            range_value_extent(range->elements[i], any, lo, hi);
+        return;
+    }
+    if(range->left.type == ARE_VALUE) {
+        if(!*any || range->left.value < *lo) *lo = range->left.value;
+        if(!*any || range->left.value > *hi) *hi = range->left.value;
+        *any = 1;
+    }
+    if(range->right.type == ARE_VALUE) {
+        if(!*any || range->right.value < *lo) *lo = range->right.value;
+        if(!*any || range->right.value > *hi) *hi = range->right.value;
+        *any = 1;
+    }
+}
+
+/*
+ * Is there a bound that the C check cannot compare against (outside
+ * -2^63..2^64-1), or a range that is neither within int64 nor within
+ * uint64 (a negative bound together with one above 2^63-1)?
+ */
+static int
+range_has_wide_bound(asn1cnst_range_t *range) {
+    int any = 0;
+    asn1c_integer_t lo = 0;
+    asn1c_integer_t hi = 0;
+
+    if(sizeof(asn1c_integer_t) <= 8)
+        return 0;
+    range_value_extent(range, &any, &lo, &hi);
+    if(!any)
+        return 0;
+    return bound_is_wide(lo) || bound_is_wide(hi)
+           || (lo < 0 && hi > (asn1c_integer_t)9223372036854775807LL);
+}
+
+/*
+ * Write "<varname> <op> <bound>". With (wb) the bound is recorded as a byte
+ * array and the comparison goes through asn_INTEGER_cmp_bound().
+ */
+static void
+abuf_compare(abuf *ab, struct wide_bounds *wb, const char *varname,
+             const char *op, asn1c_integer_t v) {
+    if(!wb) {
+        abuf_printf(ab, "%s %s ", varname, op);
+        abuf_oint(ab, v);
+    } else {
+        int n = wb->count++;
+        int len;
+        int k;
+        asn1c_integer_t t = v;
+        uint8_t full[sizeof(asn1c_integer_t)];
+        void *grown = realloc(wb->bound, wb->count * sizeof(wb->bound[0]));
+
+        assert(grown);
+        wb->bound = grown;
+        for(k = sizeof(full) - 1; k >= 0; k--) {
+            full[k] = (uint8_t)(t & 0xff);
+            t >>= 8;    /* Arithmetic: sign-extends */
+        }
+        /* Keep the shortest two's complement form */
+        for(k = 0; k < (int)sizeof(full) - 1; k++) {
+            if(full[k] == 0x00 && !(full[k + 1] & 0x80))
+                continue;
+            if(full[k] == 0xff && (full[k + 1] & 0x80))
+                continue;
+            break;
+        }
+        len = sizeof(full) - k;
+        memcpy(wb->bound[n].buf, full + k, len);
+        wb->bound[n].len = len;
+        abuf_printf(ab,
+                    "asn_INTEGER_cmp_bound(%s, asn_bound_%d_%d, "
+                    "sizeof(asn_bound_%d_%d)) %s 0",
+                    varname, wb->uidx, n, wb->uidx, n, op);
+    }
+}
+
 static abuf *
 emit_range_comparison_code(asn1cnst_range_t *range, const char *varname,
                            asn1c_integer_t natural_start,
-                           asn1c_integer_t natural_stop) {
+                           asn1c_integer_t natural_stop,
+                           struct wide_bounds *wb) {
     abuf *ab = abuf_new();
 
     if(range->el_count == 0) {
@@ -583,27 +719,22 @@ emit_range_comparison_code(asn1cnst_range_t *range, const char *varname,
         if(ignore_left && ignore_right) {
             /* Empty constraint comparison */
         } else if(ignore_left) {
-            abuf_printf(ab, "%s <= ", varname);
-            abuf_oint(ab, range->right.value);
+            abuf_compare(ab, wb, varname, "<=", range->right.value);
         } else if(ignore_right) {
-            abuf_printf(ab, "%s >= ", varname);
-            abuf_oint(ab, range->left.value);
+            abuf_compare(ab, wb, varname, ">=", range->left.value);
         } else if(range->left.value == range->right.value) {
-            abuf_printf(ab, "%s == ", varname);
-            abuf_oint(ab, range->right.value);
+            abuf_compare(ab, wb, varname, "==", range->right.value);
         } else {
-            abuf_printf(ab, "%s >= ", varname);
-            abuf_oint(ab, range->left.value);
+            abuf_compare(ab, wb, varname, ">=", range->left.value);
             abuf_printf(ab, " && ");
-            abuf_printf(ab, "%s <= ", varname);
-            abuf_oint(ab, range->right.value);
+            abuf_compare(ab, wb, varname, "<=", range->right.value);
         }
     } else {
         for(int i = 0; i < range->el_count; i++) {
             asn1cnst_range_t *r = range->elements[i];
 
             abuf *rec = emit_range_comparison_code(r, varname, natural_start,
-                                                   natural_stop);
+                                                   natural_stop, wb);
             if(rec->length) {
                 if(ab->length) {
                     abuf_str(ab, " || ");

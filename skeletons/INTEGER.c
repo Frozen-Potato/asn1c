@@ -1820,6 +1820,31 @@ asn_strtoul_lim(const char *str, const char **end, unsigned long *ulp) {
 }
 
 int
+asn_INTEGER_cmp_bound(const INTEGER_t *i, const uint8_t *bound,
+                      size_t bound_size) {
+    const uint8_t *ibuf = i ? i->buf : 0;
+    size_t isize = ibuf ? i->size : 0;
+    uint8_t isign = (isize && (ibuf[0] & 0x80)) ? 0xff : 0x00;
+    uint8_t bsign = (bound_size && (bound[0] & 0x80)) ? 0xff : 0x00;
+    size_t len = isize > bound_size ? isize : bound_size;
+    size_t ioff = len - isize;
+    size_t boff = len - bound_size;
+    size_t n;
+
+    if(isign != bsign)
+        return isign ? -1 : 1;
+
+    /* The same sign: sign-extend both to the same length, compare unsigned */
+    for(n = 0; n < len; n++) {
+        uint8_t a = (n < ioff) ? isign : ibuf[n - ioff];
+        uint8_t b = (n < boff) ? bsign : bound[n - boff];
+        if(a != b)
+            return (a < b) ? -1 : 1;
+    }
+    return 0;
+}
+
+int
 INTEGER_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                      const void *bptr) {
     const INTEGER_t *a = aptr;
