@@ -338,7 +338,7 @@ memb_common_constraint_3(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = (*(const long *)sptr) ? 1 : 0;
+	value = (*(const BOOLEAN_t *)sptr) ? 1 : 0;
 	
 	if((value <= 0)) {
 		/* Constraint check succeeded */

@@ -1,4 +1,10 @@
 0.9.29-go.27 (unreleased):
+    * Fixed: the constraint check generated for a constrained BOOLEAN
+      (`B ::= BOOLEAN (TRUE)`) read the value as a long, 8 bytes, though
+      BOOLEAN_t is an int; it read past a 4-byte value (a heap overflow
+      under the address sanitizer) and garbage in the upper bytes could
+      give the wrong result. It now reads the value as BOOLEAN_t
+      (KNOWN-ISSUES 88).
     * Go backend: Windows is no longer refused. The `!windows` build
       constraint is gone from generated and runtime .go files (they carry
       `//go:build (amd64 || arm64)`), the generated unsupported_windows.go
