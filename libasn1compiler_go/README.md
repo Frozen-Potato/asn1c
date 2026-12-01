@@ -91,10 +91,18 @@ staged) are detected before any C is written (`no C output was written`).
 Unlike `<dir>`, `-D` is not replaced as a whole: files the run does not
 produce are kept, and files whose contents did not change are not rewritten.
 While a run is in progress, each file it replaces is kept as a hidden
-`.<name>.asn1c-bak.*` file next to it. These are removed when the run ends,
-so if one is left behind, a run was killed: rename it back to `<name>` to
-undo that run's change to the file, or delete it. Until you do, asn1c
-refuses to write to that `-D` (`backup files of a run that was killed`).
+`.<name>.asn1c-bak.<pid>.<n>` file next to it. These are removed when the run
+ends, so if some are left behind, a run was killed. The next `-Fgo` run
+restores them itself: when every such backup belongs to a process that is no
+longer running, each `<name>` is renamed back from its backup with the lowest
+`<n>` (the content from before that run), the other backups are deleted, and
+asn1c prints one notice per restored file to stderr and goes on. Files the
+killed run newly created had no earlier version and stay in place (a new run
+overwrites them if it writes them). If a backup belongs to a running process,
+its name cannot be parsed, or one name was backed up by two different runs,
+or on Windows, asn1c refuses to write to that `-D` (`backup files of a run
+that was killed`): rename each backup back to `<name>` to undo that run, or
+delete them.
 
 **One run per C output directory.** With `-Fgo`, asn1c holds an exclusive
 lock on the `-D` directory itself (no lock file is created) from before the

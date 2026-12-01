@@ -3,6 +3,7 @@
 #ifndef	_WIN32
 #include <dirent.h>	/* opendir(3) */
 #include <sys/file.h>	/* flock(2) */
+#include <signal.h>	/* kill(2) */
 #else
 #include <dirent.h>	/* mingw-w64 */
 #include <windows.h>	/* LockFileEx */
@@ -390,6 +391,166 @@ asn1c_outdir_lock(const char *destdir) {
 		}
 	}
 	return 0;	/* fd stays open: the lock lasts until exit */
+#endif
+}
+
+#ifndef	_WIN32
+struct bak_ent {
+	char *name;		/* directory entry: ".<orig>.asn1c-bak.<pid>.<n>" */
+	char *orig;		/* <orig> */
+	long pid;
+	unsigned long n;
+};
+
+/* Split a backup name; 0 if it is not of the form written by txn_backup_name. */
+static int
+bak_parse(const char *dir, const char *dname, struct bak_ent *b) {
+	static const char mark[] = ".asn1c-bak.";
+	const char *p, *last = NULL, *num;
+	char *end;
+	long pid;
+	unsigned long n;
+	struct stat sb;
+	size_t dl = strlen(dir), nl = strlen(dname);
+	char *full;
+	int ok;
+
+	for(p = strstr(dname + 1, mark); p; p = strstr(p + 1, mark))
+		last = p;
+	if(dname[0] != '.' || !last || last == dname + 1)
+		return 0;
+	num = last + sizeof(mark) - 1;
+	if(*num < '0' || *num > '9') return 0;
+	pid = strtol(num, &end, 10);
+	if(*end != '.' || pid <= 0 || pid > 0x7fffffffL) return 0;
+	num = end + 1;
+	if(*num < '0' || *num > '9') return 0;
+	errno = 0;
+	n = strtoul(num, &end, 10);
+	if(*end || errno == ERANGE) return 0;
+	full = malloc(dl + nl + 2);
+	if(!full) return 0;
+	snprintf(full, dl + nl + 2, "%s%s%s", dir,
+			 dl && !ASN1_IS_SEP(dir[dl - 1]) ? "/" : "", dname);
+	ok = lstat(full, &sb) == 0 && (S_ISREG(sb.st_mode) || S_ISLNK(sb.st_mode));
+	free(full);
+	if(!ok) return 0;
+	b->name = strdup(dname);
+	b->orig = strndup(dname + 1, (size_t)(last - dname) - 1);
+	b->pid = pid;
+	b->n = n;
+	if(!b->name || !b->orig) {
+		free(b->name);
+		free(b->orig);
+		return 0;
+	}
+	return 1;
+}
+
+static char *
+bak_path(const char *dir, const char *name) {
+	size_t dl = strlen(dir);
+	size_t len = dl + strlen(name) + 2;
+	char *f = malloc(len);
+	if(f)
+		snprintf(f, len, "%s%s%s", dir,
+				 dl && !ASN1_IS_SEP(dir[dl - 1]) ? "/" : "", name);
+	return f;
+}
+#endif
+
+int
+asn1c_outdir_recover(const char *destdir) {
+#ifdef	_WIN32
+	(void)destdir;
+	return 0;
+#else
+	const char *dir = destdir && *destdir ? destdir : "";
+	struct bak_ent *ents = NULL;
+	size_t cnt = 0, size = 0, i, j;
+	int restored = 0;
+	int rc = 0;
+	int refuse = 0;
+	DIR *d = opendir(*dir ? dir : ".");
+	struct dirent *e;
+
+	if(!d) return 0;
+	while((e = readdir(d)) != NULL) {
+		if(e->d_name[0] != '.' || !strstr(e->d_name, ".asn1c-bak."))
+			continue;
+		if(cnt == size) {
+			struct bak_ent *ne = realloc(ents, (size ? 2 * size : 16) * sizeof(*ne));
+			if(!ne) { refuse = 1; break; }
+			ents = ne;
+			size = size ? 2 * size : 16;
+		}
+		if(!bak_parse(dir, e->d_name, &ents[cnt])) { refuse = 1; continue; }
+		cnt++;
+	}
+	closedir(d);
+
+	/* All or nothing: any live or unknown owner, or one name backed up by
+	 * two runs (which holds the older content is unknown), means refuse. */
+	for(i = 0; i < cnt && !refuse; i++) {
+		if(kill((pid_t)ents[i].pid, 0) == 0 || errno != ESRCH)
+			refuse = 1;
+		for(j = 0; j < i && !refuse; j++)
+			if(strcmp(ents[i].orig, ents[j].orig) == 0
+			   && ents[i].pid != ents[j].pid)
+				refuse = 1;
+	}
+
+	if(!refuse) {
+		/* per name: the lowest <n> is the oldest, i.e. the content from
+		 * before the run; rename it back, delete the rest. */
+		for(i = 0; i < cnt && rc == 0; i++) {
+			char *from, *to;
+			int first = 1;
+			for(j = 0; j < cnt; j++) {
+				if(j != i && strcmp(ents[i].orig, ents[j].orig) == 0
+				   && (ents[j].n < ents[i].n
+					   || (ents[j].n == ents[i].n && j < i)))
+					first = 0;
+			}
+			if(!first || !ents[i].name) continue;
+			from = bak_path(dir, ents[i].name);
+			to = bak_path(dir, ents[i].orig);
+			if(!from || !to) {
+				fprintf(stderr, "asn1c: out of memory\n");
+				rc = -1;
+			} else if(rename(from, to) != 0) {
+				fprintf(stderr, "asn1c: cannot restore %s from %s: %s\n", to,
+						from, strerror(errno));
+				rc = -1;
+			} else {
+				fprintf(stderr, "asn1c: a previous run (pid %ld) was "
+						"interrupted; restored %s from its backup\n",
+						ents[i].pid, to);
+				restored++;
+				free(ents[i].name);	/* done: not deleted below */
+				ents[i].name = NULL;
+			}
+			free(from);
+			free(to);
+		}
+		for(i = 0; i < cnt && rc == 0; i++) {
+			char *f;
+			if(!ents[i].name) continue;
+			f = bak_path(dir, ents[i].name);
+			if(f && unlink(f) != 0 && errno != ENOENT) {
+				fprintf(stderr, "asn1c: cannot remove %s: %s\n", f,
+						strerror(errno));
+				rc = -1;
+			}
+			free(f);
+		}
+	}
+	for(i = 0; i < cnt; i++) {
+		free(ents[i].name);
+		free(ents[i].orig);
+	}
+	free(ents);
+	return rc ? -1 : restored;
 #endif
 }
 

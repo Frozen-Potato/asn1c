@@ -44,6 +44,16 @@ int asn1c_txn_commit(void);
  *   when it has to wait. Returns 0, or -1 (diagnosed). On Windows a
  *   directory cannot be locked: LockFileEx on the hidden file
  *   <destdir>/.asn1c-outdir.lock (created if absent, left in place).
+ * asn1c_outdir_recover(): undo a run that was killed. If destdir holds backup
+ *   files whose pid is no longer running (kill(pid, 0) fails with ESRCH),
+ *   rename for each name the backup with the lowest <n> (the content from
+ *   before that run) back to <name>, delete the other backups of the name
+ *   and print one notice per restored file. All or nothing: if any backup
+ *   belongs to a running pid (EPERM counts as running), has an unparsable
+ *   name, or one name was backed up by two different runs, nothing is
+ *   touched. Files the killed run created (no backup) are left in place.
+ *   Returns the number of files restored, or -1 (diagnosed) if a rename or
+ *   delete failed. Does nothing on Windows (no kill(2)).
  * asn1c_outdir_backups(): count the backup files of the undo journal
  *   (".<name>.asn1c-bak.<pid>.<n>") in destdir, printing the first few;
  *   they are only left behind by a run that was killed.
@@ -52,6 +62,7 @@ int asn1c_txn_commit(void);
  *   applied). malloc'd; NULL on failure.
  */
 int asn1c_outdir_lock(const char *destdir);
+int asn1c_outdir_recover(const char *destdir);
 int asn1c_outdir_backups(const char *destdir);
 char *asn1c_canonical_path(const char *path);
 

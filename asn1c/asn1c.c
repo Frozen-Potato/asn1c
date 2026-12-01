@@ -553,6 +553,9 @@ main(int ac, char **av) {
             exit_code = EX_SOFTWARE;
             goto cleanup;
         }
+        /* Undo a killed run whose backups are safe to restore; a failure is
+         * diagnosed and leaves its backups, so the check below refuses. */
+        (void)asn1c_outdir_recover(destdir);
         if(asn1c_outdir_backups(destdir) > 0) {
             fprintf(stderr, "asn1c: %s holds backup files of a run that was "
                     "killed: rename each .<name>.asn1c-bak.* back to <name> "

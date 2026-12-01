@@ -1,4 +1,10 @@
 0.9.29-go.27 (unreleased):
+    * asn1c -Fgo: backup files (.<name>.asn1c-bak.<pid>.<n>) left in -D by a
+      run that was killed are now restored by the next run (rename back the
+      backup with the lowest <n>, delete the others, one notice per file)
+      when their pid is no longer running; it refuses as before if a pid is
+      alive, a name cannot be parsed or a name was backed up by two runs.
+      Files the killed run newly created stay. Not on Windows (refuses).
     * PER: asn1c now refuses to generate PER code for an INTEGER range that
       crosses the signed/unsigned 64-bit boundary: a negative lower bound
       with an upper bound above 9223372036854775807
