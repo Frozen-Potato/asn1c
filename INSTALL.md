@@ -72,12 +72,14 @@ The code asn1c generates compiles and runs with the same toolchain
 (`gcc -std=gnu99 -D__USE_MINGW_ANSI_STDIO=1`, UCRT64 recommended). On
 Windows `long` is 32 bits, but the generated C keeps INTEGER values and
 constants in 64-bit types, so schemas with bounds, `DEFAULT` or `ENUMERATED`
-values outside the 32-bit range work (see KNOWN-ISSUES 76 in
-`libasn1compiler_go/KNOWN-ISSUES.md`). The Go backend builds on Windows as
-well: install the native Windows Go toolchain, put it on the MSYS2 `PATH`,
+values outside the 32-bit range work (KNOWN-ISSUES 76 in
+`libasn1compiler_go/KNOWN-ISSUES.md`, fixed). The Go backend is supported on
+Windows as well: install the native Windows Go toolchain, put it on the MSYS2 `PATH`,
 and use `CGO_ENABLED=1` with the UCRT64 `gcc` as `CC`; the Go test scripts in
 `libasn1compiler_go/tests` run from the MSYS2 shell (only the `go test -asan`
-pass is Linux-only and is skipped there).
+pass is Linux-only and is skipped there). Both are validated by Windows CI jobs.
+One caveat stays open: `asn_GT2time()` and `asn_time2GT()` use the process
+time zone on Windows (KNOWN-ISSUES 87).
 
 ## Quick Usage Guide
 

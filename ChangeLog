@@ -7,8 +7,8 @@
       assertions on size_t and pointer sizes. The Go backend builds with a
       native Go and cgo with the MSYS2 UCRT64 gcc; the Go test scripts run
       under MSYS2 bash (the go test -asan pass stays Linux-only). A new
-      Windows Go CI job tests it, and CI jobs are skipped when a change
-      touches only the other backend's tests. Regenerating into an existing
+      Windows Go CI job tests it and passes (KNOWN-ISSUES 75 is fixed).
+      CI jobs are skipped when a change touches only the other backend's tests. Regenerating into an existing
       -Fgo tree replaces the whole tree, so an old unsupported_windows.go
       does not survive; regenerate to get the new build line.
     * asn1c: the guard that stopped the compilation of a generated .c file
@@ -21,6 +21,10 @@
       check-long-guard.sh now generates test 196, compiles it and runs the
       wide values, which on Windows (LLP64) proves the point; the tests of
       tests-c-compiler that were expected to fail there now run everywhere.
+      Validated by the Windows C CI jobs (MSYS2 UCRT64 and MINGW64);
+      KNOWN-ISSUES 76 is fixed. The legacy long API stays 32-bit on Windows
+      (ERANGE outside that range). The asn_GT2time()/asn_time2GT() time-zone
+      caveat stays open as KNOWN-ISSUES 87.
     * Information object classes: an identifier field whose type is held in
       an INTEGER_t (INTEGER (0..5000000000), with or without -fwide-types)
       accepts any identifier of the type: asn1c stopped with "Unsupported

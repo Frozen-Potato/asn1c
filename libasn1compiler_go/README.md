@@ -600,7 +600,7 @@ hand-written imports of `…/asn1cgo-rt/rt` to
   Native `INTEGER` values are 64-bit on every platform and the layout probes
   return `size_t`, so nothing depends on the width of `long`. The build gates
   that refused GOOS=windows were removed in 0.9.29-go.27; a Windows CI job
-  runs the Go test scripts under MSYS2 (not yet confirmed by a CI run). Only
+  runs the Go test scripts under MSYS2 and passes (KNOWN-ISSUES 75, fixed). Only
   the `go test -asan` pass is Linux-only.
 - **Depth**: 64 depth units per encode/decode (`ASN1CGO_MAX_DEPTH` in the
   runtime's `rt/err.h`; changing it means regenerating the trees).
