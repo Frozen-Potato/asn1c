@@ -1,4 +1,4 @@
-0.9.29-go.27 (unreleased):
+0.9.29-go.27:
     * Go backend: the Decode error text now says what the C return code
       means: "decode RC=1: the input ended before the value was complete",
       "decode RC=2: invalid encoding or a value outside its constraints (or
@@ -20,9 +20,17 @@
       native Go and cgo with the MSYS2 UCRT64 gcc; the Go test scripts run
       under MSYS2 bash (the go test -asan pass stays Linux-only). A new
       Windows Go CI job tests it and passes (KNOWN-ISSUES 75 is fixed).
-      CI jobs are skipped when a change touches only the other backend's tests. Regenerating into an existing
-      -Fgo tree replaces the whole tree, so an old unsupported_windows.go
-      does not survive; regenerate to get the new build line.
+      CI jobs are skipped when a change touches only the other backend's
+      tests. Regenerating into an existing -Fgo tree replaces the whole
+      tree, so an old unsupported_windows.go does not survive; regenerate
+      to get the new build line.
+    * asn1c -Fgo: a specification with a type whose C file name differs
+      from another type's, or from a runtime file's, only in case
+      (Utctime ::= UTCTime, or FooBar next to Foobar) is refused before
+      anything is written ("asn1cgo: the C files A.[ch] and B.[ch] differ
+      only in case ...", exit 70), on every platform: on a case-insensitive
+      file system one file overwrote the other. Rename the type. Plain C
+      output (no -Fgo) is unchanged (KNOWN-ISSUES 86).
     * asn1c: the guard that stopped the compilation of a generated .c file
       where long is 32 bits (#include <limits.h>, #if LONG_MAX < ... and an
       #error "... needs a 64-bit long") is no longer written. It is obsolete:
@@ -91,6 +99,24 @@
       is an unsigned constant in C and stopped a build with -Werror
       (clang -Wimplicitly-unsigned-literal; gcc "integer constant is so large
       that it is unsigned"). One helper, asn1p_c_literal(), writes them.
+    * UPGRADING: regenerate and recompile with the skeletons of this
+      release; the C runtime and its copy in the Go runtime module
+      changed. Windows is supported for the C and the Go backends (MSYS2
+      UCRT64 or MINGW64 gcc; the Go backend needs a native Go and cgo).
+      Generated C no longer carries the 64-bit long guard, and generated
+      and runtime .go files carry `//go:build (amd64 || arm64)` without
+      `!windows`; regenerate Go trees to drop the old
+      unsupported_windows.go. Go: generated go.mod files now require rt
+      v0.4.15, so regenerate (or bump the pin) and run go mod tidy; the
+      Decode error text now reads "decode RC=1: ..." or "decode RC=2: ...",
+      with the error kind unchanged. Behaviour changes: asn1c refuses PER
+      code for an INTEGER range that crosses the signed/unsigned 64-bit
+      boundary (exit 70; -no-gen-PER accepts it); the BER, XER and JER
+      decoders of a native unsigned INTEGER or ENUMERATED fail on a
+      negative value (they used to wrap it into a large positive one); the
+      generated check of an extensible INTEGER accepts values outside the
+      root; -Fgo refuses type names that differ only in case (exit 70);
+      the generated check of a constrained BOOLEAN is corrected.
 
 0.9.29-go.26:
     * C runtime: native INTEGER and ENUMERATED values are now held in
