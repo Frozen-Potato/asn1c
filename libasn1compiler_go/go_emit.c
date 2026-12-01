@@ -76,7 +76,61 @@ basename_of(const char *path) {
     return s ? s + 1 : path;
 }
 
-/* Recursive mkdir. EEXIST on a non-empty final is OK only if it is a directory;
+#ifdef _WIN32
+#define IS_SEP(c) ((c) == '/' || (c) == '\\')
+#else
+#define IS_SEP(c) ((c) == '/')
+#endif
+
+/* Length of the root prefix of path that is never created or checked: the
+ * leading separators, and on Windows a drive letter ("C:", "C:/", "C:\\"). */
+static size_t
+path_root_len(const char *path) {
+    size_t i = 0;
+#ifdef _WIN32
+    if(((path[0] >= 'a' && path[0] <= 'z') || (path[0] >= 'A' && path[0] <= 'Z'))
+       && path[1] == ':')
+        i = 2;
+#endif
+    while(IS_SEP(path[i])) i++;
+    return i;
+}
+
+/* A mkdir that failed with EEXIST is fine only if what exists is a
+ * directory (a regular file there is ENOTDIR, as on POSIX). */
+static int
+exists_as_dir(const char *path) {
+    struct stat st;
+    if(stat(path, &st) != 0) return 0;
+    if(!S_ISDIR(st.st_mode)) { errno = ENOTDIR; return 0; }
+    return 1;
+}
+
+/* Refuse a path whose parent chain runs through an existing non-directory.
+ * POSIX stat reports that as ENOTDIR; Windows reports ENOENT, so the
+ * components are walked here. Returns 0, or -1 with errno = ENOTDIR. */
+static int
+parents_are_dirs(const char *path) {
+    char buf[4096];
+    size_t n = strlen(path);
+    if(n == 0 || n >= sizeof buf) return 0;     /* the caller reports it */
+    memcpy(buf, path, n + 1);
+    for(size_t i = path_root_len(buf); i < n; i++) {
+        if(IS_SEP(buf[i]) && i > 0 && !IS_SEP(buf[i - 1])) {
+            char c = buf[i];
+            struct stat st;
+            buf[i] = '\0';
+            if(stat(buf, &st) == 0 && !S_ISDIR(st.st_mode)) {
+                errno = ENOTDIR;
+                return -1;
+            }
+            buf[i] = c;
+        }
+    }
+    return 0;
+}
+
+/* Recursive mkdir. EEXIST on a component is OK only if it is a directory;
  * any other errno fails. Returns 0 on success, -1 with a diagnostic. */
 static int
 mkpath(const char *path) {
@@ -89,18 +143,19 @@ mkpath(const char *path) {
     }
     memcpy(buf, path, n + 1);
 
-    for(size_t i = 1; i < n; i++) {
-        if(buf[i] == '/') {
+    for(size_t i = path_root_len(buf) + 1; i < n; i++) {
+        if(IS_SEP(buf[i]) && !IS_SEP(buf[i - 1])) {
+            char c = buf[i];
             buf[i] = '\0';
-            if(mkdir(buf, 0777) < 0 && errno != EEXIST) {
+            if(mkdir(buf, 0777) < 0 && (errno != EEXIST || !exists_as_dir(buf))) {
                 fprintf(stderr, "asn1cgo: cannot create directory: %s: %s\n",
                         buf, strerror(errno));
                 return -1;
             }
-            buf[i] = '/';
+            buf[i] = c;
         }
     }
-    if(mkdir(buf, 0777) < 0 && errno != EEXIST) {
+    if(mkdir(buf, 0777) < 0 && (errno != EEXIST || !exists_as_dir(buf))) {
         fprintf(stderr, "asn1cgo: cannot create directory: %s: %s\n",
                 buf, strerror(errno));
         return -1;
@@ -320,6 +375,11 @@ go_outdir_stage(const char *go_outdir, char **tmp_out) {
     struct stat st;
     int have_old = 0;
     *tmp_out = NULL;
+    if(parents_are_dirs(go_outdir) != 0) {
+        fprintf(stderr, "asn1cgo: cannot stat -Fgo target: %s: %s\n",
+                go_outdir, strerror(ENOTDIR));
+        return -1;
+    }
     if(stat(go_outdir, &st) == 0) {
         have_old = 1;
         if(!S_ISDIR(st.st_mode)) {
@@ -332,7 +392,9 @@ go_outdir_stage(const char *go_outdir, char **tmp_out) {
                 go_outdir, strerror(errno));
         return -1;
     }
-    const char *slash = strrchr(go_outdir, '/');
+    const char *slash = NULL;
+    for(const char *q = go_outdir + path_root_len(go_outdir); *q; q++)
+        if(IS_SEP(*q)) slash = q;
     if(slash && slash != go_outdir) {
         char *parent = malloc((size_t)(slash - go_outdir) + 1);
         if(!parent) { fprintf(stderr, "asn1cgo: out of memory\n"); return -1; }

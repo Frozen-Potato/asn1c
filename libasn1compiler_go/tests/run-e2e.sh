@@ -846,6 +846,7 @@ run_outdir_unusable() {
     done <<'EOT'
 afile|asn1cgo: -Fgo target exists and is not a directory
 afile/go|asn1cgo: cannot stat -Fgo target
+afile/sub/go|asn1cgo: cannot stat -Fgo target
 EOT
     if [ -n "$(ls -A "$work" | grep -v -x -e c -e afile -e asn1c.log)" ]; then
         echo "run-e2e: unusable -Fgo target left files behind" >&2
