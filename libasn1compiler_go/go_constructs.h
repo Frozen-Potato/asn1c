@@ -20,6 +20,9 @@
  * -Wmissing-prototypes at definition).
  */
 int go_walk_asts(asn1p_t *asn);
+/* go_entry.c: refuse C file names that differ only in case (user types vs
+ * each other and vs the skeleton files in skeletons_dir). */
+int go_check_file_case(asn1p_t *asn, const char *skeletons_dir);
 
 /*
  * SEQUENCE OF and SET OF share one C layout (A_SEQUENCE_OF(T) is A_SET_OF(T))

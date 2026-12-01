@@ -1834,3 +1834,91 @@ go_workfile_write(const char *go_outdir, const char *new_text) {
     free(tmp); free(gw); free(parent);
     return rc;
 }
+
+/*
+ * File names that differ only in case cannot coexist on a case-insensitive
+ * file system: the C output of a type whose name matches a skeleton file or
+ * another type's file except for case (Utctime next to UTCTime) would
+ * overwrite it, and the generated include of one header would pick the other.
+ * Refuse such a specification, on every platform, before anything is written.
+ */
+struct fold_name { char *name; char *folded; };
+
+static char *fold_dup(const char *s, size_t n) {
+    char *r = malloc(n + 1);
+    if(!r) return NULL;
+    for(size_t i = 0; i < n; i++) r[i] = (char)tolower((unsigned char)s[i]);
+    r[n] = '\0';
+    return r;
+}
+
+static int fold_add(struct fold_name **v, size_t *n, size_t *cap,
+                    const char *name, size_t len) {
+    if(*n == *cap) {
+        size_t nc = *cap ? *cap * 2 : 64;
+        struct fold_name *nv = realloc(*v, nc * sizeof(**v));
+        if(!nv) return -1;
+        *v = nv; *cap = nc;
+    }
+    (*v)[*n].name = fold_dup(name, len);   /* name keeps the original case: */
+    (*v)[*n].folded = fold_dup(name, len);
+    if(!(*v)[*n].name || !(*v)[*n].folded) return -1;
+    memcpy((*v)[*n].name, name, len);
+    (*n)++;
+    return 0;
+}
+
+static int fold_cmp(const void *a, const void *b) {
+    const struct fold_name *x = a, *y = b;
+    int c = strcmp(x->folded, y->folded);
+    return c ? c : strcmp(x->name, y->name);
+}
+
+int go_check_file_case(asn1p_t *asn, const char *skeletons_dir) {
+    struct fold_name *v = NULL;
+    size_t n = 0, cap = 0;
+    int rc = 0;
+    asn1p_module_t *mod;
+    asn1p_expr_t *expr;
+
+    TQ_FOR(mod, &(asn->modules), mod_next) {
+        TQ_FOR(expr, &(mod->members), next) {
+            /* the types the C pass writes a .c/.h pair for */
+            if(expr->meta_type == AMT_TYPE || expr->meta_type == AMT_TYPEREF) {
+                const char *id = asn1c_make_identifier(
+                    AMI_MASK_ONLY_SPACES | AMI_USE_PREFIX, expr, (char *)0);
+                if(fold_add(&v, &n, &cap, id, strlen(id)) != 0) rc = -1;
+            }
+        }
+    }
+    if(rc == 0 && skeletons_dir && *skeletons_dir) {
+        DIR *d = opendir(skeletons_dir);
+        struct dirent *e;
+        while(d && (e = readdir(d))) {
+            size_t l = strlen(e->d_name);
+            if(l > 2 && e->d_name[l - 2] == '.'
+               && (e->d_name[l - 1] == 'c' || e->d_name[l - 1] == 'h')) {
+                if(fold_add(&v, &n, &cap, e->d_name, l - 2) != 0) rc = -1;
+            }
+        }
+        if(d) closedir(d);
+    }
+    if(rc == 0 && n > 1) {
+        qsort(v, n, sizeof(*v), fold_cmp);
+        for(size_t i = 1; i < n; i++) {
+            if(strcmp(v[i - 1].folded, v[i].folded) == 0
+               && strcmp(v[i - 1].name, v[i].name) != 0) {
+                fprintf(stderr,
+                    "asn1cgo: the C files %s.[ch] and %s.[ch] differ only in "
+                    "case and would overwrite each other on a "
+                    "case-insensitive file system; rename the type\n",
+                    v[i - 1].name, v[i].name);
+                rc = -1;
+                break;
+            }
+        }
+    }
+    for(size_t i = 0; i < n; i++) { free(v[i].name); free(v[i].folded); }
+    free(v);
+    return rc;
+}

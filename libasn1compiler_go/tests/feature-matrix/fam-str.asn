@@ -112,7 +112,4 @@ StrVisiblestring ::= VisibleString
 -- str-visiblestring-mem
 StrVisiblestringMem ::= SEQUENCE { a VisibleString, b BOOLEAN }
 
--- utctime
-Utctime ::= UTCTime
-
 END

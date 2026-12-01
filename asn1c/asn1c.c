@@ -55,7 +55,8 @@ static int importStandardModules(asn1p_t *asn, const char *skeletons_dir);
 
 /* Go backend entry — libasn1compiler_go/. Local extern
  * (asn1compiler.h stays unedited). Runs after asn1_compile, same AST. */
-extern int asn1cgo_preflight(asn1p_t *asn, const char *go_outdir);
+extern int asn1cgo_preflight(asn1p_t *asn, const char *go_outdir,
+                             const char *skeletons_dir);
 extern int asn1cgo_generate(asn1p_t *asn, const char *go_outdir,
                             enum asn1c_flags flags,
                             const char *skeletons_dir, const char *destdir);
@@ -535,7 +536,7 @@ main(int ac, char **av) {
      * before asn1_compile (the specification, the -Fgo target), so a reject
      * leaves -D untouched.
      */
-    if(go_outdir && asn1cgo_preflight(asn, go_outdir) != 0) {
+    if(go_outdir && asn1cgo_preflight(asn, go_outdir, skeletons_dir) != 0) {
         fprintf(stderr, "asn1c: Go backend rejected the specification or the "
                         "-Fgo target; no C output was written\n");
         exit_code = EX_SOFTWARE;

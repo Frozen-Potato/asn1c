@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- differs from the skeleton file UTCTime.h only in case
+Utctime ::= UTCTime
+
+END

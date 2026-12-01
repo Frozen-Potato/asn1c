@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+FooBar ::= INTEGER
+Foobar ::= BOOLEAN
+
+END
