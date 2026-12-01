@@ -1,4 +1,10 @@
 0.9.29-go.27 (unreleased):
+    * Go backend: the Decode error text now says what the C return code
+      means: "decode RC=1: the input ended before the value was complete",
+      "decode RC=2: invalid encoding or a value outside its constraints (or
+      the C stack budget ASN1CGO_C_STACK_MAX was exceeded)". The "<codec>
+      decode RC=<n>" prefix is kept; the error kind (rt.ErrDecode) is
+      unchanged.
     * Fixed: the constraint check generated for a constrained BOOLEAN
       (`B ::= BOOLEAN (TRUE)`) read the value as a long, 8 bytes, though
       BOOLEAN_t is an int; it read past a 4-byte value (a heap overflow

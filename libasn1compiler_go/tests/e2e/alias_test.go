@@ -2,11 +2,14 @@ package e2e
 
 import (
 	"bytes"
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	ao "asn1cgo.test/go/aliasother"
 	at "asn1cgo.test/go/aliastypes"
+	rt "github.com/Frozen-Potato/asn1c/libasn1compiler_go/rt/go/rt"
 )
 
 // Type assignments that only rename another type (tests/e2e/alias.asn).
@@ -106,5 +109,21 @@ func TestAliasTypes(t *testing.T) {
 	c := at.AlChA{Present: at.AlChPrB}
 	if at.AlCh(c).Present != at.AlChPrB {
 		t.Errorf("AlChA conversion lost Present")
+	}
+}
+
+// The decode failure message says what the C return code means: an
+// out-of-range constrained INTEGER (RC=2) and input that ends early (RC=1)
+// both stay rt.ErrDecode.
+func TestDecodeFailureMessages(t *testing.T) {
+	_, err := at.DecodeAlNumA([]byte{0xf0}) // INTEGER (0..10), value 15
+	if !errors.Is(err, rt.ErrDecode) || !strings.Contains(err.Error(), "decode RC=2") ||
+		!strings.Contains(err.Error(), "outside its constraints") {
+		t.Errorf("out-of-range: err = %v, want rt.ErrDecode naming RC=2 and the constraints", err)
+	}
+	_, err = at.DecodeAlSeqAA([]byte{0x40}) // SEQUENCE { id INTEGER (0..255), ... } cut short
+	if !errors.Is(err, rt.ErrDecode) || !strings.Contains(err.Error(), "decode RC=1") ||
+		!strings.Contains(err.Error(), "ended before") {
+		t.Errorf("truncated: err = %v, want rt.ErrDecode naming RC=1 and the early end", err)
 	}
 }
