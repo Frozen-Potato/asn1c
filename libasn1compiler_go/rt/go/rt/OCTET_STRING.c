@@ -2305,7 +2305,7 @@ OCTET_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
  * Biased function for randomizing character values around their limits.
  */
 static uint32_t
-OCTET_STRING__random_char(unsigned long lb, unsigned long ub) {
+OCTET_STRING__random_char(uintmax_t lb, uintmax_t ub) {
     assert(lb <= ub);
     switch(asn_random_between(0, 16)) {
     case 0:
@@ -2394,8 +2394,8 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     asn_random_fill_result_t result_skipped = {ARFILL_SKIPPED, 0};
     unsigned int unit_bytes = 1;
-    unsigned long clb = 0;  /* Lower bound on char */
-    unsigned long cub = 255;  /* Higher bound on char value */
+    uintmax_t clb = 0;  /* Lower bound on char */
+    uintmax_t cub = 255;  /* Higher bound on char value */
     uint8_t *buf;
     uint8_t *bend;
     uint8_t *b;

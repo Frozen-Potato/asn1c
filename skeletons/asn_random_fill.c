@@ -11,9 +11,9 @@
 /* The Windows C runtime has no random(3), and its rand() has 15 bits only. */
 static long
 asn__win_random(void) {
-    return (long)((((unsigned long)rand() << 30) ^ ((unsigned long)rand() << 15)
-                   ^ (unsigned long)rand())
-                  & 0x7fffffffUL);
+    return (long)((((uint64_t)rand() << 30) ^ ((uint64_t)rand() << 15)
+                   ^ (uint64_t)rand())
+                  & 0x7fffffffU);
 }
 #define	random()	asn__win_random()
 #define	ASN__RANDOM_MAX	0x7fffffff

@@ -1422,8 +1422,8 @@ layout_nested_consts(flat_type *t, flat_member *m, const char *chain,
         char acs[64];
         snprintf(acs, sizeof acs, "probe_%zu", (*probe_n)++);
         *probe_c = fap(*probe_c,
-            "static inline unsigned long %s(void) "
-            "{ return (unsigned long)(%s); }\n", acs, sub);
+            "static inline size_t %s(void) "
+            "{ return (size_t)(%s); }\n", acs, sub);
         *probe_go = fap(*probe_go,
             "\tmust(\"off %s.%s.%s\", uintptr(%s), uintptr(C.%s()))\n",
             t->name, label, im->token, oc, acs);
@@ -1987,7 +1987,7 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
                     char acc[64];
                     snprintf(acc, sizeof acc, "probe_%zu", probe_n++);
                     probe_c = fap(probe_c,
-                        "static inline unsigned long %s(void) { return (unsigned long)sizeof(%s); }\n",
+                        "static inline size_t %s(void) { return (size_t)sizeof(%s); }\n",
                         acc, t->name);
                     {
                         char *cf = camel_flat(t->name);
@@ -2011,7 +2011,7 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
                         char acc[64];
                         snprintf(acc, sizeof acc, "probe_%zu", probe_n++);
                         probe_c = fap(probe_c,
-                            "static inline unsigned long %s(void) { return (unsigned long)offsetof(%s, %s); }\n",
+                            "static inline size_t %s(void) { return (size_t)offsetof(%s, %s); }\n",
                             acc, t->name, m->token);
                         char *cf = camel_flat(t->name);
                         char *ct = camel_tok_in(t->name, m->token);
