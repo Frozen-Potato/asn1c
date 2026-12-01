@@ -626,8 +626,6 @@ int
 main() {
 	size_t i;
 
-	if(sizeof(long) < 8) return 0;
-
 	for(i = 0; i < NELEM(enc_rows); i++) {
 		check_enc(&enc_rows[i], 0);
 		check_enc(&enc_rows[i], 1);

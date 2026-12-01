@@ -441,18 +441,6 @@ per_type_encoder_f WrapsToRange_encode_uper;
 per_type_decoder_f WrapsToRange_decode_aper;
 per_type_encoder_f WrapsToRange_encode_aper;
 
-/*** <<< LONG-GUARD [WrapsToRange] >>> ***/
-
-/*
- * Some constants of this type do not fit a 32-bit long, which is what
- * long is on LLP64 systems (Windows). They would be silently truncated.
- */
-#include <limits.h>
-#if LONG_MIN > -3000000000
-#error "WrapsToRange: value constraint (-3000000000..-2999999990) needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
-#endif
-
-
 /*** <<< CODE [WrapsToRange] >>> ***/
 
 int
@@ -542,18 +530,6 @@ per_type_decoder_f Above32_decode_uper;
 per_type_encoder_f Above32_encode_uper;
 per_type_decoder_f Above32_decode_aper;
 per_type_encoder_f Above32_encode_aper;
-
-/*** <<< LONG-GUARD [Above32] >>> ***/
-
-/*
- * Some constants of this type do not fit a 32-bit long, which is what
- * long is on LLP64 systems (Windows). They would be silently truncated.
- */
-#include <limits.h>
-#if LONG_MAX < 5000000000
-#error "Above32: value constraint (0..5000000000) needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
-#endif
-
 
 /*** <<< CODE [Above32] >>> ***/
 
@@ -645,18 +621,6 @@ per_type_encoder_f Below32_encode_uper;
 per_type_decoder_f Below32_decode_aper;
 per_type_encoder_f Below32_encode_aper;
 
-/*** <<< LONG-GUARD [Below32] >>> ***/
-
-/*
- * Some constants of this type do not fit a 32-bit long, which is what
- * long is on LLP64 systems (Windows). They would be silently truncated.
- */
-#include <limits.h>
-#if LONG_MIN > -4000000001
-#error "Below32: value constraint (-4000000001..5) needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
-#endif
-
-
 /*** <<< CODE [Below32] >>> ***/
 
 int
@@ -747,18 +711,6 @@ per_type_encoder_f Huge_encode_uper;
 per_type_decoder_f Huge_decode_aper;
 per_type_encoder_f Huge_encode_aper;
 
-/*** <<< LONG-GUARD [Huge] >>> ***/
-
-/*
- * Some constants of this type do not fit a 32-bit long, which is what
- * long is on LLP64 systems (Windows). They would be silently truncated.
- */
-#include <limits.h>
-#if LONG_MAX < 9223372036854775807
-#error "Huge: value constraint (0..9223372036854775807) needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
-#endif
-
-
 /*** <<< CODE [Huge] >>> ***/
 
 int
@@ -848,18 +800,6 @@ per_type_decoder_f Unsigned64_decode_uper;
 per_type_encoder_f Unsigned64_encode_uper;
 per_type_decoder_f Unsigned64_decode_aper;
 per_type_encoder_f Unsigned64_encode_aper;
-
-/*** <<< LONG-GUARD [Unsigned64] >>> ***/
-
-/*
- * Some constants of this type do not fit a 32-bit long, which is what
- * long is on LLP64 systems (Windows). They would be silently truncated.
- */
-#include <limits.h>
-#if LONG_MAX < 9223372036854775807
-#error "Unsigned64: value constraint (0..18446744073709551615U) needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
-#endif
-
 
 /*** <<< CODE [Unsigned64] >>> ***/
 
@@ -953,18 +893,6 @@ typedef struct Dflt {
 /*** <<< FUNC-DECLS [Dflt] >>> ***/
 
 extern asn_TYPE_descriptor_t asn_DEF_Dflt;
-
-/*** <<< LONG-GUARD [Dflt] >>> ***/
-
-/*
- * Some constants of this type do not fit a 32-bit long, which is what
- * long is on LLP64 systems (Windows). They would be silently truncated.
- */
-#include <limits.h>
-#if LONG_MAX < 5000000000
-#error "Dflt: DEFAULT value 5000000000 needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
-#endif
-
 
 /*** <<< CODE [Dflt] >>> ***/
 
@@ -1134,18 +1062,6 @@ per_type_encoder_f Enum_encode_uper;
 per_type_decoder_f Enum_decode_aper;
 per_type_encoder_f Enum_encode_aper;
 
-/*** <<< LONG-GUARD [Enum] >>> ***/
-
-/*
- * Some constants of this type do not fit a 32-bit long, which is what
- * long is on LLP64 systems (Windows). They would be silently truncated.
- */
-#include <limits.h>
-#if LONG_MAX < 5000000000
-#error "Enum: ENUMERATED value 5000000000 needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
-#endif
-
-
 /*** <<< CODE [Enum] >>> ***/
 
 /*
@@ -1221,18 +1137,6 @@ per_type_decoder_f Sz_decode_uper;
 per_type_encoder_f Sz_encode_uper;
 per_type_decoder_f Sz_decode_aper;
 per_type_encoder_f Sz_encode_aper;
-
-/*** <<< LONG-GUARD [Sz] >>> ***/
-
-/*
- * Some constants of this type do not fit a 32-bit long, which is what
- * long is on LLP64 systems (Windows). They would be silently truncated.
- */
-#include <limits.h>
-#if LONG_MAX < 5000000000
-#error "Sz: PER SIZE constraint (0..5000000000) needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
-#endif
-
 
 /*** <<< CODE [Sz] >>> ***/
 

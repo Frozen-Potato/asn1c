@@ -467,9 +467,6 @@ asn1c_print_streams(arg_t *arg)  {
 	asn1p_expr_t *expr = arg->expr;
 	int i;
 
-	if(asn1c_make_long_guard(arg, cs) < 0)
-		return -1;
-
 	for(i = 1; i < OT_MAX; i++) {
 		out_chunk_t *ot;
 		if(TQ_FIRST(&cs->destination[i].chunks) == NULL)
@@ -561,17 +558,6 @@ asn1c_save_streams(arg_t *arg, asn1c_dep_chainset *deps, const char *destdir,
 
 	HINCLUDE("asn_internal.h");
 	safe_fprintf(fp_c, "#include \"%s.h\"\n\n", filename);
-	if(asn1c_make_long_guard(arg, cs) < 0) {
-		fclose(fp_c);
-		fclose(fp_h);
-		unlink(tmpname_c);
-		unlink(tmpname_h);
-		free(tmpname_c);
-		free(tmpname_h);
-		return -1;
-	}
-	TQ_FOR(ot, &(cs->destination[OT_LONG_GUARD].chunks), next)
-		safe_fwrite(ot->buf, ot->len, 1, fp_c);
 	if(arg->flags & A1C_NO_INCLUDE_DEPS)
 		SAVE_STREAM(fp_c, OT_POST_INCLUDE, "", 1);
 	TQ_FOR(ot, &(cs->destination[OT_IOC_TABLES].chunks), next)
@@ -585,7 +571,7 @@ asn1c_save_streams(arg_t *arg, asn1c_dep_chainset *deps, const char *destdir,
 	TQ_FOR(ot, &(cs->destination[OT_STAT_DEFS].chunks), next)
 		safe_fwrite(ot->buf, ot->len, 1, fp_c);
 
-	assert(OT_MAX == 14);	/* Protection from reckless changes */
+	assert(OT_MAX == 13);	/* Protection from reckless changes */
 
 	fclose(fp_c);
 	fclose(fp_h);

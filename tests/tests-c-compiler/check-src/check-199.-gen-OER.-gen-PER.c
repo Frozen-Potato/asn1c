@@ -48,8 +48,6 @@ accept_legacy(enum asn_transfer_syntax ts, const char *wire, size_t len,
 
 int
 main() {
-	if(sizeof(long) < 8) return 0;
-
 	check(ATS_DER, 5, "\x02\x01\x05", 3);
 	check(ATS_DER, 200, "\x02\x02\x00\xc8", 4);
 	check(ATS_DER, UINT64_C(1) << 63, "\x02\x09\x00\x80\0\0\0\0\0\0\0", 11);

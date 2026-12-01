@@ -70,10 +70,10 @@ program (`../share/asn1c`, or `../skeletons` in a build tree).
 
 The code asn1c generates compiles and runs with the same toolchain
 (`gcc -std=gnu99 -D__USE_MINGW_ANSI_STDIO=1`, UCRT64 recommended). On
-Windows `long` is 32 bits: a schema with constraint bounds, `DEFAULT` or
-`ENUMERATED` values outside the 32-bit range is refused when its generated C
-is compiled (`... needs a 64-bit long`); see KNOWN-ISSUES 76 in
-`libasn1compiler_go/KNOWN-ISSUES.md`. The Go backend is not supported on
+Windows `long` is 32 bits, but the generated C keeps INTEGER values and
+constants in 64-bit types, so schemas with bounds, `DEFAULT` or `ENUMERATED`
+values outside the 32-bit range work (see KNOWN-ISSUES 76 in
+`libasn1compiler_go/KNOWN-ISSUES.md`). The Go backend is not supported on
 Windows (its output refuses to build); use WSL2 for that.
 
 ## Quick Usage Guide

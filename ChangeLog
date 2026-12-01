@@ -1,4 +1,14 @@
 0.9.29-go.27 (unreleased):
+    * asn1c: the guard that stopped the compilation of a generated .c file
+      where long is 32 bits (#include <limits.h>, #if LONG_MAX < ... and an
+      #error "... needs a 64-bit long") is no longer written. It is obsolete:
+      INTEGER values and the constants of PER tables, constraint checks,
+      DEFAULT values and ENUMERATED maps are 64-bit (asn_int_t, asn_uint_t),
+      so the generated C does not depend on the width of long. The C text of
+      the types that had the guard loses those lines and nothing else.
+      check-long-guard.sh now generates test 196, compiles it and runs the
+      wide values, which on Windows (LLP64) proves the point; the tests of
+      tests-c-compiler that were expected to fail there now run everywhere.
     * Information object classes: an identifier field whose type is held in
       an INTEGER_t (INTEGER (0..5000000000), with or without -fwide-types)
       accepts any identifier of the type: asn1c stopped with "Unsupported
