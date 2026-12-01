@@ -1,3 +1,12 @@
+0.9.29-go.28 (unreleased):
+    * Fixed: a SEQUENCE, SET or CHOICE member that references a type defined
+      as a float-narrowed REAL (`RsFl ::= REAL (WITH COMPONENTS { ... })`,
+      `f RsFl`) made the C generator emit a second descriptor of its own for
+      the member, with its constraint function and tables, that nothing
+      used (-Wunused-variable: `asn_DEF_f_3 defined but not used`). The
+      member uses the referenced type's descriptor, as before; the dead
+      copy is no longer written, for plain C and -Fgo (KNOWN-ISSUES 89).
+
 0.9.29-go.27:
     * Go backend: the Decode error text now says what the C return code
       means: "decode RC=1: the input ended before the value was complete",

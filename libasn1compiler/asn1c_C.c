@@ -1530,7 +1530,12 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		&& expr_elements_count(arg, expr))
 	|| (expr->expr_type == ASN_BASIC_INTEGER
 		&& asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN)
-	|| asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32
+	/*
+	 * A member that merely references a float-narrowed REAL type uses that
+	 * type's descriptor; only an inline REAL gets its own.
+	 */
+	|| ((!arg->embed || expr->expr_type == ASN_BASIC_REAL)
+		&& asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32)
 	)
 		etd_spec = ETD_HAS_SPECIFICS;
 	else
