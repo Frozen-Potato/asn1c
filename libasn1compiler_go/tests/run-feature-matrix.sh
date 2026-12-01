@@ -37,11 +37,6 @@ if [ "$(go env CGO_ENABLED)" != 1 ]; then
     echo "run-feature-matrix: SKIP: CGO_ENABLED is not 1" >&2
     exit 77
 fi
-case "$(go env GOOS)" in
-windows)
-    echo "run-feature-matrix: SKIP: the Go backend is not supported on Windows (LLP64); use WSL2 or Linux" >&2
-    exit 77 ;;
-esac
 
 tmp=$(mktemp -d)
 cleanup() { rm -rf "${tmp:?}"; }
@@ -60,6 +55,8 @@ run_case() {
     "$asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
         -findirect-choice -fno-include-deps -gen-PER -no-gen-OER -pdu=auto \
         -D "$w/c" -Fgo="$w/go" "$fm/$n.asn" >"$w/asn1c.log" 2>&1 || rc=$?
+    # asn1c.exe writes CRLF diagnostics on Windows: strip the CR.
+    tr -d '\r' <"$w/asn1c.log" >"$w/asn1c.log.lf" && mv "$w/asn1c.log.lf" "$w/asn1c.log"
     if grep -Eq 'asn1cgo: (conv|glue|flat|ctor):' "$w/asn1c.log"; then
         d=$(grep -E 'asn1cgo: (conv|glue|flat|ctor):' "$w/asn1c.log" | head -1)
         printf 'BROKEN\tinternal error: %s\n' "$d" >"$tmp/$n.res"
@@ -111,7 +108,7 @@ for n in $cases; do
     ekind=${exp%%	*}
     edet=${exp#*	}
     akind=$(cut -f1 "$tmp/$n.res")
-    adet=$(cut -f2- "$tmp/$n.res")
+    adet=$(cut -f2- "$tmp/$n.res" | tr -d '\r')
     res=
     case $ekind in
     OK)

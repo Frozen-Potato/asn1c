@@ -1,4 +1,16 @@
 0.9.29-go.27 (unreleased):
+    * Go backend: Windows is no longer refused. The `!windows` build
+      constraint is gone from generated and runtime .go files (they carry
+      `//go:build (amd64 || arm64)`), the generated unsupported_windows.go
+      and the runtime's are no longer written or shipped, and the
+      sizeof(long) == 8 assertion of the runtime's types.h is replaced by
+      assertions on size_t and pointer sizes. The Go backend builds with a
+      native Go and cgo with the MSYS2 UCRT64 gcc; the Go test scripts run
+      under MSYS2 bash (the go test -asan pass stays Linux-only). A new
+      Windows Go CI job tests it, and CI jobs are skipped when a change
+      touches only the other backend's tests. Regenerating into an existing
+      -Fgo tree replaces the whole tree, so an old unsupported_windows.go
+      does not survive; regenerate to get the new build line.
     * asn1c: the guard that stopped the compilation of a generated .c file
       where long is 32 bits (#include <limits.h>, #if LONG_MAX < ... and an
       #error "... needs a 64-bit long") is no longer written. It is obsolete:

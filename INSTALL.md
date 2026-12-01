@@ -73,8 +73,11 @@ The code asn1c generates compiles and runs with the same toolchain
 Windows `long` is 32 bits, but the generated C keeps INTEGER values and
 constants in 64-bit types, so schemas with bounds, `DEFAULT` or `ENUMERATED`
 values outside the 32-bit range work (see KNOWN-ISSUES 76 in
-`libasn1compiler_go/KNOWN-ISSUES.md`). The Go backend is not supported on
-Windows (its output refuses to build); use WSL2 for that.
+`libasn1compiler_go/KNOWN-ISSUES.md`). The Go backend builds on Windows as
+well: install the native Windows Go toolchain, put it on the MSYS2 `PATH`,
+and use `CGO_ENABLED=1` with the UCRT64 `gcc` as `CC`; the Go test scripts in
+`libasn1compiler_go/tests` run from the MSYS2 shell (only the `go test -asan`
+pass is Linux-only and is skipped there).
 
 ## Quick Usage Guide
 

@@ -43,10 +43,11 @@ typedef struct asn1cgo_raw_flat {
     asn1cgo_bytes_flat raw;
 } asn1cgo_raw_flat;
 
-/* The Flat layout is LP64: 8-byte pointers, size_t and long (Linux amd64 and
- * arm64). Anything else fails here, not in a layout.go constant check. */
-_Static_assert(sizeof(size_t) == 8, "LP64: sizeof(size_t)");
-_Static_assert(sizeof(long) == 8, "LP64: sizeof(long)");
+/* The Flat layout needs 8-byte pointers and size_t (amd64 and arm64, on
+ * Linux and on Windows); the width of long does not matter. Anything else
+ * fails here, not in a layout.go constant check. */
+_Static_assert(sizeof(size_t) == 8, "sizeof(size_t)");
+_Static_assert(sizeof(void *) == 8, "sizeof(void *)");
 
 /* The Go glue writes the two members at these offsets. */
 _Static_assert(sizeof(asn1cgo_raw_flat) == 24, "sizeofRawFlat");

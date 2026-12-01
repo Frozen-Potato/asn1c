@@ -3,7 +3,7 @@
 `asn1c -Fgo=<dir>` generates Go types and APER and UPER `Encode` / `Decode`
 functions for your ASN.1 specification. The Go code calls the C codec that the
 same `asn1c` run writes, through cgo, so the output always matches the C
-backend's view of the specification. Requirements: Linux amd64 or arm64 (not Windows: use WSL2), Go 1.21 or
+backend's view of the specification. Requirements: Linux or Windows on amd64 or arm64, Go 1.21 or
 newer, cgo enabled and a C compiler. Known bugs and open limitations are in
 [KNOWN-ISSUES.md](KNOWN-ISSUES.md). The generated code's error model is
 described in the runtime module's README (`rt/go/README.md`).
@@ -592,20 +592,16 @@ hand-written imports of `…/asn1cgo-rt/rt` to
 
 ## Platform and limits
 
-- **Linux amd64 and arm64 only** (LP64): every generated `.go` file carries
-  `//go:build (amd64 || arm64) && !windows`. CI runs the C and Go test jobs
-  natively on both.
-- **Windows is not supported by the Go backend.** Windows is LLP64 (C `long`
-  is 32 bits) and the generated glue and the runtime still assume 64-bit
-  `long` (planned for a later release).
-  Rather than build code that silently mangles values wider than 32 bits,
-  the runtime and every generated package refuse to build with GOOS=windows
-  (`go build` / `go vet` print `undefined:
-  asn1cgo_Go_backend_is_not_supported_on_Windows_use_WSL2_or_Linux`, and the
-  runtime package reports a C `#error` with the same advice). Use WSL2 (Linux
-  amd64) to generate and build Go code. The C backend does run on Windows
-  (MSYS2 / mingw-w64, see "Windows" in the top-level INSTALL.md); that does
-  not extend to `-Fgo`.
+- **amd64 and arm64** (8-byte pointers and `size_t`): every generated `.go`
+  file carries `//go:build (amd64 || arm64)`. CI runs the C and Go test jobs
+  natively on Linux amd64 and arm64.
+- **Windows.** The Go backend builds on Windows (LLP64: C `long` is 32 bits)
+  with a native Go toolchain and cgo with the mingw-w64 gcc of MSYS2 (UCRT64).
+  Native `INTEGER` values are 64-bit on every platform and the layout probes
+  return `size_t`, so nothing depends on the width of `long`. The build gates
+  that refused GOOS=windows were removed in 0.9.29-go.27; a Windows CI job
+  runs the Go test scripts under MSYS2 (not yet confirmed by a CI run). Only
+  the `go test -asan` pass is Linux-only.
 - **Depth**: 64 depth units per encode/decode (`ASN1CGO_MAX_DEPTH` in the
   runtime's `rt/err.h`; changing it means regenerating the trees).
 - **C stack guard**: each decode runs with a stack guard of
@@ -618,8 +614,8 @@ hand-written imports of `…/asn1cgo-rt/rt` to
 ## Tests
 
 All scripts live in `tests/` and exit 77 (skipped) when `go`, cgo or the built
-`asn1c` is missing, or the host is not Linux amd64 or arm64 (`GOOS=windows`
-included).
+`asn1c` is missing, or the host is not amd64 or arm64. On Windows they run
+under MSYS2 bash (the Go toolchain is the native Windows one).
 
 - `run-e2e.sh`: generates Go from the e2e specs, builds it with cgo and runs
   round-trip, per-error-code and allocation-fault tests, with and without

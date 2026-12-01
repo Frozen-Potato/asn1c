@@ -32,11 +32,6 @@ if [ "$(go env CGO_ENABLED)" != 1 ]; then
     echo "run-rt-fetch: SKIP: CGO_ENABLED is not 1" >&2
     exit 77
 fi
-case "$(go env GOOS)" in
-windows)
-    echo "run-rt-fetch: SKIP: the Go backend is not supported on Windows (LLP64); use WSL2 or Linux" >&2
-    exit 77 ;;
-esac
 if [ ! -x "$asn1c" ]; then
     echo "run-rt-fetch: $asn1c not found; build the repo first (make)" >&2
     exit 1
@@ -70,10 +65,19 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(full, prefix + "/" + os.path.relpath(full, src).replace(os.sep, "/"))
 PY
 
-export GOPROXY="file://$tmp/proxy"
+# Under MSYS2 bash the go command needs Windows paths (C:/...), and a file URL
+# of such a path has three slashes.
+if command -v cygpath >/dev/null 2>&1; then
+    tmpn=$(cygpath -m "$tmp")
+    proxyurl="file:///$tmpn/proxy"
+else
+    tmpn=$tmp
+    proxyurl="file://$tmp/proxy"
+fi
+export GOPROXY="$proxyurl"
 export GOSUMDB=off
 export GOTOOLCHAIN=local
-export GOMODCACHE="$tmp/modcache"
+export GOMODCACHE="$tmpn/modcache"
 export GOFLAGS=-modcacherw
 export GOWORK=
 export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"

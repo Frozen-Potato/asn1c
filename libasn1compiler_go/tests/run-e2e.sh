@@ -5,7 +5,8 @@
 # Runs three times: with -no-gen-OER, with OER enabled, and with -no-gen-OER
 # -gen-JER (which adds EncodeJER / DecodeJER<T> and their tests).
 # Exit codes: 0 pass, 77 skipped (automake SKIP), anything else failure.
-# On Windows (GOOS=windows) it exits 77: the Go backend is not supported there.
+# On Windows it runs under MSYS2 bash with a native Go and the mingw-w64 gcc;
+# the go test -asan pass is Linux-only and is skipped there with a note.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,11 +25,11 @@ if [ "$(go env CGO_ENABLED)" != 1 ]; then
     echo "run-e2e: SKIP: CGO_ENABLED is not 1" >&2
     exit 77
 fi
-case "$(go env GOOS)" in
-windows)
-    echo "run-e2e: SKIP: the Go backend is not supported on Windows (LLP64); use WSL2 or Linux" >&2
-    exit 77 ;;
-esac
+goos=$(go env GOOS)
+exe=$(go env GOEXE)
+# Paths handed to the native go (or to a program it starts) must be Windows
+# paths when this shell is MSYS2 bash; elsewhere they are left alone.
+nat() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 case "$(go env GOARCH)" in
 amd64|arm64) ;;
 *)
@@ -39,7 +40,7 @@ esac
 tmp=$(mktemp -d)
 cleanup() { rm -rf "${tmp:?}"; }
 trap cleanup EXIT
-mkdir "$tmp/bin" && ln -s "$asn1c" "$tmp/bin/asn1c"
+mkdir "$tmp/bin" && { ln -s "$asn1c" "$tmp/bin/asn1c" 2>/dev/null || cp "$asn1c" "$tmp/bin/asn1c"; }
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -49,6 +50,8 @@ trap 'exit 143' TERM
 asan=0
 if [ "${ASN1CGO_E2E_ASAN:-}" = 0 ]; then
     echo "run-e2e: go test -asan pass off (ASN1CGO_E2E_ASAN=0)"
+elif [ "$goos" != linux ]; then
+    echo "run-e2e: go test -asan is supported on Linux only (GOOS=$goos); skipping the go test -asan runs"
 else
     printf 'int main(void) { return 0; }\n' >"$tmp/asanprobe.c"
     if $(go env CC) -fsanitize=address -o "$tmp/asanprobe" "$tmp/asanprobe.c" >/dev/null 2>&1; then
@@ -166,12 +169,12 @@ run_one() {
     (
         cd "$work/c"
         # shellcheck disable=SC2046
-        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION $oerdef $jerdef -I. -o "$work/converter" \
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION $oerdef $jerdef -I. -o "$work/converter$exe" \
             $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
     ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: converter build failed" >&2; return 1; }
     (
         cd "$work/go"
-        export ASN1CGO_C_CONVERTER="$work/converter"
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")"
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
         go test -count=1 ./...
         # The same under AddressSanitizer (default ASAN_OPTIONS): out-of-bounds
@@ -614,7 +617,8 @@ EOT
     gen perm "$work/rev1.asn" -D c -Fgo=gen >"$work/perm.log" 2>&1 || { cat "$work/perm.log" >&2; return 1; }
     chmod 750 "$work/perm/gen"
     gen perm "$work/rev2.asn" -D c -Fgo=gen >"$work/perm.log" 2>&1 || { cat "$work/perm.log" >&2; return 1; }
-    if [ "$(stat -c %a "$work/perm/gen")" != 750 ]; then
+    # POSIX directory modes mean nothing on Windows: not checked there.
+    if [ "$goos" != windows ] && [ "$(stat -c %a "$work/perm/gen")" != 750 ]; then
         echo "run-e2e: regenerated Go tree mode $(stat -c %a "$work/perm/gen"), want 750" >&2
         return 1
     fi

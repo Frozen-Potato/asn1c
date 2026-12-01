@@ -47,8 +47,37 @@ defaults:
     shell: bash
 
 jobs:
+  # Which jobs a change needs (.github/ci/scope.sh). Only two things are
+  # skipped, and only when EVERY changed file is covered; anything else, and
+  # any doubt (no usable base commit, workflow_dispatch), runs everything:
+  #  - all files under libasn1compiler_go/tests/: the C jobs and the Windows C
+  #    job are skipped. Only that directory is safe: the .c files of
+  #    libasn1compiler_go/ and libasn1compiler_go/rt/go/rt/ compile into
+  #    asn1c, so a change to the Go backend must run the C and Windows jobs.
+  #  - all files under the top-level tests/: the Go jobs are skipped. The Go
+  #    tests use the whole of asn1c and skeletons/, but the Go scripts never
+  #    read tests/.
+  changes:
+    name: Select jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      c: ${{ steps.scope.outputs.c }}
+      go: ${{ steps.scope.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Select jobs
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'push' && github.event.before || '') }}
+        run: sh .github/ci/scope.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+
   c:
     name: C build and make check (${{ matrix.cc }}, ${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.c == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -115,6 +144,8 @@ jobs:
 
   go:
     name: Go backend tests (Go ${{ matrix.go }}, ${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -201,9 +232,11 @@ jobs:
   # tests-c-compiler, tests-asn1c-smoke); long is 32 bits there (LLP64), so
   # the tests with constants outside the 32-bit range, check-long-guard.sh
   # first of all, are the proof that the generated C does not depend on it.
-  # Building the generated Go code on Windows is not supported.
+  # The Go backend on Windows is built and tested by the windows-go job.
   windows:
     name: Windows build and compiler tests (MSYS2 ${{ matrix.msystem }})
+    needs: changes
+    if: needs.changes.outputs.c == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -290,3 +323,73 @@ jobs:
           find . -name test-suite.log | while read -r f; do
             echo "::group::$f"; cat "$f"; echo "::endgroup::"
           done
+
+  # The Go backend on Windows: a native Go toolchain with cgo and the UCRT64
+  # gcc of MSYS2, the Go test scripts run from the MSYS2 bash. Windows is
+  # LLP64 (long is 32 bits); the backend does not depend on the width of long.
+  # go test -asan is Linux-only and is skipped by run-e2e.sh there.
+  windows-go:
+    name: Go backend tests on Windows (Go stable, MSYS2 UCRT64)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      CC: gcc
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      # path-type inherit: the MSYS2 shell sees go.exe from setup-go (the
+      # UCRT64 directories stay first, so gcc is the UCRT64 one).
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          update: false
+          install: >-
+            make autoconf automake libtool bison flex diffutils
+          pacboy: >-
+            gcc:p python:p
+      - name: Toolchain
+        run: |
+          command -v go gcc python3
+          go version
+          go env GOOS GOARCH CGO_ENABLED CC
+          gcc --version | head -1
+      - name: Build asn1c
+        id: build
+        run: |
+          autoreconf -fi
+          ./configure
+          make -j"$(nproc)"
+      # Each script exits 0 on pass and 77 when skipped; here a skip is a
+      # failure. Once asn1c is built, every script runs even after an
+      # earlier one failed.
+      - name: run-e2e
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        working-directory: libasn1compiler_go/tests
+        run: sh ./run-e2e.sh
+      - name: run-feature-matrix
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        working-directory: libasn1compiler_go/tests
+        run: sh ./run-feature-matrix.sh
+      - name: run-rt-skeleton-sync
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        working-directory: libasn1compiler_go/tests
+        run: sh ./run-rt-skeleton-sync.sh
+      - name: run-c-invariance
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        working-directory: libasn1compiler_go/tests
+        run: sh ./run-c-invariance.sh
+      - name: run-rt-fetch
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        working-directory: libasn1compiler_go/tests
+        run: sh ./run-rt-fetch.sh
