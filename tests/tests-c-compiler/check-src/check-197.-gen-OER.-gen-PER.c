@@ -277,7 +277,11 @@ main() {
 	/* Random fill covers the whole unsigned range and stays within it. */
 	{
 		int big = 0, k;
+#ifdef _WIN32
+		srand(197);
+#else
 		srandom(197);
+#endif
 		for(k = 0; k < 20000; k++) {
 			INTEGER_t *rv = 0;
 			uint64_t u = 0;
