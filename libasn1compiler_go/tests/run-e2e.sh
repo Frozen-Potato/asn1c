@@ -812,47 +812,6 @@ run_stdlib_collision() {
     [ -f "$work/mymod/go.mod" ] || { echo "run-e2e: -Fgo=mymod wrote no go.mod" >&2; return 1; }
 }
 
-# Diagnostics for a failing run_outdir_unusable row (stderr only).
-outdir_unusable_diag() {
-    echo "==== run-e2e diag: unusable -Fgo target ====" >&2
-    echo "uname -s: $(uname -s)" >&2
-    echo "arg: -Fgo=$work/$1" >&2
-    cyg=0
-    command -v cygpath >/dev/null 2>&1 && cyg=1
-    for variant in plain noconv native; do
-        farg="-Fgo=$work/$1"
-        case $variant in
-        native) [ "$cyg" = 1 ] || continue; farg="-Fgo=$(cygpath -m "$work/$1")" ;;
-        esac
-        mkdir -p "$work/diag-c"
-        vrc=0
-        (
-            cd "$here/e2e"
-            [ "$variant" = noconv ] && export MSYS2_ARG_CONV_EXCL='*'
-            ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test "$tmp/bin/asn1c" \
-                -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
-                -findirect-choice -fno-include-deps -gen-PER -pdu=auto \
-                -D "$work/diag-c" "$farg" ex.asn
-        ) >"$work/diag.log" 2>&1 || vrc=$?
-        echo "-- variant $variant ($farg): rc $vrc" >&2
-        head -n 5 "$work/diag.log" >&2
-    done
-    echo "-- ls -la work" >&2; ls -la "$work" >&2
-    echo "-- ls -la work/afile" >&2; ls -la "$work/afile" >&2
-    echo "-- find work" >&2; find "$work" -maxdepth 3 >&2
-    roots="$work $here/e2e /tmp"
-    if [ "$cyg" = 1 ]; then
-        echo "-- cygpath -m: $(cygpath -m "$work/$1")" >&2
-        dr=$(cygpath -u 'D:/' 2>/dev/null) && [ -d "${dr}tmp" ] && roots="$roots ${dr}tmp"
-        [ -d /d/tmp ] && roots="$roots /d/tmp"
-    fi
-    echo "-- go dirs with go.mod under: $roots" >&2
-    for r in $roots; do
-        find "$r" -maxdepth 6 -name go.mod 2>/dev/null | sed 's/^/   /' >&2
-    done
-    echo "==== end diag ====" >&2
-}
-
 # A -Fgo target that cannot be staged (a regular file, or a path through a
 # regular file) is rejected by the pre-flight: exit 70, -D untouched.
 run_outdir_unusable() {
@@ -863,6 +822,9 @@ run_outdir_unusable() {
     touch -d '2001-01-01 00:00:00' "$work/c/keep.c"
     m0=$(stat -c %Y "$work/c/keep.c")
     printf 'file\n' >"$work/afile"
+    # MSYS2 cannot convert a path running through a regular file and passes it
+    # on unchanged, so convert the existing directory and append the target.
+    wnat=$(nat "$work")
     while IFS='|' read -r target want; do
         rc=0
         (
@@ -870,13 +832,12 @@ run_outdir_unusable() {
             ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test "$tmp/bin/asn1c" \
                 -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
                 -findirect-choice -fno-include-deps -gen-PER -pdu=auto \
-                -D "$work/c" -Fgo="$work/$target" ex.asn
+                -D "$work/c" -Fgo="$wnat/$target" ex.asn
         ) >"$work/asn1c.log" 2>&1 || rc=$?
         if [ "$rc" != 70 ] || ! grep -qF "$want" "$work/asn1c.log" \
            || ! grep -qF 'no C output was written' "$work/asn1c.log"; then
             cat "$work/asn1c.log" >&2
             echo "run-e2e: -Fgo=$target (rc $rc) lacks: $want" >&2
-            outdir_unusable_diag "$target"
             return 1
         fi
         if [ "$(ls -A "$work/c" | tr '\n' ' ')" != "keep.c " ] \
