@@ -40,7 +40,14 @@ esac
 tmp=$(mktemp -d)
 cleanup() { rm -rf "${tmp:?}"; }
 trap cleanup EXIT
-mkdir "$tmp/bin" && { ln -s "$asn1c" "$tmp/bin/asn1c" 2>/dev/null || cp "$asn1c" "$tmp/bin/asn1c"; }
+# On Windows (libtool) asn1c is a wrapper that finds .libs/ next to itself, so
+# neither a link nor a copy works there: a shell script that runs it in place.
+mkdir "$tmp/bin" && {
+    ln -s "$asn1c" "$tmp/bin/asn1c" 2>/dev/null || {
+        printf '#!/bin/sh\nexec "%s" "$@"\n' "$asn1c" >"$tmp/bin/asn1c" &&
+            chmod +x "$tmp/bin/asn1c"
+    }
+}
 trap 'exit 130' INT
 trap 'exit 143' TERM
 

@@ -302,6 +302,31 @@ asn1c_txn_commit(void) {
 /*
  * Output-directory helpers (see asn1c_compat.h).
  */
+#ifdef	_WIN32
+static HANDLE outdir_lock_handle = INVALID_HANDLE_VALUE;
+static char *outdir_lock_path;
+
+/*
+ * At exit: drop the lock, then remove the lock file so that -Fgo leaves
+ * nothing but the C output in -D. The file is deleted after its handle is
+ * closed (an open file cannot be deleted here); if another run has it open
+ * (waiting for or holding the lock) the deletion fails and that run, which
+ * reaches this function too, removes the file.
+ */
+static void
+outdir_lock_release(void) {
+	if(outdir_lock_handle != INVALID_HANDLE_VALUE) {
+		CloseHandle(outdir_lock_handle);
+		outdir_lock_handle = INVALID_HANDLE_VALUE;
+	}
+	if(outdir_lock_path) {
+		(void)DeleteFileA(outdir_lock_path);
+		free(outdir_lock_path);
+		outdir_lock_path = NULL;
+	}
+}
+#endif
+
 int
 asn1c_outdir_lock(const char *destdir) {
 #ifdef	_WIN32
@@ -313,7 +338,8 @@ asn1c_outdir_lock(const char *destdir) {
 	 * to any local user) it excludes runs of other users, services and
 	 * scheduled tasks, and it does not depend on how the path is spelled.
 	 * The lock is dropped when the process ends, even if killed. The file
-	 * is left in place (empty; the existence of the file means nothing).
+	 * is removed at a normal exit (outdir_lock_release); after a kill it is
+	 * left behind (empty; the existence of the file means nothing).
 	 */
 	const char *dir = destdir && *destdir ? destdir : ".";
 	size_t n = strlen(dir);
@@ -359,7 +385,9 @@ asn1c_outdir_lock(const char *destdir) {
 		free(lk);
 		return -1;
 	}
-	free(lk);
+	outdir_lock_handle = h;
+	outdir_lock_path = lk;
+	atexit(outdir_lock_release);
 	return 0;	/* the handle stays open: the lock lasts until exit */
 #else
 	/* flock(2) on the directory itself: no lock file in -D. */

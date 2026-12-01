@@ -27,7 +27,7 @@ trap 'exit 143' TERM
 normalise() {
     case $1 in
     */Makefile.am.asn1convert|*/converter-example.mk)
-        sed -e '/asn1c /s/ -Fgo=[^ `]*//' "$1" ;;
+        sed -e '/asn1c\(\.exe\)\{0,1\} /s/ -Fgo=[^ `]*//' "$1" ;;
     *.c|*.h)
         sed -e "/^ \\* "'	`asn1c /s/ -Fgo=[^ `]*//' "$1" ;;
     *)
