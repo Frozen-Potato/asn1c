@@ -513,6 +513,8 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
          * constructors omit the field). */
         {
             int64_t row_id = -1, row_crit = -1;
+            int row_id_set = 0;    /* row_id was read (-1 is a valid id) */
+            int row_id_range = 0;  /* an id outside the int64 range */
             const char *row_id_member = "id";
             char *id_gov = NULL;   /* Go name of the id column's declared type */
             char *crit_gov = NULL; /* ... of &criticality; NULL = no column */
@@ -572,13 +574,25 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                        ? cv->value : NULL;
                 if(strcmp(fid, "&procedureCode") == 0) {
                     row_id_member = "procedureCode";
-                    if(v) row_id = (int64_t)v->value.v_integer;
+                    if(v) {
+                        if(v->value.v_integer < INT64_MIN
+                           || v->value.v_integer > INT64_MAX)
+                            row_id_range = 1;
+                        row_id = (int64_t)v->value.v_integer;
+                        row_id_set = 1;
+                    }
                     free(id_gov);
                     id_gov = column_governing_go(ctx, ocell->field);
                     id_literal = cell_id_is_literal(cv)
                                  || column_is_inline(ocell->field);
                 } else if(strcmp(fid, "&id") == 0) {
-                    if(v) row_id = (int64_t)v->value.v_integer;
+                    if(v) {
+                        if(v->value.v_integer < INT64_MIN
+                           || v->value.v_integer > INT64_MAX)
+                            row_id_range = 1;
+                        row_id = (int64_t)v->value.v_integer;
+                        row_id_set = 1;
+                    }
                     free(id_gov);
                     id_gov = column_governing_go(ctx, ocell->field);
                     id_literal = cell_id_is_literal(cv)
@@ -635,7 +649,16 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
              * cell DID resolve) — either way the ctor layer cannot be told
              * what to emit; fail the run naming the class, never skip the
              * row and never misemit. */
-            if(unknown_col || row_id == -1) {
+            if(row_id_range) {
+                fprintf(stderr,
+                        "asn1cgo: IOC dispatch row of %s (module %s) has an "
+                        "identifier outside the signed 64-bit range, which "
+                        "the Go backend does not support — refusing to emit "
+                        "its layer\n",
+                        x_go, ctx->module ? ctx->module : "?");
+                ctx->bag->failed = 1;
+            }
+            if(unknown_col || !row_id_set) {
                 fprintf(stderr,
                         "asn1cgo: IOC dispatch row of %s (module %s) has an "
                         "unrecognized object-class shape%s — refusing to "
@@ -1166,12 +1189,14 @@ column_is_inline(asn1p_expr_t *field) {
  * expr's Identifier ("1" for {ID 1}), while a value-assignment reference
  * chases to the assignment node whose Identifier is the assignment's own
  * (id-RequestID — a legal ASN.1 identifier always starts with a
- * lowercase letter, never a digit, so a digits-only Identifier is
- * unambiguous). */
+ * lowercase letter, never a digit or a minus sign, so a digits-only
+ * Identifier, with an optional leading minus sign, is unambiguous). */
 static int
 cell_id_is_literal(asn1p_expr_t *cv) {
     if(!cv || !cv->Identifier || !cv->Identifier[0]) return 0;
-    for(const char *p = cv->Identifier; *p; p++)
+    const char *p = cv->Identifier;
+    if(*p == '-' && p[1]) p++;      /* a negative literal: -5 */
+    for(; *p; p++)
         if(*p < '0' || *p > '9') return 0;
     return 1;
 }

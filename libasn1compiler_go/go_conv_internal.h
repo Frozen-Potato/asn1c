@@ -117,6 +117,9 @@ int go_conv_cid_eq(const char *a, const char *b);
 /* Is node cid a recorded wide-INTEGER leaf (the native-width INTEGER Flat rule)? */
 int go_conv_is_wide(const char *cid);
 int go_conv_wide_unsigned(void *t);
+/* How the tree holds an IOC spec node's id column: 0 native, 1 INTEGER_t read
+ * signed, 2 INTEGER_t read unsigned. */
+int go_conv_ioc_id_wide(void *spec, const char *id_member);
 /* The value-union slot of an IOC spec node's alt when it is a PRIM (a
  * built-in type written directly in the object, `TYPE BOOLEAN`); NULL for a
  * named-type alt (converted through its own <T>_to_tree / _from_tree).

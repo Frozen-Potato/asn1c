@@ -466,9 +466,17 @@ go_ctor_emit(const char *go_outdir) {
         char *r2i = NULL;
         {
             if(row->id_literal) {
-                size_t n = 24;
+                size_t n = 32;
                 r2i = malloc(n);
-                if(r2i) snprintf(r2i, n, "Id%" PRId64 "", row->id);
+                /* a negative id is spelled IdNeg<magnitude> (a Go
+                 * identifier has no minus sign) */
+                if(r2i) {
+                    if(row->id < 0)
+                        snprintf(r2i, n, "IdNeg%" PRIu64 "",
+                                 (uint64_t)(-(row->id + 1)) + 1u);
+                    else
+                        snprintf(r2i, n, "Id%" PRId64 "", row->id);
+                }
             } else {
                 /* the const name is <Gov> + GoName(I); strip the governing
                  * head — no re-derivation, the length IS the gov's. */

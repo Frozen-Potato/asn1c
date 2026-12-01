@@ -1,0 +1,30 @@
+IocWide DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Information object classes whose identifier field is held in a 64-bit
+-- (or wider) integer: row ids above the 32-bit range, and negative ones.
+-- Generated in the same run as the other e2e specs (tests/run-e2e.sh).
+
+    BigId ::= INTEGER (0..5000000000)
+    SgnId ::= INTEGER (-5000000000..5000000000)
+    WC1 ::= CLASS { &id BigId UNIQUE, &Val } WITH SYNTAX { ID &id TYPE &Val }
+    WC2 ::= CLASS { &id SgnId UNIQUE, &Val } WITH SYNTAX { ID &id TYPE &Val }
+    Va ::= SEQUENCE { a INTEGER (0..255) }
+    Vb ::= SEQUENCE { b INTEGER (0..255) }
+    Vc ::= SEQUENCE { c INTEGER (0..255) }
+    Vd ::= SEQUENCE { d INTEGER (0..255) }
+    Ve ::= SEQUENCE { e INTEGER (0..255) }
+    Vf ::= SEQUENCE { f INTEGER (0..255) }
+    Vg ::= SEQUENCE { g INTEGER (0..255) }
+    WSet1 WC1 ::= {
+        { ID 127 TYPE Va } | { ID 128 TYPE Vb } | { ID 32767 TYPE Vc } |
+        { ID 32768 TYPE Vd } | { ID 65536 TYPE Ve } |
+        { ID 4294967296 TYPE Vf } | { ID 5000000000 TYPE Vg }, ... }
+    WSet2 WC2 ::= {
+        { ID -5000000000 TYPE Va } | { ID -32769 TYPE Vb } |
+        { ID -129 TYPE Vc } | { ID -128 TYPE Vd } | { ID -1 TYPE Ve } |
+        { ID 0 TYPE Vf } | { ID 4294967296 TYPE Vg }, ... }
+    WM1 ::= SEQUENCE { id WC1.&id ({WSet1}), value WC1.&Val ({WSet1}{@id}) }
+    WM2 ::= SEQUENCE { id WC2.&id ({WSet2}), value WC2.&Val ({WSet2}{@id}) }
+
+END

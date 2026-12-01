@@ -1305,6 +1305,48 @@ go_conv_ioc_alt_base(void *spec, const char *alt_token) {
     return NULL;
 }
 
+/*
+ * How the tree holds the id column of an IOC spec node: 0 native (a long),
+ * 1 an INTEGER_t read as a signed value, 2 an INTEGER_t read as an unsigned
+ * one (the range of the id type is beyond the native long).
+ */
+int
+go_conv_ioc_id_wide(void *spec, const char *id_member) {
+    for(int i = 0; i < go_flat_ir_members(spec); i++) {
+        void *m = go_flat_ir_member(spec, i);
+        if(strcmp(go_flat_ir_member_token(m), id_member) != 0) continue;
+        if(go_flat_ir_member_is_prim(m)) {
+            const char *prim = go_flat_ir_member_prim(m);
+            if(go_flat_ir_member_wide(m) && prim
+               && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0))
+                return strcmp(prim, "uint64_t") == 0 ? 2 : 1;
+            return 0;
+        }
+        if(go_flat_ir_member_is_ref(m)) {
+            const char *ref = go_flat_ir_member_ref(m);
+            void *r = ref ? ir_resolve_ix(ref) : NULL;
+            if(r && go_conv_is_wide(go_flat_ir_cid(r)))
+                return go_conv_wide_unsigned(r) ? 2 : 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+/* The statement storing the id into the tree when the tree holds it in an
+ * INTEGER_t: the INTEGER2 verb of the id's signedness. */
+static char *
+ioc_id_store(int wide, const char *id_member, const char *expr,
+             const char *label) {
+    if(wide == 2)
+        return go_cfmt("        if (asn_umax2INTEGER(&out->%s, (uintmax_t)%s) != 0)\n"
+                       "            return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", \"asn_umax2INTEGER failed\");\n",
+                       id_member, expr, label, id_member);
+    return go_cfmt("        if (asn_imax2INTEGER(&out->%s, (intmax_t)%s) != 0)\n"
+                   "            return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", \"asn_imax2INTEGER failed\");\n",
+                   id_member, expr, label, id_member);
+}
+
 static char *
 ioc_node_to_body(void *t) {
     const char *cid = go_flat_ir_cid(t);
@@ -1331,6 +1373,7 @@ ioc_node_to_body(void *t) {
                 break;
             }
     const char *id_member = rows[0]->id_member;
+    int id_wide = go_conv_ioc_id_wide(t, id_member);
     int has_crit = (rows[0]->crit_gov != NULL);   /* a class without a
                                                    * &criticality column has
                                                    * no criticality member
@@ -1394,7 +1437,8 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("        if ((int64_t)in->%s != want_id)\n", id_member); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", \"Flat=%%lld derived(from present)=%%lld\", (long long)in->%s, (long long)want_id);\n",
                        label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        out->%s = (asn_int_t)want_id;\n", id_member); s = go_ca(s, _cf); free(_cf); }
+        if(id_wide) { char *_cf = ioc_id_store(id_wide, id_member, "want_id", label); s = go_ca(s, _cf); free(_cf); }
+        else { char *_cf = go_cfmt("        out->%s = (asn_int_t)want_id;\n", id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
         { char *_cf = go_cfmt("        out->criticality = (asn_int_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        out->value.present = (%s_PR)in->value.present;\n", prbase); s = go_ca(s, _cf); free(_cf); }
@@ -1474,7 +1518,8 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)in->%s);\n",
                        label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        out->%s = (asn_int_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
+        if(id_wide) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_store(id_wide, id_member, ex_, label); s = go_ca(s, _cf); free(_cf); free(ex_); }
+        else { char *_cf = go_cfmt("        out->%s = (asn_int_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
         { char *_cf = go_cfmt("        out->criticality = (asn_int_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (in->value.present == 0)\n"); s = go_ca(s, _cf); free(_cf); }

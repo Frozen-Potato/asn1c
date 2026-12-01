@@ -11,5 +11,6 @@ dist_check_SCRIPTS += check-int-wide-bounds.sh
 dist_check_SCRIPTS += check-int-ext-check.sh
 dist_check_SCRIPTS += check-int-literals-portable.sh
 dist_check_SCRIPTS += check-killed-run.sh
+dist_check_SCRIPTS += check-ioc-wide-id.sh
 
 EXTRA_DIST = README $(srcdir)/*asn1*

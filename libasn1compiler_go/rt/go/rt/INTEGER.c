@@ -1852,30 +1852,12 @@ INTEGER_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     (void)td;
 
     if(a && b) {
-        if(a->size && b->size) {
-            int sign_a = (a->buf[0] & 0x80) ? -1 : 1;
-            int sign_b = (b->buf[0] & 0x80) ? -1 : 1;
-
-            if(sign_a < sign_b) return -1;
-            if(sign_a > sign_b) return 1;
-
-            /* The shortest integer wins, unless comparing negatives */
-            if(a->size < b->size) {
-                return -1 * sign_a;
-            } else if(a->size > b->size) {
-                return 1 * sign_b;
-            }
-
-            return sign_a * memcmp(a->buf, b->buf, a->size);
-        } else if(a->size) {
-            int sign = (a->buf[0] & 0x80) ? -1 : 1;
-            return (1) * sign;
-        } else if(b->size) {
-            int sign = (a->buf[0] & 0x80) ? -1 : 1;
-            return (-1) * sign;
-        } else {
-            return 0;
-        }
+        /*
+         * Compare the values, not the octets: a PER or OER decode may leave
+         * redundant leading octets (a fixed-width field), where a literal in
+         * a generated table is minimal; the sign decides on differing signs.
+         */
+        return asn_INTEGER_cmp_bound(a, b->buf, b->size);
     } else if(!a && !b) {
         return 0;
     } else if(!a) {

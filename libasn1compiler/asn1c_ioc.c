@@ -176,20 +176,31 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                 OUT("%s", asn1p_c_literal(expr_value->value->value.v_integer));
                 break;
             } else {
+                /*
+                 * The content octets of a DER INTEGER: minimal two's
+                 * complement, big-endian. INTEGER_compare() compares the
+                 * octets, so this is the form the run time matches against.
+                 */
                 asn1c_integer_t v = expr_value->value->value.v_integer;
-                if(v >= 0) {
-                    if(v <= 127) {
-                        OUT("\"\\x%02x\", 1", (int)v);
+                unsigned char oct[24];
+                size_t n = 0;
+                for(;;) {
+                    int low = (int)(v & 0xff);
+                    oct[n++] = (unsigned char)low;
+                    v >>= 8;    /* arithmetic shift */
+                    if((v == 0 && low < 0x80) || (v == -1 && low >= 0x80))
                         break;
-                    } else if(v <= 32767) {
-                        OUT("\"\\x%02x\\x%02x\", 2", (int)(v >> 8), (int)(v & 0xff));
-                        break;
+                    if(n >= sizeof(oct)) {
+                        FATAL("Unsupported value %s range for type %s",
+                              asn1f_printable_value(expr_value->value),
+                              MKID(cell->value));
+                        return -1;
                     }
                 }
-                FATAL("Unsupported value %s range for type %s",
-                      asn1f_printable_value(expr_value->value),
-                      MKID(cell->value));
-                return -1;
+                OUT("(uint8_t *)\"");
+                for(size_t i = n; i > 0; i--) OUT("\\x%02x", (int)oct[i - 1]);
+                OUT("\", %zu", n);
+                break;
             }
         case ATV_UNPARSED:
             OUT("\"not supported\", 0 };\n");

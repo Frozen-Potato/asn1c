@@ -1,4 +1,17 @@
 0.9.29-go.27 (unreleased):
+    * Information object classes: an identifier field whose type is held in
+      an INTEGER_t (INTEGER (0..5000000000), with or without -fwide-types)
+      accepts any identifier of the type: asn1c stopped with "Unsupported
+      value <n> range" above 32767. The row values are written as minimal
+      two's complement octets (negative ones too), INTEGER_compare() (and so
+      ENUMERATED) compares values instead of octets and orders negative
+      values correctly, and the generated table values are cast to uint8_t *
+      (-Wpointer-sign). asn1c -Fgo handles such identifiers (INTEGER_t is
+      converted with the INTEGER2imax/imax2INTEGER verbs), accepts the
+      identifier -1 and names the constructor of a negative identifier
+      New<Type>IdNeg<n>; an identifier outside the signed 64-bit range is
+      refused (exit 70). The C text of the table values of an INTEGER_t
+      identifier changes (the cast).
     * Value checks: the generated asn_check_constraints() of an INTEGER with
       an extensible value constraint (INTEGER (0..10, ...), also with
       extension additions) now accepts every value. It tested only the
