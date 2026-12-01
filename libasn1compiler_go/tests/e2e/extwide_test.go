@@ -327,3 +327,56 @@ func TestExtWideNamedSigned(t *testing.T) {
 		}
 	}
 }
+
+// AC5: an extensible INTEGER constraint (0..10, ...) lets a value outside the
+// root through the C constraint check, which Decode and DecodeUPER run: X.691
+// encodes such a value as an extension value. A non-extensible INTEGER (0..10)
+// still refuses it.
+func TestExtWideExtensibleInteger(t *testing.T) {
+	i64 := func(v int64) *int64 { return &v }
+	vals := []int64{0, 10, 11, 100, -1000, 70000}
+	for _, v := range vals {
+		in := &ew.ExtInt{A: v, B: i64(v), C: v, D: 7}
+		// C is (-5..5, ..., 20..30): the root is -5..5
+		a, err := in.Encode()
+		if err != nil {
+			t.Fatalf("APER encode of %d: %v", v, err)
+		}
+		out, err := ew.DecodeExtInt(a)
+		if err != nil {
+			t.Fatalf("APER decode of %d: %v", v, err)
+		}
+		if out.A != v || out.B == nil || *out.B != v || out.C != v || out.D != 7 {
+			t.Errorf("APER round trip of %d: got %+v", v, out)
+		}
+		u, err := in.EncodeUPER()
+		if err != nil {
+			t.Fatalf("UPER encode of %d: %v", v, err)
+		}
+		out, err = ew.DecodeUPERExtInt(u)
+		if err != nil {
+			t.Fatalf("UPER decode of %d: %v", v, err)
+		}
+		if out.A != v || out.B == nil || *out.B != v || out.C != v || out.D != 7 {
+			t.Errorf("UPER round trip of %d: got %+v", v, out)
+		}
+	}
+	l := ew.ExtIntList{3, 100, -7}
+	a, err := l.Encode()
+	if err != nil {
+		t.Fatalf("list encode: %v", err)
+	}
+	if lo, err := ew.DecodeExtIntList(a); err != nil || len(*lo) != 3 || (*lo)[1] != 100 {
+		t.Errorf("list round trip: %v %v", lo, err)
+	}
+	// the non-extensible member keeps refusing a value outside 0..10
+	for _, v := range []int64{11, 100, -1} {
+		bad := &ew.ExtInt{A: 1, C: 0, D: v}
+		if _, err := bad.Encode(); err == nil {
+			t.Errorf("APER encode accepted D=%d", v)
+		}
+		if _, err := bad.EncodeUPER(); err == nil {
+			t.Errorf("UPER encode accepted D=%d", v)
+		}
+	}
+}

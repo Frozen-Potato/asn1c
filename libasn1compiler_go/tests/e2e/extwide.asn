@@ -104,4 +104,16 @@ BEGIN
 		b	BOOLEAN
 	}
 
+	-- AC5: an extensible INTEGER constraint: a value outside the root
+	-- (X.691 encodes it as an extension value) passes the constraint check,
+	-- a non-extensible one still rejects it.
+	ExtInt ::= SEQUENCE {
+		a	INTEGER (0..10, ...),
+		b	INTEGER (0..10, ...) OPTIONAL,
+		c	INTEGER (-5..5, ..., 20..30),
+		d	INTEGER (0..10)
+	}
+
+	ExtIntList ::= SEQUENCE (SIZE(1..3)) OF INTEGER (0..10, ...)
+
 END

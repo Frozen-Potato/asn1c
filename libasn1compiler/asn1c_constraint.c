@@ -84,6 +84,15 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			r_value = 0;
 		}
 	}
+	/*
+	 * X.680 49.4: an extensible constraint allows values outside the root
+	 * (X.691 encodes them as extension values), so the check of an
+	 * extensible INTEGER value constraint has nothing to test.
+	 */
+	if(r_value && etype == ASN_BASIC_INTEGER && r_value->extensible) {
+		asn1constraint_range_free(r_value);
+		r_value = 0;
+	}
 	if(r_size) {
 		if(r_size->incompatible
 		|| r_size->empty_constraint

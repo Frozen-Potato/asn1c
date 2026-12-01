@@ -8,6 +8,7 @@ TESTS = $(dist_check_SCRIPTS)
 CLEANFILES = .check-parsing.*.tmp
 dist_check_SCRIPTS += check-int64-literals.sh
 dist_check_SCRIPTS += check-int-wide-bounds.sh
+dist_check_SCRIPTS += check-int-ext-check.sh
 dist_check_SCRIPTS += check-int-literals-portable.sh
 dist_check_SCRIPTS += check-killed-run.sh
 

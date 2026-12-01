@@ -247,7 +247,6 @@ per_type_encoder_f Int4_encode_aper;
 int
 Int4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -256,17 +255,12 @@ Int4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	value = *(const asn_int_t *)sptr;
 	
-	if((value >= 1 && value <= 10)) {
-		/* Constraint check succeeded */
-		return 0;
-	} else {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: constraint failed (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	if(1 /* No applicable constraints whatsoever */) {
+		/* Nothing is here. See below */
 	}
+	
+	return asn_DEF_Int3.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*
@@ -416,7 +410,6 @@ per_type_encoder_f ExtensibleExtensions_encode_aper;
 int
 ExtensibleExtensions_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -425,17 +418,12 @@ ExtensibleExtensions_constraint(const asn_TYPE_descriptor_t *td, const void *spt
 		return -1;
 	}
 	
-	value = *(const asn_int_t *)sptr;
 	
-	if((value >= 1 && value <= 255)) {
-		/* Constraint check succeeded */
-		return 0;
-	} else {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: constraint failed (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	if(1 /* No applicable constraints whatsoever */) {
+		/* Nothing is here. See below */
 	}
+	
+	return asn_DEF_NativeInteger.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*

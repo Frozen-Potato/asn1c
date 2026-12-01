@@ -224,7 +224,6 @@ int
 Int4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const Int3_t *st = (const Int3_t *)sptr;
-	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -233,22 +232,13 @@ Int4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if(asn_INTEGER2int64(st, &value)) {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: value too large (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	
+	if(1 /* No applicable constraints whatsoever */) {
+		(void)st; /* Unused variable */
+		/* Nothing is here. See below */
 	}
 	
-	if((value >= 1 && value <= 10)) {
-		/* Constraint check succeeded */
-		return 0;
-	} else {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: constraint failed (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
-	}
+	return asn_DEF_Int3.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*
@@ -380,7 +370,6 @@ int
 ExtensibleExtensions_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -389,22 +378,13 @@ ExtensibleExtensions_constraint(const asn_TYPE_descriptor_t *td, const void *spt
 		return -1;
 	}
 	
-	if(asn_INTEGER2int64(st, &value)) {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: value too large (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	
+	if(1 /* No applicable constraints whatsoever */) {
+		(void)st; /* Unused variable */
+		/* Nothing is here. See below */
 	}
 	
-	if((value >= 1 && value <= 255)) {
-		/* Constraint check succeeded */
-		return 0;
-	} else {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: constraint failed (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
-	}
+	return asn_DEF_INTEGER.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*

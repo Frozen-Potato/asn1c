@@ -1,4 +1,11 @@
 0.9.29-go.27 (unreleased):
+    * Value checks: the generated asn_check_constraints() of an INTEGER with
+      an extensible value constraint (INTEGER (0..10, ...), also with
+      extension additions) now accepts every value. It tested only the
+      root, so 100, which PER encodes as an extension value, failed the
+      check, and so did the Go Decode and DecodeUPER of such input
+      ("constraint failed"). Constraints that are not extensible produce
+      the same C as before.
     * asn1c -Fgo: backup files (.<name>.asn1c-bak.<pid>.<n>) left in -D by a
       run that was killed are now restored by the next run (rename back the
       backup with the lowest <n>, delete the others, one notice per file)

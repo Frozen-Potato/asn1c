@@ -40,7 +40,7 @@ extern asn_TYPE_descriptor_t asn_DEF_T;
  * long is on LLP64 systems (Windows). They would be silently truncated.
  */
 #include <limits.h>
-#if LONG_MAX < 5000000000 || LONG_MIN > -4000000000
+#if LONG_MAX < 5000000000
 #error "unsigned33: value constraint (0..5000000000) needs a 64-bit long; this platform has a 32-bit long (Windows LLP64), which is not supported"
 #endif
 
@@ -125,7 +125,6 @@ memb_unsigned16stack_constraint_1(const asn_TYPE_descriptor_t *td, const void *s
 static int
 memb_unsigned16stack_ext_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -134,17 +133,12 @@ memb_unsigned16stack_ext_constraint_1(const asn_TYPE_descriptor_t *td, const voi
 		return -1;
 	}
 	
-	value = *(const asn_int_t *)sptr;
 	
-	if((value >= 0 && value <= 255)) {
-		/* Constraint check succeeded */
-		return 0;
-	} else {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: constraint failed (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	if(1 /* No applicable constraints whatsoever */) {
+		/* Nothing is here. See below */
 	}
+	
+	return td->encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 static int
@@ -275,7 +269,6 @@ memb_signed16stack_constraint_1(const asn_TYPE_descriptor_t *td, const void *spt
 static int
 memb_signed16stack_ext_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -284,17 +277,12 @@ memb_signed16stack_ext_constraint_1(const asn_TYPE_descriptor_t *td, const void 
 		return -1;
 	}
 	
-	value = *(const asn_int_t *)sptr;
 	
-	if((value >= -128 && value <= 127)) {
-		/* Constraint check succeeded */
-		return 0;
-	} else {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: constraint failed (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	if(1 /* No applicable constraints whatsoever */) {
+		/* Nothing is here. See below */
 	}
+	
+	return td->encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 static int
@@ -326,7 +314,6 @@ static int
 memb_signed33ext_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
-	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -335,22 +322,13 @@ memb_signed33ext_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if(asn_INTEGER2int64(st, &value)) {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: value too large (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	
+	if(1 /* No applicable constraints whatsoever */) {
+		(void)st; /* Unused variable */
+		/* Nothing is here. See below */
 	}
 	
-	if((value >= -4000000000 && value <= 4000000000)) {
-		/* Constraint check succeeded */
-		return 0;
-	} else {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: constraint failed (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
-	}
+	return td->encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 
