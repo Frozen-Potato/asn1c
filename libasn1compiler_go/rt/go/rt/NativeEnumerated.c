@@ -267,18 +267,20 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(inext) ct = 0;
 	}
 
-	/* Deal with APER padding */
-	if(ct && ct->upper_bound >= 255) {
-		int padding = 0;
-		padding = (8 - (pd->moved % 8)) % 8;
-		ASN_DEBUG("For NativeEnumerated %s,offset= %lu Padding bits = %d", td->name, (unsigned long)pd->moved, padding);
-		ASN_DEBUG("For NativeEnumerated %s, upper bound = %" ASN_PRIu_INT, td->name, ct->upper_bound);
-		if(padding > 0)
-			per_get_few_bits(pd, padding);
-	}
-
 	if(ct && ct->range_bits >= 0) {
-		value = per_get_few_bits(pd, ct->range_bits);
+		/*
+		 * X.691 11.5.7 / 10.5.7: up to 255 root items a bit field
+		 * with no alignment; 256 items one aligned octet; 257..65536
+		 * items two aligned octets.
+		 */
+		int nbits = ct->range_bits;
+		if(nbits > 8) nbits = 16;
+		if(ct->range_bits > 8
+		   || (ct->range_bits == 8 && ct->upper_bound >= 255)) {
+			if(aper_get_align(pd) < 0)
+				ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		}
+		value = per_get_few_bits(pd, nbits);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(value >= (specs->extension
 		             ? specs->extension - 1 : specs->map_count))
@@ -352,7 +354,15 @@ NativeEnumerated_encode_aper(const asn_TYPE_descriptor_t *td,
 	}
 
 	if(ct && ct->range_bits >= 0) {
-		if(per_put_few_bits(po, value, ct->range_bits))
+		/* X.691 11.5.7 / 10.5.7, same rule as in the decoder */
+		int nbits = ct->range_bits;
+		if(nbits > 8) nbits = 16;
+		if(ct->range_bits > 8
+		   || (ct->range_bits == 8 && ct->upper_bound >= 255)) {
+			if(aper_put_align(po) < 0)
+				ASN__ENCODE_FAILED;
+		}
+		if(per_put_few_bits(po, value, nbits))
 			ASN__ENCODE_FAILED;
 		ASN__ENCODED_OK(er);
 	}

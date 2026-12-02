@@ -1,0 +1,13 @@
+## pdu WgEnum300
+## aper 2 bytes
+012b
+## per 2 bytes
+9580
+## der 4 bytes
+0a02012b
+## oer 3 bytes
+82012b
+## xer
+<WgEnum300><m299/></WgEnum300>
+## jer
+"m299"\ no newline at end

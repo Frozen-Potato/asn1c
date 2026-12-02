@@ -1,0 +1,21 @@
+## pdu WgEnAlign
+## aper 4 bytes
+80010001
+## per 3 bytes
+c00040
+## der 12 bytes
+300a8001ff81020100820101
+## oer 5 bytes
+ff82010001
+## xer
+<WgEnAlign>
+    <flag><true/></flag>
+    <e><m256/></e>
+    <f><m1/></f>
+</WgEnAlign>
+## jer
+{
+    "flag": true,
+    "e": "m256",
+    "f": "m1"
+}\ no newline at end

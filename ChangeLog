@@ -1,4 +1,14 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: APER of an ENUMERATED with 256 or more root items was not X.691
+      aligned PER. The root index is now written like a constrained whole
+      number (X.691 10.5.7): up to 255 items a bit field with no alignment,
+      256 items one octet-aligned octet, 257 to 65536 items two octet-aligned
+      octets. NativeEnumerated_encode_aper() used to write the minimal bit
+      field without aligning, and NativeEnumerated_decode_aper() aligned and
+      then read a bit field, so a SEQUENCE member did not read back. APER
+      output for such ENUMERATED types changes (it was not X.691 before), so
+      a peer that worked around the old bytes sees a difference. UPER is
+      unchanged. The Go runtime copy is updated too.
     * Fixed: the XER encoder printed an INTEGER_t whose value does not fit
       intmax_t (INTEGER (0..18446744073709551615) above 9223372036854775807,
       or any longer value) in the xx:yy:zz hex form. X.693 requires decimal
