@@ -1,0 +1,26 @@
+-- OK: Everything is fine
+-- A SEQUENCE OF / SET OF with a SIZE constraint refuses, in PER, a count of
+-- elements above the upper bound at decode, and the constraint check reports
+-- a count outside the SIZE (see check-203.-gen-PER.c).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .203
+
+ModuleSeqOfSize
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 203 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Q ::= SEQUENCE (SIZE(1..3)) OF BOOLEAN
+
+	T ::= SET (SIZE(1..3)) OF BOOLEAN
+
+	X ::= SEQUENCE (SIZE(1..3, ...)) OF BOOLEAN
+
+	L ::= SEQUENCE (SIZE(2..MAX)) OF BOOLEAN
+
+	F ::= SEQUENCE (SIZE(2)) OF BOOLEAN
+
+END

@@ -146,11 +146,11 @@ func TestDecodeDiagUnaffected(t *testing.T) {
 	}
 }
 
-// The SIZE upper bound is not checked while decoding, so ReasonLength is
-// rare (it fires for a SEQUENCE OF NULL with more than 200 elements). A
-// string whose length is above the bound decodes, and the check made after
-// the decode reports it as ErrConstraint, which is not a decode failure. A
-// SEQUENCE OF above its SIZE bound is not caught by that check either.
+// A SEQUENCE OF / SET OF whose count of elements is above its SIZE upper
+// bound fails to decode with ReasonLength (the 2 bit length code 3 of
+// SIZE(1..3) stands for 4). A string above the bound still decodes, and the
+// check made after the decode reports it as ErrConstraint, which is not a
+// decode failure.
 func TestDecodeDiagLengthAboveSize(t *testing.T) {
 	// A 2 bit length of 3 is 4 octets for SIZE(1..3), then the 4 octets.
 	b := []byte{0xc0, 0x00, 0x00, 0x00, 0x00}
@@ -164,10 +164,20 @@ func TestDecodeDiagLengthAboveSize(t *testing.T) {
 	if !errors.Is(err, rt.ErrConstraint) || errors.Is(err, rt.ErrDecode) {
 		t.Errorf("OCTET STRING above its SIZE (APER): err = %v, want only rt.ErrConstraint", err)
 	}
-	// SEQUENCE (SIZE(1..3)) OF: 4 elements of 3 bits decode without error.
-	l, err := dg.DecodeUPERDgLst([]byte{0xc0, 0x00})
-	if err != nil || len(*l) != 4 {
-		t.Errorf("SEQUENCE OF above its SIZE: %v, %v; want 4 elements and no error", l, err)
+	// SEQUENCE (SIZE(1..3)) OF: 4 elements of 3 bits are refused at decode.
+	for name, dec := range map[string]func([]byte) error{
+		"UPER": func(b []byte) error { _, e := dg.DecodeUPERDgLst(b); return e },
+		"APER": func(b []byte) error { _, e := dg.DecodeDgLst(b); return e },
+	} {
+		err = dec([]byte{0xc0, 0x00})
+		if !errors.Is(err, rt.ErrDecode) || !errors.Is(err, rt.ErrOutOfRange) ||
+			errors.Is(err, rt.ErrConstraint) || !errors.As(err, &e) || e.Reason != rt.ReasonLength {
+			t.Errorf("SEQUENCE OF above its SIZE (%s): err = %v, want ErrDecode, ErrOutOfRange, ReasonLength", name, err)
+		}
+	}
+	// 3 elements are within the bound.
+	if l, err := dg.DecodeUPERDgLst([]byte{0x80, 0x00}); err != nil || len(*l) != 3 {
+		t.Errorf("SEQUENCE OF within its SIZE: %v, %v; want 3 elements and no error", l, err)
 	}
 }
 

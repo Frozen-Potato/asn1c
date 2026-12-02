@@ -264,13 +264,13 @@ appends the reason, for example
 | `ReasonOther` | any other failure | |
 
 `ErrConstraint` is not matched by a decoder failure: it is only the check of the
-decoded value, after a successful decode. `ReasonLength` is rare: the C
-decoders do not reject a length above the SIZE upper bound while decoding. It
-is reported by `DecodeUPER` for a `SEQUENCE OF` / `SET OF` of more than 200
-elements that take no bits (such as NULL); the APER decoder has no such guard. An OCTET STRING, BIT STRING or character string above
-its SIZE bound decodes, and the check after the decode returns `ErrConstraint`
-(not `ErrDecode`); a `SEQUENCE OF` above its SIZE bound is not caught by that
-check either (KNOWN-ISSUES). A
+decoded value, after a successful decode. A count of elements above the
+SIZE upper bound of a `SEQUENCE OF` / `SET OF` is refused while decoding, with
+`ReasonLength` (`ErrDecode` and `ErrOutOfRange`); so is a `SEQUENCE OF` / `SET OF`
+of more than 200 elements that take no bits (such as NULL) in `DecodeUPER`. An
+OCTET STRING, BIT STRING or character string above its SIZE bound still
+decodes, and the check after the decode returns `ErrConstraint` (not
+`ErrDecode`). A
 failure in a nested type is reported for the innermost one (the first to fail).
 
 **IE constructors.** For a spec whose IE lists are governed by an Information

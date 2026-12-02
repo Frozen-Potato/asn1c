@@ -897,12 +897,24 @@ SET_OF_free(const asn_TYPE_descriptor_t *td, void *ptr,
     }
 }
 
+/*
+ * Whether a count of elements is above the upper bound of a fully
+ * constrained SIZE (the bounds of a size above INT64_MAX are not compared).
+ */
+static int
+SET_OF__above_ub(const asn_per_constraint_t *ct, ssize_t count) {
+	if(!(ct->flags & APC_CONSTRAINED) || (ct->flags & APC_UNSIGNED_BOUNDS))
+		return 0;
+	return count > ct->upper_bound;
+}
+
 int
 SET_OF_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
                   asn_app_constraint_failed_f *ctfailcb, void *app_key) {
     const asn_TYPE_member_t *elm = td->elements;
 	asn_constr_check_f *constr;
 	const asn_anonymous_set_ *list = _A_CSET_FROM_VOID(sptr);
+	const asn_per_constraints_t *pc;
 	int i;
 
 	if(!sptr) {
@@ -910,6 +922,23 @@ SET_OF_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			"%s: value not given (%s:%d)",
 			td->name, __FILE__, __LINE__);
 		return -1;
+	}
+
+	/*
+	 * The SIZE constraint, when the type carries one (a size extensible
+	 * with "..." accepts every count, which PER sends as an extension).
+	 */
+	pc = td->encoding_constraints.per_constraints;
+	if(pc && !(pc->size.flags & APC_EXTENSIBLE)
+	   && !(pc->size.flags & APC_UNSIGNED_BOUNDS)
+	   && (pc->size.flags & (APC_CONSTRAINED | APC_SEMI_CONSTRAINED))) {
+		if(list->count < pc->size.lower_bound
+		   || SET_OF__above_ub(&pc->size, list->count)) {
+			ASN__CTFAIL(app_key, td, sptr,
+				"%s: constraint failed (%s:%d)",
+				td->name, __FILE__, __LINE__);
+			return -1;
+		}
 	}
 
 	constr = elm->encoding_constraints.general_constraints;
@@ -991,6 +1020,9 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                       nelems, (int)(ct ? ct->effective_bits : -1));
             if(nelems < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
+
+		if(ct && SET_OF__above_ub(ct, (ssize_t)list->count + nelems))
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 
 		for(i = 0; i < nelems; i++) {
 			void *ptr = 0;
@@ -1281,6 +1313,9 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			          (int)nelems, (int)(ct ? ct->effective_bits : -1));
 			if(nelems < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
+
+		if(ct && SET_OF__above_ub(ct, (ssize_t)list->count + nelems))
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 
 		for(i = 0; i < nelems; i++) {
 			void *ptr = 0;

@@ -1,4 +1,16 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: a SEQUENCE OF / SET OF with a SIZE constraint accepted more
+      elements than the upper bound (KNOWN-ISSUES 91). The PER and APER
+      decoders now refuse a count above the bound (the 2 bit length code 3 of
+      SIZE(1..3) stands for 4, as does a longer length determinant for a wide
+      range) with ASN_DDR_LENGTH, and SET_OF_constraint() (used by
+      SEQUENCE OF too) now checks the SIZE of a type that has PER constraints:
+      a count outside it fails asn_check_constraints(), unless the SIZE is
+      extensible with "...". Input that used to decode (and passed the
+      constraint check) is now rejected at decode, which changes the decode
+      behavior in C and Go. A type generated with -no-gen-PER carries no size
+      and is not checked. OCTET STRING, BIT STRING and character strings above
+      their SIZE bound still decode and are reported by the constraint check.
     * Added: an explicit-offset time API, the same on every platform, for
       callers that cannot rely on tm_gmtoff (Windows has none; KNOWN-ISSUES
       90, now fixed). asn_time2GT_gmtoff(), asn_time2GT_frac_gmtoff() and
@@ -24,10 +36,10 @@
       rt.ErrOutOfRange (ReasonIntRange, ReasonLength) and rt.ErrTruncated;
       every such failure still matches rt.ErrDecode, and rt.ErrConstraint is
       still only the post-decode check. DecodeJER and the other errors are
-      unchanged. ReasonLength is rare: the C decoders do not reject a length
-      above the SIZE upper bound at decode time; for strings the check after
-      the decode reports it as ErrConstraint, and a SEQUENCE OF above its SIZE
-      bound is not reported at all (KNOWN-ISSUES 91). The rt module gets these
+      unchanged. A SEQUENCE OF / SET OF above its
+      SIZE upper bound is refused at decode with ReasonLength; a string
+      above its SIZE bound still decodes, and the check after the decode
+      reports it as ErrConstraint (KNOWN-ISSUES 91). The rt module gets these
       with its next release.
     * Added: an optional, opt-in diagnostics pointer at the end of
       asn_codec_ctx_t, `struct asn_dec_diag_s *diag`. When a caller sets it to
