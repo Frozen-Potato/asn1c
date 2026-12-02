@@ -117,9 +117,10 @@ check() {	# name, asn1 file, asn1c flags, types
 	if [ -f "$d/asn_constant.h" ]; then
 		cat >"$d/k.c" <<'EOF_K'
 #include "asn_constant.h"
-long long_vals[] = { 0 };
-static const void *ks[] = { (void *)0 };
-int k(void) { return (int)(sizeof(long_vals) + sizeof(ks)); }
+int k(void);
+int k(void) {
+	return (minval < 0) + (bigval > 0) + (bigneg < 0) + (umaxval > 0);
+}
 EOF_K
 		for std in c89 gnu99; do
 			$cc -std=$std -pedantic -Wall -Wextra -Wno-long-long -Werror \
