@@ -1,0 +1,27 @@
+## pdu WgApSeq
+## aper 9 bytes
+8001000102c0010000
+## per 6 bytes
+808040b00000
+## der 23 bytes
+30158001ff810101820100830201028401ff8503010000
+## oer 10 bytes
+ff01000102ff00010000
+## xer
+<WgApSeq>
+    <a><true/></a>
+    <b>1</b>
+    <c><false/></c>
+    <d>258</d>
+    <e><true/></e>
+    <f>65536</f>
+</WgApSeq>
+## jer
+{
+    "a": true,
+    "b": 1,
+    "c": false,
+    "d": 258,
+    "e": true,
+    "f": 65536
+}\ no newline at end

@@ -1,0 +1,30 @@
+-- Wire-golden spec 02: the PER INTEGER boundary matrix (range widths of
+-- 1, 255, 256, 257, 65535, 65536, 2^24, 2^32, ...), in UPER and APER.
+-- Adapted from test 200 in tests/tests-asn1c-compiler.
+
+WgIntPer DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	WgR255 ::= INTEGER (0..255)
+	WgR256 ::= INTEGER (0..256)
+	WgR257 ::= INTEGER (0..257)
+	WgR65535 ::= INTEGER (0..65535)
+	WgR65536 ::= INTEGER (0..65536)
+	WgI8 ::= INTEGER (-128..127)
+	WgOne ::= INTEGER (7..7)
+	WgR24 ::= INTEGER (0..16777215)
+	WgR25 ::= INTEGER (0..16777216)
+	WgN32 ::= INTEGER (0..4294967295)
+	WgR2p32 ::= INTEGER (0..4294967296)
+
+	-- Octet alignment of the aligned variant between small fields
+	WgApSeq ::= SEQUENCE {
+		a	BOOLEAN,
+		b	INTEGER (0..255),
+		c	BOOLEAN,
+		d	INTEGER (0..65535),
+		e	BOOLEAN,
+		f	INTEGER (0..65536)
+	}
+
+END

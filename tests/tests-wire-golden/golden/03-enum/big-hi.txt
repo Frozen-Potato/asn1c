@@ -1,0 +1,13 @@
+## pdu WgEnBig
+## aper 1 bytes
+80
+## per 1 bytes
+80
+## der 7 bytes
+0a05012a05f200
+## oer 6 bytes
+85012a05f200
+## xer
+<WgEnBig><hi/></WgEnBig>
+## jer
+"hi"\ no newline at end

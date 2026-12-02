@@ -1,0 +1,13 @@
+## pdu WgEnSmall
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 3 bytes
+0a0100
+## oer 1 bytes
+00
+## xer
+<WgEnSmall><red/></WgEnSmall>
+## jer
+"red"\ no newline at end

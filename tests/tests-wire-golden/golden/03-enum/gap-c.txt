@@ -1,0 +1,13 @@
+## pdu WgEnGap
+## aper 1 bytes
+80
+## per 1 bytes
+80
+## der 3 bytes
+0a0100
+## oer 1 bytes
+00
+## xer
+<WgEnGap><c/></WgEnGap>
+## jer
+"c"\ no newline at end

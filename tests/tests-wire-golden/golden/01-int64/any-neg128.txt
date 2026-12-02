@@ -1,0 +1,13 @@
+## pdu WgIntAny
+## aper 2 bytes
+0180
+## per 2 bytes
+0180
+## der 3 bytes
+020180
+## oer 2 bytes
+0180
+## xer
+<WgIntAny>-128</WgIntAny>
+## jer
+-128\ no newline at end

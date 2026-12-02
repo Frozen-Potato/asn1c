@@ -1,0 +1,13 @@
+## pdu WgX255
+## aper 2 bytes
+00c8
+## per 2 bytes
+6400
+## der 4 bytes
+020200c8
+## oer 3 bytes
+0200c8
+## xer
+<WgX255>200</WgX255>
+## jer
+200\ no newline at end

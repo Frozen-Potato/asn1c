@@ -1,0 +1,13 @@
+## pdu WgIntAny
+## aper 9 bytes
+087fffffffffffffff
+## per 9 bytes
+087fffffffffffffff
+## der 10 bytes
+02087fffffffffffffff
+## oer 9 bytes
+087fffffffffffffff
+## xer
+<WgIntAny>9223372036854775807</WgIntAny>
+## jer
+9223372036854775807\ no newline at end

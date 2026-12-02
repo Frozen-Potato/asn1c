@@ -1,0 +1,13 @@
+## pdu WgR24
+## aper 4 bytes
+80ffffff
+## per 3 bytes
+ffffff
+## der 6 bytes
+020400ffffff
+## oer 4 bytes
+00ffffff
+## xer
+<WgR24>16777215</WgR24>
+## jer
+16777215\ no newline at end

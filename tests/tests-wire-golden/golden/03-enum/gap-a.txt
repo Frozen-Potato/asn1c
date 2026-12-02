@@ -1,0 +1,12 @@
+## pdu WgEnGap
+## aper not encodable
+## per 1 bytes
+00
+## der 3 bytes
+0a01fb
+## oer 2 bytes
+81fb
+## xer
+<WgEnGap><a/></WgEnGap>
+## jer
+"a"\ no newline at end

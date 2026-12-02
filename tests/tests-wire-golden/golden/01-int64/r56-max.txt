@@ -1,0 +1,13 @@
+## pdu WgR56
+## aper 8 bytes
+c0ffffffffffffff
+## per 7 bytes
+ffffffffffffff
+## der 10 bytes
+020800ffffffffffffff
+## oer 8 bytes
+00ffffffffffffff
+## xer
+<WgR56>72057594037927935</WgR56>
+## jer
+72057594037927935\ no newline at end

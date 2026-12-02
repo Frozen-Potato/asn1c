@@ -1,0 +1,13 @@
+## pdu WgS64
+## aper 9 bytes
+e0ffffffffffffffff
+## per 8 bytes
+ffffffffffffffff
+## der 10 bytes
+02087fffffffffffffff
+## oer 8 bytes
+7fffffffffffffff
+## xer
+<WgS64>9223372036854775807</WgS64>
+## jer
+9223372036854775807\ no newline at end

@@ -1,0 +1,18 @@
+## pdu WgEnSeq
+## aper not encodable
+## per 2 bytes
+4000
+## der 12 bytes
+300a8001028205fed5fa0e00
+## oer 8 bytes
+000285fed5fa0e00
+## xer
+<WgEnSeq>
+    <x><c/></x>
+    <z><lo/></z>
+</WgEnSeq>
+## jer
+{
+    "x": "c",
+    "z": "lo"
+}\ no newline at end

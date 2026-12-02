@@ -1,0 +1,13 @@
+## pdu WgR2p32
+## aper 6 bytes
+800100000000
+## per 5 bytes
+8000000000
+## der 7 bytes
+02050100000000
+## oer 8 bytes
+0000000100000000
+## xer
+<WgR2p32>4294967296</WgR2p32>
+## jer
+4294967296\ no newline at end

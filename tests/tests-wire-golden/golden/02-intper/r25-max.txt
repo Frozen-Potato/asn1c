@@ -1,0 +1,13 @@
+## pdu WgR25
+## aper 5 bytes
+c001000000
+## per 4 bytes
+80000000
+## der 6 bytes
+020401000000
+## oer 4 bytes
+01000000
+## xer
+<WgR25>16777216</WgR25>
+## jer
+16777216\ no newline at end

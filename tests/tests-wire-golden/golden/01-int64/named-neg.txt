@@ -1,0 +1,13 @@
+## pdu WgNamed
+## aper 2 bytes
+01ff
+## per 2 bytes
+01ff
+## der 3 bytes
+0201ff
+## oer 2 bytes
+01ff
+## xer
+<WgNamed>-1</WgNamed>
+## jer
+-1\ no newline at end

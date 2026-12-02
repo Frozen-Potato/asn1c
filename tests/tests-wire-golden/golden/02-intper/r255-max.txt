@@ -1,0 +1,13 @@
+## pdu WgR255
+## aper 1 bytes
+ff
+## per 1 bytes
+ff
+## der 4 bytes
+020200ff
+## oer 1 bytes
+ff
+## xer
+<WgR255>255</WgR255>
+## jer
+255\ no newline at end

@@ -1,0 +1,13 @@
+## pdu WgN32
+## aper 5 bytes
+c0ffffffff
+## per 4 bytes
+ffffffff
+## der 7 bytes
+020500ffffffff
+## oer 4 bytes
+ffffffff
+## xer
+<WgN32>4294967295</WgN32>
+## jer
+4294967295\ no newline at end

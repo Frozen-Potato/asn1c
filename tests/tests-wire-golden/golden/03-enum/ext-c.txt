@@ -1,0 +1,13 @@
+## pdu WgEnExt
+## aper 1 bytes
+80
+## per 1 bytes
+80
+## der 3 bytes
+0a0102
+## oer 1 bytes
+02
+## xer
+<WgEnExt><c/></WgEnExt>
+## jer
+"c"\ no newline at end

@@ -1,0 +1,13 @@
+## pdu WgI8
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 3 bytes
+020180
+## oer 1 bytes
+80
+## xer
+<WgI8>-128</WgI8>
+## jer
+-128\ no newline at end

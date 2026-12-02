@@ -1,0 +1,13 @@
+## pdu WgOne
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 3 bytes
+020107
+## oer 1 bytes
+07
+## xer
+<WgOne>7</WgOne>
+## jer
+7\ no newline at end

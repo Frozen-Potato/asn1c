@@ -1,0 +1,13 @@
+## pdu WgR256
+## aper 2 bytes
+0100
+## per 2 bytes
+8000
+## der 4 bytes
+02020100
+## oer 2 bytes
+0100
+## xer
+<WgR256>256</WgR256>
+## jer
+256\ no newline at end

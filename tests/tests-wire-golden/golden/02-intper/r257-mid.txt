@@ -1,0 +1,13 @@
+## pdu WgR257
+## aper 2 bytes
+0003
+## per 2 bytes
+0180
+## der 3 bytes
+020103
+## oer 2 bytes
+0003
+## xer
+<WgR257>3</WgR257>
+## jer
+3\ no newline at end

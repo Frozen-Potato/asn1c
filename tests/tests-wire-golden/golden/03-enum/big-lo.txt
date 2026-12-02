@@ -1,0 +1,12 @@
+## pdu WgEnBig
+## aper not encodable
+## per 1 bytes
+00
+## der 7 bytes
+0a05fed5fa0e00
+## oer 6 bytes
+85fed5fa0e00
+## xer
+<WgEnBig><lo/></WgEnBig>
+## jer
+"lo"\ no newline at end

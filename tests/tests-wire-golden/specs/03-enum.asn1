@@ -1,0 +1,19 @@
+-- Wire-golden spec 03: ENUMERATED, including values beyond 32 bits,
+-- extensible lists and non-contiguous numbering (from tests 129 and 130).
+
+WgEnum DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	WgEnSmall ::= ENUMERATED { red, green, blue }
+	WgEnExt ::= ENUMERATED { a, b, ..., c }
+	WgEnBig ::= ENUMERATED { lo(-5000000000), mid(0), hi(5000000000) }
+	WgEnGap ::= ENUMERATED { a(-5), b(-4), c }
+	WgEnGapExt ::= ENUMERATED { a(-5), b(-4), ..., c }
+
+	WgEnSeq ::= SEQUENCE {
+		x	WgEnExt,
+		y	WgEnSmall OPTIONAL,
+		z	WgEnBig
+	}
+
+END

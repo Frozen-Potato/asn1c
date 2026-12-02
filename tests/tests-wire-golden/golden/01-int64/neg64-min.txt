@@ -1,0 +1,13 @@
+## pdu WgNeg64
+## aper 2 bytes
+0000
+## per 8 bytes
+0000000000000000
+## der 10 bytes
+02088000000000000000
+## oer 8 bytes
+8000000000000000
+## xer
+<WgNeg64>-9223372036854775808</WgNeg64>
+## jer
+-9223372036854775808\ no newline at end

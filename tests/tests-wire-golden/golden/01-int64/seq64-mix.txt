@@ -1,0 +1,23 @@
+## pdu WgSeq64
+## aper 26 bytes
+e0ffffffffffffffff0000e0ffffffffffffffff050100000000
+## per 30 bytes
+ffffffffffffffff0000000000000000ffffffffffffffff050100000000
+## der 40 bytes
+3026800900ffffffffffffffff8108800000000000000082087fffffffffffffff83050100000000
+## oer 30 bytes
+ffffffffffffffff80000000000000007fffffffffffffff050100000000
+## xer
+<WgSeq64>
+    <u64>00:FF:FF:FF:FF:FF:FF:FF:FF</u64>
+    <neg>-9223372036854775808</neg>
+    <s64>9223372036854775807</s64>
+    <un>4294967296</un>
+</WgSeq64>
+## jer
+{
+    "u64": 18446744073709551615,
+    "neg": -9223372036854775808,
+    "s64": 9223372036854775807,
+    "un": 4294967296
+}\ no newline at end

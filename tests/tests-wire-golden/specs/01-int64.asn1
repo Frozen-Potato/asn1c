@@ -1,0 +1,39 @@
+-- Wire-golden spec 01: INTEGER at and around the 64-bit limits.
+-- Definitions are adapted from the INTEGER constraint tests 197, 199 and 200
+-- in tests/tests-asn1c-compiler, under names that are unique across all the
+-- wire-golden specs (the whole suite is built as one program).
+
+WgInt64 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- Unconstrained: DER/OER/PER use a length and the minimal 2's complement
+	WgIntAny ::= INTEGER
+
+	-- Signed and unsigned 64-bit ranges (197)
+	WgS64 ::= INTEGER (-9223372036854775808..9223372036854775807)
+	WgU64 ::= INTEGER (0..18446744073709551615)
+	WgNeg64 ::= INTEGER (-9223372036854775808..0)
+
+	-- Semi-constrained, native unsigned (199)
+	WgUn ::= INTEGER (0..MAX)
+
+	-- Ranges just over 2^32, 2^40 and 2^56 (200)
+	WgR33 ::= INTEGER (0..8589934591)
+	WgR40 ::= INTEGER (0..1099511627775)
+	WgR56 ::= INTEGER (0..72057594037927935)
+
+	-- Extensible constraints
+	WgX255 ::= INTEGER (0..255, ...)
+	WgXS64 ::= INTEGER (-9223372036854775808..9223372036854775807, ...)
+
+	-- Named numbers
+	WgNamed ::= INTEGER { zero(0), one(1), minusOne(-1), kilo(1000) }
+
+	WgSeq64 ::= SEQUENCE {
+		u64	WgU64,
+		neg	WgNeg64,
+		s64	WgS64,
+		un	WgUn
+	}
+
+END

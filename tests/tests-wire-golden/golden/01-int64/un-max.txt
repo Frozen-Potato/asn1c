@@ -1,0 +1,13 @@
+## pdu WgUn
+## aper 9 bytes
+08ffffffffffffffff
+## per 9 bytes
+08ffffffffffffffff
+## der 11 bytes
+020900ffffffffffffffff
+## oer 9 bytes
+08ffffffffffffffff
+## xer
+<WgUn>18446744073709551615</WgUn>
+## jer
+18446744073709551615\ no newline at end
