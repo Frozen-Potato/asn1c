@@ -3,7 +3,7 @@ dist_check_SCRIPTS = check-parsing.sh check-name-clash.sh check-named-bit.sh che
 dist_check_SCRIPTS += check-oer-width.sh
 dist_check_SCRIPTS += check-big-range.sh
 dist_check_SCRIPTS += check-per-range-limit.sh
-TESTS_ENVIRONMENT= top_srcdir=${top_srcdir} top_builddir=${top_builddir}
+TESTS_ENVIRONMENT= CC="${CC}" top_srcdir=${top_srcdir} top_builddir=${top_builddir}
 TESTS = $(dist_check_SCRIPTS)
 CLEANFILES = .check-parsing.*.tmp
 dist_check_SCRIPTS += check-int64-literals.sh
