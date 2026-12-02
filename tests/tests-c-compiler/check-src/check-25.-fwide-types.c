@@ -29,7 +29,9 @@ win_random(void) {
 		init = 1;
 		for(i = 0; i < 310; i++) (void)win_random();	/* Discard */
 	}
-	val = state[fptr] += state[rptr];
+	/* Wrap modulo 2^32 on purpose, without unsigned overflow (UBSan) */
+	state[fptr] = (uint32_t)(((uint64_t)state[fptr] + state[rptr]) & 0xffffffffu);
+	val = state[fptr];
 	if(++fptr >= 31) {
 		fptr = 0;
 		++rptr;

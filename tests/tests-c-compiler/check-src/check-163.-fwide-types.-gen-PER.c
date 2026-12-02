@@ -17,8 +17,9 @@
 
 #include <math.h>
 /* With -fwide-types every REAL member is a REAL_t (BER/DER/PER REAL bytes) */
-#define ISINF(d)	isinf(d)
-#define ISNAN(d)	isnan(d)
+/* Not isinf()/isnan(): mingw-w64 math.h inline versions trip clang's unsigned-integer-overflow sanitizer */
+#define ISINF(d)	(!ISNAN(d) && ((d) - (d)) != 0.0)
+#define ISNAN(d)	((d) != (d))
 #define SIGNBIT(d)	signbit(d)
 #define PLUSINF		INFINITY
 #define NANV		NAN

@@ -21,8 +21,9 @@
 
 #include <math.h>
 /* A REAL member is a plain double (a float for f) in the native types */
-#define ISINF(d)	isinf(d)
-#define ISNAN(d)	isnan(d)
+/* Not isinf()/isnan(): mingw-w64 math.h inline versions trip clang's unsigned-integer-overflow sanitizer */
+#define ISINF(d)	(!ISNAN(d) && ((d) - (d)) != 0.0)
+#define ISNAN(d)	((d) != (d))
 #define SIGNBIT(d)	signbit(d)
 #define PLUSINF		INFINITY
 #define NANV		NAN
