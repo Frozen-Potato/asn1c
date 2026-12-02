@@ -1070,7 +1070,19 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 
 	if(ct && ct->range_bits >= 0) {
-		value = per_get_few_bits(pd, ct->range_bits);
+		/*
+		 * X.691 23.6 / 10.5.7: up to 255 root alternatives a bit
+		 * field with no alignment; 256 one aligned octet; 257..65536
+		 * two aligned octets.
+		 */
+		int nbits = ct->range_bits;
+		if(nbits > 8) nbits = 16;
+		if(ct->range_bits > 8
+		   || (ct->range_bits == 8 && ct->upper_bound >= 255)) {
+			if(aper_get_align(pd) < 0)
+				ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		}
+		value = per_get_few_bits(pd, nbits);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		ASN_DEBUG("CHOICE %s got index %d in range %d",
 		          td->name, value, ct->range_bits);
@@ -1196,8 +1208,17 @@ CHOICE_encode_aper(const asn_TYPE_descriptor_t *td,
 	if(ct && (ct->range_bits >= 0)) {
 	        // By construction (ct != 0), the alternative value is a non extended one.
 	        // X691/23.7 X691/23.6 alternative value encoded as a range_bits bits value.
-		if(per_put_few_bits(po, present_enc, ct->range_bits))
-			ASN__ENCODE_FAILED;
+		{
+			int nbits = ct->range_bits;
+			if(nbits > 8) nbits = 16;
+			if(ct->range_bits > 8
+			   || (ct->range_bits == 8 && ct->upper_bound >= 255)) {
+				if(aper_put_align(po) < 0)
+					ASN__ENCODE_FAILED;
+			}
+			if(per_put_few_bits(po, present_enc, nbits))
+				ASN__ENCODE_FAILED;
+		}
 
 		return elm->type->op->aper_encoder(elm->type, elm->encoding_constraints.per_constraints,
 		                                   memb_ptr, po);

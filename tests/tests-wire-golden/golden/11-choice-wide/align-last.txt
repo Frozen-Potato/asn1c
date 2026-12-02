@@ -1,0 +1,29 @@
+## pdu WgChAlign
+## aper 4 bytes
+80012bff
+## per 3 bytes
+caffc0
+## der 17 bytes
+300f8001ffa1049f822b00a2049f817f00
+## oer 7 bytes
+ffbf822bbf817f
+## xer
+<WgChAlign>
+    <b><true/></b>
+    <c>
+        <a299></a299>
+    </c>
+    <d>
+        <a255></a255>
+    </d>
+</WgChAlign>
+## jer
+{
+    "b": true,
+    "c": {
+        "a299": null
+    },
+    "d": {
+        "a255": null
+    }
+}\ no newline at end

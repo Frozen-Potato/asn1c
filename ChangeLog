@@ -1,4 +1,21 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: APER WIRE CHANGE for a CHOICE type with 256 or more root
+      alternatives (rare). The alternative index was always a bare bit field
+      of range_bits bits. X.691 23.6 and 10.5.7 make it a constrained whole
+      number: up to 255 alternatives a bit field with no alignment (unchanged),
+      256 alternatives one octet-aligned octet, 257 to 65536 alternatives two
+      octet-aligned octets. After a BOOLEAN TRUE, the last of 256
+      alternatives is now 80 ff (was ff 80) and alternative 299 of 300 is
+      80 01 2b (was ca c0); the decoder reads the same. A peer that relied
+      on the old bytes sees a difference. UPER, the extension addition index
+      and CHOICE types of up to 255 alternatives are unchanged. The Go
+      runtime copy is updated too.
+    * Fixed: the OER encoder of a CHOICE alternative with a tag number of
+      128 or more (a CHOICE of 129 or more alternatives with AUTOMATIC TAGS)
+      put the continuation bit of the two subsequent tag octets on the last
+      octet instead of the first (X.696 8.7.2), so the value did not decode
+      back. Tag numbers below 128 were written correctly; the decoder was
+      already correct.
     * Fixed: APER WIRE CHANGE. A constrained INTEGER (and a native integer
       member) with a range of 129 to 255 values (INTEGER (0..200)) was
       padded to an octet boundary before its octet. X.691 10.5.7.1 makes a

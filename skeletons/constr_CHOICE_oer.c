@@ -293,13 +293,13 @@ oer_put_tag(ber_tlv_tag_t tag, asn_app_consume_bytes_f *cb, void *app_key) {
         uint8_t buf[1 + 2 * sizeof(tval)];
         uint8_t *b = &buf[sizeof(buf)-1]; /* Last addressable */
         size_t encoded;
+        /* X.696 8.7.2: the last octet has the MSB 0, the others 1 */
+        int last = 1;
         for(; ; tval >>= 7) {
-            if(tval >> 7) {
-                *b-- = 0x80 | (tval & 0x7f);
-            } else {
-                *b-- = tval & 0x7f;
-                break;
-            }
+            uint8_t digit = (uint8_t)(tval & 0x7f);
+            *b-- = last ? digit : (uint8_t)(0x80 | digit);
+            last = 0;
+            if(!(tval >> 7)) break;
         }
         *b = (uint8_t)((tclass << 6) | 0x3F);
         encoded = sizeof(buf) - (b - buf);

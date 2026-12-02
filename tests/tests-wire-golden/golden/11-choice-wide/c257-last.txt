@@ -1,0 +1,17 @@
+## pdu WgCh257
+## aper 2 bytes
+0100
+## per 2 bytes
+8000
+## der 4 bytes
+9f820000
+## oer 3 bytes
+bf8200
+## xer
+<WgCh257>
+    <a256></a256>
+</WgCh257>
+## jer
+{
+    "a256": null
+}\ no newline at end

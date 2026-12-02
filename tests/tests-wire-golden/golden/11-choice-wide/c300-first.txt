@@ -1,0 +1,17 @@
+## pdu WgCh300
+## aper 2 bytes
+0000
+## per 2 bytes
+0000
+## der 2 bytes
+8000
+## oer 1 bytes
+80
+## xer
+<WgCh300>
+    <a0></a0>
+</WgCh300>
+## jer
+{
+    "a0": null
+}\ no newline at end
