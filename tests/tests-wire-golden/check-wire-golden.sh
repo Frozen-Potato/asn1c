@@ -206,8 +206,21 @@ process_value() {
 			# Every output must decode back to the canonical XER.
 			icodec=$codec
 			[ "$codec" = der ] && icodec=ber
-			if ! $conv -1 -c -p "$pdu" -i$icodec -oxer out.$codec \
-				> rt.xer 2> err.txt || ! cmp -s rt.xer canon.xer; then
+			rtok=no
+			if $conv -1 -c -p "$pdu" -i$icodec -oxer out.$codec \
+				> rt.xer 2> err.txt; then
+				if cmp -s rt.xer canon.xer; then
+					rtok=yes
+				elif [ "$codec" = der ] && is_time_spec "$spec"; then
+					# DER wrote the time in UTC: the decoded text
+					# differs, but it must encode to the same DER.
+					if $conv -1 -p "$pdu" -ixer -oder rt.xer > rt.der 2> /dev/null \
+						&& cmp -s rt.der out.der; then
+						rtok=yes
+					fi
+				fi
+			fi
+			if [ "$rtok" = no ]; then
 				echo "ROUNDTRIP $name $codec: decode->xer differs"
 				head -n 3 canon.xer | cut -c1-200 | sed 's/^/  expected: /'
 				head -n 3 rt.xer | cut -c1-200 | sed 's/^/  decoded:  /'
@@ -265,25 +278,38 @@ process_value() {
 	fi
 }
 
-matched=0
-for vdir in "$suite"/values/*/; do
-	spec=$(basename "$vdir")
-	if [ -n "$sel_spec" ] && [ "$spec" != "$sel_spec" ]; then
-		continue
-	fi
-	for f in "$vdir"*.xer; do
-		[ -f "$f" ] || continue
-		value=$(basename "$f" .xer)
-		if [ -n "$sel_val" ] && [ "$value" != "$sel_val" ]; then
+# Specs listed in time-specs.txt (one name per line) hold times: DER and CER
+# normalise a time to UTC, and the spec is run a second time under another
+# time zone against the same goldens.
+is_time_spec() {
+	grep -x "$1" "$suite/time-specs.txt" > /dev/null 2>&1
+}
+
+# $1: all, or time (only the specs listed in time-specs.txt)
+run_pass() {
+	for vdir in "$suite"/values/*/; do
+		spec=$(basename "$vdir")
+		if [ -n "$sel_spec" ] && [ "$spec" != "$sel_spec" ]; then
 			continue
 		fi
-		matched=$((matched + 1))
-		process_value "$spec" "$value"
-		[ "$stop" = no ] || break
+		if [ "$1" = time ] && ! is_time_spec "$spec"; then
+			continue
+		fi
+		for f in "$vdir"*.xer; do
+			[ -f "$f" ] || continue
+			value=$(basename "$f" .xer)
+			if [ -n "$sel_val" ] && [ "$value" != "$sel_val" ]; then
+				continue
+			fi
+			matched=$((matched + 1))
+			process_value "$spec" "$value"
+			[ "$stop" = no ] || return 0
+		done
 	done
-	[ "$stop" = no ] || break
-done
+}
 
+matched=0
+run_pass all
 [ "$matched" -gt 0 ] || fail "no value matches '$sel'"
 
 if [ "$stop" = yes ]; then
@@ -305,6 +331,35 @@ fi
 
 if [ "$nbad" -ne 0 ]; then
 	fail "$nbad failing values"
+fi
+
+# Second pass: the time specs under another zone, same goldens, never regenerated.
+if [ "$nbad" -eq 0 ]; then
+	save_values=$nvalues
+	save_enc=$nenc
+	save_matched=$matched
+	save_mode=$mode
+	mode=compare
+	nvalues=0
+	nenc=0
+	matched=0
+	TZ=EST5EDT
+	export TZ
+	run_pass time
+	if [ "$stop" = yes ]; then
+		fail "$nbad failing values under TZ=$TZ, stopped early"
+	fi
+	if [ "$nbad" -ne 0 ]; then
+		fail "$nbad failing values under TZ=$TZ"
+	fi
+	if [ "$matched" -gt 0 ]; then
+		echo "wire-golden: $nvalues time values also identical under TZ=$TZ"
+	fi
+	mode=$save_mode
+	nvalues=$save_values
+	nenc=$save_enc
+	TZ=UTC
+	export TZ
 fi
 
 if [ "$mode" = regen ]; then

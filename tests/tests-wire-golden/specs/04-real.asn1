@@ -1,0 +1,32 @@
+-- Wire-golden spec 04: REAL, unconstrained and narrowed to the IEEE binary
+-- formats. The WITH COMPONENTS shapes are adapted from tests 117, 154 and 177
+-- in tests/tests-asn1c-compiler (names are unique across the wire-golden
+-- specs: the whole suite is built as one program).
+
+WgReal DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	WgRealAny ::= REAL
+
+	-- X.696 12.2 and 12.3: IEEE binary32 and binary64 (154)
+	WgRealF32 ::= REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215),
+			base (2), exponent (-149..104)})
+	WgRealF64 ::= REAL (WITH COMPONENTS {
+			mantissa (-9007199254740991..9007199254740991),
+			base (2), exponent (-1074..971)})
+
+	-- Base 10 only
+	WgRealB10 ::= REAL (WITH COMPONENTS {
+			mantissa (-1000000..1000000),
+			base (10), exponent (-20..20)})
+
+	-- A float-narrowed REAL as a SEQUENCE member, next to a double (177)
+	WgRealSeq ::= SEQUENCE {
+		a	BOOLEAN,
+		f	REAL (WITH COMPONENTS { mantissa (-16777215..16777215),
+				base (2), exponent (-100..100) }),
+		d	REAL
+	}
+
+END

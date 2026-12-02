@@ -1,0 +1,13 @@
+## pdu WgUtcTime
+## aper 12 bytes
+0b323430333135313233345a
+## per 12 bytes
+0b323430333135313233345a
+## der 13 bytes
+170b323430333135313233345a
+## oer 12 bytes
+0b323430333135313233345a
+## xer
+<WgUtcTime>2403151234Z</WgUtcTime>
+## jer
+"2403151234Z"\ no newline at end

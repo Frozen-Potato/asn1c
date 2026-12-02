@@ -12,4 +12,4 @@ TESTS_ENVIRONMENT = MAKE="${MAKE}"                      \
                     abs_top_builddir=${abs_top_builddir}
 TESTS = $(dist_check_SCRIPTS)
 
-EXTRA_DIST = README.md specs values golden
+EXTRA_DIST = README.md time-specs.txt specs values golden

@@ -30,11 +30,19 @@ tests in the other `tests-*` directories.
     values/NN-name/V.xer      one value per file, hand-written XER, LF or CRLF
     golden/NN-name/V.txt      expected output for that value
     check-wire-golden.sh      the driver (POSIX sh)
+    time-specs.txt            specs that are also run under another time zone
 
 The driver runs asn1c once over all specs, builds one `converter-example`, and
 for every value file encodes it with `-oaper -oper -oder -ooer -oxer -ojer`
 (`-oper` is Unaligned PER). The PDU type is the name of the root element of the
 value file. The environment is fixed with `TZ=UTC` and `LC_ALL=C`.
+
+The specs named in `time-specs.txt` (one per line, now `05-time`) hold
+GeneralizedTime and UTCTime values. After the main pass the driver runs those
+specs a second time with `TZ=EST5EDT` against the same goldens, and fails if any
+output differs: nothing may depend on the local time zone. DER writes a time in
+UTC, so the DER round trip of such a spec is accepted when the decoded text
+encodes back to the same DER bytes.
 
 A value whose file name starts with `reject-` must be refused by the
 converter with `-c` (decode plus constraint check); its golden says so.

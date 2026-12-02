@@ -1,0 +1,13 @@
+## pdu WgRealAny
+## aper 5 bytes
+0480050c35
+## per 5 bytes
+0480050c35
+## der 6 bytes
+090480050c35
+## oer 5 bytes
+0480050c35
+## xer
+<WgRealAny>100000.0</WgRealAny>
+## jer
+100000.0\ no newline at end

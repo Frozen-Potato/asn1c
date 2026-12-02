@@ -1,0 +1,21 @@
+## pdu WgRealSeq
+## aper 16 bytes
+8003c0fe010a8101181249ad2594c37d
+## per 16 bytes
+81e07f008540808c0924d692ca61be80
+## der 22 bytes
+30148001ff8103c0fe01820a8101181249ad2594c37d
+## oer 16 bytes
+ff03c0fe010a8101181249ad2594c37d
+## xer
+<WgRealSeq>
+    <a><true/></a>
+    <f>-0.25</f>
+    <d>10000000000000000159028911097599180468360808563945281389781327557747838772170381060813469985856815104.0</d>
+</WgRealSeq>
+## jer
+{
+    "a": true,
+    "f": -0.25,
+    "d": 1e+100
+}\ no newline at end

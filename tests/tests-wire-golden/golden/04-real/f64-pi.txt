@@ -1,0 +1,13 @@
+## pdu WgRealF64
+## aper 10 bytes
+0980ce0c90fcf80dc337
+## per 10 bytes
+0980ce0c90fcf80dc337
+## der 11 bytes
+090980ce0c90fcf80dc337
+## oer 8 bytes
+400921f9f01b866e
+## xer
+<WgRealF64>3.14159</WgRealF64>
+## jer
+3.14159\ no newline at end

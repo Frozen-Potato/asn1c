@@ -1,0 +1,13 @@
+## pdu WgRealAny
+## aper 2 bytes
+0141
+## per 2 bytes
+0141
+## der 3 bytes
+090141
+## oer 2 bytes
+0141
+## xer
+<WgRealAny><MINUS-INFINITY/></WgRealAny>
+## jer
+"-INF"\ no newline at end

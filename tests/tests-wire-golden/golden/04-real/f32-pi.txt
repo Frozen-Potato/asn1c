@@ -1,0 +1,13 @@
+## pdu WgRealF32
+## aper 6 bytes
+0580ee0c90fd
+## per 6 bytes
+0580ee0c90fd
+## der 7 bytes
+090580ee0c90fd
+## oer 4 bytes
+40490fd0
+## xer
+<WgRealF32>3.141590118408203</WgRealF32>
+## jer
+3.14159\ no newline at end
