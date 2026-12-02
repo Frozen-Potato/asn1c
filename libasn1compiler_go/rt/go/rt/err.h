@@ -50,6 +50,13 @@ typedef struct {
     const char *field;       /* innermost member, or NULL */
     char        msg[256];    /* constraint path / codec message, NUL-terminated */
     int         depth;       /* recursion depth counter, internal */
+    /* PER/APER decode diagnostics (E_DECODE only; see asn_dec_diag_t):
+     * dec_reason is an asn_dec_diag_reason_e value (0 = none recorded),
+     * dec_type the innermost failing type's name (static) or NULL, dec_bit
+     * the bit offset of the failure or -1 when unknown. */
+    int         dec_reason;
+    const char *dec_type;
+    long        dec_bit;
 } asn1cgo_err;
 
 /*
@@ -60,6 +67,15 @@ typedef struct {
  */
 int asn1cgo_fail(asn1cgo_err *e, asn1cgo_err_code c, const char *type,
                  const char *field, const char *msg_fmt, ...);
+
+/*
+ * E_DECODE for a failed asn_decode (rc = the RC_* code), with the PER/APER
+ * diagnostics (reason = asn_dec_diag_reason_e value, 0 when none) folded into
+ * both the message and the dec_* fields. word is "aper", "uper", ... .
+ * Returns ASN1CGO_E_DECODE.
+ */
+int asn1cgo_fail_decode(asn1cgo_err *e, const char *type, const char *word,
+                        int rc, int reason, const char *dtype, long bit);
 
 /* Length of the message currently held in e (excluding NUL). */
 size_t asn1cgo_err_msg_len(const asn1cgo_err *e);

@@ -947,7 +947,7 @@ go_errlit(flat_type *t, const char *mfield, const char *code, const char *msg) {
         s = go_ga(s, msg);
         s = go_ga(s, "\"");
     }
-    s = go_ga(s, "}");
+    s = go_ga(s, ", BitOffset: -1}");
     free(tl);
     return s;
 }

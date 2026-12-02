@@ -145,11 +145,22 @@ entry_decode(void *rt, const char *fbasename, const char *tbasename,
      * it maps to E_DECODE. ASN1CGO_MAX_DEPTH (64 units) is the separate,
      * precise cap applied in *_from_tree; the default stack budget is sized
      * so that no input within that cap trips the C guard. */
-    { char *_cf = go_cfmt("    void *sptr = NULL;\n    asn_codec_ctx_t dctx = {0};   /* stack local: the guard measures from its address */\n    dctx.max_stack_size = ASN1CGO_C_STACK_MAX;\n    asn_dec_rval_t dr = asn_decode(&dctx, %s,\n", ats); s = go_ca(s, _cf); free(_cf); }
-    { char *_cf = go_cfmt("                                   &asn_DEF_%s, (void **)&sptr, buf, len);\n", eb); s = go_ca(s, _cf); free(_cf); }
-    s = go_ca(s, "    if (dr.code != RC_OK) {\n");
-    { char *_cf = go_cfmt("        if (sptr) ASN_STRUCT_FREE(asn_DEF_%s, sptr);\n", eb); s = go_ca(s, _cf); free(_cf); }
-    { char *_cf = go_cfmt("        asn1cgo_arena_free(ar);\n        const char *why = dr.code == RC_WMORE\n            ? \": the input ended before the value was complete\"\n            : dr.code == RC_FAIL\n            ? \": invalid encoding or a value outside its constraints (or the C stack budget ASN1CGO_C_STACK_MAX was exceeded)\"\n            : \"\";\n        return asn1cgo_fail(err, ASN1CGO_E_DECODE, \"%s\", NULL, \"%s decode RC=%%d%%s\", dr.code, why);\n    }\n", label, word); s = go_ca(s, _cf); free(_cf); }
+    {
+        int per = strcmp(word, "jer") != 0;   /* diag is PER/APER only */
+        { char *_cf = go_cfmt("    void *sptr = NULL;\n    asn_codec_ctx_t dctx = {0};   /* stack local: the guard measures from its address */\n%s    dctx.max_stack_size = ASN1CGO_C_STACK_MAX;\n%s    asn_dec_rval_t dr = asn_decode(&dctx, %s,\n",
+                       per ? "    asn_dec_diag_t diag = {0};   /* why a PER/APER decode failed, filled in place */\n" : "",
+                       per ? "    dctx.diag = &diag;\n" : "", ats); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("                                   &asn_DEF_%s, (void **)&sptr, buf, len);\n", eb); s = go_ca(s, _cf); free(_cf); }
+        s = go_ca(s, "    if (dr.code != RC_OK) {\n");
+        { char *_cf = go_cfmt("        if (sptr) ASN_STRUCT_FREE(asn_DEF_%s, sptr);\n", eb); s = go_ca(s, _cf); free(_cf); }
+        if (per) {
+            char *_cf = go_cfmt("        asn1cgo_arena_free(ar);\n        return asn1cgo_fail_decode(err, \"%s\", \"%s\", dr.code, (int)diag.reason,\n                                   diag.type_name, diag.bit_offset);\n    }\n", label, word);
+            s = go_ca(s, _cf); free(_cf);
+        } else {
+            char *_cf = go_cfmt("        asn1cgo_arena_free(ar);\n        return asn1cgo_fail_decode(err, \"%s\", \"%s\", dr.code, 0, NULL, -1);\n    }\n", label, word);
+            s = go_ca(s, _cf); free(_cf);
+        }
+    }
     s = go_ca(s, "    /* Trailing bytes after the PDU are an error. */\n");
     s = go_ca(s, "    if (dr.consumed < len) {\n");
     { char *_cf = go_cfmt("        ASN_STRUCT_FREE(asn_DEF_%s, sptr);\n", eb); s = go_ca(s, _cf); free(_cf); }

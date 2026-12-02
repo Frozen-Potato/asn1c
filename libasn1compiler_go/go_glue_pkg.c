@@ -39,11 +39,11 @@ entry_go_wrapper(const char *kind, const char *go, const char *fngo,
     else
         s = go_cfmt("func xer%s(p *%s) ([]byte, error) {\n", go, go);
     { char *_cf = go_cfmt(
-        "\tif p == nil {\n\t\treturn nil, &rt.Error{Code: rt.CodeArg, TypeName: \"%s\"}\n\t}\n"
+        "\tif p == nil {\n\t\treturn nil, &rt.Error{Code: rt.CodeArg, TypeName: \"%s\", BitOffset: -1}\n\t}\n"
         "\tfixed, payload, err := size%s(%s%s)\n"
         "\tif err != nil { return nil, err }\n"
         "\tfa, base := newBlockArena(fixed, uintptr(%s), payload)\n"
-        "\tif fa == nil {\n\t\treturn nil, &rt.Error{Code: rt.CodeAlloc, TypeName: \"%s\"}\n\t}\n"
+        "\tif fa == nil {\n\t\treturn nil, &rt.Error{Code: rt.CodeAlloc, TypeName: \"%s\", BitOffset: -1}\n\t}\n"
         "\tdefer C.asn1cgo_block_free(base)\n"
         "\troot := fa.allocStruct(uintptr(%s), alignInt64)\n"
         "\tif err := fill%s(fa, root, %s%s); err != nil {\n\t\treturn nil, err\n\t}\n"
@@ -75,7 +75,7 @@ pdu_decode_fn(const char *fn, const char *ent, const char *go,
     char *ret = strcmp(go, fngo) ? go_gfmt("(*%s)(v)", go) : strdup("v");
     char *r = go_gfmt(
         "func %s%s(b []byte) (*%s, error) {\n"
-        "\tif len(b) == 0 {\n\t\treturn nil, &rt.Error{Code: rt.CodeArg, TypeName: \"%s\"}\n\t}\n"
+        "\tif len(b) == 0 {\n\t\treturn nil, &rt.Error{Code: rt.CodeArg, TypeName: \"%s\", BitOffset: -1}\n\t}\n"
         "\tvar cerr C.asn1cgo_err\n"
         "\tvar arena *C.asn1cgo_arena\n"
         "\tvar flat *C.%s\n"
@@ -302,10 +302,15 @@ const char *GO_GLUE_STATICS =
     "// Go error surface lives in rt).\n"
     "func goErr(cerr *C.asn1cgo_err) error {\n"
     "\tif cerr == nil || cerr.code == 0 {\n\t\treturn nil\n\t}\n"
-    "\te := &rt.Error{Code: rt.Code(cerr.code)}\n"
+    "\te := &rt.Error{Code: rt.Code(cerr.code), BitOffset: -1}\n"
     "\tif cerr.type_name != nil {\n\t\te.TypeName = C.GoString(cerr.type_name)\n\t}\n"
     "\tif cerr.field != nil {\n\t\te.Field = C.GoString(cerr.field)\n\t}\n"
     "\te.Message = C.GoStringN(&cerr.msg[0], C.int(C.asn1cgo_err_msg_len(cerr)))\n"
+    "\tif cerr.dec_reason != 0 {\n"
+    "\t\te.Reason = rt.Reason(cerr.dec_reason)\n"
+    "\t\tif cerr.dec_type != nil {\n\t\t\te.CType = C.GoString(cerr.dec_type)\n\t\t}\n"
+    "\t\te.BitOffset = int64(cerr.dec_bit)\n"
+    "\t}\n"
     "\treturn e\n"
     "}\n";
 
@@ -333,13 +338,13 @@ const char *GO_GLUE_STRCONV_COMMON =
     "// ucsEncErr builds the error for a Go string that has no BMPString /\n"
     "// UniversalString form (encode side: the value violates the type).\n"
     "func ucsEncErr(typ, msg string) error {\n"
-    "\treturn &rt.Error{Code: rt.CodeConstraint, TypeName: typ, Message: msg}\n"
+    "\treturn &rt.Error{Code: rt.CodeConstraint, TypeName: typ, Message: msg, BitOffset: -1}\n"
     "}\n"
     "\n"
     "// ucsDecErr builds the error for a C buffer that is not a valid\n"
     "// BMPString / UniversalString (decode side).\n"
     "func ucsDecErr(typ, msg string) error {\n"
-    "\treturn &rt.Error{Code: rt.CodeDecode, TypeName: typ, Message: msg}\n"
+    "\treturn &rt.Error{Code: rt.CodeDecode, TypeName: typ, Message: msg, BitOffset: -1}\n"
     "}\n"
     "\n"
     "// ucsBadUTF8 reports whether the rune r at s[i] came from invalid UTF-8\n"

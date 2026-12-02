@@ -240,6 +240,39 @@ free.
 | `ErrDepth` | recursion budget exceeded | recursion budget exceeded |
 | `ErrInternal` | a generator or runtime bug, never caused by caller input; please report it with the spec | same |
 
+**Why a PER/APER decode failed.** A decode failure of `Decode` and
+`DecodeUPER` is always `errors.Is(err, rt.ErrDecode)`; it also says why. The
+`*rt.Error` has three more fields: `Reason` (an `rt.Reason`, with `String()`),
+`CType` (the name of the innermost C type that failed, which can be a member
+rather than the PDU in `TypeName`) and `BitOffset` (bits from the start of the
+input, -1 when unknown). They are `ReasonNone`, `""` and -1 for every other
+error, and for `DecodeJER`. The message keeps `decode RC=N: <meaning>` and
+appends the reason, for example
+`aper decode RC=2: ...: value out of range (type AlNumA, bit 4)`.
+
+| `Reason` | Meaning | Also matches |
+|----------|---------|--------------|
+| `ReasonTruncated` | the input ended too early | `rt.ErrTruncated` |
+| `ReasonIntRange` | an integer outside the allowed range, or not representable in the Go/C type | `rt.ErrOutOfRange` |
+| `ReasonLength` | a bad length, SIZE or element count | `rt.ErrOutOfRange` |
+| `ReasonChoiceIndex` | a CHOICE alternative index out of range | |
+| `ReasonEnumIndex` | an ENUMERATED value or index that is not defined | |
+| `ReasonExtension` | a bad extension bitmap or open type, or a missing mandatory member | |
+| `ReasonUnsupported` | not supported by this type or build | |
+| `ReasonAlloc` | memory allocation failed | |
+| `ReasonStack` | the C stack budget was exceeded | |
+| `ReasonOther` | any other failure | |
+
+`ErrConstraint` is not matched by a decoder failure: it is only the check of the
+decoded value, after a successful decode. `ReasonLength` is rare: the C
+decoders do not reject a length above the SIZE upper bound while decoding. It
+is reported by `DecodeUPER` for a `SEQUENCE OF` / `SET OF` of more than 200
+elements that take no bits (such as NULL); the APER decoder has no such guard. An OCTET STRING, BIT STRING or character string above
+its SIZE bound decodes, and the check after the decode returns `ErrConstraint`
+(not `ErrDecode`); a `SEQUENCE OF` above its SIZE bound is not caught by that
+check either (KNOWN-ISSUES). A
+failure in a nested type is reported for the innermost one (the first to fail).
+
 **IE constructors.** For a spec whose IE lists are governed by an Information
 Object Class and object set (3GPP style), the package also emits one
 constructor per object-set row, named `New` + record type + row id value

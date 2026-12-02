@@ -1,0 +1,16 @@
+DiagTypes DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- Types used by diag_test.go to check why a PER/APER decode failed.
+
+DgNum ::= INTEGER (0..10)
+DgNumA ::= DgNum
+DgCh ::= CHOICE { a INTEGER (0..3), b BOOLEAN, c NULL }
+DgEn ::= ENUMERATED { x, y, z }
+DgSeq ::= SEQUENCE { id INTEGER (0..255), flag BOOLEAN OPTIONAL }
+DgLst ::= SEQUENCE (SIZE(1..3)) OF INTEGER (0..7)
+DgOct ::= OCTET STRING (SIZE(1..3))
+DgOctA ::= DgOct
+DgNulls ::= SEQUENCE OF NULL
+DgIn ::= SEQUENCE { n DgNum }
+
+END

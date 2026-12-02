@@ -45,6 +45,9 @@ type Error struct {
     TypeName string  // innermost ASN.1 type
     Field    string  // innermost member, "" at the PDU root
     Message  string  // constraint path or codec message
+    Reason    Reason // why a PER/APER decode failed, ReasonNone otherwise
+    CType     string // innermost C type of that failure
+    BitOffset int64  // bit position of that failure, -1 when unknown
 }
 ```
 
@@ -68,6 +71,13 @@ case err != nil:
 The codes: `ErrArg`, `ErrAlloc`, `ErrConstraint`, `ErrEncode`,
 `ErrDecode`, `ErrTrailing`, `ErrChoiceNothing`, `ErrChoiceBad`,
 `ErrIOCUnknown`, `ErrIOCMismatch`, `ErrDepth`, `ErrInternal`.
+
+Two more sentinels refine `ErrDecode` for a failed PER/APER decode (an
+error that matches them also matches `ErrDecode`, never `ErrConstraint`):
+`ErrOutOfRange` (`ReasonIntRange`, `ReasonLength`) and `ErrTruncated`
+(`ReasonTruncated`). The other reasons are `ReasonChoiceIndex`,
+`ReasonEnumIndex`, `ReasonExtension`, `ReasonUnsupported`, `ReasonAlloc`,
+`ReasonStack` and `ReasonOther`; read them from `Error.Reason`.
 
 **Which codes occur where.**
 

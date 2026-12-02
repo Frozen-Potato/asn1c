@@ -1,4 +1,19 @@
 0.9.29-go.28 (unreleased):
+    * Added: the Go API says why a PER/APER decode failed. rt.Error has new
+      fields Reason (rt.Reason with String(): ReasonTruncated, ReasonIntRange,
+      ReasonLength, ReasonChoiceIndex, ReasonEnumIndex, ReasonExtension,
+      ReasonUnsupported, ReasonAlloc, ReasonStack, ReasonOther), CType and
+      BitOffset (-1 when unknown), taken from asn_codec_ctx_t.diag in the same
+      cgo call, and the decode error message appends the reason and place
+      ("...: value out of range (type AlNumA, bit 4)"). New sentinels
+      rt.ErrOutOfRange (ReasonIntRange, ReasonLength) and rt.ErrTruncated;
+      every such failure still matches rt.ErrDecode, and rt.ErrConstraint is
+      still only the post-decode check. DecodeJER and the other errors are
+      unchanged. ReasonLength is rare: the C decoders do not reject a length
+      above the SIZE upper bound at decode time; for strings the check after
+      the decode reports it as ErrConstraint, and a SEQUENCE OF above its SIZE
+      bound is not reported at all (KNOWN-ISSUES 91). The rt module gets these
+      with its next release.
     * Added: an optional, opt-in diagnostics pointer at the end of
       asn_codec_ctx_t, `struct asn_dec_diag_s *diag`. When a caller sets it to
       an asn_dec_diag_t, the UPER and APER decoders record why a decode
