@@ -1,4 +1,15 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: APER WIRE CHANGE. A constrained INTEGER (and a native integer
+      member) with a range of 129 to 255 values (INTEGER (0..200)) was
+      padded to an octet boundary before its octet. X.691 10.5.7.1 makes a
+      range of 255 or less a bit field with no alignment; only a range of
+      exactly 256 is one octet-aligned octet (10.5.7.2). A SEQUENCE
+      { b BOOLEAN, i INTEGER (0..200) } with b TRUE and i 200 is now e4 00
+      (it was 80 c8), and the decoder reads the same. A peer that relied on
+      the old bytes sees a difference, and decoding of data written in the old
+      format by earlier asn1c versions is not supported. Ranges of up to 128
+      values, of 256 values and of 257 or more values, and UPER, are
+      unchanged. The Go runtime copy is updated too.
     * Fixed: APER of an ENUMERATED with 256 or more root items was not X.691
       aligned PER. The root index is now written like a constrained whole
       number (X.691 10.5.7): up to 255 items a bit field with no alignment,

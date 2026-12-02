@@ -1,0 +1,27 @@
+## pdu WgApRange
+## aper 6 bytes
+000000000000
+## per 5 bytes
+0000000000
+## der 20 bytes
+3012800100810100820101830100840100850100
+## oer 6 bytes
+000001000000
+## xer
+<WgApRange>
+    <b><false/></b>
+    <i>0</i>
+    <j>1</j>
+    <k>0</k>
+    <l>0</l>
+    <m>0</m>
+</WgApRange>
+## jer
+{
+    "b": false,
+    "i": 0,
+    "j": 1,
+    "k": 0,
+    "l": 0,
+    "m": 0
+}\ no newline at end

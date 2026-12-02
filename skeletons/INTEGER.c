@@ -732,6 +732,23 @@ INTEGER__rebase(const asn_INTEGER_specifics_t *specs,
 }
 
 /*
+ * X.691 10.5.7.1/10.5.7.2 (aligned PER): a constrained whole number whose
+ * range is at most 255 is a bit-field that is not octet-aligned; only a
+ * range of exactly 256 is an octet-aligned octet. The caller has range_bits
+ * == 8, so the range is 129..256 and ub - lb is small, but it is still
+ * computed through INTEGER__rebase() so that no signed overflow or unsigned
+ * wraparound happens for any bounds.
+ */
+static int
+INTEGER__aper_range_is_256(const asn_INTEGER_specifics_t *specs,
+                           const asn_per_constraint_t *ct) {
+    asn_uint_t span = 0;
+    if(INTEGER__rebase(specs, ct, ct->upper_bound, &span))
+        return 0;
+    return span == 255;
+}
+
+/*
  * The inverse of INTEGER__rebase(), for the PER decoders: store
  * (rebased + lower_bound) into st. Fails if rebased is beyond the range.
  */
@@ -1137,7 +1154,9 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			} else {
 				int bits = ct->range_bits;
 				int32_t few;
-				if (bits >= 8 && aper_get_align(pd) < 0)
+				if ((bits > 8
+				     || (bits == 8 && INTEGER__aper_range_is_256(specs, ct)))
+				    && aper_get_align(pd) < 0)
 					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_TRUNCATED, td, pd);
 				if (bits > 8)
 					bits = 16;
@@ -1272,10 +1291,14 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 		          value, v, ct->range_bits);
 
 		/* #12 <= 8 -> alignment ? */
-		if (ct->range_bits < 8) {
+		if (ct->range_bits < 8
+		    || (ct->range_bits == 8
+		        && !INTEGER__aper_range_is_256(specs, ct))) {
+			/* X.691 10.5.7.1: range <= 255, a bit-field, not aligned */
 			if(per_put_few_bits(po, (uint32_t)v, ct->range_bits))
 				ASN__ENCODE_FAILED;
 		} else if (ct->range_bits == 8) {
+			/* X.691 10.5.7.2: range 256, one aligned octet */
 			if(aper_put_align(po) < 0)
 				ASN__ENCODE_FAILED;
 			if(per_put_few_bits(po, (uint32_t)v, ct->range_bits))

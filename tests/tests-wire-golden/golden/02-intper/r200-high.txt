@@ -1,0 +1,13 @@
+## pdu WgR200
+## aper 1 bytes
+c8
+## per 1 bytes
+c8
+## der 4 bytes
+020200c8
+## oer 1 bytes
+c8
+## xer
+<WgR200>200</WgR200>
+## jer
+200\ no newline at end
