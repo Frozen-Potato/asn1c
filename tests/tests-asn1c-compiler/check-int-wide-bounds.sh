@@ -15,6 +15,7 @@ top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
 asn1c="$(cd "${top_builddir}" && pwd)/asn1c/asn1c"
 skel="$(cd "${top_srcdir}" && pwd)/skeletons"
+# $cc may carry flags (e.g. "clang -std=gnu23"): use it unquoted.
 cc="${CC:-gcc}"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-int-wide.XXXXXX") || exit 99
@@ -338,20 +339,20 @@ mkdir "$tmp/c" || exit 99
 # The generated sources must compile without a single warning (the truncated
 # constants used to draw "integer constant is too large").
 for f in "$tmp"/c/T[A-Z].c; do
-	(cd "$tmp/c" && "$cc" -std=gnu99 -Wall -Wextra -Werror -Wno-unused-parameter -I. -c -o /dev/null "$f") \
+	(cd "$tmp/c" && $cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-parameter -I. -c -o /dev/null "$f") \
 		>"$tmp/cc.log" 2>&1 || {
 		echo "FAIL: $f does not compile cleanly"; cat "$tmp/cc.log"; exit 1; }
 done
 
 san=""
 echo 'int main(void) { return 0; }' > "$tmp/probe.c"
-if "$cc" -fsanitize=undefined -o "$tmp/probe" "$tmp/probe.c" >/dev/null 2>&1; then
+if $cc -fsanitize=undefined -o "$tmp/probe" "$tmp/probe.c" >/dev/null 2>&1; then
 	san="-fsanitize=undefined -fno-sanitize-recover=undefined"
 fi
 
 cp "$tmp/driver.c" "$tmp/c/driver.c"
 srcs=$(cd "$tmp/c" && ls *.c | grep -v '^converter-example' | grep -v '^pdu_collection')
-(cd "$tmp/c" && "$cc" -w -O1 $san -I. -o ../driver $srcs -lm) >"$tmp/cc.log" 2>&1 || {
+(cd "$tmp/c" && $cc -w -O1 $san -I. -o ../driver $srcs -lm) >"$tmp/cc.log" 2>&1 || {
 	echo "FAIL: cannot build the driver"; cat "$tmp/cc.log"; exit 1; }
 
 "$tmp/driver" > "$tmp/actual.raw" 2>"$tmp/stderr" || {

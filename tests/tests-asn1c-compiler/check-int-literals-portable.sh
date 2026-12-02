@@ -14,6 +14,7 @@ top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
 asn1c="$(cd "${top_builddir}" && pwd)/asn1c/asn1c"
 skel="$(cd "${top_srcdir}" && pwd)/skeletons"
+# $cc may carry flags (e.g. "clang -std=gnu23"): use it unquoted.
 cc="${CC:-gcc}"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-int-lit.XXXXXX") || exit 99
@@ -76,7 +77,7 @@ check() {	# name, asn1 file, asn1c flags, types
 		fi
 	done
 	for t in $types; do
-		"$cc" -std=c99 -Wall -Wextra -Wno-unused-parameter -Werror -pedantic \
+		$cc -std=c99 -Wall -Wextra -Wno-unused-parameter -Werror -pedantic \
 			-I"$skel" -I"$d" -c "$d/$t.c" -o "$d/$t.o" 2>"$d/cc.err" || {
 			echo "FAIL: $name: $t.c does not compile with -Werror"
 			cat "$d/cc.err"; fail=1; }

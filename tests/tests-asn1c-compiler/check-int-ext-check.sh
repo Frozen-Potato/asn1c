@@ -12,6 +12,7 @@ top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
 asn1c="$(cd "${top_builddir}" && pwd)/asn1c/asn1c"
 skel="$(cd "${top_srcdir}" && pwd)/skeletons"
+# $cc may carry flags (e.g. "clang -std=gnu23"): use it unquoted.
 cc="${CC:-gcc}"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-int-ext.XXXXXX") || exit 99
@@ -141,7 +142,7 @@ EOF_C
 
 san=""
 echo 'int main(void) { return 0; }' > "$tmp/probe.c"
-if "$cc" -fsanitize=undefined -o "$tmp/probe" "$tmp/probe.c" >/dev/null 2>&1; then
+if $cc -fsanitize=undefined -o "$tmp/probe" "$tmp/probe.c" >/dev/null 2>&1; then
 	san="-fsanitize=undefined -fno-sanitize-recover=undefined"
 fi
 
@@ -155,14 +156,14 @@ for mode in native wide; do
 		echo "FAIL: asn1c ($mode)"; cat "$tmp/gen-$mode.log"; exit 1; }
 
 	for f in "$d"/T[A-Z].c; do
-		(cd "$d" && "$cc" -std=gnu99 -Wall -Wextra -Werror -Wno-unused-parameter -I. -c -o /dev/null "$f") \
+		(cd "$d" && $cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-parameter -I. -c -o /dev/null "$f") \
 			>"$tmp/cc.log" 2>&1 || {
 			echo "FAIL: $mode: $f does not compile cleanly"; cat "$tmp/cc.log"; exit 1; }
 	done
 
 	cp "$tmp/driver.c" "$d/driver.c"
 	srcs=$(cd "$d" && ls *.c | grep -v '^converter-example' | grep -v '^pdu_collection')
-	(cd "$d" && "$cc" -w -O1 $san $defs -I. -o ../driver-$mode $srcs -lm) >"$tmp/cc.log" 2>&1 || {
+	(cd "$d" && $cc -w -O1 $san $defs -I. -o ../driver-$mode $srcs -lm) >"$tmp/cc.log" 2>&1 || {
 		echo "FAIL: $mode: cannot build the driver"; cat "$tmp/cc.log"; exit 1; }
 
 	"$tmp/driver-$mode" > "$tmp/actual.raw" 2>"$tmp/stderr" || {

@@ -17,6 +17,7 @@ top_builddir="${top_builddir:-../..}"
 asn1c="$(cd "${top_builddir}" && pwd)/asn1c/asn1c"
 skel="$(cd "${top_srcdir}" && pwd)/skeletons"
 src="$(cd "${top_srcdir}" && pwd)/tests/tests-asn1c-compiler/196-long-guard-OK.asn1"
+# $cc may carry flags (e.g. "clang -std=gnu23"): use it unquoted.
 cc="${CC:-gcc}"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-long-guard.XXXXXX") || exit 99
@@ -33,7 +34,7 @@ for t in $types; do
 	if grep -q 'LONG_M\|#error\|64-bit long' "$tmp/c/$t.c"; then
 		echo "FAIL: $t.c has a guard"; exit 1
 	fi
-	(cd "$tmp/c" && "$cc" -std=gnu99 -Wall -Wextra -Werror -Wno-unused-parameter -I. -c -o /dev/null "$t.c") \
+	(cd "$tmp/c" && $cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-parameter -I. -c -o /dev/null "$t.c") \
 		>"$tmp/cc.log" 2>&1 || {
 		echo "FAIL: $t.c does not compile cleanly"; cat "$tmp/cc.log"; exit 1; }
 done
@@ -270,12 +271,12 @@ EOF_C
 
 san=""
 echo 'int main(void) { return 0; }' > "$tmp/probe.c"
-if "$cc" -fsanitize=undefined -o "$tmp/probe" "$tmp/probe.c" >/dev/null 2>&1; then
+if $cc -fsanitize=undefined -o "$tmp/probe" "$tmp/probe.c" >/dev/null 2>&1; then
 	san="-fsanitize=undefined -fno-sanitize-recover=undefined"
 fi
 
 srcs=$(cd "$tmp/c" && ls *.c | grep -v '^converter-example' | grep -v '^pdu_collection')
-(cd "$tmp/c" && "$cc" -std=gnu99 -w -O1 $san -I. -o ../driver $srcs -lm) >"$tmp/cc.log" 2>&1 || {
+(cd "$tmp/c" && $cc -std=gnu99 -w -O1 $san -I. -o ../driver $srcs -lm) >"$tmp/cc.log" 2>&1 || {
 	echo "FAIL: cannot build the driver"; cat "$tmp/cc.log"; exit 1; }
 
 "$tmp/driver" > "$tmp/actual.raw" 2>"$tmp/stderr"
