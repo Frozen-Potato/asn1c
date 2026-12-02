@@ -1038,7 +1038,6 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	const asn_CHOICE_specifics_t *specs = (const asn_CHOICE_specifics_t *)td->specifics;
 	asn_dec_rval_t rv;
 	const asn_per_constraint_t *ct;
-	const asn_per_constraint_t *ext_ct = NULL;
 	asn_TYPE_member_t *elm;	/* CHOICE's element */
 	void *memb_ptr;
 	void **memb_ptr2;
@@ -1065,7 +1064,6 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		value = per_get_few_bits(pd, 1);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(value) {
-		  ext_ct = ct;
 		  ct = 0;	/* Not restricted */
 		}
 	}

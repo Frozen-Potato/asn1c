@@ -1,4 +1,8 @@
 0.9.29-go.28 (unreleased):
+    * Changed: the runtime and its tests build without clang warnings
+      (uninitialised const pointer argument, unused variable in the CHOICE
+      APER decoder, const cast in the SET OF APER encoder, empty parameter
+      lists written as (void)); no change in behaviour.
     * Fixed: on platforms where long is 32 bits (Windows), the PER and APER
       encoder and decoder of a 32-bit character string (UniversalString)
       evaluated 2^32 - 1 in a 32-bit unsigned long, where the shift wrapped

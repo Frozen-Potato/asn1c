@@ -1241,7 +1241,7 @@ SET_OF_encode_aper(const asn_TYPE_descriptor_t *td,
         }
 
         while(may_encode--) {
-            void *memb_ptr = (void *)encoded_els[seq++].el_ptr;
+            const void *memb_ptr = encoded_els[seq++].el_ptr;
             er = elm->type->op->aper_encoder(
                 elm->type, elm->encoding_constraints.per_constraints, memb_ptr,
                 po);

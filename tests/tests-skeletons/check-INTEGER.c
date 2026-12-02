@@ -196,7 +196,10 @@ check64(const uint8_t *buf, size_t size, int ok_i, int64_t vi, int ok_u, uint64_
 	INTEGER_t st;
 	int64_t i = 0x5555;
 	uint64_t u = 0x5555;
-	st.buf = (uint8_t *)buf;
+	uint8_t copy[16];
+	assert(size <= sizeof(copy));
+	memcpy(copy, buf, size);
+	st.buf = copy;
 	st.size = size;
 	errno = 0;
 	if(ok_i) {

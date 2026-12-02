@@ -164,7 +164,7 @@ check_xer(int lineno, asn_TYPE_descriptor_t *td, ssize_t expect_arcs, char *xer,
     asn_dec_rval_t rc;
     void *st = 0;
     uint32_t arcs[10];
-    ssize_t got_arcs;
+    ssize_t got_arcs = -1;
     ssize_t i;
 
     printf("%03d: [%s] => ", lineno, xer);
