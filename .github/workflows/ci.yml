@@ -223,11 +223,10 @@ jobs:
         run: sh ./run-feature-matrix.sh
 
   # The compiler on Windows: a native 64-bit asn1c.exe from the mingw-w64
-  # toolchain of MSYS2. UCRT64 (the Universal CRT that ships with Windows 10
-  # and later, and the environment MSYS2 recommends for new work) is the main
-  # leg; MINGW64 (the older msvcrt-based one) is kept to catch differences
-  # between the two C runtimes, the cross toolchain used to develop this port
-  # being msvcrt-based.
+  # toolchains of MSYS2, both on the Universal CRT that ships with Windows 10
+  # and later: UCRT64 with gcc, and CLANG64 with clang (and lld). The two
+  # legs cover both compilers on the Windows C runtime; MINGW64 (msvcrt) is
+  # deprecated by MSYS2 and is no longer built here.
   # The generated C code is compiled and run natively too (tests-skeletons,
   # tests-c-compiler, tests-asn1c-smoke); long is 32 bits there (LLP64), so
   # the tests with constants outside the 32-bit range, check-long-guard.sh
@@ -242,7 +241,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        msystem: [UCRT64, MINGW64]
+        include:
+          - msystem: UCRT64
+            cc: gcc
+            toolchain: gcc:p
+          - msystem: CLANG64
+            cc: clang
+            toolchain: clang:p
     defaults:
       run:
         shell: msys2 {0}
@@ -256,8 +261,10 @@ jobs:
           install: >-
             make autoconf automake libtool bison flex diffutils
           pacboy: >-
-            gcc:p
+            ${{ matrix.toolchain }}
       - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
         run: |
           autoreconf -fi
           ./configure
@@ -310,7 +317,7 @@ jobs:
         run: |
           make -C skeletons libasn1cskeletons.la libasn1cskeletons_c89.la
           make -C tests/tests-skeletons check
-      # The generated C is compiled and run natively (gcc -std=gnu99; the
+      # The generated C is compiled and run natively (-std=gnu99; the
       # configure script adds -D__USE_MINGW_ANSI_STDIO=1 for mingw).
       - name: Generated C, compiled and run (make check)
         run: |

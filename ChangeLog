@@ -1,4 +1,7 @@
 0.9.29-go.28 (unreleased):
+    * Changed: the Windows C CI job builds and tests with MSYS2 UCRT64 (gcc)
+      and CLANG64 (clang), both on the Universal CRT; MINGW64 (msvcrt) is
+      deprecated by MSYS2 and is no longer run. It still builds as a shell.
     * Fixed: a SEQUENCE OF / SET OF with a SIZE constraint accepted more
       elements than the upper bound (KNOWN-ISSUES 91). The PER and APER
       decoders now refuse a count above the bound (the 2 bit length code 3 of

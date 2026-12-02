@@ -53,7 +53,9 @@ Display the `asn1c` manual page:
 
 The compiler (`asn1c.exe`, `enber.exe`, `unber.exe`) builds as a native
 64-bit Windows program with the mingw-w64 toolchain of
-[MSYS2](https://www.msys2.org/). In an MSYS2 UCRT64 (or MINGW64) shell:
+[MSYS2](https://www.msys2.org/). In an MSYS2 UCRT64 shell (CLANG64, with `mingw-w64-clang-x86_64-clang` and
+`CC=clang`, works the same; a MINGW64 shell also builds, but MSYS2 has
+deprecated it and CI no longer runs it):
 
     pacman -S --needed make autoconf automake libtool bison flex diffutils \
         mingw-w64-ucrt-x86_64-gcc
@@ -69,7 +71,7 @@ paths with `/` or `\`. Without `-S` the skeletons are looked for next to the
 program (`../share/asn1c`, or `../skeletons` in a build tree).
 
 The code asn1c generates compiles and runs with the same toolchain
-(`gcc -std=gnu99 -D__USE_MINGW_ANSI_STDIO=1`, UCRT64 recommended). On
+(`gcc -std=gnu99 -D__USE_MINGW_ANSI_STDIO=1`, UCRT64 recommended; CLANG64 with clang is tested too). On
 Windows `long` is 32 bits, but the generated C keeps INTEGER values and
 constants in 64-bit types, so schemas with bounds, `DEFAULT` or `ENUMERATED`
 values outside the 32-bit range work (KNOWN-ISSUES 76 in
