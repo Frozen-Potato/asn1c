@@ -6,6 +6,14 @@
       used (-Wunused-variable: `asn_DEF_f_3 defined but not used`). The
       member uses the referenced type's descriptor, as before; the dead
       copy is no longer written, for plain C and -Fgo (KNOWN-ISSUES 89).
+    * Fixed: on Windows asn_time2GT() and asn_time2UT() took the struct tm as
+      being in the process time zone, so a GMT struct tm (from gmtime_r() or
+      asn_GT2time() with as_gmt set) was shifted by the zone offset, as there
+      is no tm_gmtoff. The struct tm is now taken as GMT, as a glibc struct tm
+      from gmtime_r() or memset() is; every GMT/UTC conversion gives the Linux
+      result for any date. A local-time struct tm is not converted on Windows
+      (KNOWN-ISSUES 90). check-GeneralizedTime covers GMT struct tm round
+      trips across 1970, 2038, 3000 and year 9999 (KNOWN-ISSUES 87).
 
 0.9.29-go.27:
     * Go backend: the Decode error text now says what the C return code

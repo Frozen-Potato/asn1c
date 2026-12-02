@@ -46,7 +46,8 @@ encode(time_t tloc, const char *expect, int force_gmt) {
 	GeneralizedTime_t *gt;
 	struct tm tm, *tmp;
 
-	tmp = localtime_r(&tloc, &tm);
+	/* A GMT struct tm is the same on every platform (no tm_gmtoff on Windows) */
+	tmp = force_gmt ? gmtime_r(&tloc, &tm) : localtime_r(&tloc, &tm);
 	assert(tmp);
 
 	gt = asn_time2GT(0, &tm, force_gmt);
@@ -203,6 +204,78 @@ compare(int lineno, int cmp_control, const char *astr, const char *bstr) {
     ASN_STRUCT_RESET(asn_DEF_GeneralizedTime, &b);
 }
 
+/*
+ * A GMT struct tm (gmtime_r() or a cleared one) passed to asn_time2GT() is
+ * GMT whatever the process time zone is, also across 1970, 2038, 3000 and
+ * year 9999 (Windows has no tm_gmtoff, and its C runtime has no gmtime_r()
+ * for dates outside 1970..3000; the skeleton does this itself).
+ */
+static void
+check_gmt_tm(void) {
+	static const struct {
+		long long tloc;
+		const char *gt;
+	} v[] = {
+		{ -62135596800LL, "00010101000000Z" },
+		{ -11644473600LL, "16010101000000Z" },
+		{ -631152000LL, "19500101000000Z" },
+		{ -2, "19691231235958Z" },
+		{ 0, "19700101000000Z" },
+		{ 1, "19700101000001Z" },
+		{ 86399, "19700101235959Z" },
+		{ 951782400LL, "20000229000000Z" },
+		{ 1075023007LL, "20040125093007Z" },
+		{ 2147483647LL, "20380119031407Z" },
+		{ 2147483648LL, "20380119031408Z" },
+		{ 4102444800LL, "21000101000000Z" },
+		{ 32503680000LL, "30000101000000Z" },
+		{ 32535215999LL, "30001231235959Z" },
+		{ 253402300799LL, "99991231235959Z" },
+	};
+	size_t i;
+	for(i = 0; i < sizeof(v)/sizeof(v[0]); i++) {
+		GeneralizedTime_t gt;
+		struct tm tm, tm2;
+		time_t t = (time_t)v[i].tloc;
+		time_t back;
+		GeneralizedTime_t *r;
+
+		if((long long)t != v[i].tloc) continue;	/* 32-bit time_t */
+		memset(&tm, 0, sizeof tm);
+		assert(gmtime_r(&t, &tm) == &tm);
+		r = asn_time2GT(0, &tm, 1);
+		assert(r);
+		printf("gmt tm %lld => [%s] vs [%s]\n", v[i].tloc, r->buf, v[i].gt);
+		assert(strcmp((char *)r->buf, v[i].gt) == 0);
+
+		/* and back (-1 is not a usable time_t result) */
+		gt.buf = r->buf;
+		gt.size = r->size;
+		memset(&tm2, 0, sizeof tm2);
+		back = asn_GT2time(&gt, &tm2, 1);
+		assert(back == t);
+		assert(tm2.tm_year == tm.tm_year && tm2.tm_mon == tm.tm_mon
+			&& tm2.tm_mday == tm.tm_mday && tm2.tm_hour == tm.tm_hour
+			&& tm2.tm_min == tm.tm_min && tm2.tm_sec == tm.tm_sec);
+		ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, r);
+	}
+
+	/* A hand-made GMT struct tm */
+	{
+		struct tm tm;
+		GeneralizedTime_t *r;
+		memset(&tm, 0, sizeof tm);
+		tm.tm_year = 2038 - 1900; tm.tm_mon = 0; tm.tm_mday = 19;
+		tm.tm_hour = 3; tm.tm_min = 14; tm.tm_sec = 8;
+		r = asn_time2GT(0, &tm, 1);
+		assert(r && strcmp((char *)r->buf, "20380119031408Z") == 0);
+		ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, r);
+		r = asn_time2GT(0, &tm, 0);
+		assert(r && strcmp((char *)r->buf, "20380119031408+0000") == 0);
+		ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, r);
+	}
+}
+
 int
 main(int ac, char **av) {
 	char *tz = getenv("TZ");
@@ -295,6 +368,8 @@ main(int ac, char **av) {
 	RECODE("20050702123312.0000000100Z", "20050702123312.00000001Z");
 	RECODE("20050702123312.0080000010+1056", "20050702013712.008000001Z");
 #endif
+
+	check_gmt_tm();
 
     compare(__LINE__, 0, "20040125093007", "20040125093007");
     compare(__LINE__, 0, "20040125093007-0000", "20040125093007Z");

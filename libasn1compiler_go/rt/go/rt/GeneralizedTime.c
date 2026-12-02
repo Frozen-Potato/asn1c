@@ -163,8 +163,14 @@ static time_t asn_win_mktime(struct tm *tm) {
 #define	GMTOFF(tm)	((tm).tm_gmtoff)
 #else	/* HAVE_TM_GMTOFF */
 #if	defined(_WIN32)
-#define	GMTOFF(tm)	(_tzset(), -(long)_timezone			\
-	- ((tm).tm_isdst > 0 ? (long)_dstbias : 0))
+/*
+ * struct tm has no tm_gmtoff here, so the offset of a struct tm cannot be
+ * known. As with a glibc struct tm made by gmtime_r() or cleared by
+ * memset(), it is taken as GMT, whatever the process time zone is. A time
+ * in the local zone must be converted to GMT by the caller (gmtime_r()), or
+ * made with asn_GT2time(..., as_gmt = 1).
+ */
+#define	GMTOFF(tm)	0L
 #else
 #define	GMTOFF(tm)	(-timezone)
 #endif

@@ -78,8 +78,9 @@ Windows as well: install the native Windows Go toolchain, put it on the MSYS2 `P
 and use `CGO_ENABLED=1` with the UCRT64 `gcc` as `CC`; the Go test scripts in
 `libasn1compiler_go/tests` run from the MSYS2 shell (only the `go test -asan`
 pass is Linux-only and is skipped there). Both are validated by Windows CI jobs.
-One caveat stays open: `asn_GT2time()` and `asn_time2GT()` use the process
-time zone on Windows (KNOWN-ISSUES 87).
+One caveat stays open: on Windows `asn_time2GT()` always takes a `struct tm`
+as GMT, there being no `tm_gmtoff` (KNOWN-ISSUES 90; GMT/UTC conversions are
+as on Linux, KNOWN-ISSUES 87, fixed).
 
 ## Quick Usage Guide
 
