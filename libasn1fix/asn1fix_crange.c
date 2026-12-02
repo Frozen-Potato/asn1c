@@ -1024,8 +1024,8 @@ asn1constraint_compute_constraint_range(
 	 * Constraints on restricted character string types
 	 * which are not known-multiplier are not PER-visible.
 	 */
-	if((expr_type & ASN_STRING_NKM_MASK))
-		range->not_PER_visible = 1;
+    if((expr_type & ASN_STRING_NKM_MASK))
+        range->not_PER_visible = 1;
 
     if(!ct
        || (range->not_PER_visible && (cpr_flags & CPR_strict_PER_visibility)))
@@ -1036,8 +1036,8 @@ asn1constraint_compute_constraint_range(
      * SIZE constraints on restricted character string types
      * which are not known-multiplier are not OER-visible.
      */
-	if(requested_ct_type == ACT_CT_SIZE && (expr_type & ASN_STRING_NKM_MASK))
-		range->not_OER_visible = 1;
+    if(requested_ct_type == ACT_CT_SIZE && (expr_type & ASN_STRING_NKM_MASK))
+        range->not_OER_visible = 1;
 
     if(!ct
        || (range->not_OER_visible && (cpr_flags & CPR_strict_OER_visibility))) {
