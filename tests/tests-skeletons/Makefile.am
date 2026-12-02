@@ -22,6 +22,7 @@ check_PROGRAMS =            \
     check-PER-support       \
     check-PER-UniversalString  \
     check-PER-INTEGER       \
+    check-PER-diag          \
     check-random-fill
 
 if EXPLICIT_M32

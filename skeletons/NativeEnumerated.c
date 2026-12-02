@@ -112,39 +112,39 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	if(constraints) ct = &constraints->value;
 	else if(td->encoding_constraints.per_constraints)
 		ct = &td->encoding_constraints.per_constraints->value;
-	else ASN__DECODE_FAILED;	/* Mandatory! */
-	if(!specs) ASN__DECODE_FAILED;
+	else ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);	/* Mandatory! */
+	if(!specs) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 
 	if(!native) {
 		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
-		if(!native) ASN__DECODE_FAILED;
+		if(!native) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	ASN_DEBUG("Decoding %s as NativeEnumerated", td->name);
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
 		int inext = per_get_few_bits(pd, 1);
-		if(inext < 0) ASN__DECODE_STARVED;
+		if(inext < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(inext) ct = 0;
 	}
 
 	if(ct && ct->range_bits >= 0) {
 		value = per_get_few_bits(pd, ct->range_bits);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(value >= (specs->extension
 			? specs->extension - 1 : specs->map_count))
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ENUM_INDEX, td, pd);
 	} else {
 		if(!specs->extension)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		/*
 		 * X.691, #10.6: normally small non-negative whole number;
 		 */
 		value = uper_get_nsnnwn(pd);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		value += specs->extension - 1;
 		if(value >= specs->map_count)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ENUM_INDEX, td, pd);
 	}
 
 	*native = specs->value2enum[value].nat_value;
@@ -251,19 +251,19 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	if(constraints) ct = &constraints->value;
 	else if(td->encoding_constraints.per_constraints)
 		ct = &td->encoding_constraints.per_constraints->value;
-	else ASN__DECODE_FAILED;	/* Mandatory! */
-	if(!specs) ASN__DECODE_FAILED;
+	else ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);	/* Mandatory! */
+	if(!specs) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 
 	if(!native) {
 		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
-		if(!native) ASN__DECODE_FAILED;
+		if(!native) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	ASN_DEBUG("Decoding %s as NativeEnumerated", td->name);
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
 		int inext = per_get_few_bits(pd, 1);
-		if(inext < 0) ASN__DECODE_STARVED;
+		if(inext < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(inext) ct = 0;
 	}
 
@@ -279,21 +279,21 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->range_bits >= 0) {
 		value = per_get_few_bits(pd, ct->range_bits);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(value >= (specs->extension
 		             ? specs->extension - 1 : specs->map_count))
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ENUM_INDEX, td, pd);
 	} else {
 		if(!specs->extension)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		/*
 		 * X.691, #10.6: normally small non-negative whole number;
 		 */
 		value = aper_get_nsnnwn_ext(pd);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		value += specs->extension - 1;
 		if(value >= specs->map_count)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ENUM_INDEX, td, pd);
 	}
 
 	*native = specs->value2enum[value].nat_value;

@@ -317,7 +317,7 @@ NativeInteger_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(!native) {
 		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
-		if(!native) ASN__DECODE_FAILED;
+		if(!native) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	memset(&tmpint, 0, sizeof tmpint);
@@ -327,8 +327,10 @@ NativeInteger_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		if((specs&&specs->field_unsigned)
 			? Native__INTEGER2uint_nosign(&tmpint, (asn_uint_t *)native)
 			: asn_INTEGER2int64(&tmpint, native))
+		{
+			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 			rval.code = RC_FAIL;
-		else
+		} else
 			ASN_DEBUG("NativeInteger %s got value %" ASN_PRId_INT,
 				td->name, *native);
 	}
@@ -379,7 +381,7 @@ NativeInteger_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(!native) {
 		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
-		if(!native) ASN__DECODE_FAILED;
+		if(!native) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	memset(&tmpint, 0, sizeof tmpint);
@@ -389,8 +391,10 @@ NativeInteger_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		if((specs&&specs->field_unsigned)
 		        ? Native__INTEGER2uint_nosign(&tmpint, (asn_uint_t *)native)
 		        : asn_INTEGER2int64(&tmpint, native))
+		{
+			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 			rval.code = RC_FAIL;
-		else
+		} else
 			ASN_DEBUG("NativeInteger %s got value %" ASN_PRId_INT,
 			          td->name, *native);
 	}

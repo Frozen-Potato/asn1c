@@ -342,6 +342,12 @@ BIT_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
         return tmprval;                     \
     } while(0)
 
+#undef	RETURN_DIAG
+#define	RETURN_DIAG(_why, _code) do {				\
+		ASN__DIAG_SET(opt_codec_ctx, _why, td, pd);	\
+		RETURN(_code);					\
+	} while(0)
+
 static asn_per_constraint_t asn_DEF_BIT_STRING_constraint_size = {
     APC_SEMI_CONSTRAINED, -1, -1, 0, 0};
 
@@ -371,7 +377,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(specs->subvariant != ASN_OSUBV_BIT) {
 		ASN_DEBUG("Subvariant %d is not BIT OSUBV_BIT", specs->subvariant);
-		RETURN(RC_FAIL);
+		RETURN_DIAG(ASN_DDR_UNSUPPORTED, RC_FAIL);
     }
 
 	/*
@@ -379,7 +385,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	 */
 	if(!st) {
 		st = (BIT_STRING_t *)(*sptr = CALLOC(1, specs->struct_size));
-		if(!st) RETURN(RC_FAIL);
+		if(!st) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 	}
 
 	ASN_DEBUG("PER Decoding %s size %ld .. %ld bits %d",
@@ -388,7 +394,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(csiz->flags & APC_EXTENSIBLE) {
 		int inext = per_get_few_bits(pd, 1);
-		if(inext < 0) RETURN(RC_WMORE);
+		if(inext < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		if(inext) {
 			csiz = &asn_DEF_BIT_STRING_constraint_size;
 		}
@@ -398,7 +404,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		FREEMEM(st->buf);
         st->size = (csiz->upper_bound + 7) >> 3;
         st->buf = (uint8_t *)MALLOC(st->size + 1);
-		if(!st->buf) { st->size = 0; RETURN(RC_FAIL); }
+		if(!st->buf) { st->size = 0; RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL); }
 	}
 
 	/* X.691, #16.5: zero-length encoding */
@@ -408,7 +414,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		int ret;
         ASN_DEBUG("Encoding BIT STRING size %ld", csiz->upper_bound);
         ret = per_get_many_bits(pd, st->buf, 0, csiz->upper_bound);
-		if(ret < 0) RETURN(RC_WMORE);
+		if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		consumed_myself += csiz->upper_bound;
 		st->buf[st->size] = 0;
         st->bits_unused = (8 - (csiz->upper_bound & 0x7)) & 0x7;
@@ -426,7 +432,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		/* Get the PER length */
 		raw_len = uper_get_length(pd, csiz->effective_bits, csiz->lower_bound,
 		                          &repeat);
-		if(raw_len < 0) RETURN(RC_WMORE);
+		if(raw_len < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
         if(raw_len == 0 && st->buf) break;
 
 		ASN_DEBUG("Got PER length eb %ld, len %ld, %s (%s)",
@@ -437,11 +443,11 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         if(len_bits & 0x7) st->bits_unused = 8 - (len_bits & 0x7);
         /* len_bits be multiple of 16K if repeat is set */
         p = REALLOC(st->buf, st->size + len_bytes + 1);
-		if(!p) RETURN(RC_FAIL);
+		if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 		st->buf = (uint8_t *)p;
 
         ret = per_get_many_bits(pd, &st->buf[st->size], 0, len_bits);
-        if(ret < 0) RETURN(RC_WMORE);
+        if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		st->size += len_bytes;
 	} while(repeat);
 	st->buf[st->size] = 0;	/* nul-terminate */

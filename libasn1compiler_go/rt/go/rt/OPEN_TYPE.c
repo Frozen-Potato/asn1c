@@ -314,18 +314,18 @@ OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
     asn_dec_rval_t rv;
 
     if(!(elm->flags & ATF_OPEN_TYPE)) {
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
     if(!elm->type_selector) {
         ASN_DEBUG("Type selector is not defined for Open Type %s->%s->%s",
                   td->name, elm->name, elm->type->name);
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
     selected = elm->type_selector(td, sptr);
     if(!selected.presence_index) {
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
     /* Fetch the pointer to this member */
@@ -340,7 +340,7 @@ OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         /* Make sure we reset the structure first before encoding */
         if(CHOICE_variant_set_presence(elm->type, *memb_ptr2, 0)
            != 0) {
-            ASN__DECODE_FAILED;
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
         }
     }
 
@@ -362,6 +362,7 @@ OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
            == 0) {
             break;
         } else {
+            ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
             rv.code = RC_FAIL;
         }
         /* Fall through */
@@ -430,18 +431,18 @@ OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
     asn_dec_rval_t rv;
 
     if(!(elm->flags & ATF_OPEN_TYPE)) {
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
     if(!elm->type_selector) {
         ASN_DEBUG("Type selector is not defined for Open Type %s->%s->%s",
                   td->name, elm->name, elm->type->name);
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
     selected = elm->type_selector(td, sptr);
     if(!selected.presence_index) {
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
     /* Fetch the pointer to this member */
@@ -456,7 +457,7 @@ OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         /* Make sure we reset the structure first before encoding */
         if(CHOICE_variant_set_presence(elm->type, *memb_ptr2, 0)
            != 0) {
-            ASN__DECODE_FAILED;
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
         }
     }
 
@@ -478,6 +479,7 @@ OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
            == 0) {
             break;
         } else {
+            ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
             rv.code = RC_FAIL;
         }
         /* Fall through */

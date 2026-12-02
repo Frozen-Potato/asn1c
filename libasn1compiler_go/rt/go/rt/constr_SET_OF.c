@@ -949,14 +949,14 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	ssize_t nelems;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
-		ASN__DECODE_FAILED;
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
 
 	/*
 	 * Create the target structure if it is not present already.
 	 */
 	if(!st) {
 		st = *sptr = CALLOC(1, specs->struct_size);
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}                                                                       
 	list = _A_SET_FROM_VOID(st);
 
@@ -968,7 +968,7 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
 		int value = per_get_few_bits(pd, 1);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(value) ct = 0;	/* Not restricted! */
 	}
 
@@ -977,7 +977,7 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		nelems = per_get_few_bits(pd, ct->effective_bits);
 		ASN_DEBUG("Preparing to fetch %ld+%ld elements from %s",
 			(long)nelems, ct->lower_bound, td->name);
-		if(nelems < 0)  ASN__DECODE_STARVED;
+		if(nelems < 0)  ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		nelems += ct->lower_bound;
 	} else {
 		nelems = -1;
@@ -989,7 +989,7 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			nelems = uper_get_length(pd, -1, 0, &repeat);
             ASN_DEBUG("Got to decode %" ASN_PRI_SSIZE " elements (eff %d)",
                       nelems, (int)(ct ? ct->effective_bits : -1));
-            if(nelems < 0) ASN__DECODE_STARVED;
+            if(nelems < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
 		for(i = 0; i < nelems; i++) {
@@ -1003,13 +1003,14 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 				if(ASN_SET_ADD(list, ptr) == 0) {
                     if(rv.consumed == 0 && nelems > 200) {
                         /* Protect from SET OF NULL compression bombs. */
-                        ASN__DECODE_FAILED;
+                        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
                     }
 					continue;
                 }
 				ASN_DEBUG("Failed to add element into %s",
 					td->name);
 				/* Fall through */
+				ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 				rv.code = RC_FAIL;
 			} else {
 				ASN_DEBUG("Failed decoding %s of %s (SET OF)",
@@ -1237,14 +1238,14 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	ssize_t nelems;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
-		ASN__DECODE_FAILED;
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
 
 	/*
 	 * Create the target structure if it is not present already.
 	 */
 	if(!st) {
 		st = *sptr = CALLOC(1, specs->struct_size);
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 	list = _A_SET_FROM_VOID(st);
 
@@ -1256,7 +1257,7 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
 		int value = per_get_few_bits(pd, 1);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(value) ct = 0;	/* Not restricted! */
 	}
 
@@ -1265,7 +1266,7 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		nelems = aper_get_nsnnwn(pd, ct->upper_bound - ct->lower_bound + 1);
 		ASN_DEBUG("Preparing to fetch %ld+%ld elements from %s",
 		          (long)nelems, ct->lower_bound, td->name);
-		if(nelems < 0)  ASN__DECODE_STARVED;
+		if(nelems < 0)  ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		nelems += ct->lower_bound;
 	} else {
 		nelems = -1;
@@ -1278,7 +1279,7 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			                         ct ? ct->effective_bits : -1, &repeat);
 			ASN_DEBUG("Got to decode %d elements (eff %d)",
 			          (int)nelems, (int)(ct ? ct->effective_bits : -1));
-			if(nelems < 0) ASN__DECODE_STARVED;
+			if(nelems < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
 		for(i = 0; i < nelems; i++) {
@@ -1294,6 +1295,7 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				ASN_DEBUG("Failed to add element into %s",
 				          td->name);
 				/* Fall through */
+				ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 				rv.code = RC_FAIL;
 			} else {
 				ASN_DEBUG("Failed decoding %s of %s (SET OF)",

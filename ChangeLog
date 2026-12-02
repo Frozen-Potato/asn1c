@@ -1,4 +1,18 @@
 0.9.29-go.28 (unreleased):
+    * Added: an optional, opt-in diagnostics pointer at the end of
+      asn_codec_ctx_t, `struct asn_dec_diag_s *diag`. When a caller sets it to
+      an asn_dec_diag_t, the UPER and APER decoders record why a decode
+      failed: a reason (asn_dec_diag_reason_e: ASN_DDR_TRUNCATED,
+      ASN_DDR_INT_RANGE, ASN_DDR_LENGTH, ASN_DDR_CHOICE_INDEX,
+      ASN_DDR_ENUM_INDEX, ASN_DDR_EXTENSION, ASN_DDR_UNSUPPORTED,
+      ASN_DDR_ALLOC, ASN_DDR_STACK, ASN_DDR_OTHER), the name of the failing
+      type and the bit offset. The innermost failure is kept. The return
+      values of the decoders are unchanged, with or without diag. A ctx that
+      is zeroed or initialized with {0} leaves it NULL, so existing source
+      compiles and behaves as before. The structure grows by one pointer: a
+      caller-allocated asn_codec_ctx_t compiled against an older header must
+      be recompiled together with the new skeletons, as asn1c users do with
+      every generated update. check-PER-diag covers it.
     * Fixed: a SEQUENCE, SET or CHOICE member that references a type defined
       as a float-narrowed REAL (`RsFl ::= REAL (WITH COMPONENTS { ... })`,
       `f RsFl`) made the C generator emit a second descriptor of its own for

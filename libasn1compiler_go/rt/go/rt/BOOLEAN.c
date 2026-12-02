@@ -295,7 +295,7 @@ BOOLEAN_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(!st) {
 		st = (BOOLEAN_t *)(*sptr = MALLOC(sizeof(*st)));
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	/*
@@ -304,7 +304,7 @@ BOOLEAN_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	switch(per_get_few_bits(pd, 1)) {
 	case 1: *st = 1; break;
 	case 0: *st = 0; break;
-	case -1: default: ASN__DECODE_STARVED;
+	case -1: default: ASN__PER_STARVED(opt_codec_ctx, td, pd);
 	}
 
 	ASN_DEBUG("%s decoded as %s", td->name, *st ? "TRUE" : "FALSE");
@@ -344,7 +344,7 @@ BOOLEAN_decode_aper(const asn_codec_ctx_t *opt_codec_ctx, const asn_TYPE_descrip
 
 	if(!st) {
 		st = (BOOLEAN_t *)(*sptr = MALLOC(sizeof(*st)));
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	/*
@@ -359,7 +359,7 @@ BOOLEAN_decode_aper(const asn_codec_ctx_t *opt_codec_ctx, const asn_TYPE_descrip
 		break;
 	case -1:
 	default:
-		ASN__DECODE_STARVED;
+		ASN__PER_STARVED(opt_codec_ctx, td, pd);
 	}
 
 	ASN_DEBUG("%s decoded as %s", td->name, *st ? "TRUE" : "FALSE");

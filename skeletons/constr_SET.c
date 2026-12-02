@@ -1401,32 +1401,32 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
     size_t edx, i, roms = 0;
     int nroots;
 
-    if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx)) ASN__DECODE_FAILED;
+    if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx)) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
 
     if(!st) {
         st = *sptr = CALLOC(1, specs->struct_size);
-        if(!st) ASN__DECODE_FAILED;
+        if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
     }
 
     for(i = 0; i < td->elements_count; i++)
-        if(SET__fail_flags(&td->elements[i])) ASN__DECODE_FAILED;
+        if(SET__fail_flags(&td->elements[i])) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 
     order = (size_t *)MALLOC((td->elements_count + 1) * sizeof(size_t));
     seen = (uint8_t *)MALLOC(td->elements_count + 1);
     if(!order || !seen) {
         FREEMEM(order);
         FREEMEM(seen);
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
     }
     nroots = SET__canonical_order(td, specs, order, seen);
     FREEMEM(seen);
     if(nroots < 0) {
         FREEMEM(order);
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
     }
 
 #define SET__DEC_FAIL_STARVED do { FREEMEM(order); FREEMEM(opres); \
-        ASN__DECODE_STARVED; } while(0)
+        ASN__PER_STARVED(opt_codec_ctx, td, pd); } while(0)
 
     if(specs->first_extension >= 0) {
         extpresent = per_get_few_bits(pd, 1);
@@ -1441,7 +1441,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
         opres = (uint8_t *)MALLOC(((roms + 7) >> 3) + 1);
         if(!opres) {
             FREEMEM(order);
-            ASN__DECODE_FAILED;
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
         }
         if(per_get_many_bits(pd, opres, 0, roms)) SET__DEC_FAIL_STARVED;
         opmd.buffer = opres;
@@ -1469,7 +1469,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                    && elm->default_value_set(memb_ptr2)) {
                     FREEMEM(order);
                     FREEMEM(opres);
-                    ASN__DECODE_FAILED;
+                    ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
                 }
                 continue;
             }
@@ -1501,13 +1501,13 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
         asn_per_data_t epmd;
 
         bmlength = aper ? aper_get_nslength(pd) : uper_get_nslength(pd);
-        if(bmlength < 0) ASN__DECODE_STARVED;
+        if(bmlength < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 
         epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
-        if(!epres) ASN__DECODE_STARVED;
+        if(!epres) { ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd); ASN__DECODE_STARVED; }
         if(per_get_many_bits(pd, epres, 0, bmlength)) {
             FREEMEM(epres);
-            ASN__DECODE_STARVED;
+            ASN__PER_STARVED(opt_codec_ctx, td, pd);
         }
         memset(&epmd, 0, sizeof(epmd));
         epmd.buffer = epres;
@@ -1554,7 +1554,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
             if(aper ? aper_open_type_skip(opt_codec_ctx, pd)
                     : uper_open_type_skip(opt_codec_ctx, pd)) {
                 FREEMEM(epres);
-                ASN__DECODE_STARVED;
+                ASN__PER_STARVED(opt_codec_ctx, td, pd);
             }
         }
         FREEMEM(epres);
@@ -1571,11 +1571,11 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                 continue;
             memb_ptr2 = (void **)((char *)st + elm->memb_offset);
             if(*memb_ptr2) continue;
-            if(elm->default_value_set(memb_ptr2)) ASN__DECODE_FAILED;
+            if(elm->default_value_set(memb_ptr2)) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
         }
     }
 
-    if(!_SET_is_populated(td, st)) ASN__DECODE_FAILED;
+    if(!_SET_is_populated(td, st)) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
 
     rv.consumed = 0;
     rv.code = RC_OK;

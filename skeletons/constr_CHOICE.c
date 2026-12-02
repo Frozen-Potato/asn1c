@@ -866,14 +866,14 @@ CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	int value;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
-		ASN__DECODE_FAILED;
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
 
 	/*
 	 * Create the target structure if it is not present already.
 	 */
 	if(!st) {
 		st = *sptr = CALLOC(1, specs->struct_size);
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	if(constraints) ct = &constraints->value;
@@ -882,25 +882,25 @@ CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
 		value = per_get_few_bits(pd, 1);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(value) ct = 0;	/* Not restricted */
 	}
 
 	if(ct && ct->range_bits >= 0) {
 		value = per_get_few_bits(pd, ct->range_bits);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		ASN_DEBUG("CHOICE %s got index %d in range %d",
 			td->name, value, ct->range_bits);
 		if(value > ct->upper_bound)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_CHOICE_INDEX, td, pd);
 	} else {
 		if(specs->ext_start == -1)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		value = uper_get_nsnnwn(pd);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		value += specs->ext_start;
 		if((unsigned)value >= td->elements_count)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_CHOICE_INDEX, td, pd);
 	}
 
 	/* Adjust if canonical order is different from natural order */
@@ -1046,14 +1046,14 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	int value;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
-		ASN__DECODE_FAILED;
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
 
 	/*
 	 * Create the target structure if it is not present already.
 	 */
 	if(!st) {
 		st = *sptr = CALLOC(1, specs->struct_size);
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	if(constraints) ct = &constraints->value;
@@ -1063,7 +1063,7 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
 		value = per_get_few_bits(pd, 1);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(value) {
 		  ext_ct = ct;
 		  ct = 0;	/* Not restricted */
@@ -1073,19 +1073,19 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->range_bits >= 0) {
 		value = per_get_few_bits(pd, ct->range_bits);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		ASN_DEBUG("CHOICE %s got index %d in range %d",
 		          td->name, value, ct->range_bits);
 		if(value > ct->upper_bound)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_CHOICE_INDEX, td, pd);
 	} else {
 		if(specs->ext_start == -1)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		value = aper_get_nsnnwn_ext(pd);
-		if(value < 0) ASN__DECODE_STARVED;
+		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		value += specs->ext_start;
 		if((unsigned)value >= td->elements_count)
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_CHOICE_INDEX, td, pd);
 	}
 
 	/* Adjust if canonical order is different from natural order */

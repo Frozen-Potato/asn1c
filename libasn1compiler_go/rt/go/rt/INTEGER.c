@@ -804,7 +804,7 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(!st) {
 		st = (INTEGER_t *)(*sptr = CALLOC(1, sizeof(*st)));
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	if(!constraints) constraints = td->encoding_constraints.per_constraints;
@@ -812,7 +812,7 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
 		int inext = per_get_few_bits(pd, 1);
-		if(inext < 0) ASN__DECODE_STARVED;
+		if(inext < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(inext) ct = 0;
 	}
 
@@ -822,12 +822,12 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	if(ct) {
 		if(ct->flags & APC_SEMI_CONSTRAINED) {
 			st->buf = (uint8_t *)CALLOC(1, 2);
-			if(!st->buf) ASN__DECODE_FAILED;
+			if(!st->buf) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			st->size = 1;
 		} else if(ct->flags & APC_CONSTRAINED && ct->range_bits >= 0) {
 			size_t size = (ct->range_bits + 7) >> 3;
 			st->buf = (uint8_t *)MALLOC(1 + size + 1);
-			if(!st->buf) ASN__DECODE_FAILED;
+			if(!st->buf) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			st->size = size;
 		}
 	}
@@ -839,15 +839,15 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(ct->range_bits >= 0) {
 			asn_uint_t uvalue = 0;
 			if((size_t)ct->range_bits > 8 * sizeof(asn_uint_t))
-				ASN__DECODE_FAILED;
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 
 			if(uper_get_constrained_whole_number(pd,
 				&uvalue, ct->range_bits))
-				ASN__DECODE_STARVED;
+				ASN__PER_STARVED(opt_codec_ctx, td, pd);
 			ASN_DEBUG("Got value %" ASN_PRIu_INT " + low %" ASN_PRId_INT,
 				uvalue, ct->lower_bound);
 			if(INTEGER__unrebase(st, specs, ct, uvalue))
-				ASN__DECODE_FAILED;
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 			return rval;
 		}
 	} else {
@@ -862,14 +862,14 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 		/* Get the PER length */
 		len = uper_get_length(pd, -1, 0, &repeat);
-		if(len < 0) ASN__DECODE_STARVED;
+		if(len < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 
 		p = REALLOC(st->buf, st->size + len + 1);
-		if(!p) ASN__DECODE_FAILED;
+		if(!p) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		st->buf = (uint8_t *)p;
 
 		ret = per_get_many_bits(pd, &st->buf[st->size], 0, 8 * len);
-		if(ret < 0) ASN__DECODE_STARVED;
+		if(ret < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		st->size += len;
 	} while(repeat);
 	st->buf[st->size] = 0;	/* JIC */
@@ -877,7 +877,7 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	/* #12.2.3 */
 	if(ct && ct->lower_bound) {
 		if(INTEGER__add_lower_bound(st, ct->lower_bound))
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 	}
 
 	return rval;
@@ -1009,7 +1009,7 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(!st) {
 		st = (INTEGER_t *)(*sptr = CALLOC(1, sizeof(*st)));
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	if(!constraints) constraints = td->encoding_constraints.per_constraints;
@@ -1017,7 +1017,7 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
 		int inext = per_get_few_bits(pd, 1);
-		if(inext < 0) ASN__DECODE_STARVED;
+		if(inext < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(inext) ct = 0;
 	}
 
@@ -1027,12 +1027,12 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	if(ct) {
 		if(ct->flags & APC_SEMI_CONSTRAINED) {
 			st->buf = (uint8_t *)CALLOC(1, 2);
-			if(!st->buf) ASN__DECODE_FAILED;
+			if(!st->buf) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			st->size = 1;
 		} else if(ct->flags & APC_CONSTRAINED && ct->range_bits >= 0) {
 			size_t size = (ct->range_bits + 7) >> 3;
 			st->buf = (uint8_t *)MALLOC(1 + size + 1);
-			if(!st->buf) ASN__DECODE_FAILED;
+			if(!st->buf) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			st->size = size;
 		}
 	}
@@ -1058,37 +1058,37 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				          max_range_bytes, i);
 
 				if ((length = per_get_few_bits(pd, i)) < 0)
-					ASN__DECODE_FAILED;
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_TRUNCATED, td, pd);
 
 				/* X.691 #12.2.6 length determinant + lb (1) */
 				length += 1;
 				ASN_DEBUG("Got length %d", length);
 				if (aper_get_align(pd) != 0)
-					ASN__DECODE_FAILED;
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_TRUNCATED, td, pd);
 				while (length--) {
 					int buf = per_get_few_bits(pd, 8);
 					if (buf < 0)
-						ASN__DECODE_FAILED;
+						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_TRUNCATED, td, pd);
 					uvalue |= ((asn_uint_t)buf) << (8 * length);
 				}
 			} else {
 				int bits = ct->range_bits;
 				int32_t few;
 				if (bits >= 8 && aper_get_align(pd) < 0)
-					ASN__DECODE_FAILED;
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_TRUNCATED, td, pd);
 				if (bits > 8)
 					bits = 16;
 				few = per_get_few_bits(pd, bits);
-				if(few < 0) ASN__DECODE_STARVED;
+				if(few < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 				uvalue = (asn_uint_t)few;
 			}
 			ASN_DEBUG("Got value %" ASN_PRIu_INT " + low %" ASN_PRId_INT,
 			          uvalue, ct->lower_bound);
 			if(INTEGER__unrebase(st, specs, ct, uvalue))
-				ASN__DECODE_FAILED;
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 			return rval;
 		} else if(!(ct->flags & APC_SEMI_CONSTRAINED)) {
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		}
 		/* Semi-constrained (X.691 #12.2.3): length and octets below */
 	} else {
@@ -1103,14 +1103,14 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 		/* Get the PER length */
 		len = aper_get_length(pd, -1, -1, &repeat);
-		if(len < 0) ASN__DECODE_STARVED;
+		if(len < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 
 		p = REALLOC(st->buf, st->size + len + 1);
-		if(!p) ASN__DECODE_FAILED;
+		if(!p) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		st->buf = (uint8_t *)p;
 
 		ret = per_get_many_bits(pd, &st->buf[st->size], 0, 8 * len);
-		if(ret < 0) ASN__DECODE_STARVED;
+		if(ret < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		st->size += len;
 	} while(repeat);
 	st->buf[st->size] = 0;	/* JIC */
@@ -1118,7 +1118,7 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	/* #12.2.3 */
 	if(ct && ct->lower_bound) {
 		if(INTEGER__add_lower_bound(st, ct->lower_bound))
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 	}
 
 	return rval;

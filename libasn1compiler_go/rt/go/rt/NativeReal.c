@@ -246,10 +246,10 @@ NativeReal_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	ret = asn_REAL2double(&tmp, &d);
 	ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_REAL, &tmp);
-	if(ret) ASN__DECODE_FAILED;
+	if(ret) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
 
     if(NativeReal__set(td, sptr, d) < 0 )
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 
 	return rval;
 }
@@ -308,10 +308,10 @@ NativeReal_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	ret = asn_REAL2double(&tmp, &d);
 	ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_REAL, &tmp);
-	if(ret) ASN__DECODE_FAILED;
+	if(ret) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
 
     if(NativeReal__set(td, sptr, d) < 0)
-        ASN__DECODE_FAILED;
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 
 	return rval;
 }

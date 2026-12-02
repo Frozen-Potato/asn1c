@@ -86,7 +86,7 @@ uper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 		chunk_bytes = uper_get_length(pd, -1, 0, &repeat);
 		if(chunk_bytes < 0) {
 			FREEMEM(buf);
-			ASN__DECODE_STARVED;
+			ASN__PER_STARVED(ctx, td, pd);
 		}
 		if(bufLen + chunk_bytes > bufSize) {
 			void *ptr;
@@ -94,7 +94,7 @@ uper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 			ptr = REALLOC(buf, bufSize);
 			if(!ptr) {
 				FREEMEM(buf);
-				ASN__DECODE_FAILED;
+				ASN__PER_FAILED(ctx, ASN_DDR_ALLOC, td, pd);
 			}
 			buf = ptr;
 		}
@@ -102,7 +102,7 @@ uper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 		if(chunk_bytes
 		   && per_get_many_bits(pd, buf + bufLen, 0, chunk_bytes << 3)) {
 			FREEMEM(buf);
-			ASN__DECODE_STARVED;
+			ASN__PER_STARVED(ctx, td, pd);
 		}
 		bufLen += chunk_bytes;
 	} while(repeat);
@@ -132,7 +132,7 @@ uper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 		FREEMEM(buf);
 		if(padding >= 8) {
 			ASN_DEBUG("Too large padding %d in open type", (int)padding);
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(ctx, ASN_DDR_EXTENSION, td, pd);
 		} else {
 			ASN_DEBUG("No padding");
 		}
@@ -195,6 +195,7 @@ uper_open_type_get_complex(const asn_codec_ctx_t *ctx,
 		if(padding > 7) {
 			ASN_DEBUG("Too large padding %d in open type",
 				(int)padding);
+			ASN__DIAG_SET(ctx, ASN_DDR_EXTENSION, td, pd);
 			rv.code = RC_FAIL;
 			UPDRESTOREPD;
 			return rv;
@@ -206,13 +207,13 @@ uper_open_type_get_complex(const asn_codec_ctx_t *ctx,
 		case -1:
 			ASN_DEBUG("Padding skip failed");
 			UPDRESTOREPD;
-			ASN__DECODE_STARVED;
+			ASN__PER_STARVED(ctx, td, pd);
 		case 0: break;
 		default:
 			ASN_DEBUG("Non-blank padding (%d bits 0x%02x)",
 				(int)padding, (int)pvalue);
 			UPDRESTOREPD;
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(ctx, ASN_DDR_EXTENSION, td, pd);
 		}
 	}
 	if(pd->nboff != pd->nbits) {
@@ -220,7 +221,7 @@ uper_open_type_get_complex(const asn_codec_ctx_t *ctx,
 			asn_bit_data_string(pd), asn_bit_data_string(&arg.oldpd));
 		if(1) {
 			UPDRESTOREPD;
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(ctx, ASN_DDR_EXTENSION, td, pd);
 		} else {
 			arg.unclaimed += pd->nbits - pd->nboff;
 		}
@@ -235,20 +236,21 @@ uper_open_type_get_complex(const asn_codec_ctx_t *ctx,
 		switch(per_skip_bits(pd, arg.unclaimed)) {
 		case -1:
 			ASN_DEBUG("Claim of %d failed", (int)arg.unclaimed);
-			ASN__DECODE_STARVED;
+			ASN__PER_STARVED(ctx, td, pd);
 		case 0:
 			ASN_DEBUG("Got claim of %d", (int)arg.unclaimed);
 			break;
 		default:
 			/* Padding must be blank */
 			ASN_DEBUG("Non-blank unconsumed padding");
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(ctx, ASN_DDR_EXTENSION, td, pd);
 		}
 		arg.unclaimed = 0;
 	}
 
 	if(arg.repeat) {
 		ASN_DEBUG("Not consumed the whole thing");
+		ASN__DIAG_SET(ctx, ASN_DDR_EXTENSION, td, pd);
 		rv.code = RC_FAIL;
 		return rv;
 	}
@@ -417,7 +419,7 @@ aper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 	        chunk_bytes = aper_get_length(pd, -1, -1, &repeat);
 		if(chunk_bytes < 0) {
 			FREEMEM(buf);
-			ASN__DECODE_STARVED;
+			ASN__PER_STARVED(ctx, td, pd);
 		}
 		if(bufLen + chunk_bytes > bufSize) {
 			void *ptr;
@@ -425,7 +427,7 @@ aper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 			ptr = REALLOC(buf, bufSize);
 			if(!ptr) {
 				FREEMEM(buf);
-				ASN__DECODE_FAILED;
+				ASN__PER_FAILED(ctx, ASN_DDR_ALLOC, td, pd);
 			}
 			buf = ptr;
 		}
@@ -433,7 +435,7 @@ aper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 		if(chunk_bytes
 		   && per_get_many_bits(pd, buf + bufLen, 0, chunk_bytes << 3)) {
 			FREEMEM(buf);
-			ASN__DECODE_STARVED;
+			ASN__PER_STARVED(ctx, td, pd);
 		}
 		bufLen += chunk_bytes;
 	} while(repeat);
@@ -463,7 +465,7 @@ aper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 		FREEMEM(buf);
 		if(padding >= 8) {
 			ASN_DEBUG("Too large padding %d in open type", (int)padding);
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(ctx, ASN_DDR_EXTENSION, td, pd);
 		} else {
 			ASN_DEBUG("No padding");
 		}

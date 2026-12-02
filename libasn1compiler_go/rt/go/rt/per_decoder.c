@@ -27,10 +27,12 @@ uper_decode_complete(const asn_codec_ctx_t *opt_codec_ctx,
 				rval.consumed = 1;	/* 1 byte */
 			} else {
 				ASN_DEBUG("Expecting single zeroed byte");
+				ASN__DIAG_SET_NOPOS(opt_codec_ctx, ASN_DDR_OTHER, td);
 				rval.code = RC_FAIL;
 			}
 		} else {
 			/* Must contain at least 8 bits. */
+			ASN__DIAG_SET_NOPOS(opt_codec_ctx, ASN_DDR_TRUNCATED, td);
 			rval.code = RC_WMORE;
 		}
 	}
@@ -49,7 +51,7 @@ uper_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	if(skip_bits < 0 || skip_bits > 7
 	|| unused_bits < 0 || unused_bits > 7
 	|| (unused_bits > 0 && !size))
-		ASN__DECODE_FAILED;
+		ASN__PER_FAILED_NOPOS(opt_codec_ctx, ASN_DDR_OTHER, td);
 
 	/*
 	 * Stack checker requires that the codec context
@@ -73,13 +75,13 @@ uper_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	pd.nboff = skip_bits;
 	pd.nbits = 8 * size - unused_bits; /* 8 is CHAR_BIT from <limits.h> */
 	if(pd.nboff > pd.nbits)
-		ASN__DECODE_FAILED;
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, &pd);
 
 	/*
 	 * Invoke type-specific decoder.
 	 */
 	if(!td->op->uper_decoder)
-		ASN__DECODE_FAILED;	/* PER is not compiled in */
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, &pd);	/* PER is not compiled in */
 	rval = td->op->uper_decoder(opt_codec_ctx, td, 0, sptr, &pd);
 	if(rval.code == RC_OK) {
 		/* Return the number of consumed bits */
@@ -115,10 +117,12 @@ aper_decode_complete(const asn_codec_ctx_t *opt_codec_ctx,
 				rval.consumed = 1;	/* 1 byte */
 			} else {
 				ASN_DEBUG("Expecting single zeroed byte");
+				ASN__DIAG_SET_NOPOS(opt_codec_ctx, ASN_DDR_OTHER, td);
 				rval.code = RC_FAIL;
 			}
 		} else {
 			/* Must contain at least 8 bits. */
+			ASN__DIAG_SET_NOPOS(opt_codec_ctx, ASN_DDR_TRUNCATED, td);
 			rval.code = RC_WMORE;
 		}
 	}
@@ -137,7 +141,7 @@ aper_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	if(skip_bits < 0 || skip_bits > 7
 		|| unused_bits < 0 || unused_bits > 7
 		|| (unused_bits > 0 && !size))
-		ASN__DECODE_FAILED;
+		ASN__PER_FAILED_NOPOS(opt_codec_ctx, ASN_DDR_OTHER, td);
 
 	/*
 	 * Stack checker requires that the codec context
@@ -161,13 +165,13 @@ aper_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	pd.nboff = skip_bits;
 	pd.nbits = 8 * size - unused_bits; /* 8 is CHAR_BIT from <limits.h> */
 	if(pd.nboff > pd.nbits)
-		ASN__DECODE_FAILED;
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, &pd);
 
 	/*
 	 * Invoke type-specific decoder.
 	 */
 	if(!td->op->aper_decoder)
-		ASN__DECODE_FAILED;	/* PER is not compiled in */
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, &pd);	/* PER is not compiled in */
 		rval = td->op->aper_decoder(opt_codec_ctx, td, 0, sptr, &pd);
 	if(rval.code == RC_OK) {
 		/* Return the number of consumed bits */

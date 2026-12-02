@@ -205,7 +205,7 @@ NULL_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(*sptr) {
 			*(NULL_t *)*sptr = 0;
 		} else {
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		}
 	}
 
@@ -249,7 +249,7 @@ NULL_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(*sptr) {
 			*(NULL_t *)*sptr = 0;
 		} else {
-			ASN__DECODE_FAILED;
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		}
 	}
 

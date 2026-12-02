@@ -403,28 +403,36 @@ OPEN_TYPE_raw_encode_oer(const asn_TYPE_descriptor_t *td,
  * aper_open_type_get pass exactly them, padding included).
  */
 static asn_dec_rval_t
-raw_decode_per(OPEN_TYPE_raw_codec_e codec, void **sptr,
+raw_decode_per(const asn_codec_ctx_t *opt_codec_ctx,
+               const asn_TYPE_descriptor_t *td,
+               OPEN_TYPE_raw_codec_e codec, void **sptr,
                asn_per_data_t *pd) {
 	asn_dec_rval_t rv = {RC_OK, 0};
 	size_t nbits;
 	uint8_t *buf;
 
 	if(pd->nbits < pd->nboff || ((pd->nbits - pd->nboff) & 7)) {
+		ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
 		rv.code = RC_FAIL;
 		return rv;
 	}
 	nbits = pd->nbits - pd->nboff;
 	buf = (uint8_t *)MALLOC((nbits >> 3) + 1);
 	if(!buf) {
+		ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		rv.code = RC_FAIL;
 		return rv;
 	}
 	if(nbits && per_get_many_bits(pd, buf, 0, nbits)) {
 		FREEMEM(buf);
+		ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_TRUNCATED, td, pd);
 		rv.code = RC_FAIL;
 		return rv;
 	}
-	if(raw_keep(sptr, codec, buf, nbits >> 3)) rv.code = RC_FAIL;
+	if(raw_keep(sptr, codec, buf, nbits >> 3)) {
+		ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+		rv.code = RC_FAIL;
+	}
 	FREEMEM(buf);
 	return rv;
 }
@@ -446,10 +454,8 @@ OPEN_TYPE_raw_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                           const asn_TYPE_descriptor_t *td,
                           const asn_per_constraints_t *constraints,
                           void **sptr, asn_per_data_t *pd) {
-	(void)opt_codec_ctx;
-	(void)td;
 	(void)constraints;
-	return raw_decode_per(OPEN_TYPE_RAW_UPER, sptr, pd);
+	return raw_decode_per(opt_codec_ctx, td, OPEN_TYPE_RAW_UPER, sptr, pd);
 }
 
 asn_enc_rval_t
@@ -465,10 +471,8 @@ OPEN_TYPE_raw_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
                           const asn_TYPE_descriptor_t *td,
                           const asn_per_constraints_t *constraints,
                           void **sptr, asn_per_data_t *pd) {
-	(void)opt_codec_ctx;
-	(void)td;
 	(void)constraints;
-	return raw_decode_per(OPEN_TYPE_RAW_APER, sptr, pd);
+	return raw_decode_per(opt_codec_ctx, td, OPEN_TYPE_RAW_APER, sptr, pd);
 }
 
 asn_enc_rval_t

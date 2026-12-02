@@ -122,13 +122,14 @@ ENUMERATED_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
     if(!st) {
         st = (ENUMERATED_t *)(*sptr = CALLOC(1, sizeof(*st)));
-        if(!st) ASN__DECODE_FAILED;
+        if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
     rval = NativeEnumerated_decode_uper(opt_codec_ctx, td, constraints,
                                         (void **)&vptr, pd);
     if(rval.code == RC_OK) {
         if(asn_imax2INTEGER(st, value)) {
+            ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
             rval.code = RC_FAIL;
         }
     }
@@ -160,14 +161,16 @@ ENUMERATED_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(!st) {
 		st = (ENUMERATED_t *)(*sptr = CALLOC(1, sizeof(*st)));
-		if(!st) ASN__DECODE_FAILED;
+		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
 	rval = NativeEnumerated_decode_aper(opt_codec_ctx, td, constraints,
 	                                    (void **)&vptr, pd);
 	if(rval.code == RC_OK)
-		if(asn_imax2INTEGER(st, value))
+		if(asn_imax2INTEGER(st, value)) {
+			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			rval.code = RC_FAIL;
+		}
 	return rval;
 }
 

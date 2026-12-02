@@ -63,6 +63,12 @@ asn_TYPE_descriptor_t asn_DEF_ANY = {
         return tmprval;                     \
     } while(0)
 
+#undef	RETURN_DIAG
+#define	RETURN_DIAG(_why, _code) do {				\
+		ASN__DIAG_SET(opt_codec_ctx, _why, td, pd);	\
+		RETURN(_code);					\
+	} while(0)
+
 asn_enc_rval_t
 ANY_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
                enum xer_encoder_flags_e flags, asn_app_consume_bytes_f *cb,
@@ -292,7 +298,7 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
      */
     if(!st) {
         st = (ANY_t *)(*sptr = CALLOC(1, specs->struct_size));
-        if(!st) RETURN(RC_FAIL);
+        if(!st) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
     }
 
     ASN_DEBUG("UPER Decoding ANY type");
@@ -307,7 +313,7 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
         /* Get the PER length */
         raw_len = uper_get_length(pd, -1, 0, &repeat);
-        if(raw_len < 0) RETURN(RC_WMORE);
+        if(raw_len < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
         if(raw_len == 0 && st->buf) break;
 
         ASN_DEBUG("Got PER length len %" ASN_PRI_SIZE ", %s (%s)", raw_len,
@@ -316,11 +322,11 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         len_bits = len_bytes * 8;
 
         p = REALLOC(st->buf, st->size + len_bytes + 1);
-        if(!p) RETURN(RC_FAIL);
+        if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
         st->buf = (uint8_t *)p;
 
         ret = per_get_many_bits(pd, &st->buf[st->size], 0, len_bits);
-        if(ret < 0) RETURN(RC_WMORE);
+        if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
         consumed_myself += len_bits;
         st->size += len_bytes;
     } while(repeat);
@@ -383,7 +389,7 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
      */
     if(!st) {
         st = (ANY_t *)(*sptr = CALLOC(1, specs->struct_size));
-        if(!st) RETURN(RC_FAIL);
+        if(!st) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
     }
 
     ASN_DEBUG("APER Decoding ANY type");
@@ -398,7 +404,7 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
         /* Get the PER length */
         raw_len = aper_get_length(pd, -1, 0, &repeat);
-        if(raw_len < 0) RETURN(RC_WMORE);
+        if(raw_len < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
         if(raw_len == 0 && st->buf) break;
 
         ASN_DEBUG("Got PER length len %" ASN_PRI_SIZE ", %s (%s)", raw_len,
@@ -407,11 +413,11 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
         len_bits = len_bytes * 8;
 
         p = REALLOC(st->buf, st->size + len_bytes + 1);
-        if(!p) RETURN(RC_FAIL);
+        if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
         st->buf = (uint8_t *)p;
 
         ret = per_get_many_bits(pd, &st->buf[st->size], 0, len_bits);
-        if(ret < 0) RETURN(RC_WMORE);
+        if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
         consumed_myself += len_bits;
         st->size += len_bytes;
     } while(repeat);
