@@ -1,4 +1,12 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: the generated DEFAULT callbacks of an INTEGER_t member with a
+      DEFAULT above 9223372036854775807 (INTEGER (0..18446744073709551615)
+      DEFAULT 18446744073709551615) compared a signed value with an unsigned
+      constant (-Wsign-compare, an error under -Wextra -Werror), and the set
+      callback stored -1 through asn_int642INTEGER(). They now use
+      asn_INTEGER2uint64() and asn_uint642INTEGER() (a negative value is
+      never the DEFAULT) and declare their variable before the first
+      statement, which C89 requires (KNOWN-ISSUES 85).
     * Changed: the generated C writes an integer constant beyond the 32-bit
       range (PER bounds, value checks, DEFAULTs, ENUMERATED members,
       asn_constant.h, information object ids and the -Fgo glue) with the

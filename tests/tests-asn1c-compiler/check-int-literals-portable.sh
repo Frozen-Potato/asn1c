@@ -43,7 +43,8 @@ Lit DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 		c INTEGER (-2147483648..5) DEFAULT -2147483648,
 		d INTEGER (0..9223372036854775807) DEFAULT 4294967296,
 		e INTEGER (-9223372036854775807..0) DEFAULT -4294967296,
-		f INTEGER (0..9223372036854775807) DEFAULT 9223372036854775807
+		f INTEGER (0..9223372036854775807) DEFAULT 9223372036854775807,
+		g INTEGER (0..18446744073709551615) DEFAULT 18446744073709551615
 	}
 	Enm2 ::= ENUMERATED { p(-4294967296), q(0), r(4294967296), s(9223372036854775807) }
 	Enm ::= ENUMERATED { x(-2147483648), y(0), z(2147483647) }
@@ -103,15 +104,12 @@ check() {	# name, asn1 file, asn1c flags, types
 			cat "$d/cc.err"; fail=1; }
 		# ENUMERATED values beyond int are not C89 (enumerators are ints).
 		[ "$t" = Enm2 ] && continue
-		# -Wno-declaration-after-statement: the DEFAULT comparison of an
-		# INTEGER_t member declares a variable after a statement (not
-		# about literals).
 		# asn_ioc.h (runtime) ends an enumerator list with a comma:
 		# Msg is compiled as C89 without -pedantic.
 		pedantic=-pedantic
 		[ "$t" = Msg ] && pedantic=
 		$cc -std=c89 $pedantic -Wall -Wextra -Wno-long-long \
-			-Wno-declaration-after-statement -Wno-unused-parameter -Werror -I"$skel" -I"$d" -c "$d/$t.c" -o "$d/$t.o" 2>"$d/cc.err" || {
+			-Wno-unused-parameter -Werror -I"$skel" -I"$d" -c "$d/$t.c" -o "$d/$t.o" 2>"$d/cc.err" || {
 			echo "FAIL: $name: $t.c does not compile with -std=c89 -pedantic -Werror"
 			cat "$d/cc.err"; fail=1; }
 	done

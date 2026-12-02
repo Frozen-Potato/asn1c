@@ -2012,13 +2012,13 @@ memb_int5_c_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static int asn_DFL_2_cmp_3(const void *sptr) {
 	const Int1_t *st = sptr;
+	asn_int_t value;
 	
 	if(!st) {
 		return -1; /* No value is not a default value */
 	}
 	
 	/* Test default value 3 */
-	asn_int_t value;
 	if(asn_INTEGER2int64(st, &value))
 		return -1;
 	return (value != 3);

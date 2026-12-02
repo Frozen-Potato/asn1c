@@ -5020,6 +5020,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	int save_target = arg->target->target;
 	asn1p_expr_type_e etype = expr_get_type(arg, expr);
 	int fits_long = 0;
+	int dfl_unsigned = 0;
 	const char *why = NULL;
 	int fatal = 0;
 
@@ -5045,6 +5046,8 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	case ASN_BASIC_ENUMERATED:
 		if(!fits_long)
 			fits_long = asn1c_type_fits_long(arg, expr)!=FL_NOTFIT;
+		dfl_unsigned = expr->marker.default_value->value.v_integer
+			> (asn1c_integer_t)9223372036854775807LL;
 		if(fits_long && !expr->marker.default_value->value.v_integer)
 			expr->marker.flags &= ~EM_INDIRECT;
 		if(!out) {
@@ -5069,6 +5072,8 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			default_name_suffix(expr->marker.default_value->value.v_integer));
 		INDENT(+1);
 		OUT("const %s *st = sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
+		if(!fits_long)	/* declared before any statement (C89) */
+			OUT("%s value;\n", dfl_unsigned ? "asn_uint_t" : "asn_int_t");
 		OUT("\n");
 		OUT("if(!st) {\n");
         OUT("\treturn -1; /* No value is not a default value */\n");
@@ -5080,8 +5085,12 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			OUT("return (*st != %s);\n",
 				default_c_literal(expr->marker.default_value->value.v_integer));
 		} else {
-			OUT("asn_int_t value;\n");
-			OUT("if(asn_INTEGER2int64(st, &value))\n");
+			/*
+			 * Above INT64_MAX the value is read unsigned; that reader
+			 * refuses a negative INTEGER, which is then not the DEFAULT.
+			 */
+			OUT("if(asn_INTEGER2%s64(st, &value))\n",
+				dfl_unsigned ? "uint" : "int");
 			OUT("\treturn -1;\n");
 			OUT("return (value != %s);\n",
 				default_c_literal(expr->marker.default_value->value.v_integer));
@@ -5108,7 +5117,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			OUT(";\n");
 			OUT("return 0;\n");
 		} else {
-			OUT("return asn_int642INTEGER(st, ");
+			OUT("return asn_%s642INTEGER(st, ", dfl_unsigned ? "uint" : "int");
 			OUT("%s", default_c_literal(expr->marker.default_value->value.v_integer));
 			OUT(");\n");
 		}
