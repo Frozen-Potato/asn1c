@@ -1,4 +1,19 @@
 0.9.29-go.28 (unreleased):
+    * Added: an explicit-offset time API, the same on every platform, for
+      callers that cannot rely on tm_gmtoff (Windows has none; KNOWN-ISSUES
+      90, now fixed). asn_time2GT_gmtoff(), asn_time2GT_frac_gmtoff() and
+      asn_time2UT_gmtoff() take a struct tm as local time at gmtoff seconds
+      east of GMT (a whole number of minutes, |gmtoff| < 86400, else EINVAL)
+      and write it with that +hhmm/-hhmm offset. asn_GT2time_gmtoff(),
+      asn_GT2time_frac_gmtoff() and asn_UT2time_gmtoff() also return in
+      *opt_gmtoff the offset of the struct tm they fill: 0 with as_gmt, else
+      the offset of the process time zone at that instant (the offset written
+      in the value is not kept). Converting back with asn_time2GT_gmtoff()
+      reproduces the instant exactly. The existing functions are unchanged,
+      except that asn_time2GT(..., force_gmt = 0) now writes "-0030" for an
+      offset of minus 30 minutes (it wrote "+0030"). On Windows, with
+      as_gmt = 0, dates before 1970 or after 3000 still use the zone's
+      standard offset without DST rules.
     * Added: the Go API says why a PER/APER decode failed. rt.Error has new
       fields Reason (rt.Reason with String(): ReasonTruncated, ReasonIntRange,
       ReasonLength, ReasonChoiceIndex, ReasonEnumIndex, ReasonExtension,

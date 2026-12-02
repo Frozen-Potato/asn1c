@@ -78,9 +78,13 @@ Windows as well: install the native Windows Go toolchain, put it on the MSYS2 `P
 and use `CGO_ENABLED=1` with the UCRT64 `gcc` as `CC`; the Go test scripts in
 `libasn1compiler_go/tests` run from the MSYS2 shell (only the `go test -asan`
 pass is Linux-only and is skipped there). Both are validated by Windows CI jobs.
-One caveat stays open: on Windows `asn_time2GT()` always takes a `struct tm`
-as GMT, there being no `tm_gmtoff` (KNOWN-ISSUES 90; GMT/UTC conversions are
-as on Linux, KNOWN-ISSUES 87, fixed).
+On Windows `asn_time2GT()` and `asn_time2UT()` take a `struct tm` as GMT,
+there being no `tm_gmtoff` (KNOWN-ISSUES 87, fixed). For local time use
+`asn_time2GT_gmtoff()` / `asn_time2UT_gmtoff()` with an explicit offset, and
+`asn_GT2time_gmtoff()` / `asn_UT2time_gmtoff()` to get that offset; they behave
+the same on every platform (KNOWN-ISSUES 90, fixed). One difference remains: with
+`as_gmt = 0`, dates before 1970 or after 3000 use the zone's standard offset
+without DST rules on Windows.
 
 ## Quick Usage Guide
 

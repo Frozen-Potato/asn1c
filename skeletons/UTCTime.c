@@ -163,6 +163,11 @@ UTCTime_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 
 time_t
 asn_UT2time(const UTCTime_t *st, struct tm *_tm, int as_gmt) {
+	return asn_UT2time_gmtoff(st, _tm, 0, as_gmt);
+}
+
+time_t
+asn_UT2time_gmtoff(const UTCTime_t *st, struct tm *_tm, long *opt_gmtoff, int as_gmt) {
 	char buf[24];	/* "AAMMJJhhmmss+hhmm" + cushion */
 	GeneralizedTime_t gt;
 
@@ -185,14 +190,11 @@ asn_UT2time(const UTCTime_t *st, struct tm *_tm, int as_gmt) {
 		gt.buf[1] = 0x30;
 	}
 
-	return asn_GT2time(&gt, _tm, as_gmt);
+	return asn_GT2time_gmtoff(&gt, _tm, opt_gmtoff, as_gmt);
 }
 
-UTCTime_t *
-asn_time2UT(UTCTime_t *opt_ut, const struct tm *tm, int force_gmt) {
-	GeneralizedTime_t *gt = (GeneralizedTime_t *)opt_ut;
-
-	gt = asn_time2GT(gt, tm, force_gmt);
+static UTCTime_t *
+asn_GT2UT_inplace(GeneralizedTime_t *gt) {
 	if(gt == 0) return 0;
 
 	assert(gt->size >= 2);
@@ -200,6 +202,18 @@ asn_time2UT(UTCTime_t *opt_ut, const struct tm *tm, int force_gmt) {
 	memmove(gt->buf, gt->buf + 2, gt->size + 1);
 
 	return (UTCTime_t *)gt;
+}
+
+UTCTime_t *
+asn_time2UT(UTCTime_t *opt_ut, const struct tm *tm, int force_gmt) {
+	return asn_GT2UT_inplace(
+		asn_time2GT((GeneralizedTime_t *)opt_ut, tm, force_gmt));
+}
+
+UTCTime_t *
+asn_time2UT_gmtoff(UTCTime_t *opt_ut, const struct tm *tm, long gmtoff) {
+	return asn_GT2UT_inplace(
+		asn_time2GT_gmtoff((GeneralizedTime_t *)opt_ut, tm, gmtoff));
 }
 
 

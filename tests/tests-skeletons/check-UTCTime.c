@@ -48,6 +48,87 @@ compare(int lineno, int cmp_control, const char *astr, const char *bstr) {
     ASN_STRUCT_RESET(asn_DEF_UTCTime, &b);
 }
 
+/* The UTCTime twins of asn_time2GT_gmtoff() and asn_GT2time_gmtoff() */
+static void
+check_gmtoff(void) {
+	static const struct {
+		long gmtoff;
+		const char *ut;
+		const char *gmt;
+	} v[] = {
+		{ 19800L, "040125093007+0530", "040125040007Z" },
+		{ -28800L, "040125093007-0800", "040125173007Z" },
+		{ 0L, "040125093007+0000", "040125093007Z" },
+	};
+	static const char *const rt[] = {
+		"040125093007+0530", "500101000000Z", "491231230000-0100",
+		"691231235958Z", "700101000000Z", "380119031408Z",
+		"380119031408-0800", "500615120000+0530", "990615120000-0800",
+		"600229120000-0800", "050702123312", "550615120000",
+	};
+	size_t i;
+	UTCTime_t *r;
+	struct tm tm;
+
+	for(i = 0; i < sizeof(v)/sizeof(v[0]); i++) {
+		UTCTime_t u;
+		char tmpb[64];
+		time_t t, t2;
+
+		memset(&tm, 0, sizeof tm);
+		tm.tm_year = 2004 - 1900; tm.tm_mon = 0; tm.tm_mday = 25;
+		tm.tm_hour = 9; tm.tm_min = 30; tm.tm_sec = 7;
+		r = asn_time2UT_gmtoff(0, &tm, v[i].gmtoff);
+		assert(r);
+		printf("gmtoff %ld => [%s] vs [%s]\n", v[i].gmtoff, r->buf, v[i].ut);
+		assert(strcmp((char *)r->buf, v[i].ut) == 0);
+		assert((int)r->size == (int)strlen(v[i].ut));
+		t = asn_UT2time(r, 0, 1);
+		strcpy(tmpb, v[i].gmt); u.buf = (uint8_t *)tmpb; u.size = strlen(tmpb);
+		t2 = asn_UT2time(&u, 0, 1);
+		assert(t != -1 && t == t2);
+		ASN_STRUCT_FREE(asn_DEF_UTCTime, r);
+	}
+
+	errno = 0;
+	assert(asn_time2UT_gmtoff(0, &tm, 86400L) == 0 && errno == EINVAL);
+	errno = 0;
+	assert(asn_time2UT_gmtoff(0, 0, 0) == 0 && errno == EINVAL);
+
+	for(i = 0; i < sizeof(rt)/sizeof(rt[0]); i++) {
+		UTCTime_t u;
+		char tmpb[64];
+		struct tm lt;
+		time_t t;
+		long off = 12345, goff = 12345;
+
+		strcpy(tmpb, rt[i]); u.buf = (uint8_t *)tmpb; u.size = strlen(tmpb);
+		t = asn_UT2time(&u, 0, 1);
+		if(t == -1) { assert(sizeof(time_t) < 8); continue; }
+		assert(asn_UT2time_gmtoff(&u, &lt, &goff, 1) == t && goff == 0);
+		assert(asn_UT2time_gmtoff(&u, &lt, &off, 0) == t);
+		{
+			struct tm c = lt;
+			assert((long long)timegm(&c) - t == off);
+		}
+		printf("roundtrip [%s] local offset %ld\n", rt[i], off);
+		r = asn_time2UT_gmtoff(0, &lt, off);
+		if(off % 60) {
+			assert(r == 0 && errno == EINVAL);
+		} else {
+			assert(r && asn_UT2time(r, 0, 1) == t);
+			ASN_STRUCT_FREE(asn_DEF_UTCTime, r);
+		}
+	}
+
+	{
+		UTCTime_t u;
+		long off = 777;
+		u.buf = (uint8_t *)"0401250"; u.size = 7;
+		assert(asn_UT2time_gmtoff(&u, &tm, &off, 0) == -1 && off == 777);
+	}
+}
+
 int
 main(int ac, char **av) {
 
@@ -78,6 +159,8 @@ main(int ac, char **av) {
 		check("040125093000,01", 1075051800, 0);
 		check("040125093000,1234", 1075051800, 0);
 	}
+
+	check_gmtoff();
 
     compare(__LINE__, 0, "040125093007", "040125093007");
     compare(__LINE__, 0, "040125093007-0000", "040125093007Z");

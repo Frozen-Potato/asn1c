@@ -46,8 +46,16 @@ struct tm;	/* <time.h> */
 /* See asn_GT2time() in GeneralizedTime.h */
 time_t asn_UT2time(const UTCTime_t *, struct tm *_optional_tm4fill, int as_gmt);
 
+/* See asn_GT2time_gmtoff() in GeneralizedTime.h */
+time_t asn_UT2time_gmtoff(const UTCTime_t *, struct tm *_optional_tm4fill,
+	long *_optional_gmtoff, int as_gmt);
+
 /* See asn_time2GT() in GeneralizedTime.h */
 UTCTime_t *asn_time2UT(UTCTime_t *__opt_ut, const struct tm *, int force_gmt);
+
+/* See asn_time2GT_gmtoff() in GeneralizedTime.h */
+UTCTime_t *asn_time2UT_gmtoff(UTCTime_t *__opt_ut, const struct tm *,
+	long gmtoff);
 
 #ifdef __cplusplus
 }

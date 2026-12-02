@@ -475,8 +475,19 @@ asn_GT2time_prec(const GeneralizedTime_t *st, int *frac_value, int frac_digits, 
 }
 
 time_t
+asn_GT2time_gmtoff(const GeneralizedTime_t *st, struct tm *ret_tm, long *opt_gmtoff, int as_gmt) {
+	return asn_GT2time_frac_gmtoff(st, 0, 0, ret_tm, opt_gmtoff, as_gmt);
+}
+
+time_t
 asn_GT2time_frac(const GeneralizedTime_t *st, int *frac_value, int *frac_digits, struct tm *ret_tm, int as_gmt) {
+	return asn_GT2time_frac_gmtoff(st, frac_value, frac_digits, ret_tm, 0, as_gmt);
+}
+
+time_t
+asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_digits, struct tm *ret_tm, long *opt_gmtoff, int as_gmt) {
 	struct tm tm_s;
+	long out_gmtoff = 0;
 	uint8_t *buf;
 	uint8_t *end;
 	int gmtoff_h = 0;
@@ -685,23 +696,41 @@ local_finish:
 		return -1;
 	}
 
-	if(ret_tm) {
+	if(ret_tm || opt_gmtoff) {
+		struct tm tm_l;
+		struct tm *r = ret_tm ? ret_tm : &tm_l;
+
 		if(as_gmt) {
 			if(offset_specified) {
-				*ret_tm = tm_s;
+				*r = tm_s;
 			} else {
-				if(gmtime_r(&tloc, ret_tm) == 0) {
+				if(gmtime_r(&tloc, r) == 0) {
 					errno = EINVAL;
 					return -1;
 				}
 			}
 		} else {
-			if(localtime_r(&tloc, ret_tm) == 0) {
+			if(localtime_r(&tloc, r) == 0) {
 				errno = EINVAL;
 				return -1;
 			}
+			if(opt_gmtoff) {
+				/*
+				 * The offset of the local struct tm: its fields
+				 * read as GMT, less the instant. Same on every
+				 * platform (no tm_gmtoff is needed).
+				 */
+				struct tm tm_c = *r;
+				time_t tg = timegm(&tm_c);
+				if(tg == -1) {
+					errno = EINVAL;
+					return -1;
+				}
+				out_gmtoff = (long)((long long)tg - (long long)tloc);
+			}
 		}
 	}
+	if(opt_gmtoff) *opt_gmtoff = out_gmtoff;
 
 	/* Fractions of seconds */
 	if(frac_value) *frac_value = fvalue;
@@ -716,9 +745,40 @@ asn_time2GT(GeneralizedTime_t *opt_gt, const struct tm *tm, int force_gmt) {
 }
 
 GeneralizedTime_t *
+asn_time2GT_gmtoff(GeneralizedTime_t *opt_gt, const struct tm *tm, long gmtoff) {
+	return asn_time2GT_frac_gmtoff(opt_gt, tm, 0, 0, gmtoff);
+}
+
+static GeneralizedTime_t *
+asn_time2GT_impl(GeneralizedTime_t *opt_gt, const struct tm *tm, int frac_value, int frac_digits, int force_gmt, long gmtoff);
+
+GeneralizedTime_t *
+asn_time2GT_frac_gmtoff(GeneralizedTime_t *opt_gt, const struct tm *tm, int frac_value, int frac_digits, long gmtoff) {
+	/* Whole minutes only, and "+hhmm" has to stay within a day. */
+	if(gmtoff <= -86400L || gmtoff >= 86400L || gmtoff % 60) {
+		errno = EINVAL;
+		return 0;
+	}
+	return asn_time2GT_impl(opt_gt, tm, frac_value, frac_digits, 0, gmtoff);
+}
+
+GeneralizedTime_t *
 asn_time2GT_frac(GeneralizedTime_t *opt_gt, const struct tm *tm, int frac_value, int frac_digits, int force_gmt) {
+	/* Check arguments */
+	if(!tm) {
+		errno = EINVAL;
+		return 0;
+	}
+	return asn_time2GT_impl(opt_gt, tm, frac_value, frac_digits, force_gmt, GMTOFF(*tm));
+}
+
+/*
+ * With force_gmt = 0, gmtoff is the offset to write; the caller has made
+ * sure it is a valid one. With force_gmt, *tm is local time at gmtoff.
+ */
+static GeneralizedTime_t *
+asn_time2GT_impl(GeneralizedTime_t *opt_gt, const struct tm *tm, int frac_value, int frac_digits, int force_gmt, long gmtoff) {
 	struct tm tm_s;
-	long gmtoff = 0;
 	const unsigned int buf_size =
 		4 + 2 + 2	/* yyyymmdd */
 		+ 2 + 2 + 2	/* hhmmss */
@@ -739,8 +799,6 @@ asn_time2GT_frac(GeneralizedTime_t *opt_gt, const struct tm *tm, int frac_value,
 	/* Pre-allocate a buffer of sufficient yet small length */
 	buf = (char *)MALLOC(buf_size);
 	if(!buf) return 0;
-
-	gmtoff = GMTOFF(*tm);
 
 	if(force_gmt && gmtoff) {
 		tm_s = *tm;
@@ -809,8 +867,10 @@ asn_time2GT_frac(GeneralizedTime_t *opt_gt, const struct tm *tm, int frac_value,
 	} else {
 		int ret;
 		gmtoff %= 86400;
-		ret = snprintf(p, buf_size - size, "%+03ld%02ld",
-			gmtoff / 3600, labs(gmtoff % 3600) / 60);
+		/* The sign is apart: -0030 has no hours to carry it */
+		ret = snprintf(p, buf_size - size, "%c%02ld%02ld",
+			gmtoff < 0 ? '-' : '+',
+			labs(gmtoff) / 3600, labs(gmtoff % 3600) / 60);
 		if(ret != 5) {
 			FREEMEM(buf);
 			errno = EINVAL;

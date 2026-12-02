@@ -22,8 +22,9 @@ The asn1c is arguably the most evolved open source ASN.1 compiler.
 > **Platforms.** Linux (C backend and Go backend, Go on amd64 and arm64);
 > Windows x86-64 with MSYS2 / mingw-w64 (UCRT64 recommended), see "Windows"
 > in [INSTALL.md](INSTALL.md). The Go backend builds there too (native Go and
-> cgo with the MSYS2 gcc); both are validated by Windows CI jobs. A time-zone caveat of
-> `asn_time2GT()` on Windows (a `struct tm` is always taken as GMT) is KNOWN-ISSUES 90.
+> cgo with the MSYS2 gcc); both are validated by Windows CI jobs. On Windows
+> `asn_time2GT()` takes a `struct tm` as GMT; the `asn_time2GT_gmtoff()` family
+> takes local time with an explicit offset on every platform (KNOWN-ISSUES 90).
 
 # ASN.1 Transfer Syntaxes
 <details>

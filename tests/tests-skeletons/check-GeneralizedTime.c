@@ -276,6 +276,141 @@ check_gmt_tm(void) {
 	}
 }
 
+/*
+ * asn_time2GT_gmtoff() takes a struct tm as local time at an explicit offset,
+ * on every platform and in every process time zone.
+ */
+static void
+check_gmtoff(void) {
+	static const struct {
+		long gmtoff;
+		const char *gt;
+		const char *gmt;
+	} v[] = {
+		{ 19800L, "20040125093007+0530", "20040125040007Z" },
+		{ -28800L, "20040125093007-0800", "20040125173007Z" },
+		{ 0L, "20040125093007+0000", "20040125093007Z" },
+		{ 3600L, "20040125093007+0100", "20040125083007Z" },
+		{ -1800L, "20040125093007-0030", "20040125100007Z" },
+	};
+	static const char *const rt[] = {
+		"20040125093007+0530", "19500101000000Z", "19491231230000-0100",
+		"19691231235958Z", "19700101000000Z", "20380119031408Z",
+		"20380119031408-0800", "20500615120000+0530", "21001231235959Z",
+		"19600229120000.25-0800", "20380119031408.5Z", "30000101000000Z",
+		"16010101000000Z", "20050702123312", "19500615120000",
+		"20500615120000", "20040125093007.123456789+0530",
+	};
+	size_t i;
+	GeneralizedTime_t *r;
+	struct tm tm;
+
+	for(i = 0; i < sizeof(v)/sizeof(v[0]); i++) {
+		GeneralizedTime_t g;
+		char tmpb[64];
+		struct tm gm;
+		time_t t, t2;
+
+		memset(&tm, 0, sizeof tm);
+		tm.tm_year = 2004 - 1900; tm.tm_mon = 0; tm.tm_mday = 25;
+		tm.tm_hour = 9; tm.tm_min = 30; tm.tm_sec = 7;
+		tm.tm_isdst = 1;	/* ignored */
+		r = asn_time2GT_gmtoff(0, &tm, v[i].gmtoff);
+		assert(r);
+		printf("gmtoff %ld => [%s] vs [%s]\n", v[i].gmtoff, r->buf, v[i].gt);
+		assert(strcmp((char *)r->buf, v[i].gt) == 0);
+		/* The same instant as through the GMT path */
+		t = asn_GT2time(r, 0, 1);
+		strcpy(tmpb, v[i].gmt); g.buf = (uint8_t *)tmpb; g.size = strlen(tmpb);
+		t2 = asn_GT2time(&g, &gm, 1);
+		assert(t != -1 && t == t2);
+		ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, r);
+		/* The struct tm is not changed */
+		assert(tm.tm_hour == 9 && tm.tm_isdst == 1);
+	}
+
+	/* Fractions */
+	r = asn_time2GT_frac_gmtoff(0, &tm, 5, 1, 19800L);
+	assert(r && strcmp((char *)r->buf, "20040125093007.5+0530") == 0);
+	ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, r);
+
+	/* Reusing a value */
+	r = asn_time2GT_gmtoff(0, &tm, 0);
+	assert(r && asn_time2GT_gmtoff(r, &tm, -28800L) == r);
+	assert(strcmp((char *)r->buf, "20040125093007-0800") == 0);
+	ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, r);
+
+	/* Bad arguments */
+	errno = 0;
+	assert(asn_time2GT_gmtoff(0, 0, 0) == 0 && errno == EINVAL);
+	errno = 0;
+	assert(asn_time2GT_gmtoff(0, &tm, 86400L) == 0 && errno == EINVAL);
+	errno = 0;
+	assert(asn_time2GT_gmtoff(0, &tm, -86400L) == 0 && errno == EINVAL);
+	errno = 0;
+	assert(asn_time2GT_gmtoff(0, &tm, 3601L) == 0 && errno == EINVAL);
+	r = asn_time2GT_gmtoff(0, &tm, 86340L);
+	assert(r && strcmp((char *)r->buf, "20040125093007+2359") == 0);
+	ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, r);
+
+	/* Decoding: as_gmt gives offset 0 */
+	for(i = 0; i < sizeof(rt)/sizeof(rt[0]); i++) {
+		GeneralizedTime_t g;
+		char tmpb[64];
+		struct tm lt, gm;
+		time_t t, tl, tg;
+		long off = 12345, goff = 12345;
+		int fv = 0, fd = 0, fv2 = 0, fd2 = 0;
+		GeneralizedTime_t *w;
+
+		strcpy(tmpb, rt[i]); g.buf = (uint8_t *)tmpb; g.size = strlen(tmpb);
+		t = asn_GT2time(&g, 0, 1);
+		if(t == -1) {	/* out of a 32-bit time_t */
+			assert(sizeof(time_t) < 8);
+			continue;
+		}
+
+		tg = asn_GT2time_gmtoff(&g, &gm, &goff, 1);
+		assert(tg == t && goff == 0);
+
+		memset(&lt, 0, sizeof lt);
+		tl = asn_GT2time_gmtoff(&g, &lt, &off, 0);
+		assert(tl == t);
+		assert(asn_GT2time_gmtoff(&g, 0, &goff, 0) == t && goff == off);
+#ifdef	HAVE_TM_GMTOFF
+		assert(off == GMTOFF(lt));
+#endif
+		/* The offset belongs to the filled struct tm */
+		{
+			struct tm c = lt;
+			assert((long long)timegm(&c) - t == off);
+		}
+		printf("roundtrip [%s] local offset %ld\n", rt[i], off);
+
+		/* ... and back, with the fractions */
+		assert(asn_GT2time_frac_gmtoff(&g, &fv, &fd, &lt, &off, 0) == t);
+		assert(asn_GT2time_frac(&g, &fv2, &fd2, 0, 0) == t
+			&& fv == fv2 && fd == fd2);
+		w = asn_time2GT_frac_gmtoff(0, &lt, fv, fd, off);
+		if(off % 60) {
+			assert(w == 0 && errno == EINVAL);	/* e.g. LMT */
+		} else {
+			assert(w);
+			assert(asn_GT2time_frac(w, &fv2, &fd2, 0, 1) == t);
+			assert(fv == fv2 && fd == fd2);
+			ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, w);
+		}
+	}
+
+	/* Errors leave the offset alone */
+	{
+		GeneralizedTime_t g;
+		long off = 777;
+		g.buf = (uint8_t *)"2004012"; g.size = 7;
+		assert(asn_GT2time_gmtoff(&g, &tm, &off, 0) == -1 && off == 777);
+	}
+}
+
 int
 main(int ac, char **av) {
 	char *tz = getenv("TZ");
@@ -370,6 +505,7 @@ main(int ac, char **av) {
 #endif
 
 	check_gmt_tm();
+	check_gmtoff();
 
     compare(__LINE__, 0, "20040125093007", "20040125093007");
     compare(__LINE__, 0, "20040125093007-0000", "20040125093007Z");

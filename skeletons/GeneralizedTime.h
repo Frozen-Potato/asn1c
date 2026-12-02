@@ -68,6 +68,28 @@ time_t asn_GT2time_prec(const GeneralizedTime_t *,
 	struct tm *_optional_tm4fill, int as_gmt);
 
 /*
+ * Versions of the above two that also return the offset of the struct tm they
+ * fill, so that a local time can be written back exactly on every platform
+ * (a struct tm has no tm_gmtoff on Windows).
+ * *_optional_gmtoff is set on success to the offset, in seconds east of GMT,
+ * of the returned struct tm:
+ *   as_gmt != 0: 0 (the struct tm is GMT, whatever the value's own offset);
+ *   as_gmt == 0: the offset of the process local time zone at that instant
+ *                (the same zone asn_GT2time() uses; the offset written in the
+ *                value is not kept, only the instant is). Where the C
+ *                runtime cannot do local time for the date (Windows, before
+ *                1970 or after 3000), this is the zone's standard offset,
+ *                and it is still the offset of the struct tm returned.
+ * It is left unchanged on error.
+ * Passing the pair to asn_time2GT_gmtoff() reproduces the instant exactly.
+ */
+time_t asn_GT2time_gmtoff(const GeneralizedTime_t *,
+	struct tm *_optional_tm4fill, long *_optional_gmtoff, int as_gmt);
+time_t asn_GT2time_frac_gmtoff(const GeneralizedTime_t *,
+	int *frac_value, int *frac_digits,
+	struct tm *_optional_tm4fill, long *_optional_gmtoff, int as_gmt);
+
+/*
  * Convert a struct tm into GeneralizedTime.
  * If _optional_gt is not given, this function will try to allocate one.
  * If force_gmt is given, the resulting GeneralizedTime will be forced
@@ -78,6 +100,20 @@ GeneralizedTime_t *asn_time2GT(GeneralizedTime_t *_optional_gt,
 	const struct tm *, int force_gmt);
 GeneralizedTime_t *asn_time2GT_frac(GeneralizedTime_t *_optional_gt,
 	const struct tm *, int frac_value, int frac_digits, int force_gmt);
+
+/*
+ * Convert a struct tm holding local time at gmtoff seconds east of GMT
+ * into GeneralizedTime, written with that offset as "+hhmm" or "-hhmm"
+ * ("+0000" for 0). The struct tm's own zone information (tm_gmtoff,
+ * tm_isdst) is not used, so the result is the same on every platform.
+ * gmtoff must be a whole number of minutes with |gmtoff| < 86400,
+ * otherwise this function returns 0 and sets errno to EINVAL.
+ * Otherwise the same as asn_time2GT().
+ */
+GeneralizedTime_t *asn_time2GT_gmtoff(GeneralizedTime_t *_optional_gt,
+	const struct tm *, long gmtoff);
+GeneralizedTime_t *asn_time2GT_frac_gmtoff(GeneralizedTime_t *_optional_gt,
+	const struct tm *, int frac_value, int frac_digits, long gmtoff);
 
 #ifdef __cplusplus
 }
