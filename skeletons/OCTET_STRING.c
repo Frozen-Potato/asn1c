@@ -1285,6 +1285,19 @@ OCTET_STRING_decode_xer_utf8(const asn_codec_ctx_t *opt_codec_ctx,
 
 #ifndef  ASN_DISABLE_PER_SUPPORT
 
+/*
+ * True if ub (as an unsigned value) is at most 2^unit_bits - 1, that is
+ * if every code of unit_bits bits is within the upper bound.
+ * Computed in 64 bits: unit_bits is up to 32 (UniversalString), and a shift
+ * of a 32-bit unsigned long (LLP64, e.g. Windows) by 32 would wrap to 0.
+ */
+static int
+OCTET_STRING__ub_fits_unit(long ub, unsigned int unit_bits) {
+    if(unit_bits == 0 || unit_bits >= 64)
+        return 1;
+    return (asn_uint_t)ub <= (((asn_uint_t)1 << unit_bits) - 1);
+}
+
 static int
 OCTET_STRING_per_get_characters(asn_per_data_t *po, uint8_t *buf,
 		size_t units, unsigned int bpc, unsigned int unit_bits,
@@ -1295,7 +1308,7 @@ OCTET_STRING_per_get_characters(asn_per_data_t *po, uint8_t *buf,
 		(int)units, lb, ub, unit_bits);
 
 	/* X.691: 27.5.4 */
-    if((unsigned long)ub <= ((unsigned long)2 << (unit_bits - 1)) - 1) {
+    if(OCTET_STRING__ub_fits_unit(ub, unit_bits)) {
 		/* Decode without translation */
 		lb = 0;
 	} else if(pc && pc->code2value) {
@@ -1359,7 +1372,7 @@ OCTET_STRING_per_put_characters(asn_per_outp_t *po, const uint8_t *buf,
 		(int)units, lb, ub, unit_bits, bpc);
 
 	/* X.691: 27.5.4 */
-    if((unsigned long)ub <= ((unsigned long)2 << (unit_bits - 1)) - 1) {
+    if(OCTET_STRING__ub_fits_unit(ub, unit_bits)) {
 		/* Encode as is */
 		lb = 0;
 	} else if(pc && pc->value2code) {

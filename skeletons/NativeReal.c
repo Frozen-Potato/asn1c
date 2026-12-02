@@ -26,8 +26,9 @@
  */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wc11-extensions"
+/* Not the library's isnan(): see REAL.c. */
 static int asn_isnan(double d) {
-    return isnan(d);
+    return d != d;
 }
 #pragma clang diagnostic pop
 #else

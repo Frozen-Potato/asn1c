@@ -42,15 +42,18 @@ static volatile double real_zero CC_NOTUSED = 0.0;
  */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wc11-extensions"
+/*
+ * Do not use the C library's isnan() and isfinite() here: on mingw-w64 they
+ * are inline functions in math.h that do unsigned integer arithmetic which
+ * wraps by design, and that trips -fsanitize=unsigned-integer-overflow.
+ * A NaN is the only value that differs from itself, and d - d is zero
+ * exactly for a finite d (it is NaN for an infinity and for a NaN).
+ */
 static int asn_isnan(double d) {
-    return isnan(d);
+    return d != d;
 }
 static int asn_isfinite(double d) {
-#ifdef isfinite
-    return isfinite(d);  /* ISO C99 */
-#else
-    return finite(d);    /* Deprecated on Mac OS X 10.9 */
-#endif
+    return (d - d) == 0.0;
 }
 #pragma clang diagnostic pop
 #else   /* !clang */

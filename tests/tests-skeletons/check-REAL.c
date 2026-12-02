@@ -10,6 +10,16 @@
 
 #include <REAL.h>
 
+/*
+ * Not the C library's isnan() and isinf(): mingw-w64's are inline functions
+ * in math.h whose unsigned arithmetic wraps by design, which trips
+ * -fsanitize=unsigned-integer-overflow in the test.
+ */
+#undef isnan
+#undef isinf
+#define isnan(x)    ((x) != (x))
+#define isinf(x)    (!isnan(x) && ((x) - (x)) != 0.0)
+
 static char reconstructed[2][512];
 static int reconstr_lens[2];
 

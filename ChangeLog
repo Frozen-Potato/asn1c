@@ -1,4 +1,14 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: on platforms where long is 32 bits (Windows), the PER and APER
+      encoder and decoder of a 32-bit character string (UniversalString)
+      evaluated 2^32 - 1 in a 32-bit unsigned long, where the shift wrapped
+      to 0 and the subtraction wrapped to the maximum. The comparison of the
+      upper bound still came out the same as elsewhere (no change in the
+      encoded or decoded data), but the wrapped arithmetic is flagged by
+      -fsanitize=unsigned-integer-overflow. It is now computed in 64 bits.
+    * Changed: REAL and NativeReal no longer call the C library's isnan() and
+      isfinite() under clang, which on mingw-w64 trips
+      -fsanitize=unsigned-integer-overflow; they use x != x and d - d == 0.
     * Changed: the Windows C CI job builds and tests with MSYS2 UCRT64 (gcc)
       and CLANG64 (clang), both on the Universal CRT; MINGW64 (msvcrt) is
       deprecated by MSYS2 and is no longer run. It still builds as a shell.
