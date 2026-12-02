@@ -1,5 +1,6 @@
 ## pdu WgEnBig
-## aper not encodable
+## aper 1 bytes
+00
 ## per 1 bytes
 00
 ## der 7 bytes

@@ -1,4 +1,10 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: the APER encoder of an ENUMERATED refused a member with a
+      negative value (ENUMERATED { a(-5), b(-4), c }, or a value below
+      -2147483648) as not encodable. PER writes the index of the member in
+      the sorted list, never its value, so the sign is irrelevant; APER now
+      encodes it like UPER (NativeEnumerated_encode_aper(), also in the Go
+      runtime, whose Encode() hit the same refusal).
     * Fixed: the generated DEFAULT callbacks of an INTEGER_t member with a
       DEFAULT above 9223372036854775807 (INTEGER (0..18446744073709551615)
       DEFAULT 18446744073709551615) compared a signed value with an unsigned

@@ -1,5 +1,6 @@
 ## pdu WgEnSeq
-## aper not encodable
+## aper 2 bytes
+4000
 ## per 2 bytes
 4000
 ## der 12 bytes
