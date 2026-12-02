@@ -12,6 +12,12 @@
 #include "config.h"
 #endif
 
+/* The generated code writes 64-bit constants with INT64_C()/UINT64_C(); a
+ * pre-C++11 <stdint.h> defines those only with this macro. */
+#if defined(__cplusplus) && !defined(__STDC_CONSTANT_MACROS)
+#define __STDC_CONSTANT_MACROS
+#endif
+
 /*
  * JER (X.697, JSON Encoding Rules) is opt-in. The runtime sources test
  * ASN_DISABLE_JER_SUPPORT (the convention of the other codecs), so JER is
@@ -190,6 +196,15 @@ typedef	unsigned int	uint32_t;
 #define INT64_MIN  (-9223372036854775807LL - 1)
 #define INT64_MAX  9223372036854775807LL
 #define UINT64_MAX 18446744073709551615ULL
+#endif
+#ifndef INT64_C	/* pre-C99 MSVC */
+#ifdef _MSC_VER
+#define INT64_C(c)  c ## i64
+#define UINT64_C(c) c ## ui64
+#else
+#define INT64_C(c)  c ## LL
+#define UINT64_C(c) c ## ULL
+#endif
 #endif
 typedef int64_t  asn_int_t;
 typedef uint64_t asn_uint_t;

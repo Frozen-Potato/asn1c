@@ -990,6 +990,24 @@ generate_constant_collection(arg_t *arg) {
                      " (http://lionet.info/asn1c)\n */\n\n");
     abuf_printf(buf, "#ifndef _%sASN_CONSTANT_H\n#define _%sASN_CONSTANT_H\n\n", asn1c_prefix(), asn1c_prefix());
 
+    /* A value beyond 32 bits is written with INT64_C()/UINT64_C(). */
+    {
+        int need_stdint = 0;
+        TQ_FOR(mod, &(arg->asn->modules), mod_next) {
+            TQ_FOR(arg->expr, &(mod->members), next) {
+                if(arg->expr->meta_type == AMT_VALUE
+                   && arg->expr->expr_type == ASN_BASIC_INTEGER) {
+                    const char *lit = asn1p_c_literal(
+                        arg->expr->value->value.v_integer);
+                    if(lit && strstr(lit, "INT64_C("))
+                        need_stdint = 1;
+                }
+            }
+        }
+        if(need_stdint)
+            abuf_printf(buf, "#include <stdint.h>\t/* For INT64_C */\n\n");
+    }
+
     abuf_printf(buf, "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
 
     TQ_FOR(mod, &(arg->asn->modules), mod_next) {

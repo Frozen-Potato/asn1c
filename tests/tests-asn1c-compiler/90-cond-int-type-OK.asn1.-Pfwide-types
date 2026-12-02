@@ -239,7 +239,7 @@ NO_IntegerMinHigh_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		value = ASN_INT_MIN;
 	}
 	
-	if((value <= 3000000000)) {
+	if((value <= INT64_C(3000000000))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -311,7 +311,7 @@ NO_IntegerLowHigh_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	
 	value = *(const asn_uint_t *)sptr;
 	
-	if((value >= 1 && value <= 3000000000)) {
+	if((value >= 1 && value <= INT64_C(3000000000))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -482,7 +482,7 @@ NO_IntegerHighMax_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		value = ASN_UINT_MAX;
 	}
 	
-	if((value >= 3000000000)) {
+	if((value >= INT64_C(3000000000))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -563,7 +563,7 @@ NO_IntegerLowestMax_constraint(const asn_TYPE_descriptor_t *td, const void *sptr
 		value = ASN_INT_MAX;
 	}
 	
-	if((value >= -3000000000)) {
+	if((value >= (-INT64_C(3000000000)))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -635,7 +635,7 @@ NO_IntegerOutRange_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	
 	value = *(const asn_uint_t *)sptr;
 	
-	if((value >= 3000000000 && value <= 3000000001)) {
+	if((value >= INT64_C(3000000000) && value <= INT64_C(3000000001))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -712,7 +712,7 @@ NO_IntegerOutValue_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	
 	value = *(const asn_uint_t *)sptr;
 	
-	if((value == 3000000000)) {
+	if((value == INT64_C(3000000000))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -1240,7 +1240,7 @@ asn_TYPE_descriptor_t asn_DEF_CN_IntegerEnumerated1 = {
 
 typedef enum NO_IntegerEnumerated2 {
 	NO_IntegerEnumerated2_a	= 1,
-	NO_IntegerEnumerated2_b	= 3000000000
+	NO_IntegerEnumerated2_b	= INT64_C(3000000000)
 } e_NO_IntegerEnumerated2;
 
 /*** <<< TYPE-DECLS [NO-IntegerEnumerated2] >>> ***/

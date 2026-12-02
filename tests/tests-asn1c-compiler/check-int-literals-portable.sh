@@ -4,11 +4,17 @@
 # negative 64-bit value cannot be a plain decimal literal (it is unary minus
 # applied to 9223372036854775808, which no signed type holds: gcc says
 # "integer constant is so large that it is unsigned", clang's
-# -Wimplicitly-unsigned-literal is an error under -Werror), and a value above
-# the signed 64-bit maximum needs the U suffix. Generate a module with such
-# values in PER constraints, DEFAULTs, a value assignment, an ENUMERATED and
-# an information object, check that no bare out-of-range literal appears in
-# the generated code and compile the result with warnings as errors.
+# -Wimplicitly-unsigned-literal is an error under -Werror), and a value that
+# does not fit a 32-bit long (the long of Windows) is a warning under
+# -std=c89 -pedantic. Values beyond the 32-bit range are therefore written
+# with the <stdint.h> macros INT64_C() and UINT64_C(). Generate a module with
+# such values in PER constraints, DEFAULTs, a value assignment, an ENUMERATED
+# and an information object, check that no bare out-of-range literal appears
+# in the generated code and compile the result with warnings as errors, both
+# as C99 (gnu99, -Wall -Wextra) and as C89 (-std=c89 -pedantic; -Wno-long-long
+# because INT64_C expands to a long long literal where long has 32 bits, which
+# C89 pedantic flags in the system header's own macro; the generated code has
+# no such literal).
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -27,21 +33,32 @@ Lit DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 	U64 ::= INTEGER (0..18446744073709551615)
 	Neg64 ::= INTEGER (-9223372036854775808..0)
 	Mid ::= INTEGER (4294967296..9223372036854775807)
+	Above31 ::= INTEGER (2147483648..4294967295)
+	Below31 ::= INTEGER (-4294967296..-2147483649)
 	Big ::= INTEGER (9223372036854775808..9223372036854775810)
 	I32 ::= INTEGER (-2147483648..2147483647)
 	Seq ::= SEQUENCE {
 		a INTEGER (-9223372036854775808..5) DEFAULT -9223372036854775808,
 		b INTEGER (0..18446744073709551615) DEFAULT 5,
-		c INTEGER (-2147483648..5) DEFAULT -2147483648
+		c INTEGER (-2147483648..5) DEFAULT -2147483648,
+		d INTEGER (0..9223372036854775807) DEFAULT 4294967296,
+		e INTEGER (-9223372036854775807..0) DEFAULT -4294967296,
+		f INTEGER (0..9223372036854775807) DEFAULT 9223372036854775807
 	}
+	Enm2 ::= ENUMERATED { p(-4294967296), q(0), r(4294967296), s(9223372036854775807) }
 	Enm ::= ENUMERATED { x(-2147483648), y(0), z(2147483647) }
 	minval INTEGER ::= -9223372036854775808
 	maxval INTEGER ::= 9223372036854775807
+	bigval INTEGER ::= 4294967296
+	bigneg INTEGER ::= -4294967296
+	umaxval INTEGER ::= 18446744073709551615
 	OP ::= CLASS {
 		&id INTEGER (-9223372036854775808..9223372036854775807) UNIQUE,
 		&Val
 	} WITH SYNTAX { ID &id VAL &Val }
 	Ops OP ::= { { ID -9223372036854775808 VAL INTEGER }
+		   | { ID 4294967296 VAL NULL }
+		   | { ID -4294967296 VAL OCTET STRING }
 		   | { ID 9223372036854775807 VAL BOOLEAN } }
 	Msg ::= SEQUENCE { id OP.&id({Ops}), v OP.&Val({Ops}{@id}) }
 END
@@ -51,7 +68,7 @@ EOF_ASN
 # support it.
 sed -e '/OP ::= CLASS/,/Msg ::= /d' "$tmp/t.asn1" >"$tmp/w.asn1"
 
-mods="S64 U64 Neg64 Mid Big I32 Seq Enm"
+mods="S64 U64 Neg64 Mid Above31 Below31 Big I32 Seq Enm"
 
 check() {	# name, asn1 file, asn1c flags, types
 	name=$1; src=$2; flags=$3; types=$4
@@ -68,7 +85,7 @@ check() {	# name, asn1 file, asn1c flags, types
 	for f in $files; do
 		[ -f "$d/$f" ] || continue
 		tr -d '\r' <"$d/$f" |
-			sed -e 's|/\*.*\*/||g' -e '/^#error/d' |
+			sed -e 's|/\*.*\*/||g' -e '/^#error/d' -e 's/U\{0,1\}INT64_C([-0-9]*)//g' |
 			grep -nE -- '(^|[^A-Za-z0-9_])-(9223372036854775808|2147483648)([^0-9]|$)|(^|[^A-Za-z0-9_])([1-9][0-9]{19,}|92233720368547758(0[89]|[1-9][0-9]))([^0-9U]|$)' |
 			sed "s|^|$name/$f: |" >"$d/bad"
 		if [ -s "$d/bad" ]; then
@@ -77,21 +94,66 @@ check() {	# name, asn1 file, asn1c flags, types
 		fi
 	done
 	for t in $types; do
-		$cc -std=c99 -Wall -Wextra -Wno-unused-parameter -Werror -pedantic \
+		# An enumerator beyond int is an extension before C23: no -pedantic.
+		pedantic=-pedantic
+		[ "$t" = Enm2 ] && pedantic=
+		$cc -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Werror $pedantic \
 			-I"$skel" -I"$d" -c "$d/$t.c" -o "$d/$t.o" 2>"$d/cc.err" || {
-			echo "FAIL: $name: $t.c does not compile with -Werror"
+			echo "FAIL: $name: $t.c does not compile with -std=gnu99 -Werror"
+			cat "$d/cc.err"; fail=1; }
+		# ENUMERATED values beyond int are not C89 (enumerators are ints).
+		[ "$t" = Enm2 ] && continue
+		# -Wno-declaration-after-statement: the DEFAULT comparison of an
+		# INTEGER_t member declares a variable after a statement (not
+		# about literals).
+		# asn_ioc.h (runtime) ends an enumerator list with a comma:
+		# Msg is compiled as C89 without -pedantic.
+		pedantic=-pedantic
+		[ "$t" = Msg ] && pedantic=
+		$cc -std=c89 $pedantic -Wall -Wextra -Wno-long-long \
+			-Wno-declaration-after-statement -Wno-unused-parameter -Werror -I"$skel" -I"$d" -c "$d/$t.c" -o "$d/$t.o" 2>"$d/cc.err" || {
+			echo "FAIL: $name: $t.c does not compile with -std=c89 -pedantic -Werror"
 			cat "$d/cc.err"; fail=1; }
 	done
+	# asn_constant.h is standalone: it must carry its own <stdint.h>.
+	if [ -f "$d/asn_constant.h" ]; then
+		cat >"$d/k.c" <<'EOF_K'
+#include "asn_constant.h"
+long long_vals[] = { 0 };
+static const void *ks[] = { (void *)0 };
+int k(void) { return (int)(sizeof(long_vals) + sizeof(ks)); }
+EOF_K
+		for std in c89 gnu99; do
+			$cc -std=$std -pedantic -Wall -Wextra -Wno-long-long -Werror \
+				-I"$d" -c "$d/k.c" -o "$d/k.o" 2>"$d/cc.err" || {
+				echo "FAIL: $name: asn_constant.h does not compile with -std=$std"
+				cat "$d/cc.err"; fail=1; }
+		done
+	fi
 }
 
-check native "$tmp/t.asn1" "-gen-PER -gen-OER" "$mods Msg"
-check wide "$tmp/w.asn1" "-gen-PER -fwide-types" "$mods"
+check native "$tmp/t.asn1" "-gen-PER -gen-OER" "$mods Enm2 Msg"
+check wide "$tmp/w.asn1" "-gen-PER -fwide-types" "$mods Enm2"
 
 # The value assignment and the descriptors carry the portable spelling.
-grep -q '(-9223372036854775807L - 1)' "$tmp/native/S64.c" || {
-	echo "FAIL: S64.c: no (-9223372036854775807L - 1) in the PER constraint"; fail=1; }
-grep -q 'define minval .*(-9223372036854775807L - 1)' "$tmp/native/asn_constant.h" || {
+grep -qF '(-INT64_C(9223372036854775807) - 1)' "$tmp/native/S64.c" || {
+	echo "FAIL: S64.c: no (-INT64_C(9223372036854775807) - 1) in the PER constraint"; fail=1; }
+grep -qF 'define minval ((-INT64_C(9223372036854775807) - 1))' "$tmp/native/asn_constant.h" || {
 	echo "FAIL: asn_constant.h: minval is not portable"; fail=1; }
+grep -qF 'define bigval (INT64_C(4294967296))' "$tmp/native/asn_constant.h" || {
+	echo "FAIL: asn_constant.h: bigval is not INT64_C"; fail=1; }
+grep -qF 'define bigneg ((-INT64_C(4294967296)))' "$tmp/native/asn_constant.h" || {
+	echo "FAIL: asn_constant.h: bigneg is not (-INT64_C)"; fail=1; }
+grep -qF 'define umaxval (UINT64_C(18446744073709551615))' "$tmp/native/asn_constant.h" || {
+	echo "FAIL: asn_constant.h: umaxval is not UINT64_C"; fail=1; }
+grep -qF 'include <stdint.h>' "$tmp/native/asn_constant.h" || {
+	echo "FAIL: asn_constant.h: no <stdint.h>"; fail=1; }
+grep -qF 'INT64_C(4294967296)' "$tmp/native/Mid.c" || {
+	echo "FAIL: Mid.c: no INT64_C in the PER constraint"; fail=1; }
+grep -qF 'UINT64_C(18446744073709551615)' "$tmp/native/U64.c" || {
+	echo "FAIL: U64.c: no UINT64_C in the PER constraint"; fail=1; }
+grep -qF '(-INT64_C(4294967296))' "$tmp/native/Below31.c" || {
+	echo "FAIL: Below31.c: no (-INT64_C) in the PER constraint"; fail=1; }
 
 [ $fail = 0 ] || exit 1
 echo "OK"

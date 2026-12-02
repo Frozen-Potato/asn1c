@@ -1,4 +1,15 @@
 0.9.29-go.28 (unreleased):
+    * Changed: the generated C writes an integer constant beyond the 32-bit
+      range (PER bounds, value checks, DEFAULTs, ENUMERATED members,
+      asn_constant.h, information object ids and the -Fgo glue) with the
+      <stdint.h> macros: INT64_C(4294967296), (-INT64_C(4294967296)),
+      UINT64_C(18446744073709551615) and (-INT64_C(9223372036854775807) - 1)
+      for the most negative 64-bit value. A bare literal wider than long is
+      a warning under -std=c89 -pedantic where long has 32 bits (Windows).
+      Values from -2147483648 to 2147483647 are written as before.
+      asn_constant.h includes <stdint.h> when needed; asn_system.h defines
+      INT64_C and UINT64_C where <stdint.h> lacks them, and
+      __STDC_CONSTANT_MACROS for C++ (KNOWN-ISSUES 85).
     * Changed: the runtime and its tests build without clang warnings
       (uninitialised const pointer argument, unused variable in the CHOICE
       APER decoder, const cast in the SET OF APER encoder, empty parameter

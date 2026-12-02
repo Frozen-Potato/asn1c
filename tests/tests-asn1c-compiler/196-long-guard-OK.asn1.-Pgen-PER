@@ -164,12 +164,12 @@ memb_dfltu32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 /*** <<< CTDEFS [Narrow] >>> ***/
 
 static asn_per_constraints_t asn_PER_type_unsigned32_constr_3 CC_NOTUSED = {
-	{ APC_CONSTRAINED,	 32, -1,  0,  4294967295 }	/* (0..4294967295) */,
+	{ APC_CONSTRAINED,	 32, -1,  0,  INT64_C(4294967295) }	/* (0..4294967295) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
 static asn_per_constraints_t asn_PER_type_dfltu32_constr_5 CC_NOTUSED = {
-	{ APC_CONSTRAINED,	 32, -1,  0,  4294967295 }	/* (0..4294967295) */,
+	{ APC_CONSTRAINED,	 32, -1,  0,  INT64_C(4294967295) }	/* (0..4294967295) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
@@ -184,7 +184,7 @@ static asn_per_constraints_t asn_PER_memb_signed32_constr_2 CC_NOTUSED = {
 	0, 0	/* No PER value map */
 };
 static asn_per_constraints_t asn_PER_memb_unsigned32_constr_3 CC_NOTUSED = {
-	{ APC_CONSTRAINED,	 32, -1,  0,  4294967295 }	/* (0..4294967295) */,
+	{ APC_CONSTRAINED,	 32, -1,  0,  INT64_C(4294967295) }	/* (0..4294967295) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
@@ -194,7 +194,7 @@ static asn_per_constraints_t asn_PER_memb_dflt_constr_4 CC_NOTUSED = {
 	0, 0	/* No PER value map */
 };
 static asn_per_constraints_t asn_PER_memb_dfltu32_constr_5 CC_NOTUSED = {
-	{ APC_CONSTRAINED,	 32, -1,  0,  4294967295 }	/* (0..4294967295) */,
+	{ APC_CONSTRAINED,	 32, -1,  0,  INT64_C(4294967295) }	/* (0..4294967295) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
@@ -256,7 +256,7 @@ static int asn_DFL_5_cmp_4294967295(const void *sptr) {
 	}
 	
 	/* Test default value 4294967295 */
-	return (*st != 4294967295);
+	return (*st != INT64_C(4294967295));
 }
 static int asn_DFL_5_set_4294967295(void **sptr) {
 	asn_uint_t *st = *sptr;
@@ -267,7 +267,7 @@ static int asn_DFL_5_set_4294967295(void **sptr) {
 	}
 	
 	/* Install default value 4294967295 */
-	*st = 4294967295;
+	*st = INT64_C(4294967295);
 	return 0;
 }
 static const asn_INTEGER_specifics_t asn_SPC_dfltu32_specs_5 = {
@@ -463,7 +463,7 @@ WrapsToRange_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if((value >= -3000000000 && value <= -2999999990)) {
+	if((value >= (-INT64_C(3000000000)) && value <= (-INT64_C(2999999990)))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -482,7 +482,7 @@ WrapsToRange_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 /*** <<< CTDEFS [WrapsToRange] >>> ***/
 
 static asn_per_constraints_t asn_PER_type_WrapsToRange_constr_1 CC_NOTUSED = {
-	{ APC_CONSTRAINED,	 4,  4, -3000000000, -2999999990 }	/* (-3000000000..-2999999990) */,
+	{ APC_CONSTRAINED,	 4,  4, (-INT64_C(3000000000)), (-INT64_C(2999999990)) }	/* (-3000000000..-2999999990) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
@@ -553,7 +553,7 @@ Above32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if((value >= 0 && value <= 5000000000)) {
+	if((value >= 0 && value <= INT64_C(5000000000))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -572,7 +572,7 @@ Above32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 /*** <<< CTDEFS [Above32] >>> ***/
 
 static asn_per_constraints_t asn_PER_type_Above32_constr_1 CC_NOTUSED = {
-	{ APC_CONSTRAINED,	 33, -1,  0,  5000000000 }	/* (0..5000000000) */,
+	{ APC_CONSTRAINED,	 33, -1,  0,  INT64_C(5000000000) }	/* (0..5000000000) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
@@ -643,7 +643,7 @@ Below32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if((value >= -4000000001 && value <= 5)) {
+	if((value >= (-INT64_C(4000000001)) && value <= 5)) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -662,7 +662,7 @@ Below32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 /*** <<< CTDEFS [Below32] >>> ***/
 
 static asn_per_constraints_t asn_PER_type_Below32_constr_1 CC_NOTUSED = {
-	{ APC_CONSTRAINED,	 32, -1, -4000000001,  5 }	/* (-4000000001..5) */,
+	{ APC_CONSTRAINED,	 32, -1, (-INT64_C(4000000001)),  5 }	/* (-4000000001..5) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
@@ -733,7 +733,7 @@ Huge_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if((value >= 0 && value <= 9223372036854775807)) {
+	if((value >= 0 && value <= INT64_C(9223372036854775807))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -752,7 +752,7 @@ Huge_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 /*** <<< CTDEFS [Huge] >>> ***/
 
 static asn_per_constraints_t asn_PER_type_Huge_constr_1 CC_NOTUSED = {
-	{ APC_CONSTRAINED,	 63, -1,  0,  9223372036854775807 }	/* (0..9223372036854775807) */,
+	{ APC_CONSTRAINED,	 63, -1,  0,  INT64_C(9223372036854775807) }	/* (0..9223372036854775807) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
@@ -830,7 +830,7 @@ Unsigned64_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if((value <= 18446744073709551615U)) {
+	if((value <= UINT64_C(18446744073709551615))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -849,7 +849,7 @@ Unsigned64_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 /*** <<< CTDEFS [Unsigned64] >>> ***/
 
 static asn_per_constraints_t asn_PER_type_Unsigned64_constr_1 CC_NOTUSED = {
-	{ APC_CONSTRAINED | APC_UNSIGNED_BOUNDS,  64, -1,  0,  18446744073709551615U }	/* (0..18446744073709551615U) */,
+	{ APC_CONSTRAINED | APC_UNSIGNED_BOUNDS,  64, -1,  0,  UINT64_C(18446744073709551615) }	/* (0..18446744073709551615U) */,
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
@@ -962,7 +962,7 @@ static int asn_DFL_3_cmp_5000000000(const void *sptr) {
 	}
 	
 	/* Test default value 5000000000 */
-	return (*st != 5000000000);
+	return (*st != INT64_C(5000000000));
 }
 static int asn_DFL_3_set_5000000000(void **sptr) {
 	asn_int_t *st = *sptr;
@@ -973,7 +973,7 @@ static int asn_DFL_3_set_5000000000(void **sptr) {
 	}
 	
 	/* Install default value 5000000000 */
-	*st = 5000000000;
+	*st = INT64_C(5000000000);
 	return 0;
 }
 static asn_TYPE_member_t asn_MBR_Dflt_1[] = {
@@ -1040,7 +1040,7 @@ asn_TYPE_descriptor_t asn_DEF_Dflt = {
 
 typedef enum Enum {
 	Enum_a	= 0,
-	Enum_b	= 5000000000
+	Enum_b	= INT64_C(5000000000)
 } e_Enum;
 
 /*** <<< TYPE-DECLS [Enum] >>> ***/
@@ -1081,7 +1081,7 @@ static asn_per_constraints_t asn_PER_type_Enum_constr_1 CC_NOTUSED = {
 
 static const asn_INTEGER_enum_map_t asn_MAP_Enum_value2enum_1[] = {
 	{ 0,	1,	"a" },
-	{ 5000000000,	1,	"b" }
+	{ INT64_C(5000000000),	1,	"b" }
 };
 static const unsigned int asn_MAP_Enum_enum2value_1[] = {
 	0,	/* a(0) */
@@ -1155,7 +1155,7 @@ Sz_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	
 	size = st->size;
 	
-	if((size <= 5000000000)) {
+	if((size <= INT64_C(5000000000))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -1175,7 +1175,7 @@ Sz_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_per_constraints_t asn_PER_type_Sz_constr_1 CC_NOTUSED = {
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
-	{ APC_CONSTRAINED,	 33, -1,  0,  5000000000 }	/* (SIZE(0..5000000000)) */,
+	{ APC_CONSTRAINED,	 33, -1,  0,  INT64_C(5000000000) }	/* (SIZE(0..5000000000)) */,
 	0, 0	/* No PER value map */
 };
 

@@ -29,8 +29,35 @@ int main() {
                "-9223372036854775808");
     check_itoa(__LINE__, (asn1c_integer_t)9223372036854775807LL,
                "9223372036854775807");
+    {
+        struct { asn1c_integer_t v; const char *lit; } cl[] = {
+            { 0, "0" },
+            { 2147483647, "2147483647" },
+            { -2147483647 - 1, "(-2147483647L - 1)" },
+            { (asn1c_integer_t)2147483648LL, "INT64_C(2147483648)" },
+            { (asn1c_integer_t)-2147483649LL, "(-INT64_C(2147483649))" },
+            { (asn1c_integer_t)9223372036854775807LL,
+              "INT64_C(9223372036854775807)" },
+            { (asn1c_integer_t)(-9223372036854775807LL - 1),
+              "(-INT64_C(9223372036854775807) - 1)" },
+            { (asn1c_integer_t)-9223372036854775807LL,
+              "(-INT64_C(9223372036854775807))" },
+        };
+        size_t k;
+        for(k = 0; k < sizeof(cl) / sizeof(cl[0]); k++) {
+            const char *got = asn1p_c_literal(cl[k].v);
+            if(!got || strcmp(got, cl[k].lit)) {
+                fprintf(stderr, "asn1p_c_literal %zu: got %s, want %s\n", k,
+                        got ? got : "(null)", cl[k].lit);
+                return 1;
+            }
+        }
+    }
     if(sizeof(asn1c_integer_t) > 8) {
         asn1c_integer_t t = 1;
+        if(strcmp(asn1p_c_literal((asn1c_integer_t)18446744073709551615ULL),
+                  "UINT64_C(18446744073709551615)"))
+            return 1;
         int i;
         /* 2^63 = 9223372036854775808, 2^64 = 18446744073709551616 */
         t = (asn1c_integer_t)9223372036854775807LL + 1;

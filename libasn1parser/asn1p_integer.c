@@ -105,11 +105,52 @@ const char *asn1p_itoa(asn1c_integer_t v) {
 }
 
 const char *asn1p_c_literal(asn1c_integer_t v) {
+    /* A small ring: callers may hold two results in one statement. */
+    static char ring[8][64];
+    static unsigned ring_idx;
+    char *buf = ring[ring_idx++ % 8];
+    const char *digits;
+    int neg = 0;
+
     if(v == (asn1c_integer_t)(-2147483647L - 1))
         return "(-2147483647L - 1)";
+    if(v >= (asn1c_integer_t)(-2147483647L - 1) && v <= (asn1c_integer_t)2147483647L)
+        return asn1p_itoa(v);
+
+    /*
+     * Beyond 32 bits: <stdint.h> constant macros, so that no literal needs
+     * more than a long on a platform where long has 32 bits (C89 warns of
+     * a literal too large for long, and gcc/clang of a signed one that
+     * "is so large that it is unsigned").
+     */
     if(v == (asn1c_integer_t)(-9223372036854775807LL - 1))
-        return "(-9223372036854775807L - 1)";
-    return asn1p_itoa(v);
+        return "(-INT64_C(9223372036854775807) - 1)";
+    if(v < 0) {
+        if(v < (asn1c_integer_t)(-9223372036854775807LL - 1))
+            return asn1p_itoa(v);   /* beyond 64 bits: refused elsewhere */
+        neg = 1;
+        v = -v;
+    } else if(v > (asn1c_integer_t)9223372036854775807LL) {
+        digits = asn1p_itoa(v);
+        if(!digits)
+            return NULL;
+        /* asn1p_itoa writes a U suffix after such a value. */
+        {
+            /* The U suffix and a value beyond 64 bits are not for UINT64_C. */
+            size_t n = strlen(digits);
+            if(n && digits[n - 1] == 'U') n--;
+            if(n > 20 || (n == 20 && strncmp(digits, "18446744073709551615", 20) > 0))
+                return digits;
+            snprintf(buf, sizeof(ring[0]), "UINT64_C(%.*s)", (int)n, digits);
+        }
+        return buf;
+    }
+    digits = asn1p_itoa(v);
+    if(!digits)
+        return NULL;
+    snprintf(buf, sizeof(ring[0]), neg ? "(-INT64_C(%s))" : "INT64_C(%s)",
+             digits);
+    return buf;
 }
 
 static int itoa_core(char *buf, size_t size, asn1c_integer_t v, int usuffix);

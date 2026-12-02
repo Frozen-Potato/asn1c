@@ -149,7 +149,7 @@ memb_unsigned33_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	if((value >= 0 && value <= 5000000000)) {
+	if((value >= 0 && value <= INT64_C(5000000000))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
