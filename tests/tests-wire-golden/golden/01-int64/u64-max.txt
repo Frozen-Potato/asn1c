@@ -8,6 +8,6 @@ ffffffffffffffff
 ## oer 8 bytes
 ffffffffffffffff
 ## xer
-<WgU64>00:FF:FF:FF:FF:FF:FF:FF:FF</WgU64>
+<WgU64>18446744073709551615</WgU64>
 ## jer
 18446744073709551615\ no newline at end

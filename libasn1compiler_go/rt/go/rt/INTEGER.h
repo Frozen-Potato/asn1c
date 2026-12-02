@@ -73,6 +73,13 @@ int asn_imax2INTEGER(INTEGER_t *i, intmax_t l);
 int asn_umax2INTEGER(INTEGER_t *i, uintmax_t l);
 
 /*
+ * Write the exact decimal text of an INTEGER of any length through the
+ * callback. Returns the bytes written, or -1.
+ */
+ssize_t INTEGER__print_decimal(const INTEGER_t *i, asn_app_consume_bytes_f *cb,
+                               void *app_key);
+
+/*
  * Size-specific conversion helpers.
  */
 int asn_INTEGER2long(const INTEGER_t *i, long *l);

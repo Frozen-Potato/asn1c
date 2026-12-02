@@ -1,4 +1,12 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: the XER encoder printed an INTEGER_t whose value does not fit
+      intmax_t (INTEGER (0..18446744073709551615) above 9223372036854775807,
+      or any longer value) in the xx:yy:zz hex form. X.693 requires decimal
+      text, so XER now prints the exact decimal value of any INTEGER_t, of
+      any length, as JER already did; both share INTEGER__print_decimal().
+      asn_fprint() (-otext) keeps the hex form for such values. The XER
+      decoder of an unconstrained INTEGER still stops at the 64-bit range,
+      because that type is a native signed 64-bit integer.
     * Fixed: the APER encoder of an ENUMERATED refused a member with a
       negative value (ENUMERATED { a(-5), b(-4), c }, or a value below
       -2147483648) as not encodable. PER writes the index of the member in

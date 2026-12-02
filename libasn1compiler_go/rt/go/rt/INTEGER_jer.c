@@ -120,10 +120,6 @@ INTEGER_encode_jer(const asn_TYPE_descriptor_t *td,
     const INTEGER_t *st = (const INTEGER_t *)sptr;
     asn_enc_rval_t er = {0, 0, 0};
     intmax_t value;
-    uint8_t *tmp;
-    char *digits;
-    size_t n, nd = 0, i;
-    int negative;
 
     (void)td;
     (void)constraints;
@@ -139,52 +135,9 @@ INTEGER_encode_jer(const asn_TYPE_descriptor_t *td,
         ASN__ENCODED_OK(er);
     }
 
-    /* Wider than intmax_t: repeated division of the magnitude by 10. */
-    n = st->size;
-    tmp = (uint8_t *)MALLOC(n);
-    digits = (char *)MALLOC(n * 5 / 2 + 3);  /* log10(256) < 2.41 */
-    if(!tmp || !digits) {
-        FREEMEM(tmp);
-        FREEMEM(digits);
-        ASN__ENCODE_FAILED;
-    }
-    memcpy(tmp, st->buf, n);
-    negative = (tmp[0] & 0x80) != 0;
-    if(negative) {
-        unsigned carry = 1;
-        for(i = n; i > 0;) {
-            i--;    /* no size_t wrap below 0 on the last test */
-            unsigned cur = (uint8_t)~tmp[i] + carry;
-            tmp[i] = (uint8_t)cur;
-            carry = cur >> 8;
-        }
-    }
-    for(;;) {
-        unsigned rem = 0;
-        int nonzero = 0;
-        for(i = 0; i < n; i++) {
-            unsigned cur = rem * 256u + tmp[i];
-            tmp[i] = (uint8_t)(cur / 10u);
-            rem = cur % 10u;
-            if(tmp[i]) nonzero = 1;
-        }
-        digits[nd++] = (char)('0' + rem);
-        if(!nonzero) break;
-    }
-    if(negative) digits[nd++] = '-';
-    for(i = 0; i < nd / 2; i++) {  /* Reverse */
-        char c = digits[i];
-        digits[i] = digits[nd - 1 - i];
-        digits[nd - 1 - i] = c;
-    }
-    if(cb(digits, nd, app_key) < 0) {
-        FREEMEM(tmp);
-        FREEMEM(digits);
-        ASN__ENCODE_FAILED;
-    }
-    er.encoded = (ssize_t)nd;
-    FREEMEM(tmp);
-    FREEMEM(digits);
+    /* Wider than intmax_t: decimal text of any length. */
+    er.encoded = INTEGER__print_decimal(st, cb, app_key);
+    if(er.encoded < 0) ASN__ENCODE_FAILED;
     ASN__ENCODED_OK(er);
 }
 

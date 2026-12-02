@@ -133,6 +133,65 @@ static const asn_INTEGER_enum_map_t *INTEGER_map_enum2value(
     const char *lstop);
 
 /*
+ * Write the exact decimal text of an INTEGER of any length (a big-endian
+ * two's complement byte string) by repeated division of the magnitude by 10.
+ * Returns the number of bytes written, or -1 on failure.
+ */
+ssize_t
+INTEGER__print_decimal(const INTEGER_t *st, asn_app_consume_bytes_f *cb,
+                       void *app_key) {
+    size_t n, nd = 0, i;
+    uint8_t *tmp;
+    char *digits;
+    int negative;
+
+    if(!st || !st->buf || !st->size) return -1;
+
+    n = st->size;
+    tmp = (uint8_t *)MALLOC(n);
+    digits = (char *)MALLOC(n * 5 / 2 + 3);  /* log10(256) < 2.41 */
+    if(!tmp || !digits) {
+        FREEMEM(tmp);
+        FREEMEM(digits);
+        return -1;
+    }
+    memcpy(tmp, st->buf, n);
+    negative = (tmp[0] & 0x80) != 0;
+    if(negative) {
+        unsigned carry = 1;
+        for(i = n; i > 0;) {
+            unsigned cur;
+            i--;    /* no size_t wrap below 0 on the last test */
+            cur = (uint8_t)~tmp[i] + carry;
+            tmp[i] = (uint8_t)cur;
+            carry = cur >> 8;
+        }
+    }
+    for(;;) {
+        unsigned rem = 0;
+        int nonzero = 0;
+        for(i = 0; i < n; i++) {
+            unsigned cur = rem * 256u + tmp[i];
+            tmp[i] = (uint8_t)(cur / 10u);
+            rem = cur % 10u;
+            if(tmp[i]) nonzero = 1;
+        }
+        digits[nd++] = (char)('0' + rem);
+        if(!nonzero) break;
+    }
+    if(negative) digits[nd++] = '-';
+    for(i = 0; i < nd / 2; i++) {  /* Reverse */
+        char c = digits[i];
+        digits[i] = digits[nd - 1 - i];
+        digits[nd - 1 - i] = c;
+    }
+    i = (cb(digits, nd, app_key) < 0) ? 0 : 1;
+    FREEMEM(tmp);
+    FREEMEM(digits);
+    return i ? (ssize_t)nd : -1;
+}
+
+/*
  * INTEGER specific human-readable output.
  */
 static ssize_t
@@ -187,7 +246,11 @@ INTEGER__dump(const asn_TYPE_descriptor_t *td, const INTEGER_t *st, asn_app_cons
 		return -1;
 	}
 
-	/* Output in the long xx:yy:zz... format */
+	/* XER (X.693) wants the decimal value whatever its size. */
+	if(plainOrXER && st->size)
+		return INTEGER__print_decimal(st, cb, app_key);
+
+	/* Output in the long xx:yy:zz... format (text only) */
 	/* TODO: replace with generic algorithm (Knuth TAOCP Vol 2, 4.3.1) */
 	for(p = scratch; buf < buf_end; buf++) {
 		const char * const h2c = "0123456789ABCDEF";
