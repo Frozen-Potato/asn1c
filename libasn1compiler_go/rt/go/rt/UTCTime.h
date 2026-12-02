@@ -27,7 +27,7 @@ asn_random_fill_f  UTCTime_random_fill;
 
 #define UTCTime_free         OCTET_STRING_free
 #define UTCTime_decode_ber   OCTET_STRING_decode_ber
-#define UTCTime_encode_der   OCTET_STRING_encode_der
+der_type_encoder_f UTCTime_encode_der;
 #define UTCTime_decode_xer   OCTET_STRING_decode_xer_utf8
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 #define UTCTime_decode_jer   OCTET_STRING_decode_jer_utf8

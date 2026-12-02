@@ -1,4 +1,17 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: DER WIRE CHANGE for UTCTime. The DER encoder wrote the content
+      octets as stored, so a value with a time zone offset
+      (240315123456-0800) or without seconds (2403151234Z) was not
+      canonical. X.690 11.8 makes DER UTCTime "YYMMDDHHMMSSZ": UTC, "Z",
+      seconds always present. UTCTime_encode_der() now converts the value to
+      UTC as GeneralizedTime already does (independent of the process time
+      zone), so 240315123456-0800 is 240315203456Z and 2403151234Z is
+      240315123400Z. A value whose UTC time is outside 1950..2049 (for
+      example 500101003000+0100, which is 1949 in UTC) cannot be written
+      in a two-digit year and now fails to encode. BER, PER, OER and XER
+      are unchanged. Also, asn_UT2time() read the year 50 as 2050; it is
+      1950 (X.680 47.3: 50 to 99 is 19YY). The Go runtime copy is updated
+      too.
     * Fixed: APER WIRE CHANGE for a CHOICE type with 256 or more root
       alternatives (rare). The alternative index was always a bare bit field
       of range_bits bits. X.691 23.6 and 10.5.7 make it a constrained whole

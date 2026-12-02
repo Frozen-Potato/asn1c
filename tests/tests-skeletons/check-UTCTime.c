@@ -112,6 +112,8 @@ check_gmtoff(void) {
 			assert((long long)timegm(&c) - t == off);
 		}
 		printf("roundtrip [%s] local offset %ld\n", rt[i], off);
+		/* A UTCTime names years 1950..2049 only */
+		if(lt.tm_year < 50 || lt.tm_year > 149) continue;
 		r = asn_time2UT_gmtoff(0, &lt, off);
 		if(off % 60) {
 			assert(r == 0 && errno == EINVAL);

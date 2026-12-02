@@ -33,7 +33,7 @@ asn_TYPE_operation_t asn_OP_UTCTime = {
 	UTCTime_print,
 	UTCTime_compare,
 	OCTET_STRING_decode_ber,    /* Implemented in terms of OCTET STRING */
-	OCTET_STRING_encode_der,    /* Implemented in terms of OCTET STRING */
+	UTCTime_encode_der,         /* Canonical, via OCTET STRING */
 	OCTET_STRING_decode_xer_utf8,
 	UTCTime_encode_xer,
 #ifdef	ASN_DISABLE_OER_SUPPORT
@@ -99,6 +99,43 @@ UTCTime_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	}
 
 	return 0;
+}
+
+/*
+ * X.690 11.8: DER UTCTime is "YYMMDDHHMMSSZ", that is, in UTC, with the
+ * seconds always present. A time zone offset is folded into the time
+ * (without using the process time zone). A value whose UTC year falls out of
+ * 1950..2049, the only years a 2-character year field can name, cannot be
+ * encoded.
+ */
+asn_enc_rval_t
+UTCTime_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+                   int tag_mode, ber_tlv_tag_t tag,
+                   asn_app_consume_bytes_f *cb, void *app_key) {
+    asn_enc_rval_t erval = {0, 0, 0};
+    UTCTime_t *st;
+    struct tm tm;
+    time_t tloc;
+
+    errno = EPERM;
+    tloc = asn_UT2time((const UTCTime_t *)sptr, &tm, 1);
+    if(tloc == -1 && errno != EPERM) {
+        ASN__ENCODE_FAILED;
+    }
+
+    /* YY: 50..99 is 19YY, 00..49 is 20YY */
+    if(tm.tm_year < 50 || tm.tm_year > 149) {
+        ASN__ENCODE_FAILED;
+    }
+
+    st = asn_time2UT(0, &tm, 1);
+    if(!st) ASN__ENCODE_FAILED;
+
+    erval = OCTET_STRING_encode_der(td, st, tag_mode, tag, cb, app_key);
+
+    ASN_STRUCT_FREE(*td, st);
+
+    return erval;
 }
 
 #ifndef	ASN___INTERNAL_TEST_MODE
@@ -180,7 +217,7 @@ asn_UT2time_gmtoff(const UTCTime_t *st, struct tm *_tm, long *opt_gmtoff, int as
 	gt.buf = (unsigned char *)buf;
 	gt.size = st->size + 2;
 	memcpy(gt.buf + 2, st->buf, st->size);
-	if(st->buf[0] > 0x35) {
+	if(st->buf[0] >= 0x35) {
 		/* 19xx */
 		gt.buf[0] = 0x31;
 		gt.buf[1] = 0x39;
