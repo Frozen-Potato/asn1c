@@ -1,0 +1,13 @@
+## pdu WgOct4
+## aper 4 bytes
+deadbeef
+## per 4 bytes
+deadbeef
+## der 6 bytes
+0404deadbeef
+## oer 4 bytes
+deadbeef
+## xer
+<WgOct4>DE AD BE EF</WgOct4>
+## jer
+"DEADBEEF"\ no newline at end

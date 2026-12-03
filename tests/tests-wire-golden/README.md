@@ -44,6 +44,11 @@ output differs: nothing may depend on the local time zone. DER writes a time in
 UTC, so the DER round trip of such a spec is accepted when the decoded text
 encodes back to the same DER bytes.
 
+A value whose file name starts with `trimmed-` is a named-bit BIT STRING with
+trailing zero bits, which an encoder may drop (X.680 22.7; PER drops them,
+X.691 16.2, 16.3): the decoded text can be shorter, so its round trip is
+accepted when the decoded text encodes back to the same bytes.
+
 A value whose file name starts with `reject-` must be refused by the
 converter with `-c` (decode plus constraint check); its golden says so.
 
@@ -104,10 +109,14 @@ Every following section starts with a `## ` line:
   bytes). `per` is Unaligned PER.
 * `## <codec> <N> bytes sha256 <hex>`: used instead when the output is longer
   than 1024 bytes; there is no hexadecimal line, only the SHA-256 of the output.
-* `## xer`, `## jer`: the raw converter output follows, up to the next `##`
-  line. If the output does not end with a line feed (JER output does not), the
-  line `\ no newline at end` follows it. The raw output is never edited, so a
-  carriage return produced by a platform is a difference.
+  This applies to every codec, `xer` and `jer` included (`## xer <N> bytes
+  sha256 <hex>`, with no text). The round-trip decode check still runs on the
+  full output.
+* `## xer`, `## jer`: the raw converter output (1024 bytes or less) follows,
+  up to the next `##` line. If the output does not end with a line feed (JER
+  output does not), the line `\ no newline at end` follows it. The raw output
+  is never edited, so a carriage return produced by a platform is a
+  difference.
 * `## <codec> not encodable`: the converter refused to encode the value with
   that codec.
 * `## rejected`: the value file is a `reject-*` value and was refused.

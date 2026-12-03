@@ -1,4 +1,12 @@
 0.9.29-go.28 (unreleased):
+    * Tests: wire-golden specs 06-strings (IA5String ranges, PER fragmentation
+      boundaries at 16383, 16384 and 16385 characters, OCTET STRING, UTF8String,
+      BMPString, PermittedAlphabet) and 07-bits-oid (BIT STRING plain, sized and
+      with named bits, OBJECT IDENTIFIER and RELATIVE-OID arcs on every base 128
+      length boundary, NULL, BOOLEAN). The driver now writes an xer or jer
+      output longer than 1024 bytes as a byte count and a SHA-256 like the
+      binary codecs, and accepts the shorter round trip of a trimmed-* value
+      (trailing zero bits of a named-bit BIT STRING).
     * Fixed: OER WIRE CHANGE for a REAL narrowed by WITH COMPONENTS that is
       written inline in a SEQUENCE, SET or CHOICE member or as the element
       of a SEQUENCE OF or SET OF. X.696 12.2 and 12.3 make such a REAL the

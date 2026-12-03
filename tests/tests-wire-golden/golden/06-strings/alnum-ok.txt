@@ -1,0 +1,13 @@
+## pdu WgAlnum
+## aper 7 bytes
+50415a30394237
+## per 5 bytes
+52a30092c7
+## der 8 bytes
+1606415a30394237
+## oer 7 bytes
+06415a30394237
+## xer
+<WgAlnum>AZ09B7</WgAlnum>
+## jer
+"AZ09B7"\ no newline at end

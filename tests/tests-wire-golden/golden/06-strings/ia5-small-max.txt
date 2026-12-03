@@ -1,0 +1,13 @@
+## pdu WgIa5Small
+## aper 9 bytes
+e06162636465666768
+## per 8 bytes
+f87163c997367d00
+## der 10 bytes
+16086162636465666768
+## oer 9 bytes
+086162636465666768
+## xer
+<WgIa5Small>abcdefgh</WgIa5Small>
+## jer
+"abcdefgh"\ no newline at end

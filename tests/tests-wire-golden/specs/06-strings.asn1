@@ -1,0 +1,27 @@
+-- Wire-golden spec 06: character strings and OCTET STRING, around the PER
+-- length determinant boundaries. The alphabet shape is adapted from test 181
+-- in tests/tests-asn1c-compiler (names are unique across the wire-golden
+-- specs: the whole suite is built as one program).
+
+WgStr DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- IA5String with SIZE ranges, and unconstrained (X.691 11.9.3.8
+	-- fragmentation at 16384 characters)
+	WgIa5Small ::= IA5String (SIZE(1..8))
+	WgIa5Wide ::= IA5String (SIZE(0..255))
+	WgIa5Any ::= IA5String
+
+	-- OCTET STRING: a 16 bit range, fixed, and unconstrained
+	WgOctWide ::= OCTET STRING (SIZE(0..65535))
+	WgOct4 ::= OCTET STRING (SIZE(4))
+	WgOctAny ::= OCTET STRING
+
+	-- 2, 3 and 4 octet UTF-8 sequences; BMPString, 16 bits a character
+	WgUtf8 ::= UTF8String
+	WgBmp ::= BMPString
+
+	-- PermittedAlphabet: 36 characters, 6 bits in UPER, 8 in APER (181)
+	WgAlnum ::= IA5String (FROM("A".."Z"|"0".."9")) (SIZE(1..16))
+
+END

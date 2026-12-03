@@ -1,0 +1,15 @@
+## pdu WgBit9
+## aper 2 bytes
+aa80
+## per 2 bytes
+aa80
+## der 5 bytes
+030307aa80
+## oer 2 bytes
+aa80
+## xer
+<WgBit9>
+    101010101
+</WgBit9>
+## jer
+"AA80"\ no newline at end

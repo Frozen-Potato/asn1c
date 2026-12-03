@@ -218,6 +218,20 @@ process_value() {
 						&& cmp -s rt.der out.der; then
 						rtok=yes
 					fi
+				else
+					case "$value" in
+					trimmed-*)
+						# Trailing zero bits of a named-bit BIT STRING are
+						# dropped on the wire by PER (X.691 16.2, 16.3): the
+						# decoded value is shorter and must encode to the
+						# same bytes.
+						if [ "$codec" != xer ] && [ "$codec" != jer ] \
+							&& $conv -1 -p "$pdu" -ixer -o$codec rt.xer > rt.bin 2> /dev/null \
+							&& cmp -s rt.bin out.$codec; then
+							rtok=yes
+						fi
+						;;
+					esac
 				fi
 			fi
 			if [ "$rtok" = no ]; then
@@ -227,14 +241,18 @@ process_value() {
 				head -n 3 err.txt | cut -c1-200 | sed 's/^/  stderr:   /'
 				bad=yes
 			fi
+			size=$(wc -c < out.$codec)
+			size=$((size + 0))
 			case "$codec" in
 			xer|jer)
-				echo "## $codec" >> actual.txt
-				append_text out.$codec
+				if [ "$size" -gt 1024 ]; then
+					echo "## $codec $size bytes sha256 $(hashfile out.$codec)" >> actual.txt
+				else
+					echo "## $codec" >> actual.txt
+					append_text out.$codec
+				fi
 				;;
 			*)
-				size=$(wc -c < out.$codec)
-				size=$((size + 0))
 				if [ "$size" -gt 1024 ]; then
 					echo "## $codec $size bytes sha256 $(hashfile out.$codec)" >> actual.txt
 				else

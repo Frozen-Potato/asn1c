@@ -1,0 +1,13 @@
+## pdu WgRelOid
+## aper 5 bytes
+04c27b0302
+## per 5 bytes
+04c27b0302
+## der 6 bytes
+0d04c27b0302
+## oer 5 bytes
+04c27b0302
+## xer
+<WgRelOid>8571.3.2</WgRelOid>
+## jer
+"8571.3.2"\ no newline at end

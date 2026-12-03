@@ -1,0 +1,13 @@
+## pdu WgOid
+## aper 7 bytes
+062b8fffffff7f
+## per 7 bytes
+062b8fffffff7f
+## der 8 bytes
+06062b8fffffff7f
+## oer 7 bytes
+062b8fffffff7f
+## xer
+<WgOid>1.3.4294967295</WgOid>
+## jer
+"1.3.4294967295"\ no newline at end

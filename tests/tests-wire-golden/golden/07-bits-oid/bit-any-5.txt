@@ -1,0 +1,18 @@
+## pdu WgBitAny
+## aper 2 bytes
+05b0
+## per 2 bytes
+05b0
+## der 4 bytes
+030203b0
+## oer 3 bytes
+0203b0
+## xer
+<WgBitAny>
+    10110
+</WgBitAny>
+## jer
+{
+    "value": "B0",
+    "length": 5
+}\ no newline at end

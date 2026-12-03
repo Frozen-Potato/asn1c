@@ -1,0 +1,13 @@
+## pdu WgIa5Wide
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 2 bytes
+1600
+## oer 1 bytes
+00
+## xer
+<WgIa5Wide></WgIa5Wide>
+## jer
+""\ no newline at end

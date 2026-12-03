@@ -1,0 +1,35 @@
+## pdu WgBitOidSeq
+## aper 7 bytes
+00000327814800
+## per 7 bytes
+000193c0a40000
+## der 19 bytes
+30118001008100820207008303278148850100
+## oer 11 bytes
+0000020700032781480100
+## xer
+<WgBitOidSeq>
+    <flag><false/></flag>
+    <nothing></nothing>
+    <bits>
+        0
+    </bits>
+    <oid>0.39.200</oid>
+    <caps>
+        
+    </caps>
+</WgBitOidSeq>
+## jer
+{
+    "flag": false,
+    "nothing": null,
+    "bits": {
+        "value": "00",
+        "length": 1
+    },
+    "oid": "0.39.200",
+    "caps": {
+        "value": "",
+        "length": 0
+    }
+}\ no newline at end

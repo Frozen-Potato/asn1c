@@ -1,0 +1,13 @@
+## pdu WgBmp
+## aper 11 bytes
+0503a903bc03ad03b303b1
+## per 11 bytes
+0503a903bc03ad03b303b1
+## der 12 bytes
+1e0a03a903bc03ad03b303b1
+## oer 11 bytes
+0a03a903bc03ad03b303b1
+## xer
+<WgBmp>Ωμέγα</WgBmp>
+## jer
+"Ωμέγα"\ no newline at end

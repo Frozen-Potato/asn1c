@@ -1,0 +1,13 @@
+## pdu WgRelOid
+## aper 2 bytes
+0100
+## per 2 bytes
+0100
+## der 3 bytes
+0d0100
+## oer 2 bytes
+0100
+## xer
+<WgRelOid>0</WgRelOid>
+## jer
+"0"\ no newline at end

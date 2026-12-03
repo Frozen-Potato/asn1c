@@ -1,0 +1,13 @@
+## pdu WgOid
+## aper 2 bytes
+0127
+## per 2 bytes
+0127
+## der 3 bytes
+060127
+## oer 2 bytes
+0127
+## xer
+<WgOid>0.39</WgOid>
+## jer
+"0.39"\ no newline at end

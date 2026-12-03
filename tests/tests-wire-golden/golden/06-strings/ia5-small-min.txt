@@ -1,0 +1,13 @@
+## pdu WgIa5Small
+## aper 2 bytes
+0041
+## per 2 bytes
+1040
+## der 3 bytes
+160141
+## oer 2 bytes
+0141
+## xer
+<WgIa5Small>A</WgIa5Small>
+## jer
+"A"\ no newline at end

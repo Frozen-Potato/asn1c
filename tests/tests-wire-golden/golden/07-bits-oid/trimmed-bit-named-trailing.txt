@@ -1,0 +1,18 @@
+## pdu WgBitNamed
+## aper 2 bytes
+04d0
+## per 2 bytes
+04d0
+## der 5 bytes
+030305d000
+## oer 4 bytes
+0305d000
+## xer
+<WgBitNamed>
+    11010000000
+</WgBitNamed>
+## jer
+{
+    "value": "D000",
+    "length": 11
+}\ no newline at end

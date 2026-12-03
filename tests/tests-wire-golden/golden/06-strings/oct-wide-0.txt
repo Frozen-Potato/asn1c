@@ -1,0 +1,13 @@
+## pdu WgOctWide
+## aper 2 bytes
+0000
+## per 2 bytes
+0000
+## der 2 bytes
+0400
+## oer 1 bytes
+00
+## xer
+<WgOctWide></WgOctWide>
+## jer
+""\ no newline at end

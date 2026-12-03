@@ -1,0 +1,13 @@
+## pdu WgUtf8
+## aper 12 bytes
+0b61c3a9e282acf09f98807a
+## per 12 bytes
+0b61c3a9e282acf09f98807a
+## der 13 bytes
+0c0b61c3a9e282acf09f98807a
+## oer 12 bytes
+0b61c3a9e282acf09f98807a
+## xer
+<WgUtf8>aé€😀z</WgUtf8>
+## jer
+"aé€😀z"\ no newline at end

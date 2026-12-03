@@ -1,0 +1,13 @@
+## pdu WgBool
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 3 bytes
+010100
+## oer 1 bytes
+00
+## xer
+<WgBool><false/></WgBool>
+## jer
+false\ no newline at end

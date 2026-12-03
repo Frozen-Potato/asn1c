@@ -1,0 +1,18 @@
+## pdu WgBitRange
+## aper 2 bytes
+0080
+## per 1 bytes
+02
+## der 4 bytes
+03020780
+## oer 3 bytes
+020780
+## xer
+<WgBitRange>
+    1
+</WgBitRange>
+## jer
+{
+    "value": "80",
+    "length": 1
+}\ no newline at end
