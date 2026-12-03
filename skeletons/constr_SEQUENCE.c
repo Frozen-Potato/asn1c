@@ -8,6 +8,8 @@
 #include <OPEN_TYPE.h>
 #include <per_opentype.h>
 
+static int SEQUENCE__fill_defaults(const asn_TYPE_descriptor_t *td, void *st);
+
 /*
  * Number of bytes left for this structure.
  * (ctx->left) indicates the number of bytes _transferred_ for the structure.
@@ -711,11 +713,41 @@ SEQUENCE_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		PHASE_OUT(ctx);
 		if(!SEQUENCE_groups_complete(td, st))
 			RETURN(RC_FAIL);
+
+		/* Fill the DEFAULT of the members that are absent. */
+		if(SEQUENCE__fill_defaults(td, st)) RETURN(RC_FAIL);
 	}
 
 	RETURN(RC_OK);
 }
 
+
+/*
+ * Install the DEFAULT value of every member that is absent after the BER or
+ * XER decoder has read the whole SEQUENCE, as the PER and OER decoders do.
+ * A member is absent when its pointer is NULL (a SEQUENCE has no presence
+ * map), so a member that was decoded is never overwritten. Only a member held
+ * by a pointer is filled: a by-value member is a DEFAULT 0 scalar and the
+ * zero-initialised structure already holds it. The members of a [[ ]] group
+ * are not touched.
+ */
+static int
+SEQUENCE__fill_defaults(const asn_TYPE_descriptor_t *td, void *st) {
+	size_t edx;
+
+	for(edx = 0; edx < td->elements_count; edx++) {
+		const asn_TYPE_member_t *elm = &td->elements[edx];
+		void **memb_ptr2;
+
+		if(!elm->default_value_set || !(elm->flags & ATF_POINTER)
+		   || IS_GROUP(elm))
+			continue;
+		memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+		if(*memb_ptr2) continue;
+		if(elm->default_value_set(memb_ptr2)) return -1;
+	}
+	return 0;
+}
 
 /*
  * The DER encoding of the members of a SEQUENCE (or of a [[ ]] group, whose
@@ -1016,6 +1048,7 @@ SEQUENCE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 					ctx->phase = 4;	/* Phase out */
 					if(!SEQUENCE_groups_complete(td, st))
 						RETURN(RC_FAIL);
+					if(SEQUENCE__fill_defaults(td, st)) RETURN(RC_FAIL);
 					RETURN(RC_OK);
 				} else {
 					ASN_DEBUG("Premature end of XER SEQUENCE");

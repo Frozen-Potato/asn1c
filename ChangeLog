@@ -8,9 +8,18 @@
       NULL). The DER encoding of the decoded value is the same (KNOWN-ISSUES
       row 112). Tests: check-205 and the wire-golden value tag-default-all of
       spec 09-set-default.
-    * Known issue (KNOWN-ISSUES row 117, found while fixing row 112, not
-      fixed): the BER, DER and XER decoders of a SEQUENCE also leave an
-      absent DEFAULT member NULL.
+    * Fixed: the BER, DER and XER decoders of a SEQUENCE
+      (SEQUENCE_decode_ber() and SEQUENCE_decode_xer() in constr_SEQUENCE.c)
+      left a member that is absent from the encoding and has a DEFAULT as a
+      NULL pointer, while the PER, OER and JER decoders filled in the
+      default. They now fill it in once the whole SEQUENCE has been read, as
+      the SET decoders do. Not a wire change: a decoded value change (a
+      DEFAULT member of a SEQUENCE decoded from BER, DER or XER is no longer
+      NULL). The DER encoding of the decoded value is the same (KNOWN-ISSUES
+      row 117). Test: check-206.
+    * Known issue (KNOWN-ISSUES row 118, found while fixing row 117, not
+      fixed): the OER decoder of an extensible SEQUENCE does not fill in the
+      DEFAULT of an extension addition when the extension bit is 0.
     * Fixed: with AddressSanitizer the default decoder stack limit
       (ASN__DEFAULT_STACK_MAX, 30000 bytes, used when the codec context has
       no max_stack_size) is now eight times larger. Unoptimised code built

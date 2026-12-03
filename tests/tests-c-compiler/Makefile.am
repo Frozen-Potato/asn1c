@@ -94,6 +94,7 @@ TESTS += check-src/check-202.-fcompound-names.c
 TESTS += check-src/check-203.-gen-PER.c
 TESTS += check-src/check-204.-fcompound-names.-gen-OER.-gen-PER.c
 TESTS += check-src/check-205.-gen-OER.-gen-PER.c
+TESTS += check-src/check-206.-gen-OER.-gen-PER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c
