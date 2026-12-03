@@ -15,7 +15,7 @@ Status: `Open`, `Fixed (<version>)`, `Wontfix`, `Not a bug (<reason>)`.
 | 6 | `SEQUENCE OF SEQUENCE OF {SEQUENCE \| CHOICE}` (and the `SET OF` forms) produced unusable C. Both forms now generate, in C and Go. | Fixed (go.7) |
 | 7 | `SEQUENCE OF` a reference to a NULL type failed with `asn1cgo: conv: unresolved seqof elem`. | Fixed (go.7) |
 | 8 | `SEQUENCE OF` with a `SIZE` constraint on both the outer and inner list made asn1c abort in the parser (`asn1p_y.y` assertion). | Fixed (go.7) |
-| 9 | `ISO646String` makes asn1c abort (`asn1constraint_default_alphabet` assertion in `asn1fix_constraint_compat.c`). | Open (asn1fix) |
+| 9 | `ISO646String` made asn1c abort (`asn1constraint_default_alphabet` assertion). It is now treated as its synonym `VisibleString` (same tag, alphabet and PER-visible `SIZE` and `FROM` constraints): the generated C encodes as `VisibleString` under every codec, and the Go backend maps it as `VisibleString`. Test: check-213. | Fixed (go.29) |
 | 10 | A named `INTEGER` wider than 32 bits with a negative lower bound (`T ::= INTEGER (-1099511627776..1099511627775)`, Go `int64`) was converted with unsigned verbs when referenced by another type or used as a PDU, so negative values failed ("value too large"). Conversions now follow the Go type. | Fixed (go.13) |
 | 11 | `Encode` of an empty `PrintableString` (no `SIZE` lower bound) failed with "value not given": the C constraint check rejected the NULL buffer of an empty Go string. | Fixed (go.7) |
 | 12 | A `DEFAULT` on a `BMPString` or `UniversalString` member was refused (stored as single-byte characters). The quoted UTF-8 literal is now converted to UCS-2 / UCS-4 big-endian; an unfit character or invalid UTF-8 stops generation naming the member. | Fixed (go.9) |

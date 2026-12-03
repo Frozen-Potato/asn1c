@@ -1,3 +1,10 @@
+0.9.29-go.29:
+    * Fixed: ISO646String made asn1c abort (assertion in
+      asn1constraint_default_alphabet()). It is now handled as its synonym
+      VisibleString (same tag, alphabet and PER-visible SIZE and FROM
+      constraints); the generated code and the encodings are those of
+      VisibleString under every codec (KNOWN-ISSUES row 9). Test: check-213.
+
 0.9.29-go.28:
     * Fixed: the constraint check (asn_check_constraints(), converter-example
       -c) accepted a table-constraint key (id C.&id ({S})) that no object of a
