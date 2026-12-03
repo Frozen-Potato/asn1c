@@ -22,8 +22,8 @@ extern asn_TYPE_descriptor_t asn_DEF_Attribute;
 
 /*** <<< IOC-TABLES [Attribute] >>> ***/
 
-static const RELATIVE_OID_t asn_VAL_1_raf = { "not supported", 0 };
-static const RELATIVE_OID_t asn_VAL_2_rcf = { "not supported", 0 };
+static const RELATIVE_OID_t asn_VAL_1_raf = { (uint8_t *)"\x03\x02\x01", 3 }; /* {3 2 1} */
+static const RELATIVE_OID_t asn_VAL_2_rcf = { (uint8_t *)"\x03\x02\x02", 3 }; /* {3 2 2} */
 static const asn_ioc_cell_t asn_IOS_Attributes_1_rows[] = {
 	{ "&id", aioc__value, &asn_DEF_RELATIVE_OID, &asn_VAL_1_raf, { 0, 0 } },
 	{ "&id", aioc__value, &asn_DEF_RELATIVE_OID, &asn_VAL_2_rcf, { 0, 0 } }

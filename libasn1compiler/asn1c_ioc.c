@@ -199,10 +199,60 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                 break;
             }
         case ATV_UNPARSED:
+            if(!strcmp(prim_type, "OBJECT_IDENTIFIER_t")
+               || !strcmp(prim_type, "RELATIVE_OID_t")) {
+                /*
+                 * The content octets of the OBJECT IDENTIFIER (X.690 8.19) or
+                 * RELATIVE-OID (X.690 8.20); OBJECT_IDENTIFIER_compare()
+                 * compares the octets, as INTEGER_compare() does.
+                 */
+                int rel = !strcmp(prim_type, "RELATIVE_OID_t");
+                uint32_t *arcs = NULL;
+                size_t na = 0;
+                const char *why = "";
+                uint8_t *oct;
+                size_t n = 0;
+                if(!asn1c_oid_value_arcs(arg, expr_value, rel, &arcs, &na,
+                                         &why)) {
+                    FATAL("Unsupported value %s for type %s: %s",
+                          asn1f_printable_value(expr_value->value),
+                          MKID(cell->value), why);
+                    return -1;
+                }
+                oct = calloc(na * 5 + 1, 1);
+                if(!oct) {
+                    free(arcs);
+                    return -1;
+                }
+                for(size_t i = 0; i < na; i++) {
+                    uint64_t a = arcs[i];
+                    uint8_t tmp[10];
+                    size_t t = 0;
+                    if(!rel && i == 0) {
+                        /* The first two arcs make one subidentifier */
+                        a = (uint64_t)arcs[0] * 40 + arcs[1];
+                        i++;
+                    }
+                    do {
+                        tmp[t++] = (uint8_t)(a & 0x7f);
+                        a >>= 7;
+                    } while(a);
+                    while(t) {
+                        uint8_t b = tmp[--t];
+                        oct[n++] = (uint8_t)(t ? (b | 0x80) : b);
+                    }
+                }
+                OUT("(uint8_t *)\"");
+                for(size_t i = 0; i < n; i++) OUT("\\x%02x", (int)oct[i]);
+                OUT("\", %zu", n);
+                free(oct);
+                free(arcs);
+                break;
+            }
             OUT("\"not supported\", 0 };\n");
             FATAL("Inappropriate value %s for type %s",
                   asn1f_printable_value(expr_value->value), MKID(cell->value));
-            return 0;   /* TEMPORARY FIXME FIXME */
+            return -1;
         default:
             FATAL("Inappropriate value %s for type %s",
                   asn1f_printable_value(expr_value->value), MKID(cell->value));

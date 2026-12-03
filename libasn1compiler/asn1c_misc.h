@@ -70,6 +70,7 @@ int asn1c_default_callbacks_supported(arg_t *arg, asn1p_expr_t *expr, const char
  */
 int asn1c_default_bit_string(arg_t *arg, asn1p_expr_t *expr, uint8_t **buf, int *bits, const char **why);
 int asn1c_default_oid_arcs(arg_t *arg, asn1p_expr_t *expr, uint32_t **arcs, size_t *n, const char **why);
+int asn1c_oid_value_arcs(arg_t *arg, asn1p_expr_t *expr, int relative, uint32_t **arcs, size_t *n, const char **why);
 
 enum asn1c_fitsfloat_e {
     RL_NOTFIT,

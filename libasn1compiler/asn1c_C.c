@@ -3529,15 +3529,16 @@ oid_append(arg_t *arg, asn1p_expr_t *ctx, const asn1p_value_t *dv, int relative,
 }
 
 static int
-default_oid_value(arg_t *arg, asn1p_expr_t *expr, int relative, uint32_t **oarcs,
-		size_t *on, const char **text, const char **why) {
+oid_value_arcs(arg_t *arg, asn1p_expr_t *expr, const asn1p_value_t *dv,
+		int relative, uint32_t **oarcs, size_t *on, const char **text,
+		const char **why) {
 	static char txt[512];
 	oid_vec_t vec = { NULL, 0, 0 };
 	uint32_t *arcs;
 	size_t n, i, tl;
 
 	if(text) *text = "";
-	if(!oid_append(arg, expr, expr->marker.default_value, relative, &vec, 0))
+	if(!oid_append(arg, expr, dv, relative, &vec, 0))
 		goto bad;
 	arcs = vec.a;
 	n = vec.n;
@@ -3578,6 +3579,26 @@ bad:
 	free(vec.a);
 	*why = oid_msg;
 	return 0;
+}
+
+static int
+default_oid_value(arg_t *arg, asn1p_expr_t *expr, int relative, uint32_t **oarcs,
+		size_t *on, const char **text, const char **why) {
+	return oid_value_arcs(arg, expr, expr->marker.default_value, relative,
+		oarcs, on, text, why);
+}
+
+/*
+ * The arcs of the OBJECT IDENTIFIER / RELATIVE-OID value `expr` (a value
+ * expression: braces, or a reference to another value), used by the
+ * information object set key emission.
+ */
+int
+asn1c_oid_value_arcs(arg_t *arg, asn1p_expr_t *expr, int relative,
+		uint32_t **arcs, size_t *n, const char **why) {
+	const char *dummy;
+	if(!why) why = &dummy;
+	return oid_value_arcs(arg, expr, expr->value, relative, arcs, n, NULL, why);
 }
 
 /*

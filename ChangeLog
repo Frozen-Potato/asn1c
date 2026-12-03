@@ -1,4 +1,12 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: an information object set keyed by an OBJECT IDENTIFIER (or
+      RELATIVE-OID) field now matches: the generated table held each key as
+      a zero-length value ("not supported"), so no row ever matched and the
+      XER and BER decoders refused every value of the set. The key is now
+      written as the content octets of the value (X.690 8.19, 8.20), given
+      in braces, by reference to a value, or relative to one ({ id-base 10 }).
+      A key that cannot be resolved is a fatal error instead of an empty key.
+      Test: check-209 in tests/tests-c-compiler.
     * Fixed (wire change): DER, canonical OER and canonical XER of a BIT
       STRING with a NamedBitList now remove the trailing 0 bits (X.690
       11.2.2, X.696 31.6, X.693 9.3.2). DER and canonical XER remove all of
@@ -49,11 +57,10 @@
       SEQUENCE holding a GeneralizedTime or a BIT STRING already exceeded
       the limit and failed with "Input processing error". Builds without
       AddressSanitizer are unchanged.
-    * Known issues (KNOWN-ISSUES rows 114 to 116, found by the new wire-golden
+    * Known issues (KNOWN-ISSUES rows 114 and 116, found by the new wire-golden
       spec 10-open-ios, not fixed): an information object class field with an
-      inline ENUMERATED type does not compile (a named type works); an object
-      set keyed by OBJECT IDENTIFIER generates empty keys, so no value of it
-      decodes; the constraint check does not apply a component relation
+      inline ENUMERATED type does not compile (a named type works); the
+      constraint check does not apply a component relation
       constraint to a component other than the open type (X.682 10.19).
     * Tests: wire-golden spec 10-open-ios (a protocol IE style CLASS with an
       INTEGER key and an extensible information object set, a container
