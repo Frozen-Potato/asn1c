@@ -8,6 +8,6 @@
 ## oer 4 bytes
 7f7fffff
 ## xer
-<WgRealF32>340282346638528859811704183484516925440.0</WgRealF32>
+<WgRealF32>3.4028234663852886E38</WgRealF32>
 ## jer
-3.4028235e+38\ no newline at end
+3.4028235e38\ no newline at end

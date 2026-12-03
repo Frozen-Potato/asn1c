@@ -8,6 +8,6 @@
 ## oer 10 bytes
 0980b610c6f7a0b5ed8d
 ## xer
-<WgRealAny>0.00000025</WgRealAny>
+<WgRealAny>2.5E-7</WgRealAny>
 ## jer
-2.5e-07\ no newline at end
+2.5e-7\ no newline at end

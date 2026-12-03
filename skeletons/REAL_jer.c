@@ -42,18 +42,17 @@ static const struct jer_special_real_s {
 
 /*
  * Emit the shortest decimal text that reads back as the same value (as a
- * float if is_float). Plain decimal notation is used for 1e-4 <= |d| < 1e16,
- * the exponent notation outside it. A finite value always contains either a
- * decimal point or an exponent, so that it stays recognizable as a REAL.
+ * float if is_float), in the fixed form of REAL__format_shortest(): plain
+ * decimal notation for 1e-4 <= |d| < 1e16 (always with a decimal point), and
+ * the exponent notation outside it ("1e100", "2.5e-7": lower case e, no plus
+ * sign, no leading zeros), whatever the C library prints for %e or %g.
  */
 ssize_t
 REAL__jer_dump(double d, int is_float, asn_app_consume_bytes_f *cb,
                void *app_key) {
     char buf[64];
     const char *s;
-    size_t len;
-    double ad;
-    int i, max_prec;
+    ssize_t len;
 
     if(d != d) {
         s = "\"NaN\"";
@@ -67,46 +66,14 @@ REAL__jer_dump(double d, int is_float, asn_app_consume_bytes_f *cb,
         s = 0;
     }
     if(s) {
-        len = strlen(s);
-        return (cb(s, len, app_key) < 0) ? -1 : (ssize_t)len;
-    }
-
-    ad = d < 0 ? -d : d;
-    max_prec = is_float ? 9 : 17;
-    buf[0] = 0;
-    if(ad >= 1e-4 && ad < 1e16) {
-        /* Fewest decimals that round-trip. */
-        for(i = 0; i <= 25; i++) {
-            double back;
-            snprintf(buf, sizeof(buf), "%.*f", i, d);
-            back = strtod(buf, 0);
-            if(is_float ? ((float)back == (float)d) : (back == d)) break;
-        }
+        len = (ssize_t)strlen(s);
     } else {
-        for(i = 1; i <= max_prec; i++) {
-            double back;
-            snprintf(buf, sizeof(buf), "%.*g", i, d);
-            back = strtod(buf, 0);
-            if(is_float ? ((float)back == (float)d) : (back == d)) break;
-        }
+        len = REAL__format_shortest(buf, sizeof(buf), d, is_float,
+                                    REAL_FMT_JER);
+        if(len < 0) return -1;
+        s = buf;
     }
-    len = strlen(buf);
-    {
-        /* The locale may have given a comma; keep a dot. */
-        size_t k;
-        int dot_or_exp = 0;
-        for(k = 0; k < len; k++) {
-            if(buf[k] == ',') buf[k] = '.';
-            if(buf[k] == '.' || buf[k] == 'e' || buf[k] == 'E')
-                dot_or_exp = 1;
-        }
-        if(!dot_or_exp) {
-            buf[len++] = '.';
-            buf[len++] = '0';
-            buf[len] = 0;
-        }
-    }
-    return (cb(buf, len, app_key) < 0) ? -1 : (ssize_t)len;
+    return (cb(s, (size_t)len, app_key) < 0) ? -1 : len;
 }
 
 asn_enc_rval_t

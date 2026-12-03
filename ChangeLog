@@ -1,4 +1,17 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: TEXT OUTPUT CHANGE for REAL (XER, JER and asn_fprint of REAL
+      and of a native double or float). XER printed a finite value with
+      "%.15f", so 1e-300 or the smallest subnormal printed as 0.0 and
+      1e100 as a 101-digit expansion that depended on the C library. XER,
+      JER and asn_fprint now print the shortest decimal text that reads back
+      (strtod) as exactly the same double, in a fixed form that does not
+      depend on the C library's number formatting: plain decimal for
+      1e-4 <= |x| < 1e16 (100.0, 0.1), otherwise a
+      mantissa and exponent with no "+" and no leading zeros: XER 1.0E100,
+      2.5E-7, 5.0E-324; JER 1e100, 2.5e-7, 5e-324 (JER used 1e+100 and
+      2.5e-07). Canonical XER keeps the d.dddEn form and now carries the
+      shortest digits too (3.14159E0, 5.0E-324). The XER decoder is
+      unchanged. A peer that compared the old text sees a difference.
     * Fixed: BER, DER, PER, APER and OER WIRE CHANGE for a REAL value (binary
       encoder, asn_double2REAL). Subnormal doubles were encoded as a wrong
       value (the smallest, 2^-1074, came out as (2^52+1)*2^-1126) because

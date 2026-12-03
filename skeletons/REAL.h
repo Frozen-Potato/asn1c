@@ -43,6 +43,22 @@ asn_random_fill_f  REAL_random_fill;
  ***********************************/
 
 ssize_t REAL__dump(double d, int canonical, asn_app_consume_bytes_f *cb, void *app_key);
+
+/*
+ * Format a finite, non-zero double as the shortest decimal text that reads
+ * back as the same double (or as the same float, if is_float), in a fixed form
+ * that does not depend on the C library's number formatting. Exponent without
+ * "+" and without leading zeros. Styles:
+ *   REAL_FMT_XER_BASIC      1.5, 0.0001, 100.0, 2.5E-7, 1.0E100
+ *   REAL_FMT_XER_CANONICAL  1.5E0, 1.0E-4, 1.0E2 (always exponent form)
+ *   REAL_FMT_JER            1.5, 0.0001, 100.0, 2.5e-7, 1e100
+ * out must have room for 48 bytes at least. Returns the length or -1.
+ */
+#define REAL_FMT_XER_BASIC      0
+#define REAL_FMT_XER_CANONICAL  1
+#define REAL_FMT_JER            2
+ssize_t REAL__format_shortest(char *out, size_t outsize, double d,
+                              int is_float, int style);
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 /*
  * Write a double as a JER (JSON) value: the shortest number that reads back

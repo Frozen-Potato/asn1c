@@ -138,187 +138,143 @@ static struct specialRealValue_s {
 #undef	SRV_SET
 };
 
+/*
+ * Find the shortest decimal digit string that reads back (strtod) as exactly
+ * the same value (as the same float, if is_float). The digits are those of
+ * the correctly rounded "%.{p}e" for the smallest p that round-trips, so they
+ * do not depend on how the C library lays out the exponent or the radix: only
+ * the digits and the decimal exponent are taken, everything else is built by
+ * REAL__format_shortest(). The value must be finite and not zero.
+ * Returns the number of digits (1..17), stored in digits[] (no trailing nul
+ * is required to be used, one is written; digits must hold 20 bytes).
+ */
+static int
+REAL__shortest_digits(double d, int is_float, char *digits, int *exp10,
+                      int *negative) {
+	char buf[64];
+	int p, max_p = is_float ? 8 : 16;
+	int n;
+
+	for(p = 0; p <= max_p; p++) {
+		double back;
+		snprintf(buf, sizeof(buf), "%.*e", p, d);
+		back = strtod(buf, 0);
+		if(is_float ? ((float)back == (float)d) : (back == d))
+			break;
+	}
+	if(p > max_p) {
+		/* Not reached for finite values; keep the last, longest text. */
+		p = max_p;
+	}
+	{
+		const char *s = buf;
+		*negative = 0;
+		if(*s == '-') {
+			*negative = 1;
+			s++;
+		}
+		n = 0;
+		for(; *s && *s != 'e' && *s != 'E'; s++) {
+			if(*s >= '0' && *s <= '9' && n < 19)
+				digits[n++] = *s;	/* The radix is skipped */
+		}
+		digits[n] = '\0';
+		*exp10 = (*s) ? atoi(s + 1) : 0;	/* Accepts "+05", "-324" */
+	}
+	/* A shorter p would have succeeded if the last digits were zeros. */
+	while(n > 1 && digits[n - 1] == '0') digits[--n] = '\0';
+	return n;
+}
+
+ssize_t
+REAL__format_shortest(char *out, size_t outsize, double d, int is_float,
+                      int style) {
+	char digits[24];
+	int exp10, negative, n, i;
+	char *o = out;
+	int plain;
+	int xer = (style != REAL_FMT_JER);
+	char expch = xer ? 'E' : 'e';
+
+	if(outsize < 48) return -1;
+	n = REAL__shortest_digits(d, is_float, digits, &exp10, &negative);
+	if(negative) *o++ = '-';
+
+	/* Plain decimal for 1e-4 <= |d| < 1e16, unless canonical XER. */
+	plain = (style != REAL_FMT_XER_CANONICAL) && exp10 >= -4 && exp10 <= 15;
+	if(plain) {
+		if(exp10 >= 0) {
+			for(i = 0; i <= exp10; i++)
+				*o++ = (i < n) ? digits[i] : '0';
+			*o++ = '.';
+			if(n <= exp10 + 1) {
+				*o++ = '0';
+			} else {
+				for(i = exp10 + 1; i < n; i++) *o++ = digits[i];
+			}
+		} else {
+			*o++ = '0';
+			*o++ = '.';
+			for(i = 0; i < -exp10 - 1; i++) *o++ = '0';
+			for(i = 0; i < n; i++) *o++ = digits[i];
+		}
+	} else {
+		*o++ = digits[0];
+		if(n > 1) {
+			*o++ = '.';
+			for(i = 1; i < n; i++) *o++ = digits[i];
+		} else if(xer) {
+			*o++ = '.';	/* NR3 has a decimal mark: 1.0E100 */
+			*o++ = '0';
+		}
+		*o++ = expch;
+		o += snprintf(o, (size_t)(out + outsize - o), "%d", exp10);
+	}
+	*o = '\0';
+	return o - out;
+}
+
 ssize_t
 REAL__dump(double d, int canonical, asn_app_consume_bytes_f *cb, void *app_key) {
-	char local_buf[64];
-	char *buf = local_buf;
-	ssize_t buflen = sizeof(local_buf);
-	const char *fmt = canonical ? "%.17E" /* Precise */ : "%.15f" /* Pleasant*/;
-	ssize_t ret;
+	char buf[64];
+	const char *s;
+	ssize_t len;
 
 	/*
 	 * Check whether it is a special value.
 	 */
 	/* fpclassify(3) is not portable yet */
 	if(asn_isnan(d)) {
-		buf = specialRealValue[SRV__NOT_A_NUMBER].string;
-		buflen = specialRealValue[SRV__NOT_A_NUMBER].length;
-		return (cb(buf, buflen, app_key) < 0) ? -1 : buflen;
+		s = specialRealValue[SRV__NOT_A_NUMBER].string;
+		len = specialRealValue[SRV__NOT_A_NUMBER].length;
 	} else if(!asn_isfinite(d)) {
 		if(copysign(1.0, d) < 0.0) {
-			buf = specialRealValue[SRV__MINUS_INFINITY].string;
-			buflen = specialRealValue[SRV__MINUS_INFINITY].length;
+			s = specialRealValue[SRV__MINUS_INFINITY].string;
+			len = specialRealValue[SRV__MINUS_INFINITY].length;
 		} else {
-			buf = specialRealValue[SRV__PLUS_INFINITY].string;
-			buflen = specialRealValue[SRV__PLUS_INFINITY].length;
+			s = specialRealValue[SRV__PLUS_INFINITY].string;
+			len = specialRealValue[SRV__PLUS_INFINITY].length;
 		}
-		return (cb(buf, buflen, app_key) < 0) ? -1 : buflen;
-	} else if(ilogb(d) <= -INT_MAX) {
+	} else if(d == 0.0) {
 		if(copysign(1.0, d) < 0.0) {
-			buf = "-0";
-			buflen = 2;
+			s = "-0";
+			len = 2;
 		} else {
-			buf = "0";
-			buflen = 1;
+			s = "0";
+			len = 1;
 		}
-		return (cb(buf, buflen, app_key) < 0) ? -1 : buflen;
-	}
-
-	/*
-	 * Use the libc's double printing, hopefully they got it right.
-	 */
-	do {
-		ret = snprintf(buf, buflen, fmt, d);
-		if(ret < 0) {
-			/* There are some old broken APIs. */
-			buflen <<= 1;
-			if(buflen > 4096) {
-				/* Should be plenty. */
-				if(buf != local_buf) FREEMEM(buf);
-				return -1;
-			}
-		} else if(ret >= buflen) {
-			buflen = ret + 1;
-		} else {
-			buflen = ret;
-			break;
-		}
-		if(buf != local_buf) FREEMEM(buf);
-		buf = (char *)MALLOC(buflen);
-		if(!buf) return -1;
-	} while(1);
-
-	if(canonical) {
-		/*
-		 * Transform the "[-]d.dddE+-dd" output into "[-]d.dddE[-]d"
-		 * Check that snprintf() constructed the output correctly.
-		 */
-		char *dot;
-		char *end = buf + buflen;
-		char *last_zero;
-		char *first_zero_in_run;
-        char *s;
-
-        enum {
-            LZSTATE_NOTHING,
-            LZSTATE_ZEROES
-        } lz_state = LZSTATE_NOTHING;
-
-		dot = (buf[0] == 0x2d /* '-' */) ? (buf + 2) : (buf + 1);
-		if(*dot >= 0x30) {
-			if(buf != local_buf) FREEMEM(buf);
-			errno = EINVAL;
-			return -1;	/* Not a dot, really */
-		}
-		*dot = 0x2e;		/* Replace possible comma */
-
-        for(first_zero_in_run = last_zero = s = dot + 2; s < end; s++) {
-            switch(*s) {
-            case 0x45: /* 'E' */
-                if(lz_state == LZSTATE_ZEROES) last_zero = first_zero_in_run;
-                break;
-            case 0x30: /* '0' */
-                if(lz_state == LZSTATE_NOTHING) first_zero_in_run = s;
-                lz_state = LZSTATE_ZEROES;
-                continue;
-            default:
-                lz_state = LZSTATE_NOTHING;
-                continue;
-            }
-            break;
-        }
-
-		if(s == end) {
-			if(buf != local_buf) FREEMEM(buf);
-			errno = EINVAL;
-			return -1;		/* No promised E */
-		}
-
-        assert(*s == 0x45);
-        {
-            char *E = s;
-            char *expptr = ++E;
-            char *s = expptr;
-            int sign;
-
-            if(*expptr == 0x2b /* '+' */) {
-                /* Skip the "+" */
-                buflen -= 1;
-                sign = 0;
-            } else {
-                sign = 1;
-                s++;
-            }
-            expptr++;
-            if(expptr > end) {
-                if(buf != local_buf) FREEMEM(buf);
-                errno = EINVAL;
-                return -1;
-            }
-            if(*expptr == 0x30) {
-                buflen--;
-                expptr++;
-            }
-            if(lz_state == LZSTATE_ZEROES) {
-                *last_zero = 0x45;	/* E */
-                buflen -= s - (last_zero + 1);
-                s = last_zero + 1;
-                if(sign) {
-                    *s++ = 0x2d /* '-' */;
-                    buflen++;
-                }
-            }
-            for(; expptr <= end; s++, expptr++)
-                *s = *expptr;
-        }
 	} else {
 		/*
-		 * Remove trailing zeros.
+		 * The shortest text that reads back as the same double, in a
+		 * fixed form that does not depend on the C library's printf.
 		 */
-		char *end = buf + buflen;
-		char *last_zero = end;
-		int stoplooking = 0;
-		char *z;
-		for(z = end - 1; z > buf; z--) {
-			switch(*z) {
-			case 0x30:
-				if(!stoplooking)
-					last_zero = z;
-				continue;
-			case 0x31: case 0x32: case 0x33: case 0x34:
-			case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
-				stoplooking = 1;
-				continue;
-			default:	/* Catch dot and other separators */
-				/*
-				 * Replace possible comma (which may even
-				 * be not a comma at all: locale-defined).
-				 */
-				*z = 0x2e;
-				if(last_zero == z + 1) {	/* leave x.0 */
-					last_zero++;
-				}
-				buflen = last_zero - buf;
-				*last_zero = '\0';
-				break;
-			}
-			break;
-		}
+		len = REAL__format_shortest(
+		    buf, sizeof(buf), d, 0,
+		    canonical ? REAL_FMT_XER_CANONICAL : REAL_FMT_XER_BASIC);
+		if(len < 0) return -1;
+		s = buf;
 	}
-
-	ret = cb(buf, buflen, app_key);
-	if(buf != local_buf) FREEMEM(buf);
-	return (ret < 0) ? -1 : buflen;
+	return (cb(s, len, app_key) < 0) ? -1 : len;
 }
 
 int
