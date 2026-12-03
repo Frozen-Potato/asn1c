@@ -1,4 +1,10 @@
 0.9.29-go.28 (unreleased):
+    * Known issues (KNOWN-ISSUES rows 112 and 113, found by the new wire-golden
+      spec 09-set-default, not fixed): the BER, DER and XER decoders of a SET
+      leave an absent DEFAULT member NULL instead of filling in its default
+      (the SEQUENCE decoders and the PER and OER decoders of SET fill it), and
+      the OER encoder does not sort the components of a SET OF, which
+      CANONICAL-OER requires (X.696 31.8).
     * Tests: wire-golden spec 09-set-default (SET members in non-canonical
       textual order with UNIVERSAL, APPLICATION, context-specific and PRIVATE
       tags, an extensible SET, SET OF in DER order, DEFAULT values of INTEGER,
