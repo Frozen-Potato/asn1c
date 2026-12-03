@@ -1,4 +1,10 @@
 0.9.29-go.28 (unreleased):
+    * Known issues (KNOWN-ISSUES rows 114 to 116, found by the new wire-golden
+      spec 10-open-ios, not fixed): an information object class field with an
+      inline ENUMERATED type does not compile (a named type works); an object
+      set keyed by OBJECT IDENTIFIER generates empty keys, so no value of it
+      decodes; the constraint check does not apply a component relation
+      constraint to a component other than the open type (X.682 10.19).
     * Tests: wire-golden spec 10-open-ios (a protocol IE style CLASS with an
       INTEGER key and an extensible information object set, a container
       SEQUENCE with a table-constrained identifier, criticality and open type
