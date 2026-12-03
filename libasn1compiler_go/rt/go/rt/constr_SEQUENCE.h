@@ -86,6 +86,12 @@ asn_dec_rval_t SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
  * the tag of tag_size bytes at tag_ptr, or -1. */
 ssize_t SEQUENCE_group_component_xer(const asn_TYPE_member_t *group,
                                      const void *tag_ptr, size_t tag_size);
+/* The component relation check of member elm (X.682 10.19, 10.20), shared
+ * with SET_constraint(). 0 if it holds or cannot be checked. */
+int SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
+                            const asn_TYPE_member_t *elm, const void *memb_ptr,
+                            asn_app_constraint_failed_f *ctfailcb,
+                            void *app_key);
 /* The group's structure in st, allocated if absent (NULL on failure). */
 void *SEQUENCE_group_struct(const asn_TYPE_member_t *group, void *st);
 /* After decoding: whether every group of td present in st has all its

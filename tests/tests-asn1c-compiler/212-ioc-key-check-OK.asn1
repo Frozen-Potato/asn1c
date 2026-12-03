@@ -1,0 +1,82 @@
+-- OK: Everything is fine
+-- The key component of a table constraint (id C.&id ({S})) must be the
+-- &id of an object of a set that is not extensible (X.682 10.6); an
+-- extensible set allows any value. See check-212.-gen-OER.-gen-PER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .212
+
+ModuleIocKeyCheck
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 212 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Crit ::= ENUMERATED { reject, ignore }
+
+	C ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&crit	Crit,
+		&V
+	} WITH SYNTAX { ID &id CRIT &crit TYPE &V }
+
+	-- not extensible
+	S C ::= {
+		{ ID 1 CRIT reject TYPE BOOLEAN } |
+		{ ID 2 CRIT ignore TYPE INTEGER (0..9) }
+	}
+
+	-- extensible
+	SX C ::= {
+		{ ID 1 CRIT reject TYPE BOOLEAN } |
+		{ ID 2 CRIT ignore TYPE INTEGER (0..9) },
+		...
+	}
+
+	-- the key only: a simple table constraint
+	K ::= SEQUENCE {
+		id	C.&id ({S})
+	}
+
+	KX ::= SEQUENCE {
+		id	C.&id ({SX})
+	}
+
+	-- the key with its dependents
+	F ::= SEQUENCE {
+		id	C.&id ({S}),
+		crit	C.&crit ({S}{@id}),
+		v	C.&V ({S}{@id})
+	}
+
+	FX ::= SEQUENCE {
+		id	C.&id ({SX}),
+		crit	C.&crit ({SX}{@id}),
+		vx	C.&V ({SX}{@id})
+	}
+
+	-- OPTIONAL key
+	KO ::= SEQUENCE {
+		n	INTEGER (0..15),
+		id	C.&id ({S}) OPTIONAL
+	}
+
+	-- a SET: the generator emits no object set table for it, the test
+	-- sets a type selector on its component by hand (SET_constraint()
+	-- applies the component relation check as SEQUENCE_constraint() does)
+	T ::= SET {
+		tid	INTEGER (0..255),
+		tcrit	Crit
+	}
+
+	-- a container of keyed components
+	Ies ::= SEQUENCE (SIZE(0..8)) OF F
+
+	Msg ::= SEQUENCE {
+		n	INTEGER (0..15),
+		ies	Ies,
+		...
+	}
+
+END

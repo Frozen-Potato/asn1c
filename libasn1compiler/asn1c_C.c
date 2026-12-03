@@ -5752,6 +5752,40 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     return 0;
 }
 
+/*
+ * A simple table constraint on a value field (id C.&id ({S}), X.682 10.6 b)
+ * restricts the member to the &id values of the objects of {S}. When the set
+ * is not extensible the member gets a constraint function that also looks the
+ * value up in the table. Returns the column of the field, or -1 when the
+ * member needs no such check (a set that is extensible or empty, a type
+ * field, a component relation constraint).
+ */
+static ssize_t
+member_key_column(arg_t *arg, asn1p_expr_t *expr,
+                  asn1c_ioc_table_and_objset_t *opt_ioc) {
+    const asn1p_constraint_t *crc;
+
+    if(!opt_ioc || !opt_ioc->ioct || opt_ioc->ioct->extensible
+       || opt_ioc->ioct->rows == 0 || !expr->constraints
+       || (arg->flags & A1C_NO_CONSTRAINTS))
+        return -1;
+    if(expr->meta_type != AMT_TYPEREF || expr->expr_type != A1TC_REFERENCE
+       || !expr->reference || expr->reference->comp_count != 2
+       || expr->reference->components[1].lex_type != RLT_Amplowercase)
+        return -1;
+    crc = asn1p_get_component_relation_constraint(expr->combined_constraints);
+    if(!crc || crc->el_count != 1)
+        return -1;
+    return find_column_index(arg, opt_ioc, expr->reference->components[1].name);
+}
+
+static const char *
+member_name_again(arg_t *arg, asn1p_expr_t *expr) {
+	if(expr->_anonymous_type && !strcmp(expr->Identifier, "Member"))
+		return asn1c_type_name(arg, expr, TNF_SAFE);
+	return MKID(expr);
+}
+
 static int
 emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target;
@@ -5760,6 +5794,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	struct asn1p_type_tag_s *outmost_tag;
 	int complex_contents;
 	const char *p;
+	ssize_t key_column;
 
     if(WITH_MODULE_NAMESPACE(
            expr->module, expr_ns,
@@ -5906,7 +5941,9 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 			if(expr->_anonymous_type
 					&& !strcmp(expr->Identifier, "Member"))
 				id = asn1c_type_name(arg, expr, TNF_SAFE);
-			OUT(" memb_%s_constraint_%d", id,
+			OUT(" memb_%s_%s_%d", id,
+				member_key_column(arg, expr, opt_ioc) >= 0
+					? "key" : "constraint",
 				arg->expr->_type_unique_index);
 		}
 	} else {
@@ -5967,6 +6004,47 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	INDENT(-1);
 	OUT("}\n");
 	OUT("\n");
+
+	key_column = member_key_column(arg, expr, opt_ioc);
+	if(key_column >= 0) {
+		/* The key of the table constraint must be one of the set's.
+		 * p points into a buffer that the code above reused. */
+		char setid[256];
+		strncpy(setid, MKID(opt_ioc->objset), sizeof(setid) - 1);
+		setid[sizeof(setid) - 1] = '\0';
+		p = member_name_again(arg, expr);
+		OUT("static int\n");
+		OUT("memb_%s_key_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, arg->expr->_type_unique_index);
+		INDENT(+1);
+		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+		OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n",
+			setid, opt_ioc->objset->_type_unique_index);
+		OUT("size_t row;\n");
+		OUT("int unknown_cell = 0;\n");
+		OUT("\n");
+		p = member_name_again(arg, expr);
+		OUT("if(memb_%s_constraint_%d(td, sptr, ctfailcb, app_key))\n", p, arg->expr->_type_unique_index);
+		OUT("\treturn -1;\n");
+		OUT("for(row=0; row < itable->rows_count; row++) {\n");
+		OUT("    const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + %zd];\n", key_column);
+		OUT("\n");
+		OUT("    if(cell->cell_kind != aioc__value || !cell->value_sptr) {\n");
+		OUT("        unknown_cell = 1;\n");
+		OUT("        continue;\n");
+		OUT("    }\n");
+		OUT("    if(cell->type_descriptor->op->compare_struct(cell->type_descriptor, sptr, cell->value_sptr) == 0)\n");
+		OUT("        return 0;\n");
+		OUT("}\n");
+		OUT("if(unknown_cell)\n");
+		OUT("\treturn 0;\t/* a value that is not known here */\n");
+		OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+		OUT("\t\"%%s: table constraint failed, not a value of the object set %s (%%s:%%d)\",\n", opt_ioc->objset->Identifier);
+		OUT("\ttd->name, __FILE__, __LINE__);\n");
+		OUT("return -1;\n");
+		INDENT(-1);
+		OUT("}\n");
+		OUT("\n");
+	}
 
 	if(emit_member_OER_constraints(arg, expr, "memb"))
 		return -1;

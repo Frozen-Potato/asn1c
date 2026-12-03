@@ -1163,6 +1163,10 @@ SET_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 		ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
 		if(ret) return ret;
+
+		ret = SEQUENCE_check_relation(td, sptr, elm, memb_ptr, ctfailcb,
+		                              app_key);
+		if(ret) return ret;
 	}
 
 	return 0;

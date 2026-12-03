@@ -53,6 +53,33 @@ memb_identifier_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 	return td->encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
+static int
+memb_identifier_key_1(const asn_TYPE_descriptor_t *td, const void *sptr,
+			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	const asn_ioc_set_t *itable = asn_IOS_Attributes_1;
+	size_t row;
+	int unknown_cell = 0;
+	
+	if(memb_identifier_constraint_1(td, sptr, ctfailcb, app_key))
+		return -1;
+	for(row=0; row < itable->rows_count; row++) {
+	    const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + 0];
+	
+	    if(cell->cell_kind != aioc__value || !cell->value_sptr) {
+	        unknown_cell = 1;
+	        continue;
+	    }
+	    if(cell->type_descriptor->op->compare_struct(cell->type_descriptor, sptr, cell->value_sptr) == 0)
+	        return 0;
+	}
+	if(unknown_cell)
+		return 0;	/* a value that is not known here */
+	ASN__CTFAIL(app_key, td, sptr,
+		"%s: table constraint failed, not a value of the object set Attributes (%s:%d)",
+		td->name, __FILE__, __LINE__);
+	return -1;
+}
+
 
 /*** <<< STAT-DEFS [Attribute] >>> ***/
 
@@ -62,7 +89,7 @@ static asn_TYPE_member_t asn_MBR_Attribute_1[] = {
 		.tag_mode = 0,
 		.type = &asn_DEF_RELATIVE_OID,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints =  memb_identifier_constraint_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints =  memb_identifier_key_1, .jer_constraints = 0 },
 		0, 0, /* No default value */
 		.name = "identifier"
 		},

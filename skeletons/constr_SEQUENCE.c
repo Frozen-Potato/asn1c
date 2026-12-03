@@ -1375,7 +1375,7 @@ SEQUENCE_free(const asn_TYPE_descriptor_t *td, void *sptr,
  * (an extensible set) or a row without the value cannot be checked: accepted,
  * as for an Open Type.
  */
-static int
+int
 SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
                         const asn_TYPE_member_t *elm, const void *memb_ptr,
                         asn_app_constraint_failed_f *ctfailcb, void *app_key) {
