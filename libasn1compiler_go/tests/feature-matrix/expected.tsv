@@ -28,10 +28,10 @@ pdu-func-clash	REFUSED	asn1cgo: collision in module Probe
 pdu-method-clash	REFUSED	asn1cgo: collision in module Probe
 pdu-uper-func-clash	REFUSED	asn1cgo: collision in module Probe
 pdu-uper-method-clash	REFUSED	asn1cgo: collision in module Probe
-set-ioc	REFUSED	asn1cgo: open-type member
+set-ioc	OK
 sof-name-clash	REFUSED	asn1cgo: collision in module Probe
 sof-name-clash2	REFUSED	asn1cgo: collision in module Probe
-str-iso646string	KNOWN-BROKEN	upstream-asn1fix
+str-iso646string	OK
 type-bitstr-name	OK
 type-hyphen	OK
 value-hyphen	OK
