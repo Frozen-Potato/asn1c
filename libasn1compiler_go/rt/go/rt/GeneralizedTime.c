@@ -595,6 +595,11 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 		/*
 		 * Process fractions of seconds.
 		 */
+		/* X.680 46.2: the fraction has at least one digit. */
+		if(buf + 1 == end || buf[1] < 0x30 || buf[1] > 0x39) {
+			errno = EINVAL;
+			return -1;
+		}
 		for(buf++; buf < end; buf++) {
 			int v = *buf;
 			/* GCC 4.x is being too smart without volatile */
@@ -656,6 +661,13 @@ offset:
 utc_finish:
 
 	offset_specified = 1;
+
+	/* "Z" is the last character, there is no text after the zone. */
+	if(buf < end && *buf == 0x5A) buf++;
+	if(buf != end) {
+		errno = EINVAL;
+		return -1;
+	}
 
 	/* Fall through */
 local_finish:

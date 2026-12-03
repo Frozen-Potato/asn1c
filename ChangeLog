@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed: the constraint check of UTCTime and GeneralizedTime accepted text
+      after a well-formed value ("250102030405ZZ", "20250102030405Z junk", a
+      fraction without digits). A UTCTime must now be YYMMDDhhmm[ss] followed
+      by Z or (+|-)hhmm (X.680 47.3); a GeneralizedTime must end after its
+      time zone, and a fraction needs a digit (X.680 46.3). The DER,
+      canonical XER and JER encoders, which re-read the value to normalize
+      it, now fail on such a string too: they wrote a normalized time that
+      dropped the trailing text ("20250102030405ZZ" gave 20250102030405Z),
+      and "20250102030405." even became a different time. Valid values, basic
+      XER, PER, OER and the decoders are unchanged (KNOWN-ISSUES row 13).
+      Test: check-216.
+    * Known issue (KNOWN-ISSUES row 127, not fixed): the constraint check
+      refuses a GeneralizedTime with a decimal fraction of an hour or of a
+      minute (2025010203.5Z), which X.680 46.3 a) 3) allows.
     * Fixed: an OPTIONAL open-type component (value C.&Value ({S}{@id})
       OPTIONAL) of a SEQUENCE or a SET is a pointer in the C structure
       (struct value { ... } *value;), as its member table entry already said;

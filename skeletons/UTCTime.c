@@ -82,6 +82,27 @@ asn_TYPE_descriptor_t asn_DEF_UTCTime = {
 #endif	/* ASN___INTERNAL_TEST_MODE */
 
 /*
+ * X.680 47.1: YYMMDDhhmm[ss] followed by Z or (+|-)hhmm, nothing else (no
+ * fraction, a time zone is mandatory).
+ */
+static int
+UTCTime_is_x680_form(const UTCTime_t *st) {
+	size_t i, n, digits;
+
+	if(!st || !st->buf) return 0;
+	n = st->size;
+	for(i = 0; i < n && st->buf[i] >= 0x30 && st->buf[i] <= 0x39; i++) ;
+	if(i != 10 && i != 12) return 0;
+	if(i == n) return 0;
+	if(st->buf[i] == 0x5A) return i + 1 == n;
+	if(st->buf[i] != 0x2B && st->buf[i] != 0x2D) return 0;
+	if(i + 5 != n) return 0;
+	for(digits = i + 1; digits < n; digits++)
+		if(st->buf[digits] < 0x30 || st->buf[digits] > 0x39) return 0;
+	return 1;
+}
+
+/*
  * Check that the time looks like the time.
  */
 int
@@ -89,6 +110,14 @@ UTCTime_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
                    asn_app_constraint_failed_f *ctfailcb, void *app_key) {
     const UTCTime_t *st = (const UTCTime_t *)sptr;
 	time_t tloc;
+
+	if(!UTCTime_is_x680_form(st)) {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: Invalid time format: not YYMMDDhhmm[ss]Z or "
+			"YYMMDDhhmm[ss](+|-)hhmm (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
+	}
 
 	errno = EPERM;			/* Just an unlikely error code */
 	tloc = asn_UT2time(st, 0, 0);
