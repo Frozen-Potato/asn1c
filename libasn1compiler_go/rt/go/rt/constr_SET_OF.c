@@ -365,7 +365,8 @@ SET_OF__encode_sorted_free(struct _el_buffer *el_buf, size_t count) {
 enum SET_OF__encode_method {
     SOES_DER,   /* Distinguished Encoding Rules */
     SOES_CUPER, /* Canonical Unaligned Packed Encoding Rules */
-    SOES_CAPER  /* Canonical Aligned Packed Encoding Rules */
+    SOES_CAPER, /* Canonical Aligned Packed Encoding Rules */
+    SOES_COER   /* Canonical Octet Encoding Rules (X.696 31.8) */
 };
 
 static struct _el_buffer *
@@ -421,6 +422,13 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
                 encoding_el->bits_unused = (8 - extra_bits) & 0x7;
             }
             break;
+#ifndef ASN_DISABLE_OER_SUPPORT
+        case SOES_COER:
+            erval = elm->type->op->oer_encoder(
+                elm->type, elm->encoding_constraints.oer_constraints, memb_ptr,
+                _el_addbytes, encoding_el);
+            break;
+#endif
         default:
             assert(!"Unreachable");
             break;
@@ -441,6 +449,42 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
     }
 }
 
+
+#ifndef ASN_DISABLE_OER_SUPPORT
+/*
+ * Write the components of a SET OF in the CANONICAL-OER order (X.696 31.8:
+ * ascending as octet strings, the shorter padded with 0 octets). Used by
+ * SET_OF_encode_oer() after it has written the quantity field. Returns the
+ * number of bytes written (or, if cb is NULL, that would be written), -1 on
+ * error. The components are encoded with the OER encoder of the member type
+ * and no constraints of the SET OF itself apply to them.
+ */
+ssize_t
+SET_OF__encode_oer_sorted(const asn_TYPE_member_t *elm,
+                          const asn_anonymous_set_ *list,
+                          asn_app_consume_bytes_f *cb, void *app_key) {
+    struct _el_buffer *encoded_els;
+    size_t total = 0;
+    int edx;
+
+    if(list->count <= 0) return 0;
+
+    encoded_els = SET_OF__encode_sorted(elm, list, SOES_COER);
+    if(!encoded_els) return -1;
+
+    for(edx = 0; edx < list->count; edx++) {
+        const struct _el_buffer *el = &encoded_els[edx];
+        if(cb && el->length && cb(el->buf, el->length, app_key) < 0) {
+            SET_OF__encode_sorted_free(encoded_els, list->count);
+            return -1;
+        }
+        total += el->length;
+    }
+
+    SET_OF__encode_sorted_free(encoded_els, list->count);
+    return (ssize_t)total;
+}
+#endif /* ASN_DISABLE_OER_SUPPORT */
 
 /*
  * The DER encoder of the SET OF type.

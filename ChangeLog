@@ -45,9 +45,15 @@
       value, and a SEQUENCE OF container inside a message: one value per
       known identifier, a value type with an absent OPTIONAL member, several
       IEs, an empty list, and rejected values).
-    * Known issue (KNOWN-ISSUES row 113, found by the new wire-golden spec
-      09-set-default, not fixed): the OER encoder does not sort the
-      components of a SET OF, which CANONICAL-OER requires (X.696 31.8).
+    * Fixed: the OER encoder of a SET OF (SET_OF_encode_oer() in
+      constr_SET_OF_oer.c) wrote the components in the order they are stored;
+      CANONICAL-OER (X.696 31.8) requires their encodings in ascending order,
+      as DER and canonical PER already did. It now sorts them, and
+      SEQUENCE OF has its own encoder (SEQUENCE_OF_encode_oer()) that keeps
+      the order. Wire change: the canonical OER of a SET OF held in unsorted
+      order differs (SET OF INTEGER 300, 5, -1: 01 03 02 01 2c 01 05 01 ff
+      is now 01 03 01 05 01 ff 02 01 2c); the bytes of a SEQUENCE OF and the
+      decoders are unchanged (KNOWN-ISSUES row 113). Test: check-207.
     * Tests: wire-golden spec 09-set-default (SET members in non-canonical
       textual order with UNIVERSAL, APPLICATION, context-specific and PRIVATE
       tags, an extensible SET, SET OF in DER order, DEFAULT values of INTEGER,

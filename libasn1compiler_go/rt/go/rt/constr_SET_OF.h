@@ -6,6 +6,7 @@
 #define	CONSTR_SET_OF_H
 
 #include <asn_application.h>
+#include <asn_SET_OF.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -39,6 +40,13 @@ jer_type_encoder_f SET_OF_encode_jer;
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 oer_type_decoder_f SET_OF_decode_oer;
 oer_type_encoder_f SET_OF_encode_oer;
+oer_type_encoder_f SEQUENCE_OF_encode_oer; /* Same without sorting; declared here as constr_SET_OF_oer.c defines it */
+#ifndef ASN_DISABLE_OER_SUPPORT
+/* Internal: write the components in the CANONICAL-OER order (X.696 31.8). */
+ssize_t SET_OF__encode_oer_sorted(const asn_TYPE_member_t *elm,
+                                  const asn_anonymous_set_ *list,
+                                  asn_app_consume_bytes_f *cb, void *app_key);
+#endif
 per_type_decoder_f SET_OF_decode_uper;
 per_type_encoder_f SET_OF_encode_uper;
 per_type_decoder_f SET_OF_decode_aper;

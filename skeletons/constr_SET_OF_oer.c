@@ -237,19 +237,18 @@ oer_put_quantity(size_t qty, asn_app_consume_bytes_f *cb, void *app_key) {
 }
 
 /*
- * Encode as Canonical OER.
+ * Encode as Canonical OER. A SEQUENCE OF keeps the order of its components,
+ * a SET OF has them sorted (X.696 31.8: the component encodings are in
+ * ascending order as octet strings, the shorter padded with 0 octets).
  */
-asn_enc_rval_t
-SET_OF_encode_oer(const asn_TYPE_descriptor_t *td,
-                  const asn_oer_constraints_t *constraints, const void *sptr,
-                  asn_app_consume_bytes_f *cb, void *app_key) {
+static asn_enc_rval_t
+SET_OF__encode_oer(const asn_TYPE_descriptor_t *td, const void *sptr,
+                   asn_app_consume_bytes_f *cb, void *app_key, int sorted) {
     const asn_TYPE_member_t *elm;
     const asn_anonymous_set_ *list;
     size_t computed_size = 0;
     ssize_t qty_len;
     int n;
-
-    (void)constraints;
 
     if(!sptr) ASN__ENCODE_FAILED;
 
@@ -262,16 +261,24 @@ SET_OF_encode_oer(const asn_TYPE_descriptor_t *td,
     }
     computed_size += qty_len;
 
-    for(n = 0; n < list->count; n++) {
-        void *memb_ptr = list->array[n];
-        asn_enc_rval_t er = {0,0,0};
-        er = elm->type->op->oer_encoder(
-            elm->type, elm->encoding_constraints.oer_constraints, memb_ptr, cb,
-            app_key);
-        if(er.encoded < 0) {
-            return er;
-        } else {
-            computed_size += er.encoded;
+    if(sorted) {
+        ssize_t body = SET_OF__encode_oer_sorted(elm, list, cb, app_key);
+        if(body < 0) {
+            ASN__ENCODE_FAILED;
+        }
+        computed_size += body;
+    } else {
+        for(n = 0; n < list->count; n++) {
+            void *memb_ptr = list->array[n];
+            asn_enc_rval_t er = {0,0,0};
+            er = elm->type->op->oer_encoder(
+                elm->type, elm->encoding_constraints.oer_constraints, memb_ptr,
+                cb, app_key);
+            if(er.encoded < 0) {
+                return er;
+            } else {
+                computed_size += er.encoded;
+            }
         }
     }
 
@@ -280,6 +287,23 @@ SET_OF_encode_oer(const asn_TYPE_descriptor_t *td,
         erval.encoded = computed_size;
         ASN__ENCODED_OK(erval);
     }
+}
+
+asn_enc_rval_t
+SET_OF_encode_oer(const asn_TYPE_descriptor_t *td,
+                  const asn_oer_constraints_t *constraints, const void *sptr,
+                  asn_app_consume_bytes_f *cb, void *app_key) {
+    (void)constraints;
+    return SET_OF__encode_oer(td, sptr, cb, app_key, 1);
+}
+
+asn_enc_rval_t
+SEQUENCE_OF_encode_oer(const asn_TYPE_descriptor_t *td,
+                       const asn_oer_constraints_t *constraints,
+                       const void *sptr, asn_app_consume_bytes_f *cb,
+                       void *app_key) {
+    (void)constraints;
+    return SET_OF__encode_oer(td, sptr, cb, app_key, 0);
 }
 
 #endif  /* ASN_DISABLE_OER_SUPPORT */
