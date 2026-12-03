@@ -1,0 +1,17 @@
+## pdu WgChNest
+## aper 1 bytes
+40
+## per 1 bytes
+40
+## der 2 bytes
+8100
+## oer 1 bytes
+81
+## xer
+<WgChNest>
+    <other></other>
+</WgChNest>
+## jer
+{
+    "other": null
+}\ no newline at end

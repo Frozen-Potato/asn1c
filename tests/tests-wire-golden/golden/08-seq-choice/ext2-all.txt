@@ -1,0 +1,23 @@
+## pdu WgSqExt2
+## aper 5 bytes
+d022010111
+## per 5 bytes
+d220101110
+## der 14 bytes
+300c8001008101ff820122830111
+## oer 9 bytes
+c000ff220207800111
+## xer
+<WgSqExt2>
+    <a><false/></a>
+    <c><true/></c>
+    <d>34</d>
+    <b>17</b>
+</WgSqExt2>
+## jer
+{
+    "a": false,
+    "c": true,
+    "d": 34,
+    "b": 17
+}\ no newline at end

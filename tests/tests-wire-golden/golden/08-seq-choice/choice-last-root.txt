@@ -1,0 +1,17 @@
+## pdu WgChExt
+## aper 3 bytes
+444869
+## per 3 bytes
+464690
+## der 4 bytes
+82024869
+## oer 4 bytes
+82024869
+## xer
+<WgChExt>
+    <c3>Hi</c3>
+</WgChExt>
+## jer
+{
+    "c3": "Hi"
+}\ no newline at end

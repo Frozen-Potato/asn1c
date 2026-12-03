@@ -1,0 +1,17 @@
+## pdu WgSqExtNone
+## aper 2 bytes
+0042
+## per 2 bytes
+2100
+## der 5 bytes
+3003800142
+## oer 2 bytes
+0042
+## xer
+<WgSqExtNone>
+    <a>66</a>
+</WgSqExtNone>
+## jer
+{
+    "a": 66
+}\ no newline at end

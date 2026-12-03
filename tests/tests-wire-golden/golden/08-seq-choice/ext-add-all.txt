@@ -1,0 +1,29 @@
+## pdu WgSqExt
+## aper 13 bytes
+e00680ffff05c0010001840101
+## per 11 bytes
+e0dffff05c040006100404
+## der 25 bytes
+30178001068101ff820300ffff8301008401008501ff860101
+## oer 16 bytes
+e006ffffff0205e00100038000ff0101
+## xer
+<WgSqExt>
+    <a>6</a>
+    <b><true/></b>
+    <c>65535</c>
+    <d><false/></d>
+    <e>0</e>
+    <f><true/></f>
+    <g>1</g>
+</WgSqExt>
+## jer
+{
+    "a": 6,
+    "b": true,
+    "c": 65535,
+    "d": false,
+    "e": 0,
+    "f": true,
+    "g": 1
+}\ no newline at end

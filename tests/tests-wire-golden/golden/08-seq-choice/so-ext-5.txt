@@ -1,0 +1,25 @@
+## pdu WgSoExt
+## aper 7 bytes
+800501080f161d
+## per 7 bytes
+828084078b0e80
+## der 17 bytes
+300f02010102010802010f02011602011d
+## oer 7 bytes
+010501080f161d
+## xer
+<WgSoExt>
+    <INTEGER>1</INTEGER>
+    <INTEGER>8</INTEGER>
+    <INTEGER>15</INTEGER>
+    <INTEGER>22</INTEGER>
+    <INTEGER>29</INTEGER>
+</WgSoExt>
+## jer
+[
+    1,
+    8,
+    15,
+    22,
+    29
+]\ no newline at end

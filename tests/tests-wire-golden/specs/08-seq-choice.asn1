@@ -1,0 +1,72 @@
+-- Wire-golden spec 08: SEQUENCE with OPTIONAL members and extension
+-- additions (single additions, an extension addition group, a second
+-- extension marker followed by root components), CHOICE with extension
+-- alternatives, a CHOICE nested in a SEQUENCE and the other way round, empty
+-- SEQUENCEs, and SEQUENCE OF with SIZE ranges around the 127/128 element
+-- length determinant boundary (X.691 11.9).
+
+WgSeqCh DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	WgSqExt ::= SEQUENCE {
+		a	INTEGER (0..255),
+		b	BOOLEAN OPTIONAL,
+		c	INTEGER (0..65535) OPTIONAL,
+		...,
+		d	BOOLEAN OPTIONAL,
+		[[
+		e	INTEGER (0..15),
+		f	BOOLEAN OPTIONAL
+		]],
+		g	INTEGER (0..255) OPTIONAL
+	}
+
+	WgSqExtNone ::= SEQUENCE {
+		a	INTEGER (0..255),
+		...
+	}
+
+	-- Root components after the second extension marker.
+	WgSqExt2 ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		b	INTEGER (0..255) OPTIONAL,
+		...,
+		c	BOOLEAN,
+		d	INTEGER (0..255) OPTIONAL
+	}
+
+	WgChExt ::= CHOICE {
+		c1	BOOLEAN,
+		c2	INTEGER (0..255),
+		c3	IA5String (SIZE(1..8)),
+		...,
+		e1	INTEGER (0..65535),
+		e2	BOOLEAN
+	}
+
+	-- A CHOICE inside a SEQUENCE.
+	WgSqNest ::= SEQUENCE {
+		n	INTEGER (0..7),
+		ch	WgChExt,
+		tail	BOOLEAN
+	}
+
+	-- A SEQUENCE inside a CHOICE.
+	WgChNest ::= CHOICE {
+		inner	SEQUENCE {
+			p	BOOLEAN,
+			q	INTEGER (0..255) OPTIONAL
+		},
+		other	NULL,
+		...
+	}
+
+	WgSqEmpty ::= SEQUENCE {}
+	WgSqEmptyExt ::= SEQUENCE { ... }
+
+	WgSoRange ::= SEQUENCE (SIZE(0..200)) OF INTEGER (0..255)
+	WgSoAny ::= SEQUENCE OF INTEGER (0..255)
+	WgSoExt ::= SEQUENCE (SIZE(1..4, ...)) OF INTEGER (0..255)
+
+END

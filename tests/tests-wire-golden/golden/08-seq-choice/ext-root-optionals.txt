@@ -1,0 +1,21 @@
+## pdu WgSqExt
+## aper 5 bytes
+60ff00012c
+## per 4 bytes
+7fe012c0
+## der 13 bytes
+300b800200ff8101008202012c
+## oer 5 bytes
+60ff00012c
+## xer
+<WgSqExt>
+    <a>255</a>
+    <b><false/></b>
+    <c>300</c>
+</WgSqExt>
+## jer
+{
+    "a": 255,
+    "b": false,
+    "c": 300
+}\ no newline at end

@@ -1,0 +1,17 @@
+## pdu WgChExt
+## aper 3 bytes
+810180
+## per 3 bytes
+810180
+## der 3 bytes
+8401ff
+## oer 3 bytes
+8401ff
+## xer
+<WgChExt>
+    <e2><true/></e2>
+</WgChExt>
+## jer
+{
+    "e2": true
+}\ no newline at end

@@ -1,0 +1,17 @@
+## pdu WgSoRange
+## aper 2 bytes
+0101
+## per 2 bytes
+0101
+## der 5 bytes
+3003020101
+## oer 3 bytes
+010101
+## xer
+<WgSoRange>
+    <INTEGER>1</INTEGER>
+</WgSoRange>
+## jer
+[
+    1
+]\ no newline at end

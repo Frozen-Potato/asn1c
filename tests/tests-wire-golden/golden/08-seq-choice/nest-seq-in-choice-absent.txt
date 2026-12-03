@@ -1,0 +1,21 @@
+## pdu WgChNest
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 5 bytes
+a003800100
+## oer 3 bytes
+800000
+## xer
+<WgChNest>
+    <inner>
+        <p><false/></p>
+    </inner>
+</WgChNest>
+## jer
+{
+    "inner": {
+        "p": false
+    }
+}\ no newline at end

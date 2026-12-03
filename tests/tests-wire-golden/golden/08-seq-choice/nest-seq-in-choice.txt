@@ -1,0 +1,23 @@
+## pdu WgChNest
+## aper 2 bytes
+304d
+## per 2 bytes
+34d0
+## der 8 bytes
+a0068001ff81014d
+## oer 4 bytes
+8080ff4d
+## xer
+<WgChNest>
+    <inner>
+        <p><true/></p>
+        <q>77</q>
+    </inner>
+</WgChNest>
+## jer
+{
+    "inner": {
+        "p": true,
+        "q": 77
+    }
+}\ no newline at end

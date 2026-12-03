@@ -1,0 +1,17 @@
+## pdu WgChExt
+## aper 4 bytes
+80020201
+## per 4 bytes
+80020201
+## der 4 bytes
+83020201
+## oer 4 bytes
+83020201
+## xer
+<WgChExt>
+    <e1>513</e1>
+</WgChExt>
+## jer
+{
+    "e1": 513
+}\ no newline at end

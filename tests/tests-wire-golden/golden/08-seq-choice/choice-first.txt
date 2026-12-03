@@ -1,0 +1,17 @@
+## pdu WgChExt
+## aper 1 bytes
+10
+## per 1 bytes
+10
+## der 3 bytes
+8001ff
+## oer 2 bytes
+80ff
+## xer
+<WgChExt>
+    <c1><true/></c1>
+</WgChExt>
+## jer
+{
+    "c1": true
+}\ no newline at end

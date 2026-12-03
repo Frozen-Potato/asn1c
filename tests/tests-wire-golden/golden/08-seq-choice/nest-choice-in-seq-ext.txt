@@ -1,0 +1,25 @@
+## pdu WgSqNest
+## aper 6 bytes
+50000203e800
+## per 5 bytes
+5000407d00
+## der 14 bytes
+300c800102a104830203e8820100
+## oer 6 bytes
+02830203e800
+## xer
+<WgSqNest>
+    <n>2</n>
+    <ch>
+        <e1>1000</e1>
+    </ch>
+    <tail><false/></tail>
+</WgSqNest>
+## jer
+{
+    "n": 2,
+    "ch": {
+        "e1": 1000
+    },
+    "tail": false
+}\ no newline at end

@@ -1,0 +1,17 @@
+## pdu WgChExt
+## aper 2 bytes
+2081
+## per 2 bytes
+3020
+## der 4 bytes
+81020081
+## oer 2 bytes
+8181
+## xer
+<WgChExt>
+    <c2>129</c2>
+</WgChExt>
+## jer
+{
+    "c2": 129
+}\ no newline at end

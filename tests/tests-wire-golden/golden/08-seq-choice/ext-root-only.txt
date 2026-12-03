@@ -1,0 +1,17 @@
+## pdu WgSqExt
+## aper 2 bytes
+0005
+## per 2 bytes
+00a0
+## der 5 bytes
+3003800105
+## oer 2 bytes
+0005
+## xer
+<WgSqExt>
+    <a>5</a>
+</WgSqExt>
+## jer
+{
+    "a": 5
+}\ no newline at end

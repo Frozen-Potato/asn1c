@@ -1,0 +1,17 @@
+## pdu WgSoExt
+## aper 2 bytes
+0001
+## per 2 bytes
+0020
+## der 5 bytes
+3003020101
+## oer 3 bytes
+010101
+## xer
+<WgSoExt>
+    <INTEGER>1</INTEGER>
+</WgSoExt>
+## jer
+[
+    1
+]\ no newline at end

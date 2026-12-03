@@ -1,4 +1,10 @@
 0.9.29-go.28 (unreleased):
+    * Tests: wire-golden spec 08-seq-choice (SEQUENCE with OPTIONAL members,
+      extension additions, an extension addition group and root components
+      after a second extension marker; CHOICE with extension alternatives, a
+      CHOICE nested in a SEQUENCE and the reverse; SEQUENCE OF with SIZE ranges
+      and unconstrained, 127 to 129 elements, around the length determinant
+      boundary).
     * Tests: wire-golden specs 06-strings (IA5String ranges, PER fragmentation
       boundaries at 16383, 16384 and 16385 characters, OCTET STRING, UTF8String,
       BMPString, PermittedAlphabet) and 07-bits-oid (BIT STRING plain, sized and
