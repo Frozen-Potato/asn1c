@@ -34,9 +34,16 @@ OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    /* Fetch the pointer to this member */
+    /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
+     * allocated here when absent) */
     if(elm->flags & ATF_POINTER) {
         memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
+        if(!*memb_ptr2) {
+            const asn_CHOICE_specifics_t *cspecs =
+                (const asn_CHOICE_specifics_t *)elm->type->specifics;
+            *memb_ptr2 = CALLOC(1, cspecs->struct_size);
+            if(!*memb_ptr2) ASN__DECODE_FAILED;
+        }
     } else {
         memb_ptr = (char *)sptr + elm->memb_offset;
         memb_ptr2 = &memb_ptr;
@@ -80,14 +87,14 @@ OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     if(*memb_ptr2) {
-        const asn_CHOICE_specifics_t *specs =
-            selected.type_descriptor->specifics;
+        ASN_STRUCT_FREE_CONTENTS_ONLY(*selected.type_descriptor,
+                                      inner_value);
         if(elm->flags & ATF_POINTER) {
-            ASN_STRUCT_FREE(*selected.type_descriptor, inner_value);
+            FREEMEM(*memb_ptr2);
             *memb_ptr2 = NULL;
         } else {
-            ASN_STRUCT_FREE_CONTENTS_ONLY(*selected.type_descriptor,
-                                          inner_value);
+            const asn_CHOICE_specifics_t *specs =
+                (const asn_CHOICE_specifics_t *)elm->type->specifics;
             memset(*memb_ptr2, 0, specs->struct_size);
         }
     }

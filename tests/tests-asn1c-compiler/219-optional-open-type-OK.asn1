@@ -1,0 +1,48 @@
+-- OK: Everything is fine
+-- An OPTIONAL information object class open type member
+-- (value C.&Value ({S}{@id}) OPTIONAL) of a SEQUENCE or a SET is a pointer
+-- in the C structure, as its member table entry (ATF_POINTER) says; a
+-- mandatory one stays in the structure. See
+-- check-219.-gen-OER.-gen-PER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .219
+
+ModuleOptionalOpenType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 219 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Crit ::= ENUMERATED { reject, ignore, notify }
+
+	C ::= CLASS {
+		&id	INTEGER (0..65535) UNIQUE,
+		&criticality	Crit,
+		&Value
+	} WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
+
+	S C ::= {
+		{ ID 1 CRITICALITY reject VALUE BOOLEAN } |
+		{ ID 2 CRITICALITY ignore VALUE INTEGER (0..255) }
+	}
+
+	Opt-Seq ::= SEQUENCE {
+		id	C.&id ({S}),
+		crit	C.&criticality ({S}{@id}),
+		sval	C.&Value ({S}{@id}) OPTIONAL
+	}
+
+	Opt-Set ::= SET {
+		tid	C.&id ({S}),
+		tcrit	C.&criticality ({S}{@tid}),
+		tval	C.&Value ({S}{@tid}) OPTIONAL
+	}
+
+	Mand-Seq ::= SEQUENCE {
+		mid	C.&id ({S}),
+		mval	C.&Value ({S}{@mid})
+	}
+
+END

@@ -1,11 +1,20 @@
 0.9.29-go.29:
-    * Known issues (KNOWN-ISSUES rows 122 to 125, not fixed): an OPTIONAL
-      open-type component is a value in the C structure but a pointer in the
-      member table (DER encoding of a present value crashes); the constraint
+    * Fixed: an OPTIONAL open-type component (value C.&Value ({S}{@id})
+      OPTIONAL) of a SEQUENCE or a SET is a pointer in the C structure
+      (struct value { ... } *value;), as its member table entry already said;
+      it was declared by value, so the codecs read the first bytes of the
+      value as a pointer (DER encoding of a present value crashed). The open
+      type decoders (BER, XER, PER, OER) allocate the pointer when absent and
+      free it on failure; a decoder failure of an inline open type no longer
+      uses the wrong struct size in OER. The Go backend refuses such a member
+      with exit 70 (KNOWN-ISSUES row 122; the Go side is row 126, not fixed).
+      Test: check-219.
+    * Known issues (KNOWN-ISSUES rows 123 to 126, not fixed): the constraint
       check does not compare the alternative of an open type with the one its
       id selects; the Go layer of an open-type SEQUENCE or SET wants the member
       names id, criticality, value (other names give C that does not compile);
-      a BIT STRING value in an information object set is refused.
+      a BIT STRING value in an information object set is refused; the Go
+      backend refuses an OPTIONAL open-type component.
     * Fixed: a SET member governed by an information object class open type
       (value C.&Value ({S}{@id}) inside SET { ... }) was typed ANY_t and had no
       open type machinery. It now gets what a SEQUENCE gets: the <T>__value_PR

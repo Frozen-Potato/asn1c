@@ -60,6 +60,39 @@ OPEN_TYPE_has_unknown(const asn_TYPE_descriptor_t *td) {
         consumed_myself += num;          \
     } while(0)
 
+/*
+ * The member holding the open type value: inline, or (OPTIONAL) a pointer to
+ * it, allocated when absent. NULL if the allocation failed.
+ */
+static void **
+open_type_member(const asn_TYPE_member_t *elm, void *sptr, void **memb_ptr) {
+    if(elm->flags & ATF_POINTER) {
+        void **pp = (void **)((char *)sptr + elm->memb_offset);
+        if(!*pp) {
+            const asn_CHOICE_specifics_t *specs =
+                (const asn_CHOICE_specifics_t *)elm->type->specifics;
+            *pp = CALLOC(1, specs->struct_size);
+            if(!*pp) return NULL;
+        }
+        return pp;
+    }
+    *memb_ptr = (char *)sptr + elm->memb_offset;
+    return memb_ptr;
+}
+
+/* A failed decoding: the inner value is dropped, and the structure of a
+ * pointer member with it. */
+static void
+open_type_discard(const asn_TYPE_member_t *elm, void **memb_ptr2,
+                  const asn_TYPE_descriptor_t *inner_td, void *inner_value) {
+    if(!*memb_ptr2) return;
+    ASN_STRUCT_RESET(*inner_td, inner_value);
+    if(elm->flags & ATF_POINTER) {
+        FREEMEM(*memb_ptr2);
+        *memb_ptr2 = NULL;
+    }
+}
+
 asn_dec_rval_t
 OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
@@ -86,12 +119,11 @@ OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    /* Fetch the pointer to this member */
-    if(elm->flags & ATF_POINTER) {
-        memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
-    } else {
-        memb_ptr = (char *)sptr + elm->memb_offset;
-        memb_ptr2 = &memb_ptr;
+    /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
+     * allocated here when absent) */
+    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr);
+    if(!memb_ptr2) {
+        ASN__DECODE_FAILED;
     }
     if(*memb_ptr2 != NULL) {
         /* Make sure we reset the structure first before encoding */
@@ -130,15 +162,8 @@ OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
         break;
     }
 
-    if(*memb_ptr2) {
-        if(elm->flags & ATF_POINTER) {
-            ASN_STRUCT_FREE(*selected.type_descriptor, inner_value);
-            *memb_ptr2 = NULL;
-        } else {
-            ASN_STRUCT_RESET(*selected.type_descriptor,
-                                          inner_value);
-        }
-    }
+    open_type_discard(elm, memb_ptr2, selected.type_descriptor,
+                             inner_value);
     return rv;
 }
 
@@ -172,13 +197,11 @@ OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    /* Fetch the pointer to this member */
-    assert(elm->flags == ATF_OPEN_TYPE);
-    if(elm->flags & ATF_POINTER) {
-        memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
-    } else {
-        memb_ptr = (char *)sptr + elm->memb_offset;
-        memb_ptr2 = &memb_ptr;
+    /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
+     * allocated here when absent) */
+    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr);
+    if(!memb_ptr2) {
+        ASN__DECODE_FAILED;
     }
     if(*memb_ptr2 != NULL) {
         /* Make sure we reset the structure first before encoding */
@@ -249,15 +272,8 @@ OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
          * In case a genuine RC_WMORE, the whole Open Type decoding
          * will have to be restarted.
          */
-        if(*memb_ptr2) {
-            if(elm->flags & ATF_POINTER) {
-                ASN_STRUCT_FREE(*selected.type_descriptor, inner_value);
-                *memb_ptr2 = NULL;
-            } else {
-                ASN_STRUCT_RESET(*selected.type_descriptor,
-                                              inner_value);
-            }
-        }
+        open_type_discard(elm, memb_ptr2, selected.type_descriptor,
+                                 inner_value);
         return rv;
     }
 
@@ -328,13 +344,11 @@ OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
-    /* Fetch the pointer to this member */
-    assert(elm->flags == ATF_OPEN_TYPE);
-    if(elm->flags & ATF_POINTER) {
-        memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
-    } else {
-        memb_ptr = (char *)sptr + elm->memb_offset;
-        memb_ptr2 = &memb_ptr;
+    /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
+     * allocated here when absent) */
+    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr);
+    if(!memb_ptr2) {
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
     }
     if(*memb_ptr2 != NULL) {
         /* Make sure we reset the structure first before encoding */
@@ -368,15 +382,8 @@ OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         /* Fall through */
     case RC_WMORE:
     case RC_FAIL:
-        if(*memb_ptr2) {
-            if(elm->flags & ATF_POINTER) {
-                ASN_STRUCT_FREE(*selected.type_descriptor, inner_value);
-                *memb_ptr2 = NULL;
-            } else {
-                ASN_STRUCT_RESET(*selected.type_descriptor,
-                                              inner_value);
-            }
-        }
+        open_type_discard(elm, memb_ptr2, selected.type_descriptor,
+                                 inner_value);
     }
     return rv;
 }
@@ -445,13 +452,11 @@ OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
-    /* Fetch the pointer to this member */
-    assert(elm->flags == ATF_OPEN_TYPE);
-    if(elm->flags & ATF_POINTER) {
-        memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
-    } else {
-        memb_ptr = (char *)sptr + elm->memb_offset;
-        memb_ptr2 = &memb_ptr;
+    /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
+     * allocated here when absent) */
+    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr);
+    if(!memb_ptr2) {
+        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
     }
     if(*memb_ptr2 != NULL) {
         /* Make sure we reset the structure first before encoding */
@@ -485,15 +490,8 @@ OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         /* Fall through */
     case RC_WMORE:
     case RC_FAIL:
-        if(*memb_ptr2) {
-            if(elm->flags & ATF_POINTER) {
-                ASN_STRUCT_FREE(*selected.type_descriptor, inner_value);
-                *memb_ptr2 = NULL;
-            } else {
-                ASN_STRUCT_RESET(*selected.type_descriptor,
-                                              inner_value);
-            }
-        }
+        open_type_discard(elm, memb_ptr2, selected.type_descriptor,
+                                 inner_value);
     }
     return rv;
 }

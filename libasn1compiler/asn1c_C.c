@@ -1245,6 +1245,9 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
     open_type_choice->expr_type = ASN_CONSTR_OPEN_TYPE;
     open_type_choice->_type_unique_index = arg->expr->_type_unique_index;
     open_type_choice->parent_expr = arg->expr->parent_expr;
+    /* An OPTIONAL (or extension) open type is a pointer in the structure,
+     * as its member table entry (ATF_POINTER) says */
+    open_type_choice->marker.flags |= arg->expr->marker.flags & EM_INDIRECT;
 
     for(size_t row = 0; row < opt_ioc->ioct->rows; row++) {
         struct asn1p_ioc_cell_s *cell =

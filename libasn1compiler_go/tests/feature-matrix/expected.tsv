@@ -24,6 +24,7 @@ int-wide-refused	REFUSED	PER cannot encode the constraint (-1..18446744073709551
 int-wide-refused-alt	REFUSED	PER cannot encode the constraint
 ioc-hyphen	OK
 ioc-type-null	OK
+ioc-optional-open	REFUSED	asn1cgo: OPTIONAL open type in module Probe
 pdu-func-clash	REFUSED	asn1cgo: collision in module Probe
 pdu-method-clash	REFUSED	asn1cgo: collision in module Probe
 pdu-uper-func-clash	REFUSED	asn1cgo: collision in module Probe
