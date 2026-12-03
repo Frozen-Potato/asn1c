@@ -1,491 +1,281 @@
 0.9.29-go.28 (unreleased):
-    * Fixed: the key member of a table constraint (id C.&id ({S})) was not
-      checked against the set: with a set that is not extensible, an id that
-      no object has passed asn_check_constraints() (X.682 10.6). The
-      generated member constraint now also looks the value up in the set's
-      table (an extensible set allows any value). SET_constraint() now also
-      applies the component relation check of SEQUENCE_constraint(). Only the
-      constraint check changes (KNOWN-ISSUES row 121). Test: check-212.
-    * Fixed: the constraint check of a SET (asn_check_constraints(),
-      converter-example -c) now checks every member: SET_constraint()
-      returned the result of the first present member, so a violation in a
-      later member was accepted. A SET now behaves as a SEQUENCE
-      (KNOWN-ISSUES row 120). Test: check-211.
     * Fixed: the constraint check (asn_check_constraints(), converter-example
-      -c) did not apply a component relation constraint to a component other
-      than the open type: with crit C.&crit ({S}{@id}) next to the id and the
-      open type, a crit that is not the &crit of the row the id selects was
-      accepted (X.682 10.19, 10.20). SEQUENCE_constraint() now compares such
-      a member with the value of the selected row; asn_type_selector_result_t
-      has a new field value_sptr for it and the generated selector
-      initializer is {0, 0, 0}. A key that no row has (an extensible set) and
-      an absent OPTIONAL member are accepted. Only the constraint check
-      changes, not the encoders and decoders (KNOWN-ISSUES row 116). Test:
+      -c) accepted a table-constraint key (id C.&id ({S})) that no object of a
+      non-extensible set has (X.682 10.6). The check of a SET now applies the
+      component relation check like a SEQUENCE (KNOWN-ISSUES row 121). Test:
+      check-212.
+    * Fixed: the constraint check of a SET checked only the first present
+      member; a SET now behaves as a SEQUENCE (KNOWN-ISSUES row 120). Test:
+      check-211.
+    * Fixed: the constraint check did not apply a component relation constraint
+      to a component other than the open type: with crit C.&crit ({S}{@id}), a
+      crit that is not the &crit of the row the id selects was accepted (X.682
+      10.19, 10.20). Only the check changes. C code that fills
+      asn_type_selector_result_t by hand: new field value_sptr, and the
+      generated selector initializer is {0, 0, 0} (KNOWN-ISSUES row 116). Test:
       check-210.
     * Fixed: an OPTIONAL component typed by a class value field was a plain
-      value in the generated C structure but a pointer in the member table;
-      the structure now holds a pointer (KNOWN-ISSUES row 119).
-    * Fixed: an information object set keyed by an OBJECT IDENTIFIER (or
-      RELATIVE-OID) field now matches: the generated table held each key as
-      a zero-length value ("not supported"), so no row ever matched and the
-      XER and BER decoders refused every value of the set. The key is now
-      written as the content octets of the value (X.690 8.19, 8.20), given
-      in braces, by reference to a value, or relative to one ({ id-base 10 }).
-      A key that cannot be resolved is a fatal error instead of an empty key.
-      Test: check-209 in tests/tests-c-compiler.
-    * Fixed (wire change): DER, canonical OER and canonical XER of a BIT
-      STRING with a NamedBitList now remove the trailing 0 bits (X.690
-      11.2.2, X.696 31.6, X.693 9.3.2). DER and canonical XER remove all of
-      them, also below the lower bound of a size constraint; canonical OER
-      (like PER) stops at the lower bound. An all-0 value is length 1, octet
-      00 in DER. The BER and XER decoders pad such a value with 0 bits up to
-      the size lower bound (X.690 11.2.2 NOTE 1), so the decoded value
-      satisfies the constraint. With BIT STRING
-      { a(0), b(1), c(3), d(7), e(10) } the value 11010000000 was 03 03 05 d0
-      00 in DER and 03 05 d0 00 in OER and is now 03 02 04 d0 and 02 04 d0;
-      canonical XER gives 1101. BIT_STRING has its own DER encoder
-      (BIT_STRING_encode_der()); the encoders write a trimmed view and do not
-      modify the caller's value. PER, JER, basic XER, fixed-size OER, a BIT
+      value in the generated C structure but a pointer in the member table; the
+      structure now holds a pointer (KNOWN-ISSUES row 119).
+    * Fixed: an information object set keyed by an OBJECT IDENTIFIER or
+      RELATIVE-OID field never matched (the generated key was empty), so the
+      XER and BER decoders refused every value of the set. The key may be
+      written in braces, as a value reference, or relative to one
+      ({ id-base 10 }); an unresolvable key is now a fatal error (KNOWN-ISSUES
+      row 115).
+      Test: check-209.
+    * Fixed (WIRE CHANGE): DER, canonical OER and canonical XER of a BIT STRING
+      with a NamedBitList now remove the trailing 0 bits (X.690 11.2.2, X.696
+      31.6, X.693 9.3.2). DER and canonical XER remove all of them, also below
+      the lower bound of a size constraint; canonical OER (like PER) stops at
+      the lower bound. The BER and XER decoders pad the value with 0 bits up to
+      the size lower bound. With BIT STRING { a(0), b(1), c(3), d(7), e(10) }
+      the value 11010000000 was 03 03 05 d0 00 in DER and is now 03 02 04 d0;
+      canonical XER gives 1101. PER, JER, basic XER, fixed-size OER, a BIT
       STRING without named bits and the OER and PER decoders are unchanged
       (KNOWN-ISSUES rows 107 and 108). Tests: check-208 and the wire-golden
       values trimmed-bit-named-trailing, -none and -range-trailing.
-    * Fixed: the BER, DER and XER decoders of a SET (SET_decode_ber() and
-      SET_decode_xer() in constr_SET.c) left a member that is absent from the
-      encoding and has a DEFAULT as a NULL pointer, while the PER, OER and
-      JER decoders filled in the default. They now fill it in once the whole
-      SET has been read. Not a wire change: a decoded value change (a
-      DEFAULT member of a SET decoded from BER, DER or XER is no longer
-      NULL). The DER encoding of the decoded value is the same (KNOWN-ISSUES
-      row 112). Tests: check-205 and the wire-golden value tag-default-all of
-      spec 09-set-default.
-    * Fixed: the BER, DER and XER decoders of a SEQUENCE
-      (SEQUENCE_decode_ber() and SEQUENCE_decode_xer() in constr_SEQUENCE.c)
-      left a member that is absent from the encoding and has a DEFAULT as a
-      NULL pointer, while the PER, OER and JER decoders filled in the
-      default. They now fill it in once the whole SEQUENCE has been read, as
-      the SET decoders do. Not a wire change: a decoded value change (a
-      DEFAULT member of a SEQUENCE decoded from BER, DER or XER is no longer
-      NULL). The DER encoding of the decoded value is the same (KNOWN-ISSUES
-      row 117). Test: check-206.
-    * Fixed: the OER decoder of an extensible SEQUENCE
-      (SEQUENCE_decode_oer() in constr_SEQUENCE_oer.c) left an extension
-      addition that has a DEFAULT as a NULL pointer when the extension bit
-      was 0, while the PER decoders filled in the default. It now fills it
-      in, as it already did for an addition absent from a set extension
-      bitmap. Not a wire change: a decoded value change. Test: check-206
-      (KNOWN-ISSUES row 118).
+    * Fixed: the BER, DER and XER decoders of a SET and of a SEQUENCE left an
+      absent member with a DEFAULT as a NULL pointer, while the PER, OER and
+      JER decoders filled in the default; they now fill it in. Not a wire
+      change: the decoded value changes, its DER encoding does not
+      (KNOWN-ISSUES rows 112 and 117). Tests: check-205 (SET; wire-golden value
+      tag-default-all of spec 09-set-default) and check-206.
+    * Fixed: the OER decoder of an extensible SEQUENCE left an extension
+      addition with a DEFAULT as NULL when the extension bit was 0; it now
+      fills in the default (KNOWN-ISSUES row 118). Test: check-206.
     * Fixed: with AddressSanitizer the default decoder stack limit
-      (ASN__DEFAULT_STACK_MAX, 30000 bytes, used when the codec context has
-      no max_stack_size) is now eight times larger. Unoptimised code built
-      with AddressSanitizer and UndefinedBehaviorSanitizer has very large
-      frames (on aarch64 with clang the BER decoders of SEQUENCE and
-      OCTET STRING take about 11 and 16 KB), so the BER decoding of a
-      SEQUENCE holding a GeneralizedTime or a BIT STRING already exceeded
-      the limit and failed with "Input processing error". Builds without
-      AddressSanitizer are unchanged.
-    * Known issue (KNOWN-ISSUES row 114, found by the new wire-golden spec
-      10-open-ios, not fixed): an information object class field with an
-      inline ENUMERATED type does not compile (a named type works).
-    * Tests: wire-golden spec 10-open-ios (a protocol IE style CLASS with an
-      INTEGER key and an extensible information object set, a container
-      SEQUENCE with a table-constrained identifier, criticality and open type
-      value, and a SEQUENCE OF container inside a message: one value per
-      known identifier, a value type with an absent OPTIONAL member, several
-      IEs, an empty list, and rejected values).
-    * Fixed: the OER encoder of a SET OF (SET_OF_encode_oer() in
-      constr_SET_OF_oer.c) wrote the components in the order they are stored;
-      CANONICAL-OER (X.696 31.8) requires their encodings in ascending order,
-      as DER and canonical PER already did. It now sorts them, and
-      SEQUENCE OF has its own encoder (SEQUENCE_OF_encode_oer()) that keeps
-      the order. Wire change: the canonical OER of a SET OF held in unsorted
-      order differs (SET OF INTEGER 300, 5, -1: 01 03 02 01 2c 01 05 01 ff
-      is now 01 03 01 05 01 ff 02 01 2c); the bytes of a SEQUENCE OF and the
-      decoders are unchanged (KNOWN-ISSUES row 113). Test: check-207.
-    * Tests: wire-golden spec 09-set-default (SET members in non-canonical
-      textual order with UNIVERSAL, APPLICATION, context-specific and PRIVATE
-      tags, an extensible SET, SET OF in DER order, DEFAULT values of INTEGER,
-      BOOLEAN, ENUMERATED, OCTET STRING, IA5String, REAL, BIT STRING, OBJECT
-      IDENTIFIER, and an extension addition with a DEFAULT, each equal to its
-      default and different from it).
-    * Fixed: APER, UPER and OER WIRE CHANGE for a SEQUENCE whose only content
-      is an extension marker (SEQUENCE { ... } or SEQUENCE { ..., ... }). The
-      generator set first_extension in asn_SEQUENCE_specifics_t only while it
-      walked the members, so a type with none got -1 (not extensible) and
-      the extension bit was left out (X.691 19.1, X.696 16.2.2). It is now 0,
-      as for every other extensible SEQUENCE. With { e SEQUENCE { ... }, a
-      BOOLEAN } and a TRUE, APER and UPER are now 40 (was 80) and OER is
-      00 ff (was ff); a standalone SEQUENCE { ... } is 00 in OER (was zero
-      octets), APER and UPER stay 00. The decoder skips the extension
-      additions of a later version that it does not know. BER, DER, XER, JER
-      and the C code generated for the Go backend are the same except for the
-      descriptor value. Go: an empty SEQUENCE as the whole value (nothing in
-      the block to allocate) panicked in the arena check of Encode; fixed.
-      Tests: check-204 and the wire-golden spec 08-seq-choice.
-    * Known issue (KNOWN-ISSUES row 111, found by the new wire-golden spec
-      08-seq-choice, not fixed): an empty SET generates C code that does not
-      compile.
-    * Tests: wire-golden spec 08-seq-choice (SEQUENCE with OPTIONAL members,
-      extension additions, an extension addition group and root components
-      after a second extension marker; CHOICE with extension alternatives, a
-      CHOICE nested in a SEQUENCE and the reverse; SEQUENCE OF with SIZE ranges
-      and unconstrained, 127 to 129 elements, around the length determinant
-      boundary).
-    * Tests: wire-golden specs 06-strings (IA5String ranges, PER fragmentation
-      boundaries at 16383, 16384 and 16385 characters, OCTET STRING, UTF8String,
-      BMPString, PermittedAlphabet) and 07-bits-oid (BIT STRING plain, sized and
-      with named bits, OBJECT IDENTIFIER and RELATIVE-OID arcs on every base 128
-      length boundary, NULL, BOOLEAN). The driver now writes an xer or jer
-      output longer than 1024 bytes as a byte count and a SHA-256 like the
-      binary codecs, and accepts the shorter round trip of a trimmed-* value
-      (trailing zero bits of a named-bit BIT STRING).
-    * Known issue (KNOWN-ISSUES row 109, found by the new wire-golden specs,
-      not fixed): converter-example cannot decode a zero-length input (a
-      standalone NULL in OER). Rows 107 and 108 (the trailing 0 bits of a
-      named-bit BIT STRING in DER, canonical OER and canonical XER) are fixed,
-      see the first entry of this section.
-    * Fixed: OER WIRE CHANGE for a REAL narrowed by WITH COMPONENTS that is
-      written inline in a SEQUENCE, SET or CHOICE member or as the element
-      of a SEQUENCE OF or SET OF. X.696 12.2 and 12.3 make such a REAL the
-      4 octet IEEE binary32 (mantissa within -16777215..16777215, base 2,
-      exponent within -149..104) or the 8 octet binary64 (mantissa within
-      +-9007199254740991, base 2, exponent within -1074..971); only
-      otherwise (12.4) is it the length and the X.690 contents. The same
-      constraint on a named type was already right, but the OER constraint
-      table of a member was built as if the member were not a REAL, so
-      -0.25 in { a BOOLEAN, r REAL (WITH COMPONENTS {...}) } was
-      ff 03 c0 fe 01 instead of ff be 80 00 00. The decoder reads the width
-      from the same table, so it now reads the 4 or 8 octet form for such a
-      member (and no longer the old length-prefixed bytes). PER, JER and XER
-      are unchanged. A peer that relied on the old bytes sees a difference.
-    * Fixed: TEXT OUTPUT CHANGE for REAL (XER, JER and asn_fprint of REAL
-      and of a native double or float). XER printed a finite value with
-      "%.15f", so 1e-300 or the smallest subnormal printed as 0.0 and
-      1e100 as a 101-digit expansion that depended on the C library. XER,
-      JER and asn_fprint now print the shortest decimal text that reads back
-      (strtod) as exactly the same double, in a fixed form that does not
-      depend on the C library's number formatting: plain decimal for
-      1e-4 <= |x| < 1e16 (100.0, 0.1), otherwise a
-      mantissa and exponent with no "+" and no leading zeros: XER 1.0E100,
-      2.5E-7, 5.0E-324; JER 1e100, 2.5e-7, 5e-324 (JER used 1e+100 and
-      2.5e-07). Canonical XER keeps the d.dddEn form and now carries the
-      shortest digits too (3.14159E0, 5.0E-324). The XER decoder is
-      unchanged. A peer that compared the old text sees a difference.
-    * Fixed: BER, DER, PER, APER and OER WIRE CHANGE for a REAL value (binary
-      encoder, asn_double2REAL). Subnormal doubles were encoded as a wrong
-      value (the smallest, 2^-1074, came out as (2^52+1)*2^-1126) because
-      the implicit bit was always added, and a mantissa shifted odd kept a
-      redundant leading zero octet (123456789.125 was 80 fd 00 3a de 68 a9).
-      The encoder now writes the exact value with base 2 and an odd mantissa (X.690
-      11.3.1), in the minimum number of mantissa and exponent octets (asn1c's
-      canonical choice: a leading zero octet would be a second encoding of
-      the same value). 2^-1074 is 81 fb ce 01 and 123456789.125 is
-      80 fd 3a de 68 a9. The decoder reads old and new bytes. A peer that
-      relied on the old bytes sees a difference. The Go runtime copy is
-      updated too.
-    * Fixed: UPER WIRE CHANGE for a standalone GeneralizedTime or UTCTime
-      type (a type reference such as T ::= GeneralizedTime, as a PDU or as a
-      member). It wrote 8 bits per character; X.691 30.5 makes these
-      VisibleString-like types 7 bits per character in UPER (as a direct
-      member always was). UTCTime 240315123456Z is now 0d 64 d1 83 36 2d 58
-      b2 66 d1 ab 6b 40 (was 0d followed by the ASCII bytes); the decoder
-      reads the same, so the old 8-bit bytes no longer decode. APER (8 bits
-      per character) is unchanged. The generated descriptor now carries the
-      same PER constraints as a VisibleString reference. A peer that relied
-      on the old bytes sees a difference.
-    * Fixed: DER WIRE CHANGE for UTCTime. The DER encoder wrote the content
-      octets as stored, so a value with a time zone offset
-      (240315123456-0800) or without seconds (2403151234Z) was not
-      canonical. X.690 11.8 makes DER UTCTime "YYMMDDHHMMSSZ": UTC, "Z",
-      seconds always present. UTCTime_encode_der() now converts the value to
-      UTC as GeneralizedTime already does (independent of the process time
-      zone), so 240315123456-0800 is 240315203456Z and 2403151234Z is
-      240315123400Z. A value whose UTC time is outside 1950..2049 (for
-      example 500101003000+0100, which is 1949 in UTC) cannot be written
-      in a two-digit year and now fails to encode. BER, PER, OER and XER
-      are unchanged. Also, asn_UT2time() read the year 50 as 2050; it is
-      1950: X.680 and X.690 define no century for the two-digit year, so
-      asn1c uses the common window 1950..2049 (50 to 99 is 19YY, 00 to 49
-      is 20YY), as the RFC 5280 certificate profile does. The Go runtime
-      copy is updated too.
-    * Fixed: APER WIRE CHANGE for a CHOICE type with 256 or more root
-      alternatives (rare). The alternative index was always a bare bit field
-      of range_bits bits. X.691 23.6 and 11.5.7 make it a constrained whole
-      number: up to 255 alternatives a bit field with no alignment (unchanged),
-      256 alternatives one octet-aligned octet, 257 to 65536 alternatives two
-      octet-aligned octets. After a BOOLEAN TRUE, the last of 256
-      alternatives is now 80 ff (was ff 80) and alternative 299 of 300 is
-      80 01 2b (was ca c0); the decoder reads the same. A peer that relied
-      on the old bytes sees a difference. UPER, the extension addition index
-      and CHOICE types of up to 255 alternatives are unchanged. The Go
-      runtime copy is updated too.
-    * Fixed: the OER encoder of a CHOICE alternative with a tag number of
-      128 or more (a CHOICE of 129 or more alternatives with AUTOMATIC TAGS)
-      put the continuation bit of the two subsequent tag octets on the last
-      octet instead of the first (X.696 8.7.2), so the value did not decode
-      back. Tag numbers below 128 were written correctly; the decoder was
-      already correct.
-    * Fixed: APER WIRE CHANGE. A constrained INTEGER (and a native integer
-      member) with a range of 129 to 255 values (INTEGER (0..200)) was
-      padded to an octet boundary before its octet. X.691 11.5.7.1 makes a
-      range of 255 or less a bit field with no alignment; only a range of
-      exactly 256 is one octet-aligned octet (X.691 11.5.7.2). A SEQUENCE
-      { b BOOLEAN, i INTEGER (0..200) } with b TRUE and i 200 is now e4 00
-      (it was 80 c8), and the decoder reads the same. A peer that relied on
-      the old bytes sees a difference, and decoding of data written in the old
-      format by earlier asn1c versions is not supported. Ranges of up to 128
-      values, of 256 values and of 257 or more values, and UPER, are
-      unchanged. The Go runtime copy is updated too.
-    * Fixed: APER of an ENUMERATED with 256 or more root items was not X.691
-      aligned PER. The root index is now written like a constrained whole
-      number (X.691 11.5.7): up to 255 items a bit field with no alignment,
-      256 items one octet-aligned octet, 257 to 65536 items two octet-aligned
-      octets. NativeEnumerated_encode_aper() used to write the minimal bit
-      field without aligning, and NativeEnumerated_decode_aper() aligned and
-      then read a bit field, so a SEQUENCE member did not read back. APER
-      output for such ENUMERATED types changes (it was not X.691 before), so
-      a peer that worked around the old bytes sees a difference. UPER is
-      unchanged. The Go runtime copy is updated too.
-    * Fixed: the XER encoder printed an INTEGER_t whose value does not fit
-      intmax_t (INTEGER (0..18446744073709551615) above 9223372036854775807,
-      or any longer value) in the xx:yy:zz hex form. X.693 requires decimal
-      text, so XER now prints the exact decimal value of any INTEGER_t, of
-      any length, as JER already did; both share INTEGER__print_decimal().
-      asn_fprint() (-otext) keeps the hex form for such values. The XER
-      decoder of an unconstrained INTEGER still stops at the 64-bit range,
-      because that type is a native signed 64-bit integer.
-    * Fixed: the APER encoder of an ENUMERATED refused a member with a
-      negative value (ENUMERATED { a(-5), b(-4), c }, or a value below
-      -2147483648) as not encodable. PER writes the index of the member in
-      the sorted list, never its value, so the sign is irrelevant; APER now
-      encodes it like UPER (NativeEnumerated_encode_aper(), also in the Go
-      runtime, whose Encode() hit the same refusal).
+      (ASN__DEFAULT_STACK_MAX) is eight times larger, so the BER decoding of a
+      SEQUENCE holding a GeneralizedTime or a BIT STRING no longer fails with
+      "Input processing error" in unoptimised sanitizer builds.
+    * Known issue (KNOWN-ISSUES row 114, not fixed): an information object
+      class field with an inline ENUMERATED type does not compile; a named type
+      works (wire-golden spec 10-open-ios).
+    * Fixed (WIRE CHANGE): the OER encoder of a SET OF wrote the components in
+      stored order; CANONICAL-OER (X.696 31.8) requires ascending order of
+      their encodings. SET OF INTEGER 300, 5, -1 was 01 03 02 01 2c 01 05 01 ff
+      and is now 01 03 01 05 01 ff 02 01 2c. SEQUENCE OF and the decoders are
+      unchanged (KNOWN-ISSUES row 113). Test: check-207.
+    * Fixed (WIRE CHANGE): APER, UPER and OER of a SEQUENCE whose only content
+      is an extension marker (SEQUENCE { ... }) left out the extension bit
+      (X.691 19.1, X.696 16.2.2). With { e SEQUENCE { ... }, a BOOLEAN } and a
+      TRUE, APER and UPER are now 40 (was 80) and OER is 00 ff (was ff); a
+      standalone SEQUENCE { ... } is 00 in OER (was zero octets). BER, DER, XER
+      and JER are unchanged. Go: an empty SEQUENCE as the whole value panicked
+      in Encode; fixed. Tests: check-204, wire-golden spec 08-seq-choice.
+    * Known issue (KNOWN-ISSUES row 111, not fixed): an empty SET generates C
+      code that does not compile.
+    * Known issue (KNOWN-ISSUES row 109, not fixed): converter-example cannot
+      decode a zero-length input (a standalone NULL in OER).
+    * Fixed (WIRE CHANGE): OER of a REAL narrowed by WITH COMPONENTS and
+      written inline in a SEQUENCE, SET or CHOICE member or as a SEQUENCE OF /
+      SET OF element used the length-prefixed form; X.696 12.2 and 12.3 make it
+      the 4 octet binary32 or 8 octet binary64 (a named type was already
+      right). -0.25 in { a BOOLEAN, r REAL (WITH COMPONENTS {...}) } was ff 03
+      c0 fe 01 and is now ff be 80 00 00. PER, JER and XER are unchanged
+      (KNOWN-ISSUES row 106).
+    * Fixed (TEXT OUTPUT CHANGE): XER, JER and asn_fprint of a REAL (and of a
+      native double or float) printed "%.15f", so 1e-300 came out as 0.0 and
+      1e100 as a 101-digit expansion. They now print the shortest decimal text
+      that reads back as the same double: plain decimal for 1e-4 <= |x| < 1e16
+      (100.0, 0.1), otherwise XER 1.0E100, 2.5E-7, 5.0E-324; JER 1e100, 2.5e-7,
+      5e-324 (was 1e+100, 2.5e-07). Canonical XER keeps the d.dddEn form
+      (3.14159E0). The XER decoder is unchanged.
+    * Fixed (WIRE CHANGE): BER, DER, PER, APER and OER of a REAL. Subnormal
+      doubles were encoded as a wrong value (2^-1074) and a mantissa shifted
+      odd kept a redundant leading zero octet. The encoder now writes the exact
+      value with base 2 and an odd mantissa (X.690 11.3.1): 2^-1074 is 81 fb ce
+      01 and 123456789.125 is 80 fd 3a de 68 a9 (was 80 fd 00 3a de 68 a9). The
+      decoder reads old and new bytes. Go runtime updated too.
+    * Fixed (WIRE CHANGE): UPER of a standalone GeneralizedTime or UTCTime type
+      (T ::= GeneralizedTime) wrote 8 bits per character; X.691 30.5 makes it 7
+      bits (as a direct member always was). UTCTime 240315123456Z is now 0d 64
+      d1 83 36 2d 58 b2 66 d1 ab 6b 40 (was 0d followed by the ASCII bytes);
+      the old bytes no longer decode. APER is unchanged.
+    * Fixed (WIRE CHANGE): DER of a UTCTime wrote the content octets as stored,
+      so a value with a time zone offset or without seconds was not canonical.
+      X.690 11.8 makes it YYMMDDHHMMSSZ: 240315123456-0800 is now 240315203456Z
+      and 2403151234Z is 240315123400Z. A value whose UTC time is outside
+      1950..2049 (500101003000+0100) fails to encode. BER, PER, OER and XER are
+      unchanged. Also asn_UT2time() read the year 50 as 2050; it is 1950
+      (window 1950..2049, as in RFC 5280). Go runtime updated too.
+    * Fixed (WIRE CHANGE): APER of a CHOICE with 256 or more root alternatives
+      (rare) wrote the index as a bare bit field. X.691 23.6 and 11.5.7 make it
+      a constrained whole number: up to 255 alternatives a bit field with no
+      alignment (unchanged), 256 one octet-aligned octet, 257 to 65536 two
+      octets. After a BOOLEAN TRUE, the last of 256 alternatives is now 80 ff
+      (was ff 80). UPER is unchanged. Go runtime updated too.
+    * Fixed: the OER encoder of a CHOICE alternative with a tag number of 128
+      or more (a CHOICE of 129 or more alternatives with AUTOMATIC TAGS) wrote
+      the tag wrongly (X.696 8.7.2), so the value did not decode back.
+    * Fixed (WIRE CHANGE): APER of a constrained INTEGER (or native integer
+      member) with a range of 129 to 255 values (INTEGER (0..200)) was padded
+      to an octet boundary; X.691 11.5.7.1 makes it a bit field with no
+      alignment. SEQUENCE { b BOOLEAN, i INTEGER (0..200) } with b TRUE and i
+      200 is now e4 00 (was 80 c8). Ranges of up to 128, of 256 and of 257 or
+      more values, and UPER, are unchanged. Data written in the old format no
+      longer decodes. Go runtime updated too.
+    * Fixed (WIRE CHANGE): APER of an ENUMERATED with 256 or more root items
+      was not X.691 aligned PER and a SEQUENCE member did not read back. The
+      root index is now a constrained whole number (X.691 11.5.7): up to 255
+      items a bit field with no alignment, 256 one octet-aligned octet, 257 to
+      65536 two octets. UPER is unchanged. Go runtime updated too.
+    * Fixed: the XER encoder printed an INTEGER_t that does not fit intmax_t
+      (INTEGER (0..18446744073709551615) above 9223372036854775807, or any
+      longer value) in hex. X.693 requires decimal text, so XER now prints the
+      exact decimal value, as JER already did. asn_fprint() (-otext) keeps the
+      hex form. The XER decoder of an unconstrained INTEGER still stops at the
+      64-bit range.
+    * Fixed: the APER encoder of an ENUMERATED refused a negative member value
+      (ENUMERATED { a(-5), b(-4), c }); it now encodes like UPER, also in the
+      Go runtime.
     * Fixed: the generated DEFAULT callbacks of an INTEGER_t member with a
-      DEFAULT above 9223372036854775807 (INTEGER (0..18446744073709551615)
-      DEFAULT 18446744073709551615) compared a signed value with an unsigned
-      constant (-Wsign-compare, an error under -Wextra -Werror), and the set
-      callback stored -1 through asn_int642INTEGER(). They now use
-      asn_INTEGER2uint64() and asn_uint642INTEGER() (a negative value is
-      never the DEFAULT) and declare their variable before the first
-      statement, which C89 requires (KNOWN-ISSUES 85).
+      DEFAULT above 9223372036854775807 failed under -Wextra -Werror and stored
+      -1; they are now correct and C89 clean (KNOWN-ISSUES row 85).
     * Changed: the generated C writes an integer constant beyond the 32-bit
       range (PER bounds, value checks, DEFAULTs, ENUMERATED members,
-      asn_constant.h, information object ids and the -Fgo glue) with the
-      <stdint.h> macros: INT64_C(4294967296), (-INT64_C(4294967296)),
-      UINT64_C(18446744073709551615) and (-INT64_C(9223372036854775807) - 1)
-      for the most negative 64-bit value. A bare literal wider than long is
-      a warning under -std=c89 -pedantic where long has 32 bits (Windows).
-      Values from -2147483648 to 2147483647 are written as before.
-      asn_constant.h includes <stdint.h> when needed; asn_system.h defines
-      INT64_C and UINT64_C where <stdint.h> lacks them, and
-      __STDC_CONSTANT_MACROS for C++ (KNOWN-ISSUES 85).
-    * Changed: the runtime and its tests build without clang warnings
-      (uninitialised const pointer argument, unused variable in the CHOICE
-      APER decoder, const cast in the SET OF APER encoder, empty parameter
-      lists written as (void)); no change in behaviour.
-    * Fixed: on platforms where long is 32 bits (Windows), the PER and APER
-      encoder and decoder of a 32-bit character string (UniversalString)
-      evaluated 2^32 - 1 in a 32-bit unsigned long, where the shift wrapped
-      to 0 and the subtraction wrapped to the maximum. The comparison of the
-      upper bound still came out the same as elsewhere (no change in the
-      encoded or decoded data), but the wrapped arithmetic is flagged by
-      -fsanitize=unsigned-integer-overflow. It is now computed in 64 bits.
-    * Changed: REAL and NativeReal no longer call the C library's isnan() and
-      isfinite() under clang, which on mingw-w64 trips
-      -fsanitize=unsigned-integer-overflow; they use x != x and d - d == 0.
-    * Changed: the Windows C CI job builds and tests with MSYS2 UCRT64 (gcc)
-      and CLANG64 (clang), both on the Universal CRT; MINGW64 (msvcrt) is
-      deprecated by MSYS2 and is no longer run. It still builds as a shell.
+      asn_constant.h, information object ids, the -Fgo glue) with INT64_C and
+      UINT64_C, for example (-INT64_C(9223372036854775807) - 1), because a bare
+      wide literal is a warning under -std=c89 -pedantic where long has 32 bits
+      (Windows) (KNOWN-ISSUES row 85).
     * Fixed: a SEQUENCE OF / SET OF with a SIZE constraint accepted more
-      elements than the upper bound (KNOWN-ISSUES 91). The PER and APER
-      decoders now refuse a count above the bound (the 2 bit length code 3 of
-      SIZE(1..3) stands for 4, as does a longer length determinant for a wide
-      range) with ASN_DDR_LENGTH, and SET_OF_constraint() (used by
-      SEQUENCE OF too) now checks the SIZE of a type that has PER constraints:
-      a count outside it fails asn_check_constraints(), unless the SIZE is
-      extensible with "...". Input that used to decode (and passed the
-      constraint check) is now rejected at decode, which changes the decode
-      behavior in C and Go. A type generated with -no-gen-PER carries no size
-      and is not checked. OCTET STRING, BIT STRING and character strings above
-      their SIZE bound still decode and are reported by the constraint check.
-    * Added: an explicit-offset time API, the same on every platform, for
-      callers that cannot rely on tm_gmtoff (Windows has none; KNOWN-ISSUES
-      90, now fixed). asn_time2GT_gmtoff(), asn_time2GT_frac_gmtoff() and
-      asn_time2UT_gmtoff() take a struct tm as local time at gmtoff seconds
-      east of GMT (a whole number of minutes, |gmtoff| < 86400, else EINVAL)
-      and write it with that +hhmm/-hhmm offset. asn_GT2time_gmtoff(),
-      asn_GT2time_frac_gmtoff() and asn_UT2time_gmtoff() also return in
-      *opt_gmtoff the offset of the struct tm they fill: 0 with as_gmt, else
-      the offset of the process time zone at that instant (the offset written
-      in the value is not kept). Converting back with asn_time2GT_gmtoff()
-      reproduces the instant exactly. The existing functions are unchanged,
-      except that asn_time2GT(..., force_gmt = 0) now writes "-0030" for an
-      offset of minus 30 minutes (it wrote "+0030"). On Windows, with
-      as_gmt = 0, dates before 1970 or after 3000 still use the zone's
-      standard offset without DST rules.
+      elements than the upper bound. The PER and APER decoders now refuse a
+      count above the bound with ASN_DDR_LENGTH, and the constraint check fails
+      a count outside the SIZE unless the SIZE is extensible. Input that used
+      to decode is now rejected at decode, in C and in Go. A type generated
+      with -no-gen-PER carries no size and is not checked. OCTET STRING, BIT
+      STRING and character strings above their SIZE bound still decode and are
+      reported by the constraint check (KNOWN-ISSUES row 91).
+    * Added: an explicit-offset time API for callers that cannot rely on
+      tm_gmtoff (Windows has none): asn_time2GT_gmtoff(),
+      asn_time2GT_frac_gmtoff(), asn_time2UT_gmtoff(), asn_GT2time_gmtoff(),
+      asn_GT2time_frac_gmtoff() and asn_UT2time_gmtoff() take or return the
+      struct tm offset east of GMT explicitly (a whole number of minutes,
+      |gmtoff| < 86400, else EINVAL; *opt_gmtoff on the reading side). The
+      existing functions are unchanged, except that asn_time2GT(..., force_gmt
+      = 0) now writes "-0030" for minus 30 minutes (it wrote "+0030"). On
+      Windows, with as_gmt = 0, dates before 1970 or after 3000 still use the
+      zone's standard offset without DST rules (KNOWN-ISSUES row 90).
     * Added: the Go API says why a PER/APER decode failed. rt.Error has new
       fields Reason (rt.Reason with String(): ReasonTruncated, ReasonIntRange,
       ReasonLength, ReasonChoiceIndex, ReasonEnumIndex, ReasonExtension,
       ReasonUnsupported, ReasonAlloc, ReasonStack, ReasonOther), CType and
-      BitOffset (-1 when unknown), taken from asn_codec_ctx_t.diag in the same
-      cgo call, and the decode error message appends the reason and place
-      ("...: value out of range (type AlNumA, bit 4)"). New sentinels
+      BitOffset (-1 when unknown), and the error message appends the reason and
+      place ("...: value out of range (type AlNumA, bit 4)"). New sentinels
       rt.ErrOutOfRange (ReasonIntRange, ReasonLength) and rt.ErrTruncated;
       every such failure still matches rt.ErrDecode, and rt.ErrConstraint is
-      still only the post-decode check. DecodeJER and the other errors are
-      unchanged. A SEQUENCE OF / SET OF above its
-      SIZE upper bound is refused at decode with ReasonLength; a string
-      above its SIZE bound still decodes, and the check after the decode
-      reports it as ErrConstraint (KNOWN-ISSUES 91). The rt module gets these
-      with its next release.
-    * Added: an optional, opt-in diagnostics pointer at the end of
-      asn_codec_ctx_t, `struct asn_dec_diag_s *diag`. When a caller sets it to
-      an asn_dec_diag_t, the UPER and APER decoders record why a decode
-      failed: a reason (asn_dec_diag_reason_e: ASN_DDR_TRUNCATED,
-      ASN_DDR_INT_RANGE, ASN_DDR_LENGTH, ASN_DDR_CHOICE_INDEX,
-      ASN_DDR_ENUM_INDEX, ASN_DDR_EXTENSION, ASN_DDR_UNSUPPORTED,
-      ASN_DDR_ALLOC, ASN_DDR_STACK, ASN_DDR_OTHER), the name of the failing
-      type and the bit offset. The innermost failure is kept. The return
-      values of the decoders are unchanged, with or without diag. A ctx that
-      is zeroed or initialized with {0} leaves it NULL, so existing source
-      compiles and behaves as before. The structure grows by one pointer: a
-      caller-allocated asn_codec_ctx_t compiled against an older header must
-      be recompiled together with the new skeletons, as asn1c users do with
-      every generated update. check-PER-diag covers it.
-    * Fixed: a SEQUENCE, SET or CHOICE member that references a type defined
-      as a float-narrowed REAL (`RsFl ::= REAL (WITH COMPONENTS { ... })`,
-      `f RsFl`) made the C generator emit a second descriptor of its own for
-      the member, with its constraint function and tables, that nothing
-      used (-Wunused-variable: `asn_DEF_f_3 defined but not used`). The
-      member uses the referenced type's descriptor, as before; the dead
-      copy is no longer written, for plain C and -Fgo (KNOWN-ISSUES 89).
+      still only the post-decode check. DecodeJER is unchanged. The rt module
+      has these from v0.5.0.
+    * Added: an opt-in diagnostics pointer at the end of asn_codec_ctx_t,
+      `struct asn_dec_diag_s *diag`. When set to an asn_dec_diag_t, the UPER
+      and APER decoders record why a decode failed (asn_dec_diag_reason_e:
+      ASN_DDR_TRUNCATED, ASN_DDR_INT_RANGE, ASN_DDR_LENGTH,
+      ASN_DDR_CHOICE_INDEX, ASN_DDR_ENUM_INDEX, ASN_DDR_EXTENSION,
+      ASN_DDR_UNSUPPORTED, ASN_DDR_ALLOC, ASN_DDR_STACK, ASN_DDR_OTHER), the
+      failing type and the bit offset. Return values are unchanged, and a ctx
+      zeroed or initialized with {0} leaves it NULL. The structure grows by one
+      pointer: recompile a caller-allocated asn_codec_ctx_t with the new
+      skeletons. Test: check-PER-diag.
+    * Fixed: a SEQUENCE, SET or CHOICE member that references a float-narrowed
+      REAL type (`RsFl ::= REAL (WITH COMPONENTS { ... })`, `f RsFl`) made the
+      C generator emit an unused second descriptor for the member
+      (-Wunused-variable: `asn_DEF_f_3 defined but not used`); it is no longer
+      written, for plain C and -Fgo (KNOWN-ISSUES row 89).
     * Fixed: on Windows asn_time2GT() and asn_time2UT() took the struct tm as
       being in the process time zone, so a GMT struct tm (from gmtime_r() or
-      asn_GT2time() with as_gmt set) was shifted by the zone offset, as there
-      is no tm_gmtoff. The struct tm is now taken as GMT, as a glibc struct tm
-      from gmtime_r() or memset() is; every GMT/UTC conversion gives the Linux
-      result for any date. A local-time struct tm is not converted on Windows
-      (KNOWN-ISSUES 90). check-GeneralizedTime covers GMT struct tm round
-      trips across 1970, 2038, 3000 and year 9999 (KNOWN-ISSUES 87).
+      asn_GT2time() with as_gmt set) was shifted by the zone offset. It is now
+      taken as GMT, as on Linux, for any date. A local-time struct tm is not
+      converted on Windows (KNOWN-ISSUES rows 87 and 90). Test:
+      check-GeneralizedTime (GMT round trips across 1970, 2038, 3000 and 9999).
+    * Tests: a new wire-golden suite (tests/tests-wire-golden, run by make
+      check) checks that the C runtime writes the same APER, UPER, DER, OER,
+      XER and JER bytes on every platform and compiler for 234 hand-written
+      values in 11 specs, each output decoded again to the same value. It
+      covers 64-bit INTEGER, PER INTEGER ranges, ENUMERATED, REAL, time types,
+      06-strings (PER fragmentation at 16383 to 16385 characters), 07-bits-oid,
+      08-seq-choice, 09-set-default, 10-open-ios (an information object set
+      with an INTEGER key, open type containers) and a wide CHOICE. The goldens
+      were reviewed by hand against X.690, X.691, X.693, X.696 and X.697. See
+      tests/tests-wire-golden/README.md.
 
 0.9.29-go.27:
-    * Go backend: the Decode error text now says what the C return code
-      means: "decode RC=1: the input ended before the value was complete",
-      "decode RC=2: invalid encoding or a value outside its constraints (or
-      the C stack budget ASN1CGO_C_STACK_MAX was exceeded)". The "<codec>
-      decode RC=<n>" prefix is kept; the error kind (rt.ErrDecode) is
-      unchanged.
-    * Fixed: the constraint check generated for a constrained BOOLEAN
-      (`B ::= BOOLEAN (TRUE)`) read the value as a long, 8 bytes, though
-      BOOLEAN_t is an int; it read past a 4-byte value (a heap overflow
-      under the address sanitizer) and garbage in the upper bytes could
-      give the wrong result. It now reads the value as BOOLEAN_t
-      (KNOWN-ISSUES 88).
-    * Go backend: Windows is no longer refused. The `!windows` build
-      constraint is gone from generated and runtime .go files (they carry
-      `//go:build (amd64 || arm64)`), the generated unsupported_windows.go
-      and the runtime's are no longer written or shipped, and the
-      sizeof(long) == 8 assertion of the runtime's types.h is replaced by
-      assertions on size_t and pointer sizes. The Go backend builds with a
-      native Go and cgo with the MSYS2 UCRT64 gcc; the Go test scripts run
-      under MSYS2 bash (the go test -asan pass stays Linux-only). A new
-      Windows Go CI job tests it and passes (KNOWN-ISSUES 75 is fixed).
-      CI jobs are skipped when a change touches only the other backend's
-      tests. Regenerating into an existing -Fgo tree replaces the whole
-      tree, so an old unsupported_windows.go does not survive; regenerate
-      to get the new build line.
-    * asn1c -Fgo: a specification with a type whose C file name differs
-      from another type's, or from a runtime file's, only in case
-      (Utctime ::= UTCTime, or FooBar next to Foobar) is refused before
-      anything is written ("asn1cgo: the C files A.[ch] and B.[ch] differ
-      only in case ...", exit 70), on every platform: on a case-insensitive
-      file system one file overwrote the other. Rename the type. Plain C
-      output (no -Fgo) is unchanged (KNOWN-ISSUES 86).
-    * asn1c: the guard that stopped the compilation of a generated .c file
-      where long is 32 bits (#include <limits.h>, #if LONG_MAX < ... and an
-      #error "... needs a 64-bit long") is no longer written. It is obsolete:
-      INTEGER values and the constants of PER tables, constraint checks,
-      DEFAULT values and ENUMERATED maps are 64-bit (asn_int_t, asn_uint_t),
-      so the generated C does not depend on the width of long. The C text of
-      the types that had the guard loses those lines and nothing else.
-      check-long-guard.sh now generates test 196, compiles it and runs the
-      wide values, which on Windows (LLP64) proves the point; the tests of
-      tests-c-compiler that were expected to fail there now run everywhere.
-      Validated by the Windows C CI jobs (MSYS2 UCRT64 and MINGW64);
-      KNOWN-ISSUES 76 is fixed. The legacy long API stays 32-bit on Windows
-      (ERANGE outside that range). The asn_GT2time()/asn_time2GT() time-zone
-      caveat stays open as KNOWN-ISSUES 87.
-    * Information object classes: an identifier field whose type is held in
-      an INTEGER_t (INTEGER (0..5000000000), with or without -fwide-types)
-      accepts any identifier of the type: asn1c stopped with "Unsupported
-      value <n> range" above 32767. The row values are written as minimal
-      two's complement octets (negative ones too), INTEGER_compare() (and so
-      ENUMERATED) compares values instead of octets and orders negative
-      values correctly, and the generated table values are cast to uint8_t *
-      (-Wpointer-sign). asn1c -Fgo handles such identifiers (INTEGER_t is
-      converted with the INTEGER2imax/imax2INTEGER verbs), accepts the
-      identifier -1 and names the constructor of a negative identifier
-      New<Type>IdNeg<n>; an identifier outside the signed 64-bit range is
-      refused (exit 70). The C text of the table values of an INTEGER_t
-      identifier changes (the cast).
-    * Value checks: the generated asn_check_constraints() of an INTEGER with
-      an extensible value constraint (INTEGER (0..10, ...), also with
-      extension additions) now accepts every value. It tested only the
-      root, so 100, which PER encodes as an extension value, failed the
-      check, and so did the Go Decode and DecodeUPER of such input
-      ("constraint failed"). Constraints that are not extensible produce
-      the same C as before.
+    * Go backend: the Decode error text now says what the C return code means:
+      "decode RC=1: the input ended before the value was complete", "decode
+      RC=2: invalid encoding or a value outside its constraints (or the C stack
+      budget ASN1CGO_C_STACK_MAX was exceeded)". The error kind (rt.ErrDecode)
+      is unchanged.
+    * Fixed: the constraint check generated for a constrained BOOLEAN (`B ::=
+      BOOLEAN (TRUE)`) read 8 bytes of a 4-byte value (a heap overflow under
+      the address sanitizer) and could give the wrong result (KNOWN-ISSUES row
+      88).
+    * Go backend: Windows is no longer refused. The `!windows` build constraint
+      is gone (generated and runtime .go files carry `//go:build (amd64 ||
+      arm64)`) and unsupported_windows.go is no longer written. It builds with
+      a native Go and cgo with the MSYS2 UCRT64 gcc; the Go test scripts run
+      under MSYS2 bash (go test -asan stays Linux-only). A Windows Go CI job
+      passes (KNOWN-ISSUES row 75). Regenerating into an existing -Fgo tree
+      replaces the whole tree, so regenerate to drop an old
+      unsupported_windows.go.
+    * asn1c -Fgo: a specification with two types whose C file names differ only
+      in case (Utctime ::= UTCTime, or FooBar next to Foobar) is refused before
+      anything is written ("asn1cgo: the C files A.[ch] and B.[ch] differ only
+      in case ...", exit 70), on every platform: on a case-insensitive file
+      system one file overwrote the other. Rename the type. Plain C output (no
+      -Fgo) is unchanged (KNOWN-ISSUES row 86).
+    * asn1c: the generated .c file no longer carries the guard that stopped the
+      compilation where long is 32 bits (#error "... needs a 64-bit long");
+      INTEGER values and PER, constraint, DEFAULT and ENUMERATED constants are
+      64-bit (asn_int_t, asn_uint_t), so the generated C does not depend on the
+      width of long. The tests that were expected to fail on Windows (LLP64)
+      now run everywhere; check-long-guard.sh generates test 196 and runs the
+      wide values (KNOWN-ISSUES row 76). The legacy long API stays 32-bit on
+      Windows (ERANGE outside that range). The asn_GT2time()/asn_time2GT()
+      time-zone caveat was open as KNOWN-ISSUES row 87 (fixed in go.28).
+    * Information object classes: an identifier field whose type is held in an
+      INTEGER_t (INTEGER (0..5000000000), with or without -fwide-types) accepts
+      any identifier: asn1c stopped with "Unsupported value <n> range" above
+      32767. INTEGER_compare() (and so ENUMERATED) now compares values instead
+      of octets and orders negative values correctly. asn1c -Fgo handles such
+      identifiers, accepts the identifier -1 and names the constructor of a
+      negative identifier New<Type>IdNeg<n>; an identifier outside the signed
+      64-bit range is refused (exit 70) (KNOWN-ISSUES row 82).
+    * Value checks: the generated asn_check_constraints() of an INTEGER with an
+      extensible value constraint (INTEGER (0..10, ...)) now accepts every
+      value. It tested only the root, so 100, which PER encodes as an extension
+      value, failed the check, and so did the Go Decode and DecodeUPER of such
+      input ("constraint failed"). The check of INTEGER (lb..MAX) with lb above
+      9223372036854775807 now compares by value (it accepted -1 and rejected
+      9223372036854775808).
     * asn1c -Fgo: backup files (.<name>.asn1c-bak.<pid>.<n>) left in -D by a
-      run that was killed are now restored by the next run (rename back the
-      backup with the lowest <n>, delete the others, one notice per file)
-      when their pid is no longer running; it refuses as before if a pid is
-      alive, a name cannot be parsed or a name was backed up by two runs.
-      Files the killed run newly created stay. Not on Windows (refuses).
+      run that was killed are restored by the next run when their pid is no
+      longer running (one notice per file); it refuses as before if a pid is
+      alive, a name cannot be parsed or a name was backed up by two runs. Files
+      the killed run newly created stay. Not on Windows (refuses).
     * PER: asn1c now refuses to generate PER code for an INTEGER range that
-      crosses the signed/unsigned 64-bit boundary: a negative lower bound
-      with an upper bound above 9223372036854775807
-      (INTEGER (-1..9223372036854775808)), and a semi-constrained range
-      with a lower bound above 9223372036854775807
-      (INTEGER (9223372036854775808..MAX)). Both were accepted before and
-      encoded or decoded wrongly. The error is the existing "PER cannot
-      encode the constraint" (exit 70) with the reason. Supported: finite
-      ranges within -2^63..2^63-1 or within 0..2^64-1, and lb..MAX with lb
-      within -2^63..2^63-1. With -no-gen-PER the ranges are accepted.
-    * Value checks: the generated check of INTEGER (lb..MAX) with lb above
-      9223372036854775807 compares by value (asn_INTEGER_cmp_bound());
-      it accepted -1 and rejected 9223372036854775808 before.
+      crosses the signed/unsigned 64-bit boundary: a negative lower bound with
+      an upper bound above 9223372036854775807 (INTEGER
+      (-1..9223372036854775808)), and a semi-constrained range with a lower
+      bound above 9223372036854775807 (INTEGER (9223372036854775808..MAX)).
+      Both were accepted and encoded or decoded wrongly. The error is "PER
+      cannot encode the constraint" (exit 70); -no-gen-PER accepts the ranges.
+      Supported: finite ranges within -2^63..2^63-1 or 0..2^64-1, and lb..MAX
+      with lb within -2^63..2^63-1.
     * C runtime: the BER, XER and JER decoders of a native unsigned INTEGER
-      (INTEGER (0..MAX) and other ranges held in an unsigned native type)
-      and the JER decoder of an unsigned native ENUMERATED now fail on a
-      negative value. BER -1 (02 01 FF) was read as 255, JER and XER -1 as
-      255 and -256 as 65280; the generated Go DecodeJER<T> had the same
-      result. Values 0..2^64-1 are unchanged. The OER and PER decoders, whose
-      values carry no sign, are not changed.
+      (INTEGER (0..MAX)) and the JER decoder of an unsigned native ENUMERATED
+      now fail on a negative value. BER -1 (02 01 FF) was read as 255, JER and
+      XER -1 as 255 and -256 as 65280, also by the generated Go DecodeJER<T>.
+      The OER and PER decoders are unchanged.
     * C output: the most negative 64-bit and 32-bit integer values are now
       written as (-9223372036854775807L - 1) and (-2147483647L - 1) in every
-      generated constant: the PER constraint table, DEFAULT values, value
-      assignments in asn_constant.h, ENUMERATED members, and information
-      object values (the -Fgo glue included). A bare -9223372036854775808
-      is an unsigned constant in C and stopped a build with -Werror
-      (clang -Wimplicitly-unsigned-literal; gcc "integer constant is so large
-      that it is unsigned"). One helper, asn1p_c_literal(), writes them.
-    * UPGRADING: regenerate and recompile with the skeletons of this
-      release; the C runtime and its copy in the Go runtime module
-      changed. Windows is supported for the C and the Go backends (MSYS2
-      UCRT64 or MINGW64 gcc; the Go backend needs a native Go and cgo).
-      Generated C no longer carries the 64-bit long guard, and generated
-      and runtime .go files carry `//go:build (amd64 || arm64)` without
-      `!windows`; regenerate Go trees to drop the old
-      unsupported_windows.go. Go: generated go.mod files now require rt
-      v0.4.15, so regenerate (or bump the pin) and run go mod tidy; the
-      Decode error text now reads "decode RC=1: ..." or "decode RC=2: ...",
-      with the error kind unchanged. Behaviour changes: asn1c refuses PER
-      code for an INTEGER range that crosses the signed/unsigned 64-bit
-      boundary (exit 70; -no-gen-PER accepts it); the BER, XER and JER
-      decoders of a native unsigned INTEGER or ENUMERATED fail on a
-      negative value (they used to wrap it into a large positive one); the
-      generated check of an extensible INTEGER accepts values outside the
-      root; -Fgo refuses type names that differ only in case (exit 70);
-      the generated check of a constrained BOOLEAN is corrected.
+      generated constant (including the -Fgo glue): a bare -9223372036854775808
+      is an unsigned constant in C and stopped a build with -Werror.
+    * UPGRADING: regenerate and recompile with the skeletons of this release
+      (the C runtime and its Go copy changed). Go: generated go.mod files
+      require rt v0.4.15; regenerate (or bump the pin) and run go mod tidy. The
+      behaviour changes above (PER refusal of a range across the 64-bit
+      boundary, negative values refused by the unsigned decoders, the
+      extensible INTEGER check, the case-only name refusal, the BOOLEAN check)
+      apply to existing specifications.
 
 0.9.29-go.26:
     * C runtime: native INTEGER and ENUMERATED values are now held in

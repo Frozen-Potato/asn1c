@@ -3,8 +3,8 @@
 `asn1c -Fgo=<dir>` generates Go types and APER and UPER `Encode` / `Decode`
 functions for your ASN.1 specification. The Go code calls the C codec that the
 same `asn1c` run writes, through cgo, so the output always matches the C
-backend's view of the specification. Requirements: Linux or Windows on amd64 or arm64, Go 1.21 or
-newer, cgo enabled and a C compiler. Known bugs and open limitations are in
+backend's view of the specification. Requirements: Linux or Windows on amd64
+or arm64, Go 1.21 or newer, cgo enabled and a C compiler. Known bugs and open limitations are in
 [KNOWN-ISSUES.md](KNOWN-ISSUES.md). The generated code's error model is
 described in the runtime module's README (`rt/go/README.md`).
 
@@ -25,7 +25,7 @@ asn1c -S <fork>/skeletons -fincludes-quoted -fcompound-names \
 ```
 
 Run it as a binary named `asn1c` (or through `exec -a asn1c`): asn1c stamps its
-command line into every generated file, and a stable argv keeps the output
+command line into every generated file, so a stable argv keeps the output
 reproducible.
 
 `-gen-JER` may be added: every PDU type then also gets `EncodeJER` /
@@ -38,8 +38,8 @@ renames another (`B ::= A`, `B ::= [APPLICATION 5] A`, `Inst ::= T{INTEGER}`)
 is a PDU of its own like in C: `DecodeB` and `(*B).Encode` use B's own C
 descriptor (its tag, its XER name).
 
-`-no-gen-OER` is the supported configuration. Trees generated with OER on also
-build and work; the generated Go API has no OER functions.
+`-no-gen-OER` is the supported configuration; trees generated with OER on also
+build, but the generated Go API has no OER functions.
 
 **Module path.** The Go module path is
 `<ASN1CGO_GO_MODULE_PREFIX>/<basename of the -Fgo dir>`, or just the basename
@@ -49,16 +49,13 @@ basename must not be a top-level Go standard-library path element (`go`, `net`,
 `os`, `math`, ...) or `std`, `cmd`, `all`: a module named `go` would import its
 packages from inside the standard library. asn1c refuses it with exit 70.
 
-**go.mod and go.work.** The generated `go.mod` requires the runtime module at
-the generator's version (see Runtime module). Run `go mod tidy` once in the
-generated directory to fetch it and write `go.sum`; with
-`ASN1CGO_RT_LOCAL=<dir>` the `go.mod` instead gets a `replace` to a local
-runtime checkout and no fetch is needed. When `-Fgo` has a parent directory
-(`out/go`), the generator also adds the module to `out/go.work` (created if
-absent). Generators running in parallel into sibling directories are
-serialised by a lock file `<parent>/.go.work.lock`. `go.work` is updated
-right after `<dir>` is swapped in, not in the same step: if a run is killed
-in between, `go.work` may lack the new `use` entry until the next run.
+**go.mod and go.work.** The generated `go.mod` requires the runtime module;
+run `go mod tidy` once after generation (see Runtime module). When `-Fgo`
+has a parent directory (`out/go`), the generator also adds the module to
+`out/go.work` (created if absent). Generators running in parallel into
+sibling directories are serialised by a lock file `<parent>/.go.work.lock`.
+`go.work` is updated right after `<dir>` is swapped in: if a run is killed
+in between, it may lack the new `use` entry until the next run.
 
 **Output layout.** `-Fgo=<dir>` writes `go.mod`, one Go package per ASN.1
 module (`<module>_dir`, lowercased, `-` replaced by `_`) with the `Encode` /
@@ -73,13 +70,11 @@ next to `<dir>` and swapped in only when generation succeeded. On failure
 `<dir>` is replaced as a whole, so files that are no longer produced disappear
 and **anything you keep in `<dir>` is deleted**: put hand-written code in a
 separate module that imports the generated one. The new `<dir>` keeps the
-permissions of the one it replaces, but not its owner and group: like every
-file asn1c writes (including the C files it rewrites in `-D`), it belongs to
-the user who runs asn1c. Run asn1c as the user who should own the output, or
-`chown` it afterwards. On Linux the swap is a single atomic
-exchange, so `<dir>` exists at every moment; elsewhere it is two renames. A
-hidden `.<basename>.asn1cgo-tmp-*` or `.<basename>.asn1cgo-old-*` directory
-left by a killed run is safe to delete.
+permissions of the one it replaces but belongs to the user who runs asn1c, like
+every file asn1c writes: run asn1c as the user who should own the output, or
+`chown` it afterwards. On Linux the swap is one atomic exchange; elsewhere it is
+two renames. A hidden `.<basename>.asn1cgo-tmp-*` or `.<basename>.asn1cgo-old-*`
+directory left by a killed run is safe to delete.
 
 **The C output follows the same rule.** With `-Fgo`, a run that fails leaves
 `-D` as it was, whether the C pass or the Go pass failed: every file the run
@@ -89,33 +84,28 @@ pass (unsupported constructs, unsupported DEFAULT forms, an invalid module
 prefix or basename, a standard-library basename, a `<dir>` that cannot be
 staged) are detected before any C is written (`no C output was written`).
 Unlike `<dir>`, `-D` is not replaced as a whole: files the run does not
-produce are kept, and files whose contents did not change are not rewritten.
+produce are kept, and unchanged files are not rewritten.
 While a run is in progress, each file it replaces is kept as a hidden
-`.<name>.asn1c-bak.<pid>.<n>` file next to it. These are removed when the run
-ends, so if some are left behind, a run was killed. The next `-Fgo` run
-restores them itself: when every such backup belongs to a process that is no
-longer running, each `<name>` is renamed back from its backup with the lowest
-`<n>` (the content from before that run), the other backups are deleted, and
-asn1c prints one notice per restored file to stderr and goes on. Files the
-killed run newly created had no earlier version and stay in place (a new run
-overwrites them if it writes them). If a backup belongs to a running process,
-its name cannot be parsed, or one name was backed up by two different runs,
-or on Windows, asn1c refuses to write to that `-D` (`backup files of a run
-that was killed`): rename each backup back to `<name>` to undo that run, or
-delete them.
+`.<name>.asn1c-bak.<pid>.<n>` file next to it; they are removed when the run
+ends, so leftovers mean a run was killed. The next `-Fgo` run restores them
+itself when every backup belongs to a process that is no longer running: each
+`<name>` is renamed back from its backup with the lowest `<n>`, the other
+backups are deleted, and asn1c prints one notice per restored file. Files the
+killed run newly created stay. If a backup belongs to a running process, its
+name cannot be parsed, one name was backed up by two runs, or on Windows,
+asn1c refuses to write to that `-D` (`backup files of a run that was killed`):
+rename each backup back to `<name>` to undo that run, or delete them.
 
 **One run per C output directory.** With `-Fgo`, asn1c holds an exclusive
-lock on the `-D` directory itself (no lock file is created) from before the
-C pass until it exits, so runs that write the same `-D` at the same time
-take turns (asn1c prints `waiting for another asn1c run`) and each leaves a
-consistent C and Go generation. On Windows, where a directory cannot be
-locked, the lock is on the empty hidden file `.asn1c-outdir.lock` in `-D`;
-the file stays there and can be ignored (or listed in `.gitignore`). A `-D`
-that is `<dir>` or inside it is refused before the C pass: `<dir>` is
-replaced as a whole, so the C output would be lost. `<dir>` inside `-D`
-(for example `-D . -Fgo=go`) is fine. Paths are compared after resolving
-symbolic links. The lock is advisory (`flock`, `LockFileEx` on Windows) and
-may not work on some network file systems.
+lock on the `-D` directory itself from before the C pass until it exits, so
+runs that write the same `-D` at the same time take turns (asn1c prints
+`waiting for another asn1c run`). On Windows, where a directory cannot be
+locked, the lock is on the empty hidden file `.asn1c-outdir.lock` in `-D`,
+which can be ignored (or listed in `.gitignore`). A `-D` that is `<dir>` or
+inside it is refused before the C pass, because `<dir>` is replaced as a
+whole; `<dir>` inside `-D` (for example `-D . -Fgo=go`) is fine. Paths are
+compared after resolving symbolic links. The lock is advisory (`flock`,
+`LockFileEx` on Windows) and may not work on some network file systems.
 
 Without `-Fgo`, asn1c writes `-D` as upstream asn1c does.
 
@@ -220,8 +210,7 @@ func main() {
 func ptrTo[T any](v T) *T { return &v }
 ```
 
-Values are ordinary Go struct trees: slices and pointers, no handles, nothing to
-free.
+Values are ordinary Go struct trees: slices and pointers, nothing to free.
 
 **Errors.** Failures are `*rt.Error` values that match the sentinels with
 `errors.Is` (see `rt/go/README.md`).
@@ -263,15 +252,15 @@ appends the reason, for example
 | `ReasonStack` | the C stack budget was exceeded | |
 | `ReasonOther` | any other failure | |
 
-`ErrConstraint` is not matched by a decoder failure: it is only the check of the
+`ErrConstraint` is never a decoder failure: it is only the check of the
 decoded value, after a successful decode. A count of elements above the
 SIZE upper bound of a `SEQUENCE OF` / `SET OF` is refused while decoding, with
 `ReasonLength` (`ErrDecode` and `ErrOutOfRange`); so is a `SEQUENCE OF` / `SET OF`
 of more than 200 elements that take no bits (such as NULL) in `DecodeUPER`. An
 OCTET STRING, BIT STRING or character string above its SIZE bound still
 decodes, and the check after the decode returns `ErrConstraint` (not
-`ErrDecode`). A
-failure in a nested type is reported for the innermost one (the first to fail).
+`ErrDecode`). A failure in a nested type is reported for the innermost one
+(the first to fail).
 
 **IE constructors.** For a spec whose IE lists are governed by an Information
 Object Class and object set (3GPP style), the package also emits one
@@ -290,16 +279,15 @@ SEQUENCE with an open-type member is a PDU like any other SEQUENCE (`Encode`,
 **Types written in objects.** An object may write a type directly instead of
 naming one (`{ ID 2 TYPE BOOLEAN }`, `TYPE INTEGER (0..7)`,
 `TYPE SEQUENCE { a INTEGER }`). The value union field is named after the C
-union member, which asn1c derives from the type's text. A built-in type, with
-or without constraints, has its Go type: `BOOLEAN *bool`, `INTEGER07 *int64`
-for `INTEGER (0..7)`, `OCTETSTRING *[]byte`, `BITSTRING *BitString`. A
-constructed or ENUMERATED type gets a named Go type `<Record>Value<Field>`, like
-an inline CHOICE alternative: `SEQUENCEAINTEGER *IEValueSEQUENCEAINTEGER` for
-`TYPE SEQUENCE { a INTEGER }`. The same type written in two objects is one
-field. These names get long; a named type (`T ::= SEQUENCE {...}`, `TYPE T`)
-keeps them short. `TYPE NULL` has no field, only its `Present` constant
-(`IEValuePrNULL`), and its constructor takes no value (`NewIEId2()`); the C
-union member is `NULL_`, as `NULL` is a C macro.
+union member, which asn1c derives from the type's text. A built-in type has
+its Go type: `BOOLEAN *bool`, `INTEGER07 *int64` for `INTEGER (0..7)`,
+`OCTETSTRING *[]byte`, `BITSTRING *BitString`. A constructed or ENUMERATED type
+gets a named Go type `<Record>Value<Field>`, like an inline CHOICE alternative:
+`SEQUENCEAINTEGER *IEValueSEQUENCEAINTEGER` for `TYPE SEQUENCE { a INTEGER }`.
+The same type written in two objects is one field. A named type
+(`T ::= SEQUENCE {...}`, `TYPE T`) keeps these names short. `TYPE NULL` has no
+field, only its `Present` constant (`IEValuePrNULL`), and its constructor takes
+no value (`NewIEId2()`); the C union member is `NULL_`, as `NULL` is a C macro.
 
 **Ids the object set does not know (`-fopen-type-unknown`).** An extensible
 object set (`{ ..., ... }`) may carry ids that a newer version of the module
@@ -325,10 +313,10 @@ have with another alternative, returns `ErrIOCMismatch` / `ErrIOCUnknown`. An
 empty set (`{ ... }`) has only the `Unknown` alternative; a closed set has none
 and still refuses ids it does not list. When an alternative of the set is a
 type named `Unknown`, this one is `UnknownRaw` (`<Record>ValuePrUnknownRaw`);
-when one is named `UnknownRaw` too, `UnknownRaw2`, and so on.
-Without the option the generated code does not change. The C code gets the same
-alternative (`<T>_PR_unknown`, `OPEN_TYPE_raw_t unknown`, skeletons/
-OPEN_TYPE_raw.h); XER cannot encode it.
+when one is named `UnknownRaw` too, `UnknownRaw2`, and so on. Without the
+option the generated code does not change. The C code gets the same
+alternative (`<T>_PR_unknown`, `OPEN_TYPE_raw_t unknown`,
+skeletons/OPEN_TYPE_raw.h); XER cannot encode it.
 
 **Recursion depth.** Encode and decode charge a budget of 64 depth units per
 call (one per entry into a recursive type), so a recursive ASN.1 level nested
@@ -419,13 +407,16 @@ significant bit of `Bytes[0]`; false past the end) and `SetBit(i int, v bool)`
 between; clearing one there changes nothing; a negative `i` panics).
 
 **Named bits.** The constants are `int` bit positions in declaration order, e.g.
-`CapsA int = 0`: `caps.SetBit(CapsA, true)`, `caps.Bit(CapsA)`. The
-trailing 0 bits of a named-bit value are not significant (X.680 22.7):
+`CapsA int = 0`: `caps.SetBit(CapsA, true)`, `caps.Bit(CapsA)`. The trailing 0 bits of a named-bit value are not significant (X.680 22.7):
 `Encode` leaves them out and adds 0 bits up to the lower bound of a SIZE
 constraint (X.691 16.2, 16.3), so `Decode` may return fewer bits than were
 encoded (`'1000'B` of `BIT STRING { a(0) } (SIZE(1..8))` comes back as `'1'B`).
-A BIT STRING without named bits is sent with all its bits. In an enumerator or named-bit list, two names that differ only by a hyphen before a digit (`d1`, `d-1`) become `D1` and `D_1`: the clashing name keeps its `_` before the digit. The same holds for SEQUENCE fields, CHOICE alternatives, type names and typed value names (`a1`, `a-1` become `A1` and `A_1`; the inline type, the `<Choice>Pr<Alt>` constant and the DEFAULT constant follow). A DEFAULT of
-a named-bit BIT STRING is accepted: see "DEFAULT members".
+A BIT STRING without named bits is sent with all its bits. In an enumerator or named-bit list, two names that differ only by a hyphen
+before a digit (`d1`, `d-1`) become `D1` and `D_1`: the clashing name keeps its
+`_` before the digit. The same holds for SEQUENCE fields, CHOICE alternatives,
+type names and typed value names (`a1`, `a-1` become `A1` and `A_1`; the inline
+type, the `<Choice>Pr<Alt>` constant and the DEFAULT constant follow). A
+DEFAULT of a named-bit BIT STRING is accepted: see "DEFAULT members".
 
 **DEFAULT members.** Supported forms:
 
@@ -447,25 +438,23 @@ a named-bit BIT STRING is accepted: see "DEFAULT members".
   `name(number)` arcs (`{ iso(1) org(3) 6 }`); the exported default is a
   `[]uint64`. Value references are accepted (X.680 ObjIdComponents): the
   whole DEFAULT as a reference to an OBJECT IDENTIFIER value (`DEFAULT id-base`),
-  a name inside the braces that is a value of OBJECT IDENTIFIER type (first
-  component only), of RELATIVE-OID type or of INTEGER type (`{ id-base 5 }`,
-  `{ id-base rel-x }`, `{ id-base n(arc-n) }`), also a value imported from
-  another module; the exported default holds the resolved arcs. A name the
-  generator cannot resolve (unknown, another type, a cycle) stops generation.
-  A bare name that is not a value is read only as the first arc of an OBJECT
-  IDENTIFIER (`iso`, `itu-t`, `ccitt`, `joint-iso-itu-t`, `joint-iso-ccitt`).
-  The same rules as for
+  or a name inside the braces that is a value of OBJECT IDENTIFIER type (first
+  component only), RELATIVE-OID type or INTEGER type (`{ id-base 5 }`,
+  `{ id-base rel-x }`, `{ id-base n(arc-n) }`), also imported from another
+  module; the exported default holds the resolved arcs. A name the generator
+  cannot resolve (unknown, another type, a cycle) stops generation. A bare name
+  that is not a value is read only as the first arc of an OBJECT IDENTIFIER
+  (`iso`, `itu-t`, `ccitt`, `joint-iso-itu-t`, `joint-iso-ccitt`). The rules of
   a value on the wire hold: an OBJECT IDENTIFIER has two or more arcs, a first
   arc of 0 to 2, and a second arc below 40 under root 0 or 1;
 - NULL with `NULL` (the member is `struct{}`; a present NULL always equals the
   DEFAULT, so it is never encoded);
 - REAL with a decimal number (`1.5`, `-2.25`, `1e3`), an integer (`0`), or
   `PLUS-INFINITY`, `MINUS-INFINITY`, `NOT-A-NUMBER` (a `float64`, or a `float32`
-  for a float-narrowed REAL, the value being the float C stores). The value is
-  compared exactly: NaN equals NaN, and `-0.0` is not the DEFAULT `0` (they are
-  two REAL values with different encodings). Go has no constant for an
-  infinity, NaN or minus zero, so for those the exported declaration is a
-  `var` computed at start-up;
+  for a float-narrowed REAL). The value is compared exactly: NaN equals NaN,
+  and `-0.0` is not the DEFAULT `0` (different encodings). Go has no constant
+  for an infinity, NaN or minus zero, so for those the exported declaration is
+  a `var` computed at start-up;
 - SEQUENCE, SET, SEQUENCE OF and SET OF with a braces value (`a Pt DEFAULT
   { x 1, y 2 }`, `DEFAULT { }`, `DEFAULT { 1, 2 }`, nested values, members
   that have a DEFAULT of their own left out), with a whole value reference
@@ -481,14 +470,12 @@ a named-bit BIT STRING is accepted: see "DEFAULT members".
   ```
 
   The func builds the value with the C codec's own default callback and
-  panics if that fails (a generator bug; the message names the owner, member
-  and type). It is emitted into the `glue.go` of the package that owns the
-  member, also a package without a PDU (shared types in one module, the
-  messages in another), and for a member of an inline SEQUENCE / SET
-  alternative of a CHOICE (`ChSQDefault()` for `Ch ::= CHOICE { s SEQUENCE
-  { q Pt DEFAULT { x 2 } } }`). A member whose owner is a DEFAULT inline
-  SEQUENCE, a recursion break or a type with parameters has the plain-value
-  field but no func (KNOWN-ISSUES #40).
+  panics if that fails (a generator bug). It is emitted into the `glue.go` of
+  the package that owns the member (also a package without a PDU) and for a
+  member of an inline SEQUENCE / SET alternative of a CHOICE (`ChSQDefault()`
+  for `Ch ::= CHOICE { s SEQUENCE { q Pt DEFAULT { x 2 } } }`). A member whose
+  owner is a DEFAULT inline SEQUENCE, a recursion break or a type with
+  parameters has the plain-value field but no func (KNOWN-ISSUES row 40).
 
 Every other form is refused at generation with exit 70, because the C
 generator would silently treat the member as OPTIONAL: REAL as `{ mantissa M,
@@ -557,20 +544,19 @@ buffer that is not valid Unicode makes `Decode` return `rt.ErrDecode`. SIZE,
 FROM, NumericString and time-syntax checks are the C runtime's and surface from
 `Encode` as errors.
 
-**Wide INTEGER and the C runtime.** Since go.25 the full 64-bit ranges
+**Wide INTEGER and the C runtime.** The full 64-bit ranges
 `INTEGER (0..18446744073709551615)` (Go `uint64`) and
 `INTEGER (-9223372036854775808..9223372036854775807)` (Go `int64`) encode and
-decode every value (KNOWN-ISSUES #1). Since go.26 the C runtime holds native
-INTEGER values in `asn_int_t` / `asn_uint_t` (`int64_t` / `uint64_t`) instead
-of `long`. A range that fits neither `int64` nor `uint64` is refused (see
-below), as is generating PER code for it in C.
+decode every value (KNOWN-ISSUES row 1). The C runtime holds native INTEGER
+values in `asn_int_t` / `asn_uint_t` (`int64_t` / `uint64_t`), not `long`. A
+range that fits neither `int64` nor `uint64` is refused (see below), as is
+generating PER code for it in C.
 
 ## Not supported
 
 ANY, EXTERNAL, EMBEDDED PDV, CHARACTER STRING, an open-type (information
-object class `&Value`) member of a SET (KNOWN-ISSUES #25), the DEFAULT forms
-listed above, and an
-INTEGER range that fits neither `int64` nor `uint64` are
+object class `&Value`) member of a SET (KNOWN-ISSUES row 25), the DEFAULT forms
+listed above, and an INTEGER range that fits neither `int64` nor `uint64` are
 refused at generation with an `asn1cgo: ...` message and exit 70. A bare
 `TYPE-IDENTIFIER.&Type` outside an object-set-governed field is not refused but
 generates an empty union; do not use it. For bugs and open limitations see
@@ -579,15 +565,16 @@ generates an empty union; do not use it. For bugs and open limitations see
 ## Runtime module
 
 Generated code imports the runtime module (error model, arena allocator and a
-copy of the asn1c skeleton codec; it always contains the JER codec). Its source is `libasn1compiler_go/rt/go`.
+copy of the asn1c skeleton codec; it always contains the JER codec). Its
+source is `libasn1compiler_go/rt/go`.
 
 - **Module path:** `github.com/Frozen-Potato/asn1c/libasn1compiler_go/rt/go`;
   `ASN1CGO_GO_MODULE_PREFIX` does not change it.
 - **Fetch (default).** The generated `go.mod` has a plain `require` at the
-  generator's version (`v0.4.15`). Run `go mod tidy` once after generation
-  (network or `GOPROXY` needed) to write `go.sum`; until then `go build` stops
-  with `missing go.sum entry`. Commit `go.sum`. Regenerating rewrites `go.mod`
-  but not `go.sum`.
+  generator's version (`v0.4.15`). Run `go mod tidy` once in the generated
+  directory after generation (network or `GOPROXY` needed) to fetch it and
+  write `go.sum`; until then `go build` stops with `missing go.sum entry`.
+  Commit `go.sum`. Regenerating rewrites `go.mod` but not `go.sum`.
 - **Local.** `ASN1CGO_RT_LOCAL=<dir>` points at a runtime checkout (its `go.mod`
   must declare the module path above, else exit 70). The generator adds a
   `replace` to `go.mod` and lists `<dir>` in `go.work`; no `go.sum` entry is
@@ -595,17 +582,12 @@ copy of the asn1c skeleton codec; it always contains the JER codec). Its source 
 - **Release.** The runtime is versioned in lockstep with the generator: bump
   `ASN1CGO_RT_VERSION` in `go_entry.c` (and the version text in
   `rt/go/README.md`), commit, tag that commit
-  `libasn1compiler_go/rt/go/vX.Y.Z` and push the tag. A generated tree is only
-  fetchable once the tag exists. After changing `skeletons/`, refresh the
-  runtime's copies with `libasn1compiler_go/rt/sync-skeletons.sh`.
+  `libasn1compiler_go/rt/go/vX.Y.Z` and push the tag; a generated tree is only
+  fetchable once the tag exists. After changing `skeletons/`, run
+  `libasn1compiler_go/rt/sync-skeletons.sh`.
 - **Installed asn1c.** `make install` puts the runtime C files the generator
   copies into every tree in `<pkgdatadir>/go-rt`; with the default `-S`
   directory no `ASN1CGO_RT_SRC` is needed.
-
-Upgrading from runtime v0.2.x (`asn1cgo-rt`): regenerate every tree, change
-hand-written imports of `…/asn1cgo-rt/rt` to
-`github.com/Frozen-Potato/asn1c/libasn1compiler_go/rt/go/rt`, run `go mod tidy`
-(or set `ASN1CGO_RT_LOCAL`), and delete the old `asn1cgo-rt` copy.
 
 ## Environment variables
 
@@ -631,10 +613,9 @@ hand-written imports of `…/asn1cgo-rt/rt` to
 - **Windows.** The Go backend builds on Windows (LLP64: C `long` is 32 bits)
   with a native Go toolchain and cgo with the mingw-w64 gcc of MSYS2 (UCRT64).
   Native `INTEGER` values are 64-bit on every platform and the layout probes
-  return `size_t`, so nothing depends on the width of `long`. The build gates
-  that refused GOOS=windows were removed in 0.9.29-go.27; a Windows CI job
-  runs the Go test scripts under MSYS2 and passes (KNOWN-ISSUES 75, fixed). Only
-  the `go test -asan` pass is Linux-only.
+  return `size_t`, so nothing depends on the width of `long`. A Windows CI job
+  runs the Go test scripts under MSYS2; only the `go test -asan` pass is
+  Linux-only.
 - **Depth**: 64 depth units per encode/decode (`ASN1CGO_MAX_DEPTH` in the
   runtime's `rt/err.h`; changing it means regenerating the trees).
 - **C stack guard**: each decode runs with a stack guard of
@@ -650,18 +631,14 @@ All scripts live in `tests/` and exit 77 (skipped) when `go`, cgo or the built
 `asn1c` is missing, or the host is not amd64 or arm64. On Windows they run
 under MSYS2 bash (the Go toolchain is the native Windows one).
 
-- `run-e2e.sh`: generates Go from the e2e specs, builds it with cgo and runs
-  round-trip, per-error-code and allocation-fault tests, with and without
-  `-no-gen-OER`.
+- `run-e2e.sh`: round-trip, per-error-code and allocation-fault tests on the
+  e2e specs, with and without `-no-gen-OER`.
 - `run-feature-matrix.sh`: generates every `feature-matrix/*.asn`, runs `go vet`
   and compares the outcome (OK / REFUSED / KNOWN-BROKEN) with `expected.tsv`.
-- `run-c-invariance.sh`: checks that adding `-Fgo=` leaves the generated C
-  byte-identical (apart from the stamped command line).
-- `run-gowork-race.sh`: parallel generators into sibling `-Fgo` dirs must all
-  end up in the shared `go.work`.
-- `run-rt-fetch.sh`: fetch mode against a `file://` `GOPROXY`: build fails
-  before `go mod tidy`, works after.
-- `run-rt-skeleton-sync.sh`: the runtime's C files equal `skeletons/` and
-  compile warning-free.
-- `run-stdlib-names.sh`: the generator's standard-library name table matches
-  `go list std`.
+- `run-c-invariance.sh`: adding `-Fgo=` leaves the generated C byte-identical
+  (apart from the stamped command line).
+- `run-gowork-race.sh`: parallel generators into sibling `-Fgo` dirs all end up
+  in the shared `go.work`.
+- `run-rt-fetch.sh`: fetch mode against a `file://` `GOPROXY`.
+- `run-rt-skeleton-sync.sh`: the runtime's C files equal `skeletons/`.
+- `run-stdlib-names.sh`: the standard-library name table matches `go list std`.
