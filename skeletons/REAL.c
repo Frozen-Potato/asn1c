@@ -720,7 +720,7 @@ asn_double2REAL(REAL_t *st, double dbl_value) {
 			expval = (int)biased - 1075;
 		}
 		/* m is non-zero here (zero was handled above). */
-		/* Force the mantissa odd: X.690 8.5.7.5, DER 11.3.1 */
+		/* Force the mantissa odd: X.690 11.3.1 */
 		while(!(m & 1)) {
 			m >>= 1;
 			expval++;

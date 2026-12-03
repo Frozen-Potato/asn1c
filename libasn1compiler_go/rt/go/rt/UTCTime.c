@@ -105,8 +105,9 @@ UTCTime_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
  * X.690 11.8: DER UTCTime is "YYMMDDHHMMSSZ", that is, in UTC, with the
  * seconds always present. A time zone offset is folded into the time
  * (without using the process time zone). A value whose UTC year falls out of
- * 1950..2049, the only years a 2-character year field can name, cannot be
- * encoded.
+ * 1950..2049 cannot be encoded: the window (50..99 is 19YY, 00..49 is 20YY)
+ * is the common convention (as in the RFC 5280 certificate profile), not
+ * something X.680 or X.690 define; a 2-character year needs some choice.
  */
 asn_enc_rval_t
 UTCTime_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
