@@ -1,4 +1,14 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: UPER WIRE CHANGE for a standalone GeneralizedTime or UTCTime
+      type (a type reference such as T ::= GeneralizedTime, as a PDU or as a
+      member). It wrote 8 bits per character; X.691 30.5 makes these
+      VisibleString-like types 7 bits per character in UPER (as a direct
+      member always was). UTCTime 240315123456Z is now 0d 64 d1 83 36 2d 58
+      b2 66 d1 ab 6b 40 (was 0d followed by the ASCII bytes); the decoder
+      reads the same, so the old 8-bit bytes no longer decode. APER (8 bits
+      per character) is unchanged. The generated descriptor now carries the
+      same PER constraints as a VisibleString reference. A peer that relied
+      on the old bytes sees a difference.
     * Fixed: DER WIRE CHANGE for UTCTime. The DER encoder wrote the content
       octets as stored, so a value with a time zone offset
       (240315123456-0800) or without seconds (2403151234Z) was not

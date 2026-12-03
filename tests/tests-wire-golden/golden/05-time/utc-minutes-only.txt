@@ -1,8 +1,8 @@
 ## pdu WgUtcTime
 ## aper 12 bytes
 0b323430333135313233345a
-## per 12 bytes
-0b323430333135313233345a
+## per 11 bytes
+0b64d183362d58b266d2d0
 ## der 15 bytes
 170d3234303331353132333430305a
 ## oer 12 bytes

@@ -2535,13 +2535,28 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	return 0;
 }
 
+/*
+ * GeneralizedTime and UTCTime are VisibleString-like (X.680 46.3, 47.3): PER
+ * encodes them as VisibleString (X.691 30.5), 7 bits per character unaligned.
+ * A type reference to them must carry the same per-type constraints that the
+ * built-in descriptors do, otherwise OCTET STRING rules (8 bits) apply.
+ */
+static asn1p_expr_type_e
+expr_get_PER_type(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_type_e etype = expr_get_type(arg, expr);
+
+	if(etype == ASN_BASIC_UTCTime || etype == ASN_BASIC_GeneralizedTime)
+		return ASN_STRING_VisibleString;
+	return etype;
+}
+
 static int
 emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	int save_target = arg->target->target;
 	asn1cnst_range_t *range;
 	asn1p_expr_type_e etype;
 
-	etype = expr_get_type(arg, expr);
+	etype = expr_get_PER_type(arg, expr);
 
 	if((arg->flags & A1C_GEN_PER)
 	&& (expr->combined_constraints
@@ -6034,6 +6049,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
          * constraints of its own (the enumerators, the alternatives).
          */
         asn1p_expr_type_e etype = expr_get_type(arg, expr);
+        asn1p_expr_type_e per_etype = expr_get_PER_type(arg, expr);
 		OUT("{ ");
 		if(arg->flags & A1C_GEN_OER) {
 			if(expr->combined_constraints
@@ -6053,7 +6069,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
             if(expr->combined_constraints
                || etype == ASN_BASIC_ENUMERATED
                || etype == ASN_CONSTR_CHOICE
-               || (etype & ASN_STRING_KM_MASK)) {
+               || (per_etype & ASN_STRING_KM_MASK)) {
                 OUT("&asn_PER_type_%s_constr_%d",
 					expr_id, expr->_type_unique_index);
 			} else {
