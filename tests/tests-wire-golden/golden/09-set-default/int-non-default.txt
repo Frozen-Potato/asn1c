@@ -1,0 +1,19 @@
+## pdu WgSdInt
+## aper 6 bytes
+c001fb02012c
+## per 6 bytes
+c07ec0804b00
+## der 9 bytes
+30078001fb8102012c
+## oer 6 bytes
+c001fb02012c
+## xer
+<WgSdInt>
+    <pos>-5</pos>
+    <neg>300</neg>
+</WgSdInt>
+## jer
+{
+    "pos": -5,
+    "neg": 300
+}\ no newline at end

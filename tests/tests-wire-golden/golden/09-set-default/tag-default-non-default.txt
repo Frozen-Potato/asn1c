@@ -1,0 +1,23 @@
+## pdu WgStDef
+## aper 7 bytes
+e001f9c002ff00
+## per 6 bytes
+e03f380bfc00
+## der 15 bytes
+310d4101f9800103830100c102ff00
+## oer 8 bytes
+e001f9030002ff00
+## xer
+<WgStDef>
+    <a>-7</a>
+    <n>3</n>
+    <b><false/></b>
+    <c>FF 00</c>
+</WgStDef>
+## jer
+{
+    "b": false,
+    "a": -7,
+    "c": "FF00",
+    "n": 3
+}\ no newline at end

@@ -1,0 +1,17 @@
+## pdu WgSdOid
+## aper 4 bytes
+80022a04
+## per 4 bytes
+81150200
+## der 6 bytes
+300480022a04
+## oer 4 bytes
+80022a04
+## xer
+<WgSdOid>
+    <o>1.2.4</o>
+</WgSdOid>
+## jer
+{
+    "o": "1.2.4"
+}\ no newline at end

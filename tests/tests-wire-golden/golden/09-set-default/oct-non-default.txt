@@ -1,0 +1,17 @@
+## pdu WgSdOct
+## aper 3 bytes
+80010a
+## per 3 bytes
+808500
+## der 5 bytes
+300380010a
+## oer 3 bytes
+80010a
+## xer
+<WgSdOct>
+    <o>0A</o>
+</WgSdOct>
+## jer
+{
+    "o": "0A"
+}\ no newline at end

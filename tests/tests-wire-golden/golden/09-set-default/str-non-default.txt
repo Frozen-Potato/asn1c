@@ -1,0 +1,17 @@
+## pdu WgSdStr
+## aper 5 bytes
+8003616264
+## per 4 bytes
+81e1c590
+## der 7 bytes
+30058003616264
+## oer 5 bytes
+8003616264
+## xer
+<WgSdStr>
+    <s>abd</s>
+</WgSdStr>
+## jer
+{
+    "s": "abd"
+}\ no newline at end

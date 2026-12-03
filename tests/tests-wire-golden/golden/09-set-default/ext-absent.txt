@@ -1,0 +1,18 @@
+## pdu WgSdExt
+## aper 2 bytes
+0001
+## per 2 bytes
+0080
+## der 5 bytes
+3003800101
+## oer 2 bytes
+0001
+## xer
+<WgSdExt>
+    <a>1</a>
+    <b>9</b>
+</WgSdExt>
+## jer
+{
+    "a": 1
+}\ no newline at end

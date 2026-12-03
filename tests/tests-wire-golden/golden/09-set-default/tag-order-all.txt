@@ -1,0 +1,29 @@
+## pdu WgStOrder
+## aper 12 bytes
+e402cafe020140486900c880
+## per 9 bytes
+e40b2bf8080591a591
+## der 27 bytes
+31190201090402cafe4202020180024869810100820200c8c001ff
+## oer 13 bytes
+c00902cafe020102486900c8ff
+## xer
+<WgStOrder>
+    <i>9</i>
+    <o>CA FE</o>
+    <x>513</x>
+    <u>Hi</u>
+    <w><false/></w>
+    <y>200</y>
+    <z><true/></z>
+</WgStOrder>
+## jer
+{
+    "z": true,
+    "y": 200,
+    "o": "CAFE",
+    "x": 513,
+    "w": false,
+    "i": 9,
+    "u": "Hi"
+}\ no newline at end

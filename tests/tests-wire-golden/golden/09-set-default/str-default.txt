@@ -1,0 +1,15 @@
+## pdu WgSdStr
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 2 bytes
+3000
+## oer 1 bytes
+00
+## xer
+<WgSdStr>
+    <s>abc</s>
+</WgSdStr>
+## jer
+{}\ no newline at end

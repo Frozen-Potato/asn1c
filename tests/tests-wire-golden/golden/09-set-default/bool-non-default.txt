@@ -1,0 +1,19 @@
+## pdu WgSdBool
+## aper 1 bytes
+d0
+## per 1 bytes
+d0
+## der 8 bytes
+30068001008101ff
+## oer 3 bytes
+c000ff
+## xer
+<WgSdBool>
+    <t><false/></t>
+    <f><true/></f>
+</WgSdBool>
+## jer
+{
+    "t": false,
+    "f": true
+}\ no newline at end

@@ -1,0 +1,15 @@
+## pdu WgSdOct
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 2 bytes
+3000
+## oer 1 bytes
+00
+## xer
+<WgSdOct>
+    <o>0A 0B</o>
+</WgSdOct>
+## jer
+{}\ no newline at end

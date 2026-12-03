@@ -1,0 +1,17 @@
+## pdu WgSdEnum
+## aper 1 bytes
+c0
+## per 1 bytes
+c0
+## der 5 bytes
+3003800102
+## oer 2 bytes
+8002
+## xer
+<WgSdEnum>
+    <e><blue/></e>
+</WgSdEnum>
+## jer
+{
+    "e": "blue"
+}\ no newline at end

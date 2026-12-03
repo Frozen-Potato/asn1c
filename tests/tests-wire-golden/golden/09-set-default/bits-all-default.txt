@@ -1,0 +1,20 @@
+## pdu WgSdBits
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 2 bytes
+3000
+## oer 1 bytes
+00
+## xer
+<WgSdBits>
+    <plain>
+        101
+    </plain>
+    <named>
+        1001
+    </named>
+</WgSdBits>
+## jer
+{}\ no newline at end

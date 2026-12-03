@@ -1,0 +1,17 @@
+## pdu WgSdReal
+## aper 5 bytes
+8003c0fe03
+## per 5 bytes
+81e07f0180
+## der 7 bytes
+30058003c0fe03
+## oer 5 bytes
+8003c0fe03
+## xer
+<WgSdReal>
+    <r>-0.75</r>
+</WgSdReal>
+## jer
+{
+    "r": -0.75
+}\ no newline at end

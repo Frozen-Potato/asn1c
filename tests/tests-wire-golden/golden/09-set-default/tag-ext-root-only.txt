@@ -1,0 +1,19 @@
+## pdu WgStExt
+## aper 3 bytes
+000780
+## per 2 bytes
+03c0
+## der 8 bytes
+31068001078101ff
+## oer 3 bytes
+0007ff
+## xer
+<WgStExt>
+    <a>7</a>
+    <b><true/></b>
+</WgStExt>
+## jer
+{
+    "b": true,
+    "a": 7
+}\ no newline at end

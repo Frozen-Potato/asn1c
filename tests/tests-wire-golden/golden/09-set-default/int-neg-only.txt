@@ -1,0 +1,18 @@
+## pdu WgSdInt
+## aper 4 bytes
+4002fed3
+## per 4 bytes
+40bfb4c0
+## der 6 bytes
+30048102fed3
+## oer 4 bytes
+4002fed3
+## xer
+<WgSdInt>
+    <pos>5</pos>
+    <neg>-301</neg>
+</WgSdInt>
+## jer
+{
+    "neg": -301
+}\ no newline at end

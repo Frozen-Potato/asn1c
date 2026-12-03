@@ -1,0 +1,25 @@
+## pdu WgSoInt
+## aper 13 bytes
+050105017f01ff02008002012c
+## per 13 bytes
+050105017f01ff02008002012c
+## der 19 bytes
+311102010502017f0201ff020200800202012c
+## oer 14 bytes
+01050105017f01ff02008002012c
+## xer
+<WgSoInt>
+    <INTEGER>5</INTEGER>
+    <INTEGER>127</INTEGER>
+    <INTEGER>-1</INTEGER>
+    <INTEGER>128</INTEGER>
+    <INTEGER>300</INTEGER>
+</WgSoInt>
+## jer
+[
+    5,
+    127,
+    -1,
+    128,
+    300
+]\ no newline at end

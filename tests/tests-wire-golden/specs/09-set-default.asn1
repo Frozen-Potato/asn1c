@@ -1,0 +1,90 @@
+-- Wire-golden spec 09: SET members given in a textual order that differs
+-- from the canonical tag order (X.680 8.6, X.690 10.3, X.691 8.6 and 21),
+-- an extensible SET, SET OF given in non-canonical order (X.690 11.6) and
+-- DEFAULT values of several types (X.690 11.5; the canonical encodings omit
+-- a component equal to its default).
+
+WgSetDef DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	WgSdInt ::= SEQUENCE {
+		pos	INTEGER DEFAULT 5,
+		neg	INTEGER DEFAULT -300
+	}
+
+	WgSdBool ::= SEQUENCE {
+		t	BOOLEAN DEFAULT TRUE,
+		f	BOOLEAN DEFAULT FALSE
+	}
+
+	WgSdEnum ::= SEQUENCE {
+		e	ENUMERATED { red, green, blue } DEFAULT green
+	}
+
+	WgSdOct ::= SEQUENCE {
+		o	OCTET STRING DEFAULT '0A0B'H
+	}
+
+	WgSdStr ::= SEQUENCE {
+		s	IA5String DEFAULT "abc"
+	}
+
+	WgSdReal ::= SEQUENCE {
+		r	REAL DEFAULT 1.5
+	}
+
+	WgSdBits ::= SEQUENCE {
+		plain	BIT STRING DEFAULT '101'B,
+		named	BIT STRING { a(0), b(1), c(3) } DEFAULT { a, c }
+	}
+
+	WgSdOid ::= SEQUENCE {
+		o	OBJECT IDENTIFIER DEFAULT { 1 2 3 }
+	}
+
+	-- An extension addition with a DEFAULT.
+	WgSdExt ::= SEQUENCE {
+		a	INTEGER (0..255),
+		...,
+		b	INTEGER DEFAULT 9
+	}
+
+	-- SET OF: the DER encoding sorts the elements, PER and OER keep the order.
+	WgSoInt ::= SET OF INTEGER
+	WgSoOct ::= SET OF OCTET STRING
+	WgSoSized ::= SET (SIZE(1..4)) OF INTEGER (0..255)
+
+END
+
+-- Explicit tags in a non-canonical textual order. The canonical order is
+-- UNIVERSAL, then APPLICATION, then context-specific, then PRIVATE.
+WgSetTag DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+	WgStOrder ::= SET {
+		z	[PRIVATE 0] BOOLEAN,
+		y	[2] INTEGER (0..255),
+		o	OCTET STRING,
+		x	[APPLICATION 2] INTEGER (0..65535),
+		w	[1] BOOLEAN OPTIONAL,
+		i	INTEGER (0..15),
+		u	[0] IA5String (SIZE(1..4)) OPTIONAL
+	}
+
+	WgStDef ::= SET {
+		b	[3] BOOLEAN DEFAULT TRUE,
+		a	[APPLICATION 1] INTEGER DEFAULT 7,
+		c	[PRIVATE 1] OCTET STRING DEFAULT '00'H,
+		n	[0] INTEGER (0..3)
+	}
+
+	-- Extension additions in a SET.
+	WgStExt ::= SET {
+		b	[1] BOOLEAN,
+		a	[0] INTEGER (0..255),
+		...,
+		c	[5] BOOLEAN OPTIONAL,
+		d	[4] INTEGER (0..255) OPTIONAL
+	}
+
+END

@@ -1,0 +1,25 @@
+## pdu WgStOrder
+## aper 7 bytes
+3c010000020100
+## per 6 bytes
+3c0400000804
+## der 17 bytes
+310f02010f040100420102820101c00100
+## oer 8 bytes
+000f010000020100
+## xer
+<WgStOrder>
+    <i>15</i>
+    <o>00</o>
+    <x>2</x>
+    <y>1</y>
+    <z><false/></z>
+</WgStOrder>
+## jer
+{
+    "z": false,
+    "y": 1,
+    "o": "00",
+    "x": 2,
+    "i": 15
+}\ no newline at end

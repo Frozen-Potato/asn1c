@@ -1,0 +1,23 @@
+## pdu WgSoOct
+## aper 9 bytes
+0400010101ff020102
+## per 9 bytes
+0400010101ff020102
+## der 14 bytes
+310c04000401010401ff04020102
+## oer 10 bytes
+010400010101ff020102
+## xer
+<WgSoOct>
+    <OCTET_STRING></OCTET_STRING>
+    <OCTET_STRING>01</OCTET_STRING>
+    <OCTET_STRING>FF</OCTET_STRING>
+    <OCTET_STRING>01 02</OCTET_STRING>
+</WgSoOct>
+## jer
+[
+    "",
+    "01",
+    "FF",
+    "0102"
+]\ no newline at end

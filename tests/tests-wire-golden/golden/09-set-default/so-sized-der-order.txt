@@ -1,0 +1,21 @@
+## pdu WgSoSized
+## aper 4 bytes
+800364c8
+## per 4 bytes
+80d93200
+## der 12 bytes
+310a020103020164020200c8
+## oer 5 bytes
+01030364c8
+## xer
+<WgSoSized>
+    <INTEGER>3</INTEGER>
+    <INTEGER>100</INTEGER>
+    <INTEGER>200</INTEGER>
+</WgSoSized>
+## jer
+[
+    3,
+    100,
+    200
+]\ no newline at end

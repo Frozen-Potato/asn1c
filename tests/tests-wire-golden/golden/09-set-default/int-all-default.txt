@@ -1,0 +1,16 @@
+## pdu WgSdInt
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 2 bytes
+3000
+## oer 1 bytes
+00
+## xer
+<WgSdInt>
+    <pos>5</pos>
+    <neg>-300</neg>
+</WgSdInt>
+## jer
+{}\ no newline at end

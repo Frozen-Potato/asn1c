@@ -1,4 +1,10 @@
 0.9.29-go.28 (unreleased):
+    * Tests: wire-golden spec 09-set-default (SET members in non-canonical
+      textual order with UNIVERSAL, APPLICATION, context-specific and PRIVATE
+      tags, an extensible SET, SET OF in DER order, DEFAULT values of INTEGER,
+      BOOLEAN, ENUMERATED, OCTET STRING, IA5String, REAL, BIT STRING, OBJECT
+      IDENTIFIER, and an extension addition with a DEFAULT, each equal to its
+      default and different from it).
     * Known issues (KNOWN-ISSUES rows 110 and 111, found by the new wire-golden
       spec 08-seq-choice, not fixed): a SEQUENCE whose only content is an
       extension marker (SEQUENCE { ... }) is generated as not extensible, so

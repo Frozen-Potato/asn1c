@@ -1,0 +1,29 @@
+## pdu WgSdBits
+## aper 5 bytes
+c005b00450
+## per 4 bytes
+c16c08a0
+## der 10 bytes
+3008800203b081020450
+## oer 7 bytes
+c00203b0020450
+## xer
+<WgSdBits>
+    <plain>
+        10110
+    </plain>
+    <named>
+        0101
+    </named>
+</WgSdBits>
+## jer
+{
+    "plain": {
+        "value": "B0",
+        "length": 5
+    },
+    "named": {
+        "value": "50",
+        "length": 4
+    }
+}\ no newline at end
