@@ -1,0 +1,58 @@
+-- OK: Everything is fine
+-- A SET member governed by an information object class open type
+-- (value C.&Value ({S}{@id}) inside SET { ... }) gets the same open type
+-- machinery as in a SEQUENCE: the <T>__value_PR union, the object set
+-- table, the type selector and the open type decoders of every codec.
+-- See check-215.-gen-OER.-gen-PER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .215
+
+ModuleSetOpenType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 215 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Crit ::= ENUMERATED { reject, ignore, notify }
+
+	C ::= CLASS {
+		&id	INTEGER (0..65535) UNIQUE,
+		&criticality	Crit,
+		&Value
+	} WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
+
+	S C ::= {
+		{ ID 1 CRITICALITY reject VALUE BOOLEAN } |
+		{ ID 2 CRITICALITY ignore VALUE INTEGER (0..255) } |
+		{ ID 3 CRITICALITY notify VALUE UTF8String (SIZE(0..8)) }
+	}
+
+	-- the open type follows its id in the canonical order of the tags
+	Field-Set ::= SET {
+		id	C.&id ({S}),
+		crit	C.&criticality ({S}{@id}),
+		value	C.&Value ({S}{@id})
+	}
+
+	-- the open type comes first in the canonical order of the tags
+	Field-Rev ::= SET {
+		rvalue	C.&Value ({S}{@rid}),
+		rcrit	C.&criticality ({S}{@rid}),
+		rid	C.&id ({S})
+	}
+
+	-- an open type among other components
+	Field-Mix ::= SET {
+		n	INTEGER (0..15),
+		mid	C.&id ({S}),
+		flag	BOOLEAN,
+		mvalue	C.&Value ({S}{@mid}),
+		note	UTF8String (SIZE(0..8)) OPTIONAL
+	}
+
+	-- a container of SETs
+	Fields ::= SEQUENCE (SIZE(0..8)) OF Field-Set
+
+END

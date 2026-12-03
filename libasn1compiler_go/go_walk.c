@@ -329,22 +329,6 @@ walk_child(struct walk_ctx *ctx, asn1p_expr_t *child,
     asn1p_expr_t *terminal;
 
     if(go_construct_is_open_type(child)) {
-        /* The C generator types an open-type member of a SET as ANY_t (no
-         * <T>_<m>_PR union, no open-type decoder), so there is nothing for the
-         * Go side to mirror. A [[ ]] group inside the SET counts as the SET. */
-        const asn1p_expr_t *par = child->parent_expr;
-        while(par && par->expr_type == ASN_CONSTR_SEQUENCE
-              && par->Identifier == NULL && par->parent_expr)
-            par = par->parent_expr;
-        if(par && par->expr_type == ASN_CONSTR_SET) {
-            fprintf(stderr,
-                    "asn1cgo: open-type member %s%s%s of a SET is out of model "
-                    "in module %s: the C generator does not support it\n",
-                    ctx->toptype ? ctx->toptype : "",
-                    ctx->toptype ? "." : "", path,
-                    ctx->module ? ctx->module : "?");
-            return -1;
-        }
         kind = GO_CONSTR_OPEN_TYPE;
         terminal = child;
         cov_note(kind, ctx->module, ctx->toptype);

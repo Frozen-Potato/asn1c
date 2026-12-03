@@ -1,0 +1,24 @@
+SetOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A SET with an open-type member (value SCLS.&Value ({SObjs}{@id})) is
+-- generated like the SEQUENCE of iocforms.asn. Generated in the same run as
+-- the other e2e specs (tests/run-e2e.sh); see setopen_test.go.
+
+    SCrit ::= ENUMERATED { reject, ignore, notify }
+    SCLS ::= CLASS {
+        &id INTEGER (0..65535) UNIQUE,
+        &criticality SCrit,
+        &Value
+    } WITH SYNTAX { ID &id CRITICALITY &criticality TYPE &Value }
+    SObjs SCLS ::= {
+        { ID 1 CRITICALITY reject TYPE BOOLEAN } |
+        { ID 2 CRITICALITY ignore TYPE INTEGER (0..255) } |
+        { ID 3 CRITICALITY notify TYPE UTF8String (SIZE(0..8)) }
+    }
+    SetIE ::= SET {
+        id          SCLS.&id ({SObjs}),
+        criticality SCLS.&criticality ({SObjs}{@id}),
+        value       SCLS.&Value ({SObjs}{@id})
+    }
+END

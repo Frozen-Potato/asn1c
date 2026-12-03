@@ -554,8 +554,7 @@ generating PER code for it in C.
 
 ## Not supported
 
-ANY, EXTERNAL, EMBEDDED PDV, CHARACTER STRING, an open-type (information
-object class `&Value`) member of a SET (KNOWN-ISSUES row 25), the DEFAULT forms
+ANY, EXTERNAL, EMBEDDED PDV, CHARACTER STRING, the DEFAULT forms
 listed above, and an INTEGER range that fits neither `int64` nor `uint64` are
 refused at generation with an `asn1cgo: ...` message and exit 70. A bare
 `TYPE-IDENTIFIER.&Type` outside an object-set-governed field is not refused but

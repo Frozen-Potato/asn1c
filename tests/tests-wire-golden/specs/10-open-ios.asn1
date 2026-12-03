@@ -45,6 +45,15 @@ BEGIN
 		value		WG-IE.&Value ({WgIes}{@id})
 	}
 
+	-- the same three components in a SET: encoded in the canonical order
+	-- of their tags (X.690 10.3, X.691 clause 21), which is the textual order
+	-- here; BER and XER take them in any order
+	WgIeSet ::= SET {
+		id		WG-IE.&id ({WgIes}),
+		criticality	WG-IE.&criticality ({WgIes}{@id}),
+		value		WG-IE.&Value ({WgIes}{@id})
+	}
+
 	WgIeContainer ::= SEQUENCE (SIZE(0..16)) OF WgIeField
 
 	WgMessage ::= SEQUENCE {

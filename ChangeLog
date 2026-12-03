@@ -1,4 +1,23 @@
 0.9.29-go.29:
+    * Known issues (KNOWN-ISSUES rows 122 to 125, not fixed): an OPTIONAL
+      open-type component is a value in the C structure but a pointer in the
+      member table (DER encoding of a present value crashes); the constraint
+      check does not compare the alternative of an open type with the one its
+      id selects; the Go layer of an open-type SEQUENCE or SET wants the member
+      names id, criticality, value (other names give C that does not compile);
+      a BIT STRING value in an information object set is refused.
+    * Fixed: a SET member governed by an information object class open type
+      (value C.&Value ({S}{@id}) inside SET { ... }) was typed ANY_t and had no
+      open type machinery. It now gets what a SEQUENCE gets: the <T>__value_PR
+      union, the object set table, the type selector, and the open type
+      decoders of BER, DER, XER, JER, OER, UPER and APER (the Go backend mirrors
+      it). The open type is decoded after the other members, so BER, XER and
+      JER take its id after it, and PER and OER take it when the canonical
+      order of the tags puts it first. A SET with an open type is decoded only
+      when all its encoding is in the buffer: ber_decode(), xer_decode() and
+      oer_decode() return RC_WMORE with nothing consumed until then. C code
+      that used the ANY_t member of such a SET must set value.present and the
+      union member instead (KNOWN-ISSUES row 25). Test: check-215.
     * Fixed: an information object class whose fixed-type value field has an
       inline ENUMERATED type (&crit ENUMERATED { reject, ignore }) did not
       compile when an object gave the value by identifier (CRIT reject): asn1c

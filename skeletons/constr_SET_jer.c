@@ -257,6 +257,12 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     const char *key, *val;
     size_t key_size, val_size;
     int ret;
+    struct SET__jer_open {      /* Open type members, decoded last */
+        size_t edx;
+        const char *val;
+        size_t val_size;
+    } *pend = 0;
+    size_t npend = 0, pdx;
 
     (void)constraints;
     ret = jer_value_span(buf_ptr, size, &vs, &ve);
@@ -312,6 +318,22 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                ? ASN_SET_ISPRESENT2((char *)st + specs->pres_offset, edx)
                : mseen[midx])
             goto fail;	/* A duplicate key */
+        if((elm->flags & ATF_OPEN_TYPE) && gdx == (size_t)-1) {
+            /* The member its type depends on may follow it in the
+             * object: decode it when all the members are in. */
+            if(!pend) {
+                pend = (struct SET__jer_open *)CALLOC(td->elements_count,
+                                                      sizeof(pend[0]));
+                if(!pend) goto fail;
+            }
+            pend[npend].edx = edx;
+            pend[npend].val = val;
+            pend[npend].val_size = val_size;
+            npend++;
+            mseen[midx] = 1;
+            ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
+            continue;
+        }
         if((elm->flags & ATF_OPEN_TYPE)
            && !SET__jer_prior_seen(melements, midx, mseen))
             goto fail;	/* The identifier must come first */
@@ -321,6 +343,14 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
     }
     if(ret < 0) goto fail;
+
+    for(pdx = 0; pdx < npend; pdx++) {
+        if(SET__jer_member(opt_codec_ctx, td, st, &td->elements[pend[pdx].edx],
+                           pend[pdx].val, pend[pdx].val_size))
+            goto fail;
+    }
+    FREEMEM(pend);
+    pend = 0;
 
     /* Mandatory members, DEFAULT values. */
     for(edx = 0; edx < td->elements_count; edx++) {
@@ -347,6 +377,7 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                                              size - ve);
     return rval;
 fail:
+    FREEMEM(pend);
     FREEMEM(seen);
     rval.code = RC_FAIL;
     rval.consumed = 0;

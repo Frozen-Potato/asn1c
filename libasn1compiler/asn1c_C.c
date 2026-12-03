@@ -38,7 +38,7 @@ enum onc_flags {
 static int out_name_chain(arg_t *arg, enum onc_flags);
 static int asn1c_lang_C_type_SEQUENCE_def(
     arg_t *arg, asn1c_ioc_table_and_objset_t *);
-static int asn1c_lang_C_type_SET_def(arg_t *arg);
+static int asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc);
 static int asn1c_lang_C_type_CHOICE_def(arg_t *arg);
 static int asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of);
 static int asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc, const char *column_name);
@@ -653,8 +653,23 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 	int saved_target = arg->target->target;
 	anon_typedef_t anon;
 	int ext_num = 1;
+	asn1c_ioc_table_and_objset_t ioc_tao;
 
 	DEPENDENCIES;
+
+	/*
+	 * The members that are governed by an information object set
+	 * (id C.&id ({S}), value C.&Value ({S}{@id})) get the object set
+	 * table, the type selectors and the open type CHOICE, as in SEQUENCE.
+	 */
+	ioc_tao = asn1c_get_ioc_table(arg);
+	if(ioc_tao.ioct) {
+		if(emit_ioc_table(arg, expr, ioc_tao)) {
+			return -1;
+		}
+	} else if(ioc_tao.fatal_error) {
+		return -1;
+	}
 
 	REDIR(OT_DEPS);
 
@@ -718,7 +733,21 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 			v->Identifier = strdup(ext_name);
 		v->marker.flags |= EM_EXTENSION_GROUP;
 		}
-		EMBED(v);
+		if(is_open_type(arg, v, ioc_tao.ioct ? &ioc_tao : 0)) {
+			arg_t tmp_arg = *arg;
+			tmp_arg.embed++;
+			INDENT(+1);
+			tmp_arg.expr = v;
+
+			const char *column_name = v->reference->components[1].name;
+			if(asn1c_lang_C_OpenType(&tmp_arg, &ioc_tao, column_name)) {
+				return -1;
+			}
+			INDENT(-1);
+			tmp_arg.embed--;
+		} else {
+			EMBED_WITH_IOCT(v, ioc_tao);
+		}
 	}
 
 	INDENTED(
@@ -747,11 +776,11 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 		if(!expr->_anonymous_type) OUT(";\n");
 	}
 
-	return asn1c_lang_C_type_SET_def(arg);
+	return asn1c_lang_C_type_SET_def(arg, ioc_tao.ioct ? &ioc_tao : 0);
 }
 
 static int
-asn1c_lang_C_type_SET_def(arg_t *arg) {
+asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int def_failed;
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *v;
@@ -811,7 +840,7 @@ asn1c_lang_C_type_SET_def(arg_t *arg) {
 				if(comp_mode == 2)
 					ext_end = elements;
 			} else {
-				if(emit_member_table(arg, v, NULL))
+				if(emit_member_table(arg, v, opt_ioc))
 					return -1;
 				elements++;
 			}
