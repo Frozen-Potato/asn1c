@@ -6,7 +6,7 @@
 ## der 22 bytes
 30148001ff8103c0fe01820a8101181249ad2594c37d
 ## oer 16 bytes
-ff03c0fe010a8101181249ad2594c37d
+ffbe8000000a8101181249ad2594c37d
 ## xer
 <WgRealSeq>
     <a><true/></a>

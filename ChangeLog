@@ -1,4 +1,18 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: OER WIRE CHANGE for a REAL narrowed by WITH COMPONENTS that is
+      written inline in a SEQUENCE, SET or CHOICE member or as the element
+      of a SEQUENCE OF or SET OF. X.696 12.2 and 12.3 make such a REAL the
+      4 octet IEEE binary32 (mantissa within -16777215..16777215, base 2,
+      exponent within -149..104) or the 8 octet binary64 (mantissa within
+      +-9007199254740991, base 2, exponent within -1074..971); only
+      otherwise (12.4) is it the length and the X.690 contents. The same
+      constraint on a named type was already right, but the OER constraint
+      table of a member was built as if the member were not a REAL, so
+      -0.25 in { a BOOLEAN, r REAL (WITH COMPONENTS {...}) } was
+      ff 03 c0 fe 01 instead of ff be 80 00 00. The decoder reads the width
+      from the same table, so it now reads the 4 or 8 octet form for such a
+      member (and no longer the old length-prefixed bytes). PER, JER and XER
+      are unchanged. A peer that relied on the old bytes sees a difference.
     * Fixed: TEXT OUTPUT CHANGE for REAL (XER, JER and asn_fprint of REAL
       and of a native double or float). XER printed a finite value with
       "%.15f", so 1e-300 or the smallest subnormal printed as 0.0 and

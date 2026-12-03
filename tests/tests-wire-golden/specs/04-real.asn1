@@ -29,4 +29,18 @@ BEGIN
 		d	REAL
 	}
 
+	-- An inline double-narrowed member next to a float-narrowed one, and a
+	-- SEQUENCE OF float-narrowed element (X.696 12.2, 12.3, 12.4)
+	WgRealSeq2 ::= SEQUENCE {
+		a	BOOLEAN,
+		g	REAL (WITH COMPONENTS {
+				mantissa (-9007199254740991..9007199254740991),
+				base (2), exponent (-1074..971) }),
+		f	REAL (WITH COMPONENTS { mantissa (-16777215..16777215),
+				base (2), exponent (-100..100) }) OPTIONAL
+	}
+	WgRealList ::= SEQUENCE OF REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215),
+			base (2), exponent (-149..104) })
+
 END

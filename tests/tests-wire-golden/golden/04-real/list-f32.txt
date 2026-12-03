@@ -1,0 +1,19 @@
+## pdu WgRealList
+## aper 9 bytes
+0203c0fe010380ff03
+## per 9 bytes
+0203c0fe010380ff03
+## der 12 bytes
+300a0903c0fe01090380ff03
+## oer 10 bytes
+0102be8000003fc00000
+## xer
+<WgRealList>
+    <REAL>-0.25</REAL>
+    <REAL>1.5</REAL>
+</WgRealList>
+## jer
+[
+    -0.25,
+    1.5
+]\ no newline at end
