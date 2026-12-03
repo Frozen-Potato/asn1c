@@ -1450,6 +1450,12 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 
 		extract = asn1p_expr_clone(extract, 0);
 		if(extract) {
+			/* OPTIONAL and the pointer of the member (the class
+			 * field's type is not optional of itself); the table
+			 * of the member already says ATF_POINTER */
+			if((arg->expr->marker.flags & EM_DEFAULT) != EM_DEFAULT)
+				extract->marker.flags =
+					arg->expr->marker.flags & EM_OPTIONAL;
 			free(extract->Identifier);
 			extract->Identifier = strdup(arg->expr->Identifier);
 			if(extract->Identifier == NULL) {
@@ -5440,7 +5446,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             OUT("select_%s_", c_name(arg).compound_name);
             OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
             INDENT(+1);
-            OUT("asn_type_selector_result_t result = {0, 0};\n");
+            OUT("asn_type_selector_result_t result = {0, 0, 0};\n");
             OUT("(void)parent_type;\n");
             OUT("(void)parent_sptr;\n");
             OUT("/* the extensible set %s has no object: keep every value as received */\n",
@@ -5582,7 +5588,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
       INDENT(+1);
 
-      OUT("asn_type_selector_result_t result = {0, 0};\n");
+      OUT("asn_type_selector_result_t result = {0, 0, 0};\n");
       OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", MKID(opt_ioc->objset),
         opt_ioc->objset->_type_unique_index);
       OUT("size_t constraining_column = %zu; /* %s */\n", constraining_column, cfield);
@@ -5674,7 +5680,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
       INDENT(+1);
 
-      OUT("asn_type_selector_result_t result = {0, 0};\n");
+      OUT("asn_type_selector_result_t result = {0, 0, 0};\n");
       OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", MKID(opt_ioc->objset),
         opt_ioc->objset->_type_unique_index);
       OUT("size_t constraining_column = %zu; /* %s */\n", constraining_column, cfield);
@@ -5721,6 +5727,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("    if(constraining_cell->type_descriptor->op->compare_struct(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
       OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
       OUT("        result.presence_index = presence_index;\n");
+      if(expr->reference->components[1].lex_type == RLT_Amplowercase)
+        OUT("        result.value_sptr = type_cell->value_sptr;\n");
       OUT("        break;\n");
       OUT("    }\n");
       OUT("}\n");

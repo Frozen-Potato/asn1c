@@ -176,6 +176,10 @@ asn_outmost_tag_f asn_TYPE_outmost_tag;
 typedef struct asn_type_selector_result_s {
     const struct asn_TYPE_descriptor_s *type_descriptor; /* Type encoded. */
     unsigned presence_index; /* Associated choice variant. */
+    /* Selector of a value field (not an Open Type): the value the selected
+     * row holds (asn_ioc_cell_t.value_sptr, of type_descriptor's type), the
+     * constraint check compares the member with it. 0 when not known. */
+    const void *value_sptr;
 } asn_type_selector_result_t;
 typedef asn_type_selector_result_t(asn_type_selector_f)(
     const struct asn_TYPE_descriptor_s *parent_type_descriptor,

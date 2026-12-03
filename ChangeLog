@@ -1,4 +1,22 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: the constraint check (asn_check_constraints(), converter-example
+      -c) did not apply a component relation constraint to a component other
+      than the open type: with crit C.&crit ({S}{@id}) next to the id and the
+      open type, a crit that is not the &crit of the row the id selects was
+      accepted (X.682 10.19, 10.20). SEQUENCE_constraint() now compares such
+      a member with the value of the selected row; asn_type_selector_result_t
+      has a new field value_sptr for it and the generated selector
+      initializer is {0, 0, 0}. A key that no row has (an extensible set) and
+      an absent OPTIONAL member are accepted. Only the constraint check
+      changes, not the encoders and decoders (KNOWN-ISSUES row 116). Test:
+      check-210.
+    * Fixed: an OPTIONAL component typed by a class value field was a plain
+      value in the generated C structure but a pointer in the member table;
+      the structure now holds a pointer (KNOWN-ISSUES row 119).
+    * Known issues (KNOWN-ISSUES rows 120 and 121, found while fixing row
+      116, not fixed): the constraint check of a SET checks only its first
+      present member, and the key member of a table constraint is not checked
+      against the ids of a set that is not extensible.
     * Fixed: an information object set keyed by an OBJECT IDENTIFIER (or
       RELATIVE-OID) field now matches: the generated table held each key as
       a zero-length value ("not supported"), so no row ever matched and the
@@ -57,11 +75,9 @@
       SEQUENCE holding a GeneralizedTime or a BIT STRING already exceeded
       the limit and failed with "Input processing error". Builds without
       AddressSanitizer are unchanged.
-    * Known issues (KNOWN-ISSUES rows 114 and 116, found by the new wire-golden
-      spec 10-open-ios, not fixed): an information object class field with an
-      inline ENUMERATED type does not compile (a named type works); the
-      constraint check does not apply a component relation
-      constraint to a component other than the open type (X.682 10.19).
+    * Known issue (KNOWN-ISSUES row 114, found by the new wire-golden spec
+      10-open-ios, not fixed): an information object class field with an
+      inline ENUMERATED type does not compile (a named type works).
     * Tests: wire-golden spec 10-open-ios (a protocol IE style CLASS with an
       INTEGER key and an extensible information object set, a container
       SEQUENCE with a table-constrained identifier, criticality and open type

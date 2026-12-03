@@ -1368,6 +1368,35 @@ SEQUENCE_free(const asn_TYPE_descriptor_t *td, void *sptr,
     }
 }
 
+/*
+ * A member constrained by a component relation ({Set}{@id}) that is not an
+ * Open Type: its value must be the value of the same field in the row the
+ * referenced component selects (X.682 10.19, 10.20). A key that no row has
+ * (an extensible set) or a row without the value cannot be checked: accepted,
+ * as for an Open Type.
+ */
+static int
+SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
+                        const asn_TYPE_member_t *elm, const void *memb_ptr,
+                        asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+    asn_type_selector_result_t selected;
+    const asn_TYPE_descriptor_t *vtd;
+
+    if(!elm->type_selector || (elm->flags & ATF_OPEN_TYPE))
+        return 0;
+    selected = elm->type_selector(td, sptr);
+    vtd = selected.type_descriptor;
+    if(!vtd || !selected.value_sptr || !vtd->op->compare_struct)
+        return 0;
+    if(vtd->op->compare_struct(vtd, memb_ptr, selected.value_sptr) == 0)
+        return 0;
+    ASN__CTFAIL(app_key, td, sptr,
+        "%s: component relation constraint failed, %s is not the value of the "
+        "object selected by the referenced component (%s:%d)",
+        td->name, elm->name, __FILE__, __LINE__);
+    return -1;
+}
+
 int
 SEQUENCE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
                     asn_app_constraint_failed_f *ctfailcb, void *app_key) {
@@ -1408,6 +1437,10 @@ SEQUENCE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			constr = elm->type->encoding_constraints.general_constraints;
 
 		ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+		if(ret) return ret;
+
+		ret = SEQUENCE_check_relation(td, sptr, elm, memb_ptr, ctfailcb,
+		                              app_key);
 		if(ret) return ret;
 	}
 
