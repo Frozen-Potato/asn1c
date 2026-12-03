@@ -21,9 +21,9 @@ asn_TYPE_operation_t asn_OP_BIT_STRING = {
 	OCTET_STRING_free,         /* Implemented in terms of OCTET STRING */
 	BIT_STRING_print,
 	BIT_STRING_compare,
-	OCTET_STRING_decode_ber,   /* Implemented in terms of OCTET STRING */
-	OCTET_STRING_encode_der,   /* Implemented in terms of OCTET STRING */
-	OCTET_STRING_decode_xer_binary,
+	BIT_STRING_decode_ber,     /* OCTET STRING BER, then X.690 11.2.2 NOTE 1 */
+	BIT_STRING_encode_der,     /* OCTET STRING DER, after X.690 11.2.2 */
+	BIT_STRING_decode_xer,
 	BIT_STRING_encode_xer,
 #ifdef	ASN_DISABLE_OER_SUPPORT
 	0,
@@ -114,6 +114,87 @@ BIT_STRING_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	return 0;
 }
 
+asn_enc_rval_t
+BIT_STRING_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+                      int tag_mode, ber_tlv_tag_t tag,
+                      asn_app_consume_bytes_f *cb, void *app_key) {
+    BIT_STRING_t tmp;
+    uint8_t *to_free;
+    const BIT_STRING_t *st = BIT_STRING__named_value(
+        td, NULL, (const BIT_STRING_t *)sptr, &tmp, &to_free, 0);
+    asn_enc_rval_t er;
+
+    if(!st && sptr) ASN__ENCODE_FAILED;
+    er = OCTET_STRING_encode_der(td, st, tag_mode, tag, cb, app_key);
+    FREEMEM(to_free);
+    /* a failure names the caller's structure, not the prepared copy */
+    if(er.encoded < 0 && er.structure_ptr == (const void *)st)
+        er.structure_ptr = sptr;
+    return er;
+}
+
+/*
+ * X.690 11.2.2 NOTE 1: DER, and canonical XER (X.693 9.3.2), write a BIT STRING
+ * with a NamedBitList without its trailing 0 bits, also below the lower bound
+ * of a size constraint; the value delivered to the application must satisfy
+ * the constraint, so the decoders add 0 bits up to the lower bound (the one
+ * of the PER constraints, as the encoders use; a build without PER support
+ * has none and adds nothing). A value that is already long enough, and a
+ * BIT STRING without a NamedBitList, is left as decoded.
+ */
+static int
+BIT_STRING__pad_decoded(const asn_TYPE_descriptor_t *td, BIT_STRING_t *st) {
+    const asn_OCTET_STRING_specifics_t *specs =
+        td->specifics ? (const asn_OCTET_STRING_specifics_t *)td->specifics
+                      : &asn_SPC_BIT_STRING_specs;
+    const asn_per_constraints_t *pc = td->encoding_constraints.per_constraints;
+    size_t bits, lb, sz;
+    uint8_t *b;
+
+    if(!st || !specs->has_named_bits || !pc
+       || !(pc->size.flags & APC_CONSTRAINED) || pc->size.lower_bound <= 0
+       || st->bits_unused < 0 || st->bits_unused > 7
+       || (st->size && !st->buf) || (st->size == 0 && st->bits_unused))
+        return 0;
+    lb = (size_t)pc->size.lower_bound;
+    bits = 8 * st->size - st->bits_unused;
+    if(bits >= lb) return 0;
+
+    sz = (lb + 7) >> 3;
+    b = (uint8_t *)REALLOC(st->buf, sz + 1);
+    if(!b) return -1;
+    st->buf = b;
+    if(st->size && st->bits_unused)
+        b[st->size - 1] &= (uint8_t)(0xff00 >> (8 - st->bits_unused));
+    memset(b + st->size, 0, sz + 1 - st->size);
+    st->size = sz;
+    st->bits_unused = (int)(8 * sz - lb);
+    return 0;
+}
+
+asn_dec_rval_t
+BIT_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
+                      const asn_TYPE_descriptor_t *td, void **sptr,
+                      const void *buf_ptr, size_t size, int tag_mode) {
+    asn_dec_rval_t rv = OCTET_STRING_decode_ber(opt_codec_ctx, td, sptr,
+                                                buf_ptr, size, tag_mode);
+    if(rv.code == RC_OK && BIT_STRING__pad_decoded(td, (BIT_STRING_t *)*sptr))
+        rv.code = RC_FAIL;
+    return rv;
+}
+
+asn_dec_rval_t
+BIT_STRING_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
+                      const asn_TYPE_descriptor_t *td, void **sptr,
+                      const char *opt_mname, const void *buf_ptr,
+                      size_t size) {
+    asn_dec_rval_t rv = OCTET_STRING_decode_xer_binary(
+        opt_codec_ctx, td, sptr, opt_mname, buf_ptr, size);
+    if(rv.code == RC_OK && BIT_STRING__pad_decoded(td, (BIT_STRING_t *)*sptr))
+        rv.code = RC_FAIL;
+    return rv;
+}
+
 static const char *_bit_pattern[16] = {
 	"0000", "0001", "0010", "0011", "0100", "0101", "0110", "0111",
 	"1000", "1001", "1010", "1011", "1100", "1101", "1110", "1111"
@@ -129,11 +210,19 @@ BIT_STRING_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	char *scend = scratch + (sizeof(scratch) - 10);
 	const BIT_STRING_t *st = (const BIT_STRING_t *)sptr;
 	int xcan = (flags & XER_F_CANONICAL);
+	BIT_STRING_t tmp;
+	uint8_t *to_free = NULL;
 	uint8_t *buf;
 	uint8_t *end;
 
 	if(!st || !st->buf)
 		ASN__ENCODE_FAILED;
+
+	/* X.693 9.3.2: CANONICAL-XER has no trailing 0 bits for named bits */
+	if(xcan) {
+		st = BIT_STRING__named_value(td, NULL, st, &tmp, &to_free, 0);
+		if(!st) ASN__ENCODE_FAILED;
+	}
 
 	er.encoded = 0;
 
@@ -172,8 +261,10 @@ BIT_STRING_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 	if(!xcan) ASN__TEXT_INDENT(1, ilevel - 1);
 
+	FREEMEM(to_free);
 	ASN__ENCODED_OK(er);
 cb_failed:
+	FREEMEM(to_free);
 	ASN__ENCODE_FAILED;
 }
 
@@ -331,6 +422,73 @@ BIT_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     }
 }
 
+/*
+ * The value the encoders write. A BIT STRING without a NamedBitList is
+ * written as given (its trailing 0 bits are part of the value). With a
+ * NamedBitList (specs->has_named_bits) all the trailing 0 bits are removed
+ * (X.691 16.2, X.690 11.2.2, X.693 9.3.2, X.696 31.6). Then, only when
+ * pad_to_lb is set, 0 bits are added up to the lower bound of the size
+ * constraint: PER does so (X.691 16.3) and so does canonical OER (X.696
+ * 31.6: the smallest encoding that satisfies the effective size constraint);
+ * DER and canonical XER do not (X.690 11.2.2 removes all trailing 0 bits and
+ * NOTE 1 leaves the size constraint to the decoder; X.693 9.3.2 has no
+ * trailing zero bits). Unused bits of the last octet are never value bits,
+ * whatever they hold. The caller's value is not modified.
+ *
+ * The lower bound of the size constraint is taken from the PER constraints
+ * (the OER constraints hold only a fixed size); a build without PER support
+ * has no such constraints generated, and then the value is trimmed to the
+ * minimum. Returns st itself, or tmp (which may point to a new buffer,
+ * returned in *to_free), or NULL on * allocation failure.
+ */
+const BIT_STRING_t *
+BIT_STRING__named_value(const asn_TYPE_descriptor_t *td,
+                      const asn_per_constraints_t *constraints,
+                      const BIT_STRING_t *st, BIT_STRING_t *tmp,
+                      uint8_t **to_free, int pad_to_lb) {
+    const asn_OCTET_STRING_specifics_t *specs =
+        td->specifics ? (const asn_OCTET_STRING_specifics_t *)td->specifics
+                      : &asn_SPC_BIT_STRING_specs;
+    const asn_per_constraints_t *pc =
+        constraints ? constraints : td->encoding_constraints.per_constraints;
+    size_t bits;
+    size_t lb = 0;
+
+    *to_free = NULL;
+    if(!specs->has_named_bits || !st || (!st->buf && st->size)
+       || st->bits_unused < 0 || st->bits_unused > 7
+       || (st->size == 0 && st->bits_unused))
+        return st;  /* as given; the encoders check the form */
+
+    /* X.691 16.2: remove the trailing 0 bits */
+    bits = 8 * st->size - st->bits_unused;
+    while(bits && !(st->buf[(bits - 1) >> 3] & (0x80 >> ((bits - 1) & 7))))
+        bits--;
+
+    /* X.691 16.3: add 0 bits up to the lower bound of the size constraint */
+    if(pad_to_lb && pc && (pc->size.flags & APC_CONSTRAINED)
+       && pc->size.lower_bound > 0)
+        lb = (size_t)pc->size.lower_bound;
+
+    memset(tmp, 0, sizeof(*tmp));
+    if(bits < lb) {
+        uint8_t *b = CALLOC(1, (lb + 7) >> 3);
+        if(!b) return NULL;
+        if(bits) {
+            memcpy(b, st->buf, (bits + 7) >> 3);
+            if(bits & 7) b[bits >> 3] &= (uint8_t)(0xff00 >> (bits & 7));
+        }
+        *to_free = b;
+        tmp->buf = b;
+        bits = lb;
+    } else {
+        tmp->buf = st->buf;
+    }
+    tmp->size = (bits + 7) >> 3;
+    tmp->bits_unused = (int)(8 * tmp->size - bits);
+    return tmp;
+}
+
 #ifndef  ASN_DISABLE_PER_SUPPORT
 
 #undef  RETURN
@@ -455,62 +613,6 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	return rval;
 }
 
-/*
- * The value the PER encoders write. A BIT STRING without a NamedBitList is
- * written as given (its trailing 0 bits are part of the value). With a
- * NamedBitList (specs->has_named_bits) the trailing 0 bits are removed
- * (X.691 16.2), and with a size constraint 0 bits are then added up to the
- * lower bound (X.691 16.3). Unused bits of the last octet are never value
- * bits, whatever they hold. Returns st itself, or tmp (which may point to a
- * new buffer, returned in *to_free), or NULL on allocation failure.
- */
-static const BIT_STRING_t *
-BIT_STRING__per_value(const asn_TYPE_descriptor_t *td,
-                      const asn_per_constraints_t *constraints,
-                      const BIT_STRING_t *st, BIT_STRING_t *tmp,
-                      uint8_t **to_free) {
-    const asn_OCTET_STRING_specifics_t *specs =
-        td->specifics ? (const asn_OCTET_STRING_specifics_t *)td->specifics
-                      : &asn_SPC_BIT_STRING_specs;
-    const asn_per_constraints_t *pc =
-        constraints ? constraints : td->encoding_constraints.per_constraints;
-    size_t bits;
-    size_t lb = 0;
-
-    *to_free = NULL;
-    if(!specs->has_named_bits || !st || (!st->buf && st->size)
-       || st->bits_unused < 0 || st->bits_unused > 7
-       || (st->size == 0 && st->bits_unused))
-        return st;  /* as given; the encoders check the form */
-
-    /* X.691 16.2: remove the trailing 0 bits */
-    bits = 8 * st->size - st->bits_unused;
-    while(bits && !(st->buf[(bits - 1) >> 3] & (0x80 >> ((bits - 1) & 7))))
-        bits--;
-
-    /* X.691 16.3: add 0 bits up to the lower bound of the size constraint */
-    if(pc && (pc->size.flags & APC_CONSTRAINED) && pc->size.lower_bound > 0)
-        lb = (size_t)pc->size.lower_bound;
-
-    memset(tmp, 0, sizeof(*tmp));
-    if(bits < lb) {
-        uint8_t *b = CALLOC(1, (lb + 7) >> 3);
-        if(!b) return NULL;
-        if(bits) {
-            memcpy(b, st->buf, (bits + 7) >> 3);
-            if(bits & 7) b[bits >> 3] &= (uint8_t)(0xff00 >> (bits & 7));
-        }
-        *to_free = b;
-        tmp->buf = b;
-        bits = lb;
-    } else {
-        tmp->buf = st->buf;
-    }
-    tmp->size = (bits + 7) >> 3;
-    tmp->bits_unused = (int)(8 * tmp->size - bits);
-    return tmp;
-}
-
 static asn_enc_rval_t BIT_STRING__encode_uper_value(
     const asn_TYPE_descriptor_t *td, const asn_per_constraints_t *constraints,
     const void *sptr, asn_per_outp_t *po);
@@ -521,8 +623,8 @@ BIT_STRING_encode_uper(const asn_TYPE_descriptor_t *td,
                        const void *sptr, asn_per_outp_t *po) {
     BIT_STRING_t tmp;
     uint8_t *to_free;
-    const BIT_STRING_t *st = BIT_STRING__per_value(
-        td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free);
+    const BIT_STRING_t *st = BIT_STRING__named_value(
+        td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free, 1);
     asn_enc_rval_t er;
 
     if(!st && sptr) ASN__ENCODE_FAILED;
@@ -540,8 +642,8 @@ BIT_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
                        const void *sptr, asn_per_outp_t *po) {
     BIT_STRING_t tmp;
     uint8_t *to_free;
-    const BIT_STRING_t *st = BIT_STRING__per_value(
-        td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free);
+    const BIT_STRING_t *st = BIT_STRING__named_value(
+        td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free, 1);
     asn_enc_rval_t er;
 
     if(!st && sptr) ASN__ENCODE_FAILED;
@@ -588,7 +690,7 @@ BIT_STRING__encode_uper_value(const asn_TYPE_descriptor_t *td,
 	}
 	ct_extensible = csiz->flags & APC_EXTENSIBLE;
 
-    /* The value as given (BIT_STRING__per_value prepared a NamedBitList
+    /* The value as given (BIT_STRING__named_value prepared a NamedBitList
      * one); unused bits are never written. */
     size_in_bits = 8 * st->size - st->bits_unused;
 

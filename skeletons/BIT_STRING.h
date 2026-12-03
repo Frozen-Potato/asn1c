@@ -42,11 +42,20 @@ per_type_decoder_f BIT_STRING_decode_uper;
 per_type_encoder_f BIT_STRING_encode_uper;
 per_type_encoder_f BIT_STRING_encode_aper;
 asn_random_fill_f  BIT_STRING_random_fill;
+/* BER and XER decoders: OCTET STRING ones, then 0 bits are added up to the
+ * size lower bound of a NamedBitList BIT STRING (X.690 11.2.2 NOTE 1) */
+ber_type_decoder_f BIT_STRING_decode_ber;
+xer_type_decoder_f BIT_STRING_decode_xer;
+/* DER: a NamedBitList drops the trailing 0 bits (X.690 11.2.2) */
+der_type_encoder_f BIT_STRING_encode_der;
+
+/* Internal: the value an encoder writes (named bits trimmed); see BIT_STRING.c */
+const BIT_STRING_t *BIT_STRING__named_value(
+    const asn_TYPE_descriptor_t *td, const struct asn_per_constraints_s *pc,
+    const BIT_STRING_t *st, BIT_STRING_t *tmp, uint8_t **to_free,
+    int pad_to_lb);
 
 #define BIT_STRING_free              OCTET_STRING_free
-#define BIT_STRING_decode_ber        OCTET_STRING_decode_ber
-#define BIT_STRING_encode_der        OCTET_STRING_encode_der
-#define BIT_STRING_decode_xer        OCTET_STRING_decode_xer_binary
 #define BIT_STRING_decode_aper       OCTET_STRING_decode_aper
 
 #ifdef __cplusplus

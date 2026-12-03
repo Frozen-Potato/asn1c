@@ -1,4 +1,20 @@
 0.9.29-go.28 (unreleased):
+    * Fixed (wire change): DER, canonical OER and canonical XER of a BIT
+      STRING with a NamedBitList now remove the trailing 0 bits (X.690
+      11.2.2, X.696 31.6, X.693 9.3.2). DER and canonical XER remove all of
+      them, also below the lower bound of a size constraint; canonical OER
+      (like PER) stops at the lower bound. An all-0 value is length 1, octet
+      00 in DER. The BER and XER decoders pad such a value with 0 bits up to
+      the size lower bound (X.690 11.2.2 NOTE 1), so the decoded value
+      satisfies the constraint. With BIT STRING
+      { a(0), b(1), c(3), d(7), e(10) } the value 11010000000 was 03 03 05 d0
+      00 in DER and 03 05 d0 00 in OER and is now 03 02 04 d0 and 02 04 d0;
+      canonical XER gives 1101. BIT_STRING has its own DER encoder
+      (BIT_STRING_encode_der()); the encoders write a trimmed view and do not
+      modify the caller's value. PER, JER, basic XER, fixed-size OER, a BIT
+      STRING without named bits and the OER and PER decoders are unchanged
+      (KNOWN-ISSUES rows 107 and 108). Tests: check-208 and the wire-golden
+      values trimmed-bit-named-trailing, -none and -range-trailing.
     * Fixed: the BER, DER and XER decoders of a SET (SET_decode_ber() and
       SET_decode_xer() in constr_SET.c) left a member that is absent from the
       encoding and has a DEFAULT as a NULL pointer, while the PER, OER and
@@ -91,12 +107,11 @@
       output longer than 1024 bytes as a byte count and a SHA-256 like the
       binary codecs, and accepts the shorter round trip of a trimmed-* value
       (trailing zero bits of a named-bit BIT STRING).
-    * Known issues (KNOWN-ISSUES rows 107 to 109, found by the new wire-golden
-      specs, not fixed): DER, canonical OER and canonical XER keep the trailing
-      0 bits of a BIT STRING with a NamedBitList (X.690 11.2.2, X.696 31.6,
-      X.693 9.3.2), and
-      converter-example cannot decode a zero-length input (a standalone NULL
-      in OER).
+    * Known issue (KNOWN-ISSUES row 109, found by the new wire-golden specs,
+      not fixed): converter-example cannot decode a zero-length input (a
+      standalone NULL in OER). Rows 107 and 108 (the trailing 0 bits of a
+      named-bit BIT STRING in DER, canonical OER and canonical XER) are fixed,
+      see the first entry of this section.
     * Fixed: OER WIRE CHANGE for a REAL narrowed by WITH COMPONENTS that is
       written inline in a SEQUENCE, SET or CHOICE member or as the element
       of a SEQUENCE OF or SET OF. X.696 12.2 and 12.3 make such a REAL the

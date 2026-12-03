@@ -86,6 +86,10 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     }
 }
 
+static asn_enc_rval_t BIT_STRING__encode_oer_value(
+    const asn_TYPE_descriptor_t *td, ssize_t ct_size, const BIT_STRING_t *st,
+    asn_app_consume_bytes_f *cb, void *app_key);
+
 /*
  * Encode as Canonical OER.
  */
@@ -95,14 +99,40 @@ BIT_STRING_encode_oer(const asn_TYPE_descriptor_t *td,
                       const void *sptr, asn_app_consume_bytes_f *cb,
                       void *app_key) {
     const BIT_STRING_t *st = (const BIT_STRING_t *)sptr;
-    asn_enc_rval_t erval = {0, 0, 0};
     const asn_oer_constraints_t *cts =
         constraints ? constraints : td->encoding_constraints.oer_constraints;
     ssize_t ct_size = cts ? cts->size : -1;
-    size_t trailing_zeros = 0;
-    int fix_last_byte = 0;
+    BIT_STRING_t tmp;
+    uint8_t *to_free = NULL;
+    asn_enc_rval_t er;
 
     if(!st) ASN__ENCODE_FAILED;
+
+    /*
+     * X.696 31.6: CANONICAL-OER of a variable-size BIT STRING with a
+     * NamedBitList has no trailing 0 bits (not below a size lower bound).
+     * A fixed size is written as is.
+     */
+    if(ct_size < 0) {
+        st = BIT_STRING__named_value(td, NULL, st, &tmp, &to_free, 1);
+        if(!st) ASN__ENCODE_FAILED;
+    }
+    er = BIT_STRING__encode_oer_value(td, ct_size, st, cb, app_key);
+    FREEMEM(to_free);
+    /* a failure names the caller's structure, not the prepared copy */
+    if(er.encoded < 0 && er.structure_ptr == (const void *)st)
+        er.structure_ptr = sptr;
+    return er;
+}
+
+static asn_enc_rval_t
+BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
+                             const BIT_STRING_t *st,
+                             asn_app_consume_bytes_f *cb, void *app_key) {
+    const void *sptr = st;  /* named by the failure macros */
+    asn_enc_rval_t erval = {0, 0, 0};
+    size_t trailing_zeros = 0;
+    int fix_last_byte = 0;
 
     if(st->bits_unused & ~7) {
         ASN_DEBUG("BIT STRING unused bits %d out of 0..7 range",

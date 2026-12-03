@@ -3,10 +3,10 @@
 04d0
 ## per 2 bytes
 04d0
-## der 5 bytes
-030305d000
-## oer 4 bytes
-0305d000
+## der 4 bytes
+030204d0
+## oer 3 bytes
+0204d0
 ## xer
 <WgBitNamed>
     11010000000

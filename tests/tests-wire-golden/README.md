@@ -45,9 +45,13 @@ UTC, so the DER round trip of such a spec is accepted when the decoded text
 encodes back to the same DER bytes.
 
 A value whose file name starts with `trimmed-` is a named-bit BIT STRING with
-trailing zero bits, which an encoder may drop (X.680 22.7; PER drops them,
-X.691 16.2, 16.3): the decoded text can be shorter, so its round trip is
-accepted when the decoded text encodes back to the same bytes.
+trailing zero bits, which the PER, DER and OER encoders drop (X.680 22.7;
+X.691 16.2, 16.3; X.690 11.2.2; X.696 31.6): the decoded text can be shorter,
+so its round trip is accepted when the decoded text encodes back to the same
+bytes. DER removes all the trailing zero bits, also below a size lower bound
+(`03 02 05 a0` for 1010000 of SIZE(4..12)); PER and OER stop at the lower bound
+(X.691 16.3, X.696 31.6), and the BER decoder pads back up to it (X.690 11.2.2
+NOTE 1).
 
 A value whose file name starts with `reject-` must be refused by the
 converter with `-c` (decode plus constraint check); its golden says so.
