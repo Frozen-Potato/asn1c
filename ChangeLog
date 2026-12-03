@@ -1,4 +1,10 @@
 0.9.29-go.28 (unreleased):
+    * Known issues (KNOWN-ISSUES rows 110 and 111, found by the new wire-golden
+      spec 08-seq-choice, not fixed): a SEQUENCE whose only content is an
+      extension marker (SEQUENCE { ... }) is generated as not extensible, so
+      APER, UPER and OER leave out its extension bit (X.691 19.1, X.696
+      16.2.2) and the right encoding from another implementation decodes
+      wrongly; an empty SET generates C code that does not compile.
     * Tests: wire-golden spec 08-seq-choice (SEQUENCE with OPTIONAL members,
       extension additions, an extension addition group and root components
       after a second extension marker; CHOICE with extension alternatives, a
