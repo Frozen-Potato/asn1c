@@ -1,4 +1,9 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: the constraint check of a SET (asn_check_constraints(),
+      converter-example -c) now checks every member: SET_constraint()
+      returned the result of the first present member, so a violation in a
+      later member was accepted. A SET now behaves as a SEQUENCE
+      (KNOWN-ISSUES row 120). Test: check-211.
     * Fixed: the constraint check (asn_check_constraints(), converter-example
       -c) did not apply a component relation constraint to a component other
       than the open type: with crit C.&crit ({S}{@id}) next to the id and the
@@ -13,10 +18,9 @@
     * Fixed: an OPTIONAL component typed by a class value field was a plain
       value in the generated C structure but a pointer in the member table;
       the structure now holds a pointer (KNOWN-ISSUES row 119).
-    * Known issues (KNOWN-ISSUES rows 120 and 121, found while fixing row
-      116, not fixed): the constraint check of a SET checks only its first
-      present member, and the key member of a table constraint is not checked
-      against the ids of a set that is not extensible.
+    * Known issue (KNOWN-ISSUES row 121, found while fixing row 116, not
+      fixed): the key member of a table constraint is not checked against the
+      ids of a set that is not extensible.
     * Fixed: an information object set keyed by an OBJECT IDENTIFIER (or
       RELATIVE-OID) field now matches: the generated table held each key as
       a zero-length value ("not supported"), so no row ever matched and the
