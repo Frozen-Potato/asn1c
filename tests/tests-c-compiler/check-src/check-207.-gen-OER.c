@@ -15,9 +15,10 @@
 #include <S.h>
 #include <N.h>
 
+/* The element of a SET OF INTEGER is an asn_int_t (64 bits, also on LLP64). */
 static void
-put_int(void *list, long v) {
-	long *i = (long *)calloc(1, sizeof(*i));
+put_int(void *list, asn_int_t v) {
+	asn_int_t *i = (asn_int_t *)calloc(1, sizeof(*i));
 	assert(i);
 	*i = v;
 	assert(ASN_SEQUENCE_ADD(list, i) == 0);
