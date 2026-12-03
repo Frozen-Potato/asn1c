@@ -1,0 +1,29 @@
+## pdu WgIeField
+## aper 8 bytes
+0003800400ffff00
+## per 7 bytes
+000380dfffe000
+## der 20 bytes
+3012800103810102a20a3008800300ffff820100
+## oer 8 bytes
+0003020400ffff00
+## xer
+<WgIeField>
+    <id>3</id>
+    <criticality><notify/></criticality>
+    <value>
+        <WgIeCell>
+            <cellId>65535</cellId>
+            <active><false/></active>
+        </WgIeCell>
+    </value>
+</WgIeField>
+## jer
+{
+    "id": 3,
+    "criticality": "notify",
+    "value": {
+        "cellId": 65535,
+        "active": false
+    }
+}\ no newline at end

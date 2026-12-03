@@ -1,0 +1,23 @@
+## pdu WgIeField
+## aper 5 bytes
+0005400140
+## per 5 bytes
+0005405000
+## der 13 bytes
+300b800105810101a2030a0101
+## oer 5 bytes
+0005010101
+## xer
+<WgIeField>
+    <id>5</id>
+    <criticality><ignore/></criticality>
+    <value>
+        <WgIeKind><mid/></WgIeKind>
+    </value>
+</WgIeField>
+## jer
+{
+    "id": 5,
+    "criticality": "ignore",
+    "value": "mid"
+}\ no newline at end

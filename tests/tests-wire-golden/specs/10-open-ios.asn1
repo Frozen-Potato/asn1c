@@ -1,0 +1,56 @@
+-- Wire-golden spec 10: information object set and open types. A protocol IE
+-- style CLASS with an INTEGER key, an extensible object set whose objects
+-- have value types of several kinds, a container SEQUENCE with the three
+-- table-constrained components (id, criticality, open type value) and a
+-- SEQUENCE OF container inside a message (X.681 clauses 9 and 12, X.682
+-- clause 10, X.691 clause 11.2, X.690 clause 8.14, X.696 clause 30).
+
+WgOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	WgCriticality ::= ENUMERATED { reject, ignore, notify }
+	WgPresence ::= ENUMERATED { optional, mandatory }
+
+	WG-IE ::= CLASS {
+		&id		INTEGER (0..65535) UNIQUE,
+		&criticality	WgCriticality,
+		&Value,
+		&presence	WgPresence
+	} WITH SYNTAX {
+		ID &id CRITICALITY &criticality TYPE &Value PRESENCE &presence
+	}
+
+	WgIes WG-IE ::= {
+		{ ID 1 CRITICALITY reject TYPE WgIeLevel PRESENCE mandatory } |
+		{ ID 2 CRITICALITY ignore TYPE WgIeName PRESENCE optional } |
+		{ ID 3 CRITICALITY notify TYPE WgIeCell PRESENCE optional } |
+		{ ID 4 CRITICALITY reject TYPE WgIeFlag PRESENCE mandatory } |
+		{ ID 5 CRITICALITY ignore TYPE WgIeKind PRESENCE optional },
+		...
+	}
+
+	WgIeLevel ::= INTEGER (0..255)
+	WgIeName ::= OCTET STRING (SIZE(1..8))
+	WgIeCell ::= SEQUENCE {
+		cellId	INTEGER (0..65535),
+		tac	OCTET STRING (SIZE(3)) OPTIONAL,
+		active	BOOLEAN
+	}
+	WgIeFlag ::= BOOLEAN
+	WgIeKind ::= ENUMERATED { low, mid, high }
+
+	WgIeField ::= SEQUENCE {
+		id		WG-IE.&id ({WgIes}),
+		criticality	WG-IE.&criticality ({WgIes}{@id}),
+		value		WG-IE.&Value ({WgIes}{@id})
+	}
+
+	WgIeContainer ::= SEQUENCE (SIZE(0..16)) OF WgIeField
+
+	WgMessage ::= SEQUENCE {
+		transaction	INTEGER (0..4095),
+		ies		WgIeContainer,
+		...
+	}
+
+END

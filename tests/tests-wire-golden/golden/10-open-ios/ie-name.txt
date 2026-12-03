@@ -1,0 +1,23 @@
+## pdu WgIeField
+## aper 9 bytes
+0002400560deadbeef
+## per 9 bytes
+0002415ef56df77800
+## der 16 bytes
+300e800102810101a2060404deadbeef
+## oer 9 bytes
+0002010504deadbeef
+## xer
+<WgIeField>
+    <id>2</id>
+    <criticality><ignore/></criticality>
+    <value>
+        <WgIeName>DE AD BE EF</WgIeName>
+    </value>
+</WgIeField>
+## jer
+{
+    "id": 2,
+    "criticality": "ignore",
+    "value": "DEADBEEF"
+}\ no newline at end

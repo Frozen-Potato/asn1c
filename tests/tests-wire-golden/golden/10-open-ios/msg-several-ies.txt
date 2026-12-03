@@ -1,0 +1,65 @@
+## pdu WgMessage
+## aper 26 bytes
+000fff18000100010700038007800001aabbcc80000240020041
+## per 21 bytes
+7ff8c00040107000381a0003557799000009020820
+## der 57 bytes
+303780020fffa131300b800101810100a2030201073015800103810102a20d300b8001018103aabbcc8201ff300b800102810101a203040141
+## oer 27 bytes
+000fff0103000100010700030207800001aabbccff000201020141
+## xer
+<WgMessage>
+    <transaction>4095</transaction>
+    <ies>
+        <WgIeField>
+            <id>1</id>
+            <criticality><reject/></criticality>
+            <value>
+                <WgIeLevel>7</WgIeLevel>
+            </value>
+        </WgIeField>
+        <WgIeField>
+            <id>3</id>
+            <criticality><notify/></criticality>
+            <value>
+                <WgIeCell>
+                    <cellId>1</cellId>
+                    <tac>AA BB CC</tac>
+                    <active><true/></active>
+                </WgIeCell>
+            </value>
+        </WgIeField>
+        <WgIeField>
+            <id>2</id>
+            <criticality><ignore/></criticality>
+            <value>
+                <WgIeName>41</WgIeName>
+            </value>
+        </WgIeField>
+    </ies>
+</WgMessage>
+## jer
+{
+    "transaction": 4095,
+    "ies": [
+        {
+            "id": 1,
+            "criticality": "reject",
+            "value": 7
+        },
+        {
+            "id": 3,
+            "criticality": "notify",
+            "value": {
+                "cellId": 1,
+                "tac": "AABBCC",
+                "active": true
+            }
+        },
+        {
+            "id": 2,
+            "criticality": "ignore",
+            "value": "41"
+        }
+    ]
+}\ no newline at end

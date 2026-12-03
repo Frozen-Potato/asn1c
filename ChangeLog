@@ -1,4 +1,10 @@
 0.9.29-go.28 (unreleased):
+    * Tests: wire-golden spec 10-open-ios (a protocol IE style CLASS with an
+      INTEGER key and an extensible information object set, a container
+      SEQUENCE with a table-constrained identifier, criticality and open type
+      value, and a SEQUENCE OF container inside a message: one value per
+      known identifier, a value type with an absent OPTIONAL member, several
+      IEs, an empty list, and rejected values).
     * Known issues (KNOWN-ISSUES rows 112 and 113, found by the new wire-golden
       spec 09-set-default, not fixed): the BER, DER and XER decoders of a SET
       leave an absent DEFAULT member NULL instead of filling in its default

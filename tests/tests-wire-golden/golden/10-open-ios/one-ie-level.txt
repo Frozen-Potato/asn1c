@@ -1,0 +1,23 @@
+## pdu WgIeField
+## aper 5 bytes
+00010001c8
+## per 5 bytes
+0001007200
+## der 14 bytes
+300c800101810100a204020200c8
+## oer 5 bytes
+00010001c8
+## xer
+<WgIeField>
+    <id>1</id>
+    <criticality><reject/></criticality>
+    <value>
+        <WgIeLevel>200</WgIeLevel>
+    </value>
+</WgIeField>
+## jer
+{
+    "id": 1,
+    "criticality": "reject",
+    "value": 200
+}\ no newline at end

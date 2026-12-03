@@ -1,0 +1,20 @@
+## pdu WgMessage
+## aper 4 bytes
+00000000
+## per 3 bytes
+000000
+## der 7 bytes
+3005800100a100
+## oer 5 bytes
+0000000100
+## xer
+<WgMessage>
+    <transaction>0</transaction>
+    <ies>
+    </ies>
+</WgMessage>
+## jer
+{
+    "transaction": 0,
+    "ies": []
+}\ no newline at end
