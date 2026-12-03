@@ -247,6 +247,28 @@ SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         preamble->buffer = 0; /* Will do extensions_present==1 next time. */
 
         if(!extensions_present) {
+            if(has_extensions_bit) {
+                /*
+                 * No extension additions are present: fill in the DEFAULT of
+                 * each pointer addition, as phase 3 does for an absent one.
+                 * A by-value addition can only be a DEFAULT 0 scalar and the
+                 * decoder's struct is zero-initialised, so it is already set.
+                 */
+                size_t edx;
+                for(edx = (size_t)specs->first_extension;
+                    edx < td->elements_count; edx++) {
+                    asn_TYPE_member_t *elm = &td->elements[edx];
+                    void **memb_ptr2;
+
+                    if(!elm->default_value_set) continue;
+                    if(!(elm->flags & ATF_POINTER)) continue;
+                    memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+                    if(*memb_ptr2) continue;
+                    if(elm->default_value_set(memb_ptr2)) {
+                        RETURN(RC_FAIL);
+                    }
+                }
+            }
             ctx->phase = 10;
             RETURN(RC_OK);
         }

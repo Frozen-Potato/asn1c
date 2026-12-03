@@ -184,16 +184,26 @@ main(void) {
 		v2.n = 2;
 		per_oer_fills(&asn_DEF_Q2, &v2, &pa, &po);
 		check_s2_default((const Q2_t *)pa);
-		/*
-		 * The OER decoder of a SEQUENCE returns early when the
-		 * extension bit is 0 and does not fill the DEFAULT of an
-		 * extension addition (KNOWN-ISSUES row 118), so c is not
-		 * checked here.
-		 */
-		assert(((const Q2_t *)po)->a && *((const Q2_t *)po)->a == 7);
-		assert(((const Q2_t *)po)->n == 2);
+		/* OER with the extension bit 0 fills the addition too (row 118) */
+		check_s2_default((const Q2_t *)po);
 		ASN_STRUCT_FREE(asn_DEF_Q2, pa);
 		ASN_STRUCT_FREE(asn_DEF_Q2, po);
+
+		/* the extension bit 1: a present addition keeps its value */
+		{
+			BOOLEAN_t c_false = 0;
+
+			memset(&v2, 0, sizeof(v2));
+			v2.n = 2;
+			v2.c = &c_false;
+			per_oer_fills(&asn_DEF_Q2, &v2, &pa, &po);
+			assert(((const Q2_t *)pa)->c && !*((const Q2_t *)pa)->c);
+			assert(((const Q2_t *)po)->c && !*((const Q2_t *)po)->c);
+			assert(((const Q2_t *)po)->a && *((const Q2_t *)po)->a == 7);
+			assert(((const Q2_t *)po)->n == 2);
+			ASN_STRUCT_FREE(asn_DEF_Q2, pa);
+			ASN_STRUCT_FREE(asn_DEF_Q2, po);
+		}
 	}
 
 	return 0;

@@ -17,9 +17,13 @@
       DEFAULT member of a SEQUENCE decoded from BER, DER or XER is no longer
       NULL). The DER encoding of the decoded value is the same (KNOWN-ISSUES
       row 117). Test: check-206.
-    * Known issue (KNOWN-ISSUES row 118, found while fixing row 117, not
-      fixed): the OER decoder of an extensible SEQUENCE does not fill in the
-      DEFAULT of an extension addition when the extension bit is 0.
+    * Fixed: the OER decoder of an extensible SEQUENCE
+      (SEQUENCE_decode_oer() in constr_SEQUENCE_oer.c) left an extension
+      addition that has a DEFAULT as a NULL pointer when the extension bit
+      was 0, while the PER decoders filled in the default. It now fills it
+      in, as it already did for an addition absent from a set extension
+      bitmap. Not a wire change: a decoded value change. Test: check-206
+      (KNOWN-ISSUES row 118).
     * Fixed: with AddressSanitizer the default decoder stack limit
       (ASN__DEFAULT_STACK_MAX, 30000 bytes, used when the codec context has
       no max_stack_size) is now eight times larger. Unoptimised code built
