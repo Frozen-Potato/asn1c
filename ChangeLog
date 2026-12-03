@@ -1,4 +1,13 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: with AddressSanitizer the default decoder stack limit
+      (ASN__DEFAULT_STACK_MAX, 30000 bytes, used when the codec context has
+      no max_stack_size) is now eight times larger. Unoptimised code built
+      with AddressSanitizer and UndefinedBehaviorSanitizer has very large
+      frames (on aarch64 with clang the BER decoders of SEQUENCE and
+      OCTET STRING take about 11 and 16 KB), so the BER decoding of a
+      SEQUENCE holding a GeneralizedTime or a BIT STRING already exceeded
+      the limit and failed with "Input processing error". Builds without
+      AddressSanitizer are unchanged.
     * Known issues (KNOWN-ISSUES rows 114 to 116, found by the new wire-golden
       spec 10-open-ios, not fixed): an information object class field with an
       inline ENUMERATED type does not compile (a named type works); an object

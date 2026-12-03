@@ -173,7 +173,17 @@ ASN__REAL_STACK_ADDR(const void *addr) {
 #define ASN__REAL_STACK_ADDR(addr) ((const void *)(addr))
 #endif
 
+/*
+ * Unoptimised (-O0) code built with AddressSanitizer and UndefinedBehavior-
+ * Sanitizer has very large frames (the BER decoders of SEQUENCE and
+ * OCTET_STRING take 11 and 16 KB each on aarch64 clang), so a three-level
+ * decode already exceeds 30000 bytes. Scale the default limit then.
+ */
+#ifdef ASN__ASAN_ENABLED
+#define	ASN__DEFAULT_STACK_MAX	(30000 * 8)
+#else
 #define	ASN__DEFAULT_STACK_MAX	(30000)
+#endif
 static int CC_NOTUSED
 ASN__STACK_OVERFLOW_CHECK(const asn_codec_ctx_t *ctx) {
 	if(ctx && ctx->max_stack_size) {
