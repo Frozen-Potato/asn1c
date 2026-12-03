@@ -1,5 +1,5 @@
 -- Wire-golden spec 11: CHOICE with 256 or more root alternatives.
--- X.691 23.6 / 10.5.7: the index is a constrained whole number, so in APER
+-- X.691 23.6 / 11.5.7: the index is a constrained whole number, so in APER
 -- 256 alternatives are one octet-aligned octet and 257..65536 two.
 
 WgChoiceWide DEFINITIONS AUTOMATIC TAGS ::=

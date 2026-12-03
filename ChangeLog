@@ -17,9 +17,10 @@
       value (the smallest, 2^-1074, came out as (2^52+1)*2^-1126) because
       the implicit bit was always added, and a mantissa shifted odd kept a
       redundant leading zero octet (123456789.125 was 80 fd 00 3a de 68 a9).
-      The encoder now writes the exact value in the canonical form of
-      X.690 8.5.7 and DER 11.3.1: odd mantissa, minimum number of mantissa
-      and exponent octets. 2^-1074 is 81 fb ce 01 and 123456789.125 is
+      The encoder now writes the exact value with base 2 and an odd mantissa (X.690
+      11.3.1), in the minimum number of mantissa and exponent octets (asn1c's
+      canonical choice: a leading zero octet would be a second encoding of
+      the same value). 2^-1074 is 81 fb ce 01 and 123456789.125 is
       80 fd 3a de 68 a9. The decoder reads old and new bytes. A peer that
       relied on the old bytes sees a difference. The Go runtime copy is
       updated too.
@@ -44,11 +45,13 @@
       example 500101003000+0100, which is 1949 in UTC) cannot be written
       in a two-digit year and now fails to encode. BER, PER, OER and XER
       are unchanged. Also, asn_UT2time() read the year 50 as 2050; it is
-      1950 (X.680 47.3: 50 to 99 is 19YY). The Go runtime copy is updated
-      too.
+      1950: X.680 and X.690 define no century for the two-digit year, so
+      asn1c uses the common window 1950..2049 (50 to 99 is 19YY, 00 to 49
+      is 20YY), as the RFC 5280 certificate profile does. The Go runtime
+      copy is updated too.
     * Fixed: APER WIRE CHANGE for a CHOICE type with 256 or more root
       alternatives (rare). The alternative index was always a bare bit field
-      of range_bits bits. X.691 23.6 and 10.5.7 make it a constrained whole
+      of range_bits bits. X.691 23.6 and 11.5.7 make it a constrained whole
       number: up to 255 alternatives a bit field with no alignment (unchanged),
       256 alternatives one octet-aligned octet, 257 to 65536 alternatives two
       octet-aligned octets. After a BOOLEAN TRUE, the last of 256
@@ -65,9 +68,9 @@
       already correct.
     * Fixed: APER WIRE CHANGE. A constrained INTEGER (and a native integer
       member) with a range of 129 to 255 values (INTEGER (0..200)) was
-      padded to an octet boundary before its octet. X.691 10.5.7.1 makes a
+      padded to an octet boundary before its octet. X.691 11.5.7.1 makes a
       range of 255 or less a bit field with no alignment; only a range of
-      exactly 256 is one octet-aligned octet (10.5.7.2). A SEQUENCE
+      exactly 256 is one octet-aligned octet (X.691 11.5.7.2). A SEQUENCE
       { b BOOLEAN, i INTEGER (0..200) } with b TRUE and i 200 is now e4 00
       (it was 80 c8), and the decoder reads the same. A peer that relied on
       the old bytes sees a difference, and decoding of data written in the old
@@ -76,7 +79,7 @@
       unchanged. The Go runtime copy is updated too.
     * Fixed: APER of an ENUMERATED with 256 or more root items was not X.691
       aligned PER. The root index is now written like a constrained whole
-      number (X.691 10.5.7): up to 255 items a bit field with no alignment,
+      number (X.691 11.5.7): up to 255 items a bit field with no alignment,
       256 items one octet-aligned octet, 257 to 65536 items two octet-aligned
       octets. NativeEnumerated_encode_aper() used to write the minimal bit
       field without aligning, and NativeEnumerated_decode_aper() aligned and

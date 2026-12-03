@@ -1071,7 +1071,7 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->range_bits >= 0) {
 		/*
-		 * X.691 23.6 / 10.5.7: up to 255 root alternatives a bit
+		 * X.691 23.6 / 11.5.7: up to 255 root alternatives a bit
 		 * field with no alignment; 256 one aligned octet; 257..65536
 		 * two aligned octets.
 		 */

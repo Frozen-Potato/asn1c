@@ -269,7 +269,7 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(ct && ct->range_bits >= 0) {
 		/*
-		 * X.691 11.5.7 / 10.5.7: up to 255 root items a bit field
+		 * X.691 11.5.7: up to 255 root items a bit field
 		 * with no alignment; 256 items one aligned octet; 257..65536
 		 * items two aligned octets.
 		 */
@@ -354,7 +354,7 @@ NativeEnumerated_encode_aper(const asn_TYPE_descriptor_t *td,
 	}
 
 	if(ct && ct->range_bits >= 0) {
-		/* X.691 11.5.7 / 10.5.7, same rule as in the decoder */
+		/* X.691 11.5.7, same rule as in the decoder */
 		int nbits = ct->range_bits;
 		if(nbits > 8) nbits = 16;
 		if(ct->range_bits > 8

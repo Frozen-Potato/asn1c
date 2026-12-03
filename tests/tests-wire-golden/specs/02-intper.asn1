@@ -18,7 +18,7 @@ BEGIN
 	WgN32 ::= INTEGER (0..4294967295)
 	WgR2p32 ::= INTEGER (0..4294967296)
 
-	-- X.691 10.5.7.1: a range of 255 or less (here 201, 255, 129 and 128)
+	-- X.691 11.5.7.1: a range of 255 or less (here 201, 255, 129 and 128)
 	-- is a bit-field without alignment; only a range of exactly 256 is an
 	-- aligned octet. Every field starts after a non-aligned bit.
 	WgApRange ::= SEQUENCE {
