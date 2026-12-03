@@ -106,6 +106,15 @@ func egCases() []siCase {
 		el("a", "3"), grp(el("b", bl(true)), el("c", "9"), el("d", bl(false))))
 	df("def-c-away", &eg.GrpDef{A: 0, Ext1: &eg.GrpDefExt1{C: 0, D: true}},
 		el("a", "0"), grp(el("c", "0"), el("d", bl(true))))
+
+	// SEQUENCE { ... } has an extension bit although it has no component
+	add(siMk("empty", "GrpEmpty", el("GrpEmpty"), &eg.GrpEmpty{}, eg.DecodeGrpEmpty))
+	ei := func(name string, a bool) {
+		add(siMk(name, "GrpEmptyIn", el("GrpEmptyIn", el("e"), el("a", bl(a))),
+			&eg.GrpEmptyIn{A: a}, eg.DecodeGrpEmptyIn))
+	}
+	ei("empty-in-true", true)
+	ei("empty-in-false", false)
 	return cs
 }
 
@@ -193,5 +202,29 @@ func TestExtGroupNilIsAbsent(t *testing.T) {
 				t.Errorf("a=%d %s: % x, %v; want % x", a, name, b, err, oldB)
 			}
 		}
+	}
+}
+
+// The extension bit of SEQUENCE { ... } (X.691 19.1) is a 0 bit in the first
+// bit of the value: the APER bytes of a standalone value and of an inline one.
+func TestExtGroupEmptyBytes(t *testing.T) {
+	for _, c := range []struct {
+		e    siEncoder
+		want []byte
+	}{
+		{&eg.GrpEmpty{}, []byte{0x00}},
+		{&eg.GrpEmptyIn{A: true}, []byte{0x40}},
+		{&eg.GrpEmptyIn{A: false}, []byte{0x00}},
+	} {
+		b, err := c.e.Encode()
+		if err != nil || !bytes.Equal(b, c.want) {
+			t.Errorf("%T: % x, %v; want % x", c.e, b, err, c.want)
+		}
+	}
+	// the extension bit set: an addition this version does not know is skipped
+	// (80: ext bit 1 and the addition bitmap length, 80: its one presence bit,
+	// 01 80: the open type of x BOOLEAN TRUE, 80: a TRUE)
+	if v, err := eg.DecodeGrpEmptyIn([]byte{0x80, 0x80, 0x01, 0x80, 0x80}); err != nil || !v.A {
+		t.Errorf("GrpEmptyIn with an unknown addition: %+v, %v", v, err)
 	}
 }

@@ -590,6 +590,16 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 		elements = 0;
 		roms_count = 0;
 		aoms_count = 0;
+		/*
+		 * SEQUENCE { ... } has no member but is extensible: its
+		 * extension bit is still present (X.691 19.1, X.696 16.2.2).
+		 */
+		TQ_FOR(v, &(expr->members), next) {
+			if(v->expr_type == A1TC_EXTENSIBLE) {
+				first_extension = 0;
+				break;
+			}
+		}
 	}
 
 	/*

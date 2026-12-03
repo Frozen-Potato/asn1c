@@ -64,6 +64,7 @@ BEGIN
 
 	WgSqEmpty ::= SEQUENCE {}
 	WgSqEmptyExt ::= SEQUENCE { ... }
+	WgSqEmptyExtIn ::= SEQUENCE { e SEQUENCE { ... }, a BOOLEAN }
 
 	WgSoRange ::= SEQUENCE (SIZE(0..200)) OF INTEGER (0..255)
 	WgSoAny ::= SEQUENCE OF INTEGER (0..255)

@@ -60,4 +60,13 @@ BEGIN
 		   d BOOLEAN DEFAULT TRUE ]]
 	}
 
+	-- SEQUENCE { ... }: no component at all, but the extension bit is there
+	-- (X.691 19.1: APER and UPER 40 with a following TRUE; X.696 16.2.2: OER 00 ff)
+	GrpEmpty ::= SEQUENCE { ... }
+
+	GrpEmptyIn ::= SEQUENCE {
+		e	SEQUENCE { ... },
+		a	BOOLEAN
+	}
+
 END

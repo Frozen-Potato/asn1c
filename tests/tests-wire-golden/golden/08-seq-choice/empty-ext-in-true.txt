@@ -1,0 +1,20 @@
+## pdu WgSqEmptyExtIn
+## aper 1 bytes
+40
+## per 1 bytes
+40
+## der 7 bytes
+3005a0008101ff
+## oer 2 bytes
+00ff
+## xer
+<WgSqEmptyExtIn>
+    <e>
+    </e>
+    <a><true/></a>
+</WgSqEmptyExtIn>
+## jer
+{
+    "e": {},
+    "a": true
+}\ no newline at end

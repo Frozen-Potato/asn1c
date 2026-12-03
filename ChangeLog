@@ -11,12 +11,23 @@
       BOOLEAN, ENUMERATED, OCTET STRING, IA5String, REAL, BIT STRING, OBJECT
       IDENTIFIER, and an extension addition with a DEFAULT, each equal to its
       default and different from it).
-    * Known issues (KNOWN-ISSUES rows 110 and 111, found by the new wire-golden
-      spec 08-seq-choice, not fixed): a SEQUENCE whose only content is an
-      extension marker (SEQUENCE { ... }) is generated as not extensible, so
-      APER, UPER and OER leave out its extension bit (X.691 19.1, X.696
-      16.2.2) and the right encoding from another implementation decodes
-      wrongly; an empty SET generates C code that does not compile.
+    * Fixed: APER, UPER and OER WIRE CHANGE for a SEQUENCE whose only content
+      is an extension marker (SEQUENCE { ... } or SEQUENCE { ..., ... }). The
+      generator set first_extension in asn_SEQUENCE_specifics_t only while it
+      walked the members, so a type with none got -1 (not extensible) and
+      the extension bit was left out (X.691 19.1, X.696 16.2.2). It is now 0,
+      as for every other extensible SEQUENCE. With { e SEQUENCE { ... }, a
+      BOOLEAN } and a TRUE, APER and UPER are now 40 (was 80) and OER is
+      00 ff (was ff); a standalone SEQUENCE { ... } is 00 in OER (was zero
+      octets), APER and UPER stay 00. The decoder skips the extension
+      additions of a later version that it does not know. BER, DER, XER, JER
+      and the C code generated for the Go backend are the same except for the
+      descriptor value. Go: an empty SEQUENCE as the whole value (nothing in
+      the block to allocate) panicked in the arena check of Encode; fixed.
+      Tests: check-204 and the wire-golden spec 08-seq-choice.
+    * Known issue (KNOWN-ISSUES row 111, found by the new wire-golden spec
+      08-seq-choice, not fixed): an empty SET generates C code that does not
+      compile.
     * Tests: wire-golden spec 08-seq-choice (SEQUENCE with OPTIONAL members,
       extension additions, an extension addition group and root components
       after a second extension marker; CHOICE with extension alternatives, a

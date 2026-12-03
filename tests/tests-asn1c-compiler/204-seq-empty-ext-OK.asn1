@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+-- A SEQUENCE whose only content is an extension marker still has an
+-- extension bit in APER, UPER and OER (X.691 19.1, X.696 16.2.2); see
+-- check-204.-fcompound-names.-gen-OER.-gen-PER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .204
+
+ModuleSeqEmptyExt
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 204 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- no component at all
+	E ::= SEQUENCE { ... }
+
+	-- the same, with a second extension marker
+	E2 ::= SEQUENCE { ..., ... }
+
+	-- an inline one next to a component
+	S ::= SEQUENCE { e SEQUENCE { ... }, a BOOLEAN }
+
+	-- the sender of a later version: the inline one has an addition
+	W ::= SEQUENCE { e SEQUENCE { ..., x BOOLEAN }, a BOOLEAN }
+
+END
