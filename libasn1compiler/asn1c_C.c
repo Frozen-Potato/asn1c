@@ -5886,6 +5886,30 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	if(C99_MODE) OUT(".type = ");
 
     OUT("&asn_DEF_");
+    if(!complex_contents && expr->expr_type == A1TC_REFERENCE
+       && expr->reference
+       && expr->reference->components[expr->reference->comp_count - 1]
+                  .name[0] == '&') {
+        /*
+         * A member typed by a class field (C.&crit): the member is emitted
+         * as a copy of the field's type (asn1c_lang_C_type_REFERENCE()),
+         * and when that type is written inline in the class (ENUMERATED {
+         * a, b }) the copy has a descriptor of its own, named after the
+         * member.
+         */
+        asn1p_expr_t *fe = WITH_MODULE_NAMESPACE(
+            expr->module, expr_ns,
+            asn1f_class_access_ex(arg->asn, expr->module, expr_ns, expr,
+                                  expr->rhs_pspecs, expr->reference));
+        if(fe && fe->meta_type == AMT_TYPE
+           && fe->expr_type == ASN_BASIC_ENUMERATED)
+            complex_contents = 1;
+        if(complex_contents) {
+            OUT("%s_%d", MKID(expr), fe->_type_unique_index);
+            OUT(",\n");
+            goto selector;
+        }
+    }
     if(complex_contents) {
         /* An inline type's descriptor is asn_DEF_<name>_<index>, with or
          * without -fall-defs-global (which only drops its "static") */
@@ -5895,7 +5919,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
     }
     OUT(",\n");
 
-
+selector:
     if(C99_MODE) OUT(".type_selector = ");
     if(opt_ioc) {
         if(emit_member_type_selector(arg, expr, opt_ioc) < 0)

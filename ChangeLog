@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: an information object class whose fixed-type value field has an
+      inline ENUMERATED type (&crit ENUMERATED { reject, ignore }) did not
+      compile when an object gave the value by identifier (CRIT reject): asn1c
+      stopped with "Unrecognized value type". The identifier is now resolved
+      against the field's own enumeration, and a SEQUENCE member typed by such
+      a field uses the field's enumerator map, so it encodes and decodes
+      (APER, UPER, DER, OER, XER) and passes the component relation check as
+      with a named type (KNOWN-ISSUES row 114). Test: check-214.
     * Fixed: ISO646String made asn1c abort (assertion in
       asn1constraint_default_alphabet()). It is now handled as its synonym
       VisibleString (same tag, alphabet and PER-visible SIZE and FROM

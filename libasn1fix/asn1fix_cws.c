@@ -494,6 +494,35 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 		asn1p_delete(asn);
 	}
 
+	/*
+	 * The value of a field whose type is written inline with named
+	 * numbers (ENUMERATED { a, b }, INTEGER { x(1) }, BIT STRING { f(0) })
+	 * is an identifier of that type: the parse above saw only the type's
+	 * keyword, so resolve the identifier against the field's own list.
+	 */
+	if(type_expr && !type_expr->reference && expr->value
+	   && expr->value->type == ATV_REFERENCED
+	   && expr->value->value.reference->comp_count == 1
+	   && (type_expr->expr_type == ASN_BASIC_ENUMERATED
+	       || type_expr->expr_type == ASN_BASIC_INTEGER
+	       || type_expr->expr_type == ASN_BASIC_BIT_STRING)) {
+		const char *id = expr->value->value.reference->components[0].name;
+		asn1p_expr_t *m;
+		TQ_FOR(m, &(type_expr->members), next) {
+			if(m->Identifier && m->expr_type == A1TC_UNIVERVAL
+			   && m->value && m->value->type == ATV_INTEGER
+			   && strcmp(m->Identifier, id) == 0) {
+				asn1p_value_t *nv =
+					asn1p_value_fromint(m->value->value.v_integer);
+				if(nv) {
+					asn1p_value_free(expr->value);
+					expr->value = nv;
+				}
+				break;
+			}
+		}
+	}
+
 	if(expr->reference &&
 		!asn1f_lookup_symbol(arg, expr->rhs_pspecs, expr->reference)) {
 
