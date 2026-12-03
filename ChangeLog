@@ -1,4 +1,16 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: the BER, DER and XER decoders of a SET (SET_decode_ber() and
+      SET_decode_xer() in constr_SET.c) left a member that is absent from the
+      encoding and has a DEFAULT as a NULL pointer, while the PER, OER and
+      JER decoders filled in the default. They now fill it in once the whole
+      SET has been read. Not a wire change: a decoded value change (a
+      DEFAULT member of a SET decoded from BER, DER or XER is no longer
+      NULL). The DER encoding of the decoded value is the same (KNOWN-ISSUES
+      row 112). Tests: check-205 and the wire-golden value tag-default-all of
+      spec 09-set-default.
+    * Known issue (KNOWN-ISSUES row 117, found while fixing row 112, not
+      fixed): the BER, DER and XER decoders of a SEQUENCE also leave an
+      absent DEFAULT member NULL.
     * Fixed: with AddressSanitizer the default decoder stack limit
       (ASN__DEFAULT_STACK_MAX, 30000 bytes, used when the codec context has
       no max_stack_size) is now eight times larger. Unoptimised code built
@@ -20,12 +32,9 @@
       value, and a SEQUENCE OF container inside a message: one value per
       known identifier, a value type with an absent OPTIONAL member, several
       IEs, an empty list, and rejected values).
-    * Known issues (KNOWN-ISSUES rows 112 and 113, found by the new wire-golden
-      spec 09-set-default, not fixed): the BER, DER and XER decoders of a SET
-      leave an absent DEFAULT member NULL instead of filling in its default
-      (the SEQUENCE decoders and the PER and OER decoders of SET fill it), and
-      the OER encoder does not sort the components of a SET OF, which
-      CANONICAL-OER requires (X.696 31.8).
+    * Known issue (KNOWN-ISSUES row 113, found by the new wire-golden spec
+      09-set-default, not fixed): the OER encoder does not sort the
+      components of a SET OF, which CANONICAL-OER requires (X.696 31.8).
     * Tests: wire-golden spec 09-set-default (SET members in non-canonical
       textual order with UNIVERSAL, APPLICATION, context-specific and PRIVATE
       tags, an extensible SET, SET OF in DER order, DEFAULT values of INTEGER,

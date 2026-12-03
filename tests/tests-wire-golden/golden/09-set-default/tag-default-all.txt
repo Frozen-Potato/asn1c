@@ -1,0 +1,20 @@
+## pdu WgStDef
+## aper 1 bytes
+10
+## per 1 bytes
+10
+## der 5 bytes
+3103800102
+## oer 2 bytes
+0002
+## xer
+<WgStDef>
+    <a>7</a>
+    <n>2</n>
+    <b><true/></b>
+    <c>00</c>
+</WgStDef>
+## jer
+{
+    "n": 2
+}\ no newline at end

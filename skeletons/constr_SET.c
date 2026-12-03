@@ -13,6 +13,7 @@
 
 /* Check that all the mandatory members are present */
 static int _SET_is_populated(const asn_TYPE_descriptor_t *td, const void *st);
+static int SET__fill_defaults(const asn_TYPE_descriptor_t *td, void *st);
 
 /*
  * Number of bytes left for this structure.
@@ -432,10 +433,41 @@ SET_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		if(!_SET_is_populated(td, st) || !SEQUENCE_groups_complete(td, st))
 			RETURN(RC_FAIL);
 
+		/* Fill the DEFAULT of the members that are absent. */
+		if(SET__fill_defaults(td, st)) RETURN(RC_FAIL);
+
 		NEXT_PHASE(ctx);
 	}
 	
 	RETURN(RC_OK);
+}
+
+/*
+ * Install the DEFAULT value of every member that is absent after the BER or
+ * XER decoder has read the whole SET, as the PER and OER decoders do. Only a
+ * member held by a pointer is filled: a by-value member is a DEFAULT 0 scalar
+ * and the zero-initialised structure already holds it. The members of a
+ * [[ ]] group are not touched.
+ */
+static int
+SET__fill_defaults(const asn_TYPE_descriptor_t *td, void *st) {
+	const asn_SET_specifics_t *specs = (const asn_SET_specifics_t *)td->specifics;
+	size_t edx;
+
+	for(edx = 0; edx < td->elements_count; edx++) {
+		const asn_TYPE_member_t *elm = &td->elements[edx];
+		void **memb_ptr2;
+
+		if(!elm->default_value_set || !(elm->flags & ATF_POINTER)
+		   || IS_GROUP(elm))
+			continue;
+		if(ASN_SET_ISPRESENT2((char *)st + specs->pres_offset, edx))
+			continue;
+		memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+		if(*memb_ptr2) continue;
+		if(elm->default_value_set(memb_ptr2)) return -1;
+	}
+	return 0;
 }
 
 static int
@@ -825,6 +857,7 @@ SET_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				   && SEQUENCE_groups_complete(td, st)) {
 					XER_ADVANCE(ch_size);
 					ctx->phase = 4;	/* Phase out */
+					if(SET__fill_defaults(td, st)) RETURN(RC_FAIL);
 					RETURN(RC_OK);
 				} else {
 					ASN_DEBUG("Premature end of XER SET");
