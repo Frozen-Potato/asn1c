@@ -1,4 +1,4 @@
-0.9.29-go.28 (unreleased):
+0.9.29-go.28:
     * Fixed: the constraint check (asn_check_constraints(), converter-example
       -c) accepted a table-constraint key (id C.&id ({S})) that no object of a
       non-extensible set has (X.682 10.6). The check of a SET now applies the
@@ -197,6 +197,56 @@
       with an INTEGER key, open type containers) and a wide CHOICE. The goldens
       were reviewed by hand against X.690, X.691, X.693, X.696 and X.697. See
       tests/tests-wire-golden/README.md.
+    * UPGRADING: regenerate and recompile everything with the skeletons of
+      this release; the C runtime and its copy in the Go runtime module
+      changed, and two structures changed layout. asn_codec_ctx_t has a new
+      last member (diag), and asn_type_selector_result_t has a new field
+      value_sptr (the generated selector initializer is now {0, 0, 0}), so
+      a caller-allocated or hand-written one compiled against an older
+      header must be recompiled. WIRE CHANGES (a peer that relied on the
+      old bytes sees a difference; every decoder reads the new bytes):
+      BER, DER, PER, APER and OER of a REAL (exact value, base 2, odd
+      mantissa, minimum octets; subnormals were wrong); DER of UTCTime
+      (UTC, "Z", seconds present; a value outside 1950..2049 in UTC no
+      longer encodes); DER, canonical OER and canonical XER of a BIT STRING
+      with named bits (trailing 0 bits removed); canonical OER of a SET OF
+      (components sorted); OER of a REAL narrowed by WITH COMPONENTS
+      inline in a SEQUENCE, SET, CHOICE or SEQUENCE OF / SET OF (4 or 8
+      octet IEEE form); OER of a CHOICE alternative with a tag number of
+      128 or more; OER, APER and UPER of a SEQUENCE whose only content is an
+      extension marker (the extension bit is now written); UPER of a
+      standalone GeneralizedTime or UTCTime type (7 bits per character; the
+      old 8-bit bytes no longer decode); APER of a CHOICE with 256 or more
+      root alternatives, of a constrained INTEGER with a range of 129 to 255
+      values, and of an ENUMERATED with 256 or more root items (decoding
+      data written by earlier versions is not supported). Text output
+      changes: XER, JER and asn_fprint print a REAL (and a native double or
+      float) as the shortest decimal text that reads back (JER 1e100, XER
+      1.0E100), and XER prints an INTEGER_t beyond intmax_t in decimal.
+      Decoded value changes: the BER, DER and XER decoders of a SEQUENCE and
+      of a SET, and the OER decoder of an extensible SEQUENCE, fill in the
+      DEFAULT of an absent member (it is no longer NULL); asn_UT2time()
+      reads the year 50 as 1950; PER and APER decoding of a SEQUENCE OF /
+      SET OF above its SIZE upper bound now fails (ASN_DDR_LENGTH) and so
+      does the constraint check (KNOWN-ISSUES row 91), in C and in Go;
+      the BER and XER decoders pad a named-bit BIT STRING up to the size
+      lower bound. The constraint check (asn_check_constraints(),
+      converter-example -c) is stricter: a SET checks every member, a
+      component relation constraint is applied to a value field, and the
+      key member of a table constraint must be an id of a set that is not
+      extensible; values accepted before may now be reported. Other
+      behaviour: the generated C writes integer constants beyond 32 bits
+      with INT64_C() and UINT64_C() (generated code needs <stdint.h>, which
+      asn_system.h and asn_constant.h now include); on Windows
+      asn_time2GT() and asn_time2UT() take a struct tm as GMT and the new
+      *_gmtoff functions take an explicit offset; asn_time2GT(..., 0)
+      writes "-0030" for minus 30 minutes; with AddressSanitizer the
+      default decoder stack limit is eight times larger; an information
+      object set keyed by an OBJECT IDENTIFIER now matches (it matched
+      no value before). Go: generated go.mod files now
+      require rt v0.5.0 (new rt.Error fields Reason, CType and BitOffset,
+      rt.Reason, rt.ErrOutOfRange, rt.ErrTruncated; the generated Go needs
+      them), so regenerate (or bump the pin) and run go mod tidy.
 
 0.9.29-go.27:
     * Go backend: the Decode error text now says what the C return code means:

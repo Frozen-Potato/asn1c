@@ -267,7 +267,7 @@ func stCases() []stCase {
 		"<bmp>"+stMulti+"</bmp>", "<univo>"+stClef+"</univo>", "<ia5>ext</ia5>"))
 	add(stMk("ext-no-opt", "Ext", "", &st.Ext{A: 3, Bmp: stp(""), Ia5: stp("e")}, st.DecodeExt, "<bmp></bmp>"))
 
-	// ---- PrintableString, empty and non-empty (KNOWN-ISSUES.md #11) ----
+	// ---- PrintableString, empty and non-empty (KNOWN-ISSUES.md row 11) ----
 	add(stMk("prttop-empty", "PrtTop", stEl("PrtTop", ""), stp(st.PrtTop("")), st.DecodePrtTop))
 	add(stMk("prttop", "PrtTop", stEl("PrtTop", "Hello 1"), stp(st.PrtTop("Hello 1")), st.DecodePrtTop))
 	add(stMk("prtsmall-empty", "PrtSmall", stEl("PrtSmall", ""), stp(st.PrtSmall("")), st.DecodePrtSmall))

@@ -571,7 +571,7 @@ source is `libasn1compiler_go/rt/go`.
 - **Module path:** `github.com/Frozen-Potato/asn1c/libasn1compiler_go/rt/go`;
   `ASN1CGO_GO_MODULE_PREFIX` does not change it.
 - **Fetch (default).** The generated `go.mod` has a plain `require` at the
-  generator's version (`v0.4.15`). Run `go mod tidy` once in the generated
+  generator's version (`v0.5.0`). Run `go mod tidy` once in the generated
   directory after generation (network or `GOPROXY` needed) to fetch it and
   write `go.sum`; until then `go build` stops with `missing go.sum entry`.
   Commit `go.sum`. Regenerating rewrites `go.mod` but not `go.sum`.
