@@ -684,11 +684,9 @@ asn_double2REAL(REAL_t *st, double dbl_value) {
 	char assertion_buffer1[9 - sizeof(dbl_value)] CC_NOTUSED;
 	char assertion_buffer2[sizeof(dbl_value) - 7] CC_NOTUSED;
 	uint8_t *ptr = buf;
-	uint8_t *mstop;		/* Last byte of mantissa */
-	unsigned int mval;	/* Value of the last byte of mantissa */
 	unsigned int bmsign;	/* binary mask with sign */
 	unsigned int buflen;
-	unsigned int accum;
+	unsigned int mlen;	/* Mantissa octets in dscr */
 	int expval;
 
 	if(!st) {
@@ -739,61 +737,50 @@ asn_double2REAL(REAL_t *st, double dbl_value) {
 		return 0;
 	}
 
-	if(float_big_endian) {
-		uint8_t *s = ((uint8_t *)&dbl_value) + 1;
-		uint8_t *end = ((uint8_t *)&dbl_value) + sizeof(double);
-		uint8_t *d;
+	/*
+	 * Assemble the IEEE 754 binary64 bit pattern portably (byte order
+	 * is probed above), then derive the exact value m * 2^expval.
+	 */
+	{
+		uint8_t raw[sizeof(dbl_value)];
+		uint64_t bits = 0;
+		uint64_t m;
+		unsigned int biased;
+		unsigned int i;
 
-		bmsign = 0x80 | ((s[-1] >> 1) & 0x40);	/* binary mask & - */
-		for(mstop = d = dscr; s < end; d++, s++) {
-			*d = *s;
-			if(*d) mstop = d;
+		memcpy(raw, &dbl_value, sizeof(raw));
+		for(i = 0; i < 8; i++) {
+			unsigned int b = float_big_endian ? raw[i] : raw[7 - i];
+			bits = (bits << 8) | (uint64_t)b;
 		}
-    } else {
-		uint8_t *s = ((uint8_t *)&dbl_value) + sizeof(dbl_value) - 2;
-		uint8_t *start = ((uint8_t *)&dbl_value);
-		uint8_t *d;
-
-		bmsign = 0x80 | ((s[1] >> 1) & 0x40);	/* binary mask & - */
-		for(mstop = d = dscr; s >= start; d++, s--) {
-			*d = *s;
-			if(*d) mstop = d;
+		bmsign = 0x80 | (unsigned int)((bits >> 57) & 0x40);
+		biased = (unsigned int)((bits >> 52) & 0x7ff);
+		m = bits & (((uint64_t)1 << 52) - 1);
+		if(biased == 0) {
+			/* Subnormal: no implicit bit, exponent is fixed. */
+			expval = -1074;
+		} else {
+			m |= (uint64_t)1 << 52;
+			expval = (int)biased - 1075;
 		}
-    }
-
-	/* Remove parts of the exponent, leave mantissa and explicit 1. */
-	dscr[0] = 0x10 | (dscr[0] & 0x0f);
-
-	/* Adjust exponent in a very unobvious way */
-	expval -= 8 * ((mstop - dscr) + 1) - 4;
-
-	/* This loop ensures DER conformance by forcing mantissa odd: 11.3.1 */
-	mval = *mstop;
-	if(mval && !(mval & 1)) {
-		int shift_count = 1;
-		int ishift;
-		uint8_t *mptr;
-
-		/*
-		 * Figure out what needs to be done to make mantissa odd.
-		 */
-		if(!(mval & 0x0f))	/* Speed-up a little */
-			shift_count = 4;
-		while(((mval >> shift_count) & 1) == 0)
-			shift_count++;
-
-		ishift = 8 - shift_count;
-		accum = 0;
-
-		/* Go over the buffer, shifting it shift_count bits right. */
-		for(mptr = dscr; mptr <= mstop; mptr++) {
-			mval = *mptr;
-			*mptr = accum | (mval >> shift_count);
-			accum = mval << ishift;
+		/* m is non-zero here (zero was handled above). */
+		/* Force the mantissa odd: X.690 8.5.7.5, DER 11.3.1 */
+		while(!(m & 1)) {
+			m >>= 1;
+			expval++;
 		}
-
-		/* Adjust exponent appropriately. */
-		expval += shift_count;
+		/* Minimal big-endian unsigned mantissa octets. */
+		buflen = 0;
+		while(m) {
+			dscr[buflen++] = (uint8_t)(m & 0xff);
+			m >>= 8;
+		}
+		for(i = 0; i < buflen / 2; i++) {
+			uint8_t t = dscr[i];
+			dscr[i] = dscr[buflen - 1 - i];
+			dscr[buflen - 1 - i] = t;
+		}
+		mlen = buflen;
 	}
 
 	if(expval < 0) {
@@ -825,7 +812,7 @@ asn_double2REAL(REAL_t *st, double dbl_value) {
 		*ptr++ = expval;
 	}
 
-	buflen = (mstop - dscr) + 1;
+	buflen = mlen;
 	memcpy(ptr, dscr, buflen);
 	ptr += buflen;
 	buflen = ptr - buf;

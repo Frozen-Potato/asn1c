@@ -251,7 +251,7 @@ int main(void) {
     vector(&asn_DEF_Fl,
         "{\"f\":16777215,\"d\":-1e-300}",
         "{\"f\":16777215.0,\"d\":-1e-300}",
-        "06800000ffffff0ac1fbe7156e1fc2f8f359");
+        "058000ffffff0ac1fbe7156e1fc2f8f359");
 
     must_fail(&asn_DEF_Leaves, "{\"r\":\"inf\",\"u8\":\"q\",\"ia\":\"b\"}");
     must_fail(&asn_DEF_Leaves, "{\"r\":\"Infinity\",\"u8\":\"q\",\"ia\":\"b\"}");

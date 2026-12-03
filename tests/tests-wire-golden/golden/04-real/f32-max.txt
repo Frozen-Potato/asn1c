@@ -1,10 +1,10 @@
 ## pdu WgRealF32
-## aper 7 bytes
-06806800ffffff
-## per 7 bytes
-06806800ffffff
-## der 8 bytes
-0906806800ffffff
+## aper 6 bytes
+058068ffffff
+## per 6 bytes
+058068ffffff
+## der 7 bytes
+09058068ffffff
 ## oer 4 bytes
 7f7fffff
 ## xer

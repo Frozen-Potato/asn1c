@@ -1,4 +1,15 @@
 0.9.29-go.28 (unreleased):
+    * Fixed: BER, DER, PER, APER and OER WIRE CHANGE for a REAL value (binary
+      encoder, asn_double2REAL). Subnormal doubles were encoded as a wrong
+      value (the smallest, 2^-1074, came out as (2^52+1)*2^-1126) because
+      the implicit bit was always added, and a mantissa shifted odd kept a
+      redundant leading zero octet (123456789.125 was 80 fd 00 3a de 68 a9).
+      The encoder now writes the exact value in the canonical form of
+      X.690 8.5.7 and DER 11.3.1: odd mantissa, minimum number of mantissa
+      and exponent octets. 2^-1074 is 81 fb ce 01 and 123456789.125 is
+      80 fd 3a de 68 a9. The decoder reads old and new bytes. A peer that
+      relied on the old bytes sees a difference. The Go runtime copy is
+      updated too.
     * Fixed: UPER WIRE CHANGE for a standalone GeneralizedTime or UTCTime
       type (a type reference such as T ::= GeneralizedTime, as a PDU or as a
       member). It wrote 8 bits per character; X.691 30.5 makes these

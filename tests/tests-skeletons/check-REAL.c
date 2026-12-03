@@ -650,12 +650,50 @@ check_ber_encoding() {
 	}
 }
 
+/*
+ * The binary encoder must be exact and canonical (X.690 8.5.7, DER 11.3.1):
+ * odd mantissa, minimal octets, subnormals without an implicit bit.
+ */
+static void
+check_binary_exact(double d, const uint8_t *expect, size_t expect_size) {
+	REAL_t r;
+	double back = 0.0;
+	memset(&r, 0, sizeof(r));
+	assert(asn_double2REAL(&r, d) == 0);
+	assert(r.size == expect_size);
+	assert(memcmp(r.buf, expect, expect_size) == 0);
+	assert(asn_REAL2double(&r, &back) == 0);
+	assert(memcmp(&back, &d, sizeof(d)) == 0);
+	ASN_STRUCT_RESET(asn_DEF_REAL, &r);
+}
+
+static void
+check_binary_encoding() {
+	{ uint8_t e[] = { 0x81, 0xfb, 0xce, 0x01 };	/* 2^-1074 */
+	  check_binary_exact(ldexp(1.0, -1074), e, sizeof(e)); }
+	{ uint8_t e[] = { 0x81, 0xfc, 0x02, 0x01 };	/* 2^-1022 */
+	  check_binary_exact(ldexp(1.0, -1022), e, sizeof(e)); }
+	{ uint8_t e[] = { 0x80, 0xfd, 0x3a, 0xde, 0x68, 0xa9 };
+	  check_binary_exact(123456789.125, e, sizeof(e)); }
+	{ uint8_t e[] = { 0x80, 0x00, 0x01 };
+	  check_binary_exact(1.0, e, sizeof(e)); }
+	{ uint8_t e[] = { 0x80, 0xff, 0x01 };
+	  check_binary_exact(0.5, e, sizeof(e)); }
+	{ uint8_t e[] = { 0xc0, 0x00, 0x01 };
+	  check_binary_exact(-1.0, e, sizeof(e)); }
+	{ uint8_t e[] = { 0x81, 0x03, 0xcb, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+	  check_binary_exact(DBL_MAX, e, sizeof(e)); }
+	{ uint8_t e[] = { 0x81, 0xfb, 0xce, 0x0f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+	  check_binary_exact(2.225073858507201e-308, e, sizeof(e)); }
+}
+
 int
 main() {
 	REAL_t rn;
 	memset(&rn, 0, sizeof(rn));
 
 	check_ber_encoding();
+	check_binary_encoding();
 
 	check(&rn, 0.0, "0", "0");
 	check(&rn, -0.0, "-0", "-0");	/* minus-zero */
