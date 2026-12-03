@@ -11,9 +11,10 @@ BEGIN
 	WgBitRange ::= BIT STRING (SIZE(1..64))
 	WgBit9 ::= BIT STRING (SIZE(9))
 
-	-- Named bits, as in 167. X.690 11.2.2 requires DER to drop trailing
-	-- zero bits down to the size constraint (X.680 22.7); the goldens hold
-	-- the current DER output, which keeps them (see KNOWN-ISSUES).
+	-- Named bits, as in 167. X.690 11.2.2 and X.696 31.6 require DER and
+	-- canonical OER to drop trailing zero bits down to the size constraint
+	-- (X.680 22.7); the goldens hold the current output, which keeps them
+	-- (see KNOWN-ISSUES row 107).
 	WgBitNamed ::= BIT STRING { a(0), b(1), c(3), d(7), e(10) }
 	WgBitNamedRange ::= BIT STRING { p(0), q(2) } (SIZE(4..12))
 

@@ -7,6 +7,12 @@
       output longer than 1024 bytes as a byte count and a SHA-256 like the
       binary codecs, and accepts the shorter round trip of a trimmed-* value
       (trailing zero bits of a named-bit BIT STRING).
+    * Known issues (KNOWN-ISSUES rows 107 to 109, found by the new wire-golden
+      specs, not fixed): DER, canonical OER and canonical XER keep the trailing
+      0 bits of a BIT STRING with a NamedBitList (X.690 11.2.2, X.696 31.6,
+      X.693 9.3.2), and
+      converter-example cannot decode a zero-length input (a standalone NULL
+      in OER).
     * Fixed: OER WIRE CHANGE for a REAL narrowed by WITH COMPONENTS that is
       written inline in a SEQUENCE, SET or CHOICE member or as the element
       of a SEQUENCE OF or SET OF. X.696 12.2 and 12.3 make such a REAL the
