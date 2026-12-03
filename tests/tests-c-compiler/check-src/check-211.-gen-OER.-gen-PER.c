@@ -11,7 +11,7 @@
 #include <S.h>
 
 static int
-check(long a, const char *b, long c, const long *d, int drop_b) {
+check(asn_int_t a, const char *b, asn_int_t c, const asn_int_t *d, int drop_b) {
 	S_t *s = (S_t *)calloc(1, sizeof(*s));
 	int ret;
 	assert(s);
@@ -21,7 +21,7 @@ check(long a, const char *b, long c, const long *d, int drop_b) {
 	}
 	s->c = c;
 	if(d) {
-		s->d = (long *)calloc(1, sizeof(long));
+		s->d = (asn_int_t *)calloc(1, sizeof(asn_int_t));
 		assert(s->d);
 		*s->d = *d;
 	}
@@ -32,7 +32,7 @@ check(long a, const char *b, long c, const long *d, int drop_b) {
 
 int
 main(void) {
-	long d_ok = 5, d_bad = 6;
+	asn_int_t d_ok = 5, d_bad = 6;
 
 	assert(check(3, "ab", 150, 0, 0) == 0);
 	assert(check(3, "ab", 150, &d_ok, 0) == 0);
