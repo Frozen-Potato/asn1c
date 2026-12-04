@@ -62,15 +62,10 @@ func stNorm(b []byte) string {
 func stp[T any](v T) *T { return &v }
 
 // stHex is how the C runtime writes GeneralString, GraphicString,
-// TeletexString, T61String and VideotexString in XER: it does not decode their
-// character sets, so it prints (and reads) the bytes as hex.
-func stHex(s string) string {
-	var o []string
-	for i := 0; i < len(s); i++ {
-		o = append(o, fmt.Sprintf("%02X", s[i]))
-	}
-	return strings.Join(o, " ")
-}
+// TeletexString, T61String and VideotexString in XER: one character per octet
+// (U+0000..U+00FF). The test values are plain ASCII, so it is the string
+// itself.
+func stHex(s string) string { return s }
 
 func stEl(tag, text string) string { return "<" + tag + ">" + text + "</" + tag + ">" }
 
@@ -518,11 +513,11 @@ func TestStringsDecodeErrors(t *testing.T) {
 	}
 }
 
-// What the C runtime does with a time string it does not understand, and what
-// it lets through unchanged. The Go side neither parses nor normalises.
+// The time strings the C constraint check accepts (X.680 46.3, 47.3); they
+// go through unchanged. The Go side neither parses nor normalises.
 func TestStringsTimeSyntax(t *testing.T) {
 	for _, ok := range []string{
-		"250102030405Z", "2501020304Z", "250102030405", "250102030405+0100", "250102030405-0530",
+		"250102030405Z", "2501020304Z", "250102030405+0100", "250102030405-0530",
 	} {
 		w, err := stp(st.UtcTop(ok)).Encode()
 		if err != nil {
@@ -535,7 +530,7 @@ func TestStringsTimeSyntax(t *testing.T) {
 	}
 	for _, ok := range []string{
 		"20250102030405Z", "20250102030405.5Z", "20250102030405.123456Z", "20250102030405+0100",
-		"2025010203Z", "202501020304Z", "20250102030405",
+		"2025010203Z", "202501020304Z", "20250102030405", "20250102030405,5",
 	} {
 		w, err := stp(st.GtTop(ok)).Encode()
 		if err != nil {
@@ -548,29 +543,19 @@ func TestStringsTimeSyntax(t *testing.T) {
 	}
 }
 
-// The C time check (asn_UT2time / asn_GT2time) parses a prefix and ignores
-// what follows it, so trailing junk after a well-formed time is accepted. The
-// Go side does not add a stricter check of its own: the text goes through
-// unchanged. (Documented behavior of the C runtime, not a feature.)
-func TestStringsTimeTrailingJunk(t *testing.T) {
-	for _, v := range []string{"250102030405ZZ", "250102030405Zjunk"} {
-		w, err := stp(st.UtcTop(v)).Encode()
-		if err != nil {
-			t.Errorf("UTCTime %q: %v (the C check accepts trailing junk)", v, err)
-			continue
-		}
-		if got, err := st.DecodeUtcTop(w); err != nil || string(*got) != v {
-			t.Errorf("UTCTime %q round trip = %v, %v", v, got, err)
+// Time strings that are not X.680 forms are refused by the C constraint check,
+// so Encode fails: a UTCTime needs Z or (+|-)hhmm and no fraction (X.680
+// 47.3); nothing may follow the time zone, and a fraction needs a digit
+// (X.680 46.3).
+func TestStringsTimeRefused(t *testing.T) {
+	for _, v := range []string{"250102030405", "250102030405ZZ", "250102030405Zjunk", "250102030405.5Z"} {
+		if _, err := stp(st.UtcTop(v)).Encode(); err == nil {
+			t.Errorf("UTCTime %q accepted", v)
 		}
 	}
-	for _, v := range []string{"20250102030405.Z", "20250102030405.5ZZ", "20250102030405,5"} {
-		w, err := stp(st.GtTop(v)).Encode()
-		if err != nil {
-			t.Errorf("GeneralizedTime %q: %v", v, err)
-			continue
-		}
-		if got, err := st.DecodeGtTop(w); err != nil || string(*got) != v {
-			t.Errorf("GeneralizedTime %q round trip = %v, %v", v, got, err)
+	for _, v := range []string{"20250102030405.Z", "20250102030405.5ZZ", "20250102030405Z junk", "20250102030405."} {
+		if _, err := stp(st.GtTop(v)).Encode(); err == nil {
+			t.Errorf("GeneralizedTime %q accepted", v)
 		}
 	}
 }

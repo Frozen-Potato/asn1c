@@ -22,8 +22,8 @@ extern asn_TYPE_operation_t asn_OP_TeletexString;
 #define TeletexString_constraint    asn_generic_unknown_constraint
 #define TeletexString_decode_ber    OCTET_STRING_decode_ber
 #define TeletexString_encode_der    OCTET_STRING_encode_der
-#define TeletexString_decode_xer    OCTET_STRING_decode_xer_hex
-#define TeletexString_encode_xer    OCTET_STRING_encode_xer
+#define TeletexString_decode_xer    OCTET_STRING_decode_xer_latin1
+#define TeletexString_encode_xer    OCTET_STRING_encode_xer_latin1
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 #define TeletexString_decode_jer   OCTET_STRING_decode_jer_latin1
 #define TeletexString_encode_jer   OCTET_STRING_encode_jer_latin1

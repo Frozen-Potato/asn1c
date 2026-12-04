@@ -18,8 +18,8 @@ asn_TYPE_operation_t asn_OP_GeneralString = {
 	OCTET_STRING_compare,
 	OCTET_STRING_decode_ber,    /* Implemented in terms of OCTET STRING */
 	OCTET_STRING_encode_der,
-	OCTET_STRING_decode_xer_hex,
-	OCTET_STRING_encode_xer,
+	OCTET_STRING_decode_xer_latin1,
+	OCTET_STRING_encode_xer_latin1,
 #ifdef	ASN_DISABLE_OER_SUPPORT
 	0,
 	0,

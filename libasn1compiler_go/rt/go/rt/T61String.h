@@ -22,8 +22,8 @@ extern asn_TYPE_operation_t asn_OP_T61String;
 #define T61String_constraint    asn_generic_unknown_constraint
 #define T61String_decode_ber    OCTET_STRING_decode_ber
 #define T61String_encode_der    OCTET_STRING_encode_der
-#define T61String_decode_xer    OCTET_STRING_decode_xer_hex
-#define T61String_encode_xer    OCTET_STRING_encode_xer
+#define T61String_decode_xer    OCTET_STRING_decode_xer_latin1
+#define T61String_encode_xer    OCTET_STRING_encode_xer_latin1
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 #define T61String_decode_jer   OCTET_STRING_decode_jer_latin1
 #define T61String_encode_jer   OCTET_STRING_encode_jer_latin1

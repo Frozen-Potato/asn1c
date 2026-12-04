@@ -106,6 +106,7 @@ TESTS += check-src/check-214.-gen-OER.-gen-PER.c
 TESTS += check-src/check-215.-gen-OER.-gen-PER.c
 TESTS += check-src/check-215.-gen-JER.c
 TESTS += check-src/check-216.-gen-OER.-gen-PER.c
+TESTS += check-src/check-218.-gen-OER.-gen-PER.c
 TESTS += check-src/check-219.-gen-OER.-gen-PER.c
 
 if TEST_64BIT

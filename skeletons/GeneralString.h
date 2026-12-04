@@ -22,8 +22,8 @@ extern asn_TYPE_operation_t asn_OP_GeneralString;
 #define GeneralString_constraint    asn_generic_unknown_constraint
 #define GeneralString_decode_ber    OCTET_STRING_decode_ber
 #define GeneralString_encode_der    OCTET_STRING_encode_der
-#define GeneralString_decode_xer    OCTET_STRING_decode_xer_hex
-#define GeneralString_encode_xer    OCTET_STRING_encode_xer
+#define GeneralString_decode_xer    OCTET_STRING_decode_xer_latin1
+#define GeneralString_encode_xer    OCTET_STRING_encode_xer_latin1
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 #define GeneralString_decode_jer   OCTET_STRING_decode_jer_latin1
 #define GeneralString_encode_jer   OCTET_STRING_encode_jer_latin1

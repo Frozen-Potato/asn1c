@@ -864,6 +864,63 @@ OCTET_STRING_encode_xer_utf8(const asn_TYPE_descriptor_t *td, const void *sptr,
 	ASN__ENCODED_OK(er);
 }
 
+asn_enc_rval_t
+OCTET_STRING_encode_xer_latin1(const asn_TYPE_descriptor_t *td, const void *sptr,
+                               int ilevel, enum xer_encoder_flags_e flags,
+                               asn_app_consume_bytes_f *cb, void *app_key) {
+	const OCTET_STRING_t *st = (const OCTET_STRING_t *)sptr;
+	asn_enc_rval_t er = { 0, 0, 0 };
+	const uint8_t *buf, *end;
+	const uint8_t *ss;	/* Start of the pending run of plain octets */
+	ssize_t encoded_len = 0;
+
+	(void)td;
+	(void)ilevel;
+	(void)flags;
+
+	if(!st || (!st->buf && st->size))
+		ASN__ENCODE_FAILED;
+
+	/*
+	 * Each octet is the character with the same code (U+0000..U+00FF):
+	 * X.680 12.15.5 escapes for the control characters, "&amp;", "&lt;",
+	 * "&gt;", and UTF-8 (two octets) for U+0080..U+00FF.
+	 */
+	buf = st->buf;
+	end = buf + st->size;
+	for(ss = buf; buf < end; buf++) {
+		unsigned int ch = *buf;
+		const char *s = 0;
+		int s_len = 0;
+		char two[2];
+
+		if(ch < sizeof(OCTET_STRING__xer_escape_table)
+			/sizeof(OCTET_STRING__xer_escape_table[0])) {
+			s = OCTET_STRING__xer_escape_table[ch].string;
+			s_len = OCTET_STRING__xer_escape_table[ch].size;
+		} else if(ch >= 0x80) {
+			two[0] = (char)(0xc0 | (ch >> 6));
+			two[1] = (char)(0x80 | (ch & 0x3f));
+			s = two;
+			s_len = 2;
+		}
+		if(s_len) {
+			if(((buf - ss) && cb(ss, buf - ss, app_key) < 0)
+			|| cb(s, s_len, app_key) < 0)
+				ASN__ENCODE_FAILED;
+			encoded_len += (buf - ss) + s_len;
+			ss = buf + 1;
+		}
+	}
+
+	encoded_len += (buf - ss);
+	if((buf - ss) && cb(ss, buf - ss, app_key) < 0)
+		ASN__ENCODE_FAILED;
+
+	er.encoded = encoded_len;
+	ASN__ENCODED_OK(er);
+}
+
 /*
  * Convert from hexadecimal format (cstring): "AB CD EF"
  */
@@ -1281,6 +1338,92 @@ OCTET_STRING_decode_xer_utf8(const asn_codec_ctx_t *opt_codec_ctx,
 		buf_ptr, size,
 		OCTET_STRING__handle_control_chars,
 		OCTET_STRING__convert_entrefs);
+}
+
+/*
+ * Convert from the character form where each character is one octet
+ * (U+0000..U+00FF): UTF-8 text with entity references, see
+ * OCTET_STRING_encode_xer_latin1().
+ */
+static ssize_t
+OCTET_STRING__convert_latin1(void *sptr, const void *chunk_buf,
+                             size_t chunk_size, int have_more) {
+	OCTET_STRING_t *st = (OCTET_STRING_t *)sptr;
+	const char *p = (const char *)chunk_buf;
+	const char *pend = p + chunk_size;
+	uint8_t *buf;
+	size_t new_size = st->size + chunk_size;
+	void *nptr = REALLOC(st->buf, new_size + 1);
+
+	if(!nptr) return -1;
+	st->buf = (uint8_t *)nptr;
+	buf = st->buf + st->size;
+
+	for(; p < pend; p++) {
+		unsigned int ch = *(const unsigned char *)p;
+		size_t len = pend - p;	/* Rest of the chunk, including this */
+
+		if(ch < 0x80 && ch != 0x26 /* '&' */) {
+			*buf++ = (uint8_t)ch;
+		} else if(ch == 0xc2 || ch == 0xc3) {
+			/* U+0080..U+00FF in UTF-8 */
+			if(len < 2) {
+				if(have_more) return -1;
+				break;	/* The second octet is yet to come */
+			}
+			if(((unsigned char)p[1] & 0xc0) != 0x80) return -1;
+			*buf++ = (uint8_t)(((ch & 0x03) << 6)
+					   | ((unsigned char)p[1] & 0x3f));
+			p++;
+		} else if(ch == 0x26) {
+			const char *sc = (const char *)memchr(p, 0x3b, len);
+			int32_t val = 0;
+
+			if(!sc) {
+				if(have_more || len > 12) return -1;
+				break;	/* The reference is yet to be completed */
+			}
+			if(p[1] == 0x23 /* '#' */) {
+				const char *pval = p + 2;
+				int base = 10;
+				if(len > 2 && p[2] == 0x78 /* 'x' */)
+					pval = p + 3, base = 16;
+				if(sc == pval
+				   || OS__strtoent(base, pval, sc + 1, &val)
+						!= (sc + 1) - pval
+				   || val < 1 || val > 0xff)
+					return -1;
+				*buf++ = (uint8_t)val;
+			} else if(sc - p == 4 && memcmp(p, "&amp", 4) == 0) {
+				*buf++ = 0x26;
+			} else if(sc - p == 3 && memcmp(p, "&lt", 3) == 0) {
+				*buf++ = 0x3c;
+			} else if(sc - p == 3 && memcmp(p, "&gt", 3) == 0) {
+				*buf++ = 0x3e;
+			} else {
+				return -1;
+			}
+			p = sc;
+		} else {
+			return -1;	/* Not U+0000..U+00FF */
+		}
+	}
+
+	st->size = buf - st->buf;
+	st->buf[st->size] = 0;		/* Courtesy termination */
+
+	return p - (const char *)chunk_buf;
+}
+
+asn_dec_rval_t
+OCTET_STRING_decode_xer_latin1(const asn_codec_ctx_t *opt_codec_ctx,
+                               const asn_TYPE_descriptor_t *td, void **sptr,
+                               const char *opt_mname, const void *buf_ptr,
+                               size_t size) {
+    return OCTET_STRING__decode_xer(opt_codec_ctx, td, sptr, opt_mname,
+		buf_ptr, size,
+		OCTET_STRING__handle_control_chars,
+		OCTET_STRING__convert_latin1);
 }
 
 #ifndef  ASN_DISABLE_PER_SUPPORT

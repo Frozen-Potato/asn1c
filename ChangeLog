@@ -1,4 +1,24 @@
 0.9.29-go.29:
+    * Fixed (XER CHANGE): GeneralString, GraphicString, TeletexString,
+      T61String and VideotexString were written and read as hexadecimal in
+      XER. X.680 41.9 and 12.15 make their XER value a character string, so
+      each octet is now the character with the same code (U+0000..U+00FF):
+      the control characters use the escapes of X.680 12.15.5, "&", "<" and
+      ">" use "&amp;", "&lt;" and "&gt;", and the octets 0x80 to 0xFF are
+      written as UTF-8. Before: "<S>48 65 6C 6C 6F</S>"; after:
+      "<S>Hello</S>" (the octets 41 00 E9 give "A<nul/>" and U+00E9 in
+      UTF-8). The decoder reads the characters, character references up to
+      &#xFF; and the control escapes, and no longer reads hexadecimal: "4142"
+      now decodes as the four characters 4, 1, 4, 2, and a character above
+      U+00FF or a malformed UTF-8 sequence is refused. XER of data written by
+      earlier versions must be regenerated. BER, DER, OER and PER are
+      unchanged (the ISO 2022 character sets are not interpreted, the octets
+      are the value). JER, which writes one character per octet, is not
+      changed (KNOWN-ISSUES row 14). Test: check-218.
+    * Known issue (KNOWN-ISSUES row 128, not fixed): JER writes and reads
+      GeneralString, GraphicString, TeletexString, T61String and
+      VideotexString as characters; X.697 38.2 encodes them as an octet string
+      (hexadecimal JSON string).
     * Fixed: the constraint check of UTCTime and GeneralizedTime accepted text
       after a well-formed value ("250102030405ZZ", "20250102030405Z junk", a
       fraction without digits). A UTCTime must now be YYMMDDhhmm[ss] followed

@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+-- GeneralString, GraphicString, TeletexString, T61String and VideotexString
+-- are written in XER as characters (one octet is one character U+0000..U+00FF,
+-- X.680 12.15 escapes), not as hexadecimal.
+-- See check-218.-gen-OER.-gen-PER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .218
+
+ModuleGeneralStringsXer
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 218 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	GS ::= GeneralString
+	GrS ::= GraphicString
+	TS ::= TeletexString
+	T61S ::= T61String
+	VS ::= VideotexString
+
+	Rec ::= SEQUENCE {
+		a	GeneralString,
+		b	VideotexString OPTIONAL
+	}
+
+END
