@@ -24,6 +24,7 @@ typedef struct {
 	size_t edx;		/* The member */
 	const void *ptr;	/* Its encoding (in the input of this call) */
 	size_t size;		/* Its length */
+	int ext;		/* An extension addition (OER and PER) */
 } SET__open_t;
 
 static int
@@ -1446,16 +1447,19 @@ SET__canonical_order(const asn_TYPE_descriptor_t *td,
 }
 
 /*
- * An open type is supported as a root member (it is encoded as in a
- * SEQUENCE); as an extension addition it would be wrapped twice.
+ * An open type that is an extension addition is encoded as the value of an
+ * open type field (X.691 19.9, X.696 16.4) whose value is itself an open
+ * type field: two length determinants. The decoders below take the outer
+ * one with uper_open_type_get(), aper_open_type_get() or
+ * oer_open_type_get() and a descriptor of this kind, whose decoder reads
+ * the inner one and chooses the type with the identifier, which is decoded
+ * by then.
  */
-static int
-SET__fail_flags(const asn_TYPE_descriptor_t *td, size_t edx) {
-    const asn_SET_specifics_t *specs =
-        (const asn_SET_specifics_t *)td->specifics;
-    if(!(td->elements[edx].flags & ATF_OPEN_TYPE)) return 0;
-    return specs->first_extension >= 0 && edx >= (size_t)specs->first_extension;
-}
+typedef struct {
+	const asn_TYPE_descriptor_t *td;	/* The SET */
+	void *st;				/* Its structure */
+	asn_TYPE_member_t *elm;			/* The open type member */
+} SET__ext_open_t;
 
 #endif /* !ASN_DISABLE_PER_SUPPORT || !ASN_DISABLE_OER_SUPPORT */
 
@@ -1532,13 +1536,6 @@ SET__encode_per(const asn_TYPE_descriptor_t *td, const void *sptr,
         FREEMEM(order);
         ASN__ENCODE_FAILED;
     }
-    for(i = 0; i < td->elements_count; i++) {
-        if(SET__fail_flags(td, i)) {
-            FREEMEM(order);
-            ASN__ENCODE_FAILED;
-        }
-    }
-
     if(specs->first_extension >= 0) {
         n_extensions = SET__extensions(td, sptr, 0, 0, aper);
         if(n_extensions < 0
@@ -1620,6 +1617,54 @@ SET__encode_per(const asn_TYPE_descriptor_t *td, const void *sptr,
     ASN__ENCODED_OK(er);
 }
 
+/* The decoders of SET__ext_open_t for the PER sub-decoder. */
+static asn_dec_rval_t
+SET__ext_open_uper(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *std,
+                   const asn_per_constraints_t *constraints, void **sptr,
+                   asn_per_data_t *pd) {
+    SET__ext_open_t *c = (SET__ext_open_t *)*sptr;
+    (void)std;
+    (void)constraints;
+    return OPEN_TYPE_uper_get(opt_codec_ctx, c->td, c->st, c->elm, pd);
+}
+
+static asn_dec_rval_t
+SET__ext_open_aper(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *std,
+                   const asn_per_constraints_t *constraints, void **sptr,
+                   asn_per_data_t *pd) {
+    SET__ext_open_t *c = (SET__ext_open_t *)*sptr;
+    (void)std;
+    (void)constraints;
+    return OPEN_TYPE_aper_get(opt_codec_ctx, c->td, c->st, c->elm, pd);
+}
+
+/* Decode the extension addition elm, an open type, from pd (at its outer
+ * length determinant). */
+static asn_dec_rval_t
+SET__ext_open_get_per(const asn_codec_ctx_t *opt_codec_ctx,
+                      const asn_TYPE_descriptor_t *td, void *st,
+                      asn_TYPE_member_t *elm, asn_per_data_t *pd, int aper) {
+    asn_TYPE_descriptor_t std;
+    asn_TYPE_operation_t sop;
+    SET__ext_open_t c;
+    void *cp = &c;
+
+    memset(&std, 0, sizeof(std));
+    memset(&sop, 0, sizeof(sop));
+    std.name = td->name;
+    std.xml_tag = td->xml_tag;
+    std.op = &sop;
+    sop.uper_decoder = SET__ext_open_uper;
+    sop.aper_decoder = SET__ext_open_aper;
+    c.td = td;
+    c.st = st;
+    c.elm = elm;
+    return aper ? aper_open_type_get(opt_codec_ctx, &std, 0, &cp, pd)
+                : uper_open_type_get(opt_codec_ctx, &std, 0, &cp, pd);
+}
+
 static asn_dec_rval_t
 SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                 const asn_TYPE_descriptor_t *td, void **sptr,
@@ -1637,6 +1682,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
     int nroots;
     struct SET__per_open {
         size_t edx;
+        int ext;              /* An extension addition (two lengths) */
         asn_per_data_t pd;    /* Positioned at the open type */
     } *pend = 0;
     size_t npend = 0;
@@ -1647,9 +1693,6 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
         st = *sptr = CALLOC(1, specs->struct_size);
         if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
     }
-
-    for(i = 0; i < td->elements_count; i++)
-        if(SET__fail_flags(td, i)) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 
     order = (size_t *)MALLOC((td->elements_count + 1) * sizeof(size_t));
     seen = (uint8_t *)MALLOC(td->elements_count + 1);
@@ -1734,6 +1777,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                 }
             }
             pend[npend].edx = edx;
+            pend[npend].ext = 0;
             pend[npend].pd = *pd;
             npend++;
             if(aper ? aper_open_type_skip(opt_codec_ctx, pd)
@@ -1762,22 +1806,6 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
     order = 0;
     FREEMEM(opres);
     opres = 0;
-
-    /* The open type members, now that the members they depend on are in. */
-    for(i = 0; i < npend; i++) {
-        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
-        rv = aper ? OPEN_TYPE_aper_get(opt_codec_ctx, td, st, elm,
-                                       &pend[i].pd)
-                  : OPEN_TYPE_uper_get(opt_codec_ctx, td, st, elm,
-                                       &pend[i].pd);
-        if(rv.code != RC_OK) {
-            FREEMEM(pend);
-            return rv;
-        }
-        ASN_SET_MKPRESENT((char *)st + specs->pres_offset, pend[i].edx);
-    }
-    FREEMEM(pend);
-    pend = 0;
 
     if(extpresent) {
         ssize_t bmlength;
@@ -1815,6 +1843,28 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                 if(present < 0) break;
                 continue;
             }
+            if(elm->flags & ATF_OPEN_TYPE) {
+                /* Set it aside, to decode it after the members its type
+                 * depends on (any of them may follow it). */
+                if(pd->refill || (!pend && !(pend = (struct SET__per_open *)
+                       CALLOC(td->elements_count, sizeof(pend[0]))))) {
+                    FREEMEM(epres);
+                    FREEMEM(pend);
+                    ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td,
+                                    pd);
+                }
+                pend[npend].edx = edx;
+                pend[npend].ext = 1;
+                pend[npend].pd = *pd;
+                npend++;
+                if(aper ? aper_open_type_skip(opt_codec_ctx, pd)
+                        : uper_open_type_skip(opt_codec_ctx, pd)) {
+                    FREEMEM(epres);
+                    FREEMEM(pend);
+                    ASN__PER_STARVED(opt_codec_ctx, td, pd);
+                }
+                continue;
+            }
             rv = aper ? aper_open_type_get(
                             opt_codec_ctx, elm->type,
                             elm->encoding_constraints.per_constraints,
@@ -1825,6 +1875,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                             memb_ptr2, pd);
             if(rv.code != RC_OK) {
                 FREEMEM(epres);
+                FREEMEM(pend);
                 return rv;
             }
             ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
@@ -1838,11 +1889,38 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
             if(aper ? aper_open_type_skip(opt_codec_ctx, pd)
                     : uper_open_type_skip(opt_codec_ctx, pd)) {
                 FREEMEM(epres);
+                FREEMEM(pend);
                 ASN__PER_STARVED(opt_codec_ctx, td, pd);
             }
         }
         FREEMEM(epres);
+
     }
+
+    /*
+     * The open type members, now that all the members they depend on are in
+     * (an identifier may be an extension addition, or come after the open
+     * type in the canonical order).
+     */
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        asn_per_data_t opd = pend[i].pd;
+        rv = pend[i].ext
+                 ? SET__ext_open_get_per(opt_codec_ctx, td, st, elm, &opd,
+                                         aper)
+                 : (aper ? OPEN_TYPE_aper_get(opt_codec_ctx, td, st, elm,
+                                              &opd)
+                         : OPEN_TYPE_uper_get(opt_codec_ctx, td, st, elm,
+                                              &opd));
+        if(rv.code != RC_OK) {
+            FREEMEM(pend);
+            return rv;
+        }
+        ASN_SET_MKPRESENT((char *)st + specs->pres_offset, pend[i].edx);
+    }
+    FREEMEM(pend);
+    pend = 0;
+    npend = 0;
 
     if(specs->first_extension >= 0) {
         /* Fill DEFAULT in absent extension additions (they are pointers). */
@@ -1980,9 +2058,6 @@ SET_encode_oer(const asn_TYPE_descriptor_t *td,
     (void)constraints;
 
     if(!sptr) ASN__ENCODE_FAILED;
-    for(i = 0; i < td->elements_count; i++)
-        if(SET__fail_flags(td, i)) ASN__ENCODE_FAILED;
-
     order = SET__oer_order(td, &nroots);
     if(!order) ASN__ENCODE_FAILED;
 
@@ -2120,6 +2195,50 @@ SET_encode_oer(const asn_TYPE_descriptor_t *td,
         consumed_myself += num;         \
     } while(0)
 
+/* The decoder of SET__ext_open_t for oer_open_type_get(). */
+static asn_dec_rval_t
+SET__ext_open_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                  const asn_TYPE_descriptor_t *std,
+                  const asn_oer_constraints_t *constraints, void **sptr,
+                  const void *ptr, size_t size) {
+    SET__ext_open_t *c = (SET__ext_open_t *)*sptr;
+    (void)std;
+    (void)constraints;
+    return OPEN_TYPE_oer_get(opt_codec_ctx, c->td, c->st, c->elm, ptr, size);
+}
+
+static void
+SET__ext_open_free(const asn_TYPE_descriptor_t *std, void *sptr,
+                   enum asn_struct_free_method method) {
+    (void)std;
+    (void)sptr;
+    (void)method;
+}
+
+/* Decode the extension addition elm, an open type, from ptr (at its outer
+ * length determinant); as oer_open_type_get(). */
+static ssize_t
+SET__ext_open_get_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                      const asn_TYPE_descriptor_t *td, void *st,
+                      asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+    asn_TYPE_descriptor_t std;
+    asn_TYPE_operation_t sop;
+    SET__ext_open_t c;
+    void *cp = &c;
+
+    memset(&std, 0, sizeof(std));
+    memset(&sop, 0, sizeof(sop));
+    std.name = td->name;
+    std.xml_tag = td->xml_tag;
+    std.op = &sop;
+    sop.oer_decoder = SET__ext_open_oer;
+    sop.free_struct = SET__ext_open_free;
+    c.td = td;
+    c.st = st;
+    c.elm = elm;
+    return oer_open_type_get(opt_codec_ctx, &std, 0, &cp, ptr, size);
+}
+
 static asn_dec_rval_t
 SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 const asn_TYPE_descriptor_t *td,
@@ -2143,9 +2262,6 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     (void)constraints;
 
     if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx)) ASN__DECODE_FAILED;
-
-    for(i = 0; i < td->elements_count; i++)
-        if(SET__fail_flags(td, i)) ASN__DECODE_FAILED;
 
     if(st == 0) {
         st = *struct_ptr = CALLOC(1, specs->struct_size);
@@ -2211,6 +2327,7 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 pend[npend].edx = edx;
                 pend[npend].ptr = ptr;
                 pend[npend].size = (size_t)skipped;
+                pend[npend].ext = 0;
                 npend++;
                 SET__OER_ADVANCE((size_t)skipped);
                 ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
@@ -2233,14 +2350,6 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 SET__OER_RETURN(RC_FAIL);
             }
         }
-        /* The open type members, now that the members they depend on are in. */
-        for(i = 0; i < npend; i++) {
-            rval = OPEN_TYPE_oer_get(opt_codec_ctx, td, st,
-                                     &td->elements[pend[i].edx], pend[i].ptr,
-                                     pend[i].size);
-            if(rval.code != RC_OK) SET__OER_RETURN(RC_FAIL);
-        }
-        npend = 0;
         ctx->phase = 2;
         ctx->step = 0;
         /* Fall through */
@@ -2298,6 +2407,29 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             default:
                 SET__OER_RETURN(RC_FAIL);
             }
+            if(elm->flags & ATF_OPEN_TYPE) {
+                /* Set it aside, to decode it after the members its type
+                 * depends on (any of them may follow it). */
+                ssize_t skipped = oer_open_type_skip(ptr, size);
+                if(skipped < 0) SET__OER_RETURN(RC_FAIL);
+                if(skipped == 0) {
+                    asn_get_undo(ctx->ptr, 1);
+                    SET__OER_RETURN(RC_WMORE);
+                }
+                if(!pend) {
+                    pend = (SET__open_t *)CALLOC(td->elements_count,
+                                                 sizeof(pend[0]));
+                    if(!pend) SET__OER_RETURN(RC_FAIL);
+                }
+                pend[npend].edx = edx;
+                pend[npend].ptr = ptr;
+                pend[npend].size = (size_t)skipped;
+                pend[npend].ext = 1;
+                npend++;
+                SET__OER_ADVANCE((size_t)skipped);
+                ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
+                continue;
+            }
             ot_size = oer_open_type_get(
                 opt_codec_ctx, elm->type,
                 elm->encoding_constraints.oer_constraints, memb_ptr2, ptr,
@@ -2335,6 +2467,25 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     default:
         break;
     }
+
+    /*
+     * The open type members, now that all the members they depend on are in
+     * (an identifier may be an extension addition, or come after the open
+     * type in the canonical order).
+     */
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        if(pend[i].ext) {
+            if(SET__ext_open_get_oer(opt_codec_ctx, td, st, elm, pend[i].ptr,
+                                     pend[i].size) <= 0)
+                SET__OER_RETURN(RC_FAIL);
+        } else {
+            rval = OPEN_TYPE_oer_get(opt_codec_ctx, td, st, elm, pend[i].ptr,
+                                     pend[i].size);
+            if(rval.code != RC_OK) SET__OER_RETURN(RC_FAIL);
+        }
+    }
+    npend = 0;
 
     /* Fill DEFAULT in absent extension additions (they are pointers). */
     for(i = first_ext; i < ext_end; i++) {

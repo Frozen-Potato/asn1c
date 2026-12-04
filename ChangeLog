@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: a SET open type that is an extension addition was refused by
+      PER, aligned PER and OER (encode failed, decode returned RC_FAIL). It is
+      now written as an extension addition (X.691 19.9, X.696 16.5.1, 18.1),
+      an open type field whose value is an open type field, and decoded after
+      all the other members, so its id may be a root component or an addition
+      before or after it. The JER decoder of a SET no longer needs the id
+      before an open type held in a [[ ]] group: X.697 27.3.3 lets the members
+      of the object come in any order, and every open type is decoded when the
+      object has been read. No existing output changes (KNOWN-ISSUES row 25).
+      Test: check-226.
     * Fixed: the JER decoders undo the JSON escapes of every JSON string they
       read (X.697 25.3 NOTE): the hexadecimal digits of OCTET STRING, of
       BIT STRING and of GeneralString, GraphicString, TeletexString,

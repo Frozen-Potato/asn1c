@@ -230,18 +230,6 @@ SET__jer_in_mandatory_map(const asn_SET_specifics_t *specs, size_t edx) {
                            - (edx % (8 * sizeof(unsigned int)))))) != 0;
 }
 
-/* An open type needs its identifier, decoded before it. */
-static int
-SET__jer_prior_seen(const asn_TYPE_member_t *elements, size_t upto,
-                         const uint8_t *seen) {
-    size_t i;
-    for(i = 0; i < upto; i++) {
-        if(JER_IS_GROUP(&elements[i])) continue;
-        if(SET__jer_is_mandatory(&elements[i]) && !seen[i]) return 0;
-    }
-    return 1;
-}
-
 asn_dec_rval_t
 SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                     const asn_TYPE_descriptor_t *td,
@@ -258,7 +246,9 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     size_t key_size, val_size;
     int ret;
     struct SET__jer_open {      /* Open type members, decoded last */
-        size_t edx;
+        const asn_TYPE_descriptor_t *mtd;
+        void *mst;
+        const asn_TYPE_member_t *elm;
         const char *val;
         size_t val_size;
     } *pend = 0;
@@ -318,15 +308,18 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                ? ASN_SET_ISPRESENT2((char *)st + specs->pres_offset, edx)
                : mseen[midx])
             goto fail;	/* A duplicate key */
-        if((elm->flags & ATF_OPEN_TYPE) && gdx == (size_t)-1) {
+        if(elm->flags & ATF_OPEN_TYPE) {
             /* The member its type depends on may follow it in the
-             * object: decode it when all the members are in. */
+             * object (X.697 puts no order on the members): decode it
+             * when all the members are in. */
             if(!pend) {
-                pend = (struct SET__jer_open *)CALLOC(td->elements_count,
+                pend = (struct SET__jer_open *)CALLOC(SET__jer_slots(td) + 1,
                                                       sizeof(pend[0]));
                 if(!pend) goto fail;
             }
-            pend[npend].edx = edx;
+            pend[npend].mtd = mtd;
+            pend[npend].mst = mst;
+            pend[npend].elm = elm;
             pend[npend].val = val;
             pend[npend].val_size = val_size;
             npend++;
@@ -334,9 +327,6 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
             ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
             continue;
         }
-        if((elm->flags & ATF_OPEN_TYPE)
-           && !SET__jer_prior_seen(melements, midx, mseen))
-            goto fail;	/* The identifier must come first */
         if(SET__jer_member(opt_codec_ctx, mtd, mst, elm, val, val_size))
             goto fail;
         mseen[midx] = 1;
@@ -345,8 +335,9 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     if(ret < 0) goto fail;
 
     for(pdx = 0; pdx < npend; pdx++) {
-        if(SET__jer_member(opt_codec_ctx, td, st, &td->elements[pend[pdx].edx],
-                           pend[pdx].val, pend[pdx].val_size))
+        if(SET__jer_member(opt_codec_ctx, pend[pdx].mtd, pend[pdx].mst,
+                           pend[pdx].elm, pend[pdx].val,
+                           pend[pdx].val_size))
             goto fail;
     }
     FREEMEM(pend);

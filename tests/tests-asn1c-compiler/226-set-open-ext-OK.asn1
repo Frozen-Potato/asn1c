@@ -1,0 +1,76 @@
+-- OK: Everything is fine
+-- A SET open type that is an extension addition (PER, aligned PER and OER
+-- write it as an open type field whose value is an open type field: two
+-- length determinants), an open type that comes before its identifier in
+-- every order, and a group [[ ]] holding an open type and its identifier
+-- (decoded by hand-made descriptors, see check-226).
+-- See check-226.-gen-JER.-gen-OER.-gen-PER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .226
+
+ModuleSetOpenExt
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 226 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Crit ::= ENUMERATED { reject, ignore, notify }
+
+	C ::= CLASS {
+		&id	INTEGER (0..65535) UNIQUE,
+		&criticality	Crit,
+		&Value
+	} WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
+
+	S C ::= {
+		{ ID 1 CRITICALITY reject VALUE BOOLEAN } |
+		{ ID 2 CRITICALITY ignore VALUE INTEGER (0..255) } |
+		{ ID 3 CRITICALITY notify VALUE UTF8String (SIZE(0..8)) }
+	}
+
+	-- the identifier is a root component, the open type an addition
+	Ext-Open ::= SET {
+		aid	C.&id ({S}),
+		...,
+		avalue	C.&Value ({S}{@aid})
+	}
+
+	-- both are additions, the open type first
+	Ext-Both ::= SET {
+		bx	BOOLEAN,
+		...,
+		bvalue	C.&Value ({S}{@bid}),
+		bid	C.&id ({S})
+	}
+
+	-- the open type is a root component, its identifier an addition
+	Root-Open ::= SET {
+		cvalue	C.&Value ({S}{@cid}),
+		...,
+		cid	C.&id ({S})
+	}
+
+	-- an addition after the open type, and one more than a version knows
+	Ext-Three ::= SET {
+		did	C.&id ({S}),
+		...,
+		dvalue	C.&Value ({S}{@did}),
+		dflag	BOOLEAN
+	}
+
+	-- used by check-226 as the group of a hand-made SET
+	Grp-Pair ::= SEQUENCE {
+		gid	C.&id ({S}),
+		gvalue	C.&Value ({S}{@gid})
+	}
+
+	Shape ::= SET {
+		sa	INTEGER (0..7),
+		...,
+		[[ sb	BOOLEAN,
+		   sc	INTEGER (0..7) ]]
+	}
+
+END
