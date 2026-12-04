@@ -39,19 +39,17 @@
       digits and other characters. JER of data written by earlier versions
       must be regenerated. Other encodings are unchanged (KNOWN-ISSUES row
       128). Test: check-222.
-    * Known issue (KNOWN-ISSUES row 129, not fixed): the JER hexadecimal
-      decoder of OCTET STRING (and of the five types above) does not undo
-      JSON escapes, so a digit written as an escape (X.697 25.3 NOTE) is
-      refused.
-    * Fixed: an empty RELATIVE-OID (no arcs) is not a valid value: X.680 33.6
-      says a relative object identifier value "identifies one or more arcs".
-      asn_check_constraints() (converter-example -c) now refuses it, also for
-      derived and constrained types, and the XER and JER encoders refuse to
-      write it instead of writing text (<x></x>, "") that the XER and JER
-      decoders refuse. BER/DER, PER and OER still encode and decode it in C.
-      The generated Go Encode and Decode run the constraint check, so Go now
-      refuses such a value in both directions, also when decoding APER or UPER
-      00 (KNOWN-ISSUES row 15). Test: check-217.
+    * Fixed: an empty RELATIVE-OID (no arcs) is a value again (X.680 3.8.64,
+      X.690 8.20.3): asn_check_constraints() and the Go Encode and Decode
+      accept it, as BER, PER and OER always did. It has no text form
+      (X.680 33.3), so the XER and JER encoders still refuse to write it and
+      their decoders refuse an empty text. The XER and JER decoders of
+      OBJECT IDENTIFIER and RELATIVE-OID now read identifier(number) as the
+      number (XMLNameAndNumberForm, X.680 32.3, 33.3; identifier as in
+      X.680 12.3); a bare identifier is still refused (there is no table of
+      names), and the encoders write numbers only (X.693 9.8, 9.9). The JER
+      decoders undo JSON escapes (X.697 32, 33). KNOWN-ISSUES row 15 (changed
+      from refusing to accepting). Tests: check-217, check-225.
     * Fixed (XER CHANGE): GeneralString, GraphicString, TeletexString,
       T61String and VideotexString were written and read as hexadecimal in
       XER. X.680 41.9 and 12.15 make their XER value a character string, so

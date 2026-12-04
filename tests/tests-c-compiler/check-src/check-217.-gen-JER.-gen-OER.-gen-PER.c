@@ -1,10 +1,12 @@
 /*
- * A RELATIVE-OID value has one or more arcs (X.680 33.6), so an empty one
- * is not a valid value: asn_check_constraints() refuses it (plain, derived
- * and constrained types alike) and the XER and JER encoders refuse to write
- * it. The BER/DER, PER and OER codecs still carry it (X.690 8.20: the
- * contents octets of N arcs), and no decoder changed: BER, PER and OER read
- * it, XER and JER refuse it. See 217-empty-relative-oid-OK.asn1.
+ * An empty RELATIVE-OID (no arcs) is a value: X.680 3.8.64 "the set of all
+ * possible relative object identifiers" and X.690 8.20.3 (N arcs, N = 0 is not
+ * excluded). asn_check_constraints() accepts it (plain, derived and
+ * constrained types alike; only a value never given, with no buffer, is
+ * refused) and the BER/DER, PER and OER codecs carry it. It has no text form
+ * (X.680 33.3: XMLRelativeOIDValue has one or more components; X.697 33 is
+ * that text), so the XER and JER encoders refuse to write it and the XER and
+ * JER decoders refuse an empty text. See 217-empty-relative-oid-OK.asn1.
  *
  * The expected octets were computed by hand.
  * Roid: DER 0D 00; UPER, APER and OER the length 00.
@@ -109,19 +111,19 @@ ctfail_count(const asn_TYPE_descriptor_t *td, const void *st, int want) {
 	}
 }
 
-/* An empty value (no arcs) and a one-arc value are told apart. */
+/* An empty value (no arcs) and a one-arc value both pass; no value fails. */
 static void
 check_constraints(asn_TYPE_descriptor_t *td, void *st) {
 	asn_oid_arc_t one = 5;
 	assert(RELATIVE_OID_set_arcs(st, &one, 0) == 0);
-	ctfail_count(td, st, -1);
+	ctfail_count(td, st, 0);
 	assert(RELATIVE_OID_set_arcs(st, &one, 1) == 0);
 	ctfail_count(td, st, 0);
 	one = 0;
 	assert(RELATIVE_OID_set_arcs(st, &one, 1) == 0);
 	ctfail_count(td, st, 0);
 	assert(RELATIVE_OID_set_arcs(st, &one, 0) == 0);
-	ctfail_count(td, st, -1);
+	ctfail_count(td, st, 0);
 	/* a value never given */
 	ASN_STRUCT_RESET(*td, st);
 	ctfail_count(td, st, -1);
@@ -167,7 +169,7 @@ check_roid(void) {
 		                          sizeof(buf));
 		assert(jr.encoded == -1);
 	}
-	ctfail_count(td, &r, -1);
+	ctfail_count(td, &r, 0);
 
 	out = decode(td, ATS_BER, roid_der, sizeof(roid_der), "BER");
 	is_empty(out);
@@ -268,7 +270,7 @@ check_rec(void) {
 	expect(td, ATS_ALIGNED_BASIC_PER, &rec, rec_per, sizeof(rec_per),
 	       "APER");
 	expect(td, ATS_BASIC_OER, &rec, rec_oer, sizeof(rec_oer), "OER");
-	/* The member makes XER and JER fail, and the check refuses it too. */
+	/* The member makes XER and JER fail; the check accepts the value. */
 	refuses(td, &rec, "XER");
 	{
 		char buf[128];
@@ -276,7 +278,7 @@ check_rec(void) {
 		                                         sizeof(buf));
 		assert(jr.encoded == -1);
 	}
-	ctfail_count(td, &rec, -1);
+	ctfail_count(td, &rec, 0);
 
 	out = decode(td, ATS_BER, rec_der, sizeof(rec_der), "BER");
 	is_empty(&out->r);
@@ -327,7 +329,7 @@ check_oid(void) {
 	decode_fails(td, ATS_JER, "\"\"");
 }
 
-/* Derived and constrained types refuse the empty value too. */
+/* Derived and constrained types accept the empty value too. */
 static void
 check_derived(void) {
 	asn_TYPE_descriptor_t *tds[2];
@@ -338,7 +340,7 @@ check_derived(void) {
 		RELATIVE_OID_t r;
 		memset(&r, 0, sizeof(r));
 		assert(RELATIVE_OID_set_arcs(&r, (const asn_oid_arc_t *)&r, 0) == 0);
-		ctfail_count(tds[i], &r, -1);
+		ctfail_count(tds[i], &r, 0);
 		refuses(tds[i], &r, "XER");
 		expect(tds[i], ATS_DER, &r, roid_der, sizeof(roid_der), "DER");
 		expect(tds[i], ATS_UNALIGNED_BASIC_PER, &r, roid_per,

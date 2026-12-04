@@ -137,6 +137,11 @@ ssize_t OBJECT_IDENTIFIER_parse_arcs(const char *oid_text,
  * Used by RELATIVE-OID implementation in particular.
  */
 
+/* Text of an XMLObjectIdentifierValue to arcs (see OBJECT_IDENTIFIER.c). */
+int OBJECT_IDENTIFIER__text_to_arcs(const char *text, size_t len,
+                                    int allow_space, asn_oid_arc_t **ret_arcs,
+                                    size_t *ret_count);
+
 /*
  * Retrieve a single arc of size from the (arcbuf) buffer.
  * RETURN VALUES:

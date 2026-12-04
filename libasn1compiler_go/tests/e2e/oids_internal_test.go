@@ -109,9 +109,9 @@ func TestOidsXER(t *testing.T) {
 			t.Errorf("%s: XER %q, want %q", c.name, got, c.want)
 		}
 	}
-	// X.680 33.6: no arc is not a RELATIVE-OID value, the C XER encoder
-	// refuses to write it (it used to write <RoidTop/>, which its decoder
-	// refused)
+	// X.680 33.3: the XML value has one or more components, so the empty
+	// RELATIVE-OID (a value, X.680 3.8.64) has no XER text: the C XER encoder
+	// refuses to write it
 	if _, err := xerRoidTop(&RoidTop{}); err == nil {
 		t.Errorf("XER of an empty RELATIVE-OID: no error")
 	}

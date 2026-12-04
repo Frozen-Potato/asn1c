@@ -206,42 +206,26 @@ static enum xer_pbd_rval
 OBJECT_IDENTIFIER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                                    const void *chunk_buf, size_t chunk_size) {
     OBJECT_IDENTIFIER_t *st = (OBJECT_IDENTIFIER_t *)sptr;
-	const char *endptr;
-	asn_oid_arc_t s_arcs[10];
-	asn_oid_arc_t *arcs = s_arcs;
-	ssize_t num_arcs;
-	ssize_t ret;
+    asn_oid_arc_t *arcs;
+    size_t num_arcs;
+    int ret;
 
-	(void)td;
+    (void)td;
 
-    num_arcs = OBJECT_IDENTIFIER_parse_arcs(
-        (const char *)chunk_buf, chunk_size, arcs,
-        sizeof(s_arcs) / sizeof(s_arcs[0]), &endptr);
-    if(num_arcs < 0) {
-		/* Expecting more than zero arcs */
-		return XPBD_BROKEN_ENCODING;
-	} else if(num_arcs == 0) {
-		return XPBD_NOT_BODY_IGNORE;
-	}
-	/* chunk_buf may be NULL when empty: no arithmetic before a parse */
-	assert(endptr == (const char *)chunk_buf + chunk_size);
+    /* X.680 32.3: numbers and identifier(number), no bare identifier */
+    ret = OBJECT_IDENTIFIER__text_to_arcs((const char *)chunk_buf, chunk_size,
+                                          1, &arcs, &num_arcs);
+    if(ret == 1) return XPBD_NOT_BODY_IGNORE;
+    if(ret == -1) return XPBD_BROKEN_ENCODING;
+    if(ret) return XPBD_SYSTEM_FAILURE;
 
-	if((size_t)num_arcs > sizeof(s_arcs)/sizeof(s_arcs[0])) {
-		arcs = (asn_oid_arc_t *)MALLOC(num_arcs * sizeof(asn_oid_arc_t));
-		if(!arcs) return XPBD_SYSTEM_FAILURE;
-        ret = OBJECT_IDENTIFIER_parse_arcs((const char *)chunk_buf, chunk_size,
-                                           arcs, num_arcs, &endptr);
-        if(ret != num_arcs)
-			return XPBD_SYSTEM_FAILURE;	/* assert?.. */
-	}
+    /*
+     * Convert arcs into BER representation.
+     */
+    ret = OBJECT_IDENTIFIER_set_arcs(st, arcs, num_arcs);
+    FREEMEM(arcs);
 
-	/*
-	 * Convert arcs into BER representation.
-	 */
-	ret = OBJECT_IDENTIFIER_set_arcs(st, arcs, num_arcs);
-	if(arcs != s_arcs) FREEMEM(arcs);
-
-	return ret ? XPBD_SYSTEM_FAILURE : XPBD_BODY_CONSUMED;
+    return ret ? XPBD_SYSTEM_FAILURE : XPBD_BODY_CONSUMED;
 }
 
 asn_dec_rval_t
@@ -594,6 +578,99 @@ OBJECT_IDENTIFIER_parse_arcs(const char *oid_text, ssize_t oid_txt_length,
 
 	errno = EINVAL;	/* Broken OID */
 	return -1;
+}
+
+static int
+OBJECT_IDENTIFIER__is_space(char c) {
+    return c == 0x09 || c == 0x0a || c == 0x0d || c == 0x20;
+}
+
+/*
+ * Read the text of an XMLObjectIdentifierValue or XMLRelativeOIDValue (X.680
+ * 32.3, 33.3): numbers separated by dots, each one optionally written as
+ * identifier(number) (XMLNameAndNumberForm). The identifier is not part of the
+ * value (X.680 32.10) and is dropped; a lone identifier (NameForm) is refused
+ * because there is no table of names. "allow_space" lets white space stand
+ * around the text (Basic XER).
+ * Returns 0 and the arcs (FREEMEM() them), 1 when the text has no arc at all
+ * (only white space), -1 for a broken text, -2 when out of memory.
+ */
+int
+OBJECT_IDENTIFIER__text_to_arcs(const char *text, size_t len, int allow_space,
+                                asn_oid_arc_t **ret_arcs, size_t *ret_count) {
+    char *plain;
+    asn_oid_arc_t *arcs;
+    const char *endptr;
+    ssize_t num_arcs;
+    size_t i = 0;
+    size_t o = 0;
+
+    *ret_arcs = NULL;
+    *ret_count = 0;
+    if(!text) return -1;
+
+    plain = (char *)MALLOC(len + 1);
+    if(!plain) return -2;
+
+    while(i < len) {
+        char c = text[i];
+        if((c >= '0' && c <= '9') || c == '.'
+           || (allow_space && OBJECT_IDENTIFIER__is_space(c))) {
+            plain[o++] = c;
+            i++;
+        } else if(c >= 'a' && c <= 'z') {
+            /* identifier "(" number ")", X.680 12.3, 32.3: no space inside */
+            size_t j = i + 1;
+            if(i && text[i - 1] != '.' && !OBJECT_IDENTIFIER__is_space(text[i - 1]))
+                goto broken;
+            for(; j < len; j++) {
+                c = text[j];
+                if((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                   || (c >= '0' && c <= '9'))
+                    continue;
+                if(c == '-' && j + 1 < len && text[j + 1] != '-' && text[j + 1] != '(')
+                    continue;
+                break;
+            }
+            /* a name without "(number)" is a NameForm: no table of names */
+            if(j >= len || text[j] != '(') goto broken;
+            i = ++j;
+            while(i < len && text[i] >= '0' && text[i] <= '9')
+                plain[o++] = text[i++];
+            if(i == j || i >= len || text[i] != ')') goto broken;
+            i++;
+            if(i < len && text[i] != '.'
+               && !(allow_space && OBJECT_IDENTIFIER__is_space(text[i])))
+                goto broken;
+        } else {
+            goto broken;
+        }
+    }
+    plain[o] = '\0';
+
+    num_arcs = OBJECT_IDENTIFIER_parse_arcs(plain, o, NULL, 0, &endptr);
+    if(num_arcs < 0 || endptr != plain + o) goto broken;
+    if(num_arcs == 0) {
+        FREEMEM(plain);
+        return 1;
+    }
+    arcs = (asn_oid_arc_t *)MALLOC(num_arcs * sizeof(asn_oid_arc_t));
+    if(!arcs) {
+        FREEMEM(plain);
+        return -2;
+    }
+    if(OBJECT_IDENTIFIER_parse_arcs(plain, o, arcs, num_arcs, &endptr)
+       != num_arcs) {
+        FREEMEM(arcs);
+        goto broken;
+    }
+    FREEMEM(plain);
+    *ret_arcs = arcs;
+    *ret_count = num_arcs;
+    return 0;
+broken:
+    FREEMEM(plain);
+    return -1;
 }
 
 /*

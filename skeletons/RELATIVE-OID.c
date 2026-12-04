@@ -68,25 +68,17 @@ asn_TYPE_descriptor_t asn_DEF_RELATIVE_OID = {
 };
 
 /*
- * X.680 33.6: a relative object identifier value "identifies one or more
- * arcs", so a value without arcs is not a valid abstract value. The codecs
- * still carry it (X.690 8.20 describes N arcs only), but it is refused here
- * and by the XER and JER encoders.
+ * A RELATIVE-OID value is a sequence of N arcs and N = 0 is not excluded
+ * (X.680 3.8.64, X.690 8.20.3), so the empty one passes; only an absent value
+ * (no buffer) is refused. It has no text form (X.680 33.3: the XML value has
+ * one or more components), so the XER and JER encoders refuse to write it.
  */
 int
 RELATIVE_OID_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
                         asn_app_constraint_failed_f *ctfailcb, void *app_key) {
     const RELATIVE_OID_t *st = (const RELATIVE_OID_t *)sptr;
 
-    if(st && st->buf) {
-        if(st->size < 1) {
-            ASN__CTFAIL(app_key, td, sptr,
-                        "%s: at least one numerical value "
-                        "expected (%s:%d)",
-                        td->name, __FILE__, __LINE__);
-            return -1;
-        }
-    } else {
+    if(!st || !st->buf) {
         ASN__CTFAIL(app_key, td, sptr, "%s: value not given (%s:%d)",
                     td->name, __FILE__, __LINE__);
         return -1;
@@ -156,41 +148,25 @@ static enum xer_pbd_rval
 RELATIVE_OID__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                               const void *chunk_buf, size_t chunk_size) {
     RELATIVE_OID_t *st = (RELATIVE_OID_t *)sptr;
-	const char *endptr;
-	asn_oid_arc_t s_arcs[6];
-	asn_oid_arc_t *arcs = s_arcs;
-	ssize_t num_arcs;
-	int ret;
+    asn_oid_arc_t *arcs;
+    size_t num_arcs;
+    int ret;
 
-	(void)td;
+    (void)td;
 
-    num_arcs = OBJECT_IDENTIFIER_parse_arcs(
-        (const char *)chunk_buf, chunk_size, arcs,
-        sizeof(s_arcs) / sizeof(s_arcs[0]), &endptr);
-    if(num_arcs < 0) {
-        /* Expecting at least one arc arcs */
-        return XPBD_BROKEN_ENCODING;
-    } else if(num_arcs == 0) {
-        return XPBD_NOT_BODY_IGNORE;
-    }
-    /* chunk_buf may be NULL when empty: no arithmetic before a parse */
-    assert(endptr == (const char *)chunk_buf + chunk_size);
-
-    if((size_t)num_arcs > sizeof(s_arcs) / sizeof(s_arcs[0])) {
-        arcs = (asn_oid_arc_t *)MALLOC(num_arcs * sizeof(arcs[0]));
-        if(!arcs) return XPBD_SYSTEM_FAILURE;
-        ret = OBJECT_IDENTIFIER_parse_arcs((const char *)chunk_buf, chunk_size,
-                                           arcs, num_arcs, &endptr);
-        if(ret != num_arcs) {
-            return XPBD_SYSTEM_FAILURE; /* assert?.. */
-        }
-    }
+    /* X.680 33.3: numbers and identifier(number), no bare identifier; at
+     * least one component (no text form of an empty value) */
+    ret = OBJECT_IDENTIFIER__text_to_arcs((const char *)chunk_buf, chunk_size,
+                                          1, &arcs, &num_arcs);
+    if(ret == 1) return XPBD_NOT_BODY_IGNORE;
+    if(ret == -1) return XPBD_BROKEN_ENCODING;
+    if(ret) return XPBD_SYSTEM_FAILURE;
 
     /*
      * Convert arcs into BER representation.
      */
     ret = RELATIVE_OID_set_arcs(st, arcs, num_arcs);
-    if(arcs != s_arcs) FREEMEM(arcs);
+    FREEMEM(arcs);
 
     return ret ? XPBD_SYSTEM_FAILURE : XPBD_BODY_CONSUMED;
 }
@@ -215,7 +191,7 @@ RELATIVE_OID_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	(void)ilevel;	/* Unused argument */
 	(void)flags;	/* Unused argument */
 
-	/* No arcs is not a value (X.680 33.6), see RELATIVE_OID_constraint(). */
+	/* No arcs has no text form (X.680 33.3), see RELATIVE_OID_constraint(). */
 	if(!st || !st->buf || !st->size)
 		ASN__ENCODE_FAILED;
 

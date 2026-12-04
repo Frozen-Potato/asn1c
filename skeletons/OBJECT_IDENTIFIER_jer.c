@@ -13,47 +13,38 @@
 
 /*
  * X.697 25: OBJECT IDENTIFIER is the JSON string of its dotted arcs
- * ("1.2.840.113549"). Only that form: no names, no braces.
+ * ("1.2.840.113549"), X.697 32: the XMLObjectIdentifierValue text, so
+ * numbers or identifier(number); a bare identifier is refused (no table of
+ * names) and so are braces.
  */
 static enum jer_pbd_rval
 OBJECT_IDENTIFIER__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                                    const void *chunk_buf, size_t chunk_size) {
     OBJECT_IDENTIFIER_t *st = (OBJECT_IDENTIFIER_t *)sptr;
     const char *content;
-    size_t content_size, i;
-    const char *endptr;
-    asn_oid_arc_t s_arcs[10];
-    asn_oid_arc_t *arcs = s_arcs;
-    ssize_t num_arcs;
+    size_t content_size;
+    uint8_t *text = NULL;
+    size_t text_size = 0;
+    asn_oid_arc_t *arcs;
+    size_t num_arcs;
     int ret;
 
     (void)td;
 
     if(jer_string_span(chunk_buf, chunk_size, &content, &content_size))
         return JPBD_BROKEN_ENCODING;
-    /* Digits and dots only: parse_arcs() would also accept white space. */
-    for(i = 0; i < content_size; i++)
-        if(!((content[i] >= '0' && content[i] <= '9') || content[i] == '.'))
-            return JPBD_BROKEN_ENCODING;
-
-    num_arcs = OBJECT_IDENTIFIER_parse_arcs(content, content_size, arcs,
-                                            sizeof(s_arcs) / sizeof(s_arcs[0]),
-                                            &endptr);
-    if(num_arcs <= 0 || endptr != content + content_size)
+    /* The string denoted by the JSON string, so the escapes are undone */
+    if(jer_unescape(content, content_size, JER_UNESC_UTF8, &text, &text_size))
         return JPBD_BROKEN_ENCODING;
 
-    if((size_t)num_arcs > sizeof(s_arcs) / sizeof(s_arcs[0])) {
-        arcs = (asn_oid_arc_t *)MALLOC(num_arcs * sizeof(asn_oid_arc_t));
-        if(!arcs) return JPBD_SYSTEM_FAILURE;
-        if(OBJECT_IDENTIFIER_parse_arcs(content, content_size, arcs, num_arcs,
-                                        &endptr) != num_arcs) {
-            FREEMEM(arcs);
-            return JPBD_SYSTEM_FAILURE;
-        }
-    }
+    ret = OBJECT_IDENTIFIER__text_to_arcs((const char *)text, text_size, 0,
+                                          &arcs, &num_arcs);
+    FREEMEM(text);
+    if(ret == -2) return JPBD_SYSTEM_FAILURE;
+    if(ret) return JPBD_BROKEN_ENCODING;
 
     ret = OBJECT_IDENTIFIER_set_arcs(st, arcs, num_arcs);
-    if(arcs != s_arcs) FREEMEM(arcs);
+    FREEMEM(arcs);
 
     /* Fails for a first arc above 2 or a second one above 39 under 0/1. */
     return ret ? JPBD_BROKEN_ENCODING : JPBD_BODY_CONSUMED;
