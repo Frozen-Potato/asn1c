@@ -206,7 +206,6 @@ static enum xer_pbd_rval
 OBJECT_IDENTIFIER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                                    const void *chunk_buf, size_t chunk_size) {
     OBJECT_IDENTIFIER_t *st = (OBJECT_IDENTIFIER_t *)sptr;
-	const char *chunk_end = (const char *)chunk_buf + chunk_size;
 	const char *endptr;
 	asn_oid_arc_t s_arcs[10];
 	asn_oid_arc_t *arcs = s_arcs;
@@ -224,7 +223,8 @@ OBJECT_IDENTIFIER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	} else if(num_arcs == 0) {
 		return XPBD_NOT_BODY_IGNORE;
 	}
-	assert(endptr == chunk_end);
+	/* chunk_buf may be NULL when empty: no arithmetic before a parse */
+	assert(endptr == (const char *)chunk_buf + chunk_size);
 
 	if((size_t)num_arcs > sizeof(s_arcs)/sizeof(s_arcs[0])) {
 		arcs = (asn_oid_arc_t *)MALLOC(num_arcs * sizeof(asn_oid_arc_t));
