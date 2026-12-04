@@ -41,8 +41,8 @@ asn_TYPE_operation_t asn_OP_TeletexString = {
 	OCTET_STRING_random_fill,
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
-	OCTET_STRING_decode_jer_latin1,
-	OCTET_STRING_encode_jer_latin1
+	OCTET_STRING_decode_jer_hex,
+	OCTET_STRING_encode_jer
 #else
 	0,
 	0

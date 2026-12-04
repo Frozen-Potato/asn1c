@@ -19,9 +19,10 @@
  * Not covered by asn1tools (the expected text comes from X.697 and, for
  * float-sized REAL, from a Python float32 round trip): RELATIVE-OID,
  * VideotexString, UTCTime, GeneralizedTime, ANY, T61String, float REAL.
- * asn1tools writes GeneralString, GraphicString and TeletexString as plain
- * JSON strings, as asn1c does (not the hexadecimal text of the original
- * port).
+ * GeneralString, GraphicString, TeletexString, T61String and VideotexString
+ * are encoded as if they were an OCTET STRING (X.697 38.2): a JSON string of
+ * hexadecimal digits (X.697 25.3); asn1tools writes plain JSON strings
+ * there, which is not what the standard says.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -252,33 +253,33 @@ static const struct vec vecs[] = {
     { V_UNI, "line\012break", "\"line\\nbreak\"", 0, 0 },
     { V_UNI, "/slash", "\"/slash\"", 0, 0 },
     { V_UNI, "\037\177", "\"\\u001f\177\"", "\"\\u001f\\u007f\"", 0 },
-    { V_GEN, "hello", "\"hello\"", 0, 0 },
-    { V_GEN, "a\"b\\c", "\"a\\\"b\\\\c\"", 0, 0 },
-    { V_GEN, "tab\011here", "\"tab\\there\"", 0, 0 },
-    { V_GEN, "\303\251", "\"\303\251\"", "\"\\u00e9\"", 0 },
+    { V_GEN, "hello", "\"68656C6C6F\"", "\"68656c6c6f\"", 0 },
+    { V_GEN, "a\"b\\c", "\"6122625C63\"", "\"6122625c63\"", 0 },
+    { V_GEN, "tab\011here", "\"7461620968657265\"", 0, 0 },
+    { V_GEN, "\303\251", "\"E9\"", "\"e9\"", 0 },
     { V_GEN, "", "\"\"", 0, 0 },
-    { V_GEN, "\001", "\"\\u0001\"", 0, 0 },
-    { V_GEN, "line\012break", "\"line\\nbreak\"", 0, 0 },
-    { V_GEN, "/slash", "\"/slash\"", 0, 0 },
-    { V_GEN, "\037\177", "\"\\u001f\177\"", "\"\\u001f\\u007f\"", 0 },
-    { V_GRAPH, "hello", "\"hello\"", 0, 0 },
-    { V_GRAPH, "a\"b\\c", "\"a\\\"b\\\\c\"", 0, 0 },
-    { V_GRAPH, "tab\011here", "\"tab\\there\"", 0, 0 },
-    { V_GRAPH, "\303\251", "\"\303\251\"", "\"\\u00e9\"", 0 },
+    { V_GEN, "\001", "\"01\"", 0, 0 },
+    { V_GEN, "line\012break", "\"6C696E650A627265616B\"", "\"6c696e650a627265616b\"", 0 },
+    { V_GEN, "/slash", "\"2F736C617368\"", "\"2f736c617368\"", 0 },
+    { V_GEN, "\037\177", "\"1F7F\"", "\"1f7f\"", 0 },
+    { V_GRAPH, "hello", "\"68656C6C6F\"", "\"68656c6c6f\"", 0 },
+    { V_GRAPH, "a\"b\\c", "\"6122625C63\"", "\"6122625c63\"", 0 },
+    { V_GRAPH, "tab\011here", "\"7461620968657265\"", 0, 0 },
+    { V_GRAPH, "\303\251", "\"E9\"", "\"e9\"", 0 },
     { V_GRAPH, "", "\"\"", 0, 0 },
-    { V_GRAPH, "\001", "\"\\u0001\"", 0, 0 },
-    { V_GRAPH, "line\012break", "\"line\\nbreak\"", 0, 0 },
-    { V_GRAPH, "/slash", "\"/slash\"", 0, 0 },
-    { V_GRAPH, "\037\177", "\"\\u001f\177\"", "\"\\u001f\\u007f\"", 0 },
-    { V_TELE, "hello", "\"hello\"", 0, 0 },
-    { V_TELE, "a\"b\\c", "\"a\\\"b\\\\c\"", 0, 0 },
-    { V_TELE, "tab\011here", "\"tab\\there\"", 0, 0 },
-    { V_TELE, "\303\251", "\"\303\251\"", "\"\\u00e9\"", 0 },
+    { V_GRAPH, "\001", "\"01\"", 0, 0 },
+    { V_GRAPH, "line\012break", "\"6C696E650A627265616B\"", "\"6c696e650a627265616b\"", 0 },
+    { V_GRAPH, "/slash", "\"2F736C617368\"", "\"2f736c617368\"", 0 },
+    { V_GRAPH, "\037\177", "\"1F7F\"", "\"1f7f\"", 0 },
+    { V_TELE, "hello", "\"68656C6C6F\"", "\"68656c6c6f\"", 0 },
+    { V_TELE, "a\"b\\c", "\"6122625C63\"", "\"6122625c63\"", 0 },
+    { V_TELE, "tab\011here", "\"7461620968657265\"", 0, 0 },
+    { V_TELE, "\303\251", "\"E9\"", "\"e9\"", 0 },
     { V_TELE, "", "\"\"", 0, 0 },
-    { V_TELE, "\001", "\"\\u0001\"", 0, 0 },
-    { V_TELE, "line\012break", "\"line\\nbreak\"", 0, 0 },
-    { V_TELE, "/slash", "\"/slash\"", 0, 0 },
-    { V_TELE, "\037\177", "\"\\u001f\177\"", "\"\\u001f\\u007f\"", 0 },
+    { V_TELE, "\001", "\"01\"", 0, 0 },
+    { V_TELE, "line\012break", "\"6C696E650A627265616B\"", "\"6c696e650a627265616b\"", 0 },
+    { V_TELE, "/slash", "\"2F736C617368\"", "\"2f736c617368\"", 0 },
+    { V_TELE, "\037\177", "\"1F7F\"", "\"1f7f\"", 0 },
     { V_OD, "hello", "\"hello\"", 0, 0 },
     { V_OD, "a\"b\\c", "\"a\\\"b\\\\c\"", 0, 0 },
     { V_OD, "tab\011here", "\"tab\\there\"", 0, 0 },
@@ -288,12 +289,12 @@ static const struct vec vecs[] = {
     { V_OD, "line\012break", "\"line\\nbreak\"", 0, 0 },
     { V_OD, "/slash", "\"/slash\"", 0, 0 },
     { V_OD, "\037\177", "\"\\u001f\177\"", "\"\\u001f\\u007f\"", 0 },
-    { V_T61, "hello", "\"hello\"", 0, 0 },
-    { V_VIDEO, "hello", "\"hello\"", 0, 0 },
-    { V_T61, "\303\251", "\"\303\251\"", 0, 0 },
-    { V_VIDEO, "\303\251", "\"\303\251\"", 0, 0 },
-    { V_T61, "a\"b", "\"a\\\"b\"", 0, 0 },
-    { V_VIDEO, "a\"b", "\"a\\\"b\"", 0, 0 },
+    { V_T61, "hello", "\"68656C6C6F\"", "\"68656c6c6f\"", 0 },
+    { V_VIDEO, "hello", "\"68656C6C6F\"", "\"68656c6c6f\"", 0 },
+    { V_T61, "\303\251", "\"E9\"", "\"e9\"", 0 },
+    { V_VIDEO, "\303\251", "\"E9\"", "\"e9\"", 0 },
+    { V_T61, "a\"b", "\"612262\"", 0, 0 },
+    { V_VIDEO, "a\"b", "\"612262\"", 0, 0 },
     { V_ANY, "", "\"\"", 0, 0 },
     { V_ANY, "3003020105", "\"3003020105\"", 0, 0 },
 };
@@ -629,7 +630,7 @@ static const struct {
     { V_BMP, "\"x\\\"y\"", "x\"y" },
     { V_UNI, "\"\\ud83d\\ude00\\u00e9\"", "\360\237\230\200\303\251" },
     { V_UNI, " \"\xf0\x9f\x98\x80\" ", "\360\237\230\200" },
-    { V_GEN, "\"\\u00e9\"", "\303\251" },
+    { V_GEN, "\"E9\"", "\303\251" },
     { V_UT, " \"170101120000Z\" ", "170101120000Z" },
     { V_ANY, "\"3003020105\"", "3003020105" },
 };
@@ -694,8 +695,11 @@ static const struct {
     { V_BMP, "\"\\ud83d\"" }, { V_BMP, "\"abc" }, { V_BMP, "5" },
     { V_UNI, "\"\\ud83d\"" }, { V_UNI, "\"abc" }, { V_UNI, "false" },
     { V_UNI, "\"\xc3\"" },               /* Malformed UTF-8 */
-    { V_GEN, "\"\\u20ac\"" },            /* Not a Latin-1 character */
-    { V_GEN, "\"\xe2\x82\xac\"" }, { V_GEN, "\"abc" }, { V_GEN, "7" },
+    { V_GEN, "\"hello\"" },            /* Character form, not hexadecimal */
+    { V_GEN, "\"\\u00e9\"" }, { V_GEN, "\"abc\"" }, { V_GEN, "\"E\"" },
+    { V_GEN, "\"EG\"" }, { V_GEN, "\"abc" }, { V_GEN, "7" },
+    { V_GRAPH, "\"hello\"" }, { V_TELE, "\"hello\"" },
+    { V_T61, "\"hello\"" }, { V_VIDEO, "\"hello\"" },
     { V_UT, "170101120000Z" }, { V_GT, "\"2017" },
     { V_ANY, "\"3\"" }, { V_ANY, "3003" },
 };

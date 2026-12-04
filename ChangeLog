@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed (JER CHANGE): JER wrote and read GeneralString, GraphicString,
+      TeletexString, T61String and VideotexString as characters, one per
+      octet. X.697 38.2 encodes them as if they were an octet string, a JSON
+      string of hexadecimal digits (X.697 25.3). Before: "Hello"; after:
+      "48656C6C6F" (the octet E9 gives "E9"). The decoder reads upper- or
+      lower-case hexadecimal and refuses the character form, an odd number of
+      digits and other characters. JER of data written by earlier versions
+      must be regenerated. Other encodings are unchanged (KNOWN-ISSUES row
+      128). Test: check-222.
+    * Known issue (KNOWN-ISSUES row 129, not fixed): the JER hexadecimal
+      decoder of OCTET STRING (and of the five types above) does not undo
+      JSON escapes, so a digit written as an escape (X.697 25.3 NOTE) is
+      refused.
     * Fixed: an empty RELATIVE-OID (no arcs) is not a valid value: X.680 33.6
       says a relative object identifier value "identifies one or more arcs".
       asn_check_constraints() (converter-example -c) now refuses it, also for
@@ -24,10 +37,6 @@
       unchanged (the ISO 2022 character sets are not interpreted, the octets
       are the value). JER, which writes one character per octet, is not
       changed (KNOWN-ISSUES row 14). Test: check-218.
-    * Known issue (KNOWN-ISSUES row 128, not fixed): JER writes and reads
-      GeneralString, GraphicString, TeletexString, T61String and
-      VideotexString as characters; X.697 38.2 encodes them as an octet string
-      (hexadecimal JSON string).
     * Fixed: the constraint check of UTCTime and GeneralizedTime accepted text
       after a well-formed value ("250102030405ZZ", "20250102030405Z junk", a
       fraction without digits). A UTCTime must now be YYMMDDhhmm[ss] followed

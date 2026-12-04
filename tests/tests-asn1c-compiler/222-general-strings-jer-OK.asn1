@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+-- GeneralString, GraphicString, TeletexString, T61String and VideotexString
+-- are written in JER as an OCTET STRING: a JSON string of hexadecimal digits
+-- (X.697 38.2, 25.3), not as characters.
+-- See check-222.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .222
+
+ModuleGeneralStringsJer
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 222 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	GS ::= GeneralString
+	GrS ::= GraphicString
+	TS ::= TeletexString
+	T61S ::= T61String
+	VS ::= VideotexString
+
+	Rec ::= SEQUENCE {
+		a	GeneralString,
+		b	VideotexString OPTIONAL
+	}
+
+END
