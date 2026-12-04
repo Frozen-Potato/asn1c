@@ -6,6 +6,7 @@
 #include <asn_internal.h>
 #include <constr_SEQUENCE.h>
 #include <OPEN_TYPE.h>
+#include <constr_CHOICE.h>
 #include <per_opentype.h>
 
 static int SEQUENCE__fill_defaults(const asn_TYPE_descriptor_t *td, void *st);
@@ -1369,11 +1370,10 @@ SEQUENCE_free(const asn_TYPE_descriptor_t *td, void *sptr,
 }
 
 /*
- * A member constrained by a component relation ({Set}{@id}) that is not an
- * Open Type: its value must be the value of the same field in the row the
- * referenced component selects (X.682 10.19, 10.20). A key that no row has
- * (an extensible set) or a row without the value cannot be checked: accepted,
- * as for an Open Type.
+ * A member constrained by a component relation ({Set}{@id}). An Open Type
+ * must hold the alternative the id selects. Any other member: its value must
+ * be the value of the same field in the row the referenced component selects (X.682 10.19, 10.20). A key that no row has
+ * (an extensible set) or a row without the value cannot be checked: accepted.
  */
 int
 SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
@@ -1382,8 +1382,28 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
     asn_type_selector_result_t selected;
     const asn_TYPE_descriptor_t *vtd;
 
-    if(!elm->type_selector || (elm->flags & ATF_OPEN_TYPE))
+    if(!elm->type_selector)
         return 0;
+    if(elm->flags & ATF_OPEN_TYPE) {
+        /*
+         * An Open Type: the alternative present must be the one the id
+         * selects, as the decoders select it. An id that selects nothing
+         * cannot be compared: a closed set refuses it at the id member
+         * (the key check, X.682 10.6), an extensible set allows it
+         * (X.681 14.10); with -fopen-type-unknown such an id of an
+         * extensible set selects the unknown alternative, which is compared.
+         */
+        selected = elm->type_selector(td, sptr);
+        if(!selected.presence_index
+           || selected.presence_index
+                  == CHOICE_variant_get_presence(elm->type, memb_ptr))
+            return 0;
+        ASN__CTFAIL(app_key, td, sptr,
+            "%s: open type constraint failed, %s is not the alternative "
+            "the referenced component selects (%s:%d)",
+            td->name, elm->name, __FILE__, __LINE__);
+        return -1;
+    }
     selected = elm->type_selector(td, sptr);
     vtd = selected.type_descriptor;
     if(!vtd || !selected.value_sptr || !vtd->op->compare_struct)

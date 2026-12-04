@@ -109,6 +109,8 @@ TESTS += check-src/check-216.-gen-OER.-gen-PER.c
 TESTS += check-src/check-217.-gen-JER.-gen-OER.-gen-PER.c
 TESTS += check-src/check-218.-gen-OER.-gen-PER.c
 TESTS += check-src/check-219.-gen-OER.-gen-PER.c
+TESTS += check-src/check-220.-fopen-type-unknown.c
+TESTS += check-src/check-220.-gen-OER.c
 TESTS += check-src/check-221.-gen-JER.c
 TESTS += check-src/check-222.-gen-JER.c
 

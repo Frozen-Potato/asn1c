@@ -1,4 +1,13 @@
 0.9.29-go.29:
+    * Fixed: asn_check_constraints() of a SEQUENCE and of a SET now compares
+      the alternative of an open type member with the one its id selects
+      through the information object set, as the decoders select it: id 1
+      (BOOLEAN) with an INTEGER alternative is refused (X.682 10.19-10.21).
+      An id that no object of an extensible set has is allowed (X.681 12.9;
+      a closed set refuses it at the id member, X.681 12.8); with
+      -fopen-type-unknown it selects the unknown alternative, and only that
+      one passes. An absent OPTIONAL open type passes (KNOWN-ISSUES row 123).
+      Test: check-220.
     * Fixed: the constraint check of GeneralizedTime refused a decimal
       fraction of an hour or of a minute ("2025010203.5Z", "202501020304,5"),
       which X.680 46.3 a) 3) allows (with Z, with a time difference and as

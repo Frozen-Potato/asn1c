@@ -1,0 +1,22 @@
+-- OK: asn_check_constraints() of a SEQUENCE or a SET refuses an open type
+-- member whose present alternative is not the one its id selects through the
+-- information object set (X.682 10.12, 10.13). An id of an extensible set
+-- that no object has (X.681 14.10) selects nothing and is allowed; with
+-- -fopen-type-unknown it selects the unknown alternative. See
+-- check-220.-fopen-type-unknown.c and check-220.-gen-OER.c.
+
+K220 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IE ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value }
+    WITH SYNTAX { ID &id TYPE &Value }
+
+Cls IE ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE INTEGER (0..255) } }
+Ext IE ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE INTEGER (0..255) }, ... }
+
+CSeq ::= SEQUENCE { cid IE.&id ({Cls}), cval IE.&Value ({Cls}{@cid}) }
+CSet ::= SET { tid IE.&id ({Cls}), tval IE.&Value ({Cls}{@tid}) }
+OSeq ::= SEQUENCE { oid IE.&id ({Cls}), oval IE.&Value ({Cls}{@oid}) OPTIONAL }
+ESeq ::= SEQUENCE { eid IE.&id ({Ext}), eval IE.&Value ({Ext}{@eid}) }
+ESet ::= SET { xid IE.&id ({Ext}), xval IE.&Value ({Ext}{@xid}) }
+
+END
