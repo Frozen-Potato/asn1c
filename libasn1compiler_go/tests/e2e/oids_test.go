@@ -13,7 +13,9 @@
 //   - OBJECT IDENTIFIER: at least two arcs; first arc 0, 1 or 2; second arc
 //     below 40 when the first is 0 or 1; second arc at most 4294967215
 //     (4294967295 - 80) when the first is 2;
-//   - RELATIVE-OID: any number of arcs, including none.
+//   - RELATIVE-OID: at least one arc (X.680 33.6: the value "identifies one or
+//     more arcs"); the C constraint check refuses none, and the C XER and JER
+//     encoders refuse to write it.
 //
 // Per value: Go APER == the C converter's APER of the same value written as
 // XER; Go's decode gives the value back; the converter's XER of the Go APER is
@@ -32,7 +34,6 @@ import (
 	"bytes"
 	"errors"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -100,11 +101,8 @@ func otCases() []stCase {
 	add(otRoid("roid-max", []uint64{math.MaxUint32}))
 	add(otRoid("roid-mixed", []uint64{0, 127, 128, 16383, 16384, math.MaxUint32, 0}))
 	add(otRoid("roid-long-40", otSeq(nil, 40)))
-	// an empty RELATIVE-OID is allowed by the C runtime
-	// (RELATIVE_OID_constraint is asn_generic_no_constraint, _set_arcs takes
-	// zero arcs): a non-nil empty slice round-trips (a nil one comes back as
-	// the empty slice, which is how Decode spells "no arcs")
-	add(otRoid("roid-empty", []uint64{}))
+	// an empty RELATIVE-OID is not a value (X.680 33.6, one or more arcs): see
+	// otBadCases and TestOidsDecodeErrors
 
 	// ---- members ----
 	full := func(opt bool) *oi.OidRec {
@@ -115,7 +113,7 @@ func otCases() []stCase {
 		}
 		if opt {
 			r.Oido = &[]uint64{0, 0}
-			r.Roido = &[]uint64{}
+			r.Roido = &[]uint64{3}
 			n := oi.OidNamed{1, 2, 3}
 			r.Nameo = &n
 			rn := oi.RoidNamed{7}
@@ -126,7 +124,7 @@ func otCases() []stCase {
 	add(stMk("rec-absent", "OidRec", "", full(false), oi.DecodeOidRec,
 		"<oid>1.3.6.1</oid>", "<roid>8571.3.2</roid>", "<named>2.999.1</named>", "<rnamed>1.2</rnamed>"))
 	add(stMk("rec-present", "OidRec", "", full(true), oi.DecodeOidRec,
-		"<oid>1.3.6.1</oid>", "<oido>0.0</oido>", "<roid>8571.3.2</roid>", "<roido></roido>",
+		"<oid>1.3.6.1</oid>", "<oido>0.0</oido>", "<roid>8571.3.2</roid>", "<roido>3</roido>",
 		"<named>2.999.1</named>", "<nameo>1.2.3</nameo>", "<rnamed>1.2</rnamed>", "<rnameo>7</rnameo>"))
 	long := full(true)
 	long.Oid = otSeq([]uint64{1, 3}, 30)
@@ -158,12 +156,12 @@ func otCases() []stCase {
 	add(stMk("oidlist-empty", "OidList", siList("OidList"), new(oi.OidList), oi.DecodeOidList))
 	add(stMk("oidlist-long", "OidList", siList("OidList", oidEls(otSeq([]uint64{1, 3}, 20), []uint64{1, 3})...),
 		&oi.OidList{otSeq([]uint64{1, 3}, 20), {1, 3}}, oi.DecodeOidList))
-	add(stMk("roidlist", "RoidList", siList("RoidList", roidEls([]uint64{8571, 3, 2}, []uint64{0}, []uint64{})...),
-		&oi.RoidList{{8571, 3, 2}, {0}, {}}, oi.DecodeRoidList))
+	add(stMk("roidlist", "RoidList", siList("RoidList", roidEls([]uint64{8571, 3, 2}, []uint64{0}, []uint64{7})...),
+		&oi.RoidList{{8571, 3, 2}, {0}, {7}}, oi.DecodeRoidList))
 	add(stMk("namedlist", "NamedList", "", &oi.NamedList{{1, 3}, {2, 5, 6}}, oi.DecodeNamedList,
 		"1.3", "2.5.6"))
-	add(stMk("rnamedlist", "RnamedList", "", &oi.RnamedList{{9}, {}, {1, 2, 3}}, oi.DecodeRnamedList,
-		"9", "1.2.3"))
+	add(stMk("rnamedlist", "RnamedList", "", &oi.RnamedList{{9}, {4}, {1, 2, 3}}, oi.DecodeRnamedList,
+		"9", "4", "1.2.3"))
 	add(stMk("holder", "OidHolder", "", &oi.OidHolder{
 		Oids:  oi.OidHolderOids{{1, 3, 6}, {2, 1}},
 		Roids: oi.OidHolderRoids{{4, 5}},
@@ -171,7 +169,7 @@ func otCases() []stCase {
 	}, oi.DecodeOidHolder, "1.3.6", "2.1", "4.5"))
 	add(stMk("holder-empty-oids", "OidHolder", "", &oi.OidHolder{
 		Oids:  nil,
-		Roids: oi.OidHolderRoids{{}, {1}},
+		Roids: oi.OidHolderRoids{{2}, {1}},
 	}, oi.DecodeOidHolder))
 
 	// ---- CHOICE alternatives ----
@@ -183,7 +181,6 @@ func otCases() []stCase {
 	flag := true
 	alt("alt-oid", &oi.OidAlt{Present: oi.OidAltPrOid, Oid: &[]uint64{1, 3, 6, 1}}, "<oid>1.3.6.1</oid>")
 	alt("alt-roid", &oi.OidAlt{Present: oi.OidAltPrRoid, Roid: &[]uint64{8571, 3, 2}}, "<roid>8571.3.2</roid>")
-	alt("alt-roid-empty", &oi.OidAlt{Present: oi.OidAltPrRoid, Roid: &[]uint64{}}, "<roid></roid>")
 	alt("alt-named", &oi.OidAlt{Present: oi.OidAltPrNamed, Named: &nm}, "<named>2.999.1</named>")
 	alt("alt-rnamed", &oi.OidAlt{Present: oi.OidAltPrRnamed, Rnamed: &rn}, "<rnamed>8571.3.2</rnamed>")
 	alt("alt-flag", &oi.OidAlt{Present: oi.OidAltPrFlag, Flag: &flag}, "<flag>")
@@ -192,7 +189,7 @@ func otCases() []stCase {
 	add(stMk("ext-none", "OidExt", "", &oi.OidExt{A: 3}, oi.DecodeOidExt))
 	add(stMk("ext-all", "OidExt", "", &oi.OidExt{A: 3, Oid: &[]uint64{1, 3, 6}, Roid: &[]uint64{4, 5}}, oi.DecodeOidExt,
 		"<oid>1.3.6</oid>", "<roid>4.5</roid>"))
-	add(stMk("ext-roid-only", "OidExt", "", &oi.OidExt{A: 1, Roid: &[]uint64{}}, oi.DecodeOidExt, "<roid></roid>"))
+	add(stMk("ext-roid-only", "OidExt", "", &oi.OidExt{A: 1, Roid: &[]uint64{4}}, oi.DecodeOidExt, "<roid>4</roid>"))
 
 	return cs
 }
@@ -219,7 +216,7 @@ func TestOidsCConverter(t *testing.T) {
 			t.Errorf("%s: encode: %v", c.name, err)
 			continue
 		}
-		if c.xer != "" && !otEmptyRoid.MatchString(c.xer) {
+		if c.xer != "" {
 			if ref, ok := siConv(t, bin, c.siCase, []byte(c.xer), "-ixer", "-oaper"); ok && !bytes.Equal(ref, aper) {
 				t.Errorf("%s: Go APER % x != C APER of the XER value % x", c.name, aper, ref)
 			}
@@ -239,22 +236,14 @@ func TestOidsCConverter(t *testing.T) {
 				t.Errorf("%s: C XER lacks %s:\n%s", c.name, h, xer)
 			}
 		}
-		// The C runtime's XER decoder cannot read an empty RELATIVE-OID back
-		// (<roid></roid>: "Input processing error"), although its encoder
-		// writes one; the APER of such a value is checked by the other
-		// directions above. The trailing newline of the converter's output is
-		// dropped: after an OBJECT IDENTIFIER, RELATIVE-OID (or INTEGER) PDU
-		// the converter reports "Unexpected end of input" for it.
-		if otEmptyRoid.Match(xer) {
-			continue
-		}
+		// the trailing newline of the converter's output is dropped: after an
+		// OBJECT IDENTIFIER, RELATIVE-OID (or INTEGER) PDU the converter
+		// reports "Unexpected end of input" for it
 		if re, ok := siConv(t, bin, c.siCase, bytes.TrimSpace(xer), "-ixer", "-oaper"); ok && !bytes.Equal(re, aper) {
 			t.Errorf("%s: XER round trip -> APER % x != Go % x", c.name, re, aper)
 		}
 	}
 }
-
-var otEmptyRoid = regexp.MustCompile(`<(RoidTop|RELATIVE_OID|RoidNamed|roid|roido|rnamed|rnameo)></`)
 
 // Hand-computed APER: the contents octets are the BER ones (X.690 8.19, 8.20),
 // preceded by the aligned length octet.
@@ -278,8 +267,6 @@ func TestOidsHandMadeAPER(t *testing.T) {
 		// 8571.3.2: 8571 = 0x217B = 1000010 1111011 -> C2 7B
 		{"roid-8571-3-2", func() ([]byte, error) { return stp(oi.RoidTop{8571, 3, 2}).Encode() },
 			[]byte{0x04, 0xC2, 0x7B, 0x03, 0x02}},
-		{"roid-empty", func() ([]byte, error) { return stp(oi.RoidTop{}).Encode() },
-			[]byte{0x00}},
 	} {
 		got, err := c.enc()
 		if err != nil {
@@ -319,6 +306,11 @@ func otBadCases() []otBad {
 	add("oid-1-arc", stp(oi.OidTop{1}), "")
 	add("oid-2-arc-only", stp(oi.OidTop{2}), "")
 	add("oid-empty", stp(oi.OidTop{}), "")
+	// X.680 33.6: a relative object identifier value has one or more arcs
+	add("roid-empty", stp(oi.RoidTop{}), "")
+	add("roid-nil", stp(oi.RoidTop(nil)), "")
+	add("alt-roid-empty", &oi.OidAlt{Present: oi.OidAltPrRoid, Roid: &[]uint64{}}, "")
+	add("rnamedlist-empty-elem", stp(oi.RnamedList{{9}, {}}), "")
 	add("oid-nil", stp(oi.OidTop(nil)), "")
 	add("oid-0-40", stp(oi.OidTop{0, 40}), "")
 	add("oid-1-40", stp(oi.OidTop{1, 40}), "")
@@ -443,8 +435,10 @@ func TestOidsDecodeErrors(t *testing.T) {
 	if v, err := oi.DecodeRoidTop(oct(0x01, 0x02)); err != nil || len(*v) != 2 {
 		t.Errorf("valid RELATIVE-OID: %v %v", v, err)
 	}
-	if v, err := oi.DecodeRoidTop(oct()); err != nil || v == nil || len(*v) != 0 {
-		t.Errorf("empty RELATIVE-OID: %v %v", v, err)
+	// no arc is not a RELATIVE-OID value (X.680 33.6): the check after the
+	// decode refuses what the PER decoder reads
+	if _, err := oi.DecodeRoidTop(oct()); !errors.Is(err, rt.ErrConstraint) {
+		t.Errorf("empty RELATIVE-OID: err = %v, want rt.ErrConstraint", err)
 	}
 	// the largest decodable arcs
 	if v, err := oi.DecodeOidTop(oct(0x2B, 0x8F, 0xFF, 0xFF, 0xFF, 0x7F)); err != nil || (*v)[2] != math.MaxUint32 {

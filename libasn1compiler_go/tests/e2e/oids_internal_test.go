@@ -98,7 +98,6 @@ func TestOidsXER(t *testing.T) {
 		{"oid", func() ([]byte, error) { v := OidTop{1, 3, 6, 1, 4, 1, 53148}; return xerOidTop(&v) }, "<OidTop>1.3.6.1.4.1.53148</OidTop>"},
 		{"oid-2-999-1", func() ([]byte, error) { v := OidTop{2, 999, 1}; return xerOidTop(&v) }, "<OidTop>2.999.1</OidTop>"},
 		{"roid", func() ([]byte, error) { v := RoidTop{8571, 3, 2}; return xerRoidTop(&v) }, "<RoidTop>8571.3.2</RoidTop>"},
-		{"roid-empty", func() ([]byte, error) { v := RoidTop{}; return xerRoidTop(&v) }, "<RoidTop/>"},
 	} {
 		out, err := c.enc()
 		if err != nil {
@@ -109,6 +108,12 @@ func TestOidsXER(t *testing.T) {
 		if strings.Replace(got, "></RoidTop>", "/>", 1) != strings.Replace(c.want, "></RoidTop>", "/>", 1) {
 			t.Errorf("%s: XER %q, want %q", c.name, got, c.want)
 		}
+	}
+	// X.680 33.6: no arc is not a RELATIVE-OID value, the C XER encoder
+	// refuses to write it (it used to write <RoidTop/>, which its decoder
+	// refused)
+	if _, err := xerRoidTop(&RoidTop{}); err == nil {
+		t.Errorf("XER of an empty RELATIVE-OID: no error")
 	}
 	v := OidTop{1, 3 + 40, 1}
 	if _, err := xerOidTop(&v); !errors.Is(err, rt.ErrConstraint) {

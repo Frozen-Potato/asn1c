@@ -1,4 +1,13 @@
 0.9.29-go.29:
+    * Fixed: an empty RELATIVE-OID (no arcs) is not a valid value: X.680 33.6
+      says a relative object identifier value "identifies one or more arcs".
+      asn_check_constraints() (converter-example -c) now refuses it, also for
+      derived and constrained types, and the XER and JER encoders refuse to
+      write it instead of writing text (<x></x>, "") that the XER and JER
+      decoders refuse. BER/DER, PER and OER still encode and decode it in C.
+      The generated Go Encode and Decode run the constraint check, so Go now
+      refuses such a value in both directions, also when decoding APER or UPER
+      00 (KNOWN-ISSUES row 15). Test: check-217.
     * Fixed (XER CHANGE): GeneralString, GraphicString, TeletexString,
       T61String and VideotexString were written and read as hexadecimal in
       XER. X.680 41.9 and 12.15 make their XER value a character string, so

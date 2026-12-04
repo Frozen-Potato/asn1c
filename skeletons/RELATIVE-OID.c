@@ -62,10 +62,38 @@ asn_TYPE_descriptor_t asn_DEF_RELATIVE_OID = {
 	asn_DEF_RELATIVE_OID_tags,	/* Same as above */
 	sizeof(asn_DEF_RELATIVE_OID_tags)
 	    / sizeof(asn_DEF_RELATIVE_OID_tags[0]),
-	{ 0, 0, asn_generic_no_constraint, 0 },
+	{ 0, 0, RELATIVE_OID_constraint, 0 },
 	0, 0,	/* No members */
 	0	/* No specifics */
 };
+
+/*
+ * X.680 33.6: a relative object identifier value "identifies one or more
+ * arcs", so a value without arcs is not a valid abstract value. The codecs
+ * still carry it (X.690 8.20 describes N arcs only), but it is refused here
+ * and by the XER and JER encoders.
+ */
+int
+RELATIVE_OID_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
+                        asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+    const RELATIVE_OID_t *st = (const RELATIVE_OID_t *)sptr;
+
+    if(st && st->buf) {
+        if(st->size < 1) {
+            ASN__CTFAIL(app_key, td, sptr,
+                        "%s: at least one numerical value "
+                        "expected (%s:%d)",
+                        td->name, __FILE__, __LINE__);
+            return -1;
+        }
+    } else {
+        ASN__CTFAIL(app_key, td, sptr, "%s: value not given (%s:%d)",
+                    td->name, __FILE__, __LINE__);
+        return -1;
+    }
+
+    return 0;
+}
 
 ssize_t
 RELATIVE_OID__dump_body(const RELATIVE_OID_t *st, asn_app_consume_bytes_f *cb, void *app_key) {
@@ -187,7 +215,8 @@ RELATIVE_OID_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	(void)ilevel;	/* Unused argument */
 	(void)flags;	/* Unused argument */
 
-	if(!st || !st->buf)
+	/* No arcs is not a value (X.680 33.6), see RELATIVE_OID_constraint(). */
+	if(!st || !st->buf || !st->size)
 		ASN__ENCODE_FAILED;
 
 	er.encoded = RELATIVE_OID__dump_body(st, cb, app_key);

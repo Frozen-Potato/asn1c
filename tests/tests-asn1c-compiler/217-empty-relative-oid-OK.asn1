@@ -1,0 +1,32 @@
+-- OK: Everything is fine
+-- A RELATIVE-OID value has one or more arcs (X.680 33.6), so asn_check_
+-- constraints() refuses the empty one, also in a derived type and in a
+-- constrained one, and the XER and JER encoders refuse to write it. The BER,
+-- PER and OER codecs still carry it (X.690 8.20). See
+-- check-217.-gen-JER.-gen-OER.-gen-PER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .217
+
+ModuleEmptyRelativeOid
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 217 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	Roid ::= RELATIVE-OID
+
+	Roid2 ::= Roid
+
+	Roidc ::= RELATIVE-OID (CONSTRAINED BY { -- any value -- })
+
+	Oid ::= OBJECT IDENTIFIER
+
+	Rec ::= SEQUENCE {
+		a	INTEGER (0..255),
+		r	RELATIVE-OID,
+		b	BOOLEAN
+	}
+
+END

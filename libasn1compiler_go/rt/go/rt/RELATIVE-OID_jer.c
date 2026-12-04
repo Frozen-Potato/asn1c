@@ -85,7 +85,8 @@ RELATIVE_OID_encode_jer(const asn_TYPE_descriptor_t *td,
     (void)ilevel;
     (void)flags;
 
-    if(!st || !st->buf) ASN__ENCODE_FAILED;
+    /* No arcs is not a value (X.680 33.6), see RELATIVE_OID_constraint(). */
+    if(!st || !st->buf || !st->size) ASN__ENCODE_FAILED;
 
     ASN__CALLBACK("\"", 1);
     oid_encoded = RELATIVE_OID__dump_body(st, cb, app_key);
