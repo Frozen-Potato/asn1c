@@ -149,25 +149,36 @@ OCTET_STRING__hexval(int ch) {
 static enum jer_pbd_rval
 OCTET_STRING__jer_body_hex(const asn_TYPE_descriptor_t *td, void *sptr,
                            const void *chunk_buf, size_t chunk_size) {
-    const char *content;
-    size_t n, i;
-    uint8_t *buf;
+    const char *span;
+    size_t spn, n, i;
+    uint8_t *content, *buf;
 
     (void)td;
-    if(jer_string_span(chunk_buf, chunk_size, &content, &n))
+    if(jer_string_span(chunk_buf, chunk_size, &span, &spn))
         return JPBD_BROKEN_ENCODING;
-    if(n & 1) return JPBD_BROKEN_ENCODING;
+    /* X.697 25.3 NOTE: escapes are allowed in every JSON string. */
+    if(jer_unescape(span, spn, JER_UNESC_UTF8, &content, &n))
+        return JPBD_BROKEN_ENCODING;
+    if(n & 1) {
+        FREEMEM(content);
+        return JPBD_BROKEN_ENCODING;
+    }
     buf = (uint8_t *)MALLOC(n / 2 + 1);
-    if(!buf) return JPBD_SYSTEM_FAILURE;
+    if(!buf) {
+        FREEMEM(content);
+        return JPBD_SYSTEM_FAILURE;
+    }
     for(i = 0; i < n; i += 2) {
         int hi = OCTET_STRING__hexval(content[i]);
         int lo = OCTET_STRING__hexval(content[i + 1]);
         if(hi < 0 || lo < 0) {
+            FREEMEM(content);
             FREEMEM(buf);
             return JPBD_BROKEN_ENCODING;
         }
         buf[i / 2] = (uint8_t)((hi << 4) | lo);
     }
+    FREEMEM(content);
     buf[n / 2] = 0;  /* Courtesy termination */
     OCTET_STRING__jer_store((OCTET_STRING_t *)sptr, buf, n / 2);
     return JPBD_BODY_CONSUMED;

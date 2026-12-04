@@ -1,0 +1,34 @@
+-- OK: Everything is fine
+-- JER decoders undo the JSON escapes of every JSON string they read
+-- (X.697 25.3 NOTE): hexadecimal digits of OCTET STRING, BIT STRING and the
+-- string types derived from OCTET STRING, the member names "value" and
+-- "length" of BIT STRING, the special REAL strings, the member names of
+-- SEQUENCE and the alternative names of CHOICE.
+-- See check-223.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .223
+
+ModuleJerEscapes
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 223 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Oct ::= OCTET STRING
+	Gen ::= GeneralString
+	Bits ::= BIT STRING
+	Rl ::= REAL
+
+	Rec ::= SEQUENCE {
+		alpha	INTEGER (0..255),
+		beta	OCTET STRING OPTIONAL
+	}
+
+	Cho ::= CHOICE {
+		first	INTEGER (0..255),
+		second	BOOLEAN
+	}
+
+END

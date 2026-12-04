@@ -147,15 +147,21 @@ REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 
     if(*p == '"') {
         /* A JSON special real value: "INF", "-INF", "NaN", "-0". */
-        const char *content;
-        size_t content_size, i;
-        if(jer_string_span(p, (size_t)(end - p), &content, &content_size))
+        const char *span;
+        uint8_t *content;
+        size_t span_size, content_size, i;
+        if(jer_string_span(p, (size_t)(end - p), &span, &span_size))
+            return JPBD_BROKEN_ENCODING;
+        /* X.697 25.3 NOTE: escapes are allowed in every JSON string. */
+        if(jer_unescape(span, span_size, JER_UNESC_UTF8, &content,
+                        &content_size))
             return JPBD_BROKEN_ENCODING;
         for(i = 0; i < sizeof(jer_special_real) / sizeof(jer_special_real[0]);
             i++) {
             if(jer_special_real[i].length != content_size
                || memcmp(jer_special_real[i].string, content, content_size))
                 continue;
+            FREEMEM(content);
             switch((enum jer_srv_e)i) {
             case JSRV_NAN: value = NAN; break;
             case JSRV_MINUS_INFINITY: value = -INFINITY; break;
@@ -165,6 +171,7 @@ REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
             return asn_double2REAL(st, value) ? JPBD_SYSTEM_FAILURE
                                               : JPBD_BODY_CONSUMED;
         }
+        FREEMEM(content);
         ASN_DEBUG("Unknown JSON special real value");
         return JPBD_BROKEN_ENCODING;
     }

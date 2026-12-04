@@ -43,7 +43,12 @@ BIT_STRING__jer_expect_char(const char **cur, const char *end, int expected) {
     return BS_OK;
 }
 
-/* Scan an escape-free JSON string; *start / *len delimit its content. */
+/*
+ * Scan a JSON string; *start / *len delimit its content, in which the
+ * escape sequences are not yet interpreted (X.697 25.3 NOTE: escapes are
+ * allowed in every JSON string; see BIT_STRING__jer_parse_hex() and
+ * jer_key_equals()).
+ */
 static int
 BIT_STRING__jer_scan_string(const char **cur, const char *end,
                             const char **start, size_t *len) {
@@ -53,7 +58,11 @@ BIT_STRING__jer_scan_string(const char **cur, const char *end,
     if(**cur != '"') return BS_BAD;
     *start = p = *cur + 1;
     for(; p < end && *p != '"'; p++) {
-        if(*p == '\\' || (unsigned char)*p < 0x20) return BS_BAD;
+        if(*p == '\\') {
+            if(++p == end) return BS_INCOMPLETE;
+        } else if((unsigned char)*p < 0x20) {
+            return BS_BAD;
+        }
     }
     if(p == end) return BS_INCOMPLETE;
     *len = (size_t)(p - *start);
@@ -74,23 +83,33 @@ static int
 BIT_STRING__jer_parse_hex(const char **cur, const char *end, uint8_t **bytes,
                           size_t *byte_count) {
     const char *start;
-    size_t len, i;
-    uint8_t *buf;
-    int r = BIT_STRING__jer_scan_string(cur, end, &start, &len);
+    size_t rawlen, len, i;
+    uint8_t *text, *buf;
+    int r = BIT_STRING__jer_scan_string(cur, end, &start, &rawlen);
 
     if(r != BS_OK) return r;
-    if(len & 1) return BS_BAD;
+    if(jer_unescape(start, rawlen, JER_UNESC_UTF8, &text, &len))
+        return BS_BAD;
+    if(len & 1) {
+        FREEMEM(text);
+        return BS_BAD;
+    }
     buf = (uint8_t *)MALLOC(len / 2 + 1);
-    if(!buf) return BS_BAD;
+    if(!buf) {
+        FREEMEM(text);
+        return BS_BAD;
+    }
     for(i = 0; i < len; i += 2) {
-        int hi = BIT_STRING__jer_hexval(start[i]);
-        int lo = BIT_STRING__jer_hexval(start[i + 1]);
+        int hi = BIT_STRING__jer_hexval(text[i]);
+        int lo = BIT_STRING__jer_hexval(text[i + 1]);
         if(hi < 0 || lo < 0) {
+            FREEMEM(text);
             FREEMEM(buf);
             return BS_BAD;
         }
         buf[i / 2] = (uint8_t)((hi << 4) | lo);
     }
+    FREEMEM(text);
     buf[len / 2] = 0;
     *bytes = buf;
     *byte_count = len / 2;
@@ -242,11 +261,11 @@ BIT_STRING_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
             if(k) BS_CHECK(BIT_STRING__jer_expect_char(&p, end, ','));
             BS_CHECK(BIT_STRING__jer_scan_string(&p, end, &kstart, &klen));
             BS_CHECK(BIT_STRING__jer_expect_char(&p, end, ':'));
-            if(klen == 5 && memcmp(kstart, "value", 5) == 0 && !seen_value) {
+            if(jer_key_equals(kstart, klen, "value") && !seen_value) {
                 seen_value = 1;
                 BS_CHECK(BIT_STRING__jer_parse_hex(&p, end, &new_buf,
                                                    &byte_count));
-            } else if(klen == 6 && memcmp(kstart, "length", 6) == 0
+            } else if(jer_key_equals(kstart, klen, "length")
                       && !seen_length) {
                 seen_length = 1;
                 BS_CHECK(BIT_STRING__jer_parse_length(&p, end, &bit_count));

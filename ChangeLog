@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: the JER decoders undo the JSON escapes of every JSON string they
+      read (X.697 25.3 NOTE): the hexadecimal digits of OCTET STRING, of
+      BIT STRING and of GeneralString, GraphicString, TeletexString,
+      T61String and VideotexString, the BIT STRING member names "value" and
+      "length", and the special REAL strings; malformed escapes and lone
+      surrogates are refused (KNOWN-ISSUES row 129). Test: check-223.
     * Fixed: asn_check_constraints() of a SEQUENCE and of a SET now compares
       the alternative of an open type member with the one its id selects
       through the information object set, as the decoders select it: id 1
