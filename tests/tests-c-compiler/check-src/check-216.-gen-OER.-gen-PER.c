@@ -8,7 +8,7 @@
  * GeneralizedTime (46.3): YYYYMMDD, hh[mm[ss]] with an optional fraction
  * after the seconds (',' or '.', at least one digit), then nothing (local
  * time), "Z", or ("+" | "-") hh[mm]. A fraction of an hour or of a minute
- * (46.3 a) 3)) is not covered here: this implementation refuses it.
+ * (46.3 a) 3)) is covered by check-221.
  */
 #undef	NDEBUG
 #include <stdio.h>

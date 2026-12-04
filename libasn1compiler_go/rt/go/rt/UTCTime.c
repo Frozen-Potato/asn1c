@@ -244,6 +244,20 @@ asn_UT2time_gmtoff(const UTCTime_t *st, struct tm *_tm, long *opt_gmtoff, int as
 		return -1;
 	}
 
+	/*
+	 * X.680 47.3: a UTCTime has no fraction. GeneralizedTime takes one
+	 * (of a second, a minute or an hour), so refuse it here.
+	 */
+	{
+		size_t i;
+		for(i = 0; i < (size_t)st->size; i++) {
+			if(st->buf[i] == 0x2C || st->buf[i] == 0x2E) {
+				errno = EINVAL;
+				return -1;
+			}
+		}
+	}
+
 	gt.buf = (unsigned char *)buf;
 	gt.size = st->size + 2;
 	memcpy(gt.buf + 2, st->buf, st->size);

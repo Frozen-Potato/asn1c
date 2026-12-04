@@ -531,6 +531,7 @@ func TestStringsTimeSyntax(t *testing.T) {
 	for _, ok := range []string{
 		"20250102030405Z", "20250102030405.5Z", "20250102030405.123456Z", "20250102030405+0100",
 		"2025010203Z", "202501020304Z", "20250102030405", "20250102030405,5",
+		"2025010203.5Z", "202501020304,5Z", "2025010203.5+0100", "202501020304.25", // 46.3 a) 3)
 	} {
 		w, err := stp(st.GtTop(ok)).Encode()
 		if err != nil {
@@ -553,7 +554,7 @@ func TestStringsTimeRefused(t *testing.T) {
 			t.Errorf("UTCTime %q accepted", v)
 		}
 	}
-	for _, v := range []string{"20250102030405.Z", "20250102030405.5ZZ", "20250102030405Z junk", "20250102030405."} {
+	for _, v := range []string{"20250102030405.Z", "20250102030405.5ZZ", "20250102030405Z junk", "20250102030405.", "2025010203.Z", "202501020304,"} {
 		if _, err := stp(st.GtTop(v)).Encode(); err == nil {
 			t.Errorf("GeneralizedTime %q accepted", v)
 		}

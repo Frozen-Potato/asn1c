@@ -1,4 +1,20 @@
 0.9.29-go.29:
+    * Fixed: the constraint check of GeneralizedTime refused a decimal
+      fraction of an hour or of a minute ("2025010203.5Z", "202501020304,5"),
+      which X.680 46.3 a) 3) allows (with Z, with a time difference and as
+      local time). asn_GT2time() and the other asn_GT2time_*() functions now
+      accept it and give the same instant as the form with seconds (0.5 hour
+      is 30 minutes, 0.14159 hour is 8 minutes 29.724 seconds). The DER
+      encoder writes the converted value in the form of X.690 11.7
+      ("2025010203.5Z" gives 20250102033000Z); JER writes the string as it
+      is. A fraction without digits, and any fraction in a UTCTime (X.680
+      47.3), are still refused. No existing output changes (KNOWN-ISSUES row
+      127). Test: check-221.
+    * Known issue (KNOWN-ISSUES rows 130, 131, not fixed): GeneralizedTime
+      comparison scales a fraction of a second by its digit count, so ".5Z"
+      and ".50Z" differ; canonical XER writes the GeneralizedTime string as
+      it is instead of the form of X.693 9.10 (Z, seconds present, no
+      trailing zeros).
     * Fixed (JER CHANGE): JER wrote and read GeneralString, GraphicString,
       TeletexString, T61String and VideotexString as characters, one per
       octet. X.697 38.2 encodes them as if they were an octet string, a JSON

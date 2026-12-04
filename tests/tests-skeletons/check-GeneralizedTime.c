@@ -426,7 +426,12 @@ main(int ac, char **av) {
 	recognize("20040125093000-", -1, 0);
 	recognize("20040125093007-0", -1, 0);
 	recognize("20040125093007-080", -1, 0);
-	recognize("200401250930.01Z", -1, 0);
+	/* X.680 46.3 a) 3): 0.01 minute is 0.6 second */
+	recognize("200401250930.01Z", 1075023000, 0);
+	recognize("200401250930,5Z", 1075023030, 0);
+	recognize("2004012509.5Z", 1075023000, 0);
+	recognize("200401250930.Z", -1, 0);
+	recognize("2004012509.", -1, 0);
 
 	/* These six are from X.690:11.7.5 */
 	recognize("19920520240000Z", -1, 0);  /* midnight represented incorrectly */

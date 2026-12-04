@@ -484,6 +484,30 @@ asn_GT2time_frac(const GeneralizedTime_t *st, int *frac_value, int *frac_digits,
 	return asn_GT2time_frac_gmtoff(st, frac_value, frac_digits, ret_tm, 0, as_gmt);
 }
 
+/*
+ * X.680 46.2 and 46.3 a) 2): the decimal sign (',' or '.') followed by at
+ * least one digit. Reads the digits at *bufp (which points at the sign) up
+ * to the end of the digits, adds them to *fvalue and *fdigits (digits that
+ * do not fit are dropped) and leaves *bufp after the last digit.
+ */
+static int
+asn_GT_fraction(uint8_t **bufp, uint8_t *end, int *fvalue, int *fdigits) {
+	uint8_t *buf = *bufp;
+
+	if(buf + 1 == end || buf[1] < 0x30 || buf[1] > 0x39)
+		return -1;
+	for(buf++; buf < end && *buf >= 0x30 && *buf <= 0x39; buf++) {
+		if(*fvalue < INT_MAX/10) {
+			*fvalue = *fvalue * 10 + (*buf - 0x30);
+			(*fdigits)++;
+		} else {
+			/* Not enough precision, ignore */
+		}
+	}
+	*bufp = buf;
+	return 0;
+}
+
 time_t
 asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_digits, struct tm *ret_tm, long *opt_gmtoff, int as_gmt) {
 	struct tm tm_s;
@@ -496,6 +520,7 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	int offset_specified = 0;
 	int fvalue = 0;
 	int fdigits = 0;
+	int funit = 1;	/* Seconds in the unit the fraction is of */
 	time_t tloc;
 
 	if(!st || !st->buf) {
@@ -543,10 +568,18 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	if(buf == end) goto local_finish;
 
 	/*
-	 * Parse [mm[ss[(.|,)ffff]]]
-	 *        ^^
+	 * Parse hh[(.|,)ffff] or [mm[ss[(.|,)ffff]]]
+	 *         ^                 ^^
 	 */
 	switch(*buf) {
+	case 0x2C: case 0x2E: /* (.|,) */
+		/* X.680 46.3 a) 3): a decimal fraction of an hour */
+		funit = 3600;
+		if(asn_GT_fraction(&buf, end, &fvalue, &fdigits) < 0) {
+			errno = EINVAL;
+			return -1;
+		}
+		goto after_fraction;
 	case 0x30: case 0x31: case 0x32: case 0x33: case 0x34:
 	case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
 		tm_s.tm_min = (*buf++) - 0x30;
@@ -565,10 +598,18 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	if(buf == end) goto local_finish;
 
 	/*
-	 * Parse [mm[ss[(.|,)ffff]]]
-	 *           ^^
+	 * Parse mm[(.|,)ffff] or [ss[(.|,)ffff]]
+	 *          ^                ^^
 	 */
 	switch(*buf) {
+	case 0x2C: case 0x2E: /* (.|,) */
+		/* X.680 46.3 a) 3): a decimal fraction of a minute */
+		funit = 60;
+		if(asn_GT_fraction(&buf, end, &fvalue, &fdigits) < 0) {
+			errno = EINVAL;
+			return -1;
+		}
+		goto after_fraction;
 	case 0x30: case 0x31: case 0x32: case 0x33: case 0x34:
 	case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
 		tm_s.tm_sec = (*buf++) - 0x30;
@@ -592,34 +633,14 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	 */
 	switch(*buf) {
 	case 0x2C: case 0x2E: /* (.|,) */
-		/*
-		 * Process fractions of seconds.
-		 */
-		/* X.680 46.2: the fraction has at least one digit. */
-		if(buf + 1 == end || buf[1] < 0x30 || buf[1] > 0x39) {
+		/* Fractions of seconds (X.680 46.2: at least one digit) */
+		if(asn_GT_fraction(&buf, end, &fvalue, &fdigits) < 0) {
 			errno = EINVAL;
 			return -1;
 		}
-		for(buf++; buf < end; buf++) {
-			int v = *buf;
-			/* GCC 4.x is being too smart without volatile */
-			switch(v) {
-			case 0x30: case 0x31: case 0x32: case 0x33: case 0x34:
-			case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
-				if(fvalue < INT_MAX/10) {
-					fvalue = fvalue * 10 + (v - 0x30);
-					fdigits++;
-				} else {
-					/* Not enough precision, ignore */
-				}
-				continue;
-			default:
-				break;
-			}
-			break;
-		}
 	}
 
+after_fraction:
 	if(buf == end) goto local_finish;
 
 	switch(*buf) {
@@ -682,6 +703,22 @@ local_finish:
 	) {
 		errno = EINVAL;
 		return -1;
+	}
+
+	/*
+	 * A fraction of an hour or of a minute is a number of seconds and a
+	 * fraction of a second: fvalue / 10^fdigits * funit, exactly.
+	 */
+	if(funit > 1) {
+		long long scaled, p10 = 1;
+		int n;
+
+		while(fdigits > 9) fvalue /= 10, fdigits--;
+		for(n = 0; n < fdigits; n++) p10 *= 10;
+		scaled = (long long)fvalue * funit;
+		tm_s.tm_sec += (int)(scaled / p10);
+		fvalue = (int)(scaled % p10);
+		if(fvalue == 0) fdigits = 0;
 	}
 
 	/* Canonicalize */
