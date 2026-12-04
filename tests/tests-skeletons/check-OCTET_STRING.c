@@ -123,8 +123,8 @@ main() {
 	check(UTF8, "z", "<z></z>", "");
 	check(UTF8, "z", "<z z z>&lt;&amp;&gt;</z z z>", "<&>");
 	check(UTF8, "z", "<z z z>a&lt;b&amp;c&gt;d</z z z>", "a<b&c>d");
-	check(UTF8, "z", "<z z z>a&lt</z z z>", "a&lt");
-	check(UTF8, "z", "<z z z>a&sdfsdfsdf;b</z z z>", "a&sdfsdfsdf;b");
+	check(UTF8, "z", "<z z z>a&lt</z z z>", 0);
+	check(UTF8, "z", "<z z z>a&sdfsdfsdf;b</z z z>", 0);
 	check(UTF8, "z", "<z z z>a&#x20;b</z z z>", "a b");
 	check(UTF8, "z", "<z z z>a&#32;b</z z z>", "a b");
 	check(UTF8, "z", "<z>a&#32323;b</z>", "a\347\271\203b");
@@ -132,13 +132,14 @@ main() {
     /* Last unicode point */
 	check(UTF8, "z", "<z>a&#x10ffff;|</z>", "a\xf4\x8f\xbf\xbf|");
 	check(UTF8, "z", "<z>a&#1114111;|</z>", "a\xf4\x8f\xbf\xbf|");
-    /* One past the last unicode point */
-	check(UTF8, "z", "<z>a&#x110000;|</z>", "a&#x110000;|");
-	check(UTF8, "z", "<z>a&#1114112;|</z>", "a&#1114112;|");
-	check(UTF8, "z", "<z>a&#3000000000;b</z>", "a&#3000000000;b");
-	check(UTF8, "z", "<z>a&#5000000000;b</z>", "a&#5000000000;b");
-	check(UTF8, "z", "<z>a&#300</z>", "a&#300");
-	check(UTF8, "z", "<z>a&#-300;</z>", "a&#-300;");
+    /* One past the last unicode point; unknown, unterminated or malformed
+     * references are not XER values (X.680 12.15.2, 12.15.8) */
+	check(UTF8, "z", "<z>a&#x110000;|</z>", 0);
+	check(UTF8, "z", "<z>a&#1114112;|</z>", 0);
+	check(UTF8, "z", "<z>a&#3000000000;b</z>", 0);
+	check(UTF8, "z", "<z>a&#5000000000;b</z>", 0);
+	check(UTF8, "z", "<z>a&#300</z>", 0);
+	check(UTF8, "z", "<z>a&#-300;</z>", 0);
 	check(UTF8, "z", "<z>a<ff/>b</z>", "a\014b");
 	check(UTF8, "z", "<z>a<soh/>b</z>", "a\001b");
 	check(UTF8, "z", "<z>a<bel/></z>", "a\007");

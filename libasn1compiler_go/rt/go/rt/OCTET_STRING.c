@@ -1061,45 +1061,61 @@ static ssize_t OCTET_STRING__convert_binary(void *sptr, const void *chunk_buf, s
 }
 
 /*
- * Something like strtod(), but with stricter rules.
+ * Parse one XML reference at p[0] == '&' (X.680 12.15.5, 12.15.8: the five
+ * predefined entities and decimal or hexadecimal character references, any
+ * number of leading zeros).
+ * Returns the length of the whole reference, with its value in *ret_value,
+ * 0 if p..p+len is a proper prefix of a valid reference (more data needed),
+ * or -1 if no valid reference starts here (unknown entity, bad digits,
+ * no digits, value 0 or above U+10FFFF).
  */
-static int
-OS__strtoent(int base, const char *buf, const char *end, int32_t *ret_value) {
-	const int32_t last_unicode_codepoint = 0x10ffff;
-	int32_t val = 0;
-	const char *p;
+static ssize_t
+OS__parse_entref(const char *p, size_t len, int32_t *ret_value) {
+	static const struct { const char *name; size_t size; int32_t value; }
+	names[] = {
+		{ "&amp;", 5, 0x26 }, { "&lt;", 4, 0x3c }, { "&gt;", 4, 0x3e },
+		{ "&quot;", 6, 0x22 }, { "&apos;", 6, 0x27 }
+	};
+	size_t i;
 
-	for(p = buf; p < end; p++) {
-		int ch = *p;
+	if(len < 2) return 0;
+	if(p[1] == 0x23 /* '#' */) {
+		const char *pval = p + 2;
+		const char *pend = p + len;
+		int base = 10;
+		int32_t val = 0;
 
-		switch(ch) {
-		case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: /*01234*/
-		case 0x35: case 0x36: case 0x37: case 0x38: case 0x39: /*56789*/
-			val = val * base + (ch - 0x30);
-			break;
-		case 0x41: case 0x42: case 0x43:	/* ABC */
-		case 0x44: case 0x45: case 0x46:	/* DEF */
-			val = val * base + (ch - 0x41 + 10);
-			break;
-		case 0x61: case 0x62: case 0x63:	/* abc */
-		case 0x64: case 0x65: case 0x66:	/* def */
-			val = val * base + (ch - 0x61 + 10);
-			break;
-		case 0x3b:	/* ';' */
-			*ret_value = val;
-			return (p - buf) + 1;
-		default:
-			return -1;	/* Character set error */
+		if(len == 2) return 0;
+		if(p[2] == 0x78 /* 'x' */) pval = p + 3, base = 16;
+		if(pval == pend) return 0;
+		if(*pval == 0x3b) return -1;	/* No digits */
+		for(; pval < pend; pval++) {
+			int ch = *(const unsigned char *)pval;
+			int d;
+			if(ch >= 0x30 && ch <= 0x39) d = ch - 0x30;
+			else if(base == 16 && ch >= 0x41 && ch <= 0x46)
+				d = ch - 0x41 + 10;
+			else if(base == 16 && ch >= 0x61 && ch <= 0x66)
+				d = ch - 0x61 + 10;
+			else if(ch == 0x3b) {
+				if(val < 1) return -1;
+				*ret_value = val;
+				return (pval + 1) - p;
+			} else return -1;
+			val = val * base + d;
+			if(val > 0x10ffff) return -1;
 		}
-
-		/* Value exceeds the Unicode range. */
-		if(val > last_unicode_codepoint) {
-			return -1;
+		return 0;
+	}
+	for(i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		size_t n = len < names[i].size ? len : names[i].size;
+		if(memcmp(p, names[i].name, n) == 0) {
+			if(len < names[i].size) return 0;
+			*ret_value = (int32_t)names[i].value;
+			return (ssize_t)names[i].size;
 		}
 	}
-
-	*ret_value = -1;
-	return (p - buf);
+	return -1;
 }
 
 /*
@@ -1136,27 +1152,13 @@ OCTET_STRING__convert_entrefs(void *sptr, const void *chunk_buf,
 		 * Process entity reference.
 		 */
 		len = chunk_size - (p - (const char *)chunk_buf);
-		if(len == 1 /* "&" */) goto want_more;
-		if(p[1] == 0x23 /* '#' */) {
-			const char *pval;	/* Pointer to start of digits */
-			int32_t val = 0;	/* Entity reference value */
-			int base;
+		{
+			int32_t val = 0;
+			ssize_t rl = OS__parse_entref(p, len, &val);
 
-			if(len == 2 /* "&#" */) goto want_more;
-			if(p[2] == 0x78 /* 'x' */)
-				pval = p + 3, base = 16;
-			else
-				pval = p + 2, base = 10;
-			len = OS__strtoent(base, pval, p + len, &val);
-			if(len == -1) {
-				/* Invalid charset. Just copy verbatim. */
-				*buf++ = ch;
-				continue;
-			}
-			if(!len || pval[len-1] != 0x3b) goto want_more;
-			assert(val > 0);
-			p += (pval - p) + len - 1; /* Advance past entref */
-
+			if(rl < 0) goto fail;	/* Not a valid reference */
+			if(rl == 0) goto want_more;
+			p += rl - 1;	/* Advance past entref */
 			if(val < 0x80) {
 				*buf++ = (char)val;
 			} else if(val < 0x800) {
@@ -1166,72 +1168,17 @@ OCTET_STRING__convert_entrefs(void *sptr, const void *chunk_buf,
 				*buf++ = 0xe0 | ((val >> 12));
 				*buf++ = 0x80 | ((val >> 6) & 0x3f);
 				*buf++ = 0x80 | ((val & 0x3f));
-			} else if(val < 0x200000) {
+			} else {
 				*buf++ = 0xf0 | ((val >> 18));
 				*buf++ = 0x80 | ((val >> 12) & 0x3f);
 				*buf++ = 0x80 | ((val >> 6) & 0x3f);
 				*buf++ = 0x80 | ((val & 0x3f));
-			} else if(val < 0x4000000) {
-				*buf++ = 0xf8 | ((val >> 24));
-				*buf++ = 0x80 | ((val >> 18) & 0x3f);
-				*buf++ = 0x80 | ((val >> 12) & 0x3f);
-				*buf++ = 0x80 | ((val >> 6) & 0x3f);
-				*buf++ = 0x80 | ((val & 0x3f));
-			} else {
-				*buf++ = 0xfc | ((val >> 30) & 0x1);
-				*buf++ = 0x80 | ((val >> 24) & 0x3f);
-				*buf++ = 0x80 | ((val >> 18) & 0x3f);
-				*buf++ = 0x80 | ((val >> 12) & 0x3f);
-				*buf++ = 0x80 | ((val >> 6) & 0x3f);
-				*buf++ = 0x80 | ((val & 0x3f));
 			}
-		} else {
-			/*
-			 * Ugly, limited parsing of &amp; &gt; &lt;
-			 */
-			char *sc = (char *)memchr(p, 0x3b, len > 5 ? 5 : len);
-			if(!sc) goto want_more;
-			if((sc - p) == 4
-				&& p[1] == 0x61	/* 'a' */
-				&& p[2] == 0x6d	/* 'm' */
-				&& p[3] == 0x70	/* 'p' */) {
-				*buf++ = 0x26;
-				p = sc;
-				continue;
-			}
-			if((sc - p) == 3) {
-				if(p[1] == 0x6c) {
-					*buf = 0x3c;	/* '<' */
-				} else if(p[1] == 0x67) {
-					*buf = 0x3e;	/* '>' */
-				} else {
-					/* Unsupported entity reference */
-					*buf++ = ch;
-					continue;
-				}
-				if(p[2] != 0x74) {
-					/* Unsupported entity reference */
-					*buf++ = ch;
-					continue;
-				}
-				buf++;
-				p = sc;
-				continue;
-			}
-			/* Unsupported entity reference */
-			*buf++ = ch;
 		}
 
 		continue;
 	want_more:
-		if(have_more) {
-			/*
-			 * We know that no more data (of the same type)
-			 * is coming. Copy the rest verbatim.
-			 */
-			*buf++ = ch;
-			continue;
-		}
+		if(have_more) goto fail;	/* Unterminated reference */
 		chunk_size = (p - (const char *)chunk_buf);
 		/* Processing stalled: need more data */
 		break;
@@ -1242,6 +1189,11 @@ OCTET_STRING__convert_entrefs(void *sptr, const void *chunk_buf,
 	st->buf[st->size] = 0;		/* Courtesy termination */
 
 	return chunk_size;	/* Converted in full */
+
+fail:
+	st->size = buf - st->buf;
+	st->buf[st->size] = 0;		/* Courtesy termination */
+	return -1;
 }
 
 /*
@@ -1376,34 +1328,16 @@ OCTET_STRING__convert_latin1(void *sptr, const void *chunk_buf,
 					   | ((unsigned char)p[1] & 0x3f));
 			p++;
 		} else if(ch == 0x26) {
-			const char *sc = (const char *)memchr(p, 0x3b, len);
 			int32_t val = 0;
+			ssize_t rl = OS__parse_entref(p, len, &val);
 
-			if(!sc) {
-				if(have_more || len > 12) return -1;
+			if(rl < 0 || val > 0xff) return -1;
+			if(rl == 0) {
+				if(have_more) return -1;
 				break;	/* The reference is yet to be completed */
 			}
-			if(p[1] == 0x23 /* '#' */) {
-				const char *pval = p + 2;
-				int base = 10;
-				if(len > 2 && p[2] == 0x78 /* 'x' */)
-					pval = p + 3, base = 16;
-				if(sc == pval
-				   || OS__strtoent(base, pval, sc + 1, &val)
-						!= (sc + 1) - pval
-				   || val < 1 || val > 0xff)
-					return -1;
-				*buf++ = (uint8_t)val;
-			} else if(sc - p == 4 && memcmp(p, "&amp", 4) == 0) {
-				*buf++ = 0x26;
-			} else if(sc - p == 3 && memcmp(p, "&lt", 3) == 0) {
-				*buf++ = 0x3c;
-			} else if(sc - p == 3 && memcmp(p, "&gt", 3) == 0) {
-				*buf++ = 0x3e;
-			} else {
-				return -1;
-			}
-			p = sc;
+			*buf++ = (uint8_t)val;
+			p += rl - 1;
 		} else {
 			return -1;	/* Not U+0000..U+00FF */
 		}

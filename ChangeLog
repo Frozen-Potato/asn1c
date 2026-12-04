@@ -1,4 +1,15 @@
 0.9.29-go.29:
+    * Fixed: the XER character-string decoders were wrong about references.
+      The decoder of GeneralString, GraphicString, TeletexString, T61String
+      and VideotexString refused the predefined references &quot; and &apos;
+      and a character reference with more than a few leading zeros when it
+      was split between chunks of input (X.680 12.15.8 NOTE 1 permits any
+      number of leading zeros). The UTF-8 decoder (UTF8String, IA5String,
+      VisibleString, the other restricted strings, BMPString and
+      UniversalString) copied an unknown or malformed reference such as
+      &foo; or &#x110000; into the value; they are now refused, as is an
+      unterminated reference. Characters above U+00FF stay refused for the
+      five ISO 2022 types (KNOWN-ISSUES row 14). Test: check-224.
     * Fixed: a SET open type that is an extension addition was refused by
       PER, aligned PER and OER (encode failed, decode returned RC_FAIL). It is
       now written as an extension addition (X.691 19.9, X.696 16.5.1, 18.1),
