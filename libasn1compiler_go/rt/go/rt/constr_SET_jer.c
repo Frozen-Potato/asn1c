@@ -56,8 +56,19 @@ SET__jer_members(const asn_TYPE_descriptor_t *td, const void *sptr,
         }
 
         if(JER_IS_GROUP(elm)) {
-            tmper = SET__jer_members(elm->type, memb_ptr, ilevel, flags,
+            /* The type selector of a component of the group may need the
+             * holder: encode a shallow copy of the group that has it (the
+             * value is never written). */
+            const void *gp = memb_ptr;
+            void *gcopy = 0;
+            if(SEQUENCE_group_needs_outer(elm)) {
+                gcopy = SEQUENCE_group_with_outer(elm, memb_ptr, sptr);
+                if(!gcopy) ASN__ENCODE_FAILED;
+                gp = gcopy;
+            }
+            tmper = SET__jer_members(elm->type, gp, ilevel, flags,
                                           cb, app_key, any);
+            FREEMEM(gcopy);
             if(tmper.encoded == -1) return tmper;
             er.encoded += tmper.encoded;
             continue;
@@ -294,6 +305,7 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                 *gptr = CALLOC(1, gspecs->struct_size);
                 if(!*gptr) goto fail;
             }
+            SEQUENCE_group_set_outer(gelm, *gptr, st);
             mtd = gelm->type;
             mst = *gptr;
             melements = gelm->type->elements;

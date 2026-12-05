@@ -101,7 +101,8 @@ typedef struct {
 /* An open type member set aside, to decode after the other members. */
 typedef struct {
     size_t edx;
-    int ext;           /* An extension addition (two lengths) */
+    int ext;           /* An extension addition (two lengths), or 2: a [[ ]]
+                        * group with a component typed by one outside it */
     const void *ptr;   /* Its encoding (in the input of this call) */
     size_t size;       /* Its length */
 } SEQUENCE__open_t;
@@ -160,8 +161,28 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
                          const asn_TYPE_descriptor_t *td, void *st,
                          const SEQUENCE__open_t *pend, size_t npend) {
     size_t i;
+    /* The groups first: they may hold the identifier of an open type. */
     for(i = 0; i < npend; i++) {
         asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        void *gptr;
+        void **gptr2;
+        if(pend[i].ext != 2) continue;
+        gptr = SEQUENCE_group_struct(elm, st);
+        if(!gptr) return -1;
+        gptr2 = (elm->flags & ATF_POINTER)
+                    ? (void **)((char *)st + elm->memb_offset)
+                    : &gptr;
+        if(oer_open_type_get(opt_codec_ctx, elm->type,
+                             elm->encoding_constraints.oer_constraints, gptr2,
+                             pend[i].ptr, pend[i].size) <= 0) {
+            /* it emptied the group and dropped its pointer */
+            if(elm->flags & ATF_POINTER) FREEMEM(gptr);
+            return -1;
+        }
+    }
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        if(pend[i].ext == 2) continue;
         if(pend[i].ext) {
             if(SEQUENCE__ext_open_get_oer(opt_codec_ctx, td, st, elm,
                                           pend[i].ptr, pend[i].size) <= 0)
@@ -180,7 +201,10 @@ static int
 SEQUENCE__has_open(const asn_TYPE_descriptor_t *td) {
     size_t edx;
     for(edx = 0; edx < td->elements_count; edx++)
-        if(td->elements[edx].flags & ATF_OPEN_TYPE) return 1;
+        if((td->elements[edx].flags & ATF_OPEN_TYPE)
+           || ((td->elements[edx].flags & ATF_EXTENSION_GROUP)
+               && SEQUENCE_group_needs_outer(&td->elements[edx])))
+            return 1;
     return 0;
 }
 
@@ -470,6 +494,30 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 continue;
             case 1: {
                 ssize_t ot_size;
+                if((elm->flags & ATF_EXTENSION_GROUP)
+                   && SEQUENCE_group_needs_outer(elm)) {
+                    /* A component of the group is typed by one outside it
+                     * (X.682 10.10): decode the group after the other
+                     * members (the identifier may follow it). */
+                    ssize_t skipped = oer_open_type_skip(ptr, size);
+                    if(skipped < 0) RETURN(RC_FAIL);
+                    if(skipped == 0) {
+                        asn_get_undo(extadds, 1);
+                        RETURN(RC_WMORE);
+                    }
+                    if(!pend) {
+                        pend = (SEQUENCE__open_t *)CALLOC(td->elements_count,
+                                                          sizeof(pend[0]));
+                        if(!pend) RETURN(RC_FAIL);
+                    }
+                    pend[npend].edx = edx;
+                    pend[npend].ext = 2;
+                    pend[npend].ptr = ptr;
+                    pend[npend].size = (size_t)skipped;
+                    npend++;
+                    ADVANCE((size_t)skipped);
+                    break;
+                }
                 if(elm->flags & ATF_OPEN_TYPE) {
                     /* Set it aside, to decode it after the members its type
                      * depends on (any of them may follow it). */

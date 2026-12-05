@@ -24,14 +24,18 @@ typedef struct {
 	size_t edx;		/* The member */
 	const void *ptr;	/* Its encoding (in the input of this call) */
 	size_t size;		/* Its length */
-	int ext;		/* An extension addition (OER and PER) */
+	int ext;		/* An extension addition (OER and PER), or 2: a [[ ]]
+				 * group with a component typed by one outside it */
 } SET__open_t;
 
 static int
 SET__has_open(const asn_TYPE_descriptor_t *td) {
 	size_t edx;
 	for(edx = 0; edx < td->elements_count; edx++)
-		if(td->elements[edx].flags & ATF_OPEN_TYPE) return 1;
+		if((td->elements[edx].flags & ATF_OPEN_TYPE)
+		   || (IS_GROUP(&td->elements[edx])
+		       && SEQUENCE_group_needs_outer(&td->elements[edx])))
+			return 1;
 	return 0;
 }
 
@@ -912,9 +916,16 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				memb_ptr_dontuse = (char *)gptr + gelm->memb_offset;
 				memb_ptr2 = &memb_ptr_dontuse;
 			}
-			tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
-					gelm->type, memb_ptr2, gelm->name,
-					buf_ptr, size);
+			if(gelm->flags & ATF_OPEN_TYPE) {
+				/* An open type of the group, typed by a component read
+				 * before */
+				tmprval = OPEN_TYPE_xer_get(opt_codec_ctx,
+						elements[edx].type, gptr, gelm, buf_ptr, size);
+			} else {
+				tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
+						gelm->type, memb_ptr2, gelm->name,
+						buf_ptr, size);
+			}
 			XER_ADVANCE(tmprval.consumed);
 			if(tmprval.code != RC_OK)
 				RETURN(tmprval.code);
@@ -1352,7 +1363,17 @@ SET_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		if(!constr)
 			constr = elm->type->encoding_constraints.general_constraints;
 
-		ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+		/* The type selector of a component of a [[ ]] group may need the
+		 * holder: check a shallow copy of the group that has it (the
+		 * value being checked is never written). */
+		if(IS_GROUP(elm) && SEQUENCE_group_needs_outer(elm)) {
+			void *gcopy = SEQUENCE_group_with_outer(elm, memb_ptr, sptr);
+			if(!gcopy) return -1;
+			ret = constr(elm->type, gcopy, ctfailcb, app_key);
+			FREEMEM(gcopy);
+		} else {
+			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+		}
 		if(ret) return ret;
 
 		ret = SEQUENCE_check_relation(td, sptr, elm, memb_ptr, ctfailcb,
@@ -1682,7 +1703,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
     int nroots;
     struct SET__per_open {
         size_t edx;
-        int ext;              /* An extension addition (two lengths) */
+        int ext;              /* An extension addition (two lengths), or 2: a [[ ]] group */
         asn_per_data_t pd;    /* Positioned at the open type */
     } *pend = 0;
     size_t npend = 0;
@@ -1843,9 +1864,22 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                 if(present < 0) break;
                 continue;
             }
-            if(elm->flags & ATF_OPEN_TYPE) {
+            if(IS_GROUP(elm) && SEQUENCE_group_needs_outer(elm)
+               && pd->refill) {
+                /* Streaming: decode the group now */
+                if(!SEQUENCE_group_struct(elm, st)) {
+                    FREEMEM(epres);
+                    FREEMEM(pend);
+                    ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+                }
+            }
+            if((elm->flags & ATF_OPEN_TYPE)
+               || (IS_GROUP(elm) && SEQUENCE_group_needs_outer(elm)
+                   && !pd->refill)) {
                 /* Set it aside, to decode it after the members its type
-                 * depends on (any of them may follow it). */
+                 * depends on (any of them may follow it). A [[ ]] group
+                 * with a component typed by one outside it likewise
+                 * (X.682 10.10). */
                 if(pd->refill || (!pend && !(pend = (struct SET__per_open *)
                        CALLOC(td->elements_count, sizeof(pend[0]))))) {
                     FREEMEM(epres);
@@ -1854,7 +1888,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                                     pd);
                 }
                 pend[npend].edx = edx;
-                pend[npend].ext = 1;
+                pend[npend].ext = (elm->flags & ATF_OPEN_TYPE) ? 1 : 2;
                 pend[npend].pd = *pd;
                 npend++;
                 if(aper ? aper_open_type_skip(opt_codec_ctx, pd)
@@ -1902,9 +1936,37 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
      * (an identifier may be an extension addition, or come after the open
      * type in the canonical order).
      */
+    /* The groups first: they may hold the identifier of an open type. */
     for(i = 0; i < npend; i++) {
         asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
         asn_per_data_t opd = pend[i].pd;
+        void *gptr;
+        void **gptr2;
+        if(pend[i].ext != 2) continue;
+        gptr = SEQUENCE_group_struct(elm, st);
+        if(!gptr) {
+            FREEMEM(pend);
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+        }
+        gptr2 = (elm->flags & ATF_POINTER)
+                    ? (void **)((char *)st + elm->memb_offset)
+                    : &gptr;
+        rv = aper ? aper_open_type_get(
+                        opt_codec_ctx, elm->type,
+                        elm->encoding_constraints.per_constraints, gptr2, &opd)
+                  : uper_open_type_get(
+                        opt_codec_ctx, elm->type,
+                        elm->encoding_constraints.per_constraints, gptr2, &opd);
+        if(rv.code != RC_OK) {
+            FREEMEM(pend);
+            return rv;
+        }
+        ASN_SET_MKPRESENT((char *)st + specs->pres_offset, pend[i].edx);
+    }
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        asn_per_data_t opd = pend[i].pd;
+        if(pend[i].ext == 2) continue;
         rv = pend[i].ext
                  ? SET__ext_open_get_per(opt_codec_ctx, td, st, elm, &opd,
                                          aper)
@@ -2407,9 +2469,12 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             default:
                 SET__OER_RETURN(RC_FAIL);
             }
-            if(elm->flags & ATF_OPEN_TYPE) {
+            if((elm->flags & ATF_OPEN_TYPE)
+               || (IS_GROUP(elm) && SEQUENCE_group_needs_outer(elm))) {
                 /* Set it aside, to decode it after the members its type
-                 * depends on (any of them may follow it). */
+                 * depends on (any of them may follow it). A [[ ]] group
+                 * with a component typed by one outside it likewise
+                 * (X.682 10.10). */
                 ssize_t skipped = oer_open_type_skip(ptr, size);
                 if(skipped < 0) SET__OER_RETURN(RC_FAIL);
                 if(skipped == 0) {
@@ -2424,7 +2489,7 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 pend[npend].edx = edx;
                 pend[npend].ptr = ptr;
                 pend[npend].size = (size_t)skipped;
-                pend[npend].ext = 1;
+                pend[npend].ext = (elm->flags & ATF_OPEN_TYPE) ? 1 : 2;
                 npend++;
                 SET__OER_ADVANCE((size_t)skipped);
                 ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
@@ -2473,8 +2538,28 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
      * (an identifier may be an extension addition, or come after the open
      * type in the canonical order).
      */
+    /* The groups first: they may hold the identifier of an open type. */
     for(i = 0; i < npend; i++) {
         asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        void *gptr;
+        void **gptr2;
+        if(pend[i].ext != 2) continue;
+        gptr = SEQUENCE_group_struct(elm, st);
+        if(!gptr) SET__OER_RETURN(RC_FAIL);
+        gptr2 = (elm->flags & ATF_POINTER)
+                    ? (void **)((char *)st + elm->memb_offset)
+                    : &gptr;
+        if(oer_open_type_get(opt_codec_ctx, elm->type,
+                             elm->encoding_constraints.oer_constraints, gptr2,
+                             pend[i].ptr, pend[i].size) <= 0) {
+            /* it emptied the group and dropped its pointer */
+            if(elm->flags & ATF_POINTER) FREEMEM(gptr);
+            SET__OER_RETURN(RC_FAIL);
+        }
+    }
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        if(pend[i].ext == 2) continue;
         if(pend[i].ext) {
             if(SET__ext_open_get_oer(opt_codec_ctx, td, st, elm, pend[i].ptr,
                                      pend[i].size) <= 0)

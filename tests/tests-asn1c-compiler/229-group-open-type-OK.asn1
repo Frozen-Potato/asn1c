@@ -1,0 +1,135 @@
+-- OK: Everything is fine
+-- An open type inside an extension addition group [[ ]] of a SEQUENCE or a SET:
+-- with its identifier in the same group, with its identifier in the root,
+-- and with the open type in the root and its identifier in the group (X.682
+-- 10.10: the "@" notation names a component of the enclosing set or sequence
+-- type, and a [[ ]] group is not a type of its own).
+-- See check-229.-fcompound-names.-gen-JER.-gen-OER.-gen-PER.c (the groups of different types are all named ext1, so it uses compound names).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .229
+
+ModuleGroupOpen
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 229 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Crit ::= ENUMERATED { reject, ignore, notify }
+
+	C ::= CLASS {
+		&id	INTEGER (0..65535) UNIQUE,
+		&criticality	Crit,
+		&Value
+	} WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
+
+	S C ::= {
+		{ ID 1 CRITICALITY reject VALUE BOOLEAN } |
+		{ ID 2 CRITICALITY ignore VALUE INTEGER (0..255) } |
+		{ ID 3 CRITICALITY notify VALUE UTF8String (SIZE(0..8)) }
+	}
+
+	-- the identifier and the open type are in the same group
+	Seq-Same ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ gid	C.&id ({S}),
+		   gvalue	C.&Value ({S}{@gid}) ]],
+		z	BOOLEAN OPTIONAL
+	}
+
+	-- the same, with the "@." form
+	Seq-Dot ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ did	C.&id ({S}),
+		   dvalue	C.&Value ({S}{@.did}) ]]
+	}
+
+	-- the identifier is in the root, the open type in the group
+	Seq-Root ::= SEQUENCE {
+		rid	C.&id ({S}),
+		...,
+		[[ rvalue	C.&Value ({S}{@rid}),
+		   rx	BOOLEAN ]]
+	}
+
+	-- the open type is in the root, the identifier in the group
+	Seq-Back ::= SEQUENCE {
+		bvalue	C.&Value ({S}{@bid}),
+		...,
+		[[ bid	C.&id ({S}),
+		   bx	BOOLEAN ]]
+	}
+
+	-- the open type is in a group, its identifier an addition after it
+	Seq-Later ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ lvalue	C.&Value ({S}{@lid}),
+		   lx	BOOLEAN ]],
+		lid	C.&id ({S}) OPTIONAL
+	}
+
+	-- the identifier in one group, the open type in the next, and the
+	-- other way round
+	Seq-Two ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ tid	C.&id ({S}) ]],
+		[[ tvalue	C.&Value ({S}{@tid}) ]]
+	}
+
+	Seq-Rev ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ vvalue	C.&Value ({S}{@vid}) ]],
+		[[ vid	C.&id ({S}) ]]
+	}
+
+	Set-Same ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ gid	C.&id ({S}),
+		   gvalue	C.&Value ({S}{@gid}) ]],
+		z	BOOLEAN OPTIONAL
+	}
+
+	Set-Root ::= SET {
+		rid	C.&id ({S}),
+		...,
+		[[ rvalue	C.&Value ({S}{@rid}),
+		   rx	BOOLEAN ]]
+	}
+
+	Set-Back ::= SET {
+		bvalue	C.&Value ({S}{@bid}),
+		...,
+		[[ bid	C.&id ({S}),
+		   bx	BOOLEAN ]]
+	}
+
+	Set-Later ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ lvalue	C.&Value ({S}{@lid}),
+		   lx	BOOLEAN ]],
+		lid	C.&id ({S}) OPTIONAL
+	}
+
+	Set-Two ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ tid	C.&id ({S}) ]],
+		[[ tvalue	C.&Value ({S}{@tid}) ]]
+	}
+
+	Set-Rev ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ vvalue	C.&Value ({S}{@vid}) ]],
+		[[ vid	C.&id ({S}) ]]
+	}
+
+END

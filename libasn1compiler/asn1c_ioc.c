@@ -346,6 +346,24 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 /*
  * Refer to skeletons/asn_ioc.h
  */
+/*
+ * Whether the table of the object set is already in the file being written:
+ * a [[ ]] group of a SEQUENCE or SET, or another group of it, is compiled
+ * into the same file and may use the same object set.
+ */
+static int
+ioc_table_emitted(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao) {
+    char mark[300];
+    out_chunk_t *chunk;
+
+    snprintf(mark, sizeof(mark), "asn_IOS_%s_%d[] = {",
+             MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index);
+    TQ_FOR(chunk, &(arg->target->destination[OT_IOC_TABLES].chunks), next) {
+        if(chunk->buf && strstr(chunk->buf, mark)) return 1;
+    }
+    return 0;
+}
+
 int
 emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t ioc_tao) {
     size_t columns = 0;
@@ -354,6 +372,8 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
     GEN_INCLUDE_STD("asn_ioc");
 
     REDIR(OT_IOC_TABLES);
+
+    if(ioc_table_emitted(arg, ioc_tao)) return 0;
 
     /* Emit values that are used in the Information Object Set table first */
     for(size_t rn = 0; rn < ioc_tao.ioct->rows; rn++) {

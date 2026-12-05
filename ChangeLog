@@ -1,4 +1,21 @@
 0.9.29-go.29:
+    * Fixed: an open type inside an extension addition group [[ ]] of a SEQUENCE
+      or a SET (id C.&id ({S}), value C.&Value ({S}{@id}) in the group, id in
+      the root, id in an addition after the group or in another group, or the
+      open type in the root with its id in the group) stopped asn1c with an
+      assertion in asn1c_lang_C_type_SEQUENCE. It is generated now and encoded
+      and decoded by BER/DER, XER, PER, aligned PER, OER and JER; the group is
+      encoded as a SEQUENCE inside an open type (X.691 19.9, X.696 16.5.2) whose
+      open type field has one length determinant. The "@" notation names a
+      component of the enclosing SEQUENCE or SET, which a group is not (X.682
+      10.10, X.680 25.14). A group whose type is selected by a component outside
+      it gets a member _asn_outer, set only by the decoders, and the flag
+      ATF_GROUP_OUTER; the constraint check and the JER encoder of the holder
+      work on a copy of the group that has it, never writing the value; PER,
+      aligned PER and OER decode such a group after the other members. BER/DER
+      and XER of a SET or SEQUENCE read the components of a group in order, so
+      the open type of a group needs its id before it there (rows 134 and 135).
+      KNOWN-ISSUES row 132. Test: check-229.
     * Fixed: a SEQUENCE open type that is an extension addition was encoded by
       PER, aligned PER and OER but not decoded: PER returned RC_WMORE and OER
       called a NULL decoder (segmentation fault). It is now decoded as the

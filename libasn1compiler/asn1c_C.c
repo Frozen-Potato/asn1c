@@ -131,6 +131,8 @@ enum etd_spec {
 	ETD_HAS_SPECIFICS
 };
 static int emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec);
+static int expr_is_ext_group(const asn1p_expr_t *e);
+static int group_refers_outside(asn1p_expr_t *group);
 
 #define	C99_MODE	(!(arg->flags & A1C_NO_C99))
 #define	UNNAMED_UNIONS	(arg->flags & A1C_UNNAMED_UNIONS)
@@ -396,9 +398,32 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
         if(emit_ioc_table(arg, expr, ioc_tao)) {
             return -1;
         }
+        /*
+         * emit_ioc_table() leaves the output at OT_IOC_TABLES. A
+         * [[ ]] group is embedded and has no redirection of its own
+         * below, so go back to where the enclosing type writes.
+         */
+        REDIR(saved_target);
     } else if(ioc_tao.fatal_error) {
         return -1;
     }
+
+	/*
+	 * Name the [[ ]] groups (ext<N>) before any of them is compiled: the
+	 * selector of an open type in one group looks for its identifier in
+	 * the others (X.682 10.10), so each must be known as a group.
+	 */
+	TQ_FOR(v, &(expr->members), next) {
+		char ext_name[20];
+		if((v->expr_type == ASN_CONSTR_SEQUENCE) &&
+		   (v->marker.flags & EM_OPTIONAL) &&
+		   (v->Identifier == NULL)) {
+			sprintf(ext_name, "ext%d", ext_num++);
+			v->Identifier = strdup(ext_name);
+			v->marker.flags |= EM_EXTENSION_GROUP;
+		}
+	}
+	ext_num = 1;
 
 	if(arg->embed) {
 
@@ -446,6 +471,21 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
             EMBED_WITH_IOCT(v, ioc_tao);
 	  }
 	}
+
+	/*
+	 * A [[ ]] group with a component constrained by a component outside
+	 * the group ({S}{@id}, id in the root): the decoders and the constraint
+	 * check set this to the SEQUENCE or SET holding the group, for the type
+	 * selector of that component. It is the member right before _asn_ctx
+	 * (SEQUENCE_group_set_outer() finds it there) and the member of the
+	 * holder that is the group has ATF_GROUP_OUTER.
+	 */
+	if(expr_is_ext_group(expr) && group_refers_outside(expr))
+		INDENTED(
+			OUT("\n");
+			OUT("/* The SEQUENCE or SET with this group (set by the decoders) */\n");
+			OUT("const void *_asn_outer;\n");
+		);
 
 	PCTX_DEF;
 
@@ -5342,6 +5382,143 @@ emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name) {
     OUT("}\n");
 }
 
+/* A [[ ]] extension addition group (a SEQUENCE written in version brackets) */
+static int
+expr_is_ext_group(const asn1p_expr_t *e) {
+    return e->expr_type == ASN_CONSTR_SEQUENCE
+           && (e->marker.flags & EM_EXTENSION_GROUP) != 0;
+}
+
+static asn1p_expr_t *
+find_component_named(asn1p_expr_t *e, const char *name) {
+    asn1p_expr_t *m;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->Identifier && strcmp(m->Identifier, name) == 0) return m;
+    }
+    return NULL;
+}
+
+/*
+ * Find the component that the AtNotation identifier `name` of a component of
+ * `holding` names (X.682 10.10, see emit_member_type_selector()).
+ * `holding` is the SEQUENCE or SET with the component, or the [[ ]] group
+ * holding it. Sets *holder to the SEQUENCE or SET when the identifier is not
+ * a component of `holding`, *group to the group of that SEQUENCE or SET that
+ * has it (if it is in one), *outer when `holding` is a group, so that the
+ * SEQUENCE or SET is reached from it.
+ */
+static asn1p_expr_t *
+asn1c_find_member_in_groups(asn1p_expr_t *holding, const char *name,
+                            asn1p_expr_t **holder, asn1p_expr_t **group,
+                            int *outer) {
+    asn1p_expr_t *m;
+    asn1p_expr_t *g;
+    asn1p_expr_t *h;
+
+    *holder = NULL;
+    *group = NULL;
+    *outer = 0;
+    m = find_component_named(holding, name);
+    if(m) return m;
+    h = holding;
+    if(expr_is_ext_group(holding) && holding->parent_expr) {
+        h = holding->parent_expr;
+        *outer = 1;
+        *holder = h;
+        m = find_component_named(h, name);
+        if(m) return m;
+    }
+    *holder = h;
+    TQ_FOR(g, &(h->members), next) {
+        if(g == holding || !expr_is_ext_group(g)) continue;
+        m = find_component_named(g, name);
+        if(m) {
+            *group = g;
+            return m;
+        }
+    }
+    return NULL;
+}
+
+/*
+ * The name that the component relation constraint of `memb` gives to the
+ * component it refers to ("@id" or "@.id"), or NULL.
+ */
+static const char *
+component_relation_target(const asn1p_expr_t *memb) {
+    const asn1p_constraint_t *crc =
+        asn1p_get_component_relation_constraint(memb->combined_constraints);
+    const asn1p_ref_t *cref;
+    const char *cname;
+    if(!crc || crc->el_count != 2 || crc->elements[1]->type != ACT_EL_VALUE
+       || crc->elements[1]->value->type != ATV_REFERENCED
+       || crc->elements[1]->value->value.reference->comp_count != 1)
+        return NULL;
+    cref = crc->elements[1]->value->value.reference;
+    cname = cref->components[0].name;
+    if(cname[0] == '@' && cname[1] != '.') return cname + 1;
+    if(cname[0] == '@' && cname[1] == '.' && cname[2] != '.') return cname + 2;
+    return NULL;
+}
+
+/*
+ * Whether a component of the [[ ]] group `group` is constrained by a
+ * component that is not in the group: the selector of its type then needs the
+ * SEQUENCE or SET that holds the group (_asn_outer).
+ */
+static int
+group_refers_outside(asn1p_expr_t *group) {
+    asn1p_expr_t *m;
+    TQ_FOR(m, &(group->members), next) {
+        const char *target;
+        if(m->expr_type == A1TC_EXTENSIBLE) continue;
+        target = component_relation_target(m);
+        if(target && !find_component_named(group, target)) return 1;
+    }
+    return 0;
+}
+
+/*
+ * Emit the pointer, in a selector function, from which the component that
+ * holds the identifier is reached (the selector gets the structure of the
+ * type holding the open type as parent_sptr). Returns the name of the
+ * pointer variable and puts the structure it points to in cont.
+ */
+static const char *
+emit_selector_base(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *group,
+                   int outer, char *cont, size_t cont_size) {
+    const char *cur;
+    char own[300];
+
+    snprintf(cont, cont_size, "%s", c_name(arg).full_name);
+    if(!holder) return "parent_sptr";    /* the identifier is next to it */
+
+    snprintf(own, sizeof(own), "%s", cont);
+    cur = "parent_sptr";
+    if(outer) {
+        OUT("const void *cbase = *(const void *const *)"
+            "((const char *)parent_sptr + offsetof(%s, _asn_outer));\n",
+            own);
+        OUT("if(!cbase) return result;\n");
+        snprintf(cont, cont_size, "%s", c_expr_name(arg, holder).full_name);
+        cur = "cbase";
+    }
+    if(group) {
+        if(!outer) OUT("const void *cbase = parent_sptr;\n");
+        if(group->marker.flags & EM_INDIRECT) {
+            OUT("cbase = *(const void *const *)((const char *)cbase "
+                "+ offsetof(%s, %s));\n", cont, MKID_safe(group));
+            OUT("if(!cbase) return result;\n");
+        } else {
+            OUT("cbase = (const char *)cbase + offsetof(%s, %s);\n", cont,
+                MKID_safe(group));
+        }
+        snprintf(cont, cont_size, "%s", c_expr_name(arg, group).full_name);
+        cur = "cbase";
+    }
+    return cur;
+}
+
 static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target = arg->target->target;
@@ -5428,14 +5605,25 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     }
     assert(opt_ioc != NULL);
 
+    /*
+     * X.682 10.10 a): the parent of the first identifier is the outermost
+     * textually enclosing set, sequence or choice type. A [[ ]] group is no
+     * such type (X.680 3.8.32, 25.14: the identifiers of all components of
+     * the SEQUENCE, groups included, are distinct), so the identifier is a
+     * component of the SEQUENCE or SET: of its root, of an extension
+     * addition, or of any of its groups. parent_expr is the type that holds
+     * this open type: a group, or the SEQUENCE or SET itself.
+     */
     asn1p_expr_t *constraining_memb = NULL;
-    TQ_FOR(constraining_memb, &(parent_expr->members), next) {
-        if(strcmp(constraining_memb->Identifier, cname) == 0) {
-            break;
-        }
-    }
+    asn1p_expr_t *sel_holder = NULL;   /* the SEQUENCE or SET with the groups */
+    asn1p_expr_t *sel_group = NULL;    /* its group with the identifier */
+    int sel_outer = 0;                 /* the identifier is outside parent_expr */
+    constraining_memb = asn1c_find_member_in_groups(parent_expr, cname,
+                                                    &sel_holder, &sel_group,
+                                                    &sel_outer);
     if(!constraining_memb) {
-        FATAL("Can not find \"%s\" in %s at line %d", cname, MKID(parent_expr),
+        FATAL("Can not find \"%s\" in %s at line %d", cname,
+              MKID(sel_holder ? sel_holder : parent_expr),
               parent_expr->_lineno);
         return -1;
     }
@@ -5627,10 +5815,15 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("size_t for_column = %zu; /* %s */\n", for_column, for_field);
       OUT("size_t row, presence_index = 0;\n");
 
+      char sel_cont[300];
+      const char *sel_base = emit_selector_base(arg, sel_holder, sel_group,
+                                                sel_outer, sel_cont,
+                                                sizeof(sel_cont));
+      if(!sel_base) return -1;
       const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("const void *memb_ptr = *(const void **)");
-        OUT("((const char *)parent_sptr + offsetof(%s", c_name(arg).full_name);
+        OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s));", MKID_safe(constraining_memb));
         OUT("if(!memb_ptr) return result;\n");
         OUT("\n");
@@ -5651,7 +5844,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("memb_ptr;\n");
       } else {
-        OUT("((const char *)parent_sptr + offsetof(%s", c_name(arg).full_name);
+        OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s));\n", MKID_safe(constraining_memb));
       }
 
@@ -5719,10 +5912,15 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("size_t for_column = %zu; /* %s */\n", for_column, for_field);
       OUT("size_t row, presence_index = 0;\n");
 
+      char sel_cont[300];
+      const char *sel_base = emit_selector_base(arg, sel_holder, sel_group,
+                                                sel_outer, sel_cont,
+                                                sizeof(sel_cont));
+      if(!sel_base) return -1;
       const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("const void *memb_ptr = *(const void **)");
-        OUT("((const char *)parent_sptr + offsetof(%s", c_name(arg).full_name);
+        OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s));", MKID_safe(constraining_memb));
         OUT("if(!memb_ptr) return result;\n");
         OUT("\n");
@@ -5743,7 +5941,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("memb_ptr;\n");
       } else {
-        OUT("((const char *)parent_sptr + offsetof(%s", c_name(arg).full_name);
+        OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s));\n", MKID_safe(constraining_memb));
       }
       OUT("\n");
@@ -5843,6 +6041,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	 * holder in BER, DER, XER and JER (X.690 8.9.2, 8.11.2; X.693 25.2) */
 	if(expr->marker.flags & EM_EXTENSION_GROUP) {
         OUT("ATF_EXTENSION_GROUP | ");
+        if(group_refers_outside(expr)) OUT("ATF_GROUP_OUTER | ");
     }
     if(is_open_type(arg, expr, opt_ioc)) {
         OUT("ATF_OPEN_TYPE | ");

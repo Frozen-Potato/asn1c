@@ -200,16 +200,50 @@ SEQUENCE_groups_complete(const asn_TYPE_descriptor_t *td, const void *st) {
 	return 1;
 }
 
+void
+SEQUENCE_group_set_outer(const asn_TYPE_member_t *group, void *gptr,
+						 const void *st) {
+	const asn_SEQUENCE_specifics_t *gspecs =
+		(const asn_SEQUENCE_specifics_t *)group->type->specifics;
+	const void **slot;
+	if(!gptr || !(group->flags & ATF_GROUP_OUTER)) return;
+	/* The structure has "const void *_asn_outer" right before _asn_ctx */
+	slot = (const void **)((char *)gptr + gspecs->ctx_offset - sizeof(void *));
+	*slot = st;
+}
+
+void *
+SEQUENCE_group_with_outer(const asn_TYPE_member_t *group, const void *gptr,
+						  const void *st) {
+	const asn_SEQUENCE_specifics_t *gspecs =
+		(const asn_SEQUENCE_specifics_t *)group->type->specifics;
+	void *copy = MALLOC(gspecs->struct_size);
+	if(!copy) return NULL;
+	memcpy(copy, gptr, gspecs->struct_size);
+	SEQUENCE_group_set_outer(group, copy, st);
+	return copy;
+}
+
+int
+SEQUENCE_group_needs_outer(const asn_TYPE_member_t *group) {
+	return (group->flags & ATF_GROUP_OUTER) != 0;
+}
+
 void *
 SEQUENCE_group_struct(const asn_TYPE_member_t *group, void *st) {
 	const asn_SEQUENCE_specifics_t *gspecs =
 		(const asn_SEQUENCE_specifics_t *)group->type->specifics;
 	void **gptr2;
-	if(!(group->flags & ATF_POINTER))
-		return (char *)st + group->memb_offset;
-	gptr2 = (void **)((char *)st + group->memb_offset);
-	if(!*gptr2) *gptr2 = CALLOC(1, gspecs->struct_size);
-	return *gptr2;
+	void *gptr;
+	if(!(group->flags & ATF_POINTER)) {
+		gptr = (char *)st + group->memb_offset;
+	} else {
+		gptr2 = (void **)((char *)st + group->memb_offset);
+		if(!*gptr2) *gptr2 = CALLOC(1, gspecs->struct_size);
+		gptr = *gptr2;
+	}
+	SEQUENCE_group_set_outer(group, gptr, st);
+	return gptr;
 }
 
 asn_dec_rval_t
@@ -260,8 +294,13 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		memb_ptr2 = &memb_ptr;
 	}
 	gctx->step = (int)i + 1;
-	rval = elm->type->op->ber_decoder(opt_codec_ctx, elm->type, memb_ptr2,
-									  ptr, size, elm->tag_mode);
+	if(elm->flags & ATF_OPEN_TYPE) {
+		/* An open type of the group, typed by a component read before */
+		rval = OPEN_TYPE_ber_get(opt_codec_ctx, gtd, *gptr2, elm, ptr, size);
+	} else {
+		rval = elm->type->op->ber_decoder(opt_codec_ctx, elm->type, memb_ptr2,
+										  ptr, size, elm->tag_mode);
+	}
 	if(rval.code == RC_OK) {
 		gctx->step = 0;
 		SEQUENCE_group_component_done(group, gptr, (size_t)i);
@@ -949,9 +988,16 @@ SEQUENCE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 					memb_ptr_dontuse = (char *)gptr + gelm->memb_offset;
 					memb_ptr2 = &memb_ptr_dontuse;
 				}
-				tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
-						gelm->type, memb_ptr2, gelm->name,
-						ptr, size);
+				if(gelm->flags & ATF_OPEN_TYPE) {
+					/* An open type of the group, typed by a component
+					 * read before */
+					tmprval = OPEN_TYPE_xer_get(opt_codec_ctx, elm->type,
+							gptr, gelm, ptr, size);
+				} else {
+					tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
+							gelm->type, memb_ptr2, gelm->name,
+							ptr, size);
+				}
 				XER_ADVANCE(tmprval.consumed);
 				if(tmprval.code != RC_OK)
 					RETURN(tmprval.code);
@@ -1456,7 +1502,17 @@ SEQUENCE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		if(!constr)
 			constr = elm->type->encoding_constraints.general_constraints;
 
-		ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+		/* The type selector of a component of a [[ ]] group may need the
+		 * holder: check a shallow copy of the group that has it (the
+		 * value being checked is never written). */
+		if(IS_GROUP(elm) && SEQUENCE_group_needs_outer(elm)) {
+			void *gcopy = SEQUENCE_group_with_outer(elm, memb_ptr, sptr);
+			if(!gcopy) return -1;
+			ret = constr(elm->type, gcopy, ctfailcb, app_key);
+			FREEMEM(gcopy);
+		} else {
+			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+		}
 		if(ret) return ret;
 
 		ret = SEQUENCE_check_relation(td, sptr, elm, memb_ptr, ctfailcb,
@@ -1486,8 +1542,9 @@ typedef struct {
 /* An open type member set aside, to decode after the other members. */
 typedef struct {
 	size_t edx;
-	int ext;		/* An extension addition (two lengths) */
-	asn_per_data_t pd;	/* Positioned at the open type */
+	int ext;		/* An extension addition (two lengths), or 2: a [[ ]] group
+				 * with a component typed by one outside it */
+	asn_per_data_t pd;	/* Positioned at the open type or the group */
 } SEQUENCE__per_open_t;
 
 static asn_dec_rval_t
@@ -1548,9 +1605,31 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
 
 	rv.consumed = 0;
 	rv.code = RC_OK;
+	/* The groups first: they may hold the identifier of an open type. */
 	for(i = 0; i < npend; i++) {
 		asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
 		asn_per_data_t opd = pend[i].pd;
+		void *gptr;
+		void **gptr2;
+		if(pend[i].ext != 2) continue;
+		gptr = SEQUENCE_group_struct(elm, st);
+		if(!gptr) {
+			rv.code = RC_FAIL;
+			return rv;
+		}
+		gptr2 = (elm->flags & ATF_POINTER)
+		            ? (void **)((char *)st + elm->memb_offset)
+		            : &gptr;
+		rv = aper ? aper_open_type_get(opt_codec_ctx, elm->type,
+		                elm->encoding_constraints.per_constraints, gptr2, &opd)
+		          : uper_open_type_get(opt_codec_ctx, elm->type,
+		                elm->encoding_constraints.per_constraints, gptr2, &opd);
+		if(rv.code != RC_OK) return rv;
+	}
+	for(i = 0; i < npend; i++) {
+		asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+		asn_per_data_t opd = pend[i].pd;
+		if(pend[i].ext == 2) continue;
 		rv = pend[i].ext
 		         ? SEQUENCE__ext_open_get_per(opt_codec_ctx, td, st, elm,
 		                                      &opd, aper)
@@ -1758,6 +1837,34 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
             ASN_DEBUG("Decoding member %s in %s %p", elm->name, td->name,
                       *memb_ptr2);
+            if(IS_GROUP(elm) && SEQUENCE_group_needs_outer(elm)) {
+                /* A component of the group is typed by one outside it
+                 * (X.682 10.10): decode the group after the other members
+                 * (the identifier may follow it), or now when streaming. */
+                if(pd->refill) {
+                    if(!SEQUENCE_group_struct(elm, st)) {
+                        FREEMEM(epres);
+                        FREEMEM(pend);
+                        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+                    }
+                } else {
+                    if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
+                                      td->elements_count, sizeof(pend[0])))) {
+                        FREEMEM(epres);
+                        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+                    }
+                    pend[npend].edx = edx;
+                    pend[npend].ext = 2;
+                    pend[npend].pd = *pd;
+                    npend++;
+                    if(uper_open_type_skip(opt_codec_ctx, pd)) {
+                        FREEMEM(epres);
+                        FREEMEM(pend);
+                        ASN__PER_STARVED(opt_codec_ctx, td, pd);
+                    }
+                    continue;
+                }
+            }
             if(elm->flags & ATF_OPEN_TYPE) {
                 /* Set it aside, to decode it after the members its type
                  * depends on (any of them may follow it). */
@@ -2279,6 +2386,34 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			}
 
 			ASN_DEBUG("Decoding member %s in %s %p", elm->name, td->name, *memb_ptr2);
+			if(IS_GROUP(elm) && SEQUENCE_group_needs_outer(elm)) {
+				/* A component of the group is typed by one outside it
+				 * (X.682 10.10): decode the group after the other members
+				 * (the identifier may follow it), or now when streaming. */
+				if(pd->refill) {
+					if(!SEQUENCE_group_struct(elm, st)) {
+						FREEMEM(epres);
+						FREEMEM(pend);
+						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+					}
+				} else {
+					if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
+					                  td->elements_count, sizeof(pend[0])))) {
+						FREEMEM(epres);
+						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+					}
+					pend[npend].edx = edx;
+					pend[npend].ext = 2;
+					pend[npend].pd = *pd;
+					npend++;
+					if(aper_open_type_skip(opt_codec_ctx, pd)) {
+						FREEMEM(epres);
+						FREEMEM(pend);
+						ASN__PER_STARVED(opt_codec_ctx, td, pd);
+					}
+					continue;
+				}
+			}
 			if(elm->flags & ATF_OPEN_TYPE) {
 				/* Set it aside, to decode it after the members its type
 				 * depends on (any of them may follow it). */

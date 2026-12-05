@@ -92,8 +92,23 @@ int SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
                             const asn_TYPE_member_t *elm, const void *memb_ptr,
                             asn_app_constraint_failed_f *ctfailcb,
                             void *app_key);
-/* The group's structure in st, allocated if absent (NULL on failure). */
+/* The group's structure in st, allocated if absent (NULL on failure). It
+ * is told that st is its holder (SEQUENCE_group_set_outer). Only the
+ * decoders write the pointer. */
 void *SEQUENCE_group_struct(const asn_TYPE_member_t *group, void *st);
+/* Tell the group's structure gptr that st holds it: for a group with a
+ * component typed by a component outside the group (ATF_GROUP_OUTER; the
+ * pointer is the generated member just before the group's asn_struct_ctx_t),
+ * else nothing. gptr may be NULL. */
+void SEQUENCE_group_set_outer(const asn_TYPE_member_t *group, void *gptr,
+                              const void *st);
+/* A shallow copy of the group's structure gptr that is told st holds it
+ * (for the constraint check and the JER encoder, which hold const
+ * structures); release it with FREEMEM(). NULL on failure. */
+void *SEQUENCE_group_with_outer(const asn_TYPE_member_t *group,
+                                const void *gptr, const void *st);
+/* Whether the group has such a component. */
+int SEQUENCE_group_needs_outer(const asn_TYPE_member_t *group);
 /* After decoding: whether every group of td present in st has all its
  * mandatory components (the decoders record each one they decode). */
 int SEQUENCE_groups_complete(const asn_TYPE_descriptor_t *td, const void *st);
