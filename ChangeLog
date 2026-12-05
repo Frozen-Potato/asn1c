@@ -1,4 +1,15 @@
 0.9.29-go.29:
+    * Fixed: a SEQUENCE open type that is an extension addition was encoded by
+      PER, aligned PER and OER but not decoded: PER returned RC_WMORE and OER
+      called a NULL decoder (segmentation fault). It is now decoded as the
+      value of an open type field whose value is an open type field (X.691
+      19.9 and 11.2, X.696 16.5.1 and 30; the two length determinants the
+      encoders already write), after all the other members, so an identifier
+      that is an extension addition, or follows the open type, also works.
+      A root open type is decoded after the other members too, and an OER
+      SEQUENCE with an open type is decoded again from its start when more
+      input is needed. No existing output changes (KNOWN-ISSUES row 133).
+      Test: check-228.
     * Fixed (XER CHANGE, canonical XER only): canonical XER of GeneralizedTime
       and UTCTime wrote the string as stored. It now writes the converted form of
       X.693 9.10 and 9.11: in UTC with "Z", seconds always present, "." as the

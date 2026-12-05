@@ -52,6 +52,7 @@
  */
 #undef  RETURN
 #define RETURN(_code)   do {                    \
+                FREEMEM(pend);                  \
                 rval.code = _code;              \
                 rval.consumed = consumed_myself;\
                 return rval;                    \
@@ -83,8 +84,115 @@ element_ptr(const void *struct_ptr, const asn_TYPE_member_t *elm) {
     }
 }
 
-asn_dec_rval_t
-SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
+/*
+ * An open type that is an extension addition is encoded as the value of an
+ * open type field (X.696 16.5.1) whose value is itself an open type field
+ * (X.696 30): two length determinants. The decoder takes the outer one with
+ * oer_open_type_get() and a descriptor of this kind, whose decoder reads
+ * the inner one and chooses the type with the identifier, which is decoded
+ * by then.
+ */
+typedef struct {
+    const asn_TYPE_descriptor_t *td; /* The SEQUENCE */
+    void *st;                        /* Its structure */
+    asn_TYPE_member_t *elm;          /* The open type member */
+} SEQUENCE__ext_open_t;
+
+/* An open type member set aside, to decode after the other members. */
+typedef struct {
+    size_t edx;
+    int ext;           /* An extension addition (two lengths) */
+    const void *ptr;   /* Its encoding (in the input of this call) */
+    size_t size;       /* Its length */
+} SEQUENCE__open_t;
+
+static asn_dec_rval_t
+SEQUENCE__ext_open_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                       const asn_TYPE_descriptor_t *std,
+                       const asn_oer_constraints_t *constraints, void **sptr,
+                       const void *ptr, size_t size) {
+    SEQUENCE__ext_open_t *c = (SEQUENCE__ext_open_t *)*sptr;
+    (void)std;
+    (void)constraints;
+    return OPEN_TYPE_oer_get(opt_codec_ctx, c->td, c->st, c->elm, ptr, size);
+}
+
+static void
+SEQUENCE__ext_open_free(const asn_TYPE_descriptor_t *std, void *sptr,
+                        enum asn_struct_free_method method) {
+    (void)std;
+    (void)sptr;
+    (void)method;
+}
+
+/* Decode the extension addition elm, an open type, from ptr (at its outer
+ * length determinant); as oer_open_type_get(). */
+static ssize_t
+SEQUENCE__ext_open_get_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                           const asn_TYPE_descriptor_t *td, void *st,
+                           asn_TYPE_member_t *elm, const void *ptr,
+                           size_t size) {
+    asn_TYPE_descriptor_t std;
+    asn_TYPE_operation_t sop;
+    SEQUENCE__ext_open_t c;
+    void *cp = &c;
+
+    memset(&std, 0, sizeof(std));
+    memset(&sop, 0, sizeof(sop));
+    std.name = td->name;
+    std.xml_tag = td->xml_tag;
+    std.op = &sop;
+    sop.oer_decoder = SEQUENCE__ext_open_oer;
+    sop.free_struct = SEQUENCE__ext_open_free;
+    c.td = td;
+    c.st = st;
+    c.elm = elm;
+    return oer_open_type_get(opt_codec_ctx, &std, 0, &cp, ptr, size);
+}
+
+/*
+ * Decode the open type members set aside, now that all the others are in
+ * (an identifier may be an extension addition, or come after the open type).
+ * Returns 0 or -1.
+ */
+static int
+SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
+                         const asn_TYPE_descriptor_t *td, void *st,
+                         const SEQUENCE__open_t *pend, size_t npend) {
+    size_t i;
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        if(pend[i].ext) {
+            if(SEQUENCE__ext_open_get_oer(opt_codec_ctx, td, st, elm,
+                                          pend[i].ptr, pend[i].size) <= 0)
+                return -1;
+        } else {
+            asn_dec_rval_t rv = OPEN_TYPE_oer_get(
+                opt_codec_ctx, td, st, elm, pend[i].ptr, pend[i].size);
+            if(rv.code != RC_OK) return -1;
+        }
+    }
+    return 0;
+}
+
+/* Does the SEQUENCE have an open type member? */
+static int
+SEQUENCE__has_open(const asn_TYPE_descriptor_t *td) {
+    size_t edx;
+    for(edx = 0; edx < td->elements_count; edx++)
+        if(td->elements[edx].flags & ATF_OPEN_TYPE) return 1;
+    return 0;
+}
+
+#define SEQUENCE__OK()                                                   \
+    do {                                                                 \
+        if(SEQUENCE__decode_pending(opt_codec_ctx, td, st, pend, npend)) \
+            RETURN(RC_FAIL);                                             \
+        RETURN(RC_OK);                                                   \
+    } while(0)
+
+static asn_dec_rval_t
+SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     const asn_TYPE_descriptor_t *td,
                     const asn_oer_constraints_t *constraints, void **struct_ptr,
                     const void *ptr, size_t size) {
@@ -94,6 +202,8 @@ SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     void *st = *struct_ptr; /* Target structure */
     asn_struct_ctx_t *ctx; /* Decoder context */
     size_t consumed_myself = 0; /* Consumed bytes from ptr. */
+    SEQUENCE__open_t *pend = 0; /* Open type members set aside */
+    size_t npend = 0;
 
     (void)constraints;
 
@@ -196,7 +306,23 @@ SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             ctx->step |= 1; /* Confirm entering next microphase */
         microphase2_decode_continues:
             if(elm->flags & ATF_OPEN_TYPE) {
-                rval = OPEN_TYPE_oer_get(opt_codec_ctx, td, st, elm, ptr, size);
+                /* Set it aside (a length-prefixed encoding), to decode it
+                 * after the members its type depends on. */
+                ssize_t skipped = oer_open_type_skip(ptr, size);
+                if(skipped < 0) RETURN(RC_FAIL);
+                if(skipped == 0) RETURN(RC_WMORE);
+                if(!pend) {
+                    pend = (SEQUENCE__open_t *)CALLOC(td->elements_count,
+                                                      sizeof(pend[0]));
+                    if(!pend) RETURN(RC_FAIL);
+                }
+                pend[npend].edx = edx;
+                pend[npend].ext = 0;
+                pend[npend].ptr = ptr;
+                pend[npend].size = (size_t)skipped;
+                npend++;
+                ADVANCE((size_t)skipped);
+                continue;
             } else {
                 void *save_memb_ptr; /* Temporary reference. */
                 void **memb_ptr2;  /* Pointer to a pointer to a memmber */
@@ -270,7 +396,7 @@ SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 }
             }
             ctx->phase = 10;
-            RETURN(RC_OK);
+            SEQUENCE__OK();
         }
 
         /*
@@ -343,8 +469,31 @@ SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 }
                 continue;
             case 1: {
+                ssize_t ot_size;
+                if(elm->flags & ATF_OPEN_TYPE) {
+                    /* Set it aside, to decode it after the members its type
+                     * depends on (any of them may follow it). */
+                    ssize_t skipped = oer_open_type_skip(ptr, size);
+                    if(skipped < 0) RETURN(RC_FAIL);
+                    if(skipped == 0) {
+                        asn_get_undo(extadds, 1);
+                        RETURN(RC_WMORE);
+                    }
+                    if(!pend) {
+                        pend = (SEQUENCE__open_t *)CALLOC(td->elements_count,
+                                                          sizeof(pend[0]));
+                        if(!pend) RETURN(RC_FAIL);
+                    }
+                    pend[npend].edx = edx;
+                    pend[npend].ext = 1;
+                    pend[npend].ptr = ptr;
+                    pend[npend].size = (size_t)skipped;
+                    npend++;
+                    ADVANCE((size_t)skipped);
+                    break;
+                }
                 /* Read OER open type */
-                ssize_t ot_size =
+                ot_size =
                     oer_open_type_get(opt_codec_ctx, elm->type,
                                       elm->encoding_constraints.oer_constraints,
                                       memb_ptr2, ptr, size);
@@ -397,7 +546,26 @@ SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         }
     }
 
-    RETURN(RC_OK);
+    SEQUENCE__OK();
+}
+
+/*
+ * A SEQUENCE with an open type member is decoded from the beginning whenever
+ * more data is needed (consumed is 0): the encodings set aside point into
+ * the input of one call.
+ */
+asn_dec_rval_t
+SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                    const asn_TYPE_descriptor_t *td,
+                    const asn_oer_constraints_t *constraints, void **struct_ptr,
+                    const void *ptr, size_t size) {
+    asn_dec_rval_t rval = SEQUENCE__decode_oer(opt_codec_ctx, td, constraints,
+                                               struct_ptr, ptr, size);
+    if(rval.code == RC_WMORE && *struct_ptr && SEQUENCE__has_open(td)) {
+        SEQUENCE_free(td, *struct_ptr, ASFM_FREE_UNDERLYING_AND_RESET);
+        rval.consumed = 0;
+    }
+    return rval;
 }
 
 /*

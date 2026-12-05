@@ -1469,6 +1469,100 @@ SEQUENCE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 #ifndef ASN_DISABLE_PER_SUPPORT
 
+/*
+ * An open type that is an extension addition is encoded as the value of an
+ * open type field (X.691 19.9, X.696 16.5.1) whose value is itself an open
+ * type field (X.691 11.2): two length determinants. The decoders take the
+ * outer one with uper_open_type_get() or aper_open_type_get() and a
+ * descriptor of this kind, whose decoder reads the inner one and chooses
+ * the type with the identifier, which is decoded by then.
+ */
+typedef struct {
+	const asn_TYPE_descriptor_t *td;	/* The SEQUENCE */
+	void *st;				/* Its structure */
+	asn_TYPE_member_t *elm;			/* The open type member */
+} SEQUENCE__ext_open_t;
+
+/* An open type member set aside, to decode after the other members. */
+typedef struct {
+	size_t edx;
+	int ext;		/* An extension addition (two lengths) */
+	asn_per_data_t pd;	/* Positioned at the open type */
+} SEQUENCE__per_open_t;
+
+static asn_dec_rval_t
+SEQUENCE__ext_open_uper(const asn_codec_ctx_t *opt_codec_ctx,
+                        const asn_TYPE_descriptor_t *std,
+                        const asn_per_constraints_t *constraints, void **sptr,
+                        asn_per_data_t *pd) {
+	SEQUENCE__ext_open_t *c = (SEQUENCE__ext_open_t *)*sptr;
+	(void)std;
+	(void)constraints;
+	return OPEN_TYPE_uper_get(opt_codec_ctx, c->td, c->st, c->elm, pd);
+}
+
+static asn_dec_rval_t
+SEQUENCE__ext_open_aper(const asn_codec_ctx_t *opt_codec_ctx,
+                        const asn_TYPE_descriptor_t *std,
+                        const asn_per_constraints_t *constraints, void **sptr,
+                        asn_per_data_t *pd) {
+	SEQUENCE__ext_open_t *c = (SEQUENCE__ext_open_t *)*sptr;
+	(void)std;
+	(void)constraints;
+	return OPEN_TYPE_aper_get(opt_codec_ctx, c->td, c->st, c->elm, pd);
+}
+
+/* Decode the extension addition elm, an open type, from pd (at its outer
+ * length determinant). */
+static asn_dec_rval_t
+SEQUENCE__ext_open_get_per(const asn_codec_ctx_t *opt_codec_ctx,
+                           const asn_TYPE_descriptor_t *td, void *st,
+                           asn_TYPE_member_t *elm, asn_per_data_t *pd,
+                           int aper) {
+	asn_TYPE_descriptor_t std;
+	asn_TYPE_operation_t sop;
+	SEQUENCE__ext_open_t c;
+	void *cp = &c;
+
+	memset(&std, 0, sizeof(std));
+	memset(&sop, 0, sizeof(sop));
+	std.name = td->name;
+	std.xml_tag = td->xml_tag;
+	std.op = &sop;
+	sop.uper_decoder = SEQUENCE__ext_open_uper;
+	sop.aper_decoder = SEQUENCE__ext_open_aper;
+	c.td = td;
+	c.st = st;
+	c.elm = elm;
+	return aper ? aper_open_type_get(opt_codec_ctx, &std, 0, &cp, pd)
+	            : uper_open_type_get(opt_codec_ctx, &std, 0, &cp, pd);
+}
+
+/* Decode the open type members set aside, now that all the others are in. */
+static asn_dec_rval_t
+SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
+                         const asn_TYPE_descriptor_t *td, void *st,
+                         SEQUENCE__per_open_t *pend, size_t npend, int aper) {
+	asn_dec_rval_t rv;
+	size_t i;
+
+	rv.consumed = 0;
+	rv.code = RC_OK;
+	for(i = 0; i < npend; i++) {
+		asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+		asn_per_data_t opd = pend[i].pd;
+		rv = pend[i].ext
+		         ? SEQUENCE__ext_open_get_per(opt_codec_ctx, td, st, elm,
+		                                      &opd, aper)
+		         : (aper ? OPEN_TYPE_aper_get(opt_codec_ctx, td, st, elm, &opd)
+		                 : OPEN_TYPE_uper_get(opt_codec_ctx, td, st, elm, &opd));
+		if(rv.code != RC_OK) return rv;
+	}
+	rv.consumed = 0;
+	rv.code = RC_OK;
+	return rv;
+}
+
 asn_dec_rval_t
 SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                      const asn_TYPE_descriptor_t *td,
@@ -1481,6 +1575,8 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_per_data_t opmd;
 	asn_dec_rval_t rv;
 	size_t edx;
+	SEQUENCE__per_open_t *pend = 0;	/* Open type members set aside */
+	size_t npend = 0;
 
 	(void)constraints;
 
@@ -1566,6 +1662,25 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		/* Fetch the member from the stream */
 		ASN_DEBUG("Decoding member \"%s\" in %s", elm->name, td->name);
 
+		if((elm->flags & ATF_OPEN_TYPE) && !pd->refill) {
+			/* Set it aside, to decode it after the members its type
+			 * depends on (any of them may follow it). */
+			if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
+			                  td->elements_count, sizeof(pend[0])))) {
+				FREEMEM(opres);
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			}
+			pend[npend].edx = edx;
+			pend[npend].ext = 0;
+			pend[npend].pd = *pd;
+			npend++;
+			if(uper_open_type_skip(opt_codec_ctx, pd)) {
+				FREEMEM(opres);
+				FREEMEM(pend);
+				ASN__PER_STARVED(opt_codec_ctx, td, pd);
+			}
+			continue;
+		}
 		if(elm->flags & ATF_OPEN_TYPE) {
 			rv = OPEN_TYPE_uper_get(opt_codec_ctx, td, st, elm, pd);
 		} else {
@@ -1576,6 +1691,7 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			ASN_DEBUG("Failed decode %s in %s",
 				elm->name, td->name);
 			FREEMEM(opres);
+			FREEMEM(pend);
 			return rv;
 		}
 	}
@@ -1592,16 +1708,24 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		asn_per_data_t epmd;
 
 		bmlength = uper_get_nslength(pd);
-		if(bmlength < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		if(bmlength < 0) {
+			FREEMEM(pend);
+			ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		}
 
 		ASN_DEBUG("Extensions %" ASN_PRI_SSIZE " present in %s", bmlength, td->name);
 
 		epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
-		if(!epres) { ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd); ASN__DECODE_STARVED; }
+		if(!epres) {
+			FREEMEM(pend);
+			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			ASN__DECODE_STARVED;
+		}
 
 		/* Get the extensions map */
 		if(per_get_many_bits(pd, epres, 0, bmlength)) {
 			FREEMEM(epres);
+			FREEMEM(pend);
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
@@ -1634,11 +1758,42 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
             ASN_DEBUG("Decoding member %s in %s %p", elm->name, td->name,
                       *memb_ptr2);
+            if(elm->flags & ATF_OPEN_TYPE) {
+                /* Set it aside, to decode it after the members its type
+                 * depends on (any of them may follow it). */
+                if(pd->refill) {
+                    /* Streaming input: decode it now */
+                    rv = SEQUENCE__ext_open_get_per(opt_codec_ctx, td, st, elm, pd,
+                                                    0);
+                    if(rv.code != RC_OK) {
+                        FREEMEM(epres);
+                        FREEMEM(pend);
+                        return rv;
+                    }
+                    continue;
+                }
+                if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
+                                  td->elements_count, sizeof(pend[0])))) {
+                    FREEMEM(epres);
+                    ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+                }
+                pend[npend].edx = edx;
+                pend[npend].ext = 1;
+                pend[npend].pd = *pd;
+                npend++;
+                if(uper_open_type_skip(opt_codec_ctx, pd)) {
+                    FREEMEM(epres);
+                    FREEMEM(pend);
+                    ASN__PER_STARVED(opt_codec_ctx, td, pd);
+                }
+                continue;
+            }
             rv = uper_open_type_get(opt_codec_ctx, elm->type,
                                     elm->encoding_constraints.per_constraints,
                                     memb_ptr2, pd);
             if(rv.code != RC_OK) {
                 FREEMEM(epres);
+                FREEMEM(pend);
                 return rv;
             }
 	    }
@@ -1653,6 +1808,7 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			default:
 				if(uper_open_type_skip(opt_codec_ctx, pd)) {
 					FREEMEM(epres);
+					FREEMEM(pend);
 					ASN__PER_STARVED(opt_codec_ctx, td, pd);
 				}
                 ASN_DEBUG("Skipped overflow extension");
@@ -1663,6 +1819,21 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 		FREEMEM(epres);
 	}
+
+	/*
+	 * The open type members, now that all the members they depend on are
+	 * in (an identifier may be an extension addition, or come after the
+	 * open type).
+	 */
+	if(npend) {
+		rv = SEQUENCE__decode_pending(opt_codec_ctx, td, st, pend, npend,
+		                              0);
+		FREEMEM(pend);
+		pend = 0;
+		npend = 0;
+		if(rv.code != RC_OK) return rv;
+	}
+	FREEMEM(pend);
 
     if(specs->first_extension >= 0) {
         unsigned i;
@@ -1903,6 +2074,8 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_dec_rval_t rv;
 	size_t edx;
 	size_t i;
+	SEQUENCE__per_open_t *pend = 0;	/* Open type members set aside */
+	size_t npend = 0;
 
 	(void)constraints;
 
@@ -2006,6 +2179,25 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		/* Fetch the member from the stream */
 		ASN_DEBUG("Decoding member \"%s\" in %s", elm->name, td->name);
 
+		if((elm->flags & ATF_OPEN_TYPE) && !pd->refill) {
+			/* Set it aside, to decode it after the members its type
+			 * depends on (any of them may follow it). */
+			if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
+			                  td->elements_count, sizeof(pend[0])))) {
+				FREEMEM(opres);
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			}
+			pend[npend].edx = edx;
+			pend[npend].ext = 0;
+			pend[npend].pd = *pd;
+			npend++;
+			if(aper_open_type_skip(opt_codec_ctx, pd)) {
+				FREEMEM(opres);
+				FREEMEM(pend);
+				ASN__PER_STARVED(opt_codec_ctx, td, pd);
+			}
+			continue;
+		}
 		if(elm->flags & ATF_OPEN_TYPE) {
 			rv = OPEN_TYPE_aper_get(opt_codec_ctx, td, st, elm, pd);
 		} else {
@@ -2016,6 +2208,7 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			ASN_DEBUG("Failed decode %s in %s",
 			          elm->name, td->name);
 			FREEMEM(opres);
+			FREEMEM(pend);
 			return rv;
 		}
 	}
@@ -2032,16 +2225,24 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		asn_per_data_t epmd;
 
 		bmlength = aper_get_nslength(pd);
-		if(bmlength < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		if(bmlength < 0) {
+			FREEMEM(pend);
+			ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		}
 
 		ASN_DEBUG("Extensions %" ASN_PRI_SSIZE " present in %s", bmlength, td->name);
 
 		epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
-		if(!epres) { ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd); ASN__DECODE_STARVED; }
+		if(!epres) {
+			FREEMEM(pend);
+			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			ASN__DECODE_STARVED;
+		}
 
 		/* Get the extensions map */
 		if(per_get_many_bits(pd, epres, 0, bmlength)) {
 			FREEMEM(epres);
+			FREEMEM(pend);
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
@@ -2078,10 +2279,41 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			}
 
 			ASN_DEBUG("Decoding member %s in %s %p", elm->name, td->name, *memb_ptr2);
+			if(elm->flags & ATF_OPEN_TYPE) {
+				/* Set it aside, to decode it after the members its type
+				 * depends on (any of them may follow it). */
+				if(pd->refill) {
+					/* Streaming input: decode it now */
+					rv = SEQUENCE__ext_open_get_per(opt_codec_ctx, td, st, elm, pd,
+					                                1);
+					if(rv.code != RC_OK) {
+						FREEMEM(epres);
+						FREEMEM(pend);
+						return rv;
+					}
+					continue;
+				}
+				if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
+				                  td->elements_count, sizeof(pend[0])))) {
+					FREEMEM(epres);
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+				}
+				pend[npend].edx = edx;
+				pend[npend].ext = 1;
+				pend[npend].pd = *pd;
+				npend++;
+				if(aper_open_type_skip(opt_codec_ctx, pd)) {
+					FREEMEM(epres);
+					FREEMEM(pend);
+					ASN__PER_STARVED(opt_codec_ctx, td, pd);
+				}
+				continue;
+			}
 			rv = aper_open_type_get(opt_codec_ctx, elm->type,
 			                        elm->encoding_constraints.per_constraints, memb_ptr2, pd);
 			if(rv.code != RC_OK) {
 				FREEMEM(epres);
+				FREEMEM(pend);
 				return rv;
 			}
 		}
@@ -2098,6 +2330,7 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			default:
 				if(aper_open_type_skip(opt_codec_ctx, pd)) {
 					FREEMEM(epres);
+					FREEMEM(pend);
 					ASN__PER_STARVED(opt_codec_ctx, td, pd);
 				}
 			}
@@ -2106,6 +2339,21 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 		FREEMEM(epres);
 	}
+
+	/*
+	 * The open type members, now that all the members they depend on are
+	 * in (an identifier may be an extension addition, or come after the
+	 * open type).
+	 */
+	if(npend) {
+		rv = SEQUENCE__decode_pending(opt_codec_ctx, td, st, pend, npend,
+		                              1);
+		FREEMEM(pend);
+		pend = 0;
+		npend = 0;
+		if(rv.code != RC_OK) return rv;
+	}
+	FREEMEM(pend);
 
 	/* Fill DEFAULT members in extensions */
 	for(i = specs->roms_count; i < specs->roms_count
