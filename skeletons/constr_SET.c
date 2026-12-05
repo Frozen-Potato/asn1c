@@ -26,6 +26,8 @@ typedef struct {
 	size_t size;		/* Its length */
 	int ext;		/* An extension addition (OER and PER), or 2: a [[ ]]
 				 * group with a component typed by one outside it */
+	size_t comp;		/* BER, XER: an open type component of the [[ ]]
+				 * group edx (its index plus one), else 0 */
 } SET__open_t;
 
 static int
@@ -34,7 +36,8 @@ SET__has_open(const asn_TYPE_descriptor_t *td) {
 	for(edx = 0; edx < td->elements_count; edx++)
 		if((td->elements[edx].flags & ATF_OPEN_TYPE)
 		   || (IS_GROUP(&td->elements[edx])
-		       && SEQUENCE_group_needs_outer(&td->elements[edx])))
+		       && (SEQUENCE_group_needs_outer(&td->elements[edx])
+		           || SEQUENCE_group_defers_open(&td->elements[edx], 1))))
 			return 1;
 	return 0;
 }
@@ -325,10 +328,22 @@ SET__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		 * present with its first one).
 		 */
 		if(IS_GROUP(&elements[edx])) {
+			size_t aside;
 			rval = SEQUENCE_group_decode_ber(opt_codec_ctx,
-					&elements[edx], st, ptr, LEFT);
+					&elements[edx], st, ptr, LEFT, 1, &aside);
 			switch(rval.code) {
 			case RC_OK:
+				if(aside) {
+					/* An open type component: decode it after the rest */
+					if(!pend && !(pend = (SET__open_t *)CALLOC(
+							SEQUENCE_open_slots(td), sizeof(pend[0]))))
+						RETURN(RC_FAIL);
+					pend[npend].edx = edx;
+					pend[npend].comp = aside;
+					pend[npend].ptr = ptr;
+					pend[npend].size = rval.consumed;
+					npend++;
+				}
 				ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
 				break;
 			case RC_WMORE:
@@ -376,11 +391,12 @@ SET__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			case -1: RETURN(RC_FAIL);
 			}
 			if(!pend) {
-				pend = (SET__open_t *)CALLOC(td->elements_count,
+				pend = (SET__open_t *)CALLOC(SEQUENCE_open_slots(td),
 					sizeof(pend[0]));
 				if(!pend) RETURN(RC_FAIL);
 			}
 			pend[npend].edx = edx;
+			pend[npend].comp = 0;
 			pend[npend].ptr = ptr;
 			pend[npend].size = (size_t)(tag_len + skip);
 			npend++;
@@ -514,9 +530,14 @@ SET__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		 * their types depend on are known.
 		 */
 		for(pdx = 0; pdx < npend; pdx++) {
-			rval = OPEN_TYPE_ber_get(opt_codec_ctx, td, st,
-				&elements[pend[pdx].edx], pend[pdx].ptr,
-				pend[pdx].size);
+			if(pend[pdx].comp)
+				rval = SEQUENCE_group_open_get(opt_codec_ctx,
+					&elements[pend[pdx].edx], st, pend[pdx].comp - 1,
+					pend[pdx].ptr, pend[pdx].size, 0);
+			else
+				rval = OPEN_TYPE_ber_get(opt_codec_ctx, td, st,
+					&elements[pend[pdx].edx], pend[pdx].ptr,
+					pend[pdx].size);
 			if(rval.code != RC_OK) RETURN(RC_FAIL);
 		}
 
@@ -783,58 +804,6 @@ SET_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr, int tag_mode,
 	} while(0)
 
 /*
- * The length of the XML element that starts at buf (<name>...</name>, or
- * <name/>), or 0 if the buffer ends before it, or -1. *state is the XER
- * parsing state (as xer_next_token()'s), advanced past the element.
- */
-static ssize_t
-SET__xer_span(const void *buf, size_t size, int *state) {
-	const char *b = (const char *)buf;
-	size_t used = 0;
-	ssize_t depth = 0;
-	int st = *state;
-
-	for(;;) {
-		pxer_chunk_type_e ch_type;
-		ssize_t ch_size = xer_next_token(&st, b + used, size - used,
-			&ch_type);
-		if(ch_size < 0) return -1;
-		switch(ch_type) {
-		case PXER_WMORE:
-			return 0;
-		case PXER_COMMENT:
-		case PXER_TEXT:
-			if(!depth) return -1;	/* Not inside the element */
-			used += (size_t)ch_size;
-			continue;
-		case PXER_TAG:
-			break;
-		}
-		switch(xer_check_tag(b + used, (int)ch_size, 0)) {
-		case XCT_UNKNOWN_OP:
-			depth++;
-			break;
-		case XCT_UNKNOWN_CL:
-			if(--depth < 0) return -1;
-			break;
-		case XCT_UNKNOWN_BO:
-			if(!depth) {
-				*state = st;
-				return (ssize_t)(used + (size_t)ch_size);
-			}
-			break;
-		default:
-			return -1;
-		}
-		used += (size_t)ch_size;
-		if(!depth) {
-			*state = st;
-			return (ssize_t)used;
-		}
-	}
-}
-
-/*
  * Decode the XER (XML) data.
  */
 static asn_dec_rval_t
@@ -917,10 +886,23 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				memb_ptr2 = &memb_ptr_dontuse;
 			}
 			if(gelm->flags & ATF_OPEN_TYPE) {
-				/* An open type of the group, typed by a component read
-				 * before */
-				tmprval = OPEN_TYPE_xer_get(opt_codec_ctx,
-						elements[edx].type, gptr, gelm, buf_ptr, size);
+				/* An open type of the group: set it aside, to decode it
+				 * after the component its type depends on */
+				ssize_t span = SEQUENCE_xer_span(buf_ptr, size,
+					&ctx->context);
+				if(span < 0) RETURN(RC_FAIL);
+				if(span == 0) RETURN(RC_WMORE);
+				if(!pend && !(pend = (SET__open_t *)CALLOC(
+						SEQUENCE_open_slots(td), sizeof(pend[0]))))
+					RETURN(RC_FAIL);
+				pend[npend].edx = edx;
+				pend[npend].comp = (size_t)gctx->step;
+				pend[npend].ptr = buf_ptr;
+				pend[npend].size = (size_t)span;
+				npend++;
+				XER_ADVANCE(span);
+				tmprval.code = RC_OK;
+				tmprval.consumed = 0;
 			} else {
 				tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
 						gelm->type, memb_ptr2, gelm->name,
@@ -959,17 +941,18 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			if(elm->flags & ATF_OPEN_TYPE) {
 				/* Set it aside, to decode it after the member
 				 * its type depends on */
-				ssize_t span = SET__xer_span(buf_ptr, size,
+				ssize_t span = SEQUENCE_xer_span(buf_ptr, size,
 					&ctx->context);
 				if(span < 0) RETURN(RC_FAIL);
 				if(span == 0) RETURN(RC_WMORE);
 				if(!pend) {
 					pend = (SET__open_t *)CALLOC(
-						td->elements_count,
+						SEQUENCE_open_slots(td),
 						sizeof(pend[0]));
 					if(!pend) RETURN(RC_FAIL);
 				}
 				pend[npend].edx = edx;
+				pend[npend].comp = 0;
 				pend[npend].ptr = buf_ptr;
 				pend[npend].size = (size_t)span;
 				npend++;
@@ -1040,9 +1023,15 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				/* Decode the open type members, now that
 				 * the members they depend on are known */
 				for(pdx = 0; pdx < npend; pdx++) {
-					otrval = OPEN_TYPE_xer_get(opt_codec_ctx,
-						td, st, &elements[pend[pdx].edx],
-						pend[pdx].ptr, pend[pdx].size);
+					if(pend[pdx].comp)
+						otrval = SEQUENCE_group_open_get(opt_codec_ctx,
+							&elements[pend[pdx].edx], st,
+							pend[pdx].comp - 1, pend[pdx].ptr,
+							pend[pdx].size, 1);
+					else
+						otrval = OPEN_TYPE_xer_get(opt_codec_ctx,
+							td, st, &elements[pend[pdx].edx],
+							pend[pdx].ptr, pend[pdx].size);
 					if(otrval.code != RC_OK) RETURN(RC_FAIL);
 				}
 				npend = 0;
@@ -1089,8 +1078,11 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 					gptr = SEQUENCE_group_struct(&elements[edx], st);
 					if(!gptr) RETURN(RC_FAIL);
 					gelm = &elements[edx].type->elements[gi];
-					if((gelm->flags & ATF_POINTER)
-					   && *(void **)((char *)gptr + gelm->memb_offset))
+					if(((gelm->flags & ATF_POINTER)
+					    && *(void **)((char *)gptr + gelm->memb_offset))
+					   || ((gelm->flags & ATF_OPEN_TYPE)
+					       && SEQUENCE_group_component_isdone(&elements[edx],
+					              gptr, (size_t)gi)))
 						RETURN(RC_FAIL);    /* Duplicate */
 					((asn_struct_ctx_t *)((char *)gptr
 						+ gspecs->ctx_offset))->step = (int)gi + 1;

@@ -77,11 +77,34 @@ ssize_t SEQUENCE_group_component_by_tag(const asn_TYPE_member_t *group,
                                         ber_tlv_tag_t tag);
 /* BER-decode one component of the group (the one with the tag at ptr, or
  * the one being decoded when resuming) into the group's structure in st,
- * allocating it. */
+ * allocating it. An open type component that may precede the id that selects
+ * its type is not decoded but skipped (more: nonzero when members follow the
+ * group in the holder): *aside is set to its index plus one and the
+ * consumed octets are its TLV, for SEQUENCE_group_open_get() to decode when
+ * the holder is read (else *aside is 0). */
 asn_dec_rval_t SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
                                          const asn_TYPE_member_t *group,
                                          void *st, const void *ptr,
-                                         size_t size);
+                                         size_t size, int more,
+                                         size_t *aside);
+/* Whether a decoder of the holder sets an open type component of the group
+ * aside (see above): one that has a later component, or any when more. */
+int SEQUENCE_group_defers_open(const asn_TYPE_member_t *group, int more);
+/* The number of members and group components of td: the most open types a
+ * decoder can have set aside. */
+size_t SEQUENCE_open_slots(const asn_TYPE_descriptor_t *td);
+/* Decode the open type component i of the group of st that was set aside
+ * (BER, or XER when xer is nonzero), from its TLV or element. */
+asn_dec_rval_t SEQUENCE_group_open_get(const asn_codec_ctx_t *opt_codec_ctx,
+                                       const asn_TYPE_member_t *group,
+                                       void *st, size_t i, const void *ptr,
+                                       size_t size, int xer);
+/* Whether component i of the group's structure gptr was decoded. */
+int SEQUENCE_group_component_isdone(const asn_TYPE_member_t *group,
+                                    const void *gptr, size_t i);
+/* The size of the XML element at buf (an open type to set aside), whose
+ * tokenizer state is *state; 0 when more is needed, -1 if it is not one. */
+ssize_t SEQUENCE_xer_span(const void *buf, size_t size, int *state);
 /* The index of the group's component whose XER tag (opening or empty) is
  * the tag of tag_size bytes at tag_ptr, or -1. */
 ssize_t SEQUENCE_group_component_xer(const asn_TYPE_member_t *group,

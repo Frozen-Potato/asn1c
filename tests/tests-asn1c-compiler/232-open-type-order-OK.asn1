@@ -1,0 +1,185 @@
+-- OK: Everything is fine
+-- A SEQUENCE or a SET open type that comes before the identifier that selects
+-- its type (X.682 10.10: "@id" names a component of the enclosing type, which
+-- may be a later one): an extension addition open type followed by an id
+-- addition, a root open type whose id is an extension addition, the same
+-- inside [[ ]] extension addition groups, and the orders that always worked.
+-- See check-232.-fcompound-names.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .232
+
+ModuleOpenOrder
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 232 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Crit ::= ENUMERATED { reject, ignore, notify }
+
+	C ::= CLASS {
+		&id	INTEGER (0..65535) UNIQUE,
+		&criticality	Crit,
+		&Value
+	} WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
+
+	S C ::= {
+		{ ID 1 CRITICALITY reject VALUE BOOLEAN } |
+		{ ID 2 CRITICALITY ignore VALUE INTEGER (0..255) } |
+		{ ID 3 CRITICALITY notify VALUE UTF8String (SIZE(0..8)) }
+	}
+
+	-- an object set that has more objects than this version knows
+	SX C ::= {
+		{ ID 1 CRITICALITY reject VALUE BOOLEAN } |
+		{ ID 2 CRITICALITY ignore VALUE INTEGER (0..255) },
+		...
+	}
+
+	-- SEQUENCE: the open type is an addition, then an id addition
+	Seq-ExtRev ::= SEQUENCE {
+		x	BOOLEAN,
+		...,
+		value	C.&Value ({S}{@id}),
+		id	C.&id ({S})
+	}
+
+	-- the open type is a root component, its id an addition
+	Seq-RootExt ::= SEQUENCE {
+		value	C.&Value ({S}{@id}),
+		...,
+		id	C.&id ({S})
+	}
+
+	-- both in the root, the id second, more members after
+	Seq-RootRev ::= SEQUENCE {
+		a	BOOLEAN,
+		value	C.&Value ({S}{@id}),
+		id	C.&id ({S}),
+		b	BOOLEAN OPTIONAL
+	}
+
+	-- the same over an extensible object set
+	Seq-ExtRevX ::= SEQUENCE {
+		x	BOOLEAN,
+		...,
+		value	C.&Value ({SX}{@id}),
+		id	C.&id ({SX})
+	}
+
+	-- the id first, as before
+	Seq-Root ::= SEQUENCE {
+		id	C.&id ({S}),
+		value	C.&Value ({S}{@id}),
+		...,
+		flag	BOOLEAN
+	}
+
+	Seq-ExtOrder ::= SEQUENCE {
+		id	C.&id ({S}),
+		...,
+		value	C.&Value ({S}{@id}),
+		flag	BOOLEAN OPTIONAL
+	}
+
+	-- groups of a SEQUENCE
+	Seq-GrpSame ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ value	C.&Value ({S}{@id}),
+		   id	C.&id ({S}) ]]
+	}
+
+	Seq-GrpLater ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ value	C.&Value ({S}{@id}),
+		   gx	BOOLEAN ]],
+		id	C.&id ({S}) OPTIONAL
+	}
+
+	Seq-GrpRev ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ value	C.&Value ({S}{@id}) ]],
+		[[ id	C.&id ({S}) ]]
+	}
+
+	Seq-GrpBack ::= SEQUENCE {
+		value	C.&Value ({S}{@id}),
+		...,
+		[[ id	C.&id ({S}),
+		   gx	BOOLEAN ]]
+	}
+
+	Seq-GrpOrder ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ id	C.&id ({S}),
+		   value	C.&Value ({S}{@id}) ]]
+	}
+
+	-- SET
+	Set-RootExt ::= SET {
+		value	C.&Value ({S}{@id}),
+		...,
+		id	C.&id ({S})
+	}
+
+	Set-Root ::= SET {
+		id	C.&id ({S}),
+		value	C.&Value ({S}{@id}),
+		...,
+		flag	BOOLEAN
+	}
+
+	Set-GrpSame ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ value	C.&Value ({S}{@id}),
+		   id	C.&id ({S}) ]]
+	}
+
+	Set-GrpLater ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ value	C.&Value ({S}{@id}),
+		   gx	BOOLEAN ]],
+		id	C.&id ({S}) OPTIONAL
+	}
+
+	Set-GrpRev ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ value	C.&Value ({S}{@id}) ]],
+		[[ id	C.&id ({S}) ]]
+	}
+
+	Set-GrpBack ::= SET {
+		value	C.&Value ({S}{@id}),
+		...,
+		[[ id	C.&id ({S}),
+		   gx	BOOLEAN ]]
+	}
+
+	Set-GrpOrder ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ id	C.&id ({S}),
+		   value	C.&Value ({S}{@id}) ]]
+	}
+
+	-- a container: the decoder of the member is restarted by the container
+	List-Seq ::= SEQUENCE OF Seq-ExtRev
+
+	List-Set ::= SEQUENCE OF Set-GrpRev
+
+	Set-GrpRevX ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ value	C.&Value ({SX}{@id}) ]],
+		[[ id	C.&id ({SX}) ]]
+	}
+
+END

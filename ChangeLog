@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed: the BER, DER and XER decoders of SEQUENCE and SET refused an open
+      type (value C.&Value ({S}{@id})) that comes before the id that selects
+      its type: a SEQUENCE open type that is an extension addition followed
+      by an id addition, a root open type whose id is an extension addition
+      or comes later, and an open type in a SET extension addition group
+      [[ ]] that precedes its id (in the group, in a later group, or an
+      addition after it). X.682 10.10 lets "@id" name any component, and
+      X.690 8.11.2 lets a SET send its components in any order. Such an open
+      type is now set aside and decoded when all the other members are in,
+      as a SET already does for a root open type. A type with such a member
+      is decoded from its beginning whenever more input is needed (RC_WMORE,
+      nothing consumed), as for a SET. Encoders are unchanged (KNOWN-ISSUES
+      rows 134 and 135). Test: check-232.
     * Fixed: the random value generator of BMPString and UniversalString
       (tests-randomized) draws only characters their XER encoders can write
       (no surrogate, FFFE, FFFF or value above 10FFFF), so the randomized
