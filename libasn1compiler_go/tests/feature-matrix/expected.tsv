@@ -36,3 +36,7 @@ str-iso646string	OK
 type-bitstr-name	OK
 type-hyphen	OK
 value-hyphen	OK
+ioc-group-open	REFUSED	asn1cgo: open type inside an inline SEQUENCE, SET or extension addition group in module Probe
+ioc-group-open-root	REFUSED	asn1cgo: open type inside an inline SEQUENCE, SET or extension addition group in module Probe
+ioc-group-open-back	REFUSED	asn1cgo: open type bvalue with a class field member bid inside an extension addition group in module Probe
+ioc-inline-open	REFUSED	asn1cgo: open type inside an inline SEQUENCE, SET or extension addition group in module Probe

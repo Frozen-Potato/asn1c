@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: the Go backend stopped with an internal error (flat: unresolved
+      ref Member, leaf terminal of unsupported kind, name dump invariant
+      violated) on an open type inside an extension addition group [[ ]] or
+      an inline SEQUENCE or SET. It now refuses the module with exit 70 and
+      the message "asn1cgo: open type inside an inline SEQUENCE, SET or
+      extension addition group" (or, for a root open type whose id is in a
+      group, "open type ... with a class field member ... inside an extension
+      addition group"). Support is not there yet (KNOWN-ISSUES row 136).
     * Fixed: the BER, DER and XER decoders of SEQUENCE and SET refused an open
       type (value C.&Value ({S}{@id})) that comes before the id that selects
       its type: a SEQUENCE open type that is an extension addition followed

@@ -329,6 +329,21 @@ walk_child(struct walk_ctx *ctx, asn1p_expr_t *child,
     asn1p_expr_t *terminal;
 
     if(go_construct_is_open_type(child)) {
+        /* The Go layer builds the value union and the id dispatch only for
+         * an open type that is a member of a top-level SEQUENCE or SET
+         * (go_is_field_shaped_spec). One inside an inline SEQUENCE or SET
+         * or an extension addition group [[ ]] has no Go structure yet:
+         * refuse it by name instead of stopping later on an internal
+         * error. */
+        if(parent_path && *parent_path) {
+            fprintf(stderr,
+                    "asn1cgo: open type inside an inline SEQUENCE, SET or "
+                    "extension addition group in module %s: type %s, "
+                    "member %s (not supported by the Go backend)\n",
+                    ctx->module ? ctx->module : "?",
+                    ctx->toptype ? ctx->toptype : "?", path);
+            return -1;
+        }
         /* An OPTIONAL (or extension addition) open type is a pointer in the
          * C structure; the flat structure and the conversion code of the
          * Go layer address it by value. Refuse it cleanly. */
@@ -506,6 +521,35 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                          ctx->toptype ? ctx->toptype : "?");
             }
             choice_alts_report_maybe(ctx->module, ctx->toptype);
+        }
+    }
+    /* An open type of this SEQUENCE or SET whose id, criticality or other
+     * class column is a member of an extension addition group: the Go layer
+     * looks the columns up among the members of the type itself. */
+    if(go_is_struct_kind(parent->expr_type) && !(parent_path && *parent_path)) {
+        asn1p_expr_t *open_m = NULL, *g;
+        TQ_FOR(child, &(parent->members), next)
+            if(go_construct_is_open_type(child)) { open_m = child; break; }
+        if(open_m) {
+            TQ_FOR(g, &(parent->members), next) {
+                asn1p_expr_t *m;
+                if(!(g->marker.flags & EM_EXTENSION_GROUP)
+                   && !(go_is_struct_kind(g->expr_type) && !g->Identifier))
+                    continue;
+                TQ_FOR(m, &(g->members), next) {
+                    if(!go_construct_is_classfield_fixedtype(m)) continue;
+                    fprintf(stderr,
+                            "asn1cgo: open type %s with a class field "
+                            "member %s inside an extension addition group "
+                            "in module %s: type %s (not supported by the "
+                            "Go backend)\n",
+                            open_m->Identifier ? open_m->Identifier : "?",
+                            m->Identifier ? m->Identifier : "?",
+                            ctx->module ? ctx->module : "?",
+                            ctx->toptype ? ctx->toptype : "?");
+                    return -1;
+                }
+            }
         }
     }
     TQ_FOR(child, &(parent->members), next) {
