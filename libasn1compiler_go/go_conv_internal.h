@@ -72,7 +72,12 @@ char *go_conv_member_label(const void *m);
 
 typedef struct {
     char *spec_cid;      /* prefix-stripped spec node cid (<X>_IEs / envelope) */
-    char *id_member;     /* "id" (id-dispatch) or "procedureCode" (procedure-dispatch) */
+    char *id_member;     /* the C member name of the id member (the one the
+                          * component relation constraint's @ names) */
+    char *id_go;         /* its Go struct field name */
+    char *crit_member;   /* the criticality member's C name; NULL = none */
+    char *crit_go;       /* its Go struct field name; NULL = none */
+    char *value_member;  /* the open type member's C name */
     int64_t id;
     int64_t criticality;    /* Criticality numbering: reject=0/ignore=1/notify=2;
                           * -1 when the class has no &criticality column */
@@ -137,6 +142,13 @@ int go_conv_is_null_alt(const char *node_cid, const char *alt_token);
 /* 1 iff the IOC row's &Value is a NULL written in the object (TYPE NULL):
  * no union payload, the conv arm is a bare break. */
 int go_conv_ioc_row_null_alt(const conv_ioc_row *r);
+
+/* The open type member's name in an IOC spec node ("value" when none is
+ * recorded), and the renaming of the fixed spelling used by the IOC body
+ * emitters: ->value. and ->criticality in s become the node's own member
+ * names. Frees s, returns a malloc'd string. */
+const char *go_conv_ioc_value_member(const char *spec_cid);
+char *go_conv_ioc_rename(char *s, const char *spec_cid);
 
 /* Does spec node cid have ANY recorded IOC row? */
 int go_conv_ioc_has(const char *spec_cid);

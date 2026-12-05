@@ -60,12 +60,19 @@
  * BY GOVERNING TYPE, never by a name shape. crit_gov NULL = the
  * class declares no criticality column (constructors omit the field).
  * id_literal: the id cell is a bare INTEGER literal (no value assignment
- * to name a const from; the ctor carries a typed literal instead). */
+ * to name a const from; the ctor carries a typed literal instead).
+ * id_member (above) is the C member name of the SEQUENCE/SET member the
+ * component relation constraint names (`@id`); crit_member the C member of
+ * the criticality member (NULL: none); value_member the open type member.
+ * id_go/crit_go: the Go struct field names of the id and criticality
+ * members (the constructors fill them). */
 void go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
                             int64_t id, int64_t criticality, int present,
                             const char *alt_token, const char *alt_msg,
                             int is_envelope, const char *id_gov,
-                            const char *crit_gov, int id_literal);
+                            const char *crit_gov, int id_literal,
+                            const char *id_go, const char *crit_member,
+                            const char *crit_go, const char *value_member);
 
 /* Record a NULL CHOICE alternative of node cid (the NULL-alt rule): no Flat slot, no
  * data arm — the generated switch still carries its `case ..._PR_<alt>:

@@ -51,6 +51,55 @@ static void emit_value_inline_alt(struct walk_ctx *ctx, asn1p_expr_t *alt,
 static void emit_value_pr_nothing(struct walk_ctx *ctx, const char *x_go,
                                   const char *x_cid, const char *parent_path);
 
+/* The C name segment of the open type member: `__value` when the member is
+ * named value, `__<member>` otherwise (the union is `struct <X>__<m>`, its
+ * discriminant `<X>__<m>_PR`). Set by go_emit_spec. */
+static char g_vseg[256] = "__value";
+
+static char *
+go_str_append_vseg(char *s, const char *suffix) {
+    s = go_str_append(s, g_vseg);
+    return suffix && *suffix ? go_str_append(s, suffix) : s;
+}
+
+/* The envelope members of a field-shaped specialization, found from the
+ * component relation constraint rather than by name: X.681/X.682 constrain
+ * no member or class field names. The open type member's `{@m}` names the
+ * id member m; the criticality member is the one remaining member that
+ * refers to a fixed-type class field (`C.&f`). *idm is NULL when the
+ * constraint names no member of the SEQUENCE or SET (a dotted `@a.b` path
+ * included); *critm is NULL when there is no such member; *many is set
+ * when more than one member could be the criticality. */
+static void
+spec_envelope_members(asn1p_expr_t *seq, asn1p_expr_t *open_member,
+                      asn1p_expr_t **idm, asn1p_expr_t **critm, int *many) {
+    *idm = NULL; *critm = NULL; *many = 0;
+    const asn1p_constraint_t *cr =
+        asn1p_get_component_relation_constraint(open_member->constraints);
+    if(cr && cr->el_count >= 2 && cr->elements[1]
+       && cr->elements[1]->value
+       && cr->elements[1]->value->type == ATV_REFERENCED
+       && cr->elements[1]->value->value.reference
+       && cr->elements[1]->value->value.reference->comp_count >= 1) {
+        const char *nm =
+            cr->elements[1]->value->value.reference->components[0].name;
+        if(nm && nm[0] == '@') nm++;
+        if(nm && nm[0] == '.') nm++;
+        asn1p_expr_t *m;
+        if(nm && !strchr(nm, '.'))
+            TQ_FOR(m, &(seq->members), next)
+                if(m->Identifier && strcmp(m->Identifier, nm) == 0
+                   && m != open_member) { *idm = m; break; }
+    }
+    asn1p_expr_t *m;
+    TQ_FOR(m, &(seq->members), next) {
+        if(m == open_member || m == *idm) continue;
+        if(!go_construct_is_classfield_fixedtype(m)) continue;
+        if(*critm) *many = 1;
+        else *critm = m;
+    }
+}
+
 /* go_emit_spec: the specialization names. X is the type's goName; the
  * specialization mints a named value union (GoName(X)+Value) with a discriminant
  * (GoName(X)+ValuePr), exactly as asn1c emits `struct <X>__value { union {...} }` +
@@ -228,6 +277,11 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
      * an unforeseen structure — fail loud and file a Q rather than emit a struct
      * with no Value union. go_is_field_shaped_spec already guaranteed one existed at
      * the call site, so this is a consistency guard. */
+    if(open_member) {
+        char *vt_ = go_mk_member(open_member);
+        snprintf(g_vseg, sizeof g_vseg, "__%s", vt_ ? vt_ : "value");
+        free(vt_);
+    }
     if(!open_member) {
         fprintf(stderr,
                 "asn1cgo: field-shaped specialization %s has no open-type &Value "
@@ -250,7 +304,7 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
                                                    : "Value";
         char *path = go_make_path(parent_path, leaf);
         go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
-                  strdup("Value"), strdup("Value"));
+                  go_mk_member(open_member), strdup("Value"));
         char *ft = go_str_append(strdup(""), x_go);
         ft = go_str_append(ft, "Value");
         go_row_set_field_type(ctx->bag, ft);
@@ -262,7 +316,7 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
          * via the _on handle the enclosing struct records. OWN the cid (the
          * GO_MKID static buffer aliases across the compound call). */
         {
-            char *flat_vtok = go_own("value");
+            char *flat_vtok = go_mk_member(open_member);
             char *vx_cid = go_str_append(strdup(""), x_cid);
             vx_cid = go_str_append(vx_cid, "__value");
             int v_ix = go_flat_struct_nested(vx_cid, ctx->module);
@@ -298,7 +352,7 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         char *go = go_str_append(strdup(""), x_go);
         go = go_str_append(go, "Value");
         char *raw = go_str_append(strdup(""), x_cid);
-        raw = go_str_append(raw, "__value");
+        raw = go_str_append_vseg(raw, "");
         char *path = go_make_path(parent_path, "Value");
         go_emit_name(ctx->bag, ctx->module, path, GK_SPEC_VALUE, raw, go);
         go_row_set_is_struct(ctx->bag);
@@ -309,7 +363,7 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         char *go = go_str_append(strdup(""), x_go);
         go = go_str_append(go, "ValuePr");
         char *raw = go_str_append(strdup(""), x_cid);
-        raw = go_str_append(raw, "__value_PR");
+        raw = go_str_append_vseg(raw, "_PR");
         char *path = go_make_path(parent_path, "ValuePr");
         go_emit_name(ctx->bag, ctx->module, path, GK_SPEC_PR, raw, go);
     }
@@ -428,15 +482,15 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
              * td-member name ("value" — the &Value/&InitiatingMessage
              * Identifier names the class FIELD, not this member). */
             go_flat_member_prim_on(-1, "int32_t", "present", 0);
-            go_flat_label_last_member("value");
-            (void)valmember;
+            go_flat_label_last_member(valmember && valmember->Identifier
+                                      ? valmember->Identifier : "value");
         }
     }
     /* PrNothing discriminant const, value 0, in this module (module already
      * rebound to X's by go_emit_spec). */
     {
         char *raw = go_str_append(strdup(""), x_cid);
-        raw = go_str_append(raw, "__value_PR_NOTHING");
+        raw = go_str_append_vseg(raw, "_PR_NOTHING");
         char *go = go_str_append(strdup(""), x_go);
         go = go_str_append(go, "ValuePrNothing");
         char *type_go = go_str_append(strdup(""), x_go);
@@ -470,7 +524,44 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
      * of the Unknown alternative of -fopen-type-unknown clear of them */
     char **alt_gos = NULL;
     size_t n_alt_gos = 0;
-    for(size_t r = 0; !no_rows && r < ioc.ioct->rows; r++) {
+    /* the envelope members, from the component relation constraint */
+    asn1p_expr_t *id_mem = NULL, *crit_mem = NULL;
+    int crit_many = 0;
+    char *id_field = NULL, *crit_field = NULL;  /* "&code" ... column names */
+    char *id_tok = NULL, *crit_tok = NULL, *val_tok = NULL;
+    char *id_gonm = NULL, *crit_gonm = NULL;
+    int env_refused = 0;
+    if(!no_rows && valmember) {
+        spec_envelope_members(seq_terminal, valmember, &id_mem, &crit_mem,
+                              &crit_many);
+        const char *what = NULL;
+        if(!id_mem || !go_construct_is_classfield_ref(id_mem))
+            what = "the member named by the component relation constraint "
+                   "is not a member of the SEQUENCE or SET that refers to "
+                   "a class field";
+        else if(crit_many)
+            what = "more than one member besides the id and the open type "
+                   "refers to a class field";
+        if(what) {
+            fprintf(stderr,
+                    "asn1cgo: open type %s of %s: %s (module %s)\n",
+                    valmember->Identifier ? valmember->Identifier : "?",
+                    x_go, what, ctx->module ? ctx->module : "?");
+            ctx->bag->failed = 1;
+            env_refused = 1;
+        } else {
+            id_field = strdup(id_mem->reference->components[1].name);
+            id_tok = go_mk_member(id_mem);
+            id_gonm = go_cid_to_go_name(GO_MKID(id_mem));
+            val_tok = go_mk_member(valmember);
+            if(crit_mem) {
+                crit_field = strdup(crit_mem->reference->components[1].name);
+                crit_tok = go_mk_member(crit_mem);
+                crit_gonm = go_cid_to_go_name(GO_MKID(crit_mem));
+            }
+        }
+    }
+    for(size_t r = 0; !no_rows && !env_refused && r < ioc.ioct->rows; r++) {
         struct asn1p_ioc_cell_s *cell = &ioc.ioct->row[r]->column[col];
         if(!cell->value || !cell->value->Identifier)
             continue;
@@ -503,19 +594,18 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
          * member: column 0 of an ELEMENTARY-PROCEDURES row is
          * &procedureCode, of a PROTOCOL-IES row &id.
          *
-         * The recognized dispatch spellings are exactly &id, &procedureCode
-         * and &criticality (the constructor rule's shape); a class field
-         * spelled any other way that a row cell populates is an
-         * unrecognized dispatch shape — fail loud HERE, naming the object
-         * class field, rather than let the ctor layer die on an id -1
-         * sentinel it cannot attribute. A class that omits &criticality
-         * is a SUPPORTED shape (rows carry no criticality; the
-         * constructors omit the field). */
+         * The id and criticality columns are the class fields the id and
+         * criticality members of the SEQUENCE or SET refer to (the member
+         * the component relation constraint's @ names, and the other
+         * member that refers to a class field): their spelling is the
+         * user's. A class without a criticality member is a SUPPORTED
+         * shape (rows carry no criticality; the constructors omit the
+         * field). */
         {
             int64_t row_id = -1, row_crit = -1;
             int row_id_set = 0;    /* row_id was read (-1 is a valid id) */
             int row_id_range = 0;  /* an id outside the int64 range */
-            const char *row_id_member = "id";
+            const char *row_id_member = id_tok;
             char *id_gov = NULL;   /* Go name of the id column's declared type */
             char *crit_gov = NULL; /* ... of &criticality; NULL = no column */
             int unknown_col = 0;
@@ -572,8 +662,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                 asn1p_value_t *v = cv && cv->value
                                   && cv->value->type != ATV_REFERENCED
                                        ? cv->value : NULL;
-                if(strcmp(fid, "&procedureCode") == 0) {
-                    row_id_member = "procedureCode";
+                if(strcmp(fid, id_field) == 0) {
                     if(v) {
                         if(v->value.v_integer < INT64_MIN
                            || v->value.v_integer > INT64_MAX)
@@ -585,49 +674,30 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                     id_gov = column_governing_go(ctx, ocell->field);
                     id_literal = cell_id_is_literal(cv)
                                  || column_is_inline(ocell->field);
-                } else if(strcmp(fid, "&id") == 0) {
-                    if(v) {
-                        if(v->value.v_integer < INT64_MIN
-                           || v->value.v_integer > INT64_MAX)
-                            row_id_range = 1;
-                        row_id = (int64_t)v->value.v_integer;
-                        row_id_set = 1;
+                } else if(crit_field && strcmp(fid, crit_field) == 0) {
+                    asn1p_expr_t *cdecl_ = TQ_FIRST(&ocell->field->members);
+                    if(cdecl_ && !cdecl_->Identifier
+                       && cdecl_->expr_type == ASN_BASIC_ENUMERATED) {
+                        /* an ENUMERATED written in the class field: its
+                         * values have no Go type to name a constant by */
+                        unknown_col = 1;
+                        fprintf(stderr,
+                                "asn1cgo: object class field %s of object "
+                                "set %s has an inline ENUMERATED type, which "
+                                "the Go backend does not support as the "
+                                "criticality of an open type (module %s)\n",
+                                fid,
+                                ioc.objset && ioc.objset->Identifier
+                                    ? ioc.objset->Identifier : "?",
+                                ctx->module ? ctx->module : "?");
                     }
-                    free(id_gov);
-                    id_gov = column_governing_go(ctx, ocell->field);
-                    id_literal = cell_id_is_literal(cv)
-                                 || column_is_inline(ocell->field);
-                } else if(strcmp(fid, "&criticality") == 0) {
                     if(v) row_crit = (int64_t)v->value.v_integer;
                     free(crit_gov);
                     crit_gov = column_governing_go(ctx, ocell->field);
-                } else if(strcmp(fid, "&presence") == 0) {
-                    /* a known non-dispatch column of the 3GPP IE classes
-                     * (mandatory/optional/conditional): not part of the
-                     * constructor's material — the ctor layer never reads
-                     * it — but a legitimate class field, not an error. */
-                } else if(strcmp(fid, "&InitiatingMessage") == 0
-                          || strcmp(fid, "&SuccessfulOutcome") == 0
-                          || strcmp(fid, "&UnsuccessfulOutcome") == 0) {
-                    /* the procedure-dispatch class's message columns: each
-                     * IS the value column of its own envelope spec (only
-                     * the column matching this walk's value member is
-                     * excluded above); the siblings are known payloads of
-                     * the other two envelope specializations. */
-                } else {
-                    unknown_col = 1;
-                    fprintf(stderr,
-                            "asn1cgo: object class field %s of object set %s "
-                            "is not a recognized dispatch field (recognized: "
-                            "&id, &procedureCode, &criticality, &presence, "
-                            "the procedure message columns; module %s)\n",
-                            fid,
-                            ioc.objset && ioc.objset->Identifier
-                                ? ioc.objset->Identifier
-                                : (cell->value->Identifier
-                                       ? cell->value->Identifier : "?"),
-                            ctx->module ? ctx->module : "?");
                 }
+                /* any other column (&presence, the sibling message columns
+                 * of a procedure-dispatch class, a class field no member
+                 * refers to) takes no part in the dispatch */
             }
             /* the alt payload's own cid: GO_MKID of the chased terminal of
              * the &Value cell (a named message type in this spec) */
@@ -642,7 +712,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                 }
                 if(vt_->Identifier) amsg = GO_MKID(vt_);
             }
-            int is_env = (strcmp(row_id_member, "procedureCode") == 0);
+            int is_env = (strcmp(id_field, "&procedureCode") == 0);
             /* the unrecognized-shape guard: a column the dispatcher did not
              * name, or an id that never resolved (a dispatch column spelled
              * differently leaves row_id at its -1 sentinel even when each
@@ -672,7 +742,8 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
               go_conv_record_ioc_row(x_cid, row_id_member, row_id, row_crit,
                                      present_val, alt_tok, amsg, is_env,
                                      id_gov ? id_gov : "", crit_gov,
-                                     id_literal);
+                                     id_literal, id_gonm, crit_tok,
+                                     crit_gonm, val_tok);
               free(alt_tok); }   /* record copies (go_cstrdup) — owned transcient */
             free(id_gov);
             free(crit_gov);
@@ -747,7 +818,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
          * real asn1c enum-member token). */
         {
             char *raw = go_str_append(strdup(""), x_cid);
-            raw = go_str_append(raw, "__value_PR_");
+            raw = go_str_append_vseg(raw, "_PR_");
             raw = go_str_append(raw, altcid);
             char *go = go_str_append(strdup(""), x_go);
             go = go_str_append(go, "ValuePr");
@@ -839,6 +910,8 @@ alt_done:
         free(altcid);
     }
 done_seen:
+    free(id_field); free(crit_field); free(id_tok); free(crit_tok);
+    free(val_tok); free(id_gonm); free(crit_gonm);
     /* -fopen-type-unknown over an extensible set: the C union's last member
      * `OPEN_TYPE_raw_t unknown` (<X>__value_PR_unknown, one past the
      * deduped alts — asn1c_C.c open_type_alt_count) is the Go alternative
@@ -878,7 +951,7 @@ done_seen:
         type_go = go_str_append(type_go, "ValuePr");
         {
             char *raw = go_str_append(strdup(""), x_cid);
-            raw = go_str_append(raw, "__value_PR_unknown");
+            raw = go_str_append_vseg(raw, "_PR_unknown");
             char *go = go_str_append(strdup(""), x_go);
             go = go_str_append(go, "ValuePr");
             go = go_str_append(go, ugo);
@@ -1012,7 +1085,7 @@ static void
 emit_value_pr_nothing(struct walk_ctx *ctx, const char *x_go,
                       const char *x_cid, const char *parent_path) {
     char *raw = go_str_append(strdup(""), x_cid);
-    raw = go_str_append(raw, "__value_PR_NOTHING");
+    raw = go_str_append_vseg(raw, "_PR_NOTHING");
     char *go = go_str_append(strdup(""), x_go);
     go = go_str_append(go, "ValuePrNothing");
     char *type_go = go_str_append(strdup(""), x_go);

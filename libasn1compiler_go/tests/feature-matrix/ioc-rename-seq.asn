@@ -1,0 +1,22 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- Open-type SEQUENCE whose members and class fields use other names than
+-- id, criticality, value.
+Prio ::= ENUMERATED { reject, ignore, notify }
+Code ::= INTEGER (0..65535)
+R-CLASS ::= CLASS { &code Code UNIQUE, &prio Prio, &Type }
+  WITH SYNTAX { CODE &code PRIO &prio TYPE &Type }
+c-a Code ::= 1
+c-b Code ::= 2
+R-Objs R-CLASS ::= { { CODE c-a PRIO reject TYPE IntVal } |
+                     { CODE c-b PRIO ignore TYPE BoolVal }, ... }
+IntVal ::= INTEGER (0..255)
+BoolVal ::= BOOLEAN
+Field ::= SEQUENCE {
+  rid    R-CLASS.&code ({R-Objs}),
+  rcrit  R-CLASS.&prio ({R-Objs}{@rid}),
+  rvalue R-CLASS.&Type ({R-Objs}{@rid})
+}
+Msg ::= SEQUENCE { ies SEQUENCE (SIZE(0..16)) OF Field }
+
+END

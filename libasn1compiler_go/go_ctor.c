@@ -84,6 +84,20 @@ unprefixed(const char *cid) {
     return cid ? cid : "";
 }
 
+/* "<name>:" followed by spaces up to column `width` (at least one). */
+static char *
+key_pad(const char *name, int width) {
+    size_t n = strlen(name) + 1;
+    size_t w = (size_t)width > n + 1 ? (size_t)width : n + 1;
+    char *k = malloc(w + 1);
+    if(!k) return NULL;
+    memset(k, ' ', w);
+    memcpy(k, name, n - 1);
+    k[n - 1] = ':';
+    k[w] = '\0';
+    return k;
+}
+
 /* ---- one constructor's material ------------------------------------------ */
 
 typedef struct {
@@ -100,6 +114,8 @@ typedef struct {
     int null_alt;      /* TYPE NULL: no payload, the ctor takes no value */
     int64_t id;         /* the IOC row's id (wire value, documentation) */
     int64_t crit;       /* the IOC row's criticality (-1 = class has none) */
+    char *id_key;      /* "<Go id field>:" padded for the literal */
+    char *crit_key;    /* "<Go criticality field>:" padded; NULL = none */
 } ctor_info;
 
 /* goType equality under cross-module qualification: a const's goType may
@@ -316,8 +332,8 @@ go_ctor_emit(const char *go_outdir) {
         const char *null_pr = NULL;
         if(!alt_go) {
             char *node = cfmt2("%s__value", row->spec_cid);
-            char *pr_raw = cfmt2("%s__value_PR_%s", row->spec_cid,
-                                 row->alt_token);
+            char *pr_raw = cfmt2("%s__%s_PR_%s", row->spec_cid,
+                                 row->value_member, row->alt_token);
             if(node && pr_raw && go_conv_is_null_alt(node, row->alt_token)) {
                 for(int j = 0; j < go_names_rows_n(); j++) {
                     if(strcmp(go_names_row_kind(j) ? go_names_row_kind(j)
@@ -548,6 +564,9 @@ go_ctor_emit(const char *go_outdir) {
             ct[n_ct].alt_type = strdup(star);
             ct[n_ct].null_alt = null_alt;
             ct[n_ct].id = row->id;
+            ct[n_ct].id_key = key_pad(row->id_go, row->crit_go ? 13 : 7);
+            ct[n_ct].crit_key = row->crit_go ? key_pad(row->crit_go, 13)
+                                             : NULL;
             ct[n_ct++].crit = row->criticality;
         }
     }
@@ -654,13 +673,13 @@ go_ctor_emit(const char *go_outdir) {
             if(ct[j].null_alt) {
               /* TYPE NULL: no value to carry */
               char *crit_line = crit_on
-                  ? cfmt2("\t\tCriticality: %s,\n", ct[j].crit_ref) : NULL;
+                  ? cfmt2("\t\t%s%s,\n", ct[j].crit_key, ct[j].crit_ref) : NULL;
               if(fprintf(f,
                        "// %s constructs a %s carrying NULL (IOC row "
                        "id=%" PRId64 ").\n"
                        "func %s() %s {\n"
                        "\treturn %s{\n"
-                       "\t\tId:          %s,\n"
+                       "\t\t%s%s,\n"
                        "%s"
                        "\t\tValue: %sValue{\n"
                        "\t\t\tPresent: %s,\n"
@@ -670,7 +689,7 @@ go_ctor_emit(const char *go_outdir) {
                        ct[j].fn, ct[j].x_go, ct[j].id,
                        ct[j].fn, ct[j].x_go,
                        ct[j].x_go,
-                       ct[j].id_ref,
+                       ct[j].id_key, ct[j].id_ref,
                        crit_line ? crit_line : "",
                        ct[j].x_go,
                        ct[j].present) < 0) {
@@ -689,8 +708,8 @@ go_ctor_emit(const char *go_outdir) {
                        "id=%" PRId64 " crit=%" PRId64 ").\n"
                        "func %s(v %s) %s {\n"
                        "\treturn %s{\n"
-                       "\t\tId:          %s,\n"
-                       "\t\tCriticality: %s,\n"
+                       "\t\t%s%s,\n"
+                       "\t\t%s%s,\n"
                        "\t\tValue: %sValue{\n"
                        "\t\t\tPresent: %s,\n"
                        "\t\t\t%s:       &v,\n"
@@ -703,8 +722,8 @@ go_ctor_emit(const char *go_outdir) {
                        ct[j].fn,
                        ct[j].alt_type, ct[j].x_go,
                        ct[j].x_go,
-                       ct[j].id_ref,
-                       ct[j].crit_ref,
+                       ct[j].id_key, ct[j].id_ref,
+                       ct[j].crit_key, ct[j].crit_ref,
                        ct[j].x_go,
                        ct[j].present,
                        ct[j].alt_field) < 0) {
@@ -723,7 +742,7 @@ go_ctor_emit(const char *go_outdir) {
                        "id=%" PRId64 ").\n"
                        "func %s(v %s) %s {\n"
                        "\treturn %s{\n"
-                       "\t\tId:    %s,\n"
+                       "\t\t%s%s,\n"
                        "\t\tValue: %sValue{\n"
                        "\t\t\tPresent: %s,\n"
                        "\t\t\t%s:       &v,\n"
@@ -736,7 +755,7 @@ go_ctor_emit(const char *go_outdir) {
                        ct[j].fn,
                        ct[j].alt_type, ct[j].x_go,
                        ct[j].x_go,
-                       ct[j].id_ref,
+                       ct[j].id_key, ct[j].id_ref,
                        ct[j].x_go,
                        ct[j].present,
                        ct[j].alt_field) < 0) {
@@ -766,6 +785,7 @@ out:
         free(ct[k].id_const); free(ct[k].id_ref);
         free(ct[k].crit_const); free(ct[k].crit_ref); free(ct[k].present);
         free(ct[k].alt_field); free(ct[k].alt_type);
+        free(ct[k].id_key); free(ct[k].crit_key);
     }
     free(ct);
     return rc;

@@ -1,0 +1,16 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- A criticality class field with an inline ENUMERATED type has no Go type
+-- to name the constants by.
+IE-CLASS ::= CLASS { &id INTEGER (0..255) UNIQUE,
+                     &crit ENUMERATED { reject, ignore }, &Value }
+  WITH SYNTAX { ID &id CRIT &crit TYPE &Value }
+Msg-IEs IE-CLASS ::= { { ID 1 CRIT reject TYPE INTEGER (0..255) } |
+                       { ID 2 CRIT ignore TYPE BOOLEAN }, ... }
+Field ::= SEQUENCE {
+  id     IE-CLASS.&id ({Msg-IEs}),
+  crit   IE-CLASS.&crit ({Msg-IEs}{@id}),
+  value  IE-CLASS.&Value ({Msg-IEs}{@id})
+}
+
+END

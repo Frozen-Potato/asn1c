@@ -1,0 +1,18 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- Two members besides the id and the open type refer to class fields: the
+-- Go layer cannot tell which is the criticality.
+Criticality ::= ENUMERATED { reject, ignore, notify }
+IE-CLASS ::= CLASS { &id INTEGER (0..255) UNIQUE, &crit1 Criticality,
+                     &crit2 Criticality, &Value }
+  WITH SYNTAX { ID &id C1 &crit1 C2 &crit2 TYPE &Value }
+Msg-IEs IE-CLASS ::= { { ID 1 C1 reject C2 ignore TYPE INTEGER (0..255) } |
+                       { ID 2 C1 ignore C2 notify TYPE BOOLEAN }, ... }
+Field ::= SEQUENCE {
+  id     IE-CLASS.&id ({Msg-IEs}),
+  c1     IE-CLASS.&crit1 ({Msg-IEs}{@id}),
+  c2     IE-CLASS.&crit2 ({Msg-IEs}{@id}),
+  value  IE-CLASS.&Value ({Msg-IEs}{@id})
+}
+
+END

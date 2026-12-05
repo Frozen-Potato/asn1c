@@ -228,6 +228,50 @@ go_conv_ioc_has(const char *spec_cid) {
     return conv_ioc_first(spec_cid) != NULL;
 }
 
+const char *
+go_conv_ioc_value_member(const char *spec_cid) {
+    const conv_ioc_row *r = conv_ioc_first(spec_cid);
+    return r && r->value_member ? r->value_member : "value";
+}
+
+/* Replace every occurrence of `from` in s by `to`; frees s. */
+static char *
+ioc_replace_all(char *s, const char *from, const char *to) {
+    size_t fl = strlen(from), tl = strlen(to), n = 0;
+    if(!s || fl == 0 || strcmp(from, to) == 0) return s;
+    for(const char *p = s; (p = strstr(p, from)); p += fl) n++;
+    if(n == 0) return s;
+    char *out = malloc(strlen(s) + n * (tl > fl ? tl - fl : 0) + 1);
+    if(!out) { conv_failed_set(); return s; }
+    char *o = out;
+    const char *p = s, *q;
+    while((q = strstr(p, from))) {
+        memcpy(o, p, (size_t)(q - p)); o += q - p;
+        memcpy(o, to, tl); o += tl;
+        p = q + fl;
+    }
+    strcpy(o, p);
+    free(s);
+    return out;
+}
+
+char *
+go_conv_ioc_rename(char *s, const char *spec_cid) {
+    const conv_ioc_row *r = conv_ioc_first(spec_cid);
+    if(!r) return s;
+    /* two phases through placeholders, so a member that is itself named
+     * `value` or `criticality` cannot be rewritten twice */
+    s = ioc_replace_all(s, "->value.", "->\001V.");
+    s = ioc_replace_all(s, "->criticality", "->\001C");
+    char *to_v = go_cfmt("->%s.", r->value_member ? r->value_member : "value");
+    s = ioc_replace_all(s, "->\001V.", to_v);
+    free(to_v);
+    char *to_c = go_cfmt("->%s", r->crit_member ? r->crit_member : "criticality");
+    s = ioc_replace_all(s, "->\001C", to_c);
+    free(to_c);
+    return s;
+}
+
 /* ---- recording (called by go_names.c through go_conv.h) ------------------- */
 
 void
@@ -235,7 +279,9 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
                        int64_t id, int64_t criticality, int present,
                        const char *alt_token, const char *alt_msg,
                        int is_envelope, const char *id_gov,
-                       const char *crit_gov, int id_literal) {
+                       const char *crit_gov, int id_literal,
+                       const char *id_go, const char *crit_member,
+                       const char *crit_go, const char *value_member) {
     if(g_go_conv_n_iocs + 1 > g_conv_cap_iocs) {
         int nc = g_conv_cap_iocs ? g_conv_cap_iocs * 2 : 64;
         conv_ioc_row *nr = realloc(g_go_conv_iocs,
@@ -247,6 +293,10 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
     conv_ioc_row *r = &g_go_conv_iocs[g_go_conv_n_iocs++];
     r->spec_cid = cid_dup(spec_cid);
     r->id_member = go_cstrdup(id_member ? id_member : "id");
+    r->id_go = go_cstrdup(id_go ? id_go : "Id");
+    r->crit_member = crit_member ? go_cstrdup(crit_member) : NULL;
+    r->crit_go = crit_go ? go_cstrdup(crit_go) : NULL;
+    r->value_member = go_cstrdup(value_member ? value_member : "value");
     r->id = id;
     r->criticality = criticality;
     r->present = present;

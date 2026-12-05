@@ -1231,7 +1231,8 @@ go_conv_ioc_alt_prim(void *spec, const char *alt_token, void **union_node) {
     for(int i = 0; i < go_flat_ir_members(spec); i++) {
         void *m = go_flat_ir_member(spec, i);
         if(!go_flat_ir_member_is_nested(m)
-           || strcmp(go_flat_ir_member_token(m), "value") != 0)
+           || strcmp(go_flat_ir_member_token(m),
+                     go_conv_ioc_value_member(go_flat_ir_cid(spec))) != 0)
             continue;
         int nix = go_flat_ir_member_nested_ix(m);
         void *n = (nix >= 0 && nix < go_flat_ir_n_types())
@@ -1260,7 +1261,8 @@ go_conv_ioc_unknown_prim(void *spec, void **union_node) {
     for(int i = 0; i < go_flat_ir_members(spec); i++) {
         void *m = go_flat_ir_member(spec, i);
         if(!go_flat_ir_member_is_nested(m)
-           || strcmp(go_flat_ir_member_token(m), "value") != 0)
+           || strcmp(go_flat_ir_member_token(m),
+                     go_conv_ioc_value_member(go_flat_ir_cid(spec))) != 0)
             continue;
         int nix = go_flat_ir_member_nested_ix(m);
         void *n = (nix >= 0 && nix < go_flat_ir_n_types())
@@ -1284,7 +1286,8 @@ go_conv_ioc_alt_base(void *spec, const char *alt_token) {
     for(int i = 0; i < go_flat_ir_members(spec); i++) {
         void *m = go_flat_ir_member(spec, i);
         if(!go_flat_ir_member_is_nested(m)
-           || strcmp(go_flat_ir_member_token(m), "value") != 0)
+           || strcmp(go_flat_ir_member_token(m),
+                     go_conv_ioc_value_member(go_flat_ir_cid(spec))) != 0)
             continue;
         int nix = go_flat_ir_member_nested_ix(m);
         void *n = (nix >= 0 && nix < go_flat_ir_n_types())
@@ -1374,12 +1377,11 @@ ioc_node_to_body(void *t) {
             }
     const char *id_member = rows[0]->id_member;
     int id_wide = go_conv_ioc_id_wide(t, id_member);
-    int has_crit = (rows[0]->crit_gov != NULL);   /* a class without a
-                                                   * &criticality column has
-                                                   * no criticality member
-                                                   * on either side */
+    int has_crit = (rows[0]->crit_member != NULL);   /* a SEQUENCE without
+                                                   * a criticality member
+                                                   * has none on either side */
     char *tb_ = go_conv_tree_base(t);   /* prefixed base for the PR enum */
-    char *prbase = go_cfmt("%s__value", tb_);   /* the __value PR enum base */
+    char *prbase = go_cfmt("%s__%s", tb_, rows[0]->value_member);   /* the __value PR enum base */
     void *unk_un = NULL;
     void *unk_pm = go_conv_ioc_unknown_prim(t, &unk_un);
 
@@ -1582,5 +1584,5 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("    }\n"); s = go_ca(s, _cf); free(_cf); }
     }
     free(prbase); free(tb_); free(label);
-    return s;
+    return go_conv_ioc_rename(s, cid);
 }

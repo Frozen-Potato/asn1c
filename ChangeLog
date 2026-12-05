@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed: the Go layer of an open-type SEQUENCE or SET needed the member
+      names id, criticality, value and the class fields &id, &criticality;
+      other names (members rid, rvalue, class fields &code, &Type) gave C
+      conversion code that did not compile, or a refusal for other class
+      field names. The id member is now the one the {@..} of the open type's
+      component relation constraint names, the criticality member the other
+      member that refers to a class field (none is allowed), and the class
+      fields are whatever those members refer to; the Go constructors, the
+      conversion code and the value union use the real member names (the Go
+      field of the open type stays Value). A criticality class field with an
+      inline ENUMERATED type, and a SEQUENCE with two candidate criticality
+      members, are refused with exit 70 and a named reason (KNOWN-ISSUES row
+      124). Tests: feature-matrix ioc-rename-*, ioc-nocrit, e2e renopen.
     * Fixed: BMPString and UniversalString values whose size is not a
       multiple of 2 or 4 octets were encoded with the trailing octets
       dropped (XER, print, APER) or written as they are (BER/DER, OER with a

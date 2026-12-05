@@ -1,0 +1,45 @@
+RenOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Open-type SEQUENCE and SET whose members and class fields are not named
+-- id, criticality, value (&id, &criticality, &Value): the id member is the
+-- one the {@..} of the component relation constraint names, the criticality
+-- member the other member that refers to a class field. Generated in the
+-- same run as the other e2e specs (tests/run-e2e.sh); see renopen_test.go.
+
+    RPrio ::= ENUMERATED { reject, ignore, notify }
+    RCLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &prio RPrio,
+        &Type
+    } WITH SYNTAX { CODE &code PRIO &prio TYPE &Type }
+    RObjs RCLS ::= {
+        { CODE 1 PRIO reject TYPE BOOLEAN } |
+        { CODE 2 PRIO ignore TYPE INTEGER (0..255) } |
+        { CODE 3 PRIO notify TYPE UTF8String (SIZE(0..8)) }
+    }
+    RenSeq ::= SEQUENCE {
+        rid     RCLS.&code ({RObjs}),
+        rprio   RCLS.&prio ({RObjs}{@rid}),
+        rvalue  RCLS.&Type ({RObjs}{@rid})
+    }
+    RenSet ::= SET {
+        rid     RCLS.&code ({RObjs}),
+        rprio   RCLS.&prio ({RObjs}{@rid}),
+        rvalue  RCLS.&Type ({RObjs}{@rid})
+    }
+    -- the open type before the id, and the member names with hyphens
+    RenBack ::= SEQUENCE {
+        payload-part RCLS.&Type ({RObjs}{@code-ref}),
+        code-ref     RCLS.&code ({RObjs})
+    }
+
+    NCLS ::= CLASS { &key INTEGER (0..255) UNIQUE, &Body }
+        WITH SYNTAX { KEY &key BODY &Body }
+    NObjs NCLS ::= { { KEY 1 BODY BOOLEAN } | { KEY 2 BODY INTEGER (0..255) } }
+    -- no criticality member at all
+    RenNoCrit ::= SEQUENCE {
+        k   NCLS.&key ({NObjs}),
+        b   NCLS.&Body ({NObjs}{@k})
+    }
+END

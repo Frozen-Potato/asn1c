@@ -965,12 +965,11 @@ ioc_node_from_body(void *t) {
     /* how the id is read from the tree: a native id in place, an INTEGER_t
      * one into the local id_v_ (declared below) */
     char *idrd = id_wide ? go_cstrdup("id_v_") : go_cfmt("in->%s", id_member);
-    int has_crit = (rows[0]->crit_gov != NULL);   /* a class without a
-                                                   * &criticality column has
-                                                   * no criticality member
-                                                   * on either side */
+    int has_crit = (rows[0]->crit_member != NULL);   /* a SEQUENCE without
+                                                   * a criticality member
+                                                   * has none on either side */
     char *tb_ = go_conv_c_base(t);   /* prefixed base for the PR enum */
-    char *prbase = go_cfmt("%s__value", tb_);   /* the __value PR enum base */
+    char *prbase = go_cfmt("%s__%s", tb_, rows[0]->value_member);   /* the __value PR enum base */
     void *unk_un = NULL;
     void *unk_pm = go_conv_ioc_unknown_prim(t, &unk_un);
     /* copy id (criticality iff the class carries the column); look the
@@ -1071,7 +1070,7 @@ ioc_node_from_body(void *t) {
     { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_CHOICE_BAD, \"%s\", \"value\", \"present=%%d\", (int)in->value.present);\n", label); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        }\n    }\n"); s = go_ca(s, _cf); free(_cf); }
     free(prbase); free(idrd); free(tb_); free(label);
-    return s;
+    return go_conv_ioc_rename(s, cid);
 }
 
 /* The public per-node from_body entry (go_conv_to.c's emit driver uses it). */
