@@ -111,6 +111,9 @@ UniversalString__dump(const UniversalString_t *st, int xer,
 	uint8_t *ch;
 	uint8_t *end;
 
+	/* X.690 8.23.7: a whole number of 4-octet characters */
+	if(st->size & 3)
+		return -1;
 	ch = st->buf;
 	end = (st->buf + st->size);
 	if(xer) {

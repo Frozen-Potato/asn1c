@@ -153,7 +153,12 @@ OCTET_STRING_encode_oer(const asn_TYPE_descriptor_t *td,
          * Encode length determinant as _number of octets_, but only
          * if upper bound is not equal to lower bound.
          */
-        ssize_t ret = oer_serialize_length(st->size, cb, app_key);
+        ssize_t ret;
+        /* X.696 27.4 c, d: whole 2- or 4-octet characters */
+        if((specs->subvariant == ASN_OSUBV_U16 && (st->size & 1))
+           || (specs->subvariant == ASN_OSUBV_U32 && (st->size & 3)))
+            ASN__ENCODE_FAILED;
+        ret = oer_serialize_length(st->size, cb, app_key);
         if(ret < 0) {
             ASN__ENCODE_FAILED;
         }

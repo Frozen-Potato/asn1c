@@ -1,4 +1,11 @@
 0.9.29-go.29:
+    * Fixed: BMPString and UniversalString values whose size is not a
+      multiple of 2 or 4 octets were encoded with the trailing octets
+      dropped (XER, print, APER) or written as they are (BER/DER, OER with a
+      length determinant), and a BER encoding of such a length was decoded.
+      Every encoder, the print function and the BER decoder now refuse them
+      (X.690 8.23.7, 8.23.8; X.696 27.4); the constraint check already did
+      (KNOWN-ISSUES row 140). Test: check-235.
     * Fixed: asn_check_constraints() (and converter-example -c) did not
       enforce a REAL WITH COMPONENTS { mantissa, base, exponent } restriction;
       it only chose the C type and the OER form. A finite non-zero value now

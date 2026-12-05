@@ -193,6 +193,18 @@ _new_stack(void) {
 }
 
 /*
+ * BMPString and UniversalString hold whole characters of 2 and 4 octets
+ * (X.690 8.23.8, 8.23.7; X.696 27.4 c, d). Nonzero when a value of this
+ * size cannot be such a string.
+ */
+static int
+OCTET_STRING__bad_unit_size(enum asn_OS_Subvariant sv, size_t size) {
+	if(sv == ASN_OSUBV_U16) return (size & 1) != 0;
+	if(sv == ASN_OSUBV_U32) return (size & 3) != 0;
+	return 0;
+}
+
+/*
  * Decode OCTET STRING type.
  */
 asn_dec_rval_t
@@ -593,6 +605,9 @@ OCTET_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		}
 	}
 
+	if(OCTET_STRING__bad_unit_size(type_variant, st->size))
+		RETURN(RC_FAIL);
+
 	ASN_DEBUG("Took %ld bytes to encode %s: [%s]:%ld",
 		(long)consumed_myself, td->name,
 		(type_variant == ASN_OSUBV_STR) ? (char *)st->buf : "<data>",
@@ -616,6 +631,9 @@ OCTET_STRING_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const BIT_STRING_t *st = (const BIT_STRING_t *)sptr;
 	enum asn_OS_Subvariant type_variant = specs->subvariant;
 	int fix_last_byte = 0;
+
+	if(OCTET_STRING__bad_unit_size(type_variant, st->size))
+		ASN__ENCODE_FAILED;
 
 	ASN_DEBUG("%s %s as OCTET STRING",
 		cb?"Estimating":"Encoding", td->name);
@@ -2102,6 +2120,8 @@ OCTET_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
             unit_bits = OCTET_STRING_aper_unit_bits(cval->range_bits);
 		bpc = OS__BPC_U16;
 		sizeinunits = st->size / 2;
+		if(st->size & 1)
+			ASN__ENCODE_FAILED;
 		break;
 	case ASN_OSUBV_U32:
         unit_bits = 32;
@@ -2109,6 +2129,8 @@ OCTET_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
             unit_bits = OCTET_STRING_aper_unit_bits(cval->range_bits);
 		bpc = OS__BPC_U32;
 		sizeinunits = st->size / 4;
+		if(st->size & 3)
+			ASN__ENCODE_FAILED;
 		break;
 	}
 

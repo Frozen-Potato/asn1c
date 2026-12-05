@@ -113,6 +113,9 @@ BMPString__dump(const BMPString_t *st, int xer,
 	uint8_t *ch;
 	uint8_t *end;
 
+	/* X.690 8.23.8: a whole number of 2-octet characters */
+	if(st->size & 1)
+		return -1;
 	ch = st->buf;
 	end = (st->buf + st->size);
 	if(xer) {

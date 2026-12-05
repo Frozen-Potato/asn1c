@@ -125,6 +125,7 @@ TESTS += check-src/check-231.c
 TESTS += check-src/check-232.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-233.c
 TESTS += check-src/check-234.-fwide-types.c
+TESTS += check-src/check-235.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c
