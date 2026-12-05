@@ -1,4 +1,8 @@
 0.9.29-go.29:
+    * Fixed: the random value generator of BMPString and UniversalString
+      (tests-randomized) draws only characters their XER encoders can write
+      (no surrogate, FFFE, FFFF or value above 10FFFF), so the randomized
+      XER round trips of these types pass again.
     * Fixed (XER CHANGE): the BASIC-XER and canonical XER encoders of
       BMPString and UniversalString wrote the value as raw UTF-8, so a value
       with "&", "<", ">" or a control character gave output that is not

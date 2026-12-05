@@ -2508,6 +2508,41 @@ OCTET_STRING_random_length_constrained(
     return rnd_len;
 }
 
+/*
+ * A character the XER encoders of BMPString and UniversalString can write
+ * (X.680 12.15.1): not a surrogate, not FFFE or FFFF, not above 10FFFF.
+ */
+static int
+OCTET_STRING__xml_char_ok(uintmax_t c) {
+    return !((c >= 0xd800 && c <= 0xdfff) || c == 0xfffe || c == 0xffff
+             || c > 0x10ffff);
+}
+
+/*
+ * Draw a character in [lb..ub] that XML can carry. A bounded number of
+ * redraws, then a bounded scan up and down from the last draw. If the range
+ * holds no such character, the last draw is returned.
+ */
+static uintmax_t
+OCTET_STRING__random_xml_char(uintmax_t lb, uintmax_t ub) {
+    uintmax_t c = lb;
+    uintmax_t i;
+    int tries;
+
+    if(ub > 0x10ffff && lb <= 0x10ffff) ub = 0x10ffff;
+    for(tries = 0; tries < 8; tries++) {
+        c = OCTET_STRING__random_char(lb, ub);
+        if(OCTET_STRING__xml_char_ok(c)) return c;
+    }
+    for(i = 1; i <= 0x20000; i++) {
+        if(c < ub && i <= ub - c && OCTET_STRING__xml_char_ok(c + i))
+            return c + i;
+        if(c > lb && i <= c - lb && OCTET_STRING__xml_char_ok(c - i))
+            return c - i;
+    }
+    return c;
+}
+
 asn_random_fill_result_t
 OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                          const asn_encoding_constraints_t *constraints,
@@ -2582,7 +2617,7 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         break;
     case 2:
         for(b = buf; b < bend; b += unit_bytes) {
-            uint32_t code = OCTET_STRING__random_char(clb, cub);
+            uint32_t code = OCTET_STRING__random_xml_char(clb, cub);
             b[0] = code >> 8;
             b[1] = code;
         }
@@ -2590,7 +2625,7 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         break;
     case 4:
         for(b = buf; b < bend; b += unit_bytes) {
-            uint32_t code = OCTET_STRING__random_char(clb, cub);
+            uint32_t code = OCTET_STRING__random_xml_char(clb, cub);
             b[0] = code >> 24;
             b[1] = code >> 16;
             b[2] = code >> 8;
