@@ -1,0 +1,40 @@
+-- OK: Everything is fine
+-- A SET with no components (X.680 27.1: "SetType ::= SET { } | SET {
+-- ExtensionAndException OptionalExtensionMarker } | ...") builds and
+-- codes in every codec, also nested, as SET OF element and OPTIONAL
+-- member. See check-236.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .236
+
+ModuleEmptySet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 236 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Empty ::= SET { }
+	Ext ::= SET { ... }
+
+	Outer ::= SEQUENCE {
+		a	INTEGER (0..255),
+		e	Empty,
+		o	Empty OPTIONAL,
+		x	Ext,
+		y	Ext OPTIONAL,
+		z	SET { } OPTIONAL,
+		b	BOOLEAN
+	}
+
+	Group ::= SET {
+		a	INTEGER (0..255),
+		e	Empty,
+		x	Ext OPTIONAL,
+		b	BOOLEAN
+	}
+
+	Empties ::= SET OF Empty
+	Exts ::= SEQUENCE OF Ext
+
+END

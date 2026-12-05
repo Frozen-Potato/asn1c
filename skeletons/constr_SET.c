@@ -281,9 +281,12 @@ SET__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		}
 
 		key.el_tag = tlv_tag;
-		t2m = (const asn_TYPE_tag2member_t *)bsearch(&key,
+		/* An empty SET has no tag2el map: bsearch() needs a base. */
+		t2m = specs->tag2el_count
+			? (const asn_TYPE_tag2member_t *)bsearch(&key,
 				specs->tag2el, specs->tag2el_count,
-				sizeof(specs->tag2el[0]), _t2e_cmp);
+				sizeof(specs->tag2el[0]), _t2e_cmp)
+			: 0;
 		if(t2m) {
 			/*
 			 * Found the element corresponding to the tag.

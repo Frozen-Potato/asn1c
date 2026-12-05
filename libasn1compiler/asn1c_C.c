@@ -742,6 +742,13 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 		);
 		mcount++;
 	}
+	if(mcount == 0) {
+		/* An empty SET has no members: C forbids an empty enum. */
+		INDENTED(
+			OUT("%s\t/* No members */\n",
+				c_presence_unknown_name(arg));
+		);
+	}
 	OUT("} %s;\n", c_name(arg).presence_name);
 
 	REDIR(saved_target);
@@ -796,7 +803,8 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 		OUT("/* Presence bitmask: ASN_SET_ISPRESENT(p%s, %s_PR_x) */\n",
 			id, id);
 		OUT("unsigned int _presence_map\n");
-		OUT("\t[((%ld+(8*sizeof(unsigned int))-1)/(8*sizeof(unsigned int)))];\n", mcount);
+		/* C forbids a zero-size array: an empty SET keeps one word. */
+		OUT("\t[((%ld+(8*sizeof(unsigned int))-1)/(8*sizeof(unsigned int)))];\n", mcount ? mcount : 1);
 	);
 
 	PCTX_DEF;
@@ -890,6 +898,16 @@ asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 		OUT("};\n");
 	} else {
 		elements = 0;
+		/*
+		 * SET { ... } has no member but is extensible: its
+		 * extension bit is still present (X.691 19.1, X.696 16.2.2).
+		 */
+		TQ_FOR(v, &(expr->members), next) {
+			if(v->expr_type == A1TC_EXTENSIBLE) {
+				first_extension = 0;
+				break;
+			}
+		}
 	}
 
 	/*
@@ -947,6 +965,8 @@ asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 		if(tag2el_cxer)
 			OUT("asn_MAP_%s_tag2el_cxer_%d,\n",
 				p, expr->_type_unique_index);
+		else if(!tag2el_count)
+			OUT("0,\t/* No tags in the CXER map */\n");
 		else
 			OUT("asn_MAP_%s_tag2el_%d,\t/* Same as above */\n",
 				p, expr->_type_unique_index);

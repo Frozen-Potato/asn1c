@@ -1,4 +1,11 @@
 0.9.29-go.29:
+    * Fixed: an empty SET (SET { } or SET { ... }) generated C that did not
+      compile (empty presence enum, missing tag2el table, zero-size presence
+      map). It now builds and codes in BER/DER, XER, JER, PER and OER, alone,
+      nested, as SET OF element and as OPTIONAL member: "31 00" in BER, and
+      SET { ... } carries its extension bit in PER and OER (X.680 27.1, X.690
+      8.11, X.691 19.1, X.696 16.2.2, 18.1). The BER decoder no longer calls
+      bsearch() on a missing tag map (KNOWN-ISSUES row 111). Test: check-236.
     * Fixed: the Go layer of an open-type SEQUENCE or SET needed the member
       names id, criticality, value and the class fields &id, &criticality;
       other names (members rid, rvalue, class fields &code, &Type) gave C

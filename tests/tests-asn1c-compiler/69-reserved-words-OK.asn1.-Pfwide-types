@@ -14,6 +14,7 @@
  * Method of determining the components presence
  */
 typedef enum class_PR {
+	class_PR_unknown	/* No members */
 } class_PR;
 
 /*** <<< TYPE-DECLS [T] >>> ***/
@@ -29,7 +30,7 @@ typedef struct T {
 		
 		/* Presence bitmask: ASN_SET_ISPRESENT(pclass, class_PR_x) */
 		unsigned int _presence_map
-			[((0+(8*sizeof(unsigned int))-1)/(8*sizeof(unsigned int)))];
+			[((1+(8*sizeof(unsigned int))-1)/(8*sizeof(unsigned int)))];
 		
 		/* Context for parsing across buffer boundaries */
 		asn_struct_ctx_t _asn_ctx;
@@ -88,11 +89,11 @@ asn_SET_specifics_t asn_SPC_class_specs_4 = {
 	offsetof(struct Class, _presence_map),
 	0,	/* No top level tags */
 	0,	/* No tags in the map */
-	asn_MAP_class_tag2el_4,	/* Same as above */
+	0,	/* No tags in the CXER map */
 	0,	/* Count of tags in the CXER map */
 	1,	/* Whether extensible */
 	(const unsigned int *)asn_MAP_class_mmap_4,	/* Mandatory elements map */
-	-1,	/* First extension addition */
+	0,	/* First extension addition */
 	0	/* One past the last extension addition */
 };
 static /* Use -fall-defs-global to expose */
