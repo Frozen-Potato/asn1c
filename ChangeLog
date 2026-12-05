@@ -1,4 +1,15 @@
 0.9.29-go.29:
+    * Fixed: the XER decoders of the character strings accepted a character
+      reference to a code point that is not an xmlcstring character (X.680
+      12.15.1): &#1; to &#8;, &#11;, &#12;, &#14; to &#31;, the surrogates
+      &#xD800; to &#xDFFF; and &#xFFFE; &#xFFFF; were stored in the value
+      (as invalid UTF-8 for the surrogates). XER decoders now refuse them,
+      for GeneralString and the other ISO 2022 types, UTF8String, IA5String,
+      VisibleString, the other restricted strings, BMPString and
+      UniversalString. The control characters are written as the Table 3
+      tags (<nul/> and so on, X.680 12.15.5), which are still accepted, as
+      are references to HT, LF, CR and every other allowed character
+      (KNOWN-ISSUES row 137). Test: check-230.
     * Fixed: an open type inside an extension addition group [[ ]] of a SEQUENCE
       or a SET (id C.&id ({S}), value C.&Value ({S}{@id}) in the group, id in
       the root, id in an addition after the group or in another group, or the

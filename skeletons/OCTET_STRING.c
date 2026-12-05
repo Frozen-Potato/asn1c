@@ -748,10 +748,10 @@ static const struct OCTET_STRING__xer_escape_table_s {
 	OSXET("\074\163\157\057\076"),		/* <so/> */
 	OSXET("\074\163\151\057\076"),		/* <si/> */
 	OSXET("\074\144\154\145\057\076"),	/* <dle/> */
-	OSXET("\074\144\143\061\057\076"),	/* <de1/> */
-	OSXET("\074\144\143\062\057\076"),	/* <de2/> */
-	OSXET("\074\144\143\063\057\076"),	/* <de3/> */
-	OSXET("\074\144\143\064\057\076"),	/* <de4/> */
+	OSXET("\074\144\143\061\057\076"),	/* <dc1/> */
+	OSXET("\074\144\143\062\057\076"),	/* <dc2/> */
+	OSXET("\074\144\143\063\057\076"),	/* <dc3/> */
+	OSXET("\074\144\143\064\057\076"),	/* <dc4/> */
 	OSXET("\074\156\141\153\057\076"),	/* <nak/> */
 	OSXET("\074\163\171\156\057\076"),	/* <syn/> */
 	OSXET("\074\145\164\142\057\076"),	/* <etb/> */
@@ -1061,13 +1061,26 @@ static ssize_t OCTET_STRING__convert_binary(void *sptr, const void *chunk_buf, s
 }
 
 /*
+ * True if the code point may appear in an xmlcstring (X.680 12.15.1):
+ * HT, LF, CR, 20..D7FF, E000..FFFD, 10000..10FFFF. The other control
+ * characters are written as the Table 3 tags (12.15.5), never as references.
+ */
+static int
+OS__xml_char_ok(int32_t v) {
+	return v == 9 || v == 10 || v == 13
+	    || (v >= 0x20 && v <= 0xd7ff)
+	    || (v >= 0xe000 && v <= 0xfffd)
+	    || (v >= 0x10000 && v <= 0x10ffff);
+}
+
+/*
  * Parse one XML reference at p[0] == '&' (X.680 12.15.5, 12.15.8: the five
  * predefined entities and decimal or hexadecimal character references, any
  * number of leading zeros).
  * Returns the length of the whole reference, with its value in *ret_value,
  * 0 if p..p+len is a proper prefix of a valid reference (more data needed),
  * or -1 if no valid reference starts here (unknown entity, bad digits,
- * no digits, value 0 or above U+10FFFF).
+ * no digits, or a value outside the xmlcstring characters of 12.15.1).
  */
 static ssize_t
 OS__parse_entref(const char *p, size_t len, int32_t *ret_value) {
@@ -1098,7 +1111,7 @@ OS__parse_entref(const char *p, size_t len, int32_t *ret_value) {
 			else if(base == 16 && ch >= 0x61 && ch <= 0x66)
 				d = ch - 0x61 + 10;
 			else if(ch == 0x3b) {
-				if(val < 1) return -1;
+				if(!OS__xml_char_ok(val)) return -1;
 				*ret_value = val;
 				return (pval + 1) - p;
 			} else return -1;
