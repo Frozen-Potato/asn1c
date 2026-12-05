@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed (XER CHANGE): the BASIC-XER and canonical XER encoders of
+      BMPString and UniversalString wrote the value as raw UTF-8, so a value
+      with "&", "<", ">" or a control character gave output that is not
+      well-formed XML (the value a&b was written <Bmp>a&b</Bmp>). They now
+      write a valid xmlcstring as the OCTET STRING based string types do:
+      "&amp;", "&lt;", "&gt;" (X.680 12.15.4) and the Table 3 tags for the
+      control characters 0-8, 11, 12 and 14-31 (X.680 12.15.5), so a&b gives
+      <Bmp>a&amp;b</Bmp>; HT, LF, CR, QUOTATION MARK and APOSTROPHE are
+      written as they are. A value with a character that is not an
+      xmlcstring character (a surrogate, FFFE or FFFF, or above 10FFFF;
+      X.680 12.15.1) now makes the XER encoder fail instead of writing it.
+      asn_fprint() output is unchanged (KNOWN-ISSUES row 138).
+      Test: check-231.
     * Fixed: the XER decoders of the character strings accepted a character
       reference to a code point that is not an xmlcstring character (X.680
       12.15.1): &#1; to &#8;, &#11;, &#12;, &#14; to &#31;, the surrogates

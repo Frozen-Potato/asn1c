@@ -34,6 +34,9 @@ xer_type_decoder_f OCTET_STRING_decode_xer_latin1;	/* One character per octet */
 xer_type_encoder_f OCTET_STRING_encode_xer;
 xer_type_encoder_f OCTET_STRING_encode_xer_utf8;
 xer_type_encoder_f OCTET_STRING_encode_xer_latin1;
+
+/* Internal: the X.680 12.15.4/12.15.5 escape of a character, or 0 if none. */
+const char *OCTET_STRING__xer_escape(unsigned int ch, size_t *len);
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 jer_type_decoder_f OCTET_STRING_decode_jer_hex;     /* Hexadecimal */
 jer_type_decoder_f OCTET_STRING_decode_jer_utf8;    /* ASCII/UTF-8 text */

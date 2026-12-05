@@ -5,7 +5,7 @@
  *   in decimal and hexadecimal, with any number of leading zeros;
  * - references to HT, LF, CR and the other allowed code points are accepted;
  * - all 29 Table 3 tags (12.15.5) are decoded to their code point and
- *   (for the types whose encoder writes them) encoded back.
+ *   encoded back (check-231 covers the rest of the encoder escapes).
  */
 #undef	NDEBUG
 #include <stdio.h>
@@ -251,8 +251,7 @@ main(void) {
 
 	for(i = 0; i < 8; i++) {
 		check_family(&fams[i]);
-		/* BMPString and UniversalString encoders do not write tags */
-		check_tags(&fams[i], i < 6);
+		check_tags(&fams[i], 1);
 	}
 	return 0;
 }

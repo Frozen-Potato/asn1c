@@ -121,6 +121,7 @@ TESTS += check-src/check-227.-gen-JER.c
 TESTS += check-src/check-228.-gen-JER.-gen-OER.-gen-PER.c
 TESTS += check-src/check-229.-fcompound-names.-gen-JER.-gen-OER.-gen-PER.c
 TESTS += check-src/check-230.c
+TESTS += check-src/check-231.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

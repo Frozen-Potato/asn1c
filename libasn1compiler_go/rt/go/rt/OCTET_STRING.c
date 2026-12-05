@@ -779,6 +779,22 @@ static const struct OCTET_STRING__xer_escape_table_s {
 	OSXET("\046\147\164\073"),	/* &gt; */
 };
 
+/*
+ * The X.680 12.15.4 / 12.15.5 escape for the character ch (the string to
+ * write instead of ch, its length in *len), or 0 if ch is written as is.
+ * Shared with BMPString and UniversalString.
+ */
+const char *
+OCTET_STRING__xer_escape(unsigned int ch, size_t *len) {
+	if(ch < sizeof(OCTET_STRING__xer_escape_table)
+		/sizeof(OCTET_STRING__xer_escape_table[0])
+	&& OCTET_STRING__xer_escape_table[ch].size) {
+		*len = (size_t)OCTET_STRING__xer_escape_table[ch].size;
+		return OCTET_STRING__xer_escape_table[ch].string;
+	}
+	return 0;
+}
+
 static int
 OS__check_escaped_control_char(const void *buf, int size) {
 	size_t i;

@@ -98,8 +98,14 @@ BMPString_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 /*
  * BMPString specific contents printer.
  */
+/*
+ * Writes the value as UTF-8. With xer set, the characters are escaped as
+ * X.680 12.15.4 and 12.15.5 require, and a value that is not an xmlcstring
+ * (12.15.1: a surrogate unit, FFFE, FFFF) is refused before anything is
+ * written.
+ */
 static ssize_t
-BMPString__dump(const BMPString_t *st,
+BMPString__dump(const BMPString_t *st, int xer,
 		asn_app_consume_bytes_f *cb, void *app_key) {
 	char scratch[128];			/* Scratchpad buffer */
 	char *p = scratch;
@@ -109,13 +115,30 @@ BMPString__dump(const BMPString_t *st,
 
 	ch = st->buf;
 	end = (st->buf + st->size);
+	if(xer) {
+		for(; end - ch >= 2; ch += 2) {
+			unsigned int wc = ((unsigned int)ch[0] << 8) | ch[1];
+			if((wc >= 0xd800 && wc <= 0xdfff) || wc >= 0xfffe)
+				return -1;
+		}
+		ch = st->buf;
+	}
 	for(end--; ch < end; ch += 2) {
 		uint16_t wc = (ch[0] << 8) | ch[1];	/* 2 bytes */
-		if(sizeof(scratch) - (p - scratch) < 3) {
+		if(sizeof(scratch) - (p - scratch) < 8) {
 			wrote += p - scratch;
 			if(cb(scratch, p - scratch, app_key) < 0)
 				return -1;
 			p = scratch;
+		}
+		if(xer) {
+			size_t el;
+			const char *e = OCTET_STRING__xer_escape(wc, &el);
+			if(e) {
+				memcpy(p, e, el);
+				p += el;
+				continue;
+			}
 		}
 		if(wc < 0x80) {
 			*p++ = (char)wc;
@@ -215,7 +238,7 @@ BMPString_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	if(!st || !st->buf)
 		ASN__ENCODE_FAILED;
 
-	er.encoded = BMPString__dump(st, cb, app_key);
+	er.encoded = BMPString__dump(st, 1, cb, app_key);
 	if(er.encoded < 0) ASN__ENCODE_FAILED;
 
 	ASN__ENCODED_OK(er);
@@ -232,7 +255,7 @@ BMPString_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 	if(!st || !st->buf)
 		return (cb("<absent>", 8, app_key) < 0) ? -1 : 0;
 
-	if(BMPString__dump(st, cb, app_key) < 0)
+	if(BMPString__dump(st, 0, cb, app_key) < 0)
 		return -1;
 
 	return 0;

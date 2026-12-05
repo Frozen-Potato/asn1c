@@ -96,8 +96,14 @@ UniversalString_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
     return 0;
 }
 
+/*
+ * Writes the value as UTF-8. With xer set, the characters are escaped as
+ * X.680 12.15.4 and 12.15.5 require, and a value that is not an xmlcstring
+ * (12.15.1: a surrogate, FFFE, FFFF, above 10FFFF) is refused before
+ * anything is written.
+ */
 static ssize_t
-UniversalString__dump(const UniversalString_t *st,
+UniversalString__dump(const UniversalString_t *st, int xer,
 		asn_app_consume_bytes_f *cb, void *app_key) {
 	char scratch[128];			/* Scratchpad buffer */
 	char *p = scratch;
@@ -107,16 +113,37 @@ UniversalString__dump(const UniversalString_t *st,
 
 	ch = st->buf;
 	end = (st->buf + st->size);
+	if(xer) {
+		for(; end - ch >= 4; ch += 4) {
+			uint32_t wc =     ((uint32_t)ch[0] << 24)
+					| ((uint32_t)ch[1] << 16)
+					| ((uint32_t)ch[2] << 8)
+					|  ch[3];
+			if((wc >= 0xd800 && wc <= 0xdfff) || wc == 0xfffe
+			|| wc == 0xffff || wc > 0x10ffff)
+				return -1;
+		}
+		ch = st->buf;
+	}
 	for(end -= 3; ch < end; ch += 4) {
 		uint32_t wc =     (ch[0] << 24)
 				| (ch[1] << 16)
 				| (ch[2] << 8)
 				|  ch[3];	/* 4 bytes */
-		if(sizeof(scratch) - (p - scratch) < 6) {
+		if(sizeof(scratch) - (p - scratch) < 8) {
 			wrote += p - scratch;
 			if(cb(scratch, p - scratch, app_key) < 0)
 				return -1;
 			p = scratch;
+		}
+		if(xer) {
+			size_t el;
+			const char *e = OCTET_STRING__xer_escape(wc, &el);
+			if(e) {
+				memcpy(p, e, el);
+				p += el;
+				continue;
+			}
 		}
 		if(wc < 0x80) {
 			*p++ = (char)wc;
@@ -227,7 +254,7 @@ UniversalString_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	if(!st || !st->buf)
 		ASN__ENCODE_FAILED;
 
-	er.encoded = UniversalString__dump(st, cb, app_key);
+	er.encoded = UniversalString__dump(st, 1, cb, app_key);
 	if(er.encoded < 0) ASN__ENCODE_FAILED;
 
 	ASN__ENCODED_OK(er);
@@ -243,7 +270,7 @@ UniversalString_print(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 	if(!st || !st->buf) return (cb("<absent>", 8, app_key) < 0) ? -1 : 0;
 
-	if(UniversalString__dump(st, cb, app_key) < 0)
+	if(UniversalString__dump(st, 0, cb, app_key) < 0)
 		return -1;
 
 	return 0;

@@ -30,6 +30,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -45,6 +48,9 @@ import (
 type stCase struct {
 	siCase
 	has []string
+	// noXER: the value is not an xmlcstring (X.680 12.15.1), so the C XER
+	// encoder refuses it.
+	noXER bool
 }
 
 func stMk[T any](name, pdu, xer string, v *T, dec func([]byte) (*T, error), has ...string) stCase {
@@ -137,7 +143,11 @@ func stCases() []stCase {
 	add(stMk("bmpfree-130", "BmpFree", stEl("BmpFree", strings.Repeat("x", 130)), stp(st.BmpFree(strings.Repeat("x", 130))), st.DecodeBmpFree))
 	// U+FFFF is a BMP code point; a genuine U+FFFD must not be mistaken for
 	// the replacement the Go runtime yields for invalid UTF-8.
-	add(stMk("bmpfree-ffff", "BmpFree", "", stp(st.BmpFree("a\uffffb")), st.DecodeBmpFree))
+	// XER cannot carry it (X.680 12.15.1: FFFE and FFFF are not xmlcstring
+	// characters), so the C XER encoder refuses it.
+	ffff := stMk("bmpfree-ffff", "BmpFree", "", stp(st.BmpFree("a\uffffb")), st.DecodeBmpFree)
+	ffff.noXER = true
+	add(ffff)
 	add(stMk("bmpfree-fffd", "BmpFree", "", stp(st.BmpFree("\ufffd")), st.DecodeBmpFree))
 	add(stMk("univtop", "UnivTop", stEl("UnivTop", stClef), stp(st.UnivTop(stClef)), st.DecodeUnivTop))
 	add(stMk("univtop-mixed", "UnivTop", stEl("UnivTop", "a"+stClef+"é"), stp(st.UnivTop("a"+stClef+"é")), st.DecodeUnivTop))
@@ -321,6 +331,16 @@ func TestStringsCConverter(t *testing.T) {
 		}
 		if re, ok := siConv(t, bin, c.siCase, aper, "-iaper", "-oaper"); ok && !bytes.Equal(re, aper) {
 			t.Errorf("%s: C APER re-encode % x != Go % x", c.name, re, aper)
+		}
+		if c.noXER {
+			f := filepath.Join(t.TempDir(), "in")
+			if err := os.WriteFile(f, aper, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := exec.Command(bin, "-iaper", "-oxer", "-p", c.pdu, f).CombinedOutput(); err == nil {
+				t.Errorf("%s: C XER encoder wrote %q, want a refusal", c.name, out)
+			}
+			continue
 		}
 		xer, ok := siConv(t, bin, c.siCase, aper, "-iaper", "-oxer")
 		if !ok {
