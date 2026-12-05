@@ -78,6 +78,44 @@ asn1cnst_range_t *asn1constraint_compute_constraint_range(const char *dbg_name,
 void asn1constraint_range_free(asn1cnst_range_t *);
 
 /*
+ * The value set of a REAL type, as far as it is described by X.680 21.5
+ * inner subtyping (WITH COMPONENTS { mantissa, base, exponent }) and the
+ * special values 0, PLUS-INFINITY, MINUS-INFINITY and NOT-A-NUMBER, combined
+ * by UNION, INTERSECTION and serial application.
+ *
+ * The set is a union of at most ASN1CNST_REAL_MAX_BOXES boxes (one per
+ * WITH COMPONENTS) plus a mask of special values. A box admits the finite
+ * non-zero value M x B^E if the base B is in (bases) and both the mantissa M
+ * and the exponent E are inside their bounds. (universe) is set when the
+ * constraint cannot be described this way (an extension marker, a part of
+ * a constraint that is not understood, too many boxes): then no value is
+ * refused, which is always a safe over-approximation of the permitted set.
+ */
+#define ASN1CNST_REAL_MAX_BOXES	8
+#define ASN1CNST_REAL_BASE2	1
+#define ASN1CNST_REAL_BASE10	2
+#define ASN1CNST_REAL_ZERO	1	/* plus zero */
+#define ASN1CNST_REAL_PINF	2	/* PLUS-INFINITY */
+#define ASN1CNST_REAL_MINF	4	/* MINUS-INFINITY */
+#define ASN1CNST_REAL_NAN	8	/* NOT-A-NUMBER */
+#define ASN1CNST_REAL_NEGZERO	16	/* minus zero */
+typedef struct asn1cnst_real_box_s {
+	int bases;	/* ASN1CNST_REAL_BASE2 | ASN1CNST_REAL_BASE10 */
+	int has_mant_min, has_mant_max, has_exp_min, has_exp_max;
+	asn1c_integer_t mant_min, mant_max, exp_min, exp_max;
+} asn1cnst_real_box_t;
+typedef struct asn1cnst_real_set_s {
+	int universe;	/* No restriction can be derived */
+	int special;	/* ASN1CNST_REAL_ZERO | ... */
+	int n_boxes;
+	asn1cnst_real_box_t box[ASN1CNST_REAL_MAX_BOXES];
+} asn1cnst_real_set_t;
+
+/* Compute the value set of a REAL type from its combined constraints. */
+void asn1constraint_real_set(const asn1p_constraint_t *ct,
+	asn1cnst_real_set_t *out);
+
+/*
  * Check that a specific constraint is compatible
  * with the given expression type.
  */

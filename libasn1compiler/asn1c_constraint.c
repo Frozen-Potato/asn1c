@@ -59,6 +59,10 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	struct wide_bounds wide_bounds;
 	abuf *wide_ab = 0;
 	int i;
+	asn1cnst_real_set_t real_set;
+	int real_wcomps = 0;	/* A REAL WITH COMPONENTS check is emitted */
+	int real_wide = 0;	/* ... of a REAL_t, else of a native float */
+	int real_is_float = 0;
 
 	memset(&wide_bounds, 0, sizeof(wide_bounds));
 
@@ -91,6 +95,21 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	if(r_value && etype == ASN_BASIC_INTEGER && r_value->extensible) {
 		asn1constraint_range_free(r_value);
 		r_value = 0;
+	}
+	/*
+	 * X.680 21.5, 51.8: a REAL WITH COMPONENTS restriction on the
+	 * mantissa, base and exponent (and the special values that may be
+	 * added to it by a union) decides which values are permitted.
+	 */
+	if(etype == ASN_BASIC_REAL) {
+		asn1constraint_real_set(ct, &real_set);
+		real_wcomps = !real_set.universe;
+		if(real_wcomps) {
+			enum asn1c_fitsfloat_e fits = asn1c_REAL_fits(arg, expr);
+			real_wide = (arg->flags & A1C_USE_WIDE_TYPES)
+					&& fits == RL_NOTFIT;
+			real_is_float = (fits == RL_FITS_FLOAT32);
+		}
 	}
 	if(r_size) {
 		if(r_size->incompatible
@@ -129,6 +148,42 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	if(produce_st) {
 		const char *tname = asn1c_type_name(arg, arg->expr, TNF_SAFE);
 		OUT("const %s_t *st = (const %s_t *)sptr;\n", tname, tname);
+	}
+
+	if(real_wcomps) {
+		int b;
+		if(real_set.n_boxes) {
+			OUT("static const asn_REAL_wcomps_box_t "
+				"asn_wcomps_boxes[] = {\n");
+			INDENT(+1);
+			for(b = 0; b < real_set.n_boxes; b++) {
+				const asn1cnst_real_box_t *x = &real_set.box[b];
+				OUT("{ %d, %d, ",
+					((x->bases & ASN1CNST_REAL_BASE2)
+						? 1 : 0)
+					| ((x->bases & ASN1CNST_REAL_BASE10)
+						? 2 : 0),
+					(x->has_mant_min ? 1 : 0)
+					| (x->has_mant_max ? 2 : 0)
+					| (x->has_exp_min ? 4 : 0)
+					| (x->has_exp_max ? 8 : 0));
+				OINT(x->mant_min); OUT(", ");
+				OINT(x->mant_max); OUT(", ");
+				OINT(x->exp_min); OUT(", ");
+				OINT(x->exp_max);
+				OUT(" }%s\n",
+					(b + 1 < real_set.n_boxes) ? "," : "");
+			}
+			INDENT(-1);
+			OUT("};\n");
+		}
+		OUT("static const asn_REAL_wcomps_t asn_wcomps = { %d, %d, %s };\n",
+			real_set.special
+			& (ASN1CNST_REAL_ZERO | ASN1CNST_REAL_PINF
+			   | ASN1CNST_REAL_MINF | ASN1CNST_REAL_NAN
+			   | ASN1CNST_REAL_NEGZERO),
+			real_set.n_boxes,
+			real_set.n_boxes ? "asn_wcomps_boxes" : "0");
 	}
 
 	if(r_size || r_value) {
@@ -249,6 +304,19 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
                 value_unused = 1;
             }
             abuf_free(ab);
+		}
+		if(real_wcomps) {
+			if(got_something) { OUT("\n"); OUT(" && "); }
+			if(real_wide)
+				OUT("asn_REAL_wcomps_REAL(st, &asn_wcomps)");
+			else
+				OUT("asn_REAL_wcomps_double("
+					"%s*(const %s *)sptr, %d, "
+					"&asn_wcomps)",
+					real_is_float ? "(double)" : "",
+					real_is_float ? "float" : "double",
+					real_is_float);
+			got_something++;
 		}
 		if(alphabet_table_compiled) {
 			if(got_something) { OUT("\n"); OUT(" && "); }

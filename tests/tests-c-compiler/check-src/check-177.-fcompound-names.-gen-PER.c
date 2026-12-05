@@ -250,6 +250,15 @@ static void same(int shape, void *s, float v) {
 	}
 }
 
+/*
+ * X.680 21.5 NOTE 2: REAL (WITH COMPONENTS {...}) holds only finite non-zero
+ * numbers (every float here is M x 2^E in range); plus and minus zero and the
+ * infinities are not values of the type.
+ */
+static int in_type(double d) {
+	return d != 0.0 && (d - d) == 0.0;
+}
+
 static void one(int shape, float v) {
 	const asn_TYPE_descriptor_t *td = tds[shape];
 	double d = (double)v;
@@ -266,7 +275,7 @@ static void one(int shape, float v) {
 	memset(&ctx, 0, sizeof(ctx));
 
 	fprintf(stderr, "%s %.9g\n", names[shape], d);
-	assert(asn_check_constraints(td, s, 0, 0) == 0);
+	assert((asn_check_constraints(td, s, 0, 0) == 0) == in_type(d));
 
 	for(mode = E_UPER; mode <= E_XER; mode++) {
 		back = 0;
@@ -303,7 +312,8 @@ static void one(int shape, float v) {
 		}
 		assert(rv.code == RC_OK && back);
 		same(shape, back, v);
-		assert(asn_check_constraints(td, back, 0, 0) == 0);
+		assert((asn_check_constraints(td, back, 0, 0) == 0)
+		       == in_type(d));
 		ASN_STRUCT_FREE(*td, back);
 	}
 	ASN_STRUCT_FREE(*td, s);

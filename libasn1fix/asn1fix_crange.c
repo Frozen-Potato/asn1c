@@ -950,6 +950,288 @@ asn1f_real_range_from_WCOMPS(const char *dbg_name,
     return range;
 }
 
+/*
+ * Value sets of REAL types (X.680 21.5, 51.8), see asn1fix_crange.h.
+ */
+#define REAL_BOUND_LIMIT	((asn1c_integer_t)1 << 62)
+
+static int
+_real_range_has(const asn1cnst_range_t *r, asn1c_integer_t v) {
+    int i;
+    if(r->el_count) {
+        for(i = 0; i < r->el_count; i++)
+            if(_real_range_has(r->elements[i], v)) return 1;
+        return 0;
+    }
+    if(r->left.type == ARE_VALUE && v < r->left.value) return 0;
+    if(r->right.type == ARE_VALUE && v > r->right.value) return 0;
+    if(r->left.type == ARE_MAX || r->right.type == ARE_MIN) return 0;
+    return 1;
+}
+
+/* Edges of a plain (lb..ub) range as optional bounds; 0 if it is not plain. */
+static int
+_real_range_bounds(const asn1cnst_range_t *r, int *has_lo, asn1c_integer_t *lo,
+                   int *has_hi, asn1c_integer_t *hi) {
+    if(r->incompatible || r->extensible || r->empty_constraint || r->el_count)
+        return 0;
+    *has_lo = *has_hi = 0;
+    *lo = *hi = 0;
+    /* A bound that a 64-bit signed integer holds only barely is unbounded. */
+    if(r->left.type == ARE_VALUE && r->left.value > -REAL_BOUND_LIMIT
+       && r->left.value < REAL_BOUND_LIMIT) {
+        *has_lo = 1;
+        *lo = r->left.value;
+    } else if(r->left.type == ARE_VALUE && r->left.value >= REAL_BOUND_LIMIT) {
+        return 0;
+    }
+    if(r->right.type == ARE_VALUE && r->right.value > -REAL_BOUND_LIMIT
+       && r->right.value < REAL_BOUND_LIMIT) {
+        *has_hi = 1;
+        *hi = r->right.value;
+    } else if(r->right.type == ARE_VALUE
+              && r->right.value <= -REAL_BOUND_LIMIT) {
+        return 0;
+    }
+    return 1;
+}
+
+static void
+_real_set_universe(asn1cnst_real_set_t *s) {
+    memset(s, 0, sizeof(*s));
+    s->universe = 1;
+}
+
+/* One WITH COMPONENTS { mantissa (..), base (..), exponent (..) }. */
+static void
+_real_set_from_WCOMPS(const asn1p_constraint_t *ct, asn1cnst_real_set_t *s) {
+    asn1cnst_range_t two = {
+        {ARE_VALUE, 0, 2}, {ARE_VALUE, 0, 2}, 0, NULL, 0, 0, 0, 0, 0, 0, 0};
+    asn1cnst_range_t ten = {
+        {ARE_VALUE, 0, 10}, {ARE_VALUE, 0, 10}, 0, NULL, 0, 0, 0, 0, 0, 0, 0};
+    asn1cnst_range_t *two_ten[2];
+    asn1cnst_range_t any_int = {
+        {ARE_MIN, 0, 0}, {ARE_MAX, 0, 0}, 0, NULL, 0, 0, 0, 0, 0, 0, 0};
+    asn1cnst_range_t base_default = {
+        {ARE_VALUE, 0, 2}, {ARE_MAX, 0, 10}, 0, NULL, 0, 0, 0, 0, 0, 0, 0};
+    asn1cnst_real_box_t *box;
+    unsigned int i;
+
+    two_ten[0] = &two;
+    two_ten[1] = &ten;
+    base_default.elements = two_ten;
+    base_default.el_count = 2;
+    base_default.el_size = 2;
+
+    memset(s, 0, sizeof(*s));
+    s->n_boxes = 1;
+    box = &s->box[0];
+    box->bases = ASN1CNST_REAL_BASE2 | ASN1CNST_REAL_BASE10;
+
+    for(i = 0; i < ct->el_count; i++) {
+        const asn1p_constraint_t *el = ct->elements[i];
+        const char *name;
+        asn1cnst_range_t *r;
+        int has_lo, has_hi;
+        asn1c_integer_t lo, hi;
+        int is_base = 0;
+        int which = 0;
+
+        if(el->type == ACT_EL_EXT)
+            continue;	/* A partial specification: nothing is said */
+        if(el->type != ACT_EL_VALUE || !el->value
+           || el->value->type != ATV_REFERENCED
+           || el->el_count > 1)
+            goto unknown;
+        name = asn1p_ref_string(el->value->value.reference);
+        if(!strcmp(name, "mantissa")) which = 1;
+        else if(!strcmp(name, "exponent")) which = 2;
+        else if(!strcmp(name, "base")) is_base = 1;
+        else goto unknown;
+        if(el->el_count == 0) continue;
+
+        r = asn1constraint_compute_constraint_range(
+            "REAL", ASN_BASIC_INTEGER, el->elements[0], ACT_EL_RANGE,
+            is_base ? &base_default : &any_int, 0, CPR_noflags);
+        if(!r) goto unknown;
+        if(is_base) {
+            int bases = 0;
+            if(r->incompatible || r->extensible || r->empty_constraint) {
+                asn1constraint_range_free(r);
+                goto unknown;
+            }
+            if(_real_range_has(r, 2)) bases |= ASN1CNST_REAL_BASE2;
+            if(_real_range_has(r, 10)) bases |= ASN1CNST_REAL_BASE10;
+            asn1constraint_range_free(r);
+            box->bases &= bases;
+            continue;
+        }
+        if(!_real_range_bounds(r, &has_lo, &lo, &has_hi, &hi)) {
+            asn1constraint_range_free(r);
+            goto unknown;
+        }
+        asn1constraint_range_free(r);
+        if(which == 1) {
+            box->has_mant_min = has_lo; box->mant_min = lo;
+            box->has_mant_max = has_hi; box->mant_max = hi;
+        } else {
+            box->has_exp_min = has_lo; box->exp_min = lo;
+            box->has_exp_max = has_hi; box->exp_max = hi;
+        }
+    }
+    if(!box->bases) s->n_boxes = 0;	/* No base is left: an empty set */
+    return;
+unknown:
+    _real_set_universe(s);
+}
+
+#define	REAL_ISECT(has, val, cmp)                                           \
+    do {                                                                    \
+        r->has = a->has || b->has;                                          \
+        if(a->has && b->has)                                                \
+            r->val = (a->val cmp b->val) ? a->val : b->val;                \
+        else                                                                \
+            r->val = a->has ? a->val : b->val;                              \
+    } while(0)
+
+static int
+_real_box_intersect(asn1cnst_real_box_t *r, const asn1cnst_real_box_t *a,
+                    const asn1cnst_real_box_t *b) {
+    memset(r, 0, sizeof(*r));
+    r->bases = a->bases & b->bases;
+    if(!r->bases) return 0;
+    REAL_ISECT(has_mant_min, mant_min, >);
+    REAL_ISECT(has_mant_max, mant_max, <);
+    REAL_ISECT(has_exp_min, exp_min, >);
+    REAL_ISECT(has_exp_max, exp_max, <);
+    if(r->has_mant_min && r->has_mant_max && r->mant_min > r->mant_max)
+        return 0;
+    if(r->has_exp_min && r->has_exp_max && r->exp_min > r->exp_max)
+        return 0;
+    return 1;
+}
+#undef	REAL_ISECT
+
+static void
+_real_set_intersect(asn1cnst_real_set_t *acc, const asn1cnst_real_set_t *with) {
+    asn1cnst_real_set_t res;
+    int i, j;
+
+    if(with->universe) return;
+    if(acc->universe) {
+        *acc = *with;
+        return;
+    }
+    memset(&res, 0, sizeof(res));
+    res.special = acc->special & with->special;
+    for(i = 0; i < acc->n_boxes; i++) {
+        for(j = 0; j < with->n_boxes; j++) {
+            asn1cnst_real_box_t nb;
+            if(!_real_box_intersect(&nb, &acc->box[i], &with->box[j]))
+                continue;
+            if(res.n_boxes == ASN1CNST_REAL_MAX_BOXES) {
+                _real_set_universe(acc);
+                return;
+            }
+            res.box[res.n_boxes++] = nb;
+        }
+    }
+    *acc = res;
+}
+
+static void
+_real_set_union(asn1cnst_real_set_t *acc, const asn1cnst_real_set_t *with) {
+    int i;
+
+    if(acc->universe) return;
+    if(with->universe) {
+        *acc = *with;
+        return;
+    }
+    acc->special |= with->special;
+    for(i = 0; i < with->n_boxes; i++) {
+        if(acc->n_boxes == ASN1CNST_REAL_MAX_BOXES) {
+            _real_set_universe(acc);
+            return;
+        }
+        acc->box[acc->n_boxes++] = with->box[i];
+    }
+}
+
+static void
+_real_set_eval(const asn1p_constraint_t *ct, asn1cnst_real_set_t *out) {
+    unsigned int i;
+
+    memset(out, 0, sizeof(*out));
+    switch(ct->type) {
+    case ACT_CT_WCOMPS:
+        _real_set_from_WCOMPS(ct, out);
+        return;
+    case ACT_EL_VALUE:
+        if(ct->value && ct->value->type == ATV_INTEGER
+           && ct->value->value.v_integer == 0) {
+            out->special = ASN1CNST_REAL_ZERO;
+        } else if(ct->value && ct->value->type == ATV_REAL) {
+            double d = ct->value->value.v_double;
+            if(d != d)
+                out->special = ASN1CNST_REAL_NAN;
+            else if((d - d) != 0.0)
+                out->special = (d > 0) ? ASN1CNST_REAL_PINF
+                                       : ASN1CNST_REAL_MINF;
+            else if(d == 0.0)
+                out->special = (1.0 / d < 0) ? ASN1CNST_REAL_NEGZERO
+                                             : ASN1CNST_REAL_ZERO;
+            else
+                _real_set_universe(out);
+        } else {
+            _real_set_universe(out);
+        }
+        return;
+    case ACT_CA_SET:	/* Serial application: an intersection */
+    case ACT_CA_INT:
+        _real_set_universe(out);
+        for(i = 0; i < ct->el_count; i++) {
+            asn1cnst_real_set_t s;
+            _real_set_eval(ct->elements[i], &s);
+            _real_set_intersect(out, &s);
+        }
+        return;
+    case ACT_CA_UNI:
+    case ACT_CA_CSV:
+        if(ct->el_count == 0) break;
+        for(i = 0; i < ct->el_count; i++) {
+            asn1cnst_real_set_t s;
+            if(ct->elements[i]->type == ACT_EL_EXT) {
+                _real_set_universe(out);	/* Extensible */
+                return;
+            }
+            _real_set_eval(ct->elements[i], &s);
+            if(i == 0) *out = s;
+            else _real_set_union(out, &s);
+        }
+        return;
+    case ACT_CA_EXC:	/* A EXCEPT B: at most A */
+        if(ct->el_count >= 1) {
+            _real_set_eval(ct->elements[0], out);
+            return;
+        }
+        break;
+    default:
+        break;
+    }
+    _real_set_universe(out);
+}
+
+void
+asn1constraint_real_set(const asn1p_constraint_t *ct,
+                        asn1cnst_real_set_t *out) {
+    if(!ct) {
+        _real_set_universe(out);
+        return;
+    }
+    _real_set_eval(ct, out);
+}
+
 asn1cnst_range_t *
 asn1constraint_compute_constraint_range(
     const char *dbg_name, asn1p_expr_type_e expr_type,

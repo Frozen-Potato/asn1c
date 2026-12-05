@@ -123,6 +123,8 @@ TESTS += check-src/check-229.-fcompound-names.-gen-JER.-gen-OER.-gen-PER.c
 TESTS += check-src/check-230.c
 TESTS += check-src/check-231.c
 TESTS += check-src/check-232.-fcompound-names.-gen-JER.c
+TESTS += check-src/check-233.c
+TESTS += check-src/check-234.-fwide-types.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

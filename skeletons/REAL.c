@@ -438,6 +438,110 @@ REAL_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 		buf_ptr, size, REAL__xer_body_decode);
 }
 
+/*
+ * Value sets of REAL types constrained by WITH COMPONENTS, see REAL.h.
+ */
+
+/*
+ * The finite non-zero number whose representations are M0 x B^E0 x 10^-j
+ * (j >= 0) with M0 not divisible by B: M0 x B^j x B^(E0-j). Look for one that
+ * has the mantissa and the exponent in range. Growing the mantissa lowers the
+ * exponent, so the walk ends when either leaves its range.
+ */
+static int
+REAL__wcomps_rep_ok(int negative, asn_int_t m, asn_int_t e, int base,
+                    const asn_REAL_wcomps_box_t *b) {
+    for(;;) {
+        asn_int_t sm = negative ? -m : m;
+        int e_low = (b->bounded & ASN_REAL_WC_EXP_MIN) && e < b->exp_min;
+        int e_high = (b->bounded & ASN_REAL_WC_EXP_MAX) && e > b->exp_max;
+        int m_low = (b->bounded & ASN_REAL_WC_MANT_MIN) && sm < b->mant_min;
+        int m_high = (b->bounded & ASN_REAL_WC_MANT_MAX) && sm > b->mant_max;
+
+        if(!e_low && !e_high && !m_low && !m_high) return 1;
+        if(e_low) return 0;	/* Only lower exponents follow */
+        if(negative ? m_low : m_high) return 0;	/* Only larger mantissas follow */
+        if(m > ASN_INT_MAX / base) {
+            /*
+             * No 64-bit mantissa follows. Larger mantissas are out of range
+             * unless that side is unbounded; exponents e-1, e-2, ... remain.
+             */
+            asn_int_t hi = e - 1;
+            if(negative ? (b->bounded & ASN_REAL_WC_MANT_MIN)
+                        : (b->bounded & ASN_REAL_WC_MANT_MAX))
+                return 0;
+            if((b->bounded & ASN_REAL_WC_EXP_MAX) && hi > b->exp_max)
+                hi = b->exp_max;
+            return !(b->bounded & ASN_REAL_WC_EXP_MIN) || hi >= b->exp_min;
+        }
+        m *= base;
+        e -= 1;
+    }
+}
+
+int
+asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set) {
+    int negative;
+    double a;
+    asn_int_t m2 = 0, e2 = 0;	/* Base 2: M x 2^E, M odd */
+    asn_int_t m10 = 0, e10 = 0;	/* Base 10: M x 10^E, M not divisible by 10 */
+    int have2 = 0, have10 = 0;
+    int i;
+
+    if(d != d) return (set->special & ASN_REAL_WC_NAN) ? 1 : 0;
+    if((d - d) != 0.0)	/* An infinity */
+        return (set->special
+                & (d > 0 ? ASN_REAL_WC_PINF : ASN_REAL_WC_MINF)) ? 1 : 0;
+    if(d == 0.0) {
+        return (set->special
+                & (1.0 / d < 0 ? ASN_REAL_WC_NEGZERO : ASN_REAL_WC_ZERO))
+                   ? 1 : 0;
+    }
+
+    negative = d < 0;
+    a = negative ? -d : d;
+
+    for(i = 0; i < set->n_boxes; i++) {
+        const asn_REAL_wcomps_box_t *b = &set->boxes[i];
+
+        if((b->bases & ASN_REAL_WC_BASE2) && !have2) {
+            int ex;
+            double f = frexp(a, &ex);	/* a = f x 2^ex, 0.5 <= f < 1 */
+            m2 = (asn_int_t)ldexp(f, 53);	/* Exact: at most 53 bits */
+            e2 = (asn_int_t)ex - 53;
+            while(m2 % 2 == 0) {
+                m2 /= 2;
+                e2 += 1;
+            }
+            have2 = 1;
+        }
+        if((b->bases & ASN_REAL_WC_BASE10) && !have10) {
+            char digits[24];
+            int exp10, neg, n, k;
+            n = REAL__shortest_digits(a, is_float, digits, &exp10, &neg);
+            m10 = 0;
+            for(k = 0; k < n && k < 18; k++)
+                m10 = m10 * 10 + (digits[k] - '0');
+            e10 = (asn_int_t)exp10 - (n - 1);
+            have10 = 1;
+        }
+        if((b->bases & ASN_REAL_WC_BASE2)
+           && REAL__wcomps_rep_ok(negative, m2, e2, 2, b))
+            return 1;
+        if((b->bases & ASN_REAL_WC_BASE10)
+           && REAL__wcomps_rep_ok(negative, m10, e10, 10, b))
+            return 1;
+    }
+    return 0;
+}
+
+int
+asn_REAL_wcomps_REAL(const REAL_t *st, const asn_REAL_wcomps_t *set) {
+    double d;
+    if(asn_REAL2double(st, &d)) return 0;
+    return asn_REAL_wcomps_double(d, 0, set);
+}
+
 int
 asn_REAL2double(const REAL_t *st, double *dbl_value) {
 	unsigned int octv;

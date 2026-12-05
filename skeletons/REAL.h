@@ -78,6 +78,52 @@ ssize_t REAL__jer_dump(double d, int is_float, asn_app_consume_bytes_f *cb,
 int asn_REAL2double(const REAL_t *real_ptr, double *d);
 int asn_double2REAL(REAL_t *real_ptr, double d);
 
+#ifndef ASN_REAL_WCOMPS_DEFINED
+#define ASN_REAL_WCOMPS_DEFINED
+/*
+ * Value sets of REAL types constrained by X.680 21.5 inner subtyping:
+ *   REAL (WITH COMPONENTS { mantissa (..), base (..), exponent (..) })
+ * A set is a list of boxes plus some special values. A box admits a finite
+ * non-zero value that can be written as M x B^E with integers M and E, the
+ * base B in (bases), and M and E within the bounds that are given. The real
+ * zero, the infinities and NOT-A-NUMBER are not representable that way (X.680
+ * 21.5 NOTE 2) and belong to the set only if listed in (special).
+ */
+#define ASN_REAL_WC_BASE2       1
+#define ASN_REAL_WC_BASE10      2
+#define ASN_REAL_WC_MANT_MIN    1
+#define ASN_REAL_WC_MANT_MAX    2
+#define ASN_REAL_WC_EXP_MIN     4
+#define ASN_REAL_WC_EXP_MAX     8
+#define ASN_REAL_WC_ZERO        1   /* plus zero */
+#define ASN_REAL_WC_PINF        2   /* PLUS-INFINITY */
+#define ASN_REAL_WC_MINF        4   /* MINUS-INFINITY */
+#define ASN_REAL_WC_NAN         8   /* NOT-A-NUMBER */
+#define ASN_REAL_WC_NEGZERO     16  /* minus zero */
+typedef struct asn_REAL_wcomps_box_s {
+    int bases;      /* ASN_REAL_WC_BASE2 | ASN_REAL_WC_BASE10 */
+    int bounded;    /* Which bounds below are in force: ASN_REAL_WC_*_M* */
+    asn_int_t mant_min, mant_max, exp_min, exp_max;
+} asn_REAL_wcomps_box_t;
+typedef struct asn_REAL_wcomps_s {
+    int special;    /* ASN_REAL_WC_ZERO | ... */
+    int n_boxes;
+    const asn_REAL_wcomps_box_t *boxes;
+} asn_REAL_wcomps_t;
+#endif /* ASN_REAL_WCOMPS_DEFINED */
+
+/* See also NativeReal.h, which has the same definitions (either header may be used alone). */
+/*
+ * Tell whether the value belongs to the set: returns 1 if it does, 0 if not.
+ * A native value carries no base, so it belongs to a box if the number has
+ * some representation M x B^E with an allowed base B (X.680 21.3, 21.5 NOTE 1)
+ * and M, E in range: base 2 is read exactly, base 10 from the shortest
+ * decimal that reads back as the same double (the same float, if is_float).
+ * A REAL_t is judged by the double that asn_REAL2double() makes of it, and
+ * is refused if that conversion fails.
+ */
+int asn_REAL_wcomps_REAL(const REAL_t *, const asn_REAL_wcomps_t *);
+
 /*
  * Downcast double to float while checking that no overflow occurs.
  * This allows stricter control of the input data.

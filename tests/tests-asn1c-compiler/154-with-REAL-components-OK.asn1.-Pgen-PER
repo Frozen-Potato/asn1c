@@ -164,6 +164,10 @@ per_type_encoder_f Indirect_IEEE_binary32_encode_aper;
 int
 Indirect_IEEE_binary32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	static const asn_REAL_wcomps_box_t asn_wcomps_boxes[] = {
+		{ 1, 15, -16777215, 16777215, -149, 104 }
+	};
+	static const asn_REAL_wcomps_t asn_wcomps = { 0, 1, asn_wcomps_boxes };
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -173,11 +177,15 @@ Indirect_IEEE_binary32_constraint(const asn_TYPE_descriptor_t *td, const void *s
 	}
 	
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		/* Nothing is here. See below */
+	if(asn_REAL_wcomps_double((double)*(const float *)sptr, 1, &asn_wcomps)) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_UnconstrainedREAL.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*
@@ -247,6 +255,10 @@ per_type_encoder_f IEEE_binary32_w_encode_aper;
 int
 IEEE_binary32_w_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	static const asn_REAL_wcomps_box_t asn_wcomps_boxes[] = {
+		{ 1, 15, -16777215, 16777215, -149, 104 }
+	};
+	static const asn_REAL_wcomps_t asn_wcomps = { 0, 1, asn_wcomps_boxes };
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -256,11 +268,15 @@ IEEE_binary32_w_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	}
 	
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		/* Nothing is here. See below */
+	if(asn_REAL_wcomps_double((double)*(const float *)sptr, 1, &asn_wcomps)) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_NativeReal.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*
@@ -330,6 +346,10 @@ per_type_encoder_f IEEE_binary32_0w_encode_aper;
 int
 IEEE_binary32_0w_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	static const asn_REAL_wcomps_box_t asn_wcomps_boxes[] = {
+		{ 1, 15, -16777215, 16777215, -149, 104 }
+	};
+	static const asn_REAL_wcomps_t asn_wcomps = { 1, 1, asn_wcomps_boxes };
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -339,11 +359,15 @@ IEEE_binary32_0w_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	}
 	
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		/* Nothing is here. See below */
+	if(asn_REAL_wcomps_double((double)*(const float *)sptr, 1, &asn_wcomps)) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_NativeReal.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*
@@ -413,6 +437,10 @@ per_type_encoder_f IEEE_binary32_w0_encode_aper;
 int
 IEEE_binary32_w0_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	static const asn_REAL_wcomps_box_t asn_wcomps_boxes[] = {
+		{ 1, 15, -16777215, 16777215, -149, 104 }
+	};
+	static const asn_REAL_wcomps_t asn_wcomps = { 1, 1, asn_wcomps_boxes };
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -422,11 +450,15 @@ IEEE_binary32_w0_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	}
 	
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		/* Nothing is here. See below */
+	if(asn_REAL_wcomps_double((double)*(const float *)sptr, 1, &asn_wcomps)) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_NativeReal.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*
@@ -495,6 +527,10 @@ per_type_encoder_f IEEE_binary64_w_encode_aper;
 int
 IEEE_binary64_w_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	static const asn_REAL_wcomps_box_t asn_wcomps_boxes[] = {
+		{ 1, 15, (-INT64_C(9007199254740991)), INT64_C(9007199254740991), -1074, 971 }
+	};
+	static const asn_REAL_wcomps_t asn_wcomps = { 0, 1, asn_wcomps_boxes };
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -504,11 +540,15 @@ IEEE_binary64_w_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	}
 	
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		/* Nothing is here. See below */
+	if(asn_REAL_wcomps_double(*(const double *)sptr, 0, &asn_wcomps)) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_NativeReal.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*
@@ -574,6 +614,10 @@ per_type_encoder_f IEEE_binary64_0w_encode_aper;
 int
 IEEE_binary64_0w_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	static const asn_REAL_wcomps_box_t asn_wcomps_boxes[] = {
+		{ 1, 15, (-INT64_C(9007199254740991)), INT64_C(9007199254740991), -1074, 971 }
+	};
+	static const asn_REAL_wcomps_t asn_wcomps = { 1, 1, asn_wcomps_boxes };
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -583,11 +627,15 @@ IEEE_binary64_0w_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	}
 	
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		/* Nothing is here. See below */
+	if(asn_REAL_wcomps_double(*(const double *)sptr, 0, &asn_wcomps)) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_NativeReal.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*
@@ -653,6 +701,10 @@ per_type_encoder_f IEEE_binary64_w0_encode_aper;
 int
 IEEE_binary64_w0_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	static const asn_REAL_wcomps_box_t asn_wcomps_boxes[] = {
+		{ 1, 15, (-INT64_C(9007199254740991)), INT64_C(9007199254740991), -1074, 971 }
+	};
+	static const asn_REAL_wcomps_t asn_wcomps = { 1, 1, asn_wcomps_boxes };
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -662,11 +714,15 @@ IEEE_binary64_w0_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	}
 	
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		/* Nothing is here. See below */
+	if(asn_REAL_wcomps_double(*(const double *)sptr, 0, &asn_wcomps)) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_NativeReal.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*

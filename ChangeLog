@@ -1,4 +1,16 @@
 0.9.29-go.29:
+    * Fixed: asn_check_constraints() (and converter-example -c) did not
+      enforce a REAL WITH COMPONENTS { mantissa, base, exponent } restriction;
+      it only chose the C type and the OER form. A finite non-zero value now
+      satisfies it when it can be written as M x B^E with a permitted base B
+      and M and E in their ranges (X.680 21.5, 51.8.9); a native value has no
+      base, so base 2 is read exactly and base 10 from its shortest decimal.
+      Behaviour change: the check now refuses plus and minus zero, the
+      infinities and NOT-A-NUMBER for a REAL constrained only by WITH
+      COMPONENTS (X.680 21.4 and 21.5 NOTE 2); a union adds them, as in
+      REAL (0 | WITH COMPONENTS {..}). Serial constraints intersect and an
+      extensible constraint refuses nothing. Decoders and encoders are
+      unchanged (KNOWN-ISSUES row 105). Tests: check-233, check-234.
     * Fixed: the Go backend stopped with an internal error (flat: unresolved
       ref Member, leaf terminal of unsupported kind, name dump invariant
       violated) on an open type inside an extension addition group [[ ]] or

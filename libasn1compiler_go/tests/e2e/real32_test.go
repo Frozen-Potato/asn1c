@@ -36,13 +36,12 @@ var (
 // exponent up to 100) admits
 var r32Max = float32(16777215 * math.Pow(2, 100))
 
-var r32Vals = []float32{1.5, -2.25, 0.1, float32(math.Inf(1)), r32Max}
+// The infinities and zero are not values of these types (see
+// TestReal32StrictRefusal).
+var r32Vals = []float32{1.5, -2.25, 0.1, -r32Max, r32Max}
 
 // r32XER spells a value the way the converter's XER reader takes it.
 func r32XER(v float32) string {
-	if math.IsInf(float64(v), 1) {
-		return "<PLUS-INFINITY/>"
-	}
 	return strconv.FormatFloat(float64(v), 'g', -1, 64)
 }
 
@@ -190,6 +189,22 @@ func TestReal32Default(t *testing.T) {
 	if bin := os.Getenv("ASN1CGO_C_CONVERTER"); bin != "" {
 		if cb := convPDU(t, bin, "RsD", []byte("<RsD><a><true/></a></RsD>"), "-ixer", "-oaper"); !bytes.Equal(cb, b) {
 			t.Errorf("C APER of absent members % x != Go % x", cb, b)
+		}
+	}
+}
+
+// X.680 21.4 and 21.5 NOTE 2: REAL (WITH COMPONENTS { mantissa, base,
+// exponent }) holds only finite non-zero numbers that are M x B^E; plus and
+// minus zero, the infinities and NOT-A-NUMBER are not values of the type
+// unless a union adds them. The constraint check run by Encode refuses them.
+func TestReal32StrictRefusal(t *testing.T) {
+	for _, v := range []float32{float32(math.Inf(1)), float32(math.Inf(-1)), 0,
+		float32(math.Copysign(0, -1)), float32(math.NaN())} {
+		if _, err := (&r32.RsM{A: true, R: v}).Encode(); err == nil {
+			t.Errorf("RsM: encoded %v, want a constraint failure", v)
+		}
+		if _, err := (&r32.RsN{A: true, F: r32.RsFl(v)}).Encode(); err == nil {
+			t.Errorf("RsN: encoded %v, want a constraint failure", v)
 		}
 	}
 }

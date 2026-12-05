@@ -17,6 +17,43 @@
 extern "C" {
 #endif
 
+#ifndef ASN_REAL_WCOMPS_DEFINED
+#define ASN_REAL_WCOMPS_DEFINED
+/*
+ * Value sets of REAL types constrained by X.680 21.5 inner subtyping:
+ *   REAL (WITH COMPONENTS { mantissa (..), base (..), exponent (..) })
+ * A set is a list of boxes plus some special values. A box admits a finite
+ * non-zero value that can be written as M x B^E with integers M and E, the
+ * base B in (bases), and M and E within the bounds that are given. The real
+ * zero, the infinities and NOT-A-NUMBER are not representable that way (X.680
+ * 21.5 NOTE 2) and belong to the set only if listed in (special).
+ */
+#define ASN_REAL_WC_BASE2       1
+#define ASN_REAL_WC_BASE10      2
+#define ASN_REAL_WC_MANT_MIN    1
+#define ASN_REAL_WC_MANT_MAX    2
+#define ASN_REAL_WC_EXP_MIN     4
+#define ASN_REAL_WC_EXP_MAX     8
+#define ASN_REAL_WC_ZERO        1   /* plus zero */
+#define ASN_REAL_WC_PINF        2   /* PLUS-INFINITY */
+#define ASN_REAL_WC_MINF        4   /* MINUS-INFINITY */
+#define ASN_REAL_WC_NAN         8   /* NOT-A-NUMBER */
+#define ASN_REAL_WC_NEGZERO     16  /* minus zero */
+typedef struct asn_REAL_wcomps_box_s {
+    int bases;      /* ASN_REAL_WC_BASE2 | ASN_REAL_WC_BASE10 */
+    int bounded;    /* Which bounds below are in force: ASN_REAL_WC_*_M* */
+    asn_int_t mant_min, mant_max, exp_min, exp_max;
+} asn_REAL_wcomps_box_t;
+typedef struct asn_REAL_wcomps_s {
+    int special;    /* ASN_REAL_WC_ZERO | ... */
+    int n_boxes;
+    const asn_REAL_wcomps_box_t *boxes;
+} asn_REAL_wcomps_t;
+#endif /* ASN_REAL_WCOMPS_DEFINED */
+
+/* See REAL.h: judge a native value; returns 1 if it is in the set. */
+int asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *);
+
 typedef struct asn_NativeReal_specifics_s {
     unsigned float_size; /* sizeof(float) or sizeof(double) */
 } asn_NativeReal_specifics_t;
