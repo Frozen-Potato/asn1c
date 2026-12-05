@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed (XER CHANGE, canonical XER only): canonical XER of GeneralizedTime
+      and UTCTime wrote the string as stored. It now writes the converted form of
+      X.693 9.10 and 9.11: in UTC with "Z", seconds always present, "." as the
+      decimal sign, no trailing zeros in the fraction, and midnight as 000000 of
+      the following day ("20250102030405,50+0100" gives 20250102020405.5Z).
+      Basic XER and JER still write the string as stored.
+      GeneralizedTime_compare() compared fractions of a second with different
+      digit counts wrongly and put a value without a fraction before the same
+      instant with a zero fraction; it now compares the instants exactly (.5
+      equals .50). The constraint check now refuses minutes 60 to 99, a day the
+      month does not have (leap years follow the Gregorian rule), a time
+      difference with hours above 23 or minutes above 59, and UTCTime seconds 60
+      (X.680 47.3 b) 2)). It also refused 19691231235959Z (time_t -1 was taken
+      for an error); it is accepted now (KNOWN-ISSUES rows 130 and 131). Test:
+      check-227.
     * Fixed: the XER character-string decoders were wrong about references.
       The decoder of GeneralString, GraphicString, TeletexString, T61String
       and VideotexString refused the predefined references &quot; and &apos;
@@ -46,11 +61,6 @@
       is. A fraction without digits, and any fraction in a UTCTime (X.680
       47.3), are still refused. No existing output changes (KNOWN-ISSUES row
       127). Test: check-221.
-    * Known issue (KNOWN-ISSUES rows 130, 131, not fixed): GeneralizedTime
-      comparison scales a fraction of a second by its digit count, so ".5Z"
-      and ".50Z" differ; canonical XER writes the GeneralizedTime string as
-      it is instead of the form of X.693 9.10 (Z, seconds present, no
-      trailing zeros).
     * Fixed (JER CHANGE): JER wrote and read GeneralString, GraphicString,
       TeletexString, T61String and VideotexString as characters, one per
       octet. X.697 38.2 encodes them as if they were an octet string, a JSON

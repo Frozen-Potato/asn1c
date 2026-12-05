@@ -184,11 +184,16 @@ UTCTime_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 				&& errno != EPERM)
 			ASN__ENCODE_FAILED;
 
+		/* The window of the two-digit year, as for DER */
+		if(tm.tm_year < 50 || tm.tm_year > 149)
+			ASN__ENCODE_FAILED;
+
 		/* Fractions are not allowed in UTCTime */
 		ut = asn_time2UT(0, &tm, 1);
 		if(!ut) ASN__ENCODE_FAILED;
 
-		rv = OCTET_STRING_encode_xer_utf8(td, sptr, ilevel, flags,
+		/* X.693 9.11: the converted (canonical) string */
+		rv = OCTET_STRING_encode_xer_utf8(td, ut, ilevel, flags,
 			cb, app_key);
 		OCTET_STRING_free(&asn_DEF_UTCTime, ut, 0);
 		return rv;
@@ -256,6 +261,13 @@ asn_UT2time_gmtoff(const UTCTime_t *st, struct tm *_tm, long *opt_gmtoff, int as
 				return -1;
 			}
 		}
+	}
+
+	/* X.680 47.3 b) 2): ss is 00 to 59 (no leap second) */
+	if(st->size >= 12 && st->buf[10] >= 0x36 && st->buf[10] <= 0x39
+	   && st->buf[11] >= 0x30 && st->buf[11] <= 0x39) {
+		errno = EINVAL;
+		return -1;
 	}
 
 	gt.buf = (unsigned char *)buf;

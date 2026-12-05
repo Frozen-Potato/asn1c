@@ -398,7 +398,8 @@ GeneralizedTime_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 		gt = asn_time2GT_frac(0, &tm, fv, fd, 1);
 		if(!gt) ASN__ENCODE_FAILED;
 	
-		rv = OCTET_STRING_encode_xer_utf8(td, sptr, ilevel, flags,
+		/* X.693 9.10: the converted (canonical) string */
+		rv = OCTET_STRING_encode_xer_utf8(td, gt, ilevel, flags,
 			cb, app_key);
 		ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, gt);
 		return rv;
@@ -508,9 +509,33 @@ asn_GT_fraction(uint8_t **bufp, uint8_t *end, int *fvalue, int *fdigits) {
 	return 0;
 }
 
+/*
+ * timegm() and mktime() answer -1 both for an error and for the instant
+ * 1969-12-31 23:59:59 UTC. Tell the two apart: the fields in *in (before
+ * normalization) are that instant if one second later is the epoch.
+ */
+static int
+asn_GT_is_minus_one(const struct tm *in, int utc) {
+	struct tm c = *in;
+
+	c.tm_sec += 1;
+	return (utc ? timegm(&c) : mktime(&c)) == 0;
+}
+
+/* Days in the month of the (proleptic Gregorian) year, month is 1..12. */
+static int
+asn_GT_mdays(int year, int mon) {
+	static const int days[12] = {31, 28, 31, 30, 31, 30,
+	                             31, 31, 30, 31, 30, 31};
+	if(mon == 2 && year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))
+		return 29;
+	return days[mon - 1];
+}
+
 time_t
 asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_digits, struct tm *ret_tm, long *opt_gmtoff, int as_gmt) {
 	struct tm tm_s;
+	int saved_errno = errno;
 	long out_gmtoff = 0;
 	uint8_t *buf;
 	uint8_t *end;
@@ -521,6 +546,7 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	int fvalue = 0;
 	int fdigits = 0;
 	int funit = 1;	/* Seconds in the unit the fraction is of */
+	struct tm in_s;
 	time_t tloc;
 
 	if(!st || !st->buf) {
@@ -663,6 +689,10 @@ offset:
 	buf++;
 	B2F(gmtoff_h);
 	B2F(gmtoff_h);
+	if(gmtoff_h > 23) {	/* ISO 8601: hours 00 to 23 */
+		errno = EINVAL;
+		return -1;
+	}
 	if(buf[-3] == 0x2D)	/* Negative */
 		gmtoff = -1;
 	else
@@ -671,6 +701,10 @@ offset:
 	if((end - buf) == 2) {
 		B2F(gmtoff_m);
 		B2F(gmtoff_m);
+		if(gmtoff_m > 59) {	/* ISO 8601: minutes 00 to 59 */
+			errno = EINVAL;
+			return -1;
+		}
 	} else if(end != buf) {
 		errno = EINVAL;
 		return -1;
@@ -697,8 +731,10 @@ local_finish:
 	 * Validation.
 	 */
 	if((tm_s.tm_mon > 12 || tm_s.tm_mon < 1)
-	|| (tm_s.tm_mday > 31 || tm_s.tm_mday < 1)
+	|| (tm_s.tm_mday < 1
+	    || tm_s.tm_mday > asn_GT_mdays(tm_s.tm_year, tm_s.tm_mon))
 	|| (tm_s.tm_hour > 23)
+	|| (tm_s.tm_min > 59)
 	|| (tm_s.tm_sec > 60)
 	) {
 		errno = EINVAL;
@@ -730,6 +766,7 @@ local_finish:
 
 	/*** AT THIS POINT tm_s is either GMT or local (unknown) ****/
 
+	in_s = tm_s;
 	if(offset_specified) {
 		tloc = timegm(&tm_s);
 	} else {
@@ -741,8 +778,12 @@ local_finish:
 		tloc = mktime(&tm_s);
 	}
 	if(tloc == -1) {
-		errno = EINVAL;
-		return -1;
+		/* -1 is also the valid instant 1969-12-31 23:59:59 UTC */
+		if(!asn_GT_is_minus_one(&in_s, offset_specified)) {
+			errno = EINVAL;
+			return -1;
+		}
+		errno = saved_errno;
 	}
 
 	if(ret_tm || opt_gmtoff) {
@@ -770,11 +811,14 @@ local_finish:
 				 * platform (no tm_gmtoff is needed).
 				 */
 				struct tm tm_c = *r;
-				time_t tg = timegm(&tm_c);
-				if(tg == -1) {
+				time_t tg;
+				struct tm tm_i = tm_c;
+				tg = timegm(&tm_c);
+				if(tg == -1 && !asn_GT_is_minus_one(&tm_i, 1)) {
 					errno = EINVAL;
 					return -1;
 				}
+				errno = saved_errno;
 				out_gmtoff = (long)((long long)tg - (long long)tloc);
 			}
 		}
@@ -785,6 +829,7 @@ local_finish:
 	if(frac_value) *frac_value = fvalue;
 	if(frac_digits) *frac_digits = fdigits;
 
+	if(tloc == -1) errno = saved_errno;
 	return tloc;
 }
 
@@ -974,6 +1019,38 @@ GeneralizedTime_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     return result_ok;
 }
 
+/*
+ * The fractions of a second av / 10^ad and bv / 10^bd (av, bv are not
+ * negative), exactly: trailing zeros do not matter and no fraction is a zero
+ * fraction. No overflow: the scaled value is below 2^31 * 10^9.
+ */
+static int
+GT_compare_fraction(int av, int ad, int bv, int bd) {
+    uint64_t a, b;
+    int diff;
+
+    while(av != 0 && av % 10 == 0) av /= 10, ad--;
+    while(bv != 0 && bv % 10 == 0) bv /= 10, bd--;
+    if(av == 0) ad = 0;
+    if(bv == 0) bd = 0;
+    if(av == 0 || bv == 0) {
+        return (av > 0) - (bv > 0);
+    }
+    a = (uint64_t)av;
+    b = (uint64_t)bv;
+    if(ad < bd) {
+        /* a has fewer digits: a * 10^diff against b */
+        diff = bd - ad;
+        if(diff > 9) return 1;  /* a * 10^diff >= 10^10 > b */
+        while(diff-- > 0) a *= 10;
+    } else if(bd < ad) {
+        diff = ad - bd;
+        if(diff > 9) return -1;
+        while(diff-- > 0) b *= 10;
+    }
+    return (a > b) - (a < b);
+}
+
 int
 GeneralizedTime_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                         const void *bptr) {
@@ -1011,29 +1088,9 @@ GeneralizedTime_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
             return -1;
         } else if(at > bt) {
             return 1;
-        } else if(afrac_digits == bfrac_digits) {
-            if(afrac_value == bfrac_value) {
-                return 0;
-            }
-            if(afrac_value < bfrac_value) {
-                return -1;
-            } else {
-                return 1;
-            }
-        } else if(afrac_digits == 0) {
-            return -1;
-        } else if(bfrac_digits == 0) {
-            return 1;
         } else {
-            double afrac = (double)afrac_value / afrac_digits;
-            double bfrac = (double)bfrac_value / bfrac_digits;
-            if(afrac < bfrac) {
-                return -1;
-            } else if(afrac > bfrac) {
-                return 1;
-            } else {
-                return 0;
-            }
+            return GT_compare_fraction(afrac_value, afrac_digits,
+                                       bfrac_value, bfrac_digits);
         }
     } else if(!a && !b) {
         return 0;

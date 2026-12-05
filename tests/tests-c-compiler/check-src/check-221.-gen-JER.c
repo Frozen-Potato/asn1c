@@ -5,8 +5,8 @@
  * gives the same instant as the form with seconds, and the DER encoder
  * writes the canonical form of X.690 11.7 (seconds present, a fraction of
  * seconds without trailing zeros, "Z"), that is the converted value.
- * JER and canonical XER write the string as it is (nothing there
- * normalizes). See 221-gt-fraction-OK.asn1.
+ * JER writes the string as it is; canonical XER writes the converted
+ * value as DER does (X.693 9.10). See 221-gt-fraction-OK.asn1.
  */
 #undef	NDEBUG
 #include <stdio.h>
@@ -150,10 +150,11 @@ main(void) {
 	enc(ATS_DER, "202501020304.25Z", "\x18\x0f" "20250102030415Z", 17);
 	enc(ATS_DER, "202501020304.01Z", "\x18\x11" "20250102030400.6Z", 19);
 	enc(ATS_DER, "2025010203.14159Z", "\x18\x13" "20250102030829.724Z", 21);
-	/* JER and canonical XER: the string as it is */
+	/* JER: the string as it is */
 	enc(ATS_JER_MINIFIED, "2025010203.5Z", "\"2025010203.5Z\"", 15);
+	/* canonical XER (X.693 9.10): the converted value */
 	enc(ATS_CANONICAL_XER, "202501020304,5Z",
-		"<TGen>202501020304,5Z</TGen>", 28);
+		"<TGen>20250102030430Z</TGen>", 28);
 	/* A refused value is still refused by the encoders */
 	refuse_enc(ATS_DER, "2025010203.Z");
 	refuse_enc(ATS_JER_MINIFIED, "202501020304.Z");

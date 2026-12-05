@@ -518,6 +518,7 @@ func TestStringsDecodeErrors(t *testing.T) {
 func TestStringsTimeSyntax(t *testing.T) {
 	for _, ok := range []string{
 		"250102030405Z", "2501020304Z", "250102030405+0100", "250102030405-0530",
+		"691231235959Z", // time_t -1 is a valid instant
 	} {
 		w, err := stp(st.UtcTop(ok)).Encode()
 		if err != nil {
@@ -532,6 +533,7 @@ func TestStringsTimeSyntax(t *testing.T) {
 		"20250102030405Z", "20250102030405.5Z", "20250102030405.123456Z", "20250102030405+0100",
 		"2025010203Z", "202501020304Z", "20250102030405", "20250102030405,5",
 		"2025010203.5Z", "202501020304,5Z", "2025010203.5+0100", "202501020304.25", // 46.3 a) 3)
+		"19691231235959Z", "20240229000000Z",
 	} {
 		w, err := stp(st.GtTop(ok)).Encode()
 		if err != nil {
@@ -549,12 +551,14 @@ func TestStringsTimeSyntax(t *testing.T) {
 // 47.3); nothing may follow the time zone, and a fraction needs a digit
 // (X.680 46.3).
 func TestStringsTimeRefused(t *testing.T) {
-	for _, v := range []string{"250102030405", "250102030405ZZ", "250102030405Zjunk", "250102030405.5Z"} {
+	for _, v := range []string{"250102030405", "250102030405ZZ", "250102030405Zjunk", "250102030405.5Z",
+		"250102036000Z", "250231000000Z", "250102030460Z", "250102030405+2400"} {
 		if _, err := stp(st.UtcTop(v)).Encode(); err == nil {
 			t.Errorf("UTCTime %q accepted", v)
 		}
 	}
-	for _, v := range []string{"20250102030405.Z", "20250102030405.5ZZ", "20250102030405Z junk", "20250102030405.", "2025010203.Z", "202501020304,"} {
+	for _, v := range []string{"20250102030405.Z", "20250102030405.5ZZ", "20250102030405Z junk", "20250102030405.", "2025010203.Z", "202501020304,",
+		"20250102036000Z", "20250231000000Z", "20250102030405+0160", "20250102240000Z"} {
 		if _, err := stp(st.GtTop(v)).Encode(); err == nil {
 			t.Errorf("GeneralizedTime %q accepted", v)
 		}
