@@ -20,6 +20,16 @@
 #include <Rec.h>
 #include <Cho.h>
 
+/*
+ * Not the C library's isnan() and isinf(): mingw-w64's are inline functions
+ * in math.h whose unsigned arithmetic wraps by design, which trips
+ * -fsanitize=unsigned-integer-overflow in the test.
+ */
+#undef isnan
+#undef isinf
+#define isnan(x)    ((x) != (x))
+#define isinf(x)    (!isnan(x) && ((x) - (x)) != 0.0)
+
 static const uint8_t octs[] = { 0xAB, 0x01, 0xFF };
 
 static void
