@@ -1,4 +1,11 @@
 0.9.29-go.29:
+    * Fixed: the XER decoder of INTEGER (also used by ENUMERATED and native
+      integer types) accepted malformed numbers: a leading "+", a hexadecimal
+      form ("1a", "0x1A", "1a:2b"), "-0" and leading zeros ("007"). They are
+      now refused; only X.680 19.9 XMLSignedNumber (a number without leading
+      zeros, or "-" and a non-zero number) is read, with white-space around it
+      as before. The JER decoder already refused them (KNOWN-ISSUES row 150).
+      Test: check-247.
     * Fixed: converter-example decodes an empty input (offered to the decoder
       once, for every input syntax), so a standalone NULL written as no octets
       in OER decodes from an empty file or standard input; a PDU that consumes

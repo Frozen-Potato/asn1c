@@ -468,20 +468,14 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	intmax_t dec_value;
 	uintmax_t udec_value = 0;	/* Used instead of dec_value if is_udec */
 	int is_udec = 0;
-	intmax_t hex_value = 0;
 	const char *lp;
 	const char *lstart = (const char *)chunk_buf;
 	const char *lstop = lstart + chunk_size;
 	enum {
 		ST_LEADSPACE,
-		ST_SKIPSPHEX,
 		ST_WAITDIGITS,
 		ST_DIGITS,
 		ST_DIGITS_TRAILSPACE,
-		ST_HEXDIGIT1,
-		ST_HEXDIGIT2,
-		ST_HEXDIGITS_TRAILSPACE,
-		ST_HEXCOLON,
 		ST_END_ENUM,
 		ST_UNEXPECTED
 	} state = ST_LEADSPACE;
@@ -506,15 +500,10 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 			switch(state) {
 			case ST_LEADSPACE:
 			case ST_DIGITS_TRAILSPACE:
-			case ST_HEXDIGITS_TRAILSPACE:
-			case ST_SKIPSPHEX:
 				continue;
 			case ST_DIGITS:
 				dec_value_end = lp;
 				state = ST_DIGITS_TRAILSPACE;
-				continue;
-			case ST_HEXCOLON:
-				state = ST_HEXDIGITS_TRAILSPACE;
 				continue;
 			default:
 				break;
@@ -528,30 +517,10 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 				continue;
 			}
 			break;
-		case 0x2b:	/* '+' */
-			if(state == ST_LEADSPACE) {
-				dec_value = 0;
-				dec_value_start = lp;
-				state = ST_WAITDIGITS;
-				continue;
-			}
-			break;
 		case 0x30: case 0x31: case 0x32: case 0x33: case 0x34:
 		case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
 			switch(state) {
 			case ST_DIGITS: continue;
-			case ST_SKIPSPHEX:	/* Fall through */
-			case ST_HEXDIGIT1:
-				hex_value = (lv - 0x30) << 4;
-				state = ST_HEXDIGIT2;
-				continue;
-			case ST_HEXDIGIT2:
-				hex_value += (lv - 0x30);
-				state = ST_HEXCOLON;
-				st->buf[st->size++] = (uint8_t)hex_value;
-				continue;
-			case ST_HEXCOLON:
-				return XPBD_BROKEN_ENCODING;
 			case ST_LEADSPACE:
 				dec_value = 0;
 				dec_value_start = lp;
@@ -580,53 +549,6 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 				ASN_DEBUG("Unknown identifier for INTEGER");
 			}
 			return XPBD_BROKEN_ENCODING;
-		case 0x3a:	/* ':' */
-			if(state == ST_HEXCOLON) {
-				/* This colon is expected */
-				state = ST_HEXDIGIT1;
-				continue;
-			} else if(state == ST_DIGITS) {
-				/* The colon here means that we have
-				 * decoded the first two hexadecimal
-				 * places as a decimal value.
-				 * Switch decoding mode. */
-				ASN_DEBUG("INTEGER re-evaluate as hex form");
-				state = ST_SKIPSPHEX;
-				dec_value_start = 0;
-				lp = lstart - 1;
-				continue;
-			} else {
-				ASN_DEBUG("state %d at %ld", state, (long)(lp - lstart));
-				break;
-			}
-		/* [A-Fa-f] */
-		case 0x41:case 0x42:case 0x43:case 0x44:case 0x45:case 0x46:
-		case 0x61:case 0x62:case 0x63:case 0x64:case 0x65:case 0x66:
-			switch(state) {
-			case ST_SKIPSPHEX:
-			case ST_LEADSPACE: /* Fall through */
-			case ST_HEXDIGIT1:
-				hex_value = lv - ((lv < 0x61) ? 0x41 : 0x61);
-				hex_value += 10;
-				hex_value <<= 4;
-				state = ST_HEXDIGIT2;
-				continue;
-			case ST_HEXDIGIT2:
-				hex_value += lv - ((lv < 0x61) ? 0x41 : 0x61);
-				hex_value += 10;
-				st->buf[st->size++] = (uint8_t)hex_value;
-				state = ST_HEXCOLON;
-				continue;
-			case ST_DIGITS:
-				ASN_DEBUG("INTEGER re-evaluate as hex form");
-				state = ST_SKIPSPHEX;
-				dec_value_start = 0;
-				lp = lstart - 1;
-				continue;
-			default:
-				break;
-			}
-			break;
 		}
 
 		/* Found extra non-numeric stuff */
@@ -649,6 +571,19 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
             const char *const text_end = dec_value_end;
             int try_unsigned = (specs && specs->field_unsigned);
             int big = 0;
+
+            /*
+             * X.680 19.9 XMLSignedNumber is number | "-" number. A "number"
+             * has no leading zero unless it is a single digit (12.8), and
+             * "-" is not used with zero (19.13). A "+" or a hexadecimal
+             * form is not part of the production (X.693 8.3.6, 10.2.6 a).
+             */
+            {
+                const char *d = dec_value_start;
+                if(*d == '-') d++;
+                if(d[0] == '0' && (text_end - d > 1 || d != dec_value_start))
+                    return XPBD_BROKEN_ENCODING;
+            }
 
             if(!try_unsigned) {
                 switch(asn_strtoimax_lim(dec_value_start, &dec_value_end,
@@ -713,14 +648,6 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
             }
         }
 		break;
-	case ST_HEXCOLON:
-	case ST_HEXDIGITS_TRAILSPACE:
-		st->buf[st->size] = 0;	/* Just in case termination */
-		return XPBD_BODY_CONSUMED;
-	case ST_HEXDIGIT1:
-	case ST_HEXDIGIT2:
-	case ST_SKIPSPHEX:
-		return XPBD_BROKEN_ENCODING;
 	case ST_LEADSPACE:
 		/* Content not found */
 		return XPBD_NOT_BODY_IGNORE;
