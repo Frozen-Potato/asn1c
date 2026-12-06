@@ -1,0 +1,8 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- an OPTIONAL open type whose id class field is a wide INTEGER written as an
+-- inline type
+C ::= CLASS { &id INTEGER (0..18446744073709551615) UNIQUE, &Value }
+  WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+Wide-Inl-Opt ::= SEQUENCE { id C.&id ({S}), value C.&Value ({S}{@id}) OPTIONAL }
+END

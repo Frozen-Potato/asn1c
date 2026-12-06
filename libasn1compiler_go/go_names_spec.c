@@ -314,11 +314,17 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
                     /* an inline class-field type (`&id INTEGER (0..255)`):
                      * no named type behind it; the C member is the bare
                      * leaf (long id), so the Flat row is the leaf prim. */
+                    ctx->wide_nr = 1; ctx->wide_hit = 0;
                     int lk = go_classify_leaf(ctx, decl, parent_path);
+                    int mwide = ctx->wide_hit;
+                    ctx->wide_nr = 0; ctx->wide_hit = 0;
+                    if(ctx->bag->failed) { ctx->module = save_module; return; }
                     const char *fprim = go_leaf_flat_prim(lk);
                     if(fprim) {
                         char *tok = go_mk_member(mem);
                         go_flat_member_prim(fprim, tok, 0);
+                        /* a wide inline INTEGER is an INTEGER_t in the tree */
+                        if(mwide) go_flat_last_member_wide();
                         go_flat_last_member_gleaf(lk);
                         go_flat_label_last_member(mem->Identifier);
                         free(tok);

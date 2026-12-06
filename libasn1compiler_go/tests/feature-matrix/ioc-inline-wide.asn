@@ -1,0 +1,8 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- a mandatory open type whose id class field is a wide INTEGER written as an
+-- inline type (held as INTEGER_t), in a class with a criticality
+C ::= CLASS { &id INTEGER (0..18446744073709551615) UNIQUE, &Value }
+  WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+Wide-Inl ::= SEQUENCE { id C.&id ({S}), value C.&Value ({S}{@id}) }
+END

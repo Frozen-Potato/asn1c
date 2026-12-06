@@ -1,4 +1,15 @@
 0.9.29-go.29:
+    * Fixed: an information object set whose id class field is a wide INTEGER
+      written inline (&id INTEGER (0..18446744073709551615) UNIQUE) was
+      emitted with the NativeInteger descriptor and a native value against an
+      INTEGER_t id member, so every decode of the SEQUENCE failed ("bad
+      extension or open type"); the row now has the INTEGER_t value and the
+      INTEGER descriptor of the member. The Go backend classified such an
+      inline id as native and generated uncompilable conversion code; it now
+      uses the INTEGER_t path (KNOWN-ISSUES row 142). Test: check-239;
+      TestIocWideInlineUPER, TestIocWideRoundTrip, TestIocWideCConverter,
+      TestJERIocWideInline (Go); feature-matrix ioc-inline-wide,
+      ioc-inline-wide-opt, ioc-inline-narrow.
     * Fixed: BIT_STRING_compare() ignored the trailing 0 bits of every BIT
       STRING, so '10'B and '100'B of a type without a NamedBitList compared
       equal. It now compares such a type exactly (the trailing 0 bits are part

@@ -1,0 +1,7 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- the id class field is a narrow INTEGER written as an inline type
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value }
+  WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 65535 VALUE INTEGER (0..255) } }
+Narrow-Inl ::= SEQUENCE { id C.&id ({S}), value C.&Value ({S}{@id}) }
+END

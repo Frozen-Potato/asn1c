@@ -27,6 +27,9 @@ ioc-type-null	OK
 ioc-optional-open	OK
 ioc-optional-back	OK
 ioc-optional-wide	OK
+ioc-inline-wide	OK
+ioc-inline-wide-opt	OK
+ioc-inline-narrow	OK
 ioc-optional-ext	REFUSED	asn1cgo: leaf terminal of unsupported kind at Ext-Opt in module Probe
 ioc-extra-after	OK
 ioc-extra-before	OK

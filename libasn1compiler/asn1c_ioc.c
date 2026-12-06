@@ -177,6 +177,19 @@ emit_ioc_bit_string(arg_t *arg, asn1p_expr_t *term, asn1p_expr_t *cvalue,
     return 0;
 }
 
+/*
+ * The type whose C representation the value of a cell must have: the type
+ * of the class field. A value written inline in the object has a plain
+ * INTEGER type without the constraint of the field, so the size of its C
+ * type must come from the field (the id member of a SEQUENCE is declared
+ * from the field type, and the open type lookup compares the two).
+ */
+static asn1p_expr_t *
+ioc_cell_repr_type(struct asn1p_ioc_cell_s *cell) {
+    asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
+    return ft ? ft : cell->value;
+}
+
 static int
 emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
 
@@ -190,7 +203,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
         switch(cv_type->expr_type) {
         case ASN_BASIC_INTEGER:
         case ASN_BASIC_ENUMERATED:
-            switch(asn1c_type_fits_long(arg, cell->value /* sic */)) {
+            switch(asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))) {
             case FL_NOTFIT:
                 GEN_INCLUDE_STD("INTEGER");
                 prim_type = "INTEGER_t";
@@ -430,6 +443,13 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                && (asn1c_bit_string_has_named_bits(cvt)
                    || asn1c_bit_string_has_named_bits(ft)))
                 tn = "BIT_STRING_named";
+            /* An INTEGER too wide for asn_int_t is held as INTEGER_t */
+            if(strcmp(tn, "NativeInteger") == 0
+               && asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))
+                      == FL_NOTFIT) {
+                GEN_INCLUDE_STD("INTEGER");
+                tn = "INTEGER";
+            }
             OUT("&asn_DEF_%s, ", tn);
         }
         OUT("&asn_VAL_%d_%s", cell->value->_type_unique_index,

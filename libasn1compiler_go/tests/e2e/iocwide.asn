@@ -27,4 +27,14 @@ BEGIN
     WM1 ::= SEQUENCE { id WC1.&id ({WSet1}), value WC1.&Val ({WSet1}{@id}) }
     WM2 ::= SEQUENCE { id WC2.&id ({WSet2}), value WC2.&Val ({WSet2}{@id}) }
 
+    -- the id as an inline wide INTEGER type (INTEGER_t in the C tree), in a
+    -- mandatory and in an OPTIONAL open type
+    WC3 ::= CLASS { &id INTEGER (0..18446744073709551615) UNIQUE, &Val }
+        WITH SYNTAX { ID &id TYPE &Val }
+    WSet3 WC3 ::= {
+        { ID 1 TYPE Va } | { ID 4294967296 TYPE Vb } |
+        { ID 9223372036854775807 TYPE Vc }, ... }
+    WM3 ::= SEQUENCE { id WC3.&id ({WSet3}), value WC3.&Val ({WSet3}{@id}) }
+    WM4 ::= SEQUENCE { id WC3.&id ({WSet3}), value WC3.&Val ({WSet3}{@id}) OPTIONAL }
+
 END
