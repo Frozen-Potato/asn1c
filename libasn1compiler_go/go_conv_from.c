@@ -1086,7 +1086,18 @@ ioc_node_from_body(void *t) {
         free(alloc);
     }
     free(label);
-    return go_conv_ioc_rename(s, cid);
+    /* after the rename: an extra member may itself be named `value` or
+     * `criticality`. The members besides the id, the criticality and the open
+     * type convert exactly as the members of a plain SEQUENCE do. */
+    s = go_conv_ioc_rename(s, cid);
+    for(int i = 0, nm = go_flat_ir_members(t); i < nm; i++) {
+        void *m = go_flat_ir_member(t, i);
+        if(!go_conv_ioc_is_extra(rows[0], go_flat_ir_member_token(m))) continue;
+        char *body = member_from(t, m, "in->", "out->");
+        s = go_ca(s, body);
+        free(body);
+    }
+    return s;
 }
 
 /* The public per-node from_body entry (go_conv_to.c's emit driver uses it). */

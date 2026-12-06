@@ -581,6 +581,15 @@ walk_names_child(struct walk_ctx *ctx, asn1p_expr_t *child,
     return rc;
 }
 
+/* The member walk of one member of a field-shaped specialization that is
+ * neither the id, the criticality nor the open type (go_emit_spec). */
+int
+go_walk_names_child(struct walk_ctx *ctx, asn1p_expr_t *child,
+                    const char *parent_path, const char *parent_go,
+                    const char *parent_cid) {
+    return walk_names_child(ctx, child, parent_path, parent_go, parent_cid);
+}
+
 /* field_shaped_element: a SEQ-OF element whose chased terminal is a SEQUENCE
  * with an open-type &Value member — i.e. a ProtocolIE-Field specialization
  * clone (the element a param-container holds). Used to distinguish a

@@ -100,6 +100,71 @@ spec_envelope_members(asn1p_expr_t *seq, asn1p_expr_t *open_member,
     }
 }
 
+/* The open-type member becomes the single `Value` field (the union holder) at
+ * its place among the members, so that the Go structure and the Flat node list
+ * the members in the order of the C structure. Returns -1 on a failure. */
+static int
+emit_spec_value_member(struct walk_ctx *ctx, const char *x_go,
+                       const char *x_cid, const char *parent_path,
+                       asn1p_expr_t *open_member) {
+    /* The union holder.
+     * goName = `Value` (the envelope's value slot, i.e. the field
+     * `Value <X>Value`); the path leaf is the member's ASN.1 identifier so the
+     * dump's provenance reflects the actual member (the index keys the field by
+     * goName). struct-body stage: its field TYPE is the <X>Value union (by VALUE — the
+     * envelope's value slot is the union struct itself
+     * (`Value ActionToBeSetupItemIEsValue`). */
+    {
+        const char *leaf = open_member->Identifier ? open_member->Identifier
+                                                   : "Value";
+        char *path = go_make_path(parent_path, leaf);
+        go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
+                  go_mk_member(open_member), strdup("Value"));
+        const char *vstars = go_member_stars(ctx, open_member, parent_path);
+        if(ctx->bag->failed) {
+            return -1;
+        }
+        char *ft = go_str_append(strdup(""), vstars);
+        ft = go_str_append(ft, x_go);
+        ft = go_str_append(ft, "Value");
+        go_row_set_field_type(ctx->bag, ft);
+        free(ft);
+        /* Flat: the value member nests the open-type
+         * union INLINE ({present, alts...}) — the verbatim .h `value`
+         * member. Mint the nested node (its cid = <x_cid>__value so the
+         * present/alt primes below find it); the alt rows attach under it
+         * via the _on handle the enclosing struct records. OWN the cid (the
+         * GO_MKID static buffer aliases across the compound call). */
+        {
+            char *flat_vtok = go_mk_member(open_member);
+            char *vx_cid = go_str_append(strdup(""), x_cid);
+            vx_cid = go_str_append(vx_cid, "__value");
+            int v_ix = go_flat_struct_nested(vx_cid, ctx->module);
+            /* the value union IS a CHOICE layout ({present, alts}, present
+             * first, exactly the .h `struct <X>__value` wrapper): the glue's
+             * emit_nested dispatches on is_choice — without the flag the
+             * union walked LINEARLY (fill/read of EVERY alt slot, nil *T
+             * handed to the selected alt's fill, unselected pointer slots
+             * deref'd on read: a PDU-envelope round trip faults at
+             * decode).
+             * flat_new_type dedups by (cid, module), so this mint lands the
+             * flag ON the pre-minted node above — but go_flat_choice ALSO
+             * re-binds the cur register to it; go_emit_spec's caller keeps
+             * populating the ENCLOSING struct after this, so save/restore
+             * cur around the call (the walk_names_child CHOICE arm's own
+             * pattern). */
+            {
+                int save_fcur = go_flat_cur_get();
+                go_flat_choice(vx_cid, ctx->module);
+                go_flat_cur_restore(save_fcur);
+            }
+            go_flat_member_nested(v_ix, flat_vtok, *vstars == '*');
+            free(flat_vtok); free(vx_cid);
+        }
+    }
+    return 0;
+}
+
 /* go_emit_spec: the specialization names. X is the type's goName; the
  * specialization mints a named value union (GoName(X)+Value) with a discriminant
  * (GoName(X)+ValuePr), exactly as asn1c emits `struct <X>__value { union {...} }` +
@@ -184,8 +249,53 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
     asn1p_expr_t *mem;
     TQ_FOR(mem, &(seq_terminal->members), next) {
         if(go_construct_is_open_type(mem)) {
+            if(open_member) {
+                fprintf(stderr,
+                        "asn1cgo: open type %s of %s: a second open type "
+                        "member %s (more than one open type member is not "
+                        "supported by the Go backend) (module %s)\n",
+                        open_member->Identifier ? open_member->Identifier : "?",
+                        x_go, mem->Identifier ? mem->Identifier : "?",
+                        ctx->module ? ctx->module : "?");
+                ctx->bag->failed = 1;
+                ctx->module = save_module;
+                return;
+            }
             open_member = mem;
-            continue;   /* emitted as the single `Value` field below */
+            /* the single `Value` field, here, at the member's place */
+            {
+                char *vt_ = go_mk_member(open_member);
+                snprintf(g_vseg, sizeof g_vseg, "__%s", vt_ ? vt_ : "value");
+                free(vt_);
+            }
+            if(emit_spec_value_member(ctx, x_go, x_cid, parent_path,
+                                      open_member) < 0) {
+                ctx->module = save_module;
+                return;
+            }
+            continue;
+        }
+        /* Any other member that is not a class field reference (the id and
+         * the criticality are): an ordinary member, walked as the member of
+         * a plain SEQUENCE is (names, Flat member, DEFAULT value). */
+        if(!go_construct_is_classfield_ref(mem)
+           && mem->expr_type != A1TC_EXTENSIBLE) {
+            const char *save_pgo = ctx->parent_go;
+            const char *save_pcid = ctx->parent_cid;
+            ctx->parent_go = x_go;
+            ctx->parent_cid = x_cid;
+            char *cp = go_make_path(parent_path,
+                                    mem->Identifier ? mem->Identifier : "?");
+            int rc = go_walk_names_child(ctx, mem, cp, x_go, x_cid);
+            free(cp);
+            ctx->parent_go = save_pgo;
+            ctx->parent_cid = save_pcid;
+            if(rc < 0 || ctx->bag->failed) {
+                ctx->bag->failed = 1;
+                ctx->module = save_module;
+                return;
+            }
+            continue;
         }
         /* Skip a bare reference/member with no Identifier (defensive; the
          * envelope members all carry one). */
@@ -277,11 +387,6 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
      * an unforeseen structure — fail loud and file a Q rather than emit a struct
      * with no Value union. go_is_field_shaped_spec already guaranteed one existed at
      * the call site, so this is a consistency guard. */
-    if(open_member) {
-        char *vt_ = go_mk_member(open_member);
-        snprintf(g_vseg, sizeof g_vseg, "__%s", vt_ ? vt_ : "value");
-        free(vt_);
-    }
     if(!open_member) {
         fprintf(stderr,
                 "asn1cgo: field-shaped specialization %s has no open-type &Value "
@@ -292,63 +397,6 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         ctx->module = save_module;
         return;
     }
-    /* The open-type member becomes the single `Value` field (the union holder).
-     * goName = `Value` (the envelope's value slot, i.e. the field
-     * `Value <X>Value`); the path leaf is the member's ASN.1 identifier so the
-     * dump's provenance reflects the actual member (the index keys the field by
-     * goName). struct-body stage: its field TYPE is the <X>Value union (by VALUE — the
-     * envelope's value slot is the union struct itself
-     * (`Value ActionToBeSetupItemIEsValue`). */
-    {
-        const char *leaf = open_member->Identifier ? open_member->Identifier
-                                                   : "Value";
-        char *path = go_make_path(parent_path, leaf);
-        go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
-                  go_mk_member(open_member), strdup("Value"));
-        const char *vstars = go_member_stars(ctx, open_member, parent_path);
-        if(ctx->bag->failed) {
-            ctx->module = save_module;
-            return;
-        }
-        char *ft = go_str_append(strdup(""), vstars);
-        ft = go_str_append(ft, x_go);
-        ft = go_str_append(ft, "Value");
-        go_row_set_field_type(ctx->bag, ft);
-        free(ft);
-        /* Flat: the value member nests the open-type
-         * union INLINE ({present, alts...}) — the verbatim .h `value`
-         * member. Mint the nested node (its cid = <x_cid>__value so the
-         * present/alt primes below find it); the alt rows attach under it
-         * via the _on handle the enclosing struct records. OWN the cid (the
-         * GO_MKID static buffer aliases across the compound call). */
-        {
-            char *flat_vtok = go_mk_member(open_member);
-            char *vx_cid = go_str_append(strdup(""), x_cid);
-            vx_cid = go_str_append(vx_cid, "__value");
-            int v_ix = go_flat_struct_nested(vx_cid, ctx->module);
-            /* the value union IS a CHOICE layout ({present, alts}, present
-             * first, exactly the .h `struct <X>__value` wrapper): the glue's
-             * emit_nested dispatches on is_choice — without the flag the
-             * union walked LINEARLY (fill/read of EVERY alt slot, nil *T
-             * handed to the selected alt's fill, unselected pointer slots
-             * deref'd on read: a PDU-envelope round trip faults at
-             * decode).
-             * flat_new_type dedups by (cid, module), so this mint lands the
-             * flag ON the pre-minted node above — but go_flat_choice ALSO
-             * re-binds the cur register to it; go_emit_spec's caller keeps
-             * populating the ENCLOSING struct after this, so save/restore
-             * cur around the call (the walk_names_child CHOICE arm's own
-             * pattern). */
-            {
-                int save_fcur = go_flat_cur_get();
-                go_flat_choice(vx_cid, ctx->module);
-                go_flat_cur_restore(save_fcur);
-            }
-            go_flat_member_nested(v_ix, flat_vtok, *vstars == '*');
-            free(flat_vtok); free(vx_cid);
-        }
-    }
-
     /* spec-value: GoName(X)+Value — the open-type value union. rawCid = <X_cid>__value
      * (the real asn1c `struct <X_cid>__value {...}` wrapper tag). struct-body stage: the
      * UNION is a struct too (Present + one pointer field per alt — the pointer-per-alt form

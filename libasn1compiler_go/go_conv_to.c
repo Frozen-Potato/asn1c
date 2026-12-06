@@ -1065,11 +1065,9 @@ arm_nested_to(void *t, void *m, const char *in_acc, const char *out_acc) {
 /* Walk one struct-like node's members, emitting an arm per member with the
  * given accessor prefixes ("" = node-level "in"/"out"). */
 static char *
-struct_members_to(void *t, const char *in_acc, const char *out_acc) {
+struct_member_to(void *t, void *m, const char *in_acc, const char *out_acc) {
     char *s = go_cstrdup("");
-    int nm = go_flat_ir_members(t);
-    for(int i = 0; i < nm; i++) {
-        void *m = go_flat_ir_member(t, i);
+    {
         const char *tok = go_flat_ir_member_token(m);
         char *ia = go_cfmt("%s%s", in_acc, tok);
         char *oa = go_cfmt("%s%s", out_acc, tok);
@@ -1115,6 +1113,34 @@ struct_members_to(void *t, const char *in_acc, const char *out_acc) {
         }
         s = go_ca(s, body);
         free(body); free(ia); free(oa);
+    }
+    return s;
+}
+
+static char *
+struct_members_to(void *t, const char *in_acc, const char *out_acc) {
+    char *s = go_cstrdup("");
+    int nm = go_flat_ir_members(t);
+    for(int i = 0; i < nm; i++) {
+        char *body = struct_member_to(t, go_flat_ir_member(t, i), in_acc, out_acc);
+        s = go_ca(s, body);
+        free(body);
+    }
+    return s;
+}
+
+/* The members of an IOC spec node besides the id, the criticality and the
+ * open type: converted exactly as the members of a plain SEQUENCE are. */
+static char *
+ioc_extras_to(void *t, const conv_ioc_row *r) {
+    char *s = go_cstrdup("");
+    int nm = go_flat_ir_members(t);
+    for(int i = 0; i < nm; i++) {
+        void *m = go_flat_ir_member(t, i);
+        if(!go_conv_ioc_is_extra(r, go_flat_ir_member_token(m))) continue;
+        char *body = struct_member_to(t, m, "in->", "out->");
+        s = go_ca(s, body);
+        free(body);
     }
     return s;
 }
@@ -1624,5 +1650,13 @@ ioc_node_to_body(void *t) {
         s = go_conv_replace_all(s, "out->value.choice.", "out->value->choice.");
         free(alloc); free(lab);
     }
-    return go_conv_ioc_rename(s, cid);
+    /* after the rename: an extra member may itself be named `value` or
+     * `criticality` */
+    s = go_conv_ioc_rename(s, cid);
+    {
+        char *x = ioc_extras_to(t, rows[0]);
+        s = go_ca(s, x);
+        free(x);
+    }
+    return s;
 }

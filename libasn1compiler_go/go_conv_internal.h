@@ -154,6 +154,9 @@ char *go_conv_ioc_rename(char *s, const char *spec_cid);
 /* 1 iff the open type member of an IOC spec node is OPTIONAL (a pointer
  * slot, NULL = absent); 0 when not or unrecorded. */
 int go_conv_ioc_value_opt(const char *spec_cid);
+/* 1 iff the member with C token tok of an IOC spec node is none of the id,
+ * the criticality and the open type (an ordinary member). */
+int go_conv_ioc_is_extra(const conv_ioc_row *r, const char *tok);
 /* Replace every occurrence of `from` in s by `to`; frees s, returns the
  * result (s itself when there is no occurrence). */
 char *go_conv_replace_all(char *s, const char *from, const char *to);

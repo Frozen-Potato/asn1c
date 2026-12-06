@@ -1,0 +1,85 @@
+ExtMem DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Members besides the id, the criticality and the open type in a SEQUENCE or
+-- SET that has an open type (X.681 and X.682 allow any other component next
+-- to them): before, between or after, mandatory, OPTIONAL and DEFAULT, of
+-- several types, with a mandatory and an OPTIONAL open type. Generated in the
+-- same run as the other e2e specs (tests/run-e2e.sh); see extmem_test.go.
+
+    XPrio ::= ENUMERATED { reject, ignore, notify }
+    XCLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &prio XPrio,
+        &Type
+    } WITH SYNTAX { CODE &code PRIO &prio TYPE &Type }
+    XObjs XCLS ::= {
+        { CODE 1 PRIO reject TYPE BOOLEAN } |
+        { CODE 2 PRIO ignore TYPE INTEGER (0..255) } |
+        { CODE 3 PRIO notify TYPE UTF8String (SIZE(0..8)) }
+    }
+    XInner ::= SEQUENCE { a INTEGER (0..255), b BOOLEAN }
+
+    -- after the open type
+    XAfter ::= SEQUENCE {
+        xid     XCLS.&code ({XObjs}),
+        xprio   XCLS.&prio ({XObjs}{@xid}),
+        xval    XCLS.&Type ({XObjs}{@xid}),
+        flag    BOOLEAN,
+        num     INTEGER (0..1000),
+        blob    OCTET STRING (SIZE(0..4)),
+        inner   XInner
+    }
+    -- before the id
+    XBefore ::= SEQUENCE {
+        flag    BOOLEAN,
+        xid     XCLS.&code ({XObjs}),
+        xprio   XCLS.&prio ({XObjs}{@xid}),
+        xval    XCLS.&Type ({XObjs}{@xid})
+    }
+    -- between the members
+    XBetween ::= SEQUENCE {
+        head    BOOLEAN,
+        xid     XCLS.&code ({XObjs}),
+        mid     INTEGER (0..1000),
+        xprio   XCLS.&prio ({XObjs}{@xid}),
+        inner   XInner,
+        xval    XCLS.&Type ({XObjs}{@xid}),
+        tail    BOOLEAN
+    }
+    -- OPTIONAL and DEFAULT members
+    XOpt ::= SEQUENCE {
+        xid     XCLS.&code ({XObjs}),
+        xprio   XCLS.&prio ({XObjs}{@xid}),
+        xval    XCLS.&Type ({XObjs}{@xid}),
+        opt     INTEGER (0..255) OPTIONAL,
+        optin   XInner OPTIONAL,
+        dflt    INTEGER (0..255) DEFAULT 5,
+        flag    BOOLEAN
+    }
+    -- a SET
+    XSet ::= SET {
+        flag    BOOLEAN,
+        xid     XCLS.&code ({XObjs}),
+        xprio   XCLS.&prio ({XObjs}{@xid}),
+        xval    XCLS.&Type ({XObjs}{@xid}),
+        num     INTEGER (0..1000),
+        opt     OCTET STRING (SIZE(0..4)) OPTIONAL
+    }
+    -- an OPTIONAL open type
+    XOptVal ::= SEQUENCE {
+        flag    BOOLEAN,
+        xid     XCLS.&code ({XObjs}),
+        xprio   XCLS.&prio ({XObjs}{@xid}),
+        xval    XCLS.&Type ({XObjs}{@xid}) OPTIONAL,
+        inner   XInner,
+        opt     INTEGER (0..255) OPTIONAL
+    }
+    XOptValSet ::= SET {
+        xval    XCLS.&Type ({XObjs}{@xid}) OPTIONAL,
+        flag    BOOLEAN,
+        xid     XCLS.&code ({XObjs}),
+        xprio   XCLS.&prio ({XObjs}{@xid}),
+        opt     INTEGER (0..255) OPTIONAL
+    }
+END

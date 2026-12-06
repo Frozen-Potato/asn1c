@@ -240,6 +240,13 @@ go_conv_ioc_value_opt(const char *spec_cid) {
     return r ? r->value_opt : 0;
 }
 
+int
+go_conv_ioc_is_extra(const conv_ioc_row *r, const char *tok) {
+    return strcmp(tok, r->id_member) != 0
+        && !(r->crit_member && strcmp(tok, r->crit_member) == 0)
+        && strcmp(tok, r->value_member) != 0;
+}
+
 /* Replace every occurrence of `from` in s by `to`; frees s. */
 char *
 go_conv_replace_all(char *s, const char *from, const char *to) {

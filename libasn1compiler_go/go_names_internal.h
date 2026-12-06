@@ -376,6 +376,9 @@ void go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
 /* go_names_walk.c */
 int go_walk_names_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                        const char *parent_path);
+int go_walk_names_child(struct walk_ctx *ctx, asn1p_expr_t *child,
+                        const char *parent_path, const char *parent_go,
+                        const char *parent_cid);
 int go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr);
 
 #endif /* GO_NAMES_INTERNAL_H */

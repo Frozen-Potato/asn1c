@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: the Go backend lost every member of an open-type SEQUENCE or SET
+      besides the id, the criticality and the open type (data loss: the Go
+      field was there, the conversion to and from the C structure ignored it,
+      so it came back zero or absent), and an OPTIONAL member among them had
+      no pointer field. Such a member (mandatory, OPTIONAL or DEFAULT, of any
+      type, before, between or after the others, with a mandatory or an
+      OPTIONAL open type, in a SEQUENCE or a SET) is converted exactly as the
+      member of a plain SEQUENCE, in APER, UPER, JER and XER, and the Go
+      struct lists the members in the order of the C structure. The
+      constructors start from New<Type>() when it exists, so a DEFAULT member
+      holds its DEFAULT. A second open type member is refused (exit 70).
+      (KNOWN-ISSUES row 141). Tests: feature matrix ioc-extra-after,
+      ioc-extra-before, ioc-extra-between, ioc-extra-optional, ioc-extra-set,
+      ioc-extra-optval, ioc-extra-nocrit, ioc-extra-twoopen; e2e extmem.asn
+      (TestExtMemRoundTrip, TestExtMemCConverter, TestJERExtMem).
     * Fixed: a BIT STRING value in an information object set (a field &fl BIT
       STRING { a(0), b(1) } or a named BIT STRING type, with an object value
       { a }, { a, b }, { }, a bstring or an hstring) stopped asn1c with

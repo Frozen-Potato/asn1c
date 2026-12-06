@@ -116,9 +116,44 @@ typedef struct {
     int64_t crit;       /* the IOC row's criticality (-1 = class has none) */
     char *id_key;      /* "<Go id field>:" padded for the literal */
     char *crit_key;    /* "<Go criticality field>:" padded; NULL = none */
+    int has_ctor;      /* X has New<X>(): the constructors start from it, so
+                        * the DEFAULT members and the members whose type has a
+                        * constructor are set as the plain struct's are */
+    const char *id_go, *crit_go;   /* the Go field names of the id and the
+                                    * criticality (crit_go NULL = none) */
     const char *val_amp;  /* "&" when the open type member is OPTIONAL (a
                            * pointer field), else "" */
 } ctor_info;
+
+/* One constructor of a specialization whose struct has New<X>() (it has a
+ * DEFAULT member, or a member whose type has a constructor): start from it,
+ * then set the id, the criticality and the open type as the other
+ * constructors do. */
+static int
+write_ctor_from_new(FILE *f, const ctor_info *c) {
+    const char *crit_on = c->crit_const;
+    if(c->null_alt) {
+        if(fprintf(f, "// %s constructs a %s carrying NULL (IOC row id=%" PRId64 ").\n"
+                      "func %s() %s {\n", c->fn, c->x_go, c->id, c->fn, c->x_go) < 0)
+            return -1;
+    } else {
+        if(fprintf(f, "// %s constructs a %s carrying %s (IOC row id=%" PRId64,
+                   c->fn, c->x_go, c->alt_field, c->id) < 0)
+            return -1;
+        if(crit_on && fprintf(f, " crit=%" PRId64, c->crit) < 0) return -1;
+        if(fprintf(f, ").\nfunc %s(v %s) %s {\n", c->fn, c->alt_type, c->x_go) < 0)
+            return -1;
+    }
+    if(fprintf(f, "\tr := *New%s()\n\tr.%s = %s\n", c->x_go, c->id_go, c->id_ref) < 0)
+        return -1;
+    if(crit_on && fprintf(f, "\tr.%s = %s\n", c->crit_go, c->crit_ref) < 0)
+        return -1;
+    if(fprintf(f, "\tr.Value = %s%sValue{\n\t\tPresent: %s,\n", c->val_amp,
+               c->x_go, c->present) < 0)
+        return -1;
+    if(!c->null_alt && fprintf(f, "\t\t%s: &v,\n", c->alt_field) < 0) return -1;
+    return fputs("\t}\n\treturn r\n}\n\n", f) < 0 ? -1 : 0;
+}
 
 /* goType equality under cross-module qualification: a const's goType may
  * carry its defining package prefix (pkg_commondatatypes.ProtocolIEID —
@@ -282,6 +317,7 @@ go_ctor_emit(const char *go_outdir) {
          * clone tag; go_emit_spec emitted rawCid=go_own(x_cid) and the conv row
          * stored the stripped form). */
         const char *sk_module = NULL, *x_go = NULL;
+        int sk_ctor = 0;
         for(int j = 0; j < go_names_rows_n(); j++) {
             if(strcmp(go_names_row_kind(j) ? go_names_row_kind(j) : "",
                       "spec-key") != 0)
@@ -290,6 +326,7 @@ go_ctor_emit(const char *go_outdir) {
             if(!raw || strcmp(unprefixed(raw), row->spec_cid) != 0) continue;
             sk_module = go_names_row_module(j);
             x_go = go_names_row_goname(j);
+            sk_ctor = go_names_row_has_ctor(j);
             break;
         }
         if(!x_go) {
@@ -568,6 +605,9 @@ go_ctor_emit(const char *go_outdir) {
             ct[n_ct].id = row->id;
             ct[n_ct].id_key = key_pad(row->id_go, row->crit_go ? 13 : 7);
             ct[n_ct].val_amp = row->value_opt ? "&" : "";
+            ct[n_ct].has_ctor = sk_ctor;
+            ct[n_ct].id_go = row->id_go;
+            ct[n_ct].crit_go = row->crit_go;
             ct[n_ct].crit_key = row->crit_go ? key_pad(row->crit_go, 13)
                                              : NULL;
             ct[n_ct++].crit = row->criticality;
@@ -673,7 +713,12 @@ go_ctor_emit(const char *go_outdir) {
             if(first && fputs("\n", f) < 0) { CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out; }
             first = 0;
             int crit_on = (ct[j].crit_const != NULL);
-            if(ct[j].null_alt) {
+            if(ct[j].has_ctor) {
+              if(write_ctor_from_new(f, &ct[j]) < 0) {
+                CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1;
+                goto out;
+              }
+            } else if(ct[j].null_alt) {
               /* TYPE NULL: no value to carry */
               char *crit_line = crit_on
                   ? cfmt2("\t\t%s%s,\n", ct[j].crit_key, ct[j].crit_ref) : NULL;

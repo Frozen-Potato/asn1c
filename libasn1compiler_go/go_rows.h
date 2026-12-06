@@ -18,6 +18,7 @@ const char *go_names_row_slice_elem(int i);
 const char *go_names_row_intval(int i);
 const char *go_names_row_gotype(int i);
 int go_names_row_is_struct(int i);
+int go_names_row_has_ctor(int i);
 const char *go_names_row_leaf_underlying(int i);
 
 /* module pkg dir (malloc'd) + import-path head, for go_ctor.c */

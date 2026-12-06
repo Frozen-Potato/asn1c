@@ -987,6 +987,11 @@ int go_names_row_is_struct(int i) {
     return (g_go_emit_bag && i >= 0 && i < g_go_emit_bag->n_rows)
                ? g_go_emit_bag->rows[i].is_struct : 0;
 }
+/* has_ctor: the struct row has a New<T>() constructor (go_mark_ctors). */
+int go_names_row_has_ctor(int i) {
+    return (g_go_emit_bag && i >= 0 && i < g_go_emit_bag->n_rows)
+               ? g_go_emit_bag->rows[i].has_ctor : 0;
+}
 /* A leaf row's mapping-table underlying Go view, as the DECLARED text emits it
  * (go_types.c's table; NULL = GLEAF_NONE / not a leaf). */
 const char *go_names_row_leaf_underlying(int i) {
