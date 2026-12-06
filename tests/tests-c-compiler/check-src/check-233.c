@@ -48,8 +48,12 @@ xer_holds(const asn_TYPE_descriptor_t *td, const char *text) {
 	snprintf(xml, sizeof(xml), "<%s>%s</%s>", td->xml_tag, text, td->xml_tag);
 	rv = xer_decode(0, td, &st, xml, strlen(xml));
 	if(rv.code != RC_OK) {
-		fprintf(stderr, "Cannot decode %s\n", xml);
-		exit(EXIT_FAILURE);
+		/*
+		 * A float-stored type refuses text that is not exactly a float
+		 * (0.1): that is not a value of the type either (X.680 21.5).
+		 */
+		ASN_STRUCT_FREE(*td, st);
+		return 0;
 	}
 	r = holds(td, st);
 	ASN_STRUCT_FREE(*td, st);

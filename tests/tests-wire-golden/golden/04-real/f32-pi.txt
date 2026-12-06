@@ -10,4 +10,4 @@
 ## xer
 <WgRealF32>3.141590118408203</WgRealF32>
 ## jer
-3.14159\ no newline at end
+3.141590118408203\ no newline at end

@@ -781,9 +781,21 @@ NativeReal__set(const asn_TYPE_descriptor_t *td, void **sptr, double d) {
     }
 
     if(float_size == sizeof(float)) {
-        if(asn_double2float(d, (float *)native)) {
+        float f;
+        if(asn_double2float(d, &f)) {
             return -1;
         }
+        /*
+         * A binary32 type holds exactly the binary32 values (X.680 21.5), so
+         * a finite value that rounds is refused. The test is at double
+         * precision: text that is not exactly the float but reads as the
+         * very double of it (3.141590118408203) is accepted; an exact-decimal
+         * rule (X.697 23.3, X.693 9.2) is not implemented.
+         */
+        if(d == d && (d - d) == 0.0 && (double)f != d) {
+            return -1;
+        }
+        *(float *)native = f;
     } else {
         *(double *)native = d;
     }

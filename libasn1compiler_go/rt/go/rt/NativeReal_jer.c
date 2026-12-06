@@ -55,9 +55,9 @@ NativeReal_encode_jer(const asn_TYPE_descriptor_t *td,
 
     if(!sptr) ASN__ENCODE_FAILED;
     d = NativeReal__get_double(td, sptr);
-    /* A float is written with the digits that identify it as a float. */
-    er.encoded = REAL__jer_dump(d, NativeReal__float_size(td) == sizeof(float),
-                                cb, app_key);
+    /* A float is written as its double, like XER: the decoder refuses a
+     * text that is not exactly a float at double precision. */
+    er.encoded = REAL__jer_dump(d, 0, cb, app_key);
     if(er.encoded < 0) ASN__ENCODE_FAILED;
 
     ASN__ENCODED_OK(er);

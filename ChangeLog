@@ -1,4 +1,11 @@
 0.9.29-go.29:
+    * Fixed (JER CHANGE): a float-narrowed REAL (WITH COMPONENTS selecting
+      binary32) no longer rounds decoded text that is not a binary32 value
+      (3.14159, 16777217): every decoder refuses a finite value whose double is
+      not exactly a float (X.680 21.5); the JER encoder writes a binary32 value
+      with the digits of its double, as XER does (3.141590118408203, not
+      3.14159), so that its output decodes (KNOWN-ISSUES row 139). Test:
+      check-246.
     * Fixed: the XER decoder of INTEGER accepts a decimal value of any length
       (X.693 and X.680 19.9: XMLSignedNumber, X.680 3.8.48: any whole number);
       values beyond 64 bits, e.g. 18446744073709551616 or -10^40, failed to
