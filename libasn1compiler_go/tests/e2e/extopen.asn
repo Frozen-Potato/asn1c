@@ -1,0 +1,64 @@
+ExtOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An extension marker inside a SEQUENCE or SET that has an open type
+-- (X.680 allows `...` and extension additions in any SEQUENCE or SET):
+-- root only, plain members as additions, the open type itself as an
+-- addition (optional on the wire, so Value is a pointer, nil = absent),
+-- the SET variant and a [[ ]] group of plain members. Generated in the same
+-- run as the other e2e specs (tests/run-e2e.sh); see extopen_test.go.
+
+    EPrio ::= ENUMERATED { reject, ignore, notify }
+    ECLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &prio EPrio,
+        &Type
+    } WITH SYNTAX { CODE &code PRIO &prio TYPE &Type }
+    EObjs ECLS ::= {
+        { CODE 1 PRIO reject TYPE BOOLEAN } |
+        { CODE 2 PRIO ignore TYPE INTEGER (0..255) } |
+        { CODE 3 PRIO notify TYPE UTF8String (SIZE(0..8)) }
+    }
+    -- the older version: extensible, no additions
+    EOld ::= SEQUENCE {
+        eid     ECLS.&code ({EObjs}),
+        eprio   ECLS.&prio ({EObjs}{@eid}),
+        eval    ECLS.&Type ({EObjs}{@eid}),
+        ...
+    }
+    -- the newer version: plain additions after the open type
+    ENew ::= SEQUENCE {
+        eid     ECLS.&code ({EObjs}),
+        eprio   ECLS.&prio ({EObjs}{@eid}),
+        eval    ECLS.&Type ({EObjs}{@eid}),
+        ...,
+        enum    INTEGER (0..255),
+        eflag   BOOLEAN OPTIONAL
+    }
+    -- the open type is itself an extension addition
+    EAdd ::= SEQUENCE {
+        eid     ECLS.&code ({EObjs}),
+        eprio   ECLS.&prio ({EObjs}{@eid}),
+        ...,
+        eval    ECLS.&Type ({EObjs}{@eid}),
+        etail   BOOLEAN OPTIONAL
+    }
+    -- the SET variant
+    ESet ::= SET {
+        eid     ECLS.&code ({EObjs}),
+        eprio   ECLS.&prio ({EObjs}{@eid}),
+        eflag   BOOLEAN,
+        ...,
+        eval    ECLS.&Type ({EObjs}{@eid}),
+        eopt    INTEGER (0..7) OPTIONAL
+    }
+    -- a group of plain members after the open type
+    EGrp ::= SEQUENCE {
+        eid     ECLS.&code ({EObjs}),
+        eprio   ECLS.&prio ({EObjs}{@eid}),
+        eval    ECLS.&Type ({EObjs}{@eid}),
+        ...,
+        [[ gx INTEGER (0..7), gy BOOLEAN OPTIONAL ]],
+        gz      BOOLEAN OPTIONAL
+    }
+END

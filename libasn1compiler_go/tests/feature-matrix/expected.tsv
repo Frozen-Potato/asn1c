@@ -30,7 +30,7 @@ ioc-optional-wide	OK
 ioc-inline-wide	OK
 ioc-inline-wide-opt	OK
 ioc-inline-narrow	OK
-ioc-optional-ext	REFUSED	asn1cgo: leaf terminal of unsupported kind at Ext-Opt in module Probe
+ioc-optional-ext	OK
 ioc-extra-after	OK
 ioc-extra-before	OK
 ioc-extra-between	OK
@@ -38,7 +38,15 @@ ioc-extra-optional	OK
 ioc-extra-set	OK
 ioc-extra-optval	OK
 ioc-extra-nocrit	OK
-ioc-extra-group	REFUSED	asn1cgo: leaf terminal of unsupported kind at Extra-Group in module Probe
+ioc-extra-group	OK
+ioc-ext-root	OK
+ioc-ext-plain	OK
+ioc-ext-value	OK
+ioc-ext-set	OK
+ioc-ext-group-plain	OK
+ioc-ext-id	REFUSED	asn1cgo: open type value of ExtId: the id member is an extension addition or OPTIONAL
+ioc-ext-crit	REFUSED	asn1cgo: open type value of ExtCrit: the criticality member is an extension addition or OPTIONAL
+ioc-ext-value-group	REFUSED	asn1cgo: open type inside an inline SEQUENCE, SET or extension addition group in module Probe
 ioc-extra-twoopen	REFUSED	asn1cgo: open type value of ExtraTwo: a second open type member value2
 pdu-func-clash	REFUSED	asn1cgo: collision in module Probe
 pdu-method-clash	REFUSED	asn1cgo: collision in module Probe

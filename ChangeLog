@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: the Go backend accepts an extension marker inside an open-type
+      SEQUENCE or SET: a root-only "...", plain members as extension
+      additions (also in a [[ ]] group), and the open type itself as an
+      extension addition (a pointer, nil = absent). An id or criticality
+      member that is an extension addition or OPTIONAL is refused with a
+      named reason instead of "leaf terminal of unsupported kind"
+      (KNOWN-ISSUES row 144). Tests: feature-matrix ioc-ext-root,
+      ioc-ext-plain, ioc-ext-value, ioc-ext-set, ioc-ext-group-plain,
+      ioc-ext-id, ioc-ext-crit, ioc-ext-value-group, ioc-optional-ext,
+      ioc-extra-group; e2e ExtOpen (extopen.asn).
     * Fixed: an information object set whose id class field is a wide INTEGER
       written inline (&id INTEGER (0..18446744073709551615) UNIQUE) was
       emitted with the NativeInteger descriptor and a native value against an

@@ -3,6 +3,6 @@ Crit ::= ENUMERATED { reject, ignore, notify }
 Inner ::= SEQUENCE { a INTEGER (0..255), b BOOLEAN }
 C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &criticality Crit, &Value } WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
 S C ::= { { ID 1 CRITICALITY reject VALUE BOOLEAN } | { ID 2 CRITICALITY ignore VALUE INTEGER (0..255) } }
--- an extension marker (refused, as with an open type alone)
+-- an extension marker, an addition group of plain members and a plain addition
 Extra-Group ::= SEQUENCE { id C.&id ({S}), criticality C.&criticality ({S}{@id}), value C.&Value ({S}{@id}), ..., [[ x INTEGER (0..7), y BOOLEAN OPTIONAL ]], z BOOLEAN OPTIONAL }
 END

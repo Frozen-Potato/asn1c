@@ -275,6 +275,8 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
             }
             continue;
         }
+        /* The extension marker is no member: it has no Go field. */
+        if(mem->expr_type == A1TC_EXTENSIBLE) continue;
         /* Any other member that is not a class field reference (the id and
          * the criticality are): an ordinary member, walked as the member of
          * a plain SEQUENCE is (names, Flat member, DEFAULT value). */
@@ -602,6 +604,13 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
         else if(crit_many)
             what = "more than one member besides the id and the open type "
                    "refers to a class field";
+        else if((id_mem->marker.flags & EM_OMITABLE) == EM_OMITABLE)
+            what = "the id member is an extension addition or OPTIONAL "
+                   "(not supported by the Go backend)";
+        else if(crit_mem
+                && (crit_mem->marker.flags & EM_OMITABLE) == EM_OMITABLE)
+            what = "the criticality member is an extension addition or "
+                   "OPTIONAL (not supported by the Go backend)";
         if(what) {
             fprintf(stderr,
                     "asn1cgo: open type %s of %s: %s (module %s)\n",
