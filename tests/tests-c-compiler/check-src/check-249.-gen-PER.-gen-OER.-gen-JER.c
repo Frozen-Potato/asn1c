@@ -112,8 +112,8 @@ main(void) {
 	BOTH("-1.7976931348623157E308", 1);
 	BOTH("1.5", 1);
 	BOTH("0.1", 1);
-	BOTH("0.0", 1);
-	BOTH("0.0E5", 1);
+	BOTH("0", 1);
+	BOTH("5.0E-1", 1);
 	/* Rounds into a subnormal: accepted, like 0.1 rounding to a double */
 	BOTH("1.0E-320", 1);
 	BOTH("4.9406564584124654E-324", 1);

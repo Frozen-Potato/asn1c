@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed: the XER REAL decoder (also NativeReal) read the text with strtod()
+      and ignored what followed the number, so it accepted a leading "+",
+      hexadecimal floats (0x1p3), trailing characters and a leading zero
+      followed by more digits (007.5). It now reads exactly an
+      XMLNumericRealValue (X.680 21.6, 12.9) or an EmptyElementReal special
+      value (X.693 8.3.8); anything else, including 0.0 (a leading zero needs
+      a non-zero fraction digit) and the TextReal forms INF, -INF and NaN
+      (EXTENDED-XER only), is refused. White-space around the value is
+      unchanged (KNOWN-ISSUES row 152). Test: check-250.
+    * Fixed: a binary REAL (X.690 8.5.7, mantissa and exponent) that does not
+      fit a double is refused (ERANGE) instead of becoming zero: a nonzero
+      value that underflows to zero is no longer read as 0 (an overflow to
+      infinity was already refused); subnormals, the smallest normal and the
+      largest double stay accepted (KNOWN-ISSUES row 153). Test: check-251.
     * Fixed: a REAL text that is not a double is no longer turned into another
       value: the XER decoder read 1E400 as PLUS-INFINITY and 1E-400 as zero
       (JER already refused 1E400); XER, JER and the base 10 forms of BER, PER

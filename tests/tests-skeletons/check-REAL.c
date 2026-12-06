@@ -135,6 +135,19 @@ check_impl(REAL_t *rn, double orig_dbl, const char *sample, const char *canonica
 
 	check_str_representation(val, sample, canonical_sample, lineno);
 }
+/* X.680 21.6, 12.9: the XER decoder reads exactly an XMLRealValue */
+static void
+check_xer_text(int ok, const char *text) {
+	char buf[128];
+	REAL_t *st = 0;
+	asn_dec_rval_t rc;
+
+	snprintf(buf, sizeof(buf), "<REAL>%s</REAL>", text);
+	rc = xer_decode(0, &asn_DEF_REAL, (void **)&st, buf, strlen(buf));
+	assert((rc.code == RC_OK) == ok);
+	ASN_STRUCT_FREE(asn_DEF_REAL, st);
+}
+
 static void
 check_xer(int fuzzy, double orig_value) {
 	asn_enc_rval_t er;
@@ -367,7 +380,17 @@ check_ber_857_encoding(int base, int sign, int scaling_factor, int exponent, int
 	rn.buf = buf;
 	rn.size = b - buf;
 	ret = asn_REAL2double(&rn, &d);
-	if(!isinf(verify) && (ret != 0 || d != verify)) {
+	/*
+	 * X.680 21: zero and the infinities are values distinct from every
+	 * number, so a nonzero binary value that underflows to zero, or a
+	 * finite one that overflows to infinity, is refused (ERANGE), not
+	 * turned into one of them (flipped: underflow used to give 0).
+	 */
+	if(isinf(verify) || (verify == 0.0 && mantissa != 0)) {
+		assert(ret == -1);
+		return;
+	}
+	if(ret != 0 || d != verify) {
 		printf("Converting B=%d, S=%d, F=%d, E=%d/%d, M=%d/%d\n", (1 << baseF), sign, scaling_factor, exponent, explen, mantissa, mantlen);
 		printf("Verify: %e\n", verify);
 		uint8_t *p;
@@ -772,6 +795,19 @@ main() {
 	check_xer(0, -1.0);
 	check_xer(0, 1.5);
 	check_xer(0, 123);
+	check_xer_text(1, "1.5");
+	check_xer_text(1, "-1.5E-3");
+	check_xer_text(1, "0.5");
+	check_xer_text(0, "INF");
+	check_xer_text(0, "-INF");
+	check_xer_text(0, "NaN");
+	check_xer_text(0, "+1.5");
+	check_xer_text(0, "0x1p3");
+	check_xer_text(0, "1.5x");
+	check_xer_text(0, "inf");
+	check_xer_text(0, "nan");
+	check_xer_text(0, "007.5");
+	check_xer_text(0, "0.0");
 	check_xer(1, 0.0000000000000000000001);
 	check_xer(1, -0.0000000000000000000001);
 

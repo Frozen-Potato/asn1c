@@ -371,6 +371,65 @@ REAL__text_has_nonzero_digit(const char *s) {
     return 0;
 }
 
+static int
+REAL__is_digit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+/*
+ * X.680 21.6 XMLNumericRealValue is realnumber | "-" realnumber, and 12.9
+ * defines a realnumber: an integer part of one or more digits, optionally a
+ * decimal point, optionally followed by a fractional part of one or more
+ * digits, optionally followed by e or E and an optionally-signed exponent of
+ * one or more digits. The leading digit is not zero unless it is the only
+ * digit or is followed by a decimal point and a fractional part with at least
+ * one non-zero digit. No other text is a realnumber: no "+", no hexadecimal
+ * form, no inf or nan words, no trailing characters.
+ * Returns 1 if [s, end) is exactly an XMLNumericRealValue.
+ */
+static int
+REAL__is_xml_numeric_real(const char *s, const char *end) {
+    const char *int_start, *p, *f;
+    const char *frac_start = 0, *frac_end = 0;
+    int has_point = 0, has_exp = 0;
+
+    if(s < end && *s == '-') s++;
+    int_start = p = s;
+    while(p < end && REAL__is_digit(*p)) p++;
+    if(p == int_start) return 0;
+    if(p < end && *p == '.') {
+        has_point = 1;
+        p++;
+        frac_start = p;
+        while(p < end && REAL__is_digit(*p)) p++;
+        frac_end = p;
+    }
+    if(p < end && (*p == 'e' || *p == 'E')) {
+        const char *x;
+        has_exp = 1;
+        p++;
+        if(p < end && (*p == '+' || *p == '-')) p++;
+        x = p;
+        while(p < end && REAL__is_digit(*p)) p++;
+        if(p == x) return 0;
+    }
+    if(p != end) return 0;
+
+    if(*int_start == '0') {
+        int nonzero_frac = 0;
+        if(int_start[1] != '\0' && REAL__is_digit(int_start[1]))
+            return 0;	/* 00, 007.5: a leading zero and more digits */
+        if(has_point)
+            for(f = frac_start; f < frac_end; f++)
+                if(*f != '0') nonzero_frac = 1;
+        if(!nonzero_frac) {
+            /* Then zero must be the only digit: "0" or "0." */
+            if(frac_end != frac_start || has_exp) return 0;
+        }
+    }
+    return 1;
+}
+
 /*
  * Decode the chunk of XML text encoding REAL.
  */
@@ -424,11 +483,33 @@ REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 
 	/*
 	 * Copy chunk into the nul-terminated string, and run strtod.
+	 * White-space around the value is skipped (X.693 8.1.4); the rest
+	 * must be exactly an XMLNumericRealValue (see REAL__is_xml_numeric_real).
+	 * TextReal (INF, -INF, NaN) is only for EXTENDED-XER (X.693 8.3.8,
+	 * 34.3 e), which is not implemented; BASIC-XER uses EmptyElementReal.
 	 */
 	b = (char *)MALLOC(chunk_size + 1);
 	if(!b) return XPBD_SYSTEM_FAILURE;
 	memcpy(b, chunk_buf, chunk_size);
 	b[chunk_size] = 0;	/* nul-terminate */
+
+	{
+		const char *vs = b, *ve = b + chunk_size;
+#define	REAL__XER_WS(c)	((c) == 0x20 || (c) == 0x09 || (c) == 0x0a || (c) == 0x0d)
+		while(vs < ve && REAL__XER_WS(*vs)) vs++;
+		while(ve > vs && REAL__XER_WS(ve[-1])) ve--;
+#undef	REAL__XER_WS
+		if(vs == ve) {
+			FREEMEM(b);
+			return XPBD_BROKEN_ENCODING;
+		}
+		if(!REAL__is_xml_numeric_real(vs, ve)) {
+			FREEMEM(b);
+			return XPBD_BROKEN_ENCODING;
+		}
+		memmove(b, vs, (size_t)(ve - vs));
+		b[ve - vs] = 0;
+	}
 
 	value = strtod(b, &endptr);
 	/*
@@ -746,7 +827,19 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 	 * Essentially:
 	m = ldexp(m, scaleF) * pow(pow(2, baseF), expval);
 	 */
-	m = ldexp(m, expval * baseF + scaleF);
+	{
+		double mant = m;
+		m = ldexp(m, expval * baseF + scaleF);
+		/*
+		 * X.680 21: zero is a value distinct from every nonzero
+		 * number. A nonzero mantissa scaled to zero has lost its
+		 * value: refuse it, as an overflow to infinity is refused.
+		 */
+		if(m == 0.0 && mant != 0.0) {
+			errno = ERANGE;
+			return -1;
+		}
+	}
 	if(asn_isfinite(m)) {
 		*dbl_value = sign ? -m : m;
 	} else {
