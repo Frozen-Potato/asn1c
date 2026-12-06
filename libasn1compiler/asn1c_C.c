@@ -181,6 +181,25 @@ static int compar_enumMap_byValue(const void *ap, const void *bp) {
 	return 1;
 }
 
+/* A named number that has a C enum constant: INT64_MIN..UINT64_MAX */
+static int
+value_fits_c_enum(asn1c_integer_t v) {
+	if(sizeof(v) <= 8)
+		return 1;
+	if(v < 0)
+		return v >= (asn1c_integer_t)(-9223372036854775807LL - 1);
+	return v <= (asn1c_integer_t)18446744073709551615ULL;
+}
+
+/* A value that fits asn_int_t, the native integer of the run time */
+static int
+value_fits_int64(asn1c_integer_t v) {
+	if(sizeof(v) <= 8)
+		return 1;
+	return v >= (asn1c_integer_t)(-9223372036854775807LL - 1)
+	    && v <= (asn1c_integer_t)9223372036854775807LL;
+}
+
 int
 asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -199,17 +218,66 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 	 * have identifiers, print out an enumeration table.
 	 */
 	if(expr->expr_type == ASN_BASIC_ENUMERATED || el_count) {
+		int enum_count = 0;	/* members that have a C enum constant */
+		int enum_seen = 0;
+		int is_enumerated = (expr->expr_type == ASN_BASIC_ENUMERATED);
 		eidx = 0;
+		/*
+		 * X.680 19.1 allows any integer value for a named number, but
+		 * the C constant of an INTEGER's identifier has to be a
+		 * 64-bit one. A named number of an INTEGER beyond that range
+		 * has no C constant: it is listed in a comment instead.
+		 */
+		/*
+		 * The value of an ENUMERATED item is kept in a native
+		 * 64-bit integer (asn_int_t) by the run time: a value beyond
+		 * it cannot be represented, so it is refused (X.680 20.2
+		 * allows it).
+		 */
+		if(is_enumerated) TQ_FOR(v, &(expr->members), next) {
+			if(v->expr_type == A1TC_UNIVERVAL
+			&& !value_fits_int64(v->value->value.v_integer)) {
+				FATAL("%s: ENUMERATED %s: item %s(%s) at line %d "
+					"is outside the 64-bit range that the "
+					"C run time represents (INT64_MIN..INT64_MAX)",
+					expr->module->ModuleName,
+					expr->Identifier, v->Identifier,
+					asn1p_itoa(v->value->value.v_integer),
+					v->_lineno);
+				return -1;
+			}
+		}
+		TQ_FOR(v, &(expr->members), next) {
+			if(v->expr_type == A1TC_UNIVERVAL
+			&& (is_enumerated
+			    || value_fits_c_enum(v->value->value.v_integer)))
+				enum_count++;
+		}
 		REDIR(OT_DEPS);
-		OUT("typedef %s {\n", c_name(arg).members_enum);
+		if(enum_count || is_enumerated)
+			OUT("typedef %s {\n", c_name(arg).members_enum);
 		TQ_FOR(v, &(expr->members), next) {
 			switch(v->expr_type) {
 			case A1TC_UNIVERVAL:
-				OUT("\t");
-				OUT("%s", c_member_name(arg, v));
-				OUT("\t= %s%s\n",
-					asn1p_c_literal(v->value->value.v_integer),
-					(eidx+1 < el_count) ? "," : "");
+				if(!is_enumerated
+				&& !value_fits_c_enum(v->value->value.v_integer)) {
+					char nbuf[64];
+					size_t nl;
+					snprintf(nbuf, sizeof(nbuf), "%s",
+						asn1p_itoa(v->value->value.v_integer));
+					nl = strlen(nbuf);
+					if(nl && nbuf[nl - 1] == 'U')
+						nbuf[nl - 1] = '\0';
+					OUT("\t/* %s\t= %s: no C constant */\n",
+						c_member_name(arg, v), nbuf);
+				} else {
+					enum_seen++;
+					OUT("\t");
+					OUT("%s", c_member_name(arg, v));
+					OUT("\t= %s%s\n",
+						asn1p_c_literal(v->value->value.v_integer),
+						(enum_seen < enum_count) ? "," : "");
+				}
 				v2e[eidx].name = v->Identifier;
 				v2e[eidx].value = v->value->value.v_integer;
 				eidx++;
@@ -226,7 +294,8 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 				return -1;
 			}
 		}
-		OUT("} %s;\n", c_name(arg).members_name);
+		if(enum_count || is_enumerated)
+			OUT("} %s;\n", c_name(arg).members_name);
 		assert(eidx == el_count);
 	}
 

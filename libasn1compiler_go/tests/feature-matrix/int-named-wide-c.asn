@@ -1,0 +1,6 @@
+-- INTEGER named numbers beyond 64 bits (X.680 19.5) on a constrained type:
+-- no C constant for them, the type is still generated
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Small ::= INTEGER { zero(0), big(18446744073709551616), neg(-9223372036854775809) } (0..10)
+	Holder ::= SEQUENCE { s Small, o Small OPTIONAL }
+END

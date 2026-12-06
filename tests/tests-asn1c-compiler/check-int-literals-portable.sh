@@ -48,6 +48,9 @@ Lit DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 	}
 	Enm2 ::= ENUMERATED { p(-4294967296), q(0), r(4294967296), s(9223372036854775807) }
 	Enm ::= ENUMERATED { x(-2147483648), y(0), z(2147483647) }
+	-- Named numbers beyond 64 bits (X.680 19.5) have no C constant
+	NamedBig ::= INTEGER { nz(0), nb(18446744073709551616), nn(-9223372036854775809) }
+	OnlyBig ::= INTEGER { ob(18446744073709551616), on(-9223372036854775809) }
 	minval INTEGER ::= -9223372036854775808
 	maxval INTEGER ::= 9223372036854775807
 	bigval INTEGER ::= 4294967296
@@ -69,7 +72,7 @@ EOF_ASN
 # support it.
 sed -e '/OP ::= CLASS/,/Msg ::= /d' "$tmp/t.asn1" >"$tmp/w.asn1"
 
-mods="S64 U64 Neg64 Mid Above31 Below31 Big I32 Seq Enm"
+mods="S64 U64 Neg64 Mid Above31 Below31 Big I32 Seq Enm NamedBig OnlyBig"
 
 check() {	# name, asn1 file, asn1c flags, types
 	name=$1; src=$2; flags=$3; types=$4
@@ -153,6 +156,21 @@ grep -qF 'UINT64_C(18446744073709551615)' "$tmp/native/U64.c" || {
 	echo "FAIL: U64.c: no UINT64_C in the PER constraint"; fail=1; }
 grep -qF '(-INT64_C(4294967296))' "$tmp/native/Below31.c" || {
 	echo "FAIL: Below31.c: no (-INT64_C) in the PER constraint"; fail=1; }
+
+# An ENUMERATED item beyond the 64 bits of the run time cannot be generated:
+# it is refused by name, not written as a constant that no compiler accepts.
+cat >"$tmp/e.asn1" <<'EOF_E'
+Big DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	E ::= ENUMERATED { a(0), b(18446744073709551616) }
+END
+EOF_E
+mkdir "$tmp/e"
+if (cd "$tmp/e" && "$asn1c" -S "$skel" -D . "$tmp/e.asn1" >out 2>err </dev/null); then
+	echo "FAIL: ENUMERATED item beyond 64 bits was accepted"; fail=1
+elif ! grep -q "ENUMERATED E: item b(18446744073709551616" "$tmp/e/err"; then
+	echo "FAIL: ENUMERATED item beyond 64 bits: no message naming it"
+	cat "$tmp/e/err"; fail=1
+fi
 
 [ $fail = 0 ] || exit 1
 echo "OK"

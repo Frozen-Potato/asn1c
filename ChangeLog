@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: an INTEGER named number beyond 64 bits (such as
+      big(18446744073709551616)) made asn1c write a C enum constant that no C
+      compiler accepts; the number now has no C constant (a comment names it),
+      the type still encodes and decodes every value in every syntax, and an
+      ENUMERATED item beyond 64 bits is refused with a message naming it
+      (X.680 19.5) (KNOWN-ISSUES row 145). Test: check-244.
     * Fixed: the APER decoder of an extensible SEQUENCE skipped only the first
       extension addition it did not know and left the others unread, so a
       decoder of an older version could not decode a newer encoding with two
