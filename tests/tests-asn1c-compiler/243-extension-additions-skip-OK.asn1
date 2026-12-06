@@ -1,0 +1,40 @@
+-- OK: Everything is fine
+-- A decoder of an older version of an extensible SEQUENCE or SET skips every
+-- extension addition it does not know, not only the first one (X.691 19.7,
+-- 19.9: the bit-map has one bit for each addition of the sender's version,
+-- each present addition is a complete open type field). See check-243.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .243
+
+ModuleExtensionAdditionsSkip
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 243 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- Version 1 knows no addition, W1 knows the first one only
+	V1 ::= SEQUENCE { a INTEGER, ... }
+
+	W1 ::= SEQUENCE { a INTEGER, ..., b BOOLEAN }
+
+	V2 ::= SEQUENCE {
+		a INTEGER,
+		...,
+		b BOOLEAN,
+		c OCTET STRING,
+		[[ d INTEGER, e BOOLEAN ]]
+	}
+
+	S1 ::= SET { a INTEGER, ... }
+
+	S2 ::= SET {
+		a INTEGER,
+		...,
+		b BOOLEAN,
+		c OCTET STRING,
+		[[ d INTEGER, e BOOLEAN ]]
+	}
+
+END

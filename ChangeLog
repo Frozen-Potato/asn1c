@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: the APER decoder of an extensible SEQUENCE skipped only the first
+      extension addition it did not know and left the others unread, so a
+      decoder of an older version could not decode a newer encoding with two
+      or more unknown additions; every unknown addition is skipped now, as in
+      UPER, OER and SET (X.691 19.7, 19.9) (KNOWN-ISSUES row 146). Test:
+      check-243.
     * Fixed: a program built with -DASN_EMIT_DEBUG=1 (such as
       converter-example) no longer fails to link with "multiple definition of
       asn_debug_indent" under -fno-common (GCC 10 and later): the variable is

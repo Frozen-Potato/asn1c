@@ -2778,6 +2778,9 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 					FREEMEM(pend);
 					ASN__PER_STARVED(opt_codec_ctx, td, pd);
 				}
+				ASN_DEBUG("Skipped overflow extension");
+				/* Every unknown addition is skipped (X.691 19.9). */
+				continue;
 			}
 			break;
 		}
