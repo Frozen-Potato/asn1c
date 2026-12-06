@@ -23,7 +23,8 @@ check_PROGRAMS =            \
     check-PER-UniversalString  \
     check-PER-INTEGER       \
     check-PER-diag          \
-    check-random-fill
+    check-random-fill       \
+    check-debug-indent
 
 if EXPLICIT_M32
 check_PROGRAMS +=                   \
@@ -116,6 +117,14 @@ check_JER_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_JER_support_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_NativeInteger_unsigned_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_JER_disabled_LDADD = -lm $(top_builddir)/skeletons/libasn1cskeletons_c89.la
+
+# Row 98: asn_debug_indent must link with -fno-common under ASN_EMIT_DEBUG.
+# Not linked with the skeleton library (built without debug): asn_internal.c
+# is compiled in with the debug flags.
+check_debug_indent_SOURCES = check-debug-indent.c debug-indent-aux.c \
+    $(top_srcdir)/skeletons/asn_internal.c
+check_debug_indent_CFLAGS = -DASN_EMIT_DEBUG=1 -fno-common
+check_debug_indent_LDADD =
 
 #Filter out the coverage options from CFLAGS as we don't need
 #code coverage data for the tests executables

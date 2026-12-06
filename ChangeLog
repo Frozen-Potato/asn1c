@@ -1,4 +1,9 @@
 0.9.29-go.29:
+    * Fixed: a program built with -DASN_EMIT_DEBUG=1 (such as
+      converter-example) no longer fails to link with "multiple definition of
+      asn_debug_indent" under -fno-common (GCC 10 and later): the variable is
+      declared extern in asn_internal.h and defined once in asn_internal.c
+      (KNOWN-ISSUES row 98). Test: tests-skeletons check-debug-indent.
     * Fixed: asn1c refused an INTEGER or a named-bit BIT STRING whose named
       numbers differ by a multiple of 2^32 ("Clash detected"): the distinctness
       check subtracted the values and truncated the difference to an int. It

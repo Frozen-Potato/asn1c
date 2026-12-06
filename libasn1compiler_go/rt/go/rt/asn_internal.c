@@ -1,5 +1,10 @@
 #include <asn_internal.h>
 
+#ifdef ASN_DEBUG_INDENT_VARIABLE
+/* Debug aid (ASN_EMIT_DEBUG=1): one definition, not thread-aware. */
+int asn_debug_indent;
+#endif
+
 ssize_t
 asn__format_to_callback(int (*cb)(const void *, size_t, void *key), void *key,
                         const char *fmt, ...) {
