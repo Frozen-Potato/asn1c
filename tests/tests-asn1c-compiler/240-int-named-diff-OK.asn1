@@ -1,0 +1,27 @@
+-- Named numbers whose values differ by a multiple of 2^32 (or by more than an
+-- int holds) are distinct (X.680 19.5, 22.4, 20.2).
+TestNamedDiff
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Big ::= INTEGER {
+		zero(0),
+		two32(4294967296),
+		two33(8589934592),
+		minus2p32(-4294967296),
+		two63m(9223372036854775807),
+		two63n(-9223372036854775808)
+	}
+
+	Enum ::= ENUMERATED {
+		a(0),
+		b(4294967296),
+		c(-4294967296)
+	}
+
+	Bits ::= BIT STRING {
+		low(0),
+		high(4294967296)
+	}
+
+END

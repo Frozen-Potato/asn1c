@@ -3,8 +3,11 @@
 static int _compare_value(asn1p_expr_t *expr1, asn1p_expr_t *expr2) {
 	if(expr2->value->type == ATV_INTEGER
 	&& expr1->value->type == ATV_INTEGER) {
-		return expr2->value->value.v_integer
-			- expr1->value->value.v_integer;
+		/* Compare, do not subtract: the difference of two 64-bit or
+		 * 128-bit values does not fit an int (X.680 19.5). */
+		asn1c_integer_t a = expr2->value->value.v_integer;
+		asn1c_integer_t b = expr1->value->value.v_integer;
+		return (a > b) - (a < b);
 	} else {
 		return -1;
 	}

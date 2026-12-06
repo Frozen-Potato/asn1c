@@ -33,7 +33,11 @@ asn1f_fix_bit_string(arg_t *arg) {
 }
 
 static int _compare_value(asn1p_expr_t *expr1, asn1p_expr_t *expr2) {
-	return expr2->value->value.v_integer - expr1->value->value.v_integer;
+	/* Compare, do not subtract: the difference does not fit an int
+	 * (X.680 22.4). */
+	asn1c_integer_t a = expr2->value->value.v_integer;
+	asn1c_integer_t b = expr1->value->value.v_integer;
+	return (a > b) - (a < b);
 }
 
 static int
