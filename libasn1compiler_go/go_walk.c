@@ -344,17 +344,6 @@ walk_child(struct walk_ctx *ctx, asn1p_expr_t *child,
                     ctx->toptype ? ctx->toptype : "?", path);
             return -1;
         }
-        /* An OPTIONAL (or extension addition) open type is a pointer in the
-         * C structure; the flat structure and the conversion code of the
-         * Go layer address it by value. Refuse it cleanly. */
-        if(child->marker.flags & (EM_INDIRECT | EM_OMITABLE)) {
-            fprintf(stderr,
-                    "asn1cgo: OPTIONAL open type in module %s: type %s, "
-                    "member %s (not supported by the Go backend)\n",
-                    ctx->module ? ctx->module : "?",
-                    ctx->toptype ? ctx->toptype : "?", path);
-            return -1;
-        }
         kind = GO_CONSTR_OPEN_TYPE;
         terminal = child;
         cov_note(kind, ctx->module, ctx->toptype);

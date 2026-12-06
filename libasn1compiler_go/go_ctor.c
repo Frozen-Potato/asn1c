@@ -116,6 +116,8 @@ typedef struct {
     int64_t crit;       /* the IOC row's criticality (-1 = class has none) */
     char *id_key;      /* "<Go id field>:" padded for the literal */
     char *crit_key;    /* "<Go criticality field>:" padded; NULL = none */
+    const char *val_amp;  /* "&" when the open type member is OPTIONAL (a
+                           * pointer field), else "" */
 } ctor_info;
 
 /* goType equality under cross-module qualification: a const's goType may
@@ -565,6 +567,7 @@ go_ctor_emit(const char *go_outdir) {
             ct[n_ct].null_alt = null_alt;
             ct[n_ct].id = row->id;
             ct[n_ct].id_key = key_pad(row->id_go, row->crit_go ? 13 : 7);
+            ct[n_ct].val_amp = row->value_opt ? "&" : "";
             ct[n_ct].crit_key = row->crit_go ? key_pad(row->crit_go, 13)
                                              : NULL;
             ct[n_ct++].crit = row->criticality;
@@ -681,7 +684,7 @@ go_ctor_emit(const char *go_outdir) {
                        "\treturn %s{\n"
                        "\t\t%s%s,\n"
                        "%s"
-                       "\t\tValue: %sValue{\n"
+                       "\t\tValue: %s%sValue{\n"
                        "\t\t\tPresent: %s,\n"
                        "\t\t},\n"
                        "\t}\n"
@@ -691,6 +694,7 @@ go_ctor_emit(const char *go_outdir) {
                        ct[j].x_go,
                        ct[j].id_key, ct[j].id_ref,
                        crit_line ? crit_line : "",
+                       ct[j].val_amp,
                        ct[j].x_go,
                        ct[j].present) < 0) {
                 free(crit_line);
@@ -710,7 +714,7 @@ go_ctor_emit(const char *go_outdir) {
                        "\treturn %s{\n"
                        "\t\t%s%s,\n"
                        "\t\t%s%s,\n"
-                       "\t\tValue: %sValue{\n"
+                       "\t\tValue: %s%sValue{\n"
                        "\t\t\tPresent: %s,\n"
                        "\t\t\t%s:       &v,\n"
                        "\t\t},\n"
@@ -724,6 +728,7 @@ go_ctor_emit(const char *go_outdir) {
                        ct[j].x_go,
                        ct[j].id_key, ct[j].id_ref,
                        ct[j].crit_key, ct[j].crit_ref,
+                       ct[j].val_amp,
                        ct[j].x_go,
                        ct[j].present,
                        ct[j].alt_field) < 0) {
@@ -743,7 +748,7 @@ go_ctor_emit(const char *go_outdir) {
                        "func %s(v %s) %s {\n"
                        "\treturn %s{\n"
                        "\t\t%s%s,\n"
-                       "\t\tValue: %sValue{\n"
+                       "\t\tValue: %s%sValue{\n"
                        "\t\t\tPresent: %s,\n"
                        "\t\t\t%s:       &v,\n"
                        "\t\t},\n"
@@ -756,6 +761,7 @@ go_ctor_emit(const char *go_outdir) {
                        ct[j].alt_type, ct[j].x_go,
                        ct[j].x_go,
                        ct[j].id_key, ct[j].id_ref,
+                       ct[j].val_amp,
                        ct[j].x_go,
                        ct[j].present,
                        ct[j].alt_field) < 0) {

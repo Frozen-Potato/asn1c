@@ -140,14 +140,41 @@ emit_nested(ectx *E, flat_member *m) {
          * slot+8+8, the pointer slot of a nested member, giving garbage). The member slot itself is
          * still used where the MEMBER is addressed (the SEQ OF header at
          * the slot, below). */
-        char *pv = go_gfmt("&%s", acc);
+        /* A pointer slot (an OPTIONAL open type member): the wrapper is
+         * allocated apart from the node, its inner offsets are relative to
+         * it (go_node_asserts), and the Go field is a pointer, nil =
+         * absent. The switch runs on the allocated wrapper (nb<N>). */
+        int pslot = go_flat_ir_member_stars(m) && ft && *ft == '*';
+        char *nbv = NULL;
+        if(pslot) {
+            char *sqa = go_qualify_alias(ft + 1);
+            nbv = go_gfmt("nb%d", g_go_tmpseq++);
+            (*E->fill) = go_gam((*E->fill), go_gfmt(
+                "\tif %s != nil {\n\t\t%s := fa.allocStruct(%" PRIu64 ", alignInt64)\n"
+                "\t\tstorePtr(%s, %s)\n",
+                acc, nbv, (uint64_t)go_flat_ir_node_size(n), slot, nbv));
+            (*E->read) = go_gam((*E->read), go_gfmt(
+                "\tif %s := *(*unsafe.Pointer)(%s); %s != nil {\n\t\t%s = new(%s)\n",
+                nbv, slot, nbv, acc, sqa));
+            (*E->szt) = go_gam((*E->szt), go_gfmt(
+                "\tif %s != nil {\n\t\tfixed += uintptr(%" PRIu64 ")\n",
+                acc, (uint64_t)go_flat_ir_node_size(n)));
+            free(sqa);
+        }
+        char *pv = pslot ? go_gfmt("%s", acc) : go_gfmt("&%s", acc);
         ectx A = *E;
         A.t = n;
         A.owner_go = nowner;
-        A.cbase = go_gown(E->cbase);
+        A.cbase = go_gown(pslot ? nbv : E->cbase);
         A.cpre = go_cpre_chain(E->cpre, tok, go_flat_ir_name(E->t));
         A.val = go_gown(acc);
-        go_emit_choice_at(&A, n, E->cbase, pv);
+        go_emit_choice_at(&A, n, pslot ? nbv : E->cbase, pv);
+        if(pslot) {
+            (*E->fill) = go_ga((*E->fill), "\t}\n");
+            (*E->read) = go_ga((*E->read), "\t}\n");
+            (*E->szt) = go_ga((*E->szt), "\t}\n");
+        }
+        free(nbv);
         free(pv);
         go_free_const(A.cbase); go_free_const(A.cpre); go_free_const(A.val);
         free(offc); free(slot); free(acc); free(ft); free(nowner); free(nb);

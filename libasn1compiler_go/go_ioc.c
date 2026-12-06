@@ -234,9 +234,15 @@ go_conv_ioc_value_member(const char *spec_cid) {
     return r && r->value_member ? r->value_member : "value";
 }
 
+int
+go_conv_ioc_value_opt(const char *spec_cid) {
+    const conv_ioc_row *r = conv_ioc_first(spec_cid);
+    return r ? r->value_opt : 0;
+}
+
 /* Replace every occurrence of `from` in s by `to`; frees s. */
-static char *
-ioc_replace_all(char *s, const char *from, const char *to) {
+char *
+go_conv_replace_all(char *s, const char *from, const char *to) {
     size_t fl = strlen(from), tl = strlen(to), n = 0;
     if(!s || fl == 0 || strcmp(from, to) == 0) return s;
     for(const char *p = s; (p = strstr(p, from)); p += fl) n++;
@@ -261,13 +267,25 @@ go_conv_ioc_rename(char *s, const char *spec_cid) {
     if(!r) return s;
     /* two phases through placeholders, so a member that is itself named
      * `value` or `criticality` cannot be rewritten twice */
-    s = ioc_replace_all(s, "->value.", "->\001V.");
-    s = ioc_replace_all(s, "->criticality", "->\001C");
+    s = go_conv_replace_all(s, "->value.", "->\001V.");
+    s = go_conv_replace_all(s, "->value->", "->\001V->");
+    s = go_conv_replace_all(s, "->value)", "->\001V)");
+    s = go_conv_replace_all(s, "->value =", "->\001V =");
+    s = go_conv_replace_all(s, "->criticality", "->\001C");
     char *to_v = go_cfmt("->%s.", r->value_member ? r->value_member : "value");
-    s = ioc_replace_all(s, "->\001V.", to_v);
+    s = go_conv_replace_all(s, "->\001V.", to_v);
+    free(to_v);
+    to_v = go_cfmt("->%s->", r->value_member ? r->value_member : "value");
+    s = go_conv_replace_all(s, "->\001V->", to_v);
+    free(to_v);
+    to_v = go_cfmt("->%s)", r->value_member ? r->value_member : "value");
+    s = go_conv_replace_all(s, "->\001V)", to_v);
+    free(to_v);
+    to_v = go_cfmt("->%s =", r->value_member ? r->value_member : "value");
+    s = go_conv_replace_all(s, "->\001V =", to_v);
     free(to_v);
     char *to_c = go_cfmt("->%s", r->crit_member ? r->crit_member : "criticality");
-    s = ioc_replace_all(s, "->\001C", to_c);
+    s = go_conv_replace_all(s, "->\001C", to_c);
     free(to_c);
     return s;
 }
@@ -281,7 +299,8 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
                        int is_envelope, const char *id_gov,
                        const char *crit_gov, int id_literal,
                        const char *id_go, const char *crit_member,
-                       const char *crit_go, const char *value_member) {
+                       const char *crit_go, const char *value_member,
+                       int value_opt) {
     if(g_go_conv_n_iocs + 1 > g_conv_cap_iocs) {
         int nc = g_conv_cap_iocs ? g_conv_cap_iocs * 2 : 64;
         conv_ioc_row *nr = realloc(g_go_conv_iocs,
@@ -297,6 +316,7 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
     r->crit_member = crit_member ? go_cstrdup(crit_member) : NULL;
     r->crit_go = crit_go ? go_cstrdup(crit_go) : NULL;
     r->value_member = go_cstrdup(value_member ? value_member : "value");
+    r->value_opt = value_opt;
     r->id = id;
     r->criticality = criticality;
     r->present = present;

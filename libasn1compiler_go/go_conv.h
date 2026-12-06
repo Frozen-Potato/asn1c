@@ -65,14 +65,17 @@
  * component relation constraint names (`@id`); crit_member the C member of
  * the criticality member (NULL: none); value_member the open type member.
  * id_go/crit_go: the Go struct field names of the id and criticality
- * members (the constructors fill them). */
+ * members (the constructors fill them). value_opt: the open type member is
+ * OPTIONAL (or an extension addition): a pointer in the C structure and in
+ * the Flat structure, a pointer in the Go structure, NULL/nil = absent. */
 void go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
                             int64_t id, int64_t criticality, int present,
                             const char *alt_token, const char *alt_msg,
                             int is_envelope, const char *id_gov,
                             const char *crit_gov, int id_literal,
                             const char *id_go, const char *crit_member,
-                            const char *crit_go, const char *value_member);
+                            const char *crit_go, const char *value_member,
+                            int value_opt);
 
 /* Record a NULL CHOICE alternative of node cid (the NULL-alt rule): no Flat slot, no
  * data arm — the generated switch still carries its `case ..._PR_<alt>:

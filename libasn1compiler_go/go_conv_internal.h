@@ -78,6 +78,8 @@ typedef struct {
     char *crit_member;   /* the criticality member's C name; NULL = none */
     char *crit_go;       /* its Go struct field name; NULL = none */
     char *value_member;  /* the open type member's C name */
+    int value_opt;       /* 1 = the open type member is OPTIONAL: a pointer
+                          * slot (NULL = absent) in the tree and the Flat */
     int64_t id;
     int64_t criticality;    /* Criticality numbering: reject=0/ignore=1/notify=2;
                           * -1 when the class has no &criticality column */
@@ -149,6 +151,12 @@ int go_conv_ioc_row_null_alt(const conv_ioc_row *r);
  * names. Frees s, returns a malloc'd string. */
 const char *go_conv_ioc_value_member(const char *spec_cid);
 char *go_conv_ioc_rename(char *s, const char *spec_cid);
+/* 1 iff the open type member of an IOC spec node is OPTIONAL (a pointer
+ * slot, NULL = absent); 0 when not or unrecorded. */
+int go_conv_ioc_value_opt(const char *spec_cid);
+/* Replace every occurrence of `from` in s by `to`; frees s, returns the
+ * result (s itself when there is no occurrence). */
+char *go_conv_replace_all(char *s, const char *from, const char *to);
 
 /* Does spec node cid have ANY recorded IOC row? */
 int go_conv_ioc_has(const char *spec_cid);

@@ -423,6 +423,16 @@ void go_asserts_reset(void) {
     gsmap_free(&g_asserts_seen);
 }
 
+/* A by-value nested wrapper always has composite consts; one behind a
+ * pointer slot only when it is a CHOICE layout (the open type value union
+ * of an OPTIONAL open type member). */
+static int nested_slot_ok(flat_member *m) {
+    if(!go_flat_ir_member_stars(m)) return 1;
+    int nix = go_flat_ir_member_nested_ix(m);
+    flat_type *n = nix >= 0 ? go_flat_ir_type(nix) : NULL;
+    return n && go_flat_ir_is_choice(n);
+}
+
 /* one assert line, appended under its const name as the failure message */
 static void assert_add(const char *kind, const char *node_name,
                        const char *designator, const char *const_name,
@@ -505,15 +515,20 @@ void go_node_asserts(flat_type *t) {
         assert_add("offsetof", node_id, tok, oc,
                    go_flat_ir_member_offset(m));
         free(oc);
-        if(!go_flat_ir_member_is_nested(m) || go_flat_ir_member_stars(m))
+        if(!go_flat_ir_member_is_nested(m) || !nested_slot_ok(m))
             continue;
         {
-            char *lhs = go_gfmt("offsetof(%s, %s)", node_id, tok);
+            /* a pointer slot's wrapper: inner offsets relative to it
+             * (accessed as slot[0]) */
+            int st = go_flat_ir_member_stars(m);
+            char *lhs = st ? go_gfmt("0") : go_gfmt("offsetof(%s, %s)", node_id, tok);
             char *chain0 = go_gcamel_tok_in(nm, tok);
-            nested_consts(nm, node_id, m, chain0, lhs, tok,
-                          go_flat_ir_member_offset(m), 1);
+            char *pacc = st ? go_gfmt("%s[0]", tok) : go_gfmt("%s", tok);
+            nested_consts(nm, node_id, m, chain0, lhs, pacc,
+                          st ? 0 : go_flat_ir_member_offset(m), 1);
             free(lhs);
             free(chain0);
+            free(pacc);
         }
     }
     free(node_id);
@@ -560,15 +575,18 @@ char *go_qconst(const char *node_name, char *o) {
         char *node_id = go_gown(go_flat_ir_name(t));
         for(int i = 0; i < go_flat_ir_members(t); i++) {
             flat_member *m = go_flat_ir_member(t, i);
-            if(!go_flat_ir_member_is_nested(m) || go_flat_ir_member_stars(m))
+            if(!go_flat_ir_member_is_nested(m) || !nested_slot_ok(m))
                 continue;
             const char *mtok = go_flat_ir_member_token(m);
-            char *lhs = go_gfmt("offsetof(%s, %s)", node_id, mtok);
+            int st = go_flat_ir_member_stars(m);
+            char *lhs = st ? go_gfmt("0") : go_gfmt("offsetof(%s, %s)", node_id, mtok);
             char *chain0 = go_gcamel_tok_in(node_name, mtok);
-            nested_consts(node_name, node_id, m, chain0, lhs, mtok,
-                          go_flat_ir_member_offset(m), 0);
+            char *pacc = st ? go_gfmt("%s[0]", mtok) : go_gfmt("%s", mtok);
+            nested_consts(node_name, node_id, m, chain0, lhs, pacc,
+                          st ? 0 : go_flat_ir_member_offset(m), 0);
             free(lhs);
             free(chain0);
+            free(pacc);
         }
         free(node_id);
     }

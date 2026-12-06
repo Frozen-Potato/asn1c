@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: the Go backend refused an OPTIONAL open-type component of a
+      SEQUENCE or SET (exit 70, "OPTIONAL open type"). The Go field of the
+      open type is now a pointer to the value union (nil = absent), the C
+      conversion allocates and frees the C structure's pointer slot, the Go
+      constructors set it, and APER, UPER, JER and XER (through the C
+      converter) round-trip a present and an absent open type; the id member
+      is present either way, and an id outside the object set is still
+      refused. An extension marker inside an open-type SEQUENCE stays refused
+      with exit 70 (unchanged). Tests: feature-matrix ioc-optional-*, e2e
+      optopen (KNOWN-ISSUES row 126 fixed).
     * Fixed: an empty SET (SET { } or SET { ... }) generated C that did not
       compile (empty presence enum, missing tag2el table, zero-size presence
       map). It now builds and codes in BER/DER, XER, JER, PER and OER, alone,

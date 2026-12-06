@@ -1,0 +1,35 @@
+OptOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type member that is OPTIONAL: a SEQUENCE and a SET whose open type
+-- (&Type, the {@..} of the component relation constraint names the id) may
+-- be absent; the id is present either way. Generated in the same run as the
+-- other e2e specs (tests/run-e2e.sh); see optopen_test.go.
+
+    OPrio ::= ENUMERATED { reject, ignore, notify }
+    OCLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &prio OPrio,
+        &Type
+    } WITH SYNTAX { CODE &code PRIO &prio TYPE &Type }
+    OObjs OCLS ::= {
+        { CODE 1 PRIO reject TYPE BOOLEAN } |
+        { CODE 2 PRIO ignore TYPE INTEGER (0..255) } |
+        { CODE 3 PRIO notify TYPE UTF8String (SIZE(0..8)) }
+    }
+    OSeq ::= SEQUENCE {
+        oid     OCLS.&code ({OObjs}),
+        oprio   OCLS.&prio ({OObjs}{@oid}),
+        oval    OCLS.&Type ({OObjs}{@oid}) OPTIONAL
+    }
+    OSet ::= SET {
+        oid     OCLS.&code ({OObjs}),
+        oprio   OCLS.&prio ({OObjs}{@oid}),
+        oval    OCLS.&Type ({OObjs}{@oid}) OPTIONAL
+    }
+    -- the OPTIONAL open type before its id
+    OBack ::= SEQUENCE {
+        bval    OCLS.&Type ({OObjs}{@bid}) OPTIONAL,
+        bid     OCLS.&code ({OObjs})
+    }
+END

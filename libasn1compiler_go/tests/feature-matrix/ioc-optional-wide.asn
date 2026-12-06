@@ -1,0 +1,8 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- an OPTIONAL open type whose id is a named type held as an INTEGER_t (the
+-- range is beyond a native integer), in a class without a criticality
+Wid ::= INTEGER (0..18446744073709551615)
+C ::= CLASS { &id Wid UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+Wide-Opt ::= SEQUENCE { id C.&id ({S}), value C.&Value ({S}{@id}) OPTIONAL }
+END

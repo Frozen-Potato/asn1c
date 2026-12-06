@@ -1484,6 +1484,29 @@ render_node_asserts(flat_type *t, char **s) {
         /* a nested-by-value wrapper: also assert its inner offsets via the
          * typeof-sum form (offsetof(T, tok) + offsetof(typeof(...), m)), at every
          * nesting depth */
+        if(m->kind == FT_NESTED && m->stars && flat_at(m->nested_ix)
+           && flat_at(m->nested_ix)->is_choice) {
+            /* pointer slot: the wrapper's inner offsets are relative to it
+             * (accessed as slot[0]) */
+            char *pacc = fstrdup(m->token);
+            pacc = fa(pacc, "[0]");
+            render_nested_asserts(t, m, "0", pacc, m->token, 0, s);
+            {
+                char nb[32];
+                *s = fa(*s, "_Static_assert(sizeof(typeof(((");
+                *s = fa(*s, t->name);
+                *s = fa(*s, " *)0)->");
+                *s = fa(*s, pacc);
+                *s = fa(*s, ")) == ");
+                snprintf(nb, sizeof nb, "%" PRIu64 "",
+                         flat_at(m->nested_ix)->size);
+                *s = fa(*s, nb);
+                *s = fa(*s, ", \"");
+                *s = fa(*s, m->token);
+                *s = fa(*s, " size\");\n");
+            }
+            free(pacc);
+        }
         if(m->kind == FT_NESTED && !m->stars) {
             {
                 char *off = fstrdup("offsetof(");
@@ -2025,16 +2048,26 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
                  * segment per level for a wrapper nested in a wrapper */
                 for(int i = 0; i < t->n_members; i++) {
                     flat_member *m = &t->members[i];
-                    if(m->kind != FT_NESTED || m->stars) continue;
-                    char *lhs = fstrdup("offsetof(");
-                    lhs = fa(lhs, t->name);
-                    lhs = fa(lhs, ", ");
-                    lhs = fa(lhs, m->token);
-                    lhs = fa(lhs, ")");
+                    if(m->kind != FT_NESTED) continue;
+                    if(m->stars && !flat_at(m->nested_ix)->is_choice) continue;
+                    /* A pointer slot's wrapper lives apart from the node:
+                     * its inner offsets are relative to the wrapper
+                     * (accessed as slot[0]), not to the node top. */
+                    char *lhs = fstrdup(m->stars ? "0" : "offsetof(");
+                    if(!m->stars) {
+                        lhs = fa(lhs, t->name);
+                        lhs = fa(lhs, ", ");
+                        lhs = fa(lhs, m->token);
+                        lhs = fa(lhs, ")");
+                    }
                     char *chain0 = camel_tok_in(t->name, m->token);
-                    layout_nested_consts(t, m, chain0, lhs, m->token,
-                                         m->token, m->offset, &lconsts,
-                                         &probe_c, &probe_go, &probe_n);
+                    char *pacc = fstrdup(m->token);
+                    if(m->stars) pacc = fa(pacc, "[0]");
+                    layout_nested_consts(t, m, chain0, lhs, pacc,
+                                         m->token, m->stars ? 0 : m->offset,
+                                         &lconsts, &probe_c, &probe_go,
+                                         &probe_n);
+                    free(pacc);
                     free(lhs);
                     free(chain0);
                 }

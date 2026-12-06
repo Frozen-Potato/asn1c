@@ -305,7 +305,13 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         char *path = go_make_path(parent_path, leaf);
         go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
                   go_mk_member(open_member), strdup("Value"));
-        char *ft = go_str_append(strdup(""), x_go);
+        const char *vstars = go_member_stars(ctx, open_member, parent_path);
+        if(ctx->bag->failed) {
+            ctx->module = save_module;
+            return;
+        }
+        char *ft = go_str_append(strdup(""), vstars);
+        ft = go_str_append(ft, x_go);
         ft = go_str_append(ft, "Value");
         go_row_set_field_type(ctx->bag, ft);
         free(ft);
@@ -338,7 +344,7 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
                 go_flat_choice(vx_cid, ctx->module);
                 go_flat_cur_restore(save_fcur);
             }
-            go_flat_member_nested(v_ix, flat_vtok, 0);
+            go_flat_member_nested(v_ix, flat_vtok, *vstars == '*');
             free(flat_vtok); free(vx_cid);
         }
     }
@@ -743,7 +749,9 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                      present_val, alt_tok, amsg, is_env,
                                      id_gov ? id_gov : "", crit_gov,
                                      id_literal, id_gonm, crit_tok,
-                                     crit_gonm, val_tok);
+                                     crit_gonm, val_tok,
+                                     (valmember->marker.flags & EM_OMITABLE)
+                                         == EM_OMITABLE);
               free(alt_tok); }   /* record copies (go_cstrdup) — owned transcient */
             free(id_gov);
             free(crit_gov);

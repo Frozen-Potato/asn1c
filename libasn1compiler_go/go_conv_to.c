@@ -1384,6 +1384,33 @@ ioc_node_to_body(void *t) {
     char *prbase = go_cfmt("%s__%s", tb_, rows[0]->value_member);   /* the __value PR enum base */
     void *unk_un = NULL;
     void *unk_pm = go_conv_ioc_unknown_prim(t, &unk_un);
+    const int vopt = go_conv_ioc_value_opt(cid);
+
+    /* An OPTIONAL open type is a pointer slot (NULL = absent). Absent: the
+     * id must still be a member of the object set (the component relation
+     * constraint names it), the open type is simply not built. Present:
+     * the block below runs with the slot dereferenced and allocated. */
+    if(vopt) {
+        { char *_cf = go_cfmt("    if (!in->value) {\n"); s = go_ca(s, _cf); free(_cf); }
+        if(!unk_pm) {
+            { char *_cf = go_cfmt("        switch (in->%s) {\n", id_member); s = go_ca(s, _cf); free(_cf); }
+            for(int i = 0; i < nrows; i++) {
+                int dupid = 0;
+                for(int j = 0; j < i; j++)
+                    if(rows[j]->id == rows[i]->id) { dupid = 1; break; }
+                if(dupid) continue;
+                { char *_cf = go_cfmt("        case %s:\n", asn1p_c_literal((asn1c_integer_t)rows[i]->id)); s = go_ca(s, _cf); free(_cf); }
+            }
+            { char *_cf = go_cfmt("            break;\n        default:\n"
+                                  "            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)in->%s);\n        }\n",
+                                  label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
+        }
+        if(id_wide) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_store(id_wide, id_member, ex_, label); s = go_ca(s, _cf); free(_cf); free(ex_); }
+        else { char *_cf = go_cfmt("        out->%s = (asn_int_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
+        if(has_crit)
+        { char *_cf = go_cfmt("        out->criticality = (asn_int_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
+        s = go_ca(s, "    } else\n");
+    }
 
     /*
      * Flat shape of a spec node: {id/procedureCode, criticality, value{present, alts}}.
@@ -1584,5 +1611,18 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("    }\n"); s = go_ca(s, _cf); free(_cf); }
     }
     free(prbase); free(tb_); free(label);
+    if(vopt) {
+        /* the slot is a pointer on both sides; allocate the tree's before
+         * it is filled */
+        char *lab = go_conv_type_label(t);
+        char *alloc = go_cfmt(
+            "        out->value = asn1cgo_calloc(1, sizeof(*out->value));\n"
+            "        if (!out->value) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"value\", NULL);\n"
+            "        out->value->present = ", lab);
+        s = go_conv_replace_all(s, "in->value.", "in->value->");
+        s = go_conv_replace_all(s, "        out->value.present = ", alloc);
+        s = go_conv_replace_all(s, "out->value.choice.", "out->value->choice.");
+        free(alloc); free(lab);
+    }
     return go_conv_ioc_rename(s, cid);
 }

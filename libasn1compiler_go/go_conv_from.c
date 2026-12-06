@@ -992,6 +992,11 @@ ioc_node_from_body(void *t) {
     } else { char *_cf = go_cfmt("    out->%s = (int64_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
     if(has_crit)
     { char *_cf = go_cfmt("    out->criticality = (int32_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
+    const int vopt = go_conv_ioc_value_opt(cid);
+    /* An OPTIONAL open type is a pointer slot (NULL = absent): an absent
+     * one leaves the Flat slot NULL; the id was copied above. */
+    if(vopt)
+        s = go_ca(s, "    out->value = NULL;\n    if (in->value)\n");
     { char *_cf = go_cfmt("    {\n"); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        int32_t want_pr = 0;\n"); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        switch (%s) {\n", idrd); s = go_ca(s, _cf); free(_cf); }
@@ -1069,7 +1074,18 @@ ioc_node_from_body(void *t) {
     { char *_cf = go_cfmt("        default:\n"); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_CHOICE_BAD, \"%s\", \"value\", \"present=%%d\", (int)in->value.present);\n", label); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        }\n    }\n"); s = go_ca(s, _cf); free(_cf); }
-    free(prbase); free(idrd); free(tb_); free(label);
+    free(prbase); free(idrd); free(tb_);
+    if(vopt) {
+        char *alloc = go_cfmt(
+            "        out->value = asn1cgo_arena_alloc(ar, sizeof(*out->value), _Alignof(max_align_t));\n"
+            "        if (!out->value) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"value\", NULL);\n"
+            "        out->value->present = ", label);
+        s = go_conv_replace_all(s, "in->value.", "in->value->");
+        s = go_conv_replace_all(s, "        out->value.present = ", alloc);
+        s = go_conv_replace_all(s, "out->value.", "out->value->");
+        free(alloc);
+    }
+    free(label);
     return go_conv_ioc_rename(s, cid);
 }
 
