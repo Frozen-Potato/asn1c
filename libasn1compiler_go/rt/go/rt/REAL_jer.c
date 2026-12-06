@@ -190,6 +190,12 @@ REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
     FREEMEM(b);
     if(value > DBL_MAX || value < -DBL_MAX)
         return JPBD_DECODER_LIMIT;  /* Does not fit a double */
+    if(value == 0.0) {
+        /* X.680 21: a nonzero number that underflows to zero is lost. */
+        const char *q;
+        for(q = p; q < p + n && *q != 'e' && *q != 'E'; q++)
+            if(*q >= '1' && *q <= '9') return JPBD_DECODER_LIMIT;
+    }
 
     return asn_double2REAL(st, value) ? JPBD_SYSTEM_FAILURE
                                       : JPBD_BODY_CONSUMED;

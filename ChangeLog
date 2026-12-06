@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: a REAL text that is not a double is no longer turned into another
+      value: the XER decoder read 1E400 as PLUS-INFINITY and 1E-400 as zero
+      (JER already refused 1E400); XER, JER and the base 10 forms of BER, PER
+      and OER now refuse an overflow and a nonzero value that underflows to
+      zero, while a value rounding into a subnormal and the special values
+      are unchanged (X.680 21) (KNOWN-ISSUES row 151). Test: check-249.
     * Fixed: the XER decoder of INTEGER (also used by ENUMERATED and native
       integer types) accepted malformed numbers: a leading "+", a hexadecimal
       form ("1a", "0x1A", "1a:2b"), "-0" and leading zeros ("007"). They are

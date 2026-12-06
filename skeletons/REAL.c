@@ -361,6 +361,17 @@ REAL_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 
 
 /*
+ * A decimal text whose digits before any exponent are not all zero.
+ * strtod() reading such a text as zero has lost the whole value.
+ */
+static int
+REAL__text_has_nonzero_digit(const char *s) {
+    for(; *s && *s != 'e' && *s != 'E'; s++)
+        if(*s >= '1' && *s <= '9') return 1;
+    return 0;
+}
+
+/*
  * Decode the chunk of XML text encoding REAL.
  */
 static enum xer_pbd_rval
@@ -420,6 +431,18 @@ REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	b[chunk_size] = 0;	/* nul-terminate */
 
 	value = strtod(b, &endptr);
+	/*
+	 * X.680 21: PLUS-INFINITY, MINUS-INFINITY and minus zero are values
+	 * distinct from every number. A number that does not fit a double
+	 * (1E400, or a nonzero one that underflows to zero) is not stored as
+	 * one of them: it is refused.
+	 */
+	if(endptr != b
+	   && (!asn_isfinite(value)
+	       || (value == 0.0 && REAL__text_has_nonzero_digit(b)))) {
+		FREEMEM(b);
+		return XPBD_BROKEN_ENCODING;
+	}
 	FREEMEM(b);
 	if(endptr == b) return XPBD_BROKEN_ENCODING;
 
@@ -631,6 +654,12 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 			/* Format is not consistent with ISO 6093 */
 			if(used_malloc) FREEMEM(source);
 			errno = EINVAL;
+			return -1;
+		}
+		if(d == 0.0 && REAL__text_has_nonzero_digit(source)) {
+			/* A nonzero value that underflows to zero */
+			if(used_malloc) FREEMEM(source);
+			errno = ERANGE;
 			return -1;
 		}
 		if(used_malloc) FREEMEM(source);
