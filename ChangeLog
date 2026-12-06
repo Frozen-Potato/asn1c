@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: converter-example decodes an empty input (offered to the decoder
+      once, for every input syntax), so a standalone NULL written as no octets
+      in OER decodes from an empty file or standard input; a PDU that consumes
+      zero octets with more input following is refused instead of being
+      decoded forever, -1 decodes it and ignores the rest (KNOWN-ISSUES row
+      109). Test: wire-golden 07-bits-oid/null-alone.
     * Fixed (JER CHANGE): a float-narrowed REAL (WITH COMPONENTS selecting
       binary32) no longer rounds decoded text that is not a binary32 value
       (3.14159, 16777217): every decoder refuses a finite value whose double is

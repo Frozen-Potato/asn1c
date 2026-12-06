@@ -1,0 +1,13 @@
+## pdu WgNull
+## aper 1 bytes
+00
+## per 1 bytes
+00
+## der 2 bytes
+0500
+## oer 0 bytes
+
+## xer
+<WgNull></WgNull>
+## jer
+null\ no newline at end

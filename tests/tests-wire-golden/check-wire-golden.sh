@@ -263,6 +263,43 @@ process_value() {
 				;;
 			esac
 		done
+		case "$value" in
+		null-alone)
+			# A PDU encoded in zero octets (OER) is decoded from an empty
+			# file and from standard input, and zero octets followed by
+			# data are refused instead of decoding the PDU forever.
+			: > empty.bin
+			$conv -p "$pdu" -ioer -oxer empty.bin > e1.xer 2> err.txt \
+				&& cmp -s e1.xer canon.xer \
+				&& $conv -p "$pdu" -ioer -oxer - < empty.bin > e2.xer 2> err.txt \
+				&& cmp -s e2.xer canon.xer \
+				|| { echo "EMPTY $name: empty OER input is not decoded"; bad=yes; }
+			printf '\001\002' > more.bin
+			if command -v timeout > /dev/null 2>&1; then
+				timeout 20 $conv -p "$pdu" -ioer -oxer more.bin > /dev/null 2> err.txt
+				rc=$?
+			else
+				$conv -p "$pdu" -ioer -oxer more.bin > /dev/null 2> err.txt
+				rc=$?
+			fi
+			if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ]; then
+				echo "TRAILING $name: data after a zero-octet PDU is not refused (rc $rc)"
+				bad=yes
+			fi
+			$conv -1 -p "$pdu" -ioer -oxer more.bin > e3.xer 2> err.txt \
+				&& cmp -s e3.xer canon.xer \
+				|| { echo "ONEPDU $name: -1 does not decode the zero-octet PDU"; bad=yes; }
+			# A syntax that needs bytes fails cleanly on an empty input.
+			for ic in ber xer jer per aper; do
+				$conv -p "$pdu" -i$ic -oxer empty.bin > /dev/null 2> err.txt
+				rc=$?
+				if [ "$rc" -eq 0 ] || [ "$rc" -ge 124 ]; then
+					echo "EMPTY $name: -i$ic of an empty input must fail cleanly (rc $rc)"
+					bad=yes
+				fi
+			done
+			;;
+		esac
 		;;
 	esac
 

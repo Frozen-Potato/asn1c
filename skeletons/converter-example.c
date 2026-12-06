@@ -826,6 +826,7 @@ data_decode_from_file(enum asn_transfer_syntax isyntax, asn_TYPE_descriptor_t *p
     size_t old_offset;    
     size_t new_offset;
     int tolerate_eof;
+    int offer_empty = on_first_pdu;    /* Offer empty input to the decoder */
     size_t rd;
 
     if(!file) {
@@ -888,10 +889,18 @@ data_decode_from_file(enum asn_transfer_syntax isyntax, asn_TYPE_descriptor_t *p
         (rd = fread(fbuf, 1, fbuf_size, file))
         || feof(file) == 0
         || (tolerate_eof && DynamicBuffer.length)
+        || offer_empty
         ;) {
         int      ecbits = 0;    /* Extra consumed bits in case of PER */
         uint8_t *i_bptr;
         size_t   i_size;
+
+        /*
+         * An empty input is offered to the decoder once: a value may
+         * be encoded as no octets at all (a NULL in OER, X.696 clause 8).
+         * A decoder that needs bytes fails with "Unexpected end of input".
+         */
+        offer_empty = 0;
 
         /*
          * Copy the data over, or use the original buffer.
@@ -973,6 +982,30 @@ data_decode_from_file(enum asn_transfer_syntax isyntax, asn_TYPE_descriptor_t *p
             if(ecbits) buffer_shift_left(0, ecbits);
             DEBUG("RC_OK, finishing up with %ld+%d",
                 (long)rval.consumed, ecbits);
+            if(DynamicBuffer.bytes_shifted + DynamicBuffer.offset == old_offset
+               && !ecbits && !opt_onepdu) {
+                /*
+                 * A PDU of zero bits (a NULL in OER) was decoded. It would
+                 * decode again and again from the remaining input, so the
+                 * remaining input is an error. Use -1 to ignore it.
+                 */
+                int more = (DynamicBuffer.length != 0);
+                if(!more) {
+                    int c = fgetc(file);
+                    if(c != EOF) {
+                        ungetc(c, file);
+                        more = 1;
+                    }
+                }
+                if(more) {
+                    fprintf(stderr, "%s: "
+                        "Data follows a PDU encoded in zero octets "
+                        "(use -1 to decode one PDU)\n", name);
+                    ASN_STRUCT_FREE(*pduType, structure);
+                    errno = EINVAL;
+                    return 0;
+                }
+            }
             return structure;
         case RC_WMORE:
             DEBUG("RC_WMORE, continuing read=%ld, cons=%ld "
