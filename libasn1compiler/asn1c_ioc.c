@@ -414,7 +414,24 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
     } else if(cell->value->meta_type == AMT_VALUE) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
         OUT("aioc__value, ");
-        OUT("&asn_DEF_%s, ", asn1c_type_name(arg, cell->value, TNF_SAFE));
+        {
+            /*
+             * A BIT STRING field with named bits written inline has the
+             * plain BIT_STRING type name; its descriptor must say the type
+             * has a NamedBitList, or BIT_STRING_compare() takes the trailing
+             * 0 bits as part of the value (X.680 22.7).
+             */
+            const char *tn = asn1c_type_name(arg, cell->value, TNF_SAFE);
+            asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
+            asn1p_expr_t *cvt =
+                asn1f_find_terminal_type_ex(arg->asn, arg->ns, cell->value);
+            if(strcmp(tn, "BIT_STRING") == 0 && cvt
+               && cvt->expr_type == ASN_BASIC_BIT_STRING
+               && (asn1c_bit_string_has_named_bits(cvt)
+                   || asn1c_bit_string_has_named_bits(ft)))
+                tn = "BIT_STRING_named";
+            OUT("&asn_DEF_%s, ", tn);
+        }
         OUT("&asn_VAL_%d_%s", cell->value->_type_unique_index,
             MKID(cell->value));
 

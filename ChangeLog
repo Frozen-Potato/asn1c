@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: BIT_STRING_compare() ignored the trailing 0 bits of every BIT
+      STRING, so '10'B and '100'B of a type without a NamedBitList compared
+      equal. It now compares such a type exactly (the trailing 0 bits are part
+      of the value, X.680 22.7 and the example of 22.18) and still ignores them
+      for a type with a NamedBitList. An information object set field written
+      with inline named bits now carries the named BIT STRING descriptor, so
+      its key lookup keeps ignoring them (KNOWN-ISSUES row 143). Test:
+      check-238.
     * Fixed: the Go backend lost every member of an open-type SEQUENCE or SET
       besides the id, the criticality and the open type (data loss: the Go
       field was there, the conversion to and from the C structure ignored it,

@@ -373,6 +373,36 @@ BIT_STRING__compactify(const BIT_STRING_t *st, BIT_STRING_t *tmp) {
 }
 
 /*
+ * Without a NamedBitList the trailing 0 bits are part of the value (X.680
+ * 22.7, the example of 22.18): compare exactly, bit by bit; the unused bits of
+ * the last octet are not value bits. A shorter string that is a prefix of the
+ * other is the smaller.
+ */
+static int
+BIT_STRING__compare_exact(const void *aptr, const void *bptr) {
+    const BIT_STRING_t *x = aptr, *y = bptr;
+    size_t xbits, ybits, common, nbytes, rest;
+
+    if(!x || !y) return (!x && !y) ? 0 : (!x ? -1 : 1);
+    xbits = x->size * 8 - (x->size ? (size_t)x->bits_unused : 0);
+    ybits = y->size * 8 - (y->size ? (size_t)y->bits_unused : 0);
+    common = xbits < ybits ? xbits : ybits;
+    nbytes = common / 8;
+    rest = common % 8;
+    if(nbytes) {
+        int ret = memcmp(x->buf, y->buf, nbytes);
+        if(ret) return ret < 0 ? -1 : 1;
+    }
+    if(rest) {
+        unsigned mask = (0xFFu << (8 - rest)) & 0xFFu;
+        unsigned xv = x->buf[nbytes] & mask;
+        unsigned yv = y->buf[nbytes] & mask;
+        if(xv != yv) return xv < yv ? -1 : 1;
+    }
+    return xbits < ybits ? -1 : (xbits > ybits ? 1 : 0);
+}
+
+/*
  * Lexicographically compare the common prefix of both strings,
  * and if it is the same return -1 for the smallest string.
  */
@@ -380,16 +410,19 @@ int
 BIT_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                    const void *bptr) {
     /*
-     * Remove information about trailing bits, since
+     * With a NamedBitList: remove information about trailing bits, since
      * X.680 (08/2015) #22.7 "ensure that different semantics are not"
      * "associated with [values that differ only in] the trailing 0 bits."
      */
     BIT_STRING_t compact_a, compact_b;
-    const BIT_STRING_t *a = BIT_STRING__compactify(aptr, &compact_a);
-    const BIT_STRING_t *b = BIT_STRING__compactify(bptr, &compact_b);
+    const BIT_STRING_t *a, *b;
     const asn_OCTET_STRING_specifics_t *specs = td->specifics;
 
     assert(specs && specs->subvariant == ASN_OSUBV_BIT);
+
+    if(!specs->has_named_bits) return BIT_STRING__compare_exact(aptr, bptr);
+    a = BIT_STRING__compactify(aptr, &compact_a);
+    b = BIT_STRING__compactify(bptr, &compact_b);
 
     if(a && b) {
         size_t common_prefix_size = a->size <= b->size ? a->size : b->size;
