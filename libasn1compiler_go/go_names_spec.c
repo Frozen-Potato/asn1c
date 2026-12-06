@@ -611,6 +611,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             int64_t row_id = -1, row_crit = -1;
             int row_id_set = 0;    /* row_id was read (-1 is a valid id) */
             int row_id_range = 0;  /* an id outside the int64 range */
+            int row_id_bits = 0;   /* an id that is a BIT STRING value */
             const char *row_id_member = id_tok;
             char *id_gov = NULL;   /* Go name of the id column's declared type */
             char *crit_gov = NULL; /* ... of &criticality; NULL = no column */
@@ -669,7 +670,13 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                   && cv->value->type != ATV_REFERENCED
                                        ? cv->value : NULL;
                 if(strcmp(fid, id_field) == 0) {
-                    if(v) {
+                    asn1p_expr_t *idt_ = cv && v
+                        ? asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, cv)
+                        : NULL;
+                    if(v && idt_ && idt_->expr_type == ASN_BASIC_BIT_STRING) {
+                        row_id_bits = 1;
+                        row_id_set = 1;
+                    } else if(v) {
                         if(v->value.v_integer < INT64_MIN
                            || v->value.v_integer > INT64_MAX)
                             row_id_range = 1;
@@ -725,6 +732,15 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
              * cell DID resolve) — either way the ctor layer cannot be told
              * what to emit; fail the run naming the class, never skip the
              * row and never misemit. */
+            if(row_id_bits) {
+                fprintf(stderr,
+                        "asn1cgo: IOC dispatch row of %s (module %s) has a "
+                        "BIT STRING identifier, which the Go backend does "
+                        "not support as the key of an open type — refusing "
+                        "to emit its layer\n",
+                        x_go, ctx->module ? ctx->module : "?");
+                ctx->bag->failed = 1;
+            }
             if(row_id_range) {
                 fprintf(stderr,
                         "asn1cgo: IOC dispatch row of %s (module %s) has an "

@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: a BIT STRING value in an information object set (a field &fl BIT
+      STRING { a(0), b(1) } or a named BIT STRING type, with an object value
+      { a }, { a, b }, { }, a bstring or an hstring) stopped asn1c with
+      "Unsupported type BIT_STRING for value". The IOC table now carries it as
+      a BIT_STRING_t; the trailing 0 bits of a named bit list are dropped
+      (X.680 22.7, 22.15, 22.18 NOTE; X.690 11.2.2; X.691 16.2) and the key
+      compare ignores them, so a table-constrained open type is selected by a
+      decoded BIT STRING key in BER, XER, JER, PER and OER however its
+      trailing 0 bits were sent. The Go backend refuses such a key (exit 70,
+      "BIT STRING identifier"). Test: check-237. KNOWN-ISSUES row 125 fixed.
     * Fixed: the Go backend refused an OPTIONAL open-type component of a
       SEQUENCE or SET (exit 70, "OPTIONAL open type"). The Go field of the
       open type is now a pointer to the value union (nil = absent), the C

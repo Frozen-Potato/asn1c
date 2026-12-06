@@ -106,6 +106,77 @@ asn1c_get_ioc_table(arg_t *arg) {
     return asn1c_get_ioc_table_from_objset(arg, objset_ref, objset);
 }
 
+/*
+ * The BIT_STRING_t initializer { buf, size, bits_unused } of a BIT STRING
+ * value: a bstring or hstring (X.680 22.16, 22.17; an hstring is a whole
+ * number of hex digits, 22.18) or a named bit list "{ a, b }" or "{ }" (22.14:
+ * no bits; 22.15: ones at the numbers of the named bits, all other bits
+ * zero). When the type has a NamedBitList the trailing 0 bits are not part of
+ * the value (22.7, the NOTE of 22.18; X.690 11.2.2, X.691 16.2), so they are
+ * dropped; BIT_STRING_compare() also ignores them, so the table matches a
+ * decoded key however its trailing 0 bits were sent.
+ */
+static int
+emit_ioc_bit_string(arg_t *arg, asn1p_expr_t *term, asn1p_expr_t *cvalue,
+                    asn1p_value_t *v) {
+    int named = 0;
+    uint8_t *buf = NULL;
+    int nbits = 0, nbytes;
+    asn1p_expr_t *m;
+
+    TQ_FOR(m, &(term->members), next) {
+        if(m->expr_type != A1TC_EXTENSIBLE) named = 1;
+    }
+
+    if(v->type == ATV_BITVECTOR) {
+        nbits = v->value.binary_vector.size_in_bits;
+        nbytes = (nbits + 7) / 8;
+        if(nbits < 0 || (nbytes && !v->value.binary_vector.bits)) {
+            FATAL("Malformed BIT STRING value %s for %s",
+                  asn1f_printable_value(v), MKID(cvalue));
+            return -1;
+        }
+        buf = calloc(1, nbytes + 1);
+        if(!buf) return -1;
+        if(nbytes) memcpy(buf, v->value.binary_vector.bits, nbytes);
+    } else {
+        int maxpos;
+        char names[400];
+        const char *why = "";
+        if(!named) {
+            FATAL("A named bit list %s is the value of %s, "
+                  "but its BIT STRING type has no named bits",
+                  asn1f_printable_value(v), MKID(cvalue));
+            return -1;
+        }
+        if(!default_named_bits(term, v, NULL, &maxpos, names, sizeof(names),
+                               &why)) {
+            FATAL("Unsupported value %s for type %s: %s",
+                  asn1f_printable_value(v), MKID(cvalue), why);
+            return -1;
+        }
+        nbits = maxpos + 1;
+        buf = calloc(1, (nbits + 7) / 8 + 1);
+        if(!buf) return -1;
+        (void)default_named_bits(term, v, buf, &maxpos, names, sizeof(names),
+                                 &why);
+    }
+
+    /* Unused bits of the last octet are 0 */
+    if(nbits % 8) buf[(nbits + 7) / 8 - 1] &= (0xff << (8 - nbits % 8)) & 0xff;
+    if(named) {
+        while(nbits > 0
+              && !(buf[(nbits - 1) >> 3] & (0x80 >> ((nbits - 1) & 7))))
+            nbits--;
+    }
+    nbytes = (nbits + 7) / 8;
+    OUT("(uint8_t *)\"");
+    for(int i = 0; i < nbytes; i++) OUT("\\x%02x", (int)buf[i]);
+    OUT("\", %d, %d", nbytes, nbits % 8 ? 8 - nbits % 8 : 0);
+    free(buf);
+    return 0;
+}
+
 static int
 emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
 
@@ -140,6 +211,9 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             break;
         case ASN_BASIC_RELATIVE_OID:
             prim_type = "RELATIVE_OID_t";
+            break;
+        case ASN_BASIC_BIT_STRING:
+            prim_type = "BIT_STRING_t";
             break;
         default: {
             char *p = strdup(MKID(cell->value));
@@ -198,7 +272,30 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                 OUT("\", %zu", n);
                 break;
             }
+        case ATV_BITVECTOR:
         case ATV_UNPARSED:
+            if(!strcmp(prim_type, "BIT_STRING_t")) {
+                /*
+                 * A field written with its bit names inline (&fl BIT STRING
+                 * { a(0) }) has them in the field's type; the value was
+                 * parsed with only the type's keyword.
+                 */
+                asn1p_expr_t *bits_type = cv_type;
+                asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
+                if(!TQ_FIRST(&(cv_type->members)) && ft
+                   && ft->expr_type == ASN_BASIC_BIT_STRING)
+                    bits_type = ft;
+                if(emit_ioc_bit_string(arg, bits_type, cell->value,
+                                       expr_value->value) < 0)
+                    return -1;
+                break;
+            }
+            if(expr_value->value->type == ATV_BITVECTOR) {
+                FATAL("Inappropriate value %s for type %s",
+                      asn1f_printable_value(expr_value->value),
+                      MKID(cell->value));
+                return -1;
+            }
             if(!strcmp(prim_type, "OBJECT_IDENTIFIER_t")
                || !strcmp(prim_type, "RELATIVE_OID_t")) {
                 /*

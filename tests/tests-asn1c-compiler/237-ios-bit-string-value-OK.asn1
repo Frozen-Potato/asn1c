@@ -1,0 +1,60 @@
+-- OK: Everything is fine
+-- A BIT STRING value in an information object set (a fixed-type value
+-- field &fl BIT STRING { a(0), b(1), ... } or a named BIT STRING type)
+-- keys the set. The value is written as a named bit list { a, b }, as the
+-- empty list { }, as a bstring or an hstring (all its bits, trailing 0 bits included), or by reference to a BIT STRING
+-- value. A named bit list drops its trailing 0 bits (X.680 22.7, 22.16 NOTE);
+-- the key of a decoded message matches the value however its trailing 0 bits
+-- are written. See check-237.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .237
+
+ModuleIosBitStringValue
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 237 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Flags ::= BIT STRING { a(0), b(1), c(2), d(9) }
+
+	K ::= CLASS {
+		&fl	BIT STRING { a(0), b(1), c(2), d(9) } UNIQUE,
+		&Body
+	} WITH SYNTAX { FLAGS &fl BODY &Body }
+
+	both-ab Flags ::= { a, b }
+
+	S K ::= {
+		{ FLAGS { a } BODY BOOLEAN } |
+		{ FLAGS { a, b } BODY INTEGER (0..255) } |
+		{ FLAGS { } BODY OCTET STRING (SIZE(1..4)) } |
+		{ FLAGS '101'B BODY UTF8String (SIZE(1..8)) } |
+		{ FLAGS '0100'H BODY NULL } |
+		{ FLAGS { d } BODY SEQUENCE { x INTEGER (0..7) } },
+		...
+	}
+
+	M ::= SEQUENCE {
+		fl	K.&fl ({S}),
+		body	K.&Body ({S}{@fl})
+	}
+
+	-- A named BIT STRING type as the field type, and a value by reference
+	K2 ::= CLASS {
+		&fl	Flags UNIQUE,
+		&Body
+	} WITH SYNTAX { FLAGS &fl BODY &Body }
+
+	T K2 ::= {
+		{ FLAGS both-ab BODY INTEGER (0..15) } |
+		{ FLAGS { c } BODY BOOLEAN }
+	}
+
+	N ::= SEQUENCE {
+		nfl	K2.&fl ({T}),
+		nbody	K2.&Body ({T}{@nfl})
+	}
+
+END

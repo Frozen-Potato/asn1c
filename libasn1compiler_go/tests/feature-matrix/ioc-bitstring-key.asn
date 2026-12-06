@@ -1,0 +1,16 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- Open-type SEQUENCE whose id is a BIT STRING field (a named BIT STRING
+-- value in the object set).
+K-CLASS ::= CLASS { &fl BIT STRING { a(0), b(1) } UNIQUE, &Type }
+  WITH SYNTAX { FLAGS &fl TYPE &Type }
+K-Objs K-CLASS ::= { { FLAGS { a } TYPE IntVal } |
+                     { FLAGS { a, b } TYPE BoolVal }, ... }
+IntVal ::= INTEGER (0..255)
+BoolVal ::= BOOLEAN
+Field ::= SEQUENCE {
+  fl     K-CLASS.&fl ({K-Objs}),
+  kvalue K-CLASS.&Type ({K-Objs}{@fl})
+}
+
+END

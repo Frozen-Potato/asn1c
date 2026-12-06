@@ -18,5 +18,13 @@ int emit_ioc_table(arg_t *arg, asn1p_expr_t *context,
 const asn1p_ref_t *asn1c_get_information_object_set_reference_from_constraint(
     arg_t *arg, const asn1p_constraint_t *ct);
 
+/*
+ * The bits of a named bit list "{ a, b }" (ATV_UNPARSED text) of a BIT STRING
+ * type (asn1c_C.c): the highest set bit position in *maxpos (-1 for the empty
+ * list) and, when `bits` is given, the bits set. Returns 0 with *why set.
+ */
+int default_named_bits(asn1p_expr_t *term, const asn1p_value_t *dv,
+                       uint8_t *bits, int *maxpos, char *text, size_t textsz,
+                       const char **why);
 
 #endif	/* ASN1_IOC_H */

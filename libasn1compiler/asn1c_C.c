@@ -3171,7 +3171,7 @@ default_unbrace(const asn1p_value_t *dv, const char **p, const char **e) {
  * (`term`), report the highest bit position in *maxpos and, when `bits` is
  * given, set the bits. Returns 1, or 0 with *why set.
  */
-static int
+int
 default_named_bits(asn1p_expr_t *term, const asn1p_value_t *dv, uint8_t *bits,
 		int *maxpos, char *text, size_t textsz, const char **why) {
 	static char msg[320];
