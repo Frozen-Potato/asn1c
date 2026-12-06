@@ -113,7 +113,7 @@ static void
 xer_test(void) {
 	static const char *const bad[] = {"18446744073709551616", "-1",
 	                                  "-9223372036854775808", "1x", ""};
-	static const char *const bad_wide[] = {"18446744073709551616", "1x", ""};
+	static const char *const bad_wide[] = {"1x", ""};
 	size_t i;
 	asn_uint_t *n = 0;
 	asn_dec_rval_t dr;
@@ -135,6 +135,15 @@ xer_test(void) {
 		assert(asn_check_constraints(&asn_DEF_U64, q, 0, 0) != 0);
 		ASN_STRUCT_FREE(asn_DEF_U64, q);
 	}
+	/* X.693 on INTEGER: any decimal length decodes; the range check fails */
+	{
+		INTEGER_t *q = 0;
+		const char *big = "<U64>18446744073709551616</U64>";
+		assert(xer_decode(0, &asn_DEF_U64, (void **)&q, big, strlen(big))
+		           .code == RC_OK);
+		assert(asn_check_constraints(&asn_DEF_U64, q, 0, 0) != 0);
+		ASN_STRUCT_FREE(asn_DEF_U64, q);
+	}
 
 	/* Native asn_uint_t */
 	assert(sizeof(asn_uint_t) == 8);
@@ -150,7 +159,14 @@ xer_test(void) {
 	xer_dec(&asn_DEF_S64, "-9223372036854775808", 1);
 	xer_dec(&asn_DEF_S64, "-1", 1);
 	xer_dec(&asn_DEF_S64, "9223372036854775807", 1);
-	xer_dec(&asn_DEF_S64, "-9223372036854775809", 0);
+	{	/* Below the range: decodes (X.693), then the constraint fails */
+		INTEGER_t *q = 0;
+		const char *low = "<S64>-9223372036854775809</S64>";
+		assert(xer_decode(0, &asn_DEF_S64, (void **)&q, low, strlen(low))
+		           .code == RC_OK);
+		assert(asn_check_constraints(&asn_DEF_S64, q, 0, 0) != 0);
+		ASN_STRUCT_FREE(asn_DEF_S64, q);
+	}
 	{	/* Decodes as INTEGER_t, then the constraint check rejects it */
 		INTEGER_t *q = 0;
 		const char *big = "<S64>9223372036854775808</S64>";

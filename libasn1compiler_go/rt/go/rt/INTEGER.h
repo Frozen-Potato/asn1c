@@ -80,6 +80,13 @@ ssize_t INTEGER__print_decimal(const INTEGER_t *i, asn_app_consume_bytes_f *cb,
                                void *app_key);
 
 /*
+ * Set an INTEGER from decimal digits (at least one) of any length with an
+ * optional negative sign. Returns 0, or -1 on memory shortage.
+ */
+int INTEGER__set_decimal(INTEGER_t *st, const char *digits, size_t ndigits,
+                         int negative);
+
+/*
  * Size-specific conversion helpers.
  */
 int asn_INTEGER2long(const INTEGER_t *i, long *l);

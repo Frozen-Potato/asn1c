@@ -18,63 +18,6 @@
  * than intmax_t are not an error.
  */
 
-/*
- * Convert "[-]digits" (already validated) into an INTEGER body.
- */
-static enum jer_pbd_rval
-INTEGER__jer_set_decimal(INTEGER_t *st, const char *digits, size_t ndigits,
-                         int negative) {
-    size_t cap = ndigits / 2 + 3;  /* 10^n < 2^(3.33 n); + sign byte */
-    uint8_t *mag = (uint8_t *)CALLOC(1, cap);
-    uint8_t *out;
-    size_t used = 0;  /* Significant low-order bytes of mag */
-    size_t i, j, start;
-
-    if(!mag) return JPBD_SYSTEM_FAILURE;
-
-    for(i = 0; i < ndigits; i++) {
-        unsigned carry = (unsigned)(digits[i] - '0');
-        for(j = 0; j < used || carry; j++) {
-            unsigned cur;
-            uint8_t *b = &mag[cap - 1 - j];
-            cur = (j < used ? (unsigned)*b * 10u : 0u) + carry;
-            *b = (uint8_t)cur;
-            carry = cur >> 8;
-            if(j >= used) used = j + 1;
-        }
-    }
-
-    if(negative) {  /* Two's complement over the whole width */
-        unsigned carry = 1;
-        for(j = cap; j > 0;) {
-            j--;    /* no size_t wrap below 0 on the last test */
-            unsigned cur = (uint8_t)~mag[j] + carry;
-            mag[j] = (uint8_t)cur;
-            carry = cur >> 8;
-        }
-    }
-
-    /* Drop redundant sign-extension bytes (X.690 8.3.2). */
-    for(start = 0; start + 1 < cap; start++) {
-        if(mag[start] == 0x00 && !(mag[start + 1] & 0x80)) continue;
-        if(mag[start] == 0xff && (mag[start + 1] & 0x80)) continue;
-        break;
-    }
-
-    out = (uint8_t *)MALLOC(cap - start + 1);
-    if(!out) {
-        FREEMEM(mag);
-        return JPBD_SYSTEM_FAILURE;
-    }
-    memcpy(out, mag + start, cap - start);
-    out[cap - start] = 0;
-    FREEMEM(mag);
-    if(st->buf) FREEMEM(st->buf);
-    st->buf = out;
-    st->size = cap - start;
-    return JPBD_BODY_CONSUMED;
-}
-
 static enum jer_pbd_rval
 INTEGER__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                          const void *chunk_buf, size_t chunk_size) {
@@ -98,8 +41,10 @@ INTEGER__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
     if(jer_whitespace_span(p, (size_t)(end - p)) != (size_t)(end - p))
         return JPBD_BROKEN_ENCODING;
 
-    return INTEGER__jer_set_decimal((INTEGER_t *)sptr, digits,
-                                    (size_t)(p - digits), negative);
+    return INTEGER__set_decimal((INTEGER_t *)sptr, digits, (size_t)(p - digits),
+                                negative)
+               ? JPBD_SYSTEM_FAILURE
+               : JPBD_BODY_CONSUMED;
 }
 
 asn_dec_rval_t

@@ -1,4 +1,11 @@
 0.9.29-go.29:
+    * Fixed: the XER decoder of INTEGER accepts a decimal value of any length
+      (X.693 and X.680 19.9: XMLSignedNumber, X.680 3.8.48: any whole number);
+      values beyond 64 bits, e.g. 18446744073709551616 or -10^40, failed to
+      decode, although BER, PER, OER, JER and the XER encoder handle them. The
+      decimal-to-INTEGER conversion is now shared with the JER decoder, and a
+      native integer type still refuses a value it cannot hold
+      (KNOWN-ISSUES row 148). Test: check-245.
     * Fixed: an INTEGER named number beyond 64 bits (such as
       big(18446744073709551616)) made asn1c write a C enum constant that no C
       compiler accepts; the number now has no C constant (a comment names it),

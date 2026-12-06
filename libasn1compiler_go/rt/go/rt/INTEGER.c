@@ -382,6 +382,66 @@ INTEGER_map_value2enum(const asn_INTEGER_specifics_t *specs, asn_int_t value) {
 		INTEGER__compar_value2enum);
 }
 
+/*
+ * Convert "digits" (already validated, at least one) with an optional
+ * negative sign into an INTEGER body of any length (X.680 3.8.48: an INTEGER
+ * value is any whole number). Returns 0, or -1 on memory shortage.
+ */
+int
+INTEGER__set_decimal(INTEGER_t *st, const char *digits, size_t ndigits,
+                         int negative) {
+    size_t cap = ndigits / 2 + 3;  /* 10^n < 2^(3.33 n); + sign byte */
+    uint8_t *mag = (uint8_t *)CALLOC(1, cap);
+    uint8_t *out;
+    size_t used = 0;  /* Significant low-order bytes of mag */
+    size_t i, j, start;
+
+    if(!mag) return -1;
+
+    for(i = 0; i < ndigits; i++) {
+        unsigned carry = (unsigned)(digits[i] - '0');
+        for(j = 0; j < used || carry; j++) {
+            unsigned cur;
+            uint8_t *b = &mag[cap - 1 - j];
+            cur = (j < used ? (unsigned)*b * 10u : 0u) + carry;
+            *b = (uint8_t)cur;
+            carry = cur >> 8;
+            if(j >= used) used = j + 1;
+        }
+    }
+
+    if(negative) {  /* Two's complement over the whole width */
+        unsigned carry = 1;
+        for(j = cap; j > 0;) {
+            unsigned cur;
+            j--;    /* no size_t wrap below 0 on the last test */
+            cur = (uint8_t)~mag[j] + carry;
+            mag[j] = (uint8_t)cur;
+            carry = cur >> 8;
+        }
+    }
+
+    /* Drop redundant sign-extension bytes (X.690 8.3.2). */
+    for(start = 0; start + 1 < cap; start++) {
+        if(mag[start] == 0x00 && !(mag[start + 1] & 0x80)) continue;
+        if(mag[start] == 0xff && (mag[start + 1] & 0x80)) continue;
+        break;
+    }
+
+    out = (uint8_t *)MALLOC(cap - start + 1);
+    if(!out) {
+        FREEMEM(mag);
+        return -1;
+    }
+    memcpy(out, mag + start, cap - start);
+    out[cap - start] = 0;
+    FREEMEM(mag);
+    if(st->buf) FREEMEM(st->buf);
+    st->buf = out;
+    st->size = cap - start;
+    return 0;
+}
+
 static int
 INTEGER_st_prealloc(INTEGER_t *st, int min_size) {
 	void *p = MALLOC(min_size + 1);
@@ -588,6 +648,7 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
         {
             const char *const text_end = dec_value_end;
             int try_unsigned = (specs && specs->field_unsigned);
+            int big = 0;
 
             if(!try_unsigned) {
                 switch(asn_strtoimax_lim(dec_value_start, &dec_value_end,
@@ -605,9 +666,8 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                      * are checked separately.
                      */
                     if(*dec_value_start == '-') {
-                        ASN_DEBUG("INTEGER decode %s hit range limit",
-                                  td->name);
-                        return XPBD_DECODER_LIMIT;
+                        big = 1;
+                        break;
                     }
                     dec_value_end = text_end;
                     try_unsigned = 1;
@@ -618,7 +678,7 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                     return XPBD_BROKEN_ENCODING;
                 }
             }
-            if(try_unsigned) {
+            if(try_unsigned && !big) {
                 /* Negative values do not parse here. */
                 switch(asn_strtoumax_lim(dec_value_start, &dec_value_end,
                                          &udec_value)) {
@@ -629,13 +689,27 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                     }
                     /* FALL THROUGH */
                 case ASN_STRTOX_ERROR_RANGE:
-                    ASN_DEBUG("INTEGER decode %s hit range limit", td->name);
-                    return XPBD_DECODER_LIMIT;
+                    big = 1;
+                    break;
                 case ASN_STRTOX_ERROR_INVAL:
                 case ASN_STRTOX_EXPECT_MORE:
                 case ASN_STRTOX_EXTRA_DATA:
                     return XPBD_BROKEN_ENCODING;
                 }
+            }
+            if(big) {
+                /*
+                 * X.693 11 (INTEGER): the value is its decimal digits, of
+                 * any length (X.680 3.8.48). The text is [sign]digits here.
+                 */
+                const char *digits = dec_value_start;
+                int neg = (*digits == '-');
+                if(*digits == '-' || *digits == '+') digits++;
+                if(INTEGER__set_decimal(st, digits, (size_t)(text_end - digits),
+                                        neg)) {
+                    return XPBD_SYSTEM_FAILURE;
+                }
+                return XPBD_BODY_CONSUMED;
             }
         }
 		break;
