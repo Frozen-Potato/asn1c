@@ -76,6 +76,82 @@ REAL__jer_dump(double d, int is_float, asn_app_consume_bytes_f *cb,
     return (cb(s, (size_t)len, app_key) < 0) ? -1 : len;
 }
 
+/*
+ * A base-10 value (X.690 8.5.7, 8.5.8: NR1, NR2 or NR3 of ISO 6093) as the
+ * JSON number that has the same digits: no plus sign, no leading zeros, a
+ * full stop for the decimal mark, no empty fraction. The digits of the
+ * mantissa and the exponent are copied, not converted through a double.
+ * RETURN VALUES:
+ *  length: written to out (room for st->size + 2 bytes is needed).
+ *      -1: not a finite nonzero base-10 value (the caller goes the double way)
+ */
+static ssize_t
+REAL__jer_decimal_text(const REAL_t *st, char *out) {
+    const uint8_t *p, *end;
+    char *o = out;
+    int nonzero = 0, neg = 0;
+    const uint8_t *ip, *fp, *ep;
+    size_t il, fl, el = 0;
+    int eneg = 0;
+
+    if(st->size < 2 || (st->buf[0] & 0xC0) || (st->buf[0] & 0x3C)
+       || (st->buf[0] & 0x03) == 0)
+        return -1;
+    p = st->buf + 1;
+    end = st->buf + st->size;
+    while(p < end && *p == ' ') p++;
+    if(p < end && (*p == '+' || *p == '-')) neg = (*p++ == '-');
+    ip = p;
+    while(p < end && *p >= '0' && *p <= '9') p++;
+    il = (size_t)(p - ip);
+    fp = p;
+    fl = 0;
+    if(p < end && (*p == '.' || *p == ',')) {
+        fp = ++p;
+        while(p < end && *p >= '0' && *p <= '9') p++;
+        fl = (size_t)(p - fp);
+    }
+    if(il + fl == 0) return -1;
+    ep = p;
+    if(p < end && (*p == 'E' || *p == 'e')) {
+        p++;
+        if(p < end && (*p == '+' || *p == '-')) eneg = (*p++ == '-');
+        ep = p;
+        while(p < end && *p >= '0' && *p <= '9') p++;
+        el = (size_t)(p - ep);
+        if(el == 0) return -1;
+    }
+    if(p != end) return -1;
+
+    {
+        size_t i;
+        for(i = 0; i < il; i++) if(ip[i] != '0') nonzero = 1;
+        for(i = 0; i < fl; i++) if(fp[i] != '0') nonzero = 1;
+    }
+    if(!nonzero) return -1;  /* Zero: X.697 23.1.2 and the special -0 */
+
+    if(neg) *o++ = '-';
+    while(il > 1 && *ip == '0') { ip++; il--; }
+    if(il == 0) {
+        *o++ = '0';
+    } else {
+        memcpy(o, ip, il);
+        o += il;
+    }
+    if(fl) {
+        *o++ = '.';
+        memcpy(o, fp, fl);
+        o += fl;
+    }
+    if(el) {
+        *o++ = 'E';
+        if(eneg) *o++ = '-';
+        memcpy(o, ep, el);
+        o += el;
+    }
+    return (ssize_t)(o - out);
+}
+
 asn_enc_rval_t
 REAL_encode_jer(const asn_TYPE_descriptor_t *td,
                 const asn_jer_constraints_t *constraints, const void *sptr,
@@ -84,14 +160,48 @@ REAL_encode_jer(const asn_TYPE_descriptor_t *td,
     const REAL_t *st = (const REAL_t *)sptr;
     asn_enc_rval_t er = {0, 0, 0};
     double d;
-
-    (void)td;
-    (void)constraints;
-    (void)ilevel;
-    (void)flags;
+    const asn_jer_constraints_t *cts = constraints;
 
     if(!st || !st->buf || asn_REAL2double(st, &d))
         ASN__ENCODE_FAILED;
+
+    if(!cts && td) cts = td->encoding_constraints.jer_constraints;
+
+    /*
+     * X.697 23.1.2, 23.3: a base 2 value and zero are a JSON number; the
+     * base 10 value of a type whose base is not 10 only is an object with
+     * the single member base10Value (23.1.5, 23.4).
+     */
+    if(st->size > 1 && !(st->buf[0] & 0xC0)) {
+        char *num = (char *)MALLOC(st->size + 4);
+        ssize_t len;
+        if(!num) ASN__ENCODE_FAILED;
+        len = REAL__jer_decimal_text(st, num);
+        if(len > 0) {
+            int object = !(cts && (cts->flags & ASN_JER_REAL_BASE10_ONLY));
+            int jmin = (flags & JER_F_MINIFIED);
+            if(object) {
+                ASN__CALLBACK("{", 1);
+                if(!jmin) ASN__TEXT_INDENT(1, ilevel + 1);
+                if(jmin) {
+                    ASN__CALLBACK("\"base10Value\":", 14);
+                } else {
+                    ASN__CALLBACK("\"base10Value\": ", 15);
+                }
+            }
+            ASN__CALLBACK(num, (size_t)len);
+            if(object) {
+                if(!jmin) ASN__TEXT_INDENT(1, ilevel);
+                ASN__CALLBACK("}", 1);
+            }
+            FREEMEM(num);
+            ASN__ENCODED_OK(er);
+        cb_failed:
+            FREEMEM(num);
+            ASN__ENCODE_FAILED;
+        }
+        FREEMEM(num);
+    }
 
     er.encoded = REAL__jer_dump(d, 0, cb, app_key);
     if(er.encoded < 0) ASN__ENCODE_FAILED;
@@ -130,6 +240,70 @@ REAL__jer_scan_number(const char *p, const char *end) {
     return (size_t)(s - p);
 }
 
+/*
+ * Convert a checked JSON number to a double; 0 or the jer_pbd_rval to return.
+ */
+static int
+REAL__jer_check_number(const char *p, size_t n, double *out) {
+    char *b;
+    double value;
+
+    b = (char *)MALLOC(n + 1);
+    if(!b) return JPBD_SYSTEM_FAILURE;
+    memcpy(b, p, n);
+    b[n] = 0;
+    errno = 0;
+    value = strtod(b, 0);
+    FREEMEM(b);
+    if(value > DBL_MAX || value < -DBL_MAX)
+        return JPBD_DECODER_LIMIT;  /* Does not fit a double */
+    if(value == 0.0) {
+        /* X.680 21: a nonzero number that underflows to zero is lost. */
+        const char *q;
+        for(q = p; q < p + n && *q != 'e' && *q != 'E'; q++)
+            if(*q >= '1' && *q <= '9') return JPBD_DECODER_LIMIT;
+    }
+    *out = value;
+    return 0;
+}
+
+/*
+ * Store a JSON number as a base 10 value, in the NR1, NR2 or NR3 form
+ * (X.690 8.5.8, ISO 6093) with the same digits.
+ */
+static enum jer_pbd_rval
+REAL__jer_set_decimal(REAL_t *st, const char *p, size_t n) {
+    uint8_t *buf;
+    size_t i, o = 1;
+    int has_frac = 0, has_exp = 0;
+    const char *mant_end;
+
+    buf = (uint8_t *)MALLOC(n + 4);
+    if(!buf) return JPBD_SYSTEM_FAILURE;
+    for(i = 0; i < n; i++) {
+        if(p[i] == '.') has_frac = 1;
+        if(p[i] == 'e' || p[i] == 'E') has_exp = 1;
+    }
+    buf[0] = has_exp ? 0x03 : (has_frac ? 0x02 : 0x01);
+    mant_end = p + n;
+    for(i = 0; i < n; i++)
+        if(p[i] == 'e' || p[i] == 'E') { mant_end = p + i; break; }
+    for(i = 0; p + i < mant_end; i++) buf[o++] = (uint8_t)p[i];
+    if(has_exp) {
+        const char *q = mant_end + 1;
+        /* NR3 has a decimal mark in the mantissa */
+        if(!has_frac) { buf[o++] = '.'; buf[o++] = '0'; }
+        buf[o++] = 'E';
+        if(*q == '+') q++;
+        while(q < p + n) buf[o++] = (uint8_t)*q++;
+    }
+    buf[o] = 0;
+    FREEMEM(st->buf);
+    st->buf = buf;
+    st->size = o;
+    return JPBD_BODY_CONSUMED;
+}
+
 static enum jer_pbd_rval
 REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                       const void *chunk_buf, size_t chunk_size) {
@@ -137,7 +311,6 @@ REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
     const char *p = (const char *)chunk_buf;
     const char *end = p + chunk_size;
     double value;
-    char *b;
     size_t n;
 
     (void)td;
@@ -181,24 +354,40 @@ REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                  != (size_t)(end - (p + n)))
         return JPBD_BROKEN_ENCODING;
 
-    b = (char *)MALLOC(n + 1);
-    if(!b) return JPBD_SYSTEM_FAILURE;
-    memcpy(b, p, n);
-    b[n] = 0;
-    errno = 0;
-    value = strtod(b, 0);
-    FREEMEM(b);
-    if(value > DBL_MAX || value < -DBL_MAX)
-        return JPBD_DECODER_LIMIT;  /* Does not fit a double */
-    if(value == 0.0) {
-        /* X.680 21: a nonzero number that underflows to zero is lost. */
-        const char *q;
-        for(q = p; q < p + n && *q != 'e' && *q != 'E'; q++)
-            if(*q >= '1' && *q <= '9') return JPBD_DECODER_LIMIT;
+    {
+        int ret = REAL__jer_check_number(p, n, &value);
+        if(ret) return (enum jer_pbd_rval)ret;
     }
 
     return asn_double2REAL(st, value) ? JPBD_SYSTEM_FAILURE
                                       : JPBD_BODY_CONSUMED;
+}
+
+/*
+ * X.697 23.4: a JSON object with the single member base10Value, a JSON
+ * number: a base 10 value, kept with its digits (X.690 8.5.8). The buffer is
+ * the whole object.
+ */
+static enum jer_pbd_rval
+REAL__jer_object_decode(REAL_t *st, const char *p, size_t size) {
+    jer_cursor_t cur;
+    const char *key, *val, *key2, *val2;
+    size_t key_size, val_size, key2_size, val2_size;
+    double value;
+    int ret;
+
+    if(jer_object_open(&cur, p, size)) return JPBD_BROKEN_ENCODING;
+    if(jer_object_next(&cur, &key, &key_size, &val, &val_size) != 1
+       || !jer_key_equals(key, key_size, "base10Value")
+       || jer_object_next(&cur, &key2, &key2_size, &val2, &val2_size) != 0
+       || REAL__jer_scan_number(val, val + val_size) != val_size)
+        return JPBD_BROKEN_ENCODING;
+    ret = REAL__jer_check_number(val, val_size, &value);
+    if(ret) return (enum jer_pbd_rval)ret;
+    if(value == 0.0)  /* Zero is no base 10 value (X.697 23.1.2) */
+        return asn_double2REAL(st, value) ? JPBD_SYSTEM_FAILURE
+                                          : JPBD_BODY_CONSUMED;
+    return REAL__jer_set_decimal(st, val, val_size);
 }
 
 asn_dec_rval_t
@@ -206,7 +395,26 @@ REAL_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                 const asn_TYPE_descriptor_t *td,
                 const asn_jer_constraints_t *constraints, void **sptr,
                 const void *buf_ptr, size_t size) {
+    const char *p = (const char *)buf_ptr;
+    size_t ws = jer_whitespace_span(p, size);
+
     (void)constraints;
+    if(ws < size && p[ws] == '{') {
+        asn_dec_rval_t rval = {RC_OK, 0};
+        size_t vs, ve;
+        int ret = jer_value_span(buf_ptr, size, &vs, &ve);
+        if(ret == 0) ASN__DECODE_STARVED;
+        if(ret < 0) ASN__DECODE_FAILED;
+        if(!*sptr) {
+            *sptr = CALLOC(1, sizeof(REAL_t));
+            if(!*sptr) ASN__DECODE_FAILED;
+        }
+        if(REAL__jer_object_decode((REAL_t *)*sptr, p + vs, ve - vs)
+           != JPBD_BODY_CONSUMED)
+            ASN__DECODE_FAILED;
+        rval.consumed = ve + jer_whitespace_span(p + ve, size - ve);
+        return rval;
+    }
     return jer_decode_primitive(opt_codec_ctx, td, sptr, sizeof(REAL_t),
                                 buf_ptr, size, REAL__jer_body_decode);
 }

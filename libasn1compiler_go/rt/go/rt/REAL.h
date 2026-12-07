@@ -67,6 +67,14 @@ ssize_t REAL__format_shortest(char *out, size_t outsize, double d,
  */
 ssize_t REAL__jer_dump(double d, int is_float, asn_app_consume_bytes_f *cb,
                        void *app_key);
+
+/*
+ * asn_jer_constraints_t.flags of a REAL type whose effective value
+ * constraint of the base includes only the value 10 (X.697 23.1.4): a
+ * base-10 value is then a JSON number, not {"base10Value": number}
+ * (X.697 23.1.5, 23.4). Without it the base is any of 2 and 10 (23.1.3 a).
+ */
+#define ASN_JER_REAL_BASE10_ONLY 0x01u
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 
 /*

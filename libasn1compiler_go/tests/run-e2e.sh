@@ -144,7 +144,8 @@ run_one() {
            "$here/e2e/renopen_jer_test.go" \
            "$here/e2e/optopen_jer_test.go" \
            "$here/e2e/extmem_jer_test.go" "$here/e2e/iocwide_jer_test.go" \
-           "$here/e2e/extopen_jer_test.go" "$here/e2e/groupopen_jer_test.go" "$here/e2e/dotid_jer_test.go" "$work/go/"
+           "$here/e2e/extopen_jer_test.go" "$here/e2e/groupopen_jer_test.go" "$here/e2e/dotid_jer_test.go" \
+           "$here/e2e/real32_jer_test.go" "$work/go/"
     fi
     cp "$here/e2e/strs_internal_test.go" "$work/go/strs/"
     # Likewise the OBJECT IDENTIFIER / RELATIVE-OID helpers and XER entry

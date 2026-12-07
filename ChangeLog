@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed (JER CHANGE): JER REAL did not follow X.697 23. A base 10 REAL
+      value (X.690 8.5.8, NR1, NR2, NR3) is now written as the JSON object
+      {"base10Value": number} with the digits it was stored with (23.1.5,
+      23.4), unless the REAL's base is constrained to only 10, where it is a
+      JSON number (23.1.4); base 2 values, zero and the special values are
+      unchanged. Every JER REAL decoder (REAL_t, native double and float) now
+      also accepts the object form, as X.697 6.3 requires; it used to refuse
+      it (KNOWN-ISSUES row 157). Test: check-257.
     * Fixed: asn_check_constraints() accepted a SEQUENCE or SET value whose
       open type (or any component constrained by a component relation
       constraint) was present while the component it refers to was absent:

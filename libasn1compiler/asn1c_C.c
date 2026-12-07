@@ -55,6 +55,7 @@ static int emit_member_OER_constraints(arg_t *arg, asn1p_expr_t *expr, const cha
 static int emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx);
 static int emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx);
 static int jer_fixed_bit_string_size(arg_t *arg, asn1p_expr_t *expr, long long *size);
+static int jer_real_base10_only(arg_t *arg, asn1p_expr_t *expr);
 static int is_object_cell_type(const asn1p_expr_t *expr);
 static int emit_member_table(arg_t *arg, asn1p_expr_t *expr,
                              asn1c_ioc_table_and_objset_t *);
@@ -2737,13 +2738,49 @@ jer_fixed_bit_string_size(arg_t *arg, asn1p_expr_t *expr, long long *size) {
 	return fixed;
 }
 
+/*
+ * X.697 23.1.3, 23.1.4: a REAL whose JER-visible effective value constraint
+ * of the base is exactly {10} has its base 10 values written as a JSON
+ * number, not as the object of 23.4. The value set that the constraint check
+ * uses is read for it (WITH COMPONENTS boxes, special values) with the
+ * visibility rules of X.697 7.2:
+ *  - 7.2.1 b): a visible single value 0 / -0 / special value has no base
+ *    constraint, so its base range includes 2: any special value in the set
+ *    means "not only 10" (23.1.3 a), d));
+ *  - 7.2.5, 7.2.2 g), m): a union with another single value, or an
+ *    extensible constraint, is not JER-visible: the set is then the
+ *    universe, "not only 10";
+ *  - 7.2.4: the parts of an INTERSECTION that are not visible are ignored;
+ *  - 7.2.6: EXCEPT is ignored.
+ */
+static int
+jer_real_base10_only(arg_t *arg, asn1p_expr_t *expr) {
+	asn1cnst_real_set_t real_set;
+	int b;
+
+	if(!(arg->flags & A1C_GEN_JER) || !expr->combined_constraints)
+		return 0;
+	if(expr_get_type(arg, expr) != ASN_BASIC_REAL)
+		return 0;
+	asn1constraint_real_set(expr->combined_constraints, &real_set);
+	if(real_set.universe || real_set.n_boxes <= 0 || real_set.special)
+		return 0;
+	for(b = 0; b < real_set.n_boxes; b++)
+		if(real_set.box[b].bases != ASN1CNST_REAL_BASE10)
+			return 0;
+	return 1;
+}
+
 static int
 emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	int save_target = arg->target->target;
 	long long size = 0;
+	int fixed = jer_fixed_bit_string_size(arg, expr, &size);
+	int base10 = jer_real_base10_only(arg, expr);
 
-	if(!jer_fixed_bit_string_size(arg, expr, &size))
+	if(!fixed && !base10)
 		return 0;
+	if(!fixed) size = -1;
 
 	if(expr->_type_referenced) {
 		REDIR(OT_FUNC_DECLS);
@@ -2759,9 +2796,15 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 		"asn_JER_%s_%s_constr_%d CC_NOTUSED = {\n",
 		pfx, MKID(expr), expr->_type_unique_index);
 	INDENT(+1);
-	OUT("%lld,\t/* Fixed size in bits */\n", size);
+	if(size < 0)
+		OUT("-1,\t/* No fixed size */\n");
+	else
+		OUT("%lld,\t/* Fixed size in bits */\n", size);
 	OUT("0,\t/* No NAME override */\n");
-	OUT("0\t/* No flags */\n");
+	if(base10)
+		OUT("1\t/* ASN_JER_REAL_BASE10_ONLY, X.697 23.1.4 */\n");
+	else
+		OUT("0\t/* No flags */\n");
 	INDENT(-1);
 	OUT("};\n");
 
@@ -6508,7 +6551,8 @@ selector:
 	}
     OUT(", ");
 	if(C99_MODE) OUT(".jer_constraints = ");
-	if(expr->constraints && jer_fixed_bit_string_size(arg, expr, 0)) {
+	if(expr->constraints && (jer_fixed_bit_string_size(arg, expr, 0)
+				 || jer_real_base10_only(arg, expr))) {
 		OUT("&asn_JER_memb_%s_constr_%d",
 			MKID(expr), expr->_type_unique_index);
 	} else {
@@ -6779,7 +6823,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				FUNCREF(constraint);
 		}
         OUT(", ");
-        if(jer_fixed_bit_string_size(arg, expr, 0)) {
+        if(jer_fixed_bit_string_size(arg, expr, 0)
+           || jer_real_base10_only(arg, expr)) {
             OUT("&asn_JER_type_%s_constr_%d",
                 expr_id, expr->_type_unique_index);
         } else {
