@@ -40,6 +40,25 @@ typedef struct asn_SEQUENCE_specifics_s {
 	signed first_extension;       /* First extension addition */
 } asn_SEQUENCE_specifics_t;
 
+/*
+ * A SEQUENCE type with an extension marker pair and root components after the
+ * second marker (the trailing roots, X.680 25.1) has these specifics and the
+ * asn_OP_SEQUENCE_TAIL operations. Its (elements) and (spec) are in the order
+ * the PER and OER encodings have, where the trailing roots stand before the
+ * extension additions (X.691 19.9 NOTE 2, X.696 16.1). The BER, DER and XER
+ * order is the textual one (X.690 8.9.2; X.680 25.20), with the trailing
+ * roots after the additions: (view_elements) lists the components in that
+ * order, and (view) describes it (its (spec).first_extension is the first
+ * addition, (tail_roots) the number of the trailing roots, and its
+ * (view_elements) and (view) are NULL).
+ */
+typedef struct asn_SEQUENCE_tail_specifics_s {
+	asn_SEQUENCE_specifics_t spec;
+	struct asn_TYPE_member_s *view_elements;
+	const struct asn_SEQUENCE_tail_specifics_s *view;
+	unsigned tail_roots;
+} asn_SEQUENCE_tail_specifics_t;
+
 
 /*
  * A set specialized functions dealing with the SEQUENCE type.
@@ -64,6 +83,7 @@ per_type_decoder_f SEQUENCE_decode_aper;
 per_type_encoder_f SEQUENCE_encode_aper;
 asn_random_fill_f  SEQUENCE_random_fill;
 extern asn_TYPE_operation_t asn_OP_SEQUENCE;
+extern asn_TYPE_operation_t asn_OP_SEQUENCE_TAIL;
 
 /*
  * An extension addition group [[ ]] (a member flagged ATF_EXTENSION_GROUP,

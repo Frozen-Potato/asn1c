@@ -107,6 +107,20 @@ func egCases() []siCase {
 	df("def-c-away", &eg.GrpDef{A: 0, Ext1: &eg.GrpDefExt1{C: 0, D: true}},
 		el("a", "0"), grp(el("c", "0"), el("d", bl(true))))
 
+	// an extension marker pair: the XER order is the textual one, the
+	// addition group before the trailing roots d, e and f
+	tl := func(name string, v *eg.GrpTail, parts ...string) {
+		add(siMk(name, "GrpTail", el("GrpTail", parts...), v, eg.DecodeGrpTail))
+	}
+	tl("tail-min", &eg.GrpTail{A: 1, E: true, F: eg.GrpTailFDefault},
+		el("a", "1"), el("e", bl(true)), el("f", "4"))
+	tl("tail-opt", &eg.GrpTail{A: 2, D: i64(3), E: false, F: 9},
+		el("a", "2"), el("d", "3"), el("e", bl(false)), el("f", "9"))
+	tl("tail-ext", &eg.GrpTail{A: 0, Ext1: &eg.GrpTailExt1{B: true, C: 5}, E: true, F: eg.GrpTailFDefault},
+		el("a", "0"), grp(el("b", bl(true)), el("c", "5")), el("e", bl(true)), el("f", "4"))
+	tl("tail-all", &eg.GrpTail{A: 3, Ext1: &eg.GrpTailExt1{B: false, C: 7}, D: i64(0), E: false, F: 0},
+		el("a", "3"), grp(el("b", bl(false)), el("c", "7")), el("d", "0"), el("e", bl(false)), el("f", "0"))
+
 	// SEQUENCE { ... } has an extension bit although it has no component
 	add(siMk("empty", "GrpEmpty", el("GrpEmpty"), &eg.GrpEmpty{}, eg.DecodeGrpEmpty))
 	ei := func(name string, a bool) {
@@ -182,6 +196,36 @@ func TestExtGroupOldVersionDecode(t *testing.T) {
 		if v, err := eg.DecodeGrpDef(old); err != nil || v.A != a || v.Ext1 != nil {
 			t.Errorf("a=%d: GrpDef = %+v, %v", a, v, err)
 		}
+	}
+}
+
+// A decoder of the version without the addition (GrpTailOld) finds the
+// roots d, e and f although the group is written before them: the bytes
+// the C converter writes from a GrpTail value, in BER-like XER order and in
+// PER order, decode with the older type.
+func TestExtGroupTailOldVersion(t *testing.T) {
+	bin := converter(t)
+	c := siCase{name: "tail-old", pdu: "GrpTail"}
+	x := "<GrpTail><a>2</a><b><true/></b><c>5</c><d>3</d><e><false/></e><f>9</f></GrpTail>"
+	aper, ok := siConv(t, bin, c, []byte(x), "-ixer", "-oaper")
+	if !ok {
+		return
+	}
+	v, err := eg.DecodeGrpTailOld(aper)
+	if err != nil {
+		t.Fatalf("GrpTailOld decode % x: %v", aper, err)
+	}
+	if v.A != 2 || v.D == nil || *v.D != 3 || v.E || v.F != 9 {
+		t.Errorf("GrpTailOld = %+v", v)
+	}
+	// and the other way: what the old version writes decodes with the new
+	oldB, err := (&eg.GrpTailOld{A: 1, E: true, F: 4}).Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := eg.DecodeGrpTail(oldB)
+	if err != nil || n.A != 1 || !n.E || n.F != 4 || n.Ext1 != nil {
+		t.Errorf("GrpTail = %+v, %v", n, err)
 	}
 }
 

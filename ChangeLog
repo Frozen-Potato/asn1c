@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): a SEQUENCE with an extension marker pair
+      ("a, ..., b, ..., e") encoded in BER, DER and XER (and canonical XER)
+      the root components after the second marker (e) before the extension
+      additions (b), and decoded only that order. They follow the additions,
+      as in the definition (X.690 8.9.2, 8.9.3; X.680 25.20), and a decoder
+      of a version without the additions skips the additions in front of them
+      (X.680 3.8.35). PER, OER and JER were right and are unchanged.
+      SET is unchanged. Generated code for such a type uses the new
+      asn_OP_SEQUENCE_TAIL and asn_SEQUENCE_tail_specifics_t of the
+      skeletons (KNOWN-ISSUES row 158). Test: check-258.
     * Fixed (JER CHANGE): JER REAL did not follow X.697 23. A base 10 REAL
       value (X.690 8.5.8, NR1, NR2, NR3) is now written as the JSON object
       {"base10Value": number} with the digits it was stored with (23.1.5,

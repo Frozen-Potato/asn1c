@@ -68,11 +68,58 @@ static int SEQUENCE__fill_defaults(const asn_TYPE_descriptor_t *td, void *st);
 	} while(0)
 
 /*
- * Check whether we are inside the extensions group.
+ * The trailing roots (root components after the second extension marker) of
+ * a type, as the BER, DER and XER codecs see it: its view (see
+ * SEQUENCE__textual()) has them, in the end of its members.
  */
-#define IN_EXTENSION_GROUP(specs, memb_idx) \
-    ((specs)->first_extension >= 0          \
-     && (unsigned)(specs)->first_extension <= (memb_idx))
+static unsigned
+SEQUENCE__tail_roots(const asn_TYPE_descriptor_t *td) {
+	return td->op == &asn_OP_SEQUENCE_TAIL
+	           ? ((const asn_SEQUENCE_tail_specifics_t *)td->specifics)
+	                 ->tail_roots
+	           : 0;
+}
+
+/*
+ * Check whether we are inside the extensions group: when the members end with
+ * trailing roots, these are not, and a SEQUENCE may end only if they are all
+ * OPTIONAL or DEFAULT.
+ */
+#define IN_EXTENSION_GROUP(td, specs, memb_idx)                         \
+    ((specs)->first_extension >= 0                                      \
+     && (unsigned)(specs)->first_extension <= (memb_idx)                \
+     && (SEQUENCE__tail_roots(td) == 0                                  \
+         || ((memb_idx) < (td)->elements_count - SEQUENCE__tail_roots(td) \
+             && (td)->elements[(td)->elements_count                     \
+                    - SEQUENCE__tail_roots(td)].optional                \
+                    == SEQUENCE__tail_roots(td))))
+
+/*
+ * Whether an unknown extension addition may stand before one of the members
+ * (first_idx..last_idx): the insertion point of the extension additions
+ * (X.680 3.8.35) is between the first addition and the first trailing root.
+ */
+#define AT_EXTENSION_POINT(td, specs, first_idx, last_idx)              \
+    ((specs)->first_extension >= 0                                      \
+     && (unsigned)(specs)->first_extension <= (last_idx)                \
+     && (SEQUENCE__tail_roots(td) == 0                                  \
+         || (first_idx) <= (td)->elements_count - SEQUENCE__tail_roots(td)))
+
+/*
+ * The descriptor with the members in the textual order, for the BER, DER and
+ * XER codecs of a type that has trailing roots (the PER and OER order, the
+ * one of (td), has them before the extension additions).
+ */
+static const asn_TYPE_descriptor_t *
+SEQUENCE__textual(const asn_TYPE_descriptor_t *td,
+                  asn_TYPE_descriptor_t *copy) {
+	const asn_SEQUENCE_tail_specifics_t *tspecs =
+		(const asn_SEQUENCE_tail_specifics_t *)td->specifics;
+	*copy = *td;
+	copy->elements = tspecs->view_elements;
+	copy->specifics = &tspecs->view->spec;
+	return copy;
+}
 
 /*
  * Tags are canonically sorted in the tag2element map.
@@ -611,7 +658,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
                   /* Explicit OPTIONAL specification reaches the end */
                   (edx + elements[edx].optional == td->elements_count) ||
                   /* All extensions are optional */
-                  IN_EXTENSION_GROUP(specs, edx))) {
+                  IN_EXTENSION_GROUP(td, specs, edx))) {
             ASN_DEBUG("End of SEQUENCE %s", td->name);
             /*
 			 * Found the legitimate end of the structure
@@ -645,7 +692,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
                 ASN_DEBUG("edx = %" ASN_PRI_SIZE ", opt = %d, ec=%d", edx,
                           elements[edx].optional, td->elements_count);
                 if((edx + elements[edx].optional == td->elements_count)
-                   || IN_EXTENSION_GROUP(specs, edx)) {
+                   || IN_EXTENSION_GROUP(td, specs, edx)) {
                     /*
                      * Yeah, baby! Found the terminator
                      * of the indefinite length structure.
@@ -763,7 +810,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			 * or an extension (...),
 			 * or an end of the indefinite-length structure.
 			 */
-			if(!IN_EXTENSION_GROUP(specs,
+			if(!AT_EXTENSION_POINT(td, specs, edx,
 				edx + elements[edx].optional)) {
 				ASN_DEBUG("Unexpected tag %s (at %" ASN_PRI_SIZE ")",
 					ber_tlv_tag_string(tlv_tag), edx);
@@ -777,6 +824,11 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				/* Skip this tag */
 				ssize_t skip;
 				edx += elements[edx].optional;
+				if(SEQUENCE__tail_roots(td)
+				   && edx > td->elements_count - SEQUENCE__tail_roots(td)) {
+					/* The trailing roots may still come */
+					edx = td->elements_count - SEQUENCE__tail_roots(td);
+				}
 
 				ASN_DEBUG("Skipping unexpected %s (at %" ASN_PRI_SIZE ")",
 					ber_tlv_tag_string(tlv_tag), edx);
@@ -952,7 +1004,8 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				}
 			}
 
-			if(!IN_EXTENSION_GROUP(specs, td->elements_count)
+			if(!AT_EXTENSION_POINT(td, specs, td->elements_count,
+				td->elements_count)
 			|| ctx->phase == 4) {
 				ASN_DEBUG("Unexpected continuation "
 					"of a non-extensible type "
@@ -1386,7 +1439,7 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
                    /* Explicit OPTIONAL specs reaches the end */
                    (edx + elements[edx].optional == td->elements_count) ||
                    /* All extensions are optional */
-                   IN_EXTENSION_GROUP(specs, edx)) {
+                   IN_EXTENSION_GROUP(td, specs, edx)) {
                     XER_ADVANCE(ch_size);
 					ctx->phase = 4;	/* Phase out */
 					/* The open types set aside, now that their ids are in */
@@ -1474,7 +1527,7 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			}
 
 			/* It is expected extension */
-			if(IN_EXTENSION_GROUP(specs,
+			if(AT_EXTENSION_POINT(td, specs, edx,
 				edx + (edx < td->elements_count
 					? elements[edx].optional : 0))) {
 				ASN_DEBUG("Got anticipated extension at %" ASN_PRI_SIZE "",
@@ -2024,7 +2077,7 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		void *memb_ptr;		/* Pointer to the member */
 		void **memb_ptr2;	/* Pointer to that pointer */
 
-		assert(!IN_EXTENSION_GROUP(specs, edx));
+		assert(!IN_EXTENSION_GROUP(td, specs, edx));
 
 		/* Fetch the pointer to this member */
 		if(elm->flags & ATF_POINTER) {
@@ -2551,7 +2604,7 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		int padding;
 #endif
 
-		if(IN_EXTENSION_GROUP(specs, edx))
+		if(IN_EXTENSION_GROUP(td, specs, edx))
 			continue;
 
 		/* Fetch the pointer to this member */
@@ -2684,7 +2737,7 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			void **memb_ptr2;	/* Pointer to that pointer */
 			int present;
 
-			if(!IN_EXTENSION_GROUP(specs, edx)) {
+			if(!IN_EXTENSION_GROUP(td, specs, edx)) {
 				ASN_DEBUG("%ld is not extension", (long)edx);
 				continue;
 			}
@@ -2868,7 +2921,7 @@ SEQUENCE_handle_extensions_aper(const asn_TYPE_descriptor_t *td,
 		const void * const *memb_ptr2;  /* Pointer to that pointer */
 		int present;
 
-		if(!IN_EXTENSION_GROUP(specs, edx)) {
+		if(!IN_EXTENSION_GROUP(td, specs, edx)) {
 			ASN_DEBUG("%s (@%ld) is not extension", elm->type->name, (long)edx);
 			continue;
 		}
@@ -2988,7 +3041,7 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
 		const void *memb_ptr;          /* Pointer to the member */
 		const void * const *memb_ptr2; /* Pointer to that pointer */
 
-		if(IN_EXTENSION_GROUP(specs, edx))
+		if(IN_EXTENSION_GROUP(td, specs, edx))
 			continue;
 
 		ASN_DEBUG("About to encode %s", elm->type->name);
@@ -3088,6 +3141,51 @@ SEQUENCE_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     return 0;
 }
 
+/*
+ * The BER, DER and XER codecs of a type with trailing roots: they take the
+ * members in the textual order (see asn_SEQUENCE_tail_specifics_t).
+ */
+static asn_dec_rval_t
+SEQUENCE_tail_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
+                         const asn_TYPE_descriptor_t *td, void **struct_ptr,
+                         const void *ptr, size_t size, int tag_mode) {
+	asn_TYPE_descriptor_t copy;
+	asn_dec_rval_t rval =
+		SEQUENCE__decode_ber(opt_codec_ctx, SEQUENCE__textual(td, &copy),
+		                     struct_ptr, ptr, size, tag_mode);
+	return SEQUENCE__restart(td, *struct_ptr, rval);
+}
+
+static asn_enc_rval_t
+SEQUENCE_tail_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+                         int tag_mode, ber_tlv_tag_t tag,
+                         asn_app_consume_bytes_f *cb, void *app_key) {
+	asn_TYPE_descriptor_t copy;
+	return SEQUENCE_encode_der(SEQUENCE__textual(td, &copy), sptr, tag_mode,
+	                           tag, cb, app_key);
+}
+
+static asn_dec_rval_t
+SEQUENCE_tail_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
+                         const asn_TYPE_descriptor_t *td, void **struct_ptr,
+                         const char *opt_mname, const void *ptr,
+                         size_t size) {
+	asn_TYPE_descriptor_t copy;
+	asn_dec_rval_t rval =
+		SEQUENCE__decode_xer(opt_codec_ctx, SEQUENCE__textual(td, &copy),
+		                     struct_ptr, opt_mname, ptr, size);
+	return SEQUENCE__restart(td, *struct_ptr, rval);
+}
+
+static asn_enc_rval_t
+SEQUENCE_tail_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
+                         int ilevel, enum xer_encoder_flags_e flags,
+                         asn_app_consume_bytes_f *cb, void *app_key) {
+	asn_TYPE_descriptor_t copy;
+	return SEQUENCE_encode_xer(SEQUENCE__textual(td, &copy), sptr, ilevel,
+	                           flags, cb, app_key);
+}
+
 asn_TYPE_operation_t asn_OP_SEQUENCE = {
 	SEQUENCE_free,
 	SEQUENCE_print,
@@ -3096,6 +3194,43 @@ asn_TYPE_operation_t asn_OP_SEQUENCE = {
 	SEQUENCE_encode_der,
 	SEQUENCE_decode_xer,
 	SEQUENCE_encode_xer,
+#ifdef	ASN_DISABLE_OER_SUPPORT
+	0,
+	0,
+#else
+	SEQUENCE_decode_oer,
+	SEQUENCE_encode_oer,
+#endif  /* ASN_DISABLE_OER_SUPPORT */
+#ifdef ASN_DISABLE_PER_SUPPORT
+	0,
+	0,
+	0,
+	0,
+#else
+	SEQUENCE_decode_uper,
+	SEQUENCE_encode_uper,
+	SEQUENCE_decode_aper,
+	SEQUENCE_encode_aper,
+#endif /* ASN_DISABLE_PER_SUPPORT */
+	SEQUENCE_random_fill,
+	0,	/* Use generic outmost tag fetcher */
+#if !defined(ASN_DISABLE_JER_SUPPORT)
+	SEQUENCE_decode_jer,
+	SEQUENCE_encode_jer
+#else
+	0,
+	0
+#endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+};
+
+asn_TYPE_operation_t asn_OP_SEQUENCE_TAIL = {
+	SEQUENCE_free,
+	SEQUENCE_print,
+	SEQUENCE_compare,
+	SEQUENCE_tail_decode_ber,
+	SEQUENCE_tail_encode_der,
+	SEQUENCE_tail_decode_xer,
+	SEQUENCE_tail_encode_xer,
 #ifdef	ASN_DISABLE_OER_SUPPORT
 	0,
 	0,

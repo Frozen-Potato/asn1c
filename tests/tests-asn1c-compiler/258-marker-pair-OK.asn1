@@ -1,0 +1,84 @@
+-- OK: Everything is fine
+-- A SEQUENCE or a SET with an extension marker pair, whose root components
+-- after the second marker (the trailing roots) belong to the extension root
+-- (X.680 25.1, ComponentTypeLists). PER and OER encode them as if they were
+-- defined immediately before the marker pair, so before the extension
+-- bit-map and the additions (X.691 19.9 NOTE 2, X.696 16), and count them
+-- in the preamble bits of the root. BER, DER and XER encode every component
+-- in the order of its appearance in the definition (X.690 8.9.2, 8.9.3;
+-- X.680 25.20), so the trailing roots follow the additions, and a decoder of
+-- a version of the type without the additions finds the additions at the
+-- insertion point before them and skips them (X.690 8.1.1.4 NOTE: the
+-- extensions are treated as if they were in the extension root; X.680 25.7).
+-- JER, a JSON object, has no order (X.697 27.3.3).
+-- See check-258.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .258
+
+ModuleMarkerPair
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 258 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- Additions (one alone and a group) and trailing roots (mandatory,
+	-- OPTIONAL, DEFAULT)
+	Sq2 ::= SEQUENCE {
+		a INTEGER (0..255),
+		...,
+		b BOOLEAN,
+		[[ c INTEGER (0..255), d INTEGER (0..255) ]],
+		...,
+		e IA5String (SIZE(1..4)),
+		f INTEGER (0..255) OPTIONAL,
+		g INTEGER (0..255) DEFAULT 7
+	}
+
+	-- The version without the additions
+	Sq1 ::= SEQUENCE {
+		a INTEGER (0..255),
+		...,
+		...,
+		e IA5String (SIZE(1..4)),
+		f INTEGER (0..255) OPTIONAL,
+		g INTEGER (0..255) DEFAULT 7
+	}
+
+	-- A mandatory trailing root alone, with one addition
+	Sq4 ::= SEQUENCE { a BOOLEAN, ..., b BOOLEAN, ..., e BOOLEAN }
+	Sq3 ::= SEQUENCE { a BOOLEAN, ..., ..., e BOOLEAN }
+
+	-- An OPTIONAL trailing root alone, with one addition
+	Sq6 ::= SEQUENCE { a BOOLEAN, ..., b BOOLEAN, ..., e INTEGER (0..255) OPTIONAL }
+	Sq5 ::= SEQUENCE { a BOOLEAN, ..., ..., e INTEGER (0..255) OPTIONAL }
+
+	St2 ::= SET {
+		a INTEGER (0..255),
+		...,
+		b BOOLEAN,
+		[[ c INTEGER (0..255), d INTEGER (0..255) ]],
+		...,
+		e IA5String (SIZE(1..4)),
+		f INTEGER (0..255) OPTIONAL,
+		g INTEGER (0..255) DEFAULT 7
+	}
+
+	St1 ::= SET {
+		a INTEGER (0..255),
+		...,
+		...,
+		e IA5String (SIZE(1..4)),
+		f INTEGER (0..255) OPTIONAL,
+		g INTEGER (0..255) DEFAULT 7
+	}
+
+	-- the types are components of another type (their specifics are
+	-- declared in the header, as the type is referenced)
+	Wrap ::= SEQUENCE { x Sq2, y Sq1, z Sq6 OPTIONAL }
+
+	-- and a type defined as one of them
+	Alias ::= Sq2
+
+END

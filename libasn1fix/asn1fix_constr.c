@@ -27,12 +27,14 @@ asn1f_pull_components_of(arg_t *arg) {
 	while((memb = TQ_REMOVE(&(expr->members), next))) {
 		asn1p_expr_t *coft;	/* COMPONENTS OF thing itself */
 		asn1p_expr_t *terminal;	/* Terminal of the referenced type */
+		int tailroot;		/* COMPONENTS OF stands after the 2nd marker */
 
 		if(memb->expr_type != A1TC_COMPONENTS_OF) {
 			TQ_ADD(&list, memb, next);
 			continue;
 		}
 
+		tailroot = memb->_mark & TM_TAILROOT;
 		coft = TQ_FIRST(&memb->members);
 		assert(coft);
 		assert(!TQ_NEXT(coft, next));
@@ -71,6 +73,8 @@ asn1f_pull_components_of(arg_t *arg) {
 		 * into the current one.
 		 */
 		while((memb = TQ_REMOVE(&(coft->members), next))) {
+			/* The place of COMPONENTS OF decides, not the clone's */
+			memb->_mark = (memb->_mark & ~TM_TAILROOT) | tailroot;
 			TQ_ADD(&list, memb, next);
 			memb->parent_expr = expr;
 		}
@@ -139,6 +143,15 @@ asn1f_fix_constr_ext(arg_t *arg) {
 			}
 		}
 
+		/*
+		 * The root components after the second marker go first in the
+		 * list (the PER order, X.691 19.9 NOTE 2): remember them, the
+		 * BER, DER and XER order is the textual one (X.690 8.9.2).
+		 */
+		if(ext_count == 2)
+			v->_mark |= TM_TAILROOT;
+		else
+			v->_mark &= ~TM_TAILROOT;
 		TQ_ADD(cur_list, v, next);
 	}
 

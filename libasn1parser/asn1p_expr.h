@@ -255,7 +255,10 @@ typedef struct asn1p_expr_s {
 	  TM_PERFROMCT	= (1<<2), /* PER FROM() constraint tables emitted */
 	  TM_NAMECLASH	= (1<<3), /* Name clash found, need to add module name to resolve */
 	  TM_NAMEGIVEN  = (1<<4), /* The expression has already yielded a name */
-	  TM_OTUNKNOWN  = (1<<5)  /* Open type CHOICE: add <T>_PR_unknown */
+	  TM_OTUNKNOWN  = (1<<5), /* Open type CHOICE: add <T>_PR_unknown */
+	  TM_TAILROOT   = (1<<6)  /* Root component written after the second
+	                           * extension marker (X.680 25.1): the type
+	                           * lists it before the first marker */
 	} _mark;
 
 	/*

@@ -592,6 +592,81 @@ emit_tag2member_reference(arg_t *arg, asn1p_expr_t *expr,
     }
 }
 
+/* Set while the second table of the members of a SEQUENCE is emitted */
+static int member_table_again;
+/* Set while the descriptor of a SEQUENCE with trailing roots is emitted */
+static int sequence_with_tail_roots;
+
+static void
+seq_add_member(asn1p_expr_t *expr, asn1p_expr_t *v) {
+	TQ_NEXT(v, next) = 0;
+	TQ_ADD(&(expr->members), v, next);
+}
+
+/* Whether (expr) is a SEQUENCE with root components after its second marker */
+static int
+seq_has_tail_roots(const asn1p_expr_t *expr) {
+	const asn1p_expr_t *v;
+	int marker = 0, tail = 0;
+
+	if(expr->expr_type != ASN_CONSTR_SEQUENCE) return 0;
+	TQ_FOR(v, &(expr->members), next) {
+		if(v->expr_type == A1TC_EXTENSIBLE)
+			marker = 1;
+		else if(v->_mark & TM_TAILROOT)
+			tail = 1;
+	}
+	return marker && tail;
+}
+
+/*
+ * The root components written after the second extension marker are listed
+ * before the first one (the PER and OER order, X.691 19.9 NOTE 2) by the
+ * fixer, which marks them (TM_TAILROOT). The BER, DER and XER order is the
+ * textual one (X.690 8.9.2, X.680 25.20): the root components, the extension
+ * additions, these. Arrange (expr->members) in that order, returning the
+ * original one in (*orig) (of (*count) entries) for seq_restore_members(), or
+ * return 0 and set nothing when there is nothing to arrange.
+ */
+static int
+seq_textual_members(asn1p_expr_t *expr, asn1p_expr_t ***orig, int *count) {
+	asn1p_expr_t *v;
+	asn1p_expr_t **arr;
+	int n = 0, i, marker = -1;
+
+	if(!seq_has_tail_roots(expr)) return 0;
+	TQ_FOR(v, &(expr->members), next) {
+		if(v->expr_type == A1TC_EXTENSIBLE && marker < 0) marker = n;
+		n++;
+	}
+	arr = (asn1p_expr_t **)malloc(n * sizeof(*arr));
+	if(!arr) return -1;
+	i = 0;
+	TQ_FOR(v, &(expr->members), next) arr[i++] = v;
+	TQ_INIT(&(expr->members));
+	for(i = 0; i < n; i++)	/* The roots before the first marker */
+		if(i < marker && !(arr[i]->_mark & TM_TAILROOT))
+			seq_add_member(expr, arr[i]);
+	for(i = marker; i < n; i++)	/* The marker and the additions */
+		if(!(arr[i]->_mark & TM_TAILROOT) || arr[i]->expr_type == A1TC_EXTENSIBLE)
+			seq_add_member(expr, arr[i]);
+	for(i = 0; i < n; i++)	/* The trailing roots */
+		if(arr[i]->expr_type != A1TC_EXTENSIBLE && (arr[i]->_mark & TM_TAILROOT))
+			seq_add_member(expr, arr[i]);
+	*orig = arr;
+	*count = n;
+	return 1;
+}
+
+static void
+seq_restore_members(asn1p_expr_t *expr, asn1p_expr_t **orig, int count) {
+	int i;
+	TQ_INIT(&(expr->members));
+	for(i = 0; i < count; i++)
+		seq_add_member(expr, orig[i]);
+	free(orig);
+}
+
 static int
 asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int def_failed;
@@ -606,6 +681,7 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 	enum tvm_compat tv_mode;
 	int roms_count;		/* Root optional members */
 	int aoms_count;		/* Additions optional members */
+	int has_view = 0;	/* Members listed textually, too */
 	int saved_target = arg->target->target;
 
 	/*
@@ -618,7 +694,8 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 
 	GEN_INCLUDE_STD("constr_SEQUENCE");
 	if(!arg->embed)
-		GEN_DECLARE("SEQUENCE", expr);	/* asn_DEF_xxx */
+		GEN_DECLARE(seq_has_tail_roots(expr) ? "SEQUENCE_tail" : "SEQUENCE",
+			expr);	/* asn_DEF_xxx */
 
 	REDIR(OT_STAT_DEFS);
 
@@ -714,6 +791,76 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 	}
 
 	/*
+	 * The textual order of the members, when the type has root components
+	 * after the second extension marker: BER, DER and XER use it.
+	 */
+	if(expr_elements_count(arg, expr)) {
+		asn1p_expr_t **orig = 0;
+		int ocount = 0;
+		int r = seq_textual_members(expr, &orig, &ocount);
+		if(r < 0) return -1;
+		if(r) {
+			tag2el_t *view_t2e = NULL;
+			int view_t2e_count = 0;
+			int view_comp = 0, view_elements = 0, view_first = -1;
+			int view_tail = 0;
+
+			if(_fill_tag2el_map(arg, &view_t2e, &view_t2e_count, -1,
+					FTE_ALLTAGS)) {
+				if(view_t2e) free(view_t2e);
+				seq_restore_members(expr, orig, ocount);
+				return -1;
+			}
+			OUT("static asn_TYPE_member_t asn_MBR_%s_view_%d[] = {\n",
+				c_name(arg).part_name, expr->_type_unique_index);
+			member_table_again = 1;
+			INDENTED(TQ_FOR(v, &(expr->members), next) {
+				if(v->expr_type == A1TC_EXTENSIBLE) {
+					if((++view_comp) == 1) view_first = view_elements;
+					continue;
+				}
+				if(v->_mark & TM_TAILROOT) view_tail++;
+				if(emit_member_table(arg, v, opt_ioc) < 0) {
+					member_table_again = 0;
+					free(view_t2e);
+					seq_restore_members(expr, orig, ocount);
+					return -1;
+				}
+				view_elements++;
+			});
+			member_table_again = 0;
+			OUT("};\n");
+			emit_tag2member_map(arg, view_t2e, view_t2e_count, "_view");
+			OUT("static asn_SEQUENCE_tail_specifics_t asn_SPC_%s_view_%d = {\n",
+				MKID(expr), expr->_type_unique_index);
+			INDENT(+1);
+			OUT("{\n");
+			INDENT(+1);
+			OUT("sizeof(%s),\n", c_name(arg).full_name);
+			OUT("offsetof(%s, _asn_ctx),\n", c_name(arg).full_name);
+			if(view_t2e_count) {
+				OUT("asn_MAP_%s_tag2el_view_%d,\n", MKID(expr),
+					expr->_type_unique_index);
+				OUT("%d,\t/* Count of tags in the map */\n", view_t2e_count);
+			} else {
+				OUT("0,\t/* No top level tags */\n");
+				OUT("0,\t/* No tags in the map */\n");
+			}
+			OUT("0, 0, 0,\t/* Optional elements (not needed) */\n");
+			OUT("%d,\t/* First extension addition */\n", view_first);
+			INDENT(-1);
+			OUT("},\n");
+			OUT("0, 0,\t/* No textual order of its own */\n");
+			OUT("%d\t/* Trailing root components */\n", view_tail);
+			INDENT(-1);
+			OUT("};\n");
+			free(view_t2e);
+			seq_restore_members(expr, orig, ocount);
+			has_view = 1;
+		}
+	}
+
+	/*
 	 * Print out asn_DEF_<type>_[all_]tags[] vectors.
 	 */
 	tv_mode = emit_tags_vectors(arg, expr, &tags_count, &all_tags_count);
@@ -724,9 +871,13 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 	emit_tag2member_map(arg, tag2el, tag2el_count, 0);
 
 	if(!(expr->_type_referenced)) OUT("static ");
-	OUT("asn_SEQUENCE_specifics_t asn_SPC_%s_specs_%d = {\n",
-		MKID(expr), expr->_type_unique_index);
+	OUT("asn_SEQUENCE_%sspecifics_t asn_SPC_%s_specs_%d = {\n",
+		has_view ? "tail_" : "", MKID(expr), expr->_type_unique_index);
 	INDENT(+1);
+	if(has_view) {
+		OUT("{\n");
+		INDENT(+1);
+	}
 	OUT("sizeof(%s),\n", c_name(arg).full_name);
 	OUT("offsetof(%s, _asn_ctx),\n", c_name(arg).full_name);
     emit_tag2member_reference(arg, expr, tag2el_count);
@@ -738,14 +889,24 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 		OUT("0, 0, 0,\t/* Optional elements (not needed) */\n");
 	}
 	OUT("%d,\t/* First extension addition */\n", first_extension);
+	if(has_view) {
+		INDENT(-1);
+		OUT("},\n");
+		OUT("asn_MBR_%s_view_%d,\t/* Members in the textual order */\n",
+			c_name(arg).part_name, expr->_type_unique_index);
+		OUT("&asn_SPC_%s_view_%d,\n", MKID(expr), expr->_type_unique_index);
+		OUT("0\t/* Trailing root components: see the view */\n");
+	}
 	INDENT(-1);
 	OUT("};\n");
 
 	/*
 	 * Emit asn_DEF_xxx table.
 	 */
+	sequence_with_tail_roots = has_view;
 	def_failed = emit_type_DEF(arg, expr, tv_mode, tags_count,
 			all_tags_count, elements, ETD_HAS_SPECIFICS);
+	sequence_with_tail_roots = 0;
 
 	REDIR(saved_target);
 
@@ -1873,8 +2034,9 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
                 asn1p_expr_t *terminal = WITH_MODULE_NAMESPACE(
                     expr->module, expr_ns,
                     asn1f_find_terminal_type_ex(arg->asn, expr_ns, expr));
-                OUT("extern const asn_%s_specifics_t ",
-                    asn1c_type_name(arg, terminal, TNF_SAFE));
+                OUT("extern const asn_%s%s_specifics_t ",
+                    asn1c_type_name(arg, terminal, TNF_SAFE),
+                    seq_has_tail_roots(terminal) ? "_tail" : "");
                 OUT("asn_SPC_%s_specs_%d;\n", MKID(expr),
                     expr->_type_unique_index);
             }
@@ -6581,6 +6743,10 @@ selector:
 	OUT("},\n");
 	INDENT(-1);
 
+	/* The second table of the members of a SEQUENCE: the helpers are there */
+	if(member_table_again)
+		return 0;
+
 	if(!expr->constraints || (arg->flags & A1C_NO_CONSTRAINTS))
 		return 0;
 
@@ -6726,7 +6892,11 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		if (!p2)
 			p2 = strdup(p);
 
-        OUT("&asn_OP_%s,\n", p2);
+        OUT("&asn_OP_%s%s,\n", p2,
+            (sequence_with_tail_roots
+             || (expr->expr_type == A1TC_REFERENCE && terminal
+                 && seq_has_tail_roots(terminal)))
+                ? "_TAIL" : "");
 
 		if(tags_count) {
 			OUT("asn_DEF_%s_tags_%d,\n",

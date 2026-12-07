@@ -4,15 +4,15 @@ d022010111
 ## per 5 bytes
 d220101110
 ## der 14 bytes
-300c8001008101ff820122830111
+300c8001008301118101ff820122
 ## oer 9 bytes
 c000ff220207800111
 ## xer
 <WgSqExt2>
     <a><false/></a>
+    <b>17</b>
     <c><true/></c>
     <d>34</d>
-    <b>17</b>
 </WgSqExt2>
 ## jer
 {

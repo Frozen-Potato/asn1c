@@ -145,6 +145,7 @@ TESTS += check-src/check-255.-fcompound-names.-findirect-choice.-fopen-type-unkn
 TESTS += check-src/check-256.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-256.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-257.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-258.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

@@ -60,6 +60,29 @@ BEGIN
 		   d BOOLEAN DEFAULT TRUE ]]
 	}
 
+	-- an extension marker pair: the root components after the second marker
+	-- (d, e, f) are root components, written before the additions in PER and
+	-- after them in BER and XER (X.691 19.9 NOTE 2, X.690 8.9.2). The old
+	-- version has no addition.
+	GrpTail ::= SEQUENCE {
+		a	INTEGER (0..3),
+		...,
+		[[ b BOOLEAN, c INTEGER (0..7) ]],
+		...,
+		d	INTEGER (0..3) OPTIONAL,
+		e	BOOLEAN,
+		f	INTEGER (0..9) DEFAULT 4
+	}
+
+	GrpTailOld ::= SEQUENCE {
+		a	INTEGER (0..3),
+		...,
+		...,
+		d	INTEGER (0..3) OPTIONAL,
+		e	BOOLEAN,
+		f	INTEGER (0..9) DEFAULT 4
+	}
+
 	-- SEQUENCE { ... }: no component at all, but the extension bit is there
 	-- (X.691 19.1: APER and UPER 40 with a following TRUE; X.696 16.2.2: OER 00 ff)
 	GrpEmpty ::= SEQUENCE { ... }
