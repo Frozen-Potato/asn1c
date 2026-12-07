@@ -229,6 +229,25 @@ go_emit_prim(ectx *E, flat_member *m) {
                 (*E->read) = go_gam((*E->read), go_gfmt("\t%s = readBytesField(%s)\n", acc, slot));
             }
         }
+    } else if(prim && strcmp(prim, "asn1cgo_cu_flat") == 0) {
+        /* the Unknown alternative of a CHOICE (-fopen-type-unknown): Go
+         * *rt.ChoiceUnknown, an INLINE asn1cgo_cu_flat in the CHOICE
+         * ({int64 codec at 0, int64 index at 8, asn1cgo_bytes_flat raw at
+         * 16}, rt/types.h asserts all three). Selected alternatives are
+         * never nil here (the caller's arm tests that first). */
+        char *idxs = go_gfmt("unsafe.Pointer(uintptr(%s) + 8)", slot);
+        char *raws = go_gfmt("unsafe.Pointer(uintptr(%s) + 16)", slot);
+        char *sdn = go_gfmt("sd%d", g_go_tmpseq++);
+        (*E->fill) = go_gam((*E->fill), go_gfmt(
+            "\t*(*int64)(%s) = int64(%s.Codec)\n"
+            "\t*(*int64)(%s) = %s.Index\n"
+            "\twriteBytesField(fa, %s, %s.Bytes)\n", slot, acc, idxs, acc, raws, acc));
+        (*E->szt) = go_gam((*E->szt), go_gfmt(
+            "\tpayload += uintptr(len(%s.Bytes))\n", acc));
+        (*E->read) = go_gam((*E->read), go_gfmt(
+            "\t%s := rt.ChoiceUnknown{Codec: rt.Codec(*(*int64)(%s)), Index: *(*int64)(%s), Bytes: readBytesField(%s)}\n"
+            "\t%s = &%s\n", sdn, slot, idxs, raws, acc, sdn));
+        free(idxs); free(raws); free(sdn);
     } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
         /* the Unknown alternative of an open type (-fopen-type-unknown):
          * Go *rt.OpenTypeRaw, an INLINE asn1cgo_raw_flat in the value union

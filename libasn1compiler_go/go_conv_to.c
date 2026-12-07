@@ -341,7 +341,8 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
         if(go_flat_ir_member_is_prim(mtmp)) {
             const char *prim = go_flat_ir_member_prim(mtmp);
             { char *_cf = go_cfmt("    case %s:\n", pr); s = go_ca(s, _cf); free(_cf); }
-            if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            if(prim && (strcmp(prim, "asn1cgo_raw_flat") == 0
+                        || strcmp(prim, "asn1cgo_cu_flat") == 0)) {
                 /* the Unknown alternative (-fopen-type-unknown) */
                 char *ia = go_cfmt("%s%s%s", in_sel, deref, tok);
                 char *oa = go_cfmt("%s%schoice.%s", out_sel, deref, utok);
@@ -717,6 +718,21 @@ arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
             s = go_ca(s, _cf); free(_cf); free(_fl); free(_ob); free(_ib); free(_len);
         }
         { char *_cf = go_cfmt("    %s.size = %s.len;\n    %s.bits_unused = (int)%s.bits_unused;\n", out_acc, in_acc, out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+    } else if(prim && strcmp(prim, "asn1cgo_cu_flat") == 0) {
+        /* the Unknown alternative of a CHOICE (-fopen-type-unknown):
+         * CHOICE_unknown_t {asn_int_t codec; asn_int_t index; OCTET_STRING_t
+         * raw} from {int64 codec; int64 index; bytes raw} */
+        { char *_cf = go_cfmt("    %s.codec = (asn_int_t)%s.codec;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("    %s.index = (asn_int_t)%s.index;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+        {
+            char *_len = go_cfmt("%s.raw.len", in_acc);
+            char *_ob = go_cfmt("%s.raw.buf", out_acc);
+            char *_ib = go_cfmt("%s.raw.buf", in_acc);
+            char *_fl = go_cfmt("\"%s\", \"%s\", NULL", label, mlab);
+            char *_cf = bytes_copy_blk("    ", 0, _len, _ob, _ib, _fl);
+            s = go_ca(s, _cf); free(_cf); free(_len); free(_ob); free(_ib); free(_fl);
+        }
+        { char *_cf = go_cfmt("    %s.raw.size = %s.raw.len;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
     } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
         /* the Unknown alternative (-fopen-type-unknown): OPEN_TYPE_raw_t
          * {asn_int_t codec; OCTET_STRING_t raw} from {int64 codec; bytes raw} */

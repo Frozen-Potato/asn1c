@@ -508,6 +508,48 @@ run_open_type_unknown() {
     done
 }
 
+# asn1c -fopen-type-unknown over an extensible CHOICE: a module
+# (e2e/cunknown.asn) decodes the alternatives that its newer version
+# (cunknown-peer.asn, no flag) added as the Unknown alternative and encodes
+# them back unchanged with the same codec; the same module without the flag
+# skips them (a value with no alternative). The peer tree checks that it
+# still encodes the vectors (cunknown_vectors_test.go).
+run_choice_unknown() {
+    echo "== run-e2e: -fopen-type-unknown (CHOICE) =="
+    for side in peer:cunknown-peer.asn:-gen-JER known:cunknown.asn:"-gen-JER -fopen-type-unknown" plain:cunknown.asn:-gen-JER; do
+        label=${side%%:*}; rest=${side#*:}; asn=${rest%%:*}; opts=${rest#*:}
+        work="$tmp/cunknown/$label"
+        mkdir -p "$work/c"
+        (
+            cd "$here/e2e"
+            # shellcheck disable=SC2086
+            env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+            "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted \
+                -fcompound-names -findirect-choice -fno-include-deps -gen-PER \
+                $opts -pdu=auto -D "$work/c" -Fgo="$work/go" "$asn"
+        ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: -fopen-type-unknown (CHOICE) [$label]: asn1c failed" >&2; return 1; }
+        case $label in
+        peer)  cp "$here/e2e/cunknown_peer_test.go" "$here/e2e/cunknown_vectors_test.go" "$work/go/" ;;
+        known) cp "$here/e2e/cunknown_test.go" "$here/e2e/cunknown_vectors_test.go" "$work/go/" ;;
+        plain)
+            if grep -q 'ChoiceUnknown' "$work/go/cunknown/types.go"; then
+                echo "run-e2e: -fopen-type-unknown (CHOICE): Unknown alternative without the flag" >&2
+                return 1
+            fi
+            cp "$here/e2e/cunknown_plain_test.go" "$here/e2e/cunknown_vectors_test.go" "$work/go/" ;;
+        esac
+        (
+            cd "$work/go"
+            export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+            go vet ./...
+            go test -count=1 ./...
+            if [ "$asan" = 1 ] && [ "$label" != plain ]; then
+                go test -asan -count=1 .
+            fi
+        ) || { echo "run-e2e: -fopen-type-unknown (CHOICE) [$label]: go test failed" >&2; return 1; }
+    done
+}
+
 # With -Fgo a failed run leaves -D as it was: a Go refusal after the C pass
 # (the -gen-JER name clash) and a C-pass failure (a directory where a .c file
 # goes) restore every replaced file and remove every created one; a
@@ -896,6 +938,7 @@ run_ctor_clash
 run_pdu_select
 run_empty_object_set
 run_open_type_unknown
+run_choice_unknown
 run_post_c_restore
 run_outdir_safety
 run_oneway

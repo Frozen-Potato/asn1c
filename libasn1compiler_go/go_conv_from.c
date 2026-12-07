@@ -177,6 +177,20 @@ arm_prim_from(void *t, void *m, const char *in_acc, const char *out_acc) {
         s = go_ca(s, "    } else {\n");
         { char *_cf = go_cfmt("        %s.buf = NULL;\n", out_acc); s = go_ca(s, _cf); free(_cf); }
         s = go_ca(s, "    }\n");
+    } else if(prim && strcmp(prim, "asn1cgo_cu_flat") == 0) {
+        /* the Unknown alternative of a CHOICE (-fopen-type-unknown): {int64
+         * codec; int64 index; bytes raw} from CHOICE_unknown_t {asn_int_t
+         * codec; asn_int_t index; OCTET_STRING_t raw} */
+        { char *_cf = go_cfmt("    %s.codec = (int64_t)%s.codec;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("    %s.index = (int64_t)%s.index;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("    %s.raw.len = (size_t)%s.raw.size;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("    if (%s.raw.len) {\n", out_acc); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        %s.raw.buf = (uint8_t *)asn1cgo_arena_alloc(ar, %s.raw.len, 1);\n", out_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        if (!%s.raw.buf) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", out_acc, label, mlab); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        memcpy(%s.raw.buf, %s.raw.buf, %s.raw.len);\n", out_acc, in_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
+        s = go_ca(s, "    } else {\n");
+        { char *_cf = go_cfmt("        %s.raw.buf = NULL;\n", out_acc); s = go_ca(s, _cf); free(_cf); }
+        s = go_ca(s, "    }\n");
     } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
         /* the Unknown alternative (-fopen-type-unknown): {int64 codec;
          * bytes raw} from OPEN_TYPE_raw_t {asn_int_t codec; OCTET_STRING_t raw} */
@@ -411,7 +425,8 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
         if(go_flat_ir_member_is_prim(mtmp)) {
             const char *prim = go_flat_ir_member_prim(mtmp);
             void *rt = NULL; (void)rt;
-            if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            if(prim && (strcmp(prim, "asn1cgo_raw_flat") == 0
+                        || strcmp(prim, "asn1cgo_cu_flat") == 0)) {
                 /* the Unknown alternative (-fopen-type-unknown) */
                 char *ia = go_cfmt("%s%schoice.%s", in_sel, deref, utok);
                 char *oa = go_cfmt("%s%s%s", out_sel, deref, tok);
@@ -562,6 +577,11 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
         }
     }
     { char *_cf = go_cfmt("    case %s_PR_NOTHING:\n", prbase); s = go_ca(s, _cf); free(_cf); }
+    if(go_conv_ir_choice_ext(t)) {
+        /* an extensible CHOICE decoded an alternative it does not know and
+         * skipped it (X.680 6 b): a value with no alternative set */
+        s = go_ca(s, "        break;   /* an unknown alternative was skipped */\n");
+    } else
     { char *_cf = go_cfmt("        return asn1cgo_fail(err, ASN1CGO_E_CHOICE_NOTHING, \"%s\", NULL, NULL);\n", label); s = go_ca(s, _cf); free(_cf); }
     s = go_ca(s, "    default:\n");
     { char *_cf = go_cfmt("        return asn1cgo_fail(err, ASN1CGO_E_CHOICE_BAD, \"%s\", NULL, \"present=%%d\", (int)%s%spresent);\n", label, in_sel, deref); s = go_ca(s, _cf); free(_cf); }

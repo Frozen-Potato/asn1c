@@ -1,0 +1,13 @@
+-- A newer version of cunknown.asn: the alternatives c, d and e of Msg are the
+-- ones cunknown.asn does not know. Compiled without -fopen-type-unknown;
+-- cunknown_peer_test.go encodes the test vectors.
+CUnknown DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Msg ::= CHOICE { a INTEGER (0..255), b UTF8String, ...,
+    c BOOLEAN,
+    d OCTET STRING,
+    e SEQUENCE { p INTEGER (0..100), q UTF8String } }
+Wrap ::= SEQUENCE { x INTEGER (0..7), m Msg, y BOOLEAN }
+Fixed ::= CHOICE { a INTEGER (0..255), b UTF8String, c BOOLEAN }
+
+END

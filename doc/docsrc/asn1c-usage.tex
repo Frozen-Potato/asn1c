@@ -553,7 +553,10 @@ may produce a shorter executable.}\\
 extensible object set that governs it as the extra alternative
 \texttt{<T>\_PR\_unknown} (the octets as received and the codec that
 decoded them) instead of failing to decode it; it encodes again unchanged
-with that codec only (DER output is DER only if the received BER was).}\\
+with that codec only (DER output is DER only if the received BER was).
+An alternative of an extensible CHOICE that this version of the module does
+not know is kept the same way (\texttt{<T>\_PR\_unknown}); without the
+option it is skipped and the CHOICE has no alternative present.}\\
 {\ttfamily -funnamed-unions} & {\small Enable  unnamed  unions in the definitions of target language's structures.}\\
 {\ttfamily -fwide-types} & {\small Use the wide integer types (INTEGER\_t, REAL\_t) instead of machine's native data types (long, double). }\\\\
 \textbf{Codecs Generation Options} & \textbf{Description}\\

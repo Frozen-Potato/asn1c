@@ -64,6 +64,15 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
      * the mint via the go_flat_choice flag hook. */
     go_flat_choice(choice_cid, ctx->module);
     go_flat_label_cur(choice_expr->Identifier);   /* td->name label */
+    /* an extension marker: a decoder skips an alternative it does not know
+     * (X.680 6 b), which leaves the CHOICE without an alternative */
+    int choice_extensible = 0;
+    {
+        asn1p_expr_t *m_;
+        TQ_FOR(m_, &(choice_expr->members), next)
+            if(m_->expr_type == A1TC_EXTENSIBLE) choice_extensible = 1;
+    }
+    if(choice_extensible) go_flat_choice_set_ext();
     /* choice-pr: <Choice>Pr (discriminant-type name). rawCid = <Cid>_PR, the
      * verbatim asn1c `<Choice>_PR` enum tag (not the _-collapsed Go name + _PR). */
     {
@@ -483,6 +492,69 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
         }
         free(altgo);
         free(altcid);
+    }
+    /* -fopen-type-unknown over an extensible CHOICE: the C union's last
+     * member `CHOICE_unknown_t unknown` (<T>_PR_unknown, one past the
+     * alternatives) is the Go alternative Unknown *rt.ChoiceUnknown, an
+     * inline asn1cgo_cu_flat slot; UnknownRaw when an alternative is named
+     * Unknown (as an alternative named Present becomes PresentAlt). */
+    if(choice_extensible && go_open_type_unknown()) {
+        char ugo[32];
+        int unk_taken = 0, found = 0;
+        for(int k = 0; k < 1000 && !found; k++) {
+            if(k == 0) snprintf(ugo, sizeof(ugo), "Unknown");
+            else if(k == 1) snprintf(ugo, sizeof(ugo), "UnknownRaw");
+            else snprintf(ugo, sizeof(ugo), "UnknownRaw%d", k);
+            int clash = 0;
+            asn1p_expr_t *m_;
+            TQ_FOR(m_, &(choice_expr->members), next) {
+                if(m_->expr_type == A1TC_EXTENSIBLE || !m_->Identifier)
+                    continue;
+                char *g_ = go_list_suffix(choice_expr, m_);
+                if(strcmp(g_, ugo) == 0) clash = 1;
+                free(g_);
+            }
+            if(!clash) { unk_taken = k > 0; found = 1; }
+        }
+        if(!found) {
+            fprintf(stderr,
+                    "asn1cgo: collision in module %s: no free Go name for "
+                    "the unknown alternative of %s (Unknown, UnknownRaw, "
+                    "UnknownRaw2 ... all taken)\n",
+                    ctx->module ? ctx->module : "?", choice_go);
+            ctx->bag->failed = 1;
+        } else {
+            /* the Flat token: the Go field spelled with a lower-case initial */
+            char utok[32];
+            snprintf(utok, sizeof(utok), "%s", ugo);
+            utok[0] = 'u';
+            char *type_go = go_str_append(strdup(""), choice_go);
+            type_go = go_str_append(type_go, "Pr");
+            {
+                char *raw = go_str_append(strdup(""), choice_cid);
+                raw = go_str_append(raw, "_PR_unknown");
+                char *go = go_str_append(strdup(""), choice_go);
+                go = go_str_append(go, "Pr");
+                go = go_str_append(go, ugo);
+                char *path = go_make_path(parent_path, "unknown");
+                go_emit_name(ctx->bag, ctx->module, path, GK_CHOICE_CONST, raw,
+                             go);
+                go_row_set_const(ctx->bag, asn1p_itoa(++alt_seq), type_go);
+            }
+            {
+                char *path = go_make_path(parent_path, "unknown");
+                go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
+                             strdup(utok), strdup(ugo));
+                go_row_set_field_type(ctx->bag, "*rt.ChoiceUnknown");
+            }
+            /* the Flat slot is spelled like the Go field; the C tree member
+             * and the _PR suffix stay `unknown` */
+            go_flat_member_prim(go_leaf_flat_prim(GLEAF_CHOICEUNK), utok, 0);
+            go_flat_last_member_gleaf(GLEAF_CHOICEUNK);
+            go_flat_label_last_member("unknown");
+            if(unk_taken) go_flat_last_member_tree_token("unknown");
+            free(type_go);
+        }
     }
     go_struct_scope_reset(ctx->bag);
 }

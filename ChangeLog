@@ -1,4 +1,27 @@
 0.9.29-go.29:
+    * Fixed: the decoders of an extensible CHOICE failed or lost an
+      alternative that a later version of the module added (an extension
+      addition unknown to this one): OER, JER, UPER and APER refused it (a
+      CHOICE index error for PER), BER and XER skipped it silently. X.680 6 b)
+      says that decoding never signals an error for it. Now every decoder
+      skips it and returns OK with no alternative present (<T>_PR_NOTHING),
+      consuming exactly its octets; asn_check_constraints() accepts such a
+      value of an extensible CHOICE, encoding it fails. A CHOICE without an
+      extension marker still refuses it. The JER decoder no longer refuses
+      an unknown key of an extensible CHOICE (check-179 and check-180
+      expected the refusal). -fopen-type-unknown is widened (it
+      already kept open type values of an unknown id): every extensible
+      CHOICE then has the alternative <T>_PR_unknown (member "unknown", a
+      CHOICE_unknown_t, new skeleton CHOICE_unknown.[ch]) that keeps the
+      alternative as received (BER: the TLV; OER: tag, length and contents;
+      UPER and APER: the open type contents and the extension addition
+      number; JER: the member text; XER: the element) and is encoded again
+      unchanged, only by the codec that decoded it (BER and DER count as
+      one). Go: decoding no longer fails, the value has no alternative
+      (<T>PrNothing, encoding it fails); with the flag the alternative is
+      <T>Unknown, *rt.ChoiceUnknown{Codec, Index, Bytes}. SEQUENCE and SET
+      extension additions are unchanged (KNOWN-ISSUES row 147). Test:
+      check-252, check-253.
     * Fixed: the XER REAL decoder (also NativeReal) read the text with strtod()
       and ignored what followed the number, so it accepted a leading "+",
       hexadecimal floats (0x1p3), trailing characters and a leading zero

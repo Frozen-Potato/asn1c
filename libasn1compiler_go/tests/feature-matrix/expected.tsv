@@ -72,3 +72,5 @@ ioc-enum-crit	REFUSED	inline ENUMERATED
 ioc-bitstring-key	REFUSED	has a BIT STRING identifier, which the Go backend does not support
 int-named-wide	REFUSED	INTEGER Wide resolves to INTEGER_t with no combined constraints
 int-named-wide-c	OK
+choice-unknown-skip	OK
+choice-unknown-keep	OK

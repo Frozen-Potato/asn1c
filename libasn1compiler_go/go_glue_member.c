@@ -383,7 +383,8 @@ go_emit_choice_at(ectx *E, flat_type *ch, const char *body_base,
          * alternative of a type named Unknown) */
         const char *mprim = go_flat_ir_member_is_prim(m)
                                 ? go_flat_ir_member_prim(m) : NULL;
-        int is_raw = mprim && strcmp(mprim, "asn1cgo_raw_flat") == 0;
+        int is_raw = mprim && (strcmp(mprim, "asn1cgo_raw_flat") == 0
+                               || strcmp(mprim, "asn1cgo_cu_flat") == 0);
         char *gu2 = (!is_raw && ttok_alt && strcmp(ttok_alt, tok) != 0)
                         ? go_gown(go_gcamel_tok_in(go_flat_ir_name(ch), ttok_alt)) : go_gown(alt_field);
         char *cstname = qcconst(gu1, gu2);

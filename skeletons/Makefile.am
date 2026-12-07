@@ -38,6 +38,7 @@ libasn1cskeletons_la_SOURCES =                  \
     BIT_STRING_oer.c                            \
     BIT_STRING_jer.c                            \
     BMPString.c BMPString.h                     \
+    CHOICE_unknown.c CHOICE_unknown.h           \
     BMPString_jer.c                             \
     BOOLEAN.c BOOLEAN.h                         \
     BOOLEAN_jer.c                               \

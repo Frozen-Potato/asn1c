@@ -108,6 +108,8 @@ enum asn1c_flags {
 	 * Keep an open type value whose identifier is not in the extensible
 	 * object set that governs it (X.681 14.10) as the extra alternative
 	 * <T>_PR_unknown (OPEN_TYPE_raw_t) instead of failing to decode it.
+	 * Likewise an extensible CHOICE gets <T>_PR_unknown (CHOICE_unknown_t)
+	 * for an alternative it does not know (X.680 6 b).
 	 * -fopen-type-unknown
 	 */
 	A1C_OPEN_TYPE_UNKNOWN = 0x1000000,

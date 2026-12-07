@@ -71,6 +71,51 @@ static const void *_get_member_ptr(const asn_TYPE_descriptor_t *,
                                    unsigned *present);
 
 /*
+ * The alternative <T>_PR_unknown, a CHOICE_unknown_t (CHOICE_unknown.h)
+ * which is the last member. This file does not depend on CHOICE_unknown.c:
+ * the member is found by the name of its type, and the first two members
+ * of CHOICE_unknown_t are known here.
+ */
+typedef struct {
+	asn_int_t codec;
+	asn_int_t index;	/* PER: the extension addition number */
+} choice_unknown_head_t;
+
+int
+CHOICE_has_unknown(const asn_TYPE_descriptor_t *td) {
+	const asn_TYPE_member_t *last;
+	if(!td || !td->elements || !td->elements_count) return 0;
+	last = &td->elements[td->elements_count - 1];
+	return last->type && last->type->name
+	       && strcmp(last->type->name, "CHOICE_unknown") == 0;
+}
+
+/* The number of the alternatives other than <T>_PR_unknown */
+static unsigned
+_known_count(const asn_TYPE_descriptor_t *td) {
+	return td->elements_count - (CHOICE_has_unknown(td) ? 1 : 0);
+}
+
+/* Set the extension addition number of the present unknown alternative */
+static void
+_set_unknown_index(const asn_TYPE_descriptor_t *td, void *st,
+                   asn_int_t index) {
+	const asn_TYPE_member_t *elm = &td->elements[td->elements_count - 1];
+	choice_unknown_head_t *head =
+		(choice_unknown_head_t *)((char *)st + elm->memb_offset);
+	head->index = index;
+}
+
+/* The extension addition number of the present unknown alternative */
+static asn_int_t
+_get_unknown_index(const asn_TYPE_descriptor_t *td, const void *st) {
+	const asn_TYPE_member_t *elm = &td->elements[td->elements_count - 1];
+	const choice_unknown_head_t *head =
+		(const choice_unknown_head_t *)((const char *)st + elm->memb_offset);
+	return head->index;
+}
+
+/*
  * Tags are canonically sorted in the tag to member table.
  */
 static int
@@ -209,8 +254,16 @@ CHOICE_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 					"in non-extensible CHOICE %s",
 					ber_tlv_tag_string(tlv_tag), td->name);
 				RETURN(RC_FAIL);
+			} else if(CHOICE_has_unknown(td)) {
+				/* An extension addition of a later version: keep it */
+				NEXT_PHASE(ctx);
+				ctx->step = td->elements_count - 1;
+				break;
 			} else {
-				/* Skip this tag */
+				/*
+				 * Skip this tag: an extension addition of a
+				 * later version (X.680 6 b)
+				 */
 				ssize_t skip;
 
 				ASN_DEBUG("Skipping unknown tag %s",
@@ -548,6 +601,14 @@ CHOICE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 					memb_ptr, ctfailcb, app_key);
 		}
 	} else {
+		/*
+		 * No alternative: in an extensible CHOICE it is what a decoder
+		 * leaves of an alternative that a later version added and it
+		 * skipped (X.680 6 b), a value of the extended abstract syntax.
+		 * It cannot be encoded.
+		 */
+		if(present == 0 && specs->ext_start != -1)
+			return 0;
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: no CHOICE element given (%s:%d)",
 			td->name, __FILE__, __LINE__);
@@ -733,7 +794,7 @@ CHOICE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			/*
 			 * Search which inner member corresponds to this tag.
 			 */
-			for(edx = 0; edx < td->elements_count; edx++) {
+			for(edx = 0; edx < _known_count(td); edx++) {
 				elm = &td->elements[edx];
 				tcv = xer_check_tag(buf_ptr,ch_size,elm->name);
 				switch(tcv) {
@@ -749,17 +810,24 @@ CHOICE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				case XCT_UNKNOWN_BO:
 					continue;
 				default:
-					edx = td->elements_count;
+					edx = _known_count(td);
 					break;	/* Phase out */
 				}
 				break;
 			}
-			if(edx != td->elements_count)
+			if(edx != _known_count(td))
 				continue;
 
 			/* It is expected extension */
 			if(specs->ext_start != -1) {
 				ASN_DEBUG("Got anticipated extension");
+				if(CHOICE_has_unknown(td)) {
+					/* Keep the whole element */
+					edx = td->elements_count - 1;
+					ctx->step = edx;
+					ctx->phase = 2;
+					continue;
+				}
 				/*
 				 * Check for (XCT_BOTH or XCT_UNKNOWN_BO)
 				 * By using a mask. Only record a pure
@@ -833,6 +901,16 @@ CHOICE_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
         er.encoded = 0;
 
 		if(!(flags & XER_F_CANONICAL)) ASN__TEXT_INDENT(1, ilevel);
+		if(present == td->elements_count && CHOICE_has_unknown(td)) {
+			/* The element as it was received */
+			tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
+					ilevel + 1, flags, cb, app_key);
+			if(tmper.encoded == -1) return tmper;
+			er.encoded += tmper.encoded;
+			if(!(flags & XER_F_CANONICAL))
+				ASN__TEXT_INDENT(1, ilevel - 1);
+			ASN__ENCODED_OK(er);
+		}
 		ASN__CALLBACK3("<", 1, mname, mlen, ">", 1);
 
 		tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
@@ -898,9 +976,33 @@ CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		value = uper_get_nsnnwn(pd);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		if(_known_count(td) < (unsigned)specs->ext_start
+		   || (unsigned)value >= _known_count(td) - (unsigned)specs->ext_start) {
+			/*
+			 * An extension addition of a later version (X.691 23.8,
+			 * X.680 6 b): an open type, which is kept or skipped.
+			 */
+			if(CHOICE_has_unknown(td)) {
+				unsigned last = td->elements_count - 1;
+				_set_present_idx(st, specs->pres_offset,
+					specs->pres_size, last + 1);
+				elm = &td->elements[last];
+				memb_ptr = (char *)st + elm->memb_offset;
+				memb_ptr2 = &memb_ptr;
+				rv = uper_open_type_get(opt_codec_ctx, elm->type,
+					elm->encoding_constraints.per_constraints,
+					memb_ptr2, pd);
+				if(rv.code == RC_OK)
+					_set_unknown_index(td, st, value);
+				return rv;
+			}
+			if(uper_open_type_skip(opt_codec_ctx, pd))
+				ASN__PER_STARVED(opt_codec_ctx, td, pd);
+			rv.code = RC_OK;
+			rv.consumed = 0;
+			return rv;
+		}
 		value += specs->ext_start;
-		if((unsigned)value >= td->elements_count)
-			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_CHOICE_INDEX, td, pd);
 	}
 
 	/* Adjust if canonical order is different from natural order */
@@ -971,7 +1073,13 @@ CHOICE_encode_uper(const asn_TYPE_descriptor_t *td,
 	ASN_DEBUG("Encoding %s CHOICE element %d", td->name, present);
 
     /* Adjust if canonical order is different from natural order */
-    if(specs->to_canonical_order)
+    if(present == _known_count(td) && CHOICE_has_unknown(td)) {
+        /* The extension addition number it had when it was received */
+        asn_int_t index = _get_unknown_index(td, sptr);
+        if(specs->ext_start < 0 || index < 0 || index > 0x3fffffff)
+            ASN__ENCODE_FAILED;
+        present_enc = specs->ext_start + (int)index;
+    } else if(specs->to_canonical_order)
         present_enc = specs->to_canonical_order[present];
     else
         present_enc = present;
@@ -1093,9 +1201,30 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		value = aper_get_nsnnwn_ext(pd);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		if(_known_count(td) < (unsigned)specs->ext_start
+		   || (unsigned)value >= _known_count(td) - (unsigned)specs->ext_start) {
+			/* An extension addition of a later version, see above */
+			if(CHOICE_has_unknown(td)) {
+				unsigned last = td->elements_count - 1;
+				_set_present_idx(st, specs->pres_offset,
+					specs->pres_size, last + 1);
+				elm = &td->elements[last];
+				memb_ptr = (char *)st + elm->memb_offset;
+				memb_ptr2 = &memb_ptr;
+				rv = aper_open_type_get(opt_codec_ctx, elm->type,
+					elm->encoding_constraints.per_constraints,
+					memb_ptr2, pd);
+				if(rv.code == RC_OK)
+					_set_unknown_index(td, st, value);
+				return rv;
+			}
+			if(aper_open_type_skip(opt_codec_ctx, pd))
+				ASN__PER_STARVED(opt_codec_ctx, td, pd);
+			rv.code = RC_OK;
+			rv.consumed = 0;
+			return rv;
+		}
 		value += specs->ext_start;
-		if((unsigned)value >= td->elements_count)
-			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_CHOICE_INDEX, td, pd);
 	}
 
 	/* Adjust if canonical order is different from natural order */
@@ -1162,7 +1291,13 @@ CHOICE_encode_aper(const asn_TYPE_descriptor_t *td,
 		present--;
 
 	/* Adjust if canonical order is different from natural order */
-	if(specs->to_canonical_order)
+	if(present == _known_count(td) && CHOICE_has_unknown(td)) {
+		/* The extension addition number it had when it was received */
+		asn_int_t index = _get_unknown_index(td, sptr);
+		if(specs->ext_start < 0 || index < 0 || index > 0x3fffffff)
+			ASN__ENCODE_FAILED;
+		present_enc = specs->ext_start + (int)index;
+	} else if(specs->to_canonical_order)
 		present_enc = specs->to_canonical_order[present];
 	else
 	        present_enc = present;
@@ -1502,6 +1637,7 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     void *st = *sptr;
 
     if(max_length == 0) return result_skipped;
+    if(_known_count(td) == 0) return result_failed;
 
     (void)constr;
 
@@ -1512,7 +1648,8 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         }
     }
 
-    present = asn_random_between(1, td->elements_count);
+    /* Never <T>_PR_unknown: there is no type to fill */
+    present = asn_random_between(1, _known_count(td));
     elm = &td->elements[present - 1];
 
 	if(elm->flags & ATF_POINTER) {

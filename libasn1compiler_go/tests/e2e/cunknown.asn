@@ -1,0 +1,13 @@
+-- asn1c -fopen-type-unknown: an alternative that a later version of the
+-- module added to an extensible CHOICE (cunknown-peer.asn) is kept as
+-- received (the Unknown alternative, rt.ChoiceUnknown) and encoded again
+-- unchanged, with the codec that decoded it. Without the flag the decoder
+-- skips it and the CHOICE has no alternative. Tested by cunknown_test.go and
+-- cunknown_plain_test.go.
+CUnknown DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Msg ::= CHOICE { a INTEGER (0..255), b UTF8String, ... }
+Wrap ::= SEQUENCE { x INTEGER (0..7), m Msg, y BOOLEAN }
+Fixed ::= CHOICE { a INTEGER (0..255), b UTF8String }
+
+END

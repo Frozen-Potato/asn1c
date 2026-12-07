@@ -50,11 +50,14 @@ run_case() {
     w="$tmp/w-$n"
     mkdir -p "$w/c"
     rc=0
+    # a case may add asn1c options with a line "-- flags: <options>"
+    xflags=$(sed -n 's/^-- flags: *//p' "$fm/$n.asn" | head -1 | tr -d '\r')
+    # shellcheck disable=SC2086
     ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test \
     ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
     "$asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
         -findirect-choice -fno-include-deps -gen-PER -no-gen-OER -pdu=auto \
-        -D "$w/c" -Fgo="$w/go" "$fm/$n.asn" >"$w/asn1c.log" 2>&1 || rc=$?
+        $xflags -D "$w/c" -Fgo="$w/go" "$fm/$n.asn" >"$w/asn1c.log" 2>&1 || rc=$?
     # asn1c.exe writes CRLF diagnostics on Windows: strip the CR.
     tr -d '\r' <"$w/asn1c.log" >"$w/asn1c.log.lf" && mv "$w/asn1c.log.lf" "$w/asn1c.log"
     if grep -Eq 'asn1cgo: (conv|glue|flat|ctor):' "$w/asn1c.log"; then

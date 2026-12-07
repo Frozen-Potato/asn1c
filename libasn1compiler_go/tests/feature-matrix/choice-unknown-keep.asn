@@ -1,0 +1,19 @@
+-- flags: -fopen-type-unknown
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- choice-unknown-keep
+-- The same with -fopen-type-unknown: an extensible CHOICE has the Unknown
+-- alternative (*rt.ChoiceUnknown), also an inline one, one in a SEQUENCE OF
+-- and one behind an alias.
+Plain ::= CHOICE { a INTEGER (0..255), b UTF8String, ... }
+Added ::= CHOICE { a INTEGER (0..255), ..., c BOOLEAN, d OCTET STRING }
+Nest ::= SEQUENCE {
+    p Plain,
+    q Plain OPTIONAL,
+    r SEQUENCE OF Added,
+    s CHOICE { x INTEGER (0..3), y BOOLEAN, ... }
+}
+Alias ::= Plain
+Fixed ::= CHOICE { a INTEGER (0..255), b UTF8String }
+
+END

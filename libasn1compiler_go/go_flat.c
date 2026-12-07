@@ -222,6 +222,8 @@ struct flat_type {
                          * unnamed leaf mapping, e.g. int64); NULL = a named
                          * Go type (the camel of the Flat name)             */
     int is_choice;      /* 1 = a CHOICE layout (present first)              */
+    int choice_ext;     /* 1 = the CHOICE has an extension marker: an
+                         * alternative it does not know decodes to NOTHING  */
     uint64_t size, align;
     int laid_out, in_progress;
 };
@@ -362,6 +364,12 @@ go_flat_choice(const char *cid, const char *module) {
     flat_type *t = flat_new_type(FLT_STRUCT, cid, module);
     if(t) t->is_choice = 1;
     g_flat.cur_ix = t ? (int)(t - g_flat.types) : -1;
+}
+
+/* The CHOICE minted last has an extension marker (X.680 6 b). */
+void
+go_flat_choice_set_ext(void) {
+    if(g_flat.cur_ix >= 0) g_flat.types[g_flat.cur_ix].choice_ext = 1;
 }
 
 /* Record that top-level node `cid` is an alias of the CHOICE `target_cid`
@@ -817,6 +825,7 @@ flat_prim_layout(const char *prim, uint64_t *size, uint64_t *align) {
         {"asn1cgo_bytes_flat", 16, 8},
         {"asn1cgo_bits_flat", 24, 8},
         {"asn1cgo_raw_flat", 24, 8},
+        {"asn1cgo_cu_flat", 32, 8},
     };
     for(size_t i = 0; i < sizeof tab / sizeof tab[0]; i++)
         if(strcmp(tab[i].tok, prim) == 0) {
@@ -2218,4 +2227,7 @@ void *go_conv_ir_ref_resolve(const char *ref) {
 }
 int go_conv_ir_is_choice(const void *t) {
     return t ? ((const flat_type *)t)->is_choice : 0;
+}
+int go_conv_ir_choice_ext(const void *t) {
+    return t ? ((const flat_type *)t)->choice_ext : 0;
 }

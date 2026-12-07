@@ -604,6 +604,7 @@ int go_gprim_width(const char *prim) {
     if(strcmp(prim, "asn1cgo_bytes_flat") == 0) return 16;
     if(strcmp(prim, "asn1cgo_bits_flat") == 0) return 24;
     if(strcmp(prim, "asn1cgo_raw_flat") == 0) return 24;
+    if(strcmp(prim, "asn1cgo_cu_flat") == 0) return 32;
     return 0;
 }
 

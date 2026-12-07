@@ -47,6 +47,7 @@ static int compute_extensions_start(asn1p_expr_t *expr);
 static int expr_break_recursion(arg_t *arg, asn1p_expr_t *expr);
 static int expr_as_xmlvaluelist(arg_t *arg, asn1p_expr_t *expr);
 static int expr_elements_count(arg_t *arg, asn1p_expr_t *expr);
+static int choice_has_unknown_alt(arg_t *arg, asn1p_expr_t *expr);
 static int emit_single_member_OER_constraint_value(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *range);
 static int emit_single_member_OER_constraint_size(arg_t *arg, asn1cnst_range_t *range);
 static int emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int juscountvalues, const char *type);
@@ -1244,6 +1245,20 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 	return 0;
 } /* _SEx_OF_def() */
 
+/*
+ * -fopen-type-unknown: a CHOICE with an extension marker keeps an extension
+ * addition it does not know (X.680 6 b) as the alternative <T>_PR_unknown,
+ * a CHOICE_unknown_t as received (skeletons/CHOICE_unknown.h). An open type
+ * CHOICE has its own (TM_OTUNKNOWN, OPEN_TYPE_raw_t).
+ */
+static int
+choice_has_unknown_alt(arg_t *arg, asn1p_expr_t *expr) {
+	return (arg->flags & A1C_OPEN_TYPE_UNKNOWN)
+	       && expr->expr_type == ASN_CONSTR_CHOICE
+	       && !(expr->_mark & TM_OTUNKNOWN)
+	       && compute_extensions_start(expr) != -1;
+}
+
 int
 asn1c_lang_C_type_CHOICE(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1253,12 +1268,25 @@ asn1c_lang_C_type_CHOICE(arg_t *arg) {
 
 	DEPENDENCIES;
 
+	if(choice_has_unknown_alt(arg, expr)) {
+		TQ_FOR(v, &(expr->members), next) {
+			if(v->Identifier && strcmp(v->Identifier, "unknown") == 0) {
+				FATAL("Alternative \"unknown\" of %s clashes with the "
+					"alternative kept by -fopen-type-unknown (%s_PR_unknown)",
+					expr->Identifier ? expr->Identifier : "CHOICE",
+					expr->Identifier ? expr->Identifier : "CHOICE");
+				return -1;
+			}
+		}
+	}
+
 	REDIR(OT_DEPS);
 
 	OUT("typedef %s {\n", c_name(arg).presence_enum);
 	INDENTED(
 		int skipComma = 1;
-		int ot_unknown = (expr->_mark & TM_OTUNKNOWN) ? 1 : 0;
+		int ot_unknown = (expr->_mark & TM_OTUNKNOWN)
+		                 || choice_has_unknown_alt(arg, expr);
 		OUT("%s", c_presence_name(arg, 0));
 		OUT("%s\t/* No components present */\n",
 			(!TQ_FIRST(&(expr->members)) && !ot_unknown) ? "" : ",");
@@ -1308,6 +1336,8 @@ asn1c_lang_C_type_CHOICE(arg_t *arg) {
 		}
 		if(expr->_mark & TM_OTUNKNOWN)
 			INDENTED(OUT("OPEN_TYPE_raw_t\t unknown;\n"));
+		else if(choice_has_unknown_alt(arg, expr))
+			INDENTED(OUT("CHOICE_unknown_t\t unknown;\n"));
 		if(UNNAMED_UNIONS)	OUT("};\n");
 		else			OUT("} choice;\n");
 	);
@@ -1419,6 +1449,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	int *cmap = 0;
 	int saved_target = arg->target->target;
 	int ot_unknown;
+	int ch_unknown;
 
 	/*
 	 * Fetch every inner tag from the tag to elements map.
@@ -1429,6 +1460,8 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	}
 
 	GEN_INCLUDE_STD("constr_CHOICE");
+	if(choice_has_unknown_alt(arg, expr))
+		GEN_INCLUDE_STD("CHOICE_unknown");
 	if(!arg->embed)
 		GEN_DECLARE("CHOICE", expr);	/* asn_DEF_xxx */
 
@@ -1438,7 +1471,8 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	 * Print out the table according to which parsing is performed.
 	 */
 	ot_unknown = (expr->_mark & TM_OTUNKNOWN) ? 1 : 0;
-	if(expr_elements_count(arg, expr) || ot_unknown) {
+	ch_unknown = choice_has_unknown_alt(arg, expr);
+	if(expr_elements_count(arg, expr) || ot_unknown || ch_unknown) {
 
 		if(!(expr->_type_referenced)) OUT("static ");
 		OUT("asn_TYPE_member_t asn_MBR_%s_%d[] = {\n",
@@ -1470,6 +1504,24 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 			INDENT(-1);
 			);
 		}
+		if(ch_unknown) {
+			/* -fopen-type-unknown: an extension addition this module does
+			 * not know, kept as received (last, after every alternative) */
+			INDENTED(
+			OUT("{ ATF_NOFLAGS, 0, offsetof(%s, %sunknown),\n",
+				c_name(arg).full_name, UNNAMED_UNIONS ? "" : "choice.");
+			INDENT(+1);
+			OUT("-1 /* Any tag: it is not one of ours */,\n");
+			OUT("0,\n");
+			OUT("&asn_DEF_CHOICE_unknown,\n");
+			OUT("0,\n");
+			OUT("{ 0, 0, 0, 0 },\n");
+			OUT("0, 0, /* No default value */\n");
+			OUT("\"unknown\"\n");
+			OUT("},\n");
+			INDENT(-1);
+			);
+		}
 		OUT("};\n");
 	} else {
 		elements = 0;
@@ -1485,7 +1537,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
                 if(i) OUT(",");
                 OUT(" %d", cmap[i]);
             }
-            if(ot_unknown) OUT(", %d", elements);
+            if(ot_unknown || ch_unknown) OUT(", %d", elements);
             OUT(" };\n");
             OUT("static const unsigned asn_MAP_%s_from_canonical_%d[] = {",
                 MKID(expr), expr->_type_unique_index);
@@ -1500,12 +1552,12 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
                 }
                 assert(j < elements);
             }
-            if(ot_unknown) OUT(", %d", elements);
+            if(ot_unknown || ch_unknown) OUT(", %d", elements);
             OUT(" };\n");
             free(cmap);
         }
     }
-    elements += ot_unknown;   /* the unknown member is the last element */
+    elements += ot_unknown + ch_unknown;   /* the unknown member is the last */
 
 	if(arg->embed) {
 		/*
@@ -2229,6 +2281,9 @@ expr_elements_count(arg_t *arg, asn1p_expr_t *expr) {
 		if(v->expr_type != A1TC_EXTENSIBLE)
 			elements++;
 	}
+	/* -fopen-type-unknown: <T>_PR_unknown is the last member of the table */
+	if(choice_has_unknown_alt(arg, topmost_parent))
+		elements++;
 
 	return elements;
 }

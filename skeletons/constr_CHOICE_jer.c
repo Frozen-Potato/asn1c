@@ -43,6 +43,13 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
         memb_ptr = (const void *)((const char *)sptr + elm->memb_offset);
     }
 
+    if(present == td->elements_count && CHOICE_has_unknown(td)) {
+        /* The object of a later version, as it was received */
+        return elm->type->op->jer_encoder(
+            elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
+            ilevel, flags, cb, app_key);
+    }
+
     ASN__CALLBACK("{", 1);
     if(!jmin) ASN__TEXT_INDENT(1, ilevel + 1);
     if(jmin) {
@@ -76,7 +83,7 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     const asn_TYPE_member_t *elm;
     const char *key, *val;
     size_t key_size, val_size;
-    size_t vs, ve, edx;
+    size_t vs, ve, edx, known;
     void *st;
     void *memb_ptr;
     void **memb_ptr2;
@@ -96,15 +103,40 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     /* Exactly one member. */
     if(jer_object_next(&cur, &key, &key_size, &val, &val_size) != 1)
         ASN__DECODE_FAILED;
-    for(edx = 0; edx < td->elements_count; edx++)
+    known = td->elements_count - (CHOICE_has_unknown(td) ? 1 : 0);
+    for(edx = 0; edx < known; edx++)
         if(jer_key_equals(key, key_size, td->elements[edx].name)) break;
-    /* An unknown alternative cannot be stored, extensible or not. */
-    if(edx >= td->elements_count) ASN__DECODE_FAILED;
+    /* A key that is none of the alternatives: refused in a CHOICE with no
+     * extension marker */
+    if(edx >= known && specs->ext_start < 0) ASN__DECODE_FAILED;
     {
         const char *key2, *val2;
         size_t key2_size, val2_size;
         if(jer_object_next(&cur, &key2, &key2_size, &val2, &val2_size) != 0)
             ASN__DECODE_FAILED;
+    }
+
+    if(edx >= known) {
+        /*
+         * An alternative of a later version (X.680 6 b): the whole object
+         * is kept, or skipped.
+         */
+        if(CHOICE_has_unknown(td)) {
+            elm = &td->elements[td->elements_count - 1];
+            if(!elm->type->op->jer_decoder) ASN__DECODE_FAILED;
+            if(CHOICE_variant_set_presence(td, st, td->elements_count))
+                ASN__DECODE_FAILED;
+            memb_ptr = (char *)st + elm->memb_offset;
+            memb_ptr2 = &memb_ptr;
+            tmprval = elm->type->op->jer_decoder(
+                opt_codec_ctx, elm->type,
+                elm->encoding_constraints.jer_constraints, memb_ptr2,
+                (const char *)buf_ptr + vs, ve - vs);
+            if(tmprval.code != RC_OK) ASN__DECODE_FAILED;
+        }
+        rval.consumed = ve + jer_whitespace_span((const char *)buf_ptr + ve,
+                                                 size - ve);
+        return rval;
     }
 
     elm = &td->elements[edx];

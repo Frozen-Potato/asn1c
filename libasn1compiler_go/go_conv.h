@@ -167,6 +167,7 @@ int64_t go_flat_ir_node_size(flat_type *t);
 const char *go_conv_ir_name(const void *t);
 void *go_conv_ir_ref_resolve(const char *ref);
 int go_conv_ir_is_choice(const void *t);
+int go_conv_ir_choice_ext(const void *t);
 /* tree typedef base override (go_flat.c; container clones). */
 const char *go_conv_ir_tree_base_override(const void *t);
 const char *go_conv_ir_c_base(const void *t);

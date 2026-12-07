@@ -138,6 +138,8 @@ TESTS += check-src/check-247.-gen-JER.c
 TESTS += check-src/check-249.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-250.c
 TESTS += check-src/check-251.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-252.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-253.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

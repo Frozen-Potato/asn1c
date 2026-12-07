@@ -120,6 +120,13 @@ and other encoding rules.
     decoded them), which encodes again unchanged with that codec only (so
     DER output is DER only if the received BER was).
     Closed object sets are not affected.
+    The same applies to an extensible `CHOICE` (X.680 6): an alternative a
+    newer version of the module added gets the extra alternative
+    `<T>_PR_unknown` (`CHOICE_unknown_t unknown`: the octets as received,
+    the codec and, for PER, the extension addition number), encoded again
+    unchanged with that codec only. Without this option such an
+    alternative is skipped and the value has no alternative present
+    (`<T>_PR_NOTHING`), which cannot be encoded.
 
 -funnamed-unions
 :   Enable unnamed unions in the definitions of target language's structures.

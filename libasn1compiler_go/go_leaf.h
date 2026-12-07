@@ -32,8 +32,10 @@ typedef enum {
                             even when empty */
     GLEAF_ROID,          /* RELATIVE-OID → []uint64 arcs                    */
     GLEAF_REAL32,        /* REAL asn1c stores as a C float → float32        */
-    GLEAF_OPENRAW        /* the unknown alternative of an open type
+    GLEAF_OPENRAW,       /* the unknown alternative of an open type
                             (-fopen-type-unknown) → rt.OpenTypeRaw          */
+    GLEAF_CHOICEUNK      /* the unknown alternative of an extensible CHOICE
+                            (-fopen-type-unknown) → rt.ChoiceUnknown        */
 } go_leaf_kind;
 
 /* The Flat-column C prim token of a leaf kind; NULL for GLEAF_NONE and
@@ -57,6 +59,7 @@ go_leaf_flat_prim(int k) {
     case GLEAF_BITSTRING:  return "asn1cgo_bits_flat";
     case GLEAF_ENUM:       return "int32_t";
     case GLEAF_OPENRAW:    return "asn1cgo_raw_flat";
+    case GLEAF_CHOICEUNK:  return "asn1cgo_cu_flat";
     default:               return NULL;
     }
 }

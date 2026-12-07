@@ -200,11 +200,37 @@ CHOICE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     ber_tlv_tag_string(tlv_tag), td->name);
                 RETURN(RC_FAIL);
             } else {
-                /* Skip open type extension */
-                ASN_DEBUG(
-                    "Not implemented skipping open type extension for tag %s",
-                    ber_tlv_tag_string(tlv_tag));
-                RETURN(RC_FAIL);
+                /*
+                 * An extension addition of a later version (X.680 6 b),
+                 * encoded as an open type (X.696 20.2): the tag, the
+                 * length determinant and the contents are kept or skipped.
+                 */
+                ssize_t olen = oer_open_type_skip(
+                    (const char *)ptr + tag_len, size - tag_len);
+                if(olen < 0) ASN__DECODE_FAILED;
+                if(olen == 0) ASN__DECODE_STARVED;
+                if(CHOICE_has_unknown(td)) {
+                    asn_TYPE_member_t *elm =
+                        &elements[td->elements_count - 1];
+                    void *memb_ptr = (char *)st + elm->memb_offset;
+                    void **memb_ptr2 = &memb_ptr;
+                    asn_dec_rval_t rval;
+
+                    (void)CHOICE_variant_set_presence(
+                        td, st, td->elements_count);
+                    /* tag, length and contents, as received */
+                    rval = elm->type->op->oer_decoder(
+                        opt_codec_ctx, elm->type,
+                        elm->encoding_constraints.oer_constraints, memb_ptr2,
+                        ptr, tag_len + olen);
+                    if(rval.code != RC_OK) {
+                        SET_PHASE(ctx, 3);
+                        ASN__DECODE_FAILED;
+                    }
+                }
+                ADVANCE(tag_len + olen);
+                SET_PHASE(ctx, 2);
+                RETURN(RC_OK);
             }
         } while(0);
 
@@ -349,6 +375,13 @@ CHOICE_encode_oer(const asn_TYPE_descriptor_t *td,
         }
     } else {
         memb_ptr = (const void *)((const char *)sptr + elm->memb_offset);
+    }
+
+    if(present == td->elements_count && CHOICE_has_unknown(td)) {
+        /* The alternative of a later version: tag, length, contents */
+        return elm->type->op->oer_encoder(
+            elm->type, elm->encoding_constraints.oer_constraints, memb_ptr, cb,
+            app_key);
     }
 
     tag = asn_TYPE_outmost_tag(elm->type, memb_ptr, elm->tag_mode, elm->tag);

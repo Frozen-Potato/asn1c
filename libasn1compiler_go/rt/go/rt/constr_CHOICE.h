@@ -62,6 +62,13 @@ asn_random_fill_f CHOICE_random_fill;
 extern asn_TYPE_operation_t asn_OP_CHOICE;
 
 /*
+ * Whether the CHOICE has the alternative <T>_PR_unknown (the last member,
+ * of type CHOICE_unknown, see CHOICE_unknown.h): asn1c -fopen-type-unknown
+ * adds it to a CHOICE with an extension marker.
+ */
+int CHOICE_has_unknown(const asn_TYPE_descriptor_t *td);
+
+/*
  * Return the 1-based choice variant presence index.
  * Returns 0 in case of error.
  */

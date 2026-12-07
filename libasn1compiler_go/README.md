@@ -318,6 +318,28 @@ option the generated code does not change. The C code gets the same
 alternative (`<T>_PR_unknown`, `OPEN_TYPE_raw_t unknown`,
 skeletons/OPEN_TYPE_raw.h); XER cannot encode it.
 
+**Unknown alternatives of an extensible CHOICE.** A decoder of an extensible
+CHOICE does not fail on an alternative that a later version of the module
+added (X.680 clause 6 b). `Decode`, `DecodeUPER` and `DecodeJER` return the
+value with no alternative set (`<T>PrNothing`); encoding it returns an error.
+With `-fopen-type-unknown` (the option now also covers this) every extensible
+CHOICE has the alternative `<T>Unknown` (`<T>PrUnknown`, `UnknownRaw` when an
+alternative is named `Unknown`), which keeps it as received:
+
+```go
+type ChoiceUnknown struct {
+    Codec rt.Codec // rt.CodecAPER, rt.CodecUPER, rt.CodecJER, ...
+    Index int64    // APER, UPER: the extension addition number (0 for the first)
+    Bytes []byte   // the open type contents (APER, UPER), the whole {"name": value} object (JER), ...
+}
+```
+
+It encodes again unchanged, only with the codec that decoded it. The C code
+gets `<T>_PR_unknown` (`CHOICE_unknown_t unknown`, skeletons/CHOICE_unknown.h).
+A CHOICE without an extension marker still refuses an alternative it does not
+have; an alternative named `unknown` is refused with the option. Unknown
+extension additions of a SEQUENCE or a SET are skipped and dropped.
+
 **Recursion depth.** Encode and decode charge a budget of 64 depth units per
 call (one per entry into a recursive type), so a recursive ASN.1 level nested
 through several types can cost several units. Past the budget the call fails

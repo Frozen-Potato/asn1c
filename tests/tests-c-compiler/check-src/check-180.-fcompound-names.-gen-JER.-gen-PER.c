@@ -93,6 +93,15 @@ vector(const asn_TYPE_descriptor_t *td, const char *jer, const char *minified,
 
 /* Does not decode, or decodes only a prefix (trailing input). */
 static void
+skips_choice(const asn_TYPE_descriptor_t *td, const char *jer) {
+	void *st = 0;
+	asn_dec_rval_t dr = asn_decode(0, ATS_JER, td, &st, jer, strlen(jer));
+	assert(dr.code == RC_OK);
+	assert(st && CHOICE_variant_get_presence(td, st) == 0);
+	ASN_STRUCT_FREE(*td, st);
+}
+
+static void
 must_fail(const asn_TYPE_descriptor_t *td, const char *jer) {
     void *st = 0;
     asn_dec_rval_t dr = asn_decode(&no_guard, ATS_JER, td, &st, jer, strlen(jer));
@@ -289,7 +298,8 @@ int main(void) {
     must_fail(&asn_DEF_Leaves, "{\"r\":1,\"u8\":\"q\",\"ia\":\"b\"}x");
     must_fail(&asn_DEF_Alt, "{}");
     must_fail(&asn_DEF_Alt, "{\"r\":1,\"s\":\"x\"}");
-    must_fail(&asn_DEF_Alt, "{\"zz\":1}");
+    /* An unknown key of an extensible CHOICE is skipped (X.680 6 b): OK, no alternative */
+    skips_choice(&asn_DEF_Alt, "{\"zz\":1}");
     must_fail(&asn_DEF_Lists, "{\"reals\":[],\"strs\":[],\"alts\":[{}]}");
     must_fail(&asn_DEF_B12, "\"ABC\"");
     must_fail(&asn_DEF_B12, "\"ABCD\"");

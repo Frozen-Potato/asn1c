@@ -1,0 +1,17 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- choice-unknown-skip
+-- Extensible CHOICEs without -fopen-type-unknown: the decoders skip an
+-- alternative a later version added (X.680 6 b); the Go type has no
+-- alternative for it.
+Plain ::= CHOICE { a INTEGER (0..255), b UTF8String, ... }
+Added ::= CHOICE { a INTEGER (0..255), ..., c BOOLEAN, d OCTET STRING }
+Nest ::= SEQUENCE {
+    p Plain,
+    q Plain OPTIONAL,
+    r SEQUENCE OF Added,
+    s CHOICE { x INTEGER (0..3), y BOOLEAN, ... }
+}
+Alias ::= Plain
+
+END

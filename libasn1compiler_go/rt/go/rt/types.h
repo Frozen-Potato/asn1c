@@ -43,6 +43,18 @@ typedef struct asn1cgo_raw_flat {
     asn1cgo_bytes_flat raw;
 } asn1cgo_raw_flat;
 
+/*
+ * The unknown alternative of an extensible CHOICE (asn1c
+ * -fopen-type-unknown): an alternative a later version of the module added,
+ * as received. codec is CHOICE_unknown_codec_e (CHOICE_unknown.h), index the
+ * extension addition number (PER only), raw the octets.
+ */
+typedef struct asn1cgo_cu_flat {
+    int64_t            codec;
+    int64_t            index;
+    asn1cgo_bytes_flat raw;
+} asn1cgo_cu_flat;
+
 /* The Flat layout needs 8-byte pointers and size_t (amd64 and arm64, on
  * Linux and on Windows); the width of long does not matter. Anything else
  * fails here, not in a layout.go constant check. */
@@ -52,5 +64,8 @@ _Static_assert(sizeof(void *) == 8, "sizeof(void *)");
 /* The Go glue writes the two members at these offsets. */
 _Static_assert(sizeof(asn1cgo_raw_flat) == 24, "sizeofRawFlat");
 _Static_assert(offsetof(asn1cgo_raw_flat, raw) == 8, "offRawFlatRaw");
+_Static_assert(sizeof(asn1cgo_cu_flat) == 32, "sizeofCuFlat");
+_Static_assert(offsetof(asn1cgo_cu_flat, index) == 8, "offCuFlatIndex");
+_Static_assert(offsetof(asn1cgo_cu_flat, raw) == 16, "offCuFlatRaw");
 
 #endif /* ASN1CGO_RT_TYPES_H */
