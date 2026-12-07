@@ -54,11 +54,11 @@ S C ::= { { INTEGER IDENTIFIED BY 1 } | { UTF8String IDENTIFIED BY 2 } }'
 inn='id C.&id({S}), val C.&Type({S}{@id})'
 
 mkdir "$tmp/file" || exit 99
-out=$(cd "$tmp/file" && "$asn1c" -S "$skel" "$srcdir_t/260-at-outermost-nested-SE.asn1" 2>&1)
+out=$(cd "$tmp/file" && "$asn1c" -S "$skel" "$srcdir_t/260-at-outermost-nested-OK.asn1" 2>&1)
 rc=$?
-[ $rc != 0 ] || { echo "FAIL: 260-at-outermost-nested-SE was accepted"; fail=1; }
+[ $rc != 0 ] || { echo "FAIL: 260-at-outermost-nested-OK was accepted"; fail=1; }
 echo "$out" | grep -q 'refers to component "id" of the outermost type Outer (X.682 10.10 a))' || {
-	echo "FAIL: 260-at-outermost-nested-SE: no refusal message"; echo "$out"; fail=1; }
+	echo "FAIL: 260-at-outermost-nested-OK: no refusal message"; echo "$out"; fail=1; }
 
 refuse choice "$hdr
 Outer ::= SEQUENCE { id C.&id({S}), c CHOICE { x SEQUENCE { $inn } } }

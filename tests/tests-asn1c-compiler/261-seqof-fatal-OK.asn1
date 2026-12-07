@@ -1,4 +1,5 @@
--- SE: the multi-reference form "{@severity,@errorId}" is refused. The refusal
+-- The fixer accepts this module; asn1c refuses it (hence -OK, not -SE).
+-- The multi-reference form "{@severity,@errorId}" is refused. The refusal
 -- is in the element of a SEQUENCE OF: it stops the compiler with the error
 -- message (exit status 70), as in a flat SEQUENCE; it used to abort on an
 -- assertion (exit status 134). See check-seqof-fatal.sh.

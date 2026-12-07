@@ -1,4 +1,5 @@
--- SE: "@id" names a component of the outermost textually enclosing
+-- The fixer accepts this module; asn1c refuses it (hence -OK, not -SE).
+-- "@id" names a component of the outermost textually enclosing
 -- SEQUENCE (X.682 10.10 a)); the compiler resolves it in the SEQUENCE that
 -- holds the open type, so a name that both have is refused.
 -- See check-at-outermost.sh.

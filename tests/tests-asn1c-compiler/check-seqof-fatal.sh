@@ -35,7 +35,7 @@ inn='severity ERROR.&severity({Errors}), errorId ERROR.&id({Errors}),'
 bad='value ERROR.&Type({Errors}{@zz})'
 multi='value ERROR.&Type({Errors}{@severity,@errorId})'
 
-run file 'complex IoS constraints' "$srcdir_t/261-seqof-fatal-SE.asn1"
+run file 'complex IoS constraints' "$srcdir_t/261-seqof-fatal-OK.asn1"
 
 n=0
 while IFS='|' read -r want elem; do
