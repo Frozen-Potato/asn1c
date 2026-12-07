@@ -15,6 +15,14 @@
 #include <math.h>
 #include <assert.h>
 
+/*
+ * Not the libc isnan(): MSYS2 CLANG64 has an inline isnan() in math.h whose
+ * unsigned arithmetic wraps by design, which trips
+ * -fsanitize=unsigned-integer-overflow in the test.
+ */
+#undef isnan
+#define isnan(x)    ((x) != (x))
+
 #include <asn_application.h>
 #include <REAL.h>
 #include <NativeReal.h>
