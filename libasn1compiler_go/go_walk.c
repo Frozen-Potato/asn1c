@@ -288,7 +288,53 @@ found:;
 struct walk_ctx {
     const char *module;     /* active module->ModuleName */
     const char *toptype;    /* Identifier of the top-level assignment */
+    asn1p_expr_t *top;      /* the top-level SEQUENCE or SET being walked */
 };
+
+/* The member the component relation constraint of the open type member names
+ * (its `@m`, or `@.m`) among the members of the struct, or NULL. */
+static asn1p_expr_t *
+open_id_member(asn1p_expr_t *seq, asn1p_expr_t *open_member) {
+    const asn1p_constraint_t *cr =
+        asn1p_get_component_relation_constraint(open_member->constraints);
+    asn1p_expr_t *m;
+    if(cr && cr->el_count >= 2 && cr->elements[1]
+       && cr->elements[1]->value
+       && cr->elements[1]->value->type == ATV_REFERENCED
+       && cr->elements[1]->value->value.reference
+       && cr->elements[1]->value->value.reference->comp_count >= 1) {
+        const char *nm =
+            cr->elements[1]->value->value.reference->components[0].name;
+        if(nm && nm[0] == '@') nm++;
+        if(nm && nm[0] == '.') nm++;
+        if(nm && !strchr(nm, '.'))
+            TQ_FOR(m, &(seq->members), next)
+                if(m->Identifier && strcmp(m->Identifier, nm) == 0
+                   && m != open_member)
+                    return m;
+    }
+    return NULL;
+}
+
+/* The same, looking in the top-level type and its extension addition groups
+ * when the struct itself has none. */
+static asn1p_expr_t *
+open_id_member_outer(asn1p_expr_t *top, asn1p_expr_t *seq,
+                     asn1p_expr_t *open_member) {
+    asn1p_expr_t *m = open_id_member(seq, open_member), *g;
+    if(m || !top) return m;
+    if(top != seq && go_is_struct_kind(top->expr_type)
+       && (m = open_id_member(top, open_member)) != NULL)
+        return m;
+    TQ_FOR(g, &(top->members), next) {
+        if(g == seq || !go_is_struct_kind(g->expr_type)
+           || (g->Identifier != NULL
+               && !(g->marker.flags & EM_EXTENSION_GROUP)))
+            continue;
+        if((m = open_id_member(g, open_member)) != NULL) return m;
+    }
+    return NULL;
+}
 
 static int walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                         asn1_namespace_t *ns, asn1p_t *asn,
@@ -329,21 +375,6 @@ walk_child(struct walk_ctx *ctx, asn1p_expr_t *child,
     asn1p_expr_t *terminal;
 
     if(go_construct_is_open_type(child)) {
-        /* The Go layer builds the value union and the id dispatch only for
-         * an open type that is a member of a top-level SEQUENCE or SET
-         * (go_is_field_shaped_spec). One inside an inline SEQUENCE or SET
-         * or an extension addition group [[ ]] has no Go structure yet:
-         * refuse it by name instead of stopping later on an internal
-         * error. */
-        if(parent_path && *parent_path) {
-            fprintf(stderr,
-                    "asn1cgo: open type inside an inline SEQUENCE, SET or "
-                    "extension addition group in module %s: type %s, "
-                    "member %s (not supported by the Go backend)\n",
-                    ctx->module ? ctx->module : "?",
-                    ctx->toptype ? ctx->toptype : "?", path);
-            return -1;
-        }
         kind = GO_CONSTR_OPEN_TYPE;
         terminal = child;
         cov_note(kind, ctx->module, ctx->toptype);
@@ -512,33 +543,27 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
             choice_alts_report_maybe(ctx->module, ctx->toptype);
         }
     }
-    /* An open type of this SEQUENCE or SET whose id, criticality or other
-     * class column is a member of an extension addition group: the Go layer
-     * looks the columns up among the members of the type itself. */
-    if(go_is_struct_kind(parent->expr_type) && !(parent_path && *parent_path)) {
-        asn1p_expr_t *open_m = NULL, *g;
+    /* An open type of this SEQUENCE, SET or extension addition group: the
+     * member its component relation constraint names must be a member of the
+     * struct itself, of the top-level type or of one of its extension
+     * addition groups (the others are not supported by the Go backend). */
+    if(go_is_struct_kind(parent->expr_type)) {
+        asn1p_expr_t *open_m = NULL;
         TQ_FOR(child, &(parent->members), next)
             if(go_construct_is_open_type(child)) { open_m = child; break; }
-        if(open_m) {
-            TQ_FOR(g, &(parent->members), next) {
-                asn1p_expr_t *m;
-                if(!(g->marker.flags & EM_EXTENSION_GROUP)
-                   && !(go_is_struct_kind(g->expr_type) && !g->Identifier))
-                    continue;
-                TQ_FOR(m, &(g->members), next) {
-                    if(!go_construct_is_classfield_fixedtype(m)) continue;
-                    fprintf(stderr,
-                            "asn1cgo: open type %s with a class field "
-                            "member %s inside an extension addition group "
-                            "in module %s: type %s (not supported by the "
-                            "Go backend)\n",
-                            open_m->Identifier ? open_m->Identifier : "?",
-                            m->Identifier ? m->Identifier : "?",
-                            ctx->module ? ctx->module : "?",
-                            ctx->toptype ? ctx->toptype : "?");
-                    return -1;
-                }
-            }
+        asn1p_expr_t *idm = open_m
+            ? open_id_member_outer(ctx->top, parent, open_m) : NULL;
+        if(open_m && !idm) {
+            fprintf(stderr,
+                    "asn1cgo: open type %s of %s: the member its component "
+                    "relation constraint names is not a member of the "
+                    "SEQUENCE or SET, one of its extension addition groups "
+                    "or the type itself (not supported by the Go backend) "
+                    "(module %s)\n",
+                    open_m->Identifier ? open_m->Identifier : "?",
+                    ctx->toptype ? ctx->toptype : "?",
+                    ctx->module ? ctx->module : "?");
+            return -1;
         }
     }
     TQ_FOR(child, &(parent->members), next) {
@@ -624,8 +649,10 @@ walk_expr(struct walk_ctx *ctx, asn1p_expr_t *expr,
     int rc = 0;
     if(go_is_struct_kind(expr->expr_type)
        || expr->expr_type == ASN_CONSTR_CHOICE
-       || go_is_list_kind(expr->expr_type))
+       || go_is_list_kind(expr->expr_type)) {
+        ctx->top = expr;
         rc = walk_members(ctx, expr, ns, asn, NULL);
+    }
 
     ctx->toptype = save_toptype;
     return rc;

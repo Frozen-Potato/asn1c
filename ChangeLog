@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: the Go backend refused (exit 70) an open type inside an
+      extension addition group [[ ]] and inside an inline SEQUENCE or SET
+      (a member of the group or struct, in a CHOICE alternative or in a
+      SEQUENCE OF element too). It now generates the value union, the
+      constructors and the id check for the struct that holds the open type
+      and its id (a group, an inline SEQUENCE or SET: a Go type
+      <Parent><Member>, the union <Parent><Member>Value), and, when the id is
+      in the root or in another group, the value union with the id as an
+      ordinary member (an id that does not select the value is refused by the
+      C encoder). An id that is OPTIONAL or an extension addition is a
+      pointer. APER, UPER, JER and XER give the C encoding byte for byte,
+      also with -fopen-type-unknown (the Unknown alternative). Still refused:
+      an id named by a dotted path, now KNOWN-ISSUES row 154 (KNOWN-ISSUES
+      row 136). Tests: Go e2e groupopen, gounknown; feature-matrix
+      ioc-group-open, ioc-inline-open.
     * Fixed: the decoders of an extensible CHOICE failed or lost an
       alternative that a later version of the module added (an extension
       addition unknown to this one): OER, JER, UPER and APER refused it (a

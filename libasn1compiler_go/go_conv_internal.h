@@ -163,6 +163,8 @@ char *go_conv_replace_all(char *s, const char *from, const char *to);
 
 /* Does spec node cid have ANY recorded IOC row? */
 int go_conv_ioc_has(const char *spec_cid);
+char *go_conv_cross_check(char *s, const char *cid, const char *label);
+char *go_conv_cross_rename(char *s, const char *spec_cid, const char *tb);
 
 /* ---- per-node emission surface (implemented in the owning TUs) ----------- */
 

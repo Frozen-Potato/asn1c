@@ -38,6 +38,106 @@ static char *column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int column_is_inline(asn1p_expr_t *field);
 static int cell_id_is_literal(asn1p_expr_t *cv);
 
+
+/* The member of a SEQUENCE or SET that refers to a fixed-type class field
+ * (the id or the criticality of an open type): its field row, Flat member and
+ * Go type, from the declared type of the class field. Returns -1 on failure. */
+int
+go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
+                          const char *parent_path, const char *stars) {
+    const int star = stars && *stars == '*';
+    if(!mem->Identifier) return 0;
+    char *path = go_make_path(parent_path, mem->Identifier);
+    go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
+              go_mk_member(mem), go_cid_to_go_name(GO_MKID(mem)));
+    /* Flat: the envelope member's ref row (the class-field-declared
+     * type's own cid; integer/enum leaves resolve via the declared
+     * type's leaf Flat). */
+    {
+        char *env_cid = NULL;
+        if(go_construct_is_classfield_ref(mem)) {
+            asn1p_expr_t *decl = classfield_declared_type(ctx, mem);
+            if(decl && !decl->Identifier) {
+                /* an inline class-field type (`&id INTEGER (0..255)`):
+                 * no named type behind it; the C member is the bare
+                 * leaf (long id), so the Flat row is the leaf prim. */
+                ctx->wide_nr = 1; ctx->wide_hit = 0;
+                int lk = go_classify_leaf(ctx, decl, parent_path);
+                int mwide = ctx->wide_hit;
+                ctx->wide_nr = 0; ctx->wide_hit = 0;
+                if(ctx->bag->failed) return -1;
+                const char *fprim = go_leaf_flat_prim(lk);
+                if(fprim) {
+                    char *tok = go_mk_member(mem);
+                    go_flat_member_prim(fprim, tok, star);
+                    /* a wide inline INTEGER is an INTEGER_t in the tree */
+                    if(mwide) go_flat_last_member_wide();
+                    go_flat_last_member_gleaf(lk);
+                    go_flat_label_last_member(mem->Identifier);
+                    free(tok);
+                }
+            } else if(decl) env_cid = go_own(GO_MKID(decl));
+        }
+        if(env_cid) {
+            char *tok = go_mk_member(mem);
+            go_flat_member_ref(env_cid, tok, star);
+            go_flat_label_last_member(mem->Identifier);
+            free(env_cid); free(tok);
+        }
+    }
+    /* struct-body stage: envelope member field types — a reference to the class-field
+     * declared type (&id -> ProtocolIE-ID, &procedureCode ->
+     * ProcedureCode, &criticality -> Criticality): the resolved named
+     * type's own name, cross-module qualified. Resolution mirrors asn1c_C.c:
+     * 2653-2655/2710-2720 — an &field reference resolves to the class's
+     * declared field type (find_column_index + the field's Type). */
+    {
+        char *ft = NULL;
+        if(go_construct_is_classfield_ref(mem)) {
+            asn1p_expr_t *decl = classfield_declared_type(ctx, mem);
+            if(decl && !decl->Identifier) {
+                int lk = go_classify_leaf(ctx, decl, parent_path);
+                const char *under = go_types_leaf_underlying(lk);
+                if(under) ft = go_own(under);
+            } else if(decl) {
+                char *tgo = go_type_go(decl);
+                ft = go_str_append(strdup(""), tgo);
+                free(tgo);
+            }
+        }
+        if(!ft) {
+            /* A non-class-field envelope member (a plain typed member of a
+             * directly-defined specialization): the reference target's
+             * named type, or the mapping-table leaf. */
+            asn1p_expr_t *t = mem;
+            if(mem->expr_type == A1TC_REFERENCE
+               || mem->meta_type == AMT_TYPEREF) {
+                asn1p_expr_t *r = asn1f_find_terminal_type_ex(
+                    ctx->asn, ctx->ns, mem);
+                if(r) t = r;
+            }
+            if(go_is_struct_kind(t->expr_type)
+               || t->expr_type == ASN_CONSTR_CHOICE
+               || go_is_list_kind(t->expr_type)
+               || t->expr_type == ASN_BASIC_ENUMERATED) {
+                char *tgo = go_type_go(t);
+                ft = go_str_append(strdup(""), tgo);
+                free(tgo);
+            } else {
+                int lk = go_classify_leaf(ctx, t, parent_path);
+                const char *under = go_types_leaf_underlying(lk);
+                if(under) ft = go_own(under);
+            }
+        }
+        if(ft) {
+            if(star) ft = go_str_append(go_str_append(strdup(""), stars), ft);
+            go_row_set_field_type(ctx->bag, ft);
+            free(ft);
+        }
+    }
+    return 0;
+}
+
 /* Forward decls: emit_spec_value_alts + emit_value_pr_nothing are defined
  * after go_emit_spec; both are called from it. */
 static void emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
@@ -55,6 +155,7 @@ static void emit_value_pr_nothing(struct walk_ctx *ctx, const char *x_go,
  * named value, `__<member>` otherwise (the union is `struct <X>__<m>`, its
  * discriminant `<X>__<m>_PR`). Set by go_emit_spec. */
 static char g_vseg[256] = "__value";
+
 
 static char *
 go_str_append_vseg(char *s, const char *suffix) {
@@ -189,9 +290,30 @@ emit_spec_value_member(struct walk_ctx *ctx, const char *x_go,
  * Fail loud if the specialization has NO open-type &Value member (the one shape
  * invariant rests on): a field-shaped spec without it is an unforeseen
  * structure (file a Q; do not silently mis-emit). */
+static void
+emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
+               const char *parent_path, asn1p_expr_t *seq_terminal,
+               int nested);
+
 void
 go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
           const char *parent_path, asn1p_expr_t *seq_terminal) {
+    emit_spec_impl(ctx, x_go, x_cid, parent_path, seq_terminal, 0);
+}
+
+/* An inline SEQUENCE, SET or extension addition group with an open type
+ * member: the same names as a field-shaped assignment, for a struct whose
+ * row, Go struct scope and Flat node the caller opened already. */
+void
+go_emit_spec_nested(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
+                    const char *parent_path, asn1p_expr_t *seq_terminal) {
+    emit_spec_impl(ctx, x_go, x_cid, parent_path, seq_terminal, 1);
+}
+
+static void
+emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
+               const char *parent_path, asn1p_expr_t *seq_terminal,
+               int nested) {
     /* a field-shaped specialization's names belong in X's module — the
      * module that DEFINES the bound object set — NOT ctx->module (the template's
      * module: asn1c attaches every clone's module back-pointer to the parameter-
@@ -211,7 +333,8 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         ioc = asn1c_get_ioc_table(&a);
     }
     const char *save_module = ctx->module;
-    if(ioc.objset && ioc.objset->module && ioc.objset->module->ModuleName)
+    if(!nested && ioc.objset && ioc.objset->module
+       && ioc.objset->module->ModuleName)
         ctx->module = ioc.objset->module->ModuleName;
 
     char *path_key = strdup(parent_path);
@@ -220,6 +343,7 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
      * (asn1c's `typedef struct <X_cid> {...} <X_cid>_t;` — the verbatim tag,
      * underscore-preserving, e.g. Action_ToBeSetup_ItemIEs, NOT the
      * _-collapsed Go name ActionToBeSetupItemIEs). */
+    if(!nested) {
     go_emit_name(ctx->bag, ctx->module, path_key, GK_SPEC_KEY,
               go_own(x_cid), strdup(x_go));
     /* struct-body stage: the specialization's Go struct (envelope + the Value union
@@ -237,6 +361,7 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
      * struct. */
     go_reset_field_scope(ctx->bag);
     go_struct_scope_open(ctx->bag, x_go);
+    }
 
     /* Envelope field rows: walk the specialization SEQUENCE's members and emit a
      * `field` for each PLAIN envelope member (id/procedureCode/criticality) AND
@@ -299,95 +424,9 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
             }
             continue;
         }
-        /* Skip a bare reference/member with no Identifier (defensive; the
-         * envelope members all carry one). */
-        if(!mem->Identifier) continue;
-        char *path = go_make_path(parent_path, mem->Identifier);
-        go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
-                  go_mk_member(mem), go_cid_to_go_name(GO_MKID(mem)));
-        /* Flat: the envelope member's ref row (the class-field-declared
-         * type's own cid; integer/enum leaves resolve via the declared
-         * type's leaf Flat). */
-        {
-            char *env_cid = NULL;
-            if(go_construct_is_classfield_ref(mem)) {
-                asn1p_expr_t *decl = classfield_declared_type(ctx, mem);
-                if(decl && !decl->Identifier) {
-                    /* an inline class-field type (`&id INTEGER (0..255)`):
-                     * no named type behind it; the C member is the bare
-                     * leaf (long id), so the Flat row is the leaf prim. */
-                    ctx->wide_nr = 1; ctx->wide_hit = 0;
-                    int lk = go_classify_leaf(ctx, decl, parent_path);
-                    int mwide = ctx->wide_hit;
-                    ctx->wide_nr = 0; ctx->wide_hit = 0;
-                    if(ctx->bag->failed) { ctx->module = save_module; return; }
-                    const char *fprim = go_leaf_flat_prim(lk);
-                    if(fprim) {
-                        char *tok = go_mk_member(mem);
-                        go_flat_member_prim(fprim, tok, 0);
-                        /* a wide inline INTEGER is an INTEGER_t in the tree */
-                        if(mwide) go_flat_last_member_wide();
-                        go_flat_last_member_gleaf(lk);
-                        go_flat_label_last_member(mem->Identifier);
-                        free(tok);
-                    }
-                } else if(decl) env_cid = go_own(GO_MKID(decl));
-            }
-            if(env_cid) {
-                char *tok = go_mk_member(mem);
-                go_flat_member_ref(env_cid, tok, 0);
-                go_flat_label_last_member(mem->Identifier);
-                free(env_cid); free(tok);
-            }
-        }
-        /* struct-body stage: envelope member field types — a reference to the class-field
-         * declared type (&id -> ProtocolIE-ID, &procedureCode ->
-         * ProcedureCode, &criticality -> Criticality): the resolved named
-         * type's own name, cross-module qualified. Resolution mirrors asn1c_C.c:
-         * 2653-2655/2710-2720 — an &field reference resolves to the class's
-         * declared field type (find_column_index + the field's Type). */
-        {
-            char *ft = NULL;
-            if(go_construct_is_classfield_ref(mem)) {
-                asn1p_expr_t *decl = classfield_declared_type(ctx, mem);
-                if(decl && !decl->Identifier) {
-                    int lk = go_classify_leaf(ctx, decl, parent_path);
-                    const char *under = go_types_leaf_underlying(lk);
-                    if(under) ft = go_own(under);
-                } else if(decl) {
-                    char *tgo = go_type_go(decl);
-                    ft = go_str_append(strdup(""), tgo);
-                    free(tgo);
-                }
-            }
-            if(!ft) {
-                /* A non-class-field envelope member (a plain typed member of a
-                 * directly-defined specialization): the reference target's
-                 * named type, or the mapping-table leaf. */
-                asn1p_expr_t *t = mem;
-                if(mem->expr_type == A1TC_REFERENCE
-                   || mem->meta_type == AMT_TYPEREF) {
-                    asn1p_expr_t *r = asn1f_find_terminal_type_ex(
-                        ctx->asn, ctx->ns, mem);
-                    if(r) t = r;
-                }
-                if(go_is_struct_kind(t->expr_type)
-                   || t->expr_type == ASN_CONSTR_CHOICE
-                   || go_is_list_kind(t->expr_type)
-                   || t->expr_type == ASN_BASIC_ENUMERATED) {
-                    char *tgo = go_type_go(t);
-                    ft = go_str_append(strdup(""), tgo);
-                    free(tgo);
-                } else {
-                    int lk = go_classify_leaf(ctx, t, parent_path);
-                    const char *under = go_types_leaf_underlying(lk);
-                    if(under) ft = go_own(under);
-                }
-            }
-            if(ft) {
-                go_row_set_field_type(ctx->bag, ft);
-                free(ft);
-            }
+        if(go_emit_classfield_member(ctx, mem, parent_path, "") < 0) {
+            ctx->module = save_module;
+            return;
         }
     }
 
@@ -593,11 +632,21 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
     char *id_tok = NULL, *crit_tok = NULL, *val_tok = NULL;
     char *id_gonm = NULL, *crit_gonm = NULL;
     int env_refused = 0;
+    int cross = 0;   /* the id is a member of another struct */
     if(!no_rows && valmember) {
         spec_envelope_members(seq_terminal, valmember, &id_mem, &crit_mem,
                               &crit_many);
         const char *what = NULL;
-        if(!id_mem || !go_construct_is_classfield_ref(id_mem))
+        if(!id_mem) {
+            /* an inline SEQUENCE, SET or group whose open type names an
+             * id of another struct: no id dispatch in this struct (the id
+             * is an ordinary member of the other one) */
+            cross = 1;
+            val_tok = go_mk_member(valmember);
+            /* the generic conversion of the struct names the value union
+             * node <cid>__value: its C name is <cid>__<member> */
+            go_conv_record_cross(x_cid, val_tok);
+        } else if(!id_mem || !go_construct_is_classfield_ref(id_mem))
             what = "the member named by the component relation constraint "
                    "is not a member of the SEQUENCE or SET that refers to "
                    "a class field";
@@ -611,7 +660,9 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                 && (crit_mem->marker.flags & EM_OMITABLE) == EM_OMITABLE)
             what = "the criticality member is an extension addition or "
                    "OPTIONAL (not supported by the Go backend)";
-        if(what) {
+        if(cross) {
+            /* nothing more to read off the members */
+        } else if(what) {
             fprintf(stderr,
                     "asn1cgo: open type %s of %s: %s (module %s)\n",
                     valmember->Identifier ? valmember->Identifier : "?",
@@ -732,7 +783,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                 asn1p_value_t *v = cv && cv->value
                                   && cv->value->type != ATV_REFERENCED
                                        ? cv->value : NULL;
-                if(strcmp(fid, id_field) == 0) {
+                if(!cross && strcmp(fid, id_field) == 0) {
                     asn1p_expr_t *idt_ = cv && v
                         ? asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, cv)
                         : NULL;
@@ -788,7 +839,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                 }
                 if(vt_->Identifier) amsg = GO_MKID(vt_);
             }
-            int is_env = (strcmp(id_field, "&procedureCode") == 0);
+            int is_env = (id_field && strcmp(id_field, "&procedureCode") == 0);
             /* the unrecognized-shape guard: a column the dispatcher did not
              * name, or an id that never resolved (a dispatch column spelled
              * differently leaves row_id at its -1 sentinel even when each
@@ -813,7 +864,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                         x_go, ctx->module ? ctx->module : "?");
                 ctx->bag->failed = 1;
             }
-            if(unknown_col || !row_id_set) {
+            if(!cross && (unknown_col || !row_id_set)) {
                 fprintf(stderr,
                         "asn1cgo: IOC dispatch row of %s (module %s) has an "
                         "unrecognized object-class shape%s — refusing to "
@@ -823,7 +874,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                     : " (no recognizable id column)");
                 ctx->bag->failed = 1;
             }
-            { char *alt_tok = go_mk_suffix(cell->value);
+            if(!cross) { char *alt_tok = go_mk_suffix(cell->value);
               go_conv_record_ioc_row(x_cid, row_id_member, row_id, row_crit,
                                      present_val, alt_tok, amsg, is_env,
                                      id_gov ? id_gov : "", crit_gov,
@@ -1359,4 +1410,69 @@ cell_id_is_literal(asn1p_expr_t *cv) {
     for(; *p; p++)
         if(*p < '0' || *p > '9') return 0;
     return 1;
+}
+
+/* An open type of the top-level SEQUENCE or SET (or of one of its extension
+ * addition groups) whose id is a member of another one of these structs: the
+ * encoding cannot be decoded when the open type is present and its id is
+ * not (the id of the group that is absent), so the converter of the top-level
+ * type refuses that value. Records, per such open type, where the open type
+ * and its id are, for go_conv_cross_check(). */
+void
+go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
+                       const char *top_cid) {
+    (void)ctx;
+    asn1p_expr_t *s, *t;
+    TQ_FOR(s, &(top->members), next) {
+        asn1p_expr_t *sv = go_is_struct_kind(s->expr_type) && !s->Identifier
+                           ? s : NULL;
+        if(go_is_struct_kind(s->expr_type)
+           && (s->marker.flags & EM_EXTENSION_GROUP))
+            sv = s;
+        /* the struct to look at: the top-level type itself (NULL group)
+         * is handled after the loop */
+        if(!sv) continue;
+        asn1p_expr_t *o = go_is_field_shaped_spec(sv);
+        if(!o) continue;
+        asn1p_expr_t *idm = NULL, *crm, *igrp = NULL;
+        int many;
+        spec_envelope_members(top, o, &idm, &crm, &many);
+        if(!idm)
+            TQ_FOR(t, &(top->members), next) {
+                if(t == sv || !go_is_struct_kind(t->expr_type)
+                   || (t->Identifier && !(t->marker.flags & EM_EXTENSION_GROUP)))
+                    continue;
+                spec_envelope_members(t, o, &idm, &crm, &many);
+                if(idm) { igrp = t; break; }
+            }
+        if(!idm) continue;   /* the id is in the group itself */
+        char *vg = go_mk_member(sv), *vm = go_mk_member(o);
+        char *ig = igrp ? go_mk_member(igrp) : NULL, *im = go_mk_member(idm);
+        go_conv_record_cross_check(top_cid, vg, vm,
+            (o->marker.flags & EM_OMITABLE) == EM_OMITABLE,
+            ig, im, (idm->marker.flags & EM_OMITABLE) == EM_OMITABLE);
+        free(vg); free(vm); free(ig); free(im);
+    }
+    {
+        asn1p_expr_t *o = go_is_field_shaped_spec(top);
+        if(!o) return;
+        asn1p_expr_t *idm = NULL, *crm, *igrp = NULL;
+        int many;
+        spec_envelope_members(top, o, &idm, &crm, &many);
+        if(idm) return;
+        TQ_FOR(t, &(top->members), next) {
+            if(!go_is_struct_kind(t->expr_type)
+               || (t->Identifier && !(t->marker.flags & EM_EXTENSION_GROUP)))
+                continue;
+            spec_envelope_members(t, o, &idm, &crm, &many);
+            if(idm) { igrp = t; break; }
+        }
+        if(!idm) return;
+        char *vm = go_mk_member(o);
+        char *ig = go_mk_member(igrp), *im = go_mk_member(idm);
+        go_conv_record_cross_check(top_cid, NULL, vm,
+            (o->marker.flags & EM_OMITABLE) == EM_OMITABLE,
+            ig, im, (idm->marker.flags & EM_OMITABLE) == EM_OMITABLE);
+        free(vm); free(ig); free(im);
+    }
 }

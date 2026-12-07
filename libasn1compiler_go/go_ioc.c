@@ -297,6 +297,107 @@ go_conv_ioc_rename(char *s, const char *spec_cid) {
     return s;
 }
 
+/* A struct whose open type has its id in another struct: the generic
+ * conversion of the struct reads the C names of the value union off the Flat
+ * node <cid>__value; the C names carry the open type member's own name. */
+typedef struct { char *spec_cid, *member; } conv_cross;
+static conv_cross *g_conv_cross = NULL;
+static int g_conv_n_cross = 0, g_conv_cap_cross = 0;
+
+void
+go_conv_record_cross(const char *spec_cid, const char *value_member) {
+    if(g_conv_n_cross + 1 > g_conv_cap_cross) {
+        int nc = g_conv_cap_cross ? g_conv_cap_cross * 2 : 8;
+        conv_cross *nr = realloc(g_conv_cross, (size_t)nc * sizeof(conv_cross));
+        if(!nr) { conv_failed_set(); return; }
+        g_conv_cross = nr;
+        g_conv_cap_cross = nc;
+    }
+    g_conv_cross[g_conv_n_cross].spec_cid = cid_dup(spec_cid);
+    g_conv_cross[g_conv_n_cross].member = go_cstrdup(value_member);
+    g_conv_n_cross++;
+}
+
+/* The converter body s of the struct node spec_cid (tree base tb): the C
+ * names of its value union carry the open type member's name. */
+char *
+go_conv_cross_rename(char *s, const char *spec_cid, const char *tb) {
+    for(int i = 0; i < g_conv_n_cross; i++) {
+        if(!go_conv_cid_eq(g_conv_cross[i].spec_cid, spec_cid)) continue;
+        char *from = go_cfmt("%s__value", tb);
+        char *to = go_cfmt("%s__%s", tb, g_conv_cross[i].member);
+        s = go_conv_replace_all(s, from, to);
+        free(from); free(to);
+        break;
+    }
+    return s;
+}
+
+typedef struct {
+    char *top, *vgrp, *vmem, *igrp, *imem;
+    int vopt, iopt;
+} conv_xcheck;
+static conv_xcheck *g_conv_xchk = NULL;
+static int g_conv_n_xchk = 0, g_conv_cap_xchk = 0;
+
+void
+go_conv_record_cross_check(const char *top_cid, const char *vgrp,
+                           const char *vmem, int vopt, const char *igrp,
+                           const char *imem, int iopt) {
+    if(g_conv_n_xchk + 1 > g_conv_cap_xchk) {
+        int nc = g_conv_cap_xchk ? g_conv_cap_xchk * 2 : 8;
+        conv_xcheck *nr = realloc(g_conv_xchk, (size_t)nc * sizeof(conv_xcheck));
+        if(!nr) { conv_failed_set(); return; }
+        g_conv_xchk = nr;
+        g_conv_cap_xchk = nc;
+    }
+    conv_xcheck *x = &g_conv_xchk[g_conv_n_xchk++];
+    x->top = cid_dup(top_cid);
+    x->vgrp = vgrp ? go_cstrdup(vgrp) : NULL;
+    x->vmem = go_cstrdup(vmem);
+    x->vopt = vopt;
+    x->igrp = igrp ? go_cstrdup(igrp) : NULL;
+    x->imem = go_cstrdup(imem);
+    x->iopt = iopt;
+}
+
+/* Appended to the to_tree body of top-level struct node cid: a value whose
+ * open type is present and whose id is not (the group of the id absent, the
+ * id OPTIONAL and absent) is refused. */
+char *
+go_conv_cross_check(char *s, const char *cid, const char *label) {
+    for(int i = 0; i < g_conv_n_xchk; i++) {
+        conv_xcheck *x = &g_conv_xchk[i];
+        if(!go_conv_cid_eq(x->top, cid)) continue;
+        /* open type present: its group exists, the OPTIONAL slot is set */
+        char *vc;
+        if(x->vgrp && x->vopt)
+            vc = go_cfmt("in->%s && in->%s->%s", x->vgrp, x->vgrp, x->vmem);
+        else if(x->vgrp)
+            vc = go_cfmt("in->%s", x->vgrp);
+        else if(x->vopt)
+            vc = go_cfmt("in->%s", x->vmem);
+        else
+            vc = go_cfmt("1");
+        char *ic;
+        if(x->igrp && x->iopt)
+            ic = go_cfmt("in->%s && in->%s->%s", x->igrp, x->igrp, x->imem);
+        else if(x->igrp)
+            ic = go_cfmt("in->%s", x->igrp);
+        else if(x->iopt)
+            ic = go_cfmt("in->%s", x->imem);
+        else
+            ic = go_cfmt("1");
+        char *c = go_cfmt("    if ((%s) && !(%s))\n"
+                          "        return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", "
+                          "\"the open type is present and its id is not\");\n",
+                          vc, ic, label, x->vmem);
+        s = go_ca(s, c);
+        free(c); free(vc); free(ic);
+    }
+    return s;
+}
+
 /* ---- recording (called by go_names.c through go_conv.h) ------------------- */
 
 void

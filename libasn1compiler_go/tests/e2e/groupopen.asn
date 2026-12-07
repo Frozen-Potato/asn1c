@@ -1,0 +1,171 @@
+GroupOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type inside an extension addition group [[ ]] and inside an inline
+-- SEQUENCE or SET (X.682 10.10: the "@" notation names a component of the
+-- enclosing SEQUENCE or SET type; a [[ ]] group is not a type of its own).
+-- The id of the open type is in the same struct, in the root, or in another
+-- group. Generated in the same run as the other e2e specs
+-- (tests/run-e2e.sh); see groupopen_test.go.
+
+    GPrio ::= ENUMERATED { reject, ignore, notify }
+    GCLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &prio GPrio,
+        &Type
+    } WITH SYNTAX { CODE &code PRIO &prio TYPE &Type }
+    GObjs GCLS ::= {
+        { CODE 1 PRIO reject TYPE BOOLEAN } |
+        { CODE 2 PRIO ignore TYPE INTEGER (0..255) } |
+        { CODE 3 PRIO notify TYPE UTF8String (SIZE(0..8)) }
+    }
+
+    -- the id, the criticality and the open type in one group
+    GSame ::= SEQUENCE {
+        a       BOOLEAN,
+        ...,
+        [[ gid    GCLS.&code ({GObjs}),
+           gprio  GCLS.&prio ({GObjs}{@gid}),
+           gval   GCLS.&Type ({GObjs}{@gid}) ]],
+        z       BOOLEAN OPTIONAL
+    }
+    -- the same, with the "@." form
+    GDot ::= SEQUENCE {
+        a       BOOLEAN,
+        ...,
+        [[ did    GCLS.&code ({GObjs}),
+           dval   GCLS.&Type ({GObjs}{@.did}) ]]
+    }
+    -- the id in the root, the open type in the group
+    GRoot ::= SEQUENCE {
+        rid     GCLS.&code ({GObjs}),
+        ...,
+        [[ rval   GCLS.&Type ({GObjs}{@rid}),
+           rx     BOOLEAN ]]
+    }
+    -- the open type in the root, the id in the group
+    GBack ::= SEQUENCE {
+        bval    GCLS.&Type ({GObjs}{@bid}),
+        ...,
+        [[ bid    GCLS.&code ({GObjs}),
+           bx     BOOLEAN ]]
+    }
+    -- the id in one group, the open type in the next, and the other way round
+    GTwo ::= SEQUENCE {
+        a       BOOLEAN,
+        ...,
+        [[ tid    GCLS.&code ({GObjs}) ]],
+        [[ tval   GCLS.&Type ({GObjs}{@tid}) ]]
+    }
+    GRev ::= SEQUENCE {
+        a       BOOLEAN,
+        ...,
+        [[ vval   GCLS.&Type ({GObjs}{@vid}) ]],
+        [[ vid    GCLS.&code ({GObjs}) ]]
+    }
+
+    -- the id is an OPTIONAL extension addition after the group of the open type
+    GLater ::= SEQUENCE {
+        a       BOOLEAN,
+        ...,
+        [[ lval   GCLS.&Type ({GObjs}{@lid}),
+           lx     BOOLEAN ]],
+        lid     GCLS.&code ({GObjs}) OPTIONAL
+    }
+
+    SSame ::= SET {
+        a       BOOLEAN,
+        ...,
+        [[ gid    GCLS.&code ({GObjs}),
+           gprio  GCLS.&prio ({GObjs}{@gid}),
+           gval   GCLS.&Type ({GObjs}{@gid}) ]],
+        z       BOOLEAN OPTIONAL
+    }
+    SRoot ::= SET {
+        rid     GCLS.&code ({GObjs}),
+        ...,
+        [[ rval   GCLS.&Type ({GObjs}{@rid}),
+           rx     BOOLEAN ]]
+    }
+    SBack ::= SET {
+        bval    GCLS.&Type ({GObjs}{@bid}),
+        ...,
+        [[ bid    GCLS.&code ({GObjs}),
+           bx     BOOLEAN ]]
+    }
+    STwo ::= SET {
+        a       BOOLEAN,
+        ...,
+        [[ tid    GCLS.&code ({GObjs}) ]],
+        [[ tval   GCLS.&Type ({GObjs}{@tid}) ]]
+    }
+    SRev ::= SET {
+        a       BOOLEAN,
+        ...,
+        [[ vval   GCLS.&Type ({GObjs}{@vid}) ]],
+        [[ vid    GCLS.&code ({GObjs}) ]]
+    }
+
+    SLater ::= SET {
+        a       BOOLEAN,
+        ...,
+        [[ lval   GCLS.&Type ({GObjs}{@lid}),
+           lx     BOOLEAN ]],
+        lid     GCLS.&code ({GObjs}) OPTIONAL
+    }
+
+    -- inline SEQUENCE and SET
+    ISeq ::= SEQUENCE {
+        a       BOOLEAN,
+        inner   SEQUENCE {
+            iid     GCLS.&code ({GObjs}),
+            iprio   GCLS.&prio ({GObjs}{@iid}),
+            ival    GCLS.&Type ({GObjs}{@iid})
+        },
+        z       BOOLEAN OPTIONAL
+    }
+    ISet ::= SET {
+        a       BOOLEAN,
+        inner   SET {
+            iid     GCLS.&code ({GObjs}),
+            ival    GCLS.&Type ({GObjs}{@iid})
+        }
+    }
+    -- the inline SEQUENCE is OPTIONAL
+    IOpt ::= SEQUENCE {
+        a       BOOLEAN,
+        inner   SEQUENCE {
+            iid     GCLS.&code ({GObjs}),
+            ival    GCLS.&Type ({GObjs}{@iid})
+        } OPTIONAL
+    }
+    -- the open type is OPTIONAL
+    IVal ::= SEQUENCE {
+        inner   SEQUENCE {
+            iid     GCLS.&code ({GObjs}),
+            ival    GCLS.&Type ({GObjs}{@iid}) OPTIONAL
+        }
+    }
+    -- two levels
+    IDeep ::= SEQUENCE {
+        inner   SEQUENCE {
+            b       BOOLEAN,
+            deep    SEQUENCE {
+                did     GCLS.&code ({GObjs}),
+                dval    GCLS.&Type ({GObjs}{@did})
+            }
+        }
+    }
+    -- the open type in an alternative of a CHOICE and in a SEQUENCE OF
+    IChoice ::= CHOICE {
+        x       BOOLEAN,
+        y       SEQUENCE {
+            cid     GCLS.&code ({GObjs}),
+            cval    GCLS.&Type ({GObjs}{@cid})
+        }
+    }
+    IList ::= SEQUENCE OF SEQUENCE {
+        lid     GCLS.&code ({GObjs}),
+        lval    GCLS.&Type ({GObjs}{@lid})
+    }
+END

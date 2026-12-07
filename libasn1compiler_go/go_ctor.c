@@ -319,8 +319,12 @@ go_ctor_emit(const char *go_outdir) {
         const char *sk_module = NULL, *x_go = NULL;
         int sk_ctor = 0;
         for(int j = 0; j < go_names_rows_n(); j++) {
+            /* (an inline SEQUENCE, SET or group with an open type member
+             * is an inline row) */
             if(strcmp(go_names_row_kind(j) ? go_names_row_kind(j) : "",
-                      "spec-key") != 0)
+                      "spec-key") != 0
+               && strcmp(go_names_row_kind(j) ? go_names_row_kind(j) : "",
+                         "inline") != 0)
                 continue;
             const char *raw = go_names_row_rawcid(j);
             if(!raw || strcmp(unprefixed(raw), row->spec_cid) != 0) continue;

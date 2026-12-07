@@ -1254,6 +1254,9 @@ node_to_body(void *t) {
         free(b);
     } else {
         char *b = struct_members_to(t, "in->", "out->");
+        { char *tb_ = go_conv_tree_base(t);
+          b = go_conv_cross_rename(b, go_flat_ir_cid(t), tb_); free(tb_); }
+        b = go_conv_cross_check(b, go_flat_ir_cid(t), label);
         s = go_ca(s, b);
         free(b);
     }

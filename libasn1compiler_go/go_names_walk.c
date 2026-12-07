@@ -23,6 +23,22 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
      * child here too so a future direct caller can't leak a blank-goName row. */
     if(child->expr_type == A1TC_EXTENSIBLE) return 0;
     const char *cid = child->Identifier ? child->Identifier : "?";
+    /* A member that refers to a fixed-type class field outside the struct of
+     * its open type (the id of an open type of another struct): the member
+     * is typed by the declared type of the class field. */
+    if(go_construct_is_classfield_fixedtype(child)) {
+        char *pp = strdup(parent_path);
+        size_t pl = strlen(pp), cl = strlen(cid);
+        if(pl > cl && pp[pl - cl - 1] == '.'
+           && strcmp(pp + pl - cl, cid) == 0)
+            pp[pl - cl - 1] = 0;
+        ctx->last_opt_extra = 0;
+        const char *stars = go_member_stars(ctx, child, pp);
+        if(ctx->bag->failed) { free(pp); return -1; }
+        int rc = go_emit_classfield_member(ctx, child, pp, stars);
+        free(pp);
+        return rc;
+    }
     /* Pointer-star FIRST: go_member_stars also rejects DEFAULT — before
      * any row is emitted, so a failed run writes nothing for the member. */
     ctx->last_opt_extra = 0;
@@ -147,8 +163,12 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
              * {items,count} behind the member star) — no pre-mint attach here
              * (a second attach duplicated the member token). */
             flat_nest_ix = -3;
-        } else if(stars && *stars == '*') {
-            /* OPTIONAL inline SEQUENCE / CHOICE: the tree slot is a pointer
+        } else if((stars && *stars == '*')
+                  || (go_is_struct_kind(child->expr_type)
+                      && go_is_field_shaped_spec(child))) {
+            /* (an inline SEQUENCE or SET with an open type member is a node
+             * of its own by value too: its converter holds the dispatch)
+             * OPTIONAL inline SEQUENCE / CHOICE: the tree slot is a pointer
              * to `struct <cid>` (a tag only, no typedef), the same shape as
              * a CHOICE alt. A pointer slot to an anonymous nested struct has
              * no layout of its own to address, so — exactly as for an alt —
@@ -158,7 +178,7 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
             flat_nest_ix = -4;
             {
                 char *m = go_mk_member(child);
-                go_flat_member_ref(inline_cid, m, 1);
+                go_flat_member_ref(inline_cid, m, stars && *stars == '*');
                 go_flat_label_last_member(child->Identifier);
                 free(m);
             }
@@ -639,6 +659,15 @@ go_walk_names_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                    const char *parent_path) {
     /* the caller opened this struct's (empty) field scope */
     asn1p_expr_t *child;
+    /* an inline SEQUENCE, SET or extension addition group with an open type
+     * member (ctx->parent_go / parent_cid name it): the names of a
+     * field-shaped specialization */
+    if(go_is_struct_kind(parent->expr_type) && ctx->parent_go
+       && ctx->parent_cid && go_is_field_shaped_spec(parent)) {
+        go_emit_spec_nested(ctx, ctx->parent_go, ctx->parent_cid,
+                            parent_path, parent);
+        return ctx->bag->failed ? -1 : 0;
+    }
     TQ_FOR(child, &(parent->members), next) {
         /* Extension marker "..." (A1TC_EXTENSIBLE, Identifier "...") carries no
          * Go name — GO_MKID collapses it to "_" and go_cid_to_go_name to "" — and it is not a
@@ -825,6 +854,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
             return 0;
         }
         go_emit_spec(ctx, type_go, type_cid, ident, terminal);
+        go_record_cross_checks(ctx, terminal, type_cid);
         /* Conv (the entry-point rule, as below): a hand-written field-shaped
          * SEQUENCE (not a parameterized clone) is a PDU root like any other
          * SEQUENCE; asn1c lists it in pdu_collection.c too. */
@@ -941,6 +971,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
         go_row_set_is_struct(ctx->bag);
         go_struct_scope_open(ctx->bag, type_go);
         rc = go_walk_names_members(ctx, expr, ident);
+        go_record_cross_checks(ctx, terminal, type_cid);
         go_struct_scope_reset(ctx->bag);
         ctx->parent_go = save_go;
         ctx->parent_cid = save_cid;

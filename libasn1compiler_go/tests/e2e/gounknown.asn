@@ -1,0 +1,50 @@
+-- asn1c -fopen-type-unknown with an open type inside an extension addition
+-- group and inside an inline SEQUENCE: the values of ids that the extensible
+-- object set does not know (sent by a peer with a newer version of this
+-- module, gounknown-peer.asn) are kept as received (the Unknown alternative,
+-- rt.OpenTypeRaw) and encoded again unchanged. Tested by gounknown_test.go.
+GOUnknown DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+UPrio ::= ENUMERATED { reject, ignore, notify }
+UCLS ::= CLASS {
+    &code INTEGER (0..65535) UNIQUE,
+    &prio UPrio,
+    &Type
+} WITH SYNTAX { CODE &code PRIO &prio TYPE &Type }
+
+UObjs UCLS ::= {
+    { CODE 1 PRIO reject TYPE INTEGER (0..255) } |
+    { CODE 2 PRIO ignore TYPE UTF8String (SIZE(0..8)) },
+    ...
+}
+
+-- the id, the criticality and the open type in one group
+UGSame ::= SEQUENCE {
+    a BOOLEAN,
+    ...,
+    [[ gid UCLS.&code ({UObjs}),
+       gprio UCLS.&prio ({UObjs}{@gid}),
+       gval UCLS.&Type ({UObjs}{@gid}) ]]
+}
+-- the id in the root, the open type in the group
+UGRoot ::= SEQUENCE {
+    rid UCLS.&code ({UObjs}),
+    ...,
+    [[ rval UCLS.&Type ({UObjs}{@rid}) ]]
+}
+-- the open type in the root, the id in the group
+UGBack ::= SEQUENCE {
+    bval UCLS.&Type ({UObjs}{@bid}),
+    ...,
+    [[ bid UCLS.&code ({UObjs}) ]]
+}
+-- an inline SEQUENCE
+UISeq ::= SEQUENCE {
+    a BOOLEAN,
+    inner SEQUENCE {
+        iid UCLS.&code ({UObjs}),
+        iprio UCLS.&prio ({UObjs}{@iid}),
+        ival UCLS.&Type ({UObjs}{@iid})
+    }
+}
+END

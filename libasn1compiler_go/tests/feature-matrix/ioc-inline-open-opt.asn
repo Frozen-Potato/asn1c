@@ -1,0 +1,7 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Crit ::= ENUMERATED { reject, ignore, notify }
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &criticality Crit, &Value } WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
+S C ::= { { ID 1 CRITICALITY reject VALUE BOOLEAN } | { ID 2 CRITICALITY ignore VALUE INTEGER (0..255) } }
+-- an OPTIONAL open type in an inline SEQUENCE
+Inl-Opt ::= SEQUENCE { inner SEQUENCE { id C.&id ({S}), value C.&Value ({S}{@id}) OPTIONAL } }
+END

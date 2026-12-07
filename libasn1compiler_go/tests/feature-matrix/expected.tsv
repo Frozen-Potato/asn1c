@@ -46,7 +46,7 @@ ioc-ext-set	OK
 ioc-ext-group-plain	OK
 ioc-ext-id	REFUSED	asn1cgo: open type value of ExtId: the id member is an extension addition or OPTIONAL
 ioc-ext-crit	REFUSED	asn1cgo: open type value of ExtCrit: the criticality member is an extension addition or OPTIONAL
-ioc-ext-value-group	REFUSED	asn1cgo: open type inside an inline SEQUENCE, SET or extension addition group in module Probe
+ioc-ext-value-group	OK
 ioc-extra-twoopen	REFUSED	asn1cgo: open type value of ExtraTwo: a second open type member value2
 pdu-func-clash	REFUSED	asn1cgo: collision in module Probe
 pdu-method-clash	REFUSED	asn1cgo: collision in module Probe
@@ -59,10 +59,18 @@ str-iso646string	OK
 type-bitstr-name	OK
 type-hyphen	OK
 value-hyphen	OK
-ioc-group-open	REFUSED	asn1cgo: open type inside an inline SEQUENCE, SET or extension addition group in module Probe
-ioc-group-open-root	REFUSED	asn1cgo: open type inside an inline SEQUENCE, SET or extension addition group in module Probe
-ioc-group-open-back	REFUSED	asn1cgo: open type bvalue with a class field member bid inside an extension addition group in module Probe
-ioc-inline-open	REFUSED	asn1cgo: open type inside an inline SEQUENCE, SET or extension addition group in module Probe
+ioc-group-open	OK
+ioc-group-open-root	OK
+ioc-group-open-back	OK
+ioc-inline-open	OK
+ioc-group-open-two	OK
+ioc-group-open-rev	OK
+ioc-inline-open-set	OK
+ioc-inline-open-opt	OK
+ioc-inline-open-deep	OK
+ioc-inline-open-choice	OK
+ioc-inline-open-list	OK
+ioc-group-open-later	OK
 ioc-rename-seq	OK
 ioc-rename-set	OK
 ioc-nocrit	OK

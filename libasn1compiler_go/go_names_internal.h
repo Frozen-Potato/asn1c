@@ -350,8 +350,15 @@ void go_emit_bit_names(struct walk_ctx *ctx, const char *type_go,
 
 /* go_names_spec.c */
 asn1p_expr_t *go_is_field_shaped_spec(asn1p_expr_t *seq_terminal);
+void go_emit_spec_nested(struct walk_ctx *ctx, const char *x_go,
+                         const char *x_cid, const char *parent_path,
+                         asn1p_expr_t *seq_terminal);
 void go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
                const char *parent_path, asn1p_expr_t *seq_terminal);
+int go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
+                             const char *parent_path, const char *stars);
+void go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
+                            const char *top_cid);
 int go_member_is_default(const asn1p_expr_t *child);
 const char *go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path);
 

@@ -82,6 +82,20 @@ void go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
  * break;` so a selected NULL alt does not fall to E_CHOICE_BAD. */
 void go_conv_record_null_alt(const char *node_cid, const char *alt_token);
 
+/* Record that the open type member of struct node spec_cid has its id in
+ * another struct: the node has no id dispatch, and the C names of its value
+ * union carry the open type member's own name. */
+void go_conv_record_cross(const char *spec_cid, const char *value_member);
+
+/* Record an open type of top-level struct node top_cid (in the group vgrp,
+ * or in the struct itself when NULL; vopt: a pointer slot) whose id member
+ * is in another struct (the group igrp, or the struct itself when NULL; iopt:
+ * a pointer slot): to_tree refuses a value with the open type and without the
+ * id. */
+void go_conv_record_cross_check(const char *top_cid, const char *vgrp,
+                                const char *vmem, int vopt, const char *igrp,
+                                const char *imem, int iopt);
+
 /* Record a PDU root (cid prefixed or bare). The caller mirrors asn1c's
  * -pdu=auto membership rule over the same AST. */
 void go_conv_record_pdu(const char *cid);

@@ -954,6 +954,8 @@ node_from_body(void *t) {
         return s;
     }
     char *b = struct_members_from(t, "in->", "out->");
+    { char *tb_ = go_conv_tree_base(t);
+      b = go_conv_cross_rename(b, go_flat_ir_cid(t), tb_); free(tb_); }
     s = go_ca(s, b);
     free(b);
     free(label);
