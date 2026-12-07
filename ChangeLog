@@ -1,4 +1,13 @@
 0.9.29-go.29:
+    * Fixed: a binary REAL whose exponent uses the X.690 8.5.7.4 d) format
+      (bits 2 to 1 of the first contents octet are 11, the second octet is
+      the number X of exponent octets) was read with X+1 exponent octets
+      instead of X, so "83 01 01 03" (6) was refused, and X of 3 or more
+      was refused outright. The decoder now reads X octets, refuses X of
+      zero and an exponent whose first nine bits are all zeros or all ones
+      (EINVAL), and accepts any X whose value fits (a long mantissa can
+      bring a large exponent back into range); the encoder is unchanged
+      (KNOWN-ISSUES row 163). Test: check-262.
     * Fixed: a compile error (FATAL) in the element of a SEQUENCE OF or
       SET OF, such as an open type with an unknown "@zz" or the refused
       "{@severity,@errorId}", stops asn1c with the message and exit status 70

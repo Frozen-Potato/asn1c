@@ -759,7 +759,7 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 	 */
     {
 	double m;
-	int32_t expval;		/* exponent value */
+	int64_t expval;		/* exponent value */
 	unsigned int elen;	/* exponent value length, in octets */
 	int scaleF;
 	int baseF;
@@ -780,31 +780,53 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 	sign = (octv & 0x40);	/* bit 7 */
 	scaleF = (octv & 0x0C) >> 2;	/* bits 4 to 3 */
 
-	if(st->size <= 1 + (octv & 0x03)) {
-		errno = EINVAL;
-		return -1;
-	}
-
-	elen = (octv & 0x03);	/* bits 2 to 1; 8.5.6.4 */
-	if(elen == 0x03) {	/* bits 2 to 1 = 11; 8.5.6.4, case d) */
-		elen = st->buf[1];	/* unsigned binary number */
-		if(elen == 0 || st->size <= (2 + elen)) {
+	/*
+	 * X.690 8.5.7.4: bits 2 to 1 give the format of the exponent.
+	 * a) 00: one octet, b) 01: two octets, c) 10: three octets, all a
+	 * two's complement binary number. d) 11: the second contents octet is
+	 * the number X of octets of the exponent, and the third up to the
+	 * (X plus 3)th contents octets are the exponent, a two's complement
+	 * binary number; X shall be at least one and the first nine bits of
+	 * the transmitted exponent shall not be all zeros or all ones.
+	 */
+	elen = (octv & 0x03) + 1;	/* Exponent octets, cases a) to c) */
+	if(elen == 4) {	/* bits 2 to 1 = 11; 8.5.7.4, case d) */
+		if(st->size < 2) {
 			errno = EINVAL;
 			return -1;
 		}
-		/* FIXME: verify constraints of case d) */
+		elen = st->buf[1];	/* X, unsigned binary number */
+		if(elen == 0 || st->size < 2 + (size_t)elen) {
+			errno = EINVAL;	/* X is zero or beyond the contents */
+			return -1;
+		}
 		ptr = &st->buf[2];
+		if(elen >= 2
+		&& ((ptr[0] == 0x00 && !(ptr[1] & 0x80))
+		 || (ptr[0] == 0xff && (ptr[1] & 0x80)))) {
+			/* The first nine bits are all zeros or all ones */
+			errno = EINVAL;
+			return -1;
+		}
+		if(elen > 4) {
+			/*
+			 * With the nine bits rule the value needs over 32 bits,
+			 * so it overflows or underflows any double.
+			 */
+			errno = ERANGE;
+			return -1;
+		}
 	} else {
+		if(st->size < 1 + (size_t)elen) {
+			errno = EINVAL;
+			return -1;
+		}
 		ptr = &st->buf[1];
 	}
 
-	/* Fetch the multibyte exponent */
-	expval = (int)(*(int8_t *)ptr);
-	if(elen >= sizeof(expval)-1) {
-		errno = ERANGE;
-		return -1;
-	}
-	end = ptr + elen + 1;
+	/* Fetch the multibyte exponent, 1 to 4 octets, sign extended */
+	expval = (int64_t)(*(const int8_t *)ptr);
+	end = ptr + elen;
 	for(ptr++; ptr < end; ptr++)
 		expval = (expval * 256) + *ptr;
 
@@ -834,7 +856,7 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 
 		for(i = 0; i < 8 && ptr < end; i++, ptr++)
 			n64 = (n64 << 8) | *ptr;
-		totexp = (int64_t)expval * baseF + scaleF;
+		totexp = expval * baseF + scaleF;
 		if(ptr < end) {
 			totexp += (int64_t)(end - ptr) * 8;
 			for(; ptr < end; ptr++)
@@ -853,6 +875,7 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 			drop = (int)(-1074 - totexp);
 		}
 		if(totexp > 3000) totexp = 3000;	/* Overflows anyway */
+		if(totexp < -1074 - 64) totexp = -1074 - 64;	/* Underflows */
 		if(drop > 0) {
 			uint64_t q = 0;
 			int up = 0;
