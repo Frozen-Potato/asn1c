@@ -150,6 +150,19 @@ void SEQUENCE_group_set_outer(const asn_TYPE_member_t *group, void *gptr,
  * structures); release it with FREEMEM(). NULL on failure. */
 void *SEQUENCE_group_with_outer(const asn_TYPE_member_t *group,
                                 const void *gptr, const void *st);
+/* A SET OF or SEQUENCE OF member with ATF_OUTER_REF (its element is an open
+ * type selected by a component of the SEQUENCE st that holds it): before the
+ * decoders of st decode it, make its structure exist (*memb_ptr2, the member or
+ * the pointer to it) and tell it that st holds it (the generated member
+ * "_asn_outer" right before its asn_struct_ctx_t). 0, or -1 on allocation
+ * failure. Any other member: nothing. */
+int SEQUENCE_outer_ref_set(const asn_TYPE_member_t *elm, void **memb_ptr2,
+                           const void *st);
+/* A shallow copy of such a member's structure memb_ptr that is told st holds
+ * it (for the constraint check and the JER encoder, which hold const
+ * structures); release it with FREEMEM(). NULL on failure. */
+void *SEQUENCE_outer_ref_copy(const asn_TYPE_member_t *elm,
+                              const void *memb_ptr, const void *st);
 /* Whether the group has such a component. */
 int SEQUENCE_group_needs_outer(const asn_TYPE_member_t *group);
 /* After decoding: whether every group of td present in st has all its

@@ -9,10 +9,11 @@
 #include <constr_CHOICE.h>
 #include <errno.h>
 
-asn_dec_rval_t
-OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
+static asn_dec_rval_t
+open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
-                  asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+                  const void *selptr, asn_TYPE_member_t *elm, void **slot,
+                  const void *ptr, size_t size) {
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
@@ -31,15 +32,16 @@ OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = elm->type_selector(td, sptr);
+    selected = elm->type_selector(td, selptr);
     if(!selected.presence_index) {
         ASN__DECODE_FAILED;
     }
 
     /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
      * allocated here when absent) */
-    if(elm->flags & ATF_POINTER) {
-        memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
+    if(slot || (elm->flags & ATF_POINTER)) {
+        /* A slot: the element of a SET OF / SEQUENCE OF, the caller's pointer */
+        memb_ptr2 = slot ? slot : (void **)((char *)sptr + elm->memb_offset);
         if(!*memb_ptr2) {
             const asn_CHOICE_specifics_t *cspecs =
                 (const asn_CHOICE_specifics_t *)elm->type->specifics;
@@ -91,7 +93,7 @@ OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
     if(*memb_ptr2) {
         ASN_STRUCT_FREE_CONTENTS_ONLY(*selected.type_descriptor,
                                       inner_value);
-        if(elm->flags & ATF_POINTER) {
+        if(slot || (elm->flags & ATF_POINTER)) {
             FREEMEM(*memb_ptr2);
             *memb_ptr2 = NULL;
         } else {
@@ -101,6 +103,23 @@ OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
         }
     }
     return rv;
+}
+
+asn_dec_rval_t
+OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
+                  const asn_TYPE_descriptor_t *td, void *sptr,
+                  asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+    return open_type_oer_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
+                             size);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_oer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                       const asn_TYPE_descriptor_t *td, const void *outer,
+                       asn_TYPE_member_t *elm, void **elem, const void *ptr,
+                       size_t size) {
+    return open_type_oer_get(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
+                             size);
 }
 
 #if !defined(ASN_DISABLE_OER_SUPPORT)

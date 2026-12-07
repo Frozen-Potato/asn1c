@@ -41,7 +41,7 @@ constr_CHOICE.h constr_CHOICE.c
 constr_SEQUENCE.h constr_SEQUENCE.c OPEN_TYPE.h
 constr_SEQUENCE_OF.h constr_SEQUENCE_OF.c asn_SEQUENCE_OF.h constr_SET_OF.h
 constr_SET.h constr_SET.c constr_SEQUENCE.h
-constr_SET_OF.h constr_SET_OF.c asn_SET_OF.h
+constr_SET_OF.h constr_SET_OF.c asn_SET_OF.h OPEN_TYPE.h
 
 COMMON-FILES:			# THIS IS A SPECIAL SECTION
 asn_application.h asn_application.c		# Applications should include this file
@@ -86,7 +86,7 @@ NativeInteger.h NativeInteger_oer.c
 NativeEnumerated.h NativeEnumerated_oer.c
 constr_CHOICE.h constr_CHOICE_oer.c
 constr_SEQUENCE.h constr_SEQUENCE_oer.c
-constr_SET_OF.h constr_SET_OF_oer.c
+constr_SET_OF.h constr_SET_OF_oer.c OPEN_TYPE.h
 # OCTET_STRING.c and BIT_STRING.c are always copied and refer to these:
 BIT_STRING_oer.c
 OCTET_STRING_oer.c
@@ -122,7 +122,7 @@ OPEN_TYPE.h OPEN_TYPE_jer.c constr_CHOICE.h
 constr_CHOICE.h constr_CHOICE_jer.c
 constr_SEQUENCE.h constr_SEQUENCE_jer.c OPEN_TYPE.h OPEN_TYPE_jer.c
 constr_SET.h constr_SET_jer.c constr_SEQUENCE.h OPEN_TYPE.h OPEN_TYPE_jer.c
-constr_SET_OF.h constr_SET_OF_jer.c asn_SET_OF.h
+constr_SET_OF.h constr_SET_OF_jer.c asn_SET_OF.h OPEN_TYPE.h
 constr_SEQUENCE_OF.h constr_SEQUENCE_OF_jer.c constr_SET_OF.h constr_SET_OF_jer.c
 # OCTET_STRING.c and BIT_STRING.c are always copied and refer to these:
 BIT_STRING_jer.c

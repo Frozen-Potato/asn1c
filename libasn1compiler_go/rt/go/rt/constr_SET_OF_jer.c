@@ -9,6 +9,7 @@
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 
 #include <asn_SET_OF.h>
+#include <OPEN_TYPE.h>
 #include <jer_decoder.h>
 #include <jer_encoder.h>
 
@@ -39,6 +40,13 @@ SET_OF_encode_jer(const asn_TYPE_descriptor_t *td,
 
         if(i) ASN__CALLBACK(",", 1);
         if(!jmin) ASN__TEXT_INDENT(1, ilevel + 1);
+        if(elm->flags & ATF_OPEN_TYPE) {
+            /* The value must be the one the component of the enclosing
+             * SEQUENCE selects (when the SEQUENCE told us which it is). */
+            if(OPEN_TYPE_jer_check_elem(td, SET_OF_outer(td, sptr), elm,
+                                        memb_ptr))
+                ASN__ENCODE_FAILED;
+        }
         tmper = elm->type->op->jer_encoder(
             elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
             ilevel + 1, flags, cb, app_key);
@@ -73,7 +81,10 @@ SET_OF_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     ret = jer_value_span(buf_ptr, size, &vs, &ve);
     if(ret == 0) ASN__DECODE_STARVED;
     if(ret < 0 || jer_array_open(&cur, buf_ptr, size)) ASN__DECODE_FAILED;
-    if(!element || !element->type->op->jer_decoder) ASN__DECODE_FAILED;
+    if(!element) ASN__DECODE_FAILED;
+    /* An open type element is decoded by OPEN_TYPE_jer_get_elem() */
+    if(!(element->flags & ATF_OPEN_TYPE) && !element->type->op->jer_decoder)
+        ASN__DECODE_FAILED;
 
     if(*sptr == 0) {
         *sptr = CALLOC(1, specs->struct_size);
@@ -86,10 +97,17 @@ SET_OF_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         asn_dec_rval_t tmprval;
         void *item = 0;
 
-        tmprval = element->type->op->jer_decoder(
-            opt_codec_ctx, element->type,
-            element->encoding_constraints.jer_constraints, &item, val,
-            val_size);
+        if(element->flags & ATF_OPEN_TYPE) {
+            const void *outer = SET_OF_outer(td, st);
+            if(!outer) ASN__DECODE_FAILED;
+            tmprval = OPEN_TYPE_jer_get_elem(opt_codec_ctx, td, outer, element,
+                                             &item, val, val_size);
+        } else {
+            tmprval = element->type->op->jer_decoder(
+                opt_codec_ctx, element->type,
+                element->encoding_constraints.jer_constraints, &item, val,
+                val_size);
+        }
         if(tmprval.code != RC_OK) {
             if(item) ASN_STRUCT_FREE(*element->type, item);
             ASN__DECODE_FAILED;

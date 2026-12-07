@@ -1,4 +1,13 @@
 0.9.29-go.29:
+    * Fixed (XER CHANGE, JER CHANGE): an open type element of a SET OF or
+      SEQUENCE OF selected by a component of the enclosing SEQUENCE
+      ("SET OF ATTRIBUTE.&Type({AttrSet}{@type})") compiled to a list of
+      ANY_t that no codec or check tied to the id. Each element is now an
+      open type struct chosen by the id in every codec and checked by
+      asn_check_constraints() (API change: element type is no longer
+      ANY_t); XER writes <OPEN_TYPE> (X.681 14.11). The id must be a root
+      component before the list; other placements are refused, and so is
+      the Go backend (KNOWN-ISSUES row 161). Test: check-263.
     * Fixed: a binary REAL whose exponent uses the X.690 8.5.7.4 d) format
       (bits 2 to 1 of the first contents octet are 11, the second octet is
       the number X of exponent octets) was read with X+1 exponent octets

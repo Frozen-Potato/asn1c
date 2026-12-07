@@ -65,7 +65,18 @@ OPEN_TYPE_has_unknown(const asn_TYPE_descriptor_t *td) {
  * it, allocated when absent. NULL if the allocation failed.
  */
 static void **
-open_type_member(const asn_TYPE_member_t *elm, void *sptr, void **memb_ptr) {
+open_type_member(const asn_TYPE_member_t *elm, void *sptr, void **memb_ptr,
+                 void **slot) {
+    if(slot) {
+        /* The element of a SET OF / SEQUENCE OF: the caller's pointer */
+        if(!*slot) {
+            const asn_CHOICE_specifics_t *specs =
+                (const asn_CHOICE_specifics_t *)elm->type->specifics;
+            *slot = CALLOC(1, specs->struct_size);
+            if(!*slot) return NULL;
+        }
+        return slot;
+    }
     if(elm->flags & ATF_POINTER) {
         void **pp = (void **)((char *)sptr + elm->memb_offset);
         if(!*pp) {
@@ -84,19 +95,21 @@ open_type_member(const asn_TYPE_member_t *elm, void *sptr, void **memb_ptr) {
  * pointer member with it. */
 static void
 open_type_discard(const asn_TYPE_member_t *elm, void **memb_ptr2,
-                  const asn_TYPE_descriptor_t *inner_td, void *inner_value) {
+                  const asn_TYPE_descriptor_t *inner_td, void *inner_value,
+                  int is_slot) {
     if(!*memb_ptr2) return;
     ASN_STRUCT_RESET(*inner_td, inner_value);
-    if(elm->flags & ATF_POINTER) {
+    if(is_slot || (elm->flags & ATF_POINTER)) {
         FREEMEM(*memb_ptr2);
         *memb_ptr2 = NULL;
     }
 }
 
-asn_dec_rval_t
-OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
+static asn_dec_rval_t
+open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
-                  const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+                  const void *selptr, const asn_TYPE_member_t *elm,
+                  void **slot, const void *ptr, size_t size) {
     size_t consumed_myself = 0;
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
@@ -114,14 +127,14 @@ OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = elm->type_selector(td, sptr);
+    selected = elm->type_selector(td, selptr);
     if(!selected.presence_index) {
         ASN__DECODE_FAILED;
     }
 
     /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
      * allocated here when absent) */
-    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr);
+    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr, slot);
     if(!memb_ptr2) {
         ASN__DECODE_FAILED;
     }
@@ -163,14 +176,16 @@ OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     open_type_discard(elm, memb_ptr2, selected.type_descriptor,
-                             inner_value);
+                             inner_value, slot != NULL);
     return rv;
 }
 
-asn_dec_rval_t
-OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
+static asn_dec_rval_t
+open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
-                  const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+                  const void *selptr, const asn_TYPE_member_t *elm,
+                  void **slot, const char *wname, const void *ptr,
+                  size_t size) {
     size_t consumed_myself = 0;
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
@@ -192,14 +207,14 @@ OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = elm->type_selector(td, sptr);
+    selected = elm->type_selector(td, selptr);
     if(!selected.presence_index) {
         ASN__DECODE_FAILED;
     }
 
     /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
      * allocated here when absent) */
-    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr);
+    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr, slot);
     if(!memb_ptr2) {
         ASN__DECODE_FAILED;
     }
@@ -236,7 +251,7 @@ OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
     /*
      * Wrapper value confirmed.
      */
-    switch(xer_check_tag(ptr, ch_size, elm->name)) {
+    switch(xer_check_tag(ptr, ch_size, wname)) {
     case XCT_OPENING:
         ADVANCE(ch_size);
         break;
@@ -273,7 +288,7 @@ OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
          * will have to be restarted.
          */
         open_type_discard(elm, memb_ptr2, selected.type_descriptor,
-                                 inner_value);
+                                 inner_value, slot != NULL);
         return rv;
     }
 
@@ -302,7 +317,7 @@ OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
     /*
      * Wrapper value confirmed.
      */
-    switch(xer_check_tag(ptr, ch_size, elm->name)) {
+    switch(xer_check_tag(ptr, ch_size, wname)) {
     case XCT_CLOSING:
         ADVANCE(ch_size);
         break;
@@ -317,12 +332,80 @@ OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
 }
 
 
-#ifndef  ASN_DISABLE_PER_SUPPORT
+asn_dec_rval_t
+OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
+                  const asn_TYPE_descriptor_t *td, void *sptr,
+                  const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+    return open_type_ber_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
+                             size);
+}
 
 asn_dec_rval_t
-OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
+OPEN_TYPE_ber_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                       const asn_TYPE_descriptor_t *td, const void *outer,
+                       const asn_TYPE_member_t *elm, void **elem,
+                       const void *ptr, size_t size) {
+    return open_type_ber_get(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
+                             size);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
+                  const asn_TYPE_descriptor_t *td, void *sptr,
+                  const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+    return open_type_xer_get(opt_codec_ctx, td, sptr, sptr, elm, NULL,
+                             elm->name, ptr, size);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_xer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                       const asn_TYPE_descriptor_t *td, const void *outer,
+                       const asn_TYPE_member_t *elm, void **elem,
+                       const char *wrapper, const void *ptr, size_t size) {
+    if(!wrapper) {
+        asn_dec_rval_t rv = {RC_FAIL, 0};
+        return rv;
+    }
+    return open_type_xer_get(opt_codec_ctx, td, NULL, outer, elm, elem, wrapper,
+                             ptr, size);
+}
+
+int
+OPEN_TYPE_check_elem(const asn_TYPE_descriptor_t *td, const void *outer,
+                     const asn_TYPE_member_t *elm, const void *elem,
+                     asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+    asn_type_selector_result_t selected;
+
+    if(!outer || !elm->type_selector || !(elm->flags & ATF_OPEN_TYPE))
+        return 0;
+    selected = elm->type_selector(td, outer);
+    if(selected.id_absent) {
+        /* X.682 10.18: the component the relation names is absent */
+        ASN__CTFAIL(app_key, td, elem,
+            "%s: component relation constraint failed, an element is present "
+            "and the component it refers to is absent (%s:%d)",
+            td->name, __FILE__, __LINE__);
+        return -1;
+    }
+    /* An id that selects nothing cannot be compared (see
+     * SEQUENCE_check_relation()). */
+    if(!selected.presence_index
+       || selected.presence_index == CHOICE_variant_get_presence(elm->type, elem))
+        return 0;
+    ASN__CTFAIL(app_key, td, elem,
+        "%s: open type constraint failed, an element is not the alternative "
+        "the referenced component selects (%s:%d)",
+        td->name, __FILE__, __LINE__);
+    return -1;
+}
+
+#ifndef  ASN_DISABLE_PER_SUPPORT
+
+static asn_dec_rval_t
+open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
                    const asn_TYPE_descriptor_t *td, void *sptr,
-                   const asn_TYPE_member_t *elm, asn_per_data_t *pd) {
+                   const void *selptr, const asn_TYPE_member_t *elm,
+                   void **slot, asn_per_data_t *pd) {
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
@@ -339,14 +422,14 @@ OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
-    selected = elm->type_selector(td, sptr);
+    selected = elm->type_selector(td, selptr);
     if(!selected.presence_index) {
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
     /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
      * allocated here when absent) */
-    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr);
+    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr, slot);
     if(!memb_ptr2) {
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
     }
@@ -383,7 +466,7 @@ OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
     case RC_WMORE:
     case RC_FAIL:
         open_type_discard(elm, memb_ptr2, selected.type_descriptor,
-                                 inner_value);
+                                 inner_value, slot != NULL);
     }
     return rv;
 }
@@ -427,10 +510,11 @@ OPEN_TYPE_encode_uper(const asn_TYPE_descriptor_t *td,
     ASN__ENCODED_OK(er);
 }
 
-asn_dec_rval_t
-OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
+static asn_dec_rval_t
+open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
                    const asn_TYPE_descriptor_t *td, void *sptr,
-                   const asn_TYPE_member_t *elm, asn_per_data_t *pd) {
+                   const void *selptr, const asn_TYPE_member_t *elm,
+                   void **slot, asn_per_data_t *pd) {
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
@@ -447,14 +531,14 @@ OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
-    selected = elm->type_selector(td, sptr);
+    selected = elm->type_selector(td, selptr);
     if(!selected.presence_index) {
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
     /* Fetch the pointer to this member (an OPTIONAL member is a pointer,
      * allocated here when absent) */
-    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr);
+    memb_ptr2 = open_type_member(elm, sptr, &memb_ptr, slot);
     if(!memb_ptr2) {
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
     }
@@ -491,7 +575,7 @@ OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
     case RC_WMORE:
     case RC_FAIL:
         open_type_discard(elm, memb_ptr2, selected.type_descriptor,
-                                 inner_value);
+                                 inner_value, slot != NULL);
     }
     return rv;
 }
@@ -533,6 +617,36 @@ OPEN_TYPE_encode_aper(const asn_TYPE_descriptor_t *td,
 
     er.encoded = 0;
     ASN__ENCODED_OK(er);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void *sptr,
+                   const asn_TYPE_member_t *elm, asn_per_data_t *pd) {
+    return open_type_uper_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, pd);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_uper_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                        const asn_TYPE_descriptor_t *td, const void *outer,
+                        const asn_TYPE_member_t *elm, void **elem,
+                        asn_per_data_t *pd) {
+    return open_type_uper_get(opt_codec_ctx, td, NULL, outer, elm, elem, pd);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void *sptr,
+                   const asn_TYPE_member_t *elm, asn_per_data_t *pd) {
+    return open_type_aper_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, pd);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_aper_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                        const asn_TYPE_descriptor_t *td, const void *outer,
+                        const asn_TYPE_member_t *elm, void **elem,
+                        asn_per_data_t *pd) {
+    return open_type_aper_get(opt_codec_ctx, td, NULL, outer, elm, elem, pd);
 }
 
 #endif  /* ASN_DISABLE_PER_SUPPORT */

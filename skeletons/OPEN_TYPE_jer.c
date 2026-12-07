@@ -17,10 +17,11 @@
  * Object Set selects (by the identifier member), with no wrapper.
  */
 
-asn_dec_rval_t
-OPEN_TYPE_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
+static asn_dec_rval_t
+open_type_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
-                  const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+                  const void *selptr, const asn_TYPE_member_t *elm,
+                  void **slot, const void *ptr, size_t size) {
     asn_type_selector_result_t selected;
     const asn_CHOICE_specifics_t *cspecs;
     const asn_TYPE_member_t *ielm;
@@ -37,7 +38,7 @@ OPEN_TYPE_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     /* The identifier member must have been decoded: unknown means failure. */
-    selected = elm->type_selector(td, sptr);
+    selected = elm->type_selector(td, selptr);
     if(!selected.presence_index
        || selected.presence_index > elm->type->elements_count
        || !selected.type_descriptor->op->jer_decoder) {
@@ -46,8 +47,9 @@ OPEN_TYPE_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
     cspecs = (const asn_CHOICE_specifics_t *)elm->type->specifics;
 
     /* Fetch the pointer to this member */
-    if(elm->flags & ATF_POINTER) {
-        memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
+    if(slot || (elm->flags & ATF_POINTER)) {
+        /* A slot: the element of a SET OF / SEQUENCE OF, the caller's pointer */
+        memb_ptr2 = slot ? slot : (void **)((char *)sptr + elm->memb_offset);
         if(!*memb_ptr2) {
             *memb_ptr2 = CALLOC(1, cspecs->struct_size);
             if(!*memb_ptr2) ASN__DECODE_FAILED;
@@ -80,6 +82,23 @@ OPEN_TYPE_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
     return rv;
 }
 
+asn_dec_rval_t
+OPEN_TYPE_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
+                  const asn_TYPE_descriptor_t *td, void *sptr,
+                  const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
+    return open_type_jer_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
+                             size);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_jer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                       const asn_TYPE_descriptor_t *td, const void *outer,
+                       const asn_TYPE_member_t *elm, void **elem,
+                       const void *ptr, size_t size) {
+    return open_type_jer_get(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
+                             size);
+}
+
 asn_enc_rval_t
 OPEN_TYPE_encode_jer(const asn_TYPE_descriptor_t *td,
                      const asn_jer_constraints_t *constraints,
@@ -109,6 +128,23 @@ OPEN_TYPE_encode_jer(const asn_TYPE_descriptor_t *td,
     return ielm->type->op->jer_encoder(
         ielm->type, ielm->encoding_constraints.jer_constraints, inner, ilevel,
         flags, cb, app_key);
+}
+
+int
+OPEN_TYPE_jer_check_elem(const asn_TYPE_descriptor_t *td, const void *outer,
+                         const asn_TYPE_member_t *elm, const void *elem) {
+    asn_type_selector_result_t selected;
+
+    /* Without the enclosing SEQUENCE nothing selects the type: the value is
+     * written as it is. */
+    if(!outer || !elm->type_selector) return 0;
+    selected = elm->type_selector(td, outer);
+    /* The stored value must be the one the identifier selects (as for a
+     * member of a SEQUENCE, OPEN_TYPE_jer_put()). */
+    if(!selected.presence_index
+       || selected.presence_index != CHOICE_variant_get_presence(elm->type, elem))
+        return -1;
+    return 0;
 }
 
 asn_enc_rval_t

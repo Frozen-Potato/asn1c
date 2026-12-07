@@ -281,10 +281,16 @@ typedef struct asn_TYPE_descriptor_s {
     ATF_ANY_TYPE = 0x04,  /* ANY type (deprecated!) */
     ATF_EXTENSION_GROUP = 0x08, /* A [[ ]] group: its components are encoded as
                                   components of the holder (BER, DER, XER, JER) */
-    ATF_GROUP_OUTER = 0x10 /* With ATF_EXTENSION_GROUP: a component of the
+    ATF_GROUP_OUTER = 0x10, /* With ATF_EXTENSION_GROUP: a component of the
                               group has its type selected by a component
                               outside it (X.682 10.10); see
                               SEQUENCE_group_set_outer() */
+    ATF_OUTER_REF = 0x20  /* A SET OF or SEQUENCE OF whose element is an open
+                              type selected by a component of the SEQUENCE that
+                              holds it (X.682 10.10); the structure has the
+                              member "const void *_asn_outer" right before its
+                              asn_struct_ctx_t, set by the decoders of the
+                              SEQUENCE, see SEQUENCE_outer_ref_set() */
   };
 typedef struct asn_TYPE_member_s {
     enum asn_TYPE_flags_e flags; /* Element's presentation flags */

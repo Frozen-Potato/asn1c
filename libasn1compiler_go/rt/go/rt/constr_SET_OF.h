@@ -52,6 +52,12 @@ per_type_encoder_f SET_OF_encode_uper;
 per_type_decoder_f SET_OF_decode_aper;
 per_type_encoder_f SET_OF_encode_aper;
 asn_random_fill_f  SET_OF_random_fill;
+/* For a SET OF whose element is an open type selected by a component of the
+ * enclosing SEQUENCE (ATF_OPEN_TYPE element): that SEQUENCE's structure, as
+ * the decoders of the SEQUENCE (or a copy made for the check and the JER
+ * encoder) set it, else NULL. It is the generated member "_asn_outer" right
+ * before the asn_struct_ctx_t. */
+const void *SET_OF_outer(const asn_TYPE_descriptor_t *td, const void *sptr);
 extern asn_TYPE_operation_t asn_OP_SET_OF;
 
 #ifdef __cplusplus

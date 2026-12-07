@@ -48,6 +48,34 @@ asn_dec_rval_t OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
                                  const asn_TYPE_member_t *element,
                                  const void *ptr, size_t size);
 
+/*
+ * An open type that is the ELEMENT of a SET OF or SEQUENCE OF, selected by a
+ * component of the enclosing SEQUENCE (X.682 10.10, the SET OF is no level):
+ * as the getters above, but the open type structure is *elem (allocated when
+ * NULL, released on failure), and the selector is called with `outer`, the
+ * structure of that SEQUENCE, and td, the descriptor of the SET OF.
+ */
+asn_dec_rval_t OPEN_TYPE_ber_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                                      const asn_TYPE_descriptor_t *td,
+                                      const void *outer,
+                                      const asn_TYPE_member_t *element,
+                                      void **elem, const void *ptr,
+                                      size_t size);
+/* wrapper: the name of the XML element around the value (OPEN_TYPE) */
+asn_dec_rval_t OPEN_TYPE_xer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                                      const asn_TYPE_descriptor_t *td,
+                                      const void *outer,
+                                      const asn_TYPE_member_t *element,
+                                      void **elem, const char *wrapper,
+                                      const void *ptr, size_t size);
+/* The relation check of one element: 0 when it holds or cannot be checked
+ * (no outer, an id that selects nothing); -1 when the id is absent
+ * (X.682 10.18) or selects another alternative. */
+int OPEN_TYPE_check_elem(const asn_TYPE_descriptor_t *td,
+                         const void *outer,
+                         const asn_TYPE_member_t *element, const void *elem,
+                         asn_app_constraint_failed_f *ctfailcb, void *app_key);
+
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 /*
  * JER: the value of an open type is the JER of the selected type, unwrapped.
@@ -61,6 +89,20 @@ asn_dec_rval_t OPEN_TYPE_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
                                  void *parent_structure,
                                  const asn_TYPE_member_t *element,
                                  const void *ptr, size_t size);
+
+asn_dec_rval_t OPEN_TYPE_jer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                                      const asn_TYPE_descriptor_t *td,
+                                      const void *outer,
+                                      const asn_TYPE_member_t *element,
+                                      void **elem, const void *ptr,
+                                      size_t size);
+
+/* The check of one element before the JER encoder writes it: 0, or -1 when
+ * the id selects no alternative or another one than the element holds. */
+int OPEN_TYPE_jer_check_elem(const asn_TYPE_descriptor_t *td,
+                             const void *outer,
+                             const asn_TYPE_member_t *element,
+                             const void *elem);
 
 asn_enc_rval_t OPEN_TYPE_jer_put(const asn_TYPE_descriptor_t *parent_type,
                                  const void *parent_structure,
@@ -78,6 +120,24 @@ asn_dec_rval_t OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
                                  void *parent_structure,
                                  asn_TYPE_member_t *element, const void *ptr,
                                  size_t size);
+
+asn_dec_rval_t OPEN_TYPE_oer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                                      const asn_TYPE_descriptor_t *td,
+                                      const void *outer, asn_TYPE_member_t *element,
+                                      void **elem, const void *ptr,
+                                      size_t size);
+
+asn_dec_rval_t OPEN_TYPE_uper_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                                       const asn_TYPE_descriptor_t *td,
+                                       const void *outer,
+                                       const asn_TYPE_member_t *element,
+                                       void **elem, asn_per_data_t *pd);
+
+asn_dec_rval_t OPEN_TYPE_aper_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
+                                       const asn_TYPE_descriptor_t *td,
+                                       const void *outer,
+                                       const asn_TYPE_member_t *element,
+                                       void **elem, asn_per_data_t *pd);
 
 asn_dec_rval_t OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
                                   const asn_TYPE_descriptor_t *parent_type,

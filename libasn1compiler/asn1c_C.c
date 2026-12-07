@@ -452,6 +452,108 @@ is_open_type(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_i
     return 0;
 }
 
+static const char *component_relation_target(const asn1p_expr_t *memb);
+
+/*
+ * The element of a SET OF or SEQUENCE OF that is an open type constrained by a
+ * component relation ("C.&Type({S}{@id})"), or NULL. Such an element is
+ * selected by a component of the enclosing SEQUENCE (X.682 10.10 a): SET OF
+ * and SEQUENCE OF are no level of their own).
+ */
+static asn1p_expr_t *
+sof_open_element(const asn1p_expr_t *sof) {
+    asn1p_expr_t *m;
+    const asn1p_constraint_t *crc;
+
+    if(sof->expr_type != ASN_CONSTR_SET_OF
+       && sof->expr_type != ASN_CONSTR_SEQUENCE_OF)
+        return NULL;
+    m = TQ_FIRST(&sof->members);
+    if(!m || m->meta_type != AMT_TYPEREF || m->expr_type != A1TC_REFERENCE
+       || !m->reference || m->reference->comp_count != 2
+       || m->reference->components[1].lex_type != RLT_AmpUppercase)
+        return NULL;
+    crc = asn1p_get_component_relation_constraint(m->combined_constraints);
+    if(!crc || crc->el_count <= 1) return NULL;
+    return m;
+}
+
+/*
+ * The SET OF / SEQUENCE OF `sof` has an open type element (sof_open_element).
+ * Its type is selected by a component of the SEQUENCE that holds `sof`, which
+ * the decoders of that SEQUENCE can tell it (_asn_outer, ATF_OUTER_REF) only
+ * when that component is decoded first and `sof` is decoded by the plain
+ * member loop: a root component of a SEQUENCE, the id a root component
+ * declared before it. Anything else is refused here (row 155 phase 2).
+ * Gets the object set's table in *tao. Returns 0, or -1 after a FATAL.
+ */
+static int
+sof_open_check(arg_t *arg, asn1p_expr_t *sof, asn1p_expr_t *elem,
+               asn1c_ioc_table_and_objset_t *tao) {
+    asn1p_expr_t *holder = sof->parent_expr;
+    asn1p_expr_t *m;
+    const char *target = component_relation_target(elem);
+    size_t tlen;
+    int seen_ext = 0, found = 0, id_before = 0;
+    arg_t harg = *arg;
+    char sofname[200], holdername[200];
+
+    snprintf(sofname, sizeof(sofname), "%s", MKID(sof));
+    snprintf(holdername, sizeof(holdername), "%s",
+             holder ? MKID(holder) : "?");
+    if(!target) {
+        /* "@..x" and the like: refused with the message of the selector */
+        FATAL("The open type element of %s at line %d: the component relation "
+              "constraint names its component by moving up through enclosing "
+              "types (X.682 10.10 b), which is not supported",
+              MKID(sof), sof->_lineno);
+        return -1;
+    }
+    tlen = strcspn(target, ".");
+    if(!holder || holder->expr_type != ASN_CONSTR_SEQUENCE
+       || (holder->marker.flags & EM_EXTENSION_GROUP)) {
+        FATAL("The open type element of %s at line %d is selected by "
+              "\"@%s\", a component of the enclosing type (X.682 10.10 a), "
+              "which is not supported unless %s is a component of a "
+              "SEQUENCE (not a SET, a CHOICE, an extension addition group, "
+              "another SET OF or a type of its own)",
+              MKID(sof), sof->_lineno, target, MKID(sof));
+        return -1;
+    }
+    TQ_FOR(m, &(holder->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) {
+            seen_ext = 1;
+            continue;
+        }
+        if(m == sof) {
+            found = 1;
+            break;
+        }
+        if(!seen_ext && m->Identifier && strlen(m->Identifier) == tlen
+           && strncmp(m->Identifier, target, tlen) == 0)
+            id_before = 1;
+    }
+    if(!found || seen_ext || !id_before) {
+        FATAL("The open type element of %s at line %d is selected by \"@%s\": "
+              "this is supported only when %s is a root component of the "
+              "SEQUENCE %s (before its extension marker) and \"%.*s\" is a "
+              "root component declared before it (an identifier decoded after "
+              "the SET OF, or an extension addition, is not supported yet)",
+              sofname, sof->_lineno, target, sofname, holdername,
+              (int)tlen, target);
+        return -1;
+    }
+    harg.expr = holder;
+    *tao = asn1c_get_ioc_table(&harg);
+    if(tao->fatal_error) return -1;
+    if(!tao->ioct) {
+        FATAL("The open type element of %s at line %d: no object set found",
+              MKID(sof), sof->_lineno);
+        return -1;
+    }
+    return 0;
+}
+
 int
 asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1233,8 +1335,12 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	asn1p_expr_t *memb = TQ_FIRST(&expr->members);
 	int saved_target = arg->target->target;
 	anon_typedef_t anon;
+	asn1p_expr_t *open_el = sof_open_element(expr);
+	asn1c_ioc_table_and_objset_t open_tao = { 0, 0, 0 };
 
 	DEPENDENCIES;
+
+	if(open_el && sof_open_check(arg, expr, open_el, &open_tao)) return -1;
 
 	if(arg->embed) {
 		if (expr->_anonymous_type) {
@@ -1257,7 +1363,8 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	 */
 	memb->marker.flags |= EM_INDIRECT;
 
-	if(memb->expr_type & ASN_CONSTR_MASK
+	if(open_el
+	|| memb->expr_type & ASN_CONSTR_MASK
 	|| ((memb->expr_type == ASN_BASIC_ENUMERATED
 		|| (0 /* -- prohibited by X.693:8.3.4 */
 			&& memb->expr_type == ASN_BASIC_INTEGER))
@@ -1291,7 +1398,10 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 			 * An error in the element (FATAL) leaves the output
 			 * wherever the element was writing: stop here.
 			 */
-			if(tmp.default_cb(&tmp, NULL)) {
+			if(open_el
+				? asn1c_lang_C_OpenType(&tmp, &open_tao,
+					tmp_memb->reference->components[1].name)
+				: tmp.default_cb(&tmp, NULL)) {
 				tmp_memb->marker.flags = flags;
 				arg->embed--;
 				return -1;
@@ -1309,6 +1419,19 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	if(0 && (memb->marker.flags & EM_INDIRECT))
 		OUT(" *");
 	OUT(") list;\n");
+	/*
+	 * An open type element selected by a component of the enclosing SEQUENCE:
+	 * the decoders of that SEQUENCE (and the constraint check and the JER
+	 * encoder, with a copy) set this to the SEQUENCE structure, for the type
+	 * selector of the elements. It is the member right before _asn_ctx
+	 * (SET_OF_outer() finds it there) and the member of the SEQUENCE that is
+	 * this SET OF has ATF_OUTER_REF.
+	 */
+	if(open_el) {
+		OUT("\n");
+		OUT("/* The SEQUENCE with this list (set by the decoders) */\n");
+		OUT("const void *_asn_outer;\n");
+	}
 	INDENT(-1);
 
 	PCTX_DEF;
@@ -1371,7 +1494,17 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 		}
 		v->_anonymous_type = 1;
 		arg->embed++;
-		if(emit_member_table(arg, v, NULL)) {
+		if(sof_open_element(expr)) {
+			/* An open type element (checked when the type was declared) */
+			arg_t harg = *arg;
+			asn1c_ioc_table_and_objset_t otao;
+			harg.expr = expr->parent_expr;
+			otao = asn1c_get_ioc_table(&harg);
+			if(!otao.ioct || emit_member_table(arg, v, &otao)) {
+				arg->embed--;
+				return -1;
+			}
+		} else if(emit_member_table(arg, v, NULL)) {
 			arg->embed--;
 			return -1;
 		}
@@ -1574,6 +1707,8 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
     open_type_choice->expr_type = ASN_CONSTR_OPEN_TYPE;
     open_type_choice->_type_unique_index = arg->expr->_type_unique_index;
     open_type_choice->parent_expr = arg->expr->parent_expr;
+    /* The element of a SET OF / SEQUENCE OF is an anonymous type */
+    open_type_choice->_anonymous_type = arg->expr->_anonymous_type;
     /* An OPTIONAL (or extension) open type is a pointer in the structure,
      * as its member table entry (ATF_POINTER) says */
     open_type_choice->marker.flags |= arg->expr->marker.flags & EM_INDIRECT;
@@ -5963,6 +6098,8 @@ static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target = arg->target->target;
     asn1p_expr_t *parent_expr = arg->expr;
+    arg_t holder_arg;
+    char sel_id[300];
 
     const asn1p_constraint_t *crc =
         asn1p_get_component_relation_constraint(expr->combined_constraints);
@@ -5970,6 +6107,27 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         /* Not an Open Type, it seems. */
         OUT("0");
         return 0;
+    }
+
+    /*
+     * The element of a SET OF or SEQUENCE OF: the id is a component of the
+     * SEQUENCE that holds it (X.682 10.10 a, sof_open_check()), the
+     * decoders hand that structure to the selector, which is named after the
+     * SET OF.
+     */
+    snprintf(sel_id, sizeof(sel_id), "%s", MKID(expr));
+    if(parent_expr->expr_type == ASN_CONSTR_SET_OF
+       || parent_expr->expr_type == ASN_CONSTR_SEQUENCE_OF) {
+        snprintf(sel_id, sizeof(sel_id), "%s", MKID(parent_expr));
+        holder_arg = *arg;
+        parent_expr = parent_expr->parent_expr;
+        holder_arg.expr = parent_expr;
+        arg = &holder_arg;
+        if(!parent_expr) {
+            FATAL("The open type element at line %d has no enclosing "
+                  "SEQUENCE", expr->_lineno);
+            return -1;
+        }
     }
 
     const asn1p_ref_t *objset_ref =
@@ -6166,7 +6324,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             REDIR(OT_CODE);
             OUT("static asn_type_selector_result_t\n");
             OUT("select_%s_", c_name(arg).compound_name);
-            OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
+            OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
             INDENT(+1);
             OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
             OUT("(void)parent_type;\n");
@@ -6197,7 +6355,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             OUT("\n");
             REDIR(save_target);
             OUT("select_%s_", c_name(arg).compound_name);
-            OUT("%s_type", MKID(expr));
+            OUT("%s_type", sel_id);
             return 0;
         } else if(opt_ioc->ioct->rows == 0) {
             OUT("0");
@@ -6323,7 +6481,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       REDIR(OT_CODE);
       OUT("static asn_type_selector_result_t\n");
       OUT("select_%s_", c_name(arg).compound_name);
-      OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
+      OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
       INDENT(+1);
 
       OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
@@ -6418,13 +6576,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 
       REDIR(save_target);
       OUT("select_%s_", c_name(arg).compound_name);
-      OUT("%s_type", MKID(expr));
+      OUT("%s_type", sel_id);
     } else {
       // Either it is not a variable, or there is no duplicate types.
       REDIR(OT_CODE);
       OUT("static asn_type_selector_result_t\n");
       OUT("select_%s_", c_name(arg).compound_name);
-      OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
+      OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
       INDENT(+1);
 
       OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
@@ -6502,7 +6660,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 
       REDIR(save_target);
       OUT("select_%s_", c_name(arg).compound_name);
-      OUT("%s_type", MKID(expr));
+      OUT("%s_type", sel_id);
     }
     
     return 0;
@@ -6574,6 +6732,9 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
     } else if(outmost_tag && outmost_tag->tag_value == -1) {
         OUT("ATF_ANY_TYPE | ");
     }
+    /* A SET OF whose elements are open types that a component of this
+     * SEQUENCE selects: its decoders must tell it which SEQUENCE it is in */
+    if(sof_open_element(expr)) OUT("ATF_OUTER_REF | ");
     OUT("%s, ",
 		(expr->marker.flags & EM_INDIRECT)?"ATF_POINTER":"ATF_NOFLAGS");
 	if((expr->marker.flags & EM_OMITABLE) == EM_OMITABLE) {
@@ -6746,7 +6907,12 @@ selector:
 		OUT("0, 0, /* No default value */\n");
 	}
 	if(C99_MODE) OUT(".name = ");
-	if(expr->_anonymous_type && !strcmp(expr->Identifier, "Member")) {
+	if(expr->_anonymous_type && !strcmp(expr->Identifier, "Member")
+	   && is_open_type(arg, expr, opt_ioc)) {
+		/* X.681 14.11: the delimiter of an open type value in a SET OF or
+		 * SEQUENCE OF is OPEN_TYPE */
+		OUT("\"OPEN_TYPE\"\n");
+	} else if(expr->_anonymous_type && !strcmp(expr->Identifier, "Member")) {
 		OUT("\"\"\n");
 	} else if(is_object_cell_type(expr)) {
 		/* X.693: the XML element of an open type value is the type's

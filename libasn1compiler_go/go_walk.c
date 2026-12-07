@@ -596,6 +596,34 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
      * addition groups (the others are not supported by the Go backend). */
     if(go_is_struct_kind(parent->expr_type)) {
         asn1p_expr_t *open_m = NULL;
+        /* An open type element of a SET OF / SEQUENCE OF selected by a
+         * component of this SEQUENCE (the X.501 Attribute pattern, KNOWN-ISSUES
+         * row 161) has no Go representation yet. */
+        TQ_FOR(child, &(parent->members), next) {
+            asn1p_expr_t *el;
+            const asn1p_constraint_t *cr;
+            if(child->expr_type != ASN_CONSTR_SET_OF
+               && child->expr_type != ASN_CONSTR_SEQUENCE_OF)
+                continue;
+            el = TQ_FIRST(&child->members);
+            if(!el || el->meta_type != AMT_TYPEREF
+               || el->expr_type != A1TC_REFERENCE || !el->reference
+               || el->reference->comp_count != 2
+               || el->reference->components[1].lex_type != RLT_AmpUppercase)
+                continue;
+            cr = asn1p_get_component_relation_constraint(el->constraints);
+            if(cr && cr->el_count >= 2) {
+                fprintf(stderr,
+                        "asn1cgo: open type element of %s %s: an open type as "
+                        "the element of a SET OF or SEQUENCE OF selected by a "
+                        "component of the enclosing SEQUENCE is not supported "
+                        "(KNOWN-ISSUES row 161) (module %s)\n",
+                        ctx->toptype ? ctx->toptype : "?",
+                        child->Identifier ? child->Identifier : "?",
+                        ctx->module ? ctx->module : "?");
+                return -1;
+            }
+        }
         TQ_FOR(child, &(parent->members), next)
             if(go_construct_is_open_type(child)) { open_m = child; break; }
         asn1p_expr_t *idm = open_m

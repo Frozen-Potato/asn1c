@@ -8,6 +8,7 @@
 #include <asn_internal.h>
 #include <constr_SET_OF.h>
 #include <asn_SET_OF.h>
+#include <OPEN_TYPE.h>
 #include <errno.h>
 
 /*
@@ -171,10 +172,19 @@ SET_OF_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         ASN_DEBUG("OER SET OF %s Decoding PHASE 1", td->name);
 
         for(; ctx->left > 0; ctx->left--) {
-            asn_dec_rval_t rv = elm->type->op->oer_decoder(
-                opt_codec_ctx, elm->type,
-                elm->encoding_constraints.oer_constraints, &ctx->ptr, ptr,
-                size);
+            asn_dec_rval_t rv;
+            if(elm->flags & ATF_OPEN_TYPE) {
+                /* Selected by a component of the enclosing SEQUENCE */
+                const void *outer = SET_OF_outer(td, st);
+                if(!outer) RETURN(RC_FAIL);
+                rv = OPEN_TYPE_oer_get_elem(opt_codec_ctx, td, outer, elm,
+                                            &ctx->ptr, ptr, size);
+            } else {
+                rv = elm->type->op->oer_decoder(
+                    opt_codec_ctx, elm->type,
+                    elm->encoding_constraints.oer_constraints, &ctx->ptr, ptr,
+                    size);
+            }
             ADVANCE(rv.consumed);
             switch(rv.code) {
             case RC_OK:

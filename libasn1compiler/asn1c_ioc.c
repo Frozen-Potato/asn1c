@@ -73,8 +73,22 @@ asn1c_get_ioc_table(arg_t *arg) {
     asn1c_ioc_table_and_objset_t failed_ioc_tao = { 0, 0, 1 };
 
     TQ_FOR(memb, &(expr->members), next) {
-        const asn1p_constraint_t *cr_ct =
-            asn1p_get_component_relation_constraint(memb->constraints);
+        /* The element of an inline SET OF / SEQUENCE OF member carries the
+         * constraint of an open type that this SEQUENCE's component selects
+         * (X.682 10.10 a): SET OF and SEQUENCE OF are no level of its own) */
+        const asn1p_expr_t *cmemb = memb;
+        const asn1p_constraint_t *cr_ct;
+        if((memb->expr_type == ASN_CONSTR_SET_OF
+            || memb->expr_type == ASN_CONSTR_SEQUENCE_OF)
+           && TQ_FIRST(&memb->members)
+           && TQ_FIRST(&memb->members)->meta_type == AMT_TYPEREF
+           && TQ_FIRST(&memb->members)->expr_type == A1TC_REFERENCE
+           && TQ_FIRST(&memb->members)->reference
+           && TQ_FIRST(&memb->members)->reference->comp_count == 2
+           && TQ_FIRST(&memb->members)->reference->components[1].lex_type
+                  == RLT_AmpUppercase)
+            cmemb = TQ_FIRST(&memb->members);
+        cr_ct = asn1p_get_component_relation_constraint(cmemb->constraints);
         const asn1p_ref_t *tmpref =
             asn1c_get_information_object_set_reference_from_constraint(arg,
                                                                        cr_ct);

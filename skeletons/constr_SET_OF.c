@@ -6,6 +6,7 @@
 #include <asn_internal.h>
 #include <constr_SET_OF.h>
 #include <asn_SET_OF.h>
+#include <OPEN_TYPE.h>
 
 /*
  * Number of bytes left for this structure.
@@ -61,6 +62,15 @@
 		rval.consumed = consumed_myself;\
 		return rval;			\
 	} while(0)
+
+const void *
+SET_OF_outer(const asn_TYPE_descriptor_t *td, const void *sptr) {
+	const asn_SET_OF_specifics_t *specs =
+		(const asn_SET_OF_specifics_t *)td->specifics;
+	/* "const void *_asn_outer" is right before the asn_struct_ctx_t */
+	return *(const void *const *)((const char *)sptr + specs->ctx_offset
+								   - sizeof(void *));
+}
 
 /*
  * The decoder of the SET OF type.
@@ -205,8 +215,16 @@ SET_OF_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		/*
 		 * Invoke the member fetch routine according to member's type
 		 */
-		rval = elm->type->op->ber_decoder(opt_codec_ctx,
+		if(elm->flags & ATF_OPEN_TYPE) {
+			/* Selected by a component of the enclosing SEQUENCE */
+			const void *outer = SET_OF_outer(td, st);
+			if(!outer) RETURN(RC_FAIL);
+			rval = OPEN_TYPE_ber_get_elem(opt_codec_ctx, td, outer, elm,
+				&ctx->ptr, ptr, LEFT);
+		} else {
+			rval = elm->type->op->ber_decoder(opt_codec_ctx,
 				elm->type, &ctx->ptr, ptr, LEFT, 0);
+		}
 		ASN_DEBUG("In %s SET OF %s code %d consumed %d",
 			td->name, elm->type->name,
 			rval.code, (int)rval.consumed);
@@ -641,9 +659,16 @@ SET_OF_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 
 			/* Invoke the inner type decoder, m.b. multiple times */
 			ASN_DEBUG("XER/SET OF element [%s]", elm_tag);
-			tmprval = element->type->op->xer_decoder(opt_codec_ctx,
-					element->type, &ctx->ptr, elm_tag,
-					buf_ptr, size);
+			if(element->flags & ATF_OPEN_TYPE) {
+				const void *outer = SET_OF_outer(td, st);
+				if(!outer) RETURN(RC_FAIL);
+				tmprval = OPEN_TYPE_xer_get_elem(opt_codec_ctx, td, outer,
+						element, &ctx->ptr, elm_tag, buf_ptr, size);
+			} else {
+				tmprval = element->type->op->xer_decoder(opt_codec_ctx,
+						element->type, &ctx->ptr, elm_tag,
+						buf_ptr, size);
+			}
 			if(tmprval.code == RC_OK) {
 				asn_anonymous_set_ *list = _A_SET_FROM_VOID(st);
 				if(ASN_SET_ADD(list, ctx->ptr) != 0)
@@ -1000,6 +1025,15 @@ SET_OF_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 		ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
 		if(ret) return ret;
+
+		/* An open type element: the alternative the component of the
+		 * enclosing SEQUENCE selects (X.682 10.10, 10.19), when the
+		 * SEQUENCE told us which it is. */
+		if(elm->flags & ATF_OPEN_TYPE) {
+			ret = OPEN_TYPE_check_elem(td, SET_OF_outer(td, sptr), elm,
+			                           memb_ptr, ctfailcb, app_key);
+			if(ret) return ret;
+		}
 	}
 
 	return 0;
@@ -1071,8 +1105,16 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		for(i = 0; i < nelems; i++) {
 			void *ptr = 0;
 			ASN_DEBUG("SET OF %s decoding", elm->type->name);
-			rv = elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
-				elm->encoding_constraints.per_constraints, &ptr, pd);
+			if(elm->flags & ATF_OPEN_TYPE) {
+				const void *outer = SET_OF_outer(td, st);
+				if(!outer)
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
+				rv = OPEN_TYPE_uper_get_elem(opt_codec_ctx, td, outer, elm,
+					&ptr, pd);
+			} else {
+				rv = elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
+					elm->encoding_constraints.per_constraints, &ptr, pd);
+			}
 			ASN_DEBUG("%s SET OF %s decoded %d, %p",
 				td->name, elm->type->name, rv.code, ptr);
 			if(rv.code == RC_OK) {
@@ -1364,8 +1406,16 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		for(i = 0; i < nelems; i++) {
 			void *ptr = 0;
 			ASN_DEBUG("SET OF %s decoding", elm->type->name);
-			rv = elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
-			                                 elm->encoding_constraints.per_constraints, &ptr, pd);
+			if(elm->flags & ATF_OPEN_TYPE) {
+				const void *outer = SET_OF_outer(td, st);
+				if(!outer)
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
+				rv = OPEN_TYPE_aper_get_elem(opt_codec_ctx, td, outer, elm,
+				                             &ptr, pd);
+			} else {
+				rv = elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
+				                                 elm->encoding_constraints.per_constraints, &ptr, pd);
+			}
 			ASN_DEBUG("%s SET OF %s decoded %d, %p",
 			          td->name, elm->type->name, rv.code, ptr);
 			if(rv.code == RC_OK) {
@@ -1633,7 +1683,10 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     for(; rnd_len > 0; rnd_len--) {
         asn_anonymous_set_ *list = _A_SET_FROM_VOID(st);
         void *ptr = 0;
-        asn_random_fill_result_t tmpres = elm->type->op->random_fill(
+        asn_random_fill_result_t tmpres;
+        /* An open type element has no value of its own to make up */
+        if(!elm->type->op->random_fill) break;
+        tmpres = elm->type->op->random_fill(
             elm->type, &ptr, &elm->encoding_constraints,
             (max_length > res_ok.length ? max_length - res_ok.length : 0)
                 / rnd_len);

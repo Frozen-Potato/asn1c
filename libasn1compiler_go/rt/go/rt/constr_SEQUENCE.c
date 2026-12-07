@@ -260,6 +260,47 @@ SEQUENCE_group_set_outer(const asn_TYPE_member_t *group, void *gptr,
 	*slot = st;
 }
 
+/*
+ * The first two members of asn_SET_OF_specifics_t (constr_SET_OF.h, which
+ * this file does not depend on) and of asn_SEQUENCE_specifics_t: the size of
+ * the structure and the offset of its asn_struct_ctx_t.
+ */
+static void
+SEQUENCE__outer_ref_layout(const asn_TYPE_member_t *elm, unsigned *size,
+						   unsigned *ctx_offset) {
+	const char *specs = (const char *)elm->type->specifics;
+	memcpy(size, specs, sizeof(unsigned));
+	memcpy(ctx_offset, specs + sizeof(unsigned), sizeof(unsigned));
+}
+
+int
+SEQUENCE_outer_ref_set(const asn_TYPE_member_t *elm, void **memb_ptr2,
+					   const void *st) {
+	unsigned size, ctx_offset;
+	if(!(elm->flags & ATF_OUTER_REF)) return 0;
+	SEQUENCE__outer_ref_layout(elm, &size, &ctx_offset);
+	if(!*memb_ptr2) {
+		*memb_ptr2 = CALLOC(1, size);
+		if(!*memb_ptr2) return -1;
+	}
+	/* "const void *_asn_outer" is right before the asn_struct_ctx_t */
+	memcpy((char *)*memb_ptr2 + ctx_offset - sizeof(void *), &st, sizeof(st));
+	return 0;
+}
+
+void *
+SEQUENCE_outer_ref_copy(const asn_TYPE_member_t *elm, const void *memb_ptr,
+						const void *st) {
+	unsigned size, ctx_offset;
+	void *copy;
+	SEQUENCE__outer_ref_layout(elm, &size, &ctx_offset);
+	copy = MALLOC(size);
+	if(!copy) return NULL;
+	memcpy(copy, memb_ptr, size);
+	memcpy((char *)copy + ctx_offset - sizeof(void *), &st, sizeof(st));
+	return copy;
+}
+
 void *
 SEQUENCE_group_with_outer(const asn_TYPE_member_t *group, const void *gptr,
 						  const void *st) {
@@ -934,6 +975,8 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		} else if(elements[edx].flags & ATF_OPEN_TYPE) {
 			rval = OPEN_TYPE_ber_get(opt_codec_ctx, td, st, &elements[edx], ptr, LEFT);
         } else {
+			if(SEQUENCE_outer_ref_set(&elements[edx], memb_ptr2, st))
+				RETURN(RC_FAIL);
 			rval = elements[edx].type->op->ber_decoder(opt_codec_ctx,
 					elements[edx].type,
 					memb_ptr2, ptr, LEFT,
@@ -1369,6 +1412,8 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			} else if(elm->flags & ATF_OPEN_TYPE) {
 				tmprval = OPEN_TYPE_xer_get(opt_codec_ctx, td, st, elm, ptr, size);
 			} else {
+				if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
+					RETURN(RC_FAIL);
 				/* Invoke the inner type decoder, m.b. multiple times */
 				tmprval = elm->type->op->xer_decoder(opt_codec_ctx,
 						elm->type, memb_ptr2, elm->name,
@@ -1881,6 +1926,13 @@ SEQUENCE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			if(!gcopy) return -1;
 			ret = constr(elm->type, gcopy, ctfailcb, app_key);
 			FREEMEM(gcopy);
+		} else if(elm->flags & ATF_OUTER_REF) {
+			/* A SET OF whose elements are typed by a component of this
+			 * SEQUENCE: check a shallow copy that has this SEQUENCE. */
+			void *ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+			if(!ccopy) return -1;
+			ret = constr(elm->type, ccopy, ctfailcb, app_key);
+			FREEMEM(ccopy);
 		} else {
 			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
 		}
@@ -2134,6 +2186,11 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(elm->flags & ATF_OPEN_TYPE) {
 			rv = OPEN_TYPE_uper_get(opt_codec_ctx, td, st, elm, pd);
 		} else {
+			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
+				FREEMEM(opres);
+				FREEMEM(pend);
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			}
 			rv = elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
 					elm->encoding_constraints.per_constraints, memb_ptr2, pd);
 		}
@@ -2679,6 +2736,11 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(elm->flags & ATF_OPEN_TYPE) {
 			rv = OPEN_TYPE_aper_get(opt_codec_ctx, td, st, elm, pd);
 		} else {
+			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
+				FREEMEM(opres);
+				FREEMEM(pend);
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			}
 			rv = elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
 					elm->encoding_constraints.per_constraints, memb_ptr2, pd);
 		}

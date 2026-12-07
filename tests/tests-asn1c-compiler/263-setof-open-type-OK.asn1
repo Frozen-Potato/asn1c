@@ -1,0 +1,102 @@
+-- OK: Everything is fine
+-- An open type that is the element of a SET OF or SEQUENCE OF, selected by a
+-- component of the SEQUENCE that holds the SET OF ("values SET OF
+-- ATTRIBUTE.&Type({AttrSet}{@type})", the X.501 Attribute pattern): "@type"
+-- names a component of the outermost enclosing set, sequence or choice type
+-- and SET OF and SEQUENCE OF are no such type (X.682 10.10 a). Each element is
+-- an open type value of the type the component selects (X.682 10.9, 10.19).
+-- See check-263.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c and
+-- check-263.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .263
+
+ModuleSetofOpen
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 263 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	ATTRIBUTE ::= CLASS {
+		&id	INTEGER UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	-- a closed set
+	AttrSet ATTRIBUTE ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..255) } |
+		{ ID 3 TYPE UTF8String (SIZE(0..8)) }
+	}
+
+	-- an extensible set
+	XSet ATTRIBUTE ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..255) },
+		...
+	}
+
+	-- two objects with the same type
+	DupSet ATTRIBUTE ::= {
+		{ ID 1 TYPE INTEGER (0..255) } |
+		{ ID 2 TYPE INTEGER (0..255) } |
+		{ ID 3 TYPE BOOLEAN }
+	}
+
+	-- the X.501 Attribute
+	Attribute ::= SEQUENCE {
+		type	ATTRIBUTE.&id({AttrSet}),
+		values	SET SIZE (1..MAX) OF ATTRIBUTE.&Type({AttrSet}{@type})
+	}
+
+	-- a SEQUENCE OF, an OPTIONAL list, members around them
+	AttributeSeq ::= SEQUENCE {
+		a	BOOLEAN,
+		type	ATTRIBUTE.&id({AttrSet}),
+		values	SEQUENCE OF ATTRIBUTE.&Type({AttrSet}{@type}) OPTIONAL,
+		z	BOOLEAN
+	}
+
+	-- the id is OPTIONAL
+	AttributeOptId ::= SEQUENCE {
+		type	ATTRIBUTE.&id({AttrSet}) OPTIONAL,
+		values	SET OF ATTRIBUTE.&Type({AttrSet}{@type})
+	}
+
+	-- two objects with the same type
+	AttributeDup ::= SEQUENCE {
+		type	ATTRIBUTE.&id({DupSet}),
+		values	SET OF ATTRIBUTE.&Type({DupSet}{@type})
+	}
+
+	-- an extensible set
+	AttributeExt ::= SEQUENCE {
+		type	ATTRIBUTE.&id({XSet}),
+		values	SET OF ATTRIBUTE.&Type({XSet}{@type})
+	}
+
+	-- an extension marker with root components after the list
+	AttributeMark ::= SEQUENCE {
+		type	ATTRIBUTE.&id({AttrSet}),
+		values	SET OF ATTRIBUTE.&Type({AttrSet}{@type}),
+		...,
+		extra	BOOLEAN OPTIONAL
+	}
+
+	-- the SEQUENCE is an element of a SEQUENCE OF
+	AttributeList ::= SEQUENCE OF SEQUENCE {
+		type	ATTRIBUTE.&id({AttrSet}),
+		values	SET OF ATTRIBUTE.&Type({AttrSet}{@type})
+	}
+
+	-- nested: "@type" is a component of the nested SEQUENCE only, which is
+	-- a warning (X.682 10.9) and read as "@.type"
+	Outer ::= SEQUENCE {
+		inner	SEQUENCE {
+			type	ATTRIBUTE.&id({AttrSet}),
+			values	SET OF ATTRIBUTE.&Type({AttrSet}{@type})
+		}
+	}
+
+END
