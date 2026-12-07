@@ -621,3 +621,83 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 
 	return FL_FITS_SIGNED;
 }
+
+/*
+ * X.682 10.10 a): "@id" names a component of the OUTERMOST textually
+ * enclosing set, sequence or choice type. This C and Go generator resolves
+ * the name against the SEQUENCE or SET that holds the open type, which is
+ * the same type only when the open type is not inside a nested inline set,
+ * sequence or choice. A SEQUENCE OF / SET OF is no level (X.682 10.10 a) names
+ * set, sequence and choice types), nor is a [[ ]] group (it is part of its
+ * SEQUENCE, X.680 25.14); a named type used in another type is its own
+ * outermost type, as every type assignment is textually separate.
+ */
+/* A [[ ]] group: flagged, or (before the compiler names and flags it) the
+ * unnamed OPTIONAL SEQUENCE component of a SEQUENCE or SET. */
+static int
+at_is_group(const asn1p_expr_t *e) {
+    return e->expr_type == ASN_CONSTR_SEQUENCE
+           && ((e->marker.flags & EM_EXTENSION_GROUP)
+               || (e->meta_type == AMT_TYPE && (e->marker.flags & EM_OPTIONAL)
+                   && e->Identifier == NULL && e->parent_expr
+                   && (e->parent_expr->expr_type == ASN_CONSTR_SEQUENCE
+                       || e->parent_expr->expr_type == ASN_CONSTR_SET)));
+}
+
+static int
+at_find_first_identifier(const asn1p_expr_t *e, const char *name, size_t len) {
+    const asn1p_expr_t *m;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->Identifier && strlen(m->Identifier) == len
+           && strncmp(m->Identifier, name, len) == 0)
+            return 1;
+        if(at_is_group(m) && at_find_first_identifier(m, name, len))
+            return 1;
+    }
+    return 0;
+}
+
+int
+asn1c_at_outermost_check(const asn1p_expr_t *open_member, const char *at,
+                         char *msg, size_t msg_size) {
+    const asn1p_expr_t *p, *holder = NULL, *outer = NULL;
+    static const asn1p_expr_t *warned[256];
+    static size_t nwarned;
+    const char *name;
+    size_t len, i;
+
+    if(!open_member || !at || at[0] != '@' || at[1] == '.') return 0;
+    name = at + 1;
+    len = strcspn(name, ".");
+    for(p = open_member->parent_expr; p; p = p->parent_expr) {
+        if(p->expr_type != ASN_CONSTR_SEQUENCE && p->expr_type != ASN_CONSTR_SET
+           && p->expr_type != ASN_CONSTR_CHOICE)
+            continue;
+        if(at_is_group(p)) continue;
+        if(!holder) holder = p;
+        outer = p;
+    }
+    if(!holder || holder == outer) return 0;
+    if(!at_find_first_identifier(outer, name, len)) {
+        if(!at_find_first_identifier(holder, name, len)) return 0;
+        for(i = 0; i < nwarned; i++)
+            if(warned[i] == open_member) return 0;
+        if(nwarned < sizeof(warned) / sizeof(warned[0]))
+            warned[nwarned++] = open_member;
+        snprintf(msg, msg_size,
+                 "\"@%.*s\": \"%.*s\" is not a component of the outermost "
+                 "type %s (X.682 10.9, 10.10 a)); taken as \"@.%s\"",
+                 (int)len, name, (int)len, name,
+                 outer->Identifier ? outer->Identifier : "?", name);
+        return 1;
+    }
+    if(!at_find_first_identifier(holder, name, len)) return 0;
+    snprintf(msg, msg_size,
+             "\"@%.*s\" refers to component \"%.*s\" of the outermost type %s "
+             "(X.682 10.10 a)); a reference to a component outside the "
+             "SEQUENCE or SET that holds the open type is not supported; use "
+             "\"@.%s\" for the component of the enclosing SEQUENCE",
+             (int)len, name, (int)len, name,
+             outer->Identifier ? outer->Identifier : "?", name);
+    return -1;
+}

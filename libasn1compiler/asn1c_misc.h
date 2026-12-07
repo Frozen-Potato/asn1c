@@ -80,4 +80,15 @@ enum asn1c_fitsfloat_e {
 enum asn1c_fitsfloat_e asn1c_REAL_fits(arg_t *arg, asn1p_expr_t *expr);
 const char *asn1c_prefix(void);
 
+/*
+ * X.682 10.10 a): "at" is the text of a component relation constraint
+ * ("@id", "@a.b"). 0: nothing to say. -1: the first identifier is a
+ * component of both the outermost textually enclosing set, sequence or choice
+ * type and of the nested SEQUENCE or SET that holds the open type: refused.
+ * 1: only the holder has it (not a component of the outermost type, 10.9):
+ * taken as "@.id", once per open type. *msg has the text for -1 and 1.
+ */
+int asn1c_at_outermost_check(const asn1p_expr_t *open_member, const char *at,
+                             char *msg, size_t msg_size);
+
 #endif	/* ASN1_COMPILER_MISC_H */

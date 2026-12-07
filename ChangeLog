@@ -1,4 +1,16 @@
 0.9.29-go.29:
+    * Changed: a component relation constraint "{@id}" on an open type inside
+      a nested inline SEQUENCE, SET or CHOICE names a component of the
+      outermost enclosing set, sequence or choice type (X.682 10.10 a)), but
+      was looked up in the SEQUENCE or SET that holds the open type. When
+      both have an "id" the compiler (C and Go) now refuses it, with the
+      advice to write "{@.id}"; when only the inner one has it (not a
+      component of the outermost type, X.682 10.9) it warns and reads
+      "{@.id}", as before. "{@.id}", a named inner type and a [[ ]] group
+      are not affected; naming a component of the outer type is still not
+      supported (KNOWN-ISSUES rows 160, 155). Tests: 260-at-outermost-OK,
+      260-at-outermost-nested-SE; feature-matrix ioc-at-outer-warn,
+      ioc-at-outer-refused.
     * Fixed: a binary REAL (X.690 8.5.7) whose mantissa N is longer than about
       1024 bits was refused even when its exponent brings the value into the
       double range, and a mantissa of 54 to 1024 bits was rounded twice. The

@@ -1,0 +1,18 @@
+-- SE: "@id" names a component of the outermost textually enclosing
+-- SEQUENCE (X.682 10.10 a)); the compiler resolves it in the SEQUENCE that
+-- holds the open type, so a name that both have is refused.
+-- See check-at-outermost.sh.
+
+ModuleAtOutermostNested DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &Type }
+	WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+S C ::= { { INTEGER IDENTIFIED BY 1 } | { UTF8String IDENTIFIED BY 2 } }
+
+Outer ::= SEQUENCE {
+	id C.&id({S}),
+	inner SEQUENCE { id C.&id({S}), val C.&Type({S}{@id}) }
+}
+
+END

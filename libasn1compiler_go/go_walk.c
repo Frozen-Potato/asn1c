@@ -600,6 +600,28 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
             if(go_construct_is_open_type(child)) { open_m = child; break; }
         asn1p_expr_t *idm = open_m
             ? open_id_member_outer(asn, ns, ctx->top, parent, open_m) : NULL;
+        if(open_m) {
+            const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
+                open_m->constraints);
+            if(cr && cr->el_count >= 2 && cr->elements[1]
+               && cr->elements[1]->value
+               && cr->elements[1]->value->type == ATV_REFERENCED
+               && cr->elements[1]->value->value.reference
+               && cr->elements[1]->value->value.reference->comp_count >= 1) {
+                char at_msg[600];
+                int at_rc = asn1c_at_outermost_check(open_m,
+                    cr->elements[1]->value->value.reference->components[0].name,
+                    at_msg, sizeof at_msg);
+                if(at_rc != 0)
+                    fprintf(stderr, "asn1cgo: %s: open type %s of %s: %s "
+                            "(module %s)\n",
+                            at_rc < 0 ? "error" : "warning",
+                            open_m->Identifier ? open_m->Identifier : "?",
+                            ctx->toptype ? ctx->toptype : "?", at_msg,
+                            ctx->module ? ctx->module : "?");
+                if(at_rc < 0) return -1;
+            }
+        }
         if(open_m && !idm) {
             fprintf(stderr,
                     "asn1cgo: open type %s of %s: the member its component "

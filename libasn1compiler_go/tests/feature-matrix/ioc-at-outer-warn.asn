@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- X.682 10.9, 10.10 a): the outermost type has no "id", the compiler warns and reads {@.id}
+AtOuter-Warn ::= SEQUENCE { top BOOLEAN, h SEQUENCE { id C.&id ({S}), v C.&Value ({S}{@id}) } }
+END

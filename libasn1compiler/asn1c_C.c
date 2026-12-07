@@ -6060,6 +6060,17 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     constraining_memb = asn1c_find_member_in_groups(parent_expr, cname,
                                                     &sel_holder, &sel_group,
                                                     &sel_outer);
+    if(constraining_memb) {
+        char at_msg[600];
+        int at_rc = asn1c_at_outermost_check(expr, cref->components[0].name,
+                                             at_msg, sizeof(at_msg));
+        if(at_rc < 0) {
+            FATAL("%s at line %d", at_msg, parent_expr->_lineno);
+            return -1;
+        } else if(at_rc > 0) {
+            WARNING("%s at line %d", at_msg, parent_expr->_lineno);
+        }
+    }
     if(!constraining_memb) {
         asn1p_expr_t *anc;
         for(anc = parent_expr->parent_expr; anc; anc = anc->parent_expr) {
