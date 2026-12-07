@@ -1287,7 +1287,15 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 						expr, "Member", 0));
 				assert(tmp_memb->Identifier);
 			}
-			tmp.default_cb(&tmp, NULL);
+			/*
+			 * An error in the element (FATAL) leaves the output
+			 * wherever the element was writing: stop here.
+			 */
+			if(tmp.default_cb(&tmp, NULL)) {
+				tmp_memb->marker.flags = flags;
+				arg->embed--;
+				return -1;
+			}
 			tmp_memb->marker.flags = flags;
 		arg->embed--;
 		assert(arg->target->target == OT_TYPE_DECLS ||

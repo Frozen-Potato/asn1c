@@ -1,4 +1,9 @@
 0.9.29-go.29:
+    * Fixed: a compile error (FATAL) in the element of a SEQUENCE OF or
+      SET OF, such as an open type with an unknown "@zz" or the refused
+      "{@severity,@errorId}", stops asn1c with the message and exit status 70
+      as in a flat SEQUENCE; it aborted on an assertion (exit 134)
+      (KNOWN-ISSUES row 162). Test: check-seqof-fatal.sh, 261-seqof-fatal-SE.
     * Changed: a component relation constraint "{@id}" on an open type inside
       a nested inline SEQUENCE, SET or CHOICE names a component of the
       outermost enclosing set, sequence or choice type (X.682 10.10 a)), but
