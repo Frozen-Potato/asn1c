@@ -808,34 +808,74 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 	for(ptr++; ptr < end; ptr++)
 		expval = (expval * 256) + *ptr;
 
-	m = 0.0;	/* Initial mantissa value */
-
-	/* Okay, the exponent is here. Now, what about mantissa? */
-	end = st->buf + st->size;
-	for(; ptr < end; ptr++)
-		m = ldexp(m, 8) + *ptr;
-
-	if(0)
-	ASN_DEBUG("m=%.10f, scF=%d, bF=%d, expval=%d, ldexp()=%f, ldexp()=%f\n",
-		m, scaleF, baseF, expval,
-		ldexp(m, expval * baseF + scaleF),
-		ldexp(m, scaleF) * pow(pow(2, baseF), expval)
-	);
-
 	/*
-	 * (S * N * 2^F) * B^E
-	 * Essentially:
-	m = ldexp(m, scaleF) * pow(pow(2, baseF), expval);
+	 * Okay, the exponent is here. Now, what about mantissa?
+	 * X.690 8.5.7.5: N is an unsigned binary number of any length, so its
+	 * leading octets may be zero and it may have more bits than a double
+	 * holds. The value is (S * N * 2^F) * B^E (8.5.7), so N is reduced to
+	 * its leading 64 bits and a flag for the bits below them, then rounded
+	 * once, to nearest even, to what the double can hold, and then scaled
+	 * by a power of two, which is exact. Accumulating N in a double would
+	 * overflow for N over about 1024 bits even if E brings the value back
+	 * into range, and would round twice below that.
 	 */
-	{
-		double mant = m;
-		m = ldexp(m, expval * baseF + scaleF);
+	end = st->buf + st->size;
+	while(ptr < end && *ptr == 0)
+		ptr++;		/* Leading zero octets of N */
+	if(ptr == end) {
+		m = 0.0;	/* N is zero */
+	} else {
+		uint64_t n64 = 0;
+		int sticky = 0;		/* Nonzero bits below n64 */
+		int64_t totexp;		/* Binary exponent of n64 */
+		int nbits;		/* Significant bits in n64 */
+		int drop;		/* Low bits of n64 to round away */
+		int i;
+
+		for(i = 0; i < 8 && ptr < end; i++, ptr++)
+			n64 = (n64 << 8) | *ptr;
+		totexp = (int64_t)expval * baseF + scaleF;
+		if(ptr < end) {
+			totexp += (int64_t)(end - ptr) * 8;
+			for(; ptr < end; ptr++)
+				if(*ptr) sticky = 1;
+		}
+		for(nbits = 0; nbits < 64 && (n64 >> nbits) != 0; nbits++)
+			;
+		/*
+		 * Keep at most 53 bits, and no bit below 2^-1074, the least
+		 * subnormal double, so that one rounding is the only one.
+		 */
+		drop = nbits > 53 ? nbits - 53 : 0;
+		if(totexp < -1074 - 64) {
+			drop = 65;	/* Below half of the least subnormal */
+		} else if(totexp < -1074 && -1074 - totexp > drop) {
+			drop = (int)(-1074 - totexp);
+		}
+		if(totexp > 3000) totexp = 3000;	/* Overflows anyway */
+		if(drop > 0) {
+			uint64_t q = 0;
+			int up = 0;
+			if(drop < 64) {
+				uint64_t half = (uint64_t)1 << (drop - 1);
+				uint64_t rem = n64 & ((half << 1) - 1);
+				q = n64 >> drop;
+				up = rem > half
+				  || (rem == half && (sticky || (q & 1)));
+			} else if(drop == 64) {
+				up = (n64 >> 63) && ((n64 << 1) || sticky);
+			}
+			if(up) q++;
+			m = ldexp((double)q, (int)(totexp + drop));
+		} else {
+			m = ldexp((double)n64, (int)totexp);
+		}
 		/*
 		 * X.680 21: zero is a value distinct from every nonzero
 		 * number. A nonzero mantissa scaled to zero has lost its
 		 * value: refuse it, as an overflow to infinity is refused.
 		 */
-		if(m == 0.0 && mant != 0.0) {
+		if(m == 0.0) {
 			errno = ERANGE;
 			return -1;
 		}

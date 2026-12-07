@@ -1,4 +1,11 @@
 0.9.29-go.29:
+    * Fixed: a binary REAL (X.690 8.5.7) whose mantissa N is longer than about
+      1024 bits was refused even when its exponent brings the value into the
+      double range, and a mantissa of 54 to 1024 bits was rounded twice. The
+      decoder now keeps the leading 64 bits of N and a flag for the rest,
+      rounds once to nearest even and scales exactly; a value that really
+      overflows or underflows a double is still refused (KNOWN-ISSUES row
+      159). Test: check-259.
     * Fixed (WIRE CHANGE): a SEQUENCE with an extension marker pair
       ("a, ..., b, ..., e") encoded in BER, DER and XER (and canonical XER)
       the root components after the second marker (e) before the extension
