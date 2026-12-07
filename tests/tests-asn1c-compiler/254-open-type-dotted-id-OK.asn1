@@ -1,0 +1,170 @@
+-- OK: Everything is fine
+-- An open type whose identifier is named by a dotted path (X.682 10.7-10.10):
+-- "@n.id" steps into a component n that is a SEQUENCE, SET or CHOICE (inline
+-- or by a reference), and "@.n.id" does it from the innermost SEQUENCE.
+-- The identifier is before the open type, after it, in an optional member, in
+-- a CHOICE alternative, two levels down, in a SET, and in the groups of an
+-- extension addition. See check-254.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .254
+
+ModuleDottedId
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 254 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	C ::= CLASS {
+		&id	INTEGER (0..65535) UNIQUE,
+		&Value
+	} WITH SYNTAX { ID &id VALUE &Value }
+
+	S C ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 2 VALUE INTEGER (0..255) } |
+		{ ID 3 VALUE UTF8String (SIZE(0..8)) }
+	}
+
+	Ref-N ::= SEQUENCE {
+		pad	BOOLEAN,
+		id	C.&id ({S})
+	}
+
+	Ref-Ch ::= CHOICE {
+		x	Ref-N,
+		y	NULL
+	}
+
+	-- the identifier in a SEQUENCE member before the open type
+	Seq-Before ::= SEQUENCE {
+		n	SEQUENCE {
+			pad	BOOLEAN,
+			id	C.&id ({S})
+		},
+		v	C.&Value ({S}{@n.id})
+	}
+
+	-- after it
+	Seq-After ::= SEQUENCE {
+		v	C.&Value ({S}{@n.id}),
+		n	SEQUENCE {
+			id	C.&id ({S}),
+			pad	BOOLEAN
+		}
+	}
+
+	-- optional members
+	Seq-Opt ::= SEQUENCE {
+		a	BOOLEAN,
+		n	SEQUENCE {
+			id	C.&id ({S})
+		} OPTIONAL,
+		v	C.&Value ({S}{@n.id}) OPTIONAL
+	}
+
+	-- the identifier in a SET member, in a SET
+	Set-Before ::= SET {
+		v	C.&Value ({S}{@n.id}),
+		n	SET {
+			pad	BOOLEAN,
+			id	C.&id ({S})
+		},
+		z	BOOLEAN
+	}
+
+	-- the identifier in the alternative of a CHOICE
+	Seq-Choice ::= SEQUENCE {
+		sel	CHOICE {
+			x	SEQUENCE {
+				id	C.&id ({S})
+			},
+			y	NULL
+		},
+		v	C.&Value ({S}{@sel.x.id}) OPTIONAL,
+		z	BOOLEAN
+	}
+
+	-- two levels down
+	Seq-Deep ::= SEQUENCE {
+		a	SEQUENCE {
+			b	SEQUENCE {
+				id	C.&id ({S})
+			}
+		},
+		v	C.&Value ({S}{@a.b.id})
+	}
+
+	-- members of a referenced type
+	Seq-Ref ::= SEQUENCE {
+		n	Ref-N,
+		v	C.&Value ({S}{@n.id})
+	}
+
+	Seq-Ref-Ch ::= SEQUENCE {
+		v	C.&Value ({S}{@n.x.id}) OPTIONAL,
+		n	Ref-Ch
+	}
+
+	-- the "." form: the innermost SEQUENCE
+	Seq-Inner ::= SEQUENCE {
+		top	BOOLEAN,
+		h	SEQUENCE {
+			n	SEQUENCE {
+				id	C.&id ({S})
+			},
+			v	C.&Value ({S}{@.n.id})
+		}
+	}
+
+	-- a group, with the SEQUENCE with the identifier in the same group
+	Seq-Group-Same ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ n	SEQUENCE {
+			id	C.&id ({S})
+		   },
+		   v	C.&Value ({S}{@n.id}) ]]
+	}
+
+	-- the identifier in the root, the open type in the group
+	Seq-Group-Root ::= SEQUENCE {
+		n	SEQUENCE {
+			id	C.&id ({S})
+		},
+		...,
+		[[ v	C.&Value ({S}{@n.id}),
+		   x	BOOLEAN ]]
+	}
+
+	-- the open type in the root, the identifier in the group
+	Seq-Group-Back ::= SEQUENCE {
+		v	C.&Value ({S}{@n.id}),
+		...,
+		[[ n	SEQUENCE {
+			id	C.&id ({S})
+		   },
+		   x	BOOLEAN ]]
+	}
+
+	-- the identifier in one group, the open type in the next
+	Seq-Group-Two ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ n	SEQUENCE {
+			id	C.&id ({S})
+		   } ]],
+		[[ v	C.&Value ({S}{@n.id}) ]]
+	}
+
+	Set-Group-Same ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ n	SET {
+			id	C.&id ({S})
+		   },
+		   v	C.&Value ({S}{@n.id}) ]]
+	}
+
+END

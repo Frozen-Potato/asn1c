@@ -1,0 +1,142 @@
+DotId DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type whose id is named by a dotted path (X.682 10.7-10.10):
+-- "@n.id" steps into a component n that is a SEQUENCE, SET or CHOICE (inline
+-- or by a reference), "@.n.id" does it from the innermost SEQUENCE. Generated
+-- in the same run as the other e2e specs (tests/run-e2e.sh); see
+-- dotid_test.go.
+
+    DTCLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &Type
+    } WITH SYNTAX { CODE &code TYPE &Type }
+    DtObjs DTCLS ::= {
+        { CODE 1 TYPE BOOLEAN } |
+        { CODE 2 TYPE INTEGER (0..255) } |
+        { CODE 3 TYPE UTF8String (SIZE(0..8)) }
+    }
+
+    DtRefN ::= SEQUENCE {
+        pad BOOLEAN,
+        code DTCLS.&code ({DtObjs})
+    }
+    DtRefCh ::= CHOICE {
+        x DtRefN,
+        y NULL
+    }
+
+    -- the id in a SEQUENCE member before the open type, after it
+    DBefore ::= SEQUENCE {
+        n SEQUENCE {
+            pad BOOLEAN,
+            code DTCLS.&code ({DtObjs})
+        },
+        v DTCLS.&Type ({DtObjs}{@n.code})
+    }
+    DAfter ::= SEQUENCE {
+        v DTCLS.&Type ({DtObjs}{@n.code}),
+        n SEQUENCE {
+            code DTCLS.&code ({DtObjs}),
+            pad BOOLEAN
+        }
+    }
+    -- optional members
+    DOpt ::= SEQUENCE {
+        a BOOLEAN,
+        n SEQUENCE {
+            code DTCLS.&code ({DtObjs})
+        } OPTIONAL,
+        v DTCLS.&Type ({DtObjs}{@n.code}) OPTIONAL
+    }
+    -- in a SET, a SET member
+    DSetBefore ::= SET {
+        v DTCLS.&Type ({DtObjs}{@n.code}),
+        n SET {
+            pad BOOLEAN,
+            code DTCLS.&code ({DtObjs})
+        },
+        z BOOLEAN
+    }
+    -- the alternative of a CHOICE
+    DChoice ::= SEQUENCE {
+        sel CHOICE {
+            x SEQUENCE {
+                code DTCLS.&code ({DtObjs})
+            },
+            y NULL
+        },
+        v DTCLS.&Type ({DtObjs}{@sel.x.code}) OPTIONAL,
+        z BOOLEAN
+    }
+    -- two levels down
+    DDeep ::= SEQUENCE {
+        a SEQUENCE {
+            b SEQUENCE {
+                code DTCLS.&code ({DtObjs})
+            }
+        },
+        v DTCLS.&Type ({DtObjs}{@a.b.code})
+    }
+    -- members of a referenced type
+    DRef ::= SEQUENCE {
+        n DtRefN,
+        v DTCLS.&Type ({DtObjs}{@n.code})
+    }
+    DRefChoice ::= SEQUENCE {
+        v DTCLS.&Type ({DtObjs}{@n.x.code}) OPTIONAL,
+        n DtRefCh
+    }
+    -- the "." form: the innermost SEQUENCE
+    DInner ::= SEQUENCE {
+        top BOOLEAN,
+        h SEQUENCE {
+            n SEQUENCE {
+                code DTCLS.&code ({DtObjs})
+            },
+            v DTCLS.&Type ({DtObjs}{@.n.code})
+        }
+    }
+    -- the groups of an extension addition
+    DGSame ::= SEQUENCE {
+        a BOOLEAN,
+        ...,
+        [[ n SEQUENCE {
+               code DTCLS.&code ({DtObjs})
+           },
+           v DTCLS.&Type ({DtObjs}{@n.code}) ]]
+    }
+    DGRoot ::= SEQUENCE {
+        n SEQUENCE {
+            code DTCLS.&code ({DtObjs})
+        },
+        ...,
+        [[ v DTCLS.&Type ({DtObjs}{@n.code}),
+           x BOOLEAN ]]
+    }
+    DGBack ::= SEQUENCE {
+        v DTCLS.&Type ({DtObjs}{@n.code}),
+        ...,
+        [[ n SEQUENCE {
+               code DTCLS.&code ({DtObjs})
+           },
+           x BOOLEAN ]]
+    }
+    DGTwo ::= SEQUENCE {
+        a BOOLEAN,
+        ...,
+        [[ n SEQUENCE {
+               code DTCLS.&code ({DtObjs})
+           } ]],
+        [[ v DTCLS.&Type ({DtObjs}{@n.code}) ]]
+    }
+    DSetGSame ::= SET {
+        a BOOLEAN,
+        ...,
+        [[ n SET {
+               code DTCLS.&code ({DtObjs})
+           },
+           v DTCLS.&Type ({DtObjs}{@n.code}) ]]
+    }
+
+END

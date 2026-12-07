@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- moving up through the enclosing types (X.682 10.10 b, the ErrorMessage form): not supported
+Dot-Up ::= SEQUENCE { id C.&id ({S}), l SEQUENCE OF SEQUENCE { v C.&Value ({S}{@...id}) } }
+END

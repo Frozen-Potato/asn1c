@@ -336,6 +336,7 @@ go_conv_cross_rename(char *s, const char *spec_cid, const char *tb) {
 typedef struct {
     char *top, *vgrp, *vmem, *igrp, *imem;
     int vopt, iopt;
+    char *vcond, *icond;    /* conditions on `in`, instead of the members */
 } conv_xcheck;
 static conv_xcheck *g_conv_xchk = NULL;
 static int g_conv_n_xchk = 0, g_conv_cap_xchk = 0;
@@ -359,6 +360,25 @@ go_conv_record_cross_check(const char *top_cid, const char *vgrp,
     x->igrp = igrp ? go_cstrdup(igrp) : NULL;
     x->imem = go_cstrdup(imem);
     x->iopt = iopt;
+    x->vcond = x->icond = NULL;
+}
+
+void
+go_conv_record_cross_check_cond(const char *node_cid, const char *vcond,
+                                const char *icond, const char *label) {
+    if(g_conv_n_xchk + 1 > g_conv_cap_xchk) {
+        int nc = g_conv_cap_xchk ? g_conv_cap_xchk * 2 : 8;
+        conv_xcheck *nr = realloc(g_conv_xchk, (size_t)nc * sizeof(conv_xcheck));
+        if(!nr) { conv_failed_set(); return; }
+        g_conv_xchk = nr;
+        g_conv_cap_xchk = nc;
+    }
+    conv_xcheck *x = &g_conv_xchk[g_conv_n_xchk++];
+    memset(x, 0, sizeof *x);
+    x->top = cid_dup(node_cid);
+    x->vmem = go_cstrdup(label);
+    x->vcond = go_cstrdup(vcond);
+    x->icond = go_cstrdup(icond);
 }
 
 /* Appended to the to_tree body of top-level struct node cid: a value whose
@@ -369,6 +389,15 @@ go_conv_cross_check(char *s, const char *cid, const char *label) {
     for(int i = 0; i < g_conv_n_xchk; i++) {
         conv_xcheck *x = &g_conv_xchk[i];
         if(!go_conv_cid_eq(x->top, cid)) continue;
+        if(x->vcond) {
+            char *c = go_cfmt("    if ((%s) && !(%s))\n"
+                              "        return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", "
+                              "\"the open type is present and its id is not\");\n",
+                              x->vcond, x->icond, label, x->vmem);
+            s = go_ca(s, c);
+            free(c);
+            continue;
+        }
         /* open type present: its group exists, the OPTIONAL slot is set */
         char *vc;
         if(x->vgrp && x->vopt)

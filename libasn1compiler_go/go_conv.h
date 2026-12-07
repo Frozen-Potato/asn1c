@@ -96,6 +96,14 @@ void go_conv_record_cross_check(const char *top_cid, const char *vgrp,
                                 const char *vmem, int vopt, const char *igrp,
                                 const char *imem, int iopt);
 
+/* The same for an open type whose id is named by a dotted path (`@n.id`):
+ * node_cid is the struct node whose to_tree body gets the check, vcond and
+ * icond are C conditions on `in` (the flat struct of that node) that hold
+ * when the open type is present and when its id is present; label names the
+ * open type member in the error. */
+void go_conv_record_cross_check_cond(const char *node_cid, const char *vcond,
+                                     const char *icond, const char *label);
+
 /* Record a PDU root (cid prefixed or bare). The caller mirrors asn1c's
  * -pdu=auto membership rule over the same AST. */
 void go_conv_record_pdu(const char *cid);

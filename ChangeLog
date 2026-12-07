@@ -1,4 +1,23 @@
 0.9.29-go.29:
+    * Fixed: an open type whose id is named by a dotted path ({@n.id},
+      {@sel.x.id}, {@.n.id}, X.682 10.8, 10.9: each identifier but the
+      last names a SEQUENCE, SET or CHOICE component, inline or by a
+      reference) stopped asn1c (the C generator: "Can not find n.id"; the Go
+      backend refused it with exit 70). The selector of the C code now steps
+      through those components of the SEQUENCE or SET that holds the open
+      type (a CHOICE alternative must be the present one), also in a
+      [[ ]] group and with -findirect-choice, and every codec selects the type
+      by that id (the constraint check compares it). The Go backend
+      generates them (the id is an ordinary member; a value with the open
+      type and without the id, the member of the path being absent or the
+      CHOICE alternative another one, is refused by to_tree) and gives the
+      C encoding byte for byte, also with -fopen-type-unknown. Still
+      refused: an id outside the SEQUENCE or SET that holds the open type
+      (@x from an inner SEQUENCE, @..x, @...x, X.682 10.10); the C
+      message now says so (KNOWN-ISSUES row 154;
+      the rest is row 155).
+      Tests: check-254, check-255; Go e2e dotid, gounknown; feature-matrix
+      ioc-dotted-*.
     * Fixed: the Go backend refused (exit 70) an open type inside an
       extension addition group [[ ]] and inside an inline SEQUENCE or SET
       (a member of the group or struct, in a CHOICE alternative or in a

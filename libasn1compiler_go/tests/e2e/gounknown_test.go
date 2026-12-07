@@ -26,27 +26,30 @@ type guCodec struct {
 }
 
 func guCodecs() []guCodec {
-	d := func(f1, f2, f3, f4 func([]byte) (any, error)) map[string]func([]byte) (any, error) {
-		return map[string]func([]byte) (any, error){"same": f1, "root": f2, "back": f3, "iseq": f4}
+	d := func(f1, f2, f3, f4, f5 func([]byte) (any, error)) map[string]func([]byte) (any, error) {
+		return map[string]func([]byte) (any, error){"same": f1, "root": f2, "back": f3, "iseq": f4, "dot": f5}
 	}
 	return []guCodec{
 		{"APER", rt.CodecAPER, func(v guVector) []byte { return v.aper },
 			d(func(b []byte) (any, error) { return gu.DecodeUGSame(b) },
 				func(b []byte) (any, error) { return gu.DecodeUGRoot(b) },
 				func(b []byte) (any, error) { return gu.DecodeUGBack(b) },
-				func(b []byte) (any, error) { return gu.DecodeUISeq(b) }),
+				func(b []byte) (any, error) { return gu.DecodeUISeq(b) },
+				func(b []byte) (any, error) { return gu.DecodeUDot(b) }),
 			func(v any) ([]byte, error) { return v.(interface{ Encode() ([]byte, error) }).Encode() }},
 		{"UPER", rt.CodecUPER, func(v guVector) []byte { return v.uper },
 			d(func(b []byte) (any, error) { return gu.DecodeUPERUGSame(b) },
 				func(b []byte) (any, error) { return gu.DecodeUPERUGRoot(b) },
 				func(b []byte) (any, error) { return gu.DecodeUPERUGBack(b) },
-				func(b []byte) (any, error) { return gu.DecodeUPERUISeq(b) }),
+				func(b []byte) (any, error) { return gu.DecodeUPERUISeq(b) },
+				func(b []byte) (any, error) { return gu.DecodeUPERUDot(b) }),
 			func(v any) ([]byte, error) { return v.(interface{ EncodeUPER() ([]byte, error) }).EncodeUPER() }},
 		{"JER", rt.CodecJER, func(v guVector) []byte { return v.jer },
 			d(func(b []byte) (any, error) { return gu.DecodeJERUGSame(b) },
 				func(b []byte) (any, error) { return gu.DecodeJERUGRoot(b) },
 				func(b []byte) (any, error) { return gu.DecodeJERUGBack(b) },
-				func(b []byte) (any, error) { return gu.DecodeJERUISeq(b) }),
+				func(b []byte) (any, error) { return gu.DecodeJERUISeq(b) },
+				func(b []byte) (any, error) { return gu.DecodeJERUDot(b) }),
 			func(v any) ([]byte, error) { return v.(interface{ EncodeJER() ([]byte, error) }).EncodeJER() }},
 	}
 }
@@ -60,7 +63,7 @@ func guRaw(t *testing.T, what string, c guCodec, r *rt.OpenTypeRaw) {
 
 func TestGroupOpenUnknown(t *testing.T) {
 	for _, c := range guCodecs() {
-		for _, name := range []string{"same", "root", "back", "iseq"} {
+		for _, name := range []string{"same", "root", "back", "iseq", "dot"} {
 			in := c.vec(guVectors[name])
 			v, err := c.dec[name](in)
 			if err != nil {
@@ -90,6 +93,11 @@ func TestGroupOpenUnknown(t *testing.T) {
 					t.Fatalf("%s %s: %+v", c.name, name, p)
 				}
 				guRaw(t, name, c, p.Inner.Value.Unknown)
+			case *gu.UDot:
+				if !p.A || p.N.Did != 4 || p.Value.Present != gu.UDotValuePrUnknown {
+					t.Fatalf("%s %s: %+v", c.name, name, p)
+				}
+				guRaw(t, name, c, p.Value.Unknown)
 			default:
 				t.Fatalf("%s %s: %T", c.name, name, v)
 			}

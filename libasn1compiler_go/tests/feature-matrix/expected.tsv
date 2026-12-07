@@ -82,3 +82,15 @@ int-named-wide	REFUSED	INTEGER Wide resolves to INTEGER_t with no combined const
 int-named-wide-c	OK
 choice-unknown-skip	OK
 choice-unknown-keep	OK
+ioc-dotted-before	OK
+ioc-dotted-after	OK
+ioc-dotted-opt	OK
+ioc-dotted-set	OK
+ioc-dotted-choice	OK
+ioc-dotted-deep	OK
+ioc-dotted-ref	OK
+ioc-dotted-inner	OK
+ioc-dotted-group	OK
+ioc-dotted-group-back	OK
+ioc-dotted-outer	KNOWN-BROKEN	C generator refusal, see KNOWN-ISSUES (new row)
+ioc-dotted-up	KNOWN-BROKEN	parser refusal, see KNOWN-ISSUES (new row)

@@ -47,4 +47,10 @@ UISeq ::= SEQUENCE {
         ival UCLS.&Type ({UObjs}{@iid})
     }
 }
+-- the id inside an inline SEQUENCE, named by a dotted path (X.682 10.8)
+UDot ::= SEQUENCE {
+    a BOOLEAN,
+    n SEQUENCE { did UCLS.&code ({UObjs}) },
+    dval UCLS.&Type ({UObjs}{@n.did})
+}
 END

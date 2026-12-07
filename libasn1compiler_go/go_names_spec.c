@@ -5,6 +5,7 @@
  *
  * Part of the Go-name generator pass; go_names.c has the overview.
  */
+#include <stdarg.h>
 #include "go_names_internal.h"
 
 /* go_is_field_shaped_spec: a top-level SEQUENCE assignment is a field-shaped
@@ -372,6 +373,7 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
      * the <X>Value union emitted below). */
     asn1p_expr_t *open_member = NULL;
     asn1p_expr_t *mem;
+    int value_nest = -1;    /* the Flat node of the value union */
     TQ_FOR(mem, &(seq_terminal->members), next) {
         if(go_construct_is_open_type(mem)) {
             if(open_member) {
@@ -398,6 +400,7 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
                 ctx->module = save_module;
                 return;
             }
+            value_nest = go_flat_last_nest_get();
             continue;
         }
         /* The extension marker is no member: it has no Go field. */
@@ -429,6 +432,11 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
             return;
         }
     }
+
+    /* a member after the open type (an inline SEQUENCE, SET or CHOICE, as
+     * the one that holds the id of `{@n.id}`) minted its own nested node:
+     * the value union's rows go on its node again */
+    if(value_nest >= 0) go_flat_last_nest_set(value_nest);
 
     /* A field-shaped spec without an open-type &Value member is
      * an unforeseen structure — fail loud and file a Q rather than emit a struct
@@ -1474,5 +1482,213 @@ go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
             (o->marker.flags & EM_OMITABLE) == EM_OMITABLE,
             ig, im, (idm->marker.flags & EM_OMITABLE) == EM_OMITABLE);
         free(vm); free(ig); free(im);
+    }
+}
+
+/* ------------------------------------------------------------------------- *
+ * An open type whose id is named by a dotted path (`{@n.id}`, X.682 10.8,
+ * 10.9). The id may be absent while the open type is present (n OPTIONAL, the
+ * alternative of a CHOICE that is not the one with the id, the group of n
+ * absent): the encoding could not be decoded, so to_tree of the struct node
+ * that is checked refuses that value (as go_record_cross_checks does for an
+ * id that is a member of another struct).
+ * ------------------------------------------------------------------------- */
+
+static char *
+dfmt(const char *fmt, ...) {
+    char *buf;
+    int n;
+    va_list ap;
+    va_start(ap, fmt);
+    n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    buf = malloc((size_t)n + 1);
+    if(!buf) abort();
+    va_start(ap, fmt);
+    vsnprintf(buf, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    return buf;
+}
+
+/* The dotted path (the text after "@" or "@.") of the component relation
+ * constraint of the open type member o, or NULL when it has none or names
+ * a member only. */
+static const char *
+dotted_id_path(asn1p_expr_t *o) {
+    const asn1p_constraint_t *cr =
+        asn1p_get_component_relation_constraint(o->constraints);
+    if(cr && cr->el_count >= 2 && cr->elements[1]
+       && cr->elements[1]->value
+       && cr->elements[1]->value->type == ATV_REFERENCED
+       && cr->elements[1]->value->value.reference
+       && cr->elements[1]->value->value.reference->comp_count >= 1) {
+        const char *nm =
+            cr->elements[1]->value->value.reference->components[0].name;
+        if(nm && nm[0] == '@') nm++;
+        if(nm && nm[0] == '.') nm++;
+        if(nm && strchr(nm, '.')) return nm;
+    }
+    return NULL;
+}
+
+/* The member of seq (a struct or CHOICE) named by the identifier at p
+ * (up to a dot), and the 1-based position of an alternative of a CHOICE. */
+static asn1p_expr_t *
+dotted_member(asn1p_expr_t *seq, const char *p, int *alt_index) {
+    size_t len = strcspn(p, ".");
+    asn1p_expr_t *m;
+    int idx = 0;
+    TQ_FOR(m, &(seq->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) continue;
+        idx++;
+        if(m->Identifier && strlen(m->Identifier) == len
+           && strncmp(m->Identifier, p, len) == 0) {
+            if(alt_index) *alt_index = idx;
+            return m;
+        }
+    }
+    return NULL;
+}
+
+/* A C condition, on the flat struct (or CHOICE) that base (a pointer when
+ * base_ptr) points to or is, that holds when the member that the dotted path
+ * at p names is present. Returns NULL when the path does not resolve. */
+static char *
+dotted_presence(struct walk_ctx *ctx, asn1p_expr_t *cont, const char *base,
+                int base_ptr, const char *p) {
+    char *cond = strdup("1");
+    char acc[1024];
+    snprintf(acc, sizeof acc, "%s", base);
+    for(;;) {
+        int idx = 0;
+        asn1p_expr_t *m = dotted_member(cont, p, &idx);
+        char *tok, next[2200];
+        int is_choice = cont->expr_type == ASN_CONSTR_CHOICE, ptr;
+        if(!m) { free(cond); return NULL; }
+        tok = go_mk_member(m);
+        if(is_choice) {
+            char *c = dfmt("%s && %s%spresent == %d", cond, acc,
+                              base_ptr ? "->" : ".", idx);
+            free(cond);
+            cond = c;
+            ptr = 1;                /* the alternative is a pointer */
+        } else {
+            ptr = (m->marker.flags & EM_OMITABLE) == EM_OMITABLE;
+        }
+        snprintf(next, sizeof next, "%s%s%s", acc, base_ptr ? "->" : ".", tok);
+        free(tok);
+        if(ptr) {
+            char *c = dfmt("%s && %s", cond, next);
+            free(cond);
+            cond = c;
+        }
+        snprintf(acc, sizeof acc, "%.1000s", next);
+        base_ptr = ptr;
+        p += strcspn(p, ".");
+        if(*p != '.') return cond;
+        p++;
+        cont = go_open_id_container(ctx->asn, ctx->ns, m);
+        if(!cont) { free(cond); return NULL; }
+    }
+}
+
+/* The checks of the struct holder (the top-level type, one of its groups, or
+ * an inline struct inside them, node cid_h) and of the structs inside it. */
+static void
+dotted_holder(struct walk_ctx *ctx, asn1p_expr_t *top, const char *top_cid,
+              asn1p_expr_t *holder, const char *cid_h, int is_group,
+              asn1p_expr_t *group) {
+    asn1p_expr_t *o = go_is_field_shaped_spec(holder), *m;
+    const char *path = o ? dotted_id_path(o) : NULL;
+    if(path) {
+        const char *node = NULL;
+        char *vc = NULL, *ic = NULL, *tok;
+        asn1p_expr_t *first = dotted_member(holder, path, NULL), *cont;
+        int oopt = (o->marker.flags & EM_OMITABLE) == EM_OMITABLE;
+        if(first && first != o) {
+            /* the id is in the struct of the open type */
+            cont = holder;
+            node = cid_h;
+            tok = go_mk_member(o);
+            vc = oopt ? dfmt("in->%s", tok) : strdup("1");
+            free(tok);
+            ic = dotted_presence(ctx, cont, "in", 1, path);
+        } else if(is_group || holder == top) {
+            /* the id is in the top-level type or in another group */
+            asn1p_expr_t *loc = NULL, *g;
+            first = holder != top ? dotted_member(top, path, NULL) : NULL;
+            if(!first) {
+                TQ_FOR(g, &(top->members), next) {
+                    if(g == holder || !go_is_struct_kind(g->expr_type)
+                       || (g->Identifier && !(g->marker.flags & EM_EXTENSION_GROUP)))
+                        continue;
+                    if(dotted_member(g, path, NULL)) { loc = g; break; }
+                }
+            }
+            if(holder != top || loc) {
+                node = top_cid;
+                tok = go_mk_member(o);
+                if(is_group) {
+                    char *gt = go_mk_member(holder);
+                    vc = oopt ? dfmt("in->%s && in->%s->%s", gt, gt, tok)
+                              : dfmt("in->%s", gt);
+                    free(gt);
+                } else {
+                    vc = oopt ? dfmt("in->%s", tok) : strdup("1");
+                }
+                free(tok);
+                if(loc) {
+                    /* the group itself, then the path inside it */
+                    char *gt = go_mk_member(loc);
+                    char *gp = dfmt("in->%s", gt);
+                    char *c = dotted_presence(ctx, loc, gp, 1, path);
+                    ic = c ? dfmt("%s && %s", gp, c) : NULL;
+                    free(c);
+                    free(gp);
+                    free(gt);
+                } else {
+                    ic = dotted_presence(ctx, top, "in", 1, path);
+                }
+            }
+        }
+        if(node && vc && ic) {
+            tok = go_mk_member(o);
+            go_conv_record_cross_check_cond(node, vc, ic, tok);
+            free(tok);
+        }
+        free(vc);
+        free(ic);
+    }
+    (void)group;
+    TQ_FOR(m, &(holder->members), next) {
+        char *sub, *t;
+        if(!go_is_struct_kind(m->expr_type) || m->expr_type == A1TC_EXTENSIBLE)
+            continue;
+        if(m->marker.flags & EM_EXTENSION_GROUP) continue;
+        /* an inline SEQUENCE or SET member */
+        t = go_mk_member(m);
+        sub = dfmt("%s__%s", cid_h, t);
+        free(t);
+        dotted_holder(ctx, top, top_cid, m, sub, 0, NULL);
+        free(sub);
+    }
+}
+
+void
+go_record_dotted_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
+                              const char *top_cid) {
+    asn1p_expr_t *g;
+    if(!go_is_struct_kind(top->expr_type)) return;
+    dotted_holder(ctx, top, top_cid, top, top_cid, 0, NULL);
+    TQ_FOR(g, &(top->members), next) {
+        char *t, *sub;
+        if(!go_is_struct_kind(g->expr_type)
+           || !(g->marker.flags & EM_EXTENSION_GROUP))
+            continue;
+        t = go_mk_member(g);
+        sub = dfmt("%s__%s", top_cid, t);
+        free(t);
+        dotted_holder(ctx, top, top_cid, g, sub, 1, g);
+        free(sub);
     }
 }

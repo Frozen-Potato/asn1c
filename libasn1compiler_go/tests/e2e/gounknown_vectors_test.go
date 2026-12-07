@@ -41,4 +41,10 @@ var guVectors = map[string]guVector{
 		guHex("8002403000"),
 		[]byte(`{"a":true,"inner":{"iid":4,"iprio":"notify","ival":true}}`),
 	},
+	// the id in an inline SEQUENCE, named by a dotted path
+	"dot": {
+		guHex("8000040180"),
+		guHex("800200c000"),
+		[]byte(`{"a":true,"n":{"did":4},"dval":true}`),
+	},
 }

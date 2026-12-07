@@ -291,13 +291,33 @@ struct walk_ctx {
     asn1p_expr_t *top;      /* the top-level SEQUENCE or SET being walked */
 };
 
+/* The struct or CHOICE type of a member (its own inline type, or the one a
+ * reference chases to), or NULL. */
+asn1p_expr_t *
+go_open_id_container(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *m) {
+    asn1p_expr_t *t = m;
+    if(m->expr_type == A1TC_REFERENCE || m->meta_type == AMT_TYPEREF)
+        t = asn1f_find_terminal_type_ex(asn, ns, m);
+    if(t && (go_is_struct_kind(t->expr_type)
+             || t->expr_type == ASN_CONSTR_CHOICE))
+        return t;
+    return NULL;
+}
+
 /* The member the component relation constraint of the open type member names
- * (its `@m`, or `@.m`) among the members of the struct, or NULL. */
+ * (its `@m`, or `@.m`) among the members of the struct, or NULL. A dotted
+ * path (`@a.b`, X.682 10.8, 10.9: each identifier but the last names a
+ * SEQUENCE, SET or CHOICE component) is followed through the members; the
+ * member of the struct that is returned is then the first one (`a`), and
+ * *dotted is set. A path that does not resolve gives NULL. The C generator
+ * resolves a path the same way (asn1c_C.c, emit_member_type_selector). */
 static asn1p_expr_t *
-open_id_member(asn1p_expr_t *seq, asn1p_expr_t *open_member) {
+open_id_member(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *seq,
+               asn1p_expr_t *open_member, int *dotted) {
     const asn1p_constraint_t *cr =
         asn1p_get_component_relation_constraint(open_member->constraints);
     asn1p_expr_t *m;
+    if(dotted) *dotted = 0;
     if(cr && cr->el_count >= 2 && cr->elements[1]
        && cr->elements[1]->value
        && cr->elements[1]->value->type == ATV_REFERENCED
@@ -305,13 +325,39 @@ open_id_member(asn1p_expr_t *seq, asn1p_expr_t *open_member) {
        && cr->elements[1]->value->value.reference->comp_count >= 1) {
         const char *nm =
             cr->elements[1]->value->value.reference->components[0].name;
+        size_t len;
         if(nm && nm[0] == '@') nm++;
         if(nm && nm[0] == '.') nm++;
-        if(nm && !strchr(nm, '.'))
-            TQ_FOR(m, &(seq->members), next)
-                if(m->Identifier && strcmp(m->Identifier, nm) == 0
-                   && m != open_member)
-                    return m;
+        if(!nm || nm[0] == '.') return NULL;
+        len = strcspn(nm, ".");
+        TQ_FOR(m, &(seq->members), next)
+            if(m->Identifier && strlen(m->Identifier) == len
+               && strncmp(m->Identifier, nm, len) == 0 && m != open_member) {
+                asn1p_expr_t *cur = m;
+                const char *p = nm + len;
+                while(*p == '.') {
+                    asn1p_expr_t *c = go_open_id_container(asn, ns, cur), *next;
+                    size_t l2;
+                    p++;
+                    l2 = strcspn(p, ".");
+                    if(!c) return NULL;
+                    next = NULL;
+                    {
+                        asn1p_expr_t *mm;
+                        TQ_FOR(mm, &(c->members), next)
+                            if(mm->Identifier && strlen(mm->Identifier) == l2
+                               && strncmp(mm->Identifier, p, l2) == 0) {
+                                next = mm;
+                                break;
+                            }
+                    }
+                    if(!next) return NULL;
+                    cur = next;
+                    p += l2;
+                    if(dotted) *dotted = 1;
+                }
+                return m;
+            }
     }
     return NULL;
 }
@@ -319,19 +365,20 @@ open_id_member(asn1p_expr_t *seq, asn1p_expr_t *open_member) {
 /* The same, looking in the top-level type and its extension addition groups
  * when the struct itself has none. */
 static asn1p_expr_t *
-open_id_member_outer(asn1p_expr_t *top, asn1p_expr_t *seq,
-                     asn1p_expr_t *open_member) {
-    asn1p_expr_t *m = open_id_member(seq, open_member), *g;
+open_id_member_outer(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *top,
+                     asn1p_expr_t *seq, asn1p_expr_t *open_member) {
+    asn1p_expr_t *m = open_id_member(asn, ns, seq, open_member, NULL), *g;
     if(m || !top) return m;
     if(top != seq && go_is_struct_kind(top->expr_type)
-       && (m = open_id_member(top, open_member)) != NULL)
+       && (m = open_id_member(asn, ns, top, open_member, NULL)) != NULL)
         return m;
     TQ_FOR(g, &(top->members), next) {
         if(g == seq || !go_is_struct_kind(g->expr_type)
            || (g->Identifier != NULL
                && !(g->marker.flags & EM_EXTENSION_GROUP)))
             continue;
-        if((m = open_id_member(g, open_member)) != NULL) return m;
+        if((m = open_id_member(asn, ns, g, open_member, NULL)) != NULL)
+            return m;
     }
     return NULL;
 }
@@ -552,7 +599,7 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
         TQ_FOR(child, &(parent->members), next)
             if(go_construct_is_open_type(child)) { open_m = child; break; }
         asn1p_expr_t *idm = open_m
-            ? open_id_member_outer(ctx->top, parent, open_m) : NULL;
+            ? open_id_member_outer(asn, ns, ctx->top, parent, open_m) : NULL;
         if(open_m && !idm) {
             fprintf(stderr,
                     "asn1cgo: open type %s of %s: the member its component "

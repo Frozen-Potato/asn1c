@@ -855,6 +855,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
         }
         go_emit_spec(ctx, type_go, type_cid, ident, terminal);
         go_record_cross_checks(ctx, terminal, type_cid);
+        go_record_dotted_cross_checks(ctx, terminal, type_cid);
         /* Conv (the entry-point rule, as below): a hand-written field-shaped
          * SEQUENCE (not a parameterized clone) is a PDU root like any other
          * SEQUENCE; asn1c lists it in pdu_collection.c too. */
@@ -972,6 +973,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
         go_struct_scope_open(ctx->bag, type_go);
         rc = go_walk_names_members(ctx, expr, ident);
         go_record_cross_checks(ctx, terminal, type_cid);
+        go_record_dotted_cross_checks(ctx, terminal, type_cid);
         go_struct_scope_reset(ctx->bag);
         ctx->parent_go = save_go;
         ctx->parent_cid = save_cid;

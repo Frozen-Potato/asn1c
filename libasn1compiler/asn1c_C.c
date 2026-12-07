@@ -5533,11 +5533,18 @@ expr_is_ext_group(const asn1p_expr_t *e) {
            && (e->marker.flags & EM_EXTENSION_GROUP) != 0;
 }
 
+/*
+ * The component of `e` that the identifier `name` names; `name` may be the
+ * start of a dotted path ("n.id"): then its first identifier is looked for.
+ */
 static asn1p_expr_t *
 find_component_named(asn1p_expr_t *e, const char *name) {
     asn1p_expr_t *m;
+    size_t len = strcspn(name, ".");
     TQ_FOR(m, &(e->members), next) {
-        if(m->Identifier && strcmp(m->Identifier, name) == 0) return m;
+        if(m->Identifier && strlen(m->Identifier) == len
+           && strncmp(m->Identifier, name, len) == 0)
+            return m;
     }
     return NULL;
 }
@@ -5663,6 +5670,81 @@ emit_selector_base(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *group,
     return cur;
 }
 
+/*
+ * The SEQUENCE, SET or CHOICE type that the component `m` is (inline or by a
+ * reference), or NULL.
+ */
+static asn1p_expr_t *
+asn1c_selector_container(arg_t *arg, asn1p_expr_t *m) {
+    asn1p_expr_t *t = m;
+    if(m->expr_type == A1TC_REFERENCE || m->meta_type == AMT_TYPEREF)
+        t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, m);
+    if(t && (t->expr_type == ASN_CONSTR_SEQUENCE
+             || t->expr_type == ASN_CONSTR_SET
+             || t->expr_type == ASN_CONSTR_CHOICE))
+        return t;
+    return NULL;
+}
+
+/*
+ * Step, in a selector function, from the structure that has the component
+ * path[0] (base, of type cont) into the components path[0] .. path[n-2], so
+ * that the last component, which holds the identifier, is a member of the
+ * structure the returned pointer points to. For a CHOICE the alternative
+ * must be the present one, else no type is selected. *pre is the prefix of
+ * the member designator of the last component ("choice." in a CHOICE).
+ */
+static const char *
+emit_selector_path(arg_t *arg, asn1p_expr_t **path, size_t n,
+                   const char *base, char *cont, size_t cont_size,
+                   const char **pre) {
+    size_t i;
+    int in_choice = 0;                  /* the structure of cont is a CHOICE */
+    asn1p_expr_t *cexpr = NULL;         /* the type of that CHOICE */
+    char desig[300];
+
+    *pre = "";
+    if(n <= 1) return base;
+    if(strcmp(base, "cbase") != 0) {
+        OUT("const void *cbase = %s;\n", base);
+        base = "cbase";
+    }
+    for(i = 0; i < n; i++) {
+        asn1p_expr_t *m = path[i];
+        asn1p_expr_t *t;
+        if(in_choice) {
+            arg_t sub = *arg;
+            sub.expr = cexpr;
+            OUT("if(((const %s *)cbase)->present != %s) return result;\n",
+                cont, c_presence_name(&sub, m));
+            snprintf(desig, sizeof(desig), "choice.%s", MKID_safe(m));
+        } else {
+            snprintf(desig, sizeof(desig), "%s", MKID_safe(m));
+        }
+        if(i + 1 == n) {
+            if(in_choice) *pre = "choice.";
+            break;
+        }
+        /* offsetof() needs the whole type, which -findirect-choice and
+         * recursion leave to the file of the member's type */
+        if(m->expr_type == A1TC_REFERENCE || m->meta_type == AMT_TYPEREF)
+            GEN_POS_INCLUDE_BASE(OT_POST_INCLUDE, m);
+        if(m->marker.flags & EM_INDIRECT) {
+            OUT("cbase = *(const void *const *)((const char *)cbase "
+                "+ offsetof(%s, %s));\n", cont, desig);
+            OUT("if(!cbase) return result;\n");
+        } else {
+            OUT("cbase = (const char *)cbase + offsetof(%s, %s);\n", cont,
+                desig);
+        }
+        t = asn1c_selector_container(arg, m);
+        snprintf(cont, cont_size, "%s", c_expr_name(arg, t).full_name);
+        in_choice = (t->expr_type == ASN_CONSTR_CHOICE);
+        cexpr = t;
+    }
+    return base;
+}
+
 static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target = arg->target->target;
@@ -5742,7 +5824,14 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     } else if(cname[0] == '@' && cname[1] == '.' && cname[2] != '.') {
         cname += 2;
     } else {
-        FATAL("Complex IoS reference %s can not be processed",
+        /*
+         * "@..x", "@...x": X.682 10.10 b) moves up through the enclosing
+         * set, set-of, sequence, sequence-of and choice types. The decoders
+         * of an inner type have no access to the structure that holds it.
+         */
+        FATAL("Complex IoS reference %s can not be processed: the component "
+              "is named by moving up through enclosing types (X.682 10.10 b), "
+              "which is not supported",
               asn1p_ref_string(cref));
         OUT("0");
         return -1;
@@ -5766,10 +5855,54 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                                                     &sel_holder, &sel_group,
                                                     &sel_outer);
     if(!constraining_memb) {
+        asn1p_expr_t *anc;
+        for(anc = parent_expr->parent_expr; anc; anc = anc->parent_expr) {
+            if(find_component_named(anc, cname)) {
+                FATAL("Can not find \"%s\" in %s at line %d: it is a "
+                      "component of the enclosing %s, and a component "
+                      "relation constraint that names a component outside "
+                      "the SEQUENCE or SET that holds the open type is not "
+                      "supported (X.682 10.10)", cname,
+                      MKID(sel_holder ? sel_holder : parent_expr),
+                      parent_expr->_lineno, MKID(anc));
+                return -1;
+            }
+        }
         FATAL("Can not find \"%s\" in %s at line %d", cname,
               MKID(sel_holder ? sel_holder : parent_expr),
               parent_expr->_lineno);
         return -1;
+    }
+
+    /*
+     * X.682 10.8, 10.9: "@a.b.id" steps into a component that is a SEQUENCE,
+     * SET or CHOICE (inline or by a reference). path[0] is `a`, the
+     * component of the SEQUENCE or SET; the last is the component that
+     * holds the identifier.
+     */
+    asn1p_expr_t *sel_path[16];
+    size_t sel_path_len = 1;
+    sel_path[0] = constraining_memb;
+    for(const char *dot = strchr(cname, '.'); dot; dot = strchr(dot + 1, '.')) {
+        asn1p_expr_t *cont = sel_path[sel_path_len - 1];
+        asn1p_expr_t *next;
+        if(!asn1c_selector_container(arg, cont)
+           || sel_path_len >= sizeof(sel_path) / sizeof(sel_path[0])) {
+            FATAL("\"%s\" is not a SEQUENCE, SET or CHOICE in the "
+                  "constraint \"@%s\" at line %d", MKID(cont), cname,
+                  parent_expr->_lineno);
+            return -1;
+        }
+        next = find_component_named(asn1c_selector_container(arg, cont),
+                                    dot + 1);
+        if(!next) {
+            FATAL("Can not find \"%s\" in %s in the constraint \"@%s\" at "
+                  "line %d", dot + 1, MKID(cont), cname,
+                  parent_expr->_lineno);
+            return -1;
+        }
+        sel_path[sel_path_len++] = next;
+        constraining_memb = next;
     }
 
     if(constraining_memb->meta_type != AMT_TYPEREF
@@ -5964,11 +6097,15 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                                                 sel_outer, sel_cont,
                                                 sizeof(sel_cont));
       if(!sel_base) return -1;
+      const char *sel_pre = "";
+      sel_base = emit_selector_path(arg, sel_path, sel_path_len, sel_base,
+                                    sel_cont, sizeof(sel_cont), &sel_pre);
+      if(!sel_base) return -1;
       const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("const void *memb_ptr = *(const void **)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
-        OUT(", %s));", MKID_safe(constraining_memb));
+        OUT(", %s%s));", sel_pre, MKID_safe(constraining_memb));
         OUT("if(!memb_ptr) return result;\n");
         OUT("\n");
       }
@@ -5989,7 +6126,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("memb_ptr;\n");
       } else {
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
-        OUT(", %s));\n", MKID_safe(constraining_memb));
+        OUT(", %s%s));\n", sel_pre, MKID_safe(constraining_memb));
       }
 
       OUT("const int indexToPresence[%d] = {\n", indexCount + 1);
@@ -6061,11 +6198,15 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                                                 sel_outer, sel_cont,
                                                 sizeof(sel_cont));
       if(!sel_base) return -1;
+      const char *sel_pre = "";
+      sel_base = emit_selector_path(arg, sel_path, sel_path_len, sel_base,
+                                    sel_cont, sizeof(sel_cont), &sel_pre);
+      if(!sel_base) return -1;
       const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("const void *memb_ptr = *(const void **)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
-        OUT(", %s));", MKID_safe(constraining_memb));
+        OUT(", %s%s));", sel_pre, MKID_safe(constraining_memb));
         OUT("if(!memb_ptr) return result;\n");
         OUT("\n");
       }
@@ -6086,7 +6227,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("memb_ptr;\n");
       } else {
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
-        OUT(", %s));\n", MKID_safe(constraining_memb));
+        OUT(", %s%s));\n", sel_pre, MKID_safe(constraining_memb));
       }
       OUT("\n");
 
