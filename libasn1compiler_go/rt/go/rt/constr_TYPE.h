@@ -180,6 +180,14 @@ typedef struct asn_type_selector_result_s {
      * row holds (asn_ioc_cell_t.value_sptr, of type_descriptor's type), the
      * constraint check compares the member with it. 0 when not known. */
     const void *value_sptr;
+    /* Set by the selector when a component it needs to read, the referenced
+     * id, is absent (an OPTIONAL id not present, the extension addition
+     * group, the OPTIONAL component or the CHOICE alternative on its path
+     * not present). It tells "absent" from "an id that selects nothing"; a
+     * value with the referencing component present and a referenced one
+     * absent does not satisfy the constraint (X.682 10.18).
+     * Appended last: initialisers of the older shape {0, 0, 0} still work. */
+    unsigned id_absent;
 } asn_type_selector_result_t;
 typedef asn_type_selector_result_t(asn_type_selector_f)(
     const struct asn_TYPE_descriptor_s *parent_type_descriptor,

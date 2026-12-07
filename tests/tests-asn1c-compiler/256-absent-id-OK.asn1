@@ -1,0 +1,269 @@
+-- OK: Everything is fine
+-- A value of a SEQUENCE or a SET whose open type (the referencing component
+-- of a component relation constraint) is present while a referenced
+-- component, the identifier, is absent does not satisfy the constraint (X.682
+-- 10.18): the identifier an OPTIONAL component that is not present, or in an
+-- extension addition group that is not present. A value whose open type is
+-- absent satisfies it whatever the identifier is (X.682 10.17). An identifier
+-- that is present but belongs to no object of an extensible set selects
+-- nothing and is accepted (X.681 12.9); in a closed set it is refused.
+-- The identifier can also be behind an absent OPTIONAL member or in a CHOICE
+-- alternative that is not chosen (a dotted path, X.682 10.8), and the object
+-- set can be an extensible one without an object.
+-- See check-256.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-OER.-gen-JER.c and
+-- check-256.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .256
+
+ModuleAbsentId
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 256 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Crit ::= ENUMERATED { reject, ignore, notify }
+
+	C ::= CLASS {
+		&id	INTEGER (0..65535) UNIQUE,
+		&criticality	Crit,
+		&Value
+	} WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
+
+	-- a closed set
+	S C ::= {
+		{ ID 1 CRITICALITY reject VALUE BOOLEAN } |
+		{ ID 2 CRITICALITY ignore VALUE INTEGER (0..255) }
+	}
+
+	-- an extensible set
+	X C ::= {
+		{ ID 1 CRITICALITY reject VALUE BOOLEAN } |
+		{ ID 2 CRITICALITY ignore VALUE INTEGER (0..255) },
+		...
+	}
+
+	-- an extensible set without an object
+	E C ::= { ... }
+
+	-- the id and the open type are OPTIONAL in the root
+	Sq-Opt ::= SEQUENCE {
+		id	C.&id ({S}) OPTIONAL,
+		val	C.&Value ({S}{@id}) OPTIONAL
+	}
+
+	-- the id is OPTIONAL, the open type is mandatory
+	Sq-Mand ::= SEQUENCE {
+		id	C.&id ({S}) OPTIONAL,
+		val	C.&Value ({S}{@id})
+	}
+
+	-- a value field (not an open type) constrained by an OPTIONAL id
+	Sq-Fld ::= SEQUENCE {
+		id	C.&id ({S}) OPTIONAL,
+		crit	C.&criticality ({S}{@id}) OPTIONAL
+	}
+
+	-- the id is an extension addition group that is absent, the open type
+	-- is in the root
+	Sq-GId ::= SEQUENCE {
+		val	C.&Value ({S}{@gid}) OPTIONAL,
+		...,
+		[[ gid	C.&id ({S}),
+		   gx	BOOLEAN ]]
+	}
+
+	-- the id is OPTIONAL in the root, the open type is in a group
+	Sq-GVal ::= SEQUENCE {
+		id	C.&id ({S}) OPTIONAL,
+		...,
+		[[ val	C.&Value ({S}{@id}),
+		   vx	BOOLEAN ]]
+	}
+
+	-- the id in one group, the open type in the next
+	Sq-GTwo ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ tid	C.&id ({S}) ]],
+		[[ tval	C.&Value ({S}{@tid}) ]]
+	}
+
+	-- the open type in a group, its id an OPTIONAL addition after it
+	Sq-GLater ::= SEQUENCE {
+		a	BOOLEAN,
+		...,
+		[[ lval	C.&Value ({S}{@lid}),
+		   lx	BOOLEAN ]],
+		lid	C.&id ({S}) OPTIONAL
+	}
+
+	-- an inline SEQUENCE or SET with the id and the open type
+	Sq-Inl ::= SEQUENCE {
+		a	BOOLEAN,
+		inl	SEQUENCE {
+			iid	C.&id ({S}) OPTIONAL,
+			ival	C.&Value ({S}{@iid}) OPTIONAL
+		}
+	}
+
+	-- the same with an extensible object set
+	Sq-XOpt ::= SEQUENCE {
+		id	C.&id ({X}) OPTIONAL,
+		val	C.&Value ({X}{@id}) OPTIONAL
+	}
+	Sq-XGId ::= SEQUENCE {
+		val	C.&Value ({X}{@gid}) OPTIONAL,
+		...,
+		[[ gid	C.&id ({X}),
+		   gx	BOOLEAN ]]
+	}
+
+	-- the id and the open type are OPTIONAL in the root
+	St-Opt ::= SET {
+		id	C.&id ({S}) OPTIONAL,
+		val	C.&Value ({S}{@id}) OPTIONAL
+	}
+
+	-- the id is OPTIONAL, the open type is mandatory
+	St-Mand ::= SET {
+		id	C.&id ({S}) OPTIONAL,
+		val	C.&Value ({S}{@id})
+	}
+
+	-- a value field (not an open type) constrained by an OPTIONAL id
+	St-Fld ::= SET {
+		id	C.&id ({S}) OPTIONAL,
+		crit	C.&criticality ({S}{@id}) OPTIONAL
+	}
+
+	-- the id is an extension addition group that is absent, the open type
+	-- is in the root
+	St-GId ::= SET {
+		val	C.&Value ({S}{@gid}) OPTIONAL,
+		...,
+		[[ gid	C.&id ({S}),
+		   gx	BOOLEAN ]]
+	}
+
+	-- the id is OPTIONAL in the root, the open type is in a group
+	St-GVal ::= SET {
+		id	C.&id ({S}) OPTIONAL,
+		...,
+		[[ val	C.&Value ({S}{@id}),
+		   vx	BOOLEAN ]]
+	}
+
+	-- the id in one group, the open type in the next
+	St-GTwo ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ tid	C.&id ({S}) ]],
+		[[ tval	C.&Value ({S}{@tid}) ]]
+	}
+
+	-- the open type in a group, its id an OPTIONAL addition after it
+	St-GLater ::= SET {
+		a	BOOLEAN,
+		...,
+		[[ lval	C.&Value ({S}{@lid}),
+		   lx	BOOLEAN ]],
+		lid	C.&id ({S}) OPTIONAL
+	}
+
+	-- an inline SEQUENCE or SET with the id and the open type
+	St-Inl ::= SET {
+		a	BOOLEAN,
+		inl	SET {
+			iid	C.&id ({S}) OPTIONAL,
+			ival	C.&Value ({S}{@iid}) OPTIONAL
+		}
+	}
+
+	-- the same with an extensible object set
+	St-XOpt ::= SET {
+		id	C.&id ({X}) OPTIONAL,
+		val	C.&Value ({X}{@id}) OPTIONAL
+	}
+	St-XGId ::= SET {
+		val	C.&Value ({X}{@gid}) OPTIONAL,
+		...,
+		[[ gid	C.&id ({X}),
+		   gx	BOOLEAN ]]
+	}
+
+
+	-- the id is behind an OPTIONAL member on a dotted path (X.682 10.8): the
+	-- member is absent
+	Sq-DotOpt ::= SEQUENCE {
+		n	SEQUENCE {
+			id	C.&id ({S})
+		} OPTIONAL,
+		val	C.&Value ({S}{@n.id}) OPTIONAL
+	}
+
+	-- the id is an OPTIONAL component inside a member on a dotted path
+	Sq-DotId ::= SEQUENCE {
+		n	SEQUENCE {
+			pad	BOOLEAN,
+			id	C.&id ({S}) OPTIONAL
+		},
+		val	C.&Value ({S}{@n.id}) OPTIONAL
+	}
+
+	-- the id is in an alternative of a CHOICE that is not the chosen one
+	Sq-Chs ::= SEQUENCE {
+		sel	CHOICE {
+			x	SEQUENCE {
+				id	C.&id ({S})
+			},
+			y	BOOLEAN
+		},
+		val	C.&Value ({S}{@sel.x.id}) OPTIONAL
+	}
+
+	-- an empty extensible set: every present id is unknown, an absent one
+	-- is not (-fopen-type-unknown)
+	Sq-EOpt ::= SEQUENCE {
+		id	C.&id ({E}) OPTIONAL,
+		val	C.&Value ({E}{@id}) OPTIONAL
+	}
+
+	-- the id is behind an OPTIONAL member on a dotted path (X.682 10.8): the
+	-- member is absent
+	St-DotOpt ::= SET {
+		n	SET {
+			id	C.&id ({S})
+		} OPTIONAL,
+		val	C.&Value ({S}{@n.id}) OPTIONAL
+	}
+
+	-- the id is an OPTIONAL component inside a member on a dotted path
+	St-DotId ::= SET {
+		n	SET {
+			pad	BOOLEAN,
+			id	C.&id ({S}) OPTIONAL
+		},
+		val	C.&Value ({S}{@n.id}) OPTIONAL
+	}
+
+	-- the id is in an alternative of a CHOICE that is not the chosen one
+	St-Chs ::= SET {
+		sel	CHOICE {
+			x	SET {
+				id	C.&id ({S})
+			},
+			y	BOOLEAN
+		},
+		val	C.&Value ({S}{@sel.x.id}) OPTIONAL
+	}
+
+	-- an empty extensible set: every present id is unknown, an absent one
+	-- is not (-fopen-type-unknown)
+	St-EOpt ::= SET {
+		id	C.&id ({E}) OPTIONAL,
+		val	C.&Value ({E}{@id}) OPTIONAL
+	}
+
+END

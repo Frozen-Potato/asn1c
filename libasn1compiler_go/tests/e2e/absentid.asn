@@ -1,0 +1,130 @@
+AbsentId DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A value whose open type (or value field) is present while the id it refers
+-- to is absent (an OPTIONAL id that is not present, an extension addition
+-- group that is not present) does not satisfy the component relation
+-- constraint (X.682 10.18). Subset of the C test 256 that the Go backend
+-- generates (an OPTIONAL id next to an open type of the same struct is a
+-- generation refusal). See absentid_test.go.
+
+    AiCrit ::= ENUMERATED { reject, ignore, notify }
+
+    AICLS ::= CLASS {
+        &id     INTEGER (0..65535) UNIQUE,
+        &criticality    AiCrit,
+        &Value
+    } WITH SYNTAX { ID &id CRITICALITY &criticality VALUE &Value }
+
+    AiSet AICLS ::= {
+        { ID 1 CRITICALITY reject VALUE BOOLEAN } |
+        { ID 2 CRITICALITY ignore VALUE INTEGER (0..255) }
+    }
+    -- a value field (not an open type) constrained by an OPTIONAL id
+    SqFld ::= SEQUENCE {
+        id    AICLS.&id ({AiSet}) OPTIONAL,
+        crit    AICLS.&criticality ({AiSet}{@id}) OPTIONAL
+    }
+    -- the id is an extension addition group that is absent, the open type
+    -- is in the root
+    SqGId ::= SEQUENCE {
+        val    AICLS.&Value ({AiSet}{@gid}) OPTIONAL,
+        ...,
+        [[ gid    AICLS.&id ({AiSet}),
+           gx    BOOLEAN ]]
+    }
+    -- the id is OPTIONAL in the root, the open type is in a group
+    SqGVal ::= SEQUENCE {
+        id    AICLS.&id ({AiSet}) OPTIONAL,
+        ...,
+        [[ val    AICLS.&Value ({AiSet}{@id}),
+           vx    BOOLEAN ]]
+    }
+    -- the id in one group, the open type in the next
+    SqGTwo ::= SEQUENCE {
+        a    BOOLEAN,
+        ...,
+        [[ tid    AICLS.&id ({AiSet}) ]],
+        [[ tval    AICLS.&Value ({AiSet}{@tid}) ]]
+    }
+    -- the open type in a group, its id an OPTIONAL addition after it
+    SqGLater ::= SEQUENCE {
+        a    BOOLEAN,
+        ...,
+        [[ lval    AICLS.&Value ({AiSet}{@lid}),
+           lx    BOOLEAN ]],
+        lid    AICLS.&id ({AiSet}) OPTIONAL
+    }
+    -- a value field (not an open type) constrained by an OPTIONAL id
+    StFld ::= SET {
+        id    AICLS.&id ({AiSet}) OPTIONAL,
+        crit    AICLS.&criticality ({AiSet}{@id}) OPTIONAL
+    }
+    -- the id is an extension addition group that is absent, the open type
+    -- is in the root
+    StGId ::= SET {
+        val    AICLS.&Value ({AiSet}{@gid}) OPTIONAL,
+        ...,
+        [[ gid    AICLS.&id ({AiSet}),
+           gx    BOOLEAN ]]
+    }
+    -- the id is OPTIONAL in the root, the open type is in a group
+    StGVal ::= SET {
+        id    AICLS.&id ({AiSet}) OPTIONAL,
+        ...,
+        [[ val    AICLS.&Value ({AiSet}{@id}),
+           vx    BOOLEAN ]]
+    }
+    -- the id in one group, the open type in the next
+    StGTwo ::= SET {
+        a    BOOLEAN,
+        ...,
+        [[ tid    AICLS.&id ({AiSet}) ]],
+        [[ tval    AICLS.&Value ({AiSet}{@tid}) ]]
+    }
+    -- the open type in a group, its id an OPTIONAL addition after it
+    StGLater ::= SET {
+        a    BOOLEAN,
+        ...,
+        [[ lval    AICLS.&Value ({AiSet}{@lid}),
+           lx    BOOLEAN ]],
+        lid    AICLS.&id ({AiSet}) OPTIONAL
+    }
+
+    -- the id behind an OPTIONAL member on a dotted path (X.682 10.8)
+    SqDotOpt ::= SEQUENCE {
+        n    SEQUENCE {
+            id    AICLS.&id ({AiSet})
+        } OPTIONAL,
+        val    AICLS.&Value ({AiSet}{@n.id}) OPTIONAL
+    }
+    -- the id in a CHOICE alternative that is not the chosen one
+    SqChs ::= SEQUENCE {
+        sel    CHOICE {
+            x    SEQUENCE {
+                id    AICLS.&id ({AiSet})
+            },
+            y    BOOLEAN
+        },
+        val    AICLS.&Value ({AiSet}{@sel.x.id}) OPTIONAL
+    }
+
+    -- the id behind an OPTIONAL member on a dotted path (X.682 10.8)
+    StDotOpt ::= SET {
+        n    SET {
+            id    AICLS.&id ({AiSet})
+        } OPTIONAL,
+        val    AICLS.&Value ({AiSet}{@n.id}) OPTIONAL
+    }
+    -- the id in a CHOICE alternative that is not the chosen one
+    StChs ::= SET {
+        sel    CHOICE {
+            x    SET {
+                id    AICLS.&id ({AiSet})
+            },
+            y    BOOLEAN
+        },
+        val    AICLS.&Value ({AiSet}{@sel.x.id}) OPTIONAL
+    }
+
+END

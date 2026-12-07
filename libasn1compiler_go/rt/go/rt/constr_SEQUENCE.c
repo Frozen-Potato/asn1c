@@ -1740,6 +1740,16 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
 
     if(!elm->type_selector)
         return 0;
+    selected = elm->type_selector(td, sptr);
+    if(selected.id_absent) {
+        /* The member is present (the caller skips an absent one, X.682
+         * 10.17), a referenced component is not (X.682 10.18). */
+        ASN__CTFAIL(app_key, td, sptr,
+            "%s: component relation constraint failed, %s is present and "
+            "the component it refers to is absent (%s:%d)",
+            td->name, elm->name, __FILE__, __LINE__);
+        return -1;
+    }
     if(elm->flags & ATF_OPEN_TYPE) {
         /*
          * An Open Type: the alternative present must be the one the id
@@ -1749,7 +1759,6 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
          * (X.681 14.10); with -fopen-type-unknown such an id of an
          * extensible set selects the unknown alternative, which is compared.
          */
-        selected = elm->type_selector(td, sptr);
         if(!selected.presence_index
            || selected.presence_index
                   == CHOICE_variant_get_presence(elm->type, memb_ptr))
@@ -1760,7 +1769,6 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
             td->name, elm->name, __FILE__, __LINE__);
         return -1;
     }
-    selected = elm->type_selector(td, sptr);
     vtd = selected.type_descriptor;
     if(!vtd || !selected.value_sptr || !vtd->op->compare_struct)
         return 0;

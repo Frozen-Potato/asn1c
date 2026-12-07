@@ -5659,7 +5659,7 @@ emit_selector_base(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *group,
         if(group->marker.flags & EM_INDIRECT) {
             OUT("cbase = *(const void *const *)((const char *)cbase "
                 "+ offsetof(%s, %s));\n", cont, MKID_safe(group));
-            OUT("if(!cbase) return result;\n");
+            OUT("if(!cbase) { result.id_absent = 1; return result; }\n");
         } else {
             OUT("cbase = (const char *)cbase + offsetof(%s, %s);\n", cont,
                 MKID_safe(group));
@@ -5715,7 +5715,8 @@ emit_selector_path(arg_t *arg, asn1p_expr_t **path, size_t n,
         if(in_choice) {
             arg_t sub = *arg;
             sub.expr = cexpr;
-            OUT("if(((const %s *)cbase)->present != %s) return result;\n",
+            OUT("if(((const %s *)cbase)->present != %s) "
+                "{ result.id_absent = 1; return result; }\n",
                 cont, c_presence_name(&sub, m));
             snprintf(desig, sizeof(desig), "choice.%s", MKID_safe(m));
         } else {
@@ -5732,7 +5733,7 @@ emit_selector_path(arg_t *arg, asn1p_expr_t **path, size_t n,
         if(m->marker.flags & EM_INDIRECT) {
             OUT("cbase = *(const void *const *)((const char *)cbase "
                 "+ offsetof(%s, %s));\n", cont, desig);
-            OUT("if(!cbase) return result;\n");
+            OUT("if(!cbase) { result.id_absent = 1; return result; }\n");
         } else {
             OUT("cbase = (const char *)cbase + offsetof(%s, %s);\n", cont,
                 desig);
@@ -5943,9 +5944,25 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             OUT("select_%s_", c_name(arg).compound_name);
             OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
             INDENT(+1);
-            OUT("asn_type_selector_result_t result = {0, 0, 0};\n");
+            OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
             OUT("(void)parent_type;\n");
             OUT("(void)parent_sptr;\n");
+            {
+              /* an id that is absent is not an unknown id (X.682 10.18) */
+              char sel_cont[300];
+              const char *sel_pre = "";
+              const char *sel_base = emit_selector_base(arg, sel_holder,
+                  sel_group, sel_outer, sel_cont, sizeof(sel_cont));
+              if(!sel_base) return -1;
+              sel_base = emit_selector_path(arg, sel_path, sel_path_len,
+                  sel_base, sel_cont, sizeof(sel_cont), &sel_pre);
+              if(!sel_base) return -1;
+              if(constraining_memb->marker.flags & EM_INDIRECT) {
+                OUT("if(!*(const void *const *)((const char *)%s + offsetof(%s, %s%s)))\n",
+                    sel_base, sel_cont, sel_pre, MKID_safe(constraining_memb));
+                OUT("    { result.id_absent = 1; return result; }\n");
+              }
+            }
             OUT("/* the extensible set %s has no object: keep every value as received */\n",
                 opt_ioc->objset->Identifier);
             OUT("result.type_descriptor = &asn_DEF_OPEN_TYPE_raw;\n");
@@ -6085,7 +6102,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
       INDENT(+1);
 
-      OUT("asn_type_selector_result_t result = {0, 0, 0};\n");
+      OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
       OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", MKID(opt_ioc->objset),
         opt_ioc->objset->_type_unique_index);
       OUT("size_t constraining_column = %zu; /* %s */\n", constraining_column, cfield);
@@ -6106,7 +6123,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("const void *memb_ptr = *(const void **)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s%s));", sel_pre, MKID_safe(constraining_memb));
-        OUT("if(!memb_ptr) return result;\n");
+        OUT("if(!memb_ptr) { result.id_absent = 1; return result; }\n");
         OUT("\n");
       }
 
@@ -6186,7 +6203,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", MKID(expr));
       INDENT(+1);
 
-      OUT("asn_type_selector_result_t result = {0, 0, 0};\n");
+      OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
       OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", MKID(opt_ioc->objset),
         opt_ioc->objset->_type_unique_index);
       OUT("size_t constraining_column = %zu; /* %s */\n", constraining_column, cfield);
@@ -6207,7 +6224,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("const void *memb_ptr = *(const void **)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s%s));", sel_pre, MKID_safe(constraining_memb));
-        OUT("if(!memb_ptr) return result;\n");
+        OUT("if(!memb_ptr) { result.id_absent = 1; return result; }\n");
         OUT("\n");
       }
 

@@ -229,7 +229,7 @@ memb_id_key_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Opt_Seq_crit_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 1; /* &criticality */
@@ -276,7 +276,7 @@ memb_crit_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Opt_Seq_sval_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 2; /* &Value */
@@ -614,7 +614,7 @@ memb_tid_key_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Opt_Set_tcrit_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 1; /* &criticality */
@@ -661,7 +661,7 @@ memb_tcrit_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Opt_Set_tval_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 2; /* &Value */
@@ -992,7 +992,7 @@ memb_mid_key_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Mand_Seq_mval_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 2; /* &Value */

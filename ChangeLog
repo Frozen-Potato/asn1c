@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed: asn_check_constraints() accepted a SEQUENCE or SET value whose
+      open type (or any component constrained by a component relation
+      constraint) was present while the component it refers to was absent:
+      an OPTIONAL id not present, an id in an extension addition group not
+      present, an id behind an absent OPTIONAL member or in a CHOICE
+      alternative that is not chosen (a dotted path), also with an
+      extensible object set without an object under -fopen-type-unknown.
+      X.682 10.18 refuses it unless the referencing component is absent too
+      (10.17), which stays accepted, as does an id that no object of an
+      extensible set has (X.681 12.9). The generated type selector reports
+      an absent id in a new last field, id_absent, of
+      asn_type_selector_result_t (initialisers of the old shape still
+      compile); the Go converters already refused the shapes they generate
+      (KNOWN-ISSUES row 156). Test: check-256.
     * Fixed: an open type whose id is named by a dotted path ({@n.id},
       {@sel.x.id}, {@.n.id}, X.682 10.8, 10.9: each identifier but the
       last names a SEQUENCE, SET or CHOICE component, inline or by a

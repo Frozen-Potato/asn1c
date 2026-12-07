@@ -131,7 +131,7 @@ static asn_type_selector_result_t
 select_tcrit(const asn_TYPE_descriptor_t *td, const void *sptr) {
 	static const Crit_t reject = Crit_reject;
 	static const Crit_t ignore = Crit_ignore;
-	asn_type_selector_result_t result = {0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0};
 	const T_t *t = (const T_t *)sptr;
 
 	(void)td;
