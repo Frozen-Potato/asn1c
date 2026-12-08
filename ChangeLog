@@ -1,4 +1,8 @@
 0.9.29-go.29:
+    * Fixed: alternatives of one object set that are inline SEQUENCE, SET or
+      CHOICE types with a constrained component of the same name no longer
+      define the same tables twice (the C did not compile) (KNOWN-ISSUES
+      row 165). Test: check-266.
     * Fixed: two open type members (or two lists of open type elements) of
       one SEQUENCE that use the same object set no longer define the same
       static tables, helpers and nested types twice (the C did not compile)

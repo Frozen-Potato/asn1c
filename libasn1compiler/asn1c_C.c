@@ -1653,23 +1653,63 @@ open_type_alt_renumber(asn1p_expr_t *e) {
 	}
 }
 
-static void
-open_type_alt_make_unique(const arg_t *arg, asn1p_expr_t *alt) {
-	const asn1p_expr_t *root = arg->expr;
-	const char *id = alt->Identifier ? alt->Identifier : "";
-	size_t i;
+/*
+ * Does the node define static tables, helper functions or nested
+ * definitions whose names are made of its identifier and unique index?
+ * (A plain unconstrained member of a built-in type defines none.)
+ */
+static int
+open_type_alt_defines_names(const asn1p_expr_t *e) {
+	return e->constraints || e->combined_constraints
+	       || TQ_FIRST(&(e->members))
+	       || e->expr_type == ASN_CONSTR_SEQUENCE_OF
+	       || e->expr_type == ASN_CONSTR_SET_OF;
+}
 
-	while(root->parent_expr) root = root->parent_expr;
-
-	for(i = 0; i < ot_alt_seen_count; i++) {
-		const struct ot_alt_seen *o = &ot_alt_seen_list[i];
-		if(o->root == root && o->index == alt->_type_unique_index
-		   && strcmp(o->id, id) == 0) {
-			open_type_alt_renumber(alt);
-			return;
-		}
+/*
+ * The components of an object's inline type were never numbered (they all
+ * have index 0), so two alternatives with a component of the same name, or
+ * a component and a nested component of one alternative with the same name,
+ * define the same names. Collect the alternative and every descendant that
+ * defines names (their identifier and unique index make the names).
+ */
+static size_t
+open_type_alt_collect(const asn1p_expr_t *e, int is_alt,
+                      const asn1p_expr_t **out, size_t n) {
+	const asn1p_expr_t *v;
+	if(is_alt || open_type_alt_defines_names(e)) {
+		if(out) out[n] = e;
+		n++;
 	}
+	TQ_FOR(v, &(e->members), next) {
+		n = open_type_alt_collect(v, 0, out, n);
+	}
+	return n;
+}
 
+static int
+open_type_alt_key_equal(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+	return a->_type_unique_index == b->_type_unique_index
+	       && strcmp(a->Identifier ? a->Identifier : "",
+	                 b->Identifier ? b->Identifier : "") == 0;
+}
+
+static int
+open_type_alt_seen(const asn1p_expr_t *root, const asn1p_expr_t *e) {
+	const char *id = e->Identifier ? e->Identifier : "";
+	size_t k;
+	for(k = 0; k < ot_alt_seen_count; k++) {
+		const struct ot_alt_seen *o = &ot_alt_seen_list[k];
+		if(o->root == root && o->index == e->_type_unique_index
+		   && strcmp(o->id, id) == 0)
+			return 1;
+	}
+	return 0;
+}
+
+static void
+open_type_alt_remember(const asn1p_expr_t *root, const asn1p_expr_t *e) {
+	struct ot_alt_seen *o;
 	if(ot_alt_seen_count == ot_alt_seen_size) {
 		size_t ns = ot_alt_seen_size ? ot_alt_seen_size * 2 : 16;
 		struct ot_alt_seen *nl = realloc(ot_alt_seen_list, ns * sizeof(*nl));
@@ -1677,10 +1717,55 @@ open_type_alt_make_unique(const arg_t *arg, asn1p_expr_t *alt) {
 		ot_alt_seen_list = nl;
 		ot_alt_seen_size = ns;
 	}
-	ot_alt_seen_list[ot_alt_seen_count].root = root;
-	ot_alt_seen_list[ot_alt_seen_count].index = alt->_type_unique_index;
-	ot_alt_seen_list[ot_alt_seen_count].id = strdup(id);
-	if(ot_alt_seen_list[ot_alt_seen_count].id) ot_alt_seen_count++;
+	o = &ot_alt_seen_list[ot_alt_seen_count];
+	o->root = root;
+	o->index = e->_type_unique_index;
+	o->id = strdup(e->Identifier ? e->Identifier : "");
+	if(o->id) ot_alt_seen_count++;
+}
+
+/*
+ * The alternative itself is a second use if its names were seen: all of it
+ * is renumbered. Otherwise its own names stay (the object set's table refers
+ * to its descriptor) and only the descendants whose names were seen, or
+ * repeat within the alternative, get indices of their own.
+ */
+static void
+open_type_alt_make_unique(const arg_t *arg, asn1p_expr_t *alt) {
+	const asn1p_expr_t *root = arg->expr;
+	const asn1p_expr_t **nodes;
+	asn1p_expr_t *v;
+	size_t count, i, j;
+	int collide = 0;
+
+	while(root->parent_expr) root = root->parent_expr;
+
+	if(open_type_alt_seen(root, alt)) {
+		open_type_alt_renumber(alt);
+		return;
+	}
+
+	count = open_type_alt_collect(alt, 1, NULL, 0);
+	nodes = calloc(count, sizeof(*nodes));
+	if(!nodes) return;
+	open_type_alt_collect(alt, 1, nodes, 0);
+
+	for(i = 1; i < count && !collide; i++) {
+		if(open_type_alt_seen(root, nodes[i])) collide = 1;
+		for(j = 0; j < i && !collide; j++) {
+			if(open_type_alt_key_equal(nodes[i], nodes[j])) collide = 1;
+		}
+	}
+
+	if(collide) {
+		TQ_FOR(v, &(alt->members), next) {
+			open_type_alt_renumber(v);
+		}
+		open_type_alt_remember(root, alt);
+	} else {
+		for(i = 0; i < count; i++) open_type_alt_remember(root, nodes[i]);
+	}
+	free(nodes);
 }
 
 static int
