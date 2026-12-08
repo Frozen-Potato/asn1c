@@ -327,8 +327,8 @@ open_id_member(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *seq,
             cr->elements[1]->value->value.reference->components[0].name;
         size_t len;
         if(nm && nm[0] == '@') nm++;
-        if(nm && nm[0] == '.') nm++;
-        if(!nm || nm[0] == '.') return NULL;
+        while(nm && nm[0] == '.') nm++;
+        if(!nm || !nm[0]) return NULL;
         len = strcspn(nm, ".");
         TQ_FOR(m, &(seq->members), next)
             if(m->Identifier && strlen(m->Identifier) == len
@@ -374,6 +374,56 @@ open_id_member_outer(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *top,
         return m;
     TQ_FOR(g, &(top->members), next) {
         if(g == seq || !go_is_struct_kind(g->expr_type)
+           || (g->Identifier != NULL
+               && !(g->marker.flags & EM_EXTENSION_GROUP)))
+            continue;
+        if((m = open_id_member(asn, ns, g, open_member, NULL)) != NULL)
+            return m;
+    }
+    return NULL;
+}
+
+/* Does the component relation constraint resolve to the struct that holds
+ * the open type (or to the SEQUENCE or SET around its [[ ]] group)? */
+static int
+go_at_in_holder(const asn1c_at_res_t *r) {
+    return r->first == 0
+           && (r->nlinks == 0
+               || (r->nlinks == 1 && asn1c_at_is_group(r->links[0])));
+}
+
+/* 1 when the component relation constraint of the open type member names a
+ * component of an enclosing type, not of the struct that holds the open type
+ * (X.682 10.10); the Go struct of the holder then has no id of its own. */
+int
+go_open_at_outer(asn1p_expr_t *open_member) {
+    const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
+        open_member->constraints);
+    char msg[600];
+    asn1c_at_res_t r;
+    if(!cr || cr->el_count < 2 || !cr->elements[1] || !cr->elements[1]->value
+       || cr->elements[1]->value->type != ATV_REFERENCED
+       || !cr->elements[1]->value->value.reference
+       || cr->elements[1]->value->value.reference->comp_count < 1)
+        return 0;
+    if(asn1c_at_resolve(open_member,
+            cr->elements[1]->value->value.reference->components[0].name, &r,
+            msg, sizeof msg) < 0)
+        return 0;
+    return r.target && !go_at_in_holder(&r);
+}
+
+/* The member of the top-level type (or of one of its extension addition
+ * groups) that the constraint of the open type member names, or NULL. */
+static asn1p_expr_t *
+open_id_member_in_top(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *top,
+                      asn1p_expr_t *open_member) {
+    asn1p_expr_t *m, *g;
+    if(!top || !go_is_struct_kind(top->expr_type)) return NULL;
+    if((m = open_id_member(asn, ns, top, open_member, NULL)) != NULL)
+        return m;
+    TQ_FOR(g, &(top->members), next) {
+        if(!go_is_struct_kind(g->expr_type)
            || (g->Identifier != NULL
                && !(g->marker.flags & EM_EXTENSION_GROUP)))
             continue;
@@ -626,8 +676,8 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
         }
         TQ_FOR(child, &(parent->members), next)
             if(go_construct_is_open_type(child)) { open_m = child; break; }
-        asn1p_expr_t *idm = open_m
-            ? open_id_member_outer(asn, ns, ctx->top, parent, open_m) : NULL;
+        asn1p_expr_t *idm = NULL;
+        int outer_id = 0;   /* the id is a component of the outermost type */
         if(open_m) {
             const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
                 open_m->constraints);
@@ -638,9 +688,10 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                && cr->elements[1]->value->value.reference->comp_count >= 1) {
                 char at_msg[600];
                 asn1c_at_res_t at_res;
-                int at_rc = asn1c_at_resolve(open_m,
-                    cr->elements[1]->value->value.reference->components[0].name,
-                    &at_res, at_msg, sizeof at_msg);
+                const char *at_txt =
+                    cr->elements[1]->value->value.reference->components[0].name;
+                int at_rc = asn1c_at_resolve(open_m, at_txt, &at_res, at_msg,
+                                             sizeof at_msg);
                 if(at_rc != 0)
                     fprintf(stderr, "asn1cgo: %s: open type %s of %s: %s "
                             "(module %s)\n",
@@ -649,25 +700,36 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                             ctx->toptype ? ctx->toptype : "?", at_msg,
                             ctx->module ? ctx->module : "?");
                 if(at_rc < 0) return -1;
-                if(at_res.target
-                   && !(at_res.first == 0
-                        && (at_res.nlinks == 0
-                            || (at_res.nlinks == 1
-                                && asn1c_at_is_group(at_res.links[0]))))) {
-                    /* (a component of the holder, or of the SEQUENCE that
-                     * holds the [[ ]] group, is supported) */
-                    fprintf(stderr,
-                            "asn1cgo: open type %s of %s: the component "
-                            "relation constraint names a component outside "
-                            "the SEQUENCE or SET that holds the open type "
-                            "(X.682 10.10); not supported by the Go backend "
-                            "(KNOWN-ISSUES row 155) (module %s)\n",
-                            open_m->Identifier ? open_m->Identifier : "?",
-                            ctx->toptype ? ctx->toptype : "?",
-                            ctx->module ? ctx->module : "?");
-                    return -1;
+                if(at_res.target && !go_at_in_holder(&at_res)) {
+                    /* X.682 10.10 a): a component of the outermost type;
+                     * b): of an enclosing type, supported when that is the
+                     * outermost SEQUENCE or SET. */
+                    const char *why = NULL;
+                    if(at_res.target->parent_expr != NULL)
+                        why = "an enclosing type that is not the outermost "
+                              "type";
+                    else if(!go_is_struct_kind(at_res.target->expr_type))
+                        why = "a CHOICE (its alternatives)";
+                    else if(at_res.first)
+                        why = "the enclosing type of the element of a SET OF "
+                              "or SEQUENCE OF (KNOWN-ISSUES row 161)";
+                    if(why) {
+                        fprintf(stderr,
+                                "asn1cgo: open type %s of %s: the component "
+                                "relation constraint names a component of %s "
+                                "(X.682 10.10); not supported by the Go "
+                                "backend (KNOWN-ISSUES row 155) (module %s)\n",
+                                open_m->Identifier ? open_m->Identifier : "?",
+                                ctx->toptype ? ctx->toptype : "?", why,
+                                ctx->module ? ctx->module : "?");
+                        return -1;
+                    }
+                    outer_id = 1;
                 }
             }
+            idm = outer_id
+                ? open_id_member_in_top(asn, ns, ctx->top, open_m)
+                : open_id_member_outer(asn, ns, ctx->top, parent, open_m);
         }
         if(open_m && !idm) {
             fprintf(stderr,

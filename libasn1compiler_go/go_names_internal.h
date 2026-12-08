@@ -362,6 +362,8 @@ void go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
 /* The same for an open type whose id is named by a dotted path (`@n.id`). */
 void go_record_dotted_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
                                    const char *top_cid);
+void go_record_outer_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
+                                  const char *top_cid);
 int go_member_is_default(const asn1p_expr_t *child);
 const char *go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path);
 

@@ -26,6 +26,9 @@ int go_walk_asts(asn1p_t *asn);
 struct asn1_namespace_s;
 asn1p_expr_t *go_open_id_container(asn1p_t *asn, struct asn1_namespace_s *ns,
                                    asn1p_expr_t *m);
+/* 1 when the component relation constraint of the open type member names a
+ * component outside the struct that holds it (X.682 10.10). */
+int go_open_at_outer(asn1p_expr_t *open_member);
 /* go_entry.c: refuse C file names that differ only in case (user types vs
  * each other and vs the skeleton files in skeletons_dir). */
 int go_check_file_case(asn1p_t *asn, const char *skeletons_dir);

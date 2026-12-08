@@ -289,6 +289,22 @@ The same type written in two objects is one field. A named type
 field, only its `Present` constant (`IEValuePrNULL`), and its constructor takes
 no value (`NewIEId2()`); the C union member is `NULL_`, as `NULL` is a C macro.
 
+**An id in the outermost type.** An open type inside a nested inline
+`SEQUENCE`, `SET` or `CHOICE` alternative may name a component of the
+outermost type, `{@id}` (X.682 10.10 a)), or `{@..id}`, `{@...id}` that reach the
+outermost type (10.10 b)); the id may come before or after the open type, be an
+`OPTIONAL` member, an extension addition or in a `[[ ]]` group, and the outermost
+type may be a `SET`. The Go struct of the holder then has the value union
+(`Value`, with `Present`) and no id field; the id is a field of the outermost
+struct. `Encode` refuses an id that does not select the union
+(`ErrConstraint`, from the C check) or that is absent while the open type is
+present (`ErrIOCMismatch`, X.682 10.18); the decoders select the alternative by the id wherever it is. Refused
+(exit 70): an id that is a component of an enclosing type that is not the
+outermost one (`{@..id}` reaching a middle level), an id that is an alternative
+of an outermost `CHOICE`, an open type in a `SEQUENCE OF` or `SET OF` whose id
+may be absent, and an open type that is itself the element of a list
+(KNOWN-ISSUES row 161).
+
 **Ids the object set does not know (`-fopen-type-unknown`).** An extensible
 object set (`{ ..., ... }`) may carry ids that a newer version of the module
 added (X.681 14.10). By default such a value fails to decode (`ErrDecode`).

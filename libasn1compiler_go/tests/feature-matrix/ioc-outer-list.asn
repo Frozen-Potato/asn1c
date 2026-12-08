@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- a SEQUENCE OF of structs that hold the open type, one id of the outermost type
+Outer-List ::= SEQUENCE { id C.&id ({S}), l SEQUENCE OF SEQUENCE { v C.&Value ({S}{@id}) } }
+END

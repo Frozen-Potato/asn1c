@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: the Go backend refused (exit 70) a component relation
+      constraint whose id is a component of the outermost SEQUENCE or SET
+      ({@id}, {@..id}, {@...id}, dotted paths; X.682 10.10), also when the id
+      follows the open type, is OPTIONAL, an extension addition or in a
+      [[ ]] group. The holder's Go struct has only the value union; the id is
+      a field of the outermost struct. Encode refuses an id that does not
+      select the value or is absent (10.18). No encoding change (KNOWN-ISSUES
+      row 155). Test: Go e2e outerid, feature-matrix ioc-outer-*.
     * Fixed: a component relation constraint ({@x}, {@..x}, {@...x}) whose
       identifier is declared AFTER the component that leads to the open type,
       or is an extension addition or in a [[ ]] group, or is a component of a

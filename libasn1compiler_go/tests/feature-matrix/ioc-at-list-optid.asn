@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- an OPTIONAL id of the outermost type and the open types of the elements of a SEQUENCE OF: refused by the Go backend
+At-List-Optid ::= SEQUENCE { id C.&id ({S}) OPTIONAL, l SEQUENCE OF SEQUENCE { v C.&Value ({S}{@id}) } }
+END

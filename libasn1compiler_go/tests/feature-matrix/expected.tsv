@@ -92,8 +92,16 @@ ioc-dotted-ref	OK
 ioc-dotted-inner	OK
 ioc-dotted-group	OK
 ioc-dotted-group-back	OK
-ioc-dotted-outer	REFUSED	names a component outside the SEQUENCE or SET that holds the open type
-ioc-dotted-up	REFUSED	names a component outside the SEQUENCE or SET that holds the open type
+ioc-dotted-outer	OK
+ioc-dotted-up	OK
 ioc-at-outer-warn	OK
-ioc-at-outer-refused	REFUSED	names a component outside the SEQUENCE or SET that holds the open type
+ioc-at-outer-refused	OK
 ioc-setof-elem	REFUSED	asn1cgo: open type element of Attr values: an open type as the element of a SET OF
+ioc-outer-after	OK
+ioc-outer-set	OK
+ioc-outer-ext	OK
+ioc-outer-choice	OK
+ioc-outer-list	OK
+ioc-at-up-mid	REFUSED	a component of an enclosing type that is not the outermost type
+ioc-at-list-optid	REFUSED	component of a SEQUENCE OF or SET OF whose id
+ioc-at-choice-id	REFUSED	a CHOICE (its alternatives)

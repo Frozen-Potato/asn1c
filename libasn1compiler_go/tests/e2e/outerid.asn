@@ -1,0 +1,185 @@
+OuterId DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type inside a nested inline SEQUENCE, SET or CHOICE alternative whose
+-- id is a component of the OUTERMOST type (X.682 10.10 a): "@code" names the
+-- type that contains the whole text, whatever the nesting), also when the id is
+-- declared after the open type, is an extension addition or is in a [[ ]]
+-- group. "@..code" and "@...code" (10.10 b)) that reach the outermost type.
+-- The Go struct of the holder has the value union only; the id is a field of
+-- the outermost struct. Generated in the same run as the other e2e specs
+-- (tests/run-e2e.sh); see outerid_test.go.
+
+    OiPrio ::= ENUMERATED { reject, ignore, notify }
+    OICLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &prio OiPrio,
+        &Type
+    } WITH SYNTAX { CODE &code PRIO &prio TYPE &Type }
+    OiObjs OICLS ::= {
+        { CODE 1 PRIO reject TYPE BOOLEAN } |
+        { CODE 2 PRIO ignore TYPE INTEGER (0..255) } |
+        { CODE 3 PRIO notify TYPE UTF8String (SIZE(0..8)) }
+    }
+
+    -- the id before the holder, after it, and with a criticality next to the open type
+    OBefore ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}),
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+    }
+    OAfter ::= SEQUENCE {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) },
+        code    OICLS.&code ({OiObjs})
+    }
+    OCrit ::= SEQUENCE {
+        inner   SEQUENCE {
+            prio    OICLS.&prio ({OiObjs}{@code}),
+            val     OICLS.&Type ({OiObjs}{@code})
+        },
+        z       BOOLEAN,
+        code    OICLS.&code ({OiObjs})
+    }
+    -- a SET: the members come in any order
+    OSetBefore ::= SET {
+        code    OICLS.&code ({OiObjs}),
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+    }
+    OSetAfter ::= SET {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) },
+        code    OICLS.&code ({OiObjs})
+    }
+    OSetInner ::= SET {
+        a       BOOLEAN,
+        inner   SET { val OICLS.&Type ({OiObjs}{@code}) },
+        code    OICLS.&code ({OiObjs})
+    }
+    -- "@.." and "@..." reach the outermost type
+    OUp ::= SEQUENCE {
+        a       SEQUENCE { val OICLS.&Type ({OiObjs}{@..code}) },
+        code    OICLS.&code ({OiObjs})
+    }
+    OUp2 ::= SEQUENCE {
+        a       SEQUENCE { b SEQUENCE { val OICLS.&Type ({OiObjs}{@...code}) } },
+        code    OICLS.&code ({OiObjs})
+    }
+    -- two levels
+    ODeep ::= SEQUENCE {
+        inner   SEQUENCE {
+            b       BOOLEAN,
+            deep    SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+        },
+        code    OICLS.&code ({OiObjs})
+    }
+    -- an alternative of a CHOICE
+    OChoice ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}),
+        c       CHOICE {
+            x       BOOLEAN,
+            y       SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+        }
+    }
+    OChoiceLate ::= SEQUENCE {
+        c       CHOICE {
+            x       BOOLEAN,
+            y       SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+        },
+        code    OICLS.&code ({OiObjs})
+    }
+    OChoiceOpt ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}) OPTIONAL,
+        c       CHOICE {
+            x       BOOLEAN,
+            y       SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+        }
+    }
+    -- two holders and an open type of the outermost type share the id
+    OTwo ::= SEQUENCE {
+        a       SEQUENCE { v1 OICLS.&Type ({OiObjs}{@code}) },
+        code    OICLS.&code ({OiObjs}),
+        b       SEQUENCE { v2 OICLS.&Type ({OiObjs}{@code}) }
+    }
+    OTop ::= SEQUENCE {
+        v0      OICLS.&Type ({OiObjs}{@code}),
+        a       SEQUENCE { v1 OICLS.&Type ({OiObjs}{@code}) },
+        code    OICLS.&code ({OiObjs})
+    }
+    -- the holder or the open type is OPTIONAL
+    OOptInner ::= SEQUENCE {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) } OPTIONAL,
+        code    OICLS.&code ({OiObjs})
+    }
+    OOptVal ::= SEQUENCE {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) OPTIONAL },
+        code    OICLS.&code ({OiObjs})
+    }
+    -- the id is OPTIONAL (an open type present while it is absent: X.682 10.18)
+    OOptId ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}) OPTIONAL,
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) OPTIONAL }
+    }
+    OOptIdLate ::= SEQUENCE {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) },
+        code    OICLS.&code ({OiObjs}) OPTIONAL
+    }
+    -- the id is an extension addition, alone or in a [[ ]] group
+    OExtId ::= SEQUENCE {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) },
+        ...,
+        code    OICLS.&code ({OiObjs}) OPTIONAL
+    }
+    OExtGroup ::= SEQUENCE {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) },
+        ...,
+        [[ code OICLS.&code ({OiObjs}),
+           x    BOOLEAN ]]
+    }
+    OExtGroupSet ::= SET {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) },
+        ...,
+        [[ code OICLS.&code ({OiObjs}),
+           x    BOOLEAN ]]
+    }
+    -- the holder is an extension addition or in a [[ ]] group, the id comes first
+    OExtHolder ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}),
+        ...,
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) } OPTIONAL
+    }
+    OGroupHolder ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}),
+        ...,
+        [[ inner SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) },
+           x    BOOLEAN ]]
+    }
+    -- the elements of a SEQUENCE OF share the id of the outermost type
+    OList ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}),
+        items   SEQUENCE OF SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+    }
+    OListUp ::= SEQUENCE {
+        items   SEQUENCE OF SEQUENCE { val OICLS.&Type ({OiObjs}{@...code}) },
+        code    OICLS.&code ({OiObjs})
+    }
+    -- a dotted path to the id in the outermost type
+    ODotBefore ::= SEQUENCE {
+        n       SEQUENCE { code OICLS.&code ({OiObjs}) },
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@n.code}) }
+    }
+    ODotAfter ::= SEQUENCE {
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@n.code}) },
+        n       SEQUENCE { code OICLS.&code ({OiObjs}) }
+    }
+    ODotChoice ::= SEQUENCE {
+        n       CHOICE { x SEQUENCE { code OICLS.&code ({OiObjs}) }, other BOOLEAN },
+        inner   SEQUENCE { val OICLS.&Type ({OiObjs}{@n.x.code}) }
+    }
+    -- the holder has a component of the same name: "@code" is the outermost one
+    OShadow ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}),
+        h       SEQUENCE {
+            code    OICLS.&code ({OiObjs}),
+            val     OICLS.&Type ({OiObjs}{@code})
+        }
+    }
+
+END

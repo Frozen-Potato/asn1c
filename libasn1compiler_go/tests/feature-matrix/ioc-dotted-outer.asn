@@ -1,6 +1,6 @@
 Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
 S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
--- an id outside the struct that holds the open type (X.682 10.10 a): C only, the Go backend refuses it
+-- an id outside the struct that holds the open type (X.682 10.10 a)): the Go struct of the holder has no id
 Dot-Outer ::= SEQUENCE { n SEQUENCE { id C.&id ({S}) }, inner SEQUENCE { v C.&Value ({S}{@n.id}) } }
 END

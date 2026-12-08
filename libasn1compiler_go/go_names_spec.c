@@ -186,7 +186,7 @@ spec_envelope_members(asn1p_expr_t *seq, asn1p_expr_t *open_member,
         const char *nm =
             cr->elements[1]->value->value.reference->components[0].name;
         if(nm && nm[0] == '@') nm++;
-        if(nm && nm[0] == '.') nm++;
+        while(nm && nm[0] == '.') nm++;   /* "@.", "@.." ...: the name */
         asn1p_expr_t *m;
         if(nm && !strchr(nm, '.'))
             TQ_FOR(m, &(seq->members), next)
@@ -644,6 +644,9 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
     if(!no_rows && valmember) {
         spec_envelope_members(seq_terminal, valmember, &id_mem, &crit_mem,
                               &crit_many);
+        /* the constraint names a component of an enclosing type: a member of
+         * this struct with the same name is not the id (X.682 10.10 a)) */
+        if(id_mem && go_open_at_outer(valmember)) id_mem = NULL;
         const char *what = NULL;
         if(!id_mem) {
             /* an inline SEQUENCE, SET or group whose open type names an
@@ -1510,11 +1513,11 @@ dfmt(const char *fmt, ...) {
     return buf;
 }
 
-/* The dotted path (the text after "@" or "@.") of the component relation
- * constraint of the open type member o, or NULL when it has none or names
- * a member only. */
+/* The text after "@" and its dots ("@id", "@.id", "@..a.b": id, id, a.b) of
+ * the component relation constraint of the open type member o, or NULL when
+ * it has none. */
 static const char *
-dotted_id_path(asn1p_expr_t *o) {
+at_path_text(asn1p_expr_t *o) {
     const asn1p_constraint_t *cr =
         asn1p_get_component_relation_constraint(o->constraints);
     if(cr && cr->el_count >= 2 && cr->elements[1]
@@ -1525,10 +1528,19 @@ dotted_id_path(asn1p_expr_t *o) {
         const char *nm =
             cr->elements[1]->value->value.reference->components[0].name;
         if(nm && nm[0] == '@') nm++;
-        if(nm && nm[0] == '.') nm++;
-        if(nm && strchr(nm, '.')) return nm;
+        while(nm && nm[0] == '.') nm++;
+        return nm && nm[0] ? nm : NULL;
     }
     return NULL;
+}
+
+/* The dotted path (the text after "@" or "@.") of the component relation
+ * constraint of the open type member o, or NULL when it has none or names
+ * a member only. */
+static const char *
+dotted_id_path(asn1p_expr_t *o) {
+    const char *nm = at_path_text(o);
+    return nm && strchr(nm, '.') ? nm : NULL;
 }
 
 /* The member of seq (a struct or CHOICE) named by the identifier at p
@@ -1605,7 +1617,7 @@ dotted_holder(struct walk_ctx *ctx, asn1p_expr_t *top, const char *top_cid,
         char *vc = NULL, *ic = NULL, *tok;
         asn1p_expr_t *first = dotted_member(holder, path, NULL), *cont;
         int oopt = (o->marker.flags & EM_OMITABLE) == EM_OMITABLE;
-        if(first && first != o) {
+        if(first && first != o && !go_open_at_outer(o)) {
             /* the id is in the struct of the open type */
             cont = holder;
             node = cid_h;
@@ -1680,6 +1692,7 @@ go_record_dotted_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
     asn1p_expr_t *g;
     if(!go_is_struct_kind(top->expr_type)) return;
     dotted_holder(ctx, top, top_cid, top, top_cid, 0, NULL);
+    go_record_outer_cross_checks(ctx, top, top_cid);
     TQ_FOR(g, &(top->members), next) {
         char *t, *sub;
         if(!go_is_struct_kind(g->expr_type)
@@ -1691,4 +1704,124 @@ go_record_dotted_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
         dotted_holder(ctx, top, top_cid, g, sub, 1, g);
         free(sub);
     }
+}
+
+/* ------------------------------------------------------------------------- *
+ * An open type inside an inline SEQUENCE, SET or CHOICE alternative (or a
+ * [[ ]] group's) whose component relation constraint names a component of the
+ * outermost type (X.682 10.10 a): `{@id}`). The Go struct of the holder has
+ * no id; the struct of the top-level type does. The id and the alternative of
+ * the value union are compared by the table constraint of the C encoder; the
+ * converter of the top-level type refuses the value whose open type is
+ * present while its id is not (X.682 10.18), as for an id in a group.
+ * ------------------------------------------------------------------------- */
+
+/* A C condition on `in` (the flat struct of the top-level type) that holds
+ * when the component of the top-level type that the path names is present. */
+static char *
+outer_id_presence(struct walk_ctx *ctx, asn1p_expr_t *top, const char *path) {
+    asn1p_expr_t *g;
+    if(dotted_member(top, path, NULL))
+        return dotted_presence(ctx, top, "in", 1, path);
+    TQ_FOR(g, &(top->members), next) {
+        if(!go_is_struct_kind(g->expr_type)
+           || (g->Identifier && !(g->marker.flags & EM_EXTENSION_GROUP)))
+            continue;
+        if(dotted_member(g, path, NULL)) {
+            char *gt = go_mk_member(g), *gp = dfmt("in->%s", gt);
+            char *c = dotted_presence(ctx, g, gp, 1, path), *r = NULL;
+            if(c) r = dfmt("%s && %s", gp, c);
+            free(c); free(gp); free(gt);
+            return r;
+        }
+    }
+    return NULL;
+}
+
+/* Visit the members of cont (the top-level type, a group, an inline struct,
+ * or a CHOICE: its alternatives), reached through the C expression acc (a
+ * pointer when acc_ptr) under the condition conds (on `in`: every optional
+ * hop is present). direct: cont is the top-level type or one of its groups,
+ * whose own open types are handled elsewhere. in_list: cont is (inside) the
+ * element of a SEQUENCE OF or SET OF. */
+static void
+outer_visit(struct walk_ctx *ctx, asn1p_expr_t *top, const char *top_cid,
+            asn1p_expr_t *cont, const char *acc, int acc_ptr,
+            const char *conds, int direct, int in_list) {
+    asn1p_expr_t *m;
+    int idx = 0, is_choice = cont->expr_type == ASN_CONSTR_CHOICE;
+    TQ_FOR(m, &(cont->members), next) {
+        char *tok, *next, *c;
+        int mopt, is_group, ptr;
+        if(m->expr_type == A1TC_EXTENSIBLE) continue;
+        idx++;
+        if(!direct && !is_choice && go_construct_is_open_type(m)) {
+            const char *path = at_path_text(m);
+            char *ic;
+            if(!path || !go_open_at_outer(m)) continue;
+            ic = outer_id_presence(ctx, top, path);
+            if(ic && strcmp(ic, "1") != 0 && in_list) {
+                /* one id for the open types of every element */
+                fprintf(stderr,
+                        "asn1cgo: open type %s of %s: the open type is the "
+                        "component of a SEQUENCE OF or SET OF whose id "
+                        "(%s) may be absent in the outermost type; not "
+                        "supported by the Go backend (KNOWN-ISSUES row 155) "
+                        "(module %s)\n",
+                        m->Identifier ? m->Identifier : "?", top_cid, path,
+                        ctx->module ? ctx->module : "?");
+                ctx->bag->failed = 1;
+            } else if(ic && strcmp(ic, "1") != 0) {
+                char *mt = go_mk_member(m);
+                char *vc = (m->marker.flags & EM_OMITABLE) == EM_OMITABLE
+                    ? dfmt("%s && %s%s%s", conds, acc, acc_ptr ? "->" : ".", mt)
+                    : strdup(conds);
+                go_conv_record_cross_check_cond(top_cid, vc, ic, mt);
+                free(vc); free(mt);
+            }
+            free(ic);
+            continue;
+        }
+        is_group = go_is_struct_kind(m->expr_type)
+                   && (m->marker.flags & EM_EXTENSION_GROUP);
+        if(!is_group && !m->Identifier) continue;
+        mopt = (m->marker.flags & EM_OMITABLE) == EM_OMITABLE;
+        /* a CHOICE alternative, a group and an OPTIONAL member are pointers */
+        ptr = mopt || is_group || is_choice;
+        tok = go_mk_member(m);
+        next = dfmt("%s%s%s", acc, acc_ptr ? "->" : ".", tok);
+        c = dfmt("%s", conds);
+        if(is_choice) {
+            char *c2 = dfmt("%s && %s%spresent == %d && %s", conds, acc,
+                            acc_ptr ? "->" : ".", idx, next);
+            free(c); c = c2;
+        } else if(ptr) {
+            char *c2 = dfmt("%s && %s", conds, next);
+            free(c); c = c2;
+        }
+        if(m->expr_type == ASN_CONSTR_SEQUENCE_OF
+           || m->expr_type == ASN_CONSTR_SET_OF) {
+            asn1p_expr_t *el = TQ_FIRST(&m->members);
+            while(el && (el->expr_type == ASN_CONSTR_SEQUENCE_OF
+                         || el->expr_type == ASN_CONSTR_SET_OF))
+                el = TQ_FIRST(&el->members);
+            if(el && (go_is_struct_kind(el->expr_type)
+                      || el->expr_type == ASN_CONSTR_CHOICE))
+                outer_visit(ctx, top, top_cid, el, next, ptr, c, 0, 1);
+        } else if(go_is_struct_kind(m->expr_type)
+                  || m->expr_type == ASN_CONSTR_CHOICE) {
+            outer_visit(ctx, top, top_cid, m, next, ptr, c, is_group && direct,
+                        in_list);
+        }
+        free(tok); free(next); free(c);
+    }
+}
+
+void
+go_record_outer_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
+                             const char *top_cid) {
+    char *conds = strdup("1");
+    if(go_is_struct_kind(top->expr_type))
+        outer_visit(ctx, top, top_cid, top, "in", 1, conds, 1, 0);
+    free(conds);
 }
