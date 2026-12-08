@@ -1,4 +1,13 @@
 0.9.29-go.29:
+    * Fixed: Go: an open type member not named `value`, directly in a
+      SEQUENCE or SET, whose object set has a constructed type written in
+      the object (`{ ID 5 TYPE SEQUENCE { y INTEGER (0..3) } }`, a SEQUENCE
+      OF, a SET or a CHOICE) generated Go whose C part did not compile: the
+      converter named the C tag `T__value__<alt>` instead of
+      `T__<member>__<alt>`. The tag and the Go type name now carry the
+      member (`TOSEQUENCEYINTEGER03` for member `o`); names for a member
+      named `value` are unchanged. No change to any encoding (KNOWN-ISSUES
+      row 177). Test: Go e2e inlmem, feature-matrix ioc-inline-member-*.
     * Fixed: the Go backend refused (exit 70) a list whose element is an
       open type selected by a component of an enclosing type (X.501
       Attribute: `values SET OF ATTRIBUTE.&Type ({AttrSet}{@type})`, X.682

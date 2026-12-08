@@ -70,6 +70,8 @@ ioc-inline-open-opt	OK
 ioc-inline-open-deep	OK
 ioc-inline-open-choice	OK
 ioc-inline-open-list	OK
+ioc-inline-member-seq	OK
+ioc-inline-member-set	OK
 ioc-group-open-later	OK
 ioc-rename-seq	OK
 ioc-rename-set	OK

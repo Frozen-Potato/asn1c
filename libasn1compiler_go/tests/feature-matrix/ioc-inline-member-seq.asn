@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+ATTRIBUTE ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+AttrSet ATTRIBUTE ::= { {ID 1 TYPE BOOLEAN} | {ID 5 TYPE SEQUENCE { y INTEGER (0..3) }} | {ID 6 TYPE SEQUENCE OF INTEGER (0..7)} | {ID 7 TYPE CHOICE { a BOOLEAN, b INTEGER (0..3) }} }
+-- an open type member not named value, constructed types written in the objects
+A ::= SEQUENCE { type ATTRIBUTE.&id({AttrSet}), o ATTRIBUTE.&Type({AttrSet}{@type}) }
+END

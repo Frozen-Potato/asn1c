@@ -951,10 +951,19 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
         char *inl_go = NULL, *inl_cid = NULL;
         if(alt_inline) {
             inl_go = go_str_append(strdup(""), x_go);
-            inl_go = go_str_append(inl_go, "Value");
+            /* the Go name mirrors the C tag, <X>__<member>__<alt>: the
+             * glue finds a node's Go type as camel(node); <X>Value<Alt>
+             * for a member named value */
+            {
+                char *vm = go_cid_to_go_name(g_vseg);
+                inl_go = go_str_append(inl_go, vm);
+                free(vm);
+            }
             inl_go = go_str_append(inl_go, altgo);
+            /* the C tag carries the open type member's own name
+             * (struct <X>__<member>__<alt>; g_vseg), not a literal value */
             char *vx = go_str_append(strdup(""), x_cid);
-            vx = go_str_append(vx, "__value");
+            vx = go_str_append_vseg(vx, NULL);
             inl_cid = go_cid_compound(vx, "__", altcid);
             free(vx);
         }

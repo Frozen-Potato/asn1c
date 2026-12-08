@@ -1,0 +1,76 @@
+InlMem DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type member that is not named value, in a SEQUENCE or SET, whose
+-- object set has constructed types written in the objects (a SEQUENCE, a
+-- SEQUENCE OF, a CHOICE, a SET, a SEQUENCE with an inline SEQUENCE and CHOICE
+-- inside): the C union of the open type is struct <X>__<member> and its
+-- alternatives are struct <X>__<member>__<alt>; the Go types follow those
+-- names. The member is named o, o-x (a hyphen, C o_x), in a SET, before or
+-- after its id, OPTIONAL, in an enclosing type of the id, in a [[ ]] group, an
+-- extension addition and in the element of a SEQUENCE OF. Generated in the
+-- same run as the other e2e specs (tests/run-e2e.sh); see inlmem_test.go.
+
+    IMCLS ::= CLASS {
+        &id INTEGER (0..255) UNIQUE,
+        &Type
+    } WITH SYNTAX { ID &id TYPE &Type }
+    ImObjs IMCLS ::= {
+        { ID 1 TYPE BOOLEAN } |
+        { ID 5 TYPE SEQUENCE { y INTEGER (0..3) } } |
+        { ID 6 TYPE SEQUENCE (SIZE(1..3)) OF INTEGER (0..7) } |
+        { ID 7 TYPE CHOICE { a BOOLEAN, b INTEGER (0..3) } } |
+        { ID 8 TYPE SET { p INTEGER (0..9), q BOOLEAN OPTIONAL } } |
+        { ID 9 TYPE SEQUENCE { n SEQUENCE { b BOOLEAN }, c CHOICE { p BOOLEAN, q INTEGER (0..3) } } } |
+        { ID 10 TYPE ENUMERATED { red, green } }
+    }
+
+    ImO ::= SEQUENCE {
+        type    IMCLS.&id ({ImObjs}),
+        o       IMCLS.&Type ({ImObjs}{@type})
+    }
+    ImOx ::= SEQUENCE {
+        type    IMCLS.&id ({ImObjs}),
+        o-x     IMCLS.&Type ({ImObjs}{@type})
+    }
+    ImSet ::= SET {
+        type    IMCLS.&id ({ImObjs}),
+        o       IMCLS.&Type ({ImObjs}{@type})
+    }
+    -- the id after the open type
+    ImAfter ::= SEQUENCE {
+        a       BOOLEAN,
+        o       IMCLS.&Type ({ImObjs}{@type}),
+        type    IMCLS.&id ({ImObjs})
+    }
+    ImOpt ::= SEQUENCE {
+        type    IMCLS.&id ({ImObjs}),
+        o       IMCLS.&Type ({ImObjs}{@type}) OPTIONAL
+    }
+    -- the id in an enclosing type
+    ImOuter ::= SEQUENCE {
+        type    IMCLS.&id ({ImObjs}),
+        inner   SEQUENCE { o IMCLS.&Type ({ImObjs}{@type}) }
+    }
+    ImOuterX ::= SEQUENCE {
+        inner   SEQUENCE { o-x IMCLS.&Type ({ImObjs}{@..type}) },
+        type    IMCLS.&id ({ImObjs})
+    }
+    -- an extension addition and a [[ ]] group
+    ImExt ::= SEQUENCE {
+        type    IMCLS.&id ({ImObjs}),
+        ...,
+        o       IMCLS.&Type ({ImObjs}{@type})
+    }
+    ImGroup ::= SEQUENCE {
+        type    IMCLS.&id ({ImObjs}),
+        ...,
+        [[ o IMCLS.&Type ({ImObjs}{@type}), x BOOLEAN ]]
+    }
+    -- the member in an element of a SEQUENCE OF
+    ImList ::= SEQUENCE OF SEQUENCE {
+        type    IMCLS.&id ({ImObjs}),
+        o       IMCLS.&Type ({ImObjs}{@type})
+    }
+
+END
