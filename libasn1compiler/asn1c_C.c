@@ -1624,6 +1624,65 @@ find_column_index(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc, const char 
 
 }
 
+/*
+ * Every open type member of one top-level type gets its own CHOICE whose
+ * alternatives are copies of the objects' types. A copy keeps the unique
+ * index of its original, and the names of the static tables, helper
+ * functions and nested definitions of an alternative are made of that
+ * index, so a second use of the same alternative in the same top-level type
+ * (two open type members or lists of open type elements of one object set)
+ * would define the same names twice. The second and later copies get
+ * indices of their own, the first keeps the original (and its names).
+ */
+struct ot_alt_seen {
+	const asn1p_expr_t *root;
+	int index;
+	char *id;
+};
+static struct ot_alt_seen *ot_alt_seen_list;
+static size_t ot_alt_seen_count;
+static size_t ot_alt_seen_size;
+static int ot_alt_next_index = 1000000;
+
+static void
+open_type_alt_renumber(asn1p_expr_t *e) {
+	asn1p_expr_t *v;
+	e->_type_unique_index = ot_alt_next_index++;
+	TQ_FOR(v, &(e->members), next) {
+		open_type_alt_renumber(v);
+	}
+}
+
+static void
+open_type_alt_make_unique(const arg_t *arg, asn1p_expr_t *alt) {
+	const asn1p_expr_t *root = arg->expr;
+	const char *id = alt->Identifier ? alt->Identifier : "";
+	size_t i;
+
+	while(root->parent_expr) root = root->parent_expr;
+
+	for(i = 0; i < ot_alt_seen_count; i++) {
+		const struct ot_alt_seen *o = &ot_alt_seen_list[i];
+		if(o->root == root && o->index == alt->_type_unique_index
+		   && strcmp(o->id, id) == 0) {
+			open_type_alt_renumber(alt);
+			return;
+		}
+	}
+
+	if(ot_alt_seen_count == ot_alt_seen_size) {
+		size_t ns = ot_alt_seen_size ? ot_alt_seen_size * 2 : 16;
+		struct ot_alt_seen *nl = realloc(ot_alt_seen_list, ns * sizeof(*nl));
+		if(!nl) return;
+		ot_alt_seen_list = nl;
+		ot_alt_seen_size = ns;
+	}
+	ot_alt_seen_list[ot_alt_seen_count].root = root;
+	ot_alt_seen_list[ot_alt_seen_count].index = alt->_type_unique_index;
+	ot_alt_seen_list[ot_alt_seen_count].id = strdup(id);
+	if(ot_alt_seen_list[ot_alt_seen_count].id) ot_alt_seen_count++;
+}
+
 static int
 asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
                       const char *column_name) {
@@ -1660,6 +1719,7 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
             continue;
 
         asn1p_expr_t *m = asn1p_expr_clone(cell->value, 0);
+        open_type_alt_make_unique(arg, m);
         asn1p_expr_add(open_type_choice, m);
     }
 

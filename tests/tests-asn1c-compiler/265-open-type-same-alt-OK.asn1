@@ -1,0 +1,47 @@
+-- OK: Everything is fine
+-- Two open type members of one SEQUENCE (or two lists of open type elements)
+-- that use the same object set have the same alternatives: the generated
+-- tables, helper functions and nested definitions of an alternative are
+-- defined once for each member (X.682 10.9, 10.19: each member is a value of
+-- the type its "type" component selects).
+-- See check-265.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .265
+
+ModuleSameAlt
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 265 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	C ::= CLASS {
+		&id	INTEGER UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	S C ::= {
+		{ ID 1 TYPE INTEGER (0..255) } |
+		{ ID 2 TYPE IA5String (SIZE(1..4)) } |
+		{ ID 3 TYPE SEQUENCE { x INTEGER (1..9), y BOOLEAN OPTIONAL } } |
+		{ ID 4 TYPE ENUMERATED { a, b } } |
+		{ ID 5 TYPE BIT STRING (SIZE(8)) }
+	}
+
+	-- two open type members and a plain member of an alternative's type
+	Two ::= SEQUENCE {
+		type	C.&id({S}),
+		v1	C.&Type({S}{@type}),
+		v2	C.&Type({S}{@type}),
+		p	INTEGER (0..255)
+	}
+
+	-- two lists of open type elements
+	Lists ::= SEQUENCE {
+		type	C.&id({S}),
+		l1	SET OF C.&Type({S}{@type}),
+		l2	SEQUENCE OF C.&Type({S}{@type})
+	}
+
+END

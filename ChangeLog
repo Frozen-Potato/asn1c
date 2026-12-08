@@ -1,4 +1,8 @@
 0.9.29-go.29:
+    * Fixed: two open type members (or two lists of open type elements) of
+      one SEQUENCE that use the same object set no longer define the same
+      static tables, helpers and nested types twice (the C did not compile)
+      (KNOWN-ISSUES row 164). Test: check-265.
     * Fixed: a component relation constraint on an open type that names a
       component outside the SEQUENCE or SET holding the open type was refused
       or read in the wrong structure. "{@id}" names a component of the
