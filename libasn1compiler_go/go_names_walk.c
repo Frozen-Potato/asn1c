@@ -288,6 +288,15 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
         char *inl_flat_cid = NULL;   /* the minted Flat element cid */
         {
             asn1p_expr_t *elem = TQ_FIRST(&child->members);
+            /* an open type element selected by a component of an enclosing
+             * type: a value union (a CHOICE of the alternatives of the
+             * object set), the element Member of the list */
+            asn1p_expr_t *oelem = go_open_elem_choice(ctx, child);
+            if(ctx->bag->failed) {
+                free(inline_go); free(inline_cid); free(inline_path);
+                return -1;
+            }
+            if(oelem) elem = oelem;
             if(elem && elem->expr_type == ASN_BASIC_BIT_STRING)
                 go_mark_bitstring_module(ctx->bag, ctx->module);
             char *selem;
@@ -318,7 +327,8 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
          * shape into that node (the node's FLT_STRUCT rep is replaced at
          * layout by the seqof shape: nested seqof nodes lay out 16/8). */
         {
-            asn1p_expr_t *selem_expr = TQ_FIRST(&child->members);
+            asn1p_expr_t *selem_expr = go_open_elem_choice(ctx, child);
+            if(!selem_expr) selem_expr = TQ_FIRST(&child->members);
             asn1p_expr_t *se_ = selem_expr;
             if(selem_expr
                && (selem_expr->expr_type == A1TC_REFERENCE

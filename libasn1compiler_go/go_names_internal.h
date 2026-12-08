@@ -366,6 +366,10 @@ void go_record_dotted_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
                                    const char *top_cid);
 void go_record_outer_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
                                   const char *top_cid);
+/* The value union (a CHOICE) that is the element of a list whose element is
+ * an open type selected by a component of an enclosing type, else NULL. */
+asn1p_expr_t *go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list);
+void go_open_elem_reset(void);
 int go_member_is_default(const asn1p_expr_t *child);
 const char *go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path);
 

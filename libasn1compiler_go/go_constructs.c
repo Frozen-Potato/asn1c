@@ -236,6 +236,26 @@ go_construct_is_open_type(const asn1p_expr_t *expr) {
         && expr->reference->components[1].lex_type == RLT_AmpUppercase;
 }
 
+/*
+ * The element of a SET OF or SEQUENCE OF that is an open type constrained by a
+ * component relation ("C.&Type({S}{@id})"), or NULL (the same test as
+ * sof_open_element in asn1c_C.c). Such an element is selected by a component
+ * of an enclosing type (X.682 10.10); the list is a list of value unions.
+ */
+asn1p_expr_t *
+go_list_open_elem(const asn1p_expr_t *list) {
+    asn1p_expr_t *m;
+    const asn1p_constraint_t *crc;
+    if(!list || (list->expr_type != ASN_CONSTR_SET_OF
+                 && list->expr_type != ASN_CONSTR_SEQUENCE_OF))
+        return NULL;
+    m = TQ_FIRST(&list->members);
+    if(!m || !go_construct_is_open_type(m)) return NULL;
+    crc = asn1p_get_component_relation_constraint(m->combined_constraints);
+    if(!crc || crc->el_count <= 1) return NULL;
+    return m;
+}
+
 /* any 2-component class-field reference (&field), upper- or lowercase */
 int
 go_construct_is_classfield_ref(const asn1p_expr_t *expr) {

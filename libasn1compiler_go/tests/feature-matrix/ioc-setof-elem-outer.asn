@@ -1,0 +1,8 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+ATTRIBUTE ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+AttrSet ATTRIBUTE ::= { {ID 1 TYPE BOOLEAN} | {ID 2 TYPE INTEGER} }
+-- the id is a component of an enclosing type, and the Attribute is an element of a list
+Outer ::= SEQUENCE { inner SEQUENCE { values SET OF ATTRIBUTE.&Type({AttrSet}{@type}) }, type ATTRIBUTE.&id({AttrSet}) }
+Attrs ::= SEQUENCE OF SEQUENCE { type ATTRIBUTE.&id({AttrSet}), values SET OF ATTRIBUTE.&Type({AttrSet}{@.type}) }
+Rows ::= SEQUENCE { type ATTRIBUTE.&id({AttrSet}) OPTIONAL, rows SEQUENCE OF SEQUENCE { values SET OF ATTRIBUTE.&Type({AttrSet}{@type}) } }
+END

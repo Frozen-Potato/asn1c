@@ -515,7 +515,11 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
      * alternatives) is the Go alternative Unknown *rt.ChoiceUnknown, an
      * inline asn1cgo_cu_flat slot; UnknownRaw when an alternative is named
      * Unknown (as an alternative named Present becomes PresentAlt). */
-    if(choice_extensible && go_open_type_unknown()) {
+    /* the value union of an open type element of a list (TM_OTUNKNOWN,
+     * go_open_elem_choice): the member is `OPEN_TYPE_raw_t unknown` and the
+     * Go alternative Unknown *rt.OpenTypeRaw, as in a value union */
+    const int ot_unknown = (choice_expr->_mark & TM_OTUNKNOWN) != 0;
+    if((choice_extensible || ot_unknown) && go_open_type_unknown()) {
         char ugo[32];
         int unk_taken = 0, found = 0;
         for(int k = 0; k < 1000 && !found; k++) {
@@ -562,12 +566,16 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                 char *path = go_make_path(parent_path, "unknown");
                 go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
                              strdup(utok), strdup(ugo));
-                go_row_set_field_type(ctx->bag, "*rt.ChoiceUnknown");
+                go_row_set_field_type(ctx->bag, ot_unknown
+                                      ? "*rt.OpenTypeRaw"
+                                      : "*rt.ChoiceUnknown");
             }
             /* the Flat slot is spelled like the Go field; the C tree member
              * and the _PR suffix stay `unknown` */
-            go_flat_member_prim(go_leaf_flat_prim(GLEAF_CHOICEUNK), utok, 0);
-            go_flat_last_member_gleaf(GLEAF_CHOICEUNK);
+            go_flat_member_prim(go_leaf_flat_prim(ot_unknown ? GLEAF_OPENRAW
+                                                  : GLEAF_CHOICEUNK), utok, 0);
+            go_flat_last_member_gleaf(ot_unknown ? GLEAF_OPENRAW
+                                                 : GLEAF_CHOICEUNK);
             go_flat_label_last_member("unknown");
             if(unk_taken) go_flat_last_member_tree_token("unknown");
             free(type_go);

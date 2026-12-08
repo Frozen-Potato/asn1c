@@ -36,7 +36,12 @@ func guPeerValues() map[string]func() ([]byte, []byte, []byte, error) {
 	iseq := &gu.UISeq{A: true, Inner: gu.NewUISeqInnerId4(true)}
 	dot := &gu.UDot{A: true, N: gu.UDotN{Did: 4},
 		Value: gu.UDotValue{Present: gu.UDotValuePrBOOLEAN, BOOLEAN: &yes}}
+	no := false
+	list := &gu.UList{Lid: 4, Lvals: gu.UListLvals{
+		{Present: gu.UListLvalsMemberPrBOOLEAN, BOOLEAN: &yes},
+		{Present: gu.UListLvalsMemberPrBOOLEAN, BOOLEAN: &no}}}
 	return map[string]func() ([]byte, []byte, []byte, error){
+		"list": enc(list.Encode, list.EncodeUPER, list.EncodeJER),
 		"same": enc(same.Encode, same.EncodeUPER, same.EncodeJER),
 		"root": enc(root.Encode, root.EncodeUPER, root.EncodeJER),
 		"back": enc(back.Encode, back.EncodeUPER, back.EncodeJER),

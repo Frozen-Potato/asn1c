@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+ATTRIBUTE ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+AttrSet ATTRIBUTE ::= { {ID 1 TYPE BOOLEAN} | {ID 2 TYPE INTEGER} }
+-- the id is OPTIONAL: a non-empty list without it is refused when it is encoded (X.682 10.18)
+Attr ::= SEQUENCE { type ATTRIBUTE.&id({AttrSet}) OPTIONAL, values SET OF ATTRIBUTE.&Type({AttrSet}{@type}) }
+END

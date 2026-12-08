@@ -612,6 +612,7 @@ go_generate(asn1p_t *asn, const char *go_outdir, enum asn1c_flags flags) {
     struct name_bag bag = {0};
     go_clash_reset();
     go_alt_reset();
+    go_open_elem_reset();
     go_compiler_flags = flags;   /* cached for classify_integer_leaf's arg_t */
 
     if(go_check_outdir(go_outdir) != 0)
@@ -915,6 +916,7 @@ done:
         }
         free(bag.minted);
         free(bag.sf_cur_owner);
+        go_open_elem_reset();
         return rc;
     }
 }

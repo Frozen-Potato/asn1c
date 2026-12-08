@@ -1,0 +1,104 @@
+OpenList DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type that is the element of a SET OF or SEQUENCE OF, selected by a
+-- component of an enclosing type (the X.501 Attribute pattern, X.682 10.9,
+-- 10.10 a): "values SET OF ATTR.&Type({S}{@type})". The Go list is
+-- []<List>Member, each element the value union of the object set (Present and
+-- one alternative); the id is an ordinary field of the SEQUENCE. A list that
+-- mixes alternatives, or one that disagrees with the id, is refused by
+-- Encode (the table constraint of the C encoder); an absent id with a
+-- non-empty list is refused too (X.682 10.18); an empty list needs no id.
+-- Generated in the same run as the other e2e specs (tests/run-e2e.sh); see
+-- openlist_test.go.
+
+    OLCLS ::= CLASS {
+        &id INTEGER (0..65535) UNIQUE,
+        &Type
+    } WITH SYNTAX { ID &id TYPE &Type }
+    OlObjs OLCLS ::= {
+        { ID 1 TYPE BOOLEAN } |
+        { ID 2 TYPE INTEGER (0..255) } |
+        { ID 3 TYPE UTF8String (SIZE(0..8)) }
+    }
+
+    -- the X.501 Attribute
+    OlAttr ::= SEQUENCE {
+        type    OLCLS.&id ({OlObjs}),
+        values  SET SIZE (1..MAX) OF OLCLS.&Type ({OlObjs}{@type})
+    }
+    -- a SEQUENCE OF, members around the list
+    OlSeq ::= SEQUENCE {
+        a       BOOLEAN,
+        type    OLCLS.&id ({OlObjs}),
+        values  SEQUENCE OF OLCLS.&Type ({OlObjs}{@type}),
+        z       BOOLEAN
+    }
+    -- the id after the list
+    OlAfter ::= SEQUENCE {
+        values  SET OF OLCLS.&Type ({OlObjs}{@type}),
+        type    OLCLS.&id ({OlObjs})
+    }
+    -- an OPTIONAL list
+    OlOptList ::= SEQUENCE {
+        type    OLCLS.&id ({OlObjs}),
+        values  SET OF OLCLS.&Type ({OlObjs}{@type}) OPTIONAL
+    }
+    -- the id may be absent: the list is then empty
+    OlOptId ::= SEQUENCE {
+        type    OLCLS.&id ({OlObjs}) OPTIONAL,
+        values  SET OF OLCLS.&Type ({OlObjs}{@type})
+    }
+    -- a SET
+    OlSet ::= SET {
+        values  SET OF OLCLS.&Type ({OlObjs}{@type}),
+        type    OLCLS.&id ({OlObjs})
+    }
+    -- the id is in an enclosing type: "@type" is the outermost, "@..type"
+    -- moves up one level
+    OlOuter ::= SEQUENCE {
+        type    OLCLS.&id ({OlObjs}),
+        inner   SEQUENCE {
+            values  SET OF OLCLS.&Type ({OlObjs}{@type})
+        }
+    }
+    OlUp ::= SEQUENCE {
+        inner   SEQUENCE {
+            values  SET OF OLCLS.&Type ({OlObjs}{@..type})
+        },
+        type    OLCLS.&id ({OlObjs})
+    }
+    -- the id is OPTIONAL in the enclosing type
+    OlOuterOpt ::= SEQUENCE {
+        type    OLCLS.&id ({OlObjs}) OPTIONAL,
+        inner   SEQUENCE {
+            values  SET OF OLCLS.&Type ({OlObjs}{@type})
+        }
+    }
+    -- the Attribute is an element of a list ("@.type": the nearest SEQUENCE)
+    OlList ::= SEQUENCE OF SEQUENCE {
+        type    OLCLS.&id ({OlObjs}),
+        values  SET OF OLCLS.&Type ({OlObjs}{@.type})
+    }
+    -- a list in an element of a list, the id in the outermost type
+    OlNested ::= SEQUENCE {
+        type    OLCLS.&id ({OlObjs}) OPTIONAL,
+        items   SEQUENCE OF SEQUENCE {
+            values  SET OF OLCLS.&Type ({OlObjs}{@type})
+        }
+    }
+    -- the id is named by a dotted path (X.682 10.8), in an OPTIONAL component
+    OlDot ::= SEQUENCE {
+        n       SEQUENCE { type OLCLS.&id ({OlObjs}) } OPTIONAL,
+        inner   SEQUENCE {
+            values  SET OF OLCLS.&Type ({OlObjs}{@n.type})
+        }
+    }
+    -- an extension addition group
+    OlGroup ::= SEQUENCE {
+        type    OLCLS.&id ({OlObjs}),
+        ...,
+        [[ values SET OF OLCLS.&Type ({OlObjs}{@type}),
+           x BOOLEAN ]]
+    }
+END

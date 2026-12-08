@@ -96,7 +96,7 @@ ioc-dotted-outer	OK
 ioc-dotted-up	OK
 ioc-at-outer-warn	OK
 ioc-at-outer-refused	OK
-ioc-setof-elem	REFUSED	asn1cgo: open type element of Attr values: an open type as the element of a SET OF
+ioc-setof-elem	OK
 ioc-outer-after	OK
 ioc-outer-set	OK
 ioc-outer-ext	OK
@@ -118,3 +118,8 @@ ioc-choice-id-outer	OK
 ioc-choice-id-alone	OK
 ioc-choice-id-inline	OK
 ioc-choice-id-open-alt	REFUSED	an open type as an alternative of a CHOICE
+ioc-setof-elem-seq	OK
+ioc-setof-elem-optid	OK
+ioc-setof-elem-outer	OK
+ioc-setof-elem-unknown	OK
+ioc-setof-elem-choice	REFUSED	X.682 10.14

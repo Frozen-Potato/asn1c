@@ -1,0 +1,7 @@
+-- flags: -fopen-type-unknown
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+ATTRIBUTE ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+-- an extensible set: with -fopen-type-unknown the element has an Unknown alternative
+AttrSet ATTRIBUTE ::= { {ID 1 TYPE BOOLEAN} | {ID 2 TYPE INTEGER}, ... }
+Attr ::= SEQUENCE { type ATTRIBUTE.&id({AttrSet}), values SET OF ATTRIBUTE.&Type({AttrSet}{@type}) }
+END

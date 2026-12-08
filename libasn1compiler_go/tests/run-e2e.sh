@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn choiceid.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn choiceid.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -132,6 +132,7 @@ run_one() {
        "$here/e2e/dotid_test.go" \
        "$here/e2e/absentid_test.go" \
        "$here/e2e/outerid_test.go" \
+       "$here/e2e/openlist_test.go" \
        "$here/e2e/choiceid_test.go" \
        "$here/e2e/param_test.go" \
        "$here/e2e/alias_test.go" \
@@ -149,7 +150,7 @@ run_one() {
            "$here/e2e/optopen_jer_test.go" \
            "$here/e2e/extmem_jer_test.go" "$here/e2e/iocwide_jer_test.go" \
            "$here/e2e/extopen_jer_test.go" "$here/e2e/groupopen_jer_test.go" "$here/e2e/dotid_jer_test.go" \
-           "$here/e2e/outerid_jer_test.go" "$here/e2e/choiceid_jer_test.go" "$here/e2e/real32_jer_test.go" "$work/go/"
+           "$here/e2e/outerid_jer_test.go" "$here/e2e/openlist_jer_test.go" "$here/e2e/choiceid_jer_test.go" "$here/e2e/real32_jer_test.go" "$work/go/"
     fi
     cp "$here/e2e/strs_internal_test.go" "$work/go/strs/"
     # Likewise the OBJECT IDENTIFIER / RELATIVE-OID helpers and XER entry
@@ -547,7 +548,7 @@ run_open_type_unknown() {
         known) cp "$here/e2e/otunknown_test.go" "$here/e2e/otunknown_vectors_test.go" "$work/go/" ;;
         clash) cp "$here/e2e/otunknown2_test.go" "$work/go/" ;;
         gpeer) cp "$here/e2e/gounknown_peer_test.go" "$here/e2e/gounknown_vectors_test.go" "$work/go/" ;;
-        gknown) cp "$here/e2e/gounknown_test.go" "$here/e2e/gounknown_vectors_test.go" "$work/go/" ;;
+        gknown) cp "$here/e2e/gounknown_test.go" "$here/e2e/gounknown_vectors_test.go" "$here/e2e/gounknown_list_test.go" "$work/go/" ;;
         gplain)
             if grep -q 'OpenTypeRaw' "$work/go/gounknown/types.go"; then
                 echo "run-e2e: -fopen-type-unknown: Unknown alternative without the flag (group)" >&2

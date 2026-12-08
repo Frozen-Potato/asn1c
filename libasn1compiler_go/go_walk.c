@@ -661,27 +661,41 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
     if(go_is_struct_kind(parent->expr_type)) {
         asn1p_expr_t *open_m = NULL;
         /* An open type element of a SET OF / SEQUENCE OF selected by a
-         * component of this SEQUENCE (the X.501 Attribute pattern, KNOWN-ISSUES
-         * row 161) has no Go representation yet. */
+         * component of an enclosing type (the X.501 Attribute pattern,
+         * KNOWN-ISSUES row 155): the list is a list of value unions, the id
+         * an ordinary component of the type the constraint names. */
         TQ_FOR(child, &(parent->members), next) {
-            asn1p_expr_t *el;
+            asn1p_expr_t *el = go_list_open_elem(child);
             const asn1p_constraint_t *cr;
-            if(child->expr_type != ASN_CONSTR_SET_OF
-               && child->expr_type != ASN_CONSTR_SEQUENCE_OF)
+            char at_msg[600];
+            asn1c_at_res_t at_res;
+            int at_rc;
+            if(!el) continue;
+            cr = asn1p_get_component_relation_constraint(
+                el->combined_constraints);
+            if(!cr->elements[1] || !cr->elements[1]->value
+               || cr->elements[1]->value->type != ATV_REFERENCED
+               || !cr->elements[1]->value->value.reference
+               || cr->elements[1]->value->value.reference->comp_count < 1)
                 continue;
-            el = TQ_FIRST(&child->members);
-            if(!el || el->meta_type != AMT_TYPEREF
-               || el->expr_type != A1TC_REFERENCE || !el->reference
-               || el->reference->comp_count != 2
-               || el->reference->components[1].lex_type != RLT_AmpUppercase)
-                continue;
-            cr = asn1p_get_component_relation_constraint(el->constraints);
-            if(cr && cr->el_count >= 2) {
+            at_rc = asn1c_at_resolve(el,
+                cr->elements[1]->value->value.reference->components[0].name,
+                &at_res, at_msg, sizeof at_msg);
+            if(at_rc != 0)
+                fprintf(stderr, "asn1cgo: %s: open type element of %s %s: %s "
+                        "(module %s)\n", at_rc < 0 ? "error" : "warning",
+                        ctx->toptype ? ctx->toptype : "?",
+                        child->Identifier ? child->Identifier : "?", at_msg,
+                        ctx->module ? ctx->module : "?");
+            if(at_rc < 0) return -1;
+            if(at_res.target && !go_is_struct_kind(at_res.target->expr_type)) {
                 fprintf(stderr,
-                        "asn1cgo: open type element of %s %s: an open type as "
-                        "the element of a SET OF or SEQUENCE OF selected by a "
-                        "component of the enclosing SEQUENCE is not supported "
-                        "(KNOWN-ISSUES row 161) (module %s)\n",
+                        "asn1cgo: open type element of %s %s: the component "
+                        "relation constraint names an alternative or a "
+                        "component below an alternative of a CHOICE "
+                        "(X.682 10.10); the C decoders cannot select the "
+                        "open type by it, so it is not supported by the Go "
+                        "backend (KNOWN-ISSUES row 175) (module %s)\n",
                         ctx->toptype ? ctx->toptype : "?",
                         child->Identifier ? child->Identifier : "?",
                         ctx->module ? ctx->module : "?");

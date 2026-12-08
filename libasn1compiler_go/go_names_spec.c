@@ -1129,6 +1129,103 @@ done_seen:
     go_struct_scope_reset(ctx->bag);
 }
 
+/* ------------------------------------------------------------------------- *
+ * An open type that is the element of a SET OF or SEQUENCE OF, selected by a
+ * component of an enclosing type (`values SET OF C.&Type({S}{@type})`, X.682
+ * 10.10, 10.9). The C element is the value union of the object set,
+ * `struct <list>__Member { <list>__Member_PR present; union choice }`: exactly
+ * the struct of a CHOICE whose alternatives are the types of the &Type column
+ * (asn1c_lang_C_OpenType). The Go list is `[]<List>Member`, the element a
+ * CHOICE-shaped struct built by go_emit_choice from a CHOICE made here
+ * (cached for the run, freed by go_open_elem_reset()).
+ * ------------------------------------------------------------------------- */
+
+static struct { asn1p_expr_t *list, *choice; } *g_oe;
+static size_t g_oe_n, g_oe_cap;
+
+void
+go_open_elem_reset(void) {
+    size_t i;
+    for(i = 0; i < g_oe_n; i++)
+        if(g_oe[i].choice) asn1p_expr_free(g_oe[i].choice);
+    free(g_oe);
+    g_oe = NULL;
+    g_oe_n = g_oe_cap = 0;
+}
+
+asn1p_expr_t *
+go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
+    asn1p_expr_t *el = go_list_open_elem(list), *holder, *ch;
+    asn1c_ioc_table_and_objset_t ioc;
+    arg_t arg;
+    ssize_t col = -1;
+    size_t i, c, r;
+    if(!el) return NULL;
+    for(i = 0; i < g_oe_n; i++)
+        if(g_oe[i].list == list) return g_oe[i].choice;
+    holder = list->parent_expr;
+    memset(&arg, 0, sizeof arg);
+    arg.asn = ctx->asn;
+    arg.ns = ctx->ns;
+    arg.expr = holder;
+    ioc = asn1c_get_ioc_table(&arg);
+    if(!ioc.ioct || ioc.ioct->rows == 0) {
+        fprintf(stderr,
+                "asn1cgo: open type element of %s: no object set rows found "
+                "(module %s)\n", list->Identifier ? list->Identifier : "?",
+                ctx->module ? ctx->module : "?");
+        ctx->bag->failed = 1;
+        return NULL;
+    }
+    for(c = 0; c < ioc.ioct->row[0]->columns; c++)
+        if(ioc.ioct->row[0]->column[c].field
+           && ioc.ioct->row[0]->column[c].field->Identifier
+           && strcmp(ioc.ioct->row[0]->column[c].field->Identifier,
+                     el->reference->components[1].name) == 0) {
+            col = (ssize_t)c;
+            break;
+        }
+    if(col < 0) {
+        fprintf(stderr,
+                "asn1cgo: open type element of %s: the object class has no "
+                "field %s (module %s)\n",
+                list->Identifier ? list->Identifier : "?",
+                el->reference->components[1].name,
+                ctx->module ? ctx->module : "?");
+        ctx->bag->failed = 1;
+        return NULL;
+    }
+    ch = asn1p_expr_new(list->_lineno, list->module);
+    if(!ch) abort();
+    ch->meta_type = AMT_TYPE;
+    ch->expr_type = ASN_CONSTR_CHOICE;
+    ch->parent_expr = list;
+    for(r = 0; r < ioc.ioct->rows; r++) {
+        struct asn1p_ioc_cell_s *cell = &ioc.ioct->row[r]->column[col];
+        asn1p_expr_t *m;
+        if(!cell->value) continue;
+        if(asn1p_lookup_child(ch, cell->value->Identifier)) continue;
+        m = asn1p_expr_clone(cell->value, 0);
+        if(!m) abort();
+        asn1p_expr_add(ch, m);
+    }
+    /* X.681 14.10: an extensible set may carry ids this module does not
+     * know; with -fopen-type-unknown C keeps such a value as received */
+    if(go_open_type_unknown() && ioc.ioct->extensible)
+        ch->_mark |= TM_OTUNKNOWN;
+    if(g_oe_n + 1 > g_oe_cap) {
+        size_t nc = g_oe_cap ? g_oe_cap * 2 : 8;
+        void *np = realloc(g_oe, nc * sizeof(*g_oe));
+        if(!np) abort();
+        g_oe = np;
+        g_oe_cap = nc;
+    }
+    g_oe[g_oe_n].list = list;
+    g_oe[g_oe_n].choice = ch;
+    g_oe_n++;
+    return ch;
+}
+
 /* emit_value_inline_alt: the Go type of a constructed type written directly
  * in an object (TYPE SEQUENCE { a INTEGER }): asn1c makes it an inline member
  * of the open type's union (`struct <X>__value__<alt> {...} <alt>;`), so it
@@ -1767,8 +1864,8 @@ struct ov_state {
 
 /* The open type member m of the container on top of the frame stack. */
 static void
-outer_open_type(struct ov_state *st, asn1p_expr_t *m, const char *acc,
-                int acc_ptr, const char *conds) {
+outer_open_type(struct ov_state *st, asn1p_expr_t *m, asn1p_expr_t *lab,
+                const char *acc, int acc_ptr, const char *conds) {
     struct walk_ctx *ctx = st->ctx;
     const char *path = at_path_text(m);
     char msg[600], *ic = NULL;
@@ -1776,7 +1873,7 @@ outer_open_type(struct ov_state *st, asn1p_expr_t *m, const char *acc,
     int i;
     if(!path || !go_open_at_outer(m)) return;
     if(asn1c_at_resolve(m, cr_at_text(m), &r, msg, sizeof msg) < 0
-       || !r.target || r.first)
+       || !r.target)
         return;
     for(i = st->depth - 1; i >= 0; i--)
         if(st->fr[i].e == r.target) {
@@ -1785,8 +1882,8 @@ outer_open_type(struct ov_state *st, asn1p_expr_t *m, const char *acc,
             break;
         }
     if(ic && strcmp(ic, "1") != 0) {
-        char *mt = go_mk_member(m);
-        char *vc = (m->marker.flags & EM_OMITABLE) == EM_OMITABLE
+        char *mt = go_mk_member(lab);
+        char *vc = (m == lab && (m->marker.flags & EM_OMITABLE) == EM_OMITABLE)
             ? dfmt("%s && %s%s%s", conds, acc, acc_ptr ? "->" : ".", mt)
             : strdup(conds);
         go_conv_record_cross_check_loops(st->top_cid, vc, ic, mt, st->nloops,
@@ -1796,7 +1893,7 @@ outer_open_type(struct ov_state *st, asn1p_expr_t *m, const char *acc,
         fprintf(stderr,
                 "asn1cgo: open type %s of %s: the component its component "
                 "relation constraint names (%s) is not found (module %s)\n",
-                m->Identifier ? m->Identifier : "?", st->top_cid, path,
+                lab->Identifier ? lab->Identifier : "?", st->top_cid, path,
                 ctx->module ? ctx->module : "?");
         ctx->bag->failed = 1;
     }
@@ -1825,7 +1922,7 @@ outer_visit(struct ov_state *st, asn1p_expr_t *cont, const char *acc,
         if(m->expr_type == A1TC_EXTENSIBLE) continue;
         idx++;
         if(!direct && !is_choice && go_construct_is_open_type(m)) {
-            outer_open_type(st, m, acc, acc_ptr, conds);
+            outer_open_type(st, m, m, acc, acc_ptr, conds);
             continue;
         }
         is_group = go_is_struct_kind(m->expr_type)
@@ -1877,7 +1974,11 @@ outer_visit(struct ov_state *st, asn1p_expr_t *cont, const char *acc,
                 curptr = 0;     /* the flat elements are values */
                 el = TQ_FIRST(&el->members);
             }
-            if(ok && el && (go_is_struct_kind(el->expr_type)
+            if(ok && el && go_construct_is_open_type(el)
+               && go_list_open_elem(m)) {
+                /* the elements are open types: the id is checked for each */
+                outer_open_type(st, el, m, cur, curptr, c);
+            } else if(ok && el && (go_is_struct_kind(el->expr_type)
                             || el->expr_type == ASN_CONSTR_CHOICE))
                 outer_visit(st, el, cur, curptr, c, 0);
             while(st->nloops > nl0) free(st->cnt[--st->nloops]);

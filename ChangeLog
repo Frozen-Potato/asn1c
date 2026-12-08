@@ -1,4 +1,15 @@
 0.9.29-go.29:
+    * Fixed: the Go backend refused (exit 70) a list whose element is an
+      open type selected by a component of an enclosing type (X.501
+      Attribute: `values SET OF ATTRIBUTE.&Type ({AttrSet}{@type})`, X.682
+      10.10). The list is `[]<List>Member` (`[]AttributeValuesMember`), each
+      element the value union of the object set; the id stays an ordinary
+      field. Encode refuses a mixed list or one disagreeing with the id
+      (ErrConstraint) and a non-empty list with an absent id
+      (ErrIOCMismatch, X.682 10.18). With -fopen-type-unknown the element
+      gains the Unknown alternative. No change to any encoding
+      (KNOWN-ISSUES rows 155, 161). Test: Go e2e openlist, gounknown,
+      feature-matrix ioc-setof-elem*.
     * Fixed: [[ ]] groups where an earlier group holds an open type (directly
       or below a component) whose `{@x}` id is in a later group typed by a
       component outside it: the compiler refused the shape through a

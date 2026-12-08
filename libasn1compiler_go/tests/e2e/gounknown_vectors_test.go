@@ -47,4 +47,10 @@ var guVectors = map[string]guVector{
 		guHex("800200c000"),
 		[]byte(`{"a":true,"n":{"did":4},"dval":true}`),
 	},
+	// a list of open types, the id 4 in the SEQUENCE (the SET OF is sorted)
+	"list": {
+		guHex("00040201000180"),
+		guHex("00040201000180"),
+		[]byte(`{"lid":4,"lvals":[true,false]}`),
+	},
 }

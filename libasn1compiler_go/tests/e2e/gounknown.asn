@@ -53,4 +53,9 @@ UDot ::= SEQUENCE {
     n SEQUENCE { did UCLS.&code ({UObjs}) },
     dval UCLS.&Type ({UObjs}{@n.did})
 }
+-- a list of open types selected by the id of the SEQUENCE (X.682 10.10 a))
+UList ::= SEQUENCE {
+    lid UCLS.&code ({UObjs}),
+    lvals SET OF UCLS.&Type ({UObjs}{@lid})
+}
 END
