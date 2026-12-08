@@ -6255,15 +6255,15 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     if(at_res.target && at_res.nlinks > 0
        && !(at_res.first == 0 && at_res.nlinks == 1
             && asn1c_at_is_group(at_res.links[0]))) {
-        const asn1p_expr_t *idp[20];
+        asn1p_expr_t *idp[20];
         size_t nidp = 0, lev;
-        const asn1p_expr_t *oth = at_res.target;
+        asn1p_expr_t *oth = at_res.target;
         char omname2[300], tgname2[300];
         if(sel_group) idp[nidp++] = sel_group;
         for(lev = 0; lev < sel_path_len && nidp < 20; lev++)
             idp[nidp++] = sel_path[lev];
         for(lev = 0; lev < nidp; lev++) {
-            const asn1p_expr_t *e =
+            asn1p_expr_t *e =
                 lev < at_res.nlinks ? at_res.links[at_res.nlinks - 1 - lev]
                                     : expr;
             const asn1p_expr_t *m;
