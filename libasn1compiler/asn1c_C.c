@@ -6196,7 +6196,11 @@ at_late_link(const asn1c_at_res_t *res, asn1p_expr_t **path, size_t npath,
     asn1p_expr_t *oth = res->target;
 
     if(!res->target || res->nlinks == 0) return NULL;
-    if(res->first == 0 && res->nlinks == 1 && asn1c_at_is_group(res->links[0]))
+    /* An open type directly in a [[ ]] group, its identifier a component of
+     * T or of the same group: the decoders set the open type aside. If the
+     * identifier is in another group, that one may follow. */
+    if(res->first == 0 && res->nlinks == 1 && asn1c_at_is_group(res->links[0])
+       && (!group || group == res->links[0]))
         return NULL;
     if(group) idp[nidp++] = group;
     for(lev = 0; lev < npath && nidp < 20; lev++) idp[nidp++] = path[lev];
@@ -6609,35 +6613,6 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         for(pi = 0; pi < sel_path_len; pi++)
             selector_settle_member(arg, sel_path[pi]);
         if(sel_group) selector_settle_member(arg, sel_group);
-    }
-
-    /*
-     * PER and OER decode the [[ ]] groups that are links (or hold an open
-     * type selected from outside them) after all the other members, in the
-     * order of the definition, each once: a group that leads to the open
-     * type cannot be decoded before the group that has the identifier when
-     * that one is such a group too. Refused (the groups would have to be
-     * decoded in the order of what each needs).
-     */
-    if(at_res.target && at_res.nlinks > 0 && sel_group
-       && expr_is_link(sel_group)) {
-        asn1p_expr_t *late = at_late_link(&at_res, sel_path, sel_path_len,
-                                          sel_group);
-        int e_ext, i_ext;
-        if(late && late != sel_group && asn1c_at_is_group(late)
-           && at_position(at_res.target, late, &e_ext)
-                  < at_position(at_res.target, sel_group, &i_ext)) {
-            char omname2[300], tgname2[300];
-            snprintf(omname2, sizeof(omname2), "%s", MKID(expr));
-            snprintf(tgname2, sizeof(tgname2), "%s", MKID(at_res.target));
-            FATAL("The open type %s at line %d is selected by \"%s\", "
-                  "a component of a [[ ]] group of %s that is declared after "
-                  "the [[ ]] group that holds the open type, and that group "
-                  "is itself typed by a component outside it: this is not "
-                  "supported yet (KNOWN-ISSUES row 155)", omname2,
-                  expr->_lineno, cref->components[0].name, tgname2);
-            return -1;
-        }
     }
 
     if(constraining_memb->meta_type != AMT_TYPEREF

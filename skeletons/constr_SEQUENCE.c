@@ -2209,6 +2209,32 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
 		void *gptr;
 		void **gptr2;
 		if(pend[i].ext != 2) continue;
+		/* A group that may need an identifier of a group that follows it
+		 * (ATF_OUTER_LATE) skips its open types the first time. */
+		gptr = SEQUENCE_group_struct_first(elm, st);
+		if(!gptr) {
+			rv.code = RC_FAIL;
+			return rv;
+		}
+		gptr2 = (elm->flags & ATF_POINTER)
+		            ? (void **)((char *)st + elm->memb_offset)
+		            : &gptr;
+		rv = aper ? aper_open_type_get(opt_codec_ctx, elm->type,
+		                elm->encoding_constraints.per_constraints, gptr2, &opd)
+		          : uper_open_type_get(opt_codec_ctx, elm->type,
+		                elm->encoding_constraints.per_constraints, gptr2, &opd);
+		if(rv.code != RC_OK) return rv;
+	}
+	/* The groups that skipped their open types, again, now that the
+	 * identifiers of all the groups are in (X.682 10.10). */
+	for(i = 0; i < npend; i++) {
+		asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+		asn_per_data_t opd = pend[i].pd;
+		void *gptr;
+		void *tmp;
+		void **gptr2;
+		if(pend[i].ext != 2 || !(elm->flags & ATF_OUTER_LATE)) continue;
+		SEQUENCE_late_reset(elm, st, &tmp);
 		gptr = SEQUENCE_group_struct(elm, st);
 		if(!gptr) {
 			rv.code = RC_FAIL;

@@ -103,6 +103,7 @@ ioc-outer-ext	OK
 ioc-outer-choice	OK
 ioc-outer-list	OK
 ioc-late-ext	OK
+ioc-late-groups	OK
 ioc-at-up-mid	OK
 ioc-at-list-optid	OK
 ioc-at-choice-id	REFUSED	X.682 10.14

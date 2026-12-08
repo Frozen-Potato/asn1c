@@ -5,7 +5,9 @@
 # X.696 16): the decoders decode that component twice, whether it is a root
 # component, an extension addition or in a [[ ]] group (the additions are
 # length-prefixed and decoded after the roots in PER and OER). Every shape is
-# accepted; check-267 and check-271 test the decoders.
+# accepted (the first [[ ]] group with the open type before the group with the
+# id, typed by a component outside it, too); check-267, check-271 and check-272
+# test the decoders.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -53,6 +55,11 @@ run link-group-group 0 "SEQUENCE { a BOOLEAN, ..., [[ s $inn ]], [[ $id ]] }"
 run link-group-same 0 "SEQUENCE { a BOOLEAN, ..., [[ s $inn, $id ]] }"
 run link-set-ext 0 "SET { a BOOLEAN, ..., s $inn, $id }"
 run link-set-group 0 "SET { a BOOLEAN, ..., [[ s $inn ]], [[ $id ]] }"
+out2='u SEQUENCE { y C.&Type({S}{@..i2}) }'
+run group-open-group-outer 0 "SEQUENCE { a BOOLEAN, i2 C.&id({S}), ..., [[ v Val ]], [[ $id, $out2 ]] }"
+run group-link-group-outer 0 "SEQUENCE { a BOOLEAN, i2 C.&id({S}), ..., [[ s $inn ]], [[ $id, $out2 ]] }"
+run group-three 0 "SEQUENCE { a BOOLEAN, i2 C.&id({S}), ..., [[ s $inn ]], [[ $id, t SEQUENCE { z C.&Type({S}{@..i3}) } ]], [[ i3 C.&id({S}), $out2 ]] }"
+run set-group-link-group-outer 0 "SET { a BOOLEAN, i2 C.&id({S}), ..., [[ s $inn ]], [[ $id, $out2 ]] }"
 
 [ $fail = 0 ] || exit 1
 echo PASS

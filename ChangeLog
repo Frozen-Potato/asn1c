@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: [[ ]] groups where an earlier group holds an open type (directly
+      or below a component) whose `{@x}` id is in a later group typed by a
+      component outside it: the compiler refused the shape through a
+      component (exit 70), and PER and OER failed to decode the direct one
+      (groups were decoded in definition order). PER and OER now decode
+      such a group again once every group is in (X.682 10.10; X.691 19.9;
+      X.696 16.5). No change to any encoding (KNOWN-ISSUES row 173).
+      Test: check-272, check-at-late.sh, feature-matrix ioc-late-groups.
     * Fixed: the Go backend refused (exit 70) an open type whose `{@..x}`
       id is in an enclosing SEQUENCE or SET that is not the outermost type,
       and an open type under a SEQUENCE OF whose outermost id is OPTIONAL.

@@ -1,0 +1,8 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- X.682 10.10 a): the group with the open type comes first, the group with
+-- the id after it, and that group is typed by a component outside it
+Grp-Open ::= SEQUENCE { a BOOLEAN, id2 C.&id ({S}), ..., [[ v C.&Value ({S}{@id}) ]], [[ id C.&id ({S}), u SEQUENCE { w C.&Value ({S}{@..id2}) } ]] }
+Grp-Seq ::= SEQUENCE { a BOOLEAN, id2 C.&id ({S}), ..., [[ s SEQUENCE { v C.&Value ({S}{@..id}) } ]], [[ id C.&id ({S}), u SEQUENCE { w C.&Value ({S}{@..id2}) } ]] }
+END

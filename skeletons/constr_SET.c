@@ -2087,7 +2087,8 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
         void *gptr;
         void **gptr2;
         if(pend[i].ext != 2) continue;
-        gptr = SEQUENCE_group_struct(elm, st);
+        /* ATF_OUTER_LATE: skips its open types the first time */
+        gptr = SEQUENCE_group_struct_first(elm, st);
         if(!gptr) {
             FREEMEM(pend);
             ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
@@ -2106,6 +2107,35 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
             return rv;
         }
         ASN_SET_MKPRESENT((char *)st + specs->pres_offset, pend[i].edx);
+    }
+    /* The groups that skipped their open types, again, now that the
+     * identifiers of all the groups are in (X.682 10.10). */
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        asn_per_data_t opd = pend[i].pd;
+        void *gptr;
+        void *tmp;
+        void **gptr2;
+        if(pend[i].ext != 2 || !(elm->flags & ATF_OUTER_LATE)) continue;
+        SEQUENCE_late_reset(elm, st, &tmp);
+        gptr = SEQUENCE_group_struct(elm, st);
+        if(!gptr) {
+            FREEMEM(pend);
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+        }
+        gptr2 = (elm->flags & ATF_POINTER)
+                    ? (void **)((char *)st + elm->memb_offset)
+                    : &gptr;
+        rv = aper ? aper_open_type_get(
+                        opt_codec_ctx, elm->type,
+                        elm->encoding_constraints.per_constraints, gptr2, &opd)
+                  : uper_open_type_get(
+                        opt_codec_ctx, elm->type,
+                        elm->encoding_constraints.per_constraints, gptr2, &opd);
+        if(rv.code != RC_OK) {
+            FREEMEM(pend);
+            return rv;
+        }
     }
     /* The members that hold open types selected by a member that came after
      * them, now that the ids are in. */
@@ -2769,6 +2799,29 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         void *gptr;
         void **gptr2;
         if(pend[i].ext != 2) continue;
+        /* ATF_OUTER_LATE: skips its open types the first time */
+        gptr = SEQUENCE_group_struct_first(elm, st);
+        if(!gptr) SET__OER_RETURN(RC_FAIL);
+        gptr2 = (elm->flags & ATF_POINTER)
+                    ? (void **)((char *)st + elm->memb_offset)
+                    : &gptr;
+        if(oer_open_type_get(opt_codec_ctx, elm->type,
+                             elm->encoding_constraints.oer_constraints, gptr2,
+                             pend[i].ptr, pend[i].size) <= 0) {
+            /* it emptied the group and dropped its pointer */
+            if(elm->flags & ATF_POINTER) FREEMEM(gptr);
+            SET__OER_RETURN(RC_FAIL);
+        }
+    }
+    /* The groups that skipped their open types, again, now that the
+     * identifiers of all the groups are in (X.682 10.10). */
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        void *gptr;
+        void *tmp;
+        void **gptr2;
+        if(pend[i].ext != 2 || !(elm->flags & ATF_OUTER_LATE)) continue;
+        SEQUENCE_late_reset(elm, st, &tmp);
         gptr = SEQUENCE_group_struct(elm, st);
         if(!gptr) SET__OER_RETURN(RC_FAIL);
         gptr2 = (elm->flags & ATF_POINTER)

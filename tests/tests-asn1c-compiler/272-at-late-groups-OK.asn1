@@ -1,0 +1,101 @@
+-- OK: Everything is fine
+-- Two or more [[ ]] groups in which the group that leads to an open type
+-- comes first and the identifier of the open type is in a later group, which
+-- is itself typed by a component outside it (a root: X.682 10.10, 10.18).
+-- PER and OER (X.691 19.7-19.9, X.696 16.4-16.5) decode the groups after the
+-- roots, in the order of the definition, so the first group is decoded again
+-- when all the groups are in; BER and XER (X.690 8.9.2, 8.11.2) too. See
+-- check-272.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .272
+
+ModuleAtLateGroups
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 272 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	ERROR ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	Errors ERROR ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..255) }
+	}
+
+	-- the open type is in the first group, its id in the second
+	TwoOpen ::= SEQUENCE {
+		a BOOLEAN,
+		id2 ERROR.&id({Errors}),
+		...,
+		[[ v ERROR.&Type({Errors}{@id}) ]],
+		[[ id ERROR.&id({Errors}),
+		   u SEQUENCE { w ERROR.&Type({Errors}{@..id2}) } ]]
+	}
+
+	-- the first group leads to the open type through a component
+	TwoSeq ::= SEQUENCE {
+		a BOOLEAN,
+		id2 ERROR.&id({Errors}),
+		...,
+		[[ s SEQUENCE { v ERROR.&Type({Errors}{@..id}) } ]],
+		[[ id ERROR.&id({Errors}),
+		   u SEQUENCE { w ERROR.&Type({Errors}{@..id2}) } ]]
+	}
+
+	-- three groups: each needs the id of the next
+	Three ::= SEQUENCE {
+		a BOOLEAN,
+		id2 ERROR.&id({Errors}),
+		...,
+		[[ v ERROR.&Type({Errors}{@id}) ]],
+		[[ id ERROR.&id({Errors}),
+		   w ERROR.&Type({Errors}{@id3}) ]],
+		[[ id3 ERROR.&id({Errors}),
+		   u SEQUENCE { x ERROR.&Type({Errors}{@..id2}) } ]]
+	}
+
+	-- the id group first: nothing to decode again
+	Rev ::= SEQUENCE {
+		a BOOLEAN,
+		id2 ERROR.&id({Errors}),
+		...,
+		[[ id ERROR.&id({Errors}),
+		   u SEQUENCE { w ERROR.&Type({Errors}{@..id2}) } ]],
+		[[ v ERROR.&Type({Errors}{@id}) ]]
+	}
+
+	-- an open type and an id that may be absent
+	Opt ::= SEQUENCE {
+		a BOOLEAN,
+		id2 ERROR.&id({Errors}),
+		...,
+		[[ v ERROR.&Type({Errors}{@id}) OPTIONAL ]],
+		[[ id ERROR.&id({Errors}) OPTIONAL,
+		   u SEQUENCE { w ERROR.&Type({Errors}{@..id2}) } ]]
+	}
+
+	-- a SET
+	STwoOpen ::= SET {
+		a BOOLEAN,
+		id2 ERROR.&id({Errors}),
+		...,
+		[[ v ERROR.&Type({Errors}{@id}) ]],
+		[[ id ERROR.&id({Errors}),
+		   u SEQUENCE { w ERROR.&Type({Errors}{@..id2}) } ]]
+	}
+
+	STwoSeq ::= SET {
+		a BOOLEAN,
+		id2 ERROR.&id({Errors}),
+		...,
+		[[ s SEQUENCE { v ERROR.&Type({Errors}{@..id}) } ]],
+		[[ id ERROR.&id({Errors}),
+		   u SEQUENCE { w ERROR.&Type({Errors}{@..id2}) } ]]
+	}
+
+END
