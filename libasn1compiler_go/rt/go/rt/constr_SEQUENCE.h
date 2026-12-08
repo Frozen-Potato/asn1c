@@ -159,6 +159,25 @@ void *SEQUENCE_group_with_outer(const asn_TYPE_member_t *group,
  * nothing. */
 int SEQUENCE_outer_ref_set(const asn_TYPE_member_t *elm, void **memb_ptr2,
                            const void *st);
+/* A member with ATF_OUTER_LATE, decoded the first time: put OPEN_TYPE_outer_late
+ * in its _asn_outer (after SEQUENCE_outer_ref_set()), so that the open types
+ * below it, whose id may follow it in st, are skipped. Any other member:
+ * nothing. */
+void SEQUENCE_outer_late_mark(const asn_TYPE_member_t *elm, void **memb_ptr2);
+/* Before decoding such a member again, once all the members of st are in:
+ * empty it (a pointer member is freed) and return the pointer to the pointer
+ * to hand to its decoder after SEQUENCE_outer_ref_set(elm, ..., st). tmp is
+ * the storage of the pointer of a member that is not a pointer. */
+void **SEQUENCE_late_reset(const asn_TYPE_member_t *elm, void *st,
+                           void **tmp);
+/* Decode such a member of st again (BER, or XER when xer is nonzero) from its
+ * encoding (ptr, size) that was decoded the first time, now that all the
+ * members of st are in. */
+asn_dec_rval_t SEQUENCE_late_redo(const asn_codec_ctx_t *opt_codec_ctx,
+                                  const asn_TYPE_member_t *elm, void *st,
+                                  int xer, const void *ptr, size_t size);
+/* Whether td has a member with ATF_OUTER_LATE. */
+int SEQUENCE_has_late(const asn_TYPE_descriptor_t *td);
 /* A shallow copy of such a member's structure memb_ptr that is told st holds
  * it (for the constraint check and the JER encoder, which hold const
  * structures); release it with FREEMEM(). NULL on failure. */

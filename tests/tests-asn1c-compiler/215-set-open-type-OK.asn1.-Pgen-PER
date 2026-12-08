@@ -284,7 +284,7 @@ memb_id_key_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Field_Set_crit_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 1; /* &criticality */
@@ -331,7 +331,7 @@ memb_crit_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Field_Set_value_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 2; /* &Value */
@@ -678,7 +678,7 @@ memb_UTF8String_SIZE_0_8__constraint_2(const asn_TYPE_descriptor_t *td, const vo
 
 static asn_type_selector_result_t
 select_Field_Rev_rvalue_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 2; /* &Value */
@@ -724,7 +724,7 @@ memb_rvalue_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Field_Rev_rcrit_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 1; /* &criticality */
@@ -1206,7 +1206,7 @@ memb_mid_key_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 static asn_type_selector_result_t
 select_Field_Mix_mvalue_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
-	asn_type_selector_result_t result = {0, 0, 0, 0};
+	asn_type_selector_result_t result = {0, 0, 0, 0, 0};
 	const asn_ioc_set_t *itable = asn_IOS_S_1;
 	size_t constraining_column = 0; /* &id */
 	size_t for_column = 2; /* &Value */

@@ -102,7 +102,8 @@ typedef struct {
 typedef struct {
     size_t edx;
     int ext;           /* An extension addition (two lengths), or 2: a [[ ]]
-                        * group with a component typed by one outside it */
+                        * group with a component typed by one outside it, or
+                        * 3: a member with ATF_OUTER_LATE, to decode again */
     const void *ptr;   /* Its encoding (in the input of this call) */
     size_t size;       /* Its length */
 } SEQUENCE__open_t;
@@ -180,9 +181,24 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
             return -1;
         }
     }
+    /* The members that hold open types selected by a member that came after
+     * them, now that the ids are in. */
     for(i = 0; i < npend; i++) {
         asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
-        if(pend[i].ext == 2) continue;
+        asn_dec_rval_t rv;
+        void *tmp;
+        void **mp2;
+        if(pend[i].ext != 3) continue;
+        mp2 = SEQUENCE_late_reset(elm, st, &tmp);
+        if(SEQUENCE_outer_ref_set(elm, mp2, st)) return -1;
+        rv = elm->type->op->oer_decoder(
+            opt_codec_ctx, elm->type, elm->encoding_constraints.oer_constraints,
+            mp2, pend[i].ptr, pend[i].size);
+        if(rv.code != RC_OK) return -1;
+    }
+    for(i = 0; i < npend; i++) {
+        asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
+        if(pend[i].ext == 2 || pend[i].ext == 3) continue;
         if(pend[i].ext) {
             if(SEQUENCE__ext_open_get_oer(opt_codec_ctx, td, st, elm,
                                           pend[i].ptr, pend[i].size) <= 0)
@@ -201,7 +217,7 @@ static int
 SEQUENCE__has_open(const asn_TYPE_descriptor_t *td) {
     size_t edx;
     for(edx = 0; edx < td->elements_count; edx++)
-        if((td->elements[edx].flags & ATF_OPEN_TYPE)
+        if((td->elements[edx].flags & (ATF_OPEN_TYPE | ATF_OUTER_LATE))
            || ((td->elements[edx].flags & ATF_EXTENSION_GROUP)
                && SEQUENCE_group_needs_outer(&td->elements[edx])))
             return 1;
@@ -354,10 +370,25 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 memb_ptr2 = element_ptrptr(st, elm, &save_memb_ptr);
 
                 if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) RETURN(RC_FAIL);
+                SEQUENCE_outer_late_mark(elm, memb_ptr2);
                 rval = elm->type->op->oer_decoder(
                     opt_codec_ctx, elm->type,
                     elm->encoding_constraints.oer_constraints, memb_ptr2, ptr,
                     size);
+                if(rval.code == RC_OK && (elm->flags & ATF_OUTER_LATE)) {
+                    /* Its open types were skipped: decode it again when
+                     * the id is in */
+                    if(!pend) {
+                        pend = (SEQUENCE__open_t *)CALLOC(td->elements_count,
+                                                          sizeof(pend[0]));
+                        if(!pend) RETURN(RC_FAIL);
+                    }
+                    pend[npend].edx = edx;
+                    pend[npend].ext = 3;
+                    pend[npend].ptr = ptr;
+                    pend[npend].size = rval.consumed;
+                    npend++;
+                }
             }
             switch(rval.code) {
             case RC_OK:

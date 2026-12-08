@@ -9,6 +9,22 @@
 #include <constr_CHOICE.h>
 #include <errno.h>
 
+/*
+ * The type the identifier selects. selptr is the structure with the
+ * identifier, or OPEN_TYPE_outer_late: the element of a list that its holder
+ * decodes the first time (ATF_OUTER_LATE), whose identifier may follow.
+ */
+static asn_type_selector_result_t
+open_type_select(const asn_TYPE_member_t *elm,
+                 const asn_TYPE_descriptor_t *td, const void *selptr) {
+    asn_type_selector_result_t r = {0, 0, 0, 0, 0};
+    if(selptr == (const void *)&OPEN_TYPE_outer_late) {
+        r.late = 1;
+        return r;
+    }
+    return elm->type_selector(td, selptr);
+}
+
 static asn_dec_rval_t
 open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
@@ -32,7 +48,26 @@ open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = elm->type_selector(td, selptr);
+    selected = open_type_select(elm, td, selptr);
+    if(selected.late) {
+        /* The id may follow: skip the value, it is decoded again later */
+        ssize_t skipped = oer_open_type_skip(ptr, size);
+        if(slot && !*slot) {
+            const asn_CHOICE_specifics_t *cspecs =
+                (const asn_CHOICE_specifics_t *)elm->type->specifics;
+            *slot = CALLOC(1, cspecs->struct_size);
+            if(!*slot) ASN__DECODE_FAILED;
+        }
+        if(skipped < 0) ASN__DECODE_FAILED;
+        if(skipped == 0) {
+            rv.code = RC_WMORE;
+            rv.consumed = 0;
+            return rv;
+        }
+        rv.code = RC_OK;
+        rv.consumed = (size_t)skipped;
+        return rv;
+    }
     if(!selected.presence_index) {
         ASN__DECODE_FAILED;
     }

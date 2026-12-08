@@ -19,3 +19,4 @@ EXTRA_DIST = README $(srcdir)/*asn1*
 dist_check_SCRIPTS += check-at-outermost.sh
 dist_check_SCRIPTS += check-seqof-fatal.sh
 dist_check_SCRIPTS += check-setof-open.sh
+dist_check_SCRIPTS += check-at-late.sh

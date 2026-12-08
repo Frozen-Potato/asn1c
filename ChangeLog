@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed: a component relation constraint ({@x}, {@..x}, {@...x}) whose
+      identifier is declared AFTER the component that leads to the open type,
+      or is an extension addition or in a [[ ]] group, or is a component of a
+      SET whose open type is inside another component of that SET, was
+      refused by the compiler (exit 70). The decoders (BER, DER, XER, OER,
+      UPER, APER; JER and the constraint check already did) now skip the open
+      types while they decode that component the first time and decode it
+      again when every member is in (X.682 10.10; X.690 8.9.2, 8.11.2; X.691
+      19, 21; X.696 16). No change to any encoding. New flag ATF_OUTER_LATE
+      and field late of asn_type_selector_result_t (additions only). Still
+      refused: the component that leads to the open type is itself an
+      extension addition or [[ ]] group and the identifier may follow it, and
+      Go (KNOWN-ISSUES row 155). Test: check-267, check-268.
     * Tests: libasn1compiler_go/tests/run-e2e.sh runs its three full configs
       in parallel (E2E_SERIAL=1 for serial).
     * Fixed: alternatives of one object set that are inline SEQUENCE, SET or

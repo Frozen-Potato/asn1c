@@ -561,6 +561,20 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
 			v->marker.flags |= EM_EXTENSION_GROUP;
 		}
 	}
+	/*
+	 * The extension additions are pointers (EM_INDIRECT): flag them before
+	 * any member is compiled, the selector of an open type inside a
+	 * component reads the identifier, which may be a later addition.
+	 */
+	{
+		int ext_mode = 0;
+		TQ_FOR(v, &(expr->members), next) {
+			if(v->expr_type == A1TC_EXTENSIBLE)
+				if(ext_mode < 3) ext_mode++;
+			if(ext_mode == 1)
+				v->marker.flags |= EM_OMITABLE | EM_INDIRECT;
+		}
+	}
 	ext_num = 1;
 
 	if(arg->embed) {
@@ -1009,6 +1023,20 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 			sprintf(ext_name, "ext%d", ext_num++);
 			v->Identifier = strdup(ext_name);
 			v->marker.flags |= EM_EXTENSION_GROUP;
+		}
+	}
+	/*
+	 * The extension additions are pointers (EM_INDIRECT): flag them before
+	 * any member is compiled, the selector of an open type inside a
+	 * component reads the identifier, which may be a later addition.
+	 */
+	{
+		int ext_mode = 0;
+		TQ_FOR(v, &(expr->members), next) {
+			if(v->expr_type == A1TC_EXTENSIBLE)
+				if(ext_mode < 3) ext_mode++;
+			if(ext_mode == 1)
+				v->marker.flags |= EM_OMITABLE | EM_INDIRECT;
 		}
 	}
 
@@ -6053,6 +6081,168 @@ expr_is_link(const asn1p_expr_t *expr) {
     return link_walk(root, expr);
 }
 
+static asn1p_expr_t *asn1c_selector_container(arg_t *arg, asn1p_expr_t *m);
+
+/* The name an AtNotation gives to the component: "@..a.b" -> "a.b". */
+static const char *
+at_name(const char *at) {
+    if(*at == '@') at++;
+    while(*at == '.') at++;
+    return at;
+}
+
+/*
+ * The components named by the identifier path of the AtNotation of an open
+ * type (X.682 10.8, 10.9: "a.b.id"), the first being a component of the type
+ * that has the identifier, or of its [[ ]] group *group; the last holds the
+ * identifier. 0, or -1 (nothing printed) if the path does not resolve.
+ */
+static int
+at_id_path(arg_t *arg, const asn1c_at_res_t *res, const char *cname,
+           asn1p_expr_t **path, size_t maxpath, size_t *npath,
+           asn1p_expr_t **group) {
+    asn1p_expr_t *m, *g;
+    const char *dot;
+    *group = NULL;
+    *npath = 0;
+    if(!res->target) return -1;
+    m = find_component_named(res->target, cname);
+    if(!m) {
+        TQ_FOR(g, &(res->target->members), next) {
+            if(!expr_is_ext_group(g)) continue;
+            m = find_component_named(g, cname);
+            if(m) {
+                *group = g;
+                break;
+            }
+        }
+    }
+    if(!m) return -1;
+    path[(*npath)++] = m;
+    for(dot = strchr(cname, '.'); dot; dot = strchr(dot + 1, '.')) {
+        asn1p_expr_t *cont = asn1c_selector_container(arg, path[*npath - 1]);
+        asn1p_expr_t *next;
+        if(!cont || *npath >= maxpath) return -1;
+        next = find_component_named(cont, dot + 1);
+        if(!next) return -1;
+        path[(*npath)++] = next;
+    }
+    return 0;
+}
+
+/* The position of the component x among the components of e (the extension
+ * markers do not count), and whether it is an extension addition (between the
+ * first two markers); -1 if it is not a component of e. */
+static int
+at_position(const asn1p_expr_t *e, const asn1p_expr_t *x, int *ext) {
+    const asn1p_expr_t *m;
+    int pos = 0, nmark = 0;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) {
+            nmark++;
+            continue;
+        }
+        if(m == x) {
+            *ext = (nmark == 1);
+            return pos;
+        }
+        pos++;
+    }
+    return -1;
+}
+
+/*
+ * The link that its holder has to decode twice (ATF_OUTER_LATE): the
+ * component, among the types between the open type and the type with its
+ * identifier, below the type that has the identifier (or the first type on
+ * the path of the identifier that is not on the chain) while the identifier
+ * may be decoded after it: a SET (the members come in any order, X.690
+ * 8.11.2), a SEQUENCE whose component with the identifier is declared after
+ * it or is an extension addition (X.690 8.9.2, X.691 19, X.696 16). The open
+ * type is then skipped by the first decoding and decoded by the second, when
+ * the identifier is in. NULL: no such link; *bad is set when there is one
+ * that is an extension addition (not supported yet).
+ */
+static asn1p_expr_t *
+at_late_link(const asn1c_at_res_t *res, asn1p_expr_t **path, size_t npath,
+             asn1p_expr_t *group, int *bad) {
+    asn1p_expr_t *idp[20];
+    size_t nidp = 0, lev;
+    asn1p_expr_t *oth = res->target;
+
+    *bad = 0;
+    if(!res->target || res->nlinks == 0) return NULL;
+    if(res->first == 0 && res->nlinks == 1 && asn1c_at_is_group(res->links[0]))
+        return NULL;
+    if(group) idp[nidp++] = group;
+    for(lev = 0; lev < npath && nidp < 20; lev++) idp[nidp++] = path[lev];
+    for(lev = 0; lev < nidp && lev < res->nlinks; lev++) {
+        asn1p_expr_t *e = res->links[res->nlinks - 1 - lev];
+        int epos, ipos, eext = 0, iext = 0, late;
+        if(oth->expr_type == ASN_CONSTR_CHOICE) return NULL;
+        epos = at_position(oth, e, &eext);
+        if(epos < 0) return NULL;
+        if(idp[lev] == e) {
+            oth = e;    /* the same component: look inside */
+            continue;
+        }
+        ipos = at_position(oth, idp[lev], &iext);
+        if(ipos < 0) return NULL;
+        if(oth->expr_type == ASN_CONSTR_SET)
+            late = !eext || (iext && ipos > epos);
+        else if(!eext && iext)
+            late = 1;
+        else if(eext && !iext)
+            late = 0;
+        else
+            late = ipos > epos;
+        if(!late) return NULL;
+        if(eext) {
+            *bad = 1;
+            return NULL;
+        }
+        return e;
+    }
+    return NULL;
+}
+
+/* Whether some open type below `e` (through inline types) has `q` as its
+ * link to decode twice (at_late_link). */
+static int
+link_walk_late(arg_t *arg, const asn1p_expr_t *e, const asn1p_expr_t *q) {
+    const asn1p_expr_t *m;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) continue;
+        if(open_member_test(m)) {
+            const char *at = component_relation_at(m);
+            asn1c_at_res_t r;
+            char msg[300];
+            if(at && asn1c_at_resolve(m, at, &r, msg, sizeof(msg)) >= 0
+               && r.target && r.nlinks > 0) {
+                asn1p_expr_t *path[16], *group;
+                size_t npath;
+                int bad;
+                if(at_id_path(arg, &r, at_name(at), path, 16, &npath, &group)
+                   == 0
+                   && at_late_link(&r, path, npath, group, &bad) == q)
+                    return 1;
+            }
+        } else if(inline_constructed(m) && link_walk_late(arg, m, q)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The inline type `expr` is a link that its holder decodes twice. */
+static int
+expr_is_late_link(arg_t *arg, const asn1p_expr_t *expr) {
+    const asn1p_expr_t *root = expr;
+    while(root->parent_expr) root = root->parent_expr;
+    if(root == expr) return 0;
+    return link_walk_late(arg, root, expr);
+}
+
 /*
  * Emit the pointer, in a selector function, from which the component that
  * holds the identifier is reached (the selector gets the structure of the
@@ -6083,6 +6273,12 @@ emit_selector_base(arg_t *arg, const asn1c_at_res_t *res, asn1p_expr_t *group,
             "((const char *)%s + offsetof(%s, _asn_outer));\n",
             j == res->first ? "const void *cbase" : "cbase", cur, cont);
         OUT("if(!cbase) return result;\n");
+        if(expr_is_late_link(arg, res->links[j])) {
+            /* its holder is decoding it for the first time: the id may
+             * follow, the open type is skipped */
+            OUT("if(cbase == (const void *)&OPEN_TYPE_outer_late) "
+                "{ result.late = 1; return result; }\n");
+        }
         cur = "cbase";
         snprintf(cont, cont_size, "%s",
                  c_expr_name(arg, next).full_name);
@@ -6333,21 +6529,6 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                 }
             }
         }
-        char omname[300], tgname[300];
-        snprintf(omname, sizeof(omname), "%s", MKID(expr));
-        snprintf(tgname, sizeof(tgname), "%s", MKID(tg));
-        if(at_res.nlinks > 0 && at_res.target->expr_type == ASN_CONSTR_SET
-           && !(at_res.first == 0 && at_res.nlinks == 1
-                && asn1c_at_is_group(at_res.links[0]))) {
-            FATAL("The open type %s at line %d is selected by \"%s\", "
-                  "a component of the SET %s that holds it in a component "
-                  "of its own: this is not supported yet (the members of a "
-                  "SET are decoded in any order, the identifier may follow "
-                  "the open type; KNOWN-ISSUES row 155)", omname, expr->_lineno,
-                  crc->elements[1]->value->value.reference->components[0].name,
-                  tgname);
-            return -1;
-        }
     } else {
         constraining_memb = find_component_named(parent_expr, cname);
     }
@@ -6390,52 +6571,26 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     }
 
     /*
-     * The identifier must be decoded before the component that leads to the
-     * open type: at each level, from the type with the identifier down, the
-     * member on the path of the identifier is declared before the member on
-     * the path of the open type (or both are the same member: look inside).
+     * The identifier may be decoded after the component of the type that
+     * has it that leads to the open type (declared after it, an extension
+     * addition, or any component of a SET: X.690 8.9.2, 8.11.2, X.691 19, 21,
+     * X.696 16, 18): the decoder of that type decodes the component twice
+     * (ATF_OUTER_LATE, see at_late_link). Not an extension addition.
      */
-    /* (an open type of a [[ ]] group is set aside by the decoders until its
-     * identifier is known, wherever that is: no order to check) */
-    if(at_res.target && at_res.nlinks > 0
-       && !(at_res.first == 0 && at_res.nlinks == 1
-            && asn1c_at_is_group(at_res.links[0]))) {
-        asn1p_expr_t *idp[20];
-        size_t nidp = 0, lev;
-        asn1p_expr_t *oth = at_res.target;
-        char omname2[300], tgname2[300];
-        if(sel_group) idp[nidp++] = sel_group;
-        for(lev = 0; lev < sel_path_len && nidp < 20; lev++)
-            idp[nidp++] = sel_path[lev];
-        for(lev = 0; lev < nidp; lev++) {
-            asn1p_expr_t *e =
-                lev < at_res.nlinks ? at_res.links[at_res.nlinks - 1 - lev]
-                                    : expr;
-            const asn1p_expr_t *m;
-            int idfirst = 0, found = 0;
-            if(oth->expr_type == ASN_CONSTR_CHOICE) break;
-            TQ_FOR(m, &(oth->members), next) {
-                if(m == e) { found = 1; break; }
-                if(m == idp[lev]) idfirst = 1;
-            }
-            if(!found) break;
-            if(idp[lev] == e) {
-                oth = e;
-                continue;
-            }
-            if(!idfirst) {
-                snprintf(omname2, sizeof(omname2), "%s", MKID(expr));
-                snprintf(tgname2, sizeof(tgname2), "%s", MKID(oth));
-                FATAL("The open type %s at line %d is selected by \"%s\", "
-                      "a component of the enclosing %s that is declared "
-                      "after the component that holds the open type: an "
-                      "identifier decoded after the open type is not "
-                      "supported in this case yet (KNOWN-ISSUES row 155)",
-                      omname2, expr->_lineno, cref->components[0].name,
-                      tgname2);
-                return -1;
-            }
-            break;
+    if(at_res.target && at_res.nlinks > 0) {
+        int late_bad;
+        at_late_link(&at_res, sel_path, sel_path_len, sel_group, &late_bad);
+        if(late_bad) {
+            char omname2[300], tgname2[300];
+            snprintf(omname2, sizeof(omname2), "%s", MKID(expr));
+            snprintf(tgname2, sizeof(tgname2), "%s", MKID(at_res.target));
+            FATAL("The open type %s at line %d is selected by \"%s\", "
+                  "a component of %s that may be decoded after the "
+                  "extension addition or [[ ]] group of it that holds the "
+                  "open type: this is not supported yet (KNOWN-ISSUES "
+                  "row 155)", omname2, expr->_lineno,
+                  cref->components[0].name, tgname2);
+            return -1;
         }
     }
 
@@ -6477,7 +6632,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             OUT("select_%s_", c_name(arg).compound_name);
             OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
             INDENT(+1);
-            OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
+            OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0};\n");
             OUT("(void)parent_type;\n");
             OUT("(void)parent_sptr;\n");
             {
@@ -6637,7 +6792,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
       INDENT(+1);
 
-      OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
+      OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0};\n");
       OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", MKID(opt_ioc->objset),
         opt_ioc->objset->_type_unique_index);
       OUT("size_t constraining_column = %zu; /* %s */\n", constraining_column, cfield);
@@ -6740,7 +6895,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
       INDENT(+1);
 
-      OUT("asn_type_selector_result_t result = {0, 0, 0, 0};\n");
+      OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0};\n");
       OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", MKID(opt_ioc->objset),
         opt_ioc->objset->_type_unique_index);
       OUT("size_t constraining_column = %zu; /* %s */\n", constraining_column, cfield);
@@ -6892,8 +7047,11 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
     /* A type between an open type and the type with the component that
      * selects it (X.682 10.10): its structure has _asn_outer, set by the
      * decoders of the type that holds it. (A group has ATF_GROUP_OUTER.) */
-    if(!(expr->marker.flags & EM_EXTENSION_GROUP) && expr_is_link(expr))
+    if(!(expr->marker.flags & EM_EXTENSION_GROUP) && expr_is_link(expr)) {
         OUT("ATF_OUTER_REF | ");
+        /* its holder decodes it twice (the id may follow it) */
+        if(expr_is_late_link(arg, expr)) OUT("ATF_OUTER_LATE | ");
+    }
     OUT("%s, ",
 		(expr->marker.flags & EM_INDIRECT)?"ATF_POINTER":"ATF_NOFLAGS");
 	if((expr->marker.flags & EM_OMITABLE) == EM_OMITABLE) {

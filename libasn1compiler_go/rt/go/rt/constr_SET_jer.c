@@ -330,7 +330,7 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                ? ASN_SET_ISPRESENT2((char *)st + specs->pres_offset, edx)
                : mseen[midx])
             goto fail;	/* A duplicate key */
-        if(elm->flags & ATF_OPEN_TYPE) {
+        if((elm->flags & ATF_OPEN_TYPE) || (elm->flags & ATF_OUTER_REF)) {
             /* The member its type depends on may follow it in the
              * object (X.697 puts no order on the members): decode it
              * when all the members are in. */

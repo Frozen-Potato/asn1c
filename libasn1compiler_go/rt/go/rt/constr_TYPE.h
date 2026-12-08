@@ -188,6 +188,13 @@ typedef struct asn_type_selector_result_s {
      * absent does not satisfy the constraint (X.682 10.18).
      * Appended last: initialisers of the older shape {0, 0, 0} still work. */
     unsigned id_absent;
+    /* Set by the selector when the chain of structures from the open type up
+     * to the one with the id reaches a link that is being decoded for the
+     * first time (its _asn_outer holds OPEN_TYPE_outer_late, see
+     * ATF_OUTER_LATE): the id may follow, the open type decoders skip the
+     * value, to be decoded when the link is decoded again.
+     * Appended last: initialisers of the older shapes still work. */
+    unsigned late;
 } asn_type_selector_result_t;
 typedef asn_type_selector_result_t(asn_type_selector_f)(
     const struct asn_TYPE_descriptor_s *parent_type_descriptor,
@@ -285,7 +292,7 @@ typedef struct asn_TYPE_descriptor_s {
                               group has its type selected by a component
                               outside it (X.682 10.10); see
                               SEQUENCE_group_set_outer() */
-    ATF_OUTER_REF = 0x20  /* The member's type is a SEQUENCE, SET, CHOICE,
+    ATF_OUTER_REF = 0x20, /* The member's type is a SEQUENCE, SET, CHOICE,
                               SET OF or SEQUENCE OF that lies between an open
                               type and the type that has the component its
                               type is selected by (X.682 10.10): its structure
@@ -293,6 +300,14 @@ typedef struct asn_TYPE_descriptor_s {
                               before its asn_struct_ctx_t, set by the decoder
                               of the type that holds it before it decodes this
                               member, see SEQUENCE_outer_ref_set() */
+    ATF_OUTER_LATE = 0x40 /* With ATF_OUTER_REF: the type selected by a
+                              component of the holder that may follow this
+                              member (declared after it, or a SET) holds an
+                              open type below this member. The decoder of the
+                              holder decodes the member twice: first with
+                              _asn_outer = OPEN_TYPE_outer_late (the open
+                              types below are skipped), and again, from the
+                              same encoding, when all the members are in */
   };
 typedef struct asn_TYPE_member_s {
     enum asn_TYPE_flags_e flags; /* Element's presentation flags */

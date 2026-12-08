@@ -1,0 +1,132 @@
+-- OK: Everything is fine
+-- A component relation constraint whose identifier is declared AFTER the
+-- component of the SEQUENCE that leads to the open type (X.682 10.10: the
+-- referenced component may be anywhere in the same SEQUENCE "though possibly
+-- at a different level of nesting"; the SEQUENCE components are in the order
+-- of their definition, X.690 8.9.2, X.691 19, X.696 16). The decoders skip the
+-- open type while they decode the component the first time and decode the
+-- component again when the identifier is in. See
+-- check-267.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .267
+
+ModuleAtOuterLate
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 267 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	ERROR ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	Errors ERROR ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..255) }
+	}
+
+	-- the X.682 10.10 example with the id after the data
+	ErrMsg ::= SEQUENCE {
+		parameters SEQUENCE OF SEQUENCE {
+			data SEQUENCE OF SEQUENCE {
+				value ERROR.&Type({Errors}{@...errorId}),
+				text VisibleString
+			},
+			errorId ERROR.&id({Errors})
+		}
+	}
+
+	-- "@id": the outermost type
+	OutA ::= SEQUENCE {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@id}) },
+		id ERROR.&id({Errors})
+	}
+
+	-- "@..id" and "@...id"
+	UpA ::= SEQUENCE {
+		a SEQUENCE {
+			b SEQUENCE { v ERROR.&Type({Errors}{@..id}) },
+			id ERROR.&id({Errors})
+		}
+	}
+
+	Up2A ::= SEQUENCE {
+		a SEQUENCE {
+			b SEQUENCE { v ERROR.&Type({Errors}{@...id}) }
+		},
+		id ERROR.&id({Errors})
+	}
+
+	-- a CHOICE between
+	ChA ::= SEQUENCE {
+		c CHOICE {
+			x SEQUENCE { v ERROR.&Type({Errors}{@id}) },
+			y NULL
+		},
+		id ERROR.&id({Errors})
+	}
+
+	-- an OPTIONAL link and an OPTIONAL identifier
+	OptA ::= SEQUENCE {
+		o SEQUENCE { w ERROR.&Type({Errors}{@id}) } OPTIONAL,
+		id ERROR.&id({Errors}) OPTIONAL
+	}
+
+	-- the list of open types is the component that precedes the id
+	LstA ::= SEQUENCE {
+		vals SEQUENCE OF ERROR.&Type({Errors}{@id}),
+		id ERROR.&id({Errors})
+	}
+
+	LstB ::= SEQUENCE {
+		inner SEQUENCE { vals SEQUENCE OF ERROR.&Type({Errors}{@..id}) },
+		id ERROR.&id({Errors})
+	}
+
+	-- the identifier is an extension addition, or in a [[ ]] group
+	ExtA ::= SEQUENCE {
+		s SEQUENCE { v ERROR.&Type({Errors}{@id}) },
+		...,
+		id ERROR.&id({Errors})
+	}
+
+	GrpA ::= SEQUENCE {
+		s SEQUENCE { v ERROR.&Type({Errors}{@id}) },
+		...,
+		[[ id ERROR.&id({Errors}) ]]
+	}
+
+	-- the component with the open type comes after the second extension
+	-- marker (the root of PER and OER, after the additions in BER and XER)
+	TailA ::= SEQUENCE {
+		a BOOLEAN,
+		...,
+		id ERROR.&id({Errors}),
+		...,
+		s SEQUENCE { v ERROR.&Type({Errors}{@id}) }
+	}
+
+	-- two open types, one with the identifier before and one after
+	TwoA ::= SEQUENCE {
+		first SEQUENCE { v1 ERROR.&Type({Errors}{@id1}) },
+		id1 ERROR.&id({Errors}),
+		second SEQUENCE { v2 ERROR.&Type({Errors}{@id2}) },
+		id2 ERROR.&id({Errors})
+	}
+
+	-- links that are the target of an open type and the link of another
+	NestA ::= SEQUENCE {
+		x SEQUENCE {
+			y SEQUENCE {
+				v ERROR.&Type({Errors}{@..id}),
+				w ERROR.&Type({Errors}{@...id2})
+			},
+			id ERROR.&id({Errors})
+		},
+		id2 ERROR.&id({Errors})
+	}
+
+END

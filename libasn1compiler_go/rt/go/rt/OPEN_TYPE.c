@@ -5,6 +5,7 @@
 #include <asn_internal.h>
 #include <OPEN_TYPE.h>
 #include <constr_CHOICE.h>
+#include <constr_SEQUENCE.h>
 #include <per_opentype.h>
 #include <errno.h>
 
@@ -40,6 +41,8 @@ asn_TYPE_operation_t asn_OP_OPEN_TYPE = {
 	0
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 };
+
+const char OPEN_TYPE_outer_late = 0;
 
 int
 OPEN_TYPE_has_unknown(const asn_TYPE_descriptor_t *td) {
@@ -105,6 +108,22 @@ open_type_discard(const asn_TYPE_member_t *elm, void **memb_ptr2,
     }
 }
 
+/*
+ * The type the identifier selects. selptr is the structure with the
+ * identifier, or OPEN_TYPE_outer_late: the element of a list that its holder
+ * decodes the first time (ATF_OUTER_LATE), whose identifier may follow.
+ */
+static asn_type_selector_result_t
+open_type_select(const asn_TYPE_member_t *elm,
+                 const asn_TYPE_descriptor_t *td, const void *selptr) {
+    asn_type_selector_result_t r = {0, 0, 0, 0, 0};
+    if(selptr == (const void *)&OPEN_TYPE_outer_late) {
+        r.late = 1;
+        return r;
+    }
+    return elm->type_selector(td, selptr);
+}
+
 static asn_dec_rval_t
 open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
@@ -127,7 +146,32 @@ open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = elm->type_selector(td, selptr);
+    selected = open_type_select(elm, td, selptr);
+    if(selected.late) {
+        /* The id may follow: skip the value, it is decoded again later */
+        ssize_t tag_len, skip;
+        ber_tlv_tag_t tlv_tag;
+        if(slot && !open_type_member(elm, sptr, &memb_ptr, slot)) {
+            ASN__DECODE_FAILED;
+        }
+        tag_len = ber_fetch_tag(ptr, size, &tlv_tag);
+        if(tag_len == 0) {
+            ASN__DECODE_STARVED;
+        } else if(tag_len < 0) {
+            ASN__DECODE_FAILED;
+        }
+        skip = ber_skip_length(opt_codec_ctx, BER_TLV_CONSTRUCTED(ptr),
+                               (const char *)ptr + tag_len,
+                               size - (size_t)tag_len);
+        if(skip == 0) {
+            ASN__DECODE_STARVED;
+        } else if(skip < 0) {
+            ASN__DECODE_FAILED;
+        }
+        rv.code = RC_OK;
+        rv.consumed = (size_t)(tag_len + skip);
+        return rv;
+    }
     if(!selected.presence_index) {
         ASN__DECODE_FAILED;
     }
@@ -207,7 +251,23 @@ open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = elm->type_selector(td, selptr);
+    selected = open_type_select(elm, td, selptr);
+    if(selected.late) {
+        /* The id may follow: skip the element, it is decoded again later */
+        ssize_t span;
+        if(slot && !open_type_member(elm, sptr, &memb_ptr, slot)) {
+            ASN__DECODE_FAILED;
+        }
+        span = SEQUENCE_xer_span(ptr, size, &xer_context);
+        if(span < 0) {
+            ASN__DECODE_FAILED;
+        } else if(span == 0) {
+            ASN__DECODE_STARVED;
+        }
+        rv.code = RC_OK;
+        rv.consumed = (size_t)span;
+        return rv;
+    }
     if(!selected.presence_index) {
         ASN__DECODE_FAILED;
     }
@@ -422,7 +482,19 @@ open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
-    selected = elm->type_selector(td, selptr);
+    selected = open_type_select(elm, td, selptr);
+    if(selected.late) {
+        /* The id may follow: skip the value, it is decoded again later */
+        if(slot && !open_type_member(elm, sptr, &memb_ptr, slot)) {
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
+        }
+        if(uper_open_type_skip(opt_codec_ctx, pd)) {
+            ASN__PER_STARVED(opt_codec_ctx, td, pd);
+        }
+        rv.code = RC_OK;
+        rv.consumed = 0;
+        return rv;
+    }
     if(!selected.presence_index) {
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
@@ -531,7 +603,19 @@ open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
-    selected = elm->type_selector(td, selptr);
+    selected = open_type_select(elm, td, selptr);
+    if(selected.late) {
+        /* The id may follow: skip the value, it is decoded again later */
+        if(slot && !open_type_member(elm, sptr, &memb_ptr, slot)) {
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
+        }
+        if(aper_open_type_skip(opt_codec_ctx, pd)) {
+            ASN__PER_STARVED(opt_codec_ctx, td, pd);
+        }
+        rv.code = RC_OK;
+        rv.consumed = 0;
+        return rv;
+    }
     if(!selected.presence_index) {
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }

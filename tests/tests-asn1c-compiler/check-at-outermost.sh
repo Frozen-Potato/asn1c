@@ -58,19 +58,6 @@ accept() {
 	[ $rc = 0 ] || { echo "FAIL: $name exited $rc"; echo "$out"; fail=1; }
 	echo "$out" | grep -q 'FATAL' && { echo "FAIL: $name: FATAL"; echo "$out"; fail=1; }
 }
-# A SET that has the identifier and a component of its own with the open
-# type is not supported yet: refused with a message.
-refuse() {
-	name=$1; shift
-	mkdir "$tmp/$name" || exit 99
-	printf '%s\n' "$1" > "$tmp/$name.asn1"
-	out=$(cd "$tmp/$name" && "$asn1c" -S "$skel" "$tmp/$name.asn1" 2>&1)
-	rc=$?
-	[ $rc = 70 ] || { echo "FAIL: $name exited $rc, expected 70"; fail=1; }
-	echo "$out" | grep -q 'a component of the SET Outer that holds it in a component of its own' || {
-		echo "FAIL: $name: no refusal message"; echo "$out"; fail=1; }
-}
-
 hdr='M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 C ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &Type IDENTIFIED BY &id }
 S C ::= { { INTEGER IDENTIFIED BY 1 } | { UTF8String IDENTIFIED BY 2 } }'
@@ -85,7 +72,7 @@ END"
 accept group "$hdr
 Outer ::= SEQUENCE { id C.&id({S}), ..., [[ g SEQUENCE { $inn } ]] }
 END"
-refuse set "$hdr
+accept set "$hdr
 Outer ::= SET { id C.&id({S}), s SET { $inn } }
 END"
 

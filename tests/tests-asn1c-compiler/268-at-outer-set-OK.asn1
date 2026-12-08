@@ -1,0 +1,78 @@
+-- OK: Everything is fine
+-- A component relation constraint whose identifier is a component of a SET
+-- and whose open type is inside another component of that SET (X.682 10.10;
+-- the members of a SET are in an order the sender chooses, X.690 8.11.2,
+-- and in the canonical order of X.691 clause 21 in PER and X.696 in OER). The
+-- decoders skip the open type while they decode that component the first
+-- time and decode it again when every member is in. See
+-- check-268.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .268
+
+ModuleAtOuterSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 268 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	ERROR ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	Errors ERROR ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..255) }
+	}
+
+	-- the id is declared after the component with the open type
+	SetA ::= SET {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@id}) },
+		id ERROR.&id({Errors})
+	}
+
+	-- the id is declared before it
+	SetB ::= SET {
+		id ERROR.&id({Errors}),
+		inner SEQUENCE { v ERROR.&Type({Errors}{@id}) }
+	}
+
+	-- a list of open types
+	SetL ::= SET {
+		vals SEQUENCE OF ERROR.&Type({Errors}{@id}),
+		id ERROR.&id({Errors})
+	}
+
+	-- the id is an extension addition
+	SetE ::= SET {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@id}) },
+		...,
+		id ERROR.&id({Errors})
+	}
+
+	-- OPTIONAL link and OPTIONAL id
+	SetO ::= SET {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@id}) } OPTIONAL,
+		id ERROR.&id({Errors}) OPTIONAL
+	}
+
+	-- the SET is inside a SEQUENCE: "@..id" is a component of the SET
+	SeqS ::= SEQUENCE {
+		s SET {
+			inner SEQUENCE { v ERROR.&Type({Errors}{@..id}) },
+			id ERROR.&id({Errors})
+		}
+	}
+
+	-- the SET is the link: the id is a component of the SEQUENCE after it
+	SeqL ::= SEQUENCE {
+		s SET {
+			a BOOLEAN,
+			inner SEQUENCE { v ERROR.&Type({Errors}{@...id}) }
+		},
+		id ERROR.&id({Errors})
+	}
+
+END

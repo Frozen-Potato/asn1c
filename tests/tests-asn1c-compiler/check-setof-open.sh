@@ -1,11 +1,11 @@
 #!/bin/sh
 
 # An open type that is the element of a SET OF or SEQUENCE OF is selected by
-# a component of an enclosing SEQUENCE (X.682 10.10 a)). The decoders know
-# that component only when it is declared before the list; the other
-# placements (the identifier after the list, in a SET, a list in a CHOICE or
-# in another list) are refused with a message (exit status 70) instead of a
-# list of ANY or a wrong decoder.
+# a component of an enclosing SEQUENCE or SET (X.682 10.10 a)). The decoders
+# know it also when it is declared after the list or in a SET (the holder is
+# decoded again, check-267, check-268). A list in a CHOICE or in another list
+# is refused with a message (exit status 70) instead of a list of ANY or a
+# wrong decoder.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -38,8 +38,8 @@ END" > "$d/m.asn1"
 
 run ok 0 '' "SEQUENCE { $id, values SET OF $el }"
 run ok-seqof 0 '' "SEQUENCE { a BOOLEAN, $id, values SEQUENCE OF $el OPTIONAL, ..., b BOOLEAN }"
-run id-after 70 'after the component that holds' "SEQUENCE { values SET OF $el, $id }"
-run in-set 70 'of the SET' "SET { $id, values SET OF $el }"
+run id-after 0 '' "SEQUENCE { values SET OF $el, $id }"
+run in-set 0 '' "SET { $id, values SET OF $el }"
 run alone 70 'not supported' "SET OF $el"
 run in-choice 70 'not supported' "CHOICE { a SEQUENCE { $id, v SET OF $el }, b BOOLEAN, c SET OF $el }"
 run after-marker 0 '' "SEQUENCE { $id, ..., values SET OF $el }"

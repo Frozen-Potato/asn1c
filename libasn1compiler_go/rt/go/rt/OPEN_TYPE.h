@@ -26,6 +26,15 @@ extern "C" {
 extern asn_TYPE_operation_t asn_OP_OPEN_TYPE;
 
 /*
+ * What a link of a chain of structures (the _asn_outer members, X.682 10.10)
+ * holds in its _asn_outer while the decoder of the structure with the
+ * identifier decodes it for the first time (ATF_OUTER_LATE): the selectors
+ * of the open types below then set asn_type_selector_result_t::late and the
+ * open type decoders skip the value. Only its address is used.
+ */
+extern const char OPEN_TYPE_outer_late;
+
+/*
  * Decode an Open Type which is potentially constraiend
  * by the other members of the parent structure.
  */
