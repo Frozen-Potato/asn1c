@@ -2,11 +2,10 @@
 
 # An open type selected by a component that may be decoded after the
 # component that leads to it (X.682 10.10; X.690 8.9.2, 8.11.2; X.691 19, 21;
-# X.696 16): the decoders decode that component twice. This works when the
-# component is a root component. When it is an extension addition or a [[ ]]
-# group (its encoding is length-prefixed and decoded after the roots) and the
-# identifier may follow it, the compiler refuses it with a message (exit
-# status 70) rather than generate a decoder that selects no type.
+# X.696 16): the decoders decode that component twice, whether it is a root
+# component, an extension addition or in a [[ ]] group (the additions are
+# length-prefixed and decoded after the roots in PER and OER). Every shape is
+# accepted; check-267 and check-271 test the decoders.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -46,9 +45,14 @@ run root-after 0 "SEQUENCE { s $inn, $id }"
 run set-after 0 "SET { s $inn, $id }"
 run id-first 0 "SEQUENCE { $id, s $inn }"
 run link-ext-id-root 0 "SEQUENCE { $id, ..., s $inn, ..., a BOOLEAN }"
-run link-ext-id-ext 70 "SEQUENCE { a BOOLEAN, ..., s $inn, $id }"
-run link-group 70 "SEQUENCE { a BOOLEAN, ..., [[ s $inn ]], $id }"
-run link-set-ext 70 "SET { a BOOLEAN, ..., s $inn, $id }"
+run link-ext-id-ext 0 "SEQUENCE { a BOOLEAN, ..., s $inn, $id }"
+run link-ext-id-tail 0 "SEQUENCE { a BOOLEAN, ..., s $inn, ..., $id }"
+run link-group 0 "SEQUENCE { a BOOLEAN, ..., [[ s $inn ]], $id }"
+run link-group-tail 0 "SEQUENCE { a BOOLEAN, ..., [[ s $inn ]], ..., $id }"
+run link-group-group 0 "SEQUENCE { a BOOLEAN, ..., [[ s $inn ]], [[ $id ]] }"
+run link-group-same 0 "SEQUENCE { a BOOLEAN, ..., [[ s $inn, $id ]] }"
+run link-set-ext 0 "SET { a BOOLEAN, ..., s $inn, $id }"
+run link-set-group 0 "SET { a BOOLEAN, ..., [[ s $inn ]], [[ $id ]] }"
 
 [ $fail = 0 ] || exit 1
 echo PASS

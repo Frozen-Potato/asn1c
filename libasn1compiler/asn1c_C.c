@@ -6184,17 +6184,17 @@ at_position(const asn1p_expr_t *e, const asn1p_expr_t *x, int *ext) {
  * 8.11.2), a SEQUENCE whose component with the identifier is declared after
  * it or is an extension addition (X.690 8.9.2, X.691 19, X.696 16). The open
  * type is then skipped by the first decoding and decoded by the second, when
- * the identifier is in. NULL: no such link; *bad is set when there is one
- * that is an extension addition (not supported yet).
+ * the identifier is in. The link may be an extension addition or a [[ ]] group
+ * (decoded after the roots by PER and OER); the first of the decoders to
+ * decode the type with the identifier decodes it again. NULL: no such link.
  */
 static asn1p_expr_t *
 at_late_link(const asn1c_at_res_t *res, asn1p_expr_t **path, size_t npath,
-             asn1p_expr_t *group, int *bad) {
+             asn1p_expr_t *group) {
     asn1p_expr_t *idp[20];
     size_t nidp = 0, lev;
     asn1p_expr_t *oth = res->target;
 
-    *bad = 0;
     if(!res->target || res->nlinks == 0) return NULL;
     if(res->first == 0 && res->nlinks == 1 && asn1c_at_is_group(res->links[0]))
         return NULL;
@@ -6213,18 +6213,14 @@ at_late_link(const asn1c_at_res_t *res, asn1p_expr_t **path, size_t npath,
         ipos = at_position(oth, idp[lev], &iext);
         if(ipos < 0) return NULL;
         if(oth->expr_type == ASN_CONSTR_SET)
-            late = !eext || (iext && ipos > epos);
-        else if(!eext && iext)
-            late = 1;
-        else if(eext && !iext)
-            late = 0;
+            late = 1;   /* any order in BER and XER (X.690 8.11.2) */
         else
-            late = ipos > epos;
+            /* BER and XER: the order of the definition (X.690 8.9.2); PER
+             * and OER: the roots (those after the second marker, too), then
+             * the additions (X.691 19.7, X.696 16.4): the later counts */
+            late = ipos > epos || (!eext && iext)
+                   || (eext && !iext && (idp[lev]->_mark & TM_TAILROOT));
         if(!late) return NULL;
-        if(eext) {
-            *bad = 1;
-            return NULL;
-        }
         return e;
     }
     return NULL;
@@ -6245,10 +6241,9 @@ link_walk_late(arg_t *arg, const asn1p_expr_t *e, const asn1p_expr_t *q) {
                && r.target && r.nlinks > 0) {
                 asn1p_expr_t *path[16], *group;
                 size_t npath;
-                int bad;
                 if(at_id_path(arg, &r, at_name(at), path, 16, &npath, &group)
                    == 0
-                   && at_late_link(&r, path, npath, group, &bad) == q)
+                   && at_late_link(&r, path, npath, group) == q)
                     return 1;
             }
         } else if(inline_constructed(m) && link_walk_late(arg, m, q)) {
@@ -6617,25 +6612,30 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     }
 
     /*
-     * The identifier may be decoded after the component of the type that
-     * has it that leads to the open type (declared after it, an extension
-     * addition, or any component of a SET: X.690 8.9.2, 8.11.2, X.691 19, 21,
-     * X.696 16, 18): the decoder of that type decodes the component twice
-     * (ATF_OUTER_LATE, see at_late_link). Not an extension addition.
+     * PER and OER decode the [[ ]] groups that are links (or hold an open
+     * type selected from outside them) after all the other members, in the
+     * order of the definition, each once: a group that leads to the open
+     * type cannot be decoded before the group that has the identifier when
+     * that one is such a group too. Refused (the groups would have to be
+     * decoded in the order of what each needs).
      */
-    if(at_res.target && at_res.nlinks > 0) {
-        int late_bad;
-        at_late_link(&at_res, sel_path, sel_path_len, sel_group, &late_bad);
-        if(late_bad) {
+    if(at_res.target && at_res.nlinks > 0 && sel_group
+       && expr_is_link(sel_group)) {
+        asn1p_expr_t *late = at_late_link(&at_res, sel_path, sel_path_len,
+                                          sel_group);
+        int e_ext, i_ext;
+        if(late && late != sel_group && asn1c_at_is_group(late)
+           && at_position(at_res.target, late, &e_ext)
+                  < at_position(at_res.target, sel_group, &i_ext)) {
             char omname2[300], tgname2[300];
             snprintf(omname2, sizeof(omname2), "%s", MKID(expr));
             snprintf(tgname2, sizeof(tgname2), "%s", MKID(at_res.target));
             FATAL("The open type %s at line %d is selected by \"%s\", "
-                  "a component of %s that may be decoded after the "
-                  "extension addition or [[ ]] group of it that holds the "
-                  "open type: this is not supported yet (KNOWN-ISSUES "
-                  "row 155)", omname2, expr->_lineno,
-                  cref->components[0].name, tgname2);
+                  "a component of a [[ ]] group of %s that is declared after "
+                  "the [[ ]] group that holds the open type, and that group "
+                  "is itself typed by a component outside it: this is not "
+                  "supported yet (KNOWN-ISSUES row 155)", omname2,
+                  expr->_lineno, cref->components[0].name, tgname2);
             return -1;
         }
     }
@@ -7083,7 +7083,11 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	 * holder in BER, DER, XER and JER (X.690 8.9.2, 8.11.2; X.693 25.2) */
 	if(expr->marker.flags & EM_EXTENSION_GROUP) {
         OUT("ATF_EXTENSION_GROUP | ");
-        if(expr_is_link(expr)) OUT("ATF_GROUP_OUTER | ");
+        if(expr_is_link(expr)) {
+            OUT("ATF_GROUP_OUTER | ");
+            /* its holder decodes it twice (the id may follow it) */
+            if(expr_is_late_link(arg, expr)) OUT("ATF_OUTER_LATE | ");
+        }
     }
     if(is_open_type(arg, expr, opt_ioc)) {
         OUT("ATF_OPEN_TYPE | ");

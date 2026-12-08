@@ -1,4 +1,15 @@
 0.9.29-go.29:
+    * Fixed: a component relation constraint (`{@x}`, `{@..x}`, `{@...x}`)
+      whose identifier may be decoded after the component that leads to the
+      open type, where that component is an extension addition or in a
+      [[ ]] group (SEQUENCE or SET), was refused by the compiler (exit 70);
+      with the identifier a root after the second extension marker, or in
+      the same group, BER, DER and XER did not decode it. Every decoder now
+      skips the open types while it decodes that component the first time
+      and decodes it again when every member is in (X.682 10.10; X.690
+      8.9.2, 8.11.2; X.691 19.9; X.696 16.5). No change to any encoding
+      (KNOWN-ISSUES row 155). Test: check-271, check-at-late.sh,
+      feature-matrix ioc-late-ext.
     * Fixed: the table constraint of an id that is a CHOICE alternative
       (n CHOICE { code C.&id ({S}), o BOOLEAN }) was not checked: an id the
       object set does not have passed asn_check_constraints (X.682 10.3-10.6);

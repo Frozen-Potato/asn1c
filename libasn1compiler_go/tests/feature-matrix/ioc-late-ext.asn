@@ -1,0 +1,9 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- X.682 10.10 a): the component that leads to the open type is an extension
+-- addition or in a [[ ]] group, the id is declared after it
+Late-Add ::= SEQUENCE { a BOOLEAN, ..., s SEQUENCE { v C.&Value ({S}{@id}) }, id C.&id ({S}) }
+Late-Grp ::= SEQUENCE { a BOOLEAN, ..., [[ s SEQUENCE { v C.&Value ({S}{@id}) } ]], [[ id C.&id ({S}) ]] }
+Late-Set ::= SET { a BOOLEAN, ..., [[ s SEQUENCE { v C.&Value ({S}{@id}) } ]], id C.&id ({S}) }
+END

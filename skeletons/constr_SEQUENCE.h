@@ -106,9 +106,24 @@ asn_dec_rval_t SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
                                          const asn_TYPE_member_t *group,
                                          void *st, const void *ptr,
                                          size_t size, int more,
-                                         size_t *aside);
+                                         size_t *aside, int *redo);
+/* As SEQUENCE_group_struct(), for a decoder that decodes the group for the
+ * first time: if the group has ATF_OUTER_LATE (it leads to an open type whose
+ * id may follow it), its structure holds OPEN_TYPE_outer_late as its holder
+ * until the holder decodes the components again. */
+void *SEQUENCE_group_struct_first(const asn_TYPE_member_t *group, void *st);
+/* Whether component i of the group has to be decoded again (BER, XER): the
+ * group has ATF_OUTER_LATE and the component ATF_OUTER_REF. A decoder sets
+ * *aside to i plus one and *redo to 1 for it; SEQUENCE_group_late_redo()
+ * decodes it again, from its TLV or element, when all the members are in. */
+int SEQUENCE_group_redo_comp(const asn_TYPE_member_t *group, size_t i);
+asn_dec_rval_t SEQUENCE_group_late_redo(const asn_codec_ctx_t *opt_codec_ctx,
+                                        const asn_TYPE_member_t *group,
+                                        void *st, size_t i, int xer,
+                                        const void *ptr, size_t size);
 /* Whether a decoder of the holder sets an open type component of the group
- * aside (see above): one that has a later component, or any when more. */
+ * aside (see above): one that has a later component, or any when more; or has
+ * a component to decode again (ATF_OUTER_LATE). */
 int SEQUENCE_group_defers_open(const asn_TYPE_member_t *group, int more);
 /* The number of members and group components of td: the most open types a
  * decoder can have set aside. */

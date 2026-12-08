@@ -102,6 +102,7 @@ ioc-outer-set	OK
 ioc-outer-ext	OK
 ioc-outer-choice	OK
 ioc-outer-list	OK
+ioc-late-ext	OK
 ioc-at-up-mid	REFUSED	a component of an enclosing type that is not the outermost type
 ioc-at-list-optid	REFUSED	component of a SEQUENCE OF or SET OF whose id
 ioc-at-choice-id	REFUSED	a CHOICE (its alternatives)

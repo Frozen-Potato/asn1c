@@ -103,7 +103,8 @@ typedef struct {
     size_t edx;
     int ext;           /* An extension addition (two lengths), or 2: a [[ ]]
                         * group with a component typed by one outside it, or
-                        * 3: a member with ATF_OUTER_LATE, to decode again */
+                        * 3: a member with ATF_OUTER_LATE, to decode again, or
+                        * 4: an extension addition with ATF_OUTER_LATE */
     const void *ptr;   /* Its encoding (in the input of this call) */
     size_t size;       /* Its length */
 } SEQUENCE__open_t;
@@ -188,9 +189,21 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
         asn_dec_rval_t rv;
         void *tmp;
         void **mp2;
-        if(pend[i].ext != 3) continue;
+        if(pend[i].ext != 3 && pend[i].ext != 4) continue;
         mp2 = SEQUENCE_late_reset(elm, st, &tmp);
         if(SEQUENCE_outer_ref_set(elm, mp2, st)) return -1;
+        if(pend[i].ext == 4) {
+            /* An extension addition: wrapped as an open type */
+            void *shell = (elm->flags & ATF_POINTER) ? *mp2 : 0;
+            if(oer_open_type_get(opt_codec_ctx, elm->type,
+                                 elm->encoding_constraints.oer_constraints,
+                                 mp2, pend[i].ptr, pend[i].size) <= 0) {
+                /* it emptied the structure and dropped its pointer */
+                FREEMEM(shell);
+                return -1;
+            }
+            continue;
+        }
         rv = elm->type->op->oer_decoder(
             opt_codec_ctx, elm->type, elm->encoding_constraints.oer_constraints,
             mp2, pend[i].ptr, pend[i].size);
@@ -198,7 +211,7 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
     }
     for(i = 0; i < npend; i++) {
         asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
-        if(pend[i].ext == 2 || pend[i].ext == 3) continue;
+        if(pend[i].ext == 2 || pend[i].ext == 3 || pend[i].ext == 4) continue;
         if(pend[i].ext) {
             if(SEQUENCE__ext_open_get_oer(opt_codec_ctx, td, st, elm,
                                           pend[i].ptr, pend[i].size) <= 0)
@@ -578,12 +591,31 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     RETURN(RC_FAIL);
                 if((elm->flags & ATF_OUTER_REF) && (elm->flags & ATF_POINTER))
                     shell = *memb_ptr2;
+                if((elm->flags & ATF_OUTER_LATE)
+                   && !(elm->flags & ATF_EXTENSION_GROUP)) {
+                    /* Its open types are skipped, it is decoded again when
+                     * the id is in */
+                    if(!pend) {
+                        pend = (SEQUENCE__open_t *)CALLOC(td->elements_count,
+                                                          sizeof(pend[0]));
+                        if(!pend) RETURN(RC_FAIL);
+                    }
+                    SEQUENCE_outer_late_mark(elm, memb_ptr2);
+                }
                 ot_size =
                     oer_open_type_get(opt_codec_ctx, elm->type,
                                       elm->encoding_constraints.oer_constraints,
                                       memb_ptr2, ptr, size);
                 assert(ot_size <= (ssize_t)size);
                 if(ot_size > 0) {
+                    if((elm->flags & ATF_OUTER_LATE)
+                       && !(elm->flags & ATF_EXTENSION_GROUP)) {
+                        pend[npend].edx = edx;
+                        pend[npend].ext = 4;
+                        pend[npend].ptr = ptr;
+                        pend[npend].size = (size_t)ot_size;
+                        npend++;
+                    }
                     ADVANCE(ot_size);
                 } else if(ot_size < 0) {
                     /* it emptied the structure and dropped its pointer */

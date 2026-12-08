@@ -29,7 +29,8 @@ typedef struct {
 	size_t comp;		/* BER, XER: an open type component of the [[ ]]
 				 * group edx (its index plus one), else 0 */
 	int redo;		/* BER, XER: a member with ATF_OUTER_LATE, to
-				 * decode again (ext is 3 in OER and PER) */
+				 * decode again (ext is 3 in OER and PER, 4 for an
+				 * extension addition) */
 } SET__open_t;
 
 static int
@@ -334,17 +335,22 @@ SET__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		 */
 		if(IS_GROUP(&elements[edx])) {
 			size_t aside;
+			int gredo;
 			rval = SEQUENCE_group_decode_ber(opt_codec_ctx,
-					&elements[edx], st, ptr, LEFT, 1, &aside);
+					&elements[edx], st, ptr, LEFT, 1, &aside, &gredo);
 			switch(rval.code) {
 			case RC_OK:
 				if(aside) {
-					/* An open type component: decode it after the rest */
+					/* An open type component: decode it after the rest
+					 * (or a component to decode again) */
 					if(!pend && !(pend = (SET__open_t *)CALLOC(
 							SEQUENCE_open_slots(td), sizeof(pend[0]))))
 						RETURN(RC_FAIL);
+					if(npend >= SEQUENCE_open_slots(td))
+						RETURN(RC_FAIL);
 					pend[npend].edx = edx;
 					pend[npend].comp = aside;
+					pend[npend].redo = gredo;
 					pend[npend].ptr = ptr;
 					pend[npend].size = rval.consumed;
 					npend++;
@@ -554,7 +560,11 @@ SET__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		 * their types depend on are known.
 		 */
 		for(pdx = 0; pdx < npend; pdx++) {
-			if(pend[pdx].redo)
+			if(pend[pdx].redo && pend[pdx].comp)
+				rval = SEQUENCE_group_late_redo(opt_codec_ctx,
+					&elements[pend[pdx].edx], st, pend[pdx].comp - 1, 0,
+					pend[pdx].ptr, pend[pdx].size);
+			else if(pend[pdx].redo)
 				rval = SEQUENCE_late_redo(opt_codec_ctx,
 					&elements[pend[pdx].edx], st, 0, pend[pdx].ptr,
 					pend[pdx].size);
@@ -896,7 +906,7 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			const asn_SEQUENCE_specifics_t *gspecs =
 				(const asn_SEQUENCE_specifics_t *)
 					elements[edx].type->specifics;
-			void *gptr = SEQUENCE_group_struct(&elements[edx], st);
+			void *gptr = SEQUENCE_group_struct_first(&elements[edx], st);
 			asn_struct_ctx_t *gctx;
 			const asn_TYPE_member_t *gelm;
 			void *memb_ptr_dontuse;
@@ -923,6 +933,8 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				if(!pend && !(pend = (SET__open_t *)CALLOC(
 						SEQUENCE_open_slots(td), sizeof(pend[0]))))
 					RETURN(RC_FAIL);
+				if(npend >= SEQUENCE_open_slots(td))
+					RETURN(RC_FAIL);
 				pend[npend].edx = edx;
 				pend[npend].comp = (size_t)gctx->step;
 				pend[npend].ptr = buf_ptr;
@@ -934,9 +946,28 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			} else {
 				if(SEQUENCE_outer_ref_set(gelm, memb_ptr2, gptr))
 					RETURN(RC_FAIL);
+				SEQUENCE_outer_late_mark(gelm, memb_ptr2);
 				tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
 						gelm->type, memb_ptr2, gelm->name,
 						buf_ptr, size);
+				if(tmprval.code == RC_OK
+				   && SEQUENCE_group_redo_comp(&elements[edx],
+						(size_t)gctx->step - 1)) {
+					/* The group is a link that is decoded twice (the id
+					 * may follow it): this component, with its open types
+					 * skipped, is decoded again then */
+					if(!pend && !(pend = (SET__open_t *)CALLOC(
+							SEQUENCE_open_slots(td), sizeof(pend[0]))))
+						RETURN(RC_FAIL);
+					if(npend >= SEQUENCE_open_slots(td))
+						RETURN(RC_FAIL);
+					pend[npend].edx = edx;
+					pend[npend].comp = (size_t)gctx->step;
+					pend[npend].redo = 1;
+					pend[npend].ptr = buf_ptr;
+					pend[npend].size = tmprval.consumed;
+					npend++;
+				}
 			}
 			XER_ADVANCE(tmprval.consumed);
 			if(tmprval.code != RC_OK)
@@ -1073,7 +1104,11 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				/* Decode the open type members, now that
 				 * the members they depend on are known */
 				for(pdx = 0; pdx < npend; pdx++) {
-					if(pend[pdx].redo)
+					if(pend[pdx].redo && pend[pdx].comp)
+						otrval = SEQUENCE_group_late_redo(opt_codec_ctx,
+							&elements[pend[pdx].edx], st, pend[pdx].comp - 1,
+							1, pend[pdx].ptr, pend[pdx].size);
+					else if(pend[pdx].redo)
 						otrval = SEQUENCE_late_redo(opt_codec_ctx,
 							&elements[pend[pdx].edx], st, 1,
 							pend[pdx].ptr, pend[pdx].size);
@@ -1134,7 +1169,9 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 					gelm = &elements[edx].type->elements[gi];
 					if(((gelm->flags & ATF_POINTER)
 					    && *(void **)((char *)gptr + gelm->memb_offset))
-					   || ((gelm->flags & ATF_OPEN_TYPE)
+					   || (((gelm->flags & ATF_OPEN_TYPE)
+					        || SEQUENCE_group_redo_comp(&elements[edx],
+					               (size_t)gi))
 					       && SEQUENCE_group_component_isdone(&elements[edx],
 					              gptr, (size_t)gi)))
 						RETURN(RC_FAIL);    /* Duplicate */
@@ -1757,7 +1794,8 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
     struct SET__per_open {
         size_t edx;
         int ext;              /* An extension addition (two lengths), or 2: a [[ ]] group,
-                               * or 3: a member with ATF_OUTER_LATE, to decode again */
+                               * or 3: a member with ATF_OUTER_LATE, to decode again,
+                               * or 4: an extension addition with ATF_OUTER_LATE */
         asn_per_data_t pd;    /* Positioned at the open type */
     } *pend = 0;
     size_t npend = 0;
@@ -1933,6 +1971,7 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
             void *memb_ptr;
             void **memb_ptr2;
             int present;
+            asn_per_data_t late_pd;
 
             if(elm->flags & ATF_POINTER) {
                 memb_ptr2 = (void **)((char *)st + elm->memb_offset);
@@ -1980,10 +2019,23 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                 }
                 continue;
             }
+            late_pd = *pd;
             if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
                 FREEMEM(epres);
                 FREEMEM(pend);
                 ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+            }
+            if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
+                /* Its open types are skipped, it is decoded again from
+                 * here when the members its types depend on are in */
+                if(pd->refill
+                   || (!pend && !(pend = (struct SET__per_open *)CALLOC(
+                                      td->elements_count, sizeof(pend[0]))))) {
+                    FREEMEM(epres);
+                    FREEMEM(pend);
+                    ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
+                }
+                SEQUENCE_outer_late_mark(elm, memb_ptr2);
             }
             rv = aper ? aper_open_type_get(
                             opt_codec_ctx, elm->type,
@@ -1997,6 +2049,12 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                 FREEMEM(epres);
                 FREEMEM(pend);
                 return rv;
+            }
+            if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
+                pend[npend].edx = edx;
+                pend[npend].ext = 4;
+                pend[npend].pd = late_pd;
+                npend++;
             }
             ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
         }
@@ -2056,18 +2114,31 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
         asn_per_data_t opd = pend[i].pd;
         void *tmp;
         void **mp2;
-        if(pend[i].ext != 3) continue;
+        if(pend[i].ext != 3 && pend[i].ext != 4) continue;
         mp2 = SEQUENCE_late_reset(elm, st, &tmp);
         if(SEQUENCE_outer_ref_set(elm, mp2, st)) {
             FREEMEM(pend);
             ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
         }
-        rv = aper ? elm->type->op->aper_decoder(
-                        opt_codec_ctx, elm->type,
-                        elm->encoding_constraints.per_constraints, mp2, &opd)
-                  : elm->type->op->uper_decoder(
-                        opt_codec_ctx, elm->type,
-                        elm->encoding_constraints.per_constraints, mp2, &opd);
+        /* 4: an extension addition, wrapped as an open type */
+        if(pend[i].ext == 4)
+            rv = aper ? aper_open_type_get(
+                            opt_codec_ctx, elm->type,
+                            elm->encoding_constraints.per_constraints, mp2,
+                            &opd)
+                      : uper_open_type_get(
+                            opt_codec_ctx, elm->type,
+                            elm->encoding_constraints.per_constraints, mp2,
+                            &opd);
+        else
+            rv = aper ? elm->type->op->aper_decoder(
+                            opt_codec_ctx, elm->type,
+                            elm->encoding_constraints.per_constraints, mp2,
+                            &opd)
+                      : elm->type->op->uper_decoder(
+                            opt_codec_ctx, elm->type,
+                            elm->encoding_constraints.per_constraints, mp2,
+                            &opd);
         if(rv.code != RC_OK) {
             FREEMEM(pend);
             return rv;
@@ -2076,7 +2147,8 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
     for(i = 0; i < npend; i++) {
         asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
         asn_per_data_t opd = pend[i].pd;
-        if(pend[i].ext == 2 || pend[i].ext == 3) continue;
+        if(pend[i].ext == 2 || pend[i].ext == 3 || pend[i].ext == 4)
+            continue;
         rv = pend[i].ext
                  ? SET__ext_open_get_per(opt_codec_ctx, td, st, elm, &opd,
                                          aper)
@@ -2627,6 +2699,16 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 SET__OER_RETURN(RC_FAIL);
             if((elm->flags & ATF_OUTER_REF) && (elm->flags & ATF_POINTER))
                 shell = *memb_ptr2;
+            if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
+                /* Its open types are skipped, it is decoded again when the
+                 * id is in */
+                if(!pend) {
+                    pend = (SET__open_t *)CALLOC(td->elements_count,
+                                                 sizeof(pend[0]));
+                    if(!pend) SET__OER_RETURN(RC_FAIL);
+                }
+                SEQUENCE_outer_late_mark(elm, memb_ptr2);
+            }
             ot_size = oer_open_type_get(
                 opt_codec_ctx, elm->type,
                 elm->encoding_constraints.oer_constraints, memb_ptr2, ptr,
@@ -2639,6 +2721,13 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             if(ot_size == 0) {
                 asn_get_undo(ctx->ptr, 1);
                 SET__OER_RETURN(RC_WMORE);
+            }
+            if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
+                pend[npend].edx = edx;
+                pend[npend].ptr = ptr;
+                pend[npend].size = (size_t)ot_size;
+                pend[npend].ext = 4;
+                npend++;
             }
             SET__OER_ADVANCE(ot_size);
             ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
@@ -2699,9 +2788,21 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
         void *tmp;
         void **mp2;
-        if(pend[i].ext != 3) continue;
+        if(pend[i].ext != 3 && pend[i].ext != 4) continue;
         mp2 = SEQUENCE_late_reset(elm, st, &tmp);
         if(SEQUENCE_outer_ref_set(elm, mp2, st)) SET__OER_RETURN(RC_FAIL);
+        if(pend[i].ext == 4) {
+            /* An extension addition: wrapped as an open type */
+            void *shell = (elm->flags & ATF_POINTER) ? *mp2 : 0;
+            if(oer_open_type_get(opt_codec_ctx, elm->type,
+                                 elm->encoding_constraints.oer_constraints,
+                                 mp2, pend[i].ptr, pend[i].size) <= 0) {
+                /* it emptied the structure and dropped its pointer */
+                FREEMEM(shell);
+                SET__OER_RETURN(RC_FAIL);
+            }
+            continue;
+        }
         rval = elm->type->op->oer_decoder(
             opt_codec_ctx, elm->type, elm->encoding_constraints.oer_constraints,
             mp2, pend[i].ptr, pend[i].size);
@@ -2709,7 +2810,8 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     }
     for(i = 0; i < npend; i++) {
         asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
-        if(pend[i].ext == 2 || pend[i].ext == 3) continue;
+        if(pend[i].ext == 2 || pend[i].ext == 3 || pend[i].ext == 4)
+            continue;
         if(pend[i].ext) {
             if(SET__ext_open_get_oer(opt_codec_ctx, td, st, elm, pend[i].ptr,
                                      pend[i].size) <= 0)

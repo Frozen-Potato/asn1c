@@ -382,12 +382,44 @@ SEQUENCE_group_struct(const asn_TYPE_member_t *group, void *st) {
 	return gptr;
 }
 
+void *
+SEQUENCE_group_struct_first(const asn_TYPE_member_t *group, void *st) {
+	void *gptr = SEQUENCE_group_struct(group, st);
+	const asn_SEQUENCE_specifics_t *gspecs =
+		(const asn_SEQUENCE_specifics_t *)group->type->specifics;
+	const void *mark = &OPEN_TYPE_outer_late;
+	if(gptr && (group->flags & ATF_OUTER_LATE))
+		memcpy((char *)gptr + gspecs->ctx_offset - sizeof(void *), &mark,
+			sizeof(mark));
+	return gptr;
+}
+
+int
+SEQUENCE_group_redo_comp(const asn_TYPE_member_t *group, size_t i) {
+	return i < group->type->elements_count
+		&& (group->type->elements[i].flags & ATF_OUTER_REF)
+		&& ((group->flags & ATF_OUTER_LATE)
+		    || (group->type->elements[i].flags & ATF_OUTER_LATE));
+}
+
+asn_dec_rval_t
+SEQUENCE_group_late_redo(const asn_codec_ctx_t *opt_codec_ctx,
+						 const asn_TYPE_member_t *group, void *st, size_t i,
+						 int xer, const void *ptr, size_t size) {
+	asn_dec_rval_t rval = {RC_FAIL, 0};
+	void *gptr = SEQUENCE_group_struct(group, st);
+	if(!gptr || i >= group->type->elements_count) return rval;
+	return SEQUENCE_late_redo(opt_codec_ctx, &group->type->elements[i], gptr,
+							  xer, ptr, size);
+}
+
 int
 SEQUENCE_group_defers_open(const asn_TYPE_member_t *group, int more) {
 	size_t i;
 	for(i = 0; i < group->type->elements_count; i++)
-		if((group->type->elements[i].flags & ATF_OPEN_TYPE)
-		   && (more || i + 1 < group->type->elements_count))
+		if(((group->type->elements[i].flags & ATF_OPEN_TYPE)
+		    && (more || i + 1 < group->type->elements_count))
+		   || (group->type->elements[i].flags & ATF_OUTER_LATE))
 			return 1;
 	return 0;
 }
@@ -429,7 +461,7 @@ asn_dec_rval_t
 SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 						  const asn_TYPE_member_t *group, void *st,
 						  const void *ptr, size_t size, int more,
-						  size_t *aside) {
+						  size_t *aside, int *redo) {
 	const asn_TYPE_descriptor_t *gtd = group->type;
 	const asn_SEQUENCE_specifics_t *gspecs =
 		(const asn_SEQUENCE_specifics_t *)gtd->specifics;
@@ -443,7 +475,8 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	ssize_t i;
 
 	*aside = 0;
-	gptr = SEQUENCE_group_struct(group, st);
+	*redo = 0;
+	gptr = SEQUENCE_group_struct_first(group, st);
 	if(!gptr) return rval;
 	gptr2 = &gptr;
 	/* The step of the group's own context: 1 + the component being
@@ -466,7 +499,8 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		if((elm->flags & ATF_POINTER)
 		   && *(void **)((char *)*gptr2 + elm->memb_offset))
 			return rval;
-		if((elm->flags & ATF_OPEN_TYPE)
+		if(((elm->flags & ATF_OPEN_TYPE)
+		    || SEQUENCE_group_redo_comp(group, (size_t)i))
 		   && SEQUENCE_group_component_isdone(group, gptr, (size_t)i))
 			return rval;
 	}
@@ -479,7 +513,8 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 	gctx->step = (int)i + 1;
 	if((elm->flags & ATF_OPEN_TYPE)
-	   && (more || (size_t)i + 1 < gtd->elements_count)) {
+	   && (more || (size_t)i + 1 < gtd->elements_count
+	       || (group->flags & ATF_OUTER_LATE))) {
 		/*
 		 * An open type of the group that the id selecting its type may
 		 * follow (in the group or after it): set its TLV aside.
@@ -515,8 +550,16 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			rval.code = RC_FAIL;
 			return rval;
 		}
+		SEQUENCE_outer_late_mark(elm, memb_ptr2);
 		rval = elm->type->op->ber_decoder(opt_codec_ctx, elm->type, memb_ptr2,
 										  ptr, size, elm->tag_mode);
+		if(rval.code == RC_OK && SEQUENCE_group_redo_comp(group, (size_t)i)) {
+			/* The group is a link that the holder decodes twice (the id
+			 * may follow it): this component, with its open types
+			 * skipped, is decoded again then */
+			*aside = (size_t)i + 1;
+			*redo = 1;
+		}
 	}
 	if(rval.code == RC_OK) {
 		gctx->step = 0;
@@ -578,9 +621,13 @@ SEQUENCE__decode_aside(const asn_codec_ctx_t *opt_codec_ctx,
 		const asn_TYPE_member_t *elm = &td->elements[pend[pdx].edx];
 		asn_dec_rval_t rv;
 		if(pend[pdx].redo) {
-			/* A member that holds open types selected by a member that
-			 * came after it: decode it again, the id is in now */
-			rv = SEQUENCE_late_redo(opt_codec_ctx, elm, st, xer,
+			/* A member (or a component of a group) that holds open types
+			 * selected by a member that came after it: decode it again,
+			 * the id is in now */
+			rv = pend[pdx].comp
+				? SEQUENCE_group_late_redo(opt_codec_ctx, elm, st,
+					pend[pdx].comp - 1, xer, pend[pdx].ptr, pend[pdx].size)
+				: SEQUENCE_late_redo(opt_codec_ctx, elm, st, xer,
 					pend[pdx].ptr, pend[pdx].size);
 			if(rv.code != RC_OK) return -1;
 			continue;
@@ -982,17 +1029,22 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		if(IS_GROUP(&elements[edx])) {
 			/* One component of the group; then look for another */
 			size_t aside;
+			int gredo;
 			rval = SEQUENCE_group_decode_ber(opt_codec_ctx,
 					&elements[edx], st, ptr, LEFT,
-					edx + 1 < td->elements_count, &aside);
+					edx + 1 < td->elements_count, &aside, &gredo);
 			if(rval.code == RC_OK) {
 				if(aside) {
-					/* An open type component, to decode later */
+					/* An open type component, to decode later (or one
+					 * to decode again) */
 					if(!pend && !(pend = (SEQUENCE__open_t *)CALLOC(
 							SEQUENCE_open_slots(td), sizeof(pend[0]))))
 						RETURN(RC_FAIL);
+					if(npend >= SEQUENCE_open_slots(td))
+						RETURN(RC_FAIL);
 					pend[npend].edx = edx;
 					pend[npend].comp = aside;
+					pend[npend].redo = gredo;
 					pend[npend].ptr = ptr;
 					pend[npend].size = rval.consumed;
 					npend++;
@@ -1401,7 +1453,7 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				 * the body, still at the group. */
 				const asn_SEQUENCE_specifics_t *gspecs =
 					(const asn_SEQUENCE_specifics_t *)elm->type->specifics;
-				void *gptr = SEQUENCE_group_struct(elm, st);
+				void *gptr = SEQUENCE_group_struct_first(elm, st);
 				asn_struct_ctx_t *gctx;
 				const asn_TYPE_member_t *gelm;
 				if(!gptr) RETURN(RC_FAIL);
@@ -1420,7 +1472,8 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				}
 				if((gelm->flags & ATF_OPEN_TYPE)
 				   && ((size_t)gctx->step < elm->type->elements_count
-				       || edx + 1 < td->elements_count)) {
+				       || edx + 1 < td->elements_count
+				       || (elm->flags & ATF_OUTER_LATE))) {
 					/* An open type of the group that its id may follow:
 					 * set it aside, to decode it when all are in */
 					ssize_t span = SEQUENCE_xer_span(ptr, size,
@@ -1429,6 +1482,8 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 					if(span == 0) RETURN(RC_WMORE);
 					if(!pend && !(pend = (SEQUENCE__open_t *)CALLOC(
 							SEQUENCE_open_slots(td), sizeof(pend[0]))))
+						RETURN(RC_FAIL);
+					if(npend >= SEQUENCE_open_slots(td))
 						RETURN(RC_FAIL);
 					pend[npend].edx = edx;
 					pend[npend].comp = (size_t)gctx->step;
@@ -1446,9 +1501,28 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				} else {
 					if(SEQUENCE_outer_ref_set(gelm, memb_ptr2, gptr))
 						RETURN(RC_FAIL);
+					SEQUENCE_outer_late_mark(gelm, memb_ptr2);
 					tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
 							gelm->type, memb_ptr2, gelm->name,
 							ptr, size);
+					if(tmprval.code == RC_OK
+					   && SEQUENCE_group_redo_comp(elm,
+							(size_t)gctx->step - 1)) {
+						/* The group is a link that is decoded twice (the
+						 * id may follow it): this component, with its open
+						 * types skipped, is decoded again then */
+						if(!pend && !(pend = (SEQUENCE__open_t *)CALLOC(
+								SEQUENCE_open_slots(td), sizeof(pend[0]))))
+							RETURN(RC_FAIL);
+						if(npend >= SEQUENCE_open_slots(td))
+							RETURN(RC_FAIL);
+						pend[npend].edx = edx;
+						pend[npend].comp = (size_t)gctx->step;
+						pend[npend].redo = 1;
+						pend[npend].ptr = ptr;
+						pend[npend].size = tmprval.consumed;
+						npend++;
+					}
 				}
 				XER_ADVANCE(tmprval.consumed);
 				if(tmprval.code != RC_OK)
@@ -1631,6 +1705,12 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 						if(gi < 0) continue;
 						gptr = SEQUENCE_group_struct(elm, st);
 						if(!gptr) RETURN(RC_FAIL);
+						if((SEQUENCE_group_redo_comp(elm, (size_t)gi)
+						    || (elm->type->elements[gi].flags
+						        & ATF_OPEN_TYPE))
+						   && SEQUENCE_group_component_isdone(elm, gptr,
+						          (size_t)gi))
+							RETURN(RC_FAIL);    /* Duplicate */
 						((asn_struct_ctx_t *)((char *)gptr
 							+ gspecs->ctx_offset))->step = (int)gi + 1;
 						ctx->step = edx = n;
@@ -2059,7 +2139,8 @@ typedef struct {
 	size_t edx;
 	int ext;		/* An extension addition (two lengths), or 2: a [[ ]] group
 				 * with a component typed by one outside it, or 3: a
-				 * member with ATF_OUTER_LATE, to decode again */
+				 * member with ATF_OUTER_LATE, to decode again, or 4: an
+				 * extension addition with ATF_OUTER_LATE */
 	asn_per_data_t pd;	/* Positioned at the open type or the group */
 } SEQUENCE__per_open_t;
 
@@ -2149,22 +2230,29 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
 		asn_per_data_t opd = pend[i].pd;
 		void *tmp;
 		void **mp2;
-		if(pend[i].ext != 3) continue;
+		if(pend[i].ext != 3 && pend[i].ext != 4) continue;
 		mp2 = SEQUENCE_late_reset(elm, st, &tmp);
 		if(SEQUENCE_outer_ref_set(elm, mp2, st)) {
 			rv.code = RC_FAIL;
 			return rv;
 		}
-		rv = aper ? elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
-		                elm->encoding_constraints.per_constraints, mp2, &opd)
-		          : elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
-		                elm->encoding_constraints.per_constraints, mp2, &opd);
+		/* 4: an extension addition, wrapped as an open type */
+		if(pend[i].ext == 4)
+			rv = aper ? aper_open_type_get(opt_codec_ctx, elm->type,
+			                elm->encoding_constraints.per_constraints, mp2, &opd)
+			          : uper_open_type_get(opt_codec_ctx, elm->type,
+			                elm->encoding_constraints.per_constraints, mp2, &opd);
+		else
+			rv = aper ? elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
+			                elm->encoding_constraints.per_constraints, mp2, &opd)
+			          : elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
+			                elm->encoding_constraints.per_constraints, mp2, &opd);
 		if(rv.code != RC_OK) return rv;
 	}
 	for(i = 0; i < npend; i++) {
 		asn_TYPE_member_t *elm = &td->elements[pend[i].edx];
 		asn_per_data_t opd = pend[i].pd;
-		if(pend[i].ext == 2 || pend[i].ext == 3) continue;
+		if(pend[i].ext == 2 || pend[i].ext == 3 || pend[i].ext == 4) continue;
 		rv = pend[i].ext
 		         ? SEQUENCE__ext_open_get_per(opt_codec_ctx, td, st, elm,
 		                                      &opd, aper)
@@ -2379,6 +2467,7 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
             void *memb_ptr;   /* Pointer to the member */
             void **memb_ptr2; /* Pointer to that pointer */
             int present;
+            asn_per_data_t late_pd;
 
             /* Fetch the pointer to this member */
             if(elm->flags & ATF_POINTER) {
@@ -2454,10 +2543,23 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                 }
                 continue;
             }
+            late_pd = *pd;
             if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
                 FREEMEM(epres);
                 FREEMEM(pend);
                 ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+            }
+            if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
+                /* Its open types are skipped, it is decoded again from
+                 * here when the members its types depend on are in */
+                if(pd->refill
+                   || (!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
+                                      td->elements_count, sizeof(pend[0]))))) {
+                    FREEMEM(epres);
+                    FREEMEM(pend);
+                    ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
+                }
+                SEQUENCE_outer_late_mark(elm, memb_ptr2);
             }
             rv = uper_open_type_get(opt_codec_ctx, elm->type,
                                     elm->encoding_constraints.per_constraints,
@@ -2466,6 +2568,12 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                 FREEMEM(epres);
                 FREEMEM(pend);
                 return rv;
+            }
+            if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
+                pend[npend].edx = edx;
+                pend[npend].ext = 4;
+                pend[npend].pd = late_pd;
+                npend++;
             }
 	    }
 
@@ -2953,6 +3061,7 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			void *memb_ptr;		/* Pointer to the member */
 			void **memb_ptr2;	/* Pointer to that pointer */
 			int present;
+			asn_per_data_t late_pd;
 
 			if(!IN_EXTENSION_GROUP(td, specs, edx)) {
 				ASN_DEBUG("%ld is not extension", (long)edx);
@@ -3032,10 +3141,23 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				}
 				continue;
 			}
+			late_pd = *pd;
 			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
 				FREEMEM(epres);
 				FREEMEM(pend);
 				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			}
+			if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
+				/* Its open types are skipped, it is decoded again from
+				 * here when the members its types depend on are in */
+				if(pd->refill
+				   || (!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
+				                      td->elements_count, sizeof(pend[0]))))) {
+					FREEMEM(epres);
+					FREEMEM(pend);
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
+				}
+				SEQUENCE_outer_late_mark(elm, memb_ptr2);
 			}
 			rv = aper_open_type_get(opt_codec_ctx, elm->type,
 			                        elm->encoding_constraints.per_constraints, memb_ptr2, pd);
@@ -3043,6 +3165,12 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				FREEMEM(epres);
 				FREEMEM(pend);
 				return rv;
+			}
+			if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
+				pend[npend].edx = edx;
+				pend[npend].ext = 4;
+				pend[npend].pd = late_pd;
+				npend++;
 			}
 		}
 
