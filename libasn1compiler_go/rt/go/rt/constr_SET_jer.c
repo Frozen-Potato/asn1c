@@ -90,6 +90,15 @@ SET__jer_members(const asn_TYPE_descriptor_t *td, const void *sptr,
         if(elm->flags & ATF_OPEN_TYPE) {
             tmper = OPEN_TYPE_jer_put(td, sptr, elm, ilevel + 1, flags, cb,
                                       app_key);
+        } else if((elm->flags & ATF_OUTER_REF) && elm->type->op->jer_encoder) {
+            /* typed by a component outside it: encode a copy that has this
+             * SET (the value is never written) */
+            void *ocopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+            if(!ocopy) ASN__ENCODE_FAILED;
+            tmper = elm->type->op->jer_encoder(
+                elm->type, elm->encoding_constraints.jer_constraints, ocopy,
+                ilevel + 1, flags, cb, app_key);
+            FREEMEM(ocopy);
         } else if(elm->type->op->jer_encoder) {
             tmper = elm->type->op->jer_encoder(
                 elm->type, elm->encoding_constraints.jer_constraints,
@@ -226,6 +235,7 @@ SET__jer_member(const asn_codec_ctx_t *opt_codec_ctx,
         memb_ptr = (char *)sptr + elm->memb_offset;
         memb_ptr2 = &memb_ptr;
     }
+    if(SEQUENCE_outer_ref_set(elm, memb_ptr2, sptr)) return -1;
     rv = elm->type->op->jer_decoder(opt_codec_ctx, elm->type,
                                     elm->encoding_constraints.jer_constraints,
                                     memb_ptr2, val, val_size);

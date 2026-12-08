@@ -427,6 +427,8 @@ SET__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		/*
 		 * Invoke the member fetch routine according to member's type
 		 */
+		if(SEQUENCE_outer_ref_set(&elements[edx], memb_ptr2, st))
+			RETURN(RC_FAIL);
 		rval = elements[edx].type->op->ber_decoder(opt_codec_ctx,
 				elements[edx].type,
 				memb_ptr2, ptr, LEFT,
@@ -907,6 +909,8 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				tmprval.code = RC_OK;
 				tmprval.consumed = 0;
 			} else {
+				if(SEQUENCE_outer_ref_set(gelm, memb_ptr2, gptr))
+					RETURN(RC_FAIL);
 				tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
 						gelm->type, memb_ptr2, gelm->name,
 						buf_ptr, size);
@@ -962,6 +966,8 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				XER_ADVANCE(span);
 			} else {
 			/* Invoke the inner type decoder, m.b. multiple times */
+			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
+				RETURN(RC_FAIL);
 			tmprval = elm->type->op->xer_decoder(opt_codec_ctx,
 					elm->type, memb_ptr2, elm->name,
 					buf_ptr, size);
@@ -1366,6 +1372,13 @@ SET_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			if(!gcopy) return -1;
 			ret = constr(elm->type, gcopy, ctfailcb, app_key);
 			FREEMEM(gcopy);
+		} else if(elm->flags & ATF_OUTER_REF) {
+			/* A member typed by a component outside it: check a copy that
+			 * has this SET */
+			void *ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+			if(!ccopy) return -1;
+			ret = constr(elm->type, ccopy, ctfailcb, app_key);
+			FREEMEM(ccopy);
 		} else {
 			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
 		}
@@ -1802,6 +1815,12 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
             continue;
         }
 
+        if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
+            FREEMEM(order);
+            FREEMEM(opres);
+            FREEMEM(pend);
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+        }
         rv = aper ? elm->type->op->aper_decoder(
                         opt_codec_ctx, elm->type,
                         elm->encoding_constraints.per_constraints, memb_ptr2,
@@ -1893,6 +1912,11 @@ SET__decode_per(const asn_codec_ctx_t *opt_codec_ctx,
                     ASN__PER_STARVED(opt_codec_ctx, td, pd);
                 }
                 continue;
+            }
+            if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
+                FREEMEM(epres);
+                FREEMEM(pend);
+                ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
             }
             rv = aper ? aper_open_type_get(
                             opt_codec_ctx, elm->type,
@@ -2391,6 +2415,7 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 continue;
             }
 
+            if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) RETURN(RC_FAIL);
             rval = elm->type->op->oer_decoder(
                 opt_codec_ctx, elm->type,
                 elm->encoding_constraints.oer_constraints, memb_ptr2, ptr,
@@ -2454,6 +2479,7 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             void *tmp_memb_ptr;
             void **memb_ptr2 = SET__oer_member_ptrptr(st, elm, &tmp_memb_ptr);
             ssize_t ot_size;
+            void *shell = 0;    /* made here, for _asn_outer */
 
             switch(asn_get_few_bits(ctx->ptr, 1)) {
             case -1: /* The sender knows fewer additions */
@@ -2490,11 +2516,19 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 ASN_SET_MKPRESENT((char *)st + specs->pres_offset, edx);
                 continue;
             }
+            if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
+                SET__OER_RETURN(RC_FAIL);
+            if((elm->flags & ATF_OUTER_REF) && (elm->flags & ATF_POINTER))
+                shell = *memb_ptr2;
             ot_size = oer_open_type_get(
                 opt_codec_ctx, elm->type,
                 elm->encoding_constraints.oer_constraints, memb_ptr2, ptr,
                 size);
-            if(ot_size < 0) SET__OER_RETURN(RC_FAIL);
+            if(ot_size < 0) {
+                /* it emptied the structure and dropped its pointer */
+                FREEMEM(shell);
+                SET__OER_RETURN(RC_FAIL);
+            }
             if(ot_size == 0) {
                 asn_get_undo(ctx->ptr, 1);
                 SET__OER_RETURN(RC_WMORE);

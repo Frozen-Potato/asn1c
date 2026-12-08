@@ -622,16 +622,6 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 	return FL_FITS_SIGNED;
 }
 
-/*
- * X.682 10.10 a): "@id" names a component of the OUTERMOST textually
- * enclosing set, sequence or choice type. This C and Go generator resolves
- * the name against the SEQUENCE or SET that holds the open type, which is
- * the same type only when the open type is not inside a nested inline set,
- * sequence or choice. A SEQUENCE OF / SET OF is no level (X.682 10.10 a) names
- * set, sequence and choice types), nor is a [[ ]] group (it is part of its
- * SEQUENCE, X.680 25.14); a named type used in another type is its own
- * outermost type, as every type assignment is textually separate.
- */
 /* A [[ ]] group: flagged, or (before the compiler names and flags it) the
  * unnamed OPTIONAL SEQUENCE component of a SEQUENCE or SET. */
 static int
@@ -658,46 +648,138 @@ at_find_first_identifier(const asn1p_expr_t *e, const char *name, size_t len) {
 }
 
 int
-asn1c_at_outermost_check(const asn1p_expr_t *open_member, const char *at,
-                         char *msg, size_t msg_size) {
-    const asn1p_expr_t *p, *holder = NULL, *outer = NULL;
-    static const asn1p_expr_t *warned[256];
-    static size_t nwarned;
-    const char *name;
-    size_t len, i;
+asn1c_at_is_group(const asn1p_expr_t *e) {
+    return at_is_group(e);
+}
 
-    if(!open_member || !at || at[0] != '@' || at[1] == '.') return 0;
+static int
+at_is_level_kind(const asn1p_expr_t *e) {
+    return e->expr_type == ASN_CONSTR_SEQUENCE || e->expr_type == ASN_CONSTR_SET
+           || e->expr_type == ASN_CONSTR_SET_OF
+           || e->expr_type == ASN_CONSTR_SEQUENCE_OF
+           || e->expr_type == ASN_CONSTR_CHOICE;
+}
+
+static int
+at_is_list(const asn1p_expr_t *e) {
+    return e->expr_type == ASN_CONSTR_SET_OF
+           || e->expr_type == ASN_CONSTR_SEQUENCE_OF;
+}
+
+/*
+ * X.682 10.10: the type whose component the AtNotation "at" of the open type
+ * member names. a) "@x": the outermost textually enclosing set, sequence or
+ * choice type. b) "@." and k more dots: k levels (set, set-of, sequence,
+ * sequence-of, choice) up from the innermost set or sequence type. A [[ ]]
+ * group is no level (X.680 25.14: it is part of its SEQUENCE or SET), and
+ * a named type used in another type is its own outermost type (every type
+ * assignment is textually separate: parent_expr ends at the assignment).
+ * The string form is "@x", "@.x", "@..x" ... (asn1p_lex_wrap.c).
+ */
+int
+asn1c_at_resolve(const asn1p_expr_t *om, const char *at, asn1c_at_res_t *r,
+                 char *msg, size_t msg_size) {
+    asn1p_expr_t *anc[ASN1C_AT_MAXLINKS + 2];
+    asn1p_expr_t *lev[ASN1C_AT_MAXLINKS + 2];
+    size_t nanc = 0, nlev = 0, i, i0 = 0, ti = 0, first = 0;
+    asn1p_expr_t *p, *target = NULL;
+    const char *name;
+    size_t len, dots = 0, k;
+    int rel;
+
+    memset(r, 0, sizeof(*r));
+    if(!om || !at || at[0] != '@' || !om->parent_expr) return 0;
+    if(om->parent_expr->expr_type == ASN_CONSTR_CHOICE) return 0;
+    rel = (at[1] == '.');
     name = at + 1;
+    if(rel) {
+        while(*name == '.') { name++; dots++; }
+        k = dots - 1;   /* "@." is the innermost set or sequence */
+    } else {
+        k = 0;
+    }
     len = strcspn(name, ".");
-    for(p = open_member->parent_expr; p; p = p->parent_expr) {
-        if(p->expr_type != ASN_CONSTR_SEQUENCE && p->expr_type != ASN_CONSTR_SET
-           && p->expr_type != ASN_CONSTR_CHOICE)
-            continue;
-        if(at_is_group(p)) continue;
-        if(!holder) holder = p;
-        outer = p;
+    if(len == 0) return 0;
+
+    for(p = (asn1p_expr_t *)om->parent_expr; p && nanc < ASN1C_AT_MAXLINKS + 1;
+        p = p->parent_expr)
+        anc[nanc++] = p;
+    if(p) {
+        snprintf(msg, msg_size, "the component relation constraint is nested "
+                 "in more than %d types", ASN1C_AT_MAXLINKS);
+        return -1;
     }
-    if(!holder || holder == outer) return 0;
-    if(!at_find_first_identifier(outer, name, len)) {
-        if(!at_find_first_identifier(holder, name, len)) return 0;
-        for(i = 0; i < nwarned; i++)
-            if(warned[i] == open_member) return 0;
-        if(nwarned < sizeof(warned) / sizeof(warned[0]))
-            warned[nwarned++] = open_member;
+    if(at_is_list(anc[0])) first = 1;
+    /* the levels, from the innermost set or sequence */
+    for(i = 0; i < nanc; i++) {
+        if(at_is_group(anc[i])) continue;
+        if(anc[i]->expr_type == ASN_CONSTR_SEQUENCE
+           || anc[i]->expr_type == ASN_CONSTR_SET) {
+            i0 = i;
+            break;
+        }
+    }
+    if(i == nanc) {
+        snprintf(msg, msg_size, "the component relation constraint is not "
+                 "inside a SET or SEQUENCE type (X.682 10.10)");
+        return -1;
+    }
+    for(i = i0; i < nanc; i++) {
+        if(at_is_group(anc[i]) || !at_is_level_kind(anc[i])) continue;
+        lev[nlev++] = anc[i];
+    }
+    if(rel) {
+        if(k >= nlev) {
+            snprintf(msg, msg_size,
+                     "\"%s\" moves up %zu level(s) but only %zu construction(s) "
+                     "(SET, SET OF, SEQUENCE, SEQUENCE OF, CHOICE) contain the "
+                     "innermost SET or SEQUENCE type (X.682 10.10 b))",
+                     at, k, nlev - 1);
+            return -1;
+        }
+        target = lev[k];
+        if(at_is_list(target)) {
+            snprintf(msg, msg_size,
+                     "\"%s\" reaches a %s, which has no components "
+                     "(X.682 10.8, 10.9, 10.10 b))", at,
+                     target->expr_type == ASN_CONSTR_SET_OF ? "SET OF"
+                                                            : "SEQUENCE OF");
+            return -1;
+        }
+    } else {
+        for(i = 0; i < nlev; i++)
+            if(!at_is_list(lev[i])) target = lev[i];
+        /* X.682 10.9: the identifier is a component of that type; an older
+         * reading took it in the holder: keep it, with a warning */
+        if(target && !at_find_first_identifier(target, name, len)
+           && at_find_first_identifier(lev[0], name, len)) {
+            snprintf(msg, msg_size,
+                     "\"@%.*s\": \"%.*s\" is not a component of the outermost "
+                     "type %s (X.682 10.9, 10.10 a)); taken as \"@.%s\"",
+                     (int)len, name, (int)len, name,
+                     target->Identifier ? target->Identifier : "?", name);
+            target = lev[0];
+            r->lenient = 1;
+        }
+    }
+    if(!target || !at_find_first_identifier(target, name, len)) {
         snprintf(msg, msg_size,
-                 "\"@%.*s\": \"%.*s\" is not a component of the outermost "
-                 "type %s (X.682 10.9, 10.10 a)); taken as \"@.%s\"",
-                 (int)len, name, (int)len, name,
-                 outer->Identifier ? outer->Identifier : "?", name);
-        return 1;
+                 "Can not find \"%.*s\": it is not a component of the type %s "
+                 "that \"%s\" names (X.682 10.9, 10.10)", (int)len, name,
+                 target && target->Identifier ? target->Identifier : "?", at);
+        return -1;
     }
-    if(!at_find_first_identifier(holder, name, len)) return 0;
-    snprintf(msg, msg_size,
-             "\"@%.*s\" refers to component \"%.*s\" of the outermost type %s "
-             "(X.682 10.10 a)); a reference to a component outside the "
-             "SEQUENCE or SET that holds the open type is not supported; use "
-             "\"@.%s\" for the component of the enclosing SEQUENCE",
-             (int)len, name, (int)len, name,
-             outer->Identifier ? outer->Identifier : "?", name);
-    return -1;
+    for(ti = 0; ti < nanc && anc[ti] != target; ti++) ;
+    /* a component of the [[ ]] group that holds the open type: no hop */
+    if(first < nanc && ti == first + 1 && at_is_group(anc[first])
+       && at_find_first_identifier(anc[first], name, len)) {
+        target = anc[first];
+        ti = first;
+    }
+    for(i = 0; i < ti; i++) r->links[r->nlinks++] = anc[i];
+    r->target = target;
+    r->first = first;
+    r->id = name;
+    r->idlen = len;
+    return r->lenient ? 1 : 0;
 }

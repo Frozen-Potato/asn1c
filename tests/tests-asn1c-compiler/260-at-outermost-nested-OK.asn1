@@ -1,7 +1,8 @@
--- The fixer accepts this module; asn1c refuses it (hence -OK, not -SE).
+-- OK: Everything is fine
 -- "@id" names a component of the outermost textually enclosing
--- SEQUENCE (X.682 10.10 a)); the compiler resolves it in the SEQUENCE that
--- holds the open type, so a name that both have is refused.
+-- SEQUENCE (X.682 10.10 a)), here Outer.id, not the "id" of the inner
+-- SEQUENCE that holds the open type. The decoders of Outer tell the inner
+-- SEQUENCE where it is (_asn_outer).
 -- See check-at-outermost.sh.
 
 ModuleAtOutermostNested DEFINITIONS AUTOMATIC TAGS ::= BEGIN

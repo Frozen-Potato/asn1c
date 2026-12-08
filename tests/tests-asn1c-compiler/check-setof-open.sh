@@ -1,10 +1,11 @@
 #!/bin/sh
 
 # An open type that is the element of a SET OF or SEQUENCE OF is selected by
-# a component of the SEQUENCE that holds the list (X.682 10.10 a)). The
-# decoders know that component only when it is a root component declared
-# before the list; every other placement is refused with a message (exit
-# status 70) instead of a list of ANY or a wrong decoder.
+# a component of an enclosing SEQUENCE (X.682 10.10 a)). The decoders know
+# that component only when it is declared before the list; the other
+# placements (the identifier after the list, in a SET, a list in a CHOICE or
+# in another list) are refused with a message (exit status 70) instead of a
+# list of ANY or a wrong decoder.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -37,15 +38,15 @@ END" > "$d/m.asn1"
 
 run ok 0 '' "SEQUENCE { $id, values SET OF $el }"
 run ok-seqof 0 '' "SEQUENCE { a BOOLEAN, $id, values SEQUENCE OF $el OPTIONAL, ..., b BOOLEAN }"
-run id-after 70 'declared before it' "SEQUENCE { values SET OF $el, $id }"
-run in-set 70 'not a SET' "SET { $id, values SET OF $el }"
+run id-after 70 'after the component that holds' "SEQUENCE { values SET OF $el, $id }"
+run in-set 70 'of the SET' "SET { $id, values SET OF $el }"
 run alone 70 'not supported' "SET OF $el"
-run in-choice 70 'not a SET' "CHOICE { a SEQUENCE { $id, v SET OF $el }, b BOOLEAN, c SET OF $el }"
-run after-marker 70 'root component' "SEQUENCE { $id, ..., values SET OF $el }"
-run in-group 70 'not a SET' "SEQUENCE { $id, ..., [[ values SET OF $el ]] }"
-run id-in-ext 70 'declared before it' "SEQUENCE { ..., $id, values SET OF $el }"
-run nested-of 70 'not a SET' "SEQUENCE { $id, l SEQUENCE OF SET OF $el }"
-run unknown-id 70 'declared before it' "SEQUENCE { $id, values SET OF ATTR.&Type({S}{@zz}) }"
+run in-choice 70 'not supported' "CHOICE { a SEQUENCE { $id, v SET OF $el }, b BOOLEAN, c SET OF $el }"
+run after-marker 0 '' "SEQUENCE { $id, ..., values SET OF $el }"
+run in-group 0 '' "SEQUENCE { $id, ..., [[ values SET OF $el ]] }"
+run id-in-ext 0 '' "SEQUENCE { ..., $id, values SET OF $el }"
+run nested-of 70 'not supported' "SEQUENCE { $id, l SEQUENCE OF SET OF $el }"
+run unknown-id 70 'Can not find' "SEQUENCE { $id, values SET OF ATTR.&Type({S}{@zz}) }"
 
 [ $fail = 0 ] || exit 1
 echo PASS

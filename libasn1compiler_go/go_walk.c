@@ -637,9 +637,10 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                && cr->elements[1]->value->value.reference
                && cr->elements[1]->value->value.reference->comp_count >= 1) {
                 char at_msg[600];
-                int at_rc = asn1c_at_outermost_check(open_m,
+                asn1c_at_res_t at_res;
+                int at_rc = asn1c_at_resolve(open_m,
                     cr->elements[1]->value->value.reference->components[0].name,
-                    at_msg, sizeof at_msg);
+                    &at_res, at_msg, sizeof at_msg);
                 if(at_rc != 0)
                     fprintf(stderr, "asn1cgo: %s: open type %s of %s: %s "
                             "(module %s)\n",
@@ -648,6 +649,24 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                             ctx->toptype ? ctx->toptype : "?", at_msg,
                             ctx->module ? ctx->module : "?");
                 if(at_rc < 0) return -1;
+                if(at_res.target
+                   && !(at_res.first == 0
+                        && (at_res.nlinks == 0
+                            || (at_res.nlinks == 1
+                                && asn1c_at_is_group(at_res.links[0]))))) {
+                    /* (a component of the holder, or of the SEQUENCE that
+                     * holds the [[ ]] group, is supported) */
+                    fprintf(stderr,
+                            "asn1cgo: open type %s of %s: the component "
+                            "relation constraint names a component outside "
+                            "the SEQUENCE or SET that holds the open type "
+                            "(X.682 10.10); not supported by the Go backend "
+                            "(KNOWN-ISSUES row 155) (module %s)\n",
+                            open_m->Identifier ? open_m->Identifier : "?",
+                            ctx->toptype ? ctx->toptype : "?",
+                            ctx->module ? ctx->module : "?");
+                    return -1;
+                }
             }
         }
         if(open_m && !idm) {

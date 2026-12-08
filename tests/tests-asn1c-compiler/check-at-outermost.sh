@@ -5,7 +5,8 @@
 # set or sequence type. The compiler looks "@id" up in the SEQUENCE or SET that
 # holds the open type, which is the right one only when that is the outermost
 # type. So:
-#  - both have the identifier: refused (the inner one would be read);
+#  - both have the identifier: the outermost one is read (the holder has the
+#    member _asn_outer, set by the decoders);
 #  - only the inner one has it (invalid, X.682 10.9): a warning, read as "@.id";
 #  - "@.id", an identifier in the outermost type itself, a named type used in
 #    another type, a [[ ]] group: no message.
@@ -36,15 +37,37 @@ echo "$out" | grep 'WARNING: "@id": "id" is not a component of the outermost typ
 	echo "FAIL: no warning for WarnSeqOf"; fail=1; }
 [ -f "$tmp/ok/WarnNested.c" ] || { echo "FAIL: WarnNested.c not written"; fail=1; }
 
-# 2. Refused: the identifier is in the outermost type and in the holder.
+# 2. The identifier is in the outermost type and in the holder: the type
+#    selector reads the outermost one (the holder has _asn_outer).
+mkdir "$tmp/file" || exit 99
+out=$(cd "$tmp/file" && "$asn1c" -S "$skel" -fcompound-names "$srcdir_t/260-at-outermost-nested-OK.asn1" 2>&1)
+rc=$?
+[ $rc = 0 ] || { echo "FAIL: 260-at-outermost-nested-OK exited $rc"; echo "$out"; fail=1; }
+echo "$out" | grep -q 'FATAL' && { echo "FAIL: FATAL in 260-at-outermost-nested-OK"; echo "$out"; fail=1; }
+grep -q 'const void \*_asn_outer;' "$tmp/file/Outer.h" || {
+	echo "FAIL: no _asn_outer in Outer.h"; fail=1; }
+grep -q 'offsetof(struct Outer, id)' "$tmp/file/Outer.c" || {
+	echo "FAIL: the selector does not read Outer.id"; fail=1; }
+
+accept() {
+	name=$1; shift
+	mkdir "$tmp/$name" || exit 99
+	printf '%s\n' "$1" > "$tmp/$name.asn1"
+	out=$(cd "$tmp/$name" && "$asn1c" -S "$skel" "$tmp/$name.asn1" 2>&1)
+	rc=$?
+	[ $rc = 0 ] || { echo "FAIL: $name exited $rc"; echo "$out"; fail=1; }
+	echo "$out" | grep -q 'FATAL' && { echo "FAIL: $name: FATAL"; echo "$out"; fail=1; }
+}
+# A SET that has the identifier and a component of its own with the open
+# type is not supported yet: refused with a message.
 refuse() {
 	name=$1; shift
 	mkdir "$tmp/$name" || exit 99
 	printf '%s\n' "$1" > "$tmp/$name.asn1"
 	out=$(cd "$tmp/$name" && "$asn1c" -S "$skel" "$tmp/$name.asn1" 2>&1)
 	rc=$?
-	[ $rc != 0 ] || { echo "FAIL: $name was accepted"; fail=1; }
-	echo "$out" | grep -q 'refers to component "id" of the outermost type Outer (X.682 10.10 a))' || {
+	[ $rc = 70 ] || { echo "FAIL: $name exited $rc, expected 70"; fail=1; }
+	echo "$out" | grep -q 'a component of the SET Outer that holds it in a component of its own' || {
 		echo "FAIL: $name: no refusal message"; echo "$out"; fail=1; }
 }
 
@@ -53,24 +76,17 @@ C ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &Type IDENTIFIED BY &id 
 S C ::= { { INTEGER IDENTIFIED BY 1 } | { UTF8String IDENTIFIED BY 2 } }'
 inn='id C.&id({S}), val C.&Type({S}{@id})'
 
-mkdir "$tmp/file" || exit 99
-out=$(cd "$tmp/file" && "$asn1c" -S "$skel" "$srcdir_t/260-at-outermost-nested-OK.asn1" 2>&1)
-rc=$?
-[ $rc != 0 ] || { echo "FAIL: 260-at-outermost-nested-OK was accepted"; fail=1; }
-echo "$out" | grep -q 'refers to component "id" of the outermost type Outer (X.682 10.10 a))' || {
-	echo "FAIL: 260-at-outermost-nested-OK: no refusal message"; echo "$out"; fail=1; }
-
-refuse choice "$hdr
+accept choice "$hdr
 Outer ::= SEQUENCE { id C.&id({S}), c CHOICE { x SEQUENCE { $inn } } }
 END"
-refuse choice-outer "$hdr
+accept choice-outer "$hdr
 Outer ::= CHOICE { id C.&id({S}), c SEQUENCE { $inn } }
+END"
+accept group "$hdr
+Outer ::= SEQUENCE { id C.&id({S}), ..., [[ g SEQUENCE { $inn } ]] }
 END"
 refuse set "$hdr
 Outer ::= SET { id C.&id({S}), s SET { $inn } }
-END"
-refuse group "$hdr
-Outer ::= SEQUENCE { id C.&id({S}), ..., [[ g SEQUENCE { $inn } ]] }
 END"
 
 [ $fail = 0 ] || exit 1

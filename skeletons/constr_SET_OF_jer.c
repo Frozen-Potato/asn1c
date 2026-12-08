@@ -5,6 +5,7 @@
  */
 #include <asn_internal.h>
 #include <constr_SET_OF.h>
+#include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
 
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 
@@ -47,9 +48,20 @@ SET_OF_encode_jer(const asn_TYPE_descriptor_t *td,
                                         memb_ptr))
                 ASN__ENCODE_FAILED;
         }
-        tmper = elm->type->op->jer_encoder(
-            elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
-            ilevel + 1, flags, cb, app_key);
+        if(elm->flags & ATF_OUTER_REF) {
+            /* an element with a member typed by a component outside it:
+             * encode a copy that has this list */
+            void *ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+            if(!ccopy) ASN__ENCODE_FAILED;
+            tmper = elm->type->op->jer_encoder(
+                elm->type, elm->encoding_constraints.jer_constraints, ccopy,
+                ilevel + 1, flags, cb, app_key);
+            FREEMEM(ccopy);
+        } else {
+            tmper = elm->type->op->jer_encoder(
+                elm->type, elm->encoding_constraints.jer_constraints,
+                memb_ptr, ilevel + 1, flags, cb, app_key);
+        }
         if(tmper.encoded == -1) return tmper;
         er.encoded += tmper.encoded;
     }
@@ -103,6 +115,8 @@ SET_OF_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
             tmprval = OPEN_TYPE_jer_get_elem(opt_codec_ctx, td, outer, element,
                                              &item, val, val_size);
         } else {
+            if(SEQUENCE_outer_ref_set(element, &item, st))
+                ASN__DECODE_FAILED;
             tmprval = element->type->op->jer_decoder(
                 opt_codec_ctx, element->type,
                 element->encoding_constraints.jer_constraints, &item, val,

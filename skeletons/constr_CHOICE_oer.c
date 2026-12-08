@@ -7,6 +7,7 @@
 
 #include <asn_internal.h>
 #include <constr_CHOICE.h>
+#include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
 #include <errno.h>
 
 /*
@@ -264,12 +265,20 @@ CHOICE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         /* Set presence to be able to free it properly at any time */
         (void)CHOICE_variant_set_presence(td, st, ctx->step + 1);
 
+        if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) ASN__DECODE_FAILED;
         if(specs->ext_start >= 0 && specs->ext_start <= ctx->step) {
-            ssize_t got =
-                oer_open_type_get(opt_codec_ctx, elm->type,
-                                  elm->encoding_constraints.oer_constraints,
-                                  memb_ptr2, ptr, size);
-            if(got < 0) ASN__DECODE_FAILED;
+            void *shell = 0;    /* made here, for _asn_outer */
+            ssize_t got;
+            if((elm->flags & ATF_OUTER_REF) && (elm->flags & ATF_POINTER))
+                shell = *memb_ptr2;
+            got = oer_open_type_get(opt_codec_ctx, elm->type,
+                                    elm->encoding_constraints.oer_constraints,
+                                    memb_ptr2, ptr, size);
+            if(got < 0) {
+                /* it emptied the structure and dropped its pointer */
+                FREEMEM(shell);
+                ASN__DECODE_FAILED;
+            }
             if(got == 0) ASN__DECODE_STARVED;
             rval.code = RC_OK;
             rval.consumed = got;

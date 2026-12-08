@@ -542,6 +542,11 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     break;
                 }
                 /* Read OER open type */
+                void *shell = 0;    /* made here, for _asn_outer */
+                if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
+                    RETURN(RC_FAIL);
+                if((elm->flags & ATF_OUTER_REF) && (elm->flags & ATF_POINTER))
+                    shell = *memb_ptr2;
                 ot_size =
                     oer_open_type_get(opt_codec_ctx, elm->type,
                                       elm->encoding_constraints.oer_constraints,
@@ -550,6 +555,8 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 if(ot_size > 0) {
                     ADVANCE(ot_size);
                 } else if(ot_size < 0) {
+                    /* it emptied the structure and dropped its pointer */
+                    FREEMEM(shell);
                     RETURN(RC_FAIL);
                 } else {
                     /* Roll back open type parsing */

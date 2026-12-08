@@ -134,13 +134,18 @@ enum etd_spec {
 };
 static int emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec);
 static int expr_is_ext_group(const asn1p_expr_t *e);
-static int group_refers_outside(asn1p_expr_t *group);
+static int expr_is_link(const asn1p_expr_t *expr);
 
 #define	C99_MODE	(!(arg->flags & A1C_NO_C99))
 #define	UNNAMED_UNIONS	(arg->flags & A1C_UNNAMED_UNIONS)
 #define	HIDE_INNER_DEFS	(arg->embed && !(arg->flags & A1C_ALL_DEFS_GLOBAL))
 
 #define	PCTX_DEF INDENTED(		\
+	if(expr_is_link(expr)) {	\
+		OUT("\n");		\
+		OUT("/* The structure that holds this one (set by the decoders) */\n");	\
+		OUT("const void *_asn_outer;\n");	\
+	}				\
 	OUT("\n");			\
 	OUT("/* Context for parsing across buffer boundaries */\n");	\
 	OUT("asn_struct_ctx_t _asn_ctx;\n"));
@@ -452,7 +457,6 @@ is_open_type(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_i
     return 0;
 }
 
-static const char *component_relation_target(const asn1p_expr_t *memb);
 
 /*
  * The element of a SET OF or SEQUENCE OF that is an open type constrained by a
@@ -480,69 +484,30 @@ sof_open_element(const asn1p_expr_t *sof) {
 
 /*
  * The SET OF / SEQUENCE OF `sof` has an open type element (sof_open_element).
- * Its type is selected by a component of the SEQUENCE that holds `sof`, which
- * the decoders of that SEQUENCE can tell it (_asn_outer, ATF_OUTER_REF) only
- * when that component is decoded first and `sof` is decoded by the plain
- * member loop: a root component of a SEQUENCE, the id a root component
- * declared before it. Anything else is refused here (row 155 phase 2).
- * Gets the object set's table in *tao. Returns 0, or -1 after a FATAL.
+ * Its type is selected by a component of an enclosing SEQUENCE, SET or
+ * CHOICE (X.682 10.10; SET OF and SEQUENCE OF are no level of their own for
+ * "@.x"): the decoders of the types between tell it (_asn_outer,
+ * ATF_OUTER_REF). The structure that holds the list must be a SEQUENCE, a
+ * SET or a [[ ]] group (not another list). Gets the object set's table in
+ * *tao. Returns 0, or -1 after a FATAL.
  */
 static int
 sof_open_check(arg_t *arg, asn1p_expr_t *sof, asn1p_expr_t *elem,
                asn1c_ioc_table_and_objset_t *tao) {
     asn1p_expr_t *holder = sof->parent_expr;
-    asn1p_expr_t *m;
-    const char *target = component_relation_target(elem);
-    size_t tlen;
-    int seen_ext = 0, found = 0, id_before = 0;
     arg_t harg = *arg;
-    char sofname[200], holdername[200];
 
-    snprintf(sofname, sizeof(sofname), "%s", MKID(sof));
-    snprintf(holdername, sizeof(holdername), "%s",
-             holder ? MKID(holder) : "?");
-    if(!target) {
-        /* "@..x" and the like: refused with the message of the selector */
-        FATAL("The open type element of %s at line %d: the component relation "
-              "constraint names its component by moving up through enclosing "
-              "types (X.682 10.10 b), which is not supported",
-              MKID(sof), sof->_lineno);
+    if(!holder
+       || (holder->expr_type != ASN_CONSTR_SEQUENCE
+           && holder->expr_type != ASN_CONSTR_SET)) {
+        FATAL("The open type element of %s at line %d is selected by a "
+              "component of an enclosing type (X.682 10.10), which is not "
+              "supported unless %s is a component of a SEQUENCE or SET "
+              "(not a CHOICE, another SET OF or a type of its own)",
+              MKID(sof), sof->_lineno, MKID(sof));
         return -1;
     }
-    tlen = strcspn(target, ".");
-    if(!holder || holder->expr_type != ASN_CONSTR_SEQUENCE
-       || (holder->marker.flags & EM_EXTENSION_GROUP)) {
-        FATAL("The open type element of %s at line %d is selected by "
-              "\"@%s\", a component of the enclosing type (X.682 10.10 a), "
-              "which is not supported unless %s is a component of a "
-              "SEQUENCE (not a SET, a CHOICE, an extension addition group, "
-              "another SET OF or a type of its own)",
-              MKID(sof), sof->_lineno, target, MKID(sof));
-        return -1;
-    }
-    TQ_FOR(m, &(holder->members), next) {
-        if(m->expr_type == A1TC_EXTENSIBLE) {
-            seen_ext = 1;
-            continue;
-        }
-        if(m == sof) {
-            found = 1;
-            break;
-        }
-        if(!seen_ext && m->Identifier && strlen(m->Identifier) == tlen
-           && strncmp(m->Identifier, target, tlen) == 0)
-            id_before = 1;
-    }
-    if(!found || seen_ext || !id_before) {
-        FATAL("The open type element of %s at line %d is selected by \"@%s\": "
-              "this is supported only when %s is a root component of the "
-              "SEQUENCE %s (before its extension marker) and \"%.*s\" is a "
-              "root component declared before it (an identifier decoded after "
-              "the SET OF, or an extension addition, is not supported yet)",
-              sofname, sof->_lineno, target, sofname, holdername,
-              (int)tlen, target);
-        return -1;
-    }
+    (void)elem;
     harg.expr = holder;
     *tao = asn1c_get_ioc_table(&harg);
     if(tao->fatal_error) return -1;
@@ -644,21 +609,6 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
             EMBED_WITH_IOCT(v, ioc_tao);
 	  }
 	}
-
-	/*
-	 * A [[ ]] group with a component constrained by a component outside
-	 * the group ({S}{@id}, id in the root): the decoders and the constraint
-	 * check set this to the SEQUENCE or SET holding the group, for the type
-	 * selector of that component. It is the member right before _asn_ctx
-	 * (SEQUENCE_group_set_outer() finds it there) and the member of the
-	 * holder that is the group has ATF_GROUP_OUTER.
-	 */
-	if(expr_is_ext_group(expr) && group_refers_outside(expr))
-		INDENTED(
-			OUT("\n");
-			OUT("/* The SEQUENCE or SET with this group (set by the decoders) */\n");
-			OUT("const void *_asn_outer;\n");
-		);
 
 	PCTX_DEF;
 
@@ -1419,19 +1369,6 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	if(0 && (memb->marker.flags & EM_INDIRECT))
 		OUT(" *");
 	OUT(") list;\n");
-	/*
-	 * An open type element selected by a component of the enclosing SEQUENCE:
-	 * the decoders of that SEQUENCE (and the constraint check and the JER
-	 * encoder, with a copy) set this to the SEQUENCE structure, for the type
-	 * selector of the elements. It is the member right before _asn_ctx
-	 * (SET_OF_outer() finds it there) and the member of the SEQUENCE that is
-	 * this SET OF has ATF_OUTER_REF.
-	 */
-	if(open_el) {
-		OUT("\n");
-		OUT("/* The SEQUENCE with this list (set by the decoders) */\n");
-		OUT("const void *_asn_outer;\n");
-	}
 	INDENT(-1);
 
 	PCTX_DEF;
@@ -5898,83 +5835,77 @@ find_component_named(asn1p_expr_t *e, const char *name) {
 }
 
 /*
- * Find the component that the AtNotation identifier `name` of a component of
- * `holding` names (X.682 10.10, see emit_member_type_selector()).
- * `holding` is the SEQUENCE or SET with the component, or the [[ ]] group
- * holding it. Sets *holder to the SEQUENCE or SET when the identifier is not
- * a component of `holding`, *group to the group of that SEQUENCE or SET that
- * has it (if it is in one), *outer when `holding` is a group, so that the
- * SEQUENCE or SET is reached from it.
- */
-static asn1p_expr_t *
-asn1c_find_member_in_groups(asn1p_expr_t *holding, const char *name,
-                            asn1p_expr_t **holder, asn1p_expr_t **group,
-                            int *outer) {
-    asn1p_expr_t *m;
-    asn1p_expr_t *g;
-    asn1p_expr_t *h;
-
-    *holder = NULL;
-    *group = NULL;
-    *outer = 0;
-    m = find_component_named(holding, name);
-    if(m) return m;
-    h = holding;
-    if(expr_is_ext_group(holding) && holding->parent_expr) {
-        h = holding->parent_expr;
-        *outer = 1;
-        *holder = h;
-        m = find_component_named(h, name);
-        if(m) return m;
-    }
-    *holder = h;
-    TQ_FOR(g, &(h->members), next) {
-        if(g == holding || !expr_is_ext_group(g)) continue;
-        m = find_component_named(g, name);
-        if(m) {
-            *group = g;
-            return m;
-        }
-    }
-    return NULL;
-}
-
-/*
  * The name that the component relation constraint of `memb` gives to the
- * component it refers to ("@id" or "@.id"), or NULL.
+ * component it refers to ("@id", "@.id", "@..id"), or NULL (not an open type
+ * with a single-column component relation).
  */
 static const char *
-component_relation_target(const asn1p_expr_t *memb) {
+component_relation_at(const asn1p_expr_t *memb) {
     const asn1p_constraint_t *crc =
         asn1p_get_component_relation_constraint(memb->combined_constraints);
     const asn1p_ref_t *cref;
-    const char *cname;
+    if(!crc) crc = asn1p_get_component_relation_constraint(memb->constraints);
     if(!crc || crc->el_count != 2 || crc->elements[1]->type != ACT_EL_VALUE
        || crc->elements[1]->value->type != ATV_REFERENCED
        || crc->elements[1]->value->value.reference->comp_count != 1)
         return NULL;
     cref = crc->elements[1]->value->value.reference;
-    cname = cref->components[0].name;
-    if(cname[0] == '@' && cname[1] != '.') return cname + 1;
-    if(cname[0] == '@' && cname[1] == '.' && cname[2] != '.') return cname + 2;
-    return NULL;
+    return cref->components[0].name[0] == '@' ? cref->components[0].name : NULL;
+}
+
+static int
+inline_constructed(const asn1p_expr_t *m) {
+    return m->meta_type == AMT_TYPE
+           && (m->expr_type == ASN_CONSTR_SEQUENCE
+               || m->expr_type == ASN_CONSTR_SET
+               || m->expr_type == ASN_CONSTR_CHOICE
+               || m->expr_type == ASN_CONSTR_SET_OF
+               || m->expr_type == ASN_CONSTR_SEQUENCE_OF);
+}
+
+static int
+open_member_test(const asn1p_expr_t *m) {
+    return m->meta_type == AMT_TYPEREF && m->expr_type == A1TC_REFERENCE
+           && m->reference && m->reference->comp_count == 2
+           && m->reference->components[1].lex_type == RLT_AmpUppercase;
+}
+
+/* Whether some open type below `e` (through inline types) has `q` among the
+ * types between it and the type with its identifier. */
+static int
+link_walk(const asn1p_expr_t *e, const asn1p_expr_t *q) {
+    const asn1p_expr_t *m;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) continue;
+        if(open_member_test(m)) {
+            const char *at = component_relation_at(m);
+            asn1c_at_res_t r;
+            char msg[300];
+            if(at && asn1c_at_resolve(m, at, &r, msg, sizeof(msg)) >= 0
+               && r.target) {
+                size_t i;
+                for(i = 0; i < r.nlinks; i++)
+                    if(r.links[i] == q) return 1;
+            }
+        } else if(inline_constructed(m) && link_walk(m, q)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /*
- * Whether a component of the [[ ]] group `group` is constrained by a
- * component that is not in the group: the selector of its type then needs the
- * SEQUENCE or SET that holds the group (_asn_outer).
+ * The inline type `expr` is between an open type and the type that has the
+ * identifier its component relation names (X.682 10.10), so its structure has
+ * the member _asn_outer, which the decoders set to the structure that holds
+ * it (the selector of the open type follows the chain up).
  */
 static int
-group_refers_outside(asn1p_expr_t *group) {
-    asn1p_expr_t *m;
-    TQ_FOR(m, &(group->members), next) {
-        const char *target;
-        if(m->expr_type == A1TC_EXTENSIBLE) continue;
-        target = component_relation_target(m);
-        if(target && !find_component_named(group, target)) return 1;
-    }
-    return 0;
+expr_is_link(const asn1p_expr_t *expr) {
+    const asn1p_expr_t *root = expr;
+    while(root->parent_expr) root = root->parent_expr;
+    if(root == expr) return 0;
+    return link_walk(root, expr);
 }
 
 /*
@@ -5984,26 +5915,35 @@ group_refers_outside(asn1p_expr_t *group) {
  * pointer variable and puts the structure it points to in cont.
  */
 static const char *
-emit_selector_base(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *group,
-                   int outer, char *cont, size_t cont_size) {
-    const char *cur;
-    char own[300];
+emit_selector_base(arg_t *arg, const asn1c_at_res_t *res, asn1p_expr_t *group,
+                   char *cont, size_t cont_size) {
+    const char *cur = "parent_sptr";
+    size_t j;
+    asn1p_expr_t *start =
+        res->nlinks > res->first ? res->links[res->first] : res->target;
 
-    snprintf(cont, cont_size, "%s", c_name(arg).full_name);
-    if(!holder) return "parent_sptr";    /* the identifier is next to it */
-
-    snprintf(own, sizeof(own), "%s", cont);
-    cur = "parent_sptr";
-    if(outer) {
-        OUT("const void *cbase = *(const void *const *)"
-            "((const char *)parent_sptr + offsetof(%s, _asn_outer));\n",
-            own);
+    if(!res->target) {
+        snprintf(cont, cont_size, "%s", c_name(arg).full_name);
+        return cur;
+    }
+    snprintf(cont, cont_size, "%s",
+             c_expr_name(arg, start).full_name);
+    /* up through the types between the open type and the one with the id:
+     * each has the member _asn_outer, set by the decoders (or by the copy
+     * that the constraint check and the JER encoder make) */
+    for(j = res->first; j < res->nlinks; j++) {
+        asn1p_expr_t *next =
+            (j + 1 < res->nlinks) ? res->links[j + 1] : res->target;
+        OUT("%s = *(const void *const *)"
+            "((const char *)%s + offsetof(%s, _asn_outer));\n",
+            j == res->first ? "const void *cbase" : "cbase", cur, cont);
         OUT("if(!cbase) return result;\n");
-        snprintf(cont, cont_size, "%s", c_expr_name(arg, holder).full_name);
         cur = "cbase";
+        snprintf(cont, cont_size, "%s",
+                 c_expr_name(arg, next).full_name);
     }
     if(group) {
-        if(!outer) OUT("const void *cbase = parent_sptr;\n");
+        if(res->nlinks <= res->first) OUT("const void *cbase = parent_sptr;\n");
         if(group->marker.flags & EM_INDIRECT) {
             OUT("cbase = *(const void *const *)((const char *)cbase "
                 "+ offsetof(%s, %s));\n", cont, MKID_safe(group));
@@ -6045,14 +5985,14 @@ asn1c_selector_container(arg_t *arg, asn1p_expr_t *m) {
 static const char *
 emit_selector_path(arg_t *arg, asn1p_expr_t **path, size_t n,
                    const char *base, char *cont, size_t cont_size,
-                   const char **pre) {
+                   const char **pre, asn1p_expr_t *start_choice) {
     size_t i;
-    int in_choice = 0;                  /* the structure of cont is a CHOICE */
-    asn1p_expr_t *cexpr = NULL;         /* the type of that CHOICE */
+    int in_choice = start_choice != NULL; /* the structure of cont is a CHOICE */
+    asn1p_expr_t *cexpr = start_choice;   /* the type of that CHOICE */
     char desig[300];
 
     *pre = "";
-    if(n <= 1) return base;
+    if(n <= 1 && !in_choice) return base;
     if(strcmp(base, "cbase") != 0) {
         OUT("const void *cbase = %s;\n", base);
         base = "cbase";
@@ -6191,68 +6131,84 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 
     const asn1p_ref_t *cref = crc->elements[1]->value->value.reference;
     const char *cname = cref->components[0].name;
-    if(cname[0] == '@' && cname[1] != '.') {
-        cname += 1;
-    } else if(cname[0] == '@' && cname[1] == '.' && cname[2] != '.') {
-        cname += 2;
-    } else {
-        /*
-         * "@..x", "@...x": X.682 10.10 b) moves up through the enclosing
-         * set, set-of, sequence, sequence-of and choice types. The decoders
-         * of an inner type have no access to the structure that holds it.
-         */
-        FATAL("Complex IoS reference %s can not be processed: the component "
-              "is named by moving up through enclosing types (X.682 10.10 b), "
-              "which is not supported",
+    asn1c_at_res_t at_res;
+    char at_msg[600];
+    int at_rc;
+
+    if(cname[0] != '@') {
+        FATAL("Complex IoS reference %s can not be processed",
               asn1p_ref_string(cref));
         OUT("0");
         return -1;
     }
+    cname += 1;
+    while(*cname == '.') cname++;
     assert(opt_ioc != NULL);
 
     /*
-     * X.682 10.10 a): the parent of the first identifier is the outermost
-     * textually enclosing set, sequence or choice type. A [[ ]] group is no
-     * such type (X.680 3.8.32, 25.14: the identifiers of all components of
-     * the SEQUENCE, groups included, are distinct), so the identifier is a
-     * component of the SEQUENCE or SET: of its root, of an extension
-     * addition, or of any of its groups. parent_expr is the type that holds
-     * this open type: a group, or the SEQUENCE or SET itself.
+     * X.682 10.10: the type that has the identifier: the outermost
+     * textually enclosing set, sequence or choice type for "@x" (a), the
+     * type k levels up from the innermost SET or SEQUENCE for "@.x" followed
+     * by k dots (b). at_res.links are the types between the open type and
+     * that type; each has the member _asn_outer, set by the decoders, which
+     * the selector follows (a [[ ]] group is no level, it has its
+     * _asn_outer when its component is typed by one outside it).
      */
-    asn1p_expr_t *constraining_memb = NULL;
-    asn1p_expr_t *sel_holder = NULL;   /* the SEQUENCE or SET with the groups */
-    asn1p_expr_t *sel_group = NULL;    /* its group with the identifier */
-    int sel_outer = 0;                 /* the identifier is outside parent_expr */
-    constraining_memb = asn1c_find_member_in_groups(parent_expr, cname,
-                                                    &sel_holder, &sel_group,
-                                                    &sel_outer);
-    if(constraining_memb) {
-        char at_msg[600];
-        int at_rc = asn1c_at_outermost_check(expr, cref->components[0].name,
-                                             at_msg, sizeof(at_msg));
-        if(at_rc < 0) {
-            FATAL("%s at line %d", at_msg, parent_expr->_lineno);
-            return -1;
-        } else if(at_rc > 0) {
+    at_rc = asn1c_at_resolve(expr, cref->components[0].name, &at_res, at_msg,
+                             sizeof(at_msg));
+    if(at_rc < 0) {
+        FATAL("%s at line %d", at_msg, parent_expr->_lineno);
+        return -1;
+    }
+    if(at_rc > 0) {
+        static const asn1p_expr_t *warned[256];
+        static size_t nwarned;
+        size_t wi;
+        for(wi = 0; wi < nwarned; wi++)
+            if(warned[wi] == expr) break;
+        if(wi == nwarned) {
+            if(nwarned < sizeof(warned) / sizeof(warned[0]))
+                warned[nwarned++] = expr;
             WARNING("%s at line %d", at_msg, parent_expr->_lineno);
         }
     }
-    if(!constraining_memb) {
-        asn1p_expr_t *anc;
-        for(anc = parent_expr->parent_expr; anc; anc = anc->parent_expr) {
-            if(find_component_named(anc, cname)) {
-                FATAL("Can not find \"%s\" in %s at line %d: it is a "
-                      "component of the enclosing %s, and a component "
-                      "relation constraint that names a component outside "
-                      "the SEQUENCE or SET that holds the open type is not "
-                      "supported (X.682 10.10)", cname,
-                      MKID(sel_holder ? sel_holder : parent_expr),
-                      parent_expr->_lineno, MKID(anc));
-                return -1;
+    asn1p_expr_t *constraining_memb = NULL;
+    asn1p_expr_t *sel_group = NULL;    /* the group of the target with the id */
+    if(at_res.target) {
+        asn1p_expr_t *tg = at_res.target;
+        constraining_memb = find_component_named(tg, cname);
+        if(!constraining_memb) {
+            asn1p_expr_t *g;
+            TQ_FOR(g, &(tg->members), next) {
+                if(!expr_is_ext_group(g)) continue;
+                constraining_memb = find_component_named(g, cname);
+                if(constraining_memb) {
+                    sel_group = g;
+                    break;
+                }
             }
         }
+        char omname[300], tgname[300];
+        snprintf(omname, sizeof(omname), "%s", MKID(expr));
+        snprintf(tgname, sizeof(tgname), "%s", MKID(tg));
+        if(at_res.nlinks > 0 && at_res.target->expr_type == ASN_CONSTR_SET
+           && !(at_res.first == 0 && at_res.nlinks == 1
+                && asn1c_at_is_group(at_res.links[0]))) {
+            FATAL("The open type %s at line %d is selected by \"%s\", "
+                  "a component of the SET %s that holds it in a component "
+                  "of its own: this is not supported yet (the members of a "
+                  "SET are decoded in any order, the identifier may follow "
+                  "the open type; KNOWN-ISSUES row 155)", omname, expr->_lineno,
+                  crc->elements[1]->value->value.reference->components[0].name,
+                  tgname);
+            return -1;
+        }
+    } else {
+        constraining_memb = find_component_named(parent_expr, cname);
+    }
+    if(!constraining_memb) {
         FATAL("Can not find \"%s\" in %s at line %d", cname,
-              MKID(sel_holder ? sel_holder : parent_expr),
+              MKID(at_res.target ? at_res.target : parent_expr),
               parent_expr->_lineno);
         return -1;
     }
@@ -6286,6 +6242,56 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         }
         sel_path[sel_path_len++] = next;
         constraining_memb = next;
+    }
+
+    /*
+     * The identifier must be decoded before the component that leads to the
+     * open type: at each level, from the type with the identifier down, the
+     * member on the path of the identifier is declared before the member on
+     * the path of the open type (or both are the same member: look inside).
+     */
+    /* (an open type of a [[ ]] group is set aside by the decoders until its
+     * identifier is known, wherever that is: no order to check) */
+    if(at_res.target && at_res.nlinks > 0
+       && !(at_res.first == 0 && at_res.nlinks == 1
+            && asn1c_at_is_group(at_res.links[0]))) {
+        const asn1p_expr_t *idp[20];
+        size_t nidp = 0, lev;
+        const asn1p_expr_t *oth = at_res.target;
+        char omname2[300], tgname2[300];
+        if(sel_group) idp[nidp++] = sel_group;
+        for(lev = 0; lev < sel_path_len && nidp < 20; lev++)
+            idp[nidp++] = sel_path[lev];
+        for(lev = 0; lev < nidp; lev++) {
+            const asn1p_expr_t *e =
+                lev < at_res.nlinks ? at_res.links[at_res.nlinks - 1 - lev]
+                                    : expr;
+            const asn1p_expr_t *m;
+            int idfirst = 0, found = 0;
+            if(oth->expr_type == ASN_CONSTR_CHOICE) break;
+            TQ_FOR(m, &(oth->members), next) {
+                if(m == e) { found = 1; break; }
+                if(m == idp[lev]) idfirst = 1;
+            }
+            if(!found) break;
+            if(idp[lev] == e) {
+                oth = e;
+                continue;
+            }
+            if(!idfirst) {
+                snprintf(omname2, sizeof(omname2), "%s", MKID(expr));
+                snprintf(tgname2, sizeof(tgname2), "%s", MKID(oth));
+                FATAL("The open type %s at line %d is selected by \"%s\", "
+                      "a component of the enclosing %s that is declared "
+                      "after the component that holds the open type: an "
+                      "identifier decoded after the open type is not "
+                      "supported in this case yet (KNOWN-ISSUES row 155)",
+                      omname2, expr->_lineno, cref->components[0].name,
+                      tgname2);
+                return -1;
+            }
+            break;
+        }
     }
 
     if(constraining_memb->meta_type != AMT_TYPEREF
@@ -6333,11 +6339,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
               /* an id that is absent is not an unknown id (X.682 10.18) */
               char sel_cont[300];
               const char *sel_pre = "";
-              const char *sel_base = emit_selector_base(arg, sel_holder,
-                  sel_group, sel_outer, sel_cont, sizeof(sel_cont));
+              const char *sel_base = emit_selector_base(arg, &at_res,
+                  sel_group, sel_cont, sizeof(sel_cont));
               if(!sel_base) return -1;
               sel_base = emit_selector_path(arg, sel_path, sel_path_len,
-                  sel_base, sel_cont, sizeof(sel_cont), &sel_pre);
+                  sel_base, sel_cont, sizeof(sel_cont), &sel_pre,
+                  at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
+                      && !sel_group ? at_res.target : NULL);
               if(!sel_base) return -1;
               if(constraining_memb->marker.flags & EM_INDIRECT) {
                 OUT("if(!*(const void *const *)((const char *)%s + offsetof(%s, %s%s)))\n",
@@ -6492,13 +6500,15 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("size_t row, presence_index = 0;\n");
 
       char sel_cont[300];
-      const char *sel_base = emit_selector_base(arg, sel_holder, sel_group,
-                                                sel_outer, sel_cont,
+      const char *sel_base = emit_selector_base(arg, &at_res, sel_group,
+                                                sel_cont,
                                                 sizeof(sel_cont));
       if(!sel_base) return -1;
       const char *sel_pre = "";
       sel_base = emit_selector_path(arg, sel_path, sel_path_len, sel_base,
-                                    sel_cont, sizeof(sel_cont), &sel_pre);
+                                    sel_cont, sizeof(sel_cont), &sel_pre,
+                  at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
+                      && !sel_group ? at_res.target : NULL);
       if(!sel_base) return -1;
       const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
       if(constraining_memb->marker.flags & EM_INDIRECT) {
@@ -6593,13 +6603,15 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("size_t row, presence_index = 0;\n");
 
       char sel_cont[300];
-      const char *sel_base = emit_selector_base(arg, sel_holder, sel_group,
-                                                sel_outer, sel_cont,
+      const char *sel_base = emit_selector_base(arg, &at_res, sel_group,
+                                                sel_cont,
                                                 sizeof(sel_cont));
       if(!sel_base) return -1;
       const char *sel_pre = "";
       sel_base = emit_selector_path(arg, sel_path, sel_path_len, sel_base,
-                                    sel_cont, sizeof(sel_cont), &sel_pre);
+                                    sel_cont, sizeof(sel_cont), &sel_pre,
+                  at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
+                      && !sel_group ? at_res.target : NULL);
       if(!sel_base) return -1;
       const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
       if(constraining_memb->marker.flags & EM_INDIRECT) {
@@ -6725,16 +6737,18 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	 * holder in BER, DER, XER and JER (X.690 8.9.2, 8.11.2; X.693 25.2) */
 	if(expr->marker.flags & EM_EXTENSION_GROUP) {
         OUT("ATF_EXTENSION_GROUP | ");
-        if(group_refers_outside(expr)) OUT("ATF_GROUP_OUTER | ");
+        if(expr_is_link(expr)) OUT("ATF_GROUP_OUTER | ");
     }
     if(is_open_type(arg, expr, opt_ioc)) {
         OUT("ATF_OPEN_TYPE | ");
     } else if(outmost_tag && outmost_tag->tag_value == -1) {
         OUT("ATF_ANY_TYPE | ");
     }
-    /* A SET OF whose elements are open types that a component of this
-     * SEQUENCE selects: its decoders must tell it which SEQUENCE it is in */
-    if(sof_open_element(expr)) OUT("ATF_OUTER_REF | ");
+    /* A type between an open type and the type with the component that
+     * selects it (X.682 10.10): its structure has _asn_outer, set by the
+     * decoders of the type that holds it. (A group has ATF_GROUP_OUTER.) */
+    if(!(expr->marker.flags & EM_EXTENSION_GROUP) && expr_is_link(expr))
+        OUT("ATF_OUTER_REF | ");
     OUT("%s, ",
 		(expr->marker.flags & EM_INDIRECT)?"ATF_POINTER":"ATF_NOFLAGS");
 	if((expr->marker.flags & EM_OMITABLE) == EM_OMITABLE) {

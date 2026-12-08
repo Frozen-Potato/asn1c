@@ -5,6 +5,7 @@
  */
 #include <asn_internal.h>
 #include <constr_CHOICE.h>
+#include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
 
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 
@@ -57,9 +58,20 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
     } else {
         ASN__CALLBACK3("\"", 1, elm->name, strlen(elm->name), "\": ", 3);
     }
-    tmper = elm->type->op->jer_encoder(
-        elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
-        ilevel + 1, flags, cb, app_key);
+    {
+        /* An alternative with a member typed by a component outside it
+         * (X.682 10.10): encode a copy that has this CHOICE */
+        void *ccopy = NULL;
+        if(elm->flags & ATF_OUTER_REF) {
+            ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+            if(!ccopy) ASN__ENCODE_FAILED;
+            memb_ptr = ccopy;
+        }
+        tmper = elm->type->op->jer_encoder(
+            elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
+            ilevel + 1, flags, cb, app_key);
+        if(ccopy) FREEMEM(ccopy);
+    }
     if(tmper.encoded == -1) return tmper;
     er.encoded += tmper.encoded;
     if(!jmin) ASN__TEXT_INDENT(1, ilevel);
@@ -152,6 +164,7 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         memb_ptr = (char *)st + elm->memb_offset;
         memb_ptr2 = &memb_ptr;
     }
+    if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) ASN__DECODE_FAILED;
     tmprval = elm->type->op->jer_decoder(
         opt_codec_ctx, elm->type, elm->encoding_constraints.jer_constraints,
         memb_ptr2, val, val_size);

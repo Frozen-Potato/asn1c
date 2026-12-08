@@ -1,4 +1,23 @@
 0.9.29-go.29:
+    * Fixed: a component relation constraint on an open type that names a
+      component outside the SEQUENCE or SET holding the open type was refused
+      or read in the wrong structure. "{@id}" names a component of the
+      outermost enclosing set, sequence or choice type (X.682 10.10 a)),
+      "{@..id}", "{@...id}" move up through the enclosing set, set-of,
+      sequence, sequence-of and choice types (10.10 b)), as in the X.682
+      ErrorMessage example; the parser merges the dots of "@..x" (no grammar
+      change). Each inline type between the open type and that component has
+      a member "_asn_outer", set by the decoders of every codec (BER, XER,
+      OER, PER, JER) and by copies in asn_check_constraints() and the JER
+      encoder; the type selector follows it. This supersedes the row 160
+      refusal: when both the outermost type and the holder have the
+      identifier, the outermost one is read; only the holder having it stays
+      the warning "read as @.id" (lenient, X.682 10.9). Also now accepted: an
+      open type list in an extension addition or [[ ]] group, and the
+      identifier an alternative of a CHOICE. An identifier decoded after the
+      open type or in a SET is refused with a message, and the Go backend
+      refuses every form that leaves the holder (KNOWN-ISSUES rows 155, 160).
+      Test: check-264.
     * Fixed (XER CHANGE, JER CHANGE): an open type element of a SET OF or
       SEQUENCE OF selected by a component of the enclosing SEQUENCE
       ("SET OF ATTRIBUTE.&Type({AttrSet}{@type})") compiled to a list of

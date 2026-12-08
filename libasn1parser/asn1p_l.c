@@ -2057,6 +2057,8 @@ char *asn1p_text;
 #include "asn1parser.h"
 #include "asn1p_y.h"
 
+/* the scanner proper; asn1p_lex() (asn1p_lex_wrap.c) merges the dots of an AtNotation */
+#define YY_DECL int asn1p_lex_raw(void)
 int asn1p_lex(void);
 void asn1p_lexer_hack_push_opaque_state(void);		/* Used in .y */
 void asn1p_lexer_hack_enable_with_syntax(void);		/* Used in .y */

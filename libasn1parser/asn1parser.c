@@ -14,6 +14,7 @@ int asn1p_parse(void **param);
 void *asn1p__scan_bytes(const char *, int len);
 void *asn1p__delete_buffer(void *);
 void *asn1p_restart(FILE *);
+void asn1p_lex_wrap_reset(void);
 
 extern int asn1p_lineno;
 
@@ -45,6 +46,7 @@ asn1p_parse_buffer(const char *buffer, int size /* = -1 */, const char *debug_fi
 	}
 
 	asn1p_lineno = initial_lineno;
+	asn1p_lex_wrap_reset();
 
 	ap = (void *)&a;
 	asn1p_parse_debug_filename = debug_filename;
@@ -104,6 +106,7 @@ asn1p_parse_file(const char *filename, enum asn1p_flags flags) {
 #endif	/* _WIN32 */
 
 	asn1p_lineno = 1;
+	asn1p_lex_wrap_reset();
 
 	asn1p_restart(fp);
 

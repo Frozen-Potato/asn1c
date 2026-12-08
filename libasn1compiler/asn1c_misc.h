@@ -80,15 +80,28 @@ enum asn1c_fitsfloat_e {
 enum asn1c_fitsfloat_e asn1c_REAL_fits(arg_t *arg, asn1p_expr_t *expr);
 const char *asn1c_prefix(void);
 
+#define ASN1C_AT_MAXLINKS 32
+typedef struct {
+    asn1p_expr_t *target;      /* the type that has the identifier */
+    asn1p_expr_t *links[ASN1C_AT_MAXLINKS]; /* the types between the
+        open type member and target, innermost first: [[ ]] groups, SET OF /
+        SEQUENCE OF, CHOICE included (each has a back-pointer _asn_outer) */
+    size_t nlinks;
+    size_t first;      /* 1: the open type is the element of the list links[0],
+                        * and the selector gets the structure of links[1] */
+    int lenient;       /* "@x" taken as "@.x" (not in the outermost type) */
+    const char *id;    /* the first identifier of the path (not terminated) */
+    size_t idlen;
+} asn1c_at_res_t;
+
 /*
- * X.682 10.10 a): "at" is the text of a component relation constraint
- * ("@id", "@a.b"). 0: nothing to say. -1: the first identifier is a
- * component of both the outermost textually enclosing set, sequence or choice
- * type and of the nested SEQUENCE or SET that holds the open type: refused.
- * 1: only the holder has it (not a component of the outermost type, 10.9):
- * taken as "@.id", once per open type. *msg has the text for -1 and 1.
+ * X.682 10.10: resolve the AtNotation text "at" ("@x", "@.x", "@..x", ...)
+ * of the open type member om. 0: resolved; 1: resolved with a warning in msg
+ * (lenient); -1: error, msg has the reason. 0 with r->target NULL: no
+ * relation to resolve (an open type directly in a CHOICE: old behaviour).
  */
-int asn1c_at_outermost_check(const asn1p_expr_t *open_member, const char *at,
-                             char *msg, size_t msg_size);
+int asn1c_at_resolve(const asn1p_expr_t *open_member, const char *at,
+                     asn1c_at_res_t *r, char *msg, size_t msg_size);
+int asn1c_at_is_group(const asn1p_expr_t *e);
 
 #endif	/* ASN1_COMPILER_MISC_H */

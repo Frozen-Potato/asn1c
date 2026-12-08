@@ -7,6 +7,7 @@
 
 #include <asn_internal.h>
 #include <constr_SET_OF.h>
+#include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
 #include <asn_SET_OF.h>
 #include <OPEN_TYPE.h>
 #include <errno.h>
@@ -180,6 +181,8 @@ SET_OF_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 rv = OPEN_TYPE_oer_get_elem(opt_codec_ctx, td, outer, elm,
                                             &ctx->ptr, ptr, size);
             } else {
+                if(SEQUENCE_outer_ref_set(elm, &ctx->ptr, st))
+                    RETURN(RC_FAIL);
                 rv = elm->type->op->oer_decoder(
                     opt_codec_ctx, elm->type,
                     elm->encoding_constraints.oer_constraints, &ctx->ptr, ptr,

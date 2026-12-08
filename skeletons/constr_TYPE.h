@@ -285,12 +285,14 @@ typedef struct asn_TYPE_descriptor_s {
                               group has its type selected by a component
                               outside it (X.682 10.10); see
                               SEQUENCE_group_set_outer() */
-    ATF_OUTER_REF = 0x20  /* A SET OF or SEQUENCE OF whose element is an open
-                              type selected by a component of the SEQUENCE that
-                              holds it (X.682 10.10); the structure has the
-                              member "const void *_asn_outer" right before its
-                              asn_struct_ctx_t, set by the decoders of the
-                              SEQUENCE, see SEQUENCE_outer_ref_set() */
+    ATF_OUTER_REF = 0x20  /* The member's type is a SEQUENCE, SET, CHOICE,
+                              SET OF or SEQUENCE OF that lies between an open
+                              type and the type that has the component its
+                              type is selected by (X.682 10.10): its structure
+                              has the member "const void *_asn_outer" right
+                              before its asn_struct_ctx_t, set by the decoder
+                              of the type that holds it before it decodes this
+                              member, see SEQUENCE_outer_ref_set() */
   };
 typedef struct asn_TYPE_member_s {
     enum asn_TYPE_flags_e flags; /* Element's presentation flags */

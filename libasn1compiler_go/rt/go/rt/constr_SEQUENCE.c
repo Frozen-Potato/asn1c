@@ -464,6 +464,10 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		/* An open type of the group, typed by a component read before */
 		rval = OPEN_TYPE_ber_get(opt_codec_ctx, gtd, *gptr2, elm, ptr, size);
 	} else {
+		if(SEQUENCE_outer_ref_set(elm, memb_ptr2, *gptr2)) {
+			rval.code = RC_FAIL;
+			return rval;
+		}
 		rval = elm->type->op->ber_decoder(opt_codec_ctx, elm->type, memb_ptr2,
 										  ptr, size, elm->tag_mode);
 	}
@@ -1368,6 +1372,8 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 					tmprval = OPEN_TYPE_xer_get(opt_codec_ctx, elm->type,
 							gptr, gelm, ptr, size);
 				} else {
+					if(SEQUENCE_outer_ref_set(gelm, memb_ptr2, gptr))
+						RETURN(RC_FAIL);
 					tmprval = gelm->type->op->xer_decoder(opt_codec_ctx,
 							gelm->type, memb_ptr2, gelm->name,
 							ptr, size);
@@ -2323,6 +2329,11 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                 }
                 continue;
             }
+            if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
+                FREEMEM(epres);
+                FREEMEM(pend);
+                ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+            }
             rv = uper_open_type_get(opt_codec_ctx, elm->type,
                                     elm->encoding_constraints.per_constraints,
                                     memb_ptr2, pd);
@@ -2876,6 +2887,11 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 					ASN__PER_STARVED(opt_codec_ctx, td, pd);
 				}
 				continue;
+			}
+			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
+				FREEMEM(epres);
+				FREEMEM(pend);
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			}
 			rv = aper_open_type_get(opt_codec_ctx, elm->type,
 			                        elm->encoding_constraints.per_constraints, memb_ptr2, pd);

@@ -92,8 +92,8 @@ ioc-dotted-ref	OK
 ioc-dotted-inner	OK
 ioc-dotted-group	OK
 ioc-dotted-group-back	OK
-ioc-dotted-outer	KNOWN-BROKEN	C generator refusal, see KNOWN-ISSUES (new row)
-ioc-dotted-up	KNOWN-BROKEN	parser refusal, see KNOWN-ISSUES (new row)
+ioc-dotted-outer	REFUSED	names a component outside the SEQUENCE or SET that holds the open type
+ioc-dotted-up	REFUSED	names a component outside the SEQUENCE or SET that holds the open type
 ioc-at-outer-warn	OK
-ioc-at-outer-refused	REFUSED	of the outermost type AtOuter-Refused (X.682 10.10 a))
+ioc-at-outer-refused	REFUSED	names a component outside the SEQUENCE or SET that holds the open type
 ioc-setof-elem	REFUSED	asn1cgo: open type element of Attr values: an open type as the element of a SET OF

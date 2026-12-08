@@ -5,6 +5,7 @@
  */
 #include <asn_internal.h>
 #include <constr_SET_OF.h>
+#include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
 #include <asn_SET_OF.h>
 #include <OPEN_TYPE.h>
 
@@ -222,6 +223,8 @@ SET_OF_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			rval = OPEN_TYPE_ber_get_elem(opt_codec_ctx, td, outer, elm,
 				&ctx->ptr, ptr, LEFT);
 		} else {
+			if(SEQUENCE_outer_ref_set(elm, &ctx->ptr, st))
+				RETURN(RC_FAIL);
 			rval = elm->type->op->ber_decoder(opt_codec_ctx,
 				elm->type, &ctx->ptr, ptr, LEFT, 0);
 		}
@@ -665,6 +668,8 @@ SET_OF_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				tmprval = OPEN_TYPE_xer_get_elem(opt_codec_ctx, td, outer,
 						element, &ctx->ptr, elm_tag, buf_ptr, size);
 			} else {
+				if(SEQUENCE_outer_ref_set(element, &ctx->ptr, st))
+					RETURN(RC_FAIL);
 				tmprval = element->type->op->xer_decoder(opt_codec_ctx,
 						element->type, &ctx->ptr, elm_tag,
 						buf_ptr, size);
@@ -1023,7 +1028,16 @@ SET_OF_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 		if(!memb_ptr) continue;
 
-		ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+		if(elm->flags & ATF_OUTER_REF) {
+			/* The element has a member that a component outside it selects
+			 * the type of: check a copy that has this list */
+			void *ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+			if(!ccopy) return -1;
+			ret = constr(elm->type, ccopy, ctfailcb, app_key);
+			FREEMEM(ccopy);
+		} else {
+			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+		}
 		if(ret) return ret;
 
 		/* An open type element: the alternative the component of the
@@ -1112,6 +1126,8 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 				rv = OPEN_TYPE_uper_get_elem(opt_codec_ctx, td, outer, elm,
 					&ptr, pd);
 			} else {
+				if(SEQUENCE_outer_ref_set(elm, &ptr, st))
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 				rv = elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
 					elm->encoding_constraints.per_constraints, &ptr, pd);
 			}
@@ -1413,6 +1429,8 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				rv = OPEN_TYPE_aper_get_elem(opt_codec_ctx, td, outer, elm,
 				                             &ptr, pd);
 			} else {
+				if(SEQUENCE_outer_ref_set(elm, &ptr, st))
+					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 				rv = elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
 				                                 elm->encoding_constraints.per_constraints, &ptr, pd);
 			}

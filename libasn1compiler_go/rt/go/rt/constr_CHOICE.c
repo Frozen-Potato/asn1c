@@ -4,6 +4,7 @@
  */
 #include <asn_internal.h>
 #include <constr_CHOICE.h>
+#include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
 #include <per_opentype.h>
 
 /*
@@ -321,6 +322,8 @@ CHOICE_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		/*
 		 * Invoke the member fetch routine according to member's type
 		 */
+		if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
+			RETURN(RC_FAIL);
 		rval = elm->type->op->ber_decoder(opt_codec_ctx, elm->type,
 				memb_ptr2, ptr, LEFT, elm->tag_mode);
 		switch(rval.code) {
@@ -593,12 +596,23 @@ CHOICE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			memb_ptr = (const void *)((const char *)sptr + elm->memb_offset);
 		}
 
-		if(elm->encoding_constraints.general_constraints) {
-			return elm->encoding_constraints.general_constraints(elm->type, memb_ptr,
-				ctfailcb, app_key);
-		} else {
-			return elm->type->encoding_constraints.general_constraints(elm->type,
-					memb_ptr, ctfailcb, app_key);
+		{
+			asn_constr_check_f *constr =
+				elm->encoding_constraints.general_constraints
+					? elm->encoding_constraints.general_constraints
+					: elm->type->encoding_constraints.general_constraints;
+			void *ccopy = NULL;
+			int ret;
+			if(elm->flags & ATF_OUTER_REF) {
+				/* The alternative has a member that a component outside it
+				 * selects the type of: check a copy that has this CHOICE */
+				ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+				if(!ccopy) return -1;
+				memb_ptr = ccopy;
+			}
+			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+			if(ccopy) FREEMEM(ccopy);
+			return ret;
 		}
 	} else {
 		/*
@@ -698,6 +712,8 @@ CHOICE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			}
 
 			/* Start/Continue decoding the inner member */
+			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
+				RETURN(RC_FAIL);
 			tmprval = elm->type->op->xer_decoder(opt_codec_ctx,
 					elm->type, memb_ptr2, elm->name,
 					buf_ptr, size);
@@ -1025,6 +1041,8 @@ CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 	ASN_DEBUG("Discovered CHOICE %s encodes %s", td->name, elm->name);
 
+	if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	if(ct && ct->range_bits >= 0) {
 		rv = elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
 			elm->encoding_constraints.per_constraints, memb_ptr2, pd);
@@ -1244,6 +1262,8 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 	ASN_DEBUG("Discovered CHOICE %s encodes %s", td->name, elm->name);
 
+	if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	if(ct && ct->range_bits >= 0) {
 		rv = elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
 		                                 elm->encoding_constraints.per_constraints, memb_ptr2, pd);
