@@ -302,29 +302,13 @@ jobs:
           test -s smoke/go-parent/gy/go.mod
           # the BER tools
           cd asn1c && sh ./check-xxber.sh
-      # make check for what needs only the compiler and the libraries: the
-      # parser and fixer unit tests, enber/unber, and the -E/-P output
-      # checks of tests-asn1c-compiler.
-      - name: make check (compiler only)
-        run: |
-          make -C libasn1parser check
-          make -C libasn1fix check
-          make -C asn1c check
-          make -C tests/tests-asn1c-compiler check \
-            TESTS="check-parsing.sh check-named-bit.sh check-oid-default.sh check-brace-tuple.sh check-default-constructed.sh check-long-guard.sh"
-      # The runtime libraries these tests link are check-only targets of
-      # skeletons/ (the top-level make check builds them first).
-      - name: Skeleton unit tests
-        run: |
-          make -C skeletons libasn1cskeletons.la libasn1cskeletons_c89.la
-          make -C tests/tests-skeletons check
-      # The generated C is compiled and run natively (-std=gnu99; the
-      # configure script adds -D__USE_MINGW_ANSI_STDIO=1 for mingw).
-      - name: Generated C, compiled and run (make check)
-        run: |
-          make -C tests/tests-asn1c-compiler check TESTS="check-name-clash.sh"
-          make -C tests/tests-asn1c-smoke check
-          make -j"$(nproc)" -k check
+      # One make check runs everything: the parser and fixer unit tests,
+      # enber/unber, tests-asn1c-compiler, the skeleton unit tests (their
+      # libraries are check-only targets of skeletons/), and the generated C
+      # compiled and run natively (-std=gnu99; the configure script adds
+      # -D__USE_MINGW_ANSI_STDIO=1 for mingw).
+      - name: make check
+        run: make -j"$(nproc)" -k check
       - name: Show failed test logs
         if: failure()
         run: |
