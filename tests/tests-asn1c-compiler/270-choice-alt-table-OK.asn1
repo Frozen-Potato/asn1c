@@ -1,0 +1,66 @@
+-- OK: Everything is fine
+-- The id of an open type that is an alternative of a CHOICE
+-- (code C.&id ({S}), X.682 10.3-10.6) is restricted to the &id values of the
+-- objects of {S}, as a component of a SEQUENCE is. A set that is extensible
+-- (X.681 12.8, 12.9) has more objects than listed: an id it does not list is
+-- not refused. See
+-- check-270.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .270
+
+ModuleChoiceAltTable
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 270 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Value
+	} WITH SYNTAX { ID &id VALUE &Value }
+
+	Closed CL ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 2 VALUE INTEGER (0..255) }
+	}
+
+	Open CL ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 2 VALUE INTEGER (0..255) },
+		...
+	}
+
+	-- the control: the id is a component of a SEQUENCE
+	SqClosed ::= SEQUENCE {
+		code CL.&id ({Closed}),
+		v CL.&Value ({Closed}{@code})
+	}
+	SqOpen ::= SEQUENCE {
+		code CL.&id ({Open}),
+		v CL.&Value ({Open}{@code})
+	}
+
+	-- the id is an alternative, the open type follows it
+	ChClosed ::= SEQUENCE {
+		n CHOICE { code CL.&id ({Closed}), o BOOLEAN },
+		v CL.&Value ({Closed}{@n.code})
+	}
+	ChOpen ::= SEQUENCE {
+		n CHOICE { code CL.&id ({Open}), o BOOLEAN },
+		v CL.&Value ({Open}{@n.code})
+	}
+
+	-- no open type refers to the id
+	Alone ::= CHOICE { code CL.&id ({Closed}), o BOOLEAN }
+	AloneOpen ::= CHOICE { code CL.&id ({Open}), o BOOLEAN }
+
+	-- nested CHOICE, and an element of a SEQUENCE OF
+	Nested ::= CHOICE { a CHOICE { code CL.&id ({Closed}), o BOOLEAN }, b NULL }
+	List ::= SEQUENCE OF CHOICE { code CL.&id ({Closed}), o BOOLEAN }
+
+	-- two alternatives of two sets
+	Two ::= CHOICE { x CL.&id ({Closed}), y CL.&id ({Open}) }
+
+END

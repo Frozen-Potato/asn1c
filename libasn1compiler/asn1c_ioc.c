@@ -121,6 +121,64 @@ asn1c_get_ioc_table(arg_t *arg) {
 }
 
 /*
+ * Does emit_ioc_value() know every value of the set's table? A set with a
+ * value field of another type (an OCTET STRING, a SEQUENCE) cannot be
+ * emitted: a component that is only constrained by it gets no table check.
+ */
+static int
+ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
+    for(size_t rn = 0; rn < ioct->rows; rn++) {
+        const asn1p_ioc_row_t *row = ioct->row[rn];
+        for(size_t cn = 0; cn < row->columns; cn++) {
+            const asn1p_expr_t *v = row->column[cn].value;
+            asn1p_expr_t *t;
+            if(!v || v->meta_type != AMT_VALUE) continue;
+            t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, (asn1p_expr_t *)(uintptr_t)v);
+            if(!t) return 0;
+            switch(t->expr_type) {
+            case ASN_BASIC_INTEGER:
+            case ASN_BASIC_ENUMERATED:
+            case ASN_BASIC_OBJECT_IDENTIFIER:
+            case ASN_BASIC_RELATIVE_OID:
+            case ASN_BASIC_BIT_STRING:
+                break;
+            default:
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/*
+ * The object set of the simple table constraint ({S}) of one component
+ * `memb` of arg->expr, whatever the other components say (an alternative of
+ * a CHOICE has no sibling that names the set, X.682 10.3-10.6). Nothing is
+ * reported for a component without such a constraint or a set that cannot
+ * be found here: the component is then only range-checked.
+ */
+asn1c_ioc_table_and_objset_t
+asn1c_get_ioc_table_for_member(arg_t *arg, asn1p_expr_t *memb) {
+    asn1c_ioc_table_and_objset_t safe_ioc_tao = {0, 0, 0};
+    const asn1p_constraint_t *cr_ct;
+    const asn1p_ref_t *ref;
+    asn1p_expr_t *objset;
+
+    cr_ct = asn1p_get_component_relation_constraint(memb->constraints);
+    ref = asn1c_get_information_object_set_reference_from_constraint(arg, cr_ct);
+    if(!ref) return safe_ioc_tao;
+    objset = WITH_MODULE_NAMESPACE(
+        arg->expr->module, expr_ns,
+        asn1f_lookup_symbol_ex(arg->asn, expr_ns, arg->expr, ref));
+    if(!objset || !objset->ioc_table) return safe_ioc_tao;
+    if(!ioc_table_values_supported(arg, objset->ioc_table))
+        return safe_ioc_tao;
+    safe_ioc_tao.ioct = objset->ioc_table;
+    safe_ioc_tao.objset = objset;
+    return safe_ioc_tao;
+}
+
+/*
  * The BIT_STRING_t initializer { buf, size, bits_unused } of a BIT STRING
  * value: a bstring or hstring (X.680 22.16, 22.17; an hstring is a whole
  * number of hex digits, 22.18) or a named bit list "{ a, b }" or "{ }" (22.14:

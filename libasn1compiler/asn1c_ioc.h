@@ -12,6 +12,9 @@ typedef struct asn1c_ioc_table_and_objset_s {
 
 asn1c_ioc_table_and_objset_t asn1c_get_ioc_table(arg_t *arg);
 
+asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_for_member(arg_t *arg,
+    asn1p_expr_t *memb);
+
 int emit_ioc_table(arg_t *arg, asn1p_expr_t *context,
                     asn1c_ioc_table_and_objset_t);
 

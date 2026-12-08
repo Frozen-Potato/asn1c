@@ -145,4 +145,21 @@ BEGIN
         l SEQUENCE OF CHOICE { id CIKIND.&id ({CiKObjs}), x BOOLEAN }
     }
 
+    -- the id range is wider than the set: an id the set has not is refused
+    CIWIDE ::= CLASS {
+        &code INTEGER (0..255) UNIQUE,
+        &Type
+    } WITH SYNTAX { CODE &code TYPE &Type }
+    CiWideObjs CIWIDE ::= {
+        { CODE 1 TYPE BOOLEAN } |
+        { CODE 2 TYPE INTEGER (0..255) }
+    }
+    CiWide ::= SEQUENCE {
+        n CHOICE {
+            code CIWIDE.&code ({CiWideObjs}),
+            o BOOLEAN
+        },
+        v CIWIDE.&Type ({CiWideObjs}{@n.code})
+    }
+
 END

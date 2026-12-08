@@ -40,6 +40,8 @@ static int asn1c_lang_C_type_SEQUENCE_def(
     arg_t *arg, asn1c_ioc_table_and_objset_t *);
 static int asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc);
 static int asn1c_lang_C_type_CHOICE_def(arg_t *arg);
+static ssize_t member_key_column(arg_t *arg, asn1p_expr_t *expr,
+    asn1c_ioc_table_and_objset_t *opt_ioc);
 static int asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of);
 static int asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc, const char *column_name);
 static int _print_tag(arg_t *arg, struct asn1p_type_tag_s *tag_p);
@@ -1880,6 +1882,23 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	if(!arg->embed)
 		GEN_DECLARE("CHOICE", expr);	/* asn_DEF_xxx */
 
+	/*
+	 * An alternative with a simple table constraint (id C.&id ({S})) is
+	 * restricted to the ids of the set (X.682 10.6 b), as a component of a
+	 * SEQUENCE is: its object set table is needed by its constraint.
+	 */
+	TQ_FOR(v, &(expr->members), next) {
+		asn1c_ioc_table_and_objset_t mtao = { 0, 0, 0 };
+		if(v->expr_type == A1TC_EXTENSIBLE || !v->constraints
+		   || v->meta_type != AMT_TYPEREF || v->expr_type != A1TC_REFERENCE)
+			continue;
+		mtao = asn1c_get_ioc_table_for_member(arg, v);
+		if(mtao.ioct && member_key_column(arg, v, &mtao) >= 0) {
+			if(emit_ioc_table(arg, expr, mtao))
+				return -1;
+		}
+	}
+
 	REDIR(OT_STAT_DEFS);
 
 	/*
@@ -1895,9 +1914,14 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 
 		elements = 0;
 		INDENTED(TQ_FOR(v, &(expr->members), next) {
+			asn1c_ioc_table_and_objset_t mtao;
+			memset(&mtao, 0, sizeof(mtao));
 			if(v->expr_type == A1TC_EXTENSIBLE)
 				continue;
-			if(emit_member_table(arg, v, NULL))
+			if(v->constraints && v->meta_type == AMT_TYPEREF
+			   && v->expr_type == A1TC_REFERENCE)
+				mtao = asn1c_get_ioc_table_for_member(arg, v);
+			if(emit_member_table(arg, v, mtao.ioct ? &mtao : NULL))
 				return -1;
 			elements++;
 		});

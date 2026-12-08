@@ -273,3 +273,22 @@ func TestChoiceIdAbsentId(t *testing.T) {
 		}
 	}
 }
+
+// The id is an alternative of a CHOICE, as a component of a SEQUENCE it is
+// restricted to the ids of the object set (X.682 10.3-10.6): an id that the set
+// does not have is refused by Encode, a listed one is not.
+func TestChoiceIdUnknown(t *testing.T) {
+	ok := ci.CiWide{N: ci.CiWideN{Present: ci.CiWideNPrCode, Code: i64(1)}}
+	goUnion(&ok.Value, 1)
+	if _, err := ok.Encode(); err != nil {
+		t.Errorf("id 1: %v", err)
+	}
+	v := ci.CiWide{N: ci.CiWideN{Present: ci.CiWideNPrCode, Code: i64(9)}}
+	goUnion(&v.Value, 1)
+	if _, err := v.Encode(); err == nil {
+		t.Error("id 9, not in the object set, encoded")
+	}
+	if _, err := v.EncodeUPER(); err == nil {
+		t.Error("id 9, not in the object set, encoded in UPER")
+	}
+}

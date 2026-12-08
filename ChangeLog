@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: the table constraint of an id that is a CHOICE alternative
+      (n CHOICE { code C.&id ({S}), o BOOLEAN }) was not checked: an id the
+      object set does not have passed asn_check_constraints (X.682 10.3-10.6);
+      it is now refused as for a SEQUENCE component. An extensible set
+      refuses nothing (X.681 12.8, 12.9). No change to any encoding
+      (KNOWN-ISSUES row 168). Test: check-270, Go e2e choiceid.
     * Fixed: an open type whose identifier is named by a path of two or more
       components ({@n.x.id}) and is declared after it was not decoded when a
       component on the path is a pointer (-findirect-choice, a recursive
