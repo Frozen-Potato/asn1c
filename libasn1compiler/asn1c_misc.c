@@ -770,6 +770,20 @@ asn1c_at_resolve(const asn1p_expr_t *om, const char *at, asn1c_at_res_t *r,
         return -1;
     }
     for(ti = 0; ti < nanc && anc[ti] != target; ti++) ;
+    /* X.682 10.14: the referencing component is in the CHOICE target, so a
+     * referenced component that is another alternative of it is in a
+     * different alternative: forbidden. The path "@a.x" through the
+     * alternative that holds the open type stays in one alternative. */
+    if(target->expr_type == ASN_CONSTR_CHOICE && ti > 0
+       && !(anc[ti - 1]->Identifier && strlen(anc[ti - 1]->Identifier) == len
+            && strncmp(anc[ti - 1]->Identifier, name, len) == 0)) {
+        snprintf(msg, msg_size,
+                 "\"%s\" names the alternative \"%.*s\" of the CHOICE %s, "
+                 "which is a different alternative than the one that holds "
+                 "the open type (X.682 10.14)", at, (int)len, name,
+                 target->Identifier ? target->Identifier : "?");
+        return -1;
+    }
     /* a component of the [[ ]] group that holds the open type: no hop */
     if(first < nanc && ti == first + 1 && at_is_group(anc[first])
        && at_find_first_identifier(anc[first], name, len)) {

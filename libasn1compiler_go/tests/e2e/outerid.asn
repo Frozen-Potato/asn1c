@@ -182,4 +182,83 @@ BEGIN
         }
     }
 
+    -- the id is a component of an enclosing type that is not the outermost one
+    -- (X.682 10.10 b)): the Go struct of that type has the id, the holder the
+    -- value union only
+    OMid ::= SEQUENCE {
+        a       SEQUENCE {
+            b       SEQUENCE { val OICLS.&Type ({OiObjs}{@..code}) },
+            code    OICLS.&code ({OiObjs})
+        },
+        z       BOOLEAN
+    }
+    OMidBefore ::= SEQUENCE {
+        z       BOOLEAN,
+        a       SEQUENCE {
+            code    OICLS.&code ({OiObjs}),
+            b       SEQUENCE { val OICLS.&Type ({OiObjs}{@..code}) }
+        }
+    }
+    OMidUp2 ::= SEQUENCE {
+        a       SEQUENCE {
+            b       SEQUENCE { c SEQUENCE { val OICLS.&Type ({OiObjs}{@...code}) } },
+            code    OICLS.&code ({OiObjs})
+        }
+    }
+    OMidSet ::= SET {
+        a       SET {
+            b       SEQUENCE { val OICLS.&Type ({OiObjs}{@..code}) },
+            code    OICLS.&code ({OiObjs})
+        },
+        z       BOOLEAN
+    }
+    -- the id is OPTIONAL, the enclosing type too
+    OMidOpt ::= SEQUENCE {
+        a       SEQUENCE {
+            b       SEQUENCE { val OICLS.&Type ({OiObjs}{@..code}) },
+            code    OICLS.&code ({OiObjs}) OPTIONAL
+        } OPTIONAL
+    }
+    -- the enclosing type is an alternative of a CHOICE
+    OMidChoice ::= SEQUENCE {
+        c       CHOICE {
+            a       SEQUENCE {
+                b       SEQUENCE { val OICLS.&Type ({OiObjs}{@..code}) },
+                code    OICLS.&code ({OiObjs}) OPTIONAL
+            },
+            z       BOOLEAN
+        }
+    }
+    -- the id is a component of the element of a SEQUENCE OF: one per element
+    OMidList ::= SEQUENCE {
+        items   SEQUENCE OF SEQUENCE {
+            b       SEQUENCE { val OICLS.&Type ({OiObjs}{@..code}) },
+            code    OICLS.&code ({OiObjs}) OPTIONAL
+        }
+    }
+    -- an OPTIONAL id of the outermost type and the open types of a SEQUENCE OF
+    OListOptId ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}) OPTIONAL,
+        items   SEQUENCE OF SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+    }
+    OListOptIdLate ::= SEQUENCE {
+        items   SEQUENCE OF SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) },
+        code    OICLS.&code ({OiObjs}) OPTIONAL
+    }
+    OListOptVal ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}) OPTIONAL,
+        items   SEQUENCE OF SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) OPTIONAL }
+    }
+    OListNested ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}) OPTIONAL,
+        items   SEQUENCE OF SEQUENCE OF SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+    }
+    OListChoice ::= SEQUENCE {
+        code    OICLS.&code ({OiObjs}) OPTIONAL,
+        items   SEQUENCE OF CHOICE {
+            x       BOOLEAN,
+            y       SEQUENCE { val OICLS.&Type ({OiObjs}{@code}) }
+        }
+    }
+
 END

@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- an OPTIONAL id of the outermost type over the open types of a SEQUENCE OF SEQUENCE OF
+At-List-Nested ::= SEQUENCE { id C.&id ({S}) OPTIONAL, l SEQUENCE OF SEQUENCE OF SEQUENCE { v C.&Value ({S}{@id}) } }
+END

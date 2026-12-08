@@ -1,6 +1,6 @@
 Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
 S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
--- X.682 10.10 b): "@.." reaches an enclosing type that is not the outermost one; the Go backend refuses it
+-- X.682 10.10 b): "@.." reaches an enclosing type that is not the outermost one: its Go struct has the id
 At-Up-Mid ::= SEQUENCE { a SEQUENCE { b SEQUENCE { v C.&Value ({S}{@..id}) }, id C.&id ({S}) } }
 END

@@ -208,6 +208,118 @@ func outerIdCases() []goCase {
 		add(goMk(n("oshadow-"), "OShadow", "<OShadow>"+oCode(id)+"<h>"+goID("code", 4-id)+goVal("val", id)+"</h></OShadow>",
 			sh, oi.DecodeOShadow, oi.DecodeUPEROShadow, (*oi.OShadow).EncodeUPER))
 	}
+	return append(cs, outerIdMidCases()...)
+}
+
+// The id is a component of an enclosing type that is not the outermost one
+// (X.682 10.10 b)), and an id that may be absent over the elements of a
+// SEQUENCE OF.
+func outerIdMidCases() []goCase {
+	var cs []goCase
+	add := func(c goCase) { cs = append(cs, c) }
+	for id := 1; id <= 3; id++ {
+		n := func(base string) string { return base + goNum(id) }
+		code := int64(id)
+
+		mb := oi.OMid{A: oi.OMidA{Code: code}, Z: true}
+		goUnion(&mb.A.B.Value, id)
+		add(goMk(n("omid-"), "OMid", "<OMid><a><b>"+goVal("val", id)+"</b>"+oCode(id)+"</a><z><true/></z></OMid>",
+			mb, oi.DecodeOMid, oi.DecodeUPEROMid, (*oi.OMid).EncodeUPER))
+		mf := oi.OMidBefore{Z: true, A: oi.OMidBeforeA{Code: code}}
+		goUnion(&mf.A.B.Value, id)
+		add(goMk(n("omidbefore-"), "OMidBefore", "<OMidBefore><z><true/></z><a>"+oCode(id)+"<b>"+goVal("val", id)+"</b></a></OMidBefore>",
+			mf, oi.DecodeOMidBefore, oi.DecodeUPEROMidBefore, (*oi.OMidBefore).EncodeUPER))
+		m2 := oi.OMidUp2{A: oi.OMidUp2A{Code: code}}
+		goUnion(&m2.A.B.C.Value, id)
+		add(goMk(n("omidup2-"), "OMidUp2", "<OMidUp2><a><b><c>"+goVal("val", id)+"</c></b>"+oCode(id)+"</a></OMidUp2>",
+			m2, oi.DecodeOMidUp2, oi.DecodeUPEROMidUp2, (*oi.OMidUp2).EncodeUPER))
+		ms := oi.OMidSet{A: oi.OMidSetA{Code: code}, Z: true}
+		goUnion(&ms.A.B.Value, id)
+		add(goMk(n("omidset-"), "OMidSet", "<OMidSet><a><b>"+goVal("val", id)+"</b>"+oCode(id)+"</a><z><true/></z></OMidSet>",
+			ms, oi.DecodeOMidSet, oi.DecodeUPEROMidSet, (*oi.OMidSet).EncodeUPER))
+
+		// the id and the enclosing type OPTIONAL
+		mo := oi.OMidOpt{A: &oi.OMidOptA{Code: i64(code)}}
+		goUnion(&mo.A.B.Value, id)
+		add(goMk(n("omidopt-"), "OMidOpt", "<OMidOpt><a><b>"+goVal("val", id)+"</b>"+oCode(id)+"</a></OMidOpt>",
+			mo, oi.DecodeOMidOpt, oi.DecodeUPEROMidOpt, (*oi.OMidOpt).EncodeUPER))
+		add(goMk(n("omidopt-none-"), "OMidOpt", "<OMidOpt></OMidOpt>",
+			oi.OMidOpt{}, oi.DecodeOMidOpt, oi.DecodeUPEROMidOpt, (*oi.OMidOpt).EncodeUPER))
+		mc := oi.OMidChoice{C: oi.OMidChoiceC{Present: oi.OMidChoiceCPrA, A: &oi.OMidChoiceCA{Code: i64(code)}}}
+		goUnion(&mc.C.A.B.Value, id)
+		add(goMk(n("omidchoice-"), "OMidChoice", "<OMidChoice><c><a><b>"+goVal("val", id)+"</b>"+oCode(id)+"</a></c></OMidChoice>",
+			mc, oi.DecodeOMidChoice, oi.DecodeUPEROMidChoice, (*oi.OMidChoice).EncodeUPER))
+		// the id of each element of a SEQUENCE OF is in that element
+		var ml oi.OMidList
+		mx := "<OMidList><items>"
+		for k := 0; k < 2; k++ {
+			e := oi.OMidListItemsMember{Code: i64(code)}
+			goUnion(&e.B.Value, id)
+			ml.Items = append(ml.Items, e)
+			mx += "<SEQUENCE><b>" + goVal("val", id) + "</b>" + oCode(id) + "</SEQUENCE>"
+		}
+		add(goMk(n("omidlist-"), "OMidList", mx+"</items></OMidList>",
+			ml, oi.DecodeOMidList, oi.DecodeUPEROMidList, (*oi.OMidList).EncodeUPER))
+
+		bb := true
+
+		// an OPTIONAL id over the open types of a SEQUENCE OF
+		lo := oi.OListOptId{Code: i64(code)}
+		lt := oi.OListOptIdLate{Code: i64(code)}
+		lv := oi.OListOptVal{Code: i64(code)}
+		lx := "<OListOptId>" + oCode(id) + "<items>"
+		ly := "<OListOptIdLate><items>"
+		lz := "<OListOptVal>" + oCode(id) + "<items>"
+		for k := 0; k < 2; k++ {
+			e := oi.OListOptIdItemsMember{}
+			goUnion(&e.Value, id)
+			lo.Items = append(lo.Items, e)
+			l2 := oi.OListOptIdLateItemsMember{}
+			goUnion(&l2.Value, id)
+			lt.Items = append(lt.Items, l2)
+			l3 := oi.OListOptValItemsMember{Value: &oi.OListOptValItemsMemberValue{}}
+			goUnion(l3.Value, id)
+			lv.Items = append(lv.Items, l3)
+			lx += "<SEQUENCE>" + goVal("val", id) + "</SEQUENCE>"
+			ly += "<SEQUENCE>" + goVal("val", id) + "</SEQUENCE>"
+			lz += "<SEQUENCE>" + goVal("val", id) + "</SEQUENCE>"
+		}
+		add(goMk(n("olistoptid-"), "OListOptId", lx+"</items></OListOptId>",
+			lo, oi.DecodeOListOptId, oi.DecodeUPEROListOptId, (*oi.OListOptId).EncodeUPER))
+		add(goMk(n("olistoptidlate-"), "OListOptIdLate", ly+"</items>"+oCode(id)+"</OListOptIdLate>",
+			lt, oi.DecodeOListOptIdLate, oi.DecodeUPEROListOptIdLate, (*oi.OListOptIdLate).EncodeUPER))
+		add(goMk(n("olistoptval-"), "OListOptVal", lz+"</items></OListOptVal>",
+			lv, oi.DecodeOListOptVal, oi.DecodeUPEROListOptVal, (*oi.OListOptVal).EncodeUPER))
+		// no id and no open type present: an empty list, elements without the value
+		add(goMk(n("olistoptid-empty-"), "OListOptId", "<OListOptId><items></items></OListOptId>",
+			oi.OListOptId{}, oi.DecodeOListOptId, oi.DecodeUPEROListOptId, (*oi.OListOptId).EncodeUPER))
+		add(goMk(n("olistoptval-none-"), "OListOptVal", "<OListOptVal><items><SEQUENCE></SEQUENCE></items></OListOptVal>",
+			oi.OListOptVal{Items: oi.OListOptValItems{{}}}, oi.DecodeOListOptVal, oi.DecodeUPEROListOptVal, (*oi.OListOptVal).EncodeUPER))
+		// two list levels, and the open type in an alternative of the element
+		var ln oi.OListNested
+		nx := "<OListNested>" + oCode(id) + "<items>"
+		for k := 0; k < 2; k++ {
+			var row oi.OListNestedItemsMember
+			nx += "<SEQUENCE_OF>"
+			for j := 0; j < 2; j++ {
+				e := oi.OListNestedItemsMemberMember{}
+				goUnion(&e.Value, id)
+				row = append(row, e)
+				nx += "<SEQUENCE>" + goVal("val", id) + "</SEQUENCE>"
+			}
+			nx += "</SEQUENCE_OF>"
+			ln.Items = append(ln.Items, row)
+		}
+		ln.Code = i64(code)
+		add(goMk(n("olistnested-"), "OListNested", nx+"</items></OListNested>",
+			ln, oi.DecodeOListNested, oi.DecodeUPEROListNested, (*oi.OListNested).EncodeUPER))
+		lc := oi.OListChoice{Code: i64(code), Items: oi.OListChoiceItems{
+			{Present: oi.OListChoiceItemsMemberPrX, X: &bb},
+			{Present: oi.OListChoiceItemsMemberPrY, Y: &oi.OListChoiceItemsMemberY{}}}}
+		goUnion(&lc.Items[1].Y.Value, id)
+		add(goMk(n("olistchoice-"), "OListChoice", "<OListChoice>"+oCode(id)+"<items><x><true/></x><y>"+goVal("val", id)+"</y></items></OListChoice>",
+			lc, oi.DecodeOListChoice, oi.DecodeUPEROListChoice, (*oi.OListChoice).EncodeUPER))
+	}
 	return cs
 }
 
@@ -493,6 +605,135 @@ func TestOuterIdAbsentIdCode(t *testing.T) {
 	for i, v := range vs {
 		if _, err := v.Encode(); !errors.Is(err, rt.ErrIOCMismatch) {
 			t.Errorf("case %d: %v, want ErrIOCMismatch", i, err)
+		}
+	}
+}
+
+// The id of an enclosing type that is not the outermost one and over the
+// elements of a list: an id that does not
+// select the value is refused (the table constraint of the C encoder); an id
+// that is absent while an open type is present is refused with ErrIOCMismatch
+// (X.682 10.18), for every element.
+func TestOuterIdMidChecks(t *testing.T) {
+	wrong := map[string]func() ([]byte, error){
+		"omid id 2 with BOOLEAN": func() ([]byte, error) {
+			v := oi.OMid{A: oi.OMidA{Code: 2}}
+			goUnion(&v.A.B.Value, 1)
+			return v.Encode()
+		},
+		"omidbefore id 9": func() ([]byte, error) {
+			v := oi.OMidBefore{A: oi.OMidBeforeA{Code: 9}}
+			goUnion(&v.A.B.Value, 1)
+			return v.Encode()
+		},
+		"omidup2 id 1 with INTEGER": func() ([]byte, error) {
+			v := oi.OMidUp2{A: oi.OMidUp2A{Code: 1}}
+			goUnion(&v.A.B.C.Value, 2)
+			return v.Encode()
+		},
+		"omidset id 3 with BOOLEAN": func() ([]byte, error) {
+			v := oi.OMidSet{A: oi.OMidSetA{Code: 3}}
+			goUnion(&v.A.B.Value, 1)
+			return v.Encode()
+		},
+		"omidlist second element wrong": func() ([]byte, error) {
+			v := oi.OMidList{}
+			for _, id := range []int{1, 2} {
+				e := oi.OMidListItemsMember{Code: i64(1)}
+				goUnion(&e.B.Value, id)
+				v.Items = append(v.Items, e)
+			}
+			return v.Encode()
+		},
+		"olistoptid second element wrong": func() ([]byte, error) {
+			v := oi.OListOptId{Code: i64(1)}
+			for _, id := range []int{1, 3} {
+				e := oi.OListOptIdItemsMember{}
+				goUnion(&e.Value, id)
+				v.Items = append(v.Items, e)
+			}
+			return v.Encode()
+		},
+	}
+	for name, f := range wrong {
+		if _, err := f(); err == nil {
+			t.Errorf("%s encoded", name)
+		}
+	}
+	absent := map[string]func() ([]byte, error){
+		"omidopt id absent": func() ([]byte, error) {
+			v := oi.OMidOpt{A: &oi.OMidOptA{}}
+			goUnion(&v.A.B.Value, 1)
+			return v.Encode()
+		},
+		"omidchoice id absent": func() ([]byte, error) {
+			v := oi.OMidChoice{C: oi.OMidChoiceC{Present: oi.OMidChoiceCPrA, A: &oi.OMidChoiceCA{}}}
+			goUnion(&v.C.A.B.Value, 1)
+			return v.Encode()
+		},
+		"omidlist second element without id": func() ([]byte, error) {
+			v := oi.OMidList{}
+			for k := 0; k < 2; k++ {
+				e := oi.OMidListItemsMember{}
+				if k == 0 {
+					e.Code = i64(1)
+				}
+				goUnion(&e.B.Value, 1)
+				v.Items = append(v.Items, e)
+			}
+			return v.Encode()
+		},
+		"olistoptid id absent": func() ([]byte, error) {
+			v := oi.OListOptId{}
+			e := oi.OListOptIdItemsMember{}
+			goUnion(&e.Value, 1)
+			v.Items = append(v.Items, e)
+			return v.Encode()
+		},
+		"olistoptidlate id absent": func() ([]byte, error) {
+			v := oi.OListOptIdLate{}
+			e := oi.OListOptIdLateItemsMember{}
+			goUnion(&e.Value, 1)
+			v.Items = append(v.Items, e)
+			return v.Encode()
+		},
+		"olistoptval one value, id absent": func() ([]byte, error) {
+			v := oi.OListOptVal{Items: oi.OListOptValItems{{}, {Value: &oi.OListOptValItemsMemberValue{}}}}
+			goUnion(v.Items[1].Value, 1)
+			return v.Encode()
+		},
+		"olistnested id absent": func() ([]byte, error) {
+			e := oi.OListNestedItemsMemberMember{}
+			goUnion(&e.Value, 1)
+			v := oi.OListNested{Items: oi.OListNestedItems{{}, {e}}}
+			return v.Encode()
+		},
+		"olistchoice id absent": func() ([]byte, error) {
+			v := oi.OListChoice{Items: oi.OListChoiceItems{{Present: oi.OListChoiceItemsMemberPrY, Y: &oi.OListChoiceItemsMemberY{}}}}
+			goUnion(&v.Items[0].Y.Value, 1)
+			return v.Encode()
+		},
+	}
+	for name, f := range absent {
+		if _, err := f(); !errors.Is(err, rt.ErrIOCMismatch) {
+			t.Errorf("%s: %v, want ErrIOCMismatch", name, err)
+		}
+	}
+	// no open type present: an absent id is fine
+	ok := map[string]func() ([]byte, error){
+		"omidopt without the holder": func() ([]byte, error) { return (&oi.OMidOpt{}).Encode() },
+		"olistoptid empty list":      func() ([]byte, error) { return (&oi.OListOptId{}).Encode() },
+		"olistoptval elements without a value": func() ([]byte, error) {
+			return (&oi.OListOptVal{Items: oi.OListOptValItems{{}, {}}}).Encode()
+		},
+		"olistchoice other alternative": func() ([]byte, error) {
+			b := true
+			return (&oi.OListChoice{Items: oi.OListChoiceItems{{Present: oi.OListChoiceItemsMemberPrX, X: &b}}}).Encode()
+		},
+	}
+	for name, f := range ok {
+		if _, err := f(); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

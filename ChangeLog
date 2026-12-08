@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: the Go backend refused (exit 70) an open type whose `{@..x}`
+      id is in an enclosing SEQUENCE or SET that is not the outermost type,
+      and an open type under a SEQUENCE OF whose outermost id is OPTIONAL.
+      The holder's Go struct has the value union only; Encode refuses an id
+      that does not select it (ErrConstraint) and an absent id with an open
+      type present, in every list element (ErrIOCMismatch, X.682 10.18).
+      asn1c (C and Go) now refuses an id that is an alternative of a CHOICE
+      while the open type is in another alternative (X.682 10.14). No
+      change to any encoding (KNOWN-ISSUES row 155). Test: Go e2e outerid,
+      feature-matrix ioc-at-*, check-at-choice.sh.
     * Fixed: a component relation constraint (`{@x}`, `{@..x}`, `{@...x}`)
       whose identifier may be decoded after the component that leads to the
       open type, where that component is an extension addition or in a

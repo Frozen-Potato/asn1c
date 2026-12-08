@@ -413,8 +413,8 @@ go_open_at_outer(asn1p_expr_t *open_member) {
     return r.target && !go_at_in_holder(&r);
 }
 
-/* The member of the top-level type (or of one of its extension addition
- * groups) that the constraint of the open type member names, or NULL. */
+/* The member of the enclosing type top that the constraint of the open type
+ * member names (or of one of its extension addition groups), or NULL. */
 static asn1p_expr_t *
 open_id_member_in_top(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *top,
                       asn1p_expr_t *open_member) {
@@ -691,7 +691,8 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
         TQ_FOR(child, &(parent->members), next)
             if(go_construct_is_open_type(child)) { open_m = child; break; }
         asn1p_expr_t *idm = NULL;
-        int outer_id = 0;   /* the id is a component of the outermost type */
+        int outer_id = 0;   /* the id is a component of an enclosing type */
+        asn1p_expr_t *outer_target = NULL;
         if(open_m) {
             const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
                 open_m->constraints);
@@ -716,33 +717,43 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                 if(at_rc < 0) return -1;
                 if(at_res.target && !go_at_in_holder(&at_res)) {
                     /* X.682 10.10 a): a component of the outermost type;
-                     * b): of an enclosing type, supported when that is the
-                     * outermost SEQUENCE or SET. */
-                    const char *why = NULL;
-                    if(at_res.target->parent_expr != NULL)
-                        why = "an enclosing type that is not the outermost "
-                              "type";
-                    else if(!go_is_struct_kind(at_res.target->expr_type))
-                        why = "a CHOICE (its alternatives)";
-                    else if(at_res.first)
-                        why = "the enclosing type of the element of a SET OF "
-                              "or SEQUENCE OF (KNOWN-ISSUES row 161)";
-                    if(why) {
+                     * b): of an enclosing type. Only the enclosing type of
+                     * the element of a list is not supported. */
+                    if(at_res.first) {
                         fprintf(stderr,
                                 "asn1cgo: open type %s of %s: the component "
-                                "relation constraint names a component of %s "
-                                "(X.682 10.10); not supported by the Go "
-                                "backend (KNOWN-ISSUES row 155) (module %s)\n",
+                                "relation constraint names a component of "
+                                "the enclosing type of the element of a SET "
+                                "OF or SEQUENCE OF (X.682 10.10); not "
+                                "supported by the Go backend (KNOWN-ISSUES "
+                                "row 155) (module %s)\n",
                                 open_m->Identifier ? open_m->Identifier : "?",
-                                ctx->toptype ? ctx->toptype : "?", why,
+                                ctx->toptype ? ctx->toptype : "?",
+                                ctx->module ? ctx->module : "?");
+                        return -1;
+                    }
+                    if(!go_is_struct_kind(at_res.target->expr_type)) {
+                        /* an alternative of a CHOICE: the C decoders cannot
+                         * select by it while the alternative is decoded */
+                        fprintf(stderr,
+                                "asn1cgo: open type %s of %s: the component "
+                                "relation constraint names an alternative or "
+                                "a component below an alternative of a CHOICE "
+                                "(X.682 10.10); the C decoders cannot select "
+                                "the open type by it, so it is not supported "
+                                "by the Go backend (KNOWN-ISSUES row 155) "
+                                "(module %s)\n",
+                                open_m->Identifier ? open_m->Identifier : "?",
+                                ctx->toptype ? ctx->toptype : "?",
                                 ctx->module ? ctx->module : "?");
                         return -1;
                     }
                     outer_id = 1;
+                    outer_target = at_res.target;
                 }
             }
             idm = outer_id
-                ? open_id_member_in_top(asn, ns, ctx->top, open_m)
+                ? open_id_member_in_top(asn, ns, outer_target, open_m)
                 : open_id_member_outer(asn, ns, ctx->top, parent, open_m);
         }
         if(open_m && !idm) {

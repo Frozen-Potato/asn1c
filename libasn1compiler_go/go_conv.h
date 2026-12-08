@@ -104,6 +104,15 @@ void go_conv_record_cross_check(const char *top_cid, const char *vgrp,
 void go_conv_record_cross_check_cond(const char *node_cid, const char *vcond,
                                      const char *icond, const char *label);
 
+/* The same inside the loops over the SEQUENCE OF / SET OF around the open
+ * type: cnt[k] is the C expression of the element count of the k-th list, the
+ * index variable asn1cgo_i<k> may appear in every condition and later counts.
+ * At most GO_XCHECK_MAXLOOPS lists. */
+#define GO_XCHECK_MAXLOOPS 4
+void go_conv_record_cross_check_loops(const char *node_cid, const char *vcond,
+                                      const char *icond, const char *label,
+                                      int nloops, const char *const *cnt);
+
 /* Record a PDU root (cid prefixed or bare). The caller mirrors asn1c's
  * -pdu=auto membership rule over the same AST. */
 void go_conv_record_pdu(const char *cid);

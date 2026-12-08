@@ -28,7 +28,6 @@
 #include <Ext.h>
 #include <Grp.h>
 #include <SetL.h>
-#include <Ct.h>
 #include <ExtL.h>
 #include <GrpL.h>
 
@@ -104,30 +103,6 @@ opt_get(const void *st, int *kind) {
 	const Opt_t *s = (const Opt_t *)st;
 	*kind = s->o ? GETV(&s->o->w, Opt__o__w) : 0;
 	return s->id ? (int)*s->id : -1;
-}
-
-/* Ct: kind 3 is the alternative id (the value is the identifier) */
-static void *
-ct_mk(int id, int kind) {
-	Ct_t *s = (Ct_t *)calloc(1, sizeof(*s));
-	if(kind == 3) {
-		s->present = Ct_PR_id;
-		s->choice.id = id;
-	} else {
-		s->present = Ct_PR_s;
-		SETV(&s->choice.s.v, Ct__s__v, kind);
-	}
-	return s;
-}
-static int
-ct_get(const void *st, int *kind) {
-	const Ct_t *s = (const Ct_t *)st;
-	if(s->present == Ct_PR_id) {
-		*kind = 3;
-		return (int)s->choice.id;
-	}
-	*kind = GETV(&s->choice.s.v, Ct__s__v);
-	return -1;
 }
 
 /* Lst: the elements are open types, two of them (kind, then kind) */
@@ -460,29 +435,6 @@ main(void) {
 		}
 		ASN_STRUCT_FREE(*o->td, st);
 		check_invalid(o, -1, 1, 1);
-	}
-
-	/* The identifier is an alternative of the CHOICE: the alternative with
-	 * the value never has it (X.682 10.9, 10.18) */
-	{
-		struct ops ct = {"Ct", &asn_DEF_Ct, ct_mk, ct_get};
-		size_t s;
-		void *st = ct_mk(2, 3);
-		assert(check_ok(ct.td, st));
-		for(s = 0; s < NALL; s++) {
-			uint8_t *buf;
-			size_t len;
-			int ok, k;
-			void *back;
-			assert(encode(ct.td, all_syntaxes[s], st, &buf, &len));
-			back = decode(ct.td, all_syntaxes[s], buf, len, &ok);
-			assert(ok && ct_get(back, &k) == 2 && k == 3);
-			free(buf);
-			ASN_STRUCT_FREE(*ct.td, back);
-		}
-		ASN_STRUCT_FREE(*ct.td, st);
-		check_invalid(&ct, 0, 1, 1);
-		check_invalid(&ct, 0, 2, 1);
 	}
 
 	/* JSON members in any order: the identifier may follow the value */

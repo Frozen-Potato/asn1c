@@ -20,3 +20,4 @@ dist_check_SCRIPTS += check-at-outermost.sh
 dist_check_SCRIPTS += check-seqof-fatal.sh
 dist_check_SCRIPTS += check-setof-open.sh
 dist_check_SCRIPTS += check-at-late.sh
+dist_check_SCRIPTS += check-at-choice.sh

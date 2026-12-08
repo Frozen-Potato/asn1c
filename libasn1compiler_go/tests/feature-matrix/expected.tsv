@@ -103,9 +103,13 @@ ioc-outer-ext	OK
 ioc-outer-choice	OK
 ioc-outer-list	OK
 ioc-late-ext	OK
-ioc-at-up-mid	REFUSED	a component of an enclosing type that is not the outermost type
-ioc-at-list-optid	REFUSED	component of a SEQUENCE OF or SET OF whose id
-ioc-at-choice-id	REFUSED	a CHOICE (its alternatives)
+ioc-at-up-mid	OK
+ioc-at-list-optid	OK
+ioc-at-choice-id	REFUSED	X.682 10.14
+ioc-at-choice-path	REFUSED	the C decoders cannot select
+ioc-at-mid-opt	OK
+ioc-at-list-mid	OK
+ioc-at-list-nested	OK
 ioc-choice-id-before	OK
 ioc-choice-id-after	OK
 ioc-choice-id-deep	OK

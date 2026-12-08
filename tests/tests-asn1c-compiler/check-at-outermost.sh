@@ -66,9 +66,8 @@ inn='id C.&id({S}), val C.&Type({S}{@id})'
 accept choice "$hdr
 Outer ::= SEQUENCE { id C.&id({S}), c CHOICE { x SEQUENCE { $inn } } }
 END"
-accept choice-outer "$hdr
-Outer ::= CHOICE { id C.&id({S}), c SEQUENCE { $inn } }
-END"
+# (an outermost CHOICE whose alternative "id" is named by "@id" while the open
+# type is in another alternative is refused: X.682 10.14, see check-at-choice.sh)
 accept group "$hdr
 Outer ::= SEQUENCE { id C.&id({S}), ..., [[ g SEQUENCE { $inn } ]] }
 END"

@@ -337,6 +337,10 @@ typedef struct {
     char *top, *vgrp, *vmem, *igrp, *imem;
     int vopt, iopt;
     char *vcond, *icond;    /* conditions on `in`, instead of the members */
+    int nloops;             /* loops over lists around the check (the open
+                             * type is in the element of a SEQUENCE OF or
+                             * SET OF): index asn1cgo_i<k> runs to cnt[k] */
+    char *cnt[GO_XCHECK_MAXLOOPS];
 } conv_xcheck;
 static conv_xcheck *g_conv_xchk = NULL;
 static int g_conv_n_xchk = 0, g_conv_cap_xchk = 0;
@@ -381,6 +385,18 @@ go_conv_record_cross_check_cond(const char *node_cid, const char *vcond,
     x->icond = go_cstrdup(icond);
 }
 
+void
+go_conv_record_cross_check_loops(const char *node_cid, const char *vcond,
+                                 const char *icond, const char *label,
+                                 int nloops, const char *const *cnt) {
+    int k;
+    go_conv_record_cross_check_cond(node_cid, vcond, icond, label);
+    if(g_conv_n_xchk < 1 || nloops > GO_XCHECK_MAXLOOPS) return;
+    g_conv_xchk[g_conv_n_xchk - 1].nloops = nloops;
+    for(k = 0; k < nloops; k++)
+        g_conv_xchk[g_conv_n_xchk - 1].cnt[k] = go_cstrdup(cnt[k]);
+}
+
 /* Appended to the to_tree body of top-level struct node cid: a value whose
  * open type is present and whose id is not (the group of the id absent, the
  * id OPTIONAL and absent) is refused. */
@@ -389,6 +405,27 @@ go_conv_cross_check(char *s, const char *cid, const char *label) {
     for(int i = 0; i < g_conv_n_xchk; i++) {
         conv_xcheck *x = &g_conv_xchk[i];
         if(!go_conv_cid_eq(x->top, cid)) continue;
+        if(x->vcond && x->nloops > 0) {
+            /* one check per element of the lists around the open type */
+            char *c = go_cfmt("    {\n");
+            char *t;
+            for(int k = 0; k < x->nloops; k++) {
+                t = go_cfmt("        for (size_t asn1cgo_i%d = 0; asn1cgo_i%d < %s; "
+                            "asn1cgo_i%d++)\n", k, k, x->cnt[k], k);
+                c = go_ca(c, t);
+                free(t);
+            }
+            t = go_cfmt("            if ((%s) && !(%s))\n"
+                        "                return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", "
+                        "\"the open type is present and its id is not\");\n"
+                        "    }\n",
+                        x->vcond, x->icond, label, x->vmem);
+            c = go_ca(c, t);
+            free(t);
+            s = go_ca(s, c);
+            free(c);
+            continue;
+        }
         if(x->vcond) {
             char *c = go_cfmt("    if ((%s) && !(%s))\n"
                               "        return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", "

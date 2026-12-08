@@ -106,11 +106,7 @@ BEGIN
 		s SET { a BOOLEAN, v ERROR.&Type({Errors}{@id}) }
 	}
 
-	-- the identifier is an alternative of the CHOICE that holds the SEQUENCE:
-	-- never present with it (X.682 10.9; the value is refused, 10.18)
-	Ct ::= CHOICE {
-		id ERROR.&id({Errors}),
-		s SEQUENCE { v ERROR.&Type({Errors}{@..id}) }
-	}
+	-- an identifier that is an alternative of a CHOICE while the open type is in
+	-- another alternative is refused (X.682 10.14): check-at-choice.sh
 
 END

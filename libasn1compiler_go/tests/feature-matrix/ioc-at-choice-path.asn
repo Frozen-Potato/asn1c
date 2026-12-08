@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- a path through the alternative that holds the open type (10.14 allows it): the C decoders cannot select by it, the Go backend refuses it
+At-Choice-Path ::= CHOICE { a SEQUENCE { id C.&id ({S}), s SEQUENCE { v C.&Value ({S}{@a.id}) } }, b NULL }
+END
