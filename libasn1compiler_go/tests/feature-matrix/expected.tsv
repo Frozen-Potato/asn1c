@@ -105,3 +105,10 @@ ioc-outer-list	OK
 ioc-at-up-mid	REFUSED	a component of an enclosing type that is not the outermost type
 ioc-at-list-optid	REFUSED	component of a SEQUENCE OF or SET OF whose id
 ioc-at-choice-id	REFUSED	a CHOICE (its alternatives)
+ioc-choice-id-before	OK
+ioc-choice-id-after	OK
+ioc-choice-id-deep	OK
+ioc-choice-id-outer	OK
+ioc-choice-id-alone	OK
+ioc-choice-id-inline	OK
+ioc-choice-id-open-alt	REFUSED	an open type as an alternative of a CHOICE

@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- the open type before the CHOICE that has the id
+T ::= SEQUENCE { v C.&Value ({S}{@n.code}), n CHOICE { o BOOLEAN, code C.&id ({S}) } }
+END

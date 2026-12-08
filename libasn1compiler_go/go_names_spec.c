@@ -24,12 +24,6 @@ go_is_field_shaped_spec(asn1p_expr_t *seq_terminal) {
     return NULL;
 }
 
-/* Forward decl (struct-body field-type resolution): classfield_declared_type
- * resolves a lowercase &field envelope member to its declared type; go_emit_spec
- * uses it above its definition. */
-static asn1p_expr_t *
-classfield_declared_type(struct walk_ctx *ctx, asn1p_expr_t *mem);
-
 /* The governing Go type NAME of an IOC class column's declared type (GoName of
  * the column's own type field, e.g. &id -> ProtocolIE-ID -> ProtocolIEID):
  * the name the ctor layer resolves consts BY (value-consts typed it, enum
@@ -57,7 +51,7 @@ go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
     {
         char *env_cid = NULL;
         if(go_construct_is_classfield_ref(mem)) {
-            asn1p_expr_t *decl = classfield_declared_type(ctx, mem);
+            asn1p_expr_t *decl = go_classfield_declared_type(ctx, mem);
             if(decl && !decl->Identifier) {
                 /* an inline class-field type (`&id INTEGER (0..255)`):
                  * no named type behind it; the C member is the bare
@@ -95,7 +89,7 @@ go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
     {
         char *ft = NULL;
         if(go_construct_is_classfield_ref(mem)) {
-            asn1p_expr_t *decl = classfield_declared_type(ctx, mem);
+            asn1p_expr_t *decl = go_classfield_declared_type(ctx, mem);
             if(decl && !decl->Identifier) {
                 int lk = go_classify_leaf(ctx, decl, parent_path);
                 const char *under = go_types_leaf_underlying(lk);
@@ -1344,7 +1338,7 @@ go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path) {
     return "";
 }
 
-/* classfield_declared_type: the declared TYPE of a lowercase class-field
+/* go_classfield_declared_type: the declared TYPE of a lowercase class-field
  * reference member (&id, &procedureCode, &criticality — the envelope members
  * of a field-shaped specialization). Resolution is asn1f_class_access_ex —
  * the same resolver the C backend uses for an &field reference
@@ -1353,8 +1347,8 @@ go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path) {
  * ProcedureCode, Criticality — the FIXED type field's child). Returns NULL
  * when the reference does not resolve (the caller leaves the field type
  * unset; go build names it loudly). */
-static asn1p_expr_t *
-classfield_declared_type(struct walk_ctx *ctx, asn1p_expr_t *mem) {
+asn1p_expr_t *
+go_classfield_declared_type(struct walk_ctx *ctx, asn1p_expr_t *mem) {
     if(!mem->reference) return NULL;
     asn1p_expr_t *r = asn1f_class_access_ex(ctx->asn, NULL, ctx->ns, mem, NULL,
                                             mem->reference);

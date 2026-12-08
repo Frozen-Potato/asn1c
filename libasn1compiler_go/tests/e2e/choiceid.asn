@@ -1,0 +1,148 @@
+ChoiceId DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- The id of an open type is an alternative of a CHOICE that a dotted path
+-- names (X.682 10.7-10.10): "@n.code" with n a CHOICE, in the holder itself,
+-- two levels down, in the outermost type with the open type in a nested
+-- SEQUENCE, in a SET, in a referenced CHOICE. When the CHOICE has another
+-- alternative selected, the id is absent (10.18). Generated in the same run
+-- as the other e2e specs (tests/run-e2e.sh); see choiceid_test.go. The ids
+-- are ranges that the object sets cover: the C encoder does not check the
+-- table constraint of an id that is an alternative of a CHOICE, so the
+-- random-value tests could draw an id that the set does not have.
+
+    CICLS ::= CLASS {
+        &code INTEGER (1..3) UNIQUE,
+        &Type
+    } WITH SYNTAX { CODE &code TYPE &Type }
+    CiObjs CICLS ::= {
+        { CODE 1 TYPE BOOLEAN } |
+        { CODE 2 TYPE INTEGER (0..255) } |
+        { CODE 3 TYPE UTF8String (SIZE(0..8)) }
+    }
+    CIINL ::= CLASS {
+        &code INTEGER (1..2) UNIQUE,
+        &Type
+    } WITH SYNTAX { CODE &code TYPE &Type }
+    CiInlineObjs CIINL ::= {
+        { CODE 1 TYPE BOOLEAN } |
+        { CODE 2 TYPE INTEGER (0..255) }
+    }
+
+    CiSel ::= CHOICE {
+        code CICLS.&code ({CiObjs}),
+        o BOOLEAN
+    }
+
+    -- the id in an alternative, before the open type and after it
+    CiBefore ::= SEQUENCE {
+        n CHOICE {
+            code CICLS.&code ({CiObjs}),
+            o BOOLEAN
+        },
+        v CICLS.&Type ({CiObjs}{@n.code})
+    }
+    CiAfter ::= SEQUENCE {
+        v CICLS.&Type ({CiObjs}{@n.code}),
+        n CHOICE {
+            o BOOLEAN,
+            code CICLS.&code ({CiObjs})
+        }
+    }
+    -- an open type that is optional: it may be absent with the other alternative
+    CiOpt ::= SEQUENCE {
+        n CHOICE {
+            code CICLS.&code ({CiObjs}),
+            o BOOLEAN
+        },
+        v CICLS.&Type ({CiObjs}{@n.code}) OPTIONAL
+    }
+    -- a CHOICE inside a SEQUENCE
+    CiDeep ::= SEQUENCE {
+        a SEQUENCE {
+            pad BOOLEAN,
+            b CHOICE {
+                code CICLS.&code ({CiObjs}),
+                o BOOLEAN
+            }
+        },
+        v CICLS.&Type ({CiObjs}{@a.b.code})
+    }
+    -- the CHOICE is a referenced type
+    CiRef ::= SEQUENCE {
+        n CiSel,
+        v CICLS.&Type ({CiObjs}{@n.code})
+    }
+    -- in a SET
+    CiSet ::= SET {
+        v CICLS.&Type ({CiObjs}{@n.code}),
+        n CHOICE {
+            code CICLS.&code ({CiObjs}),
+            o BOOLEAN
+        },
+        z BOOLEAN
+    }
+    -- in the outermost type, the open type in a nested SEQUENCE, the id
+    -- before it and after it
+    CiOuterBefore ::= SEQUENCE {
+        n CHOICE {
+            code CICLS.&code ({CiObjs}),
+            o BOOLEAN
+        },
+        inner SEQUENCE { val CICLS.&Type ({CiObjs}{@n.code}) }
+    }
+    CiOuterAfter ::= SEQUENCE {
+        inner SEQUENCE { val CICLS.&Type ({CiObjs}{@n.code}) },
+        n CHOICE {
+            code CICLS.&code ({CiObjs}),
+            o BOOLEAN
+        }
+    }
+    -- the alternative has an inline type of the class field
+    CiInline ::= SEQUENCE {
+        n CHOICE {
+            code CIINL.&code ({CiInlineObjs}),
+            o BOOLEAN
+        },
+        v CIINL.&Type ({CiInlineObjs}{@n.code})
+    }
+    -- the CHOICE alone, and a CHOICE of the class field only
+    CiAlone ::= CHOICE {
+        code CICLS.&code ({CiObjs}),
+        o BOOLEAN
+    }
+
+    -- an alternative of any other declared type of a class field
+    CiPrio ::= ENUMERATED { reject, ignore, notify }
+    CiSq ::= SEQUENCE { a INTEGER (0..255), b BOOLEAN }
+    CIKIND ::= CLASS {
+        &id INTEGER (1..1) UNIQUE,
+        &prio CiPrio,
+        &ie ENUMERATED { x, y },
+        &str OCTET STRING (SIZE(1..4)),
+        &sq CiSq,
+        &bits BIT STRING (SIZE(4)),
+        &Type
+    } WITH SYNTAX { ID &id PRIO &prio IE &ie STR &str SQ &sq BITS &bits TYPE &Type }
+    CiKObjs CIKIND ::= {
+        { ID 1 PRIO ignore IE y STR '0A'H SQ { a 5, b TRUE } BITS '1010'B TYPE BOOLEAN }
+    }
+    CiKinds ::= CHOICE {
+        id CIKIND.&id ({CiKObjs}),
+        prio CIKIND.&prio ({CiKObjs}),
+        ie CIKIND.&ie ({CiKObjs}),
+        str CIKIND.&str ({CiKObjs}),
+        sq CIKIND.&sq ({CiKObjs}),
+        bits CIKIND.&bits ({CiKObjs}),
+        plain CIKIND.&id
+    }
+    CiKindsIn ::= SEQUENCE {
+        k CHOICE {
+            sq CIKIND.&sq ({CiKObjs}),
+            prio CIKIND.&prio ({CiKObjs}),
+            other NULL
+        },
+        l SEQUENCE OF CHOICE { id CIKIND.&id ({CiKObjs}), x BOOLEAN }
+    }
+
+END

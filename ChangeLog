@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: a CHOICE alternative that is a fixed-type class field
+      (n CHOICE { code C.&id ({S}), o BOOLEAN }) stopped the Go backend
+      ("flat: unresolved ref Member"); it can now also be the id of an open
+      type by a dotted path ({@n.code}, X.682 10.8-10.10). An id absent
+      because the other alternative is chosen is refused by Encode with
+      ErrIOCMismatch (10.18). An open type as a CHOICE alternative is now a
+      clean refusal (KNOWN-ISSUES rows 166, 169). Test: Go e2e choiceid,
+      feature-matrix ioc-choice-id-*.
     * Fixed: the Go backend refused (exit 70) a component relation
       constraint whose id is a component of the outermost SEQUENCE or SET
       ({@id}, {@..id}, {@...id}, dotted paths; X.682 10.10), also when the id

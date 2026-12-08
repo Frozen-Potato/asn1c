@@ -616,6 +616,20 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
         asn1p_expr_t *v;
         int elements = 0, comp_mode = 0, first_extension = -1;
         int max_ext_index = -1;
+        /* An open type as an alternative of a CHOICE has no Go
+         * representation (a refusal, instead of a failure of the layout). */
+        TQ_FOR(v, &(parent->members), next)
+            if(go_construct_is_open_type(v)) {
+                fprintf(stderr,
+                        "asn1cgo: open type alternative %s of %s: an open "
+                        "type as an alternative of a CHOICE is not supported "
+                        "by the Go backend (module %s)\n",
+                        v->Identifier ? v->Identifier : "?",
+                        parent->Identifier ? parent->Identifier
+                        : (ctx->toptype ? ctx->toptype : "?"),
+                        ctx->module ? ctx->module : "?");
+                return -1;
+            }
         TQ_FOR(v, &(parent->members), next) {
             if(v->expr_type == A1TC_EXTENSIBLE) {
                 if((++comp_mode) == 1)

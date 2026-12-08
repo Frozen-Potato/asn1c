@@ -9,6 +9,30 @@
 
 static char *go_list_suffix(asn1p_expr_t *list, asn1p_expr_t *e);
 
+/* The terminal type of a CHOICE alternative. A reference chases to its
+ * terminal assignment. An alternative that refers to a fixed-type class
+ * field (`code C.&id ({S})`) has the declared type of the field as its type;
+ * *cf_inline is set when that type is an inline one (`&id INTEGER (0..255)`),
+ * which has no named type behind it. */
+static asn1p_expr_t *
+alt_terminal(struct walk_ctx *ctx, asn1p_expr_t *alt, int *cf_inline) {
+    asn1p_expr_t *t = alt;
+    if(cf_inline) *cf_inline = 0;
+    if(go_construct_is_classfield_fixedtype(alt)) {
+        asn1p_expr_t *d = go_classfield_declared_type(ctx, alt);
+        if(d) {
+            if(cf_inline && !d->Identifier) *cf_inline = 1;
+            return d;
+        }
+        return alt;
+    }
+    if(alt->expr_type == A1TC_REFERENCE || alt->meta_type == AMT_TYPEREF) {
+        asn1p_expr_t *r = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, alt);
+        if(r) t = r;
+    }
+    return t;
+}
+
 /* ========================================================================= *
  * Walkers — mirror go_walk.c's walk_expr / walk_child / walk_members, but
  * resolve Go names instead of classifying for the support gate. The structural
@@ -139,11 +163,7 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
          * membership the plain-member chase applies; a CHOICE alt may be a plain
          * inline BIT STRING or a reference to one). */
         {
-            asn1p_expr_t *at = alt;
-            if(alt->expr_type == A1TC_REFERENCE || alt->meta_type == AMT_TYPEREF) {
-                asn1p_expr_t *t = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, alt);
-                if(t) at = t;
-            }
+            asn1p_expr_t *at = alt_terminal(ctx, alt, NULL);
             if(go_construct_classify(at) == GO_CONSTR_BIT_STRING)
                 go_mark_bitstring_module(ctx->bag, ctx->module);
         }
@@ -210,11 +230,8 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
          * BEFORE the field emit: a NULL terminal suppresses the row ENTIRELY
          * as a NULL alt, not just its type). */
         {
-            asn1p_expr_t *aterm = alt;
-            if(alt->expr_type == A1TC_REFERENCE || alt->meta_type == AMT_TYPEREF) {
-                asn1p_expr_t *t = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, alt);
-                if(t) aterm = t;
-            }
+            int alt_cf_inline = 0;
+            asn1p_expr_t *aterm = alt_terminal(ctx, alt, &alt_cf_inline);
             if(go_construct_classify(aterm) == GO_CONSTR_NULL) {
                 /* a NULL alt emits NO Go field, only its Pr const —
                  * the shape of a CHOICE with NULL alts (they carry
@@ -278,8 +295,8 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                      * carries EM_INDIRECT (constructed terminal) — cstars
                      * already 1; without the flag (leaf alts) EM_INDIRECT
                      * never set: inline slot. */
-                } else if(alt->expr_type == A1TC_REFERENCE
-                          || alt->meta_type == AMT_TYPEREF || aterm != alt) {
+                } else if(!alt_cf_inline && (alt->expr_type == A1TC_REFERENCE
+                          || alt->meta_type == AMT_TYPEREF || aterm != alt)) {
                     ccid = go_own(GO_MKID(aterm));
                 } else {
                     /* a plain inline leaf alt: the mapping-table Flat prim slot. */
@@ -331,8 +348,8 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                      * rule), same-module. */
                     ft = go_str_append(strdup(""), choice_go);
                     ft = go_str_append(ft, altgo);
-                } else if(alt->expr_type == A1TC_REFERENCE
-                          || alt->meta_type == AMT_TYPEREF || aterm != alt) {
+                } else if(!alt_cf_inline && (alt->expr_type == A1TC_REFERENCE
+                          || alt->meta_type == AMT_TYPEREF || aterm != alt)) {
                     /* A reference alt: the terminal assignment's own Go name
                      * (leaf or constructed alike). Stored UNQUALIFIED;
                      * the post-walk prepass (go_qualify_field_types) applies cross-module qualification
