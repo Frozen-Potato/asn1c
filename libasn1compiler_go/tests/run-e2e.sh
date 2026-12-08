@@ -3,7 +3,8 @@
 # tests/e2e/ioc.asn, build it with cgo (CGO_CFLAGS with -Werror=incompatible-pointer-types), check an APER
 # and a UPER round-trip, every reachable error code, and an allocation-fault sweep.
 # Runs three times: with -no-gen-OER, with OER enabled, and with -no-gen-OER
-# -gen-JER (which adds EncodeJER / DecodeJER<T> and their tests).
+# -gen-JER (which adds EncodeJER / DecodeJER<T> and their tests). The three run
+# in parallel (logs printed in order afterwards); E2E_SERIAL=1 runs them serially.
 # Exit codes: 0 pass, 77 skipped (automake SKIP), anything else failure.
 # On Windows it runs under MSYS2 bash with a native Go and the mingw-w64 gcc;
 # the go test -asan pass is Linux-only and is skipped there with a note.
@@ -38,7 +39,8 @@ amd64|arm64) ;;
 esac
 
 tmp=$(mktemp -d)
-cleanup() { rm -rf "${tmp:?}"; }
+e2e_pids=
+cleanup() { for p in $e2e_pids; do kill "$p" 2>/dev/null || :; done; rm -rf "${tmp:?}"; }
 trap cleanup EXIT
 # asn1c may be a libtool wrapper that finds .libs/ next to itself, so it must
 # run in place; a link is a copy on MSYS2. Always use a small exec script.
@@ -218,9 +220,57 @@ run_one() {
     )
 }
 
-run_one aper-no-oer -no-gen-OER
-run_one aper-oer
-run_one aper-jer -no-gen-OER -gen-JER
+# The three full configs share nothing but $tmp/bin and the read-only source
+# tree: each has its own $tmp/<label> (C, Go, converter, logs) and go test only
+# writes to the shared Go build cache, which is safe for concurrent use. They
+# run as background jobs, each into its own log, printed in a fixed order
+# afterwards. E2E_SERIAL=1 runs them one after another with live output.
+# A job is a subshell started without || so set -e still applies inside it.
+start_one() {
+    ( run_one "$@" ) >"$tmp/$1.log" 2>&1 &
+    e2e_pids="$e2e_pids $!"
+}
+run_configs() {
+    if [ "${E2E_SERIAL:-}" = 1 ]; then
+        run_one aper-no-oer -no-gen-OER
+        run_one aper-oer
+        run_one aper-jer -no-gen-OER -gen-JER
+        return 0
+    fi
+    echo "run-e2e: running aper-no-oer, aper-oer and aper-jer in parallel (E2E_SERIAL=1 for serial)"
+    start_one aper-no-oer -no-gen-OER
+    pid1=$!
+    start_one aper-oer
+    pid2=$!
+    start_one aper-jer -no-gen-OER -gen-JER
+    pid3=$!
+    rc1=0; rc2=0; rc3=0
+    wait $pid1 || rc1=$?
+    wait $pid2 || rc2=$?
+    wait $pid3 || rc3=$?
+    e2e_pids=
+    failed=
+    for cfg in "aper-no-oer $rc1" "aper-oer $rc2" "aper-jer $rc3"; do
+        set -- $cfg
+        if [ "$2" = 0 ]; then
+            if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::group::run-e2e: $1 (passed)"; fi
+            echo "===== run-e2e: $1: log ====="
+            cat "$tmp/$1.log"
+            echo "===== run-e2e: $1: passed ====="
+            if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::endgroup::"; fi
+        else
+            echo "===== run-e2e: $1: log ====="
+            cat "$tmp/$1.log"
+            echo "===== run-e2e: $1: FAILED (exit $2) ====="
+            failed="$failed $1"
+        fi
+    done
+    if [ -n "$failed" ]; then
+        echo "run-e2e: FAILED config(s):$failed" >&2
+        return 1
+    fi
+}
+run_configs
 # Two modules importing each other must be rejected before any Go is written.
 run_cycle() {
     work="$tmp/cycle"

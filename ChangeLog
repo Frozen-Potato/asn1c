@@ -1,4 +1,6 @@
 0.9.29-go.29:
+    * Tests: libasn1compiler_go/tests/run-e2e.sh runs its three full configs
+      in parallel (E2E_SERIAL=1 for serial).
     * Fixed: alternatives of one object set that are inline SEQUENCE, SET or
       CHOICE types with a constrained component of the same name no longer
       define the same tables twice (the C did not compile) (KNOWN-ISSUES
