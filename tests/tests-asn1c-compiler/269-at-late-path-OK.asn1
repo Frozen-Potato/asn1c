@@ -1,0 +1,121 @@
+-- OK: Everything is fine
+-- A component relation constraint whose identifier is named by a path of two
+-- or more components ("@n.x.id", X.682 10.8, 10.9) and is declared AFTER the
+-- component that holds the open type (X.682 10.10: the referenced component
+-- may be anywhere in the same set or sequence "though possibly at a different
+-- level of nesting"). The selector of the open type walks through the
+-- components of the path, which are generated after it: a component that is
+-- reached by a pointer (-findirect-choice, a recursive type) is a pointer in
+-- the selector too. See
+-- check-269.-fcompound-names.-findirect-choice.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .269
+
+ModuleAtLatePath
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 269 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	ERROR ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	Errors ERROR ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..255) }
+	}
+
+	-- two steps, the second a CHOICE alternative
+	LateCh ::= SEQUENCE {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) },
+		n CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN }
+	}
+
+	-- two steps through SEQUENCEs
+	LateSq ::= SEQUENCE {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) },
+		n SEQUENCE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN }
+	}
+
+	-- three steps: SEQUENCE, CHOICE, SEQUENCE
+	Late3 ::= SEQUENCE {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.m.x.id}) },
+		n SEQUENCE {
+			m CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o NULL }
+		}
+	}
+
+	-- the intermediate component of a type defined elsewhere
+	Xs ::= SEQUENCE { id ERROR.&id({Errors}) }
+	LateRf ::= SEQUENCE {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) },
+		n CHOICE { x Xs, o BOOLEAN }
+	}
+
+	-- an OPTIONAL intermediate: absent means the identifier is absent
+	LateOp ::= SEQUENCE {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) OPTIONAL },
+		n SEQUENCE { x SEQUENCE { id ERROR.&id({Errors}) } OPTIONAL, o BOOLEAN }
+	}
+
+	-- an OPTIONAL CHOICE
+	LateOc ::= SEQUENCE {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) OPTIONAL },
+		n CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN } OPTIONAL
+	}
+
+	-- the outermost type is a SET: the members come in any order
+	LateSt ::= SET {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) },
+		n CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN }
+	}
+
+	-- the intermediate is a SET
+	LateSs ::= SEQUENCE {
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) },
+		n SET { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN }
+	}
+
+	-- a level up
+	LateUp ::= SEQUENCE {
+		a SEQUENCE {
+			b SEQUENCE { v ERROR.&Type({Errors}{@..n.x.id}) },
+			n CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN }
+		}
+	}
+
+	-- the same level, no outer hop: the identifier is declared after
+	SameCh ::= SEQUENCE {
+		v ERROR.&Type({Errors}{@n.x.id}),
+		n CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN }
+	}
+
+	SameSt ::= SET {
+		v ERROR.&Type({Errors}{@n.x.id}),
+		n CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN }
+	}
+
+	Same3 ::= SEQUENCE {
+		v ERROR.&Type({Errors}{@n.m.x.id}),
+		n SEQUENCE {
+			m CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o NULL }
+		}
+	}
+
+	-- a SET with the identifier first
+	EarlySt ::= SET {
+		n CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN },
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) }
+	}
+
+	-- the identifier first (worked before)
+	Early ::= SEQUENCE {
+		n CHOICE { x SEQUENCE { id ERROR.&id({Errors}) }, o BOOLEAN },
+		inner SEQUENCE { v ERROR.&Type({Errors}{@n.x.id}) }
+	}
+
+END

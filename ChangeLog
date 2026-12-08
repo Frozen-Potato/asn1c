@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: an open type whose identifier is named by a path of two or more
+      components ({@n.x.id}) and is declared after it was not decoded when a
+      component on the path is a pointer (-findirect-choice, a recursive
+      type): the selector was generated before that type and read the pointer
+      as a structure (X.682 10.10). No change to any encoding (KNOWN-ISSUES
+      row 167). Test: check-269.
     * Fixed: a CHOICE alternative that is a fixed-type class field
       (n CHOICE { code C.&id ({S}), o BOOLEAN }) stopped the Go backend
       ("flat: unresolved ref Member"); it can now also be the id of an open

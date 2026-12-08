@@ -6316,6 +6316,22 @@ asn1c_selector_container(arg_t *arg, asn1p_expr_t *m) {
 }
 
 /*
+ * Whether a component is a pointer (EM_INDIRECT: -findirect-choice, or a
+ * recursive reference) is decided when the type that has it is generated
+ * (expr_break_recursion()). A selector is generated with the component that
+ * holds the open type, which may precede the type with the components that
+ * its path walks through (an identifier declared after the open type): decide
+ * it now, the result is the same as when that type is generated.
+ */
+static void
+selector_settle_member(arg_t *arg, asn1p_expr_t *m) {
+    arg_t sub = *arg;
+    if(!m->parent_expr) return;
+    sub.expr = m->parent_expr;
+    expr_break_recursion(&sub, m);
+}
+
+/*
  * Step, in a selector function, from the structure that has the component
  * path[0] (base, of type cont) into the components path[0] .. path[n-2], so
  * that the last component, which holds the identifier, is a member of the
@@ -6568,6 +6584,12 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         }
         sel_path[sel_path_len++] = next;
         constraining_memb = next;
+    }
+    {
+        size_t pi;
+        for(pi = 0; pi < sel_path_len; pi++)
+            selector_settle_member(arg, sel_path[pi]);
+        if(sel_group) selector_settle_member(arg, sel_group);
     }
 
     /*
