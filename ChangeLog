@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: C: an open type that is an alternative of a CHOICE, selected by
+      a component outside the CHOICE (c CHOICE { v C.&Value ({S}{@id}), o
+      BOOLEAN }, the id before or after it, in an enclosing SEQUENCE or
+      SET, {@id}, {@.id}, {@..id}; X.682 10.9, 10.14) is generated;
+      asn1c stopped with Can not find "id" in c. The CHOICE decoders (BER,
+      XER, UPER, APER, OER, JER) decode it with the type the id selects, as
+      for a SEQUENCE member (an extension addition alternative is an open
+      type of an open type, X.691 23.8, X.696 20.2); asn_check_constraints
+      refuses an id that selects another type and an open type present
+      without its id (X.682 10.18); -fopen-type-unknown keeps an unknown id
+      as _PR_unknown. An id that is another alternative of the same CHOICE
+      is refused with a message (X.682 10.14), also for a path {@c.id};
+      an open type alternative with no tag of its own is a tag clash
+      (X.681 14.2 b). Go still refuses it (KNOWN-ISSUES row 169). Test:
+      check-284, check-285.
     * Fixed (WIRE CHANGE): C: a type that is a class field with a constraint of
       its own (Top2 ::= CL.&id (1..5), also (1..5, ...), ({S}) (1..5),
       (1..5) (2..4), CL3.&id (SIZE(2..3))) dropped that constraint: the

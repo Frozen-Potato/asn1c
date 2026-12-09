@@ -1,0 +1,131 @@
+-- OK: Everything is fine
+-- An open type that is an alternative of a CHOICE, selected by a component
+-- outside the CHOICE (X.682 10.9, 10.14: the referenced component is not in
+-- another alternative of the same CHOICE; X.681 14.2 b): the AUTOMATIC TAGS
+-- of the module give the alternative an explicit tag of its own. The id
+-- comes before or after the CHOICE, in an enclosing SEQUENCE or SET, and
+-- the CHOICE may be an extension addition, in a [[ ]] group, nested in
+-- another CHOICE, or the element of a SEQUENCE OF. See
+-- check-284.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c. An id in another
+-- alternative of the same CHOICE is refused (X.682 10.14): check-at-choice.sh
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .284
+
+ModuleOpenTypeChoiceAlt
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 284 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	ERROR ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	Errors ERROR ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..255) }
+	}
+
+	-- the open type first, the id before the CHOICE
+	AltFirst ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		c CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN }
+	}
+
+	-- the open type last
+	AltLast ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		c CHOICE { o BOOLEAN, v ERROR.&Type({Errors}{@id}) }
+	}
+
+	-- the id follows the CHOICE (decoded twice by the SEQUENCE)
+	AltAfter ::= SEQUENCE {
+		c CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN },
+		id ERROR.&id({Errors})
+	}
+
+	-- a SET: the members come in any order
+	AltSet ::= SET {
+		c CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN },
+		id ERROR.&id({Errors})
+	}
+
+	-- a SEQUENCE between: "@..id" is the SEQUENCE that holds it
+	AltUp ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		s SEQUENCE { c CHOICE { v ERROR.&Type({Errors}{@..id}), o BOOLEAN } }
+	}
+
+	-- "@.id": the innermost SEQUENCE holds the id
+	AltDot ::= SEQUENCE {
+		s SEQUENCE {
+			id ERROR.&id({Errors}),
+			c CHOICE { v ERROR.&Type({Errors}{@.id}), o BOOLEAN }
+		}
+	}
+
+	-- OPTIONAL id and CHOICE
+	AltOpt ::= SEQUENCE {
+		id ERROR.&id({Errors}) OPTIONAL,
+		c CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN } OPTIONAL
+	}
+
+	-- the CHOICE is an extension addition, after the id
+	AltExt ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		...,
+		c CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN }
+	}
+
+	-- the CHOICE is an extension addition, before the id (also an addition)
+	AltExtLate ::= SEQUENCE {
+		b BOOLEAN,
+		...,
+		c CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN },
+		id ERROR.&id({Errors})
+	}
+
+	-- a [[ ]] group
+	AltGrp ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		...,
+		[[ c CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN } ]]
+	}
+
+	-- the open type alternative is an extension addition of the CHOICE
+	AltCExt ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		c CHOICE { o BOOLEAN, ..., v ERROR.&Type({Errors}{@id}) }
+	}
+
+	-- an extensible CHOICE, the open type alternative in the root
+	AltCRoot ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		c CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN, ..., p NULL }
+	}
+
+	-- a CHOICE in a CHOICE
+	AltNest ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		c CHOICE {
+			n CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN },
+			p NULL
+		}
+	}
+
+	-- the element of a SEQUENCE OF
+	AltList ::= SEQUENCE {
+		id ERROR.&id({Errors}),
+		l SEQUENCE OF CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN }
+	}
+
+	-- a CHOICE with an open type alternative, one level down in a SET OF
+	AltSetOf ::= SEQUENCE {
+		l SET OF CHOICE { v ERROR.&Type({Errors}{@id}), o BOOLEAN },
+		id ERROR.&id({Errors})
+	}
+
+END

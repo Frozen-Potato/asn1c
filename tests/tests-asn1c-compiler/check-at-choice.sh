@@ -55,5 +55,14 @@ run same-alt-up 0 "CHOICE { a SEQUENCE { $id, s SEQUENCE { v C.&Type({S}{@..id})
 run below-alt 0 "SEQUENCE { $id, c CHOICE { x BOOLEAN, y $inn } }"
 run below-alt-up 0 "SEQUENCE { c CHOICE { a SEQUENCE { $id, s SEQUENCE { v C.&Type({S}{@..id}) } }, b NULL } }"
 
+# the open type is an alternative of the CHOICE itself: the id may not be
+# another alternative of it (10.14), but may be outside it (10.9)
+run alt-open-same-choice 70 "SEQUENCE { c CHOICE { $id, v C.&Type({S}{@c.id}) } }"
+run alt-open-same-choice-nested 70 "SEQUENCE { c CHOICE { $id, n CHOICE { v C.&Type({S}{@c.id}) } } }"
+run alt-open-outside 0 "SEQUENCE { $id, c CHOICE { v C.&Type({S}{@id}), o BOOLEAN } }"
+run alt-open-outside-after 0 "SEQUENCE { c CHOICE { v C.&Type({S}{@id}), o BOOLEAN }, $id }"
+run alt-open-outside-up 0 "SEQUENCE { $id, s SEQUENCE { c CHOICE { v C.&Type({S}{@..id}), o NULL } } }"
+run alt-open-in-list 0 "SEQUENCE { $id, l SEQUENCE OF CHOICE { v C.&Type({S}{@id}), o NULL } }"
+
 [ $fail = 0 ] || exit 1
 echo PASS

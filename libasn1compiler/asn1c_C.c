@@ -1568,14 +1568,51 @@ choice_has_unknown_alt(arg_t *arg, asn1p_expr_t *expr) {
 	       && compute_extensions_start(expr) != -1;
 }
 
+static int open_member_test(const asn1p_expr_t *m);
+static int asn1c_lang_C_OpenType(arg_t *arg,
+                                 asn1c_ioc_table_and_objset_t *opt_ioc,
+                                 const char *column_name);
+
+/*
+ * The CHOICE has an alternative that is an open type selected by a component
+ * relation ("v C.&Value({S}{@id})"): its identifier is a component of an
+ * enclosing SEQUENCE or SET, outside the CHOICE (X.682 10.9, 10.14), and
+ * the CHOICE gets the object set table, the type selector and the open type
+ * structure, as a SEQUENCE with such a member does.
+ */
+static int
+choice_has_open_alt(const asn1p_expr_t *expr) {
+	const asn1p_expr_t *m;
+	if(expr->expr_type != ASN_CONSTR_CHOICE) return 0;
+	TQ_FOR(m, &(expr->members), next) {
+		const asn1p_constraint_t *crc;
+		if(m->expr_type == A1TC_EXTENSIBLE || !open_member_test(m)) continue;
+		crc = asn1p_get_component_relation_constraint(m->combined_constraints);
+		if(crc && crc->el_count > 1) return 1;
+	}
+	return 0;
+}
+
 int
 asn1c_lang_C_type_CHOICE(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *v;
 	int saved_target = arg->target->target;
 	anon_typedef_t anon;
+	asn1c_ioc_table_and_objset_t ioc_tao = { 0, 0, 0 };
 
 	DEPENDENCIES;
+
+	if(choice_has_open_alt(expr)) {
+		ioc_tao = asn1c_get_ioc_table(arg);
+		if(ioc_tao.ioct) {
+			if(emit_ioc_table(arg, expr, ioc_tao)) return -1;
+			/* emit_ioc_table() leaves the output at OT_IOC_TABLES */
+			REDIR(saved_target);
+		} else if(ioc_tao.fatal_error) {
+			return -1;
+		}
+	}
 
 	if(choice_has_unknown_alt(arg, expr)) {
 		TQ_FOR(v, &(expr->members), next) {
@@ -1641,7 +1678,18 @@ asn1c_lang_C_type_CHOICE(arg_t *arg) {
 		}
 		OUT("{\n");
 		TQ_FOR(v, &(expr->members), next) {
-			EMBED(v);
+			if(ioc_tao.ioct && is_open_type(arg, v, &ioc_tao)) {
+				arg_t tmp_arg = *arg;
+				tmp_arg.embed++;
+				INDENT(+1);
+				tmp_arg.expr = v;
+				if(asn1c_lang_C_OpenType(&tmp_arg, &ioc_tao,
+				                         v->reference->components[1].name))
+					return -1;
+				INDENT(-1);
+			} else {
+				EMBED_WITH_IOCT(v, ioc_tao);
+			}
 		}
 		if(expr->_mark & TM_OTUNKNOWN)
 			INDENTED(OUT("OPEN_TYPE_raw_t\t unknown;\n"));
@@ -1906,6 +1954,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	int saved_target = arg->target->target;
 	int ot_unknown;
 	int ch_unknown;
+	asn1c_ioc_table_and_objset_t ioc_tao = { 0, 0, 0 };
 
 	/*
 	 * Fetch every inner tag from the tag to elements map.
@@ -1913,6 +1962,15 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	if(_fill_tag2el_map(arg, &tag2el, &tag2el_count, -1, FTE_ALLTAGS)) {
 		if(tag2el) free(tag2el);
 		return -1;
+	}
+
+	/* An open type alternative: the table of its object set */
+	if(choice_has_open_alt(expr)) {
+		ioc_tao = asn1c_get_ioc_table(arg);
+		if(ioc_tao.fatal_error) {
+			if(tag2el) free(tag2el);
+			return -1;
+		}
 	}
 
 	GEN_INCLUDE_STD("constr_CHOICE");
@@ -1949,7 +2007,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 			asn1c_ioc_table_and_objset_t mtao;
 			if(v->expr_type == A1TC_EXTENSIBLE)
 				continue;
-			mtao = member_own_table(arg, v);
+			mtao = ioc_tao.ioct ? ioc_tao : member_own_table(arg, v);
 			if(emit_member_table(arg, v, mtao.ioct ? &mtao : NULL))
 				return -1;
 			elements++;

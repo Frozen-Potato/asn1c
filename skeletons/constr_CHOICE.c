@@ -5,6 +5,7 @@
 #include <asn_internal.h>
 #include <constr_CHOICE.h>
 #include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
+#include <OPEN_TYPE.h>
 #include <per_opentype.h>
 
 /*
@@ -324,6 +325,12 @@ CHOICE_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		 */
 		if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
 			RETURN(RC_FAIL);
+		if(elm->flags & ATF_OPEN_TYPE)
+			/* an open type: its type is selected by a component outside
+			 * this CHOICE (X.682 10.9, 10.14), through _asn_outer */
+			rval = OPEN_TYPE_ber_get(opt_codec_ctx, td, st, elm, ptr,
+					LEFT);
+		else
 		rval = elm->type->op->ber_decoder(opt_codec_ctx, elm->type,
 				memb_ptr2, ptr, LEFT, elm->tag_mode);
 		switch(rval.code) {
@@ -611,6 +618,14 @@ CHOICE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 				memb_ptr = ccopy;
 			}
 			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+			if(!ret && (elm->flags & ATF_OPEN_TYPE)) {
+				/* An open type: it must be the type the component that
+				 * selects it holds (X.682 10.9, 10.18), found through the
+				 * structure that holds this CHOICE (sptr, or the copy of it
+				 * that has it) */
+				ret = SEQUENCE_check_relation(td, sptr, elm, memb_ptr,
+						ctfailcb, app_key);
+			}
 			if(ccopy) FREEMEM(ccopy);
 			return ret;
 		}
@@ -726,6 +741,10 @@ CHOICE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			/* Start/Continue decoding the inner member */
 			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
 				RETURN(RC_FAIL);
+			if(elm->flags & ATF_OPEN_TYPE)
+				tmprval = OPEN_TYPE_xer_get(opt_codec_ctx, td, st, elm,
+						buf_ptr, size);
+			else
 			tmprval = elm->type->op->xer_decoder(opt_codec_ctx,
 					elm->type, memb_ptr2, elm->name,
 					buf_ptr, size);
@@ -953,6 +972,72 @@ cb_failed:
 	ASN__ENCODE_FAILED;
 }
 
+#ifndef ASN_DISABLE_PER_SUPPORT
+
+/*
+ * An open type alternative that is an extension addition is encoded as the
+ * value of an open type field (X.691 23.8) whose value is itself an open type
+ * field (X.691 11.2): two length determinants. The decoders take the outer
+ * one with uper_open_type_get() or aper_open_type_get() and a descriptor of
+ * this kind, whose decoder reads the inner one and chooses the type with the
+ * identifier.
+ */
+typedef struct {
+	const asn_TYPE_descriptor_t *td;	/* The CHOICE */
+	void *st;				/* Its structure */
+	asn_TYPE_member_t *elm;			/* The open type alternative */
+} CHOICE__ext_open_t;
+
+static asn_dec_rval_t
+CHOICE__ext_open_uper(const asn_codec_ctx_t *opt_codec_ctx,
+                      const asn_TYPE_descriptor_t *std,
+                      const asn_per_constraints_t *constraints, void **sptr,
+                      asn_per_data_t *pd) {
+	CHOICE__ext_open_t *c = (CHOICE__ext_open_t *)*sptr;
+	(void)std;
+	(void)constraints;
+	return OPEN_TYPE_uper_get(opt_codec_ctx, c->td, c->st, c->elm, pd);
+}
+
+static asn_dec_rval_t
+CHOICE__ext_open_aper(const asn_codec_ctx_t *opt_codec_ctx,
+                      const asn_TYPE_descriptor_t *std,
+                      const asn_per_constraints_t *constraints, void **sptr,
+                      asn_per_data_t *pd) {
+	CHOICE__ext_open_t *c = (CHOICE__ext_open_t *)*sptr;
+	(void)std;
+	(void)constraints;
+	return OPEN_TYPE_aper_get(opt_codec_ctx, c->td, c->st, c->elm, pd);
+}
+
+/* Decode the extension addition elm, an open type, from pd (at its outer
+ * length determinant). */
+static asn_dec_rval_t
+CHOICE__ext_open_get_per(const asn_codec_ctx_t *opt_codec_ctx,
+                         const asn_TYPE_descriptor_t *td, void *st,
+                         asn_TYPE_member_t *elm, asn_per_data_t *pd,
+                         int aper) {
+	asn_TYPE_descriptor_t std;
+	asn_TYPE_operation_t sop;
+	CHOICE__ext_open_t c;
+	void *cp = &c;
+
+	memset(&std, 0, sizeof(std));
+	memset(&sop, 0, sizeof(sop));
+	std.name = td->name;
+	std.xml_tag = td->xml_tag;
+	std.op = &sop;
+	sop.uper_decoder = CHOICE__ext_open_uper;
+	sop.aper_decoder = CHOICE__ext_open_aper;
+	c.td = td;
+	c.st = st;
+	c.elm = elm;
+	return aper ? aper_open_type_get(opt_codec_ctx, &std, 0, &cp, pd)
+	            : uper_open_type_get(opt_codec_ctx, &std, 0, &cp, pd);
+}
+
+#endif	/* ASN_DISABLE_PER_SUPPORT */
+
 asn_dec_rval_t
 CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                    const asn_TYPE_descriptor_t *td,
@@ -1052,6 +1137,17 @@ CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
 		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+#ifndef ASN_DISABLE_PER_SUPPORT
+	if(elm->flags & ATF_OPEN_TYPE) {
+		/* An open type: its type is selected by a component outside this
+		 * CHOICE (X.682 10.9, 10.14); an extension addition is an open
+		 * type field of an open type field */
+		if(ct && ct->range_bits >= 0)
+			rv = OPEN_TYPE_uper_get(opt_codec_ctx, td, st, elm, pd);
+		else
+			rv = CHOICE__ext_open_get_per(opt_codec_ctx, td, st, elm, pd, 0);
+	} else
+#endif
 	if(ct && ct->range_bits >= 0) {
 		rv = elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
 			elm->encoding_constraints.per_constraints, memb_ptr2, pd);
@@ -1273,6 +1369,15 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
 		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+#ifndef ASN_DISABLE_PER_SUPPORT
+	if(elm->flags & ATF_OPEN_TYPE) {
+		/* see CHOICE_decode_uper() */
+		if(ct && ct->range_bits >= 0)
+			rv = OPEN_TYPE_aper_get(opt_codec_ctx, td, st, elm, pd);
+		else
+			rv = CHOICE__ext_open_get_per(opt_codec_ctx, td, st, elm, pd, 1);
+	} else
+#endif
 	if(ct && ct->range_bits >= 0) {
 		rv = elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
 		                                 elm->encoding_constraints.per_constraints, memb_ptr2, pd);
@@ -1680,6 +1785,13 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     /* Never <T>_PR_unknown: there is no type to fill */
     present = asn_random_between(1, _known_count(td));
     elm = &td->elements[present - 1];
+
+    if(!elm->type->op->random_fill) {
+        /* An open type: its type is selected by a component outside this
+         * CHOICE, there is nothing to fill it with */
+        if(st != *sptr) FREEMEM(st);
+        return result_skipped;
+    }
 
 	if(elm->flags & ATF_POINTER) {
 		/* Member is a pointer to another structure */

@@ -6,6 +6,7 @@
 #include <asn_internal.h>
 #include <constr_CHOICE.h>
 #include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
+#include <OPEN_TYPE.h>
 
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 
@@ -62,6 +63,17 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
         /* An alternative with a member typed by a component outside it
          * (X.682 10.10): encode a copy that has this CHOICE */
         void *ccopy = NULL;
+        if(elm->flags & ATF_OPEN_TYPE) {
+            /* An open type: the value of the type its identifier selects,
+             * which is a component outside this CHOICE (X.682 10.9, 10.14) */
+            tmper = OPEN_TYPE_jer_put(td, sptr, elm, ilevel + 1, flags, cb,
+                                      app_key);
+            if(tmper.encoded == -1) return tmper;
+            er.encoded += tmper.encoded;
+            if(!jmin) ASN__TEXT_INDENT(1, ilevel);
+            ASN__CALLBACK("}", 1);
+            ASN__ENCODED_OK(er);
+        }
         if(elm->flags & ATF_OUTER_REF) {
             ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
             if(!ccopy) ASN__ENCODE_FAILED;
@@ -152,7 +164,8 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     elm = &td->elements[edx];
-    if(!elm->type->op->jer_decoder) ASN__DECODE_FAILED;
+    if(!elm->type->op->jer_decoder && !(elm->flags & ATF_OPEN_TYPE))
+        ASN__DECODE_FAILED;
 
     /* Set the presence first, to be able to free it properly at any time. */
     if(CHOICE_variant_set_presence(td, st, (unsigned)(edx + 1)))
@@ -165,6 +178,13 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         memb_ptr2 = &memb_ptr;
     }
     if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) ASN__DECODE_FAILED;
+    if(elm->flags & ATF_OPEN_TYPE)
+        /* An open type: its type is selected by a component outside this
+         * CHOICE (X.682 10.9, 10.14), which JSON may put after it: the
+         * SEQUENCE decodes this CHOICE when its identifiers are in */
+        tmprval = OPEN_TYPE_jer_get(opt_codec_ctx, td, st, elm, val,
+                                    val_size);
+    else
     tmprval = elm->type->op->jer_decoder(
         opt_codec_ctx, elm->type, elm->encoding_constraints.jer_constraints,
         memb_ptr2, val, val_size);

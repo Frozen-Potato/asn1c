@@ -8,6 +8,7 @@
 #include <asn_internal.h>
 #include <constr_CHOICE.h>
 #include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
+#include <OPEN_TYPE.h>
 #include <errno.h>
 
 /*
@@ -123,6 +124,63 @@ oer_fetch_tag(const void *ptr, size_t size, ber_tlv_tag_t *tag_r) {
     }
 
     return 0; /* Want more */
+}
+
+/*
+ * An open type alternative that is an extension addition is encoded as the
+ * value of an open type field (X.696 20.2) whose value is itself an open type
+ * field (X.696 16.5.1): two length determinants. oer_open_type_get() takes the
+ * outer one with a descriptor of this kind, whose decoder reads the inner one
+ * and chooses the type with the identifier.
+ */
+typedef struct {
+    const asn_TYPE_descriptor_t *td;    /* The CHOICE */
+    void *st;                           /* Its structure */
+    asn_TYPE_member_t *elm;             /* The open type alternative */
+} CHOICE__ext_open_t;
+
+static asn_dec_rval_t
+CHOICE__ext_open_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                     const asn_TYPE_descriptor_t *std,
+                     const asn_oer_constraints_t *constraints, void **sptr,
+                     const void *ptr, size_t size) {
+    CHOICE__ext_open_t *c = (CHOICE__ext_open_t *)*sptr;
+    (void)std;
+    (void)constraints;
+    return OPEN_TYPE_oer_get(opt_codec_ctx, c->td, c->st, c->elm, ptr, size);
+}
+
+static void
+CHOICE__ext_open_free(const asn_TYPE_descriptor_t *std, void *sptr,
+                      enum asn_struct_free_method method) {
+    (void)std;
+    (void)sptr;
+    (void)method;
+}
+
+/* Decode the extension addition elm, an open type, from ptr (at its outer
+ * length determinant); as oer_open_type_get(). */
+static ssize_t
+CHOICE__ext_open_get_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                         const asn_TYPE_descriptor_t *td, void *st,
+                         asn_TYPE_member_t *elm, const void *ptr,
+                         size_t size) {
+    asn_TYPE_descriptor_t std;
+    asn_TYPE_operation_t sop;
+    CHOICE__ext_open_t c;
+    void *cp = &c;
+
+    memset(&std, 0, sizeof(std));
+    memset(&sop, 0, sizeof(sop));
+    std.name = td->name;
+    std.xml_tag = td->xml_tag;
+    std.op = &sop;
+    sop.oer_decoder = CHOICE__ext_open_oer;
+    sop.free_struct = CHOICE__ext_open_free;
+    c.td = td;
+    c.st = st;
+    c.elm = elm;
+    return oer_open_type_get(opt_codec_ctx, &std, 0, &cp, ptr, size);
 }
 
 asn_dec_rval_t
@@ -266,7 +324,22 @@ CHOICE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         (void)CHOICE_variant_set_presence(td, st, ctx->step + 1);
 
         if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) ASN__DECODE_FAILED;
-        if(specs->ext_start >= 0 && specs->ext_start <= ctx->step) {
+        if(elm->flags & ATF_OPEN_TYPE) {
+            /* An open type: its type is selected by a component outside this
+             * CHOICE (X.682 10.9, 10.14); an extension addition is an open
+             * type field of an open type field */
+            if(specs->ext_start >= 0 && specs->ext_start <= ctx->step) {
+                ssize_t got = CHOICE__ext_open_get_oer(opt_codec_ctx, td, st,
+                                                       elm, ptr, size);
+                if(got < 0) ASN__DECODE_FAILED;
+                if(got == 0) ASN__DECODE_STARVED;
+                rval.code = RC_OK;
+                rval.consumed = got;
+            } else {
+                rval = OPEN_TYPE_oer_get(opt_codec_ctx, td, st, elm, ptr,
+                                         size);
+            }
+        } else if(specs->ext_start >= 0 && specs->ext_start <= ctx->step) {
             void *shell = 0;    /* made here, for _asn_outer */
             ssize_t got;
             if((elm->flags & ATF_OUTER_REF) && (elm->flags & ATF_POINTER))

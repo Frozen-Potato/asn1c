@@ -689,7 +689,6 @@ asn1c_at_resolve(const asn1p_expr_t *om, const char *at, asn1c_at_res_t *r,
 
     memset(r, 0, sizeof(*r));
     if(!om || !at || at[0] != '@' || !om->parent_expr) return 0;
-    if(om->parent_expr->expr_type == ASN_CONSTR_CHOICE) return 0;
     rel = (at[1] == '.');
     name = at + 1;
     if(rel) {
@@ -769,20 +768,41 @@ asn1c_at_resolve(const asn1p_expr_t *om, const char *at, asn1c_at_res_t *r,
                  target && target->Identifier ? target->Identifier : "?", at);
         return -1;
     }
-    for(ti = 0; ti < nanc && anc[ti] != target; ti++) ;
-    /* X.682 10.14: the referencing component is in the CHOICE target, so a
-     * referenced component that is another alternative of it is in a
-     * different alternative: forbidden. The path "@a.x" through the
-     * alternative that holds the open type stays in one alternative. */
-    if(target->expr_type == ASN_CONSTR_CHOICE && ti > 0
-       && !(anc[ti - 1]->Identifier && strlen(anc[ti - 1]->Identifier) == len
-            && strncmp(anc[ti - 1]->Identifier, name, len) == 0)) {
-        snprintf(msg, msg_size,
-                 "\"%s\" names the alternative \"%.*s\" of the CHOICE %s, "
-                 "which is a different alternative than the one that holds "
-                 "the open type (X.682 10.14)", at, (int)len, name,
-                 target->Identifier ? target->Identifier : "?");
-        return -1;
+    for(ti = 0; ti < nanc && anc[ti] != target; ti++) continue;
+    /* X.682 10.14: if the referencing component is in a CHOICE at any depth,
+     * a referenced component cannot be in a different alternative of that
+     * CHOICE. Walk the path "a.b.id" down the types that hold the open type:
+     * in a CHOICE it must name the alternative that holds it ("@a.id" stays
+     * in one alternative); in a SEQUENCE or SET it may name any component,
+     * and once it leaves the types that hold the open type there is no
+     * CHOICE to check. */
+    {
+        const char *pp = name;
+        size_t k = ti;
+        while(1) {
+            size_t l = strcspn(pp, ".");
+            const asn1p_expr_t *nx = k > 0 ? anc[k - 1] : NULL;
+            int holds;
+            while(nx && at_is_group(nx) && k > 1) {
+                /* a [[ ]] group is part of its SEQUENCE or SET */
+                nx = anc[k - 2];
+                k--;
+            }
+            holds = nx && nx->Identifier && strlen(nx->Identifier) == l
+                    && strncmp(nx->Identifier, pp, l) == 0;
+            if(anc[k]->expr_type == ASN_CONSTR_CHOICE && !holds) {
+                snprintf(msg, msg_size,
+                         "\"%s\" names the alternative \"%.*s\" of the CHOICE "
+                         "%s, which is a different alternative than the one "
+                         "that holds the open type (X.682 10.14)", at,
+                         (int)l, pp,
+                         anc[k]->Identifier ? anc[k]->Identifier : "?");
+                return -1;
+            }
+            if(!holds || pp[l] != '.') break;
+            pp += l + 1;
+            k--;
+        }
     }
     /* a component of the [[ ]] group that holds the open type: no hop */
     if(first < nanc && ti == first + 1 && at_is_group(anc[first])
