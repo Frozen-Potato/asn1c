@@ -150,7 +150,8 @@ construct_base_name(abuf *buf, asn1p_expr_t *expr, int compound_names,
 }
 
 static struct c_names
-c_name_impl(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords) {
+c_name_impl2(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords,
+             int register_names) {
     asn1p_expr_type_e expr_type = expr->expr_type;
     struct c_names names;
     int compound_names = 0;
@@ -262,6 +263,9 @@ c_name_impl(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords) {
     names.members_name = b_members_name.buffer;
     names.compound_name = compound_part_name.buffer;
 
+    if(!register_names)
+        return names;
+
     /* A _subset_ of names is checked against being globally unique */
     register_global_name(expr, names.base_name);
     register_global_name(expr, names.full_name);
@@ -273,6 +277,22 @@ c_name_impl(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords) {
     expr->_mark |= TM_NAMEGIVEN;
 
     return names;
+}
+
+static struct c_names
+c_name_impl(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords) {
+    return c_name_impl2(arg, expr, avoid_keywords, 1);
+}
+
+/*
+ * The C type names of the expression for code that only refers to the type
+ * (the constraint check of a member). The names of the expression itself are
+ * not entered into the table of generated names: a component is no global
+ * name, SEQUENCE { f REAL (0..9) } and CHOICE { f REAL (0..9) } do not clash.
+ */
+struct c_names
+c_type_names(arg_t *arg) {
+    return c_name_impl2(arg, arg->expr, 1, 0);
 }
 
 struct c_names

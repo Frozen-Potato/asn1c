@@ -175,6 +175,13 @@ TESTS += check-src/check-282.-fcompound-names.-findirect-choice.-gen-PER.-gen-OE
 TESTS += check-src/check-284.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-284.-fcompound-names.-findirect-choice.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-285.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-286.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-286.-fcompound-names.-findirect-choice.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-286.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-286.-fcompound-names.-fno-constraints.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-287.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-287.-findirect-choice.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-287.-fno-constraints.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

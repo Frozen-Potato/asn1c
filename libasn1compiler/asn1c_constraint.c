@@ -221,7 +221,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 				}
 				break;
 			case ASN_BASIC_REAL:
-				OUT("%s value;\n", c_name(arg).type.constrained_c_name);
+				OUT("%s value;\n", c_type_names(arg).type.constrained_c_name);
 				break;
 			case ASN_BASIC_BOOLEAN:
 				OUT("BOOLEAN_t value;\n");
@@ -974,11 +974,11 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 				INDENT(-1);
 			OUT("}\n");
 		} else {
-			OUT("value = *(const %s *)sptr;\n", c_name(arg).type.c_name);
+			OUT("value = *(const %s *)sptr;\n", c_type_names(arg).type.c_name);
 		}
 		break;
 	case ASN_BASIC_BOOLEAN:
-		OUT("value = (*(const %s *)sptr) ? 1 : 0;\n", c_name(arg).type.c_name);
+		OUT("value = (*(const %s *)sptr) ? 1 : 0;\n", c_type_names(arg).type.c_name);
 		break;
 	default:
 		WARNING("%s:%d: Value cannot be determined "

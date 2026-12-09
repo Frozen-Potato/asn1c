@@ -2233,12 +2233,28 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 
 		extract = asn1p_expr_clone(extract, 0);
 		if(extract) {
-			/* OPTIONAL and the pointer of the member (the class
-			 * field's type is not optional of itself); the table
-			 * of the member already says ATF_POINTER */
-			if((arg->expr->marker.flags & EM_DEFAULT) != EM_DEFAULT)
+			/* OPTIONAL, DEFAULT and the pointer of the member (the
+			 * class field's type is not optional of itself): the
+			 * member is a pointer exactly when its table entry says
+			 * ATF_POINTER, whatever the field's type */
+			if((arg->expr->marker.flags & (EM_DEFAULT & ~EM_INDIRECT))
+					== (EM_DEFAULT & ~EM_INDIRECT)
+			   && arg->expr->marker.default_value) {
+				asn1p_value_t *dv = asn1p_value_clone(
+					arg->expr->marker.default_value);
+				if(!dv) {
+					asn1p_expr_free(extract);
+					return -1;
+				}
+				if(extract->marker.default_value)
+					asn1p_value_free(
+						extract->marker.default_value);
+				extract->marker.default_value = dv;
+				extract->marker.flags = arg->expr->marker.flags;
+			} else {
 				extract->marker.flags =
 					arg->expr->marker.flags & EM_OPTIONAL;
+			}
 			free(extract->Identifier);
 			extract->Identifier = strdup(arg->expr->Identifier);
 			if(extract->Identifier == NULL) {

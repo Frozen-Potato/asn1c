@@ -27,6 +27,7 @@ struct c_names {
 };
 
 struct c_names c_name(arg_t *);
+struct c_names c_type_names(arg_t *); /* does not register names */
 struct c_names c_expr_name(arg_t *, asn1p_expr_t *);
 const char *c_member_name(arg_t *, asn1p_expr_t *);     /* %s_%s */
 const char *c_presence_name(arg_t *, asn1p_expr_t *);   /* %s_PR_%s */

@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: C: a SEQUENCE or SET component whose type is a class field, or a
+      defined type that is a class field, with a DEFAULT (i CL.&id DEFAULT 7,
+      t Top DEFAULT 4 with Top ::= CL.&id) had a plain member in the C
+      structure but ATF_POINTER in its member table: decoding it absent
+      stored the default through the table as a pointer into the integer
+      (AddressSanitizer, and the value read back was a pointer). The member
+      is now a pointer, as for i INTEGER DEFAULT 7, for every field type
+      (BOOLEAN, ENUMERATED, REAL, OCTET STRING, strings, constrained INTEGER),
+      in a SEQUENCE, a SET and an extension addition or group; the bytes
+      are those of the inline type and DER omits a value equal to the default
+      (X.690 11.5). A SEQUENCE and a CHOICE (or SET) in one module with a
+      component of the same name and a REAL or BOOLEAN type with a constraint
+      (f REAL (0..9), f CL.&r (0..9), f CL.&r with a constrained field) no
+      longer stop with a name clash unless -fcompound-names, as INTEGER
+      did not. (KNOWN-ISSUES rows 190, 191). Test: check-286, check-287.
     * Fixed: C: an open type that is an alternative of a CHOICE, selected by
       a component outside the CHOICE (c CHOICE { v C.&Value ({S}{@id}), o
       BOOLEAN }, the id before or after it, in an enclosing SEQUENCE or
