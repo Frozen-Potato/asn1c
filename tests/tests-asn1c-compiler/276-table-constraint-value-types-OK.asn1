@@ -1,0 +1,75 @@
+-- OK: Everything is fine
+-- A value field whose type is not INTEGER (OCTET STRING, BOOLEAN, a restricted
+-- character string) is the id of an open type and takes a simple table
+-- constraint (CL.&id ({S}), X.682 10.3-10.6, 10.12) like an INTEGER field:
+-- the objects of the set write their ids as hstrings, TRUE or FALSE, and
+-- quoted strings (X.681 15.1, X.680 23, 27, 41). The id is a component of a
+-- SEQUENCE (selecting the open type), an alternative of a CHOICE, the element
+-- of a SEQUENCE OF, or a type of its own. See
+-- check-276.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .276
+
+ModuleTableValueTypes
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 276 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CLO ::= CLASS { &id OCTET STRING UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CLB ::= CLASS { &id BOOLEAN UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CLS ::= CLASS { &id IA5String UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CLM ::= CLASS { &id BMPString UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+
+	SO CLO ::= {
+		{ ID 'AB'H VALUE BOOLEAN } |
+		{ ID '0102'H VALUE INTEGER (0..9) } }
+	SOx CLO ::= {
+		{ ID 'AB'H VALUE BOOLEAN } |
+		{ ID '0102'H VALUE INTEGER (0..9) },
+		... }
+	SB CLB ::= {
+		{ ID TRUE VALUE BOOLEAN } |
+		{ ID FALSE VALUE INTEGER (0..9) } }
+	SS CLS ::= {
+		{ ID "abc" VALUE BOOLEAN } |
+		{ ID "x""y" VALUE INTEGER (0..9) } }
+	SSx CLS ::= {
+		{ ID "abc" VALUE BOOLEAN } |
+		{ ID "x""y" VALUE INTEGER (0..9) },
+		... }
+	SM CLM ::= {
+		{ ID "ab" VALUE BOOLEAN } |
+		{ ID "xy" VALUE INTEGER (0..9) } }
+
+	SeqO ::= SEQUENCE { id CLO.&id ({SO}), v CLO.&Value ({SO}{@id}) }
+	SeqOx ::= SEQUENCE { id CLO.&id ({SOx}), v CLO.&Value ({SOx}{@id}) }
+	SeqB ::= SEQUENCE { id CLB.&id ({SB}), v CLB.&Value ({SB}{@id}) }
+	SeqS ::= SEQUENCE { id CLS.&id ({SS}), v CLS.&Value ({SS}{@id}) }
+	SeqM ::= SEQUENCE { id CLM.&id ({SM}), v CLM.&Value ({SM}{@id}) }
+
+	ChO ::= CHOICE { id CLO.&id ({SO}), n NULL }
+	ChOx ::= CHOICE { id CLO.&id ({SOx}), n NULL }
+	ChB ::= CHOICE { id CLB.&id ({SB}), n NULL }
+	ChS ::= CHOICE { id CLS.&id ({SS}), n NULL }
+	ChM ::= CHOICE { id CLM.&id ({SM}), n NULL }
+
+	SofO ::= SEQUENCE OF CLO.&id ({SO})
+	SofB ::= SEQUENCE OF CLB.&id ({SB})
+	SofS ::= SEQUENCE OF CLS.&id ({SS})
+	SofM ::= SEQUENCE OF CLM.&id ({SM})
+
+	TopO ::= CLO.&id ({SO})
+	TopOx ::= CLO.&id ({SOx})
+	TopB ::= CLB.&id ({SB})
+	TopS ::= CLS.&id ({SS})
+	TopSx ::= CLS.&id ({SSx})
+	TopM ::= CLM.&id ({SM})
+
+END

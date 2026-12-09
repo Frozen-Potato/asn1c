@@ -42,6 +42,13 @@ static int asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *o
 static int asn1c_lang_C_type_CHOICE_def(arg_t *arg);
 static ssize_t member_key_column(arg_t *arg, asn1p_expr_t *expr,
     asn1c_ioc_table_and_objset_t *opt_ioc);
+static asn1c_ioc_table_and_objset_t member_own_table(arg_t *arg,
+    asn1p_expr_t *v);
+static int emit_member_own_table(arg_t *arg, asn1p_expr_t *v);
+static asn1p_expr_t *table_check_holder(arg_t *arg, asn1p_expr_t *expr);
+static void emit_table_key_function(arg_t *arg, const char *name,
+    const char *suffix, int is_member, const char *base_fn,
+    asn1p_expr_t *objset, ssize_t key_column);
 static int asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of);
 static int asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc, const char *column_name);
 static int _print_tag(arg_t *arg, struct asn1p_type_tag_s *tag_p);
@@ -659,6 +666,15 @@ emit_tag2member_reference(arg_t *arg, asn1p_expr_t *expr,
         OUT("0,\t/* No tags in the map */\n");
     }
 }
+
+/*
+ * The defined type (a copy of the type of the class field) whose constraint
+ * function also checks its value against the table of an object set (a
+ * simple table constraint, asn1c_lang_C_type_REFERENCE()).
+ */
+static asn1p_expr_t *table_check_expr;
+static asn1c_ioc_table_and_objset_t table_check_tao;
+static ssize_t table_check_column;
 
 /* Set while the second table of the members of a SEQUENCE is emitted */
 static int member_table_again;
@@ -1445,6 +1461,15 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 	if(!arg->embed)
 		GEN_DECLARE("SET_OF", expr);	/* asn_DEF_xxx */
 
+	/*
+	 * An element with a simple table constraint (CL.&id ({S})) is
+	 * restricted to the ids of the set (X.682 10.6 b), as a component of a
+	 * SEQUENCE is: its object set table is needed by its constraint.
+	 */
+	if(!sof_open_element(expr)
+	   && emit_member_own_table(arg, TQ_FIRST(&(expr->members))))
+		return -1;
+
 	REDIR(OT_STAT_DEFS);
 
 	/*
@@ -1471,9 +1496,12 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 				arg->embed--;
 				return -1;
 			}
-		} else if(emit_member_table(arg, v, NULL)) {
-			arg->embed--;
-			return -1;
+		} else {
+			asn1c_ioc_table_and_objset_t mtao = member_own_table(arg, v);
+			if(emit_member_table(arg, v, mtao.ioct ? &mtao : NULL)) {
+				arg->embed--;
+				return -1;
+			}
 		}
 		arg->embed--;
 		free(v->Identifier);
@@ -1888,15 +1916,8 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	 * SEQUENCE is: its object set table is needed by its constraint.
 	 */
 	TQ_FOR(v, &(expr->members), next) {
-		asn1c_ioc_table_and_objset_t mtao = { 0, 0, 0 };
-		if(v->expr_type == A1TC_EXTENSIBLE || !v->constraints
-		   || v->meta_type != AMT_TYPEREF || v->expr_type != A1TC_REFERENCE)
-			continue;
-		mtao = asn1c_get_ioc_table_for_member(arg, v);
-		if(mtao.ioct && member_key_column(arg, v, &mtao) >= 0) {
-			if(emit_ioc_table(arg, expr, mtao))
-				return -1;
-		}
+		if(emit_member_own_table(arg, v))
+			return -1;
 	}
 
 	REDIR(OT_STAT_DEFS);
@@ -1915,12 +1936,9 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 		elements = 0;
 		INDENTED(TQ_FOR(v, &(expr->members), next) {
 			asn1c_ioc_table_and_objset_t mtao;
-			memset(&mtao, 0, sizeof(mtao));
 			if(v->expr_type == A1TC_EXTENSIBLE)
 				continue;
-			if(v->constraints && v->meta_type == AMT_TYPEREF
-			   && v->expr_type == A1TC_REFERENCE)
-				mtao = asn1c_get_ioc_table_for_member(arg, v);
+			mtao = member_own_table(arg, v);
 			if(emit_member_table(arg, v, mtao.ioct ? &mtao : NULL))
 				return -1;
 			elements++;
@@ -2122,7 +2140,53 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		tmp.asn = arg->asn;
 		tmp.expr = extract;
 
+		/*
+		 * A defined type with a simple table constraint (Top ::=
+		 * CL.&id ({S}), X.682 10.6 b): its descriptor's constraint
+		 * function also looks the value up in the table of the set,
+		 * wherever Top is used. Only the table constraint is taken
+		 * over (the other constraints of the type are not: they
+		 * would change the PER encoding).
+		 */
+		table_check_expr = NULL;
+		if(!arg->embed && !(arg->flags & A1C_NO_CONSTRAINTS)) {
+			asn1c_ioc_table_and_objset_t ttao =
+				member_own_table(arg, arg->expr);
+			ssize_t col = ttao.ioct
+				? member_key_column(arg, arg->expr, &ttao) : -1;
+			const asn1p_constraint_t *crc = col < 0 ? NULL
+				: asn1p_get_component_relation_constraint(
+					arg->expr->combined_constraints);
+			if(crc && (!extract->combined_constraints
+				   || extract->combined_constraints->type
+					== ACT_CA_SET)) {
+				asn1p_constraint_t *c = asn1p_constraint_clone((asn1p_constraint_t *)(uintptr_t)crc);
+				int saved_target = arg->target->target;
+				if(!c) {
+					asn1p_expr_free(extract);
+					return -1;
+				}
+				if(!extract->combined_constraints)
+					extract->combined_constraints = c;
+				else if(asn1p_constraint_insert(
+					extract->combined_constraints, c)) {
+					asn1p_constraint_free(c);
+					asn1p_expr_free(extract);
+					return -1;
+				}
+				if(emit_ioc_table(arg, arg->expr, ttao)) {
+					asn1p_expr_free(extract);
+					return -1;
+				}
+				REDIR(saved_target);
+				table_check_expr = extract;
+				table_check_tao = ttao;
+				table_check_column = col;
+			}
+		}
+
 		ret = arg->default_cb(&tmp, NULL);
+		table_check_expr = NULL;
 
 		asn1p_expr_free(extract);
 
@@ -2224,13 +2288,22 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	 * Constraint checking.
 	 */
 	if(!(arg->flags & A1C_NO_CONSTRAINTS) && expr->combined_constraints) {
+		/* the table check function is the constraint function of the
+		 * descriptor, which calls this one first */
+		int tcheck = expr == table_check_expr && !arg->embed;
+		/* a type defined as the type with the table check (Alias ::=
+		 * Top, maybe with more constraints) is checked against the
+		 * table too: after its own constraints it calls its parent's */
+		int tchain = !tcheck && !arg->embed
+			&& table_check_holder(arg, expr) != NULL;
 		p = MKID(expr);
-		if(HIDE_INNER_DEFS) OUT("static ");
+		if(HIDE_INNER_DEFS || tcheck || tchain) OUT("static ");
 		OUT("int\n");
 		OUT("%s", p);
         /* an inline type's names carry _<index>, -fall-defs-global or not */
         if(arg->embed) OUT("_%d", expr->_type_unique_index);
-		OUT("_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,\n");
+		OUT(tcheck || tchain ? "_value_constraint" : "_constraint");
+		OUT("(const asn_TYPE_descriptor_t *td, const void *sptr,\n");
 		INDENT(+1);
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {");
 		OUT("\n");
@@ -2243,6 +2316,25 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		INDENT(-1);
 		OUT("}\n");
 		OUT("\n");
+		if(tcheck) {
+			char vname[300];
+			snprintf(vname, sizeof(vname), "%s_value_constraint", p);
+			emit_table_key_function(arg, p, "_constraint", 0, vname,
+				table_check_tao.objset, table_check_column);
+		} else if(tchain) {
+			OUT("int\n");
+			OUT("%s_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p);
+			OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+			INDENT(+1);
+			OUT("if(%s_value_constraint(td, sptr, ctfailcb, app_key))\n", p);
+			OUT("\treturn -1;\n");
+			OUT("return asn_DEF_%s.encoding_constraints."
+				"general_constraints(td, sptr, ctfailcb, app_key);\n",
+				c_name(arg).type.base_name);
+			INDENT(-1);
+			OUT("}\n");
+			OUT("\n");
+		}
 	}
 
 	REDIR(OT_STAT_DEFS);
@@ -3474,7 +3566,7 @@ safe_string(const uint8_t *buf, int size) {
  * BMPString holds UCS-2 and UniversalString UCS-4, both big-endian; the other
  * known-multiplier strings hold one byte per character.
  */
-static int
+int
 default_string_width(asn1p_expr_type_e etype) {
 	if(etype == ASN_STRING_BMPString) return 2;
 	if(etype == ASN_STRING_UniversalString) return 4;
@@ -3489,7 +3581,7 @@ default_string_width(asn1p_expr_type_e etype) {
  * Returns a malloc'ed buffer (*outlen bytes), or NULL with *why set when the
  * literal is not valid UTF-8 or a character does not fit the type.
  */
-static uint8_t *
+uint8_t *
 default_ucs_convert(asn1p_expr_type_e etype, const asn1p_value_t *v,
 		    size_t *outlen, const char **why) {
 	int width = default_string_width(etype);
@@ -6032,6 +6124,29 @@ find_component_named(asn1p_expr_t *e, const char *name) {
 }
 
 /*
+ * Like find_component_named(), but also looks in the [[ ]] extension addition
+ * groups of `e` (X.680 25.14: their components are components of `e`). The
+ * group that holds the component is put in *group, or NULL.
+ */
+static asn1p_expr_t *
+find_component_or_group(asn1p_expr_t *e, const char *name,
+                        asn1p_expr_t **group) {
+    asn1p_expr_t *m, *g;
+    *group = NULL;
+    m = find_component_named(e, name);
+    if(m) return m;
+    TQ_FOR(g, &(e->members), next) {
+        if(!expr_is_ext_group(g)) continue;
+        m = find_component_named(g, name);
+        if(m) {
+            *group = g;
+            return m;
+        }
+    }
+    return NULL;
+}
+
+/*
  * The name that the component relation constraint of `memb` gives to the
  * component it refers to ("@id", "@.id", "@..id"), or NULL (not an open type
  * with a single-column component relation).
@@ -6147,8 +6262,15 @@ at_id_path(arg_t *arg, const asn1c_at_res_t *res, const char *cname,
         asn1p_expr_t *cont = asn1c_selector_container(arg, path[*npath - 1]);
         asn1p_expr_t *next;
         if(!cont || *npath >= maxpath) return -1;
-        next = find_component_named(cont, dot + 1);
+        asn1p_expr_t *hop;
+        next = find_component_or_group(cont, dot + 1, &hop);
         if(!next) return -1;
+        /* a component of a [[ ]] group of the container: the group is a
+         * step of the path, as the group of the type with the identifier */
+        if(hop) {
+            if(*npath + 1 >= maxpath) return -1;
+            path[(*npath)++] = hop;
+        }
         path[(*npath)++] = next;
     }
     return 0;
@@ -6599,8 +6721,17 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                   parent_expr->_lineno);
             return -1;
         }
-        next = find_component_named(asn1c_selector_container(arg, cont),
-                                    dot + 1);
+        asn1p_expr_t *hop;
+        next = find_component_or_group(asn1c_selector_container(arg, cont),
+                                       dot + 1, &hop);
+        if(next && hop) {
+            if(sel_path_len + 1 >= sizeof(sel_path) / sizeof(sel_path[0])) {
+                FATAL("The constraint \"@%s\" at line %d is nested too deep",
+                      cname, parent_expr->_lineno);
+                return -1;
+            }
+            sel_path[sel_path_len++] = hop;
+        }
         if(!next) {
             FATAL("Can not find \"%s\" in %s in the constraint \"@%s\" at "
                   "line %d", dot + 1, MKID(cont), cname,
@@ -7028,11 +7159,136 @@ member_key_column(arg_t *arg, asn1p_expr_t *expr,
     return find_column_index(arg, opt_ioc, expr->reference->components[1].name);
 }
 
+/*
+ * The object set table of the simple table constraint of the component `v`
+ * of arg->expr (id C.&id ({S}), X.682 10.6 b), whatever the other components
+ * say: an alternative of a CHOICE or the element of a SEQUENCE OF has no
+ * sibling that names the set. Nothing is reported for a component without
+ * such a constraint.
+ */
+static asn1c_ioc_table_and_objset_t
+member_own_table(arg_t *arg, asn1p_expr_t *v) {
+	asn1c_ioc_table_and_objset_t mtao = { 0, 0, 0 };
+	if(!v || v->expr_type == A1TC_EXTENSIBLE || !v->constraints
+	   || v->meta_type != AMT_TYPEREF || v->expr_type != A1TC_REFERENCE)
+		return mtao;
+	return asn1c_get_ioc_table_for_member(arg, v);
+}
+
+/*
+ * Put the table of member_own_table() into the file when the check of the
+ * component needs it (member_key_column()): a set that is not extensible.
+ */
+static int
+emit_member_own_table(arg_t *arg, asn1p_expr_t *v) {
+	asn1c_ioc_table_and_objset_t mtao = member_own_table(arg, v);
+	if(mtao.ioct && member_key_column(arg, v, &mtao) >= 0)
+		return emit_ioc_table(arg, arg->expr, mtao);
+	return 0;
+}
+
 static const char *
 member_name_again(arg_t *arg, asn1p_expr_t *expr) {
 	if(expr->_anonymous_type && !strcmp(expr->Identifier, "Member"))
 		return asn1c_type_name(arg, expr, TNF_SAFE);
 	return MKID(expr);
+}
+
+/*
+ * The type that the defined type `expr` is (Alias ::= Top, through other
+ * defined types) whose descriptor checks a simple table constraint (see
+ * table_check_expr), or NULL.
+ */
+static asn1p_expr_t *
+table_check_holder(arg_t *arg, asn1p_expr_t *expr) {
+	int depth;
+	if(arg->flags & A1C_NO_CONSTRAINTS) return NULL;
+	for(depth = 0; depth < 32; depth++) {
+		asn1p_expr_t *parent;
+		arg_t parg = *arg;
+		asn1c_ioc_table_and_objset_t ttao;
+		const asn1p_ref_t *ref = expr->reference;
+		if(expr->expr_type != A1TC_REFERENCE || expr->meta_type != AMT_TYPEREF
+		   || !ref || ref->comp_count < 1
+		   || ref->components[ref->comp_count - 1].name[0] == '&')
+			return NULL;
+		parent = WITH_MODULE_NAMESPACE(
+			expr->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr, ref));
+		if(!parent || parent->meta_type != AMT_TYPEREF
+		   || parent->expr_type != A1TC_REFERENCE || !parent->reference)
+			return NULL;
+		parg.expr = parent;
+		ref = parent->reference;
+		if(ref->components[ref->comp_count - 1].name[0] == '&') {
+			ttao = member_own_table(&parg, parent);
+			if(ttao.ioct && member_key_column(&parg, parent, &ttao) >= 0)
+				return parent;
+			return NULL;
+		}
+		expr = parent;
+	}
+	return NULL;
+}
+
+/*
+ * A constraint function that first calls `base_fn` (the checks of the value
+ * itself) and then looks the value up in the key column of the table of the
+ * object set: a simple table constraint (X.682 10.3-10.6) restricts it to
+ * the values of the column. A value is not refused while some object of the
+ * set has no value in the column (it may have this one). The function is
+ * memb_<name>_key_<index> for a component (is_member), else <name>_constraint
+ * (external). The same code checks a component of a SEQUENCE, SET or CHOICE,
+ * the element of a SEQUENCE OF or SET OF and a defined type.
+ */
+static void
+emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
+                        int is_member, const char *base_fn,
+                        asn1p_expr_t *objset, ssize_t key_column) {
+	char setid[256];
+	char nm[300];
+	/* name may point into the buffer that MKID() reuses */
+	snprintf(nm, sizeof(nm), "%s", name);
+	name = nm;
+	strncpy(setid, MKID(objset), sizeof(setid) - 1);
+	setid[sizeof(setid) - 1] = '\0';
+	if(is_member) {
+		OUT("static int\n");
+		OUT("memb_%s%s_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
+			name, suffix, arg->expr->_type_unique_index);
+	} else {
+		OUT("int\n");
+		OUT("%s%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
+			name, suffix);
+	}
+	INDENT(+1);
+	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+	OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", setid,
+		objset->_type_unique_index);
+	OUT("size_t row;\n");
+	OUT("int unknown_cell = 0;\n");
+	OUT("\n");
+	OUT("if(%s(td, sptr, ctfailcb, app_key))\n", base_fn);
+	OUT("\treturn -1;\n");
+	OUT("for(row=0; row < itable->rows_count; row++) {\n");
+	OUT("    const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + %zd];\n", key_column);
+	OUT("\n");
+	OUT("    if(cell->cell_kind != aioc__value || !cell->value_sptr) {\n");
+	OUT("        unknown_cell = 1;\n");
+	OUT("        continue;\n");
+	OUT("    }\n");
+	OUT("    if(cell->type_descriptor->op->compare_struct(cell->type_descriptor, sptr, cell->value_sptr) == 0)\n");
+	OUT("        return 0;\n");
+	OUT("}\n");
+	OUT("if(unknown_cell)\n");
+	OUT("\treturn 0;\t/* a value that is not known here */\n");
+	OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+	OUT("\t\"%%s: table constraint failed, not a value of the object set %s (%%s:%%d)\",\n", objset->Identifier);
+	OUT("\ttd->name, __FILE__, __LINE__);\n");
+	OUT("return -1;\n");
+	INDENT(-1);
+	OUT("}\n");
+	OUT("\n");
 }
 
 static int
@@ -7044,6 +7300,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	int complex_contents;
 	const char *p;
 	ssize_t key_column;
+	int mchain;
 
     if(WITH_MODULE_NAMESPACE(
            expr->module, expr_ns,
@@ -7286,8 +7543,12 @@ selector:
 		p = asn1c_type_name(arg, expr, TNF_SAFE);
 	else
 		p = MKID(expr);
+	/* A component of a defined type that has a table constraint, with a
+	 * constraint of its own (m Top (1..3)): the table check of the type
+	 * is made after the constraints of the component */
+	mchain = table_check_holder(arg, expr) != NULL;
 	OUT("static int\n");
-	OUT("memb_%s_constraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, arg->expr->_type_unique_index);
+	OUT("memb_%s_%sconstraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, mchain ? "value_" : "", arg->expr->_type_unique_index);
 	INDENT(+1);
 	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
 	tmp_arg = *arg;
@@ -7300,46 +7561,31 @@ selector:
 	INDENT(-1);
 	OUT("}\n");
 	OUT("\n");
+	if(mchain) {
+		const char *mp = member_name_again(arg, expr);
+		OUT("static int\n");
+		OUT("memb_%s_constraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", mp, arg->expr->_type_unique_index);
+		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+		INDENT(+1);
+		OUT("if(memb_%s_value_constraint_%d(td, sptr, ctfailcb, app_key))\n", mp, arg->expr->_type_unique_index);
+		OUT("\treturn -1;\n");
+		OUT("return td->encoding_constraints.general_constraints"
+			"(td, sptr, ctfailcb, app_key);\n");
+		INDENT(-1);
+		OUT("}\n");
+		OUT("\n");
+	}
 
 	key_column = member_key_column(arg, expr, opt_ioc);
 	if(key_column >= 0) {
 		/* The key of the table constraint must be one of the set's.
 		 * p points into a buffer that the code above reused. */
-		char setid[256];
-		strncpy(setid, MKID(opt_ioc->objset), sizeof(setid) - 1);
-		setid[sizeof(setid) - 1] = '\0';
-		p = member_name_again(arg, expr);
-		OUT("static int\n");
-		OUT("memb_%s_key_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, arg->expr->_type_unique_index);
-		INDENT(+1);
-		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
-		OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n",
-			setid, opt_ioc->objset->_type_unique_index);
-		OUT("size_t row;\n");
-		OUT("int unknown_cell = 0;\n");
-		OUT("\n");
-		p = member_name_again(arg, expr);
-		OUT("if(memb_%s_constraint_%d(td, sptr, ctfailcb, app_key))\n", p, arg->expr->_type_unique_index);
-		OUT("\treturn -1;\n");
-		OUT("for(row=0; row < itable->rows_count; row++) {\n");
-		OUT("    const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + %zd];\n", key_column);
-		OUT("\n");
-		OUT("    if(cell->cell_kind != aioc__value || !cell->value_sptr) {\n");
-		OUT("        unknown_cell = 1;\n");
-		OUT("        continue;\n");
-		OUT("    }\n");
-		OUT("    if(cell->type_descriptor->op->compare_struct(cell->type_descriptor, sptr, cell->value_sptr) == 0)\n");
-		OUT("        return 0;\n");
-		OUT("}\n");
-		OUT("if(unknown_cell)\n");
-		OUT("\treturn 0;\t/* a value that is not known here */\n");
-		OUT("ASN__CTFAIL(app_key, td, sptr,\n");
-		OUT("\t\"%%s: table constraint failed, not a value of the object set %s (%%s:%%d)\",\n", opt_ioc->objset->Identifier);
-		OUT("\ttd->name, __FILE__, __LINE__);\n");
-		OUT("return -1;\n");
-		INDENT(-1);
-		OUT("}\n");
-		OUT("\n");
+		char vname[300];
+		const char *mp = member_name_again(arg, expr);
+		snprintf(vname, sizeof(vname), "memb_%s_constraint_%d", mp,
+			arg->expr->_type_unique_index);
+		emit_table_key_function(arg, mp, "_key", 1, vname, opt_ioc->objset,
+			key_column);
 	}
 
 	if(emit_member_OER_constraints(arg, expr, "memb"))

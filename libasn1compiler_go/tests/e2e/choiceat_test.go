@@ -81,6 +81,16 @@ func choiceAtCases() []goCase {
 		add(goMk(n("seqdots-"), "CaSeqDots", "<CaSeqDots><n><true/></n><c><a>"+caCode(id)+"<s>"+val+"</s></a></c></CaSeqDots>",
 			sqd, ca.DecodeCaSeqDots, ca.DecodeUPERCaSeqDots, (*ca.CaSeqDots).EncodeUPER))
 
+		// the id in a [[ ]] group of the alternative, in both spellings
+		gr := ca.CaGrp{Present: ca.CaGrpPrA, A: &ca.CaGrpA{Ext1: &ca.CaGrpAExt1{Code: code}}}
+		goUnion(&gr.A.S.Value, id)
+		add(goMk(n("grp-"), "CaGrp", "<CaGrp><a><s>"+val+"</s>"+caCode(id)+"</a></CaGrp>",
+			gr, ca.DecodeCaGrp, ca.DecodeUPERCaGrp, (*ca.CaGrp).EncodeUPER))
+		grd := ca.CaGrpDots{Present: ca.CaGrpDotsPrA, A: &ca.CaGrpDotsA{Ext1: &ca.CaGrpDotsAExt1{Code: code}}}
+		goUnion(&grd.A.S.Value, id)
+		add(goMk(n("grpdots-"), "CaGrpDots", "<CaGrpDots><a><s>"+val+"</s>"+caCode(id)+"</a></CaGrpDots>",
+			grd, ca.DecodeCaGrpDots, ca.DecodeUPERCaGrpDots, (*ca.CaGrpDots).EncodeUPER))
+
 		// a list of the CHOICE (the id of each element), a list in the alternative
 		el := ca.CaElem{Present: ca.CaElemPrA, A: &ca.CaElemA{Code: code}}
 		goUnion(&el.A.S.Value, id)
@@ -223,6 +233,16 @@ func TestChoiceAtSpellingsAgree(t *testing.T) {
 		eb, err2 := b.Encode()
 		if err1 != nil || err2 != nil || !bytes.Equal(ea, eb) {
 			t.Errorf("id %d: % x (%v) != % x (%v)", id, ea, err1, eb, err2)
+		}
+		// the id in a [[ ]] group of the alternative
+		ga := ca.CaGrp{Present: ca.CaGrpPrA, A: &ca.CaGrpA{Ext1: &ca.CaGrpAExt1{Code: int64(id)}}}
+		goUnion(&ga.A.S.Value, id)
+		gb := ca.CaGrpDots{Present: ca.CaGrpDotsPrA, A: &ca.CaGrpDotsA{Ext1: &ca.CaGrpDotsAExt1{Code: int64(id)}}}
+		goUnion(&gb.A.S.Value, id)
+		ea, err1 = ga.Encode()
+		eb, err2 = gb.Encode()
+		if err1 != nil || err2 != nil || !bytes.Equal(ea, eb) {
+			t.Errorf("group id %d: % x (%v) != % x (%v)", id, ea, err1, eb, err2)
 		}
 	}
 }

@@ -8,7 +8,8 @@ BEGIN
 -- as for "@..id": the spelling does not change the generated Go. Covers an id
 -- before and after the open type, a SET, an extension alternative, a CHOICE
 -- in a CHOICE, a CHOICE in a SEQUENCE, a SEQUENCE OF around and below the
--- CHOICE, an OPTIONAL id (X.682 10.18). Generated in the same run as the other
+-- CHOICE, an OPTIONAL id (X.682 10.18), an id in a [[ ]] extension addition
+-- group of the alternative ("@a.code" and "@..code" name it, X.680 25.14). Generated in the same run as the other
 -- e2e specs (tests/run-e2e.sh); see choiceat_test.go.
 
     CACLS ::= CLASS {
@@ -194,6 +195,25 @@ BEGIN
         a SEQUENCE {
             code CACLS.&code ({CaObjs}) OPTIONAL,
             l SEQUENCE OF SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) }
+        },
+        b NULL
+    }
+
+    -- the id is a component of a [[ ]] group of the alternative, "@a.code" and
+    -- "@..code": the same Go
+    CaGrp ::= CHOICE {
+        a SEQUENCE {
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) },
+            ...,
+            [[ code CACLS.&code ({CaObjs}) ]]
+        },
+        b NULL
+    }
+    CaGrpDots ::= CHOICE {
+        a SEQUENCE {
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@..code}) },
+            ...,
+            [[ code CACLS.&code ({CaObjs}) ]]
         },
         b NULL
     }

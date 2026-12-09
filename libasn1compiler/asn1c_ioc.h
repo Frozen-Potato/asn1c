@@ -30,4 +30,13 @@ int default_named_bits(asn1p_expr_t *term, const asn1p_value_t *dv,
                        uint8_t *bits, int *maxpos, char *text, size_t textsz,
                        const char **why);
 
+/*
+ * The bytes of a quoted string value of a restricted character string type,
+ * as the C structure holds them (asn1c_C.c): one byte per character, or UCS-2
+ * (BMPString) / UCS-4 (UniversalString) big-endian.
+ */
+int default_string_width(asn1p_expr_type_e etype);
+uint8_t *default_ucs_convert(asn1p_expr_type_e etype, const asn1p_value_t *v,
+                             size_t *outlen, const char **why);
+
 #endif	/* ASN1_IOC_H */

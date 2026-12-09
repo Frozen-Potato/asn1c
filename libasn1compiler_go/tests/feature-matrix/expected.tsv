@@ -116,6 +116,9 @@ ioc-at-choice-direct	OK
 ioc-at-choice-nest	OK
 ioc-at-choice-opt	OK
 ioc-at-choice-other	REFUSED	different alternative than the one that holds
+ioc-at-alt-group	OK
+ioc-at-alt-group-dots	OK
+ioc-at-alt-group-seq	REFUSED	is not a member of the SEQUENCE or SET
 ioc-at-mid-opt	OK
 ioc-at-list-mid	OK
 ioc-at-list-nested	OK

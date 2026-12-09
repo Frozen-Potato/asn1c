@@ -121,6 +121,31 @@ asn1c_get_ioc_table(arg_t *arg) {
 }
 
 /*
+ * The types of a value field whose values emit_ioc_value() can write as a
+ * static C value that the type's compare_struct() compares with a decoded one
+ * (the table constraint check and the open type selector use it): INTEGER,
+ * ENUMERATED, BOOLEAN, OBJECT IDENTIFIER, RELATIVE-OID, BIT STRING, OCTET
+ * STRING and the restricted character string types. A value of SEQUENCE, SET,
+ * CHOICE, SEQUENCE OF, SET OF, REAL, NULL, ANY, GeneralizedTime and UTCTime
+ * has no such form here.
+ */
+static int
+ioc_value_type_supported(asn1p_expr_type_e t) {
+    switch(t) {
+    case ASN_BASIC_INTEGER:
+    case ASN_BASIC_ENUMERATED:
+    case ASN_BASIC_BOOLEAN:
+    case ASN_BASIC_OBJECT_IDENTIFIER:
+    case ASN_BASIC_RELATIVE_OID:
+    case ASN_BASIC_BIT_STRING:
+    case ASN_BASIC_OCTET_STRING:
+        return 1;
+    default:
+        return (t & ASN_STRING_MASK) != 0;
+    }
+}
+
+/*
  * Does emit_ioc_value() know every value of the set's table? A set with a
  * value field of another type (an OCTET STRING, a SEQUENCE) cannot be
  * emitted: a component that is only constrained by it gets no table check.
@@ -135,16 +160,7 @@ ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
             if(!v || v->meta_type != AMT_VALUE) continue;
             t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, (asn1p_expr_t *)(uintptr_t)v);
             if(!t) return 0;
-            switch(t->expr_type) {
-            case ASN_BASIC_INTEGER:
-            case ASN_BASIC_ENUMERATED:
-            case ASN_BASIC_OBJECT_IDENTIFIER:
-            case ASN_BASIC_RELATIVE_OID:
-            case ASN_BASIC_BIT_STRING:
-                break;
-            default:
-                return 0;
-            }
+            if(!ioc_value_type_supported(t->expr_type)) return 0;
         }
     }
     return 1;
@@ -300,7 +316,20 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
         case ASN_BASIC_BIT_STRING:
             prim_type = "BIT_STRING_t";
             break;
-        default: {
+        case ASN_BASIC_BOOLEAN:
+            prim_type = "BOOLEAN_t";
+            primitive_representation = 1;
+            break;
+        case ASN_BASIC_OCTET_STRING:
+            prim_type = "OCTET_STRING_t";
+            break;
+        default:
+            if(ioc_value_type_supported(cv_type->expr_type)) {
+                /* a restricted character string: OCTET_STRING_t content */
+                prim_type = "OCTET_STRING_t";
+                break;
+            }
+            {
             char *p = strdup(MKID(cell->value));
             FATAL("Unsupported type %s for value %s",
                   asn1c_type_name(arg, cell->value, TNF_UNMODIFIED), p);
@@ -357,7 +386,74 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                 OUT("\", %zu", n);
                 break;
             }
+        case ATV_TRUE:
+        case ATV_FALSE:
+            if(strcmp(prim_type, "BOOLEAN_t") != 0) {
+                FATAL("Inappropriate value %s for type %s",
+                      asn1f_printable_value(expr_value->value),
+                      MKID(cell->value));
+                return -1;
+            }
+            OUT("%d", expr_value->value->type == ATV_TRUE);
+            break;
+        case ATV_STRING:
+            if(strcmp(prim_type, "OCTET_STRING_t") != 0
+               || cv_type->expr_type == ASN_BASIC_OCTET_STRING) {
+                FATAL("Inappropriate value %s for type %s",
+                      asn1f_printable_value(expr_value->value),
+                      MKID(cell->value));
+                return -1;
+            }
+            {
+                /* the bytes the C structure of the string type holds */
+                const uint8_t *b = expr_value->value->value.string.buf;
+                size_t n = (size_t)expr_value->value->value.string.size;
+                uint8_t *u = NULL;
+                const char *why = "";
+                if(default_string_width(cv_type->expr_type) > 1) {
+                    u = default_ucs_convert(cv_type->expr_type,
+                                            expr_value->value, &n, &why);
+                    if(!u) {
+                        FATAL("Unsupported value %s for type %s: %s",
+                              asn1f_printable_value(expr_value->value),
+                              MKID(cell->value), why);
+                        return -1;
+                    }
+                    b = u;
+                }
+                OUT("(uint8_t *)\"");
+                for(size_t i = 0; i < n; i++) OUT("\\x%02x", (int)b[i]);
+                OUT("\", %zu", n);
+                free(u);
+            }
+            break;
         case ATV_BITVECTOR:
+            if(!strcmp(prim_type, "OCTET_STRING_t")) {
+                /*
+                 * An hstring or bstring (X.680 23.6, 23.7: a bstring that
+                 * is not a multiple of eight bits has zero bits added).
+                 */
+                int nbits = expr_value->value->value.binary_vector.size_in_bits;
+                int nbytes = (nbits + 7) / 8;
+                if(cv_type->expr_type != ASN_BASIC_OCTET_STRING || nbits < 0
+                   || (nbytes
+                       && !expr_value->value->value.binary_vector.bits)) {
+                    FATAL("Inappropriate value %s for type %s",
+                          asn1f_printable_value(expr_value->value),
+                          MKID(cell->value));
+                    return -1;
+                }
+                OUT("(uint8_t *)\"");
+                for(int i = 0; i < nbytes; i++) {
+                    int b = expr_value->value->value.binary_vector.bits[i];
+                    if(i == nbytes - 1 && nbits % 8)
+                        b &= (0xff << (8 - nbits % 8)) & 0xff;
+                    OUT("\\x%02x", b);
+                }
+                OUT("\", %d", nbytes);
+                break;
+            }
+            /* fall through */
         case ATV_UNPARSED:
             if(!strcmp(prim_type, "BIT_STRING_t")) {
                 /*
@@ -444,8 +540,12 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
         if(primitive_representation) {
             OUT(";\n");
         } else {
+            const char *pv = asn1f_printable_value(expr_value->value);
             OUT(" };");
-            OUT(" /* %s */\n", asn1f_printable_value(expr_value->value));
+            /* a quoted string value may hold "*" "/" or a line break */
+            if(pv && !strstr(pv, "*/") && !strpbrk(pv, "\r\n"))
+                OUT(" /* %s */", pv);
+            OUT("\n");
         }
     }
 
@@ -515,6 +615,17 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                && (asn1c_bit_string_has_named_bits(cvt)
                    || asn1c_bit_string_has_named_bits(ft)))
                 tn = "BIT_STRING_named";
+            /*
+             * The value is held as asn_int_t when the type of the field fits
+             * it, whatever the INTEGER type written in the object is (with
+             * -fwide-types a plain INTEGER is INTEGER_t, but the field says
+             * how the id member of the structure is declared)
+             */
+            if(strcmp(tn, "INTEGER") == 0 && cvt
+               && cvt->expr_type == ASN_BASIC_INTEGER
+               && asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))
+                      != FL_NOTFIT)
+                tn = "NativeInteger";
             /* An INTEGER too wide for asn_int_t is held as INTEGER_t */
             if(strcmp(tn, "NativeInteger") == 0
                && asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))

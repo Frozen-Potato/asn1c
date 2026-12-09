@@ -1,0 +1,73 @@
+-- OK: Everything is fine
+-- A component relation constraint whose identifier is reached through a
+-- component that holds the open type ("@a.id", X.682 10.8, 10.9, 10.14) and
+-- is a component of a [[ ]] extension addition group of that component
+-- (X.680 25.14: the components of the group are components of the SEQUENCE).
+-- It is the constraint "@..id" names when the open type is in a, in every
+-- syntax. See check-277.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .277
+
+ModuleAtAltGroupId
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 277 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Value
+	} WITH SYNTAX { ID &id VALUE &Value }
+
+	S CL ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 2 VALUE INTEGER (0..255) }
+	}
+
+	-- the alternative of a CHOICE holds the open type and the group
+	Ch ::= CHOICE {
+		a SEQUENCE {
+			s SEQUENCE { v CL.&Value ({S}{@a.id}) },
+			...,
+			[[ id CL.&id ({S}) ]]
+		},
+		b NULL
+	}
+	ChDot ::= CHOICE {
+		a SEQUENCE {
+			s SEQUENCE { v CL.&Value ({S}{@..id}) },
+			...,
+			[[ id CL.&id ({S}) ]]
+		},
+		b NULL
+	}
+
+	-- a component of a SEQUENCE holds them
+	Sq ::= SEQUENCE {
+		a SEQUENCE {
+			s SEQUENCE { v CL.&Value ({S}{@a.id}) },
+			...,
+			[[ id CL.&id ({S}) ]]
+		}
+	}
+
+	-- the group with the id comes before the group with the open type
+	Two ::= SEQUENCE {
+		a SEQUENCE {
+			...,
+			[[ id CL.&id ({S}) ]],
+			[[ s SEQUENCE { v CL.&Value ({S}{@a.id}) } ]]
+		}
+	}
+
+	-- the path has a step more
+	Deep ::= SEQUENCE {
+		a SEQUENCE {
+			b SEQUENCE { x BOOLEAN, ..., [[ id CL.&id ({S}) ]] },
+			s SEQUENCE { v CL.&Value ({S}{@a.b.id}) }
+		}
+	}
+
+END

@@ -1,0 +1,61 @@
+-- OK: Everything is fine
+-- A simple table constraint (CL.&id ({S}), X.682 10.3-10.6) restricts the
+-- value to the &id values of the objects of {S} wherever the constrained type
+-- appears: the element of a SEQUENCE OF or SET OF (also nested), and a type
+-- of its own (Top ::= CL.&id ({S})) at the top level and as a component, an
+-- alternative or an element. A set that is extensible (X.681 12.8, 12.9) has
+-- more objects than the ones listed and refuses nothing. See
+-- check-275.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .275
+
+ModuleTableShapes
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 275 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Value
+	} WITH SYNTAX { ID &id VALUE &Value }
+
+	Closed CL ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 2 VALUE INTEGER (0..255) }
+	}
+
+	Open CL ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 2 VALUE INTEGER (0..255) },
+		...
+	}
+
+	-- the element of a list
+	SofClosed ::= SEQUENCE OF CL.&id ({Closed})
+	SetofClosed ::= SET OF CL.&id ({Closed})
+	SofOpen ::= SEQUENCE OF CL.&id ({Open})
+	SetofOpen ::= SET OF CL.&id ({Open})
+	Nested ::= SEQUENCE OF SEQUENCE OF CL.&id ({Closed})
+	InSeq ::= SEQUENCE {
+		x SEQUENCE OF CL.&id ({Closed}),
+		y SET OF CL.&id ({Open})
+	}
+
+	-- a type of its own
+	Top ::= CL.&id ({Closed})
+	TopOpen ::= CL.&id ({Open})
+	Alias ::= Top
+	UseSeq ::= SEQUENCE { a Top, b Top OPTIONAL, c TopOpen }
+	UseSet ::= SET { a Top, b TopOpen }
+	UseCh ::= CHOICE { a Top, b INTEGER (0..255) }
+	UseSof ::= SEQUENCE OF Top
+	UseAlias ::= SEQUENCE { a Alias }
+
+	-- a constraint of its own on the type that has the table constraint
+	Narrow ::= Top (1..3)
+	UseNarrow ::= SEQUENCE { m Top (0..3), n Narrow }
+
+END

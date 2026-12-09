@@ -1,4 +1,20 @@
 0.9.29-go.29:
+    * Fixed: a simple table constraint (CL.&id ({S}), X.682 10.3-10.6) is now
+      checked by asn_check_constraints wherever the constrained type appears:
+      the element of a SEQUENCE OF or SET OF, and a defined type
+      (Top ::= CL.&id ({S})) alone, as a component, an alternative or an
+      element, also through Alias ::= Top and a constraint of its own on it
+      (Top (1..3)); an id a closed set does not have is refused, an
+      extensible set refuses nothing (X.681 12.8, 12.9). A value field of
+      type OCTET STRING, BOOLEAN or a restricted character string can be the
+      id of an open type and take the constraint (it was refused:
+      "Unsupported type OCTET_STRING"). A component relation constraint
+      through the component holding the open type ({@a.id}) now finds an id
+      in a [[ ]] extension addition group of that component (C and Go, for a
+      CHOICE alternative; Go still refuses a SEQUENCE component with a group
+      id). With -fwide-types the table cell of an INTEGER id no longer reads
+      an asn_int_t as INTEGER_t (KNOWN-ISSUES rows 170, 171, 172, 179). Test:
+      check-275, check-276, check-277.
     * Fixed: Go: an open type whose id is reached through the CHOICE
       alternative that holds it (`T ::= CHOICE { a SEQUENCE { id C.&id ({S}),
       s SEQUENCE { v C.&Value ({S}{@a.id}) } }, b NULL }`, X.682 10.14; also

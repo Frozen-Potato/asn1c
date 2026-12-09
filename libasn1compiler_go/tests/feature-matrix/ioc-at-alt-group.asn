@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- the id is in a [[ ]] group of the alternative that holds the open type: "@a.id" names it as "@..id" does
+At-Alt-Group ::= CHOICE { a SEQUENCE { s SEQUENCE { v C.&Value ({S}{@a.id}) }, ..., [[ id C.&id ({S}) ]] }, b NULL }
+END
