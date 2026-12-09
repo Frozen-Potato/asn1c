@@ -69,6 +69,7 @@ asn1c_get_ioc_table(arg_t *arg) {
 	asn1p_expr_t *memb;
     asn1p_expr_t *objset = 0;
     const asn1p_ref_t *objset_ref = NULL;
+    int objset_open = 0;
     asn1c_ioc_table_and_objset_t safe_ioc_tao = {0, 0, 0};
     asn1c_ioc_table_and_objset_t failed_ioc_tao = { 0, 0, 1 };
 
@@ -93,14 +94,30 @@ asn1c_get_ioc_table(arg_t *arg) {
             asn1c_get_information_object_set_reference_from_constraint(arg,
                                                                        cr_ct);
         if(tmpref) {
+            /*
+             * The table of the SEQUENCE or SET is the one that its open
+             * types use. An id with a simple table constraint ({S}) is
+             * checked against its own set (X.682 10.6 b; every component
+             * has one), so two ids of different sets need no common table;
+             * only the open types, which are selected through the table,
+             * must agree.
+             */
+            const asn1p_constraint_t *rel =
+                asn1p_get_component_relation_constraint(
+                    cmemb->combined_constraints);
+            int is_open = rel && rel->el_count > 1;
             if(objset_ref && asn1p_ref_compare(objset_ref, tmpref) != 0) {
-                FATAL(
-                    "Object set reference on line %d differs from object set "
-                    "reference on line %d",
-                    objset_ref->_lineno, tmpref->_lineno);
-                return failed_ioc_tao;
+                if(is_open && objset_open) {
+                    FATAL(
+                        "Object set reference on line %d differs from object set "
+                        "reference on line %d",
+                        objset_ref->_lineno, tmpref->_lineno);
+                    return failed_ioc_tao;
+                }
+                if(!is_open) continue;
             }
-            objset_ref = tmpref;
+            if(is_open || !objset_open) objset_ref = tmpref;
+            if(is_open) objset_open = 1;
         }
 
     }

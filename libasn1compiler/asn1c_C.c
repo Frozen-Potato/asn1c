@@ -554,6 +554,14 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
     } else if(ioc_tao.fatal_error) {
         return -1;
     }
+    /*
+     * The ids with a simple table constraint of another set than the table
+     * above (X.682 10.6 b) need the table of their own set.
+     */
+    TQ_FOR(v, &(expr->members), next) {
+        if(emit_member_own_table(arg, v)) return -1;
+    }
+    REDIR(saved_target);
 
 	/*
 	 * Name the [[ ]] groups (ext<N>) before any of them is compiled: the
@@ -1025,6 +1033,9 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 		}
 	} else if(ioc_tao.fatal_error) {
 		return -1;
+	}
+	TQ_FOR(v, &(expr->members), next) {
+		if(emit_member_own_table(arg, v)) return -1;
 	}
 
 	REDIR(OT_DEPS);
@@ -6538,6 +6549,31 @@ emit_selector_path(arg_t *arg, asn1p_expr_t **path, size_t n,
     return base;
 }
 
+/*
+ * The CLASS value field (the name after the &) whose values the component
+ * `memb` holds: `memb` is C.&id, or a defined type that is one (Top ::=
+ * C.&id ({S}), also through other defined types). NULL when it is not.
+ */
+static const char *
+component_class_value_field(arg_t *arg, asn1p_expr_t *memb) {
+    int depth;
+    for(depth = 0; depth < 32; depth++) {
+        const asn1p_ref_t *ref = memb->reference;
+        if(memb->meta_type != AMT_TYPEREF || memb->expr_type != A1TC_REFERENCE
+           || !ref || ref->comp_count < 1)
+            return NULL;
+        if(ref->comp_count == 2 && ref->components[1].lex_type == RLT_Amplowercase)
+            return ref->components[1].name;
+        if(ref->components[ref->comp_count - 1].name[0] == '&')
+            return NULL;
+        memb = WITH_MODULE_NAMESPACE(
+            memb->module, expr_ns,
+            asn1f_lookup_symbol_ex(arg->asn, expr_ns, memb, ref));
+        if(!memb) return NULL;
+    }
+    return NULL;
+}
+
 static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target = arg->target->target;
@@ -6748,11 +6784,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         if(sel_group) selector_settle_member(arg, sel_group);
     }
 
-    if(constraining_memb->meta_type != AMT_TYPEREF
-       || constraining_memb->expr_type != A1TC_REFERENCE
-       || constraining_memb->reference->comp_count != 2
-       || constraining_memb->reference->components[1].lex_type
-              != RLT_Amplowercase) {
+    const char *cfield = component_class_value_field(arg, constraining_memb);
+    if(!cfield) {
         FATAL(
             "Does not look like %s is a CLASS field reference (%s) on line "
             "%d",
@@ -6763,7 +6796,6 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             constraining_memb->_lineno);
         return -1;
     }
-    const char *cfield = constraining_memb->reference->components[1].name;
 
     ssize_t constraining_column = -1;
 
@@ -7301,6 +7333,8 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	const char *p;
 	ssize_t key_column;
 	int mchain;
+	asn1c_ioc_table_and_objset_t own_tao;
+	asn1c_ioc_table_and_objset_t *key_ioc = opt_ioc;
 
     if(WITH_MODULE_NAMESPACE(
            expr->module, expr_ns,
@@ -7310,6 +7344,16 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	} else {
 		outmost_tag = &outmost_tag_s;
 	}
+
+	/*
+	 * The key check of an id looks in the set of its own constraint (X.682
+	 * 10.6 b), which is not the table of the open types of the holder when
+	 * the holder has ids of several sets.
+	 */
+	own_tao = member_own_table(arg, expr);
+	if(own_tao.ioct && (!opt_ioc || !opt_ioc->ioct
+			    || own_tao.objset != opt_ioc->objset))
+		key_ioc = &own_tao;
 
 	OUT("{ ");
 
@@ -7485,7 +7529,7 @@ selector:
 					&& !strcmp(expr->Identifier, "Member"))
 				id = asn1c_type_name(arg, expr, TNF_SAFE);
 			OUT(" memb_%s_%s_%d", id,
-				member_key_column(arg, expr, opt_ioc) >= 0
+				member_key_column(arg, expr, key_ioc) >= 0
 					? "key" : "constraint",
 				arg->expr->_type_unique_index);
 		}
@@ -7576,7 +7620,7 @@ selector:
 		OUT("\n");
 	}
 
-	key_column = member_key_column(arg, expr, opt_ioc);
+	key_column = member_key_column(arg, expr, key_ioc);
 	if(key_column >= 0) {
 		/* The key of the table constraint must be one of the set's.
 		 * p points into a buffer that the code above reused. */
@@ -7584,7 +7628,7 @@ selector:
 		const char *mp = member_name_again(arg, expr);
 		snprintf(vname, sizeof(vname), "memb_%s_constraint_%d", mp,
 			arg->expr->_type_unique_index);
-		emit_table_key_function(arg, mp, "_key", 1, vname, opt_ioc->objset,
+		emit_table_key_function(arg, mp, "_key", 1, vname, key_ioc->objset,
 			key_column);
 	}
 

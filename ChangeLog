@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: a SEQUENCE or SET with ids of different object sets
+      (a CL.&id ({S1}), b CL.&id ({S2})) is no longer refused: each id is
+      checked against its own set, and only open types must share one (X.682
+      10.3-10.6, 10.10). An open type selected by a component typed by a
+      defined type that is a class field (code Top, Top ::= CL.&id ({S})) is
+      accepted, also through further defined types (X.682 10.12). Row 185 is
+      not a bug: S CL ::= {} is not an object set (X.681 12.1) (KNOWN-ISSUES
+      rows 180, 181, 185). Test: check-278, check-279.
     * Fixed: the Go backend generates a component relation constraint
       through a SEQUENCE or SET component whose id is in a [[ ]] group of
       that component ({@a.id}, X.682 10.8-10.10); it was refused. An open

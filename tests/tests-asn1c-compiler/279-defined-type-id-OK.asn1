@@ -1,0 +1,72 @@
+-- OK: Everything is fine
+-- The id that selects an open type (CL.&Value ({S}{@code})) is a component
+-- typed by a defined type that is the class field with a simple table
+-- constraint (Top ::= CL.&id ({S}), X.682 10.3-10.6, 10.12): the SEQUENCE,
+-- the SET, an alternative of a CHOICE, a type that renames Top, an OPTIONAL
+-- pair, and a component reached by a longer path ({@a.code}) select the type
+-- as a component written C.&id does. See
+-- check-279.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .279
+
+ModuleDefinedTypeId
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 279 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Value
+	} WITH SYNTAX { ID &id VALUE &Value }
+
+	S CL ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 2 VALUE INTEGER (0..255) }
+	}
+
+	Top ::= CL.&id ({S})
+	Alias ::= Top
+
+	ViaTop ::= SEQUENCE {
+		code	Top,
+		v	CL.&Value ({S}{@code})
+	}
+
+	-- the id follows the open type
+	ViaTopRev ::= SEQUENCE {
+		v	CL.&Value ({S}{@code}),
+		code	Top
+	}
+
+	ViaTopSet ::= SET {
+		code	Top,
+		v	CL.&Value ({S}{@code})
+	}
+
+	ViaAlias ::= SEQUENCE {
+		code	Alias,
+		v	CL.&Value ({S}{@code})
+	}
+
+	ViaTopOpt ::= SEQUENCE {
+		code	Top OPTIONAL,
+		v	CL.&Value ({S}{@code}) OPTIONAL
+	}
+
+	ViaCh ::= CHOICE {
+		a	SEQUENCE {
+			code	Top,
+			v	CL.&Value ({S}{@code})
+		},
+		b	Top
+	}
+
+	ViaAt ::= SEQUENCE {
+		a	SEQUENCE { code Top },
+		v	CL.&Value ({S}{@a.code})
+	}
+
+END
