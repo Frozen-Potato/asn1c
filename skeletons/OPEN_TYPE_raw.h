@@ -31,7 +31,8 @@ typedef enum OPEN_TYPE_raw_codec {
 	OPEN_TYPE_RAW_OER  = 2,	/* OER: the open type contents */
 	OPEN_TYPE_RAW_UPER = 3,	/* unaligned PER: the open type contents */
 	OPEN_TYPE_RAW_APER = 4,	/* aligned PER: the open type contents */
-	OPEN_TYPE_RAW_JER  = 5	/* JER: the JSON text of the value */
+	OPEN_TYPE_RAW_JER  = 5,	/* JER: the JSON text of the value */
+	OPEN_TYPE_RAW_XER  = 6	/* XER: the XML element of the value */
 } OPEN_TYPE_raw_codec_e;
 
 typedef struct OPEN_TYPE_raw {
@@ -48,6 +49,7 @@ asn_struct_compare_f OPEN_TYPE_raw_compare;
 asn_constr_check_f OPEN_TYPE_raw_constraint;
 ber_type_decoder_f OPEN_TYPE_raw_decode_ber;
 der_type_encoder_f OPEN_TYPE_raw_encode_der;
+xer_type_decoder_f OPEN_TYPE_raw_decode_xer;
 xer_type_encoder_f OPEN_TYPE_raw_encode_xer;
 #if !defined(ASN_DISABLE_OER_SUPPORT)
 oer_type_decoder_f OPEN_TYPE_raw_decode_oer;

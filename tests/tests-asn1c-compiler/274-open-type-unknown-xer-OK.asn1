@@ -1,0 +1,40 @@
+-- OK: Everything is fine
+-- With -fopen-type-unknown an open type whose id the extensible object set
+-- does not know is kept by every decoder (X.681 12.9, 14.10), XER included:
+-- the XML element of the value is kept as read and written back by the XER
+-- encoder (X.693 8.5). A closed set refuses the id (X.681 12.8). Shapes:
+-- the id before and after the open type, an OPTIONAL open type, an
+-- extension addition, a SET, an id of the outer SEQUENCE, a SET OF.
+-- See check-274.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-OER.-gen-JER.c
+-- and the -findirect-choice variant.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .274
+
+ModuleOpenUnknownXer
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 274 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IE ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+
+	Cls IE ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE INTEGER (0..255) } }
+	Ext IE ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE INTEGER (0..255) }, ... }
+
+	CSeq ::= SEQUENCE { id IE.&id ({Cls}), val IE.&Value ({Cls}{@id}) }
+	ESeq ::= SEQUENCE { id IE.&id ({Ext}), val IE.&Value ({Ext}{@id}) }
+	ESet ::= SET { id IE.&id ({Ext}), val IE.&Value ({Ext}{@id}) }
+	EOpt ::= SEQUENCE {
+		a INTEGER, id IE.&id ({Ext}), val IE.&Value ({Ext}{@id}) OPTIONAL,
+		z BOOLEAN }
+	EAdd ::= SEQUENCE {
+		a INTEGER, ..., id IE.&id ({Ext}), val IE.&Value ({Ext}{@id}), ... }
+	Outer ::= SEQUENCE {
+		id IE.&id ({Ext}), inner SEQUENCE { val IE.&Value ({Ext}{@id}) } }
+	Late ::= SEQUENCE { val IE.&Value ({Ext}{@id}), id IE.&id ({Ext}) }
+	Attr ::= SEQUENCE { id IE.&id ({Ext}), vals SET OF IE.&Value ({Ext}{@id}) }
+
+END

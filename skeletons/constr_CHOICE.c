@@ -923,8 +923,11 @@ CHOICE_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
         er.encoded = 0;
 
 		if(!(flags & XER_F_CANONICAL)) ASN__TEXT_INDENT(1, ilevel);
-		if(present == td->elements_count && CHOICE_has_unknown(td)) {
-			/* The element as it was received */
+		if(present == td->elements_count
+		   && (CHOICE_has_unknown(td)
+		       || (strcmp(elm->type->name, "OPEN_TYPE_raw") == 0))) {
+			/* The element as it was received (the unknown alternative
+			 * of a CHOICE or of an open type) */
 			tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
 					ilevel + 1, flags, cb, app_key);
 			if(tmper.encoded == -1) return tmper;

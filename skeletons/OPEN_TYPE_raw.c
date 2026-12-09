@@ -5,6 +5,8 @@
 #include <OPEN_TYPE_raw.h>
 #include <ber_tlv_tag.h>
 #include <ber_tlv_length.h>
+#include <xer_decoder.h>
+#include <ctype.h>
 #if !defined(ASN_DISABLE_PER_SUPPORT)
 #include <per_support.h>
 #endif  /* !defined(ASN_DISABLE_PER_SUPPORT) */
@@ -18,8 +20,6 @@
  * they are and notes its codec; every encoder writes them back, but only
  * for the codec that decoded them.
  */
-
-static xer_type_decoder_f OPEN_TYPE_raw_decode_xer;
 
 asn_TYPE_operation_t asn_OP_OPEN_TYPE_raw = {
 	OPEN_TYPE_raw_free,
@@ -97,6 +97,7 @@ raw_codec_name(asn_int_t codec) {
 	case OPEN_TYPE_RAW_UPER: return "UPER";
 	case OPEN_TYPE_RAW_APER: return "APER";
 	case OPEN_TYPE_RAW_JER:  return "JER";
+	case OPEN_TYPE_RAW_XER:  return "XER";
 	default:                 return "?";
 	}
 }
@@ -160,7 +161,7 @@ OPEN_TYPE_raw_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			td->name, __FILE__, __LINE__);
 		return -1;
 	}
-	if(st->codec < OPEN_TYPE_RAW_BER || st->codec > OPEN_TYPE_RAW_JER) {
+	if(st->codec < OPEN_TYPE_RAW_BER || st->codec > OPEN_TYPE_RAW_XER) {
 		ASN__CTFAIL(app_key, td, sptr, "%s: codec not set (%s:%d)",
 			td->name, __FILE__, __LINE__);
 		return -1;
@@ -327,20 +328,82 @@ OPEN_TYPE_raw_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 }
 
 /*
- * XER: an unknown value has no XML form.
+ * XER: the XML element of the value, from its opening tag to the closing one
+ * (or the one empty-element tag), kept as it was read and written back as it
+ * is. What the received element is made of is not known (X.693 8.5: the
+ * open type holds the XML value of its type, which is not known here), so
+ * it is only checked to be well-formed. The element is looked at again from
+ * its start every time more data comes: it is returned in one piece. The
+ * white space and the comments before it are skipped.
  */
-static asn_dec_rval_t
+asn_dec_rval_t
 OPEN_TYPE_raw_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
                          const asn_TYPE_descriptor_t *td, void **sptr,
                          const char *opt_mname, const void *buf_ptr,
                          size_t size) {
 	asn_dec_rval_t rv = {RC_FAIL, 0};
+	const char *p = (const char *)buf_ptr;
+	size_t pos = 0;
+	size_t start = 0;
+	int state = 0;
+	int depth = 0;
+	int done = 0;
+	int started = 0;
+
 	(void)opt_codec_ctx;
 	(void)td;
-	(void)sptr;
 	(void)opt_mname;
-	(void)buf_ptr;
-	(void)size;
+
+	while(!done) {
+		pxer_chunk_type_e ch_type;
+		ssize_t ch_size;
+		xer_check_tag_e tcv;
+
+		ch_size = xer_next_token(&state, p + pos, size - pos, &ch_type);
+		if(ch_size < 0) return rv;
+		if(ch_type == PXER_WMORE) {
+			rv.code = RC_WMORE;
+			return rv;
+		}
+		if(ch_type != PXER_TAG) {
+			if(depth == 0) {
+				size_t k;
+				if(ch_type == PXER_TEXT) {
+					for(k = 0; k < (size_t)ch_size; k++)
+						if(!isspace((unsigned char)p[pos + k])) return rv;
+				}
+				/* Not part of the element */
+				pos += ch_size;
+				continue;
+			}
+			pos += ch_size;
+			continue;
+		}
+		tcv = xer_check_tag(p + pos, (int)ch_size, "");
+		if(!started) {
+			start = pos;
+			started = 1;
+		}
+		switch(tcv) {
+		case XCT_UNKNOWN_BO:
+			if(depth == 0) done = 1;
+			break;
+		case XCT_UNKNOWN_OP:
+			depth++;
+			break;
+		case XCT_UNKNOWN_CL:
+			if(depth <= 0) return rv;
+			if(--depth == 0) done = 1;
+			break;
+		default:
+			return rv;
+		}
+		pos += ch_size;
+	}
+
+	if(raw_keep(sptr, OPEN_TYPE_RAW_XER, p + start, pos - start)) return rv;
+	rv.code = RC_OK;
+	rv.consumed = pos;
 	return rv;
 }
 
@@ -348,11 +411,19 @@ asn_enc_rval_t
 OPEN_TYPE_raw_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
                          int ilevel, enum xer_encoder_flags_e flags,
                          asn_app_consume_bytes_f *cb, void *app_key) {
+	const OPEN_TYPE_raw_t *st = (const OPEN_TYPE_raw_t *)sptr;
+	asn_enc_rval_t er = {0, 0, 0};
+
+	(void)td;
 	(void)ilevel;
 	(void)flags;
-	(void)cb;
-	(void)app_key;
-	ASN__ENCODE_FAILED;
+	if(!st || st->codec != OPEN_TYPE_RAW_XER || !st->raw.buf
+	   || !st->raw.size)
+		ASN__ENCODE_FAILED;
+	if(cb && cb(st->raw.buf, st->raw.size, app_key) < 0)
+		ASN__ENCODE_FAILED;
+	er.encoded = st->raw.size;
+	ASN__ENCODED_OK(er);
 }
 
 #if !defined(ASN_DISABLE_OER_SUPPORT)

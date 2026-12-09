@@ -16,7 +16,7 @@ const (
 	CodecUPER Codec = 3 // unaligned PER: the open type contents
 	CodecAPER Codec = 4 // aligned PER: the open type contents
 	CodecJER  Codec = 5 // JER: the JSON text of the value
-	CodecXER  Codec = 6 // XER: the text of the element (ChoiceUnknown only)
+	CodecXER  Codec = 6 // XER: the text of the element (C runtime only; Go has no XER)
 )
 
 // String returns the codec's name ("APER", ...), or "Codec(<n>)".
