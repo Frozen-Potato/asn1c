@@ -51,6 +51,9 @@ stamp-h*
 
 # /tests/
 /tests/tests-c-compiler/test-*
+/tests/tests-c-compiler/skel-cache
+/tests/tests-asn1c-smoke/skel-cache
+/tests/tests-randomized/skel-cache
 
 # /tests/tests-skeletons
 /tests/tests-skeletons/check-*

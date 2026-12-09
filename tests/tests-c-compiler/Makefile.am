@@ -181,4 +181,4 @@ EXTRA_DIST =    \
     check-src/check64-136.-gen-OER.c
 
 clean-local:
-	rm -rf test-*
+	rm -rf test-* skel-cache

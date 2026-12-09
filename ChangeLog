@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Tests: the generated-code test suites compile the C runtime once per
+      compiler command line and ASN_MODULE_CFLAGS (-gen-OER/-gen-PER/-gen-JER)
+      instead of once per test: tests-c-compiler (check-NNN), tests-asn1c-smoke
+      and tests-randomized copy the objects from a shared skel-cache/ directory
+      (tests/skel-cache.mk; rebuilt when the skeleton .c or any skeleton header
+      changes; safe under make -j). check-148, check-178, the INTEGER smoke
+      cases and the first randomized bundle still compile all skeletons in
+      their own directory with the generated Makefile; ASN1C_TEST_SKEL_CACHE=0
+      restores that for every test. Same tests, same flags and results;
+      tests-c-compiler goes from about 19 to 2 minutes of wall time at -j4.
     * Fixed: Go with `-findirect-choice`: an open type whose object set
       writes a CHOICE with a constructed alternative (`{ ID 7 TYPE CHOICE {
       a BOOLEAN, b SEQUENCE { w INTEGER (0..3) } } }`, also a SET, SEQUENCE

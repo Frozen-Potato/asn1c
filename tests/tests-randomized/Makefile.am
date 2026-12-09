@@ -52,4 +52,4 @@ EXTRA_DIST =                    \
     $(srcdir)/bundles/*.txt
 
 clean-local:
-	rm -rf .tmp.*
+	rm -rf .tmp.* skel-cache

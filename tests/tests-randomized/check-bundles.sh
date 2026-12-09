@@ -281,6 +281,14 @@ asn_compile() {
 
     rm -f converter-example.c
     ln -sf "../${srcdir}/random-test-driver.c" || cp "../${srcdir}/random-test-driver.c" .
+    # The skeleton objects (the same for every bundle) are compiled once per
+    # key (CC, CFLAGS, ASN_MODULE_CFLAGS) and copied into this directory, see
+    # tests/skel-cache.mk. The first bundle compiles them in its own directory
+    # with the generated converter-example.mk alone, as users do. Set
+    # ASN1C_TEST_SKEL_CACHE=0 to do that in every bundle.
+    use_skel_cache=yes
+    case "${ASN1C_TEST_SKEL_CACHE:-1}" in 0|no|off|false) use_skel_cache=no;; esac
+    case "${RNDTEMP}" in .tmp.00-NULL-bundle) use_skel_cache=no;; esac
     {
     echo "CFLAGS+= -DASN1_TEXT='$short_asn'";
     echo "ASN_PROGRAM = random-test-driver"
@@ -288,6 +296,15 @@ asn_compile() {
     echo
     echo "include converter-example.mk"
     echo
+    if [ "${use_skel_cache}" = yes ]; then
+        skel_src_dir=`cd "${abs_top_srcdir}/skeletons" && pwd`
+        skel_key=`printf '%s\n' "${CC:-cc}" "${CFLAGS}" "${skel_src_dir}" | cksum | cut -d' ' -f1`
+        echo "SKEL_SRC_DIR = ${skel_src_dir}"
+        echo "SKEL_CACHE_DIR = ${abs_builddir}/skel-cache/${skel_key}"
+        echo "SKEL_BASE_CFLAGS = ${CFLAGS}"
+        echo "include ${skel_src_dir}/../tests/skel-cache.mk"
+        echo
+    fi
     echo "all-tests-succeeded: ${abs_top_builddir}/asn1c/asn1c \$(ASN_PROGRAM_SRCS) \$(ASN_MODULE_SRCS) \$(ASN_MODULE_HDRS)"
     echo "	@rm -f \$@"
     echo "	@echo Previous try did not go correctly. To reproduce:"

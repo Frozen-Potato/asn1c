@@ -8,5 +8,5 @@ SUBDIRS = \
     tests-c-compiler        \
     tests-randomized
 
-EXTRA_DIST = README
+EXTRA_DIST = README skel-cache.mk
 

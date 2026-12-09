@@ -7,3 +7,6 @@ TESTS = $(dist_check_SCRIPTS)
 CLEANFILES = Makefile.am.* test* *.[acho]
 
 EXTRA_DIST = README
+
+clean-local:
+	rm -rf skel-cache

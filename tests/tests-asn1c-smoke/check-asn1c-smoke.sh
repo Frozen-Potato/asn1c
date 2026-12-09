@@ -24,6 +24,15 @@ print_state() {
     exit $err
 }
 
+# The skeleton objects are compiled once per key (flags, ASN_MODULE_CFLAGS)
+# and copied into the project, see tests/skel-cache.mk. The first type
+# (INTEGER) is built the plain way, with the generated converter-example.mk
+# alone, in every variant; set ASN1C_TEST_SKEL_CACHE=0 to build all that way.
+skel_src_dir=$(cd "${top_srcdir}/skeletons" && pwd)
+skel_key=$(printf '%s\n' "${CC:-cc}" "-O0" "${skel_src_dir}" | cksum | cut -d' ' -f1)
+use_skel_cache=yes
+case "${ASN1C_TEST_SKEL_CACHE:-1}" in 0|no|off|false) use_skel_cache=no;; esac
+
 verify() {
     local type="$1"
     local flags="$2"
@@ -39,7 +48,18 @@ verify() {
 
     echo "Module DEFINITIONS::=BEGIN T::=$type END" > test.asn
     $asncmd
-    CFLAGS=-O0 ${MAKE:-make} -f converter-example.mk | tail -10
+    if [ "${use_skel_cache}" = yes ] && [ "${plain_build:-no}" = no ]; then
+        {
+        echo "SKEL_SRC_DIR = ${skel_src_dir}"
+        echo "SKEL_CACHE_DIR = $(pwd)/skel-cache/${skel_key}"
+        echo "SKEL_BASE_CFLAGS = -O0"
+        echo "include converter-example.mk"
+        echo "include $(cd "${top_srcdir}" && pwd)/tests/skel-cache.mk"
+        } > smoke.mk
+        CFLAGS=-O0 ${MAKE:-make} -f smoke.mk | tail -10
+    else
+        CFLAGS=-O0 ${MAKE:-make} -f converter-example.mk | tail -10
+    fi
 }
 
 verify_type_with_variants() {
@@ -52,6 +72,7 @@ verify_type_with_variants() {
 }
 
 verify_compile_and_link_variants() {
+    plain_build=yes
     for type in INTEGER "INTEGER(0..1)" "ENUMERATED{foo}" NULL BOOLEAN \
                 "BIT STRING" \
                 "OBJECT IDENTIFIER" "RELATIVE-OID" \
@@ -60,6 +81,7 @@ verify_compile_and_link_variants() {
                 "OCTET STRING" IA5String "IA5String(SIZE(1))" UTF8String \
                 REAL "SET OF INTEGER" "SEQUENCE OF INTEGER"; do
         verify_type_with_variants "$type"
+        plain_build=no
     done
 }
 
