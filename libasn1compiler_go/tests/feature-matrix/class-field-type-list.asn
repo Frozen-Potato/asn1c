@@ -1,0 +1,12 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &Val }
+CL2 ::= CLASS { &id INTEGER (0..255) UNIQUE, &Val }
+Top2 ::= CL.&id (1..5)
+-- a SEQUENCE OF or SET OF whose element is such a type, or a bare class field
+SofT ::= SEQUENCE OF Top2
+SetT ::= SET OF Top2
+SofC ::= SEQUENCE OF CL2.&id
+SofI ::= SEQUENCE OF CL.&id (1..5)
+SofB ::= SEQUENCE OF CL.&id
+Inl ::= SEQUENCE { l SEQUENCE OF Top2, m SEQUENCE OF CL2.&id }
+END

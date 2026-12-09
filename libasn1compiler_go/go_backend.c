@@ -79,6 +79,7 @@ asn1cgo_generate(asn1p_t *asn, const char *go_outdir, enum asn1c_flags flags,
     /* Support gate first: any off-table construct is a hard error before the
      * Go side touches the disk. */
     if(!g_walk_done && go_walk_asts(asn)) return -1;
+    go_resolve_classfield_types(asn);
     /* go_generate is the name pass: it resolves every Go name, writes the name
      * dump when ASN1CGO_DUMP_NAMES names a file, and writes the package skeleton
      * when go_outdir is non-empty. The driver dispatches here only when -Fgo is

@@ -1,4 +1,23 @@
 0.9.29-go.29:
+    * Fixed: Go: an open type that is an alternative of a CHOICE, selected by
+      a component outside the CHOICE (c CHOICE { v C.&Value ({S}{@id}), o
+      BOOLEAN }, the id before or after it, {@id}, {@.id}, {@..id}, the CHOICE
+      in a SET, OPTIONAL, an extension addition, a [[ ]] group, another CHOICE
+      or a SEQUENCE OF; X.682 10.9, 10.14) is generated, as C does; the Go
+      backend refused it. The alternative is a pointer to the value union of
+      the object set (V *TCV, the discriminant selects it); an id that
+      selects another type and an open type present without its id are
+      refused (X.682 10.18); -fopen-type-unknown keeps an unknown id as
+      Unknown. A SEQUENCE, CHOICE, SEQUENCE OF or ENUMERATED written in an
+      object of the set is also accepted in the value union of an open type
+      alternative and of a list element (the converter C did not compile).
+      A defined type that is a class field (Top2 ::= CL.&id (1..5)) is
+      generated as a Go type with its own codec and is accepted as a SEQUENCE
+      component, CHOICE alternative and SEQUENCE OF / SET OF element, as is
+      a bare class field element (SEQUENCE OF CL.&id); Go refused them ("flat:
+      unresolved ref Member"). The Go bytes equal C's, with the constraints of
+      the field (Top2 value 5 is 80 in UPER and APER) (KNOWN-ISSUES rows 169,
+      187). Test: Go e2e choiceopen, classtype, gounknown.
     * Fixed: C: a SEQUENCE or SET component whose type is a class field, or a
       defined type that is a class field, with a DEFAULT (i CL.&id DEFAULT 7,
       t Top DEFAULT 4 with Top ::= CL.&id) had a plain member in the C

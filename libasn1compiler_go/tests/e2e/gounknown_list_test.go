@@ -88,3 +88,73 @@ func TestListOpenUnknownKnownIds(t *testing.T) {
 		t.Error("a mixed list encoded")
 	}
 }
+
+// An open type that is an alternative of a CHOICE (UChoice, X.682 10.9, 10.14):
+// the value of the id 4 decodes as the Unknown alternative of the value union
+// of the alternative, keeps the octets and the codec it was received with,
+// and encodes again unchanged with that codec only.
+func TestChoiceAltOpenUnknown(t *testing.T) {
+	vec := guVectors["choice"]
+	for _, c := range []struct {
+		name  string
+		codec rt.Codec
+		in    []byte
+		dec   func([]byte) (*gu.UChoice, error)
+		enc   func(*gu.UChoice) ([]byte, error)
+	}{
+		{"APER", rt.CodecAPER, vec.aper, gu.DecodeUChoice, (*gu.UChoice).Encode},
+		{"UPER", rt.CodecUPER, vec.uper, gu.DecodeUPERUChoice, (*gu.UChoice).EncodeUPER},
+		{"JER", rt.CodecJER, vec.jer, gu.DecodeJERUChoice, (*gu.UChoice).EncodeJER},
+	} {
+		v, err := c.dec(c.in)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if v.Cid != 4 || v.Cval.Present != gu.UChoiceCvalPrV || v.Cval.V == nil ||
+			v.Cval.V.Present != gu.UChoiceCvalVPrUnknown || v.Cval.V.Unknown == nil ||
+			v.Cval.V.Unknown.Codec != c.codec || len(v.Cval.V.Unknown.Bytes) == 0 {
+			t.Fatalf("%s: %+v", c.name, v)
+		}
+		out, err := c.enc(v)
+		if err != nil || !bytes.Equal(out, c.in) {
+			t.Fatalf("%s: encoded back as %x (%v), received %x", c.name, out, err, c.in)
+		}
+		for _, o := range []struct {
+			name string
+			enc  func(*gu.UChoice) ([]byte, error)
+		}{{"APER", (*gu.UChoice).Encode}, {"UPER", (*gu.UChoice).EncodeUPER}, {"JER", (*gu.UChoice).EncodeJER}} {
+			if o.name != c.name {
+				if _, err := o.enc(v); err == nil {
+					t.Errorf("%s: a %s value encoded as %s", c.name, c.name, o.name)
+				}
+			}
+		}
+	}
+	if n := rt.ArenaBalance(); n != 0 {
+		t.Fatalf("arena balance %d", n)
+	}
+	// a known id still decodes as its alternative
+	yes := true
+	k := &gu.UChoice{Cid: 1, Cval: gu.UChoiceCval{Present: gu.UChoiceCvalPrV,
+		V: &gu.UChoiceCvalV{Present: gu.UChoiceCvalVPrINTEGER0255}}}
+	n := int64(5)
+	k.Cval.V.INTEGER0255 = &n
+	b, err := k.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := gu.DecodeUChoice(b)
+	if err != nil || got.Cval.V.INTEGER0255 == nil || *got.Cval.V.INTEGER0255 != 5 {
+		t.Fatalf("decoded %+v (%v)", got, err)
+	}
+	// the other alternative carries no open type
+	o := &gu.UChoice{Cid: 1, Cval: gu.UChoiceCval{Present: gu.UChoiceCvalPrO, O: &yes}}
+	if b, err = o.Encode(); err != nil {
+		t.Errorf("o: %v", err)
+	}
+	// an id that the set does not have, with the alternative of a known id
+	bad := &gu.UChoice{Cid: 7, Cval: k.Cval}
+	if _, err := bad.Encode(); err == nil {
+		t.Error("id 7 as INTEGER encoded")
+	}
+}

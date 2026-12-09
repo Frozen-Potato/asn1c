@@ -53,6 +53,8 @@ go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
         char *env_cid = NULL;
         if(go_construct_is_classfield_ref(mem)) {
             asn1p_expr_t *decl = go_classfield_declared_type(ctx, mem);
+            if(decl && go_construct_classify(decl) == GO_CONSTR_BIT_STRING)
+                go_mark_bitstring_module(ctx->bag, ctx->module);
             if(decl && !decl->Identifier) {
                 /* an inline class-field type (`&id INTEGER (0..255)`):
                  * no named type behind it; the C member is the bare
@@ -1146,8 +1148,22 @@ done_seen:
  * (cached for the run, freed by go_open_elem_reset()).
  * ------------------------------------------------------------------------- */
 
+static asn1p_expr_t *open_choice_build(asn1c_ioc_table_and_objset_t *ioc,
+                                       ssize_t col, asn1p_expr_t *src,
+                                       asn1p_expr_t *parent, int unused);
+
 static struct { asn1p_expr_t *list, *choice; } *g_oe;
 static size_t g_oe_n, g_oe_cap;
+
+/* Is ch the value union of an open type built by this file? The alternatives
+ * of such a union are members of the C union (never pointers). */
+int
+go_is_open_union(const asn1p_expr_t *ch) {
+    size_t i;
+    for(i = 0; i < g_oe_n; i++)
+        if(g_oe[i].choice == ch) return 1;
+    return 0;
+}
 
 void
 go_open_elem_reset(void) {
@@ -1165,7 +1181,7 @@ go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
     asn1c_ioc_table_and_objset_t ioc;
     arg_t arg;
     ssize_t col = -1;
-    size_t i, c, r;
+    size_t i, c;
     if(!el) return NULL;
     for(i = 0; i < g_oe_n; i++)
         if(g_oe[i].list == list) return g_oe[i].choice;
@@ -1201,24 +1217,7 @@ go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
         ctx->bag->failed = 1;
         return NULL;
     }
-    ch = asn1p_expr_new(list->_lineno, list->module);
-    if(!ch) abort();
-    ch->meta_type = AMT_TYPE;
-    ch->expr_type = ASN_CONSTR_CHOICE;
-    ch->parent_expr = list;
-    for(r = 0; r < ioc.ioct->rows; r++) {
-        struct asn1p_ioc_cell_s *cell = &ioc.ioct->row[r]->column[col];
-        asn1p_expr_t *m;
-        if(!cell->value) continue;
-        if(asn1p_lookup_child(ch, cell->value->Identifier)) continue;
-        m = asn1p_expr_clone(cell->value, 0);
-        if(!m) abort();
-        asn1p_expr_add(ch, m);
-    }
-    /* X.681 14.10: an extensible set may carry ids this module does not
-     * know; with -fopen-type-unknown C keeps such a value as received */
-    if(go_open_type_unknown() && ioc.ioct->extensible)
-        ch->_mark |= TM_OTUNKNOWN;
+    ch = open_choice_build(&ioc, col, list, list, 0);
     if(g_oe_n + 1 > g_oe_cap) {
         size_t nc = g_oe_cap ? g_oe_cap * 2 : 8;
         void *np = realloc(g_oe, nc * sizeof(*g_oe));
@@ -1229,6 +1228,110 @@ go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
     g_oe[g_oe_n].list = list;
     g_oe[g_oe_n].choice = ch;
     g_oe_n++;
+    return ch;
+}
+
+/* The CHOICE of the alternatives of the &Type column col of the object set
+ * (a value union, as asn1c_lang_C_OpenType builds it), a child of parent. */
+static asn1p_expr_t *
+open_choice_build(asn1c_ioc_table_and_objset_t *ioc, ssize_t col,
+                  asn1p_expr_t *src, asn1p_expr_t *parent, int unused) {
+    asn1p_expr_t *ch;
+    size_t r;
+    (void)unused;
+    ch = asn1p_expr_new(src->_lineno, src->module);
+    if(!ch) abort();
+    ch->meta_type = AMT_TYPE;
+    ch->expr_type = ASN_CONSTR_CHOICE;
+    ch->parent_expr = parent;
+    for(r = 0; r < ioc->ioct->rows; r++) {
+        struct asn1p_ioc_cell_s *cell = &ioc->ioct->row[r]->column[col];
+        asn1p_expr_t *m;
+        if(!cell->value) continue;
+        if(asn1p_lookup_child(ch, cell->value->Identifier)) continue;
+        m = asn1p_expr_clone(cell->value, 0);
+        if(!m) abort();
+        asn1p_expr_add(ch, m);
+    }
+    /* X.681 14.10: an extensible set may carry ids this module does not
+     * know; with -fopen-type-unknown C keeps such a value as received */
+    if(go_open_type_unknown() && ioc->ioct->extensible)
+        ch->_mark |= TM_OTUNKNOWN;
+    return ch;
+}
+
+/* An open type that is an alternative of a CHOICE (`v C.&Value({S}{@id})`,
+ * selected by a component outside the CHOICE, X.682 10.9, 10.14): the C
+ * alternative is the value union of the object set, `struct <C>__<v> {
+ * <C>__<v>_PR present; union choice }`, exactly the struct of an inline CHOICE
+ * alternative of that name whose alternatives are the types of the &Value
+ * column. The Go alternative is built as such an inline CHOICE (the result,
+ * cached for the run and freed by go_open_elem_reset()). NULL on failure. */
+static asn1p_expr_t *build_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt);
+
+asn1p_expr_t *
+go_open_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt) {
+    size_t i;
+    if(!go_construct_is_open_type(alt)) return NULL;
+    for(i = 0; i < g_oe_n; i++)
+        if(g_oe[i].list == alt) return g_oe[i].choice;
+    {
+        asn1p_expr_t *ch = build_alt_choice(ctx, alt);
+        if(!ch) return NULL;
+        if(g_oe_n + 1 > g_oe_cap) {
+            size_t nc = g_oe_cap ? g_oe_cap * 2 : 8;
+            void *np = realloc(g_oe, nc * sizeof(*g_oe));
+            if(!np) abort();
+            g_oe = np;
+            g_oe_cap = nc;
+        }
+        g_oe[g_oe_n].list = alt;
+        g_oe[g_oe_n].choice = ch;
+        g_oe_n++;
+        return ch;
+    }
+}
+
+static asn1p_expr_t *
+build_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt) {
+    asn1c_ioc_table_and_objset_t ioc;
+    arg_t arg;
+    ssize_t col = -1;
+    size_t c;
+    asn1p_expr_t *ch;
+    memset(&arg, 0, sizeof arg);
+    arg.asn = ctx->asn;
+    arg.ns = ctx->ns;
+    arg.expr = alt;
+    ioc = asn1c_get_ioc_table_for_member(&arg, alt);
+    if(!ioc.ioct || ioc.ioct->rows == 0) {
+        fprintf(stderr,
+                "asn1cgo: open type alternative %s: no object set rows found "
+                "(module %s)\n", alt->Identifier ? alt->Identifier : "?",
+                ctx->module ? ctx->module : "?");
+        ctx->bag->failed = 1;
+        return NULL;
+    }
+    for(c = 0; c < ioc.ioct->row[0]->columns; c++)
+        if(ioc.ioct->row[0]->column[c].field
+           && ioc.ioct->row[0]->column[c].field->Identifier
+           && strcmp(ioc.ioct->row[0]->column[c].field->Identifier,
+                     alt->reference->components[1].name) == 0) {
+            col = (ssize_t)c;
+            break;
+        }
+    if(col < 0) {
+        fprintf(stderr,
+                "asn1cgo: open type alternative %s: the object class has no "
+                "field %s (module %s)\n",
+                alt->Identifier ? alt->Identifier : "?",
+                alt->reference->components[1].name,
+                ctx->module ? ctx->module : "?");
+        ctx->bag->failed = 1;
+        return NULL;
+    }
+    ch = open_choice_build(&ioc, col, alt, alt->parent_expr, 0);
+    ch->Identifier = alt->Identifier ? strdup(alt->Identifier) : NULL;
     return ch;
 }
 
@@ -1652,6 +1755,8 @@ dotted_member(asn1p_expr_t *seq, const char *p, int *alt_index) {
  * an alternative that breaks a recursion (EM_INDIRECT). */
 static int
 choice_alt_is_ptr(const asn1p_expr_t *m) {
+    /* the value union of an open type alternative is never one */
+    if(go_construct_is_open_type(m)) return 0;
     return go_indirect_choice() || (m->marker.flags & EM_INDIRECT) != 0;
 }
 
@@ -1961,7 +2066,12 @@ outer_visit(struct ov_state *st, asn1p_expr_t *cont, const char *acc,
             char *c2 = dfmt("%s && %s", conds, next);
             free(c); c = c2;
         }
-        if(m->expr_type == ASN_CONSTR_SEQUENCE_OF
+        if(is_choice && go_construct_is_open_type(m)) {
+            /* an open type alternative: its id is a component of an
+             * enclosing type (X.682 10.9, 10.14), checked when the
+             * alternative is present */
+            outer_open_type(st, m, m, acc, acc_ptr, c);
+        } else if(m->expr_type == ASN_CONSTR_SEQUENCE_OF
            || m->expr_type == ASN_CONSTR_SET_OF) {
             /* one loop per list level; the flat elements are values */
             asn1p_expr_t *el = m;

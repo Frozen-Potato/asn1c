@@ -690,20 +690,6 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
         asn1p_expr_t *v;
         int elements = 0, comp_mode = 0, first_extension = -1;
         int max_ext_index = -1;
-        /* An open type as an alternative of a CHOICE has no Go
-         * representation (a refusal, instead of a failure of the layout). */
-        TQ_FOR(v, &(parent->members), next)
-            if(go_construct_is_open_type(v)) {
-                fprintf(stderr,
-                        "asn1cgo: open type alternative %s of %s: an open "
-                        "type as an alternative of a CHOICE is not supported "
-                        "by the Go backend (module %s)\n",
-                        v->Identifier ? v->Identifier : "?",
-                        parent->Identifier ? parent->Identifier
-                        : (ctx->toptype ? ctx->toptype : "?"),
-                        ctx->module ? ctx->module : "?");
-                return -1;
-            }
         TQ_FOR(v, &(parent->members), next) {
             if(v->expr_type == A1TC_EXTENSIBLE) {
                 if((++comp_mode) == 1)
@@ -732,14 +718,17 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
      * member its component relation constraint names must be a member of the
      * struct itself, of the top-level type or of one of its extension
      * addition groups (the others are not supported by the Go backend). */
-    if(go_is_struct_kind(parent->expr_type)) {
+    if(go_is_struct_kind(parent->expr_type)
+       || parent->expr_type == ASN_CONSTR_CHOICE) {
         asn1p_expr_t *open_m = NULL;
+        const int is_choice = parent->expr_type == ASN_CONSTR_CHOICE;
+        asn1p_expr_t *scan;
         /* An open type element of a SET OF / SEQUENCE OF selected by a
          * component of an enclosing type (the X.501 Attribute pattern,
          * KNOWN-ISSUES row 155): the list is a list of value unions, the id
          * an ordinary component of the type the constraint names. */
         TQ_FOR(child, &(parent->members), next) {
-            asn1p_expr_t *el = go_list_open_elem(child);
+            asn1p_expr_t *el = is_choice ? NULL : go_list_open_elem(child);
             const asn1p_constraint_t *cr;
             char at_msg[600];
             asn1c_at_res_t at_res;
@@ -776,8 +765,18 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                 return -1;
             }
         }
-        TQ_FOR(child, &(parent->members), next)
-            if(go_construct_is_open_type(child)) { open_m = child; break; }
+        /* a SEQUENCE or SET has one open type; a CHOICE may have several
+         * open type alternatives (X.682 10.9, 10.14), each checked */
+        scan = TQ_FIRST(&parent->members);
+        for(;;) {
+        open_m = NULL;
+        for(; scan; scan = TQ_NEXT(scan, next))
+            if(go_construct_is_open_type(scan)) {
+                open_m = scan;
+                scan = TQ_NEXT(scan, next);
+                break;
+            }
+        if(!open_m) break;
         asn1p_expr_t *idm = NULL;
         int outer_id = 0;   /* the id is a component of an enclosing type */
         asn1p_expr_t *outer_target = NULL;
@@ -854,6 +853,8 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                     ctx->toptype ? ctx->toptype : "?",
                     ctx->module ? ctx->module : "?");
             return -1;
+        }
+        if(!is_choice) break;
         }
     }
     TQ_FOR(child, &(parent->members), next) {
@@ -1319,4 +1320,81 @@ go_walk_asts(asn1p_t *asn) {
     }
     cov_write();
     return 0;
+}
+
+/* ------------------------------------------------------------------------- */
+/*
+ * A defined type or a SEQUENCE OF / SET OF element that is a fixed-type class
+ * field whose declared type is written inline in the class (Top2 ::=
+ * CL.&id (1..5), SEQUENCE OF CL.&id with CL ::= CLASS { &id INTEGER, ... }) is
+ * a leaf type of that declared type with the constraint applied in series
+ * (X.681 14.3, X.680 50.1); the C pass emits it as that leaf. Chased to its
+ * terminal it is the declared type of the class field, which has no name of
+ * its own, so the Go passes (naming, Flat IR, converters) found no type to
+ * name ("unresolved ref Member"). The reference is therefore replaced by the
+ * declared type, in place and after the C pass has run: the constraints stay
+ * on the node, so it is the same INTEGER (1..5), and the Go passes see
+ * `Top2 ::= INTEGER (1..5)`, which they already handle.
+ */
+static void
+resolve_classfield_in_place(asn1p_t *asn, asn1_namespace_t *ns,
+                            asn1p_expr_t *e) {
+    asn1p_expr_t *r, *d;
+    if(!go_construct_is_classfield_fixedtype(e) || !e->reference) return;
+    r = asn1f_class_access_ex(asn, NULL, ns, e, NULL, e->reference);
+    if(!r) return;
+    d = r;
+    if(r->expr_type == A1TC_REFERENCE || r->meta_type == AMT_TYPEREF) {
+        d = asn1f_find_terminal_type_ex(asn, ns, r);
+        if(!d) return;
+    }
+    /* a declared type with a name is chased to that named type already */
+    if(d->Identifier) return;
+    if(go_construct_classify(d) == GO_CONSTR_UNSUPPORTED
+       || go_is_struct_kind(d->expr_type)
+       || d->expr_type == ASN_CONSTR_CHOICE
+       || go_is_list_kind(d->expr_type))
+        return;
+    /* the enumeration items, the named numbers or the named bits are the
+     * members of the type */
+    if(TQ_FIRST(&d->members)) {
+        asn1p_expr_t *cl = asn1p_expr_clone(d, 0), *m;
+        if(!cl) return;
+        TQ_CONCAT(&e->members, &cl->members, next);
+        TQ_FOR(m, &(e->members), next)
+            m->parent_expr = e;
+    }
+    e->expr_type = d->expr_type;
+    e->meta_type = AMT_TYPE;
+    e->reference = NULL;
+}
+
+static void
+resolve_classfield_walk(asn1p_t *asn, asn1_namespace_t *ns,
+                        asn1p_expr_t *e, int top) {
+    asn1p_expr_t *m;
+    if(e->meta_type == AMT_OBJECTCLASS || e->meta_type == AMT_OBJECT
+       || e->meta_type == AMT_VALUESET || e->meta_type == AMT_VALUE)
+        return;
+    if(e->lhs_params && e->spec_index == -1) return;   /* a template */
+    if(top) resolve_classfield_in_place(asn, ns, e);
+    if(e->expr_type == ASN_CONSTR_SEQUENCE_OF
+       || e->expr_type == ASN_CONSTR_SET_OF) {
+        m = TQ_FIRST(&e->members);
+        if(m) resolve_classfield_in_place(asn, ns, m);
+    }
+    TQ_FOR(m, &(e->members), next)
+        resolve_classfield_walk(asn, ns, m, 0);
+}
+
+void
+go_resolve_classfield_types(asn1p_t *asn) {
+    asn1p_module_t *mod;
+    TQ_FOR(mod, &(asn->modules), mod_next) {
+        asn1_namespace_t *ns = asn1_namespace_new_from_module(mod, 1);
+        asn1p_expr_t *expr;
+        TQ_FOR(expr, &(mod->members), next)
+            resolve_classfield_walk(asn, ns, expr, 1);
+        asn1_namespace_free(ns);
+    }
 }

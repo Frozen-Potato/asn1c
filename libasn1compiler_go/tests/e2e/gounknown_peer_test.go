@@ -40,7 +40,10 @@ func guPeerValues() map[string]func() ([]byte, []byte, []byte, error) {
 	list := &gu.UList{Lid: 4, Lvals: gu.UListLvals{
 		{Present: gu.UListLvalsMemberPrBOOLEAN, BOOLEAN: &yes},
 		{Present: gu.UListLvalsMemberPrBOOLEAN, BOOLEAN: &no}}}
+	choice := &gu.UChoice{Cid: 4, Cval: gu.UChoiceCval{Present: gu.UChoiceCvalPrV,
+		V: &gu.UChoiceCvalV{Present: gu.UChoiceCvalVPrBOOLEAN, BOOLEAN: &yes}}}
 	return map[string]func() ([]byte, []byte, []byte, error){
+		"choice": enc(choice.Encode, choice.EncodeUPER, choice.EncodeJER),
 		"list": enc(list.Encode, list.EncodeUPER, list.EncodeJER),
 		"same": enc(same.Encode, same.EncodeUPER, same.EncodeJER),
 		"root": enc(root.Encode, root.EncodeUPER, root.EncodeJER),

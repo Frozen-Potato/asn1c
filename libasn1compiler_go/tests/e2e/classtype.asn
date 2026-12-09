@@ -1,0 +1,48 @@
+ClassType DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A defined type that is a class field with a constraint of its own (Top2 ::=
+-- CL.&id (1..5)) is the field's type with the constraint applied in series
+-- (X.681 14.3, X.680 50.1), as INTEGER (1..5): it is a Go type with its own
+-- codec, and the type of a SEQUENCE component, a CHOICE alternative and a
+-- SEQUENCE OF or SET OF element, as is a bare class field element (SEQUENCE OF
+-- CL.&id). The range is checked and PER encodes the value constrained. Generated
+-- in the same run as the other e2e specs (tests/run-e2e.sh); see
+-- classtype_test.go.
+
+    CL ::= CLASS { &id INTEGER UNIQUE, &Val } WITH SYNTAX { ID &id VAL &Val }
+    -- the class constrains the field itself
+    CL2 ::= CLASS { &id INTEGER (0..255) UNIQUE, &Val }
+    CL3 ::= CLASS { &id IA5String (SIZE(1..4)) UNIQUE }
+    -- the declared type has enumeration items
+    CL4 ::= CLASS { &b BIT STRING (SIZE(4)) UNIQUE, &o OCTET STRING (SIZE(2)) }
+    CL5 ::= CLASS { &e ENUMERATED { alpha, beta, gamma } UNIQUE }
+
+    Top2 ::= CL.&id (1..5)
+    Top2e ::= CL.&id (1..5, ...)
+    Top7 ::= CL2.&id (1..5)
+    Top8 ::= CL3.&id (SIZE(2..3))
+    Top11 ::= CL.&id (1..5) (2..4)
+    Top4 ::= Top2
+    TopE ::= CL5.&e
+    -- not used by another type: a PDU of its own
+    Lone ::= CL.&id (1..5)
+    LoneE ::= CL.&id (1..5, ...)
+    LoneS ::= CL3.&id (SIZE(2..3))
+
+    Seq ::= SEQUENCE { m CL.&id (1..5), n Top2 }
+    SeqE ::= SEQUENCE { a Top2e, b Top7, c Top4 }
+    Str ::= SEQUENCE { s Top8, t Top11 }
+    Opt ::= SEQUENCE { a Top2 OPTIONAL, b Top2 DEFAULT 3 }
+    Cho ::= CHOICE { f CL2.&id, g Top2 }
+    SofT ::= SEQUENCE OF Top2
+    SofC ::= SEQUENCE OF CL2.&id
+    SofI ::= SEQUENCE OF CL.&id (1..5)
+    SetT ::= SET OF Top2
+    SofS ::= SEQUENCE OF Top8
+    -- components that are class fields of BIT STRING and OCTET STRING
+    BitsM ::= SEQUENCE { a CL4.&b, b CL4.&o }
+    EnumSeq ::= SEQUENCE { e TopE, l SEQUENCE OF TopE }
+    LoneEn ::= CL5.&e
+
+END

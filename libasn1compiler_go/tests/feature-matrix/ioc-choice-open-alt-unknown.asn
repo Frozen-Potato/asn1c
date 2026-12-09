@@ -1,0 +1,7 @@
+-- flags: -fopen-type-unknown
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) }, ... }
+-- an extensible object set keeps an unknown id as received (X.681 14.10)
+T ::= SEQUENCE { id C.&id ({S}), c CHOICE { v C.&Value ({S}{@id}), o BOOLEAN } }
+END

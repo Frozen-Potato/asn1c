@@ -151,13 +151,23 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
     /* Flat: the present member is the int32 prim row (the CHOICE mapping
      * row: present-first as a prim column). */
     go_flat_member_prim("int32_t", "present", 0);
-    asn1p_expr_t *alt;
+    asn1p_expr_t *alt, *alt_it;
     int alt_seq = 0;   /* _PR value: sequential over emitted alts (asn1c_C.c
                         * :985-996 lists NOTHING + alts with NO explicit
                         * values, so implicit numbering 0,1,2... follows the
                         * TQ_FOR order; the PrNothing row above consumed 0). */
-    TQ_FOR(alt, &(choice_expr->members), next) {
+    TQ_FOR(alt_it, &(choice_expr->members), next) {
+        int open_alt = 0;
+        alt = alt_it;
         if(alt->expr_type == A1TC_EXTENSIBLE) continue;       /* "..." */
+        if(go_construct_is_open_type(alt)) {
+            /* an open type alternative is the value union of its object
+             * set: an inline CHOICE alternative of the same name (whose C
+             * slot is never a pointer) */
+            alt = go_open_alt_choice(ctx, alt);
+            if(!alt) { ctx->bag->failed = 1; return; }
+            open_alt = 1;
+        }
 
         /* A BIT.STRING alt marks this module for the BitString helper (the same
          * membership the plain-member chase applies; a CHOICE alt may be a plain
@@ -281,6 +291,7 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                 if(go_indirect_choice() && aterm
                    && (aterm->expr_type & ASN_CONSTR_MASK))
                     cstars = 1;
+                if(open_alt || go_is_open_union(choice_expr)) cstars = 0;
                 if(alt->expr_type == ASN_BASIC_ENUMERATED) {
                     /* an inline ENUMERATED alt collapses to the bare int32
                      * slot (the ENUMERATED mapping row, the same form used

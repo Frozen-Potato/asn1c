@@ -53,4 +53,10 @@ var guVectors = map[string]guVector{
 		guHex("00040201000180"),
 		[]byte(`{"lid":4,"lvals":[true,false]}`),
 	},
+	// an open type alternative of a CHOICE, the id 4 in the SEQUENCE
+	"choice": {
+		guHex("0004000180"),
+		guHex("000400c000"),
+		[]byte(`{"cid":4,"cval":{"v":true}}`),
+	},
 }

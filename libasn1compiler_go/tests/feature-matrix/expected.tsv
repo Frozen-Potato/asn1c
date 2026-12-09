@@ -128,7 +128,14 @@ ioc-choice-id-deep	OK
 ioc-choice-id-outer	OK
 ioc-choice-id-alone	OK
 ioc-choice-id-inline	OK
-ioc-choice-id-open-alt	REFUSED	an open type as an alternative of a CHOICE
+ioc-choice-id-open-alt	OK
+ioc-choice-open-alt-ext	OK
+ioc-choice-open-alt-two	OK
+ioc-choice-open-alt-unknown	OK
+ioc-choice-open-alt-other	REFUSED	different alternative
+ioc-choice-open-alt-pdu	REFUSED	not inside a SET or SEQUENCE
+class-field-type-seq	OK
+class-field-type-list	OK
 ioc-setof-elem-seq	OK
 ioc-setof-elem-optid	OK
 ioc-setof-elem-outer	OK

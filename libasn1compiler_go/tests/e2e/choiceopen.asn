@@ -1,0 +1,117 @@
+ChoiceOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type that is an alternative of a CHOICE, selected by a component
+-- outside the CHOICE (X.682 10.9, 10.14, 10.18): the id is a component of an
+-- enclosing SEQUENCE or SET, before or after the CHOICE, spelled "@id",
+-- "@.id" and "@..id". The Go field of the alternative is a pointer to the
+-- value union of the object set, as the Go struct of an open type member of a
+-- SEQUENCE is; the CHOICE discriminant selects the alternative. Covers a
+-- CHOICE in a SET, OPTIONAL, an extension addition, a [[ ]] group, an
+-- extension addition alternative of the CHOICE, a CHOICE in a CHOICE and the
+-- element of a SEQUENCE OF. Generated in the same run as the other e2e specs
+-- (tests/run-e2e.sh); see choiceopen_test.go.
+
+    COCLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &Type
+    } WITH SYNTAX { CODE &code TYPE &Type }
+    CoObjs COCLS ::= {
+        { CODE 1 TYPE BOOLEAN } |
+        { CODE 2 TYPE INTEGER (0..255) } |
+        { CODE 3 TYPE UTF8String (SIZE(0..8)) }
+    }
+
+    -- the open type first, the id before the CHOICE
+    CoFirst ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        c CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN }
+    }
+    -- the open type last
+    CoLast ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        c CHOICE { o BOOLEAN, v COCLS.&Type ({CoObjs}{@code}) }
+    }
+    -- the id follows the CHOICE
+    CoAfter ::= SEQUENCE {
+        c CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN },
+        code COCLS.&code ({CoObjs})
+    }
+    -- a SET
+    CoSet ::= SET {
+        c CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN },
+        code COCLS.&code ({CoObjs})
+    }
+    -- "@..code": the SEQUENCE that holds the one with the CHOICE
+    CoUp ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        s SEQUENCE { c CHOICE { v COCLS.&Type ({CoObjs}{@..code}), o BOOLEAN } }
+    }
+    -- "@.code": the innermost SEQUENCE holds the id
+    CoDot ::= SEQUENCE {
+        s SEQUENCE {
+            code COCLS.&code ({CoObjs}),
+            c CHOICE { v COCLS.&Type ({CoObjs}{@.code}), o BOOLEAN }
+        }
+    }
+    -- OPTIONAL id and CHOICE
+    CoOpt ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}) OPTIONAL,
+        c CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN } OPTIONAL
+    }
+    -- the CHOICE is an extension addition
+    CoExt ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        ...,
+        c CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN }
+    }
+    -- a [[ ]] group
+    CoGrp ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        ...,
+        [[ c CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN } ]]
+    }
+    -- the open type alternative is an extension addition of the CHOICE
+    CoCExt ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        c CHOICE { o BOOLEAN, ..., v COCLS.&Type ({CoObjs}{@code}) }
+    }
+    -- an extensible CHOICE, the open type alternative in the root
+    CoCRoot ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        c CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN, ..., p NULL }
+    }
+    -- a CHOICE in a CHOICE
+    CoNest ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        c CHOICE {
+            n CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN },
+            p NULL
+        }
+    }
+    -- the element of a SEQUENCE OF
+    CoList ::= SEQUENCE {
+        code COCLS.&code ({CoObjs}),
+        l SEQUENCE OF CHOICE { v COCLS.&Type ({CoObjs}{@code}), o BOOLEAN }
+    }
+
+    -- object types written in the object: a SEQUENCE, a CHOICE, a SEQUENCE OF
+    -- and an ENUMERATED are inline members of the value union
+    CoRichObjs COCLS ::= {
+        { CODE 1 TYPE SEQUENCE { a INTEGER (0..9), b BOOLEAN } } |
+        { CODE 2 TYPE CHOICE { p NULL, q BOOLEAN } } |
+        { CODE 3 TYPE SEQUENCE OF BOOLEAN } |
+        { CODE 4 TYPE ENUMERATED { x, y } }
+    }
+    -- two open type alternatives selected by the same id
+    CoRich ::= SEQUENCE {
+        code COCLS.&code ({CoRichObjs}),
+        c CHOICE { v COCLS.&Type ({CoRichObjs}{@code}), w COCLS.&Type ({CoRichObjs}{@code}), o BOOLEAN }
+    }
+    -- the same value union as the element of a SEQUENCE OF
+    CoRichList ::= SEQUENCE {
+        code COCLS.&code ({CoRichObjs}),
+        l SEQUENCE OF COCLS.&Type ({CoRichObjs}{@code})
+    }
+
+END

@@ -57,4 +57,10 @@ UList ::= SEQUENCE {
     lid UCLS.&code ({UObjs}),
     lvals SET OF UCLS.&Type ({UObjs}{@lid})
 }
+-- an open type that is an alternative of a CHOICE, selected by the id of the
+-- SEQUENCE (X.682 10.9, 10.14)
+UChoice ::= SEQUENCE {
+    cid UCLS.&code ({UObjs}),
+    cval CHOICE { v UCLS.&Type ({UObjs}{@cid}), o BOOLEAN }
+}
 END

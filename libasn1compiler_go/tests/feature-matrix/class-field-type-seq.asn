@@ -1,0 +1,11 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &Val }
+CL3 ::= CLASS { &id IA5String (SIZE(1..4)) UNIQUE }
+-- a defined type that is a class field: a component, an alternative, an element, alone
+Top2 ::= CL.&id (1..5)
+Top8 ::= CL3.&id (SIZE(2..3))
+Top4 ::= Top2
+Seq ::= SEQUENCE { m CL.&id (1..5), n Top2, s Top8, t Top4 OPTIONAL }
+Cho ::= CHOICE { f Top2, g Top8 }
+Lone ::= CL.&id (1..5)
+END

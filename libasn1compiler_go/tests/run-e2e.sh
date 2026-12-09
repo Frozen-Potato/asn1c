@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -135,6 +135,7 @@ run_one() {
        "$here/e2e/openlist_test.go" \
        "$here/e2e/inlmem_test.go" "$here/e2e/icalt_test.go" \
        "$here/e2e/choiceid_test.go" "$here/e2e/choiceat_test.go" \
+       "$here/e2e/choiceopen_test.go" "$here/e2e/classtype_test.go" \
        "$here/e2e/param_test.go" \
        "$here/e2e/alias_test.go" \
        "$here/e2e/diag_test.go" \
@@ -151,7 +152,7 @@ run_one() {
            "$here/e2e/optopen_jer_test.go" \
            "$here/e2e/extmem_jer_test.go" "$here/e2e/iocwide_jer_test.go" \
            "$here/e2e/extopen_jer_test.go" "$here/e2e/groupopen_jer_test.go" "$here/e2e/dotid_jer_test.go" \
-           "$here/e2e/outerid_jer_test.go" "$here/e2e/openlist_jer_test.go" "$here/e2e/inlmem_jer_test.go" "$here/e2e/choiceid_jer_test.go" "$here/e2e/choiceat_jer_test.go" "$here/e2e/real32_jer_test.go" "$work/go/"
+           "$here/e2e/outerid_jer_test.go" "$here/e2e/openlist_jer_test.go" "$here/e2e/inlmem_jer_test.go" "$here/e2e/choiceid_jer_test.go" "$here/e2e/choiceat_jer_test.go" "$here/e2e/choiceopen_jer_test.go" "$here/e2e/classtype_jer_test.go" "$here/e2e/real32_jer_test.go" "$work/go/"
     fi
     cp "$here/e2e/strs_internal_test.go" "$work/go/strs/"
     # Likewise the OBJECT IDENTIFIER / RELATIVE-OID helpers and XER entry

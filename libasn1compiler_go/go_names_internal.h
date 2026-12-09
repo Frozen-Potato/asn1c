@@ -370,6 +370,8 @@ void go_record_outer_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
 /* The value union (a CHOICE) that is the element of a list whose element is
  * an open type selected by a component of an enclosing type, else NULL. */
 asn1p_expr_t *go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list);
+asn1p_expr_t *go_open_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt);
+int go_is_open_union(const asn1p_expr_t *ch);
 void go_open_elem_reset(void);
 int go_member_is_default(const asn1p_expr_t *child);
 const char *go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path);
