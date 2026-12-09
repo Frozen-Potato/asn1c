@@ -72,6 +72,8 @@ ioc-inline-open-choice	OK
 ioc-inline-open-list	OK
 ioc-inline-member-seq	OK
 ioc-inline-member-set	OK
+ioc-inline-choice-alt	OK
+ioc-inline-choice-deep	OK
 ioc-group-open-later	OK
 ioc-rename-seq	OK
 ioc-rename-set	OK

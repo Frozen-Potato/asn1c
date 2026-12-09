@@ -1,0 +1,11 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+ATTRIBUTE ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+AttrSet ATTRIBUTE ::= {
+  {ID 1 TYPE CHOICE { a BOOLEAN, b CHOICE { c SEQUENCE { z INTEGER (0..3) }, d BOOLEAN } } } |
+  {ID 2 TYPE SEQUENCE { q SEQUENCE { r CHOICE { a BOOLEAN, b SET { w INTEGER (0..3) } } } } } |
+  {ID 3 TYPE SEQUENCE OF CHOICE { a BOOLEAN, b SEQUENCE { w INTEGER (0..3) } } } |
+  {ID 4 TYPE CHOICE { a BOOLEAN, b SEQUENCE OF INTEGER (0..3) } } }
+-- depth 2 and more, in a SET member o-x, OPTIONAL, and a SEQUENCE OF element
+A ::= SET { type ATTRIBUTE.&id({AttrSet}), o-x ATTRIBUTE.&Type({AttrSet}{@type}) OPTIONAL }
+B ::= SEQUENCE OF SEQUENCE { type ATTRIBUTE.&id({AttrSet}), value ATTRIBUTE.&Type({AttrSet}{@type}) }
+END

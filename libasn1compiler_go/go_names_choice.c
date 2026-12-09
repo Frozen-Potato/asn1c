@@ -275,6 +275,12 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                 const char *star_tok = go_mk_suffix(alt);
                 (void)star_tok;
                 if((alt->marker.flags & EM_INDIRECT)) cstars = 1;
+                /* an alt of a CHOICE written inline in an object of an
+                 * object set carries no mark (asn1c compiled a clone): the
+                 * -findirect-choice rule itself, as expr_break_recursion */
+                if(go_indirect_choice() && aterm
+                   && (aterm->expr_type & ASN_CONSTR_MASK))
+                    cstars = 1;
                 if(alt->expr_type == ASN_BASIC_ENUMERATED) {
                     /* an inline ENUMERATED alt collapses to the bare int32
                      * slot (the ENUMERATED mapping row, the same form used

@@ -1,0 +1,43 @@
+IcAlt DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type whose object set writes a CHOICE with a constructed
+-- alternative written inline (and a CHOICE inside a SEQUENCE, a CHOICE inside
+-- a CHOICE, a SET, a SEQUENCE OF, a named SEQUENCE): with -findirect-choice
+-- every constructed alternative of such a CHOICE is a pointer in the C union
+-- (struct <X>__<member>__<alt>, member *); the converters pass it as the
+-- pointer. Generated in the same run as the other e2e specs
+-- (tests/run-e2e.sh); see icalt_test.go.
+
+    ICCLS ::= CLASS {
+        &id INTEGER (0..255) UNIQUE,
+        &Type
+    } WITH SYNTAX { ID &id TYPE &Type }
+    IcFoo ::= SEQUENCE { w INTEGER (0..3) }
+    IcObjs ICCLS ::= {
+        { ID 1 TYPE CHOICE { a BOOLEAN, b SEQUENCE { w INTEGER (0..3) } } } |
+        { ID 2 TYPE CHOICE { a BOOLEAN, b CHOICE { c SEQUENCE { z INTEGER (0..3) }, d BOOLEAN } } } |
+        { ID 3 TYPE SEQUENCE { q CHOICE { a BOOLEAN, b SEQUENCE { w INTEGER (0..3) } } } } |
+        { ID 4 TYPE CHOICE { a BOOLEAN, b SET { w INTEGER (0..3) } } } |
+        { ID 5 TYPE CHOICE { a BOOLEAN, b SEQUENCE (SIZE(1..3)) OF INTEGER (0..7) } } |
+        { ID 6 TYPE CHOICE { a BOOLEAN, b IcFoo } }
+    }
+
+    IcO ::= SEQUENCE {
+        type    ICCLS.&id ({IcObjs}),
+        value   ICCLS.&Type ({IcObjs}{@type})
+    }
+    IcM ::= SEQUENCE {
+        type    ICCLS.&id ({IcObjs}),
+        o-x     ICCLS.&Type ({IcObjs}{@type})
+    }
+    IcOpt ::= SEQUENCE {
+        type    ICCLS.&id ({IcObjs}),
+        o       ICCLS.&Type ({IcObjs}{@type}) OPTIONAL
+    }
+    IcList ::= SEQUENCE OF SEQUENCE {
+        type    ICCLS.&id ({IcObjs}),
+        o       ICCLS.&Type ({IcObjs}{@type})
+    }
+
+END

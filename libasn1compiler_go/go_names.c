@@ -132,6 +132,18 @@ static enum asn1c_flags go_compiler_flags;
 int go_oer_disabled(void);
 int go_oer_disabled(void) { return (go_compiler_flags & A1C_GEN_OER) == 0; }
 
+/* go_indirect_choice: nonzero when this run was started with
+ * -findirect-choice (A1C_INDIRECT_CHOICE): every alternative of a CHOICE whose
+ * terminal type is constructed is then a pointer in the C union. asn1c marks
+ * that on the expression it compiles (EM_INDIRECT); a type written inline in
+ * an object of an object set is compiled from a clone, so its own tree never
+ * carries the mark and the Go walk applies the rule itself (it is a C layout
+ * choice of the compiler, not a standard rule). */
+int go_indirect_choice(void);
+int go_indirect_choice(void) {
+    return (go_compiler_flags & A1C_INDIRECT_CHOICE) != 0;
+}
+
 /* go_jer_enabled: nonzero when this run was started with -gen-JER
  * (A1C_GEN_JER set). Only then does each PDU get the two JER C entry points
  * and the Go EncodeJER / DecodeJER<T> wrappers; without it the generated

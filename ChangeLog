@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: Go with `-findirect-choice`: an open type whose object set
+      writes a CHOICE with a constructed alternative (`{ ID 7 TYPE CHOICE {
+      a BOOLEAN, b SEQUENCE { w INTEGER (0..3) } } }`, also a SET, SEQUENCE
+      OF or CHOICE alternative, and a CHOICE inside a written SEQUENCE)
+      generated converter C that did not compile (`struct ... **` passed for
+      `struct ... *`): the alternative is a pointer in the C union, the Go
+      walk did not know it. No change to any encoding (KNOWN-ISSUES row
+      178). Test: Go e2e icalt.
     * Fixed: Go: an open type member not named `value`, directly in a
       SEQUENCE or SET, whose object set has a constructed type written in
       the object (`{ ID 5 TYPE SEQUENCE { y INTEGER (0..3) } }`, a SEQUENCE

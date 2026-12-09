@@ -1,0 +1,7 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+ATTRIBUTE ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+Foo ::= SEQUENCE { w INTEGER (0..3) }
+AttrSet ATTRIBUTE ::= { {ID 7 TYPE CHOICE { a BOOLEAN, b SEQUENCE { w INTEGER (0..3) } } } | {ID 8 TYPE CHOICE { a BOOLEAN, b Foo } } }
+-- a CHOICE written in an object with a constructed alternative: a pointer under -findirect-choice
+A ::= SEQUENCE { type ATTRIBUTE.&id({AttrSet}), value ATTRIBUTE.&Type({AttrSet}{@type}) }
+END
