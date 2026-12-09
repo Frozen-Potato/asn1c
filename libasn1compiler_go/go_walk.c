@@ -412,12 +412,25 @@ open_id_member(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *seq,
                     if(!c) return NULL;
                     next = NULL;
                     {
-                        asn1p_expr_t *mm;
+                        asn1p_expr_t *mm, *g;
                         TQ_FOR(mm, &(c->members), next)
                             if(mm->Identifier && strlen(mm->Identifier) == l2
                                && strncmp(mm->Identifier, p, l2) == 0) {
                                 next = mm;
                                 break;
+                            }
+                        /* a component of a [[ ]] group of c (X.680 25.14) */
+                        if(!next && go_is_struct_kind(c->expr_type))
+                            TQ_FOR(g, &(c->members), next) {
+                                if(!asn1c_at_is_group(g)) continue;
+                                TQ_FOR(mm, &(g->members), next)
+                                    if(mm->Identifier
+                                       && strlen(mm->Identifier) == l2
+                                       && strncmp(mm->Identifier, p, l2) == 0) {
+                                        next = mm;
+                                        break;
+                                    }
+                                if(next) break;
                             }
                     }
                     if(!next) return NULL;

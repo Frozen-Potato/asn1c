@@ -1669,6 +1669,31 @@ dotted_presence(struct walk_ctx *ctx, asn1p_expr_t *cont, const char *base,
         asn1p_expr_t *m = dotted_member(cont, p, &idx);
         char *tok, next[2200];
         int is_choice = cont->expr_type == ASN_CONSTR_CHOICE, ptr;
+        if(!m && go_is_struct_kind(cont->expr_type)) {
+            /* a component of a [[ ]] group of cont (X.680 25.14: the group
+             * is part of its SEQUENCE or SET; a pointer in Go): one hop
+             * through the group, present when the pointer is not nil */
+            asn1p_expr_t *g;
+            TQ_FOR(g, &(cont->members), next) {
+                char *gt, *c;
+                if(!go_is_struct_kind(g->expr_type)
+                   || !(g->marker.flags & EM_EXTENSION_GROUP)
+                   || !dotted_member(g, p, NULL))
+                    continue;
+                gt = go_mk_member(g);
+                snprintf(next, sizeof next, "%s%s%s", acc,
+                         base_ptr ? "->" : ".", gt);
+                free(gt);
+                c = dfmt("%s && %s", cond, next);
+                free(cond);
+                cond = c;
+                snprintf(acc, sizeof acc, "%.1000s", next);
+                base_ptr = 1;
+                cont = g;
+                m = dotted_member(cont, p, &idx);
+                break;
+            }
+        }
         if(!m) { free(cond); return NULL; }
         tok = go_mk_member(m);
         if(is_choice) {

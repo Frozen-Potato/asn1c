@@ -139,4 +139,80 @@ BEGIN
            v DTCLS.&Type ({DtObjs}{@n.code}) ]]
     }
 
+    -- the id is in a [[ ]] group of the SEQUENCE member the path goes through
+    -- ("@a.code": the group is part of its SEQUENCE, X.680 25.14); the open
+    -- type directly in the type, in an inline SEQUENCE, after the id, and
+    -- the SEQUENCE member below another one and in a SET
+    DGrpPath ::= SEQUENCE {
+        a SEQUENCE {
+            x BOOLEAN,
+            ...,
+            [[ code DTCLS.&code ({DtObjs}) ]]
+        },
+        v DTCLS.&Type ({DtObjs}{@a.code})
+    }
+    DGrpPathIn ::= SEQUENCE {
+        a SEQUENCE {
+            x BOOLEAN,
+            ...,
+            [[ code DTCLS.&code ({DtObjs}) ]]
+        },
+        b SEQUENCE { w DTCLS.&Type ({DtObjs}{@a.code}) }
+    }
+    DGrpPathLate ::= SEQUENCE {
+        v DTCLS.&Type ({DtObjs}{@a.code}),
+        a SEQUENCE {
+            x BOOLEAN,
+            ...,
+            [[ code DTCLS.&code ({DtObjs}) ]]
+        }
+    }
+    DGrpPathDeep ::= SEQUENCE {
+        n SEQUENCE {
+            m SEQUENCE {
+                x BOOLEAN,
+                ...,
+                [[ code DTCLS.&code ({DtObjs}) ]]
+            }
+        },
+        v DTCLS.&Type ({DtObjs}{@n.m.code})
+    }
+    DGrpPathSet ::= SET {
+        a SET {
+            x BOOLEAN,
+            ...,
+            [[ code DTCLS.&code ({DtObjs}) ]]
+        },
+        v DTCLS.&Type ({DtObjs}{@a.code})
+    }
+    -- the group is OPTIONAL as a whole: an open type present while the group
+    -- is absent is refused (X.682 10.18)
+    DGrpPathOpt ::= SEQUENCE {
+        a SEQUENCE {
+            x BOOLEAN,
+            ...,
+            [[ code DTCLS.&code ({DtObjs}) ]]
+        },
+        v DTCLS.&Type ({DtObjs}{@a.code}) OPTIONAL
+    }
+    -- the SEQUENCE member with the id is itself in the group, and the id is
+    -- OPTIONAL in the group (with a member after it, so that a present group is
+    -- never empty in JER)
+    DGrpPathMem ::= SEQUENCE {
+        a SEQUENCE {
+            x BOOLEAN,
+            ...,
+            [[ b SEQUENCE { code DTCLS.&code ({DtObjs}) } ]]
+        },
+        v DTCLS.&Type ({DtObjs}{@a.b.code})
+    }
+    DGrpPathOptId ::= SEQUENCE {
+        a SEQUENCE {
+            x BOOLEAN,
+            ...,
+            [[ code DTCLS.&code ({DtObjs}) OPTIONAL, y BOOLEAN ]]
+        },
+        v DTCLS.&Type ({DtObjs}{@a.code}) OPTIONAL
+    }
+
 END

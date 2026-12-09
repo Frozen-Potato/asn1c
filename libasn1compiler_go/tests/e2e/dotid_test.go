@@ -113,6 +113,40 @@ func dotIdCases() []goCase {
 		goUnion(&sg.Ext1.Value, id)
 		add(goMk(n("setgsame-"), "DSetGSame", "<DSetGSame>"+goA()+"<n><code>"+goNum(id)+"</code></n>"+goVal("v", id)+"</DSetGSame>",
 			sg, dp.DecodeDSetGSame, dp.DecodeUPERDSetGSame, (*dp.DSetGSame).EncodeUPER))
+
+		// the id in a [[ ]] group of the SEQUENCE member the path goes through
+		gp := dp.DGrpPath{A: dp.DGrpPathA{X: true, Ext1: &dp.DGrpPathAExt1{Code: code}}}
+		goUnion(&gp.Value, id)
+		add(goMk(n("grppath-"), "DGrpPath", "<DGrpPath><a><x><true/></x><code>"+goNum(id)+"</code></a>"+goVal("v", id)+"</DGrpPath>",
+			gp, dp.DecodeDGrpPath, dp.DecodeUPERDGrpPath, (*dp.DGrpPath).EncodeUPER))
+		gi := dp.DGrpPathIn{A: dp.DGrpPathInA{X: true, Ext1: &dp.DGrpPathInAExt1{Code: code}}}
+		goUnion(&gi.B.Value, id)
+		add(goMk(n("grppathin-"), "DGrpPathIn", "<DGrpPathIn><a><x><true/></x><code>"+goNum(id)+"</code></a><b>"+goVal("w", id)+"</b></DGrpPathIn>",
+			gi, dp.DecodeDGrpPathIn, dp.DecodeUPERDGrpPathIn, (*dp.DGrpPathIn).EncodeUPER))
+		gl := dp.DGrpPathLate{A: dp.DGrpPathLateA{X: true, Ext1: &dp.DGrpPathLateAExt1{Code: code}}}
+		goUnion(&gl.Value, id)
+		add(goMk(n("grppathlate-"), "DGrpPathLate", "<DGrpPathLate>"+goVal("v", id)+"<a><x><true/></x><code>"+goNum(id)+"</code></a></DGrpPathLate>",
+			gl, dp.DecodeDGrpPathLate, dp.DecodeUPERDGrpPathLate, (*dp.DGrpPathLate).EncodeUPER))
+		gd := dp.DGrpPathDeep{N: dp.DGrpPathDeepN{M: dp.DGrpPathDeepNM{X: true, Ext1: &dp.DGrpPathDeepNMExt1{Code: code}}}}
+		goUnion(&gd.Value, id)
+		add(goMk(n("grppathdeep-"), "DGrpPathDeep", "<DGrpPathDeep><n><m><x><true/></x><code>"+goNum(id)+"</code></m></n>"+goVal("v", id)+"</DGrpPathDeep>",
+			gd, dp.DecodeDGrpPathDeep, dp.DecodeUPERDGrpPathDeep, (*dp.DGrpPathDeep).EncodeUPER))
+		gs2 := dp.DGrpPathSet{A: dp.DGrpPathSetA{X: true, Ext1: &dp.DGrpPathSetAExt1{Code: code}}}
+		goUnion(&gs2.Value, id)
+		add(goMk(n("grppathset-"), "DGrpPathSet", "<DGrpPathSet><a><x><true/></x><code>"+goNum(id)+"</code></a>"+goVal("v", id)+"</DGrpPathSet>",
+			gs2, dp.DecodeDGrpPathSet, dp.DecodeUPERDGrpPathSet, (*dp.DGrpPathSet).EncodeUPER))
+		gm := dp.DGrpPathMem{A: dp.DGrpPathMemA{X: true, Ext1: &dp.DGrpPathMemAExt1{B: dp.DGrpPathMemAExt1B{Code: code}}}}
+		goUnion(&gm.Value, id)
+		add(goMk(n("grppathmem-"), "DGrpPathMem", "<DGrpPathMem><a><x><true/></x><b><code>"+goNum(id)+"</code></b></a>"+goVal("v", id)+"</DGrpPathMem>",
+			gm, dp.DecodeDGrpPathMem, dp.DecodeUPERDGrpPathMem, (*dp.DGrpPathMem).EncodeUPER))
+		c2 := code
+		go2 := dp.DGrpPathOptId{A: dp.DGrpPathOptIdA{X: true, Ext1: &dp.DGrpPathOptIdAExt1{Code: &c2, Y: true}}, Value: &dp.DGrpPathOptIdValue{}}
+		goUnion(go2.Value, id)
+		add(goMk(n("grppathoptid-"), "DGrpPathOptId", "<DGrpPathOptId><a><x><true/></x><code>"+goNum(id)+"</code><y><true/></y></a>"+goVal("v", id)+"</DGrpPathOptId>",
+			go2, dp.DecodeDGrpPathOptId, dp.DecodeUPERDGrpPathOptId, (*dp.DGrpPathOptId).EncodeUPER))
+		// the group and the open type absent
+		add(goMk(n("grppathopt-none-"), "DGrpPathOpt", "<DGrpPathOpt><a><x><true/></x></a></DGrpPathOpt>",
+			dp.DGrpPathOpt{A: dp.DGrpPathOptA{X: true}}, dp.DecodeDGrpPathOpt, dp.DecodeUPERDGrpPathOpt, (*dp.DGrpPathOpt).EncodeUPER))
 	}
 	return cs
 }
@@ -216,6 +250,51 @@ func TestDotIdChecks(t *testing.T) {
 		"gback id 9": func() ([]byte, error) {
 			v := dp.DGBack{Ext1: &dp.DGBackExt1{N: dp.DGBackExt1N{Code: 9}}}
 			goUnion(&v.Value, 1)
+			return v.Encode()
+		},
+		"grppath id 1 with INTEGER": func() ([]byte, error) {
+			v := dp.DGrpPath{A: dp.DGrpPathA{Ext1: &dp.DGrpPathAExt1{Code: 1}}}
+			goUnion(&v.Value, 2)
+			return v.Encode()
+		},
+		"grppathin id 9": func() ([]byte, error) {
+			v := dp.DGrpPathIn{A: dp.DGrpPathInA{Ext1: &dp.DGrpPathInAExt1{Code: 9}}}
+			goUnion(&v.B.Value, 1)
+			return v.Encode()
+		},
+		"grppathin group absent, open type present": func() ([]byte, error) {
+			v := dp.DGrpPathIn{}
+			goUnion(&v.B.Value, 1)
+			return v.Encode()
+		},
+		"grppathlate id 3 with BOOLEAN": func() ([]byte, error) {
+			v := dp.DGrpPathLate{A: dp.DGrpPathLateA{Ext1: &dp.DGrpPathLateAExt1{Code: 3}}}
+			goUnion(&v.Value, 1)
+			return v.Encode()
+		},
+		"grppathdeep group absent": func() ([]byte, error) {
+			v := dp.DGrpPathDeep{}
+			goUnion(&v.Value, 1)
+			return v.Encode()
+		},
+		"grppathset id 2 with BOOLEAN": func() ([]byte, error) {
+			v := dp.DGrpPathSet{A: dp.DGrpPathSetA{Ext1: &dp.DGrpPathSetAExt1{Code: 2}}}
+			goUnion(&v.Value, 1)
+			return v.Encode()
+		},
+		"grppathopt group absent, open type present": func() ([]byte, error) {
+			v := dp.DGrpPathOpt{Value: &dp.DGrpPathOptValue{}}
+			goUnion(v.Value, 1)
+			return v.Encode()
+		},
+		"grppathmem id 1 with INTEGER": func() ([]byte, error) {
+			v := dp.DGrpPathMem{A: dp.DGrpPathMemA{Ext1: &dp.DGrpPathMemAExt1{B: dp.DGrpPathMemAExt1B{Code: 1}}}}
+			goUnion(&v.Value, 2)
+			return v.Encode()
+		},
+		"grppathoptid id absent, open type present": func() ([]byte, error) {
+			v := dp.DGrpPathOptId{A: dp.DGrpPathOptIdA{Ext1: &dp.DGrpPathOptIdAExt1{}}, Value: &dp.DGrpPathOptIdValue{}}
+			goUnion(v.Value, 1)
 			return v.Encode()
 		},
 		"gtwo id 3 with BOOLEAN": func() ([]byte, error) {

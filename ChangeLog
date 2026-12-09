@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: the Go backend generates a component relation constraint
+      through a SEQUENCE or SET component whose id is in a [[ ]] group of
+      that component ({@a.id}, X.682 10.8-10.10); it was refused. An open
+      type present while the group or the id is absent is refused by Encode
+      (X.682 10.18) (KNOWN-ISSUES row 183). Test: Go e2e dotid,
+      feature-matrix ioc-at-alt-group-seq.
     * Fixed: a simple table constraint (CL.&id ({S}), X.682 10.3-10.6) is now
       checked by asn_check_constraints wherever the constrained type appears:
       the element of a SEQUENCE OF or SET OF, and a defined type
