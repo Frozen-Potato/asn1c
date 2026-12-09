@@ -305,6 +305,17 @@ of an outermost `CHOICE`, an open type in a `SEQUENCE OF` or `SET OF` whose id
 may be absent, and an open type that is itself the element of a list
 (KNOWN-ISSUES row 161).
 
+**An id reached through the CHOICE alternative that holds the open type.**
+`{@a.id}` (also `{@x.a.id}` through a `CHOICE` in a `CHOICE`, `{@c.a.id}` from
+a `CHOICE` in a `SEQUENCE`; X.682 10.10, 10.14: the id is in the same
+alternative) names the component that `{@..id}` names from the open type's
+struct, and the Go backend reads it so: the Go types are the same as for
+`{@..id}` (`T{Present, A *TA}`, `TA{Id, S}`, `TAS{Value}`). An open type that
+is present while an `OPTIONAL` id is absent is refused by `Encode` with
+`ErrIOCMismatch` (also for a top-level `CHOICE` with `{@..id}`). An id in a
+different alternative than the one that holds the open type stays refused
+(X.682 10.14).
+
 **Ids the object set does not know (`-fopen-type-unknown`).** An extensible
 object set (`{ ..., ... }`) may carry ids that a newer version of the module
 added (X.681 14.10). By default such a value fails to decode (`ErrDecode`).

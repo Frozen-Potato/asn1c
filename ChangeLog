@@ -1,4 +1,23 @@
 0.9.29-go.29:
+    * Fixed: Go: an open type whose id is reached through the CHOICE
+      alternative that holds it (`T ::= CHOICE { a SEQUENCE { id C.&id ({S}),
+      s SEQUENCE { v C.&Value ({S}{@a.id}) } }, b NULL }`, X.682 10.14; also
+      `{@x.a.id}` through a CHOICE in a CHOICE, `{@c.a.id}` from a CHOICE in a
+      SEQUENCE, the open type directly in the alternative, and below a
+      SEQUENCE OF) was refused (exit 70). The path names the component that
+      `{@..id}` names, and the generated Go is the same for both spellings
+      (`T{Present, A *TA}`, `TA{Id, S}`, `TAS{Value}`); an id in a different
+      alternative stays refused (X.682 10.14). No change to any encoding.
+      Behaviour change for modules that compile today: a CHOICE type whose
+      open type is in an alternative with an OPTIONAL id (`{@..id}`) now has
+      the check that an open type present while the id is absent is refused
+      by Encode and EncodeUPER with ErrIOCMismatch (X.682 10.18), as a
+      SEQUENCE type already had; before, the C encoder refused the value with
+      ErrConstraint. Also: the checks of an id across CHOICE alternatives
+      compile without `-findirect-choice` (they assumed pointer alternatives).
+      (KNOWN-ISSUES row 175). Test: Go e2e choiceat, feature-matrix
+      ioc-at-choice-path, ioc-at-choice-direct, ioc-at-choice-nest,
+      ioc-at-choice-opt.
     * Fixed: C: with -fopen-type-unknown, the XER decoder refused a value whose
       id an extensible object set does not know (X.681 12.9); DER, OER, UPER,
       APER and JER kept it as `_PR_unknown`. XER now keeps the XML element of

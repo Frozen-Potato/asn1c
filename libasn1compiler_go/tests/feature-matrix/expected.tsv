@@ -111,7 +111,11 @@ ioc-late-groups	OK
 ioc-at-up-mid	OK
 ioc-at-list-optid	OK
 ioc-at-choice-id	REFUSED	X.682 10.14
-ioc-at-choice-path	REFUSED	the Go backend has no representation
+ioc-at-choice-path	OK
+ioc-at-choice-direct	OK
+ioc-at-choice-nest	OK
+ioc-at-choice-opt	OK
+ioc-at-choice-other	REFUSED	different alternative than the one that holds
 ioc-at-mid-opt	OK
 ioc-at-list-mid	OK
 ioc-at-list-nested	OK

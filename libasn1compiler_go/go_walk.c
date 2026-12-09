@@ -304,6 +304,78 @@ go_open_id_container(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *m) {
     return NULL;
 }
 
+/* asn1c_at_resolve (X.682 10.10), then the one normalisation the Go backend
+ * adds: a path "@a.id" (or "@..a.id") whose target is a CHOICE and whose first
+ * identifier names the alternative that holds the open type (X.682 10.14: the
+ * referenced component is in the same alternative) is the same constraint as
+ * the one that names the alternative's own struct ("@..id"). The target
+ * becomes that alternative, and r->id the path below it, as often as the path
+ * goes through a CHOICE in a CHOICE ("@x.a.id"). Every other function of the
+ * backend reads the constraint through this one, so the Go struct of the
+ * alternative is the "middle enclosing type" of an id below an inline struct. */
+static int
+go_at_resolve(const asn1p_expr_t *om, const char *at, asn1c_at_res_t *r,
+              char *msg, size_t msg_size) {
+    int rc = asn1c_at_resolve(om, at, r, msg, msg_size);
+    if(rc < 0 || !r->target) return rc;
+    while(r->target->expr_type == ASN_CONSTR_CHOICE && r->nlinks >= 1) {
+        asn1p_expr_t *alt = r->links[r->nlinks - 1];
+        if(r->id[r->idlen] != '.' || !alt->Identifier
+           || strlen(alt->Identifier) != r->idlen
+           || strncmp(alt->Identifier, r->id, r->idlen) != 0)
+            break;
+        r->target = alt;
+        r->nlinks--;
+        r->id += r->idlen + 1;
+        r->idlen = strcspn(r->id, ".");
+    }
+    return rc;
+}
+
+/* The AtNotation text of the component relation constraint of the open type
+ * member, or NULL. */
+static const char *
+go_open_at_text(const asn1p_expr_t *open_member) {
+    const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
+        open_member->constraints);
+    if(cr && cr->el_count >= 2 && cr->elements[1]
+       && cr->elements[1]->value
+       && cr->elements[1]->value->type == ATV_REFERENCED
+       && cr->elements[1]->value->value.reference
+       && cr->elements[1]->value->value.reference->comp_count >= 1)
+        return cr->elements[1]->value->value.reference->components[0].name;
+    return NULL;
+}
+
+/* The path of the component relation constraint of the open type member (the
+ * text after "@" and its dots, and after the alternatives of a CHOICE that the
+ * path goes through, see go_at_resolve), or NULL when it has none. */
+const char *
+go_open_at_path(asn1p_expr_t *open_member) {
+    const char *at = go_open_at_text(open_member), *nm;
+    char msg[600];
+    asn1c_at_res_t r;
+    if(!at) return NULL;
+    if(go_at_resolve(open_member, at, &r, msg, sizeof msg) >= 0 && r.target)
+        return r.id;
+    nm = at;
+    if(nm[0] == '@') nm++;
+    while(nm[0] == '.') nm++;
+    return nm[0] ? nm : NULL;
+}
+
+/* The type whose component the constraint of the open type member names
+ * (normalised, see go_at_resolve), or NULL. */
+asn1p_expr_t *
+go_open_at_target(asn1p_expr_t *open_member) {
+    const char *at = go_open_at_text(open_member);
+    char msg[600];
+    asn1c_at_res_t r;
+    if(!at || go_at_resolve(open_member, at, &r, msg, sizeof msg) < 0)
+        return NULL;
+    return r.target;
+}
+
 /* The member the component relation constraint of the open type member names
  * (its `@m`, or `@.m`) among the members of the struct, or NULL. A dotted
  * path (`@a.b`, X.682 10.8, 10.9: each identifier but the last names a
@@ -323,11 +395,8 @@ open_id_member(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *seq,
        && cr->elements[1]->value->type == ATV_REFERENCED
        && cr->elements[1]->value->value.reference
        && cr->elements[1]->value->value.reference->comp_count >= 1) {
-        const char *nm =
-            cr->elements[1]->value->value.reference->components[0].name;
+        const char *nm = go_open_at_path(open_member);
         size_t len;
-        if(nm && nm[0] == '@') nm++;
-        while(nm && nm[0] == '.') nm++;
         if(!nm || !nm[0]) return NULL;
         len = strcspn(nm, ".");
         TQ_FOR(m, &(seq->members), next)
@@ -397,18 +466,10 @@ go_at_in_holder(const asn1c_at_res_t *r) {
  * (X.682 10.10); the Go struct of the holder then has no id of its own. */
 int
 go_open_at_outer(asn1p_expr_t *open_member) {
-    const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
-        open_member->constraints);
+    const char *at = go_open_at_text(open_member);
     char msg[600];
     asn1c_at_res_t r;
-    if(!cr || cr->el_count < 2 || !cr->elements[1] || !cr->elements[1]->value
-       || cr->elements[1]->value->type != ATV_REFERENCED
-       || !cr->elements[1]->value->value.reference
-       || cr->elements[1]->value->value.reference->comp_count < 1)
-        return 0;
-    if(asn1c_at_resolve(open_member,
-            cr->elements[1]->value->value.reference->components[0].name, &r,
-            msg, sizeof msg) < 0)
+    if(!at || go_at_resolve(open_member, at, &r, msg, sizeof msg) < 0)
         return 0;
     return r.target && !go_at_in_holder(&r);
 }
@@ -678,7 +739,7 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                || !cr->elements[1]->value->value.reference
                || cr->elements[1]->value->value.reference->comp_count < 1)
                 continue;
-            at_rc = asn1c_at_resolve(el,
+            at_rc = go_at_resolve(el,
                 cr->elements[1]->value->value.reference->components[0].name,
                 &at_res, at_msg, sizeof at_msg);
             if(at_rc != 0)
@@ -691,10 +752,10 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
             if(at_res.target && !go_is_struct_kind(at_res.target->expr_type)) {
                 fprintf(stderr,
                         "asn1cgo: open type element of %s %s: the component "
-                        "relation constraint names an alternative or a "
-                        "component below an alternative of a CHOICE "
-                        "(X.682 10.10, 10.14); the Go backend has no "
-                        "representation for it (KNOWN-ISSUES row 175) "
+                        "relation constraint names a type that is not a "
+                        "SEQUENCE or SET (a CHOICE not through the "
+                        "alternative that holds the open type, X.682 10.14); "
+                        "the Go backend has no representation for it "
                         "(module %s)\n",
                         ctx->toptype ? ctx->toptype : "?",
                         child->Identifier ? child->Identifier : "?",
@@ -719,7 +780,7 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                 asn1c_at_res_t at_res;
                 const char *at_txt =
                     cr->elements[1]->value->value.reference->components[0].name;
-                int at_rc = asn1c_at_resolve(open_m, at_txt, &at_res, at_msg,
+                int at_rc = go_at_resolve(open_m, at_txt, &at_res, at_msg,
                                              sizeof at_msg);
                 if(at_rc != 0)
                     fprintf(stderr, "asn1cgo: %s: open type %s of %s: %s "
@@ -747,15 +808,15 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                         return -1;
                     }
                     if(!go_is_struct_kind(at_res.target->expr_type)) {
-                        /* an alternative of a CHOICE: the C decoders cannot
-                         * select by it while the alternative is decoded */
+                        /* a CHOICE that the path does not enter through
+                         * the alternative that holds the open type */
                         fprintf(stderr,
                                 "asn1cgo: open type %s of %s: the component "
-                                "relation constraint names an alternative or "
-                                "a component below an alternative of a CHOICE "
-                                "(X.682 10.10, 10.14); the Go backend has no "
-                                "representation for it (KNOWN-ISSUES row 175) "
-                                "(module %s)\n",
+                                "relation constraint names a type that is "
+                                "not a SEQUENCE or SET (a CHOICE not "
+                                "through the alternative that holds the "
+                                "open type, X.682 10.14); the Go backend has "
+                                "no representation for it (module %s)\n",
                                 open_m->Identifier ? open_m->Identifier : "?",
                                 ctx->toptype ? ctx->toptype : "?",
                                 ctx->module ? ctx->module : "?");

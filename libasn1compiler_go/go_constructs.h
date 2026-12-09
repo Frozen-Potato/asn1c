@@ -29,6 +29,12 @@ asn1p_expr_t *go_open_id_container(asn1p_t *asn, struct asn1_namespace_s *ns,
 /* 1 when the component relation constraint of the open type member names a
  * component outside the struct that holds it (X.682 10.10). */
 int go_open_at_outer(asn1p_expr_t *open_member);
+/* The path (below the CHOICE alternatives it goes through) and the type that
+ * the component relation constraint of the open type member names, as the Go
+ * backend reads them: "@a.id" through the alternative a that holds the open
+ * type is "@..id" (X.682 10.14). */
+const char *go_open_at_path(asn1p_expr_t *open_member);
+asn1p_expr_t *go_open_at_target(asn1p_expr_t *open_member);
 /* go_entry.c: refuse C file names that differ only in case (user types vs
  * each other and vs the skeleton files in skeletons_dir). */
 int go_check_file_case(asn1p_t *asn, const char *skeletons_dir);

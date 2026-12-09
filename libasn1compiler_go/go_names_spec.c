@@ -178,10 +178,7 @@ spec_envelope_members(asn1p_expr_t *seq, asn1p_expr_t *open_member,
        && cr->elements[1]->value->type == ATV_REFERENCED
        && cr->elements[1]->value->value.reference
        && cr->elements[1]->value->value.reference->comp_count >= 1) {
-        const char *nm =
-            cr->elements[1]->value->value.reference->components[0].name;
-        if(nm && nm[0] == '@') nm++;
-        while(nm && nm[0] == '.') nm++;   /* "@.", "@.." ...: the name */
+        const char *nm = go_open_at_path(open_member);
         asn1p_expr_t *m;
         if(nm && !strchr(nm, '.'))
             TQ_FOR(m, &(seq->members), next)
@@ -1619,35 +1616,7 @@ dfmt(const char *fmt, ...) {
  * it has none. */
 static const char *
 at_path_text(asn1p_expr_t *o) {
-    const asn1p_constraint_t *cr =
-        asn1p_get_component_relation_constraint(o->constraints);
-    if(cr && cr->el_count >= 2 && cr->elements[1]
-       && cr->elements[1]->value
-       && cr->elements[1]->value->type == ATV_REFERENCED
-       && cr->elements[1]->value->value.reference
-       && cr->elements[1]->value->value.reference->comp_count >= 1) {
-        const char *nm =
-            cr->elements[1]->value->value.reference->components[0].name;
-        if(nm && nm[0] == '@') nm++;
-        while(nm && nm[0] == '.') nm++;
-        return nm && nm[0] ? nm : NULL;
-    }
-    return NULL;
-}
-
-/* The AtNotation text of the component relation constraint of the open type
- * member o ("@id", "@..a.id"), or NULL. */
-static const char *
-cr_at_text(asn1p_expr_t *o) {
-    const asn1p_constraint_t *cr =
-        asn1p_get_component_relation_constraint(o->constraints);
-    if(cr && cr->el_count >= 2 && cr->elements[1]
-       && cr->elements[1]->value
-       && cr->elements[1]->value->type == ATV_REFERENCED
-       && cr->elements[1]->value->value.reference
-       && cr->elements[1]->value->value.reference->comp_count >= 1)
-        return cr->elements[1]->value->value.reference->components[0].name;
-    return NULL;
+    return go_open_at_path(o);
 }
 
 /* The dotted path (the text after "@" or "@.") of the component relation
@@ -1678,6 +1647,14 @@ dotted_member(asn1p_expr_t *seq, const char *p, int *alt_index) {
     return NULL;
 }
 
+/* Is the flat slot of the constructed alternative m of a CHOICE a pointer?
+ * Under -findirect-choice every constructed alternative is one; otherwise only
+ * an alternative that breaks a recursion (EM_INDIRECT). */
+static int
+choice_alt_is_ptr(const asn1p_expr_t *m) {
+    return go_indirect_choice() || (m->marker.flags & EM_INDIRECT) != 0;
+}
+
 /* A C condition, on the flat struct (or CHOICE) that base (a pointer when
  * base_ptr) points to or is, that holds when the member that the dotted path
  * at p names is present. Returns NULL when the path does not resolve. */
@@ -1699,7 +1676,7 @@ dotted_presence(struct walk_ctx *ctx, asn1p_expr_t *cont, const char *base,
                               base_ptr ? "->" : ".", idx);
             free(cond);
             cond = c;
-            ptr = 1;                /* the alternative is a pointer */
+            ptr = choice_alt_is_ptr(m);
         } else {
             ptr = (m->marker.flags & EM_OMITABLE) == EM_OMITABLE;
         }
@@ -1806,6 +1783,12 @@ void
 go_record_dotted_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
                               const char *top_cid) {
     asn1p_expr_t *g;
+    if(top->expr_type == ASN_CONSTR_CHOICE) {
+        /* the alternatives hold their open types whose ids are in an
+         * enclosing alternative (X.682 10.14) or the CHOICE */
+        go_record_outer_cross_checks(ctx, top, top_cid);
+        return;
+    }
     if(!go_is_struct_kind(top->expr_type)) return;
     dotted_holder(ctx, top, top_cid, top, top_cid, 0, NULL);
     go_record_outer_cross_checks(ctx, top, top_cid);
@@ -1877,16 +1860,14 @@ outer_open_type(struct ov_state *st, asn1p_expr_t *m, asn1p_expr_t *lab,
                 const char *acc, int acc_ptr, const char *conds) {
     struct walk_ctx *ctx = st->ctx;
     const char *path = at_path_text(m);
-    char msg[600], *ic = NULL;
-    asn1c_at_res_t r;
+    char *ic = NULL;
+    asn1p_expr_t *target;
     int i;
     if(!path || !go_open_at_outer(m)) return;
-    if(asn1c_at_resolve(m, cr_at_text(m), &r, msg, sizeof msg) < 0
-       || !r.target)
-        return;
+    if(!(target = go_open_at_target(m))) return;
     for(i = st->depth - 1; i >= 0; i--)
-        if(st->fr[i].e == r.target) {
-            ic = outer_id_presence(ctx, r.target, st->fr[i].acc,
+        if(st->fr[i].e == target) {
+            ic = outer_id_presence(ctx, target, st->fr[i].acc,
                                    st->fr[i].ptr, path);
             break;
         }
@@ -1938,14 +1919,18 @@ outer_visit(struct ov_state *st, asn1p_expr_t *cont, const char *acc,
                    && (m->marker.flags & EM_EXTENSION_GROUP);
         if(!is_group && !m->Identifier) continue;
         mopt = (m->marker.flags & EM_OMITABLE) == EM_OMITABLE;
-        /* a CHOICE alternative, a group and an OPTIONAL member are pointers */
-        ptr = mopt || is_group || is_choice;
+        /* a CHOICE alternative (see choice_alt_is_ptr), a group and an
+         * OPTIONAL member are pointers */
+        ptr = mopt || is_group || (is_choice && choice_alt_is_ptr(m));
         tok = go_mk_member(m);
         next = dfmt("%s%s%s", acc, acc_ptr ? "->" : ".", tok);
         c = dfmt("%s", conds);
         if(is_choice) {
-            char *c2 = dfmt("%s && %s%spresent == %d && %s", conds, acc,
-                            acc_ptr ? "->" : ".", idx, next);
+            char *c2 = ptr
+                ? dfmt("%s && %s%spresent == %d && %s", conds, acc,
+                       acc_ptr ? "->" : ".", idx, next)
+                : dfmt("%s && %s%spresent == %d", conds, acc,
+                       acc_ptr ? "->" : ".", idx);
             free(c); c = c2;
         } else if(ptr) {
             char *c2 = dfmt("%s && %s", conds, next);
@@ -2008,7 +1993,8 @@ go_record_outer_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
     if(!st) abort();
     st->ctx = ctx;
     st->top_cid = top_cid;
-    if(go_is_struct_kind(top->expr_type))
+    if(go_is_struct_kind(top->expr_type)
+       || top->expr_type == ASN_CONSTR_CHOICE)
         outer_visit(st, top, "in", 1, "1", 1);
     free(st);
 }

@@ -1244,6 +1244,7 @@ node_to_body(void *t) {
         char *sw = choice_switch_to(t, "in", "out");
         s = go_ca(s, sw);
         free(sw);
+        s = go_conv_cross_check(s, go_flat_ir_cid(t), label);
     } else if(go_conv_ioc_has(go_flat_ir_cid(t))) {
         /* IOC spec node: the value-union converter body (the IOC rule; the recorded
          * rows drive it; declared above (prototype not needed — defined

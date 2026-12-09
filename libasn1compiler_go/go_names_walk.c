@@ -989,6 +989,10 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
         ctx->parent_cid = save_cid;
     } else if(k == GO_CONSTR_CHOICE) {
         go_emit_choice(ctx, type_go, type_cid, ident, terminal);
+        /* an open type in an alternative whose id is in the same alternative
+         * or in the CHOICE (X.682 10.14) is checked on the CHOICE's node */
+        if(terminal == expr)
+            go_record_dotted_cross_checks(ctx, terminal, type_cid);
         if(terminal != expr) {
             /* `A ::= B` (B a CHOICE): C has only `typedef B_t A_t;` */
             char *tcid = go_own_mkid(terminal);

@@ -1,0 +1,201 @@
+ChoiceAt DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An open type whose id is reached through the CHOICE alternative that holds
+-- it (X.682 10.10, 10.14): "@a.id", "@x.a.id" and "@c.a.id", which name the
+-- same component as "@..id" does from the open type's struct. The Go struct of
+-- the alternative has the id and the value union is in the struct below it,
+-- as for "@..id": the spelling does not change the generated Go. Covers an id
+-- before and after the open type, a SET, an extension alternative, a CHOICE
+-- in a CHOICE, a CHOICE in a SEQUENCE, a SEQUENCE OF around and below the
+-- CHOICE, an OPTIONAL id (X.682 10.18). Generated in the same run as the other
+-- e2e specs (tests/run-e2e.sh); see choiceat_test.go.
+
+    CACLS ::= CLASS {
+        &code INTEGER (0..65535) UNIQUE,
+        &Type
+    } WITH SYNTAX { CODE &code TYPE &Type }
+    CaObjs CACLS ::= {
+        { CODE 1 TYPE BOOLEAN } |
+        { CODE 2 TYPE INTEGER (0..255) } |
+        { CODE 3 TYPE UTF8String (SIZE(0..8)) }
+    }
+
+    -- the open type below a SEQUENCE in the alternative
+    CaSub ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}),
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) }
+        },
+        b NULL
+    }
+    -- the same, spelled "@..code": the Go output is the same
+    CaSubDots ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}),
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@..code}) }
+        },
+        b NULL
+    }
+    -- the open type directly in the alternative
+    CaDirect ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}),
+            v CACLS.&Type ({CaObjs}{@a.code})
+        },
+        b NULL
+    }
+    -- the alternative is an extension addition
+    CaExt ::= CHOICE {
+        b NULL,
+        ...,
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}),
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) }
+        }
+    }
+    -- the alternative is a SET
+    CaSet ::= CHOICE {
+        a SET {
+            code CACLS.&code ({CaObjs}),
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) }
+        },
+        b NULL
+    }
+    -- deeper below the alternative
+    CaDeep ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}),
+            m SEQUENCE { s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) } }
+        },
+        b NULL
+    }
+    -- a CHOICE in a CHOICE
+    CaNest ::= CHOICE {
+        x CHOICE {
+            a SEQUENCE {
+                code CACLS.&code ({CaObjs}),
+                s SEQUENCE { v CACLS.&Type ({CaObjs}{@x.a.code}) }
+            },
+            b NULL
+        },
+        y NULL
+    }
+    -- a CHOICE in a SEQUENCE
+    CaSeq ::= SEQUENCE {
+        n BOOLEAN,
+        c CHOICE {
+            a SEQUENCE {
+                code CACLS.&code ({CaObjs}),
+                s SEQUENCE { v CACLS.&Type ({CaObjs}{@c.a.code}) }
+            },
+            b NULL
+        }
+    }
+    -- a CHOICE in a SEQUENCE, spelled "@..code"
+    CaSeqDots ::= SEQUENCE {
+        n BOOLEAN,
+        c CHOICE {
+            a SEQUENCE {
+                code CACLS.&code ({CaObjs}),
+                s SEQUENCE { v CACLS.&Type ({CaObjs}{@..code}) }
+            },
+            b NULL
+        }
+    }
+    -- a list of the CHOICE, and a list in the alternative
+    CaElem ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}),
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) }
+        },
+        b NULL
+    }
+    CaList ::= SEQUENCE OF CaElem
+    CaInList ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}),
+            l SEQUENCE OF SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) }
+        },
+        b NULL
+    }
+    -- the id follows the open type in the alternative
+    CaLate ::= CHOICE {
+        a SEQUENCE {
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) },
+            code CACLS.&code ({CaObjs})
+        },
+        b NULL
+    }
+    CaLateSet ::= CHOICE {
+        a SET {
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) },
+            code CACLS.&code ({CaObjs})
+        },
+        b NULL
+    }
+    CaLateExt ::= CHOICE {
+        b NULL,
+        ...,
+        a SEQUENCE {
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) },
+            code CACLS.&code ({CaObjs})
+        }
+    }
+    -- the id is OPTIONAL: the open type is present while it is absent (10.18)
+    CaOpt ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}) OPTIONAL,
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) OPTIONAL }
+        },
+        b NULL
+    }
+    CaOptDots ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}) OPTIONAL,
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@..code}) OPTIONAL }
+        },
+        b NULL
+    }
+    CaOptLate ::= CHOICE {
+        a SEQUENCE {
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) },
+            code CACLS.&code ({CaObjs}) OPTIONAL
+        },
+        b NULL
+    }
+    CaOptDotsLate ::= CHOICE {
+        a SEQUENCE {
+            s SEQUENCE { v CACLS.&Type ({CaObjs}{@..code}) },
+            code CACLS.&code ({CaObjs}) OPTIONAL
+        },
+        b NULL
+    }
+    CaOptSeq ::= SEQUENCE {
+        c CHOICE {
+            a SEQUENCE {
+                code CACLS.&code ({CaObjs}) OPTIONAL,
+                s SEQUENCE { v CACLS.&Type ({CaObjs}{@c.a.code}) }
+            },
+            b NULL
+        }
+    }
+    CaOptNest ::= CHOICE {
+        x CHOICE {
+            a SEQUENCE {
+                code CACLS.&code ({CaObjs}) OPTIONAL,
+                s SEQUENCE { v CACLS.&Type ({CaObjs}{@x.a.code}) }
+            },
+            b NULL
+        },
+        y NULL
+    }
+    CaOptList ::= CHOICE {
+        a SEQUENCE {
+            code CACLS.&code ({CaObjs}) OPTIONAL,
+            l SEQUENCE OF SEQUENCE { v CACLS.&Type ({CaObjs}{@a.code}) }
+        },
+        b NULL
+    }
+
+END
