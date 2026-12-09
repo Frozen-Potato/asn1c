@@ -1,0 +1,147 @@
+-- OK: Everything is fine
+-- A component relation constraint whose identifier is reached through the
+-- CHOICE alternative that holds the open type ("@a.id", X.682 10.10, 10.14:
+-- the referenced component is in the same alternative). The decoders of the
+-- CHOICE record the alternative before they decode it, because the selector
+-- of the open type reads the CHOICE through the _asn_outer chain; the
+-- identifier may follow the open type in the alternative (the alternative
+-- then decodes the open type again). See
+-- check-273.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .273
+
+ModuleAtChoiceAlt
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 273 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	ERROR ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	Errors ERROR ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..255) }
+	}
+
+	-- the open type below a SEQUENCE in the alternative
+	ChSub ::= CHOICE {
+		a SEQUENCE {
+			id ERROR.&id({Errors}),
+			s SEQUENCE { v ERROR.&Type({Errors}{@a.id}) }
+		},
+		b NULL
+	}
+
+	-- the open type directly in the alternative
+	ChDirect ::= CHOICE {
+		a SEQUENCE {
+			id ERROR.&id({Errors}),
+			v ERROR.&Type({Errors}{@a.id})
+		},
+		b NULL
+	}
+
+	-- the alternative is an extension addition
+	ChExt ::= CHOICE {
+		b NULL,
+		...,
+		a SEQUENCE {
+			id ERROR.&id({Errors}),
+			s SEQUENCE { v ERROR.&Type({Errors}{@a.id}) }
+		}
+	}
+
+	-- the alternative is a SET
+	ChSet ::= CHOICE {
+		a SET {
+			id ERROR.&id({Errors}),
+			s SEQUENCE { v ERROR.&Type({Errors}{@a.id}) }
+		},
+		b NULL
+	}
+
+	-- deeper below the alternative
+	ChDeep ::= CHOICE {
+		a SEQUENCE {
+			id ERROR.&id({Errors}),
+			m SEQUENCE { s SEQUENCE { v ERROR.&Type({Errors}{@a.id}) } }
+		},
+		b NULL
+	}
+
+	-- a CHOICE in a CHOICE
+	ChNest ::= CHOICE {
+		x CHOICE {
+			a SEQUENCE {
+				id ERROR.&id({Errors}),
+				s SEQUENCE { v ERROR.&Type({Errors}{@x.a.id}) }
+			},
+			b NULL
+		},
+		y NULL
+	}
+
+	-- a CHOICE in a SEQUENCE
+	SeqCh ::= SEQUENCE {
+		n BOOLEAN,
+		c CHOICE {
+			a SEQUENCE {
+				id ERROR.&id({Errors}),
+				s SEQUENCE { v ERROR.&Type({Errors}{@c.a.id}) }
+			},
+			b NULL
+		}
+	}
+
+	-- a list of the CHOICE, and a list in the alternative
+	ChList ::= SEQUENCE OF ChSub
+	ChInList ::= CHOICE {
+		a SEQUENCE {
+			id ERROR.&id({Errors}),
+			l SEQUENCE OF SEQUENCE { v ERROR.&Type({Errors}{@a.id}) }
+		},
+		b NULL
+	}
+
+	-- the identifier follows the open type in the alternative
+	ChLate ::= CHOICE {
+		a SEQUENCE {
+			s SEQUENCE { v ERROR.&Type({Errors}{@a.id}) },
+			id ERROR.&id({Errors})
+		},
+		b NULL
+	}
+
+	ChLateSet ::= CHOICE {
+		a SET {
+			s SEQUENCE { v ERROR.&Type({Errors}{@a.id}) },
+			id ERROR.&id({Errors})
+		},
+		b NULL
+	}
+
+	ChLateExt ::= CHOICE {
+		b NULL,
+		...,
+		a SEQUENCE {
+			s SEQUENCE { v ERROR.&Type({Errors}{@a.id}) },
+			id ERROR.&id({Errors})
+		}
+	}
+
+	ChLateAdd ::= CHOICE {
+		a SEQUENCE {
+			b BOOLEAN,
+			...,
+			s SEQUENCE { v ERROR.&Type({Errors}{@a.id}) },
+			id ERROR.&id({Errors})
+		},
+		c NULL
+	}
+
+END

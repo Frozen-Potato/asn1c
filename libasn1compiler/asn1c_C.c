@@ -6207,13 +6207,15 @@ at_late_link(const asn1c_at_res_t *res, asn1p_expr_t **path, size_t npath,
     for(lev = 0; lev < nidp && lev < res->nlinks; lev++) {
         asn1p_expr_t *e = res->links[res->nlinks - 1 - lev];
         int epos, ipos, eext = 0, iext = 0, late;
-        if(oth->expr_type == ASN_CONSTR_CHOICE) return NULL;
         epos = at_position(oth, e, &eext);
         if(epos < 0) return NULL;
         if(idp[lev] == e) {
-            oth = e;    /* the same component: look inside */
+            oth = e;    /* the same component: look inside (the alternative
+                         * of a CHOICE that holds the open type, X.682 10.14) */
             continue;
         }
+        /* a CHOICE has one alternative at a time: no order */
+        if(oth->expr_type == ASN_CONSTR_CHOICE) return NULL;
         ipos = at_position(oth, idp[lev], &iext);
         if(ipos < 0) return NULL;
         if(oth->expr_type == ASN_CONSTR_SET)

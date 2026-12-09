@@ -159,6 +159,8 @@ TESTS += check-src/check-269.-fcompound-names.-findirect-choice.-gen-PER.-gen-OE
 TESTS += check-src/check-270.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-271.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-272.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-273.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-273.-fcompound-names.-findirect-choice.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

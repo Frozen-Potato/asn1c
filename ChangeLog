@@ -1,4 +1,12 @@
 0.9.29-go.29:
+    * Fixed: C: an open type whose id is reached through the CHOICE
+      alternative that holds it (`T ::= CHOICE { a SEQUENCE { id C.&id
+      ({S}), s SEQUENCE { v C.&Value ({S}{@a.id}) } }, b NULL }`, X.682
+      10.14) failed to decode in XER (the CHOICE recorded its alternative
+      only after decoding it), and in every codec but JER when the id
+      follows the open type in that alternative. No change to any
+      encoding. Go still refuses the shape (KNOWN-ISSUES row 175). Test:
+      check-273.
     * Tests: the generated-code test suites compile the C runtime once per
       compiler command line and ASN_MODULE_CFLAGS (-gen-OER/-gen-PER/-gen-JER)
       instead of once per test: tests-c-compiler (check-NNN), tests-asn1c-smoke

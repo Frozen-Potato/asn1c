@@ -711,6 +711,18 @@ CHOICE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				memb_ptr2 = &memb_ptr;
 			}
 
+			old_present = _fetch_present_idx(st,
+				specs->pres_offset, specs->pres_size);
+			assert(old_present == 0 || old_present == edx + 1);
+			/*
+			 * Record the alternative before it is decoded: it is
+			 * freed properly at any time, and a selector of an open
+			 * type below it reads the CHOICE through _asn_outer
+			 * (X.682 10.14).
+			 */
+			_set_present_idx(st,
+				specs->pres_offset, specs->pres_size, edx + 1);
+
 			/* Start/Continue decoding the inner member */
 			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
 				RETURN(RC_FAIL);
@@ -720,12 +732,6 @@ CHOICE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 			XER_ADVANCE(tmprval.consumed);
 			ASN_DEBUG("XER/CHOICE: itdf: [%s] code=%d",
 				elm->type->name, tmprval.code);
-			old_present = _fetch_present_idx(st,
-				specs->pres_offset, specs->pres_size);
-			assert(old_present == 0 || old_present == edx + 1);
-			/* Record what we've got */
-			_set_present_idx(st,
-				specs->pres_offset, specs->pres_size, edx + 1);
 			if(tmprval.code != RC_OK)
 				RETURN(tmprval.code);
 			ctx->phase = 3;

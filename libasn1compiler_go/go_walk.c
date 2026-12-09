@@ -693,9 +693,9 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                         "asn1cgo: open type element of %s %s: the component "
                         "relation constraint names an alternative or a "
                         "component below an alternative of a CHOICE "
-                        "(X.682 10.10); the C decoders cannot select the "
-                        "open type by it, so it is not supported by the Go "
-                        "backend (KNOWN-ISSUES row 175) (module %s)\n",
+                        "(X.682 10.10, 10.14); the Go backend has no "
+                        "representation for it (KNOWN-ISSUES row 175) "
+                        "(module %s)\n",
                         ctx->toptype ? ctx->toptype : "?",
                         child->Identifier ? child->Identifier : "?",
                         ctx->module ? ctx->module : "?");
@@ -753,9 +753,8 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                                 "asn1cgo: open type %s of %s: the component "
                                 "relation constraint names an alternative or "
                                 "a component below an alternative of a CHOICE "
-                                "(X.682 10.10); the C decoders cannot select "
-                                "the open type by it, so it is not supported "
-                                "by the Go backend (KNOWN-ISSUES row 155) "
+                                "(X.682 10.10, 10.14); the Go backend has no "
+                                "representation for it (KNOWN-ISSUES row 175) "
                                 "(module %s)\n",
                                 open_m->Identifier ? open_m->Identifier : "?",
                                 ctx->toptype ? ctx->toptype : "?",
