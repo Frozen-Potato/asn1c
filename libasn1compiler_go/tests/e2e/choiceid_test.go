@@ -122,7 +122,8 @@ func choiceKindCases() []goCase {
 		{"str", "<str>0A</str>", ci.CiKinds{Present: ci.CiKindsPrStr, Str: &str}},
 		{"sq", "<sq><a>5</a><b><true/></b></sq>", ci.CiKinds{Present: ci.CiKindsPrSq, Sq: &ci.CiSq{A: 5, B: true}}},
 		{"bits", "<bits>1010</bits>", ci.CiKinds{Present: ci.CiKindsPrBits, Bits: &bits}},
-		{"plain", "<plain>77</plain>", ci.CiKinds{Present: ci.CiKindsPrPlain, Plain: i64(77)}},
+		// the field is INTEGER (1..1) in the class: 1 is the only value (X.681 14.3)
+		{"plain", "<plain>1</plain>", ci.CiKinds{Present: ci.CiKindsPrPlain, Plain: i64(1)}},
 	} {
 		add(goMk("kinds-"+k.name, "CiKinds", "<CiKinds>"+k.xer+"</CiKinds>",
 			k.v, ci.DecodeCiKinds, ci.DecodeUPERCiKinds, (*ci.CiKinds).EncodeUPER))

@@ -2112,6 +2112,50 @@ asn1c_lang_C_type_REFERENCE_Value(arg_t *arg) {
 	return 0;
 }
 
+/*
+ * A copy of a constraint without its component relation constraints
+ * (the table constraint of a defined type is handled apart). *out is
+ * always a set, or NULL when nothing is left. Returns -1 if out of memory.
+ */
+static int
+constraint_clone_without_crc(const asn1p_constraint_t *src,
+			     asn1p_constraint_t **out) {
+	asn1p_constraint_t *c;
+	unsigned int i, j = 0;
+
+	*out = NULL;
+	if(src->type == ACT_CA_CRC)
+		return 0;
+	c = asn1p_constraint_clone((asn1p_constraint_t *)(uintptr_t)src);
+	if(!c)
+		return -1;
+	if(c->type != ACT_CA_SET) {
+		asn1p_constraint_t *set = asn1p_constraint_new(src->_lineno,
+								src->module);
+		if(!set || asn1p_constraint_insert(set, c)) {
+			if(set) asn1p_constraint_free(set);
+			asn1p_constraint_free(c);
+			return -1;
+		}
+		*out = set;
+		return 0;
+	}
+	for(i = 0; i < c->el_count; i++) {
+		if(c->elements[i]->type == ACT_CA_CRC) {
+			asn1p_constraint_free(c->elements[i]);
+			continue;
+		}
+		c->elements[j++] = c->elements[i];
+	}
+	c->el_count = j;
+	if(!j) {
+		asn1p_constraint_free(c);
+		return 0;
+	}
+	*out = c;
+	return 0;
+}
+
 int
 asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 	asn1p_ref_t *ref;
@@ -2145,6 +2189,27 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 			}
 		} else {
 			return -1;
+		}
+
+		/*
+		 * A defined type Top ::= CL.&id (1..5) denotes the type of the
+		 * class field with the constraint of its own serially applied
+		 * (X.681 14.3, X.680 50.1): the type is emitted from the field's
+		 * type, so its constraints are replaced by the combined ones of
+		 * the defined type (the fixer put those of the field in front of
+		 * its own), but for the component relation constraint, which
+		 * is taken over below.
+		 */
+		if(!arg->embed && arg->expr->combined_constraints) {
+			asn1p_constraint_t *own;
+			if(constraint_clone_without_crc(
+				arg->expr->combined_constraints, &own)) {
+				asn1p_expr_free(extract);
+				return -1;
+			}
+			if(extract->combined_constraints)
+				asn1p_constraint_free(extract->combined_constraints);
+			extract->combined_constraints = own;
 		}
 
 		tmp = *arg;
@@ -7323,6 +7388,31 @@ emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
 	OUT("\n");
 }
 
+/*
+ * Does the member have constraints that its tables and checking function
+ * must carry? Those it is written with, or those of the class field that
+ * is its type (e CL.&id, X.681 14.3: the notation denotes the field's type,
+ * its constraint included), which the descriptor of the copy of the field's
+ * type does not give to a member.
+ */
+static int
+member_has_constraints(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *fe;
+
+	if(expr->constraints)
+		return 1;
+	if(expr->expr_type != A1TC_REFERENCE || !expr->reference
+	   || !expr->combined_constraints
+	   || expr->reference->components[expr->reference->comp_count - 1]
+			.name[0] != '&')
+		return 0;
+	fe = WITH_MODULE_NAMESPACE(
+		expr->module, expr_ns,
+		asn1f_class_access_ex(arg->asn, expr->module, expr_ns, expr,
+				      expr->rhs_pspecs, expr->reference));
+	return fe && fe->constraints ? 1 : 0;
+}
+
 static int
 emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target;
@@ -7495,7 +7585,7 @@ selector:
     OUT("{ ");
 	if(C99_MODE) OUT(".oer_constraints = ");
 	if(arg->flags & A1C_GEN_OER) {
-		if(expr->constraints) {
+		if(member_has_constraints(arg, expr)) {
 			OUT("&asn_OER_memb_%s_constr_%d",
 				MKID(expr),
 				expr->_type_unique_index);
@@ -7508,7 +7598,7 @@ selector:
     OUT(", ");
 	if(C99_MODE) OUT(".per_constraints = ");
 	if(arg->flags & A1C_GEN_PER) {
-		if(expr->constraints) {
+		if(member_has_constraints(arg, expr)) {
 			OUT("&asn_PER_memb_%s_constr_%d",
 				MKID(expr),
 				expr->_type_unique_index);
@@ -7520,7 +7610,7 @@ selector:
 	}
     OUT(", ");
 	if(C99_MODE) OUT(".general_constraints = ");
-	if(expr->constraints) {
+	if(member_has_constraints(arg, expr)) {
 		if(arg->flags & A1C_NO_CONSTRAINTS) {
 			OUT("0");
 		} else {
@@ -7538,7 +7628,7 @@ selector:
 	}
     OUT(", ");
 	if(C99_MODE) OUT(".jer_constraints = ");
-	if(expr->constraints && (jer_fixed_bit_string_size(arg, expr, 0)
+	if(member_has_constraints(arg, expr) && (jer_fixed_bit_string_size(arg, expr, 0)
 				 || jer_real_base10_only(arg, expr))) {
 		OUT("&asn_JER_memb_%s_constr_%d",
 			MKID(expr), expr->_type_unique_index);
@@ -7577,10 +7667,15 @@ selector:
 	if(member_table_again)
 		return 0;
 
-	if(!expr->constraints || (arg->flags & A1C_NO_CONSTRAINTS))
+	if(!member_has_constraints(arg, expr))
 		return 0;
 
 	save_target = arg->target->target;
+	/* The tables are referred to by the member (they are the PER and OER
+	 * constraints), but the constraint functions are not with
+	 * -fno-constraints */
+	if(arg->flags & A1C_NO_CONSTRAINTS)
+		goto tables;
 	REDIR(OT_CODE);
 
 	if(expr->_anonymous_type && !strcmp(expr->Identifier, "Member"))
@@ -7632,13 +7727,14 @@ selector:
 			key_column);
 	}
 
+tables:
 	if(emit_member_OER_constraints(arg, expr, "memb"))
 		return -1;
 
 	if(emit_member_PER_constraints(arg, expr, "memb"))
 		return -1;
 
-	if(expr->constraints && emit_member_JER_constraints(arg, expr, "memb"))
+	if(member_has_constraints(arg, expr) && emit_member_JER_constraints(arg, expr, "memb"))
 		return -1;
 
 	REDIR(save_target);

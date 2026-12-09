@@ -1,4 +1,22 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): C: a type that is a class field with a constraint of
+      its own (Top2 ::= CL.&id (1..5), also (1..5, ...), ({S}) (1..5),
+      (1..5) (2..4), CL3.&id (SIZE(2..3))) dropped that constraint: the
+      range was not checked and PER and OER encoded the value unconstrained,
+      while m CL.&id (1..5) and Top4 ::= Top2 kept it. A component,
+      alternative or element written as a class field whose type the class
+      constrains (e CL2.&id with &id INTEGER (0..255)) dropped the
+      class's constraint. Both are the type of the field with the constraint
+      applied in series (X.681 14.3, X.680 50.1), so they are now checked and
+      encoded as INTEGER (1..5) / INTEGER (0..255): Top2 value 5 is 80
+      in UPER and APER, 05 in OER (was 0105); (1..5, ...) 5 is 40, 40, 0105;
+      e CL2.&id 5 is one octet in UPER (05). A table constraint after an
+      extensible one removes the extension for PER and OER (X.691 10.3.20,
+      X.696 8.2.3); a table constraint alone is still no PER constraint
+      (X.691 10.3.4). BER, DER, XER and JER do not change. Also: with
+      -fno-constraints a member with constraints compiled to C that did not
+      compile (undeclared asn_OER_memb_..._constr_N) (KNOWN-ISSUES rows 182,
+      186). Test: check-282.
     * Fixed: a SEQUENCE or SET with ids of different object sets
       (a CL.&id ({S1}), b CL.&id ({S2})) is no longer refused: each id is
       checked against its own set, and only open types must share one (X.682
