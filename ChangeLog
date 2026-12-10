@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed: C: an information object set defined by set arithmetic is
+      computed: S CL ::= { S0 ^ S1 }, { S0 EXCEPT S1 }, nested
+      parentheses, a union with a named object, an inline object or a set
+      defined later, and an empty intermediate result (X.681 12.3, 15.12;
+      X.680 50.2) gave the union of the operands, so a table constraint
+      accepted ids the set does not have. A set that is empty and not
+      extensible (X.681 12.3, 15.12), ALL EXCEPT on object sets (X.680
+      50.3), a set defined in terms of itself (X.681 12.2) and an operand of
+      another class (X.681 12.10) are refused. A set that has an extensible
+      operand or an extension marker next to references is extensible (X.680
+      50.9, X.681 12.5; it kept being non-extensible, so its table check
+      refused ids of the extension), and its duplicate rows are dropped
+      (KNOWN-ISSUES row 189). Test: check-290.
     * Fixed: a SEQUENCE, SET or CHOICE with open types selected through
       different object sets (v1 CL.&Value ({S1}{@c1}), v2 CL.&Value
       ({S2}{@c2}), also of two classes) is generated: each open type has the

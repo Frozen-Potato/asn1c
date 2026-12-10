@@ -191,7 +191,9 @@ _asn1f_foreach_unparsed(arg_t *arg, const asn1p_constraint_t *ct,
         return -1;
     case ACT_EL_EXT:    /* ... */
         if(key) {
-            key->expr->ioc_table->extensible = 1;
+            asn1p_ioc_table_t *it = key->expr->ioc_table;
+            if(!it->extensible) it->root_rows = it->rows;
+            it->extensible = 1;
         }
         return 0;
     case ACT_CA_UNI:    /* | */
@@ -226,6 +228,372 @@ _asn1f_constraint_looks_like_object_set(arg_t *arg,
     return 0 == _asn1f_foreach_unparsed(arg, ct, NULL, NULL);
 }
 
+/*
+ * Object set arithmetic (X.681 12.3, X.680 50). An ObjectSetSpec that names
+ * other sets or objects, or uses INTERSECTION, EXCEPT or parentheses, is
+ * evaluated here on its constraint tree, before references are resolved in
+ * it (asn1constraint_resolve() leaves such a set alone), into the table of
+ * the set. The elements of a set are objects; two objects are the same when
+ * all their fields have the same values (the rule by which a class table
+ * already drops a duplicate), X.681 leaves object identity to the
+ * definitions. Every operand is kept as its root rows followed by its
+ * extension additions (X.680 50.5) so that the result is computed on the
+ * roots and on the roots with additions as that clause says.
+ */
+static const asn1p_constraint_t *
+_objset_find_complex(const asn1p_constraint_t *ct) {
+    if(!ct) return NULL;
+    switch(ct->type) {
+    case ACT_CA_INT:
+    case ACT_CA_EXC:
+    case ACT_CA_AEX:
+        return ct;
+    case ACT_CA_SET:
+        if(ct->el_count) return ct;
+        break;
+    case ACT_EL_TYPE:
+        return ct;
+    case ACT_EL_VALUE:
+        if(ct->value && ct->value->type == ATV_REFERENCED) return ct;
+        return NULL;
+    default:
+        break;
+    }
+    for(size_t i = 0; i < ct->el_count; i++) {
+        const asn1p_constraint_t *c = _objset_find_complex(ct->elements[i]);
+        if(c) return c;
+    }
+    return NULL;
+}
+
+int
+asn1f_object_set_is_arithmetic(arg_t *arg, const asn1p_constraint_t *ct) {
+    asn1p_expr_t *expr = arg->expr;
+    asn1p_expr_t *eclass;
+
+    if(!ct || ct != expr->constraints) return 0;
+    /* Once evaluated, the references may be resolved for the printed form */
+    if(expr->ioc_table && expr->ioc_table->state == 2) return 0;
+    if(expr->meta_type != AMT_VALUESET || expr->expr_type != A1TC_REFERENCE
+       || expr->value)
+        return 0;
+    eclass = asn1f_find_terminal_type(arg, expr);
+    if(!eclass || eclass->meta_type != AMT_OBJECTCLASS
+       || eclass->expr_type != A1TC_CLASSDEF || !eclass->with_syntax)
+        return 0;
+    return _objset_find_complex(ct) != NULL;
+}
+
+static size_t
+_ot_root_rows(const asn1p_ioc_table_t *t) {
+    return t->extensible ? t->root_rows : t->rows;
+}
+
+static int
+_ot_has(const asn1p_ioc_row_t *const *rows, size_t n,
+        const asn1p_ioc_row_t *row) {
+    for(size_t i = 0; i < n; i++) {
+        if(asn1p_ioc_row_match(rows[i], row) == 0) return 1;
+    }
+    return 0;
+}
+
+enum objset_op { OSO_UNION, OSO_INTERSECTION, OSO_EXCEPT };
+
+/* Rows of the operation on a[0..na) and b[0..nb), no duplicates. */
+static size_t
+_ot_apply(enum objset_op op, const asn1p_ioc_row_t *const *a, size_t na,
+          const asn1p_ioc_row_t *const *b, size_t nb,
+          const asn1p_ioc_row_t **out) {
+    size_t n = 0;
+    for(size_t i = 0; i < na; i++) {
+        int in_b = _ot_has(b, nb, a[i]);
+        if(op == OSO_INTERSECTION && !in_b) continue;
+        if(op == OSO_EXCEPT && in_b) continue;
+        if(!_ot_has((const asn1p_ioc_row_t *const *)out, n, a[i]))
+            out[n++] = a[i];
+    }
+    if(op == OSO_UNION) {
+        for(size_t i = 0; i < nb; i++) {
+            if(!_ot_has((const asn1p_ioc_row_t *const *)out, n, b[i]))
+                out[n++] = b[i];
+        }
+    }
+    return n;
+}
+
+/* Result of an operation (X.680 50.2, 50.4, 50.5, 50.9). */
+static asn1p_ioc_table_t *
+_ot_combine(enum objset_op op, const asn1p_ioc_table_t *a,
+            const asn1p_ioc_table_t *b) {
+    asn1p_ioc_table_t *r = asn1p_ioc_table_new();
+    const asn1p_ioc_row_t **root, **all;
+    size_t nroot, nall;
+
+    root = calloc(a->rows + b->rows + 1, sizeof(*root));
+    all = calloc(a->rows + b->rows + 1, sizeof(*all));
+    assert(root && all);
+    nroot = _ot_apply(op, (const asn1p_ioc_row_t *const *)a->row,
+                      _ot_root_rows(a),
+                      (const asn1p_ioc_row_t *const *)b->row,
+                      _ot_root_rows(b), root);
+    nall = _ot_apply(op, (const asn1p_ioc_row_t *const *)a->row, a->rows,
+                     (const asn1p_ioc_row_t *const *)b->row, b->rows, all);
+    for(size_t i = 0; i < nroot; i++)
+        asn1p_ioc_table_add(r, asn1p_ioc_row_clone((asn1p_ioc_row_t *)(uintptr_t)root[i]));
+    r->root_rows = nroot;
+    for(size_t i = 0; i < nall; i++) {
+        if(_ot_has((const asn1p_ioc_row_t *const *)root, nroot, all[i]))
+            continue;
+        asn1p_ioc_table_add(r, asn1p_ioc_row_clone((asn1p_ioc_row_t *)(uintptr_t)all[i]));
+    }
+    r->extensible = a->extensible || b->extensible;
+    free(root);
+    free(all);
+    return r;
+}
+
+static asn1p_expr_t *
+_objset_lookup(arg_t *arg, asn1p_expr_t *set, const asn1p_constraint_t *ct) {
+    asn1p_ref_t *ref = NULL;
+    asn1p_expr_t *r;
+
+    if(ct->type == ACT_EL_VALUE) {
+        ref = ct->value->value.reference;
+    } else if(ct->containedSubtype) {
+        if(ct->containedSubtype->type == ATV_REFERENCED)
+            ref = ct->containedSubtype->value.reference;
+        else if(ct->containedSubtype->type == ATV_TYPE
+                && ct->containedSubtype->value.v_type->expr_type
+                       == A1TC_REFERENCE)
+            ref = ct->containedSubtype->value.v_type->reference;
+    }
+    if(!ref) {
+        FATAL("Unsupported element of information object set %s at line %d",
+              set->Identifier, ct->_lineno);
+        return NULL;
+    }
+    r = asn1f_lookup_symbol(arg, set->rhs_pspecs, ref);
+    if(!r) {
+        FATAL("Cannot find \"%s\" in information object set %s at line %d",
+              asn1f_printable_reference(ref), set->Identifier, ct->_lineno);
+    }
+    return r;
+}
+
+static asn1p_ioc_table_t *_objset_eval(arg_t *arg, asn1p_expr_t *set,
+                                       asn1p_expr_t *eclass,
+                                       const asn1p_constraint_t *ct);
+
+/* The table of an object or object set that an element refers to. */
+static const asn1p_ioc_table_t *
+_objset_operand_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+                      const asn1p_constraint_t *ct) {
+    asn1p_expr_t *r = _objset_lookup(arg, set, ct);
+    asn1p_expr_t *saved_expr = arg->expr;
+    asn1p_module_t *saved_mod = arg->mod;
+    asn1p_expr_t *rclass;
+
+    if(!r) return NULL;
+    if(r->ioc_table && r->ioc_table->state == 1) {
+        FATAL("Information object set %s is defined in terms of itself "
+              "at line %d (X.681 12.2)",
+              r->Identifier, r->_lineno);
+        return NULL;
+    }
+    if(!r->ioc_table || r->ioc_table->state != 2) {
+        if(r->meta_type == AMT_VALUESET || r->meta_type == AMT_VALUE) {
+            arg->expr = r;
+            if(r->module) arg->mod = r->module;
+            (void)asn1f_parse_class_object(arg);
+            arg->expr = saved_expr;
+            arg->mod = saved_mod;
+        }
+    }
+    rclass = asn1f_find_terminal_type(arg, r);
+    if(!r->ioc_table || r->ioc_table->state != 2 || rclass != eclass) {
+        FATAL("\"%s\" at line %d in information object set %s is not an "
+              "object or object set of class %s (X.681 12.10)",
+              r->Identifier, ct->_lineno, set->Identifier,
+              eclass->Identifier);
+        return NULL;
+    }
+    return r->ioc_table;
+}
+
+static asn1p_ioc_table_t *
+_ot_copy(const asn1p_ioc_table_t *t) {
+    asn1p_ioc_table_t *r = asn1p_ioc_table_new();
+    asn1p_ioc_table_append(r, (asn1p_ioc_table_t *)(uintptr_t)t);
+    r->extensible = t->extensible;
+    r->root_rows = t->root_rows;
+    return r;
+}
+
+static asn1p_ioc_table_t *
+_objset_eval(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+             const asn1p_constraint_t *ct) {
+    asn1p_ioc_table_t *acc = NULL;
+    asn1p_ioc_table_t *sub;
+    const asn1p_ioc_table_t *opt;
+    enum objset_op op;
+    int seen_ext = 0;
+    size_t root_at_ext = 0;
+
+    switch(ct->type) {
+    case ACT_EL_EXT:
+        acc = asn1p_ioc_table_new();
+        acc->extensible = 1;
+        return acc;
+    case ACT_EL_VALUE:
+        if(ct->value->type == ATV_UNPARSED) {
+            asn1p_ioc_row_t *row = asn1p_ioc_row_new(eclass);
+            int ret;
+            assert(row);
+            eclass->_type_unique_index++;
+            ret = _asn1f_parse_class_object_data(
+                arg, eclass, row, eclass->with_syntax,
+                ct->value->value.string.buf + 1,
+                ct->value->value.string.buf + ct->value->value.string.size - 1,
+                0, 0, eclass->_type_unique_index);
+            if(ret) {
+                LOG(ret, "Cannot parse %s of CLASS %s found at line %d",
+                    set->Identifier, eclass->Identifier, set->_lineno);
+                asn1p_ioc_row_delete(row);
+                return NULL;
+            }
+            if(!eclass->ioc_table) eclass->ioc_table = asn1p_ioc_table_new();
+            {
+                asn1p_ioc_row_t *copy = asn1p_ioc_row_clone(row);
+                if(_asn1f_add_unique_row(arg, eclass, copy) != 0) {
+                    asn1p_ioc_row_delete(row);
+                    return NULL;
+                }
+            }
+            acc = asn1p_ioc_table_new();
+            asn1p_ioc_table_add(acc, row);
+            return acc;
+        }
+        /* FALLTHROUGH */
+    case ACT_EL_TYPE:
+        opt = _objset_operand_table(arg, set, eclass, ct);
+        return opt ? _ot_copy(opt) : NULL;
+    case ACT_CA_AEX:
+        FATAL("ALL EXCEPT in information object set %s at line %d: it "
+              "shall not be used when the elements are information objects "
+              "(X.680 50.3)",
+              set->Identifier, ct->_lineno);
+        return NULL;
+    case ACT_CA_UNI:
+        op = OSO_UNION;
+        break;
+    case ACT_CA_INT:
+        op = OSO_INTERSECTION;
+        break;
+    case ACT_CA_EXC:
+        op = OSO_EXCEPT;
+        break;
+    case ACT_CA_SET:
+    case ACT_CA_CSV:
+        op = OSO_UNION;
+        break;
+    default:
+        FATAL("Unsupported element of information object set %s at line %d",
+              set->Identifier, ct->_lineno);
+        return NULL;
+    }
+
+    if(ct->type == ACT_CA_EXC && ct->el_count != 2) {
+        FATAL("Malformed EXCEPT in information object set %s at line %d",
+              set->Identifier, ct->_lineno);
+        return NULL;
+    }
+
+    acc = asn1p_ioc_table_new();
+    for(size_t i = 0; i < ct->el_count; i++) {
+        asn1p_ioc_table_t *next;
+        if(ct->elements[i]->type == ACT_EL_EXT) {
+            /* "...": what precedes is the root (X.681 12.3) */
+            seen_ext = 1;
+            root_at_ext = acc->rows;
+            continue;
+        }
+        sub = _objset_eval(arg, set, eclass, ct->elements[i]);
+        if(!sub) {
+            asn1p_ioc_table_free(acc);
+            return NULL;
+        }
+        if(i == 0) {
+            asn1p_ioc_table_free(acc);
+            acc = sub;
+            continue;
+        }
+        if(seen_ext) {
+            /* the additional element set joins as additions: the root is
+             * what precedes the marker, so union only of "all" rows */
+            size_t nroot = root_at_ext;
+            asn1p_ioc_table_t *prev = acc;
+            asn1p_ioc_table_t *r = asn1p_ioc_table_new();
+            for(size_t k = 0; k < nroot; k++)
+                asn1p_ioc_table_add(r, asn1p_ioc_row_clone(prev->row[k]));
+            r->root_rows = nroot;
+            for(size_t k = nroot; k < prev->rows; k++)
+                asn1p_ioc_table_add(r, asn1p_ioc_row_clone(prev->row[k]));
+            for(size_t k = 0; k < sub->rows; k++) {
+                if(!_ot_has((const asn1p_ioc_row_t *const *)r->row, r->rows,
+                            sub->row[k]))
+                    asn1p_ioc_table_add(r, asn1p_ioc_row_clone(sub->row[k]));
+            }
+            r->extensible = 1;
+            asn1p_ioc_table_free(prev);
+            asn1p_ioc_table_free(sub);
+            acc = r;
+            continue;
+        }
+        next = _ot_combine(op, acc, sub);
+        asn1p_ioc_table_free(acc);
+        asn1p_ioc_table_free(sub);
+        acc = next;
+    }
+    if(seen_ext) {
+        if(!acc->extensible) acc->root_rows = root_at_ext < acc->rows
+                                                  ? root_at_ext
+                                                  : acc->rows;
+        acc->extensible = 1;
+    }
+    return acc;
+}
+
+static int
+_asn1f_parse_object_set_arithmetic(arg_t *arg, asn1p_expr_t *expr,
+                                   asn1p_expr_t *eclass) {
+    asn1p_ioc_table_t *result;
+
+    expr->ioc_table->state = 1;
+    result = _objset_eval(arg, expr, eclass, expr->constraints);
+    if(!result) {
+        asn1p_ioc_table_free(expr->ioc_table);
+        expr->ioc_table = NULL;
+        return -1;
+    }
+    if(result->rows == 0 && !result->extensible) {
+        FATAL("Information object set %s at line %d has no objects and is "
+              "not extensible: an object set has at least one object "
+              "(X.681 12.3), and an empty inextensible set is allowed in "
+              "set arithmetic but shall not be used in a table constraint "
+              "(X.681 15.12)",
+              expr->Identifier, expr->_lineno);
+        asn1p_ioc_table_free(result);
+        asn1p_ioc_table_free(expr->ioc_table);
+        expr->ioc_table = NULL;
+        return -1;
+    }
+    asn1p_ioc_table_free(expr->ioc_table);
+    expr->ioc_table = result;
+    result->state = 2;
+    return 0;
+}
+
 int
 asn1f_parse_class_object(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -233,7 +601,11 @@ asn1f_parse_class_object(arg_t *arg) {
     enum {
         FROM_VALUE,
         FROM_CONSTRAINT,
+        FROM_ARITHMETIC,
     } source = FROM_VALUE;
+
+	if(expr->ioc_table && expr->ioc_table->state == 2)
+		return 0;	/* Already computed (as an operand of another set) */
 
 	if(expr->meta_type == AMT_VALUE
 	&& expr->expr_type == A1TC_REFERENCE
@@ -245,7 +617,9 @@ asn1f_parse_class_object(arg_t *arg) {
     } else if(expr->value && expr->value->type == ATV_UNPARSED) {
         source = FROM_VALUE;
     } else if(!expr->value) {
-        if(_asn1f_constraint_looks_like_object_set(arg, expr->constraints)) {
+        if(asn1f_object_set_is_arithmetic(arg, expr->constraints)) {
+            source = FROM_ARITHMETIC;
+        } else if(_asn1f_constraint_looks_like_object_set(arg, expr->constraints)) {
             source = FROM_CONSTRAINT;
         } else {
             return 0;
@@ -289,6 +663,11 @@ asn1f_parse_class_object(arg_t *arg) {
     }
 
     switch(source) {
+    case FROM_ARITHMETIC:
+        if(_asn1f_parse_object_set_arithmetic(arg, expr, eclass) != 0) {
+            return -1;
+        }
+        return 0;
     case FROM_VALUE:
         if(_asn1f_parse_object_cb(expr->value->value.string.buf + 1,
                            expr->value->value.string.size - 2, &key)
@@ -305,6 +684,7 @@ asn1f_parse_class_object(arg_t *arg) {
     }
 
     eclass->_type_unique_index = key.sequence;
+    expr->ioc_table->state = 2;
 
 	return 0;
 }

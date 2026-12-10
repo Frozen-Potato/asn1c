@@ -24,6 +24,9 @@ typedef struct asn1p_ioc_table_s {
     asn1p_ioc_row_t **row;
     size_t rows;
     int extensible; /* 0 if non-extensible (sealed). Otherwise, extensible. */
+    size_t root_rows; /* The rows [0, root_rows) are the extension root
+                         (only when extensible; otherwise all rows are) */
+    int state; /* 0: not computed, 1: being computed, 2: complete */
 } asn1p_ioc_table_t;
 
 asn1p_ioc_table_t *asn1p_ioc_table_new(void);

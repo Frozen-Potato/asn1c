@@ -1,6 +1,7 @@
 #include "asn1fix_internal.h"
 #include "asn1fix_constraint.h"
 #include "asn1fix_crange.h"
+#include "asn1fix_cws.h"
 
 static void _remove_extensions(arg_t *arg, asn1p_constraint_t *ct, int flast);
 static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct);
@@ -144,6 +145,10 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 	DEBUG("(\"%s\")", arg->expr->Identifier);
 
 	if(!ct) return 0;
+
+	/* An object set with set arithmetic is evaluated unresolved */
+	if(asn1f_object_set_is_arithmetic(arg, ct))
+		return 0;
 
 	/* Don't touch information object classes */
 	switch(ct->type) {
@@ -301,7 +306,8 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
         ret = asn1constraint_pullup(&tmparg);
         if(ret) return ret;
 
-        if(rtype->ioc_table) {
+        if(rtype->ioc_table
+           && !(arg->expr->ioc_table && arg->expr->ioc_table->state == 2)) {
             if(!arg->expr->ioc_table)
                 arg->expr->ioc_table = asn1p_ioc_table_new();
             asn1p_ioc_table_append(arg->expr->ioc_table, rtype->ioc_table);

@@ -112,25 +112,16 @@ extern asn_TYPE_member_t asn_MBR_TotalRegionExtension_1[2];
 static const asn_int_t asn_VAL_1_1 = 1;
 static const asn_int_t asn_VAL_2_2 = 2;
 static const asn_int_t asn_VAL_3_3 = 3;
-static const asn_int_t asn_VAL_4_1 = 1;
-static const asn_int_t asn_VAL_5_2 = 2;
-static const asn_int_t asn_VAL_6_3 = 3;
 static const asn_ioc_cell_t asn_IOS_TotalRegionExtension_1_rows[] = {
 	{ "&id", aioc__value, &asn_DEF_NativeInteger, &asn_VAL_1_1, { 0, 0 } },
 	{ "&Type", aioc__type, &asn_DEF_NativeInteger, 0, { 0, 0 } },
 	{ "&id", aioc__value, &asn_DEF_NativeInteger, &asn_VAL_2_2, { 0, 0 } },
 	{ "&Type", aioc__type, &asn_DEF_BOOLEAN, 0, { 0, 0 } },
 	{ "&id", aioc__value, &asn_DEF_NativeInteger, &asn_VAL_3_3, { 0, 0 } },
-	{ "&Type", aioc__type, &asn_DEF_OCTET_STRING, 0, { 0, 0 } },
-	{ "&id", aioc__value, &asn_DEF_NativeInteger, &asn_VAL_4_1, { 0, 0 } },
-	{ "&Type", aioc__type, &asn_DEF_NativeInteger, 0, { 0, 0 } },
-	{ "&id", aioc__value, &asn_DEF_NativeInteger, &asn_VAL_5_2, { 0, 0 } },
-	{ "&Type", aioc__type, &asn_DEF_BOOLEAN, 0, { 0, 0 } },
-	{ "&id", aioc__value, &asn_DEF_NativeInteger, &asn_VAL_6_3, { 0, 0 } },
 	{ "&Type", aioc__type, &asn_DEF_OCTET_STRING, 0, { 0, 0 } }
 };
 static const asn_ioc_set_t asn_IOS_TotalRegionExtension_1[] = {
-	{ 6, 2, asn_IOS_TotalRegionExtension_1_rows }
+	{ 3, 2, asn_IOS_TotalRegionExtension_1_rows }
 };
 
 /*** <<< CODE [SpecializedContent] >>> ***/
@@ -154,33 +145,6 @@ memb_id_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 	return td->encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
-static int
-memb_id_key_1(const asn_TYPE_descriptor_t *td, const void *sptr,
-			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	const asn_ioc_set_t *itable = asn_IOS_TotalRegionExtension_1;
-	size_t row;
-	int unknown_cell = 0;
-	
-	if(memb_id_constraint_1(td, sptr, ctfailcb, app_key))
-		return -1;
-	for(row=0; row < itable->rows_count; row++) {
-	    const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + 0];
-	
-	    if(cell->cell_kind != aioc__value || !cell->value_sptr) {
-	        unknown_cell = 1;
-	        continue;
-	    }
-	    if(cell->type_descriptor->op->compare_struct(cell->type_descriptor, sptr, cell->value_sptr) == 0)
-	        return 0;
-	}
-	if(unknown_cell)
-		return 0;	/* a value that is not known here */
-	ASN__CTFAIL(app_key, td, sptr,
-		"%s: table constraint failed, not a value of the object set TotalRegionExtension (%s:%d)",
-		td->name, __FILE__, __LINE__);
-	return -1;
-}
-
 static asn_type_selector_result_t
 select_TotalRegionExtension_value_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {
 	asn_type_selector_result_t result = {0, 0, 0, 0, 0};
@@ -189,15 +153,6 @@ select_TotalRegionExtension_value_type(const asn_TYPE_descriptor_t *parent_type,
 	size_t for_column = 1; /* &Type */
 	size_t row, presence_index = 0;
 	const asn_int_t *constraining_value = (const asn_int_t *)((const char *)parent_sptr + offsetof(struct TotalRegionExtension, id));
-	const int indexToPresence[7] = {
-		value_PR_NOTHING,
-		value_PR_INTEGER,
-		value_PR_BOOLEAN,
-		value_PR_OCTET_STRING,
-		value_PR_INTEGER,
-		value_PR_BOOLEAN,
-		value_PR_OCTET_STRING
-	};
 	
 	for(row=0; row < itable->rows_count; row++) {
 	    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];
@@ -209,7 +164,7 @@ select_TotalRegionExtension_value_type(const asn_TYPE_descriptor_t *parent_type,
 	    presence_index++;
 	    if(constraining_cell->type_descriptor->op->compare_struct(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {
 	        result.type_descriptor = type_cell->type_descriptor;
-	        result.presence_index = indexToPresence[presence_index];
+	        result.presence_index = presence_index;
 	        break;
 	    }
 	}
@@ -320,7 +275,7 @@ asn_TYPE_member_t asn_MBR_TotalRegionExtension_1[] = {
 		.tag_mode = 0,
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_id_constr_2, .general_constraints =  memb_id_key_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_id_constr_2, .general_constraints =  memb_id_constraint_1, .jer_constraints = 0 },
 		0, 0, /* No default value */
 		.name = "id"
 		},

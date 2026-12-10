@@ -7,4 +7,11 @@
 int asn1f_check_class_object(arg_t *arg);
 int asn1f_parse_class_object(arg_t *arg);
 
+/*
+ * Is the constraint ct of arg->expr the ObjectSetSpec of an information
+ * object set that uses set arithmetic, parentheses or references (it is then
+ * evaluated by asn1f_parse_class_object() on the unresolved tree).
+ */
+int asn1f_object_set_is_arithmetic(arg_t *arg, const asn1p_constraint_t *ct);
+
 #endif	/* ASN1FIX_CLASS_WITH_SYNTAX_H */

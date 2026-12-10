@@ -1,0 +1,96 @@
+-- OK: Everything is fine
+-- An information object set defined by set arithmetic (X.681 12.3, X.680 50):
+-- UNION, INTERSECTION and EXCEPT of sets, of objects and of inline objects,
+-- nested in parentheses, with a set that is defined later, with an
+-- intermediate empty result (X.681 15.12), and extensible operands (X.680
+-- 50.9, X.681 12.5). A table constraint accepts the ids the set has and no
+-- others. See check-290.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .290
+
+ModuleObjectSetArithmetic
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 290 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&id	INTEGER (0..255) UNIQUE,
+		&Value
+	} WITH SYNTAX { ID &id VALUE &Value }
+
+	S0 CL ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 2 VALUE INTEGER (0..255) } |
+		{ ID 3 VALUE BOOLEAN }
+	}
+
+	S1 CL ::= {
+		{ ID 2 VALUE INTEGER (0..255) } |
+		{ ID 4 VALUE BOOLEAN }
+	}
+
+	o5 CL ::= { ID 5 VALUE BOOLEAN }
+
+	-- {2}
+	SI CL ::= { S0 ^ S1 }
+
+	-- {1, 3}
+	SE CL ::= { S0 EXCEPT S1 }
+
+	-- {1, 2, 3, 4, 5, 9, 20}, the last defined below
+	SU CL ::= { S0 | S1 | o5 | { ID 9 VALUE BOOLEAN } | SLate }
+
+	SLate CL ::= { { ID 20 VALUE BOOLEAN } }
+
+	-- {1, 3, 4}
+	SN CL ::= { (S0 | S1) EXCEPT (S1 ^ S0) }
+
+	-- an empty intermediate result is allowed: {2, 4}
+	SP CL ::= { (S0 EXCEPT S0) | S1 }
+
+	-- {1, 3}
+	SR CL ::= { S0 ^ (S0 EXCEPT S1) }
+
+	-- extensible sets accept any id
+	SQ CL ::= { S0 EXCEPT S1, ... }
+
+	SX CL ::= { S0, ... }
+
+	-- inherits the extension marker of SX
+	SH CL ::= { SX | S1 }
+
+	-- extensible as one operand is
+	ST CL ::= { SX ^ S1 }
+
+	SK CL ::= { SX EXCEPT S0 }
+
+	TI ::= SEQUENCE { id CL.&id ({SI}) }
+
+	TE ::= SEQUENCE {
+		id	CL.&id ({SE}),
+		v	CL.&Value ({SE}{@id})
+	}
+
+	TU ::= SEQUENCE { id CL.&id ({SU}) }
+
+	TN ::= SEQUENCE {
+		id	CL.&id ({SN}),
+		v	CL.&Value ({SN}{@id})
+	}
+
+	TP ::= SEQUENCE { id CL.&id ({SP}) }
+
+	TR ::= SEQUENCE { id CL.&id ({SR}) }
+
+	TQ ::= SEQUENCE { id CL.&id ({SQ}) }
+
+	TH ::= SEQUENCE { id CL.&id ({SH}) }
+
+	TT ::= SEQUENCE { id CL.&id ({ST}) }
+
+	TK ::= SEQUENCE { id CL.&id ({SK}) }
+
+END
