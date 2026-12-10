@@ -1,0 +1,53 @@
+-- OK: Everything is fine
+-- A parameterized information object set (X.683 8.1, 9.2) used as an element
+-- of an object set assignment, in the same module and from another module
+-- that imports it, in a table constraint from another module, and an
+-- object set expression in a table constraint of a parameterized type. See
+-- check-316.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .316
+
+K316A DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (1..6) UNIQUE, &Value } WITH SYNTAX { ID &id VAL &Value }
+	S0 CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL INTEGER (0..9) } | { ID 3 VAL NULL } }
+	S1 CL ::= { { ID 2 VAL INTEGER (0..9) } | { ID 4 VAL BOOLEAN } }
+
+	P { CL : Set } CL ::= { Set EXCEPT S1 }
+	Q { CL : A, CL : B } CL ::= { (A | B) ^ S0 }
+	R { CL : Set } CL ::= { P { Set } | { ID 6 VAL NULL } }
+
+	-- the use in an object set assignment
+	Xa CL ::= { P { S0 } }
+	Xb CL ::= { P { { S0 | S1 } } }
+	Xc CL ::= { R { S0 } | { ID 5 VAL NULL } }
+	Xd CL ::= { Q { S0, S1 } }
+
+	Ta ::= SEQUENCE { id CL.&id({Xa}), v CL.&Value({Xa}{@id}) }
+	Tb ::= SEQUENCE { id CL.&id({Xb}), v CL.&Value({Xb}{@id}) }
+	Tc ::= SEQUENCE { id CL.&id({Xc}), v CL.&Value({Xc}{@id}) }
+	Td ::= SEQUENCE { id CL.&id({Xd}), v CL.&Value({Xd}{@id}) }
+
+	-- an object set expression in a table constraint of a parameterized type
+	W { INTEGER : n } ::= SEQUENCE {
+		id CL.&id({ S0 | S1 }),
+		k INTEGER (1..n)
+	}
+	Tw ::= W { 3 }
+END
+
+K316B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS P, R, CL, S0 FROM K316A;
+
+	Xe CL ::= { P { S0 } }
+	Xf CL ::= { R { S0 } }
+
+	Te ::= SEQUENCE { id CL.&id({Xe}), v CL.&Value({Xe}{@id}) }
+	Tf ::= SEQUENCE { id CL.&id({Xf}), v CL.&Value({Xf}{@id}) }
+	-- in a table constraint
+	Tg ::= SEQUENCE { id CL.&id({ P { S0 } }) }
+	Th ::= SEQUENCE { id CL.&id({ R { S0 } }) }
+END

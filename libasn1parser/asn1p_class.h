@@ -11,6 +11,8 @@ typedef struct asn1p_ioc_row_s {
 		struct asn1p_expr_s *field;	/* may never be NULL */
 		struct asn1p_expr_s *value;	/* may be left uninitialized */
 		int new_ref;
+		int given;	/* A setting was written for a field of a kind
+				 * whose value is not kept (value is NULL) */
 	} *column;
 	size_t columns;
 } asn1p_ioc_row_t;

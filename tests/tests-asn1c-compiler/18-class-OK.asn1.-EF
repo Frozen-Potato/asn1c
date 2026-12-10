@@ -15,9 +15,18 @@ FUNCTION ::= CLASS {
     &associated-function	 FUNCTION OPTIONAL
 }
 
+Pair ::= SEQUENCE {
+    a	 INTEGER,
+    b	 INTEGER
+}
+
+pos-pair Pair ::= { a 1, b 2 }
+
+neg-pair Pair ::= { a -1, b -2 }
+
 operator-plus FUNCTION ::= {
 		&ArgType		Pair,
-		&SupportedArguments	{ PosPair | NegPair }
+		&SupportedArguments	{ pos-pair | neg-pair },
 		&ResultType		INTEGER,
 		&result-if-error	0,
 		&code			1

@@ -1,0 +1,19 @@
+-- SE: A semantic error (the fixer refuses it)
+-- The setting of a value set field is a ValueSet, "{" ... "}" (X.681 11.7 c).
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .315
+
+ModuleClassOtherFieldsSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 315 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (1..6) UNIQUE, &Value, &Set INTEGER OPTIONAL }
+
+	S CL ::= { { &id 1, &Value BOOLEAN, &Set 5 } }
+
+	T ::= SEQUENCE { id CL.&id({S}) }
+
+END

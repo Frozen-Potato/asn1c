@@ -28,7 +28,7 @@ asn1f_lookup_child(asn1p_expr_t *tc, const char *name) {
 	return NULL;
 }
 
-static asn1p_expr_t *
+asn1p_expr_t *
 asn1f_lookup_in_module(asn1p_module_t *mod, const char *name) {
     asn1p_expr_t *expr = genhash_get(mod->members_hash, name);
     if(!expr) {

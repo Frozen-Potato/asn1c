@@ -124,6 +124,7 @@ asn1p_ioc_row_clone(asn1p_ioc_row_t *src) {
 			row->column[i].value = asn1p_expr_clone(src->column[i].value, 0);
 		}
 		row->column[i].new_ref = 1;
+		row->column[i].given = src->column[i].given;
 	}
 
 	return row;

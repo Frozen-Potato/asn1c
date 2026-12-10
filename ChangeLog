@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: C: two objects of one information object set that have the
+      same value in an identifier (UNIQUE) field are refused also when one
+      of them leaves the field out and so has its DEFAULT, or both do
+      (X.681 9.7); objects of a class that has a variable-type value field,
+      a value set field, an object field or an object set field are parsed,
+      in the DefaultSyntax and with a WITH SYNTAX (they were "no objects" or
+      a parse error), the settings of those fields are checked for their
+      shape and the tables are made over the other fields (X.681 9.4 to
+      9.9, 11.5, 11.7); a parameterized information object set can be used
+      as an element of an object set assignment (X CL ::= { P { S0 } },
+      P { { S0 | S1 } }, nested and with set arithmetic), imported from
+      another module, and an object set expression in a table constraint of
+      a parameterized type is accepted when it names no parameter of the
+      type (X.683 8.1, 9.2, 9.6; KNOWN-ISSUES rows 206, 211, 212). Test:
+      check-315, check-316, 314-*, 315b, 315c.
     * Fixed: a REAL literal (1.5, -0, a special real value) as the value or
       the DEFAULT of an INTEGER, ENUMERATED, BOOLEAN, NULL, BIT STRING, OCTET
       STRING, OBJECT IDENTIFIER, RELATIVE-OID, time or character string type,

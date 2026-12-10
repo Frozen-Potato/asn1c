@@ -287,6 +287,15 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
     if(ct->containedSubtype->type == ATV_VALUESET) {
         ct_expr = ct->containedSubtype->value.constraint;
         DEBUG("Found %s in constraints", "ValueSet");
+    } else if(ct->containedSubtype->type == ATV_TYPE
+              && ct->containedSubtype->value.v_type->rhs_pspecs
+              && arg->expr->ioc_table && arg->expr->ioc_table->state == 2) {
+        /*
+         * A parameterized information object set used in an object set
+         * (X.683 8.1): the set was evaluated from this element, there is
+         * nothing to substitute in it.
+         */
+        return 0;
     } else if(get_reference_from(ct)) {
         arg_t tmparg;
 

@@ -1,0 +1,23 @@
+-- SE: A semantic error (the fixer refuses it)
+-- An object set expression in a table constraint of a parameterized type
+-- that names a parameter of that type: the set differs in each
+-- specialization and is not supported (a parameter written alone, as in
+-- { Set }, is). The expression that names no parameter is accepted, see 316.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .316
+
+ModuleTableObjectSetExprParam
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 316 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (1..6) UNIQUE, &Value } WITH SYNTAX { ID &id VAL &Value }
+	S0 CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL INTEGER (0..9) } }
+	S1 CL ::= { { ID 2 VAL INTEGER (0..9) } | { ID 4 VAL BOOLEAN } }
+
+	W { CL : Set } ::= SEQUENCE { id CL.&id({ Set EXCEPT S1 }) }
+	T ::= W { {S0} }
+
+END

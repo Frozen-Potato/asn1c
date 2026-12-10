@@ -9,12 +9,16 @@ static int _asn1f_parse_class_object_data(arg_t *, asn1p_expr_t *eclass,
 		const uint8_t *buf, const uint8_t *bend,
 		int optional_mode, const uint8_t **newpos, int counter);
 static int _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, const uint8_t *buf, const uint8_t *bend, int counter);
-static int _asn1f_class_settings_supported(const asn1p_expr_t *eclass);
+static int _asn1f_field_has_class_type(arg_t *arg, const asn1p_expr_t *field);
+static int _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell, const uint8_t *buf, const uint8_t *bend);
 static int _asn1f_parse_object_text(arg_t *, asn1p_expr_t *eclass,
 		struct asn1p_ioc_row_s *row, const uint8_t *buf,
 		const uint8_t *bend, int counter);
 static asn1p_wsyntx_chunk_t *asn1f_next_literal_chunk(asn1p_wsyntx_t *syntax, asn1p_wsyntx_chunk_t *chunk, const uint8_t *buf);
 static int _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr);
+static asn1p_expr_t *_asn1f_find_pset(arg_t *arg, asn1p_module_t *from, const char *name, size_t len, asn1p_module_t **pmod);
+static void _asn1f_pset_body(const asn1p_expr_t *pset, const char **btxt, size_t *blen);
+static asn1p_ioc_table_t *_ot_copy(const asn1p_ioc_table_t *t);
 
 int
 asn1f_check_class_object(arg_t *arg) {
@@ -36,9 +40,6 @@ asn1f_check_class_object(arg_t *arg) {
 	|| eclass->expr_type != A1TC_CLASSDEF) {
 		return 0;
 	}
-
-	if(!eclass->with_syntax && !_asn1f_class_settings_supported(eclass))
-		return 0;
 
 	row = asn1p_ioc_row_new(eclass);
 	assert(row);
@@ -117,7 +118,7 @@ _asn1f_parse_default_syntax(arg_t *arg, asn1p_expr_t *eclass,
             free(fname);
             return -1;
         }
-        if(cell->value) {
+        if(cell->value || cell->given) {
             FATAL("Field %s is set twice in the object %s at line %d: at "
                   "most one setting for a field (X.681 11.5)",
                   fname, arg->expr->Identifier, arg->expr->_lineno);
@@ -134,7 +135,7 @@ _asn1f_parse_default_syntax(arg_t *arg, asn1p_expr_t *eclass,
 
     for(size_t i = 0; i < row->columns; i++) {
         const struct asn1p_ioc_cell_s *c = &row->column[i];
-        if(c->value) continue;
+        if(c->value || c->given) continue;
         if((c->field->marker.flags & EM_DEFAULT) == EM_DEFAULT
            || (c->field->marker.flags & EM_OPTIONAL) == EM_OPTIONAL)
             continue;
@@ -145,23 +146,6 @@ _asn1f_parse_default_syntax(arg_t *arg, asn1p_expr_t *eclass,
         return -1;
     }
     return 0;
-}
-
-/*
- * The fields whose settings can be taken: type fields and fixed type value
- * fields (the other kinds are not supported with WITH SYNTAX either). A class
- * without WITH SYNTAX that has a field of another kind keeps its objects
- * unparsed, as it always did.
- */
-static int
-_asn1f_class_settings_supported(const asn1p_expr_t *eclass) {
-    const asn1p_expr_t *field;
-    TQ_FOR(field, &eclass->members, next) {
-        if(field->expr_type != A1TC_CLASSFIELD_TFS
-           && field->expr_type != A1TC_CLASSFIELD_FTVFS)
-            return 0;
-    }
-    return 1;
 }
 
 static int
@@ -403,8 +387,6 @@ asn1f_object_set_is_arithmetic(arg_t *arg, const asn1p_constraint_t *ct) {
     if(!eclass || eclass->meta_type != AMT_OBJECTCLASS
        || eclass->expr_type != A1TC_CLASSDEF)
         return 0;
-    if(!eclass->with_syntax && !_asn1f_class_settings_supported(eclass))
-        return 0;
     return _objset_find_complex(ct) != NULL;
 }
 
@@ -509,11 +491,10 @@ static asn1p_ioc_table_t *_objset_eval(arg_t *arg, asn1p_expr_t *set,
                                        asn1p_expr_t *eclass,
                                        const asn1p_constraint_t *ct);
 
-/* The table of an object or object set that an element refers to. */
+/* The table of the object or object set r, an element of the set. */
 static const asn1p_ioc_table_t *
-_objset_operand_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
-                      const asn1p_constraint_t *ct) {
-    asn1p_expr_t *r = _objset_lookup(arg, set, ct);
+_objset_table_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+                 asn1p_expr_t *r, int lineno) {
     asn1p_expr_t *saved_expr = arg->expr;
     asn1p_module_t *saved_mod = arg->mod;
     asn1p_expr_t *rclass;
@@ -538,11 +519,186 @@ _objset_operand_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     if(!r->ioc_table || r->ioc_table->state != 2 || rclass != eclass) {
         FATAL("\"%s\" at line %d in information object set %s is not an "
               "object or object set of class %s (X.681 12.10)",
-              r->Identifier, ct->_lineno, set->Identifier,
-              eclass->Identifier);
+              r->Identifier, lineno, set->Identifier, eclass->Identifier);
         return NULL;
     }
     return r->ioc_table;
+}
+
+/* The table of an object or object set that an element refers to. */
+static const asn1p_ioc_table_t *
+_objset_operand_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+                      const asn1p_constraint_t *ct) {
+    return _objset_table_of(arg, set, eclass, _objset_lookup(arg, set, ct),
+                            ct->_lineno);
+}
+
+/*
+ * A parameterized information object set used where an object set element
+ * can be written (X.683 8.1, 9.2): "P { S0 }", "P { { S0 | S1 } }". Its body
+ * (kept as text by the scanner, see asn1f_hoist_table_object_sets()) is
+ * evaluated in the module that defines it, with each parameter standing for
+ * the table of its actual parameter (X.683 9.6).
+ */
+struct pset_env {
+    const asn1p_paramlist_t *params;
+    const asn1p_ioc_table_t **tables;
+};
+static const struct pset_env *g_pset_env;
+
+/* The reference an element of an object set expression is made of, if any. */
+static const asn1p_ref_t *
+_objset_element_ref(const asn1p_constraint_t *ct) {
+    if(ct->type == ACT_EL_VALUE && ct->value
+       && ct->value->type == ATV_REFERENCED)
+        return ct->value->value.reference;
+    if(ct->type == ACT_EL_TYPE && ct->containedSubtype) {
+        if(ct->containedSubtype->type == ATV_REFERENCED)
+            return ct->containedSubtype->value.reference;
+        if(ct->containedSubtype->type == ATV_TYPE
+           && ct->containedSubtype->value.v_type->expr_type == A1TC_REFERENCE
+           && !ct->containedSubtype->value.v_type->rhs_pspecs)
+            return ct->containedSubtype->value.v_type->reference;
+    }
+    return NULL;
+}
+
+/* The table of the actual parameter the element names, or NULL. */
+static const asn1p_ioc_table_t *
+_pset_env_table(const asn1p_constraint_t *ct) {
+    const asn1p_ref_t *ref = _objset_element_ref(ct);
+    if(!g_pset_env || !ref || ref->comp_count != 1) return NULL;
+    for(int k = 0; k < g_pset_env->params->params_count; k++) {
+        if(strcmp(g_pset_env->params->params[k].argument,
+                  ref->components[0].name) == 0)
+            return g_pset_env->tables[k];
+    }
+    return NULL;
+}
+
+static asn1p_ioc_table_t *
+_objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+                      const asn1p_constraint_t *ct) {
+    asn1p_expr_t *vt = ct->containedSubtype->value.v_type;
+    const asn1p_ref_t *ref = vt->reference;
+    const char *name = ref->components[ref->comp_count - 1].name;
+    asn1p_module_t *pmod = NULL;
+    asn1p_expr_t *pset = NULL;
+    asn1p_expr_t *a;
+    asn1p_ioc_table_t **act = NULL;
+    asn1p_ioc_table_t *result = NULL;
+    int cap, nact = 0, k;
+    const char *btxt;
+    size_t blen;
+
+    if(ref->comp_count == 1)
+        pset = _asn1f_find_pset(arg, arg->mod, name, strlen(name), &pmod);
+    if(!pset) {
+        FATAL("\"%s\" at line %d in information object set %s is not a "
+              "parameterized information object set (X.683 8.1)",
+              name, ct->_lineno, set->Identifier);
+        return NULL;
+    }
+    cap = pset->lhs_params->params_count;
+    TQ_FOR(a, &vt->rhs_pspecs->members, next) nact++;
+    if(nact != cap) {
+        FATAL("The parameterized information object set %s takes %d actual "
+              "parameter(s), %d given, at line %d (X.683 9.2)",
+              pset->Identifier, cap, nact, ct->_lineno);
+        return NULL;
+    }
+    act = calloc(cap + 1, sizeof(*act));
+    assert(act);
+    k = 0;
+    TQ_FOR(a, &vt->rhs_pspecs->members, next) {
+        const asn1p_ioc_table_t *opt = NULL;
+        if(a->meta_type == AMT_TYPEREF && a->reference
+           && a->reference->comp_count == 1 && g_pset_env) {
+            /* a parameter of the set this instance is written in */
+            for(int q = 0; q < g_pset_env->params->params_count; q++) {
+                if(strcmp(g_pset_env->params->params[q].argument,
+                          a->reference->components[0].name) == 0)
+                    opt = g_pset_env->tables[q];
+            }
+        }
+        if(opt) {
+            act[k] = _ot_copy(opt);
+        } else if(a->meta_type == AMT_TYPEREF && a->reference) {
+            opt = _objset_table_of(
+                arg, set, eclass,
+                asn1f_lookup_symbol(arg, NULL, a->reference), ct->_lineno);
+            act[k] = opt ? _ot_copy(opt) : NULL;
+        } else if(a->meta_type == AMT_VALUESET && a->constraints) {
+            act[k] = _objset_eval(arg, set, eclass, a->constraints);
+        } else {
+            FATAL("The actual parameter %d of %s at line %d is not an "
+                  "information object set (X.683 9.2)",
+                  k + 1, pset->Identifier, ct->_lineno);
+        }
+        if(!act[k]) goto done;
+        k++;
+    }
+
+    _asn1f_pset_body(pset, &btxt, &blen);
+    {
+        char *text = malloc(blen + 128);
+        asn1p_t *asn;
+        asn1p_module_t *tmod;
+        asn1p_expr_t *body;
+        int n;
+        assert(text);
+        n = snprintf(text, blen + 128,
+                     "M DEFINITIONS ::=\nBEGIN\nX C ::= { %.*s }\nEND\n",
+                     (int)blen, btxt);
+        asn = asn1p_parse_buffer(text, n, pmod->source_file_name,
+                                 ct->_lineno, A1P_NOFLAGS);
+        free(text);
+        tmod = asn ? TQ_FIRST(&(asn->modules)) : NULL;
+        body = tmod ? TQ_REMOVE(&(tmod->members), next) : NULL;
+        if(!body || !body->constraints) {
+            FATAL("Cannot parse the body of the parameterized information "
+                  "object set %s (X.683 8.1)", pset->Identifier);
+            if(body) asn1p_expr_free(body);
+            if(asn) asn1p_delete(asn);
+            goto done;
+        }
+        body->parent_expr = NULL;
+        asn1p_expr_set_source(body, pmod, pset->_lineno);
+        if(body->constraints->type == ACT_CA_SET
+           && body->constraints->el_count == 1) {
+            asn1p_constraint_t *inner = body->constraints->elements[0];
+            body->constraints->elements[0] = NULL;
+            body->constraints->el_count = 0;
+            asn1p_constraint_free(body->constraints);
+            body->constraints = inner;
+        }
+        asn1p_delete(asn);
+        {
+            struct pset_env env;
+            const struct pset_env *saved_env = g_pset_env;
+            asn1p_module_t *saved_mod = arg->mod;
+            asn1_namespace_t *saved_ns = arg->ns;
+            env.params = pset->lhs_params;
+            env.tables = (const asn1p_ioc_table_t **)(uintptr_t)act;
+            g_pset_env = &env;
+            if(pmod != saved_mod) {
+                arg->mod = pmod;
+                arg->ns = asn1_namespace_new_from_module(pmod, 1);
+            }
+            result = _objset_eval(arg, set, eclass, body->constraints);
+            if(pmod != saved_mod) {
+                asn1_namespace_free(arg->ns);
+                arg->ns = saved_ns;
+                arg->mod = saved_mod;
+            }
+            g_pset_env = saved_env;
+        }
+        asn1p_expr_free(body);
+    }
+done:
+    for(k = 0; k < cap; k++) asn1p_ioc_table_free(act[k]);
+    free(act);
+    return result;
 }
 
 static asn1p_ioc_table_t *
@@ -599,7 +755,11 @@ _objset_eval(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
         }
         /* FALLTHROUGH */
     case ACT_EL_TYPE:
-        opt = _objset_operand_table(arg, set, eclass, ct);
+        if(ct->containedSubtype && ct->containedSubtype->type == ATV_TYPE
+           && ct->containedSubtype->value.v_type->rhs_pspecs)
+            return _objset_pset_instance(arg, set, eclass, ct);
+        opt = _pset_env_table(ct);
+        if(!opt) opt = _objset_operand_table(arg, set, eclass, ct);
         return opt ? _ot_copy(opt) : NULL;
     case ACT_CA_AEX:
         FATAL("ALL EXCEPT in information object set %s at line %d: it "
@@ -746,6 +906,24 @@ _asn1f_unique_same(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
     return asn1p_expr_compare(a, b) == 0;
 }
 
+/*
+ * The value of an identifier field in an object: the setting or, when the
+ * object omits it, the DEFAULT of the field (X.681 9.7: the value an object
+ * has in the field, a default included). NULL when it has none.
+ */
+static const asn1p_value_t *
+_asn1f_unique_cell_value(arg_t *arg, const struct asn1p_ioc_cell_s *c) {
+    if(c->value) return _asn1f_unique_abstract_value(arg, c->value);
+    if((c->field->marker.flags & EM_DEFAULT) == EM_DEFAULT
+       && c->field->marker.default_value) {
+        asn1p_expr_t tmp = *c->field;
+        tmp.meta_type = AMT_VALUE;
+        tmp.value = c->field->marker.default_value;
+        return _asn1f_unique_abstract_value(arg, &tmp);
+    }
+    return NULL;
+}
+
 static int
 _asn1f_check_unique_fields(arg_t *arg, asn1p_expr_t *set) {
     const asn1p_ioc_table_t *it = set->ioc_table;
@@ -760,16 +938,34 @@ _asn1f_check_unique_fields(arg_t *arg, asn1p_expr_t *set) {
             for(size_t c = 0; c < a->columns; c++) {
                 const struct asn1p_ioc_cell_s *ca = &a->column[c];
                 const struct asn1p_ioc_cell_s *cb = &b->column[c];
-                if(!ca->field->unique || !ca->value || !cb->value) continue;
-                if(!_asn1f_unique_same(arg, ca->value, cb->value)) continue;
+                const asn1p_value_t *va;
+                if(!ca->field->unique) continue;
+                if(ca->value && cb->value) {
+                    if(!_asn1f_unique_same(arg, ca->value, cb->value))
+                        continue;
+                    va = ca->value->value;
+                } else {
+                    /* an omitted field has its DEFAULT, if it has one */
+                    const asn1p_value_t *vb;
+                    va = _asn1f_unique_cell_value(arg, ca);
+                    vb = _asn1f_unique_cell_value(arg, cb);
+                    if(!va || !vb) continue;
+                    if(va->type == ATV_REFERENCED
+                       || vb->type == ATV_REFERENCED
+                       || asn1p_value_compare(va, vb) != 0)
+                        continue;
+                }
                 FATAL("Information object set %s at line %d has two "
                       "different objects with the value %s in the "
-                      "identifier field %s: a value of an identifier field "
-                      "shall be unambiguous within an information object "
-                      "set (X.681 9.7)",
+                      "identifier field %s%s: a value of an identifier "
+                      "field shall be unambiguous within an information "
+                      "object set (X.681 9.7)",
                       set->Identifier, set->_lineno,
-                      asn1f_printable_value(ca->value->value),
-                      ca->field->Identifier);
+                      asn1f_printable_value((asn1p_value_t *)(uintptr_t)va),
+                      ca->field->Identifier,
+                      (ca->value && cb->value) ? ""
+                                               : " (an omitted field has "
+                                                 "its DEFAULT)");
                 return -1;
             }
         }
@@ -823,9 +1019,6 @@ asn1f_parse_class_object(arg_t *arg) {
 
 	DEBUG("Value %s of CLASS %s found at line %d",
 		expr->Identifier, eclass->Identifier, expr->_lineno);
-
-    if(!eclass->with_syntax && !_asn1f_class_settings_supported(eclass))
-        return 0;
 
     struct parse_object_key key = {
         .arg = arg,
@@ -953,6 +1146,70 @@ _asn1f_parse_class_object_data(arg_t *arg, asn1p_expr_t *eclass,
 }
 
 
+/*
+ * A field written "&obj Class" or "&Objs Class" is read by the grammar as a
+ * fixed type value (set) field, as a class is written as a type is: it is an
+ * object (set) field when the name after the field name is a class (X.681 9.8,
+ * 9.9).
+ */
+static int
+_asn1f_field_has_class_type(arg_t *arg, const asn1p_expr_t *field) {
+    asn1p_expr_t *ft = TQ_FIRST(&field->members);
+    asn1p_expr_t *r;
+    if(field->expr_type != A1TC_CLASSFIELD_FTVFS
+       && field->expr_type != A1TC_CLASSFIELD_FTVSFS)
+        return 0;
+    if(!ft || !ft->reference) return 0;
+    r = WITH_MODULE(field->module ? field->module : arg->mod,
+                    asn1f_lookup_symbol(arg, NULL, ft->reference));
+    return r && r->meta_type == AMT_OBJECTCLASS;
+}
+
+/*
+ * The setting of a field that is not a type field or a fixed type value field
+ * (a variable-type value field, a value set field, an object field, an
+ * object set field; X.681 9.4, 9.5, 9.6, 9.8, 9.9, 11.7): no table of
+ * the code generator is built on such a field, so the setting is checked
+ * for its shape and noted as given, and the cell keeps no value (it is
+ * emitted as undefined, as for an OPTIONAL field left out).
+ */
+static int
+_asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
+                          const uint8_t *buf, const uint8_t *bend) {
+    const char *what;
+    int braces = 0;
+    int is_class = _asn1f_field_has_class_type(arg, cell->field);
+
+    while(bend > buf && isspace(bend[-1])) bend--;
+    for(; buf < bend && isspace(*buf); buf++);
+    switch(cell->field->expr_type) {
+    case A1TC_CLASSFIELD_FTVSFS:
+        if(is_class) {
+            what = "an object set"; braces = 1; break;
+        }
+        /* FALLTHROUGH */
+    case A1TC_CLASSFIELD_VTVSFS:
+        what = "a value set"; braces = 1; break;
+    case A1TC_CLASSFIELD_OSFS:
+        what = "an object set"; braces = 1; break;
+    case A1TC_CLASSFIELD_OFS:
+        what = "an object"; break;
+    case A1TC_CLASSFIELD_FTVFS:
+        what = is_class ? "an object" : "a value"; break;
+    default:
+        what = "a value"; break;
+    }
+    if(buf >= bend || (braces && (*buf != '{' || bend[-1] != '}'))) {
+        FATAL("The setting of the field %s in %s at line %d is not %s "
+              "(X.681 11.7)",
+              cell->field->Identifier, arg->expr->Identifier,
+              arg->expr->_lineno, what);
+        return -1;
+    }
+    cell->given = 1;
+    return 0;
+}
+
 static int
 _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                          const uint8_t *buf, const uint8_t *bend, int counter) {
@@ -970,6 +1227,11 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 			arg->expr->Identifier, arg->expr->_lineno);
 		return -1;
 	}
+
+	if(cell->field->expr_type != A1TC_CLASSFIELD_TFS
+	   && (cell->field->expr_type != A1TC_CLASSFIELD_FTVFS
+	       || _asn1f_field_has_class_type(arg, cell->field)))
+		return _asn1f_check_setting_only(arg, cell, buf, bend);
 
 	mivr = malloc(bend - buf + 1);
 	assert(mivr);
@@ -1006,10 +1268,7 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 				mivr
 			);
 	} else {
-		WARNING("asn1c only be able to parse TypeFieldSpec and FixedTypeValueFieldSpec. Failed when parsing %s at line %d\n", mivr, arg->expr->_lineno);
-		free(mivr);
-		free(pp);
-		return -1;
+		assert(!"unreachable: other field kinds are handled above");
 	}
 	DEBUG("ASN.1:\n\n%s\n", pp);
 
@@ -1255,24 +1514,54 @@ _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr) {
  * parameter replaced by "( Actual )" (X.683 9.6: the actual parameter takes
  * the place of the parameter), before the text is parsed as a set.
  */
-static asn1p_expr_t *
-_asn1f_find_pset(arg_t *arg, const char *name, size_t len) {
-    asn1p_expr_t *m;
-    TQ_FOR(m, &(arg->mod->members), next) {
-        asn1p_constraint_t *ct;
-        if(!m->lhs_params || !m->Identifier || !m->constraints) continue;
-        if(strlen(m->Identifier) != len || strncmp(m->Identifier, name, len))
-            continue;
-        ct = m->constraints;
-        if(ct->type == ACT_CA_SET && ct->el_count == 1) ct = ct->elements[0];
-        if(ct->type == ACT_CT_CTDBY && ct->value
+/* Whether m is a parameterized information object set assignment. */
+static int
+_asn1f_is_pset(const asn1p_expr_t *m) {
+    const asn1p_constraint_t *ct;
+    if(!m->lhs_params || !m->Identifier || !m->constraints) return 0;
+    ct = m->constraints;
+    if(ct->type == ACT_CA_SET && ct->el_count == 1) ct = ct->elements[0];
+    return ct->type == ACT_CT_CTDBY && ct->value
            && ct->value->type == ATV_UNPARSED
            && ct->value->value.string.size > 12
            && strncmp((const char *)ct->value->value.string.buf + 1,
-                      " --PSET-- ", 10) == 0)
+                      " --PSET-- ", 10) == 0;
+}
+
+/*
+ * The parameterized set of that name: one of this module or, as for any
+ * symbol, one imported into it (X.683 8.1: it is an assignment like the
+ * others), perhaps through several modules. *pmod is the module that has it.
+ */
+static asn1p_expr_t *
+_asn1f_find_pset(arg_t *arg, asn1p_module_t *from, const char *name,
+                 size_t len, asn1p_module_t **pmod) {
+    char ident[128];
+    asn1p_module_t *mod = from;
+    int hops;
+
+    if(len == 0 || len >= sizeof(ident)) return NULL;
+    memcpy(ident, name, len);
+    ident[len] = '\0';
+    for(hops = 0; hops < 8 && mod; hops++) {
+        asn1p_expr_t *m = asn1f_lookup_in_module(mod, ident);
+        if(m && m->module == mod && _asn1f_is_pset(m)) {
+            if(pmod) *pmod = mod;
             return m;
+        }
+        if(m) return NULL;
+        mod = asn1f_lookup_in_imports(arg, mod, ident);
     }
     return NULL;
+}
+
+/* The text between the braces of "{ --PSET-- body }" */
+static void
+_asn1f_pset_body(const asn1p_expr_t *pset, const char **btxt, size_t *blen) {
+    const asn1p_constraint_t *ct = pset->constraints;
+    if(ct->type == ACT_CA_SET && ct->el_count == 1) ct = ct->elements[0];
+    *btxt = (const char *)ct->value->value.string.buf + 1 + 10;
+    *blen = ct->value->value.string.size - 1 - 10 - 1;
 }
 
 static int
@@ -1280,12 +1569,14 @@ _asn1f_isident(int c) {
     return isalnum(c) || c == '-';
 }
 
-static char *_asn1f_expand_psets(arg_t *arg, const char *in, size_t len,
+static char *_asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx,
+                                 const char *in, size_t len,
                                  int depth, int line);
 
 /* Replace the identifiers of the parameters in the body. */
 static char *
-_asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset, char **actual,
+_asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
+                        asn1p_module_t *pmod, char **actual,
                         const char *body, size_t blen) {
     char *out = NULL;
     size_t olen = 0;
@@ -1317,6 +1608,34 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset, char **actual,
                 memcpy(out + olen + 3 + al, " ) ", 3);
                 olen += al + 6;
             } else {
+                /*
+                 * A name of the body means what it means in the module of
+                 * the parameterized set: write it with that module when it
+                 * is used from another one.
+                 */
+                const char *qual = NULL;
+                char tok[128];
+                if(pmod != arg->mod && isupper((unsigned char)body[i])
+                   && j - i < sizeof(tok)) {
+                    memcpy(tok, body + i, j - i);
+                    tok[j - i] = '\0';
+                    if(_asn1f_find_pset(arg, pmod, tok, strlen(tok), NULL)) {
+                        qual = NULL; /* expanded in the module of pset */
+                    } else if(asn1f_lookup_in_module(pmod, tok)) {
+                        qual = pmod->ModuleName;
+                    } else {
+                        asn1p_module_t *im =
+                            asn1f_lookup_in_imports(arg, pmod, tok);
+                        if(im) qual = im->ModuleName;
+                    }
+                }
+                if(qual) {
+                    size_t ql = strlen(qual);
+                    out = realloc(out, olen + ql + 1 + (j - i) + 1);
+                    memcpy(out + olen, qual, ql);
+                    out[olen + ql] = '.';
+                    olen += ql + 1;
+                }
                 out = realloc(out, olen + (j - i) + 1);
                 memcpy(out + olen, body + i, j - i);
                 olen += j - i;
@@ -1335,7 +1654,8 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset, char **actual,
 }
 
 static char *
-_asn1f_expand_psets(arg_t *arg, const char *in, size_t len, int depth,
+_asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
+                    size_t len, int depth,
                     int line) {
     char *out = NULL;
     size_t olen = 0, i = 0;
@@ -1350,6 +1670,7 @@ _asn1f_expand_psets(arg_t *arg, const char *in, size_t len, int depth,
     while(i < len) {
         size_t start = i, j;
         asn1p_expr_t *pset = NULL;
+        asn1p_module_t *pmod = NULL;
         if(in[i] == '-' && i + 1 < len && in[i + 1] == '-') {
             j = i + 2;
             while(j + 1 < len && !(in[j] == '-' && in[j + 1] == '-')) j++;
@@ -1357,7 +1678,7 @@ _asn1f_expand_psets(arg_t *arg, const char *in, size_t len, int depth,
         } else if(isalpha((unsigned char)in[i]) && (!i || (!_asn1f_isident((unsigned char)in[i - 1]) && in[i - 1] != '&' && in[i - 1] != '.'))) {
             j = i;
             while(j < len && _asn1f_isident((unsigned char)in[j])) j++;
-            pset = _asn1f_find_pset(arg, in + i, j - i);
+            pset = _asn1f_find_pset(arg, ctx, in + i, j - i, &pmod);
         } else {
             j = i + 1;
         }
@@ -1366,7 +1687,6 @@ _asn1f_expand_psets(arg_t *arg, const char *in, size_t len, int depth,
             int nact = 0, d = 0, cap = pset->lhs_params->params_count;
             char **actual = calloc(cap + 1, sizeof(char *));
             size_t astart;
-            asn1p_constraint_t *ct = pset->constraints;
             const char *btxt;
             size_t blen;
             char *inst, *exp;
@@ -1404,15 +1724,27 @@ _asn1f_expand_psets(arg_t *arg, const char *in, size_t len, int depth,
                 free(actual); free(out);
                 return NULL;
             }
-            if(ct->type == ACT_CA_SET && ct->el_count == 1)
-                ct = ct->elements[0];
+            /* the actual parameters are written in the module of the use */
+            for(size_t q = 0; q < (size_t)cap; q++) {
+                char *e = _asn1f_expand_psets(arg, ctx, actual[q],
+                                              strlen(actual[q]), depth + 1,
+                                              line);
+                if(!e) {
+                    for(size_t r = 0; r < (size_t)cap; r++) free(actual[r]);
+                    free(actual); free(out);
+                    return NULL;
+                }
+                free(actual[q]);
+                actual[q] = e;
+            }
             /* "{ --PSET-- body }" without the braces and the marker */
-            btxt = (const char *)ct->value->value.string.buf + 1 + 10;
-            blen = ct->value->value.string.size - 1 - 10 - 1;
-            inst = _asn1f_pset_instantiate(arg, pset, actual, btxt, blen);
+            _asn1f_pset_body(pset, &btxt, &blen);
+            inst = _asn1f_pset_instantiate(arg, pset, pmod, actual, btxt,
+                                           blen);
             for(size_t q = 0; q < (size_t)cap; q++) free(actual[q]);
             free(actual);
-            exp = _asn1f_expand_psets(arg, inst, strlen(inst), depth + 1, line);
+            exp = _asn1f_expand_psets(arg, pmod, inst, strlen(inst), depth + 1,
+                                      line);
             free(inst);
             if(!exp) { free(out); return NULL; }
             out = realloc(out, olen + strlen(exp) + 8);
@@ -1456,14 +1788,41 @@ _asn1f_hoist_one(arg_t *arg, asn1p_expr_t *expr, asn1p_constraint_t *ct,
     size_t len = el->value->value.string.size;
     int ret;
 
-    if(expr->lhs_params || (expr->parent_expr && expr->parent_expr->lhs_params)) {
-        FATAL("An object set expression in a table constraint of the "
-              "parameterized type %s at line %d is not supported",
-              expr->Identifier ? expr->Identifier : "?", el->_lineno);
-        return -1;
+    /*
+     * The set becomes a member of the module, once: it cannot name a
+     * parameter of the parameterized type the constraint is written in,
+     * whose actual value differs in each specialization.
+     */
+    for(const asn1p_expr_t *pe = expr; pe; pe = pe->parent_expr) {
+        const char *buf = (const char *)el->value->value.string.buf;
+        if(!pe->lhs_params) continue;
+        for(size_t i = 0; i < len; i++) {
+            size_t j = i;
+            if(!isalpha((unsigned char)buf[i])
+               || (i && (_asn1f_isident((unsigned char)buf[i - 1])
+                         || buf[i - 1] == '&' || buf[i - 1] == '.')))
+                continue;
+            while(j < len && _asn1f_isident((unsigned char)buf[j])) j++;
+            for(int k = 0; k < pe->lhs_params->params_count; k++) {
+                const char *a = pe->lhs_params->params[k].argument;
+                if(a && strlen(a) == j - i && strncmp(a, buf + i, j - i) == 0) {
+                    FATAL("The object set expression in a table constraint "
+                          "of %s at line %d names the parameter %s of the "
+                          "parameterized type %s: an object set expression "
+                          "that depends on a parameter is not supported "
+                          "(a parameter alone, as in { %s }, is)",
+                          expr->Identifier ? expr->Identifier : "?",
+                          el->_lineno, a, pe->Identifier ? pe->Identifier : "?",
+                          a);
+                    return -1;
+                }
+            }
+            i = j;
+        }
     }
     expanded = _asn1f_expand_psets(
-        arg, (const char *)el->value->value.string.buf, len, 0, el->_lineno);
+        arg, arg->mod, (const char *)el->value->value.string.buf, len, 0,
+        el->_lineno);
     if(!expanded) return -1;
     len = strlen(expanded);
     text = malloc(len + 128);
