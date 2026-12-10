@@ -190,3 +190,52 @@ TopT ::= SEQUENCE {
     c CHOICE { s SEQUENCE { q ComPt DEFAULT { x 3 } }, o INTEGER (0..9) }
 }
 END
+
+-- The owner of a DEFAULT SEQUENCE / SET / SEQUENCE OF / SET OF member is a
+-- DEFAULT inline SEQUENCE, the element of a list of lists, an alternative of
+-- an inline CHOICE under a CHOICE or a list, an inline SEQUENCE under a
+-- recursive type, or an instance of a parameterized type (test 304). The
+-- Default func of an instance is named after the Go type of the instance
+-- (the first instance of OwPar is OwPar232P0, so OwPar232P0PDefault),
+-- so keep the template where it is: lines above it shift the names.
+DefaultsOwn DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+OwPt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+OwLs ::= SEQUENCE (SIZE (0..4)) OF INTEGER (0..9)
+OwSt ::= SET { p INTEGER (0..9), q BOOLEAN, r IA5String (SIZE (0..8)) DEFAULT "ab" }
+
+OwDef ::= SEQUENCE {
+    a SEQUENCE { p OwPt DEFAULT { x 1 }, k BOOLEAN } DEFAULT { k TRUE },
+    z BOOLEAN
+}
+OwDeep ::= SEQUENCE {
+    a SEQUENCE {
+        b SEQUENCE { s OwSt DEFAULT { p 1, q TRUE }, k BOOLEAN } DEFAULT { k TRUE },
+        j BOOLEAN
+    } DEFAULT { b { k FALSE }, j TRUE },
+    z BOOLEAN
+}
+OwRec ::= SEQUENCE {
+    a SEQUENCE { p OwPt DEFAULT { x 2 }, r OwRec OPTIONAL },
+    k BOOLEAN
+}
+OwChoice ::= CHOICE {
+    c CHOICE { s SEQUENCE { p OwPt DEFAULT { x 3 }, k BOOLEAN }, n NULL },
+    o INTEGER (0..9)
+}
+OwList ::= SEQUENCE OF CHOICE { s SEQUENCE { p OwPt DEFAULT { x 4 } }, n NULL }
+OwLL ::= SEQUENCE OF SEQUENCE OF SEQUENCE { p OwPt DEFAULT { x 5 }, k BOOLEAN }
+OwRecTop ::= SEQUENCE { w OwRec }
+
+OwPar { T } ::= SEQUENCE {
+    v T,
+    p OwPt DEFAULT { x 7 },
+    l OwLs DEFAULT { 4, 5 },
+    a SEQUENCE { q OwPt DEFAULT { x 8 }, k BOOLEAN } DEFAULT { k TRUE },
+    s SET OF INTEGER (0..9) DEFAULT { 3 }
+}
+OwUseA ::= OwPar { INTEGER (0..3) }
+OwUseB ::= OwPar { BOOLEAN }
+OwUseC ::= SEQUENCE { w OwPar { INTEGER (0..3) }, n INTEGER (0..3) }
+END

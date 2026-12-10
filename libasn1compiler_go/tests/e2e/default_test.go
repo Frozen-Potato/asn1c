@@ -21,6 +21,7 @@ import (
 	df "asn1cgo.test/go/defaults"
 	dc "asn1cgo.test/go/defaultscom"
 	dfb "asn1cgo.test/go/defaultsoidbase"
+	ow "asn1cgo.test/go/defaultsown"
 	dt "asn1cgo.test/go/defaultstop"
 	rt "github.com/Frozen-Potato/asn1c/libasn1compiler_go/rt/go/rt"
 )
@@ -1545,4 +1546,167 @@ func TestDefaultNew(t *testing.T) {
 		t.Errorf("TopMsg round trip: %+v, %v, want %+v", back, err, m)
 	}
 	balanced(t, "new")
+}
+
+// The Default func of a DEFAULT member whose owner is a DEFAULT inline
+// SEQUENCE, an inline SEQUENCE under a recursive type, the element of a list of
+// lists or of a list of CHOICEs, an alternative of a CHOICE inside a CHOICE, or
+// an instance of a parameterized type (module DefaultsOwn, test 304). The
+// instance of OwPar written first (INTEGER) is OwPar232P0, the second
+// (BOOLEAN) OwPar232P1: the funcs are named after those Go types. Each func
+// returns the value the decoder uses for the member when it is absent; the
+// bytes are hand-computed APER:
+//
+//	OwDef a absent, z      -> 40         OwDef a = {p {9}, k}, z -> c0 09 c0
+//	OwDeep a absent, z     -> 40         OwChoice c.s p absent, k -> 10
+//	OwList [ s p absent ]  -> 01 00      OwLL [[ p absent, k ]]  -> 01 01 40
+//	OwRecTop w p absent, k -> 20         OwUseA v 1, all absent  -> 04
+//	OwUseB v true          -> 08         OwUseC w.v 0, n 2       -> 02
+func TestDefaultOwnerFuncs(t *testing.T) {
+	pt := func(x int64) ow.OwPt { return ow.OwPt{X: x, Y: 7} }
+	if got, want := ow.OwDefAPDefault(), pt(1); got != want {
+		t.Errorf("OwDefAPDefault = %+v, want %+v", got, want)
+	}
+	if got, want := ow.OwDefADefault(), (ow.OwDefA{P: pt(1), K: true}); got != want {
+		t.Errorf("OwDefADefault = %+v, want %+v", got, want)
+	}
+	osT := ow.OwSt{P: 1, Q: true, R: "ab"}
+	if got := ow.OwDeepABSDefault(); got != osT {
+		t.Errorf("OwDeepABSDefault = %+v, want %+v", got, osT)
+	}
+	if got, want := ow.OwDeepABDefault(), (ow.OwDeepAB{S: osT, K: true}); got != want {
+		t.Errorf("OwDeepABDefault = %+v, want %+v", got, want)
+	}
+	if got, want := ow.OwDeepADefault(), (ow.OwDeepA{B: ow.OwDeepAB{S: osT}, J: true}); got != want {
+		t.Errorf("OwDeepADefault = %+v, want %+v", got, want)
+	}
+	for name, c := range map[string][2]ow.OwPt{
+		"OwRecAPDefault":           {ow.OwRecAPDefault(), pt(2)},
+		"OwChoiceCSPDefault":       {ow.OwChoiceCSPDefault(), pt(3)},
+		"OwListMemberSPDefault":    {ow.OwListMemberSPDefault(), pt(4)},
+		"OwLLMemberMemberPDefault": {ow.OwLLMemberMemberPDefault(), pt(5)},
+		"OwPar232P0PDefault":       {ow.OwPar232P0PDefault(), pt(7)},
+		"OwPar232P1PDefault":       {ow.OwPar232P1PDefault(), pt(7)},
+		"OwPar232P0AQDefault":      {ow.OwPar232P0AQDefault(), pt(8)},
+		"OwPar232P1AQDefault":      {ow.OwPar232P1AQDefault(), pt(8)},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("%s = %+v, want %+v", name, c[0], c[1])
+		}
+	}
+	if got, want := ow.OwPar232P0LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwPar232P0LDefault = %v, want %v", got, want)
+	}
+	if got, want := ow.OwPar232P1LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwPar232P1LDefault = %v, want %v", got, want)
+	}
+	if got, want := ow.OwPar232P0SDefault(), (ow.OwPar232P0S{3}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwPar232P0SDefault = %v, want %v", got, want)
+	}
+	if got, want := ow.OwPar232P1SDefault(), (ow.OwPar232P1S{3}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwPar232P1SDefault = %v, want %v", got, want)
+	}
+	if got, want := ow.OwPar232P0ADefault(), (ow.OwPar232P0A{Q: pt(8), K: true}); got != want {
+		t.Errorf("OwPar232P0ADefault = %+v, want %+v", got, want)
+	}
+	if got, want := ow.OwPar232P1ADefault(), (ow.OwPar232P1A{Q: pt(8), K: true}); got != want {
+		t.Errorf("OwPar232P1ADefault = %+v, want %+v", got, want)
+	}
+	// a second call returns a value of its own
+	s := ow.OwPar232P0SDefault()
+	s[0] = 9
+	l := ow.OwPar232P1LDefault()
+	l[0] = 9
+	if got := ow.OwPar232P0SDefault(); got[0] != 3 {
+		t.Errorf("second OwPar232P0SDefault = %v", got)
+	}
+	if got := ow.OwPar232P1LDefault(); got[0] != 4 {
+		t.Errorf("second OwPar232P1LDefault = %v", got)
+	}
+
+	par0 := func(v int64) *ow.OwUseA {
+		p := ow.OwUseA(*ow.NewOwPar232P0())
+		p.V = v
+		return &p
+	}
+	par1 := func(v bool) *ow.OwUseB {
+		p := ow.OwUseB(*ow.NewOwPar232P1())
+		p.V = v
+		return &p
+	}
+	// Each case: the hand-computed bytes of the value holding the defaults
+	// decode to that value, so the member absent from the wire is the func's
+	// value; the value with the member changed encodes differently.
+	type tcase struct {
+		pdu    string
+		want   []byte
+		val    interface{ Encode() ([]byte, error) }
+		decode func([]byte) (interface{}, error)
+		other  interface{ Encode() ([]byte, error) }
+		other2 []byte
+	}
+	cases := []tcase{
+		{"OwDef", []byte{0x40}, &ow.OwDef{A: ow.OwDefADefault(), Z: true},
+			func(b []byte) (interface{}, error) { return ow.DecodeOwDef(b) },
+			&ow.OwDef{A: ow.OwDefA{P: pt(9), K: true}, Z: true}, []byte{0xc0, 0x09, 0xc0}},
+		{"OwDeep", []byte{0x40}, &ow.OwDeep{A: ow.OwDeepADefault(), Z: true},
+			func(b []byte) (interface{}, error) { return ow.DecodeOwDeep(b) },
+			&ow.OwDeep{A: ow.OwDeepA{B: ow.OwDeepAB{S: ow.OwSt{P: 2, Q: true, R: "ab"}}, J: true}, Z: true}, nil},
+		{"OwChoice", []byte{0x10},
+			&ow.OwChoice{Present: ow.OwChoicePrC, C: &ow.OwChoiceC{Present: ow.OwChoiceCPrS,
+				S: &ow.OwChoiceCS{P: ow.OwChoiceCSPDefault(), K: true}}},
+			func(b []byte) (interface{}, error) { return ow.DecodeOwChoice(b) },
+			&ow.OwChoice{Present: ow.OwChoicePrC, C: &ow.OwChoiceC{Present: ow.OwChoiceCPrS,
+				S: &ow.OwChoiceCS{P: pt(4), K: true}}}, nil},
+		{"OwList", []byte{0x01, 0x00},
+			&ow.OwList{{Present: ow.OwListMemberPrS, S: &ow.OwListMemberS{P: ow.OwListMemberSPDefault()}}},
+			func(b []byte) (interface{}, error) { return ow.DecodeOwList(b) },
+			&ow.OwList{{Present: ow.OwListMemberPrS, S: &ow.OwListMemberS{P: pt(5)}}}, nil},
+		{"OwLL", []byte{0x01, 0x01, 0x40},
+			&ow.OwLL{{{P: ow.OwLLMemberMemberPDefault(), K: true}}},
+			func(b []byte) (interface{}, error) { return ow.DecodeOwLL(b) },
+			&ow.OwLL{{{P: pt(6), K: true}}}, nil},
+		{"OwUseA", []byte{0x04}, par0(1),
+			func(b []byte) (interface{}, error) { return ow.DecodeOwUseA(b) },
+			func() *ow.OwUseA { p := par0(1); p.A.Q = pt(1); return p }(), nil},
+		{"OwUseB", []byte{0x08}, par1(true),
+			func(b []byte) (interface{}, error) { return ow.DecodeOwUseB(b) },
+			func() *ow.OwUseB { p := par1(true); p.S = ow.OwPar232P1S{4}; return p }(), nil},
+		{"OwUseC", []byte{0x02}, &ow.OwUseC{W: *ow.NewOwPar232P0(), N: 2},
+			func(b []byte) (interface{}, error) { return ow.DecodeOwUseC(b) },
+			func() *ow.OwUseC { p := &ow.OwUseC{W: *ow.NewOwPar232P0(), N: 2}; p.W.L = ow.OwLs{4}; return p }(), nil},
+		{"OwRecTop", []byte{0x20},
+			&ow.OwRecTop{W: ow.OwRec{A: ow.OwRecA{P: ow.OwRecAPDefault()}, K: true}},
+			func(b []byte) (interface{}, error) { return ow.DecodeOwRecTop(b) },
+			&ow.OwRecTop{W: ow.OwRec{A: ow.OwRecA{P: ow.OwRecAPDefault(), R: &ow.OwRec{A: ow.OwRecA{P: pt(3)}}}, K: true}}, nil},
+	}
+	bin := os.Getenv("ASN1CGO_C_CONVERTER")
+	for _, c := range cases {
+		b, err := c.val.Encode()
+		if err != nil || !bytes.Equal(b, c.want) {
+			t.Fatalf("%s: encode % x, %v; want % x", c.pdu, b, err, c.want)
+		}
+		back, err := c.decode(c.want)
+		if err != nil || !reflect.DeepEqual(back, c.val) {
+			t.Fatalf("%s: decoded %+v, %v; want %+v", c.pdu, back, err, c.val)
+		}
+		ob, err := c.other.Encode()
+		if err != nil || bytes.Equal(ob, b) {
+			t.Fatalf("%s: other value % x, %v (same as the default)", c.pdu, ob, err)
+		}
+		if c.other2 != nil && !bytes.Equal(ob, c.other2) {
+			t.Errorf("%s: other value % x, want % x", c.pdu, ob, c.other2)
+		}
+		if back, err := c.decode(ob); err != nil || !reflect.DeepEqual(back, c.other) {
+			t.Fatalf("%s: other decoded %+v, %v; want %+v", c.pdu, back, err, c.other)
+		}
+		if bin != "" {
+			for _, x := range [][]byte{b, ob} {
+				if re := convPDU(t, bin, c.pdu, x, "-iaper", "-oaper"); !bytes.Equal(re, x) {
+					t.Errorf("%s: C re-encode % x != % x", c.pdu, re, x)
+				}
+			}
+		}
+	}
+	balanced(t, "default-owner-funcs")
 }

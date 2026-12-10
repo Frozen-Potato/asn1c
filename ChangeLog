@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: Go: the exported <Type><Field>Default() func of a SEQUENCE, SET,
+      SEQUENCE OF or SET OF DEFAULT member did not exist when its owner is a
+      DEFAULT inline SEQUENCE, the element of a list of lists, an alternative
+      of a CHOICE inside a CHOICE or a list, a recursion break, or an
+      instance of a parameterized type, while New<Type>() called it and the
+      package did not compile. It now exists in each case: the instance of a
+      parameterized type is named after its Go type (OwPar232P0PDefault for
+      the first instance of OwPar). The value is the one the decoders use
+      for the absent member (KNOWN-ISSUES row 40). Test: Go e2e
+      TestDefaultOwnerFuncs and feature matrix dflt-owner-shapes (test 304).
     * Fixed: C: the random fill (asn_random_fill) of a SEQUENCE OF or SET OF
       whose element is an open type (vals SEQUENCE OF CL.&Type({Set}{@id}))
       never added an element; the elements are now made, of the row the

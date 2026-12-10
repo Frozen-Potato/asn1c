@@ -1,0 +1,26 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- The owner of a DEFAULT SEQUENCE / SEQUENCE OF member is a DEFAULT inline
+-- SEQUENCE, a list element, a CHOICE alternative under a CHOICE or an
+-- instance of a parameterized type: each has its Default func.
+Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+Ls ::= SEQUENCE (SIZE (0..4)) OF INTEGER (0..9)
+
+D1 ::= SEQUENCE {
+    a SEQUENCE { p Pt DEFAULT { x 1 }, k BOOLEAN } DEFAULT { k TRUE },
+    z BOOLEAN
+}
+D2 ::= SEQUENCE OF SEQUENCE OF SEQUENCE { p Pt DEFAULT { x 2 } }
+D3 ::= CHOICE { c CHOICE { s SEQUENCE { p Pt DEFAULT { x 3 } }, n NULL }, o INTEGER (0..9) }
+D4 ::= SEQUENCE OF CHOICE { s SEQUENCE { p Pt DEFAULT { x 4 } }, n NULL }
+P { T } ::= SEQUENCE {
+    v T,
+    p Pt DEFAULT { x 5 },
+    l Ls DEFAULT { 1 },
+    a SEQUENCE { q Pt DEFAULT { x 6 } } OPTIONAL
+}
+U1 ::= P { INTEGER (0..3) }
+U2 ::= P { BOOLEAN }
+U3 ::= SEQUENCE { w P { BOOLEAN }, x P { INTEGER (0..3) } }
+
+END

@@ -305,11 +305,20 @@ dflt_push(char ***v, int *n, char *s) {
  * element of a SEQUENCE OF / SET OF has no name). The Flat side starts at the
  * nearest enclosing node that has a reader of its own (root_cid): the
  * top-level type, an element of an inline SEQUENCE OF, or an inline SEQUENCE
- * that is OPTIONAL; the inline SEQUENCEs the Flat holds by value below it are
- * followed by token (toks) and Go field (gopath). An owner reached through a
- * DEFAULT inline SEQUENCE or a recursion break, or in a parameterized type,
- * has no Default func (NULL). An inline SEQUENCE / SET alternative of a CHOICE
- * is a node with a reader of its own, like an OPTIONAL inline SEQUENCE. */
+ * that is OPTIONAL or an extension addition; the inline SEQUENCEs the Flat
+ * holds by value below it (a DEFAULT inline SEQUENCE, a recursion break, a
+ * member written with RepresentAsPointer) are followed by token (toks) and Go
+ * field (gopath). An inline SEQUENCE / SET element of a list or alternative of
+ * a CHOICE is a node with a reader of its own, like an OPTIONAL inline
+ * SEQUENCE; lists and CHOICEs may nest on the way down (a list of lists, a
+ * CHOICE alternative that is a CHOICE).
+ * The func is named <GoOwner><Field>Default, GoOwner being the name the
+ * generated Go struct of the owner has. In a parameterized type that is the
+ * name of the instance (the template's name, its line and P<n>, as in
+ * `PS18P0` for the first instantiation of the template PS written at line
+ * 18; a type assignment `UseA ::= PS { .. }` is `type UseA PS18P0`), so the
+ * func is PS18P0PDefault. The template itself (no instance) has no Go type
+ * and no func (NULL). */
 static struct go_dflt_fn *
 dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
               const char *fgo) {
@@ -321,7 +330,7 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
         anc[na++] = e;
     }
     asn1p_expr_t *top = e;
-    if(!top || top->lhs_params || top->spec_index >= 0
+    if(!top || (top->lhs_params && top->spec_index < 0)
        || !(go_is_struct_kind(top->expr_type) || go_is_list_kind(top->expr_type)
             || top->expr_type == ASN_CONSTR_CHOICE))
         return NULL;
@@ -334,87 +343,62 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
     for(int i = na - 1; i >= 0; i--) {
         asn1p_expr_t *a = anc[i];
         char *mc, *nc;
-        if(go_is_list_kind(prev->expr_type)) {
-            /* the element of an inline list: a node with its own reader */
-            if(!go_is_struct_kind(a->expr_type) || a->meta_type == AMT_TYPEREF
-               || a->expr_type == A1TC_REFERENCE) {
-                free(cid); go_dflt_fn_free(f);
-                return NULL;
-            }
-            nc = go_cid_compound(cid, "__", "Member");
-            free(f->root_cid); f->root_cid = strdup(nc);
-            for(int k = 0; k < f->ntok; k++) free(f->toks[k]);
-            f->ntok = 0;
-            for(int k = 0; k < f->ngo; k++) free(f->gopath[k]);
-            f->ngo = 0;
-            dflt_push(&f->desc, &f->ndesc, strdup(""));
-            free(cid); cid = nc;
-            prev = a;
-            continue;
-        }
-        if(prev->expr_type == ASN_CONSTR_CHOICE) {
-            /* an inline SEQUENCE / SET alternative: a node with its own
-             * reader (the Flat slot may be a pointer to it) */
-            if(!go_is_struct_kind(a->expr_type) || a->meta_type == AMT_TYPEREF
-               || a->expr_type == A1TC_REFERENCE) {
-                free(cid); go_dflt_fn_free(f);
-                return NULL;
-            }
-            mc = go_own_mkid(a);
-            nc = go_cid_compound(cid, "__", mc);
-            free(mc);
-            free(f->root_cid); f->root_cid = strdup(nc);
-            for(int k = 0; k < f->ntok; k++) free(f->toks[k]);
-            f->ntok = 0;
-            for(int k = 0; k < f->ngo; k++) free(f->gopath[k]);
-            f->ngo = 0;
-            dflt_push(&f->desc, &f->ndesc, strdup(a->Identifier ? a->Identifier : ""));
-            free(cid); cid = nc;
-            prev = a;
-            continue;
-        }
-        if(a->expr_type == ASN_CONSTR_CHOICE && a->meta_type != AMT_TYPEREF
-           && a->expr_type != A1TC_REFERENCE
-           && (a->marker.flags & EM_DEFAULT) != EM_DEFAULT
-           && i > 0 && go_is_struct_kind(anc[i - 1]->expr_type)) {
-            /* an inline CHOICE on the way down: only descended into by an
-             * inline SEQUENCE / SET alternative, which restarts the Flat path */
-            mc = go_own_mkid(a);
-            nc = go_cid_compound(cid, "__", mc);
-            free(mc);
-            dflt_push(&f->desc, &f->ndesc, strdup(a->Identifier ? a->Identifier : ""));
-            free(cid); cid = nc;
-            prev = a;
-            continue;
-        }
-        if(!(go_is_struct_kind(a->expr_type) || go_is_list_kind(a->expr_type))
-           || a->meta_type == AMT_TYPEREF || a->expr_type == A1TC_REFERENCE
-           || (a->marker.flags & EM_DEFAULT) == EM_DEFAULT
-           || (a->marker.flags & (EM_DEFAULT & ~EM_INDIRECT) & ~EM_OPTIONAL)) {
+        const int is_s = go_is_struct_kind(a->expr_type);
+        const int is_l = go_is_list_kind(a->expr_type);
+        const int is_c = a->expr_type == ASN_CONSTR_CHOICE;
+        if(!(is_s || is_l || is_c) || a->meta_type == AMT_TYPEREF
+           || a->expr_type == A1TC_REFERENCE) {
             free(cid); go_dflt_fn_free(f);
             return NULL;
         }
-        mc = go_own_mkid(a);
-        nc = go_cid_compound(cid, "__", mc);
-        free(mc);
-        dflt_push(&f->desc, &f->ndesc, strdup(a->Identifier ? a->Identifier : ""));
-        if(go_is_list_kind(a->expr_type)) {
-            /* the next ancestor is the element: no token, no Go field */
-        } else if((a->marker.flags & EM_OPTIONAL) == EM_OPTIONAL
-                  || (a->marker.flags & EM_OMITABLE) == EM_OMITABLE) {
-            /* a starred inline SEQUENCE is a node of its own */
+        if(go_is_list_kind(prev->expr_type)) {
+            /* the element of an inline list: no name; an element that is
+             * an inline SEQUENCE / SET is a node with its own reader */
+            nc = go_cid_compound(cid, "__", "Member");
+            dflt_push(&f->desc, &f->ndesc, strdup(""));
+        } else {
+            mc = go_own_mkid(a);
+            nc = go_cid_compound(cid, "__", mc);
+            free(mc);
+            dflt_push(&f->desc, &f->ndesc,
+                      strdup(a->Identifier ? a->Identifier : ""));
+        }
+        if(is_s && (go_is_list_kind(prev->expr_type)
+                    || prev->expr_type == ASN_CONSTR_CHOICE)) {
+            /* an inline SEQUENCE / SET element or alternative: a node with
+             * its own reader (the Flat slot of an alternative may be a
+             * pointer to it) */
             free(f->root_cid); f->root_cid = strdup(nc);
             for(int k = 0; k < f->ntok; k++) free(f->toks[k]);
             f->ntok = 0;
             for(int k = 0; k < f->ngo; k++) free(f->gopath[k]);
             f->ngo = 0;
-        } else if(a->marker.flags & EM_INDIRECT) {
-            free(nc); free(cid); go_dflt_fn_free(f);
-            return NULL;
-        } else {
-            dflt_push(&f->toks, &f->ntok, go_mk_member(a));
-            dflt_push(&f->gopath, &f->ngo, go_member_go(a));
+        } else if(is_s && go_is_struct_kind(prev->expr_type)) {
+            if(go_member_is_default(a)) {
+                /* a DEFAULT inline SEQUENCE: the Flat slot is by value (the
+                 * C tree slot is a pointer, which the descriptor walk does
+                 * not see) */
+                dflt_push(&f->toks, &f->ntok, go_mk_member(a));
+                dflt_push(&f->gopath, &f->ngo, go_member_go(a));
+            } else if((a->marker.flags & EM_OPTIONAL) == EM_OPTIONAL
+                      || (a->marker.flags & EM_OMITABLE) == EM_OMITABLE) {
+                /* a starred inline SEQUENCE (OPTIONAL, an extension
+                 * addition) is a node of its own: the Flat slot is a pointer
+                 * to it. A recursion break or RepresentAsPointer
+                 * (EM_INDIRECT, EM_UNRECURSE) is a pointer in the C tree
+                 * only; the Flat holds it by value (go_member_stars) */
+                free(f->root_cid); f->root_cid = strdup(nc);
+                for(int k = 0; k < f->ntok; k++) free(f->toks[k]);
+                f->ntok = 0;
+                for(int k = 0; k < f->ngo; k++) free(f->gopath[k]);
+                f->ngo = 0;
+            } else {
+                dflt_push(&f->toks, &f->ntok, go_mk_member(a));
+                dflt_push(&f->gopath, &f->ngo, go_member_go(a));
+            }
         }
+        /* a list or a CHOICE on the way carries no token and no Go field:
+         * what is below it (an element, an alternative) restarts the path */
         free(cid); cid = nc;
         prev = a;
     }
