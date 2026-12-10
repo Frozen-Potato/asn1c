@@ -1,0 +1,132 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- A mandatory member written with RepresentAsPointer is a pointer in the C tree
+-- and a value in Go, whatever its shape (the directive precedes the member).
+Sq ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 },
+    z BOOLEAN
+}
+St ::= SET {
+    --<ASN1C:RepresentAsPointer>--
+    a SET { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 },
+    z BOOLEAN
+}
+Ch ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a CHOICE { k BOOLEAN, n INTEGER (0..9) },
+    z BOOLEAN
+}
+So ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE OF INTEGER (0..9),
+    z BOOLEAN
+}
+Sso ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SET OF SEQUENCE { k BOOLEAN },
+    z BOOLEAN
+}
+En ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a ENUMERATED { x, y },
+    z BOOLEAN
+}
+Nest ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE {
+        --<ASN1C:RepresentAsPointer>--
+        b SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 4 },
+        c BOOLEAN
+    },
+    z BOOLEAN
+}
+Opt ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN } OPTIONAL,
+    z BOOLEAN
+}
+Ext ::= SEQUENCE {
+    z BOOLEAN,
+    ...,
+    [[
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN },
+    b SEQUENCE { k BOOLEAN } OPTIONAL
+    ]]
+}
+Dfl ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 } DEFAULT { k TRUE },
+    z BOOLEAN
+}
+Ref ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a Sq,
+    z BOOLEAN
+}
+Lst ::= SEQUENCE OF SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 },
+    z BOOLEAN
+}
+Cx ::= CHOICE {
+    x SEQUENCE {
+        --<ASN1C:RepresentAsPointer>--
+        a SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 },
+        z BOOLEAN
+    }
+}
+Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+O1 ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { p Pt DEFAULT { x 1 }, k BOOLEAN },
+    z BOOLEAN
+}
+O2 ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE {
+        --<ASN1C:RepresentAsPointer>--
+        b SEQUENCE { p Pt DEFAULT { x 2 }, k BOOLEAN },
+        j BOOLEAN
+    },
+    z BOOLEAN
+}
+O3 ::= SET OF SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { p Pt DEFAULT { x 3 } },
+    z BOOLEAN
+}
+O4 ::= CHOICE {
+    c SEQUENCE {
+        --<ASN1C:RepresentAsPointer>--
+        a SEQUENCE { p Pt DEFAULT { x 4 } },
+        z BOOLEAN
+    },
+    n NULL
+}
+L1 ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a BOOLEAN,
+    --<ASN1C:RepresentAsPointer>--
+    b INTEGER (0..9),
+    --<ASN1C:RepresentAsPointer>--
+    c INTEGER (-5000000000..5000000000),
+    --<ASN1C:RepresentAsPointer>--
+    d OCTET STRING (SIZE (0..4)),
+    --<ASN1C:RepresentAsPointer>--
+    e UTF8String,
+    --<ASN1C:RepresentAsPointer>--
+    f BIT STRING (SIZE (4)),
+    --<ASN1C:RepresentAsPointer>--
+    g OBJECT IDENTIFIER,
+    --<ASN1C:RepresentAsPointer>--
+    h REAL,
+    --<ASN1C:RepresentAsPointer>--
+    i Pt,
+    --<ASN1C:RepresentAsPointer>--
+    j ENUMERATED { x, y },
+    z BOOLEAN
+}
+
+END

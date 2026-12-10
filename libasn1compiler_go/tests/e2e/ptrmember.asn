@@ -1,0 +1,116 @@
+-- A mandatory member written with RepresentAsPointer is a pointer in the C
+-- tree and a plain value in Go: the SEQUENCE, SET, CHOICE, SEQUENCE OF,
+-- ENUMERATED and DEFAULT shapes below, alone and nested (test 310).
+PtrMembers DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+PmSeq ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 },
+    z BOOLEAN
+}
+PmSet ::= SET {
+    --<ASN1C:RepresentAsPointer>--
+    a SET { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 },
+    z BOOLEAN
+}
+PmChoice ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a CHOICE { k BOOLEAN, n INTEGER (0..9) },
+    z BOOLEAN
+}
+PmList ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE OF INTEGER (0..9),
+    z BOOLEAN
+}
+PmSetOf ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SET OF SEQUENCE { k BOOLEAN },
+    z BOOLEAN
+}
+PmEnum ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a ENUMERATED { x, y },
+    z BOOLEAN
+}
+PmNest ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE {
+        --<ASN1C:RepresentAsPointer>--
+        b SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 4 },
+        c BOOLEAN
+    },
+    z BOOLEAN
+}
+PmOpt ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN } OPTIONAL,
+    z BOOLEAN
+}
+PmExt ::= SEQUENCE {
+    z BOOLEAN,
+    ...,
+    [[
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN },
+    b SEQUENCE { k BOOLEAN } OPTIONAL
+    ]]
+}
+PmDef ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 } DEFAULT { k TRUE },
+    z BOOLEAN
+}
+PmPt ::= SEQUENCE { x INTEGER (0..9), y INTEGER (0..9) DEFAULT 7 }
+PmRef ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a PmPt,
+    z BOOLEAN
+}
+PmLst ::= SEQUENCE OF SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 },
+    z BOOLEAN
+}
+PmOwn ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE { p PmPt DEFAULT { x 1 }, k BOOLEAN },
+    z BOOLEAN
+}
+PmNum ::= INTEGER (0..9)
+PmCol ::= ENUMERATED { red, green }
+PmOct ::= OCTET STRING (SIZE (0..4))
+PmLeaf ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a BOOLEAN,
+    --<ASN1C:RepresentAsPointer>--
+    b INTEGER (0..9),
+    --<ASN1C:RepresentAsPointer>--
+    c INTEGER (-5000000000..5000000000),
+    --<ASN1C:RepresentAsPointer>--
+    d OCTET STRING (SIZE (0..4)),
+    --<ASN1C:RepresentAsPointer>--
+    e UTF8String (SIZE (0..8)),
+    --<ASN1C:RepresentAsPointer>--
+    f BIT STRING (SIZE (4)),
+    --<ASN1C:RepresentAsPointer>--
+    g OBJECT IDENTIFIER,
+    --<ASN1C:RepresentAsPointer>--
+    i PmNum,
+    --<ASN1C:RepresentAsPointer>--
+    j PmCol,
+    --<ASN1C:RepresentAsPointer>--
+    l PmOct,
+    z BOOLEAN
+}
+PmAlt ::= CHOICE {
+    x SEQUENCE {
+        --<ASN1C:RepresentAsPointer>--
+        a SEQUENCE { k BOOLEAN, d INTEGER (0..9) DEFAULT 3 },
+        z BOOLEAN
+    },
+    n NULL
+}
+END

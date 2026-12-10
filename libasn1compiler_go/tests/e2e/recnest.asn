@@ -1,0 +1,37 @@
+-- A type that is recursive through an inline CHOICE (or a list) inside an
+-- inline SEQUENCE or SET: the flat header needs a forward typedef for the
+-- type, whatever the depth of the nesting (test 311). The other alternative
+-- is a BOOLEAN, not NULL, so the random value generator of randenc_test.go
+-- (which fills every alternative a Go field exists for) stops.
+RecNest DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+RnA ::= SEQUENCE { a SEQUENCE { c CHOICE { t RnA, n BOOLEAN } }, k BOOLEAN }
+RnS ::= SET { a SET { c CHOICE { t RnS, n BOOLEAN } }, k BOOLEAN }
+RnD ::= SEQUENCE {
+    a SEQUENCE { b SEQUENCE { c CHOICE { t RnD, n BOOLEAN } }, j BOOLEAN },
+    k BOOLEAN
+}
+RnL ::= SEQUENCE { a SEQUENCE { c CHOICE { t SEQUENCE OF RnL, n BOOLEAN } }, k BOOLEAN }
+RnO ::= SEQUENCE { a SEQUENCE { s SET OF CHOICE { t RnO, n BOOLEAN } }, k BOOLEAN }
+RnM1 ::= SEQUENCE { a SEQUENCE { c CHOICE { t RnM2, n BOOLEAN } }, k BOOLEAN }
+RnM2 ::= SET { b SET { c CHOICE { t RnM1, n BOOLEAN } }, k BOOLEAN }
+RnX ::= SEQUENCE OF SEQUENCE { c CHOICE { t RnX, n BOOLEAN } }
+RnC ::= CHOICE { a SEQUENCE { c CHOICE { t RnC, n BOOLEAN } }, k BOOLEAN }
+RnP ::= SEQUENCE OF RnQ
+RnQ ::= SEQUENCE OF RnP
+
+-- the PDUs: a type that contains itself is not a PDU of its own
+RnPA ::= SEQUENCE { v RnA }
+RnPS ::= SEQUENCE { v RnS }
+RnPD ::= SEQUENCE { v RnD }
+RnPL ::= SEQUENCE { v RnL }
+RnPO ::= SEQUENCE { v RnO }
+RnPM1 ::= SEQUENCE { v RnM1 }
+RnPM2 ::= SEQUENCE { v RnM2 }
+RnPX ::= SEQUENCE { v RnX }
+RnPC ::= SEQUENCE { v RnC }
+RnPP ::= SEQUENCE { v RnP }
+RnPQ ::= SEQUENCE { v RnQ }
+END

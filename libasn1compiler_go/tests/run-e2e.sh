@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -137,6 +137,7 @@ run_one() {
        "$here/e2e/choiceid_test.go" "$here/e2e/choiceat_test.go" \
        "$here/e2e/choiceopen_test.go" "$here/e2e/classtype_test.go" \
        "$here/e2e/param_test.go" \
+       "$here/e2e/ptrmember_test.go" "$here/e2e/recnest_test.go" \
        "$here/e2e/alias_test.go" \
        "$here/e2e/diag_test.go" \
        "$here/e2e/randenc_test.go" \

@@ -3,6 +3,8 @@ charstring	REFUSED	asn1cgo: CHARACTER STRING in module Probe
 dflt-owner-shapes	OK
 dflt-real-mantissa	OK
 dflt-seq-choice	REFUSED	asn1cgo: DEFAULT member T.a is out of model in module Probe: a.c: `n : 3` is a CHOICE value
+ptr-inline-members	OK
+rec-nested-inline	OK
 embedded	REFUSED	asn1cgo: EMBEDDED PDV in module Probe
 external	REFUSED	asn1cgo: EXTERNAL in module Probe
 extgroup-clash	REFUSED	asn1cgo: collision in module Probe

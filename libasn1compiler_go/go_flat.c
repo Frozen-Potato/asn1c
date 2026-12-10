@@ -147,8 +147,9 @@ struct flat_member {
                         * as the member's td-name string, hyphens kept);
                         * NULL = unrecorded (emission uses the token).     */
     int stars;         /* 1 = a pointer slot                                */
-    int is_default;    /* DEFAULT member: Flat slot by value (stars=0)      */
-    int tree_ptr;      /* DEFAULT member: the C tree slot is a pointer      */
+    int tree_ptr;      /* the Flat slot is by value but the C tree slot is a
+                        * pointer (a DEFAULT member or a mandatory member
+                        * written with RepresentAsPointer)                   */
     char *tree_member; /* CHOICE alt: the union member name when it differs
                         * from the _PR suffix (a reserved word, upcased)     */
     char *tree_token;  /* CHOICE alt: the C tree's member name when it differs
@@ -603,11 +604,10 @@ go_flat_label_last_member(const char *label) {
 }
 
 void
-go_flat_last_member_default(int tree_ptr) {
+go_flat_last_member_tree_ptr(void) {
     flat_type *t = flat_at(g_flat_last_member_owner);
     if(!t || t->n_members <= 0) return;
-    t->members[t->n_members - 1].is_default = 1;
-    t->members[t->n_members - 1].tree_ptr = tree_ptr ? 1 : 0;
+    t->members[t->n_members - 1].tree_ptr = 1;
 }
 
 void
@@ -758,7 +758,6 @@ const char *go_flat_ir_member_token(const flat_member *m) { return m ? m->token 
 const char *go_flat_ir_member_label(flat_member *m) { return m ? m->label : NULL; }
 const char *go_flat_ir_type_label(flat_type *t) { return t ? t->label : NULL; }
 int go_flat_ir_member_stars(flat_member *m) { return m ? m->stars : 0; }
-int go_flat_ir_member_is_default(flat_member *m) { return m ? m->is_default : 0; }
 int go_flat_ir_member_tree_ptr(flat_member *m) { return m ? m->tree_ptr : 0; }
 int go_flat_ir_member_wide(flat_member *m) { return m ? m->wide : 0; }
 int go_flat_ir_member_strk(flat_member *m) { return m ? m->strk : 0; }
@@ -1171,7 +1170,11 @@ render_node(flat_type *t) {
         s = fa(s, ";\n");
         break;
     case FLT_SEQOF:
-        s = fa(s, "typedef struct {\n");
+        /* tagged, so that a pointer to it can use a forward typedef (a list
+         * that is part of a cycle of types) */
+        s = fa(s, "typedef struct ");
+        s = fa(s, t->name);
+        s = fa(s, " {\n");
         render_struct_body(t, &s, 4);
         s = fa(s, "} ");
         s = fa(s, t->name);
@@ -1559,11 +1562,13 @@ typedef struct {
 } pkg_unit;
 
 /* fwd_note: add `typedef struct X_flat X_flat;` for target r (same package,
- * FLT_STRUCT, defined later-or-self than the user at order position oi). */
+ * FLT_STRUCT or FLT_SEQOF, defined later-or-self than the user at order
+ * position oi). */
 static void
 fwd_note(flat_type *r, const char *user_module, pkg_unit *pu, int oi,
          char **fwd) {
-    if(!r || r->nested_only || r->kind != FLT_STRUCT) return;
+    if(!r || r->nested_only
+       || (r->kind != FLT_STRUCT && r->kind != FLT_SEQOF)) return;
     if(!r->module || !user_module) return;
     if(strcmp(r->module, user_module) != 0) return;
     int rpos = -1;
@@ -1574,6 +1579,55 @@ fwd_note(flat_type *r, const char *user_module, pkg_unit *pu, int oi,
     char *line = render_fwd(r);
     if(!strstr(*fwd, line)) *fwd = fa(*fwd, line);
     free(line);
+}
+
+/* A walk over the member refs of one node and of every nested node below it
+ * (any depth: an inline CHOICE inside an inline SEQUENCE inside a type is a
+ * nested node of a nested node). Either collects the foreign packages to
+ * include (n_inc set) or notes the forward declarations (fwd set): a starred
+ * ref, or the element of a nested seqof, holds a pointer. */
+struct fwd_visit {
+    pkg_unit *pu;
+    flat_type *t;      /* the package node being rendered                 */
+    int oi;            /* its position in the package order               */
+    char **fwd;        /* forward declarations mode                       */
+    int *n_inc;        /* includes mode                                   */
+};
+
+static void
+fwd_visit_one(struct fwd_visit *v, flat_type *r, int ptr) {
+    if(!r) return;
+    if(v->fwd) {
+        if(ptr) fwd_note(r, v->t->module, v->pu, v->oi, v->fwd);
+        return;
+    }
+    if(!r->module || !v->t->module) return;
+    if(strcmp(r->module, v->t->module) == 0) return;
+    char *pkg = flat_module_pkg(r->module);
+    int seen = 0;
+    for(int q = 0; q < *v->n_inc; q++)
+        if(strcmp(v->pu->incs[q].pkg, pkg) == 0) { seen = 1; break; }
+    if(!seen && *v->n_inc < 32) {
+        v->pu->incs[*v->n_inc].pkg = pkg;
+        v->pu->incs[*v->n_inc].sample = r->name;
+        (*v->n_inc)++;
+    } else free(pkg);
+}
+
+static void
+flat_visit_refs(flat_type *t, struct fwd_visit *v, int depth) {
+    if(depth > 64) return;   /* nested nodes form a tree; a backstop only */
+    if(t->kind == FLT_SEQOF && !t->elem_prim)
+        fwd_visit_one(v, flat_ref_resolve(t->elem), 1);
+    for(int i = 0; i < t->n_members; i++) {
+        flat_member *m = &t->members[i];
+        if(m->kind == FT_REF) {
+            fwd_visit_one(v, flat_ref_resolve(m->ref), m->stars);
+        } else if(m->kind == FT_NESTED) {
+            flat_type *n = flat_at(m->nested_ix);
+            if(n) flat_visit_refs(n, v, depth + 1);
+        }
+    }
 }
 
 /* Dependency order of one package's package-scoped nodes: a node is emitted
@@ -1818,62 +1872,14 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
         int n_inc = 0;
         for(int oi = 0; oi < pu->n_order; oi++) {
             flat_type *t = &g_flat.types[pu->order[oi]];
-            /* every ref edge of the node: direct members, nested wrapper
-             * members (a value union's alt rows), and a nested seqof's
-             * element — a foreign target means one quoted include of its
-             * package. */
-            for(int i = 0; i < t->n_members; i++) {
-                flat_member *m = &t->members[i];
-                flat_type *cand[8];
-                int n_cand = 0;
-                if(m->kind == FT_REF) {
-                    flat_type *r = flat_ref_resolve(m->ref);
-                    if(r) cand[n_cand++] = r;
-                } else if(m->kind == FT_NESTED) {
-                    flat_type *n = flat_at(m->nested_ix);
-                    if(n) {
-                        for(int j = 0; j < n->n_members && n_cand < 8; j++)
-                            if(n->members[j].kind == FT_REF) {
-                                flat_type *r =
-                                    flat_ref_resolve(n->members[j].ref);
-                                if(r) cand[n_cand++] = r;
-                            }
-                        if(n->kind == FLT_SEQOF && !n->elem_prim) {
-                            flat_type *e = flat_ref_resolve(n->elem);
-                            if(e) cand[n_cand++] = e;
-                        }
-                    }
-                }
-                for(int c = 0; c < n_cand; c++) {
-                    flat_type *r = cand[c];
-                    if(!r->module || !t->module) continue;
-                    if(strcmp(r->module, t->module) == 0) continue;
-                    char *pkg = flat_module_pkg(r->module);
-                    int seen = 0;
-                    for(int q = 0; q < n_inc; q++)
-                        if(strcmp(pu->incs[q].pkg, pkg) == 0) { seen = 1; break; }
-                    if(!seen && n_inc < 32) {
-                        pu->incs[n_inc].pkg = pkg;
-                        pu->incs[n_inc].sample = r->name;
-                        n_inc++;
-                    } else free(pkg);
-                }
-            }
-            if(t->kind == FLT_SEQOF && !t->elem_prim) {
-                flat_type *e = flat_ref_resolve(t->elem);
-                if(e && e->module && t->module
-                   && strcmp(e->module, t->module) != 0) {
-                    char *pkg = flat_module_pkg(e->module);
-                    int seen = 0;
-                    for(int q = 0; q < n_inc; q++)
-                        if(strcmp(pu->incs[q].pkg, pkg) == 0) { seen = 1; break; }
-                    if(!seen && n_inc < 32) {
-                        pu->incs[n_inc].pkg = pkg;
-                        pu->incs[n_inc].sample = e->name;
-                        n_inc++;
-                    } else free(pkg);
-                }
-            }
+            /* every ref edge of the node: direct members, the members of
+             * nested wrappers at any depth (a value union's alt rows, an
+             * inline SEQUENCE or CHOICE below an inline SEQUENCE) and the
+             * element of a nested seqof — a foreign target means one quoted
+             * include of its package. */
+            struct fwd_visit v = { 0 };
+            v.pu = pu; v.t = t; v.oi = oi; v.n_inc = &n_inc;
+            flat_visit_refs(t, &v, 0);
         }
         pu->n_incs = n_inc;
 
@@ -1888,29 +1894,9 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
         fwd = strdup("");
         for(int oi = 0; oi < pu->n_order; oi++) {
             flat_type *t = &g_flat.types[pu->order[oi]];
-            for(int i = 0; i < t->n_members; i++) {
-                flat_member *m = &t->members[i];
-                if(m->kind == FT_REF && m->stars) {
-                    flat_type *r = flat_ref_resolve(m->ref);
-                    fwd_note(r, t->module, pu, oi, &fwd);
-                } else if(m->kind == FT_NESTED) {
-                    flat_type *n = flat_at(m->nested_ix);
-                    if(n && n->kind == FLT_SEQOF && !n->elem_prim) {
-                        flat_type *e = flat_ref_resolve(n->elem);
-                        fwd_note(e, t->module, pu, oi, &fwd);
-                    }
-                    for(int j = 0; n && j < n->n_members; j++) {
-                        flat_member *nm = &n->members[j];
-                        if(nm->kind == FT_REF && nm->stars)
-                            fwd_note(flat_ref_resolve(nm->ref),
-                                     t->module, pu, oi, &fwd);
-                    }
-                }
-            }
-            if(t->kind == FLT_SEQOF && !t->elem_prim) {
-                flat_type *e = flat_ref_resolve(t->elem);
-                fwd_note(e, t->module, pu, oi, &fwd);
-            }
+            struct fwd_visit v = { 0 };
+            v.pu = pu; v.t = t; v.oi = oi; v.fwd = &fwd;
+            flat_visit_refs(t, &v, 0);
         }
 
         /* header */

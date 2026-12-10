@@ -1088,7 +1088,7 @@ struct_member_to(void *t, void *m, const char *in_acc, const char *out_acc) {
         char *ia = go_cfmt("%s%s", in_acc, tok);
         char *oa = go_cfmt("%s%s", out_acc, tok);
         char *body = NULL;
-        if(go_flat_ir_member_is_default(m) && go_flat_ir_member_tree_ptr(m)
+        if(go_flat_ir_member_tree_ptr(m)
            && (go_flat_ir_member_is_prim(m) || go_flat_ir_member_is_ref(m))) {
             /* DEFAULT member whose C tree slot is a pointer: the Flat slot
              * is by value, so allocate the tree slot and fill it through the
@@ -1109,7 +1109,7 @@ struct_member_to(void *t, void *m, const char *in_acc, const char *out_acc) {
             body = arm_prim_to(t, m, ia, oa);
         } else if(go_flat_ir_member_is_ref(m)) {
             body = arm_ref_to(t, m, ia, oa);
-        } else if(go_flat_ir_member_is_default(m) && go_flat_ir_member_tree_ptr(m)) {
+        } else if(go_flat_ir_member_tree_ptr(m)) {
             /* DEFAULT member that is an inline SEQUENCE / SET / SEQUENCE OF /
              * SET OF: the Flat slot is by value, the C tree slot a pointer.
              * Allocate it, then let the by-value arm write through a macro

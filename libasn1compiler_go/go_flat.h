@@ -75,10 +75,11 @@ int go_flat_leaf(const char *cid, const char *prim, const char *module);
 void go_flat_label_cur(const char *label);
 void go_flat_label_last_member(const char *label);
 
-/* Mark the LAST member row as a DEFAULT member: its Flat slot is by value
- * (stars=0), while the C tree slot is a pointer iff tree_ptr (the
- * post-C-pass EM_INDIRECT bit). The conv arms read both. */
-void go_flat_last_member_default(int tree_ptr);
+/* Mark the LAST member row: its Flat slot is by value (stars=0) while the C
+ * tree slot is a pointer (the post-C-pass EM_INDIRECT bit of a DEFAULT member
+ * or of a mandatory member written with RepresentAsPointer). The conv arms
+ * allocate the tree slot and follow it. */
+void go_flat_last_member_tree_ptr(void);
 
 /* Mark the LAST member row as an INTEGER_t-backed wide int64/uint64 member:
  * the Flat slot is the native 8-byte scalar, the C tree slot an INTEGER_t

@@ -733,7 +733,7 @@ member_from(void *t, void *m, const char *in_acc, const char *out_acc) {
         char *ia = go_cfmt("%s%s", in_acc, tok);
         char *oa = go_cfmt("%s%s", out_acc, tok);
         char *body = NULL;
-        if(go_flat_ir_member_is_default(m) && go_flat_ir_member_tree_ptr(m)
+        if(go_flat_ir_member_tree_ptr(m)
            && (go_flat_ir_member_is_prim(m) || go_flat_ir_member_is_ref(m))) {
             /* DEFAULT member whose C tree slot is a pointer: the C decoder
              * fills an absent default, so NULL here is a runtime bug --
@@ -750,7 +750,7 @@ member_from(void *t, void *m, const char *in_acc, const char *out_acc) {
                 free(inner); free(dia);
             } else {
                 char *pre = go_cfmt(
-                    "    if (!%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"DEFAULT member is NULL after decode\");\n",
+                    "    if (!%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"member is NULL after decode\");\n",
                     ia, tl, ml);
                 free(ia);
                 ia = go_cfmt("(*%s%s)", in_acc, tok);
@@ -763,7 +763,7 @@ member_from(void *t, void *m, const char *in_acc, const char *out_acc) {
             body = arm_prim_from(t, m, ia, oa);
         } else if(go_flat_ir_member_is_ref(m)) {
             body = arm_ref_from(t, m, ia, oa);
-        } else if(go_flat_ir_member_is_default(m) && go_flat_ir_member_tree_ptr(m)) {
+        } else if(go_flat_ir_member_tree_ptr(m)) {
             /* DEFAULT member that is an inline SEQUENCE / SET / SEQUENCE OF /
              * SET OF: Flat by value, C tree slot a pointer. The decoder
              * fills an absent default; a NULL slot (cannot happen after a

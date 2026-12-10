@@ -1,4 +1,21 @@
 0.9.29-go.29:
+    * Fixed: Go: a mandatory member written with
+      --<ASN1C:RepresentAsPointer>-- (an inline SEQUENCE, SET, CHOICE,
+      SEQUENCE OF, ENUMERATED or a leaf type; the C slot is a pointer, the
+      Go field a plain value) made the generated package fail to compile
+      (out->a.k on a pointer, v.Z != nil on a bool); the converters now
+      allocate the slot when encoding and follow it when decoding, at any
+      nesting and with DEFAULT members below or on the member itself
+      (KNOWN-ISSUES row 213). Test: e2e ptrmember,
+      feature-matrix ptr-inline-members.
+    * Fixed: Go: a type recursive through an inline CHOICE or list inside an
+      inline SEQUENCE or SET (T ::= SEQUENCE { a SEQUENCE { c CHOICE { t T,
+      n NULL } }, k BOOLEAN }), or two lists that contain each other,
+      failed to compile because the flat header used the type name inside
+      its own definition; the forward typedef (and the include of a foreign
+      package) is now written for a nested member at any depth and for
+      lists (KNOWN-ISSUES row 214). Test: e2e recnest, feature-matrix
+      rec-nested-inline.
     * Fixed: the C of two tables of one type that have an object in common
       (id CL.&id({SA}), v CL.&Value({SB}{@id})) holds the object's value
       once instead of redefining it, so it compiles; a defined type that is a

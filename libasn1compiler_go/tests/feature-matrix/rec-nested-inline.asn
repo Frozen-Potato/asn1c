@@ -1,0 +1,27 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- A type that is recursive through an inline CHOICE or list inside an inline
+-- SEQUENCE or SET, at any depth, alone or in a cycle of two types.
+R1 ::= SEQUENCE { a SEQUENCE { c CHOICE { t R1, n NULL } }, k BOOLEAN }
+R2 ::= SET { a SET { c CHOICE { t R2, n NULL } }, k BOOLEAN }
+R3 ::= SEQUENCE { a SEQUENCE { b SEQUENCE { c CHOICE { t R3, n NULL } }, j BOOLEAN }, k BOOLEAN }
+R4 ::= SEQUENCE { a SEQUENCE { c CHOICE { t SEQUENCE OF R4, n NULL } }, k BOOLEAN }
+R5 ::= SEQUENCE { a SEQUENCE { s SET OF CHOICE { t R5, n NULL } }, k BOOLEAN }
+R6 ::= SEQUENCE { a SEQUENCE { c CHOICE { t SEQUENCE { u R6 }, n NULL } }, k BOOLEAN }
+R7 ::= SEQUENCE { a SEQUENCE { c CHOICE { d CHOICE { t R7, n NULL }, m NULL } }, k BOOLEAN }
+M1 ::= SEQUENCE { a SEQUENCE { c CHOICE { t M2, n NULL } }, k BOOLEAN }
+M2 ::= SEQUENCE { b SET { c CHOICE { t M1, n NULL } }, k BOOLEAN }
+R8 ::= CHOICE { a SEQUENCE { c CHOICE { t R8, n NULL } }, k BOOLEAN }
+R9 ::= SEQUENCE OF SEQUENCE { c CHOICE { t R9, n NULL } }
+R10 ::= SEQUENCE { a SEQUENCE { c CHOICE { t R10, n NULL } } OPTIONAL, k BOOLEAN }
+R11 ::= SEQUENCE { a SEQUENCE { c SEQUENCE OF SEQUENCE { d CHOICE { t R11, n NULL } } }, k BOOLEAN }
+A1 ::= SEQUENCE OF B1
+B1 ::= SEQUENCE OF A1
+A2 ::= SEQUENCE { x SEQUENCE { y CHOICE { l L2, n NULL } } }
+L2 ::= SEQUENCE OF A2
+A3 ::= SEQUENCE { x SEQUENCE { y CHOICE { l A3Al, n NULL } } }
+A3Al ::= A3
+A4 ::= SET { x SET { y CHOICE { l SET OF A4, n NULL } } }
+A5 ::= SEQUENCE { x SEQUENCE { y SEQUENCE { z CHOICE { l A5, n NULL } } OPTIONAL } }
+
+END

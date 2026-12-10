@@ -14,6 +14,21 @@ static int plain_clone(struct walk_ctx *ctx, asn1p_expr_t *t);
  * already includes this member's name) under enclosing goName `parent_go` and
  * real C-ident prefix `parent_cid` (the latter from ctx->parent_cid at the call
  * site). */
+/* A type that is a single leaf in the Flat (a number, a string, a bit string,
+ * an OID, ENUMERATED, BOOLEAN, NULL, REAL), not a record, CHOICE or list. */
+static int
+go_terminal_is_leaf(const asn1p_expr_t *terminal) {
+    switch(go_construct_classify(terminal)) {
+    case GO_CONSTR_ENUMERATED: case GO_CONSTR_BIT_STRING:
+    case GO_CONSTR_OCTET_STRING: case GO_CONSTR_INTEGER:
+    case GO_CONSTR_BOOLEAN: case GO_CONSTR_NULL: case GO_CONSTR_REAL:
+    case GO_CONSTR_OID: case GO_CONSTR_STRING:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static int
 walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
                        const char *parent_path, const char *parent_go,
@@ -65,9 +80,12 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
     }
     /* A supported DEFAULT member is a plain Go value; its Flat slot is by
      * value too (the C tree slot is a pointer iff the C pass left
-     * EM_INDIRECT set: tree_ptr, handled by the conv arms). */
+     * EM_INDIRECT set: tree_ptr, handled by the conv arms). So is a mandatory
+     * member written with RepresentAsPointer (stars is empty for it): the Flat
+     * holds an inline construct by value, the C tree slot is a pointer. */
     const int is_dflt = go_member_is_default(child);
-    const int tree_ptr = is_dflt && (child->marker.flags & EM_INDIRECT);
+    const int tree_ptr = (child->marker.flags & EM_INDIRECT)
+                         && !(stars && *stars == '*');
 
     /* Recurse into the child's OWN inline children only (mirrors go_walk.c
      * walk_child:420-425 plus inline ENUMERATED — see below). A reference child
@@ -155,7 +173,7 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
                 char *m = go_mk_member(child);
                 go_flat_member_prim("int32_t", m, stars && *stars == '*');
                 go_flat_label_last_member(child->Identifier);
-                if(is_dflt) go_flat_last_member_default(tree_ptr);
+                if(tree_ptr) go_flat_last_member_tree_ptr();
                 free(m);
             }
         } else if(go_is_list_kind(child->expr_type)) {
@@ -180,6 +198,7 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
                 char *m = go_mk_member(child);
                 go_flat_member_ref(inline_cid, m, stars && *stars == '*');
                 go_flat_label_last_member(child->Identifier);
+                if(tree_ptr) go_flat_last_member_tree_ptr();
                 free(m);
             }
         } else {
@@ -188,7 +207,7 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
                 char *m = go_mk_member(child);
                 go_flat_member_nested(flat_nest_ix, m, stars && *stars == '*');
                 go_flat_label_last_member(child->Identifier);
-                if(is_dflt) go_flat_last_member_default(tree_ptr);
+                if(tree_ptr) go_flat_last_member_tree_ptr();
                 free(m);
             }
             /* re-bind cur to the nested node: every member the recursion below
@@ -345,7 +364,7 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
                                      child->expr_type == ASN_CONSTR_SET_OF,
                                      flat_mtok, stars && *stars == '*');
                 go_flat_label_last_member(child->Identifier);
-                if(is_dflt) go_flat_last_member_default(tree_ptr);
+                if(tree_ptr) go_flat_last_member_tree_ptr();
                 free(flat_selem); free(flat_mtok);
             }
         }
@@ -469,6 +488,11 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
      * prints it once here. */
     int flat_star = !is_dflt && ((stars && *stars == '*')
                     || (child->marker.flags & (EM_INDIRECT | EM_UNRECURSE)));
+    /* A mandatory member of a leaf type written with RepresentAsPointer is
+     * a plain Go value like a DEFAULT member: the Flat slot is by value and
+     * only the C tree slot is a pointer (tree_ptr, the conv arms follow it). */
+    const int leaf_ptr = tree_ptr && !is_dflt && go_terminal_is_leaf(terminal);
+    if(leaf_ptr) flat_star = 0;
     /* struct-body stage: the field's Go type for a plain member, keyed on whether the
      * member is a REFERENCE (a member whose type references an
      * assignment — leaf OR constructed — is typed by that assignment's named
@@ -526,14 +550,14 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
             char *flat_mtok = go_mk_member(child);
             go_flat_member_ref(flat_tcid, flat_mtok, flat_star);
             go_flat_label_last_member(child->Identifier);
-            if(is_dflt) go_flat_last_member_default(tree_ptr);
+            if(is_dflt && tree_ptr) go_flat_last_member_tree_ptr();
             free(flat_tcid); free(flat_mtok);
         } else {
             char *flat_tcid = go_own(GO_MKID(terminal));
             char *flat_mtok2 = go_mk_member(child);
             go_flat_member_ref(flat_tcid, flat_mtok2, flat_star);
             go_flat_label_last_member(child->Identifier);
-            if(is_dflt) go_flat_last_member_default(tree_ptr);
+            if(is_dflt || leaf_ptr) go_flat_last_member_tree_ptr();
             free(flat_tcid); free(flat_mtok2);
         }
         free(tgo); free(ft);
@@ -564,7 +588,7 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
                     if(mwide) go_flat_last_member_wide();
                     go_flat_last_member_gleaf(lk);
                     go_flat_label_last_member(child->Identifier);
-                    if(is_dflt) go_flat_last_member_default(tree_ptr);
+                    if(tree_ptr) go_flat_last_member_tree_ptr();
                     free(fpm);
                 }
             }
