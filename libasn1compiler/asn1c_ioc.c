@@ -63,8 +63,14 @@ asn1c_get_ioc_table_from_objset(arg_t *arg, const asn1p_ref_t *objset_ref, asn1p
     return ioc_tao;
 }
 
-asn1c_ioc_table_and_objset_t
-asn1c_get_ioc_table(arg_t *arg) {
+/*
+ * strict: the open types of the type must all use one object set (the
+ * Go backend, which has one table per type); otherwise (the C backend) each
+ * open type has the table of its own constraint (asn1c_get_ioc_table_open())
+ * and the table returned is that of the first open type.
+ */
+static asn1c_ioc_table_and_objset_t
+get_ioc_table(arg_t *arg, int strict) {
     asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *memb;
     asn1p_expr_t *objset = 0;
@@ -108,10 +114,10 @@ asn1c_get_ioc_table(arg_t *arg) {
             int is_open = rel && rel->el_count > 1;
             if(objset_ref && asn1p_ref_compare(objset_ref, tmpref) != 0) {
                 if(is_open && objset_open) {
-                    FATAL(
-                        "Object set reference on line %d differs from object set "
-                        "reference on line %d",
-                        objset_ref->_lineno, tmpref->_lineno);
+                    if(!strict) continue;
+                    /* No message: the Go backend calls this with an arg_t
+                     * that has no log callbacks and refuses a second open
+                     * type member itself. */
                     return failed_ioc_tao;
                 }
                 if(!is_open) continue;
@@ -137,14 +143,90 @@ asn1c_get_ioc_table(arg_t *arg) {
     return asn1c_get_ioc_table_from_objset(arg, objset_ref, objset);
 }
 
+asn1c_ioc_table_and_objset_t
+asn1c_get_ioc_table(arg_t *arg) {
+    return get_ioc_table(arg, 1);
+}
+
+/* The table of the type in the C backend: the first open type's set */
+asn1c_ioc_table_and_objset_t
+asn1c_get_ioc_table_c(arg_t *arg) {
+    return get_ioc_table(arg, 0);
+}
+
+/*
+ * The table of the object set of the component relation constraint of the
+ * open type `memb` ({S}{@id}, X.682 10.7, 10.12) of arg->expr, whatever the
+ * other open types of the type say: a SEQUENCE or SET may have open types
+ * selected through different object sets (each with ids of its own set,
+ * X.682 10.15). `memb` is the member, or the element of an inline SET OF or
+ * SEQUENCE OF. Nothing is reported (no ioct, no error) for a member without
+ * such a constraint.
+ */
+asn1c_ioc_table_and_objset_t
+asn1c_get_ioc_table_open(arg_t *arg, asn1p_expr_t *memb) {
+    asn1c_ioc_table_and_objset_t none = {0, 0, 0};
+    asn1c_ioc_table_and_objset_t failed = {0, 0, 1};
+    const asn1p_constraint_t *rel, *cr_ct;
+    const asn1p_ref_t *ref;
+    asn1p_expr_t *objset;
+
+    rel = asn1p_get_component_relation_constraint(memb->combined_constraints);
+    if(!rel || rel->el_count <= 1) return none;
+    cr_ct = asn1p_get_component_relation_constraint(memb->constraints);
+    ref = asn1c_get_information_object_set_reference_from_constraint(arg, cr_ct);
+    if(!ref) return none;
+    objset = WITH_MODULE_NAMESPACE(
+        arg->expr->module, expr_ns,
+        asn1f_lookup_symbol_ex(arg->asn, expr_ns, arg->expr, ref));
+    if(!objset) {
+        FATAL("Cannot found %s", asn1p_ref_string(ref));
+        return failed;
+    }
+    return asn1c_get_ioc_table_from_objset(arg, ref, objset);
+}
+
+/*
+ * The type whose C representation the value of a cell must have: the type
+ * of the class field. A value written inline in the object has a plain
+ * INTEGER type without the constraint of the field, so the size of its C
+ * type must come from the field (the id member of a SEQUENCE is declared
+ * from the field type, and the open type lookup compares the two).
+ */
+static asn1p_expr_t *
+ioc_cell_repr_type(const struct asn1p_ioc_cell_s *cell) {
+    asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
+    return ft ? ft : cell->value;
+}
+
+/*
+ * How the C structure holds the values of a REAL value field, as
+ * asn1c_type_name() says for the member: a double (every REAL unless
+ * -fwide-types, and a REAL that X.696 12.3 narrows), a float (X.696 12.2) or
+ * REAL_t (the content octets, -fwide-types without a narrowing constraint).
+ */
+enum ioc_real_kind { IOC_REAL_STRUCT, IOC_REAL_DOUBLE, IOC_REAL_FLOAT };
+
+static enum ioc_real_kind
+ioc_real_kind(arg_t *arg, const struct asn1p_ioc_cell_s *cell) {
+    asn1p_expr_t *ft = ioc_cell_repr_type(cell);
+    enum asn1c_fitsfloat_e fits = asn1c_REAL_fits(arg, ft);
+    if(fits == RL_FITS_FLOAT32) return IOC_REAL_FLOAT;
+    if(!(arg->flags & A1C_USE_WIDE_TYPES) || fits != RL_NOTFIT)
+        return IOC_REAL_DOUBLE;
+    return IOC_REAL_STRUCT;
+}
+
 /*
  * The types of a value field whose values emit_ioc_value() can write as a
  * static C value that the type's compare_struct() compares with a decoded one
  * (the table constraint check and the open type selector use it): INTEGER,
  * ENUMERATED, BOOLEAN, OBJECT IDENTIFIER, RELATIVE-OID, BIT STRING, OCTET
- * STRING and the restricted character string types. A value of SEQUENCE, SET,
- * CHOICE, SEQUENCE OF, SET OF, REAL, NULL, ANY, GeneralizedTime and UTCTime
- * has no such form here.
+ * STRING, the restricted character string types, NULL (X.680 24), REAL (the
+ * content octets of X.690 8.5, so only a REAL that is held as REAL_t),
+ * UTCTime and GeneralizedTime (X.680 46, 47: their text, compared as time).
+ * A value of SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF, or ANY (which is no
+ * type of X.680) has no such form here.
  */
 static int
 ioc_value_type_supported(asn1p_expr_type_e t) {
@@ -156,6 +238,10 @@ ioc_value_type_supported(asn1p_expr_type_e t) {
     case ASN_BASIC_RELATIVE_OID:
     case ASN_BASIC_BIT_STRING:
     case ASN_BASIC_OCTET_STRING:
+    case ASN_BASIC_NULL:
+    case ASN_BASIC_REAL:
+    case ASN_BASIC_UTCTime:
+    case ASN_BASIC_GeneralizedTime:
         return 1;
     default:
         return (t & ASN_STRING_MASK) != 0;
@@ -178,6 +264,10 @@ ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
             t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, (asn1p_expr_t *)(uintptr_t)v);
             if(!t) return 0;
             if(!ioc_value_type_supported(t->expr_type)) return 0;
+            /* a REAL held as a float (X.696 12.2) has no static form here */
+            if(t->expr_type == ASN_BASIC_REAL
+               && ioc_real_kind(arg, &row->column[cn]) == IOC_REAL_FLOAT)
+                return 0;
         }
     }
     return 1;
@@ -283,17 +373,63 @@ emit_ioc_bit_string(arg_t *arg, asn1p_expr_t *term, asn1p_expr_t *cvalue,
 }
 
 /*
- * The type whose C representation the value of a cell must have: the type
- * of the class field. A value written inline in the object has a plain
- * INTEGER type without the constraint of the field, so the size of its C
- * type must come from the field (the id member of a SEQUENCE is declared
- * from the field type, and the open type lookup compares the two).
+ * The content octets of the REAL `d` as a table value (see below): nothing
+ * for plus zero (X.690 8.5.2), one octet for minus zero and the other special
+ * values (8.5.9), else a decimal encoding with NR3 (8.5.8). Uses the IEEE 754
+ * binary64 bits of `d`, as the REAL default values do. REAL_compare() reads
+ * the octets back to a double; the generated comparison also requires the
+ * same kind of value (asn1c_ioc_strict_compare_fn()).
  */
-static asn1p_expr_t *
-ioc_cell_repr_type(struct asn1p_ioc_cell_s *cell) {
-    asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
-    return ft ? ft : cell->value;
+static size_t
+real_content_octets(double d, uint8_t *out) {
+    uint64_t bits, frac;
+    unsigned sign;
+    int expo, prec;
+    char t[40], m[40];
+    size_t n = 0, k;
+    int e10;
+
+    memcpy(&bits, &d, sizeof(bits));
+    sign = (unsigned)(bits >> 63);
+    expo = (int)((bits >> 52) & 0x7ff);
+    frac = bits & (((uint64_t)1 << 52) - 1);
+    if(expo == 0x7ff) {
+        out[0] = frac ? 0x42 : (sign ? 0x41 : 0x40);
+        return 1;
+    }
+    if(expo == 0 && frac == 0) {
+        if(!sign) return 0;
+        out[0] = 0x43;
+        return 1;
+    }
+    /* the shortest decimal that reads back as d (ISO 6093 NR3, X.690 8.5.8) */
+    for(prec = 0; prec < 17; prec++) {
+        snprintf(t, sizeof(t), "%.*e", prec, d);
+        if(strtod(t, NULL) == d) break;
+    }
+    /* t is [-]d[.ddd]e[+-]xx */
+    k = strcspn(t, "e");
+    memcpy(m, t, k);
+    m[k] = '\0';
+    /* NR3 has a decimal mark (ISO 6093) */
+    if(!memchr(m, '.', k)) {
+        memcpy(m + k, ".0", 3);
+        k += 2;
+    }
+    e10 = atoi(t + strcspn(t, "e") + 1);
+    out[n++] = 0x03;
+    n += (size_t)snprintf((char *)out + n, 24, "%s", m);
+    n += (size_t)snprintf((char *)out + n, 12, "E%+d", e10);
+    return n;
 }
+
+/*
+ * The content octets of a REAL value of a table object: written as a
+ * realnumber it is the base 10 abstract value of that number (X.680 21.8),
+ * so a decimal encoding (X.690 8.5.8). Plus zero (empty) and minus zero
+ * (8.5.9) are the two zeros, X.680 21.3 NOTE: a binary (base 2) encoding of
+ * the same number is another abstract value.
+ */
 
 static int
 emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
@@ -340,6 +476,39 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
         case ASN_BASIC_OCTET_STRING:
             prim_type = "OCTET_STRING_t";
             break;
+        case ASN_BASIC_NULL:
+            prim_type = "NULL_t";
+            primitive_representation = 1;
+            break;
+        case ASN_BASIC_REAL:
+            switch(ioc_real_kind(arg, cell)) {
+            case IOC_REAL_FLOAT:
+                FATAL("The REAL value field %s of the class is constrained "
+                      "to what a float holds (X.696 12.2) and the C "
+                      "structure holds it as a float: no table value is "
+                      "made for it (the X.682 10.6 b table constraint is "
+                      "valid ASN.1)", cell->field->Identifier);
+                return -1;
+            case IOC_REAL_DOUBLE:
+                prim_type = "double";
+                primitive_representation = 1;
+                break;
+            default:
+                prim_type = "REAL_t";
+                break;
+            }
+            break;
+        case ASN_BASIC_UTCTime:
+        case ASN_BASIC_GeneralizedTime:
+            /* the text of the time, as the OCTET STRING it is held in */
+            prim_type = "OCTET_STRING_t";
+            break;
+        case ASN_TYPE_ANY:
+            FATAL("The value field %s of the class has the type ANY, which "
+                  "is not a type of X.680 (the identifier field is a "
+                  "fixed-type value field, X.681 9.6, and Type is a type of "
+                  "X.680 clause 17 to 51)", cell->field->Identifier);
+            return -1;
         default:
             if(ioc_value_type_supported(cv_type->expr_type)) {
                 /* a restricted character string: OCTET_STRING_t content */
@@ -370,6 +539,65 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
         }
 
         if(!primitive_representation) OUT("{ ");
+
+        if(!strcmp(prim_type, "NULL_t")) {
+            if(expr_value->value->type != ATV_NULL) {
+                FATAL("Inappropriate value %s for type %s",
+                      asn1f_printable_value(expr_value->value),
+                      MKID(cell->value));
+                return -1;
+            }
+            OUT("0;\n");
+            return 0;
+        }
+        if(!strcmp(prim_type, "double")) {
+            char lit[64];
+            const char *why = "";
+            double d;
+            if(!default_real_value(expr_value->value, &d, &why)) {
+                FATAL("Unsupported value %s for type %s: %s",
+                      asn1f_printable_value(expr_value->value),
+                      MKID(cell->value), why);
+                return -1;
+            }
+            if(d != d || d > 1.7976931348623157e308
+               || d < -1.7976931348623157e308) {
+                FATAL("The value %s of the REAL field %s is no number of "
+                      "the double the C structure holds it as: a table "
+                      "value of PLUS-INFINITY, MINUS-INFINITY or "
+                      "NOT-A-NUMBER needs -fwide-types",
+                      asn1f_printable_value(expr_value->value),
+                      cell->field->Identifier);
+                return -1;
+            }
+            snprintf(lit, sizeof(lit), "%.17g", d);
+            if(!strpbrk(lit, ".eE")) strcat(lit, ".0");
+            OUT("%s;\n", lit);
+            return 0;
+        }
+        if(!strcmp(prim_type, "REAL_t")) {
+            uint8_t oct[48];
+            size_t n;
+            const char *why = "";
+            double d;
+            if(!default_real_value(expr_value->value, &d, &why)) {
+                FATAL("Unsupported value %s for type %s: %s",
+                      asn1f_printable_value(expr_value->value),
+                      MKID(cell->value), why);
+                return -1;
+            }
+            n = real_content_octets(d, oct);
+            OUT("(uint8_t *)\"");
+            for(size_t i = 0; i < n; i++) OUT("\\x%02x", (int)oct[i]);
+            OUT("\", %zu };", n);
+            {
+                const char *pv = asn1f_printable_value(expr_value->value);
+                if(pv && !strstr(pv, "*/") && !strpbrk(pv, "\r\n"))
+                    OUT(" /* %s */", pv);
+            }
+            OUT("\n");
+            return 0;
+        }
 
         switch(expr_value->value->type) {
         case ATV_INTEGER:
@@ -643,6 +871,18 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                && asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))
                       != FL_NOTFIT)
                 tn = "NativeInteger";
+            /*
+             * UTCTime and GeneralizedTime are VisibleString values (X.680
+             * 46.3, 47.3): two ids are equal when the strings are, so they
+             * are compared as OCTET STRINGs, not as the times they denote.
+             */
+            if(cvt && (cvt->expr_type == ASN_BASIC_UTCTime
+                       || cvt->expr_type == ASN_BASIC_GeneralizedTime))
+                tn = "OCTET_STRING";
+            /* A REAL is held as the member's C type says (double/REAL_t) */
+            if(cvt && cvt->expr_type == ASN_BASIC_REAL)
+                tn = ioc_real_kind(arg, cell) == IOC_REAL_STRUCT
+                         ? "REAL" : "NativeReal";
             /* An INTEGER too wide for asn_int_t is held as INTEGER_t */
             if(strcmp(tn, "NativeInteger") == 0
                && asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))
@@ -696,6 +936,78 @@ ioc_table_emitted(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao) {
         if(chunk->buf && strstr(chunk->buf, mark)) return 1;
     }
     return 0;
+}
+
+/*
+ * A REAL id is the same value as a table value when the numbers are equal and
+ * the abstract values are (X.682 10.6 b, 10.19 a): X.680 21.3 NOTE says plus
+ * zero and minus zero are two values, and so are the base 2 and the base 10
+ * value of any other number. The REAL compare_struct() compares numbers only,
+ * so such a column gets a function of its own (asn_IOS_<set>_<n>_same_<col>,
+ * same signature and result as compare_struct()). A REAL held as a double
+ * cannot tell the base: only the zeros differ there. Returns the name in
+ * `buf`, or NULL when the column has no REAL value.
+ */
+static int
+ioc_column_real(arg_t *arg, const asn1p_ioc_table_t *ioct, size_t column) {
+    for(size_t rn = 0; rn < ioct->rows; rn++) {
+        const struct asn1p_ioc_cell_s *c = &ioct->row[rn]->column[column];
+        asn1p_expr_t *t;
+        if(!c->value || c->value->meta_type != AMT_VALUE) continue;
+        t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, c->value);
+        if(t && t->expr_type == ASN_BASIC_REAL)
+            return (int)ioc_real_kind(arg, c);
+    }
+    return -1;
+}
+
+const char *
+asn1c_ioc_strict_compare_fn(arg_t *arg, asn1p_expr_t *objset,
+                            const asn1p_ioc_table_t *ioct, size_t column,
+                            char *buf, size_t size) {
+    if(!ioct || ioct->rows == 0 || column >= ioct->row[0]->columns
+       || ioc_column_real(arg, ioct, column) < 0)
+        return NULL;
+    snprintf(buf, size, "asn_IOS_%s_%d_same_%zu", MKID(objset),
+             objset->_type_unique_index, column);
+    return buf;
+}
+
+static void
+emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
+                         size_t columns) {
+    for(size_t cn = 0; cn < columns; cn++) {
+        int kind = ioc_column_real(arg, ioc_tao.ioct, cn);
+        if(kind < 0) continue;
+        OUT("static int\n");
+        OUT("asn_IOS_%s_%d_same_%zu(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
+            MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, cn);
+        INDENT(+1);
+        OUT("if(td->op->compare_struct(td, a, b))\n");
+        OUT("\treturn 1;\n");
+        if(kind == IOC_REAL_DOUBLE) {
+            OUT("{\n");
+            OUT("\tdouble x = *(const double *)a, y = *(const double *)b;\n");
+            OUT("\t/* plus and minus zero are two values (X.680 21.3) */\n");
+            OUT("\tif(x == 0.0 && y == 0.0)\n");
+            OUT("\t\treturn memcmp(&x, &y, sizeof(x)) != 0;\n");
+            OUT("}\n");
+            OUT("return 0;\n");
+        } else {
+            OUT("{\n");
+            OUT("\tconst REAL_t *x = a, *y = b;\n");
+            OUT("\tint fx, fy;\n");
+            OUT("\t/* 0: plus zero, 1: base 2, 2: base 10, 3: infinity or NaN, 4: minus zero */\n");
+            OUT("\tfx = !x->buf || !x->size ? 0 : (x->buf[0] & 0x80) ? 1\n");
+            OUT("\t    : x->buf[0] == 0x43 ? 4 : (x->buf[0] & 0xc0) == 0x40 ? 3 : 2;\n");
+            OUT("\tfy = !y->buf || !y->size ? 0 : (y->buf[0] & 0x80) ? 1\n");
+            OUT("\t    : y->buf[0] == 0x43 ? 4 : (y->buf[0] & 0xc0) == 0x40 ? 3 : 2;\n");
+            OUT("\treturn fx != fy;\n");
+            OUT("}\n");
+        }
+        INDENT(-1);
+        OUT("}\n");
+    }
 }
 
 int
@@ -774,6 +1086,7 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
         MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index);
     INDENT(-1);
     OUT("};\n");
+    emit_real_same_functions(arg, ioc_tao, columns);
 
     return 0;
 }

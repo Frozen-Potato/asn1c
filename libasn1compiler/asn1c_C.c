@@ -518,12 +518,54 @@ sof_open_check(arg_t *arg, asn1p_expr_t *sof, asn1p_expr_t *elem,
     }
     (void)elem;
     harg.expr = holder;
-    *tao = asn1c_get_ioc_table(&harg);
+    /* the table of the element's own constraint (a SEQUENCE may have open
+     * types of several object sets, X.682 10.15) */
+    *tao = asn1c_get_ioc_table_open(&harg, elem);
     if(tao->fatal_error) return -1;
     if(!tao->ioct) {
         FATAL("The open type element of %s at line %d: no object set found",
               MKID(sof), sof->_lineno);
         return -1;
+    }
+    return 0;
+}
+
+/*
+ * The table of the object set of the open type `v` (a member of arg->expr or
+ * an element of an inline list): the set its own constraint names, which is
+ * not the one of another open type of the type when the type has open types
+ * of several sets (X.682 10.15). *out is `dflt` when it is that set or `v`
+ * names none. Returns -1 after a FATAL.
+ */
+static int
+open_member_tao(arg_t *arg, asn1p_expr_t *v,
+                asn1c_ioc_table_and_objset_t *dflt,
+                asn1c_ioc_table_and_objset_t *store,
+                asn1c_ioc_table_and_objset_t **out) {
+    *out = dflt;
+    *store = asn1c_get_ioc_table_open(arg, v);
+    if(store->fatal_error) return -1;
+    if(store->ioct && (!dflt || !dflt->ioct || store->objset != dflt->objset))
+        *out = store;
+    return 0;
+}
+
+/*
+ * Put the tables of the object sets of all open types of arg->expr into the
+ * file (they may differ from the table asn1c_get_ioc_table_c() returns). The
+ * output is left at OT_IOC_TABLES when a table was looked at.
+ */
+static int
+emit_open_member_tables(arg_t *arg) {
+    asn1p_expr_t *v;
+    TQ_FOR(v, &(arg->expr->members), next) {
+        asn1p_expr_t *cm = sof_open_element(v);
+        asn1c_ioc_table_and_objset_t t;
+        if(!cm) cm = v;
+        if(v->expr_type == A1TC_EXTENSIBLE) continue;
+        t = asn1c_get_ioc_table_open(arg, cm);
+        if(t.fatal_error) return -1;
+        if(t.ioct && emit_ioc_table(arg, arg->expr, t)) return -1;
     }
     return 0;
 }
@@ -540,7 +582,7 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
 
 	DEPENDENCIES;
 
-    ioc_tao = asn1c_get_ioc_table(arg);
+    ioc_tao = asn1c_get_ioc_table_c(arg);
     if(ioc_tao.ioct) {
         if(emit_ioc_table(arg, expr, ioc_tao)) {
             return -1;
@@ -556,8 +598,10 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
     }
     /*
      * The ids with a simple table constraint of another set than the table
-     * above (X.682 10.6 b) need the table of their own set.
+     * above (X.682 10.6 b) need the table of their own set, and so do the
+     * open types of other sets (X.682 10.15).
      */
+    if(emit_open_member_tables(arg)) return -1;
     TQ_FOR(v, &(expr->members), next) {
         if(emit_member_own_table(arg, v)) return -1;
     }
@@ -621,7 +665,11 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
             tmp_arg.expr = v;
 
             const char *column_name = v->reference->components[1].name;
-            if(asn1c_lang_C_OpenType(&tmp_arg, &ioc_tao, column_name)) {
+            asn1c_ioc_table_and_objset_t own_store;
+				asn1c_ioc_table_and_objset_t *own_tao;
+            if(open_member_tao(arg, v, &ioc_tao, &own_store, &own_tao))
+                return -1;
+            if(asn1c_lang_C_OpenType(&tmp_arg, own_tao, column_name)) {
                 return -1;
             }
             INDENT(-1);
@@ -1026,7 +1074,7 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 	 * (id C.&id ({S}), value C.&Value ({S}{@id})) get the object set
 	 * table, the type selectors and the open type CHOICE, as in SEQUENCE.
 	 */
-	ioc_tao = asn1c_get_ioc_table(arg);
+	ioc_tao = asn1c_get_ioc_table_c(arg);
 	if(ioc_tao.ioct) {
 		if(emit_ioc_table(arg, expr, ioc_tao)) {
 			return -1;
@@ -1034,6 +1082,7 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 	} else if(ioc_tao.fatal_error) {
 		return -1;
 	}
+	if(emit_open_member_tables(arg)) return -1;
 	TQ_FOR(v, &(expr->members), next) {
 		if(emit_member_own_table(arg, v)) return -1;
 	}
@@ -1128,7 +1177,11 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 			tmp_arg.expr = v;
 
 			const char *column_name = v->reference->components[1].name;
-			if(asn1c_lang_C_OpenType(&tmp_arg, &ioc_tao, column_name)) {
+			asn1c_ioc_table_and_objset_t own_store;
+				asn1c_ioc_table_and_objset_t *own_tao;
+			if(open_member_tao(arg, v, &ioc_tao, &own_store, &own_tao))
+				return -1;
+			if(asn1c_lang_C_OpenType(&tmp_arg, own_tao, column_name)) {
 				return -1;
 			}
 			INDENT(-1);
@@ -1502,7 +1555,7 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 			arg_t harg = *arg;
 			asn1c_ioc_table_and_objset_t otao;
 			harg.expr = expr->parent_expr;
-			otao = asn1c_get_ioc_table(&harg);
+			otao = asn1c_get_ioc_table_open(&harg, v);
 			if(!otao.ioct || emit_member_table(arg, v, &otao)) {
 				arg->embed--;
 				return -1;
@@ -1604,9 +1657,10 @@ asn1c_lang_C_type_CHOICE(arg_t *arg) {
 	DEPENDENCIES;
 
 	if(choice_has_open_alt(expr)) {
-		ioc_tao = asn1c_get_ioc_table(arg);
+		ioc_tao = asn1c_get_ioc_table_c(arg);
 		if(ioc_tao.ioct) {
 			if(emit_ioc_table(arg, expr, ioc_tao)) return -1;
+			if(emit_open_member_tables(arg)) return -1;
 			/* emit_ioc_table() leaves the output at OT_IOC_TABLES */
 			REDIR(saved_target);
 		} else if(ioc_tao.fatal_error) {
@@ -1683,7 +1737,11 @@ asn1c_lang_C_type_CHOICE(arg_t *arg) {
 				tmp_arg.embed++;
 				INDENT(+1);
 				tmp_arg.expr = v;
-				if(asn1c_lang_C_OpenType(&tmp_arg, &ioc_tao,
+				asn1c_ioc_table_and_objset_t own_store;
+				asn1c_ioc_table_and_objset_t *own_tao;
+				if(open_member_tao(arg, v, &ioc_tao, &own_store, &own_tao))
+					return -1;
+				if(asn1c_lang_C_OpenType(&tmp_arg, own_tao,
 				                         v->reference->components[1].name))
 					return -1;
 				INDENT(-1);
@@ -1966,7 +2024,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 
 	/* An open type alternative: the table of its object set */
 	if(choice_has_open_alt(expr)) {
-		ioc_tao = asn1c_get_ioc_table(arg);
+		ioc_tao = asn1c_get_ioc_table_c(arg);
 		if(ioc_tao.fatal_error) {
 			if(tag2el) free(tag2el);
 			return -1;
@@ -3947,7 +4005,7 @@ try_inline_blob_default(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_type_e etype,
  * { mantissa M, base B, exponent E } form is kept as opaque ATV_UNPARSED text
  * and is refused. Returns 1 and stores the value in *out, or 0 with *why set.
  */
-static int
+int
 default_real_value(const asn1p_value_t *dv, double *out, const char **why) {
 	if(dv && dv->type == ATV_REAL) {
 		*out = dv->value.v_double;
@@ -6235,13 +6293,14 @@ open_type_alt_count(const asn1c_ioc_table_and_objset_t *opt_ioc,
  * object has no type keeps the decoding failure.
  */
 static void
-emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name) {
+emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name,
+                               const char *cmp) {
     OUT("if(!result.presence_index) {\n");
     INDENT(+1);
     OUT("/* not an id of the extensible set %s: keep the value as received */\n", set_name);
     OUT("for(row=0; row < itable->rows_count; row++) {\n");
     OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];\n");
-    OUT("    if(constraining_cell->type_descriptor->op->compare_struct(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n");
+    OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n", cmp);
     OUT("        return result;\n");
     OUT("}\n");
     OUT("result.type_descriptor = &asn_DEF_OPEN_TYPE_raw;\n");
@@ -6713,12 +6772,26 @@ component_class_value_field(arg_t *arg, asn1p_expr_t *memb) {
     return NULL;
 }
 
+/*
+ * The C type of a member that is a REAL ("double" or "REAL_t"), which has no
+ * <name>_t type name of its own (NativeReal_t does not exist, REAL_t is
+ * spelled out): copied into `buf`. Returns 0 when it is no REAL.
+ */
+static int
+member_real_ctype(arg_t *arg, asn1p_expr_t *memb, char *buf, size_t size) {
+    asn1p_expr_t *t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, memb);
+    if(!t || t->expr_type != ASN_BASIC_REAL) return 0;
+    snprintf(buf, size, "%s", asn1c_type_name(arg, memb, TNF_CTYPE));
+    return 1;
+}
+
 static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target = arg->target->target;
     asn1p_expr_t *parent_expr = arg->expr;
     arg_t holder_arg;
     char sel_id[300];
+    char real_ctype[64];
 
     const asn1p_constraint_t *crc =
         asn1p_get_component_relation_constraint(expr->combined_constraints);
@@ -6947,6 +7020,14 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             break;
         }
     }
+    char sel_cmp_buf[300];
+    const char *sel_cmp = "constraining_cell->type_descriptor->op->compare_struct";
+    if(constraining_column >= 0) {
+        const char *fn = asn1c_ioc_strict_compare_fn(arg, opt_ioc->objset,
+            opt_ioc->ioct, (size_t)constraining_column, sel_cmp_buf,
+            sizeof(sel_cmp_buf));
+        if(fn) sel_cmp = fn;
+    }
     int ot_unknown = (arg->flags & A1C_OPEN_TYPE_UNKNOWN)
                      && opt_ioc->ioct->extensible;
     if(constraining_column < 0) {
@@ -7146,7 +7227,12 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 
       switch(asn1c_type_fits_long(arg, constraining_memb)) {
       case FL_NOTFIT:
-        OUT("const %s_t *constraining_value = (const %s_t *)", tname, tname);
+        if(member_real_ctype(arg, constraining_memb, real_ctype,
+                             sizeof(real_ctype)))
+            OUT("const %s *constraining_value = (const %s *)", real_ctype,
+                real_ctype);
+        else
+            OUT("const %s_t *constraining_value = (const %s_t *)", tname, tname);
         break;
       case FL_PRESUMED:
       case FL_FITS_SIGNED:
@@ -7192,7 +7278,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("        continue;\n");
       OUT("\n");
       OUT("    presence_index++;\n");
-      OUT("    if(constraining_cell->type_descriptor->op->compare_struct(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
+      OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
       OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
       OUT("        result.presence_index = indexToPresence[presence_index];\n");
       OUT("        break;\n");
@@ -7201,7 +7287,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
           open_type_alt_count(opt_ioc, (size_t)for_column),
-          opt_ioc->objset->Identifier);
+          opt_ioc->objset->Identifier, sel_cmp);
 
       OUT("\n");
       OUT("return result;\n");
@@ -7249,7 +7335,12 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 
       switch(asn1c_type_fits_long(arg, constraining_memb)) {
       case FL_NOTFIT:
-        OUT("const %s_t *constraining_value = (const %s_t *)", tname, tname);
+        if(member_real_ctype(arg, constraining_memb, real_ctype,
+                             sizeof(real_ctype)))
+            OUT("const %s *constraining_value = (const %s *)", real_ctype,
+                real_ctype);
+        else
+            OUT("const %s_t *constraining_value = (const %s_t *)", tname, tname);
         break;
       case FL_PRESUMED:
       case FL_FITS_SIGNED:
@@ -7275,7 +7366,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("        continue;\n");
       OUT("\n");
       OUT("    presence_index++;\n");
-      OUT("    if(constraining_cell->type_descriptor->op->compare_struct(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
+      OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
       OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
       OUT("        result.presence_index = presence_index;\n");
       if(expr->reference->components[1].lex_type == RLT_Amplowercase)
@@ -7286,7 +7377,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
           open_type_alt_count(opt_ioc, (size_t)for_column),
-          opt_ioc->objset->Identifier);
+          opt_ioc->objset->Identifier, sel_cmp);
 
 
       OUT("\n");
@@ -7448,7 +7539,13 @@ emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
 	OUT("        unknown_cell = 1;\n");
 	OUT("        continue;\n");
 	OUT("    }\n");
-	OUT("    if(cell->type_descriptor->op->compare_struct(cell->type_descriptor, sptr, cell->value_sptr) == 0)\n");
+	{
+		char cb[300];
+		const char *fn = asn1c_ioc_strict_compare_fn(arg, objset,
+			objset->ioc_table, (size_t)key_column, cb, sizeof(cb));
+		OUT("    if(%s(cell->type_descriptor, sptr, cell->value_sptr) == 0)\n",
+			fn ? fn : "cell->type_descriptor->op->compare_struct");
+	}
 	OUT("        return 0;\n");
 	OUT("}\n");
 	OUT("if(unknown_cell)\n");
@@ -7498,7 +7595,22 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	ssize_t key_column;
 	int mchain;
 	asn1c_ioc_table_and_objset_t own_tao;
-	asn1c_ioc_table_and_objset_t *key_ioc = opt_ioc;
+	asn1c_ioc_table_and_objset_t open_tao;
+	asn1c_ioc_table_and_objset_t *key_ioc;
+
+	/*
+	 * An open type is selected through the table of the set its own
+	 * constraint names (X.682 10.15: other open types of the holder may
+	 * use other sets).
+	 */
+	if(opt_ioc && is_open_type(arg, expr, opt_ioc)) {
+		arg_t oarg = *arg;
+		if(expr->_anonymous_type && arg->expr->parent_expr)
+			oarg.expr = arg->expr->parent_expr;
+		if(open_member_tao(&oarg, expr, opt_ioc, &open_tao, &opt_ioc))
+			return -1;
+	}
+	key_ioc = opt_ioc;
 
     if(WITH_MODULE_NAMESPACE(
            expr->module, expr_ns,

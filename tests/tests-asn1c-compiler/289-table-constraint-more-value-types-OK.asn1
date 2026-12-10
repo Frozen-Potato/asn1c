@@ -1,0 +1,105 @@
+-- OK: Everything is fine
+-- A value field whose type is NULL, REAL, UTCTime or GeneralizedTime is the
+-- id of an open type and takes a simple table constraint (CL.&id ({S}),
+-- X.682 10.3-10.6, 10.12) like an INTEGER field: any Type may be the type of
+-- a fixed-type value field and UNIQUE only makes its values unambiguous in a
+-- set (X.681 9.6, 9.7). The objects write the ids as NULL, REAL numbers
+-- (X.680 21.5) and quoted time strings (X.680 46, 47). Ids are equal when
+-- their abstract values are (X.682 10.6 b, 10.19 a): plus zero and minus
+-- zero are two values and so are the base 2 and the base 10 value of a
+-- number (X.680 21.3 NOTE; a realnumber is a base 10 value, 21.8; the C
+-- double cannot tell the base, REAL_t with -fwide-types does), and a time is
+-- a VisibleString value, so "2001010000Z" and "200101000000Z" are two ids
+-- (46.3, 47.3). The id is a component of a SEQUENCE (selecting the
+-- open type), an alternative of a CHOICE, the element of a SEQUENCE OF, or a
+-- type of its own. See
+-- check-289.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .289
+
+ModuleTableMoreValueTypes
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 289 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CLN ::= CLASS { &id NULL UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CLR ::= CLASS { &id REAL UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CLU ::= CLASS { &id UTCTime UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CLG ::= CLASS { &id GeneralizedTime UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+
+	-- NULL has one value: a set has at most one object with it (X.681 9.7)
+	SN CLN ::= { { ID NULL VALUE BOOLEAN } }
+	SNx CLN ::= { { ID NULL VALUE BOOLEAN }, ... }
+
+	SR CLR ::= {
+		{ ID 0 VALUE BOOLEAN } |
+		{ ID 1.5 VALUE INTEGER (0..9) } |
+		{ ID -2.25 VALUE UTF8String } |
+		{ ID 0.1 VALUE OCTET STRING (SIZE(1..4)) } }
+	SRx CLR ::= {
+		{ ID 0 VALUE BOOLEAN } |
+		{ ID 1.5 VALUE INTEGER (0..9) },
+		... }
+
+	-- the two zeros (X.680 21.3 NOTE; 21.8: minus zero is "-0.0" here)
+	SZ CLR ::= {
+		{ ID 0 VALUE BOOLEAN } |
+		{ ID -0.0 VALUE INTEGER (0..9) } }
+
+	SU CLU ::= {
+		{ ID "200101000000Z" VALUE BOOLEAN } |
+		{ ID "210101123000Z" VALUE INTEGER (0..9) } }
+	SUx CLU ::= {
+		{ ID "200101000000Z" VALUE BOOLEAN } |
+		{ ID "210101123000Z" VALUE INTEGER (0..9) },
+		... }
+
+	SG CLG ::= {
+		{ ID "20200101000000Z" VALUE BOOLEAN } |
+		{ ID "20210101120000.5Z" VALUE INTEGER (0..9) } }
+	SGx CLG ::= {
+		{ ID "20200101000000Z" VALUE BOOLEAN } |
+		{ ID "20210101120000.5Z" VALUE INTEGER (0..9) },
+		... }
+
+	SeqN ::= SEQUENCE { id CLN.&id ({SN}), v CLN.&Value ({SN}{@id}) }
+	SeqNx ::= SEQUENCE { id CLN.&id ({SNx}), v CLN.&Value ({SNx}{@id}) }
+	SeqR ::= SEQUENCE { id CLR.&id ({SR}), v CLR.&Value ({SR}{@id}) }
+	SeqRx ::= SEQUENCE { id CLR.&id ({SRx}), v CLR.&Value ({SRx}{@id}) }
+	SeqU ::= SEQUENCE { id CLU.&id ({SU}), v CLU.&Value ({SU}{@id}) }
+	SeqUx ::= SEQUENCE { id CLU.&id ({SUx}), v CLU.&Value ({SUx}{@id}) }
+	SeqG ::= SEQUENCE { id CLG.&id ({SG}), v CLG.&Value ({SG}{@id}) }
+	SeqGx ::= SEQUENCE { id CLG.&id ({SGx}), v CLG.&Value ({SGx}{@id}) }
+
+	SeqZ ::= SEQUENCE { id CLR.&id ({SZ}), v CLR.&Value ({SZ}{@id}) }
+
+	-- the id after its open type
+	SeqRev ::= SEQUENCE { v CLR.&Value ({SR}{@id}), id CLR.&id ({SR}) }
+
+	ChN ::= CHOICE { id CLN.&id ({SN}), n NULL }
+	ChR ::= CHOICE { id CLR.&id ({SR}), n NULL }
+	ChRx ::= CHOICE { id CLR.&id ({SRx}), n NULL }
+	ChU ::= CHOICE { id CLU.&id ({SU}), n NULL }
+	ChG ::= CHOICE { id CLG.&id ({SG}), n NULL }
+
+	SofR ::= SEQUENCE OF CLR.&id ({SR})
+	SofU ::= SEQUENCE OF CLU.&id ({SU})
+	SofG ::= SEQUENCE OF CLG.&id ({SG})
+
+	TopN ::= CLN.&id ({SN})
+	TopZ ::= CLR.&id ({SZ})
+	TopR ::= CLR.&id ({SR})
+	TopRx ::= CLR.&id ({SRx})
+	TopU ::= CLU.&id ({SU})
+	TopUx ::= CLU.&id ({SUx})
+	TopG ::= CLG.&id ({SG})
+	TopGx ::= CLG.&id ({SGx})
+
+END

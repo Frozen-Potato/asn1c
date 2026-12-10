@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: a SEQUENCE, SET or CHOICE with open types selected through
+      different object sets (v1 CL.&Value ({S1}{@c1}), v2 CL.&Value
+      ({S2}{@c2}), also of two classes) is generated: each open type has the
+      table of its own set (X.682 10.7, 10.12, 10.15), whatever the position
+      of the ids, OPTIONAL, [[ ]] groups, CHOICE alternatives and list
+      elements; the Go backend still refuses a second open type member. An
+      id value field of type NULL, REAL, UTCTime or GeneralizedTime takes a
+      table constraint and selects the open type (X.681 9.6, X.682 10.6 b),
+      ids being compared as abstract values (X.682 10.19 a): times as the
+      VisibleStrings they are (X.680 46.3, 47.3), plus and minus zero
+      distinct, and with -fwide-types a base 10 and a base 2 REAL distinct
+      (a C double cannot tell the base; XER and JER carry none); ANY is
+      refused (not an X.680 type); SEQUENCE, SET, CHOICE, SEQUENCE OF and
+      SET OF ids are allowed by the spec and not yet supported
+      (KNOWN-ISSUES rows 172, 188). Test: check-288, check-289.
     * Fixed: Go: an open type that is an alternative of a CHOICE, selected by
       a component outside the CHOICE (c CHOICE { v C.&Value ({S}{@id}), o
       BOOLEAN }, the id before or after it, {@id}, {@.id}, {@..id}, the CHOICE

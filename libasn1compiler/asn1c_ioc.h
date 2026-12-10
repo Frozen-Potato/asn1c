@@ -11,9 +11,15 @@ typedef struct asn1c_ioc_table_and_objset_s {
 } asn1c_ioc_table_and_objset_t;
 
 asn1c_ioc_table_and_objset_t asn1c_get_ioc_table(arg_t *arg);
+asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_c(arg_t *arg);
+asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_open(arg_t *arg,
+    asn1p_expr_t *memb);
 
 asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_for_member(arg_t *arg,
     asn1p_expr_t *memb);
+
+const char *asn1c_ioc_strict_compare_fn(arg_t *arg, asn1p_expr_t *objset,
+    const asn1p_ioc_table_t *ioct, size_t column, char *buf, size_t size);
 
 int emit_ioc_table(arg_t *arg, asn1p_expr_t *context,
                     asn1c_ioc_table_and_objset_t);
@@ -35,6 +41,11 @@ int default_named_bits(asn1p_expr_t *term, const asn1p_value_t *dv,
  * as the C structure holds them (asn1c_C.c): one byte per character, or UCS-2
  * (BMPString) / UCS-4 (UniversalString) big-endian.
  */
+/*
+ * The double of the value of a REAL (a decimal number, PLUS-INFINITY, ...):
+ * returns 1 and stores it in *out, or 0 with *why set (asn1c_C.c).
+ */
+int default_real_value(const asn1p_value_t *dv, double *out, const char **why);
 int default_string_width(asn1p_expr_type_e etype);
 uint8_t *default_ucs_convert(asn1p_expr_type_e etype, const asn1p_value_t *v,
                              size_t *outlen, const char **why);
