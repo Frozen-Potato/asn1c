@@ -36,14 +36,6 @@ is_xer(enum asn_transfer_syntax s) {
 	return s == ATS_BASIC_XER || s == ATS_CANONICAL_XER;
 }
 
-/*
- * A member of an extension group that is absent from the document stays
- * absent in the structure, so a value that gives its default compares unequal
- * to one that leaves it out, for the inline type as well; the bytes are
- * still compared (canonical XER and OER write the default of such a member).
- */
-static int compare_structs = 1;
-
 /* -fno-constraints leaves no function to check the constraints */
 static int
 check(const asn_TYPE_descriptor_t *td, const void *st) {
@@ -140,7 +132,7 @@ one(const asn_TYPE_descriptor_t *tcl, const asn_TYPE_descriptor_t *tpl,
 				(int)syns[i]);
 			abort();
 		}
-		if(compare_structs && tcl->op->compare_struct(tcl, a, back) != 0) {
+		if(tcl->op->compare_struct(tcl, a, back) != 0) {
 			fprintf(stderr, "%s: syntax %d: decoded value differs\n",
 				what, (int)syns[i]);
 			abort();
@@ -169,21 +161,19 @@ absent_equals_default(const asn_TYPE_descriptor_t *tcl, const char *xer_absent,
 	void *a = from_xer(tcl, xer_absent);
 	void *d = from_xer(tcl, xer_dflt);
 
-	assert(!compare_structs || tcl->op->compare_struct(tcl, a, d) == 0);
+	assert(tcl->op->compare_struct(tcl, a, d) == 0);
 	for(i = 0; i < NSYN; i++) {
 		blob_t ba = enc(syns[i], tcl, a);
 		blob_t bd = enc(syns[i], tcl, d);
 		void *back = 0;
 		asn_dec_rval_t rv;
-		if(syns[i] == ATS_DER
-		   || (compare_structs && (syns[i] == ATS_CANONICAL_XER
-					   || syns[i] == ATS_CANONICAL_OER))) {
+		if(syns[i] == ATS_DER || syns[i] == ATS_CANONICAL_XER
+		   || syns[i] == ATS_CANONICAL_OER) {
 			same_bytes(syns[i], what, ba, bd);
 		}
 		rv = asn_decode(0, syns[i], tcl, &back, bd.buf, bd.len);
 		assert(rv.code == RC_OK);
-		assert(!compare_structs
-		       || tcl->op->compare_struct(tcl, a, back) == 0);
+		assert(tcl->op->compare_struct(tcl, a, back) == 0);
 		ASN_STRUCT_FREE(*tcl, back);
 		free(ba.buf);
 		free(bd.buf);
@@ -249,7 +239,6 @@ main(void) {
 	one(&asn_DEF_Ss, &asn_DEF_Sp, DFLT, "Ss default");
 	one(&asn_DEF_Ss, &asn_DEF_Sp, SOMEC, "Ss some");
 	absent_equals_default(&asn_DEF_Ss, ABSENT, DFLT, "Ss");
-	compare_structs = 0;
 	one(&asn_DEF_Gs, &asn_DEF_Gp, ABSENT, "Gs absent");
 	one(&asn_DEF_Gs, &asn_DEF_Gp, GNONDFL, "Gs present");
 	one(&asn_DEF_Gs, &asn_DEF_Gp, GDFLT, "Gs default");

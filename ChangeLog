@@ -1,4 +1,20 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): C: an extension addition group ([[ ]]) whose
+      components are all OPTIONAL or DEFAULT and are all absent or equal to
+      their defaults ([[ i INTEGER DEFAULT 7, b BOOLEAN DEFAULT TRUE ]],
+      i 7, b TRUE) is the same value as an absent group (X.680 25.12, 25.13)
+      but was encoded as a present group with an empty body by OER and PER
+      (COER 8001050207800100, UPER 808280808000, APER 800105010100 for a 5):
+      it is encoded as absent (000105, 008280, 000105; X.696 16.5.3, 31.9,
+      X.691 19.5, 19.9), as is a SET's; a group with a mandatory component
+      is unchanged. Canonical XER writes the defaults of an absent such group
+      (X.693 9.5, 9.6.3), and SEQUENCE and SET compare treat an absent group
+      and a group of defaults as equal (a SET's DEFAULT member also equals an
+      absent one). DER, BER, JER and the decoders are unchanged. The random
+      fill of a SEQUENCE or SET with an open type member called a missing
+      function: it fills the member with the type its id selects (the id is
+      drawn again when it selects no row) or leaves an OPTIONAL one absent
+      (KNOWN-ISSUES rows 192, 194). Test: check-292.
     * Fixed: C: an information object set defined by set arithmetic is
       computed: S CL ::= { S0 ^ S1 }, { S0 EXCEPT S1 }, nested
       parentheses, a union with a named object, an inline object or a set

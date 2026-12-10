@@ -1,0 +1,60 @@
+-- OK: Everything is fine
+-- An extension addition group whose components are all OPTIONAL or DEFAULT
+-- and all absent or equal to their defaults is the same value as an absent
+-- group (X.680 25.12, 25.13): it is encoded as absent by OER and PER
+-- (X.696 16.5.3, 31.9, X.691 19.5, 19.9), written with the defaults by
+-- canonical XER (X.693 9.5, 9.6.3) and compares equal to the absent one.
+-- Also the random fill of a SEQUENCE or SET with an open type member (a row
+-- of the object set is chosen, or an OPTIONAL member is left absent).
+-- See check-292.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .292
+
+ModuleExtGroupAllDefault
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 292 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	S ::= SEQUENCE { a INTEGER, ...,
+		[[ i INTEGER DEFAULT 7, b BOOLEAN DEFAULT TRUE ]] }
+	-- a mandatory component: the group is never absent
+	Sm ::= SEQUENCE { a INTEGER, ...,
+		[[ i INTEGER DEFAULT 7, b BOOLEAN ]] }
+	-- OPTIONAL and DEFAULT components
+	So ::= SEQUENCE { a INTEGER, ...,
+		[[ i INTEGER OPTIONAL, b BOOLEAN DEFAULT TRUE ]] }
+	-- a root DEFAULT before and a group, and a second group
+	Sg ::= SEQUENCE { a INTEGER, c INTEGER DEFAULT 3, ...,
+		[[ i INTEGER DEFAULT 7 ]], [[ b BOOLEAN DEFAULT TRUE, d INTEGER OPTIONAL ]] }
+	T ::= SET { a INTEGER, ...,
+		[[ i INTEGER DEFAULT 7, b BOOLEAN DEFAULT TRUE ]] }
+	Tm ::= SET { a INTEGER, ...,
+		[[ i INTEGER DEFAULT 7, b BOOLEAN ]] }
+
+	CL ::= CLASS { &id INTEGER (1..3) UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..99) } |
+		{ ID 3 TYPE OCTET STRING (SIZE(1..4)) }
+	}
+	CLX ::= CLASS { &id INTEGER (1..1000) UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+	SetX CLX ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..99) }
+	}
+
+	Ot ::= SEQUENCE { id CL.&id({Set}), val CL.&Type({Set}{@id}) }
+	Oo ::= SEQUENCE { id CL.&id({Set}), val CL.&Type({Set}{@id}) OPTIONAL }
+	Os ::= SET { id CL.&id({Set}), val CL.&Type({Set}{@id}) }
+	Ox ::= SEQUENCE { id CLX.&id({SetX}), val CLX.&Type({SetX}{@id}) }
+	-- the open type before its id, and in an extension group
+	Ob ::= SEQUENCE { val CL.&Type({Set}{@id}), id CL.&id({Set}) }
+	Og ::= SEQUENCE { id CL.&id({Set}), ...,
+		[[ val CL.&Type({Set}{@id}) OPTIONAL, n INTEGER OPTIONAL ]] }
+
+END

@@ -12,6 +12,8 @@ package e2e
 
 import (
 	"bytes"
+	"fmt"
+	"reflect"
 	"testing"
 
 	eg "asn1cgo.test/go/extgroup"
@@ -99,9 +101,27 @@ func egCases() []siCase {
 		add(siMk(name, "GrpDef", el("GrpDef", parts...), v, eg.DecodeGrpDef))
 	}
 	df("def-absent", &eg.GrpDef{A: 3}, el("a", "3"))
-	// the C XER writer spells out a DEFAULT member
-	df("def-at-default", &eg.GrpDef{A: 3, Ext1: &eg.GrpDefExt1{C: eg.GrpDefExt1CDefault, D: eg.GrpDefExt1DDefault}},
-		el("a", "3"), grp(el("c", "4"), el("d", bl(true))))
+	// A group whose components are all OPTIONAL/DEFAULT and all at their
+	// defaults is encoded as an ABSENT group (X.696 16.5.3 + 31.9, X.691 19.5 +
+	// 19.9): the APER is 60 (extension bit 0, a=3), where it used to be
+	// e0 20 01 00 (group present, its three preamble bits 000). The decoder
+	// therefore returns Ext1 nil, which X.680 25.12 makes equal to the group
+	// of defaults. The converter writes BASIC-XER, where an absent group has
+	// no elements (only CXER, X.693 9.5, writes the DEFAULT components), so
+	// the XER is that of def-absent, not <c>4</c><d><true/></d>.
+	dd := siMk("def-at-default", "GrpDef", el("GrpDef", el("a", "3")),
+		&eg.GrpDef{A: 3, Ext1: &eg.GrpDefExt1{C: eg.GrpDefExt1CDefault, D: eg.GrpDefExt1DDefault}}, eg.DecodeGrpDef)
+	dd.dec = func(b []byte) error {
+		got, err := eg.DecodeGrpDef(b)
+		if err != nil {
+			return err
+		}
+		if want := (&eg.GrpDef{A: 3}); !reflect.DeepEqual(got, want) {
+			return fmt.Errorf("decoded %+v, want %+v", got, want)
+		}
+		return nil
+	}
+	add(dd)
 	df("def-away", &eg.GrpDef{A: 3, Ext1: &eg.GrpDefExt1{B: bp(true), C: 9, D: false}},
 		el("a", "3"), grp(el("b", bl(true)), el("c", "9"), el("d", bl(false))))
 	df("def-c-away", &eg.GrpDef{A: 0, Ext1: &eg.GrpDefExt1{C: 0, D: true}},

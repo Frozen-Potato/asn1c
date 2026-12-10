@@ -203,6 +203,17 @@ int SEQUENCE_group_needs_outer(const asn_TYPE_member_t *group);
 /* After decoding: whether every group of td present in st has all its
  * mandatory components (the decoders record each one they decode). */
 int SEQUENCE_groups_complete(const asn_TYPE_descriptor_t *td, const void *st);
+/* Whether the member elm of a SEQUENCE or SET, whose value is memb_ptr (not
+ * NULL), is equal to its DEFAULT, or is a [[ ]] group all of whose components
+ * are OPTIONAL or DEFAULT and absent or equal to their DEFAULT: such a value
+ * is encoded as an absent one (X.696 16.5.3, 31.9, X.691 19.5, 19.9). */
+int SEQUENCE_member_is_default(const asn_TYPE_member_t *elm,
+                               const void *memb_ptr);
+/* The random fill of the members of a SEQUENCE or SET structure; an open
+ * type member is filled with the type its id component selects, or left
+ * absent when it is OPTIONAL. */
+asn_random_fill_result_t SEQUENCE_random_fill_members(
+    const asn_TYPE_descriptor_t *td, void *st, size_t max_length);
 /* Record that component i of the group's structure gptr was decoded. */
 void SEQUENCE_group_component_done(const asn_TYPE_member_t *group,
                                    void *gptr, size_t i);

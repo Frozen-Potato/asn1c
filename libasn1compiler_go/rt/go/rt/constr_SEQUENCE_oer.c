@@ -1,3 +1,5 @@
+//go:build asn1cgo_oer
+
 /*
  * Copyright (c) 2017 Lev Walkin <vlm@lionet.info>.
  * All rights reserved.
@@ -739,8 +741,7 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
                 asn_TYPE_member_t *elm = &td->elements[edx];
                 const void *memb_ptr = element_ptr(sptr, elm);
                 if(memb_ptr) {
-                    if(elm->default_value_cmp
-                       && elm->default_value_cmp(memb_ptr) == 0) {
+                    if(SEQUENCE_member_is_default(elm, memb_ptr)) {
                         /* Do not encode default values in extensions */
                     } else {
                         has_extensions = 1;
@@ -850,8 +851,7 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
         for(edx = specs->first_extension; edx < td->elements_count; edx++) {
             asn_TYPE_member_t *elm = &td->elements[edx];
             const void *memb_ptr = element_ptr(sptr, elm);
-            if(memb_ptr && elm->default_value_cmp
-               && elm->default_value_cmp(memb_ptr) == 0) {
+            if(memb_ptr && SEQUENCE_member_is_default(elm, memb_ptr)) {
                 memb_ptr = 0;   /* Do not encode default value. */
             }
             ret |= asn_put_few_bits(&extadds, memb_ptr ? 1 : 0, 1);
@@ -867,8 +867,7 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
             const void *memb_ptr = element_ptr(sptr, elm);
 
             if(memb_ptr) {
-                if(elm->default_value_cmp
-                   && elm->default_value_cmp(memb_ptr) == 0) {
+                if(SEQUENCE_member_is_default(elm, memb_ptr)) {
                     /* Do not encode default value. */
                 } else {
                     ssize_t wrote = oer_open_type_put(

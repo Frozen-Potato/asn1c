@@ -248,6 +248,35 @@ SEQUENCE_groups_complete(const asn_TYPE_descriptor_t *td, const void *st) {
 	return 1;
 }
 
+/*
+ * A [[ ]] group whose components are all OPTIONAL or DEFAULT is the same
+ * abstract value when absent and when each component is absent or equal to
+ * its DEFAULT (X.680 25.12, 25.13).
+ */
+int
+SEQUENCE_member_is_default(const asn_TYPE_member_t *elm,
+						   const void *memb_ptr) {
+	size_t i;
+	if(!memb_ptr) return 0;
+	if(!IS_GROUP(elm))
+		return elm->default_value_cmp && elm->default_value_cmp(memb_ptr) == 0;
+	for(i = 0; i < elm->type->elements_count; i++) {
+		const asn_TYPE_member_t *gel = &elm->type->elements[i];
+		const void *p;
+		if(!gel->optional && !gel->default_value_set) return 0;
+		if(gel->flags & ATF_POINTER) {
+			p = *(const void *const *)((const char *)memb_ptr
+									   + gel->memb_offset);
+			if(!p) continue;
+		} else {
+			p = (const char *)memb_ptr + gel->memb_offset;
+		}
+		if(!gel->default_value_cmp || gel->default_value_cmp(p) != 0)
+			return 0;
+	}
+	return 1;
+}
+
 void
 SEQUENCE_group_set_outer(const asn_TYPE_member_t *group, void *gptr,
 						 const void *st) {
@@ -1806,8 +1835,42 @@ asn_enc_rval_t
 SEQUENCE_group_encode_xer(const asn_TYPE_member_t *group, const void *gptr,
 						  int ilevel, enum xer_encoder_flags_e flags,
 						  asn_app_consume_bytes_f *cb, void *app_key) {
-	return SEQUENCE__encode_xer_members(group->type, gptr, ilevel, flags, cb,
-										app_key);
+	asn_enc_rval_t er;
+	void *dflt;
+	size_t i;
+
+	if(gptr)
+		return SEQUENCE__encode_xer_members(group->type, gptr, ilevel, flags,
+											cb, app_key);
+
+	/*
+	 * An absent group whose components are all OPTIONAL or DEFAULT is the
+	 * group of their defaults (X.680 25.12, 25.13; X.696 16.5.3), and the
+	 * canonical encoding has a DEFAULT component's default present
+	 * (X.693 9.5, 9.6.3). Nothing is written otherwise.
+	 */
+	er.encoded = 0;
+	er.failed_type = 0;
+	er.structure_ptr = 0;
+	if(!(flags & XER_F_CANONICAL)) return er;
+	for(i = 0; i < group->type->elements_count; i++) {
+		const asn_TYPE_member_t *gel = &group->type->elements[i];
+		if((!gel->optional && !gel->default_value_set)
+		   || !(gel->flags & ATF_POINTER))
+			return er;
+	}
+	dflt = CALLOC(1, ((const asn_SEQUENCE_specifics_t *)group->type->specifics)
+						 ->struct_size);
+	if(!dflt) {
+		er.encoded = -1;
+		er.failed_type = group->type;
+		er.structure_ptr = gptr;
+		return er;
+	}
+	er = SEQUENCE__encode_xer_members(group->type, dflt, ilevel, flags, cb,
+									  app_key);
+	FREEMEM(dflt);
+	return er;
 }
 
 asn_enc_rval_t
@@ -1861,6 +1924,8 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
                         memb_ptr = tmp_def_val;
                         tmp_def_val_td = elm->type;
                     }
+                } else if(IS_GROUP(elm) && xcan) {
+                    /* Absent group: the defaults of its components */
                 } else if(elm->optional) {
                     continue;
                 } else {
@@ -2710,8 +2775,7 @@ SEQUENCE__handle_extensions(const asn_TYPE_descriptor_t *td, const void *sptr,
 		}
 
         /* A member equal to its DEFAULT is omitted, as in the root. */
-        if(present && elm->default_value_cmp
-           && elm->default_value_cmp(*memb_ptr2) == 0)
+        if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
             present = 0;
 
         ASN_DEBUG("checking %s:%s (@%" ASN_PRI_SIZE ") present => %d", elm->name,
@@ -2790,8 +2854,7 @@ SEQUENCE_encode_uper(const asn_TYPE_descriptor_t *td,
 		}
 
 		/* Eliminate default values */
-        if(present && elm->default_value_cmp
-           && elm->default_value_cmp(*memb_ptr2) == 0)
+        if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
             present = 0;
 
 		ASN_DEBUG("Element %s %s %s->%s is %s",
@@ -3313,8 +3376,7 @@ SEQUENCE_handle_extensions_aper(const asn_TYPE_descriptor_t *td,
 		}
 
 		/* A member equal to its DEFAULT is omitted, as in the root. */
-		if(present && elm->default_value_cmp
-		        && elm->default_value_cmp(*memb_ptr2) == 0)
+		if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
 			present = 0;
 
 		ASN_DEBUG("checking %s (@%ld) present => %d",
@@ -3392,8 +3454,7 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
 		/* Eliminate default values */
 		/* Eliminate default values (cmp returns 0 when equal to DEFAULT;
 		 * the callback takes the member itself, not its slot) */
-		if(present && elm->default_value_cmp
-		        && elm->default_value_cmp(*memb_ptr2) == 0)
+		if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
 			present = 0;
 
 		ASN_DEBUG("Element %s %s %s->%s is %s",
@@ -3491,16 +3552,16 @@ SEQUENCE_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                 *(const void *const *)((const char *)bptr + elm->memb_offset);
             if(!amemb) {
                 if(!bmemb) continue;
-                if(elm->default_value_cmp
-                   && elm->default_value_cmp(bmemb) == 0) {
-                    /* A is absent, but B is present and equal to DEFAULT */
+                if(SEQUENCE_member_is_default(elm, bmemb)) {
+                    /* A is absent, but B is present and equal to DEFAULT
+                     * (or a [[ ]] group of components all such) */
                     continue;
                 }
                 return -1;
             } else if(!bmemb) {
-                if(elm->default_value_cmp
-                   && elm->default_value_cmp(amemb) == 0) {
-                    /* B is absent, but A is present and equal to DEFAULT */
+                if(SEQUENCE_member_is_default(elm, amemb)) {
+                    /* B is absent, but A is present and equal to DEFAULT
+                     * (or a [[ ]] group of components all such) */
                     continue;
                 }
                 return 1;
@@ -3637,17 +3698,149 @@ asn_TYPE_operation_t asn_OP_SEQUENCE_TAIL = {
 };
 
 
+/*
+ * An open type member has no random_fill of its own (its type is selected by
+ * the id component it refers to). It is filled after the other members:
+ * the selector reads the id they got, and the alternative of the row it
+ * selects is filled and made present. Left absent when no row is selected
+ * (X.682 9.6, 10.12, 10.18: the value must be of the type the id selects).
+ * Returns 1 when filled, 0 when left absent, -1 on failure.
+ */
+static void
+SEQUENCE__open_clear(const asn_TYPE_member_t *elm, void *st) {
+    void *base = (char *)st + elm->memb_offset;
+    if(elm->flags & ATF_POINTER) {
+        void **slot = (void **)base;
+        if(*slot) ASN_STRUCT_FREE(*elm->type, *slot);
+        *slot = NULL;
+    } else {
+        ASN_STRUCT_RESET(*elm->type, base);
+    }
+}
+
+static int
+SEQUENCE__open_fill(const asn_TYPE_descriptor_t *td, void *st,
+                    const asn_TYPE_member_t *elm, size_t max_length) {
+    asn_type_selector_result_t sel;
+    const asn_TYPE_member_t *alt;
+    asn_random_fill_result_t res;
+    void *base;
+    void *inner;
+
+    if(!elm->type_selector) return 0;
+    sel = elm->type_selector(td, st);
+    if(!sel.presence_index || sel.presence_index > elm->type->elements_count
+       || sel.id_absent || sel.late)
+        return 0;
+    alt = &elm->type->elements[sel.presence_index - 1];
+    if(!alt->type->op->random_fill) return 0;
+
+    if(elm->flags & ATF_POINTER) {
+        const asn_CHOICE_specifics_t *cspecs =
+            (const asn_CHOICE_specifics_t *)elm->type->specifics;
+        void **slot = (void **)((char *)st + elm->memb_offset);
+        *slot = CALLOC(1, cspecs->struct_size);
+        if(!*slot) return -1;
+        base = *slot;
+    } else {
+        base = (char *)st + elm->memb_offset;
+    }
+    inner = (char *)base + alt->memb_offset;
+    res = alt->type->op->random_fill(alt->type, &inner,
+                                     &alt->encoding_constraints, max_length);
+    if(res.code == ARFILL_OK
+       && CHOICE_variant_set_presence(elm->type, base, sel.presence_index)
+              == 0)
+        return 1;
+    SEQUENCE__open_clear(elm, st);
+    return res.code == ARFILL_FAILED ? -1 : 0;
+}
+
+/* Fill the members of the structure st of td (SEQUENCE or SET). */
+asn_random_fill_result_t
+SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
+                             size_t max_length) {
+    asn_random_fill_result_t result_ok = {ARFILL_OK, 0};
+    asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
+    size_t edx;
+    int has_open = 0;
+    int attempt;
+
+    for(edx = 0; edx < td->elements_count; edx++)
+        if(td->elements[edx].flags & ATF_OPEN_TYPE) has_open = 1;
+
+    /* With open types, the id is drawn again when it selects no row */
+    for(attempt = 0; attempt < (has_open ? 16 : 1); attempt++) {
+        int complete = 1;
+
+        result_ok.length = 0;
+        for(edx = 0; edx < td->elements_count; edx++) {
+            const asn_TYPE_member_t *elm = &td->elements[edx];
+            void *memb_ptr;   /* Pointer to the member */
+            void **memb_ptr2; /* Pointer to that pointer */
+            asn_random_fill_result_t tmpres;
+
+            if(elm->flags & ATF_OPEN_TYPE) continue;    /* After the ids */
+
+            if(elm->optional && asn_random_between(0, 4) == 2) {
+                /* Sometimes decide not to fill the optional value */
+                continue;
+            }
+
+            if(elm->flags & ATF_POINTER) {
+                /* Member is a pointer to another structure */
+                memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+            } else {
+                memb_ptr = (char *)st + elm->memb_offset;
+                memb_ptr2 = &memb_ptr;
+            }
+
+            tmpres = elm->type->op->random_fill(
+                elm->type, memb_ptr2, &elm->encoding_constraints,
+                max_length > result_ok.length ? max_length - result_ok.length
+                                              : 0);
+            switch(tmpres.code) {
+            case ARFILL_OK:
+                result_ok.length += tmpres.length;
+                continue;
+            case ARFILL_SKIPPED:
+                assert(!(elm->flags & ATF_POINTER) || *memb_ptr2 == NULL);
+                continue;
+            case ARFILL_FAILED:
+                return tmpres;
+            }
+        }
+        if(!has_open) return result_ok;
+
+        for(edx = 0; edx < td->elements_count && complete; edx++) {
+            const asn_TYPE_member_t *elm = &td->elements[edx];
+            int r;
+
+            if(!(elm->flags & ATF_OPEN_TYPE)) continue;
+            SEQUENCE__open_clear(elm, st);    /* From an earlier attempt */
+            if(elm->optional && asn_random_between(0, 4) == 2) continue;
+            r = SEQUENCE__open_fill(td, st, elm,
+                max_length > result_ok.length ? max_length - result_ok.length
+                                              : 0);
+            if(r < 0) return result_failed;
+            /* Not selected: absent if OPTIONAL, else draw the ids again */
+            if(r == 0 && !elm->optional) complete = 0;
+        }
+        if(complete) return result_ok;
+    }
+    return result_failed;
+}
+
 asn_random_fill_result_t
 SEQUENCE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                    const asn_encoding_constraints_t *constr,
                    size_t max_length) {
     const asn_SEQUENCE_specifics_t *specs =
         (const asn_SEQUENCE_specifics_t *)td->specifics;
-    asn_random_fill_result_t result_ok = {ARFILL_OK, 0};
+    asn_random_fill_result_t result_ok;
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     asn_random_fill_result_t result_skipped = {ARFILL_SKIPPED, 0};
     void *st = *sptr;
-    size_t edx;
 
     if(max_length == 0) return result_skipped;
 
@@ -3660,43 +3853,14 @@ SEQUENCE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         }
     }
 
-    for(edx = 0; edx < td->elements_count; edx++) {
-        const asn_TYPE_member_t *elm = &td->elements[edx];
-        void *memb_ptr;   /* Pointer to the member */
-        void **memb_ptr2; /* Pointer to that pointer */
-        asn_random_fill_result_t tmpres;
-
-        if(elm->optional && asn_random_between(0, 4) == 2) {
-            /* Sometimes decide not to fill the optional value */
-            continue;
-        }
-
-        if(elm->flags & ATF_POINTER) {
-            /* Member is a pointer to another structure */
-            memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+    result_ok = SEQUENCE_random_fill_members(td, st, max_length);
+    if(result_ok.code != ARFILL_OK) {
+        if(st == *sptr) {
+            ASN_STRUCT_RESET(*td, st);
         } else {
-            memb_ptr = (char *)st + elm->memb_offset;
-            memb_ptr2 = &memb_ptr;
+            ASN_STRUCT_FREE(*td, st);
         }
-
-        tmpres = elm->type->op->random_fill(
-            elm->type, memb_ptr2, &elm->encoding_constraints,
-            max_length > result_ok.length ? max_length - result_ok.length : 0);
-        switch(tmpres.code) {
-        case ARFILL_OK:
-            result_ok.length += tmpres.length;
-            continue;
-        case ARFILL_SKIPPED:
-            assert(!(elm->flags & ATF_POINTER) || *memb_ptr2 == NULL);
-            continue;
-        case ARFILL_FAILED:
-            if(st == *sptr) {
-                ASN_STRUCT_RESET(*td, st);
-            } else {
-                ASN_STRUCT_FREE(*td, st);
-            }
-            return tmpres;
-        }
+        return result_ok;
     }
 
     *sptr = st;
