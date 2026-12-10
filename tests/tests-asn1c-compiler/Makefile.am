@@ -22,3 +22,4 @@ dist_check_SCRIPTS += check-setof-open.sh
 dist_check_SCRIPTS += check-at-late.sh
 dist_check_SCRIPTS += check-at-choice.sh
 dist_check_SCRIPTS += check-object-set-arithmetic.sh
+dist_check_SCRIPTS += check-cast-qual.sh

@@ -2410,7 +2410,7 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		 */
 		table_check_expr = NULL;
 		table_draw_expr = NULL;
-		if(!arg->embed && !(arg->flags & A1C_NO_CONSTRAINTS)) {
+		if(!arg->embed) {
 			asn1c_ioc_table_and_objset_t ttao =
 				member_own_table(arg, arg->expr);
 			ssize_t col = ttao.ioct
@@ -2572,7 +2572,12 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		 * table too: after its own constraints it calls its parent's */
 		int tchain = !tcheck && !arg->embed
 			&& table_check_holder(arg, expr) != NULL;
-		p = MKID(expr);
+		char pname[300];
+		/* MKID() returns the same buffer each time and the constraint
+		 * code (a string type's character check) reuses it: keep the
+		 * name for the functions that follow */
+		snprintf(pname, sizeof(pname), "%s", MKID(expr));
+		p = pname;
 		if(HIDE_INNER_DEFS || tcheck || tchain) OUT("static ");
 		OUT("int\n");
 		OUT("%s", p);
@@ -2593,7 +2598,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		OUT("}\n");
 		OUT("\n");
 		if(tcheck) {
-			char vname[300];
+			char vname[340];
 			snprintf(vname, sizeof(vname), "%s_value_constraint", p);
 			emit_table_key_function(arg, p, "_constraint", 0, vname,
 				table_check_tao.objset, table_check_column);
@@ -7395,7 +7400,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(!sel_base) return -1;
       const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
       if(constraining_memb->marker.flags & EM_INDIRECT) {
-        OUT("const void *memb_ptr = *(const void **)");
+        OUT("const void *memb_ptr = *(const void *const *)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s%s));", sel_pre, MKID_safe(constraining_memb));
         OUT("if(!memb_ptr) { result.id_absent = 1; return result; }\n");
@@ -7503,7 +7508,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(!sel_base) return -1;
       const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
       if(constraining_memb->marker.flags & EM_INDIRECT) {
-        OUT("const void *memb_ptr = *(const void **)");
+        OUT("const void *memb_ptr = *(const void *const *)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s%s));", sel_pre, MKID_safe(constraining_memb));
         OUT("if(!memb_ptr) { result.id_absent = 1; return result; }\n");
@@ -7684,6 +7689,48 @@ table_check_holder(arg_t *arg, asn1p_expr_t *expr) {
 			if(ttao.ioct && member_key_column(&parg, parent, &ttao) >= 0)
 				return parent;
 			return NULL;
+		}
+		expr = parent;
+	}
+	return NULL;
+}
+
+/*
+ * The defined type that is `expr` (Alias ::= Top, through other defined types)
+ * whose descriptor tells random filling the column of an object set to draw
+ * from (Top ::= CL.&id ({S}), see table_draw_expr), with its table and column.
+ * The check of the table is no matter here: an extensible set and
+ * -fno-constraints draw from the set too.
+ */
+static asn1p_expr_t *
+table_draw_holder(arg_t *arg, asn1p_expr_t *expr,
+                  asn1c_ioc_table_and_objset_t *tao, ssize_t *column) {
+	int depth;
+	for(depth = 0; depth < 32; depth++) {
+		asn1p_expr_t *parent;
+		arg_t parg = *arg;
+		asn1c_ioc_table_and_objset_t ttao;
+		const asn1p_ref_t *ref = expr->reference;
+		if(expr->expr_type != A1TC_REFERENCE || expr->meta_type != AMT_TYPEREF
+		   || !ref || ref->comp_count < 1
+		   || ref->components[ref->comp_count - 1].name[0] == '&')
+			return NULL;
+		parent = WITH_MODULE_NAMESPACE(
+			expr->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr, ref));
+		if(!parent || parent->meta_type != AMT_TYPEREF
+		   || parent->expr_type != A1TC_REFERENCE || !parent->reference)
+			return NULL;
+		parg.expr = parent;
+		ref = parent->reference;
+		if(ref->components[ref->comp_count - 1].name[0] == '&') {
+			ssize_t col;
+			ttao = member_own_table(&parg, parent);
+			col = ttao.ioct ? member_draw_column(&parg, parent, &ttao) : -1;
+			if(col < 0) return NULL;
+			*tao = ttao;
+			*column = col;
+			return parent;
 		}
 		expr = parent;
 	}
@@ -8167,6 +8214,9 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	char *expr_id = strdup(MKID(expr));
 	char *p = expr_id;
 	char *p2 = (char *)0;
+	asn1c_ioc_table_and_objset_t draw_tao = { 0, 0, 0 };
+	ssize_t draw_column = -1;
+	int draw_key = 0;
 
 	terminal = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
 
@@ -8179,15 +8229,31 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	if(emit_member_JER_constraints(arg, expr, "type"))
 		return -1;
 
-	if(expr == table_draw_expr && !arg->embed) {
+	if(!arg->embed && expr == table_draw_expr) {
+		draw_tao = table_draw_tao;
+		draw_column = table_draw_column;
+		draw_key = 1;
+	} else if(!arg->embed
+		  && table_draw_holder(arg, expr, &draw_tao, &draw_column)) {
+		/* an alias of such a type (Alias ::= Top) draws from the same
+		 * column of the same set; its file has the table too */
+		int saved_target = arg->target->target;
+		if(emit_ioc_table(arg, expr, draw_tao)) {
+			free(expr_id);
+			return -1;
+		}
+		REDIR(saved_target);
+		draw_key = 1;
+	}
+	if(draw_key) {
 		char tname[300], sname[300];
 		/* MKID() returns the same buffer each time */
 		snprintf(tname, sizeof(tname), "%s", MKID(expr));
-		snprintf(sname, sizeof(sname), "%s", MKID(table_draw_tao.objset));
+		snprintf(sname, sizeof(sname), "%s", MKID(draw_tao.objset));
 		OUT("static const asn_ioc_key_t asn_IOK_type_%s_%d = { asn_IOS_%s_%d, %zd };\n",
 			tname, expr->_type_unique_index, sname,
-			table_draw_tao.objset->_type_unique_index,
-			table_draw_column);
+			draw_tao.objset->_type_unique_index,
+			draw_column);
 		OUT("\n");
 	}
 
@@ -8331,7 +8397,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
         } else {
             OUT("0");
         }
-        if(expr == table_draw_expr && !arg->embed) {
+        if(draw_key) {
             OUT(", ");
             if(C99_MODE) OUT(".ioc_key = ");
             OUT("&asn_IOK_type_%s_%d", expr_id, expr->_type_unique_index);

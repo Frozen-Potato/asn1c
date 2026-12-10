@@ -1,0 +1,47 @@
+-- OK: Everything is fine
+-- Two tables of one type that have an object in common (X.681 12.1, X.682
+-- 10.6, 10.7) hold its value once in the generated C. A defined type that is
+-- a class field of a string type with a simple table constraint (X.682 10.6
+-- b) is checked against the size of the field and against the table. The
+-- random fill of an alias of a defined type with a table constraint draws
+-- from the table as the defined type does. See
+-- check-306.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .306
+
+ModuleTableCommonObjectAlias
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 306 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- row 210: the objects o1 and o3 are in both sets
+	CL ::= CLASS { &id INTEGER (0..2000000000) UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	o1 CL ::= { ID 7 TYPE BOOLEAN }
+	o2 CL ::= { ID 1500000000 TYPE INTEGER (0..9) }
+	o3 CL ::= { ID 9 TYPE IA5String (SIZE(1..3)) }
+	SA CL ::= { o1 | o3 }
+	SB CL ::= { o1 | o3 | o2 }
+	Two ::= SEQUENCE { id CL.&id({SA}), v CL.&Value({SB}{@id}) }
+
+	-- row 219: a string identifier
+	CS ::= CLASS { &id IA5String (SIZE(1..16)) UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	os1 CS ::= { ID "abc" TYPE BOOLEAN }
+	os2 CS ::= { ID "hello" TYPE NULL }
+	SS CS ::= { os1 | os2 }
+	TopS ::= CS.&id({SS})
+	MemS ::= SEQUENCE { id CS.&id({SS}) }
+	DefS ::= SEQUENCE { t TopS }
+
+	-- row 220: aliases of a defined type with a table constraint
+	SW CL ::= { o1 | o2 }
+	Top ::= CL.&id({SW})
+	Alias ::= Top
+	Alias2 ::= Alias
+	Dt ::= SEQUENCE { t Top, a Alias, b Alias2 }
+
+END

@@ -1,4 +1,15 @@
 0.9.29-go.29:
+    * Fixed: the C of two tables of one type that have an object in common
+      (id CL.&id({SA}), v CL.&Value({SB}{@id})) holds the object's value
+      once instead of redefining it, so it compiles; a defined type that is a
+      string class field with a simple table constraint (TopS ::=
+      CS.&id({SS})) is checked against the field's constraints and the table
+      by a function of its own name instead of calling an undeclared one; the
+      random fill of an alias of such a defined type (Alias ::= Top) and of
+      a defined type in a module compiled with -fno-constraints draws from
+      the table; the selector of an OPTIONAL open type id reads the pointer
+      as const void *const *, so -Wcast-qual is quiet (KNOWN-ISSUES rows
+      210, 219, 220, 176). Test: check-306, check-307, check-cast-qual.sh.
     * Fixed: C: the random fill (asn_random_fill) of an identifier with a
       simple table constraint (the id of a component relation constraint,
       id CL.&id({Set}), or such a type alone) took its value from the range

@@ -554,6 +554,20 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             return -1;
         }
         }
+        /*
+         * An object that two sets of the file have in common (two tables of
+         * one type, X.681 12.1) has its value written once.
+         */
+        {
+            char mark[300];
+            out_chunk_t *chunk;
+            snprintf(mark, sizeof(mark), " asn_VAL_%d_%s = ",
+                     cell->value->_type_unique_index, MKID(cell->value));
+            TQ_FOR(chunk, &(arg->target->destination[OT_IOC_TABLES].chunks),
+                   next) {
+                if(chunk->buf && strstr(chunk->buf, mark)) return 0;
+            }
+        }
         OUT("static const %s asn_VAL_%d_%s = ", prim_type,
             cell->value->_type_unique_index, MKID(cell->value));
 

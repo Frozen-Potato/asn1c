@@ -1,0 +1,27 @@
+-- OK: Everything is fine
+-- The random fill of a defined type with a simple table constraint, and of
+-- an alias of it, draws from the table also in a module compiled with
+-- -fno-constraints (X.682 10.6 b). See
+-- check-307.-fno-constraints.-fcompound-names.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .307
+
+ModuleTableAliasNoConstraints
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 307 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (0..2000000000) UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	SW CL ::= {
+		{ ID 7 TYPE BOOLEAN } |
+		{ ID 1500000000 TYPE INTEGER (0..9) }
+	}
+	Top ::= CL.&id({SW})
+	Alias ::= Top
+	Dt ::= SEQUENCE { t Top, a Alias }
+
+END
