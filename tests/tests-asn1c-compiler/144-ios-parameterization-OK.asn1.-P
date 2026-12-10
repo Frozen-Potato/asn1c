@@ -120,6 +120,8 @@ static const asn_ioc_set_t asn_IOS_RegionalExtension_1[] = {
 
 /*** <<< CODE [SpecializedContent] >>> ***/
 
+static const asn_ioc_key_t asn_IOK_id_1 = { asn_IOS_RegionalExtension_1, 0 };
+
 static int
 memb_id_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
@@ -243,7 +245,7 @@ asn_TYPE_member_t asn_MBR_RegionalExtension_1[] = {
 		.tag_mode = 0,
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints =  memb_id_constraint_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints =  memb_id_constraint_1, .jer_constraints = 0, .ioc_key = &asn_IOK_id_1 },
 		0, 0, /* No default value */
 		.name = "id"
 		},

@@ -1807,8 +1807,8 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         return result_failed;
     }
 
-    res = elm->type->op->random_fill(elm->type, memb_ptr2,
-                                    &elm->encoding_constraints, max_length);
+    res = asn_random_fill_member(elm->type, memb_ptr2,
+                                 &elm->encoding_constraints, max_length);
     _set_present_idx(st, specs->pres_offset, specs->pres_size, present);
     if(res.code == ARFILL_OK) {
         *sptr = st;

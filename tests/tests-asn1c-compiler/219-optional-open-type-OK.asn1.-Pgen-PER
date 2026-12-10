@@ -175,6 +175,8 @@ memb_INTEGER_0_255__constraint_4(const asn_TYPE_descriptor_t *td, const void *sp
 	}
 }
 
+static const asn_ioc_key_t asn_IOK_id_1 = { asn_IOS_S_1, 0 };
+
 static int
 memb_id_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
@@ -401,7 +403,7 @@ static asn_TYPE_member_t asn_MBR_Opt_Seq_1[] = {
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_id_constr_2, .general_constraints =  memb_id_key_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_id_constr_2, .general_constraints =  memb_id_key_1, .jer_constraints = 0, .ioc_key = &asn_IOK_id_1 },
 		0, 0, /* No default value */
 		.name = "id"
 		},
@@ -559,6 +561,8 @@ memb_INTEGER_0_255__constraint_4(const asn_TYPE_descriptor_t *td, const void *sp
 		return -1;
 	}
 }
+
+static const asn_ioc_key_t asn_IOK_tid_1 = { asn_IOS_S_1, 0 };
 
 static int
 memb_tid_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
@@ -786,7 +790,7 @@ static asn_TYPE_member_t asn_MBR_Opt_Set_1[] = {
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_tid_constr_2, .general_constraints =  memb_tid_key_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_tid_constr_2, .general_constraints =  memb_tid_key_1, .jer_constraints = 0, .ioc_key = &asn_IOK_tid_1 },
 		0, 0, /* No default value */
 		.name = "tid"
 		},
@@ -937,6 +941,8 @@ memb_INTEGER_0_255__constraint_3(const asn_TYPE_descriptor_t *td, const void *sp
 		return -1;
 	}
 }
+
+static const asn_ioc_key_t asn_IOK_mid_1 = { asn_IOS_S_1, 0 };
 
 static int
 memb_mid_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
@@ -1112,7 +1118,7 @@ static asn_TYPE_member_t asn_MBR_Mand_Seq_1[] = {
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_mid_constr_2, .general_constraints =  memb_mid_key_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_mid_constr_2, .general_constraints =  memb_mid_key_1, .jer_constraints = 0, .ioc_key = &asn_IOK_mid_1 },
 		0, 0, /* No default value */
 		.name = "mid"
 		},

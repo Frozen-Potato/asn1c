@@ -1,0 +1,96 @@
+-- OK: Everything is fine
+-- The random fill of an identifier (the value of a component with a simple
+-- table constraint, X.682 10.6, the id of a component relation constraint,
+-- X.682 10.7) is one of the values the object set has, whatever the range of
+-- the identifier type: a sparse set over INTEGER (0..65535) fills every time,
+-- an open type that the identifier selects always finds its row. See
+-- check-305.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .305
+
+ModuleTableIdRandomFill
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 305 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- an INTEGER identifier over a huge range, three rows
+	CI ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	SI CI ::= {
+		{ ID 7 TYPE BOOLEAN } |
+		{ ID 40000 TYPE INTEGER (0..9) } |
+		{ ID 65535 TYPE OCTET STRING (SIZE(1..2)) }
+	}
+	-- the same, extensible
+	SX CI ::= { SI, ... }
+
+	-- an OBJECT IDENTIFIER identifier
+	CO ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	SO CO ::= {
+		{ ID { 1 3 6 1 4 1 9363 1 } TYPE BOOLEAN } |
+		{ ID { 2 5 4 3 } TYPE INTEGER (0..9) } |
+		{ ID { 1 2 3 } TYPE NULL }
+	}
+
+	-- a string identifier of a wide size range
+	CS ::= CLASS { &id IA5String (SIZE(1..16)) UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	SS CS ::= {
+		{ ID "abc" TYPE BOOLEAN } |
+		{ ID "zz" TYPE INTEGER (0..9) } |
+		{ ID "hello" TYPE NULL }
+	}
+
+	-- an ENUMERATED identifier
+	CE ::= CLASS {
+		&id ENUMERATED { red(0), green(1), blue(2), pink(3), grey(4) } UNIQUE,
+		&Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	SE CE ::= {
+		{ ID red TYPE BOOLEAN } |
+		{ ID pink TYPE INTEGER (0..9) }
+	}
+
+	-- the identifier and its open type
+	Ai ::= SEQUENCE { id CI.&id({SI}), v CI.&Value({SI}{@id}) }
+	Ax ::= SEQUENCE { id CI.&id({SX}), v CI.&Value({SX}{@id}) }
+	Ao ::= SEQUENCE { id CO.&id({SO}), v CO.&Value({SO}{@id}) }
+	As ::= SEQUENCE { id CS.&id({SS}), v CS.&Value({SS}{@id}) }
+	Ae ::= SEQUENCE { id CE.&id({SE}), v CE.&Value({SE}{@id}) }
+	-- in a SET, the identifier after the open type
+	St ::= SET { v CI.&Value({SI}{@id}), id CI.&id({SI}), b BOOLEAN }
+	-- the identifier outside the nested type with the open type
+	Ni ::= SEQUENCE { id CI.&id({SI}),
+		inner SEQUENCE { x INTEGER, v CI.&Value({SI}{@..id}) } }
+	-- the open type in an extension group
+	Gi ::= SEQUENCE { id CI.&id({SI}), ...,
+		[[ v CI.&Value({SI}{@id}), n INTEGER OPTIONAL ]] }
+	-- lists of such SEQUENCEs
+	Li ::= SEQUENCE OF Ai
+	Ln ::= SEQUENCE OF Ni
+
+	-- identifiers alone, the set is not extensible and is
+	Pi ::= SEQUENCE { id CI.&id({SI}) }
+	Px ::= SEQUENCE { id CI.&id({SX}) }
+	Po ::= SEQUENCE { id CI.&id({SI}) OPTIONAL, b BOOLEAN }
+	Pl ::= SEQUENCE (SIZE(1..4)) OF CI.&id({SI})
+	Pc ::= CHOICE { a CI.&id({SI}), b NULL }
+	Ps ::= SET { id CO.&id({SO}), b BOOLEAN }
+	Pt ::= SEQUENCE { id CS.&id({SS}) }
+
+	-- defined types with the table constraint, the set is not extensible
+	-- and is, used for identifiers
+	Top ::= CI.&id({SI})
+	TopX ::= CI.&id({SX})
+	Dt ::= SEQUENCE { t Top, tx TopX }
+	Dv ::= SEQUENCE { t Top, v CI.&Value({SI}{@t}) }
+	-- the same for other identifier types
+	TopO ::= CO.&id({SO})
+	TopE ::= CE.&id({SE})
+	Dk ::= SEQUENCE { o TopO, e TopE }
+
+END

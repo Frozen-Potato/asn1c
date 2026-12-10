@@ -230,6 +230,8 @@ memb_UTF8String_SIZE_0_8__constraint_4(const asn_TYPE_descriptor_t *td, const vo
 	}
 }
 
+static const asn_ioc_key_t asn_IOK_id_1 = { asn_IOS_S_1, 0 };
+
 static int
 memb_id_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
@@ -471,7 +473,7 @@ asn_TYPE_member_t asn_MBR_Field_Set_1[] = {
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_id_constr_2, .general_constraints =  memb_id_key_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_id_constr_2, .general_constraints =  memb_id_key_1, .jer_constraints = 0, .ioc_key = &asn_IOK_id_1 },
 		0, 0, /* No default value */
 		.name = "id"
 		},
@@ -769,6 +771,8 @@ memb_rcrit_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 	return td->encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
+static const asn_ioc_key_t asn_IOK_rid_1 = { asn_IOS_S_1, 0 };
+
 static int
 memb_rid_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
@@ -935,7 +939,7 @@ static asn_TYPE_member_t asn_MBR_Field_Rev_1[] = {
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_rid_constr_4, .general_constraints =  memb_rid_key_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_rid_constr_4, .general_constraints =  memb_rid_key_1, .jer_constraints = 0, .ioc_key = &asn_IOK_rid_1 },
 		0, 0, /* No default value */
 		.name = "rid"
 		},
@@ -1151,6 +1155,8 @@ memb_n_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 }
+
+static const asn_ioc_key_t asn_IOK_mid_1 = { asn_IOS_S_1, 0 };
 
 static int
 memb_mid_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
@@ -1392,7 +1398,7 @@ static asn_TYPE_member_t asn_MBR_Field_Mix_1[] = {
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_mid_constr_3, .general_constraints =  memb_mid_key_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_mid_constr_3, .general_constraints =  memb_mid_key_1, .jer_constraints = 0, .ioc_key = &asn_IOK_mid_1 },
 		0, 0, /* No default value */
 		.name = "mid"
 		},

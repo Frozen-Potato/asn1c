@@ -1,0 +1,49 @@
+-- OK: Everything is fine
+-- A realnumber (X.680 12.9) has an optional fraction and an optional
+-- exponent: 1.5E0, 15e-1, 1E5 and 2.e3 are realnumbers, and "-" 0 is minus
+-- zero (X.680 21.6, 21.8; X.680 21.3 NOTE: plus zero and minus zero are two
+-- values). Used as the id of an object of a table constraint, in an object
+-- setting, as a constraint bound and as a DEFAULT; the ids may also be
+-- written as { mantissa M, base B, exponent E } (X.680 21.5, 21.6; the base
+-- 10 value of a number equals its realnumber, the base 2 value is another
+-- value, 21.3 NOTE, 21.8). See
+-- check-302.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c and its
+-- -fwide-types form.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .302
+
+ModuleRealNumberForms
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 302 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id REAL UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+
+	S CL ::= {
+		{ ID 1.5E0 VALUE BOOLEAN } |
+		{ ID -0 VALUE INTEGER (0..9) } |
+		{ ID { mantissa 25, base 10, exponent -1 } VALUE NULL } |
+		{ ID 3e2 VALUE UTF8String } |
+		{ ID 2.e3 VALUE BOOLEAN } |
+		{ ID -15e-1 VALUE INTEGER (0..9) } |
+		{ ID { mantissa 3, base 2, exponent -2 } VALUE OCTET STRING (SIZE(1..4)) } }
+
+	SeqId ::= SEQUENCE { id CL.&id({S}) }
+	SeqV ::= SEQUENCE { id CL.&id({S}), value CL.&Value({S}{@id}) }
+
+	-- constraint bounds
+	Bounded ::= REAL (1.5E0..2.5e1)
+	BoundedMz ::= REAL (-0..1E0)
+
+	-- a REAL that is a constant of the module
+	r1 REAL ::= 1.5E0
+	r2 REAL ::= 15e-1
+	r3 REAL ::= -0
+	r4 REAL ::= 2.e3
+	r5 REAL ::= -0.0E0
+
+END

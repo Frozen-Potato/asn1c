@@ -3872,7 +3872,7 @@ SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
                 memb_ptr2 = &memb_ptr;
             }
 
-            tmpres = elm->type->op->random_fill(
+            tmpres = asn_random_fill_member(
                 elm->type, memb_ptr2, &elm->encoding_constraints,
                 max_length > result_ok.length ? max_length - result_ok.length
                                               : 0);

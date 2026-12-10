@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the C generator: the mantissa of a REAL { mantissa, base, exponent } value is not 0;
+-- plus and minus zero are written 0 and -0 (X.680 21.3, 21.6 NOTE).
+ModuleRealMantissaZero DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a REAL DEFAULT { mantissa 0, base 10, exponent 1 }, g BOOLEAN }
+END

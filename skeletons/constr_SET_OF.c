@@ -1734,7 +1734,7 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             ASN_SET_ADD(list, ptr);
             continue;
         }
-        tmpres = elm->type->op->random_fill(
+        tmpres = asn_random_fill_member(
             elm->type, &ptr, &elm->encoding_constraints,
             room);
         switch(tmpres.code) {

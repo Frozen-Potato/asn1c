@@ -61,6 +61,16 @@ RealDefaults ::= SEQUENCE {
     b   BOOLEAN
 }
 
+-- REAL DEFAULT as { mantissa M, base B, exponent E }, as minus zero and with
+-- an exponent (X.680 12.9, 21.6, 21.8).
+RealMantDefaults ::= SEQUENCE {
+    a   REAL DEFAULT { mantissa 15, base 10, exponent -1 },
+    b   REAL DEFAULT -0,
+    c   REAL DEFAULT 15e-1,
+    d   REAL DEFAULT { mantissa 3, base 2, exponent -1 },
+    t   BOOLEAN
+}
+
 -- Named-bit BIT STRING DEFAULT ({ names }, { }), plain and under SIZE
 -- constraints (a fixed size and a range): the value is held without trailing
 -- 0 bits, padded to the lower bound of the SIZE constraint.
@@ -196,7 +206,7 @@ END
 -- an inline CHOICE under a CHOICE or a list, an inline SEQUENCE under a
 -- recursive type, or an instance of a parameterized type (test 304). The
 -- Default func of an instance is named after the Go type of the instance
--- (the first instance of OwPar is OwPar232P0, so OwPar232P0PDefault),
+-- (the first instance of OwPar is OwPar242P0, so OwPar242P0PDefault),
 -- so keep the template where it is: lines above it shift the names.
 DefaultsOwn DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

@@ -1552,8 +1552,8 @@ func TestDefaultNew(t *testing.T) {
 // SEQUENCE, an inline SEQUENCE under a recursive type, the element of a list of
 // lists or of a list of CHOICEs, an alternative of a CHOICE inside a CHOICE, or
 // an instance of a parameterized type (module DefaultsOwn, test 304). The
-// instance of OwPar written first (INTEGER) is OwPar232P0, the second
-// (BOOLEAN) OwPar232P1: the funcs are named after those Go types. Each func
+// instance of OwPar written first (INTEGER) is OwPar242P0, the second
+// (BOOLEAN) OwPar242P1: the funcs are named after those Go types. Each func
 // returns the value the decoder uses for the member when it is absent; the
 // bytes are hand-computed APER:
 //
@@ -1585,52 +1585,52 @@ func TestDefaultOwnerFuncs(t *testing.T) {
 		"OwChoiceCSPDefault":       {ow.OwChoiceCSPDefault(), pt(3)},
 		"OwListMemberSPDefault":    {ow.OwListMemberSPDefault(), pt(4)},
 		"OwLLMemberMemberPDefault": {ow.OwLLMemberMemberPDefault(), pt(5)},
-		"OwPar232P0PDefault":       {ow.OwPar232P0PDefault(), pt(7)},
-		"OwPar232P1PDefault":       {ow.OwPar232P1PDefault(), pt(7)},
-		"OwPar232P0AQDefault":      {ow.OwPar232P0AQDefault(), pt(8)},
-		"OwPar232P1AQDefault":      {ow.OwPar232P1AQDefault(), pt(8)},
+		"OwPar242P0PDefault":       {ow.OwPar242P0PDefault(), pt(7)},
+		"OwPar242P1PDefault":       {ow.OwPar242P1PDefault(), pt(7)},
+		"OwPar242P0AQDefault":      {ow.OwPar242P0AQDefault(), pt(8)},
+		"OwPar242P1AQDefault":      {ow.OwPar242P1AQDefault(), pt(8)},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("%s = %+v, want %+v", name, c[0], c[1])
 		}
 	}
-	if got, want := ow.OwPar232P0LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
-		t.Errorf("OwPar232P0LDefault = %v, want %v", got, want)
+	if got, want := ow.OwPar242P0LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwPar242P0LDefault = %v, want %v", got, want)
 	}
-	if got, want := ow.OwPar232P1LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
-		t.Errorf("OwPar232P1LDefault = %v, want %v", got, want)
+	if got, want := ow.OwPar242P1LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwPar242P1LDefault = %v, want %v", got, want)
 	}
-	if got, want := ow.OwPar232P0SDefault(), (ow.OwPar232P0S{3}); !reflect.DeepEqual(got, want) {
-		t.Errorf("OwPar232P0SDefault = %v, want %v", got, want)
+	if got, want := ow.OwPar242P0SDefault(), (ow.OwPar242P0S{3}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwPar242P0SDefault = %v, want %v", got, want)
 	}
-	if got, want := ow.OwPar232P1SDefault(), (ow.OwPar232P1S{3}); !reflect.DeepEqual(got, want) {
-		t.Errorf("OwPar232P1SDefault = %v, want %v", got, want)
+	if got, want := ow.OwPar242P1SDefault(), (ow.OwPar242P1S{3}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwPar242P1SDefault = %v, want %v", got, want)
 	}
-	if got, want := ow.OwPar232P0ADefault(), (ow.OwPar232P0A{Q: pt(8), K: true}); got != want {
-		t.Errorf("OwPar232P0ADefault = %+v, want %+v", got, want)
+	if got, want := ow.OwPar242P0ADefault(), (ow.OwPar242P0A{Q: pt(8), K: true}); got != want {
+		t.Errorf("OwPar242P0ADefault = %+v, want %+v", got, want)
 	}
-	if got, want := ow.OwPar232P1ADefault(), (ow.OwPar232P1A{Q: pt(8), K: true}); got != want {
-		t.Errorf("OwPar232P1ADefault = %+v, want %+v", got, want)
+	if got, want := ow.OwPar242P1ADefault(), (ow.OwPar242P1A{Q: pt(8), K: true}); got != want {
+		t.Errorf("OwPar242P1ADefault = %+v, want %+v", got, want)
 	}
 	// a second call returns a value of its own
-	s := ow.OwPar232P0SDefault()
+	s := ow.OwPar242P0SDefault()
 	s[0] = 9
-	l := ow.OwPar232P1LDefault()
+	l := ow.OwPar242P1LDefault()
 	l[0] = 9
-	if got := ow.OwPar232P0SDefault(); got[0] != 3 {
-		t.Errorf("second OwPar232P0SDefault = %v", got)
+	if got := ow.OwPar242P0SDefault(); got[0] != 3 {
+		t.Errorf("second OwPar242P0SDefault = %v", got)
 	}
-	if got := ow.OwPar232P1LDefault(); got[0] != 4 {
-		t.Errorf("second OwPar232P1LDefault = %v", got)
+	if got := ow.OwPar242P1LDefault(); got[0] != 4 {
+		t.Errorf("second OwPar242P1LDefault = %v", got)
 	}
 
 	par0 := func(v int64) *ow.OwUseA {
-		p := ow.OwUseA(*ow.NewOwPar232P0())
+		p := ow.OwUseA(*ow.NewOwPar242P0())
 		p.V = v
 		return &p
 	}
 	par1 := func(v bool) *ow.OwUseB {
-		p := ow.OwUseB(*ow.NewOwPar232P1())
+		p := ow.OwUseB(*ow.NewOwPar242P1())
 		p.V = v
 		return &p
 	}
@@ -1671,10 +1671,10 @@ func TestDefaultOwnerFuncs(t *testing.T) {
 			func() *ow.OwUseA { p := par0(1); p.A.Q = pt(1); return p }(), nil},
 		{"OwUseB", []byte{0x08}, par1(true),
 			func(b []byte) (interface{}, error) { return ow.DecodeOwUseB(b) },
-			func() *ow.OwUseB { p := par1(true); p.S = ow.OwPar232P1S{4}; return p }(), nil},
-		{"OwUseC", []byte{0x02}, &ow.OwUseC{W: *ow.NewOwPar232P0(), N: 2},
+			func() *ow.OwUseB { p := par1(true); p.S = ow.OwPar242P1S{4}; return p }(), nil},
+		{"OwUseC", []byte{0x02}, &ow.OwUseC{W: *ow.NewOwPar242P0(), N: 2},
 			func(b []byte) (interface{}, error) { return ow.DecodeOwUseC(b) },
-			func() *ow.OwUseC { p := &ow.OwUseC{W: *ow.NewOwPar232P0(), N: 2}; p.W.L = ow.OwLs{4}; return p }(), nil},
+			func() *ow.OwUseC { p := &ow.OwUseC{W: *ow.NewOwPar242P0(), N: 2}; p.W.L = ow.OwLs{4}; return p }(), nil},
 		{"OwRecTop", []byte{0x20},
 			&ow.OwRecTop{W: ow.OwRec{A: ow.OwRecA{P: ow.OwRecAPDefault()}, K: true}},
 			func(b []byte) (interface{}, error) { return ow.DecodeOwRecTop(b) },
@@ -1709,4 +1709,51 @@ func TestDefaultOwnerFuncs(t *testing.T) {
 		}
 	}
 	balanced(t, "default-owner-funcs")
+}
+
+// REAL DEFAULT written { mantissa M, base B, exponent E }, as -0 and with an
+// exponent. APER: four presence bits (a b c d) and t, then the members
+// present (a REAL as a length octet and the X.690 content).
+//
+//	all defaults:  0000 1                    -> 08
+//	a=2.5:         1000 (pad) | 03 80 ff 05 | t -> 80 03 80 ff 05 80  (5 * 2^-1)
+//	b=+0.0:        0100 (pad) | 00          | t -> 40 00 80
+func TestRealMantissaDefault(t *testing.T) {
+	if df.RealMantDefaultsADefault != 1.5 || df.RealMantDefaultsCDefault != 1.5 ||
+		df.RealMantDefaultsDDefault != 1.5 ||
+		df.RealMantDefaultsBDefault != 0 || !math.Signbit(df.RealMantDefaultsBDefault) {
+		t.Fatal("generated REAL DEFAULT values are wrong")
+	}
+	p := &df.RealMantDefaults{
+		A: df.RealMantDefaultsADefault, B: df.RealMantDefaultsBDefault,
+		C: df.RealMantDefaultsCDefault, D: df.RealMantDefaultsDDefault, T: true,
+	}
+	for _, c := range []struct {
+		name string
+		mut  func(*df.RealMantDefaults)
+		want []byte
+	}{
+		{"all-default", func(*df.RealMantDefaults) {}, []byte{0x08}},
+		{"a-2.5", func(q *df.RealMantDefaults) { q.A = 2.5 }, []byte{0x80, 0x03, 0x80, 0xff, 0x05, 0x80}},
+		{"b-plus-zero", func(q *df.RealMantDefaults) { q.B = 0 }, []byte{0x40, 0x00, 0x80}},
+	} {
+		q := *p
+		c.mut(&q)
+		got, err := q.Encode()
+		if err != nil {
+			t.Fatalf("%s: Encode: %v", c.name, err)
+		}
+		if !bytes.Equal(got, c.want) {
+			t.Errorf("%s: APER = % x, want % x", c.name, got, c.want)
+		}
+		back, err := df.DecodeRealMantDefaults(c.want)
+		if err != nil {
+			t.Fatalf("%s: Decode: %v", c.name, err)
+		}
+		if !sameReal(back.A, q.A) || !sameReal(back.B, q.B) || !sameReal(back.C, q.C) ||
+			!sameReal(back.D, q.D) || back.T != q.T {
+			t.Errorf("%s: decoded %+v, want %+v", c.name, back, q)
+		}
+		balanced(t, c.name)
+	}
 }

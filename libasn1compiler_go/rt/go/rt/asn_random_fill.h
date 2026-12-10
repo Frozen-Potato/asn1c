@@ -35,6 +35,20 @@ typedef asn_random_fill_result_t(asn_random_fill_f)(
     size_t max_length);
 
 /*
+ * The random fill of a member (or element, or alternative) of a constructed
+ * type. It is td->op->random_fill(), except that a value with a simple table
+ * constraint (an identifier of a component relation, X.682 10.6, 10.7), which
+ * the constraints (memb_constraints, else those of td) tie to a column of
+ * an object set (ioc_key), is one of the values of that column, each object
+ * of the set equally likely, whatever the range of the type is. The value
+ * is the plain random fill when the set cannot be used.
+ */
+asn_random_fill_result_t asn_random_fill_member(
+    const struct asn_TYPE_descriptor_s *td, void **struct_ptr,
+    const struct asn_encoding_constraints_s *memb_constraints,
+    size_t max_length);
+
+/*
  * Returns 0 if the structure was properly initialized, -1 otherwise.
  * The (approx_max_length_limit) specifies the approximate limit of the
  * resulting structure in units closely resembling bytes. The actual result

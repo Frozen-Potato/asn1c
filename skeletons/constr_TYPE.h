@@ -234,6 +234,10 @@ typedef struct asn_encoding_constraints_s {
     asn_constr_check_f *general_constraints;
     /* Added after general_constraints to keep the layout above. */
     const struct asn_jer_constraints_s *jer_constraints;
+    /* Added after jer_constraints, left out (zero) when there is none: the
+     * column of an object set that the value of a component with a simple
+     * table constraint is drawn from by random filling. */
+    const struct asn_ioc_key_s *ioc_key;
 } asn_encoding_constraints_t;
 
 /*

@@ -43,6 +43,16 @@ typedef struct asn_ioc_cell_s {
     } open_type;
 } asn_ioc_cell_t;
 
+/*
+ * The column of the table of an object set that holds the values of a
+ * component constrained by a simple table constraint (id C.&id ({S}), X.682
+ * 10.6 b). Random filling draws the value of such a component from it.
+ */
+typedef struct asn_ioc_key_s {
+    const asn_ioc_set_t *set;
+    size_t column;
+} asn_ioc_key_t;
+
 
 #ifdef __cplusplus
 }

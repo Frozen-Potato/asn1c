@@ -424,6 +424,37 @@ real_content_octets(double d, uint8_t *out) {
 }
 
 /*
+ * The content octets of the base 2 value M x 2^E (X.690 8.5.7, a binary
+ * encoding, which is another abstract value than the base 10 number, X.680
+ * 21.3 NOTE): the sign, an odd mantissa (11.3.1) and a two's complement
+ * exponent, each in the fewest octets.
+ */
+static size_t
+real_content_octets_base2(long long m, long long e, uint8_t *out) {
+    unsigned long long u = m < 0 ? 0ULL - (unsigned long long)m
+                                 : (unsigned long long)m;
+    uint8_t mant[8];
+    size_t nm = 0, n = 0, ne, i;
+    int en;
+
+    while(u && !(u & 1)) { u >>= 1; e++; }
+    for(i = 8; i-- > 0;) {
+        mant[nm] = (uint8_t)(u >> (8 * i));
+        if(nm || mant[nm]) nm++;
+    }
+    /* the exponent: 1 to 4 octets (E is within +-100000 here) */
+    if(e >= -128 && e <= 127) en = 1;
+    else if(e >= -32768 && e <= 32767) en = 2;
+    else en = 3;
+    out[n++] = (uint8_t)(0x80 | (m < 0 ? 0x40 : 0) | (en - 1));
+    ne = (size_t)en;
+    for(i = ne; i-- > 0;)
+        out[n++] = (uint8_t)(((unsigned long long)e >> (8 * i)) & 0xff);
+    for(i = 0; i < nm; i++) out[n++] = mant[i];
+    return n;
+}
+
+/*
  * The content octets of a REAL value of a table object: written as a
  * realnumber it is the base 10 abstract value of that number (X.680 21.8),
  * so a decimal encoding (X.690 8.5.8). Plus zero (empty) and minus zero
@@ -580,13 +611,19 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             size_t n;
             const char *why = "";
             double d;
-            if(!default_real_value(expr_value->value, &d, &why)) {
+            int base = 0;
+            long long bm = 0, be = 0;
+            if(!default_real_value_ex(expr_value->value, &d, &base, &bm, &be,
+                                      &why)) {
                 FATAL("Unsupported value %s for type %s: %s",
                       asn1f_printable_value(expr_value->value),
                       MKID(cell->value), why);
                 return -1;
             }
-            n = real_content_octets(d, oct);
+            if(base == 2)
+                n = real_content_octets_base2(bm, be, oct);
+            else
+                n = real_content_octets(d, oct);
             OUT("(uint8_t *)\"");
             for(size_t i = 0; i < n; i++) OUT("\\x%02x", (int)oct[i]);
             OUT("\", %zu };", n);

@@ -527,9 +527,8 @@ DEFAULT of a named-bit BIT STRING is accepted: see "DEFAULT members".
   parameters has the plain-value field but no func (KNOWN-ISSUES row 40).
 
 Every other form is refused at generation with exit 70, because the C
-generator would silently treat the member as OPTIONAL: REAL as `{ mantissa M,
-base B, exponent E }`, a CHOICE value (`{ c n : 3 }`; asn1c cannot parse
-`DEFAULT n : 3` at all), an open type, a SEQUENCE / SET value that names an
+generator would silently treat the member as OPTIONAL: a CHOICE value
+(`{ c n : 3 }`; asn1c cannot parse `DEFAULT n : 3` at all), an open type, a SEQUENCE / SET value that names an
 unknown member, names one twice or leaves out a member that has no DEFAULT, a
 value of the wrong type, and a recursive default (`R ::= SEQUENCE { v INTEGER,
 r R DEFAULT { v 1 } }`). The message carries the reason.

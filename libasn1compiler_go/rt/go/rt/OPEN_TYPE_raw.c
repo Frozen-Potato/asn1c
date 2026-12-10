@@ -60,7 +60,7 @@ asn_TYPE_descriptor_t asn_DEF_OPEN_TYPE_raw = {
 	"OPEN_TYPE_raw",
 	&asn_OP_OPEN_TYPE_raw,
 	0, 0, 0, 0,	/* No tags: the value is not a type of its own */
-	{ 0, 0, OPEN_TYPE_raw_constraint, 0 },
+	{ 0, 0, OPEN_TYPE_raw_constraint, 0, 0 },
 	0, 0,	/* No members */
 	0	/* No specifics */
 };

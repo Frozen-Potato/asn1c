@@ -42,6 +42,8 @@ static int asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *o
 static int asn1c_lang_C_type_CHOICE_def(arg_t *arg);
 static ssize_t member_key_column(arg_t *arg, asn1p_expr_t *expr,
     asn1c_ioc_table_and_objset_t *opt_ioc);
+static ssize_t member_draw_column(arg_t *arg, asn1p_expr_t *expr,
+    asn1c_ioc_table_and_objset_t *opt_ioc);
 static asn1c_ioc_table_and_objset_t member_own_table(arg_t *arg,
     asn1p_expr_t *v);
 static int emit_member_own_table(arg_t *arg, asn1p_expr_t *v);
@@ -732,6 +734,11 @@ emit_tag2member_reference(arg_t *arg, asn1p_expr_t *expr,
 static asn1p_expr_t *table_check_expr;
 static asn1c_ioc_table_and_objset_t table_check_tao;
 static ssize_t table_check_column;
+/* The defined type whose descriptor tells random filling the column to draw
+ * its value from (a simple table constraint, also of an extensible set) */
+static asn1p_expr_t *table_draw_expr;
+static asn1c_ioc_table_and_objset_t table_draw_tao;
+static ssize_t table_draw_column;
 
 /* Set while the second table of the members of a SEQUENCE is emitted */
 static int member_table_again;
@@ -2118,7 +2125,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 			OUT("0,\n");
 			OUT("&asn_DEF_OPEN_TYPE_raw,\n");
 			OUT("0,\n");
-			OUT("{ 0, 0, 0, 0 },\n");
+			OUT("{ 0, 0, 0, 0, 0 },\n");
 			OUT("0, 0, /* No default value */\n");
 			OUT("\"unknown\"\n");
 			OUT("},\n");
@@ -2136,7 +2143,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 			OUT("0,\n");
 			OUT("&asn_DEF_CHOICE_unknown,\n");
 			OUT("0,\n");
-			OUT("{ 0, 0, 0, 0 },\n");
+			OUT("{ 0, 0, 0, 0, 0 },\n");
 			OUT("0, 0, /* No default value */\n");
 			OUT("\"unknown\"\n");
 			OUT("},\n");
@@ -2402,6 +2409,7 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		 * would change the PER encoding).
 		 */
 		table_check_expr = NULL;
+		table_draw_expr = NULL;
 		if(!arg->embed && !(arg->flags & A1C_NO_CONSTRAINTS)) {
 			asn1c_ioc_table_and_objset_t ttao =
 				member_own_table(arg, arg->expr);
@@ -2410,6 +2418,20 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 			const asn1p_constraint_t *crc = col < 0 ? NULL
 				: asn1p_get_component_relation_constraint(
 					arg->expr->combined_constraints);
+			ssize_t dcol = ttao.ioct
+				? member_draw_column(arg, arg->expr, &ttao) : -1;
+			if(dcol >= 0) {
+				int saved_target = arg->target->target;
+				/* the table of a set that has no check */
+				if(col < 0 && emit_ioc_table(arg, arg->expr, ttao)) {
+					asn1p_expr_free(extract);
+					return -1;
+				}
+				REDIR(saved_target);
+				table_draw_expr = extract;
+				table_draw_tao = ttao;
+				table_draw_column = dcol;
+			}
 			if(crc && (!extract->combined_constraints
 				   || extract->combined_constraints->type
 					== ACT_CA_SET)) {
@@ -2440,6 +2462,7 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 
 		ret = arg->default_cb(&tmp, NULL);
 		table_check_expr = NULL;
+		table_draw_expr = NULL;
 
 		asn1p_expr_free(extract);
 
@@ -4044,14 +4067,96 @@ try_inline_blob_default(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_type_e etype,
 }
 
 /*
- * REAL DEFAULT. The parser produces ATV_REAL for a decimal literal (1.5, -2.25,
- * 1e3) and for PLUS-INFINITY / MINUS-INFINITY / NOT-A-NUMBER (the lexer turns
- * them into +inf / -inf / NaN), and ATV_INTEGER for DEFAULT 2. The
- * { mantissa M, base B, exponent E } form is kept as opaque ATV_UNPARSED text
- * and is refused. Returns 1 and stores the value in *out, or 0 with *why set.
+ * The { mantissa M, base B, exponent E } value of a REAL (X.680 21.5, 21.6)
+ * is kept as opaque ATV_UNPARSED text, with the braces. Reads M, B and E (the
+ * three integers, in this order, as numbers) into *m, *base and *e; the base
+ * is 2 or 10 and the mantissa is not 0 (zero is written 0 or -0, 21.6 NOTE).
+ * Returns 1, or 0 with *why set.
  */
 int
-default_real_value(const asn1p_value_t *dv, double *out, const char **why) {
+real_mantissa_form(const asn1p_value_t *dv, long long *m, int *base,
+		long long *e, const char **why) {
+	static const char *const names[3] = { "mantissa", "base", "exponent" };
+	long long v[3];
+	const char *b = (const char *)dv->value.string.buf;
+	const char *x = b + dv->value.string.size;
+	int i;
+
+#define	SKIPWS	while(b < x && (*b == ' ' || *b == '\t' || *b == '\r' || *b == '\n')) b++
+	SKIPWS;
+	if(b == x || *b != '{') goto bad;
+	b++;
+	for(i = 0; i < 3; i++) {
+		size_t l = strlen(names[i]);
+		int neg = 0;
+		unsigned long long u = 0;
+		int nd = 0;
+		SKIPWS;
+		if(i) {
+			if(b == x || *b != ',') goto bad;
+			b++;
+			SKIPWS;
+		}
+		if((size_t)(x - b) < l || memcmp(b, names[i], l)) goto bad;
+		b += l;
+		if(b < x && ((*b >= 'a' && *b <= 'z') || (*b >= 'A' && *b <= 'Z')
+		   || (*b >= '0' && *b <= '9') || *b == '-'))
+			goto bad;
+		SKIPWS;
+		if(b < x && *b == '-') { neg = 1; b++; SKIPWS; }
+		while(b < x && *b >= '0' && *b <= '9') {
+			if(u > 100000000000000000ULL) {
+				*why = "a number of the { mantissa, base, exponent } "
+				       "value of a REAL is too large";
+				return 0;
+			}
+			u = u * 10 + (unsigned)(*b - '0');
+			b++; nd++;
+		}
+		if(!nd) goto bad;
+		v[i] = neg ? -(long long)u : (long long)u;
+	}
+	SKIPWS;
+	if(b == x || *b != '}') goto bad;
+	b++;
+	SKIPWS;
+	if(b != x) goto bad;
+#undef	SKIPWS
+	if(v[1] != 2 && v[1] != 10) {
+		*why = "the base of a REAL value { mantissa, base, exponent } "
+		       "must be 2 or 10 (X.680 21.5)";
+		return 0;
+	}
+	if(v[0] == 0) {
+		*why = "the mantissa of a REAL value { mantissa, base, exponent } "
+		       "is not 0: plus and minus zero are written 0 and -0 "
+		       "(X.680 21.3, 21.6)";
+		return 0;
+	}
+	*m = v[0];
+	*base = (int)v[1];
+	*e = v[2];
+	return 1;
+bad:
+	*why = "a REAL value in braces must be written "
+	       "{ mantissa M, base B, exponent E } with numbers";
+	return 0;
+}
+
+/*
+ * A REAL value as the double it stands for: the decimal literal or integer,
+ * PLUS-INFINITY, MINUS-INFINITY and NOT-A-NUMBER (the lexer turns them into
+ * +inf / -inf / NaN), minus zero ("-0"), and { mantissa M, base B, exponent E }
+ * (M x B^E, rounded to the nearest double when it has no exact one). Used for
+ * DEFAULT and for the values of an object. Returns 1 and stores the value in
+ * *out, or 0 with *why set. *base_out, if given, is 0 for the notations
+ * that say no base, and 2 or 10 for the braces form (X.680 21.3 NOTE: the
+ * abstract values of the two bases are distinct).
+ */
+int
+default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
+		long long *m_out, long long *e_out, const char **why) {
+	if(base_out) *base_out = 0;
 	if(dv && dv->type == ATV_REAL) {
 		*out = dv->value.v_double;
 		return 1;
@@ -4069,14 +4174,41 @@ default_real_value(const asn1p_value_t *dv, double *out, const char **why) {
 		return 1;
 	}
 	if(dv && dv->type == ATV_UNPARSED) {
-		*why = "the { mantissa, base, exponent } form of a REAL DEFAULT "
-		       "is not supported (use a decimal number, PLUS-INFINITY, "
-		       "MINUS-INFINITY or NOT-A-NUMBER)";
-		return 0;
+		long long m, e;
+		int base;
+		char t[80];
+		if(!real_mantissa_form(dv, &m, &base, &e, why))
+			return 0;
+		if(e > 100000 || e < -100000) {
+			*why = "the exponent of a REAL value is out of range of "
+			       "a double";
+			return 0;
+		}
+		if(base == 10) {
+			snprintf(t, sizeof(t), "%lldE%lld", m, e);
+			*out = strtod(t, NULL);
+		} else {
+			/* scaling by 2 is exact until it over- or underflows */
+			double x = (double)m;
+			long long k = e;
+			for(; k > 0 && x - x == 0.0; k--) x *= 2.0;
+			for(; k < 0 && x != 0.0; k++) x /= 2.0;
+			*out = x;
+		}
+		if(base_out) *base_out = base;
+		if(m_out) *m_out = m;
+		if(e_out) *e_out = e;
+		return 1;
 	}
-	*why = "only a decimal number, PLUS-INFINITY, MINUS-INFINITY or "
-	       "NOT-A-NUMBER is supported as a REAL DEFAULT value";
+	*why = "only a decimal number, PLUS-INFINITY, MINUS-INFINITY, "
+	       "NOT-A-NUMBER or { mantissa M, base B, exponent E } is "
+	       "supported as a REAL value";
 	return 0;
+}
+
+int
+default_real_value(const asn1p_value_t *dv, double *out, const char **why) {
+	return default_real_value_ex(dv, out, NULL, NULL, NULL, why);
 }
 
 /* The REAL DEFAULT as ASN.1 text that reads back exactly (also the C comment). */
@@ -7448,13 +7580,17 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
  * field, a component relation constraint).
  */
 static ssize_t
-member_key_column(arg_t *arg, asn1p_expr_t *expr,
-                  asn1c_ioc_table_and_objset_t *opt_ioc) {
+member_table_column(arg_t *arg, asn1p_expr_t *expr,
+                    asn1c_ioc_table_and_objset_t *opt_ioc, int for_draw) {
     const asn1p_constraint_t *crc;
 
-    if(!opt_ioc || !opt_ioc->ioct || opt_ioc->ioct->extensible
-       || opt_ioc->ioct->rows == 0 || !expr->constraints
-       || (arg->flags & A1C_NO_CONSTRAINTS))
+    if(!opt_ioc || !opt_ioc->ioct || opt_ioc->ioct->rows == 0
+       || !expr->constraints)
+        return -1;
+    /* The check is not made of an extensible set (a value that is not in
+     * it may be valid), but a value is drawn from its rows all the same */
+    if(!for_draw && (opt_ioc->ioct->extensible
+                     || (arg->flags & A1C_NO_CONSTRAINTS)))
         return -1;
     if(expr->meta_type != AMT_TYPEREF || expr->expr_type != A1TC_REFERENCE
        || !expr->reference || expr->reference->comp_count != 2
@@ -7464,6 +7600,22 @@ member_key_column(arg_t *arg, asn1p_expr_t *expr,
     if(!crc || crc->el_count != 1)
         return -1;
     return find_column_index(arg, opt_ioc, expr->reference->components[1].name);
+}
+
+static ssize_t
+member_key_column(arg_t *arg, asn1p_expr_t *expr,
+                  asn1c_ioc_table_and_objset_t *opt_ioc) {
+    return member_table_column(arg, expr, opt_ioc, 0);
+}
+
+/*
+ * The column of the table that random filling draws the value of the
+ * component from (see member_table_column()), or -1.
+ */
+static ssize_t
+member_draw_column(arg_t *arg, asn1p_expr_t *expr,
+                   asn1c_ioc_table_and_objset_t *opt_ioc) {
+    return member_table_column(arg, expr, opt_ioc, 1);
 }
 
 /*
@@ -7489,7 +7641,7 @@ member_own_table(arg_t *arg, asn1p_expr_t *v) {
 static int
 emit_member_own_table(arg_t *arg, asn1p_expr_t *v) {
 	asn1c_ioc_table_and_objset_t mtao = member_own_table(arg, v);
-	if(mtao.ioct && member_key_column(arg, v, &mtao) >= 0)
+	if(mtao.ioct && member_draw_column(arg, v, &mtao) >= 0)
 		return emit_ioc_table(arg, arg->expr, mtao);
 	return 0;
 }
@@ -7864,6 +8016,15 @@ selector:
 	} else {
 		OUT("0");
 	}
+	/* The column random filling draws the value from, when it is a table */
+	if(member_draw_column(arg, expr, key_ioc) >= 0) {
+		OUT(", ");
+		if(C99_MODE) OUT(".ioc_key = ");
+		OUT("&asn_IOK_%s_%d", member_name_again(arg, expr),
+			arg->expr->_type_unique_index);
+	} else if(!C99_MODE) {
+		OUT(", 0");
+	}
     OUT(" },\n");
 
 	if(try_inline_default(arg, expr, 0)) {
@@ -7903,6 +8064,20 @@ selector:
 	/* The tables are referred to by the member (they are the PER and OER
 	 * constraints), but the constraint functions are not with
 	 * -fno-constraints */
+	{
+		ssize_t draw_column = member_draw_column(arg, expr, key_ioc);
+		if(draw_column >= 0) {
+			char kname[300];
+			snprintf(kname, sizeof(kname), "%s", member_name_again(arg, expr));
+			REDIR(OT_CODE);
+			OUT("static const asn_ioc_key_t asn_IOK_%s_%d = { asn_IOS_%s_%d, %zd };\n",
+				kname, arg->expr->_type_unique_index,
+				MKID(key_ioc->objset), key_ioc->objset->_type_unique_index,
+				draw_column);
+			OUT("\n");
+			REDIR(save_target);
+		}
+	}
 	if(arg->flags & A1C_NO_CONSTRAINTS)
 		goto tables;
 	REDIR(OT_CODE);
@@ -8003,6 +8178,18 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 
 	if(emit_member_JER_constraints(arg, expr, "type"))
 		return -1;
+
+	if(expr == table_draw_expr && !arg->embed) {
+		char tname[300], sname[300];
+		/* MKID() returns the same buffer each time */
+		snprintf(tname, sizeof(tname), "%s", MKID(expr));
+		snprintf(sname, sizeof(sname), "%s", MKID(table_draw_tao.objset));
+		OUT("static const asn_ioc_key_t asn_IOK_type_%s_%d = { asn_IOS_%s_%d, %zd };\n",
+			tname, expr->_type_unique_index, sname,
+			table_draw_tao.objset->_type_unique_index,
+			table_draw_column);
+		OUT("\n");
+	}
 
 	if(HIDE_INNER_DEFS)
 		OUT("static /* Use -fall-defs-global to expose */\n");
@@ -8143,6 +8330,13 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
                 expr_id, expr->_type_unique_index);
         } else {
             OUT("0");
+        }
+        if(expr == table_draw_expr && !arg->embed) {
+            OUT(", ");
+            if(C99_MODE) OUT(".ioc_key = ");
+            OUT("&asn_IOK_type_%s_%d", expr_id, expr->_type_unique_index);
+        } else if(!C99_MODE) {
+            OUT(", 0");
         }
         OUT(" },\n");
 

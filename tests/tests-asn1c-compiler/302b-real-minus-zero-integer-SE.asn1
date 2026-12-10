@@ -1,0 +1,5 @@
+-- SE: "-0" is the REAL minus zero (X.680 21.8), no INTEGER value.
+ModuleRealMinusZeroInteger DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	i INTEGER ::= -0
+END

@@ -1,11 +1,52 @@
 0.9.29-go.29:
+    * Fixed: C: the random fill (asn_random_fill) of an identifier with a
+      simple table constraint (the id of a component relation constraint,
+      id CL.&id({Set}), or such a type alone) took its value from the range
+      of the field type, not from the object set, so an open type it
+      selects found no row and the SEQUENCE was redrawn at most 16 times:
+      on Windows (15-bit rand()) check-299 failed "Ti: random fill failed",
+      and a sparse set over a wide id (INTEGER (0..65535), three objects)
+      failed nearly every fill. The value is now that of an object of the
+      set, each object equally likely, for any id type the tables hold
+      (INTEGER, ENUMERATED, OBJECT IDENTIFIER, strings, ...) and for a set
+      that is extensible (X.682 10.6, 10.7); no encoding of a given value
+      changes, only the values random fill makes. A new member ioc_key of
+      asn_encoding_constraints_t (an explicit trailing 0 in the generated
+      constraints initializers) and an asn_IOK_ key in the generated code
+      of such a member or defined type tell the skeletons the column
+      (KNOWN-ISSUES row 218). Test: check-305.
+    * Fixed: C: a REAL value written with an exponent (1.5E0, 15e-1, 2.e3,
+      2.) was a parse error, also as an object setting ("Cannot parse
+      Setting token 1.5E0"); it is now a realnumber as a value, DEFAULT,
+      constraint bound and table id (X.680 12.9) (KNOWN-ISSUES row 196).
+      Test: check-302.
+    * Fixed: C: the REAL value -0 did not lex (-0.0 did); it is now minus zero
+      for a REAL value, DEFAULT and table id, distinct from plus zero (X.680
+      21.3 NOTE, 21.8). For INTEGER and ENUMERATED it is still refused, now
+      by the fixer (KNOWN-ISSUES row 200). Test: check-302, check-fixer
+      module 302b.
+    * Fixed: C: a REAL value of an object written { mantissa 15, base 10,
+      exponent -1 } was refused with a message about a DEFAULT; it is now
+      accepted as a table id and value and compared as an abstract value
+      (the base 10 value equals the realnumber of its number, the base 2
+      value is another one with -fwide-types) (X.680 21.5, 21.6, 21.8)
+      (KNOWN-ISSUES row 199). Test: check-302.
+    * Fixed (WIRE CHANGE): C, Go: a REAL DEFAULT written { mantissa M, base B,
+      exponent E } got no default callbacks from the C generator (the member
+      was handled like an OPTIONAL one: always written, never set by the
+      decoder) and was refused by the Go backend. The callbacks are now
+      generated and the Go DEFAULT constant is emitted: DER, PER and OER omit
+      the member when it equals the default, canonical XER writes it
+      (X.680 21.5, 21.6; X.690 11.5; X.693 9.5) (KNOWN-ISSUES row 33). Test:
+      check-303, Go e2e RealMantDefaults.
     * Fixed: Go: the exported <Type><Field>Default() func of a SEQUENCE, SET,
       SEQUENCE OF or SET OF DEFAULT member did not exist when its owner is a
       DEFAULT inline SEQUENCE, the element of a list of lists, an alternative
       of a CHOICE inside a CHOICE or a list, a recursion break, or an
       instance of a parameterized type, while New<Type>() called it and the
       package did not compile. It now exists in each case: the instance of a
-      parameterized type is named after its Go type (OwPar232P0PDefault for
+      parameterized type is named after its Go type, which carries a number
+      taken from the template's position in the file (OwParNP0PDefault for
       the first instance of OwPar). The value is the one the decoders use
       for the absent member (KNOWN-ISSUES row 40). Test: Go e2e
       TestDefaultOwnerFuncs and feature matrix dflt-owner-shapes (test 304).

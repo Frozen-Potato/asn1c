@@ -558,8 +558,13 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
          * computed from a variable at start-up (no "math" import needed:
          * float division by a zero variable yields +-Inf / NaN, negating a
          * zero variable yields -0). */
-        double d = dv->type == ATV_REAL ? dv->value.v_double
-                                        : (double)dv->value.v_integer;
+        double d = 0.0;
+        const char *why = "";
+        /* the same value the C generator stores (also the braces form) */
+        if(!default_real_value(dv, &d, &why)) {
+            ctx->bag->failed = 1;
+            return;
+        }
         if(d != d) {
             form = 3;
             lit = strdup("func() float64 { z := 0.0; return z / z }()");

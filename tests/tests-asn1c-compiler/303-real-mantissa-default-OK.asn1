@@ -1,0 +1,33 @@
+-- OK: Everything is fine
+-- A REAL DEFAULT written { mantissa M, base B, exponent E } (X.680 21.5,
+-- 21.6), with a realnumber with an exponent and with minus zero: the member
+-- is omitted when it has the default value by DER and CER (X.690 11.5) and
+-- written with it by canonical XER (X.693 9.5). See
+-- check-303.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .303
+
+ModuleRealMantissaDefault
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 303 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Dflt ::= SEQUENCE {
+		a REAL DEFAULT { mantissa 15, base 10, exponent -1 },
+		b REAL DEFAULT { mantissa 3, base 2, exponent -1 },
+		c REAL DEFAULT 2.5E1,
+		d REAL DEFAULT -0,
+		e REAL DEFAULT 15e-1,
+		f REAL DEFAULT { mantissa -7, base 10, exponent 2 },
+		g BOOLEAN
+	}
+
+	DfltSet ::= SET {
+		a REAL DEFAULT { mantissa 15, base 10, exponent -1 },
+		g BOOLEAN
+	}
+
+END

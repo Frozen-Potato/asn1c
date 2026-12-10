@@ -55,7 +55,7 @@ asn_TYPE_descriptor_t asn_DEF_CHOICE_unknown = {
 	"CHOICE_unknown",
 	&asn_OP_CHOICE_unknown,
 	0, 0, 0, 0,	/* No tags: the value is not a type of its own */
-	{ 0, 0, CHOICE_unknown_constraint, 0 },
+	{ 0, 0, CHOICE_unknown_constraint, 0, 0 },
 	0, 0,	/* No members */
 	0	/* No specifics */
 };

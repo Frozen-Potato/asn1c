@@ -32,6 +32,7 @@ int asn1p_as_pointer;
 
 static asn1c_integer_t _lex_atoi(const char *ptr), _lex_digits(const char *ptr);
 static double          _lex_atod(const char *ptr);
+static int           _lex_numtok(int tok, int allow_dot), _lex_minus_zero(void);
 
 /*
  * Check that the type is defined in the year of the standard choosen.
@@ -238,28 +239,28 @@ WSP	[\t\r\v\f\n ]
 		asn1p_lval.a_int = _lex_atoi(yytext);
 		if(errno == ERANGE)
 			return -1;
-		return TOK_number_negative;
+		return _lex_numtok(TOK_number_negative, 1);
 	}
 
 [1-9][0-9]*	{
 		asn1p_lval.a_int = _lex_atoi(yytext);
 		if(errno == ERANGE)
 			return -1;
-		return TOK_number;
+		return _lex_numtok(TOK_number, 1);
 	}
 
 "0"	{
 		asn1p_lval.a_int = _lex_atoi(yytext);
 		if(errno == ERANGE)
 			return -1;
-		return TOK_number;
+		return _lex_numtok(TOK_number, 1);
 	}
 
 [-+]?[0-9]+[.]?([eE][-+]?)?[0-9]+ {
 		asn1p_lval.a_dbl = _lex_atod(yytext);
 		if(errno == ERANGE)
 			return -1;
-		return TOK_realnumber;
+		return _lex_numtok(TOK_realnumber, strpbrk(yytext, ".eE") == NULL);
 	}
 
 ABSENT			return TOK_ABSENT;
@@ -551,6 +552,8 @@ WITH			return TOK_WITH;
 	}
 
 <*>.	{
+		int rn = _lex_minus_zero();
+		if(rn) return rn;
 		fprintf(stderr,
 			"Unexpected token at line %d: \"%s\"\n",
 			yylineno, yytext);
@@ -624,3 +627,67 @@ _lex_atod(const char *ptr) {
 	return value;
 }
 
+/*
+ * X.680 12.9: a realnumber is digits, an optional "." with optional digits,
+ * and an optional exponent ("1.5E0", "15e-1", "2.e3"). The scanner rules
+ * match the shorter forms; these read what follows the token just matched
+ * (the whole input is in memory, see asn1p_parse_buffer) and widen it.
+ * _lex_real_tail() returns how many characters after offset `start` continue
+ * the number, or 0.
+ */
+#define	LEX_AHEAD(i)	((i) == 0 ? yy_hold_char : yy_c_buf_p[(i)])
+#define	LEX_ISDIGIT(c)	((c) >= '0' && (c) <= '9')
+
+static int
+_lex_real_tail(int start, int allow_dot) {
+	int p = start, q, dot = 0;
+	if(allow_dot && LEX_AHEAD(p) == '.') {
+		if(LEX_ISDIGIT(LEX_AHEAD(p + 1))) {
+			p++;
+			while(LEX_ISDIGIT(LEX_AHEAD(p))) p++;
+		} else if(LEX_AHEAD(p + 1) == 'e' || LEX_AHEAD(p + 1) == 'E') {
+			p++;	/* "2.e3": only with an exponent */
+			dot = 1;
+		} else {
+			int c = LEX_AHEAD(p + 1);
+			/* "2." alone (12.9), not "2..5" or "2.x" */
+			if(c == 0 || c == ' ' || c == '\t' || c == '\r' || c == '\n'
+			   || c == ',' || c == ')' || c == '}' || c == '|')
+				return p + 1 - start;
+		}
+	}
+	if(LEX_AHEAD(p) == 'e' || LEX_AHEAD(p) == 'E') {
+		q = p + 1;
+		if(LEX_AHEAD(q) == '+' || LEX_AHEAD(q) == '-') q++;
+		if(LEX_ISDIGIT(LEX_AHEAD(q))) {
+			while(LEX_ISDIGIT(LEX_AHEAD(q))) q++;
+			return q - start;
+		}
+	}
+	return dot ? 0 : p - start;
+}
+
+/* A number token `tok` that a realnumber continues (1.5E0, 15e-1, -2e3). */
+static int
+_lex_numtok(int tok, int allow_dot) {
+	int n = _lex_real_tail(0, allow_dot);
+	if(n == 0) return tok;
+	yyless(yyleng + n);
+	asn1p_lval.a_dbl = _lex_atod(yytext);
+	if(errno == ERANGE)
+		return -1;
+	return TOK_realnumber;
+}
+
+/* "-0", "-0e5": minus zero, a realnumber (X.680 21.8). 0 if it is no such. */
+static int
+_lex_minus_zero(void) {
+	if(yytext[0] != '-' || yyleng != 1 || YY_START != INITIAL
+	   || LEX_AHEAD(0) != '0' || LEX_ISDIGIT(LEX_AHEAD(1)))
+		return 0;
+	yyless(2 + _lex_real_tail(1, 1));
+	asn1p_lval.a_dbl = _lex_atod(yytext);
+	if(errno == ERANGE)
+		return -1;
+	return TOK_realnumber;
+}
