@@ -1,4 +1,20 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): C: the element of a SEQUENCE OF or SET OF typed by
+      a class field written in the class (SEQUENCE OF CL.&e with &e
+      ENUMERATED { alpha, beta }, also a SEQUENCE, CHOICE, constrained
+      INTEGER or REAL field) generated C that did not compile (the element's
+      descriptor was not emitted), and a SEQUENCE or SET component or CHOICE
+      alternative typed by such a SEQUENCE, CHOICE or unsigned-range INTEGER
+      field referred to the descriptor of the bare universal type. A
+      component or element typed by a class field is now named after its
+      parent, as the inline type is (-fcompound-names: Cs__e and not
+      CL___e__e; two such components in one module no longer clash, and a
+      defined type TopE ::= CL.&e is TopE), and a BIT STRING field with
+      named bits keeps its NamedBitList (trailing 0 bits are not significant,
+      so DER and canonical encodings and comparisons are those of the inline
+      type; X.680 22.7, X.690 11.2.2). The bytes are those of the same type
+      written inline in every codec (KNOWN-ISSUES rows 193, 195). Test:
+      check-293.
     * Fixed (WIRE CHANGE): C: an extension addition group ([[ ]]) whose
       components are all OPTIONAL or DEFAULT and are all absent or equal to
       their defaults ([[ i INTEGER DEFAULT 7, b BOOLEAN DEFAULT TRUE ]],

@@ -1,0 +1,75 @@
+-- OK: Everything is fine
+-- The element of a SEQUENCE OF or SET OF may be a class field written in the
+-- class (CL.&e with &e ENUMERATED { alpha, beta }, also a SEQUENCE, a CHOICE,
+-- a BIT STRING with named bits, an INTEGER with named numbers or a big
+-- range): the type is the type of the field (X.681 14.3) and the C code is
+-- that of the same list with the type written as the element, in every
+-- syntax. A component or an alternative typed by a class field is named
+-- after its parent, as the inline type is, so two such components of
+-- different types do not clash with -fcompound-names. See
+-- check-293.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .293
+
+ModuleClassFieldListElement
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 293 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&e ENUMERATED { alpha, beta, gamma } UNIQUE,
+		&s SEQUENCE { a INTEGER, b BOOLEAN },
+		&c CHOICE { x INTEGER, y BOOLEAN },
+		&bs BIT STRING { p(0), q(1), r(2) },
+		&i INTEGER { one(1), two(2) } (0..255),
+		&u INTEGER (0..18446744073709551615) }
+
+	-- lists of the fields
+	KofE ::= SEQUENCE OF CL.&e
+	KetE ::= SET OF CL.&e
+	KofS ::= SEQUENCE OF CL.&s
+	KofC ::= SEQUENCE OF CL.&c
+	KofB ::= SEQUENCE OF CL.&bs
+	KofI ::= SEQUENCE OF CL.&i
+	KofU ::= SEQUENCE OF CL.&u
+	-- the same with the types of the fields
+	PofE ::= SEQUENCE OF ENUMERATED { alpha, beta, gamma }
+	PetE ::= SET OF ENUMERATED { alpha, beta, gamma }
+	PofS ::= SEQUENCE OF SEQUENCE { a INTEGER, b BOOLEAN }
+	PofC ::= SEQUENCE OF CHOICE { x INTEGER, y BOOLEAN }
+	PofB ::= SEQUENCE OF BIT STRING { p(0), q(1), r(2) }
+	PofI ::= SEQUENCE OF INTEGER { one(1), two(2) } (0..255)
+	PofU ::= SEQUENCE OF INTEGER (0..18446744073709551615)
+
+	-- components and alternatives, with two lists of one field in a type
+	Ks ::= SEQUENCE { l SEQUENCE OF CL.&e, m SET OF CL.&e,
+		e CL.&e, f CL.&e OPTIONAL, g CL.&e DEFAULT beta,
+		n SEQUENCE OF CL.&s, s CL.&s, u CL.&u }
+	Ps ::= SEQUENCE { l SEQUENCE OF ENUMERATED { alpha, beta, gamma },
+		m SET OF ENUMERATED { alpha, beta, gamma },
+		e ENUMERATED { alpha, beta, gamma },
+		f ENUMERATED { alpha, beta, gamma } OPTIONAL,
+		g ENUMERATED { alpha, beta, gamma } DEFAULT beta,
+		n SEQUENCE OF SEQUENCE { a INTEGER, b BOOLEAN },
+		s SEQUENCE { a INTEGER, b BOOLEAN }, u INTEGER (0..18446744073709551615) }
+	Kt ::= SET { l SEQUENCE OF CL.&e, e CL.&e, g CL.&e DEFAULT gamma }
+	Pt ::= SET { l SEQUENCE OF ENUMERATED { alpha, beta, gamma },
+		e ENUMERATED { alpha, beta, gamma },
+		g ENUMERATED { alpha, beta, gamma } DEFAULT gamma }
+	Kc ::= CHOICE { l SEQUENCE OF CL.&e, e CL.&e, s CL.&s, c CL.&c }
+	Pc ::= CHOICE { l SEQUENCE OF ENUMERATED { alpha, beta, gamma },
+		e ENUMERATED { alpha, beta, gamma },
+		s SEQUENCE { a INTEGER, b BOOLEAN },
+		c CHOICE { x INTEGER, y BOOLEAN } }
+
+	-- a second type with components of the same names
+	Ke ::= SEQUENCE { e CL.&e, i CL.&i, b CL.&bs, u CL.&u }
+	Pe ::= SEQUENCE { e ENUMERATED { alpha, beta, gamma },
+		i INTEGER { one(1), two(2) } (0..255),
+		b BIT STRING { p(0), q(1), r(2) },
+		u INTEGER (0..18446744073709551615) }
+
+END

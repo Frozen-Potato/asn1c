@@ -56,6 +56,7 @@ static int compute_extensions_start(asn1p_expr_t *expr);
 static int expr_break_recursion(arg_t *arg, asn1p_expr_t *expr);
 static int expr_as_xmlvaluelist(arg_t *arg, asn1p_expr_t *expr);
 static int expr_elements_count(arg_t *arg, asn1p_expr_t *expr);
+static asn1p_expr_t *class_field_own_type(arg_t *arg, asn1p_expr_t *memb);
 static int choice_has_unknown_alt(arg_t *arg, asn1p_expr_t *expr);
 static int emit_single_member_OER_constraint_value(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *range);
 static int emit_single_member_OER_constraint_size(arg_t *arg, asn1cnst_range_t *range);
@@ -1389,6 +1390,36 @@ asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	return def_failed ? -1 : 0;
 } /* _SET_def() */
 
+/*
+ * The class field's type when a member (or the element of a SEQUENCE OF /
+ * SET OF) typed by a class field (CL.&f) has a type of its own that is
+ * written in the class (an ENUMERATED with its values, a constructed type,
+ * an INTEGER or a REAL that has a descriptor of its own): the member is
+ * emitted as a copy of it, with its own descriptor. NULL otherwise.
+ */
+static asn1p_expr_t *
+class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
+	asn1p_expr_t *fe;
+	asn1p_ref_t *ref = memb->reference;
+
+	if(memb->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count
+	   || ref->components[ref->comp_count - 1].name[0] != '&')
+		return NULL;
+	fe = WITH_MODULE_NAMESPACE(
+		memb->module, expr_ns,
+		asn1f_class_access_ex(arg->asn, memb->module, expr_ns, memb,
+				      memb->rhs_pspecs, ref));
+	if(!fe || fe->meta_type != AMT_TYPE)
+		return NULL;
+	return ((fe->expr_type & ASN_CONSTR_MASK)
+		|| (fe->expr_type == ASN_BASIC_ENUMERATED
+		    && expr_elements_count(arg, fe))
+		|| (fe->expr_type == ASN_BASIC_INTEGER
+		    && asn1c_type_fits_long(arg, fe) == FL_FITS_UNSIGN)
+		|| (fe->expr_type == ASN_BASIC_REAL
+		    && asn1c_REAL_fits(arg, fe) == RL_FITS_FLOAT32)) ? fe : NULL;
+}
+
 int
 asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1423,6 +1454,11 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	 */
 	memb->marker.flags |= EM_INDIRECT;
 
+	/*
+	 * An element typed by a class field (CL.&f) is a copy of the field's
+	 * type (asn1c_lang_C_type_REFERENCE()): it is written out as the
+	 * field's type is, when that is written in the class.
+	 */
 	if(open_el
 	|| memb->expr_type & ASN_CONSTR_MASK
 	|| ((memb->expr_type == ASN_BASIC_ENUMERATED
@@ -1437,7 +1473,8 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 		&& asn1c_type_fits_long(arg, memb) == FL_FITS_UNSIGN)
 	/* A float-narrowed REAL likewise (NativeReal with specifics). */
 	|| (memb->expr_type == ASN_BASIC_REAL
-		&& asn1c_REAL_fits(arg, memb) == RL_FITS_FLOAT32)) {
+		&& asn1c_REAL_fits(arg, memb) == RL_FITS_FLOAT32)
+	|| class_field_own_type(arg, memb)) {
 		arg_t tmp;
 		asn1p_expr_t *tmp_memb = memb;
 		enum asn1p_expr_marker_e flags = memb->marker.flags;
@@ -2313,6 +2350,14 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 				extract->marker.flags =
 					arg->expr->marker.flags & EM_OPTIONAL;
 			}
+			/* the element of a list is anonymous, as the inline type */
+			extract->_anonymous_type = arg->expr->_anonymous_type;
+			/* and is named after the member's parent, not the class
+			 * (-fcompound-names), as the inline type */
+			extract->parent_expr = arg->expr->parent_expr;
+			if(arg->expr->_anonymous_type)
+				extract->_type_unique_index =
+					arg->expr->_type_unique_index;
 			free(extract->Identifier);
 			extract->Identifier = strdup(arg->expr->Identifier);
 			if(extract->Identifier == NULL) {
@@ -7736,15 +7781,13 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
          * a, b }) the copy has a descriptor of its own, named after the
          * member.
          */
-        asn1p_expr_t *fe = WITH_MODULE_NAMESPACE(
-            expr->module, expr_ns,
-            asn1f_class_access_ex(arg->asn, expr->module, expr_ns, expr,
-                                  expr->rhs_pspecs, expr->reference));
-        if(fe && fe->meta_type == AMT_TYPE
-           && fe->expr_type == ASN_BASIC_ENUMERATED)
-            complex_contents = 1;
+        asn1p_expr_t *fe = class_field_own_type(arg, expr);
+        if(fe) complex_contents = 1;
         if(complex_contents) {
-            OUT("%s_%d", MKID(expr), fe->_type_unique_index);
+            /* the element of a list has the index of its own: two lists
+             * of a type have two elements of the same field */
+            OUT("%s_%d", MKID(expr), expr->_anonymous_type
+                ? expr->_type_unique_index : fe->_type_unique_index);
             OUT(",\n");
             goto selector;
         }

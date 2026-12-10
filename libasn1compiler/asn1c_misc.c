@@ -212,7 +212,22 @@ asn1c_bit_string_has_named_bits(const asn1p_expr_t *expr) {
 const char *
 asn1c_type_name_def(arg_t *arg, asn1p_expr_t *expr) {
 	const char *n = asn1c_type_name(arg, expr, TNF_SAFE);
-	if(asn1c_bit_string_has_named_bits(expr) && strcmp(n, "BIT_STRING") == 0)
+	const asn1p_expr_t *named = expr;
+	if(n && strcmp(n, "BIT_STRING") == 0
+	   && expr->expr_type == A1TC_REFERENCE && expr->reference
+	   && expr->reference->comp_count
+	   && expr->reference->components[expr->reference->comp_count - 1]
+			.name[0] == '&') {
+		/* A member typed by a class field is the field's type (X.681
+		 * 14.3): the named bits of the field are those of the member */
+		named = WITH_MODULE_NAMESPACE(
+			expr->module, expr_ns,
+			asn1f_class_access_ex(arg->asn, expr->module, expr_ns,
+					      expr, expr->rhs_pspecs,
+					      expr->reference));
+	}
+	if(n && asn1c_bit_string_has_named_bits(named)
+	   && strcmp(n, "BIT_STRING") == 0)
 		return "BIT_STRING_named";
 	return n;
 }
