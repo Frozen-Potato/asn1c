@@ -1,0 +1,5 @@
+-- SE: a realnumber is a REAL value only (X.680 19.9, 21.6), no INTEGER value.
+ModuleRealLiteralInteger DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	i INTEGER ::= 1.5
+END

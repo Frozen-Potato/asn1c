@@ -66,6 +66,20 @@ asn1f_check_type_compatibility(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 			return -1;
 		}
 		return 0;
+	case ASN_BASIC_BOOLEAN:
+	case ASN_BASIC_NULL:
+	case ASN_BASIC_REAL:
+	case ASN_BASIC_BIT_STRING:
+	case ASN_BASIC_OCTET_STRING:
+	case ASN_BASIC_RELATIVE_OID:
+	case ASN_BASIC_UTCTime:
+	case ASN_BASIC_GeneralizedTime:
+		/*
+		 * A value reference of the same built-in type, whatever the
+		 * subtype constraints of either (X.680 14.9, B.4, B.5). The
+		 * value is copied from the referenced one.
+		 */
+		return 0;
 	default:
 		if((atype & ASN_STRING_MASK)
 		&& (btype & ASN_STRING_MASK)) {

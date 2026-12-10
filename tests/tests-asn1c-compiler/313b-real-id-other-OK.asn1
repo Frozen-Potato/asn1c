@@ -1,0 +1,11 @@
+-- OK: Everything is fine
+-- 1.5 as a base 10 value and 0.75 as a base 2 value are no clash: a set of
+-- them is accepted with and without -fwide-types (check-real-literal.sh).
+ModuleRealIdOther DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id REAL UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	S CL ::= {
+		{ ID 1.5 V BOOLEAN } |
+		{ ID { mantissa 3, base 2, exponent -2 } V NULL } }
+	T ::= SEQUENCE { id CL.&id({S}), v CL.&V({S}{@id}) }
+END

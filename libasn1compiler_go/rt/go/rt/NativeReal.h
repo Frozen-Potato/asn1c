@@ -54,6 +54,14 @@ typedef struct asn_REAL_wcomps_s {
 /* See REAL.h: judge a native value; returns 1 if it is in the set. */
 int asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *);
 
+/*
+ * Compare a double with a REAL value of a subtype constraint in the order of
+ * X.680 51.4.2 NOTE (MINUS-INFINITY, numbers with minus zero before plus
+ * zero, PLUS-INFINITY, NOT-A-NUMBER): kind is 0, 1 (the number c), 2 or 3 for
+ * the constant. Returns <0, 0 or >0.
+ */
+int asn_REAL_cmp_double(double d, int kind, double c);
+
 typedef struct asn_NativeReal_specifics_s {
     unsigned float_size; /* sizeof(float) or sizeof(double) */
 } asn_NativeReal_specifics_t;

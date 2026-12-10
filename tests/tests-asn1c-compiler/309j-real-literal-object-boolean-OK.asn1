@@ -1,0 +1,8 @@
+-- OK: Everything is fine (the fixer does not look into the settings of an
+-- object; asn1c refuses a realnumber as the BOOLEAN identifier of an object, see check-real-literal.sh)
+ModuleObjBoolean DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id BOOLEAN UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	S CL ::= { { ID 2.5 V BOOLEAN } }
+	T ::= SEQUENCE { id CL.&id({S}), v CL.&V({S}{@id}) }
+END

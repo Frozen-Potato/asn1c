@@ -1,22 +1,47 @@
 #include "asn1fix_internal.h"
 
 /*
- * The lexer reads "-0" as the REAL minus zero (X.680 21.8); that is no
- * INTEGER or ENUMERATED value here (it never parsed as one).
+ * A realnumber (X.680 12.9) or a special real value is a value of the REAL
+ * type only (X.680 21.6): the value of an integer type is a SignedNumber or
+ * an identifier (19.9), of ENUMERATED an identifier (20.4), of BOOLEAN TRUE
+ * or FALSE (18.2), and so on. The lexer reads "-0" as the REAL minus zero
+ * (21.8) and "1.5" as a realnumber, so such a value of another type would
+ * otherwise be read as the bits of a double.
  */
 static int
-minus_zero_for_integer(arg_t *arg, asn1p_expr_t *expr, const asn1p_value_t *v) {
+real_literal_for_other_type(arg_t *arg, asn1p_expr_t *expr,
+                            asn1p_value_t *v) {
+	asn1p_expr_type_e t;
 	asn1p_expr_t *type_expr;
 
-	if(!v || v->type != ATV_REAL || v->value.v_double != 0.0
-	   || !(1.0 / v->value.v_double < 0.0))
+	if(!v || v->type != ATV_REAL)
 		return 0;
 	type_expr = asn1f_find_terminal_type(arg, expr);
-	if(!type_expr || (type_expr->expr_type != ASN_BASIC_INTEGER
-	                  && type_expr->expr_type != ASN_BASIC_ENUMERATED))
+	if(!type_expr)
 		return 0;
-	FATAL("Value -0 of \"%s\" at line %d is not an INTEGER value",
-		expr->Identifier ? expr->Identifier : "?", expr->_lineno);
+	t = type_expr->expr_type;
+	switch(t) {
+	case ASN_BASIC_INTEGER:
+	case ASN_BASIC_ENUMERATED:
+	case ASN_BASIC_BOOLEAN:
+	case ASN_BASIC_NULL:
+	case ASN_BASIC_BIT_STRING:
+	case ASN_BASIC_OCTET_STRING:
+	case ASN_BASIC_OBJECT_IDENTIFIER:
+	case ASN_BASIC_RELATIVE_OID:
+	case ASN_BASIC_UTCTime:
+	case ASN_BASIC_GeneralizedTime:
+		break;
+	default:
+		if(!(t & ASN_STRING_MASK))
+			return 0;
+		break;
+	}
+	FATAL("Value %s of \"%s\" at line %d is a REAL value, not a value of "
+	      "the type %s (X.680 19.9, 21.6)",
+		asn1f_printable_value(v),
+		expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+		ASN_EXPR_TYPE2STR(t));
 	return 1;
 }
 
@@ -29,7 +54,7 @@ asn1f_fix_dereference_values(arg_t *arg) {
 	int r_value = 0;
 
 	if(expr->value && expr->meta_type == AMT_VALUE) {
-		if(minus_zero_for_integer(arg, expr, expr->value))
+		if(real_literal_for_other_type(arg, expr, expr->value))
 			return -1;
 		if(asn1f_value_resolve(arg, expr, 0)) {
 			/* This function will emit messages */
@@ -51,7 +76,7 @@ asn1f_fix_dereference_defaults(arg_t *arg) {
 
 	if(expr->marker.default_value) {
 		arg_t tmparg = *arg;
-		if(minus_zero_for_integer(arg, expr, expr->marker.default_value))
+		if(real_literal_for_other_type(arg, expr, expr->marker.default_value))
 			return -1;
 		asn1p_expr_t tmpexpr = *expr;
 

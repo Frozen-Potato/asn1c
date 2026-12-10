@@ -133,6 +133,14 @@ typedef struct asn_REAL_wcomps_s {
 int asn_REAL_wcomps_REAL(const REAL_t *, const asn_REAL_wcomps_t *);
 
 /*
+ * Compare a double with a REAL value of a subtype constraint in the order of
+ * X.680 51.4.2 NOTE (MINUS-INFINITY, numbers with minus zero before plus
+ * zero, PLUS-INFINITY, NOT-A-NUMBER): kind is 0, 1 (the number c), 2 or 3 for
+ * the constant. Returns <0, 0 or >0.
+ */
+int asn_REAL_cmp_double(double d, int kind, double c);
+
+/*
  * Downcast double to float while checking that no overflow occurs.
  * This allows stricter control of the input data.
  * RETURN VALUES:

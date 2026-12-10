@@ -1,0 +1,48 @@
+-- OK: Everything is fine
+-- A DEFAULT or a value assignment that is a reference to a value of the same
+-- built-in type (a DefinedValue, X.680 14.9 and the clauses of the types
+-- below): BOOLEAN, REAL, OCTET STRING, BIT STRING, RELATIVE-OID, a character
+-- string, INTEGER with or without a subtype. Such references were refused
+-- for every type but INTEGER, ENUMERATED, the strings and OBJECT IDENTIFIER
+-- ("Possibly incompatible type", RELATIVE-OID DEFAULT rel-x). See
+-- check-312.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .312
+
+ModuleValueRefSameType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 312 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	b1 BOOLEAN ::= TRUE
+	b2 BOOLEAN ::= b1
+	r1 REAL ::= 1.5
+	r2 REAL ::= r1
+	os OCTET STRING ::= 'AB'H
+	bs BIT STRING ::= '101'B
+	rel-x RELATIVE-OID ::= { 1 2 }
+	rel-y RELATIVE-OID ::= rel-x
+	u UTF8String ::= "hi"
+	o1 OBJECT IDENTIFIER ::= { 1 3 6 1 }
+	i1 INTEGER ::= 5
+	i2 INTEGER ::= i1
+	SubI ::= INTEGER (1..10)
+	si SubI ::= 7
+
+	T ::= SEQUENCE {
+		a BOOLEAN DEFAULT b2,
+		b REAL DEFAULT r2,
+		c OCTET STRING DEFAULT os,
+		d BIT STRING DEFAULT bs,
+		e RELATIVE-OID DEFAULT rel-y,
+		f UTF8String DEFAULT u,
+		h OBJECT IDENTIFIER DEFAULT o1,
+		i INTEGER DEFAULT i2,
+		j SubI DEFAULT si,
+		k INTEGER DEFAULT si
+	}
+
+END

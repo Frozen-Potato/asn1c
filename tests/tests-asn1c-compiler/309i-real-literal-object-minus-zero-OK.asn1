@@ -1,0 +1,8 @@
+-- OK: Everything is fine (the fixer does not look into the settings of an
+-- object; asn1c refuses -0, a REAL, as the INTEGER identifier of an object, see check-real-literal.sh)
+ModuleObjMinusZero DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id INTEGER UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	S CL ::= { { ID -0 V BOOLEAN } }
+	T ::= SEQUENCE { id CL.&id({S}), v CL.&V({S}{@id}) }
+END

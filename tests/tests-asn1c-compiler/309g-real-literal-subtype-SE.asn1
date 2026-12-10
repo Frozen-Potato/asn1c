@@ -1,0 +1,5 @@
+-- SE: a realnumber DEFAULT of a constrained INTEGER (X.680 19.9, 21.6).
+ModuleRealLiteralSubtype DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a INTEGER (1..3) DEFAULT 1.5 }
+END

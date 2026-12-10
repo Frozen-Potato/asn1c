@@ -44,6 +44,208 @@ ulong_optimization(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *r_size
 		&& native_long_sign(arg, r_value) == 0);
 }
 
+/*
+ * The value set of a REAL type given by value notation: single values and
+ * value ranges whose ends are real numbers, combined by union, intersection,
+ * serial application and EXCEPT (X.680 51.2, 51.4, 51.7). For the purpose of
+ * subtyping the values are ordered MINUS-INFINITY < negative numbers < minus
+ * zero < plus zero < positive numbers < PLUS-INFINITY < NOT-A-NUMBER (51.4.2
+ * NOTE); an unspecified end (MIN, MAX) reaches as far as that order does.
+ * The C expression made tells, from the double `value`, whether it may be in
+ * the set (`upper`: a part that is not understood admits everything) or
+ * is surely in it (!upper: such a part admits nothing), so EXCEPT takes the
+ * safe side of its second operand. Returns a malloc'ed text.
+ */
+static char *
+rc_dup(const char *s) {
+	char *r = strdup(s);
+	if(!r) abort();
+	return r;
+}
+
+static char *
+rc_fmt(const char *fmt, const char *a, const char *b) {
+	size_t n = strlen(fmt) + strlen(a) + (b ? strlen(b) : 0) + 1;
+	char *r = malloc(n);
+	if(!r) abort();
+	snprintf(r, n, fmt, a, b ? b : "");
+	return r;
+}
+
+static char *
+rc_and(char *a, char *b) {
+	char *r;
+	if(!strcmp(a, "1")) { free(a); return b; }
+	if(!strcmp(b, "1")) { free(b); return a; }
+	if(!strcmp(a, "0") || !strcmp(b, "0")) {
+		free(a); free(b);
+		return rc_dup("0");
+	}
+	r = rc_fmt("(%s) && (%s)", a, b);
+	free(a); free(b);
+	return r;
+}
+
+static char *
+rc_or(char *a, char *b) {
+	char *r;
+	if(!strcmp(a, "0")) { free(a); return b; }
+	if(!strcmp(b, "0")) { free(b); return a; }
+	if(!strcmp(a, "1") || !strcmp(b, "1")) {
+		free(a); free(b);
+		return rc_dup("1");
+	}
+	r = rc_fmt("(%s) || (%s)", a, b);
+	free(a); free(b);
+	return r;
+}
+
+static char *
+rc_not(char *a) {
+	char *r;
+	if(!strcmp(a, "0")) { free(a); return rc_dup("1"); }
+	if(!strcmp(a, "1")) { free(a); return rc_dup("0"); }
+	r = rc_fmt("!(%s)", a, 0);
+	free(a);
+	return r;
+}
+
+/* The arguments after `value` of asn_REAL_cmp_double(); 0 if no real number. */
+static int
+rc_endpoint(const asn1p_value_t *v, char *out, size_t size) {
+	double d;
+	char lit[64];
+	int kind = 1;
+
+	if(!v) return 0;
+	if(v->type == ATV_INTEGER)
+		d = (double)v->value.v_integer;
+	else if(v->type == ATV_REAL)
+		d = v->value.v_double;
+	else
+		return 0;
+	if(d != d) {
+		kind = 3;
+		d = 0.0;
+	} else if(d > 1.7976931348623157e308) {
+		kind = 2;
+		d = 0.0;
+	} else if(d < -1.7976931348623157e308) {
+		kind = 0;
+		d = 0.0;
+	}
+	if(kind == 1 && d == 0.0 && (1.0 / d) < 0.0) {
+		strcpy(lit, "-0.0");
+	} else {
+		snprintf(lit, sizeof(lit), "%.17g", d);
+		if(!strpbrk(lit, ".eE")) strcat(lit, ".0");
+	}
+	snprintf(out, size, "%d, %s", kind, lit);
+	return 1;
+}
+
+static int
+rc_tree_has_real(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	switch(ct->type) {
+	case ACT_EL_VALUE:
+		return ct->value && ct->value->type == ATV_REAL;
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE:
+		return (ct->range_start && ct->range_start->type == ATV_REAL)
+		    || (ct->range_stop && ct->range_stop->type == ATV_REAL);
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+	case ACT_CA_EXC:
+		for(i = 0; i < ct->el_count; i++)
+			if(rc_tree_has_real(ct->elements[i])) return 1;
+		return 0;
+	default:
+		return 0;
+	}
+}
+
+static char *
+rc_expr(const asn1p_constraint_t *ct, int upper) {
+	unsigned int i;
+	char a[96], b[96], *r;
+	const char *unknown = upper ? "1" : "0";
+
+	switch(ct->type) {
+	case ACT_EL_VALUE:
+		if(!rc_endpoint(ct->value, a, sizeof(a)))
+			return rc_dup(unknown);
+		r = malloc(sizeof(a) + 40);
+		if(!r) abort();
+		snprintf(r, sizeof(a) + 40, "asn_REAL_cmp_double(value, %s) == 0", a);
+		return r;
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE: {
+		int lopen = ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE;
+		int ropen = ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE;
+		char *lo, *hi;
+		if(!ct->range_start || !ct->range_stop)
+			return rc_dup(unknown);
+		if(ct->range_start->type == ATV_MIN) {
+			lo = rc_dup("1");
+		} else if(rc_endpoint(ct->range_start, a, sizeof(a))) {
+			char t[160];
+			snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
+				a, lopen ? ">" : ">=");
+			lo = rc_dup(t);
+		} else {
+			return rc_dup(unknown);
+		}
+		if(ct->range_stop->type == ATV_MAX) {
+			hi = rc_dup("1");
+		} else if(rc_endpoint(ct->range_stop, b, sizeof(b))) {
+			char t[160];
+			snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
+				b, ropen ? "<" : "<=");
+			hi = rc_dup(t);
+		} else {
+			free(lo);
+			return rc_dup(unknown);
+		}
+		return rc_and(lo, hi);
+	}
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		r = rc_dup("1");
+		for(i = 0; i < ct->el_count; i++)
+			r = rc_and(r, rc_expr(ct->elements[i], upper));
+		return r;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		r = rc_dup("0");
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) {
+				/* extensible: the values added are not known */
+				if(upper) {
+					free(r);
+					return rc_dup("1");
+				}
+				continue;
+			}
+			r = rc_or(r, rc_expr(ct->elements[i], upper));
+		}
+		return r;
+	case ACT_CA_EXC:
+		if(ct->el_count != 2)
+			return rc_dup(unknown);
+		return rc_and(rc_expr(ct->elements[0], upper),
+			rc_not(rc_expr(ct->elements[1], !upper)));
+	default:
+		return rc_dup(unknown);
+	}
+}
+
 int
 asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1cnst_range_t *r_size;
@@ -63,6 +265,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	int real_wcomps = 0;	/* A REAL WITH COMPONENTS check is emitted */
 	int real_wide = 0;	/* ... of a REAL_t, else of a native float */
 	int real_is_float = 0;
+	char *real_vexpr = NULL;	/* REAL value set, see rc_expr() */
 
 	memset(&wide_bounds, 0, sizeof(wide_bounds));
 
@@ -109,6 +312,20 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			real_wide = (arg->flags & A1C_USE_WIDE_TYPES)
 					&& fits == RL_NOTFIT;
 			real_is_float = (fits == RL_FITS_FLOAT32);
+		}
+	}
+	/*
+	 * X.680 51.2, 51.4: a REAL single value or value range with a real
+	 * number, which the integer range above cannot hold.
+	 */
+	if(etype == ASN_BASIC_REAL && rc_tree_has_real(ct)) {
+		real_vexpr = rc_expr(ct, 1);
+		if(!strcmp(real_vexpr, "1")) {
+			free(real_vexpr);
+			real_vexpr = NULL;
+		} else if(r_value) {
+			asn1constraint_range_free(r_value);
+			r_value = 0;
 		}
 	}
 	if(r_size) {
@@ -186,6 +403,9 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			real_set.n_boxes ? "asn_wcomps_boxes" : "0");
 	}
 
+	if(real_vexpr)
+		OUT("double value;\n");
+
 	if(r_size || r_value) {
 		if(r_size) {
 			OUT("size_t size;\n");
@@ -248,6 +468,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	if((r_value) && (!ulong_optimize) && !wide_ab)
 		emit_value_determination_code(arg, etype, r_value);
+	if(real_vexpr)
+		emit_value_determination_code(arg, etype, NULL);
 	if(r_size)
 		emit_size_determination_code(arg, etype);
 
@@ -304,6 +526,11 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
                 value_unused = 1;
             }
             abuf_free(ab);
+		}
+		if(real_vexpr) {
+			if(got_something) { OUT("\n"); OUT(" && "); }
+			OUT("(%s)", real_vexpr);
+			got_something++;
 		}
 		if(real_wcomps) {
 			if(got_something) { OUT("\n"); OUT(" && "); }
@@ -370,6 +597,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 end:
 	if (wide_ab) abuf_free(wide_ab);
+	free(real_vexpr);
 	free(wide_bounds.bound);
 	if (r_value) asn1constraint_range_free(r_value);
 	if (r_size) asn1constraint_range_free(r_size);
@@ -964,7 +1192,8 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 		}
 		break;
 	case ASN_BASIC_REAL:
-		if(arg->flags & A1C_USE_WIDE_TYPES) {
+		if((arg->flags & A1C_USE_WIDE_TYPES)
+		   && asn1c_REAL_fits(arg, arg->expr) == RL_NOTFIT) {
 			OUT("if(asn_REAL2double(st, &value)) {\n");
 				INDENT(+1);
 				OUT("ASN__CTFAIL(app_key, td, sptr,\n");

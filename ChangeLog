@@ -1,4 +1,22 @@
 0.9.29-go.29:
+    * Fixed: a REAL literal (1.5, -0, a special real value) as the value or
+      the DEFAULT of an INTEGER, ENUMERATED, BOOLEAN, NULL, BIT STRING, OCTET
+      STRING, OBJECT IDENTIFIER, RELATIVE-OID, time or character string type,
+      or as the setting of an object field of such a type, is refused with the
+      type named instead of giving the bits of the double (X.680 19.9, 21.6);
+      a reference to a value of the same built-in type (BOOLEAN, REAL, OCTET
+      STRING, BIT STRING, RELATIVE-OID, UTCTime, GeneralizedTime) as a DEFAULT
+      or a value is accepted, it was refused as "Possibly incompatible type"
+      (X.680 14.9); a REAL subtype range or single value with real number ends
+      (REAL (1.5..2.5E1), REAL (2.5), unions, EXCEPT) is enforced by
+      asn_check_constraints(), in the order of X.680 51.4.2 NOTE (new
+      asn_REAL_cmp_double() in REAL.c), and the open range ends 1.5<..2.5 and
+      1.5..<2.5 are read (a "<" was "Unexpected token"); without -fwide-types
+      an object set with the base 10 and the base 2 value of one number as the
+      identifier is refused, naming -fwide-types (a double has no base,
+      X.680 21.3 NOTE, X.681 9.7). INPUT NOW REFUSED / CONSTRAINT NOW ENFORCED
+      (KNOWN-ISSUES rows 215, 216, 217, 36). Test: check-308, check-312,
+      check-313, check-real-literal.sh, the 309 modules.
     * Fixed: Go: a mandatory member written with
       --<ASN1C:RepresentAsPointer>-- (an inline SEQUENCE, SET, CHOICE,
       SEQUENCE OF, ENUMERATED or a leaf type; the C slot is a pointer, the

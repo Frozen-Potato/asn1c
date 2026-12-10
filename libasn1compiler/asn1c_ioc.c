@@ -650,6 +650,14 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             return 0;
         }
 
+        if(expr_value->value->type == ATV_REAL) {
+            FATAL("Value %s of the field %s is a REAL value, not a value of "
+                  "the type %s (X.680 19.9, 21.6)",
+                  asn1f_printable_value(expr_value->value),
+                  cell->field->Identifier, ASN_EXPR_TYPE2STR(cv_type->expr_type));
+            return -1;
+        }
+
         switch(expr_value->value->type) {
         case ATV_INTEGER:
             if(primitive_representation) {
@@ -1061,6 +1069,55 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
     }
 }
 
+/*
+ * The identifier of an object is UNIQUE (X.681 9.7), so two objects of a set
+ * that give the same number as a base 10 value and as a base 2 value, two
+ * values by X.680 21.3 NOTE, are valid. A REAL held as a C double has no base:
+ * the table could not tell the two objects apart, the second could never be
+ * selected. Without -fwide-types such a set is refused (REAL_t holds the
+ * base, see asn1c_ioc_strict_compare_fn()).
+ */
+static int
+ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
+                        const char *setname) {
+    if(ioct->rows == 0) return 0;
+    for(size_t cn = 0; cn < ioct->row[0]->columns; cn++) {
+        if(!ioct->row[0]->column[cn].field->unique) continue;
+        if(ioc_column_real(arg, ioct, cn) != (int)IOC_REAL_DOUBLE) continue;
+        for(size_t a = 0; a < ioct->rows; a++) {
+            const asn1p_expr_t *va = ioct->row[a]->column[cn].value;
+            double da;
+            int ba = 0;
+            const char *why = "";
+            if(!va || !va->value
+               || !default_real_value_ex(va->value, &da, &ba, NULL, NULL, &why)
+               || da == 0.0 || da != da || da - da != 0.0)
+                continue;
+            for(size_t b = a + 1; b < ioct->rows; b++) {
+                const asn1p_expr_t *vb = ioct->row[b]->column[cn].value;
+                double db;
+                int bb = 0;
+                if(!vb || !vb->value
+                   || !default_real_value_ex(vb->value, &db, &bb, NULL, NULL,
+                                             &why)
+                   || da != db)
+                    continue;
+                if((ba == 2) == (bb == 2)) continue;
+                FATAL("The object set %s has two objects whose identifier "
+                      "%s is the number %s, written as a base 2 value and "
+                      "as a base 10 value: they are two values (X.680 "
+                      "21.3 NOTE), but without -fwide-types a REAL is a C "
+                      "double that has no base, so the second object could "
+                      "never be selected; use -fwide-types",
+                      setname, ioct->row[0]->column[cn].field->Identifier,
+                      asn1f_printable_value(va->value));
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
+
 int
 emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t ioc_tao) {
     size_t columns = 0;
@@ -1071,6 +1128,9 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
     REDIR(OT_IOC_TABLES);
 
     if(ioc_table_emitted(arg, ioc_tao)) return 0;
+
+    if(ioc_check_real_id_bases(arg, ioc_tao.ioct, MKID(ioc_tao.objset)))
+        return -1;
 
     /* Emit values that are used in the Information Object Set table first */
     for(size_t rn = 0; rn < ioc_tao.ioct->rows; rn++) {

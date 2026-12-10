@@ -1,0 +1,5 @@
+-- SE: a realnumber is no character string value (X.680 21.6).
+ModuleRealLiteralString DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a UTF8String DEFAULT 2.5 }
+END

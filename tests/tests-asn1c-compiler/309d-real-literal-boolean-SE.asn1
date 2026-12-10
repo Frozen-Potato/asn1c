@@ -1,0 +1,5 @@
+-- SE: a realnumber is no BOOLEAN value (X.680 18.2, 21.6).
+ModuleRealLiteralBoolean DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a BOOLEAN DEFAULT 2.5 }
+END

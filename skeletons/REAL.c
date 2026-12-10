@@ -639,6 +639,32 @@ asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set) {
     return 0;
 }
 
+/*
+ * X.680 51.4.2 NOTE: for the purpose of subtyping MINUS-INFINITY is less than
+ * all real values, minus zero is less than plus zero, PLUS-INFINITY exceeds
+ * all real values except NOT-A-NUMBER, which exceeds all. The constant is
+ * MINUS-INFINITY (kind 0), the number c (1), PLUS-INFINITY (2) or
+ * NOT-A-NUMBER (3). Returns <0, 0, >0 as d is less than, equal to or greater
+ * than it.
+ */
+int
+asn_REAL_cmp_double(double d, int kind, double c) {
+    int rank;
+
+    if(d != d) rank = 3;
+    else if((d - d) != 0.0) rank = d > 0 ? 2 : 0;
+    else rank = 1;
+    if(rank != kind) return rank < kind ? -1 : 1;
+    if(kind != 1) return 0;
+    if(d < c) return -1;
+    if(d > c) return 1;
+    if(d == 0.0) {
+        int dneg = 1.0 / d < 0, cneg = 1.0 / c < 0;
+        if(dneg != cneg) return dneg ? -1 : 1;
+    }
+    return 0;
+}
+
 int
 asn_REAL_wcomps_REAL(const REAL_t *st, const asn_REAL_wcomps_t *set) {
     double d;

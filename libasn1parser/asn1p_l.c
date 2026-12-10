@@ -3514,6 +3514,8 @@ YY_RULE_SETUP
 {
 		int rn = _lex_minus_zero();
 		if(rn) return rn;
+		/* the open end of a value range, 1<..2 and 1..<2 (X.680 51.4.3) */
+		if(yytext[0] == '<') return '<';
 		fprintf(stderr,
 			"Unexpected token at line %d: \"%s\"\n",
 			asn1p_lineno, asn1p_text);

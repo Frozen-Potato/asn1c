@@ -1,0 +1,5 @@
+-- SE: a DEFAULT of an INTEGER that is a realnumber (X.680 19.9, 21.6).
+ModuleRealLiteralIntegerDefault DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a INTEGER DEFAULT 1.5 }
+END

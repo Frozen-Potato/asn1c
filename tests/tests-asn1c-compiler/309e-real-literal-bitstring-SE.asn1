@@ -1,0 +1,5 @@
+-- SE: a realnumber is no BIT STRING value (X.680 22.9, 21.6).
+ModuleRealLiteralBitString DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	b BIT STRING ::= 1.5
+END

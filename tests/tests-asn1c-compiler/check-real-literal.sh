@@ -1,0 +1,51 @@
+#!/bin/sh
+
+# Value notations that a type does not have, and a table that a C double
+# cannot hold, stop generation with a message (nothing is written, -P prints):
+#  - a REAL literal is the value of no other type, also as a setting of an
+#    object (X.680 19.9, 21.6; the fixer refuses it in a value assignment and
+#    a DEFAULT, see 309-real-literal-integer-SE.asn1 and its siblings);
+#  - an object set with the base 10 value and the base 2 value of one number
+#    as identifiers is accepted with -fwide-types and refused without it
+#    (X.680 21.3 NOTE, X.681 9.7; see 313-real-id-bases-OK.asn1).
+
+top_srcdir="${top_srcdir:-../..}"
+top_builddir="${top_builddir:-../..}"
+asn1c="$(cd "${top_builddir}" && pwd)/asn1c/asn1c"
+skel="$(cd "${top_srcdir}" && pwd)/skeletons"
+fail=0
+
+m="${top_srcdir}/tests/tests-asn1c-compiler"
+
+# bad <label> <flags> <message-regex> <module file>
+bad() {
+	label=$1; flags=$2; msg=$3; file=$4
+	out=$("$asn1c" -S "$skel" $flags -P "$m/$file" 2>&1 >/dev/null)
+	rc=$?
+	[ $rc != 0 ] || { echo "FAIL: $label accepted"; fail=1; }
+	echo "$out" | grep -q -- "$msg" || {
+		echo "FAIL: $label: message lacks $msg"; echo "$out"; fail=1; }
+}
+
+# good <label> <flags> <module file>
+good() {
+	label=$1; flags=$2; file=$3
+	out=$("$asn1c" -S "$skel" $flags -P "$m/$file" 2>&1 >/dev/null)
+	rc=$?
+	[ $rc = 0 ] || { echo "FAIL: $label refused"; echo "$out"; fail=1; }
+}
+
+bad int-object-id '' 'is a REAL value, not a value of the type INTEGER' \
+	309h-real-literal-object-integer-OK.asn1
+bad int-object-minus-zero '' 'is a REAL value, not a value of the type INTEGER' \
+	309i-real-literal-object-minus-zero-OK.asn1
+bad bool-object-id '' 'is a REAL value, not a value of the type BOOLEAN' \
+	309j-real-literal-object-boolean-OK.asn1
+
+bad real-id-bases '' 'use -fwide-types' 313-real-id-bases-OK.asn1
+good real-id-bases-wide '-fwide-types' 313-real-id-bases-OK.asn1
+# other numbers are no clash
+good real-id-other '' 313b-real-id-other-OK.asn1
+good real-id-other-wide '-fwide-types' 313b-real-id-other-OK.asn1
+
+exit $fail
