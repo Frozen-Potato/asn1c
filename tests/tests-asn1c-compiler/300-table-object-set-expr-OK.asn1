@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+-- The ObjectSet of a SimpleTableConstraint is any object set, set arithmetic,
+-- union and inline objects included (X.682 10.3): "CL.&id({ S0 ^ S1 })".
+-- The set is the same as the one named. See
+-- check-300.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .300
+
+ModuleTableObjectSetExpr
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 300 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (1..6) UNIQUE, &Value } WITH SYNTAX { ID &id VAL &Value }
+	S0 CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL INTEGER (0..9) } | { ID 3 VAL NULL } }
+	S1 CL ::= { { ID 2 VAL INTEGER (0..9) } | { ID 4 VAL BOOLEAN } }
+
+	Ai ::= SEQUENCE { id CL.&id({ S0 ^ S1 }) }
+	Au ::= SEQUENCE { id CL.&id({ S0 | S1 }) }
+	Ax ::= SEQUENCE { id CL.&id({ S0 EXCEPT S1 }) }
+	-- parentheses, an inline object, a list of them, OPTIONAL
+	Ap ::= SEQUENCE { id CL.&id({ (S0 | S1) EXCEPT { ID 1 VAL BOOLEAN } }) }
+	Ao ::= SEQUENCE { id CL.&id({ { ID 5 VAL NULL } | S1 }) }
+	Al ::= SEQUENCE { a SEQUENCE OF CL.&id({ S0 ^ S1 }), b CL.&id({ S0 EXCEPT S1 }) OPTIONAL }
+
+END

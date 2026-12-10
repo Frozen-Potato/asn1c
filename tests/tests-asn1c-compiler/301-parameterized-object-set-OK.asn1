@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+-- A parameterized object set assignment (X.683 8.1, 9.2) with set arithmetic
+-- on the parameter, used in a table constraint: "P { S0 }". See
+-- check-301.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .301
+
+ModuleParameterizedObjectSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 301 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (1..6) UNIQUE, &Value } WITH SYNTAX { ID &id VAL &Value }
+	S0 CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL INTEGER (0..9) } | { ID 3 VAL NULL } }
+	S1 CL ::= { { ID 2 VAL INTEGER (0..9) } | { ID 4 VAL BOOLEAN } }
+
+	P { CL : Set } CL ::= { Set EXCEPT S1 }
+	Q { CL : A, CL : B } CL ::= { (A | B) ^ S0 }
+	R { CL : Set } CL ::= { P { Set } | { ID 6 VAL NULL } }
+	Tp ::= SEQUENCE { id CL.&id({ P { S0 } }) }
+	Tq ::= SEQUENCE { id CL.&id({ Q { S0, S1 } }) }
+	Tr ::= SEQUENCE { id CL.&id({ R { S0 } }) }
+	-- inline operands, and the set arithmetic around the use
+	Ts ::= SEQUENCE { id CL.&id({ P { S0 | S1 } | S1 }) }
+
+END

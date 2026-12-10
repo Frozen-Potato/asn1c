@@ -11,7 +11,15 @@
  * "x" (the first dot after '@' is the one of "@.", the others are the
  * levels). White-space and comments between the dots are dropped by the
  * scanner, so "@. . x" is the same.
+ *
+ * A table constraint "(" "{" ObjectSet "}" ")" whose set is more than one
+ * defined set name (set arithmetic, a parameterized set, an inline object,
+ * X.682 10.3 SimpleTableConstraint) is handed to the grammar as
+ * CONSTRAINED BY { --OBJSET-- ... }: the grammar reads the text of the braces
+ * as it does for any user defined constraint, and the fixer finds the marker
+ * and makes an object set of it (asn1f_hoist_table_object_sets()).
  */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,19 +28,27 @@
 
 int asn1p_lex(void);
 int asn1p_lex_raw(void);
+void asn1p_lexer_hack_push_opaque_state(void);
 void asn1p_lex_wrap_reset(void);
 
-#define	WRAP_QUEUE	8
+#define	WRAP_QUEUE	64
 
 static struct {
 	int token;
 	YYSTYPE lval;
 } queue[WRAP_QUEUE];
 static int q_head, q_count;
+static int prev_tok, prev_prev;	/* the tokens returned before this one */
+static int from_queue;		/* the current token came from the queue */
+static int objset_open;		/* inside a rewritten "(CONSTRAINED BY {...}" */
+static int pset_depth;		/* braces open in a rewritten parameterized set */
+static int pset_first;		/* the next opaque token is the synthesized one */
 
 void
 asn1p_lex_wrap_reset(void) {
 	q_head = q_count = 0;
+	prev_tok = prev_prev = objset_open = 0;
+	pset_depth = pset_first = 0;
 }
 
 static void
@@ -49,12 +65,256 @@ is_dot(int t) {
 	return t == '.' || t == TOK_TwoDots || t == TOK_ThreeDots;
 }
 
+static int lex_merged(void);
+
+
+static int
+is_refname(int t) {
+	return t == TOK_typereference || t == TOK_capitalreference;
+}
+
+static void
+append(char **buf, size_t *len, const char *s) {
+	size_t l = strlen(s);
+	char *p = realloc(*buf, *len + l + 1);
+	if(!p) return;
+	memcpy(p + *len, s, l + 1);
+	*buf = p;
+	*len += l;
+}
+
+/* The text of a token read while looking at what follows "(" "{". */
+static const char *
+token_text(int t, const YYSTYPE *lv) {
+	switch(t) {
+	case TOK_typereference:
+	case TOK_capitalreference:
+		return lv->tv_str;
+	case '^': return "^";
+	case '|': return "|";
+	case ',': return ",";
+	case '(': return "(";
+	case '{': return "{";
+	case '.': return ".";
+	case TOK_UNION: return "UNION";
+	case TOK_INTERSECTION: return "INTERSECTION";
+	case TOK_EXCEPT: return "EXCEPT";
+	case TOK_ThreeDots: return "...";
+	default: return NULL;
+	}
+}
+
+/*
+ * "(" "{" was read, "{" is the current token. Look at the next one or two
+ * tokens: "{" Name "}" is a defined object set (the grammar's own table
+ * constraint), anything else that can start an object set expression is
+ * turned into CONSTRAINED BY { --OBJSET-- ... }.
+ */
+static int
+table_object_set(void) {
+	YYSTYPE lv1, lv2;
+	int t1, t2 = 0;
+	char *text = NULL;
+	size_t len = 0;
+	const char *s1, *s2 = "";
+	YYSTYPE none;
+
+	memset(&none, 0, sizeof(none));
+	t1 = asn1p_lex_raw();
+	lv1 = asn1p_lval;
+	if(is_refname(t1)) {
+		t2 = asn1p_lex_raw();
+		lv2 = asn1p_lval;
+		if(t2 == '}') {
+			q_push(t1, &lv1);
+			q_push(t2, &lv2);
+			return '{';
+		}
+		s2 = token_text(t2, &lv2);
+	} else if(t1 != '(' && t1 != '{') {
+		q_push(t1, &lv1);
+		return '{';
+	}
+	s1 = token_text(t1, &lv1);
+	if(!s1 || !s2) {
+		q_push(t1, &lv1);
+		if(t2) q_push(t2, &lv2);
+		return '{';
+	}
+	append(&text, &len, " --OBJSET-- ");
+	append(&text, &len, s1);
+	append(&text, &len, " ");
+	append(&text, &len, s2);
+	append(&text, &len, " ");
+	if(t1 == '{') asn1p_lexer_hack_push_opaque_state();
+	if(t2 == '{') asn1p_lexer_hack_push_opaque_state();
+	if(is_refname(t1)) free(lv1.tv_str);
+	if(t2 && is_refname(t2)) free(lv2.tv_str);
+	if(!text) return '{';
+	{
+		YYSTYPE lv;
+		memset(&lv, 0, sizeof(lv));
+		lv.tv_opaque.buf = text;
+		lv.tv_opaque.len = (int)len;
+		q_push(TOK_BY, &none);
+		q_push('{', &none);
+		q_push(TOK_opaque, &lv);
+	}
+	objset_open = 1;
+	return TOK_CONSTRAINED;
+}
+
+
+/*
+ * A parameterized information object set assignment (X.683 8.1, 9.2):
+ *   Name { Class : Param, ... } Class ::= { ObjectSetSpec }
+ * The grammar has no rule for it. It is handed over as the parameterized
+ * type assignment
+ *   Name { Class : Param, ... } ::= Class ( CONSTRAINED BY { --PSET-- ... } )
+ * and the fixer takes the text as the set (asn1f_hoist_table_object_sets()
+ * expands it where "Name { Actual }" is used in a table constraint).
+ * t0 is the first token (a type reference) of a possible assignment; its
+ * value is in lv0.
+ */
+static int
+pset_assignment(int t0, const YYSTYPE *lv0) {
+	int tk[40], n = 0, i, ok = 0, colon = 0;
+	YYSTYPE lvs[40];
+	int t;
+	char *text = NULL;
+	size_t len = 0;
+	const char *s1;
+	int cls, ppeq, brace;
+
+#define NEXT() do { if(n >= 38) goto fail; t = asn1p_lex_raw(); \
+	tk[n] = t; lvs[n] = asn1p_lval; n++; } while(0)
+	NEXT();
+	if(t != '{') goto fail;
+	NEXT();
+	if(!is_refname(t)) goto fail;
+	NEXT();
+	if(t != ':') goto fail;
+	colon = 1;
+	for(;;) {
+		NEXT();
+		if(t == '}') break;
+		if(t != ',' && t != ':' && !is_refname(t)
+		   && t != TOK_identifier)
+			goto fail;
+	}
+	NEXT(); cls = n - 1;
+	if(!is_refname(t)) goto fail;
+	NEXT(); ppeq = n - 1;
+	if(t != TOK_PPEQ) goto fail;
+	NEXT(); brace = n - 1;
+	if(t != '{') goto fail;
+	(void)colon; (void)cls; (void)ppeq; (void)brace;
+	/* the first token of the set specification */
+	{
+		YYSTYPE b;
+		int tb = asn1p_lex_raw();
+		b = asn1p_lval;
+		s1 = token_text(tb, &b);
+		if(!s1 || (tb != '(' && tb != '{' && !is_refname(tb))) {
+			if(n < 38) { tk[n] = tb; lvs[n] = b; n++; }
+			goto fail;
+		}
+		append(&text, &len, " --PSET-- ");
+		append(&text, &len, s1);
+		append(&text, &len, " ");
+		pset_depth = 1;
+		if(tb == '{') {
+			asn1p_lexer_hack_push_opaque_state();
+			pset_depth++;
+		}
+		if(is_refname(tb)) free(b.tv_str);
+	}
+	if(!text) goto fail;
+	ok = 1;
+fail:
+	if(!ok) {
+		for(i = 0; i < n; i++) q_push(tk[i], &lvs[i]);
+		asn1p_lval = *lv0;
+		return t0;
+	}
+	/* Name { params } ::= Class ( CONSTRAINED BY { text */
+	for(i = 0; i < cls; i++) q_push(tk[i], &lvs[i]);
+	q_push(TOK_PPEQ, &lvs[ppeq]);
+	q_push(tk[cls], &lvs[cls]);
+	{
+		YYSTYPE none, lv;
+		memset(&none, 0, sizeof(none));
+		memset(&lv, 0, sizeof(lv));
+		q_push('(', &none);
+		q_push(TOK_CONSTRAINED, &none);
+		q_push(TOK_BY, &none);
+		q_push('{', &none);
+		lv.tv_opaque.buf = text;
+		lv.tv_opaque.len = (int)len;
+		q_push(TOK_opaque, &lv);
+	}
+	pset_first = 1;
+	asn1p_lval = *lv0;
+	return t0;
+#undef NEXT
+}
+
 int
 asn1p_lex(void) {
+	int t = lex_merged();
+
+	/*
+	 * The "(" of a constraint, not the "(" of a parenthesized element set,
+	 * which is inside the constraint, after an operator or another "(":
+	 * only the first has the table constraint alternative.
+	 */
+	if(!from_queue && t == '{' && prev_tok == '(' && prev_prev != '(' && prev_prev != '|'
+	   && prev_prev != '^' && prev_prev != ',' && prev_prev != TOK_UNION
+	   && prev_prev != TOK_INTERSECTION && prev_prev != TOK_EXCEPT
+	   && prev_prev != TOK_ALL) {
+		t = table_object_set();
+	} else if(t == '{' && objset_open && prev_tok == TOK_opaque) {
+		fprintf(stderr,
+			"ASN.1 grammar error: a component relation constraint "
+			"takes a defined object set, not an object set "
+			"expression: ComponentRelationConstraint ::= "
+			"\"{\" DefinedObjectSet \"}\" \"{\" AtNotation "
+			"\",\" + \"}\" (X.682 10.3)\n");
+		return -1;
+	} else if(t == ')') {
+		objset_open = 0;
+	} else if(!from_queue && is_refname(t) && prev_tok != TOK_PPEQ
+		  && !pset_depth) {
+		YYSTYPE lv0 = asn1p_lval;
+		t = pset_assignment(t, &lv0);
+	} else if(t == TOK_opaque && pset_depth) {
+		if(pset_first) {
+			pset_first = 0;
+		} else if(asn1p_lval.tv_opaque.len == 1
+			  && asn1p_lval.tv_opaque.buf[0] == '{') {
+			pset_depth++;
+		} else if(asn1p_lval.tv_opaque.len == 1
+			  && asn1p_lval.tv_opaque.buf[0] == '}') {
+			if(--pset_depth == 0) {
+				YYSTYPE none;
+				memset(&none, 0, sizeof(none));
+				q_push(')', &none);
+			}
+		}
+	}
+	prev_prev = prev_tok;
+	prev_tok = t;
+	return t;
+}
+
+static int
+lex_merged(void) {
 	int t, n, i;
 	YYSTYPE lv;
 
+	from_queue = 0;
 	if(q_count) {
+		from_queue = 1;
 		t = queue[q_head].token;
 		asn1p_lval = queue[q_head].lval;
 		q_head = (q_head + 1) % WRAP_QUEUE;

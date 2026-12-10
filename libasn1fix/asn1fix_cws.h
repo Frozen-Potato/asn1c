@@ -14,4 +14,7 @@ int asn1f_parse_class_object(arg_t *arg);
  */
 int asn1f_object_set_is_arithmetic(arg_t *arg, const asn1p_constraint_t *ct);
 
+/* Make the object set expressions of table constraints into sets. */
+int asn1f_hoist_table_object_sets(arg_t *arg);
+
 #endif	/* ASN1FIX_CLASS_WITH_SYNTAX_H */

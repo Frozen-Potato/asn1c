@@ -1,0 +1,49 @@
+-- OK: Everything is fine
+-- Objects of a class without WITH SYNTAX are written in the DefaultSyntax,
+-- "{" FieldSetting "," * "}": one setting for each field that is not OPTIONAL
+-- and has no DEFAULT, at most one for the others, in any order (X.681 11.4,
+-- 11.5), in an object set, in an object assignment and in set arithmetic
+-- (X.681 12.3). See check-299.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .299
+
+ModuleDefaultSyntax
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 299 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&id INTEGER (1..6) UNIQUE,
+		&Value,
+		&flag BOOLEAN OPTIONAL,
+		&n INTEGER DEFAULT 5
+	}
+
+	-- an object, in the DefaultSyntax
+	o CL ::= { &id 4, &Value OCTET STRING (SIZE(1..2)), &n 7 }
+
+	-- inline objects, the settings in any order, an optional one set
+	S0 CL ::= {
+		{ &id 1, &Value BOOLEAN } |
+		{ &Value INTEGER (0..9), &id 2 } |
+		{ &id 3, &Value NULL, &flag TRUE } |
+		o
+	}
+	S1 CL ::= {
+		{ &id 2, &Value INTEGER (0..9) } | { &id 5, &Value BOOLEAN } |
+		{ &Value NULL, &flag TRUE, &id 3 }
+	}
+
+	-- set arithmetic over such sets
+	SU CL ::= { S0 | S1 }
+	SI CL ::= { S0 ^ S1 }
+	SX CL ::= { S0 EXCEPT S1 }
+
+	Ta ::= SEQUENCE { id CL.&id({S0}), v CL.&Value({S0}{@id}) }
+	Tu ::= SEQUENCE { id CL.&id({SU}), v CL.&Value({SU}{@id}) }
+	Ti ::= SEQUENCE { id CL.&id({SI}), v CL.&Value({SI}{@id}) }
+	Tx ::= SEQUENCE { id CL.&id({SX}), v CL.&Value({SX}{@id}) }
+
+END

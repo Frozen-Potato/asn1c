@@ -1,0 +1,135 @@
+/*
+ * Object sets written with objects in the DefaultSyntax (see
+ * 299-default-syntax-OK.asn1): the table of each set has the objects, in the
+ * settings written in any order, the object assignment, and the sets made by
+ * union, intersection and EXCEPT of them (X.681 11.5, 12.3). They had no
+ * objects.
+ */
+#undef	NDEBUG
+#include <stdio.h>
+#include <stdlib.h>
+#include <stddef.h>
+#include <string.h>
+#include <assert.h>
+
+#include <asn_application.h>
+#include <asn_random_fill.h>
+#include <Ta.h>
+#include <Tu.h>
+#include <Ti.h>
+#include <Tx.h>
+
+/* every syntax decodes the bytes of st back to a value equal to st */
+static void
+round_trips(const asn_TYPE_descriptor_t *td, const void *st) {
+	static const enum asn_transfer_syntax syns[] = {
+		ATS_BER, ATS_DER, ATS_BASIC_XER, ATS_CANONICAL_XER, ATS_JER,
+		ATS_UNALIGNED_BASIC_PER, ATS_UNALIGNED_CANONICAL_PER,
+		ATS_ALIGNED_BASIC_PER, ATS_ALIGNED_CANONICAL_PER, ATS_BASIC_OER,
+		ATS_CANONICAL_OER
+	};
+	size_t i;
+	for(i = 0; i < sizeof(syns) / sizeof(syns[0]); i++) {
+		asn_encode_to_new_buffer_result_t r =
+			asn_encode_to_new_buffer(0, syns[i], td, st);
+		void *back = 0;
+		asn_dec_rval_t rv;
+		assert(r.buffer && r.result.encoded > 0);
+		rv = asn_decode(0, syns[i], td, &back, r.buffer,
+				(size_t)r.result.encoded);
+		if(rv.code != RC_OK) {
+			fprintf(stderr, "%s: syntax %d: cannot decode\n",
+				td->name, (int)syns[i]);
+			abort();
+		}
+		if(td->op->compare_struct(td, st, back) != 0
+		   || td->op->compare_struct(td, back, st) != 0) {
+			fprintf(stderr, "%s: syntax %d: decoded value differs\n",
+				td->name, (int)syns[i]);
+			abort();
+		}
+		ASN_STRUCT_FREE(*td, back);
+		free(r.buffer);
+	}
+}
+
+/* the identifiers of a value, -1 ended; the allowed ones, -1 ended */
+typedef void (*ids_f)(const void *st, asn_int_t *out);
+
+static int
+allowed(const asn_int_t *set, asn_int_t id) {
+	for(; *set >= 0; set++)
+		if(*set == id) return 1;
+	return 0;
+}
+
+/*
+ * Fill n times: each value checks, every identifier is one of the set, it
+ * round-trips, and every identifier of the set is drawn at least once.
+ */
+static void
+fill(const asn_TYPE_descriptor_t *td, ids_f ids, const asn_int_t *set, int n) {
+	int seen[16] = {0};
+	int k, i;
+	for(k = 0; k < n; k++) {
+		void *st = 0;
+		char errbuf[256];
+		size_t errlen = sizeof(errbuf);
+		asn_int_t v[8];
+		if(asn_random_fill(td, &st, 16) != 0) {
+			fprintf(stderr, "%s: random fill failed\n", td->name);
+			abort();
+		}
+		assert(st);
+		if(asn_check_constraints(td, st, errbuf, &errlen) != 0) {
+			fprintf(stderr, "%s: random value fails: %s\n",
+				td->name, errbuf);
+			abort();
+		}
+		ids(st, v);
+		for(i = 0; v[i] >= 0; i++) {
+			if(!allowed(set, v[i])) {
+				fprintf(stderr, "%s: identifier %ld is not in "
+					"the set\n", td->name, (long)v[i]);
+				abort();
+			}
+			seen[v[i]] = 1;
+		}
+		round_trips(td, st);
+		ASN_STRUCT_FREE(*td, st);
+	}
+	for(; *set >= 0; set++) {
+		if(!seen[*set]) {
+			fprintf(stderr, "%s: identifier %ld is never drawn\n",
+				td->name, (long)*set);
+			abort();
+		}
+	}
+}
+
+#define IDS1(T) static void ids_##T(const void *p, asn_int_t *o) { \
+	o[0] = ((const T##_t *)p)->id; o[1] = -1; }
+IDS1(Ta) IDS1(Tu) IDS1(Ti) IDS1(Tx)
+
+int
+main(void) {
+	static const asn_int_t sa[] = { 1, 2, 3, 4, -1 };
+	static const asn_int_t su[] = { 1, 2, 3, 4, 5, -1 };
+	static const asn_int_t si[] = { 2, 3, -1 };
+	static const asn_int_t sx[] = { 1, 4, -1 };
+	Ti_t ti;
+	char errbuf[128];
+	size_t errlen = sizeof(errbuf);
+
+	fill(&asn_DEF_Ta, ids_Ta, sa, 400);
+	fill(&asn_DEF_Tu, ids_Tu, su, 400);
+	fill(&asn_DEF_Ti, ids_Ti, si, 300);
+	fill(&asn_DEF_Tx, ids_Tx, sx, 400);
+
+	/* an identifier of another set is refused */
+	memset(&ti, 0, sizeof(ti));
+	ti.id = 1;
+	assert(asn_check_constraints(&asn_DEF_Ti, &ti, errbuf, &errlen) != 0);
+	printf("OK\n");
+	return 0;
+}

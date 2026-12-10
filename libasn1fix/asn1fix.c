@@ -205,6 +205,12 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 	}
 
 	/*
+	 * Table constraints written with an object set expression.
+	 */
+	ret = asn1f_hoist_table_object_sets(arg);
+	RET2RVAL(ret, rvalue);
+
+	/*
 	 * Do various non-recursive transformations.
 	 */
 	TQ_FOR(expr, &(arg->mod->members), next) {

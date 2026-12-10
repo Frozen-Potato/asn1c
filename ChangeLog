@@ -1,4 +1,27 @@
 0.9.29-go.29:
+    * Fixed: C: an object written in the DefaultSyntax, "{" FieldSetting ","
+      * "}" (S CL ::= { { &id 1, &Value BOOLEAN } | ... } and o CL ::= { &id
+      1, &Value BOOLEAN }), in a class without WITH SYNTAX gave "Information
+      Object Set S contains no objects", also in set arithmetic over such
+      sets. The settings are now taken in any order, with the same tables and
+      C as the WITH SYNTAX equivalent; a field that is neither OPTIONAL nor
+      DEFAULT without a setting, a field set twice and an unknown field are
+      refused (X.681 11.4, 11.5). A class with a field that is not a type
+      field or a fixed type value field keeps its objects unparsed (KNOWN-
+      ISSUES row 197). Test: check-299, check-fixer modules 299, 299b-299d.
+    * Fixed: C: an ObjectSet written in a table constraint, with set
+      arithmetic, a union or inline objects (CL.&id({ S0 ^ S1 })), was a
+      parse error; it is now the information object set of that expression
+      (X.682 10.3 SimpleTableConstraint). A component relation constraint
+      with such a set ({ S0 ^ S1 }{@id}) is refused, with a message citing
+      X.682 10.3: it takes a defined object set (KNOWN-ISSUES row 201). Test:
+      check-300, check-fixer modules 300, 300b-300d.
+    * Fixed: C: a parameterized information object set assignment (P { CL :
+      Set } CL ::= { Set EXCEPT S1 }, X.683 8.2) was a parse error; it is now
+      accepted, and "P { S0 }" written in a table constraint is the set made
+      of the actual parameter, with set arithmetic on the parameter. It is
+      not yet usable in another object set assignment (KNOWN-ISSUES row 202).
+      Test: check-301, check-fixer modules 301, 301b.
     * Fixed: C: the random fill (asn_random_fill) of a SEQUENCE or SET left an
       open type member absent when it is in a [[ ]] extension group, in a
       nested type whose identifier is outside it ("@..id", "@id") or in a
