@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: the selector of an open type whose OPTIONAL identifier is not an
+      INTEGER named the identifier's C type after the member ("id_t",
+      "key_t"), which compiled only where a system header defined that type;
+      it is the identifier's own type again (OBJECT_IDENTIFIER_t, ...). The
+      generated C changes for such selectors (KNOWN-ISSUES row 230). Test:
+      check-cast-qual.sh.
     * Fixed: C: two objects of one information object set that have the
       same value in an identifier (UNIQUE) field are refused also when one
       of them leaves the field out and so has its DEFAULT, or both do

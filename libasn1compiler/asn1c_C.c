@@ -7398,7 +7398,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                   at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
                       && !sel_group ? at_res.target : NULL);
       if(!sel_base) return -1;
-      const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
+      /*
+       * asn1c_type_name() returns a pointer into a buffer that every later
+       * MKID() / MKID_safe() overwrites: keep a copy.
+       */
+      char tname[300];
+      snprintf(tname, sizeof(tname), "%s",
+               asn1c_type_name(arg, constraining_memb, TNF_SAFE));
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("const void *memb_ptr = *(const void *const *)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
@@ -7506,7 +7512,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                   at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
                       && !sel_group ? at_res.target : NULL);
       if(!sel_base) return -1;
-      const char *tname = asn1c_type_name(arg, constraining_memb, TNF_SAFE);
+      /*
+       * asn1c_type_name() returns a pointer into a buffer that every later
+       * MKID() / MKID_safe() overwrites: keep a copy.
+       */
+      char tname[300];
+      snprintf(tname, sizeof(tname), "%s",
+               asn1c_type_name(arg, constraining_memb, TNF_SAFE));
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("const void *memb_ptr = *(const void *const *)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
