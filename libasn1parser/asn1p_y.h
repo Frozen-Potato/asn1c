@@ -1,14 +1,14 @@
-/* A Bison parser, made by GNU Bison 2.3.  */
+/* A Bison parser, made by GNU Bison 3.8.2.  */
 
-/* Skeleton interface for Bison's Yacc-like parsers in C
+/* Bison interface for Yacc-like parsers in C
 
-   Copyright (C) 1984, 1989, 1990, 2000, 2001, 2002, 2003, 2004, 2005, 2006
-   Free Software Foundation, Inc.
+   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation,
+   Inc.
 
-   This program is free software; you can redistribute it and/or modify
+   This program is free software: you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
-   the Free Software Foundation; either version 2, or (at your option)
-   any later version.
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
 
    This program is distributed in the hope that it will be useful,
    but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -16,9 +16,7 @@
    GNU General Public License for more details.
 
    You should have received a copy of the GNU General Public License
-   along with this program; if not, write to the Free Software
-   Foundation, Inc., 51 Franklin Street, Fifth Floor,
-   Boston, MA 02110-1301, USA.  */
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
 
 /* As a special exception, you may create a larger work that contains
    part or all of the Bison parser skeleton and distribute that work
@@ -33,122 +31,144 @@
    This special exception was added by the Free Software Foundation in
    version 2.2 of Bison.  */
 
-/* Tokens.  */
+/* DO NOT RELY ON FEATURES THAT ARE NOT DOCUMENTED in the manual,
+   especially those whose name start with YY_ or yy_.  They are
+   private implementation details that can be changed or removed.  */
+
+#ifndef YY_ASN1P_ASN1P_Y_H_INCLUDED
+# define YY_ASN1P_ASN1P_Y_H_INCLUDED
+/* Debug traces.  */
+#ifndef YYDEBUG
+# define YYDEBUG 0
+#endif
+#if YYDEBUG
+extern int asn1p_debug;
+#endif
+
+/* Token kinds.  */
 #ifndef YYTOKENTYPE
 # define YYTOKENTYPE
-   /* Put the tokens into the symbol table, so that GDB and other debuggers
-      know about them.  */
-   enum yytokentype {
-     TOK_PPEQ = 258,
-     TOK_VBracketLeft = 259,
-     TOK_VBracketRight = 260,
-     TOK_whitespace = 261,
-     TOK_opaque = 262,
-     TOK_bstring = 263,
-     TOK_cstring = 264,
-     TOK_hstring = 265,
-     TOK_identifier = 266,
-     TOK_number = 267,
-     TOK_number_negative = 268,
-     TOK_realnumber = 269,
-     TOK_tuple = 270,
-     TOK_quadruple = 271,
-     TOK_typereference = 272,
-     TOK_capitalreference = 273,
-     TOK_typefieldreference = 274,
-     TOK_valuefieldreference = 275,
-     TOK_Literal = 276,
-     TOK_ExtValue_BIT_STRING = 277,
-     TOK_ABSENT = 278,
-     TOK_ABSTRACT_SYNTAX = 279,
-     TOK_ALL = 280,
-     TOK_ANY = 281,
-     TOK_APPLICATION = 282,
-     TOK_AUTOMATIC = 283,
-     TOK_BEGIN = 284,
-     TOK_BIT = 285,
-     TOK_BMPString = 286,
-     TOK_BOOLEAN = 287,
-     TOK_BY = 288,
-     TOK_CHARACTER = 289,
-     TOK_CHOICE = 290,
-     TOK_CLASS = 291,
-     TOK_COMPONENT = 292,
-     TOK_COMPONENTS = 293,
-     TOK_CONSTRAINED = 294,
-     TOK_CONTAINING = 295,
-     TOK_DEFAULT = 296,
-     TOK_DEFINITIONS = 297,
-     TOK_DEFINED = 298,
-     TOK_EMBEDDED = 299,
-     TOK_ENCODED = 300,
-     TOK_ENCODING_CONTROL = 301,
-     TOK_END = 302,
-     TOK_ENUMERATED = 303,
-     TOK_EXPLICIT = 304,
-     TOK_EXPORTS = 305,
-     TOK_EXTENSIBILITY = 306,
-     TOK_EXTERNAL = 307,
-     TOK_FALSE = 308,
-     TOK_FROM = 309,
-     TOK_GeneralizedTime = 310,
-     TOK_GeneralString = 311,
-     TOK_GraphicString = 312,
-     TOK_IA5String = 313,
-     TOK_IDENTIFIER = 314,
-     TOK_IMPLICIT = 315,
-     TOK_IMPLIED = 316,
-     TOK_IMPORTS = 317,
-     TOK_INCLUDES = 318,
-     TOK_INSTANCE = 319,
-     TOK_INSTRUCTIONS = 320,
-     TOK_INTEGER = 321,
-     TOK_ISO646String = 322,
-     TOK_MAX = 323,
-     TOK_MIN = 324,
-     TOK_MINUS_INFINITY = 325,
-     TOK_NULL = 326,
-     TOK_NumericString = 327,
-     TOK_OBJECT = 328,
-     TOK_ObjectDescriptor = 329,
-     TOK_OCTET = 330,
-     TOK_OF = 331,
-     TOK_OPTIONAL = 332,
-     TOK_PATTERN = 333,
-     TOK_PDV = 334,
-     TOK_PLUS_INFINITY = 335,
-     TOK_PRESENT = 336,
-     TOK_PrintableString = 337,
-     TOK_PRIVATE = 338,
-     TOK_REAL = 339,
-     TOK_RELATIVE_OID = 340,
-     TOK_SEQUENCE = 341,
-     TOK_SET = 342,
-     TOK_SIZE = 343,
-     TOK_STRING = 344,
-     TOK_SYNTAX = 345,
-     TOK_T61String = 346,
-     TOK_TAGS = 347,
-     TOK_TeletexString = 348,
-     TOK_TRUE = 349,
-     TOK_TYPE_IDENTIFIER = 350,
-     TOK_UNIQUE = 351,
-     TOK_UNIVERSAL = 352,
-     TOK_UniversalString = 353,
-     TOK_UTCTime = 354,
-     TOK_UTF8String = 355,
-     TOK_VideotexString = 356,
-     TOK_VisibleString = 357,
-     TOK_WITH = 358,
-     UTF8_BOM = 359,
-     TOK_EXCEPT = 360,
-     TOK_INTERSECTION = 361,
-     TOK_UNION = 362,
-     TOK_TwoDots = 363,
-     TOK_ThreeDots = 364
-   };
+  enum yytokentype
+  {
+    YYEMPTY = -2,
+    YYEOF = 0,                     /* "end of file"  */
+    YYerror = 256,                 /* error  */
+    YYUNDEF = 257,                 /* "invalid token"  */
+    TOK_PPEQ = 258,                /* TOK_PPEQ  */
+    TOK_VBracketLeft = 259,        /* TOK_VBracketLeft  */
+    TOK_VBracketRight = 260,       /* TOK_VBracketRight  */
+    TOK_whitespace = 261,          /* TOK_whitespace  */
+    TOK_opaque = 262,              /* TOK_opaque  */
+    TOK_bstring = 263,             /* TOK_bstring  */
+    TOK_cstring = 264,             /* TOK_cstring  */
+    TOK_hstring = 265,             /* TOK_hstring  */
+    TOK_identifier = 266,          /* "identifier"  */
+    TOK_number = 267,              /* "number"  */
+    TOK_number_negative = 268,     /* "negative number"  */
+    TOK_realnumber = 269,          /* TOK_realnumber  */
+    TOK_tuple = 270,               /* TOK_tuple  */
+    TOK_quadruple = 271,           /* TOK_quadruple  */
+    TOK_typereference = 272,       /* TOK_typereference  */
+    TOK_capitalreference = 273,    /* TOK_capitalreference  */
+    TOK_typefieldreference = 274,  /* TOK_typefieldreference  */
+    TOK_valuefieldreference = 275, /* TOK_valuefieldreference  */
+    TOK_Literal = 276,             /* TOK_Literal  */
+    TOK_ExtValue_BIT_STRING = 277, /* TOK_ExtValue_BIT_STRING  */
+    TOK_ABSENT = 278,              /* TOK_ABSENT  */
+    TOK_ABSTRACT_SYNTAX = 279,     /* TOK_ABSTRACT_SYNTAX  */
+    TOK_ALL = 280,                 /* TOK_ALL  */
+    TOK_ANY = 281,                 /* TOK_ANY  */
+    TOK_APPLICATION = 282,         /* TOK_APPLICATION  */
+    TOK_AUTOMATIC = 283,           /* TOK_AUTOMATIC  */
+    TOK_BEGIN = 284,               /* TOK_BEGIN  */
+    TOK_BIT = 285,                 /* TOK_BIT  */
+    TOK_BMPString = 286,           /* TOK_BMPString  */
+    TOK_BOOLEAN = 287,             /* TOK_BOOLEAN  */
+    TOK_BY = 288,                  /* TOK_BY  */
+    TOK_CHARACTER = 289,           /* TOK_CHARACTER  */
+    TOK_CHOICE = 290,              /* TOK_CHOICE  */
+    TOK_CLASS = 291,               /* TOK_CLASS  */
+    TOK_COMPONENT = 292,           /* TOK_COMPONENT  */
+    TOK_COMPONENTS = 293,          /* TOK_COMPONENTS  */
+    TOK_CONSTRAINED = 294,         /* TOK_CONSTRAINED  */
+    TOK_CONTAINING = 295,          /* TOK_CONTAINING  */
+    TOK_DEFAULT = 296,             /* TOK_DEFAULT  */
+    TOK_DEFINITIONS = 297,         /* TOK_DEFINITIONS  */
+    TOK_DEFINED = 298,             /* TOK_DEFINED  */
+    TOK_EMBEDDED = 299,            /* TOK_EMBEDDED  */
+    TOK_ENCODED = 300,             /* TOK_ENCODED  */
+    TOK_ENCODING_CONTROL = 301,    /* TOK_ENCODING_CONTROL  */
+    TOK_END = 302,                 /* TOK_END  */
+    TOK_ENUMERATED = 303,          /* TOK_ENUMERATED  */
+    TOK_EXPLICIT = 304,            /* TOK_EXPLICIT  */
+    TOK_EXPORTS = 305,             /* TOK_EXPORTS  */
+    TOK_EXTENSIBILITY = 306,       /* TOK_EXTENSIBILITY  */
+    TOK_EXTERNAL = 307,            /* TOK_EXTERNAL  */
+    TOK_FALSE = 308,               /* TOK_FALSE  */
+    TOK_FROM = 309,                /* TOK_FROM  */
+    TOK_GeneralizedTime = 310,     /* TOK_GeneralizedTime  */
+    TOK_GeneralString = 311,       /* TOK_GeneralString  */
+    TOK_GraphicString = 312,       /* TOK_GraphicString  */
+    TOK_IA5String = 313,           /* TOK_IA5String  */
+    TOK_IDENTIFIER = 314,          /* TOK_IDENTIFIER  */
+    TOK_IMPLICIT = 315,            /* TOK_IMPLICIT  */
+    TOK_IMPLIED = 316,             /* TOK_IMPLIED  */
+    TOK_IMPORTS = 317,             /* TOK_IMPORTS  */
+    TOK_INCLUDES = 318,            /* TOK_INCLUDES  */
+    TOK_INSTANCE = 319,            /* TOK_INSTANCE  */
+    TOK_INSTRUCTIONS = 320,        /* TOK_INSTRUCTIONS  */
+    TOK_INTEGER = 321,             /* TOK_INTEGER  */
+    TOK_ISO646String = 322,        /* TOK_ISO646String  */
+    TOK_MAX = 323,                 /* TOK_MAX  */
+    TOK_MIN = 324,                 /* TOK_MIN  */
+    TOK_MINUS_INFINITY = 325,      /* TOK_MINUS_INFINITY  */
+    TOK_NULL = 326,                /* TOK_NULL  */
+    TOK_NumericString = 327,       /* TOK_NumericString  */
+    TOK_OBJECT = 328,              /* TOK_OBJECT  */
+    TOK_ObjectDescriptor = 329,    /* TOK_ObjectDescriptor  */
+    TOK_OCTET = 330,               /* TOK_OCTET  */
+    TOK_OF = 331,                  /* TOK_OF  */
+    TOK_OPTIONAL = 332,            /* TOK_OPTIONAL  */
+    TOK_PATTERN = 333,             /* TOK_PATTERN  */
+    TOK_PDV = 334,                 /* TOK_PDV  */
+    TOK_PLUS_INFINITY = 335,       /* TOK_PLUS_INFINITY  */
+    TOK_PRESENT = 336,             /* TOK_PRESENT  */
+    TOK_PrintableString = 337,     /* TOK_PrintableString  */
+    TOK_PRIVATE = 338,             /* TOK_PRIVATE  */
+    TOK_REAL = 339,                /* TOK_REAL  */
+    TOK_RELATIVE_OID = 340,        /* TOK_RELATIVE_OID  */
+    TOK_SEQUENCE = 341,            /* TOK_SEQUENCE  */
+    TOK_SET = 342,                 /* TOK_SET  */
+    TOK_SIZE = 343,                /* TOK_SIZE  */
+    TOK_STRING = 344,              /* TOK_STRING  */
+    TOK_SYNTAX = 345,              /* TOK_SYNTAX  */
+    TOK_T61String = 346,           /* TOK_T61String  */
+    TOK_TAGS = 347,                /* TOK_TAGS  */
+    TOK_TeletexString = 348,       /* TOK_TeletexString  */
+    TOK_TRUE = 349,                /* TOK_TRUE  */
+    TOK_TYPE_IDENTIFIER = 350,     /* TOK_TYPE_IDENTIFIER  */
+    TOK_UNIQUE = 351,              /* TOK_UNIQUE  */
+    TOK_UNIVERSAL = 352,           /* TOK_UNIVERSAL  */
+    TOK_UniversalString = 353,     /* TOK_UniversalString  */
+    TOK_UTCTime = 354,             /* TOK_UTCTime  */
+    TOK_UTF8String = 355,          /* TOK_UTF8String  */
+    TOK_VideotexString = 356,      /* TOK_VideotexString  */
+    TOK_VisibleString = 357,       /* TOK_VisibleString  */
+    TOK_WITH = 358,                /* TOK_WITH  */
+    UTF8_BOM = 359,                /* "UTF-8 byte order mark"  */
+    TOK_EXCEPT = 360,              /* TOK_EXCEPT  */
+    TOK_INTERSECTION = 361,        /* TOK_INTERSECTION  */
+    TOK_UNION = 362,               /* TOK_UNION  */
+    TOK_TwoDots = 363,             /* ".."  */
+    TOK_ThreeDots = 364            /* "..."  */
+  };
+  typedef enum yytokentype yytoken_kind_t;
 #endif
-/* Tokens.  */
+/* Token kinds.  */
+#define YYEMPTY -2
+#define YYEOF 0
+#define YYerror 256
+#define YYUNDEF 257
 #define TOK_PPEQ 258
 #define TOK_VBracketLeft 259
 #define TOK_VBracketRight 260
@@ -257,13 +277,12 @@
 #define TOK_TwoDots 363
 #define TOK_ThreeDots 364
 
-
-
-
+/* Value type.  */
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
-typedef union YYSTYPE
-#line 115 "asn1p_y.y"
+union YYSTYPE
 {
+#line 141 "asn1p_y.y"
+
 	asn1p_t			*a_grammar;
 	asn1p_module_flags_e	 a_module_flags;
 	asn1p_module_t		*a_module;
@@ -296,14 +315,20 @@ typedef union YYSTYPE
 		char *name;
 		struct asn1p_type_tag_s tag;
 	} tv_nametag;
-}
-/* Line 1529 of yacc.c.  */
-#line 302 "asn1p_y.h"
-	YYSTYPE;
-# define yystype YYSTYPE /* obsolescent; will be withdrawn */
-# define YYSTYPE_IS_DECLARED 1
+
+#line 320 "asn1p_y.h"
+
+};
+typedef union YYSTYPE YYSTYPE;
 # define YYSTYPE_IS_TRIVIAL 1
+# define YYSTYPE_IS_DECLARED 1
 #endif
+
 
 extern YYSTYPE asn1p_lval;
 
+
+int asn1p_parse (void **param);
+
+
+#endif /* !YY_ASN1P_ASN1P_Y_H_INCLUDED  */

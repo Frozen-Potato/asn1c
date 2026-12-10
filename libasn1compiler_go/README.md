@@ -526,9 +526,10 @@ DEFAULT of a named-bit BIT STRING is accepted: see "DEFAULT members".
   owner is a DEFAULT inline SEQUENCE, a recursion break or a type with
   parameters has the plain-value field but no func (KNOWN-ISSUES row 40).
 
-Every other form is refused at generation with exit 70, because the C
-generator would silently treat the member as OPTIONAL: a CHOICE value
-(`{ c n : 3 }`; asn1c cannot parse `DEFAULT n : 3` at all), an open type, a SEQUENCE / SET value that names an
+Every other form is refused at generation with exit 70: a CHOICE value
+(`DEFAULT n : 3` or `{ c n : 3 }`: the C backend converts it, the Go backend
+has no model for it yet), and what the C generator would silently treat as
+OPTIONAL: an open type, a SEQUENCE / SET value that names an
 unknown member, names one twice or leaves out a member that has no DEFAULT, a
 value of the wrong type, and a recursive default (`R ::= SEQUENCE { v INTEGER,
 r R DEFAULT { v 1 } }`). The message carries the reason.

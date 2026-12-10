@@ -29,6 +29,14 @@ asn__ioc_count_cb(const void *buffer, size_t size, void *key) {
     return 0;
 }
 
+/* A cell that holds a value random filling can draw (see asn_ioc.h) */
+static int
+asn__ioc_drawable(const asn_ioc_cell_t *cell) {
+    if(!cell->value_sptr) return 0;
+    if(cell->cell_kind == aioc__xer_value) return 1;
+    return cell->cell_kind == aioc__value && cell->type_descriptor;
+}
+
 /*
  * Make *sptr (a filled value of td) the value of the cell: the cell holds a
  * value laid out as td lays out the member, as the table checks compare them
@@ -43,6 +51,15 @@ asn__ioc_set_value(const asn_TYPE_descriptor_t *td, void *st,
     uint8_t *buf;
     void *ptr = st;
     size_t size = 0;
+
+    if(cell->cell_kind == aioc__xer_value) {
+        /* The value is the XER document in the cell (a SEQUENCE, SET, ... id) */
+        if(!td->op->xer_decoder) return -1;
+        ASN_STRUCT_RESET(*td, st);
+        dr = td->op->xer_decoder(0, td, &ptr, "d", cell->value_sptr,
+                                 strlen((const char *)cell->value_sptr));
+        return (dr.code == RC_OK && ptr == st) ? 0 : -1;
+    }
 
     if(!td->op->der_encoder || !td->op->ber_decoder) return -1;
     er = der_encode(td, cell->value_sptr, asn__ioc_count_cb, &size);
@@ -80,8 +97,7 @@ asn_random_fill_member(const asn_TYPE_descriptor_t *td, void **sptr,
     for(row = 0; row < key->set->rows_count; row++) {
         const asn_ioc_cell_t *cell =
             &key->set->rows[row * key->set->columns_count + key->column];
-        if(cell->cell_kind == aioc__value && cell->value_sptr
-           && cell->type_descriptor)
+        if(asn__ioc_drawable(cell))
             nrows++;
     }
     if(!nrows) return res;
@@ -89,8 +105,7 @@ asn_random_fill_member(const asn_TYPE_descriptor_t *td, void **sptr,
     for(row = 0; row < key->set->rows_count; row++) {
         const asn_ioc_cell_t *cell =
             &key->set->rows[row * key->set->columns_count + key->column];
-        if(cell->cell_kind == aioc__value && cell->value_sptr
-           && cell->type_descriptor) {
+        if(asn__ioc_drawable(cell)) {
             if(!pick) {
                 chosen = cell;
                 break;

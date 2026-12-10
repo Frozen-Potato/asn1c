@@ -821,7 +821,7 @@ run_unsupported_default() {
         echo "run-e2e: unsupported-DEFAULT case exited $rc, want 70" >&2
         return 1
     fi
-    if ! grep -q 'asn1cgo: DEFAULT member Holder.p is out of model.*is a CHOICE value' "$work/asn1c.log"; then
+    if ! grep -q 'asn1cgo: DEFAULT member Holder.p is out of model.*the DEFAULT holds a CHOICE value' "$work/asn1c.log"; then
         cat "$work/asn1c.log" >&2
         echo "run-e2e: unsupported-DEFAULT diagnostic missing" >&2
         return 1

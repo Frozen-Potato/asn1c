@@ -200,6 +200,32 @@ ioc_cell_repr_type(const struct asn1p_ioc_cell_s *cell) {
 }
 
 /*
+ * The terminal type of the value field of the cell when it is a SEQUENCE,
+ * SET, CHOICE, SEQUENCE OF or SET OF (X.681 9.5, 9.6: a fixed-type value
+ * field has any Type), else NULL. The values of such a field are written as
+ * XER text in the table (cell kind aioc__xer_value) and compared as decoded
+ * values by compare_struct() (X.682 10.19 a).
+ */
+static asn1p_expr_t *
+ioc_cell_composite(arg_t *arg, const struct asn1p_ioc_cell_s *cell) {
+    asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
+    asn1p_expr_t *t;
+    if(!ft || cell->field->expr_type != A1TC_CLASSFIELD_FTVFS) return NULL;
+    t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, ft);
+    if(!t) return NULL;
+    switch(t->expr_type) {
+    case ASN_CONSTR_SEQUENCE:
+    case ASN_CONSTR_SET:
+    case ASN_CONSTR_CHOICE:
+    case ASN_CONSTR_SEQUENCE_OF:
+    case ASN_CONSTR_SET_OF:
+        return t;
+    default:
+        return NULL;
+    }
+}
+
+/*
  * How the C structure holds the values of a REAL value field, as
  * asn1c_type_name() says for the member: a double (every REAL unless
  * -fwide-types, and a REAL that X.696 12.3 narrows), a float (X.696 12.2) or
@@ -261,6 +287,7 @@ ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
             const asn1p_expr_t *v = row->column[cn].value;
             asn1p_expr_t *t;
             if(!v || v->meta_type != AMT_VALUE) continue;
+            if(ioc_cell_composite(arg, &row->column[cn])) continue;
             t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, (asn1p_expr_t *)(uintptr_t)v);
             if(!t) return 0;
             if(!ioc_value_type_supported(t->expr_type)) return 0;
@@ -462,8 +489,50 @@ real_content_octets_base2(long long m, long long e, uint8_t *out) {
  * the same number is another abstract value.
  */
 
+/*
+ * The XER document of the value of a composite value field in the cell, as
+ * the table holds it (the generated code decodes it with the xer_decoder of
+ * the type and compares the result with compare_struct()). NULL, with the
+ * reason reported, when the generator cannot write it.
+ */
+static char *
+ioc_composite_text(arg_t *arg, const struct asn1p_ioc_cell_s *cell,
+                   int canonical) {
+    asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
+    const char *why = "";
+    char *t;
+    if(!ft->reference) {
+        FATAL("The value field %s of the class is a SEQUENCE, SET, CHOICE, "
+              "SEQUENCE OF or SET OF written inline in the class: a table "
+              "of its values is made for a field of a defined type only "
+              "(Id ::= SEQUENCE { ... } and &id Id UNIQUE)",
+              cell->field->Identifier);
+        return NULL;
+    }
+    if(!cell->value->value) {
+        FATAL("The object has no value for the field %s",
+              cell->field->Identifier);
+        return NULL;
+    }
+    t = asn1c_value_xer_text(arg, cell->value, ft, cell->value->value,
+                             canonical, &why);
+    if(!t)
+        FATAL("The value %s of the field %s of the class cannot be "
+              "converted: %s", asn1f_printable_value(cell->value->value),
+              cell->field->Identifier, why);
+    return t;
+}
+
 static int
 emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
+
+    if(cell->value && cell->value->meta_type == AMT_VALUE
+       && ioc_cell_composite(arg, cell)) {
+        char *t = ioc_composite_text(arg, cell, 0);
+        if(!t) return -1;
+        free(t);
+        return 0;    /* the table holds its text, not a C value */
+    }
 
     if(cell->value && cell->value->meta_type == AMT_VALUE) {
         const char *prim_type = NULL;
@@ -900,6 +969,23 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
      */
     if(!cell->value) {
         OUT("aioc__undefined, 0, 0");
+    } else if(cell->value->meta_type == AMT_VALUE
+              && ioc_cell_composite(arg, cell)) {
+        asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
+        char *t = ioc_composite_text(arg, cell, 0);
+        if(!t) return -1;
+        GEN_INCLUDE(asn1c_type_name(arg, ft, TNF_INCLUDE));
+        OUT("aioc__xer_value, &asn_DEF_%s, (const void *)\"<d>",
+            asn1c_type_name(arg, ft, TNF_SAFE));
+        for(const char *c = t; *c; c++) {
+            unsigned char u = (unsigned char)*c;
+            if(u == '"' || u == '\\' || u == '?' || u < 0x20 || u >= 0x7f)
+                OUT("\\%03o", u);
+            else
+                OUT("%c", u);
+        }
+        OUT("</d>\"");
+        free(t);
     } else if(cell->value->meta_type == AMT_VALUE) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
         OUT("aioc__value, ");
@@ -1020,12 +1106,26 @@ ioc_column_real(arg_t *arg, const asn1p_ioc_table_t *ioct, size_t column) {
     return -1;
 }
 
+/* Does the column hold composite (XER text) values? */
+int
+asn1c_ioc_column_composite(arg_t *arg, const asn1p_ioc_table_t *ioct,
+                           size_t column) {
+    for(size_t rn = 0; rn < ioct->rows; rn++) {
+        const struct asn1p_ioc_cell_s *c = &ioct->row[rn]->column[column];
+        if(c->value && c->value->meta_type == AMT_VALUE
+           && ioc_cell_composite(arg, c))
+            return 1;
+    }
+    return 0;
+}
+
 const char *
 asn1c_ioc_strict_compare_fn(arg_t *arg, asn1p_expr_t *objset,
                             const asn1p_ioc_table_t *ioct, size_t column,
                             char *buf, size_t size) {
     if(!ioct || ioct->rows == 0 || column >= ioct->row[0]->columns
-       || ioc_column_real(arg, ioct, column) < 0)
+       || (ioc_column_real(arg, ioct, column) < 0
+           && !asn1c_ioc_column_composite(arg, ioct, column)))
         return NULL;
     snprintf(buf, size, "asn_IOS_%s_%d_same_%zu", MKID(objset),
              objset->_type_unique_index, column);
@@ -1037,6 +1137,30 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
                          size_t columns) {
     for(size_t cn = 0; cn < columns; cn++) {
         int kind = ioc_column_real(arg, ioc_tao.ioct, cn);
+        if(kind < 0 && asn1c_ioc_column_composite(arg, ioc_tao.ioct, cn)) {
+            /*
+             * a is the decoded id (of td), b the XER document of the id of
+             * the object: the ids are equal when the values are (X.682
+             * 10.19 a), as compare_struct() sees it
+             */
+            OUT("static int\n");
+            OUT("asn_IOS_%s_%d_same_%zu(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
+                MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, cn);
+            INDENT(+1);
+            OUT("asn_codec_ctx_t ctx;\n");
+            OUT("asn_dec_rval_t rv;\n");
+            OUT("void *v = 0;\n");
+            OUT("int r;\n");
+            OUT("\n");
+            OUT("memset(&ctx, 0, sizeof(ctx));\n");
+            OUT("rv = td->op->xer_decoder(&ctx, td, &v, \"d\", b, strlen((const char *)b));\n");
+            OUT("r = rv.code == RC_OK ? td->op->compare_struct(td, a, v) : 1;\n");
+            OUT("ASN_STRUCT_FREE(*td, v);\n");
+            OUT("return r != 0;\n");
+            INDENT(-1);
+            OUT("}\n");
+            continue;
+        }
         if(kind < 0) continue;
         OUT("static int\n");
         OUT("asn_IOS_%s_%d_same_%zu(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
@@ -1118,6 +1242,80 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
     return 0;
 }
 
+/*
+ * The ids of two objects of a set are unambiguous (X.681 9.7). Values of a
+ * SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF identifier field are equal
+ * when their abstract values are (X.682 10.19 a), which the texts of
+ * asn1c_value_xer_text() with the members in the order of the type, the
+ * DEFAULT members filled in and the elements of a SET OF sorted show:
+ * `{ y TRUE, x 1 }` and `{ x 1, y TRUE }` are one value of a SET. Two objects
+ * that agree in everything else are one object (X.681 12.2) and are not
+ * reported. A value that cannot be converted is left to emit_ioc_value().
+ */
+int
+asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset) {
+    static const asn1p_expr_t *checked[256];
+    static size_t nchecked;
+    const asn1p_ioc_table_t *ioct = objset->ioc_table;
+    size_t i;
+
+    if(!ioct || ioct->rows < 2) return 0;
+    for(i = 0; i < nchecked; i++)
+        if(checked[i] == objset) return 0;
+    if(nchecked < sizeof(checked) / sizeof(checked[0]))
+        checked[nchecked++] = objset;
+
+    for(size_t cn = 0; cn < ioct->row[0]->columns; cn++) {
+        char **text;
+        int rc = 0;
+        if(!ioct->row[0]->column[cn].field->unique) continue;
+        if(!asn1c_ioc_column_composite(arg, ioct, cn)) continue;
+        text = calloc(ioct->rows, sizeof(*text));
+        if(!text) return -1;
+        for(size_t rn = 0; rn < ioct->rows; rn++) {
+            const struct asn1p_ioc_cell_s *c = &ioct->row[rn]->column[cn];
+            const char *why = "";
+            asn1p_expr_t *ft = TQ_FIRST(&(c->field->members));
+            if(!c->value || c->value->meta_type != AMT_VALUE
+               || !c->value->value || !ft || !ft->reference)
+                continue;
+            text[rn] = asn1c_value_xer_text(arg, c->value, ft, c->value->value,
+                                            1, &why);
+        }
+        for(size_t a = 0; a < ioct->rows && !rc; a++) {
+            if(!text[a]) continue;
+            for(size_t b = a + 1; b < ioct->rows && !rc; b++) {
+                int same_rest = 1;
+                if(!text[b] || strcmp(text[a], text[b])) continue;
+                for(size_t k = 0; k < ioct->row[a]->columns && same_rest; k++) {
+                    const asn1p_expr_t *va, *vb;
+                    if(k == cn) continue;
+                    va = ioct->row[a]->column[k].value;
+                    vb = ioct->row[b]->column[k].value;
+                    if(!va != !vb || (va && asn1p_expr_compare(va, vb)))
+                        same_rest = 0;
+                }
+                if(same_rest) continue;
+                FATAL("Information object set %s at line %d has two "
+                      "different objects with the value %s in the "
+                      "identifier field %s: they are one value of the type "
+                      "(X.682 10.19 a), and a value of an identifier field "
+                      "shall be unambiguous within an information object "
+                      "set (X.681 9.7)",
+                      objset->Identifier, objset->_lineno,
+                      asn1f_printable_value(
+                          ioct->row[a]->column[cn].value->value),
+                      ioct->row[0]->column[cn].field->Identifier);
+                rc = -1;
+            }
+        }
+        for(size_t rn = 0; rn < ioct->rows; rn++) free(text[rn]);
+        free(text);
+        if(rc) return rc;
+    }
+    return 0;
+}
+
 int
 emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t ioc_tao) {
     size_t columns = 0;
@@ -1130,6 +1328,8 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
     if(ioc_table_emitted(arg, ioc_tao)) return 0;
 
     if(ioc_check_real_id_bases(arg, ioc_tao.ioct, MKID(ioc_tao.objset)))
+        return -1;
+    if(asn1c_ioc_check_composite_ids(arg, ioc_tao.objset))
         return -1;
 
     /* Emit values that are used in the Information Object Set table first */

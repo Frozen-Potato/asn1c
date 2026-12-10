@@ -9,6 +9,14 @@ static int _asn1f_parse_class_object_data(arg_t *, asn1p_expr_t *eclass,
 		const uint8_t *buf, const uint8_t *bend,
 		int optional_mode, const uint8_t **newpos, int counter);
 static int _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, const uint8_t *buf, const uint8_t *bend, int counter);
+
+/* A type whose keyword alone is no type: it takes a body (X.680 25, 26, 27, 28, 29). */
+static int
+_asn1f_cell_inline_composite(asn1p_expr_type_e t) {
+	return t == ASN_CONSTR_SEQUENCE || t == ASN_CONSTR_SET
+	    || t == ASN_CONSTR_CHOICE || t == ASN_CONSTR_SEQUENCE_OF
+	    || t == ASN_CONSTR_SET_OF;
+}
 static int _asn1f_field_has_class_type(arg_t *arg, const asn1p_expr_t *field);
 static int _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell, const uint8_t *buf, const uint8_t *bend);
 static int _asn1f_parse_object_text(arg_t *, asn1p_expr_t *eclass,
@@ -1257,15 +1265,27 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 			mivr
 		);
 	} else if(cell->field->expr_type == A1TC_CLASSFIELD_FTVFS) {
+		const char *tname;
 		type_expr = TQ_FIRST(&(cell->field->members));
+		if(type_expr->reference)
+			tname = type_expr->reference->components[0].name;
+		else if(_asn1f_cell_inline_composite(type_expr->expr_type))
+			/*
+			 * The value of a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET
+			 * OF type written in the class: its notation does not
+			 * depend on the type (X.680 25.3, 29.8, 30.3), so the
+			 * type's keyword, which is not a type of its own without
+			 * its body, is replaced by a type the grammar takes; the
+			 * generator reads the value against the field's type.
+			 */
+			tname = "NULL";
+		else
+			tname = _asn1p_expr_type2string(type_expr->expr_type);
 		ret = snprintf(pp, psize,
 				"M DEFINITIONS ::=\nBEGIN\n"
 				"v %s ::= %s\n"
 				"END\n",
-				type_expr->reference ? 
-					type_expr->reference->components[0].name : 
-					_asn1p_expr_type2string(type_expr->expr_type),
-				mivr
+				tname, mivr
 			);
 	} else {
 		assert(!"unreachable: other field kinds are handled above");

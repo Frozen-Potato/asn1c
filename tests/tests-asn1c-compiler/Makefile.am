@@ -24,3 +24,4 @@ dist_check_SCRIPTS += check-at-choice.sh
 dist_check_SCRIPTS += check-object-set-arithmetic.sh
 dist_check_SCRIPTS += check-cast-qual.sh
 dist_check_SCRIPTS += check-real-literal.sh
+dist_check_SCRIPTS += check-composite-ids.sh

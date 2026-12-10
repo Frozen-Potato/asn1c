@@ -67,7 +67,7 @@ memb_identifier_key_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 	for(row=0; row < itable->rows_count; row++) {
 	    const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + 0];
 	
-	    if(cell->cell_kind != aioc__value || !cell->value_sptr) {
+	    if((cell->cell_kind != aioc__value && cell->cell_kind != aioc__xer_value) || !cell->value_sptr) {
 	        unknown_cell = 1;
 	        continue;
 	    }

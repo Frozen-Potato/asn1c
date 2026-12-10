@@ -1,0 +1,175 @@
+-- A table whose id column is a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF: the C backend selects by abstract value, the Go backend refuses it (exit 70).
+-- OK: Everything is fine
+-- A value field of a class may be of a SEQUENCE, SET, CHOICE, SEQUENCE OF or
+-- SET OF type (X.681 9.5, 9.6: a fixed-type value field has any Type; UNIQUE
+-- only makes its values unambiguous in a set, 9.7) and is the id of an open
+-- type: the object gives it a value of that type (X.681 11.7, X.680 25, 26,
+-- 29, 30 and 31), the simple table constraint CL.&id ({S}) restricts the id
+-- to the values of the set (X.682 10.6 b) and the id selects the type of the
+-- open type (X.682 10.12). Ids are equal when their abstract values are
+-- (X.682 10.19 a): the components of a SET are in any order, the elements of a
+-- SET OF are an unordered collection, a member that holds its DEFAULT or is
+-- absent is the same value, and the elements of a SEQUENCE OF are ordered.
+-- The id of an object is a value of the type (a SEQUENCE written by name,
+-- a SET in another order, a CHOICE with its alternative, a nested value or the
+-- value of a value reference). See
+-- check-321.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .321
+
+ModuleTableCompositeIds
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 321 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Pair ::= SEQUENCE { a INTEGER (0..9), b BOOLEAN }
+	Uset ::= SET { x INTEGER (0..9), y BOOLEAN }
+	Uch ::= CHOICE { n INTEGER (0..9), s UTF8String }
+	Ulist ::= SEQUENCE OF INTEGER (0..9)
+	Umset ::= SET OF INTEGER (0..9)
+	Ext ::= SEQUENCE { a INTEGER (0..9), ..., e BOOLEAN OPTIONAL }
+	Dflt ::= SEQUENCE { a INTEGER (0..9), b BOOLEAN DEFAULT TRUE,
+		c INTEGER (0..9) OPTIONAL }
+	Nest ::= SEQUENCE { p Pair, ch Uch, l Ulist }
+
+	pair-three Pair ::= { a 3, b TRUE }
+	CLP ::= CLASS { &id Pair UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SP CLP ::= {
+		{ ID { a 1, b TRUE } VALUE BOOLEAN } |
+		{ ID { a 2, b FALSE } VALUE INTEGER (0..9) } |
+		{ ID pair-three VALUE UTF8String } }
+	SPx CLP ::= {
+		{ ID { a 1, b TRUE } VALUE BOOLEAN } |
+		{ ID { a 2, b FALSE } VALUE INTEGER (0..9) },
+		... }
+	SeqP ::= SEQUENCE { id CLP.&id ({SP}), v CLP.&Value ({SP}{@id}) }
+	SeqPx ::= SEQUENCE { id CLP.&id ({SPx}), v CLP.&Value ({SPx}{@id}) }
+	ChP ::= CHOICE { id CLP.&id ({SP}), n NULL }
+	SofP ::= SEQUENCE OF CLP.&id ({SP})
+	TopP ::= CLP.&id ({SP})
+	TopPx ::= CLP.&id ({SPx})
+
+	CLT ::= CLASS { &id Uset UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	ST CLT ::= {
+		{ ID { x 1, y TRUE } VALUE BOOLEAN } |
+		{ ID { y FALSE, x 2 } VALUE INTEGER (0..9) } |
+		{ ID { x 3, y TRUE } VALUE UTF8String } }
+	STx CLT ::= {
+		{ ID { x 1, y TRUE } VALUE BOOLEAN } |
+		{ ID { y FALSE, x 2 } VALUE INTEGER (0..9) },
+		... }
+	SeqT ::= SEQUENCE { id CLT.&id ({ST}), v CLT.&Value ({ST}{@id}) }
+	SeqTx ::= SEQUENCE { id CLT.&id ({STx}), v CLT.&Value ({STx}{@id}) }
+	ChT ::= CHOICE { id CLT.&id ({ST}), n NULL }
+	SofT ::= SEQUENCE OF CLT.&id ({ST})
+	TopT ::= CLT.&id ({ST})
+	TopTx ::= CLT.&id ({STx})
+
+	CLC ::= CLASS { &id Uch UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SC CLC ::= {
+		{ ID n : 1 VALUE BOOLEAN } |
+		{ ID s : "ab" VALUE INTEGER (0..9) } |
+		{ ID n : 5 VALUE UTF8String } }
+	SCx CLC ::= {
+		{ ID n : 1 VALUE BOOLEAN } |
+		{ ID s : "ab" VALUE INTEGER (0..9) },
+		... }
+	SeqC ::= SEQUENCE { id CLC.&id ({SC}), v CLC.&Value ({SC}{@id}) }
+	SeqCx ::= SEQUENCE { id CLC.&id ({SCx}), v CLC.&Value ({SCx}{@id}) }
+	ChC ::= CHOICE { id CLC.&id ({SC}), n NULL }
+	SofC ::= SEQUENCE OF CLC.&id ({SC})
+	TopC ::= CLC.&id ({SC})
+	TopCx ::= CLC.&id ({SCx})
+
+	CLL ::= CLASS { &id Ulist UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SL CLL ::= {
+		{ ID { 1, 2 } VALUE BOOLEAN } |
+		{ ID { 2, 1 } VALUE INTEGER (0..9) } |
+		{ ID { } VALUE UTF8String } }
+	SLx CLL ::= {
+		{ ID { 1, 2 } VALUE BOOLEAN } |
+		{ ID { 2, 1 } VALUE INTEGER (0..9) },
+		... }
+	SeqL ::= SEQUENCE { id CLL.&id ({SL}), v CLL.&Value ({SL}{@id}) }
+	SeqLx ::= SEQUENCE { id CLL.&id ({SLx}), v CLL.&Value ({SLx}{@id}) }
+	ChL ::= CHOICE { id CLL.&id ({SL}), n NULL }
+	SofL ::= SEQUENCE OF CLL.&id ({SL})
+	TopL ::= CLL.&id ({SL})
+	TopLx ::= CLL.&id ({SLx})
+
+	CLM ::= CLASS { &id Umset UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SM CLM ::= {
+		{ ID { 1, 2 } VALUE BOOLEAN } |
+		{ ID { 3 } VALUE INTEGER (0..9) } |
+		{ ID { } VALUE UTF8String } }
+	SMx CLM ::= {
+		{ ID { 1, 2 } VALUE BOOLEAN } |
+		{ ID { 3 } VALUE INTEGER (0..9) },
+		... }
+	SeqM ::= SEQUENCE { id CLM.&id ({SM}), v CLM.&Value ({SM}{@id}) }
+	SeqMx ::= SEQUENCE { id CLM.&id ({SMx}), v CLM.&Value ({SMx}{@id}) }
+	ChM ::= CHOICE { id CLM.&id ({SM}), n NULL }
+	SofM ::= SEQUENCE OF CLM.&id ({SM})
+	TopM ::= CLM.&id ({SM})
+	TopMx ::= CLM.&id ({SMx})
+
+	CLE ::= CLASS { &id Ext UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SE CLE ::= {
+		{ ID { a 1 } VALUE BOOLEAN } |
+		{ ID { a 2 } VALUE INTEGER (0..9) } |
+		{ ID { a 3 } VALUE UTF8String } }
+	SEx CLE ::= {
+		{ ID { a 1 } VALUE BOOLEAN } |
+		{ ID { a 2 } VALUE INTEGER (0..9) },
+		... }
+	SeqE ::= SEQUENCE { id CLE.&id ({SE}), v CLE.&Value ({SE}{@id}) }
+	SeqEx ::= SEQUENCE { id CLE.&id ({SEx}), v CLE.&Value ({SEx}{@id}) }
+	ChE ::= CHOICE { id CLE.&id ({SE}), n NULL }
+	SofE ::= SEQUENCE OF CLE.&id ({SE})
+	TopE ::= CLE.&id ({SE})
+	TopEx ::= CLE.&id ({SEx})
+
+	CLD ::= CLASS { &id Dflt UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SD CLD ::= {
+		{ ID { a 1 } VALUE BOOLEAN } |
+		{ ID { a 2, b FALSE } VALUE INTEGER (0..9) } |
+		{ ID { a 3, c 4 } VALUE UTF8String } }
+	SDx CLD ::= {
+		{ ID { a 1 } VALUE BOOLEAN } |
+		{ ID { a 2, b FALSE } VALUE INTEGER (0..9) },
+		... }
+	SeqD ::= SEQUENCE { id CLD.&id ({SD}), v CLD.&Value ({SD}{@id}) }
+	SeqDx ::= SEQUENCE { id CLD.&id ({SDx}), v CLD.&Value ({SDx}{@id}) }
+	ChD ::= CHOICE { id CLD.&id ({SD}), n NULL }
+	SofD ::= SEQUENCE OF CLD.&id ({SD})
+	TopD ::= CLD.&id ({SD})
+	TopDx ::= CLD.&id ({SDx})
+
+	CLN ::= CLASS { &id Nest UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SN CLN ::= {
+		{ ID { p { a 1, b TRUE }, ch n : 1, l { 1 } } VALUE BOOLEAN } |
+		{ ID { p { a 2, b FALSE }, ch s : "x", l { } } VALUE INTEGER (0..9) } |
+		{ ID { p { a 3, b TRUE }, ch n : 2, l { 2, 3 } } VALUE UTF8String } }
+	SNx CLN ::= {
+		{ ID { p { a 1, b TRUE }, ch n : 1, l { 1 } } VALUE BOOLEAN } |
+		{ ID { p { a 2, b FALSE }, ch s : "x", l { } } VALUE INTEGER (0..9) },
+		... }
+	SeqN ::= SEQUENCE { id CLN.&id ({SN}), v CLN.&Value ({SN}{@id}) }
+	SeqNx ::= SEQUENCE { id CLN.&id ({SNx}), v CLN.&Value ({SNx}{@id}) }
+	ChN ::= CHOICE { id CLN.&id ({SN}), n NULL }
+	SofN ::= SEQUENCE OF CLN.&id ({SN})
+	TopN ::= CLN.&id ({SN})
+	TopNx ::= CLN.&id ({SNx})
+
+END

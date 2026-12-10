@@ -1,0 +1,21 @@
+-- OK: Everything is fine (the fixer accepts it; the code generator refuses it)
+-- The elements of a SET OF are an unordered collection (X.680 27): { 1, 2 } and
+-- { 2, 1 } are one value.
+-- See check-composite-ids.sh.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .322
+
+ModuleCompositeIdClashSetOf
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 322 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Ms ::= SET OF INTEGER (0..9)
+	CL ::= CLASS { &id Ms UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	S CL ::= { { ID { 1, 2 } VALUE BOOLEAN } |
+		{ ID { 2, 1 } VALUE INTEGER (0..9) } }
+	T ::= SEQUENCE { id CL.&id ({S}), v CL.&Value ({S}{@id}) }
+END

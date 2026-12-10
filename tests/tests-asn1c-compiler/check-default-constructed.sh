@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # A DEFAULT of a SEQUENCE / SET / SEQUENCE OF / SET OF member that the
-# generator cannot convert (an unknown or missing member, a CHOICE value, a
+# generator cannot convert (an unknown or missing member, an unknown CHOICE alternative, a
 # recursive default, ...) is not an error: asn1c exits 0, prints nothing
 # on stderr besides the names of the files it writes, and the member keeps "0, 0, /* No default value */" like before.
 # The accepted forms are in 175-default-constructed-OK.asn1.
@@ -49,9 +49,9 @@ fallback order T.c "$PT
 T ::= SEQUENCE { a Pt DEFAULT { y 2, x 1 }, z BOOLEAN }"
 fallback twice T.c "$PT
 T ::= SEQUENCE { a Pt DEFAULT { x 1, x 2 }, z BOOLEAN }"
-fallback choice T.c "Ch ::= CHOICE { n INTEGER (0..9), b BOOLEAN }
+fallback choice-alt T.c "Ch ::= CHOICE { n INTEGER (0..9), b BOOLEAN }
 S ::= SEQUENCE { c Ch }
-T ::= SEQUENCE { s S DEFAULT { c n : 3 }, z BOOLEAN }"
+T ::= SEQUENCE { s S DEFAULT { c q : 3 }, z BOOLEAN }"
 fallback badtype T.c "$PT
 T ::= SEQUENCE { a Pt DEFAULT { x TRUE }, z BOOLEAN }"
 fallback recursive R.c "R ::= SEQUENCE { v INTEGER, r R DEFAULT { v 1 } }"

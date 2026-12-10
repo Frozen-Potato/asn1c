@@ -63,6 +63,17 @@ enum asn1c_fitslong_e asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr);
 int asn1c_default_callbacks_supported(arg_t *arg, asn1p_expr_t *expr, const char **why);
 
 /*
+ * The XER text (without the enclosing element) of the value `dv` of the type
+ * `te`, as the generated default callbacks decode it; malloc()ed, or NULL
+ * with *why set. `ctx` names the value for the messages and resolves value
+ * references. With `canonical` a SET OF has its elements sorted (equal
+ * abstract values give equal texts).
+ */
+char *asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
+                           const asn1p_value_t *dv, int canonical,
+                           const char **why);
+
+/*
  * The stored form of a BIT STRING / OBJECT IDENTIFIER / RELATIVE-OID DEFAULT
  * (what default_value_set installs), for the Go backend's constants. Each
  * returns 1 and a malloc'ed result, or 0 with *why. Only after

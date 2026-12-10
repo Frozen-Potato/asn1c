@@ -1427,6 +1427,40 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		    && asn1c_REAL_fits(arg, fe) == RL_FITS_FLOAT32)) ? fe : NULL;
 }
 
+/*
+ * The first member of `t`, or of a type written inside it, whose type is the
+ * class field type `fe` written in the class (see class_field_own_type()).
+ */
+static asn1p_expr_t *
+find_class_field_member(arg_t *arg, asn1p_expr_t *t, asn1p_expr_t *fe) {
+	asn1p_expr_t *m, *sub;
+	TQ_FOR(m, &(t->members), next) {
+		if(class_field_own_type(arg, m) == fe) return m;
+		sub = find_class_field_member(arg, m, fe);
+		if(sub) return sub;
+	}
+	return NULL;
+}
+
+/*
+ * The name of the descriptor that a member of the type being compiled (or a
+ * type inside it) typed by the class field type `fe`, written in the class,
+ * has in this file: the table of the values of an identifier field of such a
+ * type refers to it (all members are copies of the one field type). NULL when
+ * the file has no such member.
+ */
+const char *
+asn1c_class_field_member_desc(arg_t *arg, asn1p_expr_t *context,
+		asn1p_expr_t *fe, char *buf, size_t size) {
+	asn1p_expr_t *top = context, *m;
+	while(top->parent_expr) top = top->parent_expr;
+	m = find_class_field_member(arg, top, fe);
+	if(!m) return NULL;
+	snprintf(buf, size, "asn_DEF_%s_%d", MKID(m),
+		m->_anonymous_type ? m->_type_unique_index : fe->_type_unique_index);
+	return buf;
+}
+
 int
 asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -4803,7 +4837,7 @@ typedef struct { char *b; size_t n, cap; } xd_buf_t;
 
 typedef enum {
 	XV_INT, XV_IDENT, XV_STR, XV_BITS, XV_BRACE, XV_TRUE, XV_FALSE, XV_NULL,
-	XV_REF, XV_NUMS
+	XV_REF, XV_NUMS, XV_CHOICE
 } xv_kind;
 
 typedef struct {
@@ -4818,6 +4852,8 @@ typedef struct {
 	const asn1p_ref_t *ref;	/* XV_REF */
 	long nums[4];
 	int nnums;
+	const char *cp, *ce;	/* CHOICE: the value text after the ':' */
+	const asn1p_value_t *cdv;	/* CHOICE: or the parsed value */
 } xv_t;
 
 typedef struct { const char *p, *e; } xd_range_t;
@@ -4826,6 +4862,7 @@ static char xd_msg[512];
 static asn1p_expr_t *xd_active[XD_MAX_DEPTH];
 static int xd_nactive;
 static int xd_cycle;
+static int xd_choice_seen;	/* a CHOICE value was converted */
 
 static int
 xd_fail(const char *path, const char *fmt, ...) {
@@ -4902,6 +4939,15 @@ xv_from_dv(const asn1p_value_t *dv, xv_t *v, const char *path) {
 	case ATV_REFERENCED:
 		v->k = XV_REF;
 		v->ref = dv->value.reference;
+		return 1;
+	case ATV_CHOICE_IDENTIFIER:
+		/* ChoiceValue ::= identifier ":" Value (X.680 29.8) */
+		v->k = XV_CHOICE;
+		v->p = dv->value.choice_identifier.identifier;
+		v->e = v->p + strlen(v->p);
+		v->cdv = dv->value.choice_identifier.value;
+		if(!v->cdv)
+			return xd_fail(path, "the CHOICE value has no value");
 		return 1;
 	case ATV_UNPARSED: {
 		const char *p, *e;
@@ -5030,6 +5076,9 @@ xv_from_text(const char *p, const char *e, xv_t *v, const char *path) {
 	if((*p >= '0' && *p <= '9') || (*p == '-' && p + 1 < e && p[1] >= '0' && p[1] <= '9')) {
 		const char *q = p + 1;
 		while(q < e && *q >= '0' && *q <= '9') q++;
+		if(q != e && (*q == '.' || *q == 'e' || *q == 'E'))
+			return xd_fail(path, "`%.*s` is a REAL value, which is not "
+				"converted inside a constructed value", (int)(e - p), p);
 		if(q != e)
 			return xd_fail(path, "`%.*s` is not a whole number", (int)(e - p), p);
 		v->k = XV_INT;
@@ -5040,9 +5089,22 @@ xv_from_text(const char *p, const char *e, xv_t *v, const char *path) {
 	if((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z')) {
 		const char *q = p;
 		while(q < e && xd_is_idc(*q)) q++;
+		if(q != e && *p >= 'a' && *p <= 'z') {
+			/* ChoiceValue ::= identifier ":" Value (X.680 29.8) */
+			const char *c = q;
+			while(c < e && xd_is_ws(*c)) c++;
+			if(c < e && *c == ':' && (c + 1 >= e || c[1] != ':')) {
+				v->k = XV_CHOICE;
+				v->p = p;
+				v->e = q;
+				v->cp = c + 1;
+				v->ce = e;
+				return 1;
+			}
+		}
 		if(q != e)
-			return xd_fail(path, "`%.*s` is a CHOICE value or a notation the "
-				"generator does not convert", (int)(e - p), p);
+			return xd_fail(path, "`%.*s` is a notation the generator does "
+				"not convert", (int)(e - p), p);
 		if(e - p == 4 && !memcmp(p, "TRUE", 4)) v->k = XV_TRUE;
 		else if(e - p == 5 && !memcmp(p, "FALSE", 5)) v->k = XV_FALSE;
 		else if(e - p == 4 && !memcmp(p, "NULL", 4)) v->k = XV_NULL;
@@ -5153,7 +5215,8 @@ xd_deref(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, const char *name,
 		return xd_fail(path, "`%s` is not the name of a value that can be found", shown);
 	fterm = xd_terminal(arg, f);
 	if(!fterm || fterm->expr_type != term->expr_type
-	   || (xd_is_constructed4(term->expr_type) && fterm != term))
+	   || ((xd_is_constructed4(term->expr_type)
+		|| term->expr_type == ASN_CONSTR_CHOICE) && fterm != term))
 		return xd_fail(path, "the value `%s` is not of the type it is used for", shown);
 	if(!f->value)
 		return xd_fail(path, "the value `%s` has no value", shown);
@@ -5364,12 +5427,25 @@ out:
 	return ok;
 }
 
+static int xd_canonical;	/* write a SET OF with its elements sorted */
+
+static int
+xd_cmp_buf(const void *pa, const void *pb) {
+	const xd_buf_t *a = pa, *b = pb;
+	size_t n = a->n < b->n ? a->n : b->n;
+	int c = n ? memcmp(a->b, b->b, n) : 0;
+	if(c) return c;
+	return a->n < b->n ? -1 : a->n > b->n;
+}
+
 static int
 xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 		const char *path, int depth) {
 	asn1p_expr_t *el = TQ_FIRST(&(term->members));
 	xd_range_t *rg = NULL;
+	xd_buf_t *eb = NULL;
 	int n = 0, i, valuelist, ok = 0;
+	int canon = xd_canonical && term->expr_type == ASN_CONSTR_SET_OF;
 	char tag[160], sub[320];
 	asn1p_expr_t *elt;
 
@@ -5378,15 +5454,21 @@ xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x
 	if(!elt) return xd_fail(path, "the element type cannot be resolved");
 	valuelist = (elt->expr_type == ASN_BASIC_BOOLEAN
 		  || elt->expr_type == ASN_BASIC_ENUMERATED
-		  || elt->expr_type == ASN_BASIC_NULL);
+		  || elt->expr_type == ASN_BASIC_NULL
+		  || elt->expr_type == ASN_CONSTR_CHOICE);	/* X.680 25.5 */
 	if(!valuelist || elt->expr_type == ASN_BASIC_NULL) {
 		if(!xd_elem_tag(arg, el, tag, sizeof(tag)))
 			return xd_fail(path, "the XML name of the elements is not known");
 	}
 	if(v->k == XV_NUMS) n = v->nnums;
 	else if(!xd_split(v->p, v->e, &rg, &n, path)) return 0;
+	if(canon) {
+		eb = calloc(n + 1, sizeof(*eb));
+		if(!eb) { free(rg); return xd_fail(path, "out of memory"); }
+	}
 	for(i = 0; i < n; i++) {
 		xv_t ev;
+		xd_buf_t *ox = canon ? &eb[i] : x;
 		size_t before = x->n;
 		int r;
 		const char *name = (!(el->_anonymous_type && el->Identifier
@@ -5401,22 +5483,31 @@ xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x
 			ev.e = ev.num + strlen(ev.num);
 		} else if(!xv_from_text(rg[i].p, rg[i].e, &ev, sub)) goto out;
 		if(!valuelist) {
-			if(!xd_puts(x, "<") || !xd_puts(x, name) || !xd_puts(x, ">")) {
+			if(!xd_puts(ox, "<") || !xd_puts(ox, name) || !xd_puts(ox, ">")) {
 				xv_free(&ev); goto out;
 			}
 		}
-		before = x->n;
-		r = xd_conv(arg, ctx, el, &ev, x, sub, depth + 1);
+		before = ox->n;
+		r = xd_conv(arg, ctx, el, &ev, ox, sub, depth + 1);
 		xv_free(&ev);
 		if(!r) goto out;
 		if(!valuelist) {
-			if(!xd_puts(x, "</") || !xd_puts(x, name) || !xd_puts(x, ">")) goto out;
-		} else if(x->n == before) {
-			if(!xd_puts(x, "<") || !xd_puts(x, tag) || !xd_puts(x, "/>")) goto out;
+			if(!xd_puts(ox, "</") || !xd_puts(ox, name) || !xd_puts(ox, ">")) goto out;
+		} else if(ox->n == before) {
+			if(!xd_puts(ox, "<") || !xd_puts(ox, tag) || !xd_puts(ox, "/>")) goto out;
 		}
+	}
+	if(canon) {
+		qsort(eb, n, sizeof(*eb), xd_cmp_buf);
+		for(i = 0; i < n; i++)
+			if(!xd_put(x, eb[i].b ? eb[i].b : "", eb[i].n)) goto out;
 	}
 	ok = 1;
 out:
+	if(eb) {
+		for(i = 0; i < n; i++) free(eb[i].b);
+		free(eb);
+	}
 	free(rg);
 	return ok;
 }
@@ -5590,8 +5681,39 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			return xd_fail(path, "a SEQUENCE OF / SET OF value must be written "
 				"in braces");
 		return xd_seqof(arg, ctx, term, v, x, path, depth);
-	case ASN_CONSTR_CHOICE:
-		return xd_fail(path, "a CHOICE value is not converted");
+	case ASN_CONSTR_CHOICE: {
+		xv_t sv;
+		char sub[320];
+		int r;
+		if(v->k == XV_IDENT)
+			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+		if(v->k != XV_CHOICE)
+			return xd_fail(path, "a CHOICE value must be written "
+				"identifier : value (X.680 29.8)");
+		xd_choice_seen = 1;
+		TQ_FOR(m, &(term->members), next) {
+			if(m->expr_type != A1TC_EXTENSIBLE && m->Identifier
+			   && xd_name_eq(&(xd_range_t){ v->p, v->e }, m->Identifier))
+				break;
+		}
+		if(!m)
+			return xd_fail(path, "`%.*s` is not an alternative of the CHOICE",
+				(int)(v->e - v->p), v->p);
+		snprintf(sub, sizeof(sub), "%s.%s", path, m->Identifier);
+		if(v->cdv) {
+			if(!xv_from_dv(v->cdv, &sv, sub)) return 0;
+		} else if(!xv_from_text(v->cp, v->ce, &sv, sub)) {
+			return 0;
+		}
+		if(!xd_puts(x, "<") || !xd_puts(x, m->Identifier) || !xd_puts(x, ">")) {
+			xv_free(&sv);
+			return 0;
+		}
+		r = xd_conv(arg, ctx, m, &sv, x, sub, depth + 1);
+		xv_free(&sv);
+		return r && xd_puts(x, "</") && xd_puts(x, m->Identifier)
+			&& xd_puts(x, ">");
+	}
 	default:
 		if((t & ASN_STRING_MASK) || t == ASN_BASIC_UTCTime
 		   || t == ASN_BASIC_GeneralizedTime) {
@@ -5644,6 +5766,45 @@ xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x) {
 	xd_nactive--;
 	xv_free(&v);
 	return r;
+}
+
+/*
+ * The value `dv` of the type `te` (a value that an information object gives
+ * to a value field) as an XER document body (no enclosing element), as the
+ * values of a constructed DEFAULT are converted. With `canonical` the
+ * elements of a SET OF are sorted, so that two texts of equal abstract
+ * values are equal strings (X.680 SET OF: the order is not significant).
+ * Returns the malloc()ed text, or NULL with *why set.
+ */
+char *
+asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
+		const asn1p_value_t *dv, int canonical, const char **why) {
+	xd_buf_t x = { NULL, 0, 0 };
+	xv_t v;
+	char path[160];
+	int ok;
+
+	snprintf(path, sizeof(path), "%s", ctx->Identifier ? ctx->Identifier : "?");
+	xd_nactive = 0;
+	xd_cycle = 0;
+	if(!xv_from_dv(dv, &v, path)) {
+		*why = xd_msg;
+		return NULL;
+	}
+	xd_canonical = canonical;
+	ok = xd_conv(arg, ctx, te, &v, &x, path, 0);
+	xd_canonical = 0;
+	xv_free(&v);
+	if(!ok) {
+		free(x.b);
+		*why = xd_msg;
+		return NULL;
+	}
+	if(!x.b && !xd_put(&x, "", 0)) {
+		*why = xd_msg;
+		return NULL;
+	}
+	return x.b;
 }
 
 /*
@@ -5721,7 +5882,8 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 	case ASN_CONSTR_SEQUENCE:
 	case ASN_CONSTR_SET:
 	case ASN_CONSTR_SEQUENCE_OF:
-	case ASN_CONSTR_SET_OF: {
+	case ASN_CONSTR_SET_OF:
+	case ASN_CONSTR_CHOICE: {
 		xd_buf_t xb = { NULL, 0, 0 };
 		int ok;
 		if(dv == NULL) {
@@ -5765,8 +5927,24 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 
 int
 asn1c_default_callbacks_supported(arg_t *arg, asn1p_expr_t *expr, const char **why) {
-	int fatal;
-	return default_callbacks_check(arg, expr, why, &fatal);
+	int fatal, ok;
+	/*
+	 * The C generator converts a CHOICE value (X.680 29.8) as a DEFAULT or
+	 * inside the braces of one. The Go backend has no model for it yet and
+	 * refuses such a member.
+	 */
+	xd_choice_seen = 0;
+	ok = default_callbacks_check(arg, expr, why, &fatal);
+	if(ok && (xd_choice_seen
+		  || (expr->marker.default_value
+		      && expr_get_type(arg, expr) == ASN_CONSTR_CHOICE))) {
+		if(why)
+			*why = "the DEFAULT holds a CHOICE value (X.680 29.8): only the "
+			       "C backend converts it, the Go backend has no default "
+			       "for a CHOICE value";
+		return 0;
+	}
+	return ok;
 }
 
 /* The bytes / bits default_value_set stores for a BIT STRING DEFAULT. */
@@ -6379,6 +6557,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	case ASN_CONSTR_SET:
 	case ASN_CONSTR_SEQUENCE_OF:
 	case ASN_CONSTR_SET_OF:
+	case ASN_CONSTR_CHOICE:
 		return try_inline_constructed_default(arg, expr, out);
 	case ASN_BASIC_UTCTime:
 	case ASN_BASIC_GeneralizedTime:
@@ -7791,7 +7970,7 @@ emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
 	OUT("for(row=0; row < itable->rows_count; row++) {\n");
 	OUT("    const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + %zd];\n", key_column);
 	OUT("\n");
-	OUT("    if(cell->cell_kind != aioc__value || !cell->value_sptr) {\n");
+	OUT("    if((cell->cell_kind != aioc__value && cell->cell_kind != aioc__xer_value) || !cell->value_sptr) {\n");
 	OUT("        unknown_cell = 1;\n");
 	OUT("        continue;\n");
 	OUT("    }\n");
@@ -7799,8 +7978,10 @@ emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
 		char cb[300];
 		const char *fn = asn1c_ioc_strict_compare_fn(arg, objset,
 			objset->ioc_table, (size_t)key_column, cb, sizeof(cb));
-		OUT("    if(%s(cell->type_descriptor, sptr, cell->value_sptr) == 0)\n",
-			fn ? fn : "cell->type_descriptor->op->compare_struct");
+		OUT("    if(%s(%s, sptr, cell->value_sptr) == 0)\n",
+			fn ? fn : "cell->type_descriptor->op->compare_struct",
+			asn1c_ioc_column_composite(arg, objset->ioc_table,
+				(size_t)key_column) ? "td" : "cell->type_descriptor");
 	}
 	OUT("        return 0;\n");
 	OUT("}\n");

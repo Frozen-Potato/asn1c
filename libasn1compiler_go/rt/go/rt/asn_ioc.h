@@ -32,6 +32,14 @@ typedef struct asn_ioc_cell_s {
         aioc__value,
         aioc__type,
         aioc__open_type,
+        /*
+         * A value of a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF value
+         * field: value_sptr is the XER document (root element d, as the
+         * generated DEFAULT code writes it) of the value, as a string, and
+         * type_descriptor the type of the field. The value is decoded by
+         * the xer_decoder of that type and compared by compare_struct().
+         */
+        aioc__xer_value,
     } cell_kind;
     struct asn_TYPE_descriptor_s *type_descriptor;
     const void *value_sptr;

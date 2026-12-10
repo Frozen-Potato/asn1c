@@ -1,0 +1,61 @@
+-- OK: Everything is fine
+-- A CHOICE value is written identifier ":" Value (X.680 29.8) and may be the
+-- DEFAULT of a component (X.680 25.3, 25.8 is for SET and SEQUENCE
+-- components; 29.2: a value of the CHOICE type). The default is applied
+-- when the component is absent on decode, and the component that holds the
+-- default is omitted by the encoders that must not write it (DER and CER,
+-- canonical PER, canonical OER; canonical XER writes it, X.693 9.6.3),
+-- as for any other type. The value may be written directly (c Ch DEFAULT
+-- n : 3), inside the braces of the DEFAULT of a SEQUENCE or of a SEQUENCE OF
+-- ({ c n : 3 }), nested, by a value reference, and for an inline CHOICE; the
+-- component can be one of a SET and of an extension addition group.
+-- See check-320.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .320
+
+ModuleChoiceDefault
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 320 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Ch ::= CHOICE { n INTEGER (0..9), b BOOLEAN, s UTF8String, z NULL }
+
+	Inner ::= SEQUENCE { a INTEGER (0..9), c Ch }
+
+	Ch2 ::= CHOICE { w INTEGER (0..99), i Inner, c Ch }
+
+	dflt-ch Ch ::= n : 4
+
+	-- written directly
+	Cs ::= SEQUENCE { c Ch DEFAULT n : 3, x INTEGER (0..9) }
+
+	-- the other alternatives, written with and without a space
+	Cb ::= SEQUENCE { c Ch DEFAULT b:TRUE }
+	Cu ::= SEQUENCE { c Ch DEFAULT s : "hi" }
+	Cz ::= SEQUENCE { c Ch DEFAULT z : NULL }
+
+	-- an inline CHOICE
+	Ci ::= SEQUENCE { c CHOICE { n INTEGER (0..9), m NULL } DEFAULT n : 3 }
+
+	-- a CHOICE with a SEQUENCE alternative and a nested CHOICE
+	Cn ::= SEQUENCE { c Ch2 DEFAULT i : { a 1, c n : 2 } }
+	Cc ::= SEQUENCE { c Ch2 DEFAULT c : s : "x" }
+
+	-- by a value reference
+	Cv ::= SEQUENCE { c Ch DEFAULT dflt-ch }
+
+	-- inside the braces of the DEFAULT of a SEQUENCE
+	Rs ::= SEQUENCE { r Inner DEFAULT { a 1, c n : 3 }, x INTEGER (0..9) }
+
+	-- and of a SEQUENCE OF
+	Ls ::= SEQUENCE { l SEQUENCE OF Ch DEFAULT { n : 1, b : TRUE } }
+
+	-- in a SET, and in an extension addition group
+	St ::= SET { c Ch DEFAULT n : 3, x INTEGER (0..9) }
+	Gr ::= SEQUENCE { a INTEGER (0..9), ...,
+		[[ c Ch DEFAULT n : 3, d INTEGER (0..9) DEFAULT 1 ]] }
+
+END

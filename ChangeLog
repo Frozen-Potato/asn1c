@@ -1,4 +1,13 @@
 0.9.29-go.29:
+    * Fixed: a CHOICE value alt : value (X.680 29.11) is accepted as a DEFAULT
+      and inside a constructed DEFAULT; it is applied on decoding and omitted
+      by DER, CER, canonical PER and canonical OER, CXER writes it (KNOWN-ISSUES
+      row 39). Test: check-320.
+    * Fixed: value fields of a defined SEQUENCE, SET, CHOICE, SEQUENCE OF or
+      SET OF type are accepted as identifier fields of an information object
+      class, compared as abstract values, checked for UNIQUE and random filled
+      (X.681 9.7; X.682 10.19 a); new cell kind aioc__xer_value (KNOWN-ISSUES
+      row 172). Test: check-321.
     * Fixed: the selector of an open type whose OPTIONAL identifier is not an
       INTEGER named the identifier's C type after the member ("id_t",
       "key_t"), which compiled only where a system header defined that type;

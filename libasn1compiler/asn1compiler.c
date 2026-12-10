@@ -171,11 +171,15 @@ asn1c_compile_expr(arg_t *arg, const asn1c_ioc_table_and_objset_t *opt_ioc) {
 		 * certain expressions need not to be compiled at all.
 		 */
 		switch(expr->meta_type) {
+		case AMT_VALUESET:
+			/* X.681 9.7 for the ids of the objects of a set */
+			ret = expr->ioc_table
+				? asn1c_ioc_check_composite_ids(arg, expr) : 0;
+			break;
 		case AMT_OBJECT:
 		case AMT_OBJECTCLASS:
 		case AMT_OBJECTFIELD:
 		case AMT_VALUE:
-		case AMT_VALUESET:
 			ret = 0;
 			break;
 		default:

@@ -2,7 +2,7 @@ any	REFUSED	asn1cgo: ANY in module Probe
 charstring	REFUSED	asn1cgo: CHARACTER STRING in module Probe
 dflt-owner-shapes	OK
 dflt-real-mantissa	OK
-dflt-seq-choice	REFUSED	asn1cgo: DEFAULT member T.a is out of model in module Probe: a.c: `n : 3` is a CHOICE value
+dflt-seq-choice	REFUSED	asn1cgo: DEFAULT member T.a is out of model in module Probe: the DEFAULT holds a CHOICE value
 ptr-inline-members	OK
 rec-nested-inline	OK
 embedded	REFUSED	asn1cgo: EMBEDDED PDV in module Probe
@@ -144,3 +144,4 @@ ioc-setof-elem-optid	OK
 ioc-setof-elem-outer	OK
 ioc-setof-elem-unknown	OK
 ioc-setof-elem-choice	REFUSED	X.682 10.14
+ioc-composite-ids	REFUSED	IOC dispatch row of
