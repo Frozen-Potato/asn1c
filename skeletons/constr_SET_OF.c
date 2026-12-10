@@ -6,6 +6,7 @@
 #include <asn_internal.h>
 #include <constr_SET_OF.h>
 #include <constr_SEQUENCE.h>    /* SEQUENCE_outer_ref_set() */
+#include <constr_CHOICE.h>
 #include <asn_SET_OF.h>
 #include <OPEN_TYPE.h>
 
@@ -1702,12 +1703,40 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         asn_anonymous_set_ *list = _A_SET_FROM_VOID(st);
         void *ptr = 0;
         asn_random_fill_result_t tmpres;
-        /* An open type element has no value of its own to make up */
-        if(!elm->type->op->random_fill) break;
+        size_t room =
+            (max_length > res_ok.length ? max_length - res_ok.length : 0)
+            / rnd_len;
+        if(elm->flags & ATF_OPEN_TYPE) {
+            /*
+             * An open type element has no value of its own to make up: it is
+             * of the alternative the component of the enclosing structure
+             * selects (X.682 10.10, 10.19), which told us it holds this list
+             * (the outer pointer, as the decoders find it). The holder
+             * draws its id again when none is selected.
+             */
+            const void *outer = SET_OF_outer(td, st);
+            asn_type_selector_result_t sel;
+            const asn_CHOICE_specifics_t *cspecs =
+                (const asn_CHOICE_specifics_t *)elm->type->specifics;
+            if(!outer || !elm->type_selector) return result_failed;
+            sel = elm->type_selector(td, outer);
+            if(!sel.presence_index
+               || sel.presence_index > elm->type->elements_count
+               || sel.id_absent || sel.late)
+                return result_failed;
+            ptr = CALLOC(1, cspecs->struct_size);
+            if(!ptr) return result_failed;
+            if(!SEQUENCE_open_alt_fill(elm, ptr, sel.presence_index,
+                                       room ? room : 1)) {
+                FREEMEM(ptr);
+                return result_failed;
+            }
+            ASN_SET_ADD(list, ptr);
+            continue;
+        }
         tmpres = elm->type->op->random_fill(
             elm->type, &ptr, &elm->encoding_constraints,
-            (max_length > res_ok.length ? max_length - res_ok.length : 0)
-                / rnd_len);
+            room);
         switch(tmpres.code) {
         case ARFILL_OK:
             ASN_SET_ADD(list, ptr);

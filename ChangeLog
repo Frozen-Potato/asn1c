@@ -1,4 +1,22 @@
 0.9.29-go.29:
+    * Fixed: C: the random fill (asn_random_fill) of a SEQUENCE OF or SET OF
+      whose element is an open type (vals SEQUENCE OF CL.&Type({Set}{@id}))
+      never added an element; the elements are now made, of the row the
+      identifier selects, with the holder found as the decoders find it
+      (X.682 10.10, 10.19) (KNOWN-ISSUES row 207). Test: check-297.
+    * Fixed: C: the random fill of a SEQUENCE or SET failed in about 4 percent
+      of the fills when an open type is in one [[ ]] group and its
+      identifier in a later group that has an open type of its own: the
+      deferred members were filled once, in order. They are now filled in
+      rounds, one that finds no identifier yet after the others
+      (X.682 10.12, 10.18) (KNOWN-ISSUES row 208). Test: check-297.
+    * Fixed (WIRE CHANGE): C: canonical XER of an absent [[ ]] group whose
+      components are all DEFAULT or OPTIONAL wrote nothing when one of them
+      is stored inline (BOOLEAN DEFAULT FALSE), while the group present with
+      its defaults, or with pointer components only, wrote them; now the
+      group of the defaults is written (<G><a>5</a></G> is now
+      <G><a>5</a><b><false/></b><i>7</i></G>), for SEQUENCE and SET
+      (X.693 9.5, 9.6.3; X.680 25.12) (KNOWN-ISSUES row 209). Test: check-298.
     * Fixed: C: an object written in the DefaultSyntax, "{" FieldSetting ","
       * "}" (S CL ::= { { &id 1, &Value BOOLEAN } | ... } and o CL ::= { &id
       1, &Value BOOLEAN }), in a class without WITH SYNTAX gave "Information

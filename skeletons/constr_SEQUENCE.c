@@ -1855,9 +1855,9 @@ SEQUENCE_group_encode_xer(const asn_TYPE_member_t *group, const void *gptr,
 	if(!(flags & XER_F_CANONICAL)) return er;
 	for(i = 0; i < group->type->elements_count; i++) {
 		const asn_TYPE_member_t *gel = &group->type->elements[i];
-		if((!gel->optional && !gel->default_value_set)
-		   || !(gel->flags & ATF_POINTER))
-			return er;
+		if(!gel->optional && !gel->default_value_set) return er;
+		/* A component stored inline has no absent state: its DEFAULT */
+		if(!(gel->flags & ATF_POINTER) && !gel->default_value_set) return er;
 	}
 	dflt = CALLOC(1, ((const asn_SEQUENCE_specifics_t *)group->type->specifics)
 						 ->struct_size);
@@ -1866,6 +1866,18 @@ SEQUENCE_group_encode_xer(const asn_TYPE_member_t *group, const void *gptr,
 		er.failed_type = group->type;
 		er.structure_ptr = gptr;
 		return er;
+	}
+	for(i = 0; i < group->type->elements_count; i++) {
+		const asn_TYPE_member_t *gel = &group->type->elements[i];
+		void *p = (char *)dflt + gel->memb_offset;
+		if((gel->flags & ATF_POINTER) || !gel->default_value_set) continue;
+		if(gel->default_value_set(&p)) {
+			FREEMEM(dflt);
+			er.encoded = -1;
+			er.failed_type = group->type;
+			er.structure_ptr = gptr;
+			return er;
+		}
 	}
 	er = SEQUENCE__encode_xer_members(group->type, dflt, ilevel, flags, cb,
 									  app_key);
@@ -3718,22 +3730,36 @@ SEQUENCE__open_clear(const asn_TYPE_member_t *elm, void *st) {
     }
 }
 
+/*
+ * Fill the alternative presence of the open type base (a CHOICE struct that
+ * is allocated) of the member elm. Returns 1 when filled, 0 when not.
+ */
+int
+SEQUENCE_open_alt_fill(const asn_TYPE_member_t *elm, void *base,
+                       unsigned presence, size_t max_length) {
+    const asn_TYPE_member_t *alt = &elm->type->elements[presence - 1];
+    asn_random_fill_result_t res;
+    void *inner;
+
+    if(!alt->type->op->random_fill) return 0;
+    inner = (char *)base + alt->memb_offset;
+    res = alt->type->op->random_fill(alt->type, &inner,
+                                     &alt->encoding_constraints, max_length);
+    return res.code == ARFILL_OK
+           && CHOICE_variant_set_presence(elm->type, base, presence) == 0;
+}
+
 static int
 SEQUENCE__open_fill(const asn_TYPE_descriptor_t *td, void *st,
                     const asn_TYPE_member_t *elm, size_t max_length) {
     asn_type_selector_result_t sel;
-    const asn_TYPE_member_t *alt;
-    asn_random_fill_result_t res;
     void *base;
-    void *inner;
 
     if(!elm->type_selector) return 0;
     sel = elm->type_selector(td, st);
     if(!sel.presence_index || sel.presence_index > elm->type->elements_count
        || sel.id_absent || sel.late)
         return 0;
-    alt = &elm->type->elements[sel.presence_index - 1];
-    if(!alt->type->op->random_fill) return 0;
 
     if(elm->flags & ATF_POINTER) {
         const asn_CHOICE_specifics_t *cspecs =
@@ -3745,15 +3771,10 @@ SEQUENCE__open_fill(const asn_TYPE_descriptor_t *td, void *st,
     } else {
         base = (char *)st + elm->memb_offset;
     }
-    inner = (char *)base + alt->memb_offset;
-    res = alt->type->op->random_fill(alt->type, &inner,
-                                     &alt->encoding_constraints, max_length);
-    if(res.code == ARFILL_OK
-       && CHOICE_variant_set_presence(elm->type, base, sel.presence_index)
-              == 0)
+    if(SEQUENCE_open_alt_fill(elm, base, sel.presence_index, max_length))
         return 1;
     SEQUENCE__open_clear(elm, st);
-    return res.code == ARFILL_FAILED ? -1 : 0;
+    return 0;
 }
 
 /*
@@ -3806,23 +3827,29 @@ SEQUENCE__outer_fill(const asn_TYPE_member_t *elm, void *st,
     return res.code == ARFILL_FAILED ? -1 : 0;
 }
 
-/* Fill the members of the structure st of td (SEQUENCE or SET). */
-asn_random_fill_result_t
-SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
-                             size_t max_length) {
+static asn_random_fill_result_t
+SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
+                       size_t max_length, unsigned char *done) {
     asn_random_fill_result_t result_ok = {ARFILL_OK, 0};
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     size_t edx;
     int has_open = 0;
     int attempt;
+    size_t ndeferred = 0;
 
     for(edx = 0; edx < td->elements_count; edx++)
-        if(SEQUENCE__fill_deferred(&td->elements[edx])) has_open = 1;
+        if(SEQUENCE__fill_deferred(&td->elements[edx])) {
+            has_open = 1;
+            ndeferred++;
+        }
 
     /* With open types, the id is drawn again when it selects no row */
     for(attempt = 0; attempt < (has_open ? 16 : 1); attempt++) {
         int complete = 1;
+        size_t ndone = 0;
+        size_t round;
 
+        if(has_open) memset(done, 0, td->elements_count);
         result_ok.length = 0;
         for(edx = 0; edx < td->elements_count; edx++) {
             const asn_TYPE_member_t *elm = &td->elements[edx];
@@ -3862,34 +3889,77 @@ SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
         }
         if(!has_open) return result_ok;
 
-        for(edx = 0; edx < td->elements_count && complete; edx++) {
-            const asn_TYPE_member_t *elm = &td->elements[edx];
-            int r;
+        /*
+         * The deferred members, in rounds: one that needs an id (its own
+         * open type, or a member of its group) that another deferred
+         * member holds, a [[ ]] group later in the SEQUENCE, finds it not
+         * yet there and is tried again after the others. A round that makes
+         * no progress ends them. What is left is absent if OPTIONAL, else
+         * the ids are drawn again.
+         */
+        for(round = 0; round <= ndeferred && ndone < ndeferred; round++) {
+            int progress = 0;
+            for(edx = 0; edx < td->elements_count; edx++) {
+                const asn_TYPE_member_t *elm = &td->elements[edx];
+                int r;
+                size_t room;
 
-            size_t room =
-                max_length > result_ok.length ? max_length - result_ok.length
-                                              : 0;
-
-            if(!SEQUENCE__fill_deferred(elm)) continue;
-            SEQUENCE__open_clear(elm, st);    /* From an earlier attempt */
-            if(elm->optional && asn_random_between(0, 4) == 2) continue;
-            /* A mandatory one is not left empty for want of room */
-            if(!room && !elm->optional) room = 1;
-            if(elm->flags & ATF_OPEN_TYPE) {
-                r = SEQUENCE__open_fill(td, st, elm, room);
-                if(r < 0) return result_failed;
-            } else {
-                r = SEQUENCE__outer_fill(elm, st, room);
-                /* Its own open type selected no row: draw the ids again */
-                if(r < 0) { complete = 0; continue; }
+                if(!SEQUENCE__fill_deferred(elm) || done[edx]) continue;
+                room = max_length > result_ok.length
+                           ? max_length - result_ok.length : 0;
+                if(round == 0) {
+                    SEQUENCE__open_clear(elm, st);    /* Earlier attempt */
+                    if(elm->optional && asn_random_between(0, 4) == 2) {
+                        done[edx] = 1;
+                        ndone++;
+                        progress = 1;
+                        continue;
+                    }
+                }
+                /* A mandatory one is not left empty for want of room */
+                if(!room && !elm->optional) room = 1;
+                if(elm->flags & ATF_OPEN_TYPE) {
+                    r = SEQUENCE__open_fill(td, st, elm, room);
+                    if(r < 0) return result_failed;
+                } else {
+                    r = SEQUENCE__outer_fill(elm, st, room);
+                    /* Its own open type selected no row */
+                    if(r < 0) r = 0;
+                    else if(r == 0) r = 1;    /* skipped: nothing to add */
+                }
+                if(r) {
+                    done[edx] = 1;
+                    ndone++;
+                    progress = 1;
+                }
             }
-            /* Not selected: absent if OPTIONAL, else draw the ids again */
-            if(r == 0 && !elm->optional && (elm->flags & ATF_OPEN_TYPE))
-                complete = 0;
+            if(!progress) break;
+        }
+        for(edx = 0; edx < td->elements_count; edx++) {
+            if(SEQUENCE__fill_deferred(&td->elements[edx]) && !done[edx]) {
+                if(td->elements[edx].optional)
+                    SEQUENCE__open_clear(&td->elements[edx], st);
+                else
+                    complete = 0;
+            }
         }
         if(complete) return result_ok;
     }
     return result_failed;
+}
+
+/* Fill the members of the structure st of td (SEQUENCE or SET). */
+asn_random_fill_result_t
+SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
+                             size_t max_length) {
+    asn_random_fill_result_t res;
+    unsigned char *done = (unsigned char *)CALLOC(
+        td->elements_count ? td->elements_count : 1, 1);
+    asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
+    if(!done) return result_failed;
+    res = SEQUENCE__fill_members(td, st, max_length, done);
+    FREEMEM(done);
+    return res;
 }
 
 asn_random_fill_result_t

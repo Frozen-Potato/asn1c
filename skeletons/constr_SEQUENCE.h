@@ -165,6 +165,14 @@ void SEQUENCE_group_set_outer(const asn_TYPE_member_t *group, void *gptr,
  * structures); release it with FREEMEM(). NULL on failure. */
 void *SEQUENCE_group_with_outer(const asn_TYPE_member_t *group,
                                 const void *gptr, const void *st);
+/*
+ * Random fill: fill the alternative number presence (1-based) of the open
+ * type elm into base, an allocated CHOICE struct, and make it present.
+ * Returns 1 when done, 0 when it cannot be.
+ */
+int SEQUENCE_open_alt_fill(const asn_TYPE_member_t *elm, void *base,
+                           unsigned presence, size_t max_length);
+
 /* A member with ATF_OUTER_REF (a SEQUENCE, SET, CHOICE, SET OF or SEQUENCE OF
  * on the way from an open type to the component that selects its type, X.682
  * 10.10): before the decoders of st (the structure that holds it) decode it,

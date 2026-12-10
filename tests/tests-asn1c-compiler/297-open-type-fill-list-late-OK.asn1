@@ -1,0 +1,54 @@
+-- OK: Everything is fine
+-- The random fill of a SEQUENCE OF / SET OF whose element is an open type
+-- (its elements are made, of the row the identifier selects), and of a
+-- SEQUENCE whose open type is in an extension group before the group that
+-- holds its identifier (the identifier is filled first, X.682 10.12, 10.18).
+-- See check-297.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .297
+
+ModuleOpenTypeFillListLate
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 297 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (1..3) UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..99) } |
+		{ ID 3 TYPE OCTET STRING (SIZE(1..4)) }
+	}
+
+	Ls ::= SEQUENCE { id CL.&id({Set}),
+		vals SEQUENCE OF CL.&Type({Set}{@id}) }
+	Lt ::= SEQUENCE { id CL.&id({Set}),
+		vals SET OF CL.&Type({Set}{@id}) }
+	Lo ::= SEQUENCE { vals SEQUENCE (SIZE(1..3)) OF CL.&Type({Set}{@id}),
+		id CL.&id({Set}) }
+	-- the open type in a group before the group of its id
+	Dl ::= SEQUENCE { a INTEGER, ...,
+		[[ v CL.&Type({Set}{@id}) ]],
+		[[ id CL.&id({Set}), n INTEGER OPTIONAL ]] }
+	Dm ::= SEQUENCE { a INTEGER, ...,
+		[[ v CL.&Type({Set}{@id}) OPTIONAL ]],
+		[[ b BOOLEAN OPTIONAL ]],
+		[[ id CL.&id({Set}) ]] }
+	-- the group of the id has an open type of its own, so it is filled
+	-- after the others: the open type before it needs its id first
+	Tw ::= SEQUENCE { a BOOLEAN, id2 CL.&id({Set}), ...,
+		[[ v CL.&Type({Set}{@id}) ]],
+		[[ id CL.&id({Set}),
+		   u SEQUENCE { w CL.&Type({Set}{@..id2}) } ]] }
+	Ts ::= SET { a BOOLEAN, id2 CL.&id({Set}), ...,
+		[[ v CL.&Type({Set}{@id}) ]],
+		[[ id CL.&id({Set}),
+		   u SEQUENCE { w CL.&Type({Set}{@..id2}) } ]] }
+	Tc ::= SEQUENCE { a BOOLEAN, id2 CL.&id({Set}), ...,
+		[[ s SEQUENCE { v CL.&Type({Set}{@..id}) } ]],
+		[[ id CL.&id({Set}),
+		   u SEQUENCE { w CL.&Type({Set}{@..id2}) } ]] }
+END
