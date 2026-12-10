@@ -594,6 +594,66 @@ _asn1f_parse_object_set_arithmetic(arg_t *arg, asn1p_expr_t *expr,
     return 0;
 }
 
+/*
+ * A value assigned to an identifier (UNIQUE) field shall be unambiguous within
+ * a defined information object set (X.681 9.7): two different objects of the
+ * set (extension additions included) shall not have the same value there.
+ * Equal objects were already dropped as duplicates. The values are compared
+ * as the comparison of a duplicate row does.
+ */
+static const asn1p_value_t *
+_asn1f_unique_abstract_value(arg_t *arg, asn1p_expr_t *cv) {
+    asn1p_expr_t *term;
+    if(!cv->value || cv->value->type != ATV_REFERENCED) return cv->value;
+    term = asn1f_find_terminal_value(arg, cv);
+    return (term && term->value) ? term->value : cv->value;
+}
+
+static int
+_asn1f_unique_same(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
+    if(a->value && b->value
+       && (a->value->type == ATV_REFERENCED
+           || b->value->type == ATV_REFERENCED)) {
+        /* a value reference and the value it names are the same value */
+        const asn1p_value_t *va = _asn1f_unique_abstract_value(arg, a);
+        const asn1p_value_t *vb = _asn1f_unique_abstract_value(arg, b);
+        if(va->type != ATV_REFERENCED && vb->type != ATV_REFERENCED)
+            return asn1p_value_compare(va, vb) == 0;
+    }
+    return asn1p_expr_compare(a, b) == 0;
+}
+
+static int
+_asn1f_check_unique_fields(arg_t *arg, asn1p_expr_t *set) {
+    const asn1p_ioc_table_t *it = set->ioc_table;
+
+    if(!it) return 0;
+    for(size_t i = 0; i < it->rows; i++) {
+        const asn1p_ioc_row_t *a = it->row[i];
+        for(size_t j = i + 1; j < it->rows; j++) {
+            const asn1p_ioc_row_t *b = it->row[j];
+            if(a->columns != b->columns) continue;
+            if(asn1p_ioc_row_match(a, b) == 0) continue;
+            for(size_t c = 0; c < a->columns; c++) {
+                const struct asn1p_ioc_cell_s *ca = &a->column[c];
+                const struct asn1p_ioc_cell_s *cb = &b->column[c];
+                if(!ca->field->unique || !ca->value || !cb->value) continue;
+                if(!_asn1f_unique_same(arg, ca->value, cb->value)) continue;
+                FATAL("Information object set %s at line %d has two "
+                      "different objects with the value %s in the "
+                      "identifier field %s: a value of an identifier field "
+                      "shall be unambiguous within an information object "
+                      "set (X.681 9.7)",
+                      set->Identifier, set->_lineno,
+                      asn1f_printable_value(ca->value->value),
+                      ca->field->Identifier);
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
+
 int
 asn1f_parse_class_object(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -667,7 +727,7 @@ asn1f_parse_class_object(arg_t *arg) {
         if(_asn1f_parse_object_set_arithmetic(arg, expr, eclass) != 0) {
             return -1;
         }
-        return 0;
+        return _asn1f_check_unique_fields(arg, expr);
     case FROM_VALUE:
         if(_asn1f_parse_object_cb(expr->value->value.string.buf + 1,
                            expr->value->value.string.size - 2, &key)
@@ -686,7 +746,7 @@ asn1f_parse_class_object(arg_t *arg) {
     eclass->_type_unique_index = key.sequence;
     expr->ioc_table->state = 2;
 
-	return 0;
+	return _asn1f_check_unique_fields(arg, expr);
 }
 
 #define	SKIPSPACES	for(; buf < bend && isspace(*buf); buf++)

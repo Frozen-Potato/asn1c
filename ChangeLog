@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: C: an information object set in which two different objects
+      have the same value of an identifier (UNIQUE) field (S0 { ID 1 VALUE
+      BOOLEAN } and S1 { ID 1 VALUE INTEGER } in { S0 | S1 }, two inline
+      objects, extension additions after "...", or the result of set
+      arithmetic) was accepted and its table had both rows. Such a set is now
+      refused, naming the set, the field and the value; equal objects are
+      still one object, and a value reference and the value it names are the
+      same value (X.681 9.7) (KNOWN-ISSUES row 203). Test: check-fixer
+      modules 294, 294b-294g. The sample module 99-class-sample-OK gave
+      two objects the same RELATIVE-OID and now has distinct ones.
     * Fixed (WIRE CHANGE): C: the element of a SEQUENCE OF or SET OF typed by
       a class field written in the class (SEQUENCE OF CL.&e with &e
       ENUMERATED { alpha, beta }, also a SEQUENCE, CHOICE, constrained

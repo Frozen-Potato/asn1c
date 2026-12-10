@@ -56,7 +56,7 @@ request-Salt SAMPLE-CLASS ::= { TYPE Salt IDENTIFIED BY request-salt }
 
 request-id RELATIVE-OID ::= { 1 1 1 }
 
-request-salt RELATIVE-OID ::= { 1 1 1 }
+request-salt RELATIVE-OID ::= { 1 1 2 }
 
 request-whatever RELATIVE-OID ::= { 1 1 5 }
 
