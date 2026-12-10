@@ -1256,6 +1256,8 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 	size_t edx;
 
 	size_t last = (size_t)-1;
+	asn_TYPE_descriptor_t *tmp_def_val_td = 0;
+	void *tmp_def_val = 0;
 
 	if(!sptr)
 		ASN__ENCODE_FAILED;
@@ -1279,7 +1281,16 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		if(elm->flags & ATF_POINTER) {
             memb_ptr =
                 *(const void *const *)((const char *)sptr + elm->memb_offset);
-            if(!memb_ptr && !(IS_GROUP(elm) && xcan)) {
+            if(!memb_ptr && xcan && elm->default_value_set) {
+				/* An absent DEFAULT component has the encoding of its
+				 * default value textually present (X.693 9.6.3) */
+				assert(tmp_def_val == 0);
+				if(elm->default_value_set(&tmp_def_val)) {
+					ASN__ENCODE_FAILED;
+				}
+				memb_ptr = tmp_def_val;
+				tmp_def_val_td = elm->type;
+			} else if(!memb_ptr && !(IS_GROUP(elm) && xcan)) {
 				if(elm->optional)
 					continue;
 				/* Mandatory element missing */
@@ -1306,6 +1317,10 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		/* Print the member itself */
 		tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
 				ilevel + 1, flags, cb, app_key);
+		if(tmp_def_val) {
+			ASN_STRUCT_FREE(*tmp_def_val_td, tmp_def_val);
+			tmp_def_val = 0;
+		}
 		if(tmper.encoded == -1) return tmper;
 		er.encoded += tmper.encoded;
 
@@ -1316,6 +1331,7 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 
 	ASN__ENCODED_OK(er);
 cb_failed:
+	if(tmp_def_val) ASN_STRUCT_FREE(*tmp_def_val_td, tmp_def_val);
 	ASN__ENCODE_FAILED;
 }
 

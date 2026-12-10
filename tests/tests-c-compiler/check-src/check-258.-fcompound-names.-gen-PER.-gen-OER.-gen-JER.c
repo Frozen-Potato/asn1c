@@ -296,7 +296,7 @@ ARR(st2_min_der, 0x31, 0x07, 0x80, 0x01, 0x01, 0x81, 0x02, 'h', 'i');
 static const struct vec st2_min = {
 	"St2 without additions", st2_min_der, sizeof(st2_min_der), sq2_min_uper,
 	27, sq2_min_aper, 40, sq2_min_oer, sizeof(sq2_min_oer),
-	"<St2><a>1</a><e>hi</e></St2>", "{\"a\":1,\"e\":\"hi\"}"};
+	"<St2><a>1</a><e>hi</e><g>7</g></St2>", "{\"a\":1,\"e\":\"hi\"}"};
 ARR(st1_all_der, 0x31, 0x0d, 0x80, 0x01, 0x01, 0x81, 0x02, 'h', 'i', 0x82,
     0x01, 0x09, 0x83, 0x01, 0x05);
 static const struct vec st1_all = {

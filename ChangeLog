@@ -1,4 +1,22 @@
 0.9.29-go.29:
+    * Fixed: C: the random fill (asn_random_fill) of a SEQUENCE or SET left an
+      open type member absent when it is in a [[ ]] extension group, in a
+      nested type whose identifier is outside it ("@..id", "@id") or in a
+      CHOICE alternative, because the holder (_asn_outer) was not set while
+      filling, and a mandatory such member made the fill fail. The holder is
+      now set as the decoders set it, those members are filled after the
+      other ones (the ids), and a row consistent with the identifier is
+      chosen (the ids are drawn again when it selects none); a mandatory
+      member is no longer left empty for want of room (X.682 10.12, 10.18)
+      (KNOWN-ISSUES row 204). Test: check-295.
+    * Fixed (WIRE CHANGE): C: canonical XER of a SET did not write an absent
+      DEFAULT component with its default value (SET { i INTEGER DEFAULT 7,
+      a INTEGER } with a 5 and i absent was <S><a>5</a></S>, now
+      <S><i>7</i><a>5</a></S>, in the canonical order of the SET, also for a
+      NULL, BOOLEAN, ENUMERATED and string DEFAULT; X.693 9.6.3), as the
+      SEQUENCE encoder does. Basic XER, DER and the other encodings and the
+      decoders are unchanged (KNOWN-ISSUES row 205). Test: check-296
+      (check-258 now expects the default written).
     * Fixed: C: an information object set in which two different objects
       have the same value of an identifier (UNIQUE) field (S0 { ID 1 VALUE
       BOOLEAN } and S1 { ID 1 VALUE INTEGER } in { S0 | S1 }, two inline

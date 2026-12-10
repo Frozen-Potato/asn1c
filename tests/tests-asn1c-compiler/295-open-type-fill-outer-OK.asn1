@@ -1,0 +1,66 @@
+-- OK: Everything is fine
+-- The random fill of an open type member that sits in a [[ ]] extension
+-- group, or in a nested type whose identifier is outside it (selected
+-- through the holder, "@id" or "@..id"): the holder is known while the
+-- member is filled, and a row consistent with the identifier is chosen
+-- (X.682 10.12, 10.18). See check-295.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .295
+
+ModuleOpenTypeFillOuter
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 295 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (1..3) UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= {
+		{ ID 1 TYPE BOOLEAN } |
+		{ ID 2 TYPE INTEGER (0..99) } |
+		{ ID 3 TYPE OCTET STRING (SIZE(1..4)) }
+	}
+
+	-- a mandatory open type in a group, its id in the root
+	Gm ::= SEQUENCE { id CL.&id({Set}), ...,
+		[[ val CL.&Type({Set}{@id}), n INTEGER OPTIONAL ]] }
+	-- an OPTIONAL one, and a group that is after another
+	Go ::= SEQUENCE { id CL.&id({Set}), ...,
+		[[ a INTEGER OPTIONAL ]],
+		[[ val CL.&Type({Set}{@id}) OPTIONAL, n INTEGER OPTIONAL ]] }
+	-- the same in a SET
+	Sg ::= SET { id CL.&id({Set}), t BOOLEAN, ...,
+		[[ val CL.&Type({Set}{@id}), n INTEGER OPTIONAL ]] }
+
+	-- a nested type with an open type, its id outside
+	Nm ::= SEQUENCE { id CL.&id({Set}),
+		inner SEQUENCE { x INTEGER, val CL.&Type({Set}{@..id}) } }
+	-- the nested type before the id, and OPTIONAL
+	Nb ::= SEQUENCE {
+		inner SEQUENCE { val CL.&Type({Set}{@..id}), x INTEGER },
+		id CL.&id({Set}) }
+	No ::= SEQUENCE { id CL.&id({Set}),
+		inner SEQUENCE { val CL.&Type({Set}{@..id}) } OPTIONAL }
+	-- the same in a SET, and two levels down
+	Ns ::= SET { id CL.&id({Set}),
+		inner SEQUENCE { x INTEGER, val CL.&Type({Set}{@..id}) } }
+	Nn ::= SEQUENCE { id CL.&id({Set}),
+		a SEQUENCE { b SEQUENCE { val CL.&Type({Set}{@...id}) } } }
+	-- the nested type holds the open type in a group
+	Ng ::= SEQUENCE { id CL.&id({Set}),
+		inner SEQUENCE { x INTEGER, ...,
+			[[ val CL.&Type({Set}{@..id}) ]] } }
+
+	-- an alternative of a CHOICE holding it
+	Ch ::= SEQUENCE { id CL.&id({Set}),
+		c CHOICE { p SEQUENCE { val CL.&Type({Set}{@id}) }, q NULL } }
+	-- a list of such SEQUENCEs
+	Lg ::= SEQUENCE OF Gm
+	Ln ::= SEQUENCE OF Nm
+	-- a SET with a DEFAULT inside an extension addition
+	Sd ::= SEQUENCE { a INTEGER, ...,
+		[[ s SET { d INTEGER DEFAULT 5, e BOOLEAN } ]] }
+
+END

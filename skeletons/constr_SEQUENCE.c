@@ -3756,6 +3756,56 @@ SEQUENCE__open_fill(const asn_TYPE_descriptor_t *td, void *st,
     return res.code == ARFILL_FAILED ? -1 : 0;
 }
 
+/*
+ * A member that needs the structure holding it while it is filled: an open
+ * type, a [[ ]] group whose components are selected by an id outside it,
+ * and a member typed by a component outside it (each reads the holder
+ * through _asn_outer, as the decoders set it). These are filled after the
+ * other members, the ids.
+ */
+static int
+SEQUENCE__fill_deferred(const asn_TYPE_member_t *elm) {
+    return (elm->flags & (ATF_OPEN_TYPE | ATF_OUTER_REF))
+           || ((elm->flags & ATF_EXTENSION_GROUP)
+               && (elm->flags & ATF_GROUP_OUTER));
+}
+
+/*
+ * Fill a member of the second kind with _asn_outer set to st.
+ * Returns 1 when filled, 0 when left absent, -1 on failure.
+ */
+static int
+SEQUENCE__outer_fill(const asn_TYPE_member_t *elm, void *st,
+                     size_t max_length) {
+    asn_random_fill_result_t res;
+    void *memb_ptr;
+    void **memb_ptr2;
+
+    if(elm->flags & ATF_EXTENSION_GROUP) {
+        void *gptr = SEQUENCE_group_struct(elm, st);
+        if(!gptr) return -1;
+        if(elm->flags & ATF_POINTER) {
+            memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+        } else {
+            memb_ptr = gptr;
+            memb_ptr2 = &memb_ptr;
+        }
+    } else {
+        if(elm->flags & ATF_POINTER) {
+            memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+        } else {
+            memb_ptr = (char *)st + elm->memb_offset;
+            memb_ptr2 = &memb_ptr;
+        }
+        if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) return -1;
+    }
+    res = elm->type->op->random_fill(elm->type, memb_ptr2,
+                                     &elm->encoding_constraints, max_length);
+    if(res.code == ARFILL_OK) return 1;
+    SEQUENCE__open_clear(elm, st);
+    return res.code == ARFILL_FAILED ? -1 : 0;
+}
+
 /* Fill the members of the structure st of td (SEQUENCE or SET). */
 asn_random_fill_result_t
 SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
@@ -3767,7 +3817,7 @@ SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
     int attempt;
 
     for(edx = 0; edx < td->elements_count; edx++)
-        if(td->elements[edx].flags & ATF_OPEN_TYPE) has_open = 1;
+        if(SEQUENCE__fill_deferred(&td->elements[edx])) has_open = 1;
 
     /* With open types, the id is drawn again when it selects no row */
     for(attempt = 0; attempt < (has_open ? 16 : 1); attempt++) {
@@ -3780,7 +3830,7 @@ SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
             void **memb_ptr2; /* Pointer to that pointer */
             asn_random_fill_result_t tmpres;
 
-            if(elm->flags & ATF_OPEN_TYPE) continue;    /* After the ids */
+            if(SEQUENCE__fill_deferred(elm)) continue;    /* After the ids */
 
             if(elm->optional && asn_random_between(0, 4) == 2) {
                 /* Sometimes decide not to fill the optional value */
@@ -3816,15 +3866,26 @@ SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
             const asn_TYPE_member_t *elm = &td->elements[edx];
             int r;
 
-            if(!(elm->flags & ATF_OPEN_TYPE)) continue;
+            size_t room =
+                max_length > result_ok.length ? max_length - result_ok.length
+                                              : 0;
+
+            if(!SEQUENCE__fill_deferred(elm)) continue;
             SEQUENCE__open_clear(elm, st);    /* From an earlier attempt */
             if(elm->optional && asn_random_between(0, 4) == 2) continue;
-            r = SEQUENCE__open_fill(td, st, elm,
-                max_length > result_ok.length ? max_length - result_ok.length
-                                              : 0);
-            if(r < 0) return result_failed;
+            /* A mandatory one is not left empty for want of room */
+            if(!room && !elm->optional) room = 1;
+            if(elm->flags & ATF_OPEN_TYPE) {
+                r = SEQUENCE__open_fill(td, st, elm, room);
+                if(r < 0) return result_failed;
+            } else {
+                r = SEQUENCE__outer_fill(elm, st, room);
+                /* Its own open type selected no row: draw the ids again */
+                if(r < 0) { complete = 0; continue; }
+            }
             /* Not selected: absent if OPTIONAL, else draw the ids again */
-            if(r == 0 && !elm->optional) complete = 0;
+            if(r == 0 && !elm->optional && (elm->flags & ATF_OPEN_TYPE))
+                complete = 0;
         }
         if(complete) return result_ok;
     }

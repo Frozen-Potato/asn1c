@@ -1801,6 +1801,12 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
 		memb_ptr2 = &memb_ptr;
 	}
 
+    /* An alternative typed by a component outside it reads the holder */
+    if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
+        if(st != *sptr) FREEMEM(st);
+        return result_failed;
+    }
+
     res = elm->type->op->random_fill(elm->type, memb_ptr2,
                                     &elm->encoding_constraints, max_length);
     _set_present_idx(st, specs->pres_offset, specs->pres_size, present);

@@ -1,0 +1,55 @@
+-- OK: Everything is fine
+-- A SET's canonical XER writes the DEFAULT components whose value is their
+-- default textually present (X.693 9.6.3), in the canonical order of the
+-- SET (X.693 9.2.2), as a SEQUENCE does. Basic XER is unchanged.
+-- See check-296.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .296
+
+ModuleSetCxerDefault
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 296 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Color ::= ENUMERATED { red(0), green(1), blue(2) }
+
+	-- DEFAULT components of several types, a mandatory one first and last
+	Sd ::= SET {
+		s UTF8String DEFAULT "hi",
+		n NULL DEFAULT NULL,
+		e Color DEFAULT green,
+		b BOOLEAN DEFAULT TRUE,
+		i INTEGER DEFAULT 7,
+		a INTEGER
+	}
+
+	-- the same as a SEQUENCE, for the equal output
+	Qd ::= SEQUENCE {
+		a INTEGER,
+		i INTEGER DEFAULT 7,
+		b BOOLEAN DEFAULT TRUE,
+		e Color DEFAULT green,
+		n NULL DEFAULT NULL,
+		s UTF8String DEFAULT "hi"
+	}
+
+	-- the canonical order is by tag, not as written
+	Sr ::= SET {
+		x [5] INTEGER DEFAULT 1,
+		y [2] INTEGER DEFAULT 2,
+		z [9] INTEGER
+	}
+
+	-- DEFAULT in a SET that is an extension addition and in a group
+	Sx ::= SET {
+		a INTEGER,
+		i INTEGER DEFAULT 7,
+		...,
+		c INTEGER DEFAULT 9,
+		[[ d INTEGER DEFAULT 4, g UTF8String DEFAULT "z" ]]
+	}
+
+END
