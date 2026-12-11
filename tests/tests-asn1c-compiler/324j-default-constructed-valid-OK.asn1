@@ -1,0 +1,18 @@
+-- OK: values of the constructed DEFAULT forms that are inside their subtypes
+-- (the neighbours of the refused 324c to 324i); a REAL member is not converted
+-- and stays without default callbacks, as before.
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Ch ::= CHOICE { n INTEGER (0..9), b BOOLEAN }
+	Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+	R ::= SEQUENCE { r REAL }
+	T ::= SEQUENCE {
+		c Ch DEFAULT n : 9,
+		d Ch DEFAULT b : TRUE,
+		a Pt DEFAULT { x 255 },
+		e SEQUENCE { c INTEGER } DEFAULT { c 1 },
+		s SEQUENCE OF INTEGER (0..3) DEFAULT { 0, 3 },
+		q R DEFAULT { r 1.5 },
+		z BOOLEAN
+	}
+END

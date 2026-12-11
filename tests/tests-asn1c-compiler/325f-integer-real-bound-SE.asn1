@@ -1,0 +1,6 @@
+-- SE: the ends of an INTEGER range are integers (X.680 51.4.2, 21.6); the message
+-- names the REAL bound.
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a INTEGER (1.5..3), z BOOLEAN }
+END

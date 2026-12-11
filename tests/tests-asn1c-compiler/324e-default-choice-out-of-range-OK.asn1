@@ -1,0 +1,7 @@
+-- OK for the fixer, refused by the code generator: the value of the alternative
+-- is outside its subtype (X.680 25.12, 29.12).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Ch ::= CHOICE { n INTEGER (0..9), b BOOLEAN }
+	T ::= SEQUENCE { c Ch DEFAULT n : 30 }
+END

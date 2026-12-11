@@ -1,0 +1,5 @@
+-- SE: a DEFAULT is a value of the type with its constraints (X.680 25.12).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { r REAL (1.5 | 2.5) DEFAULT 2.0, z BOOLEAN }
+END

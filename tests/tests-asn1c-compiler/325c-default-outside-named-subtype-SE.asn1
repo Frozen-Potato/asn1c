@@ -1,0 +1,7 @@
+-- SE: a DEFAULT is a value of the type with its constraints (X.680 25.12), also
+-- when the constraint is the one of a referenced type.
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Sub ::= INTEGER (1..3)
+	T ::= SEQUENCE { s Sub DEFAULT 0, z BOOLEAN }
+END

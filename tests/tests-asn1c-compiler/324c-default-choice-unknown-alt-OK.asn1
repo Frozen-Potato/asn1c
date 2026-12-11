@@ -1,0 +1,7 @@
+-- OK for the fixer, refused by the code generator: the CHOICE value names no
+-- alternative of the type (X.680 29.12).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Ch ::= CHOICE { n INTEGER (0..9), b BOOLEAN }
+	T ::= SEQUENCE { c Ch DEFAULT q : 3 }
+END

@@ -13,6 +13,7 @@ static int asn1f_fix_simple(arg_t *arg);	/* For INTEGER/ENUMERATED */
 static int asn1f_fix_constructed(arg_t *arg);	/* For SEQUENCE/SET/CHOICE */
 static int asn1f_resolve_constraints(arg_t *arg); /* For subtype constraints */
 static int asn1f_check_constraints(arg_t *arg);	/* For subtype constraints */
+static int asn1f_check_default_in_subtype(arg_t *arg);
 static int asn1f_check_duplicate(arg_t *arg);
 static int asn1f_apply_unique_index(arg_t *arg);
 static int phase_1_1(arg_t *arg, int prm2);
@@ -304,6 +305,14 @@ asn1f_fix_module__phase_2(arg_t *arg) {
 		RET2RVAL(ret, rvalue);
 
 		/*
+		 * A DEFAULT is a value of the type with its constraints. Not
+		 * done for the instances of a parameterized type, whose
+		 * actual parameters are not known here.
+		 */
+		ret = asn1f_recurse_expr(arg, asn1f_check_default_in_subtype);
+		RET2RVAL(ret, rvalue);
+
+		/*
 		 * Uniquely tag each inner type.
 		 */
 		asn1f_apply_unique_index(0);
@@ -465,6 +474,146 @@ asn1f_resolve_constraints(arg_t *arg) {
     RET2RVAL(ret, rvalue);
 
 	return rvalue;
+}
+
+/*
+ * Three-valued test whether the real number d is in the value set that the
+ * subtype constraint ct gives to a REAL type (X.680 51.2, 51.4, 51.7):
+ * 1 it is, 0 it is not, -1 not known (a part that is not value notation, an
+ * extension marker, a reference). The order for ranges is MINUS-INFINITY <
+ * negative numbers < minus zero < plus zero < positive numbers (51.4.2).
+ */
+static int
+real_cmp(double a, double b) {
+	if(a < b) return -1;
+	if(a > b) return 1;
+	if(a == 0.0 && b == 0.0) {
+		int sa = (1.0 / a) < 0.0, sb = (1.0 / b) < 0.0;
+		return sa == sb ? 0 : (sa ? -1 : 1);
+	}
+	return 0;
+}
+
+static int
+real_end(const asn1p_value_t *v, double *d) {
+	if(!v) return 0;
+	if(v->type == ATV_REAL) { *d = v->value.v_double; return *d == *d; }
+	if(v->type == ATV_INTEGER) { *d = (double)v->value.v_integer; return 1; }
+	return 0;
+}
+
+static int
+real_in_set(const asn1p_constraint_t *ct, double d) {
+	unsigned int i;
+	int r, t;
+	double a, b;
+
+	switch(ct->type) {
+	case ACT_EL_VALUE:
+		if(!real_end(ct->value, &a)) return -1;
+		return real_cmp(d, a) == 0;
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE: {
+		int lopen = ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE;
+		int ropen = ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE;
+		if(!ct->range_start || !ct->range_stop) return -1;
+		if(ct->range_start->type != ATV_MIN) {
+			if(!real_end(ct->range_start, &a)) return -1;
+			t = real_cmp(d, a);
+			if(lopen ? t <= 0 : t < 0) return 0;
+		}
+		if(ct->range_stop->type != ATV_MAX) {
+			if(!real_end(ct->range_stop, &b)) return -1;
+			t = real_cmp(d, b);
+			if(ropen ? t >= 0 : t > 0) return 0;
+		}
+		return 1;
+	}
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		r = 1;
+		for(i = 0; i < ct->el_count; i++) {
+			t = real_in_set(ct->elements[i], d);
+			if(t == 0) return 0;
+			if(t < 0) r = -1;
+		}
+		return r;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		r = 0;
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) {
+				if(r == 0) r = -1;
+				continue;
+			}
+			t = real_in_set(ct->elements[i], d);
+			if(t == 1) return 1;
+			if(t < 0) r = -1;
+		}
+		return r;
+	case ACT_CA_EXC:
+		if(ct->el_count != 2) return -1;
+		r = real_in_set(ct->elements[0], d);
+		if(r == 0) return 0;
+		t = real_in_set(ct->elements[1], d);
+		if(t < 0 || r < 0) return -1;
+		return t ? 0 : 1;
+	default:
+		return -1;
+	}
+}
+
+/*
+ * The DEFAULT of a member is a value of the member's type with its subtype
+ * constraints (X.680 25.12), so an INTEGER or REAL DEFAULT outside the
+ * constraint is an error. Only what is understood is judged: no extensible
+ * constraint, no part that is not a plain value or range.
+ */
+static int
+asn1f_check_default_in_subtype(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	asn1p_expr_t *top_parent;
+	asn1p_expr_type_e etype;
+	asn1p_value_t *dv = expr->marker.default_value;
+	int bad = 0;
+
+	if(!dv || !expr->combined_constraints)
+		return 0;
+	for(top_parent = expr; top_parent; top_parent = top_parent->parent_expr)
+		if(top_parent->spec_index >= 0)
+			return 0;	/* inside an instance of a parameterized type */
+	top_parent = asn1f_find_terminal_type(arg, expr);
+	if(!top_parent)
+		return 0;
+	etype = top_parent->expr_type;
+	if(etype == ASN_BASIC_INTEGER && dv->type == ATV_INTEGER) {
+		asn1cnst_range_t *r = asn1constraint_compute_constraint_range(
+			expr->Identifier, etype, expr->combined_constraints,
+			ACT_EL_RANGE, 0, 0, CPR_noflags);
+		if(!r) return 0;
+		if(!r->extensible && !r->incompatible && !r->empty_constraint) {
+			if(r->left.type == ARE_VALUE
+			   && dv->value.v_integer < r->left.value) bad = 1;
+			if(r->right.type == ARE_VALUE
+			   && dv->value.v_integer > r->right.value) bad = 1;
+		}
+		asn1constraint_range_free(r);
+	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_REAL
+		  && dv->value.v_double == dv->value.v_double) {
+		if(real_in_set(expr->combined_constraints, dv->value.v_double) == 0)
+			bad = 1;
+	}
+	if(bad) {
+		FATAL("The DEFAULT %s of \"%s\" at line %d is outside the "
+			"subtype of its type; it must be a value of the type "
+			"including its constraints (X.680 25.12)",
+			asn1f_printable_value(dv),
+			expr->Identifier ? expr->Identifier : "?", expr->_lineno);
+		return -1;
+	}
+	return 0;
 }
 
 static int

@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: A DEFAULT that X.680 does not allow is refused with a message that
+      names the member, where the C generator used to drop it silently and
+      generate the member as OPTIONAL: a REAL literal for an INTEGER inside the
+      braces of a DEFAULT (SEQUENCE { c INTEGER } DEFAULT { c 1.5 },
+      SEQUENCE OF INTEGER DEFAULT { 1.5 }), an unknown member or CHOICE
+      alternative, a value of another type, an INTEGER value outside the
+      subtype of its member or alternative (n INTEGER (0..9) with
+      DEFAULT n : 30), and a braced list as the DEFAULT of a CHOICE
+      (DEFAULT { n 3 }; X.680 29.11 allows only identifier : value). A
+      DEFAULT of an INTEGER or REAL member outside its subtype (a INTEGER
+      (1..3) DEFAULT 7, r REAL (1.5..2.5) DEFAULT 3.0) is refused by the
+      fixer (X.680 25.12), not for the members of an instance of a
+      parameterized type. The refusal of INTEGER (1.5..3) names the REAL bound
+      (KNOWN-ISSUES rows 223, 224, 225, 231, 232). Test: check-326 and
+      check-default-wrong.sh.
     * Fixed: the Go backend writes a mandatory NULL member and a scalar or NULL
       alternative of a CHOICE marked RepresentAsPointer (the C pointer slot is
       allocated and filled; the generated package compiles for every scalar

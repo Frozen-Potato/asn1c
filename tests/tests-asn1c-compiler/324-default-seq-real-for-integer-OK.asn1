@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the code generator: a REAL literal for an INTEGER
+-- member inside the braces of a DEFAULT (X.680 19.9, 21.6).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { b SEQUENCE { c INTEGER } DEFAULT { c 1.5 }, z BOOLEAN }
+END

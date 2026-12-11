@@ -1,0 +1,7 @@
+-- OK for the fixer, refused by the code generator: a CHOICE value is
+-- identifier : value, not a braced list (X.680 29.11).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Ch ::= CHOICE { n INTEGER (0..9), b BOOLEAN }
+	T ::= SEQUENCE { c Ch DEFAULT { n 3 } }
+END

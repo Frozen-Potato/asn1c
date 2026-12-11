@@ -1,8 +1,8 @@
 -- OK: DEFAULT of a SEQUENCE, SET, SEQUENCE OF or SET OF member: the braces
 -- value (members in order, or in any order for a SET, SEQUENCE OF lists,
 -- nested values, extension additions), a whole value reference and a value
--- imported from another module; a value that cannot be converted (CHOICE, an
--- unknown member, a missing required member, a recursive default) leaves
+-- imported from another module; a value that cannot be converted (a missing
+-- required member, a recursive default) leaves
 -- the member as it was before (no default callbacks).
 
 -- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)

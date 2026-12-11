@@ -1,10 +1,12 @@
 #!/bin/sh
 
 # A DEFAULT of a SEQUENCE / SET / SEQUENCE OF / SET OF member that the
-# generator cannot convert (an unknown or missing member, an unknown CHOICE alternative, a
-# recursive default, ...) is not an error: asn1c exits 0, prints nothing
+# generator cannot convert (a missing member, one out of order, a recursive
+# default, ...) is not an error: asn1c exits 0, prints nothing
 # on stderr besides the names of the files it writes, and the member keeps "0, 0, /* No default value */" like before.
-# The accepted forms are in 175-default-constructed-OK.asn1.
+# The accepted forms are in 175-default-constructed-OK.asn1. A value that
+# X.680 does not allow (an unknown member or alternative, a value of another
+# type, one outside the subtype) is refused: see check-default-wrong.sh.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -41,19 +43,12 @@ EOT
 
 PT='Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }'
 
-fallback unknown T.c "$PT
-T ::= SEQUENCE { a Pt DEFAULT { q 1 }, z BOOLEAN }"
 fallback missing T.c "$PT
 T ::= SEQUENCE { a Pt DEFAULT { y 2 }, z BOOLEAN }"
 fallback order T.c "$PT
 T ::= SEQUENCE { a Pt DEFAULT { y 2, x 1 }, z BOOLEAN }"
 fallback twice T.c "$PT
 T ::= SEQUENCE { a Pt DEFAULT { x 1, x 2 }, z BOOLEAN }"
-fallback choice-alt T.c "Ch ::= CHOICE { n INTEGER (0..9), b BOOLEAN }
-S ::= SEQUENCE { c Ch }
-T ::= SEQUENCE { s S DEFAULT { c q : 3 }, z BOOLEAN }"
-fallback badtype T.c "$PT
-T ::= SEQUENCE { a Pt DEFAULT { x TRUE }, z BOOLEAN }"
 fallback recursive R.c "R ::= SEQUENCE { v INTEGER, r R DEFAULT { v 1 } }"
 fallback mutual A.c "A ::= SEQUENCE { v INTEGER, b B DEFAULT { v 1 } }
 B ::= SEQUENCE { v INTEGER, a A DEFAULT { v 2 } }"

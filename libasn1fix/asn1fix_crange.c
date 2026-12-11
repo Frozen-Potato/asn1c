@@ -393,6 +393,13 @@ static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_ran
 			asn1f_printable_reference(val->value.reference),
 			lineno);
 		return RFR_FAIL;
+	case ATV_REAL:
+		/* X.680 51.4.2: the ends of a range of a type other than REAL */
+		FATAL("The REAL value %s is invalid in a %s constraint at line %d "
+			"(it is a value of the REAL type only, X.680 21.6)",
+			asn1f_printable_value(val),
+			asn1p_constraint_type2str(type), lineno);
+		return RFR_FAIL;
 	case ATV_BITVECTOR:
         /* Value constraint... not supported yet. */
         /* OER: X.696 (08/2015) #8.2.2i */

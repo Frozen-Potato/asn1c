@@ -1,0 +1,7 @@
+-- OK for the fixer, refused by the code generator: a member value inside the
+-- braces of a DEFAULT is not a value of the member type (X.680 25.20).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+	T ::= SEQUENCE { a Pt DEFAULT { x TRUE }, z BOOLEAN }
+END
