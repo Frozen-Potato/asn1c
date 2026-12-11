@@ -169,6 +169,14 @@ rc_tree_has_real(const asn1p_constraint_t *ct) {
 	}
 }
 
+/*
+ * Set while rc_expr() is used for a REAL_t (-fwide-types), where the code can
+ * see the base of the value (`st`): a single value is a base 10 value then
+ * (X.680 21.8) and the base 2 value of the same number is another abstract
+ * value (21.3 NOTE, 21.5 NOTE 1). A value range is by number (51.4.2 NOTE).
+ */
+static int rc_wide;
+
 static char *
 rc_expr(const asn1p_constraint_t *ct, int upper) {
 	unsigned int i;
@@ -179,9 +187,11 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 	case ACT_EL_VALUE:
 		if(!rc_endpoint(ct->value, a, sizeof(a)))
 			return rc_dup(unknown);
-		r = malloc(sizeof(a) + 40);
+		r = malloc(sizeof(a) + 80);
 		if(!r) abort();
-		snprintf(r, sizeof(a) + 40, "asn_REAL_cmp_double(value, %s) == 0", a);
+		snprintf(r, sizeof(a) + 80, "asn_REAL_cmp_double(value, %s) == 0", a);
+		if(rc_wide)
+			strcat(r, " && !asn_REAL_is_base2(st)");
 		return r;
 	case ACT_EL_RANGE:
 	case ACT_EL_LLRANGE:
@@ -319,6 +329,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	 * number, which the integer range above cannot hold.
 	 */
 	if(etype == ASN_BASIC_REAL && rc_tree_has_real(ct)) {
+		rc_wide = (arg->flags & A1C_USE_WIDE_TYPES)
+			&& asn1c_REAL_fits(arg, expr) == RL_NOTFIT;
 		real_vexpr = rc_expr(ct, 1);
 		if(!strcmp(real_vexpr, "1")) {
 			free(real_vexpr);

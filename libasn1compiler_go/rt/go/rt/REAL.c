@@ -186,18 +186,23 @@ REAL__shortest_digits(double d, int is_float, char *digits, int *exp10,
 	return n;
 }
 
-ssize_t
-REAL__format_shortest(char *out, size_t outsize, double d, int is_float,
-                      int style) {
-	char digits[24];
-	int exp10, negative, n, i;
+/*
+ * Format the digits of a finite non-zero number: the decimal digits digits[0..n)
+ * (the first one is not zero), the decimal exponent exp10 of the first digit
+ * (the value is 0.d1d2... x 10^(exp10+1)), and the sign. out must have room
+ * for n + 32 bytes at least. The result is nul-terminated; returns the length
+ * or -1.
+ */
+static ssize_t
+REAL__format_digits(char *out, size_t outsize, const char *digits, int n,
+                    long exp10, int negative, int style) {
+	long i;
 	char *o = out;
 	int plain;
 	int xer = (style != REAL_FMT_JER);
 	char expch = xer ? 'E' : 'e';
 
-	if(outsize < 48) return -1;
-	n = REAL__shortest_digits(d, is_float, digits, &exp10, &negative);
+	if(outsize < (size_t)n + 32) return -1;
 	if(negative) *o++ = '-';
 
 	/* Plain decimal for 1e-4 <= |d| < 1e16, unless canonical XER. */
@@ -228,10 +233,159 @@ REAL__format_shortest(char *out, size_t outsize, double d, int is_float,
 			*o++ = '0';
 		}
 		*o++ = expch;
-		o += snprintf(o, (size_t)(out + outsize - o), "%d", exp10);
+		o += snprintf(o, (size_t)(out + outsize - o), "%ld", exp10);
 	}
 	*o = '\0';
 	return o - out;
+}
+
+ssize_t
+REAL__format_shortest(char *out, size_t outsize, double d, int is_float,
+                      int style) {
+	char digits[24];
+	int exp10, negative, n;
+
+	if(outsize < 48) return -1;
+	n = REAL__shortest_digits(d, is_float, digits, &exp10, &negative);
+	return REAL__format_digits(out, outsize, digits, n, exp10, negative,
+	                           style);
+}
+
+/*
+ * A base 10 value (X.690 8.5.7, 8.5.8: NR1, NR2 or NR3 of ISO 6093, the
+ * text after the first contents octet) as its significant digits: no leading
+ * and no trailing zeros, in digits[] (room for n bytes), their count in *nd,
+ * the decimal exponent of the first digit in *exp10 (the value is
+ * d1.d2d3... x 10^exp10), and the sign. A comma is read as the decimal mark.
+ * The exponent is limited to 10^9 in magnitude (a larger one is that limit).
+ * Returns 0 for a finite non-zero number, 1 for a zero (digits all zero; *neg
+ * tells whether it was written with a minus sign), -1 if the text is not an
+ * ISO 6093 number.
+ */
+static int
+REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
+                    long *exp10, int *neg) {
+	const uint8_t *p = s, *end = s + n, *ip, *fp;
+	size_t il, fl, k, i, first = 0, last = 0, total;
+	long ev = 0;
+	int eneg = 0, any = 0;
+
+	if(n > ((size_t)1 << 28)) return -1;
+	while(p < end && *p == ' ') p++;
+	*neg = 0;
+	if(p < end && (*p == '+' || *p == '-')) *neg = (*p++ == '-');
+	ip = p;
+	while(p < end && *p >= '0' && *p <= '9') p++;
+	il = (size_t)(p - ip);
+	fp = p;
+	fl = 0;
+	if(p < end && (*p == '.' || *p == ',')) {
+		fp = ++p;
+		while(p < end && *p >= '0' && *p <= '9') p++;
+		fl = (size_t)(p - fp);
+	}
+	if(il + fl == 0) return -1;
+	if(p < end && (*p == 'E' || *p == 'e')) {
+		const uint8_t *ep;
+		p++;
+		if(p < end && (*p == '+' || *p == '-')) eneg = (*p++ == '-');
+		ep = p;
+		while(p < end && *p >= '0' && *p <= '9') {
+			if(ev < 1000000000L) ev = ev * 10 + (*p - '0');
+			p++;
+		}
+		if(p == ep) return -1;
+		if(ev > 1000000000L) ev = 1000000000L;
+		if(eneg) ev = -ev;
+	}
+	if(p != end) return -1;
+
+	total = il + fl;
+	for(k = 0; k < total; k++) {
+		char c = (char)((k < il) ? ip[k] : fp[k - il]);
+		if(c != '0') {
+			if(!any) first = k;
+			last = k;
+			any = 1;
+		}
+	}
+	if(!any) {
+		*nd = 0;
+		*exp10 = 0;
+		return 1;
+	}
+	for(i = 0, k = first; k <= last; k++, i++)
+		digits[i] = (char)((k < il) ? ip[k] : fp[k - il]);
+	*nd = (int)i;
+	*exp10 = (long)il - 1 - (long)first + ev;
+	return 0;
+}
+
+int
+asn_REAL_is_base2(const REAL_t *st) {
+	double d;
+
+	if(!st || !st->buf || st->size < 2 || !(st->buf[0] & 0x80)) return 0;
+	if(asn_REAL2double(st, &d)) return 0;
+	return d != 0.0;
+}
+
+/*
+ * X.680 21.8: the text of a realnumber (with a minus sign, or without) is
+ * the base 10 value. Stored in the NR3 form that X.690 11.3.2 requires of
+ * CER and DER: no spaces, a minus sign for a negative number, neither the
+ * first nor the last digit of the mantissa a zero, the full stop and the
+ * exponent mark E right after the mantissa, the exponent +0 or without a plus
+ * sign. A zero is plus zero (no contents octets) or, written with a minus
+ * sign, minus zero.
+ */
+int
+asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
+	char *digits;
+	uint8_t *buf, *o;
+	int nd = 0, neg = 0, ret;
+	long exp10 = 0;
+
+	if(!st || !text) {
+		errno = EINVAL;
+		return -1;
+	}
+	digits = (char *)MALLOC(len + 1);
+	if(!digits) return -1;
+	ret = REAL__decimal_parse((const uint8_t *)text, len, digits, &nd,
+	                          &exp10, &neg);
+	if(ret < 0) {
+		FREEMEM(digits);
+		errno = EINVAL;
+		return -1;
+	}
+	if(ret == 1) {
+		FREEMEM(digits);
+		return asn_double2REAL(st, neg ? -0.0 : 0.0);
+	}
+	/* contents octet, sign, digits, ".E", the exponent, nul */
+	buf = (uint8_t *)MALLOC((size_t)nd + 40);
+	if(!buf) {
+		FREEMEM(digits);
+		return -1;
+	}
+	o = buf;
+	*o++ = 0x03;	/* X.690 8.5.8: ISO 6093 NR3 form */
+	if(neg) *o++ = '-';
+	memcpy(o, digits, (size_t)nd);
+	o += nd;
+	*o++ = '.';
+	*o++ = 'E';
+	exp10 -= nd - 1;	/* The exponent of the mantissa of nd digits */
+	if(exp10 == 0)
+		o += snprintf((char *)o, 24, "+0");
+	else
+		o += snprintf((char *)o, 24, "%ld", exp10);
+	FREEMEM(digits);
+	if(st->buf) FREEMEM(st->buf);
+	st->buf = buf;
+	st->size = (size_t)(o - buf);
+	return 0;
 }
 
 ssize_t
@@ -277,6 +431,59 @@ REAL__dump(double d, int canonical, asn_app_consume_bytes_f *cb, void *app_key) 
 	return (cb(s, len, app_key) < 0) ? -1 : len;
 }
 
+/*
+ * The text of a base 10 value (X.690 8.5.7, 8.5.8) with its own digits, in
+ * the style REAL_FMT_*, in out (room for st->size + 40 bytes).
+ * Returns the length, or -1 if it is not a base 10 finite non-zero value
+ * (or memory is short): the caller goes the way of the double.
+ */
+ssize_t
+REAL__format_decimal(const REAL_t *st, char *out, size_t outsize, int style) {
+	char *digits;
+	int nd = 0, neg = 0, ret;
+	long exp10 = 0;
+	ssize_t len;
+
+	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0)) return -1;
+	digits = (char *)MALLOC(st->size);
+	if(!digits) return -1;
+	ret = REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd,
+	                          &exp10, &neg);
+	len = ret ? -1 : REAL__format_digits(out, outsize, digits, nd, exp10,
+	                                     neg, style);
+	FREEMEM(digits);
+	return len;
+}
+
+/*
+ * Write the value of a REAL_t. A base 10 value (X.680 21.3 NOTE, 21.5 NOTE 1)
+ * is written with its own digits, never through a double (X.693 8.3.7,
+ * 9.2.3); anything else goes the way of REAL__dump().
+ * Returns the number of bytes written, -1 on an error.
+ */
+static ssize_t
+REAL__dump_REAL(const REAL_t *st, int canonical, asn_app_consume_bytes_f *cb,
+                void *app_key) {
+	double d;
+
+	if(st && st->buf && st->size > 1 && !(st->buf[0] & 0xC0)) {
+		size_t osize = st->size + 40;
+		char *out = (char *)MALLOC(osize);
+		ssize_t len;
+		if(!out) return -1;
+		len = REAL__format_decimal(st, out, osize,
+		    canonical ? REAL_FMT_XER_CANONICAL : REAL_FMT_XER_BASIC);
+		if(len > 0) {
+			if(cb(out, (size_t)len, app_key) < 0) len = -1;
+			FREEMEM(out);
+			return len;
+		}
+		FREEMEM(out);
+	}
+	if(asn_REAL2double(st, &d)) return -1;
+	return REAL__dump(d, canonical, cb, app_key);
+}
+
 int
 REAL_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
            asn_app_consume_bytes_f *cb, void *app_key) {
@@ -292,7 +499,7 @@ REAL_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 	else if(asn_REAL2double(st, &d))
 		ret = cb("<error>", 7, app_key);
 	else
-		ret = REAL__dump(d, 0, cb, app_key);
+		ret = REAL__dump_REAL(st, 0, cb, app_key);
 
 	return (ret < 0) ? -1 : 0;
 }
@@ -353,7 +560,7 @@ REAL_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 	if(!st || !st->buf || asn_REAL2double(st, &d))
 		ASN__ENCODE_FAILED;
 
-	er.encoded = REAL__dump(d, flags & XER_F_CANONICAL, cb, app_key);
+	er.encoded = REAL__dump_REAL(st, flags & XER_F_CANONICAL, cb, app_key);
 	if(er.encoded < 0) ASN__ENCODE_FAILED;
 
 	ASN__ENCODED_OK(er);
@@ -524,11 +731,21 @@ REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 		FREEMEM(b);
 		return XPBD_BROKEN_ENCODING;
 	}
-	FREEMEM(b);
-	if(endptr == b) return XPBD_BROKEN_ENCODING;
+	if(endptr == b) {
+		FREEMEM(b);
+		return XPBD_BROKEN_ENCODING;
+	}
 
-	if(asn_double2REAL(st, value))
-		return XPBD_SYSTEM_FAILURE;
+	/*
+	 * X.680 21.8: a realnumber (and "-" realnumber) is the base 10 value,
+	 * or plus zero (minus zero), so it is kept as the decimal digits that
+	 * were written (X.690 8.5.8, 11.3.2), not as the nearest binary number.
+	 */
+	{
+		int ret = asn_REAL_set_decimal(st, b, strlen(b));
+		FREEMEM(b);
+		if(ret) return XPBD_SYSTEM_FAILURE;
+	}
 
 	return XPBD_BODY_CONSUMED;
 }

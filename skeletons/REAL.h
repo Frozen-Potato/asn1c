@@ -59,6 +59,14 @@ ssize_t REAL__dump(double d, int canonical, asn_app_consume_bytes_f *cb, void *a
 #define REAL_FMT_JER            2
 ssize_t REAL__format_shortest(char *out, size_t outsize, double d,
                               int is_float, int style);
+/*
+ * Format a base 10 value (the decimal contents of X.690 8.5.8) with its own
+ * digits, in the style given above. out must have room for st->size + 40
+ * bytes. Returns the length, or -1 if the value is not a finite non-zero base
+ * 10 value.
+ */
+ssize_t REAL__format_decimal(const REAL_t *st, char *out, size_t outsize,
+                             int style);
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 /*
  * Write a double as a JER (JSON) value: the shortest number that reads back
@@ -85,6 +93,29 @@ ssize_t REAL__jer_dump(double d, int is_float, asn_app_consume_bytes_f *cb,
  */
 int asn_REAL2double(const REAL_t *real_ptr, double *d);
 int asn_double2REAL(REAL_t *real_ptr, double d);
+
+/*
+ * The value of the notation realnumber (X.680 12.9, 21.8), with an optional
+ * leading minus sign, as a base 10 value (a REAL_t of the decimal NR3 form of
+ * X.690 8.5.8 and 11.3.2: 1.5 is the contents octets 03 "15.E-1"). The text
+ * is the digits, an optional decimal point and fraction, and an optional
+ * exponent, nothing else. A zero is plus zero, or minus zero if it has the
+ * minus sign (these are no base 10 values, X.680 21.3 NOTE). Note that
+ * asn_double2REAL(&r, 1.5) is the base 2 value 1.5, a different abstract
+ * value (X.680 21.5 NOTE 1), which a subtype REAL (1.5) does not contain.
+ * RETURN VALUES:
+ *  0: Value converted successfully
+ * -1: The text is not a number (errno EINVAL), or out of memory.
+ */
+int asn_REAL_set_decimal(REAL_t *real_ptr, const char *text, size_t len);
+
+/*
+ * Tell whether the value is a base 2, 8 or 16 numeric value (X.690 8.5.7),
+ * whose abstract value is a base 2 value (X.680 21.3 NOTE): 1 if it is, 0
+ * if it is a base 10 value, a special value, plus zero, minus zero or not a
+ * valid REAL.
+ */
+int asn_REAL_is_base2(const REAL_t *real_ptr);
 
 #ifndef ASN_REAL_WCOMPS_DEFINED
 #define ASN_REAL_WCOMPS_DEFINED

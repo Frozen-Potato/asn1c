@@ -52,8 +52,11 @@ int main() {
 	static const uint8_t c[] = {0x81, 0xbe, 0x80, 0x00, 0x00};
 	static const uint8_t l[] = {0x01, 0x02, 0xbe, 0x80, 0x00, 0x00,
 				    0x3f, 0xc0, 0x00, 0x00};
-	/* a double REAL member: the length-prefixed X.690 contents */
-	static const uint8_t m2[] = {0xff, 0x03, 0xc0, 0xfe, 0x01};
+	/* a REAL_t member: the length-prefixed X.690 contents. The XER text
+	 * -0.25 is a base 10 value (X.680 21.8), the NR3 form "-25.E-2"
+	 * (X.690 8.5.8, 11.3.2) */
+	static const uint8_t m2[] = {0xff, 0x08, 0x03, 0x2d, 0x32, 0x35,
+				     0x2e, 0x45, 0x2d, 0x32};
 
 	check(&asn_DEF_Fl, "<Fl>-0.25</Fl>", fl, sizeof(fl));
 	check(&asn_DEF_N, "<N><a><true/></a><f>-0.25</f></N>", n, sizeof(n));

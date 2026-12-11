@@ -61,6 +61,34 @@ check_d(const asn_TYPE_descriptor_t *td, double d) {
 	return ok;
 }
 
+/*
+ * A single value is the base 10 value (X.680 21.8), and the base 2 value of
+ * the same number is another abstract value (21.3 NOTE): the value of a
+ * single value constraint is made from its text, ACCEPT10 and REFUSE10, and
+ * the double (a base 2 value) is refused by it. A value range is by number.
+ */
+static int
+check_t(const asn_TYPE_descriptor_t *td, const char *text) {
+	char errbuf[256];
+	size_t errlen = sizeof(errbuf);
+	REAL_t v;
+	int ok;
+	memset(&v, 0, sizeof(v));
+	assert(asn_REAL_set_decimal(&v, text, strlen(text)) == 0);
+	ok = asn_check_constraints(td, &v, errbuf, &errlen) == 0;
+	free(v.buf);
+	return ok;
+}
+
+#define ACCEPT10(td, t) do { \
+	if(!check_t(&asn_DEF_##td, (t))) { \
+		fprintf(stderr, "%s: %s must be accepted\n", #td, (t)); \
+		abort(); } } while(0)
+#define REFUSE10(td, t) do { \
+	if(check_t(&asn_DEF_##td, (t))) { \
+		fprintf(stderr, "%s: %s must be refused\n", #td, (t)); \
+		abort(); } } while(0)
+
 #define ACCEPT(td, d) do { \
 	if(!check_d(&asn_DEF_##td, (d))) { \
 		fprintf(stderr, "%s: %g must be accepted\n", #td, (double)(d)); \
@@ -95,12 +123,14 @@ main(void) {
 	REFUSE(Above, 1.0); REFUSE(Above, MINF);
 
 	/* (2.5) */
-	ACCEPT(Single, 2.5); REFUSE(Single, 2.4); REFUSE(Single, -2.5);
+	ACCEPT10(Single, "2.5"); REFUSE10(Single, "2.4"); REFUSE10(Single, "-2.5");
 	REFUSE(Single, NAN_);
+	REFUSE(Single, 2.5);	/* the base 2 value 2.5 */
 
 	/* (1.5 | 3.5 | 10..20.5) */
-	ACCEPT(Union, 1.5); ACCEPT(Union, 3.5); ACCEPT(Union, 10.0);
+	ACCEPT10(Union, "1.5"); ACCEPT10(Union, "3.5"); ACCEPT(Union, 10.0);
 	ACCEPT(Union, 20.5); ACCEPT(Union, 15.0);
+	REFUSE(Union, 1.5); REFUSE(Union, 3.5);	/* base 2 values */
 	REFUSE(Union, 2.0); REFUSE(Union, 9.9); REFUSE(Union, 21.0);
 
 	/* (1.5..9.5 EXCEPT 2.5..3.5) */
@@ -126,7 +156,7 @@ main(void) {
 	REFUSE(Nan, 0.0); REFUSE(Nan, PINF); REFUSE(Nan, MINF);
 
 	/* (PLUS-INFINITY | 0.5) */
-	ACCEPT(InfOr, PINF); ACCEPT(InfOr, 0.5);
+	ACCEPT(InfOr, PINF); ACCEPT10(InfOr, "0.5"); REFUSE(InfOr, 0.5);
 	REFUSE(InfOr, MINF); REFUSE(InfOr, 0.0); REFUSE(InfOr, NAN_);
 
 	/* (1.5..9.5)(2.5..20.5): serial application is an intersection */
@@ -172,7 +202,10 @@ main(void) {
 		assert(asn_check_constraints(&asn_DEF_Rec, &r, errbuf, &errlen) != 0);
 		free(b.buf);
 		memset(&b, 0, sizeof(b));
-		assert(asn_double2REAL(&b, 2.5) == 0);
+		assert(asn_double2REAL(&b, 2.5) == 0);	/* base 2: not 2.5 */
+		errlen = sizeof(errbuf);
+		assert(asn_check_constraints(&asn_DEF_Rec, &r, errbuf, &errlen) != 0);
+		assert(asn_REAL_set_decimal(&b, "2.5", 3) == 0);	/* base 10 */
 		errlen = sizeof(errbuf);
 		assert(asn_check_constraints(&asn_DEF_Rec, &r, errbuf, &errlen) == 0);
 		free(b.buf);

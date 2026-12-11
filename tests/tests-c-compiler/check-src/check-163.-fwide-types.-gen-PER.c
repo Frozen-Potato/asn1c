@@ -25,6 +25,8 @@
 #define NANV		NAN
 #define GETV(p, d)	assert(asn_REAL2double((p), &(d)) == 0)
 #define SETV(p, v)	assert(asn_double2REAL((p), (v)) == 0)
+#define NEWD(p, t)	do { (p) = calloc(1, sizeof(*(p))); assert(p); \
+			     assert(asn_REAL_set_decimal((p), (t), strlen(t)) == 0); } while(0)
 #define NEWV(p, v)	do { (p) = calloc(1, sizeof(*(p))); assert(p); \
 			     assert(asn_double2REAL((p), (v)) == 0); } while(0)
 
@@ -104,13 +106,22 @@ static void y_cases(int aper) {
 	/* Explicit values equal to the defaults are omitted too */
 	memset(&y, 0, sizeof(y));
 	y.b = 1;
-	NEWV(y.r, 1.5); NEWV(y.z, 0.0); NEWV(y.m, -2.25);
+	/* DEFAULT 1.5 and -2.25 are base 10 values (X.680 21.8) */
+	NEWD(y.r, "1.5"); NEWV(y.z, 0.0); NEWD(y.m, "-2.25");
 	NEWV(y.p, PLUSINF); NEWV(y.q, -PLUSINF); NEWV(y.na, NANV);
 	NEWV(y.nz, -0.0);
 	memset(buf, 0xff, sizeof(buf));
 	er = aper ? aper_encode_to_buffer(&asn_DEF_Y, 0, &y, buf, sizeof(buf))
 		  : uper_encode_to_buffer(&asn_DEF_Y, 0, &y, buf, sizeof(buf));
 	assert(er.encoded == 8 && buf[0] == 0x01);
+
+	/* The base 2 value 1.5 is another value than the base 10 value 1.5
+	 * that DEFAULT 1.5 is (X.680 21.3 NOTE, 21.8): it is encoded */
+	SETV(y.r, 1.5);
+	er = aper ? aper_encode_to_buffer(&asn_DEF_Y, 0, &y, buf, sizeof(buf))
+		  : uper_encode_to_buffer(&asn_DEF_Y, 0, &y, buf, sizeof(buf));
+	assert(er.encoded > 8);
+	assert(asn_REAL_set_decimal(y.r, "1.5", 3) == 0);
 
 	/* Each one that differs is encoded (its presence bit is set) and
 	 * survives a round trip */

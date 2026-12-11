@@ -200,10 +200,37 @@ check_xer(int fuzzy, double orig_value) {
 	assert((isnan(value1) && isnan(orig_value))
 		|| value1 == orig_value);
 
-	assert(newst0->size == st.size || fuzzy);
-	assert(newst1->size == st.size);
-	assert(fuzzy || memcmp(newst0->buf, st.buf, st.size) == 0);
-	assert(memcmp(newst1->buf, st.buf, st.size) == 0);
+	if(st.size > 1 && (st.buf[0] & 0x80)) {
+		/*
+		 * A finite non-zero number: the text is a realnumber, which is
+		 * the base 10 value (X.680 21.8), not the base 2 value that
+		 * orig_value is (21.3 NOTE). Its digits are kept: the text
+		 * encodes back to the text it was decoded from.
+		 */
+		char first[2][sizeof(reconstructed[0])];
+		int lens[2];
+		assert(asn_REAL_is_base2(&st));
+		assert(!asn_REAL_is_base2(newst0));
+		assert(!asn_REAL_is_base2(newst1));
+		memcpy(first[0], reconstructed[0], sizeof(first[0]));
+		memcpy(first[1], reconstructed[1], sizeof(first[1]));
+		lens[0] = reconstr_lens[0];
+		lens[1] = reconstr_lens[1];
+		reconstr_lens[0] = 0;
+		reconstr_lens[1] = 0;
+		er = xer_encode(&asn_DEF_REAL, newst0, XER_F_BASIC, callback, 0);
+		assert(er.encoded == lens[0] && reconstr_lens[0] == lens[0]);
+		assert(memcmp(first[0], reconstructed[0], (size_t)lens[0]) == 0);
+		er = xer_encode(&asn_DEF_REAL, newst1, XER_F_CANONICAL, callback,
+			(void *)1);
+		assert(er.encoded == lens[1] && reconstr_lens[1] == lens[1]);
+		assert(memcmp(first[1], reconstructed[1], (size_t)lens[1]) == 0);
+	} else {
+		assert(newst0->size == st.size || fuzzy);
+		assert(newst1->size == st.size);
+		assert(fuzzy || memcmp(newst0->buf, st.buf, st.size) == 0);
+		assert(memcmp(newst1->buf, st.buf, st.size) == 0);
+	}
 	ASN_STRUCT_RESET(asn_DEF_REAL, &st);
 	ASN_STRUCT_FREE(asn_DEF_REAL, newst0);
 	ASN_STRUCT_FREE(asn_DEF_REAL, newst1);

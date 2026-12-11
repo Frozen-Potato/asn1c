@@ -1,4 +1,20 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): With -fwide-types (REAL_t) a REAL single value
+      (REAL (1.5), a union of such values, DEFAULT 1.5) is the base 10 value
+      of X.680 21.8, a different abstract value from the base 2 value of the
+      same number (21.3 NOTE, 21.5 NOTE 1), but the check, the DEFAULT test
+      and the XER decoder did not tell them apart: the XER text realnumber was
+      decoded to the nearest binary number. Now the XER decoder keeps a
+      realnumber as a base 10 value in the NR3 form of X.690 8.5.8 and 11.3.2
+      (1.5 is 03 "15.E-1", so BER, DER, OER and PER of an XER-decoded value
+      carry decimal contents octets, not binary ones), the XER and the
+      canonical XER encoder write the digits of a base 10 value, REAL (1.5)
+      refuses the base 2 value 1.5 (a value range is still by number, X.680
+      51.4.2), a DEFAULT 1.5 is the base 10 value, and in JER a JSON number is
+      a base 10 value in a type whose base is 10 only (X.697 23.1.4); new
+      skeleton functions asn_REAL_set_decimal() and asn_REAL_is_base2(). The
+      REAL as double and NativeReal are unchanged (KNOWN-ISSUES row 226).
+      Test: check-330, check-331.
     * Fixed: a component relation constraint whose referenced component has a
       table constraint of another object set, or none, is refused: the
       referenced components shall be constrained by the same object set as the

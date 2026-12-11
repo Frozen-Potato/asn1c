@@ -152,6 +152,23 @@ REAL__jer_decimal_text(const REAL_t *st, char *out) {
     return (ssize_t)(o - out);
 }
 
+/*
+ * Whether the decimal contents are the NR3 form that X.690 11.3.2 requires
+ * of CER and DER (mantissa digits, then "." and "E" right after them, as
+ * asn_REAL_set_decimal() makes it): its digits are not what a reader of the
+ * JSON text expects, so they are formatted, not copied.
+ */
+static int
+REAL__jer_is_canonical_nr3(const REAL_t *st) {
+    const uint8_t *p = st->buf + 1, *end = st->buf + st->size;
+
+    if((st->buf[0] & 0x3F) != 0x03) return 0;
+    if(p < end && *p == '-') p++;
+    if(p >= end || *p < '1' || *p > '9') return 0;
+    while(p < end && *p >= '0' && *p <= '9') p++;
+    return p + 1 < end && p[0] == '.' && p[1] == 'E';
+}
+
 asn_enc_rval_t
 REAL_encode_jer(const asn_TYPE_descriptor_t *td,
                 const asn_jer_constraints_t *constraints, const void *sptr,
@@ -173,10 +190,14 @@ REAL_encode_jer(const asn_TYPE_descriptor_t *td,
      * the single member base10Value (23.1.5, 23.4).
      */
     if(st->size > 1 && !(st->buf[0] & 0xC0)) {
-        char *num = (char *)MALLOC(st->size + 4);
+        size_t nsize = st->size + 40;
+        char *num = (char *)MALLOC(nsize);
         ssize_t len;
         if(!num) ASN__ENCODE_FAILED;
-        len = REAL__jer_decimal_text(st, num);
+        /* The digits of the value are written, not a double (X.690 8.5.8) */
+        len = REAL__jer_is_canonical_nr3(st)
+            ? REAL__format_decimal(st, num, nsize, REAL_FMT_JER)
+            : REAL__jer_decimal_text(st, num);
         if(len > 0) {
             int object = !(cts && (cts->flags & ASN_JER_REAL_BASE10_ONLY));
             int jmin = (flags & JER_F_MINIFIED);
@@ -305,8 +326,9 @@ REAL__jer_set_decimal(REAL_t *st, const char *p, size_t n) {
 }
 
 static enum jer_pbd_rval
-REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
-                      const void *chunk_buf, size_t chunk_size) {
+REAL__jer_body_decode_base(const asn_TYPE_descriptor_t *td, void *sptr,
+                           const void *chunk_buf, size_t chunk_size,
+                           int base10) {
     REAL_t *st = (REAL_t *)sptr;
     const char *p = (const char *)chunk_buf;
     const char *end = p + chunk_size;
@@ -359,8 +381,27 @@ REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
         if(ret) return (enum jer_pbd_rval)ret;
     }
 
+    /*
+     * X.697 23.1.2, 23.3: a JSON number is a base 2 value, zero or not;
+     * 23.1.4: in a type whose base is 10 only it is a base 10 value (and
+     * zero is plus zero, which has no base).
+     */
+    if(base10 && value != 0.0)
+        return REAL__jer_set_decimal(st, p, n);
     return asn_double2REAL(st, value) ? JPBD_SYSTEM_FAILURE
                                       : JPBD_BODY_CONSUMED;
+}
+
+static enum jer_pbd_rval
+REAL__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
+                      const void *chunk_buf, size_t chunk_size) {
+    return REAL__jer_body_decode_base(td, sptr, chunk_buf, chunk_size, 0);
+}
+
+static enum jer_pbd_rval
+REAL__jer_body_decode10(const asn_TYPE_descriptor_t *td, void *sptr,
+                        const void *chunk_buf, size_t chunk_size) {
+    return REAL__jer_body_decode_base(td, sptr, chunk_buf, chunk_size, 1);
 }
 
 /*
@@ -397,8 +438,9 @@ REAL_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                 const void *buf_ptr, size_t size) {
     const char *p = (const char *)buf_ptr;
     size_t ws = jer_whitespace_span(p, size);
+    const asn_jer_constraints_t *cts = constraints;
 
-    (void)constraints;
+    if(!cts && td) cts = td->encoding_constraints.jer_constraints;
     if(ws < size && p[ws] == '{') {
         asn_dec_rval_t rval = {RC_OK, 0};
         size_t vs, ve;
@@ -415,8 +457,10 @@ REAL_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         rval.consumed = ve + jer_whitespace_span(p + ve, size - ve);
         return rval;
     }
-    return jer_decode_primitive(opt_codec_ctx, td, sptr, sizeof(REAL_t),
-                                buf_ptr, size, REAL__jer_body_decode);
+    return jer_decode_primitive(
+        opt_codec_ctx, td, sptr, sizeof(REAL_t), buf_ptr, size,
+        (cts && (cts->flags & ASN_JER_REAL_BASE10_ONLY))
+            ? REAL__jer_body_decode10 : REAL__jer_body_decode);
 }
 
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */

@@ -6379,6 +6379,9 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		OUT("}\n");
 	} else if(is_float) {
 		OUT("return (v != (double)(float)%s);\n", lit);
+	} else if(is_wide) {
+		/* X.680 21.8: the base 10 value, not the base 2 one (21.3 NOTE) */
+		OUT("return (v != %s) || asn_REAL_is_base2(st);\n", lit);
 	} else {
 		OUT("return (v != %s);\n", lit);
 	}
@@ -6396,7 +6399,7 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			(d != d) ? "7ff8000000000000ULL"
 			: (d > 0) ? "7ff0000000000000ULL" : "fff0000000000000ULL");
 		OUT("double defv;\n");
-	} else {
+	} else if(!(is_wide && d != 0.0)) {
 		OUT("const double defv = %s;\n", lit);
 	}
 	OUT("\n");
@@ -6411,7 +6414,12 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		OUT("memcpy(&defv, &defbits, sizeof(defv));\n");
 	}
 	OUT("/* Install default value %s */\n", pv);
-	if(is_wide) {
+	if(is_wide && d == d && d != 0.0
+	   && d <= 1.7976931348623157e308 && d >= -1.7976931348623157e308) {
+		/* X.680 21.8: the realnumber is the base 10 value */
+		OUT("return asn_REAL_set_decimal(st, \"%s\", %d);\n",
+			lit, (int)strlen(lit));
+	} else if(is_wide) {
 		OUT("return asn_double2REAL(st, defv);\n");
 	} else {
 		if(is_float)

@@ -304,16 +304,17 @@ check_holder(void) {
 	const char *in =
 		"{\"a\":{\"base10Value\":1.5},\"b\":2.5E1,"
 		"\"c\":{\"base10Value\":7},\"d\":{\"base10Value\":1E3}}";
-	/* b is a number: a base 2 value, so it comes back as 25.0 */
+	/* b is Ten, whose base is 10 only: a JSON number is a base 10 value
+	 * (X.697 23.1.4), whose digits are kept, so it comes back as 2.5E1 */
 	/* The constraint of the member decides, whatever the member's type */
 	assert(dec(&asn_DEF_Holder, in, &st));
 	EXPECT(&asn_DEF_Holder, st, 1,
-		"{\"a\":{\"base10Value\":1.5},\"b\":25.0,"
+		"{\"a\":{\"base10Value\":1.5},\"b\":2.5E1,"
 		"\"c\":7,\"d\":{\"base10Value\":1.0E3}}");
 	ASN_STRUCT_FREE(asn_DEF_Holder, st);
 	assert(dec(&asn_DEF_Holder, "{\"a\":2.5,\"b\":{\"base10Value\":3},"
 		"\"c\":4}", &st));
-	EXPECT(&asn_DEF_Holder, st, 1, "{\"a\":2.5,\"b\":3,\"c\":4.0}");
+	EXPECT(&asn_DEF_Holder, st, 1, "{\"a\":2.5,\"b\":3,\"c\":4}");
 	ASN_STRUCT_FREE(asn_DEF_Holder, st);
 }
 
