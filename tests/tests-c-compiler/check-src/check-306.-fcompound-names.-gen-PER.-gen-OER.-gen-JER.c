@@ -12,6 +12,7 @@
 #include <asn_application.h>
 #include <asn_random_fill.h>
 #include <Two.h>
+#include <Three.h>
 #include <TopS.h>
 #include <MemS.h>
 #include <DefS.h>
@@ -38,6 +39,7 @@ two(void) {
 	/* the table of v finds the type by id, as the object says */
 	memset(&t, 0, sizeof(t));
 	t.id = 7;
+	t.other = 1500000000;
 	t.v.present = Two__v_PR_BOOLEAN;
 	t.v.choice.BOOLEAN = 1;
 	assert(check_ok(&asn_DEF_Two, &t) == 0);
@@ -47,6 +49,7 @@ two(void) {
 		assert(asn_random_fill(&asn_DEF_Two, &st, 64) == 0);
 		s = (const Two_t *)st;
 		assert(check_ok(&asn_DEF_Two, s) == 0);
+		assert(s->other == 7 || s->other == 9 || s->other == 1500000000);
 		if(s->id == 7) {
 			assert(s->v.present == Two__v_PR_BOOLEAN);
 			seen7++;
@@ -58,6 +61,32 @@ two(void) {
 		ASN_STRUCT_FREE(asn_DEF_Two, st);
 	}
 	assert(seen7 && seen9);
+}
+
+static void
+three(void) {
+	Three_t t;
+	int k, seen2 = 0;
+	/* the set of the identifier and of the open type has o2 too */
+	memset(&t, 0, sizeof(t));
+	t.id = 1500000000;
+	t.v.present = Three__v_PR_INTEGER_0_9_;
+	t.v.choice.INTEGER_0_9_ = 5;
+	assert(check_ok(&asn_DEF_Three, &t) == 0);
+	t.v.choice.INTEGER_0_9_ = 10;	/* o2 is INTEGER (0..9) */
+	assert(check_ok(&asn_DEF_Three, &t) != 0);
+	for(k = 0; k < NFILL; k++) {
+		void *st = 0;
+		assert(asn_random_fill(&asn_DEF_Three, &st, 64) == 0);
+		assert(check_ok(&asn_DEF_Three, st) == 0);
+		if(((const Three_t *)st)->id == 1500000000) {
+			assert(((const Three_t *)st)->v.present
+			       == Three__v_PR_INTEGER_0_9_);
+			seen2++;
+		}
+		ASN_STRUCT_FREE(asn_DEF_Three, st);
+	}
+	assert(seen2);
 }
 
 static void
@@ -130,6 +159,7 @@ aliases(void) {
 int
 main(void) {
 	two();
+	three();
 	tops();
 	aliases();
 	printf("OK\n");

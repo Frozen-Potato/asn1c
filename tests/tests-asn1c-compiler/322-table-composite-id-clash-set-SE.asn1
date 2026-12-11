@@ -1,4 +1,4 @@
--- OK: Everything is fine (the fixer accepts it; the code generator refuses it)
+-- SE: A semantic error (the fixer refuses it, X.681 9.7, X.682 10.19 a)
 -- The components of a SET are in any order (X.680 26): { x 1, y TRUE } and
 -- { y TRUE, x 1 } are one value, so two objects of a set may not have them as
 -- their ids (X.681 9.7, X.682 10.19 a).

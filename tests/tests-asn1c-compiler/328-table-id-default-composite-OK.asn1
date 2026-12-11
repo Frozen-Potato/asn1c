@@ -1,0 +1,57 @@
+-- OK: Everything is fine
+-- An object that leaves out an identifier field that has a DEFAULT has the
+-- default as its id in the table (X.681 9.7, 11.5). Identifier fields of
+-- composite types: written in the class (X.681 9.6), with a REAL member, with
+-- a [[ ]] extension addition group (X.680 25), and a constructed DEFAULT that
+-- holds them (X.680 25.9). See check-328.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .328
+
+ModuleTableIdDefaultComposite
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 328 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- an INTEGER id with a DEFAULT, a string id with a DEFAULT
+	CI ::= CLASS { &id INTEGER (0..10) UNIQUE DEFAULT 3, &V }
+		WITH SYNTAX { [ID &id] V &V }
+	SI CI ::= { { ID 1 V BOOLEAN } | { V INTEGER (0..5) } }
+	Ti ::= SEQUENCE { id CI.&id({SI}), v CI.&V({SI}{@id}) }
+
+	CS ::= CLASS { &id IA5String (SIZE(1..4)) UNIQUE DEFAULT "ab", &V }
+		WITH SYNTAX { [ID &id] V &V }
+	SS CS ::= { { ID "x" V BOOLEAN } | { V NULL } }
+	Ts ::= SEQUENCE { id CS.&id({SS}), v CS.&V({SS}{@id}) }
+
+	-- a composite id with a DEFAULT
+	Pair ::= SEQUENCE { a INTEGER (0..9), b BOOLEAN DEFAULT FALSE }
+	CP ::= CLASS { &id Pair UNIQUE DEFAULT { a 3 }, &V }
+		WITH SYNTAX { [ID &id] V &V }
+	SP CP ::= { { ID { a 1 } V BOOLEAN } | { V NULL } }
+	Tp ::= SEQUENCE { id CP.&id({SP}), v CP.&V({SP}{@id}) }
+
+	-- the type of the id is written in the class, with a REAL member
+	CX ::= CLASS { &id SEQUENCE { a INTEGER (0..9), r REAL } UNIQUE, &V }
+		WITH SYNTAX { ID &id V &V }
+	SX CX ::= { { ID { a 1, r 1.5 } V BOOLEAN } | { ID { a 2, r 2.5 } V NULL } }
+	Tx ::= SEQUENCE { id CX.&id({SX}), v CX.&V({SX}{@id}) }
+
+	-- a [[ ]] group
+	Gr ::= SEQUENCE { a INTEGER (0..9), ..., [[ b BOOLEAN, c INTEGER (0..3) ]] }
+	CG ::= CLASS { &id Gr UNIQUE, &V }
+		WITH SYNTAX { ID &id V &V }
+	SG CG ::= { { ID { a 1, b TRUE, c 2 } V BOOLEAN } | { ID { a 2 } V NULL } }
+	Tg ::= SEQUENCE { id CG.&id({SG}), v CG.&V({SG}{@id}) }
+
+	-- constructed DEFAULTs with a REAL member and a group
+	Rl ::= SEQUENCE { a INTEGER (0..9), r REAL }
+	Df ::= SEQUENCE {
+		r Rl DEFAULT { a 1, r 2.5 },
+		g Gr DEFAULT { a 1, b TRUE, c 2 },
+		n INTEGER (0..9) OPTIONAL
+	}
+
+END

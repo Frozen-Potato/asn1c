@@ -1,0 +1,57 @@
+-- OK: Everything is fine
+-- An object set expression in a table constraint of a parameterized type that
+-- names a parameter: the set is made for each specialization, with the actual
+-- parameter written in the expression (X.683 8.1, X.682 10.3). The settings of
+-- an object field and an object set field of an object are looked up and
+-- checked against the class of the field (X.681 11.7). See check-329.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .329
+
+ModuleTableObjectSetExprParamUse
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 329 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (1..9) UNIQUE, &Value }
+		WITH SYNTAX { ID &id VAL &Value }
+	S0 CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL INTEGER (0..9) } }
+	S1 CL ::= { { ID 2 VAL INTEGER (0..9) } | { ID 4 VAL BOOLEAN } }
+	S2 CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL INTEGER (0..9) } |
+		{ ID 3 VAL NULL } | { ID 4 VAL BOOLEAN } | { ID 5 VAL NULL } }
+
+	Ex { CL : Set } ::= SEQUENCE { id CL.&id({ Set EXCEPT S1 }) }
+	Is { CL : Set } ::= SEQUENCE { id CL.&id({ Set ^ S1 }) }
+	ExS0 ::= Ex { {S0} }
+	ExS2 ::= Ex { {S2} }
+	IsS0 ::= Is { {S0} }
+	IsS2 ::= Is { {S2} }
+	ExU ::= Ex { { S0 | S2 } }
+	-- an actual parameter that is a parameterized object set
+	Pm { CL : A } CL ::= { A | S1 }
+	ExP ::= Ex { { Pm { S0 } } }
+
+	-- fields that hold objects and object sets
+	INNER ::= CLASS { &key INTEGER UNIQUE }
+	in1 INNER ::= { &key 5 }
+	in2 INNER ::= { &key 6 }
+	InnerSet INNER ::= { in1 | in2 }
+	HOLDER ::= CLASS {
+		&id INTEGER (1..6) UNIQUE,
+		&Value,
+		&obj INNER OPTIONAL,
+		&Objs INNER OPTIONAL,
+		&Set INTEGER (0..9) OPTIONAL
+	} WITH SYNTAX {
+		ID &id VALUE &Value [OBJECT &obj] [OBJECTS &Objs] [SET &Set]
+	}
+	H HOLDER ::= {
+		{ ID 1 VALUE BOOLEAN OBJECT in1 OBJECTS { InnerSet EXCEPT in2 } } |
+		{ ID 2 VALUE NULL OBJECTS { in1 | { &key 7 } } SET { 1 | 2 } } |
+		{ ID 3 VALUE NULL OBJECT { &key 8 } }
+	}
+	Th ::= SEQUENCE { id HOLDER.&id({H}), v HOLDER.&Value({H}{@id}) }
+
+END

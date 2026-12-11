@@ -1,7 +1,7 @@
--- OK: Everything is fine (the fixer accepts it; the code generator refuses it)
+-- OK: Everything is fine
 -- The type of the identifier field is written in the class (&id SEQUENCE {...}):
--- the object is parsed, its table is made for a field of a defined type only.
--- See check-composite-ids.sh.
+-- the table reads its values with the descriptor of the id component. See
+-- check-328.c.
 
 -- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
 -- .spelio.software.asn1c.test (9363.1.5.1)

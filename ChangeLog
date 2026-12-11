@@ -1,4 +1,34 @@
 0.9.29-go.29:
+    * Fixed: a component relation constraint whose referenced component has a
+      table constraint of another object set, or none, is refused: the
+      referenced components shall be constrained by the same object set as the
+      referencing component (X.682 10.15) (KNOWN-ISSUES row 198). Test:
+      check-327, check-relation-sets.sh.
+    * Fixed: an object that leaves out an identifier field that has a DEFAULT
+      has the default as its id in the table (X.681 9.7, 11.5) (KNOWN-ISSUES
+      row 227). Test: check-328.
+    * Fixed: an object set expression in a table constraint of a parameterized
+      type that names a parameter of the type ({ Set EXCEPT S1 }) is made for
+      each specialization, with the actual parameter in it (X.683 8.1; X.682
+      10.3) (KNOWN-ISSUES row 228). Test: check-329.
+    * Fixed: the settings of the value, value set, object and object set fields
+      of an object are looked up and checked against the class of the field:
+      an undefined name, an object of another class, and an object set where an
+      object is wanted are refused; WITH SYNTAX literals are read as words, so
+      OBJECT is no longer the start of OBJECTS (X.681 11.5, 11.7) (KNOWN-ISSUES
+      row 229). Test: check-329, 329b to 329h.
+    * Fixed: a REAL member, a [[ ]] extension addition group and COMPONENTS OF
+      in the value of a composite identifier field or in a constructed DEFAULT
+      are converted (KNOWN-ISSUES row 233). Test: check-328.
+    * Fixed: an identifier field whose SEQUENCE, SET, CHOICE, SEQUENCE OF or
+      SET OF type is written in the class works, the table reads its values
+      with the descriptor of the id component (X.681 9.6) (KNOWN-ISSUES row
+      234). Test: check-328.
+    * Fixed: the fixer compares the values of composite identifier fields as
+      abstract values (member order, DEFAULT members, SET OF order, value
+      references), so an object set with two ids that are one value is refused
+      by the fixer, also when no type uses it (X.681 9.7; X.682 10.19 a)
+      (KNOWN-ISSUES row 235). Test: 322, 322b, 322c in check_fixer.
     * Fixed: A DEFAULT that X.680 does not allow is refused with a message that
       names the member, where the C generator used to drop it silently and
       generate the member as OPTIONAL: a REAL literal for an INTEGER inside the

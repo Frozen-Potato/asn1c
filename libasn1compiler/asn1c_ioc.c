@@ -501,14 +501,6 @@ ioc_composite_text(arg_t *arg, const struct asn1p_ioc_cell_s *cell,
     asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
     const char *why = "";
     char *t;
-    if(!ft->reference) {
-        FATAL("The value field %s of the class is a SEQUENCE, SET, CHOICE, "
-              "SEQUENCE OF or SET OF written inline in the class: a table "
-              "of its values is made for a field of a defined type only "
-              "(Id ::= SEQUENCE { ... } and &id Id UNIQUE)",
-              cell->field->Identifier);
-        return NULL;
-    }
     if(!cell->value->value) {
         FATAL("The object has no value for the field %s",
               cell->field->Identifier);
@@ -974,9 +966,25 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
         char *t = ioc_composite_text(arg, cell, 0);
         if(!t) return -1;
-        GEN_INCLUDE(asn1c_type_name(arg, ft, TNF_INCLUDE));
-        OUT("aioc__xer_value, &asn_DEF_%s, (const void *)\"<d>",
-            asn1c_type_name(arg, ft, TNF_SAFE));
+        char mdesc[300];
+        if(ft->reference) {
+            GEN_INCLUDE(asn1c_type_name(arg, ft, TNF_INCLUDE));
+            OUT("aioc__xer_value, &asn_DEF_%s, (const void *)\"<d>",
+                asn1c_type_name(arg, ft, TNF_SAFE));
+        } else {
+            /* written in the class: the descriptor of a member of the file */
+            if(!asn1c_class_field_member_desc(arg, arg->expr, ft, mdesc,
+                                              sizeof(mdesc))) {
+                FATAL("The value field %s of the class is a SEQUENCE, SET, "
+                      "CHOICE, SEQUENCE OF or SET OF written in the class: "
+                      "no component of %s is of that field type, so the "
+                      "table has no descriptor to read its values with",
+                      cell->field->Identifier, arg->expr->Identifier);
+                free(t);
+                return -1;
+            }
+            OUT("aioc__xer_value, &%s, (const void *)\"<d>", mdesc);
+        }
         for(const char *c = t; *c; c++) {
             unsigned char u = (unsigned char)*c;
             if(u == '"' || u == '\\' || u == '?' || u < 0x20 || u >= 0x7f)
@@ -1277,7 +1285,7 @@ asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset) {
             const char *why = "";
             asn1p_expr_t *ft = TQ_FIRST(&(c->field->members));
             if(!c->value || c->value->meta_type != AMT_VALUE
-               || !c->value->value || !ft || !ft->reference)
+               || !c->value->value || !ft)
                 continue;
             text[rn] = asn1c_value_xer_text(arg, c->value, ft, c->value->value,
                                             1, &why);
@@ -1363,6 +1371,24 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
                     (arg->flags & A1C_ALL_DEFS_GLOBAL) ? "extern" : "static",
                     MKID(v), v->_type_unique_index);
         }
+    }
+
+    /*
+     * The values of a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF field
+     * written in the class are read with the descriptor of a component of
+     * this file (declared here, defined with the type).
+     */
+    for(size_t cn = 0; cn < ioc_tao.ioct->row[0]->columns; cn++) {
+        asn1p_expr_t *ft = TQ_FIRST(&(ioc_tao.ioct->row[0]->column[cn].field->members));
+        char mdesc[300];
+        if(!asn1c_ioc_column_composite(arg, ioc_tao.ioct, cn) || !ft
+           || ft->reference)
+            continue;
+        if(asn1c_class_field_member_desc(arg, arg->expr, ft, mdesc,
+                                         sizeof(mdesc)))
+            OUT("%s asn_TYPE_descriptor_t %s;\n",
+                (arg->flags & A1C_ALL_DEFS_GLOBAL) ? "extern" : "static",
+                mdesc);
     }
 
     /* Emit the Information Object Set */

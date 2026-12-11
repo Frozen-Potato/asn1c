@@ -1428,6 +1428,17 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 }
 
 /*
+ * Is the member typed by a class field (CL.&f) whose type is a SEQUENCE, SET,
+ * CHOICE, SEQUENCE OF or SET OF written in the class? Its C structure has a
+ * name of its own, not the name of a type.
+ */
+static int
+class_field_own_composite(arg_t *arg, asn1p_expr_t *memb) {
+	asn1p_expr_t *fe = class_field_own_type(arg, memb);
+	return fe && (fe->expr_type & ASN_CONSTR_MASK);
+}
+
+/*
  * The first member of `t`, or of a type written inside it, whose type is the
  * class field type `fe` written in the class (see class_field_own_type()).
  */
@@ -4921,6 +4932,20 @@ xd_trim(const char **p, const char **e) {
 	while(*e > *p && xd_is_ws((*e)[-1])) (*e)--;
 }
 
+/* The shortest text of a finite double that reads back as the same double. */
+static void
+xd_real_text(double d, char *out, size_t sz) {
+	int prec;
+	if(d == 0.0) {
+		snprintf(out, sz, "%s", (1.0 / d < 0.0) ? "-0" : "0");
+		return;
+	}
+	for(prec = 1; prec <= 17; prec++) {
+		snprintf(out, sz, "%.*g", prec, d);
+		if(strtod(out, NULL) == d) break;
+	}
+}
+
 /* A parsed value as a value of the converter. */
 static int
 xv_from_dv(const asn1p_value_t *dv, xv_t *v, const char *path) {
@@ -4934,12 +4959,21 @@ xv_from_dv(const asn1p_value_t *dv, xv_t *v, const char *path) {
 		v->p = v->num;
 		v->e = v->num + strlen(v->num);
 		return 1;
-	case ATV_REAL:
+	case ATV_REAL: {
+		/* the shortest text that reads back as the same double */
+		double d = dv->value.v_double;
 		v->k = XV_REAL;
-		snprintf(v->num, sizeof(v->num), "%.17g", dv->value.v_double);
+		if(d != d) snprintf(v->num, sizeof(v->num), "NOT-A-NUMBER");
+		else if(d > 1.7976931348623157e308)
+			snprintf(v->num, sizeof(v->num), "PLUS-INFINITY");
+		else if(d < -1.7976931348623157e308)
+			snprintf(v->num, sizeof(v->num), "MINUS-INFINITY");
+		else
+			xd_real_text(d, v->num, sizeof(v->num));
 		v->p = v->num;
 		v->e = v->num + strlen(v->num);
 		return 1;
+	}
 	case ATV_TRUE: v->k = XV_TRUE; return 1;
 	case ATV_FALSE: v->k = XV_FALSE; return 1;
 	case ATV_NULL: v->k = XV_NULL; return 1;
@@ -5096,7 +5130,22 @@ xv_from_text(const char *p, const char *e, xv_t *v, const char *path) {
 		const char *q = p + 1;
 		while(q < e && *q >= '0' && *q <= '9') q++;
 		if(q != e && (*q == '.' || *q == 'e' || *q == 'E')) {
-			/* a REAL type fails in xd_conv(), any other type refuses it */
+			/* realnumber: digits [. digits] [E [-] digits] (X.680 12.9) */
+			const char *r = q;
+			if(*r == '.') {
+				r++;
+				while(r < e && *r >= '0' && *r <= '9') r++;
+			}
+			if(r < e && (*r == 'e' || *r == 'E')) {
+				r++;
+				if(r < e && (*r == '-' || *r == '+')) r++;
+				if(r == e || *r < '0' || *r > '9')
+					return xd_fail(path, "`%.*s` is not a number",
+						(int)(e - p), p);
+				while(r < e && *r >= '0' && *r <= '9') r++;
+			}
+			if(r != e)
+				return xd_fail(path, "`%.*s` is not a number", (int)(e - p), p);
 			v->k = XV_REAL;
 			v->p = p;
 			v->e = e;
@@ -5133,6 +5182,12 @@ xv_from_text(const char *p, const char *e, xv_t *v, const char *path) {
 		else if(e - p == 4 && !memcmp(p, "NULL", 4)) v->k = XV_NULL;
 		else if(*p >= 'a' && *p <= 'z') {
 			v->k = XV_IDENT;
+			v->p = p;
+			v->e = e;
+		} else if((e - p == 13 && !memcmp(p, "PLUS-INFINITY", 13))
+		          || (e - p == 14 && !memcmp(p, "MINUS-INFINITY", 14))
+		          || (e - p == 12 && !memcmp(p, "NOT-A-NUMBER", 12))) {
+			v->k = XV_REAL;
 			v->p = p;
 			v->e = e;
 		} else
@@ -5365,6 +5420,37 @@ xd_name_eq(const xd_range_t *r, const char *id) {
 	return id && strlen(id) == n && !memcmp(id, r->p, n);
 }
 
+/*
+ * The members of a SEQUENCE or SET in the order of the XER document: the
+ * members of a [[ ]] extension addition group are members of the type there
+ * (X.693 17), the group is no element of its own. The "..." markers stay in
+ * the list. *n is 0 when memory is out.
+ */
+static asn1p_expr_t **
+xd_flat_members(const asn1p_expr_t *term, int *n) {
+	asn1p_expr_t **a = NULL, **t;
+	int cnt = 0, cap = 0;
+	asn1p_expr_t *m, *gm;
+	*n = 0;
+	TQ_FOR(m, &(term->members), next) {
+		int group = m->expr_type == ASN_CONSTR_SEQUENCE
+		            && (m->marker.flags & EM_EXTENSION_GROUP);
+		for(gm = group ? TQ_FIRST(&(m->members)) : m; gm;
+		    gm = group ? TQ_NEXT(gm, next) : NULL) {
+			if(cnt == cap) {
+				cap = cap ? cap * 2 : 16;
+				t = realloc(a, cap * sizeof(*a));
+				if(!t) { free(a); return NULL; }
+				a = t;
+			}
+			a[cnt++] = gm;
+		}
+	}
+	*n = cnt;
+	if(!a) a = malloc(sizeof(*a));
+	return a;
+}
+
 static int
 xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 		const char *path, int depth, int is_set) {
@@ -5372,10 +5458,14 @@ xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 	xd_range_t *nm = NULL, *vt = NULL;
 	char *used = NULL;
 	asn1p_expr_t *m;
+	asn1p_expr_t **fm = NULL;
+	int nf = 0, fi;
 	int n = 0, i, gi = 0, ext = 0, ok = 0;
 	char sub[320];
 
 	if(!xd_split(v->p, v->e, &el, &n, path)) return 0;
+	fm = xd_flat_members(term, &nf);
+	if(!fm) { free(el); return xd_fail(path, "out of memory"); }
 	nm = calloc(n + 1, sizeof(*nm));
 	vt = calloc(n + 1, sizeof(*vt));
 	used = calloc(n + 1, 1);
@@ -5398,8 +5488,8 @@ xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 	/* Name every unknown or repeated identifier before judging the members. */
 	for(i = 0; i < n; i++) {
 		int known = 0, j;
-		TQ_FOR(m, &(term->members), next)
-			if(m->Identifier && xd_name_eq(&nm[i], m->Identifier)) known = 1;
+		for(fi = 0; fi < nf; fi++)
+			if(fm[fi]->Identifier && xd_name_eq(&nm[i], fm[fi]->Identifier)) known = 1;
 		if(!known) {
 			xd_fail_fatal(path, "`%.*s` is not a member of the type "
 				"(X.680 25.20, 27.9)",
@@ -5415,9 +5505,10 @@ xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 			}
 		}
 	}
-	TQ_FOR(m, &(term->members), next) {
+	for(fi = 0; fi < nf; fi++) {
 		int idx = -1;
 		size_t pl;
+		m = fm[fi];
 		if(m->expr_type == A1TC_EXTENSIBLE) { ext++; continue; }
 		if(!m->Identifier || m->expr_type == A1TC_COMPONENTS_OF) {
 			xd_fail(path, "the type has an extension addition group or "
@@ -5462,6 +5553,23 @@ xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 						goto out;
 					}
 			}
+			/* a [[ ]] group is all there or all absent (X.680 25.9.1) */
+			if(m->parent_expr && (m->parent_expr->marker.flags & EM_EXTENSION_GROUP)
+			   && m->parent_expr->expr_type == ASN_CONSTR_SEQUENCE
+			   && (m->marker.flags & EM_OPTIONAL) != EM_OPTIONAL
+			   && !m->marker.default_value) {
+				asn1p_expr_t *gm;
+				TQ_FOR(gm, &(m->parent_expr->members), next) {
+					for(i = 0; i < n; i++)
+						if(gm->Identifier && xd_name_eq(&nm[i], gm->Identifier)) {
+							xd_fail(path, "the required member `%s` of the "
+								"extension addition group is not given, but "
+								"`%s` of the group is", m->Identifier,
+								gm->Identifier);
+							goto out;
+						}
+				}
+			}
 			/* EM_OPTIONAL is also set for DEFAULT (EM_DEFAULT includes it) */
 			if(!(ext == 1) && (m->marker.flags & EM_OPTIONAL) != EM_OPTIONAL
 			&& !m->marker.default_value) {
@@ -5476,8 +5584,8 @@ xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 		if(used[i]) continue;
 		{
 			int known = 0;
-			TQ_FOR(m, &(term->members), next)
-				if(m->Identifier && xd_name_eq(&nm[i], m->Identifier)) known = 1;
+			for(fi = 0; fi < nf; fi++)
+				if(fm[fi]->Identifier && xd_name_eq(&nm[i], fm[fi]->Identifier)) known = 1;
 			if(known)
 				xd_fail(path, "member `%.*s` is %s", (int)(nm[i].e - nm[i].p),
 					nm[i].p, "given out of order or twice");
@@ -5490,7 +5598,7 @@ xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 	}
 	ok = 1;
 out:
-	free(el); free(nm); free(vt); free(used);
+	free(el); free(nm); free(vt); free(used); free(fm);
 	return ok;
 }
 
@@ -5615,12 +5723,8 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 	if(v->k == XV_REF)
 		return xd_deref(arg, ctx, term, NULL, 0, v->ref, x, path, depth);
 
-	if(v->k == XV_REAL) {
+	if(v->k == XV_REAL && t != ASN_BASIC_REAL) {
 		/* X.680 21.6: a realnumber is a value of the REAL type only */
-		if(t == ASN_BASIC_REAL)
-			return xd_fail(path, "`%.*s` is a REAL value, which is not "
-				"converted inside a constructed value",
-				(int)(v->e - v->p), v->p);
 		return xd_fail_fatal(path, "`%.*s` is a REAL value, not a value of "
 			"the type %s (X.680 19.9, 21.6)", (int)(v->e - v->p), v->p,
 			ASN_EXPR_TYPE2STR(t) ? ASN_EXPR_TYPE2STR(t) : "of the member");
@@ -5688,6 +5792,89 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		}
 		return xd_fail_fatal(path, "an ENUMERATED value must be an enumerator "
 			"name (X.680 20.4)");
+	case ASN_BASIC_REAL: {
+		/* X.693 8.3.? / REAL_decode_xer(): a number's text, or an element */
+		size_t n = v->e - v->p;
+		if(v->k == XV_IDENT)
+			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+		if(v->k == XV_INT) return xd_put(x, v->p, n);
+		if(v->k == XV_REAL) {
+			if(n == 13 && !memcmp(v->p, "PLUS-INFINITY", 13))
+				return xd_puts(x, "<PLUS-INFINITY/>");
+			if(n == 14 && !memcmp(v->p, "MINUS-INFINITY", 14))
+				return xd_puts(x, "<MINUS-INFINITY/>");
+			if(n == 12 && !memcmp(v->p, "NOT-A-NUMBER", 12))
+				return xd_puts(x, "<NOT-A-NUMBER/>");
+			return xd_put(x, v->p, n);
+		}
+		if(v->k == XV_BRACE) {
+			/* { mantissa M, base B, exponent E } (X.680 21.7) */
+			xd_range_t *el = NULL;
+			int cnt = 0, i, have_m = 0, have_b = 0, have_e = 0, ok = 0;
+			char mt[40] = "", ex[40] = "";
+			int base = 0;
+			double d;
+			if(!xd_split(v->p, v->e, &el, &cnt, path)) return 0;
+			for(i = 0; i < cnt; i++) {
+				const char *p = el[i].p, *q = p, *e = el[i].e;
+				xd_range_t nm;
+				while(q < e && xd_is_idc(*q)) q++;
+				nm.p = p; nm.e = q;
+				while(q < e && xd_is_ws(*q)) q++;
+				if(xd_name_eq(&nm, "mantissa") && e - q < (long)sizeof(mt)) {
+					memcpy(mt, q, e - q); mt[e - q] = '\0'; have_m++;
+				} else if(xd_name_eq(&nm, "exponent") && e - q < (long)sizeof(ex)) {
+					memcpy(ex, q, e - q); ex[e - q] = '\0'; have_e++;
+				} else if(xd_name_eq(&nm, "base") && e - q == 1
+				          && *q == '2') {
+					base = 2; have_b++;
+				} else if(xd_name_eq(&nm, "base") && e - q == 2
+				          && q[0] == '1' && q[1] == '0') {
+					base = 10; have_b++;
+				} else {
+					free(el);
+					return xd_fail(path, "a REAL value in braces is "
+						"{ mantissa M, base 2 or 10, exponent E }");
+				}
+			}
+			free(el);
+			if(have_m != 1 || have_b != 1 || have_e != 1)
+				return xd_fail(path, "a REAL value in braces is "
+					"{ mantissa M, base 2 or 10, exponent E }");
+			{
+				char *endp = NULL;
+				double m = strtod(mt, &endp);
+				long e10 = strtol(ex, NULL, 10);
+				if(!*mt || *endp || !*ex)
+					return xd_fail(path, "the mantissa or the exponent of "
+						"the REAL value is not a number");
+				if(e10 > 100000 || e10 < -100000)
+					return xd_fail(path, "the exponent of the REAL value is "
+						"too large");
+				if(base == 2) {
+					long k;
+					d = m;
+					for(k = 0; k < e10 && d <= 1.7976931348623157e308
+					           && d >= -1.7976931348623157e308; k++)
+						d *= 2.0;
+					for(k = 0; k > e10 && d != 0.0; k--)
+						d /= 2.0;
+				} else {
+					char tmp[96];
+					snprintf(tmp, sizeof(tmp), "%sE%ld", mt, e10);
+					d = strtod(tmp, NULL);
+				}
+			}
+			if(d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308)
+				return xd_fail(path, "the REAL value is out of the range of "
+					"a double");
+			ok = 1;
+			xd_real_text(d, buf, sizeof(buf));
+			return ok && xd_puts(x, buf);
+		}
+		return xd_fail(path, "a REAL value must be a number, "
+			"PLUS-INFINITY, MINUS-INFINITY or NOT-A-NUMBER");
+	}
 	case ASN_BASIC_OCTET_STRING:
 	case ASN_BASIC_BIT_STRING: {
 		int i;
@@ -7226,6 +7413,53 @@ member_real_ctype(arg_t *arg, asn1p_expr_t *memb, char *buf, size_t size) {
     return 1;
 }
 
+/*
+ * X.682 10.15: "The referenced components are required to be value fields or
+ * value set fields constrained by the same object set as the referencing
+ * component." The object set of the table constraint of `memb` (its own, or
+ * that of its defined type), or NULL when it has none or cannot be found
+ * here. *has_set tells whether the component has a table constraint.
+ */
+static const asn1p_expr_t *
+member_table_objset(arg_t *arg, asn1p_expr_t *memb, int *has_set) {
+    const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
+        memb->constraints);
+    const asn1p_ref_t *ref;
+    asn1p_expr_t *set;
+    if(!cr)
+        cr = asn1p_get_component_relation_constraint(
+            memb->combined_constraints);
+    *has_set = cr != NULL;
+    if(!cr) return NULL;
+    ref = asn1c_get_information_object_set_reference_from_constraint(arg, cr);
+    if(!ref) return NULL;
+    set = WITH_MODULE_NAMESPACE(
+        memb->module, expr_ns,
+        asn1f_lookup_symbol_ex(arg->asn, expr_ns, memb, ref));
+    return (set && set->ioc_table) ? set : NULL;
+}
+
+/* The two sets hold the same objects (the same object set, X.681 12.1). */
+static int
+objsets_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+    const asn1p_ioc_table_t *ta, *tb;
+    if(a == b) return 1;
+    ta = a->ioc_table;
+    tb = b->ioc_table;
+    if(ta->extensible != tb->extensible) return 0;
+    for(int pass = 0; pass < 2; pass++) {
+        const asn1p_ioc_table_t *x = pass ? tb : ta;
+        const asn1p_ioc_table_t *y = pass ? ta : tb;
+        for(size_t i = 0; i < x->rows; i++) {
+            size_t j;
+            for(j = 0; j < y->rows; j++)
+                if(asn1p_ioc_row_match(x->row[i], y->row[j]) == 0) break;
+            if(j == y->rows) return 0;
+        }
+    }
+    return 1;
+}
+
 static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target = arg->target->target;
@@ -7435,6 +7669,34 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         for(pi = 0; pi < sel_path_len; pi++)
             selector_settle_member(arg, sel_path[pi]);
         if(sel_group) selector_settle_member(arg, sel_group);
+    }
+
+    {
+        int has_set = 0;
+        const asn1p_expr_t *idset =
+            member_table_objset(arg, constraining_memb, &has_set);
+        if(!has_set) {
+            FATAL("The component %s at line %d, referenced by the constraint "
+                  "\"@%s\" of %s at line %d, has no table constraint: the "
+                  "referenced components shall be constrained by the same "
+                  "object set as the referencing component (X.682 10.15)",
+                  constraining_memb->Identifier ? constraining_memb->Identifier : "?",
+                  constraining_memb->_lineno, cname,
+                  expr->Identifier ? expr->Identifier : "?", expr->_lineno);
+            return -1;
+        }
+        if(idset && !objsets_same(idset, opt_ioc->objset)) {
+            FATAL("The component %s at line %d, referenced by the constraint "
+                  "\"@%s\" of %s at line %d, is constrained by the object "
+                  "set %s, not by %s: the referenced components shall be "
+                  "constrained by the same object set as the referencing "
+                  "component (X.682 10.15)",
+                  constraining_memb->Identifier ? constraining_memb->Identifier : "?",
+                  constraining_memb->_lineno, cname,
+                  expr->Identifier ? expr->Identifier : "?", expr->_lineno, idset->Identifier,
+                  opt_ioc->objset->Identifier);
+            return -1;
+        }
     }
 
     const char *cfield = component_class_value_field(arg, constraining_memb);
@@ -7678,6 +7940,9 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                              sizeof(real_ctype)))
             OUT("const %s *constraining_value = (const %s *)", real_ctype,
                 real_ctype);
+        else if(class_field_own_composite(arg, constraining_memb))
+            /* a structure written in the class: it has no type name */
+            OUT("const void *constraining_value = (const void *)");
         else
             OUT("const %s_t *constraining_value = (const %s_t *)", tname, tname);
         break;
@@ -7792,6 +8057,9 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                              sizeof(real_ctype)))
             OUT("const %s *constraining_value = (const %s *)", real_ctype,
                 real_ctype);
+        else if(class_field_own_composite(arg, constraining_memb))
+            /* a structure written in the class: it has no type name */
+            OUT("const void *constraining_value = (const void *)");
         else
             OUT("const %s_t *constraining_value = (const %s_t *)", tname, tname);
         break;

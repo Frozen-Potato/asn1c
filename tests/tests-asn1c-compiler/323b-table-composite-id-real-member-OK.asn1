@@ -1,6 +1,5 @@
--- OK: Everything is fine (the fixer accepts it; the code generator refuses it)
--- A REAL member of an identifier value is not converted.
--- See check-composite-ids.sh.
+-- OK: Everything is fine
+-- A REAL member of an identifier value is converted. See check-328.c.
 
 -- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
 -- .spelio.software.asn1c.test (9363.1.5.1)

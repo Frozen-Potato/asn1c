@@ -158,6 +158,12 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		target = TQ_NEXT(target, next);
 	}
 
+	/* Object set expressions of table constraints that name a parameter */
+	if(asn1f_hoist_pspec(arg, expr, exc, rhs_pspecs)) {
+		errno = EPERM;
+		return NULL;
+	}
+
 	DEBUG("Forked new parameterization for %s", expr->Identifier);
 
 	/* Commit */

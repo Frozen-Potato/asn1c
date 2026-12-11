@@ -1,4 +1,4 @@
--- OK: Everything is fine (the fixer accepts it; the code generator refuses it)
+-- SE: A semantic error (the fixer refuses it, X.681 9.7, X.682 10.19 a)
 -- A member that is absent has its DEFAULT value (X.680 25.8): { x 1 } and
 -- { x 1, y TRUE } are one value of St.
 -- See check-composite-ids.sh.

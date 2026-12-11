@@ -25,7 +25,11 @@ BEGIN
 	o3 CL ::= { ID 9 TYPE IA5String (SIZE(1..3)) }
 	SA CL ::= { o1 | o3 }
 	SB CL ::= { o1 | o3 | o2 }
-	Two ::= SEQUENCE { id CL.&id({SA}), v CL.&Value({SB}{@id}) }
+	-- (X.682 10.15: the identifier and the open type are constrained by
+	-- the same set; other has a set of its own, which shares o1 and o3)
+	Two ::= SEQUENCE { id CL.&id({SA}), v CL.&Value({SA}{@id}),
+		other CL.&id({SB}) }
+	Three ::= SEQUENCE { id CL.&id({SB}), v CL.&Value({SB}{@id}) }
 
 	-- row 219: a string identifier
 	CS ::= CLASS { &id IA5String (SIZE(1..16)) UNIQUE, &Value }

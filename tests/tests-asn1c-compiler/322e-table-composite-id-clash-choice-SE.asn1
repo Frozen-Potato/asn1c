@@ -1,8 +1,8 @@
 -- SE: the fixer refuses it (X.681 9.7)
 -- A CHOICE value is its alternative and its value (X.680 29.8): n : 1 and n:1
 -- are one value, written differently.
--- See 322-table-composite-id-clash-set-OK.asn1 for the values only the code
--- generator can tell apart.
+-- See 322-table-composite-id-clash-set-SE.asn1 for values written in another
+-- order.
 
 -- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
 -- .spelio.software.asn1c.test (9363.1.5.1)

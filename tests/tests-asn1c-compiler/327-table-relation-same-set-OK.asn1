@@ -1,0 +1,35 @@
+-- OK: Everything is fine
+-- The component that a component relation constraint refers to ({@id}) is
+-- constrained by the same object set as the referencing component (X.682
+-- 10.15): by the same set reference, by a defined type that has the table
+-- constraint, through a parameter, or by a set of another name that holds the
+-- same objects. See check-327.c and check-relation-sets.sh for the refused
+-- shapes.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .327
+
+ModuleTableRelationSameSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 327 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (0..100) UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	o1 CL ::= { ID 1 TYPE BOOLEAN }
+	o2 CL ::= { ID 2 TYPE INTEGER (0..9) }
+	S1 CL ::= { o1 | o2 }
+	S1Alias CL ::= { o2 | o1 }
+
+	Plain ::= SEQUENCE { id CL.&id({S1}), v CL.&Value({S1}{@id}) }
+	IdType ::= CL.&id({S1})
+	ByType ::= SEQUENCE { id IdType, v CL.&Value({S1}{@id}) }
+	SameObjects ::= SEQUENCE { id CL.&id({S1Alias}), v CL.&Value({S1}{@id}) }
+	Param { CL : Set } ::= SEQUENCE { id CL.&id({Set}), v CL.&Value({Set}{@id}) }
+	ByParam ::= Param { {S1} }
+	Nested ::= SEQUENCE { id CL.&id({S1}),
+		x SEQUENCE { v CL.&Value({S1}{@id}) } }
+
+END
