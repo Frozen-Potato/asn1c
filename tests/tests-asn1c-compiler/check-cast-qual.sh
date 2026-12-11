@@ -17,6 +17,7 @@ top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
 asn1c="$(cd "${top_builddir}" && pwd)/asn1c/asn1c"
 skel="$(cd "${top_srcdir}" && pwd)/skeletons"
+# $cc may carry flags (e.g. "clang -std=gnu23"): use it unquoted.
 cc="${CC:-cc}"
 
 d="$(pwd)/.cast-qual.tmp"
@@ -26,7 +27,7 @@ cd "$d" || exit 99
 # gcc and clang know the option; another compiler may not: nothing to test
 echo 'int x;' > probe.c
 wq="-Wcast-qual -Werror"
-"$cc" -c $wq probe.c -o probe.o >/dev/null 2>&1 || wq=""
+$cc -c $wq probe.c -o probe.o >/dev/null 2>&1 || wq=""
 
 cat > m.asn1 <<'EOF_ASN1'
 M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
@@ -64,7 +65,7 @@ EOF_ASN1
 	echo "FAIL: asn1c"; cat gen.log; exit 1; }
 fail=0
 for t in Opt Grp St Ch Oid Nest Rel Str Als Man SetO GrpO ChO NestO; do
-	"$cc" -c -I"$d" -I"$skel" -Wall $wq -o "$t.o" "$t.c" >cc.log 2>&1 || {
+	$cc -c -I"$d" -I"$skel" -Wall $wq -o "$t.o" "$t.c" >cc.log 2>&1 || {
 		echo "FAIL: $t.c"; cat cc.log; fail=1; }
 done
 # the selectors are really there (a regression of the test, not of the code)
