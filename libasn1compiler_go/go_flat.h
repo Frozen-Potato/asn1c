@@ -81,6 +81,11 @@ void go_flat_label_last_member(const char *label);
  * allocate the tree slot and follow it. */
 void go_flat_last_member_tree_ptr(void);
 
+/* A mandatory NULL member of the CURRENT struct written with
+ * RepresentAsPointer: the Flat has no slot for it, the C tree slot is a
+ * NULL_t pointer the converter allocates (token = the member token). */
+void go_flat_cur_null_tree_ptr(const char *token);
+
 /* Mark the LAST member row as an INTEGER_t-backed wide int64/uint64 member:
  * the Flat slot is the native 8-byte scalar, the C tree slot an INTEGER_t
  * (asn_imax2INTEGER / asn_umax2INTEGER and back in the conv). */

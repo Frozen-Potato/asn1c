@@ -20,6 +20,8 @@ import (
 //	PmList a [1 2], z      -> 02 12 80
 //	PmEnum a y, z          -> c0    PmNest b {k, d 4}, c 0, z -> 50
 //	PmOpt a absent, z      -> 40    PmOpt a {k}, z -> e0
+//	PmNull z               -> 80    PmNullNest {k}, z -> c0
+//	PmScalarAlt a 5        -> 01 40 PmScalarAlt c (NULL) -> 08
 //
 // converter0 is the C converter, "" when the test is run without it.
 func converter0() string { return os.Getenv("ASN1CGO_C_CONVERTER") }
@@ -81,7 +83,66 @@ func TestPtrMembers(t *testing.T) {
 		F: pm.BitString{Bytes: []byte{0xa0}, BitsUnused: 4}, G: []uint64{1, 2, 840, 5}, I: 9, J: pm.PmColGreen,
 		L: pm.PmOct{9, 8}, Z: true}, nil, pm.DecodePmLeaf, "PmLeaf")
 	pmCheck(t, "PmLeaf zero", &pm.PmLeaf{F: pm.BitString{Bytes: []byte{0}, BitsUnused: 4}, G: []uint64{1, 2}}, nil, pm.DecodePmLeaf, "PmLeaf")
+	pmCheck(t, "PmNull", &pm.PmNull{Z: true}, []byte{0x80}, pm.DecodePmNull, "PmNull")
+	pmCheck(t, "PmNull z false", &pm.PmNull{}, []byte{0x00}, pm.DecodePmNull, "PmNull")
+	pmCheck(t, "PmNullSet", &pm.PmNullSet{Z: true}, []byte{0x80}, pm.DecodePmNullSet, "PmNullSet")
+	pmCheck(t, "PmNullNest", &pm.PmNullNest{A: pm.PmNullNestA{K: true}, Z: true}, []byte{0xc0}, pm.DecodePmNullNest, "PmNullNest")
 	balanced(t, "ptrmember")
+}
+
+// RepresentAsPointer on the scalar alternatives of a CHOICE: the C union
+// member and the Go field are both pointers (rows 221, 222).
+func TestPtrScalarAlts(t *testing.T) {
+	n5, big, e, f := int64(5), int64(-4999999999), pm.PmScalarAltEY, 1.5
+	tr, s, bs := true, "hi", "AB"
+	oct, oid := []byte{1, 2, 3}, []uint64{1, 2, 840, 5}
+	bits := pm.BitString{Bytes: []byte{0xa0}, BitsUnused: 4}
+	pn, pc, po := pm.PmNum(9), pm.PmColGreen, pm.PmOct{9, 8}
+	gt := "20260102030405Z"
+	ext := int64(7)
+	chk := func(name string, v *pm.PmScalarAlt, want []byte) {
+		t.Helper()
+		pmCheck(t, name, v, want, pm.DecodePmScalarAlt, "PmScalarAlt")
+	}
+	chk("a", &pm.PmScalarAlt{Present: pm.PmScalarAltPrA, A: &n5}, []byte{0x01, 0x40})
+	chk("b", &pm.PmScalarAlt{Present: pm.PmScalarAltPrB, B: &tr}, nil)
+	chk("c", &pm.PmScalarAlt{Present: pm.PmScalarAltPrC}, []byte{0x08})
+	chk("d", &pm.PmScalarAlt{Present: pm.PmScalarAltPrD, D: &oct}, nil)
+	chk("e", &pm.PmScalarAlt{Present: pm.PmScalarAltPrE, E: &e}, nil)
+	chk("f", &pm.PmScalarAlt{Present: pm.PmScalarAltPrF, F: &f}, nil)
+	chk("g", &pm.PmScalarAlt{Present: pm.PmScalarAltPrG, G: &s}, nil)
+	chk("h", &pm.PmScalarAlt{Present: pm.PmScalarAltPrH, H: &oid}, nil)
+	chk("i", &pm.PmScalarAlt{Present: pm.PmScalarAltPrI, I: &bits}, nil)
+	chk("j", &pm.PmScalarAlt{Present: pm.PmScalarAltPrJ, J: &big}, nil)
+	chk("k", &pm.PmScalarAlt{Present: pm.PmScalarAltPrK, K: &bs}, nil)
+	chk("l", &pm.PmScalarAlt{Present: pm.PmScalarAltPrL, L: &gt}, nil)
+	chk("m", &pm.PmScalarAlt{Present: pm.PmScalarAltPrM, M: &pn}, nil)
+	chk("n", &pm.PmScalarAlt{Present: pm.PmScalarAltPrN, N: &pc}, nil)
+	chk("o", &pm.PmScalarAlt{Present: pm.PmScalarAltPrO, O: &po}, nil)
+	chk("p", &pm.PmScalarAlt{Present: pm.PmScalarAltPrP, P: &[]uint64{3, 4}}, nil)
+	chk("q", &pm.PmScalarAlt{Present: pm.PmScalarAltPrQ, Q: &big}, nil)
+	chk("r", &pm.PmScalarAlt{Present: pm.PmScalarAltPrR, R: &ext}, nil)
+	// a present alternative with a nil pointer is refused, not encoded
+	if _, err := (&pm.PmScalarAlt{Present: pm.PmScalarAltPrA}).Encode(); err == nil {
+		t.Errorf("PmScalarAlt a with a nil pointer encoded")
+	}
+	seq := func(name string, v *pm.PmScalarSeq) {
+		t.Helper()
+		pmCheck(t, name, v, nil, pm.DecodePmScalarSeq, "PmScalarSeq")
+	}
+	seq("seq a", &pm.PmScalarSeq{C: pm.PmScalarSeqC{Present: pm.PmScalarSeqCPrA, A: &n5}, Z: true})
+	seq("seq b", &pm.PmScalarSeq{C: pm.PmScalarSeqC{Present: pm.PmScalarSeqCPrB}, Z: true})
+	seq("seq s", &pm.PmScalarSeq{C: pm.PmScalarSeqC{Present: pm.PmScalarSeqCPrS, S: &pm.PmScalarSeqCS{K: true}}})
+	pmCheck(t, "PmNullRef", &pm.PmNullRef{Z: true}, []byte{0x40}, pm.DecodePmNullRef, "PmNullRef")
+	kw := func(name string, v *pm.PmKwAlt) {
+		t.Helper()
+		pmCheck(t, name, v, nil, pm.DecodePmKwAlt, "PmKwAlt")
+	}
+	kw("kw default", &pm.PmKwAlt{Present: pm.PmKwAltPrDefault})
+	kw("kw int", &pm.PmKwAlt{Present: pm.PmKwAltPrInt, Int: &n5})
+	kw("kw present", &pm.PmKwAlt{Present: pm.PmKwAltPrPresent, PresentAlt: &tr})
+	kw("kw ref", &pm.PmKwAlt{Present: pm.PmKwAltPrRef})
+	balanced(t, "ptrmember-alts")
 }
 
 // The ASN.1 defaults of members below a pointer member are the ones the

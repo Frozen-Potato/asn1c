@@ -1,0 +1,34 @@
+-- A CHOICE value (X.680 29.8, alt : value) as a DEFAULT, and inside the braces
+-- of a constructed DEFAULT: a plain value in Go with a Default func, omitted
+-- by the PER encoder and applied by the decoder as in C (check-320).
+DefaultChoice DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+DcCh ::= CHOICE { n INTEGER (0..3), b BOOLEAN, s UTF8String }
+DcS ::= SEQUENCE { c DcCh }
+DcT ::= SEQUENCE { a DcS DEFAULT { c n : 3 }, b BOOLEAN }
+DcU ::= SEQUENCE {
+    c DcCh DEFAULT n : 3,
+    d DcCh DEFAULT s : "hi",
+    i CHOICE { x INTEGER (0..9), y NULL } DEFAULT x : 4,
+    z BOOLEAN
+}
+DcV ::= SEQUENCE {
+    c DcCh DEFAULT b : TRUE,
+    w SEQUENCE { e DcCh DEFAULT n : 1, f BOOLEAN }
+}
+DcW ::= CHOICE {
+    a SEQUENCE { c DcCh DEFAULT n : 2, k BOOLEAN },
+    b NULL
+}
+DcX ::= SEQUENCE OF SEQUENCE { c DcCh DEFAULT n : 1, k BOOLEAN }
+DcY ::= SEQUENCE {
+    ref DcS DEFAULT { c b : FALSE },
+    --<ASN1C:RepresentAsPointer>--
+    p DcCh DEFAULT n : 2,
+    z BOOLEAN
+}
+DcExt ::= SEQUENCE { z BOOLEAN, ..., c DcCh DEFAULT n : 3 }
+
+END

@@ -75,12 +75,13 @@ void go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
                             const char *crit_gov, int id_literal,
                             const char *id_go, const char *crit_member,
                             const char *crit_go, const char *value_member,
-                            int value_opt);
+                            int value_opt, const char *id_pred);
 
 /* Record a NULL CHOICE alternative of node cid (the NULL-alt rule): no Flat slot, no
  * data arm — the generated switch still carries its `case ..._PR_<alt>:
  * break;` so a selected NULL alt does not fall to E_CHOICE_BAD. */
-void go_conv_record_null_alt(const char *node_cid, const char *alt_token);
+void go_conv_record_null_alt(const char *node_cid, const char *alt_token,
+                             int tree_ptr, const char *tree_member);
 
 /* Record that the open type member of struct node spec_cid has its id in
  * another struct: the node has no id dispatch, and the C names of its value
@@ -148,6 +149,8 @@ int go_flat_ir_n_types(void);
 flat_type *go_flat_ir_type(int ix);
 int go_flat_ir_index(const flat_type *t);   /* position in the node array, -1 = none */
 int go_flat_ir_members(flat_type *t);
+int go_flat_ir_n_null_ptrs(flat_type *t);
+const char *go_flat_ir_null_ptr(flat_type *t, int i);
 flat_member *go_flat_ir_member(flat_type *t, int i);
 int go_flat_ir_is_nested_only(flat_type *t);
 int go_flat_ir_is_alias(flat_type *t);

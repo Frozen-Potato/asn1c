@@ -190,6 +190,10 @@ struct flat_type {
     const char *module; /* owning module name (borrowed)                    */
     flat_member *members;
     int n_members, cap_members;
+    char **null_ptrs;   /* tokens of mandatory NULL members written with
+                         * RepresentAsPointer: no Flat slot, but the C tree
+                         * slot is a NULL_t pointer the converter allocates */
+    int n_null_ptrs;
     char *prim;         /* FLT_LEAF                                        */
     int strk;           /* FLT_LEAF bytes: 1 BMPString, 2 UniversalString,
                          * 3 OBJECT IDENTIFIER, 4 RELATIVE-OID               */
@@ -601,6 +605,22 @@ go_flat_label_last_member(const char *label) {
     if(!t || !label || t->n_members <= 0) return;
     flat_member *m = &t->members[t->n_members - 1];
     if(!m->label) m->label = fstrdup(label);
+}
+
+void
+go_flat_cur_null_tree_ptr(const char *token) {
+    flat_type *t = flat_at(g_flat.cur_ix);
+    char **np;
+    if(!t || !token) return;
+    np = realloc(t->null_ptrs, (size_t)(t->n_null_ptrs + 1) * sizeof(*np));
+    if(!np) { g_flat.failed = 1; return; }
+    t->null_ptrs = np;
+    t->null_ptrs[t->n_null_ptrs++] = fstrdup(token);
+}
+
+int go_flat_ir_n_null_ptrs(flat_type *t) { return t ? t->n_null_ptrs : 0; }
+const char *go_flat_ir_null_ptr(flat_type *t, int i) {
+    return t && i >= 0 && i < t->n_null_ptrs ? t->null_ptrs[i] : NULL;
 }
 
 void

@@ -94,12 +94,18 @@ typedef struct {
     int id_literal;      /* 1 = the id cell was an INTEGER literal (no value
                           * assignment to reference; the ctor body carries a
                           * typed conversion and the name suffix Id<decimal>) */
+    char *id_pred;       /* NULL = the id is an INTEGER or ENUMERATED value (the
+                          * field id). Else the id is of another kind (OCTET
+                          * STRING, BOOLEAN, a character string or time type,
+                          * NULL, REAL): a C condition on the Flat id, the
+                          * token $ID standing for the Flat id slot, that holds
+                          * when the id is the id of this row */
 } conv_ioc_row;
 
 extern conv_ioc_row *g_go_conv_iocs;
 extern int g_go_conv_n_iocs;
 
-typedef struct { char *node_cid, *alt_token; } conv_null_alt;
+typedef struct { char *node_cid, *alt_token, *tree_member; int tree_ptr; } conv_null_alt;
 extern conv_null_alt *g_go_conv_nullalts;
 extern int g_go_conv_n_nullalts;
 
@@ -144,6 +150,10 @@ int go_conv_is_null_alt(const char *node_cid, const char *alt_token);
 /* 1 iff the IOC row's &Value is a NULL written in the object (TYPE NULL):
  * no union payload, the conv arm is a bare break. */
 int go_conv_ioc_row_null_alt(const conv_ioc_row *r);
+/* For a table whose id is no INTEGER: the C statements finding the row of
+ * the Flat id acc into the local row_ (go_conv_to.c) */
+char *go_conv_ioc_row_select(const conv_ioc_row **rows, int nrows,
+                             const char *acc);
 
 /* The open type member's name in an IOC spec node ("value" when none is
  * recorded), and the renaming of the fixed spelling used by the IOC body

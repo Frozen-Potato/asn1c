@@ -1,0 +1,72 @@
+-- A table whose id column is an OCTET STRING, BOOLEAN, character string, time
+-- type, NULL or REAL selects the open type in the Go backend as in C (X.681 9.5,
+-- 9.6; X.682 10.12); the ids are compared as abstract values (X.682 10.19 a).
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CLO ::= CLASS { &id OCTET STRING UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+CLB ::= CLASS { &id BOOLEAN UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+CLS ::= CLASS { &id IA5String UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+CLM ::= CLASS { &id BMPString UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+CLN ::= CLASS { &id NULL UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+CLR ::= CLASS { &id REAL UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+CLU ::= CLASS { &id UTCTime UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+CLG ::= CLASS { &id GeneralizedTime UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+
+SO CLO ::= {
+    { ID 'AB'H VALUE BOOLEAN } |
+    { ID '0102'H VALUE INTEGER (0..9) } }
+SOx CLO ::= {
+    { ID 'AB'H VALUE BOOLEAN } |
+    { ID '0102'H VALUE INTEGER (0..9) },
+    ... }
+SOm CLO ::= {
+    { ID 'AB'H VALUE BOOLEAN } |
+    { ID '0102'H VALUE BOOLEAN } |
+    { ID '03'H VALUE INTEGER (0..9) } }
+SB CLB ::= {
+    { ID TRUE VALUE BOOLEAN } |
+    { ID FALSE VALUE INTEGER (0..9) } }
+SS CLS ::= {
+    { ID "abc" VALUE BOOLEAN } |
+    { ID "x""y" VALUE INTEGER (0..9) } }
+SM CLM ::= {
+    { ID "ab" VALUE BOOLEAN } |
+    { ID "xy" VALUE INTEGER (0..9) } }
+SN CLN ::= { { ID NULL VALUE BOOLEAN } }
+SR CLR ::= {
+    { ID 0 VALUE BOOLEAN } |
+    { ID 1.5 VALUE INTEGER (0..9) } |
+    { ID -0.0 VALUE UTF8String } }
+SU CLU ::= {
+    { ID "200101000000Z" VALUE BOOLEAN } |
+    { ID "210101123000Z" VALUE INTEGER (0..9) } }
+SG CLG ::= {
+    { ID "20200101000000Z" VALUE BOOLEAN } |
+    { ID "20210101120000.5Z" VALUE INTEGER (0..9) } }
+
+SeqO ::= SEQUENCE { id CLO.&id ({SO}), v CLO.&Value ({SO}{@id}) }
+SeqOx ::= SEQUENCE { id CLO.&id ({SOx}), v CLO.&Value ({SOx}{@id}) }
+SeqOm ::= SEQUENCE { id CLO.&id ({SOm}), v CLO.&Value ({SOm}{@id}) }
+SeqOo ::= SEQUENCE { id CLO.&id ({SO}), v CLO.&Value ({SO}{@id}) OPTIONAL }
+SetO ::= SET { id CLO.&id ({SO}), v CLO.&Value ({SO}{@id}) }
+RevO ::= SEQUENCE { v CLO.&Value ({SO}{@id}), id CLO.&id ({SO}) }
+SeqB ::= SEQUENCE { id CLB.&id ({SB}), v CLB.&Value ({SB}{@id}) }
+SeqS ::= SEQUENCE { id CLS.&id ({SS}), v CLS.&Value ({SS}{@id}) }
+SeqM ::= SEQUENCE { id CLM.&id ({SM}), v CLM.&Value ({SM}{@id}) }
+SeqN ::= SEQUENCE { id CLN.&id ({SN}), v CLN.&Value ({SN}{@id}) }
+SeqR ::= SEQUENCE { id CLR.&id ({SR}), v CLR.&Value ({SR}{@id}) }
+SeqU ::= SEQUENCE { id CLU.&id ({SU}), v CLU.&Value ({SU}{@id}) }
+SeqG ::= SEQUENCE { id CLG.&id ({SG}), v CLG.&Value ({SG}{@id}) }
+ChO ::= CHOICE { id CLO.&id ({SO}), n NULL }
+SofS ::= SEQUENCE OF CLS.&id ({SS})
+TopB ::= CLB.&id ({SB})
+
+END

@@ -129,4 +129,55 @@ L1 ::= SEQUENCE {
     z BOOLEAN
 }
 
+-- A mandatory NULL member written with RepresentAsPointer has no Flat slot;
+-- the converter allocates the C pointer.
+Nq ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a NULL,
+    z BOOLEAN
+}
+Nn ::= SET {
+    z BOOLEAN,
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE {
+        --<ASN1C:RepresentAsPointer>--
+        n NULL,
+        k BOOLEAN
+    }
+}
+-- A scalar alternative of a CHOICE written with RepresentAsPointer.
+Ca ::= CHOICE {
+    --<ASN1C:RepresentAsPointer>--
+    a INTEGER (0..9),
+    --<ASN1C:RepresentAsPointer>--
+    b BOOLEAN,
+    --<ASN1C:RepresentAsPointer>--
+    c NULL,
+    --<ASN1C:RepresentAsPointer>--
+    d OCTET STRING,
+    --<ASN1C:RepresentAsPointer>--
+    e ENUMERATED { x, y },
+    --<ASN1C:RepresentAsPointer>--
+    f REAL,
+    --<ASN1C:RepresentAsPointer>--
+    g UTF8String,
+    --<ASN1C:RepresentAsPointer>--
+    h OBJECT IDENTIFIER,
+    --<ASN1C:RepresentAsPointer>--
+    i BIT STRING,
+    --<ASN1C:RepresentAsPointer>--
+    j INTEGER (-5000000000..5000000000),
+    --<ASN1C:RepresentAsPointer>--
+    k BMPString,
+    --<ASN1C:RepresentAsPointer>--
+    l GeneralizedTime,
+    --<ASN1C:RepresentAsPointer>--
+    default NULL,
+    --<ASN1C:RepresentAsPointer>--
+    int INTEGER,
+    ...,
+    --<ASN1C:RepresentAsPointer>--
+    r INTEGER (0..9)
+}
+
 END

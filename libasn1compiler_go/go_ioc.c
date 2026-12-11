@@ -474,7 +474,7 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
                        const char *crit_gov, int id_literal,
                        const char *id_go, const char *crit_member,
                        const char *crit_go, const char *value_member,
-                       int value_opt) {
+                       int value_opt, const char *id_pred) {
     if(g_go_conv_n_iocs + 1 > g_conv_cap_iocs) {
         int nc = g_conv_cap_iocs ? g_conv_cap_iocs * 2 : 64;
         conv_ioc_row *nr = realloc(g_go_conv_iocs,
@@ -500,10 +500,12 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
     r->id_gov = go_cstrdup(id_gov ? id_gov : "");
     r->crit_gov = crit_gov ? go_cstrdup(crit_gov) : NULL;
     r->id_literal = id_literal;
+    r->id_pred = id_pred ? go_cstrdup(id_pred) : NULL;
 }
 
 void
-go_conv_record_null_alt(const char *node_cid, const char *alt_token) {
+go_conv_record_null_alt(const char *node_cid, const char *alt_token,
+                        int tree_ptr, const char *tree_member) {
     if(g_go_conv_n_nullalts + 1 > g_conv_cap_nullalts) {
         int nc = g_conv_cap_nullalts ? g_conv_cap_nullalts * 2 : 16;
         conv_null_alt *nr = realloc(g_go_conv_nullalts,
@@ -515,6 +517,8 @@ go_conv_record_null_alt(const char *node_cid, const char *alt_token) {
     conv_null_alt *r = &g_go_conv_nullalts[g_go_conv_n_nullalts++];
     r->node_cid = cid_dup(node_cid);
     r->alt_token = go_cstrdup(alt_token ? alt_token : "");
+    r->tree_ptr = tree_ptr;
+    r->tree_member = go_cstrdup(tree_member ? tree_member : "");
 }
 
 void

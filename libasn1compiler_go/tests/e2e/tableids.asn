@@ -1,0 +1,89 @@
+-- Tables whose id is not an INTEGER: the id of an object is an OCTET STRING,
+-- a BOOLEAN, a character string, a time, NULL or a REAL, and selects the open
+-- type in the Go package as it does in C (X.681 9.5, 9.6; X.682 10.12).
+-- The Go constructors are made for INTEGER ids only. See tableids_test.go.
+TableIds DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+TICLO ::= CLASS { &id OCTET STRING UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+TICLB ::= CLASS { &id BOOLEAN UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+TICLS ::= CLASS { &id IA5String UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+TICLM ::= CLASS { &id BMPString UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+TICLN ::= CLASS { &id NULL UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+TICLR ::= CLASS { &id REAL UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+TICLU ::= CLASS { &id UTCTime UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+TICLG ::= CLASS { &id GeneralizedTime UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+TiOctId ::= OCTET STRING (SIZE (1..2))
+TICLT ::= CLASS { &id TiOctId UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+
+tiOctValue TiOctId ::= '0102'H
+
+TiSO TICLO ::= {
+    { ID 'AB'H VALUE BOOLEAN } |
+    { ID '0102'H VALUE INTEGER (0..9) } |
+    { ID 'FF'H VALUE UTF8String } }
+TiSOx TICLO ::= {
+    { ID 'AB'H VALUE BOOLEAN } |
+    { ID '0102'H VALUE INTEGER (0..9) },
+    ... }
+TiSOm TICLO ::= {
+    { ID 'AB'H VALUE BOOLEAN } |
+    { ID '0102'H VALUE BOOLEAN } |
+    { ID '03'H VALUE INTEGER (0..9) } }
+TiSB TICLB ::= {
+    { ID TRUE VALUE BOOLEAN } |
+    { ID FALSE VALUE INTEGER (0..9) } }
+TiSS TICLS ::= {
+    { ID "abc" VALUE BOOLEAN } |
+    { ID "x""y" VALUE INTEGER (0..9) } }
+TiSM TICLM ::= {
+    { ID "ab" VALUE BOOLEAN } |
+    { ID "xy" VALUE INTEGER (0..9) } }
+TiSN TICLN ::= { { ID NULL VALUE BOOLEAN } }
+TiSR TICLR ::= {
+    { ID 0 VALUE BOOLEAN } |
+    { ID 1.5 VALUE INTEGER (0..9) } |
+    { ID -2.25 VALUE UTF8String } |
+    { ID -0.0 VALUE OCTET STRING (SIZE (1..4)) } }
+TiSU TICLU ::= {
+    { ID "200101000000Z" VALUE BOOLEAN } |
+    { ID "210101123000Z" VALUE INTEGER (0..9) } }
+TiSG TICLG ::= {
+    { ID "20200101000000Z" VALUE BOOLEAN } |
+    { ID "20210101120000.5Z" VALUE INTEGER (0..9) } }
+TiST TICLT ::= {
+    { ID '01'H VALUE BOOLEAN } |
+    { ID tiOctValue VALUE INTEGER (0..9) } }
+
+TiSeqO ::= SEQUENCE { id TICLO.&id ({TiSO}), v TICLO.&Value ({TiSO}{@id}) }
+TiSeqOx ::= SEQUENCE { id TICLO.&id ({TiSOx}), v TICLO.&Value ({TiSOx}{@id}) }
+TiSeqOm ::= SEQUENCE { id TICLO.&id ({TiSOm}), v TICLO.&Value ({TiSOm}{@id}) }
+TiSeqOopt ::= SEQUENCE { id TICLO.&id ({TiSO}), v TICLO.&Value ({TiSO}{@id}) OPTIONAL }
+TiSeqOz ::= SEQUENCE { z BOOLEAN, id TICLO.&id ({TiSO}), v TICLO.&Value ({TiSO}{@id}), y BOOLEAN }
+TiSeqB ::= SEQUENCE { id TICLB.&id ({TiSB}), v TICLB.&Value ({TiSB}{@id}) }
+TiSeqS ::= SEQUENCE { id TICLS.&id ({TiSS}), v TICLS.&Value ({TiSS}{@id}) }
+TiSeqM ::= SEQUENCE { id TICLM.&id ({TiSM}), v TICLM.&Value ({TiSM}{@id}) }
+TiSeqN ::= SEQUENCE { id TICLN.&id ({TiSN}), v TICLN.&Value ({TiSN}{@id}) }
+TiSeqR ::= SEQUENCE { id TICLR.&id ({TiSR}), v TICLR.&Value ({TiSR}{@id}) }
+TiSeqU ::= SEQUENCE { id TICLU.&id ({TiSU}), v TICLU.&Value ({TiSU}{@id}) }
+TiSeqG ::= SEQUENCE { id TICLG.&id ({TiSG}), v TICLG.&Value ({TiSG}{@id}) }
+TiSeqT ::= SEQUENCE { id TICLT.&id ({TiST}), v TICLT.&Value ({TiST}{@id}) }
+TiSetO ::= SET { id TICLO.&id ({TiSO}), v TICLO.&Value ({TiSO}{@id}) }
+TiRevO ::= SEQUENCE { v TICLO.&Value ({TiSO}{@id}), id TICLO.&id ({TiSO}) }
+
+-- the id alone: a constrained CHOICE alternative, SEQUENCE OF element and type
+TiChO ::= CHOICE { id TICLO.&id ({TiSO}), n NULL }
+TiSofS ::= SEQUENCE OF TICLS.&id ({TiSS})
+TiTopB ::= TICLB.&id ({TiSB})
+
+END

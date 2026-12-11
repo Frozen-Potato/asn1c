@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed: the Go backend writes a mandatory NULL member and a scalar or NULL
+      alternative of a CHOICE marked RepresentAsPointer (the C pointer slot is
+      allocated and filled; the generated package compiles for every scalar
+      kind) (KNOWN-ISSUES rows 221, 222). Test: e2e ptrmember, fm
+      ptr-inline-members.
+    * Fixed: the Go backend accepts a CHOICE value alt : value as a DEFAULT
+      and inside a constructed DEFAULT, with a Default func; omitted and
+      applied as in C (KNOWN-ISSUES row 39). Test: e2e dfltchoice, fm
+      dflt-seq-choice, dflt-choice-forms.
+    * Fixed: the Go backend supports tables whose identifier is an OCTET
+      STRING, BOOLEAN, restricted string, NULL, REAL, UTCTime or
+      GeneralizedTime; a composite identifier is refused with the reason
+      "an identifier that is a constructed value" (KNOWN-ISSUES rows 172, 236).
+      Test: e2e tableids, fm ioc-scalar-ids.
     * Fixed: a CHOICE value alt : value (X.680 29.11) is accepted as a DEFAULT
       and inside a constructed DEFAULT; it is applied on decoding and omitted
       by DER, CER, canonical PER and canonical OER, CXER writes it (KNOWN-ISSUES

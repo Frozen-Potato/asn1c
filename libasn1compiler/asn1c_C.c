@@ -4862,7 +4862,6 @@ static char xd_msg[512];
 static asn1p_expr_t *xd_active[XD_MAX_DEPTH];
 static int xd_nactive;
 static int xd_cycle;
-static int xd_choice_seen;	/* a CHOICE value was converted */
 
 static int
 xd_fail(const char *path, const char *fmt, ...) {
@@ -5690,7 +5689,6 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		if(v->k != XV_CHOICE)
 			return xd_fail(path, "a CHOICE value must be written "
 				"identifier : value (X.680 29.8)");
-		xd_choice_seen = 1;
 		TQ_FOR(m, &(term->members), next) {
 			if(m->expr_type != A1TC_EXTENSIBLE && m->Identifier
 			   && xd_name_eq(&(xd_range_t){ v->p, v->e }, m->Identifier))
@@ -5927,24 +5925,12 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 
 int
 asn1c_default_callbacks_supported(arg_t *arg, asn1p_expr_t *expr, const char **why) {
-	int fatal, ok;
+	int fatal;
 	/*
-	 * The C generator converts a CHOICE value (X.680 29.8) as a DEFAULT or
-	 * inside the braces of one. The Go backend has no model for it yet and
-	 * refuses such a member.
+	 * A CHOICE value (X.680 29.8) as a DEFAULT or inside the braces of one is
+	 * converted like any other: the Go backend reads it from the C default.
 	 */
-	xd_choice_seen = 0;
-	ok = default_callbacks_check(arg, expr, why, &fatal);
-	if(ok && (xd_choice_seen
-		  || (expr->marker.default_value
-		      && expr_get_type(arg, expr) == ASN_CONSTR_CHOICE))) {
-		if(why)
-			*why = "the DEFAULT holds a CHOICE value (X.680 29.8): only the "
-			       "C backend converts it, the Go backend has no default "
-			       "for a CHOICE value";
-		return 0;
-	}
-	return ok;
+	return default_callbacks_check(arg, expr, why, &fatal);
 }
 
 /* The bytes / bits default_value_set stores for a BIT STRING DEFAULT. */

@@ -1,0 +1,27 @@
+-- A CHOICE value (X.680 29.8) as a DEFAULT and inside a constructed DEFAULT:
+-- a Default func in Go, in every kind of owner.
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Ch ::= CHOICE { n INTEGER (0..3), b BOOLEAN, s UTF8String }
+S ::= SEQUENCE { c Ch }
+Own1 ::= SEQUENCE { a S DEFAULT { c n : 3 }, b BOOLEAN }
+Own2 ::= SEQUENCE {
+    c Ch DEFAULT n : 3,
+    i CHOICE { x INTEGER (0..9), y NULL } DEFAULT x : 4,
+    z BOOLEAN
+}
+Own3 ::= SEQUENCE { c Ch DEFAULT b : TRUE, w SEQUENCE { e Ch DEFAULT n : 1 } }
+Own4 ::= CHOICE { a SEQUENCE { c Ch DEFAULT n : 2, k BOOLEAN }, b NULL }
+Own5 ::= SEQUENCE OF SEQUENCE { c Ch DEFAULT s : "x", k BOOLEAN }
+Own6 ::= SEQUENCE {
+    z BOOLEAN,
+    ...,
+    [[ c Ch DEFAULT n : 3, d S DEFAULT { c b : FALSE } ]]
+}
+Own7 ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    c Ch DEFAULT n : 3,
+    z BOOLEAN
+}
+
+END

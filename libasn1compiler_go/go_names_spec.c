@@ -33,6 +33,8 @@ go_is_field_shaped_spec(asn1p_expr_t *seq_terminal) {
 static char *column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int column_is_inline(asn1p_expr_t *field);
 static int cell_id_is_literal(asn1p_expr_t *cv);
+static int ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field,
+                       const asn1p_value_t *v, char **pred, const char **why);
 
 
 /* The member of a SEQUENCE or SET that refers to a fixed-type class field
@@ -132,6 +134,136 @@ go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
             go_row_set_field_type(ctx->bag, ft);
             free(ft);
         }
+    }
+    return 0;
+}
+
+/* The kind of the identifier of an IOC dispatch row, from the declared type
+ * of the id class field (X.681 9.5, 9.6: a fixed-type value field has any
+ * Type) and the value the object gives it.
+ *   returns 0: an INTEGER or ENUMERATED id (the row id is the number)
+ *   returns 1: another kind the Go backend dispatches on: *pred is a C
+ *              condition on the Flat id slot ($ID) that holds for the row
+ *              (malloc'd)
+ *   returns -1: not supported; *why names the kind
+ * Ids are equal when their abstract values are (X.682 10.19 a); for a
+ * character string or time type the abstract value is the string (X.680 46.3,
+ * 47.3: a time is a VisibleString value), as the C tables compare them. */
+static int
+ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, const asn1p_value_t *v,
+            char **pred, const char **why) {
+    asn1p_expr_t *fd = field ? TQ_FIRST(&field->members) : NULL;
+    asn1p_expr_t *ft = fd ? asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, fd)
+                          : NULL;
+    char *p = NULL;
+    size_t cap, n, i;
+    *pred = NULL;
+    *why = NULL;
+    if(!ft) return 0;
+    switch(ft->expr_type) {
+    case ASN_BASIC_INTEGER:
+    case ASN_BASIC_ENUMERATED:
+        return 0;
+    case ASN_BASIC_BIT_STRING:
+        return 0;   /* refused by its own message */
+    case ASN_BASIC_BOOLEAN:
+        if(!v || (v->type != ATV_TRUE && v->type != ATV_FALSE)) return 0;
+        *pred = strdup(v->type == ATV_TRUE ? "($ID) == 1" : "($ID) == 0");
+        return 1;
+    case ASN_BASIC_NULL:
+        if(!v || v->type != ATV_NULL) return 0;
+        *pred = strdup("1");
+        return 1;
+    case ASN_BASIC_REAL: {
+        double d;
+        char lit[64];
+        const char *w = "";
+        if(!v) return 0;
+        if(!default_real_value(v, &d, &w) || d != d
+           || d > 1.7976931348623157e308 || d < -1.7976931348623157e308) {
+            *why = "a REAL identifier that is no finite number";
+            return -1;
+        }
+        snprintf(lit, sizeof lit, "%.17g", d);
+        if(!strpbrk(lit, ".eE")) strcat(lit, ".0");
+        /* the same number: plus zero and minus zero are two values */
+        p = malloc(strlen(lit) + 64);
+        if(!p) return 0;
+        sprintf(p, "memcmp(&($ID), (const double[]){ %s }, sizeof(double)) == 0",
+                lit);
+        *pred = p;
+        return 1;
+    }
+    case ASN_BASIC_OBJECT_IDENTIFIER:
+        *why = "an OBJECT IDENTIFIER identifier";
+        return -1;
+    case ASN_BASIC_RELATIVE_OID:
+        *why = "a RELATIVE-OID identifier";
+        return -1;
+    case ASN_CONSTR_SEQUENCE:
+    case ASN_CONSTR_SET:
+    case ASN_CONSTR_CHOICE:
+    case ASN_CONSTR_SEQUENCE_OF:
+    case ASN_CONSTR_SET_OF:
+        *why = "an identifier that is a constructed value (SEQUENCE, SET, "
+               "CHOICE, SEQUENCE OF or SET OF)";
+        return -1;
+    default:
+        break;
+    }
+    if(ft->expr_type == ASN_BASIC_OCTET_STRING
+       || ft->expr_type == ASN_BASIC_UTCTime
+       || ft->expr_type == ASN_BASIC_GeneralizedTime
+       || (ft->expr_type & ASN_STRING_MASK)) {
+        const uint8_t *b = NULL;
+        uint8_t *u = NULL;
+        size_t len = 0;
+        if(!v) return 0;
+        if(v->type == ATV_BITVECTOR
+           && ft->expr_type == ASN_BASIC_OCTET_STRING) {
+            int nbits = v->value.binary_vector.size_in_bits;
+            len = (size_t)((nbits + 7) / 8);
+            if(nbits < 0 || (len && !v->value.binary_vector.bits)) return 0;
+            u = malloc(len + 1);
+            if(!u) return 0;
+            for(i = 0; i < len; i++) {
+                int bb = v->value.binary_vector.bits[i];
+                if(i == len - 1 && nbits % 8)
+                    bb &= (0xff << (8 - nbits % 8)) & 0xff;
+                u[i] = (uint8_t)bb;
+            }
+            b = u;
+        } else if(v->type == ATV_STRING
+                  && ft->expr_type != ASN_BASIC_OCTET_STRING) {
+            const char *w = "";
+            b = v->value.string.buf;
+            len = (size_t)v->value.string.size;
+            if(default_string_width(ft->expr_type) > 1) {
+                u = default_ucs_convert(ft->expr_type, v, &len, &w);
+                if(!u) {
+                    *why = "a BMPString or UniversalString identifier that "
+                           "is not valid";
+                    return -1;
+                }
+                b = u;
+            }
+        } else {
+            return 0;
+        }
+        cap = 96 + len * 4;
+        p = malloc(cap);
+        if(!p) { free(u); return 0; }
+        n = (size_t)snprintf(p, cap, "($ID).len == %zu", len);
+        if(len) {
+            n += (size_t)snprintf(p + n, cap - n,
+                                  " && memcmp(($ID).buf, \"");
+            for(i = 0; i < len; i++)
+                n += (size_t)snprintf(p + n, cap - n, "\\x%02x", b[i]);
+            snprintf(p + n, cap - n, "\", %zu) == 0", len);
+        }
+        free(u);
+        *pred = p;
+        return 1;
     }
     return 0;
 }
@@ -731,6 +863,8 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             int row_id_set = 0;    /* row_id was read (-1 is a valid id) */
             int row_id_range = 0;  /* an id outside the int64 range */
             int row_id_bits = 0;   /* an id that is a BIT STRING value */
+            char *row_id_pred = NULL;      /* an id that is no integer */
+            const char *row_id_why = NULL; /* ... that is not supported */
             const char *row_id_member = id_tok;
             char *id_gov = NULL;   /* Go name of the id column's declared type */
             char *crit_gov = NULL; /* ... of &criticality; NULL = no column */
@@ -794,6 +928,10 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                         : NULL;
                     if(v && idt_ && idt_->expr_type == ASN_BASIC_BIT_STRING) {
                         row_id_bits = 1;
+                        row_id_set = 1;
+                    } else if(v && ioc_id_pred(ctx, ocell->field, v,
+                                               &row_id_pred, &row_id_why)) {
+                        row_id = 0;
                         row_id_set = 1;
                     } else if(v) {
                         if(v->value.v_integer < INT64_MIN
@@ -860,6 +998,14 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                         x_go, ctx->module ? ctx->module : "?");
                 ctx->bag->failed = 1;
             }
+            if(row_id_why) {
+                fprintf(stderr,
+                        "asn1cgo: IOC dispatch row of %s (module %s) has %s, "
+                        "which the Go backend does not support as the key of "
+                        "an open type — refusing to emit its layer\n",
+                        x_go, ctx->module ? ctx->module : "?", row_id_why);
+                ctx->bag->failed = 1;
+            }
             if(row_id_range) {
                 fprintf(stderr,
                         "asn1cgo: IOC dispatch row of %s (module %s) has an "
@@ -886,10 +1032,11 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                      id_literal, id_gonm, crit_tok,
                                      crit_gonm, val_tok,
                                      (valmember->marker.flags & EM_OMITABLE)
-                                         == EM_OMITABLE);
+                                         == EM_OMITABLE, row_id_pred);
               free(alt_tok); }   /* record copies (go_cstrdup) — owned transcient */
             free(id_gov);
             free(crit_gov);
+            free(row_id_pred);
         if(dedup_alt) continue;   /* alt already emitted on its first row */
 
         }
@@ -989,7 +1136,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
         if(alt_null) {
             char *node = go_str_append(strdup(""), x_cid);
             node = go_str_append(node, "__value");
-            go_conv_record_null_alt(node, altcid);
+            go_conv_record_null_alt(node, altcid, 0, NULL);
             free(node);
             goto alt_done;
         }

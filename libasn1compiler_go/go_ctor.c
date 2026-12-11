@@ -312,6 +312,9 @@ go_ctor_emit(const char *go_outdir) {
     for(int i = 0; i < g_go_conv_n_iocs; i++) {
         const conv_ioc_row *row = &g_go_conv_iocs[i];
         if(row->is_envelope) continue;   /* procedure-dispatch: no &Value payload ctor */
+        /* an id that is no integer has no named constant to build a
+         * constructor name from: such a table has no constructors */
+        if(row->id_pred) continue;
 
         /* X's spec-key row: rawCid == <pfx><spec_cid> (the run-prefixed
          * clone tag; go_emit_spec emitted rawCid=go_own(x_cid) and the conv row

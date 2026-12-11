@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -138,6 +138,7 @@ run_one() {
        "$here/e2e/choiceopen_test.go" "$here/e2e/classtype_test.go" \
        "$here/e2e/param_test.go" \
        "$here/e2e/ptrmember_test.go" "$here/e2e/recnest_test.go" \
+       "$here/e2e/dfltchoice_test.go" "$here/e2e/tableids_test.go" \
        "$here/e2e/alias_test.go" \
        "$here/e2e/diag_test.go" \
        "$here/e2e/randenc_test.go" \
@@ -803,8 +804,9 @@ run_oneway() {
 }
 
 # A DEFAULT form the C generator gives no default callbacks for (a CHOICE
-# value inside a SEQUENCE value) is rejected by the pre-flight: exit 70, the reason
-# named, and neither the C tree nor the Go tree written.
+# value inside a SEQUENCE value that names no alternative) is rejected by the
+# pre-flight: exit 70, the reason named, and neither the C tree nor the Go tree
+# written.
 run_unsupported_default() {
     work="$tmp/unsupported-default"
     mkdir -p "$work/c"
@@ -821,7 +823,7 @@ run_unsupported_default() {
         echo "run-e2e: unsupported-DEFAULT case exited $rc, want 70" >&2
         return 1
     fi
-    if ! grep -q 'asn1cgo: DEFAULT member Holder.p is out of model.*the DEFAULT holds a CHOICE value' "$work/asn1c.log"; then
+    if ! grep -q 'asn1cgo: DEFAULT member Holder.p is out of model.*`q. is not an alternative of the CHOICE' "$work/asn1c.log"; then
         cat "$work/asn1c.log" >&2
         echo "run-e2e: unsupported-DEFAULT diagnostic missing" >&2
         return 1

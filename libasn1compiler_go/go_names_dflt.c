@@ -406,7 +406,8 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
     f->member_tok = go_mk_member(child);
     dflt_push(&f->desc, &f->ndesc, strdup(child->Identifier ? child->Identifier : ""));
     dflt_push(&f->gopath, &f->ngo, strdup(fgo));
-    if(go_is_struct_kind(child->expr_type) || go_is_list_kind(child->expr_type)) {
+    if(go_is_struct_kind(child->expr_type) || go_is_list_kind(child->expr_type)
+       || child->expr_type == ASN_CONSTR_CHOICE) {
         /* an inline member: `struct <compound cid>` */
         char *mc = go_own_mkid(child);
         char *nc = go_cid_compound(cid, "__", mc);
@@ -591,6 +592,7 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
     case ASN_CONSTR_SET:
     case ASN_CONSTR_SEQUENCE_OF:
     case ASN_CONSTR_SET_OF:
+    case ASN_CONSTR_CHOICE:
         /* A value, not a constant: a func in glue.go (see dflt_fn_build). */
         form = 4;
         lit = strdup("");

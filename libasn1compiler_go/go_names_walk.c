@@ -590,6 +590,11 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
                     go_flat_label_last_member(child->Identifier);
                     if(tree_ptr) go_flat_last_member_tree_ptr();
                     free(fpm);
+                } else if(lk == GLEAF_NULL && tree_ptr && !is_dflt
+                          && !(stars && *stars == '*')) {
+                    char *fpm = go_mk_member(child);
+                    go_flat_cur_null_tree_ptr(fpm);
+                    free(fpm);
                 }
             }
             free(ft);

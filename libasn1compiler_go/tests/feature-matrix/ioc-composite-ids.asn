@@ -1,4 +1,4 @@
--- A table whose id column is a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF: the C backend selects by abstract value, the Go backend refuses it (exit 70).
+-- A table whose id column is a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF: the C backend selects by abstract value, the Go backend refuses it (exit 70) with the reason "an identifier that is a constructed value".
 -- OK: Everything is fine
 -- A value field of a class may be of a SEQUENCE, SET, CHOICE, SEQUENCE OF or
 -- SET OF type (X.681 9.5, 9.6: a fixed-type value field has any Type; UNIQUE

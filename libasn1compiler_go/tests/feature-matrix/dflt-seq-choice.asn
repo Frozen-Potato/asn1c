@@ -1,3 +1,4 @@
+-- A CHOICE value as the DEFAULT of a SEQUENCE member written with the braces form (X.680 29.8): a Default func in Go.
 Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 
 Ch ::= CHOICE { n INTEGER (0..3), b BOOLEAN }

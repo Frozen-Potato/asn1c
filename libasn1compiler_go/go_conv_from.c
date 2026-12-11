@@ -433,6 +433,18 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
                 char *body = arm_prim_from(t, mtmp, ia, oa);
                 s = go_ca(s, body);
                 free(body); free(ia); free(oa);
+            } else if(stars && !(go_flat_ir_member_wide(mtmp) && prim
+                      && (strcmp(prim, "uint64_t") == 0
+                          || strcmp(prim, "int64_t") == 0))) {
+                /* a scalar alternative written with RepresentAsPointer: both
+                 * the C union member and the Flat slot are pointers */
+                char *ia = go_cfmt("%s%schoice.%s", in_sel, deref, utok);
+                char *oa = go_cfmt("%s%s%s", out_sel, deref, tok);
+                char *body;
+                { char *_cf = go_cfmt("        if (!%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"alt NULL\");\n", ia, label, mlab); s = go_ca(s, _cf); free(_cf); }
+                body = arm_prim_from(t, mtmp, ia, oa);
+                s = go_ca(s, body);
+                free(body); free(ia); free(oa);
             } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0 && strz_oid(go_flat_ir_member_strz(mtmp))) {
                 char *la = go_cfmt("\"%s\"", label), *ma = go_cfmt("\"%s\"", mlab);
                 char *ip = go_cfmt("&%s%schoice.%s", in_sel, deref, utok);
@@ -983,10 +995,13 @@ ioc_node_from_body(void *t) {
         return s;
     }
     const char *id_member = rows[0]->id_member;
-    int id_wide = go_conv_ioc_id_wide(t, id_member);
+    const int pk = rows[0]->id_pred != NULL;   /* the id is no INTEGER */
+    int id_wide = pk ? 0 : go_conv_ioc_id_wide(t, id_member);
     /* how the id is read from the tree: a native id in place, an INTEGER_t
-     * one into the local id_v_ (declared below) */
-    char *idrd = id_wide ? go_cstrdup("id_v_") : go_cfmt("in->%s", id_member);
+     * one into the local id_v_ (declared below); an id of another kind is
+     * found by row (row_) from the Flat id */
+    char *idrd = pk ? go_cstrdup("row_")
+                    : id_wide ? go_cstrdup("id_v_") : go_cfmt("in->%s", id_member);
     int has_crit = (rows[0]->crit_member != NULL);   /* a SEQUENCE without
                                                    * a criticality member
                                                    * has none on either side */
@@ -996,7 +1011,20 @@ ioc_node_from_body(void *t) {
     void *unk_pm = go_conv_ioc_unknown_prim(t, &unk_un);
     /* copy id (criticality iff the class carries the column); look the
      * pair up (inverse rows). */
-    if(id_wide) {
+    if(pk) {
+        /* the Flat id first (a NULL id has no Flat slot), then the row of it */
+        for(int i = 0, nm = go_flat_ir_members(t); i < nm; i++) {
+            void *m = go_flat_ir_member(t, i);
+            char *ia, *oa, *b;
+            if(strcmp(go_flat_ir_member_token(m), id_member) != 0) continue;
+            ia = go_cfmt("in->%s", id_member);
+            oa = go_cfmt("out->%s", id_member);
+            b = go_flat_ir_member_is_prim(m) ? arm_prim_from(t, m, ia, oa)
+                                             : arm_ref_from(t, m, ia, oa);
+            s = go_ca(s, b);
+            free(b); free(ia); free(oa);
+        }
+    } else if(id_wide) {
         char *_cf = go_cfmt("    int64_t id_v_;\n"
                             "    {\n"
                             "        %s v_;\n"
@@ -1021,10 +1049,16 @@ ioc_node_from_body(void *t) {
         s = go_ca(s, "    out->value = NULL;\n    if (in->value)\n");
     { char *_cf = go_cfmt("    {\n"); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        int32_t want_pr = 0;\n"); s = go_ca(s, _cf); free(_cf); }
+    if(pk) {
+        char *acc_ = go_cfmt("out->%s", id_member);
+        char *rs = go_conv_ioc_row_select(rows, nrows, acc_);
+        s = go_ca(s, rs);
+        free(rs); free(acc_);
+    }
     { char *_cf = go_cfmt("        switch (%s) {\n", idrd); s = go_ca(s, _cf); free(_cf); }
     for(int i = 0; i < nrows; i++) {
         const conv_ioc_row *r = rows[i];
-        { char *_cf = go_cfmt("        case %s:\n", asn1p_c_literal((asn1c_integer_t)r->id)); s = go_ca(s, _cf); free(_cf); }
+        { char *lb = pk ? go_cfmt("%d", i) : go_cfmt("%s", asn1p_c_literal((asn1c_integer_t)r->id)); char *_cf = go_cfmt("        case %s:\n", lb); s = go_ca(s, _cf); free(_cf); free(lb); }
         { char *_cf = go_cfmt("            want_pr = (int32_t)%s_PR_%s; break;\n",
                        prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
     }
@@ -1036,13 +1070,17 @@ ioc_node_from_body(void *t) {
                               "                want_pr = (int32_t)%s_PR_unknown; break;\n"
                               "            }\n", prbase, prbase); s = go_ca(s, _cf); free(_cf); }
     }
-    { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)%s);\n",
+    if(pk) { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id\");\n",
+                   label, id_member); s = go_ca(s, _cf); free(_cf); }
+    else { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)%s);\n",
                    label, id_member, idrd); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        if (in->value.present == 0)\n"); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_CHOICE_NOTHING, \"%s\", \"value\", NULL);\n", label); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        if ((int32_t)in->value.present != want_pr)\n"); s = go_ca(s, _cf); free(_cf); }
-    { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"value\", \"%s=%%lld decoded-present=%%d want pr=%%d\", (long long)%s, (int)in->value.present, (int)want_pr);\n",
+    if(pk) { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"value\", \"%s decoded-present=%%d want pr=%%d\", (int)in->value.present, (int)want_pr);\n",
+                   label, id_member); s = go_ca(s, _cf); free(_cf); }
+    else { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"value\", \"%s=%%lld decoded-present=%%d want pr=%%d\", (long long)%s, (int)in->value.present, (int)want_pr);\n",
                    label, id_member, idrd); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        out->value.present = (int32_t)in->value.present;\n"); s = go_ca(s, _cf); free(_cf); }
     { char *_cf = go_cfmt("        switch (in->value.present) {\n"); s = go_ca(s, _cf); free(_cf); }

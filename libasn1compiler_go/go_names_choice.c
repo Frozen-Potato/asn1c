@@ -252,7 +252,12 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                  * blank rows, and Check A expects no such field. Conv: the
                  * generated switch still carries its bare `case ..._PR_<alt>:
                  * break;` (a selected NULL alt must not fall to BAD). */
-                go_conv_record_null_alt(choice_cid, altcid);
+                {
+                    char *nm_ = go_mk_member(alt);
+                    go_conv_record_null_alt(choice_cid, altcid,
+                                (alt->marker.flags & EM_INDIRECT) != 0, nm_);
+                    free(nm_);
+                }
                 free(altgo);
                 free(altcid);
                 continue;

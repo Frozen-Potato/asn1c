@@ -113,4 +113,95 @@ PmAlt ::= CHOICE {
     },
     n NULL
 }
+
+-- RepresentAsPointer on a mandatory NULL member (a NULL has no Flat slot, the
+-- converter still allocates the C pointer) and on scalar CHOICE alternatives
+-- of every kind (rows 221, 222).
+PmNull ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a NULL,
+    z BOOLEAN
+}
+PmNullSet ::= SET {
+    z BOOLEAN,
+    --<ASN1C:RepresentAsPointer>--
+    a NULL
+}
+PmNullNest ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a SEQUENCE {
+        --<ASN1C:RepresentAsPointer>--
+        n NULL,
+        k BOOLEAN
+    },
+    z BOOLEAN
+}
+PmScalarAlt ::= CHOICE {
+    --<ASN1C:RepresentAsPointer>--
+    a INTEGER (0..9),
+    --<ASN1C:RepresentAsPointer>--
+    b BOOLEAN,
+    --<ASN1C:RepresentAsPointer>--
+    c NULL,
+    --<ASN1C:RepresentAsPointer>--
+    d OCTET STRING (SIZE (0..4)),
+    --<ASN1C:RepresentAsPointer>--
+    e ENUMERATED { x, y },
+    --<ASN1C:RepresentAsPointer>--
+    f REAL,
+    --<ASN1C:RepresentAsPointer>--
+    g UTF8String (SIZE (0..8)),
+    --<ASN1C:RepresentAsPointer>--
+    h OBJECT IDENTIFIER,
+    --<ASN1C:RepresentAsPointer>--
+    i BIT STRING (SIZE (4)),
+    --<ASN1C:RepresentAsPointer>--
+    j INTEGER (-5000000000..5000000000),
+    --<ASN1C:RepresentAsPointer>--
+    k BMPString (SIZE (0..4)),
+    --<ASN1C:RepresentAsPointer>--
+    l GeneralizedTime,
+    --<ASN1C:RepresentAsPointer>--
+    m PmNum,
+    --<ASN1C:RepresentAsPointer>--
+    n PmCol,
+    --<ASN1C:RepresentAsPointer>--
+    o PmOct,
+    --<ASN1C:RepresentAsPointer>--
+    p RELATIVE-OID,
+    --<ASN1C:RepresentAsPointer>--
+    q INTEGER,
+    ...,
+    --<ASN1C:RepresentAsPointer>--
+    r INTEGER (0..9)
+}
+PmScalarSeq ::= SEQUENCE {
+    c CHOICE {
+        --<ASN1C:RepresentAsPointer>--
+        a INTEGER (0..9),
+        --<ASN1C:RepresentAsPointer>--
+        b NULL,
+        s SEQUENCE { k BOOLEAN }
+    },
+    z BOOLEAN
+}
+PmNullT ::= NULL
+PmNullRef ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    a PmNullT,
+    --<ASN1C:RepresentAsPointer>--
+    b NULL OPTIONAL,
+    z BOOLEAN
+}
+-- alternatives named like C keywords
+PmKwAlt ::= CHOICE {
+    --<ASN1C:RepresentAsPointer>--
+    default NULL,
+    --<ASN1C:RepresentAsPointer>--
+    int INTEGER (0..9),
+    --<ASN1C:RepresentAsPointer>--
+    present BOOLEAN,
+    --<ASN1C:RepresentAsPointer>--
+    ref PmNullT
+}
 END

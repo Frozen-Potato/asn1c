@@ -349,6 +349,19 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
                 char *body = arm_prim_to(t, mtmp, ia, oa);
                 s = go_ca(s, body);
                 free(body); free(ia); free(oa);
+            } else if(stars && !(go_flat_ir_member_wide(mtmp) && prim
+                      && (strcmp(prim, "uint64_t") == 0
+                          || strcmp(prim, "int64_t") == 0))) {
+                /* a scalar alternative written with RepresentAsPointer: the
+                 * Flat slot and the C union member are both pointers, the
+                 * member arm allocates the tree slot and copies through it */
+                char *ia = go_cfmt("%s%s%s", in_sel, deref, tok);
+                char *oa = go_cfmt("%s%schoice.%s", out_sel, deref, utok);
+                char *body;
+                { char *_cf = go_cfmt("        if (!%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"alt NULL\");\n", ia, label, mlab); s = go_ca(s, _cf); free(_cf); }
+                body = arm_prim_to(t, mtmp, ia, oa);
+                s = go_ca(s, body);
+                free(body); free(ia); free(oa);
             } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
                 {
                     char *_len = go_cfmt("%s%s%s.len", in_sel, deref, tok);
@@ -488,6 +501,12 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
             if(!go_conv_cid_eq(g_go_conv_nullalts[i].node_cid, go_flat_ir_cid(t))) continue;
             { char *_cf = go_cfmt("    case %s_PR_%s:\n", prbase,
                            g_go_conv_nullalts[i].alt_token); s = go_ca(s, _cf); free(_cf); }
+            if(g_go_conv_nullalts[i].tree_ptr) {
+                /* a NULL alternative written with RepresentAsPointer: the
+                 * union member is a NULL_t pointer the encoder reads */
+                const char *an = g_go_conv_nullalts[i].tree_member;
+                { char *_cf = go_cfmt("        %s%schoice.%s = asn1cgo_calloc(1, sizeof(NULL_t));\n        if (!%s%schoice.%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", out_sel, deref, an, out_sel, deref, an, label, an); s = go_ca(s, _cf); free(_cf); }
+            }
             s = go_ca(s, "        break;\n");
         }
     }
@@ -1142,6 +1161,16 @@ struct_members_to(void *t, const char *in_acc, const char *out_acc) {
         s = go_ca(s, body);
         free(body);
     }
+    for(int i = 0; i < go_flat_ir_n_null_ptrs(t); i++) {
+        const char *tok = go_flat_ir_null_ptr(t, i);
+        char *label = go_conv_type_label(t);
+        char *body = go_cfmt(
+            "    %s%s = asn1cgo_calloc(1, sizeof(NULL_t));\n"
+            "    if (!%s%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n",
+            out_acc, tok, out_acc, tok, label, tok);
+        s = go_ca(s, body);
+        free(body); free(label);
+    }
     return s;
 }
 
@@ -1396,6 +1425,58 @@ ioc_id_store(int wide, const char *id_member, const char *expr,
                    id_member, expr, label, id_member);
 }
 
+/* A table whose id is no INTEGER (rows with id_pred): the row of the id is
+ * found by the C condition of each row on the Flat id slot, into the local
+ * row_ (-1: the id is in no row), and the switches below run on row_ with the
+ * row number as the case label. */
+char *
+go_conv_ioc_row_select(const conv_ioc_row **rows, int nrows, const char *acc) {
+    char *s = go_cstrdup("        int row_ = -1;\n");
+    for(int i = 0; i < nrows; i++) {
+        char *p = go_conv_replace_all(go_cstrdup(rows[i]->id_pred), "$ID", acc);
+        char *_cf = go_cfmt("        %sif (%s) row_ = %d;\n", i ? "else " : "",
+                            p, i);
+        s = go_ca(s, _cf);
+        free(_cf); free(p);
+    }
+    return s;
+}
+
+/* the case label of row i of a table: the id, or the row number */
+static char *
+ioc_case_label(const conv_ioc_row *r, int i, int pk) {
+    return pk ? go_cfmt("%d", i)
+              : go_cfmt("%s", asn1p_c_literal((asn1c_integer_t)r->id));
+}
+
+/* the statement refusing an id that is in no row */
+static char *
+ioc_unknown_fail(const char *label, const char *id_member, int pk) {
+    return pk ? go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id\");\n        }\n",
+                        label, id_member)
+              : go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)in->%s);\n        }\n",
+                        label, id_member, id_member);
+}
+
+/* The statement copying the Flat id of a table whose id is no INTEGER into
+ * the tree: the member arm of the id member (a NULL id has no Flat slot, and
+ * nothing to copy). */
+static char *
+ioc_pk_id_to(void *t, const char *id_member) {
+    for(int i = 0, nm = go_flat_ir_members(t); i < nm; i++) {
+        void *m = go_flat_ir_member(t, i);
+        char *ia, *oa, *b;
+        if(strcmp(go_flat_ir_member_token(m), id_member) != 0) continue;
+        ia = go_cfmt("in->%s", id_member);
+        oa = go_cfmt("out->%s", id_member);
+        b = go_flat_ir_member_is_prim(m) ? arm_prim_to(t, m, ia, oa)
+                                         : arm_ref_to(t, m, ia, oa);
+        free(ia); free(oa);
+        return b;
+    }
+    return go_cstrdup("");
+}
+
 static char *
 ioc_node_to_body(void *t) {
     const char *cid = go_flat_ir_cid(t);
@@ -1422,7 +1503,17 @@ ioc_node_to_body(void *t) {
                 break;
             }
     const char *id_member = rows[0]->id_member;
-    int id_wide = go_conv_ioc_id_wide(t, id_member);
+    const int pk = rows[0]->id_pred != NULL;   /* the id is no INTEGER */
+    int id_wide = pk ? 0 : go_conv_ioc_id_wide(t, id_member);
+    char *idsw = pk ? go_cstrdup("        switch (row_) {\n")
+                    : go_cfmt("        switch (in->%s) {\n", id_member);
+    char *rowsel;
+    {
+        char *acc_ = go_cfmt("in->%s", id_member);
+        rowsel = pk ? go_conv_ioc_row_select(rows, nrows, acc_) : go_cstrdup("");
+        free(acc_);
+    }
+    char *idcopy = pk ? ioc_pk_id_to(t, id_member) : go_cstrdup("");
     int has_crit = (rows[0]->crit_member != NULL);   /* a SEQUENCE without
                                                    * a criticality member
                                                    * has none on either side */
@@ -1439,19 +1530,19 @@ ioc_node_to_body(void *t) {
     if(vopt) {
         { char *_cf = go_cfmt("    if (!in->value) {\n"); s = go_ca(s, _cf); free(_cf); }
         if(!unk_pm) {
-            { char *_cf = go_cfmt("        switch (in->%s) {\n", id_member); s = go_ca(s, _cf); free(_cf); }
+            s = go_ca(s, rowsel);
+            s = go_ca(s, idsw);
             for(int i = 0; i < nrows; i++) {
                 int dupid = 0;
-                for(int j = 0; j < i; j++)
+                for(int j = 0; j < i && !pk; j++)
                     if(rows[j]->id == rows[i]->id) { dupid = 1; break; }
                 if(dupid) continue;
-                { char *_cf = go_cfmt("        case %s:\n", asn1p_c_literal((asn1c_integer_t)rows[i]->id)); s = go_ca(s, _cf); free(_cf); }
+                { char *lb = ioc_case_label(rows[i], i, pk); char *_cf = go_cfmt("        case %s:\n", lb); s = go_ca(s, _cf); free(_cf); free(lb); }
             }
-            { char *_cf = go_cfmt("            break;\n        default:\n"
-                                  "            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)in->%s);\n        }\n",
-                                  label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
+            { char *uf = ioc_unknown_fail(label, id_member, pk); char *_cf = go_cfmt("            break;\n        default:\n%s", uf); s = go_ca(s, _cf); free(_cf); free(uf); }
         }
-        if(id_wide) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_store(id_wide, id_member, ex_, label); s = go_ca(s, _cf); free(_cf); free(ex_); }
+        if(pk) s = go_ca(s, idcopy);
+        else if(id_wide) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_store(id_wide, id_member, ex_, label); s = go_ca(s, _cf); free(_cf); free(ex_); }
         else { char *_cf = go_cfmt("        out->%s = (asn_int_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
         { char *_cf = go_cfmt("        out->criticality = (asn_int_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
@@ -1472,13 +1563,14 @@ ioc_node_to_body(void *t) {
          * wrong alternative) */
         if(unk_pm)
             s = go_ca(s, "        int id_known = 1;\n");
-        { char *_cf = go_cfmt("        switch (in->%s) {\n", id_member); s = go_ca(s, _cf); free(_cf); }
+        s = go_ca(s, rowsel);
+        s = go_ca(s, idsw);
         for(int i = 0; i < nrows; i++) {
             int dupid = 0;
-            for(int j = 0; j < i; j++)
+            for(int j = 0; j < i && !pk; j++)
                 if(rows[j]->id == rows[i]->id) { dupid = 1; break; }
             if(dupid) continue;
-            { char *_cf = go_cfmt("        case %s:\n", asn1p_c_literal((asn1c_integer_t)rows[i]->id)); s = go_ca(s, _cf); free(_cf); }
+            { char *lb = ioc_case_label(rows[i], i, pk); char *_cf = go_cfmt("        case %s:\n", lb); s = go_ca(s, _cf); free(_cf); free(lb); }
         }
         { char *_cf = go_cfmt("            break;\n        default:\n"); s = go_ca(s, _cf); free(_cf); }
         if(unk_pm) {
@@ -1488,18 +1580,22 @@ ioc_node_to_body(void *t) {
                                   "            if (in->value.present == (int32_t)%s_PR_unknown) break;\n",
                                   prbase); s = go_ca(s, _cf); free(_cf); }
         }
-        { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)in->%s);\n        }\n",
-                       label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        int64_t want_id = 0;\n"); s = go_ca(s, _cf); free(_cf); }
+        { char *uf = ioc_unknown_fail(label, id_member, pk); s = go_ca(s, uf); free(uf); }
+        s = go_ca(s, pk ? "        int want_row = -1;\n" : "        int64_t want_id = 0;\n");
         { char *_cf = go_cfmt("        switch (in->value.present) {\n"); s = go_ca(s, _cf); free(_cf); }
         for(int i = 0; i < nrows; i++) {
             const conv_ioc_row *r = rows[i];
             { char *_cf = go_cfmt("        case (int32_t)%s_PR_%s:\n", prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
-            { char *_cf = go_cfmt("            want_id = %s; break;\n", asn1p_c_literal((asn1c_integer_t)r->id)); s = go_ca(s, _cf); free(_cf); }
+            if(pk) { char *_cf = go_cfmt("            want_row = %d; break;\n", i); s = go_ca(s, _cf); free(_cf); }
+            else { char *_cf = go_cfmt("            want_id = %s; break;\n", asn1p_c_literal((asn1c_integer_t)r->id)); s = go_ca(s, _cf); free(_cf); }
         }
         if(unk_pm) {
             { char *_cf = go_cfmt("        case (int32_t)%s_PR_unknown:\n", prbase); s = go_ca(s, _cf); free(_cf); }
-            { char *_cf = go_cfmt("            if (id_known)\n"
+            if(pk) { char *_cf = go_cfmt("            if (id_known)\n"
+                                  "                return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", \"%s is in the object set, not Unknown\");\n"
+                                  "            want_row = row_; break;\n",
+                                  label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
+            else { char *_cf = go_cfmt("            if (id_known)\n"
                                   "                return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", \"%s=%%lld is in the object set, not Unknown\", (long long)in->%s);\n"
                                   "            want_id = in->%s; break;\n",
                                   label, id_member, id_member, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
@@ -1509,10 +1605,18 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("        default:\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_CHOICE_BAD, \"%s\", \"value\", \"present=%%d\", (int)in->value.present);\n", label); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
+        if(pk) {
+            s = go_ca(s, "        if (row_ != want_row)\n");
+            { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", \"%s does not belong to the alternative present\");\n",
+                           label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
+            s = go_ca(s, idcopy);
+        } else {
         { char *_cf = go_cfmt("        if ((int64_t)in->%s != want_id)\n", id_member); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"%s\", \"Flat=%%lld derived(from present)=%%lld\", (long long)in->%s, (long long)want_id);\n",
                        label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
-        if(id_wide) { char *_cf = ioc_id_store(id_wide, id_member, "want_id", label); s = go_ca(s, _cf); free(_cf); }
+        }
+        if(pk) { }
+        else if(id_wide) { char *_cf = ioc_id_store(id_wide, id_member, "want_id", label); s = go_ca(s, _cf); free(_cf); }
         else { char *_cf = go_cfmt("        out->%s = (asn_int_t)want_id;\n", id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
         { char *_cf = go_cfmt("        out->criticality = (asn_int_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
@@ -1577,10 +1681,11 @@ ioc_node_to_body(void *t) {
         /* many-to-one: id-authoritative (id-dispatch). */
         { char *_cf = go_cfmt("    {\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        int32_t want_pr = 0;\n"); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        switch (in->%s) {\n", id_member); s = go_ca(s, _cf); free(_cf); }
+        s = go_ca(s, rowsel);
+        s = go_ca(s, idsw);
         for(int i = 0; i < nrows; i++) {
             const conv_ioc_row *r = rows[i];
-            { char *_cf = go_cfmt("        case %s:\n", asn1p_c_literal((asn1c_integer_t)r->id)); s = go_ca(s, _cf); free(_cf); }
+            { char *lb = ioc_case_label(r, i, pk); char *_cf = go_cfmt("        case %s:\n", lb); s = go_ca(s, _cf); free(_cf); free(lb); }
             { char *_cf = go_cfmt("            want_pr = (int32_t)%s_PR_%s; break;\n",
                            prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
         }
@@ -1590,17 +1695,18 @@ ioc_node_to_body(void *t) {
                                   "                want_pr = (int32_t)%s_PR_unknown; break;\n"
                                   "            }\n", prbase, prbase); s = go_ca(s, _cf); free(_cf); }
         }
-        { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_UNKNOWN, \"%s\", \"%s\", \"unknown IE id=%%lld\", (long long)in->%s);\n",
-                       label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
-        if(id_wide) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_store(id_wide, id_member, ex_, label); s = go_ca(s, _cf); free(_cf); free(ex_); }
+        { char *uf = ioc_unknown_fail(label, id_member, pk); s = go_ca(s, uf); free(uf); }
+        if(pk) s = go_ca(s, idcopy);
+        else if(id_wide) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_store(id_wide, id_member, ex_, label); s = go_ca(s, _cf); free(_cf); free(ex_); }
         else { char *_cf = go_cfmt("        out->%s = (asn_int_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
         { char *_cf = go_cfmt("        out->criticality = (asn_int_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (in->value.present == 0)\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_CHOICE_NOTHING, \"%s\", \"value\", NULL);\n", label); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (in->value.present != want_pr)\n"); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"value\", \"%s=%%lld present=%%d want pr=%%d\", (long long)in->%s, (int)in->value.present, (int)want_pr);\n",
+        if(pk) { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"value\", \"%s present=%%d want pr=%%d\", (int)in->value.present, (int)want_pr);\n",
+                       label, id_member); s = go_ca(s, _cf); free(_cf); }
+        else { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_IOC_MISMATCH, \"%s\", \"value\", \"%s=%%lld present=%%d want pr=%%d\", (long long)in->%s, (int)in->value.present, (int)want_pr);\n",
                        label, id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        out->value.present = (%s_PR)in->value.present;\n", prbase); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        switch (in->value.present) {\n"); s = go_ca(s, _cf); free(_cf); }
@@ -1656,6 +1762,7 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("    }\n"); s = go_ca(s, _cf); free(_cf); }
     }
+    free(idsw); free(rowsel); free(idcopy);
     free(prbase); free(tb_); free(label);
     if(vopt) {
         /* the slot is a pointer on both sides; allocate the tree's before

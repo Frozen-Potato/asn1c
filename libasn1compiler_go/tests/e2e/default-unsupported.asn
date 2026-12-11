@@ -2,8 +2,8 @@ Default-Unsupported DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
 -- A DEFAULT the C generator gives no default callbacks for (a CHOICE value
--- inside a SEQUENCE value) is refused by the Go backend before the C pass
--- runs.
+-- inside a SEQUENCE value that names no alternative of the CHOICE) is refused
+-- by the Go backend before the C pass runs.
 
 Choice ::= CHOICE {
     n   INTEGER (0..255),
@@ -16,7 +16,7 @@ Point ::= SEQUENCE {
 
 Holder ::= SEQUENCE {
     n   INTEGER (0..7),
-    p   Point DEFAULT { c n : 3 }
+    p   Point DEFAULT { c q : 3 }
 }
 
 END
