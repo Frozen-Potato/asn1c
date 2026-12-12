@@ -1,0 +1,8 @@
+-- A type field with a default type (X.681 9.3): an object that leaves it out has the default type.
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Small ::= INTEGER (0..7)
+C1 ::= CLASS { &id INTEGER (1..9) UNIQUE, &V DEFAULT Small }
+	WITH SYNTAX { ID &id [VAL &V] }
+S1 C1 ::= { { ID 1 VAL BOOLEAN } | { ID 2 } | { ID 3 VAL NULL } }
+T1 ::= SEQUENCE { id C1.&id({S1}), v C1.&V({S1}{@id}) }
+END

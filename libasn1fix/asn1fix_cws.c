@@ -194,6 +194,54 @@ _asn1f_default_id_cells(arg_t *arg, struct asn1p_ioc_row_s *row,
     return 0;
 }
 
+/*
+ * An object that leaves out a type field that has a DEFAULT Type has the
+ * default type as the type of the field (X.681 9.3 TypeOptionalitySpec, 11.5):
+ * the cell gets a copy of the type, which is then used by the table and the
+ * open type as if the object had written it.
+ */
+static int _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr);
+
+static int
+_asn1f_default_type_cells(arg_t *arg, struct asn1p_ioc_row_s *row,
+                          int counter) {
+    for(size_t i = 0; i < row->columns; i++) {
+        struct asn1p_ioc_cell_s *c = &row->column[i];
+        const asn1p_value_t *dv;
+        asn1p_expr_t *expr;
+        if(c->value || c->given
+           || c->field->expr_type != A1TC_CLASSFIELD_TFS
+           || (c->field->marker.flags & EM_DEFAULT) != EM_DEFAULT)
+            continue;
+        dv = c->field->marker.default_value;
+        if(!dv || dv->type != ATV_TYPE || !dv->value.v_type) continue;
+        expr = asn1p_expr_clone(dv->value.v_type, 0);
+        assert(expr);
+        expr->_type_unique_index = counter;
+        free(expr->Identifier);
+        if(expr->reference)
+            expr->Identifier = strdup(
+                expr->reference->components[expr->reference->comp_count - 1]
+                    .name);
+        else if(TQ_FIRST(&expr->members) || expr->constraints
+                || (expr->expr_type & ASN_CONSTR_MASK))
+            expr->Identifier = strdup(c->field->Identifier);
+        else
+            expr->Identifier = strdup(_asn1p_expr_type2string(expr->expr_type));
+        assert(expr->Identifier);
+        if(expr->meta_type == AMT_TYPE
+           && _asn1f_cell_type_constraints(arg, expr)) {
+            FATAL("Cannot process the DEFAULT type of the field %s at line %d",
+                  c->field->Identifier, c->field->_lineno);
+            asn1p_expr_free(expr);
+            return -1;
+        }
+        c->value = expr;
+        c->new_ref = 1;
+    }
+    return 0;
+}
+
 static int
 _asn1f_parse_object_text(arg_t *arg, asn1p_expr_t *eclass,
                          struct asn1p_ioc_row_s *row, const uint8_t *buf,
@@ -208,6 +256,8 @@ _asn1f_parse_object_text(arg_t *arg, asn1p_expr_t *eclass,
                                           counter);
     if(ret == 0)
         ret = _asn1f_default_id_cells(arg, row, counter);
+    if(ret == 0)
+        ret = _asn1f_default_type_cells(arg, row, counter);
     return ret;
 }
 
@@ -2419,6 +2469,73 @@ _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
 }
 
 /*
+ * The text of an object set expression becomes an information object set of
+ * the class of the field of `expr`, a hidden member of the module of the use;
+ * its name (owned by the set) is returned, NULL after a message.
+ */
+static char *
+_asn1f_hoist_text(arg_t *arg, asn1p_expr_t *expr, const char *intext,
+                  size_t len, int lineno, int *counter) {
+    const asn1p_ref_t *fref = expr->reference;
+    asn1p_ref_t *cref;
+    asn1p_expr_t *set;
+    asn1p_t *asn;
+    asn1p_module_t *tmod;
+    char *text, *name, *expanded;
+    int ret;
+
+    expanded = _asn1f_expand_psets(arg, arg->mod, intext, len, 0, lineno);
+    if(!expanded) return NULL;
+    len = strlen(expanded);
+    text = malloc(len + 128);
+    assert(text);
+    ret = snprintf(text, len + 128,
+                   "M DEFINITIONS ::=\nBEGIN\nX C ::= %.*s\nEND\n",
+                   (int)len, expanded);
+    free(expanded);
+    asn = asn1p_parse_buffer(text, ret, arg->mod->source_file_name,
+                             lineno, A1P_NOFLAGS);
+    free(text);
+    if(!asn) {
+        FATAL("Cannot parse the object set in the table constraint at "
+              "line %d (X.682 10.3)", lineno);
+        return NULL;
+    }
+    tmod = TQ_FIRST(&(asn->modules));
+    set = tmod ? TQ_REMOVE(&(tmod->members), next) : NULL;
+    if(!set || set->meta_type != AMT_VALUESET || !set->constraints) {
+        FATAL("The object set in the table constraint at line %d is not "
+              "an ObjectSet (X.682 10.3)", lineno);
+        asn1p_delete(asn);
+        return NULL;
+    }
+    set->parent_expr = NULL;
+    asn1p_expr_set_source(set, arg->mod, lineno);
+    /* the class: the reference of the field without its last component */
+    cref = asn1p_ref_clone((asn1p_ref_t *)(uintptr_t)fref);
+    free(cref->components[cref->comp_count - 1].name);
+    cref->comp_count--;
+    asn1p_ref_free(set->reference);
+    set->reference = cref;
+    /* a single "{ ... }" body is a constraint set with one element */
+    if(set->constraints->type == ACT_CA_SET && set->constraints->el_count == 1) {
+        asn1p_constraint_t *inner = set->constraints->elements[0];
+        set->constraints->elements[0] = NULL;
+        set->constraints->el_count = 0;
+        asn1p_constraint_free(set->constraints);
+        set->constraints = inner;
+    }
+    free(set->Identifier);
+    name = malloc(48);
+    assert(name);
+    snprintf(name, 48, "ObjectSet-%d-%d", lineno, ++*counter);
+    set->Identifier = name;
+    asn1p_delete(asn);
+    asn1p_module_member_add(arg->mod, set);
+    return name;
+}
+
+/*
  * Table constraint with an object set expression (X.682 10.3
  * SimpleTableConstraint ::= ObjectSet): "CL.&id({ S0 ^ S1 })". The scanner
  * hands "{ ... }" to the grammar as CONSTRAINED BY { --OBJSET-- ... }
@@ -2430,15 +2547,10 @@ static int
 _asn1f_hoist_one(arg_t *arg, asn1p_expr_t *expr, asn1p_constraint_t *ct,
                  size_t at, int *counter, int in_spec) {
     asn1p_constraint_t *el = ct->elements[at];
-    const asn1p_ref_t *fref = expr->reference;
-    asn1p_ref_t *cref, *sref;
+    asn1p_ref_t *sref;
     asn1p_constraint_t *crc, *ref_ct;
-    asn1p_expr_t *set;
-    asn1p_t *asn;
-    asn1p_module_t *tmod;
-    char *text, *name, *expanded;
+    char *name;
     size_t len = el->value->value.string.size;
-    int ret;
 
     /*
      * An expression that names a parameter of the parameterized type the
@@ -2466,56 +2578,10 @@ _asn1f_hoist_one(arg_t *arg, asn1p_expr_t *expr, asn1p_constraint_t *ct,
         }
     }
     }
-    expanded = _asn1f_expand_psets(
-        arg, arg->mod, (const char *)el->value->value.string.buf, len, 0,
-        el->_lineno);
-    if(!expanded) return -1;
-    len = strlen(expanded);
-    text = malloc(len + 128);
-    assert(text);
-    ret = snprintf(text, len + 128,
-                   "M DEFINITIONS ::=\nBEGIN\nX C ::= %.*s\nEND\n",
-                   (int)len, expanded);
-    free(expanded);
-    asn = asn1p_parse_buffer(text, ret, arg->mod->source_file_name,
-                             el->_lineno, A1P_NOFLAGS);
-    free(text);
-    if(!asn) {
-        FATAL("Cannot parse the object set in the table constraint at "
-              "line %d (X.682 10.3)", el->_lineno);
-        return -1;
-    }
-    tmod = TQ_FIRST(&(asn->modules));
-    set = tmod ? TQ_REMOVE(&(tmod->members), next) : NULL;
-    if(!set || set->meta_type != AMT_VALUESET || !set->constraints) {
-        FATAL("The object set in the table constraint at line %d is not "
-              "an ObjectSet (X.682 10.3)", el->_lineno);
-        asn1p_delete(asn);
-        return -1;
-    }
-    set->parent_expr = NULL;
-    asn1p_expr_set_source(set, arg->mod, el->_lineno);
-    /* the class: the reference of the field without its last component */
-    cref = asn1p_ref_clone((asn1p_ref_t *)(uintptr_t)fref);
-    free(cref->components[cref->comp_count - 1].name);
-    cref->comp_count--;
-    asn1p_ref_free(set->reference);
-    set->reference = cref;
-    /* a single "{ ... }" body is a constraint set with one element */
-    if(set->constraints->type == ACT_CA_SET && set->constraints->el_count == 1) {
-        asn1p_constraint_t *inner = set->constraints->elements[0];
-        set->constraints->elements[0] = NULL;
-        set->constraints->el_count = 0;
-        asn1p_constraint_free(set->constraints);
-        set->constraints = inner;
-    }
-    free(set->Identifier);
-    name = malloc(48);
-    assert(name);
-    snprintf(name, 48, "ObjectSet-%d-%d", el->_lineno, ++*counter);
-    set->Identifier = name;
-    asn1p_delete(asn);
-    asn1p_module_member_add(arg->mod, set);
+    name = _asn1f_hoist_text(arg, expr,
+                             (const char *)el->value->value.string.buf, len,
+                             el->_lineno, counter);
+    if(!name) return -1;
 
     sref = asn1p_ref_new(el->_lineno, arg->mod);
     asn1p_ref_add_component(sref, name, 0);
@@ -2665,8 +2731,13 @@ _asn1f_actual_text(const asn1p_constraint_t *ct, char **out, size_t *len) {
     case ACT_EL_EXT:
         return _asn1f_text_add(out, len, "...", 3);
     case ACT_CA_SET:
-        if(ct->el_count != 1) return -1;
-        return _asn1f_actual_text(ct->elements[0], out, len);
+    case ACT_CA_CSV:
+        /* the root, "..." and the additional objects (X.681 12.3) */
+        for(i = 0; i < ct->el_count; i++) {
+            if(i && _asn1f_text_add(out, len, ", ", 2)) return -1;
+            if(_asn1f_actual_text(ct->elements[i], out, len)) return -1;
+        }
+        return ct->el_count ? 0 : -1;
     case ACT_CA_UNI: op = " | "; break;
     case ACT_CA_INT: op = " ^ "; break;
     case ACT_CA_EXC: op = " EXCEPT "; break;
@@ -2679,10 +2750,15 @@ _asn1f_actual_text(const asn1p_constraint_t *ct, char **out, size_t *len) {
         return -1;
     }
     for(i = 0; i < ct->el_count; i++) {
+        /* an operand that is an operation has its own parentheses; an
+         * object written in braces has none (they are no part of its form) */
+        int paren = ct->elements[i]->type != ACT_EL_VALUE
+                    || !ct->elements[i]->value
+                    || ct->elements[i]->value->type != ATV_UNPARSED;
         if(i && _asn1f_text_add(out, len, op, strlen(op))) return -1;
-        if(_asn1f_text_add(out, len, "( ", 2)) return -1;
+        if(paren && _asn1f_text_add(out, len, "( ", 2)) return -1;
         if(_asn1f_actual_text(ct->elements[i], out, len)) return -1;
-        if(_asn1f_text_add(out, len, " )", 2)) return -1;
+        if(paren && _asn1f_text_add(out, len, " )", 2)) return -1;
     }
     return ct->el_count ? 0 : -1;
 }
@@ -2739,6 +2815,113 @@ _asn1f_is_objset_expr(const asn1p_constraint_t *el) {
                       " --OBJSET-- ", 12) == 0;
 }
 
+/*
+ * The names of the set expression of a parameterized type that is used in
+ * another module than its own: a name (set, object) of the module of the type
+ * is written with the module it comes from (Module.name, X.680 13.1,
+ * X.681 3.1.9) so that the set made in the module of the use finds it; the
+ * name of an object (lowercase) has no such form in the grammar and stays.
+ * Names of the parameters and the contents of objects written in braces stay.
+ */
+static char *
+_asn1f_qualify_text(arg_t *arg, asn1p_module_t *home, const char *in,
+                    size_t len, const asn1p_paramlist_t *pl) {
+    static const char *const kw[] = { "EXCEPT", "ALL", "UNION",
+                                      "INTERSECTION", "CLASS", NULL };
+    char *out = NULL;
+    size_t olen = 0, i = 0;
+    int depth = 0;
+    if(_asn1f_text_add(&out, &olen, "", 0)) return NULL;
+    while(i < len) {
+        if(in[i] == '-' && i + 1 < len && in[i + 1] == '-') {
+            size_t j = i + 2;
+            while(j + 1 < len && !(in[j] == '-' && in[j + 1] == '-')) j++;
+            j = (j + 2 <= len) ? j + 2 : len;
+            if(_asn1f_text_add(&out, &olen, in + i, j - i)) return NULL;
+            i = j;
+        } else if(isalpha((unsigned char)in[i]) && depth == 1
+                  && (!i || (!_asn1f_isident((unsigned char)in[i - 1])
+                             && in[i - 1] != '&' && in[i - 1] != '.'))) {
+            size_t j = i;
+            char *id;
+            const asn1p_module_t *from = NULL;
+            int k, skip = 0;
+            while(j < len && _asn1f_isident((unsigned char)in[j])) j++;
+            if(j < len && in[j] == '.') skip = 1; /* written with a module */
+            /* the grammar has no Module.object in a set: an object by its
+             * name (lowercase) is looked up as it is written */
+            if(!isupper((unsigned char)in[i])) skip = 1;
+            for(k = 0; k < pl->params_count; k++) {
+                const char *a = pl->params[k].argument;
+                if(a && strlen(a) == j - i && strncmp(a, in + i, j - i) == 0)
+                    skip = 1;
+            }
+            for(k = 0; kw[k]; k++)
+                if(strlen(kw[k]) == j - i && strncmp(kw[k], in + i, j - i) == 0)
+                    skip = 1;
+            id = malloc(j - i + 1);
+            if(!id) return NULL;
+            memcpy(id, in + i, j - i);
+            id[j - i] = '\0';
+            if(!skip) {
+                if(asn1f_lookup_in_module(home, id)) {
+                    from = home;
+                } else {
+                    asn1p_module_t *saved = arg->mod;
+                    arg->mod = home;
+                    from = asn1f_lookup_in_imports(arg, home, id);
+                    arg->mod = saved;
+                }
+            }
+            if(from && (_asn1f_text_add(&out, &olen, from->ModuleName,
+                                        strlen(from->ModuleName))
+                        || _asn1f_text_add(&out, &olen, ".", 1))) {
+                free(id);
+                return NULL;
+            }
+            free(id);
+            if(_asn1f_text_add(&out, &olen, in + i, j - i)) return NULL;
+            i = j;
+        } else {
+            if(in[i] == '{') depth++;
+            else if(in[i] == '}') depth--;
+            if(_asn1f_text_add(&out, &olen, in + i, 1)) return NULL;
+            i++;
+        }
+    }
+    return out;
+}
+
+static int
+_asn1f_qualify_ct(arg_t *arg, asn1p_module_t *home, asn1p_constraint_t *ct,
+                  const asn1p_paramlist_t *pl) {
+    for(size_t i = 0; ct && i < ct->el_count; i++) {
+        asn1p_constraint_t *el = ct->elements[i];
+        if(_asn1f_is_objset_expr(el)) {
+            char *t = _asn1f_qualify_text(
+                arg, home, (const char *)el->value->value.string.buf,
+                el->value->value.string.size, pl);
+            if(!t) return -1;
+            free(el->value->value.string.buf);
+            el->value->value.string.buf = (uint8_t *)t;
+            el->value->value.string.size = (int)strlen(t);
+        } else if(_asn1f_qualify_ct(arg, home, el, pl)) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int
+_asn1f_qualify_expr(arg_t *arg, asn1p_module_t *home, asn1p_expr_t *e,
+                    const asn1p_paramlist_t *pl) {
+    asn1p_expr_t *m;
+    if(_asn1f_qualify_ct(arg, home, e->constraints, pl)) return -1;
+    TQ_FOR(m, &(e->members), next)
+        if(_asn1f_qualify_expr(arg, home, m, pl)) return -1;
+    return 0;
+}
+
 static int
 _asn1f_pspec_subst_ct(asn1p_constraint_t *ct, const asn1p_paramlist_t *pl,
                       char **actual) {
@@ -2788,6 +2971,128 @@ _asn1f_has_objset_expr_expr(const asn1p_expr_t *e) {
 }
 
 /*
+ * A table constraint that is a parameter alone ({ Set }, { Set }{ @id }) of a
+ * specialization whose actual parameter is not the name of an object set
+ * (objects written in braces, a set expression: X.683 9.2, 9.3) holds that
+ * set as a value set: the set becomes a set of the module, as the object set
+ * expression does, and the constraint names it.
+ */
+/* a type that is a field of a class (CL.&id): its constraint is a table
+ * constraint */
+static int
+_asn1f_is_field_type(const asn1p_expr_t *e) {
+    return e->reference && e->reference->comp_count >= 2
+           && e->reference->components[e->reference->comp_count - 1].name[0]
+                  == '&';
+}
+
+static int
+_asn1f_has_valueset_crc(const asn1p_expr_t *e, const asn1p_constraint_t *ct) {
+    if(!_asn1f_is_field_type(e)) return 0;
+    for(size_t i = 0; ct && i < ct->el_count; i++) {
+        const asn1p_constraint_t *el = ct->elements[i];
+        if(el->type == ACT_CA_CRC && el->el_count >= 1
+           && el->elements[0]->type == ACT_EL_VALUE
+           && el->elements[0]->value
+           && el->elements[0]->value->type == ATV_VALUESET
+           && el->elements[0]->value->value.constraint
+           && el->elements[0]->value->value.constraint->type != ACT_EL_TYPE)
+            return 1;
+        if(_asn1f_has_valueset_crc(e, el)) return 1;
+    }
+    return 0;
+}
+
+static int
+_asn1f_has_valueset_crc_expr(const asn1p_expr_t *e) {
+    const asn1p_expr_t *m;
+    if(_asn1f_has_valueset_crc(e, e->constraints)) return 1;
+    TQ_FOR(m, &(e->members), next)
+        if(_asn1f_has_valueset_crc_expr(m)) return 1;
+    return 0;
+}
+
+/* The sets made for one specialization: one set for one actual parameter, so
+ * that a component and the component that its {@id} names have the same set
+ * (X.682 10.9). */
+struct hv_cache {
+    char *text[8];
+    const char *name[8];
+    int n;
+};
+
+static int
+_asn1f_hoist_valueset_crc(arg_t *arg, asn1p_expr_t *expr,
+                          asn1p_constraint_t *ct, int *counter,
+                          struct hv_cache *hc) {
+    int rvalue = 0;
+    if(!_asn1f_is_field_type(expr)) return 0;
+    for(size_t i = 0; ct && i < ct->el_count; i++) {
+        asn1p_constraint_t *el = ct->elements[i];
+        asn1p_constraint_t *v0;
+        if(el->type == ACT_CA_CRC && el->el_count >= 1
+           && (v0 = el->elements[0])->type == ACT_EL_VALUE
+           && v0->value && v0->value->type == ATV_VALUESET
+           && v0->value->value.constraint
+           && v0->value->value.constraint->type != ACT_EL_TYPE) {
+            char *t = NULL, *name;
+            size_t tl = 0;
+            asn1p_ref_t *sref;
+            if(_asn1f_text_add(&t, &tl, "{ ", 2)
+               || _asn1f_actual_text(v0->value->value.constraint, &t, &tl)
+               || _asn1f_text_add(&t, &tl, " }", 2)) {
+                free(t);
+                FATAL("The actual parameter of the table constraint at line "
+                      "%d is an object set that is not understood (X.683 "
+                      "9.2)", el->_lineno);
+                rvalue = -1;
+                continue;
+            }
+            name = NULL;
+            for(int k = 0; k < hc->n; k++)
+                if(strcmp(hc->text[k], t) == 0)
+                    name = (char *)(uintptr_t)hc->name[k];
+            if(name) {
+                free(t);
+            } else {
+                name = _asn1f_hoist_text(arg, expr, t, tl, el->_lineno,
+                                         counter);
+                if(!name) {
+                    free(t);
+                    rvalue = -1;
+                    continue;
+                }
+                if(hc->n < 8) {
+                    hc->text[hc->n] = t;
+                    hc->name[hc->n++] = name;
+                } else {
+                    free(t);
+                }
+            }
+            sref = asn1p_ref_new(el->_lineno, arg->mod);
+            asn1p_ref_add_component(sref, name, 0);
+            asn1p_value_free(v0->value);
+            v0->value = asn1p_value_fromref(sref, 0);
+        } else if(_asn1f_hoist_valueset_crc(arg, expr, el, counter, hc)) {
+            rvalue = -1;
+        }
+    }
+    return rvalue;
+}
+
+static int
+_asn1f_hoist_valueset_walk(arg_t *arg, asn1p_expr_t *expr, int *counter,
+                           struct hv_cache *hc) {
+    asn1p_expr_t *m;
+    int rvalue = 0;
+    if(_asn1f_hoist_valueset_crc(arg, expr, expr->constraints, counter, hc))
+        rvalue = -1;
+    TQ_FOR(m, &(expr->members), next)
+        if(_asn1f_hoist_valueset_walk(arg, m, counter, hc)) rvalue = -1;
+    return rvalue;
+}
+
+/*
  * A specialization (clone) of a parameterized type whose table constraints
  * have an object set expression that names a parameter of the type (X.683
  * 8.1): the actual parameters are written in the expression, which becomes a
@@ -2795,21 +3100,21 @@ _asn1f_has_objset_expr_expr(const asn1p_expr_t *e) {
  * parameterized does (X.682 10.3). `orig` is the parameterized type, `clone`
  * the specialization and `rhs` its actual parameters.
  */
-int
-asn1f_hoist_pspec(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
-                  asn1p_expr_t *rhs) {
-    static int counter = 100000;
+static int
+_asn1f_hoist_pspec_exprs(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
+                         asn1p_expr_t *rhs, int *counterp) {
     asn1p_paramlist_t *pl = orig->lhs_params;
     char **actual;
     asn1p_expr_t *a;
     int i = 0, rvalue = 0;
 
     if(!pl || !_asn1f_has_objset_expr_expr(clone)) return 0;
-    if(orig->module != arg->mod) {
+    if(orig->module != arg->mod
+       && _asn1f_qualify_expr(arg, orig->module, clone, pl)) {
         FATAL("The object set expression in a table constraint of the "
-              "parameterized type %s (module %s) names a parameter, and the "
-              "type is specialized in another module (%s): this is not "
-              "supported", orig->Identifier, orig->module->ModuleName,
+              "parameterized type %s (module %s) names a parameter and is "
+              "specialized in module %s: its names cannot be resolved",
+              orig->Identifier, orig->module->ModuleName,
               arg->mod->ModuleName);
         return -1;
     }
@@ -2836,8 +3141,23 @@ asn1f_hoist_pspec(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
         asn1p_expr_t *m;
         TQ_FOR(m, &(arg->mod->members), next) last = m;
         (void)last;
-        rvalue = _asn1f_hoist_walk(arg, clone, &counter, 1);
+        rvalue = _asn1f_hoist_walk(arg, clone, counterp, 1);
         arg->expr = saved;
+    }
+    return rvalue;
+}
+
+int
+asn1f_hoist_pspec(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
+                  asn1p_expr_t *rhs) {
+    static int counter = 100000;
+    int rvalue = _asn1f_hoist_pspec_exprs(arg, orig, clone, rhs, &counter);
+    if(rvalue == 0 && orig->lhs_params
+       && _asn1f_has_valueset_crc_expr(clone)) {
+        struct hv_cache hc;
+        memset(&hc, 0, sizeof(hc));
+        rvalue = _asn1f_hoist_valueset_walk(arg, clone, &counter, &hc);
+        for(int i = 0; i < hc.n; i++) free(hc.text[i]);
     }
     return rvalue;
 }

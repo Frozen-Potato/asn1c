@@ -1,4 +1,28 @@
 0.9.29-go.29:
+    * Fixed: a type field of a class may have a default type (&V DEFAULT
+      BOOLEAN, X.681 9.5 TypeOptionalitySpec), which was a syntax error; an
+      object that leaves the field out has the default type as the type of
+      the field, which a table constraint and the open type use as if the
+      object had written it (X.681 9.5). A DEFAULT value for a type field,
+      which the grammar accepted before, is refused (KNOWN-ISSUES row 245).
+      Test: check-335, feature-matrix ioc-type-field-default.
+    * Fixed: an actual parameter of a parameterized type that is objects
+      written in braces (W { { { ID 5 VAL NULL } | { ID 6 VAL BOOLEAN } } },
+      X.683 9.5) is accepted when the table constraint is the parameter alone
+      (({ Set }), ({ Set }{ @id })), as it was in an expression; the
+      component and the component its {@id} names share one set. A set
+      expression with such an actual parameter in parentheses no longer fails
+      in the parser (KNOWN-ISSUES row 246). Test: check-336.
+    * Fixed: a parameterized type whose table constraint is an object set
+      expression that names a parameter ({ Set EXCEPT S1 }) can be
+      specialized in another module than its own: the names of the module of
+      the type in the expression are written with their module (X.683 8.1;
+      X.682 10.3; X.680 13.1) (KNOWN-ISSUES row 248). Test: check-336.
+    * Fixed: the table of a composite identifier (a SEQUENCE, SET, CHOICE,
+      SEQUENCE OF or SET OF value field) with a REAL member tells plus zero
+      from minus zero, which are two values (X.680 21.3 NOTE), as it does for
+      a REAL id: the value of the object is compared as canonical XER too
+      (KNOWN-ISSUES row 249). Test: check-337.
     * Fixed (WIRE CHANGE): With -fwide-types (REAL_t) a REAL single value
       (REAL (1.5), a union of such values, DEFAULT 1.5) is the base 10 value
       of X.680 21.8, a different abstract value from the base 2 value of the

@@ -1152,13 +1152,34 @@ FieldSpec:
 ClassField:
 
 	/* TypeFieldSpec ::= typefieldreference TypeOptionalitySpec? */
-	TOK_typefieldreference optMarker {
+	TOK_typefieldreference {
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_TFS;	/* TypeFieldSpec */
-		$$->marker = $2;
+		$$->marker.flags = EM_NOMARK;
+		$$->marker.default_value = 0;
+	}
+	| TOK_typefieldreference TOK_OPTIONAL {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->meta_type = AMT_OBJECTFIELD;
+		$$->expr_type = A1TC_CLASSFIELD_TFS;	/* TypeFieldSpec */
+		$$->marker.flags = EM_OPTIONAL | EM_INDIRECT;
+		$$->marker.default_value = 0;
+	}
+	/* TypeOptionalitySpec ::= OPTIONAL | DEFAULT Type (X.681 9.3) */
+	| TOK_typefieldreference TOK_DEFAULT Type {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->meta_type = AMT_OBJECTFIELD;
+		$$->expr_type = A1TC_CLASSFIELD_TFS;	/* TypeFieldSpec */
+		$$->marker.flags = EM_DEFAULT;
+		$$->marker.default_value = asn1p_value_fromtype($3);
+		checkmem($$->marker.default_value);
 	}
 
 	/* FixedTypeValueFieldSpec ::= valuefieldreference Type UNIQUE ? ValueOptionalitySpec ? */

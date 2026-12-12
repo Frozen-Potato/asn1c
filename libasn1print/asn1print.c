@@ -742,7 +742,10 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 			 */
 			asn1print_expr(asn, mod, se, flags, level + 1);
 			if((se->marker.flags & EM_DEFAULT) == EM_DEFAULT) {
-				safe_printf(" DEFAULT ");
+				/* a Type (X.681 9.3) brings its own space */
+				safe_printf(se->marker.default_value
+						&& se->marker.default_value->type == ATV_TYPE
+					? " DEFAULT" : " DEFAULT ");
 				asn1print_value(se->marker.default_value, flags);
 			} else if((se->marker.flags & EM_OPTIONAL)
 					== EM_OPTIONAL) {

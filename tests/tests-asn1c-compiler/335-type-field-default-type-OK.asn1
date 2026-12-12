@@ -1,0 +1,55 @@
+-- OK: Everything is fine
+-- A type field with a default type (X.681 9.3 TypeOptionalitySpec:
+-- &V DEFAULT BOOLEAN): an object that leaves the field out has the default
+-- type as its type, which a table constraint selects and the open type
+-- carries as if the object had written it (X.681 11.5). The default is a
+-- built-in type, a constrained type, a defined type or a constructed type,
+-- in a class with and without a WITH SYNTAX. See check-335.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .335
+
+ModuleTypeFieldDefaultType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 335 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Small ::= INTEGER (0..7)
+	Pair ::= SEQUENCE { a INTEGER (0..3), b BOOLEAN }
+
+	-- DEFAULT BOOLEAN
+	C1 ::= CLASS { &id INTEGER (1..9) UNIQUE, &V DEFAULT BOOLEAN }
+		WITH SYNTAX { ID &id [VAL &V] }
+	S1 C1 ::= {
+		{ ID 1 VAL INTEGER (0..9) } | { ID 2 } | { ID 3 VAL NULL } }
+	T1 ::= SEQUENCE { id C1.&id({S1}), v C1.&V({S1}{@id}) }
+
+	-- DEFAULT of a defined type, a constrained type and a constructed
+	-- type, the class without a WITH SYNTAX
+	C2 ::= CLASS { &id INTEGER (1..9) UNIQUE, &A DEFAULT Small,
+		&B DEFAULT INTEGER (0..99), &C DEFAULT SEQUENCE { x BOOLEAN, y Small },
+		&D OPTIONAL }
+	S2 C2 ::= {
+		{ &id 1 } |
+		{ &id 2, &A BOOLEAN, &B NULL, &C Pair } |
+		{ &id 3, &D BOOLEAN } }
+	T2 ::= SEQUENCE { id C2.&id({S2}), a C2.&A({S2}{@id}),
+		b C2.&B({S2}{@id}), c C2.&C({S2}{@id}) }
+
+	-- a type field with a default type does not make the identifier field
+	-- optional
+	C3 ::= CLASS { &id INTEGER (1..9) UNIQUE, &V DEFAULT Small }
+		WITH SYNTAX { ID &id [VAL &V] }
+	S3 C3 ::= { { ID 4 } | { ID 5 VAL BOOLEAN } }
+	T3 ::= SEQUENCE { id C3.&id({S3}), v C3.&V({S3}{@id}) }
+
+	-- the table of a class with defaults only of unconstrained types, to
+	-- fill at random
+	C4 ::= CLASS { &id INTEGER (1..9) UNIQUE, &V DEFAULT BOOLEAN }
+		WITH SYNTAX { ID &id [VAL &V] }
+	S4 C4 ::= { { ID 1 } | { ID 2 VAL NULL } | { ID 3 VAL OCTET STRING } }
+	T4 ::= SEQUENCE { id C4.&id({S4}), v C4.&V({S4}{@id}) }
+
+END

@@ -1140,6 +1140,46 @@ asn1c_ioc_strict_compare_fn(arg_t *arg, asn1p_expr_t *objset,
     return buf;
 }
 
+/* Does the type, or a component of it, have a REAL (a component of a
+ * SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF, to the depth of 12)? */
+static int
+ioc_type_has_real(arg_t *arg, asn1p_expr_t *t, int depth) {
+    asn1p_expr_t *m;
+    if(!t || depth > 12) return 0;
+    if(t->expr_type == ASN_BASIC_REAL) return 1;
+    switch(t->expr_type) {
+    case ASN_CONSTR_SEQUENCE:
+    case ASN_CONSTR_SET:
+    case ASN_CONSTR_CHOICE:
+    case ASN_CONSTR_SEQUENCE_OF:
+    case ASN_CONSTR_SET_OF:
+        break;
+    default:
+        return 0;
+    }
+    TQ_FOR(m, &(t->members), next) {
+        asn1p_expr_t *mt;
+        if(m->meta_type != AMT_TYPE && m->meta_type != AMT_TYPEREF) continue;
+        mt = asn1f_find_terminal_type_ex(arg->asn, arg->ns, m);
+        if(ioc_type_has_real(arg, mt, depth + 1)) return 1;
+    }
+    return 0;
+}
+
+/* Does a value of the composite column have a REAL somewhere in it? */
+static int
+ioc_column_composite_real(arg_t *arg, const asn1p_ioc_table_t *ioct,
+                          size_t column) {
+    for(size_t rn = 0; rn < ioct->rows; rn++) {
+        const struct asn1p_ioc_cell_s *c = &ioct->row[rn]->column[column];
+        asn1p_expr_t *t;
+        if(!c->value || c->value->meta_type != AMT_VALUE) continue;
+        t = ioc_cell_composite(arg, c);
+        if(t) return ioc_type_has_real(arg, t, 0);
+    }
+    return 0;
+}
+
 static void
 emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
                          size_t columns) {
@@ -1163,6 +1203,22 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
             OUT("memset(&ctx, 0, sizeof(ctx));\n");
             OUT("rv = td->op->xer_decoder(&ctx, td, &v, \"d\", b, strlen((const char *)b));\n");
             OUT("r = rv.code == RC_OK ? td->op->compare_struct(td, a, v) : 1;\n");
+            if(ioc_column_composite_real(arg, ioc_tao.ioct, cn)) {
+                /*
+                 * compare_struct() compares the numbers of a REAL member:
+                 * plus and minus zero are two values (X.680 21.3 NOTE), and
+                 * the canonical XER of a value tells them apart
+                 */
+                OUT("if(r == 0) {\n");
+                OUT("\tasn_encode_to_new_buffer_result_t x = asn_encode_to_new_buffer(0, ATS_CANONICAL_XER, td, a);\n");
+                OUT("\tasn_encode_to_new_buffer_result_t y = asn_encode_to_new_buffer(0, ATS_CANONICAL_XER, td, v);\n");
+                OUT("\tif(!x.buffer || !y.buffer || x.result.encoded != y.result.encoded\n");
+                OUT("\t   || memcmp(x.buffer, y.buffer, (size_t)x.result.encoded))\n");
+                OUT("\t\tr = 1;\n");
+                OUT("\tFREEMEM(x.buffer);\n");
+                OUT("\tFREEMEM(y.buffer);\n");
+                OUT("}\n");
+            }
             OUT("ASN_STRUCT_FREE(*td, v);\n");
             OUT("return r != 0;\n");
             INDENT(-1);

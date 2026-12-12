@@ -265,11 +265,13 @@ asn1p_lex(void) {
 
 	/*
 	 * The "(" of a constraint, not the "(" of a parenthesized element set,
-	 * which is inside the constraint, after an operator or another "(":
-	 * only the first has the table constraint alternative.
+	 * which is inside the constraint, after an operator, another "(" or
+	 * the "{" of an object set: only the first has the table constraint
+	 * alternative.
 	 */
 	if(!from_queue && t == '{' && prev_tok == '(' && prev_prev != '(' && prev_prev != '|'
-	   && prev_prev != '^' && prev_prev != ',' && prev_prev != TOK_UNION
+	   && prev_prev != '^' && prev_prev != ',' && prev_prev != '{'
+	   && prev_prev != TOK_UNION
 	   && prev_prev != TOK_INTERSECTION && prev_prev != TOK_EXCEPT
 	   && prev_prev != TOK_ALL) {
 		t = table_object_set();

@@ -1,0 +1,46 @@
+-- OK: Everything is fine
+-- Plus zero and minus zero are two values of REAL (X.680 21.3 NOTE), also as a
+-- member of an identifier value of a SEQUENCE, a CHOICE or a SEQUENCE OF: an
+-- object set may hold an object of each (X.681 9.7), and the table of a
+-- type selects the open type by the value, as it does for a REAL id.
+-- See check-337.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .337
+
+ModuleTableCompositeIdRealZero
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 337 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Rl ::= SEQUENCE { a INTEGER (0..9), r REAL }
+	Rc ::= CHOICE { n INTEGER (0..9), r REAL }
+	Rs ::= SEQUENCE OF REAL
+
+	CLR ::= CLASS { &id Rl UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SR CLR ::= {
+		{ ID { a 1, r 0 } VALUE BOOLEAN } |
+		{ ID { a 1, r -0 } VALUE NULL } |
+		{ ID { a 1, r 1.5 } VALUE INTEGER (0..9) } }
+	TR ::= SEQUENCE { id CLR.&id ({SR}), v CLR.&Value ({SR}{@id}) }
+
+	CLC ::= CLASS { &id Rc UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SC CLC ::= {
+		{ ID r : 0 VALUE BOOLEAN } |
+		{ ID r : -0 VALUE NULL } |
+		{ ID n : 0 VALUE INTEGER (0..9) } }
+	TC ::= SEQUENCE { id CLC.&id ({SC}), v CLC.&Value ({SC}{@id}) }
+
+	CLS ::= CLASS { &id Rs UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	SS CLS ::= {
+		{ ID { 0, 2 } VALUE BOOLEAN } |
+		{ ID { -0, 2 } VALUE NULL } |
+		{ ID { 0, -0 } VALUE INTEGER (0..9) } }
+	TS ::= SEQUENCE { id CLS.&id ({SS}), v CLS.&Value ({SS}{@id}) }
+
+END

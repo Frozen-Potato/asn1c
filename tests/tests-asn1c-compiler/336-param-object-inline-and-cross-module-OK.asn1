@@ -1,0 +1,62 @@
+-- OK: Everything is fine
+-- An actual parameter that is an object set written inline (objects in
+-- braces, X.683 9.2) is the table constraint of a parameterized type when it
+-- is the parameter alone ({ Set }) as when it is in an expression
+-- ({ Set EXCEPT S1 }); the sets of the component and of the component its
+-- {@id} names are one set. The type is specialized in its own module and in
+-- another one; the names of the set expression of the type (S1) are those
+-- of its module (X.683 8.1, X.682 10.3, X.680 13.1). See check-336.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .336
+
+K336A
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 336 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	EXPORTS ALL;
+
+	CL ::= CLASS { &id INTEGER (1..9) UNIQUE, &Value }
+		WITH SYNTAX { ID &id VAL &Value }
+	S1 CL ::= { { ID 2 VAL NULL } | { ID 4 VAL BOOLEAN } }
+	S9 CL ::= { { ID 9 VAL BOOLEAN } }
+
+	-- the parameter alone
+	Pl { CL : Set } ::= SEQUENCE {
+		id CL.&id({ Set }),
+		v CL.&Value({ Set }{ @id })
+	}
+	-- in an expression, with a name of this module
+	Ex { CL : Set } ::= SEQUENCE { id CL.&id({ Set EXCEPT S1 }) }
+	Un { CL : Set } ::= SEQUENCE { id CL.&id({ Set | S1 | S9 }) }
+
+	S0 CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL NULL } }
+
+	-- in this module
+	PlA ::= Pl { { { ID 5 VAL NULL } | { ID 6 VAL BOOLEAN } } }
+	PlB ::= Pl { { S0 | { ID 7 VAL BOOLEAN } } }
+	PlC ::= Pl { { { ID 5 VAL NULL } | { ID 6 VAL BOOLEAN }, ... } }
+	ExA ::= Ex { { { ID 2 VAL NULL } | { ID 3 VAL NULL } } }
+	ExB ::= Ex { { S0 } }
+	UnA ::= Un { { S0 } }
+END
+
+K336B
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 3361 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS CL, Pl, Ex, Un FROM K336A;
+
+	T0 CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL NULL } | { ID 3 VAL NULL } }
+
+	-- the parameter alone, objects written here
+	PlX ::= Pl { { { ID 5 VAL NULL } | { ID 6 VAL BOOLEAN } } }
+	PlY ::= Pl { { T0 | { ID 7 VAL BOOLEAN } } }
+	-- a set expression with a name of K336A (S1, S9) and a name of this module
+	ExX ::= Ex { { T0 } }
+	ExY ::= Ex { { { ID 2 VAL NULL } | { ID 8 VAL NULL } } }
+	UnX ::= Un { { T0 } }
+END

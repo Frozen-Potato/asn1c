@@ -147,3 +147,4 @@ ioc-setof-elem-unknown	OK
 ioc-setof-elem-choice	REFUSED	X.682 10.14
 ioc-scalar-ids	OK
 ioc-composite-ids	REFUSED	has an identifier that is a constructed value
+ioc-type-field-default	OK
