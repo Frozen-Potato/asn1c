@@ -995,12 +995,13 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 			                            &semi_buf, &semi_len, &inext))
 				ASN__ENCODE_FAILED;
 		} else if(INTEGER__PER_UNSIGNED(specs, ct)) {
-			asn_uint_t uval;
+			asn_uint_t uval = 0;
 			if(st->buf[0] & 0x80) {
 				/* Negative; asn_INTEGER2uint64() would reject it */
 				uval = 0;
 				inext = 1;
-			} else if(asn_INTEGER2uint64(st, &uval)) {
+			} else if(ct->range_bits >= 0
+			          && asn_INTEGER2uint64(st, &uval)) {
 				ASN__ENCODE_FAILED;
 			}
 			/* Check proper range */
@@ -1015,7 +1016,14 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 				inext ? "ext" : "fix");
 			value = uval;
 		} else {
-			if(asn_INTEGER2int64(st, &value))
+			/*
+			 * The number is read only to rebase it into a range of
+			 * at most 64 bits: with none (an unconstrained INTEGER
+			 * whose PER constraints exist for a table constraint,
+			 * which is not PER-visible, X.691 10.3.4) the octets
+			 * are written as they are, of any length.
+			 */
+			if(ct->range_bits >= 0 && asn_INTEGER2int64(st, &value))
 				ASN__ENCODE_FAILED;
 			/* Check proper range */
 			if(ct->range_bits >= 0) {
@@ -1237,12 +1245,13 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 			                            &semi_buf, &semi_len, &inext))
 				ASN__ENCODE_FAILED;
 		} else if(INTEGER__PER_UNSIGNED(specs, ct)) {
-			asn_uint_t uval;
+			asn_uint_t uval = 0;
 			if(st->buf[0] & 0x80) {
 				/* Negative; asn_INTEGER2uint64() would reject it */
 				uval = 0;
 				inext = 1;
-			} else if(asn_INTEGER2uint64(st, &uval)) {
+			} else if(ct->range_bits >= 0
+			          && asn_INTEGER2uint64(st, &uval)) {
 				ASN__ENCODE_FAILED;
 			}
 			/* Check proper range */
@@ -1257,7 +1266,9 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 			          inext ? "ext" : "fix");
 			value = uval;
 		} else {
-			if(asn_INTEGER2int64(st, &value)) ASN__ENCODE_FAILED;
+			/* as in INTEGER_encode_uper(): no number without a range */
+			if(ct->range_bits >= 0 && asn_INTEGER2int64(st, &value))
+				ASN__ENCODE_FAILED;
 			/* Check proper range */
 			if(ct->range_bits >= 0) {
 				if(value < ct->lower_bound

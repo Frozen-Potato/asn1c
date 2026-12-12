@@ -1,0 +1,22 @@
+-- An INTEGER with an open edge or a bound beyond 64 bits that the C generator
+-- holds as INTEGER_t is a []byte in Go, the content octets of X.690 8.3
+-- (KNOWN-ISSUES row 266). The bounds below leave the 32-bit range, so the
+-- type is INTEGER_t with and without -fwide-types.
+IntOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+IoSemi ::= INTEGER (4294967296..MAX)
+IoUpper ::= INTEGER (MIN..-2147483649)
+IoSeq ::= SEQUENCE {
+    a IoSemi,
+    b IoUpper OPTIONAL,
+    c INTEGER (-2147483649..MAX) DEFAULT 7,
+    d BOOLEAN
+}
+IoCh ::= CHOICE { a IoSemi, b BOOLEAN }
+IoList ::= SEQUENCE OF IoSemi
+IoTop1 ::= INTEGER (4294967296..MAX)
+IoTop2 ::= INTEGER (MIN..-2147483649)
+
+END

@@ -3738,13 +3738,18 @@ int
 SEQUENCE_open_alt_fill(const asn_TYPE_member_t *elm, void *base,
                        unsigned presence, size_t max_length) {
     const asn_TYPE_member_t *alt = &elm->type->elements[presence - 1];
+    asn_encoding_constraints_t merged;
     asn_random_fill_result_t res;
     void *inner;
 
     if(!alt->type->op->random_fill) return 0;
     inner = (char *)base + alt->memb_offset;
-    res = alt->type->op->random_fill(alt->type, &inner,
-                                     &alt->encoding_constraints, max_length);
+    /* the alternative has no constraints of its own: those of its type */
+    res = alt->type->op->random_fill(
+        alt->type, &inner,
+        asn_random_fill_constraints(alt->type, &alt->encoding_constraints,
+                                    &merged),
+        max_length);
     return res.code == ARFILL_OK
            && CHOICE_variant_set_presence(elm->type, base, presence) == 0;
 }

@@ -4775,7 +4775,11 @@ oid_value_arcs(arg_t *arg, asn1p_expr_t *expr, const asn1p_value_t *dv,
 	arcs = vec.a;
 	n = vec.n;
 	if(relative ? n < 1 : n < 2) {
-		snprintf(oid_msg, sizeof(oid_msg), "the DEFAULT of %s needs at least %s",
+		/* X.680 32.11: an OBJECT IDENTIFIER value has at least two
+		 * components; 33.3: a RELATIVE-OID value has at least one
+		 * (RelativeOIDComponentsList), so { } is no value of either.
+		 * The value may be a DEFAULT or the id of an object. */
+		snprintf(oid_msg, sizeof(oid_msg), "a value of %s needs at least %s",
 			relative ? "a RELATIVE-OID" : "an OBJECT IDENTIFIER",
 			relative ? "one arc" : "two arcs");
 		goto bad;

@@ -326,43 +326,32 @@ classify_integer_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
     asn1cnst_range_t *range = asn1constraint_compute_PER_range(
         terminal->Identifier, terminal->expr_type,
         terminal->combined_constraints, ACT_EL_RANGE, 0, 0, 0);
-    if(!range || range->empty_constraint || range->incompatible
-       || range->not_PER_visible) {
+    if(!range || range->empty_constraint || range->incompatible) {
         fprintf(stderr,
                 "asn1cgo: INTEGER %s resolves to INTEGER_t with no decidable "
-                "PER range undecidable) in module %s\n",
+                "PER range in module %s\n",
                 path_for_diag ? path_for_diag : "?",
                 ctx->module ? ctx->module : "?");
         if(range) asn1constraint_range_free(range);
         ctx->bag->failed = 1;
         return 0;
     }
-    asn1cnst_edge_t left = range->left, right = range->right;
-    int extensible = range->extensible;
-    asn1constraint_range_free(range);
-    /* An extensible range's extension addition can exceed the root bound;
-     * the decision uses the constraint as asn1c applies it (asn1c_type_fits_
-     * long treats extensible wide ranges as NOTFIT). A (0..2^36−1,...) root
-     * with open extension still fits uint64 (treat an
-     * extensible range conservatively: only accept when BOTH edges are
-     * concrete values). */
-    if(left.type != ARE_VALUE || right.type != ARE_VALUE) {
-        fprintf(stderr,
-                "asn1cgo: INTEGER %s resolves to INTEGER_t whose range has an "
-                "open edge (neither int64 nor uint64 applies; lb=%d ub=%d"
-                "%s) in module %s\n",
-                path_for_diag ? path_for_diag : "?",
-                left.type == ARE_VALUE ? 0 : 1, right.type == ARE_VALUE ? 0 : 1,
-                extensible ? ", extensible" : "",
-                ctx->module ? ctx->module : "?");
-        ctx->bag->failed = 1;
-        return 0;
+    if(range->not_PER_visible) {
+        /* nothing PER-visible bounds it: any whole number (X.680 19) */
+        asn1constraint_range_free(range);
+        return GLEAF_BIGINT;
     }
+    asn1cnst_edge_t left = range->left, right = range->right;
+    asn1constraint_range_free(range);
+    /* An open edge (INTEGER (0..MAX), (MIN..5), an extensible range whose
+     * root is open): the value is any whole number on that side (X.680 19.5,
+     * X.691 12.2.4, 12.2.6): the content octets hold it, as for an INTEGER
+     * with no constraint (the C INTEGER_t, with its constraint check, does
+     * the rest). */
+    if(left.type != ARE_VALUE || right.type != ARE_VALUE)
+        return GLEAF_BIGINT;
     /* intmax arithmetic on asn1c_integer_t (128-bit here) makes the
-     * bounds test exact; the constants are the C99 int64/uint64 limits. The
-     * U suffix keeps the uint64 limit a well-typed constant (asn1c_integer_t
-     * is signed 128-bit here, so the plain decimal literal is fine either
-     * way; the suffix silences the "so large it is unsigned" warning). */
+     * bounds test exact; the constants are the C99 int64/uint64 limits. */
     if(left.value >= 0
        && right.value <= (asn1c_integer_t)18446744073709551615ULL) {
         /* record the wide-INTEGER leaf (its converters use the
@@ -381,24 +370,8 @@ classify_integer_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
         ctx->wide_hit = 1;
         return GLEAF_INT64;
     }
-    /* asn1p_itoa returns a pointer into a small static RING: two calls in
-     * one printf can render the same slot, so render each edge into its own
-     * buffer (asn1p_itoa_s, asn1p_integer.h:44) for a faithful diagnostic. */
-    {
-        char lb[64], rb[64];
-        asn1p_itoa_s(lb, sizeof lb, left.value);
-        asn1p_itoa_s(rb, sizeof rb, right.value);
-        /* asn1p_itoa_s tags an unsigned-long-long-sized value with a C "U". */
-        for(char *e = lb + strlen(lb); e > lb && e[-1] == 'U'; ) *--e = 0;
-        for(char *e = rb + strlen(rb); e > rb && e[-1] == 'U'; ) *--e = 0;
-        fprintf(stderr,
-                "asn1cgo: INTEGER %s range [%s..%s] fits neither int64 nor "
-                "uint64, so it has no Go representation (refused) in module %s\n",
-                path_for_diag ? path_for_diag : "?", lb, rb,
-                ctx->module ? ctx->module : "?");
-    }
-    ctx->bag->failed = 1;
-    return 0;
+    /* a bounded range beyond 64 bits: the content octets hold any value */
+    return GLEAF_BIGINT;
 }
 
 /* go_classify_leaf: the GLEAF_* kind of a non-INTEGER leaf terminal. INTEGER

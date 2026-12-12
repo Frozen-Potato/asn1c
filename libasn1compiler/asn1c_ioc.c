@@ -1180,6 +1180,9 @@ ioc_column_composite_real(arg_t *arg, const asn1p_ioc_table_t *ioct,
     return 0;
 }
 
+/* A function is used by the constraint check and the type selector of a type
+ * of the module; with -fno-constraints, or when the table is the one of a type
+ * that has neither, none is: CC_NOTUSED keeps the compiler quiet. */
 static void
 emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
                          size_t columns) {
@@ -1191,7 +1194,7 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
              * the object: the ids are equal when the values are (X.682
              * 10.19 a), as compare_struct() sees it
              */
-            OUT("static int\n");
+            OUT("static int CC_NOTUSED\n");
             OUT("asn_IOS_%s_%d_same_%zu(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
                 MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, cn);
             INDENT(+1);
@@ -1226,7 +1229,7 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
             continue;
         }
         if(kind < 0) continue;
-        OUT("static int\n");
+        OUT("static int CC_NOTUSED\n");
         OUT("asn_IOS_%s_%d_same_%zu(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
             MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, cn);
         INDENT(+1);

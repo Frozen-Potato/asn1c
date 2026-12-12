@@ -1,4 +1,34 @@
 0.9.29-go.29:
+    * Fixed: Go: an INTEGER with an open edge or a bound beyond 64 bits that
+      the C generator holds as INTEGER_t (INTEGER (0..MAX) and (MIN..5) with
+      -fwide-types, a lower bound outside the 32-bit range with an open upper
+      bound, an INTEGER that nothing PER-visible bounds) is generated as a
+      []byte of content octets of any size (X.690 8.3; X.691 13.2.3, 13.2.4),
+      as an INTEGER with no constraint is, instead of being refused
+      (KNOWN-ISSUES row 266). Test: e2e intopen, feature-matrix int-open-edge.
+    * Fixed: Go: a table whose identifier is a SEQUENCE, SET, CHOICE or
+      SEQUENCE OF with a REAL member tells plus zero and minus zero apart, as
+      the C table does (X.680 21.3 NOTE): { a 1, r -0 } no longer selects the
+      row of { a 1, r 0 } (KNOWN-ISSUES row 271). Test: e2e realid.
+    * Fixed: random filling of an open type whose selected type is a defined
+      type with a constraint (Small ::= INTEGER (0..7), a SIZE, an alphabet)
+      keeps the constraint; the open type alternative has none of its own, so
+      the filled structure failed asn_check_constraints() (KNOWN-ISSUES row
+      256). New asn_random_fill_constraints(). Test: check-351.
+    * Fixed: the PER encoder of an INTEGER_t whose PER constraints are the
+      unconstrained ones (the id of a table: a table constraint is not
+      PER-visible, X.691 10.3.4) failed for a value above 63 bits; it writes
+      the length and the octets as for any unconstrained INTEGER (KNOWN-ISSUES
+      row 269). Test: check-349.
+    * Fixed: the message for an OBJECT IDENTIFIER or RELATIVE-OID value with
+      too few arcs ({ } as the id of an object) no longer names a DEFAULT; { }
+      is no RELATIVE-OID value (X.680 33.3: at least one component), so it
+      stays refused (KNOWN-ISSUES row 268). Test: check-empty-oid-id.sh (348).
+    * Fixed: the function asn_IOS_<set>_<n>_same_<col> of a table with a REAL
+      or composite identifier is marked unused, so a type that only has the
+      table constraint, with -fno-constraints, no longer makes the C compiler
+      warn (-Wunused-function) or fails go vet (KNOWN-ISSUES row 270). Test:
+      check-same-unused.sh (350).
     * Fixed: a DEFAULT is a value of its member's type (X.680 25.12), and one
       that is not is now refused: the component values of a SEQUENCE OF or
       SET OF DEFAULT are counted against the SIZE of the member (51.5.4; an

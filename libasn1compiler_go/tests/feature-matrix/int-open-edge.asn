@@ -1,0 +1,15 @@
+-- flags: -fwide-types
+-- With -fwide-types an INTEGER with an open edge or a bound beyond 64 bits that is INTEGER_t is a []byte in Go (X.680 19; X.691 12.2.4, 12.2.6), alone, as a SEQUENCE member, a CHOICE alternative, an element, with a DEFAULT, under OPTIONAL, as the id of a table
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	A ::= INTEGER (0..MAX)
+	B ::= INTEGER (MIN..5)
+	C ::= INTEGER (-1..MAX)
+	D ::= SEQUENCE { a INTEGER (0..MAX), b INTEGER (MIN..5) OPTIONAL, c INTEGER (4..MAX) DEFAULT 5, d INTEGER (1..MAX), ... }
+	E ::= CHOICE { a A, b B }
+	F ::= SEQUENCE OF A
+	G ::= SET { a C, b INTEGER (MIN..MAX) OPTIONAL }
+	CL ::= CLASS { &id INTEGER (0..MAX) UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	S CL ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..9) } }
+	T ::= SEQUENCE { id CL.&id ({S}), v CL.&Value ({S}{@id}) }
+END

@@ -156,3 +156,5 @@ ioc-relation-no-table	REFUSED	X.682 10.15
 ioc-relation-other-set-nested	REFUSED	X.682 10.15
 ioc-relation-other-set-type	REFUSED	X.682 10.15
 ioc-composite-inline-refused	REFUSED	leaf terminal of unsupported kind
+int-open-edge	OK
+int-open-edge-narrow	OK

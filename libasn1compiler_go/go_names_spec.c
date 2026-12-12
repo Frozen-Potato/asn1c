@@ -32,6 +32,7 @@ go_is_field_shaped_spec(asn1p_expr_t *seq_terminal) {
  * NULL when the declared type does not resolve. */
 static char *column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int column_is_inline(asn1p_expr_t *field);
+static int spec_type_has_real(struct walk_ctx *ctx, asn1p_expr_t *t, int depth);
 static int cell_id_is_literal(asn1p_expr_t *cv);
 static int ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field,
                        asn1p_expr_t *cv, const asn1p_value_t *v, char **pred,
@@ -300,7 +301,11 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
             else
                 p[n++] = (char)c;
         }
-        snprintf(p + n, cap - n, "</d>\")");
+        /* a REAL somewhere in the id: plus and minus zero are two values
+         * (X.680 21.3 NOTE) that compare_struct() takes as one, so the
+         * canonical XER of both is compared too, as the C table does */
+        snprintf(p + n, cap - n, "</d>\", %d)",
+                 spec_type_has_real(ctx, ft, 0));
         free(text);
         *pred = p;
         return 1;
@@ -361,6 +366,28 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
         free(u);
         *pred = p;
         return 1;
+    }
+    return 0;
+}
+
+/* Does the type, or a component of it, have a REAL (to the depth of 12)? */
+static int
+spec_type_has_real(struct walk_ctx *ctx, asn1p_expr_t *t, int depth) {
+    asn1p_expr_t *m;
+    if(!t || depth > 12) return 0;
+    if(t->expr_type == ASN_BASIC_REAL) return 1;
+    switch(t->expr_type) {
+    case ASN_CONSTR_SEQUENCE: case ASN_CONSTR_SET: case ASN_CONSTR_CHOICE:
+    case ASN_CONSTR_SEQUENCE_OF: case ASN_CONSTR_SET_OF:
+        break;
+    default:
+        return 0;
+    }
+    TQ_FOR(m, &(t->members), next) {
+        asn1p_expr_t *mt;
+        if(m->meta_type != AMT_TYPE && m->meta_type != AMT_TYPEREF) continue;
+        mt = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, m);
+        if(spec_type_has_real(ctx, mt, depth + 1)) return 1;
     }
     return 0;
 }

@@ -49,6 +49,19 @@ asn_random_fill_result_t asn_random_fill_member(
     size_t max_length);
 
 /*
+ * The constraints a random fill of a component of type td has to meet: the
+ * constraints of the component, and for what it gives none (an alternative of
+ * an open type, which has no constraints of its own) those of the type td (the
+ * range of `Small ::= INTEGER (0..7)`). Returns memb_constraints when it has
+ * the PER constraints already; else a copy of them with those of the type in
+ * *tmp (which the caller owns); NULL when neither has any.
+ */
+const struct asn_encoding_constraints_s *asn_random_fill_constraints(
+    const struct asn_TYPE_descriptor_s *td,
+    const struct asn_encoding_constraints_s *memb_constraints,
+    struct asn_encoding_constraints_s *tmp);
+
+/*
  * Returns 0 if the structure was properly initialized, -1 otherwise.
  * The (approx_max_length_limit) specifies the approximate limit of the
  * resulting structure in units closely resembling bytes. The actual result

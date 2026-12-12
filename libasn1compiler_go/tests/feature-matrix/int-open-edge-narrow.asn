@@ -1,0 +1,8 @@
+-- Without -fwide-types a semi-constrained INTEGER that fits the native type stays an int64 or uint64, one that does not fit is a []byte
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	A ::= INTEGER (0..MAX)
+	B ::= INTEGER (MIN..5)
+	C ::= INTEGER (4294967296..MAX)
+	D ::= INTEGER (MIN..-2147483649)
+	E ::= SEQUENCE { a A, b B, c C OPTIONAL, d D }
+END

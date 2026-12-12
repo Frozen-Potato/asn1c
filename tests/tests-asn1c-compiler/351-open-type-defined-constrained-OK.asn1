@@ -1,0 +1,36 @@
+-- OK: Everything is fine
+-- An object whose type field is a defined type with a constraint (Small ::=
+-- INTEGER (0..7)) gives the open type an alternative of that type: random
+-- filling of the open type keeps the constraint of the defined type. See
+-- check-351.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .351
+
+ModuleOpenTypeDefinedConstrained
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 351 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Small ::= INTEGER (0..7)
+	Neg ::= INTEGER (-3..3)
+	Big ::= INTEGER (4294967296..4294967300)
+	Name ::= IA5String (SIZE (2..4))
+	Oct ::= OCTET STRING (SIZE (3))
+	Bits ::= BIT STRING (SIZE (4))
+	Seq ::= SEQUENCE { a Small, b Name }
+
+	C2 ::= CLASS { &id INTEGER (1..9) UNIQUE, &A }
+		WITH SYNTAX { ID &id A &A }
+	S2 C2 ::= {
+		{ ID 1 A Small } | { ID 2 A BOOLEAN } | { ID 3 A Neg } |
+		{ ID 4 A Big } | { ID 5 A Name } | { ID 6 A Oct } |
+		{ ID 7 A Bits } | { ID 8 A Seq } }
+	T ::= SEQUENCE { id C2.&id ({S2}), v C2.&A ({S2}{@id}) }
+
+	-- the same table, the open type alone and in a SEQUENCE OF
+	TL ::= SEQUENCE OF T
+
+END

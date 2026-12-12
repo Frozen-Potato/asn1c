@@ -14,6 +14,8 @@ dist_check_SCRIPTS += check-killed-run.sh
 dist_check_SCRIPTS += check-ioc-wide-id.sh
 dist_check_SCRIPTS += check-default-u64.sh
 dist_check_SCRIPTS += check-named-values.sh
+dist_check_SCRIPTS += check-empty-oid-id.sh
+dist_check_SCRIPTS += check-same-unused.sh
 
 EXTRA_DIST = README $(srcdir)/*asn1*
 dist_check_SCRIPTS += check-at-outermost.sh

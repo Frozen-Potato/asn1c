@@ -1,0 +1,36 @@
+-- Tables whose identifier has a REAL member: plus zero and minus zero are two
+-- values (X.680 21.3 NOTE), so the row of { a 1, r -0 } is not the row of
+-- { a 1, r 0 } (KNOWN-ISSUES row 271). See realid_test.go.
+RealId DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+	RiRl ::= SEQUENCE { a INTEGER (0..9), r REAL }
+	RiRc ::= CHOICE { n INTEGER (0..9), r REAL }
+	RiRs ::= SEQUENCE OF REAL
+
+	RICLR ::= CLASS { &id RiRl UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	RiSR RICLR ::= {
+		{ ID { a 1, r 0 } VALUE BOOLEAN } |
+		{ ID { a 1, r -0 } VALUE NULL } |
+		{ ID { a 1, r 1.5 } VALUE INTEGER (0..9) } }
+	RiTR ::= SEQUENCE { id RICLR.&id ({RiSR}), v RICLR.&Value ({RiSR}{@id}) }
+
+	RICLC ::= CLASS { &id RiRc UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	RiSC RICLC ::= {
+		{ ID r : 0 VALUE BOOLEAN } |
+		{ ID r : -0 VALUE NULL } |
+		{ ID n : 0 VALUE INTEGER (0..9) } }
+	RiTC ::= SEQUENCE { id RICLC.&id ({RiSC}), v RICLC.&Value ({RiSC}{@id}) }
+
+	RICLS ::= CLASS { &id RiRs UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	RiSS RICLS ::= {
+		{ ID { 0, 2 } VALUE BOOLEAN } |
+		{ ID { -0, 2 } VALUE NULL } |
+		{ ID { 0, -0 } VALUE INTEGER (0..9) } }
+	RiTS ::= SEQUENCE { id RICLS.&id ({RiSS}), v RICLS.&Value ({RiSS}{@id}) }
+
+END

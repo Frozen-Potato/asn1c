@@ -80,16 +80,33 @@ asn__ioc_set_value(const asn_TYPE_descriptor_t *td, void *st,
            ? -1 : 0;
 }
 
+const asn_encoding_constraints_t *
+asn_random_fill_constraints(const asn_TYPE_descriptor_t *td,
+                            const asn_encoding_constraints_t *constr,
+                            asn_encoding_constraints_t *tmp) {
+    if(!constr) return 0;
+    if(constr->per_constraints
+       || !td->encoding_constraints.per_constraints)
+        return constr;
+    *tmp = *constr;
+    tmp->per_constraints = td->encoding_constraints.per_constraints;
+    if(!tmp->oer_constraints)
+        tmp->oer_constraints = td->encoding_constraints.oer_constraints;
+    return tmp;
+}
+
 asn_random_fill_result_t
 asn_random_fill_member(const asn_TYPE_descriptor_t *td, void **sptr,
                        const asn_encoding_constraints_t *constr,
                        size_t max_length) {
+    asn_encoding_constraints_t merged;
     const asn_ioc_key_t *key = constr ? constr->ioc_key : 0;
     asn_random_fill_result_t res;
     size_t row, nrows = 0, pick;
     const asn_ioc_cell_t *chosen = 0;
 
     if(!key) key = td->encoding_constraints.ioc_key;
+    constr = asn_random_fill_constraints(td, constr, &merged);
     res = td->op->random_fill(td, sptr, constr, max_length);
     if(!key || !key->set || res.code != ARFILL_OK || !*sptr) return res;
 

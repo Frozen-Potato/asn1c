@@ -1,0 +1,31 @@
+-- OK: Everything is fine
+-- A table whose id is an INTEGER held as INTEGER_t (a named number beyond 64
+-- bits) has ids above 63 bits. A table constraint is not PER-visible (X.691
+-- 10.3.4), so the id is the unconstrained INTEGER in PER: the value is the
+-- length and the octets, however large, and PER encodes what DER does. See
+-- check-349.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .349
+
+ModuleTableIdWidePer
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 349 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	BigI ::= INTEGER { huge(18446744073709551616) }
+
+	CL ::= CLASS { &id BigI UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	S CL ::= {
+		{ ID 1 VALUE BOOLEAN } |
+		{ ID 9223372036854775808 VALUE INTEGER (0..9) } |
+		{ ID 18446744073709551616 VALUE BOOLEAN } |
+		{ ID 1180591620717411303424 VALUE NULL } |
+		{ ID -1180591620717411303424 VALUE INTEGER (0..9) } |
+		{ ID -9223372036854775809 VALUE NULL } }
+	T ::= SEQUENCE { id CL.&id ({S}), v CL.&Value ({S}{@id}) }
+
+END
