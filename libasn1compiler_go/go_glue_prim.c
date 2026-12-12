@@ -338,6 +338,21 @@ go_emit_prim(ectx *E, flat_member *m) {
             free(rd); free(rb);
         }
         }
+    } else if(prim && strcmp(prim, "_null32") == 0) {
+        /* an OPTIONAL NULL member (Go *struct{}): the Flat slot is a pointer
+         * to an int32 placeholder (the C tree slot is a NULL_t pointer);
+         * a non-nil pointer is the present NULL, the Flat pointer slot is
+         * nil when it is absent. The leaf is padded to 8 like the bool one. */
+        char *bn = go_gfmt("b%d", g_go_tmpseq++);
+        (*E->fill) = go_gam((*E->fill), go_gfmt(
+            "\tif %s != nil {\n\t\t%s := fa.allocStruct(uintptr(8), alignInt64)\n"
+            "\t\tstorePtr(%s, %s)\n\t}\n", acc, bn, slot, bn));
+        (*E->szt) = go_gam((*E->szt), go_gfmt(
+            "\tif %s != nil {\n\t\tfixed += uintptr(8)\n\t}\n", acc));
+        (*E->read) = go_gam((*E->read), go_gfmt(
+            "\tif p := *(**byte)(%s); p != nil {\n\t\t%s = &struct{}{}\n\t}\n",
+            slot, acc));
+        free(bn);
     } else if(prim && strcmp(prim, "_bool32") == 0) {
         /* a starred bool view (an OPTIONAL BOOLEAN whose Go field is *bool
          * or a named *int32 alias): deref for truth; read wraps a temp.

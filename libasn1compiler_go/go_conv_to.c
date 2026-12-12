@@ -218,7 +218,11 @@ go_conv_is_scc(const void *t) {
  * sets .size, so the caller's `.size = len` line must be skipped
  * (strz_oid). */
 static int
-strz_oid(int strz) { return strz >= 2; }
+strz_oid(int strz) { return strz == 2 || strz == 3; }
+
+/* the copy of the tree slot also sets .size (OID arcs, INTEGER octets) */
+static int
+strz_nosize(int strz) { return strz >= 2; }
 
 static char *
 bytes_copy_blk(const char *ind, int strz, const char *len, const char *out_buf,
@@ -237,6 +241,21 @@ bytes_copy_blk(const char *ind, int strz, const char *len, const char *out_buf,
                        "%s    if (orc) return asn1cgo_fail(err, orc == -2 ? ASN1CGO_E_ALLOC : ASN1CGO_E_CONSTRAINT, %s);\n%s}\n",
                        ind, ind, slot, in_buf, len, strz == 3, ind, fail, ind);
         free(slot);
+        return r;
+    }
+    if(strz == 4) {
+        /* INTEGER_t content octets: the shortest two's complement form of
+         * the value (empty is 0), written with its size */
+        size_t n = strlen(out_buf);
+        char *osz = go_cfmt("%.*ssize", (int)(n - 3), out_buf);
+        char *r = go_cfmt("%s{\n%s    size_t n_ = 0;\n"
+                       "%s    const uint8_t *p_ = asn1cgo_int_trim(%s, %s, &n_);\n"
+                       "%s    %s = (uint8_t *)asn1cgo_calloc(1, n_);\n"
+                       "%s    if (!%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, %s);\n"
+                       "%s    memcpy(%s, p_, n_);\n%s    %s = n_;\n%s}\n",
+                       ind, ind, ind, in_buf, len, ind, out_buf, ind, out_buf,
+                       fail, ind, out_buf, ind, osz, ind);
+        free(osz);
         return r;
     }
     if(strz)
@@ -273,6 +292,7 @@ tree_scalar(const char *prim) {
     if(prim && strcmp(prim, "double") == 0) return "double";
     if(prim && strcmp(prim, "float") == 0) return "float";
     if(prim && strcmp(prim, "_bool32") == 0) return "BOOLEAN_t";
+    if(prim && strcmp(prim, "_null32") == 0) return "NULL_t";
     if(prim && strcmp(prim, "uint64_t") == 0) return "asn_uint_t";
     /* BOOLEAN mapping row: the tree member is BOOLEAN_t (int), not long. An
      * INT32 prim here is a BOOLEAN leaf or an ENUM inline member; ENUM tree
@@ -371,7 +391,7 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
                     char *_cf = bytes_copy_blk("        ", go_flat_ir_member_strz(mtmp), _len, _ob, _ib, _fl);
                     s = go_ca(s, _cf); free(_cf); free(_len); free(_ob); free(_ib); free(_fl);
                 }
-                if(!strz_oid(go_flat_ir_member_strz(mtmp)))
+                if(!strz_nosize(go_flat_ir_member_strz(mtmp)))
                     { char *_cf = go_cfmt("        %s%schoice.%s.size = %s%s%s.len;\n", out_sel, deref, utok, in_sel, deref, tok); s = go_ca(s, _cf); free(_cf); }
             } else if(prim && strcmp(prim, "asn1cgo_bits_flat") == 0) {
                 {
@@ -468,7 +488,7 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
                     }
                     if(prim && strcmp(prim, "asn1cgo_bits_flat") == 0)
                         { char *_cf = go_cfmt("        %s%schoice.%s.bits_unused = (int)%s%s%s.bits_unused;\n", out_sel, deref, utok, in_sel, deref, tok); s = go_ca(s, _cf); free(_cf); }
-                    if(!(strcmp(prim, "asn1cgo_bytes_flat") == 0 && strz_oid(go_flat_ir_strz(r))))
+                    if(!(strcmp(prim, "asn1cgo_bytes_flat") == 0 && strz_nosize(go_flat_ir_strz(r))))
                         { char *_cf = go_cfmt("        %s%schoice.%s.size = %s%s%s.len;\n", out_sel, deref, utok, in_sel, deref, tok); s = go_ca(s, _cf); free(_cf); }
                 } else {
                     { char *_cf = go_cfmt("        %s%schoice.%s = (%s)%s%s%s;\n", out_sel, deref, utok, ct, in_sel, deref, tok); s = go_ca(s, _cf); free(_cf); }
@@ -565,6 +585,18 @@ leaf_to_body(void *t, const char *label) {
                 "        int orc = asn1cgo_oid_set((void *)out, b->buf, b->len, %d);\n"
                 "        if (orc) return asn1cgo_fail(err, orc == -2 ? ASN1CGO_E_ALLOC : ASN1CGO_E_CONSTRAINT, \"%s\", NULL, NULL);\n"
                 "    }\n", go_flat_ir_strz(t) == 3, label);
+        if(go_flat_ir_strz(t) == 4)
+            return go_cfmt(
+                "    {\n"
+                "        const asn1cgo_bytes_flat *b = (const asn1cgo_bytes_flat *)in;\n"
+                "        INTEGER_t *o = (INTEGER_t *)out;\n"
+                "        size_t n_ = 0;\n"
+                "        const uint8_t *p_ = asn1cgo_int_trim(b->buf, b->len, &n_);\n"
+                "        o->buf = (uint8_t *)asn1cgo_calloc(1, n_);\n"
+                "        if (!o->buf) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", NULL, \"calloc bytes (%%zu)\", n_);\n"
+                "        memcpy(o->buf, p_, n_);\n"
+                "        o->size = n_;\n"
+                "    }\n", label);
         if(go_flat_ir_strz(t))
             return go_cfmt(
                 "    {\n"
@@ -683,7 +715,7 @@ arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
                 char *_cf = bytes_copy_blk("        ", go_flat_ir_member_strz(m), _len, _ob, _ib, _fl);
                 s = go_ca(s, _cf); free(_cf); free(_len); free(_ob); free(_ib); free(_fl);
             }
-            if(!strz_oid(go_flat_ir_member_strz(m)))
+            if(!strz_nosize(go_flat_ir_member_strz(m)))
                 { char *_cf = go_cfmt("        %s->size = %s->len;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
             s = go_ca(s, "    }\n");
         } else if(prim && strcmp(prim, "asn1cgo_bits_flat") == 0) {
@@ -725,7 +757,7 @@ arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
             char *_cf = bytes_copy_blk("    ", go_flat_ir_member_strz(m), _len, _ob, _ib, _fl);
             s = go_ca(s, _cf); free(_cf); free(_len); free(_ob); free(_ib); free(_fl);
         }
-        if(!strz_oid(go_flat_ir_member_strz(m)))
+        if(!strz_nosize(go_flat_ir_member_strz(m)))
             { char *_cf = go_cfmt("    %s.size = %s.len;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
     } else if(prim && strcmp(prim, "asn1cgo_bits_flat") == 0) {
         {
@@ -842,7 +874,7 @@ arm_ref_to(void *t, void *m, const char *in_acc, const char *out_acc) {
                     char *_cf = bytes_copy_blk("        ", go_flat_ir_strz(r), _len, _ob, _ib, _fl);
                     s = go_ca(s, _cf); free(_cf); free(_len); free(_ob); free(_ib); free(_fl);
                 }
-                if(!strz_oid(go_flat_ir_strz(r)))
+                if(!strz_nosize(go_flat_ir_strz(r)))
                     { char *_cf = go_cfmt("        %s->size = %s->len;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
                 s = go_ca(s, "    }\n");
             } else {
@@ -854,7 +886,7 @@ arm_ref_to(void *t, void *m, const char *in_acc, const char *out_acc) {
                     char *_cf = bytes_copy_blk("    ", go_flat_ir_strz(r), _len, _ob, _ib, _fl);
                     s = go_ca(s, _cf); free(_cf); free(_len); free(_ob); free(_ib); free(_fl);
                 }
-                if(!strz_oid(go_flat_ir_strz(r)))
+                if(!strz_nosize(go_flat_ir_strz(r)))
                     { char *_cf = go_cfmt("    %s.size = %s.len;\n", out_acc, in_acc); s = go_ca(s, _cf); free(_cf); }
             }
         } else if(prim && strcmp(prim, "asn1cgo_bits_flat") == 0) {
@@ -1430,16 +1462,44 @@ ioc_id_store(int wide, const char *id_member, const char *expr,
  * row_ (-1: the id is in no row), and the switches below run on row_ with the
  * row number as the case label. */
 char *
-go_conv_ioc_row_select(const conv_ioc_row **rows, int nrows, const char *acc) {
+go_conv_ioc_row_select(const conv_ioc_row **rows, int nrows, const char *acc,
+                       const char *tacc, const char *td, const char *pre) {
     char *s = go_cstrdup("        int row_ = -1;\n");
+    s = go_ca(s, pre ? pre : "");
     for(int i = 0; i < nrows; i++) {
-        char *p = go_conv_replace_all(go_cstrdup(rows[i]->id_pred), "$ID", acc);
+        const char *pp = rows[i]->id_pred;
+        int tree = pp[0] == 'T' && pp[1] == ':';
+        char *p = go_conv_replace_all(go_cstrdup(tree ? pp + 2 : pp), "$ID",
+                                      tree ? tacc : acc);
+        if(tree) p = go_conv_replace_all(p, "$TD", td ? td : "0");
         char *_cf = go_cfmt("        %sif (%s) row_ = %d;\n", i ? "else " : "",
                             p, i);
         s = go_ca(s, _cf);
         free(_cf); free(p);
     }
     return s;
+}
+
+/* The descriptor of the type of the id member (a reference to a named type),
+ * as an expression: the table of a constructed id compares decoded values
+ * of that type. */
+char *
+go_conv_ioc_id_td(void *t, const char *id_member) {
+    for(int i = 0, nm = go_flat_ir_members(t); i < nm; i++) {
+        void *m = go_flat_ir_member(t, i);
+        const char *ref;
+        void *r;
+        char *rb, *td;
+        if(strcmp(go_flat_ir_member_token(m), id_member) != 0) continue;
+        ref = go_flat_ir_member_ref(m);
+        r = go_flat_ir_member_is_ref(m) && ref ? ir_resolve_ix(ref) : NULL;
+        if(!r) break;
+        rb = go_conv_tree_base(r);
+        td = go_cfmt("&asn_DEF_%s", rb);
+        free(rb);
+        return td;
+    }
+    return go_cstrdup("0");
 }
 
 /* the case label of row i of a table: the id, or the row number */
@@ -1508,12 +1568,22 @@ ioc_node_to_body(void *t) {
     char *idsw = pk ? go_cstrdup("        switch (row_) {\n")
                     : go_cfmt("        switch (in->%s) {\n", id_member);
     char *rowsel;
-    {
-        char *acc_ = go_cfmt("in->%s", id_member);
-        rowsel = pk ? go_conv_ioc_row_select(rows, nrows, acc_) : go_cstrdup("");
-        free(acc_);
-    }
     char *idcopy = pk ? ioc_pk_id_to(t, id_member) : go_cstrdup("");
+    char *tpcopy = go_cstrdup("");   /* the id copy a row selection on the
+                                      * tree id makes itself */
+    {
+        /* a row found on the tree id: the id is copied to the tree first */
+        const int tp = pk && rows[0]->id_pred[0] == 'T'
+                       && rows[0]->id_pred[1] == ':';
+        char *acc_ = go_cfmt("in->%s", id_member);
+        char *tacc_ = go_cfmt("out->%s", id_member);
+        char *td_ = tp ? go_conv_ioc_id_td(t, id_member) : NULL;
+        rowsel = pk ? go_conv_ioc_row_select(rows, nrows, acc_, tacc_, td_,
+                                             tp ? idcopy : "")
+                    : go_cstrdup("");
+        if(tp) { free(tpcopy); tpcopy = idcopy; idcopy = go_cstrdup(""); }
+        free(acc_); free(tacc_); free(td_);
+    }
     int has_crit = (rows[0]->crit_member != NULL);   /* a SEQUENCE without
                                                    * a criticality member
                                                    * has none on either side */
@@ -1540,6 +1610,8 @@ ioc_node_to_body(void *t) {
                 { char *lb = ioc_case_label(rows[i], i, pk); char *_cf = go_cfmt("        case %s:\n", lb); s = go_ca(s, _cf); free(_cf); free(lb); }
             }
             { char *uf = ioc_unknown_fail(label, id_member, pk); char *_cf = go_cfmt("            break;\n        default:\n%s", uf); s = go_ca(s, _cf); free(_cf); free(uf); }
+        } else {
+            s = go_ca(s, tpcopy);
         }
         if(pk) s = go_ca(s, idcopy);
         else if(id_wide) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_store(id_wide, id_member, ex_, label); s = go_ca(s, _cf); free(_cf); free(ex_); }
@@ -1762,7 +1834,7 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("    }\n"); s = go_ca(s, _cf); free(_cf); }
     }
-    free(idsw); free(rowsel); free(idcopy);
+    free(idsw); free(rowsel); free(idcopy); free(tpcopy);
     free(prbase); free(tb_); free(label);
     if(vopt) {
         /* the slot is a pointer on both sides; allocate the tree's before

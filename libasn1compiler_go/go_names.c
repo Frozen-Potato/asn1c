@@ -129,6 +129,11 @@ static enum asn1c_flags go_compiler_flags;
  * (-no-gen-OER, i.e. A1C_GEN_OER clear). The generated cgo preambles then
  * carry -DASN_DISABLE_OER_SUPPORT, matching what the C backend writes into
  * its own Makefile.am.example (asn1c_save.c). */
+/* the cached driver flags, for the arg_t of the converters that the shared
+ * generator code (asn1c_value_xer_text, asn1c_oid_value_arcs) takes */
+unsigned go_names_compiler_flags(void);
+unsigned go_names_compiler_flags(void) { return (unsigned)go_compiler_flags; }
+
 int go_oer_disabled(void);
 int go_oer_disabled(void) { return (go_compiler_flags & A1C_GEN_OER) == 0; }
 
@@ -313,13 +318,10 @@ classify_integer_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
      * asn1c's own engine. Unconstrained INTEGER_t (no combined_constraints,
      * or the range not PER-visible) fails per the klaxon. */
     if(!terminal->combined_constraints) {
-        fprintf(stderr,
-                "asn1cgo: INTEGER %s resolves to INTEGER_t with no combined "
-                "constraints (uint64/int64 undecidable) in module %s\n",
-                path_for_diag ? path_for_diag : "?",
-                ctx->module ? ctx->module : "?");
-        ctx->bag->failed = 1;
-        return 0;
+        /* an INTEGER nothing bounds (X.680 19: any whole number): the Go
+         * value is the content octets (two's complement, big-endian) of the
+         * INTEGER_t, which hold any value and are what C writes */
+        return GLEAF_BIGINT;
     }
     asn1cnst_range_t *range = asn1constraint_compute_PER_range(
         terminal->Identifier, terminal->expr_type,

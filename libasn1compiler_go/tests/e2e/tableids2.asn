@@ -1,0 +1,122 @@
+-- Tables whose id is an OBJECT IDENTIFIER, a RELATIVE-OID or a value of a
+-- SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF type: the id of the object
+-- selects the open type in the Go package as it does in C (X.681 9.5, 9.6;
+-- X.682 10.12). Ids are equal when their abstract values are (X.682 10.19 a):
+-- the components of a SET are in any order, the elements of a SET OF are an
+-- unordered collection, a member that holds its DEFAULT or is absent is the
+-- same value, the elements of a SEQUENCE OF are ordered. See
+-- tableids2_test.go.
+TableIds2 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+T2CLO ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2CLR ::= CLASS { &id RELATIVE-OID UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2SO T2CLO ::= {
+    { ID { 1 2 3 } VALUE BOOLEAN } |
+    { ID { 1 2 840 113549 } VALUE INTEGER (0..9) } |
+    { ID { 2 999 4294967295 } VALUE UTF8String } }
+T2SOx T2CLO ::= {
+    { ID { 1 2 3 } VALUE BOOLEAN } |
+    { ID { 1 2 840 113549 } VALUE INTEGER (0..9) },
+    ... }
+T2SR T2CLR ::= {
+    { ID { 1 2 } VALUE BOOLEAN } |
+    { ID { 3 } VALUE INTEGER (0..9) } |
+    { ID { 4 5 6 } VALUE UTF8String } }
+T2SeqO ::= SEQUENCE { id T2CLO.&id ({T2SO}), v T2CLO.&Value ({T2SO}{@id}) }
+T2SeqOx ::= SEQUENCE { id T2CLO.&id ({T2SOx}), v T2CLO.&Value ({T2SOx}{@id}) }
+T2SeqOopt ::= SEQUENCE { id T2CLO.&id ({T2SO}), v T2CLO.&Value ({T2SO}{@id}) OPTIONAL }
+T2SetO ::= SET { id T2CLO.&id ({T2SO}), v T2CLO.&Value ({T2SO}{@id}) }
+T2SeqR ::= SEQUENCE { id T2CLR.&id ({T2SR}), v T2CLR.&Value ({T2SR}{@id}) }
+T2ChO ::= CHOICE { id T2CLO.&id ({T2SO}), n NULL }
+T2SofO ::= SEQUENCE OF T2CLO.&id ({T2SO})
+T2TopO ::= T2CLO.&id ({T2SO})
+
+T2Pair ::= SEQUENCE { a INTEGER (0..9), b BOOLEAN }
+T2Uset ::= SET { x INTEGER (0..9), y BOOLEAN }
+T2Uch ::= CHOICE { n INTEGER (0..9), s UTF8String }
+T2Ulist ::= SEQUENCE OF INTEGER (0..9)
+T2Umset ::= SET OF INTEGER (0..9)
+T2Ext ::= SEQUENCE { a INTEGER (0..9), ..., e BOOLEAN OPTIONAL }
+T2Dflt ::= SEQUENCE { a INTEGER (0..9), b BOOLEAN DEFAULT TRUE, c INTEGER (0..9) OPTIONAL }
+T2Nest ::= SEQUENCE { p T2Pair, ch T2Uch, l T2Ulist }
+t2-pair-three T2Pair ::= { a 3, b TRUE }
+
+T2CLP ::= CLASS { &id T2Pair UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2SP T2CLP ::= {
+    { ID { a 1, b TRUE } VALUE BOOLEAN } |
+    { ID { a 2, b FALSE } VALUE INTEGER (0..9) } |
+    { ID t2-pair-three VALUE UTF8String } }
+T2SPx T2CLP ::= {
+    { ID { a 1, b TRUE } VALUE BOOLEAN } |
+    { ID { a 2, b FALSE } VALUE INTEGER (0..9) },
+    ... }
+T2SeqP ::= SEQUENCE { id T2CLP.&id ({T2SP}), v T2CLP.&Value ({T2SP}{@id}) }
+T2SeqPx ::= SEQUENCE { id T2CLP.&id ({T2SPx}), v T2CLP.&Value ({T2SPx}{@id}) }
+T2SeqPopt ::= SEQUENCE { id T2CLP.&id ({T2SP}), v T2CLP.&Value ({T2SP}{@id}) OPTIONAL }
+T2SetP ::= SET { id T2CLP.&id ({T2SP}), v T2CLP.&Value ({T2SP}{@id}) }
+T2ChP ::= CHOICE { id T2CLP.&id ({T2SP}), n NULL }
+T2SofP ::= SEQUENCE OF T2CLP.&id ({T2SP})
+T2TopP ::= T2CLP.&id ({T2SP})
+
+T2CLT ::= CLASS { &id T2Uset UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2ST T2CLT ::= {
+    { ID { x 1, y TRUE } VALUE BOOLEAN } |
+    { ID { y FALSE, x 2 } VALUE INTEGER (0..9) } |
+    { ID { x 3, y TRUE } VALUE UTF8String } }
+T2SeqT ::= SEQUENCE { id T2CLT.&id ({T2ST}), v T2CLT.&Value ({T2ST}{@id}) }
+
+T2CLC ::= CLASS { &id T2Uch UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2SC T2CLC ::= {
+    { ID n : 1 VALUE BOOLEAN } |
+    { ID s : "ab" VALUE INTEGER (0..9) } |
+    { ID n : 5 VALUE UTF8String } }
+T2SeqC ::= SEQUENCE { id T2CLC.&id ({T2SC}), v T2CLC.&Value ({T2SC}{@id}) }
+
+T2CLL ::= CLASS { &id T2Ulist UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2SL T2CLL ::= {
+    { ID { 1, 2 } VALUE BOOLEAN } |
+    { ID { 2, 1 } VALUE INTEGER (0..9) } |
+    { ID { } VALUE UTF8String } }
+T2SeqL ::= SEQUENCE { id T2CLL.&id ({T2SL}), v T2CLL.&Value ({T2SL}{@id}) }
+
+T2CLM ::= CLASS { &id T2Umset UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2SM T2CLM ::= {
+    { ID { 1, 2 } VALUE BOOLEAN } |
+    { ID { 3 } VALUE INTEGER (0..9) } |
+    { ID { } VALUE UTF8String } }
+T2SeqM ::= SEQUENCE { id T2CLM.&id ({T2SM}), v T2CLM.&Value ({T2SM}{@id}) }
+
+T2CLE ::= CLASS { &id T2Ext UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2SE T2CLE ::= {
+    { ID { a 1 } VALUE BOOLEAN } |
+    { ID { a 2 } VALUE INTEGER (0..9) } |
+    { ID { a 3 } VALUE UTF8String } }
+T2SeqE ::= SEQUENCE { id T2CLE.&id ({T2SE}), v T2CLE.&Value ({T2SE}{@id}) }
+
+T2CLD ::= CLASS { &id T2Dflt UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2SD T2CLD ::= {
+    { ID { a 1 } VALUE BOOLEAN } |
+    { ID { a 2, b FALSE } VALUE INTEGER (0..9) } |
+    { ID { a 3, c 4 } VALUE UTF8String } }
+T2SeqD ::= SEQUENCE { id T2CLD.&id ({T2SD}), v T2CLD.&Value ({T2SD}{@id}) }
+
+T2CLN ::= CLASS { &id T2Nest UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+T2SN T2CLN ::= {
+    { ID { p { a 1, b TRUE }, ch n : 1, l { 1 } } VALUE BOOLEAN } |
+    { ID { p { a 2, b FALSE }, ch s : "x", l { } } VALUE INTEGER (0..9) } |
+    { ID { p { a 3, b TRUE }, ch n : 2, l { 2, 3 } } VALUE UTF8String } }
+T2SeqN ::= SEQUENCE { id T2CLN.&id ({T2SN}), v T2CLN.&Value ({T2SN}{@id}) }
+
+END

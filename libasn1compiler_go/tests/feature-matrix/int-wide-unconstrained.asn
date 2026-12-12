@@ -1,0 +1,15 @@
+-- flags: -fwide-types
+-- With -fwide-types an INTEGER that nothing bounds is INTEGER_t: a []byte in Go (any value, X.690 8.3), alone, as a SEQUENCE member, a CHOICE alternative, an element, with a DEFAULT, in a SET, under OPTIONAL
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	A ::= CHOICE { a INTEGER }
+	B ::= SEQUENCE { x INTEGER, y INTEGER OPTIONAL }
+	C ::= INTEGER
+	D ::= SEQUENCE OF INTEGER
+	E ::= SEQUENCE { c C, d INTEGER DEFAULT 5, e INTEGER DEFAULT -300 }
+	F ::= SET { a INTEGER, b C OPTIONAL }
+	G ::= SEQUENCE { a INTEGER { one(1) }, b SEQUENCE OF C }
+	CL ::= CLASS { &id INTEGER UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	S CL ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..9) } }
+	T ::= SEQUENCE { id CL.&id ({S}), v CL.&Value ({S}{@id}) }
+END

@@ -1,0 +1,33 @@
+-- An INTEGER that nothing bounds and that the C generator holds as INTEGER_t
+-- (here: named numbers beyond 64 bits, X.680 19.5; with -fwide-types every
+-- unconstrained INTEGER) is a []byte in Go: the content octets of X.690
+-- 8.3, any value (KNOWN-ISSUES row 240).
+BigInt DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+BigI ::= INTEGER { huge(18446744073709551616) }
+
+BiSeq ::= SEQUENCE { a BigI, b BigI OPTIONAL, c BOOLEAN }
+BiCh ::= CHOICE { a BigI, b BOOLEAN }
+BiList ::= SEQUENCE OF BigI
+BiDef ::= SEQUENCE { a BigI DEFAULT 5, b BigI DEFAULT -200, c BOOLEAN }
+BiInl ::= SEQUENCE {
+    a INTEGER { h(18446744073709551616) },
+    l SEQUENCE OF INTEGER { h2(18446744073709551616) },
+    m INTEGER { h3(18446744073709551616) } OPTIONAL
+}
+BiSet ::= SET { a BigI, c BOOLEAN }
+BiTop ::= BigI
+
+-- a table whose id is such an INTEGER: the row is the one of the value
+BICL ::= CLASS { &id BigI UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+BiS BICL ::= {
+    { ID 1 VALUE BOOLEAN } |
+    { ID 300 VALUE INTEGER (0..9) } |
+    { ID -5 VALUE UTF8String } |
+    { ID 1099511627776 VALUE BOOLEAN } }
+BiTab ::= SEQUENCE { id BICL.&id ({BiS}), v BICL.&Value ({BiS}{@id}) }
+
+END

@@ -1,0 +1,14 @@
+-- An OPTIONAL NULL member (a *struct{} in Go), alone, repeated, with RepresentAsPointer, in a SET, a nested SEQUENCE, an extension addition, a group and by a reference
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	NullT ::= NULL
+	A ::= SEQUENCE { b NULL OPTIONAL, z BOOLEAN }
+	B ::= SEQUENCE { a NULL OPTIONAL, b NULL OPTIONAL, c INTEGER (0..9) OPTIONAL }
+	C ::= SEQUENCE {
+		--<ASN1C:RepresentAsPointer>--
+		b NULL OPTIONAL, z BOOLEAN }
+	D ::= SET { b NULL OPTIONAL, z BOOLEAN }
+	E ::= SEQUENCE { d SEQUENCE { e NULL OPTIONAL } OPTIONAL, z BOOLEAN }
+	F ::= SEQUENCE { z BOOLEAN, ..., e NULL OPTIONAL, [[ g NULL OPTIONAL, h BOOLEAN ]] }
+	G ::= SEQUENCE { b NullT OPTIONAL }
+	H ::= SEQUENCE OF A
+END

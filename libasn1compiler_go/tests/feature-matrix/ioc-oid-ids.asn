@@ -1,0 +1,22 @@
+-- Tables whose id is an OBJECT IDENTIFIER or a RELATIVE-OID: written with value references, as a SET member, OPTIONAL open type, extensible set, id alone
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	id-base	OBJECT IDENTIFIER ::= { 1 3 6 1 4 1 99999 }
+	id-two	OBJECT IDENTIFIER ::= { id-base 2 }
+	O ::= CLASS { &oid OBJECT IDENTIFIER UNIQUE, &B }
+		WITH SYNTAX { OID &oid BODY &B }
+	S O ::= {
+		{ OID { 1 3 6 1 4 1 99999 1 } BODY BOOLEAN } |
+		{ OID id-two BODY INTEGER (0..255) } |
+		{ OID { id-base 10 } BODY OCTET STRING (SIZE(1..4)) },
+		... }
+	F ::= SEQUENCE { key O.&oid ({S}), body O.&B ({S}{@key}) }
+	G ::= SET { key O.&oid ({S}), body O.&B ({S}{@key}) OPTIONAL }
+	H ::= SEQUENCE OF O.&oid ({S})
+	I ::= CHOICE { key O.&oid ({S}), n NULL }
+	R ::= CLASS { &rel RELATIVE-OID UNIQUE, &B }
+		WITH SYNTAX { REL &rel BODY &B }
+	RS R ::= {
+		{ REL { 1 2 } BODY BOOLEAN } |
+		{ REL { 3 } BODY INTEGER (0..9) } }
+	RF ::= SEQUENCE { key R.&rel ({RS}), body R.&B ({RS}{@key}) }
+END

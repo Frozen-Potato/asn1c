@@ -858,6 +858,53 @@ static const char GO_OID_PREAMBLE[] =
     "}\n"
     "\n";
 
+/* The helpers of the tables whose id has no fixed-size Flat form: the row of
+ * an OBJECT IDENTIFIER / RELATIVE-OID id is found by its arcs, the row of an
+ * id of a constructed type by decoding the XER text of the id of each row and
+ * comparing it with the tree id as abstract values (X.682 10.19 a). */
+static const char GO_IDEQ_OIDINC[] =
+    "#include \"OBJECT_IDENTIFIER.h\"\n"
+    "#include \"RELATIVE-OID.h\"\n"
+    "\n";
+static const char GO_IDEQ_OID[] =
+    "static inline int\n"
+    "asn1cgo_oid_eq(const void *slot, const uint32_t *want, size_t n, int rel) {\n"
+    "    const OBJECT_IDENTIFIER_t *o = (const OBJECT_IDENTIFIER_t *)slot;\n"
+    "    asn_oid_arc_t fixed[16];\n"
+    "    asn_oid_arc_t *arcs = fixed;\n"
+    "    ssize_t k;\n"
+    "    size_t i;\n"
+    "    int eq = 0;\n"
+    "    if (!o->buf) return rel && o->size == 0 && n == 0;\n"
+    "    if (n > sizeof(fixed) / sizeof(fixed[0])) {\n"
+    "        arcs = (asn_oid_arc_t *)asn1cgo_calloc(n, sizeof(*arcs));\n"
+    "        if (!arcs) return 0;\n"
+    "    }\n"
+    "    k = rel ? RELATIVE_OID_get_arcs((const RELATIVE_OID_t *)o, arcs, n)\n"
+    "            : OBJECT_IDENTIFIER_get_arcs(o, arcs, n);\n"
+    "    if (k >= 0 && (size_t)k == n) {\n"
+    "        eq = 1;\n"
+    "        for (i = 0; i < n; i++)\n"
+    "            if (arcs[i] != (asn_oid_arc_t)want[i]) { eq = 0; break; }\n"
+    "    }\n"
+    "    if (arcs != fixed) free(arcs);\n"
+    "    return eq;\n"
+    "}\n"
+    "\n";
+static const char GO_IDEQ_XER[] =
+    "static inline int\n"
+    "asn1cgo_xer_eq(const asn_TYPE_descriptor_t *td, const void *id, const char *xml) {\n"
+    "    void *p = 0;\n"
+    "    asn_dec_rval_t dr;\n"
+    "    int eq = 0;\n"
+    "    if (!td || !td->op->xer_decoder || !td->op->compare_struct) return 0;\n"
+    "    dr = td->op->xer_decoder(0, td, &p, \"d\", xml, strlen(xml));\n"
+    "    if (dr.code == RC_OK && p) eq = td->op->compare_struct(td, p, id) == 0;\n"
+    "    ASN_STRUCT_FREE(*td, p);\n"
+    "    return eq;\n"
+    "}\n"
+    "\n";
+
 int
 go_conv_emit(const char *go_outdir, const char *go_rt_module) {
     if(!go_outdir || !*go_outdir) return 0;
@@ -1140,6 +1187,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
          * helpers the converters call (only when the walk classified one,
          * so every other tree is unchanged). The Flat bytes record holds the
          * arcs, one little-endian uint32 per arc. */
+        size_t ideq_at = strlen(s);
         size_t oid_at = 0;
         int oid_hdrs = (go_string_hdr_mask() & (1u << 15)) != 0;
         if(oid_hdrs) oid_at = strlen(s);
@@ -1437,6 +1485,32 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                 memcpy(ns + oid_at + pl, s + oid_at, sl - oid_at + 1);
                 free(s);
                 s = ns;
+            }
+        }
+        {
+            int uo = strstr(s + ideq_at, "asn1cgo_oid_eq(") != NULL;
+            int ux = strstr(s + ideq_at, "asn1cgo_xer_eq(") != NULL;
+            /* the OID headers only where an OID id is compared: the other
+             * modules have no copy of them */
+            size_t il = uo ? strlen(GO_IDEQ_OIDINC) + strlen(GO_IDEQ_OID) : 0,
+                   xl = ux ? strlen(GO_IDEQ_XER) : 0, sl = strlen(s);
+            if(uo || ux) {
+                char *ns = malloc(sl + il + xl + 1);
+                if(!ns) { rc = -1; }
+                else {
+                    char *w = ns;
+                    memcpy(w, s, ideq_at); w += ideq_at;
+                    if(uo) {
+                        memcpy(w, GO_IDEQ_OIDINC, strlen(GO_IDEQ_OIDINC));
+                        w += strlen(GO_IDEQ_OIDINC);
+                        memcpy(w, GO_IDEQ_OID, strlen(GO_IDEQ_OID));
+                        w += strlen(GO_IDEQ_OID);
+                    }
+                    if(ux) { memcpy(w, GO_IDEQ_XER, xl); w += xl; }
+                    memcpy(w, s + ideq_at, sl - ideq_at + 1);
+                    free(s);
+                    s = ns;
+                }
             }
         }
         if(rc == 0 && conv_fwrite_all(cpath, s) < 0) rc = -1;

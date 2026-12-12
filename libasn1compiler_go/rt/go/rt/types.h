@@ -6,6 +6,7 @@
 #define ASN1CGO_RT_TYPES_H
 
 #include <stddef.h>
+#include <string.h>
 #include <stdint.h>
 
 /*
@@ -67,5 +68,39 @@ _Static_assert(offsetof(asn1cgo_raw_flat, raw) == 8, "offRawFlatRaw");
 _Static_assert(sizeof(asn1cgo_cu_flat) == 32, "sizeofCuFlat");
 _Static_assert(offsetof(asn1cgo_cu_flat, index) == 8, "offCuFlatIndex");
 _Static_assert(offsetof(asn1cgo_cu_flat, raw) == 16, "offCuFlatRaw");
+
+/*
+ * The content octets of an INTEGER_t that the Go side holds as its two's
+ * complement big-endian bytes (X.690 8.3): the shortest form of the value
+ * (X.690 8.3.2: no octet that is 0 followed by a bit 0, none that is 0xff
+ * followed by a bit 1), and one octet 0 for no octets at all. Returns a
+ * pointer into buf, or to a static zero octet, and sets *n.
+ */
+static inline const uint8_t *
+asn1cgo_int_trim(const uint8_t *buf, size_t len, size_t *n) {
+    static const uint8_t zero = 0;
+    if(!buf || len == 0) {
+        *n = 1;
+        return &zero;
+    }
+    while(len > 1 && ((buf[0] == 0x00 && !(buf[1] & 0x80))
+                      || (buf[0] == 0xff && (buf[1] & 0x80)))) {
+        buf++;
+        len--;
+    }
+    *n = len;
+    return buf;
+}
+
+/*
+ * Is the Flat INTEGER_t value f (content octets in any form) the value whose
+ * shortest content octets are want[0..n)?
+ */
+static inline int
+asn1cgo_int_is(const asn1cgo_bytes_flat *f, const uint8_t *want, size_t n) {
+    size_t k = 0;
+    const uint8_t *p = asn1cgo_int_trim(f->buf, f->len, &k);
+    return k == n && memcmp(p, want, n) == 0;
+}
 
 #endif /* ASN1CGO_RT_TYPES_H */

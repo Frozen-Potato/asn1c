@@ -1,4 +1,4 @@
--- INTEGER named numbers beyond 64 bits (X.680 19.5): no C constant, still generated
+-- INTEGER named numbers beyond 64 bits (X.680 19.5): no C constant, held as INTEGER_t, a []byte in Go
 Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 	Wide ::= INTEGER {
 		zero(0), maxInt64(9223372036854775807), twoP63(9223372036854775808),

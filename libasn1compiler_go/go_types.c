@@ -89,7 +89,8 @@ go_leaf_underlying(go_leaf_kind k) {
     case GLEAF_NULL:      return "struct{}";
     case GLEAF_REAL:      return "float64";
     case GLEAF_REAL32:    return "float32";
-    case GLEAF_OCTETS:    return "[]byte";
+    case GLEAF_OCTETS:
+    case GLEAF_BIGINT:    return "[]byte";
     case GLEAF_OID:
     case GLEAF_ROID:      return "[]uint64";
     case GLEAF_STRING:

@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): Go: an OPTIONAL NULL member (b NULL OPTIONAL) can
+      be present: Encode wrote it as absent (APER 40 for c0) and Decode never
+      set it, also with RepresentAsPointer; the member is a *struct{} slot and
+      every codec writes and reads it as C does (KNOWN-ISSUES row 238). Test:
+      e2e nullopt.
+    * Fixed: Go: a table whose identifier is an OBJECT IDENTIFIER, a
+      RELATIVE-OID or a constructed type (SEQUENCE, SET, CHOICE, SEQUENCE OF,
+      SET OF) is generated; the row is found by the arcs or by abstract value
+      (X.682 10.19 a), as in C (KNOWN-ISSUES row 239). Test: e2e tableids2.
+    * Fixed: Go: an INTEGER held as INTEGER_t with no bound (-fwide-types, a
+      CHOICE alternative, a named number beyond 64 bits) is generated as a
+      []byte of content octets (X.690 8.3), of any size, also as the id of a
+      table; new rt.IntegerBig, rt.IntegerFromBig, rt.IntegerFromInt64
+      (KNOWN-ISSUES row 240). Test: e2e bigint.
     * Fixed: a DEFAULT is a value of its member's type with the whole constraint
       (X.680 25.12, 51.2 - 51.7), and a DEFAULT that is not is now refused: one
       outside the subtype of a member of an instance of a parameterized type

@@ -179,6 +179,7 @@ go_mint_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
         case GLEAF_REAL:   ctype = "double"; break;
         case GLEAF_REAL32: ctype = "float"; break;
         case GLEAF_OCTETS: ctype = "OCTET_STRING_t"; break;
+        case GLEAF_BIGINT: ctype = "INTEGER_t"; break;
         case GLEAF_OID:    ctype = "OBJECT_IDENTIFIER_t"; break;
         case GLEAF_ROID:   ctype = "RELATIVE_OID_t"; break;
         case GLEAF_STRING:
@@ -481,9 +482,41 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
                      : dv->value.v_integer ? "true" : "false");
         break;
     case ASN_BASIC_INTEGER:
-    case ASN_BASIC_ENUMERATED:
+    case ASN_BASIC_ENUMERATED: {
+        int lk = -1;
+        if(term->expr_type == ASN_BASIC_INTEGER) {
+            int save_nr = ctx->wide_nr, save_hit = ctx->wide_hit;
+            ctx->wide_nr = 1;
+            lk = go_classify_leaf(ctx, term, member_path);
+            ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
+            if(ctx->bag->failed) return;
+        }
+        if(lk == GLEAF_BIGINT) {
+            /* the content octets of the value (X.690 8.3): its shortest
+             * two's complement form, most significant octet first */
+            asn1c_integer_t v = dv->value.v_integer;
+            unsigned char oc[32];
+            int n = 0;
+            char t[16];
+            for(;;) {
+                unsigned char b = (unsigned char)(v & 0xff);
+                oc[n++] = b;
+                v >>= 8;
+                if((v == 0 && !(b & 0x80)) || (v == -1 && (b & 0x80)))
+                    break;
+                if(n == (int)sizeof oc) break;
+            }
+            form = 2;
+            lit = strdup("");
+            for(int i = n - 1; i >= 0; i--) {
+                snprintf(t, sizeof t, "%s0x%02x", i != n - 1 ? ", " : "", oc[i]);
+                lit = go_str_append(lit, t);
+            }
+            break;
+        }
         lit = strdup(asn1p_itoa(dv->value.v_integer));
         break;
+    }
     case ASN_BASIC_OCTET_STRING: {
         int bits = dv->value.binary_vector.size_in_bits;
         int nb = (bits + 7) / 8;

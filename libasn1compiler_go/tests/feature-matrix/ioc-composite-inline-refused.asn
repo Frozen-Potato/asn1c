@@ -1,0 +1,9 @@
+-- A constructed id type written in the class: refused, as every member typed by an inline constructed class field type (a row of the C table needs a name to compare the values by)
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	CL ::= CLASS { &id SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	S CL ::= {
+		{ ID { a 1, b TRUE } VALUE BOOLEAN } |
+		{ ID { a 2, b FALSE } VALUE INTEGER (0..9) } }
+	T ::= SEQUENCE { id CL.&id ({S}), v CL.&Value ({S}{@id}) }
+END

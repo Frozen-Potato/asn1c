@@ -1,0 +1,10 @@
+-- X.682 10.15: the id is constrained by S1, the open type by S2 (refused by the C pass, which runs before the Go backend)
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	CL ::= CLASS { &id INTEGER (0..100) UNIQUE, &Value }
+		WITH SYNTAX { ID &id TYPE &Value }
+	o1 CL ::= { ID 1 TYPE BOOLEAN }
+	o2 CL ::= { ID 2 TYPE INTEGER (0..9) }
+	S1 CL ::= { o1 }
+	S2 CL ::= { o1 | o2 }
+	T ::= SEQUENCE { id CL.&id({S1}), v CL.&Value({S2}{@id}) }
+END

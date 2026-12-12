@@ -34,7 +34,9 @@ static char *column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int column_is_inline(asn1p_expr_t *field);
 static int cell_id_is_literal(asn1p_expr_t *cv);
 static int ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field,
-                       const asn1p_value_t *v, char **pred, const char **why);
+                       asn1p_expr_t *cv, const asn1p_value_t *v, char **pred,
+                       const char **why);
+unsigned go_names_compiler_flags(void);
 
 
 /* The member of a SEQUENCE or SET that refers to a fixed-type class field
@@ -150,8 +152,8 @@ go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
  * character string or time type the abstract value is the string (X.680 46.3,
  * 47.3: a time is a VisibleString value), as the C tables compare them. */
 static int
-ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, const asn1p_value_t *v,
-            char **pred, const char **why) {
+ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
+            const asn1p_value_t *v, char **pred, const char **why) {
     asn1p_expr_t *fd = field ? TQ_FIRST(&field->members) : NULL;
     asn1p_expr_t *ft = fd ? asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, fd)
                           : NULL;
@@ -161,7 +163,36 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, const asn1p_value_t *v,
     *why = NULL;
     if(!ft) return 0;
     switch(ft->expr_type) {
-    case ASN_BASIC_INTEGER:
+    case ASN_BASIC_INTEGER: {
+        /* an INTEGER held as INTEGER_t with no bound is []byte in Go: the
+         * row is found by value from the octets */
+        int save_nr = ctx->wide_nr, save_hit = ctx->wide_hit, lk;
+        asn1c_integer_t iv;
+        unsigned char oc[32];
+        int k = 0;
+        if(!v || v->type != ATV_INTEGER) return 0;
+        ctx->wide_nr = 1;
+        lk = go_classify_leaf(ctx, ft, NULL);
+        ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
+        if(ctx->bag->failed || lk != GLEAF_BIGINT) return 0;
+        iv = v->value.v_integer;
+        for(;;) {
+            unsigned char b = (unsigned char)(iv & 0xff);
+            oc[k++] = b;
+            iv >>= 8;
+            if((iv == 0 && !(b & 0x80)) || (iv == -1 && (b & 0x80))) break;
+            if(k == (int)sizeof oc) break;
+        }
+        p = malloc(160 + (size_t)k * 6);
+        if(!p) return 0;
+        n = (size_t)sprintf(p, "asn1cgo_int_is(&($ID), (const uint8_t[]){ ");
+        for(i = 0; i < (size_t)k; i++)
+            n += (size_t)sprintf(p + n, "%s0x%02x", i ? ", " : "",
+                                 oc[k - 1 - (int)i]);
+        sprintf(p + n, " }, %d)", k);
+        *pred = p;
+        return 1;
+    }
     case ASN_BASIC_ENUMERATED:
         return 0;
     case ASN_BASIC_BIT_STRING:
@@ -195,19 +226,85 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, const asn1p_value_t *v,
         return 1;
     }
     case ASN_BASIC_OBJECT_IDENTIFIER:
-        *why = "an OBJECT IDENTIFIER identifier";
-        return -1;
-    case ASN_BASIC_RELATIVE_OID:
-        *why = "a RELATIVE-OID identifier";
-        return -1;
+    case ASN_BASIC_RELATIVE_OID: {
+        /* the arcs: the Flat id is the arcs too, but the row is found on the
+         * C tree value (the contents octets), as the id of every table
+         * whose id has no fixed-size Flat form is */
+        arg_t darg;
+        uint32_t *arcs = NULL;
+        size_t na = 0, k;
+        const char *w = "";
+        int rel = ft->expr_type == ASN_BASIC_RELATIVE_OID;
+        if(!v || !cv) return 0;
+        memset(&darg, 0, sizeof darg);
+        darg.asn = ctx->asn;
+        darg.ns = ctx->ns;
+        darg.expr = cv;
+        darg.flags = (enum asn1c_flags)go_names_compiler_flags();
+        if(!asn1c_oid_value_arcs(&darg, cv, rel, &arcs, &na, &w)) {
+            *why = rel ? "a RELATIVE-OID identifier whose value is not valid"
+                       : "an OBJECT IDENTIFIER identifier whose value is not valid";
+            return -1;
+        }
+        cap = 160 + (na + 1) * 12;
+        p = malloc(cap);
+        if(!p) { free(arcs); return 0; }
+        n = (size_t)snprintf(p, cap,
+                             "T:asn1cgo_oid_eq(&($ID), (const uint32_t[]){ ");
+        for(k = 0; k < na; k++)
+            n += (size_t)snprintf(p + n, cap - n, "%s%uU", k ? ", " : "",
+                                  (unsigned)arcs[k]);
+        if(!na) n += (size_t)snprintf(p + n, cap - n, "0U");
+        snprintf(p + n, cap - n, " }, %zu, %d)", na, rel);
+        free(arcs);
+        *pred = p;
+        return 1;
+    }
     case ASN_CONSTR_SEQUENCE:
     case ASN_CONSTR_SET:
     case ASN_CONSTR_CHOICE:
     case ASN_CONSTR_SEQUENCE_OF:
-    case ASN_CONSTR_SET_OF:
-        *why = "an identifier that is a constructed value (SEQUENCE, SET, "
-               "CHOICE, SEQUENCE OF or SET OF)";
-        return -1;
+    case ASN_CONSTR_SET_OF: {
+        /* the value as XER text, compared with the C tree id as decoded
+         * values (X.682 10.19 a: the abstract values are equal), as the C
+         * tables do. The descriptor is the one of the named type. */
+        arg_t darg;
+        char *text;
+        const char *w = "";
+        if(!v || !cv) return 0;
+        if(!fd->reference) {
+            *why = "an identifier of a constructed type written in the "
+                   "class (give the type a name)";
+            return -1;
+        }
+        memset(&darg, 0, sizeof darg);
+        darg.asn = ctx->asn;
+        darg.ns = ctx->ns;
+        darg.expr = cv;
+        darg.flags = (enum asn1c_flags)go_names_compiler_flags();
+        text = asn1c_value_xer_text(&darg, cv, fd, v, 0, &w);
+        if(!text) {
+            *why = "an identifier of a constructed type whose value cannot "
+                   "be converted";
+            return -1;
+        }
+        size_t tlen = strlen(text);
+        cap = 128 + tlen * 4;
+        p = malloc(cap);
+        if(!p) { free(text); return 0; }
+        n = (size_t)snprintf(p, cap, "T:asn1cgo_xer_eq($TD, &($ID), \"<d>");
+        for(i = 0; i < tlen; i++) {
+            unsigned char c = (unsigned char)text[i];
+            if(c == '"' || c == '\\' || c == '?' || c < 0x20 || c >= 0x7f)
+                n += (size_t)snprintf(p + n, cap - n, "\\%03o", c);
+            else
+                p[n++] = (char)c;
+        }
+        snprintf(p + n, cap - n, "</d>\")");
+        free(text);
+        *pred = p;
+        return 1;
+    }
     default:
         break;
     }
@@ -929,7 +1026,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                     if(v && idt_ && idt_->expr_type == ASN_BASIC_BIT_STRING) {
                         row_id_bits = 1;
                         row_id_set = 1;
-                    } else if(v && ioc_id_pred(ctx, ocell->field, v,
+                    } else if(v && ioc_id_pred(ctx, ocell->field, cv, v,
                                                &row_id_pred, &row_id_why)) {
                         row_id = 0;
                         row_id_set = 1;

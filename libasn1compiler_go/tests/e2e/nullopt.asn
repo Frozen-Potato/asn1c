@@ -1,0 +1,25 @@
+-- An OPTIONAL NULL member can be present: the Go field is a *struct{}, nil
+-- when absent. The C tree slot is a NULL_t pointer (test 338 is C only).
+NullOpt DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+NullT ::= NULL
+
+NoSeq ::= SEQUENCE { b NULL OPTIONAL, z BOOLEAN }
+NoTwo ::= SEQUENCE { a NULL OPTIONAL, b NULL OPTIONAL, c INTEGER (0..9) OPTIONAL, z BOOLEAN }
+NoPtr ::= SEQUENCE {
+    --<ASN1C:RepresentAsPointer>--
+    b NULL OPTIONAL,
+    z BOOLEAN
+}
+NoSet ::= SET { b NULL OPTIONAL, z BOOLEAN }
+NoNest ::= SEQUENCE { d SEQUENCE { e NULL OPTIONAL } OPTIONAL, z BOOLEAN }
+NoExt ::= SEQUENCE { z BOOLEAN, ..., e NULL OPTIONAL }
+NoGrp ::= SEQUENCE { z BOOLEAN, ..., [[ g NULL OPTIONAL, h BOOLEAN ]] }
+NoRef ::= SEQUENCE { b NullT OPTIONAL, z BOOLEAN }
+NoInner ::= SEQUENCE { b NULL OPTIONAL, z BOOLEAN }
+NoList ::= SEQUENCE OF NoInner
+NoCh ::= CHOICE { s NoInner, n NULL }
+
+END

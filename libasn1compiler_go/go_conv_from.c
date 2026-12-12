@@ -46,6 +46,7 @@ flat_scalar(const char *prim) {
     if(strcmp(prim, "uint64_t") == 0) return "uint64_t";
     if(strcmp(prim, "int32_t") == 0) return "int32_t";
     if(strcmp(prim, "_bool32") == 0) return "int32_t";
+    if(strcmp(prim, "_null32") == 0) return "int32_t";
     return "int64_t";
 }
 
@@ -70,7 +71,7 @@ static char *ioc_node_from_body(void *t);
  * the tree OBJECT_IDENTIFIER_t, out_rec a pointer to the Flat record; larg /
  * marg are the (already quoted, or NULL) label arguments of asn1cgo_fail. */
 static int
-strz_oid(int strz) { return strz >= 2; }
+strz_oid(int strz) { return strz == 2 || strz == 3; }
 
 static char *
 oid_get_blk(const char *ind, int strz, const char *in_ptr, const char *out_rec,
@@ -845,15 +846,16 @@ node_from_body(void *t) {
                 "    }\n", go_flat_ir_strz(t) == 3, label, label,
                 go_flat_ir_strz(t) == 3 ? "RELATIVE-OID" : "OBJECT IDENTIFIER"); s = go_ca(s, _cf); free(_cf); }
         } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
+            const char *it_ = go_flat_ir_strz(t) == 4 ? "INTEGER_t" : "OCTET_STRING_t";
             { char *_cf = go_cfmt(
-                "    out->len = (size_t)((const OCTET_STRING_t *)in)->size;\n"
+                "    out->len = (size_t)((const %s *)in)->size;\n"
                 "    if (out->len) {\n"
                 "        out->buf = (uint8_t *)asn1cgo_arena_alloc(ar, out->len, 1);\n"
                 "        if (!out->buf) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", NULL, \"arena bytes (%%zu)\", out->len);\n"
-                "        memcpy(out->buf, ((const OCTET_STRING_t *)in)->buf, out->len);\n"
+                "        memcpy(out->buf, ((const %s *)in)->buf, out->len);\n"
                 "    } else {\n"
                 "        out->buf = NULL;\n"
-                "    }\n", label); s = go_ca(s, _cf); free(_cf); }
+                "    }\n", it_, label, it_); s = go_ca(s, _cf); free(_cf); }
         } else if(prim && strcmp(prim, "asn1cgo_bits_flat") == 0) {
             { char *_cf = go_cfmt(
                 "    {\n"
@@ -1051,9 +1053,11 @@ ioc_node_from_body(void *t) {
     { char *_cf = go_cfmt("        int32_t want_pr = 0;\n"); s = go_ca(s, _cf); free(_cf); }
     if(pk) {
         char *acc_ = go_cfmt("out->%s", id_member);
-        char *rs = go_conv_ioc_row_select(rows, nrows, acc_);
+        char *tacc_ = go_cfmt("in->%s", id_member);
+        char *td_ = go_conv_ioc_id_td(t, id_member);
+        char *rs = go_conv_ioc_row_select(rows, nrows, acc_, tacc_, td_, "");
         s = go_ca(s, rs);
-        free(rs); free(acc_);
+        free(rs); free(acc_); free(tacc_); free(td_);
     }
     { char *_cf = go_cfmt("        switch (%s) {\n", idrd); s = go_ca(s, _cf); free(_cf); }
     for(int i = 0; i < nrows; i++) {

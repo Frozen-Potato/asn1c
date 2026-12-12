@@ -99,7 +99,12 @@ typedef struct {
                           * STRING, BOOLEAN, a character string or time type,
                           * NULL, REAL): a C condition on the Flat id, the
                           * token $ID standing for the Flat id slot, that holds
-                          * when the id is the id of this row */
+                          * when the id is the id of this row. A condition that
+                          * starts with "T:" is made on the C tree id instead
+                          * ($ID is the tree slot, $TD the descriptor of its
+                          * type): OBJECT IDENTIFIER, RELATIVE-OID and the
+                          * constructed types, whose Flat form has no fixed
+                          * layout to compare */
 } conv_ioc_row;
 
 extern conv_ioc_row *g_go_conv_iocs;
@@ -153,7 +158,11 @@ int go_conv_ioc_row_null_alt(const conv_ioc_row *r);
 /* For a table whose id is no INTEGER: the C statements finding the row of
  * the Flat id acc into the local row_ (go_conv_to.c) */
 char *go_conv_ioc_row_select(const conv_ioc_row **rows, int nrows,
-                             const char *acc);
+                             const char *acc, const char *tacc, const char *td,
+                             const char *pre);
+/* The descriptor expression of the (named) type of the id member of the
+ * spec node t, "0" when its type has no name of its own. */
+char *go_conv_ioc_id_td(void *t, const char *id_member);
 
 /* The open type member's name in an IOC spec node ("value" when none is
  * recorded), and the renaming of the fixed spelling used by the IOC body

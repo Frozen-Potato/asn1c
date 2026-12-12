@@ -1,4 +1,4 @@
--- A table whose id column is a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF: the C backend selects by abstract value, the Go backend refuses it (exit 70) with the reason "an identifier that is a constructed value".
+-- A table whose id column is a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF: the C backend and the Go backend select by abstract value.
 -- OK: Everything is fine
 -- A value field of a class may be of a SEQUENCE, SET, CHOICE, SEQUENCE OF or
 -- SET OF type (X.681 9.5, 9.6: a fixed-type value field has any Type; UNIQUE
@@ -50,8 +50,6 @@ BEGIN
 	SeqPx ::= SEQUENCE { id CLP.&id ({SPx}), v CLP.&Value ({SPx}{@id}) }
 	ChP ::= CHOICE { id CLP.&id ({SP}), n NULL }
 	SofP ::= SEQUENCE OF CLP.&id ({SP})
-	TopP ::= CLP.&id ({SP})
-	TopPx ::= CLP.&id ({SPx})
 
 	CLT ::= CLASS { &id Uset UNIQUE, &Value }
 		WITH SYNTAX { ID &id VALUE &Value }
@@ -67,8 +65,6 @@ BEGIN
 	SeqTx ::= SEQUENCE { id CLT.&id ({STx}), v CLT.&Value ({STx}{@id}) }
 	ChT ::= CHOICE { id CLT.&id ({ST}), n NULL }
 	SofT ::= SEQUENCE OF CLT.&id ({ST})
-	TopT ::= CLT.&id ({ST})
-	TopTx ::= CLT.&id ({STx})
 
 	CLC ::= CLASS { &id Uch UNIQUE, &Value }
 		WITH SYNTAX { ID &id VALUE &Value }
@@ -84,8 +80,6 @@ BEGIN
 	SeqCx ::= SEQUENCE { id CLC.&id ({SCx}), v CLC.&Value ({SCx}{@id}) }
 	ChC ::= CHOICE { id CLC.&id ({SC}), n NULL }
 	SofC ::= SEQUENCE OF CLC.&id ({SC})
-	TopC ::= CLC.&id ({SC})
-	TopCx ::= CLC.&id ({SCx})
 
 	CLL ::= CLASS { &id Ulist UNIQUE, &Value }
 		WITH SYNTAX { ID &id VALUE &Value }
@@ -101,8 +95,6 @@ BEGIN
 	SeqLx ::= SEQUENCE { id CLL.&id ({SLx}), v CLL.&Value ({SLx}{@id}) }
 	ChL ::= CHOICE { id CLL.&id ({SL}), n NULL }
 	SofL ::= SEQUENCE OF CLL.&id ({SL})
-	TopL ::= CLL.&id ({SL})
-	TopLx ::= CLL.&id ({SLx})
 
 	CLM ::= CLASS { &id Umset UNIQUE, &Value }
 		WITH SYNTAX { ID &id VALUE &Value }
@@ -118,8 +110,6 @@ BEGIN
 	SeqMx ::= SEQUENCE { id CLM.&id ({SMx}), v CLM.&Value ({SMx}{@id}) }
 	ChM ::= CHOICE { id CLM.&id ({SM}), n NULL }
 	SofM ::= SEQUENCE OF CLM.&id ({SM})
-	TopM ::= CLM.&id ({SM})
-	TopMx ::= CLM.&id ({SMx})
 
 	CLE ::= CLASS { &id Ext UNIQUE, &Value }
 		WITH SYNTAX { ID &id VALUE &Value }
@@ -135,8 +125,6 @@ BEGIN
 	SeqEx ::= SEQUENCE { id CLE.&id ({SEx}), v CLE.&Value ({SEx}{@id}) }
 	ChE ::= CHOICE { id CLE.&id ({SE}), n NULL }
 	SofE ::= SEQUENCE OF CLE.&id ({SE})
-	TopE ::= CLE.&id ({SE})
-	TopEx ::= CLE.&id ({SEx})
 
 	CLD ::= CLASS { &id Dflt UNIQUE, &Value }
 		WITH SYNTAX { ID &id VALUE &Value }
@@ -152,8 +140,6 @@ BEGIN
 	SeqDx ::= SEQUENCE { id CLD.&id ({SDx}), v CLD.&Value ({SDx}{@id}) }
 	ChD ::= CHOICE { id CLD.&id ({SD}), n NULL }
 	SofD ::= SEQUENCE OF CLD.&id ({SD})
-	TopD ::= CLD.&id ({SD})
-	TopDx ::= CLD.&id ({SDx})
 
 	CLN ::= CLASS { &id Nest UNIQUE, &Value }
 		WITH SYNTAX { ID &id VALUE &Value }
@@ -169,7 +155,5 @@ BEGIN
 	SeqNx ::= SEQUENCE { id CLN.&id ({SNx}), v CLN.&Value ({SNx}{@id}) }
 	ChN ::= CHOICE { id CLN.&id ({SN}), n NULL }
 	SofN ::= SEQUENCE OF CLN.&id ({SN})
-	TopN ::= CLN.&id ({SN})
-	TopNx ::= CLN.&id ({SNx})
 
 END

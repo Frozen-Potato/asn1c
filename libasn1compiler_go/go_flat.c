@@ -439,7 +439,8 @@ go_flat_leaf(const char *cid, const char *prim, const char *module) {
 /* The string / OID flags of a bytes leaf kind. strk: 1 BMPString, 2
  * UniversalString, 3 OBJECT IDENTIFIER, 4 RELATIVE-OID (the Go glue converts
  * at the boundary); strz: 1 restricted string / time type, 2 OBJECT
- * IDENTIFIER, 3 RELATIVE-OID (the C converters: allocate when empty / go
+ * IDENTIFIER, 3 RELATIVE-OID, 4 INTEGER_t content octets (trimmed to the
+ * shortest two's complement form when written to the tree) (the C converters: allocate when empty / go
  * through the arc functions). Returns 0 when gleaf has neither. */
 static int
 gleaf_str_flags(int gleaf, int *strk, int *strz) {
@@ -449,6 +450,7 @@ gleaf_str_flags(int gleaf, int *strk, int *strz) {
     case GLEAF_STRING_Z: *strk = 0; *strz = 1; return 1;
     case GLEAF_OID: *strk = 3; *strz = 2; return 1;
     case GLEAF_ROID: *strk = 4; *strz = 3; return 1;
+    case GLEAF_BIGINT: *strk = 0; *strz = 4; return 1;
     default: return 0;
     }
 }
@@ -835,6 +837,7 @@ flat_prim_layout(const char *prim, uint64_t *size, uint64_t *align) {
         {"int8_t", 1, 1},   {"uint8_t", 1, 1},
         {"int16_t", 2, 2},  {"uint16_t", 2, 2},
         {"int32_t", 4, 4},  {"uint32_t", 4, 4},  {"_bool32", 4, 4},
+        {"_null32", 4, 4},
         {"int64_t", 8, 8},  {"uint64_t", 8, 8},
         {"size_t", 8, 8},
         {"double", 8, 8},   {"float", 4, 4},
@@ -1164,7 +1167,7 @@ render_struct_body(flat_type *t, char **s, int indent) {
             *s = fa(*s, ";\n");
             continue;
         }
-        if(m->kind == FT_PRIM) *s = fa(*s, strcmp(m->prim, "_bool32") == 0 ? "int32_t" : m->prim);
+        if(m->kind == FT_PRIM) *s = fa(*s, (strcmp(m->prim, "_bool32") == 0 || strcmp(m->prim, "_null32") == 0) ? "int32_t" : m->prim);
         else {   /* FT_REF */
             flat_type *r = flat_ref_resolve(m->ref);
             *s = fa(*s, r ? r->name : m->ref);

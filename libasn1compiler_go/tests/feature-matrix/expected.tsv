@@ -86,7 +86,7 @@ ioc-rename-member	OK
 ioc-two-crit	REFUSED	asn1cgo: open type value
 ioc-enum-crit	REFUSED	inline ENUMERATED
 ioc-bitstring-key	REFUSED	has a BIT STRING identifier, which the Go backend does not support
-int-named-wide	REFUSED	INTEGER Wide resolves to INTEGER_t with no combined constraints
+int-named-wide	OK
 int-named-wide-c	OK
 choice-unknown-skip	OK
 choice-unknown-keep	OK
@@ -146,5 +146,13 @@ ioc-setof-elem-outer	OK
 ioc-setof-elem-unknown	OK
 ioc-setof-elem-choice	REFUSED	X.682 10.14
 ioc-scalar-ids	OK
-ioc-composite-ids	REFUSED	has an identifier that is a constructed value
 ioc-type-field-default	OK
+ioc-composite-ids	OK
+int-wide-unconstrained	OK
+null-optional	OK
+ioc-oid-ids	OK
+ioc-relation-other-set	REFUSED	X.682 10.15
+ioc-relation-no-table	REFUSED	X.682 10.15
+ioc-relation-other-set-nested	REFUSED	X.682 10.15
+ioc-relation-other-set-type	REFUSED	X.682 10.15
+ioc-composite-inline-refused	REFUSED	leaf terminal of unsupported kind
