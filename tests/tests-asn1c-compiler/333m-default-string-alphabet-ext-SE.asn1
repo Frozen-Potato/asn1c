@@ -1,0 +1,5 @@
+-- SE: the extension marker adds no value (X.680 50.2 NOTE 6), so d is outside FROM("a".."c", ...) (25.12, 51.7.4).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a IA5String (FROM("a".."c", ...)) DEFAULT "d", z BOOLEAN }
+END

@@ -1,0 +1,7 @@
+-- SE: identifier : value is not a value of a type that is a reference to ENUMERATED.
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { e1(0), e2(1) }
+	F ::= E
+	T ::= SEQUENCE { e F DEFAULT e1 : 1, z BOOLEAN }
+END

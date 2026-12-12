@@ -56,7 +56,7 @@ BEGIN
 		int1-c	Int1	(-2..MAX) DEFAULT 3,
 		int4	[2] Int4,
 		int4-c	Int4	(MIN..7),
-		bool	BOOLEAN	DEFAULT 1,
+		bool	BOOLEAN	DEFAULT TRUE,
 		enum-c	ENUMERATED { one(1), two(2), ..., three(3) },
 		...,
 		int5-c	Int5 (5) OPTIONAL,

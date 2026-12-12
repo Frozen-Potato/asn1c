@@ -1,0 +1,6 @@
+-- SE: braces are not a value of ENUMERATED (X.680 20.8, 25.12).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { e1(0), e2(1) }
+	T ::= SEQUENCE { e E DEFAULT { x 1 }, z BOOLEAN }
+END

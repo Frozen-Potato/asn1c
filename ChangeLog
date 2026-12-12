@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: a DEFAULT is a value of its member's type with the whole constraint
+      (X.680 25.12, 51.2 - 51.7), and a DEFAULT that is not is now refused: one
+      outside the subtype of a member of an instance of a parameterized type
+      (T{INTEGER (1..10)} with DEFAULT 0 in T), an INTEGER in the gap of a union
+      or in an EXCEPT part (INTEGER (1..3 | 7..9) DEFAULT 5), an OCTET STRING,
+      BIT STRING or character string outside its SIZE or its permitted alphabet,
+      and a REAL, string or INTEGER inside the braces of a constructed DEFAULT
+      that is outside the subtype of its member; an extension marker adds no
+      value (X.680 50.2 NOTE 6), so a value in the root or in the additions is
+      accepted and one in neither is refused. A braced, identifier : value,
+      numeric or TRUE / FALSE DEFAULT of a type that does not take that notation
+      (BOOLEAN DEFAULT 0, INTEGER DEFAULT { 3 }, ENUMERATED DEFAULT { x 1 },
+      X.680 18.3, 19.9, 20.8) is refused instead of generating a member without
+      default callbacks (KNOWN-ISSUES rows 241, 242, 243, 244). Test: check-332,
+      check-default-subtype.sh.
     * Fixed: a type field of a class may have a default type (&V DEFAULT
       BOOLEAN, X.681 9.5 TypeOptionalitySpec), which was a syntax error; an
       object that leaves the field out has the default type as the type of

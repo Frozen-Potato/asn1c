@@ -1,0 +1,6 @@
+-- SE: no enumerator of E has the number 5, so 5 is not a value of E (X.680 20.8, 20.10, 25.12).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { a(0), b(1) }
+	T ::= SEQUENCE { e E DEFAULT 5, z BOOLEAN }
+END

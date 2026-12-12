@@ -1,12 +1,12 @@
--- OK: DEFAULT values inside the subtype, and the cases that are not judged
--- (an extensible constraint, whose additions are not known).
+-- OK: DEFAULT values inside the subtype (the root of an extensible constraint
+-- included; one outside it is refused, see 334r-default-int-ext-SE.asn1).
 ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 	Sub ::= INTEGER (1..3)
 	T ::= SEQUENCE {
 		a INTEGER (1..3) DEFAULT 3,
 		b INTEGER (MIN..0) DEFAULT -5,
-		c INTEGER (1..3, ...) DEFAULT 7,
+		c INTEGER (1..3, ...) DEFAULT 3,
 		r REAL (1.5..2.5) DEFAULT 2.5,
 		u REAL (1.5 | 2.5) DEFAULT 2.5,
 		x REAL (1.5..<2.5) DEFAULT 1.5,

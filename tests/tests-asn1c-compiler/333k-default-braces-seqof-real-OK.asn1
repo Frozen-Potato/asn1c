@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the code generator: a REAL element of a SEQUENCE OF
+-- inside a DEFAULT outside its subtype (X.680 25.12, 29.12, 51.4.2).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE OF REAL (0.5..1.5) DEFAULT { 1.0, 2.5 }, z BOOLEAN }
+END

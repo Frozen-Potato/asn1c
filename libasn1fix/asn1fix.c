@@ -305,9 +305,9 @@ asn1f_fix_module__phase_2(arg_t *arg) {
 		RET2RVAL(ret, rvalue);
 
 		/*
-		 * A DEFAULT is a value of the type with its constraints. Not
-		 * done for the instances of a parameterized type, whose
-		 * actual parameters are not known here.
+		 * A DEFAULT is a value of the type with its constraints
+		 * (the instances of a parameterized type are visited, the
+		 * definition itself is not).
 		 */
 		ret = asn1f_recurse_expr(arg, asn1f_check_default_in_subtype);
 		RET2RVAL(ret, rvalue);
@@ -477,140 +477,156 @@ asn1f_resolve_constraints(arg_t *arg) {
 }
 
 /*
- * Three-valued test whether the real number d is in the value set that the
- * subtype constraint ct gives to a REAL type (X.680 51.2, 51.4, 51.7):
- * 1 it is, 0 it is not, -1 not known (a part that is not value notation, an
- * extension marker, a reference). The order for ranges is MINUS-INFINITY <
- * negative numbers < minus zero < plus zero < positive numbers (51.4.2).
- */
-static int
-real_cmp(double a, double b) {
-	if(a < b) return -1;
-	if(a > b) return 1;
-	if(a == 0.0 && b == 0.0) {
-		int sa = (1.0 / a) < 0.0, sb = (1.0 / b) < 0.0;
-		return sa == sb ? 0 : (sa ? -1 : 1);
-	}
-	return 0;
-}
-
-static int
-real_end(const asn1p_value_t *v, double *d) {
-	if(!v) return 0;
-	if(v->type == ATV_REAL) { *d = v->value.v_double; return *d == *d; }
-	if(v->type == ATV_INTEGER) { *d = (double)v->value.v_integer; return 1; }
-	return 0;
-}
-
-static int
-real_in_set(const asn1p_constraint_t *ct, double d) {
-	unsigned int i;
-	int r, t;
-	double a, b;
-
-	switch(ct->type) {
-	case ACT_EL_VALUE:
-		if(!real_end(ct->value, &a)) return -1;
-		return real_cmp(d, a) == 0;
-	case ACT_EL_RANGE:
-	case ACT_EL_LLRANGE:
-	case ACT_EL_RLRANGE:
-	case ACT_EL_ULRANGE: {
-		int lopen = ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE;
-		int ropen = ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE;
-		if(!ct->range_start || !ct->range_stop) return -1;
-		if(ct->range_start->type != ATV_MIN) {
-			if(!real_end(ct->range_start, &a)) return -1;
-			t = real_cmp(d, a);
-			if(lopen ? t <= 0 : t < 0) return 0;
-		}
-		if(ct->range_stop->type != ATV_MAX) {
-			if(!real_end(ct->range_stop, &b)) return -1;
-			t = real_cmp(d, b);
-			if(ropen ? t >= 0 : t > 0) return 0;
-		}
-		return 1;
-	}
-	case ACT_CA_SET:
-	case ACT_CA_INT:
-		r = 1;
-		for(i = 0; i < ct->el_count; i++) {
-			t = real_in_set(ct->elements[i], d);
-			if(t == 0) return 0;
-			if(t < 0) r = -1;
-		}
-		return r;
-	case ACT_CA_UNI:
-	case ACT_CA_CSV:
-		r = 0;
-		for(i = 0; i < ct->el_count; i++) {
-			if(ct->elements[i]->type == ACT_EL_EXT) {
-				if(r == 0) r = -1;
-				continue;
-			}
-			t = real_in_set(ct->elements[i], d);
-			if(t == 1) return 1;
-			if(t < 0) r = -1;
-		}
-		return r;
-	case ACT_CA_EXC:
-		if(ct->el_count != 2) return -1;
-		r = real_in_set(ct->elements[0], d);
-		if(r == 0) return 0;
-		t = real_in_set(ct->elements[1], d);
-		if(t < 0 || r < 0) return -1;
-		return t ? 0 : 1;
-	default:
-		return -1;
-	}
-}
-
-/*
  * The DEFAULT of a member is a value of the member's type with its subtype
- * constraints (X.680 25.12), so an INTEGER or REAL DEFAULT outside the
- * constraint is an error. Only what is understood is judged: no extensible
- * constraint, no part that is not a plain value or range.
+ * constraints (X.680 25.12), so a DEFAULT that is not written as a value of
+ * the type, or that lies outside the constraint, is an error. Judged for
+ * INTEGER, REAL, OCTET STRING, BIT STRING and character string types (whole
+ * constraint, 51.2 - 51.7); only what is understood is judged: a part that is
+ * not a plain value, range, SIZE or FROM, leaves the DEFAULT accepted; an
+ * extension marker adds no value (X.680 50.2 NOTE 6). An instance of a parameterized
+ * type is judged as the member it became.
  */
+static int
+default_utf8_chars(const asn1p_value_t *dv) {
+	int i, n = 0;
+	for(i = 0; i < dv->value.string.size; i++)
+		if((dv->value.string.buf[i] & 0xC0) != 0x80) n++;
+	return n;
+}
+
 static int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *top_parent;
 	asn1p_expr_type_e etype;
 	asn1p_value_t *dv = expr->marker.default_value;
+	const char *what = "";
 	int bad = 0;
 
-	if(!dv || !expr->combined_constraints)
+	if(!dv)
 		return 0;
-	for(top_parent = expr; top_parent; top_parent = top_parent->parent_expr)
-		if(top_parent->spec_index >= 0)
-			return 0;	/* inside an instance of a parameterized type */
 	top_parent = asn1f_find_terminal_type(arg, expr);
 	if(!top_parent)
 		return 0;
 	etype = top_parent->expr_type;
+
+	/* X.680 18.3, 19.9, 20.8: the value notations of these types */
+	if(etype == ASN_BASIC_BOOLEAN || etype == ASN_BASIC_INTEGER
+	   || etype == ASN_BASIC_ENUMERATED) {
+		switch(dv->type) {
+		case ATV_UNPARSED:
+		case ATV_VALUESET:
+		case ATV_CHOICE_IDENTIFIER:
+		case ATV_STRING:
+		case ATV_BITVECTOR:
+		case ATV_TUPLE:
+		case ATV_QUADRUPLE:
+		case ATV_NULL:
+		case ATV_REAL:
+			bad = 1;
+			break;
+		case ATV_INTEGER:
+			bad = etype == ASN_BASIC_BOOLEAN;
+			if(etype == ASN_BASIC_ENUMERATED) {
+				/*
+				 * The parser turned the enumerator name into its
+				 * number: some enumerator must have that number.
+				 */
+				asn1p_expr_t *m;
+				bad = 1;
+				TQ_FOR(m, &(top_parent->members), next) {
+					if(m->expr_type == A1TC_UNIVERVAL && m->value
+					   && m->value->type == ATV_INTEGER
+					   && m->value->value.v_integer
+						== dv->value.v_integer)
+						bad = 0;
+				}
+			}
+			break;
+		case ATV_TRUE:
+		case ATV_FALSE:
+			bad = etype != ASN_BASIC_BOOLEAN;
+			break;
+		default:
+			break;
+		}
+		if(bad) {
+			FATAL("The DEFAULT %s of \"%s\" at line %d is not a value "
+				"of its %s type: %s (X.680 25.12, %s)",
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?",
+				expr->_lineno,
+				etype == ASN_BASIC_BOOLEAN ? "BOOLEAN"
+				: etype == ASN_BASIC_INTEGER ? "INTEGER" : "ENUMERATED",
+				etype == ASN_BASIC_BOOLEAN ? "TRUE or FALSE"
+				: etype == ASN_BASIC_INTEGER ? "a number or a name of the type"
+				: "an enumerator name",
+				etype == ASN_BASIC_BOOLEAN ? "18.3"
+				: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8");
+			return -1;
+		}
+	}
+
+	if(!expr->combined_constraints)
+		return 0;
 	if(etype == ASN_BASIC_INTEGER && dv->type == ATV_INTEGER) {
 		asn1cnst_range_t *r = asn1constraint_compute_constraint_range(
 			expr->Identifier, etype, expr->combined_constraints,
 			ACT_EL_RANGE, 0, 0, CPR_noflags);
-		if(!r) return 0;
-		if(!r->extensible && !r->incompatible && !r->empty_constraint) {
-			if(r->left.type == ARE_VALUE
-			   && dv->value.v_integer < r->left.value) bad = 1;
-			if(r->right.type == ARE_VALUE
-			   && dv->value.v_integer > r->right.value) bad = 1;
+		if(r) {
+			if(!r->extensible && !r->incompatible && !r->empty_constraint) {
+				if(r->left.type == ARE_VALUE
+				   && dv->value.v_integer < r->left.value) bad = 1;
+				if(r->right.type == ARE_VALUE
+				   && dv->value.v_integer > r->right.value) bad = 1;
+			}
+			asn1constraint_range_free(r);
 		}
-		asn1constraint_range_free(r);
+		/* the gaps of a union and the EXCEPT parts */
+		if(asn1constraint_int_in_subtype(expr->combined_constraints,
+				dv->value.v_integer) == 0) bad = 1;
 	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_REAL
 		  && dv->value.v_double == dv->value.v_double) {
-		if(real_in_set(expr->combined_constraints, dv->value.v_double) == 0)
+		if(asn1constraint_real_in_subtype(expr->combined_constraints,
+				dv->value.v_double) == 0)
 			bad = 1;
+	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_INTEGER) {
+		if(asn1constraint_real_in_subtype(expr->combined_constraints,
+				(double)dv->value.v_integer) == 0)
+			bad = 1;
+	} else if((etype == ASN_BASIC_OCTET_STRING || etype == ASN_BASIC_BIT_STRING)
+		  && dv->type == ATV_BITVECTOR
+		  && dv->value.binary_vector.size_in_bits >= 0) {
+		asn1c_integer_t sz = dv->value.binary_vector.size_in_bits;
+		if(etype == ASN_BASIC_OCTET_STRING) sz = (sz + 7) / 8;
+		if(asn1constraint_size_in_subtype(expr->combined_constraints, sz) == 0) {
+			bad = 1;
+			what = " (the SIZE)";
+		}
+	} else if((etype & ASN_STRING_MASK) && dv->type == ATV_STRING
+		  && dv->value.string.buf) {
+		int utf8 = etype == ASN_STRING_UTF8String
+			|| etype == ASN_STRING_BMPString
+			|| etype == ASN_STRING_UniversalString;
+		asn1c_integer_t sz = utf8 ? default_utf8_chars(dv)
+					  : dv->value.string.size;
+		if(asn1constraint_size_in_subtype(expr->combined_constraints, sz) == 0) {
+			bad = 1;
+			what = " (the SIZE)";
+		} else if(!utf8 && asn1constraint_alphabet_in_subtype(
+				expr->combined_constraints,
+				dv->value.string.buf, dv->value.string.size) == 0) {
+			bad = 1;
+			what = " (the permitted alphabet)";
+		}
 	}
 	if(bad) {
 		FATAL("The DEFAULT %s of \"%s\" at line %d is outside the "
-			"subtype of its type; it must be a value of the type "
-			"including its constraints (X.680 25.12)",
+			"subtype of its type%s; it must be a value of the type "
+			"including its constraints (X.680 25.12, 51.2 - 51.7)",
 			asn1f_printable_value(dv),
-			expr->Identifier ? expr->Identifier : "?", expr->_lineno);
+			expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+			what);
 		return -1;
 	}
 	return 0;

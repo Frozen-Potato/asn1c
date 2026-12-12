@@ -1,0 +1,5 @@
+-- SE: a BIT STRING DEFAULT outside its SIZE, counted in bits (X.680 25.12, 51.5.4).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a BIT STRING (SIZE(3)) DEFAULT '1011'B, z BOOLEAN }
+END

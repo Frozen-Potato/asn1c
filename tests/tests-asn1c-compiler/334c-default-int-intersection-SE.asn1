@@ -1,0 +1,5 @@
+-- SE: 5 is in 1..9 but not in 6..20 of the intersection (X.680 25.12, 51.2).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a INTEGER (1..9 ^ 6..20) DEFAULT 5, z BOOLEAN }
+END

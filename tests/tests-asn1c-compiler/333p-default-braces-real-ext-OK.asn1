@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the code generator: the extension marker adds no value (X.680 50.2 NOTE 6), so
+-- a REAL inside the braces outside (1.0..2.0, ...) (25.12, 29.12, 51.4.2).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE { r REAL (1.0..2.0, ...) } DEFAULT { r 5.0 }, z BOOLEAN }
+END

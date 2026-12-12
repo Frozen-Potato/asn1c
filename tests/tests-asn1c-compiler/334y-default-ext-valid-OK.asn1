@@ -1,0 +1,19 @@
+-- OK: DEFAULT values in the root or in the extension additions of an extensible
+-- constraint are values of the type (X.680 25.12, 50.2 NOTE 6, 50.8): 7 is in the
+-- additions of I and a type that uses I without a further constraint keeps them.
+ModuleDefaultExtValid DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	I ::= INTEGER (1..3, ..., 7)
+	T ::= SEQUENCE {
+		a I DEFAULT 7,
+		b INTEGER (1..3, ..., 7) DEFAULT 7,
+		c INTEGER (1..3, ..., 7..9) DEFAULT 2,
+		d INTEGER (1..9 EXCEPT 3..4, ..., 3) DEFAULT 3,
+		e OCTET STRING (SIZE(2, ..., 3)) DEFAULT '010203'H,
+		f IA5String (FROM("a".."c", ..., "d")) DEFAULT "d",
+		g BIT STRING (SIZE(3, ..., 5)) DEFAULT '11111'B,
+		h REAL (1.0..2.0, ..., 5.0) DEFAULT 5.0,
+		i SEQUENCE { x INTEGER (1..3, ..., 7) } DEFAULT { x 7 },
+		z BOOLEAN
+	}
+END

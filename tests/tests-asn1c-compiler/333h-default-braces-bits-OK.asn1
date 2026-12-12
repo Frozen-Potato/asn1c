@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the code generator: a BIT STRING inside the braces
+-- outside its SIZE (X.680 25.12, 29.12, 51.5).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE { b BIT STRING (SIZE(3)) } DEFAULT { b '1011'B }, z BOOLEAN }
+END

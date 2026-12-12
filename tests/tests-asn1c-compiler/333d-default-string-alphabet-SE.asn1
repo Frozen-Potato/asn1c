@@ -1,0 +1,6 @@
+-- SE: a character string DEFAULT with a character outside its permitted alphabet
+-- (X.680 25.12, 51.7.3).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a VisibleString (FROM("a".."c")) DEFAULT "abd", z BOOLEAN }
+END

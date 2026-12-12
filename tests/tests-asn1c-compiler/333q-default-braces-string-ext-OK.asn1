@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the code generator: the extension marker adds no value (X.680 50.2 NOTE 6), so
+-- a string inside the braces outside FROM("a".."c", ...) (25.12, 29.12, 51.7).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE { s IA5String (FROM("a".."c", ...)) } DEFAULT { s "d" }, z BOOLEAN }
+END

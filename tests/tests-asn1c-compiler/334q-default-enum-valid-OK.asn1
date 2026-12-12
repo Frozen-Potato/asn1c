@@ -1,0 +1,10 @@
+-- OK: DEFAULT values of ENUMERATED types written as an enumerator name, also
+-- an addition and a named number, and of BOOLEAN and INTEGER (X.680 18.3, 19.9,
+-- 20.8, 25.12).
+ModuleDefaultEnumValid DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { a, b(5), ..., c(9), d }
+	F ::= E
+	I ::= INTEGER { x(3), y(4) }
+	T ::= SEQUENCE { e E DEFAULT b, f E DEFAULT d, g F DEFAULT c, h I DEFAULT y, i INTEGER DEFAULT -1, j BOOLEAN DEFAULT FALSE, z BOOLEAN }
+END

@@ -3,6 +3,7 @@
  * it's a brain of the compiler, and you don't wanna mess with brains do you? ;)
  */
 #include <stdarg.h>
+#include <math.h>	/* HUGE_VAL */
 #include "asn1c_internal.h"
 #include "asn1c_C.h"
 #include "asn1c_constraint.h"
@@ -5266,9 +5267,10 @@ static int xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v,
 
 /*
  * An INTEGER value (the text p..e, else `num`) of the member or element `te`
- * must lie in the outer bounds of its subtype (X.680 25.12, 29.12: a value of
- * the type with its constraints). Only the root of a constraint that is not
- * extensible and that is understood is enforced.
+ * must lie in the subtype of its type (X.680 25.12, 29.12: a value of the type
+ * with its constraints, 51.2 - 51.7). The outer bounds of a root that is not
+ * extensible are compared, then the whole constraint is evaluated (the gaps of
+ * a union, the EXCEPT parts); what is not understood is accepted.
  */
 static int
 xd_int_in_range(asn1p_expr_t *te, const char *p, const char *e,
@@ -5291,15 +5293,45 @@ xd_int_in_range(asn1p_expr_t *te, const char *p, const char *e,
 	r = asn1constraint_compute_constraint_range(te->Identifier,
 		ASN_BASIC_INTEGER, te->combined_constraints, ACT_EL_RANGE, 0, 0,
 		CPR_noflags);
-	if(!r) return 1;
-	if(!r->extensible && !r->incompatible && !r->empty_constraint) {
-		if(r->left.type == ARE_VALUE && num < r->left.value) bad = 1;
-		if(r->right.type == ARE_VALUE && num > r->right.value) bad = 1;
+	if(r) {
+		if(!r->extensible && !r->incompatible && !r->empty_constraint) {
+			if(r->left.type == ARE_VALUE && num < r->left.value) bad = 1;
+			if(r->right.type == ARE_VALUE && num > r->right.value) bad = 1;
+		}
+		asn1constraint_range_free(r);
 	}
-	asn1constraint_range_free(r);
+	if(asn1constraint_int_in_subtype(te->combined_constraints, num) == 0)
+		bad = 1;
 	if(bad)
 		return xd_fail_fatal(path, "the value %s is outside the subtype of "
 			"the member (X.680 25.12, 29.12)", asn1p_itoa(num));
+	return 1;
+}
+
+/* A REAL value of `te` must be in the subtype of its type (X.680 21.5, 51.4.2). */
+static int
+xd_real_in_range(asn1p_expr_t *te, double d, const char *path) {
+	if(te->combined_constraints
+	   && asn1constraint_real_in_subtype(te->combined_constraints, d) == 0)
+		return xd_fail_fatal(path, "the REAL value is outside the subtype of "
+			"the member (X.680 25.12, 29.12, 51.4.2)");
+	return 1;
+}
+
+/*
+ * The length of a string (bits, octets or characters, X.680 51.5.4) and, for a
+ * character string, its characters (51.7.3) must be in the subtype of the type.
+ */
+static int
+xd_size_in_range(asn1p_expr_t *te, asn1c_integer_t size, const uint8_t *s,
+		size_t n, const char *path) {
+	if(!te->combined_constraints) return 1;
+	if(asn1constraint_size_in_subtype(te->combined_constraints, size) == 0)
+		return xd_fail_fatal(path, "the length %s of the value is outside the "
+			"SIZE of the member (X.680 25.12, 29.12, 51.5)", asn1p_itoa(size));
+	if(s && asn1constraint_alphabet_in_subtype(te->combined_constraints, s, n) == 0)
+		return xd_fail_fatal(path, "the value holds a character outside the "
+			"permitted alphabet of the member (X.680 25.12, 29.12, 51.7)");
 	return 1;
 }
 static int xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x);
@@ -5797,14 +5829,23 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		size_t n = v->e - v->p;
 		if(v->k == XV_IDENT)
 			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
-		if(v->k == XV_INT) return xd_put(x, v->p, n);
-		if(v->k == XV_REAL) {
-			if(n == 13 && !memcmp(v->p, "PLUS-INFINITY", 13))
+		if(v->k == XV_INT || v->k == XV_REAL) {
+			char tmp[96];
+			if(v->k == XV_REAL && n == 13 && !memcmp(v->p, "PLUS-INFINITY", 13)) {
+				if(!xd_real_in_range(te, HUGE_VAL, path)) return 0;
 				return xd_puts(x, "<PLUS-INFINITY/>");
-			if(n == 14 && !memcmp(v->p, "MINUS-INFINITY", 14))
+			}
+			if(v->k == XV_REAL && n == 14 && !memcmp(v->p, "MINUS-INFINITY", 14)) {
+				if(!xd_real_in_range(te, -HUGE_VAL, path)) return 0;
 				return xd_puts(x, "<MINUS-INFINITY/>");
-			if(n == 12 && !memcmp(v->p, "NOT-A-NUMBER", 12))
+			}
+			if(v->k == XV_REAL && n == 12 && !memcmp(v->p, "NOT-A-NUMBER", 12))
 				return xd_puts(x, "<NOT-A-NUMBER/>");
+			if(n < sizeof(tmp)) {
+				memcpy(tmp, v->p, n);
+				tmp[n] = '\0';
+				if(!xd_real_in_range(te, strtod(tmp, NULL), path)) return 0;
+			}
 			return xd_put(x, v->p, n);
 		}
 		if(v->k == XV_BRACE) {
@@ -5868,6 +5909,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308)
 				return xd_fail(path, "the REAL value is out of the range of "
 					"a double");
+			if(!xd_real_in_range(te, d, path)) return 0;
 			ok = 1;
 			xd_real_text(d, buf, sizeof(buf));
 			return ok && xd_puts(x, buf);
@@ -5886,11 +5928,13 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(v->nbits % 8)
 				return xd_fail(path, "an OCTET STRING value must be a whole "
 					"number of octets");
+			if(!xd_size_in_range(te, v->nbits / 8, NULL, 0, path)) return 0;
 			for(i = 0; i < v->nbits / 8; i++) {
 				snprintf(buf, sizeof(buf), "%02X", v->s[i]);
 				if(!xd_puts(x, buf)) return 0;
 			}
 		} else {
+			if(!xd_size_in_range(te, v->nbits, NULL, 0, path)) return 0;
 			for(i = 0; i < v->nbits; i++)
 				if(!xd_puts(x, (v->s[i / 8] & (0x80 >> (i % 8))) ? "1" : "0"))
 					return 0;
@@ -6001,6 +6045,16 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(default_string_width(t) > 1)
 				return xd_fail(path, "BMPString / UniversalString values are not "
 					"converted inside a constructed DEFAULT");
+			{
+				/* UTF8String counts code points; its alphabet is not judged */
+				size_t k, cnt = 0;
+				for(k = 0; k < v->sl; k++)
+					if(t != ASN_STRING_UTF8String || (v->s[k] & 0xC0) != 0x80)
+						cnt++;
+				if(!xd_size_in_range(te, (asn1c_integer_t)cnt,
+						t == ASN_STRING_UTF8String ? NULL : v->s, v->sl, path))
+					return 0;
+			}
 			return xd_text(x, v->s, v->sl,
 				t == ASN_STRING_UTF8String, path);
 		}

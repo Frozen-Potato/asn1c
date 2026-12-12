@@ -1,0 +1,5 @@
+-- SE: a character taken out of the alphabet by EXCEPT (X.680 25.12, 51.7.3).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a NumericString (FROM("1".."5" EXCEPT "3")) DEFAULT "123", z BOOLEAN }
+END

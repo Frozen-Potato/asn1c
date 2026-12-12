@@ -1,0 +1,5 @@
+-- SE: a number is not a value of BOOLEAN (X.680 18.3, 25.12).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { b BOOLEAN DEFAULT 1, z INTEGER }
+END

@@ -1239,6 +1239,210 @@ asn1constraint_real_set(const asn1p_constraint_t *ct,
     _real_set_eval(ct, out);
 }
 
+/*
+ * Whether one value is in the value set that a subtype constraint describes
+ * (X.680 51.2 - 51.7, 51.5.4: a SIZE counts bits, octets or characters, 51.7.3:
+ * the sub-alphabet is the set of characters of the values the constraint allows):
+ * 1 it is, 0 it is not, -1 not known (a part that is not value notation or a
+ * reference that is not resolved). The extension marker adds no value: "the
+ * elements that are referenced by ElementSetSpecs is the union of the elements
+ * referenced by the RootElementSetSpec and AdditionalElementSetSpec" (X.680
+ * 50.2 NOTE 6), so a value is in the set when it is in the root or in the
+ * extension additions, and is not when it is in neither. A constraint applied
+ * to a type that is already constrained does not inherit the marker nor the
+ * additions of the former one (50.8, 52.5): only its root is used.
+ */
+enum cs_mode { CS_INT, CS_REAL, CS_CHAR };
+typedef struct cs_probe_s {
+	enum cs_mode mode;
+	int wrap;		/* 0, ACT_CT_SIZE or ACT_CT_FROM: what is judged */
+	int in_exc;		/* inside the subtrahend of an EXCEPT */
+	int root_only;		/* the additions after `...` are not part of the set */
+	asn1c_integer_t i;	/* CS_INT, CS_CHAR, and the size when wrap is SIZE */
+	double d;		/* CS_REAL */
+	const unsigned char *s;	/* the string when wrap is FROM */
+	size_t n;
+} cs_probe_t;
+
+/* The order MINUS-INFINITY < negative < minus zero < plus zero < positive (51.4.2) */
+static int
+cs_real_cmp(double a, double b) {
+	if(a < b) return -1;
+	if(a > b) return 1;
+	if(a == 0.0 && b == 0.0) {
+		int sa = (1.0 / a) < 0.0, sb = (1.0 / b) < 0.0;
+		return sa == sb ? 0 : (sa ? -1 : 1);
+	}
+	return 0;
+}
+
+/* Compare the probe with a value at the end of a range: 1 when comparable. */
+static int
+cs_cmp(const asn1p_value_t *e, const cs_probe_t *p, int *c) {
+	asn1c_integer_t v;
+	double d;
+	if(!e) return 0;
+	switch(p->mode) {
+	case CS_REAL:
+		if(e->type == ATV_REAL) d = e->value.v_double;
+		else if(e->type == ATV_INTEGER) d = (double)e->value.v_integer;
+		else return 0;
+		if(d != d) return 0;
+		*c = cs_real_cmp(p->d, d);
+		return 1;
+	case CS_CHAR:
+		if(e->type == ATV_STRING && e->value.string.size == 1)
+			v = e->value.string.buf[0];
+		else if(e->type == ATV_TUPLE || e->type == ATV_QUADRUPLE)
+			v = e->value.v_integer;
+		else return 0;
+		break;
+	default:
+		if(e->type != ATV_INTEGER) return 0;
+		v = e->value.v_integer;
+		break;
+	}
+	*c = p->i < v ? -1 : (p->i > v ? 1 : 0);
+	return 1;
+}
+
+static int
+cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
+	unsigned int i;
+	int r, t, c;
+
+	switch(ct->type) {
+	case ACT_CT_SIZE:
+	case ACT_CT_FROM: {
+		cs_probe_t q = *p;
+		if(p->wrap != ct->type || ct->el_count != 1) return -1;
+		q.wrap = 0;
+		if(ct->type == ACT_CT_SIZE) {
+			q.mode = CS_INT;
+			return cs_eval(ct->elements[0], &q);
+		}
+		q.mode = CS_CHAR;
+		r = 1;
+		for(i = 0; i < p->n; i++) {
+			q.i = p->s[i];
+			t = cs_eval(ct->elements[0], &q);
+			if(t == 0) return 0;
+			if(t < 0) r = -1;
+		}
+		return r;
+	}
+	case ACT_EL_VALUE:
+		if(p->wrap) return -1;
+		if(p->mode == CS_CHAR && ct->value && ct->value->type == ATV_STRING) {
+			/* the characters of the string are all permitted (51.7.3) */
+			int k, found = 0;
+			/* a string of several characters taken away is one value,
+			 * not each of its characters */
+			if(p->in_exc && ct->value->value.string.size != 1) return -1;
+			for(k = 0; k < ct->value->value.string.size; k++)
+				if(ct->value->value.string.buf[k] == p->i) found = 1;
+			return found;
+		}
+		if(!cs_cmp(ct->value, p, &c)) return -1;
+		return c == 0;
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE: {
+		int lopen = ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE;
+		int ropen = ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE;
+		if(p->wrap) return -1;
+		if(!ct->range_start || !ct->range_stop) return -1;
+		if(ct->range_start->type != ATV_MIN) {
+			if(!cs_cmp(ct->range_start, p, &c)) return -1;
+			if(lopen ? c <= 0 : c < 0) return 0;
+		}
+		if(ct->range_stop->type != ATV_MAX) {
+			if(!cs_cmp(ct->range_stop, p, &c)) return -1;
+			if(ropen ? c >= 0 : c > 0) return 0;
+		}
+		return 1;
+	}
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		r = 1;
+		for(i = 0; i < ct->el_count; i++) {
+			cs_probe_t q = *p;
+			/* serial application: the former constraints keep their root only */
+			if(ct->type == ACT_CA_SET && i + 1 < ct->el_count)
+				q.root_only = 1;
+			t = cs_eval(ct->elements[i], &q);
+			if(t == 0) return 0;
+			if(t < 0) r = -1;
+		}
+		return r;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		r = 0;
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) {
+				if(p->root_only) break;
+				continue;
+			}
+			t = cs_eval(ct->elements[i], p);
+			if(t == 1) return 1;
+			if(t < 0) r = -1;
+		}
+		return r;
+	case ACT_CA_EXC:
+		if(ct->el_count != 2) return -1;
+		r = cs_eval(ct->elements[0], p);
+		if(r == 0) return 0;
+		{
+			cs_probe_t q = *p;
+			q.in_exc = 1;
+			t = cs_eval(ct->elements[1], &q);
+		}
+		if(t < 0 || r < 0) return -1;
+		return t ? 0 : 1;
+	default:
+		return -1;
+	}
+}
+
+int
+asn1constraint_int_in_subtype(const asn1p_constraint_t *ct, asn1c_integer_t v) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.mode = CS_INT;
+	p.i = v;
+	return ct ? cs_eval(ct, &p) : 1;
+}
+
+int
+asn1constraint_real_in_subtype(const asn1p_constraint_t *ct, double d) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.mode = CS_REAL;
+	p.d = d;
+	return ct && d == d ? cs_eval(ct, &p) : -1;
+}
+
+int
+asn1constraint_size_in_subtype(const asn1p_constraint_t *ct, asn1c_integer_t size) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.wrap = ACT_CT_SIZE;
+	p.i = size;
+	return ct ? cs_eval(ct, &p) : 1;
+}
+
+int
+asn1constraint_alphabet_in_subtype(const asn1p_constraint_t *ct,
+		const unsigned char *s, size_t n) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.wrap = ACT_CT_FROM;
+	p.s = s;
+	p.n = n;
+	return ct ? cs_eval(ct, &p) : 1;
+}
+
 asn1cnst_range_t *
 asn1constraint_compute_constraint_range(
     const char *dbg_name, asn1p_expr_type_e expr_type,

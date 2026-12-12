@@ -116,6 +116,25 @@ void asn1constraint_real_set(const asn1p_constraint_t *ct,
 	asn1cnst_real_set_t *out);
 
 /*
+ * Whether one value is in the set of values that a subtype constraint (a
+ * type's combined constraints) describes: 1 it is, 0 it is not, -1 not
+ * known (a part that is not understood). Exact: unions with gaps and EXCEPT
+ * parts are evaluated; a value in the extension additions is in the set, and a
+ * value in neither the root nor the additions is not (X.680 50.2 NOTE 6).
+ *  - int: an INTEGER value,
+ *  - real: a REAL value, in the order of X.680 51.4.2,
+ *  - size: the length (bits, octets, characters, components) judged by the
+ *    SIZE parts only (X.680 51.5),
+ *  - alphabet: the string (one byte per character) judged by the FROM parts
+ *    only (X.680 51.7).
+ */
+int asn1constraint_int_in_subtype(const asn1p_constraint_t *ct, asn1c_integer_t v);
+int asn1constraint_real_in_subtype(const asn1p_constraint_t *ct, double d);
+int asn1constraint_size_in_subtype(const asn1p_constraint_t *ct, asn1c_integer_t size);
+int asn1constraint_alphabet_in_subtype(const asn1p_constraint_t *ct,
+	const unsigned char *s, size_t n);
+
+/*
  * Check that a specific constraint is compatible
  * with the given expression type.
  */

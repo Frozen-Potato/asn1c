@@ -1,0 +1,5 @@
+-- SE: the extension marker adds no value (X.680 50.2 NOTE 6), so 3 is taken out by EXCEPT and is not in the additions (25.12, 51.2, 50.5).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a INTEGER (1..9 EXCEPT 3..4, ..., 6) DEFAULT 3, z BOOLEAN }
+END

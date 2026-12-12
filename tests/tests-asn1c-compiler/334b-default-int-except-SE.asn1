@@ -1,0 +1,5 @@
+-- SE: 2 is taken out of INTEGER (1..3 EXCEPT 2) (X.680 25.12, 51.2).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a INTEGER (1..3 EXCEPT 2) DEFAULT 2, z BOOLEAN }
+END

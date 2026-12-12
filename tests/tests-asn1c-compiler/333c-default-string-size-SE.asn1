@@ -1,0 +1,5 @@
+-- SE: a character string DEFAULT outside its SIZE, counted in characters (X.680 25.12, 51.5.4).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a IA5String (SIZE(1..2 | 5)) DEFAULT "abc", z BOOLEAN }
+END

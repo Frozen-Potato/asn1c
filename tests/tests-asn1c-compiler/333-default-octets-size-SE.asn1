@@ -1,0 +1,5 @@
+-- SE: an OCTET STRING DEFAULT outside its SIZE, counted in octets (X.680 25.12, 51.5.4).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a OCTET STRING (SIZE(2)) DEFAULT '010203'H, z BOOLEAN }
+END

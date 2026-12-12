@@ -220,6 +220,7 @@ TESTS += check-src/check-328.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-329.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-330.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-331.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-332.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-335.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-336.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-337.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c

@@ -1,0 +1,5 @@
+-- SE: the extension marker adds no value (X.680 50.2 NOTE 6), so a 3 octet DEFAULT is outside SIZE(2, ...) (25.12, 51.5).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a OCTET STRING (SIZE(2, ...)) DEFAULT '010203'H, z BOOLEAN }
+END

@@ -1,0 +1,5 @@
+-- SE: TRUE is not a value of INTEGER (X.680 19.9, 25.12).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { f INTEGER DEFAULT TRUE, z BOOLEAN }
+END

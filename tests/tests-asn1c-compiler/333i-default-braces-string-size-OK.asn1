@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the code generator: a string inside the braces
+-- outside its SIZE (X.680 25.12, 29.12, 51.5).
+ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE { s IA5String (SIZE(1..2)) } DEFAULT { s "abc" }, z BOOLEAN }
+END
