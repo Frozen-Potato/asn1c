@@ -1,0 +1,32 @@
+-- OK: Everything is fine
+-- With -fwide-types a REAL { mantissa M, base 10, exponent E } inside a
+-- constructed DEFAULT or a composite identifier is the base 10 value of M and
+-- E as written (X.680 21.3, 21.8), also beyond the range of a double. See
+-- check-372.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .372
+
+ModuleDefaultRealBracesBeyondDouble
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 372 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Inner ::= SEQUENCE { r REAL }
+	Rec   ::= SEQUENCE {
+		a Inner DEFAULT { r { mantissa 1, base 10, exponent 400 } },
+		b Inner DEFAULT { r { mantissa 25, base 10, exponent -1000 } },
+		c INTEGER OPTIONAL }
+
+	CL ::= CLASS { &id Inner UNIQUE, &V }
+		WITH SYNTAX { ID &id V &V }
+
+	S CL ::= {
+		{ ID { r { mantissa 1, base 10, exponent 400 } } V BOOLEAN } |
+		{ ID { r { mantissa 1, base 10, exponent 401 } } V NULL } }
+
+	Seq ::= SEQUENCE { id CL.&id({S}), v CL.&V({S}{@id}) }
+
+END

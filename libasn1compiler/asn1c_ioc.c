@@ -461,7 +461,7 @@ static size_t
 real_content_octets_text(const char *t, uint8_t *out) {
     char *digits;
     size_t nd = 0, fl = 0, n = 0;
-    long ev = 0, e;
+    long long ev = 0, e;
     int neg = 0, eneg = 0, seen_dot = 0, any = 0;
 
     digits = malloc(strlen(t) + 1);
@@ -487,13 +487,13 @@ real_content_octets_text(const char *t, uint8_t *out) {
         if(*t == '-' || *t == '+') eneg = (*t++ == '-');
         if(!(*t >= '0' && *t <= '9')) { free(digits); return 0; }
         for(; *t >= '0' && *t <= '9'; t++) {
-            if(ev > 99999999L) { free(digits); return 0; }
+            if(ev > 9999999999999999LL) { free(digits); return 0; }
             ev = ev * 10 + (*t - '0');
         }
         if(eneg) ev = -ev;
     }
     if(*t || !any) { free(digits); return 0; }
-    e = ev - (long)fl;
+    e = ev - (long long)fl;
     while(nd > 1 && digits[nd - 1] == '0') {
         nd--;
         e++;
@@ -505,7 +505,7 @@ real_content_octets_text(const char *t, uint8_t *out) {
     out[n++] = '.';
     out[n++] = 'E';
     if(e == 0) n += (size_t)snprintf((char *)out + n, 24, "+0");
-    else n += (size_t)snprintf((char *)out + n, 24, "%ld", e);
+    else n += (size_t)snprintf((char *)out + n, 24, "%lld", e);
     free(digits);
     return n;
 }
@@ -1338,6 +1338,12 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
     }
 }
 
+/* A REAL id is written as a realnumber or, as 1, an INTEGER literal (X.680 21.8). */
+static int
+ioc_real_or_int(const asn1p_value_t *v) {
+    return v->type == ATV_REAL || v->type == ATV_INTEGER;
+}
+
 /*
  * The identifier of an object is UNIQUE (X.681 9.7), so two objects of a set
  * that give the same number as a base 10 value and as a base 2 value, two
@@ -1372,8 +1378,8 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
                    || da != db)
                     continue;
                 if((ba == 2) == (bb == 2)) {
-                    if(ba != 2 && va->value->type == ATV_REAL
-                       && vb->value->type == ATV_REAL
+                    if(ba != 2 && ioc_real_or_int(va->value)
+                       && ioc_real_or_int(vb->value)
                        && asn1p_value_compare(va->value, vb->value) != 0)
                         FATAL("The object set %s has two objects whose "
                               "identifier %s is %s and %s: they are two base "
@@ -1385,8 +1391,8 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
                               ioct->row[0]->column[cn].field->Identifier,
                               asn1f_printable_value(va->value),
                               asn1f_printable_value(vb->value));
-                    if(ba != 2 && va->value->type == ATV_REAL
-                       && vb->value->type == ATV_REAL
+                    if(ba != 2 && ioc_real_or_int(va->value)
+                       && ioc_real_or_int(vb->value)
                        && asn1p_value_compare(va->value, vb->value) != 0)
                         return -1;
                     continue;

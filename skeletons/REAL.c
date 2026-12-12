@@ -66,6 +66,7 @@ static int asn_isfinite(double d) {
 #endif  /* clang */
 
 static int REAL__is_decimal_value(const REAL_t *st);
+static int REAL__text_has_nonzero_digit(const char *s);
 
 /*
  * REAL basic type description.
@@ -197,8 +198,8 @@ REAL__shortest_digits(double d, int is_float, char *digits, int *exp10,
  */
 static ssize_t
 REAL__format_digits(char *out, size_t outsize, const char *digits, int n,
-                    long exp10, int negative, int style) {
-	long i;
+                    asn_int_t exp10, int negative, int style) {
+	asn_int_t i;
 	char *o = out;
 	int plain;
 	int xer = (style != REAL_FMT_JER);
@@ -235,7 +236,7 @@ REAL__format_digits(char *out, size_t outsize, const char *digits, int n,
 			*o++ = '0';
 		}
 		*o++ = expch;
-		o += snprintf(o, (size_t)(out + outsize - o), "%ld", exp10);
+		o += snprintf(o, (size_t)(out + outsize - o), "%" ASN_PRId_INT, exp10);
 	}
 	*o = '\0';
 	return o - out;
@@ -259,17 +260,17 @@ REAL__format_shortest(char *out, size_t outsize, double d, int is_float,
  * and no trailing zeros, in digits[] (room for n bytes), their count in *nd,
  * the decimal exponent of the first digit in *exp10 (the value is
  * d1.d2d3... x 10^exp10), and the sign. A comma is read as the decimal mark.
- * An exponent of more than nine digits is refused (-1).
+ * An exponent of more than 17 digits is refused (-1).
  * Returns 0 for a finite non-zero number, 1 for a zero (digits all zero; *neg
  * tells whether it was written with a minus sign), -1 if the text is not an
  * ISO 6093 number.
  */
 static int
 REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
-                    long *exp10, int *neg) {
+                    asn_int_t *exp10, int *neg) {
 	const uint8_t *p = s, *end = s + n, *ip, *fp;
 	size_t il, fl, k, i, first = 0, last = 0, total;
-	long ev = 0;
+	asn_int_t ev = 0;
 	int eneg = 0, any = 0;
 
 	if(n > ((size_t)1 << 28)) return -1;
@@ -293,7 +294,7 @@ REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
 		if(p < end && (*p == '+' || *p == '-')) eneg = (*p++ == '-');
 		ep = p;
 		while(p < end && *p >= '0' && *p <= '9') {
-			if(ev > 99999999L) return -1;	/* beyond 9 digits */
+			if(ev > INT64_C(9999999999999999)) return -1;	/* beyond 17 digits */
 			ev = ev * 10 + (*p - '0');
 			p++;
 		}
@@ -319,7 +320,7 @@ REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
 	for(i = 0, k = first; k <= last; k++, i++)
 		digits[i] = (char)((k < il) ? ip[k] : fp[k - il]);
 	*nd = (int)i;
-	*exp10 = (long)il - 1 - (long)first + ev;
+	*exp10 = (asn_int_t)il - 1 - (asn_int_t)first + ev;
 	return 0;
 }
 
@@ -346,7 +347,7 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 	char *digits;
 	uint8_t *buf, *o;
 	int nd = 0, neg = 0, ret;
-	long exp10 = 0;
+	asn_int_t exp10 = 0;
 
 	if(!st || !text) {
 		errno = EINVAL;
@@ -382,7 +383,7 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 	if(exp10 == 0)
 		o += snprintf((char *)o, 24, "+0");
 	else
-		o += snprintf((char *)o, 24, "%ld", exp10);
+		o += snprintf((char *)o, 24, "%" ASN_PRId_INT, exp10);
 	FREEMEM(digits);
 	if(st->buf) FREEMEM(st->buf);
 	st->buf = buf;
@@ -571,7 +572,7 @@ int
 asn_REAL_equals_decimal(const REAL_t *st, const char *text) {
 	char *da, *db;
 	int na = 0, nb = 0, sa = 0, sb = 0, ra, rb, eq = 0;
-	long ea = 0, eb = 0;
+	asn_int_t ea = 0, eb = 0;
 
 	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0) || !text)
 		return 0;
@@ -643,7 +644,7 @@ ssize_t
 REAL__format_decimal(const REAL_t *st, char *out, size_t outsize, int style) {
 	char *digits;
 	int nd = 0, neg = 0, ret;
-	long exp10 = 0;
+	asn_int_t exp10 = 0;
 	ssize_t len;
 
 	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0)) return -1;
@@ -715,7 +716,7 @@ static int
 REAL__is_decimal_value(const REAL_t *st) {
 	char *digits;
 	int nd = 0, neg = 0, ret;
-	long exp10 = 0;
+	asn_int_t exp10 = 0;
 
 	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0)) return 0;
 	if((st->buf[0] & 0x3F) < 1 || (st->buf[0] & 0x3F) > 3) return 0;
@@ -725,6 +726,122 @@ REAL__is_decimal_value(const REAL_t *st) {
 	                          &exp10, &neg);
 	FREEMEM(digits);
 	return ret == 0;
+}
+
+/*
+ * Whether a base 2 value (binary contents octets) that is beyond a double is
+ * beyond it by its size (1) and not by being too close to zero (0): the
+ * binary exponent of its leading bit is above zero. The caller knows that
+ * asn_REAL2double() refused it as out of range.
+ */
+static int
+REAL__binary_is_large(const REAL_t *st) {
+	unsigned int octv = st->buf[0];
+	int baseF = (octv & 0x30) == 0x10 ? 3 : (octv & 0x30) == 0x20 ? 4 : 1;
+	int scaleF = (octv & 0x0C) >> 2;
+	unsigned int elen = (octv & 0x03) + 1;
+	const uint8_t *ptr, *end = st->buf + st->size;
+	int64_t expval, totexp;
+	int nbits = 0, i;
+	uint64_t n64 = 0;
+
+	if(elen == 4) {
+		if(st->size < 3) return 1;
+		elen = st->buf[1];
+		ptr = &st->buf[2];
+		if(elen > 4 || st->size < 2 + (size_t)elen)
+			return (ptr[0] & 0x80) ? 0 : 1;	/* the sign of the exponent */
+	} else {
+		ptr = &st->buf[1];
+		if(st->size < 1 + (size_t)elen) return 1;
+	}
+	expval = (int64_t)(*(const int8_t *)ptr);
+	for(i = 1, ptr++; i < (int)elen; i++, ptr++)
+		expval = (expval * 256) + *ptr;
+	while(ptr < end && *ptr == 0) ptr++;
+	totexp = expval * baseF + scaleF;
+	for(i = 0; i < 8 && ptr < end; i++, ptr++)
+		n64 = (n64 << 8) | *ptr;
+	if(ptr < end) totexp += (int64_t)(end - ptr) * 8;
+	while(nbits < 64 && (n64 >> nbits) != 0) nbits++;
+	return totexp + nbits > 0;
+}
+
+/*
+ * A binary value (X.690 8.5.7) as its sign, the binary exponent of its
+ * leading bit, and the octets of N from the first one that is not zero.
+ * Returns 0 if st is no binary value or its exponent has more than 8 octets.
+ */
+static int
+REAL__binary_parts(const REAL_t *st, int *neg, int64_t *msb,
+                   const uint8_t **n, size_t *nlen, int *lead) {
+	unsigned int octv;
+	int baseF, scaleF, i;
+	unsigned int elen;
+	const uint8_t *ptr, *end;
+	int64_t expval;
+
+	if(!st || !st->buf || st->size < 2 || !((octv = st->buf[0]) & 0x80))
+		return 0;
+	baseF = (octv & 0x30) == 0x10 ? 3 : (octv & 0x30) == 0x20 ? 4 : 1;
+	scaleF = (octv & 0x0C) >> 2;
+	elen = (octv & 0x03) + 1;
+	if(elen == 4) {
+		if(st->size < 3) return 0;
+		elen = st->buf[1];
+		ptr = &st->buf[2];
+	} else {
+		ptr = &st->buf[1];
+	}
+	if(elen == 0 || elen > 8 || st->size < (size_t)(ptr - st->buf) + elen)
+		return 0;
+	expval = (int64_t)(*(const int8_t *)ptr);
+	for(i = 1, ptr++; i < (int)elen; i++, ptr++)
+		expval = (int64_t)((uint64_t)expval << 8) | *ptr;
+	end = st->buf + st->size;
+	while(ptr < end && *ptr == 0) ptr++;
+	if(ptr == end) return 0;
+	for(*lead = 0; !((*ptr << *lead) & 0x80); (*lead)++) ;
+	*n = ptr;
+	*nlen = (size_t)(end - ptr);
+	*neg = (octv & 0x40) != 0;
+	*msb = expval * baseF + scaleF + (int64_t)(*nlen) * 8 - *lead - 1;
+	return 1;
+}
+
+static int
+REAL__bit(const uint8_t *n, size_t nlen, int lead, size_t i) {
+	size_t k = (size_t)lead + i;
+	return (k >> 3) < nlen ? (n[k >> 3] >> (7 - (k & 7))) & 1 : 0;
+}
+
+/*
+ * Exact order of two binary values of one sign: by the exponent of the
+ * leading bit, then by the bits of N (X.690 11.3.1 gives the same order for
+ * the canonical form). Returns 2 if a value cannot be read.
+ */
+static int
+REAL__cmp_binary(const REAL_t *a, const REAL_t *b) {
+	int na, nb, la = 0, lb = 0, r;
+	int64_t ma, mb;
+	const uint8_t *pa, *pb;
+	size_t lena, lenb, i, bits;
+
+	if(!REAL__binary_parts(a, &na, &ma, &pa, &lena, &la)
+	   || !REAL__binary_parts(b, &nb, &mb, &pb, &lenb, &lb))
+		return 2;
+	if(na != nb) return na ? -1 : 1;
+	if(ma != mb) r = ma < mb ? -1 : 1;
+	else {
+		bits = lena > lenb ? lena * 8 : lenb * 8;
+		r = 0;
+		for(i = 0; i < bits && !r; i++) {
+			int x = REAL__bit(pa, lena, la, i);
+			int y = REAL__bit(pb, lenb, lb, i);
+			if(x != y) r = x < y ? -1 : 1;
+		}
+	}
+	return na ? -r : r;
 }
 
 /*
@@ -738,11 +855,21 @@ REAL__place(const REAL_t *st, double *d, int *adj, int *dec) {
 	*adj = 0;
 	*dec = REAL__is_decimal_value(st);
 	if(!asn_REAL2double(st, d)) return 1;
-	if(!*dec || errno != ERANGE) return 0;
+	if(errno != ERANGE) return 0;
+	if(!*dec) {
+		/* a base 2 value beyond a double (X.690 8.5.7: any exponent) */
+		int over;
+		if(!st->buf || st->size < 2 || !(st->buf[0] & 0x80)) return 0;
+		over = REAL__binary_is_large(st);
+		*d = over ? DBL_MAX : 0.0;
+		if(st->buf[0] & 0x40) *d = -*d;
+		*adj = (st->buf[0] & 0x40) ? -1 : 1;
+		return 1;
+	}
 	{
 		char *digits;
 		int nd = 0, neg = 0;
-		long exp10 = 0;
+		asn_int_t exp10 = 0;
 
 		digits = (char *)MALLOC(st->size);
 		if(!digits) return 0;
@@ -761,7 +888,7 @@ static int
 REAL__cmp_digits(const REAL_t *a, const REAL_t *b) {
 	char *da, *db;
 	int na = 0, nb = 0, sa = 0, sb = 0, r = 0, k;
-	long ea = 0, eb = 0;
+	asn_int_t ea = 0, eb = 0;
 
 	da = (char *)MALLOC(a->size);
 	db = (char *)MALLOC(b->size);
@@ -812,6 +939,11 @@ REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
         if(ra && rb) {
             if(dec_a && dec_b)
                 return REAL__cmp_digits(a, b);
+            if(!dec_a && !dec_b && adj_a && adj_a == adj_b && adbl == bdbl) {
+                /* two binary values beyond a double, on one side of it */
+                int r = REAL__cmp_binary(a, b);
+                if(r != 2) return r;
+            }
             if(asn_isnan(adbl)) {
                 if(asn_isnan(bdbl)) {
                     return 0;
@@ -854,8 +986,9 @@ REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
  * The nearest double of a value: what asn_REAL2double() gives, and for a
  * finite value beyond the range of a double (a base 10 value, 1E400 or
  * 1E-400) the largest, or the smallest non-zero double of its sign, so that
- * it still lies above or below every number written as a double. Returns 0 if
- * st holds no REAL (or a base 2 value beyond a double), else 1.
+ * it still lies above or below every number written as a double (a base 2
+ * value beyond a double likewise, by its size and sign). Returns 0 if st holds
+ * no REAL, else 1.
  */
 int
 asn_REAL_nearest_double(const REAL_t *st, double *d) {
@@ -869,6 +1002,61 @@ asn_REAL_nearest_double(const REAL_t *st, double *d) {
 	}
 	*d = v;
 	return 1;
+}
+
+/*
+ * A binary value beyond a double against a literal (see
+ * asn_REAL_cmp_literal()). Such a value is above every positive number a
+ * double writes and below every negative one when it is large, and between
+ * zero and the least double when it is tiny. A literal that a double does
+ * not hold either is ordered by its decimal exponent and leading digits
+ * against the binary exponent and leading bits, in doubles of the
+ * logarithms (a tie within 1e-9 decades is a base 2 value above, as
+ * REAL_compare() puts it). Returns 2 if st is not such a value.
+ */
+static int
+REAL__cmp_literal_binary(const REAL_t *st, const char *text) {
+	double v, lit = strtod(text, NULL), lsm, lst, m;
+	int adj, dec, neg, lead = 0, i, lneg, nd = 0, lg;
+	int64_t msb;
+	const uint8_t *np;
+	size_t nl;
+	char *digits;
+	asn_int_t e10 = 0;
+	int litbeyond;
+
+	if(!REAL__place(st, &v, &adj, &dec) || !adj || dec) return 2;
+	neg = adj < 0;
+	lneg = text[0] == '-';
+	litbeyond = (lit - lit != 0.0)
+	            || (lit == 0.0 && REAL__text_has_nonzero_digit(text));
+	if(!litbeyond) {
+		if(lit == 0.0) return neg ? -1 : 1;
+		if(neg != (lit < 0.0)) return neg ? -1 : 1;
+		/* one sign: a large value is farther from zero than lit, a tiny one nearer */
+		return (v == 0.0) == neg ? 1 : -1;
+	}
+	if(neg != lneg) return neg ? -1 : 1;
+	if(!REAL__binary_parts(st, &lg, &msb, &np, &nl, &lead)) return 2;
+	m = 0.0;
+	for(i = 0; i < 53; i++)
+		m = m * 2.0 + REAL__bit(np, nl, lead, (size_t)i);
+	lst = (double)msb * 0.30102999566398120 + log10(m / 4503599627370496.0);
+	digits = (char *)MALLOC(strlen(text) + 1);
+	if(!digits) return 2;
+	{
+		int ng = 0, ret;
+		ret = REAL__decimal_parse((const uint8_t *)text, strlen(text), digits,
+		                          &nd, &e10, &ng);
+		if(ret != 0) { FREEMEM(digits); return 2; }
+	}
+	for(m = 0.0, i = 0; i < 15 && i < nd; i++)
+		m = m * 10.0 + (digits[i] - '0');
+	for(; i < 15; i++) m *= 10.0;
+	FREEMEM(digits);
+	lsm = (double)e10 + log10(m / 100000000000000.0);
+	i = (lst > lsm + 1e-9) ? 1 : (lst < lsm - 1e-9) ? -1 : 1;
+	return neg ? -i : i;
 }
 
 /*
@@ -895,6 +1083,10 @@ asn_REAL_cmp_literal(const REAL_t *st, const char *text) {
 		if(lit.buf) FREEMEM(lit.buf);
 	}
 	if(!asn_REAL_nearest_double(st, &d)) return 1;
+	{
+		int r = REAL__cmp_literal_binary(st, text);
+		if(r != 2) return r;
+	}
 	return asn_REAL_cmp_double(d, 1, strtod(text, NULL));
 }
 
@@ -1240,7 +1432,7 @@ static int
 REAL__wcomps_decimal(const REAL_t *st, const asn_REAL_wcomps_t *set) {
     char *digits;
     int nd = 0, neg = 0, ret, i, k, ok = 0;
-    long exp10 = 0;
+    asn_int_t exp10 = 0;
     asn_int_t m = 0, e;
 
     digits = (char *)MALLOC(st->size);

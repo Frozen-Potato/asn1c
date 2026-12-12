@@ -4418,8 +4418,17 @@ real_literal_text(const asn1p_value_t *dv, char *out, size_t size) {
 	return 1;
 }
 
+/*
+ * For a member that is a C double: a number beyond the range of a double
+ * (1E400) is no value of it (X.680 12.9 allows it; -fwide-types holds it).
+ */
 int
 default_real_value(const asn1p_value_t *dv, double *out, const char **why) {
+	if(asn1p_value_real_beyond(dv)) {
+		*why = "the REAL value is beyond the range of a double; "
+		       "-fwide-types holds it";
+		return 0;
+	}
 	return default_real_value_ex(dv, out, NULL, NULL, NULL, why);
 }
 
@@ -5492,12 +5501,21 @@ xd_int_in_range(asn1p_expr_t *te, const char *p, const char *e,
 
 /* A REAL value of `te` must be in the subtype of its type (X.680 21.5, 51.4.2). */
 static int
-xd_real_in_range(asn1p_expr_t *te, double d, const char *path) {
+xd_real_in_range_text(asn1p_expr_t *te, double d, const char *text,
+		const char *path) {
 	if(te->combined_constraints
-	   && asn1constraint_real_in_subtype(te->combined_constraints, d) == 0)
+	   && (text ? asn1constraint_real_text_in_subtype(
+			te->combined_constraints, d, text)
+	            : asn1constraint_real_in_subtype(te->combined_constraints, d))
+	      == 0)
 		return xd_fail_fatal(path, "the REAL value is outside the subtype of "
 			"the member (X.680 25.12, 29.12, 51.4.2)");
 	return 1;
+}
+
+static int
+xd_real_in_range(asn1p_expr_t *te, double d, const char *path) {
+	return xd_real_in_range_text(te, d, NULL, path);
 }
 
 /*
@@ -5832,7 +5850,7 @@ static int
 xd_real_canon(const char *t, size_t n, char *out, size_t sz) {
 	const char *p = t, *e = t + n, *ip, *fp;
 	size_t il, fl = 0, k, first = 0, last = 0, o = 0, total;
-	long ev = 0;
+	long long ev = 0;
 	int neg = 0, evneg = 0, any = 0;
 
 	if(p < e && *p == '-') { neg = 1; p++; }
@@ -5852,7 +5870,8 @@ xd_real_canon(const char *t, size_t n, char *out, size_t sz) {
 		if(p < e && (*p == '+' || *p == '-')) evneg = (*p++ == '-');
 		x = p;
 		while(p < e && *p >= '0' && *p <= '9') {
-			if(ev < 100000000L) ev = ev * 10 + (*p - '0');
+			if(ev > 9999999999999999LL) return 0;	/* beyond 17 digits */
+			ev = ev * 10 + (*p - '0');
 			p++;
 		}
 		if(p == x) return 0;
@@ -5878,7 +5897,7 @@ xd_real_canon(const char *t, size_t n, char *out, size_t sz) {
 	out[o++] = '.';
 	for(k = first + 1; k <= last; k++)
 		out[o++] = k < il ? ip[k] : fp[k - il];
-	snprintf(out + o, 40, "E%ld", ev + (long)il - 1 - (long)first);
+	snprintf(out + o, 40, "E%lld", ev + (long long)il - 1 - (long long)first);
 	return 1;
 }
 
@@ -6100,7 +6119,15 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(n < sizeof(tmp)) {
 				memcpy(tmp, v->p, n);
 				tmp[n] = '\0';
-				if(!xd_real_in_range(te, strtod(tmp, NULL), path)) return 0;
+				/* beyond a double: the double next to it, not an infinity */
+				double dn = strtod(tmp, NULL);
+				double dc = asn1p_value_real_clamp(tmp, dn);
+				if(dc != dn && !((arg->flags & A1C_USE_WIDE_TYPES)
+				   && asn1c_REAL_fits(arg, term) == RL_NOTFIT))
+					return xd_fail(path, "the REAL value is out of the "
+						"range of a double; -fwide-types holds it");
+				if(!xd_real_in_range_text(te, dc, dc != dn ? tmp : NULL,
+						path)) return 0;
 			}
 			if(xd_canonical && n < 400) {
 				/* one text for one value (see xd_real_canon) */
@@ -6114,7 +6141,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			/* { mantissa M, base B, exponent E } (X.680 21.7) */
 			xd_range_t *el = NULL;
 			int cnt = 0, i, have_m = 0, have_b = 0, have_e = 0, ok = 0;
-			char mt[40] = "", ex[40] = "";
+			char mt[40] = "", ex[40] = "", dtext[96] = "";
 			int base = 0;
 			double d;
 			if(!xd_split(v->p, v->e, &el, &cnt, path)) return 0;
@@ -6147,15 +6174,23 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			{
 				char *endp = NULL;
 				double m = strtod(mt, &endp);
-				long e10 = strtol(ex, NULL, 10);
+				long long e10 = strtoll(ex, NULL, 10);
+				/*
+				 * -fwide-types: a base 10 value is its digits, so M and E
+				 * are kept as written even beyond a double (X.680 21.3)
+				 */
+				int digits10 = base == 10 && xd_is_plain_integer(mt)
+					&& (arg->flags & A1C_USE_WIDE_TYPES)
+					&& asn1c_REAL_fits(arg, term) == RL_NOTFIT
+					&& strlen(ex) <= 18;
 				if(!*mt || *endp || !*ex)
 					return xd_fail(path, "the mantissa or the exponent of "
 						"the REAL value is not a number");
-				if(e10 > 100000 || e10 < -100000)
+				if(!digits10 && (e10 > 100000 || e10 < -100000))
 					return xd_fail(path, "the exponent of the REAL value is "
 						"too large");
 				if(base == 2) {
-					long k;
+					long long k;
 					d = m;
 					for(k = 0; k < e10 && d <= 1.7976931348623157e308
 					           && d >= -1.7976931348623157e308; k++)
@@ -6164,14 +6199,22 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 						d /= 2.0;
 				} else {
 					char tmp[96];
-					snprintf(tmp, sizeof(tmp), "%sE%ld", mt, e10);
+					snprintf(tmp, sizeof(tmp), "%sE%lld", mt, e10);
 					d = strtod(tmp, NULL);
+					if(digits10) {
+						double dn = d;
+						d = asn1p_value_real_clamp(tmp, d);
+						if(d != dn)
+							snprintf(dtext, sizeof(dtext), "%s", tmp);
+					}
 				}
 			}
-			if(d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308)
+			if(d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308
+			   || (d == 0.0 && strtod(mt, NULL) != 0.0))
 				return xd_fail(path, "the REAL value is out of the range of "
 					"a double");
-			if(!xd_real_in_range(te, d, path)) return 0;
+			if(!xd_real_in_range_text(te, d, dtext[0] ? dtext : NULL,
+					path)) return 0;
 			ok = 1;
 			xd_real_text(d, buf, sizeof(buf));
 			if(base == 10 && d != 0.0 && xd_is_plain_integer(mt)) {
@@ -6179,7 +6222,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 				 * the base 10 value is its digits, not those of the
 				 * double (X.680 21.3, 21.8): M and E as written
 				 */
-				snprintf(buf, sizeof(buf), "%sE%ld", mt, strtol(ex, NULL, 10));
+				snprintf(buf, sizeof(buf), "%sE%lld", mt, strtoll(ex, NULL, 10));
 			}
 			if(xd_canonical) {
 				/* base 2 and base 10 are two values (X.680 21.3 NOTE) */
@@ -6453,7 +6496,14 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 		return 1;
 	case ASN_BASIC_REAL: {
 		double d;
-		return default_real_value(dv, &d, why);
+		if((arg->flags & A1C_USE_WIDE_TYPES)
+		   && asn1c_REAL_fits(arg, expr) == RL_NOTFIT)
+			return default_real_value_ex(dv, &d, NULL, NULL, NULL, why);
+		if(!default_real_value(dv, &d, why)) {
+			*fatal = asn1p_value_real_beyond(dv);
+			return 0;
+		}
+		return 1;
 	}
 	case ASN_BASIC_BIT_STRING:
 		return default_bit_string(arg, expr, NULL, NULL, NULL, NULL, why,

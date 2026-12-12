@@ -6,6 +6,8 @@
 
 #include "asn1parser.h"
 #include "asn1p_expr.h"
+#include <float.h>
+#include <math.h>
 
 void
 asn1p_value_set_source(asn1p_value_t *value, asn1p_module_t *module,
@@ -37,7 +39,7 @@ static int
 real_text_key(const char *t, char *key, size_t ksize) {
 	char digits[48];
 	size_t nd = 0, fl = 0, i;
-	long ev = 0, e;
+	long long ev = 0, e;
 	int neg = 0, eneg = 0, seen_dot = 0, any = 0;
 
 	if(*t == '-') { neg = 1; t++; }
@@ -62,25 +64,160 @@ real_text_key(const char *t, char *key, size_t ksize) {
 		if(*t == '-' || *t == '+') eneg = (*t++ == '-');
 		if(!(*t >= '0' && *t <= '9')) return 0;
 		for(; *t >= '0' && *t <= '9'; t++) {
-			if(ev > 99999999L) return 0;
+			if(ev > 9999999999999999LL) return 0;	/* 17 digits */
 			ev = ev * 10 + (*t - '0');
 		}
 		if(eneg) ev = -ev;
 	}
 	if(*t || !any) return 0;
-	e = ev - (long)fl;
+	e = ev - (long long)fl;
 	while(nd > 1 && digits[nd - 1] == '0') {
 		nd--;
 		e++;
 	}
 	digits[nd] = '\0';
-	i = (size_t)snprintf(key, ksize, "%s%sE%ld", neg ? "-" : "", digits, e);
+	i = (size_t)snprintf(key, ksize, "%s%sE%lld", neg ? "-" : "", digits, e);
 	return i < ksize;
+}
+
+/*
+ * The number a realnumber text writes, beyond a double (X.680 12.9): 1 and,
+ * in *clamp, the largest or the smallest non-zero double of its sign (so that
+ * it is neither an infinity nor a zero), else 0. A text that a double holds,
+ * or only holds as a subnormal, is not beyond.
+ */
+static int
+real_text_beyond(const char *text, double *clamp) {
+    const char *t;
+    double d;
+    int neg = (*text == '-'), nz = 0;
+
+    d = strtod(text, NULL);
+    errno = 0;
+    if(d - d != 0.0) {
+        *clamp = neg ? -DBL_MAX : DBL_MAX;
+        return 1;
+    }
+    if(d != 0.0) return 0;
+    for(t = text; *t && *t != 'e' && *t != 'E'; t++)
+        if(*t >= '1' && *t <= '9') nz = 1;
+    if(!nz) return 0;
+    *clamp = neg ? -4.9406564584124654e-324 : 4.9406564584124654e-324;
+    return 1;
+}
+
+double
+asn1p_value_real_clamp(const char *text, double d) {
+    double c;
+    return real_text_beyond(text, &c) ? c : d;
+}
+
+/*
+ * One text for one number: the digits of a realnumber as d.dddEexp, without
+ * trailing zeros ("1.0E400" and "10E399" are "1E400"). Returns the length,
+ * or 0 if the text is not a finite non-zero realnumber that fits.
+ */
+size_t
+asn1p_value_real_canon(const char *text, char *out, size_t size) {
+    char key[64], digits[64];
+    const char *k = key;
+    long long e;
+    size_t nd, o = 0;
+    int neg = 0;
+
+    if(!real_text_key(text, key, sizeof(key))) return 0;
+    if(*k == '-') { neg = 1; k++; }
+    for(nd = 0; k[nd] >= '0' && k[nd] <= '9'; nd++) digits[nd] = k[nd];
+    if(!nd || k[nd] != 'E') return 0;
+    e = strtoll(k + nd + 1, NULL, 10) + (long long)nd - 1;
+    if(neg && o < size) out[o++] = '-';
+    if(o < size) out[o++] = digits[0];
+    if(nd > 1) {
+        if(o < size) out[o++] = '.';
+        if(o + nd - 1 < size) {
+            memcpy(out + o, digits + 1, nd - 1);
+            o += nd - 1;
+        }
+    }
+    if(o >= size) return 0;
+    return o + (size_t)snprintf(out + o, size - o, "E%lld", e);
+}
+
+/*
+ * <0, 0, >0 as the number written by text a is below, equal to or above the
+ * number of b, by their digits (no double). 2 if a text is no finite
+ * realnumber (PLUS-INFINITY, NaN: the caller goes by the doubles).
+ */
+int
+asn1p_value_real_text_cmp(const char *a, const char *b) {
+    const char *t[2];
+    int sign[2], i;
+    long long ex[2];
+    char dg[2][64];
+    size_t nd[2];
+
+    t[0] = a; t[1] = b;
+    for(i = 0; i < 2; i++) {
+        char key[64];
+        const char *k = key, *m;
+        int nz = 0;
+        sign[i] = 0; ex[i] = 0; nd[i] = 0;
+        for(m = t[i]; *m && *m != 'e' && *m != 'E'; m++)
+            if(*m >= '1' && *m <= '9') nz = 1;
+        if(!nz) {
+            for(m = t[i]; *m == '-' || *m == '+' || *m == '.' || *m == '0'; m++) ;
+            if(*m && *m != 'e' && *m != 'E') return 2;
+            continue;	/* a zero */
+        }
+        if(!real_text_key(t[i], key, sizeof(key))) return 2;
+        if(*k == '-') { sign[i] = -1; k++; } else sign[i] = 1;
+        while(k[nd[i]] >= '0' && k[nd[i]] <= '9') {
+            dg[i][nd[i]] = k[nd[i]];
+            nd[i]++;
+        }
+        dg[i][nd[i]] = '\0';
+        ex[i] = strtoll(k + nd[i] + 1, NULL, 10) + (long long)nd[i] - 1;
+    }
+    if(sign[0] != sign[1]) return sign[0] < sign[1] ? -1 : 1;
+    if(sign[0] == 0) return 0;
+    if(ex[0] != ex[1]) return (ex[0] < ex[1] ? -1 : 1) * sign[0];
+    i = strcmp(dg[0], dg[1]);	/* same length or a prefix: "15" < "151" */
+    return (i < 0 ? -1 : i > 0 ? 1 : 0) * sign[0];
+}
+
+int
+asn1p_value_real_beyond(const asn1p_value_t *v) {
+    double c;
+    return v && v->type == ATV_REAL && v->real_text
+           && real_text_beyond(v->real_text, &c);
+}
+
+/* An INTEGER and a REAL value of one number are one value (X.680 21.8). */
+static int
+real_integer_same(const asn1p_value_t *r, const asn1p_value_t *i) {
+    char ka[64], kb[64], t[40];
+
+    if(i->value.v_integer == 0)
+        return r->value.v_double == 0.0 && 1.0 / r->value.v_double > 0.0
+               && !asn1p_value_real_beyond(r);
+    if(r->real_text) {
+        snprintf(t, sizeof(t), "%lld", (long long)i->value.v_integer);
+        if(real_text_key(r->real_text, ka, sizeof(ka))
+           && real_text_key(t, kb, sizeof(kb)))
+            return strcmp(ka, kb) == 0;
+    }
+    return r->value.v_double == (double)i->value.v_integer
+           && i->value.v_integer < 9007199254740992LL
+           && i->value.v_integer > -9007199254740992LL;
 }
 
 int
 asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
     if(a->type != b->type) {
+        if(a->type == ATV_REAL && b->type == ATV_INTEGER)
+            return real_integer_same(a, b) ? 0 : -1;
+        if(a->type == ATV_INTEGER && b->type == ATV_REAL)
+            return real_integer_same(b, a) ? 0 : -1;
         return -1;
     }
 
@@ -281,7 +418,8 @@ asn1p_value_fromdouble(double d) {
 		v->value.v_double = d;
 		v->type = ATV_REAL;
 		if(real_text_pending) {
-			if(strtod(real_text_pending, NULL) == d) {
+			if(strtod(real_text_pending, NULL) == d
+			   || asn1p_value_real_clamp(real_text_pending, 0.0) == d) {
 				v->real_text = real_text_pending;
 				real_text_pending = NULL;
 			}

@@ -937,8 +937,11 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 				dv->value.v_integer) == 0) bad = 1;
 	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_REAL
 		  && dv->value.v_double == dv->value.v_double) {
-		if(asn1constraint_real_in_subtype(expr->combined_constraints,
-				dv->value.v_double) == 0)
+		if((asn1p_value_real_beyond(dv)
+		    ? asn1constraint_real_text_in_subtype(expr->combined_constraints,
+				dv->value.v_double, dv->real_text)
+		    : asn1constraint_real_in_subtype(expr->combined_constraints,
+				dv->value.v_double)) == 0)
 			bad = 1;
 	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_INTEGER) {
 		if(asn1constraint_real_in_subtype(expr->combined_constraints,

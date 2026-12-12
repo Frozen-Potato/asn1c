@@ -80,6 +80,17 @@ asn1p_value_t *asn1p_value_frombuf(char *buffer, int size, int do_copy);
 asn1p_value_t *asn1p_value_fromdouble(double);
 /* The lexer tells the text of the realnumber it has just read (see above). */
 void asn1p_value_note_real_text(const char *text);
+/*
+ * A realnumber beyond the range of a double (1E400, -1E-400) is read as the
+ * largest, or the smallest non-zero, double of its sign, with its digits in
+ * real_text. asn1p_value_real_clamp() is that double (d if text is within a
+ * double), asn1p_value_real_beyond() tells such a value.
+ */
+double asn1p_value_real_clamp(const char *text, double d);
+int asn1p_value_real_beyond(const asn1p_value_t *);
+/* The digits of a realnumber text as d.dddEexp (one text for one number); 0 if none. */
+int asn1p_value_real_text_cmp(const char *a, const char *b);
+size_t asn1p_value_real_canon(const char *text, char *out, size_t size);
 asn1p_value_t *asn1p_value_fromint(asn1c_integer_t);
 asn1p_value_t *asn1p_value_fromtype(struct asn1p_expr_s *);
 asn1p_value_t *asn1p_value_clone(asn1p_value_t *);

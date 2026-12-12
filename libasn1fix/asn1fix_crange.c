@@ -1260,6 +1260,7 @@ typedef struct cs_probe_s {
 	int root_only;		/* the additions after `...` are not part of the set */
 	asn1c_integer_t i;	/* CS_INT, CS_CHAR, and the size when wrap is SIZE */
 	double d;		/* CS_REAL */
+	const char *text;	/* CS_REAL: the digits of d if it is beyond a double */
 	const unsigned char *s;	/* the string when wrap is FROM */
 	size_t n;
 	int wide;		/* the characters are code points (UTF-8 in s and in the
@@ -1311,6 +1312,26 @@ cs_cmp(const asn1p_value_t *e, const cs_probe_t *p, int *c) {
 		else if(e->type == ATV_INTEGER) d = (double)e->value.v_integer;
 		else return 0;
 		if(d != d) return 0;
+		if(p->text || (e->type == ATV_REAL && asn1p_value_real_beyond(e))) {
+			/* a number beyond a double: by the digits of both */
+			char et[64], pt[64];
+			const char *ept = et, *ppt = p->text;
+			int r;
+			if(e->type == ATV_REAL && e->real_text) ept = e->real_text;
+			else if(e->type == ATV_INTEGER)
+				snprintf(et, sizeof(et), "%lld",
+					(long long)e->value.v_integer);
+			else snprintf(et, sizeof(et), "%.17g", d);
+			if(!ppt) {
+				snprintf(pt, sizeof(pt), "%.17g", p->d);
+				ppt = pt;
+			}
+			r = asn1p_value_real_text_cmp(ppt, ept);
+			if(r != 2) {
+				*c = r < 0 ? -1 : r > 0;
+				return 1;
+			}
+		}
 		*c = cs_real_cmp(p->d, d);
 		return 1;
 	case CS_CHAR:
@@ -1468,6 +1489,18 @@ asn1constraint_real_in_subtype(const asn1p_constraint_t *ct, double d) {
 	memset(&p, 0, sizeof(p));
 	p.mode = CS_REAL;
 	p.d = d;
+	return ct && d == d ? cs_eval(ct, &p) : -1;
+}
+
+/* The same for a number written as text, beyond a double: by its digits. */
+int
+asn1constraint_real_text_in_subtype(const asn1p_constraint_t *ct, double d,
+                                    const char *text) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.mode = CS_REAL;
+	p.d = d;
+	p.text = text;
 	return ct && d == d ? cs_eval(ct, &p) : -1;
 }
 

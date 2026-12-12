@@ -254,9 +254,15 @@ main(void) {
 		ASN_STRUCT_FREE(asn_DEF_Any, e);
 	}
 
-	/* An exponent of more than nine digits is not held */
+	/* An exponent of up to 17 digits is held (row 286), more is not */
+	{
+		void *q = dec(&asn_DEF_Any, ATS_BASIC_XER,
+		              "<Any>1E99999999999</Any>", 24);
+		assert(q);
+		ASN_STRUCT_FREE(asn_DEF_Any, q);
+	}
 	assert(!dec(&asn_DEF_Any, ATS_BASIC_XER,
-	            "<Any>1E99999999999</Any>", 24));
+	            "<Any>1E999999999999999999</Any>", 31));
 
 	printf("check-338 OK\n");
 	return 0;

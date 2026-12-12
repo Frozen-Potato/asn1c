@@ -619,7 +619,12 @@ _lex_atod(const char *ptr) {
 	double value;
 	errno = 0;
 	value = strtod(ptr, 0);
-	if(errno) {
+	if(errno == ERANGE) {
+		/* Beyond a double: a valid realnumber (X.680 12.9), see asn1p_value_real_clamp() */
+		value = asn1p_value_real_clamp(ptr, value);
+		errno = 0;
+		asn1p_value_note_real_text(ptr);
+	} else if(errno) {
 		fprintf(stderr,
 			"Value \"%s\" at line %d is outside of `double` range "
 			"in this compiler! Please contact the asn1c author.\n",

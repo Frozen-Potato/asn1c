@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: a realnumber beyond the range of a double in the ASN.1 source
+      (REAL (1E400), DEFAULT 1E-400, an id 1E400) is read (X.680 12.9) with
+      its digits; -fwide-types holds it as a single value, a range end, a
+      DEFAULT and an identifier, a DEFAULT beyond a double is checked against
+      its subtype by the digits, and a C double refuses a DEFAULT or an id of
+      it and reads a range end as the doubles below or above it (row 283). A
+      base 10 REAL with a decimal exponent of up to 17 digits (was 9) is read,
+      written and compared by its digits; more digits stay refused (row 286,
+      Open). With -fwide-types a base 2 value beyond a double is range checked
+      by its size and sign instead of "value too large", and two such values
+      are ordered exactly (row 293). A { mantissa M, base 10, exponent E }
+      beyond a double in a constructed DEFAULT or a composite id keeps M and E
+      (row 294). The ids 1 and 1.0 of a REAL &id are one value, and two
+      objects with them are refused (X.680 21.8, X.681 9.7; row 295). Test:
+      check-369, 369d, 369f, check-369b, check-370, check-371, check-372, 373.
     * Fixed: the Go backend generates a member of a SEQUENCE or SET, or an
       alternative of a CHOICE, typed by a class field whose type is a
       constructed type written in the class (id CL.&id ({S}) with &id

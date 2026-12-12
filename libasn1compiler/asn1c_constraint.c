@@ -111,6 +111,34 @@ rc_not(char *a) {
 	return r;
 }
 
+/*
+ * A range end that is a number beyond the range of a double (1E400, -1E-400)
+ * for a C double, which holds no such number: the end it stands for among
+ * the doubles (X.680 51.4.2 NOTE). Every double is below 1E400 and above
+ * -1E400 (PLUS-INFINITY and MINUS-INFINITY are the ones beyond), and every
+ * non-zero double is farther from zero than 1E-400. `lower` is for the lower
+ * end of a range, else the upper one. The end is closed whatever the range
+ * says (the number is no double that could be left out). Returns 1 and the
+ * arguments after `value` of asn_REAL_cmp_double(), else 0.
+ */
+static int
+rc_beyond_end(const asn1p_value_t *v, int lower, char *out, size_t size) {
+	int neg, huge;
+	const char *args;
+
+	if(!asn1p_value_real_beyond(v)) return 0;
+	neg = v->value.v_double < 0.0;
+	huge = v->value.v_double > 1.0 || v->value.v_double < -1.0;
+	if(huge)
+		args = neg ? (lower ? "1, -1.7976931348623157e+308" : "0, 0.0")
+			   : (lower ? "2, 0.0" : "1, 1.7976931348623157e+308");
+	else
+		args = neg ? (lower ? "1, -0.0" : "1, -4.9406564584124654e-324")
+			   : (lower ? "1, 4.9406564584124654e-324" : "1, 0.0");
+	snprintf(out, size, "%s", args);
+	return 1;
+}
+
 /* The arguments after `value` of asn_REAL_cmp_double(); 0 if no real number. */
 static int
 rc_endpoint(const asn1p_value_t *v, char *out, size_t size) {
@@ -206,6 +234,12 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 	case ACT_EL_VALUE:
 		if(!rc_endpoint(ct->value, a, sizeof(a)))
 			return rc_dup(unknown);
+		if(asn1p_value_real_beyond(ct->value) && !rc_wide) {
+			/* no double is that number */
+			return rc_dup("0");
+		}
+		if(asn1p_value_real_beyond(ct->value) && rc_base2)
+			return rc_dup(unknown);
 		r = malloc(sizeof(a) + 80);
 		if(!r) abort();
 		snprintf(r, sizeof(a) + 80, "asn_REAL_cmp_double(value, %s) == 0", a);
@@ -245,7 +279,11 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 			if(rc_literal_cmp(ct->range_start, t, sizeof(t),
 			                  lopen ? ">" : ">="))
 				lo = rc_dup(t);
-			else {
+			else if(rc_beyond_end(ct->range_start, 1, a, sizeof(a))) {
+				snprintf(t, sizeof(t),
+					"asn_REAL_cmp_double(value, %s) >= 0", a);
+				lo = rc_dup(t);
+			} else {
 				snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
 					a, lopen ? ">" : ">=");
 				lo = rc_dup(t);
@@ -260,7 +298,11 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 			if(rc_literal_cmp(ct->range_stop, t, sizeof(t),
 			                  ropen ? "<" : "<="))
 				hi = rc_dup(t);
-			else {
+			else if(rc_beyond_end(ct->range_stop, 0, b, sizeof(b))) {
+				snprintf(t, sizeof(t),
+					"asn_REAL_cmp_double(value, %s) <= 0", b);
+				hi = rc_dup(t);
+			} else {
 				snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
 					b, ropen ? "<" : "<=");
 				hi = rc_dup(t);

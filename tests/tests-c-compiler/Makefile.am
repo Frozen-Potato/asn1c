@@ -241,9 +241,14 @@ TESTS += check-src/check-358.-fwide-types.-gen-PER.-gen-OER.c
 TESTS += check-src/check-359.-gen-PER.-gen-OER.c
 TESTS += check-src/check-363.c
 TESTS += check-src/check-363.-fcompound-names.c
+TESTS += check-src/check-364.-gen-PER.-gen-OER.c
+TESTS += check-src/check-369.-fwide-types.c
+TESTS += check-src/check-369b.c
+TESTS += check-src/check-370.-fwide-types.-gen-PER.-gen-OER.c
+TESTS += check-src/check-371.-fwide-types.c
+TESTS += check-src/check-372.-fwide-types.c
 TESTS += check-src/check-374.-fcompound-names.c
 TESTS += check-src/check-375.c
-TESTS += check-src/check-364.-gen-PER.-gen-OER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

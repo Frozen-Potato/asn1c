@@ -50,6 +50,17 @@ good real-id-digits-wide '-fwide-types' 356-real-id-digits-OK.asn1
 good real-id-other '' 313b-real-id-other-OK.asn1
 good real-id-other-wide '-fwide-types' 313b-real-id-other-OK.asn1
 
+# a number beyond the range of a double (X.680 12.9): a C double holds no
+# DEFAULT or identifier of it, -fwide-types does (see check-369)
+bad beyond-double-default '' 'beyond the range of a double' \
+	369-real-beyond-double-OK.asn1
+good beyond-double-default-wide '-fwide-types' 369-real-beyond-double-OK.asn1
+good beyond-double-ranges '' 369b-real-beyond-double-doubles-OK.asn1
+good beyond-double-ranges-wide '-fwide-types' 369b-real-beyond-double-doubles-OK.asn1
+# the ids 2 and 2.0000000000000000001 are one double
+bad real-id-integer-real '' 'use -fwide-types' 373b-real-id-integer-real-other-OK.asn1
+good real-id-integer-real-wide '-fwide-types' 373b-real-id-integer-real-other-OK.asn1
+
 # a composite identifier with a REAL member: the base 10 and the base 2 value
 # of one number are two values (the fixer accepts), but the table holds the
 # value as XER text, where a realnumber is the base 10 value (X.680 21.8)

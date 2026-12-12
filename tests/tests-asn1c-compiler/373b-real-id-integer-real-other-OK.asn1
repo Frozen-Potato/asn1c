@@ -1,0 +1,30 @@
+-- OK: Everything is fine
+-- The ids 1 and 1.5, 2 and 2.0000000000000000001, 0 and -0 of a
+-- REAL &id are different values (X.680 21.3, 21.8), and the doubles of 2 and
+-- 2.0000000000000000001 are one: a C double cannot hold both, so asn1c wants
+-- -fwide-types for this set. See 373-real-id-integer-real-SE.asn1.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .373b
+
+ModuleRealIdIntegerRealOther
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 373 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id REAL UNIQUE, &V }
+		WITH SYNTAX { ID &id V &V }
+
+	S CL ::= {
+		{ ID 1 V BOOLEAN } |
+		{ ID 1.5 V NULL } |
+		{ ID 2 V INTEGER } |
+		{ ID 2.0000000000000000001 V BOOLEAN } |
+		{ ID 0 V NULL } |
+		{ ID -0 V BOOLEAN } }
+
+	Seq ::= SEQUENCE { id CL.&id({S}), value CL.&V({S}{@id}) }
+
+END
