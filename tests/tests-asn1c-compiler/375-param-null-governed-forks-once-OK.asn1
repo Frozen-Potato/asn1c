@@ -1,0 +1,21 @@
+-- OK: Everything is fine
+-- An instance of a parameterized type whose actual parameter is the value
+-- NULL of a governed parameter, next to a type parameter, is one instance,
+-- found again when the same actual parameters are used (X.683 8, 9.6).
+-- See check-375.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .375
+
+ModuleParamNullGoverned
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 375 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Q { NULL:n, Typ } ::= SEQUENCE { z Typ DEFAULT 1 }
+	W ::= Q { NULL, INTEGER }
+	V ::= SEQUENCE { a Q { NULL, INTEGER }, b Q { NULL, INTEGER } OPTIONAL }
+
+END

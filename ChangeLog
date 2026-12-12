@@ -1,4 +1,15 @@
 0.9.29-go.29:
+    * Fixed: a class value field whose type is named with capital letters only
+      and has a constraint (CL ::= CLASS { &o E (a) OPTIONAL }, E an
+      ENUMERATED), also a value set field of such a type, is accepted; the
+      lexer reads E as an object class reference, which made the constraint a
+      syntax error (X.681 9.6, 9.9, X.680 12.1, 12.2) (KNOWN-ISSUES row 288).
+      Test: check-374. An instance of a parameterized type whose actual
+      parameter is the value NULL of a governed parameter next to another
+      parameter (Q { NULL:n, Typ }, W ::= Q { NULL, INTEGER }) is one
+      instance, no longer forked again at each use: the copy of the NULL
+      value kept for the comparison lost its type (X.683 8, 9.6)
+      (KNOWN-ISSUES row 289). Test: check-375.
     * Fixed (WIRE CHANGE): DER, OER and PER (UPER, APER) write a binary REAL_t
       in the canonical form of X.690 11.3.1 (X.691 15.2, X.696 12.4): base 2,
       a mantissa that is 0 or odd, F = 0 and the shortest exponent and

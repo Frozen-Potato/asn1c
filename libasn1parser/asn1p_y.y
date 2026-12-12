@@ -1219,6 +1219,32 @@ ClassField:
 		asn1p_expr_add($$, tref);
 	}
 
+	/*
+	 * The same with a constraint: E (a) is a constrained type, never an
+	 * object class (X.681 9.2, X.680 12.1, 12.2, 49.6).
+	 */
+	| TOK_valuefieldreference TOK_capitalreference ManyConstraints optUNIQUE optMarker {
+		int ret;
+		asn1p_expr_t *tref = NEW_EXPR();
+		checkmem(tref);
+		tref->reference = asn1p_ref_new(yylineno, currentModule);
+		checkmem(tref->reference);
+		ret = asn1p_ref_add_component(tref->reference, $2, RLT_CAPITALS);
+		checkmem(ret == 0);
+		free($2);
+		tref->expr_type = A1TC_REFERENCE;
+		tref->meta_type = AMT_TYPEREF;
+		tref->constraints = $3;
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->meta_type = AMT_OBJECTFIELD;
+		$$->expr_type = A1TC_CLASSFIELD_FTVFS;	/* FixedTypeValueFieldSpec */
+		$$->unique = $4;
+		$$->marker = $5;
+		asn1p_expr_add($$, tref);
+	}
+
 	/* VariableTypeValueFieldSpec ::= valuefieldreference FieldName ValueOptionalitySpec ? */
 	| TOK_valuefieldreference FieldName optMarker {
 		$$ = NEW_EXPR();
@@ -1259,6 +1285,28 @@ ClassField:
 		$$->expr_type = A1TC_CLASSFIELD_FTVSFS;
 		asn1p_expr_add($$, $2);
 		$$->marker = $3;
+	}
+
+	/* The same, a value set field of the type E (a) (X.681 9.2) */
+	| TOK_typefieldreference TOK_capitalreference ManyConstraints optMarker {
+		int ret;
+		asn1p_expr_t *tref = NEW_EXPR();
+		checkmem(tref);
+		tref->reference = asn1p_ref_new(yylineno, currentModule);
+		checkmem(tref->reference);
+		ret = asn1p_ref_add_component(tref->reference, $2, RLT_CAPITALS);
+		checkmem(ret == 0);
+		free($2);
+		tref->expr_type = A1TC_REFERENCE;
+		tref->meta_type = AMT_TYPEREF;
+		tref->constraints = $3;
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->meta_type = AMT_OBJECTFIELD;
+		$$->expr_type = A1TC_CLASSFIELD_FTVSFS;
+		asn1p_expr_add($$, tref);
+		$$->marker = $4;
 	}
 
 	/*  ObjectSetFieldSpec ::= objectsetfieldreference DefinedObjectClass ObjectOptionalitySpec ? */

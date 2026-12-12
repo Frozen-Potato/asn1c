@@ -325,7 +325,9 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 		switch(v->type) {
 		case ATV_NOVALUE:
 		case ATV_NULL:
-			return calloc(1, sizeof(*clone));
+			clone = calloc(1, sizeof(*clone));
+			if(clone) clone->type = v->type;
+			return clone;
 		case ATV_REAL:
 			clone = asn1p_value_fromdouble(v->value.v_double);
 			if(clone && v->real_text) {
