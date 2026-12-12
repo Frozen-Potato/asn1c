@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed: the Go backend generates a member of a SEQUENCE or SET, or an
+      alternative of a CHOICE, typed by a class field whose type is a
+      constructed type written in the class (id CL.&id ({S}) with &id
+      SEQUENCE { a INTEGER, b BOOLEAN } UNIQUE, also the id of a table, in an
+      inline SEQUENCE, as the element of a SEQUENCE OF or SET OF, in a CHOICE
+      alternative and in an instance of a parameterized type): the member
+      is that type written inline, as in C (KNOWN-ISSUES row 267). Tests: Go
+      e2e classinl, feature-matrix ioc-composite-inline-refused. The Go name
+      clash of an instance of a parameterized type of two modules
+      (MA353PairP0) was already refused (row 290), and the PER of an INTEGER
+      beyond 64 bits is round-tripped through the Go API in UPER and APER
+      against the C encoder (row 292); Go e2e bigper, run-e2e
+      run_param_instance_clash.
     * Fixed: a class value field whose type is named with capital letters only
       and has a constraint (CL ::= CLASS { &o E (a) OPTIONAL }, E an
       ENUMERATED), also a value set field of such a type, is accepted; the

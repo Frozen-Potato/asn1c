@@ -269,6 +269,20 @@ go_construct_is_classfield_ref(const asn1p_expr_t *expr) {
     return lt == RLT_AmpUppercase || lt == RLT_Amplowercase;
 }
 
+/* a member typed by a lowercase class field whose type is a constructed type
+ * written in the class, taken into the member by go_resolve_classfield_types:
+ * the member is that type written inline and keeps the reference (the id of
+ * a table is found by it) */
+int
+go_construct_is_classfield_inl(const asn1p_expr_t *expr) {
+    return expr
+        && expr->meta_type == AMT_TYPE
+        && expr->expr_type != A1TC_REFERENCE
+        && expr->reference
+        && expr->reference->comp_count == 2
+        && expr->reference->components[1].lex_type == RLT_Amplowercase;
+}
+
 /* lowercase "&field" fixed-type class-field reference (asn1c_C.c:2653-2655) */
 int
 go_construct_is_classfield_fixedtype(const asn1p_expr_t *expr) {

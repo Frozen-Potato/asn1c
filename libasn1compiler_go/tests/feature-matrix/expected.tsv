@@ -156,7 +156,7 @@ ioc-relation-other-set	REFUSED	X.682 10.15
 ioc-relation-no-table	REFUSED	X.682 10.15
 ioc-relation-other-set-nested	REFUSED	X.682 10.15
 ioc-relation-other-set-type	REFUSED	X.682 10.15
-ioc-composite-inline-refused	REFUSED	typed by a class field whose type is a constructed type written in the class
+ioc-composite-inline-refused	OK
 int-open-edge	OK
 int-open-edge-narrow	OK
 param-null-actual	OK

@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -139,7 +139,7 @@ run_one() {
        "$here/e2e/param_test.go" \
        "$here/e2e/ptrmember_test.go" "$here/e2e/recnest_test.go" \
        "$here/e2e/dfltchoice_test.go" "$here/e2e/tableids_test.go" \
-       "$here/e2e/nullopt_test.go" "$here/e2e/bigint_test.go" "$here/e2e/tableids2_test.go" "$here/e2e/intopen_test.go" "$here/e2e/realid_test.go" \
+       "$here/e2e/nullopt_test.go" "$here/e2e/bigint_test.go" "$here/e2e/tableids2_test.go" "$here/e2e/intopen_test.go" "$here/e2e/realid_test.go" "$here/e2e/classinl_test.go" "$here/e2e/bigper_test.go" \
        "$here/e2e/alias_test.go" \
        "$here/e2e/diag_test.go" \
        "$here/e2e/randenc_test.go" \
@@ -1001,10 +1001,53 @@ run_rt_skeleton_sync() {
     [ "$rc" = 0 ] || [ "$rc" = 77 ] || { echo "run-e2e: rt/skeleton sync check failed" >&2; return 1; }
 }
 
+# The Go name of an instance of a parameterized type that two modules both
+# define is built from the module name (MA353PairP0): a type of that Go name
+# written another way, or an inline type that gets it, is refused (exit 70)
+# before any Go is written, as the C name clash is (KNOWN-ISSUES row 290).
+run_param_instance_clash() {
+    echo "== run-e2e: parameterized instance Go name clash =="
+    n=0
+    for shape in 'MA353Pair-P0 ::= INTEGER' 'MA353 ::= SEQUENCE { pairP0 SEQUENCE { z BOOLEAN } }'; do
+        n=$((n + 1))
+        work="$tmp/paramclash$n"
+        mkdir -p "$work/c"
+        cat >"$work/pc.asn" <<EOS
+MA353 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pair { T } ::= SEQUENCE { a T, b T }
+A ::= Pair { BOOLEAN }
+$shape
+END
+MB353 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pair { T } ::= SEQUENCE { c T, d T }
+B ::= Pair { INTEGER }
+END
+EOS
+        rc=0
+        (
+            cd "$work"
+            ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+            "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted \
+                -fcompound-names -findirect-choice -fno-include-deps -gen-PER \
+                -pdu=auto -D "$work/c" -Fgo="$work/go" pc.asn
+        ) >"$work/asn1c.log" 2>&1 || rc=$?
+        if [ "$rc" != 70 ] || ! grep -q 'collision in module MA353: MA353PairP0' "$work/asn1c.log"; then
+            cat "$work/asn1c.log" >&2
+            echo "run-e2e: instance name clash ($shape): exit $rc, want 70 naming MA353PairP0" >&2
+            return 1
+        fi
+        if [ -e "$work/go" ]; then
+            echo "run-e2e: instance name clash wrote Go output" >&2
+            return 1
+        fi
+    done
+}
+
 run_cycle
 run_jer_clash
 run_uper_clash
 run_ctor_clash
+run_param_instance_clash
 run_pdu_select
 run_empty_object_set
 run_open_type_unknown

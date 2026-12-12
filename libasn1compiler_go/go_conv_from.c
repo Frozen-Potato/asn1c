@@ -1022,6 +1022,7 @@ ioc_node_from_body(void *t) {
             ia = go_cfmt("in->%s", id_member);
             oa = go_cfmt("out->%s", id_member);
             b = go_flat_ir_member_is_prim(m) ? arm_prim_from(t, m, ia, oa)
+                : go_flat_ir_member_is_nested(m) ? arm_nested_from(t, m, "in->", "out->")
                                              : arm_ref_from(t, m, ia, oa);
             s = go_ca(s, b);
             free(b); free(ia); free(oa);

@@ -291,11 +291,6 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
         char *text;
         const char *w = "";
         if(!v || !cv) return 0;
-        if(!fd->reference) {
-            *why = "an identifier of a constructed type written in the "
-                   "class (give the type a name)";
-            return -1;
-        }
         memset(&darg, 0, sizeof darg);
         darg.asn = ctx->asn;
         darg.ns = ctx->ns;
@@ -464,7 +459,8 @@ spec_envelope_members(asn1p_expr_t *seq, asn1p_expr_t *open_member,
     asn1p_expr_t *m;
     TQ_FOR(m, &(seq->members), next) {
         if(m == open_member || m == *idm) continue;
-        if(!go_construct_is_classfield_fixedtype(m)) continue;
+        if(!go_construct_is_classfield_fixedtype(m)
+           && !go_construct_is_classfield_inl(m)) continue;
         if(*critm) *many = 1;
         else *critm = m;
     }
@@ -677,7 +673,7 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
          * the criticality are): an ordinary member, walked as the member of
          * a plain SEQUENCE is (names, Flat member, DEFAULT value). */
         if(!go_construct_is_classfield_ref(mem)
-           && mem->expr_type != A1TC_EXTENSIBLE) {
+           && mem->expr_type != A1TC_EXTENSIBLE) {   /* also the inline one */
             const char *save_pgo = ctx->parent_go;
             const char *save_pcid = ctx->parent_cid;
             ctx->parent_go = x_go;
@@ -925,7 +921,8 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             /* the generic conversion of the struct names the value union
              * node <cid>__value: its C name is <cid>__<member> */
             go_conv_record_cross(x_cid, val_tok);
-        } else if(!id_mem || !go_construct_is_classfield_ref(id_mem))
+        } else if(!id_mem || !(go_construct_is_classfield_ref(id_mem)
+                               || go_construct_is_classfield_inl(id_mem)))
             what = "the member named by the component relation constraint "
                    "is not a member of the SEQUENCE or SET that refers to "
                    "a class field";
@@ -1875,6 +1872,10 @@ column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field) {
         asn1p_expr_t *r = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, ch);
         if(r) t = r;
     }
+    if(!t->Identifier && (go_is_struct_kind(t->expr_type)
+                          || t->expr_type == ASN_CONSTR_CHOICE
+                          || go_is_list_kind(t->expr_type)))
+        return NULL;   /* a constructed type written in the class */
     if(!t->Identifier) {
         /* an inline column type (`&id INTEGER (0..255)`): the Go field is
          * the leaf's mapping-table type itself (int64, ...). */
@@ -1893,7 +1894,10 @@ static int
 column_is_inline(asn1p_expr_t *field) {
     asn1p_expr_t *ch = TQ_FIRST(&field->members);
     return ch && ch->expr_type != A1TC_REFERENCE
-           && ch->meta_type != AMT_TYPEREF && !ch->Identifier;
+           && ch->meta_type != AMT_TYPEREF && !ch->Identifier
+           && !go_is_struct_kind(ch->expr_type)
+           && ch->expr_type != ASN_CONSTR_CHOICE
+           && !go_is_list_kind(ch->expr_type);
 }
 
 /* Is an id cell's chased value a NUMBER LITERAL (no value assignment

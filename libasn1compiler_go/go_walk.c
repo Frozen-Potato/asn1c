@@ -1338,7 +1338,7 @@ go_walk_asts(asn1p_t *asn) {
  */
 static void
 resolve_classfield_in_place(asn1p_t *asn, asn1_namespace_t *ns,
-                            asn1p_expr_t *e) {
+                            asn1p_expr_t *e, int member) {
     asn1p_expr_t *r, *d;
     if(!go_construct_is_classfield_fixedtype(e) || !e->reference) return;
     r = asn1f_class_access_ex(asn, NULL, ns, e, NULL, e->reference);
@@ -1366,9 +1366,12 @@ resolve_classfield_in_place(asn1p_t *asn, asn1_namespace_t *ns,
             m->parent_expr = e;
         e->expr_type = d->expr_type;
         e->meta_type = AMT_TYPE;
-        e->reference = NULL;
+        /* a member keeps its reference: the id of a table is found by it
+         * (go_construct_is_classfield_inl) */
+        if(!member) e->reference = NULL;
         return;
     }
+    if(member) return;   /* a member of another kind: go_emit_classfield_member */
     /* the enumeration items, the named numbers or the named bits are the
      * members of the type */
     if(TQ_FIRST(&d->members)) {
@@ -1390,13 +1393,25 @@ resolve_classfield_walk(asn1p_t *asn, asn1_namespace_t *ns,
     if(e->meta_type == AMT_OBJECTCLASS || e->meta_type == AMT_OBJECT
        || e->meta_type == AMT_VALUESET || e->meta_type == AMT_VALUE)
         return;
-    if(e->lhs_params && e->spec_index == -1) return;   /* a template */
-    if(top) resolve_classfield_in_place(asn, ns, e);
+    if(e->lhs_params && e->spec_index == -1) {   /* a template: its instances */
+        int i;
+        for(i = 0; i < e->specializations.pspecs_count; i++) {
+            asn1p_expr_t *clone = e->specializations.pspec[i].my_clone;
+            if(clone) resolve_classfield_walk(asn, ns, clone, top);
+        }
+        return;
+    }
+    if(top) resolve_classfield_in_place(asn, ns, e, 0);
     if(e->expr_type == ASN_CONSTR_SEQUENCE_OF
        || e->expr_type == ASN_CONSTR_SET_OF) {
         m = TQ_FIRST(&e->members);
-        if(m) resolve_classfield_in_place(asn, ns, m);
+        if(m) resolve_classfield_in_place(asn, ns, m, 0);
     }
+    /* a member of a SEQUENCE or SET, an alternative of a CHOICE typed by a class field whose type is a
+     * constructed type written in the class (KNOWN-ISSUES row 267) */
+    if(go_is_struct_kind(e->expr_type) || e->expr_type == ASN_CONSTR_CHOICE)
+        TQ_FOR(m, &(e->members), next)
+            resolve_classfield_in_place(asn, ns, m, 1);
     TQ_FOR(m, &(e->members), next)
         resolve_classfield_walk(asn, ns, m, 0);
 }

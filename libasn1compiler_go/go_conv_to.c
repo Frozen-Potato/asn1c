@@ -1480,6 +1480,57 @@ go_conv_ioc_row_select(const conv_ioc_row **rows, int nrows, const char *acc,
     return s;
 }
 
+/* The descriptor of a Flat node as a C expression: the global descriptor of a
+ * named type, that of a type written inline in another type the element of
+ * the descriptor of the enclosing one (the descriptor of an inline type is
+ * static in the C file of the enclosing type). */
+static char *
+node_desc_expr(void *t, int depth) {
+    for(int ix = 0, nt = go_flat_ir_n_types(); ix < nt && depth < 16; ix++) {
+        void *p = go_flat_ir_type(ix);
+        if(p && go_flat_ir_is_seqof(p) && go_flat_ir_elem(p)
+           && go_flat_ir_inline_elem(t) && ir_resolve_ix(go_flat_ir_elem(p)) == t) {
+            /* the element of a SEQUENCE OF / SET OF is its descriptor's element 0 */
+            char *pe = node_desc_expr(p, depth + 1);
+            char *r = go_cfmt("%s->elements[0].type", pe);
+            free(pe);
+            return r;
+        }
+        for(int j = 0, nm = go_flat_ir_members(p); p && j < nm; j++) {
+            void *m = go_flat_ir_member(p, j);
+            int nix;
+            if(go_flat_ir_member_is_ref(m)) {
+                /* an inline type held by a reference to its C name <parent>__<member> */
+                const char *pc = go_flat_ir_cid(p), *tc = go_flat_ir_cid(t);
+                size_t pl = pc ? strlen(pc) : 0;
+                const char *rf = go_flat_ir_member_ref(m);
+                if(!pc || !tc || strncmp(tc, pc, pl) != 0
+                   || tc[pl] != '_' || tc[pl + 1] != '_'
+                   || !rf || ir_resolve_ix(rf) != t)
+                    continue;
+            } else {
+                if(!go_flat_ir_member_is_nested(m)) continue;
+                nix = go_flat_ir_member_nested_ix(m);
+                if(nix < 0 || nix >= nt || go_flat_ir_type(nix) != t) continue;
+            }
+            {
+                char *pe = node_desc_expr(p, depth + 1);
+                /* a CHOICE node lists its discriminant first; it is no element */
+                char *r = go_cfmt("%s->elements[%d].type", pe,
+                                  go_flat_ir_is_choice(p) && j > 0 ? j - 1 : j);
+                free(pe);
+                return r;
+            }
+        }
+    }
+    {
+        char *tb = go_conv_tree_base(t);
+        char *r = go_cfmt("(&asn_DEF_%s)", tb);
+        free(tb);
+        return r;
+    }
+}
+
 /* The descriptor of the type of the id member (a reference to a named type),
  * as an expression: the table of a constructed id compares decoded values
  * of that type. */
@@ -1491,6 +1542,14 @@ go_conv_ioc_id_td(void *t, const char *id_member) {
         void *r;
         char *rb, *td;
         if(strcmp(go_flat_ir_member_token(m), id_member) != 0) continue;
+        if(go_flat_ir_member_is_nested(m)) {
+            /* the id is a constructed type written in the class: its
+             * descriptor is the one of the member of the spec struct */
+            char *te = node_desc_expr(t, 0);
+            td = go_cfmt("%s->elements[%d].type", te, i);
+            free(te);
+            return td;
+        }
         ref = go_flat_ir_member_ref(m);
         r = go_flat_ir_member_is_ref(m) && ref ? ir_resolve_ix(ref) : NULL;
         if(!r) break;
@@ -1530,6 +1589,7 @@ ioc_pk_id_to(void *t, const char *id_member) {
         ia = go_cfmt("in->%s", id_member);
         oa = go_cfmt("out->%s", id_member);
         b = go_flat_ir_member_is_prim(m) ? arm_prim_to(t, m, ia, oa)
+              : go_flat_ir_member_is_nested(m) ? arm_nested_to(t, m, "in->", "out->")
                                          : arm_ref_to(t, m, ia, oa);
         free(ia); free(oa);
         return b;

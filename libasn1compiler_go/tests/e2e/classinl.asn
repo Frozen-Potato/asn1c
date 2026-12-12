@@ -1,0 +1,71 @@
+-- A member typed by a class field whose type is a constructed type written
+-- in the class (&id SEQUENCE { a INTEGER, b BOOLEAN } UNIQUE), alone and as
+-- the id of a table: the member is that type written inline (X.681 9.5, 9.6,
+-- 14.3; X.682 10.12, 10.19 a). See classinl_test.go.
+ClassInl DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+XCIP ::= CLASS { &id SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+XciSP XCIP ::= {
+    { ID { a 1, b TRUE } VALUE BOOLEAN } |
+    { ID { a 2, b FALSE } VALUE INTEGER (0..9) } |
+    { ID { a 3, b TRUE } VALUE UTF8String } }
+XciSPx XCIP ::= {
+    { ID { a 1, b TRUE } VALUE BOOLEAN } |
+    { ID { a 2, b FALSE } VALUE INTEGER (0..9) },
+    ... }
+XciSeq ::= SEQUENCE { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@id}) }
+XciSeqx ::= SEQUENCE { id XCIP.&id ({XciSPx}), v XCIP.&Value ({XciSPx}{@id}) }
+XciSeqOpt ::= SEQUENCE { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@id}) OPTIONAL }
+XciSet ::= SET { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@id}) }
+XciFree ::= SEQUENCE { x XCIP.&id, y BOOLEAN }
+XciFreeOpt ::= SEQUENCE { x XCIP.&id OPTIONAL, y BOOLEAN }
+XciFreeSet ::= SET { y BOOLEAN, x XCIP.&id }
+
+XCIT ::= CLASS { &id SET { x INTEGER (0..9), y BOOLEAN } UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+XciST XCIT ::= {
+    { ID { x 1, y TRUE } VALUE BOOLEAN } |
+    { ID { y FALSE, x 2 } VALUE INTEGER (0..9) } }
+XciSeqT ::= SEQUENCE { id XCIT.&id ({XciST}), v XCIT.&Value ({XciST}{@id}) }
+
+XCIC ::= CLASS { &id CHOICE { n INTEGER (0..9), s UTF8String } UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+XciSC XCIC ::= {
+    { ID n : 1 VALUE BOOLEAN } |
+    { ID s : "ab" VALUE INTEGER (0..9) } }
+XciSeqC ::= SEQUENCE { id XCIC.&id ({XciSC}), v XCIC.&Value ({XciSC}{@id}) }
+
+XCIL ::= CLASS { &id SEQUENCE OF INTEGER (0..9) UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+XciSL XCIL ::= {
+    { ID { 1, 2 } VALUE BOOLEAN } |
+    { ID { } VALUE INTEGER (0..9) } }
+XciSeqL ::= SEQUENCE { id XCIL.&id ({XciSL}), v XCIL.&Value ({XciSL}{@id}) }
+
+XCIN ::= CLASS { &id SEQUENCE { p SEQUENCE { a INTEGER (0..9) }, c CHOICE { n NULL, b BOOLEAN } } UNIQUE, &Value }
+    WITH SYNTAX { ID &id VALUE &Value }
+XciSN XCIN ::= {
+    { ID { p { a 1 }, c n : NULL } VALUE BOOLEAN } |
+    { ID { p { a 2 }, c b : TRUE } VALUE INTEGER (0..9) } }
+XciSeqN ::= SEQUENCE { id XCIN.&id ({XciSN}), v XCIN.&Value ({XciSN}{@id}) }
+
+-- in an inline SEQUENCE, in CHOICE alternatives, as an element, in an instance
+XciOuter ::= SEQUENCE { inn SEQUENCE { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@.id}) }, z BOOLEAN }
+XciCh ::= CHOICE { x XCIP.&id, y BOOLEAN }
+XciCh2 ::= CHOICE { id XCIP.&id ({XciSP}), n NULL }
+XciSof ::= SEQUENCE OF SEQUENCE { x XCIP.&id, y BOOLEAN }
+XciPm {INTEGER:n} ::= SEQUENCE { x XCIP.&id, y INTEGER (0..n) }
+XciIns ::= XciPm {5}
+
+-- the spec struct as the element of a SEQUENCE OF / SET OF, in a CHOICE
+-- alternative, behind a member, in a SEQUENCE OF SEQUENCE OF
+XciL3 ::= SEQUENCE OF SEQUENCE { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@.id}) }
+XciM3 ::= SET OF SEQUENCE { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@.id}) }
+XciChL ::= CHOICE { l SEQUENCE OF SEQUENCE { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@.id}) }, n NULL }
+XciSq ::= SEQUENCE { z BOOLEAN, l SEQUENCE OF SEQUENCE { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@.id}) } }
+XciNn ::= SEQUENCE OF SEQUENCE OF SEQUENCE { id XCIP.&id ({XciSP}), v XCIP.&Value ({XciSP}{@.id}) }
+
+END

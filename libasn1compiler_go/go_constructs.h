@@ -145,6 +145,7 @@ int go_construct_is_open_type(const asn1p_expr_t *expr);
 int go_construct_is_classfield_ref(const asn1p_expr_t *expr);
 asn1p_expr_t *go_list_open_elem(const asn1p_expr_t *list);
 int go_construct_is_classfield_fixedtype(const asn1p_expr_t *expr);
+int go_construct_is_classfield_inl(const asn1p_expr_t *expr);
 
 /*
  * No "[[ ... ]]" bracket-group predicate: the C emit pass mints `ext<N>` on the
