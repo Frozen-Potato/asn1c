@@ -1350,11 +1350,25 @@ resolve_classfield_in_place(asn1p_t *asn, asn1_namespace_t *ns,
     }
     /* a declared type with a name is chased to that named type already */
     if(d->Identifier) return;
-    if(go_construct_classify(d) == GO_CONSTR_UNSUPPORTED
-       || go_is_struct_kind(d->expr_type)
-       || d->expr_type == ASN_CONSTR_CHOICE
-       || go_is_list_kind(d->expr_type))
+    if(go_construct_classify(d) == GO_CONSTR_UNSUPPORTED)
         return;
+    /* a constructed type written in the class (&id SEQUENCE { a INTEGER, b
+     * BOOLEAN } UNIQUE): the member is that type written inline, as the C
+     * pass emits it (struct T__id); the members of the declared type become
+     * the members of the node */
+    if(go_is_struct_kind(d->expr_type)
+       || d->expr_type == ASN_CONSTR_CHOICE
+       || go_is_list_kind(d->expr_type)) {
+        asn1p_expr_t *cl = asn1p_expr_clone(d, 0), *m;
+        if(!cl) return;
+        TQ_CONCAT(&e->members, &cl->members, next);
+        TQ_FOR(m, &(e->members), next)
+            m->parent_expr = e;
+        e->expr_type = d->expr_type;
+        e->meta_type = AMT_TYPE;
+        e->reference = NULL;
+        return;
+    }
     /* the enumeration items, the named numbers or the named bits are the
      * members of the type */
     if(TQ_FIRST(&d->members)) {

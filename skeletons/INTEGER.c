@@ -772,6 +772,374 @@ INTEGER__unrebase(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
 }
 
 /*
+ * Arithmetic on INTEGER contents (big-endian two's complement octets of any
+ * length), for the bounds and values beyond 64 bits (X.691 11.5, 11.7, 13.2).
+ * Signed int arithmetic only, nothing wraps.
+ */
+static unsigned int
+INTEGER__big_byte(const uint8_t *a, size_t al, size_t i) {
+    if(i < al) return a[al - 1 - i];
+    return (a[0] & 0x80) ? 0xff : 0;
+}
+
+/* a +/- b (sub != 0: a - b) in max(al, bl) + 1 octets; 0 on out of memory */
+static uint8_t *
+INTEGER__big_addsub(const uint8_t *a, size_t al, const uint8_t *b, size_t bl,
+                    int sub, size_t *rl) {
+    size_t n = (al > bl ? al : bl) + 1;
+    size_t i;
+    int carry = 0;
+    uint8_t *r = (uint8_t *)MALLOC(n);
+    if(!r) return 0;
+    for(i = 0; i < n; i++) {
+        int x = (int)INTEGER__big_byte(a, al, i);
+        int y = (int)INTEGER__big_byte(b, bl, i);
+        int d = sub ? x - y - carry : x + y + carry;
+        if(sub) {
+            carry = d < 0;
+            if(d < 0) d += 256;
+        } else {
+            carry = d > 255;
+            if(d > 255) d -= 256;
+        }
+        r[n - 1 - i] = (uint8_t)d;
+    }
+    *rl = n;
+    return r;
+}
+
+/* Strip the redundant leading octets of a two's complement number */
+static size_t
+INTEGER__big_trim(const uint8_t *r, size_t n, const uint8_t **start) {
+    size_t skip = 0;
+    while(n - skip > 1
+          && ((r[skip] == 0x00 && !(r[skip + 1] & 0x80))
+              || (r[skip] == 0xff && (r[skip + 1] & 0x80))))
+        skip++;
+    *start = r + skip;
+    return n - skip;
+}
+
+/*
+ * The lower (which == 0) or upper (1) bound of the constraints as two's
+ * complement octets. With APC_BIG_BOUNDS the bounds are 128-bit: the high 64
+ * bits in upper_bound and the low 64 bits in lower_bound, of the value member
+ * for the lower bound and of the size member for the upper one.
+ */
+static int
+INTEGER__ct_bound(const asn_INTEGER_specifics_t *specs,
+                  const asn_per_constraints_t *cts, int which, uint8_t tmp[16],
+                  const uint8_t **p, size_t *l) {
+    const asn_per_constraint_t *ct = &cts->value;
+    if(ct->flags & APC_BIG_BOUNDS) {
+        const asn_per_constraint_t *src = which ? &cts->size : ct;
+        asn_uint_t hi = (asn_uint_t)src->upper_bound;
+        asn_uint_t lo = (asn_uint_t)src->lower_bound;
+        int i;
+        for(i = 0; i < 8; i++) {
+            tmp[i] = (uint8_t)(hi >> (8 * (7 - i)));
+            tmp[8 + i] = (uint8_t)(lo >> (8 * (7 - i)));
+        }
+        *p = tmp;
+        *l = 16;
+        return 0;
+    } else {
+        asn_int_t v = which ? ct->upper_bound : ct->lower_bound;
+        asn_uint_t mag;
+        int neg = 0, i;
+        if(INTEGER__PER_UNSIGNED(specs, ct)) {
+            mag = (asn_uint_t)v;
+        } else if(v < 0) {
+            neg = 1;
+            mag = (asn_uint_t)-(v + 1);  /* ~v */
+        } else {
+            mag = (asn_uint_t)v;
+        }
+        tmp[0] = neg ? 0xff : 0x00;
+        for(i = 0; i < 8; i++) {
+            uint8_t b = (uint8_t)(mag >> (8 * (7 - i)));
+            tmp[1 + i] = neg ? (uint8_t)~b : b;
+        }
+        *p = tmp;
+        *l = 9;
+        return 0;
+    }
+}
+
+/*
+ * X.691 12.2.3 on any size: st holds the non-negative offset of a
+ * semi-constrained value from the lower bound; replace it with offset + lb.
+ */
+static int
+INTEGER__big_add_lower_bound(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
+                             const asn_per_constraints_t *ct) {
+    uint8_t tmp[16], *off, *sum, *nb;
+    const uint8_t *lb, *t;
+    size_t lbl, sl, tl;
+
+    if(INTEGER__ct_bound(specs, ct, 0, tmp, &lb, &lbl)) return -1;
+    off = (uint8_t *)MALLOC(st->size + 1);
+    if(!off) return -1;
+    off[0] = 0;
+    memcpy(off + 1, st->buf, st->size);
+    sum = INTEGER__big_addsub(off, st->size + 1, lb, lbl, 0, &sl);
+    FREEMEM(off);
+    if(!sum) return -1;
+    tl = INTEGER__big_trim(sum, sl, &t);
+    nb = (uint8_t *)MALLOC(tl + 1);
+    if(!nb) { FREEMEM(sum); return -1; }
+    memcpy(nb, t, tl);
+    nb[tl] = 0;
+    FREEMEM(sum);
+    FREEMEM(st->buf);
+    st->buf = nb;
+    st->size = tl;
+    return 0;
+}
+
+/* X.691 10.5.7.4: the octets of the length of the offset, in bits */
+static int
+INTEGER__aper_length_bits(int range_bits) {
+    int max_range_bytes = (range_bits >> 3) + (((range_bits % 8) > 0) ? 1 : 0);
+    int i;
+    for(i = 1;; i++) {
+        if((1 << i) >= max_range_bytes) break;
+    }
+    return i;
+}
+
+/*
+ * PER encoding of a value of an INTEGER_t whose constraint does not fit
+ * 64 bits, or is semi-constrained with an offset that does not (X.691
+ * 11.5.6, 11.5.7 and 11.7 on the bytes of the offset, 13.2.2 and 13.2.3).
+ * Returns 0 when encoded, 1 when the value is outside an extensible
+ * constraint and the extension bit has been written (the caller encodes the
+ * value as unconstrained), -1 on failure.
+ */
+static int
+INTEGER__encode_big(const INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
+                    const asn_per_constraints_t *cts, asn_per_outp_t *po,
+                    int aligned) {
+    const asn_per_constraint_t *ct = &cts->value;
+    uint8_t lbtmp[16], ubtmp[16];
+    const uint8_t *lb, *ub = 0, *o;
+    size_t lbl, ubl = 0, dl, ol, ul;
+    uint8_t *d, *u = 0;
+    int semi = (ct->flags & APC_SEMI_CONSTRAINED) != 0;
+    int inext = 0;
+    int ret = -1;
+
+    if(INTEGER__ct_bound(specs, cts, 0, lbtmp, &lb, &lbl)) return -1;
+    if(!semi && INTEGER__ct_bound(specs, cts, 1, ubtmp, &ub, &ubl)) return -1;
+
+    d = INTEGER__big_addsub(st->buf, st->size, lb, lbl, 1, &dl);
+    if(!d) return -1;
+    if(d[0] & 0x80) inext = 1;  /* below the lower bound */
+    if(!semi && !inext) {
+        u = INTEGER__big_addsub(ub, ubl, st->buf, st->size, 1, &ul);
+        if(!u) goto done;
+        if(u[0] & 0x80) inext = 1;  /* above the upper bound */
+    }
+    if(ct->flags & APC_EXTENSIBLE) {
+        if(per_put_few_bits(po, inext, 1)) goto done;
+        if(inext) { ret = 1; goto done; }
+    } else if(inext) {
+        goto done;
+    }
+    (void)INTEGER__big_trim(d, dl, &o);
+    /* d >= 0: strip the zero octets, keep one */
+    ol = dl - (size_t)(o - d);
+    while(ol > 1 && o[0] == 0) { o++; ol--; }
+
+    if(semi) {
+        /* X.691 12.2.3: the length and the octets of (value - lb) */
+        const uint8_t *buf = o, *end = o + ol;
+        for(; buf < end;) {
+            ssize_t mayEncode;
+            int need_eom = 0;
+            if(aligned)
+                mayEncode = aper_put_length(po, -1, end - buf);
+            else
+                mayEncode = uper_put_length(po, end - buf, &need_eom);
+            if(mayEncode < 0) goto done;
+            if(per_put_many_bits(po, buf, 8 * mayEncode)) goto done;
+            buf += mayEncode;
+            if(need_eom && uper_put_length(po, 0, 0)) goto done;
+        }
+        ret = 0;
+        goto done;
+    }
+
+    {
+        int rbits = ct->range_bits;
+        int use_length = 0;      /* aligned, range above 64K */
+        int bitfield_bits = rbits;
+        int align_first = 0;
+        size_t nbytes, i;
+        uint8_t *fb = 0;
+
+        if(rbits < 0) goto done;
+        if(aligned) {
+            if(rbits < 8) {
+                /* 11.5.7.1: a bit-field, not aligned */
+            } else if(rbits == 8) {
+                /* 11.5.7.2: an aligned octet if the range is 256 */
+                size_t rl2;
+                uint8_t *r = INTEGER__big_addsub(ub, ubl, lb, lbl, 1, &rl2);
+                const uint8_t *rr;
+                size_t rrl;
+                int is256;
+                if(!r) goto done;
+                rrl = INTEGER__big_trim(r, rl2, &rr);
+                is256 = (rrl == 2 && rr[0] == 0 && rr[1] == 0xff);
+                FREEMEM(r);
+                if(is256) align_first = 1;
+            } else if(rbits <= 16) {
+                /* 11.5.7.3: two octets, aligned */
+                align_first = 1;
+                bitfield_bits = 16;
+            } else {
+                use_length = 1;
+            }
+        }
+        if(use_length) {
+            int lbits = INTEGER__aper_length_bits(rbits);
+            if(ol > ((size_t)rbits + 7) / 8) goto done;
+            if(per_put_few_bits(po, (uint32_t)(ol - 1), lbits)) goto done;
+            if(aper_put_align(po) < 0) goto done;
+            for(i = 0; i < ol; i++)
+                if(per_put_few_bits(po, o[i], 8)) goto done;
+            ret = 0;
+            goto done;
+        }
+        if(align_first && aper_put_align(po) < 0) goto done;
+        /* A bit-field of bitfield_bits bits holding the offset (11.5.6) */
+        if(bitfield_bits == 0) { ret = 0; goto done; }
+        nbytes = ((size_t)bitfield_bits + 7) / 8;
+        if(ol > nbytes) goto done;
+        fb = (uint8_t *)CALLOC(1, nbytes);
+        if(!fb) goto done;
+        memcpy(fb + nbytes - ol, o, ol);
+        {
+            int top = bitfield_bits - (int)(8 * (nbytes - 1));
+            if(per_put_few_bits(po, fb[0], top)) { FREEMEM(fb); goto done; }
+            if(nbytes > 1
+               && per_put_many_bits(po, fb + 1, 8 * (nbytes - 1))) {
+                FREEMEM(fb);
+                goto done;
+            }
+        }
+        FREEMEM(fb);
+        ret = 0;
+    }
+done:
+    FREEMEM(d);
+    FREEMEM(u);
+    return ret;
+}
+
+/*
+ * The decoder for INTEGER__encode_big() of a fully constrained value. Returns
+ * 0, -1 (starved) or -2 (failure, out of range).
+ */
+static int
+INTEGER__decode_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
+                    const asn_per_constraints_t *cts, asn_per_data_t *pd,
+                    int aligned) {
+    const asn_per_constraint_t *ct = &cts->value;
+    uint8_t lbtmp[16], ubtmp[16];
+    const uint8_t *lb, *ub, *t;
+    size_t lbl, ubl, nbytes, ol = 0, sl, tl, ul;
+    uint8_t *off = 0, *sum = 0, *u = 0, *nb;
+    int rbits = ct->range_bits;
+    int ret = -2;
+    int use_length = 0, align_first = 0, bitfield_bits = rbits;
+
+    if(rbits < 0) return -2;
+    if(INTEGER__ct_bound(specs, cts, 0, lbtmp, &lb, &lbl)) return -2;
+    if(INTEGER__ct_bound(specs, cts, 1, ubtmp, &ub, &ubl)) return -2;
+
+    if(aligned) {
+        if(rbits < 8) {
+        } else if(rbits == 8) {
+            size_t rl2;
+            uint8_t *r = INTEGER__big_addsub(ub, ubl, lb, lbl, 1, &rl2);
+            const uint8_t *rr;
+            size_t rrl;
+            if(!r) return -2;
+            rrl = INTEGER__big_trim(r, rl2, &rr);
+            if(rrl == 2 && rr[0] == 0 && rr[1] == 0xff) align_first = 1;
+            FREEMEM(r);
+        } else if(rbits <= 16) {
+            align_first = 1;
+            bitfield_bits = 16;
+        } else {
+            use_length = 1;
+        }
+    }
+
+    if(use_length) {
+        int lbits = INTEGER__aper_length_bits(rbits);
+        int len = per_get_few_bits(pd, lbits);
+        size_t i;
+        if(len < 0) return -1;
+        ol = (size_t)len + 1;
+        if(ol > ((size_t)rbits + 7) / 8) return -2;
+        if(aper_get_align(pd) < 0) return -1;
+        off = (uint8_t *)MALLOC(ol + 1);
+        if(!off) return -2;
+        off[0] = 0;
+        for(i = 0; i < ol; i++) {
+            int b = per_get_few_bits(pd, 8);
+            if(b < 0) { ret = -1; goto done; }
+            off[1 + i] = (uint8_t)b;
+        }
+    } else {
+        int top;
+        if(align_first && aper_get_align(pd) < 0) return -1;
+        nbytes = ((size_t)bitfield_bits + 7) / 8;
+        if(bitfield_bits == 0) nbytes = 0;
+        off = (uint8_t *)CALLOC(1, nbytes + 2);
+        if(!off) return -2;
+        ol = nbytes;
+        if(nbytes) {
+            int v;
+            top = bitfield_bits - (int)(8 * (nbytes - 1));
+            v = per_get_few_bits(pd, top);
+            if(v < 0) { ret = -1; goto done; }
+            off[1] = (uint8_t)v;
+            if(nbytes > 1
+               && per_get_many_bits(pd, off + 2, 0, 8 * (nbytes - 1)) < 0) {
+                ret = -1;
+                goto done;
+            }
+        } else {
+            ol = 1;     /* offset 0 */
+        }
+    }
+    /* off[0] == 0, off[1..ol] the offset: value = offset + lb */
+    sum = INTEGER__big_addsub(off, ol + 1, lb, lbl, 0, &sl);
+    if(!sum) goto done;
+    u = INTEGER__big_addsub(ub, ubl, sum, sl, 1, &ul);
+    if(!u) goto done;
+    if(u[0] & 0x80) goto done;  /* above the upper bound */
+    tl = INTEGER__big_trim(sum, sl, &t);
+    nb = (uint8_t *)MALLOC(tl + 1);
+    if(!nb) goto done;
+    memcpy(nb, t, tl);
+    nb[tl] = 0;
+    FREEMEM(st->buf);
+    st->buf = nb;
+    st->size = tl;
+    ret = 0;
+done:
+    FREEMEM(off);
+    FREEMEM(sum);
+    FREEMEM(u);
+    return ret;
+}
+
+/*
  * X.691 #12.2.3: st holds the non-negative offset of a semi-constrained
  * value from the lower bound lb; replace it with offset + lb.
  * Unsigned arithmetic only: the sum is formed as a magnitude and a sign.
@@ -792,6 +1160,16 @@ INTEGER__add_lower_bound(INTEGER_t *st, asn_int_t lb) {
             return asn_umax2INTEGER(st, offset - neg);
         return asn_imax2INTEGER(st, -(asn_int_t)(neg - offset - 1) - 1);
     }
+}
+
+/* offset + lower bound: in 64 bits if they fit, else on the octets */
+static int
+INTEGER__add_lb(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
+                const asn_per_constraints_t *ct) {
+    if(!(ct->value.flags & APC_BIG_BOUNDS)
+       && INTEGER__add_lower_bound(st, ct->value.lower_bound) == 0)
+        return 0;
+    return INTEGER__big_add_lower_bound(st, specs, ct);
 }
 
 /*
@@ -869,6 +1247,68 @@ INTEGER__sub_lower_bound(const INTEGER_t *st,
     return 0;
 }
 
+/*
+ * A random value of a constraint with APC_BIG_BOUNDS: the lower bound plus a
+ * random offset of the width of the range (not above the upper bound), or
+ * of 3 octets without an upper bound. Returns 0, or -1 (out of memory).
+ */
+static int
+INTEGER__random_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
+                    const asn_per_constraints_t *cts) {
+    uint8_t lbtmp[16], ubtmp[16], *off = 0, *span = 0, *diff = 0, *sum = 0;
+    uint8_t *nb = 0;
+    const uint8_t *lb, *ub, *t;
+    size_t lbl, ubl, nbytes, i, sl = 0, dl, tl;
+    int semi = (cts->value.flags & APC_SEMI_CONSTRAINED) != 0;
+    int ret = -1;
+
+    if(INTEGER__ct_bound(specs, cts, 0, lbtmp, &lb, &lbl)) return -1;
+    if(semi) {
+        nbytes = 3;
+        ub = 0;
+        ubl = 0;
+    } else {
+        if(INTEGER__ct_bound(specs, cts, 1, ubtmp, &ub, &ubl)) return -1;
+        nbytes = cts->value.range_bits > 0
+                     ? ((size_t)cts->value.range_bits + 7) / 8 : 1;
+    }
+    off = (uint8_t *)CALLOC(1, nbytes + 1);
+    if(!off) return -1;
+    for(i = 0; i < nbytes; i++)
+        off[1 + i] = (uint8_t)asn_random_between(0, 255);
+    if(!semi) {
+        int bits = cts->value.range_bits;
+        if(bits <= 0) {
+            memset(off, 0, nbytes + 1);
+        } else {
+            int top = bits - (int)(8 * (nbytes - 1));
+            off[1] &= (uint8_t)(0xff >> (8 - top));
+        }
+        span = INTEGER__big_addsub(ub, ubl, lb, lbl, 1, &sl);
+        if(!span) goto done;
+        diff = INTEGER__big_addsub(span, sl, off, nbytes + 1, 1, &dl);
+        if(!diff) goto done;
+        if(diff[0] & 0x80) memset(off, 0, nbytes + 1);  /* beyond ub */
+    }
+    sum = INTEGER__big_addsub(off, nbytes + 1, lb, lbl, 0, &sl);
+    if(!sum) goto done;
+    tl = INTEGER__big_trim(sum, sl, &t);
+    nb = (uint8_t *)MALLOC(tl + 1);
+    if(!nb) goto done;
+    memcpy(nb, t, tl);
+    nb[tl] = 0;
+    FREEMEM(st->buf);
+    st->buf = nb;
+    st->size = tl;
+    ret = 0;
+done:
+    FREEMEM(off);
+    FREEMEM(span);
+    FREEMEM(diff);
+    FREEMEM(sum);
+    return ret;
+}
+
 asn_dec_rval_t
 INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                     const asn_TYPE_descriptor_t *td,
@@ -900,6 +1340,13 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	FREEMEM(st->buf);
 	st->buf = 0;
 	st->size = 0;
+	if(ct && (ct->flags & APC_BIG_BOUNDS) && (ct->flags & APC_CONSTRAINED)) {
+		/* A range beyond 64 bits, or bounds that do not fit them */
+		int r = INTEGER__decode_big(st, specs, constraints, pd, 0);
+		if(r == -1) ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		if(r) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
+		return rval;
+	}
 	if(ct) {
 		if(ct->flags & APC_SEMI_CONSTRAINED) {
 			st->buf = (uint8_t *)CALLOC(1, 2);
@@ -956,8 +1403,8 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	st->buf[st->size] = 0;	/* JIC */
 
 	/* #12.2.3 */
-	if(ct && ct->lower_bound) {
-		if(INTEGER__add_lower_bound(st, ct->lower_bound))
+	if(ct && (ct->lower_bound || (ct->flags & APC_BIG_BOUNDS))) {
+		if(INTEGER__add_lb(st, specs, constraints))
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 	}
 
@@ -979,6 +1426,7 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 	uint8_t semi_tmp[8];
 	const uint8_t *semi_buf = 0;
 	size_t semi_len = 0;
+	int big_below = 0;
 
 	if(!st || st->size == 0) ASN__ENCODE_FAILED;
 
@@ -986,6 +1434,18 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 	ct = constraints ? &constraints->value : 0;
 
 	er.encoded = 0;
+
+	if(ct && ((ct->flags & APC_BIG_BOUNDS)
+	          || ((ct->flags & APC_SEMI_CONSTRAINED)
+	              && INTEGER__sub_lower_bound(st, specs, ct, semi_tmp,
+	                                          &semi_buf, &semi_len,
+	                                          &big_below)))) {
+		/* Bounds or an offset beyond 64 bits */
+		int r = INTEGER__encode_big(st, specs, constraints, po, 0);
+		if(r < 0) ASN__ENCODE_FAILED;
+		if(r == 0) ASN__ENCODED_OK(er);
+		ct = 0;		/* outside an extensible constraint */
+	}
 
 	if(ct) {
 		int inext = 0;
@@ -1113,6 +1573,13 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	FREEMEM(st->buf);
 	st->buf = 0;
 	st->size = 0;
+	if(ct && (ct->flags & APC_BIG_BOUNDS) && (ct->flags & APC_CONSTRAINED)) {
+		/* A range beyond 64 bits, or bounds that do not fit them */
+		int r = INTEGER__decode_big(st, specs, constraints, pd, 1);
+		if(r == -1) ASN__PER_STARVED(opt_codec_ctx, td, pd);
+		if(r) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
+		return rval;
+	}
 	if(ct) {
 		if(ct->flags & APC_SEMI_CONSTRAINED) {
 			st->buf = (uint8_t *)CALLOC(1, 2);
@@ -1207,8 +1674,8 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	st->buf[st->size] = 0;	/* JIC */
 
 	/* #12.2.3 */
-	if(ct && ct->lower_bound) {
-		if(INTEGER__add_lower_bound(st, ct->lower_bound))
+	if(ct && (ct->lower_bound || (ct->flags & APC_BIG_BOUNDS))) {
+		if(INTEGER__add_lb(st, specs, constraints))
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 	}
 
@@ -1229,6 +1696,7 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 	uint8_t semi_tmp[8];
 	const uint8_t *semi_buf = 0;
 	size_t semi_len = 0;
+	int big_below = 0;
 
 	if(!st || st->size == 0) ASN__ENCODE_FAILED;
 
@@ -1236,6 +1704,18 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 	ct = constraints ? &constraints->value : 0;
 
 	er.encoded = 0;
+
+	if(ct && ((ct->flags & APC_BIG_BOUNDS)
+	          || ((ct->flags & APC_SEMI_CONSTRAINED)
+	              && INTEGER__sub_lower_bound(st, specs, ct, semi_tmp,
+	                                          &semi_buf, &semi_len,
+	                                          &big_below)))) {
+		/* Bounds or an offset beyond 64 bits */
+		int r = INTEGER__encode_big(st, specs, constraints, po, 1);
+		if(r < 0) ASN__ENCODE_FAILED;
+		if(r == 0) ASN__ENCODED_OK(er);
+		ct = 0;		/* outside an extensible constraint */
+	}
 
 	if(ct) {
 		int inext = 0;
@@ -2027,6 +2507,25 @@ INTEGER_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
 
         if(!constraints) constraints = &td->encoding_constraints;
         ct = constraints ? constraints->per_constraints : 0;
+#ifndef ASN_DISABLE_PER_SUPPORT
+        if(ct && ((ct->value.flags & APC_BIG_BOUNDS)
+                  || ((ct->value.flags & APC_SEMI_CONSTRAINED)
+                      && value < ct->value.lower_bound))) {
+            /* Bounds beyond 64 bits, or a value under the lower bound:
+             * lb + a random offset */
+            if(INTEGER__random_big(st, specs, ct)) {
+                if(st == *sptr) {
+                    ASN_STRUCT_RESET(*td, st);
+                } else {
+                    ASN_STRUCT_FREE(*td, st);
+                }
+                return result_failed;
+            }
+            *sptr = st;
+            result_ok.length = st->size;
+            return result_ok;
+        }
+#endif
         if(ct && (ct->value.flags & APC_UNSIGNED_BOUNDS)) {
             /* Unsigned range lb..ub, ub > INT64_MAX: draw it as unsigned. */
             asn_uint_t lb = (asn_uint_t)ct->value.lower_bound;

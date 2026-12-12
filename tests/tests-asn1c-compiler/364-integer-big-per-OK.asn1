@@ -1,0 +1,57 @@
+-- OK: Everything is fine
+-- PER and OER of an INTEGER whose bounds, or whose offset from the lower
+-- bound, do not fit 64 bits (X.691 11.5.6, 11.5.7, 11.7, 13.2.2, 13.2.3;
+-- X.696 10; see check-364*.c).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .364
+
+ModuleIntegerBigPer
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 364 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- 67 bits of range
+	Big ::= INTEGER (0..100000000000000000000)
+	BigNeg ::= INTEGER (-100000000000000000000..100000000000000000000)
+	BigExt ::= INTEGER (0..100000000000000000000, ...)
+
+	-- Bounds beyond 64 bits, a small range
+	Near ::= INTEGER (100000000000000000000..100000000000000000005)
+	Near256 ::= INTEGER (100000000000000000000..100000000000000000255)
+	Near1k ::= INTEGER (100000000000000000000..100000000000000001000)
+	One ::= INTEGER (100000000000000000000..100000000000000000000)
+
+	-- Bounds that are neither all signed nor all unsigned 64-bit values
+	Mixed ::= INTEGER (-5..18446744073709551616)
+
+	-- Semi-constrained: the offset from the lower bound
+	SemiBig ::= INTEGER (100000000000000000000..MAX)
+	Semi2 ::= INTEGER (4294967296..MAX)
+	Semi3 ::= INTEGER (-2147483649..MAX)
+
+	Wide2 ::= INTEGER (0..4722366482869645213696)
+	Wide3 ::= INTEGER (0..170141183460469231731687303715884105727)
+
+	T ::= SEQUENCE {
+		b	BOOLEAN,
+		big	Big,
+		neg	BigNeg,
+		semi	Semi2,
+		ext	BigExt OPTIONAL
+	}
+
+	-- Inline members, an extensible one, a CHOICE and a SEQUENCE OF
+	U ::= SEQUENCE {
+		a	INTEGER (0..100000000000000000000),
+		b	INTEGER (-1..100000000000000000000, ...) OPTIONAL,
+		c	CHOICE {
+			x	INTEGER (100000000000000000000..MAX),
+			y	BOOLEAN
+		},
+		d	SEQUENCE OF INTEGER (0..4722366482869645213696)
+	}
+
+END

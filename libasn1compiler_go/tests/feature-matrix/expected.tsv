@@ -24,8 +24,8 @@ fam-str	OK
 fam-xmod	OK
 file-case-skeleton	REFUSED	asn1cgo: the C files
 file-case-types	REFUSED	asn1cgo: the C files
-int-wide-refused	REFUSED	PER cannot encode the constraint (-1..18446744073709551615)
-int-wide-refused-alt	REFUSED	PER cannot encode the constraint
+int-wide-refused	OK
+int-wide-refused-alt	OK
 ioc-hyphen	OK
 ioc-type-null	OK
 ioc-optional-open	OK
@@ -138,6 +138,7 @@ ioc-choice-open-alt-two	OK
 ioc-choice-open-alt-unknown	OK
 ioc-choice-open-alt-other	REFUSED	different alternative
 ioc-choice-open-alt-pdu	REFUSED	not inside a SET or SEQUENCE
+class-field-type-constr	OK
 class-field-type-seq	OK
 class-field-type-list	OK
 ioc-setof-elem-seq	OK
@@ -155,7 +156,7 @@ ioc-relation-other-set	REFUSED	X.682 10.15
 ioc-relation-no-table	REFUSED	X.682 10.15
 ioc-relation-other-set-nested	REFUSED	X.682 10.15
 ioc-relation-other-set-type	REFUSED	X.682 10.15
-ioc-composite-inline-refused	REFUSED	leaf terminal of unsupported kind
+ioc-composite-inline-refused	REFUSED	typed by a class field whose type is a constructed type written in the class
 int-open-edge	OK
 int-open-edge-narrow	OK
 param-null-actual	OK

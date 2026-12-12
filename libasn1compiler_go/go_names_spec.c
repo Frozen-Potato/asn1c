@@ -48,6 +48,24 @@ go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
                           const char *parent_path, const char *stars) {
     const int star = stars && *stars == '*';
     if(!mem->Identifier) return 0;
+    if(go_construct_is_classfield_ref(mem)) {
+        asn1p_expr_t *d = go_classfield_declared_type(ctx, mem);
+        if(d && !d->Identifier
+           && (go_is_struct_kind(d->expr_type)
+               || d->expr_type == ASN_CONSTR_CHOICE
+               || go_is_list_kind(d->expr_type))) {
+            /* the Go struct, the Flat node and the descriptor that the
+             * rows compare ids by need a name (KNOWN-ISSUES row 267) */
+            fprintf(stderr,
+                    "asn1cgo: member %s (%s) in module %s is typed by a "
+                    "class field whose type is a constructed type written in "
+                    "the class (give that type a name)\n",
+                    mem->Identifier, parent_path ? parent_path : "?",
+                    ctx->module ? ctx->module : "?");
+            ctx->bag->failed = 1;
+            return -1;
+        }
+    }
     char *path = go_make_path(parent_path, mem->Identifier);
     go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
               go_mk_member(mem), go_cid_to_go_name(GO_MKID(mem)));

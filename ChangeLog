@@ -1,4 +1,24 @@
 0.9.29-go.29:
+    * Fixed: PER (UPER and APER) of an INTEGER_t whose constraint does not fit
+      64 bits: a bounded range beyond 64 bits (INTEGER
+      (0..100000000000000000000)), bounds that mix negative values with values
+      above 9223372036854775807 and a lower bound above 9223372036854775807
+      without an upper bound are no longer refused ("PER cannot encode the
+      constraint"); the compiler emits such bounds as 128-bit bounds (new flag
+      APC_BIG_BOUNDS in per_support.h, kept in the value and size members of
+      asn_per_constraints_t, no change of asn_per_constraint_t) and INTEGER_t
+      encodes and decodes the offset on its octets (X.691 11.5.6, 11.5.7,
+      13.2.2). The offset of a semi-constrained INTEGER_t from its lower bound
+      may now be of any size (X.691 11.7, 13.2.3), and random fill of one no
+      longer draws a value under the lower bound. The Go backend generates such
+      types ([]byte) with PER (KNOWN-ISSUES rows 277, 279). Test: check-364,
+      check-per-range-limit.
+    * Fixed: Go: a defined type or a SEQUENCE OF element typed by a class
+      field whose type is a constructed type written in the class
+      (Top ::= CL.&id) is generated (it stopped the Go backend with an
+      internal error); a member typed by one (the id of a table) is still
+      refused, now with a message that names the member (KNOWN-ISSUES row 267
+      narrowed). Test: feature-matrix class-field-type-constr.
     * Fixed: P { NULL } (the keyword NULL as the actual parameter of a
       parameter without a governor) is the type NULL and generates; it
       stopped asn1c with an assertion. A value for a parameter that is a

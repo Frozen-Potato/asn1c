@@ -3338,9 +3338,65 @@ PER_bound_string(char *buf, size_t size, asn1c_integer_t v) {
 	return buf;
 }
 
+/*
+ * The number of bits of ub - lb (0 for lb == ub): the width of a constrained
+ * whole number of the range lb..ub (X.691 11.5.3).
+ */
+static int
+PER_range_bits(asn1c_integer_t lb, asn1c_integer_t ub) {
+#ifdef HAVE_128_BIT_INT
+	unsigned __int128 d = (unsigned __int128)ub - (unsigned __int128)lb;
+#else
+	uintmax_t d = (uintmax_t)ub - (uintmax_t)lb;
+#endif
+	int bits = 0;
+	while(d) { bits++; d >>= 1; }
+	return bits;
+}
+
+/*
+ * The bounds of an INTEGER_t constraint that the 64-bit bound fields cannot
+ * hold are 128-bit numbers (APC_BIG_BOUNDS in per_support.h): the value member
+ * holds the lower bound, the size member (unused by INTEGER) the upper one,
+ * as the low and the high 64 bits.
+ */
+static int per_big_active;
+static asn1c_integer_t per_big_ub;
+
+static void
+PER_split_bound(asn1c_integer_t v, int64_t *hi, int64_t *lo) {
+#ifdef HAVE_128_BIT_INT
+	unsigned __int128 u = (unsigned __int128)v;
+	uint64_t h = (uint64_t)(u >> 64), l = (uint64_t)u;
+	/* the same bits, as signed numbers */
+	*hi = h > (uint64_t)INT64_MAX ? -(int64_t)(~h) - 1 : (int64_t)h;
+	*lo = l > (uint64_t)INT64_MAX ? -(int64_t)(~l) - 1 : (int64_t)l;
+#else
+	*hi = v < 0 ? -1 : 0;
+	*lo = (int64_t)v;
+#endif
+}
+
+static void
+PER_emit_split(arg_t *arg, asn1c_integer_t v) {
+	int64_t hi, lo;
+	PER_split_bound(v, &hi, &lo);
+	OUT("%s, ", asn1p_c_literal((asn1c_integer_t)lo));
+	OUT("%s", asn1p_c_literal((asn1c_integer_t)hi));
+}
+
 static int
 emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alphabetsize, const char *type) {
     int too_wide;
+
+    if(type && per_big_active) {
+		/* the upper bound of the INTEGER_t value constraint */
+		per_big_active = 0;
+		OUT("{ APC_UNCONSTRAINED,\t-1, -1, ");
+		PER_emit_split(arg, per_big_ub);
+		OUT(" }");
+		return 0;
+	}
 
     if(!range || range->incompatible || range->not_PER_visible) {
         OUT("{ APC_UNCONSTRAINED,\t-1, -1,  0,  0 }");
@@ -3352,6 +3408,27 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
         OUT("{ APC_UNCONSTRAINED,\t-1, -1,  0,  0 }");
         return 0;
     }
+
+    if(!alphabetsize && !type
+	&& range->left.type == ARE_VALUE
+	&& (too_wide = PER_value_range_too_wide(range)) != 0
+	&& per_big_active) {
+		/*
+		 * X.691 11.5.6, 11.5.7, 11.7, 13.2.2, 13.2.3: any bounds and
+		 * range are encoded, from the octets of the INTEGER_t.
+		 */
+		OUT("{ APC_%s | APC_BIG_BOUNDS%s, %d, -1, ",
+			range->right.type == ARE_VALUE
+				? "CONSTRAINED" : "SEMI_CONSTRAINED",
+			range->extensible ? " | APC_EXTENSIBLE" : "",
+			range->right.type == ARE_VALUE
+				? PER_range_bits(range->left.value,
+						range->right.value)
+				: -1);
+		PER_emit_split(arg, range->left.value);
+		OUT(" }");
+		goto pcmt;
+	}
 
     if(!alphabetsize && !type
 	&& range->left.type == ARE_VALUE
@@ -3742,6 +3819,21 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 		/* Fall through */
 	} else {
 		return 0;
+	}
+
+	per_big_active = 0;
+	if(etype == ASN_BASIC_INTEGER && expr->combined_constraints) {
+		range = asn1constraint_compute_PER_range(expr->Identifier,
+				etype, expr->combined_constraints,
+				ACT_EL_RANGE, 0, 0, 0);
+		if(range && !range->incompatible && !range->not_PER_visible
+		   && range->left.type == ARE_VALUE
+		   && PER_value_range_too_wide(range)) {
+			per_big_active = 1;
+			per_big_ub = range->right.type == ARE_VALUE
+					? range->right.value : 0;
+		}
+		asn1constraint_range_free(range);
 	}
 
 	if(expr->_type_referenced) {

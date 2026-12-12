@@ -21,9 +21,16 @@ typedef struct asn_per_constraint_s {
 		APC_SEMI_CONSTRAINED	= 0x1,	/* Constrained at "lb" */
 		APC_CONSTRAINED		= 0x2,	/* Fully constrained */
 		APC_EXTENSIBLE		= 0x4,	/* May have extension */
-		APC_UNSIGNED_BOUNDS	= 0x8	/* lower_bound and upper_bound hold asn_uint_t
+		APC_UNSIGNED_BOUNDS	= 0x8,	/* lower_bound and upper_bound hold asn_uint_t
 					 * values (cast); set by the compiler for
 					 * ranges with lb >= 0 and ub > INT64_MAX */
+		APC_BIG_BOUNDS		= 0x10	/* INTEGER_t only: bounds that do not fit 64 bits
+					 * (or are not both signed or both unsigned) are
+					 * 128-bit numbers: lb = value.upper_bound * 2^64 +
+					 * value.lower_bound taken as unsigned, ub likewise
+					 * from the same two fields of the size member of
+					 * the asn_per_constraints_t (unused by INTEGER);
+					 * range_bits is the width of ub - lb */
 	} flags;
 	int  range_bits;		/* Full number of bits in the range */
 	int  effective_bits;		/* Effective bits */

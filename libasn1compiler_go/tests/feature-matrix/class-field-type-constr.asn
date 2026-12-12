@@ -1,0 +1,9 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- a defined type and a SEQUENCE OF element typed by a class field whose type is a constructed type written in the class
+CL ::= CLASS { &id SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE, &Val }
+CL2 ::= CLASS { &id CHOICE { n INTEGER (0..9), s UTF8String } UNIQUE }
+Top ::= CL.&id
+Lst ::= SEQUENCE OF CL.&id
+Alt ::= CL2.&id
+Alts ::= SEQUENCE OF CL2.&id
+END
