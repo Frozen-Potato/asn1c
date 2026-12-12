@@ -1,0 +1,5 @@
+-- A Tuple in the CharacterStringList of a BMPString (X.680 41.8).
+ModuleTupleList DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE { a BMPString DEFAULT { "a", {4,1} } }
+END

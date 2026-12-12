@@ -67,6 +67,69 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	assert(expr->parent_expr == 0);
 
 	/*
+	 * NULL as the actual parameter of a parameter without a governor is
+	 * the type NULL (X.683 9.6: the Parameter decides the form of the
+	 * ActualParameter; X.680 9.1, 9.2); the grammar reads the keyword
+	 * as the value. Done before the actual parameters are compared.
+	 */
+	{
+		asn1p_expr_t *ap = TQ_FIRST(&rhs_pspecs->members);
+		int pi;
+		for(pi = 0; ap && pi < expr->lhs_params->params_count;
+				pi++, ap = TQ_NEXT(ap, next)) {
+			if(expr->lhs_params->params[pi].governor
+			   || ap->meta_type != AMT_VALUE || !ap->value
+			   || ap->value->type != ATV_NULL)
+				continue;
+			asn1p_value_free(ap->value);
+			ap->value = NULL;
+			ap->meta_type = AMT_TYPE;
+			ap->expr_type = ASN_BASIC_NULL;
+		}
+	}
+
+	/*
+	 * Exactly one ActualParameter for each Parameter, and a Parameter
+	 * without a governor is a type (or class): a value is not one
+	 * (X.683 9.6).
+	 */
+	{
+		asn1p_expr_t *ap;
+		int pi = 0, bad = 0;
+		TQ_FOR(ap, &rhs_pspecs->members, next) {
+			if(pi < expr->lhs_params->params_count
+			   && !expr->lhs_params->params[pi].governor
+			   && ap->meta_type == AMT_VALUE)
+				bad = 2;
+			else if(pi < expr->lhs_params->params_count
+			   && expr->lhs_params->params[pi].governor
+			   && ap->meta_type == AMT_TYPE)
+				bad = 3;
+			pi++;
+		}
+		if(pi != expr->lhs_params->params_count) bad = 1;
+		if(bad) {
+			if(!(rhs_pspecs->_mark & TM_BROKEN)) {
+				rhs_pspecs->_mark |= TM_BROKEN;
+				FATAL("Parameterization of %s at line %d: %s "
+					"(X.683 9.6)", expr->Identifier,
+					rhs_pspecs->_lineno,
+					bad == 1 ? "there must be exactly one "
+						"actual parameter for each "
+						"parameter"
+					: bad == 3 ? "a type is given for a "
+						"parameter that has a governor, "
+						"which is a value or a set"
+					: "a value is given for a parameter "
+						"that has no governor, which is "
+						"a type");
+			}
+			errno = EPERM;
+			return NULL;
+		}
+	}
+
+	/*
 	 * Find if this exact specialization has been used already.
 	 */
 	for(npspecs = 0;

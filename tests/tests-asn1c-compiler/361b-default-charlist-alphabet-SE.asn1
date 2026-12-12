@@ -1,0 +1,5 @@
+-- {0,0,0,100} is "d", outside FROM ("a".."c").
+ModuleCharListAlphabet DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE { a BMPString (FROM("a".."c")) DEFAULT { "a", {0,0,0,100} } }
+END

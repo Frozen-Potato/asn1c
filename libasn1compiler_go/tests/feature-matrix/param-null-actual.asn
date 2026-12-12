@@ -1,0 +1,7 @@
+-- NULL as the actual parameter of a parameter without a governor is the type
+-- NULL (X.683 9.6).
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	P { Typ } ::= SEQUENCE { x Typ OPTIONAL, y INTEGER (0..9) }
+	T ::= P { NULL }
+	U ::= P { BOOLEAN }
+END

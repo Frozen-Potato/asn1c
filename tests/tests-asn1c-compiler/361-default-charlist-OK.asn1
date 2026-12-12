@@ -1,0 +1,11 @@
+-- A CharacterStringList DEFAULT inside the SIZE and the alphabet (X.680
+-- 41.8, 25.12, 51.5, 51.7.3).
+ModuleCharList DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE {
+		a BMPString (FROM("a".."c")) DEFAULT { "a", {0,0,0,98} },
+		b BMPString (SIZE(2)) DEFAULT { "a", {0,0,0,98} },
+		c IA5String (FROM("a".."z")) DEFAULT { "ab", {6,1} },
+		d SEQUENCE OF INTEGER DEFAULT { 1, 2 }
+	}
+END

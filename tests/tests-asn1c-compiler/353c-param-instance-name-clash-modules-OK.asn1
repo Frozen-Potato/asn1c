@@ -1,6 +1,6 @@
--- OK for the fixer, refused by the code generator: two modules with a
--- parameterized type of one name, both instantiated, name their first
--- instance Pair_P0.
+-- Two modules with a parameterized type of one name, both instantiated:
+-- the first instance of each is Pair_P0, so both are named with their
+-- module, MA353_Pair_P0 and MB353_Pair_P0 (files MA353_Pair.h, MB353_Pair.h).
 MA353 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 	Pair { T } ::= SEQUENCE { a T, b T }

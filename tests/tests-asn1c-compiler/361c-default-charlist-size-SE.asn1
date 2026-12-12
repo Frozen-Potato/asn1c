@@ -1,0 +1,5 @@
+-- Two characters, SIZE (3).
+ModuleCharListSize DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE { a BMPString (SIZE(3)) DEFAULT { "a", {0,0,0,98} } }
+END

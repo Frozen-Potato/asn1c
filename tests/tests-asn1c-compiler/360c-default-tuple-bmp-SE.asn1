@@ -1,0 +1,5 @@
+-- A Tuple is not a value of BMPString (X.680 41.8).
+ModuleTupleBmp DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE { a BMPString DEFAULT {6,1} }
+END

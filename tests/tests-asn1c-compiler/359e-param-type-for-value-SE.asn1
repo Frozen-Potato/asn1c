@@ -1,0 +1,7 @@
+-- A type given where the parameter has a governor, so it is a value
+-- (X.683 9.6).
+ModuleParamTypeForValue DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P { INTEGER:n } ::= SEQUENCE { x INTEGER DEFAULT n }
+	T ::= P { INTEGER }
+END

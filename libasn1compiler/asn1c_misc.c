@@ -236,6 +236,8 @@ asn1c_type_name_def(arg_t *arg, asn1p_expr_t *expr) {
 	return n;
 }
 
+asn1p_expr_t *asn1c_include_pspecs;
+
 const char *
 asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
 	asn1p_expr_t *exprid = 0;
@@ -279,6 +281,22 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
             (expr->meta_type == AMT_TYPEREF) ? 
                 asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr, expr->reference) :
                 asn1f_find_terminal_type_ex(arg->asn, expr_ns, expr));
+
+        if(_format == TNF_INCLUDE && !terminal && asn1c_include_pspecs
+           && !expr->rhs_pspecs && expr->meta_type == AMT_TYPEREF) {
+            /* An instance whose name carries its module (the clash of
+             * Flag{T} of two modules): the file of its template does too */
+            asn1p_expr_t *inst;
+            expr->rhs_pspecs = asn1c_include_pspecs;
+            inst = WITH_MODULE_NAMESPACE(
+                expr->module, expr_ns,
+                asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr,
+                                       expr->reference));
+            expr->rhs_pspecs = NULL;
+            if(inst && inst->spec_index != -1 && inst->_lineno
+               && (inst->_mark & TM_NAMECLASH))
+                terminal = inst;
+        }
 
         if(_format == TNF_RSAFE && terminal
            && !(terminal->expr_type & ASN_CONSTR_MASK)) {

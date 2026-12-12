@@ -1,0 +1,6 @@
+-- Exactly one actual parameter for each parameter (X.683 9.6).
+ModuleParamCount DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P { Typ } ::= SEQUENCE { x Typ OPTIONAL }
+	T ::= P { NULL, NULL }
+END

@@ -1,0 +1,11 @@
+-- A type named with one capital letter is the type of a value field with
+-- UNIQUE (X.681 9.2; it is lexically also an object class reference).
+ModuleCapitalType DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { a, b, c }
+	CL ::= CLASS { &id E UNIQUE, &Value }
+	  WITH SYNTAX { ID &id VALUE &Value }
+	Objs CL ::= { { ID a VALUE INTEGER } | { ID b VALUE BOOLEAN } }
+	S ::= SEQUENCE { id CL.&id({Objs}), val CL.&Value({Objs}{@id}) }
+	CL2 ::= CLASS { &id E UNIQUE OPTIONAL }
+END

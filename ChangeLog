@@ -1,4 +1,31 @@
 0.9.29-go.29:
+    * Fixed: P { NULL } (the keyword NULL as the actual parameter of a
+      parameter without a governor) is the type NULL and generates; it
+      stopped asn1c with an assertion. A value for a parameter that is a
+      type, a type for a parameter with a governor and a wrong number of
+      actual parameters are refused with a message (X.683 9.6; X.680 9.1,
+      9.2) (KNOWN-ISSUES row 272). Test: check-359, check-param-actual.
+    * Fixed: a Quadruple DEFAULT of a type that is not UniversalString,
+      UTF8String or BMPString and a Tuple DEFAULT of one that is not
+      IA5String are refused, also in a CharacterStringList (X.680 41.8)
+      (KNOWN-ISSUES row 273). Test: 360, check-param-actual.
+    * Fixed: a CharacterStringList DEFAULT is judged for the SIZE and the
+      permitted alphabet of its type, and a SEQUENCE OF DEFAULT with a comma
+      at the start or the end ({ 1, }) is refused (X.680 41.8, 26.3, 25.12)
+      (KNOWN-ISSUES row 274). Test: 361, check-param-actual.
+    * Fixed: a type named with one capital letter (E) can be the type of a
+      class value field with UNIQUE (&id E UNIQUE); grammar rule added,
+      parser regenerated with bison 3.8.2 (X.681 9.2; X.680 12.1, 12.2)
+      (KNOWN-ISSUES row 275). Test: 362.
+    * Fixed: the message of a wrong DEFAULT of a member of an instance of a
+      parameterized type names the instance (KNOWN-ISSUES row 276). Test:
+      check-param-actual.
+    * Fixed (API CHANGE): two modules that each define a parameterized type
+      of one name and both instantiate it generate both: the instances and
+      the file of the type carry the name of their module (MA_Flag_P0 in
+      MA_Flag.h, Go MAFlagP0) where they used to be refused as a name clash.
+      No other name changes (KNOWN-ISSUES row 287). Test: check-363,
+      check-param-names.
     * Fixed (API CHANGE): the names of the instances of a parameterized type no
       longer carry a line of the source: Flag_16P0 is Flag_P0 (C types,
       descriptors, member tables, the file of an instance's type) and the Go

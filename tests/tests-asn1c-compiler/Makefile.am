@@ -32,3 +32,4 @@ dist_check_SCRIPTS += check-composite-ids.sh
 dist_check_SCRIPTS += check-relation-sets.sh
 dist_check_SCRIPTS += check-default-card.sh
 dist_check_SCRIPTS += check-param-names.sh
+dist_check_SCRIPTS += check-param-actual.sh

@@ -1,0 +1,6 @@
+-- A number given where the parameter is a type (X.683 9.6).
+ModuleParamValueNumber DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P { Typ } ::= SEQUENCE { x Typ OPTIONAL }
+	T ::= P { 5 }
+END

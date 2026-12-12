@@ -1,0 +1,5 @@
+-- A Quadruple is not a value of IA5String (X.680 41.8).
+ModuleQuadIa5 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE { a IA5String DEFAULT {0,0,0,65} }
+END

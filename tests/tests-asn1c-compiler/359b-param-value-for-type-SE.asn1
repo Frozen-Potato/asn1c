@@ -1,0 +1,7 @@
+-- A value given where the parameter is a type (X.683 9.6): refused, it was
+-- an assertion of the compiler.
+ModuleParamValue DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P { Typ } ::= SEQUENCE { x Typ OPTIONAL }
+	T ::= P { TRUE }
+END

@@ -1,0 +1,14 @@
+-- Two modules with a parameterized type of one name, both instantiated: the
+-- instances are MA363_Flag_P0 and MB363_Flag_P0 in MA363_Flag.h and
+-- MB363_Flag.h.
+MA363 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Flag { T } ::= SEQUENCE { f T, g BOOLEAN }
+	UA ::= Flag { INTEGER (0..99) }
+END
+
+MB363 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Flag { T } ::= SEQUENCE { h T, i NULL }
+	UB ::= Flag { UTF8String }
+END

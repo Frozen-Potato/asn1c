@@ -1,0 +1,5 @@
+-- A SequenceOfValue has no comma at the end (X.680 26.3).
+ModuleSeqOfComma DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE { a SEQUENCE OF INTEGER DEFAULT { 1, } }
+END

@@ -9,6 +9,7 @@ static void _default_error_logger(int _severity, const char *fmt, ...);
  */
 static int asn1f_fix_module__phase_1(arg_t *arg);
 static int asn1f_fix_module__phase_2(arg_t *arg);
+static void asn1f_mark_instance_name_clashes(asn1p_t *asn);
 static int asn1f_fix_simple(arg_t *arg);	/* For INTEGER/ENUMERATED */
 static int asn1f_fix_constructed(arg_t *arg);	/* For SEQUENCE/SET/CHOICE */
 static int asn1f_resolve_constraints(arg_t *arg); /* For subtype constraints */
@@ -124,6 +125,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
     if(ret == -1) fatals++;
     if(ret == 1) warnings++;
     asn1f_clear_spec_marks(asn);
+    asn1f_mark_instance_name_clashes(asn);
 
     memset(&a1f_replace_me_with_proper_interface_arg, 0, sizeof(arg_t));
 
@@ -131,6 +133,56 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 	 * Compute a return value.
 	 */
 	return fatals?-1:warnings?1:0;
+}
+
+/*
+ * Two modules that each define a parameterized type of one name and both
+ * instantiate it generate the same name for the instances (Flag_P0): the
+ * instances get the name of their module in front, as the types of the
+ * same name in two modules do (asn1f_check_duplicate). Only the instances
+ * that would clash are marked, no other name changes.
+ */
+static void
+mark_template_instances(asn1p_expr_t *tmpl) {
+    int i;
+    /* the file of the template holds all its instances: all or none */
+    tmpl->_mark |= TM_NAMECLASH;
+    for(i = 0; i < tmpl->specializations.pspecs_count; i++)
+        if(tmpl->specializations.pspec[i].my_clone)
+            tmpl->specializations.pspec[i].my_clone->_mark |= TM_NAMECLASH;
+}
+
+static void
+asn1f_mark_instance_name_clashes(asn1p_t *asn) {
+    asn1p_module_t *ma, *mb;
+    asn1p_expr_t *ea, *eb;
+    int ia, ib;
+
+    TQ_FOR(ma, &asn->modules, mod_next)
+    TQ_FOR(ea, &ma->members, next) {
+        for(ia = 0; ia < ea->specializations.pspecs_count; ia++) {
+            asn1p_expr_t *ca = ea->specializations.pspec[ia].my_clone;
+            if(!ca || !ca->Identifier) continue;
+            TQ_FOR(mb, &asn->modules, mod_next)
+            TQ_FOR(eb, &mb->members, next) {
+                for(ib = 0; ib < eb->specializations.pspecs_count; ib++) {
+                    asn1p_expr_t *cb = eb->specializations.pspec[ib].my_clone;
+                    if(!cb || cb == ca || !cb->Identifier) continue;
+                    if(ma == mb || strcmp(ca->Identifier, cb->Identifier))
+                        continue;
+                    if(ca->spec_index != cb->spec_index
+                       || !ca->_lineno != !cb->_lineno)
+                        continue;
+                    if(ma->module_oid && mb->module_oid
+                       ? asn1p_oid_compare(ma->module_oid, mb->module_oid) == 0
+                       : strcmp(ma->ModuleName, mb->ModuleName) == 0)
+                        continue;
+                    mark_template_instances(ea);
+                    mark_template_instances(eb);
+                }
+            }
+        }
+    }
 }
 
 /*
@@ -520,14 +572,14 @@ default_brace_count(const asn1p_value_t *dv) {
 		else if(*p == '{' || *p == '(' || *p == '[') { depth++; any = 1; }
 		else if(*p == '}' || *p == ')' || *p == ']') depth--;
 		else if(*p == ',' && depth == 0) {
-			if(!any) return -1;
+			if(!any) return -2;
 			n++; any = 0;
 		} else if(!isspace(*p)) any = 1;
 	}
 	if(depth || instr || inq)
 		return -1;
 	if(any) n++;
-	else if(n) return -1;	/* a comma at the end */
+	else if(n) return -2;	/* a comma at the end */
 	return n;
 }
 
@@ -590,6 +642,128 @@ default_real_mantissa_value(const asn1p_value_t *dv, double *out) {
 	return 1;
 }
 
+/*
+ * " in the instance X" for a member of an instance of a parameterized type,
+ * so the message names what made the DEFAULT wrong.
+ */
+static const char *
+default_instance_of(const asn1p_expr_t *expr, char *buf, size_t size) {
+	const asn1p_expr_t *top = expr;
+	while(top->parent_expr) top = top->parent_expr;
+	if(top->spec_index < 0 || !top->Identifier) return "";
+	snprintf(buf, size, " (a member of the instance %s_P%d of the "
+		"parameterized type %s, actual parameters at line %d)",
+		top->Identifier, top->spec_index, top->Identifier,
+		top->rhs_pspecs ? top->rhs_pspecs->_lineno : top->_lineno);
+	return buf;
+}
+
+/*
+ * A CharacterStringList DEFAULT { "ab", {0,0,0,99}, {3,1} } kept as opaque text
+ * (X.680 41.8: cstring, Quadruple, Tuple or defined value). Walks the parts:
+ * *nchars is the length, *wrongtype is set for a Quadruple not in a
+ * UniversalString, UTF8String or BMPString, or a Tuple not in an IA5String,
+ * *alpha is cleared when a part is outside the permitted alphabet. Returns 0
+ * when the text is not understood (a defined value, anything odd).
+ */
+static int
+default_charlist(const asn1p_value_t *dv, int etype,
+		const asn1p_constraint_t *ct, asn1c_integer_t *nchars,
+		int *wrongtype, int *alpha) {
+	const char *p = (const char *)dv->value.string.buf;
+	const char *e;
+	int utf8 = etype == ASN_STRING_UTF8String
+		|| etype == ASN_STRING_BMPString
+		|| etype == ASN_STRING_UniversalString;
+	int expect = 1;	/* a part is expected */
+	int any = 0;
+
+	*nchars = 0; *wrongtype = 0; *alpha = 1;
+	if(!p || dv->value.string.size < 2) return 0;
+	e = p + dv->value.string.size;
+	while(p < e && isspace((unsigned char)*p)) p++;
+	while(e > p && isspace((unsigned char)e[-1])) e--;
+	if(e - p < 2 || *p != '{' || e[-1] != '}') return 0;
+	for(p++, e--; ; ) {
+		while(p < e && isspace((unsigned char)*p)) p++;
+		if(p == e) break;
+		if(!expect) {
+			if(*p != ',') return 0;
+			p++; expect = 1;
+			continue;
+		}
+		if(*p == '"') {
+			unsigned char *buf = malloc(e - p);
+			size_t n = 0;
+			int ok = 0;
+			if(!buf) return 0;
+			for(p++; p < e; p++) {
+				if(*p == '"') {
+					if(p + 1 < e && p[1] == '"') {
+						buf[n++] = '"'; p++;
+						continue;
+					}
+					ok = 1; p++;
+					break;
+				}
+				if(*p == '\r' || *p == '\n') continue;
+				buf[n++] = (unsigned char)*p;
+			}
+			if(!ok) { free(buf); return 0; }
+			if(utf8) {
+				size_t i;
+				for(i = 0; i < n; i++)
+					if((buf[i] & 0xC0) != 0x80) (*nchars)++;
+				if(asn1constraint_alphabet_utf8_in_subtype(ct, buf, n) == 0)
+					*alpha = 0;
+			} else {
+				*nchars += n;
+				if(asn1constraint_alphabet_in_subtype(ct, buf, n) == 0)
+					*alpha = 0;
+			}
+			free(buf);
+		} else if(*p == '{') {
+			long long v[4];
+			int nv = 0;
+			for(p++; ; ) {
+				long long u = 0;
+				int nd = 0;
+				while(p < e && isspace((unsigned char)*p)) p++;
+				while(p < e && *p >= '0' && *p <= '9') {
+					if(u > 100000000) return 0;
+					u = u * 10 + (*p++ - '0'); nd++;
+				}
+				if(!nd || nv == 4) return 0;
+				v[nv++] = u;
+				while(p < e && isspace((unsigned char)*p)) p++;
+				if(p < e && *p == ',') { p++; continue; }
+				if(p < e && *p == '}') { p++; break; }
+				return 0;
+			}
+			if(nv == 2) {
+				if(v[0] > 7 || v[1] > 15) return 0;
+				if(etype != ASN_STRING_IA5String) *wrongtype = 1;
+				(*nchars)++;
+				if(asn1constraint_alphabet_char_in_subtype(ct,
+						(v[0] << 4) + v[1]) == 0)
+					*alpha = 0;
+			} else if(nv == 4) {
+				if(v[0] > 127 || v[1] > 255 || v[2] > 255 || v[3] > 255)
+					return 0;
+				if(!utf8) *wrongtype = 1;
+				(*nchars)++;
+				if(asn1constraint_alphabet_char_in_subtype(ct,
+						(v[0] << 24) | (v[1] << 16) | (v[2] << 8) | v[3]) == 0)
+					*alpha = 0;
+			} else return 0;
+		} else {
+			return 0;	/* a defined value */
+		}
+		any = 1; expect = 0;
+	}
+	return any && !expect;
+}
+
 static int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -598,6 +772,7 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 	asn1p_expr_type_e etype;
 	asn1p_value_t *dv = expr->marker.default_value;
 	const char *what = "";
+	char instbuf[160];
 	int bad = 0;
 
 	if(!dv)
@@ -654,19 +829,21 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 			break;
 		}
 		if(bad && etype == ASN_BASIC_NULL) {
-			FATAL("The DEFAULT %s of \"%s\" at line %d is not a value "
+			FATAL("The DEFAULT %s of \"%s\" at line %d%s is not a value "
 				"of its NULL type: NULL (X.680 25.12, 24.3)",
 				asn1f_printable_value(dv),
 				expr->Identifier ? expr->Identifier : "?",
-				expr->_lineno);
+				expr->_lineno,
+				default_instance_of(expr, instbuf, sizeof(instbuf)));
 			return -1;
 		}
 		if(bad) {
-			FATAL("The DEFAULT %s of \"%s\" at line %d is not a value "
+			FATAL("The DEFAULT %s of \"%s\" at line %d%s is not a value "
 				"of its %s type: %s (X.680 25.12, %s)",
 				asn1f_printable_value(dv),
 				expr->Identifier ? expr->Identifier : "?",
 				expr->_lineno,
+				default_instance_of(expr, instbuf, sizeof(instbuf)),
 				etype == ASN_BASIC_BOOLEAN ? "BOOLEAN"
 				: etype == ASN_BASIC_INTEGER ? "INTEGER" : "ENUMERATED",
 				etype == ASN_BASIC_BOOLEAN ? "TRUE or FALSE"
@@ -678,9 +855,71 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 		}
 	}
 
-	if(!expr->combined_constraints)
+	/* X.680 41.8: a Quadruple is for UniversalString, UTF8String and BMPString, a Tuple for IA5String */
+	if((etype & ASN_STRING_MASK)
+	   && ((dv->type == ATV_QUADRUPLE
+		&& etype != ASN_STRING_UniversalString
+		&& etype != ASN_STRING_UTF8String
+		&& etype != ASN_STRING_BMPString)
+	       || (dv->type == ATV_TUPLE && etype != ASN_STRING_IA5String))) {
+		FATAL("The DEFAULT %s of \"%s\" at line %d%s is a %s, which can "
+			"only be used in value notation for %s (X.680 41.8)",
+			asn1f_printable_value(dv),
+			expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+			default_instance_of(expr, instbuf, sizeof(instbuf)),
+			dv->type == ATV_TUPLE ? "Tuple" : "Quadruple",
+			dv->type == ATV_TUPLE ? "IA5String types"
+			: "UniversalString, UTF8String or BMPString types");
+		return -1;
+	}
+	if((etype & ASN_STRING_MASK) && dv->type == ATV_UNPARSED) {
+		asn1c_integer_t n;
+		int wrongtype, alpha;
+		if(default_charlist(dv, etype, expr->combined_constraints,
+				&n, &wrongtype, &alpha)) {
+			if(wrongtype) {
+				FATAL("The DEFAULT %s of \"%s\" at line %d%s has a "
+					"Quadruple or a Tuple of a kind the type does "
+					"not allow: a Quadruple is only for "
+					"UniversalString, UTF8String or BMPString "
+					"types, a Tuple only for IA5String types "
+					"(X.680 41.8)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					expr->_lineno,
+					default_instance_of(expr, instbuf, sizeof(instbuf)));
+				return -1;
+			}
+			if(expr->combined_constraints
+			   && asn1constraint_size_in_subtype(
+					expr->combined_constraints, n) == 0) {
+				bad = 1;
+				what = " (the SIZE)";
+			} else if(!alpha) {
+				bad = 1;
+				what = " (the permitted alphabet)";
+			}
+		}
+	}
+
+	if((etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF)
+	   && dv->type == ATV_UNPARSED && default_brace_count(dv) == -2) {
+		FATAL("The DEFAULT %s of \"%s\" at line %d%s has a comma "
+			"that no component value precedes or follows; "
+			"a SequenceOfValue is a list of values "
+			"(X.680 26.3)",
+			asn1f_printable_value(dv),
+			expr->Identifier ? expr->Identifier : "?",
+			expr->_lineno,
+			default_instance_of(expr, instbuf, sizeof(instbuf)));
+		return -1;
+	}
+
+	if(!bad && !expr->combined_constraints)
 		return 0;
-	if(etype == ASN_BASIC_INTEGER && dv->type == ATV_INTEGER) {
+	if(bad) {
+		/* judged above */
+	} else if(etype == ASN_BASIC_INTEGER && dv->type == ATV_INTEGER) {
 		asn1cnst_range_t *r = asn1constraint_compute_constraint_range(
 			expr->Identifier, etype, expr->combined_constraints,
 			ACT_EL_RANGE, 0, 0, CPR_noflags);
@@ -763,11 +1002,12 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 		}
 	}
 	if(bad) {
-		FATAL("The DEFAULT %s of \"%s\" at line %d is outside the "
+		FATAL("The DEFAULT %s of \"%s\" at line %d%s is outside the "
 			"subtype of its type%s; it must be a value of the type "
 			"including its constraints (X.680 25.12, 51.2 - 51.7)",
 			asn1f_printable_value(dv),
 			expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+			default_instance_of(expr, instbuf, sizeof(instbuf)),
 			what);
 		return -1;
 	}

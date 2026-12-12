@@ -27,6 +27,12 @@ enum tnfmt {
 	TNF_SAFE	= 0x50, /* Replace unsafe characters with _ */
 	TNF_RSAFE	= 0x60,	/* Recursion-safe C type format */
 };
+/*
+ * The actual parameters of the reference whose #include is being made (they
+ * are hidden from the reference meanwhile), so that the include of an
+ * instance of a parameterized type whose name clashes can name its module.
+ */
+extern asn1p_expr_t *asn1c_include_pspecs;
 const char *asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format);
 /*
  * A BIT STRING type written with a NamedBitList ({ a(0), b(3) }): its

@@ -1,0 +1,13 @@
+-- A Quadruple is a value of UniversalString, UTF8String and BMPString, a
+-- Tuple of IA5String (X.680 41.8).
+ModuleQuadTuple DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE {
+		a BMPString DEFAULT {0,0,0,65},
+		b UTF8String DEFAULT {0,0,0,65},
+		c UniversalString DEFAULT {0,0,0,65},
+		d IA5String DEFAULT {4,1},
+		e IA5String DEFAULT { "x", {4,1} },
+		f BMPString DEFAULT { "x", {0,0,0,65} }
+	}
+END

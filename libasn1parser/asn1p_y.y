@@ -1193,6 +1193,32 @@ ClassField:
 		asn1p_expr_add($$, $2);
 	}
 
+	/*
+	 * A type named by capital letters only (E) is lexically also an object
+	 * class reference: with UNIQUE it can only be the type of a value field
+	 * (X.681 9.2, X.680 12.1, 12.2).
+	 */
+	| TOK_valuefieldreference TOK_capitalreference TOK_UNIQUE optMarker {
+		int ret;
+		asn1p_expr_t *tref = NEW_EXPR();
+		checkmem(tref);
+		tref->reference = asn1p_ref_new(yylineno, currentModule);
+		checkmem(tref->reference);
+		ret = asn1p_ref_add_component(tref->reference, $2, RLT_CAPITALS);
+		checkmem(ret == 0);
+		free($2);
+		tref->expr_type = A1TC_REFERENCE;
+		tref->meta_type = AMT_TYPEREF;
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->meta_type = AMT_OBJECTFIELD;
+		$$->expr_type = A1TC_CLASSFIELD_FTVFS;	/* FixedTypeValueFieldSpec */
+		$$->unique = 1;
+		$$->marker = $4;
+		asn1p_expr_add($$, tref);
+	}
+
 	/* VariableTypeValueFieldSpec ::= valuefieldreference FieldName ValueOptionalitySpec ? */
 	| TOK_valuefieldreference FieldName optMarker {
 		$$ = NEW_EXPR();

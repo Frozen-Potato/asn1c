@@ -1,0 +1,6 @@
+-- A SequenceOfValue has no comma in front (X.680 26.3).
+ModuleSeqOfCommaStart DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	S ::= SEQUENCE OF INTEGER
+	R ::= SEQUENCE { a S DEFAULT { , 1 } }
+END

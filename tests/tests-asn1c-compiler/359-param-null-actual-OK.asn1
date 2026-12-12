@@ -1,0 +1,9 @@
+-- NULL as the actual parameter of a parameter without a governor is the
+-- type NULL (X.683 9.6; X.680 9.1, 9.2), not the value NULL.
+ModuleParamNull DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P { Typ } ::= SEQUENCE { x Typ OPTIONAL, y INTEGER (0..9) }
+	T ::= P { NULL }
+	U ::= P { BOOLEAN }
+	V ::= SEQUENCE { a P { NULL }, b P { INTEGER } }
+END

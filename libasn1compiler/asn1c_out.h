@@ -118,10 +118,12 @@ int asn1c_compiled_output(arg_t *arg, const char *file, int lineno,
 #define GEN_POS_INCLUDE_BASE(pos, expr) do {			\
 	asn1p_expr_t *rhs_pspecs = expr->rhs_pspecs;		\
 	expr->rhs_pspecs = (asn1p_expr_t *)0;			\
+	asn1c_include_pspecs = rhs_pspecs;			\
 	int saved_target = arg->target->target;			\
 	REDIR(pos);						\
 	OUT_NOINDENT("#include %s\n",				\
 		asn1c_type_name(arg, expr, TNF_INCLUDE));	\
+	asn1c_include_pspecs = (asn1p_expr_t *)0;		\
 	expr->rhs_pspecs = rhs_pspecs;				\
 	REDIR(saved_target);					\
 } while(0)
