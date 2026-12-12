@@ -1,0 +1,5 @@
+-- SE: the same for a BMPString.
+ModuleDefaultBmpAlphabet DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s BMPString (FROM("a".."c")) DEFAULT "abd", z BOOLEAN }
+END

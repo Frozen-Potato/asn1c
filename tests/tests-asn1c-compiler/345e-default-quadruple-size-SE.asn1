@@ -1,0 +1,5 @@
+-- SE: a Quadruple is a string of length one, outside SIZE (2).
+ModuleDefaultQuadrupleSize DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s UniversalString (SIZE(2)) DEFAULT { 0, 0, 0, 65 }, z BOOLEAN }
+END

@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the code generator: a NULL member inside the braces
+-- of a constructed DEFAULT with a value that is not NULL (X.680 24.3).
+ModuleDefaultBracesNull DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE { n NULL } DEFAULT { n 1 }, z BOOLEAN }
+END

@@ -1,0 +1,8 @@
+-- OK: NULL is the DEFAULT of a NULL member, also through a named type and an
+-- instance of a parameterized type (X.680 24.3, 25.12).
+ModuleDefaultNullValid DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	N ::= NULL
+	P { Typ } ::= SEQUENCE { x Typ DEFAULT NULL }
+	T ::= SEQUENCE { t NULL DEFAULT NULL, n N DEFAULT NULL, p P { N }, z BOOLEAN }
+END

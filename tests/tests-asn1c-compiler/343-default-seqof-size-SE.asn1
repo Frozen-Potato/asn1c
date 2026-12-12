@@ -1,0 +1,6 @@
+-- SE: the elements of a SEQUENCE OF DEFAULT are counted against the SIZE of the
+-- member (X.680 25.12, 51.5.4: the unit is the component value).
+ModuleDefaultSeqofSize DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s SEQUENCE (SIZE(1..2)) OF INTEGER DEFAULT { 1, 2, 3 }, z BOOLEAN }
+END

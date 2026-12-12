@@ -1,0 +1,5 @@
+-- SE: NULL is the only value of the NULL type (X.680 24.3, 25.12).
+ModuleDefaultNullInteger DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { t NULL DEFAULT 1, z BOOLEAN }
+END

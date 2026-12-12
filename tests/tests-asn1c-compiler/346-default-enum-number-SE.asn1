@@ -1,0 +1,7 @@
+-- SE: the value of an enumerated type is an identifier, not the number of an
+-- enumerator (X.680 20.8, 25.12).
+ModuleDefaultEnumNumber DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { a(0), b(1) }
+	T ::= SEQUENCE { e E DEFAULT 1, z BOOLEAN }
+END

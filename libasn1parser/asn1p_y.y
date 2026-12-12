@@ -1686,7 +1686,27 @@ SimpleValue:
 
 DefinedValue:
 	IdentifierAsValue
-	| TypeRefName '.' Identifier {
+	/*
+	 * ExternalValueReference ::= modulereference "." valuereference. The
+	 * modulereference is a token here, not TypeRefName, so that the same
+	 * prefix is shared with the Module.Type of ComplexTypeReference:
+	 * an object written as Module.object in an object set (X.681 12.3).
+	 */
+	| TOK_typereference '.' Identifier {
+		asn1p_ref_t *ref;
+		int ret;
+		ref = asn1p_ref_new(yylineno, currentModule);
+		checkmem(ref);
+		ret = asn1p_ref_add_component(ref, $1, RLT_UNKNOWN);
+		checkmem(ret == 0);
+		ret = asn1p_ref_add_component(ref, $3, RLT_lowercase);
+		checkmem(ret == 0);
+		$$ = asn1p_value_fromref(ref, 0);
+		checkmem($$);
+		free($1);
+		free($3);
+	}
+	| TOK_capitalreference '.' Identifier {
 		asn1p_ref_t *ref;
 		int ret;
 		ref = asn1p_ref_new(yylineno, currentModule);

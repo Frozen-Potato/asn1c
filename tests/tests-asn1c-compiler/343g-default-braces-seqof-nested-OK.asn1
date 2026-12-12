@@ -1,0 +1,6 @@
+-- OK for the fixer, refused by the code generator: an element of a SEQUENCE OF
+-- inside the braces has a SEQUENCE OF of more component values than its SIZE.
+ModuleDefaultBracesSeqofNested DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE (SIZE(1)) OF SEQUENCE (SIZE(1)) OF INTEGER DEFAULT { { 1, 2 } }, z BOOLEAN }
+END

@@ -28,3 +28,4 @@ dist_check_SCRIPTS += check-default-wrong.sh
 dist_check_SCRIPTS += check-default-subtype.sh
 dist_check_SCRIPTS += check-composite-ids.sh
 dist_check_SCRIPTS += check-relation-sets.sh
+dist_check_SCRIPTS += check-default-card.sh

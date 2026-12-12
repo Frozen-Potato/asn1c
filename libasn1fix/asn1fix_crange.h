@@ -133,6 +133,13 @@ int asn1constraint_real_in_subtype(const asn1p_constraint_t *ct, double d);
 int asn1constraint_size_in_subtype(const asn1p_constraint_t *ct, asn1c_integer_t size);
 int asn1constraint_alphabet_in_subtype(const asn1p_constraint_t *ct,
 	const unsigned char *s, size_t n);
+/* The same for a string of code points written as UTF-8 (UTF8String,
+ * BMPString, UniversalString), and for the one character `ch` that a
+ * Quadruple or a Tuple value stands for. */
+int asn1constraint_alphabet_utf8_in_subtype(const asn1p_constraint_t *ct,
+	const unsigned char *s, size_t n);
+int asn1constraint_alphabet_char_in_subtype(const asn1p_constraint_t *ct,
+	asn1c_integer_t ch);
 
 /*
  * Check that a specific constraint is compatible

@@ -1,0 +1,8 @@
+-- OK for the fixer, refused by the code generator: the number of an enumerator as
+-- the value of an alternative of a CHOICE DEFAULT.
+ModuleDefaultChoiceEnumNumber DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { a(0), b(1) }
+	C ::= CHOICE { c E, d NULL }
+	T ::= SEQUENCE { y C DEFAULT c : 1, z BOOLEAN }
+END

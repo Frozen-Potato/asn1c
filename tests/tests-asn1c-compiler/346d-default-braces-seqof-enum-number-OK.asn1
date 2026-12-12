@@ -1,0 +1,7 @@
+-- OK for the fixer, refused by the code generator: the number of an enumerator as
+-- the element of a SEQUENCE OF DEFAULT.
+ModuleDefaultBracesSeqofEnumNumber DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { a(0), b(1) }
+	T ::= SEQUENCE { i SEQUENCE OF E DEFAULT { 1 }, z BOOLEAN }
+END

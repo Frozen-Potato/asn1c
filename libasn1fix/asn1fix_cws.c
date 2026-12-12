@@ -2819,8 +2819,8 @@ _asn1f_is_objset_expr(const asn1p_constraint_t *el) {
  * The names of the set expression of a parameterized type that is used in
  * another module than its own: a name (set, object) of the module of the type
  * is written with the module it comes from (Module.name, X.680 13.1,
- * X.681 3.1.9) so that the set made in the module of the use finds it; the
- * name of an object (lowercase) has no such form in the grammar and stays.
+ * X.681 3.1.9) so that the set made in the module of the use finds it; an
+ * object is written Module.object too (X.681 12.3, ExternalObjectReference).
  * Names of the parameters and the contents of objects written in braces stay.
  */
 static char *
@@ -2848,9 +2848,6 @@ _asn1f_qualify_text(arg_t *arg, asn1p_module_t *home, const char *in,
             int k, skip = 0;
             while(j < len && _asn1f_isident((unsigned char)in[j])) j++;
             if(j < len && in[j] == '.') skip = 1; /* written with a module */
-            /* the grammar has no Module.object in a set: an object by its
-             * name (lowercase) is looked up as it is written */
-            if(!isupper((unsigned char)in[i])) skip = 1;
             for(k = 0; k < pl->params_count; k++) {
                 const char *a = pl->params[k].argument;
                 if(a && strlen(a) == j - i && strncmp(a, in + i, j - i) == 0)

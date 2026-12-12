@@ -1,0 +1,6 @@
+-- SE: a Quadruple is a character (X.680 41.8); {0,0,0,100} is "d", outside
+-- the permitted alphabet.
+ModuleDefaultQuadrupleAlphabet DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s BMPString (FROM("a".."c")) DEFAULT { 0, 0, 0, 100 }, z BOOLEAN }
+END

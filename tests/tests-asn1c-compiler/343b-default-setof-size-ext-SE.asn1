@@ -1,0 +1,6 @@
+-- SE: an extension marker adds no value (X.680 50.2 NOTE 6): three elements are in
+-- neither the root nor the additions of SIZE (1..2, ...); a SET OF counts too.
+ModuleDefaultSetofSizeExt DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s SET (SIZE(1..2, ...)) OF INTEGER DEFAULT { 1, 2, 3 }, z BOOLEAN }
+END

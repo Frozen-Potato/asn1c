@@ -1,0 +1,8 @@
+-- SE: a string is not a value of the NULL type; the instance of a parameterized
+-- type is judged as the member it became.
+ModuleDefaultNullString DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P { Typ } ::= SEQUENCE { x Typ DEFAULT "a" }
+	N ::= NULL
+	T ::= P { N }
+END

@@ -1,0 +1,6 @@
+-- SE: an empty DEFAULT has no component value, below the SIZE lower bound.
+ModuleDefaultSeqofEmpty DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	L ::= SEQUENCE (SIZE(1..2)) OF INTEGER
+	T ::= SEQUENCE { s L DEFAULT { }, z BOOLEAN }
+END

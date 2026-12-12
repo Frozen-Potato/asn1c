@@ -1,0 +1,5 @@
+-- SE: a Tuple is a string of length one, outside SIZE (2).
+ModuleDefaultTupleSize DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s IA5String (SIZE(2)) DEFAULT { 6, 1 }, z BOOLEAN }
+END

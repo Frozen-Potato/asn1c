@@ -1,0 +1,5 @@
+-- SE: a Tuple (X.680 41.8, 41.14) is a character of an IA5String: {6, 4} is "d".
+ModuleDefaultTupleAlphabet DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s IA5String (FROM("a".."c")) DEFAULT { 6, 4 }, z BOOLEAN }
+END

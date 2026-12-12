@@ -4866,6 +4866,8 @@ typedef struct {
 	int nnums;
 	const char *cp, *ce;	/* CHOICE: the value text after the ':' */
 	const asn1p_value_t *cdv;	/* CHOICE: or the parsed value */
+	int lit;		/* INT: a number as written, not an enumerator name
+				 * that the fixer turned into its number */
 } xv_t;
 
 typedef struct { const char *p, *e; } xd_range_t;
@@ -5155,6 +5157,7 @@ xv_from_text(const char *p, const char *e, xv_t *v, const char *path) {
 		if(q != e)
 			return xd_fail(path, "`%.*s` is not a whole number", (int)(e - p), p);
 		v->k = XV_INT;
+		v->lit = 1;
 		v->p = p;
 		v->e = e;
 		return 1;
@@ -5324,12 +5327,15 @@ xd_real_in_range(asn1p_expr_t *te, double d, const char *path) {
  */
 static int
 xd_size_in_range(asn1p_expr_t *te, asn1c_integer_t size, const uint8_t *s,
-		size_t n, const char *path) {
+		size_t n, int utf8, const char *path) {
 	if(!te->combined_constraints) return 1;
 	if(asn1constraint_size_in_subtype(te->combined_constraints, size) == 0)
 		return xd_fail_fatal(path, "the length %s of the value is outside the "
 			"SIZE of the member (X.680 25.12, 29.12, 51.5)", asn1p_itoa(size));
-	if(s && asn1constraint_alphabet_in_subtype(te->combined_constraints, s, n) == 0)
+	if(s && (utf8 ? asn1constraint_alphabet_utf8_in_subtype(
+				te->combined_constraints, s, n)
+		      : asn1constraint_alphabet_in_subtype(
+				te->combined_constraints, s, n)) == 0)
 		return xd_fail_fatal(path, "the value holds a character outside the "
 			"permitted alphabet of the member (X.680 25.12, 29.12, 51.7)");
 	return 1;
@@ -5646,8 +5652,8 @@ xd_cmp_buf(const void *pa, const void *pb) {
 }
 
 static int
-xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
-		const char *path, int depth) {
+xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, asn1p_expr_t *te,
+		xv_t *v, xd_buf_t *x, const char *path, int depth) {
 	asn1p_expr_t *el = TQ_FIRST(&(term->members));
 	xd_range_t *rg = NULL;
 	xd_buf_t *eb = NULL;
@@ -5669,6 +5675,11 @@ xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x
 	}
 	if(v->k == XV_NUMS) n = v->nnums;
 	else if(!xd_split(v->p, v->e, &rg, &n, path)) return 0;
+	/* the unit of the SIZE is the component value (X.680 51.5.4) */
+	if(!xd_size_in_range(te, (asn1c_integer_t)n, NULL, 0, 0, path)) {
+		free(rg);
+		return 0;
+	}
 	if(canon) {
 		eb = calloc(n + 1, sizeof(*eb));
 		if(!eb) { free(rg); return xd_fail(path, "out of memory"); }
@@ -5774,7 +5785,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		if(v->k == XV_NULL) return 1;
 		if(v->k == XV_IDENT)
 			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
-		return xd_fail_fatal(path, "a NULL value must be NULL (X.680 23.3)");
+		return xd_fail_fatal(path, "a NULL value must be NULL (X.680 24.3)");
 	case ASN_BASIC_INTEGER:
 		if(v->k == XV_INT) {
 			if(!xd_int_in_range(te, v->p, v->e, 0, path)) return 0;
@@ -5796,6 +5807,11 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		return xd_fail_fatal(path, "an INTEGER value must be a number or a name "
 			"(X.680 19.9)");
 	case ASN_BASIC_ENUMERATED:
+		if(v->k == XV_INT && v->lit)
+			/* the value of an enumerated type is an identifier */
+			return xd_fail_fatal(path, "the number %.*s is not a value of an "
+				"ENUMERATED type: it must be an enumerator name (X.680 20.8)",
+				(int)(v->e - v->p), v->p);
 		if(v->k == XV_INT) {
 			/* A DEFAULT the parser resolved to the enumerator's number */
 			TQ_FOR(m, &(term->members), next) {
@@ -5928,13 +5944,13 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(v->nbits % 8)
 				return xd_fail(path, "an OCTET STRING value must be a whole "
 					"number of octets");
-			if(!xd_size_in_range(te, v->nbits / 8, NULL, 0, path)) return 0;
+			if(!xd_size_in_range(te, v->nbits / 8, NULL, 0, 0, path)) return 0;
 			for(i = 0; i < v->nbits / 8; i++) {
 				snprintf(buf, sizeof(buf), "%02X", v->s[i]);
 				if(!xd_puts(x, buf)) return 0;
 			}
 		} else {
-			if(!xd_size_in_range(te, v->nbits, NULL, 0, path)) return 0;
+			if(!xd_size_in_range(te, v->nbits, NULL, 0, 0, path)) return 0;
 			for(i = 0; i < v->nbits; i++)
 				if(!xd_puts(x, (v->s[i / 8] & (0x80 >> (i % 8))) ? "1" : "0"))
 					return 0;
@@ -5999,7 +6015,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		if(v->k != XV_BRACE && v->k != XV_NUMS)
 			return xd_fail(path, "a SEQUENCE OF / SET OF value must be written "
 				"in braces");
-		return xd_seqof(arg, ctx, term, v, x, path, depth);
+		return xd_seqof(arg, ctx, term, te, v, x, path, depth);
 	case ASN_CONSTR_CHOICE: {
 		xv_t sv;
 		char sub[320];
@@ -6021,6 +6037,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		snprintf(sub, sizeof(sub), "%s.%s", path, m->Identifier);
 		if(v->cdv) {
 			if(!xv_from_dv(v->cdv, &sv, sub)) return 0;
+			sv.lit = sv.k == XV_INT;	/* not resolved by the fixer */
 		} else if(!xv_from_text(v->cp, v->ce, &sv, sub)) {
 			return 0;
 		}
@@ -6046,13 +6063,13 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 				return xd_fail(path, "BMPString / UniversalString values are not "
 					"converted inside a constructed DEFAULT");
 			{
-				/* UTF8String counts code points; its alphabet is not judged */
+				/* UTF8String counts code points */
 				size_t k, cnt = 0;
 				for(k = 0; k < v->sl; k++)
 					if(t != ASN_STRING_UTF8String || (v->s[k] & 0xC0) != 0x80)
 						cnt++;
-				if(!xd_size_in_range(te, (asn1c_integer_t)cnt,
-						t == ASN_STRING_UTF8String ? NULL : v->s, v->sl, path))
+				if(!xd_size_in_range(te, (asn1c_integer_t)cnt, v->s, v->sl,
+						t == ASN_STRING_UTF8String, path))
 					return 0;
 			}
 			return xd_text(x, v->s, v->sl,

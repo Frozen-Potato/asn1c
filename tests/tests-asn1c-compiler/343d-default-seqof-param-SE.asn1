@@ -1,0 +1,7 @@
+-- SE: the same for a member of an instance of a parameterized type, with a
+-- string element holding a comma, which is one component value.
+ModuleDefaultSeqofParam DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P { INTEGER : n } ::= SEQUENCE { x SEQUENCE (SIZE(2)) OF IA5String DEFAULT { "a,b" }, y INTEGER DEFAULT n }
+	T ::= P { 3 }
+END

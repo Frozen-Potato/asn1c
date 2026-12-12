@@ -1,0 +1,6 @@
+-- SE: a UTF8String DEFAULT with a character outside the permitted alphabet
+-- (X.680 25.12, 51.7.3).
+ModuleDefaultUtf8Alphabet DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s UTF8String (FROM("a".."c")) DEFAULT "abd", z BOOLEAN }
+END

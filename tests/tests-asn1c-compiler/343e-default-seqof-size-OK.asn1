@@ -1,0 +1,18 @@
+-- OK: DEFAULT values of SEQUENCE OF and SET OF with a number of component values
+-- inside the SIZE: nested braces, strings with commas and braces, an empty
+-- DEFAULT of a member without a lower bound (X.680 25.12, 51.5.4).
+ModuleDefaultSeqofValid DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	L ::= SEQUENCE (SIZE(1..2)) OF INTEGER
+	v1 L ::= { 1, 2 }
+	T ::= SEQUENCE {
+		a L DEFAULT { 1 },
+		b L DEFAULT v1,
+		c SET (SIZE(1..2, ...)) OF INTEGER DEFAULT { 1, 2 },
+		d SEQUENCE (SIZE(0..1)) OF INTEGER DEFAULT { },
+		e SEQUENCE (SIZE(2)) OF IA5String DEFAULT { "a,b", "{c}" },
+		f SEQUENCE (SIZE(1)) OF SEQUENCE OF INTEGER DEFAULT { { 1, 2, 3 } },
+		g SEQUENCE OF INTEGER DEFAULT { 1, 2, 3, 4 },
+		z BOOLEAN
+	}
+END

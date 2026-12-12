@@ -1,0 +1,18 @@
+-- OK: enumerator names as DEFAULT values: plain, in braces, in a SEQUENCE OF, in a
+-- CHOICE, in an instance of a parameterized type, through a value reference.
+ModuleDefaultEnumNameValid DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { a(0), b(1), ..., c(7) }
+	C ::= CHOICE { c E, d NULL }
+	ve E ::= c
+	P { Typ } ::= SEQUENCE { x Typ DEFAULT b }
+	T ::= SEQUENCE {
+		e E DEFAULT b,
+		f E DEFAULT ve,
+		g SEQUENCE { e E } DEFAULT { e c },
+		i SEQUENCE OF E DEFAULT { a, b },
+		y C DEFAULT c : b,
+		p P { E },
+		z BOOLEAN
+	}
+END

@@ -494,6 +494,43 @@ default_utf8_chars(const asn1p_value_t *dv) {
 	return n;
 }
 
+/*
+ * The number of component values of a SEQUENCE OF / SET OF DEFAULT written
+ * in braces: the top-level comma separated items (not inside quotes, braces
+ * or brackets). -1 when the text is not understood.
+ */
+static int
+default_brace_count(const asn1p_value_t *dv) {
+	const uint8_t *p = dv->value.string.buf;
+	const uint8_t *e;
+	int depth = 0, instr = 0, inq = 0, n = 0, any = 0;
+
+	if(!p || dv->value.string.size < 2)
+		return -1;
+	e = p + dv->value.string.size;
+	while(p < e && isspace(*p)) p++;
+	while(e > p && isspace(e[-1])) e--;
+	if(e - p < 2 || *p != '{' || e[-1] != '}')
+		return -1;
+	for(p++, e--; p < e; p++) {
+		if(instr) { if(*p == '"') instr = 0; continue; }
+		if(inq) { if(*p == '\'') inq = 0; continue; }
+		if(*p == '"') { instr = 1; any = 1; }
+		else if(*p == '\'') { inq = 1; any = 1; }
+		else if(*p == '{' || *p == '(' || *p == '[') { depth++; any = 1; }
+		else if(*p == '}' || *p == ')' || *p == ']') depth--;
+		else if(*p == ',' && depth == 0) {
+			if(!any) return -1;
+			n++; any = 0;
+		} else if(!isspace(*p)) any = 1;
+	}
+	if(depth || instr || inq)
+		return -1;
+	if(any) n++;
+	else if(n) return -1;	/* a comma at the end */
+	return n;
+}
+
 static int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -512,7 +549,7 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 
 	/* X.680 18.3, 19.9, 20.8: the value notations of these types */
 	if(etype == ASN_BASIC_BOOLEAN || etype == ASN_BASIC_INTEGER
-	   || etype == ASN_BASIC_ENUMERATED) {
+	   || etype == ASN_BASIC_ENUMERATED || etype == ASN_BASIC_NULL) {
 		switch(dv->type) {
 		case ATV_UNPARSED:
 		case ATV_VALUESET:
@@ -521,12 +558,18 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 		case ATV_BITVECTOR:
 		case ATV_TUPLE:
 		case ATV_QUADRUPLE:
-		case ATV_NULL:
-		case ATV_REAL:
 			bad = 1;
 			break;
+		case ATV_NULL:
+			/* NULL is the value of NULL only (X.680 24.3) */
+			bad = etype != ASN_BASIC_NULL;
+			break;
+		case ATV_REAL:
+			/* already refused by the dereference of the DEFAULT */
+			bad = 0;
+			break;
 		case ATV_INTEGER:
-			bad = etype == ASN_BASIC_BOOLEAN;
+			bad = etype == ASN_BASIC_BOOLEAN || etype == ASN_BASIC_NULL;
 			if(etype == ASN_BASIC_ENUMERATED) {
 				/*
 				 * The parser turned the enumerator name into its
@@ -549,6 +592,14 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 			break;
 		default:
 			break;
+		}
+		if(bad && etype == ASN_BASIC_NULL) {
+			FATAL("The DEFAULT %s of \"%s\" at line %d is not a value "
+				"of its NULL type: NULL (X.680 25.12, 24.3)",
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?",
+				expr->_lineno);
+			return -1;
 		}
 		if(bad) {
 			FATAL("The DEFAULT %s of \"%s\" at line %d is not a value "
@@ -618,6 +669,31 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 				dv->value.string.buf, dv->value.string.size) == 0) {
 			bad = 1;
 			what = " (the permitted alphabet)";
+		} else if(utf8 && asn1constraint_alphabet_utf8_in_subtype(
+				expr->combined_constraints,
+				dv->value.string.buf, dv->value.string.size) == 0) {
+			bad = 1;
+			what = " (the permitted alphabet)";
+		}
+	} else if((etype & ASN_STRING_MASK)
+		  && (dv->type == ATV_TUPLE || dv->type == ATV_QUADRUPLE)) {
+		/* a Quadruple or a Tuple is a string of length one (X.680 41.8) */
+		if(asn1constraint_size_in_subtype(expr->combined_constraints, 1) == 0) {
+			bad = 1;
+			what = " (the SIZE)";
+		} else if(asn1constraint_alphabet_char_in_subtype(
+				expr->combined_constraints, dv->value.v_integer) == 0) {
+			bad = 1;
+			what = " (the permitted alphabet)";
+		}
+	} else if((etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF)
+		  && dv->type == ATV_UNPARSED) {
+		/* the unit of the SIZE is the component value (X.680 51.5.4) */
+		int n = default_brace_count(dv);
+		if(n >= 0 && asn1constraint_size_in_subtype(
+				expr->combined_constraints, n) == 0) {
+			bad = 1;
+			what = " (the SIZE)";
 		}
 	}
 	if(bad) {

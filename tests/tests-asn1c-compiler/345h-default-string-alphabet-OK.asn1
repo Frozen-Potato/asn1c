@@ -1,0 +1,16 @@
+-- OK: DEFAULT values of UTF8String, BMPString, UniversalString, IA5String in the
+-- permitted alphabet, with a character of two octets, the tuple and the
+-- quadruple notations (X.680 41.8, 51.7.3).
+ModuleDefaultStringAlphabetValid DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE {
+		a UTF8String (FROM("a".."c" | "é")) DEFAULT "abé",
+		b BMPString (FROM("a".."e")) DEFAULT "abc",
+		c UniversalString (FROM("a".."e")) DEFAULT { 0, 0, 0, 100 },
+		d IA5String (FROM("a".."e")) DEFAULT { 6, 4 },
+		e BMPString (SIZE(1)) DEFAULT { 0, 0, 0, 65 },
+		f IA5String (SIZE(1)) DEFAULT { 6, 1 },
+		g UTF8String (FROM("a".."c", ...)) DEFAULT "abc",
+		z BOOLEAN
+	}
+END

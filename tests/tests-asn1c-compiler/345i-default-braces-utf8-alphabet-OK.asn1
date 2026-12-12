@@ -1,0 +1,7 @@
+-- OK for the fixer, refused by the code generator: a UTF8String inside the braces
+-- of a constructed DEFAULT with a character outside its permitted alphabet
+-- (X.680 25.12, 29.12, 51.7.3).
+ModuleDefaultBracesUtf8Alphabet DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE { s UTF8String (FROM("a".."c")) } DEFAULT { s "abd" }, z BOOLEAN }
+END

@@ -80,6 +80,25 @@ asn1f_fix_dereference_defaults(arg_t *arg) {
 			return -1;
 		asn1p_expr_t tmpexpr = *expr;
 
+		/*
+		 * The value of an enumerated type is an identifier (X.680 20.8,
+		 * 25.12); a number is not one, even that of an enumerator. The
+		 * name is turned into its number by the dereference below, so
+		 * a number written here is still a literal.
+		 */
+		if(expr->marker.default_value->type == ATV_INTEGER) {
+			asn1p_expr_t *tt = asn1f_find_terminal_type(arg, expr);
+			if(tt && tt->expr_type == ASN_BASIC_ENUMERATED) {
+				FATAL("The DEFAULT %s of \"%s\" at line %d is not a "
+					"value of its ENUMERATED type: an enumerator "
+					"name (X.680 25.12, 20.8)",
+					asn1f_printable_value(expr->marker.default_value),
+					expr->Identifier ? expr->Identifier : "?",
+					expr->_lineno);
+				return -1;
+			}
+		}
+
 		switch(expr->marker.default_value->type) {
 		default:
 			return r_value;

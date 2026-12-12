@@ -1,0 +1,6 @@
+-- SE: TRUE is not a value of the NULL type, also through a named type.
+ModuleDefaultNullTrue DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	N ::= NULL
+	T ::= SEQUENCE { t N DEFAULT TRUE, z BOOLEAN }
+END

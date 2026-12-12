@@ -1,0 +1,17 @@
+-- OK: Everything is fine
+-- A value of another module written Module.value is a value of a subtype
+-- constraint: a range end, an element of a union (X.680 13.1, 51.2); the
+-- ExternalValueReference shares its first tokens with Module.Type and
+-- Module.object (X.681 12.3).
+KA347 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	EXPORTS ALL;
+	lo INTEGER ::= 1
+	hi INTEGER ::= 9
+END
+
+KB347 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS lo, hi FROM KA347;
+	T ::= SEQUENCE { a INTEGER (KA347.lo..KA347.hi), b INTEGER (KA347.lo | 20), c INTEGER (1..KA347.hi), d INTEGER DEFAULT KA347.hi }
+END

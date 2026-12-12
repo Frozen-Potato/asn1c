@@ -1,0 +1,9 @@
+-- SE: the same for the member of an instance of a parameterized type, with
+-- the number of an enumerator in the extension.
+ModuleDefaultEnumNumberParam DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	E ::= ENUMERATED { a(0), ..., b(1) }
+	F ::= E
+	P { Typ } ::= SEQUENCE { x Typ DEFAULT 1 }
+	T ::= P { F }
+END

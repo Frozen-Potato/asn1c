@@ -1,0 +1,6 @@
+-- SE: the same for a UniversalString, with a character that is more than one octet
+-- of UTF-8 in the source.
+ModuleDefaultUniversalAlphabet DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { s UniversalString (FROM("a".."c")) DEFAULT "aé", z BOOLEAN }
+END

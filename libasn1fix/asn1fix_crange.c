@@ -1262,7 +1262,30 @@ typedef struct cs_probe_s {
 	double d;		/* CS_REAL */
 	const unsigned char *s;	/* the string when wrap is FROM */
 	size_t n;
+	int wide;		/* the characters are code points (UTF-8 in s and in the
+				 * constraint strings), not bytes */
+	int one;		/* the string is the one character `ch` */
+	asn1c_integer_t ch;
 } cs_probe_t;
+
+/* One code point of valid UTF-8 at b (its length in *len), else the byte. */
+static asn1c_integer_t
+cs_utf8(const unsigned char *b, size_t left, size_t *len) {
+	size_t k, l = 1;
+	asn1c_integer_t cp = b[0];
+	if(b[0] >= 0xc2 && b[0] <= 0xdf) { l = 2; cp = b[0] & 0x1f; }
+	else if(b[0] >= 0xe0 && b[0] <= 0xef) { l = 3; cp = b[0] & 0x0f; }
+	else if(b[0] >= 0xf0 && b[0] <= 0xf4) { l = 4; cp = b[0] & 0x07; }
+	if(l > 1) {
+		if(left < l) { *len = 1; return b[0]; }
+		for(k = 1; k < l; k++) {
+			if((b[k] & 0xc0) != 0x80) { *len = 1; return b[0]; }
+			cp = (cp << 6) | (b[k] & 0x3f);
+		}
+	}
+	*len = l;
+	return cp;
+}
 
 /* The order MINUS-INFINITY < negative < minus zero < plus zero < positive (51.4.2) */
 static int
@@ -1293,7 +1316,12 @@ cs_cmp(const asn1p_value_t *e, const cs_probe_t *p, int *c) {
 	case CS_CHAR:
 		if(e->type == ATV_STRING && e->value.string.size == 1)
 			v = e->value.string.buf[0];
-		else if(e->type == ATV_TUPLE || e->type == ATV_QUADRUPLE)
+		else if(e->type == ATV_STRING && p->wide && e->value.string.size > 1
+			&& e->value.string.buf) {
+			size_t l;
+			v = cs_utf8(e->value.string.buf, e->value.string.size, &l);
+			if(l != (size_t)e->value.string.size) return 0;
+		} else if(e->type == ATV_TUPLE || e->type == ATV_QUADRUPLE)
 			v = e->value.v_integer;
 		else return 0;
 		break;
@@ -1323,8 +1351,18 @@ cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
 		}
 		q.mode = CS_CHAR;
 		r = 1;
-		for(i = 0; i < p->n; i++) {
-			q.i = p->s[i];
+		if(p->one) {
+			q.i = p->ch;
+			return cs_eval(ct->elements[0], &q);
+		}
+		for(i = 0; i < p->n; ) {
+			if(p->wide) {
+				size_t l;
+				q.i = cs_utf8(p->s + i, p->n - i, &l);
+				i += l;
+			} else {
+				q.i = p->s[i++];
+			}
 			t = cs_eval(ct->elements[0], &q);
 			if(t == 0) return 0;
 			if(t < 0) r = -1;
@@ -1339,8 +1377,18 @@ cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
 			/* a string of several characters taken away is one value,
 			 * not each of its characters */
 			if(p->in_exc && ct->value->value.string.size != 1) return -1;
-			for(k = 0; k < ct->value->value.string.size; k++)
-				if(ct->value->value.string.buf[k] == p->i) found = 1;
+			for(k = 0; k < ct->value->value.string.size; ) {
+				if(p->wide) {
+					size_t l;
+					if(cs_utf8(ct->value->value.string.buf + k,
+						   ct->value->value.string.size - k, &l) == p->i)
+						found = 1;
+					k += l;
+				} else {
+					if(ct->value->value.string.buf[k] == p->i) found = 1;
+					k++;
+				}
+			}
 			return found;
 		}
 		if(!cs_cmp(ct->value, p, &c)) return -1;
@@ -1440,6 +1488,30 @@ asn1constraint_alphabet_in_subtype(const asn1p_constraint_t *ct,
 	p.wrap = ACT_CT_FROM;
 	p.s = s;
 	p.n = n;
+	return ct ? cs_eval(ct, &p) : 1;
+}
+
+int
+asn1constraint_alphabet_utf8_in_subtype(const asn1p_constraint_t *ct,
+		const unsigned char *s, size_t n) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.wrap = ACT_CT_FROM;
+	p.s = s;
+	p.n = n;
+	p.wide = 1;
+	return ct ? cs_eval(ct, &p) : 1;
+}
+
+int
+asn1constraint_alphabet_char_in_subtype(const asn1p_constraint_t *ct,
+		asn1c_integer_t ch) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.wrap = ACT_CT_FROM;
+	p.wide = 1;
+	p.one = 1;
+	p.ch = ch;
 	return ct ? cs_eval(ct, &p) : 1;
 }
 

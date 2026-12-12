@@ -1,0 +1,7 @@
+-- OK for the fixer, refused by the code generator: the SEQUENCE OF inside the braces
+-- of a constructed DEFAULT has more component values than its SIZE (X.680 25.12,
+-- 29.12, 51.5.4).
+ModuleDefaultBracesSeqofSize DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	T ::= SEQUENCE { a SEQUENCE { s SEQUENCE (SIZE(1)) OF INTEGER } DEFAULT { s { 1, 2 } }, z BOOLEAN }
+END

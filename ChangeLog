@@ -1,4 +1,25 @@
 0.9.29-go.29:
+    * Fixed: a DEFAULT is a value of its member's type (X.680 25.12), and one
+      that is not is now refused: the component values of a SEQUENCE OF or
+      SET OF DEFAULT are counted against the SIZE of the member (51.5.4; an
+      empty DEFAULT, an extensible SIZE, a member of an instance of a
+      parameterized type and a SEQUENCE OF inside the braces of a constructed
+      DEFAULT too); a NULL member takes NULL only (24.3); the permitted
+      alphabet of a UTF8String, BMPString or UniversalString DEFAULT is judged
+      by code points, plain and inside braces, and so are a Quadruple of those
+      types and a Tuple of an IA5String (41.8, 51.7.3), whose SIZE is one; the
+      number of an enumerator is not an enumerated value (e E DEFAULT 1, also
+      inside braces, in a SEQUENCE OF and in a CHOICE value; 20.8); INTEGER
+      DEFAULT 1.5 is reported once (KNOWN-ISSUES rows 260, 261, 262, 263,
+      265). Test: check-default-card.
+    * Fixed: an object written with its module (M.o9) is an element of an
+      object set, and Module.value is a value of a subtype constraint
+      (INTEGER (M.lo..M.hi)); both were syntax errors since the first
+      typereference "." took the Module.Type reading; a parameterized type
+      specialized in another module finds an object of its own module that its
+      set expression names; parser regenerated with bison 3.8.2, two
+      shift/reduce conflicts fewer (KNOWN-ISSUES row 257; X.681 8.3, 12.10).
+      Test: check-347.
     * Fixed (WIRE CHANGE): Go: an OPTIONAL NULL member (b NULL OPTIONAL) can
       be present: Encode wrote it as absent (APER 40 for c0) and Decode never
       set it, also with RepresentAsPointer; the member is a *struct{} slot and

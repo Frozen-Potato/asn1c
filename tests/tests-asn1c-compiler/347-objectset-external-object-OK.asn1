@@ -1,0 +1,47 @@
+-- OK: Everything is fine
+-- An object is written Module.object in an object set (X.681 12.3,
+-- ExternalObjectReference), in the module of the object and in another one,
+-- next to a set written Module.Set. A parameterized type whose set expression
+-- names an object of its module, specialized in another module, finds that
+-- object. See check-347.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .347
+
+K347A
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 347 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	EXPORTS ALL;
+
+	CL ::= CLASS { &id INTEGER (1..9) UNIQUE, &Value }
+		WITH SYNTAX { ID &id VAL &Value }
+	o1 CL ::= { ID 1 VAL NULL }
+	o2 CL ::= { ID 2 VAL BOOLEAN }
+	S1 CL ::= { o2 | { ID 3 VAL NULL } }
+
+	-- the objects by Module.object, and a set by Module.Set
+	SA CL ::= { K347A.o1 | K347A.S1 }
+	A1 ::= SEQUENCE { id CL.&id({ SA }), v CL.&Value({ SA }{ @id }) }
+
+	-- an object of this module in the set expression of a parameterized type
+	Ex { CL : Set } ::= SEQUENCE { id CL.&id({ Set | o1 }) }
+	E1 ::= Ex { { S1 } }
+END
+
+K347B
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 3471 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS CL, Ex, S1 FROM K347A;
+
+	o4 CL ::= { ID 4 VAL BOOLEAN }
+	SB CL ::= { K347A.o2 | o4 | K347A.S1 }
+	B1 ::= SEQUENCE { id CL.&id({ SB }), v CL.&Value({ SB }{ @id }) }
+
+	-- o1 is the object of K347A, o4 an object of this module
+	E2 ::= Ex { { o4 } }
+END
