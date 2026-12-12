@@ -420,7 +420,7 @@ T{X} ::= SEQUENCE { v X }
 Inst ::= T{INTEGER}
 END
 EOS
-    for sel in "none:DecodeMsg DecodeOtherPDU DecodeInst:DecodeInner DecodeT5P0" \
+    for sel in "none:DecodeMsg DecodeOtherPDU DecodeInst:DecodeInner DecodeTP0" \
                "-pdu=Inner:DecodeInner DecodeUPERInner:DecodeMsg DecodeOtherPDU" \
                "-pdu=Inner -pdu=Other-PDU:DecodeInner DecodeOtherPDU:DecodeMsg" \
                "-pdu=auto -pdu=Inner:DecodeMsg DecodeOtherPDU DecodeInner:"; do

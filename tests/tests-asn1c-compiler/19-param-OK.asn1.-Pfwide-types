@@ -9,7 +9,7 @@
 
 /*** <<< TYPE-DECLS [SIGNED] >>> ***/
 
-typedef struct SIGNED_15P0 {
+typedef struct SIGNED_P0 {
 	struct toBeSigned {
 		INTEGER_t	 version;
 		OBJECT_IDENTIFIER_t	 signature;
@@ -23,13 +23,13 @@ typedef struct SIGNED_15P0 {
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} SIGNED_15P0_t;
+} SIGNED_P0_t;
 
 /*** <<< FUNC-DECLS [SIGNED] >>> ***/
 
-extern asn_TYPE_descriptor_t asn_DEF_SIGNED_15P0;
-extern asn_SEQUENCE_specifics_t asn_SPC_SIGNED_15P0_specs_1;
-extern asn_TYPE_member_t asn_MBR_SIGNED_15P0_1[3];
+extern asn_TYPE_descriptor_t asn_DEF_SIGNED_P0;
+extern asn_SEQUENCE_specifics_t asn_SPC_SIGNED_P0_specs_1;
+extern asn_TYPE_member_t asn_MBR_SIGNED_P0_1[3];
 
 /*** <<< CODE [SIGNED] >>> ***/
 
@@ -129,8 +129,8 @@ asn_TYPE_descriptor_t asn_DEF_toBeSigned_2 = {
 	&asn_SPC_toBeSigned_specs_2	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_SIGNED_15P0_1[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_15P0, toBeSigned),
+asn_TYPE_member_t asn_MBR_SIGNED_P0_1[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_P0, toBeSigned),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (16 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_toBeSigned_2,
@@ -139,7 +139,7 @@ asn_TYPE_member_t asn_MBR_SIGNED_15P0_1[] = {
 		0, 0, /* No default value */
 		.name = "toBeSigned"
 		},
-	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_15P0, algorithm),
+	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_P0, algorithm),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (6 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_OBJECT_IDENTIFIER,
@@ -148,7 +148,7 @@ asn_TYPE_member_t asn_MBR_SIGNED_15P0_1[] = {
 		0, 0, /* No default value */
 		.name = "algorithm"
 		},
-	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_15P0, signature),
+	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_P0, signature),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (3 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_BIT_STRING,
@@ -158,36 +158,36 @@ asn_TYPE_member_t asn_MBR_SIGNED_15P0_1[] = {
 		.name = "signature"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_SIGNED_15P0_tags_1[] = {
+static const ber_tlv_tag_t asn_DEF_SIGNED_P0_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_SIGNED_15P0_tag2el_1[] = {
+static const asn_TYPE_tag2member_t asn_MAP_SIGNED_P0_tag2el_1[] = {
     { (ASN_TAG_CLASS_UNIVERSAL | (3 << 2)), 2, 0, 0 }, /* signature */
     { (ASN_TAG_CLASS_UNIVERSAL | (6 << 2)), 1, 0, 0 }, /* algorithm */
     { (ASN_TAG_CLASS_UNIVERSAL | (16 << 2)), 0, 0, 0 } /* toBeSigned */
 };
-asn_SEQUENCE_specifics_t asn_SPC_SIGNED_15P0_specs_1 = {
-	sizeof(struct SIGNED_15P0),
-	offsetof(struct SIGNED_15P0, _asn_ctx),
-	.tag2el = asn_MAP_SIGNED_15P0_tag2el_1,
+asn_SEQUENCE_specifics_t asn_SPC_SIGNED_P0_specs_1 = {
+	sizeof(struct SIGNED_P0),
+	offsetof(struct SIGNED_P0, _asn_ctx),
+	.tag2el = asn_MAP_SIGNED_P0_tag2el_1,
 	.tag2el_count = 3,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_SIGNED_15P0 = {
+asn_TYPE_descriptor_t asn_DEF_SIGNED_P0 = {
 	"SIGNED",
 	"SIGNED",
 	&asn_OP_SEQUENCE,
-	asn_DEF_SIGNED_15P0_tags_1,
-	sizeof(asn_DEF_SIGNED_15P0_tags_1)
-		/sizeof(asn_DEF_SIGNED_15P0_tags_1[0]), /* 1 */
-	asn_DEF_SIGNED_15P0_tags_1,	/* Same as above */
-	sizeof(asn_DEF_SIGNED_15P0_tags_1)
-		/sizeof(asn_DEF_SIGNED_15P0_tags_1[0]), /* 1 */
+	asn_DEF_SIGNED_P0_tags_1,
+	sizeof(asn_DEF_SIGNED_P0_tags_1)
+		/sizeof(asn_DEF_SIGNED_P0_tags_1[0]), /* 1 */
+	asn_DEF_SIGNED_P0_tags_1,	/* Same as above */
+	sizeof(asn_DEF_SIGNED_P0_tags_1)
+		/sizeof(asn_DEF_SIGNED_P0_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_SIGNED_15P0_1,
+	asn_MBR_SIGNED_P0_1,
 	3,	/* Elements count */
-	&asn_SPC_SIGNED_15P0_specs_1	/* Additional specs */
+	&asn_SPC_SIGNED_P0_specs_1	/* Additional specs */
 };
 
 
@@ -197,7 +197,7 @@ asn_TYPE_descriptor_t asn_DEF_SIGNED_15P0 = {
 
 /*** <<< TYPE-DECLS [Certificate] >>> ***/
 
-typedef SIGNED_15P0_t	 Certificate_t;
+typedef SIGNED_P0_t	 Certificate_t;
 
 /*** <<< FUNC-DECLS [Certificate] >>> ***/
 
@@ -213,7 +213,7 @@ xer_type_encoder_f Certificate_encode_xer;
 /*** <<< CODE [Certificate] >>> ***/
 
 /*
- * This type is implemented using SIGNED_15P0,
+ * This type is implemented using SIGNED_P0,
  * so here we adjust the DEF accordingly.
  */
 
@@ -233,9 +233,9 @@ asn_TYPE_descriptor_t asn_DEF_Certificate = {
 	sizeof(asn_DEF_Certificate_tags_1)
 		/sizeof(asn_DEF_Certificate_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_SIGNED_15P0_1,
+	asn_MBR_SIGNED_P0_1,
 	3,	/* Elements count */
-	&asn_SPC_SIGNED_15P0_specs_1	/* Additional specs */
+	&asn_SPC_SIGNED_P0_specs_1	/* Additional specs */
 };
 
 

@@ -1,0 +1,8 @@
+-- OK for the fixer and the C generator, refused by the Go generator: the Go
+-- name of the first instance of Pair (PairP0) is the Go name of the type PairP0.
+ModuleParamInstanceClashGo DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pair { T } ::= SEQUENCE { a T, b T }
+	PairP0 ::= INTEGER
+	U ::= SEQUENCE { x Pair { BOOLEAN }, y PairP0 }
+END

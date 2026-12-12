@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed (API CHANGE): the names of the instances of a parameterized type no
+      longer carry a line of the source: Flag_16P0 is Flag_P0 (C types,
+      descriptors, member tables, the file of an instance's type) and the Go
+      type FlagP0 replaces Flag16P0. The line was that of the token after the
+      definition and moved with edits and with the parser generator; the index
+      (order of first use among the instances of the type) stays. A type of
+      the specification with the name of an instance (Flag-P0 beside
+      Flag { T }), or a parameterized type of one name instantiated in two
+      modules, is refused as a name clash (before, one of the two was silently
+      lost in the second case) (KNOWN-ISSUES row 237). Test: check-param-names.
     * Fixed (WIRE CHANGE): With -fwide-types a REAL (REAL_t) holds its base 10
       value by the digits that were written (X.680 21.3, 21.8; X.690 8.5.8):
       DER (new REAL_encode_der), OER and PER now write the decimal contents in

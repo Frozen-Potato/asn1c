@@ -9,63 +9,63 @@
 
 /*** <<< TYPE-DECLS [T] >>> ***/
 
-typedef struct T_12P0 {
+typedef struct T_P0 {
 	Item_t	 v;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} T_12P0_t;
-typedef struct T_12P1 {
+} T_P0_t;
+typedef struct T_P1 {
 	asn_int_t	 v;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} T_12P1_t;
-typedef struct T_12P2 {
+} T_P1_t;
+typedef struct T_P2 {
 	asn_int_t	 v;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} T_12P2_t;
-typedef struct T_12P3 {
+} T_P2_t;
+typedef struct T_P3 {
 	asn_int_t	 v;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} T_12P3_t;
-typedef struct T_12P5 {
+} T_P3_t;
+typedef struct T_P5 {
 	BOOLEAN_t	 v;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} T_12P5_t;
-typedef struct T_12P4 {
-	T_12P5_t	 v;
+} T_P5_t;
+typedef struct T_P4 {
+	T_P5_t	 v;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} T_12P4_t;
+} T_P4_t;
 
 /*** <<< FUNC-DECLS [T] >>> ***/
 
-extern asn_TYPE_descriptor_t asn_DEF_T_12P0;
-extern asn_SEQUENCE_specifics_t asn_SPC_T_12P0_specs_1;
-extern asn_TYPE_member_t asn_MBR_T_12P0_1[1];
-extern asn_TYPE_descriptor_t asn_DEF_T_12P1;
-extern asn_SEQUENCE_specifics_t asn_SPC_T_12P1_specs_3;
-extern asn_TYPE_member_t asn_MBR_T_12P1_3[1];
-extern asn_TYPE_descriptor_t asn_DEF_T_12P2;
-extern asn_SEQUENCE_specifics_t asn_SPC_T_12P2_specs_5;
-extern asn_TYPE_member_t asn_MBR_T_12P2_5[1];
-extern asn_TYPE_descriptor_t asn_DEF_T_12P3;
-extern asn_SEQUENCE_specifics_t asn_SPC_T_12P3_specs_7;
-extern asn_TYPE_member_t asn_MBR_T_12P3_7[1];
-extern asn_TYPE_descriptor_t asn_DEF_T_12P5;
-extern asn_SEQUENCE_specifics_t asn_SPC_T_12P5_specs_11;
-extern asn_TYPE_member_t asn_MBR_T_12P5_11[1];
-extern asn_TYPE_descriptor_t asn_DEF_T_12P4;
-extern asn_SEQUENCE_specifics_t asn_SPC_T_12P4_specs_9;
-extern asn_TYPE_member_t asn_MBR_T_12P4_9[1];
+extern asn_TYPE_descriptor_t asn_DEF_T_P0;
+extern asn_SEQUENCE_specifics_t asn_SPC_T_P0_specs_1;
+extern asn_TYPE_member_t asn_MBR_T_P0_1[1];
+extern asn_TYPE_descriptor_t asn_DEF_T_P1;
+extern asn_SEQUENCE_specifics_t asn_SPC_T_P1_specs_3;
+extern asn_TYPE_member_t asn_MBR_T_P1_3[1];
+extern asn_TYPE_descriptor_t asn_DEF_T_P2;
+extern asn_SEQUENCE_specifics_t asn_SPC_T_P2_specs_5;
+extern asn_TYPE_member_t asn_MBR_T_P2_5[1];
+extern asn_TYPE_descriptor_t asn_DEF_T_P3;
+extern asn_SEQUENCE_specifics_t asn_SPC_T_P3_specs_7;
+extern asn_TYPE_member_t asn_MBR_T_P3_7[1];
+extern asn_TYPE_descriptor_t asn_DEF_T_P5;
+extern asn_SEQUENCE_specifics_t asn_SPC_T_P5_specs_11;
+extern asn_TYPE_member_t asn_MBR_T_P5_11[1];
+extern asn_TYPE_descriptor_t asn_DEF_T_P4;
+extern asn_SEQUENCE_specifics_t asn_SPC_T_P4_specs_9;
+extern asn_TYPE_member_t asn_MBR_T_P4_9[1];
 
 /*** <<< CODE [T] >>> ***/
 
@@ -135,8 +135,8 @@ static asn_per_constraints_t asn_PER_memb_v_constr_8 CC_NOTUSED = {
 
 /*** <<< STAT-DEFS [T] >>> ***/
 
-asn_TYPE_member_t asn_MBR_T_12P0_1[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct T_12P0, v),
+asn_TYPE_member_t asn_MBR_T_P0_1[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct T_P0, v),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_Item,
@@ -146,38 +146,38 @@ asn_TYPE_member_t asn_MBR_T_12P0_1[] = {
 		.name = "v"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_T_12P0_tags_1[] = {
+static const ber_tlv_tag_t asn_DEF_T_P0_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_T_12P0_tag2el_1[] = {
+static const asn_TYPE_tag2member_t asn_MAP_T_P0_tag2el_1[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 } /* v */
 };
-asn_SEQUENCE_specifics_t asn_SPC_T_12P0_specs_1 = {
-	sizeof(struct T_12P0),
-	offsetof(struct T_12P0, _asn_ctx),
-	.tag2el = asn_MAP_T_12P0_tag2el_1,
+asn_SEQUENCE_specifics_t asn_SPC_T_P0_specs_1 = {
+	sizeof(struct T_P0),
+	offsetof(struct T_P0, _asn_ctx),
+	.tag2el = asn_MAP_T_P0_tag2el_1,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_T_12P0 = {
+asn_TYPE_descriptor_t asn_DEF_T_P0 = {
 	"T",
 	"T",
 	&asn_OP_SEQUENCE,
-	asn_DEF_T_12P0_tags_1,
-	sizeof(asn_DEF_T_12P0_tags_1)
-		/sizeof(asn_DEF_T_12P0_tags_1[0]), /* 1 */
-	asn_DEF_T_12P0_tags_1,	/* Same as above */
-	sizeof(asn_DEF_T_12P0_tags_1)
-		/sizeof(asn_DEF_T_12P0_tags_1[0]), /* 1 */
+	asn_DEF_T_P0_tags_1,
+	sizeof(asn_DEF_T_P0_tags_1)
+		/sizeof(asn_DEF_T_P0_tags_1[0]), /* 1 */
+	asn_DEF_T_P0_tags_1,	/* Same as above */
+	sizeof(asn_DEF_T_P0_tags_1)
+		/sizeof(asn_DEF_T_P0_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_T_12P0_1,
+	asn_MBR_T_P0_1,
 	1,	/* Elements count */
-	&asn_SPC_T_12P0_specs_1	/* Additional specs */
+	&asn_SPC_T_P0_specs_1	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_T_12P1_3[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct T_12P1, v),
+asn_TYPE_member_t asn_MBR_T_P1_3[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct T_P1, v),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
@@ -187,38 +187,38 @@ asn_TYPE_member_t asn_MBR_T_12P1_3[] = {
 		.name = "v"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_T_12P1_tags_3[] = {
+static const ber_tlv_tag_t asn_DEF_T_P1_tags_3[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_T_12P1_tag2el_3[] = {
+static const asn_TYPE_tag2member_t asn_MAP_T_P1_tag2el_3[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 } /* v */
 };
-asn_SEQUENCE_specifics_t asn_SPC_T_12P1_specs_3 = {
-	sizeof(struct T_12P1),
-	offsetof(struct T_12P1, _asn_ctx),
-	.tag2el = asn_MAP_T_12P1_tag2el_3,
+asn_SEQUENCE_specifics_t asn_SPC_T_P1_specs_3 = {
+	sizeof(struct T_P1),
+	offsetof(struct T_P1, _asn_ctx),
+	.tag2el = asn_MAP_T_P1_tag2el_3,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_T_12P1 = {
+asn_TYPE_descriptor_t asn_DEF_T_P1 = {
 	"T",
 	"T",
 	&asn_OP_SEQUENCE,
-	asn_DEF_T_12P1_tags_3,
-	sizeof(asn_DEF_T_12P1_tags_3)
-		/sizeof(asn_DEF_T_12P1_tags_3[0]), /* 1 */
-	asn_DEF_T_12P1_tags_3,	/* Same as above */
-	sizeof(asn_DEF_T_12P1_tags_3)
-		/sizeof(asn_DEF_T_12P1_tags_3[0]), /* 1 */
+	asn_DEF_T_P1_tags_3,
+	sizeof(asn_DEF_T_P1_tags_3)
+		/sizeof(asn_DEF_T_P1_tags_3[0]), /* 1 */
+	asn_DEF_T_P1_tags_3,	/* Same as above */
+	sizeof(asn_DEF_T_P1_tags_3)
+		/sizeof(asn_DEF_T_P1_tags_3[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_T_12P1_3,
+	asn_MBR_T_P1_3,
 	1,	/* Elements count */
-	&asn_SPC_T_12P1_specs_3	/* Additional specs */
+	&asn_SPC_T_P1_specs_3	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_T_12P2_5[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct T_12P2, v),
+asn_TYPE_member_t asn_MBR_T_P2_5[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct T_P2, v),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
@@ -228,38 +228,38 @@ asn_TYPE_member_t asn_MBR_T_12P2_5[] = {
 		.name = "v"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_T_12P2_tags_5[] = {
+static const ber_tlv_tag_t asn_DEF_T_P2_tags_5[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_T_12P2_tag2el_5[] = {
+static const asn_TYPE_tag2member_t asn_MAP_T_P2_tag2el_5[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 } /* v */
 };
-asn_SEQUENCE_specifics_t asn_SPC_T_12P2_specs_5 = {
-	sizeof(struct T_12P2),
-	offsetof(struct T_12P2, _asn_ctx),
-	.tag2el = asn_MAP_T_12P2_tag2el_5,
+asn_SEQUENCE_specifics_t asn_SPC_T_P2_specs_5 = {
+	sizeof(struct T_P2),
+	offsetof(struct T_P2, _asn_ctx),
+	.tag2el = asn_MAP_T_P2_tag2el_5,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_T_12P2 = {
+asn_TYPE_descriptor_t asn_DEF_T_P2 = {
 	"T",
 	"T",
 	&asn_OP_SEQUENCE,
-	asn_DEF_T_12P2_tags_5,
-	sizeof(asn_DEF_T_12P2_tags_5)
-		/sizeof(asn_DEF_T_12P2_tags_5[0]), /* 1 */
-	asn_DEF_T_12P2_tags_5,	/* Same as above */
-	sizeof(asn_DEF_T_12P2_tags_5)
-		/sizeof(asn_DEF_T_12P2_tags_5[0]), /* 1 */
+	asn_DEF_T_P2_tags_5,
+	sizeof(asn_DEF_T_P2_tags_5)
+		/sizeof(asn_DEF_T_P2_tags_5[0]), /* 1 */
+	asn_DEF_T_P2_tags_5,	/* Same as above */
+	sizeof(asn_DEF_T_P2_tags_5)
+		/sizeof(asn_DEF_T_P2_tags_5[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_T_12P2_5,
+	asn_MBR_T_P2_5,
 	1,	/* Elements count */
-	&asn_SPC_T_12P2_specs_5	/* Additional specs */
+	&asn_SPC_T_P2_specs_5	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_T_12P3_7[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct T_12P3, v),
+asn_TYPE_member_t asn_MBR_T_P3_7[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct T_P3, v),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
@@ -269,38 +269,38 @@ asn_TYPE_member_t asn_MBR_T_12P3_7[] = {
 		.name = "v"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_T_12P3_tags_7[] = {
+static const ber_tlv_tag_t asn_DEF_T_P3_tags_7[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_T_12P3_tag2el_7[] = {
+static const asn_TYPE_tag2member_t asn_MAP_T_P3_tag2el_7[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 } /* v */
 };
-asn_SEQUENCE_specifics_t asn_SPC_T_12P3_specs_7 = {
-	sizeof(struct T_12P3),
-	offsetof(struct T_12P3, _asn_ctx),
-	.tag2el = asn_MAP_T_12P3_tag2el_7,
+asn_SEQUENCE_specifics_t asn_SPC_T_P3_specs_7 = {
+	sizeof(struct T_P3),
+	offsetof(struct T_P3, _asn_ctx),
+	.tag2el = asn_MAP_T_P3_tag2el_7,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_T_12P3 = {
+asn_TYPE_descriptor_t asn_DEF_T_P3 = {
 	"T",
 	"T",
 	&asn_OP_SEQUENCE,
-	asn_DEF_T_12P3_tags_7,
-	sizeof(asn_DEF_T_12P3_tags_7)
-		/sizeof(asn_DEF_T_12P3_tags_7[0]), /* 1 */
-	asn_DEF_T_12P3_tags_7,	/* Same as above */
-	sizeof(asn_DEF_T_12P3_tags_7)
-		/sizeof(asn_DEF_T_12P3_tags_7[0]), /* 1 */
+	asn_DEF_T_P3_tags_7,
+	sizeof(asn_DEF_T_P3_tags_7)
+		/sizeof(asn_DEF_T_P3_tags_7[0]), /* 1 */
+	asn_DEF_T_P3_tags_7,	/* Same as above */
+	sizeof(asn_DEF_T_P3_tags_7)
+		/sizeof(asn_DEF_T_P3_tags_7[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_T_12P3_7,
+	asn_MBR_T_P3_7,
 	1,	/* Elements count */
-	&asn_SPC_T_12P3_specs_7	/* Additional specs */
+	&asn_SPC_T_P3_specs_7	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_T_12P5_11[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct T_12P5, v),
+asn_TYPE_member_t asn_MBR_T_P5_11[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct T_P5, v),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_BOOLEAN,
@@ -310,75 +310,75 @@ asn_TYPE_member_t asn_MBR_T_12P5_11[] = {
 		.name = "v"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_T_12P5_tags_11[] = {
+static const ber_tlv_tag_t asn_DEF_T_P5_tags_11[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_T_12P5_tag2el_11[] = {
+static const asn_TYPE_tag2member_t asn_MAP_T_P5_tag2el_11[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 } /* v */
 };
-asn_SEQUENCE_specifics_t asn_SPC_T_12P5_specs_11 = {
-	sizeof(struct T_12P5),
-	offsetof(struct T_12P5, _asn_ctx),
-	.tag2el = asn_MAP_T_12P5_tag2el_11,
+asn_SEQUENCE_specifics_t asn_SPC_T_P5_specs_11 = {
+	sizeof(struct T_P5),
+	offsetof(struct T_P5, _asn_ctx),
+	.tag2el = asn_MAP_T_P5_tag2el_11,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_T_12P5 = {
+asn_TYPE_descriptor_t asn_DEF_T_P5 = {
 	"T",
 	"T",
 	&asn_OP_SEQUENCE,
-	asn_DEF_T_12P5_tags_11,
-	sizeof(asn_DEF_T_12P5_tags_11)
-		/sizeof(asn_DEF_T_12P5_tags_11[0]), /* 1 */
-	asn_DEF_T_12P5_tags_11,	/* Same as above */
-	sizeof(asn_DEF_T_12P5_tags_11)
-		/sizeof(asn_DEF_T_12P5_tags_11[0]), /* 1 */
+	asn_DEF_T_P5_tags_11,
+	sizeof(asn_DEF_T_P5_tags_11)
+		/sizeof(asn_DEF_T_P5_tags_11[0]), /* 1 */
+	asn_DEF_T_P5_tags_11,	/* Same as above */
+	sizeof(asn_DEF_T_P5_tags_11)
+		/sizeof(asn_DEF_T_P5_tags_11[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_T_12P5_11,
+	asn_MBR_T_P5_11,
 	1,	/* Elements count */
-	&asn_SPC_T_12P5_specs_11	/* Additional specs */
+	&asn_SPC_T_P5_specs_11	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_T_12P4_9[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct T_12P4, v),
+asn_TYPE_member_t asn_MBR_T_P4_9[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct T_P4, v),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_T_12P5,
+		.type = &asn_DEF_T_P5,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
 		.name = "v"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_T_12P4_tags_9[] = {
+static const ber_tlv_tag_t asn_DEF_T_P4_tags_9[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_T_12P4_tag2el_9[] = {
+static const asn_TYPE_tag2member_t asn_MAP_T_P4_tag2el_9[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 } /* v */
 };
-asn_SEQUENCE_specifics_t asn_SPC_T_12P4_specs_9 = {
-	sizeof(struct T_12P4),
-	offsetof(struct T_12P4, _asn_ctx),
-	.tag2el = asn_MAP_T_12P4_tag2el_9,
+asn_SEQUENCE_specifics_t asn_SPC_T_P4_specs_9 = {
+	sizeof(struct T_P4),
+	offsetof(struct T_P4, _asn_ctx),
+	.tag2el = asn_MAP_T_P4_tag2el_9,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_T_12P4 = {
+asn_TYPE_descriptor_t asn_DEF_T_P4 = {
 	"T",
 	"T",
 	&asn_OP_SEQUENCE,
-	asn_DEF_T_12P4_tags_9,
-	sizeof(asn_DEF_T_12P4_tags_9)
-		/sizeof(asn_DEF_T_12P4_tags_9[0]), /* 1 */
-	asn_DEF_T_12P4_tags_9,	/* Same as above */
-	sizeof(asn_DEF_T_12P4_tags_9)
-		/sizeof(asn_DEF_T_12P4_tags_9[0]), /* 1 */
+	asn_DEF_T_P4_tags_9,
+	sizeof(asn_DEF_T_P4_tags_9)
+		/sizeof(asn_DEF_T_P4_tags_9[0]), /* 1 */
+	asn_DEF_T_P4_tags_9,	/* Same as above */
+	sizeof(asn_DEF_T_P4_tags_9)
+		/sizeof(asn_DEF_T_P4_tags_9[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_T_12P4_9,
+	asn_MBR_T_P4_9,
 	1,	/* Elements count */
-	&asn_SPC_T_12P4_specs_9	/* Additional specs */
+	&asn_SPC_T_P4_specs_9	/* Additional specs */
 };
 
 
@@ -389,23 +389,23 @@ asn_TYPE_descriptor_t asn_DEF_T_12P4 = {
 
 /*** <<< FWD-DECLS [L] >>> ***/
 
-struct T_12P0;
+struct T_P0;
 
 /*** <<< TYPE-DECLS [L] >>> ***/
 
-typedef struct L_14P0 {
-	A_SEQUENCE_OF(struct T_12P0) list;
+typedef struct L_P0 {
+	A_SEQUENCE_OF(struct T_P0) list;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} L_14P0_t;
+} L_P0_t;
 
 /*** <<< FUNC-DECLS [L] >>> ***/
 
-extern asn_TYPE_descriptor_t asn_DEF_L_14P0;
-extern asn_SET_OF_specifics_t asn_SPC_L_14P0_specs_1;
-extern asn_TYPE_member_t asn_MBR_L_14P0_1[1];
-extern asn_per_constraints_t asn_PER_type_L_14P0_constr_1;
+extern asn_TYPE_descriptor_t asn_DEF_L_P0;
+extern asn_SET_OF_specifics_t asn_SPC_L_P0_specs_1;
+extern asn_TYPE_member_t asn_MBR_L_P0_1[1];
+extern asn_per_constraints_t asn_PER_type_L_P0_constr_1;
 
 /*** <<< POST-INCLUDE [L] >>> ***/
 
@@ -413,7 +413,7 @@ extern asn_per_constraints_t asn_PER_type_L_14P0_constr_1;
 
 /*** <<< CTDEFS [L] >>> ***/
 
-asn_per_constraints_t asn_PER_type_L_14P0_constr_1 CC_NOTUSED = {
+asn_per_constraints_t asn_PER_type_L_P0_constr_1 CC_NOTUSED = {
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	{ APC_CONSTRAINED,	 2,  2,  1,  4 }	/* (SIZE(1..4)) */,
 	0, 0	/* No PER value map */
@@ -421,39 +421,39 @@ asn_per_constraints_t asn_PER_type_L_14P0_constr_1 CC_NOTUSED = {
 
 /*** <<< STAT-DEFS [L] >>> ***/
 
-asn_TYPE_member_t asn_MBR_L_14P0_1[] = {
+asn_TYPE_member_t asn_MBR_L_P0_1[] = {
 	{ ATF_POINTER, 0, 0,
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (16 << 2)),
 		.tag_mode = 0,
-		.type = &asn_DEF_T_12P0,
+		.type = &asn_DEF_T_P0,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
 		.name = ""
 		},
 };
-static const ber_tlv_tag_t asn_DEF_L_14P0_tags_1[] = {
+static const ber_tlv_tag_t asn_DEF_L_P0_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-asn_SET_OF_specifics_t asn_SPC_L_14P0_specs_1 = {
-	sizeof(struct L_14P0),
-	offsetof(struct L_14P0, _asn_ctx),
+asn_SET_OF_specifics_t asn_SPC_L_P0_specs_1 = {
+	sizeof(struct L_P0),
+	offsetof(struct L_P0, _asn_ctx),
 	0,	/* XER encoding is XMLDelimitedItemList */
 };
-asn_TYPE_descriptor_t asn_DEF_L_14P0 = {
+asn_TYPE_descriptor_t asn_DEF_L_P0 = {
 	"L",
 	"L",
 	&asn_OP_SEQUENCE_OF,
-	asn_DEF_L_14P0_tags_1,
-	sizeof(asn_DEF_L_14P0_tags_1)
-		/sizeof(asn_DEF_L_14P0_tags_1[0]), /* 1 */
-	asn_DEF_L_14P0_tags_1,	/* Same as above */
-	sizeof(asn_DEF_L_14P0_tags_1)
-		/sizeof(asn_DEF_L_14P0_tags_1[0]), /* 1 */
-	{ 0, &asn_PER_type_L_14P0_constr_1, SEQUENCE_OF_constraint, 0 },
-	asn_MBR_L_14P0_1,
+	asn_DEF_L_P0_tags_1,
+	sizeof(asn_DEF_L_P0_tags_1)
+		/sizeof(asn_DEF_L_P0_tags_1[0]), /* 1 */
+	asn_DEF_L_P0_tags_1,	/* Same as above */
+	sizeof(asn_DEF_L_P0_tags_1)
+		/sizeof(asn_DEF_L_P0_tags_1[0]), /* 1 */
+	{ 0, &asn_PER_type_L_P0_constr_1, SEQUENCE_OF_constraint, 0 },
+	asn_MBR_L_P0_1,
 	1,	/* Single element */
-	&asn_SPC_L_14P0_specs_1	/* Additional specs */
+	&asn_SPC_L_P0_specs_1	/* Additional specs */
 };
 
 
@@ -567,22 +567,22 @@ asn_TYPE_descriptor_t asn_DEF_Item = {
 
 /*** <<< FWD-DECLS [M] >>> ***/
 
-struct T_12P1;
+struct T_P1;
 
 /*** <<< TYPE-DECLS [M] >>> ***/
 
 typedef struct M {
-	T_12P0_t	 a;
-	L_14P0_t	 b;
+	T_P0_t	 a;
+	L_P0_t	 b;
 	struct c {
-		A_SEQUENCE_OF(struct T_12P1) list;
+		A_SEQUENCE_OF(struct T_P1) list;
 		
 		/* Context for parsing across buffer boundaries */
 		asn_struct_ctx_t _asn_ctx;
 	} c;
-	T_12P2_t	 d;
-	T_12P3_t	 e;
-	T_12P4_t	 f;
+	T_P2_t	 d;
+	T_P3_t	 e;
+	T_P4_t	 f;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
@@ -602,7 +602,7 @@ static asn_TYPE_member_t asn_MBR_c_4[] = {
 	{ ATF_POINTER, 0, 0,
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (16 << 2)),
 		.tag_mode = 0,
-		.type = &asn_DEF_T_12P1,
+		.type = &asn_DEF_T_P1,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
@@ -639,7 +639,7 @@ static asn_TYPE_member_t asn_MBR_M_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct M, a),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_T_12P0,
+		.type = &asn_DEF_T_P0,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
@@ -648,7 +648,7 @@ static asn_TYPE_member_t asn_MBR_M_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct M, b),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (1 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_L_14P0,
+		.type = &asn_DEF_L_P0,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
@@ -666,7 +666,7 @@ static asn_TYPE_member_t asn_MBR_M_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct M, d),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (3 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_T_12P2,
+		.type = &asn_DEF_T_P2,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
@@ -675,7 +675,7 @@ static asn_TYPE_member_t asn_MBR_M_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct M, e),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (4 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_T_12P3,
+		.type = &asn_DEF_T_P3,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
@@ -684,7 +684,7 @@ static asn_TYPE_member_t asn_MBR_M_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct M, f),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (5 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_T_12P4,
+		.type = &asn_DEF_T_P4,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */

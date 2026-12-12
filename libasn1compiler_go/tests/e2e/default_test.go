@@ -1552,8 +1552,8 @@ func TestDefaultNew(t *testing.T) {
 // SEQUENCE, an inline SEQUENCE under a recursive type, the element of a list of
 // lists or of a list of CHOICEs, an alternative of a CHOICE inside a CHOICE, or
 // an instance of a parameterized type (module DefaultsOwn, test 304). The
-// instance of OwPar written first (INTEGER) is OwPar242P0, the second
-// (BOOLEAN) OwPar242P1: the funcs are named after those Go types. Each func
+// instance of OwPar written first (INTEGER) is OwParP0, the second
+// (BOOLEAN) OwParP1: the funcs are named after those Go types. Each func
 // returns the value the decoder uses for the member when it is absent; the
 // bytes are hand-computed APER:
 //
@@ -1585,52 +1585,52 @@ func TestDefaultOwnerFuncs(t *testing.T) {
 		"OwChoiceCSPDefault":       {ow.OwChoiceCSPDefault(), pt(3)},
 		"OwListMemberSPDefault":    {ow.OwListMemberSPDefault(), pt(4)},
 		"OwLLMemberMemberPDefault": {ow.OwLLMemberMemberPDefault(), pt(5)},
-		"OwPar242P0PDefault":       {ow.OwPar242P0PDefault(), pt(7)},
-		"OwPar242P1PDefault":       {ow.OwPar242P1PDefault(), pt(7)},
-		"OwPar242P0AQDefault":      {ow.OwPar242P0AQDefault(), pt(8)},
-		"OwPar242P1AQDefault":      {ow.OwPar242P1AQDefault(), pt(8)},
+		"OwParP0PDefault":          {ow.OwParP0PDefault(), pt(7)},
+		"OwParP1PDefault":          {ow.OwParP1PDefault(), pt(7)},
+		"OwParP0AQDefault":         {ow.OwParP0AQDefault(), pt(8)},
+		"OwParP1AQDefault":         {ow.OwParP1AQDefault(), pt(8)},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("%s = %+v, want %+v", name, c[0], c[1])
 		}
 	}
-	if got, want := ow.OwPar242P0LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
-		t.Errorf("OwPar242P0LDefault = %v, want %v", got, want)
+	if got, want := ow.OwParP0LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwParP0LDefault = %v, want %v", got, want)
 	}
-	if got, want := ow.OwPar242P1LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
-		t.Errorf("OwPar242P1LDefault = %v, want %v", got, want)
+	if got, want := ow.OwParP1LDefault(), (ow.OwLs{4, 5}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwParP1LDefault = %v, want %v", got, want)
 	}
-	if got, want := ow.OwPar242P0SDefault(), (ow.OwPar242P0S{3}); !reflect.DeepEqual(got, want) {
-		t.Errorf("OwPar242P0SDefault = %v, want %v", got, want)
+	if got, want := ow.OwParP0SDefault(), (ow.OwParP0S{3}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwParP0SDefault = %v, want %v", got, want)
 	}
-	if got, want := ow.OwPar242P1SDefault(), (ow.OwPar242P1S{3}); !reflect.DeepEqual(got, want) {
-		t.Errorf("OwPar242P1SDefault = %v, want %v", got, want)
+	if got, want := ow.OwParP1SDefault(), (ow.OwParP1S{3}); !reflect.DeepEqual(got, want) {
+		t.Errorf("OwParP1SDefault = %v, want %v", got, want)
 	}
-	if got, want := ow.OwPar242P0ADefault(), (ow.OwPar242P0A{Q: pt(8), K: true}); got != want {
-		t.Errorf("OwPar242P0ADefault = %+v, want %+v", got, want)
+	if got, want := ow.OwParP0ADefault(), (ow.OwParP0A{Q: pt(8), K: true}); got != want {
+		t.Errorf("OwParP0ADefault = %+v, want %+v", got, want)
 	}
-	if got, want := ow.OwPar242P1ADefault(), (ow.OwPar242P1A{Q: pt(8), K: true}); got != want {
-		t.Errorf("OwPar242P1ADefault = %+v, want %+v", got, want)
+	if got, want := ow.OwParP1ADefault(), (ow.OwParP1A{Q: pt(8), K: true}); got != want {
+		t.Errorf("OwParP1ADefault = %+v, want %+v", got, want)
 	}
 	// a second call returns a value of its own
-	s := ow.OwPar242P0SDefault()
+	s := ow.OwParP0SDefault()
 	s[0] = 9
-	l := ow.OwPar242P1LDefault()
+	l := ow.OwParP1LDefault()
 	l[0] = 9
-	if got := ow.OwPar242P0SDefault(); got[0] != 3 {
-		t.Errorf("second OwPar242P0SDefault = %v", got)
+	if got := ow.OwParP0SDefault(); got[0] != 3 {
+		t.Errorf("second OwParP0SDefault = %v", got)
 	}
-	if got := ow.OwPar242P1LDefault(); got[0] != 4 {
-		t.Errorf("second OwPar242P1LDefault = %v", got)
+	if got := ow.OwParP1LDefault(); got[0] != 4 {
+		t.Errorf("second OwParP1LDefault = %v", got)
 	}
 
 	par0 := func(v int64) *ow.OwUseA {
-		p := ow.OwUseA(*ow.NewOwPar242P0())
+		p := ow.OwUseA(*ow.NewOwParP0())
 		p.V = v
 		return &p
 	}
 	par1 := func(v bool) *ow.OwUseB {
-		p := ow.OwUseB(*ow.NewOwPar242P1())
+		p := ow.OwUseB(*ow.NewOwParP1())
 		p.V = v
 		return &p
 	}
@@ -1671,10 +1671,10 @@ func TestDefaultOwnerFuncs(t *testing.T) {
 			func() *ow.OwUseA { p := par0(1); p.A.Q = pt(1); return p }(), nil},
 		{"OwUseB", []byte{0x08}, par1(true),
 			func(b []byte) (interface{}, error) { return ow.DecodeOwUseB(b) },
-			func() *ow.OwUseB { p := par1(true); p.S = ow.OwPar242P1S{4}; return p }(), nil},
-		{"OwUseC", []byte{0x02}, &ow.OwUseC{W: *ow.NewOwPar242P0(), N: 2},
+			func() *ow.OwUseB { p := par1(true); p.S = ow.OwParP1S{4}; return p }(), nil},
+		{"OwUseC", []byte{0x02}, &ow.OwUseC{W: *ow.NewOwParP0(), N: 2},
 			func(b []byte) (interface{}, error) { return ow.DecodeOwUseC(b) },
-			func() *ow.OwUseC { p := &ow.OwUseC{W: *ow.NewOwPar242P0(), N: 2}; p.W.L = ow.OwLs{4}; return p }(), nil},
+			func() *ow.OwUseC { p := &ow.OwUseC{W: *ow.NewOwParP0(), N: 2}; p.W.L = ow.OwLs{4}; return p }(), nil},
 		{"OwRecTop", []byte{0x20},
 			&ow.OwRecTop{W: ow.OwRec{A: ow.OwRecA{P: ow.OwRecAPDefault()}, K: true}},
 			func(b []byte) (interface{}, error) { return ow.DecodeOwRecTop(b) },

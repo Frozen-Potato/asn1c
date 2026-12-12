@@ -1,0 +1,8 @@
+-- OK for the fixer, refused by the code generator: a type named Pair-P0 has the
+-- C name of the first instance of the parameterized type Pair.
+ModuleParamInstanceClash DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pair { T } ::= SEQUENCE { a T, b T }
+	Pair-P0 ::= INTEGER
+	U ::= SEQUENCE { x Pair { BOOLEAN }, y Pair-P0 }
+END

@@ -205,7 +205,7 @@ struct flat_type {
     char *tree_base;    /* tree typedef base override (a bare-
                          * named FLAT whose C typedef is prefixed —
                          * the container clones: Flat ProtocolIE_Container_
-                         * 85P0_flat, tree PFX_ProtocolIE_Container_85P0).
+                         * P0_flat, tree PFX_ProtocolIE_Container_P0).
                          * NULL = derive from name (strip _flat).           */
     char *c_alias_of;   /* top-level `A ::= B` that resolves to a CHOICE B:
                          * B's cid. C has only `typedef B_t A_t;`, so every
@@ -511,7 +511,7 @@ go_flat_alias_bare(const char *cid, const char *of_cid, const char *module) {
         fprintf(stderr, "asn1cgo: flatdbg: alias_bare cid=%s of=%s\n",
                 cid ? cid : "?", of_cid ? of_cid : "?");
     /* mint under the ALIAS's own cid (the clone ACE id, e.g.
-     * ProtocolIE_SingleContainer_88P0) — NOT a dedup collision with the
+     * ProtocolIE_SingleContainer_P0) — NOT a dedup collision with the
      * resolved ItemIEs node — then carry the target cid in alias_of (the
      * resolution key for emit/layout). The name = <cid>_flat, bare (no run
      * prefix; flat_new_type_bare keeps it). */

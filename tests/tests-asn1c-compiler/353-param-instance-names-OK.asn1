@@ -1,0 +1,17 @@
+-- OK: Everything is fine
+-- The instances of a parameterized type are named Name_P<index> (index: the
+-- instance among those of its type, in the order of first use), without the
+-- line of the source: Pair_P0 and Pair_P1 here, with a definition between the
+-- two uses. See check-param-names.sh.
+ModuleParamInstanceNames DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pair { T } ::= SEQUENCE { a T, b T }
+
+	First ::= SEQUENCE { p Pair { INTEGER } }
+
+	-- some lines
+	-- between the two uses
+	Middle ::= BOOLEAN
+
+	Second ::= SEQUENCE { q Pair { BOOLEAN }, r Pair { INTEGER } }
+END

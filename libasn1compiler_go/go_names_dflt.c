@@ -315,10 +315,9 @@ dflt_push(char ***v, int *n, char *s) {
  * CHOICE alternative that is a CHOICE).
  * The func is named <GoOwner><Field>Default, GoOwner being the name the
  * generated Go struct of the owner has. In a parameterized type that is the
- * name of the instance (the template's name, its line and P<n>, as in
- * `PS18P0` for the first instantiation of the template PS written at line
- * 18; a type assignment `UseA ::= PS { .. }` is `type UseA PS18P0`), so the
- * func is PS18P0PDefault. The template itself (no instance) has no Go type
+ * name of the instance (the template's name and P<n>, as in `PSP0` for
+ * the first instantiation of the template PS; a type assignment
+ * `UseA ::= PS { .. }` is `type UseA PSP0`), so the func is PSP0PDefault. The template itself (no instance) has no Go type
  * and no func (NULL). */
 static struct go_dflt_fn *
 dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,

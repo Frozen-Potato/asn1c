@@ -7,27 +7,27 @@
 
 /*** <<< TYPE-DECLS [TestType] >>> ***/
 
-typedef struct TestType_18P0 {
+typedef struct TestType_P0 {
 	asn_int_t	*common;	/* OPTIONAL */
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} TestType_18P0_t;
-typedef struct TestType_18P1 {
+} TestType_P0_t;
+typedef struct TestType_P1 {
 	BOOLEAN_t	*common;	/* OPTIONAL */
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} TestType_18P1_t;
+} TestType_P1_t;
 
 /*** <<< FUNC-DECLS [TestType] >>> ***/
 
-extern asn_TYPE_descriptor_t asn_DEF_TestType_18P0;
-extern asn_SEQUENCE_specifics_t asn_SPC_TestType_18P0_specs_1;
-extern asn_TYPE_member_t asn_MBR_TestType_18P0_1[1];
-extern asn_TYPE_descriptor_t asn_DEF_TestType_18P1;
-extern asn_SEQUENCE_specifics_t asn_SPC_TestType_18P1_specs_3;
-extern asn_TYPE_member_t asn_MBR_TestType_18P1_3[1];
+extern asn_TYPE_descriptor_t asn_DEF_TestType_P0;
+extern asn_SEQUENCE_specifics_t asn_SPC_TestType_P0_specs_1;
+extern asn_TYPE_member_t asn_MBR_TestType_P0_1[1];
+extern asn_TYPE_descriptor_t asn_DEF_TestType_P1;
+extern asn_SEQUENCE_specifics_t asn_SPC_TestType_P1_specs_3;
+extern asn_TYPE_member_t asn_MBR_TestType_P1_3[1];
 
 /*** <<< CODE [TestType] >>> ***/
 
@@ -59,8 +59,8 @@ memb_common_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 /*** <<< STAT-DEFS [TestType] >>> ***/
 
-asn_TYPE_member_t asn_MBR_TestType_18P0_1[] = {
-	{ ATF_POINTER, 1, offsetof(struct TestType_18P0, common),
+asn_TYPE_member_t asn_MBR_TestType_P0_1[] = {
+	{ ATF_POINTER, 1, offsetof(struct TestType_P0, common),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (2 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_NativeInteger,
@@ -70,38 +70,38 @@ asn_TYPE_member_t asn_MBR_TestType_18P0_1[] = {
 		.name = "common"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_TestType_18P0_tags_1[] = {
+static const ber_tlv_tag_t asn_DEF_TestType_P0_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_TestType_18P0_tag2el_1[] = {
+static const asn_TYPE_tag2member_t asn_MAP_TestType_P0_tag2el_1[] = {
     { (ASN_TAG_CLASS_UNIVERSAL | (2 << 2)), 0, 0, 0 } /* common */
 };
-asn_SEQUENCE_specifics_t asn_SPC_TestType_18P0_specs_1 = {
-	sizeof(struct TestType_18P0),
-	offsetof(struct TestType_18P0, _asn_ctx),
-	.tag2el = asn_MAP_TestType_18P0_tag2el_1,
+asn_SEQUENCE_specifics_t asn_SPC_TestType_P0_specs_1 = {
+	sizeof(struct TestType_P0),
+	offsetof(struct TestType_P0, _asn_ctx),
+	.tag2el = asn_MAP_TestType_P0_tag2el_1,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_TestType_18P0 = {
+asn_TYPE_descriptor_t asn_DEF_TestType_P0 = {
 	"TestType",
 	"TestType",
 	&asn_OP_SEQUENCE,
-	asn_DEF_TestType_18P0_tags_1,
-	sizeof(asn_DEF_TestType_18P0_tags_1)
-		/sizeof(asn_DEF_TestType_18P0_tags_1[0]), /* 1 */
-	asn_DEF_TestType_18P0_tags_1,	/* Same as above */
-	sizeof(asn_DEF_TestType_18P0_tags_1)
-		/sizeof(asn_DEF_TestType_18P0_tags_1[0]), /* 1 */
+	asn_DEF_TestType_P0_tags_1,
+	sizeof(asn_DEF_TestType_P0_tags_1)
+		/sizeof(asn_DEF_TestType_P0_tags_1[0]), /* 1 */
+	asn_DEF_TestType_P0_tags_1,	/* Same as above */
+	sizeof(asn_DEF_TestType_P0_tags_1)
+		/sizeof(asn_DEF_TestType_P0_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_TestType_18P0_1,
+	asn_MBR_TestType_P0_1,
 	1,	/* Elements count */
-	&asn_SPC_TestType_18P0_specs_1	/* Additional specs */
+	&asn_SPC_TestType_P0_specs_1	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_TestType_18P1_3[] = {
-	{ ATF_POINTER, 1, offsetof(struct TestType_18P1, common),
+asn_TYPE_member_t asn_MBR_TestType_P1_3[] = {
+	{ ATF_POINTER, 1, offsetof(struct TestType_P1, common),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (1 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_BOOLEAN,
@@ -111,34 +111,34 @@ asn_TYPE_member_t asn_MBR_TestType_18P1_3[] = {
 		.name = "common"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_TestType_18P1_tags_3[] = {
+static const ber_tlv_tag_t asn_DEF_TestType_P1_tags_3[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_TestType_18P1_tag2el_3[] = {
+static const asn_TYPE_tag2member_t asn_MAP_TestType_P1_tag2el_3[] = {
     { (ASN_TAG_CLASS_UNIVERSAL | (1 << 2)), 0, 0, 0 } /* common */
 };
-asn_SEQUENCE_specifics_t asn_SPC_TestType_18P1_specs_3 = {
-	sizeof(struct TestType_18P1),
-	offsetof(struct TestType_18P1, _asn_ctx),
-	.tag2el = asn_MAP_TestType_18P1_tag2el_3,
+asn_SEQUENCE_specifics_t asn_SPC_TestType_P1_specs_3 = {
+	sizeof(struct TestType_P1),
+	offsetof(struct TestType_P1, _asn_ctx),
+	.tag2el = asn_MAP_TestType_P1_tag2el_3,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_TestType_18P1 = {
+asn_TYPE_descriptor_t asn_DEF_TestType_P1 = {
 	"TestType",
 	"TestType",
 	&asn_OP_SEQUENCE,
-	asn_DEF_TestType_18P1_tags_3,
-	sizeof(asn_DEF_TestType_18P1_tags_3)
-		/sizeof(asn_DEF_TestType_18P1_tags_3[0]), /* 1 */
-	asn_DEF_TestType_18P1_tags_3,	/* Same as above */
-	sizeof(asn_DEF_TestType_18P1_tags_3)
-		/sizeof(asn_DEF_TestType_18P1_tags_3[0]), /* 1 */
+	asn_DEF_TestType_P1_tags_3,
+	sizeof(asn_DEF_TestType_P1_tags_3)
+		/sizeof(asn_DEF_TestType_P1_tags_3[0]), /* 1 */
+	asn_DEF_TestType_P1_tags_3,	/* Same as above */
+	sizeof(asn_DEF_TestType_P1_tags_3)
+		/sizeof(asn_DEF_TestType_P1_tags_3[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_TestType_18P1_3,
+	asn_MBR_TestType_P1_3,
 	1,	/* Elements count */
-	&asn_SPC_TestType_18P1_specs_3	/* Additional specs */
+	&asn_SPC_TestType_P1_specs_3	/* Additional specs */
 };
 
 
@@ -160,8 +160,8 @@ typedef enum TestChoice_PR {
 typedef struct TestChoice {
 	TestChoice_PR present;
 	union TestChoice_u {
-		TestType_18P0_t	 type1;
-		TestType_18P1_t	 type2;
+		TestType_P0_t	 type1;
+		TestType_P1_t	 type2;
 	} choice;
 	
 	/* Context for parsing across buffer boundaries */
@@ -178,7 +178,7 @@ static asn_TYPE_member_t asn_MBR_TestChoice_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct TestChoice, choice.type1),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (16 << 2)),
 		.tag_mode = 0,
-		.type = &asn_DEF_TestType_18P0,
+		.type = &asn_DEF_TestType_P0,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
@@ -187,7 +187,7 @@ static asn_TYPE_member_t asn_MBR_TestChoice_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct TestChoice, choice.type2),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_TestType_18P1,
+		.type = &asn_DEF_TestType_P1,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
@@ -231,27 +231,27 @@ asn_TYPE_descriptor_t asn_DEF_TestChoice = {
 
 /*** <<< TYPE-DECLS [AutoType] >>> ***/
 
-typedef struct AutoType_36P0 {
+typedef struct AutoType_P0 {
 	asn_int_t	 common;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} AutoType_36P0_t;
-typedef struct AutoType_36P1 {
+} AutoType_P0_t;
+typedef struct AutoType_P1 {
 	BOOLEAN_t	 common;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} AutoType_36P1_t;
+} AutoType_P1_t;
 
 /*** <<< FUNC-DECLS [AutoType] >>> ***/
 
-extern asn_TYPE_descriptor_t asn_DEF_AutoType_36P0;
-extern asn_SEQUENCE_specifics_t asn_SPC_AutoType_36P0_specs_1;
-extern asn_TYPE_member_t asn_MBR_AutoType_36P0_1[1];
-extern asn_TYPE_descriptor_t asn_DEF_AutoType_36P1;
-extern asn_SEQUENCE_specifics_t asn_SPC_AutoType_36P1_specs_3;
-extern asn_TYPE_member_t asn_MBR_AutoType_36P1_3[1];
+extern asn_TYPE_descriptor_t asn_DEF_AutoType_P0;
+extern asn_SEQUENCE_specifics_t asn_SPC_AutoType_P0_specs_1;
+extern asn_TYPE_member_t asn_MBR_AutoType_P0_1[1];
+extern asn_TYPE_descriptor_t asn_DEF_AutoType_P1;
+extern asn_SEQUENCE_specifics_t asn_SPC_AutoType_P1_specs_3;
+extern asn_TYPE_member_t asn_MBR_AutoType_P1_3[1];
 
 /*** <<< CODE [AutoType] >>> ***/
 
@@ -308,8 +308,8 @@ memb_common_constraint_3(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 /*** <<< STAT-DEFS [AutoType] >>> ***/
 
-asn_TYPE_member_t asn_MBR_AutoType_36P0_1[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct AutoType_36P0, common),
+asn_TYPE_member_t asn_MBR_AutoType_P0_1[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct AutoType_P0, common),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
@@ -319,38 +319,38 @@ asn_TYPE_member_t asn_MBR_AutoType_36P0_1[] = {
 		.name = "common"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_AutoType_36P0_tags_1[] = {
+static const ber_tlv_tag_t asn_DEF_AutoType_P0_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_AutoType_36P0_tag2el_1[] = {
+static const asn_TYPE_tag2member_t asn_MAP_AutoType_P0_tag2el_1[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 } /* common */
 };
-asn_SEQUENCE_specifics_t asn_SPC_AutoType_36P0_specs_1 = {
-	sizeof(struct AutoType_36P0),
-	offsetof(struct AutoType_36P0, _asn_ctx),
-	.tag2el = asn_MAP_AutoType_36P0_tag2el_1,
+asn_SEQUENCE_specifics_t asn_SPC_AutoType_P0_specs_1 = {
+	sizeof(struct AutoType_P0),
+	offsetof(struct AutoType_P0, _asn_ctx),
+	.tag2el = asn_MAP_AutoType_P0_tag2el_1,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_AutoType_36P0 = {
+asn_TYPE_descriptor_t asn_DEF_AutoType_P0 = {
 	"AutoType",
 	"AutoType",
 	&asn_OP_SEQUENCE,
-	asn_DEF_AutoType_36P0_tags_1,
-	sizeof(asn_DEF_AutoType_36P0_tags_1)
-		/sizeof(asn_DEF_AutoType_36P0_tags_1[0]), /* 1 */
-	asn_DEF_AutoType_36P0_tags_1,	/* Same as above */
-	sizeof(asn_DEF_AutoType_36P0_tags_1)
-		/sizeof(asn_DEF_AutoType_36P0_tags_1[0]), /* 1 */
+	asn_DEF_AutoType_P0_tags_1,
+	sizeof(asn_DEF_AutoType_P0_tags_1)
+		/sizeof(asn_DEF_AutoType_P0_tags_1[0]), /* 1 */
+	asn_DEF_AutoType_P0_tags_1,	/* Same as above */
+	sizeof(asn_DEF_AutoType_P0_tags_1)
+		/sizeof(asn_DEF_AutoType_P0_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_AutoType_36P0_1,
+	asn_MBR_AutoType_P0_1,
 	1,	/* Elements count */
-	&asn_SPC_AutoType_36P0_specs_1	/* Additional specs */
+	&asn_SPC_AutoType_P0_specs_1	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_AutoType_36P1_3[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct AutoType_36P1, common),
+asn_TYPE_member_t asn_MBR_AutoType_P1_3[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct AutoType_P1, common),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_BOOLEAN,
@@ -360,34 +360,34 @@ asn_TYPE_member_t asn_MBR_AutoType_36P1_3[] = {
 		.name = "common"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_AutoType_36P1_tags_3[] = {
+static const ber_tlv_tag_t asn_DEF_AutoType_P1_tags_3[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_AutoType_36P1_tag2el_3[] = {
+static const asn_TYPE_tag2member_t asn_MAP_AutoType_P1_tag2el_3[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 } /* common */
 };
-asn_SEQUENCE_specifics_t asn_SPC_AutoType_36P1_specs_3 = {
-	sizeof(struct AutoType_36P1),
-	offsetof(struct AutoType_36P1, _asn_ctx),
-	.tag2el = asn_MAP_AutoType_36P1_tag2el_3,
+asn_SEQUENCE_specifics_t asn_SPC_AutoType_P1_specs_3 = {
+	sizeof(struct AutoType_P1),
+	offsetof(struct AutoType_P1, _asn_ctx),
+	.tag2el = asn_MAP_AutoType_P1_tag2el_3,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_AutoType_36P1 = {
+asn_TYPE_descriptor_t asn_DEF_AutoType_P1 = {
 	"AutoType",
 	"AutoType",
 	&asn_OP_SEQUENCE,
-	asn_DEF_AutoType_36P1_tags_3,
-	sizeof(asn_DEF_AutoType_36P1_tags_3)
-		/sizeof(asn_DEF_AutoType_36P1_tags_3[0]), /* 1 */
-	asn_DEF_AutoType_36P1_tags_3,	/* Same as above */
-	sizeof(asn_DEF_AutoType_36P1_tags_3)
-		/sizeof(asn_DEF_AutoType_36P1_tags_3[0]), /* 1 */
+	asn_DEF_AutoType_P1_tags_3,
+	sizeof(asn_DEF_AutoType_P1_tags_3)
+		/sizeof(asn_DEF_AutoType_P1_tags_3[0]), /* 1 */
+	asn_DEF_AutoType_P1_tags_3,	/* Same as above */
+	sizeof(asn_DEF_AutoType_P1_tags_3)
+		/sizeof(asn_DEF_AutoType_P1_tags_3[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_AutoType_36P1_3,
+	asn_MBR_AutoType_P1_3,
 	1,	/* Elements count */
-	&asn_SPC_AutoType_36P1_specs_3	/* Additional specs */
+	&asn_SPC_AutoType_P1_specs_3	/* Additional specs */
 };
 
 
@@ -409,8 +409,8 @@ typedef enum AutoChoice_PR {
 typedef struct AutoChoice {
 	AutoChoice_PR present;
 	union AutoChoice_u {
-		AutoType_36P0_t	 type1;
-		AutoType_36P1_t	 type2;
+		AutoType_P0_t	 type1;
+		AutoType_P1_t	 type2;
 	} choice;
 	
 	/* Context for parsing across buffer boundaries */
@@ -427,7 +427,7 @@ static asn_TYPE_member_t asn_MBR_AutoChoice_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct AutoChoice, choice.type1),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_AutoType_36P0,
+		.type = &asn_DEF_AutoType_P0,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */
@@ -436,7 +436,7 @@ static asn_TYPE_member_t asn_MBR_AutoChoice_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct AutoChoice, choice.type2),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (1 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_AutoType_36P1,
+		.type = &asn_DEF_AutoType_P1,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
 		0, 0, /* No default value */

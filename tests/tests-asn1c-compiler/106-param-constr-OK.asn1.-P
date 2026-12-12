@@ -6,20 +6,20 @@
 
 /*** <<< TYPE-DECLS [Narrow] >>> ***/
 
-typedef struct Narrow_15P0 {
+typedef struct Narrow_P0 {
 	asn_int_t	*narrow1;	/* DEFAULT 3 */
 	asn_int_t	 narrow2;
 	asn_int_t	*narrow3;	/* OPTIONAL */
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} Narrow_15P0_t;
+} Narrow_P0_t;
 
 /*** <<< FUNC-DECLS [Narrow] >>> ***/
 
-extern asn_TYPE_descriptor_t asn_DEF_Narrow_15P0;
-extern asn_SEQUENCE_specifics_t asn_SPC_Narrow_15P0_specs_1;
-extern asn_TYPE_member_t asn_MBR_Narrow_15P0_1[3];
+extern asn_TYPE_descriptor_t asn_DEF_Narrow_P0;
+extern asn_SEQUENCE_specifics_t asn_SPC_Narrow_P0_specs_1;
+extern asn_TYPE_member_t asn_MBR_Narrow_P0_1[3];
 
 /*** <<< CODE [Narrow] >>> ***/
 
@@ -123,8 +123,8 @@ static int asn_DFL_2_set_3(void **sptr) {
 	*st = 3;
 	return 0;
 }
-asn_TYPE_member_t asn_MBR_Narrow_15P0_1[] = {
-	{ ATF_POINTER, 1, offsetof(struct Narrow_15P0, narrow1),
+asn_TYPE_member_t asn_MBR_Narrow_P0_1[] = {
+	{ ATF_POINTER, 1, offsetof(struct Narrow_P0, narrow1),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (2 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_NativeInteger,
@@ -134,7 +134,7 @@ asn_TYPE_member_t asn_MBR_Narrow_15P0_1[] = {
 		.default_value_set = &asn_DFL_2_set_3,	/* Set DEFAULT 3 */
 		.name = "narrow1"
 		},
-	{ ATF_NOFLAGS, 0, offsetof(struct Narrow_15P0, narrow2),
+	{ ATF_NOFLAGS, 0, offsetof(struct Narrow_P0, narrow2),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = +1,	/* EXPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
@@ -143,7 +143,7 @@ asn_TYPE_member_t asn_MBR_Narrow_15P0_1[] = {
 		0, 0, /* No default value */
 		.name = "narrow2"
 		},
-	{ ATF_POINTER, 1, offsetof(struct Narrow_15P0, narrow3),
+	{ ATF_POINTER, 1, offsetof(struct Narrow_P0, narrow3),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (1 << 2)),
 		.tag_mode = +1,	/* EXPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
@@ -153,36 +153,36 @@ asn_TYPE_member_t asn_MBR_Narrow_15P0_1[] = {
 		.name = "narrow3"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_Narrow_15P0_tags_1[] = {
+static const ber_tlv_tag_t asn_DEF_Narrow_P0_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_Narrow_15P0_tag2el_1[] = {
+static const asn_TYPE_tag2member_t asn_MAP_Narrow_P0_tag2el_1[] = {
     { (ASN_TAG_CLASS_UNIVERSAL | (2 << 2)), 0, 0, 0 }, /* narrow1 */
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 1, 0, 0 }, /* narrow2 */
     { (ASN_TAG_CLASS_CONTEXT | (1 << 2)), 2, 0, 0 } /* narrow3 */
 };
-asn_SEQUENCE_specifics_t asn_SPC_Narrow_15P0_specs_1 = {
-	sizeof(struct Narrow_15P0),
-	offsetof(struct Narrow_15P0, _asn_ctx),
-	.tag2el = asn_MAP_Narrow_15P0_tag2el_1,
+asn_SEQUENCE_specifics_t asn_SPC_Narrow_P0_specs_1 = {
+	sizeof(struct Narrow_P0),
+	offsetof(struct Narrow_P0, _asn_ctx),
+	.tag2el = asn_MAP_Narrow_P0_tag2el_1,
 	.tag2el_count = 3,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_Narrow_15P0 = {
+asn_TYPE_descriptor_t asn_DEF_Narrow_P0 = {
 	"Narrow",
 	"Narrow",
 	&asn_OP_SEQUENCE,
-	asn_DEF_Narrow_15P0_tags_1,
-	sizeof(asn_DEF_Narrow_15P0_tags_1)
-		/sizeof(asn_DEF_Narrow_15P0_tags_1[0]), /* 1 */
-	asn_DEF_Narrow_15P0_tags_1,	/* Same as above */
-	sizeof(asn_DEF_Narrow_15P0_tags_1)
-		/sizeof(asn_DEF_Narrow_15P0_tags_1[0]), /* 1 */
+	asn_DEF_Narrow_P0_tags_1,
+	sizeof(asn_DEF_Narrow_P0_tags_1)
+		/sizeof(asn_DEF_Narrow_P0_tags_1[0]), /* 1 */
+	asn_DEF_Narrow_P0_tags_1,	/* Same as above */
+	sizeof(asn_DEF_Narrow_P0_tags_1)
+		/sizeof(asn_DEF_Narrow_P0_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_Narrow_15P0_1,
+	asn_MBR_Narrow_P0_1,
 	3,	/* Elements count */
-	&asn_SPC_Narrow_15P0_specs_1	/* Additional specs */
+	&asn_SPC_Narrow_P0_specs_1	/* Additional specs */
 };
 
 
@@ -192,7 +192,7 @@ asn_TYPE_descriptor_t asn_DEF_Narrow_15P0 = {
 
 /*** <<< TYPE-DECLS [NarrowInteger] >>> ***/
 
-typedef Narrow_15P0_t	 NarrowInteger_t;
+typedef Narrow_P0_t	 NarrowInteger_t;
 
 /*** <<< FUNC-DECLS [NarrowInteger] >>> ***/
 
@@ -208,7 +208,7 @@ xer_type_encoder_f NarrowInteger_encode_xer;
 /*** <<< CODE [NarrowInteger] >>> ***/
 
 /*
- * This type is implemented using Narrow_15P0,
+ * This type is implemented using Narrow_P0,
  * so here we adjust the DEF accordingly.
  */
 
@@ -228,8 +228,8 @@ asn_TYPE_descriptor_t asn_DEF_NarrowInteger = {
 	sizeof(asn_DEF_NarrowInteger_tags_1)
 		/sizeof(asn_DEF_NarrowInteger_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_Narrow_15P0_1,
+	asn_MBR_Narrow_P0_1,
 	3,	/* Elements count */
-	&asn_SPC_Narrow_15P0_specs_1	/* Additional specs */
+	&asn_SPC_Narrow_P0_specs_1	/* Additional specs */
 };
 

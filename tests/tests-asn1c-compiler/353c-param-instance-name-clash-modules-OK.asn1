@@ -1,0 +1,14 @@
+-- OK for the fixer, refused by the code generator: two modules with a
+-- parameterized type of one name, both instantiated, name their first
+-- instance Pair_P0.
+MA353 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pair { T } ::= SEQUENCE { a T, b T }
+	A ::= Pair { BOOLEAN }
+END
+
+MB353 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pair { T } ::= SEQUENCE { c T, d T }
+	B ::= Pair { INTEGER }
+END

@@ -450,10 +450,10 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
             }
             /* Flat (collapsed container): the container CLONE is a
              * struct Flat named by the clone's own cid (the asn1c
-             * <ProtocolIE_Container_85P0> id, GO_MKID of the clone expr
+             * <ProtocolIE_Container_P0> id, GO_MKID of the clone expr
              * carries the _<N>P<n> suffix), holding {<ItemIEs>_flat *items;
              * size_t count;}; the MESSAGE's member row references it by
-             * that name (the `ProtocolIE_Container_85P0_flat
+             * that name (the `ProtocolIE_Container_P0_flat
              * protocolIEs` shape — a BARE name, no run prefix on clone
              * family names). The ItemIEs element cid:
              * go_slice_element_type's chase target == the field-shaped clone
@@ -863,7 +863,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
             /* Flat (alias collapse): the alias clone emits a Flat
              * ALIAS of the resolved clone's Flat (e.g.
              * `typedef PFX_Action_ToBeSetup_ItemIEs_flat
-             * ProtocolIE_SingleContainer_88P0_flat;`). The alias cid is the
+             * ProtocolIE_SingleContainer_P0_flat;`). The alias cid is the
              * clone's own ACE id (BARE name, no run prefix on clone family
              * names); the target is the resolved field-shaped clone's cid. */
             char *resolved_cid = NULL;
@@ -1104,7 +1104,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
              * chased terminal's own cid (a reference element; an inline
              * leaf element already failed loud above). A SingleContainer
              * clone element takes its BARE clone id (the
-             * 88P0 list's items read ProtocolIE_SingleContainer_88P0_flat,
+             * 88P0 list's items read ProtocolIE_SingleContainer_P0_flat,
              * the alias of the ItemIEs Flat). */
             {
                 asn1p_expr_t *eterm = elem;
@@ -1128,7 +1128,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
                     if(pl && strncmp(bare, pfx, pl) == 0) {
                         memmove(bare, bare + pl, strlen(bare + pl) + 1);
                     }
-                    /* GUARD: mint the 88P0 alias ONLY when the clone id and
+                    /* GUARD: mint the P0 alias ONLY when the clone id and
                      * the resolved ItemIEs id DIFFER — an in-place-resolved
                      * chase (post-fix AST) gives eterm == the ItemIEs and
                      * would mint a self-alias whose cid hijacks the ItemIEs

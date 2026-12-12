@@ -18,13 +18,13 @@ typedef enum signed_PR {
 
 /*** <<< TYPE-DECLS [SIGNED] >>> ***/
 
-typedef struct SIGNED_16P0 {
+typedef struct SIGNED_P0 {
 	REAL_t	 Signed;
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} SIGNED_16P0_t;
-typedef struct SIGNED_16P1 {
+} SIGNED_P0_t;
+typedef struct SIGNED_P1 {
 	struct Signed {
 		INTEGER_t	 a;
 		
@@ -38,21 +38,21 @@ typedef struct SIGNED_16P1 {
 	
 	/* Context for parsing across buffer boundaries */
 	asn_struct_ctx_t _asn_ctx;
-} SIGNED_16P1_t;
+} SIGNED_P1_t;
 
 /*** <<< FUNC-DECLS [SIGNED] >>> ***/
 
-extern asn_TYPE_descriptor_t asn_DEF_SIGNED_16P0;
-extern asn_SEQUENCE_specifics_t asn_SPC_SIGNED_16P0_specs_1;
-extern asn_TYPE_member_t asn_MBR_SIGNED_16P0_1[1];
-extern asn_TYPE_descriptor_t asn_DEF_SIGNED_16P1;
-extern asn_SEQUENCE_specifics_t asn_SPC_SIGNED_16P1_specs_3;
-extern asn_TYPE_member_t asn_MBR_SIGNED_16P1_3[1];
+extern asn_TYPE_descriptor_t asn_DEF_SIGNED_P0;
+extern asn_SEQUENCE_specifics_t asn_SPC_SIGNED_P0_specs_1;
+extern asn_TYPE_member_t asn_MBR_SIGNED_P0_1[1];
+extern asn_TYPE_descriptor_t asn_DEF_SIGNED_P1;
+extern asn_SEQUENCE_specifics_t asn_SPC_SIGNED_P1_specs_3;
+extern asn_TYPE_member_t asn_MBR_SIGNED_P1_3[1];
 
 /*** <<< STAT-DEFS [SIGNED] >>> ***/
 
-asn_TYPE_member_t asn_MBR_SIGNED_16P0_1[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_16P0, Signed),
+asn_TYPE_member_t asn_MBR_SIGNED_P0_1[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_P0, Signed),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (9 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_REAL,
@@ -62,34 +62,34 @@ asn_TYPE_member_t asn_MBR_SIGNED_16P0_1[] = {
 		.name = "signed"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_SIGNED_16P0_tags_1[] = {
+static const ber_tlv_tag_t asn_DEF_SIGNED_P0_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_SIGNED_16P0_tag2el_1[] = {
+static const asn_TYPE_tag2member_t asn_MAP_SIGNED_P0_tag2el_1[] = {
     { (ASN_TAG_CLASS_UNIVERSAL | (9 << 2)), 0, 0, 0 } /* signed */
 };
-asn_SEQUENCE_specifics_t asn_SPC_SIGNED_16P0_specs_1 = {
-	sizeof(struct SIGNED_16P0),
-	offsetof(struct SIGNED_16P0, _asn_ctx),
-	.tag2el = asn_MAP_SIGNED_16P0_tag2el_1,
+asn_SEQUENCE_specifics_t asn_SPC_SIGNED_P0_specs_1 = {
+	sizeof(struct SIGNED_P0),
+	offsetof(struct SIGNED_P0, _asn_ctx),
+	.tag2el = asn_MAP_SIGNED_P0_tag2el_1,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_SIGNED_16P0 = {
+asn_TYPE_descriptor_t asn_DEF_SIGNED_P0 = {
 	"SIGNED",
 	"SIGNED",
 	&asn_OP_SEQUENCE,
-	asn_DEF_SIGNED_16P0_tags_1,
-	sizeof(asn_DEF_SIGNED_16P0_tags_1)
-		/sizeof(asn_DEF_SIGNED_16P0_tags_1[0]), /* 1 */
-	asn_DEF_SIGNED_16P0_tags_1,	/* Same as above */
-	sizeof(asn_DEF_SIGNED_16P0_tags_1)
-		/sizeof(asn_DEF_SIGNED_16P0_tags_1[0]), /* 1 */
+	asn_DEF_SIGNED_P0_tags_1,
+	sizeof(asn_DEF_SIGNED_P0_tags_1)
+		/sizeof(asn_DEF_SIGNED_P0_tags_1[0]), /* 1 */
+	asn_DEF_SIGNED_P0_tags_1,	/* Same as above */
+	sizeof(asn_DEF_SIGNED_P0_tags_1)
+		/sizeof(asn_DEF_SIGNED_P0_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_SIGNED_16P0_1,
+	asn_MBR_SIGNED_P0_1,
 	1,	/* Elements count */
-	&asn_SPC_SIGNED_16P0_specs_1	/* Additional specs */
+	&asn_SPC_SIGNED_P0_specs_1	/* Additional specs */
 };
 
 static asn_TYPE_member_t asn_MBR_signed_4[] = {
@@ -143,8 +143,8 @@ asn_TYPE_descriptor_t asn_DEF_signed_4 = {
 	&asn_SPC_signed_specs_4	/* Additional specs */
 };
 
-asn_TYPE_member_t asn_MBR_SIGNED_16P1_3[] = {
-	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_16P1, Signed),
+asn_TYPE_member_t asn_MBR_SIGNED_P1_3[] = {
+	{ ATF_NOFLAGS, 0, offsetof(struct SIGNED_P1, Signed),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (17 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_signed_4,
@@ -154,34 +154,34 @@ asn_TYPE_member_t asn_MBR_SIGNED_16P1_3[] = {
 		.name = "signed"
 		},
 };
-static const ber_tlv_tag_t asn_DEF_SIGNED_16P1_tags_3[] = {
+static const ber_tlv_tag_t asn_DEF_SIGNED_P1_tags_3[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (16 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_SIGNED_16P1_tag2el_3[] = {
+static const asn_TYPE_tag2member_t asn_MAP_SIGNED_P1_tag2el_3[] = {
     { (ASN_TAG_CLASS_UNIVERSAL | (17 << 2)), 0, 0, 0 } /* signed */
 };
-asn_SEQUENCE_specifics_t asn_SPC_SIGNED_16P1_specs_3 = {
-	sizeof(struct SIGNED_16P1),
-	offsetof(struct SIGNED_16P1, _asn_ctx),
-	.tag2el = asn_MAP_SIGNED_16P1_tag2el_3,
+asn_SEQUENCE_specifics_t asn_SPC_SIGNED_P1_specs_3 = {
+	sizeof(struct SIGNED_P1),
+	offsetof(struct SIGNED_P1, _asn_ctx),
+	.tag2el = asn_MAP_SIGNED_P1_tag2el_3,
 	.tag2el_count = 1,	/* Count of tags in the map */
 	0, 0, 0,	/* Optional elements (not needed) */
 	-1,	/* First extension addition */
 };
-asn_TYPE_descriptor_t asn_DEF_SIGNED_16P1 = {
+asn_TYPE_descriptor_t asn_DEF_SIGNED_P1 = {
 	"SIGNED",
 	"SIGNED",
 	&asn_OP_SEQUENCE,
-	asn_DEF_SIGNED_16P1_tags_3,
-	sizeof(asn_DEF_SIGNED_16P1_tags_3)
-		/sizeof(asn_DEF_SIGNED_16P1_tags_3[0]), /* 1 */
-	asn_DEF_SIGNED_16P1_tags_3,	/* Same as above */
-	sizeof(asn_DEF_SIGNED_16P1_tags_3)
-		/sizeof(asn_DEF_SIGNED_16P1_tags_3[0]), /* 1 */
+	asn_DEF_SIGNED_P1_tags_3,
+	sizeof(asn_DEF_SIGNED_P1_tags_3)
+		/sizeof(asn_DEF_SIGNED_P1_tags_3[0]), /* 1 */
+	asn_DEF_SIGNED_P1_tags_3,	/* Same as above */
+	sizeof(asn_DEF_SIGNED_P1_tags_3)
+		/sizeof(asn_DEF_SIGNED_P1_tags_3[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_SIGNED_16P1_3,
+	asn_MBR_SIGNED_P1_3,
 	1,	/* Elements count */
-	&asn_SPC_SIGNED_16P1_specs_3	/* Additional specs */
+	&asn_SPC_SIGNED_P1_specs_3	/* Additional specs */
 };
 
 
@@ -191,7 +191,7 @@ asn_TYPE_descriptor_t asn_DEF_SIGNED_16P1 = {
 
 /*** <<< TYPE-DECLS [SignedREAL] >>> ***/
 
-typedef SIGNED_16P0_t	 SignedREAL_t;
+typedef SIGNED_P0_t	 SignedREAL_t;
 
 /*** <<< FUNC-DECLS [SignedREAL] >>> ***/
 
@@ -207,7 +207,7 @@ xer_type_encoder_f SignedREAL_encode_xer;
 /*** <<< CODE [SignedREAL] >>> ***/
 
 /*
- * This type is implemented using SIGNED_16P0,
+ * This type is implemented using SIGNED_P0,
  * so here we adjust the DEF accordingly.
  */
 
@@ -227,9 +227,9 @@ asn_TYPE_descriptor_t asn_DEF_SignedREAL = {
 	sizeof(asn_DEF_SignedREAL_tags_1)
 		/sizeof(asn_DEF_SignedREAL_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_SIGNED_16P0_1,
+	asn_MBR_SIGNED_P0_1,
 	1,	/* Elements count */
-	&asn_SPC_SIGNED_16P0_specs_1	/* Additional specs */
+	&asn_SPC_SIGNED_P0_specs_1	/* Additional specs */
 };
 
 
@@ -239,7 +239,7 @@ asn_TYPE_descriptor_t asn_DEF_SignedREAL = {
 
 /*** <<< TYPE-DECLS [SignedSET] >>> ***/
 
-typedef SIGNED_16P1_t	 SignedSET_t;
+typedef SIGNED_P1_t	 SignedSET_t;
 
 /*** <<< FUNC-DECLS [SignedSET] >>> ***/
 
@@ -255,7 +255,7 @@ xer_type_encoder_f SignedSET_encode_xer;
 /*** <<< CODE [SignedSET] >>> ***/
 
 /*
- * This type is implemented using SIGNED_16P1,
+ * This type is implemented using SIGNED_P1,
  * so here we adjust the DEF accordingly.
  */
 
@@ -275,8 +275,8 @@ asn_TYPE_descriptor_t asn_DEF_SignedSET = {
 	sizeof(asn_DEF_SignedSET_tags_1)
 		/sizeof(asn_DEF_SignedSET_tags_1[0]), /* 1 */
 	{ 0, 0, SEQUENCE_constraint, 0 },
-	asn_MBR_SIGNED_16P1_3,
+	asn_MBR_SIGNED_P1_3,
 	1,	/* Elements count */
-	&asn_SPC_SIGNED_16P1_specs_3	/* Additional specs */
+	&asn_SPC_SIGNED_P1_specs_3	/* Additional specs */
 };
 

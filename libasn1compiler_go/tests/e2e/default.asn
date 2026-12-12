@@ -206,7 +206,7 @@ END
 -- an inline CHOICE under a CHOICE or a list, an inline SEQUENCE under a
 -- recursive type, or an instance of a parameterized type (test 304). The
 -- Default func of an instance is named after the Go type of the instance
--- (the first instance of OwPar is OwPar242P0, so OwPar242P0PDefault),
+-- (the first instance of OwPar is OwParP0, so OwParP0PDefault),
 -- so keep the template where it is: lines above it shift the names.
 DefaultsOwn DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

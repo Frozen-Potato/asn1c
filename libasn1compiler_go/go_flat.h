@@ -119,11 +119,11 @@ int go_flat_seqof(const char *cid, const char *elem, int elem_is_prim,
  * <P><CIdent>_flat;`. */
 int go_flat_alias(const char *cid, const char *of_cid, const char *module);
 
-/* A param-container clone struct (the ProtocolIE-Container_85P0 form):
+/* A param-container clone struct (the ProtocolIE-Container_P0 form):
  * `typedef struct { <elem>_flat *items; size_t count; } <cid>_flat;` —
- * the cid arrives AS the clone's own id (85P0 suffix included); the name
+ * the cid arrives AS the clone's own id (P0 suffix included); the name
  * keeps it VERBATIM (no run prefix on clone family names: bare
- * ProtocolIE_Container_85P0_flat / ..._88P0_flat). */
+ * ProtocolIE_Container_P0_flat / ..._P0_flat). */
 int go_flat_seqof_container(const char *cid, const char *elem_cid,
                             const char *module);
 
