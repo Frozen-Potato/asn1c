@@ -158,7 +158,8 @@ main(void) {
 	JER_DER(Any, "{\"base10Value\": \"1.5\"}", "");
 	JER_DER(Any, "{\"base10Value\": 1.5, \"x\": 1}", "");
 	JER_DER(Any, "{\"base2Value\": 1.5}", "");
-	JER_DER(Any, "{\"base10Value\": 1E400}", "");
+	/* a base 10 value beyond a double is held by its digits (X.680 21.3) */
+	JER_DER(Any, "{\"base10Value\": 1E400}", "090703312e45343030");
 	JER_DER(Any, "1E400", "");
 	JER_DER(Any, "01.5", "");
 	JER_DER(Any, "+1.5", "");

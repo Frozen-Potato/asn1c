@@ -1054,8 +1054,13 @@ _cv_value_text(const asn1p_value_t *dv) {
     case ATV_UNPARSED:
         return strndup((const char *)dv->value.string.buf,
                        dv->value.string.size);
-    case ATV_BITVECTOR:
     case ATV_REAL:
+        /* as written: the digits of a realnumber are not those of its double */
+        if(dv->real_text && dv->value.v_double == dv->value.v_double
+           && dv->value.v_double - dv->value.v_double == 0.0)
+            return strdup(dv->real_text);
+        return strdup(asn1f_printable_value((asn1p_value_t *)(uintptr_t)dv));
+    case ATV_BITVECTOR:
         return strdup(asn1f_printable_value((asn1p_value_t *)(uintptr_t)dv));
     case ATV_REFERENCED:
         return strdup(asn1f_printable_reference(dv->value.reference));
@@ -1076,6 +1081,141 @@ _cv_value_text(const asn1p_value_t *dv) {
 
 static char *_cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p,
                        const char *e, int depth);
+static int _cv_split(const char *p, const char *e, const char ***ps,
+                     const char ***es, int *n);
+
+/*
+ * The abstract value of a REAL (X.680 21.3, 21.8): a realnumber is the base
+ * 10 value of the number whatever its spelling (0, 0.0 and 0e5 are plus zero,
+ * 1.50 and 15e-1 and 0.15E1 one value), { mantissa M, base 10, exponent E }
+ * is the base 10 value M x 10^E, and { mantissa M, base 2, exponent E } the
+ * base 2 value, a different value from the base 10 one of the same number
+ * (21.3 NOTE). The result is a text that is the same for the same value:
+ * "[-]d.dddEx" for base 10, "b2:[-]MxE" (M odd) for base 2, "0" and "-0",
+ * or the name of a special value. NULL when it is not understood.
+ */
+static char *
+_cv_real_digits(int neg, const char *ip, size_t il, const char *fp, size_t fl,
+                long ev) {
+    size_t k, first = 0, last = 0, total = il + fl;
+    int any = 0;
+    char *out;
+    size_t n = 0;
+    for(k = 0; k < total; k++) {
+        char c = k < il ? ip[k] : fp[k - il];
+        if(c != '0') {
+            if(!any) first = k;
+            last = k;
+            any = 1;
+        }
+    }
+    if(!any) return strdup(neg ? "-0" : "0");
+    out = malloc(last - first + 48);
+    if(!out) return NULL;
+    if(neg) out[n++] = '-';
+    out[n++] = first < il ? ip[first] : fp[first - il];
+    out[n++] = '.';
+    for(k = first + 1; k <= last; k++)
+        out[n++] = k < il ? ip[k] : fp[k - il];
+    snprintf(out + n, 40, "E%ld", ev + (long)il - 1 - (long)first);
+    return out;
+}
+
+static char *
+_cv_real_canon(const char *p, const char *e) {
+    _cv_trim(&p, &e);
+    if(p == e) return NULL;
+    if(e - p == 13 && !memcmp(p, "PLUS-INFINITY", 13)) return strdup("PLUS-INFINITY");
+    if(e - p == 14 && !memcmp(p, "MINUS-INFINITY", 14)) return strdup("MINUS-INFINITY");
+    if(e - p == 12 && !memcmp(p, "NOT-A-NUMBER", 12)) return strdup("NOT-A-NUMBER");
+    if(*p == '{') {
+        /* { mantissa M, base B, exponent E } */
+        const char **sp = NULL, **ep = NULL;
+        int n = 0, i, have = 0;
+        long long m = 0, ex = 0;
+        int base = 0;
+        char t[64], *r = NULL;
+        if(e[-1] != '}' || _cv_split(p + 1, e - 1, &sp, &ep, &n)) {
+            free(sp); free(ep);
+            return NULL;
+        }
+        for(i = 0; i < n; i++) {
+            const char *a = sp[i], *b = ep[i];
+            char *endp;
+            size_t l = (size_t)(b - a);
+            if(l >= sizeof(t)) { have = -100; break; }
+            if(l > 8 && !memcmp(a, "mantissa", 8)) {
+                memcpy(t, a + 8, l - 8); t[l - 8] = '\0';
+                m = strtoll(t, &endp, 10);
+                if(*endp || endp == t) have = -100; else have |= 1;
+            } else if(l > 8 && !memcmp(a, "exponent", 8)) {
+                memcpy(t, a + 8, l - 8); t[l - 8] = '\0';
+                ex = strtoll(t, &endp, 10);
+                if(*endp || endp == t) have = -100; else have |= 4;
+            } else if(l > 4 && !memcmp(a, "base", 4)) {
+                memcpy(t, a + 4, l - 4); t[l - 4] = '\0';
+                base = (int)strtol(t, &endp, 10);
+                if(*endp || endp == t || (base != 2 && base != 10))
+                    have = -100;
+                else have |= 2;
+            } else {
+                have = -100;
+            }
+        }
+        free(sp); free(ep);
+        if(have != 7) return NULL;
+        if(m == 0) return strdup("0");
+        if(base == 10) {
+            char dg[40];
+            unsigned long long u = m < 0 ? 0ULL - (unsigned long long)m
+                                         : (unsigned long long)m;
+            int nd = snprintf(dg, sizeof(dg), "%llu", u);
+            return _cv_real_digits(m < 0, dg, (size_t)nd, "", 0, (long)ex);
+        }
+        {
+            unsigned long long u = m < 0 ? 0ULL - (unsigned long long)m
+                                         : (unsigned long long)m;
+            while(!(u & 1)) { u >>= 1; ex++; }
+            r = malloc(80);
+            if(!r) return NULL;
+            snprintf(r, 80, "b2:%s%lluX%lld", m < 0 ? "-" : "", u, ex);
+            return r;
+        }
+    }
+    {
+        /* a realnumber, with an optional minus sign */
+        const char *q = p, *ip, *fp = NULL;
+        size_t il, fl = 0;
+        int neg = 0;
+        long ev = 0, evs = 1;
+        if(*q == '-') { neg = 1; q++; }
+        ip = q;
+        while(q < e && isdigit((unsigned char)*q)) q++;
+        il = (size_t)(q - ip);
+        if(!il) return NULL;
+        fp = q;
+        if(q < e && *q == '.') {
+            fp = ++q;
+            while(q < e && isdigit((unsigned char)*q)) q++;
+            fl = (size_t)(q - fp);
+        }
+        if(q < e && (*q == 'e' || *q == 'E')) {
+            const char *x;
+            q++;
+            if(q < e && (*q == '+' || *q == '-')) evs = (*q++ == '-') ? -1 : 1;
+            x = q;
+            while(q < e && isdigit((unsigned char)*q)) {
+                if(ev < 100000000L) ev = ev * 10 + (*q - '0');
+                q++;
+            }
+            if(q == x) return NULL;
+            ev *= evs;
+        }
+        if(q != e) return NULL;
+        return _cv_real_digits(neg, ip, il, fp, fl, ev);
+    }
+}
+
 
 /* The elements of "{ a, b, c }" split at the top-level commas. */
 static int
@@ -1291,6 +1431,8 @@ _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
         }
         return NULL;
     }
+    case ASN_BASIC_REAL:
+        return _cv_real_canon(p, e);
     case ASN_BASIC_INTEGER: {
         char *endp;
         char *t = strndup(p, e - p);

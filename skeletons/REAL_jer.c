@@ -176,10 +176,15 @@ REAL_encode_jer(const asn_TYPE_descriptor_t *td,
                 asn_app_consume_bytes_f *cb, void *app_key) {
     const REAL_t *st = (const REAL_t *)sptr;
     asn_enc_rval_t er = {0, 0, 0};
-    double d;
+    double d = 0.0;
+    int have_d;
     const asn_jer_constraints_t *cts = constraints;
 
-    if(!st || !st->buf || asn_REAL2double(st, &d))
+    if(!st || !st->buf)
+        ASN__ENCODE_FAILED;
+    /* A base 10 value beyond the range of a double is written by its digits */
+    have_d = !asn_REAL2double(st, &d);
+    if(!have_d && (st->size < 2 || (st->buf[0] & 0xC0)))
         ASN__ENCODE_FAILED;
 
     if(!cts && td) cts = td->encoding_constraints.jer_constraints;
@@ -224,6 +229,7 @@ REAL_encode_jer(const asn_TYPE_descriptor_t *td,
         FREEMEM(num);
     }
 
+    if(!have_d) ASN__ENCODE_FAILED;
     er.encoded = REAL__jer_dump(d, 0, cb, app_key);
     if(er.encoded < 0) ASN__ENCODE_FAILED;
 
@@ -265,7 +271,7 @@ REAL__jer_scan_number(const char *p, const char *end) {
  * Convert a checked JSON number to a double; 0 or the jer_pbd_rval to return.
  */
 static int
-REAL__jer_check_number(const char *p, size_t n, double *out) {
+REAL__jer_check_number(const char *p, size_t n, double *out, int decimal) {
     char *b;
     double value;
 
@@ -276,15 +282,29 @@ REAL__jer_check_number(const char *p, size_t n, double *out) {
     errno = 0;
     value = strtod(b, 0);
     FREEMEM(b);
-    if(value > DBL_MAX || value < -DBL_MAX)
+    if(value > DBL_MAX || value < -DBL_MAX) {
+        if(decimal) { *out = value; return 0; }  /* A base 10 value: digits */
         return JPBD_DECODER_LIMIT;  /* Does not fit a double */
+    }
     if(value == 0.0) {
         /* X.680 21: a nonzero number that underflows to zero is lost. */
         const char *q;
         for(q = p; q < p + n && *q != 'e' && *q != 'E'; q++)
-            if(*q >= '1' && *q <= '9') return JPBD_DECODER_LIMIT;
+            if(*q >= '1' && *q <= '9') {
+                if(decimal) { *out = value; return 0; }
+                return JPBD_DECODER_LIMIT;
+            }
     }
     *out = value;
+    return 0;
+}
+
+/* A JSON number whose digits before the exponent are not all zero. */
+static int
+REAL__jer_text_nonzero(const char *p, size_t n) {
+    size_t i;
+    for(i = 0; i < n && p[i] != 'e' && p[i] != 'E'; i++)
+        if(p[i] >= '1' && p[i] <= '9') return 1;
     return 0;
 }
 
@@ -377,7 +397,7 @@ REAL__jer_body_decode_base(const asn_TYPE_descriptor_t *td, void *sptr,
         return JPBD_BROKEN_ENCODING;
 
     {
-        int ret = REAL__jer_check_number(p, n, &value);
+        int ret = REAL__jer_check_number(p, n, &value, base10);
         if(ret) return (enum jer_pbd_rval)ret;
     }
 
@@ -386,7 +406,7 @@ REAL__jer_body_decode_base(const asn_TYPE_descriptor_t *td, void *sptr,
      * 23.1.4: in a type whose base is 10 only it is a base 10 value (and
      * zero is plus zero, which has no base).
      */
-    if(base10 && value != 0.0)
+    if(base10 && REAL__jer_text_nonzero(p, n))
         return REAL__jer_set_decimal(st, p, n);
     return asn_double2REAL(st, value) ? JPBD_SYSTEM_FAILURE
                                       : JPBD_BODY_CONSUMED;
@@ -423,9 +443,9 @@ REAL__jer_object_decode(REAL_t *st, const char *p, size_t size) {
        || jer_object_next(&cur, &key2, &key2_size, &val2, &val2_size) != 0
        || REAL__jer_scan_number(val, val + val_size) != val_size)
         return JPBD_BROKEN_ENCODING;
-    ret = REAL__jer_check_number(val, val_size, &value);
+    ret = REAL__jer_check_number(val, val_size, &value, 1);
     if(ret) return (enum jer_pbd_rval)ret;
-    if(value == 0.0)  /* Zero is no base 10 value (X.697 23.1.2) */
+    if(!REAL__jer_text_nonzero(val, val_size))  /* Zero is no base 10 value (X.697 23.1.2) */
         return asn_double2REAL(st, value) ? JPBD_SYSTEM_FAILURE
                                           : JPBD_BODY_CONSUMED;
     return REAL__jer_set_decimal(st, val, val_size);

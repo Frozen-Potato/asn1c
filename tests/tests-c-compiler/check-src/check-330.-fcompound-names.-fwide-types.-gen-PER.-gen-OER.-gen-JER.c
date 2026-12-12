@@ -166,11 +166,11 @@ main(void) {
 	form("0",      "0900",                 "0",      "0");
 	form("-0",     "090143",               "-0",     "-0");
 
-	/* Not a realnumber (X.680 12.9), or out of the range of a double */
+	/* Not a realnumber (X.680 12.9); 1E400 is a value, held by its digits (check-338) */
 	{
 		static const char *bad[] = {
 			"", " ", "+1.5", "1.5.2", ".5", "00", "007.5", "0x10",
-			"0.0", "-0.00", "1e", "e5", "inf", "NaN", "1,5", "1E400", "1E-400", "--1"
+			"0.0", "-0.00", "1e", "e5", "inf", "NaN", "1,5", "--1"
 		};
 		for(i = 0; i < (int)(sizeof(bad) / sizeof(bad[0])); i++) {
 			p = dec_xer(&asn_DEF_Any, "Any", bad[i]);

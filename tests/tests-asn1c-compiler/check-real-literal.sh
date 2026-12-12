@@ -48,4 +48,16 @@ good real-id-bases-wide '-fwide-types' 313-real-id-bases-OK.asn1
 good real-id-other '' 313b-real-id-other-OK.asn1
 good real-id-other-wide '-fwide-types' 313b-real-id-other-OK.asn1
 
+# a composite identifier with a REAL member: the base 10 and the base 2 value
+# of one number are two values (the fixer accepts), but the table holds the
+# value as XER text, where a realnumber is the base 10 value (X.680 21.8)
+bad composite-real-id-bases '' 'differs in a REAL member only by the base' \
+	342c-real-composite-id-bases-OK.asn1
+bad composite-real-id-bases-wide '-fwide-types' \
+	'differs in a REAL member only by the base' \
+	342c-real-composite-id-bases-OK.asn1
+good composite-real-id-other '' 342d-real-composite-id-other-OK.asn1
+good composite-real-id-other-wide '-fwide-types' \
+	342d-real-composite-id-other-OK.asn1
+
 exit $fail

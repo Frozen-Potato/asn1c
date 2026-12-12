@@ -36,7 +36,7 @@ asn_random_fill_f  REAL_random_fill;
 #define REAL_free          ASN__PRIMITIVE_TYPE_free,
 #define REAL_constraint    asn_generic_no_constraint
 #define REAL_decode_ber    ber_decode_primitive
-#define REAL_encode_der    der_encode_primitive
+der_type_encoder_f REAL_encode_der;
 
 /***********************************
  * Some handy conversion routines. *
@@ -75,15 +75,19 @@ ssize_t REAL__format_decimal(const REAL_t *st, char *out, size_t outsize,
  */
 ssize_t REAL__jer_dump(double d, int is_float, asn_app_consume_bytes_f *cb,
                        void *app_key);
+#endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 
 /*
  * asn_jer_constraints_t.flags of a REAL type whose effective value
  * constraint of the base includes only the value 10 (X.697 23.1.4): a
  * base-10 value is then a JSON number, not {"base10Value": number}
  * (X.697 23.1.5, 23.4). Without it the base is any of 2 and 10 (23.1.3 a).
+ * ASN_JER_REAL_BASE2_ONLY: the type is constrained to base 2, where the
+ * realnumber of XER (and JER) text is the base 2 value (X.680 21.8, last
+ * sentence); the table exists, with the flag, also without JER support.
  */
 #define ASN_JER_REAL_BASE10_ONLY 0x01u
-#endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+#define ASN_JER_REAL_BASE2_ONLY  0x02u
 
 /*
  * Convert between native double type and REAL representation (DER).
@@ -116,6 +120,15 @@ int asn_REAL_set_decimal(REAL_t *real_ptr, const char *text, size_t len);
  * valid REAL.
  */
 int asn_REAL_is_base2(const REAL_t *real_ptr);
+
+/*
+ * 1 if the value is a base 10 value (decimal contents octets) that is equal
+ * to the number written by the realnumber text (with an optional leading
+ * minus sign), compared by the digits and never through a double: 0.1 is not
+ * a value that differs from it below the precision of a double. 0 otherwise,
+ * and for a zero text (zero has no base).
+ */
+int asn_REAL_equals_decimal(const REAL_t *real_ptr, const char *text);
 
 #ifndef ASN_REAL_WCOMPS_DEFINED
 #define ASN_REAL_WCOMPS_DEFINED

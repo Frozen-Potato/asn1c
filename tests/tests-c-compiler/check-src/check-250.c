@@ -98,6 +98,33 @@ bad(const char *text) {
 	}
 }
 
+/*
+ * Not a double: refused by the types that hold a double; a REAL_t keeps the
+ * digits of a base 10 value, also beyond the range of a double (X.680 21.3).
+ */
+static void
+bad_double(const char *text) {
+	const asn_TYPE_descriptor_t *tds[3];
+	int i;
+	REAL_t *st = 0;
+	char buf[256];
+	tds[0] = &asn_DEF_Plain;
+	tds[1] = &asn_DEF_NativeReal;
+	tds[2] = &asn_DEF_Fx32;
+	for(i = 0; i < 3; i++) {
+		double v;
+		if(dec(tds[i], text, &v)) {
+			fprintf(stderr, "type %d: \"%s\" accepted as %g\n", i,
+			    text, v);
+			exit(EXIT_FAILURE);
+		}
+	}
+	snprintf(buf, sizeof(buf), "<REAL>%s</REAL>", text);
+	assert(asn_decode(0, ATS_BASIC_XER, &asn_DEF_REAL, (void **)&st, buf,
+	                  strlen(buf)).code == RC_OK);
+	ASN_STRUCT_FREE(asn_DEF_REAL, st);
+}
+
 int
 main(void) {
 	/* realnumber (X.680 12.9) */
@@ -226,10 +253,10 @@ main(void) {
 	bad("\f1.5");
 	bad("\v1.5");
 	bad("1.5\f");
-	/* Not a double: still refused */
-	bad("1E400");
-	bad("-1E400");
-	bad("1E-400");
+	/* Not a double: refused by the double types */
+	bad_double("1E400");
+	bad_double("-1E400");
+	bad_double("1E-400");
 	/* Special elements with extra text */
 	bad("<PLUS-INFINITY/>1");
 	bad("<plus-infinity/>");

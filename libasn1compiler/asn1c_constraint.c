@@ -3,6 +3,7 @@
 #include "asn1c_misc.h"
 #include "asn1c_out.h"
 #include "asn1c_naming.h"
+#include "asn1c_ioc.h"	/* real_literal_text() */
 
 #include <asn1fix_crange.h>	/* constraint groker from libasn1fix */
 #include <asn1fix_export.h>	/* other exportables from libasn1fix */
@@ -176,6 +177,8 @@ rc_tree_has_real(const asn1p_constraint_t *ct) {
  * value (21.3 NOTE, 21.5 NOTE 1). A value range is by number (51.4.2 NOTE).
  */
 static int rc_wide;
+/* ... and the type is constrained to base 2: a single value is the base 2 value (X.680 21.8) */
+static int rc_base2;
 
 static char *
 rc_expr(const asn1p_constraint_t *ct, int upper) {
@@ -190,8 +193,25 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 		r = malloc(sizeof(a) + 80);
 		if(!r) abort();
 		snprintf(r, sizeof(a) + 80, "asn_REAL_cmp_double(value, %s) == 0", a);
-		if(rc_wide)
-			strcat(r, " && !asn_REAL_is_base2(st)");
+		if(rc_wide && rc_base2) {
+			strcat(r, " && asn_REAL_is_base2(st)");
+		} else if(rc_wide) {
+			char txt[96];
+			/*
+			 * The base 10 value of a number, by the digits of the
+			 * literal as written, not by the double it rounds to.
+			 */
+			if(real_literal_text(ct->value, txt, sizeof(txt))
+			   && !strpbrk(txt, "\"\\%")) {
+				free(r);
+				r = malloc(sizeof(txt) + 64);
+				if(!r) abort();
+				snprintf(r, sizeof(txt) + 64,
+					"asn_REAL_equals_decimal(st, \"%s\")", txt);
+			} else {
+				strcat(r, " && !asn_REAL_is_base2(st)");
+			}
+		}
 		return r;
 	case ACT_EL_RANGE:
 	case ACT_EL_LLRANGE:
@@ -331,6 +351,14 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	if(etype == ASN_BASIC_REAL && rc_tree_has_real(ct)) {
 		rc_wide = (arg->flags & A1C_USE_WIDE_TYPES)
 			&& asn1c_REAL_fits(arg, expr) == RL_NOTFIT;
+		rc_base2 = rc_wide && !real_set.universe
+			&& real_set.n_boxes > 0;
+		if(rc_base2) {
+			int bi;
+			for(bi = 0; bi < real_set.n_boxes; bi++)
+				if(real_set.box[bi].bases != ASN1CNST_REAL_BASE2)
+					rc_base2 = 0;
+		}
 		real_vexpr = rc_expr(ct, 1);
 		if(!strcmp(real_vexpr, "1")) {
 			free(real_vexpr);

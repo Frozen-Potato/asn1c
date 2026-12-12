@@ -165,12 +165,14 @@ main(void) {
 	memset(&real, 0, sizeof(real));
 	rc = asn_double2REAL(&real, 1.5);
 	assert(rc == 0);
-	assert(holds(&asn_DEF_Rb10, &real));
+	/* a base 2 value is no value of a type restricted to base 10 (21.5 NOTE 2) */
+	assert(!holds(&asn_DEF_Rb10, &real));
 	assert(holds(&asn_DEF_Rmant, &real));
 	rc = asn_double2REAL(&real, 1E30);
 	assert(rc == 0);
 	assert(!holds(&asn_DEF_Rb10, &real));
-	assert(holds(&asn_DEF_Rmant, &real));
+	/* the base 2 value 1E30 is M x 2^E only with a large M (X.680 21.3 NOTE) */
+	assert(!holds(&asn_DEF_Rmant, &real));
 	rc = asn_double2REAL(&real, 12345678.0);
 	assert(rc == 0);
 	assert(!holds(&asn_DEF_Rb10, &real));

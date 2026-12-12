@@ -625,6 +625,9 @@ _lex_atod(const char *ptr) {
 			"in this compiler! Please contact the asn1c author.\n",
 			ptr, yylineno);
 		errno = ERANGE;
+	} else {
+		/* The digits as written, kept for asn1p_value_fromdouble() */
+		asn1p_value_note_real_text(ptr);
 	}
 	return value;
 }

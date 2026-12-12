@@ -68,7 +68,7 @@ static int emit_member_OER_constraints(arg_t *arg, asn1p_expr_t *expr, const cha
 static int emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx);
 static int emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx);
 static int jer_fixed_bit_string_size(arg_t *arg, asn1p_expr_t *expr, long long *size);
-static int jer_real_base10_only(arg_t *arg, asn1p_expr_t *expr);
+static int jer_real_base_flag(arg_t *arg, asn1p_expr_t *expr);
 static int is_object_cell_type(const asn1p_expr_t *expr);
 static int emit_member_table(arg_t *arg, asn1p_expr_t *expr,
                              asn1c_ioc_table_and_objset_t *);
@@ -3611,22 +3611,58 @@ jer_fixed_bit_string_size(arg_t *arg, asn1p_expr_t *expr, long long *size) {
  *  - 7.2.4: the parts of an INTERSECTION that are not visible are ignored;
  *  - 7.2.6: EXCEPT is ignored.
  */
+/*
+ * A REAL held as REAL_t (-fwide-types) whose value set has base 2 boxes only
+ * (WITH COMPONENTS { ..., base (2) }): the type is constrained to base 2
+ * (X.680 21.8).
+ */
 static int
-jer_real_base10_only(arg_t *arg, asn1p_expr_t *expr) {
-	asn1cnst_real_set_t real_set;
+real_base2_only(arg_t *arg, asn1p_expr_t *expr, const asn1cnst_real_set_t *rs) {
 	int b;
 
-	if(!(arg->flags & A1C_GEN_JER) || !expr->combined_constraints)
+	if(!(arg->flags & A1C_USE_WIDE_TYPES) || rs->universe || rs->n_boxes <= 0)
+		return 0;
+	/* only a REAL held as REAL_t reads the text of XER */
+	if(asn1c_REAL_fits(arg, expr) != RL_NOTFIT)
+		return 0;
+	for(b = 0; b < rs->n_boxes; b++)
+		if(rs->box[b].bases != ASN1CNST_REAL_BASE2)
+			return 0;
+	return 1;
+}
+
+static int
+real_type_base2_only(arg_t *arg, asn1p_expr_t *expr) {
+	asn1cnst_real_set_t real_set;
+
+	if(!expr->combined_constraints)
+		return 0;
+	asn1constraint_real_set(expr->combined_constraints, &real_set);
+	return real_base2_only(arg, expr, &real_set);
+}
+
+static int
+jer_real_base_flag(arg_t *arg, asn1p_expr_t *expr) {
+	asn1cnst_real_set_t real_set;
+	int b, only10 = 1;
+
+	if(!expr->combined_constraints)
 		return 0;
 	if(expr_get_type(arg, expr) != ASN_BASIC_REAL)
 		return 0;
 	asn1constraint_real_set(expr->combined_constraints, &real_set);
-	if(real_set.universe || real_set.n_boxes <= 0 || real_set.special)
+	if(real_set.universe || real_set.n_boxes <= 0)
+		return 0;
+	/* X.680 21.8: a type constrained to base 2 reads a realnumber as the
+	 * base 2 value, which XER decoding of a REAL_t must know */
+	if(real_base2_only(arg, expr, &real_set))
+		return 2;
+	if(!(arg->flags & A1C_GEN_JER) || real_set.special)
 		return 0;
 	for(b = 0; b < real_set.n_boxes; b++)
 		if(real_set.box[b].bases != ASN1CNST_REAL_BASE10)
-			return 0;
-	return 1;
+			only10 = 0;
+	return only10;
 }
 
 static int
@@ -3634,9 +3670,9 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	int save_target = arg->target->target;
 	long long size = 0;
 	int fixed = jer_fixed_bit_string_size(arg, expr, &size);
-	int base10 = jer_real_base10_only(arg, expr);
+	int rflag = jer_real_base_flag(arg, expr);
 
-	if(!fixed && !base10)
+	if(!fixed && !rflag)
 		return 0;
 	if(!fixed) size = -1;
 
@@ -3659,8 +3695,10 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	else
 		OUT("%lld,\t/* Fixed size in bits */\n", size);
 	OUT("0,\t/* No NAME override */\n");
-	if(base10)
+	if(rflag == 1)
 		OUT("1\t/* ASN_JER_REAL_BASE10_ONLY, X.697 23.1.4 */\n");
+	else if(rflag == 2)
+		OUT("2\t/* ASN_JER_REAL_BASE2_ONLY, X.680 21.8 */\n");
 	else
 		OUT("0\t/* No flags */\n");
 	INDENT(-1);
@@ -4255,6 +4293,37 @@ default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
 	       "NOT-A-NUMBER or { mantissa M, base B, exponent E } is "
 	       "supported as a REAL value";
 	return 0;
+}
+
+/*
+ * The text of a finite non-zero REAL or INTEGER value as it was written (the
+ * digits of a realnumber are not those of its double), else the shortest text
+ * that reads back as the same double. 1 and the text in out, or 0.
+ */
+int
+real_literal_text(const asn1p_value_t *dv, char *out, size_t size) {
+	double d;
+	int prec;
+
+	if(!dv || size < 2) return 0;
+	if(dv->type == ATV_INTEGER) {
+		snprintf(out, size, "%s", asn1p_itoa(dv->value.v_integer));
+		return dv->value.v_integer != 0;
+	}
+	if(dv->type != ATV_REAL) return 0;
+	d = dv->value.v_double;
+	if(d != d || d == 0.0 || d > 1.7976931348623157e308
+	   || d < -1.7976931348623157e308)
+		return 0;
+	if(dv->real_text && strlen(dv->real_text) < size) {
+		snprintf(out, size, "%s", dv->real_text);
+		return 1;
+	}
+	for(prec = 15; prec <= 17; prec++) {
+		snprintf(out, size, "%.*g", prec, d);
+		if(strtod(out, NULL) == d) break;
+	}
+	return 1;
 }
 
 int
@@ -4860,7 +4929,7 @@ typedef struct {
 	xv_kind k;
 	const char *p, *e;	/* INT / IDENT text; BRACE: the text inside */
 	const char *op, *oe;	/* BRACE: the text with the braces */
-	char num[32];		/* INT written from a parsed value */
+	char num[128];		/* INT written from a parsed value */
 	uint8_t *s;		/* STR bytes / BITS bits */
 	size_t sl;		/* STR length */
 	int nbits;
@@ -4975,6 +5044,8 @@ xv_from_dv(const asn1p_value_t *dv, xv_t *v, const char *path) {
 			snprintf(v->num, sizeof(v->num), "PLUS-INFINITY");
 		else if(d < -1.7976931348623157e308)
 			snprintf(v->num, sizeof(v->num), "MINUS-INFINITY");
+		else if(dv->real_text && strlen(dv->real_text) < sizeof(v->num))
+			snprintf(v->num, sizeof(v->num), "%s", dv->real_text);
 		else
 			xd_real_text(d, v->num, sizeof(v->num));
 		v->p = v->num;
@@ -5646,6 +5717,67 @@ out:
 
 static int xd_canonical;	/* write a SET OF with its elements sorted */
 
+/*
+ * A text of a REAL base 10 value in a form that is the same for one value
+ * (X.680 21.3, 21.8): 0, 0.0 and 0e5 are one, 1.50 and 15e-1 and 0.15E1 are
+ * one: "[-]d.dddEx", the zeros of the mantissa that do not count dropped, and
+ * "0" or "-0". Written into out (size sz); 0 if the text is no realnumber.
+ */
+#define XD_BASE2_MARK "~b2"	/* a base 2 value, written by { mantissa .. } */
+static int
+xd_real_canon(const char *t, size_t n, char *out, size_t sz) {
+	const char *p = t, *e = t + n, *ip, *fp;
+	size_t il, fl = 0, k, first = 0, last = 0, o = 0, total;
+	long ev = 0;
+	int neg = 0, evneg = 0, any = 0;
+
+	if(p < e && *p == '-') { neg = 1; p++; }
+	ip = p;
+	while(p < e && *p >= '0' && *p <= '9') p++;
+	il = (size_t)(p - ip);
+	if(!il) return 0;
+	fp = p;
+	if(p < e && *p == '.') {
+		fp = ++p;
+		while(p < e && *p >= '0' && *p <= '9') p++;
+		fl = (size_t)(p - fp);
+	}
+	if(p < e && (*p == 'e' || *p == 'E')) {
+		const char *x;
+		p++;
+		if(p < e && (*p == '+' || *p == '-')) evneg = (*p++ == '-');
+		x = p;
+		while(p < e && *p >= '0' && *p <= '9') {
+			if(ev < 100000000L) ev = ev * 10 + (*p - '0');
+			p++;
+		}
+		if(p == x) return 0;
+		if(evneg) ev = -ev;
+	}
+	if(p != e) return 0;
+	total = il + fl;
+	for(k = 0; k < total; k++) {
+		char c = k < il ? ip[k] : fp[k - il];
+		if(c != '0') {
+			if(!any) first = k;
+			last = k;
+			any = 1;
+		}
+	}
+	if(sz < last - first + 48) return 0;
+	if(!any) {
+		snprintf(out, sz, "%s", neg ? "-0" : "0");
+		return 1;
+	}
+	if(neg) out[o++] = '-';
+	out[o++] = first < il ? ip[first] : fp[first - il];
+	out[o++] = '.';
+	for(k = first + 1; k <= last; k++)
+		out[o++] = k < il ? ip[k] : fp[k - il];
+	snprintf(out + o, 40, "E%ld", ev + (long)il - 1 - (long)first);
+	return 1;
+}
+
 static int
 xd_cmp_buf(const void *pa, const void *pb) {
 	const xd_buf_t *a = pa, *b = pb;
@@ -5866,6 +5998,12 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 				tmp[n] = '\0';
 				if(!xd_real_in_range(te, strtod(tmp, NULL), path)) return 0;
 			}
+			if(xd_canonical && n < 400) {
+				/* one text for one value (see xd_real_canon) */
+				char cn[512];
+				if(xd_real_canon(v->p, n, cn, sizeof(cn)))
+					return xd_puts(x, cn);
+			}
 			return xd_put(x, v->p, n);
 		}
 		if(v->k == XV_BRACE) {
@@ -5932,6 +6070,15 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(!xd_real_in_range(te, d, path)) return 0;
 			ok = 1;
 			xd_real_text(d, buf, sizeof(buf));
+			if(xd_canonical) {
+				/* base 2 and base 10 are two values (X.680 21.3 NOTE) */
+				char cn[96];
+				if(xd_real_canon(buf, strlen(buf), cn, sizeof(cn)))
+					snprintf(buf, sizeof(buf), "%s", cn);
+				if(base == 2 && d != 0.0)
+					strncat(buf, XD_BASE2_MARK,
+						sizeof(buf) - strlen(buf) - 1);
+			}
 			return ok && xd_puts(x, buf);
 		}
 		return xd_fail(path, "a REAL value must be a number, "
@@ -6391,9 +6538,13 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	const char *lit;
 	int is_float, is_wide;
 	double d = 0.0;
+	int base = 0, special, dec10, want2;
+	long long mant = 0, expo = 0;
+	char dtxt[128];
 
 	/* Already validated by asn1c_default_callbacks_supported(). */
-	if(!default_real_value(expr->marker.default_value, &d, &why))
+	if(!default_real_value_ex(expr->marker.default_value, &d, &base, &mant,
+	                          &expo, &why))
 		return 0;
 	pv = default_real_text(d);
 	if(!out) {
@@ -6421,19 +6572,41 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	}
 	lit = default_real_c_literal(d);
 
+	/*
+	 * X.680 21.8: a realnumber is the base 10 value, kept with its digits
+	 * as written (REAL_t); but the base 2 value if the type is constrained
+	 * to base 2, and { mantissa M, base 2, exponent E } is a base 2 value
+	 * (21.3 NOTE: two abstract values).
+	 */
+	special = d != d || d > 1.7976931348623157e308
+		|| d < -1.7976931348623157e308 || d == 0.0;
+	want2 = is_wide && !special
+		&& (base == 2 || real_type_base2_only(arg, expr));
+	dec10 = is_wide && !special && !want2;
+	dtxt[0] = '\0';
+	if(dec10) {
+		if(base == 10)
+			snprintf(dtxt, sizeof(dtxt), "%lldE%lld", mant, expo);
+		else if(!real_literal_text(expr->marker.default_value, dtxt,
+		                           sizeof(dtxt)))
+			snprintf(dtxt, sizeof(dtxt), "%s", lit);
+	}
+
 	REDIR(OT_STAT_DEFS);
 
 	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n",
 		expr->_type_unique_index);
 	INDENT(+1);
 	OUT("const %s *st = sptr;\n", ctype);
-	OUT("double v;\n");
+	if(!dec10) OUT("double v;\n");
 	OUT("\n");
 	OUT("if(!st) {\n");
 	OUT("\treturn -1; /* No value is not a default value */\n");
 	OUT("}\n");
 	OUT("\n");
-	if(is_wide) {
+	if(dec10) {
+		/* nothing: compared by the digits */
+	} else if(is_wide) {
 		OUT("if(asn_REAL2double(st, &v))\n");
 		OUT("\treturn -1;\n");
 	} else {
@@ -6454,9 +6627,11 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		OUT("}\n");
 	} else if(is_float) {
 		OUT("return (v != (double)(float)%s);\n", lit);
-	} else if(is_wide) {
+	} else if(dec10) {
 		/* X.680 21.8: the base 10 value, not the base 2 one (21.3 NOTE) */
-		OUT("return (v != %s) || asn_REAL_is_base2(st);\n", lit);
+		OUT("return !asn_REAL_equals_decimal(st, \"%s\");\n", dtxt);
+	} else if(want2) {
+		OUT("return (v != %s) || !asn_REAL_is_base2(st);\n", lit);
 	} else {
 		OUT("return (v != %s);\n", lit);
 	}
@@ -6474,7 +6649,7 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			(d != d) ? "7ff8000000000000ULL"
 			: (d > 0) ? "7ff0000000000000ULL" : "fff0000000000000ULL");
 		OUT("double defv;\n");
-	} else if(!(is_wide && d != 0.0)) {
+	} else if(!(is_wide && d != 0.0) || want2) {
 		OUT("const double defv = %s;\n", lit);
 	}
 	OUT("\n");
@@ -6489,11 +6664,10 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		OUT("memcpy(&defv, &defbits, sizeof(defv));\n");
 	}
 	OUT("/* Install default value %s */\n", pv);
-	if(is_wide && d == d && d != 0.0
-	   && d <= 1.7976931348623157e308 && d >= -1.7976931348623157e308) {
+	if(dec10) {
 		/* X.680 21.8: the realnumber is the base 10 value */
 		OUT("return asn_REAL_set_decimal(st, \"%s\", %d);\n",
-			lit, (int)strlen(lit));
+			dtxt, (int)strlen(dtxt));
 	} else if(is_wide) {
 		OUT("return asn_double2REAL(st, defv);\n");
 	} else {
@@ -8681,7 +8855,7 @@ selector:
     OUT(", ");
 	if(C99_MODE) OUT(".jer_constraints = ");
 	if(member_has_constraints(arg, expr) && (jer_fixed_bit_string_size(arg, expr, 0)
-				 || jer_real_base10_only(arg, expr))) {
+				 || jer_real_base_flag(arg, expr))) {
 		OUT("&asn_JER_memb_%s_constr_%d",
 			MKID(expr), expr->_type_unique_index);
 	} else {
@@ -9015,7 +9189,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		}
         OUT(", ");
         if(jer_fixed_bit_string_size(arg, expr, 0)
-           || jer_real_base10_only(arg, expr)) {
+           || jer_real_base_flag(arg, expr)) {
             OUT("&asn_JER_type_%s_constr_%d",
                 expr_id, expr->_type_unique_index);
         } else {

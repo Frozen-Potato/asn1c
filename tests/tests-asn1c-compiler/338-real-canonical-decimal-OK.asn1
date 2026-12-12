@@ -1,0 +1,23 @@
+-- OK: Everything is fine
+-- With -fwide-types a REAL is a REAL_t that keeps the decimal contents octets
+-- of a base 10 value (X.690 8.5.8: NR1, NR2 or NR3 of ISO 6093) as they were
+-- received (BER). DER (X.690 11.3.2), OER (X.696) and PER (X.691 15.2) write
+-- the one NR3 form that 11.3.2.1 - 11.3.2.6 require, whatever the form was,
+-- and a base 10 value beyond the range of a double is held, written and
+-- compared by its digits (X.680 21.3). See check-338.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .338
+
+ModuleRealCanonicalDecimal
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 338 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Any ::= REAL
+	Tag ::= [APPLICATION 5] IMPLICIT REAL
+	Rec ::= SEQUENCE { a REAL, b REAL OPTIONAL }
+
+END

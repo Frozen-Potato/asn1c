@@ -531,9 +531,69 @@ default_brace_count(const asn1p_value_t *dv) {
 	return n;
 }
 
+/*
+ * The number of a REAL DEFAULT { mantissa M, base B, exponent E } (X.680
+ * 21.5, 21.6, kept as opaque text): M x B^E, base 2 or 10, M not zero.
+ * 1 and the value, or 0 if it is not that notation or not a finite number.
+ */
+static int
+default_real_mantissa_value(const asn1p_value_t *dv, double *out) {
+	static const char *const names[3] = { "mantissa", "base", "exponent" };
+	long long v[3];
+	const char *b = (const char *)dv->value.string.buf;
+	const char *x = b + dv->value.string.size;
+	int i;
+	double d;
+
+#define	SKIPWS	while(b < x && (*b == ' ' || *b == '\t' || *b == '\r' || *b == '\n')) b++
+	SKIPWS;
+	if(b == x || *b != '{') return 0;
+	b++;
+	for(i = 0; i < 3; i++) {
+		size_t l = strlen(names[i]);
+		int neg = 0, nd = 0;
+		long long u = 0;
+		SKIPWS;
+		if(i) {
+			if(b == x || *b != ',') return 0;
+			b++;
+			SKIPWS;
+		}
+		if((size_t)(x - b) < l || memcmp(b, names[i], l)) return 0;
+		b += l;
+		SKIPWS;
+		if(b < x && *b == '-') { neg = 1; b++; SKIPWS; }
+		while(b < x && *b >= '0' && *b <= '9') {
+			if(u > 100000000000000000LL) return 0;
+			u = u * 10 + (*b - '0');
+			b++; nd++;
+		}
+		if(!nd) return 0;
+		v[i] = neg ? -u : u;
+	}
+	SKIPWS;
+	if(b == x || *b != '}') return 0;
+#undef	SKIPWS
+	if((v[1] != 2 && v[1] != 10) || v[0] == 0) return 0;
+	if(v[2] > 100000 || v[2] < -100000) return 0;
+	if(v[1] == 10) {
+		char t[80];
+		snprintf(t, sizeof(t), "%lldE%lld", v[0], v[2]);
+		d = strtod(t, NULL);
+	} else {
+		d = (double)v[0];
+		for(i = 0; i < v[2] && d - d == 0.0; i++) d *= 2.0;
+		for(i = 0; i < -v[2] && d != 0.0; i++) d /= 2.0;
+	}
+	if(d - d != 0.0) return 0;
+	*out = d;
+	return 1;
+}
+
 static int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
+	double mantissa_value = 0.0;
 	asn1p_expr_t *top_parent;
 	asn1p_expr_type_e etype;
 	asn1p_value_t *dv = expr->marker.default_value;
@@ -644,6 +704,12 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_INTEGER) {
 		if(asn1constraint_real_in_subtype(expr->combined_constraints,
 				(double)dv->value.v_integer) == 0)
+			bad = 1;
+	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_UNPARSED
+		  && default_real_mantissa_value(dv, &mantissa_value)) {
+		/* { mantissa M, base B, exponent E }: the number M x B^E (X.680 21.5) */
+		if(asn1constraint_real_in_subtype(expr->combined_constraints,
+				mantissa_value) == 0)
 			bad = 1;
 	} else if((etype == ASN_BASIC_OCTET_STRING || etype == ASN_BASIC_BIT_STRING)
 		  && dv->type == ATV_BITVECTOR

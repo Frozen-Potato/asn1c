@@ -60,6 +60,7 @@ int default_named_bits(asn1p_expr_t *term, const asn1p_value_t *dv,
 int default_real_value(const asn1p_value_t *dv, double *out, const char **why);
 int default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
                           long long *m_out, long long *e_out, const char **why);
+int real_literal_text(const asn1p_value_t *dv, char *out, size_t size);
 int real_mantissa_form(const asn1p_value_t *dv, long long *m, int *base,
                        long long *e, const char **why);
 int default_string_width(asn1p_expr_type_e etype);

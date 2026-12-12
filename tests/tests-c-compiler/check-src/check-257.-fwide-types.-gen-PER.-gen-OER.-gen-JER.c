@@ -291,10 +291,11 @@ check_decoder(void) {
 	REFUSE(&asn_DEF_Plain, "{\"base10Value\":1");
 	REFUSE(&asn_DEF_Plain, "{base10Value:1}");
 	REFUSE(&asn_DEF_Plain, "[1.5]");
-	/* Out of the range of a double, as for the number form (X.680 21) */
-	REFUSE(&asn_DEF_Plain, "{\"base10Value\":1E400}");
-	REFUSE(&asn_DEF_Plain, "{\"base10Value\":-1E400}");
-	REFUSE(&asn_DEF_Plain, "{\"base10Value\":1E-400}");
+	/*
+	 * Out of the range of a double: a number is a base 2 value (no double,
+	 * refused), the base10Value object is a base 10 value held by its
+	 * digits (X.680 21.3; check-338).
+	 */
 	REFUSE(&asn_DEF_Plain, "1E400");
 }
 

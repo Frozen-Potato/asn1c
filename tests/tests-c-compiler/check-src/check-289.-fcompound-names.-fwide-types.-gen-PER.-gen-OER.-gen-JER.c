@@ -57,6 +57,12 @@ check(const asn_TYPE_descriptor_t *td, const void *st) {
  * round-tripped in the binary syntaxes (text_ok = 0).
  */
 static int text_ok = 1;
+/*
+ * The id last set is a base 2 value: XER text has only the base 10 value of
+ * a realnumber (X.680 21.8), so XER does not carry it (REAL_compare() tells
+ * the two bases apart, X.680 21.3 NOTE).
+ */
+static int base2_id;
 
 /* the value is valid and encodes and decodes to an equal value everywhere */
 static void
@@ -68,6 +74,9 @@ roundtrip(const asn_TYPE_descriptor_t *td, const void *st) {
 		if(!text_ok && (syntaxes[i] == ATS_BASIC_XER
 		                || syntaxes[i] == ATS_CANONICAL_XER
 		                || syntaxes[i] == ATS_JER))
+			continue;
+		if(base2_id && (syntaxes[i] == ATS_BASIC_XER
+		                || syntaxes[i] == ATS_CANONICAL_XER))
 			continue;
 		asn_encode_to_new_buffer_result_t r =
 			asn_encode_to_new_buffer(0, syntaxes[i], td, st);
@@ -107,6 +116,7 @@ static const cand_t cand_R[] = {
 
 static void
 setid_R(REAL_t *p, const cand_t *c) {
+	base2_id = c->form == 'b';
 	memset(p, 0, sizeof(*p));
 	switch(c->form) {
 	case 'z':
@@ -256,9 +266,9 @@ CASES(R, FILL4)
 /* the bytes: the id is a plain REAL, the open type the plain type */
 static void
 bytes(void) {
-	/* the id 1.5 as a base 10 value: 03 "1.5E+0" */
-	static const uint8_t want[] = {0x30, 0x0e, 0x80, 0x07, 0x03, 0x31, 0x2e,
-	                               0x35, 0x45, 0x2b, 0x30, 0xa1, 0x03, 0x02,
+	/* the id 1.5 as a base 10 value: 03 "15.E-1" (X.690 11.3.2) */
+	static const uint8_t want[] = {0x30, 0x0e, 0x80, 0x07, 0x03, 0x31, 0x35,
+	                               0x2e, 0x45, 0x2d, 0x31, 0xa1, 0x03, 0x02,
 	                               0x01, 0x07};
 	SeqR_t s;
 	asn_encode_to_new_buffer_result_t r;

@@ -1309,6 +1309,19 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
     return 0;
 }
 
+/* The text without the marks of a base 2 REAL value (see asn1c_C.c). */
+static char *
+ioc_strip_b2(const char *t) {
+    char *r = strdup(t), *o = r;
+    if(!r) return NULL;
+    for(; *t; ) {
+        if(!strncmp(t, "~b2", 3)) t += 3;
+        else *o++ = *t++;
+    }
+    *o = '\0';
+    return r;
+}
+
 /*
  * The ids of two objects of a set are unambiguous (X.681 9.7). Values of a
  * SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF identifier field are equal
@@ -1353,7 +1366,33 @@ asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset) {
             if(!text[a]) continue;
             for(size_t b = a + 1; b < ioct->rows && !rc; b++) {
                 int same_rest = 1;
-                if(!text[b] || strcmp(text[a], text[b])) continue;
+                if(!text[b]) continue;
+                if(strcmp(text[a], text[b])) {
+                    /*
+                     * A base 2 and a base 10 value of one number in a REAL
+                     * member are two values (X.680 21.3 NOTE), but the table
+                     * holds the value as XER text, where a realnumber is the
+                     * base 10 value (X.680 21.8): the object of the base 2
+                     * value could never be selected.
+                     */
+                    char *sa = ioc_strip_b2(text[a]);
+                    char *sb = ioc_strip_b2(text[b]);
+                    int same = sa && sb && strcmp(sa, sb) == 0;
+                    free(sa); free(sb);
+                    if(!same) continue;
+                    FATAL("Information object set %s at line %d has two "
+                          "objects whose identifier %s differs in a REAL "
+                          "member only by the base of the number (base 2 "
+                          "and base 10): they are two values (X.680 21.3 "
+                          "NOTE), but the table of a composite identifier "
+                          "holds it as XER text, where a realnumber is the "
+                          "base 10 value (X.680 21.8), so the second object "
+                          "could never be selected",
+                          objset->Identifier, objset->_lineno,
+                          ioct->row[0]->column[cn].field->Identifier);
+                    rc = -1;
+                    continue;
+                }
                 for(size_t k = 0; k < ioct->row[a]->columns && same_rest; k++) {
                     const asn1p_expr_t *va, *vb;
                     if(k == cn) continue;

@@ -57,6 +57,13 @@ typedef struct asn1p_value_s {
 			struct asn1p_value_s *value;
 		} choice_identifier;
 	} value;
+
+	/*
+	 * ATV_REAL read from the source: the number as it was written (the
+	 * digits, a minus sign, an exponent), else NULL. A double cannot hold
+	 * the digits of 0.1000000000000000055511151231257827.
+	 */
+	char *real_text;
 } asn1p_value_t;
 
 /*
@@ -71,6 +78,8 @@ asn1p_value_t *asn1p_value_fromconstr(struct asn1p_constraint_s *ct, int dc);
 asn1p_value_t *asn1p_value_frombits(uint8_t *bits, int size_in_bits, int dc);
 asn1p_value_t *asn1p_value_frombuf(char *buffer, int size, int do_copy);
 asn1p_value_t *asn1p_value_fromdouble(double);
+/* The lexer tells the text of the realnumber it has just read (see above). */
+void asn1p_value_note_real_text(const char *text);
 asn1p_value_t *asn1p_value_fromint(asn1c_integer_t);
 asn1p_value_t *asn1p_value_fromtype(struct asn1p_expr_s *);
 asn1p_value_t *asn1p_value_clone(asn1p_value_t *);

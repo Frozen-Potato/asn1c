@@ -192,12 +192,35 @@ asn1p_value_frombuf(char *buffer, int size, int do_copy) {
 	}
 }
 
+/*
+ * The text of the realnumber token that the lexer read last, until the
+ * grammar action that makes its value takes it (the token is reduced right
+ * away). It is used only for the double it reads back as.
+ */
+static char *real_text_pending;
+
+void
+asn1p_value_note_real_text(const char *text) {
+	free(real_text_pending);
+	real_text_pending = text ? strdup(text) : NULL;
+	if(real_text_pending && real_text_pending[0] == '+') {
+		memmove(real_text_pending, real_text_pending + 1,
+			strlen(real_text_pending));
+	}
+}
+
 asn1p_value_t *
 asn1p_value_fromdouble(double d) {
 	asn1p_value_t *v = calloc(1, sizeof *v);
 	if(v) {
 		v->value.v_double = d;
 		v->type = ATV_REAL;
+		if(real_text_pending) {
+			if(strtod(real_text_pending, NULL) == d) {
+				v->real_text = real_text_pending;
+				real_text_pending = NULL;
+			}
+		}
 	}
 	return v;
 }
@@ -239,7 +262,12 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 		case ATV_NULL:
 			return calloc(1, sizeof(*clone));
 		case ATV_REAL:
-			return asn1p_value_fromdouble(v->value.v_double);
+			clone = asn1p_value_fromdouble(v->value.v_double);
+			if(clone && v->real_text) {
+				free(clone->real_text);
+				clone->real_text = strdup(v->real_text);
+			}
+			return clone;
 		case ATV_TYPE:
 			return asn1p_value_fromtype(v->value.v_type);
 		case ATV_INTEGER:
@@ -310,6 +338,8 @@ asn1p_value_free(asn1p_value_t *v) {
 			asn1p_expr_free(v->value.v_type);
 			break;
 		case ATV_REAL:
+			free(v->real_text);
+			break;
 		case ATV_INTEGER:
 		case ATV_MIN:
 		case ATV_MAX:

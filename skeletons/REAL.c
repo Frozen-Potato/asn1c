@@ -65,6 +65,8 @@ static int asn_isfinite(double d) {
 #endif
 #endif  /* clang */
 
+static int REAL__is_decimal_value(const REAL_t *st);
+
 /*
  * REAL basic type description.
  */
@@ -76,7 +78,7 @@ asn_TYPE_operation_t asn_OP_REAL = {
 	REAL_print,
 	REAL_compare,
 	ber_decode_primitive,
-	der_encode_primitive,
+	REAL_encode_der,
 	REAL_decode_xer,
 	REAL_encode_xer,
 #ifdef	ASN_DISABLE_OER_SUPPORT
@@ -257,7 +259,7 @@ REAL__format_shortest(char *out, size_t outsize, double d, int is_float,
  * and no trailing zeros, in digits[] (room for n bytes), their count in *nd,
  * the decimal exponent of the first digit in *exp10 (the value is
  * d1.d2d3... x 10^exp10), and the sign. A comma is read as the decimal mark.
- * The exponent is limited to 10^9 in magnitude (a larger one is that limit).
+ * An exponent of more than nine digits is refused (-1).
  * Returns 0 for a finite non-zero number, 1 for a zero (digits all zero; *neg
  * tells whether it was written with a minus sign), -1 if the text is not an
  * ISO 6093 number.
@@ -291,11 +293,11 @@ REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
 		if(p < end && (*p == '+' || *p == '-')) eneg = (*p++ == '-');
 		ep = p;
 		while(p < end && *p >= '0' && *p <= '9') {
-			if(ev < 1000000000L) ev = ev * 10 + (*p - '0');
+			if(ev > 99999999L) return -1;	/* beyond 9 digits */
+			ev = ev * 10 + (*p - '0');
 			p++;
 		}
 		if(p == ep) return -1;
-		if(ev > 1000000000L) ev = 1000000000L;
 		if(eneg) ev = -ev;
 	}
 	if(p != end) return -1;
@@ -326,7 +328,7 @@ asn_REAL_is_base2(const REAL_t *st) {
 	double d;
 
 	if(!st || !st->buf || st->size < 2 || !(st->buf[0] & 0x80)) return 0;
-	if(asn_REAL2double(st, &d)) return 0;
+	if(asn_REAL2double(st, &d)) return errno == ERANGE;	/* beyond a double */
 	return d != 0.0;
 }
 
@@ -386,6 +388,71 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 	st->buf = buf;
 	st->size = (size_t)(o - buf);
 	return 0;
+}
+
+/*
+ * X.690 11.3.2 (CER, DER), X.691 15.2 (PER) and X.696 (OER): the decimal
+ * contents octets of a base 10 value are the one NR3 form that
+ * asn_REAL_set_decimal() writes, whatever form (NR1, NR2, NR3 with spaces, a
+ * plus sign, an exponent without a decimal mark, a comma) they were received
+ * in. If st holds decimal contents, tmp is filled with that form (the caller
+ * frees tmp->buf) and 1 is returned; else 0 and tmp is empty.
+ */
+static int
+REAL__canonical_decimal(const REAL_t *st, REAL_t *tmp) {
+	memset(tmp, 0, sizeof(*tmp));
+	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0)) return 0;
+	if((st->buf[0] & 0x3F) < 1 || (st->buf[0] & 0x3F) > 3) return 0;
+	if(asn_REAL_set_decimal(tmp, (const char *)st->buf + 1, st->size - 1)) {
+		if(tmp->buf) FREEMEM(tmp->buf);
+		memset(tmp, 0, sizeof(*tmp));
+		return 0;	/* Not an ISO 6093 number: written as it is */
+	}
+	return 1;
+}
+
+asn_enc_rval_t
+REAL_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+                int tag_mode, ber_tlv_tag_t tag,
+                asn_app_consume_bytes_f *cb, void *app_key) {
+	REAL_t tmp;
+	asn_enc_rval_t erval;
+
+	if(!REAL__canonical_decimal((const REAL_t *)sptr, &tmp))
+		return der_encode_primitive(td, sptr, tag_mode, tag, cb, app_key);
+	erval = der_encode_primitive(td, &tmp, tag_mode, tag, cb, app_key);
+	if(erval.structure_ptr == &tmp) erval.structure_ptr = sptr;
+	FREEMEM(tmp.buf);
+	return erval;
+}
+
+/*
+ * 1 if st is a base 10 value (decimal contents octets) equal to the number
+ * written by text (a realnumber, with an optional minus sign), compared by
+ * the digits: no double is involved. A zero is no base 10 value (X.680 21.3
+ * NOTE), so 0 for a zero text.
+ */
+int
+asn_REAL_equals_decimal(const REAL_t *st, const char *text) {
+	char *da, *db;
+	int na = 0, nb = 0, sa = 0, sb = 0, ra, rb, eq = 0;
+	long ea = 0, eb = 0;
+
+	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0) || !text)
+		return 0;
+	da = (char *)MALLOC(st->size);
+	db = (char *)MALLOC(strlen(text) + 1);
+	if(da && db) {
+		ra = REAL__decimal_parse(st->buf + 1, st->size - 1, da, &na, &ea,
+		                         &sa);
+		rb = REAL__decimal_parse((const uint8_t *)text, strlen(text), db,
+		                         &nb, &eb, &sb);
+		eq = ra == 0 && rb == 0 && sa == sb && na == nb && ea == eb
+		     && memcmp(da, db, (size_t)na) == 0;
+	}
+	if(da) FREEMEM(da);
+	if(db) FREEMEM(db);
+	return eq;
 }
 
 ssize_t
@@ -496,7 +563,7 @@ REAL_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 
 	if(!st || !st->buf)
 		ret = cb("<absent>", 8, app_key);
-	else if(asn_REAL2double(st, &d))
+	else if(!REAL__is_decimal_value(st) && asn_REAL2double(st, &d))
 		ret = cb("<error>", 7, app_key);
 	else
 		ret = REAL__dump_REAL(st, 0, cb, app_key);
@@ -504,6 +571,95 @@ REAL_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 	return (ret < 0) ? -1 : 0;
 }
 
+/*
+ * Whether st is a base 10 finite non-zero value that its digits give (X.690
+ * 8.5.8): such a value is written, checked and compared by its digits, also
+ * when it is beyond the range of a double (X.680 21.3).
+ */
+static int
+REAL__is_decimal_value(const REAL_t *st) {
+	char *digits;
+	int nd = 0, neg = 0, ret;
+	long exp10 = 0;
+
+	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0)) return 0;
+	if((st->buf[0] & 0x3F) < 1 || (st->buf[0] & 0x3F) > 3) return 0;
+	digits = (char *)MALLOC(st->size);
+	if(!digits) return 0;
+	ret = REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd,
+	                          &exp10, &neg);
+	FREEMEM(digits);
+	return ret == 0;
+}
+
+/*
+ * The place of a value among the numbers (X.680 51.4.2 NOTE): the double it
+ * is, and when a decimal value is beyond the range of a double, the nearest
+ * double (or zero for a tiny one) with *adj telling that the value is
+ * above (+1) or below (-1) it. Returns 0 if st holds no REAL.
+ */
+static int
+REAL__place(const REAL_t *st, double *d, int *adj, int *dec) {
+	*adj = 0;
+	*dec = REAL__is_decimal_value(st);
+	if(!asn_REAL2double(st, d)) return 1;
+	if(!*dec || errno != ERANGE) return 0;
+	{
+		char *digits;
+		int nd = 0, neg = 0;
+		long exp10 = 0;
+
+		digits = (char *)MALLOC(st->size);
+		if(!digits) return 0;
+		REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd,
+		                    &exp10, &neg);
+		FREEMEM(digits);
+		if(exp10 > 0) *d = neg ? -DBL_MAX : DBL_MAX;
+		else *d = 0.0;
+		*adj = neg ? -1 : 1;
+	}
+	return 1;
+}
+
+/* The digits of two base 10 values: <0, 0, >0 as a is below, equal, above b. */
+static int
+REAL__cmp_digits(const REAL_t *a, const REAL_t *b) {
+	char *da, *db;
+	int na = 0, nb = 0, sa = 0, sb = 0, r = 0, k;
+	long ea = 0, eb = 0;
+
+	da = (char *)MALLOC(a->size);
+	db = (char *)MALLOC(b->size);
+	if(da && db) {
+		REAL__decimal_parse(a->buf + 1, a->size - 1, da, &na, &ea, &sa);
+		REAL__decimal_parse(b->buf + 1, b->size - 1, db, &nb, &eb, &sb);
+		if(sa != sb) {
+			r = sa ? -1 : 1;
+		} else {
+			if(ea != eb) {
+				r = ea < eb ? -1 : 1;
+			} else {
+				for(k = 0; k < na && k < nb && da[k] == db[k]; k++) ;
+				if(k < na && k < nb) r = da[k] < db[k] ? -1 : 1;
+				else r = na == nb ? 0 : (na < nb ? -1 : 1);
+			}
+			if(sa) r = -r;
+		}
+	}
+	if(da) FREEMEM(da);
+	if(db) FREEMEM(db);
+	return r;
+}
+
+/*
+ * Compare two values. Two base 10 values are compared by their digits, so
+ * values that differ below the precision of a double, or are beyond its
+ * range, are two values; a base 10 value and a base 2 value of one number
+ * are two abstract values (X.680 21.3 NOTE) and never compare equal: the
+ * base 10 one is the smaller (the order of the numbers is that of the
+ * doubles then, which is approximate for a base 10 value with more digits
+ * than a double holds). Plus and minus zero compare equal as before.
+ */
 int
 REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
              const void *bptr) {
@@ -513,11 +669,14 @@ REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     (void)td;
 
     if(a && b) {
-        double adbl, bdbl;
+        double adbl = 0.0, bdbl = 0.0;
+        int adj_a, adj_b, dec_a, dec_b;
         int ra, rb;
-        ra = asn_REAL2double(a, &adbl);
-        rb = asn_REAL2double(b, &bdbl);
-        if(ra == 0 && rb == 0) {
+        ra = REAL__place(a, &adbl, &adj_a, &dec_a);
+        rb = REAL__place(b, &bdbl, &adj_b, &dec_b);
+        if(ra && rb) {
+            if(dec_a && dec_b)
+                return REAL__cmp_digits(a, b);
             if(asn_isnan(adbl)) {
                 if(asn_isnan(bdbl)) {
                     return 0;
@@ -532,10 +691,14 @@ REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                 return -1;
             } else if(adbl > bdbl) {
                 return 1;
+            } else if(adj_a != adj_b) {
+                return adj_a < adj_b ? -1 : 1;
+            } else if(dec_a != dec_b) {
+                return dec_a ? -1 : 1;
             } else {
                 return 0;
             }
-        } else if(ra) {
+        } else if(!ra) {
             return -1;
         } else {
             return 1;
@@ -557,7 +720,8 @@ REAL_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 
 	(void)ilevel;
 
-	if(!st || !st->buf || asn_REAL2double(st, &d))
+	if(!st || !st->buf
+	   || (!REAL__is_decimal_value(st) && asn_REAL2double(st, &d)))
 		ASN__ENCODE_FAILED;
 
 	er.encoded = REAL__dump_REAL(st, flags & XER_F_CANONICAL, cb, app_key);
@@ -719,27 +883,37 @@ REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	}
 
 	value = strtod(b, &endptr);
-	/*
-	 * X.680 21: PLUS-INFINITY, MINUS-INFINITY and minus zero are values
-	 * distinct from every number. A number that does not fit a double
-	 * (1E400, or a nonzero one that underflows to zero) is not stored as
-	 * one of them: it is refused.
-	 */
-	if(endptr != b
-	   && (!asn_isfinite(value)
-	       || (value == 0.0 && REAL__text_has_nonzero_digit(b)))) {
-		FREEMEM(b);
-		return XPBD_BROKEN_ENCODING;
-	}
 	if(endptr == b) {
 		FREEMEM(b);
 		return XPBD_BROKEN_ENCODING;
+	}
+	/*
+	 * X.680 21.8: if the type is constrained to base 2, the realnumber is
+	 * the base 2 value of the number, or the nearest one where there is no
+	 * exact base 2 value (a "locally-defined precision"). PLUS-INFINITY,
+	 * MINUS-INFINITY and minus zero are values distinct from every number,
+	 * so a number that does not fit a double (1E400, or a nonzero one that
+	 * underflows to zero) is refused then, as it has no base 2 value.
+	 */
+	if(td && td->encoding_constraints.jer_constraints
+	   && (td->encoding_constraints.jer_constraints->flags
+	       & ASN_JER_REAL_BASE2_ONLY)) {
+		int ret;
+		if(!asn_isfinite(value)
+		   || (value == 0.0 && REAL__text_has_nonzero_digit(b))) {
+			FREEMEM(b);
+			return XPBD_BROKEN_ENCODING;
+		}
+		FREEMEM(b);
+		ret = asn_double2REAL(st, value);
+		return ret ? XPBD_SYSTEM_FAILURE : XPBD_BODY_CONSUMED;
 	}
 
 	/*
 	 * X.680 21.8: a realnumber (and "-" realnumber) is the base 10 value,
 	 * or plus zero (minus zero), so it is kept as the decimal digits that
-	 * were written (X.690 8.5.8, 11.3.2), not as the nearest binary number.
+	 * were written (X.690 8.5.8, 11.3.2), not as the nearest binary number,
+	 * also when they are beyond the range of a double.
 	 */
 	{
 		int ret = asn_REAL_set_decimal(st, b, strlen(b));
@@ -800,8 +974,13 @@ REAL__wcomps_rep_ok(int negative, asn_int_t m, asn_int_t e, int base,
     }
 }
 
-int
-asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set) {
+/*
+ * As asn_REAL_wcomps_double(), the bases of the boxes that count are only
+ * those in the mask (ASN_REAL_WC_BASE2, ASN_REAL_WC_BASE10).
+ */
+static int
+REAL__wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set,
+                    int mask) {
     int negative;
     double a;
     asn_int_t m2 = 0, e2 = 0;	/* Base 2: M x 2^E, M odd */
@@ -824,8 +1003,9 @@ asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set) {
 
     for(i = 0; i < set->n_boxes; i++) {
         const asn_REAL_wcomps_box_t *b = &set->boxes[i];
+        int bases = b->bases & mask;
 
-        if((b->bases & ASN_REAL_WC_BASE2) && !have2) {
+        if((bases & ASN_REAL_WC_BASE2) && !have2) {
             int ex;
             double f = frexp(a, &ex);	/* a = f x 2^ex, 0.5 <= f < 1 */
             m2 = (asn_int_t)ldexp(f, 53);	/* Exact: at most 53 bits */
@@ -836,7 +1016,7 @@ asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set) {
             }
             have2 = 1;
         }
-        if((b->bases & ASN_REAL_WC_BASE10) && !have10) {
+        if((bases & ASN_REAL_WC_BASE10) && !have10) {
             char digits[24];
             int exp10, neg, n, k;
             n = REAL__shortest_digits(a, is_float, digits, &exp10, &neg);
@@ -846,14 +1026,63 @@ asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set) {
             e10 = (asn_int_t)exp10 - (n - 1);
             have10 = 1;
         }
-        if((b->bases & ASN_REAL_WC_BASE2)
+        if((bases & ASN_REAL_WC_BASE2)
            && REAL__wcomps_rep_ok(negative, m2, e2, 2, b))
             return 1;
-        if((b->bases & ASN_REAL_WC_BASE10)
+        if((bases & ASN_REAL_WC_BASE10)
            && REAL__wcomps_rep_ok(negative, m10, e10, 10, b))
             return 1;
     }
     return 0;
+}
+
+int
+asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set) {
+    return REAL__wcomps_double(d, is_float, set,
+                               ASN_REAL_WC_BASE2 | ASN_REAL_WC_BASE10);
+}
+
+/*
+ * A base 10 value, by its digits (never through a double, X.690 8.5.8): the
+ * value M x 10^E with M the digits without trailing zeros, in a box that
+ * admits base 10. A mantissa of more than 18 digits has no 64-bit
+ * representation, as in REAL__wcomps_rep_ok().
+ */
+static int
+REAL__wcomps_decimal(const REAL_t *st, const asn_REAL_wcomps_t *set) {
+    char *digits;
+    int nd = 0, neg = 0, ret, i, k, ok = 0;
+    long exp10 = 0;
+    asn_int_t m = 0, e;
+
+    digits = (char *)MALLOC(st->size);
+    if(!digits) return 0;
+    ret = REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd, &exp10,
+                              &neg);
+    if(ret) {
+        FREEMEM(digits);
+        return 0;
+    }
+    e = (asn_int_t)exp10 - (nd - 1);
+    for(k = 0; k < nd && k < 18; k++)
+        m = m * 10 + (digits[k] - '0');
+    FREEMEM(digits);
+    for(i = 0; i < set->n_boxes && !ok; i++) {
+        const asn_REAL_wcomps_box_t *b = &set->boxes[i];
+        if(!(b->bases & ASN_REAL_WC_BASE10)) continue;
+        if(nd <= 18) {
+            ok = REAL__wcomps_rep_ok(neg, m, e, 10, b);
+        } else {
+            asn_int_t hi = e;
+            if(neg ? (b->bounded & ASN_REAL_WC_MANT_MIN)
+                   : (b->bounded & ASN_REAL_WC_MANT_MAX))
+                continue;
+            if((b->bounded & ASN_REAL_WC_EXP_MAX) && hi > b->exp_max)
+                hi = b->exp_max;
+            ok = !(b->bounded & ASN_REAL_WC_EXP_MIN) || hi >= b->exp_min;
+        }
+    }
+    return ok;
 }
 
 /*
@@ -885,8 +1114,18 @@ asn_REAL_cmp_double(double d, int kind, double c) {
 int
 asn_REAL_wcomps_REAL(const REAL_t *st, const asn_REAL_wcomps_t *set) {
     double d;
+    /*
+     * A base 10 value (a decimal encoding) is in the boxes that admit
+     * base 10 and a base 2 value in those that admit base 2: they are two
+     * values of one number (X.680 21.3 NOTE, 21.5 NOTE 2). Zero and the
+     * special values have no base.
+     */
+    if(REAL__is_decimal_value(st)) return REAL__wcomps_decimal(st, set);
     if(asn_REAL2double(st, &d)) return 0;
-    return asn_REAL_wcomps_double(d, 0, set);
+    return REAL__wcomps_double(d, 0, set,
+                               asn_REAL_is_base2(st)
+                                   ? ASN_REAL_WC_BASE2
+                                   : (ASN_REAL_WC_BASE2 | ASN_REAL_WC_BASE10));
 }
 
 int
@@ -1354,13 +1593,19 @@ REAL_encode_oer(const asn_TYPE_descriptor_t *td,
         ASN__ENCODE_FAILED;
     }
 
-    /* Encode a fake REAL */
-    len_len = oer_serialize_length(st->size, cb, app_key);
-    if(len_len < 0 || cb(st->buf, st->size, app_key) < 0) {
-        ASN__ENCODE_FAILED;
-    } else {
-        er.encoded = len_len + st->size;
-        ASN__ENCODED_OK(er);
+    /* Encode a fake REAL, decimal contents in the canonical form (X.690 11.3.2) */
+    {
+        REAL_t tmp;
+        const REAL_t *w = REAL__canonical_decimal(st, &tmp) ? &tmp : st;
+        len_len = oer_serialize_length(w->size, cb, app_key);
+        if(len_len < 0 || cb(w->buf, w->size, app_key) < 0) {
+            if(w == &tmp) FREEMEM(tmp.buf);
+            ASN__ENCODE_FAILED;
+        } else {
+            er.encoded = len_len + w->size;
+            if(w == &tmp) FREEMEM(tmp.buf);
+            ASN__ENCODED_OK(er);
+        }
     }
 }
 
@@ -1433,8 +1678,16 @@ asn_enc_rval_t
 REAL_encode_uper(const asn_TYPE_descriptor_t *td,
                  const asn_per_constraints_t *constraints, const void *sptr,
                  asn_per_outp_t *po) {
+    REAL_t tmp;
+    asn_enc_rval_t er;
     (void)constraints;	/* No PER visible constraints */
-	return OCTET_STRING_encode_uper(td, 0, sptr, po);
+    /* X.691 15.2: the contents octets of CER and DER (X.690 11.3.2) */
+    if(!REAL__canonical_decimal((const REAL_t *)sptr, &tmp))
+        return OCTET_STRING_encode_uper(td, 0, sptr, po);
+    er = OCTET_STRING_encode_uper(td, 0, &tmp, po);
+    if(er.structure_ptr == &tmp) er.structure_ptr = sptr;
+    FREEMEM(tmp.buf);
+    return er;
 }
 
 asn_dec_rval_t
@@ -1450,8 +1703,16 @@ asn_enc_rval_t
 REAL_encode_aper(const asn_TYPE_descriptor_t *td,
                  const asn_per_constraints_t *constraints,
                  const void *sptr, asn_per_outp_t *po) {
+	REAL_t tmp;
+	asn_enc_rval_t er;
 	(void)constraints;	/* No PER visible constraints */
-	return OCTET_STRING_encode_aper(td, 0, sptr, po);
+	/* X.691 15.2: the contents octets of CER and DER (X.690 11.3.2) */
+	if(!REAL__canonical_decimal((const REAL_t *)sptr, &tmp))
+		return OCTET_STRING_encode_aper(td, 0, sptr, po);
+	er = OCTET_STRING_encode_aper(td, 0, &tmp, po);
+	if(er.structure_ptr == &tmp) er.structure_ptr = sptr;
+	FREEMEM(tmp.buf);
+	return er;
 }
 
 #endif  /* ASN_DISABLE_PER_SUPPORT */

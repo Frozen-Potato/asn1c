@@ -1,4 +1,41 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): With -fwide-types a REAL (REAL_t) holds its base 10
+      value by the digits that were written (X.680 21.3, 21.8; X.690 8.5.8):
+      DER (new REAL_encode_der), OER and PER now write the decimal contents in
+      the one NR3 form that X.690 11.3.2.1 - 11.3.2.6 require (BER NR1 or NR2
+      "1.5" was written as 02 31 2e 35, now 03 31 35 2e 45 2d 31 "15.E-1";
+      spaces, a plus sign, a comma and zeros that do not count are dropped, a
+      decimal zero is plus zero or minus zero) (KNOWN-ISSUES row 250). The
+      check REAL (WITH COMPONENTS { ..., base (10) }) and base (2) tell the
+      base of the value, a decimal against base 10 boxes by its digits and a
+      binary value against base 2 boxes (21.5 NOTE 2) (row 251). In a type
+      constrained to base 2 the XER realnumber, a DEFAULT and a single value
+      are the base 2 value (21.8, last sentence), for which the generator sets
+      the new flag ASN_JER_REAL_BASE2_ONLY in the JER constraints table (also
+      without -gen-JER) that the XER decoder reads (row 252). A REAL single
+      value, a union of them and a DEFAULT are the digits written, kept by the
+      lexer (new asn1p_value_t.real_text), compared with the new
+      asn_REAL_equals_decimal() and installed with asn_REAL_set_decimal(): 0.1
+      and 0.1000000000000000055511151231257827 are two values and a literal of
+      more digits than a double keeps them (row 253). A base 10 value outside
+      the range of a double (1E400, 1E-400) is decoded from XER and JER,
+      printed, written as XER, JER, DER, OER, PER and checked by WITH
+      COMPONENTS; value ranges still need a double and an exponent of more than
+      nine digits is refused (row 254). REAL_compare() compares base 10 values
+      by their digits and never calls a base 10 and a base 2 value of one
+      number equal (row 255). Test: check-338, check-339, check-340.
+    * Fixed: the UNIQUE check of a composite identifier compares the REAL
+      members as abstract values: { a 1, r 0 }, { a 1, r 0.0 } and { a 1, r
+      0e5 } are one value, so are 1.5, 15e-1 and { mantissa 15, base 10,
+      exponent -1 }, and a base 2 value { mantissa 3, base 2, exponent -1 }
+      is another (X.680 21.3, 21.8) (KNOWN-ISSUES row 258). The table of a
+      composite identifier holds a value as XER text, where a realnumber is the
+      base 10 value, so a set with the base 2 and the base 10 value of one
+      number in a REAL member is refused by the code generator with that
+      reason instead of being called one value (row 259). A REAL DEFAULT {
+      mantissa M, base B, exponent E } is judged against the subtype of the
+      member like the other REAL notations (row 264). Test: 341, 341b, 341c,
+      341d, 342, 342b, 342c, 342d, check-real-literal.sh.
     * Fixed: Go: an INTEGER with an open edge or a bound beyond 64 bits that
       the C generator holds as INTEGER_t (INTEGER (0..MAX) and (MIN..5) with
       -fwide-types, a lower bound outside the 32-bit range with an open upper
