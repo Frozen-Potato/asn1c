@@ -451,6 +451,66 @@ real_content_octets(double d, uint8_t *out) {
 }
 
 /*
+ * The content octets of the base 10 value that a realnumber text writes (X.690
+ * 8.5.8, 11.3.2: the one NR3 form asn_REAL_set_decimal() writes), from the
+ * digits as written, not from the double they read back as (X.680 21.3, 21.8).
+ * `out` must have room for strlen(text) + 40 octets. Returns the count, 0 if
+ * the text is not a finite non-zero realnumber.
+ */
+static size_t
+real_content_octets_text(const char *t, uint8_t *out) {
+    char *digits;
+    size_t nd = 0, fl = 0, n = 0;
+    long ev = 0, e;
+    int neg = 0, eneg = 0, seen_dot = 0, any = 0;
+
+    digits = malloc(strlen(t) + 1);
+    if(!digits) return 0;
+    if(*t == '-') { neg = 1; t++; }
+    else if(*t == '+') t++;
+    for(; (*t >= '0' && *t <= '9') || *t == '.'; t++) {
+        if(*t == '.') {
+            if(seen_dot) { free(digits); return 0; }
+            seen_dot = 1;
+            continue;
+        }
+        if(*t == '0' && !any) {
+            if(seen_dot) fl++;
+            continue;
+        }
+        any = 1;
+        digits[nd++] = *t;
+        if(seen_dot) fl++;
+    }
+    if(*t == 'e' || *t == 'E') {
+        t++;
+        if(*t == '-' || *t == '+') eneg = (*t++ == '-');
+        if(!(*t >= '0' && *t <= '9')) { free(digits); return 0; }
+        for(; *t >= '0' && *t <= '9'; t++) {
+            if(ev > 99999999L) { free(digits); return 0; }
+            ev = ev * 10 + (*t - '0');
+        }
+        if(eneg) ev = -ev;
+    }
+    if(*t || !any) { free(digits); return 0; }
+    e = ev - (long)fl;
+    while(nd > 1 && digits[nd - 1] == '0') {
+        nd--;
+        e++;
+    }
+    out[n++] = 0x03;
+    if(neg) out[n++] = '-';
+    memcpy(out + n, digits, nd);
+    n += nd;
+    out[n++] = '.';
+    out[n++] = 'E';
+    if(e == 0) n += (size_t)snprintf((char *)out + n, 24, "+0");
+    else n += (size_t)snprintf((char *)out + n, 24, "%ld", e);
+    free(digits);
+    return n;
+}
+
+/*
  * The content octets of the base 2 value M x 2^E (X.690 8.5.7, a binary
  * encoding, which is another abstract value than the base 10 number, X.680
  * 21.3 NOTE): the sign, an odd mantissa (11.3.1) and a two's complement
@@ -682,8 +742,9 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             return 0;
         }
         if(!strcmp(prim_type, "REAL_t")) {
-            uint8_t oct[48];
+            uint8_t oct[48], *octp = oct;
             size_t n;
+            char ltxt[400];
             const char *why = "";
             double d;
             int base = 0;
@@ -695,12 +756,29 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                       MKID(cell->value), why);
                 return -1;
             }
-            if(base == 2)
+            if(base == 2) {
                 n = real_content_octets_base2(bm, be, oct);
-            else
+            } else if(d == d && d - d == 0.0 && d != 0.0
+                      && (base == 10
+                          ? (snprintf(ltxt, sizeof(ltxt), "%lldE%lld", bm, be)
+                             > 0)
+                          : (expr_value->value->type == ATV_REAL
+                             && real_literal_text(expr_value->value, ltxt,
+                                                  sizeof(ltxt))))
+                      && (octp = malloc(strlen(ltxt) + 48)) != NULL) {
+                /* the digits as written (X.680 21.8), not the double's */
+                n = real_content_octets_text(ltxt, octp);
+                if(!n) {
+                    free(octp);
+                    octp = oct;
+                    n = real_content_octets(d, oct);
+                }
+            } else {
                 n = real_content_octets(d, oct);
+            }
             OUT("(uint8_t *)\"");
-            for(size_t i = 0; i < n; i++) OUT("\\x%02x", (int)oct[i]);
+            for(size_t i = 0; i < n; i++) OUT("\\x%02x", (int)octp[i]);
+            if(octp != oct) free(octp);
             OUT("\", %zu };", n);
             {
                 const char *pv = asn1f_printable_value(expr_value->value);
@@ -1293,7 +1371,26 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
                                              &why)
                    || da != db)
                     continue;
-                if((ba == 2) == (bb == 2)) continue;
+                if((ba == 2) == (bb == 2)) {
+                    if(ba != 2 && va->value->type == ATV_REAL
+                       && vb->value->type == ATV_REAL
+                       && asn1p_value_compare(va->value, vb->value) != 0)
+                        FATAL("The object set %s has two objects whose "
+                              "identifier %s is %s and %s: they are two base "
+                              "10 values (X.680 21.3, 21.8), but without "
+                              "-fwide-types a REAL is a C double that holds "
+                              "both as one number, so the second object "
+                              "could never be selected; use -fwide-types",
+                              setname,
+                              ioct->row[0]->column[cn].field->Identifier,
+                              asn1f_printable_value(va->value),
+                              asn1f_printable_value(vb->value));
+                    if(ba != 2 && va->value->type == ATV_REAL
+                       && vb->value->type == ATV_REAL
+                       && asn1p_value_compare(va->value, vb->value) != 0)
+                        return -1;
+                    continue;
+                }
                 FATAL("The object set %s has two objects whose identifier "
                       "%s is the number %s, written as a base 2 value and "
                       "as a base 10 value: they are two values (X.680 "

@@ -1,0 +1,21 @@
+-- OK: Everything is fine
+-- With -fwide-types a REAL { mantissa M, base 10, exponent E } inside a
+-- constructed DEFAULT is the base 10 value of the digits of M (X.680 21.3,
+-- 21.8): 1000000000000000055E-19 is not the double 0.1. See check-357.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .357
+
+ModuleDefaultRealMantissaDigits
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 357 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Inner ::= SEQUENCE { r REAL }
+	Rec   ::= SEQUENCE {
+		a Inner DEFAULT { r { mantissa 1000000000000000055, base 10, exponent -19 } },
+		b INTEGER OPTIONAL }
+
+END

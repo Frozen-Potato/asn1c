@@ -180,6 +180,22 @@ static int rc_wide;
 /* ... and the type is constrained to base 2: a single value is the base 2 value (X.680 21.8) */
 static int rc_base2;
 
+/*
+ * A REAL_t (-fwide-types) is compared with the digits of a range end as
+ * written, not with its double (X.680 51.4.2 NOTE): a base 10 value that
+ * differs below the precision of a double, or lies beyond a double, is
+ * ordered. Only for a finite non-zero end that has a text.
+ */
+static int
+rc_literal_cmp(const asn1p_value_t *v, char *out, size_t size, const char *op) {
+	char txt[96];
+	if(!rc_wide || !real_literal_text(v, txt, sizeof(txt))
+	   || strpbrk(txt, "\"\\%"))
+		return 0;
+	snprintf(out, size, "asn_REAL_cmp_literal(st, \"%s\") %s 0", txt, op);
+	return 1;
+}
+
 static char *
 rc_expr(const asn1p_constraint_t *ct, int upper) {
 	unsigned int i;
@@ -226,9 +242,14 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 			lo = rc_dup("1");
 		} else if(rc_endpoint(ct->range_start, a, sizeof(a))) {
 			char t[160];
-			snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
-				a, lopen ? ">" : ">=");
-			lo = rc_dup(t);
+			if(rc_literal_cmp(ct->range_start, t, sizeof(t),
+			                  lopen ? ">" : ">="))
+				lo = rc_dup(t);
+			else {
+				snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
+					a, lopen ? ">" : ">=");
+				lo = rc_dup(t);
+			}
 		} else {
 			return rc_dup(unknown);
 		}
@@ -236,9 +257,14 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 			hi = rc_dup("1");
 		} else if(rc_endpoint(ct->range_stop, b, sizeof(b))) {
 			char t[160];
-			snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
-				b, ropen ? "<" : "<=");
-			hi = rc_dup(t);
+			if(rc_literal_cmp(ct->range_stop, t, sizeof(t),
+			                  ropen ? "<" : "<="))
+				hi = rc_dup(t);
+			else {
+				snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
+					b, ropen ? "<" : "<=");
+				hi = rc_dup(t);
+			}
 		} else {
 			free(lo);
 			return rc_dup(unknown);
@@ -1234,7 +1260,8 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 	case ASN_BASIC_REAL:
 		if((arg->flags & A1C_USE_WIDE_TYPES)
 		   && asn1c_REAL_fits(arg, arg->expr) == RL_NOTFIT) {
-			OUT("if(asn_REAL2double(st, &value)) {\n");
+			OUT("if(asn_REAL2double(st, &value)\n");
+			OUT("   && !asn_REAL_nearest_double(st, &value)) {\n");
 				INDENT(+1);
 				OUT("ASN__CTFAIL(app_key, td, sptr,\n");
 				OUT("\t\"%%s: value too large (%%s:%%d)\",\n");

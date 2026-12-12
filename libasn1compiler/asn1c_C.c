@@ -5114,6 +5114,18 @@ xd_real_text(double d, char *out, size_t sz) {
 	}
 }
 
+/* "-"? digits, no leading zero unless it is the one digit: a realnumber mantissa */
+static int
+xd_is_plain_integer(const char *s) {
+	const char *p = s;
+	if(*p == '-') p++;
+	if(!*p) return 0;
+	if(*p == '0') return p[1] == '\0';
+	for(; *p; p++)
+		if(*p < '0' || *p > '9') return 0;
+	return 1;
+}
+
 /* A parsed value as a value of the converter. */
 static int
 xv_from_dv(const asn1p_value_t *dv, xv_t *v, const char *path) {
@@ -6162,6 +6174,13 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(!xd_real_in_range(te, d, path)) return 0;
 			ok = 1;
 			xd_real_text(d, buf, sizeof(buf));
+			if(base == 10 && d != 0.0 && xd_is_plain_integer(mt)) {
+				/*
+				 * the base 10 value is its digits, not those of the
+				 * double (X.680 21.3, 21.8): M and E as written
+				 */
+				snprintf(buf, sizeof(buf), "%sE%ld", mt, strtol(ex, NULL, 10));
+			}
 			if(xd_canonical) {
 				/* base 2 and base 10 are two values (X.680 21.3 NOTE) */
 				char cn[96];

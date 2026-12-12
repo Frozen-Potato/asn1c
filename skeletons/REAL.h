@@ -185,6 +185,19 @@ int asn_REAL_wcomps_REAL(const REAL_t *, const asn_REAL_wcomps_t *);
 int asn_REAL_cmp_double(double d, int kind, double c);
 
 /*
+ * Compares a REAL with the finite non-zero number that text writes (a
+ * realnumber, optionally with a minus sign): <0, 0, >0. A base 10 value is
+ * compared by its digits, so values beyond a double are ordered.
+ */
+int asn_REAL_cmp_literal(const REAL_t *real_ptr, const char *text);
+
+/*
+ * The double of a REAL; for a base 10 value beyond the range of a double the
+ * largest (or smallest non-zero) double of its sign. 0 if there is none.
+ */
+int asn_REAL_nearest_double(const REAL_t *real_ptr, double *d);
+
+/*
  * Downcast double to float while checking that no overflow occurs.
  * This allows stricter control of the input data.
  * RETURN VALUES:

@@ -44,6 +44,8 @@ bad bool-object-id '' 'is a REAL value, not a value of the type BOOLEAN' \
 
 bad real-id-bases '' 'use -fwide-types' 313-real-id-bases-OK.asn1
 good real-id-bases-wide '-fwide-types' 313-real-id-bases-OK.asn1
+bad real-id-digits '' 'use -fwide-types' 356-real-id-digits-OK.asn1
+good real-id-digits-wide '-fwide-types' 356-real-id-digits-OK.asn1
 # other numbers are no clash
 good real-id-other '' 313b-real-id-other-OK.asn1
 good real-id-other-wide '-fwide-types' 313b-real-id-other-OK.asn1

@@ -80,7 +80,8 @@ WeirdlyConstrainedREAL_constraint(const asn_TYPE_descriptor_t *td, const void *s
 		return -1;
 	}
 	
-	if(asn_REAL2double(st, &value)) {
+	if(asn_REAL2double(st, &value)
+	   && !asn_REAL_nearest_double(st, &value)) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value too large (%s:%d)",
 			td->name, __FILE__, __LINE__);

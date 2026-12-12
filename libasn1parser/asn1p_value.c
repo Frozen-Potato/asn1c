@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -27,6 +28,56 @@ asn1p_value_set_source(asn1p_value_t *value, asn1p_module_t *module,
     }
 }
 
+/*
+ * The significant digits and the decimal exponent of a realnumber text
+ * (X.680 12.9): the same key for 0.1, 0.10, 1E-1 and 10E-2. Returns 0 if the
+ * text is not a finite realnumber that fits the key.
+ */
+static int
+real_text_key(const char *t, char *key, size_t ksize) {
+	char digits[48];
+	size_t nd = 0, fl = 0, i;
+	long ev = 0, e;
+	int neg = 0, eneg = 0, seen_dot = 0, any = 0;
+
+	if(*t == '-') { neg = 1; t++; }
+	else if(*t == '+') t++;
+	for(; (*t >= '0' && *t <= '9') || *t == '.'; t++) {
+		if(*t == '.') {
+			if(seen_dot) return 0;
+			seen_dot = 1;
+			continue;
+		}
+		if(*t == '0' && !any) {
+			if(seen_dot) fl++;
+			continue;	/* a leading zero */
+		}
+		any = 1;
+		if(nd >= sizeof(digits) - 1) return 0;
+		digits[nd++] = *t;
+		if(seen_dot) fl++;
+	}
+	if(*t == 'e' || *t == 'E') {
+		t++;
+		if(*t == '-' || *t == '+') eneg = (*t++ == '-');
+		if(!(*t >= '0' && *t <= '9')) return 0;
+		for(; *t >= '0' && *t <= '9'; t++) {
+			if(ev > 99999999L) return 0;
+			ev = ev * 10 + (*t - '0');
+		}
+		if(eneg) ev = -ev;
+	}
+	if(*t || !any) return 0;
+	e = ev - (long)fl;
+	while(nd > 1 && digits[nd - 1] == '0') {
+		nd--;
+		e++;
+	}
+	digits[nd] = '\0';
+	i = (size_t)snprintf(key, ksize, "%s%sE%ld", neg ? "-" : "", digits, e);
+	return i < ksize;
+}
+
 int
 asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
     if(a->type != b->type) {
@@ -44,7 +95,21 @@ asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
     case ATV_TYPE:
         return asn1p_expr_compare(a->value.v_type, b->value.v_type);
     case ATV_REAL:
-        return (a->value.v_double == b->value.v_double) ? 0 : -1;
+        if(a->value.v_double != b->value.v_double) return -1;
+        /*
+         * Two realnumbers are two values when their digits differ although
+         * they read back as one double (X.680 21.3, 21.8): 0.1 and
+         * 0.1000000000000000055511151231257827.
+         */
+        if(a->real_text && b->real_text
+           && a->value.v_double - a->value.v_double == 0.0
+           && a->value.v_double != 0.0) {
+            char ka[64], kb[64];
+            if(real_text_key(a->real_text, ka, sizeof(ka))
+               && real_text_key(b->real_text, kb, sizeof(kb)))
+                return strcmp(ka, kb) ? -1 : 0;
+        }
+        return 0;
     case ATV_INTEGER:
     case ATV_TUPLE:
     case ATV_QUADRUPLE:

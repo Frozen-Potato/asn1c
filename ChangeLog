@@ -1,4 +1,26 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): DER, OER and PER (UPER, APER) write a binary REAL_t
+      in the canonical form of X.690 11.3.1 (X.691 15.2, X.696 12.4): base 2,
+      a mantissa that is 0 or odd, F = 0 and the shortest exponent and
+      mantissa octets, whatever base 8 or 16, scaling factor, even mantissa or
+      redundant octets it was received with (BER 80 00 06 and 80 01 03 are
+      both 6, now both 09 03 80 01 03; 90 00 03 is 09 03 80 00 03), on the
+      octets and without a double; a mantissa of 0 is plus zero or minus
+      zero; decoding stays lenient (X.690 7.3) (KNOWN-ISSUES row 280). With
+      -fwide-types a REAL value range is checked on the digits of the ends as
+      written (0.09999999999999999999999 is below 0.1; 1E400 is inside (0..MAX),
+      new asn_REAL_cmp_literal(), asn_REAL_nearest_double()) (row 281). Two
+      REAL ids of an object set written as 0.1 and
+      0.1000000000000000055511151231257827 are two values, accepted by the
+      fixer, held with their digits in the table with -fwide-types and refused
+      without it (a double holds both as one number) (row 282). A REAL {
+      mantissa M, base 10, exponent E } in a constructed DEFAULT is the base 10
+      value of the digits of M, not of the double (row 284). Test: check-354,
+      check-355, check-356, check-357. REAL_compare() tells
+      plus zero from minus zero (X.680 21.1, 21.3 NOTE), so minus zero in a
+      constructed DEFAULT { r 0 } is written (X.690 11.5): DER 30 00 is now 30
+      05 a0 03 80 01 43, OER 00 is 80 01 43, UPER 00 is 80 0a 18 (row 285).
+      Test: check-358.
     * Fixed: PER (UPER and APER) of an INTEGER_t whose constraint does not fit
       64 bits: a bounded range beyond 64 bits (INTEGER
       (0..100000000000000000000)), bounds that mix negative values with values

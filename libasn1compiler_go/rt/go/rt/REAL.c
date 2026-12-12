@@ -411,6 +411,141 @@ REAL__canonical_decimal(const REAL_t *st, REAL_t *tmp) {
 	return 1;
 }
 
+/*
+ * X.690 11.3.1 (CER, DER), X.691 15.2 (PER) and X.696 12.4 (OER): the
+ * contents octets of a base 2 value are the binary encoding with base 2, a
+ * mantissa M that is 0 or odd, a binary scaling factor F of 0 and the
+ * shortest exponent and mantissa octets (X.690 8.5.7). Contents received in
+ * base 8 or 16, with F other than 0, an even mantissa, redundant leading
+ * mantissa or exponent octets or a mantissa of 0 are rewritten on the octets
+ * (shifts, no double, so any mantissa is exact): M x B^E x 2^F is
+ * (M >> t) x 2^(E x log2(B) + F + t) for t the trailing zero bits of M.
+ * If st holds binary contents that are not canonical, tmp is filled with the
+ * canonical ones (the caller frees tmp->buf) and 1 is returned; else 0 and
+ * tmp is empty (st is written as it is: canonical, truncated, a reserved base,
+ * or an exponent beyond six octets).
+ */
+static int
+REAL__canonical_binary(const REAL_t *st, REAL_t *tmp) {
+	const uint8_t *b, *e, *n;
+	uint8_t *out, *m;
+	size_t p, elen, nlen, mlen, olen, i, skip;
+	unsigned int b0, k, shift;
+	int64_t exp, tz = 0;
+	int neg;
+	uint8_t eb[8];
+	size_t ebl;
+
+	memset(tmp, 0, sizeof(*tmp));
+	if(!st || !st->buf || st->size < 2 || !(st->buf[0] & 0x80)) return 0;
+	b = st->buf;
+	b0 = b[0];
+	neg = (b0 & 0x40) != 0;
+	switch((b0 >> 4) & 3) {
+	case 0: k = 1; break;
+	case 1: k = 3; break;
+	case 2: k = 4; break;
+	default: return 0;	/* reserved */
+	}
+	if((b0 & 3) == 3) {
+		elen = b[1];
+		p = 2;
+		if(elen == 0) return 0;
+	} else {
+		elen = (b0 & 3) + 1;
+		p = 1;
+	}
+	if(p + elen > st->size) return 0;
+	e = b + p;
+	n = e + elen;
+	nlen = st->size - p - elen;
+	/* The exponent without redundant sign octets */
+	while(elen > 1 && ((e[0] == 0x00 && !(e[1] & 0x80))
+	                   || (e[0] == 0xFF && (e[1] & 0x80)))) {
+		e++;
+		elen--;
+	}
+	if(elen > 6) return 0;
+	exp = (e[0] & 0x80) ? -1 : 0;
+	for(i = 0; i < elen; i++)
+		exp = (int64_t)(((uint64_t)exp << 8) | e[i]);
+	while(nlen > 0 && n[0] == 0) {
+		n++;
+		nlen--;
+	}
+	if(nlen == 0) {
+		/* A mantissa of 0 is a zero: no contents, or minus zero (8.5.2) */
+		out = (uint8_t *)MALLOC(2);
+		if(!out) return 0;
+		out[0] = neg ? 0x43 : 0;
+		out[1] = 0;
+		tmp->buf = out;
+		tmp->size = neg ? 1 : 0;
+		return 1;
+	}
+	exp = exp * (int64_t)k + (int64_t)((b0 >> 2) & 3);
+	/* Trailing zero bits of the mantissa */
+	skip = 0;
+	while(n[nlen - 1 - skip] == 0) skip++;
+	tz = (int64_t)skip * 8;
+	for(shift = 0; !((n[nlen - 1 - skip] >> shift) & 1); shift++) tz++;
+	exp += tz;
+	mlen = nlen - skip;
+	m = (uint8_t *)MALLOC(mlen + 1);
+	if(!m) return 0;
+	shift = (unsigned int)(tz % 8);
+	for(i = 0; i < mlen; i++) {
+		unsigned int hi = i ? n[i - 1] : 0;
+		m[i] = (uint8_t)((((hi << 8) | n[i]) >> shift) & 0xFF);
+	}
+	/* The shift may have emptied the first octet */
+	skip = 0;
+	while(skip + 1 < mlen && m[skip] == 0) skip++;
+	mlen -= skip;
+	/* The shortest two's complement exponent octets */
+	{
+		uint64_t u = (uint64_t)exp;
+		for(ebl = 8; ebl > 1; ebl--) {
+			unsigned int top = (unsigned int)((u >> (8 * (ebl - 1))) & 0xFF);
+			unsigned int nxt = (unsigned int)((u >> (8 * (ebl - 2))) & 0xFF);
+			if(!((top == 0x00 && !(nxt & 0x80))
+			     || (top == 0xFF && (nxt & 0x80))))
+				break;
+		}
+		for(i = 0; i < ebl; i++)
+			eb[i] = (uint8_t)((u >> (8 * (ebl - 1 - i))) & 0xFF);
+	}
+	olen = 1 + (ebl > 3 ? 1 : 0) + ebl + mlen;
+	out = (uint8_t *)MALLOC(olen + 1);
+	if(!out) {
+		FREEMEM(m);
+		return 0;
+	}
+	out[0] = (uint8_t)(0x80 | (neg ? 0x40 : 0)
+	                   | (ebl > 3 ? 3 : (unsigned int)(ebl - 1)));
+	i = 1;
+	if(ebl > 3) out[i++] = (uint8_t)ebl;
+	memcpy(out + i, eb, ebl);
+	i += ebl;
+	memcpy(out + i, m + skip, mlen);
+	FREEMEM(m);
+	if(olen == st->size && memcmp(out, st->buf, olen) == 0) {
+		FREEMEM(out);
+		return 0;	/* Canonical already */
+	}
+	out[olen] = 0;
+	tmp->buf = out;
+	tmp->size = olen;
+	return 1;
+}
+
+/* The canonical contents of a decimal or a binary value, if not canonical */
+static int
+REAL__canonical(const REAL_t *st, REAL_t *tmp) {
+	if(REAL__canonical_decimal(st, tmp)) return 1;
+	return REAL__canonical_binary(st, tmp);
+}
+
 asn_enc_rval_t
 REAL_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                 int tag_mode, ber_tlv_tag_t tag,
@@ -418,7 +553,7 @@ REAL_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	REAL_t tmp;
 	asn_enc_rval_t erval;
 
-	if(!REAL__canonical_decimal((const REAL_t *)sptr, &tmp))
+	if(!REAL__canonical((const REAL_t *)sptr, &tmp))
 		return der_encode_primitive(td, sptr, tag_mode, tag, cb, app_key);
 	erval = der_encode_primitive(td, &tmp, tag_mode, tag, cb, app_key);
 	if(erval.structure_ptr == &tmp) erval.structure_ptr = sptr;
@@ -695,6 +830,11 @@ REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                 return adj_a < adj_b ? -1 : 1;
             } else if(dec_a != dec_b) {
                 return dec_a ? -1 : 1;
+            } else if(adbl == 0.0 && bdbl == 0.0) {
+                /* Minus zero is below plus zero (X.680 21.3 NOTE) */
+                int na = copysign(1.0, adbl) < 0.0;
+                int nb = copysign(1.0, bdbl) < 0.0;
+                return na == nb ? 0 : (na ? -1 : 1);
             } else {
                 return 0;
             }
@@ -708,6 +848,54 @@ REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     } else {
         return 1;
     }
+}
+
+/*
+ * The nearest double of a value: what asn_REAL2double() gives, and for a
+ * finite value beyond the range of a double (a base 10 value, 1E400 or
+ * 1E-400) the largest, or the smallest non-zero double of its sign, so that
+ * it still lies above or below every number written as a double. Returns 0 if
+ * st holds no REAL (or a base 2 value beyond a double), else 1.
+ */
+int
+asn_REAL_nearest_double(const REAL_t *st, double *d) {
+	double v;
+	int adj, dec;
+
+	if(!REAL__place(st, &v, &adj, &dec)) return 0;
+	if(adj) {
+		if(v == 0.0)
+			v = adj < 0 ? -4.9406564584124654e-324 : 4.9406564584124654e-324;
+	}
+	*d = v;
+	return 1;
+}
+
+/*
+ * Compares a value with the finite non-zero number that text writes (a
+ * realnumber, with a minus sign or without): <0, 0, >0 as st is below, equal
+ * to or above it. A base 10 value is compared by its digits (no double is
+ * involved, so numbers beyond the range or the precision of a double are
+ * ordered); any other value through its double (X.680 51.4.2 NOTE).
+ */
+int
+asn_REAL_cmp_literal(const REAL_t *st, const char *text) {
+	double d;
+
+	if(!st || !text) return 1;
+	if(REAL__is_decimal_value(st)) {
+		REAL_t lit;
+		memset(&lit, 0, sizeof(lit));
+		if(asn_REAL_set_decimal(&lit, text, strlen(text)) == 0
+		   && lit.size >= 2) {
+			int r = REAL__cmp_digits(st, &lit);
+			FREEMEM(lit.buf);
+			return r;
+		}
+		if(lit.buf) FREEMEM(lit.buf);
+	}
+	if(!asn_REAL_nearest_double(st, &d)) return 1;
+	return asn_REAL_cmp_double(d, 1, strtod(text, NULL));
 }
 
 asn_enc_rval_t
@@ -1596,7 +1784,7 @@ REAL_encode_oer(const asn_TYPE_descriptor_t *td,
     /* Encode a fake REAL, decimal contents in the canonical form (X.690 11.3.2) */
     {
         REAL_t tmp;
-        const REAL_t *w = REAL__canonical_decimal(st, &tmp) ? &tmp : st;
+        const REAL_t *w = REAL__canonical(st, &tmp) ? &tmp : st;
         len_len = oer_serialize_length(w->size, cb, app_key);
         if(len_len < 0 || cb(w->buf, w->size, app_key) < 0) {
             if(w == &tmp) FREEMEM(tmp.buf);
@@ -1682,7 +1870,7 @@ REAL_encode_uper(const asn_TYPE_descriptor_t *td,
     asn_enc_rval_t er;
     (void)constraints;	/* No PER visible constraints */
     /* X.691 15.2: the contents octets of CER and DER (X.690 11.3.2) */
-    if(!REAL__canonical_decimal((const REAL_t *)sptr, &tmp))
+    if(!REAL__canonical((const REAL_t *)sptr, &tmp))
         return OCTET_STRING_encode_uper(td, 0, sptr, po);
     er = OCTET_STRING_encode_uper(td, 0, &tmp, po);
     if(er.structure_ptr == &tmp) er.structure_ptr = sptr;
@@ -1707,7 +1895,7 @@ REAL_encode_aper(const asn_TYPE_descriptor_t *td,
 	asn_enc_rval_t er;
 	(void)constraints;	/* No PER visible constraints */
 	/* X.691 15.2: the contents octets of CER and DER (X.690 11.3.2) */
-	if(!REAL__canonical_decimal((const REAL_t *)sptr, &tmp))
+	if(!REAL__canonical((const REAL_t *)sptr, &tmp))
 		return OCTET_STRING_encode_aper(td, 0, sptr, po);
 	er = OCTET_STRING_encode_aper(td, 0, &tmp, po);
 	if(er.structure_ptr == &tmp) er.structure_ptr = sptr;

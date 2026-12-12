@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+-- Plus zero and minus zero are two abstract values (X.680 21.3 NOTE), so a
+-- member that holds minus zero is not the DEFAULT 0 of a constructed value
+-- (X.690 11.5) and is written, and the other way round. See check-358.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .358
+
+ModuleRealZeroSignDefault
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 358 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	In  ::= SEQUENCE { r REAL }
+	Rec ::= SEQUENCE {
+		a In DEFAULT { r 0 },
+		b In DEFAULT { r -0 },
+		d REAL DEFAULT 0,
+		e REAL DEFAULT -0,
+		s SET OF REAL OPTIONAL }
+
+END
