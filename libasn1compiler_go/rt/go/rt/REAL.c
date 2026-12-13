@@ -1993,6 +1993,93 @@ REAL__cmp_bin_dec_prec(const REAL_t *bin, const char *digits, int nd,
 }
 
 /*
+ * |bin| and the decimal number digits[0..nd) x 10^(ex - nd + 1) are one
+ * number? N x 2^E = D x 10^k with N = mo x 2^s and D = do x 2^t (mo, do odd)
+ * is mo x 2^(E+s) = do x 5^k x 2^(t+k): equal exponents of 2 and, for k >= 0,
+ * mo = do x 5^k (for k < 0: mo x 5^-k = do). 5^|k| must fit in the bits of mo
+ * (k >= 0) or of do (k < 0), so |k| is at most four times the octets of N or
+ * twice the digits of D: no number of the input's size is out of reach, and
+ * the work is that of the input (quadratic at the worst). 0 if they are not
+ * the same number (also out of memory).
+ */
+static size_t
+REAL__octets_to_limbs(const uint8_t *np, size_t nl, uint32_t *L) {
+	size_t i, n;
+
+	for(i = 0; i < nl; i++) {
+		size_t k = nl - 1 - i;
+		L[k >> 2] |= (uint32_t)np[i] << (8 * (k & 3));
+	}
+	n = (nl + 3) / 4;
+	while(n && !L[n - 1]) n--;
+	return n;
+}
+
+/* shifts the zero bits at the low end of a (not zero) out; their number */
+static size_t
+REAL__big_strip2(uint32_t *a, size_t *len) {
+	size_t w = 0, i, n = *len;
+	unsigned int rem;
+
+	while(w < n && a[w] == 0) w++;
+	if(w == n) return 0;
+	for(rem = 0; !((a[w] >> rem) & 1); rem++) ;
+	for(i = 0; i + w < n; i++) {
+		uint32_t lo = a[i + w] >> rem;
+		uint32_t hi = (rem && i + w + 1 < n) ? a[i + w + 1] << (32 - rem) : 0;
+		a[i] = lo | hi;
+	}
+	for(; i < n; i++) a[i] = 0;
+	while(n && !a[n - 1]) n--;
+	*len = n;
+	return w * 32 + rem;
+}
+
+static int
+REAL__eq_bin_dec(const REAL_t *bin, const char *digits, int nd, int64_t xe) {
+	size_t nl, lenl, lenr, i, sl, tl, capl, capr;
+	int64_t k, E, A, msb;
+	uint32_t *L = NULL, *R = NULL;
+	const uint8_t *np;
+	int eq = 0, neg, lead = 0;
+
+	if(nd < 1 || !REAL__binary_parts(bin, &neg, &msb, &np, &nl, &lead))
+		return 0;
+	k = xe - ((int64_t)nd - 1);
+	if(k >= 0 ? k > (int64_t)nl * 4 + 2 : -k > (int64_t)nd * 2 + 2) return 0;
+	E = msb - ((int64_t)nl * 8 - lead - 1);
+	capl = nl / 4 + 3 + (k < 0 ? (size_t)(-k) * 3 / 32 + 2 : 0);
+	capr = (size_t)nd / 9 + 3 + (k >= 0 ? (size_t)k * 3 / 32 + 2 : 0);
+	L = CALLOC(capl, sizeof(uint32_t));
+	R = CALLOC(capr, sizeof(uint32_t));
+	if(!L || !R) goto done;
+	lenl = REAL__octets_to_limbs(np, nl, L);
+	lenr = 0;
+	for(i = 0; i < (size_t)nd; ) {
+		uint32_t chunk = 0, mul = 1;
+		int j;
+		for(j = 0; j < 9 && i < (size_t)nd; j++, i++) {
+			chunk = chunk * 10 + (uint32_t)(digits[i] - '0');
+			mul *= 10;
+		}
+		lenr = REAL__big_muladd(R, lenr, mul, chunk);
+	}
+	if(!lenl || !lenr) goto done;
+	sl = REAL__big_strip2(L, &lenl);
+	tl = REAL__big_strip2(R, &lenr);
+	A = E + (int64_t)sl;
+	if(A != (int64_t)tl + k) goto done;
+	if(k >= 0) lenr = REAL__big_mul5pow(R, lenr, k);
+	else lenl = REAL__big_mul5pow(L, lenl, -k);
+	eq = REAL__big_cmp(L, lenl, R, lenr) == 0;
+done:
+	if(L) FREEMEM(L);
+	if(R) FREEMEM(R);
+	return eq;
+}
+
+
+/*
  * The binary value bin against the decimal number digits[0..nd) x 10^(ex -
  * nd + 1), both unsigned: <0, 0, >0 as |bin| is below, equal to or above
  * it, or 2 if the sizes are beyond the cap (see above) and the logarithms do
@@ -2024,13 +2111,13 @@ REAL__cmp_bin_dec_mag(const REAL_t *bin, const char *digits, int nd,
 	}
 	if(X > REAL__EXACT_MAX || X < -REAL__EXACT_MAX || nd > REAL__EXACT_MAX
 	   || nl > 1000000)
-		return REAL__cmp_bin_dec_prec(bin, digits, nd, ex);
+		goto beyond;
 	E = msb - ((int64_t)nl * 8 - lead - 1);
 	if(E > 4 * REAL__EXACT_MAX || E < -4 * REAL__EXACT_MAX)
-		return REAL__cmp_bin_dec_prec(bin, digits, nd, ex);
+		goto beyond;
 	s = E - X;
 	if(s > 1000000 || s < -1000000)
-		return REAL__cmp_bin_dec_prec(bin, digits, nd, ex);
+		goto beyond;
 	capl = (nl + 3) / 4 + (size_t)(s > 0 ? s : 0) / 32
 	       + (size_t)(X < 0 ? -X : 0) * 3 / 32 + 8;
 	capr = (size_t)nd / 9 + 2 + (size_t)(X > 0 ? X : 0) * 3 / 32
@@ -2070,6 +2157,14 @@ done:
 	if(L) FREEMEM(L);
 	if(T) FREEMEM(T);
 	return r;
+beyond:
+	/* beyond the caps of the exact comparison: equal numbers first, exactly */
+	{
+		int64_t xe1 = 0;
+		if(REAL__ex_i64(ex, &xe1) && REAL__eq_bin_dec(bin, digits, nd, xe1))
+			return 0;
+	}
+	return REAL__cmp_bin_dec_prec(bin, digits, nd, ex);
 }
 
 /*

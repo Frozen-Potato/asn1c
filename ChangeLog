@@ -1,4 +1,16 @@
 0.9.29-go.29:
+    * Fixed: a base 2 { mantissa M, base 2, exponent E } written in the
+      specification with an exponent of any number of digits is judged against
+      the subtype of its type, a bound, a DEFAULT or another base 2 value,
+      exactly (E was refused beyond 17 digits): E is kept as the text of an
+      integer, compared by its size, then exactly or by logarithms in fixed
+      point whose coefficients are the exponents; the generated code holds an
+      exponent of up to 2^61 and refuses a larger one with a message. A base 2
+      and a base 10 value of one number beyond the exact limits are told equal
+      exactly, by the odd parts and powers of 5 (REAL_compare(),
+      asn_REAL_cmp_literal(), asn_REAL_cmp_base2() and the fixer), not left to
+      the estimate (KNOWN-ISSUES row 304). Test: 439 to 443e, check-441,
+      check-real-literal.sh.
     * Fixed: WITH COMPONENTS (SEQUENCE, SET, CHOICE) and WITH COMPONENT
       (SEQUENCE OF, SET OF), the inner subtyping of X.680 51.8, are checked by
       asn_check_constraints() in a defined type, in a member and in a type

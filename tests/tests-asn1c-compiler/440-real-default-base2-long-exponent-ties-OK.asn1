@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+-- Base 2 values with an exponent of 31 digits (X.680 21.5) are ordered
+-- exactly: a closed bound at the value holds it (the same number, also
+-- written with another mantissa and exponent), and so do the bounds of
+-- either sign. See 440b to 440e.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .440
+
+ModuleRealDefaultBase2LongExponentTies
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 440 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	T ::= SEQUENCE {
+		a REAL (0 .. { mantissa 1, base 2, exponent 1000000000000000000000000000000 })
+			DEFAULT { mantissa 1, base 2, exponent 1000000000000000000000000000000 },
+		b REAL ({ mantissa 1, base 2, exponent 1000000000000000000000000000000 } .. { mantissa 1, base 2, exponent 1000000000000000000000000000001 })
+			DEFAULT { mantissa 2, base 2, exponent 1000000000000000000000000000000 },
+		c REAL ({ mantissa -1, base 2, exponent 1000000000000000000000000000000 } .. 0)
+			DEFAULT { mantissa -1, base 2, exponent 1000000000000000000000000000000 },
+		d REAL ({ mantissa 1, base 2, exponent 1000000000000000000000000000000 } <.. { mantissa 1, base 2, exponent 1000000000000000000000000000001 })
+			DEFAULT { mantissa 3, base 2, exponent 999999999999999999999999999999 },
+		z INTEGER
+	}
+
+END

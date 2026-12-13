@@ -263,8 +263,11 @@ rc_b2_cmp(const asn1p_value_t *v, const char *op, const char *tail) {
 	size_t n, i, o;
 	char *r;
 
+	long long e;
+
 	if(!v || v->type != ATV_REAL || !v->real_b2m) return NULL;
-	n = real_content_octets_base2(v->real_b2m, v->real_b2e, &oct);
+	if(!asn1p_real2_exponent_i64(v->real_b2e, &e)) return NULL;
+	n = real_content_octets_base2(v->real_b2m, e, &oct);
 	if(!n || !oct) { free(oct); return NULL; }
 	r = malloc(n * 4 + strlen(op) + strlen(tail) + 64);
 	if(!r) abort();
@@ -307,6 +310,26 @@ rc_b2_beyond(const asn1p_constraint_t *ct) {
 		return ct->range_stop;
 	for(i = 0; i < ct->el_count; i++)
 		if((v = rc_b2_beyond(ct->elements[i]))) return v;
+	return NULL;
+}
+
+/* The first base 2 value whose exponent the generated code cannot hold (beyond 2^61). */
+static asn1p_value_t *
+rc_b2_hugeexp(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	asn1p_value_t *v, *c[3];
+	long long e;
+	int k;
+
+	c[0] = ct->value;
+	c[1] = ct->range_start;
+	c[2] = ct->range_stop;
+	for(k = 0; k < 3; k++)
+		if(c[k] && c[k]->type == ATV_REAL && c[k]->real_b2m
+		   && !asn1p_real2_exponent_i64(c[k]->real_b2e, &e))
+			return c[k];
+	for(i = 0; i < ct->el_count; i++)
+		if((v = rc_b2_hugeexp(ct->elements[i]))) return v;
 	return NULL;
 }
 
@@ -545,6 +568,18 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			for(bi = 0; bi < real_set.n_boxes; bi++)
 				if(real_set.box[bi].bases != ASN1CNST_REAL_BASE2)
 					rc_base2 = 0;
+		}
+		{
+			asn1p_value_t *hv = rc_b2_hugeexp(ct);
+			if(hv) {
+				FATAL("%s: the exponent of the REAL value %s of the subtype "
+					"is beyond 2^61 (about 2.3E18), more than the generated "
+					"code holds (X.680 51.4.2)",
+					expr->Identifier, asn1f_printable_value(hv));
+				if(r_value) asn1constraint_range_free(r_value);
+				if(r_size) asn1constraint_range_free(r_size);
+				return -1;
+			}
 		}
 		if(!rc_wide) {
 			asn1p_value_t *bv = rc_b2_beyond(ct);

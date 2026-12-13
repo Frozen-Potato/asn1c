@@ -45,10 +45,11 @@ asn1f_printable_value(asn1p_value_t *v) {
 		int prec;
 		if(d != d) return "NOT-A-NUMBER";
 		if(v->real_b2m) {
-			ENSURE(strlen(v->real_b2m) + 64);
+			const char *b2e = v->real_b2e ? v->real_b2e : "0";
+			ENSURE(strlen(v->real_b2m) + strlen(b2e) + 64);
 			snprintf(managedptr, managedptr_len + 1,
-				"{ mantissa %s, base 2, exponent %lld }",
-				v->real_b2m, v->real_b2e);
+				"{ mantissa %s, base 2, exponent %s }",
+				v->real_b2m, b2e);
 			return managedptr;
 		}
 		if(asn1p_value_real_beyond(v)) {

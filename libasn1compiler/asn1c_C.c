@@ -4566,18 +4566,17 @@ default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
 		if(!real_mantissa_form(dv, &m, &base, &e, etxt_out ? &et : NULL, why))
 			return 0;
 		if(base == 2 && et) {
-			/* a base 2 exponent is a 64 bit integer here: 17 digits */
-			*why = "the exponent of the base 2 REAL value has more than 17 "
-			       "digits, more than the compiler handles";
-			free(m);
+			/* the generated code holds an exponent of 2^61 at the most */
+			if(!asn1p_real2_exponent_i64(et, &e)) {
+				*why = "the exponent of the base 2 REAL value is beyond "
+				       "2^61 (about 2.3E18), more than the generated code "
+				       "holds";
+				free(m);
+				free(et);
+				return 0;
+			}
 			free(et);
-			return 0;
-		}
-		if(base == 2 && !asn1p_real2_exponent_ok(e)) {
-			*why = "the exponent of the base 2 REAL value is out of the "
-			       "range the compiler handles";
-			free(m);
-			return 0;
+			et = NULL;
 		}
 		t = malloc(strlen(m) + (et ? strlen(et) : 0) + 32);
 		if(!t) {
@@ -4597,7 +4596,7 @@ default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
 			/* scaling by 2 is exact until it over- or underflows */
 			double x = strtod(m, NULL);
 			long long k = e;
-			for(; k > 0 && x - x == 0.0; k--) x *= 2.0;
+			for(; k > 0 && x != 0.0 && x - x == 0.0; k--) x *= 2.0;
 			for(; k < 0 && x != 0.0; k++) x /= 2.0;
 			*out = x;
 		}
@@ -5776,7 +5775,7 @@ xd_real_in_range_text(asn1p_expr_t *te, double d, const char *text,
 
 /* The base 2 value M x 2^E (d the double next to it) in the subtype, by its exact value. */
 static int
-xd_real_in_range_b2(asn1p_expr_t *te, double d, const char *m, long long e,
+xd_real_in_range_b2(asn1p_expr_t *te, double d, const char *m, const char *e,
 		const char *path) {
 	if(te->combined_constraints
 	   && asn1constraint_real_b2_in_subtype(te->combined_constraints, d, m, e)
@@ -6327,11 +6326,16 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 	digits10 = base == 10 && xd_is_plain_integer(mt) && wide;
 	mark = xd_mark && (!xd_mark_soft || wide);
 	b2wide = base == 2 && mark && wide && xd_is_plain_integer(mt);
-	if(base == 2 && strlen(exn) - (*exn == '-') > 17) {
-		/* a base 2 exponent is kept as a 64 bit integer: 17 digits at most */
-		xd_fail_fatal(path, "the exponent of the base 2 REAL value has "
-			"more than 17 digits, more than the compiler handles");
-		goto out;
+	if(base == 2) {
+		/* the generated code holds an exponent of 2^61 at the most */
+		long long e2;
+		if(!asn1p_real2_exponent_i64(exn, &e2)) {
+			xd_fail_fatal(path, "the exponent of the base 2 REAL value is "
+				"beyond 2^61 (about 2.3E18), more than the generated code "
+				"holds");
+			goto out;
+		}
+		e10 = e2;
 	}
 	if(base == 2 && mark) {
 		/*
@@ -6355,7 +6359,7 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 	if(base == 2) {
 		long long k;
 		d = m;
-		for(k = 0; k < e10 && d <= 1.7976931348623157e308
+		for(k = 0; k < e10 && d != 0.0 && d <= 1.7976931348623157e308
 		           && d >= -1.7976931348623157e308; k++)
 			d *= 2.0;
 		for(k = 0; k > e10 && d != 0.0; k--)
@@ -6366,7 +6370,7 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 			 * judged by M and E (any exponent), the double is the one
 			 * next to it (as the DEFAULT of a scalar is, X.680 21.3)
 			 */
-			int bey = asn1p_real2_to_double(mt, e10, &d);
+			int bey = asn1p_real2_to_double(mt, exn, &d);
 			if(bey == 2) {
 				xd_fail_fatal(path, "the base 2 REAL value is out of "
 					"the range the compiler handles");
@@ -6401,7 +6405,7 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 		goto out;
 	}
 	if(b2exact) {
-		if(!xd_real_in_range_b2(te, d, mt, e10, path)) goto out;
+		if(!xd_real_in_range_b2(te, d, mt, exn, path)) goto out;
 	} else if(!xd_real_in_range_text(te, d, dtext, path)) goto out;
 	if(base == 10 && d != 0.0 && xd_is_plain_integer(mt)) {
 		/*

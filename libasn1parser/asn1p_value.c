@@ -648,7 +648,7 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 			}
 			if(clone && v->real_b2m) {
 				clone->real_b2m = strdup(v->real_b2m);
-				clone->real_b2e = v->real_b2e;
+				clone->real_b2e = v->real_b2e ? strdup(v->real_b2e) : NULL;
 			}
 			return clone;
 		case ATV_TYPE:
@@ -723,6 +723,7 @@ asn1p_value_free(asn1p_value_t *v) {
 		case ATV_REAL:
 			free(v->real_text);
 			free(v->real_b2m);
+			free(v->real_b2e);
 			break;
 		case ATV_INTEGER:
 		case ATV_MIN:
@@ -764,8 +765,9 @@ asn1p_value_free(asn1p_value_t *v) {
  * values, against doubles and against base 10 realnumbers of any length.
  *
  * The values are never turned into decimal text: M is kept as its digits (any
- * number of them) and E as a 64 bit integer, |E| at most 2^61 (about 2.3E18;
- * the readers refuse a larger exponent with a message). The order is decided
+ * number of them) and E as the text of an integer of any length (an exponent
+ * of at most 2^61 is read as a 64 bit integer, a longer one as an integer of
+ * limbs: the work is that of the input). The order is decided
  *  - exactly, by exponent of the leading bit and then by the bits, for two
  *    base 2 values;
  *  - for a base 10 number D x 10^X, by a rigorous estimate of both
@@ -782,11 +784,20 @@ asn1p_value_free(asn1p_value_t *v) {
  */
 typedef struct {
     int neg;
-    int64_t msb;         /* the binary exponent of the leading bit */
+    int64_t msb;         /* the binary exponent of the leading bit (not if etxt) */
     const uint8_t *np;   /* the octets of N, the first one not zero */
     size_t nl;
     int lead;            /* the zero bits at the top of the first octet */
+    const char *etxt;    /* the exponent E as text if |E| is beyond 2^61, else NULL */
+    int64_t ed;          /* with etxt: msb = E + ed */
 } r2_t;
+
+/* a signed integer of any size: the magnitude in limbs, least significant first */
+struct r2_big_s {
+    int neg;
+    size_t n;            /* no zero limb at the top; 0 for zero (neg is 0) */
+    uint32_t *l;
+};
 
 #define R2_MAXEXP ((int64_t)1 << 61)
 
@@ -826,6 +837,10 @@ r2_bit(const uint8_t *n, size_t nlen, int lead, size_t i) {
  * leading bit, then by the bits of N (X.690 11.3.1 gives the same order for
  * the canonical form). Returns 2 if a value cannot be read.
  */
+static int r2_msb_big(const r2_t *a, struct r2_big_s *out);
+static int r2b_cmp(const struct r2_big_s *a, const struct r2_big_s *b);
+static void r2b_free(struct r2_big_s *b);
+
 static int
 r2_cmp_binary(const r2_t *a, const r2_t *b) {
 	int na, nb, la = 0, lb = 0, r;
@@ -837,10 +852,24 @@ r2_cmp_binary(const r2_t *a, const r2_t *b) {
 	   || !r2_parts(b, &nb, &mb, &pb, &lenb, &lb))
 		return 2;
 	if(na != nb) return na ? -1 : 1;
-	if(ma != mb) r = ma < mb ? -1 : 1;
-	else {
+	if(a->etxt || b->etxt) {
+		/* an exponent beyond 64 bits: the leading bits as integers of any size */
+		struct r2_big_s x, y;
+		memset(&x, 0, sizeof(x));
+		memset(&y, 0, sizeof(y));
+		if(!r2_msb_big(a, &x) || !r2_msb_big(b, &y)) {
+			r2b_free(&x);
+			r2b_free(&y);
+			return 2;
+		}
+		r = r2b_cmp(&x, &y);
+		r2b_free(&x);
+		r2b_free(&y);
+	} else {
+		r = ma == mb ? 0 : ma < mb ? -1 : 1;
+	}
+	if(!r) {
 		bits = lena > lenb ? lena * 8 : lenb * 8;
-		r = 0;
 		for(i = 0; i < bits && !r; i++) {
 			int x = r2_bit(pa, lena, la, i);
 			int y = r2_bit(pb, lenb, lb, i);
@@ -920,6 +949,285 @@ r2_big_cmp(const uint32_t *a, size_t la, const uint32_t *b, size_t lb) {
 	if(la != lb) return la < lb ? -1 : 1;
 	for(i = la; i > 0; i--)
 		if(a[i - 1] != b[i - 1]) return a[i - 1] < b[i - 1] ? -1 : 1;
+	return 0;
+}
+
+/* ---- integers of any size (the exponents) ------------------------------- */
+
+static void
+r2b_free(struct r2_big_s *b) {
+	free(b->l);
+	b->l = NULL;
+	b->n = 0;
+	b->neg = 0;
+}
+
+static void
+r2b_trim(struct r2_big_s *b) {
+	while(b->n && b->l[b->n - 1] == 0) b->n--;
+	if(!b->n) b->neg = 0;
+}
+
+/* A signed integer text of any number of digits; 0 if it is none. */
+static int
+r2b_from_dec(struct r2_big_s *b, const char *s) {
+	size_t nd, i;
+
+	memset(b, 0, sizeof(*b));
+	if(*s == '-') { b->neg = 1; s++; }
+	else if(*s == '+') s++;
+	nd = strlen(s);
+	if(!nd) return 0;
+	for(i = 0; i < nd; i++)
+		if(s[i] < '0' || s[i] > '9') return 0;
+	b->l = calloc(nd / 9 + 3, sizeof(uint32_t));
+	if(!b->l) return 0;
+	for(i = 0; i < nd; ) {
+		uint32_t chunk = 0, mul = 1;
+		int j;
+		for(j = 0; j < 9 && i < nd; j++, i++) {
+			chunk = chunk * 10 + (uint32_t)(s[i] - '0');
+			mul *= 10;
+		}
+		b->n = r2_big_muladd(b->l, b->n, mul, chunk);
+	}
+	r2b_trim(b);
+	return 1;
+}
+
+static int
+r2b_from_i64(struct r2_big_s *b, int64_t v) {
+	uint64_t u = v < 0 ? (uint64_t)(-(v + 1)) + 1u : (uint64_t)v;
+
+	memset(b, 0, sizeof(*b));
+	b->l = calloc(3, sizeof(uint32_t));
+	if(!b->l) return 0;
+	b->l[0] = (uint32_t)(u & 0xFFFFFFFFu);
+	b->l[1] = (uint32_t)(u >> 32);
+	b->n = 2;
+	b->neg = v < 0;
+	r2b_trim(b);
+	return 1;
+}
+
+/* r = a + b, or a - b if sub (r is another object than a and b) */
+static int
+r2b_addsub(struct r2_big_s *r, const struct r2_big_s *a, const struct r2_big_s *b,
+           int sub) {
+	int bneg = sub ? (b->n ? !b->neg : 0) : b->neg;
+	size_t cap = (a->n > b->n ? a->n : b->n) + 2, i;
+	uint64_t c = 0;
+	int64_t br = 0;
+
+	memset(r, 0, sizeof(*r));
+	r->l = calloc(cap, sizeof(uint32_t));
+	if(!r->l) return 0;
+	if(!a->n || !b->n) {
+		const struct r2_big_s *o = a->n ? a : b;
+		if(o->n) memcpy(r->l, o->l, o->n * sizeof(uint32_t));
+		r->n = o->n;
+		r->neg = a->n ? a->neg : bneg;
+		return 1;
+	}
+	if(a->neg == bneg) {
+		for(i = 0; i < cap - 1; i++) {
+			c += (uint64_t)(i < a->n ? a->l[i] : 0u)
+			     + (uint64_t)(i < b->n ? b->l[i] : 0u);
+			r->l[i] = (uint32_t)(c & 0xFFFFFFFFu);
+			c >>= 32;
+		}
+		r->n = cap - 1;
+		r->neg = a->neg;
+	} else {
+		const struct r2_big_s *hi = a, *lo = b;
+		int c2 = r2_big_cmp(a->l, a->n, b->l, b->n);
+		if(!c2) { r->n = 0; r->neg = 0; return 1; }
+		if(c2 < 0) { hi = b; lo = a; }
+		for(i = 0; i < hi->n; i++) {
+			int64_t v = (int64_t)hi->l[i]
+			            - (int64_t)(i < lo->n ? lo->l[i] : 0u) - br;
+			if(v < 0) { v += (int64_t)4294967296u; br = 1; } else br = 0;
+			r->l[i] = (uint32_t)v;
+		}
+		r->n = hi->n;
+		r->neg = c2 > 0 ? a->neg : bneg;
+	}
+	r2b_trim(r);
+	return 1;
+}
+
+/* r = a x m (r is another object than a) */
+static int
+r2b_mul_u32(struct r2_big_s *r, const struct r2_big_s *a, uint32_t m) {
+	memset(r, 0, sizeof(*r));
+	r->l = calloc(a->n + 2, sizeof(uint32_t));
+	if(!r->l) return 0;
+	if(a->n) memcpy(r->l, a->l, a->n * sizeof(uint32_t));
+	r->n = r2_big_muladd(r->l, a->n, m, 0);
+	r->neg = a->neg;
+	r2b_trim(r);
+	return 1;
+}
+
+static int
+r2b_cmp(const struct r2_big_s *a, const struct r2_big_s *b) {
+	int c;
+
+	if(a->neg != b->neg) return a->neg ? -1 : 1;
+	c = r2_big_cmp(a->l, a->n, b->l, b->n);
+	return a->neg ? -c : c;
+}
+
+/* The exponent of the leading bit of a value, E + ed if E is beyond 2^61. */
+static int
+r2_msb_big(const r2_t *a, struct r2_big_s *out) {
+	struct r2_big_s e, d;
+	int ok;
+
+	if(!a->etxt) return r2b_from_i64(out, a->msb);
+	memset(&e, 0, sizeof(e));
+	memset(&d, 0, sizeof(d));
+	ok = r2b_from_dec(&e, a->etxt) && r2b_from_i64(&d, a->ed)
+	     && r2b_addsub(out, &e, &d, 0);
+	r2b_free(&e);
+	r2b_free(&d);
+	return ok;
+}
+
+/*
+ * |bin| and the decimal number digits[0..nd) x 10^(ex - nd + 1) are one
+ * number? N x 2^E = D x 10^k with N = mo x 2^s and D = do x 2^t (mo, do odd)
+ * is mo x 2^(E+s) = do x 5^k x 2^(t+k): equal exponents of 2 and, for k >= 0,
+ * mo = do x 5^k (for k < 0: mo x 5^-k = do). 5^|k| must fit in the bits of mo
+ * (k >= 0) or of do (k < 0), so |k| is at most four times the octets of N or
+ * twice the digits of D: no number of the input's size is out of reach, and
+ * the work is that of the input (quadratic at the worst). 0 if they are not
+ * the same number (also out of memory).
+ */
+static size_t
+r2_octets_to_limbs(const uint8_t *np, size_t nl, uint32_t *L) {
+	size_t i, n;
+
+	for(i = 0; i < nl; i++) {
+		size_t k = nl - 1 - i;
+		L[k >> 2] |= (uint32_t)np[i] << (8 * (k & 3));
+	}
+	n = (nl + 3) / 4;
+	while(n && !L[n - 1]) n--;
+	return n;
+}
+
+/* shifts the zero bits at the low end of a (not zero) out; their number */
+static size_t
+r2_big_strip2(uint32_t *a, size_t *len) {
+	size_t w = 0, i, n = *len;
+	unsigned int rem;
+
+	while(w < n && a[w] == 0) w++;
+	if(w == n) return 0;
+	for(rem = 0; !((a[w] >> rem) & 1); rem++) ;
+	for(i = 0; i + w < n; i++) {
+		uint32_t lo = a[i + w] >> rem;
+		uint32_t hi = (rem && i + w + 1 < n) ? a[i + w + 1] << (32 - rem) : 0;
+		a[i] = lo | hi;
+	}
+	for(; i < n; i++) a[i] = 0;
+	while(n && !a[n - 1]) n--;
+	*len = n;
+	return w * 32 + rem;
+}
+
+static int
+r2_eq_bin_dec(const r2_t *bin, const char *digits, int nd, int64_t xe) {
+	size_t nl = bin->nl, lenl, lenr, i, sl, tl, capl, capr;
+	int64_t k, E, A;
+	uint32_t *L = NULL, *R = NULL;
+	int eq = 0;
+
+	if(bin->etxt || nd < 1) return 0;
+	k = xe - ((int64_t)nd - 1);
+	if(k >= 0 ? k > (int64_t)nl * 4 + 2 : -k > (int64_t)nd * 2 + 2) return 0;
+	E = bin->msb - ((int64_t)nl * 8 - bin->lead - 1);
+	capl = nl / 4 + 3 + (k < 0 ? (size_t)(-k) * 3 / 32 + 2 : 0);
+	capr = (size_t)nd / 9 + 3 + (k >= 0 ? (size_t)k * 3 / 32 + 2 : 0);
+	L = calloc(capl, sizeof(uint32_t));
+	R = calloc(capr, sizeof(uint32_t));
+	if(!L || !R) goto done;
+	lenl = r2_octets_to_limbs(bin->np, nl, L);
+	lenr = 0;
+	for(i = 0; i < (size_t)nd; ) {
+		uint32_t chunk = 0, mul = 1;
+		int j;
+		for(j = 0; j < 9 && i < (size_t)nd; j++, i++) {
+			chunk = chunk * 10 + (uint32_t)(digits[i] - '0');
+			mul *= 10;
+		}
+		lenr = r2_big_muladd(R, lenr, mul, chunk);
+	}
+	if(!lenl || !lenr) goto done;
+	sl = r2_big_strip2(L, &lenl);
+	tl = r2_big_strip2(R, &lenr);
+	A = E + (int64_t)sl;
+	if(A != (int64_t)tl + k) goto done;
+	if(k >= 0) lenr = r2_big_mul5pow(R, lenr, k);
+	else lenl = r2_big_mul5pow(L, lenl, -k);
+	eq = r2_big_cmp(L, lenl, R, lenr) == 0;
+done:
+	free(L);
+	free(R);
+	return eq;
+}
+
+/*
+ * A rough order of |bin| and the decimal number from the size of their
+ * exponents alone, for exponents beyond 64 bits: -1 or 1 if the logarithms
+ * differ by more than a part in 1e5 (the +-1 slack of the estimate is
+ * nothing against 2^61), 0 if they are too close to tell. The leading
+ * digits of msb x log10(2) and of the decimal exponent are compared.
+ */
+static void
+r2_lead_digits(const char *t, int *sign, double *m, int64_t *de) {
+	int neg = *t == '-';
+	size_t n, i;
+
+	if(*t == '-' || *t == '+') t++;
+	while(*t == '0') t++;
+	n = strlen(t);
+	*sign = 0;
+	*m = 0.0;
+	*de = 0;
+	if(!n) return;
+	*sign = neg ? -1 : 1;
+	for(i = 0; i < n && i < 17; i++) *m = *m * 10.0 + (t[i] - '0');
+	for(; i > 1; i--) *m /= 10.0;
+	*de = (int64_t)n - 1;
+}
+
+static int
+r2_wide_estimate(const r2_t *bin, const char *ex) {
+	char buf[32];
+	const char *mt;
+	int sb, sd;
+	double mb, md, q;
+	int64_t db, dd;
+
+	if(bin->etxt) mt = bin->etxt;
+	else { snprintf(buf, sizeof(buf), "%lld", (long long)bin->msb); mt = buf; }
+	r2_lead_digits(mt, &sb, &mb, &db);
+	r2_lead_digits(ex, &sd, &md, &dd);
+	if(sb != sd) return sb < sd ? -1 : 1;
+	if(!sb) return 0;
+	mb *= 0.30102999566398120;
+	if(mb < 1.0) { mb *= 10.0; db--; }
+	if(db > dd + 1) q = 2.0;
+	else if(db < dd - 1) q = 0.5;
+	else {
+		q = mb / md;
+		if(db > dd) q *= 10.0;
+		else if(db < dd) q /= 10.0;
+	}
+	if(q > 1.00001) return sb;
+	if(q < 0.99999) return -sb;
 	return 0;
 }
 
@@ -1007,25 +1315,6 @@ r2_fx_shl1(uint32_t *a, size_t t) {
 	}
 }
 
-/* acc += a x m, m an integer of 64 bits */
-static void
-r2_fx_addmul(uint32_t *acc, const uint32_t *a, size_t t, uint64_t m) {
-	int pass;
-	size_t i;
-
-	for(pass = 0; pass < 2; pass++) {
-		uint32_t mm = pass ? (uint32_t)(m >> 32)
-		                   : (uint32_t)(m & 0xFFFFFFFFu);
-		uint64_t carry = 0, cur;
-		if(!mm) continue;
-		for(i = 0; i + (size_t)pass < t; i++) {
-			cur = (uint64_t)a[i] * mm + acc[i + pass] + carry;
-			acc[i + pass] = (uint32_t)(cur & 0xFFFFFFFFu);
-			carry = cur >> 32;
-		}
-	}
-}
-
 /* c = a x b, the fixed point product (nf limbs below the point) */
 static void
 r2_fx_mul(uint32_t *c, const uint32_t *a, const uint32_t *b, size_t t,
@@ -1100,38 +1389,108 @@ r2_fx_setbit(uint32_t *a, size_t t, int64_t pos) {
 		a[(size_t)pos >> 5] |= (uint32_t)1 << ((size_t)pos & 31);
 }
 
-/* acc += coefficient c (signed) x v: into pos for c >= 0, else into neg */
-static void
-r2_fx_term(uint32_t *pos, uint32_t *neg, const uint32_t *v, size_t t,
-              int64_t c) {
-	if(c >= 0) r2_fx_addmul(pos, v, t, (uint64_t)c);
-	else r2_fx_addmul(neg, v, t, (uint64_t)(-(c + 1)) + 1u);
+/*
+ * out = atanh(1/n) = the sum of 1 / ((2k+1) n^(2k+1)), t limbs with nf below
+ * the point (n is 3 or 9): only divisions by small numbers, so the cost of
+ * the constants at any precision is quadratic in the number of limbs at the
+ * worst, with a few ulps of error per term. 0 if out of memory.
+ */
+static int
+r2_fx_atanh_inv(uint32_t *out, size_t t, size_t nf, uint32_t n) {
+	uint32_t *p = calloc(t, sizeof(uint32_t));
+	uint32_t *q = calloc(t, sizeof(uint32_t));
+	uint32_t k;
+
+	if(!p || !q) { free(p); free(q); return 0; }
+	memset(out, 0, t * sizeof(out[0]));
+	p[nf] = 1;
+	r2_fx_divsmall(p, t, n);
+	for(k = 0; !r2_fx_zero(p, t); k++) {
+		memcpy(q, p, t * sizeof(q[0]));
+		r2_fx_divsmall(q, t, 2 * k + 1);
+		r2_fx_add(out, q, t);
+		r2_fx_divsmall(p, t, n * n);
+	}
+	free(p);
+	free(q);
+	return 1;
 }
 
+/* acc (tw limbs) += a (at least al limbs, little endian) x the integer c */
+static void
+r2_fx_addmulbig(uint32_t *acc, size_t tw, const uint32_t *a, size_t al,
+                const struct r2_big_s *c) {
+	size_t i, j;
+
+	for(j = 0; j < c->n; j++) {
+		uint64_t carry = 0, cur;
+		size_t idx;
+		if(!c->l[j]) continue;
+		for(i = 0; i < al && i + j < tw; i++) {
+			cur = (uint64_t)a[i] * c->l[j] + acc[i + j] + carry;
+			acc[i + j] = (uint32_t)(cur & 0xFFFFFFFFu);
+			carry = cur >> 32;
+		}
+		for(idx = i + j; carry && idx < tw; idx++) {
+			cur = (uint64_t)acc[idx] + carry;
+			acc[idx] = (uint32_t)(cur & 0xFFFFFFFFu);
+			carry = cur >> 32;
+		}
+	}
+}
+
+/* acc (tw limbs) += v (vt limbs) shifted up by d limbs */
+static void
+r2_fx_addshift(uint32_t *acc, size_t tw, const uint32_t *v, size_t vt, size_t d) {
+	uint64_t carry = 0, cur;
+	size_t i;
+
+	for(i = 0; i < vt && i + d < tw; i++) {
+		cur = (uint64_t)acc[i + d] + v[i] + carry;
+		acc[i + d] = (uint32_t)(cur & 0xFFFFFFFFu);
+		carry = cur >> 32;
+	}
+	for(i += d; carry && i < tw; i++) {
+		cur = (uint64_t)acc[i] + carry;
+		acc[i] = (uint32_t)(cur & 0xFFFFFFFFu);
+		carry = cur >> 32;
+	}
+}
+
+/*
+ * The order of |bin| and the decimal number by logarithms: ln|bin| - ln dec =
+ * c2 ln 2 + cL ln 1.25 + ln yb - ln yd, where c2 and cL are integers of the
+ * size of the exponents (any number of digits: bigs). ln 2 and ln 1.25 are
+ * taken at the precision of the level plus the limbs of the coefficients, so
+ * their error times the coefficient stays below the error of ln yb and ln yd
+ * (at the precision of the level, the leading digits and bits only).
+ */
 static int
 r2_cmp_bin_dec_prec(const r2_t *bin, const char *digits, int nd,
                        const char *ex) {
 	static const size_t levels[3] = { 8, 32, R2_FX_MAXNF };
 	int neg, lead = 0, lv, K, bl, i, r = 2;
-	int64_t msb, xe, q, c2, cL;
+	int64_t msb;
 	const uint8_t *np;
 	size_t nl, nf, t, k, l;
-	uint32_t ln2[R2_FX_MAXT], l125[R2_FX_MAXT];
 	uint32_t yb[R2_FX_MAXT], yd[R2_FX_MAXT];
 	uint32_t lyb[R2_FX_MAXT], lyd[R2_FX_MAXT];
-	uint32_t pos[R2_FX_MAXT], ngv[R2_FX_MAXT], eps[R2_FX_MAXT];
-	uint32_t z[R2_FX_MAXT], dk[R2_FX_MAXT + 12];
-	uint64_t es;
+	uint32_t dk[R2_FX_MAXT + 12];
+	struct r2_big_s bm, bx, q, c2, cL, t1, t2, t3;
 
+	memset(&bm, 0, sizeof(bm));
+	memset(&bx, 0, sizeof(bx));
 	if(nd < 1 || !r2_parts(bin, &neg, &msb, &np, &nl, &lead)
-	   || !r2_ex_i64(ex, &xe))
+	   || !r2_msb_big(bin, &bm) || !r2b_from_dec(&bx, ex)) {
+		r2b_free(&bm);
+		r2b_free(&bx);
 		return 2;
-	if(xe > ((int64_t)1 << 61) || xe < -((int64_t)1 << 61)
-	   || msb > ((int64_t)1 << 61) || msb < -((int64_t)1 << 61))
-		return 2;
+	}
 
 	for(lv = 0; lv < 3 && r == 2; lv++) {
 		int cmp, dn;
+		size_t cn, nfw, tw, sh, x;
+		uint32_t *W, *pos, *ngv, *eps, *ln2, *l125;
 		nf = levels[lv];
 		t = nf + 4;
 		/* the leading digits of the decimal number, as an integer */
@@ -1148,7 +1507,7 @@ r2_cmp_bin_dec_prec(const r2_t *bin, const char *digits, int nd,
 			l = r2_big_muladd(dk, l, mul, chunk);
 		}
 		while(l && dk[l - 1] == 0) l--;
-		if(!l) return 2;
+		if(!l) break;
 		bl = 0;
 		for(k = 0; k < 32 && (dk[l - 1] >> k); k++) bl++;
 		bl += (int)(l - 1) * 32;
@@ -1162,42 +1521,88 @@ r2_cmp_bin_dec_prec(const r2_t *bin, const char *digits, int nd,
 		for(k = 0; k <= nf * 32; k++)
 			if(r2_bit(np, nl, lead, k))
 				r2_fx_setbit(yb, t, (int64_t)(nf * 32 - k));
-		/* ln 2 = 2 atanh(1/3), ln 1.25 = 2 atanh(1/9) */
-		memset(z, 0, sizeof(z[0]) * t);
-		z[nf] = 1;
-		r2_fx_divsmall(z, t, 3);
-		r2_fx_atanh(ln2, z, t, nf);
-		r2_fx_shl1(ln2, t);
-		memset(z, 0, sizeof(z[0]) * t);
-		z[nf] = 1;
-		r2_fx_divsmall(z, t, 9);
-		r2_fx_atanh(l125, z, t, nf);
-		r2_fx_shl1(l125, t);
 		r2_fx_ln(lyb, yb, t, nf);
 		r2_fx_ln(lyd, yd, t, nf);
-		/* ln|bin| - ln dec = c2 ln 2 + cL ln 1.25 + ln yb - ln yd */
-		q = xe - (int64_t)K + 1;
-		c2 = msb - ((int64_t)bl - 1) - 3 * q;
-		cL = -q;
-		memset(pos, 0, sizeof(pos[0]) * t);
-		memset(ngv, 0, sizeof(ngv[0]) * t);
-		r2_fx_term(pos, ngv, ln2, t, c2);
-		r2_fx_term(pos, ngv, l125, t, cL);
-		r2_fx_add(pos, lyb, t);
-		r2_fx_add(ngv, lyd, t);
-		/* the error: 2^14 ulps per logarithm and coefficient */
-		es = (uint64_t)(c2 < 0 ? -c2 : c2) + (uint64_t)(cL < 0 ? -cL : cL)
-		     + 8;
-		memset(eps, 0, sizeof(eps[0]) * t);
-		eps[0] = (uint32_t)(es & 0xFFFFFFFFu);
-		eps[1] = (uint32_t)(es >> 32);
-		for(dn = 0; dn < 14; dn++) r2_fx_shl1(eps, t);
-		cmp = r2_fx_cmp(pos, ngv, t);
-		if(cmp >= 0) r2_fx_sub(pos, ngv, t);
-		else r2_fx_sub(ngv, pos, t);
-		if(r2_fx_cmp(cmp >= 0 ? pos : ngv, eps, t) > 0)
+		/* c2 = msb - (bl - 1) - 3 q, cL = -q, q = X - (K - 1) */
+		memset(&q, 0, sizeof(q));
+		memset(&c2, 0, sizeof(c2));
+		memset(&cL, 0, sizeof(cL));
+		memset(&t1, 0, sizeof(t1));
+		memset(&t2, 0, sizeof(t2));
+		memset(&t3, 0, sizeof(t3));
+		W = NULL;
+		if(!r2b_from_i64(&t1, (int64_t)K - 1) || !r2b_addsub(&q, &bx, &t1, 1)
+		   || !r2b_from_i64(&t2, (int64_t)bl - 1)
+		   || !r2b_addsub(&t3, &bm, &t2, 1)
+		   || !r2b_mul_u32(&cL, &q, 3) || !r2b_addsub(&c2, &t3, &cL, 1))
+			goto lvdone;
+		r2b_free(&cL);
+		if(!r2b_mul_u32(&cL, &q, 1)) goto lvdone;
+		if(cL.n) cL.neg = !cL.neg;
+		cn = c2.n > cL.n ? c2.n : cL.n;
+		if(cn < 2) cn = 2;
+		nfw = nf + cn + 1;
+		tw = nfw + cn + 2;
+		W = calloc(4 * tw, sizeof(uint32_t));
+		if(!W) goto lvdone;
+		pos = W;
+		ngv = W + tw;
+		eps = W + 2 * tw;
+		ln2 = W + 3 * tw;
+		l125 = (uint32_t *)calloc(nfw + 1, sizeof(uint32_t));
+		if(!l125) goto lvdone;
+		/* ln 2 = 2 atanh(1/3), ln 1.25 = 2 atanh(1/9), at nfw limbs below the point */
+		if(!r2_fx_atanh_inv(ln2, nfw + 1, nfw, 3)
+		   || !r2_fx_atanh_inv(l125, nfw + 1, nfw, 9)) {
+			free(l125);
+			goto lvdone;
+		}
+		r2_fx_shl1(ln2, nfw + 1);
+		r2_fx_shl1(l125, nfw + 1);
+		/* pos - ngv: c2 ln 2 + cL ln 1.25 + ln yb - ln yd */
+		r2_fx_addmulbig(c2.neg ? ngv : pos, tw, ln2, nfw + 1, &c2);
+		r2_fx_addmulbig(cL.neg ? ngv : pos, tw, l125, nfw + 1, &cL);
+		free(l125);
+		r2_fx_addshift(pos, tw, lyb, t, nfw - nf);
+		r2_fx_addshift(ngv, tw, lyd, t, nfw - nf);
+		/*
+		 * the error: 2^sh ulps per coefficient unit (a few ulps per term of
+		 * the series, sh grows with the number of terms) and 2^14 ulps of
+		 * the level for each of the two leading parts, 8 of them in all
+		 */
+		sh = 14;
+		for(x = nfw / 64; x; x >>= 1) sh++;
+		{
+			uint64_t c = 0;
+			for(k = 0; k < tw - 2; k++) {
+				c += (uint64_t)(k < c2.n ? c2.l[k] : 0u)
+				     + (uint64_t)(k < cL.n ? cL.l[k] : 0u);
+				eps[k] = (uint32_t)(c & 0xFFFFFFFFu);
+				c >>= 32;
+			}
+			eps[k] = (uint32_t)c;
+			for(dn = 0; (size_t)dn < sh; dn++) r2_fx_shl1(eps, tw);
+			{
+				uint32_t add = (uint32_t)8 << 14;
+				r2_fx_addshift(eps, tw, &add, 1, nfw - nf);
+			}
+		}
+		cmp = r2_fx_cmp(pos, ngv, tw);
+		if(cmp >= 0) r2_fx_sub(pos, ngv, tw);
+		else r2_fx_sub(ngv, pos, tw);
+		if(r2_fx_cmp(cmp >= 0 ? pos : ngv, eps, tw) > 0)
 			r = cmp >= 0 ? 1 : -1;
+lvdone:
+		free(W);
+		r2b_free(&q);
+		r2b_free(&c2);
+		r2b_free(&cL);
+		r2b_free(&t1);
+		r2b_free(&t2);
+		r2b_free(&t3);
 	}
+	r2b_free(&bm);
+	r2b_free(&bx);
 	return r;
 }
 
@@ -1218,6 +1623,19 @@ r2_cmp_bin_dec_mag(const r2_t *bin, const char *digits, int nd,
 	uint32_t *L = NULL, *R = NULL, *T = NULL;
 
 	if(!r2_parts(bin, &neg, &msb, &np, &nl, &lead)) return 2;
+	{
+		int64_t xe0;
+		if(bin->etxt || !r2_ex_i64(ex, &xe0)) {
+			/*
+			 * an exponent of more than 64 bits on either side (X.680
+			 * 21.5, 21.3: any length): by the size of the exponents, else
+			 * the logarithms with the exponents as their coefficients; the
+			 * numbers cannot be equal (the exponents of 2 would differ)
+			 */
+			int e = r2_wide_estimate(bin, ex);
+			return e ? e : r2_cmp_bin_dec_prec(bin, digits, nd, ex);
+		}
+	}
 	/* A rigorous estimate first: 2^msb <= |bin| < 2^(msb+1), 10^ex <= dec < 10^(ex+1) */
 	lb = (double)msb * 0.30102999566398120;
 	ld = strtod(ex, NULL);
@@ -1233,13 +1651,13 @@ r2_cmp_bin_dec_mag(const r2_t *bin, const char *digits, int nd,
 	}
 	if(X > R2_EXACT_MAX || X < -R2_EXACT_MAX || nd > R2_EXACT_MAX
 	   || nl > 1000000)
-		return r2_cmp_bin_dec_prec(bin, digits, nd, ex);
+		goto beyond;
 	E = msb - ((int64_t)nl * 8 - lead - 1);
 	if(E > 4 * R2_EXACT_MAX || E < -4 * R2_EXACT_MAX)
-		return r2_cmp_bin_dec_prec(bin, digits, nd, ex);
+		goto beyond;
 	s = E - X;
 	if(s > 1000000 || s < -1000000)
-		return r2_cmp_bin_dec_prec(bin, digits, nd, ex);
+		goto beyond;
 	capl = (nl + 3) / 4 + (size_t)(s > 0 ? s : 0) / 32
 	       + (size_t)(X < 0 ? -X : 0) * 3 / 32 + 8;
 	capr = (size_t)nd / 9 + 2 + (size_t)(X > 0 ? X : 0) * 3 / 32
@@ -1279,6 +1697,13 @@ done:
 	if(L) free(L);
 	if(T) free(T);
 	return r;
+beyond:
+	/* beyond the caps of the exact comparison: equal numbers first, exactly */
+	{
+		int64_t xe1 = 0;
+		if(r2_ex_i64(ex, &xe1) && r2_eq_bin_dec(bin, digits, nd, xe1)) return 0;
+	}
+	return r2_cmp_bin_dec_prec(bin, digits, nd, ex);
 }
 
 
@@ -1299,11 +1724,40 @@ r2_sign(const char *m) {
 }
 
 /*
- * M x 2^E as bits: the octets of |M| (malloc'ed in *buf) and the parts. 1, or
- * 0 for zero, no integer, |E| beyond 2^61 or no memory.
+ * The exponent text: 1 and its value in *v if |E| is at most 2^61, 2 if it is
+ * beyond (any number of digits), 0 if it is no integer.
  */
 static int
-r2_make(const char *mtxt, long long e, r2_t *r, uint8_t **buf) {
+r2_exp(const char *e, int64_t *v) {
+    int neg = 0;
+    uint64_t u = 0;
+    size_t n, i;
+
+    *v = 0;
+    if(!e) e = "0";
+    if(*e == '-') { neg = 1; e++; }
+    else if(*e == '+') e++;
+    while(*e == '0' && e[1]) e++;
+    n = strlen(e);
+    if(!n) return 0;
+    for(i = 0; i < n; i++)
+        if(e[i] < '0' || e[i] > '9') return 0;
+    if(n > 19) return 2;
+    for(i = 0; i < n; i++) u = u * 10 + (uint64_t)(e[i] - '0');
+    if(u > (uint64_t)R2_MAXEXP) return 2;
+    *v = neg ? -(int64_t)u : (int64_t)u;
+    return 1;
+}
+
+/*
+ * M x 2^E as bits: the octets of |M| (malloc'ed in *buf) and the parts. 1, or
+ * 0 for zero, no integer or no memory. E is kept as text beyond 2^61.
+ */
+static int
+r2_make(const char *mtxt, const char *e, r2_t *r, uint8_t **buf) {
+    int ek;
+    int64_t ev;
+
     int neg = (*mtxt == '-');
     const char *d = mtxt + neg, *p;
     size_t nd, cap, len = 0, nb, i, k;
@@ -1312,7 +1766,8 @@ r2_make(const char *mtxt, long long e, r2_t *r, uint8_t **buf) {
 
     *buf = NULL;
     if(r2_sign(mtxt) == 2 || r2_sign(mtxt) == 0) return 0;
-    if(e > R2_MAXEXP || e < -R2_MAXEXP) return 0;
+    ek = r2_exp(e, &ev);
+    if(!ek) return 0;
     while(*d == '0') d++;
     nd = strlen(d);
     cap = nd / 9 + 3;
@@ -1342,7 +1797,9 @@ r2_make(const char *mtxt, long long e, r2_t *r, uint8_t **buf) {
     r->np = o;
     r->nl = nb;
     for(r->lead = 0; !((o[0] << r->lead) & 0x80); r->lead++) ;
-    r->msb = (int64_t)e + (int64_t)nb * 8 - r->lead - 1;
+    r->ed = (int64_t)nb * 8 - r->lead - 1;
+    r->etxt = ek == 2 ? e : NULL;
+    r->msb = ek == 2 ? 0 : ev + r->ed;
     *buf = o;
     return 1;
 }
@@ -1364,15 +1821,21 @@ r2_from_double(double d, uint8_t *buf, r2_t *r) {
     r->nl = nb;
     for(r->lead = 0; !((buf[0] << r->lead) & 0x80); r->lead++) ;
     r->msb = (int64_t)(x - 53) + (int64_t)nb * 8 - r->lead - 1;
+    r->etxt = NULL;
+    r->ed = 0;
 }
 
 int
-asn1p_real2_exponent_ok(long long e) {
-    return e <= R2_MAXEXP && e >= -R2_MAXEXP;
+asn1p_real2_exponent_i64(const char *e, long long *out) {
+    int64_t v;
+
+    if(r2_exp(e, &v) != 1) return 0;
+    *out = (long long)v;
+    return 1;
 }
 
 int
-asn1p_real2_cmp(const char *m1, long long e1, const char *m2, long long e2) {
+asn1p_real2_cmp(const char *m1, const char *e1, const char *m2, const char *e2) {
     int s1 = r2_sign(m1), s2 = r2_sign(m2), r = 2;
     r2_t a, b;
     uint8_t *ba = NULL, *bb = NULL;
@@ -1388,7 +1851,7 @@ asn1p_real2_cmp(const char *m1, long long e1, const char *m2, long long e2) {
 }
 
 int
-asn1p_real2_cmp_double(const char *mtxt, long long e, double d) {
+asn1p_real2_cmp_double(const char *mtxt, const char *e, double d) {
     int s = r2_sign(mtxt), r = 2;
     r2_t a, b;
     uint8_t *ba = NULL, bb[8];
@@ -1406,7 +1869,7 @@ asn1p_real2_cmp_double(const char *mtxt, long long e, double d) {
 }
 
 int
-asn1p_real2_cmp_dec(const char *mtxt, long long e, const char *dtext) {
+asn1p_real2_cmp_dec(const char *mtxt, const char *e, const char *dtext) {
     int s = r2_sign(mtxt), sd, dneg = 0, r = 2;
     char *dg = NULL, *ex = NULL;
     size_t nd = 0;
@@ -1435,10 +1898,10 @@ asn1p_real2_cmp_dec(const char *mtxt, long long e, const char *dtext) {
  * a double, 1 and DBL_MAX of its sign if it is beyond the largest double (the
  * range where a decimal text reads as infinity), -1 and the smallest
  * non-zero double of its sign if it is not zero but a double reads it as zero;
- * 2 if M is no integer or E is beyond 2^61. Zero is 0 and 0.0.
+ * 2 if M or E is no integer. Zero is 0 and 0.0.
  */
 int
-asn1p_real2_to_double(const char *mtxt, long long e, double *out) {
+asn1p_real2_to_double(const char *mtxt, const char *e, double *out) {
     int s = r2_sign(mtxt);
     r2_t a, c;
     uint8_t *ba = NULL, *bc = NULL;
@@ -1451,10 +1914,11 @@ asn1p_real2_to_double(const char *mtxt, long long e, double *out) {
     if(s == 2) return 2;
     if(s == 0) return 0;
     if(!r2_make(mtxt, e, &a, &ba)) return 2;
-    if(a.msb >= 1024) r = 1;
+    if(a.etxt) r = a.etxt[0] == '-' ? -1 : 1;	/* beyond 2^61 either way */
+    else if(a.msb >= 1024) r = 1;
     else if(a.msb == 1023) {
         /* 2^1024 - 2^970 reads as infinity (round half to even) */
-        if(r2_make("18014398509481983", 970, &c, &bc)) {
+        if(r2_make("18014398509481983", "970", &c, &bc)) {
             a.neg = 0;
             if(r2_cmp_binary(&a, &c) >= 0) r = 1;
             a.neg = s < 0;
@@ -1463,7 +1927,7 @@ asn1p_real2_to_double(const char *mtxt, long long e, double *out) {
     } else if(a.msb < -1075) r = -1;
     else if(a.msb == -1075) {
         /* 2^-1075 reads as zero (half the smallest subnormal) */
-        if(r2_make("1", -1075, &c, &bc)) {
+        if(r2_make("1", "-1075", &c, &bc)) {
             a.neg = 0;
             if(r2_cmp_binary(&a, &c) <= 0) r = -1;
             a.neg = s < 0;

@@ -131,9 +131,9 @@ bad real-braces-long-same '-fwide-types' 'unambiguous' \
 
 # a { mantissa M, base 10, exponent E } DEFAULT with an exponent of any length
 # is the exact value with -fwide-types (check-414) and refused as a C double
-# (it is beyond one, X.680 12.9); never dropped. A base 2 exponent of up to 17
-# digits is the exact value with -fwide-types (check-422), one of more than 17
-# digits is refused with or without it
+# (it is beyond one, X.680 12.9); never dropped. A base 2 exponent of any
+# length is judged by the fixer (439, 440, X.680 21.5); the generated code holds
+# an exponent of up to 2^61 (check-422) and refuses a larger one with a message
 bad default-huge-exponent '' 'beyond the range of a double' \
 	414-real-default-huge-exponent-OK.asn1
 good default-huge-exponent-wide '-fwide-types' \
@@ -142,10 +142,16 @@ bad default-binary-huge-exponent '' 'beyond the range of a double' \
 	416-real-default-binary-huge-exponent-OK.asn1
 good default-binary-huge-exponent-wide '-fwide-types' \
 	416-real-default-binary-huge-exponent-OK.asn1
-bad default-binary-huge-digits '' 'more than 17 digits' \
+bad default-binary-huge-digits '' 'beyond 2^61' \
 	416b-real-default-binary-huge-digits-OK.asn1
 bad default-binary-huge-digits-wide '-fwide-types' \
-	'more than 17 digits' 416b-real-default-binary-huge-digits-OK.asn1
+	'beyond 2^61' 416b-real-default-binary-huge-digits-OK.asn1
+bad default-base2-long-exponent-wide '-fwide-types' 'beyond 2^61' \
+	439-real-default-base2-long-exponent-OK.asn1
+bad bound-base2-long-exponent '' 'beyond 2^61' \
+	442-real-bound-base2-long-exponent-OK.asn1
+bad bound-base2-long-exponent-wide '-fwide-types' 'beyond 2^61' \
+	442-real-bound-base2-long-exponent-OK.asn1
 
 # two ids that differ beyond 17 exponent digits: the message names each of them
 # (it printed the second one twice)

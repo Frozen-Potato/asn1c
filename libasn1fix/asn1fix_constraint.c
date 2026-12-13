@@ -433,14 +433,13 @@ static int
 constraint_real_bound(arg_t *arg, asn1p_value_t *value, int lineno) {
 	double d = 0.0;
 	char *text = NULL, *b2m = NULL;
-	long long b2e = 0;
+	char *b2e = NULL;
 	int ret = asn1f_real_mantissa_value(value, &d, &text, &b2m, &b2e);
 
 	if(ret == 0) return 0;
 	if(ret < 0) {
 		FATAL("%s at line %d: the exponent of the REAL value %s is too "
-			"large to be judged (X.680 21.5, 51.4.2; a base 2 exponent "
-			"of up to 17 digits is read)",
+			"large to be judged (X.680 21.5, 51.4.2)",
 			arg->expr->Identifier, lineno, asn1f_printable_value(value));
 		return -1;
 	}

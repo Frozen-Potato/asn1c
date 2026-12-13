@@ -14,11 +14,11 @@ int asn1constraint_resolve(
  * kept as opaque text), M x B^E with base 2 or 10 and M not zero: 1 and the
  * double next to it in *out; for base 10 *text is its digits (malloc'ed) when
  * a double does not hold it, for base 2 *b2m and *b2e are its exact value
- * (always, *b2m malloc'ed); 0 if the text is not that notation; -1 if the
- * exponent is too large to be judged.
+ * (always, both malloc'ed, *b2e the text of the integer, any length); 0 if
+ * the text is not that notation; -1 if it cannot be judged.
  */
 int asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out,
-                              char **text, char **b2m, long long *b2e);
+                              char **text, char **b2m, char **b2e);
 
 /*
  * Collect all subtype constraints from all parents of this type and

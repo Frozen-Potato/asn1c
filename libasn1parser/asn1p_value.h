@@ -72,7 +72,8 @@ typedef struct asn1p_value_s {
 	 * next to it (see asn1p_real2_to_double()).
 	 */
 	char *real_b2m;
-	long long real_b2e;
+	/* its exponent E: the text of a signed integer of any number of digits, no leading zeros */
+	char *real_b2e;
 } asn1p_value_t;
 
 /*
@@ -101,17 +102,18 @@ int asn1p_value_real_beyond(const asn1p_value_t *);
 int asn1p_value_real_text_cmp(const char *a, const char *b);
 /*
  * Base 2 REAL values M x 2^E (X.680 21.5), M the text of a signed integer
- * of any length, E an integer with |E| at most 2^61 (asn1p_real2_exponent_ok):
- * compared exactly, never as decimal text (asn1p_value.c). The order
+ * of any length, E the text of an integer of any length (X.680 21.5): compared
+ * exactly, never as decimal text of the number (asn1p_value.c). The order
  * functions return -1, 0, 1 as the base 2 value is below, equal to or above
  * the other number, or 2 when it cannot be decided (see the code).
  */
-int asn1p_real2_exponent_ok(long long e);
-int asn1p_real2_cmp(const char *m1, long long e1, const char *m2, long long e2);
-int asn1p_real2_cmp_double(const char *mtxt, long long e, double d);
-int asn1p_real2_cmp_dec(const char *mtxt, long long e, const char *dtext);
+/* 1 and E in *out if |E| is at most 2^61 (what the generated code holds), else 0 (also if e is no integer). */
+int asn1p_real2_exponent_i64(const char *e, long long *out);
+int asn1p_real2_cmp(const char *m1, const char *e1, const char *m2, const char *e2);
+int asn1p_real2_cmp_double(const char *mtxt, const char *e, double d);
+int asn1p_real2_cmp_dec(const char *mtxt, const char *e, const char *dtext);
 /* The double next to the value: 0 within a double, 1 above, -1 below it (clamped, see the source). */
-int asn1p_real2_to_double(const char *mtxt, long long e, double *out);
+int asn1p_real2_to_double(const char *mtxt, const char *e, double *out);
 /* The same, "d.dddEexp" malloc'ed, any length; NULL if none. */
 char *asn1p_value_real_canon(const char *text);
 /*

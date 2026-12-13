@@ -134,7 +134,7 @@ int asn1constraint_real_text_in_subtype(const asn1p_constraint_t *ct, double d,
                                         const char *text);
 /* The same for the base 2 value M x 2^E (M the text of an integer, any length; d the double next to it). */
 int asn1constraint_real_b2_in_subtype(const asn1p_constraint_t *ct, double d,
-                                      const char *mtxt, long long e);
+                                      const char *mtxt, const char *e);
 int asn1constraint_size_in_subtype(const asn1p_constraint_t *ct, asn1c_integer_t size);
 int asn1constraint_alphabet_in_subtype(const asn1p_constraint_t *ct,
 	const unsigned char *s, size_t n);

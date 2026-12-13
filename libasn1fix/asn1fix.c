@@ -589,12 +589,12 @@ default_brace_count(const asn1p_value_t *dv) {
  * 1 and the value (and, when a double does not hold it exactly, its exact
  * value: for base 10 the decimal text in *text, malloc'ed; for base 2 the
  * signed mantissa digits in *b2m, malloc'ed, and the exponent in *b2e, which
- * the subtype check reads exactly, E of up to 17 digits), 0 if it is
- * not that notation, -1 if the exponent is too large to be judged.
+ * the subtype check reads exactly: the text of E, any number of digits),
+ * 0 if it is not that notation, -1 if it cannot be judged.
  */
 int
 asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text,
-		char **b2m, long long *b2e) {
+		char **b2m, char **b2e) {
 	static const char *const names[3] = { "mantissa", "base", "exponent" };
 	long long v[3] = { 0, 0, 0 };
 	const char *b = (const char *)dv->value.string.buf;
@@ -610,7 +610,7 @@ asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text,
 
 	*text = NULL;
 	*b2m = NULL;
-	*b2e = 0;
+	*b2e = NULL;
 #define	SKIPWS	while(b < x && (*b == ' ' || *b == '\t' || *b == '\r' || *b == '\n')) b++
 	SKIPWS;
 	if(b == x || *b != '{') return 0;
@@ -696,17 +696,22 @@ asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text,
 		} else {
 			/*
 			 * base 2: the exponent is any integer (X.680 21.5); the
-			 * value is kept as M and E, E of up to 17 digits
+			 * value is kept as M and E, both as text of any length
 			 */
 			int beyond;
-			if(estart) { free(t); return -1; }	/* more than 17 digits */
-			if(!asn1p_real2_exponent_ok(v[2])) { free(t); return -1; }
-			beyond = asn1p_real2_to_double(t, v[2], &d);
-			if(beyond == 2) { free(t); return -1; }
+			char *et = malloc((estart ? elen : 1) + 24);
+			if(!et) { free(t); return -1; }
+			if(estart)
+				snprintf(et, elen + 24, "%s%.*s", eneg ? "-" : "",
+					(int)elen, estart);
+			else
+				snprintf(et, 24, "%lld", v[2]);
+			beyond = asn1p_real2_to_double(t, et, &d);
+			if(beyond == 2) { free(t); free(et); return -1; }
 			/* always kept: the base 2 value is another value than the base 10 one */
 			*b2m = t;
 			t = NULL;
-			*b2e = v[2];
+			*b2e = et;
 		}
 		free(t);
 	}
@@ -841,7 +846,7 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	double mantissa_value = 0.0;
 	char *mantissa_text = NULL, *mantissa_b2 = NULL;
-	long long mantissa_b2e = 0;
+	char *mantissa_b2e = NULL;
 	int mres;
 	asn1p_expr_t *top_parent;
 	asn1p_expr_type_e etype;
@@ -1027,10 +1032,9 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 				&mantissa_text, &mantissa_b2, &mantissa_b2e)) != 0) {
 		/* { mantissa M, base B, exponent E }: the number M x B^E (X.680 21.5) */
 		if(mres < 0) {
-			FATAL("The DEFAULT %s of \"%s\" at line %d: the exponent is "
-				"too large to be checked against the subtype of the "
-				"type (X.680 21.5, 51.4.2; a base 2 exponent of up to "
-				"17 digits is read)",
+			FATAL("The DEFAULT %s of \"%s\" at line %d: the value cannot "
+				"be checked against the subtype of the type (X.680 "
+				"21.5, 51.4.2)",
 				asn1f_printable_value(dv),
 				expr->Identifier ? expr->Identifier : "?", expr->_lineno);
 			return -1;
@@ -1046,6 +1050,7 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 			bad = 1;
 		free(mantissa_text);
 		free(mantissa_b2);
+		free(mantissa_b2e);
 	} else if((etype == ASN_BASIC_OCTET_STRING || etype == ASN_BASIC_BIT_STRING)
 		  && dv->type == ATV_BITVECTOR
 		  && dv->value.binary_vector.size_in_bits >= 0) {
