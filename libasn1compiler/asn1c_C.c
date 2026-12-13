@@ -3708,7 +3708,7 @@ real_base2_only(arg_t *arg, asn1p_expr_t *expr, const asn1cnst_real_set_t *rs) {
 	return 1;
 }
 
-static int
+int
 real_type_base2_only(arg_t *arg, asn1p_expr_t *expr) {
 	asn1cnst_real_set_t real_set;
 

@@ -132,6 +132,8 @@ static enum asn1c_flags go_compiler_flags;
 /* the cached driver flags, for the arg_t of the converters that the shared
  * generator code (asn1c_value_xer_text, asn1c_oid_value_arcs) takes */
 unsigned go_names_compiler_flags(void);
+void go_names_set_flags(enum asn1c_flags flags);
+void go_names_set_flags(enum asn1c_flags flags) { go_compiler_flags = flags; }
 unsigned go_names_compiler_flags(void) { return (unsigned)go_compiler_flags; }
 
 int go_oer_disabled(void);
@@ -393,8 +395,15 @@ go_classify_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
         a.ns = ctx->ns;
         a.expr = terminal;
         a.flags = go_compiler_flags;
-        return asn1c_REAL_fits(&a, terminal) == RL_FITS_FLOAT32
-               ? GLEAF_REAL32 : GLEAF_REAL;
+        switch(asn1c_REAL_fits(&a, terminal)) {
+        case RL_FITS_FLOAT32: return GLEAF_REAL32;
+        case RL_NOTFIT:
+            /* asn1c's C type is REAL_t under -fwide-types (asn1c_misc.c
+             * asn1c_type_name: a REAL that no constraint narrows) */
+            if(go_compiler_flags & A1C_USE_WIDE_TYPES) return GLEAF_BIGREAL;
+            return GLEAF_REAL;
+        default: return GLEAF_REAL;
+        }
     }
     case GO_CONSTR_OCTET_STRING: return GLEAF_OCTETS;
     case GO_CONSTR_BIT_STRING:   return GLEAF_BITSTRING;

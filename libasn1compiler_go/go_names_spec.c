@@ -229,6 +229,18 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
         char lit[64];
         const char *w = "";
         if(!v) return 0;
+        {
+            /* a REAL held as REAL_t (-fwide-types): the Flat id is its
+             * content octets; the row is found as for a constructed id, by
+             * the XER text of the row's value (with its base mark) against
+             * the tree id, plus and minus zero told apart */
+            int save_nr = ctx->wide_nr, save_hit = ctx->wide_hit, lk;
+            ctx->wide_nr = 1;
+            lk = go_classify_leaf(ctx, ft, NULL);
+            ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
+            if(ctx->bag->failed) return 0;
+            if(lk == GLEAF_BIGREAL) goto xer_pred;
+        }
         if(!default_real_value(v, &d, &w) || d != d
            || d > 1.7976931348623157e308 || d < -1.7976931348623157e308) {
             *why = "a REAL identifier that is no finite number";
@@ -289,7 +301,9 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
          * tables do. The descriptor is the one of the named type. */
         arg_t darg;
         char *text;
-        const char *w = "";
+        const char *w;
+    xer_pred:
+        w = "";
         if(!v || !cv) return 0;
         memset(&darg, 0, sizeof darg);
         darg.asn = ctx->asn;
@@ -1778,6 +1792,7 @@ go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path) {
         darg.asn = ctx->asn;
         darg.ns = ctx->ns;
         darg.expr = child;
+        darg.flags = (enum asn1c_flags)go_names_compiler_flags();
         int dflt_ok = asn1c_default_callbacks_supported(&darg, child, &why);
         if(!dflt_ok) {
             fprintf(stderr,

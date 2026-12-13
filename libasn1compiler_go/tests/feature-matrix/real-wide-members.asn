@@ -1,0 +1,14 @@
+-- flags: -fwide-types
+-- With -fwide-types a REAL that no constraint narrows is REAL_t: a []byte of content octets in Go (X.690 8.5), alone, as a member, a CHOICE alternative, an element, with a DEFAULT (also beyond a double), OPTIONAL, in a SET, with a base 2 constraint
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	A ::= CHOICE { a REAL, b INTEGER (0..9) }
+	B ::= SEQUENCE { x REAL, y REAL OPTIONAL }
+	C ::= REAL
+	D ::= SEQUENCE OF REAL
+	E ::= SEQUENCE { c C, d REAL DEFAULT 5, e REAL DEFAULT { mantissa 3, base 2, exponent -1 },
+		f REAL DEFAULT { mantissa 123456789012345678901234567890, base 10, exponent 400 },
+		g REAL DEFAULT PLUS-INFINITY, h REAL DEFAULT -0 }
+	F ::= SET { a REAL, b C OPTIONAL }
+	G ::= SEQUENCE { a REAL (WITH COMPONENTS { ..., base (2) }) DEFAULT 1.5, b SEQUENCE OF C,
+		c REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+END

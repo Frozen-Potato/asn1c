@@ -24,6 +24,8 @@
  */
 #include "go_constructs.h"
 
+unsigned go_names_compiler_flags(void);
+
 #include <inttypes.h>
 #include <stdio.h>             /* size_t/NULL transitively (asn1 headers need them) */
 #include <string.h>
@@ -641,6 +643,7 @@ walk_child(struct walk_ctx *ctx, asn1p_expr_t *child,
         darg.asn = asn;
         darg.ns = ns;
         darg.expr = child;
+        darg.flags = (enum asn1c_flags)go_names_compiler_flags();
         cov_note(GO_CONSTR_DEFAULT, ctx->module, ctx->toptype);
         if(!asn1c_default_callbacks_supported(&darg, child, &why)) {
             fprintf(stderr,

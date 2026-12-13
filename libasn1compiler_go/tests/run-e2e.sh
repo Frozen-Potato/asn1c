@@ -1045,9 +1045,8 @@ EOS
 
 # A table whose composite id has a REAL member written in base 2 needs
 # -fwide-types (a REAL_t keeps the base, X.680 21.3 NOTE; a double has none):
-# without it the Go run is refused with that message and writes no Go (the
-# backend does not generate REAL_t members yet, so there is no Go test of the
-# selection; check-394 and check-395 run it in C).
+# without it the Go run is refused with that message and writes no Go (run_wide_real
+# below runs the selection from Go with -fwide-types).
 run_wide_real_id() {
     work="$tmp/widereal"
     mkdir -p "$work/c"
@@ -1072,8 +1071,47 @@ run_wide_real_id() {
     fi
 }
 
+# -fwide-types: a REAL that no constraint narrows is a C REAL_t and the Go type
+# holds its content octets ([]byte, rt.RealFromFloat64 and friends): members,
+# list elements, CHOICE alternatives, OPTIONAL and DEFAULT REALs, REAL ids of
+# tables (KNOWN-ISSUES row 305). widereal.asn has its own run (the other
+# modules of the main run are generated without -fwide-types); the C converter
+# built from the same C tree is the oracle of BER, DER, OER, PER, APER, XER and
+# JER.
+run_wide_real() {
+    work="$tmp/widereal-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: -fwide-types REAL members and ids =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fwide-types -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" widereal.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: wide REAL: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/widereal_test.go" "$work/go/"
+    (
+        cd "$work/c"
+        # shellcheck disable=SC2046
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+            $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+    ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: wide REAL: converter build failed" >&2; return 1; }
+    (
+        cd "$work/go"
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+        go test -race -count=1 -run 'WideReal' .
+    ) || { echo "run-e2e: wide REAL: go test failed" >&2; return 1; }
+}
+
 run_cycle
 run_wide_real_id
+run_wide_real
 run_jer_clash
 run_uper_clash
 run_ctor_clash

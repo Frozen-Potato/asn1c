@@ -45,7 +45,11 @@ extern int go_entry_set_dirs(const char *skeletons_dir, const char *destdir);
 extern int go_check_outdir(const char *go_outdir);
 extern int go_outdir_probe(const char *go_outdir);
 extern int asn1cgo_preflight(asn1p_t *asn, const char *go_outdir,
-                             const char *skeletons_dir);
+                             const char *skeletons_dir,
+                             enum asn1c_flags flags);
+/* go_names.c: the driver's flags, needed by the walk (-fwide-types decides
+ * what a DEFAULT REAL and a REAL member are) */
+extern void go_names_set_flags(enum asn1c_flags flags);
 
 /* Set once the construct walk has passed in asn1cgo_preflight, so
  * asn1cgo_generate does not repeat it (and its diagnostics). */
@@ -63,7 +67,8 @@ static int g_walk_done;
  */
 int
 asn1cgo_preflight(asn1p_t *asn, const char *go_outdir,
-                  const char *skeletons_dir) {
+                  const char *skeletons_dir, enum asn1c_flags flags) {
+    go_names_set_flags(flags);
     if(go_check_outdir(go_outdir) != 0) return -1;
     if(go_check_file_case(asn, skeletons_dir) != 0) return -1;
     if(go_walk_asts(asn)) return -1;

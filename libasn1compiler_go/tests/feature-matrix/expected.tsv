@@ -161,3 +161,5 @@ ioc-composite-inline-refused	OK
 int-open-edge	OK
 int-open-edge-narrow	OK
 param-null-actual	OK
+real-wide-members	OK
+real-wide-ids	OK

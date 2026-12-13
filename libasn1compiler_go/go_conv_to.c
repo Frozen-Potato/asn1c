@@ -222,7 +222,7 @@ strz_oid(int strz) { return strz == 2 || strz == 3; }
 
 /* the copy of the tree slot also sets .size (OID arcs, INTEGER octets) */
 static int
-strz_nosize(int strz) { return strz >= 2; }
+strz_nosize(int strz) { return strz >= 2 && strz != 5; }
 
 static char *
 bytes_copy_blk(const char *ind, int strz, const char *len, const char *out_buf,
@@ -601,12 +601,13 @@ leaf_to_body(void *t, const char *label) {
             return go_cfmt(
                 "    {\n"
                 "        const asn1cgo_bytes_flat *b = (const asn1cgo_bytes_flat *)in;\n"
-                "        OCTET_STRING_t *o = (OCTET_STRING_t *)out;\n"
+                "        %s *o = (%s *)out;\n"
                 "        o->buf = (uint8_t *)asn1cgo_calloc(1, b->len + 1);\n"
                 "        if (!o->buf) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", NULL, \"calloc bytes (%%zu)\", b->len);\n"
                 "        if (b->len) memcpy(o->buf, b->buf, b->len);\n"
                 "        o->size = b->len;\n"
-                "    }\n", label);
+                "    }\n", go_flat_ir_strz(t) == 5 ? "REAL_t" : "OCTET_STRING_t",
+                go_flat_ir_strz(t) == 5 ? "REAL_t" : "OCTET_STRING_t", label);
         return go_cfmt(
             "    {\n"
             "        const asn1cgo_bytes_flat *b = (const asn1cgo_bytes_flat *)in;\n"
@@ -1558,7 +1559,9 @@ go_conv_ioc_id_td(void *t, const char *id_member) {
         free(rb);
         return td;
     }
-    return go_cstrdup("0");
+    /* a primitive id written in the class: only a REAL held as REAL_t is
+     * found by its text (the predicates of the other kinds take no $TD) */
+    return go_cstrdup("&asn_DEF_REAL");
 }
 
 /* the case label of row i of a table: the id, or the row number */

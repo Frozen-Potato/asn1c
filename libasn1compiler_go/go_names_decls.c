@@ -255,6 +255,11 @@ module_uses_rt(struct name_bag *b, const char *module) {
     for(int i = 0; i < b->n_rows; i++) {
         const struct name_row *c = &b->rows[i];
         const char *ft = c->field_type;
+        /* the DEFAULT of a REAL held as REAL_t is an rt call */
+        if(c->module == module && c->kind == GK_DEFAULT_VALUE
+           && c->dflt_form == 3 && c->dflt_lit
+           && strncmp(c->dflt_lit, "rt.", 3) == 0)
+            return 1;
         if(c->module != module || c->kind != GK_FIELD || !ft) continue;
         if(*ft == '*') ft++;
         if(strncmp(ft, "rt.", 3) == 0) return 1;
@@ -358,6 +363,10 @@ emit_ctor(FILE *out, struct name_bag *b, const struct name_row *r,
                 val = gfmt_names("%s{%s}", f->field_type, d->dflt_lit);
             else if(d->dflt_form >= 4)
                 val = gfmt_names("%s()", d->goName);
+            else if(d->dflt_form == 3 && d->dflt_lit
+                    && strncmp(d->dflt_lit, "rt.", 3) == 0)
+                /* a REAL's octets: a fresh copy, as for any slice */
+                val = gfmt_names("append([]byte(nil), %s...)", d->goName);
             else
                 val = strdup(d->goName);
         } else if(f->ctor_type >= 0) {

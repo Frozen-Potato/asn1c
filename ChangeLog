@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed: with -fwide-types the Go backend generates a REAL that no
+      constraint narrows to a float or a double (a C REAL_t) as a Go []byte
+      of its content octets (X.690 8.5; empty is plus zero) as a member,
+      list element, CHOICE alternative, OPTIONAL or DEFAULT REAL (also a
+      DEFAULT beyond a double) and as an identifier of a table (plain, or
+      a member of a composite id): the base 10 value 1.5 and the base 2 value
+      1.5 are two values (X.680 21.3 NOTE) and each selects its own row from
+      Go; plus and minus zero, the infinities and NaN round-trip in every
+      codec. Before, asn1c exited 0 with a Go package that did not build
+      (out->r = (double)in->r; into a REAL_t, REAL.h not copied). New
+      rt.RealFromFloat64, RealToFloat64, RealFromDecimal, RealFromBase2,
+      RealBase2 (KNOWN-ISSUES row 305). Test: Go e2e widereal
+      (run_wide_real), feature-matrix real-wide-members, real-wide-ids.
     * Fixed: a realnumber with a decimal exponent or a mantissa of any number
       of digits is read exactly (X.680 12.9): object identifiers
       1E1000000000000000000 and 1E1000000000000000001, or mantissas of 60

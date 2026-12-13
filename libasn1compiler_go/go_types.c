@@ -90,7 +90,8 @@ go_leaf_underlying(go_leaf_kind k) {
     case GLEAF_REAL:      return "float64";
     case GLEAF_REAL32:    return "float32";
     case GLEAF_OCTETS:
-    case GLEAF_BIGINT:    return "[]byte";
+    case GLEAF_BIGINT:
+    case GLEAF_BIGREAL:   return "[]byte";
     case GLEAF_OID:
     case GLEAF_ROID:      return "[]uint64";
     case GLEAF_STRING:

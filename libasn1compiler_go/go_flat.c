@@ -440,7 +440,8 @@ go_flat_leaf(const char *cid, const char *prim, const char *module) {
  * UniversalString, 3 OBJECT IDENTIFIER, 4 RELATIVE-OID (the Go glue converts
  * at the boundary); strz: 1 restricted string / time type, 2 OBJECT
  * IDENTIFIER, 3 RELATIVE-OID, 4 INTEGER_t content octets (trimmed to the
- * shortest two's complement form when written to the tree) (the C converters: allocate when empty / go
+ * shortest two's complement form when written to the tree), 5 REAL_t content
+ * octets (allocated even when empty) (the C converters: allocate when empty / go
  * through the arc functions). Returns 0 when gleaf has neither. */
 static int
 gleaf_str_flags(int gleaf, int *strk, int *strz) {
@@ -451,6 +452,9 @@ gleaf_str_flags(int gleaf, int *strk, int *strz) {
     case GLEAF_OID: *strk = 3; *strz = 2; return 1;
     case GLEAF_ROID: *strk = 4; *strz = 3; return 1;
     case GLEAF_BIGINT: *strk = 0; *strz = 4; return 1;
+    /* a REAL_t: its buffer is allocated even when empty (plus zero has no
+     * content octets; the C encoders reject a NULL buf) */
+    case GLEAF_BIGREAL: *strk = 0; *strz = 5; return 1;
     default: return 0;
     }
 }

@@ -846,7 +846,8 @@ node_from_body(void *t) {
                 "    }\n", go_flat_ir_strz(t) == 3, label, label,
                 go_flat_ir_strz(t) == 3 ? "RELATIVE-OID" : "OBJECT IDENTIFIER"); s = go_ca(s, _cf); free(_cf); }
         } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
-            const char *it_ = go_flat_ir_strz(t) == 4 ? "INTEGER_t" : "OCTET_STRING_t";
+            const char *it_ = go_flat_ir_strz(t) == 4 ? "INTEGER_t"
+                            : go_flat_ir_strz(t) == 5 ? "REAL_t" : "OCTET_STRING_t";
             { char *_cf = go_cfmt(
                 "    out->len = (size_t)((const %s *)in)->size;\n"
                 "    if (out->len) {\n"

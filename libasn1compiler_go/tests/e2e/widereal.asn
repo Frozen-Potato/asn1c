@@ -1,0 +1,63 @@
+-- REAL held as REAL_t (-fwide-types): members, list elements, CHOICE
+-- alternatives, OPTIONAL and DEFAULT REALs and REAL ids of tables are the
+-- content octets of X.690 8.5 in Go ([]byte, see rt.RealFromFloat64).
+WideReal DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+	WrR ::= REAL
+	WrSeq ::= SEQUENCE {
+		r REAL,
+		o REAL OPTIONAL,
+		d REAL DEFAULT 1.5,
+		e REAL DEFAULT { mantissa 3, base 2, exponent -1 },
+		b WrR,
+		n INTEGER (0..9) }
+	WrSet ::= SET { r REAL, n INTEGER (0..9) }
+	WrList ::= SEQUENCE OF REAL
+	WrSetOf ::= SET OF WrR
+	WrInl ::= SEQUENCE { l SEQUENCE OF REAL, m SEQUENCE { x REAL, y REAL OPTIONAL } }
+	WrCh ::= CHOICE { r REAL, n INTEGER (0..9), s WrSeq }
+	WrExt ::= SEQUENCE { a INTEGER (0..9), ..., r REAL, [[ s REAL OPTIONAL ]] }
+	WrBig ::= SEQUENCE { d REAL DEFAULT { mantissa 123456789012345678901234567890, base 10, exponent 400 }, x REAL }
+	WrNarrow ::= SEQUENCE {
+		f REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		g REAL (WITH COMPONENTS { mantissa (-9007199254740991..9007199254740991), base (2), exponent (-1074..971) }),
+		r REAL }
+	WrB10 ::= SEQUENCE { r REAL (WITH COMPONENTS { ..., base (10) }) }
+	WrB2 ::= SEQUENCE { r REAL (WITH COMPONENTS { ..., base (2) }) }
+
+	WrIdRec ::= SEQUENCE { a INTEGER (0..9), r REAL }
+	WrIdCh ::= CHOICE { n INTEGER (0..9), r REAL }
+	WrIdLs ::= SEQUENCE OF REAL
+	WRCL ::= CLASS { &id WrIdRec UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	WrS WRCL ::= {
+		{ ID { a 1, r 1.5 } VALUE BOOLEAN } |
+		{ ID { a 1, r { mantissa 3, base 2, exponent -1 } } VALUE NULL } |
+		{ ID { a 2, r 0 } VALUE INTEGER (0..9) } |
+		{ ID { a 2, r -0 } VALUE BOOLEAN } |
+		{ ID { a 3, r PLUS-INFINITY } VALUE INTEGER (0..9) } }
+	WrT ::= SEQUENCE { id WRCL.&id ({WrS}), v WRCL.&Value ({WrS}{@id}) }
+	WRCC ::= CLASS { &id WrIdCh UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	WrSC WRCC ::= {
+		{ ID r : 1.5 VALUE BOOLEAN } |
+		{ ID r : { mantissa 3, base 2, exponent -1 } VALUE NULL } |
+		{ ID n : 4 VALUE INTEGER (0..9) } }
+	WrTC ::= SEQUENCE { id WRCC.&id ({WrSC}), v WRCC.&Value ({WrSC}{@id}) }
+	WRCS ::= CLASS { &id WrIdLs UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	WrSS WRCS ::= {
+		{ ID { 1.5, 2 } VALUE BOOLEAN } |
+		{ ID { { mantissa 3, base 2, exponent -1 }, 2 } VALUE NULL } }
+	WrTS ::= SEQUENCE { id WRCS.&id ({WrSS}), v WRCS.&Value ({WrSS}{@id}) }
+	-- a plain REAL id
+	WRCP ::= CLASS { &id REAL UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	WrSP WRCP ::= {
+		{ ID 1.5 VALUE BOOLEAN } |
+		{ ID { mantissa 3, base 2, exponent -1 } VALUE NULL } |
+		{ ID 0 VALUE INTEGER (0..9) } }
+	WrTP ::= SEQUENCE { id WRCP.&id ({WrSP}), v WRCP.&Value ({WrSP}{@id}) }
+END

@@ -379,7 +379,7 @@ with `rt.ErrDepth`.
 | BOOLEAN | `bool` |
 | INTEGER | `int64`; for a range with lower bound >= 0 and upper bound above 2^63-1 (up to 2^64-1): `uint64`. A range that fits neither is refused |
 | ENUMERATED | `type <T> int32` plus one constant per enumerator |
-| REAL | `float64`; `float32` when a `WITH COMPONENTS` constraint (mantissa, base 2, exponent) makes asn1c store it as a C `float`, so the Go type matches C and values round-trip bit for bit |
+| REAL | `float64`; `float32` when a `WITH COMPONENTS` constraint (mantissa, base 2, exponent) makes asn1c store it as a C `float`, so the Go type matches C and values round-trip bit for bit; with `-fwide-types` a REAL that no constraint narrows to a float or a double is a C `REAL_t` and `[]byte` in Go, its content octets (X.690 8.5; empty is plus zero), so base 10 values, values beyond a double and the base of a value are kept (X.680 21.3 NOTE); `rt.RealFromFloat64`, `rt.RealToFloat64`, `rt.RealFromDecimal`, `rt.RealFromBase2` and `rt.RealBase2` convert; a table whose id is such a REAL, or has one as a member, selects its row by the value and its base |
 | NULL | `struct{}` |
 | BIT STRING | `BitString` (`type X BitString` when named), with methods `Len()`, `Bit(i)` and `SetBit(i, v)`. Named bits add `int` position constants `<GoType><Bit>` |
 | OCTET STRING | `[]byte` |

@@ -63,6 +63,8 @@ size_t real_content_octets_base2(const char *mtxt, long long e, uint8_t **outp);
 int default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
                           char **m_out, long long *e_out, const char **why);
 int real_literal_text(const asn1p_value_t *dv, char *out, size_t size);
+/* Is the REAL type constrained to base 2 (X.680 21.8)? (asn1c_C.c) */
+int real_type_base2_only(arg_t *arg, asn1p_expr_t *expr);
 int real_mantissa_form(const asn1p_value_t *dv, char **m, int *base,
                        long long *e, const char **why);
 int default_string_width(asn1p_expr_type_e etype);

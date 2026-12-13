@@ -180,6 +180,7 @@ go_mint_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
         case GLEAF_REAL32: ctype = "float"; break;
         case GLEAF_OCTETS: ctype = "OCTET_STRING_t"; break;
         case GLEAF_BIGINT: ctype = "INTEGER_t"; break;
+        case GLEAF_BIGREAL: ctype = "REAL_t"; break;
         case GLEAF_OID:    ctype = "OBJECT_IDENTIFIER_t"; break;
         case GLEAF_ROID:   ctype = "RELATIVE_OID_t"; break;
         case GLEAF_STRING:
@@ -457,6 +458,108 @@ go_names_dflt_at(int k) {
     return NULL;
 }
 
+/* A REAL DEFAULT of a member held as REAL_t (-fwide-types): *form and *lit
+ * say the Go value, the content octets of X.690 8.5 that C stores for it
+ * (the same choice as asn1c_C.c try_inline_real_default): the digits of a
+ * base 10 value, the exact octets of { M, 2, E }, else the base 2 value of
+ * the double (special values and zero included). Returns 0 when the member
+ * is no such REAL (the caller goes on as for a double); 1 with *lit NULL on
+ * a failure. */
+unsigned go_names_compiler_flags(void);
+
+static int
+go_real_default_octets(struct walk_ctx *ctx, asn1p_expr_t *child,
+                       const asn1p_value_t *dv, int *form, char **lit) {
+    asn1p_expr_t *term = child;
+    double d = 0.0;
+    int base = 0, special, want2;
+    long long expo = 0;
+    char *mant = NULL;
+    const char *why = "";
+    int save_nr = ctx->wide_nr, save_hit = ctx->wide_hit, lk;
+    arg_t a;
+
+    if(child->expr_type == A1TC_REFERENCE || child->meta_type == AMT_TYPEREF) {
+        term = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, child);
+        if(!term) term = child;
+    }
+    ctx->wide_nr = 1;
+    lk = go_classify_leaf(ctx, term, "DEFAULT");
+    ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
+    if(lk != GLEAF_BIGREAL) return 0;
+    *lit = NULL;
+    if(!default_real_value_ex(dv, &d, &base, &mant, &expo, &why)) {
+        fprintf(stderr, "asn1cgo: REAL DEFAULT in module %s: %s\n",
+                ctx->module ? ctx->module : "?", why);
+        return 1;
+    }
+    memset(&a, 0, sizeof a);
+    a.asn = ctx->asn;
+    a.ns = ctx->ns;
+    a.expr = child;
+    a.flags = (enum asn1c_flags)go_names_compiler_flags();
+    special = d != d || d > 1.7976931348623157e308
+              || d < -1.7976931348623157e308 || d == 0.0;
+    if(base == 10 && mant) special = 0;
+    if(base == 2 && mant) {
+        uint8_t *oc = NULL;
+        size_t n = real_content_octets_base2(mant, expo, &oc), i;
+        if(!oc) { free(mant); return 1; }
+        *form = 2;
+        *lit = strdup("");
+        for(i = 0; i < n; i++) {
+            char t[16];
+            snprintf(t, sizeof t, "%s0x%02x", i ? ", " : "", (int)oc[i]);
+            *lit = go_str_append(*lit, t);
+        }
+        free(oc);
+        free(mant);
+        return 1;
+    }
+    want2 = !special && (base == 2 || real_type_base2_only(&a, child));
+    *form = 3;
+    if(special || want2) {
+        /* the base 2 value of the double (plus zero is the empty octets) */
+        if(d != d)
+            *lit = strdup("rt.RealFromFloat64(func() float64 { z := 0.0; return z / z }())");
+        else if(d > 1.7976931348623157e308)
+            *lit = strdup("rt.RealFromFloat64(func() float64 { z := 0.0; return 1 / z }())");
+        else if(d < -1.7976931348623157e308)
+            *lit = strdup("rt.RealFromFloat64(func() float64 { z := 0.0; return -1 / z }())");
+        else if(d == 0.0 && 1.0 / d < 0.0)
+            *lit = strdup("rt.RealFromFloat64(func() float64 { z := 0.0; return -z }())");
+        else {
+            asn1p_value_t rv;
+            char *txt;
+            memset(&rv, 0, sizeof rv);
+            rv.type = ATV_REAL;
+            rv.value.v_double = d;
+            txt = go_str_append(strdup("rt.RealFromFloat64("), asn1f_printable_value(&rv));
+            *lit = go_str_append(txt, ")");
+        }
+    } else {
+        char dtxt[512];
+        char *txt;
+        if(base == 10 && mant) {
+            {
+                char et[32];
+                snprintf(et, sizeof et, "E%lld", expo);
+                txt = go_str_append(strdup(mant), et);
+            }
+        } else {
+            if(!real_literal_text(dv, dtxt, sizeof dtxt)) {
+                free(mant);
+                return 1;
+            }
+            txt = strdup(dtxt);
+        }
+        *lit = go_str_append(go_str_append(strdup("rt.RealDecimal(\""), txt), "\")");
+        free(txt);
+    }
+    free(mant);
+    return 1;
+}
+
 /* go_note_default_value: record the exported Go declaration of one supported
  * DEFAULT member's value (a GK_DEFAULT_VALUE row, package-scoped so a clash
  * with any other name fails the run like every other collision). The
@@ -593,6 +696,12 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
          * zero variable yields -0). */
         double d = 0.0;
         const char *why = "";
+        if(go_real_default_octets(ctx, child, dv, &form, &lit)) {
+            /* a REAL held as REAL_t: its content octets, as the C
+             * generator stores them (asn1c_C.c try_inline_real_default) */
+            if(!lit) { ctx->bag->failed = 1; return; }
+            break;
+        }
         /* the same value the C generator stores (also the braces form) */
         if(!default_real_value(dv, &d, &why)) {
             ctx->bag->failed = 1;

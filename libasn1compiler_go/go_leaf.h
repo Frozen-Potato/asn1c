@@ -39,6 +39,10 @@ typedef enum {
     GLEAF_BIGINT         /* an INTEGER held as INTEGER_t with no constraint
                             to size it: its two's complement content octets
                             → []byte (see rt.IntegerBig)                   */
+    ,GLEAF_BIGREAL       /* a REAL held as REAL_t (-fwide-types, no
+                            constraint narrowing it to a float or double):
+                            its content octets (X.690 8.5) → []byte (see
+                            rt.RealFromFloat64)                            */
 } go_leaf_kind;
 
 /* The Flat-column C prim token of a leaf kind; NULL for GLEAF_NONE and
@@ -59,7 +63,8 @@ go_leaf_flat_prim(int k) {
     case GLEAF_STRING_UNIV:
     case GLEAF_STRING_Z:
     case GLEAF_ROID:
-    case GLEAF_BIGINT:     return "asn1cgo_bytes_flat";
+    case GLEAF_BIGINT:
+    case GLEAF_BIGREAL:    return "asn1cgo_bytes_flat";
     case GLEAF_BITSTRING:  return "asn1cgo_bits_flat";
     case GLEAF_ENUM:       return "int32_t";
     case GLEAF_OPENRAW:    return "asn1cgo_raw_flat";

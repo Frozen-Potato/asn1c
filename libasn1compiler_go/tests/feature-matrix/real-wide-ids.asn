@@ -1,0 +1,19 @@
+-- flags: -fwide-types
+-- With -fwide-types a table whose id is a REAL, or has a REAL member, tells the base 10 value 1.5 from the base 2 value 1.5 and plus zero from minus zero
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	R ::= SEQUENCE { a INTEGER (0..9), r REAL }
+	CH ::= CHOICE { n INTEGER (0..9), r REAL }
+	L ::= SEQUENCE OF REAL
+	CL1 ::= CLASS { &id R UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+	S1 CL1 ::= { { ID { a 1, r 1.5 } VALUE BOOLEAN } | { ID { a 1, r { mantissa 3, base 2, exponent -1 } } VALUE NULL } | { ID { a 2, r -0 } VALUE BOOLEAN } }
+	T1 ::= SEQUENCE { id CL1.&id ({S1}), v CL1.&Value ({S1}{@id}) }
+	CL2 ::= CLASS { &id CH UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+	S2 CL2 ::= { { ID r : 1.5 VALUE BOOLEAN } | { ID r : { mantissa 3, base 2, exponent -1 } VALUE NULL } }
+	T2 ::= SEQUENCE { id CL2.&id ({S2}), v CL2.&Value ({S2}{@id}) }
+	CL3 ::= CLASS { &id L UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+	S3 CL3 ::= { { ID { 1.5, 2 } VALUE BOOLEAN } | { ID { { mantissa 3, base 2, exponent -1 }, 2 } VALUE NULL } }
+	T3 ::= SEQUENCE { id CL3.&id ({S3}), v CL3.&Value ({S3}{@id}) }
+	CL4 ::= CLASS { &id REAL UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+	S4 CL4 ::= { { ID 1.5 VALUE BOOLEAN } | { ID { mantissa 3, base 2, exponent -1 } VALUE NULL } | { ID 0 VALUE REAL } }
+	T4 ::= SEQUENCE { id CL4.&id ({S4}), v CL4.&Value ({S4}{@id}) }
+END

@@ -632,6 +632,7 @@ static const char *skel_header_files[] = {
     "OCTET_STRING.h",
     "OPEN_TYPE.h",
     "PrintableString.h",
+    "REAL.h",
     "asn_SEQUENCE_OF.h",
     "asn_SET_OF.h",
     "asn_application.h",
