@@ -1,4 +1,11 @@
 0.9.29-go.29:
+    * Fixed: BMPString and UniversalString permitted-alphabet PER tables and
+      character maps now use Unicode code points rather than UTF-8 bytes, and
+      emit canonical interval maps when code points exceed 255 (KNOWN-ISSUES
+      row 329). Test: check-474.
+    * Fixed: character string constraints joining SIZE and FROM with a union or
+      EXCEPT now generate a combined C constraint check over the constraint tree
+      (KNOWN-ISSUES row 330). Test: check-475.
     * Fixed: Built-in string and time types as parameter governors no longer
       abort in asn1p_ref_add_component (KNOWN-ISSUES row 326). Test: check-464.
     * Fixed: Any Type is accepted as a parameter governor in the grammar and

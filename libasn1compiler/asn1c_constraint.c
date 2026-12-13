@@ -35,7 +35,11 @@ asn1c_constraint_inner_call(const char *fname) {
 		 fname ? fname : "");
 }
 
-static int asn1c_emit_constraint_tables(arg_t *arg, int got_size);
+static int asn1c_emit_constraint_tables(arg_t *arg, int got_size, int emit_check_fn);
+static int string_ct_has_kind(const asn1p_constraint_t *ct, enum asn1p_constraint_type_e kind);
+static int string_ct_needs_tree(const asn1p_constraint_t *ct);
+static void emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
+	const asn1p_constraint_t *ct, int root_only, int *from_idx, abuf *ab);
 static int range_same_as_iv(const asn1cnst_range_t *range,
 	const asn1c_integer_t *iv, size_t ivn, asn1c_integer_t maxcp);
 static int emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
@@ -497,6 +501,10 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1p_expr_type_e etype;
 	asn1p_constraint_t *ct;
 	int alphabet_table_compiled;
+	int string_tree = 0;
+	int need_size = 0;
+	int base_check_emitted = 0;
+	abuf *string_tree_ab = 0;
 	int produce_st = 0;
 	int ulong_optimize = 0;
 	int value_unsigned = 0;
@@ -615,6 +623,15 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		}
 	}
 
+	if((etype & ASN_STRING_MASK) && string_ct_needs_tree(ct)) {
+		string_tree = 1;
+		need_size = string_ct_has_kind(ct, ACT_CT_SIZE);
+		if(r_size) {
+			asn1constraint_range_free(r_size);
+			r_size = 0;
+		}
+	}
+
 	/*
 	 * Do we really need an "*st = sptr" pointer?
 	 */
@@ -682,8 +699,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	if(real_vexpr)
 		OUT("double value;\n");
 
-	if(r_size || r_value) {
-		if(r_size) {
+	if(r_size || need_size || r_value) {
+		if(r_size || need_size) {
 			OUT("size_t size;\n");
 		}
 		if(r_value && etype == ASN_BASIC_INTEGER && produce_st
@@ -754,14 +771,41 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		emit_value_determination_code(arg, etype, r_value);
 	if(real_vexpr)
 		emit_value_determination_code(arg, etype, NULL);
-	if(r_size)
+	if(r_size || need_size)
 		emit_size_determination_code(arg, etype);
 
 	INDENT(-1);
 	REDIR(OT_CTABLES);
 	/* Emit FROM() tables */
 	alphabet_table_compiled =
-		(asn1c_emit_constraint_tables(arg, r_size?1:0) == 1);
+		(asn1c_emit_constraint_tables(arg, (r_size || need_size)?1:0,
+			!string_tree) == 1);
+	if(string_tree) {
+		int from_idx = 1;
+		if(etype == ASN_STRING_NumericString
+		|| etype == ASN_STRING_PrintableString
+		|| etype == ASN_STRING_VisibleString
+		|| etype == ASN_STRING_IA5String) {
+			asn1cnst_range_t *br =
+				asn1constraint_compute_constraint_range(
+					expr->Identifier, etype, NULL,
+					ACT_CT_FROM, 0, 0, 0);
+			if(br && !br->incompatible && !br->empty_constraint) {
+				OUT("static int check_permitted_alphabet_%d_0(const void *sptr) {\n",
+					CNST_UIDX(arg));
+				INDENT(+1);
+				emit_alphabet_check_loop(arg, br, 0, 0, 0);
+				OUT("return 0;\n");
+				INDENT(-1);
+				OUT("}\n");
+				OUT("\n");
+				base_check_emitted = 1;
+			}
+			asn1constraint_range_free(br);
+		}
+		string_tree_ab = abuf_new();
+		emit_string_ct_tree(arg, etype, ct, 0, &from_idx, string_tree_ab);
+	}
 	REDIR(OT_CODE);
 	INDENT(+1);
 
@@ -829,13 +873,29 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 					real_is_float);
 			got_something++;
 		}
-		if(alphabet_table_compiled) {
+		if(alphabet_table_compiled && !string_tree) {
 			if(got_something) { OUT("\n"); OUT(" && "); }
 			OUT("!check_permitted_alphabet_%d(%s)",
 				CNST_UIDX(arg),
 				produce_st ? "st" : "sptr");
             got_something++;
         }
+		if(string_tree) {
+			if(got_something) { OUT("\n"); OUT(" && "); }
+			if(etype == ASN_STRING_BMPString) {
+				OUT("!(st->size & 1) && ");
+			} else if(etype == ASN_STRING_UniversalString) {
+				OUT("!(st->size & 3) && ");
+			}
+			if(base_check_emitted) {
+				OUT("!check_permitted_alphabet_%d_0(st) && ",
+					CNST_UIDX(arg));
+			}
+			OUT("%s", string_tree_ab->buffer);
+			abuf_free(string_tree_ab);
+			string_tree_ab = 0;
+			got_something++;
+		}
 		if(!got_something) {
 			OUT("1 /* No applicable constraints whatsoever */");
 			OUT(") {\n");
@@ -894,8 +954,223 @@ end:
 	return ret;
 }
 
+static void
+emit_per_range_map_fns(arg_t *arg, const asn1cnst_range_t *range) {
+	int uidx = CNST_UIDX(arg);
+	asn1c_integer_t off = 0;
+	int i;
+	int n = range->el_count ? range->el_count : 1;
+
+	OUT("static int permitted_alphabet_v2c_%d(unsigned int value) {\n",
+		uidx);
+	INDENT(+1);
+	for(i = 0; i < n; i++) {
+		const asn1cnst_range_t *r =
+			range->el_count ? range->elements[i] : range;
+		asn1c_integer_t l = r->left.value;
+		asn1c_integer_t h = r->right.value;
+		if(l == h) {
+			OUT("if(value == %uU) return %lld;\n",
+				(unsigned int)l, (long long)off);
+		} else {
+			OUT("if(value >= %uU && value <= %uU) "
+				"return (int)(value - %uU + %uU);\n",
+				(unsigned int)l, (unsigned int)h,
+				(unsigned int)l, (unsigned int)off);
+		}
+		off += (h - l + 1);
+	}
+	OUT("return -1;\n");
+	INDENT(-1);
+	OUT("}\n");
+
+	off = 0;
+	OUT("static int permitted_alphabet_c2v_%d(unsigned int code) {\n",
+		uidx);
+	INDENT(+1);
+	for(i = 0; i < n; i++) {
+		const asn1cnst_range_t *r =
+			range->el_count ? range->elements[i] : range;
+		asn1c_integer_t l = r->left.value;
+		asn1c_integer_t h = r->right.value;
+		asn1c_integer_t cnt = h - l + 1;
+		if(cnt == 1) {
+			OUT("if(code == %uU) return %lld;\n",
+				(unsigned int)off, (long long)l);
+		} else if(off == 0) {
+			OUT("if(code <= %uU) return (int)(code + %uU);\n",
+				(unsigned int)(cnt - 1), (unsigned int)l);
+		} else {
+			OUT("if(code >= %uU && code <= %uU) "
+				"return (int)((code - %uU) + %uU);\n",
+				(unsigned int)off,
+				(unsigned int)(off + cnt - 1),
+				(unsigned int)off, (unsigned int)l);
+		}
+		off += cnt;
+	}
+	OUT("return -1;\n");
+	INDENT(-1);
+	OUT("}\n");
+	OUT("\n");
+}
+
 static int
-asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
+string_ct_has_kind(const asn1p_constraint_t *ct,
+                   enum asn1p_constraint_type_e kind) {
+	unsigned int i;
+	if(!ct) return 0;
+	if(ct->type == kind) return 1;
+	for(i = 0; i < ct->el_count; i++) {
+		if(string_ct_has_kind(ct->elements[i], kind))
+			return 1;
+	}
+	return 0;
+}
+
+static int
+string_ct_needs_tree(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	if(!ct) return 0;
+	switch(ct->type) {
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		if(string_ct_has_kind(ct, ACT_CT_SIZE)
+		&& string_ct_has_kind(ct, ACT_CT_FROM))
+			return 1;
+		break;
+	case ACT_CA_EXC:
+		if(ct->el_count == 2
+		&& (string_ct_has_kind(ct->elements[0], ACT_CT_SIZE)
+		    || string_ct_has_kind(ct->elements[1], ACT_CT_SIZE)))
+			return 1;
+		break;
+	default:
+		break;
+	}
+	for(i = 0; i < ct->el_count; i++) {
+		if(string_ct_needs_tree(ct->elements[i]))
+			return 1;
+	}
+	return 0;
+}
+
+static void
+emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
+                    const asn1p_constraint_t *ct, int root_only,
+                    int *from_idx, abuf *ab) {
+	unsigned int i;
+
+	if(!ct) {
+		abuf_str(ab, "(1)");
+		return;
+	}
+
+	switch(ct->type) {
+	case ACT_CT_SIZE: {
+		asn1cnst_range_t *rs = asn1constraint_compute_constraint_range(
+			arg->expr->Identifier, etype, ct, ACT_CT_SIZE, 0, 0, 0);
+		if(!rs || rs->incompatible) {
+			abuf_str(ab, "(1)");
+		} else if(rs->empty_constraint) {
+			abuf_str(ab, "(0)");
+		} else if(rs->left.type == ARE_VALUE && rs->left.value == 0
+			&& rs->right.type == ARE_MAX) {
+			abuf_str(ab, "(1)");
+		} else {
+			abuf *rb = emit_range_comparison_code(rs, "size", 0, -1, 0);
+			if(rb->length) {
+				abuf_printf(ab, "(%s)", rb->buffer);
+			} else {
+				abuf_str(ab, "(1)");
+			}
+			abuf_free(rb);
+		}
+		asn1constraint_range_free(rs);
+		break;
+	}
+	case ACT_CT_FROM: {
+		int wide = (etype == ASN_STRING_UTF8String
+			|| etype == ASN_STRING_BMPString
+			|| etype == ASN_STRING_UniversalString);
+		asn1c_integer_t maxcp = etype == ASN_STRING_UTF8String ? 0x10ffff
+			: etype == ASN_STRING_BMPString ? 0xffff
+			: etype == ASN_STRING_UniversalString ? 0x7fffffff : 0xff;
+		asn1c_integer_t *iv = 0;
+		size_t ivn = 0;
+		int r = asn1constraint_alphabet_intervals(ct, wide, maxcp, &iv, &ivn);
+		if(r > 0) {
+			int idx = (*from_idx)++;
+			OUT("static int check_permitted_alphabet_%d_%d(const void *sptr) {\n",
+				CNST_UIDX(arg), idx);
+			INDENT(+1);
+			emit_alphabet_check_loop(arg, 0, iv, ivn, 1);
+			OUT("return 0;\n");
+			INDENT(-1);
+			OUT("}\n");
+			OUT("\n");
+			abuf_printf(ab, "(!check_permitted_alphabet_%d_%d(st))",
+				CNST_UIDX(arg), idx);
+		} else {
+			abuf_str(ab, "(1)");
+		}
+		free(iv);
+		break;
+	}
+	case ACT_CA_SET:
+	case ACT_CA_INT: {
+		int first = 1;
+		abuf_str(ab, "(");
+		for(i = 0; i < ct->el_count; i++) {
+			int ro = root_only || (ct->type == ACT_CA_SET && i + 1 < ct->el_count);
+			if(!first) abuf_str(ab, " && ");
+			emit_string_ct_tree(arg, etype, ct->elements[i], ro,
+				from_idx, ab);
+			first = 0;
+		}
+		if(first) abuf_str(ab, "1");
+		abuf_str(ab, ")");
+		break;
+	}
+	case ACT_CA_UNI:
+	case ACT_CA_CSV: {
+		int first = 1;
+		abuf_str(ab, "(");
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) {
+				if(root_only) break;
+				continue;
+			}
+			if(!first) abuf_str(ab, " || ");
+			emit_string_ct_tree(arg, etype, ct->elements[i],
+				root_only, from_idx, ab);
+			first = 0;
+		}
+		if(first) abuf_str(ab, "0");
+		abuf_str(ab, ")");
+		break;
+	}
+	case ACT_CA_EXC:
+		if(ct->el_count == 2) {
+			abuf_str(ab, "(");
+			emit_string_ct_tree(arg, etype, ct->elements[0],
+				root_only, from_idx, ab);
+			abuf_str(ab, " && !");
+			emit_string_ct_tree(arg, etype, ct->elements[1],
+				root_only, from_idx, ab);
+			abuf_str(ab, ")");
+		} else {
+			abuf_str(ab, "(1)");
+		}
+		break;
+	default:
+		abuf_str(ab, "(1)");
+		break;
+	}
+}
+
+static int
+asn1c_emit_constraint_tables(arg_t *arg, int got_size, int emit_check_fn) {
 	asn1c_integer_t range_start;
 	asn1c_integer_t range_stop;
 	asn1p_expr_type_e etype;
@@ -989,6 +1264,10 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 			|| !(arg->flags & A1C_GEN_PER)
 			|| !(etype & ASN_STRING_KM_MASK)))
 			use_table = 0;
+		if(!emit_check_fn && (cnst_override
+			|| !(arg->flags & A1C_GEN_PER)
+			|| !(etype & ASN_STRING_KM_MASK)))
+			use_table = 0;
 	}
 
 	if(use_table) {
@@ -1043,8 +1322,11 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 		}
 		OUT("};\n");
 
-		if((arg->flags & A1C_GEN_PER)
-		&& (etype & ASN_STRING_KM_MASK)) {
+		if(!cnst_override
+		&& (arg->flags & A1C_GEN_PER)
+		&& (etype & ASN_STRING_KM_MASK)
+		&& !range->not_PER_visible
+		&& !range->extensible) {
 		    int c;
 		    OUT("static const int permitted_alphabet_code2value_%d[%d] = {\n",
 			CNST_UIDX(arg), cardinal);
@@ -1067,11 +1349,28 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 		 * expressed using conditional statements
 		 * instead of table lookups. Table would be
 		 * to large or otherwise inappropriate (too sparse?).
+		 * If code points exceed 255 on a known-multiplier string,
+		 * PER still needs v2c/c2v in canonical code-point order.
 		 */
+		if(!cnst_override
+		&& (arg->flags & A1C_GEN_PER)
+		&& (etype & ASN_STRING_KM_MASK)
+		&& !range->not_PER_visible
+		&& !range->extensible
+		&& range->el_count > 0
+		&& range_stop > 255) {
+			emit_per_range_map_fns(arg, range);
+			arg->expr->_mark |= TM_PERFROMCT | TM_PERFROMFN;
+		}
 	}
 
 	if(etype == ASN_STRING_UTF8String && !iv_mode && got_size) {
 		/* nothing but the syntax, which the length determination tests */
+		free(iv);
+		asn1constraint_range_free(range);
+		return 0;
+	}
+	if(!emit_check_fn) {
 		free(iv);
 		asn1constraint_range_free(range);
 		return 0;

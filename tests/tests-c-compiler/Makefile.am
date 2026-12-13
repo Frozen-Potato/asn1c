@@ -305,6 +305,8 @@ TESTS += check-src/check-464.c
 TESTS += check-src/check-465.c
 TESTS += check-src/check-466.-gen-PER.c
 TESTS += check-src/check-467.-gen-PER.c
+TESTS += check-src/check-474.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-475.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

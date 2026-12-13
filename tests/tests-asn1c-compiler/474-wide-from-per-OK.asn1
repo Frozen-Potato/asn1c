@@ -1,0 +1,14 @@
+WideFromPer DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+BmpLatin ::= BMPString (FROM ("a".."z" | "é"))
+BmpEuro ::= BMPString (FROM ("a".."z" | "€"))
+BmpCross7f ::= BMPString (FROM ("~".."¡"))
+BmpCrossFf ::= BMPString (FROM ("ÿ".."Ā"))
+BmpSized ::= BMPString (FROM ("a".."z" | "€")) (SIZE (2))
+BmpIsect ::= BMPString (FROM ("a".."z" | "é") ^ FROM ("a".."f" | "é"))
+BmpExcept ::= BMPString (FROM (("a".."z" | "é") EXCEPT "q"))
+BmpExt ::= BMPString (FROM ("a".."z" | "é", ..., "Z"))
+UniEmoji ::= UniversalString (FROM ("a".."z" | "😀"))
+UniCrossFfff ::= UniversalString (FROM ({0,0,255,253}..{0,1,0,0}))
+
+END

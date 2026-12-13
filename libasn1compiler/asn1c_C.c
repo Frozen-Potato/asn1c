@@ -4045,6 +4045,14 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 
 		if((range->left.type == ARE_MIN && range->right.type == ARE_MAX)
 		|| range->not_PER_visible) {
+			if(range->el_count) {
+				int i;
+				for(i = 0; i < range->el_count; i++)
+					asn1constraint_range_free(range->elements[i]);
+				free(range->elements);
+				range->elements = 0;
+				range->el_count = 0;
+			}
 			switch(etype) {
 			case ASN_STRING_BMPString:
 				range->left.type = ARE_VALUE;
@@ -4090,24 +4098,34 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 
 		OUT("static int asn_PER_MAP_%s_%d_v2c(unsigned int value) {\n",
 			MKID(expr), expr->_type_unique_index);
-		OUT("\tif(value >= sizeof(permitted_alphabet_table_%d)/"
-			"sizeof(permitted_alphabet_table_%d[0]))\n",
-			expr->_type_unique_index,
-			expr->_type_unique_index);
-		OUT("\t\treturn -1;\n");
-		OUT("\treturn permitted_alphabet_table_%d[value] - 1;\n",
-			expr->_type_unique_index);
+		if(expr->_mark & TM_PERFROMFN) {
+			OUT("\treturn permitted_alphabet_v2c_%d(value);\n",
+				expr->_type_unique_index);
+		} else {
+			OUT("\tif(value >= sizeof(permitted_alphabet_table_%d)/"
+				"sizeof(permitted_alphabet_table_%d[0]))\n",
+				expr->_type_unique_index,
+				expr->_type_unique_index);
+			OUT("\t\treturn -1;\n");
+			OUT("\treturn permitted_alphabet_table_%d[value] - 1;\n",
+				expr->_type_unique_index);
+		}
 		OUT("}\n");
 
 		OUT("static int asn_PER_MAP_%s_%d_c2v(unsigned int code) {\n",
 			MKID(expr), expr->_type_unique_index);
-		OUT("\tif(code >= sizeof(permitted_alphabet_code2value_%d)/"
-			"sizeof(permitted_alphabet_code2value_%d[0]))\n",
-			expr->_type_unique_index,
-			expr->_type_unique_index);
-		OUT("\t\treturn -1;\n");
-		OUT("\treturn permitted_alphabet_code2value_%d[code];\n",
-			expr->_type_unique_index);
+		if(expr->_mark & TM_PERFROMFN) {
+			OUT("\treturn permitted_alphabet_c2v_%d(code);\n",
+				expr->_type_unique_index);
+		} else {
+			OUT("\tif(code >= sizeof(permitted_alphabet_code2value_%d)/"
+				"sizeof(permitted_alphabet_code2value_%d[0]))\n",
+				expr->_type_unique_index,
+				expr->_type_unique_index);
+			OUT("\t\treturn -1;\n");
+			OUT("\treturn permitted_alphabet_code2value_%d[code];\n",
+				expr->_type_unique_index);
+		}
 		OUT("}\n");
 
 		REDIR(old_target);

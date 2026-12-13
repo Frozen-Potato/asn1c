@@ -330,7 +330,8 @@ enum range_fill_result {
     RFR_FAIL,
     RFR_INCOMPATIBLE
 };
-static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_range_t *minmax, asn1cnst_edge_t *edge, asn1cnst_range_t *range, enum asn1p_constraint_type_e type, int lineno) {
+static asn1c_integer_t cs_utf8(const unsigned char *b, size_t left, size_t *len);
+static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_range_t *minmax, asn1cnst_edge_t *edge, asn1cnst_range_t *range, enum asn1p_constraint_type_e type, int wide, int lineno) {
 	unsigned char *p, *pend;
 
 	edge->lineno = lineno;
@@ -417,34 +418,68 @@ static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_ran
 	if(p == pend) return RFR_OK;
 
 	edge->type = ARE_VALUE;
-	if(val->value.string.size == 1) {
-		edge->value = *p;
+	if(!wide) {
+		if(val->value.string.size == 1) {
+			edge->value = *p;
+		} else {
+			/*
+			 * Else this is a set:
+			 * (FROM("abcdef"))
+			 * However, (FROM("abc".."def")) is forbidden.
+			 * See also 47.4.4.
+			 */
+			asn1c_integer_t vmin, vmax;
+			vmin = vmax = *p;
+			for(; p < pend; p++) {
+				asn1cnst_range_t *nr = _range_new();
+				int ret;
+				assert(nr);
+
+				if(*p < vmin) vmin = *p;
+				if(*p > vmax) vmax = *p;
+
+				ret = _range_insert(range, nr);
+				assert(ret == 0);
+
+				nr->left.type = ARE_VALUE;
+				nr->left.value = *p;
+				nr->left.lineno = lineno;
+				nr->right = nr->left;
+			}
+			edge->value = (edge == &range->right) ? vmin : vmax;
+		}
 	} else {
 		/*
-		 * Else this is a set:
-		 * (FROM("abcdef"))
-		 * However, (FROM("abc".."def")) is forbidden.
-		 * See also 47.4.4.
+		 * For BMPString, UniversalString and UTF8String, constraint
+		 * strings in the AST are UTF-8 encoded; decode code points
+		 * so PER alphabet bounds and tables use Unicode scalar values.
 		 */
-		asn1c_integer_t vmin, vmax;
-		vmin = vmax = *p;
-		for(; p < pend; p++) {
-			asn1cnst_range_t *nr = _range_new();
-			int ret;
-			assert(nr);
+		size_t clen = 0;
+		asn1c_integer_t cp = cs_utf8(p, (size_t)(pend - p), &clen);
+		if(p + clen == pend) {
+			edge->value = cp;
+		} else {
+			asn1c_integer_t vmin, vmax;
+			vmin = vmax = cp;
+			for(; p < pend; p += clen) {
+				asn1cnst_range_t *nr = _range_new();
+				int ret;
+				assert(nr);
 
-			if(*p < vmin) vmin = *p;
-			if(*p > vmax) vmax = *p;
+				cp = cs_utf8(p, (size_t)(pend - p), &clen);
+				if(cp < vmin) vmin = cp;
+				if(cp > vmax) vmax = cp;
 
-			ret = _range_insert(range, nr);
-			assert(ret == 0);
+				ret = _range_insert(range, nr);
+				assert(ret == 0);
 
-			nr->left.type = ARE_VALUE;
-			nr->left.value = *p;
-			nr->left.lineno = lineno;
-			nr->right = nr->left;
+				nr->left.type = ARE_VALUE;
+				nr->left.value = cp;
+				nr->left.lineno = lineno;
+				nr->right = nr->left;
+			}
+			edge->value = (edge == &range->right) ? vmin : vmax;
 		}
-		edge->value = (edge == &range->right) ? vmin : vmax;
 	}
 
 	return RFR_OK;
@@ -2101,12 +2136,15 @@ asn1constraint_compute_constraint_range(
     _range_free(range);
 	range = _range_new();
 
+    int wide = (expr_type == ASN_STRING_UTF8String
+        || expr_type == ASN_STRING_BMPString
+        || expr_type == ASN_STRING_UniversalString);
     enum range_fill_result rfr;
 	rfr = _range_fill(vmin, minmax, &range->left,
-				range, requested_ct_type, ct->_lineno);
+				range, requested_ct_type, wide, ct->_lineno);
     if(rfr == RFR_OK) {
         rfr = _range_fill(vmax, minmax, &range->right,
-                    range, requested_ct_type, ct->_lineno);
+                    range, requested_ct_type, wide, ct->_lineno);
     }
     switch(rfr) {
     case RFR_OK:

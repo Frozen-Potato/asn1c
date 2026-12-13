@@ -259,10 +259,11 @@ typedef struct asn1p_expr_s {
 	  TM_TAILROOT   = (1<<6), /* Root component written after the second
 	                           * extension marker (X.680 25.1): the type
 	                           * lists it before the first marker */
-	  TM_PSPECS_INHERITED = (1<<7) /* In a rhs_pspecs: the actual parameters
+	  TM_PSPECS_INHERITED = (1<<7), /* In a rhs_pspecs: the actual parameters
 	                           * of the instance, given to a member for
 	                           * resolving parameter names, not written
 	                           * after the member's own type reference */
+	  TM_PERFROMFN	= (1<<8)  /* PER FROM() uses interval v2c/c2v functions */
 	} _mark;
 
 	/*
