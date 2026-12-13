@@ -1,0 +1,21 @@
+-- flags: -fwide-types
+-- A base 2 REAL with any exponent in a table id (scalar, CHOICE, SEQUENCE OF, SEQUENCE), in a subtype and as a DEFAULT, and a constructed DEFAULT with an inner REAL beyond a double, with -fwide-types
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	R ::= SEQUENCE { a INTEGER (0..9), r REAL }
+	CH ::= CHOICE { n INTEGER (0..9), r REAL }
+	L ::= SEQUENCE OF REAL
+	CL1 ::= CLASS { &id R UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+	S1 CL1 ::= { { ID { a 1, r { mantissa 1, base 2, exponent 50000 } } VALUE BOOLEAN } | { ID { a 1, r { mantissa 1, base 2, exponent -50000 } } VALUE NULL } }
+	T1 ::= SEQUENCE { id CL1.&id ({S1}), v CL1.&Value ({S1}{@id}) }
+	CL2 ::= CLASS { &id CH UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+	S2 CL2 ::= { { ID r : { mantissa 1, base 2, exponent 50000 } VALUE BOOLEAN } | { ID r : { mantissa 3, base 2, exponent -1 } VALUE NULL } }
+	T2 ::= SEQUENCE { id CL2.&id ({S2}), v CL2.&Value ({S2}{@id}) }
+	CL3 ::= CLASS { &id L UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+	S3 CL3 ::= { { ID { 1.5, { mantissa 1, base 2, exponent 50000 } } VALUE BOOLEAN } | { ID { { mantissa 3, base 2, exponent -50000 }, 2 } VALUE NULL } }
+	T3 ::= SEQUENCE { id CL3.&id ({S3}), v CL3.&Value ({S3}{@id}) }
+	CL4 ::= CLASS { &id REAL UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+	S4 CL4 ::= { { ID { mantissa 1, base 2, exponent 5000000 } VALUE BOOLEAN } | { ID { mantissa 3, base 2, exponent -50000 } VALUE NULL } | { ID 0 VALUE REAL } }
+	T4 ::= SEQUENCE { id CL4.&id ({S4}), v CL4.&Value ({S4}{@id}) }
+	D1 ::= SEQUENCE { l L DEFAULT { 1E400, 2 }, x INTEGER }
+	D2 ::= SEQUENCE { c CH DEFAULT r : 1E400, x INTEGER }
+END

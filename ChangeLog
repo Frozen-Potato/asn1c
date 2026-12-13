@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): a REAL written { mantissa M, base 2, exponent E } is
+      kept as the digits of M and the integer E (any exponent of up to 17
+      digits, any number of mantissa digits) and compared exactly with a subtype
+      bound, with other values and in the table of a composite identifier, no
+      longer through ~0.3 |E| digits of decimal text that stopped at |E| 40000:
+      a base 2 DEFAULT is judged against its subtype, a composite id with such a
+      member is generated with -fwide-types, and a base 2 DEFAULT with an
+      exponent beyond 100000 is the exact DEFAULT with -fwide-types (the
+      exponent field of the content octets takes up to 8 octets behind a length
+      octet, X.690 8.5.7.4). A DEFAULT of a constructed type whose inner REAL is
+      beyond a double ({ r 1E400 }) is the exact value with -fwide-types and is
+      refused with a message without it; it was generated as if the member had
+      no DEFAULT (KNOWN-ISSUES rows 308, 313 fixed, row 304 narrowed). Test:
+      check-419, check-420, check-421, check-422.
     * Fixed (WIRE CHANGE): a REAL DEFAULT { mantissa M, base 10, exponent E }
       with an exponent of more than 100000 (also of more than 18 digits) was
       accepted but generated with "No default value", so a value equal to the

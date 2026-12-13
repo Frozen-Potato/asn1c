@@ -4557,18 +4557,17 @@ default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
 		if(etxt_out) *etxt_out = NULL;
 		if(!real_mantissa_form(dv, &m, &base, &e, etxt_out ? &et : NULL, why))
 			return 0;
-		if(et && base == 2) {
-			*why = "the REAL value is beyond the range of a double; the "
-			       "exponent of a base 2 value has more than 17 digits, "
-			       "more than the compiler handles (100000 at most)";
+		if(base == 2 && et) {
+			/* a base 2 exponent is a 64 bit integer here: 17 digits */
+			*why = "the exponent of the base 2 REAL value has more than 17 "
+			       "digits, more than the compiler handles";
 			free(m);
 			free(et);
 			return 0;
 		}
-		if(!et && base == 2 && (e > 100000 || e < -100000)) {
-			*why = "the REAL value is beyond the range of a double; the "
-			       "exponent of a base 2 value is out of the range the "
-			       "compiler handles (100000 at most)";
+		if(base == 2 && !asn1p_real2_exponent_ok(e)) {
+			*why = "the exponent of the base 2 REAL value is out of the "
+			       "range the compiler handles";
 			free(m);
 			return 0;
 		}
@@ -5767,6 +5766,18 @@ xd_real_in_range_text(asn1p_expr_t *te, double d, const char *text,
 	return 1;
 }
 
+/* The base 2 value M x 2^E (d the double next to it) in the subtype, by its exact value. */
+static int
+xd_real_in_range_b2(asn1p_expr_t *te, double d, const char *m, long long e,
+		const char *path) {
+	if(te->combined_constraints
+	   && asn1constraint_real_b2_in_subtype(te->combined_constraints, d, m, e)
+	      == 0)
+		return xd_fail_fatal(path, "the REAL value is outside the subtype of "
+			"the member (X.680 25.12, 29.12, 51.4.2)");
+	return 1;
+}
+
 static int
 xd_real_in_range(asn1p_expr_t *te, double d, const char *path) {
 	return xd_real_in_range_text(te, d, NULL, path);
@@ -6245,7 +6256,7 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 	char *mt = NULL, *ex = NULL, *exn = NULL, *dtext = NULL, *tmp = NULL;
 	char *rb = NULL, *cn;
 	char small[48];
-	int base = 0, wide, digits10 = 0, b2wide = 0;
+	int base = 0, wide, digits10 = 0, b2wide = 0, b2exact = 0;
 	double d, m;
 	char *endp = NULL;
 	long long e10;
@@ -6306,8 +6317,10 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 	 */
 	digits10 = base == 10 && xd_is_plain_integer(mt) && wide;
 	b2wide = base == 2 && xd_mark && wide && xd_is_plain_integer(mt);
-	if(!digits10 && !b2wide && (e10 > 100000 || e10 < -100000)) {
-		xd_fail(path, "the exponent of the REAL value is too large");
+	if(base == 2 && strlen(exn) - (*exn == '-') > 17) {
+		/* a base 2 exponent is kept as a 64 bit integer: 17 digits at most */
+		xd_fail_fatal(path, "the exponent of the base 2 REAL value has "
+			"more than 17 digits, more than the compiler handles");
 		goto out;
 	}
 	if(base == 2 && xd_mark) {
@@ -6340,23 +6353,17 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 		if(b2wide) {
 			/*
 			 * M x 2^E exactly, beyond a double too: the subtype is
-			 * judged by the digits, the double is the one next to it
-			 * (as the DEFAULT of a scalar is, X.680 21.3)
+			 * judged by M and E (any exponent), the double is the one
+			 * next to it (as the DEFAULT of a scalar is, X.680 21.3)
 			 */
-			if(e10 > 40000 || e10 < -40000) {
-				xd_fail(path, "the exponent of the base 2 REAL "
-					"value is too large (more than 40000)");
+			int bey = asn1p_real2_to_double(mt, e10, &d);
+			if(bey == 2) {
+				xd_fail_fatal(path, "the base 2 REAL value is out of "
+					"the range the compiler handles");
 				goto out;
 			}
-			if(mlen > 15 || d - d != 0.0 || d == 0.0
-			   || e10 > 900 || e10 < -900) {
-				dtext = asn1p_real_base2_text(mt, e10);
-				if(!dtext) {
-					xd_fail(path, "out of memory");
-					goto out;
-				}
-				d = asn1p_value_real_clamp(dtext, d);
-			}
+			if(mlen > 15 || bey || e10 > 900 || e10 < -900)
+				b2exact = 1;
 		}
 	} else {
 		tmp = malloc(mlen + strlen(exn) + 4);
@@ -6374,10 +6381,18 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 	}
 	if(d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308
 	   || (d == 0.0 && strtod(mt, NULL) != 0.0)) {
-		xd_fail(path, "the REAL value is out of the range of a double");
+		if(base == 2)
+			xd_fail_fatal(path, "the base 2 REAL value is not a C double, "
+				"and the DEFAULT of a constructed type is kept as XER text, "
+				"which holds no base (X.680 21.8)");
+		else
+			xd_fail_fatal(path, "the REAL value is out of the range of a "
+				"double; -fwide-types holds it");
 		goto out;
 	}
-	if(!xd_real_in_range_text(te, d, dtext, path)) goto out;
+	if(b2exact) {
+		if(!xd_real_in_range_b2(te, d, mt, e10, path)) goto out;
+	} else if(!xd_real_in_range_text(te, d, dtext, path)) goto out;
 	if(base == 10 && d != 0.0 && xd_is_plain_integer(mt)) {
 		/*
 		 * the base 10 value is its digits, not those of the double
@@ -6539,8 +6554,8 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 				if(dc != dn && !((arg->flags & A1C_USE_WIDE_TYPES)
 				   && asn1c_REAL_fits(arg, term) == RL_NOTFIT)) {
 					free(tmp);
-					return xd_fail(path, "the REAL value is out of the "
-						"range of a double; -fwide-types holds it");
+					return xd_fail_fatal(path, "the REAL value is out of "
+						"the range of a double; -fwide-types holds it");
 				}
 				if(!xd_real_in_range_text(te, dc, dc != dn ? tmp : NULL,
 						path)) { free(tmp); return 0; }
@@ -6834,6 +6849,7 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 		}
 		if(!default_real_value(dv, &d, why)) {
 			*fatal = asn1p_value_real_beyond(dv)
+				|| (dv && dv->type == ATV_UNPARSED)	/* braces: refused, not dropped */
 				|| !strncmp(*why, "the REAL value is beyond", 24);
 			return 0;
 		}

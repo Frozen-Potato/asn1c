@@ -587,11 +587,14 @@ default_brace_count(const asn1p_value_t *dv) {
  * The number of a REAL DEFAULT { mantissa M, base B, exponent E } (X.680
  * 21.5, 21.6, kept as opaque text): M x B^E, base 2 or 10, M not zero.
  * 1 and the value (and, when a double does not hold it exactly, its exact
- * decimal text in *text, malloc'ed), 0 if it is not that notation, -1 if the
- * exponent is too large to be judged.
+ * value: for base 10 the decimal text in *text, malloc'ed; for base 2 the
+ * signed mantissa digits in *b2m, malloc'ed, and the exponent in *b2e, which
+ * the subtype check reads exactly, E of up to 17 digits), 0 if it is
+ * not that notation, -1 if the exponent is too large to be judged.
  */
 static int
-default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text) {
+default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text,
+		char **b2m, long long *b2e) {
 	static const char *const names[3] = { "mantissa", "base", "exponent" };
 	long long v[3] = { 0, 0, 0 };
 	const char *b = (const char *)dv->value.string.buf;
@@ -606,6 +609,8 @@ default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text) {
 	int eneg = 0;
 
 	*text = NULL;
+	*b2m = NULL;
+	*b2e = 0;
 #define	SKIPWS	while(b < x && (*b == ' ' || *b == '\t' || *b == '\r' || *b == '\n')) b++
 	SKIPWS;
 	if(b == x || *b != '{') return 0;
@@ -672,10 +677,6 @@ default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text) {
 		 */
 		char *t = malloc(mlen + 48);
 		if(!t) return 0;
-		if(estart && v[1] == 2) {
-			free(t);
-			return -1;
-		}
 		snprintf(t, mlen + 48, "%s%.*s", mneg ? "-" : "", (int)mlen, mstart);
 		if(v[1] == 10) {
 			char *dt = malloc(mlen + elen + 48);
@@ -693,19 +694,20 @@ default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text) {
 				free(dt);
 			}
 		} else {
-			d = strtod(t, NULL);
-			if(v[2] > 40000 || v[2] < -40000) {
-				free(t);
-				return -1;
-			}
-			for(i = 0; i < v[2] && d - d == 0.0; i++) d *= 2.0;
-			for(i = 0; i < -v[2] && d != 0.0; i++) d /= 2.0;
-			if(mlen > 15 || d - d != 0.0 || d == 0.0
-			   || ((v[2] < -900 || v[2] > 900))) {
-				char *dt = asn1p_real_base2_text(t, v[2]);
-				if(!dt) { free(t); return -1; }
-				*text = dt;
-				d = asn1p_value_real_clamp(dt, d);
+			/*
+			 * base 2: the exponent is any integer (X.680 21.5); the
+			 * value is kept as M and E, E of up to 17 digits
+			 */
+			int beyond;
+			if(estart) { free(t); return -1; }	/* more than 17 digits */
+			if(!asn1p_real2_exponent_ok(v[2])) { free(t); return -1; }
+			beyond = asn1p_real2_to_double(t, v[2], &d);
+			if(beyond == 2) { free(t); return -1; }
+			if(mlen > 15 || beyond || v[2] < -900 || v[2] > 900
+			   || d == 0.0) {
+				*b2m = t;
+				t = NULL;
+				*b2e = v[2];
 			}
 		}
 		free(t);
@@ -840,7 +842,8 @@ static int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	double mantissa_value = 0.0;
-	char *mantissa_text = NULL;
+	char *mantissa_text = NULL, *mantissa_b2 = NULL;
+	long long mantissa_b2e = 0;
 	int mres;
 	asn1p_expr_t *top_parent;
 	asn1p_expr_type_e etype;
@@ -1023,23 +1026,28 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 			bad = 1;
 	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_UNPARSED
 		  && (mres = default_real_mantissa_value(dv, &mantissa_value,
-				&mantissa_text)) != 0) {
+				&mantissa_text, &mantissa_b2, &mantissa_b2e)) != 0) {
 		/* { mantissa M, base B, exponent E }: the number M x B^E (X.680 21.5) */
 		if(mres < 0) {
 			FATAL("The DEFAULT %s of \"%s\" at line %d: the exponent is "
 				"too large to be checked against the subtype of the "
-				"type (X.680 21.5, 51.4.2)",
+				"type (X.680 21.5, 51.4.2; a base 2 exponent of up to "
+				"17 digits is read)",
 				asn1f_printable_value(dv),
 				expr->Identifier ? expr->Identifier : "?", expr->_lineno);
 			return -1;
 		}
-		if((mantissa_text
+		if((mantissa_b2
+		    ? asn1constraint_real_b2_in_subtype(expr->combined_constraints,
+				mantissa_value, mantissa_b2, mantissa_b2e)
+		    : mantissa_text
 		    ? asn1constraint_real_text_in_subtype(expr->combined_constraints,
 				mantissa_value, mantissa_text)
 		    : asn1constraint_real_in_subtype(expr->combined_constraints,
 				mantissa_value)) == 0)
 			bad = 1;
 		free(mantissa_text);
+		free(mantissa_b2);
 	} else if((etype == ASN_BASIC_OCTET_STRING || etype == ASN_BASIC_BIT_STRING)
 		  && dv->type == ATV_BITVECTOR
 		  && dv->value.binary_vector.size_in_bits >= 0) {

@@ -90,8 +90,19 @@ double asn1p_value_real_clamp(const char *text, double d);
 int asn1p_value_real_beyond(const asn1p_value_t *);
 /* The digits of a realnumber text as d.dddEexp (one text for one number); 0 if none. */
 int asn1p_value_real_text_cmp(const char *a, const char *b);
-/* The exact decimal text of M x 2^E (M signed decimal digits); NULL if |E| > 40000. Free it. */
-char *asn1p_real_base2_text(const char *mtxt, long long e);
+/*
+ * Base 2 REAL values M x 2^E (X.680 21.5), M the text of a signed integer
+ * of any length, E an integer with |E| at most 2^61 (asn1p_real2_exponent_ok):
+ * compared exactly, never as decimal text (asn1p_value.c). The order
+ * functions return -1, 0, 1 as the base 2 value is below, equal to or above
+ * the other number, or 2 when it cannot be decided (see the code).
+ */
+int asn1p_real2_exponent_ok(long long e);
+int asn1p_real2_cmp(const char *m1, long long e1, const char *m2, long long e2);
+int asn1p_real2_cmp_double(const char *mtxt, long long e, double d);
+int asn1p_real2_cmp_dec(const char *mtxt, long long e, const char *dtext);
+/* The double next to the value: 0 within a double, 1 above, -1 below it (clamped, see the source). */
+int asn1p_real2_to_double(const char *mtxt, long long e, double *out);
 /* The same, "d.dddEexp" malloc'ed, any length; NULL if none. */
 char *asn1p_value_real_canon(const char *text);
 /*

@@ -526,17 +526,25 @@ real_content_octets_base2(const char *mtxt, long long e, uint8_t **outp) {
         while(nm && mant[nm - 1] == 0) nm--;
         e++;
     }
-    /* the exponent: 1 to 4 octets (E is within +-100000 plus the dropped bits) */
-    if(e >= -128 && e <= 127) en = 1;
-    else if(e >= -32768 && e <= 32767) en = 2;
-    else if(e >= -8388608 && e <= 8388607) en = 3;
-    else en = 4;
-    out = malloc(1 + (size_t)en + nm + 8);
+    /*
+     * the exponent in the fewest octets of two's complement, 1 to 8 (|E| is
+     * at most 2^61 plus the dropped bits); X.690 8.5.7.4: bits 2 and 1 of the
+     * first octet give 1 to 3 octets, 11 says that the next octet is their
+     * number
+     */
+    en = 1;
+    while(en < 8) {
+        long long lim = (long long)1 << (8 * en - 1);
+        if(e >= -lim && e < lim) break;
+        en++;
+    }
+    out = malloc(1 + 1 + (size_t)en + nm + 8);
     if(!out) {
         free(mant);
         return 0;
     }
-    out[n++] = (uint8_t)(0x80 | (neg ? 0x40 : 0) | (en - 1));
+    out[n++] = (uint8_t)(0x80 | (neg ? 0x40 : 0) | (en <= 3 ? en - 1 : 3));
+    if(en > 3) out[n++] = (uint8_t)en;
     ne = (size_t)en;
     for(i = ne; i-- > 0;)
         out[n++] = (uint8_t)(((unsigned long long)e >> (8 * i)) & 0xff);

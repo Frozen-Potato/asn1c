@@ -1,0 +1,23 @@
+-- OK: Everything is fine
+-- 2^1000000 is 9.9E301029, above the bound 1E300000 of the member: with
+-- -fwide-types the value of the object is refused by its exact value
+-- (X.680 51.4.2, the REAL value of the identifier is outside the subtype); the
+-- fixer accepts the module (check-real-literal.sh).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .420b
+
+ModuleRealCompositeIdBase2HugeExponentSubtype
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 4202 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Id ::= SEQUENCE { a INTEGER, r REAL (0..1E300000) }
+	CL ::= CLASS { &id Id UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	S CL ::= {
+		{ ID { a 1, r { mantissa 1, base 2, exponent 1000000 } } V NULL } }
+	T ::= SEQUENCE { id CL.&id({S}), v CL.&V({S}{@id}) }
+
+END

@@ -123,7 +123,7 @@ bad real-id-huge-same-exp '-fwide-types' 'unambiguous' \
 	404b-real-id-huge-exponent-same-SE.asn1
 bad real-id-huge-same-mant '-fwide-types' 'unambiguous' \
 	404c-real-id-huge-mantissa-same-SE.asn1
-bad real-braces-long '' 'exponent of the REAL value is too large' \
+bad real-braces-long '' 'out of the range of a double' \
 	405-real-braces-long-text-OK.asn1
 good real-braces-long-wide '-fwide-types' 405-real-braces-long-text-OK.asn1
 bad real-braces-long-same '-fwide-types' 'unambiguous' \
@@ -131,25 +131,61 @@ bad real-braces-long-same '-fwide-types' 'unambiguous' \
 
 # a { mantissa M, base 10, exponent E } DEFAULT with an exponent of any length
 # is the exact value with -fwide-types (check-414) and refused as a C double
-# (it is beyond one, X.680 12.9); never dropped. A base 2 exponent beyond what
-# the compiler holds is refused with or without -fwide-types
+# (it is beyond one, X.680 12.9); never dropped. A base 2 exponent of up to 17
+# digits is the exact value with -fwide-types (check-422), one of more than 17
+# digits is refused with or without it
 bad default-huge-exponent '' 'beyond the range of a double' \
 	414-real-default-huge-exponent-OK.asn1
 good default-huge-exponent-wide '-fwide-types' \
 	414-real-default-huge-exponent-OK.asn1
 bad default-binary-huge-exponent '' 'beyond the range of a double' \
 	416-real-default-binary-huge-exponent-OK.asn1
-bad default-binary-huge-exponent-wide '-fwide-types' \
-	'beyond the range of a double' 416-real-default-binary-huge-exponent-OK.asn1
-bad default-binary-huge-digits '' 'beyond the range of a double' \
+good default-binary-huge-exponent-wide '-fwide-types' \
+	416-real-default-binary-huge-exponent-OK.asn1
+bad default-binary-huge-digits '' 'more than 17 digits' \
 	416b-real-default-binary-huge-digits-OK.asn1
 bad default-binary-huge-digits-wide '-fwide-types' \
-	'beyond the range of a double' 416b-real-default-binary-huge-digits-OK.asn1
+	'more than 17 digits' 416b-real-default-binary-huge-digits-OK.asn1
 
 # two ids that differ beyond 17 exponent digits: the message names each of them
 # (it printed the second one twice)
 bad real-id-huge-two-texts '' \
 	'identifier &id is 1E1000000000000000000 and 1E1000000000000000001:' \
 	404-real-id-huge-text-OK.asn1
+
+# a base 2 value with any exponent (X.680 21.5): the DEFAULT is judged against
+# the subtype exactly (the fixer, 419 and 419b to 419e), a composite id with
+# it is generated with -fwide-types (check-420) and the exact DEFAULT is held
+# with it (check-422); a C double holds none of them
+bad default-base2-huge '' 'beyond the range of a double' \
+	419-real-default-base2-huge-exponent-OK.asn1
+good default-base2-huge-wide '-fwide-types' \
+	419-real-default-base2-huge-exponent-OK.asn1
+bad composite-real-id-base2-huge '' 'use -fwide-types' \
+	420-real-composite-id-base2-huge-exponent-OK.asn1
+good composite-real-id-base2-huge-wide '-fwide-types' \
+	420-real-composite-id-base2-huge-exponent-OK.asn1
+bad composite-real-id-base2-huge-subtype-wide '-fwide-types' \
+	'outside the subtype' 420b-real-composite-id-base2-huge-exponent-subtype-OK.asn1
+bad default-base2-huge-wide-off '' 'beyond the range of a double' \
+	422-real-default-base2-huge-exponent-wide-OK.asn1
+good default-base2-huge-exact-wide '-fwide-types' \
+	422-real-default-base2-huge-exponent-wide-OK.asn1
+
+# the DEFAULT of a constructed type with an inner REAL beyond a double is
+# exact with -fwide-types (check-421) and refused with a message without it;
+# a base 2 inner REAL that XER text cannot hold is refused in both cases
+bad default-constructed-beyond '' 'out of the range of a double' \
+	421-real-default-constructed-beyond-OK.asn1
+good default-constructed-beyond-wide '-fwide-types' \
+	421-real-default-constructed-beyond-OK.asn1
+bad default-constructed-beyond-list '' 'out of the range of a double' \
+	421b-real-default-constructed-beyond-list-OK.asn1
+good default-constructed-beyond-list-wide '-fwide-types' \
+	421b-real-default-constructed-beyond-list-OK.asn1
+bad default-constructed-base2 '' 'holds no base' \
+	421c-real-default-constructed-base2-beyond-OK.asn1
+bad default-constructed-base2-wide '-fwide-types' 'holds no base' \
+	421c-real-default-constructed-base2-beyond-OK.asn1
 
 exit $fail

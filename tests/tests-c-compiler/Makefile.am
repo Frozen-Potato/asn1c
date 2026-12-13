@@ -268,6 +268,10 @@ TESTS += check-src/check-412.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-413.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-414.-fwide-types.c
 TESTS += check-src/check-415.-fwide-types.-gen-JER.c
+TESTS += check-src/check-419.-fwide-types.c
+TESTS += check-src/check-420.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.c
+TESTS += check-src/check-421.-fwide-types.c
+TESTS += check-src/check-422.-fwide-types.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

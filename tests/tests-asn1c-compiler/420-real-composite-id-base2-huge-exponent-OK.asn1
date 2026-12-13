@@ -1,0 +1,29 @@
+-- OK: Everything is fine
+-- With -fwide-types a composite identifier with a REAL member written in base 2
+-- with any exponent ({ mantissa 1, base 2, exponent 50000 }, 2^-100000, 2^1000000)
+-- is generated: the member (0..1E500000) is judged by the exact value M x 2^E
+-- (X.680 51.4.2), the table holds the content octets (X.680 21.3 NOTE); without
+-- -fwide-types it is refused, a C double has no base. See check-420 and
+-- check-real-literal.sh.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .420
+
+ModuleRealCompositeIdBase2HugeExponent
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 420 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Id ::= SEQUENCE { a INTEGER, r REAL (0..1E500000) }
+	CL ::= CLASS { &id Id UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	S CL ::= {
+		{ ID { a 1, r { mantissa 1, base 2, exponent 50000 } } V NULL } |
+		{ ID { a 1, r { mantissa 1, base 2, exponent 49999 } } V BOOLEAN } |
+		{ ID { a 1, r { mantissa 3, base 2, exponent -100000 } } V INTEGER } |
+		{ ID { a 1, r { mantissa 1, base 2, exponent 1000000 } } V OCTET STRING } |
+		{ ID { a 2, r 1.5 } V UTF8String } }
+	T ::= SEQUENCE { id CL.&id({S}), v CL.&V({S}{@id}) }
+
+END

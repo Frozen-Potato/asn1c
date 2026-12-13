@@ -1261,6 +1261,8 @@ typedef struct cs_probe_s {
 	asn1c_integer_t i;	/* CS_INT, CS_CHAR, and the size when wrap is SIZE */
 	double d;		/* CS_REAL */
 	const char *text;	/* CS_REAL: the digits of d if it is beyond a double */
+	const char *b2m;	/* CS_REAL: the base 2 value b2m x 2^b2e, exactly (d is the double next to it) */
+	long long b2e;
 	const unsigned char *s;	/* the string when wrap is FROM */
 	size_t n;
 	int wide;		/* the characters are code points (UTF-8 in s and in the
@@ -1312,6 +1314,22 @@ cs_cmp(const asn1p_value_t *e, const cs_probe_t *p, int *c) {
 		else if(e->type == ATV_INTEGER) d = (double)e->value.v_integer;
 		else return 0;
 		if(d != d) return 0;
+		if(p->b2m) {
+			/* a base 2 value M x 2^E: against the bound, exactly */
+			char bt[40];
+			int r;
+			if(e->type == ATV_INTEGER) {
+				snprintf(bt, sizeof(bt), "%lld",
+					(long long)e->value.v_integer);
+				r = asn1p_real2_cmp_dec(p->b2m, p->b2e, bt);
+			} else if(e->real_text)
+				r = asn1p_real2_cmp_dec(p->b2m, p->b2e, e->real_text);
+			else
+				r = asn1p_real2_cmp_double(p->b2m, p->b2e, d);
+			if(r == 2) return 0;
+			*c = r;
+			return 1;
+		}
 		if(p->text || (e->type == ATV_REAL && asn1p_value_real_beyond(e))) {
 			/* a number beyond a double: by the digits of both */
 			char et[64], pt[64];
@@ -1501,6 +1519,19 @@ asn1constraint_real_text_in_subtype(const asn1p_constraint_t *ct, double d,
 	p.mode = CS_REAL;
 	p.d = d;
 	p.text = text;
+	return ct && d == d ? cs_eval(ct, &p) : -1;
+}
+
+/* The same for a base 2 value M x 2^E (the double next to it in d), by its exact value. */
+int
+asn1constraint_real_b2_in_subtype(const asn1p_constraint_t *ct, double d,
+                                  const char *mtxt, long long e) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.mode = CS_REAL;
+	p.d = d;
+	p.b2m = mtxt;
+	p.b2e = e;
 	return ct && d == d ? cs_eval(ct, &p) : -1;
 }
 
