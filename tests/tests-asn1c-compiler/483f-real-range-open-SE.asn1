@@ -1,0 +1,10 @@
+-- SE: Fixer error expected
+-- Empty open REAL ValueRange with equal endpoints (X.680 49.7, 51.4.3).
+
+ModuleRealRangeOpenSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 483 6 }
+	DEFINITIONS ::=
+BEGIN
+	T ::= REAL (1.0 <..< 1.0)
+END

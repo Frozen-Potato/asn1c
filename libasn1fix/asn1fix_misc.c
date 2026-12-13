@@ -398,3 +398,38 @@ asn1f_check_known_external_type(const char *type_name) {
 	return -1;
 }
 
+/*
+ * Parse a braced ValueSet/ObjectSet literal "{ ... }" into an
+ * asn1p_constraint_t, re-attaching source module/line to mod.
+ */
+asn1p_constraint_t *
+asn1f_parse_valueset_buf(const char *buf, size_t len,
+		asn1p_module_t *mod, int lineno) {
+	char *text;
+	int n;
+	asn1p_t *asn;
+	asn1p_module_t *tmod;
+	asn1p_expr_t *set;
+	asn1p_constraint_t *ct = NULL;
+
+	if(!buf || !len) return NULL;
+	text = malloc(len + 64);
+	if(!text) return NULL;
+	n = snprintf(text, len + 64,
+		"M DEFINITIONS ::=\nBEGIN\nX C ::= %.*s\nEND\n",
+		(int)len, buf);
+	asn = (n > 0) ? asn1p_parse_buffer(text, n,
+		mod ? mod->source_file_name : NULL, lineno, A1P_NOFLAGS) : NULL;
+	free(text);
+	tmod = asn ? TQ_FIRST(&(asn->modules)) : NULL;
+	set = tmod ? TQ_REMOVE(&(tmod->members), next) : NULL;
+	if(set && set->meta_type == AMT_VALUESET && set->constraints) {
+		ct = set->constraints;
+		set->constraints = NULL;
+		asn1p_constraint_set_source(ct, mod, lineno);
+	}
+	if(set) asn1p_expr_free(set);
+	if(asn) asn1p_delete(asn);
+	return ct;
+}
+

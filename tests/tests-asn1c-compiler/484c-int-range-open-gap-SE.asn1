@@ -1,0 +1,10 @@
+-- SE: Fixer error expected
+-- INTEGER range empty through both open ends (X.680 49.7, 51.4.3).
+
+ModuleIntRangeOpenGapSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 484 3 }
+	DEFINITIONS ::=
+BEGIN
+	T ::= INTEGER (2 <..< 3)
+END

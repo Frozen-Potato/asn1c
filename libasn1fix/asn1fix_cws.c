@@ -732,6 +732,21 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
             act[k] = opt ? _ot_copy(opt) : NULL;
         } else if(a->meta_type == AMT_VALUESET && a->constraints) {
             act[k] = _objset_eval(arg, set, eclass, a->constraints);
+        } else if(a->meta_type == AMT_VALUE && a->value
+                  && a->value->type == ATV_UNPARSED
+                  && a->value->value.string.buf) {
+            asn1p_constraint_t *uct = asn1f_parse_valueset_buf(
+                (const char *)a->value->value.string.buf,
+                (size_t)a->value->value.string.size,
+                arg->mod, ct->_lineno);
+            if(uct) {
+                act[k] = _objset_eval(arg, set, eclass, uct);
+                asn1p_constraint_free(uct);
+            } else {
+                FATAL("The actual parameter %d of %s at line %d is not an "
+                      "information object set (X.683 9.2)",
+                      k + 1, pset->Identifier, ct->_lineno);
+            }
         } else {
             FATAL("The actual parameter %d of %s at line %d is not an "
                   "information object set (X.683 9.2)",
@@ -2899,6 +2914,13 @@ _asn1f_actual_text(const asn1p_constraint_t *ct, char **out, size_t *len) {
                     if(_asn1f_text_add(out, len, ar, strlen(ar))) return -1;
                 } else if(ap->meta_type == AMT_VALUESET && ap->constraints) {
                     if(_asn1f_actual_text(ap->constraints, out, len))
+                        return -1;
+                } else if(ap->meta_type == AMT_VALUE && ap->value
+                          && ap->value->type == ATV_UNPARSED
+                          && ap->value->value.string.buf) {
+                    if(_asn1f_text_add(out, len,
+                                       (const char *)ap->value->value.string.buf,
+                                       (size_t)ap->value->value.string.size))
                         return -1;
                 } else {
                     return -1;

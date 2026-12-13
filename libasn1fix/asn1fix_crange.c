@@ -1469,7 +1469,21 @@ cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
 			int k, found = 0;
 			/* a string of several characters taken away is one value,
 			 * not each of its characters */
-			if(p->in_exc && ct->value->value.string.size != 1) return -1;
+			if(p->in_exc) {
+				if(ct->value->value.string.size < 1
+				   || !ct->value->value.string.buf)
+					return -1;
+				if(p->wide) {
+					size_t l;
+					cs_utf8(ct->value->value.string.buf,
+						(size_t)ct->value->value.string.size,
+						&l);
+					if(l != (size_t)ct->value->value.string.size)
+						return -1;
+				} else if(ct->value->value.string.size != 1) {
+					return -1;
+				}
+			}
 			for(k = 0; k < ct->value->value.string.size; ) {
 				if(p->wide) {
 					size_t l;
@@ -2129,6 +2143,61 @@ asn1constraint_compute_constraint_range(
 
     if(expr_type == ASN_BASIC_REAL
        && (vmin->type == ATV_REAL || vmax->type == ATV_REAL)) {
+        if(ct->type != ACT_EL_VALUE) {
+            int lopen = (ct->type == ACT_EL_LLRANGE
+                         || ct->type == ACT_EL_ULRANGE);
+            int ropen = (ct->type == ACT_EL_RLRANGE
+                         || ct->type == ACT_EL_ULRANGE);
+            int c = 0, ok = 1;
+            if(vmin->type == ATV_MIN) {
+                c = (vmax->type == ATV_MIN) ? 0 : -1;
+            } else if(vmax->type == ATV_MIN) {
+                c = 1;
+            } else if(vmin->type == ATV_MAX) {
+                c = (vmax->type == ATV_MAX) ? 0 : 1;
+            } else if(vmax->type == ATV_MAX) {
+                c = -1;
+            } else if((vmin->type == ATV_REAL || vmin->type == ATV_INTEGER)
+                      && (vmax->type == ATV_REAL || vmax->type == ATV_INTEGER)) {
+                int anan = (vmin->type == ATV_REAL
+                            && vmin->value.v_double != vmin->value.v_double);
+                int bnan = (vmax->type == ATV_REAL
+                            && vmax->value.v_double != vmax->value.v_double);
+                if(anan || bnan) {
+                    c = (anan && bnan) ? 0 : (anan ? 1 : -1);
+                } else {
+                    cs_probe_t p;
+                    memset(&p, 0, sizeof(p));
+                    p.mode = CS_REAL;
+                    if(vmin->type == ATV_REAL) {
+                        p.d = vmin->value.v_double;
+                        p.text = vmin->real_text;
+                        p.b2m = vmin->real_b2m;
+                        p.b2e = vmin->real_b2e;
+                    } else {
+                        p.d = (double)vmin->value.v_integer;
+                    }
+                    ok = cs_cmp(vmax, &p, &c);
+                }
+            } else {
+                ok = 0;
+            }
+            if(ok && (c > 0 || (c == 0 && (lopen || ropen)))) {
+                char lbuf[128];
+                snprintf(lbuf, sizeof(lbuf), "%s", asn1f_printable_value(vmin));
+                FATAL("Range (%s%s..%s%s) is empty (%s) "
+                      "for %s at line %d (X.680 49.7, 51.4%s)",
+                      lbuf, lopen ? "<" : "",
+                      ropen ? "<" : "", asn1f_printable_value(vmax),
+                      c > 0 ? "lower bound exceeds upper bound"
+                            : "open end leaves no values",
+                      dbg_name ? dbg_name : "?", ct->_lineno,
+                      c > 0 ? "" : ".3");
+                _range_free(range);
+                errno = EPERM;
+                return NULL;
+            }
+        }
         range->incompatible = 1;
         return range;
     }
@@ -2158,16 +2227,31 @@ asn1constraint_compute_constraint_range(
 		return range;
 	}
 
-	if(ct->type != ACT_EL_VALUE
-	   && range->el_count == 0
-	   && _edge_compare(&range->left, &range->right) > 0) {
-		FATAL("Range %s is empty (lower bound exceeds upper bound) "
-			"for %s at line %d (X.680 49.7, 51.4)",
-			_range_string(range),
-			dbg_name ? dbg_name : "?", ct->_lineno);
-		_range_free(range);
-		errno = EPERM;
-		return NULL;
+	if(ct->type != ACT_EL_VALUE && range->el_count == 0) {
+		int lopen = (ct->type == ACT_EL_LLRANGE
+			     || ct->type == ACT_EL_ULRANGE);
+		int ropen = (ct->type == ACT_EL_RLRANGE
+			     || ct->type == ACT_EL_ULRANGE);
+		int cmp = _edge_compare(&range->left, &range->right);
+		int empty_open = (cmp == 0 && (lopen || ropen))
+			|| (expr_type != ASN_BASIC_REAL
+			    && lopen && ropen
+			    && range->left.type == ARE_VALUE
+			    && range->right.type == ARE_VALUE
+			    && range->left.value < range->right.value
+			    && range->left.value + 1 == range->right.value);
+		if(cmp > 0 || empty_open) {
+			FATAL("Range %s is empty (%s) "
+				"for %s at line %d (X.680 49.7, 51.4%s)",
+				_range_string(range),
+				cmp > 0 ? "lower bound exceeds upper bound"
+					: "open end leaves no values",
+				dbg_name ? dbg_name : "?", ct->_lineno,
+				cmp > 0 ? "" : ".3");
+			_range_free(range);
+			errno = EPERM;
+			return NULL;
+		}
 	}
 
 	if(minmax) {

@@ -1,0 +1,18 @@
+-- OK: Everything is fine
+-- FROM with EXCEPT of single non-ASCII characters on UTF8String, BMPString,
+-- UniversalString, characters above U+FFFF, multi-character EXCEPT, and SIZE
+-- combinations (X.680 51.7.3). See check-485.-gen-PER.-gen-OER.-gen-JER.c.
+
+ModuleFromExceptUtf8OK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 485 }
+	DEFINITIONS ::=
+BEGIN
+	Uutf8 ::= UTF8String (FROM (("a".."z" | "Ω") EXCEPT "Ω"))
+	Ubmp ::= BMPString (FROM (("a".."z" | "Ω") EXCEPT "Ω"))
+	Uuni ::= UniversalString (FROM (("a".."z" | "Ω") EXCEPT "Ω"))
+	Uutf8Astral ::= UTF8String (FROM (("a".."z" | "😀") EXCEPT "😀"))
+	UuniAstral ::= UniversalString (FROM (("a".."z" | "😀") EXCEPT "😀"))
+	Umulti ::= UTF8String (FROM ("a".."z" EXCEPT "ab"))
+	Usize ::= UTF8String (SIZE (1..4) ^ FROM (("a".."z" | "Ω") EXCEPT "Ω"))
+END

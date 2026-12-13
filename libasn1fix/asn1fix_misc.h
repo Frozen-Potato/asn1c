@@ -34,5 +34,7 @@ int asn1f_count_children(asn1p_expr_t *parent);
  * Check if type is explicitly known.
  */
 int asn1f_check_known_external_type(const char *);
+asn1p_constraint_t *asn1f_parse_valueset_buf(const char *buf, size_t len,
+	asn1p_module_t *mod, int lineno);
 
 #endif	/* ASN1FIX_MISC_H */

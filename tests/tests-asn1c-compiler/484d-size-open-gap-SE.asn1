@@ -1,0 +1,10 @@
+-- SE: Fixer error expected
+-- SIZE range empty through both open ends (X.680 49.7, 51.4.3, 51.5).
+
+ModuleSizeOpenGapSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 484 4 }
+	DEFINITIONS ::=
+BEGIN
+	T ::= OCTET STRING (SIZE (2 <..< 3))
+END

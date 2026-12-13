@@ -25,6 +25,77 @@ static asn1p_expr_t *find_target_specialization_byvalueset(resolver_arg_t *rarg,
 static asn1p_expr_t *find_target_specialization_byref(resolver_arg_t *rarg, asn1p_ref_t *ref);
 static asn1p_expr_t *find_target_specialization_bystr(resolver_arg_t *rarg, char *str);
 
+static int
+ident_in_text(const char *text, size_t len, const char *ident) {
+	size_t ilen = ident ? strlen(ident) : 0;
+	size_t i;
+	if(!text || !ilen || len < ilen) return 0;
+	for(i = 0; i + ilen <= len; i++) {
+		if(memcmp(text + i, ident, ilen) != 0) continue;
+		if(i > 0 && (isalnum((unsigned char)text[i - 1]) || text[i - 1] == '-'))
+			continue;
+		if(i + ilen < len && (isalnum((unsigned char)text[i + ilen]) || text[i + ilen] == '-'))
+			continue;
+		return 1;
+	}
+	return 0;
+}
+
+static void
+resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs) {
+	asn1p_expr_t *ap;
+	if(!pspecs || !rarg || !rarg->lhs_params) return;
+	TQ_FOR(ap, &pspecs->members, next) {
+		const char *buf;
+		size_t len;
+		int i, hit = 0;
+		asn1p_constraint_t *ct;
+		asn1p_expr_t *tmp, *resolved;
+		int lineno;
+
+		if(ap->meta_type != AMT_VALUE || !ap->value
+		   || ap->value->type != ATV_UNPARSED
+		   || !ap->value->value.string.buf)
+			continue;
+		buf = (const char *)ap->value->value.string.buf;
+		len = (size_t)ap->value->value.string.size;
+		for(i = 0; i < rarg->lhs_params->params_count; i++) {
+			const char *argname = rarg->lhs_params->params[i].argument;
+			if(argname && isupper((unsigned char)argname[0])
+			   && ident_in_text(buf, len, argname)) {
+				hit = 1;
+				break;
+			}
+		}
+		if(!hit) continue;
+		lineno = ap->_lineno ? ap->_lineno : pspecs->_lineno;
+		ct = asn1f_parse_valueset_buf(buf, len,
+			ap->module ? ap->module : rarg->original_expr->module,
+			lineno);
+		if(!ct) continue;
+		tmp = asn1p_expr_new(lineno, ap->module);
+		if(!tmp) { asn1p_constraint_free(ct); continue; }
+		tmp->expr_type = A1TC_VALUESET;
+		tmp->meta_type = AMT_VALUESET;
+		tmp->constraints = ct;
+		resolved = asn1p_expr_clone_with_resolver(tmp, rarg->resolver, rarg);
+		asn1p_expr_free(tmp);
+		if(!resolved || !resolved->constraints) {
+			if(resolved) asn1p_expr_free(resolved);
+			continue;
+		}
+		asn1p_value_free(ap->value);
+		ap->value = NULL;
+		free(ap->Identifier);
+		ap->Identifier = NULL;
+		ap->expr_type = A1TC_VALUESET;
+		ap->meta_type = AMT_VALUESET;
+		ap->constraints = resolved->constraints;
+		resolved->constraints = NULL;
+		asn1p_expr_free(resolved);
+	}
+}
+
 /* Whether clone is one of the specializations of expr. */
 static int
 is_specialization_of(const asn1p_expr_t *clone, const asn1p_expr_t *expr) {
@@ -86,6 +157,59 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 			ap->value = NULL;
 			ap->meta_type = AMT_TYPE;
 			ap->expr_type = ASN_BASIC_NULL;
+		}
+	}
+
+	/*
+	 * Braced actual parameters ({ ... }) are parsed opaquely because the
+	 * grammar cannot tell a constructed Value from a ValueSet or ObjectSet
+	 * (X.683 9.5-9.6). When the parameter has a governor and an uppercase
+	 * dummy reference (ValueSet or ObjectSet, X.683 8.3), parse it as a
+	 * ValueSet here before specialization comparison and cloning.
+	 */
+	{
+		asn1p_expr_t *ap = TQ_FIRST(&rhs_pspecs->members);
+		int pi;
+		for(pi = 0; ap && pi < expr->lhs_params->params_count;
+				pi++, ap = TQ_NEXT(ap, next)) {
+			struct asn1p_param_s *param = &expr->lhs_params->params[pi];
+			int has_gov = (param->governor || param->governor_expr);
+			asn1p_constraint_t *ct;
+			int lineno;
+
+			if(has_gov && (!param->argument
+			   || !isupper((unsigned char)param->argument[0])))
+				continue;
+			if(ap->meta_type != AMT_VALUE || !ap->value
+			   || ap->value->type != ATV_UNPARSED
+			   || !ap->value->value.string.buf)
+				continue;
+
+			lineno = ap->_lineno ? ap->_lineno : rhs_pspecs->_lineno;
+			ct = asn1f_parse_valueset_buf(
+				(const char *)ap->value->value.string.buf,
+				(size_t)ap->value->value.string.size,
+				ap->module ? ap->module : expr->module,
+				lineno);
+			if(!ct) {
+				if(!has_gov)
+					continue;
+				FATAL("Cannot parse value/object set %.*s for "
+					"parameter %s of %s at line %d (X.683 9.6)",
+					(int)ap->value->value.string.size,
+					(const char *)ap->value->value.string.buf,
+					param->argument, expr->Identifier,
+					lineno);
+				errno = EPERM;
+				return NULL;
+			}
+			asn1p_value_free(ap->value);
+			ap->value = NULL;
+			free(ap->Identifier);
+			ap->Identifier = NULL;
+			ap->expr_type = A1TC_VALUESET;
+			ap->meta_type = AMT_VALUESET;
+			ap->constraints = ct;
 		}
 	}
 
@@ -207,6 +331,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	exc->rhs_pspecs = asn1p_expr_clone_with_resolver(expr->rhs_pspecs ?
 					expr->rhs_pspecs : rhs_pspecs,
 					resolve_expr, &rarg);
+	resolve_braced_pspecs(&rarg, exc->rhs_pspecs);
 
 	/* Passing arguments to members and type references */
 
@@ -221,6 +346,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		m->rhs_pspecs = asn1p_expr_clone_with_resolver(target->rhs_pspecs ?
 						target->rhs_pspecs : exc->rhs_pspecs,
 						resolve_expr, &rarg);
+		resolve_braced_pspecs(&rarg, m->rhs_pspecs);
 		/* The instance's actual parameters, not written at the member */
 		if(m->rhs_pspecs && !target->rhs_pspecs)
 			m->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;

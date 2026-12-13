@@ -1,0 +1,10 @@
+-- SE: Fixer error expected
+-- Inverted base 2 REAL ValueRange (X.680 49.7, 51.4).
+
+ModuleRealRangeB2SE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 483 2 }
+	DEFINITIONS ::=
+BEGIN
+	T ::= REAL ({ mantissa 1, base 2, exponent 2 }..{ mantissa 1, base 2, exponent 1 })
+END

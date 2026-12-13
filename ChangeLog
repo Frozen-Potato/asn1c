@@ -1,4 +1,13 @@
 0.9.29-go.29:
+    * Fixed: inline constructed values and CHOICE values passed directly as
+      parameter actuals are accepted and disambiguated by the formal parameter's
+      governor (KNOWN-ISSUES row 336). Test: check-482.
+    * Fixed: inverted REAL value ranges and open-ended ranges with no values
+      (INTEGER, SIZE, REAL) are refused by the fixer (KNOWN-ISSUES rows 337,
+      338). Tests: 483*-SE, 484*-SE.
+    * Fixed: FROM with EXCEPT of a single non-ASCII character excludes that
+      code point on UTF8String, BMPString, and UniversalString (KNOWN-ISSUES
+      row 340). Test: check-485.
     * Fixed: -fwide-types INTEGER DEFAULT values beyond 64 bits (and negative
       values below INT64_MIN) now emit minimal two's-complement bytes in
       asn_DFL_*_cmp / _set compared via asn_INTEGER_cmp_bound() instead of

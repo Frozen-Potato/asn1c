@@ -1,0 +1,11 @@
+-- SE: Fixer error expected
+-- Inline constructed value given for an ungoverned type parameter (X.683 9.6).
+
+ModuleParamConstructedUngovSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 482 2 }
+	DEFINITIONS ::=
+BEGIN
+	P { T } ::= SEQUENCE { f T }
+	Bad ::= P { { a 1 } }
+END

@@ -1063,11 +1063,30 @@ ActualParameter:
 		$$->meta_type = AMT_VALUE;
 		$$->value = $1;
 	}
-	| ValueSet {
+	| Identifier ':' Value {
+		/* ChoiceValue ::= identifier ":" Value (X.680 29.8) */
+		asn1p_value_t *cv = asn1p_value_fromint(0);
+		checkmem(cv);
+		cv->type = ATV_CHOICE_IDENTIFIER;
+		cv->value.choice_identifier.identifier = $1;
+		cv->value.choice_identifier.value = $3;
 		$$ = NEW_EXPR();
-		$$->expr_type = A1TC_VALUESET;
-		$$->meta_type = AMT_VALUESET;
-		$$->constraints = $1;
+		checkmem($$);
+		$$->Identifier = strdup("?");
+		$$->expr_type = A1TC_REFERENCE;
+		$$->meta_type = AMT_VALUE;
+		$$->value = cv;
+	}
+	| '{' { asn1p_lexer_hack_push_opaque_state(); } Opaque {
+		/* Value (constructed) or ValueSet / ObjectSet: resolved by governor */
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = strdup("?");
+		$$->expr_type = A1TC_REFERENCE;
+		$$->meta_type = AMT_VALUE;
+		$$->value = asn1p_value_frombuf($3.buf, $3.len, 0);
+		checkmem($$->value);
+		$$->value->type = ATV_UNPARSED;
 	}
 	;
 

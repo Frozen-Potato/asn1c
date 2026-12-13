@@ -164,118 +164,6 @@ extern int asn1p_debug;
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
-/* Token kinds.  */
-#define YYEMPTY -2
-#define YYEOF 0
-#define YYerror 256
-#define YYUNDEF 257
-#define TOK_PPEQ 258
-#define TOK_VBracketLeft 259
-#define TOK_VBracketRight 260
-#define TOK_whitespace 261
-#define TOK_opaque 262
-#define TOK_bstring 263
-#define TOK_cstring 264
-#define TOK_hstring 265
-#define TOK_identifier 266
-#define TOK_number 267
-#define TOK_number_negative 268
-#define TOK_realnumber 269
-#define TOK_tuple 270
-#define TOK_quadruple 271
-#define TOK_typereference 272
-#define TOK_capitalreference 273
-#define TOK_typefieldreference 274
-#define TOK_valuefieldreference 275
-#define TOK_Literal 276
-#define TOK_ExtValue_BIT_STRING 277
-#define TOK_ABSENT 278
-#define TOK_ABSTRACT_SYNTAX 279
-#define TOK_ALL 280
-#define TOK_ANY 281
-#define TOK_APPLICATION 282
-#define TOK_AUTOMATIC 283
-#define TOK_BEGIN 284
-#define TOK_BIT 285
-#define TOK_BMPString 286
-#define TOK_BOOLEAN 287
-#define TOK_BY 288
-#define TOK_CHARACTER 289
-#define TOK_CHOICE 290
-#define TOK_CLASS 291
-#define TOK_COMPONENT 292
-#define TOK_COMPONENTS 293
-#define TOK_CONSTRAINED 294
-#define TOK_CONTAINING 295
-#define TOK_DEFAULT 296
-#define TOK_DEFINITIONS 297
-#define TOK_DEFINED 298
-#define TOK_EMBEDDED 299
-#define TOK_ENCODED 300
-#define TOK_ENCODING_CONTROL 301
-#define TOK_END 302
-#define TOK_ENUMERATED 303
-#define TOK_EXPLICIT 304
-#define TOK_EXPORTS 305
-#define TOK_EXTENSIBILITY 306
-#define TOK_EXTERNAL 307
-#define TOK_FALSE 308
-#define TOK_FROM 309
-#define TOK_GeneralizedTime 310
-#define TOK_GeneralString 311
-#define TOK_GraphicString 312
-#define TOK_IA5String 313
-#define TOK_IDENTIFIER 314
-#define TOK_IMPLICIT 315
-#define TOK_IMPLIED 316
-#define TOK_IMPORTS 317
-#define TOK_INCLUDES 318
-#define TOK_INSTANCE 319
-#define TOK_INSTRUCTIONS 320
-#define TOK_INTEGER 321
-#define TOK_ISO646String 322
-#define TOK_MAX 323
-#define TOK_MIN 324
-#define TOK_MINUS_INFINITY 325
-#define TOK_NULL 326
-#define TOK_NumericString 327
-#define TOK_OBJECT 328
-#define TOK_ObjectDescriptor 329
-#define TOK_OCTET 330
-#define TOK_OF 331
-#define TOK_OPTIONAL 332
-#define TOK_PATTERN 333
-#define TOK_PDV 334
-#define TOK_PLUS_INFINITY 335
-#define TOK_PRESENT 336
-#define TOK_PrintableString 337
-#define TOK_PRIVATE 338
-#define TOK_REAL 339
-#define TOK_RELATIVE_OID 340
-#define TOK_SEQUENCE 341
-#define TOK_SET 342
-#define TOK_SIZE 343
-#define TOK_STRING 344
-#define TOK_SYNTAX 345
-#define TOK_T61String 346
-#define TOK_TAGS 347
-#define TOK_TeletexString 348
-#define TOK_TRUE 349
-#define TOK_TYPE_IDENTIFIER 350
-#define TOK_UNIQUE 351
-#define TOK_UNIVERSAL 352
-#define TOK_UniversalString 353
-#define TOK_UTCTime 354
-#define TOK_UTF8String 355
-#define TOK_VideotexString 356
-#define TOK_VisibleString 357
-#define TOK_WITH 358
-#define UTF8_BOM 359
-#define TOK_EXCEPT 360
-#define TOK_INTERSECTION 361
-#define TOK_UNION 362
-#define TOK_TwoDots 363
-#define TOK_ThreeDots 364
 
 /* Value type.  */
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
@@ -316,7 +204,7 @@ union YYSTYPE
 		struct asn1p_type_tag_s tag;
 	} tv_nametag;
 
-#line 320 "asn1p_y.h"
+#line 208 "asn1p_y.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
