@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+-- The base 2 value 1 x 2^2000 is beyond the range of a double: the table of
+-- a composite identifier holds the value by a double text with its content
+-- octets, so asn1c refuses it, with and without -fwide-types
+-- (check-real-literal.sh). A scalar REAL identifier holds it with
+-- -fwide-types (see 371-real-binary-beyond-double-range-OK.asn1).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .398
+
+ModuleRealCompositeIdBase2Beyond
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 398 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Id ::= SEQUENCE { a INTEGER, r REAL }
+	CL ::= CLASS { &id Id UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	S CL ::= {
+		{ ID { a 1, r { mantissa 1, base 2, exponent 2000 } } V NULL } }
+	T ::= SEQUENCE { id CL.&id({S}), v CL.&V({S}{@id}) }
+
+END

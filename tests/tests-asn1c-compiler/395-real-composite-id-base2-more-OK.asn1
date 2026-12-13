@@ -1,0 +1,46 @@
+-- OK: Everything is fine
+-- As 394, for a SET, a nested SEQUENCE with a DEFAULT, a SET OF and a base 2
+-- value that a double holds only inexactly (9007199254740993 x 2^0 and
+-- 9007199254740992 x 2^0 are two values, X.680 21.3).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .395
+
+ModuleRealCompositeIdBase2More
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 395 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IdS ::= SET { a INTEGER, r REAL }
+	IdN ::= SEQUENCE { a INTEGER, in SEQUENCE { r REAL, s BOOLEAN DEFAULT TRUE } }
+	IdO ::= SET OF REAL
+	IdX ::= SEQUENCE { r REAL }
+
+	CLS ::= CLASS { &id IdS UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	CLN ::= CLASS { &id IdN UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	CLO ::= CLASS { &id IdO UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	CLX ::= CLASS { &id IdX UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+
+	SS CLS ::= {
+		{ ID { a 1, r 1.5 } V BOOLEAN } |
+		{ ID { r { mantissa 6, base 2, exponent -2 }, a 1 } V NULL } }
+	SN CLN ::= {
+		{ ID { a 1, in { r 3 } } V BOOLEAN } |
+		{ ID { a 1, in { r { mantissa 3, base 2, exponent 0 }, s TRUE } } V NULL } |
+		{ ID { a 1, in { r { mantissa 3, base 2, exponent 0 }, s FALSE } } V INTEGER } }
+	SO CLO ::= {
+		{ ID { 1.5, 0.25 } V BOOLEAN } |
+		{ ID { { mantissa 1, base 2, exponent -2 }, { mantissa 3, base 2, exponent -1 } } V NULL } |
+		{ ID { 1.5, { mantissa 1, base 2, exponent -2 } } V INTEGER } }
+	SX CLX ::= {
+		{ ID { r { mantissa 9007199254740993, base 2, exponent 0 } } V BOOLEAN } |
+		{ ID { r { mantissa 9007199254740992, base 2, exponent 0 } } V NULL } }
+
+	TS ::= SEQUENCE { id CLS.&id({SS}), v CLS.&V({SS}{@id}) }
+	TN ::= SEQUENCE { id CLN.&id({SN}), v CLN.&V({SN}{@id}) }
+	TO ::= SEQUENCE { id CLO.&id({SO}), v CLO.&V({SO}{@id}) }
+	TX ::= SEQUENCE { id CLX.&id({SX}), v CLX.&V({SX}{@id}) }
+
+END

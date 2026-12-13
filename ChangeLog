@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed: with -fwide-types a composite identifier (UNIQUE &id of a
+      SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF type) with a REAL member
+      written in base 2 is supported: the base 10 value 1.5 and the base 2
+      value { mantissa 3, base 2, exponent -1 } are two values (X.680 21.3,
+      21.5 NOTE 1) and two objects of one set (X.681 9.7) are generated, each
+      selected by its own wire form in every codec (BER, DER, OER, PER; the
+      table text carries a private mark "~b2" with the exact content octets,
+      read only by a decoder given asn_xer_mark_base_ctx, so XER output and
+      input of users are unchanged). Without -fwide-types a REAL is a C double
+      with no base: any composite identifier value with a REAL member written
+      in base 2 is refused and the message names -fwide-types (a single such
+      object used to match the base 10 value silently). A base 2 value beyond
+      a double is still refused (KNOWN-ISSUES row 259). Test: check-394,
+      check-395.
     * Fixed: with -fwide-types a base 10 REAL whose decimal exponent has more
       than 17 digits (1E1000000000000000000, in BER NR3 contents, XER, JER, OER
       or PER) is read, written, compared and checked by its digits: the

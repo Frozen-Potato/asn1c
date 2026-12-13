@@ -296,7 +296,8 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
         darg.ns = ctx->ns;
         darg.expr = cv;
         darg.flags = (enum asn1c_flags)go_names_compiler_flags();
-        text = asn1c_value_xer_text(&darg, cv, fd, v, 0, &w);
+        text = asn1c_value_xer_text(&darg, cv, fd, v,
+                                    ASN1C_XT_MARK_BASE2, &w);
         if(!text) {
             *why = "an identifier of a constructed type whose value cannot "
                    "be converted";

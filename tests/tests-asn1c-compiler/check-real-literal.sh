@@ -78,13 +78,31 @@ bad real-id-integer-real '' 'use -fwide-types' 373b-real-id-integer-real-other-O
 good real-id-integer-real-wide '-fwide-types' 373b-real-id-integer-real-other-OK.asn1
 
 # a composite identifier with a REAL member: the base 10 and the base 2 value
-# of one number are two values (the fixer accepts), but the table holds the
-# value as XER text, where a realnumber is the base 10 value (X.680 21.8)
-bad composite-real-id-bases '' 'differs in a REAL member only by the base' \
+# of one number are two values (the fixer accepts). With -fwide-types the table
+# holds the base (a REAL_t); a REAL held as a double has no base, so a base 2
+# member is refused without it, also in a set of one object (see check-394)
+bad composite-real-id-bases '' 'use -fwide-types' \
 	342c-real-composite-id-bases-OK.asn1
-bad composite-real-id-bases-wide '-fwide-types' \
-	'differs in a REAL member only by the base' \
+good composite-real-id-bases-wide '-fwide-types' \
 	342c-real-composite-id-bases-OK.asn1
+bad composite-real-id-base2 '-fcompound-names' 'use -fwide-types' \
+	394-real-composite-id-base2-OK.asn1
+good composite-real-id-base2-wide '-fcompound-names -fwide-types' \
+	394-real-composite-id-base2-OK.asn1
+bad composite-real-id-base2-more '-fcompound-names' 'use -fwide-types' \
+	395-real-composite-id-base2-more-OK.asn1
+good composite-real-id-base2-more-wide '-fcompound-names -fwide-types' \
+	395-real-composite-id-base2-more-OK.asn1
+bad composite-real-id-base2-single '' 'use -fwide-types' \
+	396-real-composite-id-base2-single-OK.asn1
+good composite-real-id-base2-single-wide '-fwide-types' \
+	396-real-composite-id-base2-single-OK.asn1
+# a base 2 value beyond a double is not held by the table of a composite id
+bad composite-real-id-base2-beyond '' 'use -fwide-types' \
+	398-real-composite-id-base2-beyond-double-OK.asn1
+bad composite-real-id-base2-beyond-wide '-fwide-types' \
+	'out of the range of a double' \
+	398-real-composite-id-base2-beyond-double-OK.asn1
 good composite-real-id-other '' 342d-real-composite-id-other-OK.asn1
 good composite-real-id-other-wide '-fwide-types' \
 	342d-real-composite-id-other-OK.asn1

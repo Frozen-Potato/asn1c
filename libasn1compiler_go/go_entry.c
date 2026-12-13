@@ -892,13 +892,14 @@ static const char GO_IDEQ_OID[] =
     "}\n"
     "\n";
 static const char GO_IDEQ_XER[] =
+    "extern const asn_codec_ctx_t asn_xer_mark_base_ctx;\n"
     "static inline int\n"
     "asn1cgo_xer_eq(const asn_TYPE_descriptor_t *td, const void *id, const char *xml, int real) {\n"
     "    void *p = 0;\n"
     "    asn_dec_rval_t dr;\n"
     "    int eq = 0;\n"
     "    if (!td || !td->op->xer_decoder || !td->op->compare_struct) return 0;\n"
-    "    dr = td->op->xer_decoder(0, td, &p, \"d\", xml, strlen(xml));\n"
+    "    dr = td->op->xer_decoder(&asn_xer_mark_base_ctx, td, &p, \"d\", xml, strlen(xml));\n"
     "    if (dr.code == RC_OK && p) eq = td->op->compare_struct(td, p, id) == 0;\n"
     "    if (eq && real) {\n"
     "        /* plus and minus zero are two values (X.680 21.3 NOTE) */\n"

@@ -7,6 +7,7 @@
 #include <asn_random_fill.h>
 #include <constr_TYPE.h>
 #include <asn_ioc.h>
+#include <xer_decoder.h>
 
 #ifdef	_WIN32
 /* The Windows C runtime has no random(3), and its rand() has 15 bits only. */
@@ -56,7 +57,8 @@ asn__ioc_set_value(const asn_TYPE_descriptor_t *td, void *st,
         /* The value is the XER document in the cell (a SEQUENCE, SET, ... id) */
         if(!td->op->xer_decoder) return -1;
         ASN_STRUCT_RESET(*td, st);
-        dr = td->op->xer_decoder(0, td, &ptr, "d", cell->value_sptr,
+        dr = td->op->xer_decoder(&asn_xer_mark_base_ctx, td, &ptr, "d",
+                                 cell->value_sptr,
                                  strlen((const char *)cell->value_sptr));
         return (dr.code == RC_OK && ptr == st) ? 0 : -1;
     }

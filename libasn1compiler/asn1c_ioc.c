@@ -612,7 +612,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
 
     if(cell->value && cell->value->meta_type == AMT_VALUE
        && ioc_cell_composite(arg, cell)) {
-        char *t = ioc_composite_text(arg, cell, 0);
+        char *t = ioc_composite_text(arg, cell, ASN1C_XT_MARK_BASE2);
         if(!t) return -1;
         free(t);
         return 0;    /* the table holds its text, not a C value */
@@ -1093,7 +1093,7 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
     } else if(cell->value->meta_type == AMT_VALUE
               && ioc_cell_composite(arg, cell)) {
         asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
-        char *t = ioc_composite_text(arg, cell, 0);
+        char *t = ioc_composite_text(arg, cell, ASN1C_XT_MARK_BASE2);
         if(!t) return -1;
         char mdesc[300];
         if(ft->reference) {
@@ -1332,8 +1332,22 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
             OUT("void *v = 0;\n");
             OUT("int r;\n");
             OUT("\n");
-            OUT("memset(&ctx, 0, sizeof(ctx));\n");
-            OUT("rv = td->op->xer_decoder(&ctx, td, &v, \"d\", b, strlen((const char *)b));\n");
+            if((arg->flags & A1C_USE_WIDE_TYPES)
+               && ioc_column_composite_real(arg, ioc_tao.ioct, cn)) {
+                /*
+                 * a REAL written in base 2 has a mark in the text: the
+                 * context makes the decoder read the base 2 value (X.680
+                 * 21.3 NOTE: it is not the base 10 value of that number).
+                 * Without -fwide-types a REAL has no base and the mark is
+                 * never written.
+                 */
+                OUT("extern const asn_codec_ctx_t asn_xer_mark_base_ctx;\n");
+                OUT("memset(&ctx, 0, sizeof(ctx));\n");
+                OUT("rv = td->op->xer_decoder(&asn_xer_mark_base_ctx, td, &v, \"d\", b, strlen((const char *)b));\n");
+            } else {
+                OUT("memset(&ctx, 0, sizeof(ctx));\n");
+                OUT("rv = td->op->xer_decoder(&ctx, td, &v, \"d\", b, strlen((const char *)b));\n");
+            }
             OUT("r = rv.code == RC_OK ? td->op->compare_struct(td, a, v) : 1;\n");
             if(ioc_column_composite_real(arg, ioc_tao.ioct, cn)) {
                 /*
@@ -1463,19 +1477,6 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
     return 0;
 }
 
-/* The text without the marks of a base 2 REAL value (see asn1c_C.c). */
-static char *
-ioc_strip_b2(const char *t) {
-    char *r = strdup(t), *o = r;
-    if(!r) return NULL;
-    for(; *t; ) {
-        if(!strncmp(t, "~b2", 3)) t += 3;
-        else *o++ = *t++;
-    }
-    *o = '\0';
-    return r;
-}
-
 /*
  * The ids of two objects of a set are unambiguous (X.681 9.7). Values of a
  * SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF identifier field are equal
@@ -1514,39 +1515,20 @@ asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset) {
                || !c->value->value || !ft)
                 continue;
             text[rn] = asn1c_value_xer_text(arg, c->value, ft, c->value->value,
-                                            1, &why);
+                                            ASN1C_XT_CANONICAL
+                                            | ASN1C_XT_MARK_BASE2, &why);
         }
         for(size_t a = 0; a < ioct->rows && !rc; a++) {
             if(!text[a]) continue;
             for(size_t b = a + 1; b < ioct->rows && !rc; b++) {
                 int same_rest = 1;
                 if(!text[b]) continue;
-                if(strcmp(text[a], text[b])) {
-                    /*
-                     * A base 2 and a base 10 value of one number in a REAL
-                     * member are two values (X.680 21.3 NOTE), but the table
-                     * holds the value as XER text, where a realnumber is the
-                     * base 10 value (X.680 21.8): the object of the base 2
-                     * value could never be selected.
-                     */
-                    char *sa = ioc_strip_b2(text[a]);
-                    char *sb = ioc_strip_b2(text[b]);
-                    int same = sa && sb && strcmp(sa, sb) == 0;
-                    free(sa); free(sb);
-                    if(!same) continue;
-                    FATAL("Information object set %s at line %d has two "
-                          "objects whose identifier %s differs in a REAL "
-                          "member only by the base of the number (base 2 "
-                          "and base 10): they are two values (X.680 21.3 "
-                          "NOTE), but the table of a composite identifier "
-                          "holds it as XER text, where a realnumber is the "
-                          "base 10 value (X.680 21.8), so the second object "
-                          "could never be selected",
-                          objset->Identifier, objset->_lineno,
-                          ioct->row[0]->column[cn].field->Identifier);
-                    rc = -1;
-                    continue;
-                }
+                /*
+                 * a base 2 and a base 10 value of one number in a REAL
+                 * member are two values (X.680 21.3 NOTE, 21.5 NOTE 1): the
+                 * text of the base 2 value has its mark and content octets
+                 */
+                if(strcmp(text[a], text[b])) continue;
                 for(size_t k = 0; k < ioct->row[a]->columns && same_rest; k++) {
                     const asn1p_expr_t *va, *vb;
                     if(k == cn) continue;

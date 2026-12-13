@@ -1,0 +1,50 @@
+-- OK: Everything is fine
+-- The base 10 value 1.5 and the base 2 value { mantissa 3, base 2,
+-- exponent -1 } of one number are two values (X.680 21.3, 21.5 NOTE 1), so
+-- two objects may have them as the REAL member of a composite identifier
+-- (X.681 9.7). With -fwide-types the table keeps the base (a REAL_t),
+-- without it a REAL is a C double with no base and asn1c refuses the set
+-- (see 396-real-composite-id-base2-single-OK.asn1, check-real-literal.sh).
+-- SEQUENCE, CHOICE and SEQUENCE OF identifiers, an extensible set.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .394
+
+ModuleRealCompositeIdBase2
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 394 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IdQ ::= SEQUENCE { a INTEGER, r REAL }
+	IdC ::= CHOICE { n INTEGER, r REAL }
+	IdL ::= SEQUENCE OF REAL
+
+	CLQ ::= CLASS { &id IdQ UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	CLC ::= CLASS { &id IdC UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	CLL ::= CLASS { &id IdL UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+
+	SQ CLQ ::= {
+		{ ID { a 1, r 1.5 } V BOOLEAN } |
+		{ ID { a 1, r { mantissa 3, base 2, exponent -1 } } V NULL } |
+		{ ID { a 2, r 0 } V INTEGER } |
+		{ ID { a 2, r -0 } V OCTET STRING } |
+		{ ID { a 3, r { mantissa 1, base 2, exponent 1 } } V UTF8String } |
+		{ ID { a 3, r 2 } V REAL },
+		... }
+	SC CLC ::= {
+		{ ID r:0.5 V BOOLEAN } |
+		{ ID r:{ mantissa 1, base 2, exponent -1 } V NULL } |
+		{ ID n:5 V INTEGER } }
+	SL CLL ::= {
+		{ ID { 3, 0.5 } V BOOLEAN } |
+		{ ID { { mantissa 3, base 2, exponent 0 },
+		       { mantissa 1, base 2, exponent -1 } } V NULL } |
+		{ ID { 3, { mantissa 1, base 2, exponent -1 } } V INTEGER } }
+
+	TQ ::= SEQUENCE { id CLQ.&id({SQ}), v CLQ.&V({SQ}{@id}) }
+	TC ::= SEQUENCE { id CLC.&id({SC}), v CLC.&V({SC}{@id}) }
+	TL ::= SEQUENCE { id CLL.&id({SL}), v CLL.&V({SL}{@id}) }
+
+END

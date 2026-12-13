@@ -1043,7 +1043,37 @@ EOS
     done
 }
 
+# A table whose composite id has a REAL member written in base 2 needs
+# -fwide-types (a REAL_t keeps the base, X.680 21.3 NOTE; a double has none):
+# without it the Go run is refused with that message and writes no Go (the
+# backend does not generate REAL_t members yet, so there is no Go test of the
+# selection; check-394 and check-395 run it in C).
+run_wide_real_id() {
+    work="$tmp/widereal"
+    mkdir -p "$work/c"
+    echo "== run-e2e: composite id with a base 2 REAL, no -fwide-types =="
+    rc=0
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" realidwide.asn
+    ) >"$work/asn1c.log" 2>&1 || rc=$?
+    if [ "$rc" = 0 ] || ! grep -q 'use -fwide-types' "$work/asn1c.log"; then
+        cat "$work/asn1c.log" >&2
+        echo "run-e2e: base 2 REAL composite id: exit $rc, want a refusal naming -fwide-types" >&2
+        return 1
+    fi
+    if [ -e "$work/go" ]; then
+        echo "run-e2e: base 2 REAL composite id wrote Go output" >&2
+        return 1
+    fi
+}
+
 run_cycle
+run_wide_real_id
 run_jer_clash
 run_uper_clash
 run_ctor_clash

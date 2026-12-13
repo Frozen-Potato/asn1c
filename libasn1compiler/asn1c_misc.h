@@ -73,8 +73,13 @@ int asn1c_default_callbacks_supported(arg_t *arg, asn1p_expr_t *expr, const char
  * `te`, as the generated default callbacks decode it; malloc()ed, or NULL
  * with *why set. `ctx` names the value for the messages and resolves value
  * references. With `canonical` a SET OF has its elements sorted (equal
- * abstract values give equal texts).
+ * abstract values give equal texts). With ASN1C_XT_MARK_BASE2 a REAL written
+ * { mantissa M, base 2, exponent E } carries a mark and its content octets
+ * (the table of a composite identifier, see REAL.c, asn_xer_mark_base_ctx);
+ * that needs -fwide-types, where the REAL is a REAL_t.
  */
+#define ASN1C_XT_CANONICAL 1
+#define ASN1C_XT_MARK_BASE2 2
 char *asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
                            const asn1p_value_t *dv, int canonical,
                            const char **why);

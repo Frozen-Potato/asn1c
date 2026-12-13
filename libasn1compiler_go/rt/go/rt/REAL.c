@@ -1669,13 +1669,71 @@ REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	return XPBD_BODY_CONSUMED;
 }
 
+/*
+ * A decoder given asn_xer_mark_base_ctx (xer_decoder.h, private to the
+ * generated tables of identifiers, never set by a user path) reads a number
+ * written as "<text>~b2<hex>" as the base 2 value whose content octets (X.690
+ * 8.5.7) are the hex digits. The table of a composite identifier holds its
+ * XER text so, as X.680 21.8 gives a realnumber the base 10 value only and
+ * the base 2 value (21.3 NOTE) has no XER text of its own.
+ */
+static int
+REAL__hex_digit(int c) {
+	if(c >= '0' && c <= '9') return c - '0';
+	if(c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if(c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
+static enum xer_pbd_rval
+REAL__xer_body_decode_marked(const asn_TYPE_descriptor_t *td, void *sptr,
+                             const void *chunk_buf, size_t chunk_size) {
+	REAL_t *st = (REAL_t *)sptr;
+	const char *s = (const char *)chunk_buf;
+	size_t i, n, len;
+	uint8_t *b;
+	double d;
+
+	for(i = 0; i + 3 <= chunk_size; i++)
+		if(s[i] == '~' && s[i + 1] == 'b' && s[i + 2] == '2') break;
+	if(i + 3 > chunk_size)
+		return REAL__xer_body_decode(td, sptr, chunk_buf, chunk_size);
+
+	n = chunk_size - i - 3;
+	if(i == 0 || n < 6 || (n & 1)) return XPBD_BROKEN_ENCODING;
+	len = n / 2;
+	b = (uint8_t *)MALLOC(len + 1);
+	if(!b) return XPBD_SYSTEM_FAILURE;
+	for(n = 0; n < len; n++) {
+		int h = REAL__hex_digit(s[i + 3 + 2 * n]);
+		int l = REAL__hex_digit(s[i + 4 + 2 * n]);
+		if(h < 0 || l < 0) {
+			FREEMEM(b);
+			return XPBD_BROKEN_ENCODING;
+		}
+		b[n] = (uint8_t)(h * 16 + l);
+	}
+	b[len] = 0;
+	if((b[0] & 0xC0) < 0x80) {	/* not a binary encoding */
+		FREEMEM(b);
+		return XPBD_BROKEN_ENCODING;
+	}
+	if(st->buf) FREEMEM(st->buf);
+	st->buf = b;
+	st->size = len;
+	if(asn_REAL2double(st, &d)) return XPBD_BROKEN_ENCODING;
+	return XPBD_BODY_CONSUMED;
+}
+
 asn_dec_rval_t
 REAL_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
                 const asn_TYPE_descriptor_t *td, void **sptr,
                 const char *opt_mname, const void *buf_ptr, size_t size) {
     return xer_decode_primitive(opt_codec_ctx, td,
 		sptr, sizeof(REAL_t), opt_mname,
-		buf_ptr, size, REAL__xer_body_decode);
+		buf_ptr, size,
+		opt_codec_ctx == &asn_xer_mark_base_ctx
+		    ? REAL__xer_body_decode_marked : REAL__xer_body_decode);
 }
 
 /*

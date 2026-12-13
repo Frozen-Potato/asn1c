@@ -99,6 +99,14 @@ size_t xer_whitespace_span(const void *chunk_buf, size_t chunk_size);
  */
 int xer_skip_unknown(xer_check_tag_e tcv, ber_tlv_len_t *depth);
 
+/*
+ * Private to the tables that asn1c generates for a composite identifier of an
+ * information object set (never set by a user path): a REAL decoder given this
+ * context reads the number "<text>~b2<hex>" as the base 2 value of those
+ * content octets. Do not use it.
+ */
+extern const asn_codec_ctx_t asn_xer_mark_base_ctx;
+
 #ifdef __cplusplus
 }
 #endif

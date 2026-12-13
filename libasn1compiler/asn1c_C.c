@@ -5908,6 +5908,7 @@ out:
 }
 
 static int xd_canonical;	/* write a SET OF with its elements sorted */
+static int xd_mark;	/* write a base 2 REAL value with its mark (XD_BASE2_MARK) */
 
 /*
  * A text of a REAL base 10 value in a form that is the same for one value
@@ -6259,6 +6260,23 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 				if(!digits10 && (e10 > 100000 || e10 < -100000))
 					return xd_fail(path, "the exponent of the REAL value is "
 						"too large");
+				if(base == 2 && xd_mark) {
+					/*
+					 * the base 2 value is kept by its content octets in the
+					 * mark: it needs a REAL_t (a double has no base) and an
+					 * integer mantissa
+					 */
+					if(!((arg->flags & A1C_USE_WIDE_TYPES)
+					     && asn1c_REAL_fits(arg, term) == RL_NOTFIT))
+						return xd_fail(path, "a REAL value written in base "
+							"2 is a different value than the base 10 value "
+							"of the same number (X.680 21.3 NOTE), and a "
+							"REAL held as a C double has no base: use "
+							"-fwide-types");
+					if(!xd_is_plain_integer(mt))
+						return xd_fail(path, "the mantissa of a base 2 REAL "
+							"value is an integer (X.680 21.7)");
+				}
 				if(base == 2) {
 					long long k;
 					d = m;
@@ -6299,9 +6317,21 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 				char cn[96];
 				if(xd_real_canon(buf, strlen(buf), cn, sizeof(cn)))
 					snprintf(buf, sizeof(buf), "%s", cn);
-				if(base == 2 && d != 0.0)
-					strncat(buf, XD_BASE2_MARK,
-						sizeof(buf) - strlen(buf) - 1);
+			}
+			if(xd_mark && base == 2 && d != 0.0) {
+				/* the mark and the content octets, in hex (exact) */
+				uint8_t *oct = NULL;
+				size_t no = real_content_octets_base2(mt,
+						strtoll(ex, NULL, 10), &oct), k;
+				if(!oct || !no || strlen(buf) + 3 + 2 * no >= sizeof(buf)) {
+					free(oct);
+					return xd_fail(path, "the base 2 REAL value is too long "
+						"for the table of an identifier");
+				}
+				strcat(buf, XD_BASE2_MARK);
+				for(k = 0; k < no; k++)
+					snprintf(buf + strlen(buf), 3, "%02X", oct[k]);
+				free(oct);
 			}
 			return ok && xd_puts(x, buf);
 		}
@@ -6513,9 +6543,11 @@ asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
 		*why = xd_msg;
 		return NULL;
 	}
-	xd_canonical = canonical;
+	xd_canonical = canonical & ASN1C_XT_CANONICAL;
+	xd_mark = canonical & ASN1C_XT_MARK_BASE2;
 	ok = xd_conv(arg, ctx, te, &v, &x, path, 0);
 	xd_canonical = 0;
+	xd_mark = 0;
 	xv_free(&v);
 	if(!ok) {
 		free(x.b);

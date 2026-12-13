@@ -6,6 +6,9 @@
 #include <asn_internal.h>
 #include <xer_support.h>		/* XER/XML parsing support */
 
+/* see xer_decoder.h; its address is the flag, its contents are not read */
+const asn_codec_ctx_t asn_xer_mark_base_ctx = { 0, 0 };
+
 
 /*
  * Decode the XER encoding of a given type.

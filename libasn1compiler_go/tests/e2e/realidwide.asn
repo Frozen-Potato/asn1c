@@ -1,0 +1,21 @@
+-- A table whose composite id has a REAL member written in base 2: the base 10
+-- value 1.5 and the base 2 value 3 x 2^-1 are two values (X.680 21.3, 21.5
+-- NOTE 1; X.681 9.7) that a REAL_t keeps apart (-fwide-types). Without
+-- -fwide-types asn1c refuses the set and names the flag, in a Go run too
+-- (run-e2e.sh run_wide_real_id; this module is not part of the main run).
+RealIdWide DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+EXPORTS ALL;
+
+	RwId ::= SEQUENCE { a INTEGER (0..9), r REAL }
+
+	RWCL ::= CLASS { &id RwId UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	RwS RWCL ::= {
+		{ ID { a 1, r 1.5 } VALUE BOOLEAN } |
+		{ ID { a 1, r { mantissa 3, base 2, exponent -1 } } VALUE NULL } |
+		{ ID { a 2, r 0 } VALUE INTEGER (0..9) } |
+		{ ID { a 2, r -0 } VALUE BOOLEAN } }
+	RwT ::= SEQUENCE { id RWCL.&id ({RwS}), v RWCL.&Value ({RwS}{@id}) }
+
+END
