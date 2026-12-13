@@ -1,0 +1,18 @@
+-- OK: Everything is fine
+-- ALL EXCEPT constraints on strings and integers (X.680 50.2, 51.2).
+-- See check-498.-gen-PER.-gen-OER.-gen-JER.c.
+
+ModuleAllExceptOK DEFINITIONS ::= BEGIN
+	SA ::= IA5String (ALL EXCEPT "abc")
+	SB ::= IA5String (ALL EXCEPT ("a" | "b"))
+	SC ::= IA5String (ALL EXCEPT SIZE (1))
+	SD ::= IA5String (ALL EXCEPT FROM ("a"))
+	IA ::= INTEGER (ALL EXCEPT 5)
+	Rec ::= SEQUENCE {
+		s IA5String,
+		n INTEGER
+	} (WITH COMPONENTS {
+		s (ALL EXCEPT "abc"),
+		n (ALL EXCEPT 5)
+	})
+END

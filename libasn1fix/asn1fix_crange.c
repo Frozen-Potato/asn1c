@@ -295,6 +295,15 @@ static int _range_merge_in(asn1cnst_range_t *into, asn1cnst_range_t *cr) {
 	if(into->extensible)
 		into->not_OER_visible = 1;
 
+	if(cr->empty_constraint) {
+		if(cr->el_count == 0)
+			_range_free(cr);
+		return 0;
+	}
+	if(into->empty_constraint) {
+		into->empty_constraint = 0;
+	}
+
     into->narrowing = _softest_narrowing(into, cr);
 
 	/*
@@ -662,6 +671,7 @@ _range_intersection(asn1cnst_range_t *range, const asn1cnst_range_t *with, int s
         if(with->extensible)
             range->not_OER_visible = 1;
         range->not_PER_visible |= with->not_PER_visible;
+        range->empty_root |= with->empty_root;
     }
 	range->empty_constraint |= with->empty_constraint;
 
@@ -772,6 +782,87 @@ _range_intersection(asn1cnst_range_t *range, const asn1cnst_range_t *with, int s
 }
 
 static int
+_range_subtract(asn1cnst_range_t *lhs, const asn1cnst_range_t *rhs) {
+	int i, j;
+
+	if(!lhs || !rhs || lhs->empty_constraint || lhs->incompatible
+	|| rhs->empty_constraint || rhs->incompatible)
+		return 0;
+
+	if(lhs->el_count == 0) {
+		asn1cnst_range_t *r = _range_new();
+		if(!r) return -1;
+		r->left = lhs->left;
+		r->right = lhs->right;
+		if(_range_insert(lhs, r)) {
+			_range_free(r);
+			return -1;
+		}
+	}
+
+	for(j = -1; j < rhs->el_count; j++) {
+		const asn1cnst_range_t *wel;
+		if(j == -1) {
+			if(rhs->el_count) continue;
+			wel = rhs;
+		} else {
+			wel = rhs->elements[j];
+		}
+
+		for(i = 0; i < lhs->el_count; i++) {
+			asn1cnst_range_t *cur = lhs->elements[i];
+			asn1cnst_range_t *lrem = NULL, *rrem = NULL;
+
+			if(!_range_overlap(cur, wel))
+				continue;
+
+			if(_edge_compare(&cur->left, &wel->left) < 0) {
+				if(wel->left.type == ARE_VALUE) {
+					lrem = _range_new();
+					if(!lrem) return -1;
+					lrem->left = cur->left;
+					lrem->right = wel->left;
+					lrem->right.value--;
+				}
+			}
+			if(_edge_compare(&wel->right, &cur->right) < 0) {
+				if(wel->right.type == ARE_VALUE) {
+					rrem = _range_new();
+					if(!rrem) { _range_free(lrem); return -1; }
+					rrem->left = wel->right;
+					rrem->left.value++;
+					rrem->right = cur->right;
+				}
+			}
+
+			_range_remove_element(lhs, i);
+			if(lrem) {
+				if(_range_insert(lhs, lrem)) {
+					_range_free(lrem);
+					_range_free(rrem);
+					return -1;
+				}
+			}
+			if(rrem) {
+				if(_range_insert(lhs, rrem)) {
+					_range_free(rrem);
+					return -1;
+				}
+			}
+			i--;
+		}
+	}
+
+	if(lhs->el_count == 0) {
+		lhs->empty_constraint = 1;
+		lhs->left.type = ARE_MIN;
+		lhs->right.type = ARE_MAX;
+	}
+
+	return 0;
+}
+
+static int
 _range_union(asn1cnst_range_t *range) {
 	int i;
 
@@ -822,6 +913,14 @@ _range_union(asn1cnst_range_t *range) {
 static int
 _range_canonicalize(asn1cnst_range_t *range) {
 
+	if(range->empty_constraint) {
+		free(range->elements);
+		range->elements = 0;
+		range->el_count = 0;
+		range->el_size = 0;
+		return 0;
+	}
+
 	if(range->el_count == 0) {
 		/*
 		 * Switch left and right edges, make them sorted.
@@ -867,7 +966,7 @@ asn1cnst_range_t *
 asn1constraint_compute_PER_range(const char *dbg_name, asn1p_expr_type_e expr_type, const asn1p_constraint_t *ct, enum asn1p_constraint_type_e requested_ct_type, const asn1cnst_range_t *minmax, int *exmet, enum cpr_flags cpr_flags) {
     if(0) return asn1constraint_compute_constraint_range(dbg_name, expr_type, ct, requested_ct_type, minmax, exmet, cpr_flags | CPR_strict_PER_visibility);
     /* Due to pecularities of PER constraint handling, we don't enable strict PER visibility upfront here. */
-    return asn1constraint_compute_constraint_range(dbg_name, expr_type, ct, requested_ct_type, minmax, exmet, cpr_flags);
+    return asn1constraint_compute_constraint_range(dbg_name, expr_type, ct, requested_ct_type, minmax, exmet, cpr_flags | CPR_per_range);
 }
 
 static asn1cnst_range_t *
@@ -1287,7 +1386,7 @@ asn1constraint_real_set(const asn1p_constraint_t *ct,
  * to a type that is already constrained does not inherit the marker nor the
  * additions of the former one (50.8, 52.5): only its root is used.
  */
-enum cs_mode { CS_INT, CS_REAL, CS_CHAR };
+enum cs_mode { CS_INT, CS_REAL, CS_CHAR, CS_STRING };
 typedef struct cs_probe_s {
 	enum cs_mode mode;
 	int wrap;		/* 0, ACT_CT_SIZE or ACT_CT_FROM: what is judged */
@@ -1436,10 +1535,27 @@ cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
 	case ACT_CT_SIZE:
 	case ACT_CT_FROM: {
 		cs_probe_t q = *p;
-		if(p->wrap != ct->type || ct->el_count != 1) return -1;
+		if((p->wrap != ct->type && p->mode != CS_STRING) || ct->el_count != 1)
+			return -1;
 		q.wrap = 0;
 		if(ct->type == ACT_CT_SIZE) {
 			q.mode = CS_INT;
+			if(p->mode == CS_STRING) {
+				if(p->one) {
+					q.i = 1;
+				} else if(p->wide) {
+					size_t cnt = 0;
+					for(i = 0; i < p->n; ) {
+						size_t l;
+						cs_utf8(p->s + i, p->n - i, &l);
+						i += l;
+						cnt++;
+					}
+					q.i = (asn1c_integer_t)cnt;
+				} else {
+					q.i = (asn1c_integer_t)p->n;
+				}
+			}
 			return cs_eval(ct->elements[0], &q);
 		}
 		q.mode = CS_CHAR;
@@ -1464,6 +1580,41 @@ cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
 	}
 	case ACT_EL_VALUE:
 		if(p->wrap) return -1;
+		if(p->mode == CS_STRING) {
+			if(!ct->value) return -1;
+			if(p->one) {
+				if(ct->value->type == ATV_TUPLE || ct->value->type == ATV_QUADRUPLE)
+					return p->ch == ct->value->value.v_integer;
+				if(ct->value->type == ATV_STRING) {
+					const unsigned char *b = ct->value->value.string.buf;
+					size_t sz = (size_t)ct->value->value.string.size;
+					if(!b) return 0;
+					if(p->wide) {
+						size_t l;
+						asn1c_integer_t cp = sz ? cs_utf8(b, sz, &l) : -1;
+						return sz > 0 && l == sz && cp == p->ch;
+					}
+					return sz == 1 && b[0] == (unsigned char)p->ch;
+				}
+				return -1;
+			}
+			if(ct->value->type == ATV_STRING) {
+				const unsigned char *b = ct->value->value.string.buf;
+				size_t sz = (size_t)ct->value->value.string.size;
+				if(p->n != sz) return 0;
+				if(sz == 0) return 1;
+				return (p->s && b && memcmp(p->s, b, sz) == 0) ? 1 : 0;
+			}
+			if(ct->value->type == ATV_TUPLE || ct->value->type == ATV_QUADRUPLE) {
+				if(p->wide) {
+					size_t l;
+					asn1c_integer_t cp = (p->n && p->s) ? cs_utf8(p->s, p->n, &l) : -1;
+					return p->n > 0 && l == p->n && cp == ct->value->value.v_integer;
+				}
+				return p->n == 1 && p->s && p->s[0] == (unsigned char)ct->value->value.v_integer;
+			}
+			return -1;
+		}
 		if(p->mode == CS_CHAR && ct->value && ct->value->type == ATV_STRING) {
 			/* the characters of the string are all permitted (51.7.3) */
 			int k, found = 0;
@@ -1555,6 +1706,14 @@ cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
 		}
 		if(t < 0 || r < 0) return -1;
 		return t ? 0 : 1;
+	case ACT_CA_AEX:
+		if(ct->el_count != 1) return -1;
+		if(p->wrap) return -1;
+		t = cs_eval(ct->elements[0], p);
+		if(t < 0) return -1;
+		return t ? 0 : 1;
+	case ACT_EL_EXT:
+		return 0;
 	default:
 		return -1;
 	}
@@ -1644,6 +1803,30 @@ asn1constraint_alphabet_char_in_subtype(const asn1p_constraint_t *ct,
 	p.wide = 1;
 	p.one = 1;
 	p.ch = ch;
+	return ct ? cs_eval(ct, &p) : 1;
+}
+
+int
+asn1constraint_string_in_subtype(const asn1p_constraint_t *ct,
+		const unsigned char *s, size_t n, int wide) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.mode = CS_STRING;
+	p.s = s;
+	p.n = n;
+	p.wide = wide;
+	return ct ? cs_eval(ct, &p) : 1;
+}
+
+int
+asn1constraint_string_char_in_subtype(const asn1p_constraint_t *ct,
+		asn1c_integer_t ch, int wide) {
+	cs_probe_t p;
+	memset(&p, 0, sizeof(p));
+	p.mode = CS_STRING;
+	p.one = 1;
+	p.ch = ch;
+	p.wide = wide;
 	return ct ? cs_eval(ct, &p) : 1;
 }
 
@@ -1929,14 +2112,20 @@ asn1constraint_compute_constraint_range(
 		}
 		return tmp;
 	case ACT_CA_SET:	/* (10..20)(15..17) */
-	case ACT_CA_INT:	/* SIZE(1..2) ^ FROM("ABCD") */
+	case ACT_CA_INT: {	/* SIZE(1..2) ^ FROM("ABCD") */
+		int orig_exmet = *exmet;
 
 		/* AND constraints, one after another. */
 		for(i = 0; i < ct->el_count; i++) {
+			int el_exmet = orig_exmet;
+			enum cpr_flags el_flags = cpr_flags;
+			if(ct->type == ACT_CA_SET && i + 1 < ct->el_count)
+				el_flags |= CPR_root_only;
 			tmp = asn1constraint_compute_constraint_range(dbg_name, expr_type,
 				ct->elements[i], requested_ct_type,
-				ct->type==ACT_CA_SET?range:minmax, exmet,
-				cpr_flags);
+				ct->type==ACT_CA_SET?range:minmax, &el_exmet,
+				el_flags);
+			if(el_exmet) *exmet = 1;
 			if(!tmp) {
 				if(errno == ERANGE) {
 					range->extensible = 1;
@@ -1999,81 +2188,141 @@ asn1constraint_compute_constraint_range(
 		}
 
 		return range;
+	}
 	case ACT_CA_CSV:	/* SIZE(1..2, 3..4) */
-	case ACT_CA_UNI:	/* SIZE(1..2) | FROM("ABCD") */
+	case ACT_CA_UNI: {	/* SIZE(1..2) | FROM("ABCD") */
+		int orig_exmet = *exmet;
+		int saw_ext = 0;
+		int any_nonempty = 0;
+		int any_incompat = 0;
+		int any_incompat_nonempty = 0;
+		int root_nonempty = 0;
+		int add_nonempty = 0;
+		asn1cnst_range_t *acc = NULL;
 
-		/*
-		 * Grab the first valid constraint.
-		 */
-		tmp = 0;
 		for(i = 0; i < ct->el_count; i++) {
+			int el_exmet = orig_exmet;
+			if(ct->elements[i]->type == ACT_EL_EXT) {
+				saw_ext = 1;
+				if(cpr_flags & CPR_root_only)
+					break;
+				continue;
+			}
 			tmp = asn1constraint_compute_constraint_range(dbg_name, expr_type,
-				ct->elements[i], requested_ct_type, minmax, exmet,
+				ct->elements[i], requested_ct_type, minmax, &el_exmet,
 				cpr_flags);
+			if(el_exmet) *exmet = 1;
 			if(!tmp) {
 				if(errno == ERANGE) {
-					range->extensible = 1;
-					range->not_OER_visible = 1;
+					saw_ext = 1;
+					if(cpr_flags & CPR_root_only)
+						break;
 					continue;
 				} else {
+					_range_free(acc);
 					_range_free(range);
 					return NULL;
 				}
 			}
-			if(tmp->incompatible) {
-				_range_free(tmp);
-				tmp = 0;
-			}
-			break;
-		}
-		if(tmp) {
-			tmp->extensible |= range->extensible;
-			tmp->not_OER_visible |= range->not_OER_visible;
-			tmp->empty_constraint |= range->empty_constraint;
-			_range_free(range);
-			range = tmp;
-		} else {
-			range->incompatible = 1;
-			return range;
-		}
-
-		/*
-		 * Merge with the rest of them.
-		 * Canonicalizator will do the union magic.
-		 */
-		for(; i < ct->el_count; i++) {
-			tmp = asn1constraint_compute_constraint_range(dbg_name, expr_type,
-				ct->elements[i], requested_ct_type, minmax, exmet,
-				cpr_flags);
-			if(!tmp) {
-				if(errno == ERANGE) {
-					range->extensible = 1;
-					range->not_OER_visible = 1;
-					continue;
-				} else {
-					_range_free(range);
-					return NULL;
+			if(tmp->extensible) {
+				saw_ext = 1;
+				if(tmp->empty_root) {
+					add_nonempty = 1;
+				} else if(!tmp->empty_constraint) {
+					root_nonempty = 1;
 				}
 			}
-
 			if(tmp->incompatible) {
-				_range_free(tmp);
-				_range_canonicalize(range);
-				range->incompatible = 1;
-				return range;
-			}
-
-			if(tmp->empty_constraint) {
-				/*
-				 * Ignore empty constraints in OR logic.
-				 */
-				range->extensible |= tmp->extensible;
-				range->not_OER_visible |= tmp->not_OER_visible;
+				any_incompat = 1;
+				if(expr_type == ASN_BASIC_REAL && !tmp->empty_constraint) {
+					any_incompat_nonempty = 1;
+					if(saw_ext && !tmp->extensible) add_nonempty = 1;
+					else if(!tmp->extensible) root_nonempty = 1;
+				}
 				_range_free(tmp);
 				continue;
 			}
+			if(tmp->empty_constraint) {
+				if(!acc) {
+					acc = tmp;
+				} else {
+					acc->extensible |= tmp->extensible;
+					acc->not_OER_visible |= tmp->not_OER_visible;
+					acc->not_PER_visible |= tmp->not_PER_visible;
+					_range_free(tmp);
+				}
+				continue;
+			}
+			any_nonempty = 1;
+			if(saw_ext && !tmp->extensible) {
+				add_nonempty = 1;
+			} else if(!tmp->extensible) {
+				root_nonempty = 1;
+			}
+			if(!acc) {
+				acc = tmp;
+			} else {
+				if(acc->el_count == 0 && !acc->empty_constraint) {
+					asn1cnst_range_t *r = _range_new();
+					r->left = acc->left;
+					r->right = acc->right;
+					_range_insert(acc, r);
+				}
+				_range_merge_in(acc, tmp);
+			}
+			if((cpr_flags & CPR_root_only) && saw_ext)
+				break;
+		}
 
-			_range_merge_in(range, tmp);
+		if(any_incompat) {
+			_range_free(acc);
+			if(expr_type == ASN_BASIC_REAL) {
+				if(any_incompat_nonempty || any_nonempty) {
+					range->incompatible = 1;
+					range->empty_constraint = 0;
+					if(saw_ext && !root_nonempty && add_nonempty)
+						range->empty_root = 1;
+				} else {
+					range->incompatible = 0;
+					range->empty_constraint = 1;
+				}
+			} else {
+				range->incompatible = 1;
+			}
+			if(saw_ext) {
+				range->extensible = 1;
+				range->not_OER_visible = 1;
+			}
+			return range;
+		}
+
+		_range_free(range);
+		if(!acc) {
+			acc = _range_new();
+			acc->empty_constraint = 1;
+		}
+		range = acc;
+
+		if(saw_ext) {
+			range->extensible = 1;
+			range->not_OER_visible = 1;
+			if(!root_nonempty && add_nonempty) {
+				range->empty_root = 1;
+				range->empty_constraint = 0;
+				if(cpr_flags & CPR_per_range) {
+					int k;
+					for(k = 0; k < range->el_count; k++)
+						_range_free(range->elements[k]);
+					free(range->elements);
+					range->elements = 0;
+					range->el_count = 0;
+					range->el_size = 0;
+					range->left.type = ARE_MIN;
+					range->right.type = ARE_MAX;
+				}
+			}
+		} else if(!any_nonempty) {
+			range->empty_constraint = 1;
 		}
 
 		_range_canonicalize(range);
@@ -2110,17 +2359,80 @@ asn1constraint_compute_constraint_range(
 		}
 
 		return range;
+	}
 	case ACT_CA_EXC:	/* FROM("ABCD") EXCEPT FROM("AB") */
 		/*
-		 * X.691 (PER), #9.3.19:
+		 * X.691 (PER), #10.3.21:
 		 * EXCEPT and the following value set is completely ignored.
 		 * X.696 (OER), #8.2.6:
 		 * EXCEPT keyword and the following value set is completely ignored.
 		 */
 		assert(ct->el_count >= 1);
 		_range_free(range);
-		range = asn1constraint_compute_constraint_range(dbg_name, expr_type,
-			ct->elements[0], requested_ct_type, minmax, exmet, cpr_flags);
+		{
+			int orig_exmet = *exmet;
+			int el_exmet = orig_exmet;
+			range = asn1constraint_compute_constraint_range(dbg_name, expr_type,
+				ct->elements[0], requested_ct_type, minmax, &el_exmet, cpr_flags);
+			if(el_exmet) *exmet = 1;
+			if(!range || range->incompatible || range->empty_constraint
+			|| expr_type == ASN_BASIC_REAL
+			|| ((expr_type & ASN_STRING_MASK) && requested_ct_type == ACT_EL_RANGE)
+			|| ct->el_count < 2
+			|| (cpr_flags & (CPR_strict_PER_visibility | CPR_strict_OER_visibility | CPR_per_range)))
+				return range;
+			el_exmet = orig_exmet;
+			tmp = asn1constraint_compute_constraint_range(dbg_name, expr_type,
+				ct->elements[1], requested_ct_type, minmax, &el_exmet, cpr_flags);
+			if(el_exmet) *exmet = 1;
+			if(tmp) {
+				if(el_exmet && !tmp->incompatible && !tmp->empty_constraint) {
+					if(_range_subtract(range, tmp)) {
+						_range_free(tmp);
+						_range_free(range);
+						errno = EPERM;
+						return NULL;
+					}
+					_range_canonicalize(range);
+				}
+				_range_free(tmp);
+			}
+		}
+		return range;
+	case ACT_CA_AEX:	/* ALL EXCEPT ... */
+		assert(ct->el_count >= 1);
+		if(expr_type == ASN_BASIC_REAL
+		|| ((expr_type & ASN_STRING_MASK) && requested_ct_type == ACT_EL_RANGE)
+		|| (cpr_flags & (CPR_strict_PER_visibility | CPR_strict_OER_visibility | CPR_per_range))) {
+			range->incompatible = 1;
+			return range;
+		}
+		{
+			int el_exmet = *exmet;
+			tmp = asn1constraint_compute_constraint_range(dbg_name, expr_type,
+				ct->elements[0], requested_ct_type, minmax, &el_exmet, cpr_flags);
+			if(el_exmet) *exmet = 1;
+			if(!tmp) {
+				if(errno == ERANGE) return range;
+				_range_free(range);
+				return NULL;
+			}
+			if(!el_exmet || tmp->incompatible) {
+				_range_free(tmp);
+				range->incompatible = 1;
+				return range;
+			}
+			if(!tmp->empty_constraint) {
+				if(_range_subtract(range, tmp)) {
+					_range_free(tmp);
+					_range_free(range);
+					errno = EPERM;
+					return NULL;
+				}
+				_range_canonicalize(range);
+			}
+			_range_free(tmp);
+		}
 		return range;
 	case ACT_CT_WCOMPS:
         if(expr_type == ASN_BASIC_REAL) {
@@ -2183,19 +2495,9 @@ asn1constraint_compute_constraint_range(
                 ok = 0;
             }
             if(ok && (c > 0 || (c == 0 && (lopen || ropen)))) {
-                char lbuf[128];
-                snprintf(lbuf, sizeof(lbuf), "%s", asn1f_printable_value(vmin));
-                FATAL("Range (%s%s..%s%s) is empty (%s) "
-                      "for %s at line %d (X.680 49.7, 51.4%s)",
-                      lbuf, lopen ? "<" : "",
-                      ropen ? "<" : "", asn1f_printable_value(vmax),
-                      c > 0 ? "lower bound exceeds upper bound"
-                            : "open end leaves no values",
-                      dbg_name ? dbg_name : "?", ct->_lineno,
-                      c > 0 ? "" : ".3");
-                _range_free(range);
-                errno = EPERM;
-                return NULL;
+                range->empty_constraint = 1;
+                range->incompatible = 0;
+                return range;
             }
         }
         range->incompatible = 1;
@@ -2241,16 +2543,9 @@ asn1constraint_compute_constraint_range(
 			    && range->left.value < range->right.value
 			    && range->left.value + 1 == range->right.value);
 		if(cmp > 0 || empty_open) {
-			FATAL("Range %s is empty (%s) "
-				"for %s at line %d (X.680 49.7, 51.4%s)",
-				_range_string(range),
-				cmp > 0 ? "lower bound exceeds upper bound"
-					: "open end leaves no values",
-				dbg_name ? dbg_name : "?", ct->_lineno,
-				cmp > 0 ? "" : ".3");
-			_range_free(range);
-			errno = EPERM;
-			return NULL;
+			range->empty_constraint = 1;
+			range->incompatible = 0;
+			return range;
 		}
 	}
 

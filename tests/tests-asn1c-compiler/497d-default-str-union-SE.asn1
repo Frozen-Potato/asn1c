@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- DEFAULT outside union of single-value string constraints (X.680 25.12).
+ModuleDefaultStrUnionSE DEFINITIONS ::= BEGIN
+	S ::= SEQUENCE { a IA5String ("x" | "z") DEFAULT "y" }
+END

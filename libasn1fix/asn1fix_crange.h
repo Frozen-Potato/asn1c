@@ -33,6 +33,7 @@ typedef struct asn1cnst_range_s {
 	int incompatible;	/* Constraint incompatible with argument */
 	int not_OER_visible;	/* Contains not OER-visible components */
 	int not_PER_visible;	/* Contains not PER-visible components */
+	int empty_root;		/* Extensible with empty root and non-empty additions */
 } asn1cnst_range_t;
 
 /*
@@ -51,6 +52,8 @@ enum cpr_flags {
 	CPR_strict_OER_visibility	= 0x01,
 	CPR_strict_PER_visibility	= 0x02,
 	CPR_simulate_fbless_SIZE	= 0x04,
+	CPR_per_range			= 0x08,
+	CPR_root_only			= 0x10,
 };
 asn1cnst_range_t *asn1constraint_compute_OER_range(const char *dbg_name,
 	asn1p_expr_type_e expr_type,
@@ -145,6 +148,10 @@ int asn1constraint_alphabet_utf8_in_subtype(const asn1p_constraint_t *ct,
 	const unsigned char *s, size_t n);
 int asn1constraint_alphabet_char_in_subtype(const asn1p_constraint_t *ct,
 	asn1c_integer_t ch);
+int asn1constraint_string_in_subtype(const asn1p_constraint_t *ct,
+	const unsigned char *s, size_t n, int wide);
+int asn1constraint_string_char_in_subtype(const asn1p_constraint_t *ct,
+	asn1c_integer_t ch, int wide);
 /* The code points up to maxcp that the alphabet part of the constraint
  * permits, as intervals (*out holds 2 * *out_n bounds, to free): 1 when some
  * character is not permitted, 0 when all are, -1 on failure. wide: the

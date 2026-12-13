@@ -224,6 +224,7 @@ rc_tree_has_real(const asn1p_constraint_t *ct) {
 	case ACT_CA_UNI:
 	case ACT_CA_CSV:
 	case ACT_CA_EXC:
+	case ACT_CA_AEX:
 		for(i = 0; i < ct->el_count; i++)
 			if(rc_tree_has_real(ct->elements[i])) return 1;
 		return 0;
@@ -488,6 +489,10 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 			return rc_dup(unknown);
 		return rc_and(rc_expr(ct->elements[0], upper),
 			rc_not(rc_expr(ct->elements[1], !upper)));
+	case ACT_CA_AEX:
+		if(ct->el_count != 1)
+			return rc_dup(unknown);
+		return rc_not(rc_expr(ct->elements[0], !upper));
 	default:
 		return rc_dup(unknown);
 	}
@@ -531,7 +536,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	if(r_value) {
 		if(r_value->incompatible
 		|| r_value->empty_constraint
-		|| (r_value->left.type == ARE_MIN
+		|| (r_value->el_count == 0
+			&& r_value->left.type == ARE_MIN
 			&& r_value->right.type == ARE_MAX)
 		|| (etype == ASN_BASIC_BOOLEAN
 			&& r_value->left.value == 0
@@ -1055,9 +1061,13 @@ string_ct_needs_tree(const asn1p_constraint_t *ct) {
 	case ACT_CA_EXC:
 		if(ct->el_count == 2
 		&& (string_ct_has_kind(ct->elements[0], ACT_CT_SIZE)
-		    || string_ct_has_kind(ct->elements[1], ACT_CT_SIZE)))
+		    || string_ct_has_kind(ct->elements[1], ACT_CT_SIZE)
+		    || string_ct_has_kind(ct->elements[0], ACT_CT_FROM)
+		    || string_ct_has_kind(ct->elements[1], ACT_CT_FROM)))
 			return 1;
 		break;
+	case ACT_CA_AEX:
+		return 1;
 	case ACT_CA_SET:
 	case ACT_CA_INT:
 		break;
@@ -1192,7 +1202,7 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 	case ACT_CT_SIZE: {
 		asn1cnst_range_t *rs = asn1constraint_compute_constraint_range(
 			arg->expr->Identifier, etype, ct, ACT_CT_SIZE, 0, 0, 0);
-		if(!rs || rs->incompatible) {
+		if(!rs || rs->incompatible || rs->extensible) {
 			abuf_str(ab, "(1)");
 		} else if(rs->empty_constraint) {
 			abuf_str(ab, "(0)");
@@ -1289,6 +1299,17 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 			abuf_str(ab, "(1)");
 		}
 		break;
+	case ACT_CA_AEX:
+		if(ct->el_count == 1) {
+			abuf_str(ab, "(!");
+			if(emit_string_ct_tree(arg, etype, ct->elements[0],
+				root_only, from_idx, ab))
+				return -1;
+			abuf_str(ab, ")");
+		} else {
+			abuf_str(ab, "(1)");
+		}
+		break;
 	default:
 		abuf_str(ab, "(1)");
 		break;
@@ -1315,7 +1336,7 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size, int emit_check_fn) {
 
 	etype = _find_terminal_type(arg);
 
-	range = asn1constraint_compute_constraint_range(arg->expr->Identifier, etype, ct, ACT_CT_FROM, 0,0,0);
+	range = asn1constraint_compute_PER_range(arg->expr->Identifier, etype, ct, ACT_CT_FROM, 0,0,0);
 	if(!range) return 0;
 
 	if(range->incompatible

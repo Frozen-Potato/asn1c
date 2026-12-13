@@ -1,5 +1,5 @@
--- SE: Fixer error expected
--- Inverted REAL ValueRange inside a union (X.680 49.7, 51.4).
+-- OK: Everything is fine
+-- Inverted REAL ValueRange inside a union is accepted (X.680 49.7, J.4.4).
 
 ModuleRealRangeUnionSE
 	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)

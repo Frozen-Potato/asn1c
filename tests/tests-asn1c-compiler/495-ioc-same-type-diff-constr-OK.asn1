@@ -1,0 +1,25 @@
+-- OK: Everything is fine
+-- Information object set with two objects of the same defined type and
+-- different inline constraints. See check-495.-gen-PER.-gen-OER.-gen-JER.c.
+
+ModuleIocSameTypeDiffConstrOK DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	CLASS1 ::= CLASS {
+		&id INTEGER UNIQUE,
+		&Type
+	} WITH SYNTAX { ID &id TYPE &Type }
+
+	Sub ::= SEQUENCE {
+		a INTEGER,
+		b IA5String OPTIONAL
+	}
+
+	ObjSet CLASS1 ::= {
+		{ ID 1 TYPE Sub (WITH COMPONENTS { a (7..7) }) } |
+		{ ID 2 TYPE Sub (WITH COMPONENTS { a (8..8) }) }
+	}
+
+	Holder ::= SEQUENCE {
+		id CLASS1.&id ({ObjSet}),
+		val CLASS1.&Type ({ObjSet}{@id})
+	}
+END

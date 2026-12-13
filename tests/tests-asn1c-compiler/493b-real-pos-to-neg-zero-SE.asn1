@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- REAL (0.0..-0.0) is inverted because -0.0 < +0.0 (X.680 49.7, 51.4.2 NOTE).
+ModuleRealPosToNegZeroSE DEFINITIONS ::= BEGIN
+	T ::= REAL (0.0..-0.0)
+END

@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed: empty/inverted ranges as parts of unions/additions are accepted,
+      empty extension roots warn and encode in PER as extensions, and whole
+      empty sets (including empty intersections, EXCEPT, ALL EXCEPT, and
+      REAL (0.0..-0.0)) are refused while preserving EXCEPT and empty parts in
+      runtime checks (KNOWN-ISSUES rows 342, 348, 349). Tests: check-492,
+      check-493.
+    * Fixed: character string FROM EXCEPT FROM, ALL EXCEPT on strings and
+      integers, commutative SIZE/single-value unions, and DEFAULT checks
+      against string single-value constraints (KNOWN-ISSUES rows 343, 345,
+      346, 347). Tests: check-494, check-496, check-498,
+      497-default-string-singleval-OK.asn1.
+    * Fixed: open-type choices with multiple objects of the same defined type
+      and different inline constraints keep distinct alternatives and
+      presence_index mappings (KNOWN-ISSUES row 344). Test: check-495.
     * Fixed: single-value constraints on character string types (including
       unions, EXCEPT with SIZE/FROM, value references, extensible root-only,
       WITH COMPONENTS, and UTF8String/BMPString/UniversalString width-aware

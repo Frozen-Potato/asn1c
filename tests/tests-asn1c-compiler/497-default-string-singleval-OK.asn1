@@ -1,0 +1,10 @@
+-- OK: Everything is fine
+-- Valid DEFAULTs on single-value constrained strings (X.680 25.12, 50.2 NOTE 6).
+
+ModuleDefaultStringSingleValOK DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	S ::= SEQUENCE {
+		a IA5String ("x") DEFAULT "x",
+		b IA5String ("x" | "y") DEFAULT "y",
+		c IA5String ("x", ..., "z") DEFAULT "z"
+	}
+END

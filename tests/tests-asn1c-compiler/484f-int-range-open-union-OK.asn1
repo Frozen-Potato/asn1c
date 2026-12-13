@@ -1,5 +1,5 @@
--- SE: Fixer error expected
--- Empty open INTEGER range inside a union (X.680 49.7, 51.4.3).
+-- OK: Everything is fine
+-- Empty open INTEGER range inside a union is accepted (X.680 49.7, J.4.4).
 
 ModuleIntRangeOpenUnionSE
 	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)

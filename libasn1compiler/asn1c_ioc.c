@@ -1046,6 +1046,20 @@ ioc_type_has_own_descriptor(const asn1p_expr_t *t) {
  * a later object (same name) shares that member's descriptor; its own index
  * is never defined.
  */
+static int
+ioc_cell_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+    const asn1p_constraint_t *ca, *cb;
+    if(!a || !b || !a->Identifier || !b->Identifier)
+        return 0;
+    if(strcmp(a->Identifier, b->Identifier) != 0)
+        return 0;
+    ca = a->combined_constraints ? a->combined_constraints : a->constraints;
+    cb = b->combined_constraints ? b->combined_constraints : b->constraints;
+    if(!ca && !cb) return 1;
+    if(!ca || !cb) return 0;
+    return asn1p_constraint_compare(ca, cb) == 0;
+}
+
 static const struct asn1p_ioc_cell_s *
 ioc_inline_type_owner(const asn1p_ioc_table_t *ioct, size_t cn,
                       const struct asn1p_ioc_cell_s *cell) {
@@ -1053,8 +1067,7 @@ ioc_inline_type_owner(const asn1p_ioc_table_t *ioct, size_t cn,
         const struct asn1p_ioc_cell_s *c = &ioct->row[rn]->column[cn];
         if(c == cell) break;
         if(c->value && c->value->meta_type == AMT_TYPE
-           && c->value->Identifier && cell->value->Identifier
-           && strcmp(c->value->Identifier, cell->value->Identifier) == 0)
+           && ioc_cell_same(c->value, cell->value))
             return c;
     }
     return cell;

@@ -1,0 +1,10 @@
+-- OK: Everything is fine
+-- Minus zero vs plus zero in REAL ValueRange (X.680 51.4.2 NOTE).
+-- See check-493.-gen-PER.-gen-OER.-gen-JER.c.
+
+ModuleRealNegZeroOK DEFINITIONS ::= BEGIN
+	RTwoZero ::= REAL (-0.0..0.0)
+	RNegZeroOnly ::= REAL (-0.0..-0.0)
+	RPosZeroToOne ::= REAL (0.0..1.0)
+	RB2 ::= REAL ({ mantissa 0, base 2, exponent 0 }..{ mantissa 1, base 2, exponent 0 })
+END

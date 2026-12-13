@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Serial constraint after empty root sees only empty root (X.680 50.11).
+ModuleEmptySerialRootSE DEFINITIONS ::= BEGIN
+	T ::= INTEGER (5..2, ..., 5)(5)
+END

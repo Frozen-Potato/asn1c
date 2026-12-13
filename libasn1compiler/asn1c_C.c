@@ -2036,6 +2036,37 @@ open_type_alt_make_unique(const arg_t *arg, asn1p_expr_t *alt) {
 }
 
 static int
+open_type_cell_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+    const asn1p_constraint_t *ca, *cb;
+    if(!a || !b || !a->Identifier || !b->Identifier)
+        return 0;
+    if(strcmp(a->Identifier, b->Identifier) != 0)
+        return 0;
+    ca = a->combined_constraints ? a->combined_constraints : a->constraints;
+    cb = b->combined_constraints ? b->combined_constraints : b->constraints;
+    if(!ca && !cb) return 1;
+    if(!ca || !cb) return 0;
+    return asn1p_constraint_compare(ca, cb) == 0;
+}
+
+static void
+open_type_disambiguate_id(asn1p_expr_t *choice, asn1p_expr_t *m) {
+    if(!m->Identifier || !asn1p_lookup_child(choice, m->Identifier))
+        return;
+    size_t len = strlen(m->Identifier) + 16;
+    char *buf = malloc(len);
+    if(!buf) return;
+    for(unsigned int k = 2; ; k++) {
+        snprintf(buf, len, "%s_%u", m->Identifier, k);
+        if(!asn1p_lookup_child(choice, buf)) {
+            free(m->Identifier);
+            m->Identifier = buf;
+            return;
+        }
+    }
+}
+
+static int
 asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
                       const char *column_name) {
     arg_t tmp_arg = *arg;
@@ -2064,13 +2095,21 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
     for(size_t row = 0; row < opt_ioc->ioct->rows; row++) {
         struct asn1p_ioc_cell_s *cell =
             &opt_ioc->ioct->row[row]->column[column_index];
+        size_t prev;
 
         if(!cell->value) continue;
 
-        if(asn1p_lookup_child(open_type_choice, cell->value->Identifier))
+        for(prev = 0; prev < row; prev++) {
+            struct asn1p_ioc_cell_s *pcell =
+                &opt_ioc->ioct->row[prev]->column[column_index];
+            if(pcell->value && open_type_cell_same(pcell->value, cell->value))
+                break;
+        }
+        if(prev < row)
             continue;
 
         asn1p_expr_t *m = asn1p_expr_clone(cell->value, 0);
+        open_type_disambiguate_id(open_type_choice, m);
         open_type_alt_make_unique(arg, m);
         asn1p_expr_add(open_type_choice, m);
     }
@@ -3705,6 +3744,8 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 		}
 		OINTS(range->left.value); OUT(", ");
 		OINTS(range->right.value); OUT(" }");
+	} else if(range->empty_root && range->extensible) {
+		OUT("{ APC_UNCONSTRAINED | APC_EXTENSIBLE,\t-1, -1,  0,  0 }");
 	} else {
 		OUT("{ APC_UNCONSTRAINED,\t-1, -1,  0,  0 }");
 	}
@@ -7860,7 +7901,7 @@ open_type_alt_count(const asn1c_ioc_table_and_objset_t *opt_ioc,
         for(prev = 0; prev < row; prev++) {
             const asn1p_expr_t *pv =
                 opt_ioc->ioct->row[prev]->column[column].value;
-            if(pv && strcmp(pv->Identifier, v->Identifier) == 0) break;
+            if(pv && open_type_cell_same(pv, v)) break;
         }
         if(prev == row) n++;
     }
@@ -8783,16 +8824,14 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 	if (rowBase->column[for_column].value == NULL) {
 	  continue;
 	} else {
-	  char* typeNameBase = rowBase->column[for_column].value->Identifier;
 	  for (int j = i + 1; j < iocTable->rows; j++) {
 	    asn1p_ioc_row_t* rowCheck = iocTable->row[j];
 
 	    if (rowCheck->column[for_column].value == NULL) {
 	      continue;
 	    } else {
-	      char* typeNameCheck = rowCheck->column[for_column].value->Identifier;
-
-	      if (strcmp(typeNameBase, typeNameCheck) == 0) {
+	      if (open_type_cell_same(rowBase->column[for_column].value,
+				      rowCheck->column[for_column].value)) {
 		hasDuplicatedVariable = 1;
 		break;
 	      }
@@ -8834,17 +8873,29 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       open_type_choice->parent_expr = new_arg.expr->parent_expr;
       new_arg.expr = open_type_choice;
 	
+      asn1p_expr_t **row_alts = calloc(opt_ioc->ioct->rows, sizeof(*row_alts));
       for(size_t row = 0; row < opt_ioc->ioct->rows; row++) {
 	struct asn1p_ioc_cell_s *cell =
 	  &opt_ioc->ioct->row[row]->column[for_column];
-	  
+	size_t prev;
+
 	if(!cell->value) continue;
-	  
-	if(asn1p_lookup_child(open_type_choice, cell->value->Identifier))
+
+	for(prev = 0; prev < row; prev++) {
+	  struct asn1p_ioc_cell_s *pcell =
+	    &opt_ioc->ioct->row[prev]->column[for_column];
+	  if(pcell->value && open_type_cell_same(pcell->value, cell->value)) {
+	    row_alts[row] = row_alts[prev];
+	    break;
+	  }
+	}
+	if(prev < row)
 	  continue;
-	  
+
 	asn1p_expr_t *m = asn1p_expr_clone(cell->value, 0);
+	open_type_disambiguate_id(open_type_choice, m);
 	asn1p_expr_add(open_type_choice, m);
+	row_alts[row] = m;
       }
 	
       REDIR(OT_CODE);
@@ -8923,7 +8974,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 	  if (i != 0) {
 	    OUT(",\n");
 	  }
-	  OUT("%s",  c_presence_name(&new_arg, rowBase->column[for_column].value));
+	  OUT("%s",  c_presence_name(&new_arg, row_alts[i]));
 	}
       }
 
@@ -8931,6 +8982,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       INDENT(-1);
       OUT("};\n");
       OUT("\n");
+      free(row_alts);
       // Clean it.
       asn1p_expr_free(new_arg.expr);
 

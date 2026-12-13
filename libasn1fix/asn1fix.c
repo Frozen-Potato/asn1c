@@ -1084,9 +1084,16 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 				dv->value.string.buf, dv->value.string.size) == 0) {
 			bad = 1;
 			what = " (the permitted alphabet)";
+		} else if(asn1constraint_string_in_subtype(
+				expr->combined_constraints,
+				dv->value.string.buf, dv->value.string.size, utf8) == 0) {
+			bad = 1;
 		}
 	} else if((etype & ASN_STRING_MASK)
 		  && (dv->type == ATV_TUPLE || dv->type == ATV_QUADRUPLE)) {
+		int utf8 = etype == ASN_STRING_UTF8String
+			|| etype == ASN_STRING_BMPString
+			|| etype == ASN_STRING_UniversalString;
 		/* a Quadruple or a Tuple is a string of length one (X.680 41.8) */
 		if(asn1constraint_size_in_subtype(expr->combined_constraints, 1) == 0) {
 			bad = 1;
@@ -1095,6 +1102,9 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 				expr->combined_constraints, dv->value.v_integer) == 0) {
 			bad = 1;
 			what = " (the permitted alphabet)";
+		} else if(asn1constraint_string_char_in_subtype(
+				expr->combined_constraints, dv->value.v_integer, utf8) == 0) {
+			bad = 1;
 		}
 	} else if((etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF)
 		  && dv->type == ATV_UNPARSED) {
@@ -1225,6 +1235,7 @@ asn1f_check_constraints(arg_t *arg) {
 		RET2RVAL(ret, rvalue);
 	}
 
+	int warned_empty_root = 0;
 	for(i = 0; i < sizeof(test_types)/sizeof(test_types[0]); i++) {
 		range = asn1constraint_compute_constraint_range(
 				arg->expr->Identifier,
@@ -1239,6 +1250,22 @@ asn1f_check_constraints(arg_t *arg) {
 				arg->expr->meta_type,
 				arg->expr->_lineno);
 			return -1;
+		}
+		if(range && range->empty_constraint) {
+			FATAL("Constraint set for \"%s\" at line %d is empty "
+				"(X.680 49.7, 51.4)",
+				arg->expr->Identifier ? arg->expr->Identifier : "?",
+				arg->expr->_lineno);
+			asn1constraint_range_free(range);
+			return -1;
+		}
+		if(range && range->empty_root && !warned_empty_root) {
+			WARNING("Extension root of \"%s\" at line %d is empty; "
+				"every value is an extension addition "
+				"(X.680 50.5, X.691 13.1)",
+				arg->expr->Identifier ? arg->expr->Identifier : "?",
+				arg->expr->_lineno);
+			warned_empty_root = 1;
 		}
 		asn1constraint_range_free(range);
 	}

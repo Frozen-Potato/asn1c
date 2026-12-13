@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- DEFAULT outside UTF8String non-ASCII single-value constraint (X.680 25.12).
+ModuleDefaultStrUtf8SE DEFINITIONS ::= BEGIN
+	S ::= SEQUENCE { a UTF8String ("Ω") DEFAULT "α" }
+END

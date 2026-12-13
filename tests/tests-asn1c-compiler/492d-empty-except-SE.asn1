@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Whole resulting set is empty: (1..10) EXCEPT (1..10) (X.680 49.7).
+ModuleEmptyExceptSE DEFINITIONS ::= BEGIN
+	T ::= INTEGER ((1..10) EXCEPT (1..10))
+END

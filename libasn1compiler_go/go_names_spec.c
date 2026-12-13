@@ -773,6 +773,20 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
  * asn1c_C.c:1090-1101. The value union's discriminant is <X>+"ValuePr"; the alts
  * are one field each, struct-scoped to the union. rawCids use the real C-ident
  * prefix x_cid (the verbatim <X_cid>__value_PR[_NOTHING|_<AltCid>] tokens). */
+static int
+go_ioc_cell_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+    const asn1p_constraint_t *ca, *cb;
+    if(!a || !b || !a->Identifier || !b->Identifier)
+        return 0;
+    if(strcmp(a->Identifier, b->Identifier) != 0)
+        return 0;
+    ca = a->combined_constraints ? a->combined_constraints : a->constraints;
+    cb = b->combined_constraints ? b->combined_constraints : b->constraints;
+    if(!ca && !cb) return 1;
+    if(!ca || !cb) return 0;
+    return asn1p_constraint_compare(ca, cb) == 0;
+}
+
 static void
 emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                      const char *x_cid, const char *parent_path,
@@ -896,7 +910,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
      * (asn1c_C.c:1096 asn1p_lookup_child — duplicate &Value rows collapse to one
      * alt). Without this, extensible object sets with repeated Value members
      * produce spurious per-name collisions. */
-    char **seen = NULL;
+    const asn1p_expr_t **seen = NULL;
     size_t n_seen = 0, cap_seen = 0;
     /* leaf-stage body data: the __value_PR value is the alt's DEDUPED SEQUENCE
      * position (PrNothing=0 above, then 1,2,...), mirroring asn1c's own
@@ -978,21 +992,33 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             continue;
         size_t s;
         for(s = 0; s < n_seen; s++)
-            if(strcmp(seen[s], cell->value->Identifier) == 0) break;
+            if(go_ioc_cell_same(seen[s], cell->value)) break;
         int dedup_alt = (s < n_seen);
         /* dedupeded alts reuse the alt's original _PR slot (the alt was
          * emitted when first seen); new alts take the next sequence
          * position. Positioned BEFORE the seen[] append so the first
          * occurrence's slot is 1 (row order), matching ++value_seq below. */
         int present_val = dedup_alt ? (int)(s + 1) : (int)(n_seen + 1);
-        char *dup = dedup_alt ? NULL : strdup(cell->value->Identifier);
-        if(dup) {
+        if(!dedup_alt) {
             if(n_seen + 1 > cap_seen) {
                 size_t nc = cap_seen ? cap_seen * 2 : 8;
-                char **np = realloc(seen, nc * sizeof(char *));
-                if(np) { seen = np; cap_seen = nc; } else { free(dup); goto done_seen; }
+                const asn1p_expr_t **np = realloc(seen, nc * sizeof(*seen));
+                if(np) { seen = np; cap_seen = nc; } else { goto done_seen; }
             }
-            seen[n_seen++] = dup;
+            seen[n_seen++] = cell->value;
+        }
+        unsigned int id_occ = 0;
+        for(size_t k = 0; k < (dedup_alt ? s : n_seen - 1); k++) {
+            if(seen[k]->Identifier
+               && strcmp(seen[k]->Identifier, cell->value->Identifier) == 0)
+                id_occ++;
+        }
+        char alt_id_buf[256];
+        char *alt_id = cell->value->Identifier;
+        if(id_occ > 0) {
+            snprintf(alt_id_buf, sizeof(alt_id_buf), "%s_%u",
+                     cell->value->Identifier, id_occ + 1);
+            alt_id = alt_id_buf;
         }
         /* Conv (the IOC rule): record this IOC dispatch row — id/criticality off
          * the row's earlier columns (INTEGER cells: the value via
@@ -1228,7 +1254,9 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                && go_construct_classify(bv) == GO_CONSTR_BIT_STRING)
                 go_mark_bitstring_module(ctx->bag, ctx->module);
         }
-        char *altcid = go_mk_suffix(cell->value);
+        asn1p_expr_t alt_expr_tmp = *cell->value;
+        alt_expr_tmp.Identifier = alt_id;
+        char *altcid = go_mk_suffix(&alt_expr_tmp);
         char *altgo = go_cid_to_go_name(altcid);
         if(altgo) {
             char **na = realloc(alt_gos, (n_alt_gos + 1) * sizeof(*na));
@@ -1278,7 +1306,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             go = go_str_append(go, altgo);
             char *type_go = go_str_append(strdup(""), x_go);
             type_go = go_str_append(type_go, "ValuePr");
-            char *path = go_make_path(parent_path, cell->value->Identifier);
+            char *path = go_make_path(parent_path, alt_id);
             go_emit_name(ctx->bag, ctx->module, path, GK_CHOICE_CONST, raw, go);
             go_row_set_const(ctx->bag, asn1p_itoa(++value_seq), type_go);
             free(type_go);
@@ -1306,7 +1334,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
          * IEs struct (or scopeless), desynchronizing dump vs emitted body. */
         {
             char *base = go_make_path(parent_path, "Value");
-            char *path = go_make_path(base, cell->value->Identifier);
+            char *path = go_make_path(base, alt_id);
             free(base);
             go_emit_name(ctx->bag, ctx->module, path, GK_FIELD,
                       go_own(altcid), strdup(altgo));
@@ -1351,7 +1379,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                 go_flat_member_ref_on(-1, flat_alt, flat_slot, 0);
             /* alt slot label = the alt's ASN.1 Identifier (the td
              * union-member name string). */
-            go_flat_label_last_member(cell->value->Identifier);
+            go_flat_label_last_member(alt_id);
             free(flat_alt); free(flat_slot);
         }
         if(alt_inline)
@@ -1433,7 +1461,6 @@ done_seen:
     }
     for(size_t s = 0; s < n_alt_gos; s++) free(alt_gos[s]);
     free(alt_gos);
-    for(size_t s = 0; s < n_seen; s++) free(seen[s]);
     free(seen);
     go_struct_scope_reset(ctx->bag);
 }
@@ -1548,10 +1575,29 @@ open_choice_build(asn1c_ioc_table_and_objset_t *ioc, ssize_t col,
     for(r = 0; r < ioc->ioct->rows; r++) {
         struct asn1p_ioc_cell_s *cell = &ioc->ioct->row[r]->column[col];
         asn1p_expr_t *m;
+        size_t prev;
         if(!cell->value) continue;
-        if(asn1p_lookup_child(ch, cell->value->Identifier)) continue;
+        for(prev = 0; prev < r; prev++) {
+            struct asn1p_ioc_cell_s *pcell = &ioc->ioct->row[prev]->column[col];
+            if(pcell->value && go_ioc_cell_same(pcell->value, cell->value)) break;
+        }
+        if(prev < r) continue;
         m = asn1p_expr_clone(cell->value, 0);
         if(!m) abort();
+        if(m->Identifier && asn1p_lookup_child(ch, m->Identifier)) {
+            size_t len = strlen(m->Identifier) + 16;
+            char *buf = malloc(len);
+            if(buf) {
+                for(unsigned int k = 2; ; k++) {
+                    snprintf(buf, len, "%s_%u", m->Identifier, k);
+                    if(!asn1p_lookup_child(ch, buf)) {
+                        free(m->Identifier);
+                        m->Identifier = buf;
+                        break;
+                    }
+                }
+            }
+        }
         asn1p_expr_add(ch, m);
     }
     /* X.681 14.10: an extensible set may carry ids this module does not

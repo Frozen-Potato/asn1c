@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Whole resulting set is empty: disjoint FROM intersection (X.680 49.7).
+ModuleEmptyFromIsectSE DEFINITIONS ::= BEGIN
+	T ::= IA5String (FROM ("a".."c") ^ FROM ("x".."z"))
+END

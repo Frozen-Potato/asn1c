@@ -1,0 +1,8 @@
+-- OK: Everything is fine
+-- FROM (...) EXCEPT FROM (...) excludes strings built only from the subtrahend
+-- (X.680 50.2, 51.7.2). See check-494.-gen-PER.-gen-OER.-gen-JER.c.
+
+ModuleFromExceptFromOK DEFINITIONS ::= BEGIN
+	Sia5 ::= IA5String (FROM ("a".."z" | "e") EXCEPT FROM ("e"))
+	Sutf8 ::= UTF8String (FROM ("a".."z" | "é") EXCEPT FROM ("é"))
+END

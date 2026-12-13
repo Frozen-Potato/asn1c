@@ -1335,6 +1335,8 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		int inext = per_get_few_bits(pd, 1);
 		if(inext < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(inext) ct = 0;
+		else if(!(ct->flags & (APC_CONSTRAINED | APC_SEMI_CONSTRAINED)))
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 	}
 
 	FREEMEM(st->buf);
@@ -1490,6 +1492,9 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 				if(value < ct->lower_bound
 				|| value > ct->upper_bound)
 					inext = 1;
+			} else if(!(ct->flags & (APC_CONSTRAINED | APC_SEMI_CONSTRAINED))
+				  && (ct->flags & APC_EXTENSIBLE)) {
+				inext = 1;
 			}
 			ASN_DEBUG("Value %" ASN_PRId_INT " (%02x/%" ASN_PRI_SIZE ") lb %" ASN_PRId_INT " ub %" ASN_PRId_INT " %s",
 				value, st->buf[0], st->size,
@@ -1568,6 +1573,8 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		int inext = per_get_few_bits(pd, 1);
 		if(inext < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(inext) ct = 0;
+		else if(!(ct->flags & (APC_CONSTRAINED | APC_SEMI_CONSTRAINED)))
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
 	}
 
 	FREEMEM(st->buf);
@@ -1754,6 +1761,9 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 				if(value < ct->lower_bound
 				        || value > ct->upper_bound)
 					inext = 1;
+			} else if(!(ct->flags & (APC_CONSTRAINED | APC_SEMI_CONSTRAINED))
+				  && (ct->flags & APC_EXTENSIBLE)) {
+				inext = 1;
 			}
 			ASN_DEBUG("Value %" ASN_PRIu_INT " (%02x/%lu) lb %" ASN_PRId_INT " ub %" ASN_PRId_INT " %s",
 			          value, st->buf[0], (unsigned long)st->size,

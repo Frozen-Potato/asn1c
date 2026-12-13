@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- DEFAULT outside extensible single-value string root (X.680 25.12, 50.2 NOTE 6).
+ModuleDefaultStrExtSE DEFINITIONS ::= BEGIN
+	S ::= SEQUENCE { a IA5String ("x", ...) DEFAULT "y" }
+END

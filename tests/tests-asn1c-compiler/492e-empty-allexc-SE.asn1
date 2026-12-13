@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Whole resulting set is empty: ALL EXCEPT (MIN..MAX) (X.680 49.7).
+ModuleEmptyAllExcSE DEFINITIONS ::= BEGIN
+	T ::= INTEGER (ALL EXCEPT (MIN..MAX))
+END

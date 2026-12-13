@@ -324,8 +324,23 @@ open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
         (char *)*memb_ptr2
         + elm->type->elements[selected.presence_index - 1].memb_offset;
 
-    rv = selected.type_descriptor->op->xer_decoder(
-        opt_codec_ctx, selected.type_descriptor, &inner_value, NULL, ptr, size);
+    {
+        const asn_TYPE_member_t *melm =
+            &elm->type->elements[selected.presence_index - 1];
+        rv = selected.type_descriptor->op->xer_decoder(
+            opt_codec_ctx, selected.type_descriptor, &inner_value, NULL, ptr,
+            size);
+        if(rv.code == RC_FAIL && melm->name
+           && (!selected.type_descriptor->xml_tag
+               || strcmp(melm->name, selected.type_descriptor->xml_tag) != 0)) {
+            if(inner_value) {
+                ASN_STRUCT_RESET(*selected.type_descriptor, inner_value);
+            }
+            rv = selected.type_descriptor->op->xer_decoder(
+                opt_codec_ctx, selected.type_descriptor, &inner_value,
+                melm->name, ptr, size);
+        }
+    }
     ADVANCE(rv.consumed);
     rv.consumed = 0;
     switch(rv.code) {

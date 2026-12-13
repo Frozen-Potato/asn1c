@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Whole resulting set is empty: disjoint SIZE intersection (X.680 49.7).
+ModuleEmptySizeIsectSE DEFINITIONS ::= BEGIN
+	T ::= IA5String (SIZE (1..3) ^ SIZE (5..7))
+END

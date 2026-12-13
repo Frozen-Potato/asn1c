@@ -321,7 +321,7 @@ asn1p_value_real_text_cmp(const char *a, const char *b) {
         sign[i] = !nd[i] ? 0 : neg[i] ? -1 : 1;
     }
     if(sign[0] != sign[1]) r = sign[0] < sign[1] ? -1 : 1;
-    else if(sign[0] == 0) r = 0;
+    else if(sign[0] == 0) r = (neg[0] == neg[1]) ? 0 : (neg[0] ? -1 : 1);
     else {
         int c = decimal_cmp(ex[0], ex[1]);
         if(c) r = (c < 0 ? -1 : 1) * sign[0];

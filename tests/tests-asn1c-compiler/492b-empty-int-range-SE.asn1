@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Whole resulting set is empty: inverted INTEGER range (X.680 49.7, 51.4).
+ModuleEmptyIntRangeSE DEFINITIONS ::= BEGIN
+	T ::= INTEGER (5..2)
+END

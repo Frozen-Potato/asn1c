@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- REAL (0.0 <.. 0.0) is empty (X.680 49.7, 51.4.3).
+ModuleRealOpenZeroSE DEFINITIONS ::= BEGIN
+	T ::= REAL (0.0 <.. 0.0)
+END

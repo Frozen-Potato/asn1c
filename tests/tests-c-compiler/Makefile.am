@@ -314,6 +314,12 @@ TESTS += check-src/check-482.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-485.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-490.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-491.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-492.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-493.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-494.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-495.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-496.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-498.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- DEFAULT outside single-value string constraint in SET (X.680 25.12).
+ModuleDefaultStrSetSE DEFINITIONS ::= BEGIN
+	S ::= SET { a IA5String ("x") DEFAULT "y" }
+END
