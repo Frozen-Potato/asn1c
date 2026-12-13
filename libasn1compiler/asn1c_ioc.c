@@ -516,28 +516,60 @@ real_content_octets_text(const char *t, uint8_t *out) {
  * 21.3 NOTE): the sign, an odd mantissa (11.3.1) and a two's complement
  * exponent, each in the fewest octets.
  */
-static size_t
-real_content_octets_base2(long long m, long long e, uint8_t *out) {
-    unsigned long long u = m < 0 ? 0ULL - (unsigned long long)m
-                                 : (unsigned long long)m;
-    uint8_t mant[8];
-    size_t nm = 0, n = 0, ne, i;
+size_t
+real_content_octets_base2(const char *mtxt, long long e, uint8_t **outp) {
+    /* the mantissa has any number of digits: to octets by repeated x 10 */
+    int neg = (*mtxt == '-');
+    const char *d = mtxt + neg;
+    size_t nd = strlen(d), cap = nd / 2 + 8, nm = 0, n = 0, i, k, ne;
+    uint8_t *mant = calloc(cap, 1), *out;
     int en;
 
-    while(u && !(u & 1)) { u >>= 1; e++; }
-    for(i = 8; i-- > 0;) {
-        mant[nm] = (uint8_t)(u >> (8 * i));
-        if(nm || mant[nm]) nm++;
+    *outp = NULL;
+    if(!mant) return 0;
+    /* little-endian octets of the integer */
+    for(k = 0; k < nd; k++) {
+        unsigned carry = (unsigned)(d[k] - '0');
+        for(i = 0; i < nm; i++) {
+            unsigned t = mant[i] * 10u + carry;
+            mant[i] = (uint8_t)(t & 0xff);
+            carry = t >> 8;
+        }
+        while(carry) {
+            mant[nm++] = (uint8_t)(carry & 0xff);
+            carry >>= 8;
+        }
     }
-    /* the exponent: 1 to 4 octets (E is within +-100000 here) */
+    /* an odd mantissa (X.690 11.3.1): drop the zero bits at the low end */
+    for(i = 0; i < nm && mant[i] == 0; i++) e += 8;
+    if(i) {
+        memmove(mant, mant + i, nm - i);
+        nm -= i;
+    }
+    while(nm && !(mant[0] & 1)) {
+        for(i = 0; i < nm; i++)
+            mant[i] = (uint8_t)((mant[i] >> 1)
+                                | (i + 1 < nm ? (mant[i + 1] & 1) << 7 : 0));
+        while(nm && mant[nm - 1] == 0) nm--;
+        e++;
+    }
+    /* the exponent: 1 to 4 octets (E is within +-100000 plus the dropped bits) */
     if(e >= -128 && e <= 127) en = 1;
     else if(e >= -32768 && e <= 32767) en = 2;
-    else en = 3;
-    out[n++] = (uint8_t)(0x80 | (m < 0 ? 0x40 : 0) | (en - 1));
+    else if(e >= -8388608 && e <= 8388607) en = 3;
+    else en = 4;
+    out = malloc(1 + (size_t)en + nm + 8);
+    if(!out) {
+        free(mant);
+        return 0;
+    }
+    out[n++] = (uint8_t)(0x80 | (neg ? 0x40 : 0) | (en - 1));
     ne = (size_t)en;
     for(i = ne; i-- > 0;)
         out[n++] = (uint8_t)(((unsigned long long)e >> (8 * i)) & 0xff);
-    for(i = 0; i < nm; i++) out[n++] = mant[i];
+    for(i = nm; i-- > 0;) out[n++] = mant[i];
+    free(mant);
+    *outp = out;
     return n;
 }
 
@@ -744,11 +776,13 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
         if(!strcmp(prim_type, "REAL_t")) {
             uint8_t oct[48], *octp = oct;
             size_t n;
-            char ltxt[400];
+            char *ltxt = NULL;
+            size_t lsz = 400;
             const char *why = "";
             double d;
             int base = 0;
-            long long bm = 0, be = 0;
+            char *bm = NULL;
+            long long be = 0;
             if(!default_real_value_ex(expr_value->value, &d, &base, &bm, &be,
                                       &why)) {
                 FATAL("Unsupported value %s for type %s: %s",
@@ -756,15 +790,29 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                       MKID(cell->value), why);
                 return -1;
             }
+            if(bm) lsz += strlen(bm);
+            if(expr_value->value->real_text)
+                lsz += strlen(expr_value->value->real_text);
+            ltxt = malloc(lsz);
+            if(!ltxt) {
+                free(bm);
+                FATAL("Out of memory");
+                return -1;
+            }
             if(base == 2) {
-                n = real_content_octets_base2(bm, be, oct);
+                n = real_content_octets_base2(bm, be, &octp);
+                if(!octp) {
+                    free(bm);
+                    free(ltxt);
+                    FATAL("Out of memory");
+                    return -1;
+                }
             } else if(d == d && d - d == 0.0 && d != 0.0
                       && (base == 10
-                          ? (snprintf(ltxt, sizeof(ltxt), "%lldE%lld", bm, be)
-                             > 0)
+                          ? (snprintf(ltxt, lsz, "%sE%lld", bm, be) > 0)
                           : (expr_value->value->type == ATV_REAL
                              && real_literal_text(expr_value->value, ltxt,
-                                                  sizeof(ltxt))))
+                                                  lsz)))
                       && (octp = malloc(strlen(ltxt) + 48)) != NULL) {
                 /* the digits as written (X.680 21.8), not the double's */
                 n = real_content_octets_text(ltxt, octp);
@@ -774,8 +822,11 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
                     n = real_content_octets(d, oct);
                 }
             } else {
+                octp = oct;
                 n = real_content_octets(d, oct);
             }
+            free(bm);
+            free(ltxt);
             OUT("(uint8_t *)\"");
             for(size_t i = 0; i < n; i++) OUT("\\x%02x", (int)octp[i]);
             if(octp != oct) free(octp);

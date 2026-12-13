@@ -144,45 +144,153 @@ asn1p_value_real_canon(const char *text, char *out, size_t size) {
 }
 
 /*
+ * The sign (-1, 0 for a zero, 1), the significant digits (no leading or
+ * trailing zeros, malloc'ed, any number of them) and the decimal exponent of
+ * the first digit of a realnumber text. 1, or 0 if the text is no finite
+ * realnumber.
+ */
+static int
+real_text_parse(const char *t, int *sign, char **dg, size_t *nd, long long *ex) {
+    char *d;
+    size_t n = 0, fl = 0;
+    long long ev = 0;
+    int neg = 0, eneg = 0, seen_dot = 0, any = 0;
+
+    d = malloc(strlen(t) + 1);
+    if(!d) return 0;
+    if(*t == '-') { neg = 1; t++; }
+    else if(*t == '+') t++;
+    for(; (*t >= '0' && *t <= '9') || *t == '.'; t++) {
+        if(*t == '.') {
+            if(seen_dot) { free(d); return 0; }
+            seen_dot = 1;
+            continue;
+        }
+        if(*t == '0' && !any) {
+            if(seen_dot) fl++;
+            continue;
+        }
+        any = 1;
+        d[n++] = *t;
+        if(seen_dot) fl++;
+    }
+    if(*t == 'e' || *t == 'E') {
+        t++;
+        if(*t == '-' || *t == '+') eneg = (*t++ == '-');
+        if(!(*t >= '0' && *t <= '9')) { free(d); return 0; }
+        for(; *t >= '0' && *t <= '9'; t++) {
+            if(ev > 9999999999999999LL) { free(d); return 0; }	/* 17 digits */
+            ev = ev * 10 + (*t - '0');
+        }
+        if(eneg) ev = -ev;
+    }
+    if(*t) { free(d); return 0; }
+    *dg = d;
+    if(!any) {	/* a zero */
+        *sign = 0; *nd = 0; *ex = 0; d[0] = '\0';
+        return 1;
+    }
+    while(n > 1 && d[n - 1] == '0') { n--; fl--; }
+    d[n] = '\0';
+    *sign = neg ? -1 : 1;
+    *nd = n;
+    *ex = ev - (long long)fl + (long long)n - 1;
+    return 1;
+}
+
+/*
  * <0, 0, >0 as the number written by text a is below, equal to or above the
- * number of b, by their digits (no double). 2 if a text is no finite
- * realnumber (PLUS-INFINITY, NaN: the caller goes by the doubles).
+ * number of b, by their digits (no double, whatever the number of digits).
+ * 2 if a text is no finite realnumber (PLUS-INFINITY, NaN: the caller goes
+ * by the doubles).
  */
 int
 asn1p_value_real_text_cmp(const char *a, const char *b) {
     const char *t[2];
-    int sign[2], i;
+    int sign[2], i, r;
     long long ex[2];
-    char dg[2][64];
+    char *dg[2] = { NULL, NULL };
     size_t nd[2];
 
     t[0] = a; t[1] = b;
     for(i = 0; i < 2; i++) {
-        char key[64];
-        const char *k = key, *m;
-        int nz = 0;
-        sign[i] = 0; ex[i] = 0; nd[i] = 0;
-        for(m = t[i]; *m && *m != 'e' && *m != 'E'; m++)
-            if(*m >= '1' && *m <= '9') nz = 1;
-        if(!nz) {
-            for(m = t[i]; *m == '-' || *m == '+' || *m == '.' || *m == '0'; m++) ;
-            if(*m && *m != 'e' && *m != 'E') return 2;
-            continue;	/* a zero */
+        if(!real_text_parse(t[i], &sign[i], &dg[i], &nd[i], &ex[i])) {
+            free(dg[0]);
+            return 2;
         }
-        if(!real_text_key(t[i], key, sizeof(key))) return 2;
-        if(*k == '-') { sign[i] = -1; k++; } else sign[i] = 1;
-        while(k[nd[i]] >= '0' && k[nd[i]] <= '9') {
-            dg[i][nd[i]] = k[nd[i]];
-            nd[i]++;
-        }
-        dg[i][nd[i]] = '\0';
-        ex[i] = strtoll(k + nd[i] + 1, NULL, 10) + (long long)nd[i] - 1;
     }
-    if(sign[0] != sign[1]) return sign[0] < sign[1] ? -1 : 1;
-    if(sign[0] == 0) return 0;
-    if(ex[0] != ex[1]) return (ex[0] < ex[1] ? -1 : 1) * sign[0];
-    i = strcmp(dg[0], dg[1]);	/* same length or a prefix: "15" < "151" */
-    return (i < 0 ? -1 : i > 0 ? 1 : 0) * sign[0];
+    if(sign[0] != sign[1]) r = sign[0] < sign[1] ? -1 : 1;
+    else if(sign[0] == 0) r = 0;
+    else if(ex[0] != ex[1]) r = (ex[0] < ex[1] ? -1 : 1) * sign[0];
+    else {
+        int c = strcmp(dg[0], dg[1]);	/* same length or a prefix: "15" < "151" */
+        r = (c < 0 ? -1 : c > 0 ? 1 : 0) * sign[0];
+    }
+    free(dg[0]);
+    free(dg[1]);
+    return r;
+}
+
+/*
+ * The exact decimal text M x 2^E of a base 2 REAL value, "digitsE-n" (M a
+ * signed integer written in decimal): for E >= 0 the digits of the integer
+ * and E0, for E < 0 the digits of M x 5^-E and E-n, since M x 2^E =
+ * M x 5^-E / 10^-E. NULL if |E| > 40000 (the text would have some thousand
+ * digits) or out of memory. The caller frees the text.
+ */
+char *
+asn1p_real_base2_text(const char *mtxt, long long e) {
+    uint32_t *limb;
+    size_t nl = 0, cap, nd, k, i;
+    int neg = (*mtxt == '-');
+    const char *d = mtxt + neg;
+    long long left;
+    unsigned base = e < 0 ? 5u : 2u;
+    char *out, *o;
+
+    if(e > 40000 || e < -40000) return NULL;
+    nd = strlen(d);
+    cap = nd / 9 + 2 + (size_t)((e < 0 ? -e : e) * (e < 0 ? 0.7 : 0.31)) / 9 + 8;
+    limb = calloc(cap, sizeof(*limb));
+    if(!limb) return NULL;
+    /* the mantissa, nine digits to a limb, least significant first */
+    for(k = nd; k > 0; ) {
+        size_t from = k >= 9 ? k - 9 : 0;
+        uint32_t v = 0;
+        for(i = from; i < k; i++) v = v * 10 + (uint32_t)(d[i] - '0');
+        limb[nl++] = v;
+        k = from;
+    }
+    left = e < 0 ? -e : e;
+    while(left > 0) {
+        /* a factor below 2^24, so that limb x factor + carry fits 64 bits */
+        uint64_t f = 1, carry = 0;
+        int t;
+        for(t = 0; t < 24 && left > 0; ) {
+            if(f * base >= ((uint64_t)1 << 24)) break;
+            f *= base; left--; t++;
+        }
+        for(i = 0; i < nl; i++) {
+            uint64_t v = (uint64_t)limb[i] * f + carry;
+            limb[i] = (uint32_t)(v % 1000000000u);
+            carry = v / 1000000000u;
+        }
+        while(carry) {
+            if(nl >= cap) { free(limb); return NULL; }
+            limb[nl++] = (uint32_t)(carry % 1000000000u);
+            carry /= 1000000000u;
+        }
+    }
+    while(nl > 1 && limb[nl - 1] == 0) nl--;
+    out = malloc(nl * 9 + 40);
+    if(!out) { free(limb); return NULL; }
+    o = out;
+    if(neg) *o++ = '-';
+    o += sprintf(o, "%u", (unsigned)limb[nl - 1]);
+    for(i = nl - 1; i-- > 0; ) o += sprintf(o, "%09u", (unsigned)limb[i]);
+    sprintf(o, "E%lld", e < 0 ? e : 0LL);
+    free(limb);
+    return out;
 }
 
 int

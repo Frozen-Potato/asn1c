@@ -90,6 +90,8 @@ double asn1p_value_real_clamp(const char *text, double d);
 int asn1p_value_real_beyond(const asn1p_value_t *);
 /* The digits of a realnumber text as d.dddEexp (one text for one number); 0 if none. */
 int asn1p_value_real_text_cmp(const char *a, const char *b);
+/* The exact decimal text of M x 2^E (M signed decimal digits); NULL if |E| > 40000. Free it. */
+char *asn1p_real_base2_text(const char *mtxt, long long e);
 size_t asn1p_value_real_canon(const char *text, char *out, size_t size);
 asn1p_value_t *asn1p_value_fromint(asn1c_integer_t);
 asn1p_value_t *asn1p_value_fromtype(struct asn1p_expr_s *);

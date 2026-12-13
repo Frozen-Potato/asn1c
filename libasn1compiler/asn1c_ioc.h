@@ -58,10 +58,12 @@ int default_named_bits(asn1p_expr_t *term, const asn1p_value_t *dv,
  * returns 1 and stores it in *out, or 0 with *why set (asn1c_C.c).
  */
 int default_real_value(const asn1p_value_t *dv, double *out, const char **why);
+/* The canonical content octets (X.690 11.3.1) of the base 2 value M x 2^E; *outp is malloc'ed, NULL on no memory. */
+size_t real_content_octets_base2(const char *mtxt, long long e, uint8_t **outp);
 int default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
-                          long long *m_out, long long *e_out, const char **why);
+                          char **m_out, long long *e_out, const char **why);
 int real_literal_text(const asn1p_value_t *dv, char *out, size_t size);
-int real_mantissa_form(const asn1p_value_t *dv, long long *m, int *base,
+int real_mantissa_form(const asn1p_value_t *dv, char **m, int *base,
                        long long *e, const char **why);
 int default_string_width(asn1p_expr_type_e etype);
 uint8_t *default_ucs_convert(asn1p_expr_type_e etype, const asn1p_value_t *v,

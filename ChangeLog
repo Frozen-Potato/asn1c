@@ -1,4 +1,33 @@
 0.9.29-go.29:
+    * Fixed: with -fwide-types a base 10 REAL whose decimal exponent has more
+      than 17 digits (1E1000000000000000000, in BER NR3 contents, XER, JER, OER
+      or PER) is read, written, compared and checked by its digits: the
+      exponent is held as decimal text, so it has any number of digits (X.680
+      12.9, 21.3; KNOWN-ISSUES row 286). A { mantissa M, base B, exponent E }
+      value (DEFAULT, object identifier) takes a mantissa of any number of
+      digits instead of 18, and a member DEFAULT { mantissa 1, base 10,
+      exponent 400 } of a REAL_t is its digits and no longer PLUS-INFINITY
+      (X.680 21.5; row 299). A base 2 REAL_t beyond a double is compared with a
+      base 10 value or literal that is also beyond a double exactly (scaling
+      to integers), not by logarithms, and two base 2 values are compared by
+      their bits, not by the doubles they round to (X.680 21.3 NOTE; row 300).
+      A DEFAULT { mantissa M, base 2, exponent E } of a REAL_t is the exact
+      base 2 value, also beyond a double or with more bits than a double
+      holds (it was PLUS-INFINITY or the rounded double), and the DER
+      omission of a member compares the bits; a { M, B, E } DEFAULT beyond a
+      double of a C double member is refused ("the REAL value is beyond the
+      range of a double; -fwide-types holds it") instead of becoming
+      PLUS-INFINITY; the fixer judges such a DEFAULT against the subtype
+      exactly (row 299).
+      WIRE CHANGE (DER, CXER omission of a REAL_t DEFAULT { 1, 10, 400 } or
+      a base 2 DEFAULT that is not exactly a double): present 1E400 (NR3
+      "1.E400", 81 07 03 31 2e 45 34 30 30) was written and is now omitted
+      (30 09 81 07 ... -> 30 00), present PLUS-INFINITY (81 01 40) was
+      omitted and is now written (30 00 -> 30 03 81 01 40); with the DEFAULT
+      { 1000000000000000001, 2, 0 } the present base 2 value 10^18 (80 08
+      80 12 03 78 2d ac e9 d9) was omitted (it rounded to the same double)
+      and is written now (30 00 -> 30 0a 80 08 80 12 ...).
+      Test: check-389, check-390, check-391, check-392, check-393.
     * Fixed: a member typed by a class field whose type is a SEQUENCE, SET,
       CHOICE, SEQUENCE OF or SET OF written in the class (x CL.&id DEFAULT
       { a 1, b TRUE }) with a DEFAULT generates C that compiles (the DEFAULT

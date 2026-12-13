@@ -50,6 +50,22 @@ good real-id-digits-wide '-fwide-types' 356-real-id-digits-OK.asn1
 good real-id-other '' 313b-real-id-other-OK.asn1
 good real-id-other-wide '-fwide-types' 313b-real-id-other-OK.asn1
 
+# { mantissa M, base B, exponent E } beyond a double, or with more bits than
+# a double holds: refused as a C double, the exact value with -fwide-types
+# (check-393)
+bad binary-beyond-double '' 'beyond the range of a double' \
+	393-real-default-binary-exact-OK.asn1
+good binary-beyond-double-wide '-fwide-types' 393-real-default-binary-exact-OK.asn1
+bad binary-beyond-double-b '' 'beyond the range of a double' \
+	393b-real-default-binary-beyond-double-OK.asn1
+good binary-beyond-double-b-wide '-fwide-types' 393b-real-default-binary-beyond-double-OK.asn1
+bad decimal-beyond-double '' 'beyond the range of a double' \
+	393f-real-default-decimal-beyond-double-OK.asn1
+good decimal-beyond-double-wide '-fwide-types' 393f-real-default-decimal-beyond-double-OK.asn1
+bad binary-inexact '' 'beyond the range of a double' \
+	393e-real-default-binary-subtype-exact-OK.asn1
+good binary-exact-subtype-wide '-fwide-types' 393e-real-default-binary-subtype-exact-OK.asn1
+
 # a number beyond the range of a double (X.680 12.9): a C double holds no
 # DEFAULT or identifier of it, -fwide-types does (see check-369)
 bad beyond-double-default '' 'beyond the range of a double' \

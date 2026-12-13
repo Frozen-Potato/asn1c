@@ -4250,15 +4250,19 @@ try_inline_blob_default(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_type_e etype,
 /*
  * The { mantissa M, base B, exponent E } value of a REAL (X.680 21.5, 21.6)
  * is kept as opaque ATV_UNPARSED text, with the braces. Reads M, B and E (the
- * three integers, in this order, as numbers) into *m, *base and *e; the base
- * is 2 or 10 and the mantissa is not 0 (zero is written 0 or -0, 21.6 NOTE).
+ * three integers, in this order, as numbers): the mantissa is any integer
+ * (X.680 21.5), returned as a malloc'ed text of its digits without leading
+ * zeros and with a minus sign if it is negative (the caller frees it); *base
+ * and *e are the base (2 or 10) and the exponent (up to 18 digits). The
+ * mantissa is not 0 (zero is written 0 or -0, 21.6 NOTE).
  * Returns 1, or 0 with *why set.
  */
 int
-real_mantissa_form(const asn1p_value_t *dv, long long *m, int *base,
+real_mantissa_form(const asn1p_value_t *dv, char **mant, int *base,
 		long long *e, const char **why) {
 	static const char *const names[3] = { "mantissa", "base", "exponent" };
 	long long v[3];
+	char *mtxt = NULL;
 	const char *b = (const char *)dv->value.string.buf;
 	const char *x = b + dv->value.string.size;
 	int i;
@@ -4272,6 +4276,7 @@ real_mantissa_form(const asn1p_value_t *dv, long long *m, int *base,
 		int neg = 0;
 		unsigned long long u = 0;
 		int nd = 0;
+		const char *ds;
 		SKIPWS;
 		if(i) {
 			if(b == x || *b != ',') goto bad;
@@ -4285,17 +4290,38 @@ real_mantissa_form(const asn1p_value_t *dv, long long *m, int *base,
 			goto bad;
 		SKIPWS;
 		if(b < x && *b == '-') { neg = 1; b++; SKIPWS; }
+		ds = b;
 		while(b < x && *b >= '0' && *b <= '9') {
-			if(u > 100000000000000000ULL) {
+			if(i && u > 100000000000000000ULL) {
 				*why = "a number of the { mantissa, base, exponent } "
 				       "value of a REAL is too large";
+				free(mtxt);
 				return 0;
 			}
-			u = u * 10 + (unsigned)(*b - '0');
-			b++; nd++;
+			if(!i) {
+				/* the mantissa has any number of digits: kept as text */
+				if(!mtxt) {
+					mtxt = malloc((size_t)(x - ds) + 2);
+					if(!mtxt) { *why = "out of memory"; return 0; }
+				}
+				if(nd || *b != '0') mtxt[nd++ + neg] = *b;
+			} else {
+				u = u * 10 + (unsigned)(*b - '0');
+				nd++;
+			}
+			b++;
 		}
-		if(!nd) goto bad;
-		v[i] = neg ? -(long long)u : (long long)u;
+		if(!i) {
+			if(!mtxt || (ds == b)) goto bad;
+			if(neg) mtxt[0] = '-';
+			if(!nd) { mtxt[neg] = '0'; nd = 1; }
+			mtxt[nd + neg] = '\0';
+			v[0] = 1;	/* not zero is checked below */
+			if(nd == 1 && mtxt[neg] == '0') v[0] = 0;
+		} else {
+			if(!nd) goto bad;
+			v[i] = neg ? -(long long)u : (long long)u;
+		}
 	}
 	SKIPWS;
 	if(b == x || *b != '}') goto bad;
@@ -4306,19 +4332,22 @@ real_mantissa_form(const asn1p_value_t *dv, long long *m, int *base,
 	if(v[1] != 2 && v[1] != 10) {
 		*why = "the base of a REAL value { mantissa, base, exponent } "
 		       "must be 2 or 10 (X.680 21.5)";
+		free(mtxt);
 		return 0;
 	}
 	if(v[0] == 0) {
 		*why = "the mantissa of a REAL value { mantissa, base, exponent } "
 		       "is not 0: plus and minus zero are written 0 and -0 "
 		       "(X.680 21.3, 21.6)";
+		free(mtxt);
 		return 0;
 	}
-	*m = v[0];
+	*mant = mtxt;
 	*base = (int)v[1];
 	*e = v[2];
 	return 1;
 bad:
+	free(mtxt);
 	*why = "a REAL value in braces must be written "
 	       "{ mantissa M, base B, exponent E } with numbers";
 	return 0;
@@ -4336,7 +4365,7 @@ bad:
  */
 int
 default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
-		long long *m_out, long long *e_out, const char **why) {
+		char **m_out, long long *e_out, const char **why) {
 	if(base_out) *base_out = 0;
 	if(dv && dv->type == ATV_REAL) {
 		*out = dv->value.v_double;
@@ -4355,29 +4384,38 @@ default_real_value_ex(const asn1p_value_t *dv, double *out, int *base_out,
 		return 1;
 	}
 	if(dv && dv->type == ATV_UNPARSED) {
-		long long m, e;
+		long long e;
 		int base;
-		char t[80];
+		char *m = NULL, *t;
 		if(!real_mantissa_form(dv, &m, &base, &e, why))
 			return 0;
 		if(e > 100000 || e < -100000) {
 			*why = "the exponent of a REAL value is out of range of "
 			       "a double";
+			free(m);
+			return 0;
+		}
+		t = malloc(strlen(m) + 32);
+		if(!t) {
+			*why = "out of memory";
+			free(m);
 			return 0;
 		}
 		if(base == 10) {
-			snprintf(t, sizeof(t), "%lldE%lld", m, e);
+			snprintf(t, strlen(m) + 32, "%sE%lld", m, e);
 			*out = strtod(t, NULL);
 		} else {
 			/* scaling by 2 is exact until it over- or underflows */
-			double x = (double)m;
+			double x = strtod(m, NULL);
 			long long k = e;
 			for(; k > 0 && x - x == 0.0; k--) x *= 2.0;
 			for(; k < 0 && x != 0.0; k++) x /= 2.0;
 			*out = x;
 		}
+		free(t);
 		if(base_out) *base_out = base;
 		if(m_out) *m_out = m;
+		else free(m);
 		if(e_out) *e_out = e;
 		return 1;
 	}
@@ -4429,7 +4467,39 @@ default_real_value(const asn1p_value_t *dv, double *out, const char **why) {
 		       "-fwide-types holds it";
 		return 0;
 	}
-	return default_real_value_ex(dv, out, NULL, NULL, NULL, why);
+	{
+		int base = 0, ok;
+		char *m = NULL;
+		long long e = 0;
+		if(!default_real_value_ex(dv, out, &base, &m, &e, why))
+			return 0;
+		ok = 1;
+		if(base && m) {
+			/* { mantissa M, base B, exponent E } is a double or no value of it */
+			double x = *out, mm = strtod(m, NULL);
+			char chk[400];
+			if(x - x != 0.0 || x == 0.0) {
+				ok = 0;
+			} else if(base == 2) {
+				long long k;
+				double y = x;
+				if(strlen(m) < 300 && mm - mm == 0.0) {
+					snprintf(chk, sizeof(chk), "%.0f", mm);
+					if(strcmp(chk, m)) ok = 0;	/* more bits than a double holds */
+				} else ok = 0;
+				for(k = 0; ok && k < e; k++) y /= 2.0;
+				for(k = 0; ok && k > e; k--) y *= 2.0;
+				if(ok && y != mm) ok = 0;	/* a subnormal lost bits */
+			}
+		}
+		free(m);
+		if(!ok) {
+			*why = "the REAL value is beyond the range of a double; "
+			       "-fwide-types holds it";
+			return 0;
+		}
+		return 1;
+	}
 }
 
 /* The REAL DEFAULT as ASN.1 text that reads back exactly (also the C comment). */
@@ -6500,7 +6570,8 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 		   && asn1c_REAL_fits(arg, expr) == RL_NOTFIT)
 			return default_real_value_ex(dv, &d, NULL, NULL, NULL, why);
 		if(!default_real_value(dv, &d, why)) {
-			*fatal = asn1p_value_real_beyond(dv);
+			*fatal = asn1p_value_real_beyond(dv)
+				|| !strncmp(*why, "the REAL value is beyond", 24);
 			return 0;
 		}
 		return 1;
@@ -6699,17 +6770,30 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	const char *lit;
 	int is_float, is_wide;
 	double d = 0.0;
-	int base = 0, special, dec10, want2;
-	long long mant = 0, expo = 0;
-	char dtxt[128];
+	int base = 0, special, dec10, want2, exact2 = 0;
+	long long expo = 0;
+	uint8_t *oct2 = NULL;
+	size_t noct2 = 0;
+	char *mant = NULL, *dtxt;
+	size_t dsz = 128;
 
 	/* Already validated by asn1c_default_callbacks_supported(). */
 	if(!default_real_value_ex(expr->marker.default_value, &d, &base, &mant,
 	                          &expo, &why))
 		return 0;
+	if(mant) dsz += strlen(mant);
+	if(expr->marker.default_value->real_text)
+		dsz += strlen(expr->marker.default_value->real_text);
+	dtxt = malloc(dsz);
+	if(!dtxt) {
+		free(mant);
+		return 0;
+	}
 	pv = default_real_text(d);
 	if(!out) {
 		default_callbacks_ref(arg, expr, pv);
+		free(mant);
+		free(dtxt);
 		return 1;
 	}
 
@@ -6741,16 +6825,31 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	 */
 	special = d != d || d > 1.7976931348623157e308
 		|| d < -1.7976931348623157e308 || d == 0.0;
-	want2 = is_wide && !special
+	if(is_wide && base == 10 && mant)
+		special = 0;	/* { mantissa M, base 10, exponent E }: its digits, also beyond a double */
+	if(is_wide && base == 2 && mant) {
+		/* { mantissa M, base 2, exponent E }: exactly, not by its double */
+		noct2 = real_content_octets_base2(mant, expo, &oct2);
+		if(!oct2) {
+			free(mant);
+			free(dtxt);
+			return 0;
+		}
+		exact2 = 1;
+		special = 0;
+		pv = dtxt;
+		snprintf(dtxt, dsz, "{ mantissa %s, base 2, exponent %lld }", mant, expo);
+	}
+	want2 = is_wide && !special && !exact2
 		&& (base == 2 || real_type_base2_only(arg, expr));
-	dec10 = is_wide && !special && !want2;
-	dtxt[0] = '\0';
+	dec10 = is_wide && !special && !want2 && !exact2;
+	if(!exact2) dtxt[0] = '\0';
 	if(dec10) {
 		if(base == 10)
-			snprintf(dtxt, sizeof(dtxt), "%lldE%lld", mant, expo);
-		else if(!real_literal_text(expr->marker.default_value, dtxt,
-		                           sizeof(dtxt)))
-			snprintf(dtxt, sizeof(dtxt), "%s", lit);
+			snprintf(dtxt, dsz, "%sE%lld", mant, expo);
+		else if(!real_literal_text(expr->marker.default_value, dtxt, dsz))
+			snprintf(dtxt, dsz, "%s", lit);
+		if(d != d || d - d != 0.0 || d == 0.0) pv = dtxt;
 	}
 
 	REDIR(OT_STAT_DEFS);
@@ -6759,14 +6858,14 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		expr->_type_unique_index);
 	INDENT(+1);
 	OUT("const %s *st = sptr;\n", ctype);
-	if(!dec10) OUT("double v;\n");
+	if(!dec10 && !exact2) OUT("double v;\n");
 	OUT("\n");
 	OUT("if(!st) {\n");
 	OUT("\treturn -1; /* No value is not a default value */\n");
 	OUT("}\n");
 	OUT("\n");
-	if(dec10) {
-		/* nothing: compared by the digits */
+	if(dec10 || exact2) {
+		/* nothing: compared by the digits or the bits */
 	} else if(is_wide) {
 		OUT("if(asn_REAL2double(st, &v))\n");
 		OUT("\treturn -1;\n");
@@ -6774,7 +6873,23 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		OUT("v = *st;\n");
 	}
 	OUT("/* Test default value %s */\n", pv);
-	if(d != d) {
+	if(exact2) {
+		size_t oi;
+		OUT("{\n");
+		OUT("\tstatic uint8_t defc[] = {");
+		for(oi = 0; oi < noct2; oi++) OUT("%s0x%02x", oi ? ", " : "", (int)oct2[oi]);
+		OUT("};\n");
+		OUT("\tREAL_t defr;\n");
+		OUT("\tmemset(&defr, 0, sizeof(defr));\n");
+		OUT("\tdefr.buf = (uint8_t *)defc;\n");
+		OUT("\tdefr.size = sizeof(defc);\n");
+		OUT("\t/* exactly, by the bits: not through a double */\n");
+		OUT("\treturn !asn_REAL_is_base2(st) || REAL_compare(&asn_DEF_REAL, st, &defr) != 0;\n");
+		OUT("}\n");
+	} else if(dec10 && (d != d || d - d != 0.0 || d == 0.0)) {
+		/* { mantissa M, base 10, exponent E } beyond a double */
+		OUT("return !asn_REAL_equals_decimal(st, \"%s\");\n", dtxt);
+	} else if(d != d) {
 		OUT("return (v == v);\n");
 	} else if(d > 1.7976931348623157e308) {
 		OUT("return !(v > 1.7976931348623157e308);\n");
@@ -6803,13 +6918,18 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		expr->_type_unique_index);
 	INDENT(+1);
 	OUT("%s *st = *sptr;\n", ctype);
-	if(d != d || d > 1.7976931348623157e308
-	   || d < -1.7976931348623157e308) {
+	if(!dec10 && !exact2 && (d != d || d > 1.7976931348623157e308
+	   || d < -1.7976931348623157e308)) {
 		/* No portable literal without <math.h>: use the IEEE bits. */
 		OUT("static const uint64_t defbits = 0x%s;\n",
 			(d != d) ? "7ff8000000000000ULL"
 			: (d > 0) ? "7ff0000000000000ULL" : "fff0000000000000ULL");
 		OUT("double defv;\n");
+	} else if(exact2) {
+		size_t oi;
+		OUT("static const uint8_t defc[] = {");
+		for(oi = 0; oi < noct2; oi++) OUT("%s0x%02x", oi ? ", " : "", (int)oct2[oi]);
+		OUT("};\n");
 	} else if(!(is_wide && d != 0.0) || want2) {
 		OUT("const double defv = %s;\n", lit);
 	}
@@ -6819,13 +6939,22 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("\tif(!st) return -1;\n");
 	OUT("}\n");
 	OUT("\n");
-	if(d != d || d > 1.7976931348623157e308
-	   || d < -1.7976931348623157e308) {
+	if(!dec10 && !exact2 && (d != d || d > 1.7976931348623157e308
+	   || d < -1.7976931348623157e308)) {
 		OUT("if(sizeof(defv) != sizeof(defbits)) return -1;\n");
 		OUT("memcpy(&defv, &defbits, sizeof(defv));\n");
 	}
 	OUT("/* Install default value %s */\n", pv);
-	if(dec10) {
+	if(exact2) {
+		OUT("uint8_t *nb = MALLOC(sizeof(defc) + 1);\n");
+		OUT("if(!nb) return -1;\n");
+		OUT("memcpy(nb, defc, sizeof(defc));\n");
+		OUT("nb[sizeof(defc)] = 0;\n");
+		OUT("FREEMEM(st->buf);\n");
+		OUT("st->buf = nb;\n");
+		OUT("st->size = sizeof(defc);\n");
+		OUT("return 0;\n");
+	} else if(dec10) {
 		/* X.680 21.8: the realnumber is the base 10 value */
 		OUT("return asn_REAL_set_decimal(st, \"%s\", %d);\n",
 			dtxt, (int)strlen(dtxt));
@@ -6842,6 +6971,9 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("}\n");
 
 	REDIR(save_target);
+	free(mant);
+	free(oct2);
+	free(dtxt);
 	return 1;
 }
 

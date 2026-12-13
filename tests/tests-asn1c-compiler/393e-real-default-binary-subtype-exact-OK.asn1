@@ -1,0 +1,22 @@
+-- OK: Everything is fine
+-- Values judged exactly, in range.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .393.5
+
+ModuleRealDefaultBinarySubtypeExactOk
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 393 5 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Rec ::= SEQUENCE {
+		a REAL (1180591620717411303425.0..MAX)
+			DEFAULT { mantissa 1180591620717411303425, base 2, exponent 0 },
+		b REAL (1E399..MAX) DEFAULT { mantissa 1, base 10, exponent 400 },
+		c REAL (-1E300..1E300)
+			DEFAULT { mantissa 3, base 2, exponent -1070 },
+		e INTEGER OPTIONAL }
+
+END

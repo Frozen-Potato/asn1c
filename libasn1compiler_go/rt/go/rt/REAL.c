@@ -255,22 +255,150 @@ REAL__format_shortest(char *out, size_t outsize, double d, int is_float,
 }
 
 /*
+ * Signed decimal numbers kept as text: "[-]digits", no leading zero, "0" for
+ * zero. The decimal exponent of a base 10 value has no limit (X.680 12.9),
+ * so it is not held in an integer. A buffer for such a number must have room
+ * for the text of the value and one more digit.
+ */
+static void
+REAL__ex_norm(char *ex) {
+	char *m = ex + (ex[0] == '-');
+	size_t z = 0, l = strlen(m);
+
+	while(z + 1 < l && m[z] == '0') z++;
+	if(z) memmove(m, m + z, l - z + 1);
+	if(m[0] == '0' && m[1] == '\0') ex[0] = '0', ex[1] = '\0';
+}
+
+/* Adds a small number (|delta| < 2^31) to the decimal number ex in place. */
+static void
+REAL__ex_add(char *ex, int64_t delta) {
+	char dm[24];
+	char *m;
+	size_t ml, dl, i, k;
+	int en = ex[0] == '-', dn = delta < 0, same, carry, borrow, cmp;
+	uint64_t dv = (uint64_t)(dn ? -delta : delta);
+
+	if(delta == 0) return;
+	snprintf(dm, sizeof(dm), "%lu", (unsigned long)dv);
+	dl = strlen(dm);
+	if(ex[0] == '0' && ex[1] == '\0') {
+		snprintf(ex, dl + 2, "%s%s", dn ? "-" : "", dm);
+		return;
+	}
+	m = ex + en;
+	ml = strlen(m);
+	same = (en == dn);
+	if(same) {
+		carry = 0;
+		if(dl > ml) {
+			/* pad the magnitude with leading zeros to the length of dm */
+			memmove(m + (dl - ml), m, ml + 1);
+			memset(m, '0', dl - ml);
+			ml = dl;
+		}
+		for(i = 0; i < ml; i++) {
+			int v = (m[ml - 1 - i] - '0') + carry
+			        + (i < dl ? dm[dl - 1 - i] - '0' : 0);
+			carry = v >= 10;
+			m[ml - 1 - i] = (char)('0' + (v - 10 * carry));
+		}
+		if(carry) {
+			memmove(m + 1, m, ml + 1);
+			m[0] = '1';
+		}
+		return;
+	}
+	/* opposite signs: |ex| - dv, or dv - |ex| with dv's sign */
+	if(ml != dl) cmp = ml > dl ? 1 : -1;
+	else cmp = strcmp(m, dm);
+	if(cmp == 0) {
+		ex[0] = '0';
+		ex[1] = '\0';
+		return;
+	}
+	if(cmp > 0) {
+		borrow = 0;
+		for(i = 0; i < ml; i++) {
+			int v = (m[ml - 1 - i] - '0') - borrow
+			        - (i < dl ? dm[dl - 1 - i] - '0' : 0);
+			borrow = v < 0;
+			m[ml - 1 - i] = (char)('0' + (v + 10 * borrow));
+		}
+	} else {
+		char r[24];
+		borrow = 0;
+		for(i = 0; i < dl; i++) {
+			int v = (dm[dl - 1 - i] - '0') - borrow
+			        - (i < ml ? m[ml - 1 - i] - '0' : 0);
+			borrow = v < 0;
+			r[dl - 1 - i] = (char)('0' + (v + 10 * borrow));
+		}
+		r[dl] = '\0';
+		k = 0;
+		if(dn) ex[k++] = '-';
+		memcpy(ex + k, r, dl + 1);
+	}
+	REAL__ex_norm(ex);
+}
+
+/* <0, 0, >0 as the decimal number a is below, equal to or above b. */
+static int
+REAL__ex_cmp(const char *a, const char *b) {
+	int na = a[0] == '-', nb = b[0] == '-', r;
+	size_t la, lb;
+
+	if(na != nb) return na ? -1 : 1;
+	la = strlen(a + na);
+	lb = strlen(b + nb);
+	if(la != lb) r = la < lb ? -1 : 1;
+	else r = strcmp(a + na, b + nb);
+	return na ? -r : r;
+}
+
+/* 1 and the number in *v if it has at most 18 digits, else 0. */
+static int
+REAL__ex_i64(const char *ex, int64_t *v) {
+	int neg = ex[0] == '-';
+	const char *m = ex + neg;
+	int64_t r = 0;
+
+	if(strlen(m) > 18) return 0;
+	for(; *m; m++) r = r * 10 + (*m - '0');
+	*v = neg ? -r : r;
+	return 1;
+}
+
+/*
+ * The buffer REAL__decimal_parse() fills for a text of n bytes: n bytes of
+ * digits, then the exponent (*ex).
+ */
+static char *
+REAL__dec_alloc(size_t n, char **ex) {
+	char *p;
+
+	if(n > ((size_t)1 << 28)) return NULL;
+	p = (char *)MALLOC(2 * n + 48);
+	if(p) *ex = p + n + 1;
+	return p;
+}
+
+/*
  * A base 10 value (X.690 8.5.7, 8.5.8: NR1, NR2 or NR3 of ISO 6093, the
  * text after the first contents octet) as its significant digits: no leading
  * and no trailing zeros, in digits[] (room for n bytes), their count in *nd,
- * the decimal exponent of the first digit in *exp10 (the value is
- * d1.d2d3... x 10^exp10), and the sign. A comma is read as the decimal mark.
- * An exponent of more than 17 digits is refused (-1).
+ * the decimal exponent of the first digit in ex as a decimal number text
+ * (room for n + 24 bytes; the value is d1.d2d3... x 10^ex), and the sign. A
+ * comma is read as the decimal mark. The exponent has any number of digits.
  * Returns 0 for a finite non-zero number, 1 for a zero (digits all zero; *neg
  * tells whether it was written with a minus sign), -1 if the text is not an
  * ISO 6093 number.
  */
 static int
 REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
-                    asn_int_t *exp10, int *neg) {
+                    char *ex, int *neg) {
 	const uint8_t *p = s, *end = s + n, *ip, *fp;
-	size_t il, fl, k, i, first = 0, last = 0, total;
-	asn_int_t ev = 0;
+	size_t il, fl, k, i, first = 0, last = 0, total, xl = 0;
 	int eneg = 0, any = 0;
 
 	if(n > ((size_t)1 << 28)) return -1;
@@ -288,18 +416,24 @@ REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
 		fl = (size_t)(p - fp);
 	}
 	if(il + fl == 0) return -1;
+	ex[0] = '0';
+	ex[1] = '\0';
 	if(p < end && (*p == 'E' || *p == 'e')) {
 		const uint8_t *ep;
 		p++;
 		if(p < end && (*p == '+' || *p == '-')) eneg = (*p++ == '-');
 		ep = p;
+		xl = 0;
 		while(p < end && *p >= '0' && *p <= '9') {
-			if(ev > INT64_C(9999999999999999)) return -1;	/* beyond 17 digits */
-			ev = ev * 10 + (*p - '0');
+			ex[1 + xl++] = (char)*p;
 			p++;
 		}
 		if(p == ep) return -1;
-		if(eneg) ev = -ev;
+		ex[1 + xl] = '\0';
+		/* the sign goes in front of the digits */
+		if(eneg) ex[0] = '-';
+		else memmove(ex, ex + 1, xl + 1);
+		REAL__ex_norm(ex);
 	}
 	if(p != end) return -1;
 
@@ -314,13 +448,14 @@ REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
 	}
 	if(!any) {
 		*nd = 0;
-		*exp10 = 0;
+		ex[0] = '0';
+		ex[1] = '\0';
 		return 1;
 	}
 	for(i = 0, k = first; k <= last; k++, i++)
 		digits[i] = (char)((k < il) ? ip[k] : fp[k - il]);
 	*nd = (int)i;
-	*exp10 = (asn_int_t)il - 1 - (asn_int_t)first + ev;
+	REAL__ex_add(ex, (int64_t)il - 1 - (int64_t)first);
 	return 0;
 }
 
@@ -344,19 +479,18 @@ asn_REAL_is_base2(const REAL_t *st) {
  */
 int
 asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
-	char *digits;
+	char *digits, *ex;
 	uint8_t *buf, *o;
 	int nd = 0, neg = 0, ret;
-	asn_int_t exp10 = 0;
 
 	if(!st || !text) {
 		errno = EINVAL;
 		return -1;
 	}
-	digits = (char *)MALLOC(len + 1);
+	digits = REAL__dec_alloc(len + 1, &ex);
 	if(!digits) return -1;
 	ret = REAL__decimal_parse((const uint8_t *)text, len, digits, &nd,
-	                          &exp10, &neg);
+	                          ex, &neg);
 	if(ret < 0) {
 		FREEMEM(digits);
 		errno = EINVAL;
@@ -367,7 +501,8 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 		return asn_double2REAL(st, neg ? -0.0 : 0.0);
 	}
 	/* contents octet, sign, digits, ".E", the exponent, nul */
-	buf = (uint8_t *)MALLOC((size_t)nd + 40);
+	REAL__ex_add(ex, -((int64_t)nd - 1));	/* The exponent of the mantissa of nd digits */
+	buf = (uint8_t *)MALLOC((size_t)nd + strlen(ex) + 40);
 	if(!buf) {
 		FREEMEM(digits);
 		return -1;
@@ -379,11 +514,14 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 	o += nd;
 	*o++ = '.';
 	*o++ = 'E';
-	exp10 -= nd - 1;	/* The exponent of the mantissa of nd digits */
-	if(exp10 == 0)
-		o += snprintf((char *)o, 24, "+0");
-	else
-		o += snprintf((char *)o, 24, "%" ASN_PRId_INT, exp10);
+	if(ex[0] == '0' && ex[1] == '\0') {
+		*o++ = '+';
+		*o++ = '0';
+	} else {
+		size_t xl = strlen(ex);
+		memcpy(o, ex, xl);
+		o += xl;
+	}
 	FREEMEM(digits);
 	if(st->buf) FREEMEM(st->buf);
 	st->buf = buf;
@@ -570,20 +708,20 @@ REAL_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
  */
 int
 asn_REAL_equals_decimal(const REAL_t *st, const char *text) {
-	char *da, *db;
+	char *da, *db, *ea = NULL, *eb = NULL;
 	int na = 0, nb = 0, sa = 0, sb = 0, ra, rb, eq = 0;
-	asn_int_t ea = 0, eb = 0;
 
 	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0) || !text)
 		return 0;
-	da = (char *)MALLOC(st->size);
-	db = (char *)MALLOC(strlen(text) + 1);
+	da = REAL__dec_alloc(st->size, &ea);
+	db = REAL__dec_alloc(strlen(text) + 1, &eb);
 	if(da && db) {
-		ra = REAL__decimal_parse(st->buf + 1, st->size - 1, da, &na, &ea,
+		ra = REAL__decimal_parse(st->buf + 1, st->size - 1, da, &na, ea,
 		                         &sa);
 		rb = REAL__decimal_parse((const uint8_t *)text, strlen(text), db,
-		                         &nb, &eb, &sb);
-		eq = ra == 0 && rb == 0 && sa == sb && na == nb && ea == eb
+		                         &nb, eb, &sb);
+		eq = ra == 0 && rb == 0 && sa == sb && na == nb
+		     && strcmp(ea, eb) == 0
 		     && memcmp(da, db, (size_t)na) == 0;
 	}
 	if(da) FREEMEM(da);
@@ -642,18 +780,44 @@ REAL__dump(double d, int canonical, asn_app_consume_bytes_f *cb, void *app_key) 
  */
 ssize_t
 REAL__format_decimal(const REAL_t *st, char *out, size_t outsize, int style) {
-	char *digits;
+	char *digits, *ex = NULL;
 	int nd = 0, neg = 0, ret;
-	asn_int_t exp10 = 0;
 	ssize_t len;
+	int64_t e64;
 
 	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0)) return -1;
-	digits = (char *)MALLOC(st->size);
+	digits = REAL__dec_alloc(st->size, &ex);
 	if(!digits) return -1;
 	ret = REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd,
-	                          &exp10, &neg);
-	len = ret ? -1 : REAL__format_digits(out, outsize, digits, nd, exp10,
-	                                     neg, style);
+	                          ex, &neg);
+	if(ret) {
+		len = -1;
+	} else if(REAL__ex_i64(ex, &e64)) {
+		len = REAL__format_digits(out, outsize, digits, nd, e64, neg, style);
+	} else {
+		/* an exponent beyond 18 digits is never written plain */
+		char *o = out;
+		int i;
+		size_t xl = strlen(ex);
+		if(outsize < (size_t)nd + xl + 8) {
+			len = -1;
+		} else {
+			if(neg) *o++ = '-';
+			*o++ = digits[0];
+			if(nd > 1) {
+				*o++ = '.';
+				for(i = 1; i < nd; i++) *o++ = digits[i];
+			} else if(style != REAL_FMT_JER) {
+				*o++ = '.';
+				*o++ = '0';
+			}
+			*o++ = style == REAL_FMT_JER ? 'e' : 'E';
+			memcpy(o, ex, xl);
+			o += xl;
+			*o = '\0';
+			len = o - out;
+		}
+	}
 	FREEMEM(digits);
 	return len;
 }
@@ -714,16 +878,15 @@ REAL_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
  */
 static int
 REAL__is_decimal_value(const REAL_t *st) {
-	char *digits;
+	char *digits, *ex = NULL;
 	int nd = 0, neg = 0, ret;
-	asn_int_t exp10 = 0;
 
 	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0)) return 0;
 	if((st->buf[0] & 0x3F) < 1 || (st->buf[0] & 0x3F) > 3) return 0;
-	digits = (char *)MALLOC(st->size);
+	digits = REAL__dec_alloc(st->size, &ex);
 	if(!digits) return 0;
 	ret = REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd,
-	                          &exp10, &neg);
+	                          ex, &neg);
 	FREEMEM(digits);
 	return ret == 0;
 }
@@ -845,6 +1008,184 @@ REAL__cmp_binary(const REAL_t *a, const REAL_t *b) {
 }
 
 /*
+ * Exact order of a binary value and a decimal one. Unsigned numbers of any
+ * size are kept as arrays of 32-bit limbs, least significant first, and
+ * scaled to integers: N x 2^E against D x 10^X is
+ *   N x 2^(E-X) x 5^(-X)  against  D        (X < 0), and
+ *   N x 2^(E-X)           against  D x 5^X  (X >= 0, E >= X), else
+ *   N                     against  D x 5^X x 2^(X-E).
+ * A size cap keeps the work and the memory bounded: |X| and the number of
+ * decimal digits D are at most REAL__EXACT_MAX (100000) and the scaling shifts
+ * at most 1000000 bits; beyond that the order is only the estimate by the
+ * logarithms, and then only when the two sizes are closer than their
+ * (rigorous) error margin, i.e. within a few parts in 1e13 of one another.
+ */
+#define	REAL__EXACT_MAX	100000
+
+/* limbs x m + a, in place (the array has room); returns the new length */
+static size_t
+REAL__big_muladd(uint32_t *a, size_t len, uint32_t m, uint32_t add) {
+	uint64_t carry = add;
+	size_t i;
+
+	for(i = 0; i < len; i++) {
+		uint64_t t = (uint64_t)a[i] * m + carry;
+		a[i] = (uint32_t)(t & 0xFFFFFFFFu);
+		carry = t >> 32;
+	}
+	if(carry) a[len++] = (uint32_t)carry;
+	return len;
+}
+
+static size_t
+REAL__big_mul5pow(uint32_t *a, size_t len, int64_t k) {
+	while(k >= 13) {
+		len = REAL__big_muladd(a, len, 1220703125u, 0);
+		k -= 13;
+	}
+	if(k > 0) {
+		uint32_t m = 1;
+		while(k-- > 0) m *= 5;
+		len = REAL__big_muladd(a, len, m, 0);
+	}
+	return len;
+}
+
+/* a x 2^bits into out (zeroed, len + bits / 32 + 2 limbs); the new length */
+static size_t
+REAL__big_shl(const uint32_t *a, size_t len, int64_t bits, uint32_t *out) {
+	size_t word = (size_t)(bits / 32), i;
+	unsigned int rem = (unsigned int)(bits % 32);
+
+	for(i = 0; i < len; i++) {
+		uint64_t v = (uint64_t)a[i] << rem;
+		out[i + word] |= (uint32_t)(v & 0xFFFFFFFFu);
+		out[i + word + 1] |= (uint32_t)(v >> 32);
+	}
+	len += word + 1;
+	while(len && out[len - 1] == 0) len--;
+	return len;
+}
+
+static int
+REAL__big_cmp(const uint32_t *a, size_t la, const uint32_t *b, size_t lb) {
+	size_t i;
+
+	while(la && a[la - 1] == 0) la--;
+	while(lb && b[lb - 1] == 0) lb--;
+	if(la != lb) return la < lb ? -1 : 1;
+	for(i = la; i-- > 0;)
+		if(a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+	return 0;
+}
+
+/*
+ * The binary value bin against the decimal number digits[0..nd) x 10^(ex -
+ * nd + 1), both unsigned: <0, 0, >0 as |bin| is below, equal to or above
+ * it, or 2 if the sizes are beyond the cap (see above) and the logarithms do
+ * not tell them apart.
+ */
+static int
+REAL__cmp_bin_dec_mag(const REAL_t *bin, const char *digits, int nd,
+                      const char *ex) {
+	int neg, lead = 0, r = 2;
+	int64_t msb, E, X, s;
+	const uint8_t *np;
+	size_t nl, i, capl, capr, lenl, lenr, k;
+	double lb, ld, margin;
+	uint32_t *L = NULL, *R = NULL, *T = NULL;
+
+	if(!REAL__binary_parts(bin, &neg, &msb, &np, &nl, &lead)) return 2;
+	/* A rigorous estimate first: 2^msb <= |bin| < 2^(msb+1), 10^ex <= dec < 10^(ex+1) */
+	lb = (double)msb * 0.30102999566398120;
+	ld = strtod(ex, NULL);
+	if(ld - ld != 0.0) return ex[0] == '-' ? 1 : -1;
+	margin = 1.0 + 1e-13 * (fabs(lb) + fabs(ld));
+	if(lb > ld + 1.0 + margin) return 1;
+	if(lb + 0.31 + margin < ld) return -1;
+	/* close: exactly */
+	{
+		int64_t xe;
+		if(!REAL__ex_i64(ex, &xe)) return 2;
+		X = xe - ((int64_t)nd - 1);
+	}
+	if(X > REAL__EXACT_MAX || X < -REAL__EXACT_MAX || nd > REAL__EXACT_MAX
+	   || nl > 1000000)
+		return 2;
+	E = msb - ((int64_t)nl * 8 - lead - 1);
+	if(E > 4 * REAL__EXACT_MAX || E < -4 * REAL__EXACT_MAX) return 2;
+	s = E - X;
+	if(s > 1000000 || s < -1000000) return 2;
+	capl = (nl + 3) / 4 + (size_t)(s > 0 ? s : 0) / 32
+	       + (size_t)(X < 0 ? -X : 0) * 3 / 32 + 8;
+	capr = (size_t)nd / 9 + 2 + (size_t)(X > 0 ? X : 0) * 3 / 32
+	       + (size_t)(s < 0 ? -s : 0) / 32 + 8;
+	L = (uint32_t *)CALLOC(capl + capr, sizeof(uint32_t));
+	T = (uint32_t *)CALLOC(capl + capr, sizeof(uint32_t));
+	if(!L || !T) goto done;
+	R = L + capl;
+	/* N: big-endian octets to limbs */
+	lenl = 0;
+	for(i = 0; i < nl; i++)
+		lenl = REAL__big_muladd(L, lenl, 256, np[i]);
+	/* D */
+	lenr = 0;
+	for(k = 0; k < (size_t)nd;) {
+		uint32_t chunk = 0, mul = 1;
+		size_t j;
+		for(j = 0; j < 9 && k < (size_t)nd; j++, k++) {
+			chunk = chunk * 10 + (uint32_t)(digits[k] - '0');
+			mul *= 10;
+		}
+		lenr = REAL__big_muladd(R, lenr, mul, chunk);
+	}
+	if(X < 0) lenl = REAL__big_mul5pow(L, lenl, -X);
+	else lenr = REAL__big_mul5pow(R, lenr, X);
+	if(s > 0) {
+		/* the scaled copy needs more room than L has: T is that large */
+		lenl = REAL__big_shl(L, lenl, s, T);
+		r = REAL__big_cmp(T, lenl, R, lenr);
+	} else if(s < 0) {
+		lenr = REAL__big_shl(R, lenr, -s, T);
+		r = REAL__big_cmp(L, lenl, T, lenr);
+	} else {
+		r = REAL__big_cmp(L, lenl, R, lenr);
+	}
+done:
+	if(L) FREEMEM(L);
+	if(T) FREEMEM(T);
+	return r;
+}
+
+/*
+ * The base 10 value dec against the base 2 value bin (both beyond a double
+ * on one side of it, so of one sign when asked with neg): <0, 0, >0 as dec
+ * is below, equal to or above bin, equal numbers putting the base 10 value
+ * below (X.680 21.3 NOTE); 2 if not decided (see REAL__cmp_bin_dec_mag()).
+ */
+static int
+REAL__cmp_dec_bin(const REAL_t *dec, const REAL_t *bin) {
+	char *digits, *ex = NULL;
+	int nd = 0, neg = 0, r = 2;
+
+	digits = REAL__dec_alloc(dec->size, &ex);
+	if(!digits) return 2;
+	if(REAL__decimal_parse(dec->buf + 1, dec->size - 1, digits, &nd, ex,
+	                       &neg) == 0) {
+		r = REAL__cmp_bin_dec_mag(bin, digits, nd, ex);
+		if(r != 2) {
+			/* r: |bin| against |dec| */
+			if(!neg) r = r < 0 ? 1 : -1;	/* ties: dec below */
+			else r = r > 0 ? 1 : -1;
+			/* positive: dec above bin iff |bin| < |dec|;
+			 * negative: dec above bin iff |dec| < |bin| (r > 0) */
+		}
+	}
+	FREEMEM(digits);
+	return r;
+}
+
+/*
  * The place of a value among the numbers (X.680 51.4.2 NOTE): the double it
  * is, and when a decimal value is beyond the range of a double, the nearest
  * double (or zero for a tiny one) with *adj telling that the value is
@@ -867,16 +1208,16 @@ REAL__place(const REAL_t *st, double *d, int *adj, int *dec) {
 		return 1;
 	}
 	{
-		char *digits;
-		int nd = 0, neg = 0;
-		asn_int_t exp10 = 0;
+		char *digits, *ex = NULL;
+		int nd = 0, neg = 0, large;
 
-		digits = (char *)MALLOC(st->size);
+		digits = REAL__dec_alloc(st->size, &ex);
 		if(!digits) return 0;
 		REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd,
-		                    &exp10, &neg);
+		                    ex, &neg);
+		large = ex[0] != '-' && ex[0] != '0';
 		FREEMEM(digits);
-		if(exp10 > 0) *d = neg ? -DBL_MAX : DBL_MAX;
+		if(large) *d = neg ? -DBL_MAX : DBL_MAX;
 		else *d = 0.0;
 		*adj = neg ? -1 : 1;
 	}
@@ -886,20 +1227,20 @@ REAL__place(const REAL_t *st, double *d, int *adj, int *dec) {
 /* The digits of two base 10 values: <0, 0, >0 as a is below, equal, above b. */
 static int
 REAL__cmp_digits(const REAL_t *a, const REAL_t *b) {
-	char *da, *db;
-	int na = 0, nb = 0, sa = 0, sb = 0, r = 0, k;
-	asn_int_t ea = 0, eb = 0;
+	char *da, *db, *ea = NULL, *eb = NULL;
+	int na = 0, nb = 0, sa = 0, sb = 0, r = 0, k, ec;
 
-	da = (char *)MALLOC(a->size);
-	db = (char *)MALLOC(b->size);
+	da = REAL__dec_alloc(a->size, &ea);
+	db = REAL__dec_alloc(b->size, &eb);
 	if(da && db) {
-		REAL__decimal_parse(a->buf + 1, a->size - 1, da, &na, &ea, &sa);
-		REAL__decimal_parse(b->buf + 1, b->size - 1, db, &nb, &eb, &sb);
+		REAL__decimal_parse(a->buf + 1, a->size - 1, da, &na, ea, &sa);
+		REAL__decimal_parse(b->buf + 1, b->size - 1, db, &nb, eb, &sb);
 		if(sa != sb) {
 			r = sa ? -1 : 1;
 		} else {
-			if(ea != eb) {
-				r = ea < eb ? -1 : 1;
+			ec = REAL__ex_cmp(ea, eb);
+			if(ec != 0) {
+				r = ec;
 			} else {
 				for(k = 0; k < na && k < nb && da[k] == db[k]; k++) ;
 				if(k < na && k < nb) r = da[k] < db[k] ? -1 : 1;
@@ -939,10 +1280,17 @@ REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
         if(ra && rb) {
             if(dec_a && dec_b)
                 return REAL__cmp_digits(a, b);
-            if(!dec_a && !dec_b && adj_a && adj_a == adj_b && adbl == bdbl) {
-                /* two binary values beyond a double, on one side of it */
+            if(!dec_a && !dec_b && a->buf && b->buf && a->size && b->size
+               && (a->buf[0] & 0x80) && (b->buf[0] & 0x80)) {
+                /* two binary values: by their bits, not by their doubles */
                 int r = REAL__cmp_binary(a, b);
                 if(r != 2) return r;
+            }
+            if(dec_a != dec_b && adj_a && adj_a == adj_b && adbl == bdbl) {
+                /* a decimal and a binary value beyond a double, one side: exactly */
+                int r = dec_a ? REAL__cmp_dec_bin(a, b)
+                              : REAL__cmp_dec_bin(b, a);
+                if(r != 2) return dec_a ? r : -r;
             }
             if(asn_isnan(adbl)) {
                 if(asn_isnan(bdbl)) {
@@ -1021,8 +1369,8 @@ REAL__cmp_literal_binary(const REAL_t *st, const char *text) {
 	int64_t msb;
 	const uint8_t *np;
 	size_t nl;
-	char *digits;
-	asn_int_t e10 = 0;
+	char *digits, *ex10 = NULL;
+	double e10;
 	int litbeyond;
 
 	if(!REAL__place(st, &v, &adj, &dec) || !adj || dec) return 2;
@@ -1037,24 +1385,41 @@ REAL__cmp_literal_binary(const REAL_t *st, const char *text) {
 		return (v == 0.0) == neg ? 1 : -1;
 	}
 	if(neg != lneg) return neg ? -1 : 1;
+	{
+		/* both beyond a double, one sign: exactly (a tie: the base 2 value is above) */
+		char *dg, *ex = NULL;
+		int nn = 0, ng = 0, rr = 2;
+		dg = REAL__dec_alloc(strlen(text) + 1, &ex);
+		if(dg) {
+			if(REAL__decimal_parse((const uint8_t *)text, strlen(text), dg,
+			                       &nn, ex, &ng) == 0)
+				rr = REAL__cmp_bin_dec_mag(st, dg, nn, ex);
+			FREEMEM(dg);
+		}
+		if(rr != 2) {
+			if(!neg) return rr >= 0 ? 1 : -1;
+			return rr > 0 ? -1 : 1;
+		}
+	}
 	if(!REAL__binary_parts(st, &lg, &msb, &np, &nl, &lead)) return 2;
 	m = 0.0;
 	for(i = 0; i < 53; i++)
 		m = m * 2.0 + REAL__bit(np, nl, lead, (size_t)i);
 	lst = (double)msb * 0.30102999566398120 + log10(m / 4503599627370496.0);
-	digits = (char *)MALLOC(strlen(text) + 1);
+	digits = REAL__dec_alloc(strlen(text) + 1, &ex10);
 	if(!digits) return 2;
 	{
 		int ng = 0, ret;
 		ret = REAL__decimal_parse((const uint8_t *)text, strlen(text), digits,
-		                          &nd, &e10, &ng);
+		                          &nd, ex10, &ng);
 		if(ret != 0) { FREEMEM(digits); return 2; }
+		e10 = strtod(ex10, NULL);
 	}
 	for(m = 0.0, i = 0; i < 15 && i < nd; i++)
 		m = m * 10.0 + (digits[i] - '0');
 	for(; i < 15; i++) m *= 10.0;
 	FREEMEM(digits);
-	lsm = (double)e10 + log10(m / 100000000000000.0);
+	lsm = e10 + log10(m / 100000000000000.0);
 	i = (lst > lsm + 1e-9) ? 1 : (lst < lsm - 1e-9) ? -1 : 1;
 	return neg ? -i : i;
 }
@@ -1430,20 +1795,24 @@ asn_REAL_wcomps_double(double d, int is_float, const asn_REAL_wcomps_t *set) {
  */
 static int
 REAL__wcomps_decimal(const REAL_t *st, const asn_REAL_wcomps_t *set) {
-    char *digits;
+    char *digits, *ex = NULL;
     int nd = 0, neg = 0, ret, i, k, ok = 0;
-    asn_int_t exp10 = 0;
     asn_int_t m = 0, e;
+    int64_t e64;
 
-    digits = (char *)MALLOC(st->size);
+    digits = REAL__dec_alloc(st->size, &ex);
     if(!digits) return 0;
-    ret = REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd, &exp10,
+    ret = REAL__decimal_parse(st->buf + 1, st->size - 1, digits, &nd, ex,
                               &neg);
     if(ret) {
         FREEMEM(digits);
         return 0;
     }
-    e = (asn_int_t)exp10 - (nd - 1);
+    REAL__ex_add(ex, -((int64_t)nd - 1));
+    /* an exponent beyond 18 digits is beyond every bound that is held */
+    if(REAL__ex_i64(ex, &e64)) e = (asn_int_t)e64;
+    else e = ex[0] == '-' ? -INT64_C(1000000000000000000) * 9
+                          : INT64_C(1000000000000000000) * 9;
     for(k = 0; k < nd && k < 18; k++)
         m = m * 10 + (digits[k] - '0');
     FREEMEM(digits);

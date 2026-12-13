@@ -80,13 +80,15 @@ main(void) {
 	assert(ok && c);
 	assert(asn_REAL_equals_decimal(c, "2.5E-1234567889"));
 	ASN_STRUCT_FREE(asn_DEF_Big, c);
-	/* 17 digits are read, 18 are not */
+	/* 17 digits are read, and 18 (any number of digits: see check-389) */
 	c = from_xer(&asn_DEF_Big, "1E99999999999999999", &ok);
 	assert(ok && c);
 	assert(asn_REAL_equals_decimal(c, "1E99999999999999999"));
 	ASN_STRUCT_FREE(asn_DEF_Big, c);
 	c = from_xer(&asn_DEF_Big, "1E999999999999999999", &ok);
-	assert(!ok && !c);
+	assert(ok && c);
+	assert(asn_REAL_equals_decimal(c, "1E999999999999999999"));
+	ASN_STRUCT_FREE(asn_DEF_Big, c);
 
 	/* OER and PER */
 	nb = asn_encode_to_new_buffer(0, ATS_CANONICAL_OER, &asn_DEF_Big, a);
