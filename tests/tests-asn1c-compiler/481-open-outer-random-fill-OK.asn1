@@ -1,0 +1,46 @@
+-- Random fill redraws for open types (SEQUENCE_open_alt_fill) and
+-- members typed by an outer component (SEQUENCE__outer_fill) when
+-- constrained by WITH COMPONENTS.
+
+OpenOuterRandomFill DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Sub ::= SEQUENCE {
+    a   INTEGER (1..20),
+    b   BOOLEAN
+}
+
+SubC1 ::= Sub (WITH COMPONENTS { a (7..7), b (TRUE) })
+SubC2 ::= Sub (WITH COMPONENTS { a (3..3), b (FALSE) })
+
+CLS ::= CLASS {
+    &id     INTEGER (1..2) UNIQUE,
+    &Type
+} WITH SYNTAX { ID &id TYPE &Type }
+
+Objs CLS ::= {
+    { ID 1 TYPE SubC1 } |
+    { ID 2 TYPE SubC2 }
+}
+
+-- Direct open type member (SEQUENCE_open_alt_fill)
+OpenSeq ::= SEQUENCE {
+    id      CLS.&id ({Objs}),
+    open    CLS.&Type ({Objs}{@id})
+}
+
+-- Outer-component-referenced member (SEQUENCE__outer_fill) with WITH COMPONENTS
+OuterSeq ::= SEQUENCE {
+    id      CLS.&id ({Objs}),
+    inner   SEQUENCE {
+        x   INTEGER (1..20),
+        val CLS.&Type ({Objs}{@id})
+    } (WITH COMPONENTS { x (5..5) })
+}
+
+-- SEQUENCE OF open type (SET_OF_random_fill -> SEQUENCE_open_alt_fill)
+OpenListSeq ::= SEQUENCE {
+    id      CLS.&id ({Objs}),
+    items   SEQUENCE (SIZE (1..4)) OF CLS.&Type ({Objs}{@id})
+}
+
+END

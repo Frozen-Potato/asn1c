@@ -74,11 +74,62 @@ asn1f_class_access(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t *ref)
 			asn1p_expr_add(classfield, expr);
 		}
 		/* Fall through */
+	case A1TC_CLASSFIELD_FTVSFS:
+		expr = TQ_FIRST(&classfield->members);
+		if(expr && expr->expr_type == A1TC_REFERENCE && expr->reference) {
+			asn1p_expr_t *t = WITH_MODULE(
+				ioclass->module,
+				asn1f_lookup_symbol(arg, NULL, expr->reference));
+			if(t && (t->expr_type == A1TC_CLASSDEF
+				 || t->meta_type == AMT_OBJECTCLASS))
+				break;
+		}
+		assert(expr);
+		return expr;
 	case A1TC_CLASSFIELD_FTVFS:
 		expr = TQ_FIRST(&classfield->members);
 		assert(expr);
 		return expr;
 		break;
+	case A1TC_CLASSFIELD_OFS:
+	case A1TC_CLASSFIELD_OSFS:
+		/*
+		 * An all-capitals type name (e.g. &val S) is lexically
+		 * indistinguishable from a class name, so the parser tags it
+		 * OFS/OSFS with classfield->reference = S. If S resolves to a
+		 * type rather than a CLASS, X.681 14.3 applies.
+		 */
+		if(classfield->reference) {
+			asn1p_expr_t *t = WITH_MODULE(
+				ioclass->module,
+				asn1f_lookup_symbol(arg, NULL,
+						    classfield->reference));
+			if(t && t->expr_type != A1TC_CLASSDEF
+			   && t->meta_type != AMT_OBJECTCLASS) {
+				expr = TQ_FIRST(&classfield->members);
+				if(!expr) {
+					expr = asn1p_expr_new(
+						classfield->_lineno,
+						ioclass->module);
+					if(!expr) return NULL;
+					expr->expr_type = A1TC_REFERENCE;
+					expr->meta_type = AMT_TYPEREF;
+					expr->reference = asn1p_ref_clone(
+						classfield->reference);
+					if(!expr->reference) {
+						asn1p_expr_free(expr);
+						return NULL;
+					}
+					asn1p_expr_add(classfield, expr);
+				}
+				classfield->expr_type =
+					(classfield->expr_type == A1TC_CLASSFIELD_OFS)
+					? A1TC_CLASSFIELD_FTVFS
+					: A1TC_CLASSFIELD_FTVSFS;
+				return expr;
+			}
+		}
+		/* Fall through */
 	default:
 		FATAL("%s.%s: field type not yet supported. "
 			"Consider donation to the asn1c author.",

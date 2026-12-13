@@ -1,0 +1,28 @@
+-- X.681 14.3: a member typed by a fixed-type value field or fixed-type value
+-- set field of a constructed type (including all-capitals type names and
+-- SEQUENCE OF) denotes that Type and supports WITH COMPONENT(S).
+
+ClassFtvfsConstructed DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+S ::= SEQUENCE {
+    a   INTEGER,
+    b   OCTET STRING OPTIONAL
+}
+
+CLS ::= CLASS {
+    &id     INTEGER UNIQUE,
+    &val    S,
+    &seq    SEQUENCE OF INTEGER,
+    &L      SEQUENCE OF INTEGER,
+    &M      S
+}
+
+T ::= SEQUENCE {
+    m1  CLS.&val,
+    m2  CLS.&seq,
+    m3  CLS.&L,
+    m4  CLS.&M (WITH COMPONENTS { a (1..10), b ABSENT }),
+    m5  CLS.&L (SIZE (1..3)) (WITH COMPONENT (10..20))
+}
+
+END

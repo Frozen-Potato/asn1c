@@ -62,6 +62,19 @@ const struct asn_encoding_constraints_s *asn_random_fill_constraints(
     struct asn_encoding_constraints_s *tmp);
 
 /*
+ * Maximum redraws of a member whose WITH COMPONENT(S) constraint is broken.
+ */
+#define ASN__INNER_REDRAWS 1000
+
+/*
+ * Single draw of a member without inner-constraint redraws.
+ */
+asn_random_fill_result_t asn_random_fill_once(
+    const struct asn_TYPE_descriptor_s *td, void **struct_ptr,
+    const struct asn_encoding_constraints_s *memb_constraints,
+    size_t max_length);
+
+/*
  * Returns 0 if the structure was properly initialized, -1 otherwise.
  * The (approx_max_length_limit) specifies the approximate limit of the
  * resulting structure in units closely resembling bytes. The actual result

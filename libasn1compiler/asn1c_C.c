@@ -7598,11 +7598,35 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	return 1;
 }
 
+/*
+ * Emit `static const uint8_t defv[] = { ... };` holding the minimal
+ * two's-complement big-endian representation of v (X.690 8.3.2).
+ */
+static void
+emit_default_integer_bytes(arg_t *arg, asn1c_integer_t v) {
+	uint8_t buf[sizeof(v) + 1];
+	uint8_t *bp = buf;
+	const uint8_t *p;
+
+	do {
+		*bp++ = (uint8_t)(v & 0xff);
+		v >>= 8;
+	} while(!((v == 0 && !(bp[-1] & 0x80))
+		  || (v == -1 && (bp[-1] & 0x80))));
+
+	OUT("static const uint8_t defv[] = { ");
+	for(p = bp - 1; p >= buf; p--) {
+		OUT("0x%02x%s", *p, (p > buf) ? ", " : "");
+	}
+	OUT(" };\n");
+}
+
 static int
 try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	int save_target = arg->target->target;
 	asn1p_expr_type_e etype = expr_get_type(arg, expr);
 	int fits_long = 0;
+	int fits_int64 = 0;
 	int dfl_unsigned = 0;
 	const char *why = NULL;
 	int fatal = 0;
@@ -7626,89 +7650,114 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		fits_long = 1;
         /* Fall through */
 	case ASN_BASIC_INTEGER:
-	case ASN_BASIC_ENUMERATED:
+	case ASN_BASIC_ENUMERATED: {
+		asn1c_integer_t dv_int = expr->marker.default_value->value.v_integer;
 		if(!fits_long)
 			fits_long = asn1c_type_fits_long(arg, expr)!=FL_NOTFIT;
-		dfl_unsigned = expr->marker.default_value->value.v_integer
-			> (asn1c_integer_t)9223372036854775807LL;
-		if(fits_long && !expr->marker.default_value->value.v_integer)
+		dfl_unsigned = dv_int > (asn1c_integer_t)9223372036854775807LL;
+		fits_int64 = (dv_int >= (asn1c_integer_t)(-9223372036854775807LL - 1)
+			      && dv_int <= (asn1c_integer_t)18446744073709551615ULL);
+		if(fits_long && !dv_int)
 			expr->marker.flags &= ~EM_INDIRECT;
 		if(!out) {
             if(C99_MODE) OUT(".default_value_cmp = ");
 			OUT("&asn_DFL_%d_cmp_%s,",
 				expr->_type_unique_index,
-				default_name_suffix(expr->marker.default_value->value.v_integer));
+				default_name_suffix(dv_int));
             OUT("\t/* Compare DEFAULT %s */\n",
-				asn1p_itoa(expr->marker.default_value->value.v_integer));
+				asn1p_itoa(dv_int));
             if(C99_MODE) OUT(".default_value_set = ");
 			OUT("&asn_DFL_%d_set_%s,",
 				expr->_type_unique_index,
-				default_name_suffix(expr->marker.default_value->value.v_integer));
+				default_name_suffix(dv_int));
             OUT("\t/* Set DEFAULT %s */\n",
-				asn1p_itoa(expr->marker.default_value->value.v_integer));
+				asn1p_itoa(dv_int));
 			return 1;
 		}
 		REDIR(OT_STAT_DEFS);
 
 		OUT("static int asn_DFL_%d_cmp_%s(const void *sptr) {\n",
 			expr->_type_unique_index,
-			default_name_suffix(expr->marker.default_value->value.v_integer));
+			default_name_suffix(dv_int));
 		INDENT(+1);
+		if(!fits_long && !fits_int64)
+			emit_default_integer_bytes(arg, dv_int);
 		OUT("const %s *st = sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
-		if(!fits_long)	/* declared before any statement (C89) */
+		if(!fits_long && fits_int64)	/* declared before any statement (C89) */
 			OUT("%s value;\n", dfl_unsigned ? "asn_uint_t" : "asn_int_t");
 		OUT("\n");
-		OUT("if(!st) {\n");
-        OUT("\treturn -1; /* No value is not a default value */\n");
-		OUT("}\n");
-		OUT("\n");
-		OUT("/* Test default value %s */\n",
-			asn1p_itoa(expr->marker.default_value->value.v_integer));
-		if(fits_long) {
-			OUT("return (*st != %s);\n",
-				default_c_literal(expr->marker.default_value->value.v_integer));
+		if(!fits_long && !fits_int64) {
+			OUT("if(!st || !st->buf || st->size == 0) {\n");
+			OUT("\treturn -1; /* No value is not a default value */\n");
+			OUT("}\n");
+			OUT("\n");
+			OUT("/* Test default value %s */\n", asn1p_itoa(dv_int));
+			OUT("return (asn_INTEGER_cmp_bound(st, defv, sizeof(defv)) != 0);\n");
 		} else {
-			/*
-			 * Above INT64_MAX the value is read unsigned; that reader
-			 * refuses a negative INTEGER, which is then not the DEFAULT.
-			 */
-			OUT("if(asn_INTEGER2%s64(st, &value))\n",
-				dfl_unsigned ? "uint" : "int");
-			OUT("\treturn -1;\n");
-			OUT("return (value != %s);\n",
-				default_c_literal(expr->marker.default_value->value.v_integer));
+			OUT("if(!st) {\n");
+			OUT("\treturn -1; /* No value is not a default value */\n");
+			OUT("}\n");
+			OUT("\n");
+			OUT("/* Test default value %s */\n", asn1p_itoa(dv_int));
+			if(fits_long) {
+				OUT("return (*st != %s);\n", default_c_literal(dv_int));
+			} else {
+				OUT("if(asn_INTEGER2%s64(st, &value))\n",
+					dfl_unsigned ? "uint" : "int");
+				OUT("\treturn -1;\n");
+				OUT("return (value != %s);\n", default_c_literal(dv_int));
+			}
 		}
 		INDENT(-1);
 		OUT("}\n");
 
 		OUT("static int asn_DFL_%d_set_%s(void **sptr) {\n",
 			expr->_type_unique_index,
-			default_name_suffix(expr->marker.default_value->value.v_integer));
+			default_name_suffix(dv_int));
 		INDENT(+1);
+		if(!fits_long && !fits_int64)
+			emit_default_integer_bytes(arg, dv_int);
 		OUT("%s *st = *sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
-		OUT("\n");
-		OUT("if(!st) {\n");
-		OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
-		OUT("\tif(!st) return -1;\n");
-		OUT("}\n");
-		OUT("\n");
-		OUT("/* Install default value %s */\n",
-			asn1p_itoa(expr->marker.default_value->value.v_integer));
-		if(fits_long) {
-			OUT("*st = ");
-			OUT("%s", default_c_literal(expr->marker.default_value->value.v_integer));
-			OUT(";\n");
+		if(!fits_long && !fits_int64) {
+			OUT("uint8_t *buf = MALLOC(sizeof(defv));\n");
+			OUT("\n");
+			OUT("if(!buf) return -1;\n");
+			OUT("memcpy(buf, defv, sizeof(defv));\n");
+			OUT("\n");
+			OUT("if(st) {\n");
+			OUT("\tFREEMEM(st->buf);\n");
+			OUT("} else {\n");
+			OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+			OUT("\tif(!st) { FREEMEM(buf); return -1; }\n");
+			OUT("}\n");
+			OUT("\n");
+			OUT("/* Install default value %s */\n", asn1p_itoa(dv_int));
+			OUT("st->buf = buf;\n");
+			OUT("st->size = sizeof(defv);\n");
 			OUT("return 0;\n");
 		} else {
-			OUT("return asn_%s642INTEGER(st, ", dfl_unsigned ? "uint" : "int");
-			OUT("%s", default_c_literal(expr->marker.default_value->value.v_integer));
-			OUT(");\n");
+			OUT("\n");
+			OUT("if(!st) {\n");
+			OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+			OUT("\tif(!st) return -1;\n");
+			OUT("}\n");
+			OUT("\n");
+			OUT("/* Install default value %s */\n", asn1p_itoa(dv_int));
+			if(fits_long) {
+				OUT("*st = %s;\n", default_c_literal(dv_int));
+				OUT("return 0;\n");
+			} else {
+				OUT("return asn_%s642INTEGER(st, %s);\n",
+					dfl_unsigned ? "uint" : "int",
+					default_c_literal(dv_int));
+			}
 		}
 		INDENT(-1);
 		OUT("}\n");
 
 		REDIR(save_target);
 		return 1;
+	}
 	case ASN_BASIC_NULL:
 		return try_inline_null_default(arg, expr, out);
 	case ASN_BASIC_REAL:

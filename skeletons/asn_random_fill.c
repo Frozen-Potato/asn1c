@@ -97,10 +97,10 @@ asn_random_fill_constraints(const asn_TYPE_descriptor_t *td,
     return tmp;
 }
 
-static asn_random_fill_result_t
-asn__random_fill_member_once(const asn_TYPE_descriptor_t *td, void **sptr,
-                             const asn_encoding_constraints_t *constr,
-                             size_t max_length) {
+asn_random_fill_result_t
+asn_random_fill_once(const asn_TYPE_descriptor_t *td, void **sptr,
+                     const asn_encoding_constraints_t *constr,
+                     size_t max_length) {
     asn_encoding_constraints_t merged;
     const asn_ioc_key_t *key = constr ? constr->ioc_key : 0;
     asn_random_fill_result_t res;
@@ -144,8 +144,6 @@ asn__random_fill_member_once(const asn_TYPE_descriptor_t *td, void **sptr,
  * value of the type (51.8.2), and drawing the components one by one can
  * make one: draw again, a bounded number of times, and then fail.
  */
-#define ASN__INNER_REDRAWS 1000
-
 asn_random_fill_result_t
 asn_random_fill_member(const asn_TYPE_descriptor_t *td, void **sptr,
                        const asn_encoding_constraints_t *constr,
@@ -157,14 +155,14 @@ asn_random_fill_member(const asn_TYPE_descriptor_t *td, void **sptr,
     int tries;
 
     if(!inner) inner = td->encoding_constraints.inner_constraints;
-    res = asn__random_fill_member_once(td, sptr, constr, max_length);
+    res = asn_random_fill_once(td, sptr, constr, max_length);
     if(!inner || res.code != ARFILL_OK || !*sptr) return res;
 
     for(tries = 0; ; tries++) {
         if(inner(td, *sptr, 0, 0) == 0) return res;
         if(tries >= ASN__INNER_REDRAWS) break;
         ASN_STRUCT_RESET(*td, *sptr);
-        res = asn__random_fill_member_once(td, sptr, constr, max_length);
+        res = asn_random_fill_once(td, sptr, constr, max_length);
         if(res.code != ARFILL_OK || !*sptr) break;
     }
     /* No draw was a value of the type */

@@ -3738,18 +3738,14 @@ int
 SEQUENCE_open_alt_fill(const asn_TYPE_member_t *elm, void *base,
                        unsigned presence, size_t max_length) {
     const asn_TYPE_member_t *alt = &elm->type->elements[presence - 1];
-    asn_encoding_constraints_t merged;
     asn_random_fill_result_t res;
     void *inner;
 
     if(!alt->type->op->random_fill) return 0;
     inner = (char *)base + alt->memb_offset;
     /* the alternative has no constraints of its own: those of its type */
-    res = alt->type->op->random_fill(
-        alt->type, &inner,
-        asn_random_fill_constraints(alt->type, &alt->encoding_constraints,
-                                    &merged),
-        max_length);
+    res = asn_random_fill_member(
+        alt->type, &inner, &alt->encoding_constraints, max_length);
     return res.code == ARFILL_OK
            && CHOICE_variant_set_presence(elm->type, base, presence) == 0;
 }
@@ -3796,6 +3792,47 @@ SEQUENCE__fill_deferred(const asn_TYPE_member_t *elm) {
                && (elm->flags & ATF_GROUP_OUTER));
 }
 
+asn_random_fill_result_t
+SEQUENCE_outer_random_fill(const asn_TYPE_member_t *elm, void **memb_ptr2,
+                           const void *st, size_t max_length) {
+    asn_constr_check_f *inner = elm->encoding_constraints.inner_constraints;
+    asn_random_fill_result_t res;
+    asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
+    int given;
+    int tries;
+
+    if(!(elm->flags & ATF_OUTER_REF))
+        return asn_random_fill_member(elm->type, memb_ptr2,
+                                      &elm->encoding_constraints, max_length);
+
+    if(!inner) inner = elm->type->encoding_constraints.inner_constraints;
+    given = (*memb_ptr2 != 0);
+    if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) return result_failed;
+    res = asn_random_fill_once(elm->type, memb_ptr2,
+                               &elm->encoding_constraints, max_length);
+    if(!inner || res.code != ARFILL_OK || !*memb_ptr2) return res;
+
+    for(tries = 0; ; tries++) {
+        if(inner(elm->type, *memb_ptr2, 0, 0) == 0) return res;
+        if(tries >= ASN__INNER_REDRAWS) break;
+        ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
+        if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) break;
+        res = asn_random_fill_once(elm->type, memb_ptr2,
+                                   &elm->encoding_constraints, max_length);
+        if(res.code != ARFILL_OK || !*memb_ptr2) break;
+    }
+    if(*memb_ptr2) {
+        if(given) {
+            ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
+        } else {
+            ASN_STRUCT_FREE(*elm->type, *memb_ptr2);
+            *memb_ptr2 = 0;
+        }
+    }
+    if(res.code == ARFILL_OK) res = result_failed;
+    return res;
+}
+
 /*
  * Fill a member of the second kind with _asn_outer set to st.
  * Returns 1 when filled, 0 when left absent, -1 on failure.
@@ -3823,10 +3860,8 @@ SEQUENCE__outer_fill(const asn_TYPE_member_t *elm, void *st,
             memb_ptr = (char *)st + elm->memb_offset;
             memb_ptr2 = &memb_ptr;
         }
-        if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) return -1;
     }
-    res = elm->type->op->random_fill(elm->type, memb_ptr2,
-                                     &elm->encoding_constraints, max_length);
+    res = SEQUENCE_outer_random_fill(elm, memb_ptr2, st, max_length);
     if(res.code == ARFILL_OK) return 1;
     SEQUENCE__open_clear(elm, st);
     return res.code == ARFILL_FAILED ? -1 : 0;

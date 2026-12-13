@@ -173,6 +173,14 @@ void *SEQUENCE_group_with_outer(const asn_TYPE_member_t *group,
 int SEQUENCE_open_alt_fill(const asn_TYPE_member_t *elm, void *base,
                            unsigned presence, size_t max_length);
 
+/*
+ * Random fill for a member that may carry ATF_OUTER_REF: sets _asn_outer
+ * before each draw and re-applies it across inner-constraint redraws.
+ */
+asn_random_fill_result_t SEQUENCE_outer_random_fill(
+    const asn_TYPE_member_t *elm, void **memb_ptr2, const void *st,
+    size_t max_length);
+
 /* A member with ATF_OUTER_REF (a SEQUENCE, SET, CHOICE, SET OF or SEQUENCE OF
  * on the way from an open type to the component that selects its type, X.682
  * 10.10): before the decoders of st (the structure that holds it) decode it,

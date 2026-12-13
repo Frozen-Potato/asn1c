@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed: -fwide-types INTEGER DEFAULT values beyond 64 bits (and negative
+      values below INT64_MIN) now emit minimal two's-complement bytes in
+      asn_DFL_*_cmp / _set compared via asn_INTEGER_cmp_bound() instead of
+      overflowing 64-bit integer literals (KNOWN-ISSUES row 331). Test:
+      check-479.
+    * Fixed: a member typed by a fixed-type value field or fixed-type value
+      set field of a constructed type (including all-capitals type names and
+      SEQUENCE OF) now resolves to the field's Type (X.681 14.3) and supports
+      WITH COMPONENT(S) (KNOWN-ISSUES row 334). Test: check-480.
+    * Fixed: random filling of open types (SEQUENCE_open_alt_fill) and
+      outer-referenced members (SEQUENCE__outer_fill, CHOICE_random_fill) now
+      routes through asn_random_fill_member() / SEQUENCE_outer_random_fill()
+      so WITH COMPONENTS redraws run and _asn_outer is preserved across
+      redraws (KNOWN-ISSUES row 335). Test: check-481.
     * Fixed: BMPString and UniversalString permitted-alphabet PER tables and
       character maps now use Unicode code points rather than UTF-8 bytes, and
       emit canonical interval maps when code points exceed 255 (KNOWN-ISSUES
