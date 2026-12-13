@@ -10,6 +10,7 @@ typedef struct asn1p_paramlist_s {
 	struct asn1p_param_s {
 		/* Translated from */
 		asn1p_ref_t	*governor;
+		struct asn1p_expr_s *governor_expr;
 		char		*argument;
 	} *params;
 	int params_count;
@@ -27,6 +28,8 @@ asn1p_paramlist_t *asn1p_paramlist_clone(asn1p_paramlist_t *ref);
 
 int asn1p_paramlist_add_param(asn1p_paramlist_t *,
 		asn1p_ref_t *opt_gov, char *arg);
+int asn1p_paramlist_add_param_expr(asn1p_paramlist_t *,
+		asn1p_ref_t *opt_gov, struct asn1p_expr_s *opt_gov_expr, char *arg);
 
 
 #endif	/* ASN1_PARSER_PARAMETERIZATION_H */

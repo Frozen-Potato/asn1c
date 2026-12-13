@@ -1,0 +1,11 @@
+-- SE: Fixer error expected
+-- Inverted ValueRange from parameterized bounds (X.680 49.7, 51.4).
+
+ModuleRangeEmptyParamSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 468 1 }
+	DEFINITIONS ::=
+BEGIN
+	W { INTEGER:lo, INTEGER:hi } ::= INTEGER (lo..hi)
+	I ::= W { 4, 2 }
+END

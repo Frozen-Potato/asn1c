@@ -1,0 +1,10 @@
+-- SE: Fixer error expected
+-- Inverted ValueRange in SIZE constraint (X.680 49.7, 51.4, 51.5).
+
+ModuleRangeEmptySizeSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 468 4 }
+	DEFINITIONS ::=
+BEGIN
+	S ::= OCTET STRING (SIZE (4..2))
+END

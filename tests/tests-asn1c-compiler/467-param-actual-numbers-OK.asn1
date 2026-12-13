@@ -1,0 +1,37 @@
+-- OK: Everything is fine
+-- Parameterized instances with two or more plain numbers and other literals.
+-- See check-467.
+
+ModuleParamActualNumbers
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 467 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	W { INTEGER:lo, INTEGER:hi } ::= INTEGER (lo..hi)
+	W4 { INTEGER:a, INTEGER:b, INTEGER:c, INTEGER:d } ::= SEQUENCE {
+		x INTEGER (a..b),
+		y INTEGER (c..d)
+	}
+	R { REAL:lo, REAL:hi } ::= REAL (lo..hi)
+	B { BOOLEAN:a, BOOLEAN:b } ::= SEQUENCE {
+		x BOOLEAN DEFAULT a,
+		y BOOLEAN DEFAULT b
+	}
+	S { IA5String:a, IA5String:b } ::= SEQUENCE {
+		x IA5String DEFAULT a,
+		y IA5String DEFAULT b
+	}
+	Mix { INTEGER:n, IA5String:s } ::= SEQUENCE {
+		x INTEGER DEFAULT n,
+		y IA5String DEFAULT s
+	}
+
+	I1 ::= W { 2, 4 }
+	I2 ::= W4 { 1, 2, 3, 4 }
+	I3 ::= W { -5, -1 }
+	I4 ::= W { -2, 4 }
+	R1 ::= R { 1.5, 2.5 }
+	B1 ::= B { TRUE, FALSE }
+	S1 ::= S { "hi", "lo" }
+	M1 ::= Mix { 2, "ok" }
+END

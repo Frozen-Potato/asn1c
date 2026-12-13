@@ -2120,6 +2120,18 @@ asn1constraint_compute_constraint_range(
 		return range;
 	}
 
+	if(ct->type != ACT_EL_VALUE
+	   && range->el_count == 0
+	   && _edge_compare(&range->left, &range->right) > 0) {
+		FATAL("Range %s is empty (lower bound exceeds upper bound) "
+			"for %s at line %d (X.680 49.7, 51.4)",
+			_range_string(range),
+			dbg_name ? dbg_name : "?", ct->_lineno);
+		_range_free(range);
+		errno = EPERM;
+		return NULL;
+	}
+
 	if(minmax) {
 		asn1cnst_range_t *clone;
 

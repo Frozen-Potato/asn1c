@@ -652,6 +652,11 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 			}
 			return clone;
 		case ATV_TYPE:
+			if(resolver) {
+				clone = resolver(v, rarg);
+				if(clone) return clone;
+				else if(errno != ESRCH) return NULL;
+			}
 			return asn1p_value_fromtype(v->value.v_type);
 		case ATV_INTEGER:
 		case ATV_MIN:

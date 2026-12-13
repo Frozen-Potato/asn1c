@@ -1,0 +1,17 @@
+-- OK: Everything is fine
+-- Constructed and constrained Type as parameter governor (X.683 8.3).
+-- See check-465.
+
+ModuleParamGovType
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 465 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	F1 { SEQUENCE OF INTEGER:l } ::= SEQUENCE { a INTEGER DEFAULT 0 }
+	F2 { INTEGER (1..5):l } ::= INTEGER (l..5)
+	F3 { SEQUENCE { a INTEGER }:s } ::= SEQUENCE { x INTEGER DEFAULT 0 }
+	F4 { [0] INTEGER:t } ::= INTEGER (t..10)
+
+	I2 ::= F2 { 3 }
+	I4 ::= F4 { 2 }
+END

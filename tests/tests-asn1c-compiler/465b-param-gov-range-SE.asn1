@@ -1,0 +1,11 @@
+-- SE: Fixer error expected
+-- Value actual parameter outside INTEGER (1..5) governor (X.683 8.3, 9.6).
+
+ModuleParamGovRangeSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 465 2 }
+	DEFINITIONS ::=
+BEGIN
+	F { INTEGER (1..5):l } ::= INTEGER (l..5)
+	I ::= F { 6 }
+END

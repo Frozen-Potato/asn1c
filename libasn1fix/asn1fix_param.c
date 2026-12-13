@@ -77,7 +77,8 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		int pi;
 		for(pi = 0; ap && pi < expr->lhs_params->params_count;
 				pi++, ap = TQ_NEXT(ap, next)) {
-			if(expr->lhs_params->params[pi].governor
+			if((expr->lhs_params->params[pi].governor
+			    || expr->lhs_params->params[pi].governor_expr)
 			   || ap->meta_type != AMT_VALUE || !ap->value
 			   || ap->value->type != ATV_NULL)
 				continue;
@@ -99,10 +100,12 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		TQ_FOR(ap, &rhs_pspecs->members, next) {
 			if(pi < expr->lhs_params->params_count
 			   && !expr->lhs_params->params[pi].governor
+			   && !expr->lhs_params->params[pi].governor_expr
 			   && ap->meta_type == AMT_VALUE)
 				bad = 2;
 			else if(pi < expr->lhs_params->params_count
-			   && expr->lhs_params->params[pi].governor
+			   && (expr->lhs_params->params[pi].governor
+			       || expr->lhs_params->params[pi].governor_expr)
 			   && ap->meta_type == AMT_TYPE)
 				bad = 3;
 			pi++;
@@ -363,7 +366,8 @@ find_target_specialization_bystr(resolver_arg_t *rarg, char *refstr) {
 		if(strcmp(param->argument, refstr))
 			continue;
 
-		rarg->target_governed = (param->governor != NULL);
+		rarg->target_governed = (param->governor != NULL
+					 || param->governor_expr != NULL);
 		return target;
 	}
 	if(i != rarg->lhs_params->params_count) {

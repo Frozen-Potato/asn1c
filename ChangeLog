@@ -1,4 +1,19 @@
 0.9.29-go.29:
+    * Fixed: Built-in string and time types as parameter governors no longer
+      abort in asn1p_ref_add_component (KNOWN-ISSUES row 326). Test: check-464.
+    * Fixed: Any Type is accepted as a parameter governor in the grammar and
+      value actual parameters are judged against the governor's type and
+      constraints (KNOWN-ISSUES row 327). Test: check-465.
+    * Fixed: Value set parameters used as constraints (e.g. INTEGER (Vs)) are
+      substituted during specialization (KNOWN-ISSUES row 328). Test:
+      check-466.
+    * Fixed: Parameterized instances with two or four plain numbers (e.g.
+      W { 2, 4 }, W4 { 1, 2, 3, 4 }) are parsed as ActualParameterList instead
+      of TOK_tuple/TOK_quadruple (KNOWN-ISSUES row 332). Test: check-467.
+    * Fixed: Inverted ValueRange (lower bound exceeds upper bound) is refused
+      with a diagnostic instead of aborting in _range_overlap (KNOWN-ISSUES
+      row 333). Test: 468-range-empty-param-SE, 468b-range-empty-int-SE,
+      468c-range-empty-valref-SE, 468d-range-empty-size-SE.
     * Fixed: WITH COMPONENTS and WITH COMPONENT (X.680 51.8) joined by UNION,
       INTERSECTION, EXCEPT and ALL EXCEPT (with the constraints of the parent
       and a SIZE of the list), nested in a component's constraint at any

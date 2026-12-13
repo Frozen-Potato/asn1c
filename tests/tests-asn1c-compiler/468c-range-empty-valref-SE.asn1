@@ -1,0 +1,11 @@
+-- SE: Fixer error expected
+-- Inverted ValueRange with value reference (X.680 49.7, 51.4).
+
+ModuleRangeEmptyValrefSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 468 3 }
+	DEFINITIONS ::=
+BEGIN
+	lo INTEGER ::= 4
+	T ::= INTEGER (lo..2)
+END

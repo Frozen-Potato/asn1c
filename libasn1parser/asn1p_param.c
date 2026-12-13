@@ -28,8 +28,10 @@ asn1p_paramlist_free(asn1p_paramlist_t *pl) {
 			int i = pl->params_count;
 			while(i--) {
 				asn1p_ref_free(pl->params[i].governor);
+				asn1p_expr_free(pl->params[i].governor_expr);
 				free(pl->params[i].argument);
 				pl->params[i].governor = 0;
+				pl->params[i].governor_expr = 0;
 				pl->params[i].argument = 0;
 			}
 			free(pl->params);
@@ -42,6 +44,12 @@ asn1p_paramlist_free(asn1p_paramlist_t *pl) {
 
 int
 asn1p_paramlist_add_param(asn1p_paramlist_t *pl, asn1p_ref_t *gov, char *arg) {
+	return asn1p_paramlist_add_param_expr(pl, gov, NULL, arg);
+}
+
+int
+asn1p_paramlist_add_param_expr(asn1p_paramlist_t *pl, asn1p_ref_t *gov,
+		asn1p_expr_t *gov_expr, char *arg) {
 
 	if(!pl || !arg) {
 		errno = EINVAL;
@@ -59,21 +67,48 @@ asn1p_paramlist_add_param(asn1p_paramlist_t *pl, asn1p_ref_t *gov, char *arg) {
 		if(p) {
 			pl->params = p;
 			pl->params_size = newsize;
-			memset(&pl->params[pl->params_count], 0,
-				(newsize - pl->params_size)
-				* sizeof(pl->params[0]));
 		} else {
 			return -1;
 		}
 
 	}
 
+	if(!gov && gov_expr && gov_expr->expr_type == A1TC_REFERENCE
+	   && !gov_expr->constraints && !gov_expr->rhs_pspecs
+	   && gov_expr->tag.tag_class == TC_NOCLASS && gov_expr->reference) {
+		gov = gov_expr->reference;
+	}
+
 	if(gov) {
 		pl->params[pl->params_count].governor = asn1p_ref_clone(gov);
 		if(pl->params[pl->params_count].governor == NULL)
 			return -1;
+	} else if(gov_expr && gov_expr->meta_type == AMT_TYPE
+	          && !gov_expr->constraints && !gov_expr->rhs_pspecs
+	          && gov_expr->tag.tag_class == TC_NOCLASS
+	          && TQ_FIRST(&gov_expr->members) == NULL
+	          && ASN_EXPR_TYPE2STR(gov_expr->expr_type)) {
+		asn1p_ref_t *ref = asn1p_ref_new(gov_expr->_lineno, gov_expr->module);
+		if(!ref || asn1p_ref_add_component(ref,
+				ASN_EXPR_TYPE2STR(gov_expr->expr_type),
+				RLT_UNKNOWN)) {
+			asn1p_ref_free(ref);
+			return -1;
+		}
+		pl->params[pl->params_count].governor = ref;
 	} else {
 		pl->params[pl->params_count].governor = 0;
+	}
+
+	if(gov_expr) {
+		pl->params[pl->params_count].governor_expr = asn1p_expr_clone(gov_expr, 0);
+		if(pl->params[pl->params_count].governor_expr == NULL) {
+			asn1p_ref_free(pl->params[pl->params_count].governor);
+			pl->params[pl->params_count].governor = 0;
+			return -1;
+		}
+	} else {
+		pl->params[pl->params_count].governor_expr = 0;
 	}
 
 	pl->params[pl->params_count].argument = strdup(arg);
@@ -82,6 +117,7 @@ asn1p_paramlist_add_param(asn1p_paramlist_t *pl, asn1p_ref_t *gov, char *arg) {
 		return 0;
 	} else {
 		asn1p_ref_free(pl->params[pl->params_count].governor);
+		asn1p_expr_free(pl->params[pl->params_count].governor_expr);
 		return -1;
 	}
 }
@@ -94,8 +130,9 @@ asn1p_paramlist_clone(asn1p_paramlist_t *pl) {
 	if(newpl) {
 		int i;
 		for(i = 0; i < pl->params_count; i++) {
-			if(asn1p_paramlist_add_param(newpl,
+			if(asn1p_paramlist_add_param_expr(newpl,
 				pl->params[i].governor,
+				pl->params[i].governor_expr,
 				pl->params[i].argument
 			)) {
 				asn1p_paramlist_free(newpl);

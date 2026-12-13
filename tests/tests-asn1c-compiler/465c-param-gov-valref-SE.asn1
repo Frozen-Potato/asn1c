@@ -1,0 +1,12 @@
+-- SE: Fixer error expected
+-- Value reference actual parameter outside INTEGER (1..5) governor.
+
+ModuleParamGovValrefSE
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 465 3 }
+	DEFINITIONS ::=
+BEGIN
+	v INTEGER ::= 6
+	F { INTEGER (1..5):l } ::= INTEGER (l)
+	I ::= F { v }
+END

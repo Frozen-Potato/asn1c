@@ -15,6 +15,7 @@ static int asn1f_fix_constructed(arg_t *arg);	/* For SEQUENCE/SET/CHOICE */
 static int asn1f_resolve_constraints(arg_t *arg); /* For subtype constraints */
 static int asn1f_check_constraints(arg_t *arg);	/* For subtype constraints */
 static int asn1f_check_default_in_subtype(arg_t *arg);
+static int asn1f_check_param_governors(arg_t *arg);
 static int asn1f_check_duplicate(arg_t *arg);
 static int asn1f_apply_unique_index(arg_t *arg);
 static int phase_1_1(arg_t *arg, int prm2);
@@ -362,6 +363,9 @@ asn1f_fix_module__phase_2(arg_t *arg) {
 		 * definition itself is not).
 		 */
 		ret = asn1f_recurse_expr(arg, asn1f_check_default_in_subtype);
+		RET2RVAL(ret, rvalue);
+
+		ret = asn1f_recurse_expr(arg, asn1f_check_param_governors);
 		RET2RVAL(ret, rvalue);
 
 		/*
@@ -1115,6 +1119,83 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 	return 0;
 }
 
+/*
+ * Check each value actual parameter of a parameterized specialization against
+ * its parameter governor (X.683 8.3, 9.6).
+ */
+static int
+asn1f_check_param_governors(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	asn1p_expr_t *ap;
+	int pi;
+	int rvalue = 0;
+
+	if(!expr->lhs_params || expr->spec_index < 0 || !expr->rhs_pspecs)
+		return 0;
+
+	ap = TQ_FIRST(&expr->rhs_pspecs->members);
+	for(pi = 0; ap && pi < expr->lhs_params->params_count;
+			pi++, ap = TQ_NEXT(ap, next)) {
+		struct asn1p_param_s *param = &expr->lhs_params->params[pi];
+		asn1p_expr_t *gov_expr;
+		arg_t garg;
+		int ret;
+
+		if(ap->meta_type != AMT_VALUE || !ap->value)
+			continue;
+		if(!param->governor_expr && !param->governor)
+			continue;
+
+		if(param->governor_expr) {
+			gov_expr = asn1p_expr_clone(param->governor_expr, 0);
+		} else {
+			gov_expr = asn1p_expr_new(expr->lhs_params->_lineno, expr->module);
+			if(gov_expr) {
+				gov_expr->meta_type = AMT_TYPEREF;
+				gov_expr->expr_type = A1TC_REFERENCE;
+				gov_expr->reference = asn1p_ref_clone(param->governor);
+			}
+		}
+		if(!gov_expr)
+			return -1;
+
+		free(gov_expr->Identifier);
+		gov_expr->Identifier = strdup(param->argument ? param->argument : "?");
+		gov_expr->_lineno = ap->_lineno ? ap->_lineno : expr->rhs_pspecs->_lineno;
+		gov_expr->marker.default_value = asn1p_value_clone(ap->value);
+		if(!gov_expr->module)
+			gov_expr->module = expr->module ? expr->module : arg->mod;
+
+		garg = *arg;
+		garg.expr = gov_expr;
+		garg.mod = ap->module ? ap->module : arg->mod;
+		ret = asn1f_fix_dereference_defaults(&garg);
+		RET2RVAL(ret, rvalue);
+
+		garg.mod = gov_expr->module ? gov_expr->module : arg->mod;
+		if(!ret) {
+			ret = asn1f_fix_simple(&garg);
+			RET2RVAL(ret, rvalue);
+		}
+		if(!ret) {
+			ret = asn1f_resolve_constraints(&garg);
+			RET2RVAL(ret, rvalue);
+		}
+		if(!ret) {
+			ret = asn1f_check_constraints(&garg);
+			RET2RVAL(ret, rvalue);
+		}
+		if(!ret) {
+			ret = asn1f_check_default_in_subtype(&garg);
+			RET2RVAL(ret, rvalue);
+		}
+
+		asn1p_expr_free(gov_expr);
+	}
+
+	return rvalue;
+}
+
 static int
 asn1f_check_constraints(arg_t *arg) {
 	static enum asn1p_constraint_type_e test_types[] = {
@@ -1318,6 +1399,10 @@ asn1f_fix_late_specializations(arg_t *arg, int with_phase_2) {
                         ret = asn1f_recurse_expr(arg, asn1f_resolve_constraints);
                         RET2RVAL(ret, rvalue);
                         ret = asn1f_recurse_expr(arg, asn1f_check_constraints);
+                        RET2RVAL(ret, rvalue);
+                        ret = asn1f_recurse_expr(arg, asn1f_check_default_in_subtype);
+                        RET2RVAL(ret, rvalue);
+                        ret = asn1f_recurse_expr(arg, asn1f_check_param_governors);
                         RET2RVAL(ret, rvalue);
                         /* Continue the numbering of the parameterized type */
                         a1f_unique_index = asn1f_max_unique_index(expr);

@@ -1,0 +1,44 @@
+-- OK: Everything is fine
+-- Built-in string, time, and external types as parameter governors (X.683 8.3).
+-- See check-464.
+
+ModuleParamGovBuiltin
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 464 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	F1 { IA5String:s } ::= SEQUENCE { a IA5String DEFAULT s }
+	F2 { UTF8String:s } ::= SEQUENCE { a UTF8String DEFAULT s }
+	F3 { VisibleString:s } ::= SEQUENCE { a VisibleString DEFAULT s }
+	F4 { NumericString:s } ::= SEQUENCE { a NumericString DEFAULT s }
+	F5 { PrintableString:s } ::= SEQUENCE { a PrintableString DEFAULT s }
+	F6 { BMPString:s } ::= SEQUENCE { a BMPString DEFAULT s }
+	F7 { UniversalString:s } ::= SEQUENCE { a UniversalString DEFAULT s }
+	F8 { ObjectDescriptor:s } ::= SEQUENCE { a ObjectDescriptor DEFAULT s }
+	F9 { GeneralizedTime:t } ::= SEQUENCE { a GeneralizedTime DEFAULT t }
+	F10 { UTCTime:t } ::= SEQUENCE { a UTCTime DEFAULT t }
+	F11 { GeneralString:s } ::= SEQUENCE { a GeneralString DEFAULT s }
+	F12 { GraphicString:s } ::= SEQUENCE { a GraphicString DEFAULT s }
+	F13 { T61String:s } ::= SEQUENCE { a T61String DEFAULT s }
+	F14 { TeletexString:s } ::= SEQUENCE { a TeletexString DEFAULT s }
+	F15 { ISO646String:s } ::= SEQUENCE { a ISO646String DEFAULT s }
+	F16 { EXTERNAL:e } ::= INTEGER
+	F17 { EMBEDDED PDV:e } ::= INTEGER
+	F18 { CHARACTER STRING:e } ::= INTEGER
+
+	I1 ::= F1 { "hi" }
+	I2 ::= F2 { "utf8" }
+	I3 ::= F3 { "vis" }
+	I4 ::= F4 { "123" }
+	I5 ::= F5 { "abc" }
+	I6 ::= F6 { "bmp" }
+	I7 ::= F7 { "uni" }
+	I8 ::= F8 { "desc" }
+	I9 ::= F9 { "20260101000000Z" }
+	I10 ::= F10 { "2601010000Z" }
+	I11 ::= F11 { "gen" }
+	I12 ::= F12 { "gr" }
+	I13 ::= F13 { "t61" }
+	I14 ::= F14 { "ttx" }
+	I15 ::= F15 { "iso" }
+END

@@ -467,6 +467,11 @@ asn1print_params(const asn1p_paramlist_t *pl, enum asn1print_flags flags) {
 			if(pl->params[i].governor) {
 				asn1print_ref(pl->params[i].governor, flags);
 				safe_printf(":");
+			} else if(pl->params[i].governor_expr) {
+				asn1p_expr_t *ge = pl->params[i].governor_expr;
+				asn1print_expr(ge->module ? ge->module->asn1p : NULL,
+					ge->module, ge, flags, 0);
+				safe_printf(":");
 			}
 			safe_printf("%s", pl->params[i].argument);
 		}

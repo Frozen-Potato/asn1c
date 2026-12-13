@@ -248,7 +248,34 @@ value_resolver(asn1p_value_t *value, void *rarg) {
 		asn1p_expr_t *(*expr_resolve)(asn1p_expr_t *, void *arg);
 	} *varg = rarg;
 
-	if(!value || value->type != ATV_REFERENCED) {
+	if(!value) {
+		errno = ESRCH;
+		return NULL;
+	}
+
+	if(value->type == ATV_TYPE && value->value.v_type) {
+		target = asn1p_expr_clone_with_resolver(
+			value->value.v_type, varg->expr_resolve, rarg);
+		if(!target)
+			return NULL;
+		if(target->meta_type == AMT_VALUESET) {
+			if(!target->constraints) {
+				fprintf(stderr,
+				"FATAL: Parameterization did not resolve "
+				"value set reference at line %d\n",
+				value->value.v_type->_lineno);
+				asn1p_expr_free(target);
+				errno = EPERM;
+				return NULL;
+			}
+			cval = asn1p_value_fromconstr(target->constraints, 1);
+			asn1p_expr_free(target);
+			return cval;
+		}
+		return asn1p_value_fromtype(target);
+	}
+
+	if(value->type != ATV_REFERENCED) {
 		errno = ESRCH;
 		return NULL;
 	}

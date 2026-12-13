@@ -885,6 +885,53 @@ DefinedType:
 		$$->expr_type = A1TC_REFERENCE;
 		$$->meta_type = AMT_TYPEREF;
 	}
+	| ComplexTypeReference TOK_tuple {
+		asn1p_expr_t *list = NEW_EXPR();
+		asn1p_expr_t *p1 = NEW_EXPR();
+		asn1p_expr_t *p2 = NEW_EXPR();
+		checkmem(list);
+		checkmem(p1);
+		checkmem(p2);
+		p1->Identifier = strdup("?");
+		p1->expr_type = A1TC_REFERENCE;
+		p1->meta_type = AMT_VALUE;
+		p1->value = asn1p_value_fromint(($2 >> 4) & 0x7);
+		checkmem(p1->value);
+		p2->Identifier = strdup("?");
+		p2->expr_type = A1TC_REFERENCE;
+		p2->meta_type = AMT_VALUE;
+		p2->value = asn1p_value_fromint($2 & 0xf);
+		checkmem(p2->value);
+		asn1p_expr_add(list, p1);
+		asn1p_expr_add(list, p2);
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->reference = $1;
+		$$->rhs_pspecs = list;
+		$$->expr_type = A1TC_REFERENCE;
+		$$->meta_type = AMT_TYPEREF;
+	}
+	| ComplexTypeReference TOK_quadruple {
+		asn1p_expr_t *list = NEW_EXPR();
+		int i;
+		checkmem(list);
+		for(i = 3; i >= 0; i--) {
+			asn1p_expr_t *p = NEW_EXPR();
+			checkmem(p);
+			p->Identifier = strdup("?");
+			p->expr_type = A1TC_REFERENCE;
+			p->meta_type = AMT_VALUE;
+			p->value = asn1p_value_fromint(($2 >> (i * 8)) & 0xff);
+			checkmem(p->value);
+			asn1p_expr_add(list, p);
+		}
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->reference = $1;
+		$$->rhs_pspecs = list;
+		$$->expr_type = A1TC_REFERENCE;
+		$$->meta_type = AMT_TYPEREF;
+	}
 	;
 
 /*
@@ -937,17 +984,21 @@ ParameterArgumentList:
 		int ret;
 		$$ = asn1p_paramlist_new(yylineno);
 		checkmem($$);
-		ret = asn1p_paramlist_add_param($$, $1.governor, $1.argument);
+		ret = asn1p_paramlist_add_param_expr($$,
+			$1.governor, $1.governor_expr, $1.argument);
 		checkmem(ret == 0);
 		asn1p_ref_free($1.governor);
+		asn1p_expr_free($1.governor_expr);
 		free($1.argument);
 	}
 	| ParameterArgumentList ',' ParameterArgumentName {
 		int ret;
 		$$ = $1;
-		ret = asn1p_paramlist_add_param($$, $3.governor, $3.argument);
+		ret = asn1p_paramlist_add_param_expr($$,
+			$3.governor, $3.governor_expr, $3.argument);
 		checkmem(ret == 0);
 		asn1p_ref_free($3.governor);
+		asn1p_expr_free($3.governor_expr);
 		free($3.argument);
 	}
 	;
@@ -955,39 +1006,30 @@ ParameterArgumentList:
 ParameterArgumentName:
 	TypeRefName {
 		$$.governor = NULL;
+		$$.governor_expr = NULL;
 		$$.argument = $1;
 	}
-	| TypeRefName ':' Identifier {
-		int ret;
-		$$.governor = asn1p_ref_new(yylineno, currentModule);
-		ret = asn1p_ref_add_component($$.governor, $1, 0);
-		checkmem(ret == 0);
-		$$.argument = $3;
-		free($1);
-	}
-	| TypeRefName ':' TypeRefName {
-		int ret;
-		$$.governor = asn1p_ref_new(yylineno, currentModule);
-		ret = asn1p_ref_add_component($$.governor, $1, 0);
-		checkmem(ret == 0);
-		$$.argument = $3;
-		free($1);
-	}
-	| BasicTypeId ':' Identifier {
-		int ret;
-		$$.governor = asn1p_ref_new(yylineno, currentModule);
-		ret = asn1p_ref_add_component($$.governor,
-			ASN_EXPR_TYPE2STR($1), 1);
-		checkmem(ret == 0);
+	| UntaggedType ':' Identifier {
+		$$.governor = NULL;
+		$$.governor_expr = $1;
 		$$.argument = $3;
 	}
-	| BasicTypeId ':' TypeRefName {
-		int ret;
-		$$.governor = asn1p_ref_new(yylineno, currentModule);
-		ret = asn1p_ref_add_component($$.governor,
-			ASN_EXPR_TYPE2STR($1), 1);
-		checkmem(ret == 0);
+	| UntaggedType ':' TypeRefName {
+		$$.governor = NULL;
+		$$.governor_expr = $1;
 		$$.argument = $3;
+	}
+	| Tag UntaggedType ':' Identifier {
+		$$.governor = NULL;
+		$$.governor_expr = $2;
+		$$.governor_expr->tag = $1;
+		$$.argument = $4;
+	}
+	| Tag UntaggedType ':' TypeRefName {
+		$$.governor = NULL;
+		$$.governor_expr = $2;
+		$$.governor_expr->tag = $1;
+		$$.argument = $4;
 	}
 	;
 
