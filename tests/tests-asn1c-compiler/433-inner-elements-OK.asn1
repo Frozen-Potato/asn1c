@@ -1,0 +1,27 @@
+-- OK: Everything is fine
+-- WITH COMPONENTS (X.680 51.8) written on the element type of a SEQUENCE OF
+-- or SET OF (a type reference or a CHOICE written in place), and on a type
+-- that refers to itself. See check-433.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .433
+
+ModuleInnerElements
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 433 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Item ::= SEQUENCE { k INTEGER, v INTEGER OPTIONAL }
+	Items ::= SET OF Item (WITH COMPONENTS { ..., k (1..3), v PRESENT })
+
+	Choices ::= SEQUENCE OF CHOICE { p INTEGER, q BOOLEAN }
+		(WITH COMPONENTS { ..., q ABSENT })
+
+	Rec ::= SEQUENCE {
+		k INTEGER,
+		next Rec (WITH COMPONENTS { ..., k (1..2) }) OPTIONAL
+	}
+
+END

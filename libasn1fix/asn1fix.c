@@ -1133,6 +1133,12 @@ asn1f_check_constraints(arg_t *arg) {
 	ret = asn1constraint_pullup(arg);
 	RET2RVAL(ret, rvalue);
 
+	/* Inner subtyping (X.680 51.8): resolve and validate */
+	if(!ret) {
+		ret = asn1constraint_inner(arg, top_parent);
+		RET2RVAL(ret, rvalue);
+	}
+
 	for(i = 0; i < sizeof(test_types)/sizeof(test_types[0]); i++) {
 		range = asn1constraint_compute_constraint_range(
 				arg->expr->Identifier,

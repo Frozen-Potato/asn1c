@@ -9,6 +9,6 @@ Address ::= BunchOfStrings (SIZE(1..6)) (WITH COMPONENT (SIZE(1..32)))
 
 Type ::= SEQUENCE {
     one	 INTEGER DEFAULT 1
-} (WITH COMPONENTS { ..., one (1) PRESENT })
+} (WITH COMPONENTS { ..., one (1) })
 
 END

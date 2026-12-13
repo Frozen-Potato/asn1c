@@ -2765,11 +2765,15 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		int tchain = !tcheck && !arg->embed
 			&& table_check_holder(arg, expr) != NULL;
 		char pname[300];
+		const char *inner_name;
+		int ret_cc;
 		/* MKID() returns the same buffer each time and the constraint
 		 * code (a string type's character check) reuses it: keep the
 		 * name for the functions that follow */
 		snprintf(pname, sizeof(pname), "%s", MKID(expr));
 		p = pname;
+		/* WITH COMPONENT(S) of this type (X.680 51.8) */
+		inner_name = asn1c_inner_emit(arg, expr, NULL);
 		if(HIDE_INNER_DEFS || tcheck || tchain) OUT("static ");
 		OUT("int\n");
 		OUT("%s", p);
@@ -2781,9 +2785,11 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {");
 		OUT("\n");
 		DEBUG("expr constraint checking code for %s", p);
-		int cc_ret = asn1c_emit_constraint_checking_code(arg, 1);
-		if(cc_ret < 0) return -1;
-		if(cc_ret == 1) {
+		asn1c_constraint_inner_call(inner_name);
+		ret_cc = asn1c_emit_constraint_checking_code(arg, 1);
+		asn1c_constraint_inner_call(NULL);
+		if(ret_cc < 0) return -1;
+		if(ret_cc == 1) {
 			OUT("return asn_DEF_%s.encoding_constraints."
 				"general_constraints(td, sptr, ctfailcb, app_key);\n",
 				c_name(arg).type.base_name);
@@ -9257,6 +9263,8 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	asn1c_ioc_table_and_objset_t own_tao;
 	asn1c_ioc_table_and_objset_t open_tao;
 	asn1c_ioc_table_and_objset_t *key_ioc;
+	const char *inner_name;
+	int ret_cc;
 
 	/*
 	 * An open type is selected through the table of the set its own
@@ -9544,6 +9552,11 @@ selector:
 		goto tables;
 	REDIR(OT_CODE);
 
+	/* WITH COMPONENT(S) of the member (X.680 51.8); the type of a member
+	 * that is constructed has them in its own constraint function */
+	inner_name = NULL;
+	if(!(expr->expr_type & ASN_CONSTR_MASK))
+		inner_name = asn1c_inner_emit(arg, expr, NULL);
 	if(expr->_anonymous_type && !strcmp(expr->Identifier, "Member"))
 		p = asn1c_type_name(arg, expr, TNF_SAFE);
 	else
@@ -9559,9 +9572,11 @@ selector:
 	tmp_arg = *arg;
 	tmp_arg.expr = expr;
 	DEBUG("member constraint checking code for %s", p);
-	int cc_ret = asn1c_emit_constraint_checking_code(&tmp_arg, 0);
-	if(cc_ret < 0) return -1;
-	if(cc_ret == 1) {
+	asn1c_constraint_inner_call(inner_name);
+	ret_cc = asn1c_emit_constraint_checking_code(&tmp_arg, 0);
+	asn1c_constraint_inner_call(NULL);
+	if(ret_cc < 0) return -1;
+	if(ret_cc == 1) {
 		OUT("return td->encoding_constraints.general_constraints"
 			"(td, sptr, ctfailcb, app_key);\n");
 	}
@@ -9634,8 +9649,29 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	asn1c_ioc_table_and_objset_t draw_tao = { 0, 0, 0 };
 	ssize_t draw_column = -1;
 	int draw_key = 0;
+	char inner_wrap[120];
 
 	terminal = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+
+	/*
+	 * A SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF with WITH COMPONENT(S)
+	 * written in its own constraint (X.680 51.8): its constraint function
+	 * checks them before it does what the skeleton's does.
+	 */
+	inner_wrap[0] = '\0';
+	if(!(arg->flags & A1C_NO_CONSTRAINTS) && expr->combined_constraints
+	   && (expr->expr_type == ASN_CONSTR_SEQUENCE
+	       || expr->expr_type == ASN_CONSTR_SET
+	       || expr->expr_type == ASN_CONSTR_CHOICE
+	       || expr->expr_type == ASN_CONSTR_SEQUENCE_OF
+	       || expr->expr_type == ASN_CONSTR_SET_OF)) {
+		char base[120];
+		const char *iw;
+		snprintf(base, sizeof(base), "%s_constraint",
+			 asn1c_type_name(arg, arg->expr, TNF_SAFE));
+		iw = asn1c_inner_emit(arg, expr, base);
+		if(iw) snprintf(inner_wrap, sizeof(inner_wrap), "%s", iw);
+	}
 
 	if(emit_member_OER_constraints(arg, expr, "type"))
 		return -1;
@@ -9803,6 +9839,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		} else {
 			if (!expr->combined_constraints)
 				FUNCREF2(constraint);
+			else if(inner_wrap[0])
+				OUT("%s", inner_wrap);
 			else
 				FUNCREF(constraint);
 		}

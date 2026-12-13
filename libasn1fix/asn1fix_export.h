@@ -60,4 +60,20 @@ int asn1f_fix_dereference_values_ex(asn1p_t *asn, asn1p_module_t *mod,
 asn1p_expr_t *asn1f_find_ancestor_type_with_PER_constraint_ex(asn1p_t *asn,
 	asn1p_expr_t *expr);
 
+/*
+ * The components of a SEQUENCE, SET or CHOICE as the inner subtyping sees
+ * them (X.680 51.8): the members of a [[ ]] group in place of the group.
+ * `flags` gets ASN1F_INNER_* (the component may be constrained to be absent:
+ * marked OPTIONAL, 51.8.10.1; has a DEFAULT; is in a [[ ]] group), `index`
+ * the position. NULL if there is none.
+ */
+#define	ASN1F_INNER_OPTIONAL	1
+#define	ASN1F_INNER_DEFAULT	2
+#define	ASN1F_INNER_GROUP	4
+#define	ASN1F_INNER_MARKED	8	/* marked OPTIONAL itself */
+asn1p_expr_t *asn1f_inner_component_at(asn1p_expr_t *terminal, int index,
+				       int *flags);
+asn1p_expr_t *asn1f_inner_component(asn1p_expr_t *terminal, const char *name,
+				    int *flags, int *index);
+
 #endif	/* ASN1FIX_EXPORT_H */

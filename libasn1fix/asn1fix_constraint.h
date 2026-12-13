@@ -28,4 +28,11 @@ int asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out,
  */
 int asn1constraint_pullup(arg_t *arg);
 
+/*
+ * Resolve and validate the inner subtyping constraints (X.680 51.8: WITH
+ * COMPONENT, WITH COMPONENTS) of arg->expr, whose terminal type is given.
+ * Call after the COMPONENTS OF of the terminal type are expanded.
+ */
+int asn1constraint_inner(arg_t *arg, asn1p_expr_t *terminal);
+
 #endif	/* ASN1FIX_CONSTRAINT_H */

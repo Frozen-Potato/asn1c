@@ -2,6 +2,7 @@
 #include "asn1fix_constraint.h"
 #include "asn1fix_crange.h"
 #include "asn1fix_cws.h"
+#include "asn1fix_export.h"
 
 static void _remove_extensions(arg_t *arg, asn1p_constraint_t *ct, int flast);
 static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct);
@@ -263,6 +264,12 @@ _remove_extensions(arg_t *arg, asn1p_constraint_t *ct, int forgive_last) {
 
 	if(!ct) return;
 
+	/*
+	 * The "..." that starts a PartialSpecification (X.680 51.8.5) is not an
+	 * extension marker, and the inner constraints are no root of anything.
+	 */
+	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS) return;
+
 	for(i = 0; i < ct->el_count; i++) {
 		if(ct->elements[i]->type == ACT_EL_EXT)
 			break;
@@ -468,3 +475,308 @@ constraint_object_resolve(arg_t *arg, asn1p_value_t *value) {
 	return 0;
 }
 
+
+/*
+ * Inner subtyping, X.680 51.8 (WITH COMPONENT, WITH COMPONENTS).
+ */
+
+static int
+inner_is_group(const asn1p_expr_t *v) {
+	return (v->marker.flags & EM_EXTENSION_GROUP)
+	       || (v->expr_type == ASN_CONSTR_SEQUENCE
+		   && v->meta_type == AMT_TYPE
+		   && (v->marker.flags & EM_OPTIONAL) == EM_OPTIONAL
+		   && v->Identifier == NULL && v->parent_expr
+		   && (v->parent_expr->expr_type == ASN_CONSTR_SEQUENCE
+		       || v->parent_expr->expr_type == ASN_CONSTR_SET));
+}
+
+/*
+ * The idx-th component of a SEQUENCE, SET or CHOICE in the order of the
+ * type, the members of a [[ ]] group in place of the group itself.
+ * *count is the number of components passed so far (start with 0).
+ */
+static asn1p_expr_t *
+inner_nth(asn1p_expr_t *holder, int idx, int *count, int *flags, int in_group,
+	  int *pending) {
+	asn1p_expr_t *m;
+
+	TQ_FOR(m, &holder->members, next) {
+		if(m->expr_type == A1TC_EXTENSIBLE) continue;
+		if(m->expr_type == A1TC_COMPONENTS_OF) {
+			if(pending) *pending = 1;
+			continue;
+		}
+		if(!in_group && inner_is_group(m)) {
+			asn1p_expr_t *r = inner_nth(m, idx, count, flags, 1,
+						    pending);
+			if(r) return r;
+			continue;
+		}
+		if(*count == idx) {
+			int f = 0;
+			if((m->marker.flags & EM_DEFAULT) == EM_DEFAULT)
+				f |= ASN1F_INNER_DEFAULT;
+			else if((m->marker.flags & EM_OPTIONAL) == EM_OPTIONAL)
+				f |= ASN1F_INNER_OPTIONAL | ASN1F_INNER_MARKED;
+			if(in_group) f |= ASN1F_INNER_GROUP;
+			if(flags) *flags = f;
+			return m;
+		}
+		(*count)++;
+	}
+	return NULL;
+}
+
+asn1p_expr_t *
+asn1f_inner_component_at(asn1p_expr_t *terminal, int idx, int *flags) {
+	int count = 0;
+	if(!terminal) return NULL;
+	return inner_nth(terminal, idx, &count, flags, 0, NULL);
+}
+
+asn1p_expr_t *
+asn1f_inner_component(asn1p_expr_t *terminal, const char *name, int *flags,
+		      int *index) {
+	asn1p_expr_t *m;
+	int i;
+	for(i = 0; (m = asn1f_inner_component_at(terminal, i, flags)); i++) {
+		if(m->Identifier && strcmp(m->Identifier, name) == 0) {
+			if(index) *index = i;
+			return m;
+		}
+	}
+	return NULL;
+}
+
+static int
+inner_unready(asn1p_expr_t *terminal) {
+	int pending = 0, count = 0;
+	(void)inner_nth(terminal, -1, &count, NULL, 0, &pending);
+	return pending;
+}
+
+static int
+inner_is_skipped_type(asn1p_expr_type_e t) {
+	switch(t) {
+	case ASN_BASIC_REAL:
+	case ASN_BASIC_CHARACTER_STRING:
+	case ASN_BASIC_EXTERNAL:
+	case ASN_BASIC_EMBEDDED_PDV:
+	case A1TC_INSTANCE:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+static int inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
+		      asn1p_constraint_t *ct, int report);
+
+/*
+ * Resolve and validate the constraint `child` of the inner type `comp`.
+ */
+static int
+inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
+	    int report) {
+	asn1p_expr_t *cterm;
+	arg_t carg;
+	int rvalue = 0;
+	int ret;
+
+	cterm = asn1f_find_terminal_type(arg, comp);
+	if(!cterm || cterm->expr_type == A1TC_INVALID
+	   || cterm->expr_type == A1TC_REFERENCE
+	   || (cterm->expr_type & ASN_CLASSFIELD_MASK)
+	   || cterm->lhs_params)
+		return 0;	/* The type is not known here: not judged */
+	if(inner_is_skipped_type(cterm->expr_type))
+		return 0;
+
+	carg = *arg;
+	carg.expr = comp;
+	carg.mod = comp->module ? comp->module : arg->mod;
+	ret = asn1constraint_resolve(&carg, child, cterm->expr_type, 0);
+	RET2RVAL(ret, rvalue);
+	if(rvalue) return rvalue;
+
+	/* Nested WITH COMPONENT(S) */
+	return inner_walk(&carg, comp, cterm, child, report);
+}
+
+static const char *
+inner_name(const asn1p_constraint_t *c) {
+	if(c->type == ACT_EL_VALUE && c->value
+	   && c->value->type == ATV_REFERENCED && c->value->value.reference
+	   && c->value->value.reference->comp_count == 1)
+		return c->value->value.reference->components[0].name;
+	return NULL;
+}
+
+static int
+inner_apply(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
+	    asn1p_constraint_t *ct, int report) {
+	asn1p_expr_type_e t = terminal->expr_type;
+	const char *who = arg->expr->Identifier ? arg->expr->Identifier : "?";
+	unsigned int i;
+	int rvalue = 0;
+	int full = 0;
+	int npresent = 0;
+	int last_idx = -1;
+	int ready;
+	int is_seq;
+
+	if(ct->type == ACT_CT_WCOMP) {
+		asn1p_expr_t *el;
+		if(t != ASN_CONSTR_SEQUENCE_OF && t != ASN_CONSTR_SET_OF) {
+			if(!report) return 0;
+			FATAL("%s at line %d: WITH COMPONENT is applied to %s, "
+			      "but only a SEQUENCE OF or SET OF has an inner "
+			      "type (X.680 51.8.4)",
+			      who, ct->_lineno, ASN_EXPR_TYPE2STR(t));
+			return -1;
+		}
+		if(ct->el_count != 1) return 0;
+		el = TQ_FIRST(&terminal->members);
+		if(!el) return 0;
+		return inner_child(arg, el, ct->elements[0], report);
+	}
+
+	/* WITH COMPONENTS */
+	if(t != ASN_CONSTR_SEQUENCE && t != ASN_CONSTR_SET
+	   && t != ASN_CONSTR_CHOICE) {
+		if(!report) return 0;
+		FATAL("%s at line %d: WITH COMPONENTS is applied to %s, but "
+		      "only a SEQUENCE, SET or CHOICE has components "
+		      "(X.680 51.8.2, 51.8.5)",
+		      who, ct->_lineno, ASN_EXPR_TYPE2STR(t));
+		return -1;
+	}
+	is_seq = (t == ASN_CONSTR_SEQUENCE);
+	ready = !inner_unready(terminal);
+	full = !(ct->el_count && ct->elements[0]->type == ACT_EL_EXT);
+
+	for(i = full ? 0 : 1; i < ct->el_count; i++) {
+		asn1p_constraint_t *nc = ct->elements[i];
+		asn1p_expr_t *m;
+		const char *name = inner_name(nc);
+		int flags = 0, idx = -1;
+		unsigned int j;
+		int ret;
+
+		if(!name) {
+			if(!report) continue;
+			FATAL("%s at line %d: WITH COMPONENTS: a constraint "
+			      "does not start with the identifier of a "
+			      "component (X.680 51.8.5)", who, nc->_lineno);
+			rvalue = -1;
+			continue;
+		}
+		m = asn1f_inner_component(terminal, name, &flags, &idx);
+		if(!m) {
+			if(!ready || !report) continue;
+			FATAL("%s at line %d: WITH COMPONENTS names \"%s\", "
+			      "which is no component of the type "
+			      "(X.680 51.8.5, 51.8.6)", who, nc->_lineno, name);
+			rvalue = -1;
+			continue;
+		}
+		if(report) {
+			for(j = full ? 0 : 1; j < i; j++) {
+				const char *n2 = inner_name(ct->elements[j]);
+				if(n2 && !strcmp(n2, name)) {
+					FATAL("%s at line %d: WITH COMPONENTS "
+					      "has more than one constraint for "
+					      "the component \"%s\" "
+					      "(X.680 51.8.6)",
+					      who, nc->_lineno, name);
+					rvalue = -1;
+					break;
+				}
+			}
+			if(is_seq && idx < last_idx) {
+				FATAL("%s at line %d: WITH COMPONENTS: the "
+				      "constraint of \"%s\" is not in the order "
+				      "of the components of the SEQUENCE "
+				      "(X.680 51.8.6)", who, nc->_lineno, name);
+				rvalue = -1;
+			}
+			if(idx > last_idx) last_idx = idx;
+			if(nc->presence != ACPRES_DEFAULT
+			   && t != ASN_CONSTR_CHOICE
+			   && !(flags & ASN1F_INNER_OPTIONAL)) {
+				FATAL("%s at line %d: WITH COMPONENTS: the "
+				      "component \"%s\" is not marked OPTIONAL "
+				      "(it is mandatory or has a DEFAULT), so it "
+				      "cannot have a presence constraint "
+				      "(X.680 51.8.10.1)", who, nc->_lineno,
+				      name);
+				rvalue = -1;
+			}
+			if(nc->presence == ACPRES_OPTIONAL
+			   && t == ASN_CONSTR_CHOICE) {
+				FATAL("%s at line %d: WITH COMPONENTS: OPTIONAL is "
+				      "not a presence constraint of a CHOICE "
+				      "alternative, only ABSENT and PRESENT are "
+				      "(X.680 51.8.10.2)", who, nc->_lineno);
+				rvalue = -1;
+			}
+			if(nc->presence == ACPRES_PRESENT
+			   && t == ASN_CONSTR_CHOICE && ++npresent > 1) {
+				FATAL("%s at line %d: WITH COMPONENTS has more "
+				      "than one PRESENT in a CHOICE "
+				      "(X.680 51.8.10.2)", who, nc->_lineno);
+				rvalue = -1;
+			}
+		}
+		if(nc->el_count == 1) {
+			ret = inner_child(arg, m, nc->elements[0], report);
+			RET2RVAL(ret, rvalue);
+		}
+	}
+	(void)comp;
+	return rvalue;
+}
+
+static int
+inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
+	   asn1p_constraint_t *ct, int report) {
+	unsigned int i;
+	int rvalue = 0;
+	int ret;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS) {
+		if(inner_is_skipped_type(terminal->expr_type)) return 0;
+		return inner_apply(arg, comp, terminal, ct, report);
+	}
+	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
+	   || ct->type == ACT_CA_CRC)
+		return 0;
+	for(i = 0; i < ct->el_count; i++) {
+		ret = inner_walk(arg, comp, terminal, ct->elements[i], report);
+		RET2RVAL(ret, rvalue);
+	}
+	return rvalue;
+}
+
+int
+asn1constraint_inner(arg_t *arg, asn1p_expr_t *terminal) {
+	asn1p_expr_t *expr = arg->expr;
+	int rvalue = 0;
+	int ret;
+
+	if(!terminal) return 0;
+	if(expr->lhs_params && expr->spec_index == -1) return 0;
+	if(terminal->expr_type == A1TC_INVALID
+	   || terminal->expr_type == A1TC_REFERENCE
+	   || (terminal->expr_type & ASN_CLASSFIELD_MASK))
+		return 0;
+	ret = inner_walk(arg, expr, terminal, expr->constraints, 1);
+	RET2RVAL(ret, rvalue);
+	if(rvalue) return rvalue;
+	/* The constraints inherited from the parents: only to resolve */
+	ret = inner_walk(arg, expr, terminal, expr->combined_constraints, 0);
+	RET2RVAL(ret, rvalue);
+	return rvalue;
+}

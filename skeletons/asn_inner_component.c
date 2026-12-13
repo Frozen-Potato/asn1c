@@ -1,0 +1,76 @@
+/*
+ * See asn_inner_component.h.
+ */
+#include <asn_internal.h>
+#include <asn_inner_component.h>
+#include <constr_SEQUENCE.h>
+#include <constr_CHOICE.h>
+#include <asn_SEQUENCE_OF.h>
+
+static const void *
+inner_member_ptr(const asn_TYPE_member_t *elm, const void *sptr) {
+	if(!sptr) return NULL;
+	if(elm->flags & ATF_POINTER)
+		return *(const void *const *)((const char *)sptr
+					      + elm->memb_offset);
+	return (const void *)((const char *)sptr + elm->memb_offset);
+}
+
+static int
+inner_find(const asn_TYPE_descriptor_t *td, const void *sptr, const char *name,
+	   int is_choice, const asn_TYPE_member_t **elmp, const void **ptrp) {
+	unsigned i;
+	unsigned present = 0;
+
+	if(!td || !td->elements) return ASN_INNER_NONE;
+	if(is_choice && sptr)
+		present = CHOICE_variant_get_presence(td, sptr);
+
+	for(i = 0; i < td->elements_count; i++) {
+		const asn_TYPE_member_t *elm = &td->elements[i];
+		const void *mp;
+
+		if(!is_choice && (elm->flags & ATF_EXTENSION_GROUP)) {
+			int r = inner_find(elm->type, inner_member_ptr(elm, sptr),
+					   name, 0, elmp, ptrp);
+			if(r != ASN_INNER_NONE) return r;
+			continue;
+		}
+		if(!elm->name || strcmp(elm->name, name) != 0) continue;
+		*elmp = elm;
+		*ptrp = NULL;
+		if(is_choice) {
+			if(present != i + 1) return ASN_INNER_ABSENT;
+			/* a CHOICE alternative that is a pointer is there if set */
+		}
+		mp = inner_member_ptr(elm, sptr);
+		if(!mp) return ASN_INNER_ABSENT;
+		*ptrp = mp;
+		return ASN_INNER_PRESENT;
+	}
+	return ASN_INNER_NONE;
+}
+
+int
+asn_inner_component(const asn_TYPE_descriptor_t *td, const void *sptr,
+		    const char *name, int is_choice,
+		    const asn_TYPE_member_t **elmp, const void **ptrp) {
+	*elmp = NULL;
+	*ptrp = NULL;
+	if(!name) return ASN_INNER_NONE;
+	return inner_find(td, sptr, name, is_choice, elmp, ptrp);
+}
+
+size_t
+asn_inner_list_count(const void *sptr) {
+	if(!sptr) return 0;
+	return (size_t)(_A_CSEQUENCE_FROM_VOID(sptr)->count > 0
+			    ? _A_CSEQUENCE_FROM_VOID(sptr)->count
+			    : 0);
+}
+
+const void *
+asn_inner_list_element(const void *sptr, size_t i) {
+	if(i >= asn_inner_list_count(sptr)) return NULL;
+	return _A_CSEQUENCE_FROM_VOID(sptr)->array[i];
+}

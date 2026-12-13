@@ -4,4 +4,19 @@
 int asn1c_emit_constraint_checking_code(arg_t *arg, int type_level);
 /* type_level: 1 for <T>_constraint of a type, 0 for memb_<m>_constraint */
 
+/*
+ * Inner subtyping (asn1c_inner.c): check `ct` in place of the combined
+ * constraints of arg->expr (NULL to stop), naming the tables with idx; call
+ * the function fname before the check of the next emitted function.
+ */
+void asn1c_constraint_override(asn1p_constraint_t *ct, int idx);
+void asn1c_constraint_inner_call(const char *fname);
+
+/*
+ * The check of the inner subtyping constraints (WITH COMPONENT(S)) that
+ * `expr` writes: the name of the static function emitted, NULL if none. With
+ * `base` it also calls the function `base` of the skeletons after them.
+ */
+const char *asn1c_inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base);
+
 #endif	/* ASN1C_CONSTRAINT_H */

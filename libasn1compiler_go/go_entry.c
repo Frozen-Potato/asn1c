@@ -636,6 +636,7 @@ static const char *skel_header_files[] = {
     "asn_SEQUENCE_OF.h",
     "asn_SET_OF.h",
     "asn_application.h",
+    "asn_inner_component.h",
     "asn_bit_data.h",
     "asn_codecs.h",
     "asn_codecs_prim.h",

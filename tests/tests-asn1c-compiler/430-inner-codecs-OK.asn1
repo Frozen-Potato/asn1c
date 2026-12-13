@@ -1,0 +1,30 @@
+-- OK: Everything is fine
+-- WITH COMPONENTS and WITH COMPONENT (X.680 51.8) change no encoding: the
+-- subtype is not visible in PER (X.691 10.3.18), OER (X.696 8.2), BER, XER or
+-- JER. A decoder does not check the constraints; asn_check_constraints()
+-- does. See check-430.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .430
+
+ModuleInnerCodecs
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 430 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	T ::= SEQUENCE {
+		a INTEGER (0..100),
+		b INTEGER (0..100) OPTIONAL,
+		c IA5String (SIZE (1..5)) OPTIONAL
+	}
+	TC ::= T (WITH COMPONENTS { ..., a (10..20), b PRESENT, c (SIZE (2)) })
+
+	CH ::= CHOICE { i INTEGER (0..7), s IA5String (SIZE (1..3)) }
+	CC ::= CH (WITH COMPONENTS { ..., i (1..2) })
+
+	SO ::= SEQUENCE OF INTEGER (0..10)
+	SC ::= SO (WITH COMPONENT (1..3))
+
+END

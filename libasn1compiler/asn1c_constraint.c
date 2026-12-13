@@ -8,6 +8,33 @@
 #include <asn1fix_crange.h>	/* constraint groker from libasn1fix */
 #include <asn1fix_export.h>	/* other exportables from libasn1fix */
 
+/*
+ * The constraint to check in place of arg->expr->combined_constraints, and
+ * the number that makes the names of the tables of the check, set by the
+ * inner subtyping code (asn1c_inner.c): the inner value constraint of
+ * a component is checked against the value that the component's own type
+ * represents (its C type is decided by the component's constraints).
+ * `inner_call` is a function to call (with td, sptr, ctfailcb, app_key)
+ * after the value is known to be given.
+ */
+static asn1p_constraint_t *cnst_override;
+static int cnst_override_idx;
+static char cnst_inner_call[200];
+#define	CNST_UIDX(arg) \
+	(cnst_override ? cnst_override_idx : (arg)->expr->_type_unique_index)
+
+void
+asn1c_constraint_override(asn1p_constraint_t *ct, int idx) {
+	cnst_override = ct;
+	cnst_override_idx = idx;
+}
+
+void
+asn1c_constraint_inner_call(const char *fname) {
+	snprintf(cnst_inner_call, sizeof(cnst_inner_call), "%s",
+		 fname ? fname : "");
+}
+
 static int asn1c_emit_constraint_tables(arg_t *arg, int got_size);
 static int emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range);
 static int emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *r_value);
@@ -459,7 +486,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	memset(&wide_bounds, 0, sizeof(wide_bounds));
 
-	ct = expr->combined_constraints;
+	ct = cnst_override ? cnst_override : expr->combined_constraints;
 	if(ct == NULL)
 		return 1;	/* No additional constraints defined */
 
@@ -624,7 +651,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		if(r_value && etype == ASN_BASIC_INTEGER && produce_st
 		   && range_has_wide_bound(r_value)) {
 			/* Compare the INTEGER_t by value, no C type holds the bounds */
-			wide_bounds.uidx = arg->expr->_type_unique_index;
+			wide_bounds.uidx = CNST_UIDX(arg);
 			wide_ab = emit_range_comparison_code(r_value, "st", -1, -1,
 							     &wide_bounds);
 			for(i = 0; i < wide_bounds.count; i++) {
@@ -676,6 +703,14 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		INDENT(-1);
 	OUT("}\n");
 	OUT("\n");
+
+	if(cnst_inner_call[0]) {
+		/* The inner subtyping constraints of the type (X.680 51.8) */
+		OUT("if(%s(td, sptr, ctfailcb, app_key))\n", cnst_inner_call);
+		OUT("\treturn -1;\n");
+		OUT("\n");
+		cnst_inner_call[0] = '\0';
+	}
 
 	if((r_value) && (!ulong_optimize) && !wide_ab)
 		emit_value_determination_code(arg, etype, r_value);
@@ -759,7 +794,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		if(alphabet_table_compiled) {
 			if(got_something) { OUT("\n"); OUT(" && "); }
 			OUT("!check_permitted_alphabet_%d(%s)",
-				arg->expr->_type_unique_index,
+				CNST_UIDX(arg),
 				produce_st ? "st" : "sptr");
             got_something++;
         }
@@ -785,6 +820,11 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		switch(etype) {
 		case ASN_CONSTR_SEQUENCE_OF:
 		case ASN_CONSTR_SET_OF:
+			if(cnst_override) {
+				OUT("/* Constraint check succeeded */\n");
+				OUT("return 0;\n");
+				break;
+			}
 			OUT("/* Perform validation of the inner elements */\n");
 			if(type_level)
 				OUT("return asn_DEF_%s.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);\n",
@@ -828,7 +868,7 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 	int table[256];
 	int use_table;
 
-	ct = arg->expr->combined_constraints;
+	ct = cnst_override ? cnst_override : arg->expr->combined_constraints;
 	if(!ct) return 0;
 
 	etype = _find_terminal_type(arg);
@@ -908,7 +948,7 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 		untl = (range_stop - range_start) + 1;
 		untl += (untl % 16)?16 - (untl % 16):0;
 		OUT("static const int permitted_alphabet_table_%d[%d] = {\n",
-			arg->expr->_type_unique_index, max_table_size);
+			CNST_UIDX(arg), max_table_size);
 		for(n = 0; n < untl; n++) {
 			cardinal += table[n] ? 1 : 0;
 			OUT("%2d,", table[n]);
@@ -940,7 +980,7 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 		&& (etype & ASN_STRING_KM_MASK)) {
 		    int c;
 		    OUT("static const int permitted_alphabet_code2value_%d[%d] = {\n",
-			arg->expr->_type_unique_index, cardinal);
+			CNST_UIDX(arg), cardinal);
 		    for(n = c = 0; c < max_table_size; c++) {
 			if(table[c]) {
 				OUT("%d,", c);
@@ -980,7 +1020,7 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 	}
 
 	OUT("static int check_permitted_alphabet_%d(const void *sptr) {\n",
-			arg->expr->_type_unique_index);
+			CNST_UIDX(arg));
 	INDENT(+1);
 	if(utf8_full_alphabet_check) {
 		OUT("if(UTF8String_length((const UTF8String_t *)sptr) < 0)\n");
@@ -989,7 +1029,7 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 	} else {
 		if(use_table) {
 			OUT("const int *table = permitted_alphabet_table_%d;\n",
-				arg->expr->_type_unique_index);
+				CNST_UIDX(arg));
 			emit_alphabet_check_loop(arg, 0);
 		} else {
 			emit_alphabet_check_loop(arg, range);

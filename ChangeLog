@@ -1,4 +1,23 @@
 0.9.29-go.29:
+    * Fixed: WITH COMPONENTS (SEQUENCE, SET, CHOICE) and WITH COMPONENT
+      (SEQUENCE OF, SET OF), the inner subtyping of X.680 51.8, are checked by
+      asn_check_constraints() in a defined type, in a member and in a type
+      written in place: PRESENT, ABSENT and OPTIONAL (also what a
+      FullSpecification implies, 51.8.7, 51.8.10.3), and the value constraint
+      of a component (components of [[ ]] groups included). They were parsed
+      and dropped, and a derived type lost the WITH COMPONENTS of its parent
+      when the PartialSpecification began with "...". The fixer refuses what
+      the standard forbids: a name that is no component, constraints out of
+      the order of a SEQUENCE or two for one component (51.8.6), a presence
+      constraint on a mandatory or DEFAULT component (51.8.10.1), OPTIONAL or
+      two PRESENT in a CHOICE (51.8.10.2), WITH COMPONENTS on a type that is not a
+      SEQUENCE, SET or CHOICE, WITH COMPONENT on one that is not a SEQUENCE OF
+      or SET OF (51.8.4, 51.8.5), a value constraint that does not fit the
+      component type. Encodings do not change (X.691 10.3.18, X.696 8.2); Go
+      Encode and Decode return ErrConstraint for a value that breaks one. New
+      skeleton asn_inner_component (KNOWN-ISSUES row 311, narrowed: unions and
+      EXCEPT of WITH COMPONENTS, nested ones and DEFAULT values remain). Test:
+      check-425 to check-433, modules 424 to 424l.
     * Fixed: the XER, canonical XER and JER encoders write the exact decimal
       digits of any base 2 REAL that BER, OER or PER can hold (X.693 9.2.3,
       X.697 23.3): the bound of 40000 for |E| and 1024 octets of mantissa is

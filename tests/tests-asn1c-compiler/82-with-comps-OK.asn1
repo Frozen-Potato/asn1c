@@ -16,6 +16,6 @@ BEGIN
 
 	Type ::= SEQUENCE {
 		one INTEGER DEFAULT 1
-	} (WITH COMPONENTS { ..., one (1) PRESENT })
+	} (WITH COMPONENTS { ..., one (1) })
 
 END
