@@ -31,53 +31,210 @@ asn1p_value_set_source(asn1p_value_t *value, asn1p_module_t *module,
 }
 
 /*
- * The significant digits and the decimal exponent of a realnumber text
- * (X.680 12.9): the same key for 0.1, 0.10, 1E-1 and 10E-2. Returns 0 if the
- * text is not a finite realnumber that fits the key.
+ * Exact arithmetic on the decimal exponent of a realnumber (X.680 12.9: the
+ * exponent has any number of digits). An exponent is kept as the text of a
+ * signed decimal integer without leading zeros ("0", "-12", "340"), the
+ * text of "dec + delta" is malloc'ed by asn1p_value_decimal_add().
  */
 static int
-real_text_key(const char *t, char *key, size_t ksize) {
-	char digits[48];
-	size_t nd = 0, fl = 0, i;
-	long long ev = 0, e;
-	int neg = 0, eneg = 0, seen_dot = 0, any = 0;
+mag_cmp(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b);
+    int c;
+    if(la != lb) return la < lb ? -1 : 1;
+    c = strcmp(a, b);
+    return c < 0 ? -1 : c > 0;
+}
 
-	if(*t == '-') { neg = 1; t++; }
-	else if(*t == '+') t++;
-	for(; (*t >= '0' && *t <= '9') || *t == '.'; t++) {
-		if(*t == '.') {
-			if(seen_dot) return 0;
-			seen_dot = 1;
-			continue;
-		}
-		if(*t == '0' && !any) {
-			if(seen_dot) fl++;
-			continue;	/* a leading zero */
-		}
-		any = 1;
-		if(nd >= sizeof(digits) - 1) return 0;
-		digits[nd++] = *t;
-		if(seen_dot) fl++;
-	}
-	if(*t == 'e' || *t == 'E') {
-		t++;
-		if(*t == '-' || *t == '+') eneg = (*t++ == '-');
-		if(!(*t >= '0' && *t <= '9')) return 0;
-		for(; *t >= '0' && *t <= '9'; t++) {
-			if(ev > 9999999999999999LL) return 0;	/* 17 digits */
-			ev = ev * 10 + (*t - '0');
-		}
-		if(eneg) ev = -ev;
-	}
-	if(*t || !any) return 0;
-	e = ev - (long long)fl;
-	while(nd > 1 && digits[nd - 1] == '0') {
-		nd--;
-		e++;
-	}
-	digits[nd] = '\0';
-	i = (size_t)snprintf(key, ksize, "%s%sE%lld", neg ? "-" : "", digits, e);
-	return i < ksize;
+/* a + b, magnitudes (digits only), no leading zeros in the result */
+static char *
+mag_add(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b), n = (la > lb ? la : lb) + 1, i;
+    unsigned carry = 0;
+    char *r = malloc(n + 1);
+    if(!r) return NULL;
+    r[n] = '\0';
+    for(i = 0; i < n; i++) {
+        unsigned x = i < la ? (unsigned)(a[la - 1 - i] - '0') : 0;
+        unsigned y = i < lb ? (unsigned)(b[lb - 1 - i] - '0') : 0;
+        unsigned v = x + y + carry;
+        r[n - 1 - i] = (char)('0' + v % 10);
+        carry = v / 10;
+    }
+    for(i = 0; i + 1 < n && r[i] == '0'; i++) ;
+    memmove(r, r + i, n - i + 1);
+    return r;
+}
+
+/* a - b, magnitudes with a >= b */
+static char *
+mag_sub(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b), i;
+    int borrow = 0;
+    char *r = malloc(la + 1);
+    if(!r) return NULL;
+    r[la] = '\0';
+    for(i = 0; i < la; i++) {
+        int x = a[la - 1 - i] - '0';
+        int y = i < lb ? b[lb - 1 - i] - '0' : 0;
+        int v = x - y - borrow;
+        borrow = v < 0;
+        if(v < 0) v += 10;
+        r[la - 1 - i] = (char)('0' + v);
+    }
+    for(i = 0; i + 1 < la && r[i] == '0'; i++) ;
+    memmove(r, r + i, la - i + 1);
+    return r;
+}
+
+/* The text of dec + delta (dec: [+-]?digits); NULL if out of memory or not a number. */
+char *
+asn1p_value_decimal_add(const char *dec, long long delta) {
+    int an = 0, dn = delta < 0, rn;
+    char dm[32], *r, *m;
+    const char *ad;
+    unsigned long long u;
+
+    if(*dec == '-') { an = 1; dec++; }
+    else if(*dec == '+') dec++;
+    if(!*dec) return NULL;
+    for(ad = dec; *ad; ad++)
+        if(*ad < '0' || *ad > '9') return NULL;
+    while(dec[0] == '0' && dec[1]) dec++;
+    u = dn ? (unsigned long long)(-(delta + 1)) + 1u
+           : (unsigned long long)delta;
+    snprintf(dm, sizeof(dm), "%llu", u);
+    if(an == dn) {
+        m = mag_add(dec, dm);
+        rn = an;
+    } else if(mag_cmp(dec, dm) >= 0) {
+        m = mag_sub(dec, dm);
+        rn = an;
+    } else {
+        m = mag_sub(dm, dec);
+        rn = dn;
+    }
+    if(!m) return NULL;
+    if(!strcmp(m, "0")) rn = 0;
+    if(rn) {
+        r = malloc(strlen(m) + 2);
+        if(!r) { free(m); return NULL; }
+        r[0] = '-';
+        strcpy(r + 1, m);
+        free(m);
+        return r;
+    }
+    return m;
+}
+
+/* <0, 0, >0 as the exponent text a is below, equal to or above b (both normalised) */
+static int
+decimal_cmp(const char *a, const char *b) {
+    int an = (*a == '-'), bn = (*b == '-');
+    if(an != bn) return an ? -1 : 1;
+    return an ? mag_cmp(b + 1, a + 1) : mag_cmp(a, b);
+}
+
+/*
+ * The sign, the significant digits (no leading or trailing zeros, malloc'ed,
+ * any number of them, none for a zero) and the decimal exponent, as text of
+ * any length, of the first digit of the realnumber text t (n characters). 1,
+ * or 0 if the text is no finite realnumber ("1.5E3", "-0.25", ".5", "7.", an
+ * optional + sign, X.680 12.9). The caller frees *dg and *ex.
+ */
+int
+asn1p_value_real_split(const char *t, size_t n, int *neg, char **dg,
+                       size_t *nd, char **ex) {
+    const char *e = t + n, *xs = NULL;
+    char *d = NULL, *et = NULL;
+    size_t nn = 0, i;
+    long long fl = 0, trimmed = 0;
+    int seen_dot = 0, any = 0, anyd = 0, eneg = 0;
+
+    *neg = 0;
+    d = malloc(n + 1);
+    if(!d) return 0;
+    if(t < e && *t == '-') { *neg = 1; t++; }
+    else if(t < e && *t == '+') t++;
+    for(; t < e && ((*t >= '0' && *t <= '9') || *t == '.'); t++) {
+        if(*t == '.') {
+            if(seen_dot) goto bad;
+            seen_dot = 1;
+            continue;
+        }
+        anyd = 1;
+        if(*t == '0' && !any) {
+            if(seen_dot) fl++;
+            continue;	/* a leading zero */
+        }
+        any = 1;
+        d[nn++] = *t;
+        if(seen_dot) fl++;
+    }
+    if(!anyd) goto bad;
+    if(t < e && (*t == 'e' || *t == 'E')) {
+        t++;
+        if(t < e && (*t == '-' || *t == '+')) eneg = (*t++ == '-');
+        if(!(t < e && *t >= '0' && *t <= '9')) goto bad;
+        xs = t;
+        while(t < e && *t >= '0' && *t <= '9') t++;
+        /* the exponent text without leading zeros, and without a - for 0 */
+        while(xs + 1 < t && *xs == '0') xs++;
+        i = (size_t)(t - xs);
+        et = malloc(i + 2);
+        if(!et) goto bad;
+        eneg = eneg && !(i == 1 && *xs == '0');
+        if(eneg) et[0] = '-';
+        memcpy(et + eneg, xs, i);
+        et[i + (size_t)eneg] = '\0';
+    } else {
+        et = strdup("0");
+        if(!et) goto bad;
+    }
+    if(t != e) goto bad;
+    if(!any) {	/* a zero */
+        free(et);
+        et = strdup("0");
+        if(!et) goto bad;
+        d[0] = '\0';
+        *dg = d; *nd = 0; *ex = et;
+        return 1;
+    }
+    while(nn > 1 && d[nn - 1] == '0') { nn--; trimmed++; }
+    d[nn] = '\0';
+    {
+        char *r = asn1p_value_decimal_add(et, trimmed - fl + (long long)nn - 1);
+        free(et);
+        if(!r) { free(d); return 0; }
+        *dg = d; *nd = nn; *ex = r;
+    }
+    return 1;
+bad:
+    free(d);
+    free(et);
+    return 0;
+}
+
+/*
+ * The significant digits and the decimal exponent of a realnumber text
+ * (X.680 12.9): the same key "[-]digitsE<exp>" for 0.1, 0.10, 1E-1 and
+ * 10E-2, whatever the number of digits of the mantissa and the exponent.
+ * NULL if the text is not a finite non-zero realnumber. The caller frees it.
+ */
+static char *
+real_text_key(const char *t) {
+    char *dg = NULL, *ex = NULL, *e2, *key;
+    size_t nd;
+    int neg;
+
+    if(!asn1p_value_real_split(t, strlen(t), &neg, &dg, &nd, &ex)) return NULL;
+    if(!nd) { free(dg); free(ex); return NULL; }
+    e2 = asn1p_value_decimal_add(ex, -(long long)(nd - 1));
+    free(ex);
+    key = e2 ? malloc(nd + strlen(e2) + 4) : NULL;
+    if(key) sprintf(key, "%s%sE%s", neg ? "-" : "", dg, e2);
+    free(dg);
+    free(e2);
+    return key;
 }
 
 /*
@@ -114,120 +271,66 @@ asn1p_value_real_clamp(const char *text, double d) {
 
 /*
  * One text for one number: the digits of a realnumber as d.dddEexp, without
- * trailing zeros ("1.0E400" and "10E399" are "1E400"). Returns the length,
- * or 0 if the text is not a finite non-zero realnumber that fits.
+ * trailing zeros ("1.0E400" and "10E399" are "1E400"), of any length. NULL
+ * if the text is not a finite non-zero realnumber. The caller frees it.
  */
-size_t
-asn1p_value_real_canon(const char *text, char *out, size_t size) {
-    char key[64], digits[64];
-    const char *k = key;
-    long long e;
+char *
+asn1p_value_real_canon(const char *text) {
+    char *dg = NULL, *ex = NULL, *out;
     size_t nd, o = 0;
-    int neg = 0;
+    int neg;
 
-    if(!real_text_key(text, key, sizeof(key))) return 0;
-    if(*k == '-') { neg = 1; k++; }
-    for(nd = 0; k[nd] >= '0' && k[nd] <= '9'; nd++) digits[nd] = k[nd];
-    if(!nd || k[nd] != 'E') return 0;
-    e = strtoll(k + nd + 1, NULL, 10) + (long long)nd - 1;
-    if(neg && o < size) out[o++] = '-';
-    if(o < size) out[o++] = digits[0];
-    if(nd > 1) {
-        if(o < size) out[o++] = '.';
-        if(o + nd - 1 < size) {
-            memcpy(out + o, digits + 1, nd - 1);
+    if(!asn1p_value_real_split(text, strlen(text), &neg, &dg, &nd, &ex))
+        return NULL;
+    if(!nd) { free(dg); free(ex); return NULL; }
+    out = malloc(nd + strlen(ex) + 8);
+    if(out) {
+        if(neg) out[o++] = '-';
+        out[o++] = dg[0];
+        if(nd > 1) {
+            out[o++] = '.';
+            memcpy(out + o, dg + 1, nd - 1);
             o += nd - 1;
         }
+        sprintf(out + o, "E%s", ex);
     }
-    if(o >= size) return 0;
-    return o + (size_t)snprintf(out + o, size - o, "E%lld", e);
-}
-
-/*
- * The sign (-1, 0 for a zero, 1), the significant digits (no leading or
- * trailing zeros, malloc'ed, any number of them) and the decimal exponent of
- * the first digit of a realnumber text. 1, or 0 if the text is no finite
- * realnumber.
- */
-static int
-real_text_parse(const char *t, int *sign, char **dg, size_t *nd, long long *ex) {
-    char *d;
-    size_t n = 0, fl = 0;
-    long long ev = 0;
-    int neg = 0, eneg = 0, seen_dot = 0, any = 0;
-
-    d = malloc(strlen(t) + 1);
-    if(!d) return 0;
-    if(*t == '-') { neg = 1; t++; }
-    else if(*t == '+') t++;
-    for(; (*t >= '0' && *t <= '9') || *t == '.'; t++) {
-        if(*t == '.') {
-            if(seen_dot) { free(d); return 0; }
-            seen_dot = 1;
-            continue;
-        }
-        if(*t == '0' && !any) {
-            if(seen_dot) fl++;
-            continue;
-        }
-        any = 1;
-        d[n++] = *t;
-        if(seen_dot) fl++;
-    }
-    if(*t == 'e' || *t == 'E') {
-        t++;
-        if(*t == '-' || *t == '+') eneg = (*t++ == '-');
-        if(!(*t >= '0' && *t <= '9')) { free(d); return 0; }
-        for(; *t >= '0' && *t <= '9'; t++) {
-            if(ev > 9999999999999999LL) { free(d); return 0; }	/* 17 digits */
-            ev = ev * 10 + (*t - '0');
-        }
-        if(eneg) ev = -ev;
-    }
-    if(*t) { free(d); return 0; }
-    *dg = d;
-    if(!any) {	/* a zero */
-        *sign = 0; *nd = 0; *ex = 0; d[0] = '\0';
-        return 1;
-    }
-    while(n > 1 && d[n - 1] == '0') { n--; fl--; }
-    d[n] = '\0';
-    *sign = neg ? -1 : 1;
-    *nd = n;
-    *ex = ev - (long long)fl + (long long)n - 1;
-    return 1;
+    free(dg);
+    free(ex);
+    return out;
 }
 
 /*
  * <0, 0, >0 as the number written by text a is below, equal to or above the
- * number of b, by their digits (no double, whatever the number of digits).
- * 2 if a text is no finite realnumber (PLUS-INFINITY, NaN: the caller goes
- * by the doubles).
+ * number of b, by their digits (no double, whatever the number of digits and
+ * of exponent digits). 2 if a text is no finite realnumber (PLUS-INFINITY,
+ * NaN: the caller goes by the doubles).
  */
 int
 asn1p_value_real_text_cmp(const char *a, const char *b) {
     const char *t[2];
-    int sign[2], i, r;
-    long long ex[2];
-    char *dg[2] = { NULL, NULL };
+    int sign[2], neg[2], i, r = 2;
+    char *dg[2] = { NULL, NULL }, *ex[2] = { NULL, NULL };
     size_t nd[2];
 
     t[0] = a; t[1] = b;
     for(i = 0; i < 2; i++) {
-        if(!real_text_parse(t[i], &sign[i], &dg[i], &nd[i], &ex[i])) {
-            free(dg[0]);
-            return 2;
-        }
+        if(!asn1p_value_real_split(t[i], strlen(t[i]), &neg[i], &dg[i],
+                                   &nd[i], &ex[i]))
+            goto out;
+        sign[i] = !nd[i] ? 0 : neg[i] ? -1 : 1;
     }
     if(sign[0] != sign[1]) r = sign[0] < sign[1] ? -1 : 1;
     else if(sign[0] == 0) r = 0;
-    else if(ex[0] != ex[1]) r = (ex[0] < ex[1] ? -1 : 1) * sign[0];
     else {
-        int c = strcmp(dg[0], dg[1]);	/* same length or a prefix: "15" < "151" */
-        r = (c < 0 ? -1 : c > 0 ? 1 : 0) * sign[0];
+        int c = decimal_cmp(ex[0], ex[1]);
+        if(c) r = (c < 0 ? -1 : 1) * sign[0];
+        else {
+            c = strcmp(dg[0], dg[1]);	/* same length or a prefix: "15" < "151" */
+            r = (c < 0 ? -1 : c > 0 ? 1 : 0) * sign[0];
+        }
     }
-    free(dg[0]);
-    free(dg[1]);
+out:
+    for(i = 0; i < 2; i++) { free(dg[i]); free(ex[i]); }
     return r;
 }
 
@@ -303,16 +406,24 @@ asn1p_value_real_beyond(const asn1p_value_t *v) {
 /* An INTEGER and a REAL value of one number are one value (X.680 21.8). */
 static int
 real_integer_same(const asn1p_value_t *r, const asn1p_value_t *i) {
-    char ka[64], kb[64], t[40];
+    char t[40];
 
     if(i->value.v_integer == 0)
         return r->value.v_double == 0.0 && 1.0 / r->value.v_double > 0.0
                && !asn1p_value_real_beyond(r);
     if(r->real_text) {
+        char *ka, *kb;
         snprintf(t, sizeof(t), "%lld", (long long)i->value.v_integer);
-        if(real_text_key(r->real_text, ka, sizeof(ka))
-           && real_text_key(t, kb, sizeof(kb)))
-            return strcmp(ka, kb) == 0;
+        ka = real_text_key(r->real_text);
+        kb = real_text_key(t);
+        if(ka && kb) {
+            int same = strcmp(ka, kb) == 0;
+            free(ka);
+            free(kb);
+            return same;
+        }
+        free(ka);
+        free(kb);
     }
     return r->value.v_double == (double)i->value.v_integer
            && i->value.v_integer < 9007199254740992LL
@@ -349,10 +460,16 @@ asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
         if(a->real_text && b->real_text
            && a->value.v_double - a->value.v_double == 0.0
            && a->value.v_double != 0.0) {
-            char ka[64], kb[64];
-            if(real_text_key(a->real_text, ka, sizeof(ka))
-               && real_text_key(b->real_text, kb, sizeof(kb)))
-                return strcmp(ka, kb) ? -1 : 0;
+            char *ka = real_text_key(a->real_text);
+            char *kb = real_text_key(b->real_text);
+            if(ka && kb) {
+                int diff = strcmp(ka, kb) != 0;
+                free(ka);
+                free(kb);
+                return diff ? -1 : 0;
+            }
+            free(ka);
+            free(kb);
         }
         return 0;
     case ATV_INTEGER:

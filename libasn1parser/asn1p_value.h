@@ -92,7 +92,18 @@ int asn1p_value_real_beyond(const asn1p_value_t *);
 int asn1p_value_real_text_cmp(const char *a, const char *b);
 /* The exact decimal text of M x 2^E (M signed decimal digits); NULL if |E| > 40000. Free it. */
 char *asn1p_real_base2_text(const char *mtxt, long long e);
-size_t asn1p_value_real_canon(const char *text, char *out, size_t size);
+/* The same, "d.dddEexp" malloc'ed, any length; NULL if none. */
+char *asn1p_value_real_canon(const char *text);
+/*
+ * A realnumber text (n characters) as its sign, its significant digits (no
+ * leading or trailing zeros, none for a zero) and the decimal exponent of the
+ * first digit as the text of a signed integer, any number of digits. 1, or 0
+ * if it is no finite realnumber. The caller frees *digits and *exp.
+ */
+int asn1p_value_real_split(const char *text, size_t n, int *neg,
+                           char **digits, size_t *nd, char **exp);
+/* The text of dec + delta for dec the text of a signed integer of any length; NULL on error. */
+char *asn1p_value_decimal_add(const char *dec, long long delta);
 asn1p_value_t *asn1p_value_fromint(asn1c_integer_t);
 asn1p_value_t *asn1p_value_fromtype(struct asn1p_expr_s *);
 asn1p_value_t *asn1p_value_clone(asn1p_value_t *);

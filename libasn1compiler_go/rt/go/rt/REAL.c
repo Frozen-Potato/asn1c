@@ -1721,7 +1721,7 @@ REAL__xer_body_decode_marked(const asn_TYPE_descriptor_t *td, void *sptr,
 	if(st->buf) FREEMEM(st->buf);
 	st->buf = b;
 	st->size = len;
-	if(asn_REAL2double(st, &d)) return XPBD_BROKEN_ENCODING;
+	if(!asn_REAL_nearest_double(st, &d)) return XPBD_BROKEN_ENCODING;
 	return XPBD_BODY_CONSUMED;
 }
 

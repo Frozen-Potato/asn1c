@@ -44,10 +44,15 @@ asn1f_printable_value(asn1p_value_t *v) {
 		double d = v->value.v_double;
 		int prec;
 		if(d != d) return "NOT-A-NUMBER";
-		if(asn1p_value_real_beyond(v)
-		   && asn1p_value_real_canon(v->real_text, buf, sizeof(buf))) {
+		if(asn1p_value_real_beyond(v)) {
 			/* beyond a double: its digits, one text for one number */
-			return buf;
+			char *cn = asn1p_value_real_canon(v->real_text);
+			if(cn) {
+				ENSURE(strlen(cn));
+				strcpy(managedptr, cn);
+				free(cn);
+				return managedptr;
+			}
 		}
 		if(d > 1.7976931348623157e308) return "PLUS-INFINITY";
 		if(d < -1.7976931348623157e308) return "MINUS-INFINITY";

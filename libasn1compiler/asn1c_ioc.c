@@ -459,54 +459,27 @@ real_content_octets(double d, uint8_t *out) {
  */
 static size_t
 real_content_octets_text(const char *t, uint8_t *out) {
-    char *digits;
-    size_t nd = 0, fl = 0, n = 0;
-    long long ev = 0, e;
-    int neg = 0, eneg = 0, seen_dot = 0, any = 0;
+    char *digits = NULL, *ex = NULL, *e;
+    size_t nd = 0, n = 0;
+    int neg = 0;
 
-    digits = malloc(strlen(t) + 1);
-    if(!digits) return 0;
-    if(*t == '-') { neg = 1; t++; }
-    else if(*t == '+') t++;
-    for(; (*t >= '0' && *t <= '9') || *t == '.'; t++) {
-        if(*t == '.') {
-            if(seen_dot) { free(digits); return 0; }
-            seen_dot = 1;
-            continue;
-        }
-        if(*t == '0' && !any) {
-            if(seen_dot) fl++;
-            continue;
-        }
-        any = 1;
-        digits[nd++] = *t;
-        if(seen_dot) fl++;
-    }
-    if(*t == 'e' || *t == 'E') {
-        t++;
-        if(*t == '-' || *t == '+') eneg = (*t++ == '-');
-        if(!(*t >= '0' && *t <= '9')) { free(digits); return 0; }
-        for(; *t >= '0' && *t <= '9'; t++) {
-            if(ev > 9999999999999999LL) { free(digits); return 0; }
-            ev = ev * 10 + (*t - '0');
-        }
-        if(eneg) ev = -ev;
-    }
-    if(*t || !any) { free(digits); return 0; }
-    e = ev - (long long)fl;
-    while(nd > 1 && digits[nd - 1] == '0') {
-        nd--;
-        e++;
-    }
+    if(!asn1p_value_real_split(t, strlen(t), &neg, &digits, &nd, &ex))
+        return 0;
+    if(!nd) { free(digits); free(ex); return 0; }
+    /* the exponent of the last digit, of any number of digits */
+    e = asn1p_value_decimal_add(ex, -(long long)(nd - 1));
+    free(ex);
+    if(!e) { free(digits); return 0; }
     out[n++] = 0x03;
     if(neg) out[n++] = '-';
     memcpy(out + n, digits, nd);
     n += nd;
     out[n++] = '.';
     out[n++] = 'E';
-    if(e == 0) n += (size_t)snprintf((char *)out + n, 24, "+0");
-    else n += (size_t)snprintf((char *)out + n, 24, "%lld", e);
+    if(!strcmp(e, "0")) n += (size_t)sprintf((char *)out + n, "+0");
+    else n += (size_t)sprintf((char *)out + n, "%s", e);
     free(digits);
+    free(e);
     return n;
 }
 
@@ -1353,13 +1326,16 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
                 /*
                  * compare_struct() compares the numbers of a REAL member:
                  * plus and minus zero are two values (X.680 21.3 NOTE), and
-                 * the canonical XER of a value tells them apart
+                 * the canonical XER of a value tells them apart (a base 2
+                 * value beyond a double has no XER text: both fail, and
+                 * compare_struct() has found the numbers equal)
                  */
                 OUT("if(r == 0) {\n");
                 OUT("\tasn_encode_to_new_buffer_result_t x = asn_encode_to_new_buffer(0, ATS_CANONICAL_XER, td, a);\n");
                 OUT("\tasn_encode_to_new_buffer_result_t y = asn_encode_to_new_buffer(0, ATS_CANONICAL_XER, td, v);\n");
                 OUT("\tif(!x.buffer || !y.buffer || x.result.encoded != y.result.encoded\n");
-                OUT("\t   || memcmp(x.buffer, y.buffer, (size_t)x.result.encoded))\n");
+                OUT("\t   || (x.result.encoded > 0\n");
+                OUT("\t       && memcmp(x.buffer, y.buffer, (size_t)x.result.encoded)))\n");
                 OUT("\t\tr = 1;\n");
                 OUT("\tFREEMEM(x.buffer);\n");
                 OUT("\tFREEMEM(y.buffer);\n");

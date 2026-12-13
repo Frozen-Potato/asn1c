@@ -5914,62 +5914,32 @@ static int xd_mark;	/* write a base 2 REAL value with its mark (XD_BASE2_MARK) *
  * A text of a REAL base 10 value in a form that is the same for one value
  * (X.680 21.3, 21.8): 0, 0.0 and 0e5 are one, 1.50 and 15e-1 and 0.15E1 are
  * one: "[-]d.dddEx", the zeros of the mantissa that do not count dropped, and
- * "0" or "-0". Written into out (size sz); 0 if the text is no realnumber.
+ * "0" or "-0", of any length. Malloc'ed; NULL if the text is no realnumber.
  */
 #define XD_BASE2_MARK "~b2"	/* a base 2 value, written by { mantissa .. } */
-static int
-xd_real_canon(const char *t, size_t n, char *out, size_t sz) {
-	const char *p = t, *e = t + n, *ip, *fp;
-	size_t il, fl = 0, k, first = 0, last = 0, o = 0, total;
-	long long ev = 0;
-	int neg = 0, evneg = 0, any = 0;
+static char *
+xd_real_canon(const char *t, size_t n) {
+	char *dg = NULL, *ex = NULL, *out;
+	size_t nd, o = 0;
+	int neg;
 
-	if(p < e && *p == '-') { neg = 1; p++; }
-	ip = p;
-	while(p < e && *p >= '0' && *p <= '9') p++;
-	il = (size_t)(p - ip);
-	if(!il) return 0;
-	fp = p;
-	if(p < e && *p == '.') {
-		fp = ++p;
-		while(p < e && *p >= '0' && *p <= '9') p++;
-		fl = (size_t)(p - fp);
+	if(!asn1p_value_real_split(t, n, &neg, &dg, &nd, &ex)) return NULL;
+	if(!nd) {
+		free(dg); free(ex);
+		return strdup(neg ? "-0" : "0");
 	}
-	if(p < e && (*p == 'e' || *p == 'E')) {
-		const char *x;
-		p++;
-		if(p < e && (*p == '+' || *p == '-')) evneg = (*p++ == '-');
-		x = p;
-		while(p < e && *p >= '0' && *p <= '9') {
-			if(ev > 9999999999999999LL) return 0;	/* beyond 17 digits */
-			ev = ev * 10 + (*p - '0');
-			p++;
-		}
-		if(p == x) return 0;
-		if(evneg) ev = -ev;
+	out = malloc(nd + strlen(ex) + 8);
+	if(out) {
+		if(neg) out[o++] = '-';
+		out[o++] = dg[0];
+		out[o++] = '.';
+		memcpy(out + o, dg + 1, nd - 1);
+		o += nd - 1;
+		sprintf(out + o, "E%s", ex);
 	}
-	if(p != e) return 0;
-	total = il + fl;
-	for(k = 0; k < total; k++) {
-		char c = k < il ? ip[k] : fp[k - il];
-		if(c != '0') {
-			if(!any) first = k;
-			last = k;
-			any = 1;
-		}
-	}
-	if(sz < last - first + 48) return 0;
-	if(!any) {
-		snprintf(out, sz, "%s", neg ? "-0" : "0");
-		return 1;
-	}
-	if(neg) out[o++] = '-';
-	out[o++] = first < il ? ip[first] : fp[first - il];
-	out[o++] = '.';
-	for(k = first + 1; k <= last; k++)
-		out[o++] = k < il ? ip[k] : fp[k - il];
-	snprintf(out + o, 40, "E%lld", ev + (long long)il - 1 - (long long)first);
-	return 1;
+	free(dg);
+	free(ex);
+	return out;
 }
 
 static int
@@ -6079,6 +6049,192 @@ xd_text(xd_buf_t *x, const uint8_t *s, size_t n, int allow8, const char *path) {
 	return 1;
 }
 
+/*
+ * The value { mantissa M, base B, exponent E } of a REAL (X.680 21.7), written
+ * into x. The texts of M and E and the text written have any length.
+ */
+static int
+xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
+		xd_buf_t *x, const char *path) {
+	xd_range_t *el = NULL;
+	int cnt = 0, i, have_m = 0, have_b = 0, have_e = 0, rc = 0;
+	char *mt = NULL, *ex = NULL, *exn = NULL, *dtext = NULL, *tmp = NULL;
+	char *rb = NULL, *cn;
+	char small[48];
+	int base = 0, wide, digits10 = 0, b2wide = 0;
+	double d, m;
+	char *endp = NULL;
+	long long e10;
+	size_t mlen;
+
+	if(!xd_split(v->p, v->e, &el, &cnt, path)) return 0;
+	for(i = 0; i < cnt; i++) {
+		const char *p = el[i].p, *q = p, *e = el[i].e;
+		xd_range_t nm;
+		while(q < e && xd_is_idc(*q)) q++;
+		nm.p = p; nm.e = q;
+		while(q < e && xd_is_ws(*q)) q++;
+		if(xd_name_eq(&nm, "mantissa") && !mt) {
+			mt = malloc((size_t)(e - q) + 1);
+			if(mt) { memcpy(mt, q, (size_t)(e - q)); mt[e - q] = '\0'; }
+			have_m++;
+		} else if(xd_name_eq(&nm, "exponent") && !ex) {
+			ex = malloc((size_t)(e - q) + 1);
+			if(ex) { memcpy(ex, q, (size_t)(e - q)); ex[e - q] = '\0'; }
+			have_e++;
+		} else if(xd_name_eq(&nm, "base") && e - q == 1
+		          && *q == '2') {
+			base = 2; have_b++;
+		} else if(xd_name_eq(&nm, "base") && e - q == 2
+		          && q[0] == '1' && q[1] == '0') {
+			base = 10; have_b++;
+		} else {
+			xd_fail(path, "a REAL value in braces is "
+				"{ mantissa M, base 2 or 10, exponent E }");
+			goto out;
+		}
+	}
+	if(have_m != 1 || have_b != 1 || have_e != 1) {
+		xd_fail(path, "a REAL value in braces is "
+			"{ mantissa M, base 2 or 10, exponent E }");
+		goto out;
+	}
+	if(!mt || !ex) {
+		xd_fail(path, "out of memory");
+		goto out;
+	}
+	wide = (arg->flags & A1C_USE_WIDE_TYPES)
+		&& asn1c_REAL_fits(arg, term) == RL_NOTFIT;
+	m = strtod(mt, &endp);
+	mlen = strlen(mt);
+	/* the exponent as the text of an integer of any length */
+	exn = asn1p_value_decimal_add(ex, 0);
+	if(!*mt || *endp || !exn) {
+		xd_fail(path, "the mantissa or the exponent of "
+			"the REAL value is not a number");
+		goto out;
+	}
+	e10 = strlen(exn) <= 18 ? strtoll(exn, NULL, 10)
+		: (*exn == '-' ? -1000000000LL : 1000000000LL);
+	/*
+	 * -fwide-types: a base 10 value is its digits, so M and E are kept as
+	 * written even beyond a double (X.680 21.3)
+	 */
+	digits10 = base == 10 && xd_is_plain_integer(mt) && wide;
+	b2wide = base == 2 && xd_mark && wide && xd_is_plain_integer(mt);
+	if(!digits10 && !b2wide && (e10 > 100000 || e10 < -100000)) {
+		xd_fail(path, "the exponent of the REAL value is too large");
+		goto out;
+	}
+	if(base == 2 && xd_mark) {
+		/*
+		 * the base 2 value is kept by its content octets in the mark: it
+		 * needs a REAL_t (a double has no base) and an integer mantissa
+		 */
+		if(!wide) {
+			xd_fail(path, "a REAL value written in base "
+				"2 is a different value than the base 10 value "
+				"of the same number (X.680 21.3 NOTE), and a "
+				"REAL held as a C double has no base: use "
+				"-fwide-types");
+			goto out;
+		}
+		if(!xd_is_plain_integer(mt)) {
+			xd_fail(path, "the mantissa of a base 2 REAL "
+				"value is an integer (X.680 21.7)");
+			goto out;
+		}
+	}
+	if(base == 2) {
+		long long k;
+		d = m;
+		for(k = 0; k < e10 && d <= 1.7976931348623157e308
+		           && d >= -1.7976931348623157e308; k++)
+			d *= 2.0;
+		for(k = 0; k > e10 && d != 0.0; k--)
+			d /= 2.0;
+		if(b2wide) {
+			/*
+			 * M x 2^E exactly, beyond a double too: the subtype is
+			 * judged by the digits, the double is the one next to it
+			 * (as the DEFAULT of a scalar is, X.680 21.3)
+			 */
+			if(e10 > 40000 || e10 < -40000) {
+				xd_fail(path, "the exponent of the base 2 REAL "
+					"value is too large (more than 40000)");
+				goto out;
+			}
+			if(mlen > 15 || d - d != 0.0 || d == 0.0
+			   || e10 > 900 || e10 < -900) {
+				dtext = asn1p_real_base2_text(mt, e10);
+				if(!dtext) {
+					xd_fail(path, "out of memory");
+					goto out;
+				}
+				d = asn1p_value_real_clamp(dtext, d);
+			}
+		}
+	} else {
+		tmp = malloc(mlen + strlen(exn) + 4);
+		if(!tmp) { xd_fail(path, "out of memory"); goto out; }
+		sprintf(tmp, "%sE%s", mt, digits10 ? exn : asn1p_itoa(e10));
+		d = strtod(tmp, NULL);
+		if(digits10) {
+			double dn = d;
+			d = asn1p_value_real_clamp(tmp, d);
+			if(d != dn) {
+				dtext = tmp;
+				tmp = NULL;
+			}
+		}
+	}
+	if(d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308
+	   || (d == 0.0 && strtod(mt, NULL) != 0.0)) {
+		xd_fail(path, "the REAL value is out of the range of a double");
+		goto out;
+	}
+	if(!xd_real_in_range_text(te, d, dtext, path)) goto out;
+	if(base == 10 && d != 0.0 && xd_is_plain_integer(mt)) {
+		/*
+		 * the base 10 value is its digits, not those of the double
+		 * (X.680 21.3, 21.8): M and E as written
+		 */
+		rb = malloc(mlen + strlen(exn) + 4);
+		if(rb) sprintf(rb, "%sE%s", mt, exn);
+	} else {
+		xd_real_text(d, small, sizeof(small));
+		rb = strdup(small);
+	}
+	if(!rb) { xd_fail(path, "out of memory"); goto out; }
+	if(xd_canonical) {
+		/* base 2 and base 10 are two values (X.680 21.3 NOTE) */
+		cn = xd_real_canon(rb, strlen(rb));
+		if(cn) { free(rb); rb = cn; }
+	}
+	if(xd_mark && base == 2 && d != 0.0) {
+		/* the mark and the content octets, in hex (exact) */
+		uint8_t *oct = NULL;
+		size_t no = real_content_octets_base2(mt, e10, &oct), k;
+		char *r2 = oct && no ? malloc(strlen(rb) + 3 + 2 * no + 1) : NULL;
+		if(!r2) {
+			free(oct);
+			xd_fail(path, "the base 2 REAL value is too long "
+				"for the table of an identifier");
+			goto out;
+		}
+		sprintf(r2, "%s%s", rb, XD_BASE2_MARK);
+		for(k = 0; k < no; k++)
+			sprintf(r2 + strlen(r2), "%02X", oct[k]);
+		free(oct);
+		free(rb);
+		rb = r2;
+	}
+	rc = xd_puts(x, rb);
+out:
+	free(el); free(mt); free(ex); free(exn); free(dtext); free(tmp); free(rb);
+	return rc;
+}
+
 static int
 xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		const char *path, int depth) {
@@ -6176,7 +6332,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		if(v->k == XV_IDENT)
 			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
 		if(v->k == XV_INT || v->k == XV_REAL) {
-			char tmp[96];
+			char *tmp;
 			if(v->k == XV_REAL && n == 13 && !memcmp(v->p, "PLUS-INFINITY", 13)) {
 				if(!xd_real_in_range(te, HUGE_VAL, path)) return 0;
 				return xd_puts(x, "<PLUS-INFINITY/>");
@@ -6187,154 +6343,38 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			}
 			if(v->k == XV_REAL && n == 12 && !memcmp(v->p, "NOT-A-NUMBER", 12))
 				return xd_puts(x, "<NOT-A-NUMBER/>");
-			if(n < sizeof(tmp)) {
+			tmp = malloc(n + 1);
+			if(!tmp) return xd_fail(path, "out of memory");
+			{
+				double dn, dc;
 				memcpy(tmp, v->p, n);
 				tmp[n] = '\0';
 				/* beyond a double: the double next to it, not an infinity */
-				double dn = strtod(tmp, NULL);
-				double dc = asn1p_value_real_clamp(tmp, dn);
+				dn = strtod(tmp, NULL);
+				dc = asn1p_value_real_clamp(tmp, dn);
 				if(dc != dn && !((arg->flags & A1C_USE_WIDE_TYPES)
-				   && asn1c_REAL_fits(arg, term) == RL_NOTFIT))
+				   && asn1c_REAL_fits(arg, term) == RL_NOTFIT)) {
+					free(tmp);
 					return xd_fail(path, "the REAL value is out of the "
 						"range of a double; -fwide-types holds it");
+				}
 				if(!xd_real_in_range_text(te, dc, dc != dn ? tmp : NULL,
-						path)) return 0;
+						path)) { free(tmp); return 0; }
 			}
-			if(xd_canonical && n < 400) {
+			free(tmp);
+			if(xd_canonical) {
 				/* one text for one value (see xd_real_canon) */
-				char cn[512];
-				if(xd_real_canon(v->p, n, cn, sizeof(cn)))
-					return xd_puts(x, cn);
+				char *cn = xd_real_canon(v->p, n);
+				if(cn) {
+					int ok = xd_puts(x, cn);
+					free(cn);
+					return ok;
+				}
 			}
 			return xd_put(x, v->p, n);
 		}
-		if(v->k == XV_BRACE) {
-			/* { mantissa M, base B, exponent E } (X.680 21.7) */
-			xd_range_t *el = NULL;
-			int cnt = 0, i, have_m = 0, have_b = 0, have_e = 0, ok = 0;
-			char mt[40] = "", ex[40] = "", dtext[96] = "";
-			int base = 0;
-			double d;
-			if(!xd_split(v->p, v->e, &el, &cnt, path)) return 0;
-			for(i = 0; i < cnt; i++) {
-				const char *p = el[i].p, *q = p, *e = el[i].e;
-				xd_range_t nm;
-				while(q < e && xd_is_idc(*q)) q++;
-				nm.p = p; nm.e = q;
-				while(q < e && xd_is_ws(*q)) q++;
-				if(xd_name_eq(&nm, "mantissa") && e - q < (long)sizeof(mt)) {
-					memcpy(mt, q, e - q); mt[e - q] = '\0'; have_m++;
-				} else if(xd_name_eq(&nm, "exponent") && e - q < (long)sizeof(ex)) {
-					memcpy(ex, q, e - q); ex[e - q] = '\0'; have_e++;
-				} else if(xd_name_eq(&nm, "base") && e - q == 1
-				          && *q == '2') {
-					base = 2; have_b++;
-				} else if(xd_name_eq(&nm, "base") && e - q == 2
-				          && q[0] == '1' && q[1] == '0') {
-					base = 10; have_b++;
-				} else {
-					free(el);
-					return xd_fail(path, "a REAL value in braces is "
-						"{ mantissa M, base 2 or 10, exponent E }");
-				}
-			}
-			free(el);
-			if(have_m != 1 || have_b != 1 || have_e != 1)
-				return xd_fail(path, "a REAL value in braces is "
-					"{ mantissa M, base 2 or 10, exponent E }");
-			{
-				char *endp = NULL;
-				double m = strtod(mt, &endp);
-				long long e10 = strtoll(ex, NULL, 10);
-				/*
-				 * -fwide-types: a base 10 value is its digits, so M and E
-				 * are kept as written even beyond a double (X.680 21.3)
-				 */
-				int digits10 = base == 10 && xd_is_plain_integer(mt)
-					&& (arg->flags & A1C_USE_WIDE_TYPES)
-					&& asn1c_REAL_fits(arg, term) == RL_NOTFIT
-					&& strlen(ex) <= 18;
-				if(!*mt || *endp || !*ex)
-					return xd_fail(path, "the mantissa or the exponent of "
-						"the REAL value is not a number");
-				if(!digits10 && (e10 > 100000 || e10 < -100000))
-					return xd_fail(path, "the exponent of the REAL value is "
-						"too large");
-				if(base == 2 && xd_mark) {
-					/*
-					 * the base 2 value is kept by its content octets in the
-					 * mark: it needs a REAL_t (a double has no base) and an
-					 * integer mantissa
-					 */
-					if(!((arg->flags & A1C_USE_WIDE_TYPES)
-					     && asn1c_REAL_fits(arg, term) == RL_NOTFIT))
-						return xd_fail(path, "a REAL value written in base "
-							"2 is a different value than the base 10 value "
-							"of the same number (X.680 21.3 NOTE), and a "
-							"REAL held as a C double has no base: use "
-							"-fwide-types");
-					if(!xd_is_plain_integer(mt))
-						return xd_fail(path, "the mantissa of a base 2 REAL "
-							"value is an integer (X.680 21.7)");
-				}
-				if(base == 2) {
-					long long k;
-					d = m;
-					for(k = 0; k < e10 && d <= 1.7976931348623157e308
-					           && d >= -1.7976931348623157e308; k++)
-						d *= 2.0;
-					for(k = 0; k > e10 && d != 0.0; k--)
-						d /= 2.0;
-				} else {
-					char tmp[96];
-					snprintf(tmp, sizeof(tmp), "%sE%lld", mt, e10);
-					d = strtod(tmp, NULL);
-					if(digits10) {
-						double dn = d;
-						d = asn1p_value_real_clamp(tmp, d);
-						if(d != dn)
-							snprintf(dtext, sizeof(dtext), "%s", tmp);
-					}
-				}
-			}
-			if(d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308
-			   || (d == 0.0 && strtod(mt, NULL) != 0.0))
-				return xd_fail(path, "the REAL value is out of the range of "
-					"a double");
-			if(!xd_real_in_range_text(te, d, dtext[0] ? dtext : NULL,
-					path)) return 0;
-			ok = 1;
-			xd_real_text(d, buf, sizeof(buf));
-			if(base == 10 && d != 0.0 && xd_is_plain_integer(mt)) {
-				/*
-				 * the base 10 value is its digits, not those of the
-				 * double (X.680 21.3, 21.8): M and E as written
-				 */
-				snprintf(buf, sizeof(buf), "%sE%lld", mt, strtoll(ex, NULL, 10));
-			}
-			if(xd_canonical) {
-				/* base 2 and base 10 are two values (X.680 21.3 NOTE) */
-				char cn[96];
-				if(xd_real_canon(buf, strlen(buf), cn, sizeof(cn)))
-					snprintf(buf, sizeof(buf), "%s", cn);
-			}
-			if(xd_mark && base == 2 && d != 0.0) {
-				/* the mark and the content octets, in hex (exact) */
-				uint8_t *oct = NULL;
-				size_t no = real_content_octets_base2(mt,
-						strtoll(ex, NULL, 10), &oct), k;
-				if(!oct || !no || strlen(buf) + 3 + 2 * no >= sizeof(buf)) {
-					free(oct);
-					return xd_fail(path, "the base 2 REAL value is too long "
-						"for the table of an identifier");
-				}
-				strcat(buf, XD_BASE2_MARK);
-				for(k = 0; k < no; k++)
-					snprintf(buf + strlen(buf), 3, "%02X", oct[k]);
-				free(oct);
-			}
-			return ok && xd_puts(x, buf);
-		}
+		if(v->k == XV_BRACE)
+			return xd_real_braces(arg, te, term, v, x, path);
 		return xd_fail(path, "a REAL value must be a number, "
 			"PLUS-INFINITY, MINUS-INFINITY or NOT-A-NUMBER");
 	}

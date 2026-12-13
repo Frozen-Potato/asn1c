@@ -1,4 +1,18 @@
 0.9.29-go.29:
+    * Fixed: a realnumber with a decimal exponent or a mantissa of any number
+      of digits is read exactly (X.680 12.9): object identifiers
+      1E1000000000000000000 and 1E1000000000000000001, or mantissas of 60
+      digits that differ in the last digit, are two values and no longer
+      refused as duplicates, while 1E1000000000000000000 and
+      10E999999999999999999 are one value; the key of an identifier, the
+      order of a subtype bound, the canonical text of the fixer and the
+      content octets of a table value keep the exponent as a decimal text of
+      any length (KNOWN-ISSUES row 302). A REAL in braces inside the value of
+      a constructed type takes a mantissa, an exponent and a text of any
+      length (row 303). With -fwide-types a composite identifier with a REAL
+      member in base 2 beyond a double ({ mantissa 1, base 2, exponent 2000
+      }) is generated, its subtype judged by the exact digits (row 306).
+      Test: check-404, check-405, check-406.
     * Fixed: with -fwide-types a composite identifier (UNIQUE &id of a
       SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF type) with a REAL member
       written in base 2 is supported: the base 10 value 1.5 and the base 2

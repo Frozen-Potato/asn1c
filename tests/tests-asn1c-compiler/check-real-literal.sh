@@ -97,14 +97,36 @@ bad composite-real-id-base2-single '' 'use -fwide-types' \
 	396-real-composite-id-base2-single-OK.asn1
 good composite-real-id-base2-single-wide '-fwide-types' \
 	396-real-composite-id-base2-single-OK.asn1
-# a base 2 value beyond a double is not held by the table of a composite id
+# a base 2 value beyond a double is held by the table of a composite id with
+# -fwide-types (its content octets, the subtype by its exact digits, check-406)
+# and refused without it, as a C double has no base
 bad composite-real-id-base2-beyond '' 'use -fwide-types' \
 	398-real-composite-id-base2-beyond-double-OK.asn1
-bad composite-real-id-base2-beyond-wide '-fwide-types' \
-	'out of the range of a double' \
+good composite-real-id-base2-beyond-wide '-fwide-types' \
 	398-real-composite-id-base2-beyond-double-OK.asn1
+bad composite-real-id-base2-beyond-2 '' 'use -fwide-types' \
+	406-real-composite-id-base2-beyond-wide-OK.asn1
+good composite-real-id-base2-beyond-2-wide '-fwide-types' \
+	406-real-composite-id-base2-beyond-wide-OK.asn1
+bad composite-real-id-base2-beyond-subtype-wide '-fwide-types' \
+	'outside the subtype' 406b-real-composite-id-base2-beyond-subtype-OK.asn1
 good composite-real-id-other '' 342d-real-composite-id-other-OK.asn1
 good composite-real-id-other-wide '-fwide-types' \
 	342d-real-composite-id-other-OK.asn1
+
+# realnumbers of any number of digits (X.680 12.9, check-404, check-405): ids
+# that differ beyond 17 exponent digits or 47 mantissa digits are different
+# values, written differently one value is one identifier twice
+bad real-id-huge '' 'use -fwide-types' 404-real-id-huge-text-OK.asn1
+good real-id-huge-wide '-fwide-types' 404-real-id-huge-text-OK.asn1
+bad real-id-huge-same-exp '-fwide-types' 'unambiguous' \
+	404b-real-id-huge-exponent-same-SE.asn1
+bad real-id-huge-same-mant '-fwide-types' 'unambiguous' \
+	404c-real-id-huge-mantissa-same-SE.asn1
+bad real-braces-long '' 'exponent of the REAL value is too large' \
+	405-real-braces-long-text-OK.asn1
+good real-braces-long-wide '-fwide-types' 405-real-braces-long-text-OK.asn1
+bad real-braces-long-same '-fwide-types' 'unambiguous' \
+	405b-real-braces-long-text-same-SE.asn1
 
 exit $fail

@@ -1,7 +1,8 @@
 -- OK: Everything is fine
--- The base 2 value 1 x 2^2000 is beyond the range of a double: the table of
--- a composite identifier holds the value by a double text with its content
--- octets, so asn1c refuses it, with and without -fwide-types
+-- The base 2 value 1 x 2^2000 is beyond the range of a double: with
+-- -fwide-types the table of a composite identifier holds the value by its
+-- content octets (see 406-real-composite-id-base2-beyond-wide-OK.asn1 and
+-- check-406), without it asn1c refuses it, as a C double has no base
 -- (check-real-literal.sh). A scalar REAL identifier holds it with
 -- -fwide-types (see 371-real-binary-beyond-double-range-OK.asn1).
 

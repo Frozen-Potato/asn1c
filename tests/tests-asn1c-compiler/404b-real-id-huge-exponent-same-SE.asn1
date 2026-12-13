@@ -1,0 +1,20 @@
+-- SE: the same number twice (X.681 9.7)
+-- 1E1000000000000000000 and 10E999999999999999999 are one realnumber value
+-- (X.680 12.9), so one identifier cannot select two objects.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .404b
+
+ModuleRealIdHugeExponentSame
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 404 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id REAL UNIQUE, &V } WITH SYNTAX { ID &id V &V }
+	S CL ::= {
+		{ ID 1E1000000000000000000 V NULL } |
+		{ ID 10E999999999999999999 V BOOLEAN } }
+
+END

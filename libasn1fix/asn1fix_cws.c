@@ -1096,10 +1096,10 @@ static int _cv_split(const char *p, const char *e, const char ***ps,
  */
 static char *
 _cv_real_digits(int neg, const char *ip, size_t il, const char *fp, size_t fl,
-                long ev) {
+                const char *evtxt) {
     size_t k, first = 0, last = 0, total = il + fl;
     int any = 0;
-    char *out;
+    char *out, *ex;
     size_t n = 0;
     for(k = 0; k < total; k++) {
         char c = k < il ? ip[k] : fp[k - il];
@@ -1110,15 +1110,38 @@ _cv_real_digits(int neg, const char *ip, size_t il, const char *fp, size_t fl,
         }
     }
     if(!any) return strdup(neg ? "-0" : "0");
-    out = malloc(last - first + 48);
-    if(!out) return NULL;
+    /* the exponent of the first digit, of any number of digits */
+    ex = asn1p_value_decimal_add(evtxt, (long long)il - 1 - (long long)first);
+    if(!ex) return NULL;
+    out = malloc(last - first + strlen(ex) + 8);
+    if(!out) { free(ex); return NULL; }
     if(neg) out[n++] = '-';
     out[n++] = first < il ? ip[first] : fp[first - il];
     out[n++] = '.';
     for(k = first + 1; k <= last; k++)
         out[n++] = k < il ? ip[k] : fp[k - il];
-    snprintf(out + n, 40, "E%ld", ev + (long)il - 1 - (long)first);
+    sprintf(out + n, "E%s", ex);
+    free(ex);
     return out;
+}
+
+/*
+ * An integer text "-"? digits (a "+" too, blanks around it) of any length:
+ * its sign and its digits, without leading zeros ("0" for 0, no sign for 0).
+ */
+static int
+_cv_int_text(const char *a, const char *b, int *neg, const char **ds,
+             size_t *dl) {
+    _cv_trim(&a, &b);
+    *neg = 0;
+    if(a < b && (*a == '-' || *a == '+')) *neg = (*a++ == '-');
+    if(a == b) return 0;
+    for(*ds = a; a < b; a++)
+        if(!isdigit((unsigned char)*a)) return 0;
+    while(*ds + 1 < b && **ds == '0') (*ds)++;
+    *dl = (size_t)(b - *ds);
+    if(*dl == 1 && **ds == '0') *neg = 0;
+    return 1;
 }
 
 static char *
@@ -1132,27 +1155,27 @@ _cv_real_canon(const char *p, const char *e) {
         /* { mantissa M, base B, exponent E } */
         const char **sp = NULL, **ep = NULL;
         int n = 0, i, have = 0;
-        long long m = 0, ex = 0;
+        const char *md = NULL, *xd = NULL;
+        size_t ml = 0, xl = 0;
+        int mneg = 0, xneg = 0;
         int base = 0;
-        char t[64], *r = NULL;
+        char *r = NULL, *xt, *mt;
         if(e[-1] != '}' || _cv_split(p + 1, e - 1, &sp, &ep, &n)) {
             free(sp); free(ep);
             return NULL;
         }
         for(i = 0; i < n; i++) {
             const char *a = sp[i], *b = ep[i];
-            char *endp;
             size_t l = (size_t)(b - a);
-            if(l >= sizeof(t)) { have = -100; break; }
             if(l > 8 && !memcmp(a, "mantissa", 8)) {
-                memcpy(t, a + 8, l - 8); t[l - 8] = '\0';
-                m = strtoll(t, &endp, 10);
-                if(*endp || endp == t) have = -100; else have |= 1;
+                if(!_cv_int_text(a + 8, b, &mneg, &md, &ml)) have = -100;
+                else have |= 1;
             } else if(l > 8 && !memcmp(a, "exponent", 8)) {
-                memcpy(t, a + 8, l - 8); t[l - 8] = '\0';
-                ex = strtoll(t, &endp, 10);
-                if(*endp || endp == t) have = -100; else have |= 4;
+                if(!_cv_int_text(a + 8, b, &xneg, &xd, &xl)) have = -100;
+                else have |= 4;
             } else if(l > 4 && !memcmp(a, "base", 4)) {
+                char t[16], *endp;
+                if(l - 4 >= sizeof(t)) { have = -100; break; }
                 memcpy(t, a + 4, l - 4); t[l - 4] = '\0';
                 base = (int)strtol(t, &endp, 10);
                 if(*endp || endp == t || (base != 2 && base != 10))
@@ -1162,32 +1185,54 @@ _cv_real_canon(const char *p, const char *e) {
                 have = -100;
             }
         }
+        if(have != 7) { free(sp); free(ep); return NULL; }
+        /* the texts outlive sp, ep: they point into the value text */
         free(sp); free(ep);
-        if(have != 7) return NULL;
-        if(m == 0) return strdup("0");
+        if(ml == 1 && *md == '0') return strdup("0");
+        xt = malloc(xl + 2);
+        if(!xt) return NULL;
+        sprintf(xt, "%s%.*s", xneg ? "-" : "", (int)xl, xd);
         if(base == 10) {
-            char dg[40];
-            unsigned long long u = m < 0 ? 0ULL - (unsigned long long)m
-                                         : (unsigned long long)m;
-            int nd = snprintf(dg, sizeof(dg), "%llu", u);
-            return _cv_real_digits(m < 0, dg, (size_t)nd, "", 0, (long)ex);
+            r = _cv_real_digits(mneg, md, ml, "", 0, xt);
+            free(xt);
+            return r;
         }
         {
-            unsigned long long u = m < 0 ? 0ULL - (unsigned long long)m
-                                         : (unsigned long long)m;
-            while(!(u & 1)) { u >>= 1; ex++; }
-            r = malloc(80);
-            if(!r) return NULL;
-            snprintf(r, 80, "b2:%s%lluX%lld", m < 0 ? "-" : "", u, ex);
+            /* an odd mantissa: halve the digits while they end in 0, 2, 4, 6, 8 */
+            size_t len = ml, k, z;
+            long long shifts = 0;
+            char *ex2;
+            mt = malloc(ml + 1);
+            if(!mt) { free(xt); return NULL; }
+            memcpy(mt, md, ml);
+            mt[ml] = '\0';
+            z = 0;	/* the digits start at mt + z */
+            while(((mt[z + len - 1] - '0') & 1) == 0) {
+                unsigned carry = 0;
+                for(k = 0; k < len; k++) {
+                    unsigned v = carry * 10u + (unsigned)(mt[z + k] - '0');
+                    mt[z + k] = (char)('0' + v / 2);
+                    carry = v % 2;
+                }
+                while(len > 1 && mt[z] == '0') { z++; len--; }
+                shifts++;
+            }
+            ex2 = asn1p_value_decimal_add(xt, shifts);
+            free(xt);
+            if(!ex2) { free(mt); return NULL; }
+            r = malloc(len + strlen(ex2) + 16);
+            if(r) sprintf(r, "b2:%s%.*sX%s", mneg ? "-" : "", (int)len, mt + z, ex2);
+            free(mt);
+            free(ex2);
             return r;
         }
     }
     {
         /* a realnumber, with an optional minus sign */
-        const char *q = p, *ip, *fp = NULL;
-        size_t il, fl = 0;
-        int neg = 0;
-        long ev = 0, evs = 1;
+        const char *q = p, *ip, *fp = NULL, *xs = NULL;
+        size_t il, fl = 0, xl = 0;
+        int neg = 0, eneg = 0;
+        char *evt, *r;
         if(*q == '-') { neg = 1; q++; }
         ip = q;
         while(q < e && isdigit((unsigned char)*q)) q++;
@@ -1200,19 +1245,23 @@ _cv_real_canon(const char *p, const char *e) {
             fl = (size_t)(q - fp);
         }
         if(q < e && (*q == 'e' || *q == 'E')) {
-            const char *x;
             q++;
-            if(q < e && (*q == '+' || *q == '-')) evs = (*q++ == '-') ? -1 : 1;
-            x = q;
-            while(q < e && isdigit((unsigned char)*q)) {
-                if(ev < 100000000L) ev = ev * 10 + (*q - '0');
-                q++;
-            }
-            if(q == x) return NULL;
-            ev *= evs;
+            if(q < e && (*q == '+' || *q == '-')) eneg = (*q++ == '-');
+            xs = q;
+            while(q < e && isdigit((unsigned char)*q)) q++;
+            if(q == xs) return NULL;
+            while(xs + 1 < q && *xs == '0') xs++;
+            xl = (size_t)(q - xs);
+            if(xl == 1 && *xs == '0') eneg = 0;
         }
         if(q != e) return NULL;
-        return _cv_real_digits(neg, ip, il, fp, fl, ev);
+        evt = malloc(xl + 3);
+        if(!evt) return NULL;
+        if(xl) sprintf(evt, "%s%.*s", eneg ? "-" : "", (int)xl, xs);
+        else strcpy(evt, "0");
+        r = _cv_real_digits(neg, ip, il, fp, fl, evt);
+        free(evt);
+        return r;
     }
 }
 
