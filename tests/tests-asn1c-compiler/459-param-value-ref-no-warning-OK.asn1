@@ -1,0 +1,47 @@
+-- OK: Everything is fine
+-- A value reference written as the actual parameter of a parameter that
+-- has a governor (G ::= F { lim }, F { REAL:l } ::= REAL (l..10)) names a
+-- value, not a parameterized type: no warning "Parameterized type lim
+-- expected for lim" is due for it (X.683 9.6, X.680 9.1). See check-459 and
+-- check-param-warning.sh.
+
+ModuleParamValueRef
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 459 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS impv FROM ModuleParamValueRefB;
+
+	limr REAL ::= 5.5
+	limi INTEGER ::= 5
+	limb BOOLEAN ::= TRUE
+	limo OBJECT IDENTIFIER ::= { 1 2 3 }
+
+	FR { REAL:l } ::= REAL (l..10)
+	FI { INTEGER:l } ::= INTEGER (0..l)
+	FB { BOOLEAN:l } ::= SEQUENCE { x BOOLEAN DEFAULT l }
+	FO { OBJECT IDENTIFIER:l } ::= SEQUENCE { x OBJECT IDENTIFIER DEFAULT l }
+	NN { INTEGER:n } ::= SEQUENCE { f FI { n }, g FR { limr } }
+
+	AR ::= FR { limr }
+	AI ::= FI { limi }
+	AB ::= FB { limb }
+	AO ::= FO { limo }
+	AM ::= FI { impv }
+	AQ ::= NN { limi }
+	AS ::= SEQUENCE { z FI { limi }, y FR { limr } }
+
+END
+
+ModuleParamValueRefB
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 4591 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	EXPORTS impv;
+
+	impv INTEGER ::= 9
+
+END

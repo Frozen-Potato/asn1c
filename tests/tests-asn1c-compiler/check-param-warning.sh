@@ -34,5 +34,32 @@ out=$(cd "$d" && "$asn1c" -S "$skel" -D "$d" w.asn1 2>&1)
 echo "$out" | grep -q 'WARNING: Parameterized type Plain expected for Plain' || {
 	echo "FAIL: no warning for Plain { 5 }"; echo "$out"; fail=1; }
 
+# A value reference as the actual parameter of a parameter with a governor
+# (459-param-value-ref-no-warning-OK.asn1) names a value: no warning.
+out=$(cd "$d" && "$asn1c" -S "$skel" -D "$d" \
+	"$src/459-param-value-ref-no-warning-OK.asn1" 2>&1)
+rc=$?
+[ $rc = 0 ] || { echo "FAIL: 459 exit status $rc"; echo "$out"; fail=1; }
+echo "$out" | grep -q 'WARNING' && {
+	echo "FAIL: a warning for a value reference as an actual parameter"
+	echo "$out" | grep 'WARNING'; fail=1; }
+
+# A type with actual parameters is still told when it has none, and a value
+# given where the parameter has no governor is still refused.
+cat > "$d/v.asn1" <<'EOF2'
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+lim INTEGER ::= 5
+F { INTEGER:l } ::= INTEGER (0..l)
+Plain ::= BOOLEAN
+X ::= F { lim }
+Y ::= Plain { lim }
+END
+EOF2
+out=$(cd "$d" && "$asn1c" -S "$skel" -D "$d" v.asn1 2>&1)
+echo "$out" | grep -q 'WARNING: Parameterized type lim expected for lim' && {
+	echo "FAIL: warning for lim in F { lim }"; echo "$out"; fail=1; }
+echo "$out" | grep -q 'WARNING: Parameterized type Plain expected for Plain' || {
+	echo "FAIL: no warning for Plain { lim }"; echo "$out"; fail=1; }
+
 [ $fail = 0 ] || exit 1
 echo PASS

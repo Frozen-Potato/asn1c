@@ -465,6 +465,7 @@ static asn1p_expr_t *
 asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what what) {
 	asn1p_ref_t *ref = 0;
 	asn1p_expr_t *tc;
+	asn1p_expr_t *rhs_pspecs;
 
     if(arg->mod != expr->module) {
         return WITH_MODULE(expr->module,
@@ -524,13 +525,24 @@ asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what what) {
 	/*
 	 * Lookup inside the default module and its IMPORTS section.
 	 */
-    tc = asn1f_lookup_symbol(arg, expr->rhs_pspecs, ref);
+    /*
+     * A value reference takes no actual parameters of its own: the ones
+     * kept in expr are those of the instance it is written in
+     * (G ::= F{ lim }, F{REAL:l} ::= REAL (l..9)), and the reference is a
+     * value, not a parameterized type (X.683 9.6, X.680 9.1, 9.2).
+     */
+    rhs_pspecs = expr->rhs_pspecs;
+    if(what == FTT_VALUE
+       && (ref->comp_count == 1
+           || (ref->comp_count == 2 && ref->components[1].name[0] != '&')))
+        rhs_pspecs = NULL;
+    tc = asn1f_lookup_symbol(arg, rhs_pspecs, ref);
     if(tc == NULL) {
 		/*
 	 	 * Lookup inside the ref's module and its IMPORTS section.
 	 	 */
         tc = WITH_MODULE(ref->module,
-                         asn1f_lookup_symbol(arg, expr->rhs_pspecs, ref));
+                         asn1f_lookup_symbol(arg, rhs_pspecs, ref));
         if(tc == NULL) {
 			DEBUG("\tSymbol \"%s\" not found: %s",
 				asn1f_printable_reference(ref),

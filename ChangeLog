@@ -1,4 +1,10 @@
 0.9.29-go.29:
+    * Fixed: a value reference written as the actual parameter of a
+      parameter with a governor (G ::= F { lim }, F { REAL:l } ::= REAL
+      (l..10), lim REAL ::= 5.5) is looked up as a value and no longer prints
+      "WARNING: Parameterized type lim expected for lim"; the warning stays
+      for a type written with actual parameters to a type without parameters
+      (KNOWN-ISSUES row 321). Test: check-459, check-param-warning.sh.
     * Fixed: a base 2 { mantissa M, base 2, exponent E } written in the
       specification with an exponent of any number of digits is judged against
       the subtype of its type, a bound, a DEFAULT or another base 2 value,
