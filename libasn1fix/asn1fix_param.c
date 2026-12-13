@@ -214,10 +214,14 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		 * parameter, with the actual parameters of its own if any
 		 * (resolve_expr): it takes none of this specialization's.
 		 */
-		if(!m->rhs_pspecs && !is_dummy_reference(target, expr->lhs_params))
+		if(!m->rhs_pspecs && !is_dummy_reference(target, expr->lhs_params)) {
 		m->rhs_pspecs = asn1p_expr_clone_with_resolver(target->rhs_pspecs ?
 						target->rhs_pspecs : exc->rhs_pspecs,
 						resolve_expr, &rarg);
+		/* The instance's actual parameters, not written at the member */
+		if(m->rhs_pspecs && !target->rhs_pspecs)
+			m->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;
+		}
 		target = TQ_NEXT(target, next);
 	}
 

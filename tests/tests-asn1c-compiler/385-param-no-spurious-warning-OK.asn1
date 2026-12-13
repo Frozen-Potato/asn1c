@@ -1,0 +1,23 @@
+-- OK: Everything is fine
+-- A type used inside a parameterized type (E, CL, Plain) is not
+-- parameterized and is written without actual parameters: no warning
+-- "Parameterized type expected" is due for it (X.683 8, 9.2, 9.6). See
+-- check-385 and check-param-warning.sh.
+
+ModuleParamNoSpuriousWarning
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 385 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	E ::= ENUMERATED { a, b, c }
+	CL ::= CLASS { &id INTEGER (0..99) UNIQUE }
+	Plain ::= BOOLEAN
+
+	Q { E:n, Typ } ::= SEQUENCE { z Typ DEFAULT 1, e E DEFAULT n, p Plain }
+	QI ::= Q { b, INTEGER }
+
+	Pm { INTEGER:n } ::= SEQUENCE { x CL.&id, y INTEGER (0..n), p Plain }
+	PI ::= Pm { 5 }
+
+END

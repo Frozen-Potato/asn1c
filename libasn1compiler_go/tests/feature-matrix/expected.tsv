@@ -141,6 +141,7 @@ ioc-choice-open-alt-pdu	REFUSED	not inside a SET or SEQUENCE
 class-field-type-constr	OK
 class-field-type-seq	OK
 class-field-type-list	OK
+class-field-inline-default	OK
 ioc-setof-elem-seq	OK
 ioc-setof-elem-optid	OK
 ioc-setof-elem-outer	OK

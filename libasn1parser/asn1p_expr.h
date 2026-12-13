@@ -256,9 +256,13 @@ typedef struct asn1p_expr_s {
 	  TM_NAMECLASH	= (1<<3), /* Name clash found, need to add module name to resolve */
 	  TM_NAMEGIVEN  = (1<<4), /* The expression has already yielded a name */
 	  TM_OTUNKNOWN  = (1<<5), /* Open type CHOICE: add <T>_PR_unknown */
-	  TM_TAILROOT   = (1<<6)  /* Root component written after the second
+	  TM_TAILROOT   = (1<<6), /* Root component written after the second
 	                           * extension marker (X.680 25.1): the type
 	                           * lists it before the first marker */
+	  TM_PSPECS_INHERITED = (1<<7) /* In a rhs_pspecs: the actual parameters
+	                           * of the instance, given to a member for
+	                           * resolving parameter names, not written
+	                           * after the member's own type reference */
 	} _mark;
 
 	/*

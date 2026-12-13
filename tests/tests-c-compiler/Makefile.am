@@ -249,6 +249,8 @@ TESTS += check-src/check-371.-fwide-types.c
 TESTS += check-src/check-372.-fwide-types.c
 TESTS += check-src/check-374.-fcompound-names.c
 TESTS += check-src/check-375.c
+TESTS += check-src/check-384.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-385.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

@@ -1,0 +1,38 @@
+-- OK: Everything is fine
+-- A member typed by a class field whose type is a SEQUENCE, SET, CHOICE,
+-- SEQUENCE OF or SET OF written inside the class may have a DEFAULT (X.681
+-- 9.1, X.680 25.8 DEFAULT). See check-384.
+
+ModuleClassFieldInlineDefault
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 384 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&seq SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE,
+		&set SET { a INTEGER (0..9), b BOOLEAN },
+		&ch CHOICE { a INTEGER (0..9), b BOOLEAN },
+		&sq SEQUENCE OF INTEGER (0..9),
+		&st SET OF INTEGER (0..9)
+	}
+
+	Dfl ::= SEQUENCE {
+		y BOOLEAN,
+		x CL.&seq DEFAULT { a 1, b TRUE },
+		s CL.&set DEFAULT { a 2, b FALSE },
+		c CL.&ch DEFAULT a : 3,
+		q CL.&sq DEFAULT { 4, 5 },
+		t CL.&st DEFAULT { 6 }
+	}
+
+	Inner ::= SEQUENCE {
+		z CL.&seq DEFAULT { a 7, b TRUE }
+	}
+
+	Nest ::= SEQUENCE {
+		i Inner DEFAULT { },
+		o SEQUENCE { w CL.&seq DEFAULT { a 8, b FALSE } } OPTIONAL
+	}
+
+END

@@ -7051,7 +7051,16 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		return 1;
 	}
 	/* The descriptor expression emit_member_table prints for ".type" */
-	if(complex_type) {
+	if(!complex_type && class_field_own_composite(arg, expr)) {
+		/* A member typed by a class field whose type is written in the
+		 * class: a copy with a descriptor of its own, named after the
+		 * member */
+		asn1p_expr_t *fe = class_field_own_type(arg, expr);
+		snprintf(dsc, sizeof(dsc), "asn_DEF_%s_%d", MKID(expr),
+			expr->_anonymous_type ? expr->_type_unique_index
+					      : fe->_type_unique_index);
+		complex_type = 1;
+	} else if(complex_type) {
         snprintf(dsc, sizeof(dsc), "asn_DEF_%s_%d", MKID(expr),
             expr->_type_unique_index);
 	} else {

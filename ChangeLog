@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: a member typed by a class field whose type is a SEQUENCE, SET,
+      CHOICE, SEQUENCE OF or SET OF written in the class (x CL.&id DEFAULT
+      { a 1, b TRUE }) with a DEFAULT generates C that compiles (the DEFAULT
+      callbacks used an undeclared descriptor) and round-trips in every
+      codec; the Go backend generates it too. The warning "Parameterized type
+      X expected for X" is no longer printed for a type without parameters
+      that is used inside a parameterized type (capital letter governor
+      Q { E:n, Typ }, member x CL.&id); a reference written with actual
+      parameters to a type without parameters still warns (KNOWN-ISSUES rows
+      296, 297, 298). Test: check-384, check-385.
     * Fixed: a realnumber beyond the range of a double in the ASN.1 source
       (REAL (1E400), DEFAULT 1E-400, an id 1E400) is read (X.680 12.9) with
       its digits; -fwide-types holds it as a single value, a range end, a
