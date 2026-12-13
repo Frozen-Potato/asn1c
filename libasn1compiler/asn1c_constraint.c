@@ -38,7 +38,7 @@ asn1c_constraint_inner_call(const char *fname) {
 static int asn1c_emit_constraint_tables(arg_t *arg, int got_size, int emit_check_fn);
 static int string_ct_has_kind(const asn1p_constraint_t *ct, enum asn1p_constraint_type_e kind);
 static int string_ct_needs_tree(const asn1p_constraint_t *ct);
-static void emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
+static int emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 	const asn1p_constraint_t *ct, int root_only, int *from_idx, abuf *ab);
 static int range_same_as_iv(const asn1cnst_range_t *range,
 	const asn1c_integer_t *iv, size_t ivn, asn1c_integer_t maxcp);
@@ -630,6 +630,10 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			asn1constraint_range_free(r_size);
 			r_size = 0;
 		}
+		if(r_value) {
+			asn1constraint_range_free(r_value);
+			r_value = 0;
+		}
 	}
 
 	/*
@@ -804,7 +808,14 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			asn1constraint_range_free(br);
 		}
 		string_tree_ab = abuf_new();
-		emit_string_ct_tree(arg, etype, ct, 0, &from_idx, string_tree_ab);
+		if(emit_string_ct_tree(arg, etype, ct, 0, &from_idx, string_tree_ab)) {
+			abuf_free(string_tree_ab);
+			string_tree_ab = 0;
+			REDIR(OT_CODE);
+			INDENT(+1);
+			ret = -1;
+			goto end;
+		}
 	}
 	REDIR(OT_CODE);
 	INDENT(+1);
@@ -1033,6 +1044,8 @@ string_ct_needs_tree(const asn1p_constraint_t *ct) {
 	unsigned int i;
 	if(!ct) return 0;
 	switch(ct->type) {
+	case ACT_EL_VALUE:
+		return 1;
 	case ACT_CA_UNI:
 	case ACT_CA_CSV:
 		if(string_ct_has_kind(ct, ACT_CT_SIZE)
@@ -1045,8 +1058,11 @@ string_ct_needs_tree(const asn1p_constraint_t *ct) {
 		    || string_ct_has_kind(ct->elements[1], ACT_CT_SIZE)))
 			return 1;
 		break;
-	default:
+	case ACT_CA_SET:
+	case ACT_CA_INT:
 		break;
+	default:
+		return 0;
 	}
 	for(i = 0; i < ct->el_count; i++) {
 		if(string_ct_needs_tree(ct->elements[i]))
@@ -1055,7 +1071,110 @@ string_ct_needs_tree(const asn1p_constraint_t *ct) {
 	return 0;
 }
 
-static void
+static int
+emit_string_single_value(arg_t *arg, asn1p_expr_type_e etype,
+                         const asn1p_value_t *v, int *from_idx, abuf *ab) {
+	uint8_t tmp[4];
+	const uint8_t *buf = NULL;
+	uint8_t *own = NULL;
+	size_t len = 0, i;
+
+	if(!v) {
+		abuf_str(ab, "(1)");
+		return 0;
+	}
+	if(v->type == ATV_STRING) {
+		if(default_string_width(etype) > 1) {
+			const char *why = "";
+			own = default_ucs_convert(etype, v, &len, &why);
+			if(!own) {
+				FATAL("%s: %s (X.680 51.2)",
+				      arg->expr->Identifier, why);
+				return -1;
+			}
+			buf = own;
+		} else {
+			buf = v->value.string.buf;
+			len = (size_t)v->value.string.size;
+		}
+	} else if(v->type == ATV_TUPLE || v->type == ATV_QUADRUPLE) {
+		uint32_t cp = (uint32_t)v->value.v_integer;
+		if(etype == ASN_STRING_UniversalString) {
+			tmp[0] = (cp >> 24) & 0xff;
+			tmp[1] = (cp >> 16) & 0xff;
+			tmp[2] = (cp >> 8) & 0xff;
+			tmp[3] = cp & 0xff;
+			len = 4;
+		} else if(etype == ASN_STRING_BMPString) {
+			if(cp > 0xffff) {
+				FATAL("%s: character U+%X does not fit BMPString",
+				      arg->expr->Identifier, (unsigned)cp);
+				return -1;
+			}
+			tmp[0] = (cp >> 8) & 0xff;
+			tmp[1] = cp & 0xff;
+			len = 2;
+		} else if(etype == ASN_STRING_UTF8String) {
+			if(cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+				FATAL("%s: invalid Unicode scalar value U+%X",
+				      arg->expr->Identifier, (unsigned)cp);
+				return -1;
+			}
+			if(cp < 0x80) {
+				tmp[0] = (uint8_t)cp;
+				len = 1;
+			} else if(cp < 0x800) {
+				tmp[0] = (uint8_t)(0xc0 | (cp >> 6));
+				tmp[1] = (uint8_t)(0x80 | (cp & 0x3f));
+				len = 2;
+			} else if(cp < 0x10000) {
+				tmp[0] = (uint8_t)(0xe0 | (cp >> 12));
+				tmp[1] = (uint8_t)(0x80 | ((cp >> 6) & 0x3f));
+				tmp[2] = (uint8_t)(0x80 | (cp & 0x3f));
+				len = 3;
+			} else {
+				tmp[0] = (uint8_t)(0xf0 | (cp >> 18));
+				tmp[1] = (uint8_t)(0x80 | ((cp >> 12) & 0x3f));
+				tmp[2] = (uint8_t)(0x80 | ((cp >> 6) & 0x3f));
+				tmp[3] = (uint8_t)(0x80 | (cp & 0x3f));
+				len = 4;
+			}
+		} else {
+			if(cp > 0xff) {
+				FATAL("%s: character %u does not fit 8-bit string",
+				      arg->expr->Identifier, (unsigned)cp);
+				return -1;
+			}
+			tmp[0] = (uint8_t)cp;
+			len = 1;
+		}
+		buf = tmp;
+	} else {
+		abuf_str(ab, "(1)");
+		return 0;
+	}
+
+	if(len == 0) {
+		abuf_str(ab, "(st->size == 0)");
+	} else {
+		int idx = (*from_idx)++;
+		OUT("static const uint8_t sv_%d_%d[] = {",
+		    CNST_UIDX(arg), idx);
+		for(i = 0; i < len; i++) {
+			OUT("%s0x%02x", i ? ", " : " ", (unsigned)buf[i]);
+		}
+		OUT(" };\n");
+		abuf_printf(ab,
+			"(st->size == %lu && st->buf"
+			" && memcmp(st->buf, sv_%d_%d, %lu) == 0)",
+			(unsigned long)len, CNST_UIDX(arg), idx,
+			(unsigned long)len);
+	}
+	free(own);
+	return 0;
+}
+
+static int
 emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
                     const asn1p_constraint_t *ct, int root_only,
                     int *from_idx, abuf *ab) {
@@ -1063,10 +1182,13 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 
 	if(!ct) {
 		abuf_str(ab, "(1)");
-		return;
+		return 0;
 	}
 
 	switch(ct->type) {
+	case ACT_EL_VALUE:
+		return emit_string_single_value(arg, etype, ct->value,
+			from_idx, ab);
 	case ACT_CT_SIZE: {
 		asn1cnst_range_t *rs = asn1constraint_compute_constraint_range(
 			arg->expr->Identifier, etype, ct, ACT_CT_SIZE, 0, 0, 0);
@@ -1124,8 +1246,9 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 		for(i = 0; i < ct->el_count; i++) {
 			int ro = root_only || (ct->type == ACT_CA_SET && i + 1 < ct->el_count);
 			if(!first) abuf_str(ab, " && ");
-			emit_string_ct_tree(arg, etype, ct->elements[i], ro,
-				from_idx, ab);
+			if(emit_string_ct_tree(arg, etype, ct->elements[i], ro,
+				from_idx, ab))
+				return -1;
 			first = 0;
 		}
 		if(first) abuf_str(ab, "1");
@@ -1142,8 +1265,9 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 				continue;
 			}
 			if(!first) abuf_str(ab, " || ");
-			emit_string_ct_tree(arg, etype, ct->elements[i],
-				root_only, from_idx, ab);
+			if(emit_string_ct_tree(arg, etype, ct->elements[i],
+				root_only, from_idx, ab))
+				return -1;
 			first = 0;
 		}
 		if(first) abuf_str(ab, "0");
@@ -1153,11 +1277,13 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 	case ACT_CA_EXC:
 		if(ct->el_count == 2) {
 			abuf_str(ab, "(");
-			emit_string_ct_tree(arg, etype, ct->elements[0],
-				root_only, from_idx, ab);
+			if(emit_string_ct_tree(arg, etype, ct->elements[0],
+				root_only, from_idx, ab))
+				return -1;
 			abuf_str(ab, " && !");
-			emit_string_ct_tree(arg, etype, ct->elements[1],
-				root_only, from_idx, ab);
+			if(emit_string_ct_tree(arg, etype, ct->elements[1],
+				root_only, from_idx, ab))
+				return -1;
 			abuf_str(ab, ")");
 		} else {
 			abuf_str(ab, "(1)");
@@ -1167,6 +1293,7 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 		abuf_str(ab, "(1)");
 		break;
 	}
+	return 0;
 }
 
 static int

@@ -229,7 +229,7 @@ _asn1f_default_type_cells(arg_t *arg, struct asn1p_ioc_row_s *row,
         else
             expr->Identifier = strdup(_asn1p_expr_type2string(expr->expr_type));
         assert(expr->Identifier);
-        if(expr->meta_type == AMT_TYPE
+        if((expr->meta_type == AMT_TYPE || expr->meta_type == AMT_TYPEREF)
            && _asn1f_cell_type_constraints(arg, expr)) {
             FATAL("Cannot process the DEFAULT type of the field %s at line %d",
                   c->field->Identifier, c->field->_lineno);
@@ -2285,7 +2285,7 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	 * misses the module's tagging (AUTOMATIC TAGS), enumerator numbering,
 	 * PER constraints and constraint checks.
 	 */
-	if(expr->meta_type == AMT_TYPE
+	if((expr->meta_type == AMT_TYPE || expr->meta_type == AMT_TYPEREF)
 	   && _asn1f_cell_type_constraints(arg, expr)) {
 		FATAL("Cannot process the type %s at line %d",
 			mivr, arg->expr->_lineno);
@@ -2386,6 +2386,12 @@ _cell_pullup_constraints(arg_t *arg) {
 }
 
 static int
+_cell_inner_constraints(arg_t *arg) {
+	asn1p_expr_t *top = asn1f_find_terminal_type(arg, arg->expr);
+	return asn1constraint_inner(arg, top);
+}
+
+static int
 _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr) {
 	asn1p_expr_t *saved = arg->expr;
 	int rvalue = 0;
@@ -2407,6 +2413,8 @@ _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr) {
 	ret = asn1f_recurse_expr(arg, _cell_resolve_constraints);
 	RET2RVAL(ret, rvalue);
 	ret = asn1f_recurse_expr(arg, _cell_pullup_constraints);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(arg, _cell_inner_constraints);
 	RET2RVAL(ret, rvalue);
 	arg->expr = saved;
 

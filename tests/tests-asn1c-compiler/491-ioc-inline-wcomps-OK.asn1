@@ -1,0 +1,27 @@
+ModuleTestIocInlineWComps DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+    CLASS1 ::= CLASS {
+        &id INTEGER UNIQUE,
+        &Type
+    } WITH SYNTAX { ID &id TYPE &Type }
+
+    X ::= INTEGER (0..100)
+
+    Sub ::= SEQUENCE {
+        a INTEGER,
+        b IA5String OPTIONAL
+    }
+
+    ObjSet CLASS1 ::= {
+        { ID 1 TYPE INTEGER (1..5) } |
+        { ID 2 TYPE Sub (WITH COMPONENTS { a (7..7) }) } |
+        { ID 3 TYPE IA5String (SIZE (1..3)) } |
+        { ID 4 TYPE SEQUENCE (SIZE (2)) OF X }
+    }
+
+    Holder ::= SEQUENCE {
+        id CLASS1.&id ({ObjSet}),
+        val CLASS1.&Type ({ObjSet}{@id})
+    }
+
+END

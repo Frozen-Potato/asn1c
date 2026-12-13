@@ -1,4 +1,14 @@
 0.9.29-go.29:
+    * Fixed: single-value constraints on character string types (including
+      unions, EXCEPT with SIZE/FROM, value references, extensible root-only,
+      WITH COMPONENTS, and UTF8String/BMPString/UniversalString width-aware
+      comparisons) are now checked by asn_check_constraints() (KNOWN-ISSUES
+      row 339). Test: check-490.
+    * Fixed: inline constrained defined types (AMT_TYPEREF) inside an
+      information object set (such as Sub (WITH COMPONENTS { a (7..7) })) now
+      resolve and pull up their constraints so OER/PER constraint tables and
+      WITH COMPONENTS checks are emitted and compile cleanly (KNOWN-ISSUES
+      row 341). Test: check-491.
     * Fixed: inline constructed values and CHOICE values passed directly as
       parameter actuals are accepted and disambiguated by the formal parameter's
       governor (KNOWN-ISSUES row 336). Test: check-482.

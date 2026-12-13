@@ -775,7 +775,7 @@ per_type_encoder_f Str4_encode_aper;
 
 /*** <<< CTABLES [Str4] >>> ***/
 
-static int check_permitted_alphabet_1(const void *sptr) {
+static int check_permitted_alphabet_1_0(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
@@ -788,6 +788,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	return 0;
 }
 
+static const uint8_t sv_1_1[] = { 0x41, 0x42, 0x43, 0x44 };
 
 /*** <<< CODE [Str4] >>> ***/
 
@@ -795,6 +796,7 @@ int
 Str4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const IA5String_t *st = (const IA5String_t *)sptr;
+	size_t size;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -803,8 +805,9 @@ Str4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
+	size = st->size;
 	
-	if(!check_permitted_alphabet_1(st)) {
+	if(!check_permitted_alphabet_1_0(st) && (((st->size == 4 && st->buf && memcmp(st->buf, sv_1_1, 4) == 0) || (size == 4)))) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
