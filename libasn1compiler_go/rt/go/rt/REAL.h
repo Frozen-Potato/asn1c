@@ -71,11 +71,19 @@ ssize_t REAL__format_decimal(const REAL_t *st, char *out, size_t outsize,
  * Format a finite non-zero base 2 value (the binary contents of X.690 8.5.7)
  * by its exact decimal digits, also beyond a double, in the style given above.
  * *outp is malloc'ed (free it with FREEMEM). Returns the length, or -1 if
- * the value is not a base 2 value or is beyond the bound (at most 1024
- * octets of mantissa, a binary exponent of at most 40000 either way: a text
- * of at most about 33000 characters).
+ * the value is not a base 2 value, its text is longer than 2 GB or memory
+ * is short. There is no other bound: see REAL.c for the cost.
  */
 ssize_t REAL__format_binary(const REAL_t *st, char **outp, int style);
+/*
+ * The number D x 10^X (D the nd decimal digits dg, no leading and no trailing
+ * zero) with the sign neg as a base 2 value in st (the binary contents, an
+ * odd mantissa), when it is exact: 0, 1 if it is not (or is out of proportion
+ * to its text, see REAL.c), -1 on failure.
+ */
+int REAL__binary_is_double(const REAL_t *st);
+int REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
+                             int64_t X);
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 /*
  * Write a double as a JER (JSON) value: the shortest number that reads back
@@ -199,6 +207,12 @@ int asn_REAL_cmp_double(double d, int kind, double c);
  * compared by its digits, so values beyond a double are ordered.
  */
 int asn_REAL_cmp_literal(const REAL_t *real_ptr, const char *text);
+
+/*
+ * Compares a REAL with the base 2 number whose content octets (X.690 8.5.7)
+ * are given: <0, 0, >0. A base 2 and a base 10 value are compared exactly.
+ */
+int asn_REAL_cmp_base2(const REAL_t *real_ptr, const char *octets, size_t n);
 
 /*
  * The double of a REAL; for a base 10 value beyond the range of a double the

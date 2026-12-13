@@ -160,7 +160,10 @@ main(void) {
 	JER_DER(Any, "{\"base2Value\": 1.5}", "");
 	/* a base 10 value beyond a double is held by its digits (X.680 21.3) */
 	JER_DER(Any, "{\"base10Value\": 1E400}", "090703312e45343030");
-	JER_DER(Any, "1E400", "");
+	/* a JSON number is a base 2 value, read exactly beyond a double (X.697 23.3): 5^400 x 2^400 */
+	JER_DER(Any, "1E400", "097881019001b4ec7f91973ff3cb1ccf26fbc177c38db6e54582de258ff5190b8bc150afadb38030e5d0b7bf50120e5c0e6ad18e629853ce9946a0b2eccf6cfde0af8634bf8dc5a427fe4236ce5959baa0e776cdb47c4813e1e0c75ca271e1d059e08e4996aa4193a48ad3a24633ebdb32e9f0b824377e2fa9c1");
+	/* no dyadic fraction: no base 2 value */
+	JER_DER(Any, "1E-400", "");
 	JER_DER(Any, "01.5", "");
 	JER_DER(Any, "+1.5", "");
 

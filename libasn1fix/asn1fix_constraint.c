@@ -6,6 +6,7 @@
 static void _remove_extensions(arg_t *arg, asn1p_constraint_t *ct, int flast);
 static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct);
 static int constraint_object_resolve(arg_t *arg, asn1p_value_t *value);
+static int constraint_real_bound(arg_t *arg, asn1p_value_t *value, int lineno);
 static int constraint_value_resolve(arg_t *arg, asn1p_value_t **value, enum asn1p_constraint_type_e real_ctype);
 
 int
@@ -220,6 +221,24 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
                                        real_constraint_type);
         RET2RVAL(ret, rvalue);
 	}
+	if(etype == ASN_BASIC_REAL) {
+		/*
+		 * X.680 51.4.2: any value of REAL is a value or a bound, also
+		 * { mantissa M, base B, exponent E } (21.5, 21.6)
+		 */
+		if(ct->value && ct->value->type == ATV_UNPARSED) {
+			ret = constraint_real_bound(arg, ct->value, ct->_lineno);
+			RET2RVAL(ret, rvalue);
+		}
+		if(ct->range_start && ct->range_start->type == ATV_UNPARSED) {
+			ret = constraint_real_bound(arg, ct->range_start, ct->_lineno);
+			RET2RVAL(ret, rvalue);
+		}
+		if(ct->range_stop && ct->range_stop->type == ATV_UNPARSED) {
+			ret = constraint_real_bound(arg, ct->range_stop, ct->_lineno);
+			RET2RVAL(ret, rvalue);
+		}
+	}
 	if (ct->value && ct->value->type == ATV_UNPARSED && etype == A1TC_CLASSDEF) {
 		ret = constraint_object_resolve(arg, ct->value);
 		RET2RVAL(ret, rvalue);
@@ -393,6 +412,39 @@ constraint_value_resolve(arg_t *arg, asn1p_value_t **value,
 	*value = static_expr.value;
 
 	return rvalue;
+}
+
+/*
+ * Turn the notation { mantissa M, base B, exponent E } of a value of a REAL
+ * subtype constraint into the number it stands for, in place (the value is
+ * an ATV_UNPARSED, whose text is replaced): ATV_REAL with the double next to
+ * it, the digits of a base 10 value that a double does not hold, and for base
+ * 2 the exact value M x 2^E (real_b2m), which the constraint checks compare
+ * exactly. A text that is another notation is left alone.
+ */
+static int
+constraint_real_bound(arg_t *arg, asn1p_value_t *value, int lineno) {
+	double d = 0.0;
+	char *text = NULL, *b2m = NULL;
+	long long b2e = 0;
+	int ret = asn1f_real_mantissa_value(value, &d, &text, &b2m, &b2e);
+
+	if(ret == 0) return 0;
+	if(ret < 0) {
+		FATAL("%s at line %d: the exponent of the REAL value %s is too "
+			"large to be judged (X.680 21.5, 51.4.2; a base 2 exponent "
+			"of up to 17 digits is read)",
+			arg->expr->Identifier, lineno, asn1f_printable_value(value));
+		return -1;
+	}
+	free(value->value.string.buf);
+	memset(&value->value, 0, sizeof(value->value));
+	value->type = ATV_REAL;
+	value->value.v_double = d;
+	value->real_text = text;
+	value->real_b2m = b2m;
+	value->real_b2e = b2e;
+	return 0;
 }
 
 static int

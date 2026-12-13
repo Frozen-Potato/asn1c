@@ -174,7 +174,8 @@ good default-base2-huge-exact-wide '-fwide-types' \
 
 # the DEFAULT of a constructed type with an inner REAL beyond a double is
 # exact with -fwide-types (check-421) and refused with a message without it;
-# a base 2 inner REAL that XER text cannot hold is refused in both cases
+# a base 2 inner REAL beyond a double is exact with -fwide-types (its XER text
+# carries the base, check-437) and refused with a message without it
 bad default-constructed-beyond '' 'out of the range of a double' \
 	421-real-default-constructed-beyond-OK.asn1
 good default-constructed-beyond-wide '-fwide-types' \
@@ -185,7 +186,12 @@ good default-constructed-beyond-list-wide '-fwide-types' \
 	421b-real-default-constructed-beyond-list-OK.asn1
 bad default-constructed-base2 '' 'holds no base' \
 	421c-real-default-constructed-base2-beyond-OK.asn1
-bad default-constructed-base2-wide '-fwide-types' 'holds no base' \
+good default-constructed-base2-wide '-fwide-types' \
 	421c-real-default-constructed-base2-beyond-OK.asn1
+
+# a base 2 bound beyond a double: exact in a REAL_t, refused for a double
+bad bound-base2-beyond '' 'beyond the range of a double' \
+	436c-real-base2-bound-beyond-OK.asn1
+good bound-base2-beyond-wide '-fwide-types' 436c-real-base2-bound-beyond-OK.asn1
 
 exit $fail

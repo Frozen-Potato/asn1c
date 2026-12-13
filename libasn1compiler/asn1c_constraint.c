@@ -224,6 +224,65 @@ rc_literal_cmp(const asn1p_value_t *v, char *out, size_t size, const char *op) {
 	return 1;
 }
 
+/*
+ * A bound or a value that is a base 2 number M x 2^E (X.680 21.5, 51.4.2; the
+ * fixer keeps it exactly in real_b2m). In a REAL_t it is compared exactly by
+ * its content octets (X.690 8.5.7): asn_REAL_cmp_base2(st, octets, n) `op` 0,
+ * `tail` after it. Returns the text (malloc'ed), else NULL.
+ */
+static char *
+rc_b2_cmp(const asn1p_value_t *v, const char *op, const char *tail) {
+	uint8_t *oct = NULL;
+	size_t n, i, o;
+	char *r;
+
+	if(!v || v->type != ATV_REAL || !v->real_b2m) return NULL;
+	n = real_content_octets_base2(v->real_b2m, v->real_b2e, &oct);
+	if(!n || !oct) { free(oct); return NULL; }
+	r = malloc(n * 4 + strlen(op) + strlen(tail) + 64);
+	if(!r) abort();
+	o = (size_t)sprintf(r, "asn_REAL_cmp_base2(st, \"");
+	for(i = 0; i < n; i++)
+		o += (size_t)sprintf(r + o, "\\x%02x", (int)oct[i]);
+	sprintf(r + o, "\", %zu) %s 0%s", n, op, tail);
+	free(oct);
+	return r;
+}
+
+/*
+ * A base 2 bound in a native double: the double next to it is the bound
+ * when it is the number itself; else the doubles that are above or below
+ * the number differ from those that are above or below the double by that
+ * double itself, so the comparison takes the other side: the comparison
+ * operator against the double next to the number (`lower` end, `open`).
+ */
+static const char *
+rc_b2_native_op(const asn1p_value_t *v, int lower, int open) {
+	int r = asn1p_real2_cmp_double(v->real_b2m, v->real_b2e,
+	                               v->value.v_double);	/* the number against its double */
+	if(lower) return open ? (r >= 0 ? ">" : ">=") : (r > 0 ? ">" : ">=");
+	return open ? (r <= 0 ? "<" : "<=") : (r < 0 ? "<" : "<=");
+}
+
+/* The first base 2 value beyond a double in the tree, else NULL. */
+static asn1p_value_t *
+rc_b2_beyond(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	asn1p_value_t *v;
+	if(ct->value && ct->value->type == ATV_REAL && ct->value->real_b2m
+	   && asn1p_value_real_beyond(ct->value))
+		return ct->value;
+	if(ct->range_start && ct->range_start->type == ATV_REAL
+	   && ct->range_start->real_b2m && asn1p_value_real_beyond(ct->range_start))
+		return ct->range_start;
+	if(ct->range_stop && ct->range_stop->type == ATV_REAL
+	   && ct->range_stop->real_b2m && asn1p_value_real_beyond(ct->range_stop))
+		return ct->range_stop;
+	for(i = 0; i < ct->el_count; i++)
+		if((v = rc_b2_beyond(ct->elements[i]))) return v;
+	return NULL;
+}
+
 static char *
 rc_expr(const asn1p_constraint_t *ct, int upper) {
 	unsigned int i;
@@ -234,6 +293,17 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 	case ACT_EL_VALUE:
 		if(!rc_endpoint(ct->value, a, sizeof(a)))
 			return rc_dup(unknown);
+		if(ct->value->real_b2m) {
+			/* the base 2 value M x 2^E (X.680 21.8): of that base only */
+			if(rc_wide) {
+				r = rc_b2_cmp(ct->value, "==", " && asn_REAL_is_base2(st)");
+				return r ? r : rc_dup(unknown);
+			}
+			/* a double holds it, or no value of the type is it */
+			if(asn1p_real2_cmp_double(ct->value->real_b2m,
+			       ct->value->real_b2e, ct->value->value.v_double) != 0)
+				return rc_dup("0");
+		}
 		if(asn1p_value_real_beyond(ct->value) && !rc_wide) {
 			/* no double is that number */
 			return rc_dup("0");
@@ -276,7 +346,18 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 			lo = rc_dup("1");
 		} else if(rc_endpoint(ct->range_start, a, sizeof(a))) {
 			char t[160];
-			if(rc_literal_cmp(ct->range_start, t, sizeof(t),
+			if(ct->range_start->real_b2m) {
+				char *e;
+				if(rc_wide) {
+					e = rc_b2_cmp(ct->range_start, lopen ? ">" : ">=", "");
+					if(!e) return rc_dup(unknown);
+					lo = e;
+				} else {
+					snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
+						a, rc_b2_native_op(ct->range_start, 1, lopen));
+					lo = rc_dup(t);
+				}
+			} else if(rc_literal_cmp(ct->range_start, t, sizeof(t),
 			                  lopen ? ">" : ">="))
 				lo = rc_dup(t);
 			else if(rc_beyond_end(ct->range_start, 1, a, sizeof(a))) {
@@ -295,7 +376,18 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 			hi = rc_dup("1");
 		} else if(rc_endpoint(ct->range_stop, b, sizeof(b))) {
 			char t[160];
-			if(rc_literal_cmp(ct->range_stop, t, sizeof(t),
+			if(ct->range_stop->real_b2m) {
+				char *e;
+				if(rc_wide) {
+					e = rc_b2_cmp(ct->range_stop, ropen ? "<" : "<=", "");
+					if(!e) { free(lo); return rc_dup(unknown); }
+					hi = e;
+				} else {
+					snprintf(t, sizeof(t), "asn_REAL_cmp_double(value, %s) %s 0",
+						b, rc_b2_native_op(ct->range_stop, 0, ropen));
+					hi = rc_dup(t);
+				}
+			} else if(rc_literal_cmp(ct->range_stop, t, sizeof(t),
 			                  ropen ? "<" : "<="))
 				hi = rc_dup(t);
 			else if(rc_beyond_end(ct->range_stop, 0, b, sizeof(b))) {
@@ -426,6 +518,17 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			for(bi = 0; bi < real_set.n_boxes; bi++)
 				if(real_set.box[bi].bases != ASN1CNST_REAL_BASE2)
 					rc_base2 = 0;
+		}
+		if(!rc_wide) {
+			asn1p_value_t *bv = rc_b2_beyond(ct);
+			if(bv) {
+				FATAL("%s: the REAL value %s of the subtype is beyond the "
+					"range of a double; -fwide-types holds it (X.680 51.4.2)",
+					expr->Identifier, asn1f_printable_value(bv));
+				if(r_value) asn1constraint_range_free(r_value);
+				if(r_size) asn1constraint_range_free(r_size);
+				return -1;
+			}
 		}
 		real_vexpr = rc_expr(ct, 1);
 		if(!strcmp(real_vexpr, "1")) {

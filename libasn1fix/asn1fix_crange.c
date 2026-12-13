@@ -1314,6 +1314,25 @@ cs_cmp(const asn1p_value_t *e, const cs_probe_t *p, int *c) {
 		else if(e->type == ATV_INTEGER) d = (double)e->value.v_integer;
 		else return 0;
 		if(d != d) return 0;
+		if(e->type == ATV_REAL && e->real_b2m) {
+			/* the bound is a base 2 value: exactly, the order of the probe against it */
+			int r;
+			if(p->b2m) {
+				r = asn1p_real2_cmp(p->b2m, p->b2e, e->real_b2m,
+					e->real_b2e);
+			} else {
+				/* the order of the bound against the probe, turned round */
+				r = p->text
+				    ? asn1p_real2_cmp_dec(e->real_b2m, e->real_b2e,
+					p->text)
+				    : asn1p_real2_cmp_double(e->real_b2m, e->real_b2e,
+					p->d);
+				if(r != 2) r = -r;
+			}
+			if(r == 2) return 0;
+			*c = r;
+			return 1;
+		}
 		if(p->b2m) {
 			/* a base 2 value M x 2^E: against the bound, exactly */
 			char bt[40];

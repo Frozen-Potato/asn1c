@@ -44,6 +44,13 @@ asn1f_printable_value(asn1p_value_t *v) {
 		double d = v->value.v_double;
 		int prec;
 		if(d != d) return "NOT-A-NUMBER";
+		if(v->real_b2m) {
+			ENSURE(strlen(v->real_b2m) + 64);
+			snprintf(managedptr, managedptr_len + 1,
+				"{ mantissa %s, base 2, exponent %lld }",
+				v->real_b2m, v->real_b2e);
+			return managedptr;
+		}
 		if(asn1p_value_real_beyond(v)) {
 			/* beyond a double: its digits, one text for one number */
 			char *cn = asn1p_value_real_canon(v->real_text);

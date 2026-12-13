@@ -1,0 +1,23 @@
+-- OK: Everything is fine
+-- A base 2 bound that a double holds only roughly (53 bits and more) or not
+-- at all, in a type held as a native double: the double that is next to it
+-- is used on the right side of the number. See check-436b.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .436b
+
+ModuleRealBase2BoundNative
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 4362 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- 2^53 + 1
+	Lo ::= REAL ({ mantissa 9007199254740993, base 2, exponent 0 } .. MAX)
+	Lo2 ::= REAL ({ mantissa 9007199254740993, base 2, exponent 0 } <.. MAX)
+	Hi ::= REAL (MIN .. { mantissa 9007199254740993, base 2, exponent 0 })
+	Hi2 ::= REAL (MIN ..< { mantissa 9007199254740993, base 2, exponent 0 })
+	One ::= REAL ({ mantissa 9007199254740993, base 2, exponent 0 })
+	Two ::= REAL ({ mantissa 1, base 2, exponent 5 })
+
+END

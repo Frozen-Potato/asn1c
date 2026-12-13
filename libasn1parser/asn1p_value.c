@@ -338,6 +338,10 @@ out:
 int
 asn1p_value_real_beyond(const asn1p_value_t *v) {
     double c;
+    if(v && v->type == ATV_REAL && v->real_b2m) {
+        /* a base 2 value M x 2^E: beyond when the double next to it is not it */
+        return asn1p_real2_to_double(v->real_b2m, v->real_b2e, &c) != 0;
+    }
     return v && v->type == ATV_REAL && v->real_text
            && real_text_beyond(v->real_text, &c);
 }
@@ -390,6 +394,12 @@ asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
     case ATV_TYPE:
         return asn1p_expr_compare(a->value.v_type, b->value.v_type);
     case ATV_REAL:
+        if(a->real_b2m || b->real_b2m) {
+            /* a base 2 value is another value than the base 10 one of its number */
+            if(!a->real_b2m || !b->real_b2m) return -1;
+            return asn1p_real2_cmp(a->real_b2m, a->real_b2e, b->real_b2m,
+                                   b->real_b2e) == 0 ? 0 : -1;
+        }
         if(a->value.v_double != b->value.v_double) return -1;
         /*
          * Two realnumbers are two values when their digits differ although
@@ -636,6 +646,10 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 				free(clone->real_text);
 				clone->real_text = strdup(v->real_text);
 			}
+			if(clone && v->real_b2m) {
+				clone->real_b2m = strdup(v->real_b2m);
+				clone->real_b2e = v->real_b2e;
+			}
 			return clone;
 		case ATV_TYPE:
 			return asn1p_value_fromtype(v->value.v_type);
@@ -708,6 +722,7 @@ asn1p_value_free(asn1p_value_t *v) {
 			break;
 		case ATV_REAL:
 			free(v->real_text);
+			free(v->real_b2m);
 			break;
 		case ATV_INTEGER:
 		case ATV_MIN:

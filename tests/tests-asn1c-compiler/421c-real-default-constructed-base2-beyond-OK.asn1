@@ -2,7 +2,7 @@
 -- A REAL written in base 2 in the DEFAULT of a constructed type: the DEFAULT is
 -- kept as XER text, which holds no base (X.680 21.8), so a value beyond a
 -- double or with a binary exponent that a double does not hold is refused with
--- a message with and without -fwide-types, never dropped.
+-- a message without -fwide-types, never dropped; with it the value is exact (check-437).
 
 -- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
 -- .spelio.software.asn1c.test (9363.1.5.1)

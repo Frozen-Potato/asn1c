@@ -592,8 +592,8 @@ default_brace_count(const asn1p_value_t *dv) {
  * the subtype check reads exactly, E of up to 17 digits), 0 if it is
  * not that notation, -1 if the exponent is too large to be judged.
  */
-static int
-default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text,
+int
+asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text,
 		char **b2m, long long *b2e) {
 	static const char *const names[3] = { "mantissa", "base", "exponent" };
 	long long v[3] = { 0, 0, 0 };
@@ -703,12 +703,10 @@ default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text,
 			if(!asn1p_real2_exponent_ok(v[2])) { free(t); return -1; }
 			beyond = asn1p_real2_to_double(t, v[2], &d);
 			if(beyond == 2) { free(t); return -1; }
-			if(mlen > 15 || beyond || v[2] < -900 || v[2] > 900
-			   || d == 0.0) {
-				*b2m = t;
-				t = NULL;
-				*b2e = v[2];
-			}
+			/* always kept: the base 2 value is another value than the base 10 one */
+			*b2m = t;
+			t = NULL;
+			*b2e = v[2];
 		}
 		free(t);
 	}
@@ -1025,7 +1023,7 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 				(double)dv->value.v_integer) == 0)
 			bad = 1;
 	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_UNPARSED
-		  && (mres = default_real_mantissa_value(dv, &mantissa_value,
+		  && (mres = asn1f_real_mantissa_value(dv, &mantissa_value,
 				&mantissa_text, &mantissa_b2, &mantissa_b2e)) != 0) {
 		/* { mantissa M, base B, exponent E }: the number M x B^E (X.680 21.5) */
 		if(mres < 0) {

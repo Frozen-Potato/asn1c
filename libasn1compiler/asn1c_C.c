@@ -2781,7 +2781,9 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {");
 		OUT("\n");
 		DEBUG("expr constraint checking code for %s", p);
-		if(asn1c_emit_constraint_checking_code(arg, 1) == 1) {
+		int cc_ret = asn1c_emit_constraint_checking_code(arg, 1);
+		if(cc_ret < 0) return -1;
+		if(cc_ret == 1) {
 			OUT("return asn_DEF_%s.encoding_constraints."
 				"general_constraints(td, sptr, ctfailcb, app_key);\n",
 				c_name(arg).type.base_name);
@@ -6104,6 +6106,7 @@ out:
 
 static int xd_canonical;	/* write a SET OF with its elements sorted */
 static int xd_mark;	/* write a base 2 REAL value with its mark (XD_BASE2_MARK) */
+static int xd_mark_soft;	/* ... only in a REAL_t (-fwide-types): the DEFAULT of a constructed type */
 
 /*
  * A text of a REAL base 10 value in a form that is the same for one value
@@ -6256,7 +6259,7 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 	char *mt = NULL, *ex = NULL, *exn = NULL, *dtext = NULL, *tmp = NULL;
 	char *rb = NULL, *cn;
 	char small[48];
-	int base = 0, wide, digits10 = 0, b2wide = 0, b2exact = 0;
+	int base = 0, wide, digits10 = 0, b2wide = 0, b2exact = 0, mark;
 	double d, m;
 	char *endp = NULL;
 	long long e10;
@@ -6316,14 +6319,15 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 	 * written even beyond a double (X.680 21.3)
 	 */
 	digits10 = base == 10 && xd_is_plain_integer(mt) && wide;
-	b2wide = base == 2 && xd_mark && wide && xd_is_plain_integer(mt);
+	mark = xd_mark && (!xd_mark_soft || wide);
+	b2wide = base == 2 && mark && wide && xd_is_plain_integer(mt);
 	if(base == 2 && strlen(exn) - (*exn == '-') > 17) {
 		/* a base 2 exponent is kept as a 64 bit integer: 17 digits at most */
 		xd_fail_fatal(path, "the exponent of the base 2 REAL value has "
 			"more than 17 digits, more than the compiler handles");
 		goto out;
 	}
-	if(base == 2 && xd_mark) {
+	if(base == 2 && mark) {
 		/*
 		 * the base 2 value is kept by its content octets in the mark: it
 		 * needs a REAL_t (a double has no base) and an integer mantissa
@@ -6410,7 +6414,7 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 		cn = xd_real_canon(rb, strlen(rb));
 		if(cn) { free(rb); rb = cn; }
 	}
-	if(xd_mark && base == 2 && d != 0.0) {
+	if(mark && base == 2 && d != 0.0) {
 		/* the mark and the content octets, in hex (exact) */
 		uint8_t *oct = NULL;
 		size_t no = real_content_octets_base2(mt, e10, &oct), k;
@@ -6732,7 +6736,7 @@ static int
 xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x) {
 	xv_t v;
 	char path[160];
-	int k, r;
+	int k, r, save_mark, save_soft;
 
 	if(xd_nactive == 0) { xd_cycle = 0; xd_fatal = 0; }
 	if(!expr->marker.default_value) {
@@ -6752,7 +6756,16 @@ xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x) {
 	}
 	if(!xv_from_dv(expr->marker.default_value, &v, path)) return 0;
 	xd_active[xd_nactive++] = expr;
+	/*
+	 * A base 2 REAL of a REAL_t keeps its base (X.680 21.3 NOTE): its text
+	 * carries the mark that the decoder of the DEFAULT reads (REAL.c)
+	 */
+	save_mark = xd_mark;
+	save_soft = xd_mark_soft;
+	if(!xd_mark) { xd_mark = 1; xd_mark_soft = 1; }
 	r = xd_conv(arg, expr, expr, &v, x, path, 0);
+	xd_mark = save_mark;
+	xd_mark_soft = save_soft;
 	xd_nactive--;
 	xv_free(&v);
 	return r;
@@ -7450,6 +7463,15 @@ default_comment_text(const asn1p_value_t *dv, char *buf, size_t sz) {
 	return buf;
 }
 
+/* Whether an XER text holds a marked base 2 REAL (XD_BASE2_MARK). */
+static int
+xd_has_mark(const char *b, size_t n) {
+	size_t i;
+	for(i = 0; b && i + 3 <= n; i++)
+		if(b[i] == '~' && b[i + 1] == 'b' && b[i + 2] == '2') return 1;
+	return 0;
+}
+
 static int
 try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	int save_target = arg->target->target;
@@ -7506,12 +7528,21 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			OUT("%c", c);
 	}
 	OUT("</d>\";\n");
-	OUT("asn_codec_ctx_t ctx;\n");
-	OUT("asn_dec_rval_t rv;\n");
-	OUT("\n");
-	OUT("memset(&ctx, 0, sizeof(ctx));\n");
-	OUT("if(*sptr) ASN_STRUCT_RESET(%s, *sptr);\n", dsc);
-	OUT("rv = %s.op->xer_decoder(&ctx, &%s, sptr, \"d\",\n", dsc, dsc);
+	if(xd_has_mark(x.b, x.n)) {
+		/* a base 2 REAL of the value keeps its base: its marked text */
+		OUT("extern const asn_codec_ctx_t asn_xer_mark_base_ctx;\n");
+		OUT("asn_dec_rval_t rv;\n");
+		OUT("\n");
+		OUT("if(*sptr) ASN_STRUCT_RESET(%s, *sptr);\n", dsc);
+		OUT("rv = %s.op->xer_decoder(&asn_xer_mark_base_ctx, &%s, sptr, \"d\",\n", dsc, dsc);
+	} else {
+		OUT("asn_codec_ctx_t ctx;\n");
+		OUT("asn_dec_rval_t rv;\n");
+		OUT("\n");
+		OUT("memset(&ctx, 0, sizeof(ctx));\n");
+		OUT("if(*sptr) ASN_STRUCT_RESET(%s, *sptr);\n", dsc);
+		OUT("rv = %s.op->xer_decoder(&ctx, &%s, sptr, \"d\",\n", dsc, dsc);
+	}
 	OUT("\tlit, sizeof(lit) - 1);\n");
 	OUT("return rv.code == RC_OK ? 0 : -1;\n");
 	INDENT(-1);
@@ -9528,7 +9559,9 @@ selector:
 	tmp_arg = *arg;
 	tmp_arg.expr = expr;
 	DEBUG("member constraint checking code for %s", p);
-	if(asn1c_emit_constraint_checking_code(&tmp_arg, 0) == 1) {
+	int cc_ret = asn1c_emit_constraint_checking_code(&tmp_arg, 0);
+	if(cc_ret < 0) return -1;
+	if(cc_ret == 1) {
 		OUT("return td->encoding_constraints.general_constraints"
 			"(td, sptr, ctfailcb, app_key);\n");
 	}

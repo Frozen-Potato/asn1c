@@ -64,6 +64,15 @@ typedef struct asn1p_value_s {
 	 * the digits of 0.1000000000000000055511151231257827.
 	 */
 	char *real_text;
+
+	/*
+	 * ATV_REAL made from a bound { mantissa M, base 2, exponent E } of a
+	 * REAL subtype (X.680 51.4.2): the exact value M x 2^E, M the text of
+	 * a signed integer of any length, else NULL. v_double is the double
+	 * next to it (see asn1p_real2_to_double()).
+	 */
+	char *real_b2m;
+	long long real_b2e;
 } asn1p_value_t;
 
 /*

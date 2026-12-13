@@ -184,7 +184,8 @@ REAL_encode_jer(const asn_TYPE_descriptor_t *td,
         ASN__ENCODE_FAILED;
     /* A base 10 value beyond the range of a double is written by its digits */
     have_d = !asn_REAL2double(st, &d);
-    if(!have_d && st->size > 1 && (st->buf[0] & 0x80)) {
+    if((!have_d || !REAL__binary_is_double(st)) && st->size > 1
+       && (st->buf[0] & 0x80)) {
         /* X.697 23.3: a base 2 value beyond a double, by its exact digits */
         char *num = NULL;
         ssize_t len = REAL__format_binary(st, &num, REAL_FMT_JER);
@@ -312,6 +313,91 @@ REAL__jer_check_number(const char *p, size_t n, double *out, int decimal) {
     return 0;
 }
 
+/*
+ * X.697 23.3: a JSON number is a base 2 value, REAL_encode_jer() writes the
+ * exact digits of one beyond a double. Read the number D x 10^X exactly as the
+ * base 2 value N x 2^E, for any number of digits and any exponent that
+ * REAL__set_binary_decimal() accepts (a number that is not a dyadic fraction
+ * has no base 2 value, and one whose binary size would be out of proportion to
+ * its text is not read: the work is bounded by the text). Returns 0 (st set),
+ * 1 (no such value), -1 (system failure).
+ */
+static int
+REAL__jer_exact_binary(REAL_t *st, const char *p, size_t n, int in_double) {
+    const char *end = p + n;
+    char *dg;
+    size_t nd = 0, fl = 0, tz = 0, i;
+    int neg = 0, started = 0, eneg = 0, ret;
+    int64_t ex = 0, X;
+    const char *q = p;
+
+    if(q < end && *q == '-') { neg = 1; q++; }
+    dg = (char *)MALLOC(n + 1);
+    if(!dg) return -1;
+    for(; q < end && *q >= '0' && *q <= '9'; q++) {
+        if(*q != '0') started = 1;
+        if(started) dg[nd++] = *q;
+    }
+    if(q < end && *q == '.') {
+        for(q++; q < end && *q >= '0' && *q <= '9'; q++) {
+            fl++;
+            if(*q != '0') started = 1;
+            if(started) dg[nd++] = *q;
+        }
+    }
+    if(q < end && (*q == 'e' || *q == 'E')) {
+        q++;
+        if(q < end && (*q == '+' || *q == '-')) eneg = (*q++ == '-');
+        for(; q < end && *q >= '0' && *q <= '9'; q++) {
+            if(ex > 1000000000000000LL) { FREEMEM(dg); return 1; }
+            ex = ex * 10 + (*q - '0');
+        }
+        if(eneg) ex = -ex;
+    }
+    while(nd > 0 && dg[nd - 1] == '0') { nd--; tz++; }
+    if(nd == 0) { FREEMEM(dg); return 1; }
+    X = ex - (int64_t)fl + (int64_t)tz;
+    for(i = 0; i < nd; i++) if(dg[i] < '0' || dg[i] > '9') { FREEMEM(dg); return 1; }
+    if(in_double && nd <= 15) {
+        /* up to 15 digits: a dyadic fraction is a double, read through it */
+        FREEMEM(dg);
+        return 1;
+    }
+    if(in_double) {
+        REAL_t tmp, dv;
+        double d = strtod(p, 0);
+        char sh[64];
+        ssize_t shl = REAL__format_shortest(sh, sizeof(sh), d, 0, REAL_FMT_JER);
+        if(shl == (ssize_t)n && memcmp(sh, p, n) == 0) {
+            /* the text a double is written as: that double (the ambiguity of the format) */
+            FREEMEM(dg);
+            return 1;
+        }
+        memset(&tmp, 0, sizeof(tmp));
+        memset(&dv, 0, sizeof(dv));
+        ret = REAL__set_binary_decimal(&tmp, neg, dg, nd, X);
+        FREEMEM(dg);
+        if(ret == 0) {
+            /* the number is what the double is: no need to keep more */
+            if(asn_double2REAL(&dv, d) == 0
+               && REAL_compare(0, &tmp, &dv) == 0) {
+                ret = 1;
+            } else {
+                if(st->buf) FREEMEM(st->buf);
+                st->buf = tmp.buf;
+                st->size = tmp.size;
+                tmp.buf = 0;
+            }
+        }
+        if(tmp.buf) FREEMEM(tmp.buf);
+        if(dv.buf) FREEMEM(dv.buf);
+        return ret;
+    }
+    ret = REAL__set_binary_decimal(st, neg, dg, nd, X);
+    FREEMEM(dg);
+    return ret;
+}
+
 /* A JSON number whose digits before the exponent are not all zero. */
 static int
 REAL__jer_text_nonzero(const char *p, size_t n) {
@@ -411,7 +497,19 @@ REAL__jer_body_decode_base(const asn_TYPE_descriptor_t *td, void *sptr,
 
     {
         int ret = REAL__jer_check_number(p, n, &value, base10);
+        if(ret == JPBD_DECODER_LIMIT && !base10) {
+            /* a base 2 value beyond a double: its exact value (X.697 23.3) */
+            int r = REAL__jer_exact_binary(st, p, n, 0);
+            if(r == 0) return JPBD_BODY_CONSUMED;
+            if(r < 0) return JPBD_SYSTEM_FAILURE;
+        }
         if(ret) return (enum jer_pbd_rval)ret;
+        if(!base10) {
+            /* more digits than a double reads: the exact value, if it is not the double */
+            int r = REAL__jer_exact_binary(st, p, n, 1);
+            if(r == 0) return JPBD_BODY_CONSUMED;
+            if(r < 0) return JPBD_SYSTEM_FAILURE;
+        }
     }
 
     /*

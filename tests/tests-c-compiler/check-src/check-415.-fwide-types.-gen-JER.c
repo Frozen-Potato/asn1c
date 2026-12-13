@@ -4,7 +4,8 @@
  * text of a value is read back as the base 10 value of the same number
  * (X.680 21.8): it has the written digits, but it is
  * another abstract value (X.680 21.3 NOTE), so the binary encodings differ.
- * Beyond |E| > 40000 or 1024 octets of mantissa the encoders fail cleanly.
+ * There is no bound but the memory (the exponent field is read up to 2^60):
+ * the JER decoder reads the number back as the same base 2 value.
  * See 415-real-base2-beyond-double-text-OK.asn1.
  */
 #undef	NDEBUG
@@ -142,15 +143,12 @@ main(void) {
 			for(k = 0; k < jn; k++)
 				assert(j[k] == (txt[k] == 'E' ? 'e' : txt[k]));
 		}
-		/*
-		 * A JSON number is a base 2 value in a type of any base (X.697
-		 * 23.3), which a double must hold: the JER decoder does not read
-		 * this one back (a decoder limit, not a crash); no more is asserted.
-		 */
+		/* a JSON number is a base 2 value (X.697 23.3): read back exactly */
 		rv = asn_decode(0, ATS_JER, &asn_DEF_Big, (void **)&back, e.buffer,
 		                (size_t)e.result.encoded);
-		if(rv.code == RC_OK)
-			assert(asn_REAL_equals_decimal(back, txt));
+		assert(rv.code == RC_OK);
+		assert(asn_REAL_is_base2(back));
+		assert(REAL_compare(&asn_DEF_Big, r, back) == 0);
 		ASN_STRUCT_FREE(asn_DEF_Big, back);
 		back = 0;
 		free(e.buffer);
@@ -159,7 +157,7 @@ main(void) {
 		ASN_STRUCT_FREE(asn_DEF_Big, r);
 	}
 
-	/* beyond the bound the encoders fail, no text and no crash */
+	/* beyond the old bound: 2^40001 and 2^-40001 are written and read back */
 	for(i = 0; i < sizeof(beyond) / sizeof(beyond[0]); i++) {
 		REAL_t *r = bin(beyond[i], sizeof(beyond[i]));
 		enum asn_transfer_syntax ts[] = { ATS_BASIC_XER, ATS_CANONICAL_XER,
@@ -168,18 +166,27 @@ main(void) {
 		for(k = 0; k < sizeof(ts) / sizeof(ts[0]); k++) {
 			asn_encode_to_new_buffer_result_t e =
 				asn_encode_to_new_buffer(0, ts[k], &asn_DEF_Big, r);
-			assert(e.result.encoded == -1);
+			assert(e.buffer && e.result.encoded > 12000);
+			if(ts[k] == ATS_JER || ts[k] == ATS_JER_MINIFIED) {
+				REAL_t *back = 0;
+				asn_dec_rval_t rv = asn_decode(0, ATS_JER, &asn_DEF_Big,
+					(void **)&back, e.buffer, (size_t)e.result.encoded);
+				assert(rv.code == RC_OK);
+				assert(REAL_compare(&asn_DEF_Big, r, back) == 0);
+				ASN_STRUCT_FREE(asn_DEF_Big, back);
+			}
 			free(e.buffer);
 		}
 		ASN_STRUCT_FREE(asn_DEF_Big, r);
 	}
 
-	/* a mantissa of 1025 octets, and an exponent of 5 octets */
+	/* a mantissa of 1025 octets is written and read back; an exponent beyond 2^60 is not told */
 	{
 		uint8_t big[1 + 2 + 1025];
-		uint8_t exp5[8] = { 0x83, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 };
-		REAL_t *r;
+		uint8_t huge[11] = { 0x83, 0x08, 0x40, 0, 0, 0, 0, 0, 0, 0, 0x01 };
+		REAL_t *r, *back = 0;
 		asn_encode_to_new_buffer_result_t e;
+		asn_dec_rval_t rv;
 
 		memset(big, 0xff, sizeof(big));
 		big[0] = 0x81;
@@ -187,13 +194,20 @@ main(void) {
 		big[2] = 0x4c;
 		r = bin(big, sizeof(big));
 		e = asn_encode_to_new_buffer(0, ATS_CANONICAL_XER, &asn_DEF_Big, r);
-		assert(e.result.encoded == -1);
+		assert(e.buffer && e.result.encoded > 2000);
+		free(e.buffer);
+		e = asn_encode_to_new_buffer(0, ATS_JER, &asn_DEF_Big, r);
+		assert(e.buffer);
+		rv = asn_decode(0, ATS_JER, &asn_DEF_Big, (void **)&back, e.buffer,
+		                (size_t)e.result.encoded);
+		assert(rv.code == RC_OK);
+		assert(REAL_compare(&asn_DEF_Big, r, back) == 0);
+		ASN_STRUCT_FREE(asn_DEF_Big, back);
 		free(e.buffer);
 		ASN_STRUCT_FREE(asn_DEF_Big, r);
-		r = bin(exp5, sizeof(exp5));
+		r = bin(huge, sizeof(huge));
 		e = asn_encode_to_new_buffer(0, ATS_JER, &asn_DEF_Big, r);
-		assert(e.result.encoded == -1);
-		free(e.buffer);
+		assert(e.result.encoded == -1 && e.buffer == NULL);
 		ASN_STRUCT_FREE(asn_DEF_Big, r);
 	}
 	return 0;

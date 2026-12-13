@@ -654,7 +654,7 @@ static const struct {
     { V_ENUM, "\"red" }, { V_ENUM, "red" }, { V_ENUM, "\"\"" },
     { V_NENUM, "\"purple\"" }, { V_NENUM, "5" },
     { V_REAL, "1." }, { V_REAL, ".5" }, { V_REAL, "\"inf\"" },
-    { V_REAL, "\"INF\" 1" }, { V_REAL, "1e999" }, { V_REAL, "NaN" },
+    { V_REAL, "\"INF\" 1" }, { V_REAL, "1e99999999999" }, { V_REAL, "NaN" },
     { V_REAL, "\"1.5\"" }, { V_REAL, "-" }, { V_REAL, "00.5" },
     { V_REAL, "0x1p3" }, { V_REAL, "true" }, { V_REAL, "1e" },
     { V_NREAL, "\"-INF2\"" }, { V_NREAL4, "1e999" },

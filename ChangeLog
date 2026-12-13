@@ -1,4 +1,34 @@
 0.9.29-go.29:
+    * Fixed: the XER, canonical XER and JER encoders write the exact decimal
+      digits of any base 2 REAL that BER, OER or PER can hold (X.693 9.2.3,
+      X.697 23.3): the bound of 40000 for |E| and 1024 octets of mantissa is
+      gone (products by the Karatsuba method, the cost grows with the size of
+      the text, the exponent field is read up to 2^60, a failed allocation or
+      a text of more than 2 GB fails cleanly), and a value of more than 53
+      bits within the range of a double is written exactly, not as its
+      rounded double (KNOWN-ISSUES row 315). Test: check-415, check-434.
+    * Fixed: the JER decoder reads back the JSON number of such a value as
+      the same base 2 value (a decoder limit before); a text with more than 15
+      digits that is a dyadic fraction and not the shortest text of a double
+      is read exactly, other numbers as before; the work is bounded by the
+      size of the text (KNOWN-ISSUES row 312). Test: check-434.
+    * Fixed (API behaviour): asn_encode_to_new_buffer() returns a NULL buffer
+      when the encoder fails, as its comment says; it returned the part
+      written (KNOWN-ISSUES row 314). Test: check-435.
+    * Fixed: a base 2 REAL value { mantissa M, base 2, exponent E } (also base
+      10) as a bound or a single value of a REAL subtype, in braces or through
+      a value reference, no longer stops the fixer with "Unrecognized
+      constraint range element type 12": it is compared exactly in the fixer
+      and in the generated check (-fwide-types: asn_REAL_cmp_base2(), also
+      beyond a double; a native double takes the exact order against the
+      double next to the bound, and a bound beyond a double is refused with a
+      message) (KNOWN-ISSUES row 316). Test: check-436, check-436b.
+    * Fixed (WIRE CHANGE): with -fwide-types the DEFAULT of a constructed type
+      whose inner REAL is written in base 2 ({ r { mantissa 1, base 2,
+      exponent 5 } }) keeps its base (X.680 21.3 NOTE): a base 2 value equal
+      to it is omitted in DER and an absent member decodes to the base 2 value;
+      a base 10 value of the same number is now encoded (it was omitted), also
+      beyond a double (KNOWN-ISSUES row 317). Test: check-437.
     * Fixed (WIRE CHANGE): a REAL written { mantissa M, base 2, exponent E } is
       kept as the digits of M and the integer E (any exponent of up to 17
       digits, any number of mantissa digits) and compared exactly with a subtype

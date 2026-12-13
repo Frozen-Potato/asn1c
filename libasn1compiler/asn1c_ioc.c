@@ -1341,7 +1341,9 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
                 OUT("if(r == 0) {\n");
                 OUT("\tasn_encode_to_new_buffer_result_t x = asn_encode_to_new_buffer(0, ATS_CANONICAL_XER, td, a);\n");
                 OUT("\tasn_encode_to_new_buffer_result_t y = asn_encode_to_new_buffer(0, ATS_CANONICAL_XER, td, v);\n");
-                OUT("\tif(!x.buffer || !y.buffer || x.result.encoded != y.result.encoded\n");
+                OUT("\tif(!x.buffer || !y.buffer) {\n");
+                OUT("\t\tif(x.buffer || y.buffer) r = 1;\n");
+                OUT("\t} else if(x.result.encoded != y.result.encoded\n");
                 OUT("\t   || (x.result.encoded > 0\n");
                 OUT("\t       && memcmp(x.buffer, y.buffer, (size_t)x.result.encoded)))\n");
                 OUT("\t\tr = 1;\n");

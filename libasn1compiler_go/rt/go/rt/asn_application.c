@@ -213,6 +213,14 @@ asn_encode_to_new_buffer(const asn_codec_ctx_t *opt_codec_ctx,
                || (size_t)res.result.encoded == buf_key.computed_size);
     }
 
+    /* On failure the buffer is NULL (the partial output is discarded). */
+    if(res.result.encoded < 0) {
+        int saved_errno = errno;
+        FREEMEM(buf_key.buffer);
+        buf_key.buffer = NULL;
+        errno = saved_errno;
+    }
+
     res.buffer = buf_key.buffer;
 
     /* 0-terminate just in case. */

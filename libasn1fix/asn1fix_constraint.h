@@ -10,6 +10,17 @@ int asn1constraint_resolve(
     enum asn1p_constraint_type_e effective_constraint_type);
 
 /*
+ * The number of a REAL value { mantissa M, base B, exponent E } (X.680 21.5,
+ * kept as opaque text), M x B^E with base 2 or 10 and M not zero: 1 and the
+ * double next to it in *out; for base 10 *text is its digits (malloc'ed) when
+ * a double does not hold it, for base 2 *b2m and *b2e are its exact value
+ * (always, *b2m malloc'ed); 0 if the text is not that notation; -1 if the
+ * exponent is too large to be judged.
+ */
+int asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out,
+                              char **text, char **b2m, long long *b2e);
+
+/*
  * Collect all subtype constraints from all parents of this type and
  * the type itself, forming a full constraint structure.
  * Honors the constraints extensibility rules (46.8)

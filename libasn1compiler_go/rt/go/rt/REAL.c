@@ -197,15 +197,16 @@ REAL__shortest_digits(double d, int is_float, char *digits, int *exp10,
  * or -1.
  */
 static ssize_t
-REAL__format_digits(char *out, size_t outsize, const char *digits, int n,
+REAL__format_digits(char *out, size_t outsize, const char *digits, size_t n,
                     asn_int_t exp10, int negative, int style) {
 	asn_int_t i;
+	size_t u;
 	char *o = out;
 	int plain;
 	int xer = (style != REAL_FMT_JER);
 	char expch = xer ? 'E' : 'e';
 
-	if(outsize < (size_t)n + 32) return -1;
+	if(outsize < n + 32) return -1;
 	if(negative) *o++ = '-';
 
 	/* Plain decimal for 1e-4 <= |d| < 1e16, unless canonical XER. */
@@ -213,24 +214,24 @@ REAL__format_digits(char *out, size_t outsize, const char *digits, int n,
 	if(plain) {
 		if(exp10 >= 0) {
 			for(i = 0; i <= exp10; i++)
-				*o++ = (i < n) ? digits[i] : '0';
+				*o++ = ((size_t)i < n) ? digits[i] : '0';
 			*o++ = '.';
-			if(n <= exp10 + 1) {
+			if(n <= (size_t)exp10 + 1) {
 				*o++ = '0';
 			} else {
-				for(i = exp10 + 1; i < n; i++) *o++ = digits[i];
+				for(u = (size_t)exp10 + 1; u < n; u++) *o++ = digits[u];
 			}
 		} else {
 			*o++ = '0';
 			*o++ = '.';
 			for(i = 0; i < -exp10 - 1; i++) *o++ = '0';
-			for(i = 0; i < n; i++) *o++ = digits[i];
+			for(u = 0; u < n; u++) *o++ = digits[u];
 		}
 	} else {
 		*o++ = digits[0];
 		if(n > 1) {
 			*o++ = '.';
-			for(i = 1; i < n; i++) *o++ = digits[i];
+			for(u = 1; u < n; u++) *o++ = digits[u];
 		} else if(xer) {
 			*o++ = '.';	/* NR3 has a decimal mark: 1.0E100 */
 			*o++ = '0';
@@ -847,7 +848,7 @@ REAL__dump_REAL(const REAL_t *st, int canonical, asn_app_consume_bytes_f *cb,
 		}
 		FREEMEM(out);
 	}
-	if(asn_REAL2double(st, &d)) {
+	if(asn_REAL2double(st, &d) || !REAL__binary_is_double(st)) {
 		/* a base 2 value beyond a double: its exact digits */
 		char *out = NULL;
 		ssize_t len = REAL__format_binary(st, &out, canonical
@@ -971,6 +972,8 @@ REAL__binary_parts(const REAL_t *st, int *neg, int64_t *msb,
 	expval = (int64_t)(*(const int8_t *)ptr);
 	for(i = 1, ptr++; i < (int)elen; i++, ptr++)
 		expval = (int64_t)((uint64_t)expval << 8) | *ptr;
+	/* an exponent beyond 2^60 is not told: no text, no order is made of it */
+	if(expval > ((int64_t)1 << 60) || expval < -((int64_t)1 << 60)) return 0;
 	end = st->buf + st->size;
 	while(ptr < end && *ptr == 0) ptr++;
 	if(ptr == end) return 0;
@@ -983,106 +986,624 @@ REAL__binary_parts(const REAL_t *st, int *neg, int64_t *msb,
 }
 
 /*
+ * Natural numbers of any size, for the exact text of a base 2 value and for
+ * reading one back: arrays of 32-bit limbs, the least significant first, in
+ * the radix 10^9 (decimal text) or 2^32 (binary). The products are made by
+ * the schoolbook method below 40 limbs and by the Karatsuba method above
+ * (about n^1.585 limb operations); a number is converted between the radixes
+ * by splitting it in halves (about the cost of one product, times log n).
+ * The recursion is as deep as log2 of the size. Every allocation is checked;
+ * a failure makes the whole operation fail (-1) and nothing is leaked.
+ */
+#define	NAT_KARATSUBA	40
+#define	NAT_LEAF	32
+typedef uint32_t nat_limb_t;
+typedef struct { nat_limb_t *d; size_t n; } nat_t;
+
+static size_t
+nat_trim(const nat_limb_t *a, size_t n) {
+	while(n && !a[n - 1]) n--;
+	return n;
+}
+
+/* o[0..lx) += x[0..lx), carrying on to o[olen) */
+static void
+nat_add_at(nat_limb_t *o, size_t olen, const nat_limb_t *x, size_t lx,
+           uint64_t R) {
+	uint64_t c = 0;
+	size_t i;
+	for(i = 0; i < lx && i < olen; i++) {
+		uint64_t t = (uint64_t)o[i] + x[i] + c;
+		if(t >= R) { t -= R; c = 1; } else c = 0;
+		o[i] = (nat_limb_t)t;
+	}
+	for(; c && i < olen; i++) {
+		uint64_t t = (uint64_t)o[i] + c;
+		if(t >= R) { t -= R; c = 1; } else c = 0;
+		o[i] = (nat_limb_t)t;
+	}
+}
+
+/* x -= y (x >= y) */
+static void
+nat_sub_at(nat_limb_t *x, size_t lx, const nat_limb_t *y, size_t ly,
+           uint64_t R) {
+	uint64_t b = 0;
+	size_t i;
+	for(i = 0; i < lx && (i < ly || b); i++) {
+		uint64_t yy = (i < ly ? y[i] : 0) + b;
+		if(x[i] >= yy) { x[i] = (nat_limb_t)(x[i] - yy); b = 0; }
+		else { x[i] = (nat_limb_t)((uint64_t)x[i] + R - yy); b = 1; }
+	}
+}
+
+/* a x m + add, in place: the new length (the array has room for one more) */
+static size_t
+nat_muladd(nat_limb_t *a, size_t len, uint64_t m, uint64_t add, uint64_t R) {
+	uint64_t c = add;
+	size_t i;
+	for(i = 0; i < len; i++) {
+		uint64_t t = (uint64_t)a[i] * m + c;
+		a[i] = (nat_limb_t)(t % R);
+		c = t / R;
+	}
+	while(c) {
+		a[len++] = (nat_limb_t)(c % R);
+		c /= R;
+	}
+	return len;
+}
+
+static void
+nat_school(nat_limb_t *o, const nat_limb_t *a, size_t la, const nat_limb_t *b,
+           size_t lb, uint64_t R) {
+	size_t i, j;
+	for(i = 0; i < la; i++) {
+		uint64_t c = 0, ai = a[i];
+		if(!ai) continue;
+		for(j = 0; j < lb; j++) {
+			uint64_t t = (uint64_t)o[i + j] + ai * b[j] + c;
+			o[i + j] = (nat_limb_t)(t % R);
+			c = t / R;
+		}
+		o[i + lb] = (nat_limb_t)c;
+	}
+}
+
+/* o (zeroed, la + lb limbs) = a x b, la >= lb >= 1; 0 or -1 */
+static int
+nat_kmul(nat_limb_t *o, const nat_limb_t *a, size_t la, const nat_limb_t *b,
+         size_t lb, uint64_t R) {
+	size_t m, pos;
+
+	if(lb < NAT_KARATSUBA) {
+		nat_school(o, a, la, b, lb, R);
+		return 0;
+	}
+	m = (la + 1) / 2;
+	if(la >= 2 * lb || lb <= m) {
+		/* unbalanced: pieces of a as long as b */
+		for(pos = 0; pos < la; pos += lb) {
+			size_t cl = la - pos < lb ? la - pos : lb;
+			nat_limb_t *t = (nat_limb_t *)CALLOC(cl + lb, sizeof(*t));
+			int r;
+			if(!t) return -1;
+			r = cl >= lb ? nat_kmul(t, a + pos, cl, b, lb, R)
+			             : nat_kmul(t, b, lb, a + pos, cl, R);
+			if(r) { FREEMEM(t); return -1; }
+			nat_add_at(o + pos, la + lb - pos, t, cl + lb, R);
+			FREEMEM(t);
+		}
+		return 0;
+	}
+	{
+		/* a = a1 B^m + a0, b = b1 B^m + b0 */
+		size_t la1 = la - m, lb1 = lb - m, l0, l2, ls;
+		nat_limb_t *z0, *z2, *z1, *sa, *sb;
+		size_t ta0, ta1, tb0, tb1;
+		int r = -1;
+
+		ta0 = nat_trim(a, m); ta1 = nat_trim(a + m, la1);
+		tb0 = nat_trim(b, m); tb1 = nat_trim(b + m, lb1);
+		l0 = 2 * m; l2 = la1 + lb1; ls = m + 1;
+		z0 = (nat_limb_t *)CALLOC(l0, sizeof(*z0));
+		z2 = (nat_limb_t *)CALLOC(l2, sizeof(*z2));
+		z1 = (nat_limb_t *)CALLOC(2 * ls, sizeof(*z1));
+		sa = (nat_limb_t *)CALLOC(ls, sizeof(*sa));
+		sb = (nat_limb_t *)CALLOC(ls, sizeof(*sb));
+		if(!z0 || !z2 || !z1 || !sa || !sb) goto out;
+		if(ta0 && tb0) {
+			if(ta0 >= tb0 ? nat_kmul(z0, a, ta0, b, tb0, R)
+			              : nat_kmul(z0, b, tb0, a, ta0, R)) goto out;
+		}
+		if(ta1 && tb1) {
+			if(ta1 >= tb1 ? nat_kmul(z2, a + m, ta1, b + m, tb1, R)
+			              : nat_kmul(z2, b + m, tb1, a + m, ta1, R)) goto out;
+		}
+		memcpy(sa, a, m * sizeof(*sa));
+		nat_add_at(sa, ls, a + m, ta1, R);
+		memcpy(sb, b, m * sizeof(*sb));
+		nat_add_at(sb, ls, b + m, tb1, R);
+		{
+			size_t xa = nat_trim(sa, ls), xb = nat_trim(sb, ls);
+			if(xa && xb) {
+				if(xa >= xb ? nat_kmul(z1, sa, xa, sb, xb, R)
+				            : nat_kmul(z1, sb, xb, sa, xa, R)) goto out;
+			}
+		}
+		nat_sub_at(z1, 2 * ls, z0, l0, R);
+		nat_sub_at(z1, 2 * ls, z2, l2, R);
+		nat_add_at(o, la + lb, z0, l0, R);
+		nat_add_at(o + m, la + lb - m, z1, 2 * ls, R);
+		nat_add_at(o + 2 * m, la + lb - 2 * m, z2, l2, R);
+		r = 0;
+	out:
+		FREEMEM(z0); FREEMEM(z1); FREEMEM(z2); FREEMEM(sa); FREEMEM(sb);
+		return r;
+	}
+}
+
+/* *out = a x b (trimmed, malloc'ed, at least one limb); 0 or -1 */
+static int
+nat_mul(const nat_limb_t *a, size_t la, const nat_limb_t *b, size_t lb,
+        uint64_t R, nat_t *out) {
+	nat_limb_t *o;
+	size_t n;
+
+	la = nat_trim(a, la);
+	lb = nat_trim(b, lb);
+	if(la > ((size_t)-1) / 8 - lb - 2) return -1;
+	o = (nat_limb_t *)CALLOC(la + lb + 1, sizeof(*o));
+	if(!o) return -1;
+	if(la && lb) {
+		if(la >= lb ? nat_kmul(o, a, la, b, lb, R)
+		            : nat_kmul(o, b, lb, a, la, R)) {
+			FREEMEM(o);
+			return -1;
+		}
+	}
+	n = nat_trim(o, la + lb);
+	out->d = o;
+	out->n = n;
+	return 0;
+}
+
+/* *out = base^k in the radix R; 0 or -1 */
+static int
+nat_pow(uint32_t base, uint64_t k, uint64_t R, nat_t *out) {
+	nat_limb_t *p = (nat_limb_t *)CALLOC(2, sizeof(*p));
+	size_t len = 1;
+	int bit, started = 0;
+
+	if(!p) return -1;
+	p[0] = 1;
+	for(bit = 63; bit >= 0; bit--) {
+		if(started) {
+			nat_t q;
+			if(nat_mul(p, len, p, len, R, &q)) { FREEMEM(p); return -1; }
+			FREEMEM(p);
+			p = q.d;
+			len = q.n;
+		}
+		if((k >> bit) & 1) {
+			nat_limb_t *g = (nat_limb_t *)REALLOC(p, (len + 3) * sizeof(*p));
+			if(!g) { FREEMEM(p); return -1; }
+			p = g;
+			len = nat_muladd(p, len, base, 0, R);
+			started = 1;
+		}
+	}
+	out->d = p;
+	out->n = len;
+	return 0;
+}
+
+/* src[0..ns) of the radix Rs as a number of the radix Rt, with the powers pw[j] = Rs^(32 x 2^j) */
+static int
+nat_conv(const nat_limb_t *src, size_t ns, uint64_t Rs, uint64_t Rt,
+         const nat_t *pw, nat_t *out) {
+	nat_limb_t *r;
+	size_t len, i;
+
+	ns = nat_trim(src, ns);
+	if(ns <= NAT_LEAF) {
+		size_t cap = ns * 2 + 4;
+		r = (nat_limb_t *)CALLOC(cap, sizeof(*r));
+		if(!r) return -1;
+		len = 0;
+		for(i = ns; i > 0; i--) {
+			if(len == 0) {
+				len = nat_muladd(r, 0, Rs, src[i - 1], Rt);
+			} else {
+				len = nat_muladd(r, len, Rs, src[i - 1], Rt);
+			}
+		}
+		out->d = r;
+		out->n = len;
+		return 0;
+	}
+	{
+		size_t m = NAT_LEAF;
+		int j = 0;
+		nat_t lo, hi, pr;
+		size_t cap;
+
+		while(m * 2 < ns) { m *= 2; j++; }	/* m < ns <= 2m */
+		if(nat_conv(src, m, Rs, Rt, pw, &lo)) return -1;
+		if(nat_conv(src + m, ns - m, Rs, Rt, pw, &hi)) {
+			FREEMEM(lo.d);
+			return -1;
+		}
+		if(nat_mul(hi.d, hi.n, pw[j].d, pw[j].n, Rt, &pr)) {
+			FREEMEM(lo.d); FREEMEM(hi.d);
+			return -1;
+		}
+		FREEMEM(hi.d);
+		cap = (pr.n > lo.n ? pr.n : lo.n) + 2;
+		r = (nat_limb_t *)REALLOC(pr.d, cap * sizeof(*r));
+		if(!r) { FREEMEM(pr.d); FREEMEM(lo.d); return -1; }
+		memset(r + pr.n, 0, (cap - pr.n) * sizeof(*r));
+		nat_add_at(r, cap, lo.d, lo.n, Rt);
+		FREEMEM(lo.d);
+		out->d = r;
+		out->n = nat_trim(r, cap);
+		return 0;
+	}
+}
+
+/* convert, building the powers it needs */
+static int
+nat_convert(const nat_limb_t *src, size_t ns, uint64_t Rs, uint64_t Rt,
+            nat_t *out) {
+	nat_t pw[64];
+	size_t m = NAT_LEAF;
+	memset(pw, 0, sizeof(pw));
+	int np = 0, j, r;
+
+	ns = nat_trim(src, ns);
+	while(m < ns && np < 62) {	/* the powers for the splits of sizes up to ns */
+		if(np == 0) {
+			nat_limb_t *p = (nat_limb_t *)CALLOC(2, sizeof(*p));
+			size_t len = 1, i;
+			if(!p) goto fail;
+			p[0] = 1;
+			for(i = 0; i < NAT_LEAF; i++) {
+				nat_limb_t *g = (nat_limb_t *)REALLOC(p, (len + 3) * sizeof(*p));
+				if(!g) { FREEMEM(p); goto fail; }
+				p = g;
+				len = nat_muladd(p, len, Rs, 0, Rt);
+			}
+			pw[0].d = p;
+			pw[0].n = len;
+		} else if(nat_mul(pw[np - 1].d, pw[np - 1].n, pw[np - 1].d,
+		                  pw[np - 1].n, Rt, &pw[np])) {
+			goto fail;
+		}
+		np++;
+		m *= 2;
+	}
+	r = nat_conv(src, ns, Rs, Rt, pw, out);
+	for(j = 0; j < np; j++) FREEMEM(pw[j].d);
+	return r;
+fail:
+	for(j = 0; j < np; j++) FREEMEM(pw[j].d);
+	return -1;
+}
+
+/*
  * The exact decimal text of a finite non-zero base 2 value N x 2^E (X.690
- * 8.5.7: the contents octets of a binary encoding), whatever its size: a
- * double need not hold it. N x 2^E is the digits of N x 2^E for E >= 0 and of
- * N x 5^-E, shifted -E places, for E < 0; the digits are written as
- * REAL__format_digits() writes the digits of a double (X.693 9.2.3 for
- * canonical XER, X.697 23.3 for JER), without the trailing zeros.
+ * 8.5.7: the contents octets of a binary encoding), whatever its size. The
+ * digits of N x 2^E (E >= 0) or of N x 5^-E (E < 0, the point shifted -E
+ * places) are made in the radix 10^9 and written as REAL__format_digits()
+ * writes the digits of a double (X.693 9.2.3 for canonical XER, X.697 23.3
+ * for JER), without the trailing zeros.
  *
- * Bounds, so that a crafted value cannot make the encoder allocate or
- * compute without limit: at most REAL__BIN_EXACT_MAXOCT octets of N, an
- * exponent field of at most 4 octets and |E| of at most
- * REAL__BIN_EXACT_MAXEXP. The text then has at most about 0.7 |E| + 2.4 x
- * octets of N digits (about 33000 characters at the limits), and the work
- * is about that many digits times |E| / 24 passes. Beyond them the value is
- * not written (-1).
+ * There is no bound on the value: the exponent field of up to 8 octets and
+ * any number of octets of N are read. The text has about 0.30 E (E >= 0) or
+ * 0.70 |E| (E < 0) digits plus 2.4 digits per octet of N; the work is that
+ * of a few products of numbers that long, Karatsuba, about (digits / 9)^1.585
+ * limb operations, plus (octets of N) x (digits of N) / 36 for N itself
+ * (done by halving, so about one product times log). The memory is a few
+ * times the text. A value whose text does not fit the address space or an
+ * int fails (-1) cleanly, as does a failed allocation.
  * The text is malloc'ed in *outp (the caller frees it). Returns its length
  * or -1.
  */
-#define	REAL__BIN_EXACT_MAXEXP	40000
-#define	REAL__BIN_EXACT_MAXOCT	1024
 ssize_t
 REAL__format_binary(const REAL_t *st, char **outp, int style) {
 	int neg = 0, lead = 0;
-	int64_t msb = 0, e2, left;
+	int64_t msb = 0, e2;
 	const uint8_t *n = NULL;
-	size_t nlen = 0, nl, cap, i, nd, k;
-	uint32_t *limb;
-	uint32_t base;
+	size_t nlen = 0, nl, i, nd;
+	nat_limb_t *bl = NULL;
+	nat_t big, nlim, pw, prod;
 	char *digits, *o;
 	ssize_t len;
+	uint64_t left;
+	double est;
 
 	*outp = NULL;
 	if(!st || !st->buf || st->size < 2 || !(st->buf[0] & 0x80)) return -1;
-	/* an exponent field of more than 4 octets is beyond the bound */
-	if((st->buf[0] & 0x03) == 0x03 && (st->size < 3 || st->buf[1] > 4))
-		return -1;
 	if(!REAL__binary_parts(st, &neg, &msb, &n, &nlen, &lead)) return -1;
-	if(nlen > REAL__BIN_EXACT_MAXOCT) return -1;
+	if(nlen > ((size_t)1 << 28)) return -1;
 	e2 = msb - (int64_t)nlen * 8 + lead + 1;
-	if(e2 > REAL__BIN_EXACT_MAXEXP || e2 < -REAL__BIN_EXACT_MAXEXP) return -1;
+	left = e2 < 0 ? (uint64_t)(-e2) : (uint64_t)e2;
+	est = (double)left * (e2 < 0 ? 0.699 : 0.302) + (double)nlen * 2.41 + 40.0;
+	if(est > 2000000000.0) return -1;	/* the text is longer than an int */
 
-	left = e2 < 0 ? -e2 : e2;
-	base = e2 < 0 ? 5u : 2u;
-	cap = (nlen * 241 / 100 + (size_t)left * (e2 < 0 ? 70 : 31) / 100 + 40) / 9
-	      + 4;
-	limb = (uint32_t *)CALLOC(cap, sizeof(*limb));
-	if(!limb) return -1;
-	nl = 1;
-	for(k = 0; k < nlen; k++) {
-		uint64_t carry = n[k];
-		for(i = 0; i < nl; i++) {
-			uint64_t v = (uint64_t)limb[i] * 256u + carry;
-			limb[i] = (uint32_t)(v % 1000000000u);
-			carry = v / 1000000000u;
-		}
-		while(carry) {
-			if(nl >= cap) { FREEMEM(limb); return -1; }
-			limb[nl++] = (uint32_t)(carry % 1000000000u);
-			carry /= 1000000000u;
-		}
+	/* N as limbs of the radix 2^32 */
+	nl = (nlen + 3) / 4;
+	bl = (nat_limb_t *)CALLOC(nl + 1, sizeof(*bl));
+	if(!bl) return -1;
+	for(i = 0; i < nlen; i++) {
+		size_t from_end = nlen - 1 - i;
+		bl[from_end / 4] |= (nat_limb_t)((uint32_t)n[i] << (8 * (from_end % 4)));
 	}
-	while(left > 0) {
-		/* a factor below 2^24, so that limb x factor + carry fits 64 bits */
-		uint64_t f = 1, carry = 0;
-		while(left > 0 && f * base < ((uint64_t)1 << 24)) {
-			f *= base;
-			left--;
-		}
-		for(i = 0; i < nl; i++) {
-			uint64_t v = (uint64_t)limb[i] * f + carry;
-			limb[i] = (uint32_t)(v % 1000000000u);
-			carry = v / 1000000000u;
-		}
-		while(carry) {
-			if(nl >= cap) { FREEMEM(limb); return -1; }
-			limb[nl++] = (uint32_t)(carry % 1000000000u);
-			carry /= 1000000000u;
-		}
+	if(nat_convert(bl, nl, 4294967296u, 1000000000u, &nlim)) {
+		FREEMEM(bl);
+		return -1;
 	}
-	while(nl > 1 && limb[nl - 1] == 0) nl--;
-	digits = (char *)MALLOC(nl * 9 + 1);
-	if(!digits) { FREEMEM(limb); return -1; }
-	nd = (size_t)snprintf(digits, 10, "%u", (unsigned)limb[nl - 1]);
-	for(i = 1; i < nl; i++) {
-		snprintf(digits + nd, 10, "%09u", (unsigned)limb[nl - 1 - i]);
+	FREEMEM(bl);
+	if(left) {
+		if(nat_pow(e2 < 0 ? 5u : 2u, left, 1000000000u, &pw)) {
+			FREEMEM(nlim.d);
+			return -1;
+		}
+		if(nat_mul(nlim.d, nlim.n, pw.d, pw.n, 1000000000u, &prod)) {
+			FREEMEM(nlim.d); FREEMEM(pw.d);
+			return -1;
+		}
+		FREEMEM(nlim.d); FREEMEM(pw.d);
+		big = prod;
+	} else {
+		big = nlim;
+	}
+	if(big.n == 0) { FREEMEM(big.d); return -1; }
+	if(big.n > ((size_t)2000000000u) / 9) { FREEMEM(big.d); return -1; }
+	digits = (char *)MALLOC(big.n * 9 + 1);
+	if(!digits) { FREEMEM(big.d); return -1; }
+	nd = (size_t)snprintf(digits, 10, "%u", (unsigned)big.d[big.n - 1]);
+	for(i = 1; i < big.n; i++) {
+		snprintf(digits + nd, 10, "%09u", (unsigned)big.d[big.n - 1 - i]);
 		nd += 9;
 	}
-	FREEMEM(limb);
+	FREEMEM(big.d);
 	/* the decimal exponent of the first digit, then the zeros at the end go */
 	{
-		int64_t exp10 = (int64_t)nd - 1 - (e2 < 0 ? -e2 : 0);
+		int64_t exp10 = (int64_t)nd - 1 - (e2 < 0 ? (int64_t)left : 0);
 		while(nd > 1 && digits[nd - 1] == '0') nd--;
 		o = (char *)MALLOC(nd + 64);
 		if(!o) { FREEMEM(digits); return -1; }
-		len = REAL__format_digits(o, nd + 64, digits, (int)nd,
+		len = REAL__format_digits(o, nd + 64, digits, nd,
 		                          (asn_int_t)exp10, neg, style);
 	}
 	FREEMEM(digits);
 	if(len < 0) { FREEMEM(o); return -1; }
 	*outp = o;
 	return len;
+}
+
+/*
+ * The number D x 10^X (D the nd decimal digits dg, no leading and no
+ * trailing zero, nd >= 1, with the sign neg) as a base 2 value, stored in st
+ * as binary contents octets (X.690 8.5.7, an odd mantissa, 11.3.1) when it
+ * is exact: for X >= 0 it is D x 5^X x 2^X, for X < 0 it is D / 5^-X x
+ * 2^X when 5^-X divides D (an exact division by the multiplication with the
+ * inverse of 5^-X modulo a power of 2, checked by the product).
+ * Returns 0 and the value, 1 if there is no base 2 value (it is not exact, or
+ * its size is out of proportion with the text, see below), -1 on failure.
+ *
+ * The work is bounded by the size of the text: X < 0 needs 5^-X <= D, so
+ * -X is at most 1.43 nd; for X >= 0 the value has 2.3 X bits more than D, so
+ * X is allowed 65536 and 4 nd (a text such as 1e100000 is not read, though
+ * a REAL of the form 5^100000 x 2^100000 writes it). The cost is a few
+ * products of numbers of that many bits (Karatsuba).
+ */
+int
+REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
+                         int64_t X) {
+	nat_limb_t *src = NULL;
+	nat_t d, t, nn = { NULL, 0 };
+	size_t ns, i, nbits, nbytes, hdr, elen, tz = 0;
+	int64_t E;
+	int ret = -1;
+	uint8_t *buf;
+
+	d.d = t.d = NULL;
+	if(!nd) return 1;
+	if(X < 0) {
+		uint64_t k = (uint64_t)(-X);
+		if((double)k * 2.321 > (double)nd * 3.3220 + 40.0) return 1;
+	} else if((uint64_t)X > 65536u + 4u * (uint64_t)nd) {
+		return 1;
+	}
+	ns = (nd + 8) / 9;
+	src = (nat_limb_t *)CALLOC(ns + 1, sizeof(*src));
+	if(!src) return -1;
+	for(i = 0; i < nd; i++) {
+		size_t pos = nd - 1 - i;	/* from the end */
+		uint32_t m = 1;
+		size_t q;
+		for(q = 0; q < pos % 9; q++) m *= 10u;
+		src[pos / 9] += (nat_limb_t)((uint32_t)(dg[i] - '0') * m);
+	}
+	/* src[j] is the j-th group of 9 digits from the end */
+	if(nat_convert(src, ns, 1000000000u, 4294967296u, &d)) {
+		FREEMEM(src);
+		return -1;
+	}
+	FREEMEM(src);
+	if(X >= 0) {
+		if(X > 0) {
+			if(nat_pow(5u, (uint64_t)X, 4294967296u, &t)) goto out;
+			if(nat_mul(d.d, d.n, t.d, t.n, 4294967296u, &nn)) goto out;
+		} else {
+			nn = d;
+			d.d = NULL;
+		}
+		E = X;
+	} else {
+		/* N = D / 5^k exactly, or none */
+		uint64_t k = (uint64_t)(-X);
+		size_t W, p, p2;
+		nat_limb_t *inv = NULL, *tmp;
+		nat_t y, z, nlow;
+		uint64_t x0, tl;
+
+		if(nat_pow(5u, k, 4294967296u, &t)) goto out;
+		if(d.n < t.n) { ret = 1; goto out; }
+		W = d.n - t.n + 1;
+		/* inverse of 5^k modulo 2^32 */
+		tl = t.d[0];
+		x0 = 1;
+		for(i = 0; i < 6; i++) {
+			uint64_t tx = (tl * x0) & 0xFFFFFFFFu;
+			uint64_t two = (2u + 0x100000000u - tx) & 0xFFFFFFFFu;
+			x0 = (x0 * two) & 0xFFFFFFFFu;
+		}
+		inv = (nat_limb_t *)CALLOC(W + 2, sizeof(*inv));
+		if(!inv) goto out;
+		inv[0] = (nat_limb_t)x0;
+		for(p = 1; p < W; p = p2) {
+			size_t tl2, j;
+			nat_t xnew;
+			p2 = p * 2 < W ? p * 2 : W;
+			tl2 = t.n < p2 ? t.n : p2;
+			if(nat_mul(t.d, tl2, inv, p, 4294967296u, &y)) { FREEMEM(inv); goto out; }
+			/* z = 2 - y modulo 2^(32 p2) */
+			tmp = (nat_limb_t *)CALLOC(p2 + 1, sizeof(*tmp));
+			if(!tmp) { FREEMEM(y.d); FREEMEM(inv); goto out; }
+			for(j = 0; j < p2; j++)
+				tmp[j] = (nat_limb_t)(0xFFFFFFFFu - (j < y.n ? y.d[j] : 0u));
+			FREEMEM(y.d);
+			{
+				uint64_t c = 3;
+				for(j = 0; j < p2 && c; j++) {
+					uint64_t s = (uint64_t)tmp[j] + c;
+					tmp[j] = (nat_limb_t)(s & 0xFFFFFFFFu);
+					c = s >> 32;
+				}
+			}
+			z.d = tmp;
+			z.n = p2;
+			if(nat_mul(inv, p, z.d, z.n, 4294967296u, &xnew)) {
+				FREEMEM(z.d); FREEMEM(inv);
+				goto out;
+			}
+			FREEMEM(z.d);
+			for(j = 0; j < p2; j++) inv[j] = j < xnew.n ? xnew.d[j] : 0;
+			FREEMEM(xnew.d);
+		}
+		/* N = D x inv modulo 2^(32 W) */
+		{
+			size_t dl = d.n < W ? d.n : W, j;
+			if(nat_mul(d.d, dl, inv, W, 4294967296u, &nlow)) { FREEMEM(inv); goto out; }
+			FREEMEM(inv);
+			nn.d = (nat_limb_t *)CALLOC(W + 1, sizeof(*nn.d));
+			if(!nn.d) { FREEMEM(nlow.d); goto out; }
+			for(j = 0; j < W; j++) nn.d[j] = j < nlow.n ? nlow.d[j] : 0;
+			FREEMEM(nlow.d);
+			nn.n = nat_trim(nn.d, W);
+		}
+		/* the check: N x 5^k = D */
+		{
+			nat_t chk;
+			size_t dn = nat_trim(d.d, d.n);
+			if(nat_mul(nn.d, nn.n, t.d, t.n, 4294967296u, &chk)) goto out;
+			if(chk.n != dn || memcmp(chk.d, d.d, dn * sizeof(*chk.d))) {
+				FREEMEM(chk.d);
+				ret = 1;
+				goto out;
+			}
+			FREEMEM(chk.d);
+		}
+		E = X;
+	}
+	if(nn.n == 0) { ret = 1; goto out; }
+	/* an odd mantissa: drop the zero bits at the low end */
+	{
+		size_t li = 0;
+		while(li < nn.n && nn.d[li] == 0) li++;
+		{
+			nat_limb_t v = nn.d[li];
+			int b = 0;
+			while(!((v >> b) & 1u)) b++;
+			tz = li * 32 + (size_t)b;
+		}
+	}
+	if(tz) {
+		size_t w = tz / 32, sh = tz % 32, j;
+		for(j = 0; j + w < nn.n; j++) {
+			uint64_t lo = nn.d[j + w] >> sh;
+			uint64_t hi = (j + w + 1 < nn.n && sh)
+			    ? ((uint64_t)nn.d[j + w + 1] << (32 - sh)) & 0xFFFFFFFFu : 0;
+			nn.d[j] = (nat_limb_t)(lo | hi);
+		}
+		nn.n = nat_trim(nn.d, nn.n - w);
+		E += (int64_t)tz;
+	}
+	{
+		uint64_t top = nn.d[nn.n - 1];
+		int b = 0;
+		while(top >> b) b++;
+		nbits = (nn.n - 1) * 32 + (size_t)b;
+	}
+	nbytes = (nbits + 7) / 8;
+	/* the exponent in two's complement, in the fewest octets */
+	elen = 1;
+	while(elen < 8) {
+		int64_t lim = (int64_t)1 << (8 * elen - 1);
+		if(E >= -lim && E < lim) break;
+		elen++;
+	}
+	hdr = 1 + (elen > 3 ? 1 : 0);
+	buf = (uint8_t *)MALLOC(hdr + elen + nbytes + 1);
+	if(!buf) goto out;
+	buf[0] = (uint8_t)(0x80 | (neg ? 0x40 : 0) | (elen <= 3 ? elen - 1 : 3));
+	if(elen > 3) buf[1] = (uint8_t)elen;
+	for(i = 0; i < elen; i++)
+		buf[hdr + i] = (uint8_t)(((uint64_t)E >> (8 * (elen - 1 - i))) & 0xFF);
+	for(i = 0; i < nbytes; i++) {
+		size_t from_end = nbytes - 1 - i;
+		buf[hdr + elen + i] = (uint8_t)((nn.d[from_end / 4] >> (8 * (from_end % 4))) & 0xFF);
+	}
+	buf[hdr + elen + nbytes] = 0;
+	if(st->buf) FREEMEM(st->buf);
+	st->buf = buf;
+	st->size = hdr + elen + nbytes;
+	ret = 0;
+out:
+	if(d.d) FREEMEM(d.d);
+	if(t.d) FREEMEM(t.d);
+	if(nn.d) FREEMEM(nn.d);
+	return ret;
+}
+
+
+/*
+ * Whether a binary value (X.690 8.5.7) is exactly a double: at most 53 bits
+ * from the first to the last one that is set, the exponent of the first one
+ * at most 1023 and that of the last one at least -1074. A value that is not
+ * written with the digits of its double but exactly (X.693 9.2.3, X.697 23.3).
+ * 1 also for a value that is not binary or is zero.
+ */
+int
+REAL__binary_is_double(const REAL_t *st) {
+	int neg = 0, lead = 0;
+	int64_t msb = 0, lsb;
+	const uint8_t *n = NULL;
+	size_t nlen = 0, last, i;
+	int b;
+
+	if(!st || !st->buf || st->size < 2 || !(st->buf[0] & 0x80)) return 1;
+	if(!REAL__binary_parts(st, &neg, &msb, &n, &nlen, &lead)) return 1;
+	last = nlen;
+	while(last > 1 && n[last - 1] == 0) last--;
+	for(b = 0; b < 8 && !((n[last - 1] >> b) & 1); b++) ;
+	/* the position from the top of the last bit that is set */
+	i = (last - 1) * 8 + (size_t)(7 - b) - (size_t)lead;
+	lsb = msb - (int64_t)i;
+	return i < 53 && msb <= 1023 && lsb >= -1074;
 }
 
 static int
@@ -1847,6 +2368,72 @@ asn_REAL_cmp_literal(const REAL_t *st, const char *text) {
 		if(r != 2) return r;
 	}
 	return asn_REAL_cmp_double(d, 1, strtod(text, NULL));
+}
+
+/*
+ * Compares a value with the base 2 number whose content octets (X.690 8.5.7,
+ * a binary encoding) are given: <0, 0, >0 as st is below, equal to or above
+ * it in the order of the numbers (X.680 51.4.2 NOTE). A base 2 value and a
+ * base 10 value are compared exactly, whatever their size (the work and the
+ * memory are bounded as for REAL_compare()); any other value, and the
+ * numbers whose order is not decided by the bounded exact comparison, through
+ * the doubles that are next to them.
+ */
+static int
+REAL__cmp_base2(const REAL_t *st, const REAL_t *litp) {
+	const REAL_t lit = *litp;
+	const char *octets = (const char *)lit.buf;
+	double d, ld;
+
+	if(st->buf && st->size > 1) {
+		if(st->buf[0] & 0x80) {
+			int r = REAL__cmp_binary(st, &lit);
+			if(r != 2) return r;
+		} else if(REAL__is_decimal_value(st)) {
+			char *digits, *ex = NULL;
+			int nd = 0, neg = 0, lneg = (octets[0] & 0x40) != 0, r = 2;
+
+			digits = REAL__dec_alloc(st->size, &ex);
+			if(digits) {
+				if(REAL__decimal_parse(st->buf + 1, st->size - 1, digits,
+				                       &nd, ex, &neg) == 0) {
+					if(nd == 0) {
+						r = lneg ? 1 : -1;	/* zero */
+					} else if(neg != lneg) {
+						r = neg ? -1 : 1;
+					} else {
+						/* |lit| against |st| */
+						int m = REAL__cmp_bin_dec_mag(&lit, digits, nd, ex);
+						if(m != 2)
+							r = neg ? (m > 0 ? 1 : m < 0 ? -1 : 0)
+							        : (m < 0 ? 1 : m > 0 ? -1 : 0);
+					}
+				}
+				FREEMEM(digits);
+			}
+			if(r != 2) return r;
+		}
+	}
+	if(!asn_REAL_nearest_double(st, &d)) return 1;
+	if(!asn_REAL_nearest_double(&lit, &ld)) return 1;
+	return asn_REAL_cmp_double(d, 1, ld);
+}
+
+int
+asn_REAL_cmp_base2(const REAL_t *st, const char *octets, size_t n) {
+	REAL_t lit;
+	int r;
+
+	if(!st || !octets || n < 2) return 1;
+	memset(&lit, 0, sizeof(lit));
+	lit.buf = (uint8_t *)MALLOC(n + 1);
+	if(!lit.buf) return 1;
+	memcpy(lit.buf, octets, n);
+	lit.buf[n] = 0;
+	lit.size = n;
+	r = REAL__cmp_base2(st, &lit);
+	FREEMEM(lit.buf);
+	return r;
 }
 
 asn_enc_rval_t
