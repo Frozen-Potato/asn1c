@@ -1,0 +1,34 @@
+-- OK: Everything is fine
+-- Unions, EXCEPT and DEFAULT components with -fwide-types: INTEGER beyond 64
+-- bits, strings with permitted alphabets (tables with their own names in
+-- one file), the DEFAULT of an INTEGER with a wide type. See check-451.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .451
+
+ModuleInnerPhase3Wide
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 451 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	W ::= SEQUENCE {
+		big INTEGER OPTIONAL,
+		s IA5String OPTIONAL,
+		t IA5String OPTIONAL,
+		w INTEGER DEFAULT 1234567890123
+	}
+	-- 2^64 = 18446744073709551616
+	BU ::= W (WITH COMPONENTS { ..., big (18446744073709551616..18446744073709551620) PRESENT }
+		| WITH COMPONENTS { ..., big (1) PRESENT })
+	SU ::= W (WITH COMPONENTS { ..., s (FROM ("a".."c")) PRESENT }
+		| WITH COMPONENTS { ..., t (FROM ("x".."z")) PRESENT })
+	-- two components with the same alphabet in one constraint
+	SS ::= W (WITH COMPONENTS { ..., s (FROM ("a".."c")), t (FROM ("a".."c")) })
+	-- the absent DEFAULT is a wide value
+	WD ::= W (WITH COMPONENTS { ..., w (1..100) })
+	WD2 ::= W (WITH COMPONENTS { ..., w (1234567890123) })
+	WX ::= W (WITH COMPONENTS { ..., w (1234567890123) } EXCEPT WITH COMPONENTS { ..., big (1) PRESENT })
+
+END

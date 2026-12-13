@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+-- The inner constraints of phase 3 do not change an encoding (X.691 10.3.18,
+-- X.696 8.2): a value of each constrained type is encoded by every codec to the
+-- octets of the type it is defined by. See check-450.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .450
+
+ModuleInnerPhase3Codecs
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 450 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	S ::= SEQUENCE { a INTEGER (0..100), b INTEGER (0..100) OPTIONAL, c BOOLEAN OPTIONAL, d INTEGER (0..10) DEFAULT 5 }
+	U ::= S (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT })
+	X ::= S (WITH COMPONENTS { ..., b PRESENT } EXCEPT WITH COMPONENTS { ..., b (50..100) })
+	D ::= S (WITH COMPONENTS { ..., d (1..9) })
+	N ::= SEQUENCE { s S, l SEQUENCE OF S }
+	NN ::= N (WITH COMPONENTS { ..., s (WITH COMPONENTS { ..., b PRESENT }),
+				       l (WITH COMPONENT (WITH COMPONENTS { ..., c PRESENT })) })
+
+END

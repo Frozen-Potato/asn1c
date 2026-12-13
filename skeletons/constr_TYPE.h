@@ -238,6 +238,12 @@ typedef struct asn_encoding_constraints_s {
      * column of an object set that the value of a component with a simple
      * table constraint is drawn from by random filling. */
     const struct asn_ioc_key_s *ioc_key;
+    /* Added after ioc_key, left out (zero) when there is none: the part of
+     * general_constraints that checks the WITH COMPONENT(S) constraints
+     * (X.680 51.8) of the type, which random filling repeats a draw for
+     * (it draws the components one by one, a value that breaks them is not
+     * a value of the type). */
+    asn_constr_check_f *inner_constraints;
 } asn_encoding_constraints_t;
 
 /*

@@ -1,4 +1,13 @@
 0.9.29-go.29:
+    * Fixed: WITH COMPONENTS and WITH COMPONENT (X.680 51.8) joined by UNION,
+      INTERSECTION, EXCEPT and ALL EXCEPT (with the constraints of the parent
+      and a SIZE of the list), nested in a component's constraint at any
+      depth, and the value constraint of an absent DEFAULT component (checked
+      against the default value, also when its [[ ]] group is absent) are
+      checked by asn_check_constraints(); and random filling draws again
+      when a value breaks them (up to 1000 times, then it fails).
+      asn_encoding_constraints_t has a new last field, inner_constraints
+      (KNOWN-ISSUES row 311). Test: check-444 .. check-453.
     * Fixed: asn_check_constraints() checks the permitted alphabet (FROM) of a
       UTF8String on its characters, alone, with SIZE, in unions,
       intersections and EXCEPT, with characters beyond ASCII, in components

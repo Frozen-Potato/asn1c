@@ -18,5 +18,13 @@ void asn1c_constraint_inner_call(const char *fname);
  * `base` it also calls the function `base` of the skeletons after them.
  */
 const char *asn1c_inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base);
+/*
+ * The function of the checks of the inner constraints (without the checks of
+ * the skeletons) that was emitted for `expr` in the output of `arg`, for the
+ * descriptor of the type to name; NULL if there is none. The _fill variant
+ * emits them for a type with no constraint of its own (Alias ::= Parent).
+ */
+const char *asn1c_inner_name(arg_t *arg, const asn1p_expr_t *expr);
+const char *asn1c_inner_emit_fill(arg_t *arg, asn1p_expr_t *expr);
 
 #endif	/* ASN1C_CONSTRAINT_H */

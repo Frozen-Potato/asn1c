@@ -2173,7 +2173,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 			OUT("0,\n");
 			OUT("&asn_DEF_OPEN_TYPE_raw,\n");
 			OUT("0,\n");
-			OUT("{ 0, 0, 0, 0, 0 },\n");
+			OUT("{ 0, 0, 0, 0, 0, 0 },\n");
 			OUT("0, 0, /* No default value */\n");
 			OUT("\"unknown\"\n");
 			OUT("},\n");
@@ -2191,7 +2191,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 			OUT("0,\n");
 			OUT("&asn_DEF_CHOICE_unknown,\n");
 			OUT("0,\n");
-			OUT("{ 0, 0, 0, 0, 0 },\n");
+			OUT("{ 0, 0, 0, 0, 0, 0 },\n");
 			OUT("0, 0, /* No default value */\n");
 			OUT("\"unknown\"\n");
 			OUT("},\n");
@@ -9267,7 +9267,9 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	asn1c_ioc_table_and_objset_t own_tao;
 	asn1c_ioc_table_and_objset_t open_tao;
 	asn1c_ioc_table_and_objset_t *key_ioc;
-	const char *inner_name;
+	const char *inner_name = NULL;
+	int inner_done = 0;
+	char inner_buf[120];
 	int ret_cc;
 
 	/*
@@ -9499,6 +9501,30 @@ selector:
 	} else if(!C99_MODE) {
 		OUT(", 0");
 	}
+	/* The checks of its WITH COMPONENT(S), for random filling */
+	if(!(arg->flags & A1C_NO_CONSTRAINTS)
+	   && !(expr->expr_type & ASN_CONSTR_MASK)
+	   && member_has_constraints(arg, expr)) {
+		/* its functions are emitted here, the function of the member
+		 * that calls them below uses the same */
+		if(!inner_done) {
+			inner_name = asn1c_inner_emit(arg, expr, NULL);
+			if(inner_name) {
+				snprintf(inner_buf, sizeof(inner_buf), "%s", inner_name);
+				inner_name = inner_buf;
+			}
+			inner_done = 1;
+		}
+		if(inner_name) {
+			OUT(", ");
+			if(C99_MODE) OUT(".inner_constraints = ");
+			OUT("%s", inner_name);
+		} else if(!C99_MODE) {
+			OUT(", 0");
+		}
+	} else if(!C99_MODE) {
+		OUT(", 0");
+	}
     OUT(" },\n");
 
 	if(try_inline_default(arg, expr, 0)) {
@@ -9558,8 +9584,7 @@ selector:
 
 	/* WITH COMPONENT(S) of the member (X.680 51.8); the type of a member
 	 * that is constructed has them in its own constraint function */
-	inner_name = NULL;
-	if(!(expr->expr_type & ASN_CONSTR_MASK))
+	if(!(expr->expr_type & ASN_CONSTR_MASK) && !inner_done)
 		inner_name = asn1c_inner_emit(arg, expr, NULL);
 	if(expr->_anonymous_type && !strcmp(expr->Identifier, "Member"))
 		p = asn1c_type_name(arg, expr, TNF_SAFE);
@@ -9654,6 +9679,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	ssize_t draw_column = -1;
 	int draw_key = 0;
 	char inner_wrap[120];
+	char inner_desc[120];
 
 	terminal = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
 
@@ -9675,6 +9701,15 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 			 asn1c_type_name(arg, arg->expr, TNF_SAFE));
 		iw = asn1c_inner_emit(arg, expr, base);
 		if(iw) snprintf(inner_wrap, sizeof(inner_wrap), "%s", iw);
+	}
+
+	/* The same checks alone, for random filling (see asn_random_fill.c) */
+	inner_desc[0] = '\0';
+	if(!(arg->flags & A1C_NO_CONSTRAINTS) && expr->combined_constraints) {
+		const char *nm = asn1c_inner_name(arg, expr);
+		if(!nm && expr->expr_type == A1TC_REFERENCE)
+			nm = asn1c_inner_emit_fill(arg, expr);
+		if(nm) snprintf(inner_desc, sizeof(inner_desc), "%s", nm);
 	}
 
 	if(emit_member_OER_constraints(arg, expr, "type"))
@@ -9860,6 +9895,13 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
             OUT(", ");
             if(C99_MODE) OUT(".ioc_key = ");
             OUT("&asn_IOK_type_%s_%d", expr_id, expr->_type_unique_index);
+        } else if(!C99_MODE) {
+            OUT(", 0");
+        }
+        if(inner_desc[0]) {
+            OUT(", ");
+            if(C99_MODE) OUT(".inner_constraints = ");
+            OUT("%s", inner_desc);
         } else if(!C99_MODE) {
             OUT(", 0");
         }

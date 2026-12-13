@@ -14,10 +14,17 @@
  * type describes them. The value constraint of a component is the code of
  * asn1c_emit_constraint_checking_code() for the component's own type, with
  * the inner constraint in place of its constraints.
- * The constraints that are joined by a serial application or an intersection
- * are all required; constraints of an extensible set (X.680 50.2) are not
- * checked. Constraints joined by UNION, EXCEPT or ALL EXCEPT are not checked
- * yet, nor are nested WITH COMPONENT(S) and inner types that are not simple.
+ * The constraints that are joined by a serial application or an
+ * intersection are all required; those that are combined by UNION, EXCEPT or
+ * ALL EXCEPT are a boolean expression of the checks of their parts (a part
+ * that is not an inner constraint or a SIZE of a list is taken as the value
+ * set that it may be: all values where it is added, none where it is taken
+ * away, so that no value of the type is refused for it); constraints of an
+ * extensible set (X.680 50.2 NOTE 6) are the same as its root's, the added
+ * values are not known. A component's constraint may be an inner constraint
+ * itself, at any depth. An absent component with a DEFAULT has the default
+ * value in the abstract value (X.680 25.9), which a value constraint of the
+ * component is checked against.
  */
 #include "asn1c_internal.h"
 #include "asn1c_constraint.h"
@@ -29,6 +36,103 @@
 
 /* Numbers the names of the functions and tables; far from the unique indices */
 static int inner_counter = 900000;
+
+/*
+ * The function that makes the inner checks of an expression, as emitted for
+ * it last (the descriptor of the type names it for random filling).
+ */
+static struct named_s {
+	const asn1p_expr_t *expr;
+	const void *target;	/* the output it was emitted into */
+	char name[100];
+} *named;
+static int named_count, named_size;
+
+static void
+named_set(const asn1p_expr_t *expr, const void *target, const char *name) {
+	int i;
+	for(i = 0; i < named_count; i++) {
+		if(named[i].expr != expr) continue;
+		named[i].target = target;
+		snprintf(named[i].name, sizeof(named[i].name), "%s",
+			 name ? name : "");
+		return;
+	}
+	if(!name) return;
+	if(named_count == named_size) {
+		int ns = named_size ? named_size * 2 : 16;
+		struct named_s *nn = realloc(named, ns * sizeof(*nn));
+		if(!nn) abort();
+		named = nn;
+		named_size = ns;
+	}
+	named[named_count].expr = expr;
+	named[named_count].target = target;
+	snprintf(named[named_count].name, sizeof(named[named_count].name), "%s",
+		 name);
+	named_count++;
+}
+
+const char *
+asn1c_inner_name(arg_t *arg, const asn1p_expr_t *expr) {
+	int i;
+	for(i = 0; i < named_count; i++)
+		if(named[i].expr == expr && named[i].target == (const void *)arg->target)
+			return named[i].name[0] ? named[i].name : NULL;
+	return NULL;
+}
+
+/* The C expression of a set of values, as a boolean tree; "0" and "1" fold. */
+static char *
+e_dup(const char *s) {
+	char *r = strdup(s);
+	if(!r) abort();
+	return r;
+}
+
+static char *
+e_and(char *a, char *b) {
+	char *r;
+	if(!strcmp(a, "0") || !strcmp(b, "0")) {
+		free(a); free(b);
+		return e_dup("0");
+	}
+	if(!strcmp(a, "1")) { free(a); return b; }
+	if(!strcmp(b, "1")) { free(b); return a; }
+	r = malloc(strlen(a) + strlen(b) + 8);
+	if(!r) abort();
+	sprintf(r, "(%s && %s)", a, b);
+	free(a); free(b);
+	return r;
+}
+
+static char *
+e_or(char *a, char *b) {
+	char *r;
+	if(!strcmp(a, "1") || !strcmp(b, "1")) {
+		free(a); free(b);
+		return e_dup("1");
+	}
+	if(!strcmp(a, "0")) { free(a); return b; }
+	if(!strcmp(b, "0")) { free(b); return a; }
+	r = malloc(strlen(a) + strlen(b) + 8);
+	if(!r) abort();
+	sprintf(r, "(%s || %s)", a, b);
+	free(a); free(b);
+	return r;
+}
+
+static char *
+e_not(char *a) {
+	char *r;
+	if(!strcmp(a, "0")) { free(a); return e_dup("1"); }
+	if(!strcmp(a, "1")) { free(a); return e_dup("0"); }
+	r = malloc(strlen(a) + 8);
+	if(!r) abort();
+	sprintf(r, "!(%s)", a);
+	free(a);
+	return r;
+}
 
 typedef struct {
 	asn1p_constraint_t **leaf;
@@ -48,28 +152,58 @@ leaves_add(leaves_t *l, asn1p_constraint_t *ct) {
 	l->leaf[l->count++] = ct;
 }
 
-static void
-leaves_collect(leaves_t *l, asn1p_constraint_t *ct) {
+static int
+is_inner_leaf(const asn1p_constraint_t *ct) {
+	return ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS;
+}
+
+static int
+has_ext(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	for(i = 0; i < ct->el_count; i++)
+		if(ct->elements[i]->type == ACT_EL_EXT) return 1;
+	return 0;
+}
+
+/* Is there a WITH COMPONENT(S) in the set of values `ct` writes? */
+static int
+tree_has_inner(const asn1p_constraint_t *ct) {
 	unsigned int i;
 
-	if(!ct) return;
+	if(!ct) return 0;
 	switch(ct->type) {
 	case ACT_CT_WCOMP:
 	case ACT_CT_WCOMPS:
-		leaves_add(l, ct);
-		return;
+		return 1;
 	case ACT_CA_SET:
 	case ACT_CA_INT:
 	case ACT_CA_CSV:
-		/* An extension marker: the set is extensible, no value check */
+	case ACT_CA_UNI:
+	case ACT_CA_EXC:
+	case ACT_CA_AEX:
 		for(i = 0; i < ct->el_count; i++)
-			if(ct->elements[i]->type == ACT_EL_EXT) return;
-		for(i = 0; i < ct->el_count; i++)
-			leaves_collect(l, ct->elements[i]);
-		return;
+			if(tree_has_inner(ct->elements[i])) return 1;
+		return 0;
 	default:
-		return;	/* UNION, EXCEPT, ...: not checked yet */
+		return 0;
 	}
+}
+
+/*
+ * The parts of a constraint that are all required (serial application and
+ * intersection, not of an extensible set), and are not made of the others.
+ */
+static void
+flatten(leaves_t *l, asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct) return;
+	if((ct->type == ACT_CA_SET || ct->type == ACT_CA_INT) && !has_ext(ct)) {
+		for(i = 0; i < ct->el_count; i++)
+			flatten(l, ct->elements[i]);
+		return;
+	}
+	leaves_add(l, ct);
 }
 
 static const char *
@@ -81,13 +215,30 @@ cname(const asn1p_constraint_t *c) {
 	return NULL;
 }
 
+static int
+is_list_type(asn1p_expr_type_e t) {
+	return t == ASN_CONSTR_SEQUENCE_OF || t == ASN_CONSTR_SET_OF;
+}
+
+static int
+is_structured_type(asn1p_expr_type_e t) {
+	return t == ASN_CONSTR_SEQUENCE || t == ASN_CONSTR_SET
+	       || t == ASN_CONSTR_CHOICE || is_list_type(t);
+}
+
+static asn1p_expr_t *
+term_of(arg_t *arg, asn1p_expr_t *e) {
+	return asn1f_find_terminal_type_ex(arg->asn, arg->ns, e);
+}
+
 /*
  * Can the inner value constraint of a component of this type be emitted?
- * (Not for a type whose constraint is itself an inner subtyping.)
+ * (A constraint of a type that is itself inner subtyped is made by other
+ * functions.)
  */
 static int
 inner_value_ok(arg_t *arg, asn1p_expr_t *comp) {
-	asn1p_expr_t *t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, comp);
+	asn1p_expr_t *t = term_of(arg, comp);
 	if(!t) return 0;
 	switch(t->expr_type) {
 	case ASN_BASIC_BOOLEAN:
@@ -116,7 +267,7 @@ emit_value_check(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
 	int r;
 
 	tmp_arg.expr = comp;
-	OUT("static int\n");
+	OUT("static int CC_NOTUSED\n");
 	OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", name);
 	INDENT(+1);
 	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
@@ -138,32 +289,70 @@ emit_ctfail(arg_t *arg, const char *what, const char *comp) {
 	OUT("return -1;\n");
 }
 
-static void
-emit_wcomp(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
-	   const char *name) {
-	char vname[100];
-	asn1p_expr_t *el = TQ_FIRST(&terminal->members);
-	int has_value = 0;
+static char *emit_checks(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
+			 int with_value);
 
-	if(el && ct->el_count == 1 && inner_value_ok(arg, el)) {
-		snprintf(vname, sizeof(vname), "%s_v", name);
-		emit_value_check(arg, el, ct->elements[0], vname);
-		has_value = 1;
+/* One name of a check function made by emit_checks() */
+static char *
+new_name(void) {
+	char buf[64];
+	snprintf(buf, sizeof(buf), "asn_inner_%d", inner_counter++);
+	return e_dup(buf);
+}
+
+/* A function that makes the checks of names[0..n) all, returns its name */
+static char *
+emit_all(arg_t *arg, char **names, int n) {
+	char *name;
+	int i;
+
+	if(n == 0) return NULL;
+	if(n == 1) return e_dup(names[0]);
+	name = new_name();
+	OUT("static int CC_NOTUSED\n");
+	OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", name);
+	INDENT(+1);
+	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+	for(i = 0; i < n; i++) {
+		OUT("if(%s(td, sptr, ctfailcb, app_key))\n", names[i]);
+		OUT("\treturn -1;\n");
 	}
-	OUT("static int\n");
+	OUT("return 0;\n");
+	INDENT(-1);
+	OUT("}\n");
+	OUT("\n");
+	return name;
+}
+
+/* WITH COMPONENT of the SEQUENCE OF or SET OF `terminal` */
+static char *
+emit_wcomp(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
+	asn1p_expr_t *el = TQ_FIRST(&terminal->members);
+	char *name = new_name();
+	char *vfn = NULL;
+
+	if(el && ct->el_count == 1)
+		vfn = emit_checks(arg, el, ct->elements[0], 1);
+	OUT("static int CC_NOTUSED\n");
 	OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", name);
 	INDENT(+1);
 	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
 	OUT("size_t i;\n");
 	OUT("\n");
 	OUT("(void)td; (void)sptr; (void)ctfailcb; (void)app_key;\n");
-	if(has_value) {
+	if(vfn) {
 		OUT("for(i = 0; i < asn_inner_list_count(sptr); i++) {\n");
 		INDENT(+1);
 		OUT("const void *ep = asn_inner_list_element(sptr, i);\n");
-		OUT("if(ep && %s_v(td->elements[0].type, ep, ctfailcb, app_key))\n",
-		    name);
-		OUT("\treturn -1;\n");
+		OUT("if(ep && %s(td->elements[0].type, ep, ctfailcb, app_key)) {\n",
+		    vfn);
+		INDENT(+1);
+		OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+		OUT("\t\"%%s: WITH COMPONENT: an element does not satisfy it (%%s:%%d)\",\n");
+		OUT("\ttd->name, __FILE__, __LINE__);\n");
+		OUT("return -1;\n");
+		INDENT(-1);
+		OUT("}\n");
 		INDENT(-1);
 		OUT("}\n");
 	} else {
@@ -173,22 +362,24 @@ emit_wcomp(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
 	INDENT(-1);
 	OUT("}\n");
 	OUT("\n");
+	free(vfn);
+	return name;
 }
 
-static void
-emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
-	    const char *name) {
+/* WITH COMPONENTS of the SEQUENCE, SET or CHOICE `terminal` */
+static char *
+emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 	int is_choice = (terminal->expr_type == ASN_CONSTR_CHOICE);
 	int full = !(ct->el_count && ct->elements[0]->type == ACT_EL_EXT);
 	unsigned int first = full ? 0 : 1;
 	unsigned int i;
 	int idx, flags;
 	asn1p_expr_t *m;
-	char vname[120];
-	char *has_v;
+	char *name = new_name();
+	char **vfn;
 
-	has_v = calloc(ct->el_count + 1, 1);
-	if(!has_v) abort();
+	vfn = calloc(ct->el_count + 1, sizeof(*vfn));
+	if(!vfn) abort();
 
 	/* The value checks, before the function that calls them */
 	for(i = first; i < ct->el_count; i++) {
@@ -196,13 +387,11 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
 		const char *n = cname(nc);
 		if(!n || nc->el_count != 1) continue;
 		m = asn1f_inner_component(terminal, n, &flags, &idx);
-		if(!m || !inner_value_ok(arg, m)) continue;
-		snprintf(vname, sizeof(vname), "%s_v%u", name, i);
-		emit_value_check(arg, m, nc->elements[0], vname);
-		has_v[i] = 1;
+		if(!m) continue;
+		vfn[i] = emit_checks(arg, m, nc->elements[0], 1);
 	}
 
-	OUT("static int\n");
+	OUT("static int CC_NOTUSED\n");
 	OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", name);
 	INDENT(+1);
 	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
@@ -229,7 +418,7 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
 		else if(pres == ACPRES_DEFAULT && full && !is_choice
 			&& (flags & ASN1F_INNER_MARKED))
 			require_present = 1;	/* X.680 51.8.10.3 a */
-		if(!require_present && !require_absent && !has_v[i]) continue;
+		if(!require_present && !require_absent && !vfn[i]) continue;
 		OUT("\n");
 		OUT("st = asn_inner_component(td, sptr, \"%s\", %d, &elm, &cptr);\n",
 		    n, is_choice);
@@ -247,11 +436,27 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
 			INDENT(-1);
 			OUT("}\n");
 		}
-		if(has_v[i]) {
+		if(vfn[i]) {
 			OUT("if(st == ASN_INNER_PRESENT\n");
-			OUT("   && %s_v%u(elm->type, cptr, ctfailcb, app_key))\n",
-			    name, i);
+			OUT("   && %s(elm->type, cptr, ctfailcb, app_key))\n", vfn[i]);
 			OUT("\treturn -1;\n");
+			if((flags & ASN1F_INNER_DEFAULT) && !is_choice) {
+				/* absent, also with its [[ ]] group absent (X.680 25.12): the
+				 * abstract value has the DEFAULT one */
+				OUT("if(st == ASN_INNER_ABSENT || st == ASN_INNER_NO_HOLDER) {\n");
+				INDENT(+1);
+				OUT("void *dv;\n");
+				OUT("if(asn_inner_default(elm, &dv) == 0) {\n");
+				INDENT(+1);
+				OUT("int r = %s(elm->type, dv, ctfailcb, app_key);\n",
+				    vfn[i]);
+				OUT("asn_inner_default_free(elm, dv);\n");
+				OUT("if(r) return -1;\n");
+				INDENT(-1);
+				OUT("}\n");
+				INDENT(-1);
+				OUT("}\n");
+			}
 		}
 	}
 
@@ -284,7 +489,186 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
 	INDENT(-1);
 	OUT("}\n");
 	OUT("\n");
-	free(has_v);
+	for(i = 0; i < ct->el_count; i++) free(vfn[i]);
+	free(vfn);
+	return name;
+}
+
+/* The leaf `ct`, one of WITH COMPONENT(S) or SIZE: its function, or NULL */
+static char *
+emit_leaf(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
+	  asn1p_constraint_t *ct) {
+	if(ct->type == ACT_CT_WCOMP && is_list_type(term->expr_type))
+		return emit_wcomp(arg, term, ct);
+	if(ct->type == ACT_CT_WCOMPS && !is_list_type(term->expr_type)
+	   && is_structured_type(term->expr_type))
+		return emit_wcomps(arg, term, ct);
+	if(ct->type == ACT_CT_SIZE && is_list_type(term->expr_type)) {
+		char *name = new_name();
+		emit_value_check(arg, comp, ct, name);
+		return name;
+	}
+	return NULL;
+}
+
+/*
+ * The C expression (true if the value is in the set `ct` writes) of a
+ * constraint that combines inner ones by UNION, EXCEPT, ALL EXCEPT, with the
+ * checks that it uses emitted if `emit`. The set that the value is in has
+ * parts that are not known (a part that is not checked here, the values added
+ * by an extension marker): `upper` takes them for all values (it is
+ * the set where it is added), else for none (where it is taken away).
+ */
+static char *
+tree_expr(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
+	  asn1p_constraint_t *ct, int upper, int emit) {
+	unsigned int i;
+	char *r, *name;
+
+	switch(ct->type) {
+	case ACT_CT_WCOMP:
+	case ACT_CT_WCOMPS:
+	case ACT_CT_SIZE: {
+		char buf[160];
+		int applies = ct->type == ACT_CT_WCOMPS
+			? (!is_list_type(term->expr_type)
+			   && is_structured_type(term->expr_type))
+			: is_list_type(term->expr_type);
+		if(!applies) return e_dup(upper ? "1" : "0");
+		if(!emit) return e_dup("f");
+		name = emit_leaf(arg, comp, term, ct);
+		if(!name) return e_dup(upper ? "1" : "0");
+		snprintf(buf, sizeof(buf), "%s(td, sptr, 0, 0) == 0", name);
+		free(name);
+		return e_dup(buf);
+	}
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		if(has_ext(ct) && upper) return e_dup("1");
+		r = e_dup("1");
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) continue;
+			r = e_and(r, tree_expr(arg, comp, term, ct->elements[i],
+					       upper, emit));
+		}
+		return r;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		if(has_ext(ct) && upper) return e_dup("1");
+		r = e_dup("0");
+		for(i = 0; i < ct->el_count; i++) {
+			/* the root, not the additions, is for sure in the set */
+			if(ct->elements[i]->type == ACT_EL_EXT) break;
+			r = e_or(r, tree_expr(arg, comp, term, ct->elements[i],
+					      upper, emit));
+		}
+		return r;
+	case ACT_CA_EXC:
+		if(ct->el_count != 2) return e_dup(upper ? "1" : "0");
+		return e_and(tree_expr(arg, comp, term, ct->elements[0], upper, emit),
+			     e_not(tree_expr(arg, comp, term, ct->elements[1],
+					     !upper, emit)));
+	case ACT_CA_AEX:
+		if(ct->el_count != 1) return e_dup(upper ? "1" : "0");
+		return e_not(tree_expr(arg, comp, term, ct->elements[0], !upper,
+				       emit));
+	default:
+		return e_dup(upper ? "1" : "0");
+	}
+}
+
+/* A function that checks `ct`, which combines inner constraints, as a set */
+static char *
+emit_tree(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
+	  asn1p_constraint_t *ct) {
+	char *e = tree_expr(arg, comp, term, ct, 1, 0);
+	char *name;
+
+	if(!strcmp(e, "1")) {	/* every value is in the set */
+		free(e);
+		return NULL;
+	}
+	free(e);
+	e = tree_expr(arg, comp, term, ct, 1, 1);
+	name = new_name();
+	OUT("static int CC_NOTUSED\n");
+	OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", name);
+	INDENT(+1);
+	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+	OUT("(void)td; (void)sptr; (void)ctfailcb; (void)app_key;\n");
+	OUT("if(!(%s)) {\n", e);
+	INDENT(+1);
+	OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+	OUT("\t\"%%s: WITH COMPONENT(S): the value is not in the set (%%s:%%d)\",\n");
+	OUT("\ttd->name, __FILE__, __LINE__);\n");
+	OUT("return -1;\n");
+	INDENT(-1);
+	OUT("}\n");
+	OUT("return 0;\n");
+	INDENT(-1);
+	OUT("}\n");
+	OUT("\n");
+	free(e);
+	return name;
+}
+
+/*
+ * The function that checks the value of the type of `comp` against the
+ * constraint `ct`: its inner constraints always and, with `with_value`, the
+ * rest (the value constraint of a component, by the code that checks a
+ * constraint of the type of the component). NULL if there is nothing to
+ * check. The caller frees the name.
+ */
+static char *
+emit_checks(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
+	    int with_value) {
+	asn1p_expr_t *term = term_of(arg, comp);
+	leaves_t items = { 0, 0, 0 }, rest = { 0, 0, 0 };
+	char *names[64];
+	int n = 0, i;
+	char *r;
+
+	if(!ct || !term) return NULL;
+	if(!is_structured_type(term->expr_type) || !tree_has_inner(ct)) {
+		/* Not made of inner constraints: only a value check */
+		if(!with_value || !inner_value_ok(arg, comp)) return NULL;
+		r = new_name();
+		emit_value_check(arg, comp, ct, r);
+		return r;
+	}
+
+	flatten(&items, ct);
+	for(i = 0; i < items.count && n < 62; i++) {
+		asn1p_constraint_t *it = items.leaf[i];
+		char *nm = NULL;
+		if(!tree_has_inner(it)) {
+			leaves_add(&rest, it);
+		} else if(is_inner_leaf(it)) {
+			nm = emit_leaf(arg, comp, term, it);
+		} else {
+			nm = emit_tree(arg, comp, term, it);
+		}
+		if(nm) names[n++] = nm;
+	}
+	if(with_value && rest.count && inner_value_ok(arg, comp)) {
+		/* The value constraint that the others make, first */
+		asn1p_constraint_t tmp;
+		char *vn = new_name();
+		memset(&tmp, 0, sizeof(tmp));
+		tmp.type = ACT_CA_SET;
+		tmp.elements = rest.leaf;
+		tmp.el_count = rest.count;
+		tmp.el_size = rest.count;
+		emit_value_check(arg, comp, &tmp, vn);
+		memmove(names + 1, names, n * sizeof(names[0]));
+		names[0] = vn;
+		n++;
+	}
+	free(items.leaf);
+	free(rest.leaf);
+	r = emit_all(arg, names, n);
+	for(i = 0; i < n; i++) free(names[i]);
+	return r;
 }
 
 /*
@@ -292,83 +676,65 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
  * there are some returns the name of the function that makes them (valid
  * until the next call), else NULL. With `base`, a function that makes them
  * and then calls `base` (a function of the skeletons) is emitted instead.
+ * `fill_only` emits them for the descriptor of a type that has no
+ * constraint of its own, which random filling draws values for, but the
+ * check of the value is its parent's.
  */
-const char *
-asn1c_inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base) {
+static const char *
+inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 	static char fname[100];
-	leaves_t l = { 0, 0, 0 };
 	asn1p_expr_t *terminal;
-	char names[64][100];
-	int i, n = 0;
+	char *inner, *wrap = NULL;
 	int saved_target;
 
+	named_set(expr, arg->target, NULL);
 	if(arg->flags & A1C_NO_CONSTRAINTS) return NULL;
 	/* Only a type that has constraints of its own: a type that is just
 	 * another one is checked by it */
-	if(!expr->constraints || !expr->combined_constraints) return NULL;
+	if(!expr->combined_constraints) return NULL;
+	if(!expr->constraints && !fill_only) return NULL;
 	if(expr->lhs_params && expr->spec_index == -1) return NULL;
-	terminal = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
-	if(!terminal) return NULL;
-	switch(terminal->expr_type) {
-	case ASN_CONSTR_SEQUENCE:
-	case ASN_CONSTR_SET:
-	case ASN_CONSTR_CHOICE:
-	case ASN_CONSTR_SEQUENCE_OF:
-	case ASN_CONSTR_SET_OF:
-		break;
-	default:
-		return NULL;
-	}
+	terminal = term_of(arg, expr);
+	if(!terminal || !is_structured_type(terminal->expr_type)) return NULL;
+	if(!tree_has_inner(expr->combined_constraints)) return NULL;
 
-	leaves_collect(&l, expr->combined_constraints);
 	saved_target = arg->target->target;
 	REDIR(OT_CODE);
-	{
-		int has_wcomp = 0;
-		for(i = 0; i < l.count && n < 64; i++) {
-			asn1p_constraint_t *ct = l.leaf[i];
-			int is_list = terminal->expr_type == ASN_CONSTR_SEQUENCE_OF
-				|| terminal->expr_type == ASN_CONSTR_SET_OF;
-			if((ct->type == ACT_CT_WCOMP) != is_list) continue;
-			snprintf(names[n], sizeof(names[n]), "asn_inner_%d",
-				 inner_counter++);
-			if(!has_wcomp) {
-				GEN_INCLUDE_STD("asn_inner_component");
-				has_wcomp = 1;
-			}
-			if(is_list)
-				emit_wcomp(arg, terminal, ct, names[n]);
-			else
-				emit_wcomps(arg, terminal, ct, names[n]);
-			n++;
-		}
-	}
-	free(l.leaf);
-	if(n == 0) {
+	GEN_INCLUDE_STD("asn_inner_component");
+	inner = emit_checks(arg, expr, expr->combined_constraints, 0);
+	if(!inner) {
 		REDIR(saved_target);
 		return NULL;
 	}
-	if(n > 1 || base) {
-		/* One function that calls them all */
-		snprintf(fname, sizeof(fname), "asn_inner_%d", inner_counter++);
+	named_set(expr, arg->target, inner);
+	if(base) {
+		wrap = new_name();
 		OUT("static int\n");
-		OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", fname);
+		OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", wrap);
 		INDENT(+1);
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
-		for(i = 0; i < n; i++) {
-			OUT("if(%s(td, sptr, ctfailcb, app_key))\n", names[i]);
-			OUT("\treturn -1;\n");
-		}
-		if(base)
-			OUT("return %s(td, sptr, ctfailcb, app_key);\n", base);
-		else
-			OUT("return 0;\n");
+		OUT("if(%s(td, sptr, ctfailcb, app_key))\n", inner);
+		OUT("\treturn -1;\n");
+		OUT("return %s(td, sptr, ctfailcb, app_key);\n", base);
 		INDENT(-1);
 		OUT("}\n");
 		OUT("\n");
-	} else {
-		snprintf(fname, sizeof(fname), "%s", names[0]);
 	}
+	snprintf(fname, sizeof(fname), "%s", wrap ? wrap : inner);
+	free(inner);
+	free(wrap);
 	REDIR(saved_target);
 	return fname;
+}
+
+const char *
+asn1c_inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base) {
+	return inner_emit(arg, expr, base, 0);
+}
+
+/* The descriptor of a type with no constraint of its own, see inner_emit() */
+const char *
+asn1c_inner_emit_fill(arg_t *arg, asn1p_expr_t *expr) {
+	inner_emit(arg, expr, NULL, 1);
+	return asn1c_inner_name(arg, expr);
 }

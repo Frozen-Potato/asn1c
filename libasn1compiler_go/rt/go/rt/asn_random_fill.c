@@ -97,10 +97,10 @@ asn_random_fill_constraints(const asn_TYPE_descriptor_t *td,
     return tmp;
 }
 
-asn_random_fill_result_t
-asn_random_fill_member(const asn_TYPE_descriptor_t *td, void **sptr,
-                       const asn_encoding_constraints_t *constr,
-                       size_t max_length) {
+static asn_random_fill_result_t
+asn__random_fill_member_once(const asn_TYPE_descriptor_t *td, void **sptr,
+                             const asn_encoding_constraints_t *constr,
+                             size_t max_length) {
     asn_encoding_constraints_t merged;
     const asn_ioc_key_t *key = constr ? constr->ioc_key : 0;
     asn_random_fill_result_t res;
@@ -137,6 +137,47 @@ asn_random_fill_member(const asn_TYPE_descriptor_t *td, void **sptr,
     /* Not a value this can set: a plain random value again */
     ASN_STRUCT_RESET(*td, *sptr);
     return td->op->random_fill(td, sptr, constr, max_length);
+}
+
+/*
+ * A value that breaks a WITH COMPONENT(S) constraint (X.680 51.8) is not a
+ * value of the type (51.8.2), and drawing the components one by one can
+ * make one: draw again, a bounded number of times, and then fail.
+ */
+#define ASN__INNER_REDRAWS 1000
+
+asn_random_fill_result_t
+asn_random_fill_member(const asn_TYPE_descriptor_t *td, void **sptr,
+                       const asn_encoding_constraints_t *constr,
+                       size_t max_length) {
+    asn_constr_check_f *inner = constr ? constr->inner_constraints : 0;
+    asn_random_fill_result_t res;
+    asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
+    int given = (*sptr != 0);
+    int tries;
+
+    if(!inner) inner = td->encoding_constraints.inner_constraints;
+    res = asn__random_fill_member_once(td, sptr, constr, max_length);
+    if(!inner || res.code != ARFILL_OK || !*sptr) return res;
+
+    for(tries = 0; ; tries++) {
+        if(inner(td, *sptr, 0, 0) == 0) return res;
+        if(tries >= ASN__INNER_REDRAWS) break;
+        ASN_STRUCT_RESET(*td, *sptr);
+        res = asn__random_fill_member_once(td, sptr, constr, max_length);
+        if(res.code != ARFILL_OK || !*sptr) break;
+    }
+    /* No draw was a value of the type */
+    if(*sptr) {
+        if(given) {
+            ASN_STRUCT_RESET(*td, *sptr);
+        } else {
+            ASN_STRUCT_FREE(*td, *sptr);
+            *sptr = 0;
+        }
+    }
+    if(res.code == ARFILL_OK) res = result_failed;
+    return res;
 }
 
 int

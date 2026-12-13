@@ -39,6 +39,7 @@ inner_find(const asn_TYPE_descriptor_t *td, const void *sptr, const char *name,
 		if(!elm->name || strcmp(elm->name, name) != 0) continue;
 		*elmp = elm;
 		*ptrp = NULL;
+		if(!sptr) return ASN_INNER_NO_HOLDER;
 		if(is_choice) {
 			if(present != i + 1) return ASN_INNER_ABSENT;
 			/* a CHOICE alternative that is a pointer is there if set */
@@ -59,6 +60,22 @@ asn_inner_component(const asn_TYPE_descriptor_t *td, const void *sptr,
 	*ptrp = NULL;
 	if(!name) return ASN_INNER_NONE;
 	return inner_find(td, sptr, name, is_choice, elmp, ptrp);
+}
+
+int
+asn_inner_default(const asn_TYPE_member_t *elm, void **valp) {
+	void *val = NULL;
+
+	*valp = NULL;
+	if(!elm || !elm->default_value_set) return -1;
+	if(elm->default_value_set(&val) || !val) return -1;
+	*valp = val;
+	return 0;
+}
+
+void
+asn_inner_default_free(const asn_TYPE_member_t *elm, void *val) {
+	if(elm && val) ASN_STRUCT_FREE(*elm->type, val);
 }
 
 size_t

@@ -1,0 +1,59 @@
+-- OK: Everything is fine
+-- WITH COMPONENTS and WITH COMPONENT joined by UNION, INTERSECTION, EXCEPT
+-- and ALL EXCEPT (X.680 51.8, 50.2 to 50.6), together with the constraints
+-- of the parent type, for a SEQUENCE, SET, CHOICE, SEQUENCE OF and SET OF.
+-- See check-444.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .444
+
+ModuleInnerCombined
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 444 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	S ::= SEQUENCE { a INTEGER, b INTEGER OPTIONAL, c BOOLEAN OPTIONAL }
+
+	-- one of the two components is present (or both)
+	Either ::= S (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT })
+	-- the value of a is in one of two ranges
+	Ranges ::= S (WITH COMPONENTS { ..., a (1..3) } | WITH COMPONENTS { ..., a (7..9) })
+	Both ::= S (WITH COMPONENTS { ..., b PRESENT } ^ WITH COMPONENTS { ..., c PRESENT })
+	-- b is there and is not in 1..3
+	NotSmall ::= S (WITH COMPONENTS { ..., b PRESENT } EXCEPT WITH COMPONENTS { ..., b (1..3) })
+	NoB ::= S (ALL EXCEPT WITH COMPONENTS { ..., b PRESENT })
+	-- a union in the constraint of a type that has constraints of its own
+	Parent ::= S (WITH COMPONENTS { ..., a (1..9) })
+	Child ::= Parent (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT })
+	-- the same constraint written twice as a serial application
+	Serial ::= S (WITH COMPONENTS { ..., a (1..5) } | WITH COMPONENTS { ..., a (7..9) })
+			(WITH COMPONENTS { ..., a (4..8) })
+	-- extensible: the values added are not known, nothing is checked
+	Ext ::= S (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT }, ...)
+
+	T ::= SET { x INTEGER OPTIONAL, y BOOLEAN OPTIONAL }
+	TU ::= T (WITH COMPONENTS { ..., x (1) PRESENT } | WITH COMPONENTS { ..., y (TRUE) PRESENT })
+
+	Ch ::= CHOICE { i INTEGER, b BOOLEAN, o OCTET STRING }
+	-- a FullSpecification: i with a value 1 to 5, or b, no other
+	ChU ::= Ch (WITH COMPONENTS { i (1..5) } | WITH COMPONENTS { b })
+	ChX ::= Ch (ALL EXCEPT WITH COMPONENTS { ..., o PRESENT })
+
+	L ::= SEQUENCE OF INTEGER
+	-- one element, or all of them are in 1..3
+	LU ::= L (SIZE (1) | WITH COMPONENT (1..3))
+	-- all in 1..9 and not all in 5..9
+	LX ::= L (WITH COMPONENT (1..9) EXCEPT WITH COMPONENT (5..9))
+	N ::= SET OF IA5String
+	NU ::= N (WITH COMPONENT (SIZE (1)) | WITH COMPONENT (SIZE (3)))
+
+	H ::= SEQUENCE {
+		m S (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT }),
+		n SEQUENCE { p INTEGER OPTIONAL, q INTEGER OPTIONAL }
+			(WITH COMPONENTS { p PRESENT } | WITH COMPONENTS { q PRESENT }),
+		l SEQUENCE (SIZE (2) | WITH COMPONENT (5)) OF INTEGER
+	}
+
+END

@@ -17,7 +17,9 @@ extern "C" {
 enum asn_inner_state {
 	ASN_INNER_NONE = 0,	/* The type has no component of this name */
 	ASN_INNER_ABSENT = 1,	/* An OPTIONAL, DEFAULT or unused alternative */
-	ASN_INNER_PRESENT = 2	/* The component value is there */
+	ASN_INNER_PRESENT = 2,	/* The component value is there */
+	ASN_INNER_NO_HOLDER = 3	/* Absent: its [[ ]] group is not there (a
+				 * DEFAULT component still has the default) */
 };
 
 /*
@@ -29,6 +31,15 @@ enum asn_inner_state {
 int asn_inner_component(const asn_TYPE_descriptor_t *td, const void *sptr,
 			const char *name, int is_choice,
 			const asn_TYPE_member_t **elmp, const void **ptrp);
+
+/*
+ * The value that an absent component stands for (X.680 25.9: an absent
+ * component with a DEFAULT has the default value in the abstract value):
+ * sets *valp to a new value and returns 0, or returns -1 if the member has
+ * no DEFAULT or it cannot be made. Free the value with asn_inner_default_free().
+ */
+int asn_inner_default(const asn_TYPE_member_t *elm, void **valp);
+void asn_inner_default_free(const asn_TYPE_member_t *elm, void *val);
 
 /* The number of elements of a SEQUENCE OF or SET OF value */
 size_t asn_inner_list_count(const void *sptr);

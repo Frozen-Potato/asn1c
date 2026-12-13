@@ -1,0 +1,42 @@
+-- OK: Everything is fine
+-- Random filling draws again a value that breaks a WITH COMPONENTS or
+-- WITH COMPONENT constraint (X.680 51.8.2: it is not a value of the type),
+-- a bounded number of times, and then fails. See check-448.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .448
+
+ModuleInnerRandomFill
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 448 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	R ::= SEQUENCE {
+		a INTEGER (0..3),
+		b INTEGER (0..3) OPTIONAL,
+		c BOOLEAN OPTIONAL,
+		d BOOLEAN OPTIONAL
+	}
+
+	R1 ::= R (WITH COMPONENTS { ..., b PRESENT, c ABSENT })
+	R2 ::= R (WITH COMPONENTS { ..., a (2), b (1) PRESENT })
+	R3 ::= R (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT })
+	-- not a value of any type: nothing can be drawn
+	R4 ::= R (WITH COMPONENTS { ..., b PRESENT } ^ WITH COMPONENTS { ..., b ABSENT })
+
+	-- in a member, nested, in a list, in a CHOICE
+	N ::= SEQUENCE {
+		r R (WITH COMPONENTS { ..., b PRESENT }),
+		l SEQUENCE (SIZE (1..2) ^ WITH COMPONENT (WITH COMPONENTS { ..., c PRESENT })) OF R,
+		ch CHOICE { x R2, y INTEGER (0..1) } (WITH COMPONENTS { x })
+	}
+
+	Flags ::= SEQUENCE (WITH COMPONENT (TRUE)) OF BOOLEAN
+	Small ::= SEQUENCE (SIZE (1..3) ^ WITH COMPONENT (0..1)) OF INTEGER (0..3)
+
+	-- a type with no constraint of its own that is a defined one
+	R1Alias ::= R1
+
+END

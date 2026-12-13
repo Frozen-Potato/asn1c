@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+-- With -fno-constraints the combined, nested and DEFAULT inner constraints of
+-- phase 3 are not generated: no check function, no inner_constraints slot,
+-- no redrawing in random filling. See check-449.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .449
+
+ModuleInnerPhase3NoConstraints
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 449 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	S ::= SEQUENCE { a INTEGER, b INTEGER OPTIONAL, c BOOLEAN OPTIONAL, d INTEGER DEFAULT 5 }
+	U ::= S (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT })
+	X ::= S (WITH COMPONENTS { ..., b PRESENT } EXCEPT WITH COMPONENTS { ..., b (1..3) })
+	D ::= S (WITH COMPONENTS { ..., d (1..3) })
+	Nest ::= SEQUENCE { s S } (WITH COMPONENTS { s (WITH COMPONENTS { ..., b PRESENT }) })
+	L ::= SEQUENCE (SIZE (1) | WITH COMPONENT (1..3)) OF INTEGER
+	H ::= SEQUENCE { m S (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT }) }
+
+END

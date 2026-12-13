@@ -1,0 +1,24 @@
+InnerChecks DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- WITH COMPONENTS and WITH COMPONENT (X.680 51.8): the C constraint check
+-- that Encode and Decode make refuses a value that breaks them. Combined by
+-- UNION and EXCEPT, nested, on a DEFAULT component that is absent, in a
+-- CHOICE and in a member.
+
+IcPair ::= SEQUENCE { a INTEGER (0..100), b INTEGER (0..100) OPTIONAL, c BOOLEAN OPTIONAL }
+
+IcEither ::= IcPair (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT })
+IcExcept ::= IcPair (WITH COMPONENTS { ..., b PRESENT } EXCEPT WITH COMPONENTS { ..., b (50..100) })
+
+IcNest ::= SEQUENCE { p IcPair, l SEQUENCE OF IcPair }
+	(WITH COMPONENTS { ..., p (WITH COMPONENTS { ..., b PRESENT }),
+			l (WITH COMPONENT (WITH COMPONENTS { ..., c PRESENT })) })
+
+IcDflt ::= SEQUENCE { n INTEGER (0..10) DEFAULT 5, k BOOLEAN OPTIONAL }
+	(WITH COMPONENTS { ..., n (1..3) })
+
+IcChoice ::= CHOICE { x IcPair, y INTEGER (0..9) } (WITH COMPONENTS { x (WITH COMPONENTS { ..., b PRESENT }) })
+
+IcMember ::= SEQUENCE { m IcPair (WITH COMPONENTS { ..., c ABSENT } | WITH COMPONENTS { ..., a (7) }) }
+
+END
