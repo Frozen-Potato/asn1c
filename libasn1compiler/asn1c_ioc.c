@@ -757,7 +757,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             char *bm = NULL;
             long long be = 0;
             if(!default_real_value_ex(expr_value->value, &d, &base, &bm, &be,
-                                      &why)) {
+                                      NULL, &why)) {
                 FATAL("Unsupported value %s for type %s: %s",
                       asn1f_printable_value(expr_value->value),
                       MKID(cell->value), why);
@@ -1406,7 +1406,7 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
             int ba = 0;
             const char *why = "";
             if(!va || !va->value
-               || !default_real_value_ex(va->value, &da, &ba, NULL, NULL, &why)
+               || !default_real_value_ex(va->value, &da, &ba, NULL, NULL, NULL, &why)
                || da == 0.0 || da != da || da - da != 0.0)
                 continue;
             for(size_t b = a + 1; b < ioct->rows; b++) {
@@ -1415,13 +1415,15 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
                 int bb = 0;
                 if(!vb || !vb->value
                    || !default_real_value_ex(vb->value, &db, &bb, NULL, NULL,
-                                             &why)
+                                             NULL, &why)
                    || da != db)
                     continue;
                 if((ba == 2) == (bb == 2)) {
                     if(ba != 2 && ioc_real_or_int(va->value)
                        && ioc_real_or_int(vb->value)
-                       && asn1p_value_compare(va->value, vb->value) != 0)
+                       && asn1p_value_compare(va->value, vb->value) != 0) {
+                        /* the printer has one buffer: copy the first text */
+                        char *ta = strdup(asn1f_printable_value(va->value));
                         FATAL("The object set %s has two objects whose "
                               "identifier %s is %s and %s: they are two base "
                               "10 values (X.680 21.3, 21.8), but without "
@@ -1430,8 +1432,10 @@ ioc_check_real_id_bases(arg_t *arg, const asn1p_ioc_table_t *ioct,
                               "could never be selected; use -fwide-types",
                               setname,
                               ioct->row[0]->column[cn].field->Identifier,
-                              asn1f_printable_value(va->value),
+                              ta ? ta : "?",
                               asn1f_printable_value(vb->value));
+                        free(ta);
+                    }
                     if(ba != 2 && ioc_real_or_int(va->value)
                        && ioc_real_or_int(vb->value)
                        && asn1p_value_compare(va->value, vb->value) != 0)

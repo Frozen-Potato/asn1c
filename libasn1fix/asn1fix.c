@@ -593,7 +593,7 @@ default_brace_count(const asn1p_value_t *dv) {
 static int
 default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text) {
 	static const char *const names[3] = { "mantissa", "base", "exponent" };
-	long long v[3];
+	long long v[3] = { 0, 0, 0 };
 	const char *b = (const char *)dv->value.string.buf;
 	const char *x = b + dv->value.string.size;
 	const char *mstart = NULL;
@@ -601,6 +601,9 @@ default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text) {
 	int mneg = 0;
 	int i;
 	double d;
+	const char *estart = NULL;	/* the digits of an exponent of more than 17 */
+	size_t elen = 0;
+	int eneg = 0;
 
 	*text = NULL;
 #define	SKIPWS	while(b < x && (*b == ' ' || *b == '\t' || *b == '\r' || *b == '\n')) b++
@@ -631,6 +634,22 @@ default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text) {
 			for(; mstart < b; mstart++)
 				if(*mstart != '0') { v[0] = 1; break; }
 			mstart = b - mlen;
+		} else if(i == 2) {
+			const char *z = b, *s0;
+			while(z < x && *z >= '0' && *z <= '9') z++;
+			for(s0 = b; s0 + 1 < z && *s0 == '0'; s0++) ;
+			nd = (int)(z - b);
+			if(z - s0 > 17) {
+				/* its digits are the value (base 10), or too large to be judged */
+				estart = s0;
+				elen = (size_t)(z - s0);
+				eneg = neg;
+				v[2] = 0;
+			} else {
+				for(; b < z; b++) u = u * 10 + (*b - '0');
+				v[2] = neg ? -u : u;
+			}
+			b = z;
 		} else {
 			while(b < x && *b >= '0' && *b <= '9') {
 				if(u > 100000000000000000LL) return 0;
@@ -653,11 +672,19 @@ default_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text) {
 		 */
 		char *t = malloc(mlen + 48);
 		if(!t) return 0;
+		if(estart && v[1] == 2) {
+			free(t);
+			return -1;
+		}
 		snprintf(t, mlen + 48, "%s%.*s", mneg ? "-" : "", (int)mlen, mstart);
 		if(v[1] == 10) {
-			char *dt = malloc(mlen + 48);
+			char *dt = malloc(mlen + elen + 48);
 			if(!dt) { free(t); return 0; }
-			snprintf(dt, mlen + 48, "%sE%lld", t, v[2]);
+			if(estart)
+				snprintf(dt, mlen + elen + 48, "%sE%s%.*s", t,
+					eneg ? "-" : "", (int)elen, estart);
+			else
+				snprintf(dt, mlen + 48, "%sE%lld", t, v[2]);
 			d = strtod(dt, NULL);
 			if(mlen > 15 || d - d != 0.0 || d == 0.0) {
 				*text = dt;

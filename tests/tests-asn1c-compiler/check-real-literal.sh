@@ -129,4 +129,27 @@ good real-braces-long-wide '-fwide-types' 405-real-braces-long-text-OK.asn1
 bad real-braces-long-same '-fwide-types' 'unambiguous' \
 	405b-real-braces-long-text-same-SE.asn1
 
+# a { mantissa M, base 10, exponent E } DEFAULT with an exponent of any length
+# is the exact value with -fwide-types (check-414) and refused as a C double
+# (it is beyond one, X.680 12.9); never dropped. A base 2 exponent beyond what
+# the compiler holds is refused with or without -fwide-types
+bad default-huge-exponent '' 'beyond the range of a double' \
+	414-real-default-huge-exponent-OK.asn1
+good default-huge-exponent-wide '-fwide-types' \
+	414-real-default-huge-exponent-OK.asn1
+bad default-binary-huge-exponent '' 'beyond the range of a double' \
+	416-real-default-binary-huge-exponent-OK.asn1
+bad default-binary-huge-exponent-wide '-fwide-types' \
+	'beyond the range of a double' 416-real-default-binary-huge-exponent-OK.asn1
+bad default-binary-huge-digits '' 'beyond the range of a double' \
+	416b-real-default-binary-huge-digits-OK.asn1
+bad default-binary-huge-digits-wide '-fwide-types' \
+	'beyond the range of a double' 416b-real-default-binary-huge-digits-OK.asn1
+
+# two ids that differ beyond 17 exponent digits: the message names each of them
+# (it printed the second one twice)
+bad real-id-huge-two-texts '' \
+	'identifier &id is 1E1000000000000000000 and 1E1000000000000000001:' \
+	404-real-id-huge-text-OK.asn1
+
 exit $fail

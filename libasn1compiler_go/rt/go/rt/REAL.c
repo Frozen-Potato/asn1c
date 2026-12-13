@@ -847,7 +847,16 @@ REAL__dump_REAL(const REAL_t *st, int canonical, asn_app_consume_bytes_f *cb,
 		}
 		FREEMEM(out);
 	}
-	if(asn_REAL2double(st, &d)) return -1;
+	if(asn_REAL2double(st, &d)) {
+		/* a base 2 value beyond a double: its exact digits */
+		char *out = NULL;
+		ssize_t len = REAL__format_binary(st, &out, canonical
+		    ? REAL_FMT_XER_CANONICAL : REAL_FMT_XER_BASIC);
+		if(len < 0) return -1;
+		if(cb(out, (size_t)len, app_key) < 0) len = -1;
+		FREEMEM(out);
+		return len;
+	}
 	return REAL__dump(d, canonical, cb, app_key);
 }
 
@@ -863,7 +872,8 @@ REAL_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 
 	if(!st || !st->buf)
 		ret = cb("<absent>", 8, app_key);
-	else if(!REAL__is_decimal_value(st) && asn_REAL2double(st, &d))
+	else if(!REAL__is_decimal_value(st) && asn_REAL2double(st, &d)
+	        && !(st->size > 1 && (st->buf[0] & 0x80)))
 		ret = cb("<error>", 7, app_key);
 	else
 		ret = REAL__dump_REAL(st, 0, cb, app_key);
@@ -970,6 +980,109 @@ REAL__binary_parts(const REAL_t *st, int *neg, int64_t *msb,
 	*neg = (octv & 0x40) != 0;
 	*msb = expval * baseF + scaleF + (int64_t)(*nlen) * 8 - *lead - 1;
 	return 1;
+}
+
+/*
+ * The exact decimal text of a finite non-zero base 2 value N x 2^E (X.690
+ * 8.5.7: the contents octets of a binary encoding), whatever its size: a
+ * double need not hold it. N x 2^E is the digits of N x 2^E for E >= 0 and of
+ * N x 5^-E, shifted -E places, for E < 0; the digits are written as
+ * REAL__format_digits() writes the digits of a double (X.693 9.2.3 for
+ * canonical XER, X.697 23.3 for JER), without the trailing zeros.
+ *
+ * Bounds, so that a crafted value cannot make the encoder allocate or
+ * compute without limit: at most REAL__BIN_EXACT_MAXOCT octets of N, an
+ * exponent field of at most 4 octets and |E| of at most
+ * REAL__BIN_EXACT_MAXEXP. The text then has at most about 0.7 |E| + 2.4 x
+ * octets of N digits (about 33000 characters at the limits), and the work
+ * is about that many digits times |E| / 24 passes. Beyond them the value is
+ * not written (-1).
+ * The text is malloc'ed in *outp (the caller frees it). Returns its length
+ * or -1.
+ */
+#define	REAL__BIN_EXACT_MAXEXP	40000
+#define	REAL__BIN_EXACT_MAXOCT	1024
+ssize_t
+REAL__format_binary(const REAL_t *st, char **outp, int style) {
+	int neg = 0, lead = 0;
+	int64_t msb = 0, e2, left;
+	const uint8_t *n = NULL;
+	size_t nlen = 0, nl, cap, i, nd, k;
+	uint32_t *limb;
+	uint32_t base;
+	char *digits, *o;
+	ssize_t len;
+
+	*outp = NULL;
+	if(!st || !st->buf || st->size < 2 || !(st->buf[0] & 0x80)) return -1;
+	/* an exponent field of more than 4 octets is beyond the bound */
+	if((st->buf[0] & 0x03) == 0x03 && (st->size < 3 || st->buf[1] > 4))
+		return -1;
+	if(!REAL__binary_parts(st, &neg, &msb, &n, &nlen, &lead)) return -1;
+	if(nlen > REAL__BIN_EXACT_MAXOCT) return -1;
+	e2 = msb - (int64_t)nlen * 8 + lead + 1;
+	if(e2 > REAL__BIN_EXACT_MAXEXP || e2 < -REAL__BIN_EXACT_MAXEXP) return -1;
+
+	left = e2 < 0 ? -e2 : e2;
+	base = e2 < 0 ? 5u : 2u;
+	cap = (nlen * 241 / 100 + (size_t)left * (e2 < 0 ? 70 : 31) / 100 + 40) / 9
+	      + 4;
+	limb = (uint32_t *)CALLOC(cap, sizeof(*limb));
+	if(!limb) return -1;
+	nl = 1;
+	for(k = 0; k < nlen; k++) {
+		uint64_t carry = n[k];
+		for(i = 0; i < nl; i++) {
+			uint64_t v = (uint64_t)limb[i] * 256u + carry;
+			limb[i] = (uint32_t)(v % 1000000000u);
+			carry = v / 1000000000u;
+		}
+		while(carry) {
+			if(nl >= cap) { FREEMEM(limb); return -1; }
+			limb[nl++] = (uint32_t)(carry % 1000000000u);
+			carry /= 1000000000u;
+		}
+	}
+	while(left > 0) {
+		/* a factor below 2^24, so that limb x factor + carry fits 64 bits */
+		uint64_t f = 1, carry = 0;
+		while(left > 0 && f * base < ((uint64_t)1 << 24)) {
+			f *= base;
+			left--;
+		}
+		for(i = 0; i < nl; i++) {
+			uint64_t v = (uint64_t)limb[i] * f + carry;
+			limb[i] = (uint32_t)(v % 1000000000u);
+			carry = v / 1000000000u;
+		}
+		while(carry) {
+			if(nl >= cap) { FREEMEM(limb); return -1; }
+			limb[nl++] = (uint32_t)(carry % 1000000000u);
+			carry /= 1000000000u;
+		}
+	}
+	while(nl > 1 && limb[nl - 1] == 0) nl--;
+	digits = (char *)MALLOC(nl * 9 + 1);
+	if(!digits) { FREEMEM(limb); return -1; }
+	nd = (size_t)snprintf(digits, 10, "%u", (unsigned)limb[nl - 1]);
+	for(i = 1; i < nl; i++) {
+		snprintf(digits + nd, 10, "%09u", (unsigned)limb[nl - 1 - i]);
+		nd += 9;
+	}
+	FREEMEM(limb);
+	/* the decimal exponent of the first digit, then the zeros at the end go */
+	{
+		int64_t exp10 = (int64_t)nd - 1 - (e2 < 0 ? -e2 : 0);
+		while(nd > 1 && digits[nd - 1] == '0') nd--;
+		o = (char *)MALLOC(nd + 64);
+		if(!o) { FREEMEM(digits); return -1; }
+		len = REAL__format_digits(o, nd + 64, digits, (int)nd,
+		                          (asn_int_t)exp10, neg, style);
+	}
+	FREEMEM(digits);
+	if(len < 0) { FREEMEM(o); return -1; }
+	*outp = o;
+	return len;
 }
 
 static int
@@ -1747,7 +1860,8 @@ REAL_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 	(void)ilevel;
 
 	if(!st || !st->buf
-	   || (!REAL__is_decimal_value(st) && asn_REAL2double(st, &d)))
+	   || (!REAL__is_decimal_value(st) && asn_REAL2double(st, &d)
+	       && !(st->size > 1 && (st->buf[0] & 0x80))))
 		ASN__ENCODE_FAILED;
 
 	er.encoded = REAL__dump_REAL(st, flags & XER_F_CANONICAL, cb, app_key);

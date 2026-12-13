@@ -184,6 +184,19 @@ REAL_encode_jer(const asn_TYPE_descriptor_t *td,
         ASN__ENCODE_FAILED;
     /* A base 10 value beyond the range of a double is written by its digits */
     have_d = !asn_REAL2double(st, &d);
+    if(!have_d && st->size > 1 && (st->buf[0] & 0x80)) {
+        /* X.697 23.3: a base 2 value beyond a double, by its exact digits */
+        char *num = NULL;
+        ssize_t len = REAL__format_binary(st, &num, REAL_FMT_JER);
+        if(len < 0) ASN__ENCODE_FAILED;
+        if(cb(num, (size_t)len, app_key) < 0) {
+            FREEMEM(num);
+            ASN__ENCODE_FAILED;
+        }
+        FREEMEM(num);
+        er.encoded = len;
+        ASN__ENCODED_OK(er);
+    }
     if(!have_d && (st->size < 2 || (st->buf[0] & 0xC0)))
         ASN__ENCODE_FAILED;
 

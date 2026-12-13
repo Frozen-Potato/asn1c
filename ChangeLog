@@ -1,4 +1,22 @@
 0.9.29-go.29:
+    * Fixed (WIRE CHANGE): a REAL DEFAULT { mantissa M, base 10, exponent E }
+      with an exponent of more than 100000 (also of more than 18 digits) was
+      accepted but generated with "No default value", so a value equal to the
+      DEFAULT was encoded instead of omitted in DER (X.690 11.5): with
+      -fwide-types it is now the exact DEFAULT, whatever the number of
+      exponent digits; without it, and for a base 2 exponent beyond 100000, it
+      is refused with a message and never dropped (KNOWN-ISSUES row 307).
+      Test: check-414.
+    * Fixed: the message "has two objects whose identifier %s is %s and %s"
+      of an object set with two REAL ids that read as one double named the
+      first id twice; it names both (KNOWN-ISSUES row 309). Test:
+      check-real-literal.sh.
+    * Fixed: the XER, canonical XER and JER encoders write a base 2 REAL
+      beyond the range of a double by the exact decimal digits of M x 2^E
+      (X.693 9.2.3, X.697 23.3; |E| up to 40000 and 1024 octets of mantissa,
+      a text of up to about 33000 characters, the encoder fails beyond it)
+      instead of failing; the text reads back as the base 10 value of the
+      same digits (KNOWN-ISSUES row 310). Test: check-415.
     * Fixed: two or more members, SEQUENCE OF / SET OF elements or CHOICE
       alternatives typed by the same class field whose type is a constructed
       type with a constrained INTEGER, a nested type or a list inside (CL ::=

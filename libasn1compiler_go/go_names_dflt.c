@@ -474,7 +474,7 @@ go_real_default_octets(struct walk_ctx *ctx, asn1p_expr_t *child,
     double d = 0.0;
     int base = 0, special, want2;
     long long expo = 0;
-    char *mant = NULL;
+    char *mant = NULL, *etxt = NULL;
     const char *why = "";
     int save_nr = ctx->wide_nr, save_hit = ctx->wide_hit, lk;
     arg_t a;
@@ -488,7 +488,7 @@ go_real_default_octets(struct walk_ctx *ctx, asn1p_expr_t *child,
     ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
     if(lk != GLEAF_BIGREAL) return 0;
     *lit = NULL;
-    if(!default_real_value_ex(dv, &d, &base, &mant, &expo, &why)) {
+    if(!default_real_value_ex(dv, &d, &base, &mant, &expo, &etxt, &why)) {
         fprintf(stderr, "asn1cgo: REAL DEFAULT in module %s: %s\n",
                 ctx->module ? ctx->module : "?", why);
         return 1;
@@ -504,7 +504,7 @@ go_real_default_octets(struct walk_ctx *ctx, asn1p_expr_t *child,
     if(base == 2 && mant) {
         uint8_t *oc = NULL;
         size_t n = real_content_octets_base2(mant, expo, &oc), i;
-        if(!oc) { free(mant); return 1; }
+        if(!oc) { free(mant); free(etxt); return 1; }
         *form = 2;
         *lit = strdup("");
         for(i = 0; i < n; i++) {
@@ -514,6 +514,7 @@ go_real_default_octets(struct walk_ctx *ctx, asn1p_expr_t *child,
         }
         free(oc);
         free(mant);
+        free(etxt);
         return 1;
     }
     want2 = !special && (base == 2 || real_type_base2_only(&a, child));
@@ -544,11 +545,13 @@ go_real_default_octets(struct walk_ctx *ctx, asn1p_expr_t *child,
             {
                 char et[32];
                 snprintf(et, sizeof et, "E%lld", expo);
-                txt = go_str_append(strdup(mant), et);
+                txt = go_str_append(strdup(mant), etxt ? "E" : et);
+                if(etxt) txt = go_str_append(txt, etxt);
             }
         } else {
             if(!real_literal_text(dv, dtxt, sizeof dtxt)) {
                 free(mant);
+                free(etxt);
                 return 1;
             }
             txt = strdup(dtxt);
@@ -557,6 +560,7 @@ go_real_default_octets(struct walk_ctx *ctx, asn1p_expr_t *child,
         free(txt);
     }
     free(mant);
+    free(etxt);
     return 1;
 }
 

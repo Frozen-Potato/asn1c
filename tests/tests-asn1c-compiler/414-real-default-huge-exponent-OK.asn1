@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+-- A REAL DEFAULT { mantissa M, base 10, exponent E } with an exponent of more
+-- than 18 digits, or of any length, is a value of its own with -fwide-types
+-- (X.680 21.5, 21.8, 12.9), as exact as the digits: it is never dropped, and
+-- a value equal to the DEFAULT is not encoded (X.690 11.5). See check-414.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .414
+
+ModuleRealDefaultHugeExponent
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 414 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Dflt ::= SEQUENCE {
+		a REAL DEFAULT { mantissa 1, base 10, exponent 100000000000000000000000 },
+		b REAL DEFAULT { mantissa 7, base 10, exponent -100000000000000000000000 },
+		c REAL DEFAULT { mantissa 12345678901234567890123456789, base 10, exponent 1000000000000000000 },
+		d INTEGER
+	}
+
+END
