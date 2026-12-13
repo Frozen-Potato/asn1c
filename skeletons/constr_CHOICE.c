@@ -617,7 +617,7 @@ CHOICE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 				if(!ccopy) return -1;
 				memb_ptr = ccopy;
 			}
-			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+			ret = constr ? constr(elm->type, memb_ptr, ctfailcb, app_key) : 0;
 			if(!ret && (elm->flags & ATF_OPEN_TYPE)) {
 				/* An open type: it must be the type the component that
 				 * selects it holds (X.682 10.9, 10.18), found through the

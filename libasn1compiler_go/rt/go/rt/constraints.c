@@ -84,6 +84,11 @@ asn_check_constraints(const asn_TYPE_descriptor_t *type_descriptor,
     arg.errbuf = errbuf;
     arg.errlen = errlen ? *errlen : 0;
 
+    /* A type generated with -fno-constraints has no constraint function:
+     * nothing is checked, which is a success. */
+    if(!type_descriptor->encoding_constraints.general_constraints)
+        return 0;
+
     ret = type_descriptor->encoding_constraints.general_constraints(
         type_descriptor, struct_ptr, _asn_i_ctfailcb, &arg);
     if(ret == -1 && errlen) *errlen = arg.errlen;

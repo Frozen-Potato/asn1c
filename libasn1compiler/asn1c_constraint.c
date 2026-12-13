@@ -36,7 +36,10 @@ asn1c_constraint_inner_call(const char *fname) {
 }
 
 static int asn1c_emit_constraint_tables(arg_t *arg, int got_size);
-static int emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range);
+static int range_same_as_iv(const asn1cnst_range_t *range,
+	const asn1c_integer_t *iv, size_t ivn, asn1c_integer_t maxcp);
+static int emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
+	const asn1c_integer_t *iv, size_t ivn, int iv_mode);
 static int emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *r_value);
 static int emit_size_determination_code(arg_t *arg, asn1p_expr_type_e etype);
 static asn1p_expr_type_e _find_terminal_type(arg_t *arg);
@@ -898,10 +901,12 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 	asn1p_expr_type_e etype;
 	asn1cnst_range_t *range;
 	asn1p_constraint_t *ct;
-	int utf8_full_alphabet_check = 0;
 	int max_table_size = 256;
 	int table[256];
 	int use_table;
+	asn1c_integer_t *iv = 0;	/* The permitted characters, exactly */
+	size_t ivn = 0;
+	int iv_mode = 0;
 
 	ct = cnst_override ? cnst_override : arg->expr->combined_constraints;
 	if(!ct) return 0;
@@ -957,6 +962,33 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 			use_table = 0;
 		else
 			max_table_size = 128;
+	}
+
+	/*
+	 * The permitted alphabet as the characters of the value are tested
+	 * (X.680 51.7): the code points of a UTF8String, BMPString or
+	 * UniversalString, EXCEPT taken away, all parts of the constraint
+	 * applied. The tables below are what PER sends (X.691 9.3.19 ignores
+	 * EXCEPT; a UTF8String alphabet is not PER-visible).
+	 */
+	if(etype & ASN_STRING_MASK) {
+		int wide = (etype == ASN_STRING_UTF8String
+			|| etype == ASN_STRING_BMPString
+			|| etype == ASN_STRING_UniversalString);
+		asn1c_integer_t maxcp = etype == ASN_STRING_UTF8String ? 0x10ffff
+			: etype == ASN_STRING_BMPString ? 0xffff
+			: etype == ASN_STRING_UniversalString ? 0x7fffffff : 0xff;
+		int r = asn1constraint_alphabet_intervals(ct, wide, maxcp, &iv, &ivn);
+		if(r > 0) iv_mode = 1;
+		/* what the range holds is right for the 8-bit strings and the
+		 * strings of code points up to 255 when it is the same set */
+		if(iv_mode && etype != ASN_STRING_UTF8String
+		   && range_same_as_iv(range, iv, ivn, maxcp))
+			iv_mode = 0;
+		if(iv_mode && (etype == ASN_STRING_UTF8String
+			|| !(arg->flags & A1C_GEN_PER)
+			|| !(etype & ASN_STRING_KM_MASK)))
+			use_table = 0;
 	}
 
 	if(use_table) {
@@ -1029,22 +1061,6 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 		}
 
 		OUT("\n");
-	} else if(etype == ASN_STRING_UTF8String) {
-		/*
-		 * UTF8String type is a special case in many respects.
-		 */
-		if(got_size) {
-			/*
-			 * Size has been already determined.
-			 * The UTF8String length checker also checks
-			 * for the syntax validity, so we don't have
-			 * to repeat this process twice.
-			 */
-			asn1constraint_range_free(range);
-			return 0;
-		} else {
-			utf8_full_alphabet_check = 1;
-		}
 	} else {
 		/*
 		 * This permitted alphabet check will be
@@ -1054,34 +1070,102 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size) {
 		 */
 	}
 
+	if(etype == ASN_STRING_UTF8String && !iv_mode && got_size) {
+		/* nothing but the syntax, which the length determination tests */
+		free(iv);
+		asn1constraint_range_free(range);
+		return 0;
+	}
 	OUT("static int check_permitted_alphabet_%d(const void *sptr) {\n",
 			CNST_UIDX(arg));
 	INDENT(+1);
-	if(utf8_full_alphabet_check) {
+	if(etype == ASN_STRING_UTF8String && !iv_mode) {
 		OUT("if(UTF8String_length((const UTF8String_t *)sptr) < 0)\n");
 		OUT("\treturn -1; /* Alphabet (sic!) test failed. */\n");
 		OUT("\n");
+	} else if(iv_mode) {
+		emit_alphabet_check_loop(arg, 0, iv, ivn, 1);
+	} else if(use_table) {
+		OUT("const int *table = permitted_alphabet_table_%d;\n",
+			CNST_UIDX(arg));
+		emit_alphabet_check_loop(arg, 0, 0, 0, 0);
 	} else {
-		if(use_table) {
-			OUT("const int *table = permitted_alphabet_table_%d;\n",
-				CNST_UIDX(arg));
-			emit_alphabet_check_loop(arg, 0);
-		} else {
-			emit_alphabet_check_loop(arg, range);
-		}
+		emit_alphabet_check_loop(arg, range, 0, 0, 0);
 	}
 	OUT("return 0;\n");
 	INDENT(-1);
 	OUT("}\n");
 	OUT("\n");
 
+	free(iv);
 	asn1constraint_range_free(range);
 
 	return 1;
 }
 
+/* The largest code point of the characters of a string type */
+static asn1c_integer_t
+iv_natural_stop(asn1p_expr_type_e t) {
+	switch(t) {
+	case ASN_STRING_UTF8String: return 0x10ffff;
+	case ASN_STRING_BMPString: return 0xffff;
+	case ASN_STRING_UniversalString: return 0x7fffffff;
+	default: return 0xff;
+	}
+}
+
 static int
-emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range) {
+iv_cmp(const void *a, const void *b) {
+	asn1c_integer_t x = *(const asn1c_integer_t *)a;
+	asn1c_integer_t y = *(const asn1c_integer_t *)b;
+	return x < y ? -1 : x > y;
+}
+
+/*
+ * Whether the characters that the range of the PER oriented computation holds
+ * are the same as the permitted intervals found exactly: then the code made
+ * from the range (a table, or a comparison) is right as it is.
+ */
+static int
+range_same_as_iv(const asn1cnst_range_t *range, const asn1c_integer_t *iv,
+		size_t ivn, asn1c_integer_t maxcp) {
+	size_t n = range->el_count ? range->el_count : 1;
+	asn1c_integer_t (*r)[2] = calloc(n, sizeof(*r));
+	size_t i, m = 0, k;
+	int same = 1;
+
+	if(!r) return 0;
+	for(i = 0; i < n; i++) {
+		const asn1cnst_range_t *e = range->el_count ? range->elements[i] : range;
+		if(e->left.type != ARE_VALUE || e->right.type != ARE_VALUE
+		   || e->left.value > e->right.value) {
+			free(r);
+			return 0;
+		}
+		r[i][0] = e->left.value < 0 ? 0 : e->left.value;
+		r[i][1] = e->right.value > maxcp ? maxcp : e->right.value;
+	}
+	qsort(r, n, sizeof(*r), iv_cmp);
+	for(i = 0; i < n; i++) {		/* merge */
+		if(r[i][0] > r[i][1]) continue;
+		if(m && r[i][0] <= r[m - 1][1] + 1) {
+			if(r[i][1] > r[m - 1][1]) r[m - 1][1] = r[i][1];
+		} else {
+			r[m][0] = r[i][0];
+			r[m][1] = r[i][1];
+			m++;
+		}
+	}
+	if(m != ivn) same = 0;
+	for(k = 0; same && k < m; k++)
+		if(r[k][0] != iv[2 * k] || r[k][1] != iv[2 * k + 1]) same = 0;
+	free(r);
+	return same;
+}
+
+static int
+emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
+		const asn1c_integer_t *iv, size_t ivn, int iv_mode) {
 	asn1c_integer_t natural_stop;
 	asn1p_expr_t *terminal;
 	const char *tname;
@@ -1098,13 +1182,26 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range) {
 
 	switch(terminal->expr_type) {
 	case ASN_STRING_UTF8String:
-		OUT("const uint8_t *ch = st->buf;\n");
-		OUT("const uint8_t *end = ch + st->size;\n");
+		OUT("const uint8_t *ch;\n");
+		OUT("const uint8_t *end;\n");
 		OUT("\n");
-		OUT("for(; ch < end; ch++) {\n");
+		/* The alphabet is of characters: the string is decoded, so it
+		 * must be well-formed first (X.680 51.7). */
+		OUT("if(UTF8String_length(st) < 0) return -1;\n");
+		OUT("ch = st->buf;\n");
+		OUT("end = ch + st->size;\n");
+		OUT("while(ch < end) {\n");
 			INDENT(+1);
-			OUT("uint8_t cv = *ch;\n");
-			if(!range) OUT("if(cv >= 0x80) return -1;\n");
+			OUT("uint32_t cv = *ch++;\n");
+			if(range || iv_mode) {
+				OUT("if(cv >= 0xc0) {\n");
+				OUT("\tint more = cv >= 0xf0 ? 3 : cv >= 0xe0 ? 2 : 1;\n");
+				OUT("\tcv &= 0x1f >> (more - 1);\n");
+				OUT("\twhile(more-- > 0) cv = (cv << 6) | (*ch++ & 0x3f);\n");
+				OUT("}\n");
+			} else {
+				OUT("if(cv >= 0x80) return -1;\n");
+			}
 		natural_stop = 0xffffffffUL;
 		break;
 	case ASN_STRING_UniversalString:
@@ -1118,7 +1215,7 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range) {
 			OUT("\t\t| (ch[1] << 16)\n");
 			OUT("\t\t| (ch[2] << 8)\n");
 			OUT("\t\t|  ch[3];\n");
-			if(!range) OUT("if(cv > 255) return -1;\n");
+			if(!range && !iv_mode) OUT("if(cv > 255) return -1;\n");
 		natural_stop = 0xffffffffUL;
 		break;
 	case ASN_STRING_BMPString:
@@ -1130,7 +1227,7 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range) {
 			INDENT(+1);
 			OUT("uint16_t cv = (ch[0] << 8)\n");
 			OUT("\t\t| ch[1];\n");
-			if(!range) OUT("if(cv > 255) return -1;\n");
+			if(!range && !iv_mode) OUT("if(cv > 255) return -1;\n");
 		natural_stop = 0xffff;
 		break;
 	case ASN_BASIC_OCTET_STRING:
@@ -1145,7 +1242,26 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range) {
 		break;
 	}
 
-	if(range) {
+	if(iv_mode) {
+		abuf *ab = abuf_new();
+		size_t k;
+		if(!ivn) abuf_str(ab, "0");
+		for(k = 0; k < ivn; k++) {
+			asn1c_integer_t lo = iv[2 * k], hi = iv[2 * k + 1];
+			if(k) abuf_str(ab, " || ");
+			if(lo == hi)
+				abuf_printf(ab, "(cv == %lu)", (unsigned long)lo);
+			else if(lo == 0)
+				abuf_printf(ab, "(cv <= %lu)", (unsigned long)hi);
+			else if(hi >= iv_natural_stop(terminal->expr_type))
+				abuf_printf(ab, "(cv >= %luU)", (unsigned long)lo);
+			else
+				abuf_printf(ab, "(cv >= %lu && cv <= %lu)",
+					(unsigned long)lo, (unsigned long)hi);
+		}
+		OUT("if(!(%s)) return -1;\n", ab->buffer);
+		abuf_free(ab);
+	} else if(range) {
         abuf *ab = emit_range_comparison_code(range, "cv", 0, natural_stop, 0);
         if(ab->length) {
             OUT("if(!(%s)) return -1;\n", ab->buffer);

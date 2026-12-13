@@ -1598,6 +1598,143 @@ asn1constraint_alphabet_char_in_subtype(const asn1p_constraint_t *ct,
 	return ct ? cs_eval(ct, &p) : 1;
 }
 
+/*
+ * The characters that the FROM parts of a constraint permit, as intervals of
+ * code points (X.680 51.7.3), found with the exact test above: the test gives
+ * the same answer for all characters between two values that the constraint
+ * names, so one test per such stretch is enough. A stretch where the test says
+ * "not known" counts as permitted. Returns 1 and the intervals (the caller
+ * frees them) when some character below `maxcp` is not permitted, 0 when
+ * every character is (or the constraint has no alphabet part), -1 on failure.
+ */
+typedef struct cs_bounds_s {
+	asn1c_integer_t *v;
+	size_t n, cap;
+	int wide;
+	int fail;
+} cs_bounds_t;
+
+static void
+cs_bounds_add(cs_bounds_t *b, asn1c_integer_t c) {
+	if(c < 0) return;
+	if(b->n + 2 > b->cap) {
+		size_t nc = b->cap ? b->cap * 2 : 32;
+		asn1c_integer_t *nv = realloc(b->v, nc * sizeof(*nv));
+		if(!nv) { b->fail = 1; return; }
+		b->v = nv;
+		b->cap = nc;
+	}
+	b->v[b->n++] = c;
+	b->v[b->n++] = c + 1;
+}
+
+static void
+cs_bounds_value(cs_bounds_t *b, const asn1p_value_t *e) {
+	if(!e) return;
+	if(e->type == ATV_STRING && e->value.string.buf) {
+		size_t k = 0, n = (size_t)e->value.string.size;
+		while(k < n) {
+			if(b->wide) {
+				size_t l;
+				cs_bounds_add(b, cs_utf8(e->value.string.buf + k, n - k, &l));
+				k += l;
+			} else {
+				cs_bounds_add(b, e->value.string.buf[k++]);
+			}
+		}
+	} else if(e->type == ATV_TUPLE || e->type == ATV_QUADRUPLE) {
+		cs_bounds_add(b, e->value.v_integer);
+	}
+}
+
+static void
+cs_bounds_walk(cs_bounds_t *b, const asn1p_constraint_t *ct) {
+	unsigned int i;
+	cs_bounds_value(b, ct->value);
+	cs_bounds_value(b, ct->range_start);
+	cs_bounds_value(b, ct->range_stop);
+	for(i = 0; i < ct->el_count; i++)
+		cs_bounds_walk(b, ct->elements[i]);
+}
+
+static int
+cs_bounds_cmp(const void *a, const void *b) {
+	asn1c_integer_t x = *(const asn1c_integer_t *)a;
+	asn1c_integer_t y = *(const asn1c_integer_t *)b;
+	return x < y ? -1 : x > y;
+}
+
+int
+asn1constraint_alphabet_intervals(const asn1p_constraint_t *ct, int wide,
+		asn1c_integer_t maxcp, asn1c_integer_t **out, size_t *out_n) {
+	cs_bounds_t b;
+	asn1c_integer_t *iv = 0;
+	size_t i, m, n = 0, cap = 0;
+	int restricted = 0, open = 0;
+	asn1c_integer_t open_from = 0;
+
+	*out = 0;
+	*out_n = 0;
+	if(!ct) return 0;
+	memset(&b, 0, sizeof(b));
+	b.wide = wide;
+	cs_bounds_add(&b, 0);
+	cs_bounds_walk(&b, ct);
+	if(b.fail) { free(b.v); return -1; }
+	qsort(b.v, b.n, sizeof(*b.v), cs_bounds_cmp);
+	/* the stretches start at the distinct values, those above maxcp last */
+	for(i = m = 0; i < b.n; i++)
+		if(b.v[i] <= maxcp && (m == 0 || b.v[m - 1] != b.v[i]))
+			b.v[m++] = b.v[i];
+	for(i = 0; i < m; i++) {
+		cs_probe_t p;
+		int r;
+		memset(&p, 0, sizeof(p));
+		p.wrap = ACT_CT_FROM;
+		p.wide = wide;
+		p.one = 1;
+		p.ch = b.v[i];
+		r = cs_eval(ct, &p);
+		if(r == 0) {
+			restricted = 1;
+			if(open) {
+				if(n + 2 > cap) {
+					size_t nc = cap ? cap * 2 : 16;
+					asn1c_integer_t *nv = realloc(iv, nc * sizeof(*nv));
+					if(!nv) { free(iv); free(b.v); return -1; }
+					iv = nv;
+					cap = nc;
+				}
+				iv[n++] = open_from;
+				iv[n++] = b.v[i] - 1;
+				open = 0;
+			}
+		} else if(!open) {
+			open = 1;
+			open_from = b.v[i];
+		}
+	}
+	if(open) {
+		if(n + 2 > cap) {
+			size_t nc = cap ? cap * 2 : 16;
+			asn1c_integer_t *nv = realloc(iv, nc * sizeof(*nv));
+			if(!nv) { free(iv); free(b.v); return -1; }
+			iv = nv;
+			cap = nc;
+		}
+		iv[n++] = open_from;
+		iv[n++] = maxcp;
+	}
+	free(b.v);
+	if(!restricted) {
+		free(iv);
+		return 0;
+	}
+	*out = iv;
+	*out_n = n / 2;
+	return 1;
+}
+
 asn1cnst_range_t *
 asn1constraint_compute_constraint_range(
     const char *dbg_name, asn1p_expr_type_e expr_type,

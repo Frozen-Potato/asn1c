@@ -1,0 +1,38 @@
+-- OK: Everything is fine
+-- With -fno-constraints no constraint is checked and asn_check_constraints()
+-- succeeds for every value, of every kind of type. See check-456.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .456
+
+ModuleNoConstraintsCheck
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 456 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Num ::= INTEGER (1..3)
+	Str ::= UTF8String (SIZE (1..3)) (FROM ("a".."z"))
+	Oct ::= OCTET STRING (SIZE (2))
+	Enu ::= ENUMERATED { a, b, c }
+	Seq ::= SEQUENCE {
+		a INTEGER (1..3),
+		b UTF8String (FROM ("a".."z")) OPTIONAL,
+		c Num OPTIONAL,
+		d SEQUENCE OF INTEGER (1..3) OPTIONAL,
+		e SET OF Str OPTIONAL
+	}
+	Set ::= SET { a INTEGER (1..3), b Num, c Str OPTIONAL }
+	Ch ::= CHOICE { a INTEGER (1..3), b Seq, c Str }
+	List ::= SEQUENCE (SIZE (1..2)) OF Num
+	Bag ::= SET (SIZE (1..2)) OF Seq
+	Nest ::= SEQUENCE { s Seq, ch Ch, l List }
+
+	MY-CLASS ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id V &T }
+	MY-SET MY-CLASS ::= { { ID 1 V Num } | { ID 2 V Str } }
+	Msg ::= SEQUENCE {
+		id MY-CLASS.&id ({MY-SET}),
+		val MY-CLASS.&T ({MY-SET}{@id})
+	}
+END

@@ -145,6 +145,12 @@ int asn1constraint_alphabet_utf8_in_subtype(const asn1p_constraint_t *ct,
 	const unsigned char *s, size_t n);
 int asn1constraint_alphabet_char_in_subtype(const asn1p_constraint_t *ct,
 	asn1c_integer_t ch);
+/* The code points up to maxcp that the alphabet part of the constraint
+ * permits, as intervals (*out holds 2 * *out_n bounds, to free): 1 when some
+ * character is not permitted, 0 when all are, -1 on failure. wide: the
+ * strings of the constraint are UTF-8. */
+int asn1constraint_alphabet_intervals(const asn1p_constraint_t *ct, int wide,
+	asn1c_integer_t maxcp, asn1c_integer_t **out, size_t *out_n);
 
 /*
  * Check that a specific constraint is compatible

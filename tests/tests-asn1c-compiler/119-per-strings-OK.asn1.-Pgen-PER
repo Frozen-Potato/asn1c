@@ -267,26 +267,23 @@ static int check_permitted_alphabet_18(const void *sptr) {
 	return 0;
 }
 
-static const int permitted_alphabet_table_21[128] = {
- 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	/*                  */
- 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	/*                  */
- 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	/*                  */
- 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	/*                  */
- 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	/*  A               */
- 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0,	/*           Z      */
-};
-
 static int check_permitted_alphabet_21(const void *sptr) {
-	const int *table = permitted_alphabet_table_21;
 	/* The underlying type is UTF8String */
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
-	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *ch;
+	const uint8_t *end;
 	
-	for(; ch < end; ch++) {
-		uint8_t cv = *ch;
-		if(cv >= 0x80) return -1;
-		if(!table[cv]) return -1;
+	if(UTF8String_length(st) < 0) return -1;
+	ch = st->buf;
+	end = ch + st->size;
+	while(ch < end) {
+		uint32_t cv = *ch++;
+		if(cv >= 0xc0) {
+			int more = cv >= 0xf0 ? 3 : cv >= 0xe0 ? 2 : 1;
+			cv &= 0x1f >> (more - 1);
+			while(more-- > 0) cv = (cv << 6) | (*ch++ & 0x3f);
+		}
+		if(!((cv == 65) || (cv == 90))) return -1;
 	}
 	return 0;
 }

@@ -2173,17 +2173,17 @@ SEQUENCE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		if(IS_GROUP(elm) && SEQUENCE_group_needs_outer(elm)) {
 			void *gcopy = SEQUENCE_group_with_outer(elm, memb_ptr, sptr);
 			if(!gcopy) return -1;
-			ret = constr(elm->type, gcopy, ctfailcb, app_key);
+			ret = constr ? constr(elm->type, gcopy, ctfailcb, app_key) : 0;
 			FREEMEM(gcopy);
 		} else if(elm->flags & ATF_OUTER_REF) {
 			/* A SET OF whose elements are typed by a component of this
 			 * SEQUENCE: check a shallow copy that has this SEQUENCE. */
 			void *ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
 			if(!ccopy) return -1;
-			ret = constr(elm->type, ccopy, ctfailcb, app_key);
+			ret = constr ? constr(elm->type, ccopy, ctfailcb, app_key) : 0;
 			FREEMEM(ccopy);
 		} else {
-			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+			ret = constr ? constr(elm->type, memb_ptr, ctfailcb, app_key) : 0;
 		}
 		if(ret) return ret;
 

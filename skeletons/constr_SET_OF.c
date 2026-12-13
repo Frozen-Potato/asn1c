@@ -1034,10 +1034,10 @@ SET_OF_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			 * the type of: check a copy that has this list */
 			void *ccopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
 			if(!ccopy) return -1;
-			ret = constr(elm->type, ccopy, ctfailcb, app_key);
+			ret = constr ? constr(elm->type, ccopy, ctfailcb, app_key) : 0;
 			FREEMEM(ccopy);
 		} else {
-			ret = constr(elm->type, memb_ptr, ctfailcb, app_key);
+			ret = constr ? constr(elm->type, memb_ptr, ctfailcb, app_key) : 0;
 		}
 		if(ret) return ret;
 

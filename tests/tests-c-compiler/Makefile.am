@@ -287,6 +287,9 @@ TESTS += check-src/check-436.-fwide-types.c
 TESTS += check-src/check-436b.c
 TESTS += check-src/check-437.-fwide-types.c
 TESTS += check-src/check-441.-fwide-types.c
+TESTS += check-src/check-454.c
+TESTS += check-src/check-455.c
+TESTS += check-src/check-456.-fno-constraints.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-459.c
 
 if TEST_64BIT

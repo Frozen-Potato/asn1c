@@ -1,4 +1,16 @@
 0.9.29-go.29:
+    * Fixed: asn_check_constraints() checks the permitted alphabet (FROM) of a
+      UTF8String on its characters, alone, with SIZE, in unions,
+      intersections and EXCEPT, with characters beyond ASCII, in components
+      and in WITH COMPONENTS (the generated code only tested that the string
+      was well-formed UTF-8 or, with SIZE, not even that); the alphabet of
+      IA5String and the other strings honours EXCEPT, and that of BMPString
+      and UniversalString is of code points (KNOWN-ISSUES row 322). Test:
+      check-454, check-455.
+    * Fixed: asn_check_constraints() of a type generated with -fno-constraints
+      no longer calls an empty constraint slot (segmentation fault); no
+      constraint is checked, so it succeeds (KNOWN-ISSUES row 323). Test:
+      check-456.
     * Fixed: a value reference written as the actual parameter of a
       parameter with a governor (G ::= F { lim }, F { REAL:l } ::= REAL
       (l..10), lim REAL ::= 5.5) is looked up as a value and no longer prints
