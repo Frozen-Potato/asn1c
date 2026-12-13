@@ -1074,8 +1074,8 @@ REAL__big_cmp(const uint32_t *a, size_t la, const uint32_t *b, size_t lb) {
 	while(la && a[la - 1] == 0) la--;
 	while(lb && b[lb - 1] == 0) lb--;
 	if(la != lb) return la < lb ? -1 : 1;
-	for(i = la; i-- > 0;)
-		if(a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+	for(i = la; i > 0; i--)
+		if(a[i - 1] != b[i - 1]) return a[i - 1] < b[i - 1] ? -1 : 1;
 	return 0;
 }
 
