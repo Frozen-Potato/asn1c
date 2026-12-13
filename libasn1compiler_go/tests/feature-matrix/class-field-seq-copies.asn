@@ -1,0 +1,7 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &seq SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE }
+-- two or more members, elements and alternatives typed by one class field whose type is a constructed type with a constrained INTEGER
+Seq ::= SEQUENCE { x CL.&seq OPTIONAL, z CL.&seq OPTIONAL, y CL.&seq }
+Lst ::= SEQUENCE { l SEQUENCE OF CL.&seq, w CL.&seq }
+Cho ::= CHOICE { x CL.&seq, z CL.&seq }
+END

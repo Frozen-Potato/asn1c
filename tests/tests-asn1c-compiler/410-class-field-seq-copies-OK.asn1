@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+-- Several members, list elements and alternatives typed by one class field
+-- whose type is a constructed type with a constrained INTEGER in it (X.681
+-- 14.3): each copy has the constraint functions and tables of its own, the
+-- file compiles (they were defined once per copy). See check-410.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .410
+
+ModuleClassFieldSeqCopies
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 410 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&seq SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE,
+		&ch CHOICE { h INTEGER (0..9), i INTEGER (10..19) },
+		&st SET { f INTEGER (0..9), g BOOLEAN }
+	}
+
+	Q1 ::= SEQUENCE { x CL.&seq OPTIONAL, z CL.&seq OPTIONAL, y CL.&seq }
+	Q2 ::= SEQUENCE { l SEQUENCE OF CL.&seq, w CL.&seq, v SET OF CL.&seq }
+	Q3 ::= SET { x CL.&st, z CL.&st OPTIONAL, y CL.&ch, u CL.&ch, t CL.&seq }
+	Q4 ::= CHOICE { x CL.&seq, z CL.&seq, y CL.&ch, u CL.&ch }
+
+END

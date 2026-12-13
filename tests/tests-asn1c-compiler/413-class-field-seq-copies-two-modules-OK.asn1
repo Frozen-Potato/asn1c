@@ -1,0 +1,35 @@
+-- OK: Everything is fine
+-- As 410, for a class that one module defines and another one uses (each
+-- file has copies of the field type of its own). See check-413.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .413
+
+ModuleClassFieldSeqCopiesA
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 413 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	EXPORTS CL;
+
+	CL ::= CLASS { &seq SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE }
+
+	R1 ::= SEQUENCE { x CL.&seq, z CL.&seq }
+
+END
+
+ModuleClassFieldSeqCopiesB
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 413 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL FROM ModuleClassFieldSeqCopiesA
+		{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 413 1 };
+
+	R2 ::= SEQUENCE { y CL.&seq, v CL.&seq OPTIONAL, l SEQUENCE OF CL.&seq }
+
+END

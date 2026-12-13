@@ -1,4 +1,23 @@
 0.9.29-go.29:
+    * Fixed: two or more members, SEQUENCE OF / SET OF elements or CHOICE
+      alternatives typed by the same class field whose type is a constructed
+      type with a constrained INTEGER, a nested type or a list inside (CL ::=
+      CLASS { &seq SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE }, O ::=
+      SEQUENCE { x CL.&seq OPTIONAL, z CL.&seq OPTIONAL }) generated C that
+      did not compile (memb_a_constraint_3, asn_OER_memb_a_constr_4 and
+      asn_PER_memb_a_constr_4 were defined once per copy; also the two
+      instances of a parameterized type that has such members, and with the Go
+      backend, which compiles the C output): each copy now has the names of
+      its own (KNOWN-ISSUES row 301). Test: check-410 to check-413.
+    * Fixed: with -fwide-types, the order of a base 2 REAL and a base 10 value
+      or literal beyond a decimal exponent of 100000, 100000 digits or a shift
+      of a million bits is decided by the logarithms of both numbers in fixed
+      point with rigorous error bounds (a binary value within a part in 2^60
+      of the decimal one was ordered by double logarithms, or as above the
+      decimal one, so a REAL (1E250000..) constraint or an identifier lookup
+      could be wrong near the limit); only numbers within a part in about
+      2^1900 of one another are left to the former estimate (KNOWN-ISSUES row
+      304, narrowed). Test: check-409.
     * Fixed: with -fwide-types the Go backend generates a REAL that no
       constraint narrows to a float or a double (a C REAL_t) as a Go []byte
       of its content octets (X.690 8.5; empty is plus zero) as a member,

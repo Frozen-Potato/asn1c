@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+-- As 410, in a parameterized type with two instances (the C file of the
+-- parameterized type holds both) and in a type that uses an instance and the
+-- field type itself. See check-412.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .412
+
+ModuleClassFieldSeqCopiesParameterized
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 412 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &seq SEQUENCE { a INTEGER (0..9), b BOOLEAN } UNIQUE }
+
+	P{Ty} ::= SEQUENCE { x CL.&seq, z CL.&seq, k Ty }
+
+	PI ::= P{INTEGER (0..4)}
+	PB ::= P{BOOLEAN}
+	PX ::= SEQUENCE { m P{INTEGER (0..4)}, n P{BOOLEAN}, y CL.&seq }
+
+END

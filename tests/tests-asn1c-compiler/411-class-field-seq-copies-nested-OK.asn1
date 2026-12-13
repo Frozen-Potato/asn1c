@@ -1,0 +1,35 @@
+-- OK: Everything is fine
+-- As 410, for a field type with a constrained SEQUENCE and an OPTIONAL
+-- INTEGER inside it, three members of it, one inside another SEQUENCE, a
+-- member with a DEFAULT and a member with a constraint of its own. See check-411.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .411
+
+ModuleClassFieldSeqCopiesNested
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 411 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&seq SEQUENCE {
+			a INTEGER (0..9),
+			c SEQUENCE { d INTEGER (1..5), e INTEGER (0..3) OPTIONAL },
+			b BOOLEAN
+		} UNIQUE
+	}
+
+	N1 ::= SEQUENCE {
+		x CL.&seq,
+		p SEQUENCE { y CL.&seq OPTIONAL, w INTEGER (0..7) },
+		z CL.&seq,
+		u CL.&seq OPTIONAL
+	}
+	N2 ::= SEQUENCE {
+		x CL.&seq DEFAULT { a 1, c { d 1 }, b TRUE },
+		z CL.&seq (WITH COMPONENTS { ..., b (TRUE) })
+	}
+
+END

@@ -1016,9 +1016,10 @@ REAL__cmp_binary(const REAL_t *a, const REAL_t *b) {
  *   N                     against  D x 5^X x 2^(X-E).
  * A size cap keeps the work and the memory bounded: |X| and the number of
  * decimal digits D are at most REAL__EXACT_MAX (100000) and the scaling shifts
- * at most 1000000 bits; beyond that the order is only the estimate by the
- * logarithms, and then only when the two sizes are closer than their
- * (rigorous) error margin, i.e. within a few parts in 1e13 of one another.
+ * at most 1000000 bits; beyond that the order is decided by the logarithms
+ * of both numbers in fixed point of up to 2048 bits with rigorous error
+ * bounds (REAL__cmp_bin_dec_prec()), and is left open (2) only when the
+ * two numbers differ by less than a part in about 2^1900 of their size.
  */
 #define	REAL__EXACT_MAX	100000
 
@@ -1080,6 +1081,284 @@ REAL__big_cmp(const uint32_t *a, size_t la, const uint32_t *b, size_t lb) {
 }
 
 /*
+ * The order of a binary value and a decimal one that the exact comparison
+ * above does not take (a decimal exponent beyond REAL__EXACT_MAX, a shift
+ * beyond a million bits, a mantissa of millions of octets): the logarithms
+ * of both, evaluated with rigorous bounds in fixed point numbers of 256, 1024
+ * and 2048 bits (the limit of the work: about 1e7 limb operations, whatever
+ * the input). Only the leading 700 digits of the decimal number and the
+ * leading 2100 bits of the binary one are read. Returns <0 or >0 as |bin|
+ * is below or above the decimal number, or 2 if the numbers are closer in
+ * size than the error of the last precision (they may be equal, which
+ * decides nothing here). Unsigned numbers of REAL__FX_MAXT limbs at most,
+ * little endian, with REAL__FX_NF limbs below the binary point at the
+ * largest precision; ln x = 2 atanh((x - 1) / (x + 1)), 1 <= x < 2.
+ */
+#define	REAL__FX_MAXT	68
+#define	REAL__FX_MAXNF	64
+
+static void
+REAL__fx_add(uint32_t *a, const uint32_t *b, size_t t) {
+	uint64_t c = 0;
+	size_t i;
+
+	for(i = 0; i < t; i++) {
+		c += (uint64_t)a[i] + b[i];
+		a[i] = (uint32_t)(c & 0xFFFFFFFFu);
+		c >>= 32;
+	}
+}
+
+/* a - b for a >= b */
+static void
+REAL__fx_sub(uint32_t *a, const uint32_t *b, size_t t) {
+	int64_t br = 0, v;
+	size_t i;
+
+	for(i = 0; i < t; i++) {
+		v = (int64_t)a[i] - (int64_t)b[i] - br;
+		if(v < 0) { v += (int64_t)4294967296u; br = 1; } else br = 0;
+		a[i] = (uint32_t)v;
+	}
+}
+
+static int
+REAL__fx_cmp(const uint32_t *a, const uint32_t *b, size_t t) {
+	size_t i;
+
+	for(i = t; i > 0; i--)
+		if(a[i - 1] != b[i - 1]) return a[i - 1] < b[i - 1] ? -1 : 1;
+	return 0;
+}
+
+static int
+REAL__fx_zero(const uint32_t *a, size_t t) {
+	size_t i;
+
+	for(i = 0; i < t; i++)
+		if(a[i]) return 0;
+	return 1;
+}
+
+static void
+REAL__fx_divsmall(uint32_t *a, size_t t, uint32_t d) {
+	uint64_t r = 0, cur;
+	size_t i;
+
+	for(i = t; i > 0; i--) {
+		cur = (r << 32) | a[i - 1];
+		a[i - 1] = (uint32_t)(cur / d);
+		r = cur % d;
+	}
+}
+
+static void
+REAL__fx_shl1(uint32_t *a, size_t t) {
+	uint32_t c = 0, n;
+	size_t i;
+
+	for(i = 0; i < t; i++) {
+		n = a[i] >> 31;
+		a[i] = (a[i] << 1) | c;
+		c = n;
+	}
+}
+
+/* acc += a x m, m an integer of 64 bits */
+static void
+REAL__fx_addmul(uint32_t *acc, const uint32_t *a, size_t t, uint64_t m) {
+	int pass;
+	size_t i;
+
+	for(pass = 0; pass < 2; pass++) {
+		uint32_t mm = pass ? (uint32_t)(m >> 32)
+		                   : (uint32_t)(m & 0xFFFFFFFFu);
+		uint64_t carry = 0, cur;
+		if(!mm) continue;
+		for(i = 0; i + (size_t)pass < t; i++) {
+			cur = (uint64_t)a[i] * mm + acc[i + pass] + carry;
+			acc[i + pass] = (uint32_t)(cur & 0xFFFFFFFFu);
+			carry = cur >> 32;
+		}
+	}
+}
+
+/* c = a x b, the fixed point product (nf limbs below the point) */
+static void
+REAL__fx_mul(uint32_t *c, const uint32_t *a, const uint32_t *b, size_t t,
+             size_t nf) {
+	uint32_t p[2 * REAL__FX_MAXT];
+	uint64_t carry, cur;
+	size_t i, j;
+
+	memset(p, 0, 2 * t * sizeof(p[0]));
+	for(i = 0; i < t; i++) {
+		if(!a[i]) continue;
+		carry = 0;
+		for(j = 0; j < t; j++) {
+			cur = (uint64_t)a[i] * b[j] + p[i + j] + carry;
+			p[i + j] = (uint32_t)(cur & 0xFFFFFFFFu);
+			carry = cur >> 32;
+		}
+		p[i + t] = (uint32_t)carry;
+	}
+	for(i = 0; i < t; i++) c[i] = p[i + nf];
+}
+
+/* out = atanh(z) for z < 1/2 (a series; the error is a few ulps per term) */
+static void
+REAL__fx_atanh(uint32_t *out, const uint32_t *z, size_t t, size_t nf) {
+	uint32_t z2[REAL__FX_MAXT], p[REAL__FX_MAXT], q[REAL__FX_MAXT];
+	uint32_t k;
+
+	memcpy(out, z, t * sizeof(out[0]));
+	if(REAL__fx_zero(z, t)) return;
+	REAL__fx_mul(z2, z, z, t, nf);
+	memcpy(p, z, t * sizeof(p[0]));
+	for(k = 1;; k++) {
+		REAL__fx_mul(p, p, z2, t, nf);
+		if(REAL__fx_zero(p, t)) break;
+		memcpy(q, p, t * sizeof(q[0]));
+		REAL__fx_divsmall(q, t, 2 * k + 1);
+		REAL__fx_add(out, q, t);
+	}
+}
+
+/* out = ln y = 2 atanh((y - 1) / (y + 1)) for 1 <= y < 2 */
+static void
+REAL__fx_ln(uint32_t *out, const uint32_t *y, size_t t, size_t nf) {
+	uint32_t u[REAL__FX_MAXT], v[REAL__FX_MAXT], z[REAL__FX_MAXT];
+	uint32_t one[REAL__FX_MAXT];
+	size_t j;
+
+	memset(one, 0, t * sizeof(one[0]));
+	one[nf] = 1;
+	memcpy(u, y, t * sizeof(u[0]));
+	REAL__fx_sub(u, one, t);
+	memcpy(v, y, t * sizeof(v[0]));
+	REAL__fx_add(v, one, t);
+	/* z = u / v bit by bit (u < v) */
+	memset(z, 0, t * sizeof(z[0]));
+	for(j = 1; j <= nf * 32; j++) {
+		REAL__fx_shl1(u, t);
+		if(REAL__fx_cmp(u, v, t) >= 0) {
+			size_t bit = nf * 32 - j;
+			REAL__fx_sub(u, v, t);
+			z[bit >> 5] |= (uint32_t)1 << (bit & 31);
+		}
+	}
+	REAL__fx_atanh(out, z, t, nf);
+	REAL__fx_shl1(out, t);
+}
+
+static void
+REAL__fx_setbit(uint32_t *a, size_t t, int64_t pos) {
+	if(pos >= 0 && (size_t)pos < t * 32)
+		a[(size_t)pos >> 5] |= (uint32_t)1 << ((size_t)pos & 31);
+}
+
+/* acc += coefficient c (signed) x v: into pos for c >= 0, else into neg */
+static void
+REAL__fx_term(uint32_t *pos, uint32_t *neg, const uint32_t *v, size_t t,
+              int64_t c) {
+	if(c >= 0) REAL__fx_addmul(pos, v, t, (uint64_t)c);
+	else REAL__fx_addmul(neg, v, t, (uint64_t)(-(c + 1)) + 1u);
+}
+
+static int
+REAL__cmp_bin_dec_prec(const REAL_t *bin, const char *digits, int nd,
+                       const char *ex) {
+	static const size_t levels[3] = { 8, 32, REAL__FX_MAXNF };
+	int neg, lead = 0, lv, K, bl, i, r = 2;
+	int64_t msb, xe, q, c2, cL;
+	const uint8_t *np;
+	size_t nl, nf, t, k, l;
+	uint32_t ln2[REAL__FX_MAXT], l125[REAL__FX_MAXT];
+	uint32_t yb[REAL__FX_MAXT], yd[REAL__FX_MAXT];
+	uint32_t lyb[REAL__FX_MAXT], lyd[REAL__FX_MAXT];
+	uint32_t pos[REAL__FX_MAXT], ngv[REAL__FX_MAXT], eps[REAL__FX_MAXT];
+	uint32_t z[REAL__FX_MAXT], dk[REAL__FX_MAXT + 12];
+	uint64_t es;
+
+	if(nd < 1 || !REAL__binary_parts(bin, &neg, &msb, &np, &nl, &lead)
+	   || !REAL__ex_i64(ex, &xe))
+		return 2;
+	if(xe > ((int64_t)1 << 61) || xe < -((int64_t)1 << 61)
+	   || msb > ((int64_t)1 << 61) || msb < -((int64_t)1 << 61))
+		return 2;
+
+	for(lv = 0; lv < 3 && r == 2; lv++) {
+		int cmp, dn;
+		nf = levels[lv];
+		t = nf + 4;
+		/* the leading digits of the decimal number, as an integer */
+		K = (int)(nf * 32 * 30103 / 100000) + 12;
+		if(K > nd) K = nd;
+		memset(dk, 0, sizeof(dk));
+		for(i = 0, l = 0; i < K;) {
+			uint32_t chunk = 0, mul = 1;
+			int j;
+			for(j = 0; j < 9 && i < K; j++, i++) {
+				chunk = chunk * 10 + (uint32_t)(digits[i] - '0');
+				mul *= 10;
+			}
+			l = REAL__big_muladd(dk, l, mul, chunk);
+		}
+		while(l && dk[l - 1] == 0) l--;
+		if(!l) return 2;
+		bl = 0;
+		for(k = 0; k < 32 && (dk[l - 1] >> k); k++) bl++;
+		bl += (int)(l - 1) * 32;
+		/* y of the decimal number and y of the binary one, in [1, 2) */
+		memset(yd, 0, sizeof(yd[0]) * t);
+		for(i = 0; i < bl; i++)
+			if((dk[i >> 5] >> (i & 31)) & 1)
+				REAL__fx_setbit(yd, t,
+				    (int64_t)(nf * 32) - (bl - 1) + i);
+		memset(yb, 0, sizeof(yb[0]) * t);
+		for(k = 0; k <= nf * 32; k++)
+			if(REAL__bit(np, nl, lead, k))
+				REAL__fx_setbit(yb, t, (int64_t)(nf * 32 - k));
+		/* ln 2 = 2 atanh(1/3), ln 1.25 = 2 atanh(1/9) */
+		memset(z, 0, sizeof(z[0]) * t);
+		z[nf] = 1;
+		REAL__fx_divsmall(z, t, 3);
+		REAL__fx_atanh(ln2, z, t, nf);
+		REAL__fx_shl1(ln2, t);
+		memset(z, 0, sizeof(z[0]) * t);
+		z[nf] = 1;
+		REAL__fx_divsmall(z, t, 9);
+		REAL__fx_atanh(l125, z, t, nf);
+		REAL__fx_shl1(l125, t);
+		REAL__fx_ln(lyb, yb, t, nf);
+		REAL__fx_ln(lyd, yd, t, nf);
+		/* ln|bin| - ln dec = c2 ln 2 + cL ln 1.25 + ln yb - ln yd */
+		q = xe - (int64_t)K + 1;
+		c2 = msb - ((int64_t)bl - 1) - 3 * q;
+		cL = -q;
+		memset(pos, 0, sizeof(pos[0]) * t);
+		memset(ngv, 0, sizeof(ngv[0]) * t);
+		REAL__fx_term(pos, ngv, ln2, t, c2);
+		REAL__fx_term(pos, ngv, l125, t, cL);
+		REAL__fx_add(pos, lyb, t);
+		REAL__fx_add(ngv, lyd, t);
+		/* the error: 2^14 ulps per logarithm and coefficient */
+		es = (uint64_t)(c2 < 0 ? -c2 : c2) + (uint64_t)(cL < 0 ? -cL : cL)
+		     + 8;
+		memset(eps, 0, sizeof(eps[0]) * t);
+		eps[0] = (uint32_t)(es & 0xFFFFFFFFu);
+		eps[1] = (uint32_t)(es >> 32);
+		for(dn = 0; dn < 14; dn++) REAL__fx_shl1(eps, t);
+		cmp = REAL__fx_cmp(pos, ngv, t);
+		if(cmp >= 0) REAL__fx_sub(pos, ngv, t);
+		else REAL__fx_sub(ngv, pos, t);
+		if(REAL__fx_cmp(cmp >= 0 ? pos : ngv, eps, t) > 0)
+			r = cmp >= 0 ? 1 : -1;
+	}
+	return r;
+}
+
+/*
  * The binary value bin against the decimal number digits[0..nd) x 10^(ex -
  * nd + 1), both unsigned: <0, 0, >0 as |bin| is below, equal to or above
  * it, or 2 if the sizes are beyond the cap (see above) and the logarithms do
@@ -1111,11 +1390,13 @@ REAL__cmp_bin_dec_mag(const REAL_t *bin, const char *digits, int nd,
 	}
 	if(X > REAL__EXACT_MAX || X < -REAL__EXACT_MAX || nd > REAL__EXACT_MAX
 	   || nl > 1000000)
-		return 2;
+		return REAL__cmp_bin_dec_prec(bin, digits, nd, ex);
 	E = msb - ((int64_t)nl * 8 - lead - 1);
-	if(E > 4 * REAL__EXACT_MAX || E < -4 * REAL__EXACT_MAX) return 2;
+	if(E > 4 * REAL__EXACT_MAX || E < -4 * REAL__EXACT_MAX)
+		return REAL__cmp_bin_dec_prec(bin, digits, nd, ex);
 	s = E - X;
-	if(s > 1000000 || s < -1000000) return 2;
+	if(s > 1000000 || s < -1000000)
+		return REAL__cmp_bin_dec_prec(bin, digits, nd, ex);
 	capl = (nl + 3) / 4 + (size_t)(s > 0 ? s : 0) / 32
 	       + (size_t)(X < 0 ? -X : 0) * 3 / 32 + 8;
 	capr = (size_t)nd / 9 + 2 + (size_t)(X > 0 ? X : 0) * 3 / 32

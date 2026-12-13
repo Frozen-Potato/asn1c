@@ -60,6 +60,7 @@ static int expr_break_recursion(arg_t *arg, asn1p_expr_t *expr);
 static int expr_as_xmlvaluelist(arg_t *arg, asn1p_expr_t *expr);
 static int expr_elements_count(arg_t *arg, asn1p_expr_t *expr);
 static asn1p_expr_t *class_field_own_type(arg_t *arg, asn1p_expr_t *memb);
+static int class_field_copy_index(const asn1p_expr_t *memb, const asn1p_expr_t *fe);
 static int choice_has_unknown_alt(arg_t *arg, asn1p_expr_t *expr);
 static int emit_single_member_OER_constraint_value(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *range);
 static int emit_single_member_OER_constraint_size(arg_t *arg, asn1cnst_range_t *range);
@@ -1469,7 +1470,7 @@ asn1c_class_field_member_desc(arg_t *arg, asn1p_expr_t *context,
 	m = find_class_field_member(arg, top, fe);
 	if(!m) return NULL;
 	snprintf(buf, size, "asn_DEF_%s_%d", MKID(m),
-		m->_anonymous_type ? m->_type_unique_index : fe->_type_unique_index);
+		class_field_copy_index(m, fe));
 	return buf;
 }
 
@@ -1907,7 +1908,8 @@ struct ot_alt_seen {
 static struct ot_alt_seen *ot_alt_seen_list;
 static size_t ot_alt_seen_count;
 static size_t ot_alt_seen_size;
-static int ot_alt_next_index = 1000000;
+#define OT_ALT_FIRST_INDEX 1000000
+static int ot_alt_next_index = OT_ALT_FIRST_INDEX;
 
 static void
 open_type_alt_renumber(asn1p_expr_t *e) {
@@ -2362,6 +2364,145 @@ constraint_clone_without_crc(const asn1p_constraint_t *src,
 	return 0;
 }
 
+/*
+ * The index in the names of the constraint function and the tables of a
+ * member: that of its container, but for a component of a second copy of a
+ * class field type (class_field_copy_make_unique()), whose container keeps
+ * the index of the field and whose own index is a new one.
+ */
+static int
+memb_name_index(const arg_t *arg, const asn1p_expr_t *expr) {
+	if(expr->_type_unique_index >= OT_ALT_FIRST_INDEX
+	   && arg->expr->_type_unique_index < OT_ALT_FIRST_INDEX
+	   && arg->expr != expr)
+		return expr->_type_unique_index;
+	return arg->expr->_type_unique_index;
+}
+
+/*
+ * Every member (or list element) typed by the same class field type is
+ * emitted as a copy of it, and the copies of its components keep the unique
+ * indices of the original, which make the names of their constraint
+ * functions and tables (and a copy of a member that is not a list element
+ * keeps the index of the field, which is in the names of its descriptor and
+ * tables). A second copy in one file would define those names again: the
+ * second and later copies get indices of their own for every component and
+ * for the copy itself (a list element has an index of its own). The new
+ * indices are remembered by the member, as the copy and the table that
+ * refers to it have to agree on the descriptor's name.
+ */
+struct cfc_use {
+	const void *unit;		/* The output of the file */
+	const asn1p_expr_t *field;	/* The class field type */
+	const asn1p_expr_t *memb;	/* The member typed by it */
+	int first;			/* The first use keeps all indices */
+	int index;			/* The index of the copy, or 0 */
+	int start;			/* The first index of the components */
+};
+static struct cfc_use *cfc_use_list;
+static size_t cfc_use_count;
+static size_t cfc_use_size;
+
+/* The index in the names of the descriptor of a copy of the field type fe */
+static int
+class_field_copy_index(const asn1p_expr_t *memb, const asn1p_expr_t *fe) {
+	size_t k;
+	if(memb->_anonymous_type) return memb->_type_unique_index;
+	for(k = 0; k < cfc_use_count; k++) {
+		if(cfc_use_list[k].memb == memb && cfc_use_list[k].field == fe
+		   && !cfc_use_list[k].first)
+			return cfc_use_list[k].index;
+	}
+	return fe->_type_unique_index;
+}
+
+static int
+class_field_copy_count(const asn1p_expr_t *e) {
+	const asn1p_expr_t *v;
+	int n = 0;
+	TQ_FOR(v, &(e->members), next) {
+		n += 1 + class_field_copy_count(v);
+	}
+	return n;
+}
+
+/*
+ * Does a component of the copy define names (constraint functions, tables,
+ * nested types) that a second copy would define again? A copy of plain
+ * components (a INTEGER, b BOOLEAN) does not, and keeps all its names.
+ */
+static int
+class_field_copy_defines_names(const asn1p_expr_t *e) {
+	const asn1p_expr_t *v;
+	TQ_FOR(v, &(e->members), next) {
+		if(open_type_alt_defines_names(v)
+		   || class_field_copy_defines_names(v))
+			return 1;
+	}
+	return 0;
+}
+
+static void
+class_field_copy_renumber(asn1p_expr_t *e, int *next) {
+	asn1p_expr_t *v;
+	TQ_FOR(v, &(e->members), next) {
+		v->_type_unique_index = (*next)++;
+		class_field_copy_renumber(v, next);
+	}
+}
+
+static void
+class_field_copy_make_unique(const arg_t *arg, const asn1p_expr_t *field,
+                             asn1p_expr_t *copy) {
+	const asn1p_expr_t *memb = arg->expr;
+	const void *unit = arg->target;
+	struct cfc_use *u = NULL;
+	size_t k;
+	int next;
+
+	if(!class_field_copy_defines_names(copy)) return;
+
+	for(k = 0; k < cfc_use_count; k++) {
+		struct cfc_use *o = &cfc_use_list[k];
+		if(o->unit == unit && o->field == field && o->memb == memb) {
+			u = o;
+			break;
+		}
+	}
+	if(!u) {
+		int first = 1;
+		for(k = 0; k < cfc_use_count; k++) {
+			if(cfc_use_list[k].unit == unit
+			   && cfc_use_list[k].field == field) first = 0;
+		}
+		if(cfc_use_count == cfc_use_size) {
+			size_t ns = cfc_use_size ? cfc_use_size * 2 : 16;
+			struct cfc_use *nl = realloc(cfc_use_list,
+				ns * sizeof(*nl));
+			if(!nl) return;
+			cfc_use_list = nl;
+			cfc_use_size = ns;
+		}
+		u = &cfc_use_list[cfc_use_count++];
+		u->unit = unit;
+		u->field = field;
+		u->memb = memb;
+		u->first = first;
+		u->index = 0;
+		u->start = 0;
+		if(!first) {
+			u->start = ot_alt_next_index;
+			ot_alt_next_index += class_field_copy_count(copy);
+			if(!memb->_anonymous_type)
+				u->index = ot_alt_next_index++;
+		}
+	}
+	if(u->first) return;
+	next = u->start;
+	class_field_copy_renumber(copy, &next);
+	if(!memb->_anonymous_type) copy->_type_unique_index = u->index;
+}
+
 int
 asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 	asn1p_ref_t *ref;
@@ -2379,7 +2520,12 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
         if(extract == NULL)
 			return -1;
 
-		extract = asn1p_expr_clone(extract, 0);
+		{
+			asn1p_expr_t *field = extract;
+			extract = asn1p_expr_clone(extract, 0);
+			if(extract)
+				class_field_copy_make_unique(arg, field, extract);
+		}
 		if(extract) {
 			/* OPTIONAL, DEFAULT and the pointer of the member (the
 			 * class field's type is not optional of itself): the
@@ -7261,8 +7407,7 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		 * member */
 		asn1p_expr_t *fe = class_field_own_type(arg, expr);
 		snprintf(dsc, sizeof(dsc), "asn_DEF_%s_%d", MKID(expr),
-			expr->_anonymous_type ? expr->_type_unique_index
-					      : fe->_type_unique_index);
+			class_field_copy_index(expr, fe));
 		complex_type = 1;
 	} else if(complex_type) {
         snprintf(dsc, sizeof(dsc), "asn_DEF_%s_%d", MKID(expr),
@@ -9157,8 +9302,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
         if(complex_contents) {
             /* the element of a list has the index of its own: two lists
              * of a type have two elements of the same field */
-            OUT("%s_%d", MKID(expr), expr->_anonymous_type
-                ? expr->_type_unique_index : fe->_type_unique_index);
+            OUT("%s_%d", MKID(expr), class_field_copy_index(expr, fe));
             OUT(",\n");
             goto selector;
         }
@@ -9221,7 +9365,7 @@ selector:
 			OUT(" memb_%s_%s_%d", id,
 				member_key_column(arg, expr, key_ioc) >= 0
 					? "key" : "constraint",
-				arg->expr->_type_unique_index);
+				memb_name_index(arg, expr));
 		}
 	} else {
 		OUT("0");
@@ -9240,7 +9384,7 @@ selector:
 		OUT(", ");
 		if(C99_MODE) OUT(".ioc_key = ");
 		OUT("&asn_IOK_%s_%d", member_name_again(arg, expr),
-			arg->expr->_type_unique_index);
+			memb_name_index(arg, expr));
 	} else if(!C99_MODE) {
 		OUT(", 0");
 	}
@@ -9290,7 +9434,7 @@ selector:
 			snprintf(kname, sizeof(kname), "%s", member_name_again(arg, expr));
 			REDIR(OT_CODE);
 			OUT("static const asn_ioc_key_t asn_IOK_%s_%d = { asn_IOS_%s_%d, %zd };\n",
-				kname, arg->expr->_type_unique_index,
+				kname, memb_name_index(arg, expr),
 				MKID(key_ioc->objset), key_ioc->objset->_type_unique_index,
 				draw_column);
 			OUT("\n");
@@ -9310,7 +9454,7 @@ selector:
 	 * is made after the constraints of the component */
 	mchain = table_check_holder(arg, expr) != NULL;
 	OUT("static int\n");
-	OUT("memb_%s_%sconstraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, mchain ? "value_" : "", arg->expr->_type_unique_index);
+	OUT("memb_%s_%sconstraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, mchain ? "value_" : "", memb_name_index(arg, expr));
 	INDENT(+1);
 	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
 	tmp_arg = *arg;
@@ -9326,10 +9470,10 @@ selector:
 	if(mchain) {
 		const char *mp = member_name_again(arg, expr);
 		OUT("static int\n");
-		OUT("memb_%s_constraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", mp, arg->expr->_type_unique_index);
+		OUT("memb_%s_constraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", mp, memb_name_index(arg, expr));
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
 		INDENT(+1);
-		OUT("if(memb_%s_value_constraint_%d(td, sptr, ctfailcb, app_key))\n", mp, arg->expr->_type_unique_index);
+		OUT("if(memb_%s_value_constraint_%d(td, sptr, ctfailcb, app_key))\n", mp, memb_name_index(arg, expr));
 		OUT("\treturn -1;\n");
 		OUT("return td->encoding_constraints.general_constraints"
 			"(td, sptr, ctfailcb, app_key);\n");
@@ -9345,7 +9489,7 @@ selector:
 		char vname[300];
 		const char *mp = member_name_again(arg, expr);
 		snprintf(vname, sizeof(vname), "memb_%s_constraint_%d", mp,
-			arg->expr->_type_unique_index);
+			memb_name_index(arg, expr));
 		emit_table_key_function(arg, mp, "_key", 1, vname, key_ioc->objset,
 			key_column);
 	}

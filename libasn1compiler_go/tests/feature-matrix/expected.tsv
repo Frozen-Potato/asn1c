@@ -163,3 +163,4 @@ int-open-edge-narrow	OK
 param-null-actual	OK
 real-wide-members	OK
 real-wide-ids	OK
+class-field-seq-copies	OK
