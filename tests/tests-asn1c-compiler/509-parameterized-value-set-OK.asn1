@@ -1,0 +1,11 @@
+ModuleParameterizedValueSet DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	PS { INTEGER:x } INTEGER ::= { 1 | x }
+	T ::= INTEGER (PS { 5 })
+	U ::= PS { 5 }
+	Written ::= INTEGER (1 | 5)
+
+	Small ::= INTEGER (0..10)
+	PsSet { Small:VS } Small ::= { VS | 9 }
+	FromSet ::= PsSet { { 2 | 4 } }
+	Unused { INTEGER:x } INTEGER ::= { 1 | x }
+END

@@ -1,0 +1,4 @@
+ModuleParameterizedValueSetGovernor DEFINITIONS ::= BEGIN
+	PS { INTEGER (1..5):x } INTEGER ::= { 1 | x }
+	T ::= PS { 6 }
+END

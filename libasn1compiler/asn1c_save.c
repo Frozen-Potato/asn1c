@@ -58,6 +58,14 @@ static int asn1c__pdu_type_lookup(const char *typename);
 static int generate_constant_file(arg_t *arg, const char *destdir);
 
 static int
+has_type_output(const asn1p_expr_t *expr) {
+    return asn1_lang_map[expr->meta_type][expr->expr_type].type_cb
+        && expr->meta_type != AMT_VALUE
+        && (!(expr->_mark & TM_VALUESET_TEMPLATE)
+            || expr->specializations.pspecs_count != 0);
+}
+
+static int
 asn1c__save_library_makefile(arg_t *arg, const asn1c_dep_chainset *deps,
                              const char *datadir, const char *destdir,
                              const char *makefile_name) {
@@ -73,9 +81,7 @@ asn1c__save_library_makefile(arg_t *arg, const asn1c_dep_chainset *deps,
 	safe_fprintf(mkf, "ASN_MODULE_SRCS=");
 	TQ_FOR(mod, &(arg->asn->modules), mod_next) {
 		TQ_FOR(arg->expr, &(mod->members), next) {
-			if(asn1_lang_map[arg->expr->meta_type]
-				[arg->expr->expr_type].type_cb &&
-				(arg->expr->meta_type != AMT_VALUE)) {
+			if(has_type_output(arg->expr)) {
 				safe_fprintf(mkf, "\t\\\n\t%s%s.c", destdir,
 				asn1c_make_identifier(AMI_MASK_ONLY_SPACES | AMI_USE_PREFIX, arg->expr, 0));
 			}
@@ -84,9 +90,7 @@ asn1c__save_library_makefile(arg_t *arg, const asn1c_dep_chainset *deps,
 	safe_fprintf(mkf, "\n\nASN_MODULE_HDRS=");
 	TQ_FOR(mod, &(arg->asn->modules), mod_next) {
 		TQ_FOR(arg->expr, &(mod->members), next) {
-			if(asn1_lang_map[arg->expr->meta_type]
-				[arg->expr->expr_type].type_cb &&
-				(arg->expr->meta_type != AMT_VALUE)) {
+			if(has_type_output(arg->expr)) {
                 safe_fprintf(
                     mkf, "\t\\\n\t%s%s.h", destdir,
                     asn1c_make_identifier(AMI_MASK_ONLY_SPACES | AMI_USE_PREFIX, arg->expr, 0));
@@ -399,9 +403,7 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
 
         TQ_FOR(mod, &(arg->asn->modules), mod_next) {
             TQ_FOR(arg->expr, &(mod->members), next) {
-                if(asn1_lang_map[arg->expr->meta_type][arg->expr->expr_type]
-                       .type_cb &&
-                   (arg->expr->meta_type != AMT_VALUE)) {
+                if(has_type_output(arg->expr)) {
                     ret = asn1c_dump_streams(arg, deps, destdir, optc, argv);
                     if(ret) break;
                 }

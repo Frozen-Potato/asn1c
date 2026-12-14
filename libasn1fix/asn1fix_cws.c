@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include <stdlib.h>
+#include <asn1_buffer.h>
 #include "asn1fix_internal.h"
 #include "asn1fix_cws.h"
 
@@ -2478,6 +2479,54 @@ _asn1f_pset_body(const asn1p_expr_t *pset, const char **btxt, size_t *blen) {
     if(ct->type == ACT_CA_SET && ct->el_count == 1) ct = ct->elements[0];
     *btxt = (const char *)ct->value->value.string.buf + 1 + 10;
     *blen = ct->value->value.string.size - 1 - 10 - 1;
+}
+
+/*
+ * A reference followed by ::= { ... } can govern either kind of set.
+ * The scanner keeps ambiguous bodies for object-set expansion. Once the
+ * modules are available, use the value-set grammar for type governors.
+ */
+int
+asn1f_resolve_parameterized_sets(arg_t *arg) {
+    asn1p_expr_t *expr;
+    TQ_FOR(expr, &arg->mod->members, next) {
+        if(!expr->reference || !_asn1f_is_pset(expr)) continue;
+
+        const char *name = expr->reference->components[0].name;
+        int dummy = 0;
+        for(int i = 0; i < expr->lhs_params->params_count; i++) {
+            if(strcmp(name, expr->lhs_params->params[i].argument) == 0) {
+                dummy = 1;
+                break;
+            }
+        }
+        arg->expr = expr;
+        asn1p_expr_t *governor = dummy ? NULL : asn1f_find_terminal_type(arg, expr);
+        if(governor && governor->meta_type == AMT_OBJECTCLASS) continue;
+
+        const char *body;
+        size_t len;
+        _asn1f_pset_body(expr, &body, &len);
+        abuf *text = abuf_new();
+        abuf_str(text, "{");
+        abuf_add_bytes(text, body, len);
+        abuf_str(text, "}");
+        asn1p_constraint_t *values = asn1f_parse_valueset_buf(
+            text->buffer, text->length, expr->module, expr->_lineno);
+        abuf_free(text);
+        if(!values) return -1;
+
+        expr->_mark |= TM_VALUESET_TEMPLATE;
+        asn1p_constraint_t *subtype = expr->constraints;
+        if(subtype->type == ACT_CA_SET) {
+            asn1p_constraint_free(subtype->elements[0]);
+            subtype->elements[0] = values;
+        } else {
+            asn1p_constraint_free(subtype);
+            expr->constraints = values;
+        }
+    }
+    return 0;
 }
 
 static int

@@ -72,5 +72,8 @@ EOF
 check_fatal enum_constr "$d/enum_constr.asn1" \
 	'is not a value of its governor E (a | b)'
 
+check_fatal with_components "$m/508-param-gov-components-SE.asn1" \
+	'The actual parameter { { a 7 } } for "VS" of "F" at line 4 is not a value of its governor Q (WITH COMPONENTS { a (1..3) }) (X.683 8.12, 9.6)'
+
 [ $fail = 0 ] || exit 1
 echo PASS

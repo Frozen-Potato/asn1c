@@ -36,6 +36,17 @@
       WITH COMPONENTS governors are checked against the governor; PATTERN and
       CONTAINING governors stay unchecked (KNOWN-ISSUES rows 355, 360).
       Tests: 507-valueset-gov-real-constr-OK.asn1, 507b-507i.
+    * Fixed (WIRE CHANGE): parameterized value set assignments (X.683 8.1)
+      parse and can be used as types and inside constraints; when the
+      governor was a named type, the set was silently ignored before (read
+      as a user-defined constraint), so PER (UPER, APER) bounds and
+      constraint checks now use the set (KNOWN-ISSUES row 361). Tests:
+      check-509, 509-parameterized-value-set-OK.asn1,
+      510-parameterized-value-set-arity-SE.asn1,
+      511-parameterized-value-set-governor-SE.asn1.
+    * Fixed: out-of-governor diagnostics print WITH COMPONENTS as ASN.1
+      text (KNOWN-ISSUES row 362). Tests: check-param-gov-diag.sh,
+      508-param-gov-components-SE.asn1.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave

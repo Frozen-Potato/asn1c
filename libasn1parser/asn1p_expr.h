@@ -263,7 +263,8 @@ typedef struct asn1p_expr_s {
 	                           * of the instance, given to a member for
 	                           * resolving parameter names, not written
 	                           * after the member's own type reference */
-	  TM_PERFROMFN	= (1<<8)  /* PER FROM() uses interval v2c/c2v functions */
+	  TM_PERFROMFN	= (1<<8), /* PER FROM() uses interval v2c/c2v functions */
+	  TM_VALUESET_TEMPLATE = (1<<9) /* A parameterized value set assignment */
 	} _mark;
 
 	/*

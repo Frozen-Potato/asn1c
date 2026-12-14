@@ -325,8 +325,11 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
     } else if(get_reference_from(ct)) {
         arg_t tmparg;
 
-        rtype = asn1f_lookup_symbol(arg, arg->expr->rhs_pspecs,
-                                    get_reference_from(ct));
+        asn1p_value_t *subtype = ct->containedSubtype;
+        asn1p_expr_t *actuals = subtype->type == ATV_TYPE
+            ? subtype->value.v_type->rhs_pspecs : NULL;
+        rtype = asn1f_lookup_symbol(arg, actuals ? actuals : arg->expr->rhs_pspecs,
+                                   get_reference_from(ct));
         if(!rtype) {
             FATAL(
                 "Cannot find type \"%s\" in constraints "

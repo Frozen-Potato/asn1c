@@ -854,6 +854,22 @@ ValueSetTypeAssignment:
 		$$->meta_type = AMT_VALUESET;
 		$$->constraints = $4;
 	}
+	| TypeRefName '{' ParameterArgumentList '}' Type TOK_PPEQ ValueSet {
+		/* X.680 16.8: the value set is a subtype constraint on Type. */
+		$$ = $5;
+		$$->Identifier = $1;
+		$$->lhs_params = $3;
+		$$->_mark |= TM_VALUESET_TEMPLATE;
+		if($$->constraints) {
+			asn1p_constraint_t *prior = $$->constraints;
+			CONSTRAINT_INSERT($$->constraints, ACT_CA_SET, prior, $7);
+		} else {
+			$$->constraints = asn1p_constraint_new(yylineno, currentModule);
+			checkmem($$->constraints);
+			$$->constraints->type = ACT_CA_SET;
+			checkmem(asn1p_constraint_insert($$->constraints, $7) == 0);
+		}
+	}
 	;
 
 DefinedType:

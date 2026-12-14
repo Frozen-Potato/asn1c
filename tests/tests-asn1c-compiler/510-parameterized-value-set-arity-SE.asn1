@@ -1,0 +1,4 @@
+ModuleParameterizedValueSetArity DEFINITIONS ::= BEGIN
+	PS { INTEGER:x } INTEGER ::= { 1 | x }
+	T ::= INTEGER (PS { 5, 7 })
+END

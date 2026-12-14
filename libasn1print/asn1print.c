@@ -3,6 +3,7 @@
 #include <string.h>
 #include <errno.h>
 #include <assert.h>
+#include <math.h>
 
 #include <asn1_buffer.h>
 #include <asn1_namespace.h>
@@ -13,12 +14,9 @@
 #include "asn1print.h"
 
 static abuf all_output_;
+static abuf *output_buffer;
 
-typedef enum {
-    PRINT_STDOUT,
-    GLOBAL_BUFFER,
-} print_method_e;
-static print_method_e print_method_;
+#define APF_DIAGNOSTIC 0x20
 
 #define	INDENT(fmt, args...)    do {        \
         if(!(flags & APF_NOINDENT)) {       \
@@ -45,14 +43,10 @@ static int safe_printf(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
 
-    switch(print_method_) {
-    case PRINT_STDOUT:
+    if(output_buffer)
+        ret = abuf_vprintf(output_buffer, fmt, ap);
+    else
         ret = vprintf(fmt, ap);
-        break;
-    case GLOBAL_BUFFER:
-        ret = abuf_vprintf(&all_output_, fmt, ap);
-        break;
-    }
     assert(ret >= 0);
     va_end(ap);
 
@@ -61,20 +55,13 @@ static int safe_printf(const char *fmt, ...) {
 
 /* Pedantically check fwrite's return value. */
 static size_t safe_fwrite(const void *ptr, size_t size) {
-    size_t ret;
-
-    switch(print_method_) {
-    case PRINT_STDOUT:
-        ret = fwrite(ptr, 1, size, stdout);
+    if(output_buffer) {
+        abuf_add_bytes(output_buffer, ptr, size);
+    } else {
+        size_t ret = fwrite(ptr, 1, size, stdout);
         assert(ret == size);
-        break;
-    case GLOBAL_BUFFER:
-        abuf_add_bytes(&all_output_, ptr, size);
-        ret = size;
-        break;
     }
-
-    return ret;
+    return size;
 }
 
 /*
@@ -236,10 +223,26 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 		safe_printf("NULL");
 		return 0;
 	case ATV_REAL:
-		safe_printf("%f", val->value.v_double);
+		if(flags & APF_DIAGNOSTIC) {
+			double v = val->value.v_double;
+			if(val->real_b2m)
+				safe_printf("{ mantissa %s, base 2, exponent %s }",
+					val->real_b2m, val->real_b2e ? val->real_b2e : "0");
+			else if(val->real_text)
+				safe_printf("%s", val->real_text);
+			else if(isnan(v))
+				safe_printf("NOT-A-NUMBER");
+			else if(isinf(v))
+				safe_printf(v < 0 ? "MINUS-INFINITY" : "PLUS-INFINITY");
+			else
+				safe_printf("%.17g", v);
+		} else {
+			safe_printf("%f", val->value.v_double);
+		}
 		return 0;
 	case ATV_TYPE:
-		asn1print_expr(val->value.v_type->module->asn1p,
+		asn1print_expr(val->value.v_type->module
+			? val->value.v_type->module->asn1p : NULL,
 			val->value.v_type->module,
 			val->value.v_type, flags, 0);
 		return 0;
@@ -327,11 +330,19 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 const char *
 asn1p_constraint_string(const asn1p_constraint_t *ct) {
     size_t old_len = all_output_.length;
-    print_method_e old_method = print_method_;
-    print_method_ = GLOBAL_BUFFER;
+    abuf *old_buffer = output_buffer;
+    output_buffer = &all_output_;
     asn1print_constraint(ct, APF_NOINDENT);
-    print_method_ = old_method;
+    output_buffer = old_buffer;
     return &all_output_.buffer[old_len];
+}
+
+void
+asn1print_constraint_append(abuf *buf, const asn1p_constraint_t *ct) {
+    abuf *old_buffer = output_buffer;
+    output_buffer = buf;
+    asn1print_constraint(ct, APF_NOINDENT | APF_DIAGNOSTIC);
+    output_buffer = old_buffer;
 }
 
 static int
@@ -343,7 +354,9 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 	switch(ct->type) {
 	case ACT_EL_TYPE:
 		asn1print_value(ct->containedSubtype, flags);
-		perhaps_subconstraints = 1;
+		/* An expanded object set can retain its written reference. */
+		perhaps_subconstraints = !(flags & APF_DIAGNOSTIC)
+			|| !ct->containedSubtype;
 		break;
 	case ACT_EL_VALUE:
 		asn1print_value(ct->value, flags);
@@ -375,6 +388,7 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 		}
 		assert(ct->el_count != 0);
 		assert(ct->el_count == 1);
+		if(flags & APF_DIAGNOSTIC) safe_printf(" ");
 		asn1print_constraint(ct->elements[0], flags);
 		break;
 	case ACT_CT_WCOMP:
@@ -407,7 +421,8 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 		break;
 	case ACT_CT_CTNG:
 		safe_printf("CONTAINING ");
-		asn1print_expr(ct->value->value.v_type->module->asn1p,
+		asn1print_expr(ct->value->value.v_type->module
+			? ct->value->value.v_type->module->asn1p : NULL,
 			ct->value->value.v_type->module,
 			ct->value->value.v_type,
 			flags, 1);
@@ -423,7 +438,8 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 	case ACT_CA_INT: symno++;   /* Fall through */
 	case ACT_CA_EXC:
 		{
-			char *symtable[] = { " EXCEPT ", " ^ ", " | ", ",",
+			const char *symtable[] = { " EXCEPT ", " ^ ", " | ",
+					(flags & APF_DIAGNOSTIC) ? ", " : ",",
 					"", "(" };
 			unsigned int i;
             if(ct->type == ACT_CA_SET) safe_printf("(");
@@ -590,7 +606,7 @@ asn1print_constraint_explain(const char *dbg_name, asn1p_expr_type_e expr_type,
 static int
 asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1print_flags flags, int level) {
 	int SEQ_OF = 0;
-    int has_space = 0;
+    int has_space = (flags & APF_DIAGNOSTIC) != 0;
 
 #define HAS_SPACE()    \
     do {               \

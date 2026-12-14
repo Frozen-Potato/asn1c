@@ -1,6 +1,8 @@
 #ifndef	ASN1PRINT_H
 #define	ASN1PRINT_H
 
+#include <asn1_buffer.h>
+
 enum asn1print_flags {
 	APF_NOFLAGS,
 	APF_NOINDENT		= 0x01,	/* Disable indentation */
@@ -16,5 +18,6 @@ enum asn1print_flags {
 int asn1print(asn1p_t *asn, enum asn1print_flags flags);
 
 const char *asn1p_constraint_string(const asn1p_constraint_t *ct);
+void asn1print_constraint_append(abuf *buf, const asn1p_constraint_t *ct);
 
 #endif	/* ASN1PRINT_H */

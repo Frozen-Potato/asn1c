@@ -1,0 +1,5 @@
+ModuleParamGovComponents DEFINITIONS ::= BEGIN
+	Q ::= SEQUENCE { a INTEGER }
+	F { Q (WITH COMPONENTS { a (1..3) }):VS } ::= Q (VS)
+	I ::= F { { { a 7 } } }
+END
