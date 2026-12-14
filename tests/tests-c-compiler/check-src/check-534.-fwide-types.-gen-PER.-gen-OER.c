@@ -54,6 +54,30 @@ check_time(const asn_TYPE_descriptor_t *td, char *input, const char *expected) {
     ASN_STRUCT_FREE_CONTENTS_ONLY(*td, &value);
 }
 
+/* A random time is a valid one, and the canonical encoders take it. */
+static void
+check_random(const asn_TYPE_descriptor_t *td) {
+    static const enum asn_transfer_syntax codecs[] = {
+        ATS_DER, ATS_ALIGNED_BASIC_PER, ATS_UNALIGNED_BASIC_PER,
+        ATS_CANONICAL_OER
+    };
+    size_t i;
+    int n;
+
+    for(n = 0; n < 200; n++) {
+        void *value = 0;
+        assert(asn_random_fill(td, &value, 64) == 0);
+        assert(asn_check_constraints(td, value, 0, 0) == 0);
+        for(i = 0; i < sizeof(codecs) / sizeof(codecs[0]); i++) {
+            asn_encode_to_new_buffer_result_t wire =
+                asn_encode_to_new_buffer(0, codecs[i], td, value);
+            assert(wire.result.encoded > 0);
+            free(wire.buffer);
+        }
+        ASN_STRUCT_FREE(*td, value);
+    }
+}
+
 static void
 set_zone(const char *zone) {
 #ifdef _WIN32
@@ -106,6 +130,9 @@ main(void) {
     check_time(&asn_DEF_CanonicalUtc, "240315123456.0Z", 0);
     check_time(&asn_DEF_CanonicalUtc, "240315123456", 0);
     check_time(&asn_DEF_CanonicalUtc, "2403151234+01", 0);
+
+    check_random(&asn_DEF_CanonicalGen);
+    check_random(&asn_DEF_CanonicalUtc);
 
     set_zone("UTC");
     check_time(&asn_DEF_CanonicalGen, "20240115123456", "20240115123456Z");

@@ -360,8 +360,9 @@ UTCTime_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     asn_random_fill_result_t result_skipped = {ARFILL_SKIPPED, 0};
     static const char *values[] = {
-        "700101000000",  "700101000000-0000", "700101000000+0000",
-        "700101000000Z", "821106210623",      "691106210827-0500",
+        /* X.680 47.3: "Z" or a time difference is always present */
+        "7001010000Z",   "700101000000-0000", "700101000000+0000",
+        "700101000000Z", "821106210623Z",     "691106210827-0500",
         "821106210629Z",
     };
     size_t rnd = asn_random_between(0, sizeof(values)/sizeof(values[0])-1);

@@ -147,6 +147,10 @@
       not follow them; a tag without TAG: is refused in a module with other
       INSTRUCTIONS (KNOWN-ISSUES row 380). Tests:
       556-encoding-instructions-OK.asn1, check-555-encoding-warnings.sh.
+    * Fixed: asn_random_fill() of a UTCTime no longer makes values without "Z"
+      or a time difference, which X.680 47.3 forbids and the PER and OER
+      encoders refuse since the change for KNOWN-ISSUES rows 381 and 382.
+      Tests: check-534, tests-randomized 13-UTCTime-bundle.txt.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave
