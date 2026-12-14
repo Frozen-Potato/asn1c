@@ -9,6 +9,10 @@
       COMPONENT constraints that leave no value of the parent type are refused
       while preserving non-empty OPTIONAL and union cases (KNOWN-ISSUES row
       353). Tests: check-502, 502b-502i.
+    * Docs: the Go backend README and the runtime README match the code
+      (CHOICE DEFAULT values, INTEGER beyond 64 bits, open types in lists and
+      under enclosing types, the runtime exports and error table, the release
+      and test-script notes); KNOWN-ISSUES row 359 added.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave

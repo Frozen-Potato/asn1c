@@ -8,14 +8,17 @@ code cannot build without it.
 It contains:
 
 - the shared Go error model (`rt/errors.go`): the `Error` type, the
-  `Code` constants, and one exported sentinel per code;
+  `Code` constants, one exported sentinel per code, the `Reason` constants of a
+  failed PER decode and the allocation-fault hooks;
+- the Go helper types the generated code uses (see "Other exports");
 - the conversion runtime the generated C calls into (`arena.c`,
   `err.c`, `buf.c`, and their headers): the arena allocator that owns
   all flat-memory for one call, the error struct, and the encode
   buffer;
 - a copy of the asn1c skeleton runtime (every `skeletons/*.c`/`*.h` of the
-  fork except `converter-example.c`, in `rt/`) — the APER/XER codec the
-  generated code drives. It is refreshed from the fork by
+  fork except `converter-example.c`, in `rt/`): the APER, UPER and JER codecs
+  the generated code drives (the C XER codec is in it too, but the generated Go
+  package has no XER entry point). It is refreshed from the fork by
   `libasn1compiler_go/rt/sync-skeletons.sh`; do not edit the copies. Its
   license is in the `LICENSE` file beside this README.
 - OER: the module defines `ASN_DISABLE_OER_SUPPORT` by default (matching
@@ -31,21 +34,24 @@ It contains:
 
 ## Requirements
 
+- Go 1.21 or later (`go.mod` says `go 1.21.0`).
 - Linux or Windows, amd64 or arm64. On Windows use the mingw-w64 gcc of
   MSYS2 (UCRT64) for cgo.
 - CGO enabled (`CGO_ENABLED=1`) and a C compiler (gcc or clang)
 
 ## The error model
 
-Every generated `Encode`/`Decode` returns `*rt.Error` on failure:
+Every generated encode and decode function (`Encode`, `Decode<T>`,
+`EncodeUPER`, `DecodeUPER<T>`, and with `-gen-JER` `EncodeJER`,
+`DecodeJER<T>`) returns `*rt.Error` on failure:
 
 ```go
 type Error struct {
-    Code     Code    // int32-typed, one const per C asn1cgo_err_code
+    Code     Code    // one const per C asn1cgo_err_code (CodeOk is 0)
     TypeName string  // innermost ASN.1 type
     Field    string  // innermost member, "" at the PDU root
     Message  string  // constraint path or codec message
-    Reason    Reason // why a PER/APER decode failed, ReasonNone otherwise
+    Reason    Reason // why a PER decode failed (APER, UPER), ReasonNone otherwise
     CType     string // innermost C type of that failure
     BitOffset int64  // bit position of that failure, -1 when unknown
 }
@@ -72,7 +78,8 @@ The codes: `ErrArg`, `ErrAlloc`, `ErrConstraint`, `ErrEncode`,
 `ErrDecode`, `ErrTrailing`, `ErrChoiceNothing`, `ErrChoiceBad`,
 `ErrIOCUnknown`, `ErrIOCMismatch`, `ErrDepth`, `ErrInternal`.
 
-Two more sentinels refine `ErrDecode` for a failed PER/APER decode (an
+Two more sentinels refine `ErrDecode` for a failed PER decode (`Decode`,
+`DecodeUPER`) (an
 error that matches them also matches `ErrDecode`, never `ErrConstraint`):
 `ErrOutOfRange` (`ReasonIntRange`, `ReasonLength`) and `ErrTruncated`
 (`ReasonTruncated`). The other reasons are `ReasonChoiceIndex`,
@@ -86,9 +93,9 @@ error that matches them also matches `ErrDecode`, never `ErrConstraint`):
 | `ErrArg` | nil receiver | **nil or empty input** (`Decode(nil)`, `Decode([]byte{})`) |
 | `ErrAlloc` | yes (see the encoder-OOM note below) | yes |
 | `ErrConstraint` | value outside a declared range/size/alphabet | decoded value violates a constraint |
-| `ErrEncode` | the APER encoder failed | never |
-| `ErrDecode` | never | malformed bytes, including an IE id the spec's object set does not list |
-| `ErrTrailing` | never | bytes left after the PDU |
+| `ErrEncode` | the APER, UPER or JER encoder failed | never |
+| `ErrDecode` | never | malformed bytes, including an IE id the spec's object set does not list (unless the package was generated with `-fopen-type-unknown`); also a trip of the C stack guard |
+| `ErrTrailing` | never | bytes left after the PDU (`DecodeJER`: anything but white space) |
 | `ErrChoiceNothing`, `ErrChoiceBad` | a CHOICE with no / an invalid `Present` | defensive only (the codec never yields these) |
 | `ErrIOCUnknown` | the IE id is not in the governing object set | defensive only; an unknown id is rejected earlier as `ErrDecode` |
 | `ErrIOCMismatch` | the id is known, but the value's `Present` is not the alternative that id governs | defensive only |
@@ -114,7 +121,27 @@ when the failure site matters.
 The package also exposes the deterministic allocation-fault hooks the
 generated code's tests use (`ArenaBalance`, `ArenaFailAt`,
 `ArenaEvents`). Consumer code ordinarily never needs them; they exist
-so a build can prove every error path frees its arena.
+so a build can prove every error path frees its arena. `ArenaBalance` always
+works; `ArenaFailAt` and `ArenaEvents` do something only in a build with
+`-tags asn1cgo_faults` (test-only, single-threaded) and are no-ops otherwise.
+
+## Other exports
+
+Besides the error model, the module exports these for the generated code and
+for code that handles its values:
+
+- `Codec` (`CodecNone`, `CodecBER`, `CodecOER`, `CodecUPER`, `CodecAPER`,
+  `CodecJER`, `CodecXER`) with `String()`, `OpenTypeRaw` (`Codec`, `Bytes`)
+  and `ChoiceUnknown` (`Codec`, `Index`, `Bytes`): the value of an open type
+  whose id the module does not know and the alternative of an extensible
+  CHOICE it does not know, kept as received (packages generated with
+  `-fopen-type-unknown`; `rt/opentype.go`).
+- `IntegerBig`, `IntegerFromBig` and `IntegerFromInt64` (`rt/integer.go`): an
+  INTEGER the generated package holds as `[]byte`, the two's complement
+  content octets (X.690 8.3), to and from `math/big` and `int64`.
+- `RealFromFloat64`, `RealToFloat64`, `RealFromDecimal`, `RealDecimal`,
+  `RealFromBase2`, `RealBase2` and `ErrReal` (`rt/real.go`): a REAL the
+  generated package holds as `[]byte`, its content octets (X.690 8.5).
 
 ## Layout
 
@@ -125,6 +152,11 @@ rt/go/            (the module root, tagged libasn1compiler_go/rt/go/vX.Y.Z)
   LICENSE         the asn1c upstream license (the skeleton runtime)
   rt/
     errors.go     the Go error model + the one cgo surface
+    faults.go     the asn1cgo_faults build tag (allocation-fault injection)
+    opentype.go   Codec, OpenTypeRaw, ChoiceUnknown
+    integer.go    IntegerBig, IntegerFromBig, IntegerFromInt64
+    real.go       the REAL helpers
+    arena_internal.go, *_test.go   this package's own tests
     arena.c/.h    the chunked arena allocator
     err.c/.h      the C error struct and codes
     buf.c         the encode-buffer free routine
@@ -135,6 +167,8 @@ rt/go/            (the module root, tagged libasn1compiler_go/rt/go/vX.Y.Z)
 ## Versioning
 
 The module is versioned in lockstep with the generator: the generator
-embeds one version string and every generated `go.mod` requires the rt
-module at exactly that version. Pick the pair together; a generated
-tree pins the matching rt in its `require` line.
+embeds one version string (`ASN1CGO_RT_VERSION` in `go_entry.c`) and every
+generated `go.mod` requires the rt module at exactly that version. Pick the
+pair together; a generated tree pins the matching rt in its `require` line.
+The steps to publish a new version are under "Runtime module" in the Go
+backend README.
