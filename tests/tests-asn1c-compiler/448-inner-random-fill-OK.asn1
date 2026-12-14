@@ -23,8 +23,10 @@ BEGIN
 	R1 ::= R (WITH COMPONENTS { ..., b PRESENT, c ABSENT })
 	R2 ::= R (WITH COMPONENTS { ..., a (2), b (1) PRESENT })
 	R3 ::= R (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT })
-	-- not a value of any type: nothing can be drawn
-	R4 ::= R (WITH COMPONENTS { ..., b PRESENT } ^ WITH COMPONENTS { ..., b ABSENT })
+	-- R4 has no value (X.680 49.7 makes it illegal); it is accepted only because an
+	-- intersection with a union of WITH COMPONENTS is not yet analysed (KNOWN-ISSUES
+	-- row 356). check-448 uses it to test that asn_random_fill() fails.
+	R4 ::= R ((WITH COMPONENTS { ..., b (0) } | WITH COMPONENTS { ..., b (1) }) ^ WITH COMPONENTS { ..., b (2) PRESENT })
 
 	-- in a member, nested, in a list, in a CHOICE
 	N ::= SEQUENCE {

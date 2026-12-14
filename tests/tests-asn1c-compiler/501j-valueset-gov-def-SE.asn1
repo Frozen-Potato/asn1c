@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- Value set outside constrained defined type governor (X.683 8.12).
+ModuleValuesetGovDefSE DEFINITIONS ::= BEGIN
+	Small ::= INTEGER (1..5)
+	F { Small:VS } ::= INTEGER (VS)
+	I ::= F { { 6 } }
+END

@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- Defined value set reference outside INTEGER (1..5) governor (X.683 8.12).
+ModuleValuesetGovRefSE DEFINITIONS ::= BEGIN
+	S INTEGER ::= { 6 }
+	F { INTEGER (1..5):VS } ::= INTEGER (VS)
+	I ::= F { S }
+END

@@ -34,3 +34,4 @@ dist_check_SCRIPTS += check-default-card.sh
 dist_check_SCRIPTS += check-param-names.sh
 dist_check_SCRIPTS += check-param-actual.sh
 dist_check_SCRIPTS += check-param-warning.sh
+dist_check_SCRIPTS += check-param-gov-diag.sh

@@ -941,6 +941,367 @@ wcomps_is_empty(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
 	}
 }
 
+struct ct_list {
+	asn1p_constraint_t **items;
+	unsigned int count;
+	unsigned int cap;
+};
+
+static int
+ct_list_push(struct ct_list *l, asn1p_constraint_t *ct) {
+	if(l->count >= l->cap) {
+		unsigned int ncap = l->cap ? l->cap * 2 : 8;
+		asn1p_constraint_t **nitems = realloc(
+			l->items, ncap * sizeof(*nitems));
+		if(!nitems) return -1;
+		l->items = nitems;
+		l->cap = ncap;
+	}
+	l->items[l->count++] = ct;
+	return 0;
+}
+
+static void
+collect_inner_isect(asn1p_constraint_t *ct, struct ct_list *wcomps,
+		    struct ct_list *wcomp) {
+	unsigned int i;
+	if(!ct) return;
+	switch(ct->type) {
+	case ACT_CT_WCOMPS:
+		ct_list_push(wcomps, ct);
+		break;
+	case ACT_CT_WCOMP:
+		if(ct->el_count == 1)
+			ct_list_push(wcomp, ct->elements[0]);
+		break;
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) continue;
+			collect_inner_isect(ct->elements[i], wcomps, wcomp);
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+static asn1p_constraint_t *
+find_named_constraint(asn1p_constraint_t *w, const char *name) {
+	unsigned int first = (w->el_count && w->elements[0]->type == ACT_EL_EXT)
+		? 1 : 0;
+	unsigned int i;
+	for(i = first; i < w->el_count; i++) {
+		const char *n = inner_name(w->elements[i]);
+		if(n && !strcmp(n, name))
+			return w->elements[i];
+	}
+	return NULL;
+}
+
+static int
+wcomps_isect_is_empty(arg_t *arg, asn1p_expr_t *terminal,
+		      asn1p_constraint_t **wcomps, unsigned int wcount,
+		      const char **empty_comp) {
+	asn1p_expr_type_e t = terminal->expr_type;
+	asn1p_expr_t *m;
+	int idx, flags;
+	unsigned int k;
+
+	if(wcount == 0) return 0;
+	if(inner_is_skipped_type(t)) return 0;
+
+	if(t == ASN_CONSTR_SEQUENCE || t == ASN_CONSTR_SET) {
+		for(idx = 0;
+		    (m = asn1f_inner_component_at(terminal, idx, &flags));
+		    idx++) {
+			int can_present = 1;
+			int can_absent = (flags & ASN1F_INNER_OPTIONAL) ? 1 : 0;
+			struct ct_list vals = { 0, 0, 0 };
+			const char *sub = NULL;
+
+			if(!m->Identifier) continue;
+			for(k = 0; k < wcount; k++) {
+				asn1p_constraint_t *w = wcomps[k];
+				int full = !(w->el_count
+					     && w->elements[0]->type == ACT_EL_EXT);
+				asn1p_constraint_t *nc = find_named_constraint(
+					w, m->Identifier);
+				if(!nc) {
+					if(full) can_present = 0;
+					continue;
+				}
+				if(nc->presence == ACPRES_ABSENT) {
+					can_present = 0;
+				} else if(nc->presence == ACPRES_PRESENT
+					  || (nc->presence == ACPRES_DEFAULT && full)) {
+					can_absent = 0;
+				}
+				if(nc->el_count == 1)
+					ct_list_push(&vals, nc->elements[0]);
+			}
+			if(can_present && vals.count > 0) {
+				asn1p_constraint_t ic;
+				asn1p_constraint_t *comb;
+				if(vals.count == 1) {
+					comb = vals.items[0];
+				} else {
+					memset(&ic, 0, sizeof(ic));
+					ic.type = ACT_CA_INT;
+					ic.elements = vals.items;
+					ic.el_count = vals.count;
+					ic.el_size = vals.count;
+					comb = &ic;
+				}
+				if(child_is_empty(arg, m, comb, &sub))
+					can_present = 0;
+			}
+			free(vals.items);
+			if(!can_present && !can_absent) {
+				*empty_comp = sub ? sub : m->Identifier;
+				return 1;
+			}
+		}
+		return 0;
+	}
+
+	if(t == ASN_CONSTR_CHOICE) {
+		int any_full_or_present = 0;
+		int has_ext = 0;
+
+		TQ_FOR(m, &terminal->members, next) {
+			if(m->expr_type == A1TC_EXTENSIBLE) {
+				has_ext = 1;
+				break;
+			}
+		}
+		for(k = 0; k < wcount; k++) {
+			asn1p_constraint_t *w = wcomps[k];
+			int full = !(w->el_count
+				     && w->elements[0]->type == ACT_EL_EXT);
+			unsigned int first = full ? 0 : 1;
+			unsigned int i;
+			if(full) any_full_or_present = 1;
+			for(i = first; i < w->el_count; i++) {
+				if(w->elements[i]->presence == ACPRES_PRESENT) {
+					any_full_or_present = 1;
+					break;
+				}
+			}
+		}
+		for(idx = 0;
+		    (m = asn1f_inner_component_at(terminal, idx, &flags));
+		    idx++) {
+			int can_choose = 1;
+			struct ct_list vals = { 0, 0, 0 };
+			const char *sub = NULL;
+
+			if(!m->Identifier) continue;
+			for(k = 0; k < wcount; k++) {
+				asn1p_constraint_t *w = wcomps[k];
+				int full = !(w->el_count
+					     && w->elements[0]->type == ACT_EL_EXT);
+				unsigned int first = full ? 0 : 1;
+				unsigned int i;
+				asn1p_constraint_t *nc = NULL;
+
+				for(i = first; i < w->el_count; i++) {
+					const char *n = inner_name(w->elements[i]);
+					if(!n) continue;
+					if(!strcmp(n, m->Identifier)) {
+						nc = w->elements[i];
+					} else if(w->elements[i]->presence
+						  == ACPRES_PRESENT) {
+						can_choose = 0;
+					}
+				}
+				if(!nc) {
+					if(full) can_choose = 0;
+				} else {
+					if(nc->presence == ACPRES_ABSENT)
+						can_choose = 0;
+					if(nc->el_count == 1)
+						ct_list_push(&vals, nc->elements[0]);
+				}
+			}
+			if(can_choose && vals.count > 0) {
+				asn1p_constraint_t ic;
+				asn1p_constraint_t *comb;
+				if(vals.count == 1) {
+					comb = vals.items[0];
+				} else {
+					memset(&ic, 0, sizeof(ic));
+					ic.type = ACT_CA_INT;
+					ic.elements = vals.items;
+					ic.el_count = vals.count;
+					ic.el_size = vals.count;
+					comb = &ic;
+				}
+				if(child_is_empty(arg, m, comb, &sub))
+					can_choose = 0;
+			}
+			free(vals.items);
+			if(can_choose)
+				return 0;
+		}
+		if(has_ext && !any_full_or_present)
+			return 0;
+		*empty_comp = NULL;
+		return 1;
+	}
+
+	return 0;
+}
+
+static int
+child_implies(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *sub_ct,
+	      asn1p_constraint_t *sup_ct) {
+	asn1p_expr_t *cterm;
+	asn1p_constraint_t *own;
+	asn1p_constraint_t *lhs = sub_ct;
+	asn1p_constraint_t ic, exc;
+	asn1p_constraint_t *ic_elems[2];
+	asn1p_constraint_t *exc_elems[2];
+
+	if(!sup_ct) return 1;
+	cterm = asn1f_find_terminal_type(arg, comp);
+	if(!cterm || cterm->expr_type == A1TC_INVALID
+	   || cterm->expr_type == A1TC_REFERENCE
+	   || (cterm->expr_type & ASN_CLASSFIELD_MASK)
+	   || cterm->lhs_params)
+		return 0;
+	if(inner_is_skipped_type(cterm->expr_type))
+		return 0;
+
+	own = comp->combined_constraints
+		? comp->combined_constraints : comp->constraints;
+	if(own && lhs) {
+		memset(&ic, 0, sizeof(ic));
+		ic.type = ACT_CA_INT;
+		ic_elems[0] = own;
+		ic_elems[1] = lhs;
+		ic.elements = ic_elems;
+		ic.el_count = 2;
+		ic.el_size = 2;
+		lhs = &ic;
+	} else if(!lhs) {
+		lhs = own;
+	}
+	if(!lhs) return 0;
+
+	memset(&exc, 0, sizeof(exc));
+	exc.type = ACT_CA_EXC;
+	exc_elems[0] = lhs;
+	exc_elems[1] = sup_ct;
+	exc.elements = exc_elems;
+	exc.el_count = 2;
+	exc.el_size = 2;
+	return range_is_empty(comp, cterm->expr_type, &exc);
+}
+
+static int
+wcomps_except_is_empty(arg_t *arg, asn1p_expr_t *terminal,
+		       asn1p_constraint_t *a, asn1p_constraint_t *b,
+		       const char **empty_comp) {
+	struct ct_list wa = { 0, 0, 0 };
+	struct ct_list dummy = { 0, 0, 0 };
+	asn1p_expr_type_e t = terminal->expr_type;
+	int full_b;
+	asn1p_expr_t *m;
+	int idx, flags;
+	unsigned int k;
+	int covered = 1;
+
+	if(!a || !b || b->type != ACT_CT_WCOMPS) return 0;
+	if(inner_is_skipped_type(t)) return 0;
+
+	collect_inner_isect(a, &wa, &dummy);
+	free(dummy.items);
+	if(wa.count == 0) {
+		free(wa.items);
+		return 0;
+	}
+	full_b = !(b->el_count && b->elements[0]->type == ACT_EL_EXT);
+
+	if(t == ASN_CONSTR_SEQUENCE || t == ASN_CONSTR_SET) {
+		for(idx = 0;
+		    (m = asn1f_inner_component_at(terminal, idx, &flags));
+		    idx++) {
+			int can_pres_a = 1;
+			int can_abs_a = (flags & ASN1F_INNER_OPTIONAL) ? 1 : 0;
+			int can_pres_b = 1;
+			int can_abs_b = can_abs_a;
+			struct ct_list vals_a = { 0, 0, 0 };
+			asn1p_constraint_t *nc_b;
+			asn1p_constraint_t *val_b = NULL;
+
+			if(!m->Identifier) continue;
+			for(k = 0; k < wa.count; k++) {
+				asn1p_constraint_t *w = wa.items[k];
+				int full_a = !(w->el_count
+					       && w->elements[0]->type == ACT_EL_EXT);
+				asn1p_constraint_t *nc = find_named_constraint(
+					w, m->Identifier);
+				if(!nc) {
+					if(full_a) can_pres_a = 0;
+					continue;
+				}
+				if(nc->presence == ACPRES_ABSENT)
+					can_pres_a = 0;
+				else if(nc->presence == ACPRES_PRESENT
+					|| (nc->presence == ACPRES_DEFAULT && full_a))
+					can_abs_a = 0;
+				if(nc->el_count == 1)
+					ct_list_push(&vals_a, nc->elements[0]);
+			}
+
+			nc_b = find_named_constraint(b, m->Identifier);
+			if(!nc_b) {
+				if(full_b) can_pres_b = 0;
+			} else {
+				if(nc_b->presence == ACPRES_ABSENT)
+					can_pres_b = 0;
+				else if(nc_b->presence == ACPRES_PRESENT
+					|| (nc_b->presence == ACPRES_DEFAULT && full_b))
+					can_abs_b = 0;
+				if(nc_b->el_count == 1)
+					val_b = nc_b->elements[0];
+			}
+
+			if((can_pres_a && !can_pres_b)
+			   || (can_abs_a && !can_abs_b)) {
+				covered = 0;
+			} else if(can_pres_a && val_b) {
+				asn1p_constraint_t ic;
+				asn1p_constraint_t *comb = NULL;
+				if(vals_a.count == 1) {
+					comb = vals_a.items[0];
+				} else if(vals_a.count > 1) {
+					memset(&ic, 0, sizeof(ic));
+					ic.type = ACT_CA_INT;
+					ic.elements = vals_a.items;
+					ic.el_count = vals_a.count;
+					ic.el_size = vals_a.count;
+					comb = &ic;
+				}
+				if(!child_implies(arg, m, comb, val_b))
+					covered = 0;
+			}
+			free(vals_a.items);
+			if(!covered) break;
+		}
+		free(wa.items);
+		if(covered) {
+			*empty_comp = NULL;
+			return 1;
+		}
+		return 0;
+	}
+
+	free(wa.items);
+	return 0;
+}
+
 static int
 inner_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 	       asn1p_constraint_t *ct, const char **empty_comp) {
@@ -976,11 +1337,17 @@ inner_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 		const char *wcomp_name = NULL;
 		int is_list = (terminal->expr_type == ASN_CONSTR_SEQUENCE_OF
 			       || terminal->expr_type == ASN_CONSTR_SET_OF);
+		struct ct_list wcomps = { 0, 0, 0 };
+		struct ct_list wcomp = { 0, 0, 0 };
+
 		for(i = 0; i < ct->el_count; i++) {
 			if(ct->elements[i]->type == ACT_EL_EXT) continue;
 			if(inner_is_empty(arg, comp, terminal, ct->elements[i],
-					  empty_comp))
+					  empty_comp)) {
+				free(wcomps.items);
+				free(wcomp.items);
 				return 1;
+			}
 			if(is_list
 			   && size_excludes_zero(arg, comp, terminal,
 						 ct->elements[i]))
@@ -996,8 +1363,43 @@ inner_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 		}
 		if(has_nonzero_size && has_empty_wcomp) {
 			*empty_comp = wcomp_name;
+			free(wcomps.items);
+			free(wcomp.items);
 			return 1;
 		}
+
+		collect_inner_isect(ct, &wcomps, &wcomp);
+		if(wcomps.count >= 2
+		   && wcomps_isect_is_empty(arg, terminal, wcomps.items,
+					    wcomps.count, empty_comp)) {
+			free(wcomps.items);
+			free(wcomp.items);
+			return 1;
+		}
+		if(is_list && wcomp.count >= 2
+		   && (has_nonzero_size
+		       || (comp->combined_constraints
+			   && size_excludes_zero(arg, comp, terminal,
+						 comp->combined_constraints)))) {
+			asn1p_expr_t *el = TQ_FIRST(&terminal->members);
+			if(el) {
+				asn1p_constraint_t ic;
+				memset(&ic, 0, sizeof(ic));
+				ic.type = ACT_CA_INT;
+				ic.elements = wcomp.items;
+				ic.el_count = wcomp.count;
+				ic.el_size = wcomp.count;
+				if(child_is_empty(arg, el, &ic, &wcomp_name)) {
+					*empty_comp = wcomp_name
+						? wcomp_name : el->Identifier;
+					free(wcomps.items);
+					free(wcomp.items);
+					return 1;
+				}
+			}
+		}
+		free(wcomps.items);
+		free(wcomp.items);
 		return 0;
 	}
 	case ACT_CA_UNI:
@@ -1021,9 +1423,15 @@ inner_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 		return 0;
 	}
 	case ACT_CA_EXC:
-		if(ct->el_count >= 1)
-			return inner_is_empty(arg, comp, terminal,
-					      ct->elements[0], empty_comp);
+		if(ct->el_count >= 1
+		   && inner_is_empty(arg, comp, terminal,
+				     ct->elements[0], empty_comp))
+			return 1;
+		if(ct->el_count >= 2
+		   && wcomps_except_is_empty(arg, terminal,
+					     ct->elements[0], ct->elements[1],
+					     empty_comp))
+			return 1;
 		return 0;
 	default:
 		return 0;

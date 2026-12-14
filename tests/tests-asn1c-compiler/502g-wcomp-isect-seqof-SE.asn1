@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- SEQUENCE OF with SIZE excluding 0 and disjoint WITH COMPONENT intersection (X.680 49.7).
+ModuleWcompIsectSeqofSE DEFINITIONS ::= BEGIN
+	L ::= SEQUENCE (SIZE (1..5)) OF INTEGER
+	L2 ::= L (WITH COMPONENT (1..3) ^ WITH COMPONENT (5..7))
+END

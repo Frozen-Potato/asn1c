@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- Intersection of empty inner constraint and PRESENT leaves no value (X.680 49.7).
+ModuleWcompsIsectEmptyPresentSE DEFINITIONS ::= BEGIN
+	S ::= SEQUENCE {
+		a INTEGER OPTIONAL
+	} (WITH COMPONENTS { ..., a (5..2) } ^ WITH COMPONENTS { ..., a PRESENT })
+END

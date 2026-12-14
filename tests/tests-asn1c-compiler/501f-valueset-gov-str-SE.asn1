@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- String value in value set outside IA5String SIZE governor (X.683 8.12).
+ModuleValuesetGovStrSE DEFINITIONS ::= BEGIN
+	F { IA5String (SIZE (1..3)):VS } ::= IA5String (VS)
+	I ::= F { { "abcd" } }
+END

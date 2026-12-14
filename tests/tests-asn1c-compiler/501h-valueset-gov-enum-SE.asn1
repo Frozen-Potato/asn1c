@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- ENUMERATED value in value set outside governor (X.683 8.12).
+ModuleValuesetGovEnumSE DEFINITIONS ::= BEGIN
+	E ::= ENUMERATED { a(0), b(1), c(2) }
+	F { E (a | b):VS } ::= E (VS)
+	I ::= F { { c } }
+END

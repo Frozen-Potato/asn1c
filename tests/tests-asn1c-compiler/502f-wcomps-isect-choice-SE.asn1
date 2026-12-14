@@ -1,0 +1,8 @@
+-- SE: Fixer error expected
+-- Intersection of CHOICE PRESENT on different alternatives leaves no value (X.680 49.7).
+ModuleWcompsIsectChoiceSE DEFINITIONS ::= BEGIN
+	C ::= CHOICE {
+		x INTEGER,
+		y INTEGER
+	} (WITH COMPONENTS { ..., x PRESENT } ^ WITH COMPONENTS { ..., y PRESENT })
+END

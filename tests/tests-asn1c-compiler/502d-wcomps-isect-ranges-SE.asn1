@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- Intersection of disjoint ranges on a mandatory component leaves no value (X.680 49.7).
+ModuleWcompsIsectRangesSE DEFINITIONS ::= BEGIN
+	S ::= SEQUENCE {
+		a INTEGER
+	} (WITH COMPONENTS { ..., a (1..3) } ^ WITH COMPONENTS { ..., a (5..7) })
+END

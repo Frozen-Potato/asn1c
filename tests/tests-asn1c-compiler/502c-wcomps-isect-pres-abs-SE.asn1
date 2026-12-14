@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- Intersection of PRESENT and ABSENT on the same component leaves no value (X.680 49.7).
+ModuleWcompsIsectPresAbsSE DEFINITIONS ::= BEGIN
+	S ::= SEQUENCE {
+		a INTEGER OPTIONAL
+	} (WITH COMPONENTS { ..., a PRESENT } ^ WITH COMPONENTS { ..., a ABSENT })
+END

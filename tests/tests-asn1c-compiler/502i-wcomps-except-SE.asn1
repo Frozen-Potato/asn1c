@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- EXCEPT where subtrahend covers all values of minuend leaves no value (X.680 49.7).
+ModuleWcompsExceptSE DEFINITIONS ::= BEGIN
+	S ::= SEQUENCE {
+		a INTEGER
+	} (WITH COMPONENTS { ..., a (1..5) } EXCEPT WITH COMPONENTS { ..., a (1..10) })
+END

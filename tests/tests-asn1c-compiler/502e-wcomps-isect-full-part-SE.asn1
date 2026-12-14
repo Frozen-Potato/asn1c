@@ -1,0 +1,8 @@
+-- SE: Fixer error expected
+-- FullSpecification omitting b intersected with PartialSpecification requiring b PRESENT (X.680 49.7).
+ModuleWcompsIsectFullPartSE DEFINITIONS ::= BEGIN
+	S ::= SEQUENCE {
+		a INTEGER OPTIONAL,
+		b INTEGER OPTIONAL
+	} (WITH COMPONENTS { a (1..5) } ^ WITH COMPONENTS { ..., b PRESENT })
+END

@@ -1,3 +1,15 @@
+0.9.30-go.30:
+    * Fixed: value set actual parameters outside their governor's subtype
+      constraints (INTEGER, ENUMERATED, BOOLEAN, string SIZE/FROM/values,
+      defined value set references, and extensible additions) are refused, and
+      governor diagnostics now print the full governor including its
+      constraints (KNOWN-ISSUES rows 352, 354). Tests:
+      501-valueset-gov-OK.asn1, 501b-501j, check-param-gov-diag.sh.
+    * Fixed: intersections and EXCEPT of inner WITH COMPONENTS and WITH
+      COMPONENT constraints that leave no value of the parent type are refused
+      while preserving non-empty OPTIONAL and union cases (KNOWN-ISSUES row
+      353). Tests: check-502, 502b-502i.
+
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave
       no value of the parent type (mandatory, DEFAULT, OPTIONAL PRESENT,

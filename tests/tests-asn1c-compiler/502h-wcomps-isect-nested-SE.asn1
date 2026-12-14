@@ -1,0 +1,9 @@
+-- SE: Fixer error expected
+-- Nested SEQUENCE inner WITH COMPONENTS intersection leaves no value (X.680 49.7).
+ModuleWcompsIsectNestedSE DEFINITIONS ::= BEGIN
+	Inner ::= SEQUENCE { x INTEGER }
+	Outer ::= SEQUENCE {
+		s Inner
+	} (WITH COMPONENTS { ..., s (WITH COMPONENTS { ..., x (1..3) }) }
+	   ^ WITH COMPONENTS { ..., s (WITH COMPONENTS { ..., x (5..7) }) })
+END

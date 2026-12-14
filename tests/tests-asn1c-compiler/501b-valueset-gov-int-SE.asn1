@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Value set actual parameter outside INTEGER (1..5) governor (X.683 8.12).
+ModuleValuesetGovIntSE DEFINITIONS ::= BEGIN
+	F { INTEGER (1..5):VS } ::= INTEGER (VS)
+	I ::= F { { 6 } }
+END
