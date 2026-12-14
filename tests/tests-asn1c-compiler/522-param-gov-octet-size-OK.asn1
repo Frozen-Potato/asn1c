@@ -1,0 +1,4 @@
+ParamGovOctetSizeOK DEFINITIONS ::= BEGIN
+F { OCTET STRING (SIZE (1)):VS } ::= OCTET STRING (VS)
+I ::= F { { 'AB'H | '101'B } }
+END

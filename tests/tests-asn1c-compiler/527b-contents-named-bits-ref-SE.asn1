@@ -1,0 +1,4 @@
+Contents DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Named ::= BIT STRING { a(0) }
+Bad ::= Named (ENCODED BY { 1 2 3 })
+END

@@ -1,0 +1,18 @@
+Contents DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS encoding, arc FROM Other;
+iso BOOLEAN ::= TRUE
+n INTEGER ::= 1
+rel RELATIVE-OID ::= { 98 }
+prefix OBJECT IDENTIFIER ::= { 1 2 }
+Registered ::= OCTET STRING (ENCODED BY { iso standard 8571 })
+Unknown ::= OCTET STRING (ENCODED BY { 1 2 nope })
+Numbers ::= OCTET STRING (ENCODED BY { n free(arc) 3 })
+Qualified ::= OCTET STRING (ENCODED BY { 1 2 Other.arc })
+Based ::= OCTET STRING (ENCODED BY { prefix rel 3 })
+ImportedEncoding ::= OCTET STRING (ENCODED BY encoding)
+END
+Other DEFINITIONS ::= BEGIN
+arc INTEGER ::= 2
+local INTEGER ::= 3
+encoding OBJECT IDENTIFIER ::= { 1 2 local }
+END

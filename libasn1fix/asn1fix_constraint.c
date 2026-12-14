@@ -77,43 +77,157 @@ oid_component(const uint8_t *p, const uint8_t *end, int *can_have_number) {
 	return oid_word_end(p, end);
 }
 
+static asn1p_expr_t *
+oid_lookup_arc(arg_t *arg, const uint8_t *start, const uint8_t *end) {
+	asn1p_ref_t *ref = asn1p_ref_new(arg->expr->_lineno, arg->mod);
+	asn1p_expr_t *assignment = NULL;
+	int status;
+
+	if(!ref) return NULL;
+	if(isupper(*start)) {
+		const uint8_t *word = oid_word_end(start, end);
+		const uint8_t *dot = oid_skip_space(word, end);
+		char *module = strndup((const char *)start, (size_t)(word - start));
+		if(!module) goto done;
+		status = asn1p_ref_add_component(ref, module, RLT_UNKNOWN);
+		free(module);
+		if(status) goto done;
+		start = oid_skip_space(dot + 1, end);
+	}
+	{
+		char *name = strndup((const char *)start, (size_t)(end - start));
+		if(!name) goto done;
+		status = asn1p_ref_add_component(ref, name, RLT_lowercase);
+		free(name);
+		if(!status) assignment = asn1f_lookup_symbol(arg, NULL, ref);
+	}
+done:
+	asn1p_ref_free(ref);
+	return assignment;
+}
+
 static int
-oid_brace_notation(const asn1p_value_t *value) {
+oid_arc_equals(const uint8_t *p, const uint8_t *end, const char *name) {
+	size_t length = (size_t)(end - p);
+	return length == strlen(name) && !memcmp(p, name, length);
+}
+
+static int
+oid_named_root(const uint8_t *p, const uint8_t *end) {
+	if(oid_arc_equals(p, end, "iso")) return 1;
+	if(oid_arc_equals(p, end, "itu-t") || oid_arc_equals(p, end, "ccitt"))
+		return 0;
+	if(oid_arc_equals(p, end, "joint-iso-itu-t")
+	   || oid_arc_equals(p, end, "joint-iso-ccitt")) return 2;
+	return -1;
+}
+
+static int
+oid_check_arc(arg_t *arg, const asn1p_constraint_t *ct,
+              const uint8_t *p, const uint8_t *end, int number_form,
+              unsigned int *position, int *root) {
+	asn1p_expr_t *assignment, *type = NULL;
+	const char *reason;
+	int name_size = (int)(end - p);
+
+	if(isdigit(*p)) {
+		if(!*position && end - p == 1) *root = *p - '0';
+		return 1;
+	}
+	if(!number_form && !*position && (*root = oid_named_root(p, end)) >= 0)
+		return 1;
+	if(!number_form && *position == 1 && *root == 1
+	   && (oid_arc_equals(p, end, "standard")
+	       || oid_arc_equals(p, end, "registration-authority")
+	       || oid_arc_equals(p, end, "identified-organization"))) return 1;
+
+	assignment = oid_lookup_arc(arg, p, end);
+	if(!assignment && !number_form && *position && islower(*p)) {
+		WARNING("%s at line %d: ENCODED BY arc `%.*s` is not a known "
+		        "value or registered name (X.680 32.7)",
+		        arg->expr->Identifier ? arg->expr->Identifier : "?",
+		        ct->_lineno, name_size, (const char *)p);
+		return 1;
+	}
+	if(assignment && assignment->meta_type == AMT_VALUE && assignment->value)
+		type = asn1f_find_terminal_type(arg, assignment);
+	if(type && type->expr_type == ASN_BASIC_INTEGER) {
+		asn1p_expr_t *value = asn1f_find_terminal_value(arg, assignment);
+		if(value && value->value && value->value->type == ATV_INTEGER
+		   && value->value->value.v_integer >= 0) {
+			if(!*position && value->value->value.v_integer <= 2)
+				*root = (int)value->value->value.v_integer;
+			return 1;
+		}
+		reason = "requires a non-negative INTEGER value (X.680 32.4)";
+	} else if(!number_form && !*position && type
+	          && type->expr_type == ASN_BASIC_OBJECT_IDENTIFIER) {
+		/* The prefix already supplies at least two arcs. */
+		*position = 1;
+		return 1;
+	} else if(!number_form && *position >= 2 && type
+	          && type->expr_type == ASN_BASIC_RELATIVE_OID) {
+		return 1;
+	} else if(number_form) {
+		reason = "requires a non-negative INTEGER value (X.680 32.4)";
+	} else if(!*position) {
+		reason = "requires a root name, number or OBJECT IDENTIFIER value "
+		         "(X.680 32.3-32.5)";
+	} else {
+		reason = "requires an INTEGER or an applicable RELATIVE-OID value "
+		         "(X.680 32.4, 32.6)";
+	}
+	FATAL("%s at line %d: ENCODED BY arc `%.*s` %s",
+	      arg->expr->Identifier ? arg->expr->Identifier : "?",
+	      ct->_lineno, name_size, (const char *)p, reason);
+	return -1;
+}
+
+/* Parse the opaque notation without normalizing its source text. */
+static int
+oid_brace_notation(arg_t *arg, const asn1p_constraint_t *ct,
+                   const asn1p_value_t *value) {
 	const uint8_t *p = value->value.string.buf;
 	const uint8_t *end;
-	int have_component = 0;
+	unsigned int position = 0;
+	int root = -1;
 
 	if(!p || value->value.string.size < 3 || *p != '{') return 0;
 	end = p + value->value.string.size - 1;
 	if(*end != '}') return 0;
 	p = oid_skip_space(p + 1, end);
 	while(p && p < end) {
-		int can_have_number;
+		int can_have_number, number_form = 0;
+		const uint8_t *arc = p;
 		const uint8_t *next = oid_component(p, end, &can_have_number);
 		if(!next || (next < end && isalnum(*next))) return 0;
 		p = oid_skip_space(next, end);
 		if(p && p < end && can_have_number && *p == '(') {
-			p = oid_skip_space(p + 1, end);
-			if(!p) return 0;
-			next = oid_component(p, end, &can_have_number);
+			arc = oid_skip_space(p + 1, end);
+			if(!arc) return 0;
+			next = oid_component(arc, end, &can_have_number);
 			if(!next) return 0;
 			p = oid_skip_space(next, end);
 			if(!p || p == end || *p != ')') return 0;
 			p = oid_skip_space(p + 1, end);
+			number_form = 1;
 		}
-		have_component = 1;
+		if(oid_check_arc(arg, ct, arc, next, number_form, &position, &root) < 0)
+			return -1;
+		position++;
 	}
-	return p && have_component;
+	return p && position;
 }
 
 static int
-constraint_encoding_is_oid(arg_t *arg, const asn1p_value_t *value) {
+constraint_encoding_is_oid(arg_t *arg, const asn1p_constraint_t *ct) {
+	const asn1p_value_t *value = ct->encoding;
 	asn1p_ref_t *ref;
 	asn1p_expr_t *assignment;
 	asn1p_expr_t *type;
 
 	if(value->type == ATV_UNPARSED)
-		return oid_brace_notation(value);
+		return oid_brace_notation(arg, ct, value);
 	if(value->type != ATV_REFERENCED)
 		return 0;
 
@@ -125,12 +239,54 @@ constraint_encoding_is_oid(arg_t *arg, const asn1p_value_t *value) {
 	}
 	if(!assignment || assignment->meta_type != AMT_VALUE || !assignment->value)
 		return 0;
-	type = WITH_MODULE(assignment->module,
-		asn1f_find_terminal_type(arg, assignment));
-	return type && type->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
-	    && (assignment->value->type == ATV_REFERENCED
-	        || (assignment->value->type == ATV_UNPARSED
-	            && oid_brace_notation(assignment->value)));
+	type = asn1f_find_terminal_type(arg, assignment);
+	if(!type || type->expr_type != ASN_BASIC_OBJECT_IDENTIFIER) return 0;
+	assignment = asn1f_find_terminal_value(arg, assignment);
+	if(!assignment || !assignment->value || assignment->value->type != ATV_UNPARSED)
+		return 0;
+	return WITH_MODULE(assignment->module,
+		oid_brace_notation(arg, ct, assignment->value));
+}
+
+int
+asn1constraint_check_named_bit_contents(arg_t *arg, const asn1p_constraint_t *ct) {
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_CTNG) {
+		FATAL("%s at line %d: a BIT STRING with a NamedBitList cannot "
+		      "have a contents constraint (X.682 11.3)",
+		      arg->expr->Identifier ? arg->expr->Identifier : "?",
+		      ct->_lineno);
+		return -1;
+	}
+	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS) return 0;
+	for(unsigned int i = 0; i < ct->el_count; i++)
+		if(asn1constraint_check_named_bit_contents(arg, ct->elements[i])) return -1;
+	return 0;
+}
+
+/* Contents constraints on the outer type, excluding inner subtyping. */
+static int
+has_contents(const asn1p_constraint_t *ct) {
+	if(!ct || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS)
+		return 0;
+	if(ct->type == ACT_CT_CTNG) return 1;
+	for(unsigned int i = 0; i < ct->el_count; i++)
+		if(has_contents(ct->elements[i])) return 1;
+	return 0;
+}
+
+static const asn1p_constraint_t *
+further_constraint(const asn1p_constraint_t *parent,
+                   const asn1p_constraint_t *local) {
+	int had_contents = has_contents(parent);
+	if(!local || had_contents) return local;
+	if(local->type == ACT_CA_SET) {
+		for(unsigned int i = 0; i < local->el_count; i++) {
+			if(had_contents) return local->elements[i];
+			had_contents = has_contents(local->elements[i]);
+		}
+	}
+	return NULL;
 }
 
 int
@@ -178,7 +334,9 @@ asn1constraint_pullup(arg_t *arg) {
 			}
 		} else {
 			arg->expr = parent_expr;
-			ret = asn1constraint_pullup(arg);
+			ret = parent_expr->module == arg->mod
+				? asn1constraint_pullup(arg)
+				: WITH_MODULE(parent_expr->module, asn1constraint_pullup(arg));
 			arg->expr = expr;
 			if(ret) return ret;
 
@@ -192,6 +350,16 @@ asn1constraint_pullup(arg_t *arg) {
 
 	if(!ct_parent && !ct_expr)
 		return 0;	/* No constraints to consider */
+
+	if(ct_expr) {
+		const asn1p_constraint_t *extra = further_constraint(ct_parent, ct_expr);
+		if(extra) {
+			FATAL("%s at line %d: a contents-constrained type "
+			      "cannot have a further constraint (X.682 11.3)",
+			      expr->Identifier ? expr->Identifier : "?", extra->_lineno);
+			return -1;
+		}
+	}
 
 	/*
 	 * Resolve constraints, if not already resolved.
@@ -327,12 +495,17 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 	/*
 	 * Resolve all possible references, wherever they occur.
 	 */
-	if(ct->encoding && !constraint_encoding_is_oid(arg, ct->encoding)) {
-		FATAL("%s at line %d: ENCODED BY requires an OBJECT IDENTIFIER "
-			"value (X.682 11.2)",
-			arg->expr->Identifier ? arg->expr->Identifier : "?",
-			ct->_lineno);
-		rvalue = -1;
+	if(ct->encoding) {
+		ret = ct->module && ct->module != arg->mod
+			? WITH_MODULE(ct->module, constraint_encoding_is_oid(arg, ct))
+			: constraint_encoding_is_oid(arg, ct);
+		if(!ret) {
+			FATAL("%s at line %d: ENCODED BY requires an OBJECT IDENTIFIER "
+			      "value (X.682 11.2)",
+			      arg->expr->Identifier ? arg->expr->Identifier : "?",
+			      ct->_lineno);
+		}
+		if(ret <= 0) rvalue = -1;
 	}
 	if(ct->containedSubtype) {
 		ret = constraint_type_resolve(arg, ct);
@@ -728,6 +901,9 @@ inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	carg = *arg;
 	carg.expr = comp;
 	carg.mod = comp->module ? comp->module : arg->mod;
+	if(cterm->expr_type == ASN_BASIC_BIT_STRING && TQ_FIRST(&cterm->members)
+	   && asn1constraint_check_named_bit_contents(&carg, child))
+		return -1;
 	ret = asn1constraint_resolve(&carg, child, cterm->expr_type, 0);
 	RET2RVAL(ret, rvalue);
 	if(rvalue) return rvalue;

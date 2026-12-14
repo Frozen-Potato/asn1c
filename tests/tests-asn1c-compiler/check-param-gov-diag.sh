@@ -94,6 +94,180 @@ check_accept nested_components_valid "$m/515-param-gov-nested-components-OK.asn1
 check_fatal named_bit_size "$m/516-param-gov-named-bit-size-SE.asn1" \
 	'is not a value of its governor B (SIZE (1))'
 check_accept named_bit_size_valid "$m/517-param-gov-named-bit-size-OK.asn1"
+check_fatal octet_size "$m/521-param-gov-octet-size-SE.asn1" \
+	'is not a value of its governor OCTET STRING (SIZE (1))'
+check_accept octet_size_valid "$m/522-param-gov-octet-size-OK.asn1"
+check_fatal bit_val_and "$m/523-param-gov-bit-val-SE.asn1" \
+	"is not a value of its governor B (SIZE (1) ^ '01'B)"
+check_accept bit_val_or_valid "$m/524-param-gov-bit-val-OK.asn1"
+check_fatal octet_val_or "$m/525-param-gov-octet-val-SE.asn1" \
+	"is not a value of its governor OCTET STRING ('AB'H | 'CD'H)"
+
+cat > "$d/bit_val_eq_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1) }
+	F { B ('01'B):VS } ::= B (VS)
+	I ::= F { { { a } } }
+END
+EOF
+check_fatal bit_val_eq_bad "$d/bit_val_eq_bad.asn1" \
+	"is not a value of its governor B ('01'B)"
+
+cat > "$d/bit_val_eq_ok.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1) }
+	F { B ('01'B):VS } ::= B (VS)
+	I ::= F { { { b } } }
+END
+EOF
+check_accept bit_val_eq_ok "$d/bit_val_eq_ok.asn1"
+
+cat > "$d/bit_plain_or_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	F { BIT STRING ('01'B | '10'B):VS } ::= BIT STRING (VS)
+	I ::= F { { '11'B } }
+END
+EOF
+check_fatal bit_plain_or_bad "$d/bit_plain_or_bad.asn1" \
+	"is not a value of its governor BIT STRING ('01'B | '10'B)"
+
+cat > "$d/octet_odd_hex_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	F { OCTET STRING (SIZE (1)):VS } ::= OCTET STRING (VS)
+	I ::= F { { 'ABC'H } }
+END
+EOF
+check_fatal octet_odd_hex_bad "$d/octet_odd_hex_bad.asn1" \
+	'is not a value of its governor OCTET STRING (SIZE (1))'
+
+cat > "$d/bit_aex_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1) }
+	F { B (ALL EXCEPT '01'B):VS } ::= B (VS)
+	I ::= F { { { b } } }
+END
+EOF
+check_fatal bit_aex_bad "$d/bit_aex_bad.asn1" \
+	"is not a value of its governor B (ALL EXCEPT '01'B)"
+
+cat > "$d/bit_aex_ok.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1) }
+	F { B (ALL EXCEPT '01'B):VS } ::= B (VS)
+	I ::= F { { { a } } }
+END
+EOF
+check_accept bit_aex_ok "$d/bit_aex_ok.asn1"
+
+cat > "$d/bit_named_aex_size_ok.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (ALL EXCEPT SIZE (1)):VS } ::= B (VS)
+	I ::= F { { { a } } }
+END
+EOF
+check_accept bit_named_aex_size_ok "$d/bit_named_aex_size_ok.asn1"
+
+cat > "$d/bit_named_exc_size_ok1.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (SIZE (1..3) EXCEPT SIZE (1)):VS } ::= B (VS)
+	I ::= F { { { a } } }
+END
+EOF
+check_accept bit_named_exc_size_ok1 "$d/bit_named_exc_size_ok1.asn1"
+
+cat > "$d/bit_named_exc_size_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (SIZE (1..3) EXCEPT SIZE (3)):VS } ::= B (VS)
+	I ::= F { { { c } } }
+END
+EOF
+check_fatal bit_named_exc_size_bad "$d/bit_named_exc_size_bad.asn1" \
+	'is not a value of its governor B (SIZE (1..3) EXCEPT SIZE (3))'
+
+cat > "$d/bit_named_exc_size_ok2.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (SIZE (1..3) EXCEPT SIZE (3)):VS } ::= B (VS)
+	I ::= F { { { a } } }
+END
+EOF
+check_accept bit_named_exc_size_ok2 "$d/bit_named_exc_size_ok2.asn1"
+
+cat > "$d/bit_named_aex_range_ok.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (ALL EXCEPT SIZE (1..5)):VS } ::= B (VS)
+	I ::= F { { { a } } }
+END
+EOF
+check_accept bit_named_aex_range_ok "$d/bit_named_aex_range_ok.asn1"
+
+cat > "$d/bit_named_big_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (SIZE (1)):VS } ::= B (VS)
+	I ::= F { { { big } } }
+END
+EOF
+check_fatal bit_named_big_bad "$d/bit_named_big_bad.asn1" \
+	'is not a value of its governor B (SIZE (1))'
+
+cat > "$d/bit_named_lit_s1_ok.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (SIZE (1)):VS } ::= B (VS)
+	I ::= F { { '10'B } }
+END
+EOF
+check_accept bit_named_lit_s1_ok "$d/bit_named_lit_s1_ok.asn1"
+
+cat > "$d/bit_named_lit_s4_ok.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (SIZE (4)):VS } ::= B (VS)
+	I ::= F { { '01'B } }
+END
+EOF
+check_accept bit_named_lit_s4_ok "$d/bit_named_lit_s4_ok.asn1"
+
+cat > "$d/bit_named_lit_s2_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	B ::= BIT STRING { a(0), b(1), c(2), big(70000) }
+	F { B (SIZE (2)):VS } ::= B (VS)
+	I ::= F { { '011'B } }
+END
+EOF
+check_fatal bit_named_lit_s2_bad "$d/bit_named_lit_s2_bad.asn1" \
+	'is not a value of its governor B (SIZE (2))'
+
+cat > "$d/bit_plain_eq_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	F { BIT STRING ('01'B):VS } ::= BIT STRING (VS)
+	I ::= F { { '010'B } }
+END
+EOF
+check_fatal bit_plain_eq_bad "$d/bit_plain_eq_bad.asn1" \
+	"is not a value of its governor BIT STRING ('01'B)"
+
+cat > "$d/bit_plain_aex_ok.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	F { BIT STRING (ALL EXCEPT SIZE (2)):VS } ::= BIT STRING (VS)
+	I ::= F { { '010'B } }
+END
+EOF
+check_accept bit_plain_aex_ok "$d/bit_plain_aex_ok.asn1"
+
+cat > "$d/bit_plain_aex_bad.asn1" <<'EOF'
+M DEFINITIONS ::= BEGIN
+	F { BIT STRING (ALL EXCEPT SIZE (2)):VS } ::= BIT STRING (VS)
+	I ::= F { { '01'B } }
+END
+EOF
+check_fatal bit_plain_aex_bad "$d/bit_plain_aex_bad.asn1" \
+	'is not a value of its governor BIT STRING (ALL EXCEPT SIZE (2))'
 
 [ $fail = 0 ] || exit 1
 echo PASS

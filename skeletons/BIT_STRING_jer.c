@@ -250,6 +250,24 @@ BIT_STRING_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         if(r != BS_OK) RETURN(r == BS_INCOMPLETE ? RC_WMORE : RC_FAIL); \
     } while(0)
 
+    if(variable && cts && (cts->flags & ASN_JER_CONTAINING)) {
+        const char *value;
+        size_t consumed;
+        int form = jer_containing_span(input, size, &value, &byte_count, &consumed);
+        if(form == 0) RETURN(RC_WMORE);
+        if(form < 0) RETURN(RC_FAIL);
+        if(form == 1) {
+            if(byte_count > SIZE_MAX / 8) RETURN(RC_FAIL);
+            new_buf = (uint8_t *)MALLOC(byte_count + 1);
+            if(!new_buf) RETURN(RC_FAIL);
+            memcpy(new_buf, value, byte_count);
+            new_buf[byte_count] = 0;
+            bit_count = byte_count * 8;
+            p = input + consumed;
+            goto store;
+        }
+    }
+
     if(variable) {
         int seen_value = 0, seen_length = 0, k;
 
@@ -289,6 +307,7 @@ BIT_STRING_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
            & ((1u << (byte_count * 8 - bit_count)) - 1u)))
         RETURN(RC_FAIL);
 
+store:
     st = (BIT_STRING_t *)*sptr;
     if(!st) {
         st = (BIT_STRING_t *)CALLOC(1, sizeof(*st));

@@ -1,15 +1,63 @@
 #include "asn1fix_internal.h"
 
+/* Check the Type syntax without rewriting the opaque contents operand. */
+static int
+check_contents_references(arg_t *arg, const asn1p_constraint_t *ct) {
+	int result = 0;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_CTNG && ct->value && ct->value->type == ATV_TYPE) {
+		asn1p_expr_t *type = ct->value->value.v_type;
+		asn1p_expr_t *parent = type->parent_expr;
+		asn1f_opaque_instance_t *instances = NULL;
+		arg_t local = *arg;
+
+		local.expr = type;
+		if(!local.opaque_instances) local.opaque_instances = &instances;
+		type->parent_expr = arg->expr;
+		RET2RVAL(asn1f_recurse_expr(&local, asn1f_fix_dereference_types),
+		         result);
+		type->parent_expr = parent;
+		while(instances) {
+			asn1f_opaque_instance_t *entry = instances;
+			instances = entry->next;
+			asn1p_expr_free(entry->actuals);
+			asn1p_expr_free(entry->instance);
+			free(entry);
+		}
+	}
+	for(unsigned int i = 0; i < ct->el_count; i++) {
+		RET2RVAL(check_contents_references(arg, ct->elements[i]), result);
+	}
+	return result;
+}
+
 int
 asn1f_fix_dereference_types(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *type_expr;
-	int r_value = 0;
+	int r_value = check_contents_references(arg, expr->constraints);
+
+	/* A type actual inside an opaque operand must resolve even if unused. */
+	if(arg->opaque_instances && expr->rhs_pspecs
+	   && !(expr->rhs_pspecs->_mark & TM_PSPECS_INHERITED)) {
+		asn1p_expr_t *actual;
+		asn1p_expr_t *parent = expr->rhs_pspecs->parent_expr;
+		expr->rhs_pspecs->parent_expr = expr;
+		TQ_FOR(actual, &expr->rhs_pspecs->members, next) {
+			arg->expr = actual;
+			RET2RVAL(asn1f_recurse_expr(arg, asn1f_fix_dereference_types),
+			         r_value);
+		}
+		arg->expr = expr;
+		expr->rhs_pspecs->parent_expr = parent;
+	}
 
 	if(expr->expr_type != A1TC_REFERENCE
 	|| expr->meta_type != AMT_TYPEREF) {
-		//assert(expr->reference == 0);
-		return 0;	/* Just ignore it */
+		if(expr->expr_type == ASN_BASIC_BIT_STRING && TQ_FIRST(&expr->members))
+			RET2RVAL(asn1constraint_check_named_bit_contents(arg, expr->constraints), r_value);
+		return r_value;
 	}
 
 	DEBUG("(\"%s\":%x ::= \"%s\") for line %d",
@@ -33,7 +81,7 @@ asn1f_fix_dereference_types(arg_t *arg) {
 			 * if known to be defined externally:
 			 * -fknown-extern-type=<name>
 			 */
-			return 0;
+			return r_value;
 		}
 
 		type_name = asn1f_printable_reference(expr->reference);
@@ -45,6 +93,8 @@ asn1f_fix_dereference_types(arg_t *arg) {
 		return -1;
 	}
 
+	if(type_expr->expr_type == ASN_BASIC_BIT_STRING && TQ_FIRST(&type_expr->members))
+		RET2RVAL(asn1constraint_check_named_bit_contents(arg, expr->constraints), r_value);
 	return r_value;
 }
 

@@ -1,0 +1,8 @@
+Contents DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Source FROM Other;
+Alias ::= [4] IMPLICIT Source
+Bad ::= Alias ('00'H)
+END
+Other DEFINITIONS ::= BEGIN
+Source ::= OCTET STRING (CONTAINING INTEGER)
+END

@@ -179,6 +179,14 @@ int jer_array_next(jer_cursor_t *c, const char **val, size_t *val_size);
 int jer_key_equals(const char *key, size_t key_size, const char *name);
 
 /*
+ * Inspect a JSON object for the optional JER containing representation.
+ * 1: a well-formed containing object, 2: a different first member,
+ * 0: more input needed, -1: malformed.
+ */
+int jer_containing_span(const void *buf, size_t size, const char **value,
+                        size_t *value_size, size_t *consumed);
+
+/*
  * Skip the series of anticipated extensions.
  */
 int jer_skip_unknown(jer_check_sym_e scv, ber_tlv_len_t *depth);

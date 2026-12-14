@@ -70,6 +70,9 @@ typedef struct asn_jer_constraints_s {
     unsigned int flags;    /* Reserved for instruction-specific flags */
 } asn_jer_constraints_t;
 
+/* X.697 7.2.1 e): plain CONTAINING, with no ENCODED BY. */
+#define ASN_JER_CONTAINING 0x04u
+
 /* Flags used by the jer_encode() and (*jer_type_encoder_f) */
 enum jer_encoder_flags_e {
 	/* Mode of encoding */

@@ -1,0 +1,44 @@
+Contents DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+oid OBJECT IDENTIFIER ::= { 1 2 3 }
+
+S ::= SEQUENCE {
+    o	 OCTET STRING
+}
+
+A ::= S (WITH COMPONENTS { o (ENCODED BY oid) })
+
+Q ::= SEQUENCE OF OCTET STRING
+
+B ::= Q (WITH COMPONENT (ENCODED BY oid))
+
+C ::= SEQUENCE {
+    o	 OCTET STRING (ENCODED BY oid)
+}
+
+Pick ::= CHOICE {
+    o	 OCTET STRING,
+    b	 BOOLEAN
+}
+
+D ::= Pick (WITH COMPONENTS { ..., o (ENCODED BY oid) })
+
+Bag ::= SET {
+    p	 S
+}
+
+E ::= Bag (WITH COMPONENTS { p (WITH COMPONENTS { o (ENCODED BY oid) }) })
+
+Param{T} ::= SEQUENCE {
+    t	 T,
+    o	 OCTET STRING
+}
+
+Constrained{T} ::= Param{ T} (WITH COMPONENTS { ..., o (ENCODED BY oid) })
+
+X ::= Constrained{ INTEGER}
+
+Y ::= Constrained{ BOOLEAN}
+
+END

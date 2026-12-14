@@ -1,0 +1,62 @@
+Contents DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A ::= OCTET STRING (CONTAINING  Forward)
+
+B ::= OCTET STRING (CONTAINING  Imported)
+
+Forward ::= SEQUENCE {
+    o	 [0] IMPLICIT OCTET STRING (CONTAINING  Forward) OPTIONAL
+}
+
+Param{T} ::= OCTET STRING (CONTAINING  T)
+
+Unused{X} ::= OCTET STRING (CONTAINING  X)
+
+UnusedMissing{X} ::= OCTET STRING (CONTAINING  Missing)
+
+Inst ::= Param{ INTEGER}
+
+Wrap ::= OCTET STRING (CONTAINING  Param{ INTEGER})
+
+Payload{X} ::= SEQUENCE {
+    x	 X
+}
+
+Nested{X} ::= OCTET STRING (CONTAINING  Payload{ X})
+
+UseNested ::= Nested{ INTEGER}
+
+Deep ::= OCTET STRING (CONTAINING  Payload{ Payload{ INTEGER}})
+
+C ::= CLASS {
+    &Type	 ANY
+}
+
+Field ::= OCTET STRING (CONTAINING  C.&Type)
+
+Alias ::= A
+
+Tagged ::= [3] IMPLICIT A
+
+Boxes ::= SEQUENCE {
+    o	 [0] IMPLICIT A OPTIONAL,
+    d	 [1] IMPLICIT A DEFAULT '00'H
+}
+
+List ::= SEQUENCE OF A
+
+PriorSize ::= OCTET STRING (SIZE(1..4,...))
+
+Serial ::= PriorSize (CONTAINING  INTEGER)
+
+Inner ::= Boxes (WITH COMPONENTS { ..., o (SIZE(2)) })
+
+END
+
+Other DEFINITIONS ::=
+BEGIN
+
+Imported ::= BOOLEAN
+
+END

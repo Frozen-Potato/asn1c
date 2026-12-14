@@ -457,8 +457,9 @@ fail:
      || ((c) >= 'A' && (c) <= 'Z') || (c) == '-' || (c) == '+'         \
      || (c) == '.')
 
-int
-jer_value_span(const void *buf, size_t size, size_t *vstart, size_t *vend) {
+static int
+jer__value_span(const void *buf, size_t size, size_t *vstart, size_t *vend,
+                int match_delimiters) {
 	const char *base = (const char *)buf;
 	const char *p, *end = base + size;
 	const char *start;
@@ -482,6 +483,7 @@ jer_value_span(const void *buf, size_t size, size_t *vstart, size_t *vend) {
 		if(p >= end) return 0;
 		p++;
 	} else if(*p == '{' || *p == '[') {
+		char close[JER_MAX_NESTING];
 		size_t depth = 0;
 		int in_string = 0;
 		for(; p < end; p++) {
@@ -498,9 +500,12 @@ jer_value_span(const void *buf, size_t size, size_t *vstart, size_t *vend) {
 			}
 			if(ch == '"') in_string = 1;
 			else if(ch == '{' || ch == '[') {
-				if(++depth > JER_MAX_NESTING) return -1;
+				if(depth == JER_MAX_NESTING) return -1;
+				if(match_delimiters) close[depth] = ch == '{' ? '}' : ']';
+				depth++;
 			}
 			else if(ch == '}' || ch == ']') {
+				if(match_delimiters && close[depth - 1] != ch) return -1;
 				if(--depth == 0) break;
 			}
 		}
@@ -516,6 +521,11 @@ jer_value_span(const void *buf, size_t size, size_t *vstart, size_t *vend) {
 	*vstart = (size_t)(start - base);
 	*vend = (size_t)(p - base);
 	return 1;
+}
+
+int
+jer_value_span(const void *buf, size_t size, size_t *vstart, size_t *vend) {
+	return jer__value_span(buf, size, vstart, vend, 0);
 }
 
 static int
@@ -627,6 +637,130 @@ jer_key_equals(const char *key, size_t key_size, const char *name) {
 		FREEMEM(un);
 		return equal;
 	}
+}
+
+static const char *
+jer__digits(const char *p, const char *end) {
+	while(p < end && *p >= '0' && *p <= '9') p++;
+	return p;
+}
+
+static int
+jer__valid_scalar(const char *p, const char *end) {
+	size_t n = (size_t)(end - p);
+	if((n == 4 && (!memcmp(p, "true", 4) || !memcmp(p, "null", 4)))
+	   || (n == 5 && !memcmp(p, "false", 5))) return 1;
+	if(p < end && *p == '-') p++;
+	if(p == end || *p < '0' || *p > '9') return 0;
+	p = *p == '0' ? p + 1 : jer__digits(p, end);
+	if(p < end && *p == '.') {
+		const char *digits = p + 1;
+		p = jer__digits(digits, end);
+		if(p == digits) return 0;
+	}
+	if(p < end && (*p == 'e' || *p == 'E')) {
+		const char *digits = p + 1;
+		if(digits < end && (*digits == '-' || *digits == '+')) digits++;
+		p = jer__digits(digits, end);
+		if(p == digits) return 0;
+	}
+	return p == end;
+}
+
+static int
+jer__valid_string(const char *p, size_t n) {
+	uint8_t *text;
+	size_t size;
+	if(jer_unescape(p, n, JER_UNESC_UTF8, &text, &size)) return 0;
+	/* Check UTF-8 as well as the JSON escapes. */
+	for(size_t i = 0; i < size;) {
+		unsigned lead = text[i++];
+		size_t rest;
+		if(lead < 0x80) continue;
+		if(lead < 0xc2 || lead > 0xf4) goto invalid;
+		rest = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+		if(size - i < rest) goto invalid;
+		if((lead == 0xe0 && text[i] < 0xa0)
+		   || (lead == 0xed && text[i] >= 0xa0)
+		   || (lead == 0xf0 && text[i] < 0x90)
+		   || (lead == 0xf4 && text[i] >= 0x90)) goto invalid;
+		while(rest) {
+			if((text[i++] & 0xc0) != 0x80) goto invalid;
+			rest--;
+		}
+	}
+	FREEMEM(text);
+	return 1;
+invalid:
+	FREEMEM(text);
+	return 0;
+}
+
+/* Validate the opaque value's JSON syntax without interpreting its ASN.1 type. */
+static const char *
+jer__validate_value(const char *p, const char *end, unsigned depth) {
+	size_t start, finish;
+	p += jer_whitespace_span(p, (size_t)(end - p));
+	if(p == end) return NULL;
+	if(*p == '{' || *p == '[') {
+		int object = *p == '{';
+		char close = object ? '}' : ']';
+		if(depth >= JER_MAX_NESTING) return NULL;
+		p++;
+		p += jer_whitespace_span(p, (size_t)(end - p));
+		if(p < end && *p == close) return p + 1;
+		for(;;) {
+			if(object) {
+				p += jer_whitespace_span(p, (size_t)(end - p));
+				if(p == end || *p != '"'
+				   || jer_value_span(p, (size_t)(end - p),
+				                     &start, &finish) != 1
+				   || !jer__valid_string(p + 1, finish - 2))
+					return NULL;
+				p += finish;
+				p += jer_whitespace_span(p, (size_t)(end - p));
+				if(p == end || *p++ != ':') return NULL;
+			}
+			p = jer__validate_value(p, end, depth + 1);
+			if(!p) return NULL;
+			p += jer_whitespace_span(p, (size_t)(end - p));
+			if(p == end) return NULL;
+			if(*p == close) return p + 1;
+			if(*p++ != ',') return NULL;
+		}
+	}
+	if(jer_value_span(p, (size_t)(end - p), &start, &finish) != 1)
+		return NULL;
+	if(*p == '"') {
+		if(!jer__valid_string(p + 1, finish - 2)) return NULL;
+	} else if(!jer__valid_scalar(p, p + finish)) {
+		return NULL;
+	}
+	return p + finish;
+}
+
+int
+jer_containing_span(const void *buf, size_t size, const char **value,
+                    size_t *value_size, size_t *consumed) {
+	const char *key, *extra_key, *extra_value;
+	size_t start, finish, key_size, extra_key_size, extra_value_size;
+	jer_cursor_t cursor;
+	int r = jer__value_span(buf, size, &start, &finish, 1);
+	if(r != 1) return r;
+	/* The first span already found the bounds of the complete object. */
+	if(((const char *)buf)[start] != '{') return -1;
+	cursor.p = (const char *)buf + start + 1;
+	cursor.end = (const char *)buf + finish;
+	cursor.first = 1;
+	if(jer_object_next(&cursor, &key, &key_size, value, value_size) != 1)
+		return -1;
+	if(!jer_key_equals(key, key_size, "containing")) return 2;
+	if(jer__validate_value(*value, cursor.end, 1) != *value + *value_size
+	   || jer_object_next(&cursor, &extra_key, &extra_key_size,
+	                      &extra_value, &extra_value_size) != 0)
+		return -1;
+	*consumed = finish;
+	return 1;
 }
 
 /*

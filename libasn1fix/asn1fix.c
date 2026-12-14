@@ -1761,7 +1761,8 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 				arg, cterm, tmp_ct, rct, mod, lineno);
 		} else if(cterm->expr_type == ASN_BASIC_BOOLEAN
 			  || (cterm->expr_type & ASN_STRING_MASK)
-			  || cterm->expr_type == ASN_BASIC_BIT_STRING) {
+			  || cterm->expr_type == ASN_BASIC_BIT_STRING
+			  || cterm->expr_type == ASN_BASIC_OCTET_STRING) {
 			if(check_valueset_values_in_subtype(tmp_ct, rct,
 							    cterm))
 				bad = 1;
@@ -2032,42 +2033,19 @@ check_constr_valueset_in_subtype(arg_t *arg, asn1p_expr_t *gov_top,
 	}
 }
 
+/*
+ * Find the highest bit index of a named-bit `{ id1, id2, ... }` value
+ * against gov_top->members (-1 for `{ }`). Returns 1 on success, 0 if
+ * it cannot be resolved.
+ */
 static int
-size_constraint_only(const asn1p_constraint_t *ct) {
-	unsigned int i;
-
-	switch(ct->type) {
-	case ACT_CT_SIZE:
-	case ACT_EL_EXT:
-		return 1;
-	case ACT_CA_SET:
-	case ACT_CA_INT:
-	case ACT_CA_CSV:
-	case ACT_CA_UNI:
-	case ACT_CA_EXC:
-	case ACT_CA_AEX:
-		for(i = 0; i < ct->el_count; i++) {
-			if(!size_constraint_only(ct->elements[i])) return 0;
-		}
-		return 1;
-	default:
-		return 0;
-	}
-}
-
-/* Named-bit identifier notation can be padded with zero bits to fit SIZE. */
-static int
-named_bit_value_outside_size(asn1p_expr_t *gov_top,
-			     const asn1p_constraint_t *gov_ct,
-			     const asn1p_value_t *v) {
+named_bits_highest(const asn1p_expr_t *gov_top, const asn1p_value_t *v,
+		   asn1c_integer_t *highest_out) {
 	const char *p, *e, *start, *stop;
 	asn1c_integer_t highest = -1;
-	asn1cnst_range_t *sizes;
-	const asn1cnst_range_t *last;
-	int ret, bad;
+	int ret;
 
-	if(!TQ_FIRST(&gov_top->members) || !size_constraint_only(gov_ct)
-	   || !unbrace_value(v, &p, &e))
+	if(!TQ_FIRST(&gov_top->members) || !unbrace_value(v, &p, &e))
 		return 0;
 	while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
 		asn1p_expr_t *bit;
@@ -2083,21 +2061,388 @@ named_bit_value_outside_size(asn1p_expr_t *gov_top,
 		}
 		if(!bit || !bit->value || bit->value->type != ATV_INTEGER)
 			return 0;
+		if(bit->value->value.v_integer < 0)
+			return 0;
 		if(bit->value->value.v_integer > highest)
 			highest = bit->value->value.v_integer;
 	}
 	if(ret < 0) return 0;
 
-	sizes = asn1constraint_compute_constraint_range(
-		gov_top->Identifier, ASN_BASIC_BIT_STRING, gov_ct, ACT_CT_SIZE,
-		0, 0, CPR_noflags);
-	if(!sizes) return 0;
-	last = sizes->el_count ? sizes->elements[sizes->el_count - 1] : sizes;
-	bad = !sizes->incompatible
-		&& (sizes->empty_constraint
-		    || (last->right.type == ARE_VALUE && last->right.value <= highest));
-	asn1constraint_range_free(sizes);
-	return bad;
+	*highest_out = highest;
+	return 1;
+}
+
+/*
+ * Parse a named-bit `{ id1, id2, ... }` value into a bit vector.
+ * Returns 1 on success, or 0 if it cannot be resolved or is too large.
+ */
+static int
+named_bits_to_vec(const asn1p_expr_t *gov_top, const asn1p_value_t *v,
+		  uint8_t **bits_out, asn1c_integer_t *nbits_out) {
+	const char *p, *e, *start, *stop;
+	asn1c_integer_t highest = -1;
+	uint8_t *bits = NULL;
+
+	if(!named_bits_highest(gov_top, v, &highest))
+		return 0;
+	if(highest > (1 << 20))
+		return 0;
+
+	if(highest >= 0) {
+		size_t nbytes = (size_t)(highest / 8 + 1);
+		bits = calloc(nbytes, 1);
+		if(!bits) return 0;
+		unbrace_value(v, &p, &e);
+		while(next_braced_value(&p, e, &start, &stop) > 0) {
+			asn1p_expr_t *bit;
+			const char *name_end = value_identifier_end(start, stop);
+			size_t len = (size_t)(name_end - start);
+			asn1c_integer_t idx;
+			TQ_FOR(bit, &gov_top->members, next) {
+				if(bit->Identifier && strlen(bit->Identifier) == len
+				   && !memcmp(bit->Identifier, start, len))
+					break;
+			}
+			idx = bit->value->value.v_integer;
+			bits[idx / 8] |= (uint8_t)(1u << (7 - (idx % 8)));
+		}
+	}
+
+	*bits_out = bits;
+	*nbits_out = highest + 1;
+	return 1;
+}
+
+static int
+bitstring_get_bit(const uint8_t *bits, asn1c_integer_t nbits,
+		  asn1c_integer_t idx) {
+	if(!bits || idx < 0 || idx >= nbits)
+		return 0;
+	return (bits[idx / 8] >> (7 - (idx % 8))) & 1;
+}
+
+static asn1c_integer_t
+bitstring_last_one(const uint8_t *bits, asn1c_integer_t nbits) {
+	asn1c_integer_t i;
+	for(i = nbits - 1; i >= 0; i--) {
+		if(bitstring_get_bit(bits, nbits, i))
+			return i;
+	}
+	return -1;
+}
+
+static int
+bitstring_values_equal(const asn1p_expr_t *gov_top,
+		       const asn1p_value_t *a, const asn1p_value_t *b) {
+	const uint8_t *bits_a = NULL, *bits_b = NULL;
+	uint8_t *alloc_a = NULL, *alloc_b = NULL;
+	asn1c_integer_t nbits_a = 0, nbits_b = 0;
+	int has_named = (TQ_FIRST(&gov_top->members) != NULL);
+	int strip_trailing;
+	int eq = 1;
+
+	if(a->type == ATV_BITVECTOR) {
+		if(a->value.binary_vector.size_in_bits < 0) return -1;
+		bits_a = a->value.binary_vector.bits;
+		nbits_a = (asn1c_integer_t)a->value.binary_vector.size_in_bits;
+	} else if(a->type == ATV_UNPARSED) {
+		if(!named_bits_to_vec(gov_top, a, &alloc_a, &nbits_a))
+			return -1;
+		bits_a = alloc_a;
+	} else {
+		return -1;
+	}
+
+	if(b->type == ATV_BITVECTOR) {
+		if(b->value.binary_vector.size_in_bits < 0) {
+			free(alloc_a);
+			return -1;
+		}
+		bits_b = b->value.binary_vector.bits;
+		nbits_b = (asn1c_integer_t)b->value.binary_vector.size_in_bits;
+	} else if(b->type == ATV_UNPARSED) {
+		if(!named_bits_to_vec(gov_top, b, &alloc_b, &nbits_b)) {
+			free(alloc_a);
+			return -1;
+		}
+		bits_b = alloc_b;
+	} else {
+		free(alloc_a);
+		return -1;
+	}
+
+	/*
+	 * X.680 22.6, 22.7, 22.15, 22.18: with a NamedBitList (or `{ ... }`
+	 * notation), trailing 0 bits do not distinguish abstract values;
+	 * without a NamedBitList, literal bit lengths are significant.
+	 */
+	strip_trailing = has_named
+		|| a->type == ATV_UNPARSED || b->type == ATV_UNPARSED;
+	if(strip_trailing) {
+		asn1c_integer_t la = bitstring_last_one(bits_a, nbits_a);
+		asn1c_integer_t lb = bitstring_last_one(bits_b, nbits_b);
+		asn1c_integer_t i;
+		if(la != lb) {
+			eq = 0;
+		} else {
+			for(i = 0; i <= la; i++) {
+				if(bitstring_get_bit(bits_a, nbits_a, i)
+				   != bitstring_get_bit(bits_b, nbits_b, i)) {
+					eq = 0;
+					break;
+				}
+			}
+		}
+	} else {
+		asn1c_integer_t i;
+		if(nbits_a != nbits_b) {
+			eq = 0;
+		} else {
+			for(i = 0; i < nbits_a; i++) {
+				if(bitstring_get_bit(bits_a, nbits_a, i)
+				   != bitstring_get_bit(bits_b, nbits_b, i)) {
+					eq = 0;
+					break;
+				}
+			}
+		}
+	}
+
+	free(alloc_a);
+	free(alloc_b);
+	return eq;
+}
+
+static int
+octetstring_values_equal(const asn1p_value_t *a, const asn1p_value_t *b) {
+	size_t len_a, len_b;
+	int rem_a, rem_b;
+	uint8_t mask_a, mask_b;
+
+	if(a->type != ATV_BITVECTOR || b->type != ATV_BITVECTOR
+	   || a->value.binary_vector.size_in_bits < 0
+	   || b->value.binary_vector.size_in_bits < 0)
+		return -1;
+
+	/* X.680 23.6, 23.8: padded with trailing zero bits to full octets. */
+	len_a = ((size_t)a->value.binary_vector.size_in_bits + 7) / 8;
+	len_b = ((size_t)b->value.binary_vector.size_in_bits + 7) / 8;
+	if(len_a != len_b) return 0;
+	if(len_a == 0) return 1;
+	if(len_a > 1
+	   && memcmp(a->value.binary_vector.bits,
+		     b->value.binary_vector.bits, len_a - 1) != 0)
+		return 0;
+	rem_a = a->value.binary_vector.size_in_bits % 8;
+	rem_b = b->value.binary_vector.size_in_bits % 8;
+	mask_a = rem_a ? (uint8_t)(0xFFu << (8 - rem_a)) : 0xFFu;
+	mask_b = rem_b ? (uint8_t)(0xFFu << (8 - rem_b)) : 0xFFu;
+	return ((a->value.binary_vector.bits[len_a - 1] & mask_a)
+		== (b->value.binary_vector.bits[len_b - 1] & mask_b)) ? 1 : 0;
+}
+
+/*
+ * Evaluate a governor constraint as a set expression for a BIT STRING or
+ * OCTET STRING value at a fixed length `len`: 1 in set, 0 outside set, -1 unknown.
+ */
+static int
+bit_or_octet_val_satisfies_ct(const asn1p_constraint_t *gov_ct,
+			      const asn1p_expr_t *gov_top,
+			      const asn1p_value_t *v,
+			      asn1c_integer_t len) {
+	asn1p_expr_type_e etype = gov_top->expr_type;
+	unsigned int i;
+	int result, left, right;
+
+	if(!gov_ct) return 1;
+	switch(gov_ct->type) {
+	case ACT_CT_SIZE:
+		return asn1constraint_size_in_subtype(gov_ct, len);
+	case ACT_EL_VALUE:
+		if(!gov_ct->value) return -1;
+		if(etype == ASN_BASIC_OCTET_STRING)
+			return octetstring_values_equal(v, gov_ct->value);
+		if(etype == ASN_BASIC_BIT_STRING)
+			return bitstring_values_equal(gov_top, v, gov_ct->value);
+		return -1;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		result = 0;
+		for(i = 0; i < gov_ct->el_count; i++) {
+			int child;
+			if(gov_ct->elements[i]->type == ACT_EL_EXT) continue;
+			child = bit_or_octet_val_satisfies_ct(
+				gov_ct->elements[i], gov_top, v, len);
+			if(child == 1) return 1;
+			if(child < 0) result = -1;
+		}
+		return result;
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		result = 1;
+		for(i = 0; i < gov_ct->el_count; i++) {
+			int child;
+			if(gov_ct->elements[i]->type == ACT_EL_EXT) continue;
+			child = bit_or_octet_val_satisfies_ct(
+				gov_ct->elements[i], gov_top, v, len);
+			if(child == 0) return 0;
+			if(child < 0) result = -1;
+		}
+		return result;
+	case ACT_CA_EXC:
+		if(gov_ct->el_count != 2) return -1;
+		left = bit_or_octet_val_satisfies_ct(
+			gov_ct->elements[0], gov_top, v, len);
+		if(left == 0) return 0;
+		right = bit_or_octet_val_satisfies_ct(
+			gov_ct->elements[1], gov_top, v, len);
+		if(right == 1) return 0;
+		return (left == 1 && right == 0) ? 1 : -1;
+	case ACT_CA_AEX:
+		if(gov_ct->el_count != 1) return -1;
+		result = bit_or_octet_val_satisfies_ct(
+			gov_ct->elements[0], gov_top, v, len);
+		return result < 0 ? -1 : !result;
+	default:
+		return -1;
+	}
+}
+
+struct size_cand_list {
+	asn1c_integer_t *vals;
+	size_t count;
+	size_t cap;
+};
+
+static int
+add_size_cand(struct size_cand_list *list, asn1c_integer_t x) {
+	size_t i;
+	for(i = 0; i < list->count; i++) {
+		if(list->vals[i] == x) return 0;
+	}
+	if(list->count == list->cap) {
+		size_t ncap = list->cap ? list->cap * 2 : 16;
+		asn1c_integer_t *nv = realloc(list->vals, ncap * sizeof(*nv));
+		if(!nv) return -1;
+		list->vals = nv;
+		list->cap = ncap;
+	}
+	list->vals[list->count++] = x;
+	return 0;
+}
+
+static int
+collect_size_endpoints(const asn1p_constraint_t *ct, const asn1p_expr_t *gov_top,
+		       asn1c_integer_t min_len, struct size_cand_list *list) {
+	unsigned int i;
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_SIZE) {
+		asn1cnst_range_t *sizes = asn1constraint_compute_constraint_range(
+			gov_top->Identifier, ASN_BASIC_BIT_STRING, ct,
+			ACT_CT_SIZE, 0, 0, CPR_noflags);
+		int k;
+		if(!sizes) return 0;
+		for(k = 0; k < (sizes->el_count ? sizes->el_count : 1); k++) {
+			const asn1cnst_range_t *r = sizes->el_count
+				? sizes->elements[k] : sizes;
+			if(r->left.type == ARE_VALUE && r->left.value >= min_len) {
+				if(add_size_cand(list, r->left.value)) {
+					asn1constraint_range_free(sizes);
+					return -1;
+				}
+			}
+			if(r->right.type == ARE_VALUE) {
+				if(r->right.value >= min_len
+				   && add_size_cand(list, r->right.value)) {
+					asn1constraint_range_free(sizes);
+					return -1;
+				}
+				if(r->right.value < INT64_MAX
+				   && r->right.value + 1 >= min_len
+				   && add_size_cand(list, r->right.value + 1)) {
+					asn1constraint_range_free(sizes);
+					return -1;
+				}
+			}
+		}
+		asn1constraint_range_free(sizes);
+		return 0;
+	}
+	for(i = 0; i < ct->el_count; i++) {
+		if(collect_size_endpoints(ct->elements[i], gov_top, min_len, list))
+			return -1;
+	}
+	return 0;
+}
+
+static int
+bit_or_octet_value_in_ct(const asn1p_constraint_t *gov_ct,
+			 const asn1p_expr_t *gov_top,
+			 const asn1p_value_t *v) {
+	asn1p_expr_type_e etype = gov_top->expr_type;
+	asn1c_integer_t highest = -1;
+	asn1c_integer_t min_len;
+	struct size_cand_list list = { NULL, 0, 0 };
+	size_t i;
+	int has_unknown = 0;
+
+	if(etype == ASN_BASIC_OCTET_STRING) {
+		asn1c_integer_t sz;
+		if(v->type != ATV_BITVECTOR
+		   || v->value.binary_vector.size_in_bits < 0)
+			return -1;
+		sz = ((asn1c_integer_t)v->value.binary_vector.size_in_bits + 7)
+			/ 8;
+		return bit_or_octet_val_satisfies_ct(gov_ct, gov_top, v, sz);
+	}
+	if(etype != ASN_BASIC_BIT_STRING)
+		return -1;
+
+	/*
+	 * Without a NamedBitList, a literal has its exact bit length
+	 * (X.680 22.18 EXAMPLE).
+	 */
+	if(v->type == ATV_BITVECTOR && !TQ_FIRST(&gov_top->members)) {
+		if(v->value.binary_vector.size_in_bits < 0) return -1;
+		return bit_or_octet_val_satisfies_ct(
+			gov_ct, gov_top, v,
+			(asn1c_integer_t)v->value.binary_vector.size_in_bits);
+	}
+
+	/*
+	 * With a NamedBitList (or `{ ... }` notation), trailing 0 bits are free
+	 * (X.680 22.7, 22.18), so the value stands for all lengths L >= highest + 1.
+	 * Accept if any L satisfies gov_ct; refuse only if every L fails.
+	 */
+	if(v->type == ATV_UNPARSED) {
+		if(!named_bits_highest(gov_top, v, &highest))
+			return -1;
+	} else if(v->type == ATV_BITVECTOR) {
+		if(v->value.binary_vector.size_in_bits < 0) return -1;
+		highest = bitstring_last_one(
+			v->value.binary_vector.bits,
+			(asn1c_integer_t)v->value.binary_vector.size_in_bits);
+	} else {
+		return -1;
+	}
+
+	min_len = highest + 1;
+	if(add_size_cand(&list, min_len)
+	   || collect_size_endpoints(gov_ct, gov_top, min_len, &list)) {
+		free(list.vals);
+		return -1;
+	}
+	for(i = 0; i < list.count; i++) {
+		int r = bit_or_octet_val_satisfies_ct(
+			gov_ct, gov_top, v, list.vals[i]);
+		if(r == 1) {
+			free(list.vals);
+			return 1;
+		}
+		if(r < 0) has_unknown = 1;
+	}
+	free(list.vals);
+	return has_unknown ? -1 : 0;
 }
 
 static int
@@ -2152,14 +2497,12 @@ check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 			if(asn1constraint_string_char_in_subtype(
 					gov_ct, v->value.v_integer, utf8) == 0)
 				return 1;
-		} else if(etype == ASN_BASIC_BIT_STRING
-			  && v->type == ATV_BITVECTOR) {
-			if(asn1constraint_size_in_subtype(
-					gov_ct,
-					(asn1c_integer_t)v->value.binary_vector.size_in_bits) == 0)
-				return 1;
-		} else if(etype == ASN_BASIC_BIT_STRING && v->type == ATV_UNPARSED) {
-			return named_bit_value_outside_size(gov_top, gov_ct, v);
+		} else if((etype == ASN_BASIC_OCTET_STRING
+			   || etype == ASN_BASIC_BIT_STRING)
+			  && (v->type == ATV_BITVECTOR
+			      || (etype == ASN_BASIC_BIT_STRING
+				  && v->type == ATV_UNPARSED))) {
+			return bit_or_octet_value_in_ct(gov_ct, gov_top, v) == 0;
 		}
 		return 0;
 	}

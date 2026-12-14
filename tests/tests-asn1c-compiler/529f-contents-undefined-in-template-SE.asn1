@@ -1,0 +1,4 @@
+Contents DEFINITIONS ::= BEGIN
+Param { X } ::= SEQUENCE { a Missing, x X }
+Bad ::= OCTET STRING (CONTAINING Param { INTEGER })
+END

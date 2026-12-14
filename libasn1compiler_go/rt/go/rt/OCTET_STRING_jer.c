@@ -233,7 +233,50 @@ OCTET_STRING_decode_jer_hex(const asn_codec_ctx_t *opt_codec_ctx,
                             const asn_TYPE_descriptor_t *td,
                             const asn_jer_constraints_t *constraints,
                             void **sptr, const void *buf_ptr, size_t size) {
-    (void)constraints;
+    const asn_jer_constraints_t *cts = constraints;
+    const char *input = (const char *)buf_ptr;
+    size_t ws;
+
+    if(!sptr || (!input && size) || (ssize_t)size < 0) ASN__DECODE_FAILED;
+    if(!cts) cts = td->encoding_constraints.jer_constraints;
+    ws = size ? jer_whitespace_span(input, size) : 0;
+    if(ws == size && cts && (cts->flags & ASN_JER_CONTAINING)) {
+        asn_dec_rval_t result = {RC_WMORE, 0};
+        return result;
+    }
+    if(ws < size && input[ws] == '{') {
+        const asn_OCTET_STRING_specifics_t *specs = td->specifics
+            ? (const asn_OCTET_STRING_specifics_t *)td->specifics
+            : &asn_SPC_OCTET_STRING_specs;
+        const char *value;
+        size_t length, consumed;
+        OCTET_STRING_t *st;
+        uint8_t *bytes;
+        int r;
+        asn_dec_rval_t result = {RC_FAIL, 0};
+
+        if(!cts || !(cts->flags & ASN_JER_CONTAINING)) return result;
+        r = jer_containing_span(input, size, &value, &length, &consumed);
+        if(r == 0) result.code = RC_WMORE;
+        if(r != 1) return result;
+        bytes = (uint8_t *)MALLOC(length + 1);
+        if(!bytes) return result;
+        st = (OCTET_STRING_t *)*sptr;
+        if(!st) {
+            st = (OCTET_STRING_t *)CALLOC(1, specs->struct_size);
+            if(!st) {
+                FREEMEM(bytes);
+                return result;
+            }
+            *sptr = st;
+        }
+        memcpy(bytes, value, length);
+        bytes[length] = 0;
+        OCTET_STRING__jer_store(st, bytes, length);
+        result.code = RC_OK;
+        result.consumed = consumed;
+        return result;
+    }
     return OCTET_STRING__decode_jer(opt_codec_ctx, td, sptr, buf_ptr, size,
                                     OCTET_STRING__jer_body_hex);
 }

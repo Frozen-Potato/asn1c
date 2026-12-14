@@ -1,0 +1,4 @@
+Contents DEFINITIONS ::= BEGIN
+Source ::= SEQUENCE { n BIT STRING { a(0) } }
+Bad ::= Source (WITH COMPONENTS { n (CONTAINING INTEGER) })
+END

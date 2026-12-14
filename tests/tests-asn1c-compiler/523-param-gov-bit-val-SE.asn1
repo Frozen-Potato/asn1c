@@ -1,0 +1,5 @@
+ParamGovBitValSE DEFINITIONS ::= BEGIN
+B ::= BIT STRING { a(0), b(1) }
+F { B (SIZE (1) ^ '01'B):VS } ::= B (VS)
+I ::= F { { { b } } }
+END

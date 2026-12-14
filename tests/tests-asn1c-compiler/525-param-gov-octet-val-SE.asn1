@@ -1,0 +1,4 @@
+ParamGovOctetValSE DEFINITIONS ::= BEGIN
+F { OCTET STRING ('AB'H | 'CD'H):VS } ::= OCTET STRING (VS)
+I ::= F { { 'EF'H } }
+END

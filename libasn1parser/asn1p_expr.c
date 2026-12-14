@@ -6,7 +6,7 @@
 
 #include "asn1parser.h"
 
-static asn1p_expr_t *asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, asn1p_expr_t *(*)(asn1p_expr_t *, void *), void *);
+static asn1p_expr_t *asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals, asn1p_expr_t *(*)(asn1p_expr_t *, void *), void *);
 static asn1p_value_t *value_resolver(asn1p_value_t *, void *arg);
 
 void
@@ -116,16 +116,16 @@ asn1p_expr_new(int _lineno, asn1p_module_t *mod) {
 
 asn1p_expr_t *
 asn1p_expr_clone(asn1p_expr_t *expr, int skip_extensions) {
-	return asn1p_expr_clone_impl(expr, skip_extensions, 0, 0);
+	return asn1p_expr_clone_impl(expr, skip_extensions, 0, 0, 0);
 }
 
 asn1p_expr_t *
 asn1p_expr_clone_with_resolver(asn1p_expr_t *expr, asn1p_expr_t *(*r)(asn1p_expr_t *, void *), void *rarg) {
-	return asn1p_expr_clone_impl(expr, 0, r, rarg);
+	return asn1p_expr_clone_impl(expr, 0, 0, r, rarg);
 }
 
 static asn1p_expr_t *
-asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, asn1p_expr_t *(*r)(asn1p_expr_t *, void *), void *rarg) {
+asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals, asn1p_expr_t *(*r)(asn1p_expr_t *, void *), void *rarg) {
 	asn1p_value_t *(*vr)(asn1p_value_t *, void *) = 0;
 	asn1p_expr_t *clone = 0;
 	asn1p_expr_t *tcmemb;	/* Child of tc */
@@ -212,6 +212,14 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, asn1p_expr_t *(*r
 	CLVRCLONE(value, asn1p_value_clone_with_resolver);
 	CLVRCLONE(marker.default_value, asn1p_value_clone_with_resolver);
 	CLCLONE(with_syntax, asn1p_wsyntx_clone);
+	if(copy_actuals && expr->rhs_pspecs) {
+		clone->rhs_pspecs = asn1p_expr_clone_impl(expr->rhs_pspecs, 0,
+		                                        copy_actuals, r, rarg);
+		if(!clone->rhs_pspecs) {
+			asn1p_expr_free(clone);
+			return NULL;
+		}
+	}
 
 	/*
 	 * Copy all the children of this expr.
@@ -226,7 +234,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, asn1p_expr_t *(*r
 		}
 		if(hit_ext == 1) continue;	/* Skip between ...'s */
 
-		cmemb = asn1p_expr_clone_impl(tcmemb, skip_extensions, r, rarg);
+		cmemb = asn1p_expr_clone_impl(tcmemb, skip_extensions, copy_actuals, r, rarg);
 		if(cmemb == NULL) {
 			asn1p_expr_free(clone);
 			return NULL;
@@ -254,8 +262,8 @@ value_resolver(asn1p_value_t *value, void *rarg) {
 	}
 
 	if(value->type == ATV_TYPE && value->value.v_type) {
-		target = asn1p_expr_clone_with_resolver(
-			value->value.v_type, varg->expr_resolve, rarg);
+		target = asn1p_expr_clone_impl(value->value.v_type, 0, 1,
+		                             varg->expr_resolve, rarg);
 		if(!target)
 			return NULL;
 		if(target->meta_type == AMT_VALUESET) {
@@ -272,7 +280,9 @@ value_resolver(asn1p_value_t *value, void *rarg) {
 			asn1p_expr_free(target);
 			return cval;
 		}
-		return asn1p_value_fromtype(target);
+		cval = asn1p_value_fromtype(target);
+		asn1p_expr_free(target);
+		return cval;
 	}
 
 	if(value->type != ATV_REFERENCED) {

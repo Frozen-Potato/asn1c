@@ -45,6 +45,15 @@
  */
 typedef void (*error_logger_f)(int _is_fatal, const char *fmt, ...);
 
+/* Instances needed only to check a CONTAINING type, scoped to that lookup. */
+typedef struct asn1f_opaque_instance_s {
+    struct asn1f_opaque_instance_s *next;
+    const asn1p_expr_t *definition;
+    asn1p_expr_t *actuals;
+    asn1p_expr_t *instance;
+    int failed;
+} asn1f_opaque_instance_t;
+
 /*
  * Universal argument.
  */
@@ -57,6 +66,7 @@ typedef struct arg_s {
     error_logger_f debug;
     void *key; /* The next level key */
     enum asn1f_flags flags;
+    asn1f_opaque_instance_t **opaque_instances;
 } arg_t;
 
 /*

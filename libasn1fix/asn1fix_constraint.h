@@ -9,6 +9,10 @@ int asn1constraint_resolve(
     asn1p_expr_type_e topmost_parent_expression_type,
     enum asn1p_constraint_type_e effective_constraint_type);
 
+/* A NamedBitList excludes a contents constraint (X.682 11.3). */
+int asn1constraint_check_named_bit_contents(arg_t *arg,
+                                            const asn1p_constraint_t *ct);
+
 /*
  * The number of a REAL value { mantissa M, base B, exponent E } (X.680 21.5,
  * kept as opaque text), M x B^E with base 2 or 10 and M not zero: 1 and the

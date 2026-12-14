@@ -1,0 +1,4 @@
+Contents DEFINITIONS ::= BEGIN
+Param { X } ::= BOOLEAN
+Bad ::= OCTET STRING (CONTAINING Param { Missing })
+END

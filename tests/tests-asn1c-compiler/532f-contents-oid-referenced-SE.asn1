@@ -1,0 +1,8 @@
+Contents DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS encoding FROM Other;
+Bad ::= OCTET STRING (ENCODED BY encoding)
+END
+Other DEFINITIONS ::= BEGIN
+n INTEGER ::= -5
+encoding OBJECT IDENTIFIER ::= { 1 2 named(n) }
+END

@@ -34,18 +34,45 @@ asn1c_drop_encoded_by(asn1p_constraint_t **slot) {
 }
 
 static void
+asn1c_warn_encoded_by(arg_t *arg, const asn1p_expr_t *expr,
+                     const asn1p_constraint_t *ct, const char *path) {
+	if(!ct) return;
+	if(ct->encoding) {
+		WARNING("%s.%s at line %d: ENCODED BY contents are treated as opaque",
+			expr->module->ModuleName, path, ct->_lineno);
+	}
+	for(unsigned int i = 0; i < ct->el_count; i++) {
+		const asn1p_constraint_t *child = ct->elements[i];
+		const char *component = NULL;
+		if(ct->type == ACT_CT_WCOMP) {
+			component = "<element>";
+		} else if(ct->type == ACT_CT_WCOMPS && child->value
+		          && child->value->type == ATV_REFERENCED
+		          && child->value->value.reference->comp_count == 1) {
+			component = child->value->value.reference->components[0].name;
+		}
+		if(component) {
+			char qualified[strlen(path) + strlen(component) + 2];
+			snprintf(qualified, sizeof(qualified), "%s.%s", path, component);
+			asn1c_warn_encoded_by(arg, expr, child, qualified);
+		} else {
+			asn1c_warn_encoded_by(arg, expr, child, path);
+		}
+	}
+}
+
+static void
 asn1c_prepare_contents(arg_t *arg, asn1p_expr_t *expr, int warn) {
 	asn1p_expr_t *member;
 
-	if(asn1c_drop_encoded_by(&expr->constraints) && warn) {
+	if(warn && expr->constraints) {
 		const asn1p_expr_t *named = expr;
 		while(!named->Identifier && named->parent_expr)
 			named = named->parent_expr;
-		WARNING("%s.%s at line %d: ENCODED BY contents are treated as opaque",
-			expr->module->ModuleName,
-			named->Identifier ? named->Identifier : "<anonymous>",
-			expr->_lineno);
+		asn1c_warn_encoded_by(arg, expr, expr->constraints,
+		                     named->Identifier ? named->Identifier : "<anonymous>");
 	}
+	asn1c_drop_encoded_by(&expr->constraints);
 	asn1c_drop_encoded_by(&expr->combined_constraints);
 	TQ_FOR(member, &expr->members, next) {
 		asn1c_prepare_contents(arg, member, warn);

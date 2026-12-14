@@ -1,0 +1,38 @@
+Contents DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Octets ::= OCTET STRING (CONTAINING  INTEGER)
+
+Bits ::= BIT STRING (CONTAINING  INTEGER)
+
+Alias ::= Octets
+
+Tagged ::= [3] IMPLICIT Bits
+
+Param{T} ::= OCTET STRING (CONTAINING  T)
+
+Inst ::= Param{ INTEGER}
+
+Plain ::= OCTET STRING
+
+PlainBits ::= BIT STRING
+
+Opaque ::= OCTET STRING (ENCODED BY { 1 2 3 })
+
+OpaqueBits ::= BIT STRING (CONTAINING INTEGER ENCODED BY { 1 2 3 })
+
+Sized ::= OCTET STRING (SIZE(1)) (CONTAINING  INTEGER)
+
+FixedBits ::= BIT STRING (SIZE(8)) (CONTAINING  INTEGER)
+
+List ::= SEQUENCE OF OCTET STRING (CONTAINING  INTEGER)
+
+Message ::= SEQUENCE {
+    octets	 Alias,
+    bits	 Tagged OPTIONAL,
+    own	 OCTET STRING (SIZE(1)) (CONTAINING  INTEGER),
+    list	 List,
+    inst	 Inst
+}
+
+END

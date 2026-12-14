@@ -76,6 +76,40 @@
       generate code for" when a module has no types to generate, and unused
       parameterized type and object set templates no longer produce
       empty .c/.h files (KNOWN-ISSUES row 367). Tests: check-518.sh.
+    * Fixed: OCTET STRING literals in value set actual parameters are
+      measured in octets against SIZE governors, also inside WITH COMPONENT
+      and WITH COMPONENTS (KNOWN-ISSUES row 368). Tests:
+      check-param-gov-diag.sh, 521-param-gov-octet-size-SE.asn1,
+      522-param-gov-octet-size-OK.asn1.
+    * Fixed: BIT STRING and OCTET STRING value set actual parameters are
+      checked against governors with single values, unions, intersections and
+      EXCEPT; trailing 0 bits are free for a type with a NamedBitList, so
+      '10'B now fits SIZE (1) there (KNOWN-ISSUES row 369). Tests:
+      check-param-gov-diag.sh, 523-param-gov-bit-val-SE.asn1,
+      524-param-gov-bit-val-OK.asn1, 525-param-gov-octet-val-SE.asn1.
+    * Fixed: a contents constraint (CONTAINING, ENCODED BY) on a BIT STRING
+      with a NamedBitList is refused (KNOWN-ISSUES row 370). Tests:
+      527-contents-named-bits-SE.asn1, 527b-527d.
+    * Fixed: a further constraint on a type that has a contents constraint is
+      refused, directly or through a type reference; a SIZE in front of the
+      contents constraint is still accepted (KNOWN-ISSUES row 371). Tests:
+      528-contents-further-direct-SE.asn1, 528b-528e.
+    * Fixed: type references inside CONTAINING are resolved, so an undefined
+      type is refused (KNOWN-ISSUES row 372). Tests:
+      529-contents-undefined-SE.asn1, 529b-529f,
+      530-contents-references-OK.asn1.
+    * Fixed: the arcs of an ENCODED BY object identifier are resolved:
+      unknown first arcs and arcs of the wrong type or a negative value are
+      refused, an unknown later name gives a warning (KNOWN-ISSUES row 373).
+      Tests: 532-contents-oid-root-SE.asn1, 532b-532f, check-533.sh.
+    * Fixed: the JER decoder reads {"containing": value} for an OCTET STRING
+      or a BIT STRING of variable size with CONTAINING and no ENCODED BY; the
+      string holds the JSON text of the value, which is not checked against
+      its type. The encoder is unchanged (KNOWN-ISSUES row 374). Test:
+      check-526.
+    * Fixed: ENCODED BY inside WITH COMPONENT or WITH COMPONENTS gives the
+      opaque contents warning, with the component path (KNOWN-ISSUES row
+      375). Test: check-531.sh.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave

@@ -98,7 +98,13 @@ resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs) {
 
 /* Whether clone is one of the specializations of expr. */
 static int
-is_specialization_of(const asn1p_expr_t *clone, const asn1p_expr_t *expr) {
+is_specialization_of(const arg_t *arg, const asn1p_expr_t *clone,
+                     const asn1p_expr_t *expr) {
+	if(arg->opaque_instances) {
+		const asn1f_opaque_instance_t *entry;
+		for(entry = *arg->opaque_instances; entry; entry = entry->next)
+			if(entry->definition == expr && entry->instance == clone) return 1;
+	}
 	return clone->spec_index >= 0
 		&& clone->spec_index < expr->specializations.pspecs_count
 		&& expr->specializations.pspec[clone->spec_index].my_clone == clone;
@@ -270,6 +276,19 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		}
 	}
 
+	if(arg->opaque_instances) {
+		asn1f_opaque_instance_t *entry;
+		for(entry = *arg->opaque_instances; entry; entry = entry->next)
+			if(entry->definition == expr
+			   && compare_specializations(rhs_pspecs, entry->actuals) == 0) {
+				if(entry->failed) {
+					errno = EPERM;
+					return NULL;
+				}
+				return entry->instance;
+			}
+	}
+
 	for(parent = arg->expr; parent && parent->parent_expr;
 			parent = parent->parent_expr)
 		;
@@ -277,7 +296,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		parent = NULL;
 	nesting = 0;
 	for(a = parent; a; a = a->spec_parent)
-		if(is_specialization_of(a, expr))
+		if(is_specialization_of(arg, a, expr))
 			nesting++;
 	if(nesting >= ASN1F_MAX_SPEC_NESTING) {
 		if(!(expr->_mark & TM_BROKEN)) {
@@ -317,15 +336,16 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	 * Create a new specialization.
 	 */
 	npspecs = expr->specializations.pspecs_count;
-	p = realloc(expr->specializations.pspec,
-			(npspecs + 1) * sizeof(expr->specializations.pspec[0]));
-	assert(p);
-	expr->specializations.pspec = p;
-	pspec = &expr->specializations.pspec[npspecs];
-	memset(pspec, 0, sizeof *pspec);
-
-	pspec->rhs_pspecs = rpc;
-	pspec->my_clone = exc;
+	if(!arg->opaque_instances) {
+		p = realloc(expr->specializations.pspec,
+				(npspecs + 1) * sizeof(expr->specializations.pspec[0]));
+		assert(p);
+		expr->specializations.pspec = p;
+		pspec = &expr->specializations.pspec[npspecs];
+		memset(pspec, 0, sizeof *pspec);
+		pspec->rhs_pspecs = rpc;
+		pspec->my_clone = exc;
+	}
 	exc->spec_index = npspecs;
 	exc->spec_parent = parent;
 	exc->rhs_pspecs = asn1p_expr_clone_with_resolver(expr->rhs_pspecs ?
@@ -354,6 +374,33 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 			m->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;
 		}
 		target = TQ_NEXT(target, next);
+	}
+
+	if(arg->opaque_instances) {
+		asn1f_opaque_instance_t *entry = calloc(1, sizeof(*entry));
+		asn1p_expr_t *saved = arg->expr;
+		int ret;
+
+		if(!entry) {
+			asn1p_expr_free(exc);
+			asn1p_expr_free(rpc);
+			return NULL;
+		}
+		entry->definition = expr;
+		entry->actuals = rpc;
+		entry->instance = exc;
+		entry->next = *arg->opaque_instances;
+		*arg->opaque_instances = entry;
+		arg->expr = exc;
+		ret = WITH_MODULE(exc->module,
+			asn1f_recurse_expr(arg, asn1f_fix_dereference_types));
+		arg->expr = saved;
+		if(ret < 0) {
+			entry->failed = 1;
+			errno = EPERM;
+			return NULL;
+		}
+		return exc;
 	}
 
 	/* Object set expressions of table constraints that name a parameter */

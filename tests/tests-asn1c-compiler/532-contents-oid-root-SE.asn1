@@ -1,0 +1,3 @@
+Contents DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Bad ::= OCTET STRING (ENCODED BY { foo bar(1) 3 })
+END

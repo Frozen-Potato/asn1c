@@ -3937,6 +3937,24 @@ jer_real_base_flag(arg_t *arg, asn1p_expr_t *expr) {
 	return only10;
 }
 
+/* Only serial constraints are visible here, never an inner component's. */
+static int
+jer_plain_contents(const asn1p_constraint_t *ct) {
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_CTNG) return ct->value && !ct->encoding;
+	if(ct->type == ACT_CA_SET) {
+		for(unsigned int i = 0; i < ct->el_count; i++)
+			if(jer_plain_contents(ct->elements[i])) return 1;
+	}
+	return 0;
+}
+
+static int
+jer_has_contents(arg_t *arg, const asn1p_expr_t *expr) {
+	return (arg->flags & A1C_GEN_JER)
+	    && jer_plain_contents(expr->combined_constraints);
+}
+
 static int
 emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	int save_target = arg->target->target;
@@ -3944,7 +3962,9 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	int fixed = jer_fixed_bit_string_size(arg, expr, &size);
 	int rflag = jer_real_base_flag(arg, expr);
 
-	if(!fixed && !rflag)
+	int containing = !fixed && jer_has_contents(arg, expr);
+
+	if(!fixed && !rflag && !containing)
 		return 0;
 	if(!fixed) size = -1;
 
@@ -3971,6 +3991,8 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 		OUT("1\t/* ASN_JER_REAL_BASE10_ONLY, X.697 23.1.4 */\n");
 	else if(rflag == 2)
 		OUT("2\t/* ASN_JER_REAL_BASE2_ONLY, X.680 21.8 */\n");
+	else if(containing)
+		OUT("ASN_JER_CONTAINING\n");
 	else
 		OUT("0\t/* No flags */\n");
 	INDENT(-1);
@@ -9605,7 +9627,8 @@ selector:
     OUT(", ");
 	if(C99_MODE) OUT(".jer_constraints = ");
 	if(member_has_constraints(arg, expr) && (jer_fixed_bit_string_size(arg, expr, 0)
-				 || jer_real_base_flag(arg, expr))) {
+				 || jer_real_base_flag(arg, expr)
+				 || jer_has_contents(arg, expr))) {
 		OUT("&asn_JER_memb_%s_constr_%d",
 			MKID(expr), expr->_type_unique_index);
 	} else {
@@ -10004,7 +10027,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		}
         OUT(", ");
         if(jer_fixed_bit_string_size(arg, expr, 0)
-           || jer_real_base_flag(arg, expr)) {
+           || jer_real_base_flag(arg, expr) || jer_has_contents(arg, expr)) {
             OUT("&asn_JER_type_%s_constr_%d",
                 expr_id, expr->_type_unique_index);
         } else {
