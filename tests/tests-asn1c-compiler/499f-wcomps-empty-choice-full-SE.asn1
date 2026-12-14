@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- CHOICE FullSpecification leaving no valid alternative (X.680 49.7, 51.8.7).
+ModuleWcompsEmptyChoiceFullSE DEFINITIONS ::= BEGIN
+	T ::= CHOICE { a INTEGER, b BOOLEAN } (WITH COMPONENTS { a (5..2) })
+END

@@ -533,6 +533,17 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	r_value=asn1constraint_compute_constraint_range(expr->Identifier, etype, ct, ACT_EL_RANGE,0,0,0);
 	r_size =asn1constraint_compute_constraint_range(expr->Identifier, etype, ct, ACT_CT_SIZE, 0,0,0);
+	if((r_value && r_value->empty_constraint)
+	|| (r_size && r_size->empty_constraint)) {
+		if(r_value) asn1constraint_range_free(r_value);
+		if(r_size) asn1constraint_range_free(r_size);
+		OUT("(void)td; (void)sptr;\n");
+		OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+		OUT("\t\"%%s: constraint failed (%%s:%%d)\",\n");
+		OUT("\ttd->name, __FILE__, __LINE__);\n");
+		OUT("return -1;\n");
+		return 0;
+	}
 	if(r_value) {
 		if(r_value->incompatible
 		|| r_value->empty_constraint

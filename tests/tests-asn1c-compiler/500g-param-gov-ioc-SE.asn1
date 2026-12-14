@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- Value actual parameter outside object class field governor (X.683 8.12).
+ModuleParamGovIocSE DEFINITIONS ::= BEGIN
+	C ::= CLASS { &id INTEGER (1..5) }
+	F { C.&id:x } ::= INTEGER (x)
+	I ::= F { 6 }
+END

@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Empty inner constraint on DEFAULT component (X.680 49.7, 25.12, 51.8).
+ModuleWcompsEmptyDefaultSE DEFINITIONS ::= BEGIN
+	T ::= SEQUENCE { a INTEGER DEFAULT 3 } (WITH COMPONENTS { a (5..2) })
+END

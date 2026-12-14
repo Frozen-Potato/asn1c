@@ -759,9 +759,281 @@ inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 	return rvalue;
 }
 
+static int inner_is_empty(arg_t *arg, asn1p_expr_t *comp,
+			  asn1p_expr_t *terminal, asn1p_constraint_t *ct,
+			  const char **empty_comp);
+
+static int
+size_excludes_zero(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
+		   asn1p_constraint_t *ct) {
+	asn1cnst_range_t *r;
+	int res = 0;
+
+	(void)arg;
+	r = asn1constraint_compute_constraint_range(
+		comp->Identifier, terminal->expr_type, ct, ACT_CT_SIZE,
+		0, 0, CPR_noflags);
+	if(r) {
+		if(!r->incompatible && !r->empty_constraint
+		   && r->left.type == ARE_VALUE && r->left.value > 0)
+			res = 1;
+		asn1constraint_range_free(r);
+	}
+	return res;
+}
+
+static int
+range_is_empty(asn1p_expr_t *comp, asn1p_expr_type_e etype,
+	       asn1p_constraint_t *ct) {
+	static enum asn1p_constraint_type_e test_types[] = {
+		ACT_EL_RANGE, ACT_CT_SIZE, ACT_CT_FROM };
+	unsigned int i;
+
+	for(i = 0; i < sizeof(test_types) / sizeof(test_types[0]); i++) {
+		asn1cnst_range_t *r = asn1constraint_compute_constraint_range(
+			comp->Identifier, etype, ct, test_types[i],
+			0, 0, CPR_noflags);
+		if(r) {
+			int empty = r->empty_constraint;
+			asn1constraint_range_free(r);
+			if(empty) return 1;
+		}
+	}
+	return 0;
+}
+
+static int
+child_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
+	       const char **empty_comp) {
+	asn1p_expr_t *cterm;
+	arg_t carg;
+
+	cterm = asn1f_find_terminal_type(arg, comp);
+	if(!cterm || cterm->expr_type == A1TC_INVALID
+	   || cterm->expr_type == A1TC_REFERENCE
+	   || (cterm->expr_type & ASN_CLASSFIELD_MASK)
+	   || cterm->lhs_params)
+		return 0;
+	if(inner_is_skipped_type(cterm->expr_type))
+		return 0;
+
+	if(range_is_empty(comp, cterm->expr_type, child))
+		return 1;
+
+	{
+		asn1p_constraint_t *own = comp->combined_constraints
+			? comp->combined_constraints : comp->constraints;
+		if(own) {
+			asn1p_constraint_t *elems[2];
+			asn1p_constraint_t ic;
+			memset(&ic, 0, sizeof(ic));
+			ic.type = ACT_CA_INT;
+			elems[0] = own;
+			elems[1] = child;
+			ic.elements = elems;
+			ic.el_count = 2;
+			ic.el_size = 2;
+			if(range_is_empty(comp, cterm->expr_type, &ic))
+				return 1;
+		}
+	}
+
+	carg = *arg;
+	carg.expr = comp;
+	carg.mod = comp->module ? comp->module : arg->mod;
+	return inner_is_empty(&carg, comp, cterm, child, empty_comp);
+}
+
+static int
+wcomps_is_empty(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct,
+		const char **empty_comp) {
+	asn1p_expr_type_e t = terminal->expr_type;
+	int full = !(ct->el_count && ct->elements[0]->type == ACT_EL_EXT);
+	unsigned int first = full ? 0 : 1;
+	unsigned int i;
+
+	if(t != ASN_CONSTR_SEQUENCE && t != ASN_CONSTR_SET
+	   && t != ASN_CONSTR_CHOICE)
+		return 0;
+
+	if(t == ASN_CONSTR_SEQUENCE || t == ASN_CONSTR_SET) {
+		for(i = first; i < ct->el_count; i++) {
+			asn1p_constraint_t *nc = ct->elements[i];
+			const char *name = inner_name(nc);
+			int flags = 0, idx = -1;
+			asn1p_expr_t *m;
+			int req;
+
+			if(!name) continue;
+			m = asn1f_inner_component(terminal, name, &flags, &idx);
+			if(!m) continue;
+			if(nc->presence == ACPRES_ABSENT) continue;
+			req = !(flags & ASN1F_INNER_OPTIONAL)
+			      || nc->presence == ACPRES_PRESENT
+			      || (nc->presence == ACPRES_DEFAULT && full);
+			if(req && nc->el_count == 1) {
+				const char *sub = NULL;
+				if(child_is_empty(arg, m, nc->elements[0], &sub)) {
+					*empty_comp = sub ? sub : m->Identifier;
+					return 1;
+				}
+			}
+		}
+		return 0;
+	}
+
+	/* CHOICE: empty if PRESENT alternative is empty, or all alternatives are excluded */
+	for(i = first; i < ct->el_count; i++) {
+		asn1p_constraint_t *nc = ct->elements[i];
+		const char *name = inner_name(nc);
+		int flags = 0, idx = -1;
+		asn1p_expr_t *m;
+
+		if(!name || nc->presence != ACPRES_PRESENT || nc->el_count != 1)
+			continue;
+		m = asn1f_inner_component(terminal, name, &flags, &idx);
+		if(m) {
+			const char *sub = NULL;
+			if(child_is_empty(arg, m, nc->elements[0], &sub)) {
+				*empty_comp = sub ? sub : m->Identifier;
+				return 1;
+			}
+		}
+	}
+
+	{
+		asn1p_expr_t *m;
+		int idx, flags, ext = 0;
+
+		if(!full) {
+			TQ_FOR(m, &terminal->members, next) {
+				if(m->expr_type == A1TC_EXTENSIBLE) {
+					ext = 1;
+					break;
+				}
+			}
+			if(ext) return 0;
+		}
+		for(idx = 0; (m = asn1f_inner_component_at(terminal, idx, &flags));
+		    idx++) {
+			asn1p_constraint_t *found = NULL;
+			const char *sub = NULL;
+			if(!m->Identifier) continue;
+			for(i = first; i < ct->el_count; i++) {
+				const char *n = inner_name(ct->elements[i]);
+				if(n && !strcmp(n, m->Identifier)) {
+					found = ct->elements[i];
+					break;
+				}
+			}
+			if(!found) {
+				if(!full) return 0;	/* unconstrained */
+				continue;		/* FullSpecification implies ABSENT */
+			}
+			if(found->presence == ACPRES_ABSENT) continue;
+			if(found->el_count == 1
+			   && child_is_empty(arg, m, found->elements[0], &sub))
+				continue;
+			return 0;	/* at least one alternative remains */
+		}
+		*empty_comp = NULL;
+		return 1;
+	}
+}
+
+static int
+inner_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
+	       asn1p_constraint_t *ct, const char **empty_comp) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	switch(ct->type) {
+	case ACT_CT_WCOMPS:
+		if(inner_is_skipped_type(terminal->expr_type)) return 0;
+		return wcomps_is_empty(arg, terminal, ct, empty_comp);
+	case ACT_CT_WCOMP: {
+		asn1p_expr_t *el;
+		if(terminal->expr_type != ASN_CONSTR_SEQUENCE_OF
+		   && terminal->expr_type != ASN_CONSTR_SET_OF)
+			return 0;
+		if(ct->el_count != 1) return 0;
+		el = TQ_FIRST(&terminal->members);
+		if(!el) return 0;
+		if(comp->combined_constraints
+		   && size_excludes_zero(arg, comp, terminal,
+					 comp->combined_constraints)) {
+			const char *sub = NULL;
+			if(child_is_empty(arg, el, ct->elements[0], &sub)) {
+				*empty_comp = sub ? sub : el->Identifier;
+				return 1;
+			}
+		}
+		return 0;
+	}
+	case ACT_CA_SET:
+	case ACT_CA_INT: {
+		int has_nonzero_size = 0, has_empty_wcomp = 0;
+		const char *wcomp_name = NULL;
+		int is_list = (terminal->expr_type == ASN_CONSTR_SEQUENCE_OF
+			       || terminal->expr_type == ASN_CONSTR_SET_OF);
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) continue;
+			if(inner_is_empty(arg, comp, terminal, ct->elements[i],
+					  empty_comp))
+				return 1;
+			if(is_list
+			   && size_excludes_zero(arg, comp, terminal,
+						 ct->elements[i]))
+				has_nonzero_size = 1;
+			if(is_list && ct->elements[i]->type == ACT_CT_WCOMP
+			   && ct->elements[i]->el_count == 1) {
+				asn1p_expr_t *el = TQ_FIRST(&terminal->members);
+				if(el && child_is_empty(arg, el,
+							ct->elements[i]->elements[0],
+							&wcomp_name))
+					has_empty_wcomp = 1;
+			}
+		}
+		if(has_nonzero_size && has_empty_wcomp) {
+			*empty_comp = wcomp_name;
+			return 1;
+		}
+		return 0;
+	}
+	case ACT_CA_UNI:
+	case ACT_CA_CSV: {
+		int any_nonempty = 0;
+		const char *first_empty = NULL;
+		for(i = 0; i < ct->el_count; i++) {
+			const char *ec = NULL;
+			if(ct->elements[i]->type == ACT_EL_EXT) continue;
+			if(!inner_is_empty(arg, comp, terminal, ct->elements[i],
+					   &ec)) {
+				any_nonempty = 1;
+				break;
+			}
+			if(!first_empty) first_empty = ec;
+		}
+		if(!any_nonempty && ct->el_count > 0) {
+			*empty_comp = first_empty;
+			return 1;
+		}
+		return 0;
+	}
+	case ACT_CA_EXC:
+		if(ct->el_count >= 1)
+			return inner_is_empty(arg, comp, terminal,
+					      ct->elements[0], empty_comp);
+		return 0;
+	default:
+		return 0;
+	}
+}
+
 int
 asn1constraint_inner(arg_t *arg, asn1p_expr_t *terminal) {
 	asn1p_expr_t *expr = arg->expr;
+	const char *empty_comp = NULL;
 	int rvalue = 0;
 	int ret;
 
@@ -777,5 +1049,25 @@ asn1constraint_inner(arg_t *arg, asn1p_expr_t *terminal) {
 	/* The constraints inherited from the parents: only to resolve */
 	ret = inner_walk(arg, expr, terminal, expr->combined_constraints, 0);
 	RET2RVAL(ret, rvalue);
+	if(rvalue) return rvalue;
+	if(!(expr->lhs_params && expr->spec_index >= 0)
+	   && inner_is_empty(arg, expr, terminal,
+			     expr->combined_constraints
+				     ? expr->combined_constraints
+				     : expr->constraints,
+			     &empty_comp)) {
+		if(empty_comp) {
+			FATAL("Constraint set for \"%s\" (component \"%s\") "
+			      "at line %d is empty (X.680 49.7, 51.8)",
+			      expr->Identifier ? expr->Identifier : "?",
+			      empty_comp, expr->_lineno);
+		} else {
+			FATAL("Constraint set for \"%s\" at line %d is empty "
+			      "(X.680 49.7, 51.8)",
+			      expr->Identifier ? expr->Identifier : "?",
+			      expr->_lineno);
+		}
+		return -1;
+	}
 	return rvalue;
 }

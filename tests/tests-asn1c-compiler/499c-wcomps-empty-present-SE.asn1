@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Empty inner constraint on OPTIONAL component marked PRESENT (X.680 49.7, 51.8.10.1).
+ModuleWcompsEmptyPresentSE DEFINITIONS ::= BEGIN
+	T ::= SEQUENCE { a INTEGER OPTIONAL } (WITH COMPONENTS { ..., a (5..2) PRESENT })
+END

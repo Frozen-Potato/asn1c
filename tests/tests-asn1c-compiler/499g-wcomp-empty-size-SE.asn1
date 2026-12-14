@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- SEQUENCE OF with SIZE excluding 0 and empty WITH COMPONENT (X.680 49.7, 51.8.4).
+ModuleWcompEmptySizeSE DEFINITIONS ::= BEGIN
+	B ::= SEQUENCE (SIZE (1..5)) OF INTEGER
+	T ::= B (WITH COMPONENT (5..2))
+END

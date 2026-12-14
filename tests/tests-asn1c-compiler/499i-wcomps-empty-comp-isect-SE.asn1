@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Component's own constraint intersected with inner constraint is empty (X.680 49.7, 51.8.9).
+ModuleWcompsEmptyCompIsectSE DEFINITIONS ::= BEGIN
+	T ::= SEQUENCE { a INTEGER (1..10) } (WITH COMPONENTS { a (20..30) })
+END

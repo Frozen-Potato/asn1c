@@ -1,4 +1,17 @@
 0.9.29-go.29:
+    * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave
+      no value of the parent type (mandatory, DEFAULT, OPTIONAL PRESENT,
+      FullSpecification OPTIONAL, CHOICE with all alternatives excluded or
+      PRESENT empty, SEQUENCE OF / SET OF with SIZE excluding 0, nested inner
+      constraints) are refused, while OPTIONAL / PartialSpecification / empty
+      list / union cases that leave values remain legal and refuse present
+      values in runtime checks (KNOWN-ISSUES row 350). Tests: check-499,
+      499b-wcomps-empty-mand-SE.asn1.
+    * Fixed: out-of-governor value actual parameters now report the actual
+      parameter, dummy reference, parameterized type, instance line, and
+      governor instead of DEFAULT wording, and empty constraints from parameter
+      specializations are reported on the instance rather than the template
+      (KNOWN-ISSUES row 351). Tests: 500-param-gov-diag-OK.asn1, 500b-500g.
     * Fixed: empty/inverted ranges as parts of unions/additions are accepted,
       empty extension roots warn and encode in PER as extensions, and whole
       empty sets (including empty intersections, EXCEPT, ALL EXCEPT, and

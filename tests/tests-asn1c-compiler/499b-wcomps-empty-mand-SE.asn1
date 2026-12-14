@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Empty inner constraint on mandatory component (X.680 49.7, 51.8).
+ModuleWcompsEmptyMandSE DEFINITIONS ::= BEGIN
+	T ::= SEQUENCE { a INTEGER } (WITH COMPONENTS { a (5..2) })
+END

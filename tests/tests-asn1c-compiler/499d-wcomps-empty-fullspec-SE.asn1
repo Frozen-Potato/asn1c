@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Empty inner constraint on OPTIONAL component in FullSpecification (X.680 49.7, 51.8.10.3 a).
+ModuleWcompsEmptyFullSE DEFINITIONS ::= BEGIN
+	T ::= SEQUENCE { a INTEGER OPTIONAL } (WITH COMPONENTS { a (5..2) })
+END

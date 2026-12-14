@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Value actual parameter outside REAL governor (X.683 8.12).
+ModuleParamGovRealSE DEFINITIONS ::= BEGIN
+	F { REAL (1.0..5.0):r } ::= REAL (r)
+	I ::= F { 6.0 }
+END

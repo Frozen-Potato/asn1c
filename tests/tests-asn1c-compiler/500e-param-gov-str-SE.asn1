@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Value actual parameter outside IA5String SIZE governor (X.683 8.12).
+ModuleParamGovStrSE DEFINITIONS ::= BEGIN
+	F { IA5String (SIZE (1..3)):s } ::= IA5String (s)
+	I ::= F { "abcd" }
+END

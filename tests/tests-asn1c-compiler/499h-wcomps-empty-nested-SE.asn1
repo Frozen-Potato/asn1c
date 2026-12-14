@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- Nested WITH COMPONENTS leaving no value (X.680 49.7, 51.8).
+ModuleWcompsEmptyNestedSE DEFINITIONS ::= BEGIN
+	T ::= SEQUENCE {
+		s SEQUENCE { a INTEGER }
+	} (WITH COMPONENTS { s (WITH COMPONENTS { a (5..2) }) })
+END

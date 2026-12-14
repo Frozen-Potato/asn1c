@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Integer literal actual parameter for BOOLEAN governor (X.683 8.12, X.680 18.3).
+ModuleParamGovBoolSE DEFINITIONS ::= BEGIN
+	F { BOOLEAN:b } ::= SEQUENCE { x BOOLEAN DEFAULT b }
+	I ::= F { 1 }
+END

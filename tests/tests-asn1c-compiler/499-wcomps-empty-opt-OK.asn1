@@ -1,0 +1,35 @@
+-- OK: Everything is fine
+-- Empty inner value constraint on OPTIONAL component (X.680 49.7, 51.8.10.3 b)
+-- and on SEQUENCE OF WITH COMPONENT (empty list remains). See check-499.
+ModuleWcompsEmptyOptOK DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	OptPartial ::= SEQUENCE {
+		a INTEGER OPTIONAL,
+		b INTEGER
+	} (WITH COMPONENTS { ..., a (5..2) })
+
+	OptKeyword ::= SEQUENCE {
+		a INTEGER OPTIONAL,
+		b INTEGER
+	} (WITH COMPONENTS { a (5..2) OPTIONAL, b })
+
+	ChoicePartial ::= CHOICE {
+		a INTEGER,
+		b BOOLEAN
+	} (WITH COMPONENTS { ..., a (5..2) })
+
+	BaseSeqOf ::= SEQUENCE OF INTEGER
+	SeqOfEmpty ::= BaseSeqOf (WITH COMPONENT (5..2))
+
+	UnionEmpty ::= SEQUENCE {
+		a INTEGER
+	} (WITH COMPONENTS { a (5..2) } | WITH COMPONENTS { a (1) })
+
+	EmptyPart ::= SEQUENCE {
+		a INTEGER
+	} (WITH COMPONENTS { a (5..2 | 7) })
+
+	AbsentEmpty ::= SEQUENCE {
+		a INTEGER OPTIONAL,
+		b INTEGER
+	} (WITH COMPONENTS { ..., a (5..2) ABSENT })
+END

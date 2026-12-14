@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Empty constraint from parameter specialization: reported on instance, not template.
+ModuleParamGovEmptySE DEFINITIONS ::= BEGIN
+	F { INTEGER:l } ::= INTEGER (l..5)
+	I ::= F { 6 }
+END

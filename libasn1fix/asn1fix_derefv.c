@@ -70,7 +70,8 @@ asn1f_fix_dereference_values(arg_t *arg) {
  * Dereference DEFAULT values
  */
 int
-asn1f_fix_dereference_defaults(arg_t *arg) {
+asn1f_fix_dereference_defaults_ex(arg_t *arg, const char *param_of,
+                                  const char *param_gov) {
 	asn1p_expr_t *expr = arg->expr;
 	int r_value = 0;
 
@@ -89,12 +90,21 @@ asn1f_fix_dereference_defaults(arg_t *arg) {
 		if(expr->marker.default_value->type == ATV_INTEGER) {
 			asn1p_expr_t *tt = asn1f_find_terminal_type(arg, expr);
 			if(tt && tt->expr_type == ASN_BASIC_ENUMERATED) {
-				FATAL("The DEFAULT %s of \"%s\" at line %d is not a "
-					"value of its ENUMERATED type: an enumerator "
-					"name (X.680 25.12, 20.8)",
-					asn1f_printable_value(expr->marker.default_value),
-					expr->Identifier ? expr->Identifier : "?",
-					expr->_lineno);
+				if(param_of) {
+					FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+						"is not a value of its governor %s (X.683 8.12, X.680 20.8)",
+						asn1f_printable_value(expr->marker.default_value),
+						expr->Identifier ? expr->Identifier : "?",
+						param_of, expr->_lineno,
+						param_gov ? param_gov : "ENUMERATED");
+				} else {
+					FATAL("The DEFAULT %s of \"%s\" at line %d is not a "
+						"value of its ENUMERATED type: an enumerator "
+						"name (X.680 25.12, 20.8)",
+						asn1f_printable_value(expr->marker.default_value),
+						expr->Identifier ? expr->Identifier : "?",
+						expr->_lineno);
+				}
 				return -1;
 			}
 		}
@@ -130,5 +140,10 @@ asn1f_fix_dereference_defaults(arg_t *arg) {
 	}
 
 	return r_value;
+}
+
+int
+asn1f_fix_dereference_defaults(arg_t *arg) {
+	return asn1f_fix_dereference_defaults_ex(arg, NULL, NULL);
 }
 

@@ -846,7 +846,8 @@ default_charlist(const asn1p_value_t *dv, int etype,
 }
 
 static int
-asn1f_check_default_in_subtype(arg_t *arg) {
+asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
+                                  const char *param_gov) {
 	asn1p_expr_t *expr = arg->expr;
 	double mantissa_value = 0.0;
 	char *mantissa_text = NULL, *mantissa_b2 = NULL;
@@ -913,28 +914,57 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 			break;
 		}
 		if(bad && etype == ASN_BASIC_NULL) {
-			FATAL("The DEFAULT %s of \"%s\" at line %d%s is not a value "
-				"of its NULL type: NULL (X.680 25.12, 24.3)",
-				asn1f_printable_value(dv),
-				expr->Identifier ? expr->Identifier : "?",
-				expr->_lineno,
-				default_instance_of(expr, instbuf, sizeof(instbuf)));
+			if(param_of) {
+				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+					"is not a value of its governor %s: NULL "
+					"(X.683 8.12, X.680 24.3)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					param_of, expr->_lineno,
+					param_gov ? param_gov : "NULL");
+			} else {
+				FATAL("The DEFAULT %s of \"%s\" at line %d%s is not a value "
+					"of its NULL type: NULL (X.680 25.12, 24.3)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					expr->_lineno,
+					default_instance_of(expr, instbuf, sizeof(instbuf)));
+			}
 			return -1;
 		}
 		if(bad) {
-			FATAL("The DEFAULT %s of \"%s\" at line %d%s is not a value "
-				"of its %s type: %s (X.680 25.12, %s)",
-				asn1f_printable_value(dv),
-				expr->Identifier ? expr->Identifier : "?",
-				expr->_lineno,
-				default_instance_of(expr, instbuf, sizeof(instbuf)),
-				etype == ASN_BASIC_BOOLEAN ? "BOOLEAN"
-				: etype == ASN_BASIC_INTEGER ? "INTEGER" : "ENUMERATED",
-				etype == ASN_BASIC_BOOLEAN ? "TRUE or FALSE"
-				: etype == ASN_BASIC_INTEGER ? "a number or a name of the type"
-				: "an enumerator name",
-				etype == ASN_BASIC_BOOLEAN ? "18.3"
-				: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8");
+			if(param_of) {
+				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+					"is not a value of its governor %s: %s "
+					"(X.683 8.12, X.680 %s)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					param_of, expr->_lineno,
+					param_gov ? param_gov
+					: (etype == ASN_BASIC_BOOLEAN ? "BOOLEAN"
+					   : etype == ASN_BASIC_INTEGER ? "INTEGER"
+					   : "ENUMERATED"),
+					etype == ASN_BASIC_BOOLEAN ? "TRUE or FALSE"
+					: etype == ASN_BASIC_INTEGER
+					  ? "a number or a name of the type"
+					  : "an enumerator name",
+					etype == ASN_BASIC_BOOLEAN ? "18.3"
+					: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8");
+			} else {
+				FATAL("The DEFAULT %s of \"%s\" at line %d%s is not a value "
+					"of its %s type: %s (X.680 25.12, %s)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					expr->_lineno,
+					default_instance_of(expr, instbuf, sizeof(instbuf)),
+					etype == ASN_BASIC_BOOLEAN ? "BOOLEAN"
+					: etype == ASN_BASIC_INTEGER ? "INTEGER" : "ENUMERATED",
+					etype == ASN_BASIC_BOOLEAN ? "TRUE or FALSE"
+					: etype == ASN_BASIC_INTEGER ? "a number or a name of the type"
+					: "an enumerator name",
+					etype == ASN_BASIC_BOOLEAN ? "18.3"
+					: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8");
+			}
 			return -1;
 		}
 	}
@@ -946,14 +976,27 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 		&& etype != ASN_STRING_UTF8String
 		&& etype != ASN_STRING_BMPString)
 	       || (dv->type == ATV_TUPLE && etype != ASN_STRING_IA5String))) {
-		FATAL("The DEFAULT %s of \"%s\" at line %d%s is a %s, which can "
-			"only be used in value notation for %s (X.680 41.8)",
-			asn1f_printable_value(dv),
-			expr->Identifier ? expr->Identifier : "?", expr->_lineno,
-			default_instance_of(expr, instbuf, sizeof(instbuf)),
-			dv->type == ATV_TUPLE ? "Tuple" : "Quadruple",
-			dv->type == ATV_TUPLE ? "IA5String types"
-			: "UniversalString, UTF8String or BMPString types");
+		if(param_of) {
+			FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d is a %s, "
+				"which can only be used in value notation for %s, "
+				"not its governor %s (X.683 8.12, X.680 41.8)",
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?",
+				param_of, expr->_lineno,
+				dv->type == ATV_TUPLE ? "Tuple" : "Quadruple",
+				dv->type == ATV_TUPLE ? "IA5String types"
+				: "UniversalString, UTF8String or BMPString types",
+				param_gov ? param_gov : "?");
+		} else {
+			FATAL("The DEFAULT %s of \"%s\" at line %d%s is a %s, which can "
+				"only be used in value notation for %s (X.680 41.8)",
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+				default_instance_of(expr, instbuf, sizeof(instbuf)),
+				dv->type == ATV_TUPLE ? "Tuple" : "Quadruple",
+				dv->type == ATV_TUPLE ? "IA5String types"
+				: "UniversalString, UTF8String or BMPString types");
+		}
 		return -1;
 	}
 	if((etype & ASN_STRING_MASK) && dv->type == ATV_UNPARSED) {
@@ -962,16 +1005,26 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 		if(default_charlist(dv, etype, expr->combined_constraints,
 				&n, &wrongtype, &alpha)) {
 			if(wrongtype) {
-				FATAL("The DEFAULT %s of \"%s\" at line %d%s has a "
-					"Quadruple or a Tuple of a kind the type does "
-					"not allow: a Quadruple is only for "
-					"UniversalString, UTF8String or BMPString "
-					"types, a Tuple only for IA5String types "
-					"(X.680 41.8)",
-					asn1f_printable_value(dv),
-					expr->Identifier ? expr->Identifier : "?",
-					expr->_lineno,
-					default_instance_of(expr, instbuf, sizeof(instbuf)));
+				if(param_of) {
+					FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+						"has a Quadruple or a Tuple of a kind its governor %s "
+						"does not allow (X.683 8.12, X.680 41.8)",
+						asn1f_printable_value(dv),
+						expr->Identifier ? expr->Identifier : "?",
+						param_of, expr->_lineno,
+						param_gov ? param_gov : "?");
+				} else {
+					FATAL("The DEFAULT %s of \"%s\" at line %d%s has a "
+						"Quadruple or a Tuple of a kind the type does "
+						"not allow: a Quadruple is only for "
+						"UniversalString, UTF8String or BMPString "
+						"types, a Tuple only for IA5String types "
+						"(X.680 41.8)",
+						asn1f_printable_value(dv),
+						expr->Identifier ? expr->Identifier : "?",
+						expr->_lineno,
+						default_instance_of(expr, instbuf, sizeof(instbuf)));
+				}
 				return -1;
 			}
 			if(expr->combined_constraints
@@ -988,14 +1041,24 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 
 	if((etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF)
 	   && dv->type == ATV_UNPARSED && default_brace_count(dv) == -2) {
-		FATAL("The DEFAULT %s of \"%s\" at line %d%s has a comma "
-			"that no component value precedes or follows; "
-			"a SequenceOfValue is a list of values "
-			"(X.680 26.3)",
-			asn1f_printable_value(dv),
-			expr->Identifier ? expr->Identifier : "?",
-			expr->_lineno,
-			default_instance_of(expr, instbuf, sizeof(instbuf)));
+		if(param_of) {
+			FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+				"has a comma that no component value precedes or follows "
+				"for its governor %s (X.683 8.12, X.680 26.3)",
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?",
+				param_of, expr->_lineno,
+				param_gov ? param_gov : "?");
+		} else {
+			FATAL("The DEFAULT %s of \"%s\" at line %d%s has a comma "
+				"that no component value precedes or follows; "
+				"a SequenceOfValue is a list of values "
+				"(X.680 26.3)",
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?",
+				expr->_lineno,
+				default_instance_of(expr, instbuf, sizeof(instbuf)));
+		}
 		return -1;
 	}
 
@@ -1036,11 +1099,21 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 				&mantissa_text, &mantissa_b2, &mantissa_b2e)) != 0) {
 		/* { mantissa M, base B, exponent E }: the number M x B^E (X.680 21.5) */
 		if(mres < 0) {
-			FATAL("The DEFAULT %s of \"%s\" at line %d: the value cannot "
-				"be checked against the subtype of the type (X.680 "
-				"21.5, 51.4.2)",
-				asn1f_printable_value(dv),
-				expr->Identifier ? expr->Identifier : "?", expr->_lineno);
+			if(param_of) {
+				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d: "
+					"the value cannot be checked against its governor %s "
+					"(X.683 8.12, X.680 21.5, 51.4.2)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					param_of, expr->_lineno,
+					param_gov ? param_gov : "REAL");
+			} else {
+				FATAL("The DEFAULT %s of \"%s\" at line %d: the value cannot "
+					"be checked against the subtype of the type (X.680 "
+					"21.5, 51.4.2)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?", expr->_lineno);
+			}
 			return -1;
 		}
 		if((mantissa_b2
@@ -1117,16 +1190,45 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 		}
 	}
 	if(bad) {
-		FATAL("The DEFAULT %s of \"%s\" at line %d%s is outside the "
-			"subtype of its type%s; it must be a value of the type "
-			"including its constraints (X.680 25.12, 51.2 - 51.7)",
-			asn1f_printable_value(dv),
-			expr->Identifier ? expr->Identifier : "?", expr->_lineno,
-			default_instance_of(expr, instbuf, sizeof(instbuf)),
-			what);
+		if(param_of) {
+			FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+				"is not a value of its governor %s%s "
+				"(X.683 8.12, X.680 51.2 - 51.7)",
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?",
+				param_of, expr->_lineno,
+				param_gov ? param_gov : "?",
+				what);
+		} else {
+			FATAL("The DEFAULT %s of \"%s\" at line %d%s is outside the "
+				"subtype of its type%s; it must be a value of the type "
+				"including its constraints (X.680 25.12, 51.2 - 51.7)",
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+				default_instance_of(expr, instbuf, sizeof(instbuf)),
+				what);
+		}
 		return -1;
 	}
 	return 0;
+}
+
+static int
+asn1f_check_default_in_subtype(arg_t *arg) {
+	return asn1f_check_default_in_subtype_ex(arg, NULL, NULL);
+}
+
+static const char *
+param_governor_name(const struct asn1p_param_s *param) {
+	if(param->governor)
+		return asn1p_ref_string(param->governor);
+	if(param->governor_expr) {
+		if(param->governor_expr->expr_type == A1TC_REFERENCE
+		   && param->governor_expr->reference)
+			return asn1p_ref_string(param->governor_expr->reference);
+		return ASN_EXPR_TYPE2STR(param->governor_expr->expr_type);
+	}
+	return "?";
 }
 
 /*
@@ -1176,10 +1278,13 @@ asn1f_check_param_governors(arg_t *arg) {
 		if(!gov_expr->module)
 			gov_expr->module = expr->module ? expr->module : arg->mod;
 
+		const char *param_of = expr->Identifier ? expr->Identifier : "?";
+		const char *param_gov = param_governor_name(param);
+
 		garg = *arg;
 		garg.expr = gov_expr;
 		garg.mod = ap->module ? ap->module : arg->mod;
-		ret = asn1f_fix_dereference_defaults(&garg);
+		ret = asn1f_fix_dereference_defaults_ex(&garg, param_of, param_gov);
 		RET2RVAL(ret, rvalue);
 
 		garg.mod = gov_expr->module ? gov_expr->module : arg->mod;
@@ -1196,7 +1301,7 @@ asn1f_check_param_governors(arg_t *arg) {
 			RET2RVAL(ret, rvalue);
 		}
 		if(!ret) {
-			ret = asn1f_check_default_in_subtype(&garg);
+			ret = asn1f_check_default_in_subtype_ex(&garg, param_of, param_gov);
 			RET2RVAL(ret, rvalue);
 		}
 
@@ -1234,6 +1339,9 @@ asn1f_check_constraints(arg_t *arg) {
 		ret = asn1constraint_inner(arg, top_parent);
 		RET2RVAL(ret, rvalue);
 	}
+
+	if(arg->expr->lhs_params && arg->expr->spec_index >= 0)
+		return rvalue;
 
 	int warned_empty_root = 0;
 	for(i = 0; i < sizeof(test_types)/sizeof(test_types[0]); i++) {

@@ -1,0 +1,7 @@
+-- SE: Fixer error expected
+-- Integer literal actual parameter for ENUMERATED governor (X.683 8.12, X.680 20.8).
+ModuleParamGovEnumSE DEFINITIONS ::= BEGIN
+	E ::= ENUMERATED { a(0), b(1) }
+	F { E:e } ::= SEQUENCE { x E DEFAULT e }
+	I ::= F { 0 }
+END
