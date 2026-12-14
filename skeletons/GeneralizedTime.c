@@ -256,6 +256,14 @@ static time_t timegm(struct tm *tm) {
 #endif
 
 
+#if !defined(ASN___INTERNAL_TEST_MODE) || !defined(ASN_DISABLE_PER_SUPPORT)
+static const asn_per_constraints_t asn_DEF_GeneralizedTime_per_constraints = {
+	{ APC_CONSTRAINED, 7, 7, 0x20, 0x7e },  /* Value */
+	{ APC_SEMI_CONSTRAINED, -1, -1, 0, 0 }, /* Size */
+	0, 0
+};
+#endif
+
 #ifndef	ASN___INTERNAL_TEST_MODE
 
 /*
@@ -265,11 +273,6 @@ static const ber_tlv_tag_t asn_DEF_GeneralizedTime_tags[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (24 << 2)),	/* [UNIVERSAL 24] IMPLICIT ...*/
 	(ASN_TAG_CLASS_UNIVERSAL | (26 << 2)),  /* [UNIVERSAL 26] IMPLICIT ...*/
 	(ASN_TAG_CLASS_UNIVERSAL | (4 << 2))    /* ... OCTET STRING */
-};
-static asn_per_constraints_t asn_DEF_GeneralizedTime_per_constraints = {
-	{ APC_CONSTRAINED, 7, 7, 0x20, 0x7e },  /* Value */
-	{ APC_SEMI_CONSTRAINED, -1, -1, 0, 0 }, /* Size */
-	0, 0
 };
 asn_TYPE_operation_t asn_OP_GeneralizedTime = {
 	OCTET_STRING_free,
@@ -284,7 +287,7 @@ asn_TYPE_operation_t asn_OP_GeneralizedTime = {
 	0,
 #else
 	OCTET_STRING_decode_oer,
-	OCTET_STRING_encode_oer,
+	GeneralizedTime_encode_oer,
 #endif  /* ASN_DISABLE_OER_SUPPORT */
 #ifdef	ASN_DISABLE_PER_SUPPORT
 	0,
@@ -293,9 +296,9 @@ asn_TYPE_operation_t asn_OP_GeneralizedTime = {
 	0,
 #else
 	OCTET_STRING_decode_uper,
-	OCTET_STRING_encode_uper,
+	GeneralizedTime_encode_uper,
 	OCTET_STRING_decode_aper,
-	OCTET_STRING_encode_aper,
+	GeneralizedTime_encode_aper,
 #endif	/* ASN_DISABLE_PER_SUPPORT */
 	GeneralizedTime_random_fill,
 	0,	/* Use generic outmost tag fetcher */
@@ -346,70 +349,169 @@ GeneralizedTime_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	return 0;
 }
 
+#if !defined(ASN_DISABLE_PER_SUPPORT) || !defined(ASN_DISABLE_OER_SUPPORT)
+/* The parser has validated the syntax. Keep the full seconds fraction. */
+static GeneralizedTime_t *
+GeneralizedTime_canonical_seconds(const GeneralizedTime_t *st,
+                                  const struct tm *tm) {
+    const uint8_t *seconds_end = st->buf + 14;
+    const uint8_t *end = st->buf + st->size;
+    const uint8_t *fraction = seconds_end;
+    const uint8_t *fraction_end = fraction;
+    GeneralizedTime_t *out;
+    size_t digits;
+    uint8_t *buf;
+
+    if(fraction < end && (*fraction == '.' || *fraction == ',')) {
+        fraction++;
+        fraction_end = fraction;
+        while(fraction_end < end && *fraction_end >= '0' && *fraction_end <= '9')
+            fraction_end++;
+        while(fraction_end > fraction && fraction_end[-1] == '0')
+            fraction_end--;
+    }
+    digits = fraction_end - fraction;
+
+    if(end[-1] == 'Z') {
+        /* In particular, keep a UTC leap second as written. */
+        out = CALLOC(1, sizeof(*out));
+    } else {
+        /* Use the legacy conversion for an offset leap second or local time. */
+        out = asn_time2GT(0, tm, 1);
+    }
+    if(!out) return 0;
+
+    if(digits > SIZE_MAX - 17) {
+        ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, out);
+        return 0;
+    }
+    buf = MALLOC(16 + (digits ? digits + 1 : 0));
+    if(!buf) {
+        ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, out);
+        return 0;
+    }
+    memcpy(buf, out->buf ? out->buf : st->buf, 14);
+    out->size = 14;
+    if(digits) {
+        buf[out->size++] = '.';
+        memcpy(buf + out->size, fraction, digits);
+        out->size += digits;
+    }
+    buf[out->size++] = 'Z';
+    buf[out->size] = 0;
+    FREEMEM(out->buf);
+    out->buf = buf;
+    return out;
+}
+#endif
+
+static GeneralizedTime_t *
+GeneralizedTime_canonical(const GeneralizedTime_t *st, int preserve_seconds) {
+    struct tm tm;
+    int fv, fd;
+
+    errno = EPERM;
+    if(asn_GT2time_frac(st, &fv, &fd, &tm, 1) == -1 && errno != EPERM)
+        return 0;
+#if !defined(ASN_DISABLE_PER_SUPPORT) || !defined(ASN_DISABLE_OER_SUPPORT)
+    if(preserve_seconds && st->size >= 14
+       && st->buf[10] >= '0' && st->buf[10] <= '9'
+       && st->buf[12] >= '0' && st->buf[12] <= '9')
+        return GeneralizedTime_canonical_seconds(st, &tm);
+#else
+    (void)preserve_seconds;
+#endif
+    return asn_time2GT_frac(0, &tm, fv, fd, 1);
+}
+
 asn_enc_rval_t
 GeneralizedTime_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                            int tag_mode, ber_tlv_tag_t tag,
                            asn_app_consume_bytes_f *cb, void *app_key) {
-    GeneralizedTime_t *st;
-	asn_enc_rval_t erval = {0,0,0};
-	int fv, fd;	/* seconds fraction value and number of digits */
-	struct tm tm;
-	time_t tloc;
+    GeneralizedTime_t *st = GeneralizedTime_canonical(sptr, 0);
+    asn_enc_rval_t rv;
 
-	/*
-	 * Encode as a canonical DER.
-	 */
-    errno = EPERM;
-    tloc = asn_GT2time_frac((const GeneralizedTime_t *)sptr, &fv, &fd, &tm,
-                            1); /* Recognize time */
-    if(tloc == -1 && errno != EPERM) {
-        /* Failed to recognize time. Fail completely. */
-		ASN__ENCODE_FAILED;
-    }
-
-    st = asn_time2GT_frac(0, &tm, fv, fd, 1); /* Save time canonically */
-    if(!st) ASN__ENCODE_FAILED;               /* Memory allocation failure. */
-
-    erval = OCTET_STRING_encode_der(td, st, tag_mode, tag, cb, app_key);
-
-    ASN_STRUCT_FREE(*td, st);
-
-    return erval;
+    if(!st) ASN__ENCODE_FAILED;
+    rv = OCTET_STRING_encode_der(td, st, tag_mode, tag, cb, app_key);
+    OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+    return rv;
 }
 
-#ifndef	ASN___INTERNAL_TEST_MODE
-
+#ifndef ASN___INTERNAL_TEST_MODE
 asn_enc_rval_t
 GeneralizedTime_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
                            int ilevel, enum xer_encoder_flags_e flags,
                            asn_app_consume_bytes_f *cb, void *app_key) {
     if(flags & XER_F_CANONICAL) {
-		GeneralizedTime_t *gt;
-		asn_enc_rval_t rv;
-		int fv, fd;		/* fractional parts */
-		struct tm tm;
+        GeneralizedTime_t *st = GeneralizedTime_canonical(sptr, 0);
+        asn_enc_rval_t rv;
 
-		errno = EPERM;
-		if(asn_GT2time_frac((const GeneralizedTime_t *)sptr,
-					&fv, &fd, &tm, 1) == -1
-				&& errno != EPERM)
-			ASN__ENCODE_FAILED;
+        if(!st) ASN__ENCODE_FAILED;
+        rv = OCTET_STRING_encode_xer_utf8(td, st, ilevel, flags, cb, app_key);
+        OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+        return rv;
+    }
+    return OCTET_STRING_encode_xer_utf8(td, sptr, ilevel, flags, cb, app_key);
+}
+#endif /* ASN___INTERNAL_TEST_MODE */
 
-		gt = asn_time2GT_frac(0, &tm, fv, fd, 1);
-		if(!gt) ASN__ENCODE_FAILED;
-	
-		/* X.693 9.10: the converted (canonical) string */
-		rv = OCTET_STRING_encode_xer_utf8(td, gt, ilevel, flags,
-			cb, app_key);
-		ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, gt);
-		return rv;
-	} else {
-		return OCTET_STRING_encode_xer_utf8(td, sptr, ilevel, flags,
-			cb, app_key);
-	}
+#ifndef ASN_DISABLE_OER_SUPPORT
+asn_enc_rval_t
+GeneralizedTime_encode_oer(const asn_TYPE_descriptor_t *td,
+                           const asn_oer_constraints_t *constraints,
+                           const void *sptr, asn_app_consume_bytes_f *cb,
+                           void *app_key) {
+    /* X.696 8.2.2 n), 31.11: use the converted text with a length determinant. */
+    static const asn_oer_constraints_t unconstrained = { { 0, 0 }, -1 };
+    GeneralizedTime_t *st;
+    asn_enc_rval_t rv;
+
+    (void)constraints;
+    st = GeneralizedTime_canonical(sptr, 1);
+    if(!st) ASN__ENCODE_FAILED;
+    rv = OCTET_STRING_encode_oer(td, &unconstrained, st, cb, app_key);
+    OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+    if(rv.encoded < 0) ASN__ENCODE_FAILED;
+    return rv;
+}
+#endif /* ASN_DISABLE_OER_SUPPORT */
+
+#ifndef ASN_DISABLE_PER_SUPPORT
+asn_enc_rval_t
+GeneralizedTime_encode_uper(const asn_TYPE_descriptor_t *td,
+                            const asn_per_constraints_t *constraints,
+                            const void *sptr, asn_per_outp_t *po) {
+    GeneralizedTime_t *st;
+    asn_enc_rval_t rv;
+
+    /* X.691 10.6.5: use the built-in alphabet and ignore subtype constraints. */
+    (void)constraints;
+    st = GeneralizedTime_canonical(sptr, 1);
+    if(!st) ASN__ENCODE_FAILED;
+    rv = OCTET_STRING_encode_uper(td, &asn_DEF_GeneralizedTime_per_constraints, st, po);
+    OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+    if(rv.encoded < 0) ASN__ENCODE_FAILED;
+    return rv;
 }
 
-#endif	/* ASN___INTERNAL_TEST_MODE */
+asn_enc_rval_t
+GeneralizedTime_encode_aper(const asn_TYPE_descriptor_t *td,
+                            const asn_per_constraints_t *constraints,
+                            const void *sptr, asn_per_outp_t *po) {
+    GeneralizedTime_t *st;
+    asn_enc_rval_t rv;
+
+    /* X.691 10.6.5: use the built-in alphabet and ignore subtype constraints. */
+    (void)constraints;
+    st = GeneralizedTime_canonical(sptr, 1);
+    if(!st) ASN__ENCODE_FAILED;
+    rv = OCTET_STRING_encode_aper(td, &asn_DEF_GeneralizedTime_per_constraints, st, po);
+    OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+    if(rv.encoded < 0) ASN__ENCODE_FAILED;
+    return rv;
+}
+
+#endif /* ASN_DISABLE_PER_SUPPORT */
 
 int
 GeneralizedTime_print(const asn_TYPE_descriptor_t *td, const void *sptr,

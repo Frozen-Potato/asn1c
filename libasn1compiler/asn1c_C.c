@@ -2672,9 +2672,29 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 					asn1p_expr_free(extract);
 					return -1;
 				}
-				if(!extract->combined_constraints)
-					extract->combined_constraints = c;
-				else if(asn1p_constraint_insert(
+				if(!extract->combined_constraints) {
+					/*
+					 * Like the parser and the fixer, keep
+					 * the constraints of a type in a set: a
+					 * bare component relation constraint
+					 * is judged "incompatible" by the range
+					 * code, and the PER tables of the
+					 * type then lose the permitted
+					 * alphabet (X.691 10.3.4: table
+					 * constraints are not PER-visible).
+					 */
+					asn1p_constraint_t *set =
+						asn1p_constraint_new(
+							c->_lineno, c->module);
+					if(!set || asn1p_constraint_insert(set, c)) {
+						if(set) asn1p_constraint_free(set);
+						asn1p_constraint_free(c);
+						asn1p_expr_free(extract);
+						return -1;
+					}
+					set->type = ACT_CA_SET;
+					extract->combined_constraints = set;
+				} else if(asn1p_constraint_insert(
 					extract->combined_constraints, c)) {
 					asn1p_constraint_free(c);
 					asn1p_expr_free(extract);

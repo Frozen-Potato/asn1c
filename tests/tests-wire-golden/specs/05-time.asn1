@@ -1,6 +1,6 @@
--- Wire-golden spec 05: GeneralizedTime and UTCTime. DER and the other binary
--- codecs normalise to UTC (X.690 11.7 and 11.8); the values must not depend on
--- the local time zone (the driver runs this spec under two zones).
+-- DER, APER, UPER and OER normalize these time values to UTC (X.690 11.7
+-- and 11.8). XER and JER preserve the stored text. The time values have
+-- explicit zones; the driver compares their encodings under two process zones.
 
 WgTime DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

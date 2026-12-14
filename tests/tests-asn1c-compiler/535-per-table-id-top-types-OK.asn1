@@ -1,0 +1,52 @@
+-- OK: Everything is fine
+-- A defined type made directly from a closed object set, Top ::= CL.&id ({S}),
+-- is the type of the class field with a table constraint, and table
+-- constraints are not PER-visible (X.691 10.3.4). The PER encoding is the one
+-- of the field type: UTCTime and GeneralizedTime as VisibleString with the
+-- restrictions of X.690 11.7 and 11.8 (X.691 10.6.5), 7 bits per character
+-- unaligned, IA5String and VisibleString 7 bits, NumericString 4 bits
+-- (X.691 30.5). Top and the reference Ref ::= Top, the tagged reference and
+-- the extensible set encode alike. See check-535.-gen-PER.-gen-OER.-gen-JER.c.
+
+TableIdTopTypes DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CU ::= CLASS { &id UTCTime UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CG ::= CLASS { &id GeneralizedTime UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CI ::= CLASS { &id IA5String UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CV ::= CLASS { &id VisibleString UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+	CN ::= CLASS { &id NumericString UNIQUE, &Value }
+		WITH SYNTAX { ID &id VALUE &Value }
+
+	SU CU ::= { { ID "200101000000Z" VALUE INTEGER }
+		| { ID "210101000000Z" VALUE BOOLEAN } }
+	SUx CU ::= { { ID "200101000000Z" VALUE INTEGER }
+		| { ID "210101000000Z" VALUE BOOLEAN }, ... }
+	SG CG ::= { { ID "20200101000000Z" VALUE INTEGER }
+		| { ID "20210101000000Z" VALUE BOOLEAN } }
+	SI CI ::= { { ID "abc" VALUE INTEGER } | { ID "abd" VALUE BOOLEAN } }
+	SV CV ::= { { ID "abc" VALUE INTEGER } | { ID "abd" VALUE BOOLEAN } }
+	SN CN ::= { { ID "123" VALUE INTEGER } | { ID "124" VALUE BOOLEAN } }
+	-- a set with one row
+	S1 CI ::= { { ID "abc" VALUE INTEGER } }
+
+	TopU ::= CU.&id ({SU})
+	TopUx ::= CU.&id ({SUx})
+	RefU ::= TopU
+	TagU ::= [APPLICATION 5] TopU
+	TopG ::= CG.&id ({SG})
+	TopI ::= CI.&id ({SI})
+	TopV ::= CV.&id ({SV})
+	TopN ::= CN.&id ({SN})
+	TopI1 ::= CI.&id ({S1})
+
+	PlainU ::= UTCTime
+	PlainG ::= GeneralizedTime
+	PlainI ::= IA5String
+	PlainV ::= VisibleString
+	PlainN ::= NumericString
+
+END

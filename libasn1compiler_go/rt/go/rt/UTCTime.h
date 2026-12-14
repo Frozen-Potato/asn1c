@@ -32,10 +32,17 @@ der_type_encoder_f UTCTime_encode_der;
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 #define UTCTime_decode_jer   OCTET_STRING_decode_jer_utf8
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+#ifndef ASN_DISABLE_OER_SUPPORT
+oer_type_encoder_f UTCTime_encode_oer;
+#endif
 #define UTCTime_decode_uper  OCTET_STRING_decode_uper
-#define UTCTime_encode_uper  OCTET_STRING_encode_uper
+#ifndef ASN_DISABLE_PER_SUPPORT
+per_type_encoder_f UTCTime_encode_uper;
+#endif
 #define UTCTime_decode_aper  OCTET_STRING_decode_aper
-#define UTCTime_encode_aper  OCTET_STRING_encode_aper
+#ifndef ASN_DISABLE_PER_SUPPORT
+per_type_encoder_f UTCTime_encode_aper;
+#endif
 
 /***********************
  * Some handy helpers. *

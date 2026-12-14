@@ -1,0 +1,7 @@
+TimeEncodings DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CanonicalGen ::= GeneralizedTime
+CanonicalUtc ::= [APPLICATION 5] IMPLICIT UTCTime
+ConstrainedGen ::= CanonicalGen ("20240315123456-0800", ...)
+
+END

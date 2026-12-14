@@ -38,11 +38,11 @@ for every value file encodes it with `-oaper -oper -oder -ooer -oxer -ojer`
 value file. The environment is fixed with `TZ=UTC` and `LC_ALL=C`.
 
 The specs named in `time-specs.txt` (one per line, now `05-time`) hold
-GeneralizedTime and UTCTime values. After the main pass the driver runs those
-specs a second time with `TZ=EST5EDT` against the same goldens, and fails if any
-output differs: nothing may depend on the local time zone. DER writes a time in
-UTC, so the DER round trip of such a spec is accepted when the decoded text
-encodes back to the same DER bytes.
+GeneralizedTime and UTCTime values with explicit zones. After the main pass the
+driver runs those specs again with `TZ=EST5EDT` and compares them with the same
+goldens. DER, APER, UPER and OER write time values in UTC, so a round trip in
+those codecs may change the spelling. The decoded text must re-encode to the
+same bytes in the selected codec.
 
 A value whose file name starts with `trimmed-` is a named-bit BIT STRING with
 trailing zero bits, which the PER, DER and OER encoders drop (X.680 22.7;

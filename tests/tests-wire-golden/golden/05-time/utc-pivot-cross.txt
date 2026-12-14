@@ -1,11 +1,8 @@
 ## pdu WgUtcTime
-## aper 18 bytes
-113530303130313030333030302b30313030
-## per 16 bytes
-116ac183160c583066c183056c18b060
+## aper not encodable
+## per not encodable
 ## der not encodable
-## oer 18 bytes
-113530303130313030333030302b30313030
+## oer not encodable
 ## xer
 <WgUtcTime>500101003000+0100</WgUtcTime>
 ## jer

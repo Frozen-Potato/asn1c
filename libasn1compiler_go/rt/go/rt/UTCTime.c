@@ -13,6 +13,14 @@
 #include <time.h>
 #endif	/* __CYGWIN__ */
 
+#if !defined(ASN___INTERNAL_TEST_MODE) || !defined(ASN_DISABLE_PER_SUPPORT)
+static const asn_per_constraints_t asn_DEF_UTCTime_constraints = {
+        { APC_CONSTRAINED, 7, 7, 0x20, 0x7e },  /* Value */
+        { APC_SEMI_CONSTRAINED, -1, -1, 0, 0 }, /* Size */
+        0, 0
+};
+#endif
+
 #ifndef	ASN___INTERNAL_TEST_MODE
 
 /*
@@ -22,11 +30,6 @@ static const ber_tlv_tag_t asn_DEF_UTCTime_tags[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (23 << 2)),	/* [UNIVERSAL 23] IMPLICIT ...*/
 	(ASN_TAG_CLASS_UNIVERSAL | (26 << 2)),  /* [UNIVERSAL 26] IMPLICIT ...*/
 	(ASN_TAG_CLASS_UNIVERSAL | (4 << 2))    /* ... OCTET STRING */
-};
-static asn_per_constraints_t asn_DEF_UTCTime_constraints = {
-        { APC_CONSTRAINED, 7, 7, 0x20, 0x7e },  /* Value */
-        { APC_SEMI_CONSTRAINED, -1, -1, 0, 0 }, /* Size */
-        0, 0
 };
 asn_TYPE_operation_t asn_OP_UTCTime = {
 	OCTET_STRING_free,
@@ -41,7 +44,7 @@ asn_TYPE_operation_t asn_OP_UTCTime = {
 	0,
 #else
 	OCTET_STRING_decode_oer,
-	OCTET_STRING_encode_oer,
+	UTCTime_encode_oer,
 #endif  /* ASN_DISABLE_OER_SUPPORT */
 #ifdef	ASN_DISABLE_PER_SUPPORT
 	0,
@@ -50,9 +53,9 @@ asn_TYPE_operation_t asn_OP_UTCTime = {
 	0,
 #else
 	OCTET_STRING_decode_uper,
-	OCTET_STRING_encode_uper,
+	UTCTime_encode_uper,
 	OCTET_STRING_decode_aper,
-	OCTET_STRING_encode_aper,
+	UTCTime_encode_aper,
 #endif	/* ASN_DISABLE_PER_SUPPORT */
 	UTCTime_random_fill,
 	0,	/* Use generic outmost tag fetcher */
@@ -138,72 +141,111 @@ UTCTime_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
  * is the common convention (as in the RFC 5280 certificate profile), not
  * something X.680 or X.690 define; a 2-character year needs some choice.
  */
+static UTCTime_t *
+UTCTime_canonical(const UTCTime_t *st) {
+    struct tm tm;
+
+    errno = EPERM;
+    if(asn_UT2time(st, &tm, 1) == -1 && errno != EPERM)
+        return 0;
+
+    /* YY: 50..99 is 19YY, 00..49 is 20YY. */
+    if(tm.tm_year < 50 || tm.tm_year > 149)
+        return 0;
+    return asn_time2UT(0, &tm, 1);
+}
+
 asn_enc_rval_t
 UTCTime_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                    int tag_mode, ber_tlv_tag_t tag,
                    asn_app_consume_bytes_f *cb, void *app_key) {
-    asn_enc_rval_t erval = {0, 0, 0};
-    UTCTime_t *st;
-    struct tm tm;
-    time_t tloc;
+    UTCTime_t *st = UTCTime_canonical(sptr);
+    asn_enc_rval_t rv;
 
-    errno = EPERM;
-    tloc = asn_UT2time((const UTCTime_t *)sptr, &tm, 1);
-    if(tloc == -1 && errno != EPERM) {
-        ASN__ENCODE_FAILED;
-    }
-
-    /* YY: 50..99 is 19YY, 00..49 is 20YY */
-    if(tm.tm_year < 50 || tm.tm_year > 149) {
-        ASN__ENCODE_FAILED;
-    }
-
-    st = asn_time2UT(0, &tm, 1);
     if(!st) ASN__ENCODE_FAILED;
-
-    erval = OCTET_STRING_encode_der(td, st, tag_mode, tag, cb, app_key);
-
-    ASN_STRUCT_FREE(*td, st);
-
-    return erval;
+    rv = OCTET_STRING_encode_der(td, st, tag_mode, tag, cb, app_key);
+    OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+    return rv;
 }
 
-#ifndef	ASN___INTERNAL_TEST_MODE
-
+#ifndef ASN___INTERNAL_TEST_MODE
 asn_enc_rval_t
 UTCTime_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
                    int ilevel, enum xer_encoder_flags_e flags,
                    asn_app_consume_bytes_f *cb, void *app_key) {
     if(flags & XER_F_CANONICAL) {
-		asn_enc_rval_t rv;
-		UTCTime_t *ut;
-		struct tm tm;
+        UTCTime_t *st = UTCTime_canonical(sptr);
+        asn_enc_rval_t rv;
 
-		errno = EPERM;
-		if(asn_UT2time((const UTCTime_t *)sptr, &tm, 1) == -1
-				&& errno != EPERM)
-			ASN__ENCODE_FAILED;
+        if(!st) ASN__ENCODE_FAILED;
+        rv = OCTET_STRING_encode_xer_utf8(td, st, ilevel, flags, cb, app_key);
+        OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+        return rv;
+    }
+    return OCTET_STRING_encode_xer_utf8(td, sptr, ilevel, flags, cb, app_key);
+}
+#endif /* ASN___INTERNAL_TEST_MODE */
 
-		/* The window of the two-digit year, as for DER */
-		if(tm.tm_year < 50 || tm.tm_year > 149)
-			ASN__ENCODE_FAILED;
+#ifndef ASN_DISABLE_OER_SUPPORT
+asn_enc_rval_t
+UTCTime_encode_oer(const asn_TYPE_descriptor_t *td,
+                   const asn_oer_constraints_t *constraints,
+                   const void *sptr, asn_app_consume_bytes_f *cb,
+                   void *app_key) {
+    /* X.696 8.2.2 n), 31.11: use the converted text with a length determinant. */
+    static const asn_oer_constraints_t unconstrained = { { 0, 0 }, -1 };
+    UTCTime_t *st;
+    asn_enc_rval_t rv;
 
-		/* Fractions are not allowed in UTCTime */
-		ut = asn_time2UT(0, &tm, 1);
-		if(!ut) ASN__ENCODE_FAILED;
+    (void)constraints;
+    if(!UTCTime_is_x680_form(sptr)) ASN__ENCODE_FAILED;
+    st = UTCTime_canonical(sptr);
+    if(!st) ASN__ENCODE_FAILED;
+    rv = OCTET_STRING_encode_oer(td, &unconstrained, st, cb, app_key);
+    OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+    if(rv.encoded < 0) ASN__ENCODE_FAILED;
+    return rv;
+}
+#endif /* ASN_DISABLE_OER_SUPPORT */
 
-		/* X.693 9.11: the converted (canonical) string */
-		rv = OCTET_STRING_encode_xer_utf8(td, ut, ilevel, flags,
-			cb, app_key);
-		OCTET_STRING_free(&asn_DEF_UTCTime, ut, 0);
-		return rv;
-	} else {
-		return OCTET_STRING_encode_xer_utf8(td, sptr, ilevel, flags,
-			cb, app_key);
-	}
+#ifndef ASN_DISABLE_PER_SUPPORT
+asn_enc_rval_t
+UTCTime_encode_uper(const asn_TYPE_descriptor_t *td,
+                    const asn_per_constraints_t *constraints,
+                    const void *sptr, asn_per_outp_t *po) {
+    UTCTime_t *st;
+    asn_enc_rval_t rv;
+
+    /* X.691 10.6.5: use the built-in alphabet and ignore subtype constraints. */
+    (void)constraints;
+    if(!UTCTime_is_x680_form(sptr)) ASN__ENCODE_FAILED;
+    st = UTCTime_canonical(sptr);
+    if(!st) ASN__ENCODE_FAILED;
+    rv = OCTET_STRING_encode_uper(td, &asn_DEF_UTCTime_constraints, st, po);
+    OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+    if(rv.encoded < 0) ASN__ENCODE_FAILED;
+    return rv;
 }
 
-#endif	/* ASN___INTERNAL_TEST_MODE */
+asn_enc_rval_t
+UTCTime_encode_aper(const asn_TYPE_descriptor_t *td,
+                    const asn_per_constraints_t *constraints,
+                    const void *sptr, asn_per_outp_t *po) {
+    UTCTime_t *st;
+    asn_enc_rval_t rv;
+
+    /* X.691 10.6.5: use the built-in alphabet and ignore subtype constraints. */
+    (void)constraints;
+    if(!UTCTime_is_x680_form(sptr)) ASN__ENCODE_FAILED;
+    st = UTCTime_canonical(sptr);
+    if(!st) ASN__ENCODE_FAILED;
+    rv = OCTET_STRING_encode_aper(td, &asn_DEF_UTCTime_constraints, st, po);
+    OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
+    if(rv.encoded < 0) ASN__ENCODE_FAILED;
+    return rv;
+}
+
+#endif /* ASN_DISABLE_PER_SUPPORT */
 
 int
 UTCTime_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,

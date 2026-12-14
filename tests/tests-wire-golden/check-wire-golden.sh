@@ -211,11 +211,11 @@ process_value() {
 				> rt.xer 2> err.txt; then
 				if cmp -s rt.xer canon.xer; then
 					rtok=yes
-				elif [ "$codec" = der ] && is_time_spec "$spec"; then
-					# DER wrote the time in UTC: the decoded text
-					# differs, but it must encode to the same DER.
-					if $conv -1 -p "$pdu" -ixer -oder rt.xer > rt.der 2> /dev/null \
-						&& cmp -s rt.der out.der; then
+				elif is_time_spec "$spec" && is_time_normalizing_codec "$codec"; then
+					# The UTC time may have different text. It must
+					# encode back to the same bytes in this codec.
+					if $conv -1 -p "$pdu" -ixer -o$codec rt.xer > rt.bin 2> /dev/null \
+						&& cmp -s rt.bin out.$codec; then
 						rtok=yes
 					fi
 				else
@@ -333,9 +333,14 @@ process_value() {
 	fi
 }
 
-# Specs listed in time-specs.txt (one name per line) hold times: DER and CER
-# normalise a time to UTC, and the spec is run a second time under another
-# time zone against the same goldens.
+# These specs hold times with explicit zones. Run them in two process time zones.
+is_time_normalizing_codec() {
+	case "$1" in
+	aper|per|der|oer) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
 is_time_spec() {
 	grep -x "$1" "$suite/time-specs.txt" > /dev/null 2>&1
 }

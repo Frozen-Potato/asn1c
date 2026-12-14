@@ -10,8 +10,8 @@
 // stays in the C runtime.
 //
 // Per value: Go APER == the C converter's APER of the same value written as
-// XER; Go's decode gives the value back; the converter's XER of the Go APER is
-// the given XER and re-encodes to the same APER. The shapes covered per type:
+// XER. Go and the converter decode the same value, using canonical text for
+// times, and the converter re-encodes to the same APER. The shapes covered:
 //
 //	top level     all 15 types          (stCases, "top" rows)
 //	member        every type, mandatory (Rec)
@@ -48,6 +48,8 @@ import (
 type stCase struct {
 	siCase
 	has []string
+	// decodedXER is the canonical time spelling expected after PER decoding.
+	decodedXER string
 	// noXER: the value is not an xmlcstring (X.680 12.15.1), so the C XER
 	// encoder refuses it.
 	noXER bool
@@ -55,6 +57,13 @@ type stCase struct {
 
 func stMk[T any](name, pdu, xer string, v *T, dec func([]byte) (*T, error), has ...string) stCase {
 	return stCase{siCase: siMk(name, pdu, xer, v, dec), has: has}
+}
+
+func stTimeCase[T ~string](name, pdu string, input, want T, dec func([]byte) (*T, error)) stCase {
+	c := stMk(name, pdu, stEl(pdu, string(input)), &want, dec)
+	c.enc = any(&input).(siEncoder).Encode
+	c.decodedXER = stEl(pdu, string(want))
+	return c
 }
 
 var stGap = regexp.MustCompile(`>\s+<`)
@@ -162,12 +171,11 @@ func stCases() []stCase {
 	add(stMk("videotop", "VideoTop", stEl("VideoTop", stHex("videotex")), stp(st.VideoTop("videotex")), st.DecodeVideoTop))
 	add(stMk("objtop", "ObjTop", stEl("ObjTop", "descriptor"), stp(st.ObjTop("descriptor")), st.DecodeObjTop))
 	add(stMk("utctop", "UtcTop", stEl("UtcTop", "250102030405Z"), stp(st.UtcTop("250102030405Z")), st.DecodeUtcTop))
-	// Not normalised: the text the caller gave is the text on the wire.
-	add(stMk("utctop-nosec", "UtcTop", stEl("UtcTop", "2501020304Z"), stp(st.UtcTop("2501020304Z")), st.DecodeUtcTop))
-	add(stMk("utctop-offset", "UtcTop", stEl("UtcTop", "250102030405+0100"), stp(st.UtcTop("250102030405+0100")), st.DecodeUtcTop))
+	add(stTimeCase("utctop-nosec", "UtcTop", st.UtcTop("2501020304Z"), "250102030400Z", st.DecodeUtcTop))
+	add(stTimeCase("utctop-offset", "UtcTop", st.UtcTop("250102030405+0100"), "250102020405Z", st.DecodeUtcTop))
 	add(stMk("gttop", "GtTop", stEl("GtTop", "20250102030405.5Z"), stp(st.GtTop("20250102030405.5Z")), st.DecodeGtTop))
 	add(stMk("gttop-whole", "GtTop", stEl("GtTop", "20250102030405Z"), stp(st.GtTop("20250102030405Z")), st.DecodeGtTop))
-	add(stMk("gttop-offset", "GtTop", stEl("GtTop", "20250102030405-0500"), stp(st.GtTop("20250102030405-0500")), st.DecodeGtTop))
+	add(stTimeCase("gttop-offset", "GtTop", st.GtTop("20250102030405-0500"), "20250102080405Z", st.DecodeGtTop))
 
 	// ---- SEQUENCE OF element, top level ----
 	add(stMk("ia5list", "Ia5List", stList("Ia5List", "IA5String", "ab", "cd1", "wxyz"), stp(st.Ia5List{"ab", "cd1", "wxyz"}), st.DecodeIa5List))
@@ -346,8 +354,12 @@ func TestStringsCConverter(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if c.xer != "" && siSelfClose(stNorm(xer)) != siSelfClose(c.xer) {
-			t.Errorf("%s: C XER = %s, want %s", c.name, stNorm(xer), c.xer)
+		wantXER := c.decodedXER
+		if wantXER == "" {
+			wantXER = c.xer
+		}
+		if wantXER != "" && siSelfClose(stNorm(xer)) != siSelfClose(wantXER) {
+			t.Errorf("%s: C XER = %s, want %s", c.name, stNorm(xer), wantXER)
 		}
 		for _, h := range c.has {
 			if !strings.Contains(siSelfClose(stNorm(xer)), siSelfClose(h)) {
@@ -533,36 +545,71 @@ func TestStringsDecodeErrors(t *testing.T) {
 	}
 }
 
-// The time strings the C constraint check accepts (X.680 46.3, 47.3); they
-// go through unchanged. The Go side neither parses nor normalises.
-func TestStringsTimeSyntax(t *testing.T) {
-	for _, ok := range []string{
-		"250102030405Z", "2501020304Z", "250102030405+0100", "250102030405-0530",
-		"691231235959Z", // time_t -1 is a valid instant
-	} {
-		w, err := stp(st.UtcTop(ok)).Encode()
+func stTimeDecode[T ~string](decode func([]byte) (*T, error)) func([]byte) (string, error) {
+	return func(wire []byte) (string, error) {
+		got, err := decode(wire)
 		if err != nil {
-			t.Errorf("UTCTime %q rejected: %v", ok, err)
-			continue
+			return "", err
 		}
-		if v, err := st.DecodeUtcTop(w); err != nil || string(*v) != ok {
-			t.Errorf("UTCTime %q round trip = %v, %v", ok, v, err)
+		return string(*got), nil
+	}
+}
+
+// PER encodes the UTC form required by X.691 10.6.5 and X.690 11.7/11.8.
+func TestStringsTimeSyntax(t *testing.T) {
+	t.Setenv("TZ", "UTC")
+
+	check := func(input, want string, encode, encodeUPER func() ([]byte, error),
+		decode, decodeUPER func([]byte) (string, error)) {
+		t.Helper()
+		for _, codec := range []struct {
+			name   string
+			encode func() ([]byte, error)
+			decode func([]byte) (string, error)
+		}{
+			{"APER", encode, decode},
+			{"UPER", encodeUPER, decodeUPER},
+		} {
+			wire, err := codec.encode()
+			if err != nil {
+				t.Errorf("%s %q rejected: %v", codec.name, input, err)
+				continue
+			}
+			if got, err := codec.decode(wire); err != nil || got != want {
+				t.Errorf("%s %q decoded as %q, %v; want %q", codec.name, input, got, err, want)
+			}
 		}
 	}
-	for _, ok := range []string{
-		"20250102030405Z", "20250102030405.5Z", "20250102030405.123456Z", "20250102030405+0100",
-		"2025010203Z", "202501020304Z", "20250102030405", "20250102030405,5",
-		"2025010203.5Z", "202501020304,5Z", "2025010203.5+0100", "202501020304.25", // 46.3 a) 3)
-		"19691231235959Z", "20240229000000Z",
+	for _, v := range []struct{ input, want string }{
+		{"250102030405Z", "250102030405Z"},
+		{"2501020304Z", "250102030400Z"},
+		{"250102030405+0100", "250102020405Z"},
+		{"250102030405-0530", "250102083405Z"},
+		{"691231235959Z", "691231235959Z"}, // time_t -1 is a valid instant
 	} {
-		w, err := stp(st.GtTop(ok)).Encode()
-		if err != nil {
-			t.Errorf("GeneralizedTime %q rejected: %v", ok, err)
-			continue
-		}
-		if v, err := st.DecodeGtTop(w); err != nil || string(*v) != ok {
-			t.Errorf("GeneralizedTime %q round trip = %v, %v", ok, v, err)
-		}
+		value := stp(st.UtcTop(v.input))
+		check(v.input, v.want, value.Encode, value.EncodeUPER,
+			stTimeDecode(st.DecodeUtcTop), stTimeDecode(st.DecodeUPERUtcTop))
+	}
+	for _, v := range []struct{ input, want string }{
+		{"20250102030405Z", "20250102030405Z"},
+		{"20250102030405.5Z", "20250102030405.5Z"},
+		{"20250102030405.123456Z", "20250102030405.123456Z"},
+		{"20250102030405+0100", "20250102020405Z"},
+		{"2025010203Z", "20250102030000Z"},
+		{"202501020304Z", "20250102030400Z"},
+		{"20250102030405", "20250102030405Z"},
+		{"20250102030405,5", "20250102030405.5Z"},
+		{"2025010203.5Z", "20250102033000Z"},
+		{"202501020304,5Z", "20250102030430Z"},
+		{"2025010203.5+0100", "20250102023000Z"},
+		{"202501020304.25", "20250102030415Z"},
+		{"19691231235959Z", "19691231235959Z"},
+		{"20240229000000Z", "20240229000000Z"},
+	} {
+		value := stp(st.GtTop(v.input))
+		check(v.input, v.want, value.Encode, value.EncodeUPER,
+			stTimeDecode(st.DecodeGtTop), stTimeDecode(st.DecodeUPERGtTop))
 	}
 }
 

@@ -110,6 +110,18 @@
     * Fixed: ENCODED BY inside WITH COMPONENT or WITH COMPONENTS gives the
       opaque contents warning, with the component path (KNOWN-ISSUES row
       375). Test: check-531.sh.
+    * Fixed (WIRE CHANGE): UPER and APER encode GeneralizedTime and UTCTime in
+      UTC with Z and seconds, retaining the significant digits of a seconds
+      fraction (KNOWN-ISSUES row 381). Test: check-534.
+    * Fixed (WIRE CHANGE): OER encodes GeneralizedTime and UTCTime in the same
+      canonical form (KNOWN-ISSUES row 382). Test: check-534.
+    * Fixed (WIRE CHANGE): a type made directly from a closed object set
+      (Top ::= CL.&id ({S})) wrote a UTCTime, GeneralizedTime, IA5String,
+      VisibleString or PrintableString id with 8 bits per character in UPER,
+      and a NumericString id with 8 bits in UPER and APER. The width is now
+      that of the field type, 7 and 4 bits (X.691 10.3.4, 10.6.5, 30.5), as
+      for a reference to the type. Old encodings of these types no longer
+      decode (KNOWN-ISSUES row 387). Test: check-535.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave
