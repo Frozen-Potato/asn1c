@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Out-of-range DEFAULT inside CONTAINING SEQUENCE (X.680 25.12, X.682 11).
+ModuleContainingBadDefaultSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (CONTAINING SEQUENCE { a INTEGER (1..5) DEFAULT 9 })
+END

@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Duplicate enumeration value inside CONTAINING ENUMERATED (X.680 20.1, X.682 11).
+ModuleContainingDupEnumSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (CONTAINING ENUMERATED { a(1), b(1) })
+END

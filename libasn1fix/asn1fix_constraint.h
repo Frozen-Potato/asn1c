@@ -31,6 +31,7 @@ int asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out,
  * and does other useful transformations.
  */
 int asn1constraint_pullup(arg_t *arg);
+void asn1constraint_strip_extensions(arg_t *arg, asn1p_constraint_t *ct);
 
 /*
  * Resolve and validate the inner subtyping constraints (X.680 51.8: WITH
@@ -38,5 +39,11 @@ int asn1constraint_pullup(arg_t *arg);
  * Call after the COMPONENTS OF of the terminal type are expanded.
  */
 int asn1constraint_inner(arg_t *arg, asn1p_expr_t *terminal);
+
+/* Validate OBJECT IDENTIFIER `{ ... }` arcs (X.680 32.3-32.7). */
+int asn1f_check_oid_value(arg_t *arg, const asn1p_value_t *value, int lineno);
+int asn1f_check_oid_value_who(arg_t *arg, const asn1p_value_t *value,
+                              int lineno, const char *who_prefix);
+int asn1f_check_oid_constraints(arg_t *arg, const asn1p_constraint_t *ct);
 
 #endif	/* ASN1FIX_CONSTRAINT_H */

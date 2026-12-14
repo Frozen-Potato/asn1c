@@ -1,0 +1,35 @@
+ModuleEmptyBitHexOK DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+S ::= SEQUENCE {
+    b	 BIT STRING DEFAULT ''H,
+    o	 OCTET STRING DEFAULT ''H
+}
+
+v1 BIT STRING ::= ''H
+
+v2 OCTET STRING ::= ''H
+
+v3 BIT STRING ::= v1
+
+C1 ::= BIT STRING (SIZE(0)) (''H)
+
+C2 ::= OCTET STRING (SIZE(0)) (''H)
+
+C3 ::= BIT STRING (''H)
+
+C4 ::= OCTET STRING (''H)
+
+O0 ::= OCTET STRING (SIZE(0))
+
+F{O0:VS} ::= OCTET STRING ( VS)
+
+G ::= F{{ ''H }}
+
+H ::= BIT STRING {
+    a(0)
+} ('0110'B)
+
+I ::= OCTET STRING ('ABCDEF'H)
+
+END

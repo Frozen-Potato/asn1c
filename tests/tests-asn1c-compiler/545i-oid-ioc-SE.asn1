@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Unknown first arc in OBJECT IDENTIFIER object field value (X.680 32.3-32.5).
+ModuleOidIocSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &oid OBJECT IDENTIFIER }
+Set C ::= { { &oid { foo bar(1) 3 } } }
+END

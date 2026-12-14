@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Duplicate tag in SET inside CONTAINING (X.680 27.3, X.682 11).
+ModuleContainingTagClashSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (CONTAINING SET { a [0] INTEGER, b [0] BOOLEAN })
+END

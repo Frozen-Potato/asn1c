@@ -29,7 +29,9 @@
 int asn1p_lex(void);
 int asn1p_lex_raw(void);
 void asn1p_lexer_hack_push_opaque_state(void);
+void asn1p_lexer_hack_push_encoding_control(void);
 void asn1p_lex_wrap_reset(void);
+extern int asn1p_lineno;
 
 #define	WRAP_QUEUE	64
 
@@ -43,12 +45,20 @@ static int from_queue;		/* the current token came from the queue */
 static int objset_open;		/* inside a rewritten "(CONSTRAINED BY {...}" */
 static int pset_depth;		/* braces open in a rewritten parameterized set */
 static int pset_first;		/* the next opaque token is the synthesized one */
+enum { ENC_TAG = 0, ENC_XER, ENC_JER, ENC_OTHER };
+static int mod_enc_ref;		/* default encoding reference of current module */
+static int in_mod_hdr;		/* between DEFINITIONS and BEGIN */
+static int hdr_enc_kind;	/* candidate encoding reference before INSTRUCTIONS */
+static int ws_depth;		/* brace depth inside WITH SYNTAX { ... } */
+static int ec_pending;		/* push encoding_control before next raw lex */
 
 void
 asn1p_lex_wrap_reset(void) {
 	q_head = q_count = 0;
 	prev_tok = prev_prev = objset_open = 0;
 	pset_depth = pset_first = 0;
+	mod_enc_ref = ENC_TAG;
+	in_mod_hdr = hdr_enc_kind = ws_depth = ec_pending = 0;
 }
 
 static void
@@ -259,9 +269,192 @@ fail:
 #undef NEXT
 }
 
+#define SKIP_PREFIX (-2)
+
+static void
+free_prefix_tok(int t, YYSTYPE *lv) {
+	switch(t) {
+	case TOK_typereference:
+	case TOK_capitalreference:
+	case TOK_identifier:
+	case TOK_bstring:
+	case TOK_hstring:
+	case TOK_typefieldreference:
+	case TOK_valuefieldreference:
+		free(lv->tv_str);
+		break;
+	case TOK_cstring:
+	case TOK_opaque:
+		free(lv->tv_opaque.buf);
+		break;
+	default:
+		break;
+	}
+}
+
+static void
+format_prefix_desc(char *buf, size_t bsz, const int *toks,
+                   const YYSTYPE *lvs, int count) {
+	size_t pos = 0;
+	int i;
+	buf[0] = '\0';
+	for(i = 0; i < count && pos + 2 < bsz; i++) {
+		char tmp[32];
+		const char *s = NULL;
+		int need_space = (i > 0 && toks[i] != ':' && toks[i - 1] != ':');
+		switch(toks[i]) {
+		case TOK_typereference:
+		case TOK_capitalreference:
+		case TOK_identifier:
+		case TOK_bstring:
+		case TOK_hstring:
+			s = lvs[i].tv_str;
+			break;
+		case TOK_number:
+		case TOK_number_negative:
+			snprintf(tmp, sizeof(tmp), "%lld",
+			         (long long)lvs[i].a_int);
+			s = tmp;
+			break;
+		case TOK_cstring:
+			s = "\"...\"";
+			break;
+		case TOK_UNIVERSAL: s = "UNIVERSAL"; break;
+		case TOK_APPLICATION: s = "APPLICATION"; break;
+		case TOK_PRIVATE: s = "PRIVATE"; break;
+		case TOK_NULL: s = "NULL"; break;
+		case ':': s = ":"; break;
+		case '.': s = "."; break;
+		case ',': s = ","; break;
+		default:
+			if(toks[i] > 0 && toks[i] < 128) {
+				tmp[0] = (char)toks[i];
+				tmp[1] = '\0';
+				s = tmp;
+			} else {
+				s = "?";
+			}
+			break;
+		}
+		if(!s) continue;
+		if(need_space && pos + 1 < bsz) buf[pos++] = ' ';
+		while(*s && pos + 1 < bsz) buf[pos++] = *s++;
+	}
+	buf[pos] = '\0';
+}
+
+static int
+handle_bracket_prefix(void) {
+	int ptok[WRAP_QUEUE - 1];
+	YYSTYPE plv[WRAP_QUEUE - 1];
+	int n = 0, i;
+	int line = asn1p_lineno;
+	const char *fn = asn1p_parse_debug_filename
+		? asn1p_parse_debug_filename : "<unknown>";
+
+	while(n < WRAP_QUEUE - 2) {
+		int tk = lex_merged();
+		plv[n] = asn1p_lval;
+		ptok[n++] = tk;
+		if(tk == ']' || tk <= 0) break;
+	}
+	if(n == 0 || ptok[n - 1] != ']') {
+		for(i = 0; i < n; i++) q_push(ptok[i], &plv[i]);
+		return '[';
+	}
+
+	if(n >= 3 && ptok[0] == TOK_capitalreference && ptok[1] == ':') {
+		if(strcmp(plv[0].tv_str, "TAG") == 0) {
+			free(plv[0].tv_str);
+			for(i = 2; i < n; i++) q_push(ptok[i], &plv[i]);
+			return '[';
+		} else {
+			char desc[96];
+			format_prefix_desc(desc, sizeof(desc), ptok, plv, n - 1);
+			fprintf(stderr,
+			        "WARNING: [%s] encoding instruction at %s:%d "
+			        "ignored; encodings do not follow it\n",
+			        desc, fn, line);
+			for(i = 0; i < n; i++) free_prefix_tok(ptok[i], &plv[i]);
+			return SKIP_PREFIX;
+		}
+	}
+
+	if(mod_enc_ref == ENC_TAG) {
+		for(i = 0; i < n; i++) q_push(ptok[i], &plv[i]);
+		return '[';
+	}
+
+	if(n >= 2 && (ptok[0] == TOK_number || ptok[0] == TOK_UNIVERSAL
+	              || ptok[0] == TOK_APPLICATION || ptok[0] == TOK_PRIVATE)) {
+		char desc[96];
+		format_prefix_desc(desc, sizeof(desc), ptok, plv, n - 1);
+		fprintf(stderr,
+		        "ASN.1 grammar error at %s:%d: bare tag [%s] is not "
+		        "allowed with non-TAG INSTRUCTIONS; write [TAG:%s] "
+		        "(X.680 31.2.2)\n",
+		        fn, line, desc, desc);
+		for(i = 0; i < n; i++) free_prefix_tok(ptok[i], &plv[i]);
+		return -1;
+	}
+
+	{
+		char desc[96];
+		format_prefix_desc(desc, sizeof(desc), ptok, plv, n - 1);
+		fprintf(stderr,
+		        "WARNING: [%s] encoding instruction at %s:%d "
+		        "ignored; encodings do not follow it\n",
+		        desc, fn, line);
+		for(i = 0; i < n; i++) free_prefix_tok(ptok[i], &plv[i]);
+		return SKIP_PREFIX;
+	}
+}
+
 int
 asn1p_lex(void) {
-	int t = lex_merged();
+	int t;
+again:
+	t = lex_merged();
+
+	if(!from_queue && t == '[' && ws_depth == 0) {
+		int r = handle_bracket_prefix();
+		if(r == SKIP_PREFIX) goto again;
+		if(r < 0) return -1;
+		t = r;
+	}
+
+	if(t == TOK_DEFINITIONS) {
+		mod_enc_ref = ENC_TAG;
+		in_mod_hdr = 1;
+	} else if(t == TOK_BEGIN || t == TOK_END) {
+		if(t == TOK_END) mod_enc_ref = ENC_TAG;
+		in_mod_hdr = 0;
+	} else if(in_mod_hdr && t == TOK_capitalreference && asn1p_lval.tv_str) {
+		if(strcmp(asn1p_lval.tv_str, "TAG") == 0)
+			hdr_enc_kind = ENC_TAG;
+		else if(strcmp(asn1p_lval.tv_str, "XER") == 0)
+			hdr_enc_kind = ENC_XER;
+		else if(strcmp(asn1p_lval.tv_str, "JER") == 0)
+			hdr_enc_kind = ENC_JER;
+		else
+			hdr_enc_kind = ENC_OTHER;
+	} else if(in_mod_hdr && t == TOK_INSTRUCTIONS
+	          && prev_tok == TOK_capitalreference) {
+		mod_enc_ref = hdr_enc_kind;
+	}
+
+	if(ws_depth > 0) {
+		if(t == '{') ws_depth++;
+		else if(t == '}') ws_depth--;
+	} else if(!from_queue && t == '{' && prev_tok == TOK_SYNTAX
+	          && prev_prev == TOK_WITH) {
+		ws_depth = 1;
+	}
+
+	if(!from_queue && prev_tok == TOK_ENCODING_CONTROL
+	   && t == TOK_capitalreference) {
+		ec_pending = 1;
+	}
 
 	/*
 	 * The "(" of a constraint, not the "(" of a parenthesized element set,
@@ -286,7 +479,7 @@ asn1p_lex(void) {
 	} else if(t == ')') {
 		objset_open = 0;
 	} else if(!from_queue && is_refname(t) && prev_tok != TOK_PPEQ
-		  && !pset_depth) {
+		  && prev_tok != TOK_ENCODING_CONTROL && !pset_depth) {
 		YYSTYPE lv0 = asn1p_lval;
 		t = pset_assignment(t, &lv0);
 	} else if(t == TOK_opaque && pset_depth) {
@@ -324,6 +517,10 @@ lex_merged(void) {
 		return t;
 	}
 
+	if(ec_pending) {
+		ec_pending = 0;
+		asn1p_lexer_hack_push_encoding_control();
+	}
 	t = asn1p_lex_raw();
 	if(t != '@') return t;
 
@@ -334,7 +531,11 @@ lex_merged(void) {
 
 		n = 0;
 		for(;;) {
-			t = asn1p_lex_raw();
+			if(ec_pending) {
+		ec_pending = 0;
+		asn1p_lexer_hack_push_encoding_control();
+	}
+	t = asn1p_lex_raw();
 			if(!is_dot(t) || nd >= WRAP_QUEUE - 2) break;
 			dots[nd++] = t;
 			n += (t == TOK_ThreeDots) ? 3 : (t == TOK_TwoDots) ? 2 : 1;

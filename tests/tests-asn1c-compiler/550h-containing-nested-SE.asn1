@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Nested CONTAINING with empty range (X.680 49.7, X.682 11).
+ModuleContainingNestedSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (CONTAINING OCTET STRING (CONTAINING INTEGER (5..1)))
+END

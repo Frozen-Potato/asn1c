@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- OBJECT IDENTIFIER value in non-first arc position (X.680 32.4, 32.6).
+ModuleOidLaterOidSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+o OBJECT IDENTIFIER ::= { 1 2 }
+v OBJECT IDENTIFIER ::= { 1 2 o }
+END

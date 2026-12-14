@@ -1,0 +1,23 @@
+-- OK: Everything is fine
+-- Contained subtypes are intersected with the parent type, not treated as value notation (X.680 51.3.2).
+ModuleContainedSubtypeOK DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+VS1 IA5String ::= { "abc" | "de" }
+A1 ::= IA5String (SIZE (3)) (VS1)
+
+V2 ::= OCTET STRING ('AABB'H | 'CC'H)
+A2 ::= OCTET STRING (SIZE (1)) (V2)
+
+V5 ::= REAL (0.5 | 2.5)
+A5 ::= REAL (0..1) (V5)
+
+V6 ::= IA5String ("abc" | "de")
+A6 ::= IA5String (SIZE (3)) (INCLUDES V6)
+A7 ::= IA5String (SIZE (3)) (ALL EXCEPT V6)
+
+S ::= SEQUENCE { x INTEGER (1..10) }
+V8 ::= S (WITH COMPONENTS { x (5..20) })
+A8 ::= S (V8)
+
+VS12 IA5String ::= { "abc" | "de" }
+A12 ::= IA5String (SIZE (3)) (VS12)
+END

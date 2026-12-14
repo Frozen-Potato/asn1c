@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- BOOLEAN arc in OBJECT IDENTIFIER value (X.680 32.4, 32.5).
+ModuleOidBoolArcSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+b BOOLEAN ::= TRUE
+v OBJECT IDENTIFIER ::= { b 2 }
+END

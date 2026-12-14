@@ -585,6 +585,8 @@ ModuleDefinitionFlag:
 		 	$$ = MSF_TAG_INSTRUCTIONS;
 		} else if(strcmp($1, "XER") == 0) {
 		 	$$ = MSF_XER_INSTRUCTIONS;
+		} else if(strcmp($1, "JER") == 0) {
+		 	$$ = MSF_JER_INSTRUCTIONS;
 		} else {
 			fprintf(stderr,
 				"WARNING: %s INSTRUCTIONS at %s:%d: "
@@ -671,9 +673,7 @@ Assignment:
 		assert($1->meta_type != AMT_INVALID);
 		asn1p_module_member_add($$, $1);
 	}
-	| TOK_ENCODING_CONTROL TOK_capitalreference 
-		{ asn1p_lexer_hack_push_encoding_control(); }
-			{
+	| TOK_ENCODING_CONTROL TOK_capitalreference {
 		fprintf(stderr,
 			"WARNING: ENCODING-CONTROL %s "
 			"specification at %s:%d ignored\n",
@@ -2784,7 +2784,7 @@ _convert_bitstring2binary(char *str, int base) {
 				break;
 			default:
 				assert(!"_y UNREACH1");
-			case ' ': case '\r': case '\n':
+			case ' ': case '\t': case '\r': case '\v': case '\f': case '\n':
 				continue;
 			}
 			break;
@@ -2801,7 +2801,7 @@ _convert_bitstring2binary(char *str, int base) {
 				break;
 			default:
 				assert(!"_y UNREACH2");
-			case ' ': case '\r': case '\n':
+			case ' ': case '\t': case '\r': case '\v': case '\f': case '\n':
 				continue;
 			}
 			break;

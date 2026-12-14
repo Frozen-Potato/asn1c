@@ -264,7 +264,8 @@ typedef struct asn1p_expr_s {
 	                           * resolving parameter names, not written
 	                           * after the member's own type reference */
 	  TM_PERFROMFN	= (1<<8), /* PER FROM() uses interval v2c/c2v functions */
-	  TM_VALUESET_TEMPLATE = (1<<9) /* A parameterized value set assignment */
+	  TM_VALUESET_TEMPLATE = (1<<9), /* A parameterized value set assignment */
+	  TM_OID_CHECKED = (1<<10) /* OID arcs already checked */
 	} _mark;
 
 	/*
@@ -288,6 +289,7 @@ typedef struct asn1p_expr_s {
  */
 asn1p_expr_t *asn1p_expr_new(int _lineno, struct asn1p_module_s *);
 asn1p_expr_t *asn1p_expr_clone(asn1p_expr_t *, int skip_extensions);
+asn1p_expr_t *asn1p_expr_clone_with_actuals(asn1p_expr_t *, int skip_extensions);
 asn1p_expr_t *asn1p_expr_clone_with_resolver(asn1p_expr_t *,
 	asn1p_expr_t *(*resolver)(asn1p_expr_t *to_resolve, void *resolver_arg),
 	void *resolver_arg);

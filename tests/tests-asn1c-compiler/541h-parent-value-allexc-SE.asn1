@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Value after ALL EXCEPT outside parent type (X.680 50.7, 50.10).
+ModuleParentValAllExcSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (SIZE (1)) (ALL EXCEPT 'ABCD'H)
+END

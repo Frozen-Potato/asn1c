@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- SEQUENCE single value with member outside member constraint (X.680 50.7, 50.10).
+ModuleParentValSeqSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= SEQUENCE { x INTEGER (1..10) }
+B ::= A ({ x 20 })
+END

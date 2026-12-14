@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Single fractional REAL value outside parent range constraint (X.680 50.7, 50.10).
+ModuleParentValRealSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= REAL (0..1) (2.5)
+END

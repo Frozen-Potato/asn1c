@@ -40,3 +40,6 @@ dist_check_SCRIPTS += check-seqof-opentype-go.sh
 dist_check_SCRIPTS += check-518.sh
 dist_check_SCRIPTS += check-531.sh
 dist_check_SCRIPTS += check-533.sh
+dist_check_SCRIPTS += check-545-oid-warnings.sh
+dist_check_SCRIPTS += check-550-containing-messages.sh
+dist_check_SCRIPTS += check-555-encoding-warnings.sh

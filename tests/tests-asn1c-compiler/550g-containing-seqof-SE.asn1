@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Empty range in SEQUENCE OF element inside CONTAINING (X.680 49.7, X.682 11).
+ModuleContainingSeqofSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (CONTAINING SEQUENCE OF INTEGER (5..1))
+END

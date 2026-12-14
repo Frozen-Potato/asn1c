@@ -32,7 +32,9 @@ int asn1p_as_pointer;
 
 static asn1c_integer_t _lex_atoi(const char *ptr), _lex_digits(const char *ptr);
 static double          _lex_atod(const char *ptr);
-static int           _lex_numtok(int tok, int allow_dot), _lex_minus_zero(void);
+static int           _lex_numtok(int tok, int allow_dot), _lex_minus_zero(void), _lex_empty_bithex(void);
+static int           ec_in_str, ec_in_dash, ec_in_blk;
+static void          _lex_ec_scan(const char *s, int len);
 
 /*
  * Check that the type is defined in the year of the standard choosen.
@@ -210,16 +212,18 @@ WSP	[\t\r\v\f\n ]
 
 <encoding_control>{
 	ENCODING-CONTROL	{
-			const char *s = "ENCODING-CONTROL";
-			const char *p = s + sizeof("ENCODING-CONTROL") - 2;
-			for(; p >= s; p--) unput(*p);
-			yy_pop_state();
+			if(!ec_in_str && !ec_in_dash && !ec_in_blk) {
+				const char *s = "ENCODING-CONTROL";
+				const char *p = s + sizeof("ENCODING-CONTROL") - 2;
+				for(; p >= s; p--) unput(*p);
+				yy_pop_state();
+			}
 		}
-	END	unput('D'); unput('N'); unput('E'); yy_pop_state();
-	[^{} \t\r\v\f\n]+
+	END	if(!ec_in_str && !ec_in_dash && !ec_in_blk) { unput('D'); unput('N'); unput('E'); yy_pop_state(); }
+	[^{} \t\r\v\f\n]+	_lex_ec_scan(yytext, yyleng);
 	[[:alnum:]]+
-	.	/* Eat everything else */
-	"\n"
+	.	_lex_ec_scan(yytext, yyleng);
+	"\n"	ec_in_dash = 0;
 	}
 
 '[0-9A-F \t\r\v\f\n]+'H {
@@ -554,6 +558,8 @@ WITH			return TOK_WITH;
 <*>.	{
 		int rn = _lex_minus_zero();
 		if(rn) return rn;
+		rn = _lex_empty_bithex();
+		if(rn) return rn;
 		/* the open end of a value range, 1<..2 and 1..<2 (X.680 51.4.3) */
 		if(yytext[0] == '<') return '<';
 		fprintf(stderr,
@@ -587,8 +593,39 @@ void asn1p_lexer_hack_push_opaque_state() { yy_push_state(opaque); }
  */
 void asn1p_lexer_hack_enable_with_syntax() { yy_push_state(with_syntax); }
 
+static int ec_in_str, ec_in_dash, ec_in_blk;
+
+static void
+_lex_ec_scan(const char *s, int len) {
+	int i;
+	for(i = 0; i < len; i++) {
+		if(ec_in_dash) continue;
+		if(ec_in_blk) {
+			if(s[i] == '*' && i + 1 < len && s[i + 1] == '/') {
+				ec_in_blk = 0;
+				i++;
+			}
+			continue;
+		}
+		if(ec_in_str) {
+			if(s[i] == '"') ec_in_str = 0;
+			continue;
+		}
+		if(s[i] == '"') {
+			ec_in_str = 1;
+		} else if(s[i] == '-' && i + 1 < len && s[i + 1] == '-') {
+			ec_in_dash = 1;
+			i++;
+		} else if(s[i] == '/' && i + 1 < len && s[i + 1] == '*') {
+			ec_in_blk = 1;
+			i++;
+		}
+	}
+}
+
 /* Yet another */
 void asn1p_lexer_hack_push_encoding_control() {
+	ec_in_str = ec_in_dash = ec_in_blk = 0;
 	yy_push_state(encoding_control);
 }
 
@@ -700,4 +737,19 @@ _lex_minus_zero(void) {
 	if(errno == ERANGE)
 		return -1;
 	return TOK_realnumber;
+}
+
+/* ''B and ''H: empty bstring / hstring (X.680 12.10, 12.12.1). 0 if none. */
+static int
+_lex_empty_bithex(void) {
+	int c;
+	if(yytext[0] != '\'' || yyleng != 1 || YY_START != INITIAL
+	   || LEX_AHEAD(0) != '\'')
+		return 0;
+	c = LEX_AHEAD(1);
+	if(c != 'B' && c != 'H')
+		return 0;
+	yyless(3);
+	asn1p_lval.tv_str = strdup(yytext);
+	return (c == 'B') ? TOK_bstring : TOK_hstring;
 }

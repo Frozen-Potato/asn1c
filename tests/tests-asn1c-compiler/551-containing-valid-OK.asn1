@@ -1,0 +1,17 @@
+-- OK: Everything is fine
+-- Valid CONTAINING inline types, recursive type references, parameterized templates, and table constraints (X.682 11).
+ModuleContainingValidOK DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Q ::= SEQUENCE { z INTEGER }
+A ::= OCTET STRING (CONTAINING SEQUENCE { COMPONENTS OF Q })
+T1 ::= SEQUENCE { o OCTET STRING (CONTAINING T1) OPTIONAL }
+T2 ::= SEQUENCE { o OCTET STRING (CONTAINING SEQUENCE { t T2 OPTIONAL }) OPTIONAL }
+P1 { X } ::= OCTET STRING (CONTAINING X)
+U1 ::= P1 { INTEGER }
+P2 { X, INTEGER : max } ::= OCTET STRING (CONTAINING SEQUENCE { a X, b INTEGER (0..max) })
+U2 ::= P2 { BOOLEAN, 10 }
+W ::= SEQUENCE { o OCTET STRING } (WITH COMPONENTS { o (CONTAINING INTEGER (1..5)) })
+N ::= OCTET STRING (CONTAINING OCTET STRING (CONTAINING INTEGER (1..5)))
+C ::= CLASS { &id INTEGER UNIQUE, &Type }
+Set C ::= { { &id 1, &Type INTEGER } }
+O ::= OCTET STRING (CONTAINING SEQUENCE { id C.&id ({Set}), val C.&Type ({Set}{@id}) })
+END

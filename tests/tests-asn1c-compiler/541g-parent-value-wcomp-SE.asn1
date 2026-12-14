@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- WITH COMPONENT single value outside element constraint (X.680 50.7, 50.10).
+ModuleParentValWcompSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= SEQUENCE OF INTEGER (1..10)
+B ::= A (WITH COMPONENT (20))
+END

@@ -1,0 +1,13 @@
+-- OK: Everything is fine
+-- Valid single values within parent constraints, trailing-zero NamedBitList, and unknown dummy parameter (X.680 22.7, 50.7, 50.10).
+ModuleParentValOK DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= IA5String (SIZE (3)) (FROM ("a".."c")) ("abc")
+B1 ::= BIT STRING { a(0), b(1) } (SIZE (2)) ('1000'B)
+B2 ::= BIT STRING { a(0), b(1) } (SIZE (2)) ('10'B)
+P { OCTET STRING : u } ::= OCTET STRING (SIZE (1)) ('AB'H | u)
+Q ::= P { 'CD'H }
+S ::= SEQUENCE {
+    ok OCTET STRING (SIZE (1)) ('AB'H) DEFAULT 'AB'H,
+    t [0] IMPLICIT IA5String (SIZE (3)) (FROM ("a".."c")) ("abc")
+}
+END

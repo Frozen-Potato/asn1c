@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Parameterized specialization with value outside parent type (X.680 50.7, 50.10).
+ModuleParentValParamSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+P { T } ::= T ('ABCD'H)
+Q ::= P { OCTET STRING (SIZE (1)) }
+END

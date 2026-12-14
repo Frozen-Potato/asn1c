@@ -123,12 +123,70 @@ oid_named_root(const uint8_t *p, const uint8_t *end) {
 }
 
 static int
-oid_check_arc(arg_t *arg, const asn1p_constraint_t *ct,
+oid_is_dummy_param(arg_t *arg, const uint8_t *p, const uint8_t *end) {
+	asn1p_expr_t *cur = arg->expr;
+	while(cur) {
+		if(cur->lhs_params) {
+			int i;
+			for(i = 0; i < cur->lhs_params->params_count; i++) {
+				const char *a = cur->lhs_params->params[i].argument;
+				if(a && oid_arc_equals(p, end, a))
+					return 1;
+			}
+		}
+		cur = cur->parent_expr;
+	}
+	return 0;
+}
+
+static int
+oid_has_cycle(arg_t *arg, asn1p_expr_t *assignment,
+              const asn1p_expr_t **visiting, int depth) {
+	int i;
+	for(i = 0; i < depth; i++) {
+		if(visiting[i] == assignment) return 1;
+	}
+	if(depth >= 64 || !assignment || assignment->meta_type != AMT_VALUE
+	   || !assignment->value)
+		return 0;
+	visiting[depth] = assignment;
+	if(assignment->value->type == ATV_REFERENCED) {
+		asn1p_expr_t *next = asn1f_lookup_symbol(
+			arg, NULL, assignment->value->value.reference);
+		return oid_has_cycle(arg, next, visiting, depth + 1);
+	}
+	if(assignment->value->type == ATV_UNPARSED
+	   && assignment->value->value.string.buf
+	   && assignment->value->value.string.size >= 3
+	   && assignment->value->value.string.buf[0] == '{') {
+		const uint8_t *p = assignment->value->value.string.buf;
+		const uint8_t *end = p + assignment->value->value.string.size - 1;
+		int can_have_number = 0;
+		const uint8_t *next, *after;
+		p = oid_skip_space(p + 1, end);
+		if(!p || p >= end || isdigit(*p)) return 0;
+		next = oid_component(p, end, &can_have_number);
+		if(!next) return 0;
+		after = oid_skip_space(next, end);
+		if(after && after < end && can_have_number && *after == '(')
+			return 0;
+		return WITH_MODULE(assignment->module,
+			oid_has_cycle(arg, oid_lookup_arc(arg, p, next),
+				      visiting, depth + 1));
+	}
+	return 0;
+}
+
+static int
+oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
+              const char *label,
               const uint8_t *p, const uint8_t *end, int number_form,
-              unsigned int *position, int *root) {
+              unsigned int *position, int *root,
+              const asn1p_expr_t **visiting, int depth) {
 	asn1p_expr_t *assignment, *type = NULL;
 	const char *reason;
 	int name_size = (int)(end - p);
+	int i;
 
 	if(isdigit(*p)) {
 		if(!*position && end - p == 1) *root = *p - '0';
@@ -139,16 +197,33 @@ oid_check_arc(arg_t *arg, const asn1p_constraint_t *ct,
 	if(!number_form && *position == 1 && *root == 1
 	   && (oid_arc_equals(p, end, "standard")
 	       || oid_arc_equals(p, end, "registration-authority")
-	       || oid_arc_equals(p, end, "identified-organization"))) return 1;
+	       || oid_arc_equals(p, end, "identified-organization")
+	       || oid_arc_equals(p, end, "member-body"))) return 1;
 
 	assignment = oid_lookup_arc(arg, p, end);
+	if(!assignment && oid_is_dummy_param(arg, p, end))
+		return 1;
 	if(!assignment && !number_form && *position && islower(*p)) {
-		WARNING("%s at line %d: ENCODED BY arc `%.*s` is not a known "
+		WARNING("%s%s at line %d: %s `%.*s` is not a known "
 		        "value or registered name (X.680 32.7)",
+		        who_prefix,
 		        arg->expr->Identifier ? arg->expr->Identifier : "?",
-		        ct->_lineno, name_size, (const char *)p);
+		        lineno, label, name_size, (const char *)p);
 		return 1;
 	}
+	for(i = 0; assignment && i < depth; i++) {
+		if(visiting[i] == assignment) {
+			FATAL("%s%s at line %d: %s `%.*s` refers to itself "
+			      "cyclically (X.680 32.3)",
+			      who_prefix,
+			      arg->expr->Identifier ? arg->expr->Identifier : "?",
+			      lineno, label, name_size, (const char *)p);
+			return -1;
+		}
+	}
+	if(assignment && assignment->meta_type == AMT_VALUE
+	   && !assignment->value)
+		return 1;
 	if(assignment && assignment->meta_type == AMT_VALUE && assignment->value)
 		type = asn1f_find_terminal_type(arg, assignment);
 	if(type && type->expr_type == ASN_BASIC_INTEGER) {
@@ -162,6 +237,17 @@ oid_check_arc(arg_t *arg, const asn1p_constraint_t *ct,
 		reason = "requires a non-negative INTEGER value (X.680 32.4)";
 	} else if(!number_form && !*position && type
 	          && type->expr_type == ASN_BASIC_OBJECT_IDENTIFIER) {
+		const asn1p_expr_t *vcopy[65];
+		int vlen = depth < 64 ? depth : 64;
+		if(vlen > 0) memcpy(vcopy, visiting, vlen * sizeof(*vcopy));
+		if(oid_has_cycle(arg, assignment, vcopy, vlen)) {
+			FATAL("%s%s at line %d: %s `%.*s` refers to itself "
+			      "cyclically (X.680 32.3)",
+			      who_prefix,
+			      arg->expr->Identifier ? arg->expr->Identifier : "?",
+			      lineno, label, name_size, (const char *)p);
+			return -1;
+		}
 		/* The prefix already supplies at least two arcs. */
 		*position = 1;
 		return 1;
@@ -177,16 +263,19 @@ oid_check_arc(arg_t *arg, const asn1p_constraint_t *ct,
 		reason = "requires an INTEGER or an applicable RELATIVE-OID value "
 		         "(X.680 32.4, 32.6)";
 	}
-	FATAL("%s at line %d: ENCODED BY arc `%.*s` %s",
+	FATAL("%s%s at line %d: %s `%.*s` %s",
+	      who_prefix,
 	      arg->expr->Identifier ? arg->expr->Identifier : "?",
-	      ct->_lineno, name_size, (const char *)p, reason);
+	      lineno, label, name_size, (const char *)p, reason);
 	return -1;
 }
 
 /* Parse the opaque notation without normalizing its source text. */
 static int
-oid_brace_notation(arg_t *arg, const asn1p_constraint_t *ct,
-                   const asn1p_value_t *value) {
+oid_brace_notation_ex(arg_t *arg, int lineno, const char *who_prefix,
+                      const asn1p_value_t *value,
+                      const char *label, const asn1p_expr_t **visiting,
+                      int depth) {
 	const uint8_t *p = value->value.string.buf;
 	const uint8_t *end;
 	unsigned int position = 0;
@@ -212,11 +301,59 @@ oid_brace_notation(arg_t *arg, const asn1p_constraint_t *ct,
 			p = oid_skip_space(p + 1, end);
 			number_form = 1;
 		}
-		if(oid_check_arc(arg, ct, arc, next, number_form, &position, &root) < 0)
+		if(oid_check_arc(arg, lineno, who_prefix, label, arc, next,
+		                 number_form, &position, &root,
+		                 visiting, depth) < 0)
 			return -1;
 		position++;
 	}
 	return p && position;
+}
+
+static int
+oid_brace_notation(arg_t *arg, const asn1p_constraint_t *ct,
+                   const asn1p_value_t *value) {
+	const asn1p_expr_t *visiting[64];
+	visiting[0] = arg->expr;
+	return oid_brace_notation_ex(arg, ct->_lineno, "", value,
+	                             "ENCODED BY arc", visiting, 1);
+}
+
+int
+asn1f_check_oid_value_who(arg_t *arg, const asn1p_value_t *value,
+                          int lineno, const char *who_prefix) {
+	const asn1p_expr_t *visiting[64];
+	int ret;
+	if(!value || value->type != ATV_UNPARSED)
+		return 0;
+	visiting[0] = arg->expr;
+	ret = oid_brace_notation_ex(arg, lineno, who_prefix ? who_prefix : "",
+	                            value, "OBJECT IDENTIFIER arc",
+	                            visiting, 1);
+	return ret < 0 ? -1 : 0;
+}
+
+int
+asn1f_check_oid_value(arg_t *arg, const asn1p_value_t *value, int lineno) {
+	return asn1f_check_oid_value_who(arg, value, lineno, "");
+}
+
+int
+asn1f_check_oid_constraints(arg_t *arg, const asn1p_constraint_t *ct) {
+	unsigned int i;
+	if(!ct) return 0;
+	if(ct->type == ACT_EL_VALUE && ct->value
+	   && ct->value->type == ATV_UNPARSED) {
+		return asn1f_check_oid_value(arg, ct->value,
+			ct->_lineno ? ct->_lineno : arg->expr->_lineno);
+	}
+	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS)
+		return 0;
+	for(i = 0; i < ct->el_count; i++) {
+		if(asn1f_check_oid_constraints(arg, ct->elements[i]))
+			return -1;
+	}
+	return 0;
 }
 
 static int
@@ -593,6 +730,11 @@ _remove_extensions(arg_t *arg, asn1p_constraint_t *ct, int forgive_last) {
 		ct->elements[i] = 0;
 }
 
+void
+asn1constraint_strip_extensions(arg_t *arg, asn1p_constraint_t *ct) {
+	_remove_extensions(arg, ct, 0);
+}
+
 static asn1p_ref_t *
 get_reference_from(asn1p_constraint_t *ct) {
     if(ct->containedSubtype->type == ATV_REFERENCED) {
@@ -687,6 +829,7 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
     }
 
     ct->type = ACT_CA_SET;
+    ct->_contained_subtype = 1;
 
     /* keep constrainedSubtype field for future usage,
        if valueset has not been resolved yet. */
@@ -903,6 +1046,9 @@ inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	carg.mod = comp->module ? comp->module : arg->mod;
 	if(cterm->expr_type == ASN_BASIC_BIT_STRING && TQ_FIRST(&cterm->members)
 	   && asn1constraint_check_named_bit_contents(&carg, child))
+		return -1;
+	if(report && cterm->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
+	   && asn1f_check_oid_constraints(&carg, child))
 		return -1;
 	ret = asn1constraint_resolve(&carg, child, cterm->expr_type, 0);
 	RET2RVAL(ret, rvalue);

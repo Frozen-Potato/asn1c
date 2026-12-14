@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Duplicate member identifier inside CONTAINING SEQUENCE (X.680 25.14, X.682 11).
+ModuleContainingDupSeqSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (CONTAINING SEQUENCE { a INTEGER, a BOOLEAN })
+END

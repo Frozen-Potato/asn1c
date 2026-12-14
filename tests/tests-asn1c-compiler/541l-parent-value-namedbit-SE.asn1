@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- NamedBitList BIT STRING value with non-zero bit past parent SIZE (X.680 22.7, 22.18, 50.10).
+ModuleParentValNamedBitSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= BIT STRING { a(0), b(1) } (SIZE (2)) ('101'B)
+END

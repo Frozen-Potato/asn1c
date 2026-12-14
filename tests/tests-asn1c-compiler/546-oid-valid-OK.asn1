@@ -1,0 +1,22 @@
+-- OK: Everything is fine
+-- Valid OBJECT IDENTIFIER values, registered names, member-body, and dummy parameter arc (X.680 32.3-32.13).
+ModuleOidValidOK DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+n INTEGER ::= 5
+o OBJECT IDENTIFIER ::= { 1 2 }
+o2 OBJECT IDENTIFIER ::= o
+r RELATIVE-OID ::= { 4 5 }
+
+v1 OBJECT IDENTIFIER ::= { iso standard 8571 }
+v2 OBJECT IDENTIFIER ::= { iso(1) member-body(2) us(840) 5 }
+v3 OBJECT IDENTIFIER ::= { itu-t recommendation(0) 5 }
+v4 OBJECT IDENTIFIER ::= { joint-iso-itu-t ds(5) }
+v5 OBJECT IDENTIFIER ::= { 1 2 n }
+v6 OBJECT IDENTIFIER ::= { o 5 }
+v7 OBJECT IDENTIFIER ::= { o2 5 }
+v8 OBJECT IDENTIFIER ::= { n 2 3 }
+v9 OBJECT IDENTIFIER ::= { 1 2 r }
+v10 OBJECT IDENTIFIER ::= { 1 2 bar(n) }
+
+P { INTEGER : x } ::= SEQUENCE { a OBJECT IDENTIFIER DEFAULT { 1 2 x } }
+Q ::= P { 5 }
+END

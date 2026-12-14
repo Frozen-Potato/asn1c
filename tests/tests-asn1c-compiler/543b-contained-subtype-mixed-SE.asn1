@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Contained subtype mixed with value notation outside parent type (X.680 50.10, 51.3.2).
+ModuleContainedSubtypeMixedSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+V ::= IA5String ("abc" | "de")
+A ::= IA5String (SIZE (3)) (V | "xy")
+END

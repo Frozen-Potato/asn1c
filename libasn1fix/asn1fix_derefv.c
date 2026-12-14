@@ -56,6 +56,17 @@ asn1f_fix_dereference_values(arg_t *arg) {
 	if(expr->value && expr->meta_type == AMT_VALUE) {
 		if(real_literal_for_other_type(arg, expr, expr->value))
 			return -1;
+		if(expr->value->type == ATV_UNPARSED
+		   && !(expr->_mark & TM_OID_CHECKED)) {
+			asn1p_expr_t *type_expr = asn1f_find_terminal_type(arg, expr);
+			if(type_expr
+			   && type_expr->expr_type == ASN_BASIC_OBJECT_IDENTIFIER) {
+				expr->_mark |= TM_OID_CHECKED;
+				if(asn1f_check_oid_value(arg, expr->value,
+							 expr->_lineno))
+					return -1;
+			}
+		}
 		if(asn1f_value_resolve(arg, expr, 0)) {
 			/* This function will emit messages */
 			r_value = -1;
@@ -79,6 +90,19 @@ asn1f_fix_dereference_defaults_ex(arg_t *arg, const char *param_of,
 		arg_t tmparg = *arg;
 		if(real_literal_for_other_type(arg, expr, expr->marker.default_value))
 			return -1;
+		if(expr->marker.default_value->type == ATV_UNPARSED
+		   && !(expr->_mark & TM_OID_CHECKED)) {
+			asn1p_expr_t *type_expr = asn1f_find_terminal_type(arg, expr);
+			if(type_expr
+			   && type_expr->expr_type == ASN_BASIC_OBJECT_IDENTIFIER) {
+				expr->_mark |= TM_OID_CHECKED;
+				if(asn1f_check_oid_value_who(
+					   arg, expr->marker.default_value,
+					   expr->_lineno,
+					   "DEFAULT of member "))
+					return -1;
+			}
+		}
 		asn1p_expr_t tmpexpr = *expr;
 
 		/*

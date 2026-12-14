@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Inapplicable SIZE constraint on BOOLEAN inside CONTAINING (X.680 51.7, X.682 11).
+ModuleContainingBadConstrSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (CONTAINING BOOLEAN (SIZE (1)))
+END

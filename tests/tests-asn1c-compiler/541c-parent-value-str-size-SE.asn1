@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Single value outside parent IA5String SIZE constraint (X.680 50.7, 50.10).
+ModuleParentValStrSizeSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= IA5String (SIZE (1)) ("abc")
+END

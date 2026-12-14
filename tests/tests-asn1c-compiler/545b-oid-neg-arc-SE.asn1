@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Negative INTEGER arc in OBJECT IDENTIFIER value (X.680 32.4).
+ModuleOidNegArcSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+neg INTEGER ::= -5
+v OBJECT IDENTIFIER ::= { 1 2 neg }
+END

@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Empty range inside CONTAINING (X.680 49.7, 51.4, X.682 11).
+ModuleContainingRangeSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (CONTAINING INTEGER (5..1))
+END

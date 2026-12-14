@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Error inside a parameterized type instantiated only inside inline CONTAINING (X.680 25.14, X.682 11).
+ModuleContainingParamSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+P { X } ::= SEQUENCE { x X, x INTEGER }
+B ::= OCTET STRING (CONTAINING SEQUENCE { p P { BOOLEAN } })
+END

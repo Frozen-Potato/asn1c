@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Single value outside parent BIT STRING SIZE constraint (X.680 50.7, 50.10).
+ModuleParentValBitSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= BIT STRING (SIZE (4)) ('AB'H)
+END

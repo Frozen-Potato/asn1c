@@ -120,6 +120,11 @@ asn1p_expr_clone(asn1p_expr_t *expr, int skip_extensions) {
 }
 
 asn1p_expr_t *
+asn1p_expr_clone_with_actuals(asn1p_expr_t *expr, int skip_extensions) {
+	return asn1p_expr_clone_impl(expr, skip_extensions, 1, 0, 0);
+}
+
+asn1p_expr_t *
 asn1p_expr_clone_with_resolver(asn1p_expr_t *expr, asn1p_expr_t *(*r)(asn1p_expr_t *, void *), void *rarg) {
 	return asn1p_expr_clone_impl(expr, 0, 0, r, rarg);
 }

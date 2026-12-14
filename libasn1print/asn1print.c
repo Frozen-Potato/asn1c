@@ -128,6 +128,8 @@ asn1print_module(asn1p_t *asn, asn1p_module_t *mod, enum asn1print_flags flags) 
 		safe_printf(" TAG INSTRUCTIONS");
 	if(mod->module_flags & MSF_XER_INSTRUCTIONS)
 		safe_printf(" XER INSTRUCTIONS");
+	if(mod->module_flags & MSF_JER_INSTRUCTIONS)
+		safe_printf(" JER INSTRUCTIONS");
 	if(mod->module_flags & MSF_EXPLICIT_TAGS)
 		safe_printf(" EXPLICIT TAGS");
 	if(mod->module_flags & MSF_IMPLICIT_TAGS)

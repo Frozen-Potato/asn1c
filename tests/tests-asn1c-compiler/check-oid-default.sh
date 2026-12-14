@@ -35,11 +35,11 @@ EOT
 
 bad unknown "DEFAULT of member u" no-such '' 'u OBJECT IDENTIFIER DEFAULT { no-such 5 }'
 bad unknownref ur 'ur->no-such' '' 'ur OBJECT IDENTIFIER DEFAULT no-such'
-bad cycle 'DEFAULT of member c' 'x' \
+bad cycle 'x' 'x' \
 	'x OBJECT IDENTIFIER ::= { y 1 }
 y OBJECT IDENTIFIER ::= { x 1 }' \
 	'c OBJECT IDENTIFIER DEFAULT x'
-bad cyclebrace 'DEFAULT of member cb' 'x' \
+bad cyclebrace 'x' 'x' \
 	'x OBJECT IDENTIFIER ::= { y 1 }
 y OBJECT IDENTIFIER ::= { x 1 }' \
 	'cb OBJECT IDENTIFIER DEFAULT { x 2 }'

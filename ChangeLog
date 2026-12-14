@@ -122,6 +122,31 @@
       that of the field type, 7 and 4 bits (X.691 10.3.4, 10.6.5, 30.5), as
       for a reference to the type. Old encodings of these types no longer
       decode (KNOWN-ISSUES row 387). Test: check-535.
+    * Fixed: a value written in a constraint must be a value of the parent
+      type, also for OCTET STRING, BIT STRING, character strings, REAL with a
+      fraction, SEQUENCE, CHOICE and SEQUENCE OF values, and inside WITH
+      COMPONENT(S); contained subtypes are intersected with the parent
+      (KNOWN-ISSUES row 376). Tests: 541a-541l, 542-parent-value-OK.asn1,
+      543, 543b.
+    * Fixed: the empty literals ''B and ''H are read, and a tab, vertical tab
+      or form feed in a binary or hex string no longer aborts asn1c
+      (KNOWN-ISSUES row 377). Tests: check-540,
+      540-empty-bstring-hstring-OK.asn1.
+    * Fixed: a type written inside CONTAINING gets the checks of any other
+      type (KNOWN-ISSUES row 378). Tests: 550a-550i,
+      551-containing-valid-OK.asn1, 552, 552b,
+      check-550-containing-messages.sh.
+    * Fixed: the arcs of OBJECT IDENTIFIER values are resolved in assignments,
+      DEFAULTs, constraints and object fields: an unknown first arc, an arc of
+      the wrong type, a negative arc and a value that refers to itself are
+      refused, an unknown later name gives a warning (KNOWN-ISSUES row 379).
+      Tests: 545a-545i, 546-oid-valid-OK.asn1, check-545-oid-warnings.sh.
+    * Fixed: JER INSTRUCTIONS, the tag form [TAG:5], encoding prefixes such as
+      [JER:BASE64] and ENCODING-CONTROL sections that start with "[" are read.
+      Encoding instructions are ignored, with a warning that the encodings do
+      not follow them; a tag without TAG: is refused in a module with other
+      INSTRUCTIONS (KNOWN-ISSUES row 380). Tests:
+      556-encoding-instructions-OK.asn1, check-555-encoding-warnings.sh.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave

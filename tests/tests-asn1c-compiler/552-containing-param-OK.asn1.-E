@@ -1,0 +1,57 @@
+ModuleContainingParamOK DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+P{X} ::= SEQUENCE {
+    x	 X
+}
+
+Q ::= SEQUENCE {
+    p	 P{ BOOLEAN}
+}
+
+A1 ::= OCTET STRING (CONTAINING  P{ INTEGER})
+
+B1 ::= OCTET STRING (CONTAINING  SEQUENCE {
+        p	 P{ BOOLEAN}
+    })
+
+B2 ::= OCTET STRING (CONTAINING  SEQUENCE OF P{ BOOLEAN})
+
+B3 ::= OCTET STRING (CONTAINING  CHOICE {
+        p	 P{ SEQUENCE {
+                a	 INTEGER
+            }}
+    })
+
+R{Y} ::= OCTET STRING (CONTAINING  SEQUENCE {
+        p	 P{ Y}
+    })
+
+B5 ::= R{ INTEGER}
+
+C ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	
+} WITH SYNTAX { ID &id TYPE &T }
+
+
+S C ::= {{ ID 1 TYPE INTEGER } | { ID 2 TYPE BOOLEAN }}
+
+F{C:Set} ::= SEQUENCE {
+    id	 C.&id ({Set}),
+    v	 C.&T ({Set}{@id})
+}
+
+B6 ::= OCTET STRING (CONTAINING  SEQUENCE OF F{{S}})
+
+D6 ::= OCTET STRING (CONTAINING  SEQUENCE {
+        f	 F{{S}}
+    })
+
+S7 ::= SEQUENCE {
+    o	 OCTET STRING (CONTAINING  SEQUENCE {
+        p	 P{ BOOLEAN}
+    })
+}
+
+END

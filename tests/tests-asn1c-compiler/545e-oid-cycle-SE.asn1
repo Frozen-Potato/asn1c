@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Cyclic OBJECT IDENTIFIER value (X.680 32.3).
+ModuleOidCycleSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+v OBJECT IDENTIFIER ::= { v 1 }
+END

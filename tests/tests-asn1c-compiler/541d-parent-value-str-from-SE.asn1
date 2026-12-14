@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- Single value outside parent IA5String FROM constraint (X.680 50.7, 50.10).
+ModuleParentValStrFromSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= IA5String (FROM ("a".."c")) ("xyz")
+END

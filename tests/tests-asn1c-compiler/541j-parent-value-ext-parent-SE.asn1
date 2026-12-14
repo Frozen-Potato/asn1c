@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Value outside extensible parent root (X.680 50.11).
+ModuleParentValExtParentSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= OCTET STRING (SIZE (1), ..., SIZE (2))
+B ::= A ('ABCD'H)
+END

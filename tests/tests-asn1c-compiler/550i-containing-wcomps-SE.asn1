@@ -1,0 +1,5 @@
+-- SE: Fixer error expected
+-- CONTAINING inside WITH COMPONENTS with empty range (X.680 51.8, X.682 11).
+ModuleContainingWcompsSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A ::= SEQUENCE { o OCTET STRING } (WITH COMPONENTS { o (CONTAINING INTEGER (5..1)) })
+END

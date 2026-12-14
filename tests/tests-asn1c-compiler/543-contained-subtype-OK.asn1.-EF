@@ -1,0 +1,34 @@
+ModuleContainedSubtypeOK DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+VS1 IA5String ::= {"abc" | "de"}
+
+A1 ::= IA5String (SIZE(3)) (("abc" | "de") ("abc" | "de") ("abc" | "de"))
+
+V2 ::= OCTET STRING ('AABB'H | 'CC'H)
+
+A2 ::= OCTET STRING (SIZE(1)) (('AABB'H | 'CC'H))
+
+V5 ::= REAL (0.500000 | 2.500000)
+
+A5 ::= REAL (0..1) ((0.500000 | 2.500000))
+
+V6 ::= IA5String ("abc" | "de")
+
+A6 ::= IA5String (SIZE(3)) (("abc" | "de"))
+
+A7 ::= IA5String (SIZE(3)) (ALL EXCEPT ("abc" | "de"))
+
+S ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER (1..10)
+}
+
+V8 ::= S (WITH COMPONENTS { x (5..20) })
+
+A8 ::= S ((WITH COMPONENTS { x (5..20) }))
+
+VS12 IA5String ::= {"abc" | "de"}
+
+A12 ::= IA5String (SIZE(3)) (("abc" | "de") ("abc" | "de") ("abc" | "de"))
+
+END

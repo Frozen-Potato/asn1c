@@ -1,0 +1,26 @@
+-- OK: Everything is fine
+-- Empty bstring and hstring literals ''B and ''H, and whitespace (tab, VT, FF) inside them (X.680 12.10, 12.12.1).
+ModuleEmptyBitHexOK DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+S ::= SEQUENCE {
+    b BIT STRING DEFAULT ''B,
+    o OCTET STRING DEFAULT ''H
+}
+
+v1 BIT STRING ::= ''B
+v2 OCTET STRING ::= ''H
+v3 BIT STRING ::= v1
+
+C1 ::= BIT STRING (SIZE (0)) (''B)
+C2 ::= OCTET STRING (SIZE (0)) (''H)
+C3 ::= BIT STRING (''B)
+C4 ::= OCTET STRING (''H)
+
+O0 ::= OCTET STRING (SIZE (0))
+F { O0 : VS } ::= OCTET STRING (VS)
+G ::= F { { ''H } }
+
+H ::= BIT STRING { a(0) } ('01	10'B)
+I ::= OCTET STRING ('AB	CDEF'H)
+
+END

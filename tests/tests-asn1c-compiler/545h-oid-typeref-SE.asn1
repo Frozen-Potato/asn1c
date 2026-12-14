@@ -1,0 +1,6 @@
+-- SE: Fixer error expected
+-- Unknown first arc in OBJECT IDENTIFIER value via type reference (X.680 32.3-32.5).
+ModuleOidTyperefSE DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+T ::= OBJECT IDENTIFIER
+v T ::= { foo 3 }
+END

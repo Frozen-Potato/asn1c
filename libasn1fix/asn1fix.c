@@ -16,6 +16,7 @@ static int asn1f_fix_constructed(arg_t *arg);	/* For SEQUENCE/SET/CHOICE */
 static int asn1f_resolve_constraints(arg_t *arg); /* For subtype constraints */
 static int asn1f_check_constraints(arg_t *arg);	/* For subtype constraints */
 static int asn1f_check_default_in_subtype(arg_t *arg);
+static int asn1f_check_contents_inline_types(arg_t *arg);
 static int asn1f_check_param_governors(arg_t *arg);
 static int asn1f_check_duplicate(arg_t *arg);
 static int asn1f_apply_unique_index(arg_t *arg);
@@ -263,6 +264,7 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 		/* Fall through */
 	case MSF_TAG_INSTRUCTIONS:
 	case MSF_XER_INSTRUCTIONS:
+	case MSF_JER_INSTRUCTIONS:
 		break;
 	default:
 		FATAL("Module %s defined with ambiguous encoding reference",
@@ -378,6 +380,9 @@ asn1f_fix_module__phase_2(arg_t *arg) {
 		RET2RVAL(ret, rvalue);
 
 		ret = asn1f_recurse_expr(arg, asn1f_check_param_governors);
+		RET2RVAL(ret, rvalue);
+
+		ret = asn1f_recurse_expr(arg, asn1f_check_contents_inline_types);
 		RET2RVAL(ret, rvalue);
 
 		/*
@@ -1458,9 +1463,11 @@ check_real_value_in_subtype(const asn1p_value_t *v,
 
 static int
 check_real_valueset_in_subtype(const asn1p_constraint_t *vs_ct,
-			       const asn1p_constraint_t *gov_ct) {
+			       const asn1p_constraint_t *gov_ct,
+			       int check_exc_rhs) {
 	unsigned int i;
 	if(!vs_ct || !gov_ct) return 0;
+	if(check_exc_rhs && vs_ct->_contained_subtype) return 0;
 	switch(vs_ct->type) {
 	case ACT_EL_VALUE:
 		return check_real_value_in_subtype(vs_ct->value, gov_ct);
@@ -1474,6 +1481,8 @@ check_real_valueset_in_subtype(const asn1p_constraint_t *vs_ct,
 			     || vs_ct->type == ACT_EL_ULRANGE);
 		double lo = 0.0, hi = 0.0;
 		int lo_nan = 0, hi_nan = 0;
+		if(check_exc_rhs)
+			return 0;
 		if(!real_val_to_double(vs_ct->range_start, &lo, &lo_nan)
 		   || !real_val_to_double(vs_ct->range_stop, &hi, &hi_nan)
 		   || lo_nan || hi_nan)
@@ -1517,14 +1526,25 @@ check_real_valueset_in_subtype(const asn1p_constraint_t *vs_ct,
 		for(i = 0; i < vs_ct->el_count; i++) {
 			if(vs_ct->elements[i]->type == ACT_EL_EXT) continue;
 			if(check_real_valueset_in_subtype(
-					vs_ct->elements[i], gov_ct))
+					vs_ct->elements[i], gov_ct,
+					check_exc_rhs))
 				return 1;
 		}
 		return 0;
 	case ACT_CA_EXC:
-		if(vs_ct->el_count >= 1)
+		if(vs_ct->el_count >= 1
+		   && check_real_valueset_in_subtype(
+				vs_ct->elements[0], gov_ct, check_exc_rhs))
+			return 1;
+		if(check_exc_rhs && vs_ct->el_count >= 2
+		   && check_real_valueset_in_subtype(
+				vs_ct->elements[1], gov_ct, check_exc_rhs))
+			return 1;
+		return 0;
+	case ACT_CA_AEX:
+		if(check_exc_rhs && vs_ct->el_count >= 1)
 			return check_real_valueset_in_subtype(
-				vs_ct->elements[0], gov_ct);
+				vs_ct->elements[0], gov_ct, check_exc_rhs);
 		return 0;
 	default:
 		return 0;
@@ -1671,13 +1691,15 @@ is_structured_value(asn1p_expr_type_e etype) {
 static int
 check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 				 const asn1p_constraint_t *gov_ct,
-				 asn1p_expr_t *gov_top);
+				 asn1p_expr_t *gov_top,
+				 int check_exc_rhs);
 
 static int
 check_constr_valueset_in_subtype(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_constraint_t *vs_ct,
 				 const asn1p_constraint_t *gov_ct,
-				 asn1p_module_t *vs_mod, int lineno);
+				 asn1p_module_t *vs_mod, int lineno,
+				 int check_exc_rhs);
 
 static int
 check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
@@ -1754,17 +1776,17 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 			asn1constraint_range_free(vr);
 			asn1constraint_range_free(gr);
 		} else if(cterm->expr_type == ASN_BASIC_REAL) {
-			if(check_real_valueset_in_subtype(tmp_ct, rct))
+			if(check_real_valueset_in_subtype(tmp_ct, rct, 0))
 				bad = 1;
 		} else if(is_structured_value(cterm->expr_type)) {
 			bad = check_constr_valueset_in_subtype(
-				arg, cterm, tmp_ct, rct, mod, lineno);
+				arg, cterm, tmp_ct, rct, mod, lineno, 0);
 		} else if(cterm->expr_type == ASN_BASIC_BOOLEAN
 			  || (cterm->expr_type & ASN_STRING_MASK)
 			  || cterm->expr_type == ASN_BASIC_BIT_STRING
 			  || cterm->expr_type == ASN_BASIC_OCTET_STRING) {
 			if(check_valueset_values_in_subtype(tmp_ct, rct,
-							    cterm))
+							    cterm, 0))
 				bad = 1;
 		}
 	}
@@ -2003,9 +2025,11 @@ static int
 check_constr_valueset_in_subtype(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_constraint_t *vs_ct,
 				 const asn1p_constraint_t *gov_ct,
-				 asn1p_module_t *vs_mod, int lineno) {
+				 asn1p_module_t *vs_mod, int lineno,
+				 int check_exc_rhs) {
 	unsigned int i;
 	if(!vs_ct || !gov_ct) return 0;
+	if(check_exc_rhs && vs_ct->_contained_subtype) return 0;
 	switch(vs_ct->type) {
 	case ACT_EL_VALUE:
 		return constr_val_satisfies_ct(
@@ -2018,15 +2042,27 @@ check_constr_valueset_in_subtype(arg_t *arg, asn1p_expr_t *gov_top,
 			if(vs_ct->elements[i]->type == ACT_EL_EXT) continue;
 			if(check_constr_valueset_in_subtype(
 					arg, gov_top, vs_ct->elements[i],
-					gov_ct, vs_mod, lineno))
+					gov_ct, vs_mod, lineno, check_exc_rhs))
 				return 1;
 		}
 		return 0;
 	case ACT_CA_EXC:
-		if(vs_ct->el_count >= 1)
+		if(vs_ct->el_count >= 1
+		   && check_constr_valueset_in_subtype(
+				arg, gov_top, vs_ct->elements[0],
+				gov_ct, vs_mod, lineno, check_exc_rhs))
+			return 1;
+		if(check_exc_rhs && vs_ct->el_count >= 2
+		   && check_constr_valueset_in_subtype(
+				arg, gov_top, vs_ct->elements[1],
+				gov_ct, vs_mod, lineno, check_exc_rhs))
+			return 1;
+		return 0;
+	case ACT_CA_AEX:
+		if(check_exc_rhs && vs_ct->el_count >= 1)
 			return check_constr_valueset_in_subtype(
 				arg, gov_top, vs_ct->elements[0],
-				gov_ct, vs_mod, lineno);
+				gov_ct, vs_mod, lineno, check_exc_rhs);
 		return 0;
 	default:
 		return 0;
@@ -2448,11 +2484,13 @@ bit_or_octet_value_in_ct(const asn1p_constraint_t *gov_ct,
 static int
 check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 				 const asn1p_constraint_t *gov_ct,
-				 asn1p_expr_t *gov_top) {
+				 asn1p_expr_t *gov_top,
+				 int check_exc_rhs) {
 	asn1p_expr_type_e etype = gov_top->expr_type;
 	unsigned int i;
 
 	if(!vs_ct || !gov_ct) return 0;
+	if(check_exc_rhs && vs_ct->_contained_subtype) return 0;
 	switch(vs_ct->type) {
 	case ACT_EL_VALUE: {
 		asn1p_value_t *v = vs_ct->value;
@@ -2512,14 +2550,28 @@ check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 	case ACT_CA_INT:
 		for(i = 0; i < vs_ct->el_count; i++) {
 			if(check_valueset_values_in_subtype(
-					vs_ct->elements[i], gov_ct, gov_top))
+					vs_ct->elements[i], gov_ct, gov_top,
+					check_exc_rhs))
 				return 1;
 		}
 		return 0;
 	case ACT_CA_EXC:
-		if(vs_ct->el_count >= 1)
+		if(vs_ct->el_count >= 1
+		   && check_valueset_values_in_subtype(
+				vs_ct->elements[0], gov_ct, gov_top,
+				check_exc_rhs))
+			return 1;
+		if(check_exc_rhs && vs_ct->el_count >= 2
+		   && check_valueset_values_in_subtype(
+				vs_ct->elements[1], gov_ct, gov_top,
+				check_exc_rhs))
+			return 1;
+		return 0;
+	case ACT_CA_AEX:
+		if(check_exc_rhs && vs_ct->el_count >= 1)
 			return check_valueset_values_in_subtype(
-				vs_ct->elements[0], gov_ct, gov_top);
+				vs_ct->elements[0], gov_ct, gov_top,
+				check_exc_rhs);
 		return 0;
 	default:
 		return 0;
@@ -2632,18 +2684,18 @@ check_valueset_in_governor(arg_t *arg, asn1p_expr_t *expr,
 	}
 
 	if(!bad && etype == ASN_BASIC_REAL) {
-		if(check_real_valueset_in_subtype(vs_ct_res, gov_ct))
+		if(check_real_valueset_in_subtype(vs_ct_res, gov_ct, 0))
 			bad = 1;
 	}
 
 	if(!bad && is_structured_value(etype)) {
 		if(check_constr_valueset_in_subtype(
 				arg, gov_top, vs_ct_res, gov_ct,
-				vs_expr->module, vs_expr->_lineno))
+				vs_expr->module, vs_expr->_lineno, 0))
 			bad = 1;
 	}
 
-	if(!bad && check_valueset_values_in_subtype(vs_ct_res, gov_ct, gov_top))
+	if(!bad && check_valueset_values_in_subtype(vs_ct_res, gov_ct, gov_top, 0))
 		bad = 1;
 
 	asn1p_expr_free(vs_expr);
@@ -2804,6 +2856,380 @@ asn1f_check_param_governors(arg_t *arg) {
 }
 
 static int
+check_int_valueset_in_subtype(const asn1p_constraint_t *vs_ct,
+			      const asn1p_constraint_t *gov_ct) {
+	unsigned int i;
+	if(!vs_ct || !gov_ct) return 0;
+	switch(vs_ct->type) {
+	case ACT_EL_VALUE:
+		if(vs_ct->value && vs_ct->value->type == ATV_INTEGER) {
+			if(asn1constraint_int_in_subtype(
+				   gov_ct, vs_ct->value->value.v_integer) == 0)
+				return 1;
+		}
+		return 0;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		for(i = 0; i < vs_ct->el_count; i++) {
+			if(check_int_valueset_in_subtype(
+					vs_ct->elements[i], gov_ct))
+				return 1;
+		}
+		return 0;
+	case ACT_CA_EXC:
+		if(vs_ct->el_count >= 1
+		   && check_int_valueset_in_subtype(
+				vs_ct->elements[0], gov_ct))
+			return 1;
+		if(vs_ct->el_count >= 2
+		   && check_int_valueset_in_subtype(
+				vs_ct->elements[1], gov_ct))
+			return 1;
+		return 0;
+	case ACT_CA_AEX:
+		if(vs_ct->el_count >= 1)
+			return check_int_valueset_in_subtype(
+				vs_ct->elements[0], gov_ct);
+		return 0;
+	default:
+		return 0;
+	}
+}
+
+static int
+check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
+				 const asn1p_value_t *v,
+				 asn1p_module_t *vs_mod, int lineno) {
+	if(!v || !gov_top) return 0;
+	if(gov_top->expr_type == ASN_CONSTR_CHOICE) {
+		int flags = 0, idx = -1;
+		asn1p_expr_t *m;
+		const asn1p_constraint_t *m_ct;
+		if(v->type != ATV_CHOICE_IDENTIFIER
+		   || !v->value.choice_identifier.identifier
+		   || !v->value.choice_identifier.value)
+			return 0;
+		m = asn1f_inner_component(
+			gov_top, v->value.choice_identifier.identifier,
+			&flags, &idx);
+		m_ct = m ? (m->combined_constraints
+			    ? m->combined_constraints : m->constraints) : NULL;
+		if(m && m_ct
+		   && check_comp_val_against_ct(
+				arg, m, m_ct,
+				v->value.choice_identifier.value,
+				NULL, 0, vs_mod, lineno))
+			return 1;
+		return 0;
+	}
+	if(gov_top->expr_type == ASN_CONSTR_SEQUENCE
+	   || gov_top->expr_type == ASN_CONSTR_SET) {
+		struct constr_comp_val comps[64];
+		int ncomps = parse_seq_value_comps(v, comps, 64);
+		int k;
+		for(k = 0; k < ncomps; k++) {
+			char nbuf[128];
+			int flags = 0, idx = -1;
+			asn1p_expr_t *m;
+			const asn1p_constraint_t *m_ct;
+			if(comps[k].nlen == 0 || comps[k].nlen >= sizeof(nbuf))
+				continue;
+			memcpy(nbuf, comps[k].name, comps[k].nlen);
+			nbuf[comps[k].nlen] = '\0';
+			m = asn1f_inner_component(gov_top, nbuf, &flags, &idx);
+			m_ct = m ? (m->combined_constraints
+				    ? m->combined_constraints
+				    : m->constraints) : NULL;
+			if(m && m_ct
+			   && check_comp_val_against_ct(
+					arg, m, m_ct, NULL,
+					comps[k].val, comps[k].vlen,
+					vs_mod, lineno))
+				return 1;
+		}
+		return 0;
+	}
+	if(gov_top->expr_type == ASN_CONSTR_SEQUENCE_OF
+	   || gov_top->expr_type == ASN_CONSTR_SET_OF) {
+		asn1p_expr_t *member = TQ_FIRST(&gov_top->members);
+		const asn1p_constraint_t *m_ct = member
+			? (member->combined_constraints
+			   ? member->combined_constraints
+			   : member->constraints) : NULL;
+		const char *p, *e, *start, *stop;
+		int ret;
+		if(!member || !m_ct || !unbrace_value(v, &p, &e))
+			return 0;
+		while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
+			if(member->Identifier) {
+				size_t len = strlen(member->Identifier);
+				if((size_t)(stop - start) > len
+				   && !memcmp(start, member->Identifier, len)
+				   && skip_value_space(start + len, stop)
+					!= start + len)
+					start = skip_value_space(
+						start + len, stop);
+			}
+			if(check_comp_val_against_ct(
+					arg, member, m_ct, NULL,
+					start, (size_t)(stop - start),
+					vs_mod, lineno))
+				return 1;
+		}
+		return 0;
+	}
+	return 0;
+}
+
+static int
+check_struct_ct_against_members(arg_t *arg, asn1p_expr_t *gov_top,
+				const asn1p_constraint_t *vs_ct,
+				asn1p_module_t *vs_mod, int lineno,
+				int check_exc_rhs) {
+	unsigned int i;
+	if(!vs_ct || !gov_top) return 0;
+	if(check_exc_rhs && vs_ct->_contained_subtype) return 0;
+	switch(vs_ct->type) {
+	case ACT_EL_VALUE:
+		return check_struct_val_against_members(
+			arg, gov_top, vs_ct->value, vs_mod, lineno);
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		for(i = 0; i < vs_ct->el_count; i++) {
+			if(vs_ct->elements[i]->type == ACT_EL_EXT) continue;
+			if(check_struct_ct_against_members(
+					arg, gov_top, vs_ct->elements[i],
+					vs_mod, lineno, check_exc_rhs))
+				return 1;
+		}
+		return 0;
+	case ACT_CA_EXC:
+		if(vs_ct->el_count >= 1
+		   && check_struct_ct_against_members(
+				arg, gov_top, vs_ct->elements[0],
+				vs_mod, lineno, check_exc_rhs))
+			return 1;
+		if(vs_ct->el_count >= 2
+		   && check_struct_ct_against_members(
+				arg, gov_top, vs_ct->elements[1],
+				vs_mod, lineno, check_exc_rhs))
+			return 1;
+		return 0;
+	case ACT_CA_AEX:
+		if(vs_ct->el_count >= 1)
+			return check_struct_ct_against_members(
+				arg, gov_top, vs_ct->elements[0],
+				vs_mod, lineno, check_exc_rhs);
+		return 0;
+	default:
+		return 0;
+	}
+}
+
+static int check_ct_against_gov(arg_t *arg, asn1p_expr_t *expr,
+				asn1p_expr_t *gov_top,
+				const asn1p_constraint_t *gov_ct,
+				const asn1p_constraint_t *c,
+				int check_int_enum);
+
+static int
+check_inner_ct_values(arg_t *arg, asn1p_expr_t *gov_top,
+		      const asn1p_constraint_t *vs_ct, asn1p_expr_t *expr,
+		      int check_exc_rhs) {
+	unsigned int i;
+	if(!vs_ct || !gov_top) return 0;
+	if(check_exc_rhs && vs_ct->_contained_subtype) return 0;
+	switch(vs_ct->type) {
+	case ACT_CT_WCOMP: {
+		asn1p_expr_t *el, *el_top;
+		const asn1p_constraint_t *el_ct;
+		asn1p_constraint_t *el_gov = NULL;
+		int bad;
+		if((gov_top->expr_type != ASN_CONSTR_SEQUENCE_OF
+		    && gov_top->expr_type != ASN_CONSTR_SET_OF)
+		   || vs_ct->el_count != 1)
+			return 0;
+		el = TQ_FIRST(&gov_top->members);
+		el_top = el ? asn1f_find_terminal_type(arg, el) : NULL;
+		if(!el || !el_top) return 0;
+		el_ct = el->combined_constraints
+			? el->combined_constraints : el->constraints;
+		if(el_ct) {
+			el_gov = asn1p_constraint_clone(
+				(asn1p_constraint_t *)(uintptr_t)el_ct);
+			asn1constraint_strip_extensions(arg, el_gov);
+		}
+		bad = check_ct_against_gov(
+			arg, expr, el_top, el_gov, vs_ct->elements[0], 1);
+		asn1p_constraint_free(el_gov);
+		return bad;
+	}
+	case ACT_CT_WCOMPS: {
+		if(gov_top->expr_type != ASN_CONSTR_SEQUENCE
+		   && gov_top->expr_type != ASN_CONSTR_SET
+		   && gov_top->expr_type != ASN_CONSTR_CHOICE)
+			return 0;
+		for(i = 0; i < vs_ct->el_count; i++) {
+			const asn1p_constraint_t *nc = vs_ct->elements[i];
+			const char *name;
+			int flags = 0, idx = -1;
+			asn1p_expr_t *m, *m_top;
+			const asn1p_constraint_t *m_ct;
+			asn1p_constraint_t *m_gov = NULL;
+			int bad;
+			if(nc->type == ACT_EL_EXT || nc->el_count != 1)
+				continue;
+			name = (nc->value && nc->value->type == ATV_REFERENCED
+				&& nc->value->value.reference
+				&& nc->value->value.reference->comp_count == 1)
+				? nc->value->value.reference->components[0].name
+				: NULL;
+			if(!name) continue;
+			m = asn1f_inner_component(gov_top, name, &flags, &idx);
+			m_top = m ? asn1f_find_terminal_type(arg, m) : NULL;
+			if(!m || !m_top) continue;
+			m_ct = m->combined_constraints
+				? m->combined_constraints : m->constraints;
+			if(m_ct) {
+				m_gov = asn1p_constraint_clone(
+					(asn1p_constraint_t *)(uintptr_t)m_ct);
+				asn1constraint_strip_extensions(arg, m_gov);
+			}
+			bad = check_ct_against_gov(
+				arg, expr, m_top, m_gov, nc->elements[0], 1);
+			asn1p_constraint_free(m_gov);
+			if(bad) return 1;
+		}
+		return 0;
+	}
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+	case ACT_CA_EXC:
+	case ACT_CA_AEX:
+		for(i = 0; i < vs_ct->el_count; i++) {
+			if(vs_ct->elements[i]->type == ACT_EL_EXT) continue;
+			if(check_inner_ct_values(
+					arg, gov_top, vs_ct->elements[i], expr,
+					check_exc_rhs))
+				return 1;
+		}
+		return 0;
+	default:
+		return 0;
+	}
+}
+
+static int
+check_ct_against_gov(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *gov_top,
+		     const asn1p_constraint_t *gov_ct,
+		     const asn1p_constraint_t *c, int check_int_enum) {
+	asn1p_expr_type_e etype = gov_top->expr_type;
+	if(!c) return 0;
+	if(gov_ct) {
+		if(check_int_enum
+		   && (etype == ASN_BASIC_INTEGER
+		       || etype == ASN_BASIC_ENUMERATED)) {
+			if(check_int_valueset_in_subtype(c, gov_ct))
+				return 1;
+		} else if(etype == ASN_BASIC_REAL) {
+			if(check_real_valueset_in_subtype(c, gov_ct, 1))
+				return 1;
+		} else if(is_structured_value(etype)) {
+			if(check_constr_valueset_in_subtype(
+					arg, gov_top, c, gov_ct,
+					expr->module, expr->_lineno, 1))
+				return 1;
+		} else if(etype == ASN_BASIC_BOOLEAN
+			  || (etype & ASN_STRING_MASK)
+			  || etype == ASN_BASIC_BIT_STRING
+			  || etype == ASN_BASIC_OCTET_STRING) {
+			if(check_valueset_values_in_subtype(
+					c, gov_ct, gov_top, 1))
+				return 1;
+		}
+	}
+	if(is_structured_value(etype)) {
+		if(check_struct_ct_against_members(
+				arg, gov_top, c, expr->module, expr->_lineno,
+				1))
+			return 1;
+		if(check_inner_ct_values(arg, gov_top, c, expr, 1))
+			return 1;
+	}
+	return 0;
+}
+
+static int
+check_constraint_values_against_parent(arg_t *arg, asn1p_expr_t *expr,
+				       asn1p_expr_t *top_parent) {
+	asn1p_constraint_t *gov_set;
+	unsigned int i, n;
+	int rvalue = 0;
+
+	if(!expr || !top_parent || !expr->constraints)
+		return 0;
+	if(expr->lhs_params && expr->spec_index == -1)
+		return 0;
+	if(top_parent->expr_type == A1TC_INVALID
+	   || top_parent->expr_type == A1TC_REFERENCE
+	   || (top_parent->expr_type & ASN_CLASSFIELD_MASK))
+		return 0;
+
+	gov_set = asn1p_constraint_new(expr->_lineno, arg->mod);
+	if(!gov_set) return 0;
+	gov_set->type = ACT_CA_SET;
+
+	if(expr->expr_type == A1TC_REFERENCE && expr->reference) {
+		asn1p_expr_t *parent_expr = asn1f_lookup_symbol(
+			arg, expr->rhs_pspecs, expr->reference);
+		if(parent_expr && parent_expr->combined_constraints) {
+			asn1p_constraint_t *pc = asn1p_constraint_clone(
+				parent_expr->combined_constraints);
+			if(pc) {
+				asn1constraint_strip_extensions(arg, pc);
+				asn1p_constraint_insert(gov_set, pc);
+			}
+		}
+	}
+
+	n = (expr->constraints->type == ACT_CA_SET)
+		? expr->constraints->el_count : 1;
+	for(i = 0; i < n; i++) {
+		const asn1p_constraint_t *c =
+			(expr->constraints->type == ACT_CA_SET)
+			? expr->constraints->elements[i]
+			: expr->constraints;
+		const asn1p_constraint_t *gov_ct =
+			gov_set->el_count ? gov_set : NULL;
+		if(check_ct_against_gov(arg, expr, top_parent, gov_ct, c, 0)) {
+			FATAL("Constraint value for \"%s\" at line %d "
+			      "is outside its parent type (X.680 50.7, 50.10)",
+			      expr->Identifier ? expr->Identifier : "?",
+			      c->_lineno ? c->_lineno : expr->_lineno);
+			rvalue = -1;
+			break;
+		}
+		if(i + 1 < n) {
+			asn1p_constraint_t *cc = asn1p_constraint_clone(
+				(asn1p_constraint_t *)(uintptr_t)c);
+			if(cc) {
+				asn1constraint_strip_extensions(arg, cc);
+				asn1p_constraint_insert(gov_set, cc);
+			}
+		}
+	}
+
+	asn1p_constraint_free(gov_set);
+	return rvalue;
+}
+
+static int
 asn1f_check_constraints(arg_t *arg) {
 	static enum asn1p_constraint_type_e test_types[] = {
 		ACT_EL_RANGE, ACT_CT_SIZE, ACT_CT_FROM };
@@ -2831,9 +3257,52 @@ asn1f_check_constraints(arg_t *arg) {
 		ret = asn1constraint_inner(arg, top_parent);
 		RET2RVAL(ret, rvalue);
 	}
-
-	if(arg->expr->lhs_params && arg->expr->spec_index >= 0)
+	if(rvalue)
 		return rvalue;
+
+	if(arg->expr->lhs_params && arg->expr->spec_index >= 0) {
+		ret = check_constraint_values_against_parent(
+			arg, arg->expr, top_parent);
+		RET2RVAL(ret, rvalue);
+		return rvalue;
+	}
+
+	if(etype == ASN_BASIC_OBJECT_IDENTIFIER && arg->expr->constraints
+	   && !(arg->expr->_mark & TM_OID_CHECKED)) {
+		arg->expr->_mark |= TM_OID_CHECKED;
+		if(asn1f_check_oid_constraints(arg, arg->expr->constraints))
+			return -1;
+	}
+	if(arg->expr->ioc_table && arg->expr->meta_type != AMT_OBJECTCLASS) {
+		size_t r, c;
+		for(r = 0; r < arg->expr->ioc_table->rows; r++) {
+			const asn1p_ioc_row_t *row = arg->expr->ioc_table->row[r];
+			for(c = 0; c < row->columns; c++) {
+				asn1p_expr_t *val = row->column[c].value;
+				asn1p_expr_t *fld = row->column[c].field;
+				asn1p_expr_t *ftype;
+				if(!val || !val->value
+				   || val->value->type != ATV_UNPARSED
+				   || (val->_mark & TM_OID_CHECKED) || !fld)
+					continue;
+				ftype = (fld->expr_type == A1TC_CLASSFIELD_FTVFS
+					 && TQ_FIRST(&fld->members))
+					? asn1f_find_terminal_type(
+						  arg, TQ_FIRST(&fld->members))
+					: asn1f_find_terminal_type(arg, fld);
+				if(ftype
+				   && ftype->expr_type == ASN_BASIC_OBJECT_IDENTIFIER) {
+					val->_mark |= TM_OID_CHECKED;
+					if(asn1f_check_oid_value(
+						   arg, val->value,
+						   val->_lineno
+							   ? val->_lineno
+							   : arg->expr->_lineno))
+						return -1;
+				}
+			}
+		}
+	}
 
 	int warned_empty_root = 0;
 	for(i = 0; i < sizeof(test_types)/sizeof(test_types[0]); i++) {
@@ -2870,7 +3339,137 @@ asn1f_check_constraints(arg_t *arg) {
 		asn1constraint_range_free(range);
 	}
 
+	if(!rvalue) {
+		ret = check_constraint_values_against_parent(
+			arg, arg->expr, top_parent);
+		RET2RVAL(ret, rvalue);
+	}
+
 	return rvalue;
+}
+
+static void
+quiet_inline_eh(int severity, const char *fmt, ...) {
+	(void)severity;
+	(void)fmt;
+}
+
+static void
+name_inline_exprs(asn1p_expr_t *expr, const char *fallback) {
+	asn1p_expr_t *m;
+	if(!expr) return;
+	if(!expr->Identifier)
+		expr->Identifier = strdup(fallback);
+	TQ_FOR(m, &expr->members, next) {
+		name_inline_exprs(m, fallback);
+	}
+}
+
+static int
+run_inline_checks(arg_t *carg) {
+	int rvalue = 0;
+	int ret;
+	ret = asn1f_recurse_expr(carg, asn1f_fix_simple);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_fix_constr_tag(carg, 1);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_fix_constructed);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_check_constr_tags_distinct);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_fix_dereference_defaults);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_fix_dereference_values);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_resolve_constraints);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_check_constraints);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_check_default_in_subtype);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_check_param_governors);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_check_contents_inline_types);
+	RET2RVAL(ret, rvalue);
+	return rvalue;
+}
+
+static int
+check_contents_ct_inline(arg_t *arg, const asn1p_constraint_t *ct) {
+	int rvalue = 0;
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_CTNG && ct->value && ct->value->type == ATV_TYPE) {
+		asn1p_expr_t *type = ct->value->value.v_type;
+		if(type && (type->expr_type != A1TC_REFERENCE
+			    || type->constraints != NULL)) {
+			asn1p_expr_t *clone =
+				asn1p_expr_clone_with_actuals(type, 0);
+			if(clone) {
+				asn1f_opaque_instance_t *instances = NULL;
+				asn1f_opaque_instance_t *entry;
+				const char *fallback = arg->expr->Identifier
+					? arg->expr->Identifier : "?";
+				arg_t carg = *arg;
+				int ret;
+				name_inline_exprs(clone, fallback);
+				clone->parent_expr = arg->expr;
+				clone->module = type->module
+					? type->module : arg->mod;
+				carg.expr = clone;
+				carg.mod = clone->module;
+				if(!carg.opaque_instances)
+					carg.opaque_instances = &instances;
+
+				carg.eh = quiet_inline_eh;
+				ret = asn1f_recurse_expr(
+					&carg, asn1f_fix_dereference_types);
+				carg.eh = arg->eh;
+
+				if(ret >= 0) {
+					ret = run_inline_checks(&carg);
+					RET2RVAL(ret, rvalue);
+					for(entry = instances; entry;
+					    entry = entry->next) {
+						arg_t iarg = carg;
+						if(entry->failed
+						   || !entry->instance)
+							continue;
+						iarg.expr = entry->instance;
+						iarg.mod = entry->instance->module
+							? entry->instance->module
+							: carg.mod;
+						ret = run_inline_checks(&iarg);
+						RET2RVAL(ret, rvalue);
+					}
+				}
+
+				while(instances) {
+					entry = instances;
+					instances = entry->next;
+					asn1p_expr_free(entry->actuals);
+					asn1p_expr_free(entry->instance);
+					free(entry);
+				}
+				asn1p_expr_free(clone);
+			}
+		}
+	}
+	for(i = 0; i < ct->el_count; i++) {
+		int ret = check_contents_ct_inline(arg, ct->elements[i]);
+		RET2RVAL(ret, rvalue);
+	}
+	return rvalue;
+}
+
+static int
+asn1f_check_contents_inline_types(arg_t *arg) {
+	if(!arg->expr || !arg->expr->constraints)
+		return 0;
+	if(arg->expr->lhs_params && arg->expr->spec_index == -1)
+		return 0;
+	return check_contents_ct_inline(arg, arg->expr->constraints);
 }
 
 static int
