@@ -47,6 +47,35 @@
     * Fixed: out-of-governor diagnostics print WITH COMPONENTS as ASN.1
       text (KNOWN-ISSUES row 362). Tests: check-param-gov-diag.sh,
       508-param-gov-components-SE.asn1.
+    * Fixed: ENCODED BY contents constraints, with or without CONTAINING,
+      parse and print; the operand must be an OBJECT IDENTIFIER. The
+      contents are opaque (the application applies the procedure the OID
+      names), so the generated OCTET STRING / BIT STRING API is the plain
+      one and a warning is printed (KNOWN-ISSUES row 363). Tests: check-519,
+      519-contents-encoded-by-OK.asn1,
+      520-contents-encoded-by-non-oid-SE.asn1.
+    * Fixed: each SEQUENCE OF / SET OF element of a value set actual
+      parameter is checked against the WITH COMPONENT governor (KNOWN-ISSUES
+      row 364). Tests: check-param-gov-diag.sh,
+      512-param-gov-with-component-SE.asn1,
+      513-param-gov-with-component-OK.asn1.
+    * Fixed: nested WITH COMPONENTS governors are checked against
+      constructed value set actual parameters. In a full WITH COMPONENTS
+      specification an unlisted OPTIONAL component must be absent and a
+      listed one with no presence keyword must be present (X.680 51.8.7,
+      51.8.10.3); unlisted mandatory or DEFAULT components are now
+      accepted (they were refused before) (KNOWN-ISSUES row 365). Tests:
+      check-param-gov-diag.sh, 514-param-gov-nested-components-SE.asn1,
+      515-param-gov-nested-components-OK.asn1.
+    * Fixed: named-bit BIT STRING values whose highest set bit cannot fit
+      the SIZE governor of a value set actual parameter are refused
+      (KNOWN-ISSUES row 366). Tests: check-param-gov-diag.sh,
+      516-param-gov-named-bit-size-SE.asn1,
+      517-param-gov-named-bit-size-OK.asn1.
+    * Fixed: C and Go generation exit 0 with the notice "No types found to
+      generate code for" when a module has no types to generate, and unused
+      parameterized type and object set templates no longer produce
+      empty .c/.h files (KNOWN-ISSUES row 367). Tests: check-518.sh.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave

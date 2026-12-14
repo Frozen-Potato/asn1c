@@ -420,12 +420,16 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 		safe_fwrite(ct->value->value.string.buf, ct->value->value.string.size);
 		break;
 	case ACT_CT_CTNG:
-		safe_printf("CONTAINING ");
-		asn1print_expr(ct->value->value.v_type->module
-			? ct->value->value.v_type->module->asn1p : NULL,
-			ct->value->value.v_type->module,
-			ct->value->value.v_type,
-			flags, 1);
+		if(ct->value) {
+			asn1p_expr_t *type = ct->value->value.v_type;
+			safe_printf("%s", ct->encoding ? "CONTAINING" : "CONTAINING ");
+			asn1print_expr(type->module ? type->module->asn1p : NULL,
+				type->module, type, flags, ct->encoding ? 0 : 1);
+		}
+		if(ct->encoding) {
+			safe_printf("%sENCODED BY ", ct->value ? " " : "");
+			asn1print_value(ct->encoding, flags);
+		}
 		break;
 	case ACT_CT_PATTERN:
 		safe_printf("PATTERN ");

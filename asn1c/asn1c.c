@@ -443,6 +443,8 @@ main(int ac, char **av) {
      */
     if(print_arg__print_out && !print_arg__fix_n_print) {
         if(asn1print(asn, asn1_printer_flags)) {
+            fprintf(stderr, "asn1c: cannot print the parsed ASN.1: %s\n",
+                    strerror(errno));
             exit_code = EX_SOFTWARE;
             goto cleanup;
         }
@@ -486,6 +488,8 @@ main(int ac, char **av) {
      */
     if(print_arg__print_out && print_arg__fix_n_print) {
         if(asn1print(asn, asn1_printer_flags)) {
+            fprintf(stderr, "asn1c: cannot print the processed ASN.1: %s\n",
+                    strerror(errno));
             exit_code = EX_SOFTWARE;
             goto cleanup;
         }

@@ -62,7 +62,10 @@ has_type_output(const asn1p_expr_t *expr) {
     return asn1_lang_map[expr->meta_type][expr->expr_type].type_cb
         && expr->meta_type != AMT_VALUE
         && (!(expr->_mark & TM_VALUESET_TEMPLATE)
-            || expr->specializations.pspecs_count != 0);
+            || expr->specializations.pspecs_count != 0)
+        /* An unused parameterized template is an incomplete definition
+         * (X.683 3.4.2): it has no code of its own. */
+        && (!expr->lhs_params || expr->specializations.pspecs_count != 0);
 }
 
 static int
@@ -376,7 +379,9 @@ can_generate_pdu_collection(arg_t *arg) {
 int
 asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
                            int argc, int optc, char **argv) {
-    int ret = -1;
+    int ret = 0;
+    int have_types = 0;
+    int have_concrete_types = 0;
 
     const char* example_am_makefile = "Makefile.am.asn1convert";
     const char* program_makefile = "converter-example.mk";
@@ -404,11 +409,22 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
         TQ_FOR(mod, &(arg->asn->modules), mod_next) {
             TQ_FOR(arg->expr, &(mod->members), next) {
                 if(has_type_output(arg->expr)) {
+                    have_types = 1;
+                    if(!arg->expr->lhs_params
+                       || arg->expr->specializations.pspecs_count)
+                        have_concrete_types = 1;
                     ret = asn1c_dump_streams(arg, deps, destdir, optc, argv);
                     if(ret) break;
                 }
             }
+            if(ret) break;
         }
+        if(ret) break;
+
+        if(!have_concrete_types) {
+            safe_fprintf(stderr, "No types found to generate code for\n");
+        }
+        if(!have_types) break;
 
         /*
          * Dump out the Makefile template and the rest of the support code.
@@ -418,8 +434,6 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
             ret = 0;    /* Success */
             break;
         }
-
-        if(ret) break;
 
         ret = asn1c__save_library_makefile(arg, deps, datadir, destdir,
                                            library_makefile);
@@ -445,7 +459,8 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
     asn1c_dep_chainset_free(deps);
     asn1c__cleanup_pdu_type();
 
-    generate_constant_file(arg, destdir);
+    if(generate_constant_file(arg, destdir) && !have_types && !ret)
+        ret = -1;
 
     return ret;
 }

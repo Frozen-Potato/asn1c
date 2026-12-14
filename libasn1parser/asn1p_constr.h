@@ -26,7 +26,7 @@ typedef struct asn1p_constraint_s {
 		ACT_CT_WCOMP,		/* WITH COMPONENT */
 		ACT_CT_WCOMPS,		/* WITH COMPONENTS */
 		ACT_CT_CTDBY,		/* CONSTRAINED BY */
-		ACT_CT_CTNG,		/* CONTAINING Type */
+		ACT_CT_CTNG,		/* Contents constraint */
 		ACT_CT_PATTERN,		/* PATTERN Value */
 		/*
 		 * Arrays of constraints.
@@ -54,6 +54,7 @@ typedef struct asn1p_constraint_s {
 	 */
 	asn1p_value_t *containedSubtype;
 	asn1p_value_t *value;
+	asn1p_value_t *encoding;	/* ENCODED BY operand of a contents constraint */
 	asn1p_value_t *range_start;
 	asn1p_value_t *range_stop;
 

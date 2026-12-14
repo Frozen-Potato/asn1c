@@ -1,0 +1,30 @@
+EncodingIds DEFINITIONS ::=
+BEGIN
+
+encoding OBJECT IDENTIFIER ::= { 1 2 3 }
+
+END
+
+Contents DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+O ::= OCTET STRING (CONTAINING INTEGER ENCODED BY encoding)
+
+E ::= OCTET STRING (ENCODED BY { 2 1 1 })
+
+B ::= BIT STRING (ENCODED BY EncodingIds.encoding)
+
+P{OBJECT IDENTIFIER:oid} ::= OCTET STRING (ENCODED BY oid)
+
+Param ::= P{encoding}
+
+InlineParam ::= P{{ 2 1 1 }}
+
+Envelope ::= SEQUENCE {
+    explicitValue	 OCTET STRING (CONTAINING INTEGER ENCODED BY encoding) OPTIONAL,
+    bits	 BIT STRING (ENCODED BY { 2 1 1 }) DEFAULT '101'B,
+    ...,
+    extensionValue	 OCTET STRING (ENCODED BY encoding) OPTIONAL
+}
+
+END

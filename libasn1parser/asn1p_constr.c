@@ -14,6 +14,7 @@ asn1p_constraint_set_source(asn1p_constraint_t *ct,
         ct->_lineno = lineno;
         asn1p_value_set_source(ct->containedSubtype,module,lineno);
         asn1p_value_set_source(ct->value,module,lineno);
+        asn1p_value_set_source(ct->encoding,module,lineno);
         asn1p_value_set_source(ct->range_start,module,lineno);
         asn1p_value_set_source(ct->range_stop,module,lineno);
         for(size_t i = 0; i < ct->el_count; i++) {
@@ -48,6 +49,7 @@ int asn1p_constraint_compare(const asn1p_constraint_t *a,
 	if(a->presence != b->presence
 	   || constraint_value_compare(a->containedSubtype, b->containedSubtype)
 	   || constraint_value_compare(a->value, b->value)
+	   || constraint_value_compare(a->encoding, b->encoding)
 	   || constraint_value_compare(a->range_start, b->range_start)
 	   || constraint_value_compare(a->range_stop, b->range_stop)
 	   || a->el_count != b->el_count)
@@ -83,6 +85,7 @@ asn1p_constraint_free(asn1p_constraint_t *ct) {
 
 		asn1p_value_free(ct->containedSubtype);
 		asn1p_value_free(ct->value);
+		asn1p_value_free(ct->encoding);
 		asn1p_value_free(ct->range_start);
 		asn1p_value_free(ct->range_stop);
 
@@ -124,6 +127,7 @@ asn1p_constraint_clone_with_resolver(asn1p_constraint_t *src,
 		clone->presence = src->presence;
 		CLONE(containedSubtype,	asn1p_value_clone_with_resolver);
 		CLONE(value,		asn1p_value_clone_with_resolver);
+		CLONE(encoding,		asn1p_value_clone_with_resolver);
 		CLONE(range_start,	asn1p_value_clone_with_resolver);
 		CLONE(range_stop,	asn1p_value_clone_with_resolver);
 

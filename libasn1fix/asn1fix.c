@@ -1538,71 +1538,146 @@ struct constr_comp_val {
 	size_t vlen;
 };
 
+/* Iterate the comma-separated fields of an opaque brace value. */
 static int
-parse_seq_value_comps(const char *buf, size_t len,
-		      struct constr_comp_val *out, int max_out) {
-	const char *p = buf;
-	const char *e = buf + len;
-	int count = 0;
+unbrace_value(const asn1p_value_t *v, const char **start, const char **end) {
+	const char *p, *e;
 
+	if(!v || v->type != ATV_UNPARSED || !v->value.string.buf) return 0;
+	p = (const char *)v->value.string.buf;
+	e = p + v->value.string.size;
 	while(p < e && isspace((unsigned char)*p)) p++;
 	while(e > p && isspace((unsigned char)e[-1])) e--;
-	if(p >= e || *p != '{' || e[-1] != '}') return -1;
-	p++;
-	e--;
+	if(p >= e || *p != '{' || e[-1] != '}') return 0;
+	*start = p + 1;
+	*end = e - 1;
+	return 1;
+}
 
-	while(p < e) {
-		const char *ns, *ne, *vs, *ve;
-		int depth_b = 0, depth_p = 0, in_dq = 0, in_sq = 0;
-
-		while(p < e && (isspace((unsigned char)*p) || *p == ',')) p++;
-		if(p >= e) break;
-		ns = p;
-		while(p < e && (isalnum((unsigned char)*p) || *p == '-')) p++;
-		ne = p;
-		if(ne == ns) return -1;
-		while(p < e && isspace((unsigned char)*p)) p++;
-		vs = p;
-		while(p < e) {
-			char ch = *p;
-			if(in_dq) {
-				if(ch == '"') in_dq = 0;
-			} else if(in_sq) {
-				if(ch == '\'') in_sq = 0;
-			} else if(ch == '"') {
-				in_dq = 1;
-			} else if(ch == '\'') {
-				in_sq = 1;
-			} else if(ch == '{') {
-				depth_b++;
-			} else if(ch == '}') {
-				if(depth_b > 0) depth_b--;
-			} else if(ch == '(') {
-				depth_p++;
-			} else if(ch == ')') {
-				if(depth_p > 0) depth_p--;
-			} else if(ch == ',' && depth_b == 0 && depth_p == 0) {
-				break;
-			}
+static const char *
+skip_value_space(const char *p, const char *end) {
+	while(p < end) {
+		if(isspace((unsigned char)*p)) {
 			p++;
+		} else if(end - p >= 2 && p[0] == '-' && p[1] == '-') {
+			p += 2;
+			while(p < end && *p != '\n') {
+				if(end - p >= 2 && p[0] == '-' && p[1] == '-') {
+					p += 2;
+					break;
+				}
+				p++;
+			}
+		} else if(end - p >= 2 && p[0] == '/' && p[1] == '*') {
+			int depth = 1;
+			p += 2;
+			while(end - p >= 2 && depth) {
+				if(p[0] == '/' && p[1] == '*') {
+					depth++;
+					p += 2;
+				} else if(p[0] == '*' && p[1] == '/') {
+					depth--;
+					p += 2;
+				} else {
+					p++;
+				}
+			}
+			if(depth) return end;
+		} else {
+			break;
 		}
-		ve = p;
-		while(ve > vs && isspace((unsigned char)ve[-1])) ve--;
-		if(count < max_out) {
-			out[count].name = ns;
-			out[count].nlen = (size_t)(ne - ns);
-			out[count].val = vs;
-			out[count].vlen = (size_t)(ve - vs);
+	}
+	return p;
+}
+
+static int
+next_braced_value(const char **cursor, const char *end,
+		  const char **start, const char **stop) {
+	const char *p = skip_value_space(*cursor, end);
+	int depth = 0;
+	char quote = 0;
+
+	if(p == end) return 0;
+	*start = p;
+	while(p < end) {
+		char ch = *p;
+		if(!quote) {
+			const char *next = skip_value_space(p, end);
+			if(next != p) {
+				p = next;
+				continue;
+			}
 		}
+		if(quote) {
+			if(ch == quote) quote = 0;
+		} else if(ch == '"' || ch == '\'') {
+			quote = ch;
+		} else if(ch == '{' || ch == '(') {
+			depth++;
+		} else if(ch == '}' || ch == ')') {
+			if(--depth < 0) return -1;
+		} else if(ch == ',' && depth == 0) {
+			break;
+		}
+		p++;
+	}
+	if(depth || quote || p == *start) return -1;
+	*cursor = p == end ? end : p + 1;
+	while(p > *start && isspace((unsigned char)p[-1])) p--;
+	*stop = p;
+	return 1;
+}
+
+static const char *
+value_identifier_end(const char *p, const char *end) {
+	while(p < end && (isalnum((unsigned char)*p) || *p == '-')) {
+		if(*p == '-' && end - p >= 2 && p[1] == '-') break;
+		p++;
+	}
+	return p;
+}
+
+static int
+parse_seq_value_comps(const asn1p_value_t *v, struct constr_comp_val *out,
+		      int max_out) {
+	const char *p, *e, *start, *stop;
+	int count = 0, ret;
+
+	if(!unbrace_value(v, &p, &e)) return -1;
+	while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
+		const char *name_end = value_identifier_end(start, stop);
+		if(name_end == start || count == max_out) return -1;
+		out[count].name = start;
+		out[count].nlen = (size_t)(name_end - start);
+		name_end = skip_value_space(name_end, stop);
+		out[count].val = name_end;
+		out[count].vlen = (size_t)(stop - name_end);
 		count++;
 	}
-	return count;
+	return ret < 0 ? -1 : count;
+}
+
+static int
+is_collection(asn1p_expr_type_e etype) {
+	return etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF;
+}
+
+static int
+is_structured_value(asn1p_expr_type_e etype) {
+	return is_collection(etype) || etype == ASN_CONSTR_SEQUENCE
+		|| etype == ASN_CONSTR_SET || etype == ASN_CONSTR_CHOICE;
 }
 
 static int
 check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 				 const asn1p_constraint_t *gov_ct,
-				 asn1p_expr_type_e etype);
+				 asn1p_expr_t *gov_top);
+
+static int
+check_constr_valueset_in_subtype(arg_t *arg, asn1p_expr_t *gov_top,
+				 const asn1p_constraint_t *vs_ct,
+				 const asn1p_constraint_t *gov_ct,
+				 asn1p_module_t *vs_mod, int lineno);
 
 static int
 check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
@@ -1654,7 +1729,7 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 	probe->constraints = asn1p_constraint_clone(
 		(asn1p_constraint_t *)(uintptr_t)ct);
 	probe->combined_constraints = NULL;
-	probe->module = comp->module ? comp->module : arg->mod;
+	probe->module = ct->module ? ct->module : arg->mod;
 	probe->_lineno = lineno;
 
 	carg = *arg;
@@ -1662,6 +1737,10 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 	carg.mod = probe->module;
 	if(!asn1f_resolve_constraints(&carg) && !asn1f_check_constraints(&carg)) {
 		const asn1p_constraint_t *rct = probe->constraints;
+		probe->module = mod ? mod : arg->mod;
+		carg.mod = probe->module;
+		if(asn1constraint_resolve(&carg, tmp_ct, cterm->expr_type, 0))
+			goto done;
 		if(cterm->expr_type == ASN_BASIC_INTEGER
 		   || cterm->expr_type == ASN_BASIC_ENUMERATED) {
 			asn1cnst_range_t *vr = asn1constraint_compute_constraint_range(
@@ -1677,14 +1756,18 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 		} else if(cterm->expr_type == ASN_BASIC_REAL) {
 			if(check_real_valueset_in_subtype(tmp_ct, rct))
 				bad = 1;
+		} else if(is_structured_value(cterm->expr_type)) {
+			bad = check_constr_valueset_in_subtype(
+				arg, cterm, tmp_ct, rct, mod, lineno);
 		} else if(cterm->expr_type == ASN_BASIC_BOOLEAN
 			  || (cterm->expr_type & ASN_STRING_MASK)
 			  || cterm->expr_type == ASN_BASIC_BIT_STRING) {
 			if(check_valueset_values_in_subtype(tmp_ct, rct,
-							    cterm->expr_type))
+							    cterm))
 				bad = 1;
 		}
 	}
+done:
 	asn1p_expr_free(probe);
 	asn1p_constraint_free(tmp_ct);
 	return bad;
@@ -1708,7 +1791,7 @@ constr_val_satisfies_wcomps(arg_t *arg, asn1p_expr_t *gov_top,
 
 		if(!v || v->type != ATV_CHOICE_IDENTIFIER
 		   || !v->value.choice_identifier.identifier)
-			return 1;
+			return -1;
 		alt = v->value.choice_identifier.identifier;
 		aval = v->value.choice_identifier.value;
 
@@ -1747,13 +1830,9 @@ constr_val_satisfies_wcomps(arg_t *arg, asn1p_expr_t *gov_top,
 		asn1p_expr_t *m;
 		int flags = 0, idx = -1;
 
-		if(!v || v->type != ATV_UNPARSED || !v->value.string.buf)
-			return 1;
-		ncomps = parse_seq_value_comps(
-			(const char *)v->value.string.buf,
-			(size_t)v->value.string.size, comps, 64);
-		if(ncomps < 0 || ncomps > 64)
-			return 1;
+		ncomps = parse_seq_value_comps(v, comps, 64);
+		if(ncomps < 0)
+			return -1;
 
 		for(i = first; i < w->el_count; i++) {
 			const asn1p_constraint_t *nc = w->elements[i];
@@ -1773,16 +1852,26 @@ constr_val_satisfies_wcomps(arg_t *arg, asn1p_expr_t *gov_top,
 			}
 			if(nc->presence == ACPRES_ABSENT && present >= 0)
 				return 0;
-			if(nc->presence == ACPRES_PRESENT && present < 0)
+			m = asn1f_inner_component(gov_top, n, &flags, &idx);
+			if(present < 0
+			   && (nc->presence == ACPRES_PRESENT
+			       || (m && full && nc->presence == ACPRES_DEFAULT
+				   && (flags & ASN1F_INNER_OPTIONAL))))
 				return 0;
-			if(present >= 0 && nc->el_count == 1) {
-				m = asn1f_inner_component(gov_top, n, &flags, &idx);
-				if(m && check_comp_val_against_ct(
-						arg, m, nc->elements[0], NULL,
-						comps[present].val,
-						comps[present].vlen,
-						vs_mod, lineno))
+			if(m && nc->el_count == 1) {
+				if(present >= 0) {
+					if(check_comp_val_against_ct(
+							arg, m, nc->elements[0], NULL,
+							comps[present].val, comps[present].vlen,
+							vs_mod, lineno))
+						return 0;
+				} else if(m->marker.default_value
+					  && check_comp_val_against_ct(
+						arg, m, nc->elements[0],
+						m->marker.default_value, NULL, 0,
+						m->module, m->_lineno)) {
 					return 0;
+				}
 			}
 		}
 		if(full) {
@@ -1802,7 +1891,20 @@ constr_val_satisfies_wcomps(arg_t *arg, asn1p_expr_t *gov_top,
 						break;
 					}
 				}
-				if(!listed) return 0;
+				if(!listed) {
+					/* A full specification implies ABSENT only
+					 * for components that can be constrained to it. */
+					for(idx = 0;
+					    (m = asn1f_inner_component_at(gov_top, idx, &flags));
+					    idx++) {
+						if(m->Identifier
+						   && strlen(m->Identifier) == comps[k].nlen
+						   && !memcmp(m->Identifier, comps[k].name,
+							      comps[k].nlen))
+							break;
+					}
+					if(!m || (flags & ASN1F_INNER_OPTIONAL)) return 0;
+				}
 			}
 		}
 		return 1;
@@ -1811,49 +1913,88 @@ constr_val_satisfies_wcomps(arg_t *arg, asn1p_expr_t *gov_top,
 }
 
 static int
+collection_satisfies_ct(arg_t *arg, asn1p_expr_t *gov_top,
+			const asn1p_constraint_t *ct, const asn1p_value_t *v,
+			asn1p_module_t *vs_mod, int lineno) {
+	asn1p_expr_t *member = TQ_FIRST(&gov_top->members);
+	const char *p, *e, *start, *stop;
+	asn1c_integer_t count = 0;
+	int ret;
+
+	if(!member || !unbrace_value(v, &p, &e)) return -1;
+	while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
+		if(ct->type == ACT_CT_WCOMP) {
+			if(member->Identifier) {
+				size_t len = strlen(member->Identifier);
+				if((size_t)(stop - start) <= len
+				   || memcmp(start, member->Identifier, len)
+				   || skip_value_space(start + len, stop) == start + len)
+					return -1;
+				start = skip_value_space(start + len, stop);
+			}
+			if(check_comp_val_against_ct(arg, member, ct->elements[0],
+					NULL, start, (size_t)(stop - start), vs_mod, lineno))
+				return 0;
+		}
+		count++;
+	}
+	if(ret < 0) return -1;
+	return ct->type == ACT_CT_SIZE
+		? asn1constraint_size_in_subtype(ct, count) : 1;
+}
+
+/* 1 = satisfies, 0 = violates, -1 = cannot be evaluated here. */
+static int
 constr_val_satisfies_ct(arg_t *arg, asn1p_expr_t *gov_top,
 			const asn1p_constraint_t *gov_ct,
 			const asn1p_value_t *v,
 			asn1p_module_t *vs_mod, int lineno) {
 	unsigned int i;
+	int result, left, right;
 	if(!gov_ct) return 1;
 	switch(gov_ct->type) {
 	case ACT_CT_WCOMPS:
 		return constr_val_satisfies_wcomps(
 			arg, gov_top, gov_ct, v, vs_mod, lineno);
+	case ACT_CT_WCOMP:
+	case ACT_CT_SIZE:
+		if(is_collection(gov_top->expr_type) && gov_ct->el_count == 1)
+			return collection_satisfies_ct(
+				arg, gov_top, gov_ct, v, vs_mod, lineno);
+		return -1;
 	case ACT_CA_SET:
 	case ACT_CA_INT:
-		for(i = 0; i < gov_ct->el_count; i++) {
-			if(gov_ct->elements[i]->type == ACT_EL_EXT) continue;
-			if(!constr_val_satisfies_ct(
-					arg, gov_top, gov_ct->elements[i],
-					v, vs_mod, lineno))
-				return 0;
-		}
-		return 1;
 	case ACT_CA_UNI:
-	case ACT_CA_CSV:
+	case ACT_CA_CSV: {
+		int union_ct = gov_ct->type == ACT_CA_UNI
+			|| gov_ct->type == ACT_CA_CSV;
+		int decisive = union_ct ? 1 : 0;
+		result = !decisive;
 		for(i = 0; i < gov_ct->el_count; i++) {
+			int child;
 			if(gov_ct->elements[i]->type == ACT_EL_EXT) continue;
-			if(constr_val_satisfies_ct(
-					arg, gov_top, gov_ct->elements[i],
-					v, vs_mod, lineno))
-				return 1;
+			child = constr_val_satisfies_ct(
+				arg, gov_top, gov_ct->elements[i], v, vs_mod, lineno);
+			if(child == decisive) return decisive;
+			if(child < 0) result = -1;
 		}
-		return gov_ct->el_count == 0;
+		return result;
+	}
 	case ACT_CA_EXC:
-		if(gov_ct->el_count != 2) return 1;
-		return constr_val_satisfies_ct(
-			arg, gov_top, gov_ct->elements[0], v, vs_mod, lineno)
-			&& !constr_val_satisfies_ct(
-				arg, gov_top, gov_ct->elements[1],
-				v, vs_mod, lineno);
-	case ACT_CA_AEX:
-		if(gov_ct->el_count != 1) return 1;
-		return !constr_val_satisfies_ct(
+		if(gov_ct->el_count != 2) return -1;
+		left = constr_val_satisfies_ct(
 			arg, gov_top, gov_ct->elements[0], v, vs_mod, lineno);
+		right = constr_val_satisfies_ct(
+			arg, gov_top, gov_ct->elements[1], v, vs_mod, lineno);
+		if(left == 0 || right == 1) return 0;
+		return left == 1 && right == 0 ? 1 : -1;
+	case ACT_CA_AEX:
+		if(gov_ct->el_count != 1) return -1;
+		result = constr_val_satisfies_ct(
+			arg, gov_top, gov_ct->elements[0], v, vs_mod, lineno);
+		return result < 0 ? -1 : !result;
 	default:
-		return 1;
+		return -1;
 	}
 }
 
@@ -1866,8 +2007,8 @@ check_constr_valueset_in_subtype(arg_t *arg, asn1p_expr_t *gov_top,
 	if(!vs_ct || !gov_ct) return 0;
 	switch(vs_ct->type) {
 	case ACT_EL_VALUE:
-		return !constr_val_satisfies_ct(
-			arg, gov_top, gov_ct, vs_ct->value, vs_mod, lineno);
+		return constr_val_satisfies_ct(
+			arg, gov_top, gov_ct, vs_ct->value, vs_mod, lineno) == 0;
 	case ACT_CA_UNI:
 	case ACT_CA_CSV:
 	case ACT_CA_SET:
@@ -1892,9 +2033,78 @@ check_constr_valueset_in_subtype(arg_t *arg, asn1p_expr_t *gov_top,
 }
 
 static int
+size_constraint_only(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	switch(ct->type) {
+	case ACT_CT_SIZE:
+	case ACT_EL_EXT:
+		return 1;
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+	case ACT_CA_CSV:
+	case ACT_CA_UNI:
+	case ACT_CA_EXC:
+	case ACT_CA_AEX:
+		for(i = 0; i < ct->el_count; i++) {
+			if(!size_constraint_only(ct->elements[i])) return 0;
+		}
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/* Named-bit identifier notation can be padded with zero bits to fit SIZE. */
+static int
+named_bit_value_outside_size(asn1p_expr_t *gov_top,
+			     const asn1p_constraint_t *gov_ct,
+			     const asn1p_value_t *v) {
+	const char *p, *e, *start, *stop;
+	asn1c_integer_t highest = -1;
+	asn1cnst_range_t *sizes;
+	const asn1cnst_range_t *last;
+	int ret, bad;
+
+	if(!TQ_FIRST(&gov_top->members) || !size_constraint_only(gov_ct)
+	   || !unbrace_value(v, &p, &e))
+		return 0;
+	while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
+		asn1p_expr_t *bit;
+		const char *name_end = value_identifier_end(start, stop);
+		size_t len;
+		if(name_end == start || skip_value_space(name_end, stop) != stop)
+			return 0;
+		len = (size_t)(name_end - start);
+		TQ_FOR(bit, &gov_top->members, next) {
+			if(bit->Identifier && strlen(bit->Identifier) == len
+			   && !memcmp(bit->Identifier, start, len))
+				break;
+		}
+		if(!bit || !bit->value || bit->value->type != ATV_INTEGER)
+			return 0;
+		if(bit->value->value.v_integer > highest)
+			highest = bit->value->value.v_integer;
+	}
+	if(ret < 0) return 0;
+
+	sizes = asn1constraint_compute_constraint_range(
+		gov_top->Identifier, ASN_BASIC_BIT_STRING, gov_ct, ACT_CT_SIZE,
+		0, 0, CPR_noflags);
+	if(!sizes) return 0;
+	last = sizes->el_count ? sizes->elements[sizes->el_count - 1] : sizes;
+	bad = !sizes->incompatible
+		&& (sizes->empty_constraint
+		    || (last->right.type == ARE_VALUE && last->right.value <= highest));
+	asn1constraint_range_free(sizes);
+	return bad;
+}
+
+static int
 check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 				 const asn1p_constraint_t *gov_ct,
-				 asn1p_expr_type_e etype) {
+				 asn1p_expr_t *gov_top) {
+	asn1p_expr_type_e etype = gov_top->expr_type;
 	unsigned int i;
 
 	if(!vs_ct || !gov_ct) return 0;
@@ -1948,6 +2158,8 @@ check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 					gov_ct,
 					(asn1c_integer_t)v->value.binary_vector.size_in_bits) == 0)
 				return 1;
+		} else if(etype == ASN_BASIC_BIT_STRING && v->type == ATV_UNPARSED) {
+			return named_bit_value_outside_size(gov_top, gov_ct, v);
 		}
 		return 0;
 	}
@@ -1957,14 +2169,14 @@ check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 	case ACT_CA_INT:
 		for(i = 0; i < vs_ct->el_count; i++) {
 			if(check_valueset_values_in_subtype(
-					vs_ct->elements[i], gov_ct, etype))
+					vs_ct->elements[i], gov_ct, gov_top))
 				return 1;
 		}
 		return 0;
 	case ACT_CA_EXC:
 		if(vs_ct->el_count >= 1)
 			return check_valueset_values_in_subtype(
-				vs_ct->elements[0], gov_ct, etype);
+				vs_ct->elements[0], gov_ct, gov_top);
 		return 0;
 	default:
 		return 0;
@@ -2081,16 +2293,14 @@ check_valueset_in_governor(arg_t *arg, asn1p_expr_t *expr,
 			bad = 1;
 	}
 
-	if(!bad && (etype == ASN_CONSTR_SEQUENCE
-		    || etype == ASN_CONSTR_SET
-		    || etype == ASN_CONSTR_CHOICE)) {
+	if(!bad && is_structured_value(etype)) {
 		if(check_constr_valueset_in_subtype(
 				arg, gov_top, vs_ct_res, gov_ct,
 				vs_expr->module, vs_expr->_lineno))
 			bad = 1;
 	}
 
-	if(!bad && check_valueset_values_in_subtype(vs_ct_res, gov_ct, etype))
+	if(!bad && check_valueset_values_in_subtype(vs_ct_res, gov_ct, gov_top))
 		bad = 1;
 
 	asn1p_expr_free(vs_expr);

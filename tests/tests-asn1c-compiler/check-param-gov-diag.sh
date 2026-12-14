@@ -32,6 +32,16 @@ check_fatal() {
 	}
 }
 
+check_accept() {
+	label="$1"
+	file="$2"
+	out=$(cd "$d" && "$asn1c" -S "$skel" -E -F "$file" 2>&1 >/dev/null) || {
+		echo "FAIL: $label: exit status $?"
+		echo "$out"
+		fail=1
+	}
+}
+
 check_fatal int_val "$m/465b-param-gov-range-SE.asn1" \
 	'is not a value of its governor INTEGER (1..5)'
 check_fatal str_val "$m/500e-param-gov-str-SE.asn1" \
@@ -74,6 +84,16 @@ check_fatal enum_constr "$d/enum_constr.asn1" \
 
 check_fatal with_components "$m/508-param-gov-components-SE.asn1" \
 	'The actual parameter { { a 7 } } for "VS" of "F" at line 4 is not a value of its governor Q (WITH COMPONENTS { a (1..3) }) (X.683 8.12, 9.6)'
+
+check_fatal with_component "$m/512-param-gov-with-component-SE.asn1" \
+	'is not a value of its governor Q (WITH COMPONENT (1..3))'
+check_accept with_component_valid "$m/513-param-gov-with-component-OK.asn1"
+check_fatal nested_components "$m/514-param-gov-nested-components-SE.asn1" \
+	'is not a value of its governor Q (WITH COMPONENTS { a (WITH COMPONENTS { n (1..3) }) PRESENT, b ABSENT, c OPTIONAL })'
+check_accept nested_components_valid "$m/515-param-gov-nested-components-OK.asn1"
+check_fatal named_bit_size "$m/516-param-gov-named-bit-size-SE.asn1" \
+	'is not a value of its governor B (SIZE (1))'
+check_accept named_bit_size_valid "$m/517-param-gov-named-bit-size-OK.asn1"
 
 [ $fail = 0 ] || exit 1
 echo PASS

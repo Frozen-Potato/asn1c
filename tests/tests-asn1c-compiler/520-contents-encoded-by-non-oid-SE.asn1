@@ -1,0 +1,6 @@
+BadContents DEFINITIONS ::= BEGIN
+    number INTEGER ::= 5
+    BadRef ::= BIT STRING (CONTAINING INTEGER ENCODED BY number)
+    BadLiteral ::= OCTET STRING (ENCODED BY 5)
+    BadBraces ::= OCTET STRING (ENCODED BY { TRUE, FALSE })
+END

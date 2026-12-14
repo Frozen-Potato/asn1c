@@ -1,0 +1,5 @@
+ParamGovWithComponentOK DEFINITIONS ::= BEGIN
+Q ::= SEQUENCE OF INTEGER
+F { Q (WITH COMPONENT (1..3)):VS } ::= Q (VS)
+I ::= F { { { 2, 3 } } }
+END

@@ -9,6 +9,53 @@ static void default_logger_cb(int, const char *fmt, ...);
 static int asn1c_compile_expr(arg_t *arg, const asn1c_ioc_table_and_objset_t *);
 static int asn1c_detach_streams(asn1p_expr_t *expr);
 
+/* OID-selected payloads use the ordinary outer string codecs. */
+static int
+asn1c_drop_encoded_by(asn1p_constraint_t **slot) {
+	asn1p_constraint_t *ct = *slot;
+	unsigned int kept = 0;
+	int dropped = 0;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_CA_SET) {
+		for(unsigned int i = 0; i < ct->el_count; ++i) {
+			dropped |= asn1c_drop_encoded_by(&ct->elements[i]);
+			if(ct->elements[i])
+				ct->elements[kept++] = ct->elements[i];
+		}
+		ct->el_count = kept;
+		if(!dropped || kept) return dropped;
+	} else if(!ct->encoding) {
+		return 0;
+	}
+	asn1p_constraint_free(ct);
+	*slot = NULL;
+	return 1;
+}
+
+static void
+asn1c_prepare_contents(arg_t *arg, asn1p_expr_t *expr, int warn) {
+	asn1p_expr_t *member;
+
+	if(asn1c_drop_encoded_by(&expr->constraints) && warn) {
+		const asn1p_expr_t *named = expr;
+		while(!named->Identifier && named->parent_expr)
+			named = named->parent_expr;
+		WARNING("%s.%s at line %d: ENCODED BY contents are treated as opaque",
+			expr->module->ModuleName,
+			named->Identifier ? named->Identifier : "<anonymous>",
+			expr->_lineno);
+	}
+	asn1c_drop_encoded_by(&expr->combined_constraints);
+	TQ_FOR(member, &expr->members, next) {
+		asn1c_prepare_contents(arg, member, warn);
+	}
+	/* The parameterized declaration already reported its contents constraint. */
+	for(int i = 0; i < expr->specializations.pspecs_count; i++) {
+		asn1c_prepare_contents(arg, expr->specializations.pspec[i].my_clone, 0);
+	}
+}
+
 int
 asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_flags flags,
 		int argc, int optc, char **argv) {
@@ -31,6 +78,13 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	arg->flags = flags;
 	arg->asn = asn;
 
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		asn1p_expr_t *expr;
+		TQ_FOR(expr, &(mod->members), next) {
+			asn1c_prepare_contents(arg, expr, 1);
+		}
+	}
+
 	/*
 	 * Compile each individual top level structure.
 	 */
@@ -40,8 +94,11 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 
 			compiler_streams_t *cs = NULL;
 
-			if(asn1c_attach_streams(arg->expr))
+			if(asn1c_attach_streams(arg->expr)) {
+				FATAL("Cannot allocate output streams for \"%s\" at line %d",
+					arg->expr->Identifier, arg->expr->_lineno);
 				return -1;
+			}
 
 			cs = arg->expr->data;
 			cs->target = OT_TYPE_DECLS;

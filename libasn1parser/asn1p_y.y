@@ -2317,9 +2317,26 @@ UserDefinedConstraint:
 ContentsConstraint:
 	TOK_CONTAINING Type {
 		$$ = asn1p_constraint_new(yylineno, currentModule);
+		checkmem($$);
 		$$->type = ACT_CT_CTNG;
 		$$->value = asn1p_value_fromtype($2);
 		asn1p_expr_free($2);
+		checkmem($$->value);
+	}
+	| TOK_ENCODED TOK_BY Value {
+		$$ = asn1p_constraint_new(yylineno, currentModule);
+		checkmem($$);
+		$$->type = ACT_CT_CTNG;
+		$$->encoding = $3;
+	}
+	| TOK_CONTAINING Type TOK_ENCODED TOK_BY Value {
+		$$ = asn1p_constraint_new(yylineno, currentModule);
+		checkmem($$);
+		$$->type = ACT_CT_CTNG;
+		$$->value = asn1p_value_fromtype($2);
+		asn1p_expr_free($2);
+		checkmem($$->value);
+		$$->encoding = $5;
 	}
 	;
 

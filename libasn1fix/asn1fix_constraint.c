@@ -10,6 +10,129 @@ static int constraint_object_resolve(arg_t *arg, asn1p_value_t *value);
 static int constraint_real_bound(arg_t *arg, asn1p_value_t *value, int lineno);
 static int constraint_value_resolve(arg_t *arg, asn1p_value_t **value, enum asn1p_constraint_type_e real_ctype);
 
+/* Opaque values keep their whitespace and comments for -E. */
+static const uint8_t *
+oid_skip_space(const uint8_t *p, const uint8_t *end) {
+	while(p < end) {
+		if(isspace(*p)) {
+			++p;
+		} else if(end - p > 1 && p[0] == '-' && p[1] == '-') {
+			p += 2;
+			while(p < end && *p != '\n' && *p != '\r') {
+				if(end - p > 1 && p[0] == '-' && p[1] == '-') {
+					p += 2;
+					break;
+				}
+				++p;
+			}
+		} else if(end - p > 1 && p[0] == '/' && p[1] == '*') {
+			unsigned int depth = 1;
+			p += 2;
+			while(depth && end - p > 1) {
+				if(p[0] == '/' && p[1] == '*') {
+					++depth;
+					p += 2;
+				} else if(p[0] == '*' && p[1] == '/') {
+					--depth;
+					p += 2;
+				} else {
+					++p;
+				}
+			}
+			if(depth) return NULL;
+		} else {
+			break;
+		}
+	}
+	return p;
+}
+
+static const uint8_t *
+oid_word_end(const uint8_t *p, const uint8_t *end) {
+	while(p < end && (isalnum(*p)
+	       || (*p == '-' && end - p > 1 && isalnum(p[1]))))
+		++p;
+	return p;
+}
+
+/* Consume a NumberForm, NameForm or DefinedValue (X.680 32.3). */
+static const uint8_t *
+oid_component(const uint8_t *p, const uint8_t *end, int *can_have_number) {
+	*can_have_number = 0;
+	if(p == end) return NULL;
+	if(isdigit(*p)) {
+		do { ++p; } while(p < end && isdigit(*p));
+		return p;
+	}
+	if(islower(*p)) {
+		*can_have_number = 1;
+		return oid_word_end(p, end);
+	}
+	if(!isupper(*p)) return NULL;
+
+	p = oid_skip_space(oid_word_end(p, end), end);
+	if(!p || p == end || *p != '.') return NULL;
+	p = oid_skip_space(p + 1, end);
+	if(!p || p == end || !islower(*p)) return NULL;
+	return oid_word_end(p, end);
+}
+
+static int
+oid_brace_notation(const asn1p_value_t *value) {
+	const uint8_t *p = value->value.string.buf;
+	const uint8_t *end;
+	int have_component = 0;
+
+	if(!p || value->value.string.size < 3 || *p != '{') return 0;
+	end = p + value->value.string.size - 1;
+	if(*end != '}') return 0;
+	p = oid_skip_space(p + 1, end);
+	while(p && p < end) {
+		int can_have_number;
+		const uint8_t *next = oid_component(p, end, &can_have_number);
+		if(!next || (next < end && isalnum(*next))) return 0;
+		p = oid_skip_space(next, end);
+		if(p && p < end && can_have_number && *p == '(') {
+			p = oid_skip_space(p + 1, end);
+			if(!p) return 0;
+			next = oid_component(p, end, &can_have_number);
+			if(!next) return 0;
+			p = oid_skip_space(next, end);
+			if(!p || p == end || *p != ')') return 0;
+			p = oid_skip_space(p + 1, end);
+		}
+		have_component = 1;
+	}
+	return p && have_component;
+}
+
+static int
+constraint_encoding_is_oid(arg_t *arg, const asn1p_value_t *value) {
+	asn1p_ref_t *ref;
+	asn1p_expr_t *assignment;
+	asn1p_expr_t *type;
+
+	if(value->type == ATV_UNPARSED)
+		return oid_brace_notation(value);
+	if(value->type != ATV_REFERENCED)
+		return 0;
+
+	ref = value->value.reference;
+	assignment = asn1f_lookup_symbol(arg, NULL, ref);
+	if(!assignment && ref->module && ref->module != arg->mod) {
+		assignment = WITH_MODULE(ref->module,
+			asn1f_lookup_symbol(arg, NULL, ref));
+	}
+	if(!assignment || assignment->meta_type != AMT_VALUE || !assignment->value)
+		return 0;
+	type = WITH_MODULE(assignment->module,
+		asn1f_find_terminal_type(arg, assignment));
+	return type && type->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
+	    && (assignment->value->type == ATV_REFERENCED
+	        || (assignment->value->type == ATV_UNPARSED
+	            && oid_brace_notation(assignment->value)));
+}
+
 int
 asn1constraint_pullup(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -204,6 +327,13 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 	/*
 	 * Resolve all possible references, wherever they occur.
 	 */
+	if(ct->encoding && !constraint_encoding_is_oid(arg, ct->encoding)) {
+		FATAL("%s at line %d: ENCODED BY requires an OBJECT IDENTIFIER "
+			"value (X.682 11.2)",
+			arg->expr->Identifier ? arg->expr->Identifier : "?",
+			ct->_lineno);
+		rvalue = -1;
+	}
 	if(ct->containedSubtype) {
 		ret = constraint_type_resolve(arg, ct);
 		RET2RVAL(ret, rvalue);
