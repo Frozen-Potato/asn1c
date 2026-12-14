@@ -1693,6 +1693,106 @@
       VisibleString (same tag, alphabet and PER-visible SIZE and FROM
       constraints); the generated code and the encodings are those of
       VisibleString under every codec (KNOWN-ISSUES row 9). Test: check-213.
+    * UPGRADING: regenerate and recompile everything with the skeletons of
+      this release; the C runtime and its copy in the Go runtime module
+      changed, and three structures changed layout. asn_encoding_constraints_t
+      has two new last members (ioc_key, inner_constraints; generated
+      initializers write them, a hand-written positional one needs the
+      values or stays valid with zeros), asn_type_selector_result_t has two
+      new last fields (id_absent, late; the old {0, 0, 0} initializer
+      still compiles), and a generated structure that lies between an open
+      type and the component that selects it has a new member _asn_outer. WIRE
+      CHANGES (a peer that relied on the old bytes sees a difference; every
+      decoder reads the new bytes): BER, DER and XER of a SEQUENCE with two
+      extension markers ("a, ..., b, ..., e": the root components after the
+      second marker now follow the additions); PER and OER of a type that is
+      a class field with a constraint of its own (Top ::= CL.&id (1..5), or
+      a component written as CL.&id whose field type is constrained); OER
+      and PER of an extension addition group [[ ]] whose components are all
+      absent or equal to their DEFAULTs (now the group is absent), and
+      canonical XER of such a group and of an absent DEFAULT member of a
+      SET (the defaults are written); DER and canonical encodings of a BIT
+      STRING class field with named bits (trailing 0 bits removed); DER,
+      OER and PER of a REAL_t (binary: canonical base 2 form, odd mantissa,
+      shortest octets; decimal with -fwide-types: the NR3 form; minus zero is
+      different from plus zero, so a REAL_t member that holds minus zero is
+      no longer taken for a DEFAULT 0); DER and canonical XER omission of a
+      member whose DEFAULT is a REAL { mantissa M, base B, exponent E } (the
+      member now has its DEFAULT in C and Go; with -fwide-types the DEFAULT
+      is exact and keeps its base, also inside a constructed DEFAULT, beyond
+      a double and with exponents beyond 100000); with -fwide-types the XER
+      decoder reads a realnumber as a base 10 value, so BER, DER, OER and
+      PER of it carry decimal contents; and in Go an OPTIONAL NULL member
+      that is present (it was encoded as absent). Text output changes: XER
+      and JER of GeneralString, GraphicString, TeletexString, T61String and
+      VideotexString (XER the characters, JER hexadecimal; earlier text does
+      not decode), XER of BMPString and UniversalString (escaped as XML
+      requires), canonical XER of GeneralizedTime and UTCTime (X.693 9.10,
+      9.11), JER of a base 10 REAL (the object {"base10Value": n}) and of a
+      float-narrowed REAL, XER, JER and canonical XER of a base 2 REAL that
+      is not a double, and an open type element of a SEQUENCE OF / SET OF
+      selected by an id is written <OPEN_TYPE>. Decoding: every decoder
+      skips an alternative of an extensible CHOICE that this module does not
+      know (present NOTHING, no error; -fopen-type-unknown keeps it as
+      _PR_unknown); the XER decoder refuses a REAL with a leading "+",
+      trailing characters, a hexadecimal float or a binary REAL that underflows
+      to zero; the object set union with
+      "..." or an extensible operand is extensible, so unknown ids are
+      accepted. The constraint check (asn_check_constraints(), converter-
+      example -c, Go Encode and Decode) is stricter: WITH COMPONENTS and
+      WITH COMPONENT constraints (also nested and combined by union,
+      EXCEPT), single-value constraints on character strings, FROM with
+      EXCEPT, an open type present while its id is absent, and REAL
+      subtypes are now enforced, so values accepted before may be reported;
+      asn_encode_to_new_buffer() returns a NULL buffer when the encoder
+      fails. API (C): an open type element of a SET OF / SEQUENCE OF is a
+      generated structure, no longer ANY_t; with -fopen-type-unknown an
+      extensible CHOICE has <T>_PR_unknown (CHOICE_unknown_t); the selector of
+      an OPTIONAL identifier that is not an INTEGER is cast to the
+      identifier's own type; with -fcompound-names the enums of a component
+      typed by a class field written in the class are named after the
+      parent (CL___e__e is Cs__e); the instances of a parameterized type
+      lose the source line (Flag_16P0 is Flag_P0, Go Flag16P0 is FlagP0:
+      rename in user code, the pattern is in KNOWN-ISSUES row 237), carry
+      the module name where two modules define the type (MA_Flag_P0), and
+      alternatives of one object set with the same defined type and different
+      inline constraints are named <Id>, <Id>_2, ...; new skeleton files
+      asn_inner_component.[ch] and CHOICE_unknown.[ch]. API (Go): rt v0.6.0
+      adds rt.IntegerBig, rt.IntegerFromBig, rt.IntegerFromInt64,
+      rt.RealFromFloat64, rt.RealToFloat64, rt.RealFromDecimal,
+      rt.RealDecimal, rt.RealFromBase2, rt.RealBase2, rt.ErrReal and
+      rt.ChoiceUnknown; an OPTIONAL NULL member is a *struct{} (non-nil is
+      present); with -fwide-types an INTEGER held as INTEGER_t (no
+      bound, an open edge or a bound beyond 64 bits) and a REAL that no
+      constraint narrows to a float or a double are []byte of content octets; an
+      extensible CHOICE without -fopen-type-unknown decodes an unknown
+      alternative as <T>PrNothing. Go: generated go.mod files require rt
+      v0.6.0 (the generated Go needs these), so regenerate (or bump the pin)
+      and run go mod tidy. Input acceptance, now refused (with a message):
+      an inner WITH COMPONENTS / WITH COMPONENT constraint that is not
+      legal (a name that is no component, wrong order, PRESENT on a
+      component not OPTIONAL, wrong type) or leaves no value; a DEFAULT that
+      is not a value of its type (outside a SIZE, FROM or extensible
+      range, wrong notation, a REAL literal for a non-REAL type, a number
+      for an ENUMERATED) or a REAL DEFAULT beyond a double without
+      -fwide-types; a value actual parameter outside its governor, a wrong
+      number of actual parameters, a type or value of the wrong kind;
+      inverted or empty ranges and whole empty constraint sets; two objects
+      of a set that share a UNIQUE value (also by DEFAULT); an empty
+      object set expression; an operand of another class;
+      a set defined in terms of itself; a type named like an instance of a
+      parameterized type; a {@id} that names an id the CHOICE holds
+      itself; a REAL id pair that differs only by base without -fwide-types.
+      Now accepted: DefaultSyntax objects, classes with variable-type,
+      object and object set fields, Module.object and Module.value in sets and
+      constraints, a parameterized object set as a set element, a type field
+      with a default type, an inline constrained type in an object set,
+      PER bounds beyond 64 bits (APC_BIG_BOUNDS in generated PER constraints),
+      open types selected by components outside their SEQUENCE (@id, @.id,
+      @..id; also in a CHOICE, a [[ ]] group and a list), the Go backend for
+      open types in groups and CHOICE alternatives and for class-field types
+      written in the class, and constructed and CHOICE values as actual
+      parameters.
 
 0.9.29-go.28:
     * Fixed: the constraint check (asn_check_constraints(), converter-example
