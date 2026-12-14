@@ -1,0 +1,21 @@
+-- SE: Semantic error
+-- (W1 | W2) EXCEPT W3 leaving no value must be refused (X.680 49.7).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .50406
+
+ModuleWCompsUnionExceptSE
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 50406 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	R ::= SEQUENCE {
+		a INTEGER (0..3),
+		b INTEGER (0..3) OPTIONAL
+	}
+
+	Bad ::= R ((WITH COMPONENTS { ..., b (0) PRESENT } | WITH COMPONENTS { ..., b (1) PRESENT }) EXCEPT WITH COMPONENTS { ..., b (0..1) PRESENT })
+
+END

@@ -35,3 +35,5 @@ dist_check_SCRIPTS += check-param-names.sh
 dist_check_SCRIPTS += check-param-actual.sh
 dist_check_SCRIPTS += check-param-warning.sh
 dist_check_SCRIPTS += check-param-gov-diag.sh
+dist_check_SCRIPTS += check-valueset-param-ref.sh
+dist_check_SCRIPTS += check-seqof-opentype-go.sh

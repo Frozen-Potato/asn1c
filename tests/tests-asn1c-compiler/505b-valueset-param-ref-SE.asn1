@@ -1,0 +1,19 @@
+-- SE: Semantic error
+-- Defined value set reference out of governor: must name F (not S) and
+-- emit no spurious "Parameterized type S expected" warning (X.683 8.12, 9.6).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .50502
+
+ModuleValueSetParamRefSE
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 50502 }
+	DEFINITIONS ::=
+BEGIN
+
+	F { INTEGER (1..5):VS } ::= INTEGER (VS)
+	S INTEGER ::= { 6 }
+	I ::= F { S }
+
+END

@@ -1303,136 +1303,239 @@ wcomps_except_is_empty(arg_t *arg, asn1p_expr_t *terminal,
 }
 
 static int
+wcomps_except_covers(arg_t *arg, asn1p_expr_t *terminal,
+		     asn1p_constraint_t *a, asn1p_constraint_t *b,
+		     const char **empty_comp) {
+	unsigned int i;
+	if(!b) return 0;
+	if(b->type == ACT_CT_WCOMPS)
+		return wcomps_except_is_empty(arg, terminal, a, b, empty_comp);
+	if(b->type == ACT_CA_UNI || b->type == ACT_CA_CSV
+	   || b->type == ACT_CA_SET) {
+		for(i = 0; i < b->el_count; i++) {
+			if(b->elements[i]->type == ACT_EL_EXT) continue;
+			if(wcomps_except_covers(arg, terminal, a,
+						b->elements[i], empty_comp))
+				return 1;
+		}
+	}
+	return 0;
+}
+
+/*
+ * Check whether a conjunction of constraints (items[0..count-1]) minus
+ * exclusions (excs[0..ecount-1]) leaves no value of `terminal`.
+ * Distributes intersections and EXCEPT over unions (X.680 49.7).
+ */
+static int
+isect_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
+	       asn1p_constraint_t * const *items, unsigned int count,
+	       asn1p_constraint_t * const *excs, unsigned int ecount,
+	       const char **empty_comp, int depth) {
+	struct ct_list flat = { 0, 0, 0 };
+	struct ct_list nexcs = { 0, 0, 0 };
+	struct ct_list wcomps = { 0, 0, 0 };
+	struct ct_list wcomp = { 0, 0, 0 };
+	int is_list = (terminal->expr_type == ASN_CONSTR_SEQUENCE_OF
+		       || terminal->expr_type == ASN_CONSTR_SET_OF);
+	int has_nonzero_size = 0, has_empty_wcomp = 0;
+	const char *wcomp_name = NULL;
+	unsigned int i;
+	int res = 0;
+
+	if(depth > 16 || count > 128)
+		return 0;
+
+	for(i = 0; i < ecount; i++)
+		ct_list_push(&nexcs, excs[i]);
+
+	for(i = 0; i < count; i++) {
+		asn1p_constraint_t *c = items[i];
+		if(!c || c->type == ACT_EL_EXT) continue;
+		if(c->type == ACT_CA_SET || c->type == ACT_CA_INT) {
+			unsigned int j;
+			for(j = 0; j < c->el_count; j++) {
+				if(c->elements[j]->type != ACT_EL_EXT)
+					ct_list_push(&flat, c->elements[j]);
+			}
+			/* Re-check newly pushed items if any were nested SET/INT/EXC */
+		} else if(c->type == ACT_CA_EXC) {
+			if(c->el_count >= 1 && c->elements[0])
+				ct_list_push(&flat, c->elements[0]);
+			if(c->el_count >= 2 && c->elements[1])
+				ct_list_push(&nexcs, c->elements[1]);
+		} else {
+			ct_list_push(&flat, c);
+		}
+	}
+
+	/* Unwrap any nested SET / INT / EXC that came from one level of unwrapping */
+	for(i = 0; i < flat.count; ) {
+		asn1p_constraint_t *c = flat.items[i];
+		if(c->type == ACT_CA_SET || c->type == ACT_CA_INT) {
+			unsigned int j;
+			/* replace flat[i] with its elements */
+			memmove(&flat.items[i], &flat.items[i + 1],
+				(flat.count - i - 1) * sizeof(flat.items[0]));
+			flat.count--;
+			for(j = 0; j < c->el_count; j++) {
+				if(c->elements[j]->type != ACT_EL_EXT)
+					ct_list_push(&flat, c->elements[j]);
+			}
+			if(flat.count > 128) goto done;
+		} else if(c->type == ACT_CA_EXC) {
+			memmove(&flat.items[i], &flat.items[i + 1],
+				(flat.count - i - 1) * sizeof(flat.items[0]));
+			flat.count--;
+			if(c->el_count >= 1 && c->elements[0])
+				ct_list_push(&flat, c->elements[0]);
+			if(c->el_count >= 2 && c->elements[1])
+				ct_list_push(&nexcs, c->elements[1]);
+			if(flat.count > 128) goto done;
+		} else {
+			i++;
+		}
+	}
+
+	/* Distribute over the first union found */
+	for(i = 0; i < flat.count; i++) {
+		asn1p_constraint_t *u = flat.items[i];
+		if(u->type == ACT_CA_UNI || u->type == ACT_CA_CSV) {
+			unsigned int j, branches = 0;
+			const char *first_ec = NULL;
+			int all_empty = 1;
+			for(j = 0; j < u->el_count; j++) {
+				const char *ec = NULL;
+				if(u->elements[j]->type == ACT_EL_EXT)
+					continue;
+				branches++;
+				flat.items[i] = u->elements[j];
+				if(!isect_is_empty(arg, comp, terminal,
+						   flat.items, flat.count,
+						   nexcs.items, nexcs.count,
+						   &ec, depth + 1)) {
+					all_empty = 0;
+					break;
+				}
+				if(!first_ec) first_ec = ec;
+			}
+			flat.items[i] = u;
+			if(all_empty && branches > 0) {
+				*empty_comp = first_ec;
+				res = 1;
+			}
+			goto done;
+		}
+	}
+
+	/* No unions left: flat is a pure conjunction of leaf constraints */
+	for(i = 0; i < flat.count; i++) {
+		asn1p_constraint_t *c = flat.items[i];
+		if(c->type == ACT_CT_WCOMPS) {
+			if(!inner_is_skipped_type(terminal->expr_type)
+			   && wcomps_is_empty(arg, terminal, c, empty_comp)) {
+				res = 1;
+				goto done;
+			}
+			ct_list_push(&wcomps, c);
+		} else if(c->type == ACT_CT_WCOMP) {
+			if(is_list && c->el_count == 1) {
+				asn1p_expr_t *el = TQ_FIRST(&terminal->members);
+				if(el && comp->combined_constraints
+				   && size_excludes_zero(arg, comp, terminal,
+							 comp->combined_constraints)) {
+					const char *sub = NULL;
+					if(child_is_empty(arg, el,
+							  c->elements[0], &sub)) {
+						*empty_comp = sub ? sub : el->Identifier;
+						res = 1;
+						goto done;
+					}
+				}
+				if(el && child_is_empty(arg, el,
+							c->elements[0],
+							&wcomp_name))
+					has_empty_wcomp = 1;
+				ct_list_push(&wcomp, c->elements[0]);
+			}
+		} else if(is_list && size_excludes_zero(arg, comp, terminal, c)) {
+			has_nonzero_size = 1;
+		}
+	}
+
+	if(has_nonzero_size && has_empty_wcomp) {
+		*empty_comp = wcomp_name;
+		res = 1;
+		goto done;
+	}
+
+	if(wcomps.count >= 2
+	   && wcomps_isect_is_empty(arg, terminal, wcomps.items, wcomps.count,
+				    empty_comp)) {
+		res = 1;
+		goto done;
+	}
+
+	if(nexcs.count > 0 && wcomps.count >= 1) {
+		asn1p_constraint_t ic;
+		memset(&ic, 0, sizeof(ic));
+		ic.type = ACT_CA_INT;
+		ic.elements = wcomps.items;
+		ic.el_count = wcomps.count;
+		ic.el_size = wcomps.count;
+		for(i = 0; i < nexcs.count; i++) {
+			if(wcomps_except_covers(arg, terminal, &ic,
+						nexcs.items[i], empty_comp)) {
+				res = 1;
+				goto done;
+			}
+		}
+	}
+
+	if(is_list && wcomp.count >= 2
+	   && (has_nonzero_size
+	       || (comp->combined_constraints
+		   && size_excludes_zero(arg, comp, terminal,
+					 comp->combined_constraints)))) {
+		asn1p_expr_t *el = TQ_FIRST(&terminal->members);
+		if(el) {
+			asn1p_constraint_t ic;
+			memset(&ic, 0, sizeof(ic));
+			ic.type = ACT_CA_INT;
+			ic.elements = wcomp.items;
+			ic.el_count = wcomp.count;
+			ic.el_size = wcomp.count;
+			if(child_is_empty(arg, el, &ic, &wcomp_name)) {
+				*empty_comp = wcomp_name
+					? wcomp_name : el->Identifier;
+				res = 1;
+				goto done;
+			}
+		}
+	}
+
+done:
+	free(flat.items);
+	free(nexcs.items);
+	free(wcomps.items);
+	free(wcomp.items);
+	return res;
+}
+
+static int
 inner_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 	       asn1p_constraint_t *ct, const char **empty_comp) {
-	unsigned int i;
-
 	if(!ct) return 0;
 	switch(ct->type) {
 	case ACT_CT_WCOMPS:
-		if(inner_is_skipped_type(terminal->expr_type)) return 0;
-		return wcomps_is_empty(arg, terminal, ct, empty_comp);
-	case ACT_CT_WCOMP: {
-		asn1p_expr_t *el;
-		if(terminal->expr_type != ASN_CONSTR_SEQUENCE_OF
-		   && terminal->expr_type != ASN_CONSTR_SET_OF)
-			return 0;
-		if(ct->el_count != 1) return 0;
-		el = TQ_FIRST(&terminal->members);
-		if(!el) return 0;
-		if(comp->combined_constraints
-		   && size_excludes_zero(arg, comp, terminal,
-					 comp->combined_constraints)) {
-			const char *sub = NULL;
-			if(child_is_empty(arg, el, ct->elements[0], &sub)) {
-				*empty_comp = sub ? sub : el->Identifier;
-				return 1;
-			}
-		}
-		return 0;
-	}
+	case ACT_CT_WCOMP:
 	case ACT_CA_SET:
-	case ACT_CA_INT: {
-		int has_nonzero_size = 0, has_empty_wcomp = 0;
-		const char *wcomp_name = NULL;
-		int is_list = (terminal->expr_type == ASN_CONSTR_SEQUENCE_OF
-			       || terminal->expr_type == ASN_CONSTR_SET_OF);
-		struct ct_list wcomps = { 0, 0, 0 };
-		struct ct_list wcomp = { 0, 0, 0 };
-
-		for(i = 0; i < ct->el_count; i++) {
-			if(ct->elements[i]->type == ACT_EL_EXT) continue;
-			if(inner_is_empty(arg, comp, terminal, ct->elements[i],
-					  empty_comp)) {
-				free(wcomps.items);
-				free(wcomp.items);
-				return 1;
-			}
-			if(is_list
-			   && size_excludes_zero(arg, comp, terminal,
-						 ct->elements[i]))
-				has_nonzero_size = 1;
-			if(is_list && ct->elements[i]->type == ACT_CT_WCOMP
-			   && ct->elements[i]->el_count == 1) {
-				asn1p_expr_t *el = TQ_FIRST(&terminal->members);
-				if(el && child_is_empty(arg, el,
-							ct->elements[i]->elements[0],
-							&wcomp_name))
-					has_empty_wcomp = 1;
-			}
-		}
-		if(has_nonzero_size && has_empty_wcomp) {
-			*empty_comp = wcomp_name;
-			free(wcomps.items);
-			free(wcomp.items);
-			return 1;
-		}
-
-		collect_inner_isect(ct, &wcomps, &wcomp);
-		if(wcomps.count >= 2
-		   && wcomps_isect_is_empty(arg, terminal, wcomps.items,
-					    wcomps.count, empty_comp)) {
-			free(wcomps.items);
-			free(wcomp.items);
-			return 1;
-		}
-		if(is_list && wcomp.count >= 2
-		   && (has_nonzero_size
-		       || (comp->combined_constraints
-			   && size_excludes_zero(arg, comp, terminal,
-						 comp->combined_constraints)))) {
-			asn1p_expr_t *el = TQ_FIRST(&terminal->members);
-			if(el) {
-				asn1p_constraint_t ic;
-				memset(&ic, 0, sizeof(ic));
-				ic.type = ACT_CA_INT;
-				ic.elements = wcomp.items;
-				ic.el_count = wcomp.count;
-				ic.el_size = wcomp.count;
-				if(child_is_empty(arg, el, &ic, &wcomp_name)) {
-					*empty_comp = wcomp_name
-						? wcomp_name : el->Identifier;
-					free(wcomps.items);
-					free(wcomp.items);
-					return 1;
-				}
-			}
-		}
-		free(wcomps.items);
-		free(wcomp.items);
-		return 0;
-	}
+	case ACT_CA_INT:
 	case ACT_CA_UNI:
-	case ACT_CA_CSV: {
-		int any_nonempty = 0;
-		const char *first_empty = NULL;
-		for(i = 0; i < ct->el_count; i++) {
-			const char *ec = NULL;
-			if(ct->elements[i]->type == ACT_EL_EXT) continue;
-			if(!inner_is_empty(arg, comp, terminal, ct->elements[i],
-					   &ec)) {
-				any_nonempty = 1;
-				break;
-			}
-			if(!first_empty) first_empty = ec;
-		}
-		if(!any_nonempty && ct->el_count > 0) {
-			*empty_comp = first_empty;
-			return 1;
-		}
-		return 0;
-	}
+	case ACT_CA_CSV:
 	case ACT_CA_EXC:
-		if(ct->el_count >= 1
-		   && inner_is_empty(arg, comp, terminal,
-				     ct->elements[0], empty_comp))
-			return 1;
-		if(ct->el_count >= 2
-		   && wcomps_except_is_empty(arg, terminal,
-					     ct->elements[0], ct->elements[1],
-					     empty_comp))
-			return 1;
-		return 0;
+		return isect_is_empty(arg, comp, terminal, &ct, 1, NULL, 0,
+				      empty_comp, 0);
 	default:
 		return 0;
 	}

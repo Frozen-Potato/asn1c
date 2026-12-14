@@ -1,0 +1,38 @@
+-- OK: Everything is fine
+-- Legal intersections and EXCEPT with unions of WITH COMPONENTS / WITH COMPONENT
+-- where at least one branch leaves values (X.680 49.7, 51.8).
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .504
+
+ModuleWCompsUnionIsectOK
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 504 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	R ::= SEQUENCE {
+		a INTEGER (0..3),
+		b INTEGER (0..3) OPTIONAL,
+		c BOOLEAN OPTIONAL
+	}
+
+	-- One branch empty, one branch non-empty: legal
+	OK1 ::= R ((WITH COMPONENTS { ..., b (0) } | WITH COMPONENTS { ..., b (2) }) ^ WITH COMPONENTS { ..., b (2) PRESENT })
+
+	-- Unions on both sides, one pair non-empty: legal
+	OK2 ::= R ((WITH COMPONENTS { ..., b (0) } | WITH COMPONENTS { ..., b (1) }) ^ (WITH COMPONENTS { ..., b (2) } | WITH COMPONENTS { ..., b (1) PRESENT }))
+
+	-- Extensible CHOICE with union
+	C ::= CHOICE { x INTEGER, y BOOLEAN, ... }
+	OK3 ::= C ((WITH COMPONENTS { ..., x ABSENT } | WITH COMPONENTS { ..., y ABSENT }) ^ WITH COMPONENTS { ..., y (TRUE) })
+
+	-- SEQUENCE OF where SIZE includes 0
+	L ::= SEQUENCE OF INTEGER (0..5)
+	OK4 ::= L ((WITH COMPONENT (1..2) | WITH COMPONENT (3..4)) ^ WITH COMPONENT (5))
+
+	-- (W1 | W2) EXCEPT W3 where W2 \ W3 is non-empty
+	OK5 ::= R ((WITH COMPONENTS { ..., b (0) PRESENT } | WITH COMPONENTS { ..., b (1) PRESENT }) EXCEPT WITH COMPONENTS { ..., b (0) PRESENT })
+
+END

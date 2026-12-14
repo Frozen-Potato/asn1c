@@ -860,6 +860,31 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
         if(!is_choice) break;
         }
     }
+    if(parent->expr_type == ASN_CONSTR_SEQUENCE_OF
+       || parent->expr_type == ASN_CONSTR_SET_OF) {
+        asn1p_expr_t *el = TQ_FIRST(&parent->members);
+        if(el && go_construct_is_open_type(el)) {
+            int ok = go_list_open_elem(parent) != NULL
+                     && parent->parent_expr
+                     && go_is_struct_kind(parent->parent_expr->expr_type);
+            if(!ok) {
+                const char *pname = (parent != ctx->top && parent->Identifier)
+                                        ? parent->Identifier
+                                        : NULL;
+                fprintf(stderr,
+                        "asn1cgo: open type element of %s%s%s: the member its "
+                        "component relation constraint names is not a member of "
+                        "the SEQUENCE or SET, one of its extension addition "
+                        "groups or the type itself (not supported by the Go "
+                        "backend) (module %s)\n",
+                        ctx->toptype ? ctx->toptype : "?",
+                        pname ? " " : "",
+                        pname ? pname : "",
+                        ctx->module ? ctx->module : "?");
+                return -1;
+            }
+        }
+    }
     TQ_FOR(child, &(parent->members), next) {
         if(walk_child(ctx, child, ns, asn, parent_path) < 0)
             return -1;

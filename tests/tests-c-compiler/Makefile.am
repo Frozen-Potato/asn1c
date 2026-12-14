@@ -322,6 +322,7 @@ TESTS += check-src/check-496.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-498.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-499.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-502.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-503.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

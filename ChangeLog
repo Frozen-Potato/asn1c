@@ -13,6 +13,29 @@
       (CHOICE DEFAULT values, INTEGER beyond 64 bits, open types in lists and
       under enclosing types, the runtime exports and error table, the release
       and test-script notes); KNOWN-ISSUES row 359 added.
+    * Fixed: an unparenthesized SIZE in SEQUENCE OF / SET OF builds the same
+      constraint tree as the parenthesized form, so a further constraint on
+      it no longer aborts asn1c; -E output now prints SEQUENCE (SIZE(...)) OF
+      (KNOWN-ISSUES row 358). Tests: check-503,
+      503-seqof-unparen-size-OK.asn1.
+    * Fixed: intersections and EXCEPT over unions of WITH COMPONENTS / WITH
+      COMPONENT constraints that leave no value are refused (KNOWN-ISSUES row
+      356). Tests: 504-wcomps-union-isect-OK.asn1, 504b-504f, check-448 (its
+      R4 is now a legal type that random fill cannot draw).
+    * Fixed: a defined value set reference passed as an actual parameter no
+      longer prints a spurious "Parameterized type ... expected" warning, and
+      governor diagnostics name the parameterized type (KNOWN-ISSUES row
+      357). Tests: 505-valueset-param-ref-OK.asn1, 505b,
+      check-valueset-param-ref.sh.
+    * Fixed: the Go backend refuses SEQUENCE OF / SET OF with an
+      unconstrained open type element early, with the clear open type
+      message (KNOWN-ISSUES row 359). Tests: 506-seqof-opentype-OK.asn1,
+      check-seqof-opentype-go.sh.
+    * Fixed: value set actual parameters for REAL (values, ranges,
+      infinities, NOT-A-NUMBER) and for SEQUENCE, SET and CHOICE against
+      WITH COMPONENTS governors are checked against the governor; PATTERN and
+      CONTAINING governors stay unchecked (KNOWN-ISSUES rows 355, 360).
+      Tests: 507-valueset-gov-real-constr-OK.asn1, 507b-507i.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave

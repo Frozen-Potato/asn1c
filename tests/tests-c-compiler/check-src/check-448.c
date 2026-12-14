@@ -46,6 +46,7 @@ int
 main(void) {
 	void *p = NULL;
 	R_t r;
+	R4_t r4;
 	int i;
 
 	fill_ok(&asn_DEF_R1);
@@ -69,11 +70,11 @@ main(void) {
 		assert(chk(&asn_DEF_R1, &r) == 0);
 		ASN_STRUCT_RESET(asn_DEF_R1, &r);
 	}
-	memset(&r, 0, sizeof(r));
-	p = &r;
+	memset(&r4, 0, sizeof(r4));
+	p = &r4;
 	assert(asn_random_fill(&asn_DEF_R4, &p, 100) != 0);
-	assert(p == &r);
-	ASN_STRUCT_RESET(asn_DEF_R4, &r);
+	assert(p == &r4);
+	ASN_STRUCT_RESET(asn_DEF_R4, &r4);
 
 	printf("Done\n");
 	return 0;

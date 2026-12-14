@@ -1,0 +1,41 @@
+-- OK: Everything is fine
+-- Unparenthesized SIZE in SEQUENCE OF / SET OF (X.680 49.5, 51.5)
+-- must behave identically to the parenthesized form, including when
+-- further constrained.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .503
+
+ModuleSeqOfUnparenSize
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 503 }
+	DEFINITIONS ::=
+BEGIN
+
+	LUnparen ::= SEQUENCE SIZE (1..4) OF INTEGER
+	LParen ::= SEQUENCE (SIZE (1..4)) OF INTEGER
+
+	TUnparen ::= LUnparen (SIZE (2))
+	TParen ::= LParen (SIZE (2))
+
+	WUnparen ::= LUnparen (WITH COMPONENT (1..3))
+	WParen ::= LParen (WITH COMPONENT (1..3))
+
+	SUnparen ::= SET SIZE (1..4) OF INTEGER
+	SParen ::= SET (SIZE (1..4)) OF INTEGER
+	STUnparen ::= SUnparen (SIZE (2))
+
+	NamedUnparen ::= SEQUENCE SIZE (1..4) OF item INTEGER
+	ExtUnparen ::= SEQUENCE SIZE (1..4, ...) OF INTEGER
+	NestedUnparen ::= SEQUENCE SIZE (1) OF SEQUENCE SIZE (2) OF INTEGER
+
+	Wrap ::= SEQUENCE {
+		a SEQUENCE SIZE (1..3) OF INTEGER,
+		b SET SIZE (2..5) OF BOOLEAN
+	}
+
+	ParamList { X } ::= SEQUENCE SIZE (1..4) OF X
+	ParamListInt ::= ParamList { INTEGER }
+
+END

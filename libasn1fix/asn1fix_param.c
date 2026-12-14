@@ -331,6 +331,8 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	exc->rhs_pspecs = asn1p_expr_clone_with_resolver(expr->rhs_pspecs ?
 					expr->rhs_pspecs : rhs_pspecs,
 					resolve_expr, &rarg);
+	if(exc->rhs_pspecs && !expr->rhs_pspecs)
+		exc->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;
 	resolve_braced_pspecs(&rarg, exc->rhs_pspecs);
 
 	/* Passing arguments to members and type references */
