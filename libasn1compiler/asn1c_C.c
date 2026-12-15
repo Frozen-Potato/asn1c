@@ -7889,10 +7889,16 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
         OUT("\treturn -1; /* No value is not a default value */\n");
         OUT("}\n");
 		OUT("\n");
-        OUT("if(st->size == (sizeof(defv) - 1)\n");
-        OUT("&& memcmp(st->buf, &defv, sizeof(defv) - 1) == 0)\n");
-        OUT("\treturn 0;\n");
-        OUT("return 1;\n");
+        if(etype == ASN_BASIC_UTCTime) {
+            OUT("return UTCTime_default_cmp(st, defv, sizeof(defv) - 1);\n");
+        } else if(etype == ASN_BASIC_GeneralizedTime) {
+            OUT("return GeneralizedTime_default_cmp(st, defv, sizeof(defv) - 1);\n");
+        } else {
+            OUT("if(st->size == (sizeof(defv) - 1)\n");
+            OUT("&& memcmp(st->buf, &defv, sizeof(defv) - 1) == 0)\n");
+            OUT("\treturn 0;\n");
+            OUT("return 1;\n");
+        }
 		INDENT(-1);
 		OUT("}\n");
 
@@ -8768,6 +8774,10 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     }
     int ot_unknown = (arg->flags & A1C_OPEN_TYPE_UNKNOWN)
                      && opt_ioc->ioct->extensible;
+    asn1p_expr_t *cm_term = asn1f_find_terminal_type_ex(arg->asn, arg->ns,
+                                                        constraining_memb);
+    int cm_is_time = cm_term && (cm_term->expr_type == ASN_BASIC_UTCTime
+                                 || cm_term->expr_type == ASN_BASIC_GeneralizedTime);
     if(constraining_column < 0) {
         if(opt_ioc->ioct->rows == 0 && ot_unknown) {
             /* an empty extensible set, { ... }: every id is unknown */
@@ -9036,11 +9046,25 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("        continue;\n");
       OUT("\n");
       OUT("    presence_index++;\n");
-      OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
-      OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
-      OUT("        result.presence_index = indexToPresence[presence_index];\n");
-      OUT("        break;\n");
-      OUT("    }\n");
+      if(cm_is_time) {
+        OUT("    if(constraining_cell->value_sptr\n");
+        OUT("       && OCTET_STRING_compare(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
+        OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
+        OUT("        result.presence_index = indexToPresence[presence_index];\n");
+        OUT("        break;\n");
+        OUT("    }\n");
+        OUT("    if(!result.presence_index\n");
+        OUT("       && %s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
+        OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
+        OUT("        result.presence_index = indexToPresence[presence_index];\n");
+        OUT("    }\n");
+      } else {
+        OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
+        OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
+        OUT("        result.presence_index = indexToPresence[presence_index];\n");
+        OUT("        break;\n");
+        OUT("    }\n");
+      }
       OUT("}\n");
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
@@ -9133,13 +9157,31 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("        continue;\n");
       OUT("\n");
       OUT("    presence_index++;\n");
-      OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
-      OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
-      OUT("        result.presence_index = presence_index;\n");
-      if(expr->reference->components[1].lex_type == RLT_Amplowercase)
-        OUT("        result.value_sptr = type_cell->value_sptr;\n");
-      OUT("        break;\n");
-      OUT("    }\n");
+      if(cm_is_time) {
+        OUT("    if(constraining_cell->value_sptr\n");
+        OUT("       && OCTET_STRING_compare(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
+        OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
+        OUT("        result.presence_index = presence_index;\n");
+        if(expr->reference->components[1].lex_type == RLT_Amplowercase)
+          OUT("        result.value_sptr = type_cell->value_sptr;\n");
+        OUT("        break;\n");
+        OUT("    }\n");
+        OUT("    if(!result.presence_index\n");
+        OUT("       && %s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
+        OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
+        OUT("        result.presence_index = presence_index;\n");
+        if(expr->reference->components[1].lex_type == RLT_Amplowercase)
+          OUT("        result.value_sptr = type_cell->value_sptr;\n");
+        OUT("    }\n");
+      } else {
+        OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
+        OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
+        OUT("        result.presence_index = presence_index;\n");
+        if(expr->reference->components[1].lex_type == RLT_Amplowercase)
+          OUT("        result.value_sptr = type_cell->value_sptr;\n");
+        OUT("        break;\n");
+        OUT("    }\n");
+      }
       OUT("}\n");
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,

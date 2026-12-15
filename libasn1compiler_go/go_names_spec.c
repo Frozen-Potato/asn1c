@@ -383,13 +383,22 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
         cap = 96 + len * 4;
         p = malloc(cap);
         if(!p) { free(u); return 0; }
-        n = (size_t)snprintf(p, cap, "($ID).len == %zu", len);
-        if(len) {
-            n += (size_t)snprintf(p + n, cap - n,
-                                  " && memcmp(($ID).buf, \"");
+        if(ft->expr_type == ASN_BASIC_UTCTime
+           || ft->expr_type == ASN_BASIC_GeneralizedTime) {
+            n = (size_t)snprintf(p, cap, "asn1cgo_time_eq(&($ID), (const uint8_t *)\"");
             for(i = 0; i < len; i++)
                 n += (size_t)snprintf(p + n, cap - n, "\\x%02x", b[i]);
-            snprintf(p + n, cap - n, "\", %zu) == 0", len);
+            snprintf(p + n, cap - n, "\", %zu, %d)", len,
+                     ft->expr_type == ASN_BASIC_GeneralizedTime);
+        } else {
+            n = (size_t)snprintf(p, cap, "($ID).len == %zu", len);
+            if(len) {
+                n += (size_t)snprintf(p + n, cap - n,
+                                      " && memcmp(($ID).buf, \"");
+                for(i = 0; i < len; i++)
+                    n += (size_t)snprintf(p + n, cap - n, "\\x%02x", b[i]);
+                snprintf(p + n, cap - n, "\", %zu) == 0", len);
+            }
         }
         free(u);
         *pred = p;

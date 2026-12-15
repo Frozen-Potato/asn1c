@@ -1,0 +1,6 @@
+GTFractions DEFINITIONS ::=
+BEGIN
+
+T ::= GeneralizedTime
+
+END

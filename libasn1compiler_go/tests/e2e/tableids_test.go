@@ -100,8 +100,71 @@ func TestTableIds(t *testing.T) {
 	tiCheck(t, "R -0", rv(math.Copysign(0, -1), ti.TiSeqRValue{Present: ti.TiSeqRValuePrOCTETSTRINGSIZE14, OCTETSTRINGSIZE14: &oct}), nil, ti.DecodeTiSeqR, "TiSeqR")
 	tiCheck(t, "U", &ti.TiSeqU{Id: "210101123000Z", Value: ti.TiSeqUValue{Present: ti.TiSeqUValuePrINTEGER09, INTEGER09: &n7}},
 		nil, ti.DecodeTiSeqU, "TiSeqU")
+	for _, tc := range []struct {
+		name, id, canonId string
+		val               ti.TiSeqUValue
+	}{
+		{"U offset", "2101011330+0100", "210101123000Z", ti.TiSeqUValue{Present: ti.TiSeqUValuePrINTEGER09, INTEGER09: &n7}},
+	} {
+		v := &ti.TiSeqU{Id: tc.id, Value: tc.val}
+		b, err := v.Encode()
+		if err != nil {
+			t.Fatalf("%s: encode: %v", tc.name, err)
+		}
+		back, err := ti.DecodeTiSeqU(b)
+		if err != nil {
+			t.Fatalf("%s: decode: %v", tc.name, err)
+		}
+		if back.Id != tc.canonId || !reflect.DeepEqual(back.Value, tc.val) {
+			t.Fatalf("%s: got %+v, want id=%q val=%+v", tc.name, back, tc.canonId, tc.val)
+		}
+		if bin := converter0(); bin != "" {
+			if re := convPDU(t, bin, "TiSeqU", b, "-iaper", "-oaper"); !bytes.Equal(re, b) {
+				t.Errorf("%s: C re-encode % x != % x", tc.name, re, b)
+			}
+		}
+	}
 	tiCheck(t, "G", &ti.TiSeqG{Id: "20200101000000Z", Value: ti.TiSeqGValue{Present: ti.TiSeqGValuePrBOOLEAN, BOOLEAN: &tr}},
 		nil, ti.DecodeTiSeqG, "TiSeqG")
+	for _, tc := range []struct {
+		name, id, canonId string
+		val               ti.TiSeqGValue
+	}{
+		{"G offset", "20200101010000+0100", "20200101000000Z", ti.TiSeqGValue{Present: ti.TiSeqGValuePrBOOLEAN, BOOLEAN: &tr}},
+		{"G frac", "20210101120000.50Z", "20210101120000.5Z", ti.TiSeqGValue{Present: ti.TiSeqGValuePrINTEGER09, INTEGER09: &n7}},
+	} {
+		v := &ti.TiSeqG{Id: tc.id, Value: tc.val}
+		b, err := v.Encode()
+		if err != nil {
+			t.Fatalf("%s: encode: %v", tc.name, err)
+		}
+		back, err := ti.DecodeTiSeqG(b)
+		if err != nil {
+			t.Fatalf("%s: decode: %v", tc.name, err)
+		}
+		if back.Id != tc.canonId || !reflect.DeepEqual(back.Value, tc.val) {
+			t.Fatalf("%s: got %+v, want id=%q val=%+v", tc.name, back, tc.canonId, tc.val)
+		}
+		if bin := converter0(); bin != "" {
+			if re := convPDU(t, bin, "TiSeqG", b, "-iaper", "-oaper"); !bytes.Equal(re, b) {
+				t.Errorf("%s: C re-encode % x != % x", tc.name, re, b)
+			}
+		}
+	}
+	{
+		def := &ti.TiSeqGDef{T: "20200101010000+0100", U: "200101010000+0100"}
+		b, err := def.Encode()
+		if err != nil {
+			t.Fatalf("TiSeqGDef Encode: %v", err)
+		}
+		got, err := ti.DecodeTiSeqGDef(b)
+		if err != nil {
+			t.Fatalf("TiSeqGDef Decode: %v", err)
+		}
+		if got.T != "20200101000000Z" || got.U != "2001010000Z" {
+			t.Fatalf("TiSeqGDef roundtrip: got (%q, %q)", got.T, got.U)
+		}
+	}
 	tiCheck(t, "T named id", &ti.TiSeqT{Id: []byte{1, 2}, Value: ti.TiSeqTValue{Present: ti.TiSeqTValuePrINTEGER09, INTEGER09: &n7}},
 		nil, ti.DecodeTiSeqT, "TiSeqT")
 	tiCheck(t, "T named id 1", &ti.TiSeqT{Id: []byte{1}, Value: ti.TiSeqTValue{Present: ti.TiSeqTValuePrBOOLEAN, BOOLEAN: &tr}},

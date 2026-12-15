@@ -563,11 +563,15 @@ tree_expr(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
 					      upper, emit));
 		}
 		return r;
-	case ACT_CA_EXC:
+	case ACT_CA_EXC: {
+		char *b, *a;
 		if(ct->el_count != 2) return e_dup(upper ? "1" : "0");
-		return e_and(tree_expr(arg, comp, term, ct->elements[0], upper, emit),
-			     e_not(tree_expr(arg, comp, term, ct->elements[1],
-					     !upper, emit)));
+		/* Evaluate right operand first to match GCC's historic order. */
+		b = e_not(tree_expr(arg, comp, term, ct->elements[1],
+				    !upper, emit));
+		a = tree_expr(arg, comp, term, ct->elements[0], upper, emit);
+		return e_and(a, b);
+	}
 	case ACT_CA_AEX:
 		if(ct->el_count != 1) return e_dup(upper ? "1" : "0");
 		return e_not(tree_expr(arg, comp, term, ct->elements[0], !upper,

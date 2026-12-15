@@ -1,0 +1,44 @@
+TimeTableId DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+GCLASS ::= CLASS {
+    &id	 GeneralizedTime,
+    &Value	
+} WITH SYNTAX { ID &id VALUE &Value }
+
+
+UCLASS ::= CLASS {
+    &id	 UTCTime,
+    &Value	
+} WITH SYNTAX { ID &id VALUE &Value }
+
+
+GSetClosed GCLASS ::= {{ ID "20240315123456+0100" VALUE BOOLEAN } | { ID "2024031512.5Z"       VALUE INTEGER (0..100) }}
+
+GSetExt GCLASS ::= {{ ID "20240315123456+0100" VALUE BOOLEAN } | { ID "20240315113456.1234567891234Z" VALUE INTEGER (0..100) },...}
+
+GSetOrder GCLASS ::= {{ ID "20240315113456Z"     VALUE BOOLEAN } | { ID "20240315123456+0100" VALUE INTEGER (0..100) }}
+
+USet UCLASS ::= {{ ID "2403151234+0100" VALUE BOOLEAN } | { ID "240315123456Z"   VALUE INTEGER (0..100) }}
+
+SeqGClosed ::= SEQUENCE {
+    id	 GCLASS.&id ({GSetClosed}),
+    vc	 GCLASS.&Value ({GSetClosed}{@id})
+}
+
+SeqGExt ::= SEQUENCE {
+    id	 GCLASS.&id ({GSetExt}),
+    ve	 GCLASS.&Value ({GSetExt}{@id})
+}
+
+SeqGOrder ::= SEQUENCE {
+    id	 GCLASS.&id ({GSetOrder}),
+    vo	 GCLASS.&Value ({GSetOrder}{@id})
+}
+
+SeqU ::= SEQUENCE {
+    id	 UCLASS.&id ({USet}),
+    vu	 UCLASS.&Value ({USet}{@id})
+}
+
+END

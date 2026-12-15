@@ -1148,13 +1148,17 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                       != FL_NOTFIT)
                 tn = "NativeInteger";
             /*
-             * UTCTime and GeneralizedTime are VisibleString values (X.680
-             * 46.3, 47.3): two ids are equal when the strings are, so they
-             * are compared as OCTET STRINGs, not as the times they denote.
+             * UTCTime and GeneralizedTime ids are compared as the times they
+             * denote (X.682 10.19 a), using the _ioc descriptor whose
+             * compare_struct implements the asymmetric value/spelling rule.
              */
-            if(cvt && (cvt->expr_type == ASN_BASIC_UTCTime
-                       || cvt->expr_type == ASN_BASIC_GeneralizedTime))
-                tn = "OCTET_STRING";
+            if(cvt && cvt->expr_type == ASN_BASIC_UTCTime) {
+                GEN_INCLUDE_STD("UTCTime");
+                tn = "UTCTime_ioc";
+            } else if(cvt && cvt->expr_type == ASN_BASIC_GeneralizedTime) {
+                GEN_INCLUDE_STD("GeneralizedTime");
+                tn = "GeneralizedTime_ioc";
+            }
             /* A REAL is held as the member's C type says (double/REAL_t) */
             if(cvt && cvt->expr_type == ASN_BASIC_REAL)
                 tn = ioc_real_kind(arg, cell) == IOC_REAL_STRUCT

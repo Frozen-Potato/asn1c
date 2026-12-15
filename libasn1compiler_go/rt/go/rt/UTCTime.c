@@ -82,6 +82,69 @@ asn_TYPE_descriptor_t asn_DEF_UTCTime = {
 	0	/* No specifics */
 };
 
+static int
+UTCTime_ioc_compare(const asn_TYPE_descriptor_t *td,
+                    const void *aptr, const void *bptr) {
+	const UTCTime_t *v = (const UTCTime_t *)aptr;
+	const UTCTime_t *r = (const UTCTime_t *)bptr;
+
+	(void)td;
+	if(!v && !r) return 0;
+	if(!v || !r) return 1;
+	return UTCTime_default_cmp(v, r->buf, r->size);
+}
+
+static asn_TYPE_operation_t asn_OP_UTCTime_ioc = {
+	OCTET_STRING_free,
+	UTCTime_print,
+	UTCTime_ioc_compare,
+	OCTET_STRING_decode_ber,    /* Implemented in terms of OCTET STRING */
+	UTCTime_encode_der,         /* Canonical, via OCTET STRING */
+	OCTET_STRING_decode_xer_utf8,
+	UTCTime_encode_xer,
+#ifdef	ASN_DISABLE_OER_SUPPORT
+	0,
+	0,
+#else
+	OCTET_STRING_decode_oer,
+	UTCTime_encode_oer,
+#endif  /* ASN_DISABLE_OER_SUPPORT */
+#ifdef	ASN_DISABLE_PER_SUPPORT
+	0,
+	0,
+	0,
+	0,
+#else
+	OCTET_STRING_decode_uper,
+	UTCTime_encode_uper,
+	OCTET_STRING_decode_aper,
+	UTCTime_encode_aper,
+#endif	/* ASN_DISABLE_PER_SUPPORT */
+	UTCTime_random_fill,
+	0,	/* Use generic outmost tag fetcher */
+#if !defined(ASN_DISABLE_JER_SUPPORT)
+	OCTET_STRING_decode_jer_utf8,
+	UTCTime_encode_jer
+#else
+	0,
+	0
+#endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+};
+asn_TYPE_descriptor_t asn_DEF_UTCTime_ioc = {
+	"UTCTime",
+	"UTCTime",
+	&asn_OP_UTCTime_ioc,
+	asn_DEF_UTCTime_tags,
+	sizeof(asn_DEF_UTCTime_tags)
+	  / sizeof(asn_DEF_UTCTime_tags[0]) - 2,
+	asn_DEF_UTCTime_tags,
+	sizeof(asn_DEF_UTCTime_tags)
+	  / sizeof(asn_DEF_UTCTime_tags[0]),
+	{ 0, &asn_DEF_UTCTime_constraints, UTCTime_constraint, 0, 0, 0 },
+	0, 0,	/* No members */
+	0	/* No specifics */
+};
+
 #endif	/* ASN___INTERNAL_TEST_MODE */
 
 /*
@@ -383,6 +446,35 @@ UTCTime_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     }
 
     return result_ok;
+}
+
+int
+UTCTime_default_cmp(const UTCTime_t *st, const uint8_t *defv, size_t deflen) {
+    UTCTime_t def;
+    time_t rt, vt;
+    int rerr, verr;
+
+    if(!st) return -1;
+    if(st->size == deflen
+       && (deflen == 0 || (st->buf && memcmp(st->buf, defv, deflen) == 0)))
+        return 0;
+    if(!st->buf || !defv) return 1;
+
+    def.buf = (uint8_t *)(uintptr_t)defv;
+    def.size = deflen;
+    if(!UTCTime_is_x680_form(&def) || !UTCTime_is_x680_form(st))
+        return 1;
+
+    errno = EPERM;
+    rt = asn_UT2time(&def, 0, 0);
+    rerr = errno;
+    errno = EPERM;
+    vt = asn_UT2time(st, 0, 0);
+    verr = errno;
+
+    if((rt == -1 && rerr != EPERM) || (vt == -1 && verr != EPERM))
+        return 1;
+    return (rt == vt) ? 0 : 1;
 }
 
 int

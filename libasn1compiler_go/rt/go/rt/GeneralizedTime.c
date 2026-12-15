@@ -325,6 +325,69 @@ asn_TYPE_descriptor_t asn_DEF_GeneralizedTime = {
 	0	/* No specifics */
 };
 
+static int
+GeneralizedTime_ioc_compare(const asn_TYPE_descriptor_t *td,
+                            const void *aptr, const void *bptr) {
+	const GeneralizedTime_t *v = (const GeneralizedTime_t *)aptr;
+	const GeneralizedTime_t *r = (const GeneralizedTime_t *)bptr;
+
+	(void)td;
+	if(!v && !r) return 0;
+	if(!v || !r) return 1;
+	return GeneralizedTime_default_cmp(v, r->buf, r->size);
+}
+
+static asn_TYPE_operation_t asn_OP_GeneralizedTime_ioc = {
+	OCTET_STRING_free,
+	GeneralizedTime_print,
+	GeneralizedTime_ioc_compare,
+	OCTET_STRING_decode_ber,    /* Implemented in terms of OCTET STRING */
+	GeneralizedTime_encode_der,
+	OCTET_STRING_decode_xer_utf8,
+	GeneralizedTime_encode_xer,
+#ifdef	ASN_DISABLE_OER_SUPPORT
+	0,
+	0,
+#else
+	OCTET_STRING_decode_oer,
+	GeneralizedTime_encode_oer,
+#endif  /* ASN_DISABLE_OER_SUPPORT */
+#ifdef	ASN_DISABLE_PER_SUPPORT
+	0,
+	0,
+	0,
+	0,
+#else
+	OCTET_STRING_decode_uper,
+	GeneralizedTime_encode_uper,
+	OCTET_STRING_decode_aper,
+	GeneralizedTime_encode_aper,
+#endif	/* ASN_DISABLE_PER_SUPPORT */
+	GeneralizedTime_random_fill,
+	0,	/* Use generic outmost tag fetcher */
+#if !defined(ASN_DISABLE_JER_SUPPORT)
+	OCTET_STRING_decode_jer_utf8,
+	GeneralizedTime_encode_jer
+#else
+	0,
+	0
+#endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+};
+asn_TYPE_descriptor_t asn_DEF_GeneralizedTime_ioc = {
+	"GeneralizedTime",
+	"GeneralizedTime",
+	&asn_OP_GeneralizedTime_ioc,
+	asn_DEF_GeneralizedTime_tags,
+	sizeof(asn_DEF_GeneralizedTime_tags)
+	  / sizeof(asn_DEF_GeneralizedTime_tags[0]) - 2,
+	asn_DEF_GeneralizedTime_tags,
+	sizeof(asn_DEF_GeneralizedTime_tags)
+	  / sizeof(asn_DEF_GeneralizedTime_tags[0]),
+	{ 0, &asn_DEF_GeneralizedTime_per_constraints, GeneralizedTime_constraint, 0, 0, 0 },
+	0, 0,	/* No members */
+	0	/* No specifics */
+};
+
 #endif	/* ASN___INTERNAL_TEST_MODE */
 
 /*
@@ -349,86 +412,14 @@ GeneralizedTime_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	return 0;
 }
 
-#if !defined(ASN_DISABLE_PER_SUPPORT) || !defined(ASN_DISABLE_OER_SUPPORT)
-/* The parser has validated the syntax. Keep the full seconds fraction. */
 static GeneralizedTime_t *
-GeneralizedTime_canonical_seconds(const GeneralizedTime_t *st,
-                                  const struct tm *tm) {
-    const uint8_t *seconds_end = st->buf + 14;
-    const uint8_t *end = st->buf + st->size;
-    const uint8_t *fraction = seconds_end;
-    const uint8_t *fraction_end = fraction;
-    GeneralizedTime_t *out;
-    size_t digits;
-    uint8_t *buf;
-
-    if(fraction < end && (*fraction == '.' || *fraction == ',')) {
-        fraction++;
-        fraction_end = fraction;
-        while(fraction_end < end && *fraction_end >= '0' && *fraction_end <= '9')
-            fraction_end++;
-        while(fraction_end > fraction && fraction_end[-1] == '0')
-            fraction_end--;
-    }
-    digits = fraction_end - fraction;
-
-    if(end[-1] == 'Z') {
-        /* In particular, keep a UTC leap second as written. */
-        out = CALLOC(1, sizeof(*out));
-    } else {
-        /* Use the legacy conversion for an offset leap second or local time. */
-        out = asn_time2GT(0, tm, 1);
-    }
-    if(!out) return 0;
-
-    if(digits > SIZE_MAX - 17) {
-        ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, out);
-        return 0;
-    }
-    buf = MALLOC(16 + (digits ? digits + 1 : 0));
-    if(!buf) {
-        ASN_STRUCT_FREE(asn_DEF_GeneralizedTime, out);
-        return 0;
-    }
-    memcpy(buf, out->buf ? out->buf : st->buf, 14);
-    out->size = 14;
-    if(digits) {
-        buf[out->size++] = '.';
-        memcpy(buf + out->size, fraction, digits);
-        out->size += digits;
-    }
-    buf[out->size++] = 'Z';
-    buf[out->size] = 0;
-    FREEMEM(out->buf);
-    out->buf = buf;
-    return out;
-}
-#endif
-
-static GeneralizedTime_t *
-GeneralizedTime_canonical(const GeneralizedTime_t *st, int preserve_seconds) {
-    struct tm tm;
-    int fv, fd;
-
-    errno = EPERM;
-    if(asn_GT2time_frac(st, &fv, &fd, &tm, 1) == -1 && errno != EPERM)
-        return 0;
-#if !defined(ASN_DISABLE_PER_SUPPORT) || !defined(ASN_DISABLE_OER_SUPPORT)
-    if(preserve_seconds && st->size >= 14
-       && st->buf[10] >= '0' && st->buf[10] <= '9'
-       && st->buf[12] >= '0' && st->buf[12] <= '9')
-        return GeneralizedTime_canonical_seconds(st, &tm);
-#else
-    (void)preserve_seconds;
-#endif
-    return asn_time2GT_frac(0, &tm, fv, fd, 1);
-}
+GeneralizedTime_canonical(const GeneralizedTime_t *st);
 
 asn_enc_rval_t
 GeneralizedTime_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                            int tag_mode, ber_tlv_tag_t tag,
                            asn_app_consume_bytes_f *cb, void *app_key) {
-    GeneralizedTime_t *st = GeneralizedTime_canonical(sptr, 0);
+    GeneralizedTime_t *st = GeneralizedTime_canonical(sptr);
     asn_enc_rval_t rv;
 
     if(!st) ASN__ENCODE_FAILED;
@@ -443,7 +434,7 @@ GeneralizedTime_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
                            int ilevel, enum xer_encoder_flags_e flags,
                            asn_app_consume_bytes_f *cb, void *app_key) {
     if(flags & XER_F_CANONICAL) {
-        GeneralizedTime_t *st = GeneralizedTime_canonical(sptr, 0);
+        GeneralizedTime_t *st = GeneralizedTime_canonical(sptr);
         asn_enc_rval_t rv;
 
         if(!st) ASN__ENCODE_FAILED;
@@ -467,7 +458,7 @@ GeneralizedTime_encode_oer(const asn_TYPE_descriptor_t *td,
     asn_enc_rval_t rv;
 
     (void)constraints;
-    st = GeneralizedTime_canonical(sptr, 1);
+    st = GeneralizedTime_canonical(sptr);
     if(!st) ASN__ENCODE_FAILED;
     rv = OCTET_STRING_encode_oer(td, &unconstrained, st, cb, app_key);
     OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
@@ -486,7 +477,7 @@ GeneralizedTime_encode_uper(const asn_TYPE_descriptor_t *td,
 
     /* X.691 10.6.5: use the built-in alphabet and ignore subtype constraints. */
     (void)constraints;
-    st = GeneralizedTime_canonical(sptr, 1);
+    st = GeneralizedTime_canonical(sptr);
     if(!st) ASN__ENCODE_FAILED;
     rv = OCTET_STRING_encode_uper(td, &asn_DEF_GeneralizedTime_per_constraints, st, po);
     OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
@@ -503,7 +494,7 @@ GeneralizedTime_encode_aper(const asn_TYPE_descriptor_t *td,
 
     /* X.691 10.6.5: use the built-in alphabet and ignore subtype constraints. */
     (void)constraints;
-    st = GeneralizedTime_canonical(sptr, 1);
+    st = GeneralizedTime_canonical(sptr);
     if(!st) ASN__ENCODE_FAILED;
     rv = OCTET_STRING_encode_aper(td, &asn_DEF_GeneralizedTime_per_constraints, st, po);
     OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
@@ -589,24 +580,20 @@ asn_GT2time_frac(const GeneralizedTime_t *st, int *frac_value, int *frac_digits,
 
 /*
  * X.680 46.2 and 46.3 a) 2): the decimal sign (',' or '.') followed by at
- * least one digit. Reads the digits at *bufp (which points at the sign) up
- * to the end of the digits, adds them to *fvalue and *fdigits (digits that
- * do not fit are dropped) and leaves *bufp after the last digit.
+ * least one digit. Sets *frac_start and *frac_end to the digit range and
+ * leaves *bufp after the last digit.
  */
 static int
-asn_GT_fraction(uint8_t **bufp, uint8_t *end, int *fvalue, int *fdigits) {
+asn_GT_scan_fraction(uint8_t **bufp, uint8_t *end,
+                     const uint8_t **frac_start, const uint8_t **frac_end) {
 	uint8_t *buf = *bufp;
 
 	if(buf + 1 == end || buf[1] < 0x30 || buf[1] > 0x39)
 		return -1;
-	for(buf++; buf < end && *buf >= 0x30 && *buf <= 0x39; buf++) {
-		if(*fvalue < INT_MAX/10) {
-			*fvalue = *fvalue * 10 + (*buf - 0x30);
-			(*fdigits)++;
-		} else {
-			/* Not enough precision, ignore */
-		}
-	}
+	*frac_start = buf + 1;
+	for(buf++; buf < end && *buf >= 0x30 && *buf <= 0x39; buf++)
+		;
+	*frac_end = buf;
 	*bufp = buf;
 	return 0;
 }
@@ -634,8 +621,23 @@ asn_GT_mdays(int year, int mon) {
 	return days[mon - 1];
 }
 
-time_t
-asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_digits, struct tm *ret_tm, long *opt_gmtoff, int as_gmt) {
+struct asn_GT_parsed {
+	time_t tloc;
+	struct tm tm_out;
+	long gmtoff;
+	char *frac;		/* Allocated digit string, trailing zeros stripped */
+	size_t frac_len;	/* Length of frac (0 if frac == NULL) */
+	int offset_spec;	/* 1 if Z or +/-hh[mm], 0 if local */
+	int is_utc_leap;	/* 1 if ends in Z and raw tm_sec == 60 */
+	int is_sec60;		/* 1 if raw tm_sec == 60 */
+	time_t local_cal_t;	/* timegm of local fields (no tz) */
+};
+
+static int
+asn_GT_parse_exact(const GeneralizedTime_t *st, struct asn_GT_parsed *out,
+                   int *frac_value, int *frac_digits,
+                   int need_frac, int need_tm, int need_gmtoff,
+                   int need_local_cal, int as_gmt) {
 	struct tm tm_s;
 	int saved_errno = errno;
 	long out_gmtoff = 0;
@@ -645,11 +647,17 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	int gmtoff_m = 0;
 	int gmtoff = 0;	/* h + m */
 	int offset_specified = 0;
-	int fvalue = 0;
-	int fdigits = 0;
+	const uint8_t *frac_start = NULL;
+	const uint8_t *frac_end = NULL;
+	char *fbuf = NULL;
+	size_t flen = 0;
 	int funit = 1;	/* Seconds in the unit the fraction is of */
+	int raw_sec60 = 0;
 	struct tm in_s;
 	time_t tloc;
+
+	memset(out, 0, sizeof(*out));
+	out->tloc = (time_t)-1;
 
 	if(!st || !st->buf) {
 		errno = EINVAL;
@@ -703,7 +711,7 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	case 0x2C: case 0x2E: /* (.|,) */
 		/* X.680 46.3 a) 3): a decimal fraction of an hour */
 		funit = 3600;
-		if(asn_GT_fraction(&buf, end, &fvalue, &fdigits) < 0) {
+		if(asn_GT_scan_fraction(&buf, end, &frac_start, &frac_end) < 0) {
 			errno = EINVAL;
 			return -1;
 		}
@@ -733,7 +741,7 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	case 0x2C: case 0x2E: /* (.|,) */
 		/* X.680 46.3 a) 3): a decimal fraction of a minute */
 		funit = 60;
-		if(asn_GT_fraction(&buf, end, &fvalue, &fdigits) < 0) {
+		if(asn_GT_scan_fraction(&buf, end, &frac_start, &frac_end) < 0) {
 			errno = EINVAL;
 			return -1;
 		}
@@ -762,7 +770,7 @@ asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_
 	switch(*buf) {
 	case 0x2C: case 0x2E: /* (.|,) */
 		/* Fractions of seconds (X.680 46.2: at least one digit) */
-		if(asn_GT_fraction(&buf, end, &fvalue, &fdigits) < 0) {
+		if(asn_GT_scan_fraction(&buf, end, &frac_start, &frac_end) < 0) {
 			errno = EINVAL;
 			return -1;
 		}
@@ -843,26 +851,62 @@ local_finish:
 		return -1;
 	}
 
-	/*
-	 * A fraction of an hour or of a minute is a number of seconds and a
-	 * fraction of a second: fvalue / 10^fdigits * funit, exactly.
-	 */
-	if(funit > 1) {
-		long long scaled, p10 = 1;
-		int n;
+	raw_sec60 = (tm_s.tm_sec == 60);
 
-		while(fdigits > 9) fvalue /= 10, fdigits--;
-		for(n = 0; n < fdigits; n++) p10 *= 10;
-		scaled = (long long)fvalue * funit;
-		tm_s.tm_sec += (int)(scaled / p10);
-		fvalue = (int)(scaled % p10);
-		if(fvalue == 0) fdigits = 0;
+	/*
+	 * Convert fraction of an hour / minute to whole seconds + fraction of a
+	 * second by exact digit-by-digit multiplication from the right.
+	 */
+	if(frac_start) {
+		size_t raw_len = (size_t)(frac_end - frac_start);
+		if(need_frac || (frac_value && funit > 1)) {
+			fbuf = (char *)MALLOC(raw_len + 1);
+			if(!fbuf) {
+				errno = ENOMEM;
+				return -1;
+			}
+			memcpy(fbuf, frac_start, raw_len);
+			fbuf[raw_len] = '\0';
+			if(funit > 1) {
+				unsigned int carry = 0;
+				size_t i = raw_len;
+				while(i > 0) {
+					unsigned int d = (unsigned int)(fbuf[i - 1] - '0');
+					unsigned int v = d * (unsigned int)funit + carry;
+					fbuf[i - 1] = (char)('0' + (v % 10));
+					carry = v / 10;
+					i--;
+				}
+				tm_s.tm_sec += (int)carry;
+			}
+			flen = raw_len;
+		} else if(funit > 1) {
+			unsigned int carry = 0;
+			const uint8_t *p = frac_end;
+			while(p > frac_start) {
+				unsigned int v = (unsigned int)(*--p - '0') * (unsigned int)funit + carry;
+				carry = v / 10;
+			}
+			tm_s.tm_sec += (int)carry;
+		}
 	}
 
 	/* Canonicalize */
 	tm_s.tm_mon -= 1;	/* 0 - 11 */
 	tm_s.tm_year -= 1900;
 	tm_s.tm_isdst = -1;
+
+	if(need_local_cal && !offset_specified) {
+		struct tm cal_tm = tm_s;
+		struct tm cal_in = cal_tm;
+		time_t cal_t = timegm(&cal_tm);
+		if(cal_t == -1 && !asn_GT_is_minus_one(&cal_in, 1)) {
+			FREEMEM(fbuf);
+			errno = EINVAL;
+			return -1;
+		}
+		out->local_cal_t = cal_t;
+	}
 
 	tm_s.tm_sec -= gmtoff;
 
@@ -882,31 +926,34 @@ local_finish:
 	if(tloc == -1) {
 		/* -1 is also the valid instant 1969-12-31 23:59:59 UTC */
 		if(!asn_GT_is_minus_one(&in_s, offset_specified)) {
+			FREEMEM(fbuf);
 			errno = EINVAL;
 			return -1;
 		}
 		errno = saved_errno;
 	}
 
-	if(ret_tm || opt_gmtoff) {
+	if(need_tm || need_gmtoff) {
 		struct tm tm_l;
-		struct tm *r = ret_tm ? ret_tm : &tm_l;
+		struct tm *r = need_tm ? &out->tm_out : &tm_l;
 
 		if(as_gmt) {
 			if(offset_specified) {
 				*r = tm_s;
 			} else {
 				if(gmtime_r(&tloc, r) == 0) {
+					FREEMEM(fbuf);
 					errno = EINVAL;
 					return -1;
 				}
 			}
 		} else {
 			if(localtime_r(&tloc, r) == 0) {
+				FREEMEM(fbuf);
 				errno = EINVAL;
 				return -1;
 			}
-			if(opt_gmtoff) {
+			if(need_gmtoff) {
 				/*
 				 * The offset of the local struct tm: its fields
 				 * read as GMT, less the instant. Same on every
@@ -917,6 +964,7 @@ local_finish:
 				struct tm tm_i = tm_c;
 				tg = timegm(&tm_c);
 				if(tg == -1 && !asn_GT_is_minus_one(&tm_i, 1)) {
+					FREEMEM(fbuf);
 					errno = EINVAL;
 					return -1;
 				}
@@ -925,14 +973,119 @@ local_finish:
 			}
 		}
 	}
-	if(opt_gmtoff) *opt_gmtoff = out_gmtoff;
 
-	/* Fractions of seconds */
-	if(frac_value) *frac_value = fvalue;
-	if(frac_digits) *frac_digits = fdigits;
+	if(frac_value || frac_digits) {
+		int fv = 0, fd = 0;
+		const char *fp = fbuf ? fbuf : (funit == 1 && frac_start ? (const char *)frac_start : NULL);
+		size_t fl = fbuf ? flen : (funit == 1 && frac_start ? (size_t)(frac_end - frac_start) : 0);
+		size_t i;
+		for(i = 0; i < fl; i++) {
+			if(fv < INT_MAX / 10) {
+				fv = fv * 10 + (fp[i] - '0');
+				fd++;
+			} else {
+				break;
+			}
+		}
+		if(fv == 0) fd = 0;
+		if(frac_value) *frac_value = fv;
+		if(frac_digits) *frac_digits = fd;
+	}
+
+	if(need_frac) {
+		while(flen > 0 && fbuf && fbuf[flen - 1] == '0')
+			flen--;
+		if(fbuf) fbuf[flen] = '\0';
+		if(flen == 0 && fbuf) {
+			FREEMEM(fbuf);
+			fbuf = NULL;
+		}
+		out->frac = fbuf;
+		out->frac_len = flen;
+	} else {
+		FREEMEM(fbuf);
+	}
+	out->tloc = tloc;
+	out->gmtoff = out_gmtoff;
+	out->offset_spec = offset_specified;
+	out->is_utc_leap = (offset_specified && end[-1] == 'Z' && raw_sec60);
+	out->is_sec60 = raw_sec60;
 
 	if(tloc == -1) errno = saved_errno;
-	return tloc;
+	return 0;
+}
+
+static GeneralizedTime_t *
+GeneralizedTime_canonical(const GeneralizedTime_t *st) {
+	struct asn_GT_parsed p;
+	GeneralizedTime_t *out;
+	uint8_t *buf;
+	size_t out_size;
+
+	errno = EPERM;
+	if(asn_GT_parse_exact(st, &p, 0, 0, 1, 1, 0, 0, 1) < 0)
+		return 0;
+
+	if(p.frac_len > SIZE_MAX - 17) {
+		FREEMEM(p.frac);
+		return 0;
+	}
+	out = CALLOC(1, sizeof(*out));
+	if(!out) {
+		FREEMEM(p.frac);
+		return 0;
+	}
+	buf = MALLOC(16 + (p.frac_len ? p.frac_len + 1 : 0));
+	if(!buf) {
+		FREEMEM(p.frac);
+		FREEMEM(out);
+		return 0;
+	}
+
+	if(p.is_utc_leap) {
+		/* Keep a UTC leap second as written. */
+		memcpy(buf, st->buf, 14);
+	} else {
+		int ret = snprintf((char *)buf, 15, "%04d%02d%02d%02d%02d%02d",
+			p.tm_out.tm_year + 1900,
+			p.tm_out.tm_mon + 1,
+			p.tm_out.tm_mday,
+			p.tm_out.tm_hour,
+			p.tm_out.tm_min,
+			p.tm_out.tm_sec);
+		if(ret != 14) {
+			FREEMEM(p.frac);
+			FREEMEM(buf);
+			FREEMEM(out);
+			return 0;
+		}
+	}
+
+	out_size = 14;
+	if(p.frac_len) {
+		buf[out_size++] = '.';
+		memcpy(buf + out_size, p.frac, p.frac_len);
+		out_size += p.frac_len;
+	}
+	buf[out_size++] = 'Z';
+	buf[out_size] = '\0';
+	FREEMEM(p.frac);
+
+	out->buf = buf;
+	out->size = out_size;
+	return out;
+}
+
+time_t
+asn_GT2time_frac_gmtoff(const GeneralizedTime_t *st, int *frac_value, int *frac_digits, struct tm *ret_tm, long *opt_gmtoff, int as_gmt) {
+	struct asn_GT_parsed p;
+
+	if(asn_GT_parse_exact(st, &p, frac_value, frac_digits, 0,
+	                      ret_tm != NULL, opt_gmtoff != NULL, 0, as_gmt) < 0)
+		return -1;
+	if(ret_tm) *ret_tm = p.tm_out;
+	if(opt_gmtoff) *opt_gmtoff = p.gmtoff;
+	return p.tloc;
 }
 
 GeneralizedTime_t *
@@ -1122,35 +1275,71 @@ GeneralizedTime_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
 }
 
 /*
- * The fractions of a second av / 10^ad and bv / 10^bd (av, bv are not
- * negative), exactly: trailing zeros do not matter and no fraction is a zero
- * fraction. No overflow: the scaled value is below 2^31 * 10^9.
+ * Compare two trailing-zero-stripped fraction digit strings lexicographically.
  */
 static int
-GT_compare_fraction(int av, int ad, int bv, int bd) {
-    uint64_t a, b;
-    int diff;
+GT_compare_fraction_str(const char *a, size_t alen,
+                        const char *b, size_t blen) {
+    size_t minlen = alen < blen ? alen : blen;
+    int cmp = minlen ? memcmp(a, b, minlen) : 0;
 
-    while(av != 0 && av % 10 == 0) av /= 10, ad--;
-    while(bv != 0 && bv % 10 == 0) bv /= 10, bd--;
-    if(av == 0) ad = 0;
-    if(bv == 0) bd = 0;
-    if(av == 0 || bv == 0) {
-        return (av > 0) - (bv > 0);
+    if(cmp != 0) return cmp < 0 ? -1 : 1;
+    if(alen < blen) return -1;
+    if(alen > blen) return 1;
+    return 0;
+}
+
+int
+GeneralizedTime_default_cmp(const GeneralizedTime_t *st,
+                            const uint8_t *defv, size_t deflen) {
+    GeneralizedTime_t def;
+    struct asn_GT_parsed pr, pv;
+    int rok, vok;
+    int eq;
+
+    if(!st) return -1;
+    if(st->size == deflen
+       && (deflen == 0 || (st->buf && memcmp(st->buf, defv, deflen) == 0)))
+        return 0;
+    if(!st->buf || !defv) return 1;
+
+    def.buf = (uint8_t *)(uintptr_t)defv;
+    def.size = deflen;
+
+    rok = asn_GT_parse_exact(&def, &pr, 0, 0, 1, 0, 0, 1, 1);
+    vok = asn_GT_parse_exact(st, &pv, 0, 0, 1, 0, 0, 1, 1);
+    if(rok < 0 || vok < 0) {
+        FREEMEM(pr.frac);
+        FREEMEM(pv.frac);
+        return 1;
     }
-    a = (uint64_t)av;
-    b = (uint64_t)bv;
-    if(ad < bd) {
-        /* a has fewer digits: a * 10^diff against b */
-        diff = bd - ad;
-        if(diff > 9) return 1;  /* a * 10^diff >= 10^10 > b */
-        while(diff-- > 0) a *= 10;
-    } else if(bd < ad) {
-        diff = ad - bd;
-        if(diff > 9) return -1;
-        while(diff-- > 0) b *= 10;
+
+    if(pr.offset_spec) {
+        if(pr.is_utc_leap != pv.is_utc_leap) {
+            eq = 0;
+        } else if(pr.is_utc_leap) {
+            eq = (memcmp(defv, st->buf, 14) == 0)
+                 && (GT_compare_fraction_str(pr.frac, pr.frac_len,
+                                             pv.frac, pv.frac_len) == 0);
+        } else {
+            eq = (pr.tloc == pv.tloc)
+                 && (GT_compare_fraction_str(pr.frac, pr.frac_len,
+                                             pv.frac, pv.frac_len) == 0);
+        }
+    } else {
+        if(pv.offset_spec) {
+            eq = 0;
+        } else {
+            eq = (pr.is_sec60 == pv.is_sec60)
+                 && (pr.local_cal_t == pv.local_cal_t)
+                 && (GT_compare_fraction_str(pr.frac, pr.frac_len,
+                                             pv.frac, pv.frac_len) == 0);
+        }
     }
-    return (a > b) - (a < b);
+
+    FREEMEM(pr.frac);
+    FREEMEM(pv.frac);
+    return eq ? 0 : 1;
 }
 
 int
@@ -1162,37 +1351,40 @@ GeneralizedTime_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     (void)td;
 
     if(a && b) {
-        int afrac_value, afrac_digits;
-        int bfrac_value, bfrac_digits;
-        int aerr, berr;
-        time_t at, bt;
+        struct asn_GT_parsed pa, pb;
+        int aok, bok;
 
-        errno = EPERM;
-        at = asn_GT2time_frac(a, &afrac_value, &afrac_digits, 0, 0);
-        aerr = errno;
-        errno = EPERM;
-        bt = asn_GT2time_frac(b, &bfrac_value, &bfrac_digits, 0, 0);
-        berr = errno;
+        aok = asn_GT_parse_exact(a, &pa, 0, 0, 1, 0, 0, 0, 0);
+        bok = asn_GT_parse_exact(b, &pb, 0, 0, 1, 0, 0, 0, 0);
 
-        if(at == -1 && aerr != EPERM) {
-            if(bt == -1 && berr != EPERM) {
+        if(aok < 0) {
+            FREEMEM(pa.frac);
+            FREEMEM(pb.frac);
+            if(bok < 0) {
                 return OCTET_STRING_compare(td, aptr, bptr);
             } else {
                 return -1;
             }
-        } else if(bt == -1 && berr != EPERM) {
+        } else if(bok < 0) {
+            FREEMEM(pa.frac);
+            FREEMEM(pb.frac);
             return 1;
-        } else {
-            /* Both values are valid. */
         }
 
-        if(at < bt) {
+        if(pa.tloc < pb.tloc) {
+            FREEMEM(pa.frac);
+            FREEMEM(pb.frac);
             return -1;
-        } else if(at > bt) {
+        } else if(pa.tloc > pb.tloc) {
+            FREEMEM(pa.frac);
+            FREEMEM(pb.frac);
             return 1;
         } else {
-            return GT_compare_fraction(afrac_value, afrac_digits,
-                                       bfrac_value, bfrac_digits);
+            int r = GT_compare_fraction_str(pa.frac, pa.frac_len,
+                                            pb.frac, pb.frac_len);
+            FREEMEM(pa.frac);
+            FREEMEM(pb.frac);
+            return r;
         }
     } else if(!a && !b) {
         return 0;
@@ -1201,6 +1393,5 @@ GeneralizedTime_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     } else {
         return 1;
     }
-
 }
 

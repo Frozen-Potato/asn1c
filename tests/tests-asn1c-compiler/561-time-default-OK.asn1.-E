@@ -1,0 +1,31 @@
+TimeDefault DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+MyGT ::= [10] GeneralizedTime ("20240101120000Z" | "20240101130000+0100")
+
+MyUTC ::= [11] UTCTime ("240101120000Z" | "2401011300+0100")
+
+gtVal GeneralizedTime ::= "20240101120000Z"
+
+SeqDef ::= SEQUENCE {
+    gtZ	 GeneralizedTime DEFAULT "20240101120000Z",
+    gtOff	 GeneralizedTime DEFAULT "20240101130000+0100",
+    gtLoc	 GeneralizedTime DEFAULT "20240101120000.50",
+    gtLocH	 GeneralizedTime DEFAULT "2024010112",
+    utcZ	 UTCTime DEFAULT "2401011200Z",
+    utcOff	 UTCTime DEFAULT "240101130000+0100",
+    myGt	 MyGT DEFAULT gtVal,
+    myUtc	 MyUTC DEFAULT "240101120000Z",
+    ...,
+    extGt	 GeneralizedTime DEFAULT "20240101120000Z",
+ SEQUENCE {
+        grpGt	 GeneralizedTime DEFAULT "20240101120000Z"
+    } OPTIONAL
+}
+
+SetDef ::= SET {
+    gtZ	 GeneralizedTime DEFAULT "20240101120000Z",
+    utcZ	 UTCTime DEFAULT "2401011200Z"
+}
+
+END

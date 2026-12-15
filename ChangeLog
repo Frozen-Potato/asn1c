@@ -1,4 +1,28 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): DER and canonical XER now keep all digits of a
+      GeneralizedTime fraction of a second (removing only trailing zeros),
+      matching PER and OER (X.680 46.2, X.690 11.7.3, X.693 9.10.3), and
+      UTC leap seconds (...60Z) stay as written. GeneralizedTime_compare()
+      also compares arbitrarily long fractions exactly (KNOWN-ISSUES row
+      383). Test: check-560, check-563.
+    * Fixed (WIRE CHANGE): GeneralizedTime decimal fractions of an hour or
+      minute are now converted exactly to whole seconds and fractional
+      seconds in DER, canonical XER, PER and OER without 9-digit truncation
+      (X.680 46.2, 46.3 a 3, X.690 11.7.2) (KNOWN-ISSUES row 384).
+      Test: check-560.
+    * Fixed (WIRE CHANGE): UTCTime and GeneralizedTime SEQUENCE/SET members
+      whose value equals their DEFAULT in another spelling (time difference,
+      trailing zeros, omitted seconds/minutes) are now omitted in DER, PER,
+      OER and JER (X.690 11.5, X.691 19.5, X.696 31.9); canonical and basic
+      XER still write DEFAULT members (KNOWN-ISSUES row 385).
+      Test: check-561, e2e tableids.
+    * Fixed: UTCTime and GeneralizedTime identifiers in information object
+      sets are now compared as time values rather than raw text (X.682
+      10.19 a), in both C and Go (KNOWN-ISSUES row 386).
+      Test: check-562, check-289, e2e tableids.
+    * Fixed: asn1c_inner.c now evaluates ACT_CA_EXC operands in a fixed order
+      so gcc-built and clang-built asn1c produce identical asn_inner_NNN()
+      numbering (KNOWN-ISSUES row 396).
     * Fixed: value set actual parameters outside their governor's subtype
       constraints (INTEGER, ENUMERATED, BOOLEAN, string SIZE/FROM/values,
       defined value set references, and extensible additions) are refused, and

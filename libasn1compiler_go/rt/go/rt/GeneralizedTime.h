@@ -14,10 +14,13 @@ extern "C" {
 typedef OCTET_STRING_t GeneralizedTime_t;  /* Implemented via OCTET STRING */
 
 extern asn_TYPE_descriptor_t asn_DEF_GeneralizedTime;
+extern asn_TYPE_descriptor_t asn_DEF_GeneralizedTime_ioc;
 extern asn_TYPE_operation_t asn_OP_GeneralizedTime;
 
 asn_struct_print_f GeneralizedTime_print;
 asn_struct_compare_f GeneralizedTime_compare;
+int GeneralizedTime_default_cmp(const GeneralizedTime_t *st,
+                                const uint8_t *defv, size_t deflen);
 asn_constr_check_f GeneralizedTime_constraint;
 der_type_encoder_f GeneralizedTime_encode_der;
 xer_type_encoder_f GeneralizedTime_encode_xer;

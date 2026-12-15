@@ -1,0 +1,3 @@
+GTCompare DEFINITIONS ::= BEGIN
+T ::= GeneralizedTime
+END

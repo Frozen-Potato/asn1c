@@ -77,6 +77,10 @@ TiSeqN ::= SEQUENCE { id TICLN.&id ({TiSN}), v TICLN.&Value ({TiSN}{@id}) }
 TiSeqR ::= SEQUENCE { id TICLR.&id ({TiSR}), v TICLR.&Value ({TiSR}{@id}) }
 TiSeqU ::= SEQUENCE { id TICLU.&id ({TiSU}), v TICLU.&Value ({TiSU}{@id}) }
 TiSeqG ::= SEQUENCE { id TICLG.&id ({TiSG}), v TICLG.&Value ({TiSG}{@id}) }
+TiSeqGDef ::= SEQUENCE {
+    t GeneralizedTime DEFAULT "20200101000000Z",
+    u UTCTime DEFAULT "2001010000Z"
+}
 TiSeqT ::= SEQUENCE { id TICLT.&id ({TiST}), v TICLT.&Value ({TiST}{@id}) }
 TiSetO ::= SET { id TICLO.&id ({TiSO}), v TICLO.&Value ({TiSO}{@id}) }
 TiRevO ::= SEQUENCE { v TICLO.&Value ({TiSO}{@id}), id TICLO.&id ({TiSO}) }

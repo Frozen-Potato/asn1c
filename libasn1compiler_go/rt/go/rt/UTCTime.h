@@ -14,10 +14,13 @@ extern "C" {
 typedef OCTET_STRING_t UTCTime_t;  /* Implemented via OCTET STRING */
 
 extern asn_TYPE_descriptor_t asn_DEF_UTCTime;
+extern asn_TYPE_descriptor_t asn_DEF_UTCTime_ioc;
 extern asn_TYPE_operation_t asn_OP_UTCTime;
 
 asn_struct_print_f UTCTime_print;
 asn_struct_compare_f UTCTime_compare;
+int UTCTime_default_cmp(const UTCTime_t *st,
+                        const uint8_t *defv, size_t deflen);
 asn_constr_check_f UTCTime_constraint;
 xer_type_encoder_f UTCTime_encode_xer;
 #if !defined(ASN_DISABLE_JER_SUPPORT)
