@@ -2062,6 +2062,8 @@ char *asn1p_text;
 int asn1p_lex_raw(void);
 int asn1p_lex(void);
 void asn1p_lexer_hack_push_opaque_state(void);		/* Used in .y */
+void asn1p_lexer_hack_pop_state(void);
+const char *asn1p_lexer_yytext(void);
 void asn1p_lexer_hack_enable_with_syntax(void);		/* Used in .y */
 void asn1p_lexer_hack_push_encoding_control(void);	/* Used in .y */
 
@@ -4734,6 +4736,8 @@ void asn1p_free (void * ptr )
  * Very dirty but wonderful hack allowing to rule states from within .y file.
  */
 void asn1p_lexer_hack_push_opaque_state() { yy_push_state(opaque); }
+void asn1p_lexer_hack_pop_state(void) { yy_pop_state(); }
+const char *asn1p_lexer_yytext(void) { return yytext; }
 
 /*
  * Another hack which disables recognizing some tokens when inside WITH SYNTAX.

@@ -333,6 +333,10 @@ TESTS += check-src/check-560.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-561.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-562.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-563.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-570.-gen-PER.-gen-OER.c
+TESTS += check-src/check-571.-gen-PER.-gen-OER.c
+TESTS += check-src/check-573.-gen-PER.-gen-OER.c
+TESTS += check-src/check-574.-gen-PER.-gen-OER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

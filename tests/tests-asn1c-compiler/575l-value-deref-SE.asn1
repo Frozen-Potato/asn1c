@@ -1,0 +1,5 @@
+-- SE: Dereferenced value assignment outside constraint (X.680 16.2, 16.3).
+M575l DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+w INTEGER ::= 20
+v INTEGER (1..10) ::= w
+END

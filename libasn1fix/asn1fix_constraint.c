@@ -161,40 +161,55 @@ oid_has_cycle(arg_t *arg, asn1p_expr_t *assignment,
 	   && assignment->value->value.string.buf[0] == '{') {
 		const uint8_t *p = assignment->value->value.string.buf;
 		const uint8_t *end = p + assignment->value->value.string.size - 1;
-		int can_have_number = 0;
-		const uint8_t *next, *after;
 		p = oid_skip_space(p + 1, end);
-		if(!p || p >= end || isdigit(*p)) return 0;
-		next = oid_component(p, end, &can_have_number);
-		if(!next) return 0;
-		after = oid_skip_space(next, end);
-		if(after && after < end && can_have_number && *after == '(')
-			return 0;
-		return WITH_MODULE(assignment->module,
-			oid_has_cycle(arg, oid_lookup_arc(arg, p, next),
-				      visiting, depth + 1));
+		while(p && p < end) {
+			int can_have_number = 0, number_form = 0;
+			const uint8_t *arc = p;
+			const uint8_t *next = oid_component(p, end, &can_have_number);
+			if(!next) break;
+			p = oid_skip_space(next, end);
+			if(p && p < end && can_have_number && *p == '(') {
+				arc = oid_skip_space(p + 1, end);
+				if(!arc) break;
+				next = oid_component(arc, end, &can_have_number);
+				if(!next) break;
+				p = oid_skip_space(next, end);
+				if(!p || p == end || *p != ')') break;
+				p = oid_skip_space(p + 1, end);
+				number_form = 1;
+			}
+			if(!number_form && !isdigit(*arc)) {
+				asn1p_expr_t *sym = WITH_MODULE(
+					assignment->module,
+					oid_lookup_arc(arg, arc, next));
+				if(sym && oid_has_cycle(arg, sym, visiting, depth + 1))
+					return 1;
+			}
+		}
 	}
 	return 0;
 }
 
 static int
 oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
-              const char *label,
+              const char *label, asn1p_expr_type_e gov_type,
               const uint8_t *p, const uint8_t *end, int number_form,
               unsigned int *position, int *root,
               const asn1p_expr_t **visiting, int depth) {
 	asn1p_expr_t *assignment, *type = NULL;
 	const char *reason;
 	int name_size = (int)(end - p);
+	int is_roid = (gov_type == ASN_BASIC_RELATIVE_OID);
 	int i;
 
 	if(isdigit(*p)) {
-		if(!*position && end - p == 1) *root = *p - '0';
+		if(!is_roid && !*position && end - p == 1) *root = *p - '0';
 		return 1;
 	}
-	if(!number_form && !*position && (*root = oid_named_root(p, end)) >= 0)
+	if(!is_roid && !number_form && !*position
+	   && (*root = oid_named_root(p, end)) >= 0)
 		return 1;
-	if(!number_form && *position == 1 && *root == 1
+	if(!is_roid && !number_form && *position == 1 && *root == 1
 	   && (oid_arc_equals(p, end, "standard")
 	       || oid_arc_equals(p, end, "registration-authority")
 	       || oid_arc_equals(p, end, "identified-organization")
@@ -203,7 +218,7 @@ oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
 	assignment = oid_lookup_arc(arg, p, end);
 	if(!assignment && oid_is_dummy_param(arg, p, end))
 		return 1;
-	if(!assignment && !number_form && *position && islower(*p)) {
+	if(!is_roid && !assignment && !number_form && *position && islower(*p)) {
 		WARNING("%s%s at line %d: %s `%.*s` is not a known "
 		        "value or registered name (X.680 32.7)",
 		        who_prefix,
@@ -214,10 +229,11 @@ oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
 	for(i = 0; assignment && i < depth; i++) {
 		if(visiting[i] == assignment) {
 			FATAL("%s%s at line %d: %s `%.*s` refers to itself "
-			      "cyclically (X.680 32.3)",
+			      "cyclically (X.680 %s)",
 			      who_prefix,
 			      arg->expr->Identifier ? arg->expr->Identifier : "?",
-			      lineno, label, name_size, (const char *)p);
+			      lineno, label, name_size, (const char *)p,
+			      is_roid ? "33.3" : "32.3");
 			return -1;
 		}
 	}
@@ -230,12 +246,12 @@ oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
 		asn1p_expr_t *value = asn1f_find_terminal_value(arg, assignment);
 		if(value && value->value && value->value->type == ATV_INTEGER
 		   && value->value->value.v_integer >= 0) {
-			if(!*position && value->value->value.v_integer <= 2)
+			if(!is_roid && !*position && value->value->value.v_integer <= 2)
 				*root = (int)value->value->value.v_integer;
 			return 1;
 		}
 		reason = "requires a non-negative INTEGER value (X.680 32.4)";
-	} else if(!number_form && !*position && type
+	} else if(!is_roid && !number_form && !*position && type
 	          && type->expr_type == ASN_BASIC_OBJECT_IDENTIFIER) {
 		const asn1p_expr_t *vcopy[65];
 		int vlen = depth < 64 ? depth : 64;
@@ -251,11 +267,28 @@ oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
 		/* The prefix already supplies at least two arcs. */
 		*position = 1;
 		return 1;
-	} else if(!number_form && *position >= 2 && type
-	          && type->expr_type == ASN_BASIC_RELATIVE_OID) {
+	} else if(!number_form
+	          && (is_roid || *position >= 2)
+	          && type && type->expr_type == ASN_BASIC_RELATIVE_OID) {
+		if(is_roid) {
+			const asn1p_expr_t *vcopy[65];
+			int vlen = depth < 64 ? depth : 64;
+			if(vlen > 0) memcpy(vcopy, visiting, vlen * sizeof(*vcopy));
+			if(oid_has_cycle(arg, assignment, vcopy, vlen)) {
+				FATAL("%s%s at line %d: %s `%.*s` refers to itself "
+				      "cyclically (X.680 33.3)",
+				      who_prefix,
+				      arg->expr->Identifier ? arg->expr->Identifier : "?",
+				      lineno, label, name_size, (const char *)p);
+				return -1;
+			}
+		}
 		return 1;
 	} else if(number_form) {
 		reason = "requires a non-negative INTEGER value (X.680 32.4)";
+	} else if(is_roid) {
+		reason = "requires a non-negative INTEGER or RELATIVE-OID value "
+		         "(X.680 33.3-33.5)";
 	} else if(!*position) {
 		reason = "requires a root name, number or OBJECT IDENTIFIER value "
 		         "(X.680 32.3-32.5)";
@@ -274,8 +307,8 @@ oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
 static int
 oid_brace_notation_ex(arg_t *arg, int lineno, const char *who_prefix,
                       const asn1p_value_t *value,
-                      const char *label, const asn1p_expr_t **visiting,
-                      int depth) {
+                      const char *label, asn1p_expr_type_e gov_type,
+                      const asn1p_expr_t **visiting, int depth) {
 	const uint8_t *p = value->value.string.buf;
 	const uint8_t *end;
 	unsigned int position = 0;
@@ -301,8 +334,8 @@ oid_brace_notation_ex(arg_t *arg, int lineno, const char *who_prefix,
 			p = oid_skip_space(p + 1, end);
 			number_form = 1;
 		}
-		if(oid_check_arc(arg, lineno, who_prefix, label, arc, next,
-		                 number_form, &position, &root,
+		if(oid_check_arc(arg, lineno, who_prefix, label, gov_type,
+		                 arc, next, number_form, &position, &root,
 		                 visiting, depth) < 0)
 			return -1;
 		position++;
@@ -316,21 +349,31 @@ oid_brace_notation(arg_t *arg, const asn1p_constraint_t *ct,
 	const asn1p_expr_t *visiting[64];
 	visiting[0] = arg->expr;
 	return oid_brace_notation_ex(arg, ct->_lineno, "", value,
-	                             "ENCODED BY arc", visiting, 1);
+	                             "ENCODED BY arc",
+	                             ASN_BASIC_OBJECT_IDENTIFIER, visiting, 1);
 }
 
-int
-asn1f_check_oid_value_who(arg_t *arg, const asn1p_value_t *value,
-                          int lineno, const char *who_prefix) {
+static int
+check_oid_value_kind(arg_t *arg, const asn1p_value_t *value, int lineno,
+                     const char *who_prefix, asn1p_expr_type_e gov_type) {
 	const asn1p_expr_t *visiting[64];
 	int ret;
 	if(!value || value->type != ATV_UNPARSED)
 		return 0;
 	visiting[0] = arg->expr;
-	ret = oid_brace_notation_ex(arg, lineno, who_prefix ? who_prefix : "",
-	                            value, "OBJECT IDENTIFIER arc",
-	                            visiting, 1);
+	ret = oid_brace_notation_ex(
+		arg, lineno, who_prefix ? who_prefix : "", value,
+		gov_type == ASN_BASIC_RELATIVE_OID
+			? "RELATIVE-OID arc" : "OBJECT IDENTIFIER arc",
+		gov_type, visiting, 1);
 	return ret < 0 ? -1 : 0;
+}
+
+int
+asn1f_check_oid_value_who(arg_t *arg, const asn1p_value_t *value,
+                          int lineno, const char *who_prefix) {
+	return check_oid_value_kind(arg, value, lineno, who_prefix,
+	                            ASN_BASIC_OBJECT_IDENTIFIER);
 }
 
 int
@@ -339,19 +382,100 @@ asn1f_check_oid_value(arg_t *arg, const asn1p_value_t *value, int lineno) {
 }
 
 int
-asn1f_check_oid_constraints(arg_t *arg, const asn1p_constraint_t *ct) {
+asn1f_check_roid_value_who(arg_t *arg, const asn1p_value_t *value,
+                           int lineno, const char *who_prefix) {
+	return check_oid_value_kind(arg, value, lineno, who_prefix,
+	                            ASN_BASIC_RELATIVE_OID);
+}
+
+int
+asn1f_check_roid_value(arg_t *arg, const asn1p_value_t *value, int lineno) {
+	return asn1f_check_roid_value_who(arg, value, lineno, "");
+}
+
+static int
+check_oid_constraints_kind(arg_t *arg, const asn1p_constraint_t *ct,
+                           asn1p_expr_type_e gov_type) {
 	unsigned int i;
 	if(!ct) return 0;
 	if(ct->type == ACT_EL_VALUE && ct->value
 	   && ct->value->type == ATV_UNPARSED) {
-		return asn1f_check_oid_value(arg, ct->value,
-			ct->_lineno ? ct->_lineno : arg->expr->_lineno);
+		return check_oid_value_kind(arg, ct->value,
+			ct->_lineno ? ct->_lineno : arg->expr->_lineno,
+			"", gov_type);
 	}
 	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS)
 		return 0;
 	for(i = 0; i < ct->el_count; i++) {
-		if(asn1f_check_oid_constraints(arg, ct->elements[i]))
+		if(check_oid_constraints_kind(arg, ct->elements[i], gov_type))
 			return -1;
+	}
+	return 0;
+}
+
+int
+asn1f_check_oid_constraints(arg_t *arg, const asn1p_constraint_t *ct) {
+	return check_oid_constraints_kind(arg, ct, ASN_BASIC_OBJECT_IDENTIFIER);
+}
+
+int
+asn1f_check_roid_constraints(arg_t *arg, const asn1p_constraint_t *ct) {
+	return check_oid_constraints_kind(arg, ct, ASN_BASIC_RELATIVE_OID);
+}
+
+int
+asn1f_check_module_oid(arg_t *arg) {
+	const asn1p_oid_t *oid = arg->mod->module_oid;
+	int root = -1;
+	int i;
+
+	if(!oid) return 0;
+	if(oid->arcs_count == 0) {
+		FATAL("Module %s has an empty DefinitiveIdentifier {} "
+		      "(X.680 13.1)",
+		      arg->mod->ModuleName ? arg->mod->ModuleName : "?");
+		return -1;
+	}
+	for(i = 0; i < oid->arcs_count; i++) {
+		const asn1p_oid_arc_t *arc = &oid->arcs[i];
+		const char *name = arc->name;
+		if(arc->number >= 0) {
+			if(i == 0) root = (int)arc->number;
+			continue;
+		}
+		if(!name) {
+			FATAL("Module %s DefinitiveIdentifier arc %d has "
+			      "neither name nor number (X.680 13.1)",
+			      arg->mod->ModuleName ? arg->mod->ModuleName : "?",
+			      i + 1);
+			return -1;
+		}
+		if(i == 0) {
+			root = oid_named_root((const uint8_t *)name,
+					      (const uint8_t *)name + strlen(name));
+			if(root < 0) {
+				FATAL("Module %s DefinitiveIdentifier root `%s` "
+				      "is not a registered root name "
+				      "(X.680 13.1, 32.7)",
+				      arg->mod->ModuleName
+					? arg->mod->ModuleName : "?",
+				      name);
+				return -1;
+			}
+			continue;
+		}
+		if(i == 1 && root == 1
+		   && (strcmp(name, "standard") == 0
+		       || strcmp(name, "registration-authority") == 0
+		       || strcmp(name, "identified-organization") == 0
+		       || strcmp(name, "member-body") == 0))
+			continue;
+		if(i == 1 && root == 0 && strcmp(name, "recommendation") == 0)
+			continue;
+		WARNING("Module %s DefinitiveIdentifier arc `%s` is not a "
+		        "known registered name (X.680 13.1, 32.7)",
+		        arg->mod->ModuleName ? arg->mod->ModuleName : "?",
+		        name);
 	}
 	return 0;
 }
@@ -1049,6 +1173,9 @@ inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 		return -1;
 	if(report && cterm->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
 	   && asn1f_check_oid_constraints(&carg, child))
+		return -1;
+	if(report && cterm->expr_type == ASN_BASIC_RELATIVE_OID
+	   && asn1f_check_roid_constraints(&carg, child))
 		return -1;
 	ret = asn1constraint_resolve(&carg, child, cterm->expr_type, 0);
 	RET2RVAL(ret, rvalue);

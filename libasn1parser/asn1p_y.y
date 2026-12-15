@@ -506,7 +506,7 @@ ObjectIdentifier:
 		$$ = $2;
 	}
 	| '{' '}' {
-		$$ = 0;
+		$$ = asn1p_oid_new();
 	}
 	;
 
@@ -735,7 +735,14 @@ ImportsBundleSet:
 
 AssignedIdentifier:
 	{ memset(&$$, 0, sizeof($$)); }
-	| ObjectIdentifier { $$.oid = $1; };
+	| ObjectIdentifier {
+		if($1 && $1->arcs_count == 0) {
+			asn1p_oid_free($1);
+			$$.oid = 0;
+		} else {
+			$$.oid = $1;
+		}
+	};
 	/* | DefinedValue { $$.value = $1; }; // Handled through saved_aid */
 
 ImportsBundle:

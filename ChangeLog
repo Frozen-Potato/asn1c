@@ -1,4 +1,38 @@
 0.9.30-go.30:
+    * Fixed: value assignments outside their type's constraints are refused,
+      reusing the DEFAULT checker (X.680 16.2, 16.3, 50.11) (KNOWN-ISSUES
+      row 388). Tests: 575-value-in-subtype-OK.asn1, 575b-575o,
+      check-570-577.sh.
+    * Fixed: RELATIVE-OID values are validated for undefined, wrong-type,
+      negative, and cyclic arcs in value assignments, DEFAULTs, constraints,
+      object fields, and value sets (X.680 33.3-33.5, 32.4) (KNOWN-ISSUES
+      row 389). Tests: 576-roid-valid-OK.asn1, 576b-576g.
+    * Fixed: module header DefinitiveIdentifier OIDs reject empty {} and
+      unknown root names, accept known root names and itu-t recommendation
+      silently, and warn once on unknown later bare names (X.680 13.1, 13.8)
+      (KNOWN-ISSUES row 390). Tests: 577-module-oid-OK.asn1, 577b-577c,
+      check-570-577.sh.
+    * Fixed: contained subtypes (V / INCLUDES V) are intersected with the
+      parent type instead of requiring endpoints inside the parent's root
+      (X.680 51.3.2, 51.3.3) (KNOWN-ISSUES row 392). Tests: check-571,
+      571-contained-subtype-OK.asn1, 571b-571c.
+    * Fixed: a second SIZE constraint is intersected with the first rather
+      than requiring endpoints inside the first SIZE range (X.680 51.5.3,
+      50.7) (KNOWN-ISSUES row 393). Tests: check-570,
+      570-second-size-OK.asn1, 570b-570d.
+    * Fixed: REAL range endpoints (including open ends, infinities, EXCEPT,
+      extensible parents, and exact decimal/base-2 comparison) are checked
+      against the parent's root (X.680 50.7, 50.8, 50.11, 51.4.2, 51.4.4)
+      (KNOWN-ISSUES row 394). Tests: 572-real-range-parent-OK.asn1,
+      572b-572h.
+    * Fixed: "(" "{" in a constraint distinguishes table constraints from
+      braced single-value constraints without adding parser conflicts (X.680
+      51.2, X.682 10.3) (KNOWN-ISSUES row 395). Tests: check-574,
+      574-braced-constraint-OK.asn1, 574b-574c, check-570-577.sh.
+    * Fixed: nested parameterized instances inside a template preserve and
+      resolve inner actual parameters to arbitrary depth while keeping the
+      recursion guard (X.683 8.1, 9.2) (KNOWN-ISSUES row 397). Tests:
+      check-573, 573-nested-param-OK.asn1, 573b, check-570-577.sh.
     * Fixed (WIRE CHANGE): DER and canonical XER now keep all digits of a
       GeneralizedTime fraction of a second (removing only trailing zeros),
       matching PER and OER (X.680 46.2, X.690 11.7.3, X.693 9.10.3), and

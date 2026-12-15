@@ -53,6 +53,9 @@ resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs) {
 		asn1p_expr_t *tmp, *resolved;
 		int lineno;
 
+		if(ap->rhs_pspecs)
+			resolve_braced_pspecs(rarg, ap->rhs_pspecs);
+
 		if(ap->meta_type != AMT_VALUE || !ap->value
 		   || ap->value->type != ATV_UNPARSED
 		   || !ap->value->value.string.buf)
@@ -186,6 +189,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 			if(has_gov && (!param->argument
 			   || !isupper((unsigned char)param->argument[0])))
 				continue;
+
 			if(ap->meta_type != AMT_VALUE || !ap->value
 			   || ap->value->type != ATV_UNPARSED
 			   || !ap->value->value.string.buf)
@@ -329,7 +333,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		exc->Identifier = strdup(rarg.resolved_name);
 		exc->_lineno = 0;
 	}
-	rpc = asn1p_expr_clone(rhs_pspecs, 0);
+	rpc = asn1p_expr_clone_with_actuals(rhs_pspecs, 0);
 	assert(rpc);
 
 	/*
@@ -348,11 +352,12 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	}
 	exc->spec_index = npspecs;
 	exc->spec_parent = parent;
-	exc->rhs_pspecs = asn1p_expr_clone_with_resolver(expr->rhs_pspecs ?
-					expr->rhs_pspecs : rhs_pspecs,
-					resolve_expr, &rarg);
-	if(exc->rhs_pspecs && !expr->rhs_pspecs)
-		exc->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;
+	if(!exc->rhs_pspecs) {
+		exc->rhs_pspecs = asn1p_expr_clone_with_resolver(rhs_pspecs,
+						resolve_expr, &rarg);
+		if(exc->rhs_pspecs)
+			exc->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;
+	}
 	resolve_braced_pspecs(&rarg, exc->rhs_pspecs);
 
 	/* Passing arguments to members and type references */
@@ -365,14 +370,13 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		 * (resolve_expr): it takes none of this specialization's.
 		 */
 		if(!m->rhs_pspecs && !is_dummy_reference(target, expr->lhs_params)) {
-		m->rhs_pspecs = asn1p_expr_clone_with_resolver(target->rhs_pspecs ?
-						target->rhs_pspecs : exc->rhs_pspecs,
+		m->rhs_pspecs = asn1p_expr_clone_with_resolver(exc->rhs_pspecs,
 						resolve_expr, &rarg);
-		resolve_braced_pspecs(&rarg, m->rhs_pspecs);
 		/* The instance's actual parameters, not written at the member */
-		if(m->rhs_pspecs && !target->rhs_pspecs)
+		if(m->rhs_pspecs)
 			m->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;
 		}
+		resolve_braced_pspecs(&rarg, m->rhs_pspecs);
 		target = TQ_NEXT(target, next);
 	}
 
@@ -458,7 +462,7 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 	|| expr->meta_type == AMT_VALUESET) {
 		DEBUG("Target is a simple type %s",
 			ASN_EXPR_TYPE2STR(expr->expr_type));
-		nex = asn1p_expr_clone(expr, 0);
+		nex = asn1p_expr_clone_with_actuals(expr, 0);
 		/*
 		 * An actual parameter that is itself a specialization
 		 * (Lst{Pair{Item}}) keeps its own actual parameters ({Item}).

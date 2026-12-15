@@ -1,0 +1,7 @@
+-- SE: PLUS-INFINITY outside bounded REAL parent (X.680 50.7, 51.4.2).
+
+M572g DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= REAL (0..1) (0.5..PLUS-INFINITY)
+
+END

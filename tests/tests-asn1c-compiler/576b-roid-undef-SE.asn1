@@ -1,0 +1,4 @@
+-- SE: Undefined bare name in RELATIVE-OID (X.680 33.3).
+M576b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+r RELATIVE-OID ::= { foo 3 }
+END

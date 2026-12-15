@@ -1,0 +1,7 @@
+-- SE: SET OF INTEGER ({ 1 }) constrains INTEGER with a braced value (X.680 28.1, 50.7).
+
+M574b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= SET OF INTEGER ({ 1 } | { 2, 3 })
+
+END

@@ -1,0 +1,7 @@
+-- SE: REAL range endpoint outside parent range (X.680 50.7, 51.4.2).
+
+M572b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= REAL (0..1) (0.5..2.5)
+
+END

@@ -65,6 +65,12 @@ asn1f_fix_dereference_values(arg_t *arg) {
 				if(asn1f_check_oid_value(arg, expr->value,
 							 expr->_lineno))
 					return -1;
+			} else if(type_expr
+				  && type_expr->expr_type == ASN_BASIC_RELATIVE_OID) {
+				expr->_mark |= TM_OID_CHECKED;
+				if(asn1f_check_roid_value(arg, expr->value,
+							  expr->_lineno))
+					return -1;
 			}
 		}
 		if(asn1f_value_resolve(arg, expr, 0)) {
@@ -97,6 +103,14 @@ asn1f_fix_dereference_defaults_ex(arg_t *arg, const char *param_of,
 			   && type_expr->expr_type == ASN_BASIC_OBJECT_IDENTIFIER) {
 				expr->_mark |= TM_OID_CHECKED;
 				if(asn1f_check_oid_value_who(
+					   arg, expr->marker.default_value,
+					   expr->_lineno,
+					   "DEFAULT of member "))
+					return -1;
+			} else if(type_expr
+				  && type_expr->expr_type == ASN_BASIC_RELATIVE_OID) {
+				expr->_mark |= TM_OID_CHECKED;
+				if(asn1f_check_roid_value_who(
 					   arg, expr->marker.default_value,
 					   expr->_lineno,
 					   "DEFAULT of member "))

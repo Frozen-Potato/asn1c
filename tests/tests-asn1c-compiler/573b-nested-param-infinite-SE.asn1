@@ -1,0 +1,8 @@
+-- SE: Unbounded nested template recursion is refused (X.683 8.1).
+
+M573b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+P { X } ::= SEQUENCE { n P { P { X } } OPTIONAL }
+A ::= P { INTEGER }
+
+END

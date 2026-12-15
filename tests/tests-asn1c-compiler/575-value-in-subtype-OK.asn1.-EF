@@ -1,0 +1,32 @@
+M575Imp DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+ImpT ::= INTEGER (1..10)
+
+END
+
+M575 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+v4 INTEGER (1..10,...,20) ::= 20
+
+v11 BIT STRING {
+    a(0),
+    b(1)
+} (SIZE(4)) ::= '1'B
+
+v16 INTEGER (ALL EXCEPT 5) ::= 6
+
+vExcept INTEGER (1..10 EXCEPT 5) ::= 6
+
+vParen INTEGER (1..10) ::= 5
+
+v20 INTEGER (1..10,...) ::= 5
+
+vImp ImpT ::= 7
+
+Unused{INTEGER:x} ::= SEQUENCE {
+    a	 INTEGER (1..10) DEFAULT x
+}
+
+END

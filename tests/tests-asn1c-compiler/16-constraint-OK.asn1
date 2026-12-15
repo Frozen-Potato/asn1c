@@ -34,6 +34,6 @@ BEGIN
 
 	ten INTEGER ::= 10
 
-	v1 Type1 ::= "#value wi
+	v1 IA5String ::= "#value wi
 		th ""double quotes"""
 END

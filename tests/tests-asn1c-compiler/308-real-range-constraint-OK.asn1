@@ -33,7 +33,7 @@ BEGIN
 	MinusInf ::= REAL (MINUS-INFINITY..-1.5)
 	Nan      ::= REAL (NOT-A-NUMBER)
 	InfOr    ::= REAL (PLUS-INFINITY | 0.5)
-	Serial   ::= REAL (1.5..9.5)(2.5..20.5)
+	Serial   ::= REAL (1.5..9.5)(2.5..9.5)
 	Inter    ::= REAL (1.5..9.5 ^ 5.5..20.5)
 	Mixed    ::= REAL (0..1.5)
 	Sub      ::= Closed (2..3)

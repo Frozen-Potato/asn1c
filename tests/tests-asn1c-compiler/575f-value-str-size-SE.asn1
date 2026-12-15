@@ -1,0 +1,4 @@
+-- SE: Value assignment outside IA5String SIZE (X.680 16.2, 16.3).
+M575f DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+v IA5String (SIZE (1..2)) ::= "abc"
+END

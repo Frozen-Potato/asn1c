@@ -1,0 +1,4 @@
+-- SE: Value assignment outside extensible root with no additions (X.680 16.2, 50.2 NOTE 6).
+M575e DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+v INTEGER (1..10, ...) ::= 20
+END

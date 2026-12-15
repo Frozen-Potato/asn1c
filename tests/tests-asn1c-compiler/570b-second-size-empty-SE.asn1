@@ -1,0 +1,7 @@
+-- SE: Empty intersection of two SIZE constraints (X.680 49.7, 51.4, 51.5.3).
+
+M570b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= IA5String (SIZE (1..4)) (SIZE (5..8))
+
+END

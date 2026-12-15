@@ -63,6 +63,12 @@ asn1p_expr_compare(const asn1p_expr_t *a, const asn1p_expr_t *b) {
         return -1;
     }
 
+    if((!a->rhs_pspecs && b->rhs_pspecs) || (a->rhs_pspecs && !b->rhs_pspecs)) {
+        return -1;
+    } else if(a->rhs_pspecs && asn1p_expr_compare(a->rhs_pspecs, b->rhs_pspecs) != 0) {
+        return -1;
+    }
+
     if((a->tag.tag_class != b->tag.tag_class)
        || (a->tag.tag_mode != b->tag.tag_mode)
        || (a->tag.tag_value != b->tag.tag_value)) {
@@ -126,7 +132,7 @@ asn1p_expr_clone_with_actuals(asn1p_expr_t *expr, int skip_extensions) {
 
 asn1p_expr_t *
 asn1p_expr_clone_with_resolver(asn1p_expr_t *expr, asn1p_expr_t *(*r)(asn1p_expr_t *, void *), void *rarg) {
-	return asn1p_expr_clone_impl(expr, 0, 0, r, rarg);
+	return asn1p_expr_clone_impl(expr, 0, 1, r, rarg);
 }
 
 static asn1p_expr_t *

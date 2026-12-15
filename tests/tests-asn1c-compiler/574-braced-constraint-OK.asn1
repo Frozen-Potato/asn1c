@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+-- Row 395: "(" "{" in a constraint: table constraint vs value in braces (X.680 51.2, X.682 10.3).
+
+M574 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+G1 ::= OBJECT IDENTIFIER ({1 2 3} | {1 2 4})
+G3 ::= OBJECT IDENTIFIER ({1 2 3})
+B ::= SET OF INTEGER
+G5 ::= B ({ 1 } | { 2, 3 })
+G6 ::= OBJECT IDENTIFIER (ALL EXCEPT {1 2 3})
+G7 ::= OBJECT IDENTIFIER ({1 2 3}, ...)
+G8 ::= OBJECT IDENTIFIER (({1 2 3}) | ({1 2 4}))
+G9 ::= OBJECT IDENTIFIER ({1 2 3} | {1 2 4}, ..., {1 2 5})
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+S CL ::= { { ID 1 T NULL } }
+G10 ::= SEQUENCE { i CL.&id ({S}), v CL.&T ({S}{@i}) }
+G11 ::= SEQUENCE { x INTEGER, y BOOLEAN } ({ x 1, y TRUE } | { x 2, y FALSE })
+G12 ::= OBJECT IDENTIFIER ({1 2 3} EXCEPT {1 2 4})
+a OBJECT IDENTIFIER ::= {1 2 3}
+G13 ::= OBJECT IDENTIFIER ({a} | {a 4})
+G14 ::= OBJECT IDENTIFIER ({a})
+GEmpty ::= B ({} | { 1 })
+
+END

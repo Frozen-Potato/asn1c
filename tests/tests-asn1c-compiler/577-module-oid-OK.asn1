@@ -1,0 +1,12 @@
+-- OK: Everything is fine
+-- Row 390: valid module header DefinitiveIdentification OIDs (X.680 13.1, 13.8).
+
+M577a { iso(1) foo(2) 3 } DEFINITIONS ::= BEGIN Ta ::= INTEGER END
+M577b { iso standard 8571 } DEFINITIONS ::= BEGIN Tb ::= INTEGER END
+M577c { 1 2 4 } DEFINITIONS ::= BEGIN Tc ::= INTEGER END
+M577d { joint-iso-itu-t(2) x(5) } DEFINITIONS ::= BEGIN Td ::= INTEGER END
+M577e { itu-t recommendation x(24) 680 } DEFINITIONS ::= BEGIN Te ::= INTEGER END
+M577f { 1 } DEFINITIONS ::= BEGIN Tf ::= INTEGER END
+M577g { iso(2) 6 } DEFINITIONS ::= BEGIN Tg ::= INTEGER END
+M577h { ccitt 0 } DEFINITIONS ::= BEGIN Th ::= INTEGER END
+M577i { joint-iso-ccitt 1 } DEFINITIONS ::= BEGIN Ti ::= INTEGER END

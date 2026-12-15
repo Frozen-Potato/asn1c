@@ -1,0 +1,4 @@
+-- SE: REAL value assignment outside range (X.680 16.2, 16.3).
+M575j DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+v REAL (0..1) ::= 2.5
+END

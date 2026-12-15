@@ -29,6 +29,8 @@
 int asn1p_lex(void);
 int asn1p_lex_raw(void);
 void asn1p_lexer_hack_push_opaque_state(void);
+void asn1p_lexer_hack_pop_state(void);
+const char *asn1p_lexer_yytext(void);
 void asn1p_lexer_hack_push_encoding_control(void);
 void asn1p_lex_wrap_reset(void);
 extern int asn1p_lineno;
@@ -43,6 +45,7 @@ static int q_head, q_count;
 static int prev_tok, prev_prev;	/* the tokens returned before this one */
 static int from_queue;		/* the current token came from the queue */
 static int objset_open;		/* inside a rewritten "(CONSTRAINED BY {...}" */
+static int pop_opaque;		/* pop opaque state after empty "{}" value */
 static int pset_depth;		/* braces open in a rewritten parameterized set */
 static int pset_first;		/* the next opaque token is the synthesized one */
 enum { ENC_TAG = 0, ENC_XER, ENC_JER, ENC_OTHER };
@@ -55,7 +58,7 @@ static int ec_pending;		/* push encoding_control before next raw lex */
 void
 asn1p_lex_wrap_reset(void) {
 	q_head = q_count = 0;
-	prev_tok = prev_prev = objset_open = 0;
+	prev_tok = prev_prev = objset_open = pop_opaque = 0;
 	pset_depth = pset_first = 0;
 	mod_enc_ref = ENC_TAG;
 	in_mod_hdr = hdr_enc_kind = ws_depth = ec_pending = 0;
@@ -114,6 +117,72 @@ token_text(int t, const YYSTYPE *lv) {
 	}
 }
 
+static void
+append_tok_opaque(char **buf, size_t *len, int t, YYSTYPE *lv,
+                  const char *raw_txt) {
+	switch(t) {
+	case TOK_identifier:
+	case TOK_typereference:
+	case TOK_capitalreference:
+	case TOK_bstring:
+	case TOK_hstring:
+		if(lv->tv_str) {
+			append(buf, len, lv->tv_str);
+			free(lv->tv_str);
+			lv->tv_str = NULL;
+		}
+		break;
+	case TOK_cstring: {
+		const char *p = lv->tv_opaque.buf;
+		int i;
+		append(buf, len, "\"");
+		for(i = 0; p && i < lv->tv_opaque.len; i++) {
+			char c[2] = { p[i], '\0' };
+			append(buf, len, c);
+			if(p[i] == '"') append(buf, len, "\"");
+		}
+		append(buf, len, "\"");
+		free(lv->tv_opaque.buf);
+		lv->tv_opaque.buf = NULL;
+		break;
+	}
+	default:
+		if(raw_txt) append(buf, len, raw_txt);
+		break;
+	}
+}
+
+static int
+push_braced_value_opaque(int t1, YYSTYPE *lv1, const char *raw1,
+                         int t2, YYSTYPE *lv2, const char *raw2,
+                         int t3, YYSTYPE *lv3, const char *raw3) {
+	char *text = NULL;
+	size_t len = 0;
+	YYSTYPE lv;
+
+	if(t1 == '}' && !t2) {
+		append(&text, &len, "}");
+		pop_opaque = 1;
+	} else {
+		append_tok_opaque(&text, &len, t1, lv1, raw1);
+		if(t2) {
+			if(t2 != '.') append(&text, &len, " ");
+			append_tok_opaque(&text, &len, t2, lv2, raw2);
+			if(t3) {
+				if(t2 != '.') append(&text, &len, " ");
+				append_tok_opaque(&text, &len, t3, lv3, raw3);
+			}
+		}
+		if((t3 ? t3 : (t2 ? t2 : t1)) == '}')
+			pop_opaque = 1;
+	}
+	memset(&lv, 0, sizeof(lv));
+	lv.tv_opaque.buf = text;
+	lv.tv_opaque.len = (int)len;
+	q_push(TOK_opaque, &lv);
+	return '{';
+}
+
 /*
  * "(" "{" was read, "{" is the current token. Look at the next one or two
  * tokens: "{" Name "}" is a defined object set (the grammar's own table
@@ -122,44 +191,94 @@ token_text(int t, const YYSTYPE *lv) {
  */
 static int
 table_object_set(void) {
-	YYSTYPE lv1, lv2;
-	int t1, t2 = 0;
+	YYSTYPE lv1, lv2, lv3;
+	int t1, t2 = 0, t3 = 0;
+	char *raw1 = NULL, *raw2 = NULL, *raw3 = NULL;
 	char *text = NULL;
 	size_t len = 0;
-	const char *s1, *s2 = "";
+	const char *s1, *s2 = "", *s3 = "";
 	YYSTYPE none;
 
 	memset(&none, 0, sizeof(none));
+	memset(&lv2, 0, sizeof(lv2));
+	memset(&lv3, 0, sizeof(lv3));
 	t1 = asn1p_lex_raw();
 	lv1 = asn1p_lval;
+	raw1 = strdup(asn1p_lexer_yytext());
 	if(is_refname(t1)) {
 		t2 = asn1p_lex_raw();
 		lv2 = asn1p_lval;
+		raw2 = strdup(asn1p_lexer_yytext());
 		if(t2 == '}') {
 			q_push(t1, &lv1);
 			q_push(t2, &lv2);
+			free(raw1);
+			free(raw2);
 			return '{';
+		}
+		if(t2 == '.') {
+			t3 = asn1p_lex_raw();
+			lv3 = asn1p_lval;
+			raw3 = strdup(asn1p_lexer_yytext());
+			if(t3 == TOK_identifier) {
+				int r = push_braced_value_opaque(
+					t1, &lv1, raw1, t2, &lv2, raw2,
+					t3, &lv3, raw3);
+				free(raw1);
+				free(raw2);
+				free(raw3);
+				return r;
+			}
+			s3 = token_text(t3, &lv3);
+			if(!s3) {
+				int r = push_braced_value_opaque(
+					t1, &lv1, raw1, t2, &lv2, raw2,
+					t3, &lv3, raw3);
+				free(raw1);
+				free(raw2);
+				free(raw3);
+				return r;
+			}
 		}
 		s2 = token_text(t2, &lv2);
 	} else if(t1 != '(' && t1 != '{') {
-		q_push(t1, &lv1);
-		return '{';
+		if(t1 == TOK_identifier) {
+			q_push(t1, &lv1);
+			free(raw1);
+			return '{';
+		}
+		int r = push_braced_value_opaque(
+			t1, &lv1, raw1, 0, NULL, NULL, 0, NULL, NULL);
+		free(raw1);
+		return r;
 	}
 	s1 = token_text(t1, &lv1);
 	if(!s1 || !s2) {
-		q_push(t1, &lv1);
-		if(t2) q_push(t2, &lv2);
-		return '{';
+		int r = push_braced_value_opaque(
+			t1, &lv1, raw1, t2, &lv2, raw2, t3, &lv3, raw3);
+		free(raw1);
+		free(raw2);
+		free(raw3);
+		return r;
 	}
+	free(raw1);
+	free(raw2);
+	free(raw3);
 	append(&text, &len, " --OBJSET-- ");
 	append(&text, &len, s1);
 	append(&text, &len, " ");
 	append(&text, &len, s2);
+	if(t3) {
+		append(&text, &len, " ");
+		append(&text, &len, s3);
+	}
 	append(&text, &len, " ");
 	if(t1 == '{') asn1p_lexer_hack_push_opaque_state();
 	if(t2 == '{') asn1p_lexer_hack_push_opaque_state();
+	if(t3 == '{') asn1p_lexer_hack_push_opaque_state();
 	if(is_refname(t1)) free(lv1.tv_str);
 	if(t2 && is_refname(t2)) free(lv2.tv_str);
+	if(t3 && is_refname(t3)) free(lv3.tv_str);
 	if(!text) return '{';
 	{
 		YYSTYPE lv;
@@ -466,7 +585,8 @@ again:
 	   && prev_prev != '^' && prev_prev != ',' && prev_prev != '{'
 	   && prev_prev != TOK_UNION
 	   && prev_prev != TOK_INTERSECTION && prev_prev != TOK_EXCEPT
-	   && prev_prev != TOK_ALL) {
+	   && prev_prev != TOK_ALL
+	   && prev_prev != TOK_FROM && prev_prev != TOK_SIZE) {
 		t = table_object_set();
 	} else if(t == '{' && objset_open && prev_tok == TOK_opaque) {
 		fprintf(stderr,
@@ -517,6 +637,11 @@ lex_merged(void) {
 		return t;
 	}
 
+	if(pop_opaque) {
+		pop_opaque = 0;
+		asn1p_lexer_hack_pop_state();
+	}
+
 	if(ec_pending) {
 		ec_pending = 0;
 		asn1p_lexer_hack_push_encoding_control();
@@ -531,7 +656,12 @@ lex_merged(void) {
 
 		n = 0;
 		for(;;) {
-			if(ec_pending) {
+			if(pop_opaque) {
+		pop_opaque = 0;
+		asn1p_lexer_hack_pop_state();
+	}
+
+	if(ec_pending) {
 		ec_pending = 0;
 		asn1p_lexer_hack_push_encoding_control();
 	}

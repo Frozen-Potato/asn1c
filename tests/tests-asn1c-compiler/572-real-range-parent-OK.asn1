@@ -1,0 +1,15 @@
+-- OK: Everything is fine
+-- Row 394: valid REAL range subtyping (X.680 51.4.2, 51.4.4, 51.3.2).
+
+M572 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+F2 ::= REAL (0..1) (0..1)
+F3 ::= REAL (0..1) (MIN..0.5)
+F6 ::= REAL (0..1) (0.5..MAX)
+V ::= REAL (0.5..2.5)
+F8 ::= REAL (0..1) (V)
+FUnion ::= REAL (0..1) ((0.2..0.8) | (V))
+FExcept ::= REAL (0..1) (0.1..0.9 EXCEPT 0.5)
+FAllExcept ::= REAL (0..1) (ALL EXCEPT (0.2..0.8))
+
+END

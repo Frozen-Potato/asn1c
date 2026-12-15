@@ -1,0 +1,7 @@
+-- SE: Second FROM constraint outside parent alphabet (X.680 51.7.3, 50.7).
+
+M570d DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= IA5String (FROM ("a".."c")) (FROM ("b".."z"))
+
+END

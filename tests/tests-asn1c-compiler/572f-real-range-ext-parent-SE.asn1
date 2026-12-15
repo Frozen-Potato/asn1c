@@ -1,0 +1,7 @@
+-- SE: REAL range endpoint outside extensible parent root (X.680 50.8, 50.11, 51.4.2).
+
+M572f DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= REAL (0..1, ...) (0.5..2.5)
+
+END

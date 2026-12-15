@@ -2048,6 +2048,9 @@ asn1constraint_compute_constraint_range(
        || (range->not_PER_visible && (cpr_flags & CPR_strict_PER_visibility)))
         return range;
 
+    if(ct->_contained_subtype)
+        cpr_flags |= CPR_contained_subtype;
+
     /*
      * X.696 (08/2015), #8.2.2
      * SIZE constraints on restricted character string types
@@ -2119,11 +2122,15 @@ asn1constraint_compute_constraint_range(
 		for(i = 0; i < ct->el_count; i++) {
 			int el_exmet = orig_exmet;
 			enum cpr_flags el_flags = cpr_flags;
+			const asn1cnst_range_t *el_mm =
+				(ct->type == ACT_CA_SET
+				 && requested_ct_type != ACT_CT_SIZE)
+				? range : minmax;
 			if(ct->type == ACT_CA_SET && i + 1 < ct->el_count)
 				el_flags |= CPR_root_only;
 			tmp = asn1constraint_compute_constraint_range(dbg_name, expr_type,
 				ct->elements[i], requested_ct_type,
-				ct->type==ACT_CA_SET?range:minmax, &el_exmet,
+				el_mm, &el_exmet,
 				el_flags);
 			if(el_exmet) *exmet = 1;
 			if(!tmp) {
@@ -2176,7 +2183,7 @@ asn1constraint_compute_constraint_range(
 			}
 
 			ret = _range_intersection(range, tmp,
-				ct->type == ACT_CA_SET, cpr_flags & CPR_strict_OER_visibility);
+				0, cpr_flags & CPR_strict_OER_visibility);
 			_range_free(tmp);
 			if(ret) {
 				_range_free(range);
@@ -2555,7 +2562,8 @@ asn1constraint_compute_constraint_range(
 		clone = _range_clone(minmax);
 
 		/* Constrain parent type with given data. */
-		ret = _range_intersection(clone, range, 1,
+		ret = _range_intersection(clone, range,
+		                          !(cpr_flags & CPR_contained_subtype),
 		                          cpr_flags & CPR_strict_OER_visibility);
 		_range_free(range);
 		if(ret) {

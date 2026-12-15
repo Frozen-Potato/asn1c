@@ -54,6 +54,7 @@ enum cpr_flags {
 	CPR_simulate_fbless_SIZE	= 0x04,
 	CPR_per_range			= 0x08,
 	CPR_root_only			= 0x10,
+	CPR_contained_subtype		= 0x20,
 };
 asn1cnst_range_t *asn1constraint_compute_OER_range(const char *dbg_name,
 	asn1p_expr_type_e expr_type,

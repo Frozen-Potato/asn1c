@@ -1,0 +1,34 @@
+M576 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+q RELATIVE-OID ::= { 4 5 }
+
+r3 RELATIVE-OID ::= { q 3 }
+
+r4 RELATIVE-OID ::= { 3 q }
+
+n INTEGER ::= 7
+
+r6 RELATIVE-OID ::= { 3 n }
+
+r7 RELATIVE-OID ::= { foo(8) bar(9) }
+
+r9 RELATIVE-OID ::= { 3 x(n) }
+
+r11 RELATIVE-OID ::= { 8571 }
+
+o11 OBJECT IDENTIFIER ::= { 1 3 r11 }
+
+T11 ::= RELATIVE-OID ({3 q } | { 3 n })
+
+TAllExcept ::= RELATIVE-OID (ALL EXCEPT { 1 2 })
+
+TParen ::= RELATIVE-OID (({ 1 2 }) | ({ 3 4 }))
+
+S11 ::= SEQUENCE {
+    r	 RELATIVE-OID DEFAULT { 3 q }
+}
+
+P{RELATIVE-OID:x} ::= RELATIVE-OID ({x 1 })
+
+END

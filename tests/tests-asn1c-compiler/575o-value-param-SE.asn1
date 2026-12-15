@@ -1,0 +1,5 @@
+-- SE: Value assignment outside parameterized type constraint (X.680 16.2, 16.3).
+M575o DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+P { INTEGER: m } ::= INTEGER (1..m)
+v P { 5 } ::= 9
+END

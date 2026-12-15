@@ -1,0 +1,7 @@
+-- SE: Exact decimal comparison catches endpoint beyond 1.0 within double rounding (X.680 51.4.2).
+
+M572h DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= REAL (0..1) (0.0..1.00000000000000000001)
+
+END

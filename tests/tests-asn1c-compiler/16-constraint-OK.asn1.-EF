@@ -26,6 +26,6 @@ Type5 ::= BOOLEAN (TRUE | FALSE)
 
 ten INTEGER ::= 10
 
-v1 Type1 ::= "#value with ""double quotes"""
+v1 IA5String ::= "#value with ""double quotes"""
 
 END

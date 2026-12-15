@@ -1,0 +1,4 @@
+-- SE: SEQUENCE OF value assignment outside SIZE (X.680 16.2, 16.3).
+M575i DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+v SEQUENCE (SIZE (1)) OF INTEGER ::= { 1, 2 }
+END

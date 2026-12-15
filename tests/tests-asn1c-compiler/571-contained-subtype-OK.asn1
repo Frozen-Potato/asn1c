@@ -1,0 +1,45 @@
+-- OK: Everything is fine
+-- Row 392: a contained subtype is intersected with the parent (X.680 51.3.2, 51.3.3).
+
+M571Imp DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ImpV;
+ImpV ::= INTEGER (5..20)
+END
+
+M571 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS ImpV FROM M571Imp;
+
+V1 ::= INTEGER (1 | 20)
+D1 ::= INTEGER (1..10) (V1)
+D2 ::= INTEGER (1..10) (INCLUDES V1)
+V5 ::= INTEGER (5..20)
+D3 ::= INTEGER (1..10) (V5)
+D3Ref ::= INTEGER (5..10)
+D6 ::= INTEGER (1..10) (ALL EXCEPT V5)
+V7 ::= INTEGER (5..20, ...)
+D7 ::= INTEGER (1..10) (V7)
+VS INTEGER ::= { 1 | 20 }
+D8 ::= INTEGER (1..10) (VS)
+V9 ::= INTEGER
+D9 ::= INTEGER (1..10) (V9)
+D10 ::= INTEGER (1..10, ...) (V1)
+E ::= ENUMERATED { a, b, c }
+VE ::= E (a | b)
+D11 ::= E (b | c) (VE)
+D12 ::= INTEGER (1..10) (V5 ^ (2..6))
+D13 ::= INTEGER (1..10) (V5, ..., 3)
+DUnion ::= INTEGER (1..10) (V5 | 3)
+
+WNested ::= INTEGER (3..15)
+VNested ::= INTEGER (1..10) (WNested)
+DNested ::= INTEGER (4..20) (VNested)
+DImp ::= INTEGER (1..10) (ImpV)
+P { INTEGER: lo } ::= INTEGER (lo..20)
+DParam ::= INTEGER (1..10) (P { 5 })
+S ::= SEQUENCE {
+    a INTEGER (1..10) (V5),
+    b INTEGER (1..10)
+}
+DWComps ::= S (WITH COMPONENTS { b (ImpV) })
+
+END

@@ -1,0 +1,4 @@
+-- SE: Empty module header OID {} (X.680 13.1).
+M577Empty {} DEFINITIONS ::= BEGIN
+T ::= INTEGER
+END

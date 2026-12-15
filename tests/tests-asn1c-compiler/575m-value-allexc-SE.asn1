@@ -1,0 +1,4 @@
+-- SE: Value assignment excluded by ALL EXCEPT (X.680 16.2, 16.3).
+M575m DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+v INTEGER (ALL EXCEPT 5) ::= 5
+END

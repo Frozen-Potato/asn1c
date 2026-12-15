@@ -1,0 +1,4 @@
+-- SE: Value assignment outside INTEGER constraint (X.680 16.2, 16.3).
+M575b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+v INTEGER (1..10) ::= 20
+END

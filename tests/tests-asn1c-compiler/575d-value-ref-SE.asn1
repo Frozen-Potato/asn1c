@@ -1,0 +1,5 @@
+-- SE: Value assignment outside referenced type constraint (X.680 16.2, 16.3).
+M575d DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+T ::= INTEGER (1..10)
+v T ::= 20
+END

@@ -1,0 +1,47 @@
+-- OK: Everything is fine
+-- Row 397: nested parameterized instances inside a template (X.683 8.1, 9.2).
+
+M573Imp DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ImpP;
+ImpP { X } ::= SEQUENCE { x X }
+END
+
+M573 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS ImpP FROM M573Imp;
+
+P { X } ::= SEQUENCE { x X }
+H9 ::= P { INTEGER }
+Q1 { Y } ::= SEQUENCE { r P { P { Y } } }
+H1 ::= Q1 { INTEGER }
+
+Q4 { Y } ::= P { P { Y } }
+H4 ::= Q4 { INTEGER }
+
+Q5 { Y } ::= SEQUENCE OF P { P { Y } }
+H5a ::= Q5 { INTEGER }
+H5b ::= Q5 { BOOLEAN }
+
+Q6 { Y } ::= SEQUENCE { r P { P { P { Y } } } }
+H6 ::= Q6 { INTEGER }
+
+PSZ { X, INTEGER: n } ::= SEQUENCE (SIZE (1..n)) OF X
+QSZ { Y, INTEGER: k } ::= SEQUENCE { r PSZ { PSZ { Y, k }, 3 } }
+H7 ::= QSZ { INTEGER, 7 }
+
+Q8 { Y } ::= CHOICE { r P { P { Y } }, s NULL }
+H8a ::= Q8 { INTEGER }
+H8b ::= Q8 { P { BOOLEAN } }
+
+Q10 { Y } ::= SEQUENCE { r P { SEQUENCE { p P { Y } } } }
+H10 ::= Q10 { INTEGER }
+
+QClash { X } ::= SEQUENCE { r ImpP { P { X } } }
+HClash ::= QClash { INTEGER }
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+S CL ::= { { ID 1 T INTEGER } }
+F { CL: Set } ::= SEQUENCE { i CL.&id ({Set}), v CL.&T ({Set}{@i}) }
+R { CL: Set } ::= SEQUENCE { f F { {Set} } }
+HObjSet ::= R { {S} }
+
+END

@@ -1,0 +1,8 @@
+-- SE: Non-contained value outside parent in union with contained subtype (X.680 50.7, 51.3.2).
+
+M571b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+V ::= INTEGER (5..20)
+A ::= INTEGER (1..10) (V | 30)
+
+END

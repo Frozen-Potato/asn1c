@@ -1,0 +1,5 @@
+-- SE: ENUMERATED value assignment outside constraint (X.680 16.2, 16.3).
+M575k DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+E ::= ENUMERATED { a, b, c }
+v E (a | b) ::= c
+END

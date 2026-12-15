@@ -212,6 +212,9 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 	/*
 	 * Check that we don't have a similarly named module.
 	 */
+	ret = asn1f_check_module_oid(arg);
+	RET2RVAL(ret, rvalue);
+
 	TQ_FOR(omod, &arg->asn->modules, mod_next) {
 		int sameNames;
 		if(omod == arg->mod) break;
@@ -862,9 +865,17 @@ default_charlist(const asn1p_value_t *dv, int etype,
 	return any && !expect;
 }
 
+static int is_structured_value(asn1p_expr_type_e etype);
+static int bit_or_octet_value_in_ct(const asn1p_constraint_t *gov_ct,
+				    const asn1p_expr_t *gov_top,
+				    const asn1p_value_t *v);
+static int check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
+				 const asn1p_value_t *v,
+				 asn1p_module_t *vs_mod, int lineno);
+
 static int
 asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
-                                  const char *param_gov) {
+                                  const char *param_gov, int is_val) {
 	asn1p_expr_t *expr = arg->expr;
 	double mantissa_value = 0.0;
 	char *mantissa_text = NULL, *mantissa_b2 = NULL;
@@ -872,12 +883,15 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 	int mres;
 	asn1p_expr_t *top_parent;
 	asn1p_expr_type_e etype;
-	asn1p_value_t *dv = expr->marker.default_value;
+	asn1p_value_t *dv = is_val ? expr->value : expr->marker.default_value;
+	const char *kind = is_val ? "value" : "DEFAULT";
 	const char *what = "";
 	char instbuf[160];
 	int bad = 0;
 
 	if(!dv)
+		return 0;
+	if(is_val && expr->lhs_params && expr->spec_index == -1)
 		return 0;
 	top_parent = asn1f_find_terminal_type(arg, expr);
 	if(!top_parent)
@@ -940,12 +954,14 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					param_of, expr->_lineno,
 					param_gov ? param_gov : "NULL");
 			} else {
-				FATAL("The DEFAULT %s of \"%s\" at line %d%s is not a value "
-					"of its NULL type: NULL (X.680 25.12, 24.3)",
+				FATAL("The %s %s of \"%s\" at line %d%s is not a value "
+					"of its NULL type: NULL (X.680 %s, 24.3)",
+					kind,
 					asn1f_printable_value(dv),
 					expr->Identifier ? expr->Identifier : "?",
 					expr->_lineno,
-					default_instance_of(expr, instbuf, sizeof(instbuf)));
+					default_instance_of(expr, instbuf, sizeof(instbuf)),
+					is_val ? "16.2" : "25.12");
 			}
 			return -1;
 		}
@@ -968,8 +984,9 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					etype == ASN_BASIC_BOOLEAN ? "18.3"
 					: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8");
 			} else {
-				FATAL("The DEFAULT %s of \"%s\" at line %d%s is not a value "
-					"of its %s type: %s (X.680 25.12, %s)",
+				FATAL("The %s %s of \"%s\" at line %d%s is not a value "
+					"of its %s type: %s (X.680 %s, %s)",
+					kind,
 					asn1f_printable_value(dv),
 					expr->Identifier ? expr->Identifier : "?",
 					expr->_lineno,
@@ -979,6 +996,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					etype == ASN_BASIC_BOOLEAN ? "TRUE or FALSE"
 					: etype == ASN_BASIC_INTEGER ? "a number or a name of the type"
 					: "an enumerator name",
+					is_val ? "16.2" : "25.12",
 					etype == ASN_BASIC_BOOLEAN ? "18.3"
 					: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8");
 			}
@@ -1005,8 +1023,9 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				: "UniversalString, UTF8String or BMPString types",
 				param_gov ? param_gov : "?");
 		} else {
-			FATAL("The DEFAULT %s of \"%s\" at line %d%s is a %s, which can "
+			FATAL("The %s %s of \"%s\" at line %d%s is a %s, which can "
 				"only be used in value notation for %s (X.680 41.8)",
+				kind,
 				asn1f_printable_value(dv),
 				expr->Identifier ? expr->Identifier : "?", expr->_lineno,
 				default_instance_of(expr, instbuf, sizeof(instbuf)),
@@ -1031,12 +1050,13 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 						param_of, expr->_lineno,
 						param_gov ? param_gov : "?");
 				} else {
-					FATAL("The DEFAULT %s of \"%s\" at line %d%s has a "
+					FATAL("The %s %s of \"%s\" at line %d%s has a "
 						"Quadruple or a Tuple of a kind the type does "
 						"not allow: a Quadruple is only for "
 						"UniversalString, UTF8String or BMPString "
 						"types, a Tuple only for IA5String types "
 						"(X.680 41.8)",
+						kind,
 						asn1f_printable_value(dv),
 						expr->Identifier ? expr->Identifier : "?",
 						expr->_lineno,
@@ -1067,10 +1087,11 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				param_of, expr->_lineno,
 				param_gov ? param_gov : "?");
 		} else {
-			FATAL("The DEFAULT %s of \"%s\" at line %d%s has a comma "
+			FATAL("The %s %s of \"%s\" at line %d%s has a comma "
 				"that no component value precedes or follows; "
 				"a SequenceOfValue is a list of values "
 				"(X.680 26.3)",
+				kind,
 				asn1f_printable_value(dv),
 				expr->Identifier ? expr->Identifier : "?",
 				expr->_lineno,
@@ -1079,25 +1100,31 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		return -1;
 	}
 
-	if(!bad && !expr->combined_constraints)
+	if(!bad && !expr->combined_constraints
+	   && !(is_val && is_structured_value(etype)))
 		return 0;
 	if(bad) {
 		/* judged above */
-	} else if(etype == ASN_BASIC_INTEGER && dv->type == ATV_INTEGER) {
-		asn1cnst_range_t *r = asn1constraint_compute_constraint_range(
-			expr->Identifier, etype, expr->combined_constraints,
-			ACT_EL_RANGE, 0, 0, CPR_noflags);
-		if(r) {
-			if(!r->extensible && !r->incompatible && !r->empty_constraint) {
-				if(r->left.type == ARE_VALUE
-				   && dv->value.v_integer < r->left.value) bad = 1;
-				if(r->right.type == ARE_VALUE
-				   && dv->value.v_integer > r->right.value) bad = 1;
+	} else if((etype == ASN_BASIC_INTEGER
+		   || etype == ASN_BASIC_ENUMERATED)
+		  && dv->type == ATV_INTEGER) {
+		if(etype == ASN_BASIC_INTEGER) {
+			asn1cnst_range_t *r = asn1constraint_compute_constraint_range(
+				expr->Identifier, etype, expr->combined_constraints,
+				ACT_EL_RANGE, 0, 0, CPR_noflags);
+			if(r) {
+				if(!r->extensible && !r->incompatible && !r->empty_constraint) {
+					if(r->left.type == ARE_VALUE
+					   && dv->value.v_integer < r->left.value) bad = 1;
+					if(r->right.type == ARE_VALUE
+					   && dv->value.v_integer > r->right.value) bad = 1;
+				}
+				asn1constraint_range_free(r);
 			}
-			asn1constraint_range_free(r);
 		}
 		/* the gaps of a union and the EXCEPT parts */
-		if(asn1constraint_int_in_subtype(expr->combined_constraints,
+		if(expr->combined_constraints
+		   && asn1constraint_int_in_subtype(expr->combined_constraints,
 				dv->value.v_integer) == 0) bad = 1;
 	} else if(etype == ASN_BASIC_REAL && dv->type == ATV_REAL
 		  && dv->value.v_double == dv->value.v_double) {
@@ -1146,11 +1173,11 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		free(mantissa_b2);
 		free(mantissa_b2e);
 	} else if((etype == ASN_BASIC_OCTET_STRING || etype == ASN_BASIC_BIT_STRING)
-		  && dv->type == ATV_BITVECTOR
-		  && dv->value.binary_vector.size_in_bits >= 0) {
-		asn1c_integer_t sz = dv->value.binary_vector.size_in_bits;
-		if(etype == ASN_BASIC_OCTET_STRING) sz = (sz + 7) / 8;
-		if(asn1constraint_size_in_subtype(expr->combined_constraints, sz) == 0) {
+		  && (dv->type == ATV_BITVECTOR
+		      || (etype == ASN_BASIC_BIT_STRING
+			  && dv->type == ATV_UNPARSED))) {
+		if(bit_or_octet_value_in_ct(expr->combined_constraints,
+					    top_parent, dv) == 0) {
 			bad = 1;
 			what = " (the SIZE)";
 		}
@@ -1197,14 +1224,25 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			bad = 1;
 		}
 	} else if((etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF)
-		  && dv->type == ATV_UNPARSED) {
+		  && (dv->type == ATV_UNPARSED
+		      || dv->type == ATV_TUPLE
+		      || dv->type == ATV_QUADRUPLE)) {
 		/* the unit of the SIZE is the component value (X.680 51.5.4) */
-		int n = default_brace_count(dv);
-		if(n >= 0 && asn1constraint_size_in_subtype(
+		int n = (dv->type == ATV_TUPLE) ? 2
+			: (dv->type == ATV_QUADRUPLE) ? 4
+			: default_brace_count(dv);
+		if(n >= 0 && expr->combined_constraints
+		   && asn1constraint_size_in_subtype(
 				expr->combined_constraints, n) == 0) {
 			bad = 1;
 			what = " (the SIZE)";
 		}
+	}
+	if(!bad && is_val && is_structured_value(etype)) {
+		if(check_struct_val_against_members(
+				arg, top_parent, dv, expr->module,
+				expr->_lineno))
+			bad = 1;
 	}
 	if(bad) {
 		if(param_of) {
@@ -1217,13 +1255,15 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				param_gov ? param_gov : "?",
 				what);
 		} else {
-			FATAL("The DEFAULT %s of \"%s\" at line %d%s is outside the "
+			FATAL("The %s %s of \"%s\" at line %d%s is outside the "
 				"subtype of its type%s; it must be a value of the type "
-				"including its constraints (X.680 25.12, 51.2 - 51.7)",
+				"including its constraints (X.680 %s, 51.2 - 51.7)",
+				kind,
 				asn1f_printable_value(dv),
 				expr->Identifier ? expr->Identifier : "?", expr->_lineno,
 				default_instance_of(expr, instbuf, sizeof(instbuf)),
-				what);
+				what,
+				is_val ? "16.2, 16.3" : "25.12");
 		}
 		return -1;
 	}
@@ -1232,7 +1272,27 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 
 static int
 asn1f_check_default_in_subtype(arg_t *arg) {
-	return asn1f_check_default_in_subtype_ex(arg, NULL, NULL);
+	int ret = 0;
+	if(arg->expr->marker.default_value)
+		ret = asn1f_check_default_in_subtype_ex(arg, NULL, NULL, 0);
+	if(!ret && arg->expr->meta_type == AMT_VALUE && arg->expr->value) {
+		asn1p_expr_t *expr = arg->expr;
+		int had_cc = (expr->combined_constraints != NULL);
+		if(!had_cc) {
+			expr->meta_type = (expr->expr_type == A1TC_REFERENCE)
+				? AMT_TYPEREF : AMT_TYPE;
+			ret = asn1constraint_pullup(arg);
+			expr->meta_type = AMT_VALUE;
+		}
+		if(!ret)
+			ret = asn1f_check_default_in_subtype_ex(
+				arg, NULL, NULL, 1);
+		if(!had_cc && expr->combined_constraints) {
+			asn1p_constraint_free(expr->combined_constraints);
+			expr->combined_constraints = NULL;
+		}
+	}
+	return ret;
 }
 
 static const char *
@@ -1430,7 +1490,7 @@ check_real_value_in_subtype(const asn1p_value_t *v,
 		if(v->real_b2m)
 			return asn1constraint_real_b2_in_subtype(
 				gov_ct, d, v->real_b2m, v->real_b2e) == 0;
-		if(asn1p_value_real_beyond(v))
+		if(v->real_text)
 			return asn1constraint_real_text_in_subtype(
 				gov_ct, d, v->real_text) == 0;
 		return asn1constraint_real_in_subtype(gov_ct, d) == 0;
@@ -1481,8 +1541,19 @@ check_real_valueset_in_subtype(const asn1p_constraint_t *vs_ct,
 			     || vs_ct->type == ACT_EL_ULRANGE);
 		double lo = 0.0, hi = 0.0;
 		int lo_nan = 0, hi_nan = 0;
-		if(check_exc_rhs)
+		if(check_exc_rhs) {
+			if(vs_ct->range_start
+			   && vs_ct->range_start->type != ATV_MIN
+			   && check_real_value_in_subtype(
+					vs_ct->range_start, gov_ct))
+				return 1;
+			if(vs_ct->range_stop
+			   && vs_ct->range_stop->type != ATV_MAX
+			   && check_real_value_in_subtype(
+					vs_ct->range_stop, gov_ct))
+				return 1;
 			return 0;
+		}
 		if(!real_val_to_double(vs_ct->range_start, &lo, &lo_nan)
 		   || !real_val_to_double(vs_ct->range_stop, &hi, &hi_nan)
 		   || lo_nan || hi_nan)
@@ -2844,7 +2915,7 @@ asn1f_check_param_governors(arg_t *arg) {
 			RET2RVAL(ret, rvalue);
 		}
 		if(!ret) {
-			ret = asn1f_check_default_in_subtype_ex(&garg, param_of, param_gov);
+			ret = asn1f_check_default_in_subtype_ex(&garg, param_of, param_gov, 0);
 			RET2RVAL(ret, rvalue);
 		}
 
@@ -3267,10 +3338,14 @@ asn1f_check_constraints(arg_t *arg) {
 		return rvalue;
 	}
 
-	if(etype == ASN_BASIC_OBJECT_IDENTIFIER && arg->expr->constraints
+	if((etype == ASN_BASIC_OBJECT_IDENTIFIER
+	    || etype == ASN_BASIC_RELATIVE_OID)
+	   && arg->expr->constraints
 	   && !(arg->expr->_mark & TM_OID_CHECKED)) {
 		arg->expr->_mark |= TM_OID_CHECKED;
-		if(asn1f_check_oid_constraints(arg, arg->expr->constraints))
+		if((etype == ASN_BASIC_RELATIVE_OID
+		    ? asn1f_check_roid_constraints(arg, arg->expr->constraints)
+		    : asn1f_check_oid_constraints(arg, arg->expr->constraints)))
 			return -1;
 	}
 	if(arg->expr->ioc_table && arg->expr->meta_type != AMT_OBJECTCLASS) {
@@ -3299,9 +3374,25 @@ asn1f_check_constraints(arg_t *arg) {
 							   ? val->_lineno
 							   : arg->expr->_lineno))
 						return -1;
+				} else if(ftype
+					  && ftype->expr_type == ASN_BASIC_RELATIVE_OID) {
+					val->_mark |= TM_OID_CHECKED;
+					if(asn1f_check_roid_value(
+						   arg, val->value,
+						   val->_lineno
+							   ? val->_lineno
+							   : arg->expr->_lineno))
+						return -1;
 				}
 			}
 		}
+	}
+
+	if(etype == ASN_BASIC_REAL && !rvalue) {
+		ret = check_constraint_values_against_parent(
+			arg, arg->expr, top_parent);
+		RET2RVAL(ret, rvalue);
+		if(rvalue) return rvalue;
 	}
 
 	int warned_empty_root = 0;
@@ -3339,7 +3430,7 @@ asn1f_check_constraints(arg_t *arg) {
 		asn1constraint_range_free(range);
 	}
 
-	if(!rvalue) {
+	if(etype != ASN_BASIC_REAL && !rvalue) {
 		ret = check_constraint_values_against_parent(
 			arg, arg->expr, top_parent);
 		RET2RVAL(ret, rvalue);

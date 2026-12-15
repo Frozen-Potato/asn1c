@@ -1,0 +1,7 @@
+-- SE: Undefined OID arc inside braced single-value constraint (X.680 32.3).
+
+M574c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= OBJECT IDENTIFIER ({ foo 2 })
+
+END

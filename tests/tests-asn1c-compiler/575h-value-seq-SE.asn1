@@ -1,0 +1,5 @@
+-- SE: SEQUENCE value assignment with member outside constraint (X.680 16.2, 16.3).
+M575h DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+S ::= SEQUENCE { x INTEGER (1..10) }
+v S ::= { x 20 }
+END

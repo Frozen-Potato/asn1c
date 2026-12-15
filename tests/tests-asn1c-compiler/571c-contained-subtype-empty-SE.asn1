@@ -1,0 +1,8 @@
+-- SE: Empty intersection with contained subtype (X.680 49.7, 51.3.2).
+
+M571c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+V ::= INTEGER (15..20)
+A ::= INTEGER (1..10) (V)
+
+END
