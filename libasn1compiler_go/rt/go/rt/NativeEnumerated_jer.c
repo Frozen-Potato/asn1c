@@ -55,24 +55,21 @@ NativeEnumerated_encode_jer(const asn_TYPE_descriptor_t *td,
                             const void *sptr, int ilevel,
                             enum jer_encoder_flags_e flags,
                             asn_app_consume_bytes_f *cb, void *app_key) {
-    const asn_INTEGER_specifics_t *specs =
-        (const asn_INTEGER_specifics_t *)td->specifics;
     asn_enc_rval_t er = {0, 0, 0};
     const asn_int_t *native = (const asn_int_t *)sptr;
-    const asn_INTEGER_enum_map_t *el;
+    const char *text;
 
-    (void)constraints;
     (void)ilevel;
     (void)flags;
 
     if(!native) ASN__ENCODE_FAILED;
 
-    el = INTEGER_map_value2enum(specs, *native);
-    if(!el) {
+    text = ENUMERATED_jer_text(td, constraints, *native);
+    if(!text) {
         ASN_DEBUG("ASN.1 forbids dealing with unknown value of ENUMERATED type");
         ASN__ENCODE_FAILED;
     }
-    er.encoded = asn__format_to_callback(cb, app_key, "\"%s\"", el->enum_name);
+    er.encoded = jer_write_string(text, strlen(text), cb, app_key);
     if(er.encoded < 0) ASN__ENCODE_FAILED;
     ASN__ENCODED_OK(er);
 }

@@ -80,6 +80,32 @@ jer_write_escaped_codepoint(uint32_t codepoint, asn_app_consume_bytes_f *cb,
 	return cb(bytes, length, key) < 0 ? -1 : (ssize_t)length;
 }
 
+ssize_t
+jer_write_string(const char *text, size_t size,
+                 asn_app_consume_bytes_f *cb, void *key) {
+    size_t i, start = 0;
+    ssize_t written = 2;
+    if(cb("\"", 1, key) < 0) return -1;
+    for(i = 0; i < size; i++) {
+        unsigned char c = text[i];
+        ssize_t escaped;
+        if(c >= 0x20 && c != '"' && c != '\\') continue;
+        if(i > start && cb(text + start, i - start, key) < 0) return -1;
+        escaped = jer_write_escaped_codepoint(c, cb, key);
+        if(escaped < 0) return -1;
+        written += (ssize_t)(i - start) + escaped;
+        start = i + 1;
+    }
+    if(size > start && cb(text + start, size - start, key) < 0) return -1;
+    return cb("\"", 1, key) < 0 ? -1 : written + (ssize_t)(size - start);
+}
+
+const char *
+jer_member_name(const asn_TYPE_member_t *member) {
+    const asn_jer_constraints_t *constraints = member->encoding_constraints.jer_constraints;
+    return constraints && constraints->wire_name ? constraints->wire_name : member->name;
+}
+
 /*
  * This is a helper function for jer_fprint, which directs all incoming data
  * into the provided file descriptor.

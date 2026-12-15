@@ -160,7 +160,10 @@ extern int asn1p_debug;
     TOK_INTERSECTION = 361,        /* TOK_INTERSECTION  */
     TOK_UNION = 362,               /* TOK_UNION  */
     TOK_TwoDots = 363,             /* ".."  */
-    TOK_ThreeDots = 364            /* "..."  */
+    TOK_ThreeDots = 364,           /* "..."  */
+    TOK_jer_base64 = 365,          /* TOK_jer_base64  */
+    TOK_jer_instruction = 366,     /* TOK_jer_instruction  */
+    TOK_jer_control = 367          /* TOK_jer_control  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -183,6 +186,13 @@ union YYSTYPE
 	asn1p_oid_t		*a_oid;		/* Object Identifier */
 	asn1p_oid_arc_t		 a_oid_arc;	/* Single OID's arc */
 	struct asn1p_type_tag_s	 a_tag;		/* A tag */
+    struct {
+        struct asn1p_type_tag_s tag;
+        enum asn1p_jer_base64 base64;
+        struct asn1p_jer_prefix jer;
+    } a_prefix;
+    struct asn1p_jer_target *jer_targets;
+    struct asn1p_jer_instruction *jer_instruction;
 	asn1p_ref_t		*a_ref;		/* Reference to custom type */
 	asn1p_wsyntx_t		*a_wsynt;	/* WITH SYNTAX contents */
 	asn1p_wsyntx_chunk_t	*a_wchunk;	/* WITH SYNTAX chunk */
@@ -204,7 +214,7 @@ union YYSTYPE
 		struct asn1p_type_tag_s tag;
 	} tv_nametag;
 
-#line 208 "asn1p_y.h"
+#line 218 "asn1p_y.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

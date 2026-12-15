@@ -1,4 +1,11 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): C and Go JER honor final BASE64, NAME and TEXT
+      encoding instructions (X.697 15, 16, 18, 25.2), from type prefixes and
+      the JER encoding control section, with inheritance and cancellation
+      (X.697 9.9, 12, 13); BASE64 inside CONTAINING is checked and decoding
+      requires canonical Base64 (KNOWN-ISSUES row 391). UNWRAPPED, ARRAY and
+      OBJECT are still ignored with a warning (rows 407-409).
+      Tests: check-640, check-646, check-648.
     * Fixed (WIRE CHANGE): a structured DEFAULT containing UTCTime or
       GeneralizedTime is compared by asn_default_cmp() using
       UTCTime_default_cmp / GeneralizedTime_default_cmp per time value instead

@@ -19,6 +19,7 @@
  * as it does for any user defined constraint, and the fixer finds the marker
  * and makes an object set of it (asn1f_hoist_table_object_sets()).
  */
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -463,6 +464,248 @@ format_prefix_desc(char *buf, size_t bsz, const int *toks,
 }
 
 static int
+jer_base64_instruction(const int *tokens, const YYSTYPE *values, int count) {
+    int negated = count == 2 && tokens[0] == TOK_capitalreference
+                   && !strcmp(values[0].tv_str, "NOT");
+    if(count != 1 + negated || tokens[negated] != TOK_capitalreference
+       || strcmp(values[negated].tv_str, "BASE64"))
+        return A1J_BASE64_UNSET;
+    return negated ? A1J_BASE64_CANCEL : A1J_BASE64_ENABLE;
+}
+
+static int
+jer_word(int token, const YYSTYPE *value, const char *word) {
+    return token == TOK_capitalreference && !strcmp(value->tv_str, word);
+}
+
+static int
+jer_parse_instruction(const int *tokens, const YYSTYPE *values, int count,
+                      struct asn1p_jer_instruction **result) {
+    int negate = count > 1 && jer_word(tokens[0], &values[0], "NOT");
+    int kind, pos = 1;
+    struct asn1p_jer_instruction *ins;
+    struct asn1p_jer_change **tail;
+
+    if(count <= negate) return 0;
+    for(kind = 0; kind < A1J_KIND_COUNT; kind++)
+        if(jer_word(tokens[negate], &values[negate],
+                    asn1p_jer_instruction_names[kind])) break;
+    if(kind == A1J_KIND_COUNT || (negate && count != 2)) return 0;
+
+    ins = calloc(1, sizeof(*ins));
+    if(!ins) return -1;
+    ins->refs = 1;
+    ins->kind = kind;
+    ins->negate = negate;
+    tail = &ins->changes;
+
+    while(!negate) {
+        struct asn1p_jer_change *change = calloc(1, sizeof(*change));
+        if(!change) goto no_memory;
+        *tail = change;
+        tail = &change->next;
+        if(kind == A1J_TEXT) {
+            if(pos >= count) goto unsupported;
+            if(tokens[pos] == TOK_identifier) {
+                change->identifier = strdup(values[pos].tv_str);
+                if(!change->identifier) goto no_memory;
+            } else if(tokens[pos] != TOK_ALL) {
+                goto unsupported;
+            }
+            pos++;
+        }
+        if(count - pos < 2 || !jer_word(tokens[pos], &values[pos], "AS"))
+            goto unsupported;
+        pos++;
+        if(tokens[pos] == TOK_cstring) {
+            change->literal = strdup(values[pos].tv_opaque.buf);
+            if(!change->literal) goto no_memory;
+        } else {
+            int casing;
+            for(casing = 1; asn1p_jer_case_names[casing]; casing++)
+                if(jer_word(tokens[pos], &values[pos],
+                            asn1p_jer_case_names[casing])) break;
+            if(!asn1p_jer_case_names[casing]) goto unsupported;
+            change->casing = casing;
+        }
+        if(++pos == count) break;
+        if(kind != A1J_TEXT || tokens[pos++] != ',') goto unsupported;
+    }
+
+    *result = ins;
+    return 1;
+
+unsupported:
+    asn1p_jer_release(ins);
+    return 0;
+no_memory:
+    asn1p_jer_release(ins);
+    return -1;
+}
+
+/*
+ * Read an instruction whose opening bracket has already been consumed.
+ * For a type prefix, the caller may already have looked ahead at some tokens.
+ */
+static int
+jer_read_instruction(const int *prefix_tokens, const YYSTYPE *prefix_values,
+                     int count, int (*lex)(void), int *base64,
+                     struct asn1p_jer_instruction **ins, int *end_token) {
+    int capacity = WRAP_QUEUE;
+    int *tokens = malloc((size_t)capacity * sizeof(*tokens));
+    YYSTYPE *values = malloc((size_t)capacity * sizeof(*values));
+    int result = -1, i;
+
+    if(!tokens || !values) {
+        for(i = 0; i < count; i++) {
+            YYSTYPE value = prefix_values[i];
+            free_prefix_tok(prefix_tokens[i], &value);
+        }
+        free(tokens);
+        free(values);
+        return -1;
+    }
+    for(i = 0; i < count; i++) {
+        tokens[i] = prefix_tokens[i];
+        values[i] = prefix_values[i];
+    }
+    while((*end_token = lex()) > 0 && *end_token != ']') {
+        if(count == capacity) {
+            int *next_tokens;
+            YYSTYPE *next_values;
+            if(capacity > INT_MAX / 2) goto overflow;
+            capacity *= 2;
+            if((size_t)capacity > SIZE_MAX / sizeof(*values)) goto overflow;
+            next_tokens = realloc(tokens, (size_t)capacity * sizeof(*tokens));
+            if(!next_tokens) goto overflow;
+            tokens = next_tokens;
+            next_values = realloc(values, (size_t)capacity * sizeof(*values));
+            if(!next_values) goto overflow;
+            values = next_values;
+        }
+        tokens[count] = *end_token;
+        values[count++] = asn1p_lval;
+    }
+    if(*end_token == ']') {
+        *base64 = jer_base64_instruction(tokens, values, count);
+        result = *base64 ? 1 : jer_parse_instruction(tokens, values, count, ins);
+    }
+    goto done;
+overflow:
+    free_prefix_tok(*end_token, &asn1p_lval);
+    *end_token = -1;
+done:
+    for(i = 0; i < count; i++) free_prefix_tok(tokens[i], &values[i]);
+    free(tokens);
+    free(values);
+    return result;
+}
+
+static struct asn1p_jer_target *
+jer_control_target(int *token) {
+    enum asn1p_jer_target_kind kind;
+    char *module = NULL;
+    struct asn1p_jer_target *target;
+    switch(*token) {
+    case TOK_ALL:
+        *token = asn1p_lex_raw();
+        kind = A1J_TARGET_ALL;
+        if(*token == TOK_IMPORTS) {
+            *token = asn1p_lex_raw();
+            if(*token != TOK_FROM) return NULL;
+            *token = asn1p_lex_raw();
+            if(!is_refname(*token)) return NULL;
+            kind = A1J_TARGET_IMPORTS;
+            module = asn1p_lval.tv_str;
+            *token = asn1p_lex_raw();
+        }
+        break;
+    case TOK_CHOICE:
+        kind = A1J_TARGET_CHOICE;
+        *token = asn1p_lex_raw();
+        break;
+    case TOK_ENUMERATED:
+        kind = A1J_TARGET_ENUMERATED;
+        *token = asn1p_lex_raw();
+        break;
+    case TOK_OCTET:
+    case TOK_SET: {
+        int octet = *token == TOK_OCTET;
+        *token = asn1p_lex_raw();
+        if(*token != (octet ? TOK_STRING : TOK_OF)) return NULL;
+        kind = octet ? A1J_TARGET_OCTET_STRING : A1J_TARGET_SET_OF;
+        *token = asn1p_lex_raw();
+        break;
+    }
+    case TOK_SEQUENCE:
+        kind = A1J_TARGET_SEQUENCE;
+        *token = asn1p_lex_raw();
+        break;
+    default:
+        return NULL;
+    }
+    target = calloc(1, sizeof(*target));
+    if(!target) {
+        free(module);
+        return NULL;
+    }
+    target->kind = kind;
+    target->from_module = module;
+    return target;
+}
+
+static int
+lex_jer_control(void) {
+    struct asn1p_jer_target *targets = NULL, **tail = &targets;
+    int token = asn1p_lex_raw();
+    int ignored = 0;
+    int line = asn1p_lineno;
+    struct asn1p_jer_instruction *ins = NULL;
+
+    while(token > 0 && token != TOK_END && token != TOK_ENCODING_CONTROL) {
+        int instruction = 0;
+        if(token != '[') goto malformed;
+        if(jer_read_instruction(NULL, NULL, 0, asn1p_lex_raw,
+                                &instruction, &ins, &token) < 0) goto malformed;
+        token = asn1p_lex_raw();
+        if(!instruction && !ins) ignored = 1;
+
+        for(;;) {
+            struct asn1p_jer_target *target = jer_control_target(&token);
+            if(!target) goto malformed;
+            target->base64 = instruction;
+            target->instruction = asn1p_jer_retain(ins);
+            if(instruction || ins) {
+                *tail = target;
+                tail = &target->next;
+            } else {
+                asn1p_jer_targets_free(target);
+            }
+            if(token != ',') break;
+            token = asn1p_lex_raw();
+        }
+        asn1p_jer_release(ins);
+        ins = NULL;
+    }
+
+    if(ignored)
+        fprintf(stderr, "WARNING: ENCODING-CONTROL JER specification at "
+                "%s:%d contains ignored encoding instructions\n",
+                asn1p_parse_debug_filename, line);
+    q_push(token, &asn1p_lval);
+    asn1p_lval.jer_targets = targets;
+    return TOK_jer_control;
+
+malformed:
+    asn1p_jer_release(ins);
+    free_prefix_tok(token, &asn1p_lval);
+    asn1p_jer_targets_free(targets);
+    fprintf(stderr, "Invalid ENCODING-CONTROL JER assignment at %s:%d "
+            "(X.697 11.1 and 12.1.4)\n", asn1p_parse_debug_filename, line);
+    return -1;
+}
+
+static int
 handle_bracket_prefix(void) {
 	int ptok[WRAP_QUEUE - 1];
 	YYSTYPE plv[WRAP_QUEUE - 1];
@@ -478,9 +721,53 @@ handle_bracket_prefix(void) {
 		if(tk == ']' || tk <= 0) break;
 	}
 	if(n == 0 || ptok[n - 1] != ']') {
+        int skip = n >= 2 && ptok[1] == ':'
+                 && jer_word(ptok[0], &plv[0], "JER") ? 2 : 0;
+        if(n == WRAP_QUEUE - 2 && (skip || mod_enc_ref == ENC_JER)
+           && jer_word(ptok[skip], &plv[skip], "TEXT")) {
+            struct asn1p_jer_instruction *ins = NULL;
+            int base64, end_token;
+            for(i = 0; i < skip; i++) free_prefix_tok(ptok[i], &plv[i]);
+            int parsed = jer_read_instruction(ptok + skip, plv + skip, n - skip,
+                                              lex_merged, &base64, &ins, &end_token);
+            if(parsed < 0) return -1;
+            if(!parsed) {
+                fprintf(stderr, "WARNING: [JER:TEXT] encoding instruction at %s:%d "
+                        "ignored; encodings do not follow it\n", fn, line);
+                return SKIP_PREFIX;
+            }
+            asn1p_lval.jer_instruction = ins;
+            return TOK_jer_instruction;
+        }
 		for(i = 0; i < n; i++) q_push(ptok[i], &plv[i]);
 		return '[';
 	}
+
+    {
+        int explicit_ref = n >= 3 && ptok[0] == TOK_capitalreference
+                       && ptok[1] == ':';
+        int is_jer = explicit_ref ? !strcmp(plv[0].tv_str, "JER")
+                                  : mod_enc_ref == ENC_JER;
+        int skip = explicit_ref ? 2 : 0;
+        int instruction = is_jer ? jer_base64_instruction(
+            ptok + skip, plv + skip, n - 1 - skip) : A1J_BASE64_UNSET;
+        if(instruction) {
+            for(i = 0; i < n; i++) free_prefix_tok(ptok[i], &plv[i]);
+            asn1p_lval.a_int = instruction;
+            return TOK_jer_base64;
+        }
+        if(is_jer) {
+            struct asn1p_jer_instruction *ins = NULL;
+            int parsed = jer_parse_instruction(ptok + skip, plv + skip,
+                                               n - 1 - skip, &ins);
+            if(parsed) {
+                for(i = 0; i < n; i++) free_prefix_tok(ptok[i], &plv[i]);
+                if(parsed < 0) return -1;
+                asn1p_lval.jer_instruction = ins;
+                return TOK_jer_instruction;
+            }
+        }
+    }
 
 	if(n >= 3 && ptok[0] == TOK_capitalreference && ptok[1] == ':') {
 		if(strcmp(plv[0].tv_str, "TAG") == 0) {
@@ -572,7 +859,7 @@ again:
 
 	if(!from_queue && prev_tok == TOK_ENCODING_CONTROL
 	   && t == TOK_capitalreference) {
-		ec_pending = 1;
+		ec_pending = !strcmp(asn1p_lval.tv_str, "JER") ? 2 : 1;
 	}
 
 	/*
@@ -642,7 +929,11 @@ lex_merged(void) {
 		asn1p_lexer_hack_pop_state();
 	}
 
-	if(ec_pending) {
+	if(ec_pending == 2) {
+        ec_pending = 0;
+        return lex_jer_control();
+    }
+    if(ec_pending) {
 		ec_pending = 0;
 		asn1p_lexer_hack_push_encoding_control();
 	}

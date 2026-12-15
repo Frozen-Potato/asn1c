@@ -151,6 +151,13 @@ static asn1p_module_t *currentModule;
 	asn1p_oid_t		*a_oid;		/* Object Identifier */
 	asn1p_oid_arc_t		 a_oid_arc;	/* Single OID's arc */
 	struct asn1p_type_tag_s	 a_tag;		/* A tag */
+    struct {
+        struct asn1p_type_tag_s tag;
+        enum asn1p_jer_base64 base64;
+        struct asn1p_jer_prefix jer;
+    } a_prefix;
+    struct asn1p_jer_target *jer_targets;
+    struct asn1p_jer_instruction *jer_instruction;
 	asn1p_ref_t		*a_ref;		/* Reference to custom type */
 	asn1p_wsyntx_t		*a_wsynt;	/* WITH SYNTAX contents */
 	asn1p_wsyntx_chunk_t	*a_wchunk;	/* WITH SYNTAX chunk */
@@ -293,6 +300,12 @@ static asn1p_module_t *currentModule;
 /* Misc tags */
 %token			TOK_TwoDots		".."
 %token			TOK_ThreeDots	"..."
+%token <a_int> TOK_jer_base64
+%token <jer_instruction> TOK_jer_instruction
+%destructor { asn1p_jer_release($$); } TOK_jer_instruction
+%destructor { asn1p_jer_clear(&$$.jer); } <a_prefix>
+%token <jer_targets> TOK_jer_control
+%destructor { asn1p_jer_targets_free($$); } TOK_jer_control
 
 
 /*
@@ -383,7 +396,8 @@ static asn1p_module_t *currentModule;
 %type	<tv_opaque>		OpaqueFirstToken
 %type	<a_tag>			Tag 		/* [UNIVERSAL 0] IMPLICIT */
 %type	<a_tag>			TagClass TagTypeValue TagPlicit
-%type	<a_tag>			optTag		/* [UNIVERSAL 0] IMPLICIT */
+%type <a_prefix> optTag
+%type <a_prefix> optJerInstructions
 %type	<a_constr>		optConstraint
 %type	<a_constr>		optManyConstraints  /* Only for Type */
 %type	<a_constr>		ManyConstraints
@@ -480,6 +494,7 @@ ModuleDefinition:
 		if($8) {
 			asn1p_module_t tmp = *($$);
 			*($$) = *($8);
+            $$->has_jer_prefix = tmp.has_jer_prefix;
 			*($8) = tmp;
 			asn1p_module_free($8);
 		} else {
@@ -673,6 +688,12 @@ Assignment:
 		assert($1->meta_type != AMT_INVALID);
 		asn1p_module_member_add($$, $1);
 	}
+    | TOK_ENCODING_CONTROL TOK_capitalreference TOK_jer_control {
+        free($2);
+        $$ = asn1p_module_new();
+        checkmem($$);
+        $$->jer_targets = $3;
+    }
 	| TOK_ENCODING_CONTROL TOK_capitalreference {
 		fprintf(stderr,
 			"WARNING: ENCODING-CONTROL %s "
@@ -1483,7 +1504,9 @@ Type: TaggedType;
 TaggedType:
     optTag UntaggedType {
         $$ = $2;
-        $$->tag = $1;
+        $$->tag = $1.tag;
+        $$->jer_base64 = $1.base64;
+        $$->jer_prefix = $1.jer;
     }
     ;
 
@@ -1534,7 +1557,9 @@ UntaggedType:
 MaybeIndirectTaggedType:
     optTag MaybeIndirectTypeDeclaration optManyConstraints {
 		$$ = $2;
-		$$->tag = $1;
+		$$->tag = $1.tag;
+        $$->jer_base64 = $1.base64;
+        $$->jer_prefix = $1.jer;
 		/*
 		 * Outer constraint for SEQUENCE OF and SET OF applies
 		 * to the inner type.
@@ -1611,7 +1636,9 @@ ConcreteTypeDeclaration:
 		$$->expr_type = ASN_CONSTR_SEQUENCE_OF;
 		$$->meta_type = AMT_TYPE;
 		$6->Identifier = $4;
-		$6->tag = $5;
+		$6->tag = $5.tag;
+		$6->jer_base64 = $5.base64;
+        $6->jer_prefix = $5.jer;
 		asn1p_expr_add($$, $6);
 	}
 	| TOK_SET optSizeOrConstraint TOK_OF optIdentifier optTag MaybeIndirectTypeDeclaration {
@@ -1621,7 +1648,9 @@ ConcreteTypeDeclaration:
 		$$->expr_type = ASN_CONSTR_SET_OF;
 		$$->meta_type = AMT_TYPE;
 		$6->Identifier = $4;
-		$6->tag = $5;
+		$6->tag = $5.tag;
+		$6->jer_base64 = $5.base64;
+        $6->jer_prefix = $5.jer;
 		asn1p_expr_add($$, $6);
 	}
 	| TOK_ANY 					{
@@ -2667,9 +2696,36 @@ RealValue:
  */
 
 optTag:
-	{ memset(&$$, 0, sizeof($$)); }
-	| Tag { $$ = $1; }
-	;
+    { memset(&$$, 0, sizeof($$)); }
+    | Tag optJerInstructions {
+        $$ = $2;
+        $$.tag = $1;
+    }
+    | TOK_jer_base64 optTag {
+        currentModule->has_jer_prefix = 1;
+        $$ = $2;
+        $$.base64 = $1;
+    }
+    | TOK_jer_instruction optTag {
+        currentModule->has_jer_prefix = 1;
+        $$ = $2;
+        asn1p_jer_set(&$$.jer, $1);
+    }
+    ;
+
+optJerInstructions:
+    { memset(&$$, 0, sizeof($$)); }
+    | TOK_jer_base64 optJerInstructions {
+        currentModule->has_jer_prefix = 1;
+        $$ = $2;
+        $$.base64 = $1;
+    }
+    | TOK_jer_instruction optJerInstructions {
+        currentModule->has_jer_prefix = 1;
+        $$ = $2;
+        asn1p_jer_set(&$$.jer, $1);
+    }
+    ;
 
 Tag:
 	TagTypeValue TagPlicit {

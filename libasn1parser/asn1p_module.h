@@ -16,6 +16,57 @@ typedef struct asn1p_s {
 asn1p_t *asn1p_new(void);
 void asn1p_delete(asn1p_t *asn);
 
+enum asn1p_jer_target_kind {
+    A1J_TARGET_ALL,
+    A1J_TARGET_CHOICE,
+    A1J_TARGET_ENUMERATED,
+    A1J_TARGET_OCTET_STRING,
+    A1J_TARGET_SEQUENCE,
+    A1J_TARGET_SET_OF,
+    A1J_TARGET_IMPORTS
+};
+
+enum asn1p_jer_kind { A1J_NAME, A1J_TEXT, A1J_KIND_COUNT };
+enum asn1p_jer_case {
+    A1J_LITERAL, A1J_CAPITALIZED, A1J_UPPERCASED, A1J_UPPERCAMELCASED,
+    A1J_LOWERCASED, A1J_LOWERCAMELCASED
+};
+
+struct asn1p_jer_change {
+    enum asn1p_jer_case casing;
+    char *literal;
+    char *identifier;  /* NULL is ALL in TEXT, or the component for NAME. */
+    struct asn1p_jer_change *next;
+};
+
+struct asn1p_jer_instruction {
+    unsigned refs;
+    enum asn1p_jer_kind kind;
+    int negate;
+    struct asn1p_jer_change *changes;
+};
+
+struct asn1p_jer_prefix {
+    struct asn1p_jer_instruction *instructions[A1J_KIND_COUNT];
+};
+
+struct asn1p_jer_instruction *asn1p_jer_retain(struct asn1p_jer_instruction *);
+void asn1p_jer_release(struct asn1p_jer_instruction *);
+void asn1p_jer_set(struct asn1p_jer_prefix *, struct asn1p_jer_instruction *);
+void asn1p_jer_clear(struct asn1p_jer_prefix *);
+extern const char *const asn1p_jer_case_names[];
+extern const char *const asn1p_jer_instruction_names[];
+
+struct asn1p_jer_target {
+    enum asn1p_jer_target_kind kind;
+    int base64;
+    struct asn1p_jer_instruction *instruction;
+    char *from_module;
+    struct asn1p_jer_target *next;
+};
+
+void asn1p_jer_targets_free(struct asn1p_jer_target *);
+
 struct genhash_s;   /* Forward declaration */
 
 /*
@@ -63,6 +114,8 @@ typedef struct asn1p_module_s {
 	/*
 	 * Module flags.
 	 */
+    struct asn1p_jer_target *jer_targets;
+    int has_jer_prefix;
 	asn1p_module_flags_e module_flags;	/* AUTOMATIC TAGS? */
 
 	/*

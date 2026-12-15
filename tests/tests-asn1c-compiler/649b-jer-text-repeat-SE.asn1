@@ -1,0 +1,3 @@
+JerTextRepeat DEFINITIONS JER INSTRUCTIONS ::= BEGIN
+Bad ::= [TEXT red AS "r", red AS "s"] ENUMERATED { red, green }
+END

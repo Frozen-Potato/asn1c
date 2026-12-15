@@ -69,6 +69,22 @@ asn1p_expr_compare(const asn1p_expr_t *a, const asn1p_expr_t *b) {
         return -1;
     }
 
+    if(a->jer_base64 != b->jer_base64) return -1;
+    for(unsigned i = 0; i < A1J_KIND_COUNT; i++) {
+        const struct asn1p_jer_instruction *ia = a->jer_prefix.instructions[i];
+        const struct asn1p_jer_instruction *ib = b->jer_prefix.instructions[i];
+        if(ia == ib) continue;
+        if(!ia || !ib || ia->negate != ib->negate) return -1;
+        const struct asn1p_jer_change *ca = ia->changes, *cb = ib->changes;
+        for(; ca && cb; ca = ca->next, cb = cb->next) {
+            if(ca->casing != cb->casing || (!!ca->literal != !!cb->literal)
+               || (ca->literal && strcmp(ca->literal, cb->literal))
+               || (!!ca->identifier != !!cb->identifier)
+               || (ca->identifier && strcmp(ca->identifier, cb->identifier))) return -1;
+        }
+        if(ca || cb) return -1;
+    }
+
     if((a->tag.tag_class != b->tag.tag_class)
        || (a->tag.tag_mode != b->tag.tag_mode)
        || (a->tag.tag_value != b->tag.tag_value)) {
@@ -190,6 +206,11 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 				asn1p_expr_free(clone);
 				return NULL;
 			}
+			if(expr->jer_base64) CLCOPY(jer_base64);
+			for(unsigned i = 0; i < A1J_KIND_COUNT; i++) {
+			    struct asn1p_jer_instruction *ins = expr->jer_prefix.instructions[i];
+			    if(ins) asn1p_jer_set(&clone->jer_prefix, asn1p_jer_retain(ins));
+			}
 			return clone;
 		} else if(errno != ESRCH) {
 			return NULL;	/* Hard error */
@@ -204,6 +225,11 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLCOPY(meta_type);
 	CLCOPY(expr_type);
 	CLCOPY(tag);
+	CLCOPY(jer_base64);
+	for(unsigned i = 0; i < A1J_KIND_COUNT; i++) {
+	    struct asn1p_jer_instruction *ins = expr->jer_prefix.instructions[i];
+	    if(ins) asn1p_jer_set(&clone->jer_prefix, asn1p_jer_retain(ins));
+	}
 	CLCOPY(marker.flags);		/* OPTIONAL/DEFAULT */
 	CLCOPY(_mark);
 	CLCOPY(parent_expr);
@@ -406,6 +432,10 @@ asn1p_expr_free(asn1p_expr_t *expr) {
 		}
 
 		free(expr->Identifier);
+        asn1p_jer_clear(&expr->jer_prefix);
+        free(expr->jer_name);
+        for(size_t i = 0; i < expr->jer_text_count; i++) free(expr->jer_text_names[i]);
+        free(expr->jer_text_names);
 		asn1p_ref_free(expr->reference);
 		asn1p_constraint_free(expr->constraints);
 		asn1p_constraint_free(expr->combined_constraints);

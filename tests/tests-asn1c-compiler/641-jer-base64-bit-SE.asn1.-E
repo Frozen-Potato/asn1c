@@ -1,0 +1,10 @@
+JerBase64Bit DEFINITIONS JER INSTRUCTIONS ::=
+BEGIN
+
+Bits ::= BIT STRING
+
+Bad ::= SEQUENCE {
+    value	 [JER:BASE64] Bits OPTIONAL
+}
+
+END

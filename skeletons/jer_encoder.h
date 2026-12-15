@@ -77,6 +77,12 @@ enum jer_equivalence_e jer_equivalent(
 ssize_t jer_write_escaped_codepoint(uint32_t codepoint,
                                     asn_app_consume_bytes_f *cb, void *key);
 
+/* Emit a quoted JSON string from UTF-8 bytes. */
+ssize_t jer_write_string(const char *text, size_t size,
+                         asn_app_consume_bytes_f *cb, void *key);
+
+const char *jer_member_name(const asn_TYPE_member_t *member);
+
 #ifdef __cplusplus
 }
 #endif

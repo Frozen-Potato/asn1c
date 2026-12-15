@@ -1,0 +1,14 @@
+JerText DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+MyEnumerated ::= ENUMERATED { red, yellow, green }
+MyEnumerated2 ::= [TEXT ALL AS UPPERCASED] MyEnumerated
+MyEnumerated3 ::= [NOT TEXT] MyEnumerated
+Container ::= SEQUENCE {
+  category [NAME AS "class"] [TEXT red AS "r""é\\d", ALL AS LOWERCASED] MyEnumerated2,
+  capitalized MyEnumerated,
+  inherited MyEnumerated2,
+  plain MyEnumerated3,
+  extra [NOT TEXT] [TEXT ALL AS LOWERCASED] MyEnumerated OPTIONAL
+}
+ENCODING-CONTROL JER
+  [TEXT ALL AS CAPITALIZED] ENUMERATED
+END

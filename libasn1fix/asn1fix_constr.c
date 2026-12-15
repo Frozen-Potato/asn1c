@@ -295,8 +295,8 @@ _asn1f_fix_type_tag(arg_t *arg, asn1p_expr_t *expr) {
  * the parser makes of it (asn1p_y.y); the compiler names it ext<N> and
  * flags it EM_EXTENSION_GROUP later.
  */
-static int
-_asn1f_is_ext_group(const asn1p_expr_t *v) {
+int
+asn1f_is_ext_group(const asn1p_expr_t *v) {
 	return (v->marker.flags & EM_EXTENSION_GROUP)
 		|| (v->expr_type == ASN_CONSTR_SEQUENCE
 			&& v->meta_type == AMT_TYPE
@@ -327,7 +327,7 @@ asn1f_fix_constr_autotag(arg_t *arg) {
 	 * The components of a [[ ]] group are tagged as components of the
 	 * type holding it (X.680 25.3), there: the group itself has no tag.
 	 */
-	if(_asn1f_is_ext_group(expr))
+	if(asn1f_is_ext_group(expr))
 		return 0;
 
 	switch(expr->expr_type) {
@@ -355,7 +355,7 @@ asn1f_fix_constr_autotag(arg_t *arg) {
 			assert(v->tag.tag_class == TC_NOCLASS);
 		}
 
-		if(_asn1f_is_ext_group(v)) {
+		if(asn1f_is_ext_group(v)) {
 			asn1p_expr_t *gv;
 			TQ_FOR(gv, &(v->members), next) {
 				if(gv->expr_type == A1TC_EXTENSIBLE) continue;
@@ -398,7 +398,7 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 	 */
 	TQ_FOR(v, &(expr->members), next) {
 		asn1p_expr_t *gv;
-		int group = _asn1f_is_ext_group(v);
+		int group = asn1f_is_ext_group(v);
 		for(gv = group ? TQ_FIRST(&(v->members)) : v; gv;
 			gv = group ? TQ_NEXT(gv, next) : NULL) {
 			if(n == cap) {

@@ -1,0 +1,9 @@
+JerTextAll DEFINITIONS JER INSTRUCTIONS ::=
+BEGIN
+
+Bad ::= [JER:TEXT ALL AS "same"] ENUMERATED {
+    a,
+    b
+}
+
+END

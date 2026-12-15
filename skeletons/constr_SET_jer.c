@@ -47,7 +47,8 @@ SET__jer_members(const asn_TYPE_descriptor_t *td, const void *sptr,
         const asn_TYPE_member_t *elm = &td->elements[edx];
         const void *memb_ptr = SET__jer_memb(sptr, elm);
         asn_enc_rval_t tmper;
-        const char *mname = elm->name;
+        const char *mname = jer_member_name(elm);
+        ssize_t name_size;
 
         if(!memb_ptr) {
             if(JER_IS_GROUP(elm) || elm->optional || elm->default_value_set)
@@ -81,11 +82,10 @@ SET__jer_members(const asn_TYPE_descriptor_t *td, const void *sptr,
         if(*any) ASN__CALLBACK(",", 1);
         *any = 1;
         if(!jmin) ASN__TEXT_INDENT(1, ilevel + 1);
-        if(jmin) {
-            ASN__CALLBACK3("\"", 1, mname, strlen(mname), "\":", 2);
-        } else {
-            ASN__CALLBACK3("\"", 1, mname, strlen(mname), "\": ", 3);
-        }
+        name_size = jer_write_string(mname, strlen(mname), cb, app_key);
+        if(name_size < 0) goto cb_failed;
+        er.encoded += name_size;
+        ASN__CALLBACK(": ", jmin ? 1 : 2);
 
         if(elm->flags & ATF_OPEN_TYPE) {
             tmper = OPEN_TYPE_jer_put(td, sptr, elm, ilevel + 1, flags, cb,
@@ -175,14 +175,14 @@ SET__jer_find(const asn_TYPE_descriptor_t *td, const char *key,
         const asn_TYPE_member_t *elm = &td->elements[edx];
         if(JER_IS_GROUP(elm)) {
             for(gdx = 0; gdx < elm->type->elements_count; gdx++) {
-                if(jer_key_equals(key, key_size,
-                                  elm->type->elements[gdx].name)) {
+                const asn_TYPE_member_t *gm = &elm->type->elements[gdx];
+                if(jer_key_equals(key, key_size, jer_member_name(gm))) {
                     *edx_out = edx;
                     *gdx_out = gdx;
                     return 1;
                 }
             }
-        } else if(jer_key_equals(key, key_size, elm->name)) {
+        } else if(jer_key_equals(key, key_size, jer_member_name(elm))) {
             *edx_out = edx;
             *gdx_out = (size_t)-1;
             return 1;

@@ -1,0 +1,48 @@
+JerName DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+MySequence1 ::= SEQUENCE {
+    a	 [JER:NAME AS "_A_"] [TAG:0] IMPLICIT INTEGER OPTIONAL,
+    b	 [JER:NAME AS "_B_"] [TAG:1] IMPLICIT BOOLEAN,
+    c	 [JER:NAME AS "_C_"] [TAG:2] IMPLICIT UTF8String
+}
+
+LocalName ::= [JER:NAME AS "not-inherited"] INTEGER
+
+Aliases ::= SET {
+    first-Value	 [JER:NAME AS CAPITALIZED] [TAG:0] IMPLICIT LocalName,
+    second-value	 [JER:NAME AS UPPERCAMELCASED] [TAG:1] IMPLICIT BOOLEAN,
+    third-VALUE	 [JER:NAME AS LOWERCASED] [TAG:2] IMPLICIT BOOLEAN,
+    fourth-vALUE	 [JER:NAME AS LOWERCAMELCASED] [TAG:3] IMPLICIT BOOLEAN,
+    fifth-value	 [JER:NAME AS UPPERCASED] [TAG:4] IMPLICIT BOOLEAN,
+    literal	 [JER:NAME AS "qué""st\ion"] [TAG:5] IMPLICIT BOOLEAN,
+    inherited	 [TAG:6] IMPLICIT LocalName,
+    kept	 [JER:NOT NAME] [TAG:7] IMPLICIT BOOLEAN
+}
+
+Pick ::= CHOICE {
+    number	 [JER:NAME AS "n"] [TAG:0] IMPLICIT INTEGER,
+    word	 [JER:NAME AS "s"] [TAG:1] IMPLICIT UTF8String,
+    ...
+}
+
+Targeted ::= SEQUENCE {
+    item	 [TAG:0] EXPLICIT CHOICE {
+        positive	 [TAG:0] IMPLICIT BOOLEAN
+    },
+    ordinary	 [TAG:1] IMPLICIT BOOLEAN
+}
+
+OptionalNames ::= SEQUENCE {
+    old	 [JER:NAME AS "new"] [TAG:0] IMPLICIT INTEGER OPTIONAL,
+    ...
+}
+
+ReuseOld ::= SEQUENCE {
+    old	 [JER:NAME AS "new"] [TAG:0] IMPLICIT INTEGER,
+    other	 [JER:NAME AS "old"] [TAG:1] IMPLICIT BOOLEAN
+}
+
+ENCODING-CONTROL JER
+    [NAME AS CAPITALIZED] CHOICE
+END

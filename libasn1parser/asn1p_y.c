@@ -346,167 +346,171 @@ enum yysymbol_kind_t
   YYSYMBOL_TOK_UNION = 109,                /* TOK_UNION  */
   YYSYMBOL_TOK_TwoDots = 110,              /* ".."  */
   YYSYMBOL_TOK_ThreeDots = 111,            /* "..."  */
-  YYSYMBOL_112_concrete_TypeDeclaration_ = 112, /* "concrete TypeDeclaration"  */
-  YYSYMBOL_113_ = 113,                     /* '{'  */
-  YYSYMBOL_114_ = 114,                     /* '}'  */
-  YYSYMBOL_115_ = 115,                     /* '('  */
-  YYSYMBOL_116_ = 116,                     /* ')'  */
-  YYSYMBOL_117_ = 117,                     /* ';'  */
-  YYSYMBOL_118_ = 118,                     /* ','  */
-  YYSYMBOL_119_ = 119,                     /* ':'  */
-  YYSYMBOL_120_ = 120,                     /* '['  */
-  YYSYMBOL_121_ = 121,                     /* ']'  */
-  YYSYMBOL_122_ = 122,                     /* '!'  */
-  YYSYMBOL_123_ = 123,                     /* '.'  */
-  YYSYMBOL_124_ = 124,                     /* '<'  */
-  YYSYMBOL_125_ = 125,                     /* '@'  */
-  YYSYMBOL_YYACCEPT = 126,                 /* $accept  */
-  YYSYMBOL_ParsedGrammar = 127,            /* ParsedGrammar  */
-  YYSYMBOL_ModuleList = 128,               /* ModuleList  */
-  YYSYMBOL_ModuleDefinition = 129,         /* ModuleDefinition  */
-  YYSYMBOL_130_1 = 130,                    /* $@1  */
-  YYSYMBOL_optObjectIdentifier = 131,      /* optObjectIdentifier  */
-  YYSYMBOL_ObjectIdentifier = 132,         /* ObjectIdentifier  */
-  YYSYMBOL_ObjectIdentifierBody = 133,     /* ObjectIdentifierBody  */
-  YYSYMBOL_ObjectIdentifierElement = 134,  /* ObjectIdentifierElement  */
-  YYSYMBOL_optModuleDefinitionFlags = 135, /* optModuleDefinitionFlags  */
-  YYSYMBOL_ModuleDefinitionFlags = 136,    /* ModuleDefinitionFlags  */
-  YYSYMBOL_ModuleDefinitionFlag = 137,     /* ModuleDefinitionFlag  */
-  YYSYMBOL_optModuleBody = 138,            /* optModuleBody  */
-  YYSYMBOL_ModuleBody = 139,               /* ModuleBody  */
-  YYSYMBOL_AssignmentList = 140,           /* AssignmentList  */
-  YYSYMBOL_Assignment = 141,               /* Assignment  */
-  YYSYMBOL_optImports = 142,               /* optImports  */
-  YYSYMBOL_ImportsDefinition = 143,        /* ImportsDefinition  */
-  YYSYMBOL_optImportsBundleSet = 144,      /* optImportsBundleSet  */
-  YYSYMBOL_ImportsBundleSet = 145,         /* ImportsBundleSet  */
-  YYSYMBOL_AssignedIdentifier = 146,       /* AssignedIdentifier  */
-  YYSYMBOL_ImportsBundle = 147,            /* ImportsBundle  */
-  YYSYMBOL_ImportsList = 148,              /* ImportsList  */
-  YYSYMBOL_ImportsElement = 149,           /* ImportsElement  */
-  YYSYMBOL_optExports = 150,               /* optExports  */
-  YYSYMBOL_ExportsDefinition = 151,        /* ExportsDefinition  */
-  YYSYMBOL_ExportsBody = 152,              /* ExportsBody  */
-  YYSYMBOL_ExportsElement = 153,           /* ExportsElement  */
-  YYSYMBOL_ValueSet = 154,                 /* ValueSet  */
-  YYSYMBOL_ValueSetTypeAssignment = 155,   /* ValueSetTypeAssignment  */
-  YYSYMBOL_DefinedType = 156,              /* DefinedType  */
-  YYSYMBOL_DataTypeReference = 157,        /* DataTypeReference  */
-  YYSYMBOL_ParameterArgumentList = 158,    /* ParameterArgumentList  */
-  YYSYMBOL_ParameterArgumentName = 159,    /* ParameterArgumentName  */
-  YYSYMBOL_ActualParameterList = 160,      /* ActualParameterList  */
-  YYSYMBOL_ActualParameter = 161,          /* ActualParameter  */
-  YYSYMBOL_162_2 = 162,                    /* $@2  */
-  YYSYMBOL_optComponentTypeLists = 163,    /* optComponentTypeLists  */
-  YYSYMBOL_ComponentTypeLists = 164,       /* ComponentTypeLists  */
-  YYSYMBOL_ComponentType = 165,            /* ComponentType  */
-  YYSYMBOL_AlternativeTypeLists = 166,     /* AlternativeTypeLists  */
-  YYSYMBOL_AlternativeType = 167,          /* AlternativeType  */
-  YYSYMBOL_ObjectClass = 168,              /* ObjectClass  */
-  YYSYMBOL_optUNIQUE = 169,                /* optUNIQUE  */
-  YYSYMBOL_FieldSpec = 170,                /* FieldSpec  */
-  YYSYMBOL_ClassField = 171,               /* ClassField  */
-  YYSYMBOL_optWithSyntax = 172,            /* optWithSyntax  */
-  YYSYMBOL_WithSyntax = 173,               /* WithSyntax  */
-  YYSYMBOL_174_3 = 174,                    /* $@3  */
-  YYSYMBOL_WithSyntaxList = 175,           /* WithSyntaxList  */
-  YYSYMBOL_WithSyntaxToken = 176,          /* WithSyntaxToken  */
-  YYSYMBOL_ExtensionAndException = 177,    /* ExtensionAndException  */
-  YYSYMBOL_Type = 178,                     /* Type  */
-  YYSYMBOL_TaggedType = 179,               /* TaggedType  */
-  YYSYMBOL_DefinedUntaggedType = 180,      /* DefinedUntaggedType  */
-  YYSYMBOL_UntaggedType = 181,             /* UntaggedType  */
-  YYSYMBOL_MaybeIndirectTaggedType = 182,  /* MaybeIndirectTaggedType  */
-  YYSYMBOL_NSTD_IndirectMarker = 183,      /* NSTD_IndirectMarker  */
-  YYSYMBOL_MaybeIndirectTypeDeclaration = 184, /* MaybeIndirectTypeDeclaration  */
-  YYSYMBOL_TypeDeclaration = 185,          /* TypeDeclaration  */
-  YYSYMBOL_ConcreteTypeDeclaration = 186,  /* ConcreteTypeDeclaration  */
-  YYSYMBOL_ComplexTypeReference = 187,     /* ComplexTypeReference  */
-  YYSYMBOL_ComplexTypeReferenceAmpList = 188, /* ComplexTypeReferenceAmpList  */
-  YYSYMBOL_ComplexTypeReferenceElement = 189, /* ComplexTypeReferenceElement  */
-  YYSYMBOL_PrimitiveFieldReference = 190,  /* PrimitiveFieldReference  */
-  YYSYMBOL_FieldName = 191,                /* FieldName  */
-  YYSYMBOL_DefinedObjectClass = 192,       /* DefinedObjectClass  */
-  YYSYMBOL_ValueAssignment = 193,          /* ValueAssignment  */
-  YYSYMBOL_Value = 194,                    /* Value  */
-  YYSYMBOL_195_4 = 195,                    /* $@4  */
-  YYSYMBOL_SimpleValue = 196,              /* SimpleValue  */
-  YYSYMBOL_DefinedValue = 197,             /* DefinedValue  */
-  YYSYMBOL_RestrictedCharacterStringValue = 198, /* RestrictedCharacterStringValue  */
-  YYSYMBOL_Opaque = 199,                   /* Opaque  */
-  YYSYMBOL_OpaqueFirstToken = 200,         /* OpaqueFirstToken  */
-  YYSYMBOL_BasicTypeId = 201,              /* BasicTypeId  */
-  YYSYMBOL_BasicTypeId_UniverationCompatible = 202, /* BasicTypeId_UniverationCompatible  */
-  YYSYMBOL_BuiltinType = 203,              /* BuiltinType  */
-  YYSYMBOL_BasicString = 204,              /* BasicString  */
-  YYSYMBOL_UnionMark = 205,                /* UnionMark  */
-  YYSYMBOL_IntersectionMark = 206,         /* IntersectionMark  */
-  YYSYMBOL_optConstraint = 207,            /* optConstraint  */
-  YYSYMBOL_optManyConstraints = 208,       /* optManyConstraints  */
-  YYSYMBOL_optSizeOrConstraint = 209,      /* optSizeOrConstraint  */
-  YYSYMBOL_Constraint = 210,               /* Constraint  */
-  YYSYMBOL_ManyConstraints = 211,          /* ManyConstraints  */
-  YYSYMBOL_ConstraintSpec = 212,           /* ConstraintSpec  */
-  YYSYMBOL_SubtypeConstraint = 213,        /* SubtypeConstraint  */
-  YYSYMBOL_ElementSetSpecs = 214,          /* ElementSetSpecs  */
-  YYSYMBOL_ElementSetSpec = 215,           /* ElementSetSpec  */
-  YYSYMBOL_Unions = 216,                   /* Unions  */
-  YYSYMBOL_Intersections = 217,            /* Intersections  */
-  YYSYMBOL_IntersectionElements = 218,     /* IntersectionElements  */
-  YYSYMBOL_Elements = 219,                 /* Elements  */
-  YYSYMBOL_SubtypeElements = 220,          /* SubtypeElements  */
-  YYSYMBOL_PermittedAlphabet = 221,        /* PermittedAlphabet  */
-  YYSYMBOL_SizeConstraint = 222,           /* SizeConstraint  */
-  YYSYMBOL_PatternConstraint = 223,        /* PatternConstraint  */
-  YYSYMBOL_ValueRange = 224,               /* ValueRange  */
-  YYSYMBOL_LowerEndValue = 225,            /* LowerEndValue  */
-  YYSYMBOL_UpperEndValue = 226,            /* UpperEndValue  */
-  YYSYMBOL_SingleValue = 227,              /* SingleValue  */
-  YYSYMBOL_BitStringValue = 228,           /* BitStringValue  */
-  YYSYMBOL_ContainedSubtype = 229,         /* ContainedSubtype  */
-  YYSYMBOL_InnerTypeConstraints = 230,     /* InnerTypeConstraints  */
-  YYSYMBOL_SingleTypeConstraint = 231,     /* SingleTypeConstraint  */
-  YYSYMBOL_MultipleTypeConstraints = 232,  /* MultipleTypeConstraints  */
-  YYSYMBOL_FullSpecification = 233,        /* FullSpecification  */
-  YYSYMBOL_PartialSpecification = 234,     /* PartialSpecification  */
-  YYSYMBOL_TypeConstraints = 235,          /* TypeConstraints  */
-  YYSYMBOL_NamedConstraint = 236,          /* NamedConstraint  */
-  YYSYMBOL_optPresenceConstraint = 237,    /* optPresenceConstraint  */
-  YYSYMBOL_PresenceConstraint = 238,       /* PresenceConstraint  */
-  YYSYMBOL_GeneralConstraint = 239,        /* GeneralConstraint  */
-  YYSYMBOL_UserDefinedConstraint = 240,    /* UserDefinedConstraint  */
-  YYSYMBOL_241_5 = 241,                    /* $@5  */
-  YYSYMBOL_ContentsConstraint = 242,       /* ContentsConstraint  */
-  YYSYMBOL_ConstraintRangeSpec = 243,      /* ConstraintRangeSpec  */
-  YYSYMBOL_TableConstraint = 244,          /* TableConstraint  */
-  YYSYMBOL_SimpleTableConstraint = 245,    /* SimpleTableConstraint  */
-  YYSYMBOL_ComponentRelationConstraint = 246, /* ComponentRelationConstraint  */
-  YYSYMBOL_AtNotationList = 247,           /* AtNotationList  */
-  YYSYMBOL_AtNotationElement = 248,        /* AtNotationElement  */
-  YYSYMBOL_ComponentIdList = 249,          /* ComponentIdList  */
-  YYSYMBOL_optMarker = 250,                /* optMarker  */
-  YYSYMBOL_Marker = 251,                   /* Marker  */
-  YYSYMBOL_IdentifierList = 252,           /* IdentifierList  */
-  YYSYMBOL_IdentifierElement = 253,        /* IdentifierElement  */
-  YYSYMBOL_NamedNumberList = 254,          /* NamedNumberList  */
-  YYSYMBOL_NamedNumber = 255,              /* NamedNumber  */
-  YYSYMBOL_NamedBitList = 256,             /* NamedBitList  */
-  YYSYMBOL_NamedBit = 257,                 /* NamedBit  */
-  YYSYMBOL_Enumerations = 258,             /* Enumerations  */
-  YYSYMBOL_UniverationList = 259,          /* UniverationList  */
-  YYSYMBOL_UniverationElement = 260,       /* UniverationElement  */
-  YYSYMBOL_SignedNumber = 261,             /* SignedNumber  */
-  YYSYMBOL_RealValue = 262,                /* RealValue  */
-  YYSYMBOL_optTag = 263,                   /* optTag  */
-  YYSYMBOL_Tag = 264,                      /* Tag  */
-  YYSYMBOL_TagTypeValue = 265,             /* TagTypeValue  */
-  YYSYMBOL_TagClass = 266,                 /* TagClass  */
-  YYSYMBOL_TagPlicit = 267,                /* TagPlicit  */
-  YYSYMBOL_TypeRefName = 268,              /* TypeRefName  */
-  YYSYMBOL_optIdentifier = 269,            /* optIdentifier  */
-  YYSYMBOL_Identifier = 270,               /* Identifier  */
-  YYSYMBOL_IdentifierAsReference = 271,    /* IdentifierAsReference  */
-  YYSYMBOL_IdentifierAsValue = 272         /* IdentifierAsValue  */
+  YYSYMBOL_TOK_jer_base64 = 112,           /* TOK_jer_base64  */
+  YYSYMBOL_TOK_jer_instruction = 113,      /* TOK_jer_instruction  */
+  YYSYMBOL_TOK_jer_control = 114,          /* TOK_jer_control  */
+  YYSYMBOL_115_concrete_TypeDeclaration_ = 115, /* "concrete TypeDeclaration"  */
+  YYSYMBOL_116_ = 116,                     /* '{'  */
+  YYSYMBOL_117_ = 117,                     /* '}'  */
+  YYSYMBOL_118_ = 118,                     /* '('  */
+  YYSYMBOL_119_ = 119,                     /* ')'  */
+  YYSYMBOL_120_ = 120,                     /* ';'  */
+  YYSYMBOL_121_ = 121,                     /* ','  */
+  YYSYMBOL_122_ = 122,                     /* ':'  */
+  YYSYMBOL_123_ = 123,                     /* '['  */
+  YYSYMBOL_124_ = 124,                     /* ']'  */
+  YYSYMBOL_125_ = 125,                     /* '!'  */
+  YYSYMBOL_126_ = 126,                     /* '.'  */
+  YYSYMBOL_127_ = 127,                     /* '<'  */
+  YYSYMBOL_128_ = 128,                     /* '@'  */
+  YYSYMBOL_YYACCEPT = 129,                 /* $accept  */
+  YYSYMBOL_ParsedGrammar = 130,            /* ParsedGrammar  */
+  YYSYMBOL_ModuleList = 131,               /* ModuleList  */
+  YYSYMBOL_ModuleDefinition = 132,         /* ModuleDefinition  */
+  YYSYMBOL_133_1 = 133,                    /* $@1  */
+  YYSYMBOL_optObjectIdentifier = 134,      /* optObjectIdentifier  */
+  YYSYMBOL_ObjectIdentifier = 135,         /* ObjectIdentifier  */
+  YYSYMBOL_ObjectIdentifierBody = 136,     /* ObjectIdentifierBody  */
+  YYSYMBOL_ObjectIdentifierElement = 137,  /* ObjectIdentifierElement  */
+  YYSYMBOL_optModuleDefinitionFlags = 138, /* optModuleDefinitionFlags  */
+  YYSYMBOL_ModuleDefinitionFlags = 139,    /* ModuleDefinitionFlags  */
+  YYSYMBOL_ModuleDefinitionFlag = 140,     /* ModuleDefinitionFlag  */
+  YYSYMBOL_optModuleBody = 141,            /* optModuleBody  */
+  YYSYMBOL_ModuleBody = 142,               /* ModuleBody  */
+  YYSYMBOL_AssignmentList = 143,           /* AssignmentList  */
+  YYSYMBOL_Assignment = 144,               /* Assignment  */
+  YYSYMBOL_optImports = 145,               /* optImports  */
+  YYSYMBOL_ImportsDefinition = 146,        /* ImportsDefinition  */
+  YYSYMBOL_optImportsBundleSet = 147,      /* optImportsBundleSet  */
+  YYSYMBOL_ImportsBundleSet = 148,         /* ImportsBundleSet  */
+  YYSYMBOL_AssignedIdentifier = 149,       /* AssignedIdentifier  */
+  YYSYMBOL_ImportsBundle = 150,            /* ImportsBundle  */
+  YYSYMBOL_ImportsList = 151,              /* ImportsList  */
+  YYSYMBOL_ImportsElement = 152,           /* ImportsElement  */
+  YYSYMBOL_optExports = 153,               /* optExports  */
+  YYSYMBOL_ExportsDefinition = 154,        /* ExportsDefinition  */
+  YYSYMBOL_ExportsBody = 155,              /* ExportsBody  */
+  YYSYMBOL_ExportsElement = 156,           /* ExportsElement  */
+  YYSYMBOL_ValueSet = 157,                 /* ValueSet  */
+  YYSYMBOL_ValueSetTypeAssignment = 158,   /* ValueSetTypeAssignment  */
+  YYSYMBOL_DefinedType = 159,              /* DefinedType  */
+  YYSYMBOL_DataTypeReference = 160,        /* DataTypeReference  */
+  YYSYMBOL_ParameterArgumentList = 161,    /* ParameterArgumentList  */
+  YYSYMBOL_ParameterArgumentName = 162,    /* ParameterArgumentName  */
+  YYSYMBOL_ActualParameterList = 163,      /* ActualParameterList  */
+  YYSYMBOL_ActualParameter = 164,          /* ActualParameter  */
+  YYSYMBOL_165_2 = 165,                    /* $@2  */
+  YYSYMBOL_optComponentTypeLists = 166,    /* optComponentTypeLists  */
+  YYSYMBOL_ComponentTypeLists = 167,       /* ComponentTypeLists  */
+  YYSYMBOL_ComponentType = 168,            /* ComponentType  */
+  YYSYMBOL_AlternativeTypeLists = 169,     /* AlternativeTypeLists  */
+  YYSYMBOL_AlternativeType = 170,          /* AlternativeType  */
+  YYSYMBOL_ObjectClass = 171,              /* ObjectClass  */
+  YYSYMBOL_optUNIQUE = 172,                /* optUNIQUE  */
+  YYSYMBOL_FieldSpec = 173,                /* FieldSpec  */
+  YYSYMBOL_ClassField = 174,               /* ClassField  */
+  YYSYMBOL_optWithSyntax = 175,            /* optWithSyntax  */
+  YYSYMBOL_WithSyntax = 176,               /* WithSyntax  */
+  YYSYMBOL_177_3 = 177,                    /* $@3  */
+  YYSYMBOL_WithSyntaxList = 178,           /* WithSyntaxList  */
+  YYSYMBOL_WithSyntaxToken = 179,          /* WithSyntaxToken  */
+  YYSYMBOL_ExtensionAndException = 180,    /* ExtensionAndException  */
+  YYSYMBOL_Type = 181,                     /* Type  */
+  YYSYMBOL_TaggedType = 182,               /* TaggedType  */
+  YYSYMBOL_DefinedUntaggedType = 183,      /* DefinedUntaggedType  */
+  YYSYMBOL_UntaggedType = 184,             /* UntaggedType  */
+  YYSYMBOL_MaybeIndirectTaggedType = 185,  /* MaybeIndirectTaggedType  */
+  YYSYMBOL_NSTD_IndirectMarker = 186,      /* NSTD_IndirectMarker  */
+  YYSYMBOL_MaybeIndirectTypeDeclaration = 187, /* MaybeIndirectTypeDeclaration  */
+  YYSYMBOL_TypeDeclaration = 188,          /* TypeDeclaration  */
+  YYSYMBOL_ConcreteTypeDeclaration = 189,  /* ConcreteTypeDeclaration  */
+  YYSYMBOL_ComplexTypeReference = 190,     /* ComplexTypeReference  */
+  YYSYMBOL_ComplexTypeReferenceAmpList = 191, /* ComplexTypeReferenceAmpList  */
+  YYSYMBOL_ComplexTypeReferenceElement = 192, /* ComplexTypeReferenceElement  */
+  YYSYMBOL_PrimitiveFieldReference = 193,  /* PrimitiveFieldReference  */
+  YYSYMBOL_FieldName = 194,                /* FieldName  */
+  YYSYMBOL_DefinedObjectClass = 195,       /* DefinedObjectClass  */
+  YYSYMBOL_ValueAssignment = 196,          /* ValueAssignment  */
+  YYSYMBOL_Value = 197,                    /* Value  */
+  YYSYMBOL_198_4 = 198,                    /* $@4  */
+  YYSYMBOL_SimpleValue = 199,              /* SimpleValue  */
+  YYSYMBOL_DefinedValue = 200,             /* DefinedValue  */
+  YYSYMBOL_RestrictedCharacterStringValue = 201, /* RestrictedCharacterStringValue  */
+  YYSYMBOL_Opaque = 202,                   /* Opaque  */
+  YYSYMBOL_OpaqueFirstToken = 203,         /* OpaqueFirstToken  */
+  YYSYMBOL_BasicTypeId = 204,              /* BasicTypeId  */
+  YYSYMBOL_BasicTypeId_UniverationCompatible = 205, /* BasicTypeId_UniverationCompatible  */
+  YYSYMBOL_BuiltinType = 206,              /* BuiltinType  */
+  YYSYMBOL_BasicString = 207,              /* BasicString  */
+  YYSYMBOL_UnionMark = 208,                /* UnionMark  */
+  YYSYMBOL_IntersectionMark = 209,         /* IntersectionMark  */
+  YYSYMBOL_optConstraint = 210,            /* optConstraint  */
+  YYSYMBOL_optManyConstraints = 211,       /* optManyConstraints  */
+  YYSYMBOL_optSizeOrConstraint = 212,      /* optSizeOrConstraint  */
+  YYSYMBOL_Constraint = 213,               /* Constraint  */
+  YYSYMBOL_ManyConstraints = 214,          /* ManyConstraints  */
+  YYSYMBOL_ConstraintSpec = 215,           /* ConstraintSpec  */
+  YYSYMBOL_SubtypeConstraint = 216,        /* SubtypeConstraint  */
+  YYSYMBOL_ElementSetSpecs = 217,          /* ElementSetSpecs  */
+  YYSYMBOL_ElementSetSpec = 218,           /* ElementSetSpec  */
+  YYSYMBOL_Unions = 219,                   /* Unions  */
+  YYSYMBOL_Intersections = 220,            /* Intersections  */
+  YYSYMBOL_IntersectionElements = 221,     /* IntersectionElements  */
+  YYSYMBOL_Elements = 222,                 /* Elements  */
+  YYSYMBOL_SubtypeElements = 223,          /* SubtypeElements  */
+  YYSYMBOL_PermittedAlphabet = 224,        /* PermittedAlphabet  */
+  YYSYMBOL_SizeConstraint = 225,           /* SizeConstraint  */
+  YYSYMBOL_PatternConstraint = 226,        /* PatternConstraint  */
+  YYSYMBOL_ValueRange = 227,               /* ValueRange  */
+  YYSYMBOL_LowerEndValue = 228,            /* LowerEndValue  */
+  YYSYMBOL_UpperEndValue = 229,            /* UpperEndValue  */
+  YYSYMBOL_SingleValue = 230,              /* SingleValue  */
+  YYSYMBOL_BitStringValue = 231,           /* BitStringValue  */
+  YYSYMBOL_ContainedSubtype = 232,         /* ContainedSubtype  */
+  YYSYMBOL_InnerTypeConstraints = 233,     /* InnerTypeConstraints  */
+  YYSYMBOL_SingleTypeConstraint = 234,     /* SingleTypeConstraint  */
+  YYSYMBOL_MultipleTypeConstraints = 235,  /* MultipleTypeConstraints  */
+  YYSYMBOL_FullSpecification = 236,        /* FullSpecification  */
+  YYSYMBOL_PartialSpecification = 237,     /* PartialSpecification  */
+  YYSYMBOL_TypeConstraints = 238,          /* TypeConstraints  */
+  YYSYMBOL_NamedConstraint = 239,          /* NamedConstraint  */
+  YYSYMBOL_optPresenceConstraint = 240,    /* optPresenceConstraint  */
+  YYSYMBOL_PresenceConstraint = 241,       /* PresenceConstraint  */
+  YYSYMBOL_GeneralConstraint = 242,        /* GeneralConstraint  */
+  YYSYMBOL_UserDefinedConstraint = 243,    /* UserDefinedConstraint  */
+  YYSYMBOL_244_5 = 244,                    /* $@5  */
+  YYSYMBOL_ContentsConstraint = 245,       /* ContentsConstraint  */
+  YYSYMBOL_ConstraintRangeSpec = 246,      /* ConstraintRangeSpec  */
+  YYSYMBOL_TableConstraint = 247,          /* TableConstraint  */
+  YYSYMBOL_SimpleTableConstraint = 248,    /* SimpleTableConstraint  */
+  YYSYMBOL_ComponentRelationConstraint = 249, /* ComponentRelationConstraint  */
+  YYSYMBOL_AtNotationList = 250,           /* AtNotationList  */
+  YYSYMBOL_AtNotationElement = 251,        /* AtNotationElement  */
+  YYSYMBOL_ComponentIdList = 252,          /* ComponentIdList  */
+  YYSYMBOL_optMarker = 253,                /* optMarker  */
+  YYSYMBOL_Marker = 254,                   /* Marker  */
+  YYSYMBOL_IdentifierList = 255,           /* IdentifierList  */
+  YYSYMBOL_IdentifierElement = 256,        /* IdentifierElement  */
+  YYSYMBOL_NamedNumberList = 257,          /* NamedNumberList  */
+  YYSYMBOL_NamedNumber = 258,              /* NamedNumber  */
+  YYSYMBOL_NamedBitList = 259,             /* NamedBitList  */
+  YYSYMBOL_NamedBit = 260,                 /* NamedBit  */
+  YYSYMBOL_Enumerations = 261,             /* Enumerations  */
+  YYSYMBOL_UniverationList = 262,          /* UniverationList  */
+  YYSYMBOL_UniverationElement = 263,       /* UniverationElement  */
+  YYSYMBOL_SignedNumber = 264,             /* SignedNumber  */
+  YYSYMBOL_RealValue = 265,                /* RealValue  */
+  YYSYMBOL_optTag = 266,                   /* optTag  */
+  YYSYMBOL_optJerInstructions = 267,       /* optJerInstructions  */
+  YYSYMBOL_Tag = 268,                      /* Tag  */
+  YYSYMBOL_TagTypeValue = 269,             /* TagTypeValue  */
+  YYSYMBOL_TagClass = 270,                 /* TagClass  */
+  YYSYMBOL_TagPlicit = 271,                /* TagPlicit  */
+  YYSYMBOL_TypeRefName = 272,              /* TypeRefName  */
+  YYSYMBOL_optIdentifier = 273,            /* optIdentifier  */
+  YYSYMBOL_Identifier = 274,               /* Identifier  */
+  YYSYMBOL_IdentifierAsReference = 275,    /* IdentifierAsReference  */
+  YYSYMBOL_IdentifierAsValue = 276         /* IdentifierAsValue  */
 };
 typedef enum yysymbol_kind_t yysymbol_kind_t;
 
@@ -834,19 +838,19 @@ union yyalloc
 /* YYFINAL -- State number of the termination state.  */
 #define YYFINAL  9
 /* YYLAST -- Last index in YYTABLE.  */
-#define YYLAST   1034
+#define YYLAST   1042
 
 /* YYNTOKENS -- Number of terminals.  */
-#define YYNTOKENS  126
+#define YYNTOKENS  129
 /* YYNNTS -- Number of nonterminals.  */
-#define YYNNTS  147
+#define YYNNTS  148
 /* YYNRULES -- Number of rules.  */
-#define YYNRULES  355
+#define YYNRULES  361
 /* YYNSTATES -- Number of states.  */
-#define YYNSTATES  555
+#define YYNSTATES  565
 
 /* YYMAXUTOK -- Last valid token kind.  */
-#define YYMAXUTOK   365
+#define YYMAXUTOK   368
 
 
 /* YYTRANSLATE(TOKEN-NUM) -- Symbol number corresponding to TOKEN-NUM
@@ -858,21 +862,21 @@ union yyalloc
 
 /* YYTRANSLATE[TOKEN-NUM] -- Symbol number corresponding to TOKEN-NUM
    as returned by yylex.  */
-static const yytype_int8 yytranslate[] =
+static const yytype_uint8 yytranslate[] =
 {
        0,     2,     2,     2,     2,     2,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
-       2,     2,     2,   122,     2,     2,     2,     2,     2,     2,
-     115,   116,     2,     2,   118,     2,   123,     2,     2,     2,
-       2,     2,     2,     2,     2,     2,     2,     2,   119,   117,
-     124,     2,     2,     2,   125,     2,     2,     2,     2,     2,
+       2,     2,     2,   125,     2,     2,     2,     2,     2,     2,
+     118,   119,     2,     2,   121,     2,   126,     2,     2,     2,
+       2,     2,     2,     2,     2,     2,     2,     2,   122,   120,
+     127,     2,     2,     2,   128,     2,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
-       2,   120,     2,   121,   106,     2,     2,     2,     2,     2,
+       2,   123,     2,   124,   106,     2,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
-       2,     2,     2,   113,   108,   114,     2,     2,     2,     2,
+       2,     2,     2,   116,   108,   117,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
        2,     2,     2,     2,     2,     2,     2,     2,     2,     2,
@@ -896,49 +900,50 @@ static const yytype_int8 yytranslate[] =
       75,    76,    77,    78,    79,    80,    81,    82,    83,    84,
       85,    86,    87,    88,    89,    90,    91,    92,    93,    94,
       95,    96,    97,    98,    99,   100,   101,   102,   103,   104,
-     105,   107,   109,   110,   111,   112
+     105,   107,   109,   110,   111,   112,   113,   114,   115
 };
 
 #if YYDEBUG
 /* YYRLINE[YYN] -- Source line where rule number YYN was defined.  */
 static const yytype_int16 yyrline[] =
 {
-       0,   440,   440,   443,   449,   454,   471,   471,   500,   501,
-     505,   508,   514,   520,   529,   533,   537,   547,   548,   557,
-     560,   569,   572,   575,   578,   582,   605,   606,   615,   628,
-     631,   648,   655,   669,   676,   688,   701,   702,   705,   715,
-     721,   722,   725,   730,   737,   738,   749,   760,   765,   772,
-     778,   784,   794,   795,   807,   810,   813,   821,   826,   833,
-     839,   845,   854,   857,   864,   893,   903,   911,   937,   970,
-     976,   992,   998,  1006,  1017,  1030,  1035,  1040,  1045,  1051,
-    1060,  1065,  1072,  1073,  1081,  1089,  1103,  1103,  1131,  1132,
-    1135,  1140,  1144,  1154,  1161,  1167,  1174,  1180,  1185,  1192,
-    1197,  1200,  1207,  1217,  1218,  1222,  1229,  1239,  1248,  1258,
-    1270,  1285,  1310,  1333,  1343,  1354,  1364,  1375,  1397,  1409,
-    1410,  1417,  1416,  1425,  1429,  1436,  1440,  1443,  1447,  1453,
-    1461,  1470,  1481,  1484,  1491,  1513,  1535,  1558,  1565,  1584,
-    1585,  1588,  1589,  1595,  1601,  1607,  1617,  1627,  1633,  1645,
-    1660,  1668,  1676,  1687,  1698,  1720,  1728,  1737,  1741,  1746,
-    1755,  1760,  1765,  1773,  1796,  1806,  1807,  1808,  1816,  1816,
-    1824,  1829,  1834,  1839,  1840,  1841,  1842,  1846,  1853,  1867,
-    1885,  1889,  1894,  1902,  1911,  1926,  1927,  1933,  1934,  1935,
-    1936,  1937,  1938,  1939,  1940,  1941,  1942,  1943,  1944,  1945,
-    1952,  1953,  1954,  1958,  1964,  1969,  1974,  1979,  1984,  1993,
-    1994,  1998,  2002,  2003,  2004,  2005,  2006,  2010,  2011,  2012,
-    2013,  2017,  2018,  2025,  2025,  2026,  2026,  2030,  2031,  2035,
-    2036,  2040,  2041,  2042,  2048,  2054,  2055,  2064,  2064,  2066,
-    2069,  2073,  2074,  2080,  2091,  2092,  2098,  2099,  2105,  2106,
-    2113,  2114,  2120,  2121,  2132,  2138,  2144,  2145,  2147,  2148,
-    2149,  2154,  2159,  2164,  2169,  2181,  2190,  2191,  2197,  2198,
-    2203,  2206,  2211,  2219,  2225,  2237,  2240,  2246,  2247,  2247,
-    2248,  2250,  2263,  2268,  2274,  2288,  2289,  2293,  2296,  2299,
-    2307,  2308,  2309,  2314,  2313,  2325,  2333,  2339,  2351,  2352,
-    2353,  2354,  2357,  2360,  2369,  2385,  2391,  2397,  2411,  2422,
-    2438,  2441,  2461,  2465,  2469,  2473,  2480,  2485,  2491,  2500,
-    2505,  2512,  2520,  2530,  2535,  2542,  2550,  2560,  2575,  2580,
-    2587,  2594,  2602,  2610,  2617,  2628,  2632,  2639,  2670,  2671,
-    2675,  2682,  2688,  2689,  2690,  2691,  2695,  2696,  2697,  2701,
-    2705,  2713,  2714,  2720,  2727,  2734
+       0,   454,   454,   457,   463,   468,   485,   485,   515,   516,
+     520,   523,   529,   535,   544,   548,   552,   562,   563,   572,
+     575,   584,   587,   590,   593,   597,   620,   621,   630,   643,
+     646,   663,   670,   684,   691,   697,   709,   722,   723,   726,
+     736,   742,   743,   746,   751,   758,   759,   770,   781,   786,
+     793,   799,   805,   815,   816,   828,   831,   834,   842,   847,
+     854,   860,   866,   875,   878,   885,   914,   924,   932,   958,
+     991,   997,  1013,  1019,  1027,  1038,  1051,  1056,  1061,  1066,
+    1072,  1081,  1086,  1093,  1094,  1102,  1110,  1124,  1124,  1152,
+    1153,  1156,  1161,  1165,  1175,  1182,  1188,  1195,  1201,  1206,
+    1213,  1218,  1221,  1228,  1238,  1239,  1243,  1250,  1260,  1269,
+    1279,  1291,  1306,  1331,  1354,  1364,  1375,  1385,  1396,  1418,
+    1430,  1431,  1438,  1437,  1446,  1450,  1457,  1461,  1464,  1468,
+    1474,  1482,  1491,  1502,  1505,  1514,  1536,  1558,  1583,  1590,
+    1609,  1610,  1613,  1614,  1620,  1626,  1632,  1644,  1656,  1662,
+    1674,  1689,  1697,  1705,  1716,  1727,  1749,  1757,  1766,  1770,
+    1775,  1784,  1789,  1794,  1802,  1825,  1835,  1836,  1837,  1845,
+    1845,  1853,  1858,  1863,  1868,  1869,  1870,  1871,  1875,  1882,
+    1896,  1914,  1918,  1923,  1931,  1940,  1955,  1956,  1962,  1963,
+    1964,  1965,  1966,  1967,  1968,  1969,  1970,  1971,  1972,  1973,
+    1974,  1981,  1982,  1983,  1987,  1993,  1998,  2003,  2008,  2013,
+    2022,  2023,  2027,  2031,  2032,  2033,  2034,  2035,  2039,  2040,
+    2041,  2042,  2046,  2047,  2054,  2054,  2055,  2055,  2059,  2060,
+    2064,  2065,  2069,  2070,  2071,  2077,  2083,  2084,  2093,  2093,
+    2095,  2098,  2102,  2103,  2109,  2120,  2121,  2127,  2128,  2134,
+    2135,  2142,  2143,  2149,  2150,  2161,  2167,  2173,  2174,  2176,
+    2177,  2178,  2183,  2188,  2193,  2198,  2210,  2219,  2220,  2226,
+    2227,  2232,  2235,  2240,  2248,  2254,  2266,  2269,  2275,  2276,
+    2276,  2277,  2279,  2292,  2297,  2303,  2317,  2318,  2322,  2325,
+    2328,  2336,  2337,  2338,  2343,  2342,  2354,  2362,  2368,  2380,
+    2381,  2382,  2383,  2386,  2389,  2398,  2414,  2420,  2426,  2440,
+    2451,  2467,  2470,  2490,  2494,  2498,  2502,  2509,  2514,  2520,
+    2529,  2534,  2541,  2549,  2559,  2564,  2571,  2579,  2589,  2604,
+    2609,  2616,  2623,  2631,  2639,  2646,  2657,  2661,  2668,  2699,
+    2700,  2704,  2709,  2717,  2718,  2723,  2731,  2738,  2744,  2745,
+    2746,  2747,  2751,  2752,  2753,  2757,  2761,  2769,  2770,  2776,
+    2783,  2790
 };
 #endif
 
@@ -982,7 +987,8 @@ static const char *const yytname[] =
   "TOK_UniversalString", "TOK_UTCTime", "TOK_UTF8String",
   "TOK_VideotexString", "TOK_VisibleString", "TOK_WITH",
   "\"UTF-8 byte order mark\"", "TOK_EXCEPT", "'^'", "TOK_INTERSECTION",
-  "'|'", "TOK_UNION", "\"..\"", "\"...\"", "\"concrete TypeDeclaration\"",
+  "'|'", "TOK_UNION", "\"..\"", "\"...\"", "TOK_jer_base64",
+  "TOK_jer_instruction", "TOK_jer_control", "\"concrete TypeDeclaration\"",
   "'{'", "'}'", "'('", "')'", "';'", "','", "':'", "'['", "']'", "'!'",
   "'.'", "'<'", "'@'", "$accept", "ParsedGrammar", "ModuleList",
   "ModuleDefinition", "$@1", "optObjectIdentifier", "ObjectIdentifier",
@@ -1023,9 +1029,10 @@ static const char *const yytname[] =
   "AtNotationElement", "ComponentIdList", "optMarker", "Marker",
   "IdentifierList", "IdentifierElement", "NamedNumberList", "NamedNumber",
   "NamedBitList", "NamedBit", "Enumerations", "UniverationList",
-  "UniverationElement", "SignedNumber", "RealValue", "optTag", "Tag",
-  "TagTypeValue", "TagClass", "TagPlicit", "TypeRefName", "optIdentifier",
-  "Identifier", "IdentifierAsReference", "IdentifierAsValue", YY_NULLPTR
+  "UniverationElement", "SignedNumber", "RealValue", "optTag",
+  "optJerInstructions", "Tag", "TagTypeValue", "TagClass", "TagPlicit",
+  "TypeRefName", "optIdentifier", "Identifier", "IdentifierAsReference",
+  "IdentifierAsValue", YY_NULLPTR
 };
 
 static const char *
@@ -1035,12 +1042,12 @@ yysymbol_name (yysymbol_kind_t yysymbol)
 }
 #endif
 
-#define YYPACT_NINF (-335)
+#define YYPACT_NINF (-391)
 
 #define yypact_value_is_default(Yyn) \
   ((Yyn) == YYPACT_NINF)
 
-#define YYTABLE_NINF (-351)
+#define YYTABLE_NINF (-357)
 
 #define yytable_value_is_error(Yyn) \
   0
@@ -1049,62 +1056,63 @@ yysymbol_name (yysymbol_kind_t yysymbol)
    STATE-NUM.  */
 static const yytype_int16 yypact[] =
 {
-      76,  -335,  -335,   233,   147,   233,  -335,  -335,   233,  -335,
-    -335,   -63,    48,    92,  -335,  -335,  -335,  -335,    53,  -335,
-      45,   205,  -335,  -335,   169,   128,   138,   167,   237,   213,
-     307,   205,  -335,   216,  -335,  -335,  -335,  -335,  -335,   314,
-    -335,  -335,   246,    70,   304,  -335,   310,  -335,   274,  -335,
-     164,  -335,   264,  -335,  -335,    90,   855,  -335,  -335,  -335,
-     208,   281,  -335,   280,   208,  -335,    50,  -335,   288,  -335,
-    -335,   384,  -335,  -335,  -335,  -335,  -335,  -335,  -335,  -335,
-    -335,  -335,  -335,  -335,  -335,   855,  -335,  -335,  -335,  -335,
-    -335,    13,   283,  -335,  -335,  -335,  -335,   233,   208,   291,
-    -335,  -335,    38,   796,   125,   401,  -335,   932,  -335,    60,
-     405,   -63,  -335,  -335,   296,  -335,  -335,   134,   166,   297,
-     369,   322,  -335,   324,   301,   336,   305,  -335,  -335,   341,
-     306,  -335,   361,   332,  -335,  -335,   124,   132,  -335,  -335,
-     118,  -335,   311,   308,  -335,    87,  -335,  -335,  -335,  -335,
-     932,  -335,  -335,  -335,  -335,   413,   313,   309,   312,  -335,
-    -335,  -335,  -335,   616,  -335,  -335,   299,   233,   338,    21,
-     396,   320,  -335,    29,  -335,    65,   358,   423,  -335,  -335,
-     308,    68,   353,   360,  -335,  -335,    68,   362,    19,   796,
-     208,  -335,  -335,   308,  -335,  -335,   710,   318,   323,   464,
-    -335,  -335,  -335,  -335,  -335,  -335,  -335,  -335,  -335,   316,
-     317,  -335,  -335,  -335,  -335,  -335,  -335,  -335,  -335,  -335,
-    -335,  -335,   326,  -335,  -335,   186,    28,   165,  -335,  -335,
-    -335,  -335,   325,  -335,  -335,  -335,  -335,   173,  -335,  -335,
-     423,   423,   321,   176,  -335,  -335,  -335,  -335,   283,  -335,
-     335,   328,  -335,  -335,   339,  -335,   185,  -335,   340,  -335,
-     374,   337,   343,  -335,  -335,    64,   283,   330,   334,   354,
-     425,   283,   427,   308,   283,  -335,   206,   342,  -335,   233,
-     494,   308,  -335,  -335,   346,  -335,  -335,   345,   273,   277,
-    -335,   364,  -335,  -335,  -335,  -335,  -335,     1,     5,  -335,
-    -335,  -335,  -335,  -335,  -335,   352,  -335,   423,   356,   423,
-      38,   468,  -335,  -335,  -335,  -335,   370,  -335,   211,  -335,
-    -335,  -335,  -335,   365,   208,  -335,   372,   423,   423,   231,
-     616,   308,  -335,   283,  -335,    64,   -11,    64,    -5,   387,
-     -11,    64,   385,   299,   366,  -335,   423,  -335,   212,  -335,
-     375,   249,  -335,    29,   932,   308,  -335,  -335,    65,   249,
-    -335,   423,   249,   283,  -335,    25,   616,  -335,  -335,  -335,
-      64,   208,   303,   602,   378,   442,   616,  -335,  -335,  -335,
-    -335,   308,   380,   381,   382,  -335,  -335,   383,  -335,  -335,
-     602,  -335,  -335,   602,   602,   373,   386,   260,   376,   283,
-    -335,  -335,   283,  -335,  -335,   313,   231,  -335,   710,   616,
-    -335,  -335,  -335,  -335,  -335,  -335,   492,  -335,  -335,  -335,
-      44,  -335,  -335,   368,  -335,  -335,    64,     4,  -335,    64,
-    -335,  -335,   430,  -335,  -335,  -335,  -335,  -335,  -335,   423,
-     290,  -335,  -335,  -335,  -335,  -335,  -335,  -335,   397,   399,
-    -335,   406,   407,  -335,    78,  -335,  -335,  -335,  -335,  -335,
-     491,  -335,  -335,  -335,    31,  -335,  -335,  -335,  -335,  -335,
-     408,   277,  -335,  -335,  -335,   404,  -335,  -335,  -335,    14,
-     219,  -335,  -335,  -335,  -335,   492,  -335,  -335,  -335,  -335,
-    -335,  -335,  -335,    64,  -335,   412,  -335,   414,   415,  -335,
-    -335,  -335,  -335,    10,   231,   616,   411,   224,  -335,   308,
-     494,  -335,   423,   409,  -335,  -335,   376,  -335,  -335,  -335,
-    -335,  -335,  -335,  -335,   492,  -335,   423,  -335,   423,   163,
-    -335,  -335,   409,   423,  -335,    51,   226,  -335,  -335,  -335,
-    -335,  -335,  -335,  -335,  -335,  -335,    51,    63,  -335,  -335,
-    -335,    35,  -335,  -335,  -335
+     202,  -391,  -391,   293,    42,   293,  -391,  -391,   293,  -391,
+    -391,   -17,    49,   109,  -391,  -391,  -391,  -391,    70,  -391,
+      84,   233,  -391,  -391,   182,   159,   117,   145,   181,   176,
+     242,   233,  -391,   154,  -391,  -391,  -391,  -391,  -391,   246,
+    -391,  -391,   317,    83,   241,  -391,   218,  -391,   192,  -391,
+     209,  -391,   183,  -391,  -391,   216,   863,  -391,  -391,  -391,
+     248,   200,  -391,   203,   248,  -391,   -18,  -391,   239,  -391,
+    -391,   329,  -391,  -391,  -391,  -391,  -391,  -391,  -391,  -391,
+    -391,  -391,  -391,  -391,  -391,   863,  -391,  -391,  -391,  -391,
+    -391,    16,   123,  -391,  -391,  -391,  -391,   293,   248,   257,
+     281,  -391,    76,   123,   123,   804,   195,   350,  -391,   940,
+     260,   103,   376,   -17,  -391,  -391,  -391,   283,  -391,  -391,
+    -391,  -391,   155,   168,   289,   368,   327,  -391,   343,   318,
+     354,   319,  -391,  -391,   364,   325,  -391,   384,   356,  -391,
+    -391,   144,   153,  -391,  -391,   127,  -391,   324,   330,  -391,
+      38,  -391,  -391,  -391,  -391,   940,  -391,  -391,  -391,  -391,
+     435,   333,   328,   331,  -391,   260,   260,  -391,  -391,  -391,
+    -391,   323,  -391,  -391,   358,   293,   390,    17,   417,   337,
+    -391,    85,  -391,    67,   375,   444,  -391,  -391,   330,    30,
+     373,   380,  -391,  -391,    30,   387,    37,   804,   248,  -391,
+    -391,   330,  -391,  -391,   717,   336,   340,   503,  -391,  -391,
+    -391,  -391,  -391,  -391,  -391,  -391,  -391,  -391,  -391,   334,
+     342,  -391,  -391,  -391,  -391,  -391,  -391,  -391,  -391,  -391,
+    -391,  -391,   344,  -391,  -391,   382,     8,   166,  -391,  -391,
+    -391,  -391,   345,  -391,  -391,  -391,  -391,   169,  -391,  -391,
+     444,   444,   347,   179,  -391,  -391,  -391,  -391,   123,  -391,
+     348,   349,  -391,  -391,   351,  -391,   180,  -391,   355,  -391,
+     398,   361,   360,  -391,  -391,    50,   123,   353,   357,   370,
+     447,   123,   449,   330,   123,  -391,   220,   359,  -391,   293,
+     524,   330,  -391,  -391,   366,  -391,  -391,   365,   294,   308,
+    -391,   383,  -391,  -391,  -391,  -391,  -391,   -20,    -8,  -391,
+    -391,  -391,  -391,  -391,  -391,   371,  -391,   444,   379,   444,
+      76,   487,  -391,  -391,  -391,  -391,   374,  -391,   207,  -391,
+    -391,  -391,  -391,   378,   248,  -391,   381,   444,   444,   339,
+     323,   330,  -391,   123,  -391,    50,    -2,    50,   -49,   397,
+      -2,    50,   394,   358,   400,  -391,   444,  -391,   231,  -391,
+     386,   291,  -391,    85,   940,   330,  -391,  -391,    67,   291,
+    -391,   444,   291,   123,  -391,    72,   323,  -391,  -391,  -391,
+      50,   248,   236,   620,   385,   461,   323,  -391,  -391,  -391,
+    -391,   330,   391,   392,   389,  -391,  -391,   411,  -391,  -391,
+     620,  -391,  -391,   620,   620,   396,   415,   647,   399,   123,
+    -391,  -391,   123,  -391,  -391,   333,   339,  -391,   717,   323,
+    -391,  -391,  -391,  -391,  -391,  -391,   522,  -391,  -391,  -391,
+     140,  -391,  -391,   402,  -391,  -391,    50,    -4,  -391,    50,
+    -391,  -391,   440,  -391,  -391,  -391,  -391,  -391,  -391,   444,
+     303,  -391,  -391,  -391,  -391,  -391,  -391,  -391,   424,   425,
+    -391,   426,   427,  -391,   100,  -391,  -391,  -391,  -391,  -391,
+     514,  -391,  -391,  -391,    34,  -391,  -391,  -391,  -391,  -391,
+     429,   308,  -391,  -391,  -391,   421,  -391,  -391,  -391,     9,
+     237,  -391,  -391,  -391,  -391,   522,  -391,  -391,  -391,  -391,
+    -391,  -391,  -391,    50,  -391,   436,  -391,   432,   434,  -391,
+    -391,  -391,  -391,    19,   339,   323,   433,   244,  -391,   330,
+     524,  -391,   444,   437,  -391,  -391,   399,  -391,  -391,  -391,
+    -391,  -391,  -391,  -391,   522,  -391,   444,  -391,   444,   149,
+    -391,  -391,   437,   444,  -391,    68,   245,  -391,  -391,  -391,
+    -391,  -391,  -391,  -391,  -391,  -391,    68,    44,  -391,  -391,
+    -391,    51,  -391,  -391,  -391
 };
 
 /* YYDEFACT[STATE-NUM] -- Default reduction number in state STATE-NUM.
@@ -1112,82 +1120,83 @@ static const yytype_int16 yypact[] =
    means the default is an error.  */
 static const yytype_int16 yydefact[] =
 {
-       0,   349,   350,     0,     0,     3,     4,     6,     2,     1,
-       5,     8,     0,     0,     9,   353,    16,    11,     0,    12,
+       0,   355,   356,     0,     0,     3,     4,     6,     2,     1,
+       5,     8,     0,     0,     9,   359,    16,    11,     0,    12,
       14,    17,    10,    13,     0,     0,     0,     0,     0,     0,
        0,    18,    19,     0,    25,    23,    21,    24,    22,     0,
-      20,    15,    52,     0,     0,    27,    36,    53,     0,    56,
-       0,    57,    59,    61,     7,    40,     0,    37,    55,    54,
-       0,     0,    39,     0,    41,    42,     0,    47,    49,    51,
-     209,     0,   210,   211,   212,   213,   214,   222,   215,   216,
-     217,   218,   219,   220,   221,    28,    29,    33,    31,    32,
-      35,   338,   338,    58,    60,    38,    43,     0,     0,     0,
-      34,    30,   338,     0,   342,     0,   132,     0,   339,   346,
-       0,    44,    48,    50,     0,    70,    69,   150,   151,     0,
-     147,     0,   187,     0,     0,     0,   201,   193,   197,     0,
-     200,   188,     0,     0,   189,   192,   231,   231,   196,   140,
-       0,    73,     0,   229,   139,    65,   203,   199,   141,   198,
-       0,    75,   344,   345,   343,     0,     0,   150,   151,   133,
-     348,   347,   340,     0,    45,    46,     0,     0,     0,     0,
-       0,   202,   195,   338,   194,     0,     0,     0,   191,   190,
-       0,   338,     0,     0,   232,   233,   338,     0,   338,     0,
-       0,   135,   235,   230,    67,    68,     0,     0,     0,     0,
-      63,   271,   180,   272,   335,   336,   337,   181,   182,     0,
-       0,   171,   170,   172,   168,   164,   165,   166,   175,   176,
-     173,   174,   354,   355,   177,   338,   338,     0,   105,   152,
-     158,   159,   154,   155,   157,   153,   208,     0,   316,   318,
-       0,     0,   129,     0,    97,   100,   101,   137,   338,   334,
-       0,   327,   328,   333,   330,   149,     0,   319,     0,   262,
-       0,     0,    89,    90,    96,   312,   338,   150,   151,     0,
-       0,   338,     0,     0,   338,   267,     0,     0,   240,   168,
-       0,   229,   274,   270,     0,   237,   239,   241,   244,   246,
-     248,   250,   252,   256,   257,   259,   260,     0,   254,   255,
-     258,   238,   290,   292,   291,   302,   303,   351,     0,   351,
-     338,     0,    74,    77,    76,   236,   170,    86,     0,    80,
-      82,    83,    84,   354,     0,   341,     0,     0,     0,     0,
-       0,   163,   160,   338,   108,   312,   312,   312,   163,   103,
-     312,   312,   119,     0,     0,   207,     0,   148,     0,   323,
-       0,     0,   142,   338,     0,   229,    99,   205,     0,     0,
-     204,     0,     0,   338,   143,   338,     0,   314,    94,   313,
-     312,     0,     0,     0,     0,   295,     0,   261,   273,   263,
-     264,     0,     0,     0,     0,   134,   234,     0,   223,   224,
-       0,   225,   226,     0,     0,   298,     0,     0,     0,   338,
-     352,   144,   338,    72,    71,     0,     0,    66,     0,     0,
-      79,    78,    62,   178,   179,   185,   169,   183,   186,   167,
-     312,   109,   116,     0,   115,   118,   312,   103,   104,   312,
-     113,   114,     0,   102,   120,   106,   156,   317,   206,     0,
-       0,   130,   131,   354,    98,   138,   136,   329,     0,     0,
-     320,     0,     0,    95,   338,    91,   315,    93,   245,   293,
-       0,   296,   277,   275,     0,   276,   278,   279,   304,   253,
-     242,   247,   249,   251,   299,   300,   269,   265,   268,     0,
-       0,   306,   137,   137,    64,    87,    81,    85,   184,   117,
-     161,   162,   111,   312,   110,     0,   324,     0,     0,   332,
-     331,   322,   321,     0,     0,     0,     0,     0,   282,   227,
-       0,   301,     0,   308,   310,   305,     0,   145,   146,   112,
-     121,   325,   326,    92,   294,   297,     0,   280,     0,   285,
-     228,   243,   309,     0,   307,     0,     0,   283,   288,   289,
-     287,   284,   286,   311,   125,   126,     0,     0,   123,   127,
-     281,     0,   122,   124,   128
+      20,    15,    53,     0,     0,    27,    37,    54,     0,    57,
+       0,    58,    60,    62,     7,    41,     0,    38,    56,    55,
+       0,     0,    40,     0,    42,    43,     0,    48,    50,    52,
+     210,     0,   211,   212,   213,   214,   215,   223,   216,   217,
+     218,   219,   220,   221,   222,    28,    29,    33,    31,    32,
+      36,   339,   339,    59,    61,    39,    44,     0,     0,     0,
+      35,    30,   339,   339,   339,     0,   348,     0,   133,     0,
+     343,   352,     0,    45,    49,    51,    34,     0,    71,    70,
+     341,   342,   151,   152,     0,   148,     0,   188,     0,     0,
+       0,   202,   194,   198,     0,   201,   189,     0,     0,   190,
+     193,   232,   232,   197,   141,     0,    74,     0,   230,   140,
+      66,   204,   200,   142,   199,     0,    76,   350,   351,   349,
+       0,     0,   151,   152,   134,   343,   343,   340,   354,   353,
+     346,     0,    46,    47,     0,     0,     0,     0,     0,   203,
+     196,   339,   195,     0,     0,     0,   192,   191,     0,   339,
+       0,     0,   233,   234,   339,     0,   339,     0,     0,   136,
+     236,   231,    68,    69,     0,     0,     0,     0,    64,   344,
+     345,   272,   181,   273,   336,   337,   338,   182,   183,     0,
+       0,   172,   171,   173,   169,   165,   166,   167,   176,   177,
+     174,   175,   360,   361,   178,   339,   339,     0,   106,   153,
+     159,   160,   155,   156,   158,   154,   209,     0,   317,   319,
+       0,     0,   130,     0,    98,   101,   102,   138,   339,   335,
+       0,   328,   329,   334,   331,   150,     0,   320,     0,   263,
+       0,     0,    90,    91,    97,   313,   339,   151,   152,     0,
+       0,   339,     0,     0,   339,   268,     0,     0,   241,   169,
+       0,   230,   275,   271,     0,   238,   240,   242,   245,   247,
+     249,   251,   253,   257,   258,   260,   261,     0,   255,   256,
+     259,   239,   291,   293,   292,   303,   304,   357,     0,   357,
+     339,     0,    75,    78,    77,   237,   171,    87,     0,    81,
+      83,    84,    85,   360,     0,   347,     0,     0,     0,     0,
+       0,   164,   161,   339,   109,   313,   313,   313,   164,   104,
+     313,   313,   120,     0,     0,   208,     0,   149,     0,   324,
+       0,     0,   143,   339,     0,   230,   100,   206,     0,     0,
+     205,     0,     0,   339,   144,   339,     0,   315,    95,   314,
+     313,     0,     0,     0,     0,   296,     0,   262,   274,   264,
+     265,     0,     0,     0,     0,   135,   235,     0,   224,   225,
+       0,   226,   227,     0,     0,   299,     0,     0,     0,   339,
+     358,   145,   339,    73,    72,     0,     0,    67,     0,     0,
+      80,    79,    63,   179,   180,   186,   170,   184,   187,   168,
+     313,   110,   117,     0,   116,   119,   313,   104,   105,   313,
+     114,   115,     0,   103,   121,   107,   157,   318,   207,     0,
+       0,   131,   132,   360,    99,   139,   137,   330,     0,     0,
+     321,     0,     0,    96,   339,    92,   316,    94,   246,   294,
+       0,   297,   278,   276,     0,   277,   279,   280,   305,   254,
+     243,   248,   250,   252,   300,   301,   270,   266,   269,     0,
+       0,   307,   138,   138,    65,    88,    82,    86,   185,   118,
+     162,   163,   112,   313,   111,     0,   325,     0,     0,   333,
+     332,   323,   322,     0,     0,     0,     0,     0,   283,   228,
+       0,   302,     0,   309,   311,   306,     0,   146,   147,   113,
+     122,   326,   327,    93,   295,   298,     0,   281,     0,   286,
+     229,   244,   310,     0,   308,     0,     0,   284,   289,   290,
+     288,   285,   287,   312,   126,   127,     0,     0,   124,   128,
+     282,     0,   123,   125,   129
 };
 
 /* YYPGOTO[NTERM-NUM].  */
 static const yytype_int16 yypgoto[] =
 {
-    -335,  -335,   531,   319,  -335,  -335,   426,  -335,   518,  -335,
-    -335,   507,  -335,  -335,  -335,   454,  -335,  -335,  -335,  -335,
-    -335,   476,  -335,   443,  -335,  -335,  -335,   483,   139,  -335,
-     -99,  -335,  -335,   357,  -335,   137,  -335,   363,    96,   188,
-    -335,   198,   244,   129,  -335,   217,  -335,  -335,  -335,     9,
-    -199,  -150,   -75,  -335,  -335,   -97,  -152,  -335,   -93,   207,
-    -335,   388,  -335,   215,  -154,   344,   347,  -335,  -160,  -335,
-    -184,  -187,  -335,  -331,  -335,  -335,  -335,  -335,    61,  -335,
-    -335,  -335,  -189,   429,  -135,  -124,  -335,  -335,   377,  -269,
-    -335,   172,   175,  -251,  -335,  -335,   263,  -335,  -335,  -335,
-    -335,   174,  -335,  -335,  -335,  -335,  -335,  -335,  -335,    43,
-      46,  -335,  -335,  -335,  -335,  -335,  -335,  -335,  -335,  -335,
-    -335,  -335,    62,    69,  -302,  -335,  -335,   234,  -335,   222,
-    -335,   145,  -335,  -335,   227,  -149,  -335,  -168,   -66,  -335,
-    -335,  -335,   -36,   278,   -12,  -335,  -334
+    -391,  -391,   552,   110,  -391,  -391,   445,  -391,   541,  -391,
+    -391,   529,  -391,  -391,  -391,   476,  -391,  -391,  -391,  -391,
+    -391,   498,  -391,   466,  -391,  -391,  -391,   505,   152,  -391,
+    -100,  -391,  -391,   372,  -391,   150,  -391,   377,   106,   198,
+    -391,   212,   256,   142,  -391,   227,  -391,  -391,  -391,    26,
+    -186,  -158,   -80,  -391,  -391,   -99,  -163,  -391,   -68,   219,
+    -391,   401,  -391,   230,  -161,   352,   362,  -391,  -170,  -391,
+    -190,  -193,  -391,  -381,  -391,  -391,  -391,  -391,    21,  -391,
+    -391,  -391,  -240,   448,  -139,  -184,  -391,  -391,   393,  -277,
+    -391,   186,   189,  -274,  -391,  -391,   287,  -391,  -391,  -391,
+    -391,   187,  -391,  -391,  -391,  -391,  -391,  -391,  -391,    53,
+      58,  -391,  -391,  -391,  -391,  -391,  -391,  -391,  -391,  -391,
+    -391,  -391,    73,    79,  -313,  -391,  -391,   247,  -391,   234,
+    -391,   158,  -391,  -391,   240,  -154,  -391,   -96,   265,   -75,
+    -391,  -391,  -391,   -39,   285,   -12,  -391,  -390
 };
 
 /* YYDEFGOTO[NTERM-NUM].  */
@@ -1195,19 +1204,19 @@ static const yytype_int16 yydefgoto[] =
 {
        0,     4,     5,     6,    11,    13,    14,    18,    19,    30,
       31,    32,    44,    45,    85,    86,    56,    57,    63,    64,
-     165,    65,    66,    67,    46,    47,    50,    51,   200,    87,
-     281,    88,   140,   141,   318,   319,   406,   261,   262,   263,
-     243,   244,   115,   429,   227,   228,   433,   434,   535,   547,
-     548,   264,   105,   106,   282,   142,   265,   354,   355,   143,
-     144,   145,   232,   233,   549,   336,   337,    89,   283,   329,
-     216,   217,   218,   416,   417,   146,   147,   148,   149,   390,
-     393,   529,   191,   183,   192,   193,   284,   285,   286,   287,
-     288,   289,   290,   291,   292,   293,   294,   295,   296,   297,
-     477,   298,   219,   299,   300,   463,   465,   466,   467,   507,
-     508,   541,   542,   301,   302,   504,   303,   397,   304,   305,
-     306,   480,   481,   513,   368,   369,   237,   238,   256,   257,
-     348,   349,   250,   251,   252,   220,   221,   107,   108,   109,
-     155,   162,     7,   399,   222,   223,   224
+     173,    65,    66,    67,    46,    47,    50,    51,   208,    87,
+     291,    88,   145,   146,   328,   329,   416,   271,   272,   273,
+     253,   254,   118,   439,   237,   238,   443,   444,   545,   557,
+     558,   274,   107,   108,   292,   147,   275,   364,   365,   148,
+     149,   150,   242,   243,   559,   346,   347,    89,   293,   339,
+     226,   227,   228,   426,   427,   151,   152,   153,   154,   400,
+     403,   539,   199,   191,   200,   201,   294,   295,   296,   297,
+     298,   299,   300,   301,   302,   303,   304,   305,   306,   307,
+     487,   308,   229,   309,   310,   473,   475,   476,   477,   517,
+     518,   551,   552,   311,   312,   514,   313,   407,   314,   315,
+     316,   490,   491,   523,   378,   379,   247,   248,   266,   267,
+     358,   359,   260,   261,   262,   230,   231,   109,   167,   110,
+     111,   160,   170,     7,   409,   232,   233,   234
 };
 
 /* YYTABLE[YYPACT[STATE-NUM]] -- What to do in state STATE-NUM.  If
@@ -1215,321 +1224,325 @@ static const yytype_int16 yydefgoto[] =
    number is the opposite.  If YYTABLE_NINF, syntax error.  */
 static const yytype_int16 yytable[] =
 {
-      20,   184,   184,   215,   139,   247,    20,    52,   139,   322,
-     159,   384,   321,   247,   234,   523,   102,   110,   247,    68,
-      91,   246,   310,   245,    52,    15,   253,   116,    68,   454,
-     366,    53,    15,   422,   424,   425,    15,   150,   430,   431,
-      15,   544,    15,    69,    92,   259,   338,   332,    53,    91,
-      12,   139,    69,   197,   230,   231,   545,   544,   315,    15,
-      16,   111,    68,   260,    15,    16,   367,   151,   457,   544,
-     230,   231,   545,    92,   114,   485,    15,   204,   205,    15,
-     247,    15,   230,   231,   545,   366,    69,     1,     2,    15,
-     139,   426,   385,     1,     2,    48,   356,   139,   247,   320,
-     428,    15,   194,   195,    97,   366,   260,     1,     2,   160,
-     182,   395,   423,   311,   370,  -266,   260,    90,   489,   182,
-     161,   367,   458,   150,   492,   396,   103,   494,   365,  -266,
-     509,   229,   235,   104,    21,   236,   242,   512,   377,   104,
-     242,   367,   506,   473,    62,   104,    90,     9,   104,   104,
-     335,   339,   152,   151,   313,   546,   554,   239,   104,   182,
-      24,   248,    17,   254,   441,   258,   446,    22,    98,   266,
-     419,   546,   448,   524,   266,   451,   249,   552,   314,   242,
-       3,    33,   -88,   546,   323,   247,   538,    49,   104,   242,
-     234,   519,   509,    34,   509,   247,   375,   247,   104,   378,
-     196,   246,   442,   245,   331,   332,   456,   420,   153,   253,
-     449,   453,   180,   452,   427,   379,   461,    15,   234,    15,
-     180,   322,   154,    25,   321,     1,     2,   333,   347,   350,
-      35,   482,   188,    26,   483,   404,   189,   181,   415,   182,
-     539,   531,    15,   383,   540,   186,   462,   182,  -349,   487,
-       1,     2,  -349,   498,    27,   139,    28,   167,   421,    36,
-      15,   204,   205,   334,   380,    29,   209,   210,   201,   202,
-     203,    15,   204,   205,   206,   207,   208,   209,   210,   342,
-    -350,    59,    60,   343,  -350,   315,   247,   345,   410,   168,
-     352,   346,   315,   -26,   353,   400,    43,   400,    37,   360,
-    -107,    15,   497,   361,  -107,    38,   104,   209,   210,   139,
-      39,   320,   411,   211,    15,   413,   414,   418,   225,   226,
-       1,     2,   230,   231,    10,   407,   438,    10,   476,   408,
-     439,   212,    41,   515,   239,   229,   235,   516,   527,   443,
-     550,   248,   528,    42,   528,   525,   254,   443,   553,   258,
-     443,    54,   553,   266,   213,     1,     2,   230,   231,   413,
-     414,   201,   202,   203,    15,   204,   205,   206,   207,   208,
-     267,   268,    55,   214,   530,   157,   158,    61,   269,   381,
-     382,   388,   389,   391,   392,   230,   231,   490,   491,   517,
-     518,    58,   270,   271,   418,    94,   323,    95,   272,   185,
-     185,    99,   100,   104,   156,   113,   211,   273,   163,   166,
-     169,   171,   170,   172,   173,   174,   274,   176,   175,   177,
-     178,   179,   275,   182,   212,   198,   199,   350,   443,   240,
-     190,   276,   167,   241,    15,   168,   307,   324,   309,   327,
-     328,   180,   266,   351,   325,   330,   358,   213,   344,   357,
-     363,   364,   443,   371,   359,   362,   277,   372,   374,   373,
-     376,   365,   386,   387,   278,   398,   279,   514,   280,   394,
-     401,   405,   201,   202,   203,    15,   204,   205,   206,   207,
-     208,   267,   268,   428,   409,  -188,   412,   460,   432,   269,
-     440,   459,   418,   464,   470,   468,   475,   474,   469,   488,
-     514,   479,   201,   202,   203,    15,   204,   205,   206,   207,
-     208,   267,   268,   499,   443,   500,   443,   211,   273,   269,
-     495,   543,   501,   502,   505,   520,   510,   274,   511,   526,
-     521,   522,   533,   275,     8,   212,    23,   164,    40,   101,
-      96,   112,   276,    93,   484,   486,   312,   211,   273,   308,
-     503,   444,   180,   455,   403,   551,   493,   274,   213,   436,
-     435,   445,   471,   275,   255,   212,   187,   277,   472,   536,
-     340,   478,   276,   341,   537,   278,   326,   214,   534,   280,
-     437,   532,   180,   450,   496,   447,     0,   402,   213,     0,
-       0,     0,     0,     0,     0,     0,     0,   277,     0,     0,
-       0,     0,     0,     0,     0,     0,     0,   214,     0,   280,
-     201,   202,   203,    15,   204,   205,   206,   207,   208,   267,
-     268,     0,     0,     0,   201,   202,   203,    15,   204,   205,
-     206,   207,   208,   209,   210,     0,     0,     0,     0,     0,
-       0,     0,     0,     0,     0,     0,     0,     0,     0,     0,
-       0,     0,     0,     0,     0,   211,   273,     0,     0,     0,
-       0,     0,     0,     0,     0,   274,     0,     0,     0,   211,
-       0,   275,     0,   212,     0,     0,     0,     0,     0,     0,
-     276,     0,     0,     0,     0,     0,     0,   212,     0,     0,
-     180,     0,     0,     0,     0,     0,   213,     0,     0,     0,
-       0,     0,     0,     0,     0,   277,     0,     0,     0,     0,
-     213,     0,     0,     0,     0,   214,     0,   280,   201,   202,
-     203,    15,   204,   205,   206,   207,   208,   267,   268,   214,
-       0,     0,   119,     0,     0,     0,   120,     0,     0,     0,
-     121,    70,   122,     0,   123,   124,     0,     0,     0,     0,
-       0,     0,     0,     0,   125,     0,     0,     0,   126,     0,
-       0,     0,   127,   211,     0,   128,    72,    73,    74,     0,
-       0,     0,     0,     0,   129,     0,   130,    75,     0,     0,
-       0,   316,    76,   132,    77,   133,     0,     0,     0,     0,
-       0,     0,    78,     0,   134,   135,   136,   137,     0,     0,
-       0,    79,     0,    80,   213,     0,     0,     0,    81,   138,
-      82,    83,    84,   117,   118,     0,     0,     0,   119,     0,
-       0,     0,   120,   317,     0,     0,   121,    70,   122,     0,
-     123,   124,     0,     0,     0,     0,     0,     0,     0,     0,
-     125,     0,     0,     0,   126,     0,     0,     0,   127,     0,
-       0,   128,    72,    73,    74,     0,     0,     0,     0,     0,
-     129,     0,   130,    75,     0,     0,    15,   131,    76,   132,
-      77,   133,     1,     2,     0,     0,     0,     0,    78,     0,
-     134,   135,   136,   137,     0,     0,    70,    79,     0,    80,
-       0,     0,     0,     0,    81,   138,    82,    83,    84,     0,
-       0,    71,     0,     0,     0,     0,     0,     0,     0,     0,
-       0,    72,    73,    74,     0,     0,   104,     0,     0,     0,
-       0,     0,    75,     0,     0,     0,     0,    76,     0,    77,
-       0,     0,     0,     0,     0,     0,     0,    78,     0,     0,
-       0,     0,     0,     0,     0,     0,    79,     0,    80,   157,
-     158,     0,     0,    81,   119,    82,    83,    84,   120,     0,
-       0,     0,   121,    70,   122,     0,   123,   124,     0,     0,
-       0,     0,     0,     0,     0,     0,   125,     0,     0,     0,
-     126,     0,     0,     0,   127,     0,     0,   128,    72,    73,
-      74,     0,     0,     0,     0,     0,   129,     0,   130,    75,
-       0,     0,     0,   131,    76,   132,    77,   133,     0,     0,
-       0,     0,     0,     0,    78,     0,   134,   135,   136,   137,
-       0,     0,     0,    79,     0,    80,     0,     0,     0,     0,
-      81,   138,    82,    83,    84
+      20,   225,   192,   192,    52,   144,    20,   120,   121,   144,
+     164,   332,   112,   394,   331,   244,    68,    91,   256,   102,
+      15,    52,   119,   255,   533,    68,   348,   342,    15,   263,
+     155,    53,   432,   434,   435,   495,    97,   440,   441,   376,
+     320,    15,     9,    69,    92,    15,    91,   436,    53,   269,
+     554,   395,    69,   202,   203,   144,   205,   554,   113,    68,
+      15,    16,   325,   240,   241,   555,   156,   467,   270,   190,
+     240,   241,   555,    92,   554,   377,   464,    90,    15,   214,
+     215,    15,    16,    15,   519,   257,    69,   240,   241,   555,
+     405,   376,   438,   257,    15,   366,    15,   144,   257,    12,
+       1,     2,  -267,    98,   144,   330,    90,   406,    48,   468,
+     270,    15,   117,   380,   190,    10,   321,   499,    10,  -267,
+     103,   104,   155,   502,   433,   456,   504,   377,   103,   104,
+     483,   106,   105,   534,   246,   522,   239,   245,   270,   106,
+     375,   252,   103,   104,   387,   516,   519,   -89,   519,   103,
+     104,    21,   168,   106,   204,   345,   349,   430,   156,   323,
+     106,   562,   257,   169,   437,   249,    17,   556,   451,   258,
+     429,   264,   548,   268,   556,   564,   458,   276,   259,   461,
+     257,   376,   276,   252,   103,   104,   324,    22,   103,   104,
+     529,   556,   333,   244,    33,   106,   252,   103,   104,   106,
+     256,   385,    24,    49,   388,   255,   466,   452,   106,    35,
+     463,   252,   103,   104,   263,   459,   471,   377,   462,     1,
+       2,   244,   157,   106,    34,   332,   549,    15,   331,   389,
+     550,    15,   188,     1,     2,   103,   104,    36,   357,   360,
+     414,   188,    37,   541,   196,    39,   106,    15,   197,   497,
+     393,    25,   472,     1,     2,   240,   241,   508,   190,    15,
+     189,    26,   190,   431,   144,     1,     2,   257,    38,   194,
+      62,   190,  -355,    41,   390,    42,  -355,   257,   158,   257,
+      55,   175,    27,   352,    28,  -356,   355,   353,    54,  -356,
+     356,   325,   159,    29,   176,   420,   362,   370,   325,    61,
+     363,   371,    15,   214,   215,   410,     3,   410,   219,   220,
+       1,     2,    58,   492,    15,   507,   493,    94,   144,   330,
+     219,   220,   421,    95,   417,   423,   424,   428,   418,    59,
+      60,   211,   212,   213,    15,   214,   215,   216,   217,   218,
+     219,   220,   239,   245,   249,   535,   425,   100,   448,   453,
+      15,   258,   449,   161,   525,    99,   264,   453,   526,   268,
+     453,   537,   560,   276,   -26,   538,   538,    43,   257,   423,
+     424,   563,   165,   166,   115,   563,   221,   235,   236,   171,
+     540,   211,   212,   213,    15,   214,   215,   216,   217,   218,
+     277,   278,   162,   163,   222,   116,   391,   392,   279,   174,
+     341,   342,   398,   399,   428,   177,   333,     1,     2,   240,
+     241,   178,   280,   281,   401,   402,   179,   223,   282,   240,
+     241,   500,   501,   343,   527,   528,   221,   283,   193,   193,
+     209,   210,   180,   182,   181,   183,   284,   360,   453,   224,
+     184,   185,   285,   186,   222,   187,   198,   206,   190,   207,
+     250,   286,   276,   251,   175,    15,   317,   176,   334,   344,
+     337,   188,   453,   319,   335,   367,   340,   223,   338,   369,
+     368,   354,   361,   372,   373,   383,   287,   524,   374,   381,
+     384,   375,   386,   382,   288,   396,   397,   408,   404,   289,
+     415,   290,  -189,   438,   103,   104,   411,   442,   422,  -108,
+     419,   469,   428,  -108,   450,   106,   470,   474,   479,   478,
+     524,   211,   212,   213,    15,   214,   215,   216,   217,   218,
+     277,   278,   480,   484,   453,   485,   453,   489,   279,   498,
+     505,   553,   211,   212,   213,    15,   214,   215,   216,   217,
+     218,   277,   278,   509,   510,   511,   512,   515,   521,   279,
+     520,   531,   530,   532,   536,     8,   221,   283,   172,    23,
+      40,   101,    96,   543,   114,    93,   284,   494,   496,   322,
+     513,   318,   285,   465,   222,   454,   413,   221,   283,   503,
+     445,   286,   561,   455,   446,   265,   481,   284,   350,   546,
+     195,   188,   482,   285,   488,   222,   547,   223,   351,   544,
+     336,   542,   286,   447,   412,   460,   287,   506,   457,     0,
+       0,     0,   188,     0,   288,     0,     0,     0,   223,   224,
+       0,   290,     0,     0,     0,     0,     0,   287,   211,   212,
+     213,    15,   214,   215,   216,   217,   218,   277,   278,     0,
+     224,     0,   290,     0,     0,     0,     0,     0,     0,     0,
+       0,     0,     0,     0,     0,   211,   212,   213,    15,   214,
+     215,   216,   217,   218,   219,   220,     0,     0,     0,     0,
+       0,     0,     0,   221,   283,     0,     0,     0,     0,     0,
+       0,     0,     0,   284,     0,     0,     0,     0,     0,   285,
+       0,   222,     0,     0,     0,     0,     0,     0,   286,     0,
+     221,     0,     0,     0,     0,     0,     0,     0,   188,     0,
+       0,     0,     0,     0,   223,   486,     0,     0,   222,     0,
+       0,     0,     0,   287,     0,   211,   212,   213,    15,   214,
+     215,   216,   217,   218,   277,   278,   224,     0,   290,   124,
+       0,   223,     0,   125,     0,     0,     0,   126,    70,   127,
+       0,   128,   129,     0,     0,     0,     0,     0,     0,     0,
+       0,   130,     0,   224,     0,   131,     0,     0,     0,   132,
+     221,     0,   133,    72,    73,    74,     0,     0,     0,     0,
+       0,   134,     0,   135,    75,     0,     0,     0,   326,    76,
+     137,    77,   138,     0,     0,     0,     0,     0,     0,    78,
+       0,   139,   140,   141,   142,     0,     0,     0,    79,     0,
+      80,   223,     0,     0,     0,    81,   143,    82,    83,    84,
+       0,   122,   123,     0,     0,     0,   124,     0,     0,     0,
+     125,     0,     0,   327,   126,    70,   127,     0,   128,   129,
+       0,     0,     0,     0,     0,     0,     0,     0,   130,     0,
+       0,     0,   131,     0,     0,     0,   132,     0,     0,   133,
+      72,    73,    74,     0,     0,     0,     0,     0,   134,     0,
+     135,    75,     0,     0,    15,   136,    76,   137,    77,   138,
+       1,     2,     0,     0,     0,     0,    78,     0,   139,   140,
+     141,   142,     0,     0,    70,    79,     0,    80,     0,     0,
+       0,     0,    81,   143,    82,    83,    84,     0,     0,    71,
+       0,     0,     0,     0,     0,     0,     0,     0,     0,    72,
+      73,    74,     0,     0,     0,     0,     0,   106,     0,     0,
+      75,     0,     0,     0,     0,    76,     0,    77,     0,     0,
+       0,     0,     0,     0,     0,    78,     0,     0,     0,     0,
+       0,     0,     0,     0,    79,     0,    80,   162,   163,     0,
+       0,    81,   124,    82,    83,    84,   125,     0,     0,     0,
+     126,    70,   127,     0,   128,   129,     0,     0,     0,     0,
+       0,     0,     0,     0,   130,     0,     0,     0,   131,     0,
+       0,     0,   132,     0,     0,   133,    72,    73,    74,     0,
+       0,     0,     0,     0,   134,     0,   135,    75,     0,     0,
+       0,   136,    76,   137,    77,   138,     0,     0,     0,     0,
+       0,     0,    78,     0,   139,   140,   141,   142,     0,     0,
+       0,    79,     0,    80,     0,     0,     0,     0,    81,   143,
+      82,    83,    84
 };
 
 static const yytype_int16 yycheck[] =
 {
-      12,   136,   137,   163,   103,   173,    18,    43,   107,   196,
-     107,   280,   196,   181,   168,     5,     3,    92,   186,    55,
-      56,   173,     3,   173,    60,    11,   175,   102,    64,     4,
-      41,    43,    11,   335,   336,   337,    11,   103,   340,   341,
-      11,     6,    11,    55,    56,   180,    18,    19,    60,    85,
-     113,   150,    64,   150,    19,    20,    21,     6,   193,    11,
-      12,    97,    98,    38,    11,    12,    77,   103,   370,     6,
-      19,    20,    21,    85,    36,   406,    11,    12,    13,    11,
-     248,    11,    19,    20,    21,    41,    98,    17,    18,    11,
-     189,    96,   281,    17,    18,    25,   248,   196,   266,   196,
-      96,    11,    15,    16,    54,    41,    38,    17,    18,    49,
-     115,   110,   123,   188,   266,   110,    38,    56,   420,   115,
-      60,    77,   373,   189,   426,   124,   113,   429,   118,   124,
-     464,   167,   168,   120,    42,   114,   111,   123,   273,   120,
-     111,    77,   111,   394,    54,   120,    85,     0,   120,   120,
-     225,   226,    27,   189,   190,   120,   121,   169,   120,   115,
-     115,   173,   114,   175,   351,   177,   355,   114,   118,   181,
-     330,   120,   359,   504,   186,   362,   111,   114,   190,   111,
-     104,    12,   114,   120,   196,   353,    23,   117,   120,   111,
-     344,   493,   526,    65,   528,   363,   271,   365,   120,   274,
-     113,   353,   351,   353,    18,    19,   366,   331,    83,   358,
-     359,   363,    88,   362,   338,     9,   376,    11,   372,    11,
-      88,   408,    97,    18,   408,    17,    18,    41,   240,   241,
-      92,   399,   114,    28,   402,   310,   118,   113,     7,   115,
-      77,   510,    11,   279,    81,   113,   381,   115,   114,   409,
-      17,    18,   118,   440,    49,   354,    51,   123,   333,    92,
-      11,    12,    13,    77,   276,    60,    17,    18,     8,     9,
-      10,    11,    12,    13,    14,    15,    16,    17,    18,   114,
-     114,   117,   118,   118,   118,   420,   454,   114,   324,   123,
-     114,   118,   427,    47,   118,   307,    50,   309,    61,   114,
-     114,    11,    12,   118,   118,    92,   120,    17,    18,   408,
-       3,   408,   324,    53,    11,   327,   328,   329,    19,    20,
-      17,    18,    19,    20,     5,   114,   114,     8,    68,   118,
-     118,    71,   116,   114,   346,   371,   372,   118,   114,   351,
-     114,   353,   118,    29,   118,   505,   358,   359,   547,   361,
-     362,    47,   551,   365,    94,    17,    18,    19,    20,   371,
-     372,     8,     9,    10,    11,    12,    13,    14,    15,    16,
-      17,    18,    62,   113,   509,    17,    18,   113,    25,    37,
-      38,   108,   109,   106,   107,    19,    20,    19,    20,   482,
-     483,   117,    39,    40,   406,   114,   408,   117,    45,   136,
-     137,   113,    18,   120,     3,   114,    53,    54,     3,   113,
-     113,    89,    43,    89,   113,    79,    63,    76,   113,   113,
-      59,    89,    69,   115,    71,    12,   113,   439,   440,    33,
-     119,    78,   123,   113,    11,   123,    76,   119,    76,   123,
-     123,    88,   454,   122,   121,   119,   118,    94,   123,   114,
-      76,   114,   464,   123,   115,   115,   103,   123,    33,   105,
-      33,   118,   116,   118,   111,   113,   113,   479,   115,   105,
-     114,     3,     8,     9,    10,    11,    12,    13,    14,    15,
-      16,    17,    18,    96,   119,   115,   114,    45,   103,    25,
-     115,   113,   504,   113,   111,   114,   110,   124,   116,     7,
-     512,   125,     8,     9,    10,    11,    12,    13,    14,    15,
-      16,    17,    18,   116,   526,   116,   528,    53,    54,    25,
-      90,   533,   116,   116,    33,   113,   118,    63,   124,   118,
-     116,   116,   123,    69,     3,    71,    18,   111,    31,    85,
-      64,    98,    78,    60,   405,   408,   189,    53,    54,   186,
-     454,   353,    88,   365,   310,   546,   427,    63,    94,   344,
-     343,   354,   390,    69,   176,    71,   137,   103,   393,   526,
-     226,   397,    78,   226,   528,   111,   199,   113,   516,   115,
-     346,   512,    88,   361,   439,   358,    -1,   309,    94,    -1,
-      -1,    -1,    -1,    -1,    -1,    -1,    -1,   103,    -1,    -1,
-      -1,    -1,    -1,    -1,    -1,    -1,    -1,   113,    -1,   115,
-       8,     9,    10,    11,    12,    13,    14,    15,    16,    17,
-      18,    -1,    -1,    -1,     8,     9,    10,    11,    12,    13,
-      14,    15,    16,    17,    18,    -1,    -1,    -1,    -1,    -1,
-      -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,
-      -1,    -1,    -1,    -1,    -1,    53,    54,    -1,    -1,    -1,
-      -1,    -1,    -1,    -1,    -1,    63,    -1,    -1,    -1,    53,
-      -1,    69,    -1,    71,    -1,    -1,    -1,    -1,    -1,    -1,
-      78,    -1,    -1,    -1,    -1,    -1,    -1,    71,    -1,    -1,
-      88,    -1,    -1,    -1,    -1,    -1,    94,    -1,    -1,    -1,
-      -1,    -1,    -1,    -1,    -1,   103,    -1,    -1,    -1,    -1,
-      94,    -1,    -1,    -1,    -1,   113,    -1,   115,     8,     9,
-      10,    11,    12,    13,    14,    15,    16,    17,    18,   113,
-      -1,    -1,    22,    -1,    -1,    -1,    26,    -1,    -1,    -1,
+      12,   171,   141,   142,    43,   105,    18,   103,   104,   109,
+     109,   204,    92,   290,   204,   176,    55,    56,   181,     3,
+      11,    60,   102,   181,     5,    64,    18,    19,    11,   183,
+     105,    43,   345,   346,   347,   416,    54,   350,   351,    41,
+       3,    11,     0,    55,    56,    11,    85,    96,    60,   188,
+       6,   291,    64,    15,    16,   155,   155,     6,    97,    98,
+      11,    12,   201,    19,    20,    21,   105,   380,    38,   118,
+      19,    20,    21,    85,     6,    77,     4,    56,    11,    12,
+      13,    11,    12,    11,   474,   181,    98,    19,    20,    21,
+     110,    41,    96,   189,    11,   258,    11,   197,   194,   116,
+      17,    18,   110,   121,   204,   204,    85,   127,    25,   383,
+      38,    11,    36,   276,   118,     5,   196,   430,     8,   127,
+     112,   113,   197,   436,   126,   365,   439,    77,   112,   113,
+     404,   123,   116,   514,   117,   126,   175,   176,    38,   123,
+     121,   111,   112,   113,   283,   111,   536,   117,   538,   112,
+     113,    42,    49,   123,   116,   235,   236,   341,   197,   198,
+     123,   117,   258,    60,   348,   177,   117,   123,   361,   181,
+     340,   183,    23,   185,   123,   124,   369,   189,   111,   372,
+     276,    41,   194,   111,   112,   113,   198,   117,   112,   113,
+     503,   123,   204,   354,    12,   123,   111,   112,   113,   123,
+     363,   281,   118,   120,   284,   363,   376,   361,   123,    92,
+     373,   111,   112,   113,   368,   369,   386,    77,   372,    17,
+      18,   382,    27,   123,    65,   418,    77,    11,   418,     9,
+      81,    11,    88,    17,    18,   112,   113,    92,   250,   251,
+     320,    88,    61,   520,   117,     3,   123,    11,   121,   419,
+     289,    18,   391,    17,    18,    19,    20,   450,   118,    11,
+     116,    28,   118,   343,   364,    17,    18,   363,    92,   116,
+      54,   118,   117,   119,   286,    29,   121,   373,    83,   375,
+      62,   126,    49,   117,    51,   117,   117,   121,    47,   121,
+     121,   430,    97,    60,   126,   334,   117,   117,   437,   116,
+     121,   121,    11,    12,    13,   317,   104,   319,    17,    18,
+      17,    18,   120,   409,    11,    12,   412,   117,   418,   418,
+      17,    18,   334,   120,   117,   337,   338,   339,   121,   120,
+     121,     8,     9,    10,    11,    12,    13,    14,    15,    16,
+      17,    18,   381,   382,   356,   515,     7,    18,   117,   361,
+      11,   363,   121,     3,   117,   116,   368,   369,   121,   371,
+     372,   117,   117,   375,    47,   121,   121,    50,   464,   381,
+     382,   557,   112,   113,   117,   561,    53,    19,    20,     3,
+     519,     8,     9,    10,    11,    12,    13,    14,    15,    16,
+      17,    18,    17,    18,    71,   114,    37,    38,    25,   116,
+      18,    19,   108,   109,   416,   116,   418,    17,    18,    19,
+      20,    43,    39,    40,   106,   107,    89,    94,    45,    19,
+      20,    19,    20,    41,   492,   493,    53,    54,   141,   142,
+     165,   166,    89,    79,   116,   116,    63,   449,   450,   116,
+      76,   116,    69,    59,    71,    89,   122,    12,   118,   116,
+      33,    78,   464,   116,   126,    11,    76,   126,   122,    77,
+     126,    88,   474,    76,   124,   117,   122,    94,   126,   118,
+     121,   126,   125,   118,    76,   105,   103,   489,   117,   126,
+      33,   121,    33,   126,   111,   119,   121,   116,   105,   116,
+       3,   118,   118,    96,   112,   113,   117,   103,   117,   117,
+     122,   116,   514,   121,   118,   123,    45,   116,   119,   117,
+     522,     8,     9,    10,    11,    12,    13,    14,    15,    16,
+      17,    18,   111,   127,   536,   110,   538,   128,    25,     7,
+      90,   543,     8,     9,    10,    11,    12,    13,    14,    15,
+      16,    17,    18,   119,   119,   119,   119,    33,   127,    25,
+     121,   119,   116,   119,   121,     3,    53,    54,   113,    18,
+      31,    85,    64,   126,    98,    60,    63,   415,   418,   197,
+     464,   194,    69,   375,    71,   363,   320,    53,    54,   437,
+     353,    78,   556,   364,   354,   184,   400,    63,   236,   536,
+     142,    88,   403,    69,   407,    71,   538,    94,   236,   526,
+     207,   522,    78,   356,   319,   371,   103,   449,   368,    -1,
+      -1,    -1,    88,    -1,   111,    -1,    -1,    -1,    94,   116,
+      -1,   118,    -1,    -1,    -1,    -1,    -1,   103,     8,     9,
+      10,    11,    12,    13,    14,    15,    16,    17,    18,    -1,
+     116,    -1,   118,    -1,    -1,    -1,    -1,    -1,    -1,    -1,
+      -1,    -1,    -1,    -1,    -1,     8,     9,    10,    11,    12,
+      13,    14,    15,    16,    17,    18,    -1,    -1,    -1,    -1,
+      -1,    -1,    -1,    53,    54,    -1,    -1,    -1,    -1,    -1,
+      -1,    -1,    -1,    63,    -1,    -1,    -1,    -1,    -1,    69,
+      -1,    71,    -1,    -1,    -1,    -1,    -1,    -1,    78,    -1,
+      53,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    88,    -1,
+      -1,    -1,    -1,    -1,    94,    68,    -1,    -1,    71,    -1,
+      -1,    -1,    -1,   103,    -1,     8,     9,    10,    11,    12,
+      13,    14,    15,    16,    17,    18,   116,    -1,   118,    22,
+      -1,    94,    -1,    26,    -1,    -1,    -1,    30,    31,    32,
+      -1,    34,    35,    -1,    -1,    -1,    -1,    -1,    -1,    -1,
+      -1,    44,    -1,   116,    -1,    48,    -1,    -1,    -1,    52,
+      53,    -1,    55,    56,    57,    58,    -1,    -1,    -1,    -1,
+      -1,    64,    -1,    66,    67,    -1,    -1,    -1,    71,    72,
+      73,    74,    75,    -1,    -1,    -1,    -1,    -1,    -1,    82,
+      -1,    84,    85,    86,    87,    -1,    -1,    -1,    91,    -1,
+      93,    94,    -1,    -1,    -1,    98,    99,   100,   101,   102,
+      -1,    17,    18,    -1,    -1,    -1,    22,    -1,    -1,    -1,
+      26,    -1,    -1,   116,    30,    31,    32,    -1,    34,    35,
+      -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    44,    -1,
+      -1,    -1,    48,    -1,    -1,    -1,    52,    -1,    -1,    55,
+      56,    57,    58,    -1,    -1,    -1,    -1,    -1,    64,    -1,
+      66,    67,    -1,    -1,    11,    71,    72,    73,    74,    75,
+      17,    18,    -1,    -1,    -1,    -1,    82,    -1,    84,    85,
+      86,    87,    -1,    -1,    31,    91,    -1,    93,    -1,    -1,
+      -1,    -1,    98,    99,   100,   101,   102,    -1,    -1,    46,
+      -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    56,
+      57,    58,    -1,    -1,    -1,    -1,    -1,   123,    -1,    -1,
+      67,    -1,    -1,    -1,    -1,    72,    -1,    74,    -1,    -1,
+      -1,    -1,    -1,    -1,    -1,    82,    -1,    -1,    -1,    -1,
+      -1,    -1,    -1,    -1,    91,    -1,    93,    17,    18,    -1,
+      -1,    98,    22,   100,   101,   102,    26,    -1,    -1,    -1,
       30,    31,    32,    -1,    34,    35,    -1,    -1,    -1,    -1,
       -1,    -1,    -1,    -1,    44,    -1,    -1,    -1,    48,    -1,
-      -1,    -1,    52,    53,    -1,    55,    56,    57,    58,    -1,
+      -1,    -1,    52,    -1,    -1,    55,    56,    57,    58,    -1,
       -1,    -1,    -1,    -1,    64,    -1,    66,    67,    -1,    -1,
       -1,    71,    72,    73,    74,    75,    -1,    -1,    -1,    -1,
       -1,    -1,    82,    -1,    84,    85,    86,    87,    -1,    -1,
-      -1,    91,    -1,    93,    94,    -1,    -1,    -1,    98,    99,
-     100,   101,   102,    17,    18,    -1,    -1,    -1,    22,    -1,
-      -1,    -1,    26,   113,    -1,    -1,    30,    31,    32,    -1,
-      34,    35,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,
-      44,    -1,    -1,    -1,    48,    -1,    -1,    -1,    52,    -1,
-      -1,    55,    56,    57,    58,    -1,    -1,    -1,    -1,    -1,
-      64,    -1,    66,    67,    -1,    -1,    11,    71,    72,    73,
-      74,    75,    17,    18,    -1,    -1,    -1,    -1,    82,    -1,
-      84,    85,    86,    87,    -1,    -1,    31,    91,    -1,    93,
-      -1,    -1,    -1,    -1,    98,    99,   100,   101,   102,    -1,
-      -1,    46,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,
-      -1,    56,    57,    58,    -1,    -1,   120,    -1,    -1,    -1,
-      -1,    -1,    67,    -1,    -1,    -1,    -1,    72,    -1,    74,
-      -1,    -1,    -1,    -1,    -1,    -1,    -1,    82,    -1,    -1,
-      -1,    -1,    -1,    -1,    -1,    -1,    91,    -1,    93,    17,
-      18,    -1,    -1,    98,    22,   100,   101,   102,    26,    -1,
-      -1,    -1,    30,    31,    32,    -1,    34,    35,    -1,    -1,
-      -1,    -1,    -1,    -1,    -1,    -1,    44,    -1,    -1,    -1,
-      48,    -1,    -1,    -1,    52,    -1,    -1,    55,    56,    57,
-      58,    -1,    -1,    -1,    -1,    -1,    64,    -1,    66,    67,
-      -1,    -1,    -1,    71,    72,    73,    74,    75,    -1,    -1,
-      -1,    -1,    -1,    -1,    82,    -1,    84,    85,    86,    87,
-      -1,    -1,    -1,    91,    -1,    93,    -1,    -1,    -1,    -1,
-      98,    99,   100,   101,   102
+      -1,    91,    -1,    93,    -1,    -1,    -1,    -1,    98,    99,
+     100,   101,   102
 };
 
 /* YYSTOS[STATE-NUM] -- The symbol kind of the accessing symbol of
    state STATE-NUM.  */
 static const yytype_int16 yystos[] =
 {
-       0,    17,    18,   104,   127,   128,   129,   268,   128,     0,
-     129,   130,   113,   131,   132,    11,    12,   114,   133,   134,
-     270,    42,   114,   134,   115,    18,    28,    49,    51,    60,
-     135,   136,   137,    12,    65,    92,    92,    61,    92,     3,
-     137,   116,    29,    50,   138,   139,   150,   151,    25,   117,
-     152,   153,   268,   270,    47,    62,   142,   143,   117,   117,
-     118,   113,    54,   144,   145,   147,   148,   149,   268,   270,
+       0,    17,    18,   104,   130,   131,   132,   272,   131,     0,
+     132,   133,   116,   134,   135,    11,    12,   117,   136,   137,
+     274,    42,   117,   137,   118,    18,    28,    49,    51,    60,
+     138,   139,   140,    12,    65,    92,    92,    61,    92,     3,
+     140,   119,    29,    50,   141,   142,   153,   154,    25,   120,
+     155,   156,   272,   274,    47,    62,   145,   146,   120,   120,
+     121,   116,    54,   147,   148,   150,   151,   152,   272,   274,
       31,    46,    56,    57,    58,    67,    72,    74,    82,    91,
-      93,    98,   100,   101,   102,   140,   141,   155,   157,   193,
-     204,   268,   270,   153,   114,   117,   147,    54,   118,   113,
-      18,   141,     3,   113,   120,   178,   179,   263,   264,   265,
-     178,   268,   149,   114,    36,   168,   178,    17,    18,    22,
-      26,    30,    32,    34,    35,    44,    48,    52,    55,    64,
-      66,    71,    73,    75,    84,    85,    86,    87,    99,   156,
-     158,   159,   181,   185,   186,   187,   201,   202,   203,   204,
-     264,   268,    27,    83,    97,   266,     3,    17,    18,   181,
-      49,    60,   267,     3,   132,   146,   113,   123,   123,   113,
-      43,    89,    89,   113,    79,   113,    76,   113,    59,    89,
-      88,   113,   115,   209,   210,   222,   113,   209,   114,   118,
-     119,   208,   210,   211,    15,    16,   113,   181,    12,   113,
-     154,     8,     9,    10,    12,    13,    14,    15,    16,    17,
-      18,    53,    71,    94,   113,   194,   196,   197,   198,   228,
-     261,   262,   270,   271,   272,    19,    20,   170,   171,   268,
-      19,    20,   188,   189,   190,   268,   114,   252,   253,   270,
-      33,   113,   111,   166,   167,   177,   182,   263,   270,   111,
-     258,   259,   260,   261,   270,   187,   254,   255,   270,   210,
-      38,   163,   164,   165,   177,   182,   270,    17,    18,    25,
-      39,    40,    45,    54,    63,    69,    78,   103,   111,   113,
-     115,   156,   180,   194,   212,   213,   214,   215,   216,   217,
-     218,   219,   220,   221,   222,   223,   224,   225,   227,   229,
-     230,   239,   240,   242,   244,   245,   246,    76,   163,    76,
-       3,   178,   159,   268,   270,   210,    71,   113,   160,   161,
-     181,   196,   197,   270,   119,   121,   214,   123,   123,   195,
-     119,    18,    19,    41,    77,   178,   191,   192,    18,   178,
-     191,   192,   114,   118,   123,   114,   118,   270,   256,   257,
-     270,   122,   114,   118,   183,   184,   182,   114,   118,   115,
-     114,   118,   115,    76,   114,   118,    41,    77,   250,   251,
-     182,   123,   123,   105,    33,   178,    33,   210,   178,     9,
-     270,    37,    38,   268,   215,   208,   116,   118,   108,   109,
-     205,   106,   107,   206,   105,   110,   124,   243,   113,   269,
-     270,   114,   269,   168,   178,     3,   162,   114,   118,   119,
-     268,   270,   114,   270,   270,     7,   199,   200,   270,   194,
-     211,   178,   250,   123,   250,   250,    96,   211,    96,   169,
-     250,   250,   103,   172,   173,   171,   189,   253,   114,   118,
-     115,   197,   261,   270,   167,   185,   208,   260,   197,   261,
-     255,   197,   261,   182,     4,   165,   194,   250,   219,   113,
-      45,   194,   210,   231,   113,   232,   233,   234,   114,   116,
-     111,   217,   218,   219,   124,   110,    68,   226,   227,   125,
-     247,   248,   263,   263,   154,   199,   161,   194,     7,   250,
-      19,    20,   250,   169,   250,    90,   257,    12,   197,   116,
-     116,   116,   116,   164,   241,    33,   111,   235,   236,   272,
-     118,   124,   123,   249,   270,   114,   118,   184,   184,   250,
-     113,   116,   116,     5,   199,   194,   118,   114,   118,   207,
-     210,   215,   249,   123,   248,   174,   235,   236,    23,    77,
-      81,   237,   238,   270,     6,    21,   120,   175,   176,   190,
-     114,   175,   114,   176,   121
+      93,    98,   100,   101,   102,   143,   144,   158,   160,   196,
+     207,   272,   274,   156,   117,   120,   150,    54,   121,   116,
+      18,   144,     3,   112,   113,   116,   123,   181,   182,   266,
+     268,   269,   181,   272,   152,   117,   114,    36,   171,   181,
+     266,   266,    17,    18,    22,    26,    30,    32,    34,    35,
+      44,    48,    52,    55,    64,    66,    71,    73,    75,    84,
+      85,    86,    87,    99,   159,   161,   162,   184,   188,   189,
+     190,   204,   205,   206,   207,   268,   272,    27,    83,    97,
+     270,     3,    17,    18,   184,   112,   113,   267,    49,    60,
+     271,     3,   135,   149,   116,   126,   126,   116,    43,    89,
+      89,   116,    79,   116,    76,   116,    59,    89,    88,   116,
+     118,   212,   213,   225,   116,   212,   117,   121,   122,   211,
+     213,   214,    15,    16,   116,   184,    12,   116,   157,   267,
+     267,     8,     9,    10,    12,    13,    14,    15,    16,    17,
+      18,    53,    71,    94,   116,   197,   199,   200,   201,   231,
+     264,   265,   274,   275,   276,    19,    20,   173,   174,   272,
+      19,    20,   191,   192,   193,   272,   117,   255,   256,   274,
+      33,   116,   111,   169,   170,   180,   185,   266,   274,   111,
+     261,   262,   263,   264,   274,   190,   257,   258,   274,   213,
+      38,   166,   167,   168,   180,   185,   274,    17,    18,    25,
+      39,    40,    45,    54,    63,    69,    78,   103,   111,   116,
+     118,   159,   183,   197,   215,   216,   217,   218,   219,   220,
+     221,   222,   223,   224,   225,   226,   227,   228,   230,   232,
+     233,   242,   243,   245,   247,   248,   249,    76,   166,    76,
+       3,   181,   162,   272,   274,   213,    71,   116,   163,   164,
+     184,   199,   200,   274,   122,   124,   217,   126,   126,   198,
+     122,    18,    19,    41,    77,   181,   194,   195,    18,   181,
+     194,   195,   117,   121,   126,   117,   121,   274,   259,   260,
+     274,   125,   117,   121,   186,   187,   185,   117,   121,   118,
+     117,   121,   118,    76,   117,   121,    41,    77,   253,   254,
+     185,   126,   126,   105,    33,   181,    33,   213,   181,     9,
+     274,    37,    38,   272,   218,   211,   119,   121,   108,   109,
+     208,   106,   107,   209,   105,   110,   127,   246,   116,   273,
+     274,   117,   273,   171,   181,     3,   165,   117,   121,   122,
+     272,   274,   117,   274,   274,     7,   202,   203,   274,   197,
+     214,   181,   253,   126,   253,   253,    96,   214,    96,   172,
+     253,   253,   103,   175,   176,   174,   192,   256,   117,   121,
+     118,   200,   264,   274,   170,   188,   211,   263,   200,   264,
+     258,   200,   264,   185,     4,   168,   197,   253,   222,   116,
+      45,   197,   213,   234,   116,   235,   236,   237,   117,   119,
+     111,   220,   221,   222,   127,   110,    68,   229,   230,   128,
+     250,   251,   266,   266,   157,   202,   164,   197,     7,   253,
+      19,    20,   253,   172,   253,    90,   260,    12,   200,   119,
+     119,   119,   119,   167,   244,    33,   111,   238,   239,   276,
+     121,   127,   126,   252,   274,   117,   121,   187,   187,   253,
+     116,   119,   119,     5,   202,   197,   121,   117,   121,   210,
+     213,   218,   252,   126,   251,   177,   238,   239,    23,    77,
+      81,   240,   241,   274,     6,    21,   123,   178,   179,   193,
+     117,   178,   117,   179,   124
 };
 
 /* YYR1[RULE-NUM] -- Symbol kind of the left-hand side of rule RULE-NUM.  */
 static const yytype_int16 yyr1[] =
 {
-       0,   126,   127,   127,   128,   128,   130,   129,   131,   131,
-     132,   132,   133,   133,   134,   134,   134,   135,   135,   136,
-     136,   137,   137,   137,   137,   137,   138,   138,   139,   140,
-     140,   141,   141,   141,   141,   141,   142,   142,   143,   143,
-     144,   144,   145,   145,   146,   146,   147,   148,   148,   149,
-     149,   149,   150,   150,   151,   151,   151,   152,   152,   153,
-     153,   153,   154,   155,   155,   156,   156,   156,   156,   157,
-     157,   157,   157,   158,   158,   159,   159,   159,   159,   159,
-     160,   160,   161,   161,   161,   161,   162,   161,   163,   163,
-     164,   164,   164,   165,   165,   165,   165,   166,   166,   167,
-     167,   167,   168,   169,   169,   170,   170,   171,   171,   171,
-     171,   171,   171,   171,   171,   171,   171,   171,   171,   172,
-     172,   174,   173,   175,   175,   176,   176,   176,   176,   177,
-     177,   177,   178,   179,   180,   181,   182,   183,   184,   185,
-     185,   186,   186,   186,   186,   186,   186,   186,   186,   186,
-     187,   187,   187,   187,   187,   188,   188,   189,   190,   190,
-     191,   191,   191,   192,   193,   194,   194,   194,   195,   194,
-     196,   196,   196,   196,   196,   196,   196,   197,   197,   197,
-     198,   198,   198,   199,   199,   200,   200,   201,   201,   201,
-     201,   201,   201,   201,   201,   201,   201,   201,   201,   201,
-     202,   202,   202,   203,   203,   203,   203,   203,   203,   204,
+       0,   129,   130,   130,   131,   131,   133,   132,   134,   134,
+     135,   135,   136,   136,   137,   137,   137,   138,   138,   139,
+     139,   140,   140,   140,   140,   140,   141,   141,   142,   143,
+     143,   144,   144,   144,   144,   144,   144,   145,   145,   146,
+     146,   147,   147,   148,   148,   149,   149,   150,   151,   151,
+     152,   152,   152,   153,   153,   154,   154,   154,   155,   155,
+     156,   156,   156,   157,   158,   158,   159,   159,   159,   159,
+     160,   160,   160,   160,   161,   161,   162,   162,   162,   162,
+     162,   163,   163,   164,   164,   164,   164,   165,   164,   166,
+     166,   167,   167,   167,   168,   168,   168,   168,   169,   169,
+     170,   170,   170,   171,   172,   172,   173,   173,   174,   174,
+     174,   174,   174,   174,   174,   174,   174,   174,   174,   174,
+     175,   175,   177,   176,   178,   178,   179,   179,   179,   179,
+     180,   180,   180,   181,   182,   183,   184,   185,   186,   187,
+     188,   188,   189,   189,   189,   189,   189,   189,   189,   189,
+     189,   190,   190,   190,   190,   190,   191,   191,   192,   193,
+     193,   194,   194,   194,   195,   196,   197,   197,   197,   198,
+     197,   199,   199,   199,   199,   199,   199,   199,   200,   200,
+     200,   201,   201,   201,   202,   202,   203,   203,   204,   204,
      204,   204,   204,   204,   204,   204,   204,   204,   204,   204,
-     204,   204,   204,   205,   205,   206,   206,   207,   207,   208,
-     208,   209,   209,   209,   210,   211,   211,   212,   212,   213,
-     214,   214,   214,   214,   215,   215,   216,   216,   217,   217,
-     218,   218,   219,   219,   220,   220,   220,   220,   220,   220,
-     220,   221,   222,   223,   223,   224,   225,   225,   226,   226,
-     227,   228,   228,   229,   229,   230,   230,   231,   232,   232,
-     233,   234,   235,   235,   236,   237,   237,   238,   238,   238,
-     239,   239,   239,   241,   240,   242,   242,   242,   243,   243,
-     243,   243,   244,   244,   245,   246,   247,   247,   248,   248,
-     249,   249,   250,   250,   251,   251,   252,   252,   253,   254,
-     254,   255,   255,   256,   256,   257,   257,   258,   259,   259,
-     260,   260,   260,   260,   260,   261,   261,   262,   263,   263,
-     264,   265,   266,   266,   266,   266,   267,   267,   267,   268,
-     268,   269,   269,   270,   271,   272
+     204,   205,   205,   205,   206,   206,   206,   206,   206,   206,
+     207,   207,   207,   207,   207,   207,   207,   207,   207,   207,
+     207,   207,   207,   207,   208,   208,   209,   209,   210,   210,
+     211,   211,   212,   212,   212,   213,   214,   214,   215,   215,
+     216,   217,   217,   217,   217,   218,   218,   219,   219,   220,
+     220,   221,   221,   222,   222,   223,   223,   223,   223,   223,
+     223,   223,   224,   225,   226,   226,   227,   228,   228,   229,
+     229,   230,   231,   231,   232,   232,   233,   233,   234,   235,
+     235,   236,   237,   238,   238,   239,   240,   240,   241,   241,
+     241,   242,   242,   242,   244,   243,   245,   245,   245,   246,
+     246,   246,   246,   247,   247,   248,   249,   250,   250,   251,
+     251,   252,   252,   253,   253,   254,   254,   255,   255,   256,
+     257,   257,   258,   258,   259,   259,   260,   260,   261,   262,
+     262,   263,   263,   263,   263,   263,   264,   264,   265,   266,
+     266,   266,   266,   267,   267,   267,   268,   269,   270,   270,
+     270,   270,   271,   271,   271,   272,   272,   273,   273,   274,
+     275,   276
 };
 
 /* YYR2[RULE-NUM] -- Number of symbols on the right-hand side of rule RULE-NUM.  */
@@ -1538,39 +1551,40 @@ static const yytype_int8 yyr2[] =
        0,     2,     2,     1,     1,     2,     0,     9,     0,     1,
        3,     2,     1,     2,     1,     4,     1,     0,     1,     1,
        2,     2,     2,     2,     2,     2,     0,     1,     3,     1,
-       2,     1,     1,     1,     2,     1,     0,     1,     3,     2,
-       0,     1,     1,     2,     0,     1,     4,     1,     3,     1,
-       3,     1,     0,     1,     3,     3,     2,     1,     3,     1,
-       3,     1,     3,     4,     7,     1,     4,     2,     2,     3,
-       3,     6,     6,     1,     3,     1,     3,     3,     4,     4,
-       1,     3,     1,     1,     1,     3,     0,     3,     0,     1,
-       1,     3,     5,     3,     2,     3,     1,     1,     3,     2,
-       1,     1,     5,     0,     1,     1,     3,     1,     2,     3,
-       4,     4,     5,     3,     3,     3,     3,     4,     3,     0,
-       1,     0,     6,     1,     2,     1,     1,     1,     3,     1,
-       3,     3,     1,     2,     2,     2,     3,     0,     2,     1,
-       1,     1,     4,     4,     4,     6,     6,     1,     4,     3,
-       1,     1,     3,     3,     3,     1,     3,     1,     1,     1,
-       1,     3,     3,     1,     4,     1,     1,     3,     0,     3,
-       1,     1,     1,     1,     1,     1,     1,     1,     3,     3,
-       1,     1,     1,     1,     2,     1,     1,     1,     1,     1,
-       2,     2,     1,     1,     2,     2,     1,     1,     1,     1,
-       1,     1,     2,     1,     4,     4,     5,     4,     3,     1,
+       2,     1,     1,     1,     3,     2,     1,     0,     1,     3,
+       2,     0,     1,     1,     2,     0,     1,     4,     1,     3,
+       1,     3,     1,     0,     1,     3,     3,     2,     1,     3,
+       1,     3,     1,     3,     4,     7,     1,     4,     2,     2,
+       3,     3,     6,     6,     1,     3,     1,     3,     3,     4,
+       4,     1,     3,     1,     1,     1,     3,     0,     3,     0,
+       1,     1,     3,     5,     3,     2,     3,     1,     1,     3,
+       2,     1,     1,     5,     0,     1,     1,     3,     1,     2,
+       3,     4,     4,     5,     3,     3,     3,     3,     4,     3,
+       0,     1,     0,     6,     1,     2,     1,     1,     1,     3,
+       1,     3,     3,     1,     2,     2,     2,     3,     0,     2,
+       1,     1,     1,     4,     4,     4,     6,     6,     1,     4,
+       3,     1,     1,     3,     3,     3,     1,     3,     1,     1,
+       1,     1,     3,     3,     1,     4,     1,     1,     3,     0,
+       3,     1,     1,     1,     1,     1,     1,     1,     1,     3,
+       3,     1,     1,     1,     1,     2,     1,     1,     1,     1,
+       1,     2,     2,     1,     1,     2,     2,     1,     1,     1,
+       1,     1,     1,     2,     1,     4,     4,     5,     4,     3,
        1,     1,     1,     1,     1,     1,     1,     1,     1,     1,
-       1,     1,     1,     1,     1,     1,     1,     0,     1,     0,
-       1,     0,     1,     1,     3,     1,     2,     1,     1,     1,
-       1,     1,     3,     5,     1,     3,     1,     3,     1,     3,
-       1,     3,     1,     3,     1,     1,     1,     1,     1,     1,
-       1,     2,     2,     2,     2,     3,     1,     1,     1,     1,
-       1,     1,     1,     2,     1,     3,     3,     1,     1,     1,
-       3,     5,     1,     3,     3,     0,     1,     1,     1,     1,
-       1,     1,     1,     0,     5,     2,     3,     5,     1,     2,
-       2,     3,     1,     1,     3,     4,     1,     3,     2,     3,
-       1,     3,     0,     1,     1,     2,     1,     3,     1,     1,
-       3,     4,     4,     1,     3,     4,     4,     1,     1,     3,
-       1,     4,     4,     1,     1,     1,     1,     1,     0,     1,
-       2,     4,     0,     1,     1,     1,     0,     1,     1,     1,
-       1,     0,     1,     1,     1,     1
+       1,     1,     1,     1,     1,     1,     1,     1,     0,     1,
+       0,     1,     0,     1,     1,     3,     1,     2,     1,     1,
+       1,     1,     1,     3,     5,     1,     3,     1,     3,     1,
+       3,     1,     3,     1,     3,     1,     1,     1,     1,     1,
+       1,     1,     2,     2,     2,     2,     3,     1,     1,     1,
+       1,     1,     1,     1,     2,     1,     3,     3,     1,     1,
+       1,     3,     5,     1,     3,     3,     0,     1,     1,     1,
+       1,     1,     1,     1,     0,     5,     2,     3,     5,     1,
+       2,     2,     3,     1,     1,     3,     4,     1,     3,     2,
+       3,     1,     3,     0,     1,     1,     2,     1,     3,     1,
+       1,     3,     4,     4,     1,     3,     4,     4,     1,     1,
+       3,     1,     4,     4,     1,     1,     1,     1,     1,     0,
+       2,     2,     2,     0,     2,     2,     2,     4,     0,     1,
+       1,     1,     0,     1,     1,     1,     1,     0,     1,     1,
+       1,     1
 };
 
 
@@ -1773,7 +1787,35 @@ yydestruct (const char *yymsg,
   YY_SYMBOL_PRINT (yymsg, yykind, yyvaluep, yylocationp);
 
   YY_IGNORE_MAYBE_UNINITIALIZED_BEGIN
-  YY_USE (yykind);
+  switch (yykind)
+    {
+    case YYSYMBOL_TOK_jer_instruction: /* TOK_jer_instruction  */
+#line 305 "asn1p_y.y"
+            { asn1p_jer_release(((*yyvaluep).jer_instruction)); }
+#line 1796 "asn1p_y.c"
+        break;
+
+    case YYSYMBOL_TOK_jer_control: /* TOK_jer_control  */
+#line 308 "asn1p_y.y"
+            { asn1p_jer_targets_free(((*yyvaluep).jer_targets)); }
+#line 1802 "asn1p_y.c"
+        break;
+
+    case YYSYMBOL_optTag: /* optTag  */
+#line 306 "asn1p_y.y"
+            { asn1p_jer_clear(&((*yyvaluep).a_prefix).jer); }
+#line 1808 "asn1p_y.c"
+        break;
+
+    case YYSYMBOL_optJerInstructions: /* optJerInstructions  */
+#line 306 "asn1p_y.y"
+            { asn1p_jer_clear(&((*yyvaluep).a_prefix).jer); }
+#line 1814 "asn1p_y.c"
+        break;
+
+      default:
+        break;
+    }
   YY_IGNORE_MAYBE_UNINITIALIZED_END
 }
 
@@ -2036,48 +2078,48 @@ yyreduce:
   switch (yyn)
     {
   case 2: /* ParsedGrammar: "UTF-8 byte order mark" ModuleList  */
-#line 440 "asn1p_y.y"
+#line 454 "asn1p_y.y"
                             {
 		*(void **)param = (yyvsp[0].a_grammar);
 	}
-#line 2044 "asn1p_y.c"
+#line 2086 "asn1p_y.c"
     break;
 
   case 3: /* ParsedGrammar: ModuleList  */
-#line 443 "asn1p_y.y"
+#line 457 "asn1p_y.y"
                      {
 		*(void **)param = (yyvsp[0].a_grammar);
 	}
-#line 2052 "asn1p_y.c"
+#line 2094 "asn1p_y.c"
     break;
 
   case 4: /* ModuleList: ModuleDefinition  */
-#line 449 "asn1p_y.y"
+#line 463 "asn1p_y.y"
                          {
 		(yyval.a_grammar) = asn1p_new();
 		checkmem((yyval.a_grammar));
 		TQ_ADD(&((yyval.a_grammar)->modules), (yyvsp[0].a_module), mod_next);
 	}
-#line 2062 "asn1p_y.c"
+#line 2104 "asn1p_y.c"
     break;
 
   case 5: /* ModuleList: ModuleList ModuleDefinition  */
-#line 454 "asn1p_y.y"
+#line 468 "asn1p_y.y"
                                       {
 		(yyval.a_grammar) = (yyvsp[-1].a_grammar);
 		TQ_ADD(&((yyval.a_grammar)->modules), (yyvsp[0].a_module), mod_next);
 	}
-#line 2071 "asn1p_y.c"
+#line 2113 "asn1p_y.c"
     break;
 
   case 6: /* $@1: %empty  */
-#line 471 "asn1p_y.y"
+#line 485 "asn1p_y.y"
                     { currentModule = asn1p_module_new(); }
-#line 2077 "asn1p_y.c"
+#line 2119 "asn1p_y.c"
     break;
 
   case 7: /* ModuleDefinition: TypeRefName $@1 optObjectIdentifier TOK_DEFINITIONS optModuleDefinitionFlags TOK_PPEQ TOK_BEGIN optModuleBody TOK_END  */
-#line 476 "asn1p_y.y"
+#line 490 "asn1p_y.y"
                         {
 
 		(yyval.a_module) = currentModule;
@@ -2085,6 +2127,7 @@ yyreduce:
 		if((yyvsp[-1].a_module)) {
 			asn1p_module_t tmp = *((yyval.a_module));
 			*((yyval.a_module)) = *((yyvsp[-1].a_module));
+            (yyval.a_module)->has_jer_prefix = tmp.has_jer_prefix;
 			*((yyvsp[-1].a_module)) = tmp;
 			asn1p_module_free((yyvsp[-1].a_module));
 		} else {
@@ -2095,150 +2138,150 @@ yyreduce:
 		(yyval.a_module)->module_oid = (yyvsp[-6].a_oid);
 		(yyval.a_module)->module_flags = (yyvsp[-4].a_module_flags);
 	}
-#line 2099 "asn1p_y.c"
+#line 2142 "asn1p_y.c"
     break;
 
   case 8: /* optObjectIdentifier: %empty  */
-#line 500 "asn1p_y.y"
+#line 515 "asn1p_y.y"
         { (yyval.a_oid) = 0; }
-#line 2105 "asn1p_y.c"
+#line 2148 "asn1p_y.c"
     break;
 
   case 9: /* optObjectIdentifier: ObjectIdentifier  */
-#line 501 "asn1p_y.y"
+#line 516 "asn1p_y.y"
                            { (yyval.a_oid) = (yyvsp[0].a_oid); }
-#line 2111 "asn1p_y.c"
+#line 2154 "asn1p_y.c"
     break;
 
   case 10: /* ObjectIdentifier: '{' ObjectIdentifierBody '}'  */
-#line 505 "asn1p_y.y"
+#line 520 "asn1p_y.y"
                                      {
 		(yyval.a_oid) = (yyvsp[-1].a_oid);
 	}
-#line 2119 "asn1p_y.c"
+#line 2162 "asn1p_y.c"
     break;
 
   case 11: /* ObjectIdentifier: '{' '}'  */
-#line 508 "asn1p_y.y"
+#line 523 "asn1p_y.y"
                   {
 		(yyval.a_oid) = asn1p_oid_new();
 	}
-#line 2127 "asn1p_y.c"
+#line 2170 "asn1p_y.c"
     break;
 
   case 12: /* ObjectIdentifierBody: ObjectIdentifierElement  */
-#line 514 "asn1p_y.y"
+#line 529 "asn1p_y.y"
                                 {
 		(yyval.a_oid) = asn1p_oid_new();
 		asn1p_oid_add_arc((yyval.a_oid), &(yyvsp[0].a_oid_arc));
 		if((yyvsp[0].a_oid_arc).name)
 			free((yyvsp[0].a_oid_arc).name);
 	}
-#line 2138 "asn1p_y.c"
+#line 2181 "asn1p_y.c"
     break;
 
   case 13: /* ObjectIdentifierBody: ObjectIdentifierBody ObjectIdentifierElement  */
-#line 520 "asn1p_y.y"
+#line 535 "asn1p_y.y"
                                                        {
 		(yyval.a_oid) = (yyvsp[-1].a_oid);
 		asn1p_oid_add_arc((yyval.a_oid), &(yyvsp[0].a_oid_arc));
 		if((yyvsp[0].a_oid_arc).name)
 			free((yyvsp[0].a_oid_arc).name);
 	}
-#line 2149 "asn1p_y.c"
+#line 2192 "asn1p_y.c"
     break;
 
   case 14: /* ObjectIdentifierElement: Identifier  */
-#line 529 "asn1p_y.y"
+#line 544 "asn1p_y.y"
                    {					/* iso */
 		(yyval.a_oid_arc).name = (yyvsp[0].tv_str);
 		(yyval.a_oid_arc).number = -1;
 	}
-#line 2158 "asn1p_y.c"
+#line 2201 "asn1p_y.c"
     break;
 
   case 15: /* ObjectIdentifierElement: Identifier '(' "number" ')'  */
-#line 533 "asn1p_y.y"
+#line 548 "asn1p_y.y"
                                         {		/* iso(1) */
 		(yyval.a_oid_arc).name = (yyvsp[-3].tv_str);
 		(yyval.a_oid_arc).number = (yyvsp[-1].a_int);
 	}
-#line 2167 "asn1p_y.c"
+#line 2210 "asn1p_y.c"
     break;
 
   case 16: /* ObjectIdentifierElement: "number"  */
-#line 537 "asn1p_y.y"
+#line 552 "asn1p_y.y"
                      {					/* 1 */
 		(yyval.a_oid_arc).name = 0;
 		(yyval.a_oid_arc).number = (yyvsp[0].a_int);
 	}
-#line 2176 "asn1p_y.c"
+#line 2219 "asn1p_y.c"
     break;
 
   case 17: /* optModuleDefinitionFlags: %empty  */
-#line 547 "asn1p_y.y"
+#line 562 "asn1p_y.y"
         { (yyval.a_module_flags) = MSF_NOFLAGS; }
-#line 2182 "asn1p_y.c"
+#line 2225 "asn1p_y.c"
     break;
 
   case 18: /* optModuleDefinitionFlags: ModuleDefinitionFlags  */
-#line 548 "asn1p_y.y"
+#line 563 "asn1p_y.y"
                                 {
 		(yyval.a_module_flags) = (yyvsp[0].a_module_flags);
 	}
-#line 2190 "asn1p_y.c"
+#line 2233 "asn1p_y.c"
     break;
 
   case 19: /* ModuleDefinitionFlags: ModuleDefinitionFlag  */
-#line 557 "asn1p_y.y"
+#line 572 "asn1p_y.y"
                              {
 		(yyval.a_module_flags) = (yyvsp[0].a_module_flags);
 	}
-#line 2198 "asn1p_y.c"
+#line 2241 "asn1p_y.c"
     break;
 
   case 20: /* ModuleDefinitionFlags: ModuleDefinitionFlags ModuleDefinitionFlag  */
-#line 560 "asn1p_y.y"
+#line 575 "asn1p_y.y"
                                                      {
 		(yyval.a_module_flags) = (yyvsp[-1].a_module_flags) | (yyvsp[0].a_module_flags);
 	}
-#line 2206 "asn1p_y.c"
+#line 2249 "asn1p_y.c"
     break;
 
   case 21: /* ModuleDefinitionFlag: TOK_EXPLICIT TOK_TAGS  */
-#line 569 "asn1p_y.y"
+#line 584 "asn1p_y.y"
                               {
 		(yyval.a_module_flags) = MSF_EXPLICIT_TAGS;
 	}
-#line 2214 "asn1p_y.c"
+#line 2257 "asn1p_y.c"
     break;
 
   case 22: /* ModuleDefinitionFlag: TOK_IMPLICIT TOK_TAGS  */
-#line 572 "asn1p_y.y"
+#line 587 "asn1p_y.y"
                                 {
 		(yyval.a_module_flags) = MSF_IMPLICIT_TAGS;
 	}
-#line 2222 "asn1p_y.c"
+#line 2265 "asn1p_y.c"
     break;
 
   case 23: /* ModuleDefinitionFlag: TOK_AUTOMATIC TOK_TAGS  */
-#line 575 "asn1p_y.y"
+#line 590 "asn1p_y.y"
                                  {
 		(yyval.a_module_flags) = MSF_AUTOMATIC_TAGS;
 	}
-#line 2230 "asn1p_y.c"
+#line 2273 "asn1p_y.c"
     break;
 
   case 24: /* ModuleDefinitionFlag: TOK_EXTENSIBILITY TOK_IMPLIED  */
-#line 578 "asn1p_y.y"
+#line 593 "asn1p_y.y"
                                         {
 		(yyval.a_module_flags) = MSF_EXTENSIBILITY_IMPLIED;
 	}
-#line 2238 "asn1p_y.c"
+#line 2281 "asn1p_y.c"
     break;
 
   case 25: /* ModuleDefinitionFlag: TOK_capitalreference TOK_INSTRUCTIONS  */
-#line 582 "asn1p_y.y"
+#line 597 "asn1p_y.y"
                                                 {
 		/* X.680Amd1 specifies TAG and XER */
 		if(strcmp((yyvsp[-1].tv_str), "TAG") == 0) {
@@ -2256,25 +2299,25 @@ yyreduce:
 		}
 		free((yyvsp[-1].tv_str));
 	}
-#line 2260 "asn1p_y.c"
+#line 2303 "asn1p_y.c"
     break;
 
   case 26: /* optModuleBody: %empty  */
-#line 605 "asn1p_y.y"
+#line 620 "asn1p_y.y"
         { (yyval.a_module) = 0; }
-#line 2266 "asn1p_y.c"
+#line 2309 "asn1p_y.c"
     break;
 
   case 27: /* optModuleBody: ModuleBody  */
-#line 606 "asn1p_y.y"
+#line 621 "asn1p_y.y"
                      {
 		(yyval.a_module) = (yyvsp[0].a_module);
 	}
-#line 2274 "asn1p_y.c"
+#line 2317 "asn1p_y.c"
     break;
 
   case 28: /* ModuleBody: optExports optImports AssignmentList  */
-#line 615 "asn1p_y.y"
+#line 630 "asn1p_y.y"
                                              {
 		(yyval.a_module) = asn1p_module_new();
 		AL_IMPORT((yyval.a_module), exports, (yyvsp[-2].a_module), xp_next);
@@ -2285,19 +2328,19 @@ yyreduce:
 		asn1p_module_free((yyvsp[-1].a_module));
 		asn1p_module_free((yyvsp[0].a_module));
 	}
-#line 2289 "asn1p_y.c"
+#line 2332 "asn1p_y.c"
     break;
 
   case 29: /* AssignmentList: Assignment  */
-#line 628 "asn1p_y.y"
+#line 643 "asn1p_y.y"
                    {
 		(yyval.a_module) = (yyvsp[0].a_module);
 	}
-#line 2297 "asn1p_y.c"
+#line 2340 "asn1p_y.c"
     break;
 
   case 30: /* AssignmentList: AssignmentList Assignment  */
-#line 631 "asn1p_y.y"
+#line 646 "asn1p_y.y"
                                     {
 		if((yyvsp[-1].a_module)) {
 			(yyval.a_module) = (yyvsp[-1].a_module);
@@ -2308,11 +2351,11 @@ yyreduce:
         asn1p_module_move_members((yyval.a_module), (yyvsp[0].a_module));
 		asn1p_module_free((yyvsp[0].a_module));
 	}
-#line 2312 "asn1p_y.c"
+#line 2355 "asn1p_y.c"
     break;
 
   case 31: /* Assignment: DataTypeReference  */
-#line 648 "asn1p_y.y"
+#line 663 "asn1p_y.y"
                           {
 		(yyval.a_module) = asn1p_module_new();
 		checkmem((yyval.a_module));
@@ -2320,11 +2363,11 @@ yyreduce:
 		assert((yyvsp[0].a_expr)->meta_type != AMT_INVALID);
 		asn1p_module_member_add((yyval.a_module), (yyvsp[0].a_expr));
 	}
-#line 2324 "asn1p_y.c"
+#line 2367 "asn1p_y.c"
     break;
 
   case 32: /* Assignment: ValueAssignment  */
-#line 655 "asn1p_y.y"
+#line 670 "asn1p_y.y"
                           {
 		(yyval.a_module) = asn1p_module_new();
 		checkmem((yyval.a_module));
@@ -2332,11 +2375,11 @@ yyreduce:
 		assert((yyvsp[0].a_expr)->meta_type != AMT_INVALID);
 		asn1p_module_member_add((yyval.a_module), (yyvsp[0].a_expr));
 	}
-#line 2336 "asn1p_y.c"
+#line 2379 "asn1p_y.c"
     break;
 
   case 33: /* Assignment: ValueSetTypeAssignment  */
-#line 669 "asn1p_y.y"
+#line 684 "asn1p_y.y"
                                  {
 		(yyval.a_module) = asn1p_module_new();
 		checkmem((yyval.a_module));
@@ -2344,11 +2387,22 @@ yyreduce:
 		assert((yyvsp[0].a_expr)->meta_type != AMT_INVALID);
 		asn1p_module_member_add((yyval.a_module), (yyvsp[0].a_expr));
 	}
-#line 2348 "asn1p_y.c"
+#line 2391 "asn1p_y.c"
     break;
 
-  case 34: /* Assignment: TOK_ENCODING_CONTROL TOK_capitalreference  */
-#line 676 "asn1p_y.y"
+  case 34: /* Assignment: TOK_ENCODING_CONTROL TOK_capitalreference TOK_jer_control  */
+#line 691 "asn1p_y.y"
+                                                                {
+        free((yyvsp[-1].tv_str));
+        (yyval.a_module) = asn1p_module_new();
+        checkmem((yyval.a_module));
+        (yyval.a_module)->jer_targets = (yyvsp[0].jer_targets);
+    }
+#line 2402 "asn1p_y.c"
+    break;
+
+  case 35: /* Assignment: TOK_ENCODING_CONTROL TOK_capitalreference  */
+#line 697 "asn1p_y.y"
                                                     {
 		fprintf(stderr,
 			"WARNING: ENCODING-CONTROL %s "
@@ -2357,27 +2411,27 @@ yyreduce:
 		free((yyvsp[0].tv_str));
 		(yyval.a_module) = 0;
 	}
-#line 2361 "asn1p_y.c"
+#line 2415 "asn1p_y.c"
     break;
 
-  case 35: /* Assignment: BasicString  */
-#line 688 "asn1p_y.y"
+  case 36: /* Assignment: BasicString  */
+#line 709 "asn1p_y.y"
                       {
 		return asn1p_report(
 			"Attempt to redefine a standard basic string type, "
 			"please comment out or remove this type redefinition.");
 	}
-#line 2371 "asn1p_y.c"
+#line 2425 "asn1p_y.c"
     break;
 
-  case 36: /* optImports: %empty  */
-#line 701 "asn1p_y.y"
+  case 37: /* optImports: %empty  */
+#line 722 "asn1p_y.y"
         { (yyval.a_module) = 0; }
-#line 2377 "asn1p_y.c"
+#line 2431 "asn1p_y.c"
     break;
 
-  case 38: /* ImportsDefinition: TOK_IMPORTS optImportsBundleSet ';'  */
-#line 705 "asn1p_y.y"
+  case 39: /* ImportsDefinition: TOK_IMPORTS optImportsBundleSet ';'  */
+#line 726 "asn1p_y.y"
                                             {
 		if(!saved_aid && 0)
 			return asn1p_report("Unterminated IMPORTS FROM, "
@@ -2385,50 +2439,50 @@ yyreduce:
 		saved_aid = 0;
 		(yyval.a_module) = (yyvsp[-1].a_module);
 	}
-#line 2389 "asn1p_y.c"
+#line 2443 "asn1p_y.c"
     break;
 
-  case 39: /* ImportsDefinition: TOK_IMPORTS TOK_FROM  */
-#line 715 "asn1p_y.y"
+  case 40: /* ImportsDefinition: TOK_IMPORTS TOK_FROM  */
+#line 736 "asn1p_y.y"
                                          {
 		return asn1p_report("Empty IMPORTS list");
 	}
-#line 2397 "asn1p_y.c"
+#line 2451 "asn1p_y.c"
     break;
 
-  case 40: /* optImportsBundleSet: %empty  */
-#line 721 "asn1p_y.y"
+  case 41: /* optImportsBundleSet: %empty  */
+#line 742 "asn1p_y.y"
         { (yyval.a_module) = asn1p_module_new(); }
-#line 2403 "asn1p_y.c"
+#line 2457 "asn1p_y.c"
     break;
 
-  case 42: /* ImportsBundleSet: ImportsBundle  */
-#line 725 "asn1p_y.y"
+  case 43: /* ImportsBundleSet: ImportsBundle  */
+#line 746 "asn1p_y.y"
                       {
 		(yyval.a_module) = asn1p_module_new();
 		checkmem((yyval.a_module));
 		TQ_ADD(&((yyval.a_module)->imports), (yyvsp[0].a_xports), xp_next);
 	}
-#line 2413 "asn1p_y.c"
+#line 2467 "asn1p_y.c"
     break;
 
-  case 43: /* ImportsBundleSet: ImportsBundleSet ImportsBundle  */
-#line 730 "asn1p_y.y"
+  case 44: /* ImportsBundleSet: ImportsBundleSet ImportsBundle  */
+#line 751 "asn1p_y.y"
                                          {
 		(yyval.a_module) = (yyvsp[-1].a_module);
 		TQ_ADD(&((yyval.a_module)->imports), (yyvsp[0].a_xports), xp_next);
 	}
-#line 2422 "asn1p_y.c"
+#line 2476 "asn1p_y.c"
     break;
 
-  case 44: /* AssignedIdentifier: %empty  */
-#line 737 "asn1p_y.y"
+  case 45: /* AssignedIdentifier: %empty  */
+#line 758 "asn1p_y.y"
         { memset(&(yyval.a_aid), 0, sizeof((yyval.a_aid))); }
-#line 2428 "asn1p_y.c"
+#line 2482 "asn1p_y.c"
     break;
 
-  case 45: /* AssignedIdentifier: ObjectIdentifier  */
-#line 738 "asn1p_y.y"
+  case 46: /* AssignedIdentifier: ObjectIdentifier  */
+#line 759 "asn1p_y.y"
                            {
 		if((yyvsp[0].a_oid) && (yyvsp[0].a_oid)->arcs_count == 0) {
 			asn1p_oid_free((yyvsp[0].a_oid));
@@ -2437,11 +2491,11 @@ yyreduce:
 			(yyval.a_aid).oid = (yyvsp[0].a_oid);
 		}
 	}
-#line 2441 "asn1p_y.c"
+#line 2495 "asn1p_y.c"
     break;
 
-  case 46: /* ImportsBundle: ImportsList TOK_FROM TypeRefName AssignedIdentifier  */
-#line 749 "asn1p_y.y"
+  case 47: /* ImportsBundle: ImportsList TOK_FROM TypeRefName AssignedIdentifier  */
+#line 770 "asn1p_y.y"
                                                             {
 		(yyval.a_xports) = (yyvsp[-3].a_xports);
 		(yyval.a_xports)->fromModuleName = (yyvsp[-1].tv_str);
@@ -2450,69 +2504,69 @@ yyreduce:
 		saved_aid = (yyval.a_xports)->identifier.oid ? 0 : &((yyval.a_xports)->identifier);
 		checkmem((yyval.a_xports));
 	}
-#line 2454 "asn1p_y.c"
+#line 2508 "asn1p_y.c"
     break;
 
-  case 47: /* ImportsList: ImportsElement  */
-#line 760 "asn1p_y.y"
+  case 48: /* ImportsList: ImportsElement  */
+#line 781 "asn1p_y.y"
                        {
 		(yyval.a_xports) = asn1p_xports_new();
 		checkmem((yyval.a_xports));
 		TQ_ADD(&((yyval.a_xports)->xp_members), (yyvsp[0].a_expr), next);
 	}
-#line 2464 "asn1p_y.c"
+#line 2518 "asn1p_y.c"
     break;
 
-  case 48: /* ImportsList: ImportsList ',' ImportsElement  */
-#line 765 "asn1p_y.y"
+  case 49: /* ImportsList: ImportsList ',' ImportsElement  */
+#line 786 "asn1p_y.y"
                                          {
 		(yyval.a_xports) = (yyvsp[-2].a_xports);
 		TQ_ADD(&((yyval.a_xports)->xp_members), (yyvsp[0].a_expr), next);
 	}
-#line 2473 "asn1p_y.c"
+#line 2527 "asn1p_y.c"
     break;
 
-  case 49: /* ImportsElement: TypeRefName  */
-#line 772 "asn1p_y.y"
+  case 50: /* ImportsElement: TypeRefName  */
+#line 793 "asn1p_y.y"
                     {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		(yyval.a_expr)->Identifier = (yyvsp[0].tv_str);
 		(yyval.a_expr)->expr_type = A1TC_REFERENCE;
 	}
-#line 2484 "asn1p_y.c"
+#line 2538 "asn1p_y.c"
     break;
 
-  case 50: /* ImportsElement: TypeRefName '{' '}'  */
-#line 778 "asn1p_y.y"
+  case 51: /* ImportsElement: TypeRefName '{' '}'  */
+#line 799 "asn1p_y.y"
                               {		/* Completely equivalent to above */
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		(yyval.a_expr)->Identifier = (yyvsp[-2].tv_str);
 		(yyval.a_expr)->expr_type = A1TC_REFERENCE;
 	}
-#line 2495 "asn1p_y.c"
+#line 2549 "asn1p_y.c"
     break;
 
-  case 51: /* ImportsElement: Identifier  */
-#line 784 "asn1p_y.y"
+  case 52: /* ImportsElement: Identifier  */
+#line 805 "asn1p_y.y"
                      {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		(yyval.a_expr)->Identifier = (yyvsp[0].tv_str);
 		(yyval.a_expr)->expr_type = A1TC_REFERENCE;
 	}
-#line 2506 "asn1p_y.c"
+#line 2560 "asn1p_y.c"
     break;
 
-  case 52: /* optExports: %empty  */
-#line 794 "asn1p_y.y"
+  case 53: /* optExports: %empty  */
+#line 815 "asn1p_y.y"
         { (yyval.a_module) = 0; }
-#line 2512 "asn1p_y.c"
+#line 2566 "asn1p_y.c"
     break;
 
-  case 53: /* optExports: ExportsDefinition  */
-#line 795 "asn1p_y.y"
+  case 54: /* optExports: ExportsDefinition  */
+#line 816 "asn1p_y.y"
                             {
 		(yyval.a_module) = asn1p_module_new();
 		checkmem((yyval.a_module));
@@ -2522,95 +2576,95 @@ yyreduce:
 			/* "EXPORTS ALL;" */
 		}
 	}
-#line 2526 "asn1p_y.c"
+#line 2580 "asn1p_y.c"
     break;
 
-  case 54: /* ExportsDefinition: TOK_EXPORTS ExportsBody ';'  */
-#line 807 "asn1p_y.y"
+  case 55: /* ExportsDefinition: TOK_EXPORTS ExportsBody ';'  */
+#line 828 "asn1p_y.y"
                                     {
 		(yyval.a_xports) = (yyvsp[-1].a_xports);
 	}
-#line 2534 "asn1p_y.c"
+#line 2588 "asn1p_y.c"
     break;
 
-  case 55: /* ExportsDefinition: TOK_EXPORTS TOK_ALL ';'  */
-#line 810 "asn1p_y.y"
+  case 56: /* ExportsDefinition: TOK_EXPORTS TOK_ALL ';'  */
+#line 831 "asn1p_y.y"
                                   {
 		(yyval.a_xports) = 0;
 	}
-#line 2542 "asn1p_y.c"
+#line 2596 "asn1p_y.c"
     break;
 
-  case 56: /* ExportsDefinition: TOK_EXPORTS ';'  */
-#line 813 "asn1p_y.y"
+  case 57: /* ExportsDefinition: TOK_EXPORTS ';'  */
+#line 834 "asn1p_y.y"
                           {
 		/* Empty EXPORTS clause effectively prohibits export. */
 		(yyval.a_xports) = asn1p_xports_new();
 		checkmem((yyval.a_xports));
 	}
-#line 2552 "asn1p_y.c"
+#line 2606 "asn1p_y.c"
     break;
 
-  case 57: /* ExportsBody: ExportsElement  */
-#line 821 "asn1p_y.y"
+  case 58: /* ExportsBody: ExportsElement  */
+#line 842 "asn1p_y.y"
                        {
 		(yyval.a_xports) = asn1p_xports_new();
 		assert((yyval.a_xports));
 		TQ_ADD(&((yyval.a_xports)->xp_members), (yyvsp[0].a_expr), next);
 	}
-#line 2562 "asn1p_y.c"
+#line 2616 "asn1p_y.c"
     break;
 
-  case 58: /* ExportsBody: ExportsBody ',' ExportsElement  */
-#line 826 "asn1p_y.y"
+  case 59: /* ExportsBody: ExportsBody ',' ExportsElement  */
+#line 847 "asn1p_y.y"
                                          {
 		(yyval.a_xports) = (yyvsp[-2].a_xports);
 		TQ_ADD(&((yyval.a_xports)->xp_members), (yyvsp[0].a_expr), next);
 	}
-#line 2571 "asn1p_y.c"
+#line 2625 "asn1p_y.c"
     break;
 
-  case 59: /* ExportsElement: TypeRefName  */
-#line 833 "asn1p_y.y"
+  case 60: /* ExportsElement: TypeRefName  */
+#line 854 "asn1p_y.y"
                     {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		(yyval.a_expr)->Identifier = (yyvsp[0].tv_str);
 		(yyval.a_expr)->expr_type = A1TC_EXPORTVAR;
 	}
-#line 2582 "asn1p_y.c"
+#line 2636 "asn1p_y.c"
     break;
 
-  case 60: /* ExportsElement: TypeRefName '{' '}'  */
-#line 839 "asn1p_y.y"
+  case 61: /* ExportsElement: TypeRefName '{' '}'  */
+#line 860 "asn1p_y.y"
                               {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		(yyval.a_expr)->Identifier = (yyvsp[-2].tv_str);
 		(yyval.a_expr)->expr_type = A1TC_EXPORTVAR;
 	}
-#line 2593 "asn1p_y.c"
+#line 2647 "asn1p_y.c"
     break;
 
-  case 61: /* ExportsElement: Identifier  */
-#line 845 "asn1p_y.y"
+  case 62: /* ExportsElement: Identifier  */
+#line 866 "asn1p_y.y"
                      {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		(yyval.a_expr)->Identifier = (yyvsp[0].tv_str);
 		(yyval.a_expr)->expr_type = A1TC_EXPORTVAR;
 	}
-#line 2604 "asn1p_y.c"
+#line 2658 "asn1p_y.c"
     break;
 
-  case 62: /* ValueSet: '{' ElementSetSpecs '}'  */
-#line 854 "asn1p_y.y"
+  case 63: /* ValueSet: '{' ElementSetSpecs '}'  */
+#line 875 "asn1p_y.y"
                                   { (yyval.a_constr) = (yyvsp[-1].a_constr); }
-#line 2610 "asn1p_y.c"
+#line 2664 "asn1p_y.c"
     break;
 
-  case 63: /* ValueSetTypeAssignment: TypeRefName Type TOK_PPEQ ValueSet  */
-#line 857 "asn1p_y.y"
+  case 64: /* ValueSetTypeAssignment: TypeRefName Type TOK_PPEQ ValueSet  */
+#line 878 "asn1p_y.y"
                                            {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		assert((yyval.a_expr)->Identifier == 0);
@@ -2618,11 +2672,11 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUESET;
 		(yyval.a_expr)->constraints = (yyvsp[0].a_constr);
 	}
-#line 2622 "asn1p_y.c"
+#line 2676 "asn1p_y.c"
     break;
 
-  case 64: /* ValueSetTypeAssignment: TypeRefName '{' ParameterArgumentList '}' Type TOK_PPEQ ValueSet  */
-#line 864 "asn1p_y.y"
+  case 65: /* ValueSetTypeAssignment: TypeRefName '{' ParameterArgumentList '}' Type TOK_PPEQ ValueSet  */
+#line 885 "asn1p_y.y"
                                                                            {
 		/* X.680 16.8: the value set is a subtype constraint on Type. */
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
@@ -2639,11 +2693,11 @@ yyreduce:
 			checkmem(asn1p_constraint_insert((yyval.a_expr)->constraints, (yyvsp[0].a_constr)) == 0);
 		}
 	}
-#line 2643 "asn1p_y.c"
+#line 2697 "asn1p_y.c"
     break;
 
-  case 65: /* DefinedType: ComplexTypeReference  */
-#line 893 "asn1p_y.y"
+  case 66: /* DefinedType: ComplexTypeReference  */
+#line 914 "asn1p_y.y"
                              {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -2651,11 +2705,11 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_REFERENCE;
 		(yyval.a_expr)->meta_type = AMT_TYPEREF;
 	}
-#line 2655 "asn1p_y.c"
+#line 2709 "asn1p_y.c"
     break;
 
-  case 66: /* DefinedType: ComplexTypeReference '{' ActualParameterList '}'  */
-#line 903 "asn1p_y.y"
+  case 67: /* DefinedType: ComplexTypeReference '{' ActualParameterList '}'  */
+#line 924 "asn1p_y.y"
                                                            {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -2664,11 +2718,11 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_REFERENCE;
 		(yyval.a_expr)->meta_type = AMT_TYPEREF;
 	}
-#line 2668 "asn1p_y.c"
+#line 2722 "asn1p_y.c"
     break;
 
-  case 67: /* DefinedType: ComplexTypeReference TOK_tuple  */
-#line 911 "asn1p_y.y"
+  case 68: /* DefinedType: ComplexTypeReference TOK_tuple  */
+#line 932 "asn1p_y.y"
                                          {
 		asn1p_expr_t *list = NEW_EXPR();
 		asn1p_expr_t *p1 = NEW_EXPR();
@@ -2695,11 +2749,11 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_REFERENCE;
 		(yyval.a_expr)->meta_type = AMT_TYPEREF;
 	}
-#line 2699 "asn1p_y.c"
+#line 2753 "asn1p_y.c"
     break;
 
-  case 68: /* DefinedType: ComplexTypeReference TOK_quadruple  */
-#line 937 "asn1p_y.y"
+  case 69: /* DefinedType: ComplexTypeReference TOK_quadruple  */
+#line 958 "asn1p_y.y"
                                              {
 		asn1p_expr_t *list = NEW_EXPR();
 		int i;
@@ -2721,53 +2775,53 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_REFERENCE;
 		(yyval.a_expr)->meta_type = AMT_TYPEREF;
 	}
-#line 2725 "asn1p_y.c"
+#line 2779 "asn1p_y.c"
     break;
 
-  case 69: /* DataTypeReference: TypeRefName TOK_PPEQ Type  */
-#line 970 "asn1p_y.y"
+  case 70: /* DataTypeReference: TypeRefName TOK_PPEQ Type  */
+#line 991 "asn1p_y.y"
                                   {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
 		(yyval.a_expr)->Identifier = (yyvsp[-2].tv_str);
 		assert((yyval.a_expr)->expr_type);
 		assert((yyval.a_expr)->meta_type);
 	}
-#line 2736 "asn1p_y.c"
+#line 2790 "asn1p_y.c"
     break;
 
-  case 70: /* DataTypeReference: TypeRefName TOK_PPEQ ObjectClass  */
-#line 976 "asn1p_y.y"
+  case 71: /* DataTypeReference: TypeRefName TOK_PPEQ ObjectClass  */
+#line 997 "asn1p_y.y"
                                            {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
 		(yyval.a_expr)->Identifier = (yyvsp[-2].tv_str);
 		assert((yyval.a_expr)->expr_type == A1TC_CLASSDEF);
 		assert((yyval.a_expr)->meta_type == AMT_OBJECTCLASS);
 	}
-#line 2747 "asn1p_y.c"
+#line 2801 "asn1p_y.c"
     break;
 
-  case 71: /* DataTypeReference: TypeRefName '{' ParameterArgumentList '}' TOK_PPEQ Type  */
-#line 992 "asn1p_y.y"
+  case 72: /* DataTypeReference: TypeRefName '{' ParameterArgumentList '}' TOK_PPEQ Type  */
+#line 1013 "asn1p_y.y"
                                                                   {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
 		(yyval.a_expr)->Identifier = (yyvsp[-5].tv_str);
 		(yyval.a_expr)->lhs_params = (yyvsp[-3].a_plist);
 	}
-#line 2757 "asn1p_y.c"
+#line 2811 "asn1p_y.c"
     break;
 
-  case 72: /* DataTypeReference: TypeRefName '{' ParameterArgumentList '}' TOK_PPEQ ObjectClass  */
-#line 998 "asn1p_y.y"
+  case 73: /* DataTypeReference: TypeRefName '{' ParameterArgumentList '}' TOK_PPEQ ObjectClass  */
+#line 1019 "asn1p_y.y"
                                                                          {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
 		(yyval.a_expr)->Identifier = (yyvsp[-5].tv_str);
 		(yyval.a_expr)->lhs_params = (yyvsp[-3].a_plist);
 	}
-#line 2767 "asn1p_y.c"
+#line 2821 "asn1p_y.c"
     break;
 
-  case 73: /* ParameterArgumentList: ParameterArgumentName  */
-#line 1006 "asn1p_y.y"
+  case 74: /* ParameterArgumentList: ParameterArgumentName  */
+#line 1027 "asn1p_y.y"
                               {
 		int ret;
 		(yyval.a_plist) = asn1p_paramlist_new(yylineno);
@@ -2779,11 +2833,11 @@ yyreduce:
 		asn1p_expr_free((yyvsp[0].a_parg).governor_expr);
 		free((yyvsp[0].a_parg).argument);
 	}
-#line 2783 "asn1p_y.c"
+#line 2837 "asn1p_y.c"
     break;
 
-  case 74: /* ParameterArgumentList: ParameterArgumentList ',' ParameterArgumentName  */
-#line 1017 "asn1p_y.y"
+  case 75: /* ParameterArgumentList: ParameterArgumentList ',' ParameterArgumentName  */
+#line 1038 "asn1p_y.y"
                                                           {
 		int ret;
 		(yyval.a_plist) = (yyvsp[-2].a_plist);
@@ -2794,82 +2848,82 @@ yyreduce:
 		asn1p_expr_free((yyvsp[0].a_parg).governor_expr);
 		free((yyvsp[0].a_parg).argument);
 	}
-#line 2798 "asn1p_y.c"
+#line 2852 "asn1p_y.c"
     break;
 
-  case 75: /* ParameterArgumentName: TypeRefName  */
-#line 1030 "asn1p_y.y"
+  case 76: /* ParameterArgumentName: TypeRefName  */
+#line 1051 "asn1p_y.y"
                     {
 		(yyval.a_parg).governor = NULL;
 		(yyval.a_parg).governor_expr = NULL;
 		(yyval.a_parg).argument = (yyvsp[0].tv_str);
 	}
-#line 2808 "asn1p_y.c"
+#line 2862 "asn1p_y.c"
     break;
 
-  case 76: /* ParameterArgumentName: UntaggedType ':' Identifier  */
-#line 1035 "asn1p_y.y"
+  case 77: /* ParameterArgumentName: UntaggedType ':' Identifier  */
+#line 1056 "asn1p_y.y"
                                       {
 		(yyval.a_parg).governor = NULL;
 		(yyval.a_parg).governor_expr = (yyvsp[-2].a_expr);
 		(yyval.a_parg).argument = (yyvsp[0].tv_str);
 	}
-#line 2818 "asn1p_y.c"
+#line 2872 "asn1p_y.c"
     break;
 
-  case 77: /* ParameterArgumentName: UntaggedType ':' TypeRefName  */
-#line 1040 "asn1p_y.y"
+  case 78: /* ParameterArgumentName: UntaggedType ':' TypeRefName  */
+#line 1061 "asn1p_y.y"
                                        {
 		(yyval.a_parg).governor = NULL;
 		(yyval.a_parg).governor_expr = (yyvsp[-2].a_expr);
 		(yyval.a_parg).argument = (yyvsp[0].tv_str);
 	}
-#line 2828 "asn1p_y.c"
+#line 2882 "asn1p_y.c"
     break;
 
-  case 78: /* ParameterArgumentName: Tag UntaggedType ':' Identifier  */
-#line 1045 "asn1p_y.y"
+  case 79: /* ParameterArgumentName: Tag UntaggedType ':' Identifier  */
+#line 1066 "asn1p_y.y"
                                           {
 		(yyval.a_parg).governor = NULL;
 		(yyval.a_parg).governor_expr = (yyvsp[-2].a_expr);
 		(yyval.a_parg).governor_expr->tag = (yyvsp[-3].a_tag);
 		(yyval.a_parg).argument = (yyvsp[0].tv_str);
 	}
-#line 2839 "asn1p_y.c"
+#line 2893 "asn1p_y.c"
     break;
 
-  case 79: /* ParameterArgumentName: Tag UntaggedType ':' TypeRefName  */
-#line 1051 "asn1p_y.y"
+  case 80: /* ParameterArgumentName: Tag UntaggedType ':' TypeRefName  */
+#line 1072 "asn1p_y.y"
                                            {
 		(yyval.a_parg).governor = NULL;
 		(yyval.a_parg).governor_expr = (yyvsp[-2].a_expr);
 		(yyval.a_parg).governor_expr->tag = (yyvsp[-3].a_tag);
 		(yyval.a_parg).argument = (yyvsp[0].tv_str);
 	}
-#line 2850 "asn1p_y.c"
+#line 2904 "asn1p_y.c"
     break;
 
-  case 80: /* ActualParameterList: ActualParameter  */
-#line 1060 "asn1p_y.y"
+  case 81: /* ActualParameterList: ActualParameter  */
+#line 1081 "asn1p_y.y"
                         {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 2860 "asn1p_y.c"
+#line 2914 "asn1p_y.c"
     break;
 
-  case 81: /* ActualParameterList: ActualParameterList ',' ActualParameter  */
-#line 1065 "asn1p_y.y"
+  case 82: /* ActualParameterList: ActualParameterList ',' ActualParameter  */
+#line 1086 "asn1p_y.y"
                                                   {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 2869 "asn1p_y.c"
+#line 2923 "asn1p_y.c"
     break;
 
-  case 83: /* ActualParameter: SimpleValue  */
-#line 1073 "asn1p_y.y"
+  case 84: /* ActualParameter: SimpleValue  */
+#line 1094 "asn1p_y.y"
                       {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -2878,11 +2932,11 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->value = (yyvsp[0].a_value);
 	}
-#line 2882 "asn1p_y.c"
+#line 2936 "asn1p_y.c"
     break;
 
-  case 84: /* ActualParameter: DefinedValue  */
-#line 1081 "asn1p_y.y"
+  case 85: /* ActualParameter: DefinedValue  */
+#line 1102 "asn1p_y.y"
                        {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -2891,11 +2945,11 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->value = (yyvsp[0].a_value);
 	}
-#line 2895 "asn1p_y.c"
+#line 2949 "asn1p_y.c"
     break;
 
-  case 85: /* ActualParameter: Identifier ':' Value  */
-#line 1089 "asn1p_y.y"
+  case 86: /* ActualParameter: Identifier ':' Value  */
+#line 1110 "asn1p_y.y"
                                {
 		/* ChoiceValue ::= identifier ":" Value (X.680 29.8) */
 		asn1p_value_t *cv = asn1p_value_fromint(0);
@@ -2910,17 +2964,17 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->value = cv;
 	}
-#line 2914 "asn1p_y.c"
+#line 2968 "asn1p_y.c"
     break;
 
-  case 86: /* $@2: %empty  */
-#line 1103 "asn1p_y.y"
+  case 87: /* $@2: %empty  */
+#line 1124 "asn1p_y.y"
               { asn1p_lexer_hack_push_opaque_state(); }
-#line 2920 "asn1p_y.c"
+#line 2974 "asn1p_y.c"
     break;
 
-  case 87: /* ActualParameter: '{' $@2 Opaque  */
-#line 1103 "asn1p_y.y"
+  case 88: /* ActualParameter: '{' $@2 Opaque  */
+#line 1124 "asn1p_y.y"
                                                                {
 		/* Value (constructed) or ValueSet / ObjectSet: resolved by governor */
 		(yyval.a_expr) = NEW_EXPR();
@@ -2932,42 +2986,42 @@ yyreduce:
 		checkmem((yyval.a_expr)->value);
 		(yyval.a_expr)->value->type = ATV_UNPARSED;
 	}
-#line 2936 "asn1p_y.c"
+#line 2990 "asn1p_y.c"
     break;
 
-  case 88: /* optComponentTypeLists: %empty  */
-#line 1131 "asn1p_y.y"
+  case 89: /* optComponentTypeLists: %empty  */
+#line 1152 "asn1p_y.y"
         { (yyval.a_expr) = NEW_EXPR(); }
-#line 2942 "asn1p_y.c"
+#line 2996 "asn1p_y.c"
     break;
 
-  case 89: /* optComponentTypeLists: ComponentTypeLists  */
-#line 1132 "asn1p_y.y"
+  case 90: /* optComponentTypeLists: ComponentTypeLists  */
+#line 1153 "asn1p_y.y"
                              { (yyval.a_expr) = (yyvsp[0].a_expr); }
-#line 2948 "asn1p_y.c"
+#line 3002 "asn1p_y.c"
     break;
 
-  case 90: /* ComponentTypeLists: ComponentType  */
-#line 1135 "asn1p_y.y"
+  case 91: /* ComponentTypeLists: ComponentType  */
+#line 1156 "asn1p_y.y"
                       {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 2958 "asn1p_y.c"
+#line 3012 "asn1p_y.c"
     break;
 
-  case 91: /* ComponentTypeLists: ComponentTypeLists ',' ComponentType  */
-#line 1140 "asn1p_y.y"
+  case 92: /* ComponentTypeLists: ComponentTypeLists ',' ComponentType  */
+#line 1161 "asn1p_y.y"
                                                {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 2967 "asn1p_y.c"
+#line 3021 "asn1p_y.c"
     break;
 
-  case 92: /* ComponentTypeLists: ComponentTypeLists ',' TOK_VBracketLeft ComponentTypeLists TOK_VBracketRight  */
-#line 1144 "asn1p_y.y"
+  case 93: /* ComponentTypeLists: ComponentTypeLists ',' TOK_VBracketLeft ComponentTypeLists TOK_VBracketRight  */
+#line 1165 "asn1p_y.y"
                                                                                        {
 		(yyval.a_expr) = (yyvsp[-4].a_expr);
 		(yyvsp[-1].a_expr)->meta_type = AMT_TYPE;
@@ -2975,11 +3029,11 @@ yyreduce:
 		(yyvsp[-1].a_expr)->marker.flags |= EM_OPTIONAL;
 		asn1p_expr_add((yyval.a_expr), (yyvsp[-1].a_expr));
 	}
-#line 2979 "asn1p_y.c"
+#line 3033 "asn1p_y.c"
     break;
 
-  case 93: /* ComponentType: Identifier MaybeIndirectTaggedType optMarker  */
-#line 1154 "asn1p_y.y"
+  case 94: /* ComponentType: Identifier MaybeIndirectTaggedType optMarker  */
+#line 1175 "asn1p_y.y"
                                                      {
 		(yyval.a_expr) = (yyvsp[-1].a_expr);
 		assert((yyval.a_expr)->Identifier == 0);
@@ -2987,22 +3041,22 @@ yyreduce:
 		(yyvsp[0].a_marker).flags |= (yyval.a_expr)->marker.flags;
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 	}
-#line 2991 "asn1p_y.c"
+#line 3045 "asn1p_y.c"
     break;
 
-  case 94: /* ComponentType: MaybeIndirectTaggedType optMarker  */
-#line 1161 "asn1p_y.y"
+  case 95: /* ComponentType: MaybeIndirectTaggedType optMarker  */
+#line 1182 "asn1p_y.y"
                                             {
 		(yyval.a_expr) = (yyvsp[-1].a_expr);
 		(yyvsp[0].a_marker).flags |= (yyval.a_expr)->marker.flags;
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 		_fixup_anonymous_identifier((yyval.a_expr));
 	}
-#line 3002 "asn1p_y.c"
+#line 3056 "asn1p_y.c"
     break;
 
-  case 95: /* ComponentType: TOK_COMPONENTS TOK_OF MaybeIndirectTaggedType  */
-#line 1167 "asn1p_y.y"
+  case 96: /* ComponentType: TOK_COMPONENTS TOK_OF MaybeIndirectTaggedType  */
+#line 1188 "asn1p_y.y"
                                                         {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3010,65 +3064,65 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_COMPONENTS_OF;
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 3014 "asn1p_y.c"
+#line 3068 "asn1p_y.c"
     break;
 
-  case 96: /* ComponentType: ExtensionAndException  */
-#line 1174 "asn1p_y.y"
+  case 97: /* ComponentType: ExtensionAndException  */
+#line 1195 "asn1p_y.y"
                                 {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
 	}
-#line 3022 "asn1p_y.c"
+#line 3076 "asn1p_y.c"
     break;
 
-  case 97: /* AlternativeTypeLists: AlternativeType  */
-#line 1180 "asn1p_y.y"
+  case 98: /* AlternativeTypeLists: AlternativeType  */
+#line 1201 "asn1p_y.y"
                         {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 3032 "asn1p_y.c"
+#line 3086 "asn1p_y.c"
     break;
 
-  case 98: /* AlternativeTypeLists: AlternativeTypeLists ',' AlternativeType  */
-#line 1185 "asn1p_y.y"
+  case 99: /* AlternativeTypeLists: AlternativeTypeLists ',' AlternativeType  */
+#line 1206 "asn1p_y.y"
                                                    {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 3041 "asn1p_y.c"
+#line 3095 "asn1p_y.c"
     break;
 
-  case 99: /* AlternativeType: Identifier MaybeIndirectTaggedType  */
-#line 1192 "asn1p_y.y"
+  case 100: /* AlternativeType: Identifier MaybeIndirectTaggedType  */
+#line 1213 "asn1p_y.y"
                                            {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
 		assert((yyval.a_expr)->Identifier == 0);
 		(yyval.a_expr)->Identifier = (yyvsp[-1].tv_str);
 	}
-#line 3051 "asn1p_y.c"
+#line 3105 "asn1p_y.c"
     break;
 
-  case 100: /* AlternativeType: ExtensionAndException  */
-#line 1197 "asn1p_y.y"
+  case 101: /* AlternativeType: ExtensionAndException  */
+#line 1218 "asn1p_y.y"
                                 {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
 	}
-#line 3059 "asn1p_y.c"
+#line 3113 "asn1p_y.c"
     break;
 
-  case 101: /* AlternativeType: MaybeIndirectTaggedType  */
-#line 1200 "asn1p_y.y"
+  case 102: /* AlternativeType: MaybeIndirectTaggedType  */
+#line 1221 "asn1p_y.y"
                                   {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
 		_fixup_anonymous_identifier((yyval.a_expr));
 	}
-#line 3068 "asn1p_y.c"
+#line 3122 "asn1p_y.c"
     break;
 
-  case 102: /* ObjectClass: TOK_CLASS '{' FieldSpec '}' optWithSyntax  */
-#line 1207 "asn1p_y.y"
+  case 103: /* ObjectClass: TOK_CLASS '{' FieldSpec '}' optWithSyntax  */
+#line 1228 "asn1p_y.y"
                                                   {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		checkmem((yyval.a_expr));
@@ -3076,23 +3130,23 @@ yyreduce:
 		assert((yyval.a_expr)->expr_type == A1TC_CLASSDEF);
 		assert((yyval.a_expr)->meta_type == AMT_OBJECTCLASS);
 	}
-#line 3080 "asn1p_y.c"
+#line 3134 "asn1p_y.c"
     break;
 
-  case 103: /* optUNIQUE: %empty  */
-#line 1217 "asn1p_y.y"
+  case 104: /* optUNIQUE: %empty  */
+#line 1238 "asn1p_y.y"
         { (yyval.a_int) = 0; }
-#line 3086 "asn1p_y.c"
+#line 3140 "asn1p_y.c"
     break;
 
-  case 104: /* optUNIQUE: TOK_UNIQUE  */
-#line 1218 "asn1p_y.y"
+  case 105: /* optUNIQUE: TOK_UNIQUE  */
+#line 1239 "asn1p_y.y"
                      { (yyval.a_int) = 1; }
-#line 3092 "asn1p_y.c"
+#line 3146 "asn1p_y.c"
     break;
 
-  case 105: /* FieldSpec: ClassField  */
-#line 1222 "asn1p_y.y"
+  case 106: /* FieldSpec: ClassField  */
+#line 1243 "asn1p_y.y"
                    {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3100,20 +3154,20 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_OBJECTCLASS;
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 3104 "asn1p_y.c"
+#line 3158 "asn1p_y.c"
     break;
 
-  case 106: /* FieldSpec: FieldSpec ',' ClassField  */
-#line 1229 "asn1p_y.y"
+  case 107: /* FieldSpec: FieldSpec ',' ClassField  */
+#line 1250 "asn1p_y.y"
                                    {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 3113 "asn1p_y.c"
+#line 3167 "asn1p_y.c"
     break;
 
-  case 107: /* ClassField: TOK_typefieldreference  */
-#line 1239 "asn1p_y.y"
+  case 108: /* ClassField: TOK_typefieldreference  */
+#line 1260 "asn1p_y.y"
                                {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3123,11 +3177,11 @@ yyreduce:
 		(yyval.a_expr)->marker.flags = EM_NOMARK;
 		(yyval.a_expr)->marker.default_value = 0;
 	}
-#line 3127 "asn1p_y.c"
+#line 3181 "asn1p_y.c"
     break;
 
-  case 108: /* ClassField: TOK_typefieldreference TOK_OPTIONAL  */
-#line 1248 "asn1p_y.y"
+  case 109: /* ClassField: TOK_typefieldreference TOK_OPTIONAL  */
+#line 1269 "asn1p_y.y"
                                               {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3137,11 +3191,11 @@ yyreduce:
 		(yyval.a_expr)->marker.flags = EM_OPTIONAL | EM_INDIRECT;
 		(yyval.a_expr)->marker.default_value = 0;
 	}
-#line 3141 "asn1p_y.c"
+#line 3195 "asn1p_y.c"
     break;
 
-  case 109: /* ClassField: TOK_typefieldreference TOK_DEFAULT Type  */
-#line 1258 "asn1p_y.y"
+  case 110: /* ClassField: TOK_typefieldreference TOK_DEFAULT Type  */
+#line 1279 "asn1p_y.y"
                                                   {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3152,11 +3206,11 @@ yyreduce:
 		(yyval.a_expr)->marker.default_value = asn1p_value_fromtype((yyvsp[0].a_expr));
 		checkmem((yyval.a_expr)->marker.default_value);
 	}
-#line 3156 "asn1p_y.c"
+#line 3210 "asn1p_y.c"
     break;
 
-  case 110: /* ClassField: TOK_valuefieldreference Type optUNIQUE optMarker  */
-#line 1270 "asn1p_y.y"
+  case 111: /* ClassField: TOK_valuefieldreference Type optUNIQUE optMarker  */
+#line 1291 "asn1p_y.y"
                                                            {
 		(yyval.a_expr) = NEW_EXPR();
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
@@ -3166,11 +3220,11 @@ yyreduce:
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[-2].a_expr));
 	}
-#line 3170 "asn1p_y.c"
+#line 3224 "asn1p_y.c"
     break;
 
-  case 111: /* ClassField: TOK_valuefieldreference TOK_capitalreference TOK_UNIQUE optMarker  */
-#line 1285 "asn1p_y.y"
+  case 112: /* ClassField: TOK_valuefieldreference TOK_capitalreference TOK_UNIQUE optMarker  */
+#line 1306 "asn1p_y.y"
                                                                             {
 		int ret;
 		asn1p_expr_t *tref = NEW_EXPR();
@@ -3191,11 +3245,11 @@ yyreduce:
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 		asn1p_expr_add((yyval.a_expr), tref);
 	}
-#line 3195 "asn1p_y.c"
+#line 3249 "asn1p_y.c"
     break;
 
-  case 112: /* ClassField: TOK_valuefieldreference TOK_capitalreference ManyConstraints optUNIQUE optMarker  */
-#line 1310 "asn1p_y.y"
+  case 113: /* ClassField: TOK_valuefieldreference TOK_capitalreference ManyConstraints optUNIQUE optMarker  */
+#line 1331 "asn1p_y.y"
                                                                                            {
 		int ret;
 		asn1p_expr_t *tref = NEW_EXPR();
@@ -3217,11 +3271,11 @@ yyreduce:
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 		asn1p_expr_add((yyval.a_expr), tref);
 	}
-#line 3221 "asn1p_y.c"
+#line 3275 "asn1p_y.c"
     break;
 
-  case 113: /* ClassField: TOK_valuefieldreference FieldName optMarker  */
-#line 1333 "asn1p_y.y"
+  case 114: /* ClassField: TOK_valuefieldreference FieldName optMarker  */
+#line 1354 "asn1p_y.y"
                                                       {
 		(yyval.a_expr) = NEW_EXPR();
 		(yyval.a_expr)->Identifier = (yyvsp[-2].tv_str);
@@ -3230,11 +3284,11 @@ yyreduce:
 		(yyval.a_expr)->reference = (yyvsp[-1].a_ref);
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 	}
-#line 3234 "asn1p_y.c"
+#line 3288 "asn1p_y.c"
     break;
 
-  case 114: /* ClassField: TOK_valuefieldreference DefinedObjectClass optMarker  */
-#line 1343 "asn1p_y.y"
+  case 115: /* ClassField: TOK_valuefieldreference DefinedObjectClass optMarker  */
+#line 1364 "asn1p_y.y"
                                                                {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3244,11 +3298,11 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_CLASSFIELD_OFS;
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 	}
-#line 3248 "asn1p_y.c"
+#line 3302 "asn1p_y.c"
     break;
 
-  case 115: /* ClassField: TOK_typefieldreference FieldName optMarker  */
-#line 1354 "asn1p_y.y"
+  case 116: /* ClassField: TOK_typefieldreference FieldName optMarker  */
+#line 1375 "asn1p_y.y"
                                                      {
 		(yyval.a_expr) = NEW_EXPR();
 		(yyval.a_expr)->Identifier = (yyvsp[-2].tv_str);
@@ -3257,11 +3311,11 @@ yyreduce:
 		(yyval.a_expr)->reference = (yyvsp[-1].a_ref);
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 	}
-#line 3261 "asn1p_y.c"
+#line 3315 "asn1p_y.c"
     break;
 
-  case 116: /* ClassField: TOK_typefieldreference Type optMarker  */
-#line 1364 "asn1p_y.y"
+  case 117: /* ClassField: TOK_typefieldreference Type optMarker  */
+#line 1385 "asn1p_y.y"
                                                 {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3271,11 +3325,11 @@ yyreduce:
 		asn1p_expr_add((yyval.a_expr), (yyvsp[-1].a_expr));
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 	}
-#line 3275 "asn1p_y.c"
+#line 3329 "asn1p_y.c"
     break;
 
-  case 117: /* ClassField: TOK_typefieldreference TOK_capitalreference ManyConstraints optMarker  */
-#line 1375 "asn1p_y.y"
+  case 118: /* ClassField: TOK_typefieldreference TOK_capitalreference ManyConstraints optMarker  */
+#line 1396 "asn1p_y.y"
                                                                                 {
 		int ret;
 		asn1p_expr_t *tref = NEW_EXPR();
@@ -3296,11 +3350,11 @@ yyreduce:
 		asn1p_expr_add((yyval.a_expr), tref);
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 	}
-#line 3300 "asn1p_y.c"
+#line 3354 "asn1p_y.c"
     break;
 
-  case 118: /* ClassField: TOK_typefieldreference DefinedObjectClass optMarker  */
-#line 1397 "asn1p_y.y"
+  case 119: /* ClassField: TOK_typefieldreference DefinedObjectClass optMarker  */
+#line 1418 "asn1p_y.y"
                                                               {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3310,91 +3364,91 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_CLASSFIELD_OSFS;
 		(yyval.a_expr)->marker = (yyvsp[0].a_marker);
 	}
-#line 3314 "asn1p_y.c"
+#line 3368 "asn1p_y.c"
     break;
 
-  case 119: /* optWithSyntax: %empty  */
-#line 1409 "asn1p_y.y"
+  case 120: /* optWithSyntax: %empty  */
+#line 1430 "asn1p_y.y"
         { (yyval.a_wsynt) = 0; }
-#line 3320 "asn1p_y.c"
+#line 3374 "asn1p_y.c"
     break;
 
-  case 120: /* optWithSyntax: WithSyntax  */
-#line 1410 "asn1p_y.y"
+  case 121: /* optWithSyntax: WithSyntax  */
+#line 1431 "asn1p_y.y"
                      {
 		(yyval.a_wsynt) = (yyvsp[0].a_wsynt);
 	}
-#line 3328 "asn1p_y.c"
+#line 3382 "asn1p_y.c"
     break;
 
-  case 121: /* $@3: %empty  */
-#line 1417 "asn1p_y.y"
+  case 122: /* $@3: %empty  */
+#line 1438 "asn1p_y.y"
                 { asn1p_lexer_hack_enable_with_syntax(); }
-#line 3334 "asn1p_y.c"
+#line 3388 "asn1p_y.c"
     break;
 
-  case 122: /* WithSyntax: TOK_WITH TOK_SYNTAX '{' $@3 WithSyntaxList '}'  */
-#line 1419 "asn1p_y.y"
+  case 123: /* WithSyntax: TOK_WITH TOK_SYNTAX '{' $@3 WithSyntaxList '}'  */
+#line 1440 "asn1p_y.y"
                     {
 		(yyval.a_wsynt) = (yyvsp[-1].a_wsynt);
 	}
-#line 3342 "asn1p_y.c"
+#line 3396 "asn1p_y.c"
     break;
 
-  case 123: /* WithSyntaxList: WithSyntaxToken  */
-#line 1425 "asn1p_y.y"
+  case 124: /* WithSyntaxList: WithSyntaxToken  */
+#line 1446 "asn1p_y.y"
                         {
 		(yyval.a_wsynt) = asn1p_wsyntx_new();
 		TQ_ADD(&((yyval.a_wsynt)->chunks), (yyvsp[0].a_wchunk), next);
 	}
-#line 3351 "asn1p_y.c"
+#line 3405 "asn1p_y.c"
     break;
 
-  case 124: /* WithSyntaxList: WithSyntaxList WithSyntaxToken  */
-#line 1429 "asn1p_y.y"
+  case 125: /* WithSyntaxList: WithSyntaxList WithSyntaxToken  */
+#line 1450 "asn1p_y.y"
                                          {
 		(yyval.a_wsynt) = (yyvsp[-1].a_wsynt);
 		TQ_ADD(&((yyval.a_wsynt)->chunks), (yyvsp[0].a_wchunk), next);
 	}
-#line 3360 "asn1p_y.c"
+#line 3414 "asn1p_y.c"
     break;
 
-  case 125: /* WithSyntaxToken: TOK_whitespace  */
-#line 1436 "asn1p_y.y"
+  case 126: /* WithSyntaxToken: TOK_whitespace  */
+#line 1457 "asn1p_y.y"
                        {
 		(yyval.a_wchunk) = asn1p_wsyntx_chunk_fromstring((yyvsp[0].tv_opaque).buf, 0);
 		(yyval.a_wchunk)->type = WC_WHITESPACE;
 	}
-#line 3369 "asn1p_y.c"
+#line 3423 "asn1p_y.c"
     break;
 
-  case 126: /* WithSyntaxToken: TOK_Literal  */
-#line 1440 "asn1p_y.y"
+  case 127: /* WithSyntaxToken: TOK_Literal  */
+#line 1461 "asn1p_y.y"
                       {
 		(yyval.a_wchunk) = asn1p_wsyntx_chunk_fromstring((yyvsp[0].tv_str), 0);
 	}
-#line 3377 "asn1p_y.c"
+#line 3431 "asn1p_y.c"
     break;
 
-  case 127: /* WithSyntaxToken: PrimitiveFieldReference  */
-#line 1443 "asn1p_y.y"
+  case 128: /* WithSyntaxToken: PrimitiveFieldReference  */
+#line 1464 "asn1p_y.y"
                                   {
 		(yyval.a_wchunk) = asn1p_wsyntx_chunk_fromstring((yyvsp[0].a_refcomp).name, 0);
 		(yyval.a_wchunk)->type = WC_FIELD;
 	}
-#line 3386 "asn1p_y.c"
+#line 3440 "asn1p_y.c"
     break;
 
-  case 128: /* WithSyntaxToken: '[' WithSyntaxList ']'  */
-#line 1447 "asn1p_y.y"
+  case 129: /* WithSyntaxToken: '[' WithSyntaxList ']'  */
+#line 1468 "asn1p_y.y"
                                  {
 		(yyval.a_wchunk) = asn1p_wsyntx_chunk_fromsyntax((yyvsp[-1].a_wsynt));
 	}
-#line 3394 "asn1p_y.c"
+#line 3448 "asn1p_y.c"
     break;
 
-  case 129: /* ExtensionAndException: "..."  */
-#line 1453 "asn1p_y.y"
+  case 130: /* ExtensionAndException: "..."  */
+#line 1474 "asn1p_y.y"
                       {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3403,11 +3457,11 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_EXTENSIBLE;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 3407 "asn1p_y.c"
+#line 3461 "asn1p_y.c"
     break;
 
-  case 130: /* ExtensionAndException: "..." '!' DefinedValue  */
-#line 1461 "asn1p_y.y"
+  case 131: /* ExtensionAndException: "..." '!' DefinedValue  */
+#line 1482 "asn1p_y.y"
                                          {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3417,11 +3471,11 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_EXTENSIBLE;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 3421 "asn1p_y.c"
+#line 3475 "asn1p_y.c"
     break;
 
-  case 131: /* ExtensionAndException: "..." '!' SignedNumber  */
-#line 1470 "asn1p_y.y"
+  case 132: /* ExtensionAndException: "..." '!' SignedNumber  */
+#line 1491 "asn1p_y.y"
                                          {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3431,20 +3485,22 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_EXTENSIBLE;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 3435 "asn1p_y.c"
+#line 3489 "asn1p_y.c"
     break;
 
-  case 133: /* TaggedType: optTag UntaggedType  */
-#line 1484 "asn1p_y.y"
+  case 134: /* TaggedType: optTag UntaggedType  */
+#line 1505 "asn1p_y.y"
                         {
         (yyval.a_expr) = (yyvsp[0].a_expr);
-        (yyval.a_expr)->tag = (yyvsp[-1].a_tag);
+        (yyval.a_expr)->tag = (yyvsp[-1].a_prefix).tag;
+        (yyval.a_expr)->jer_base64 = (yyvsp[-1].a_prefix).base64;
+        (yyval.a_expr)->jer_prefix = (yyvsp[-1].a_prefix).jer;
     }
-#line 3444 "asn1p_y.c"
+#line 3500 "asn1p_y.c"
     break;
 
-  case 134: /* DefinedUntaggedType: DefinedType optManyConstraints  */
-#line 1491 "asn1p_y.y"
+  case 135: /* DefinedUntaggedType: DefinedType optManyConstraints  */
+#line 1514 "asn1p_y.y"
                                        {
 		(yyval.a_expr) = (yyvsp[-1].a_expr);
 		/*
@@ -3464,11 +3520,11 @@ yyreduce:
 			}
 		}
 	}
-#line 3468 "asn1p_y.c"
+#line 3524 "asn1p_y.c"
     break;
 
-  case 135: /* UntaggedType: TypeDeclaration optManyConstraints  */
-#line 1513 "asn1p_y.y"
+  case 136: /* UntaggedType: TypeDeclaration optManyConstraints  */
+#line 1536 "asn1p_y.y"
                                            {
 		(yyval.a_expr) = (yyvsp[-1].a_expr);
 		/*
@@ -3488,14 +3544,16 @@ yyreduce:
 			}
 		}
 	}
-#line 3492 "asn1p_y.c"
+#line 3548 "asn1p_y.c"
     break;
 
-  case 136: /* MaybeIndirectTaggedType: optTag MaybeIndirectTypeDeclaration optManyConstraints  */
-#line 1535 "asn1p_y.y"
+  case 137: /* MaybeIndirectTaggedType: optTag MaybeIndirectTypeDeclaration optManyConstraints  */
+#line 1558 "asn1p_y.y"
                                                            {
 		(yyval.a_expr) = (yyvsp[-1].a_expr);
-		(yyval.a_expr)->tag = (yyvsp[-2].a_tag);
+		(yyval.a_expr)->tag = (yyvsp[-2].a_prefix).tag;
+        (yyval.a_expr)->jer_base64 = (yyvsp[-2].a_prefix).base64;
+        (yyval.a_expr)->jer_prefix = (yyvsp[-2].a_prefix).jer;
 		/*
 		 * Outer constraint for SEQUENCE OF and SET OF applies
 		 * to the inner type.
@@ -3513,20 +3571,20 @@ yyreduce:
 			}
 		}
 	}
-#line 3517 "asn1p_y.c"
+#line 3575 "asn1p_y.c"
     break;
 
-  case 137: /* NSTD_IndirectMarker: %empty  */
-#line 1558 "asn1p_y.y"
+  case 138: /* NSTD_IndirectMarker: %empty  */
+#line 1583 "asn1p_y.y"
         {
 		(yyval.a_int) = asn1p_as_pointer ? EM_INDIRECT : 0;
 		asn1p_as_pointer = 0;
 	}
-#line 3526 "asn1p_y.c"
+#line 3584 "asn1p_y.c"
     break;
 
-  case 138: /* MaybeIndirectTypeDeclaration: NSTD_IndirectMarker TypeDeclaration  */
-#line 1565 "asn1p_y.y"
+  case 139: /* MaybeIndirectTypeDeclaration: NSTD_IndirectMarker TypeDeclaration  */
+#line 1590 "asn1p_y.y"
                                         {
         (yyval.a_expr) = (yyvsp[0].a_expr);
 		(yyval.a_expr)->marker.flags |= (yyvsp[-1].a_int);
@@ -3543,44 +3601,44 @@ yyreduce:
 			);
 		}
     }
-#line 3547 "asn1p_y.c"
+#line 3605 "asn1p_y.c"
     break;
 
-  case 142: /* ConcreteTypeDeclaration: TOK_CHOICE '{' AlternativeTypeLists '}'  */
-#line 1589 "asn1p_y.y"
+  case 143: /* ConcreteTypeDeclaration: TOK_CHOICE '{' AlternativeTypeLists '}'  */
+#line 1614 "asn1p_y.y"
                                                   {
 		(yyval.a_expr) = (yyvsp[-1].a_expr);
 		assert((yyval.a_expr)->expr_type == A1TC_INVALID);
 		(yyval.a_expr)->expr_type = ASN_CONSTR_CHOICE;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 3558 "asn1p_y.c"
+#line 3616 "asn1p_y.c"
     break;
 
-  case 143: /* ConcreteTypeDeclaration: TOK_SEQUENCE '{' optComponentTypeLists '}'  */
-#line 1595 "asn1p_y.y"
+  case 144: /* ConcreteTypeDeclaration: TOK_SEQUENCE '{' optComponentTypeLists '}'  */
+#line 1620 "asn1p_y.y"
                                                      {
 		(yyval.a_expr) = (yyvsp[-1].a_expr);
 		assert((yyval.a_expr)->expr_type == A1TC_INVALID);
 		(yyval.a_expr)->expr_type = ASN_CONSTR_SEQUENCE;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 3569 "asn1p_y.c"
+#line 3627 "asn1p_y.c"
     break;
 
-  case 144: /* ConcreteTypeDeclaration: TOK_SET '{' optComponentTypeLists '}'  */
-#line 1601 "asn1p_y.y"
+  case 145: /* ConcreteTypeDeclaration: TOK_SET '{' optComponentTypeLists '}'  */
+#line 1626 "asn1p_y.y"
                                                 {
 		(yyval.a_expr) = (yyvsp[-1].a_expr);
 		assert((yyval.a_expr)->expr_type == A1TC_INVALID);
 		(yyval.a_expr)->expr_type = ASN_CONSTR_SET;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 3580 "asn1p_y.c"
+#line 3638 "asn1p_y.c"
     break;
 
-  case 145: /* ConcreteTypeDeclaration: TOK_SEQUENCE optSizeOrConstraint TOK_OF optIdentifier optTag MaybeIndirectTypeDeclaration  */
-#line 1607 "asn1p_y.y"
+  case 146: /* ConcreteTypeDeclaration: TOK_SEQUENCE optSizeOrConstraint TOK_OF optIdentifier optTag MaybeIndirectTypeDeclaration  */
+#line 1632 "asn1p_y.y"
                                                                                                     {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3588,14 +3646,16 @@ yyreduce:
 		(yyval.a_expr)->expr_type = ASN_CONSTR_SEQUENCE_OF;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 		(yyvsp[0].a_expr)->Identifier = (yyvsp[-2].tv_str);
-		(yyvsp[0].a_expr)->tag = (yyvsp[-1].a_tag);
+		(yyvsp[0].a_expr)->tag = (yyvsp[-1].a_prefix).tag;
+		(yyvsp[0].a_expr)->jer_base64 = (yyvsp[-1].a_prefix).base64;
+        (yyvsp[0].a_expr)->jer_prefix = (yyvsp[-1].a_prefix).jer;
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 3595 "asn1p_y.c"
+#line 3655 "asn1p_y.c"
     break;
 
-  case 146: /* ConcreteTypeDeclaration: TOK_SET optSizeOrConstraint TOK_OF optIdentifier optTag MaybeIndirectTypeDeclaration  */
-#line 1617 "asn1p_y.y"
+  case 147: /* ConcreteTypeDeclaration: TOK_SET optSizeOrConstraint TOK_OF optIdentifier optTag MaybeIndirectTypeDeclaration  */
+#line 1644 "asn1p_y.y"
                                                                                                {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3603,25 +3663,27 @@ yyreduce:
 		(yyval.a_expr)->expr_type = ASN_CONSTR_SET_OF;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 		(yyvsp[0].a_expr)->Identifier = (yyvsp[-2].tv_str);
-		(yyvsp[0].a_expr)->tag = (yyvsp[-1].a_tag);
+		(yyvsp[0].a_expr)->tag = (yyvsp[-1].a_prefix).tag;
+		(yyvsp[0].a_expr)->jer_base64 = (yyvsp[-1].a_prefix).base64;
+        (yyvsp[0].a_expr)->jer_prefix = (yyvsp[-1].a_prefix).jer;
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 3610 "asn1p_y.c"
+#line 3672 "asn1p_y.c"
     break;
 
-  case 147: /* ConcreteTypeDeclaration: TOK_ANY  */
-#line 1627 "asn1p_y.y"
+  case 148: /* ConcreteTypeDeclaration: TOK_ANY  */
+#line 1656 "asn1p_y.y"
                                                         {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		(yyval.a_expr)->expr_type = ASN_TYPE_ANY;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 3621 "asn1p_y.c"
+#line 3683 "asn1p_y.c"
     break;
 
-  case 148: /* ConcreteTypeDeclaration: TOK_ANY TOK_DEFINED TOK_BY Identifier  */
-#line 1633 "asn1p_y.y"
+  case 149: /* ConcreteTypeDeclaration: TOK_ANY TOK_DEFINED TOK_BY Identifier  */
+#line 1662 "asn1p_y.y"
                                                         {
 		int ret;
 		(yyval.a_expr) = NEW_EXPR();
@@ -3634,11 +3696,11 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 		free((yyvsp[0].tv_str));
 	}
-#line 3638 "asn1p_y.c"
+#line 3700 "asn1p_y.c"
     break;
 
-  case 149: /* ConcreteTypeDeclaration: TOK_INSTANCE TOK_OF ComplexTypeReference  */
-#line 1645 "asn1p_y.y"
+  case 150: /* ConcreteTypeDeclaration: TOK_INSTANCE TOK_OF ComplexTypeReference  */
+#line 1674 "asn1p_y.y"
                                                    {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -3646,11 +3708,11 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_INSTANCE;
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 3650 "asn1p_y.c"
+#line 3712 "asn1p_y.c"
     break;
 
-  case 150: /* ComplexTypeReference: TOK_typereference  */
-#line 1660 "asn1p_y.y"
+  case 151: /* ComplexTypeReference: TOK_typereference  */
+#line 1689 "asn1p_y.y"
                           {
 		int ret;
 		(yyval.a_ref) = asn1p_ref_new(yylineno, currentModule);
@@ -3659,11 +3721,11 @@ yyreduce:
 		checkmem(ret == 0);
 		free((yyvsp[0].tv_str));
 	}
-#line 3663 "asn1p_y.c"
+#line 3725 "asn1p_y.c"
     break;
 
-  case 151: /* ComplexTypeReference: TOK_capitalreference  */
-#line 1668 "asn1p_y.y"
+  case 152: /* ComplexTypeReference: TOK_capitalreference  */
+#line 1697 "asn1p_y.y"
                                {
 		int ret;
 		(yyval.a_ref) = asn1p_ref_new(yylineno, currentModule);
@@ -3672,11 +3734,11 @@ yyreduce:
 		free((yyvsp[0].tv_str));
 		checkmem(ret == 0);
 	}
-#line 3676 "asn1p_y.c"
+#line 3738 "asn1p_y.c"
     break;
 
-  case 152: /* ComplexTypeReference: TOK_typereference '.' TypeRefName  */
-#line 1676 "asn1p_y.y"
+  case 153: /* ComplexTypeReference: TOK_typereference '.' TypeRefName  */
+#line 1705 "asn1p_y.y"
                                             {
 		int ret;
 		(yyval.a_ref) = asn1p_ref_new(yylineno, currentModule);
@@ -3688,11 +3750,11 @@ yyreduce:
 		free((yyvsp[-2].tv_str));
 		free((yyvsp[0].tv_str));
 	}
-#line 3692 "asn1p_y.c"
+#line 3754 "asn1p_y.c"
     break;
 
-  case 153: /* ComplexTypeReference: TOK_capitalreference '.' TypeRefName  */
-#line 1687 "asn1p_y.y"
+  case 154: /* ComplexTypeReference: TOK_capitalreference '.' TypeRefName  */
+#line 1716 "asn1p_y.y"
                                                {
 		int ret;
 		(yyval.a_ref) = asn1p_ref_new(yylineno, currentModule);
@@ -3704,11 +3766,11 @@ yyreduce:
 		free((yyvsp[-2].tv_str));
 		free((yyvsp[0].tv_str));
 	}
-#line 3708 "asn1p_y.c"
+#line 3770 "asn1p_y.c"
     break;
 
-  case 154: /* ComplexTypeReference: TOK_capitalreference '.' ComplexTypeReferenceAmpList  */
-#line 1698 "asn1p_y.y"
+  case 155: /* ComplexTypeReference: TOK_capitalreference '.' ComplexTypeReferenceAmpList  */
+#line 1727 "asn1p_y.y"
                                                                {
 		int ret;
 		(yyval.a_ref) = (yyvsp[0].a_ref);
@@ -3728,11 +3790,11 @@ yyreduce:
 			(yyval.a_ref)->components[0] = tmp_comp;
 		}
 	}
-#line 3732 "asn1p_y.c"
+#line 3794 "asn1p_y.c"
     break;
 
-  case 155: /* ComplexTypeReferenceAmpList: ComplexTypeReferenceElement  */
-#line 1720 "asn1p_y.y"
+  case 156: /* ComplexTypeReferenceAmpList: ComplexTypeReferenceElement  */
+#line 1749 "asn1p_y.y"
                                     {
 		int ret;
 		(yyval.a_ref) = asn1p_ref_new(yylineno, currentModule);
@@ -3741,11 +3803,11 @@ yyreduce:
 		free((yyvsp[0].a_refcomp).name);
 		checkmem(ret == 0);
 	}
-#line 3745 "asn1p_y.c"
+#line 3807 "asn1p_y.c"
     break;
 
-  case 156: /* ComplexTypeReferenceAmpList: ComplexTypeReferenceAmpList '.' ComplexTypeReferenceElement  */
-#line 1728 "asn1p_y.y"
+  case 157: /* ComplexTypeReferenceAmpList: ComplexTypeReferenceAmpList '.' ComplexTypeReferenceElement  */
+#line 1757 "asn1p_y.y"
                                                                       {
 		int ret;
 		(yyval.a_ref) = (yyvsp[-2].a_ref);
@@ -3753,69 +3815,69 @@ yyreduce:
 		free((yyvsp[0].a_refcomp).name);
 		checkmem(ret == 0);
 	}
-#line 3757 "asn1p_y.c"
+#line 3819 "asn1p_y.c"
     break;
 
-  case 158: /* PrimitiveFieldReference: TOK_typefieldreference  */
-#line 1741 "asn1p_y.y"
+  case 159: /* PrimitiveFieldReference: TOK_typefieldreference  */
+#line 1770 "asn1p_y.y"
                                {
 		(yyval.a_refcomp).lex_type = RLT_AmpUppercase;
 		(yyval.a_refcomp).name = (yyvsp[0].tv_str);
 	}
-#line 3766 "asn1p_y.c"
+#line 3828 "asn1p_y.c"
     break;
 
-  case 159: /* PrimitiveFieldReference: TOK_valuefieldreference  */
-#line 1746 "asn1p_y.y"
+  case 160: /* PrimitiveFieldReference: TOK_valuefieldreference  */
+#line 1775 "asn1p_y.y"
                                   {
 		(yyval.a_refcomp).lex_type = RLT_Amplowercase;
 		(yyval.a_refcomp).name = (yyvsp[0].tv_str);
 	}
-#line 3775 "asn1p_y.c"
+#line 3837 "asn1p_y.c"
     break;
 
-  case 160: /* FieldName: TOK_typefieldreference  */
-#line 1755 "asn1p_y.y"
+  case 161: /* FieldName: TOK_typefieldreference  */
+#line 1784 "asn1p_y.y"
                                {
 		(yyval.a_ref) = asn1p_ref_new(yylineno, currentModule);
 		asn1p_ref_add_component((yyval.a_ref), (yyvsp[0].tv_str), RLT_AmpUppercase);
 		free((yyvsp[0].tv_str));
 	}
-#line 3785 "asn1p_y.c"
+#line 3847 "asn1p_y.c"
     break;
 
-  case 161: /* FieldName: FieldName '.' TOK_typefieldreference  */
-#line 1760 "asn1p_y.y"
+  case 162: /* FieldName: FieldName '.' TOK_typefieldreference  */
+#line 1789 "asn1p_y.y"
                                                {
 		(yyval.a_ref) = (yyval.a_ref);
 		asn1p_ref_add_component((yyval.a_ref), (yyvsp[0].tv_str), RLT_AmpUppercase);
 		free((yyvsp[0].tv_str));
 	}
-#line 3795 "asn1p_y.c"
+#line 3857 "asn1p_y.c"
     break;
 
-  case 162: /* FieldName: FieldName '.' TOK_valuefieldreference  */
-#line 1765 "asn1p_y.y"
+  case 163: /* FieldName: FieldName '.' TOK_valuefieldreference  */
+#line 1794 "asn1p_y.y"
                                                 {
 		(yyval.a_ref) = (yyval.a_ref);
 		asn1p_ref_add_component((yyval.a_ref), (yyvsp[0].tv_str), RLT_Amplowercase);
 		free((yyvsp[0].tv_str));
 	}
-#line 3805 "asn1p_y.c"
+#line 3867 "asn1p_y.c"
     break;
 
-  case 163: /* DefinedObjectClass: TOK_capitalreference  */
-#line 1773 "asn1p_y.y"
+  case 164: /* DefinedObjectClass: TOK_capitalreference  */
+#line 1802 "asn1p_y.y"
                              {
 		(yyval.a_ref) = asn1p_ref_new(yylineno, currentModule);
 		asn1p_ref_add_component((yyval.a_ref), (yyvsp[0].tv_str), RLT_CAPITALS);
 		free((yyvsp[0].tv_str));
 	}
-#line 3815 "asn1p_y.c"
+#line 3877 "asn1p_y.c"
     break;
 
-  case 164: /* ValueAssignment: Identifier Type TOK_PPEQ Value  */
-#line 1796 "asn1p_y.y"
+  case 165: /* ValueAssignment: Identifier Type TOK_PPEQ Value  */
+#line 1825 "asn1p_y.y"
                                        {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		assert((yyval.a_expr)->Identifier == NULL);
@@ -3823,11 +3885,11 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->value = (yyvsp[0].a_value);
 	}
-#line 3827 "asn1p_y.c"
+#line 3889 "asn1p_y.c"
     break;
 
-  case 167: /* Value: Identifier ':' Value  */
-#line 1808 "asn1p_y.y"
+  case 168: /* Value: Identifier ':' Value  */
+#line 1837 "asn1p_y.y"
                                {
 		/* ChoiceValue ::= identifier ":" Value (X.680 29.8) */
 		(yyval.a_value) = asn1p_value_fromint(0);
@@ -3836,57 +3898,57 @@ yyreduce:
 		(yyval.a_value)->value.choice_identifier.identifier = (yyvsp[-2].tv_str);
 		(yyval.a_value)->value.choice_identifier.value = (yyvsp[0].a_value);
 	}
-#line 3840 "asn1p_y.c"
+#line 3902 "asn1p_y.c"
     break;
 
-  case 168: /* $@4: %empty  */
-#line 1816 "asn1p_y.y"
+  case 169: /* $@4: %empty  */
+#line 1845 "asn1p_y.y"
               { asn1p_lexer_hack_push_opaque_state(); }
-#line 3846 "asn1p_y.c"
+#line 3908 "asn1p_y.c"
     break;
 
-  case 169: /* Value: '{' $@4 Opaque  */
-#line 1816 "asn1p_y.y"
+  case 170: /* Value: '{' $@4 Opaque  */
+#line 1845 "asn1p_y.y"
                                                                {
 		(yyval.a_value) = asn1p_value_frombuf((yyvsp[0].tv_opaque).buf, (yyvsp[0].tv_opaque).len, 0);
 		checkmem((yyval.a_value));
 		(yyval.a_value)->type = ATV_UNPARSED;
 	}
-#line 3856 "asn1p_y.c"
+#line 3918 "asn1p_y.c"
     break;
 
-  case 170: /* SimpleValue: TOK_NULL  */
-#line 1824 "asn1p_y.y"
+  case 171: /* SimpleValue: TOK_NULL  */
+#line 1853 "asn1p_y.y"
                  {
 		(yyval.a_value) = asn1p_value_fromint(0);
 		checkmem((yyval.a_value));
 		(yyval.a_value)->type = ATV_NULL;
 	}
-#line 3866 "asn1p_y.c"
+#line 3928 "asn1p_y.c"
     break;
 
-  case 171: /* SimpleValue: TOK_FALSE  */
-#line 1829 "asn1p_y.y"
+  case 172: /* SimpleValue: TOK_FALSE  */
+#line 1858 "asn1p_y.y"
                     {
 		(yyval.a_value) = asn1p_value_fromint(0);
 		checkmem((yyval.a_value));
 		(yyval.a_value)->type = ATV_FALSE;
 	}
-#line 3876 "asn1p_y.c"
+#line 3938 "asn1p_y.c"
     break;
 
-  case 172: /* SimpleValue: TOK_TRUE  */
-#line 1834 "asn1p_y.y"
+  case 173: /* SimpleValue: TOK_TRUE  */
+#line 1863 "asn1p_y.y"
                    {
 		(yyval.a_value) = asn1p_value_fromint(1);
 		checkmem((yyval.a_value));
 		(yyval.a_value)->type = ATV_TRUE;
 	}
-#line 3886 "asn1p_y.c"
+#line 3948 "asn1p_y.c"
     break;
 
-  case 178: /* DefinedValue: TOK_typereference '.' Identifier  */
-#line 1853 "asn1p_y.y"
+  case 179: /* DefinedValue: TOK_typereference '.' Identifier  */
+#line 1882 "asn1p_y.y"
                                            {
 		asn1p_ref_t *ref;
 		int ret;
@@ -3901,11 +3963,11 @@ yyreduce:
 		free((yyvsp[-2].tv_str));
 		free((yyvsp[0].tv_str));
 	}
-#line 3905 "asn1p_y.c"
+#line 3967 "asn1p_y.c"
     break;
 
-  case 179: /* DefinedValue: TOK_capitalreference '.' Identifier  */
-#line 1867 "asn1p_y.y"
+  case 180: /* DefinedValue: TOK_capitalreference '.' Identifier  */
+#line 1896 "asn1p_y.y"
                                               {
 		asn1p_ref_t *ref;
 		int ret;
@@ -3920,40 +3982,40 @@ yyreduce:
 		free((yyvsp[-2].tv_str));
 		free((yyvsp[0].tv_str));
 	}
-#line 3924 "asn1p_y.c"
+#line 3986 "asn1p_y.c"
     break;
 
-  case 180: /* RestrictedCharacterStringValue: TOK_cstring  */
-#line 1885 "asn1p_y.y"
+  case 181: /* RestrictedCharacterStringValue: TOK_cstring  */
+#line 1914 "asn1p_y.y"
                     {
 		(yyval.a_value) = asn1p_value_frombuf((yyvsp[0].tv_opaque).buf, (yyvsp[0].tv_opaque).len, 0);
 		checkmem((yyval.a_value));
 	}
-#line 3933 "asn1p_y.c"
+#line 3995 "asn1p_y.c"
     break;
 
-  case 181: /* RestrictedCharacterStringValue: TOK_tuple  */
-#line 1889 "asn1p_y.y"
+  case 182: /* RestrictedCharacterStringValue: TOK_tuple  */
+#line 1918 "asn1p_y.y"
                     {
 		(yyval.a_value) = asn1p_value_fromint((yyvsp[0].a_int));
 		checkmem((yyval.a_value));
 		(yyval.a_value)->type = ATV_TUPLE;
 	}
-#line 3943 "asn1p_y.c"
+#line 4005 "asn1p_y.c"
     break;
 
-  case 182: /* RestrictedCharacterStringValue: TOK_quadruple  */
-#line 1894 "asn1p_y.y"
+  case 183: /* RestrictedCharacterStringValue: TOK_quadruple  */
+#line 1923 "asn1p_y.y"
                         {
 		(yyval.a_value) = asn1p_value_fromint((yyvsp[0].a_int));
 		checkmem((yyval.a_value));
 		(yyval.a_value)->type = ATV_QUADRUPLE;
 	}
-#line 3953 "asn1p_y.c"
+#line 4015 "asn1p_y.c"
     break;
 
-  case 183: /* Opaque: OpaqueFirstToken  */
-#line 1902 "asn1p_y.y"
+  case 184: /* Opaque: OpaqueFirstToken  */
+#line 1931 "asn1p_y.y"
                      {
 		(yyval.tv_opaque).len = (yyvsp[0].tv_opaque).len + 1;
 		(yyval.tv_opaque).buf = malloc(1 + (yyval.tv_opaque).len + 1);
@@ -3963,11 +4025,11 @@ yyreduce:
 		(yyval.tv_opaque).buf[(yyval.tv_opaque).len] = '\0';
 		free((yyvsp[0].tv_opaque).buf);
     }
-#line 3967 "asn1p_y.c"
+#line 4029 "asn1p_y.c"
     break;
 
-  case 184: /* Opaque: Opaque TOK_opaque  */
-#line 1911 "asn1p_y.y"
+  case 185: /* Opaque: Opaque TOK_opaque  */
+#line 1940 "asn1p_y.y"
                             {
 		int newsize = (yyvsp[-1].tv_opaque).len + (yyvsp[0].tv_opaque).len;
 		char *p = malloc(newsize + 1);
@@ -3980,296 +4042,296 @@ yyreduce:
 		(yyval.tv_opaque).buf = p;
 		(yyval.tv_opaque).len = newsize;
 	}
-#line 3984 "asn1p_y.c"
+#line 4046 "asn1p_y.c"
     break;
 
-  case 186: /* OpaqueFirstToken: Identifier  */
-#line 1927 "asn1p_y.y"
+  case 187: /* OpaqueFirstToken: Identifier  */
+#line 1956 "asn1p_y.y"
                  {
         (yyval.tv_opaque).len = strlen((yyvsp[0].tv_str));
         (yyval.tv_opaque).buf = (yyvsp[0].tv_str);
     }
-#line 3993 "asn1p_y.c"
+#line 4055 "asn1p_y.c"
     break;
 
-  case 187: /* BasicTypeId: TOK_BOOLEAN  */
-#line 1933 "asn1p_y.y"
+  case 188: /* BasicTypeId: TOK_BOOLEAN  */
+#line 1962 "asn1p_y.y"
                     { (yyval.a_type) = ASN_BASIC_BOOLEAN; }
-#line 3999 "asn1p_y.c"
+#line 4061 "asn1p_y.c"
     break;
 
-  case 188: /* BasicTypeId: TOK_NULL  */
-#line 1934 "asn1p_y.y"
+  case 189: /* BasicTypeId: TOK_NULL  */
+#line 1963 "asn1p_y.y"
                    { (yyval.a_type) = ASN_BASIC_NULL; }
-#line 4005 "asn1p_y.c"
+#line 4067 "asn1p_y.c"
     break;
 
-  case 189: /* BasicTypeId: TOK_REAL  */
-#line 1935 "asn1p_y.y"
+  case 190: /* BasicTypeId: TOK_REAL  */
+#line 1964 "asn1p_y.y"
                    { (yyval.a_type) = ASN_BASIC_REAL; }
-#line 4011 "asn1p_y.c"
+#line 4073 "asn1p_y.c"
     break;
 
-  case 190: /* BasicTypeId: TOK_OCTET TOK_STRING  */
-#line 1936 "asn1p_y.y"
+  case 191: /* BasicTypeId: TOK_OCTET TOK_STRING  */
+#line 1965 "asn1p_y.y"
                                { (yyval.a_type) = ASN_BASIC_OCTET_STRING; }
-#line 4017 "asn1p_y.c"
+#line 4079 "asn1p_y.c"
     break;
 
-  case 191: /* BasicTypeId: TOK_OBJECT TOK_IDENTIFIER  */
-#line 1937 "asn1p_y.y"
+  case 192: /* BasicTypeId: TOK_OBJECT TOK_IDENTIFIER  */
+#line 1966 "asn1p_y.y"
                                     { (yyval.a_type) = ASN_BASIC_OBJECT_IDENTIFIER; }
-#line 4023 "asn1p_y.c"
+#line 4085 "asn1p_y.c"
     break;
 
-  case 192: /* BasicTypeId: TOK_RELATIVE_OID  */
-#line 1938 "asn1p_y.y"
+  case 193: /* BasicTypeId: TOK_RELATIVE_OID  */
+#line 1967 "asn1p_y.y"
                            { (yyval.a_type) = ASN_BASIC_RELATIVE_OID; }
-#line 4029 "asn1p_y.c"
+#line 4091 "asn1p_y.c"
     break;
 
-  case 193: /* BasicTypeId: TOK_EXTERNAL  */
-#line 1939 "asn1p_y.y"
+  case 194: /* BasicTypeId: TOK_EXTERNAL  */
+#line 1968 "asn1p_y.y"
                        { (yyval.a_type) = ASN_BASIC_EXTERNAL; }
-#line 4035 "asn1p_y.c"
+#line 4097 "asn1p_y.c"
     break;
 
-  case 194: /* BasicTypeId: TOK_EMBEDDED TOK_PDV  */
-#line 1940 "asn1p_y.y"
+  case 195: /* BasicTypeId: TOK_EMBEDDED TOK_PDV  */
+#line 1969 "asn1p_y.y"
                                { (yyval.a_type) = ASN_BASIC_EMBEDDED_PDV; }
-#line 4041 "asn1p_y.c"
+#line 4103 "asn1p_y.c"
     break;
 
-  case 195: /* BasicTypeId: TOK_CHARACTER TOK_STRING  */
-#line 1941 "asn1p_y.y"
+  case 196: /* BasicTypeId: TOK_CHARACTER TOK_STRING  */
+#line 1970 "asn1p_y.y"
                                    { (yyval.a_type) = ASN_BASIC_CHARACTER_STRING; }
-#line 4047 "asn1p_y.c"
+#line 4109 "asn1p_y.c"
     break;
 
-  case 196: /* BasicTypeId: TOK_UTCTime  */
-#line 1942 "asn1p_y.y"
+  case 197: /* BasicTypeId: TOK_UTCTime  */
+#line 1971 "asn1p_y.y"
                       { (yyval.a_type) = ASN_BASIC_UTCTime; }
-#line 4053 "asn1p_y.c"
+#line 4115 "asn1p_y.c"
     break;
 
-  case 197: /* BasicTypeId: TOK_GeneralizedTime  */
-#line 1943 "asn1p_y.y"
+  case 198: /* BasicTypeId: TOK_GeneralizedTime  */
+#line 1972 "asn1p_y.y"
                               { (yyval.a_type) = ASN_BASIC_GeneralizedTime; }
-#line 4059 "asn1p_y.c"
+#line 4121 "asn1p_y.c"
     break;
 
-  case 200: /* BasicTypeId_UniverationCompatible: TOK_INTEGER  */
-#line 1952 "asn1p_y.y"
+  case 201: /* BasicTypeId_UniverationCompatible: TOK_INTEGER  */
+#line 1981 "asn1p_y.y"
                     { (yyval.a_type) = ASN_BASIC_INTEGER; }
-#line 4065 "asn1p_y.c"
+#line 4127 "asn1p_y.c"
     break;
 
-  case 201: /* BasicTypeId_UniverationCompatible: TOK_ENUMERATED  */
-#line 1953 "asn1p_y.y"
+  case 202: /* BasicTypeId_UniverationCompatible: TOK_ENUMERATED  */
+#line 1982 "asn1p_y.y"
                          { (yyval.a_type) = ASN_BASIC_ENUMERATED; }
-#line 4071 "asn1p_y.c"
+#line 4133 "asn1p_y.c"
     break;
 
-  case 202: /* BasicTypeId_UniverationCompatible: TOK_BIT TOK_STRING  */
-#line 1954 "asn1p_y.y"
+  case 203: /* BasicTypeId_UniverationCompatible: TOK_BIT TOK_STRING  */
+#line 1983 "asn1p_y.y"
                              { (yyval.a_type) = ASN_BASIC_BIT_STRING; }
-#line 4077 "asn1p_y.c"
+#line 4139 "asn1p_y.c"
     break;
 
-  case 203: /* BuiltinType: BasicTypeId  */
-#line 1958 "asn1p_y.y"
+  case 204: /* BuiltinType: BasicTypeId  */
+#line 1987 "asn1p_y.y"
                     {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		(yyval.a_expr)->expr_type = (yyvsp[0].a_type);
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 4088 "asn1p_y.c"
+#line 4150 "asn1p_y.c"
     break;
 
-  case 204: /* BuiltinType: TOK_INTEGER '{' NamedNumberList '}'  */
-#line 1964 "asn1p_y.y"
+  case 205: /* BuiltinType: TOK_INTEGER '{' NamedNumberList '}'  */
+#line 1993 "asn1p_y.y"
                                           {
         (yyval.a_expr) = (yyvsp[-1].a_expr);
         (yyval.a_expr)->expr_type = ASN_BASIC_INTEGER;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4098 "asn1p_y.c"
+#line 4160 "asn1p_y.c"
     break;
 
-  case 205: /* BuiltinType: TOK_ENUMERATED '{' Enumerations '}'  */
-#line 1969 "asn1p_y.y"
+  case 206: /* BuiltinType: TOK_ENUMERATED '{' Enumerations '}'  */
+#line 1998 "asn1p_y.y"
                                           {
         (yyval.a_expr) = (yyvsp[-1].a_expr);
         (yyval.a_expr)->expr_type = ASN_BASIC_ENUMERATED;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4108 "asn1p_y.c"
+#line 4170 "asn1p_y.c"
     break;
 
-  case 206: /* BuiltinType: TOK_BIT TOK_STRING '{' NamedBitList '}'  */
-#line 1974 "asn1p_y.y"
+  case 207: /* BuiltinType: TOK_BIT TOK_STRING '{' NamedBitList '}'  */
+#line 2003 "asn1p_y.y"
                                               {
         (yyval.a_expr) = (yyvsp[-1].a_expr);
         (yyval.a_expr)->expr_type = ASN_BASIC_BIT_STRING;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4118 "asn1p_y.c"
+#line 4180 "asn1p_y.c"
     break;
 
-  case 207: /* BuiltinType: TOK_ExtValue_BIT_STRING '{' IdentifierList '}'  */
-#line 1979 "asn1p_y.y"
+  case 208: /* BuiltinType: TOK_ExtValue_BIT_STRING '{' IdentifierList '}'  */
+#line 2008 "asn1p_y.y"
                                                      {
         (yyval.a_expr) = (yyvsp[-1].a_expr);
         (yyval.a_expr)->expr_type = ASN_BASIC_BIT_STRING;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4128 "asn1p_y.c"
+#line 4190 "asn1p_y.c"
     break;
 
-  case 208: /* BuiltinType: TOK_ExtValue_BIT_STRING '{' '}'  */
-#line 1984 "asn1p_y.y"
+  case 209: /* BuiltinType: TOK_ExtValue_BIT_STRING '{' '}'  */
+#line 2013 "asn1p_y.y"
                                       {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
         (yyval.a_expr)->expr_type = ASN_BASIC_BIT_STRING;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4139 "asn1p_y.c"
+#line 4201 "asn1p_y.c"
     break;
 
-  case 209: /* BasicString: TOK_BMPString  */
-#line 1993 "asn1p_y.y"
+  case 210: /* BasicString: TOK_BMPString  */
+#line 2022 "asn1p_y.y"
                       { (yyval.a_type) = ASN_STRING_BMPString; }
-#line 4145 "asn1p_y.c"
+#line 4207 "asn1p_y.c"
     break;
 
-  case 210: /* BasicString: TOK_GeneralString  */
-#line 1994 "asn1p_y.y"
+  case 211: /* BasicString: TOK_GeneralString  */
+#line 2023 "asn1p_y.y"
                             {
 		(yyval.a_type) = ASN_STRING_GeneralString;
 		fprintf(stderr, "WARNING: GeneralString is not fully supported\n");
 	}
-#line 4154 "asn1p_y.c"
+#line 4216 "asn1p_y.c"
     break;
 
-  case 211: /* BasicString: TOK_GraphicString  */
-#line 1998 "asn1p_y.y"
+  case 212: /* BasicString: TOK_GraphicString  */
+#line 2027 "asn1p_y.y"
                             {
 		(yyval.a_type) = ASN_STRING_GraphicString;
 		fprintf(stderr, "WARNING: GraphicString is not fully supported\n");
 	}
-#line 4163 "asn1p_y.c"
+#line 4225 "asn1p_y.c"
     break;
 
-  case 212: /* BasicString: TOK_IA5String  */
-#line 2002 "asn1p_y.y"
+  case 213: /* BasicString: TOK_IA5String  */
+#line 2031 "asn1p_y.y"
                         { (yyval.a_type) = ASN_STRING_IA5String; }
-#line 4169 "asn1p_y.c"
+#line 4231 "asn1p_y.c"
     break;
 
-  case 213: /* BasicString: TOK_ISO646String  */
-#line 2003 "asn1p_y.y"
+  case 214: /* BasicString: TOK_ISO646String  */
+#line 2032 "asn1p_y.y"
                            { (yyval.a_type) = ASN_STRING_ISO646String; }
-#line 4175 "asn1p_y.c"
+#line 4237 "asn1p_y.c"
     break;
 
-  case 214: /* BasicString: TOK_NumericString  */
-#line 2004 "asn1p_y.y"
+  case 215: /* BasicString: TOK_NumericString  */
+#line 2033 "asn1p_y.y"
                             { (yyval.a_type) = ASN_STRING_NumericString; }
-#line 4181 "asn1p_y.c"
+#line 4243 "asn1p_y.c"
     break;
 
-  case 215: /* BasicString: TOK_PrintableString  */
-#line 2005 "asn1p_y.y"
+  case 216: /* BasicString: TOK_PrintableString  */
+#line 2034 "asn1p_y.y"
                               { (yyval.a_type) = ASN_STRING_PrintableString; }
-#line 4187 "asn1p_y.c"
+#line 4249 "asn1p_y.c"
     break;
 
-  case 216: /* BasicString: TOK_T61String  */
-#line 2006 "asn1p_y.y"
+  case 217: /* BasicString: TOK_T61String  */
+#line 2035 "asn1p_y.y"
                         {
 		(yyval.a_type) = ASN_STRING_T61String;
 		fprintf(stderr, "WARNING: T61String is not fully supported\n");
 	}
-#line 4196 "asn1p_y.c"
+#line 4258 "asn1p_y.c"
     break;
 
-  case 217: /* BasicString: TOK_TeletexString  */
-#line 2010 "asn1p_y.y"
+  case 218: /* BasicString: TOK_TeletexString  */
+#line 2039 "asn1p_y.y"
                             { (yyval.a_type) = ASN_STRING_TeletexString; }
-#line 4202 "asn1p_y.c"
+#line 4264 "asn1p_y.c"
     break;
 
-  case 218: /* BasicString: TOK_UniversalString  */
-#line 2011 "asn1p_y.y"
+  case 219: /* BasicString: TOK_UniversalString  */
+#line 2040 "asn1p_y.y"
                               { (yyval.a_type) = ASN_STRING_UniversalString; }
-#line 4208 "asn1p_y.c"
+#line 4270 "asn1p_y.c"
     break;
 
-  case 219: /* BasicString: TOK_UTF8String  */
-#line 2012 "asn1p_y.y"
+  case 220: /* BasicString: TOK_UTF8String  */
+#line 2041 "asn1p_y.y"
                          { (yyval.a_type) = ASN_STRING_UTF8String; }
-#line 4214 "asn1p_y.c"
+#line 4276 "asn1p_y.c"
     break;
 
-  case 220: /* BasicString: TOK_VideotexString  */
-#line 2013 "asn1p_y.y"
+  case 221: /* BasicString: TOK_VideotexString  */
+#line 2042 "asn1p_y.y"
                              {
 		(yyval.a_type) = ASN_STRING_VideotexString;
 		fprintf(stderr, "WARNING: VideotexString is not fully supported\n");
 	}
-#line 4223 "asn1p_y.c"
+#line 4285 "asn1p_y.c"
     break;
 
-  case 221: /* BasicString: TOK_VisibleString  */
-#line 2017 "asn1p_y.y"
+  case 222: /* BasicString: TOK_VisibleString  */
+#line 2046 "asn1p_y.y"
                             { (yyval.a_type) = ASN_STRING_VisibleString; }
-#line 4229 "asn1p_y.c"
+#line 4291 "asn1p_y.c"
     break;
 
-  case 222: /* BasicString: TOK_ObjectDescriptor  */
-#line 2018 "asn1p_y.y"
+  case 223: /* BasicString: TOK_ObjectDescriptor  */
+#line 2047 "asn1p_y.y"
                                { (yyval.a_type) = ASN_STRING_ObjectDescriptor; }
-#line 4235 "asn1p_y.c"
+#line 4297 "asn1p_y.c"
     break;
 
-  case 227: /* optConstraint: %empty  */
-#line 2030 "asn1p_y.y"
+  case 228: /* optConstraint: %empty  */
+#line 2059 "asn1p_y.y"
         { (yyval.a_constr) = 0; }
-#line 4241 "asn1p_y.c"
+#line 4303 "asn1p_y.c"
     break;
 
-  case 229: /* optManyConstraints: %empty  */
-#line 2035 "asn1p_y.y"
+  case 230: /* optManyConstraints: %empty  */
+#line 2064 "asn1p_y.y"
         { (yyval.a_constr) = 0; }
-#line 4247 "asn1p_y.c"
+#line 4309 "asn1p_y.c"
     break;
 
-  case 231: /* optSizeOrConstraint: %empty  */
-#line 2040 "asn1p_y.y"
+  case 232: /* optSizeOrConstraint: %empty  */
+#line 2069 "asn1p_y.y"
         { (yyval.a_constr) = 0; }
-#line 4253 "asn1p_y.c"
+#line 4315 "asn1p_y.c"
     break;
 
-  case 233: /* optSizeOrConstraint: SizeConstraint  */
-#line 2042 "asn1p_y.y"
+  case 234: /* optSizeOrConstraint: SizeConstraint  */
+#line 2071 "asn1p_y.y"
                          {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_SET, (yyvsp[0].a_constr), 0);
 	}
-#line 4261 "asn1p_y.c"
+#line 4323 "asn1p_y.c"
     break;
 
-  case 234: /* Constraint: '(' ConstraintSpec ')'  */
-#line 2048 "asn1p_y.y"
+  case 235: /* Constraint: '(' ConstraintSpec ')'  */
+#line 2077 "asn1p_y.y"
                            {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_SET, (yyvsp[-1].a_constr), 0);
     }
-#line 4269 "asn1p_y.c"
+#line 4331 "asn1p_y.c"
     break;
 
-  case 236: /* ManyConstraints: ManyConstraints Constraint  */
-#line 2055 "asn1p_y.y"
+  case 237: /* ManyConstraints: ManyConstraints Constraint  */
+#line 2084 "asn1p_y.y"
                                      {
         if((yyvsp[0].a_constr)->type == ACT_CA_SET && (yyvsp[0].a_constr)->el_count == 1) {
             CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_SET, (yyvsp[-1].a_constr), (yyvsp[0].a_constr)->elements[0]);
@@ -4277,31 +4339,31 @@ yyreduce:
             CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_SET, (yyvsp[-1].a_constr), (yyvsp[0].a_constr));
         }
 	}
-#line 4281 "asn1p_y.c"
+#line 4343 "asn1p_y.c"
     break;
 
-  case 240: /* ElementSetSpecs: "..."  */
-#line 2069 "asn1p_y.y"
+  case 241: /* ElementSetSpecs: "..."  */
+#line 2098 "asn1p_y.y"
                        {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		(yyval.a_constr)->type = ACT_EL_EXT;
 	}
-#line 4290 "asn1p_y.c"
+#line 4352 "asn1p_y.c"
     break;
 
-  case 242: /* ElementSetSpecs: ElementSetSpec ',' "..."  */
-#line 2074 "asn1p_y.y"
+  case 243: /* ElementSetSpecs: ElementSetSpec ',' "..."  */
+#line 2103 "asn1p_y.y"
                                       {
        asn1p_constraint_t *ct;
        ct = asn1p_constraint_new(yylineno, currentModule);
        ct->type = ACT_EL_EXT;
        CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, (yyvsp[-2].a_constr), ct);
    }
-#line 4301 "asn1p_y.c"
+#line 4363 "asn1p_y.c"
     break;
 
-  case 243: /* ElementSetSpecs: ElementSetSpec ',' "..." ',' ElementSetSpec  */
-#line 2080 "asn1p_y.y"
+  case 244: /* ElementSetSpecs: ElementSetSpec ',' "..." ',' ElementSetSpec  */
+#line 2109 "asn1p_y.y"
                                                          {
        asn1p_constraint_t *ct;
        ct = asn1p_constraint_new(yylineno, currentModule);
@@ -4310,43 +4372,43 @@ yyreduce:
        ct = (yyval.a_constr);
        CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, ct, (yyvsp[0].a_constr));
    }
-#line 4314 "asn1p_y.c"
+#line 4376 "asn1p_y.c"
     break;
 
-  case 245: /* ElementSetSpec: TOK_ALL TOK_EXCEPT Elements  */
-#line 2092 "asn1p_y.y"
+  case 246: /* ElementSetSpec: TOK_ALL TOK_EXCEPT Elements  */
+#line 2121 "asn1p_y.y"
                                       {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_AEX, (yyvsp[0].a_constr), 0);
 	}
-#line 4322 "asn1p_y.c"
+#line 4384 "asn1p_y.c"
     break;
 
-  case 247: /* Unions: Unions UnionMark Intersections  */
-#line 2099 "asn1p_y.y"
+  case 248: /* Unions: Unions UnionMark Intersections  */
+#line 2128 "asn1p_y.y"
                                          {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_UNI, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4330 "asn1p_y.c"
+#line 4392 "asn1p_y.c"
     break;
 
-  case 249: /* Intersections: Intersections IntersectionMark IntersectionElements  */
-#line 2106 "asn1p_y.y"
+  case 250: /* Intersections: Intersections IntersectionMark IntersectionElements  */
+#line 2135 "asn1p_y.y"
                                                                {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_INT, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4338 "asn1p_y.c"
+#line 4400 "asn1p_y.c"
     break;
 
-  case 251: /* IntersectionElements: Elements TOK_EXCEPT Elements  */
-#line 2114 "asn1p_y.y"
+  case 252: /* IntersectionElements: Elements TOK_EXCEPT Elements  */
+#line 2143 "asn1p_y.y"
                                        {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_EXC, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4346 "asn1p_y.c"
+#line 4408 "asn1p_y.c"
     break;
 
-  case 253: /* Elements: '(' ElementSetSpec ')'  */
-#line 2121 "asn1p_y.y"
+  case 254: /* Elements: '(' ElementSetSpec ')'  */
+#line 2150 "asn1p_y.y"
                              {
         int ret;
         (yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
@@ -4355,59 +4417,59 @@ yyreduce:
         ret = asn1p_constraint_insert((yyval.a_constr), (yyvsp[-1].a_constr));
         checkmem(ret == 0);
     }
-#line 4359 "asn1p_y.c"
+#line 4421 "asn1p_y.c"
     break;
 
-  case 254: /* SubtypeElements: SingleValue  */
-#line 2132 "asn1p_y.y"
+  case 255: /* SubtypeElements: SingleValue  */
+#line 2161 "asn1p_y.y"
                     {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		checkmem((yyval.a_constr));
 		(yyval.a_constr)->type = ACT_EL_VALUE;
 		(yyval.a_constr)->value = (yyvsp[0].a_value);
 	}
-#line 4370 "asn1p_y.c"
+#line 4432 "asn1p_y.c"
     break;
 
-  case 255: /* SubtypeElements: ContainedSubtype  */
-#line 2138 "asn1p_y.y"
+  case 256: /* SubtypeElements: ContainedSubtype  */
+#line 2167 "asn1p_y.y"
                            {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		checkmem((yyval.a_constr));
 		(yyval.a_constr)->type = ACT_EL_TYPE;
 		(yyval.a_constr)->containedSubtype = (yyvsp[0].a_value);
 	}
-#line 4381 "asn1p_y.c"
+#line 4443 "asn1p_y.c"
     break;
 
-  case 261: /* PermittedAlphabet: TOK_FROM Constraint  */
-#line 2154 "asn1p_y.y"
+  case 262: /* PermittedAlphabet: TOK_FROM Constraint  */
+#line 2183 "asn1p_y.y"
                             {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CT_FROM, (yyvsp[0].a_constr), 0);
 	}
-#line 4389 "asn1p_y.c"
+#line 4451 "asn1p_y.c"
     break;
 
-  case 262: /* SizeConstraint: TOK_SIZE Constraint  */
-#line 2159 "asn1p_y.y"
+  case 263: /* SizeConstraint: TOK_SIZE Constraint  */
+#line 2188 "asn1p_y.y"
                             {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CT_SIZE, (yyvsp[0].a_constr), 0);
 	}
-#line 4397 "asn1p_y.c"
+#line 4459 "asn1p_y.c"
     break;
 
-  case 263: /* PatternConstraint: TOK_PATTERN TOK_cstring  */
-#line 2164 "asn1p_y.y"
+  case 264: /* PatternConstraint: TOK_PATTERN TOK_cstring  */
+#line 2193 "asn1p_y.y"
                                 {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		(yyval.a_constr)->type = ACT_CT_PATTERN;
 		(yyval.a_constr)->value = asn1p_value_frombuf((yyvsp[0].tv_opaque).buf, (yyvsp[0].tv_opaque).len, 0);
 	}
-#line 4407 "asn1p_y.c"
+#line 4469 "asn1p_y.c"
     break;
 
-  case 264: /* PatternConstraint: TOK_PATTERN Identifier  */
-#line 2169 "asn1p_y.y"
+  case 265: /* PatternConstraint: TOK_PATTERN Identifier  */
+#line 2198 "asn1p_y.y"
                                  {
 		asn1p_ref_t *ref;
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
@@ -4417,11 +4479,11 @@ yyreduce:
 		(yyval.a_constr)->value = asn1p_value_fromref(ref, 0);
 		free((yyvsp[0].tv_str));
 	}
-#line 4421 "asn1p_y.c"
+#line 4483 "asn1p_y.c"
     break;
 
-  case 265: /* ValueRange: LowerEndValue ConstraintRangeSpec UpperEndValue  */
-#line 2181 "asn1p_y.y"
+  case 266: /* ValueRange: LowerEndValue ConstraintRangeSpec UpperEndValue  */
+#line 2210 "asn1p_y.y"
                                                     {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		checkmem((yyval.a_constr));
@@ -4429,93 +4491,93 @@ yyreduce:
 		(yyval.a_constr)->range_start = (yyvsp[-2].a_value);
 		(yyval.a_constr)->range_stop = (yyvsp[0].a_value);
     }
-#line 4433 "asn1p_y.c"
+#line 4495 "asn1p_y.c"
     break;
 
-  case 267: /* LowerEndValue: TOK_MIN  */
-#line 2191 "asn1p_y.y"
+  case 268: /* LowerEndValue: TOK_MIN  */
+#line 2220 "asn1p_y.y"
               {
 		(yyval.a_value) = asn1p_value_fromint(-123);
 		(yyval.a_value)->type = ATV_MIN;
     }
-#line 4442 "asn1p_y.c"
+#line 4504 "asn1p_y.c"
     break;
 
-  case 269: /* UpperEndValue: TOK_MAX  */
-#line 2198 "asn1p_y.y"
+  case 270: /* UpperEndValue: TOK_MAX  */
+#line 2227 "asn1p_y.y"
               {
 		(yyval.a_value) = asn1p_value_fromint(321);
 		(yyval.a_value)->type = ATV_MAX;
     }
-#line 4451 "asn1p_y.c"
+#line 4513 "asn1p_y.c"
     break;
 
-  case 271: /* BitStringValue: TOK_bstring  */
-#line 2206 "asn1p_y.y"
+  case 272: /* BitStringValue: TOK_bstring  */
+#line 2235 "asn1p_y.y"
                     {
 		(yyval.a_value) = _convert_bitstring2binary((yyvsp[0].tv_str), 'B');
 		checkmem((yyval.a_value));
 		free((yyvsp[0].tv_str));
 	}
-#line 4461 "asn1p_y.c"
+#line 4523 "asn1p_y.c"
     break;
 
-  case 272: /* BitStringValue: TOK_hstring  */
-#line 2211 "asn1p_y.y"
+  case 273: /* BitStringValue: TOK_hstring  */
+#line 2240 "asn1p_y.y"
                       {
 		(yyval.a_value) = _convert_bitstring2binary((yyvsp[0].tv_str), 'H');
 		checkmem((yyval.a_value));
 		free((yyvsp[0].tv_str));
 	}
-#line 4471 "asn1p_y.c"
+#line 4533 "asn1p_y.c"
     break;
 
-  case 273: /* ContainedSubtype: TOK_INCLUDES Type  */
-#line 2219 "asn1p_y.y"
+  case 274: /* ContainedSubtype: TOK_INCLUDES Type  */
+#line 2248 "asn1p_y.y"
                       {
 		(yyval.a_value) = asn1p_value_fromtype((yyvsp[0].a_expr));
 		checkmem((yyval.a_value));
 		asn1p_expr_free((yyvsp[0].a_expr));
     }
-#line 4481 "asn1p_y.c"
+#line 4543 "asn1p_y.c"
     break;
 
-  case 274: /* ContainedSubtype: DefinedUntaggedType  */
-#line 2225 "asn1p_y.y"
+  case 275: /* ContainedSubtype: DefinedUntaggedType  */
+#line 2254 "asn1p_y.y"
                           {
 		(yyval.a_value) = asn1p_value_fromtype((yyvsp[0].a_expr));
 		checkmem((yyval.a_value));
 		asn1p_expr_free((yyvsp[0].a_expr));
     }
-#line 4491 "asn1p_y.c"
+#line 4553 "asn1p_y.c"
     break;
 
-  case 275: /* InnerTypeConstraints: TOK_WITH TOK_COMPONENT SingleTypeConstraint  */
-#line 2237 "asn1p_y.y"
+  case 276: /* InnerTypeConstraints: TOK_WITH TOK_COMPONENT SingleTypeConstraint  */
+#line 2266 "asn1p_y.y"
                                                     {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CT_WCOMP, (yyvsp[0].a_constr), 0);
 	}
-#line 4499 "asn1p_y.c"
+#line 4561 "asn1p_y.c"
     break;
 
-  case 276: /* InnerTypeConstraints: TOK_WITH TOK_COMPONENTS MultipleTypeConstraints  */
-#line 2240 "asn1p_y.y"
+  case 277: /* InnerTypeConstraints: TOK_WITH TOK_COMPONENTS MultipleTypeConstraints  */
+#line 2269 "asn1p_y.y"
                                                           {
         assert((yyvsp[0].a_constr)->type == ACT_CA_CSV);
         (yyvsp[0].a_constr)->type = ACT_CT_WCOMPS;
         (yyval.a_constr) = (yyvsp[0].a_constr);
 	}
-#line 4509 "asn1p_y.c"
+#line 4571 "asn1p_y.c"
     break;
 
-  case 280: /* FullSpecification: '{' TypeConstraints '}'  */
-#line 2248 "asn1p_y.y"
+  case 281: /* FullSpecification: '{' TypeConstraints '}'  */
+#line 2277 "asn1p_y.y"
                                            { (yyval.a_constr) = (yyvsp[-1].a_constr); }
-#line 4515 "asn1p_y.c"
+#line 4577 "asn1p_y.c"
     break;
 
-  case 281: /* PartialSpecification: '{' "..." ',' TypeConstraints '}'  */
-#line 2250 "asn1p_y.y"
+  case 282: /* PartialSpecification: '{' "..." ',' TypeConstraints '}'  */
+#line 2279 "asn1p_y.y"
                                               {
         assert((yyvsp[-1].a_constr)->type == ACT_CA_CSV);
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
@@ -4528,30 +4590,30 @@ yyreduce:
             asn1p_constraint_insert((yyval.a_constr), (yyvsp[-1].a_constr)->elements[i]);
         }
     }
-#line 4532 "asn1p_y.c"
+#line 4594 "asn1p_y.c"
     break;
 
-  case 282: /* TypeConstraints: NamedConstraint  */
-#line 2263 "asn1p_y.y"
+  case 283: /* TypeConstraints: NamedConstraint  */
+#line 2292 "asn1p_y.y"
                     {
         (yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
         (yyval.a_constr)->type = ACT_CA_CSV;
         asn1p_constraint_insert((yyval.a_constr), (yyvsp[0].a_constr));
     }
-#line 4542 "asn1p_y.c"
+#line 4604 "asn1p_y.c"
     break;
 
-  case 283: /* TypeConstraints: TypeConstraints ',' NamedConstraint  */
-#line 2268 "asn1p_y.y"
+  case 284: /* TypeConstraints: TypeConstraints ',' NamedConstraint  */
+#line 2297 "asn1p_y.y"
                                           {
         (yyval.a_constr) = (yyvsp[-2].a_constr);
         asn1p_constraint_insert((yyval.a_constr), (yyvsp[0].a_constr));
 	}
-#line 4551 "asn1p_y.c"
+#line 4613 "asn1p_y.c"
     break;
 
-  case 284: /* NamedConstraint: IdentifierAsValue optConstraint optPresenceConstraint  */
-#line 2274 "asn1p_y.y"
+  case 285: /* NamedConstraint: IdentifierAsValue optConstraint optPresenceConstraint  */
+#line 2303 "asn1p_y.y"
                                                               {
         (yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
         checkmem((yyval.a_constr));
@@ -4560,53 +4622,53 @@ yyreduce:
         if((yyvsp[-1].a_constr)) asn1p_constraint_insert((yyval.a_constr), (yyvsp[-1].a_constr));
         (yyval.a_constr)->presence = (yyvsp[0].a_pres);
     }
-#line 4564 "asn1p_y.c"
+#line 4626 "asn1p_y.c"
     break;
 
-  case 285: /* optPresenceConstraint: %empty  */
-#line 2288 "asn1p_y.y"
+  case 286: /* optPresenceConstraint: %empty  */
+#line 2317 "asn1p_y.y"
         { (yyval.a_pres) = ACPRES_DEFAULT; }
-#line 4570 "asn1p_y.c"
+#line 4632 "asn1p_y.c"
     break;
 
-  case 286: /* optPresenceConstraint: PresenceConstraint  */
-#line 2289 "asn1p_y.y"
+  case 287: /* optPresenceConstraint: PresenceConstraint  */
+#line 2318 "asn1p_y.y"
                              { (yyval.a_pres) = (yyvsp[0].a_pres); }
-#line 4576 "asn1p_y.c"
+#line 4638 "asn1p_y.c"
     break;
 
-  case 287: /* PresenceConstraint: TOK_PRESENT  */
-#line 2293 "asn1p_y.y"
+  case 288: /* PresenceConstraint: TOK_PRESENT  */
+#line 2322 "asn1p_y.y"
                     {
 		(yyval.a_pres) = ACPRES_PRESENT;
 	}
-#line 4584 "asn1p_y.c"
+#line 4646 "asn1p_y.c"
     break;
 
-  case 288: /* PresenceConstraint: TOK_ABSENT  */
-#line 2296 "asn1p_y.y"
+  case 289: /* PresenceConstraint: TOK_ABSENT  */
+#line 2325 "asn1p_y.y"
                      {
 		(yyval.a_pres) = ACPRES_ABSENT;
 	}
-#line 4592 "asn1p_y.c"
+#line 4654 "asn1p_y.c"
     break;
 
-  case 289: /* PresenceConstraint: TOK_OPTIONAL  */
-#line 2299 "asn1p_y.y"
+  case 290: /* PresenceConstraint: TOK_OPTIONAL  */
+#line 2328 "asn1p_y.y"
                        {
 		(yyval.a_pres) = ACPRES_OPTIONAL;
 	}
-#line 4600 "asn1p_y.c"
+#line 4662 "asn1p_y.c"
     break;
 
-  case 293: /* $@5: %empty  */
-#line 2314 "asn1p_y.y"
+  case 294: /* $@5: %empty  */
+#line 2343 "asn1p_y.y"
                 { asn1p_lexer_hack_push_opaque_state(); }
-#line 4606 "asn1p_y.c"
+#line 4668 "asn1p_y.c"
     break;
 
-  case 294: /* UserDefinedConstraint: TOK_CONSTRAINED TOK_BY '{' $@5 Opaque  */
-#line 2314 "asn1p_y.y"
+  case 295: /* UserDefinedConstraint: TOK_CONSTRAINED TOK_BY '{' $@5 Opaque  */
+#line 2343 "asn1p_y.y"
                                                                            {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		checkmem((yyval.a_constr));
@@ -4615,11 +4677,11 @@ yyreduce:
 		checkmem((yyval.a_constr)->value);
 		(yyval.a_constr)->value->type = ATV_UNPARSED;
 	}
-#line 4619 "asn1p_y.c"
+#line 4681 "asn1p_y.c"
     break;
 
-  case 295: /* ContentsConstraint: TOK_CONTAINING Type  */
-#line 2325 "asn1p_y.y"
+  case 296: /* ContentsConstraint: TOK_CONTAINING Type  */
+#line 2354 "asn1p_y.y"
                             {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		checkmem((yyval.a_constr));
@@ -4628,22 +4690,22 @@ yyreduce:
 		asn1p_expr_free((yyvsp[0].a_expr));
 		checkmem((yyval.a_constr)->value);
 	}
-#line 4632 "asn1p_y.c"
+#line 4694 "asn1p_y.c"
     break;
 
-  case 296: /* ContentsConstraint: TOK_ENCODED TOK_BY Value  */
-#line 2333 "asn1p_y.y"
+  case 297: /* ContentsConstraint: TOK_ENCODED TOK_BY Value  */
+#line 2362 "asn1p_y.y"
                                    {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		checkmem((yyval.a_constr));
 		(yyval.a_constr)->type = ACT_CT_CTNG;
 		(yyval.a_constr)->encoding = (yyvsp[0].a_value);
 	}
-#line 4643 "asn1p_y.c"
+#line 4705 "asn1p_y.c"
     break;
 
-  case 297: /* ContentsConstraint: TOK_CONTAINING Type TOK_ENCODED TOK_BY Value  */
-#line 2339 "asn1p_y.y"
+  case 298: /* ContentsConstraint: TOK_CONTAINING Type TOK_ENCODED TOK_BY Value  */
+#line 2368 "asn1p_y.y"
                                                        {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		checkmem((yyval.a_constr));
@@ -4653,51 +4715,51 @@ yyreduce:
 		checkmem((yyval.a_constr)->value);
 		(yyval.a_constr)->encoding = (yyvsp[0].a_value);
 	}
-#line 4657 "asn1p_y.c"
+#line 4719 "asn1p_y.c"
     break;
 
-  case 298: /* ConstraintRangeSpec: ".."  */
-#line 2351 "asn1p_y.y"
+  case 299: /* ConstraintRangeSpec: ".."  */
+#line 2380 "asn1p_y.y"
                                 { (yyval.a_ctype) = ACT_EL_RANGE; }
-#line 4663 "asn1p_y.c"
+#line 4725 "asn1p_y.c"
     break;
 
-  case 299: /* ConstraintRangeSpec: ".." '<'  */
-#line 2352 "asn1p_y.y"
+  case 300: /* ConstraintRangeSpec: ".." '<'  */
+#line 2381 "asn1p_y.y"
                                 { (yyval.a_ctype) = ACT_EL_RLRANGE; }
-#line 4669 "asn1p_y.c"
+#line 4731 "asn1p_y.c"
     break;
 
-  case 300: /* ConstraintRangeSpec: '<' ".."  */
-#line 2353 "asn1p_y.y"
+  case 301: /* ConstraintRangeSpec: '<' ".."  */
+#line 2382 "asn1p_y.y"
                                 { (yyval.a_ctype) = ACT_EL_LLRANGE; }
-#line 4675 "asn1p_y.c"
+#line 4737 "asn1p_y.c"
     break;
 
-  case 301: /* ConstraintRangeSpec: '<' ".." '<'  */
-#line 2354 "asn1p_y.y"
+  case 302: /* ConstraintRangeSpec: '<' ".." '<'  */
+#line 2383 "asn1p_y.y"
                                 { (yyval.a_ctype) = ACT_EL_ULRANGE; }
-#line 4681 "asn1p_y.c"
+#line 4743 "asn1p_y.c"
     break;
 
-  case 302: /* TableConstraint: SimpleTableConstraint  */
-#line 2357 "asn1p_y.y"
+  case 303: /* TableConstraint: SimpleTableConstraint  */
+#line 2386 "asn1p_y.y"
                               {
 		(yyval.a_constr) = (yyvsp[0].a_constr);
 	}
-#line 4689 "asn1p_y.c"
+#line 4751 "asn1p_y.c"
     break;
 
-  case 303: /* TableConstraint: ComponentRelationConstraint  */
-#line 2360 "asn1p_y.y"
+  case 304: /* TableConstraint: ComponentRelationConstraint  */
+#line 2389 "asn1p_y.y"
                                       {
 		(yyval.a_constr) = (yyvsp[0].a_constr);
 	}
-#line 4697 "asn1p_y.c"
+#line 4759 "asn1p_y.c"
     break;
 
-  case 304: /* SimpleTableConstraint: '{' TypeRefName '}'  */
-#line 2369 "asn1p_y.y"
+  case 305: /* SimpleTableConstraint: '{' TypeRefName '}'  */
+#line 2398 "asn1p_y.y"
                             {
 		asn1p_ref_t *ref = asn1p_ref_new(yylineno, currentModule);
 		asn1p_constraint_t *ct;
@@ -4711,30 +4773,30 @@ yyreduce:
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CRC, ct, 0);
 		free((yyvsp[-1].tv_str));
 	}
-#line 4715 "asn1p_y.c"
+#line 4777 "asn1p_y.c"
     break;
 
-  case 305: /* ComponentRelationConstraint: SimpleTableConstraint '{' AtNotationList '}'  */
-#line 2385 "asn1p_y.y"
+  case 306: /* ComponentRelationConstraint: SimpleTableConstraint '{' AtNotationList '}'  */
+#line 2414 "asn1p_y.y"
                                                      {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CRC, (yyvsp[-3].a_constr), (yyvsp[-1].a_constr));
 	}
-#line 4723 "asn1p_y.c"
+#line 4785 "asn1p_y.c"
     break;
 
-  case 306: /* AtNotationList: AtNotationElement  */
-#line 2391 "asn1p_y.y"
+  case 307: /* AtNotationList: AtNotationElement  */
+#line 2420 "asn1p_y.y"
                           {
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		checkmem((yyval.a_constr));
 		(yyval.a_constr)->type = ACT_EL_VALUE;
 		(yyval.a_constr)->value = asn1p_value_fromref((yyvsp[0].a_ref), 0);
 	}
-#line 4734 "asn1p_y.c"
+#line 4796 "asn1p_y.c"
     break;
 
-  case 307: /* AtNotationList: AtNotationList ',' AtNotationElement  */
-#line 2397 "asn1p_y.y"
+  case 308: /* AtNotationList: AtNotationList ',' AtNotationElement  */
+#line 2426 "asn1p_y.y"
                                                {
 		asn1p_constraint_t *ct;
 		ct = asn1p_constraint_new(yylineno, currentModule);
@@ -4743,11 +4805,11 @@ yyreduce:
 		ct->value = asn1p_value_fromref((yyvsp[0].a_ref), 0);
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, (yyvsp[-2].a_constr), ct);
 	}
-#line 4747 "asn1p_y.c"
+#line 4809 "asn1p_y.c"
     break;
 
-  case 308: /* AtNotationElement: '@' ComponentIdList  */
-#line 2411 "asn1p_y.y"
+  case 309: /* AtNotationElement: '@' ComponentIdList  */
+#line 2440 "asn1p_y.y"
                             {
 		char *p = malloc(strlen((yyvsp[0].tv_str)) + 2);
 		int ret;
@@ -4759,11 +4821,11 @@ yyreduce:
 		free(p);
 		free((yyvsp[0].tv_str));
 	}
-#line 4763 "asn1p_y.c"
+#line 4825 "asn1p_y.c"
     break;
 
-  case 309: /* AtNotationElement: '@' '.' ComponentIdList  */
-#line 2422 "asn1p_y.y"
+  case 310: /* AtNotationElement: '@' '.' ComponentIdList  */
+#line 2451 "asn1p_y.y"
                                   {
 		char *p = malloc(strlen((yyvsp[0].tv_str)) + 3);
 		int ret;
@@ -4776,19 +4838,19 @@ yyreduce:
 		free(p);
 		free((yyvsp[0].tv_str));
 	}
-#line 4780 "asn1p_y.c"
+#line 4842 "asn1p_y.c"
     break;
 
-  case 310: /* ComponentIdList: Identifier  */
-#line 2438 "asn1p_y.y"
+  case 311: /* ComponentIdList: Identifier  */
+#line 2467 "asn1p_y.y"
                    {
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 4788 "asn1p_y.c"
+#line 4850 "asn1p_y.c"
     break;
 
-  case 311: /* ComponentIdList: ComponentIdList '.' Identifier  */
-#line 2441 "asn1p_y.y"
+  case 312: /* ComponentIdList: ComponentIdList '.' Identifier  */
+#line 2470 "asn1p_y.y"
                                          {
 		int l1 = strlen((yyvsp[-2].tv_str));
 		int l3 = strlen((yyvsp[0].tv_str));
@@ -4800,63 +4862,63 @@ yyreduce:
 		free((yyvsp[-2].tv_str));
 		free((yyvsp[0].tv_str));
 	}
-#line 4804 "asn1p_y.c"
+#line 4866 "asn1p_y.c"
     break;
 
-  case 312: /* optMarker: %empty  */
-#line 2461 "asn1p_y.y"
+  case 313: /* optMarker: %empty  */
+#line 2490 "asn1p_y.y"
         {
 		(yyval.a_marker).flags = EM_NOMARK;
 		(yyval.a_marker).default_value = 0;
 	}
-#line 4813 "asn1p_y.c"
+#line 4875 "asn1p_y.c"
     break;
 
-  case 313: /* optMarker: Marker  */
-#line 2465 "asn1p_y.y"
+  case 314: /* optMarker: Marker  */
+#line 2494 "asn1p_y.y"
                  { (yyval.a_marker) = (yyvsp[0].a_marker); }
-#line 4819 "asn1p_y.c"
+#line 4881 "asn1p_y.c"
     break;
 
-  case 314: /* Marker: TOK_OPTIONAL  */
-#line 2469 "asn1p_y.y"
+  case 315: /* Marker: TOK_OPTIONAL  */
+#line 2498 "asn1p_y.y"
                      {
 		(yyval.a_marker).flags = EM_OPTIONAL | EM_INDIRECT;
 		(yyval.a_marker).default_value = 0;
 	}
-#line 4828 "asn1p_y.c"
+#line 4890 "asn1p_y.c"
     break;
 
-  case 315: /* Marker: TOK_DEFAULT Value  */
-#line 2473 "asn1p_y.y"
+  case 316: /* Marker: TOK_DEFAULT Value  */
+#line 2502 "asn1p_y.y"
                             {
 		(yyval.a_marker).flags = EM_DEFAULT;
 		(yyval.a_marker).default_value = (yyvsp[0].a_value);
 	}
-#line 4837 "asn1p_y.c"
+#line 4899 "asn1p_y.c"
     break;
 
-  case 316: /* IdentifierList: IdentifierElement  */
-#line 2480 "asn1p_y.y"
+  case 317: /* IdentifierList: IdentifierElement  */
+#line 2509 "asn1p_y.y"
                       {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
     }
-#line 4847 "asn1p_y.c"
+#line 4909 "asn1p_y.c"
     break;
 
-  case 317: /* IdentifierList: IdentifierList ',' IdentifierElement  */
-#line 2485 "asn1p_y.y"
+  case 318: /* IdentifierList: IdentifierList ',' IdentifierElement  */
+#line 2514 "asn1p_y.y"
                                            {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
     }
-#line 4856 "asn1p_y.c"
+#line 4918 "asn1p_y.c"
     break;
 
-  case 318: /* IdentifierElement: Identifier  */
-#line 2491 "asn1p_y.y"
+  case 319: /* IdentifierElement: Identifier  */
+#line 2520 "asn1p_y.y"
                {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -4864,30 +4926,30 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->Identifier = (yyvsp[0].tv_str);
     }
-#line 4868 "asn1p_y.c"
+#line 4930 "asn1p_y.c"
     break;
 
-  case 319: /* NamedNumberList: NamedNumber  */
-#line 2500 "asn1p_y.y"
+  case 320: /* NamedNumberList: NamedNumber  */
+#line 2529 "asn1p_y.y"
                     {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 4878 "asn1p_y.c"
+#line 4940 "asn1p_y.c"
     break;
 
-  case 320: /* NamedNumberList: NamedNumberList ',' NamedNumber  */
-#line 2505 "asn1p_y.y"
+  case 321: /* NamedNumberList: NamedNumberList ',' NamedNumber  */
+#line 2534 "asn1p_y.y"
                                           {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 4887 "asn1p_y.c"
+#line 4949 "asn1p_y.c"
     break;
 
-  case 321: /* NamedNumber: Identifier '(' SignedNumber ')'  */
-#line 2512 "asn1p_y.y"
+  case 322: /* NamedNumber: Identifier '(' SignedNumber ')'  */
+#line 2541 "asn1p_y.y"
                                         {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -4896,11 +4958,11 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 4900 "asn1p_y.c"
+#line 4962 "asn1p_y.c"
     break;
 
-  case 322: /* NamedNumber: Identifier '(' DefinedValue ')'  */
-#line 2520 "asn1p_y.y"
+  case 323: /* NamedNumber: Identifier '(' DefinedValue ')'  */
+#line 2549 "asn1p_y.y"
                                           {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -4909,30 +4971,30 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 4913 "asn1p_y.c"
+#line 4975 "asn1p_y.c"
     break;
 
-  case 323: /* NamedBitList: NamedBit  */
-#line 2530 "asn1p_y.y"
+  case 324: /* NamedBitList: NamedBit  */
+#line 2559 "asn1p_y.y"
                  {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 4923 "asn1p_y.c"
+#line 4985 "asn1p_y.c"
     break;
 
-  case 324: /* NamedBitList: NamedBitList ',' NamedBit  */
-#line 2535 "asn1p_y.y"
+  case 325: /* NamedBitList: NamedBitList ',' NamedBit  */
+#line 2564 "asn1p_y.y"
                                     {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 4932 "asn1p_y.c"
+#line 4994 "asn1p_y.c"
     break;
 
-  case 325: /* NamedBit: Identifier '(' "number" ')'  */
-#line 2542 "asn1p_y.y"
+  case 326: /* NamedBit: Identifier '(' "number" ')'  */
+#line 2571 "asn1p_y.y"
                                       {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -4941,11 +5003,11 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = asn1p_value_fromint((yyvsp[-1].a_int));
 	}
-#line 4945 "asn1p_y.c"
+#line 5007 "asn1p_y.c"
     break;
 
-  case 326: /* NamedBit: Identifier '(' DefinedValue ')'  */
-#line 2550 "asn1p_y.y"
+  case 327: /* NamedBit: Identifier '(' DefinedValue ')'  */
+#line 2579 "asn1p_y.y"
                                           {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -4954,11 +5016,11 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 4958 "asn1p_y.c"
+#line 5020 "asn1p_y.c"
     break;
 
-  case 327: /* Enumerations: UniverationList  */
-#line 2560 "asn1p_y.y"
+  case 328: /* Enumerations: UniverationList  */
+#line 2589 "asn1p_y.y"
                     {
 		(yyval.a_expr) = (yyvsp[0].a_expr);
         asn1p_expr_t *first_memb = TQ_FIRST(&((yyval.a_expr)->members));
@@ -4972,30 +5034,30 @@ yyreduce:
                 "The ENUMERATION list cannot be empty.");
         }
     }
-#line 4976 "asn1p_y.c"
+#line 5038 "asn1p_y.c"
     break;
 
-  case 328: /* UniverationList: UniverationElement  */
-#line 2575 "asn1p_y.y"
+  case 329: /* UniverationList: UniverationElement  */
+#line 2604 "asn1p_y.y"
                            {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 4986 "asn1p_y.c"
+#line 5048 "asn1p_y.c"
     break;
 
-  case 329: /* UniverationList: UniverationList ',' UniverationElement  */
-#line 2580 "asn1p_y.y"
+  case 330: /* UniverationList: UniverationList ',' UniverationElement  */
+#line 2609 "asn1p_y.y"
                                                  {
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 4995 "asn1p_y.c"
+#line 5057 "asn1p_y.c"
     break;
 
-  case 330: /* UniverationElement: Identifier  */
-#line 2587 "asn1p_y.y"
+  case 331: /* UniverationElement: Identifier  */
+#line 2616 "asn1p_y.y"
                    {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -5003,11 +5065,11 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->Identifier = (yyvsp[0].tv_str);
 	}
-#line 5007 "asn1p_y.c"
+#line 5069 "asn1p_y.c"
     break;
 
-  case 331: /* UniverationElement: Identifier '(' SignedNumber ')'  */
-#line 2594 "asn1p_y.y"
+  case 332: /* UniverationElement: Identifier '(' SignedNumber ')'  */
+#line 2623 "asn1p_y.y"
                                           {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -5016,11 +5078,11 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 5020 "asn1p_y.c"
+#line 5082 "asn1p_y.c"
     break;
 
-  case 332: /* UniverationElement: Identifier '(' DefinedValue ')'  */
-#line 2602 "asn1p_y.y"
+  case 333: /* UniverationElement: Identifier '(' DefinedValue ')'  */
+#line 2631 "asn1p_y.y"
                                           {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -5029,11 +5091,11 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 5033 "asn1p_y.c"
+#line 5095 "asn1p_y.c"
     break;
 
-  case 333: /* UniverationElement: SignedNumber  */
-#line 2610 "asn1p_y.y"
+  case 334: /* UniverationElement: SignedNumber  */
+#line 2639 "asn1p_y.y"
                        {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -5041,11 +5103,11 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->value = (yyvsp[0].a_value);
 	}
-#line 5045 "asn1p_y.c"
+#line 5107 "asn1p_y.c"
     break;
 
-  case 334: /* UniverationElement: "..."  */
-#line 2617 "asn1p_y.y"
+  case 335: /* UniverationElement: "..."  */
+#line 2646 "asn1p_y.y"
                         {
 		(yyval.a_expr) = NEW_EXPR();
 		checkmem((yyval.a_expr));
@@ -5054,169 +5116,218 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_EXTENSIBLE;
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 	}
-#line 5058 "asn1p_y.c"
+#line 5120 "asn1p_y.c"
     break;
 
-  case 335: /* SignedNumber: "number"  */
-#line 2628 "asn1p_y.y"
+  case 336: /* SignedNumber: "number"  */
+#line 2657 "asn1p_y.y"
                    {
 		(yyval.a_value) = asn1p_value_fromint((yyvsp[0].a_int));
 		checkmem((yyval.a_value));
 	}
-#line 5067 "asn1p_y.c"
+#line 5129 "asn1p_y.c"
     break;
 
-  case 336: /* SignedNumber: "negative number"  */
-#line 2632 "asn1p_y.y"
+  case 337: /* SignedNumber: "negative number"  */
+#line 2661 "asn1p_y.y"
                               {
 		(yyval.a_value) = asn1p_value_fromint((yyvsp[0].a_int));
 		checkmem((yyval.a_value));
 	}
-#line 5076 "asn1p_y.c"
+#line 5138 "asn1p_y.c"
     break;
 
-  case 337: /* RealValue: TOK_realnumber  */
-#line 2639 "asn1p_y.y"
+  case 338: /* RealValue: TOK_realnumber  */
+#line 2668 "asn1p_y.y"
                        {
 		(yyval.a_value) = asn1p_value_fromdouble((yyvsp[0].a_dbl));
 		checkmem((yyval.a_value));
 	}
-#line 5085 "asn1p_y.c"
+#line 5147 "asn1p_y.c"
     break;
 
-  case 338: /* optTag: %empty  */
-#line 2670 "asn1p_y.y"
-        { memset(&(yyval.a_tag), 0, sizeof((yyval.a_tag))); }
-#line 5091 "asn1p_y.c"
+  case 339: /* optTag: %empty  */
+#line 2699 "asn1p_y.y"
+    { memset(&(yyval.a_prefix), 0, sizeof((yyval.a_prefix))); }
+#line 5153 "asn1p_y.c"
     break;
 
-  case 339: /* optTag: Tag  */
-#line 2671 "asn1p_y.y"
-              { (yyval.a_tag) = (yyvsp[0].a_tag); }
-#line 5097 "asn1p_y.c"
+  case 340: /* optTag: Tag optJerInstructions  */
+#line 2700 "asn1p_y.y"
+                             {
+        (yyval.a_prefix) = (yyvsp[0].a_prefix);
+        (yyval.a_prefix).tag = (yyvsp[-1].a_tag);
+    }
+#line 5162 "asn1p_y.c"
     break;
 
-  case 340: /* Tag: TagTypeValue TagPlicit  */
-#line 2675 "asn1p_y.y"
+  case 341: /* optTag: TOK_jer_base64 optTag  */
+#line 2704 "asn1p_y.y"
+                            {
+        currentModule->has_jer_prefix = 1;
+        (yyval.a_prefix) = (yyvsp[0].a_prefix);
+        (yyval.a_prefix).base64 = (yyvsp[-1].a_int);
+    }
+#line 5172 "asn1p_y.c"
+    break;
+
+  case 342: /* optTag: TOK_jer_instruction optTag  */
+#line 2709 "asn1p_y.y"
+                                 {
+        currentModule->has_jer_prefix = 1;
+        (yyval.a_prefix) = (yyvsp[0].a_prefix);
+        asn1p_jer_set(&(yyval.a_prefix).jer, (yyvsp[-1].jer_instruction));
+    }
+#line 5182 "asn1p_y.c"
+    break;
+
+  case 343: /* optJerInstructions: %empty  */
+#line 2717 "asn1p_y.y"
+    { memset(&(yyval.a_prefix), 0, sizeof((yyval.a_prefix))); }
+#line 5188 "asn1p_y.c"
+    break;
+
+  case 344: /* optJerInstructions: TOK_jer_base64 optJerInstructions  */
+#line 2718 "asn1p_y.y"
+                                        {
+        currentModule->has_jer_prefix = 1;
+        (yyval.a_prefix) = (yyvsp[0].a_prefix);
+        (yyval.a_prefix).base64 = (yyvsp[-1].a_int);
+    }
+#line 5198 "asn1p_y.c"
+    break;
+
+  case 345: /* optJerInstructions: TOK_jer_instruction optJerInstructions  */
+#line 2723 "asn1p_y.y"
+                                             {
+        currentModule->has_jer_prefix = 1;
+        (yyval.a_prefix) = (yyvsp[0].a_prefix);
+        asn1p_jer_set(&(yyval.a_prefix).jer, (yyvsp[-1].jer_instruction));
+    }
+#line 5208 "asn1p_y.c"
+    break;
+
+  case 346: /* Tag: TagTypeValue TagPlicit  */
+#line 2731 "asn1p_y.y"
                                {
 		(yyval.a_tag) = (yyvsp[-1].a_tag);
 		(yyval.a_tag).tag_mode = (yyvsp[0].a_tag).tag_mode;
 	}
-#line 5106 "asn1p_y.c"
+#line 5217 "asn1p_y.c"
     break;
 
-  case 341: /* TagTypeValue: '[' TagClass "number" ']'  */
-#line 2682 "asn1p_y.y"
+  case 347: /* TagTypeValue: '[' TagClass "number" ']'  */
+#line 2738 "asn1p_y.y"
                                     {
 		(yyval.a_tag) = (yyvsp[-2].a_tag);
 		(yyval.a_tag).tag_value = (yyvsp[-1].a_int);
 	}
-#line 5115 "asn1p_y.c"
+#line 5226 "asn1p_y.c"
     break;
 
-  case 342: /* TagClass: %empty  */
-#line 2688 "asn1p_y.y"
+  case 348: /* TagClass: %empty  */
+#line 2744 "asn1p_y.y"
         { (yyval.a_tag).tag_class = TC_CONTEXT_SPECIFIC; }
-#line 5121 "asn1p_y.c"
+#line 5232 "asn1p_y.c"
     break;
 
-  case 343: /* TagClass: TOK_UNIVERSAL  */
-#line 2689 "asn1p_y.y"
+  case 349: /* TagClass: TOK_UNIVERSAL  */
+#line 2745 "asn1p_y.y"
                         { (yyval.a_tag).tag_class = TC_UNIVERSAL; }
-#line 5127 "asn1p_y.c"
+#line 5238 "asn1p_y.c"
     break;
 
-  case 344: /* TagClass: TOK_APPLICATION  */
-#line 2690 "asn1p_y.y"
+  case 350: /* TagClass: TOK_APPLICATION  */
+#line 2746 "asn1p_y.y"
                           { (yyval.a_tag).tag_class = TC_APPLICATION; }
-#line 5133 "asn1p_y.c"
+#line 5244 "asn1p_y.c"
     break;
 
-  case 345: /* TagClass: TOK_PRIVATE  */
-#line 2691 "asn1p_y.y"
+  case 351: /* TagClass: TOK_PRIVATE  */
+#line 2747 "asn1p_y.y"
                       { (yyval.a_tag).tag_class = TC_PRIVATE; }
-#line 5139 "asn1p_y.c"
+#line 5250 "asn1p_y.c"
     break;
 
-  case 346: /* TagPlicit: %empty  */
-#line 2695 "asn1p_y.y"
+  case 352: /* TagPlicit: %empty  */
+#line 2751 "asn1p_y.y"
         { (yyval.a_tag).tag_mode = TM_DEFAULT; }
-#line 5145 "asn1p_y.c"
+#line 5256 "asn1p_y.c"
     break;
 
-  case 347: /* TagPlicit: TOK_IMPLICIT  */
-#line 2696 "asn1p_y.y"
+  case 353: /* TagPlicit: TOK_IMPLICIT  */
+#line 2752 "asn1p_y.y"
                        { (yyval.a_tag).tag_mode = TM_IMPLICIT; }
-#line 5151 "asn1p_y.c"
+#line 5262 "asn1p_y.c"
     break;
 
-  case 348: /* TagPlicit: TOK_EXPLICIT  */
-#line 2697 "asn1p_y.y"
+  case 354: /* TagPlicit: TOK_EXPLICIT  */
+#line 2753 "asn1p_y.y"
                        { (yyval.a_tag).tag_mode = TM_EXPLICIT; }
-#line 5157 "asn1p_y.c"
+#line 5268 "asn1p_y.c"
     break;
 
-  case 349: /* TypeRefName: TOK_typereference  */
-#line 2701 "asn1p_y.y"
+  case 355: /* TypeRefName: TOK_typereference  */
+#line 2757 "asn1p_y.y"
                           {
 		checkmem((yyvsp[0].tv_str));
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5166 "asn1p_y.c"
+#line 5277 "asn1p_y.c"
     break;
 
-  case 350: /* TypeRefName: TOK_capitalreference  */
-#line 2705 "asn1p_y.y"
+  case 356: /* TypeRefName: TOK_capitalreference  */
+#line 2761 "asn1p_y.y"
                                {
 		checkmem((yyvsp[0].tv_str));
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5175 "asn1p_y.c"
+#line 5286 "asn1p_y.c"
     break;
 
-  case 351: /* optIdentifier: %empty  */
-#line 2713 "asn1p_y.y"
+  case 357: /* optIdentifier: %empty  */
+#line 2769 "asn1p_y.y"
         { (yyval.tv_str) = 0; }
-#line 5181 "asn1p_y.c"
+#line 5292 "asn1p_y.c"
     break;
 
-  case 352: /* optIdentifier: Identifier  */
-#line 2714 "asn1p_y.y"
+  case 358: /* optIdentifier: Identifier  */
+#line 2770 "asn1p_y.y"
                      {
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5189 "asn1p_y.c"
+#line 5300 "asn1p_y.c"
     break;
 
-  case 353: /* Identifier: "identifier"  */
-#line 2720 "asn1p_y.y"
+  case 359: /* Identifier: "identifier"  */
+#line 2776 "asn1p_y.y"
                        {
 		checkmem((yyvsp[0].tv_str));
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5198 "asn1p_y.c"
+#line 5309 "asn1p_y.c"
     break;
 
-  case 354: /* IdentifierAsReference: Identifier  */
-#line 2727 "asn1p_y.y"
+  case 360: /* IdentifierAsReference: Identifier  */
+#line 2783 "asn1p_y.y"
                {
 		(yyval.a_ref) = asn1p_ref_new(yylineno, currentModule);
 		asn1p_ref_add_component((yyval.a_ref), (yyvsp[0].tv_str), RLT_lowercase);
 		free((yyvsp[0].tv_str));
     }
-#line 5208 "asn1p_y.c"
+#line 5319 "asn1p_y.c"
     break;
 
-  case 355: /* IdentifierAsValue: IdentifierAsReference  */
-#line 2734 "asn1p_y.y"
+  case 361: /* IdentifierAsValue: IdentifierAsReference  */
+#line 2790 "asn1p_y.y"
                           {
 		(yyval.a_value) = asn1p_value_fromref((yyvsp[0].a_ref), 0);
     }
-#line 5216 "asn1p_y.c"
+#line 5327 "asn1p_y.c"
     break;
 
 
-#line 5220 "asn1p_y.c"
+#line 5331 "asn1p_y.c"
 
       default: break;
     }
@@ -5409,7 +5520,7 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 2738 "asn1p_y.y"
+#line 2794 "asn1p_y.y"
 
 
 

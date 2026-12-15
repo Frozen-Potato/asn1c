@@ -26,4 +26,6 @@ int asn1f_check_constr_tags_distinct(arg_t *);
  */
 int asn1f_fix_constr_autotag(arg_t *);
 
+int asn1f_is_ext_group(const asn1p_expr_t *);
+
 #endif	/* ASN1FIX_CONSTRUCTED_H */

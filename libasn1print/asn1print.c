@@ -96,6 +96,29 @@ asn1print(asn1p_t *asn, enum asn1print_flags flags) {
 	return 0;
 }
 
+static void
+print_jer_instruction(const struct asn1p_jer_instruction *ins) {
+    if(ins->negate) safe_printf("NOT ");
+    safe_printf("%s", asn1p_jer_instruction_names[ins->kind]);
+    for(const struct asn1p_jer_change *change = ins->changes; change; change = change->next) {
+        if(ins->kind == A1J_TEXT)
+            safe_printf("%s%s", change == ins->changes ? " " : ", ",
+                        change->identifier ? change->identifier : "ALL");
+        safe_printf(" AS ");
+        if(change->literal) {
+            const char *p;
+            safe_printf("\"");
+            for(p = change->literal; *p; p++) {
+                if(*p == '"') safe_printf("\"");
+                safe_printf("%c", *p);
+            }
+            safe_printf("\"");
+        } else {
+            safe_printf("%s", asn1p_jer_case_names[change->casing]);
+        }
+    }
+}
+
 static int
 asn1print_module(asn1p_t *asn, asn1p_module_t *mod, enum asn1print_flags flags) {
 	asn1p_expr_t *tc;
@@ -149,6 +172,26 @@ asn1print_module(asn1p_t *asn, asn1p_module_t *mod, enum asn1print_flags flags) 
 		else
 			safe_printf("\n\n");
 	}
+
+    if(mod->jer_targets) {
+        static const char *const target_names[] = {
+            "ALL", "CHOICE", "ENUMERATED", "OCTET STRING", "SEQUENCE",
+            "SET OF", "ALL IMPORTS FROM"
+        };
+        const struct asn1p_jer_target *target;
+        safe_printf("ENCODING-CONTROL JER\n");
+        for(target = mod->jer_targets; target; target = target->next) {
+            safe_printf("    [");
+            if(target->instruction)
+                print_jer_instruction(target->instruction);
+            else
+                safe_printf("%sBASE64", target->base64 == A1J_BASE64_CANCEL ? "NOT " : "");
+            safe_printf("] %s", target_names[target->kind]);
+            if(target->from_module)
+                safe_printf(" %s", target->from_module);
+            safe_printf("\n");
+        }
+    }
 
 	safe_printf("END\n");
 
@@ -207,7 +250,12 @@ asn1print_tag(const asn1p_expr_t *tc, enum asn1print_flags flags) {
 
 	(void)flags;	/* Unused argument */
 
-	safe_printf("%s", asn1p_tag2string(tag, 0));
+	if(tc->module && (tc->module->module_flags & MSF_JER_INSTRUCTIONS)) {
+        const char *text = asn1p_tag2string(tag, 0);
+        safe_printf("[TAG:%s", text + 1);
+    } else {
+        safe_printf("%s", asn1p_tag2string(tag, 0));
+    }
 
 	return 0;
 }
@@ -355,6 +403,9 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 	if(ct == 0) return 0;
 	switch(ct->type) {
 	case ACT_EL_TYPE:
+        if(ct->containedSubtype && ct->containedSubtype->type == ATV_TYPE
+           && ct->containedSubtype->value.v_type->jer_base64)
+            safe_printf("INCLUDES ");
 		asn1print_value(ct->containedSubtype, flags);
 		/* An expanded object set can retain its written reference. */
 		perhaps_subconstraints = !(flags & APF_DIAGNOSTIC)
@@ -665,6 +716,22 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 			WANT_SPACE();
 		}
 	}
+
+    for(unsigned i = 0; i < A1J_KIND_COUNT; i++) {
+        if(tc->jer_prefix.instructions[i]) {
+            ENSURE_SPACE();
+            safe_printf("[JER:");
+            print_jer_instruction(tc->jer_prefix.instructions[i]);
+            safe_printf("]");
+            WANT_SPACE();
+        }
+    }
+    if(tc->jer_base64) {
+        ENSURE_SPACE();
+        safe_printf("[JER:%sBASE64]",
+                    tc->jer_base64 == A1J_BASE64_CANCEL ? "NOT " : "");
+        WANT_SPACE();
+    }
 
 	if(tc->tag.tag_class) {
 		ENSURE_SPACE();

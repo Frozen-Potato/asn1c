@@ -27,6 +27,8 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
     asn_enc_rval_t tmper;
     const asn_TYPE_member_t *elm;
     const void *memb_ptr;
+    const char *mname;
+    ssize_t name_size;
     unsigned present;
     int jmin = (flags & JER_F_MINIFIED);
 
@@ -54,11 +56,11 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
 
     ASN__CALLBACK("{", 1);
     if(!jmin) ASN__TEXT_INDENT(1, ilevel + 1);
-    if(jmin) {
-        ASN__CALLBACK3("\"", 1, elm->name, strlen(elm->name), "\":", 2);
-    } else {
-        ASN__CALLBACK3("\"", 1, elm->name, strlen(elm->name), "\": ", 3);
-    }
+    mname = jer_member_name(elm);
+    name_size = jer_write_string(mname, strlen(mname), cb, app_key);
+    if(name_size < 0) goto cb_failed;
+    er.encoded += name_size;
+    ASN__CALLBACK(": ", jmin ? 1 : 2);
     {
         /* An alternative with a member typed by a component outside it
          * (X.682 10.10): encode a copy that has this CHOICE */
@@ -129,7 +131,7 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     known = td->elements_count - (CHOICE_has_unknown(td) ? 1 : 0);
     for(edx = 0; edx < known; edx++)
-        if(jer_key_equals(key, key_size, td->elements[edx].name)) break;
+        if(jer_key_equals(key, key_size, jer_member_name(&td->elements[edx]))) break;
     /* A key that is none of the alternatives: refused in a CHOICE with no
      * extension marker */
     if(edx >= known && specs->ext_start < 0) ASN__DECODE_FAILED;

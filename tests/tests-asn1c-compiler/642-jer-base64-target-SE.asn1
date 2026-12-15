@@ -1,0 +1,6 @@
+-- SE: ALL IMPORTS FROM must identify a module named in IMPORTS
+JerBase64Target DEFINITIONS ::= BEGIN
+Octets ::= OCTET STRING
+ENCODING-CONTROL JER
+   [BASE64] ALL IMPORTS FROM MissingModule
+END

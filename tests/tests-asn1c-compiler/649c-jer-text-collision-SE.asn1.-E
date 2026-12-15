@@ -1,0 +1,9 @@
+JerTextCollision DEFINITIONS JER INSTRUCTIONS ::=
+BEGIN
+
+Bad ::= [JER:TEXT red AS "green"] ENUMERATED {
+    red,
+    green
+}
+
+END

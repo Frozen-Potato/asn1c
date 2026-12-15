@@ -306,7 +306,7 @@ static const unsigned int enum_e2v[] = {2, 1, 0}; /* Sorted by identifier */
 static const asn_INTEGER_specifics_t enum_specs = {
     enum_v2e, enum_e2v, 3, 0, 1, 0, 0};
 static const asn_NativeReal_specifics_t float_specs = {sizeof(float)};
-static const asn_jer_constraints_t fixed12 = {12, 0, 0};
+static const asn_jer_constraints_t fixed12 = {12, 0, 0, 0};
 
 static asn_TYPE_descriptor_t td_enum, td_nenum, td_nreal4, td_bitsf;
 

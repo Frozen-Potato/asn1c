@@ -1,0 +1,48 @@
+JerName DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+MySequence1 ::= SEQUENCE {
+    a	 [JER:NAME AS "_A_"] INTEGER OPTIONAL,
+    b	 [JER:NAME AS "_B_"] BOOLEAN,
+    c	 [JER:NAME AS "_C_"] UTF8String
+}
+
+LocalName ::= [JER:NAME AS "not-inherited"] INTEGER
+
+Aliases ::= SET {
+    first-Value	 [JER:NAME AS CAPITALIZED] LocalName,
+    second-value	 [JER:NAME AS UPPERCAMELCASED] BOOLEAN,
+    third-VALUE	 [JER:NAME AS LOWERCASED] BOOLEAN,
+    fourth-vALUE	 [JER:NAME AS LOWERCAMELCASED] BOOLEAN,
+    fifth-value	 [JER:NAME AS UPPERCASED] BOOLEAN,
+    literal	 [JER:NAME AS "qué""st\ion"] BOOLEAN,
+    inherited	 LocalName,
+    kept	 [JER:NOT NAME] BOOLEAN
+}
+
+Pick ::= CHOICE {
+    number	 [JER:NAME AS "n"] INTEGER,
+    word	 [JER:NAME AS "s"] UTF8String,
+    ...
+}
+
+Targeted ::= SEQUENCE {
+    item	 CHOICE {
+        positive	 BOOLEAN
+    },
+    ordinary	 BOOLEAN
+}
+
+OptionalNames ::= SEQUENCE {
+    old	 [JER:NAME AS "new"] INTEGER OPTIONAL,
+    ...
+}
+
+ReuseOld ::= SEQUENCE {
+    old	 [JER:NAME AS "new"] INTEGER,
+    other	 [JER:NAME AS "old"] BOOLEAN
+}
+
+ENCODING-CONTROL JER
+    [NAME AS CAPITALIZED] CHOICE
+END

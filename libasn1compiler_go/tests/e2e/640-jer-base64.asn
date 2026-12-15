@@ -1,0 +1,10 @@
+JerBase64 DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+Certificate ::= [BASE64] OCTET STRING
+Envelope ::= SEQUENCE {
+    certificate Certificate,
+    cancelled [NOT BASE64] Certificate,
+    targeted OCTET STRING
+}
+ENCODING-CONTROL JER
+    [BASE64] OCTET STRING
+END

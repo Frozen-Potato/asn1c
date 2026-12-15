@@ -64,14 +64,21 @@ typedef void asn_oer_constraints_t;
  * Pre-computed JER constraints. Unconditional, so that generated tables
  * compile whether or not JER is enabled.
  */
+typedef struct asn_jer_enum_text_s {
+    asn_int_t value;
+    const char *text;
+} asn_jer_enum_text_t;
+
 typedef struct asn_jer_constraints_s {
     ssize_t size;    /* -1 (no constraint) or >= 0 */
     const char *wire_name; /* Optional JER NAME override for members */
-    unsigned int flags;    /* Reserved for instruction-specific flags */
+    unsigned int flags;    /* Instruction-specific flags */
+    const asn_jer_enum_text_t *enum_text; /* TEXT map, terminated by a NULL text */
 } asn_jer_constraints_t;
 
 /* X.697 7.2.1 e): plain CONTAINING, with no ENCODED BY. */
 #define ASN_JER_CONTAINING 0x04u
+#define ASN_JER_BASE64 0x08u
 
 /* Flags used by the jer_encode() and (*jer_type_encoder_f) */
 enum jer_encoder_flags_e {

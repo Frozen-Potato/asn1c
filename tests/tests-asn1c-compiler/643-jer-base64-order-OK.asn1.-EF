@@ -1,0 +1,17 @@
+JerBase64Order DEFINITIONS ::=
+BEGIN
+
+Octets ::= OCTET STRING
+
+CancelledType ::= [JER:NOT BASE64] INTEGER
+
+Nested ::= SEQUENCE {
+    member	 [JER:NOT BASE64] INTEGER
+}
+
+Subset ::= Octets ((ALL EXCEPT INCLUDES  [JER:BASE64] Octets) | 'AA'H)
+
+ENCODING-CONTROL JER
+    [BASE64] ALL
+    [NOT BASE64] ALL
+END

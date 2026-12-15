@@ -34,11 +34,13 @@ if grep -Fi 'unrecognized' j.err; then
 fi
 
 "$asn1c" -S "$skel" -E -F "$mod_ok" >ok.out 2>ok.err
-grep -Fq 'WARNING: [BASE64] encoding instruction' ok.err
-grep -Fq 'WARNING: [JER:BASE64] encoding instruction' ok.err
+if grep -Eq 'WARNING: \[(JER:)?BASE64\] encoding instruction' ok.err; then
+    exit 1
+fi
+grep -Fq '[JER:BASE64] OCTET STRING' ok.out
 grep -Fq 'WARNING: [XER:BASE64] encoding instruction' ok.err
 grep -Fq 'WARNING: [FOO:bar] encoding instruction' ok.err
-grep -Fq 'WARNING: ENCODING-CONTROL JER specification' ok.err
+grep -Fq '[NAME AS "foo END bar"] ALL' ok.out
 grep -Fq 'encodings do not follow it' ok.err
 
 if "$asn1c" -S "$skel" -E -F bare_tag.asn1 >se.out 2>se.err; then

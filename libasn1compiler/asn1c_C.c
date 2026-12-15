@@ -3976,15 +3976,43 @@ jer_has_contents(arg_t *arg, const asn1p_expr_t *expr) {
 }
 
 static int
+jer_has_type_override(arg_t *arg, const asn1p_expr_t *expr) {
+    return (arg->flags & A1C_GEN_JER) && (expr->jer_base64_final || expr->jer_text_final);
+}
+
+static int
+jer_has_member_override(arg_t *arg, const asn1p_expr_t *expr) {
+    return jer_has_type_override(arg, expr)
+        || ((arg->flags & A1C_GEN_JER) && expr->jer_name);
+}
+
+static void
+emit_jer_string(arg_t *arg, const char *name) {
+    const unsigned char *p = (const unsigned char *)name;
+    OUT("\"");
+    for(; *p; p++) {
+        if(*p == '"' || *p == '\\' || *p == '?' || *p < 0x20 || *p >= 0x7f)
+            OUT("\\%03o", *p);
+        else
+            OUT("%c", *p);
+    }
+    OUT("\"");
+}
+
+static int
 emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	int save_target = arg->target->target;
 	long long size = 0;
 	int fixed = jer_fixed_bit_string_size(arg, expr, &size);
 	int rflag = jer_real_base_flag(arg, expr);
 
-	int containing = !fixed && jer_has_contents(arg, expr);
+	int base64 = (arg->flags & A1C_GEN_JER) && expr->jer_base64_final;
+    int text = (arg->flags & A1C_GEN_JER) && expr->jer_text_final;
+    int containing = !fixed && jer_has_contents(arg, expr);
+    const char *name = (arg->flags & A1C_GEN_JER) && !strcmp(pfx, "memb")
+                     ? expr->jer_name : NULL;
 
-	if(!fixed && !rflag && !containing)
+	if(!fixed && !rflag && !containing && !base64 && !name && !text)
 		return 0;
 	if(!fixed) size = -1;
 
@@ -3997,6 +4025,25 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 
 	REDIR(OT_CTDEFS);
 
+    if(text && expr->jer_text_names) {
+        asn1p_expr_t *terminal = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+        asn1p_expr_t *member;
+        size_t i = 0;
+        if(!terminal) return -1;
+        OUT("static const asn_jer_enum_text_t asn_JER_text_%s_%s_%d[] = {\n",
+            pfx, MKID(expr), expr->_type_unique_index);
+        INDENT(+1);
+        TQ_FOR(member, &terminal->members, next) {
+            if(member->expr_type == A1TC_EXTENSIBLE) continue;
+            OUT("{ %s, ", asn1p_c_literal(member->value->value.v_integer));
+            emit_jer_string(arg, expr->jer_text_names[i++]);
+            OUT(" },\n");
+        }
+        OUT("{ 0, 0 }\n");
+        INDENT(-1);
+        OUT("};\n");
+    }
+
 	if(!(expr->_type_referenced)) OUT("static ");
 	OUT("asn_jer_constraints_t "
 		"asn_JER_%s_%s_constr_%d CC_NOTUSED = {\n",
@@ -4006,15 +4053,28 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 		OUT("-1,\t/* No fixed size */\n");
 	else
 		OUT("%lld,\t/* Fixed size in bits */\n", size);
-	OUT("0,\t/* No NAME override */\n");
-	if(rflag == 1)
-		OUT("1\t/* ASN_JER_REAL_BASE10_ONLY, X.697 23.1.4 */\n");
-	else if(rflag == 2)
-		OUT("2\t/* ASN_JER_REAL_BASE2_ONLY, X.680 21.8 */\n");
-	else if(containing)
-		OUT("ASN_JER_CONTAINING\n");
-	else
-		OUT("0\t/* No flags */\n");
+    if(name) {
+        emit_jer_string(arg, name);
+        OUT(",\n");
+    } else {
+        OUT("0,\t/* No NAME override */\n");
+    }
+    if(rflag == 1) {
+        OUT("1,\t/* ASN_JER_REAL_BASE10_ONLY, X.697 23.1.4 */\n");
+    } else if(rflag == 2) {
+        OUT("2,\t/* ASN_JER_REAL_BASE2_ONLY, X.680 21.8 */\n");
+    } else if(base64 && expr->jer_base64_final == A1J_BASE64_ENABLE) {
+        OUT("ASN_JER_BASE64,\n");
+    } else if(containing) {
+        OUT("ASN_JER_CONTAINING,\n");
+    } else {
+        OUT("0,\t/* No flags */\n");
+    }
+    if(text && expr->jer_text_names) {
+        OUT("asn_JER_text_%s_%s_%d\n", pfx, MKID(expr), expr->_type_unique_index);
+    } else {
+        OUT("0\n");
+    }
 	INDENT(-1);
 	OUT("};\n");
 
@@ -9747,9 +9807,10 @@ selector:
 	}
     OUT(", ");
 	if(C99_MODE) OUT(".jer_constraints = ");
-	if(member_has_constraints(arg, expr) && (jer_fixed_bit_string_size(arg, expr, 0)
+	if(jer_has_member_override(arg, expr)
+       || (member_has_constraints(arg, expr) && (jer_fixed_bit_string_size(arg, expr, 0)
 				 || jer_real_base_flag(arg, expr)
-				 || jer_has_contents(arg, expr))) {
+				 || jer_has_contents(arg, expr)))) {
 		OUT("&asn_JER_memb_%s_constr_%d",
 			MKID(expr), expr->_type_unique_index);
 	} else {
@@ -9820,8 +9881,10 @@ selector:
 	if(member_table_again)
 		return 0;
 
-	if(!member_has_constraints(arg, expr))
-		return 0;
+	if(!member_has_constraints(arg, expr)) {
+        return jer_has_member_override(arg, expr)
+            ? emit_member_JER_constraints(arg, expr, "memb") : 0;
+    }
 
 	save_target = arg->target->target;
 	/* The tables are referred to by the member (they are the PER and OER
@@ -9909,7 +9972,8 @@ tables:
 	if(emit_member_PER_constraints(arg, expr, "memb"))
 		return -1;
 
-	if(member_has_constraints(arg, expr) && emit_member_JER_constraints(arg, expr, "memb"))
+	if((member_has_constraints(arg, expr) || jer_has_member_override(arg, expr))
+       && emit_member_JER_constraints(arg, expr, "memb"))
 		return -1;
 
 	REDIR(save_target);
@@ -10148,7 +10212,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		}
         OUT(", ");
         if(jer_fixed_bit_string_size(arg, expr, 0)
-           || jer_real_base_flag(arg, expr) || jer_has_contents(arg, expr)) {
+           || jer_real_base_flag(arg, expr) || jer_has_contents(arg, expr)
+           || jer_has_type_override(arg, expr)) {
             OUT("&asn_JER_type_%s_constr_%d",
                 expr_id, expr->_type_unique_index);
         } else {

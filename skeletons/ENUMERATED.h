@@ -34,6 +34,8 @@ per_type_encoder_f ENUMERATED_encode_aper;
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 jer_type_decoder_f ENUMERATED_decode_jer;
 jer_type_encoder_f ENUMERATED_encode_jer;
+const char *ENUMERATED_jer_text(const asn_TYPE_descriptor_t *,
+                                const asn_jer_constraints_t *, asn_int_t);
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 #define ENUMERATED_random_fill INTEGER_random_fill
 

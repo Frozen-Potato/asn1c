@@ -1,0 +1,54 @@
+JerSource DEFINITIONS JER INSTRUCTIONS ::=
+BEGIN
+
+ImportedOctets ::= [JER:BASE64] OCTET STRING
+
+END
+
+JerBase64 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+MyOctetString ::= [JER:BASE64] OCTET STRING
+
+Alias ::= MyOctetString
+
+Cancelled ::= [JER:NOT BASE64] Alias
+
+Restored ::= [JER:BASE64] Alias
+
+Plain ::= OCTET STRING
+
+TargetOnly ::= OCTET STRING
+
+Remote ::= ImportedOctets
+
+Wrapper{T} ::= SEQUENCE {
+    item	 T
+}
+
+Instance ::= Wrapper{ MyOctetString}
+
+Record ::= SET {
+    certificate	 [JER:BASE64] [0] IMPLICIT OCTET STRING,
+    overridden	 [JER:NOT BASE64] [1] IMPLICIT Alias OPTIONAL,
+    plain	 [JER:NOT BASE64] [2] IMPLICIT OCTET STRING DEFAULT 'FF'H,
+    ...,
+    tail	 [3] IMPLICIT SEQUENCE OF [JER:BASE64] OCTET STRING OPTIONAL
+}
+
+Box ::= CHOICE {
+    certificate	 [0] IMPLICIT MyOctetString,
+    plain	 [JER:NOT BASE64] [1] IMPLICIT OCTET STRING
+}
+
+ENCODING-CONTROL JER
+    [BASE64] OCTET STRING
+    [NOT BASE64] ALL IMPORTS FROM JerSource
+END
+
+JerPlain DEFINITIONS ::=
+BEGIN
+
+HexOctets ::= OCTET STRING
+
+END

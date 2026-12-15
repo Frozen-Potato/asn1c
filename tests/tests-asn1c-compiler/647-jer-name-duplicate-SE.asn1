@@ -1,0 +1,8 @@
+JerNameDuplicate DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+Good ::= SEQUENCE { a [NOT NAME] [NAME AS "b"] INTEGER, b BOOLEAN }
+Bad ::= SEQUENCE {
+  a INTEGER,
+  ...,
+  [[ b [NAME AS "a"] BOOLEAN ]]
+}
+END

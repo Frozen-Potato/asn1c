@@ -10,6 +10,9 @@ static void _default_error_logger(int _severity, const char *fmt, ...);
  */
 static int asn1f_fix_module__phase_1(arg_t *arg);
 static int asn1f_fix_module__phase_2(arg_t *arg);
+static int asn1f_fix_jer(arg_t *arg);
+static int asn1f_check_jer_targets(arg_t *arg);
+static int asn1f_has_jer(asn1p_t *asn);
 static void asn1f_mark_instance_name_clashes(asn1p_t *asn);
 static int asn1f_fix_simple(arg_t *arg);	/* For INTEGER/ENUMERATED */
 static int asn1f_fix_constructed(arg_t *arg);	/* For SEQUENCE/SET/CHOICE */
@@ -138,6 +141,20 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
     ret = asn1f_fix_late_specializations(&arg, 1);
     if(ret == -1) fatals++;
     if(ret == 1) warnings++;
+    if(!fatals && asn1f_has_jer(asn)) {
+        TQ_FOR(arg.mod, &asn->modules, mod_next) {
+            asn1p_expr_t *expr;
+            arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
+            if(asn1f_check_jer_targets(&arg) < 0) fatals++;
+            TQ_FOR(expr, &arg.mod->members, next) {
+                arg.expr = expr;
+                if(asn1f_recurse_expr(&arg, asn1f_fix_jer) < 0)
+                    fatals++;
+            }
+            asn1_namespace_free(arg.ns);
+            arg.ns = NULL;
+        }
+    }
     asn1f_clear_spec_marks(asn);
     asn1f_mark_instance_name_clashes(asn);
 
@@ -399,6 +416,293 @@ asn1f_fix_module__phase_2(arg_t *arg) {
 	}
 
 	return rvalue;
+}
+
+static int
+asn1f_has_jer(asn1p_t *asn) {
+    asn1p_module_t *mod;
+    TQ_FOR(mod, &asn->modules, mod_next) {
+        if(mod->has_jer_prefix || mod->jer_targets)
+            return 1;
+    }
+    return 0;
+}
+
+static int
+asn1f_check_jer_targets(arg_t *arg) {
+    const struct asn1p_jer_target *target;
+    for(target = arg->mod->jer_targets; target; target = target->next) {
+        asn1p_xports_t *imports;
+        if(target->kind != A1J_TARGET_IMPORTS) continue;
+        TQ_FOR(imports, &arg->mod->imports, xp_next) {
+            if(!strcmp(imports->fromModuleName, target->from_module))
+                break;
+        }
+        if(!imports) {
+            FATAL("JER target ALL IMPORTS FROM %s has no matching IMPORTS "
+                  "in %s (X.697 12.4.2)",
+                  target->from_module, arg->mod->ModuleName);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int
+jer_target_matches(const struct asn1p_jer_target *target,
+                   const asn1p_expr_t *expr) {
+    switch(target->kind) {
+    case A1J_TARGET_ALL:
+        return !expr->parent_expr && expr->Identifier
+               && expr->Identifier[0] >= 'A' && expr->Identifier[0] <= 'Z';
+    case A1J_TARGET_CHOICE:
+        return expr->expr_type == ASN_CONSTR_CHOICE;
+    case A1J_TARGET_ENUMERATED:
+        return expr->expr_type == ASN_BASIC_ENUMERATED;
+    case A1J_TARGET_OCTET_STRING:
+        return expr->expr_type == ASN_BASIC_OCTET_STRING;
+    case A1J_TARGET_SEQUENCE:
+        return expr->expr_type == ASN_CONSTR_SEQUENCE;
+    case A1J_TARGET_SET_OF:
+        return expr->expr_type == ASN_CONSTR_SET_OF;
+    case A1J_TARGET_IMPORTS:
+        break;  /* Applied to the inherited instructions, before local targets. */
+    }
+    return 0;
+}
+
+static int
+jer_import_target_matches(const struct asn1p_jer_target *target,
+                          asn1p_expr_t *expr) {
+    asn1p_xports_t *imports;
+    int count = expr->reference->comp_count;
+    const char *name;
+    if(count < 1 || count > 2) return 0;
+    name = expr->reference->components[count - 1].name;
+    if(count == 2 && strcmp(expr->reference->components[0].name,
+                            target->from_module))
+        return 0;
+    TQ_FOR(imports, &expr->module->imports, xp_next) {
+        asn1p_expr_t *symbol;
+        if(strcmp(imports->fromModuleName, target->from_module)) continue;
+        TQ_FOR(symbol, &imports->xp_members, next) {
+            if(!strcmp(symbol->Identifier, name)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* X.697 13.1: local prefixes override targets, then inherited instructions. */
+static enum asn1p_jer_base64
+jer_base64_for_type(arg_t *arg, asn1p_expr_t *expr) {
+    const struct asn1p_jer_target *target;
+    enum asn1p_jer_base64 base64 = expr->jer_base64;
+    if(base64) return base64;
+    for(target = expr->module->jer_targets; target; target = target->next) {
+        if(target->base64 && jer_target_matches(target, expr)) base64 = target->base64;
+    }
+    if(base64 || expr->expr_type != A1TC_REFERENCE || !expr->reference)
+        return base64;
+    if(expr->module != arg->mod)
+        return WITH_MODULE(expr->module, jer_base64_for_type(arg, expr));
+    for(target = expr->module->jer_targets; target; target = target->next) {
+        if(target->base64 && target->kind == A1J_TARGET_IMPORTS
+           && jer_import_target_matches(target, expr))
+            base64 = target->base64;
+    }
+    if(!base64) {
+        asn1p_expr_t *ref = asn1f_lookup_symbol(
+            arg, expr->rhs_pspecs, expr->reference);
+        if(ref && ref != expr)
+            base64 = jer_base64_for_type(arg, ref);
+    }
+    return base64;
+}
+
+static const struct asn1p_jer_instruction *
+jer_instruction_for_type(arg_t *arg, asn1p_expr_t *expr,
+                         enum asn1p_jer_kind kind) {
+    const struct asn1p_jer_instruction *ins = expr->jer_prefix.instructions[kind];
+    const struct asn1p_jer_target *target;
+    int reference = expr->expr_type == A1TC_REFERENCE && expr->reference;
+    if(ins) return ins;
+    for(target = expr->module->jer_targets; target; target = target->next) {
+        if(target->kind == A1J_TARGET_IMPORTS && reference
+           && target->instruction && target->instruction->kind == kind
+           && jer_import_target_matches(target, expr)) ins = target->instruction;
+    }
+    for(target = expr->module->jer_targets; target; target = target->next) {
+        if(target->instruction && target->instruction->kind == kind
+           && jer_target_matches(target, expr)) ins = target->instruction;
+    }
+    if(ins || kind == A1J_NAME || !reference) return ins;
+    if(expr->module != arg->mod)
+        return WITH_MODULE(expr->module, jer_instruction_for_type(arg, expr, kind));
+    {
+        asn1p_expr_t *ref = asn1f_lookup_symbol(arg, expr->rhs_pspecs, expr->reference);
+        if(ref && ref != expr) return jer_instruction_for_type(arg, ref, kind);
+    }
+    return NULL;
+}
+
+static char *
+jer_renamed_identifier(const char *id, enum asn1p_jer_case casing,
+                       const char *literal) {
+    char *result = strdup(casing == A1J_LITERAL ? literal : id);
+    size_t i, j;
+    int camel = casing == A1J_UPPERCAMELCASED || casing == A1J_LOWERCAMELCASED;
+    if(!result || casing == A1J_LITERAL) return result;
+    for(i = j = 0; id[i]; i++) {
+        char ch = id[i];
+        int upper = casing == A1J_UPPERCASED
+                 || (!i && (casing == A1J_CAPITALIZED || casing == A1J_UPPERCAMELCASED))
+                 || (camel && i && id[i - 1] == '-');
+        if(camel && ch == '-') continue;
+        if(upper && ch >= 'a' && ch <= 'z') ch += 'A' - 'a';
+        if(casing == A1J_LOWERCASED && ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        result[j++] = ch;
+    }
+    result[j] = 0;
+    return result;
+}
+
+static int
+jer_collect_member_names(arg_t *arg, asn1p_expr_t *container, genhash_t *names) {
+    asn1p_expr_t *member;
+    TQ_FOR(member, &container->members, next) {
+        const struct asn1p_jer_instruction *ins;
+        char *name;
+        if(asn1f_is_ext_group(member)) {
+            if(jer_collect_member_names(arg, member, names)) return -1;
+            continue;
+        }
+        if(member->expr_type == A1TC_EXTENSIBLE || !member->Identifier) continue;
+        ins = jer_instruction_for_type(arg, member, A1J_NAME);
+        if(ins && !ins->negate && !member->jer_name) {
+            member->jer_name = jer_renamed_identifier(member->Identifier,
+                                                      ins->changes->casing, ins->changes->literal);
+            if(!member->jer_name) return -1;
+        }
+        name = member->jer_name ? member->jer_name : member->Identifier;
+        if(genhash_get(names, name)) {
+            FATAL("Duplicate JER member name \"%s\" in %s (X.697 16.2)",
+                  name, container->Identifier ? container->Identifier : "inline type");
+            return -1;
+        }
+        if(genhash_add(names, name, member)) return -1;
+    }
+    return 0;
+}
+
+static int
+jer_resolve_text(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
+    const struct asn1p_jer_instruction *ins = jer_instruction_for_type(arg, expr, A1J_TEXT);
+    const struct asn1p_jer_change *change, *all = NULL;
+    asn1p_expr_t *member;
+    size_t count = 0;
+    genhash_t *names;
+    int result = -1;
+
+    expr->jer_text_final = ins;
+    if(!ins || ins->negate || expr->jer_text_names) return 0;
+    if(terminal->expr_type != ASN_BASIC_ENUMERATED) {
+        FATAL("TEXT at line %d requires ENUMERATED (X.697 18.2.1)", expr->_lineno);
+        return -1;
+    }
+    for(change = ins->changes; change; change = change->next) {
+        const struct asn1p_jer_change *prev;
+        if(!change->identifier) {
+            if(all || change->literal) {
+                FATAL("TEXT ALL at line %d must occur once with a keyword (X.697 18.2.2)",
+                      expr->_lineno);
+                return -1;
+            }
+            all = change;
+            continue;
+        }
+        for(prev = ins->changes; prev != change; prev = prev->next) {
+            if(prev->identifier && !strcmp(prev->identifier, change->identifier)) {
+                FATAL("TEXT at line %d names %s more than once (X.697 18.2.2)",
+                      expr->_lineno, change->identifier);
+                return -1;
+            }
+        }
+    }
+
+    TQ_FOR(member, &terminal->members, next)
+        if(member->expr_type != A1TC_EXTENSIBLE) count++;
+    expr->jer_text_names = calloc(count, sizeof(*expr->jer_text_names));
+    if(!expr->jer_text_names) return -1;
+    expr->jer_text_count = count;
+    names = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+    if(!names) return -1;
+    count = 0;
+    TQ_FOR(member, &terminal->members, next) {
+        char *name;
+        if(member->expr_type == A1TC_EXTENSIBLE) continue;
+        for(change = ins->changes; change; change = change->next)
+            if(change->identifier && !strcmp(change->identifier, member->Identifier)) break;
+        if(!change) change = all;
+        name = change ? jer_renamed_identifier(member->Identifier, change->casing,
+                                              change->literal) : strdup(member->Identifier);
+        if(!name) goto done;
+        expr->jer_text_names[count++] = name;
+        if(genhash_get(names, name)) {
+            FATAL("Duplicate JER enumeration text \"%s\" at line %d (X.697 18.2.3)",
+                  name, expr->_lineno);
+            goto done;
+        }
+        if(genhash_add(names, name, member)) goto done;
+    }
+    result = 0;
+done:
+    genhash_destroy(names);
+    return result;
+}
+
+static int
+check_jer_contents(arg_t *arg, const asn1p_constraint_t *ct) {
+    unsigned i;
+    int result = 0;
+    if(!ct) return 0;
+    if(ct->type == ACT_CT_CTNG && ct->value && ct->value->type == ATV_TYPE) {
+        arg_t contained = *arg;
+        contained.expr = ct->value->value.v_type;
+        RET2RVAL(asn1f_recurse_expr(&contained, asn1f_fix_jer), result);
+    }
+    for(i = 0; i < ct->el_count; i++) {
+        RET2RVAL(check_jer_contents(arg, ct->elements[i]), result);
+    }
+    return result;
+}
+
+static int
+asn1f_fix_jer(arg_t *arg) {
+    asn1p_expr_t *expr = arg->expr;
+    asn1p_expr_t *terminal;
+    if(expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF)
+        return 0;
+    terminal = asn1f_find_terminal_type(arg, expr);
+    /* An opaque external type cannot be checked here. */
+    if(!terminal) return 0;
+    expr->jer_base64_final = jer_base64_for_type(arg, expr);
+    if(expr->jer_base64_final == A1J_BASE64_ENABLE
+       && terminal->expr_type != ASN_BASIC_OCTET_STRING) {
+        FATAL("BASE64 on %s at line %d requires OCTET STRING (X.697 15.2)",
+              expr->Identifier ? expr->Identifier : "contained type", expr->_lineno);
+        return -1;
+    }
+    if((expr->expr_type == ASN_CONSTR_SEQUENCE || expr->expr_type == ASN_CONSTR_SET
+        || expr->expr_type == ASN_CONSTR_CHOICE) && !asn1f_is_ext_group(expr)) {
+        genhash_t *names = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+        int result;
+        if(!names) return -1;
+        result = jer_collect_member_names(arg, expr, names);
+        genhash_destroy(names);
+        if(result) return -1;
+    }
+    if(jer_resolve_text(arg, expr, terminal)) return -1;
+    return check_jer_contents(arg, expr->constraints);
 }
 
 static int

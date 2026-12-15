@@ -342,6 +342,9 @@ TESTS += check-src/check-601.-gen-PER.c
 TESTS += check-src/check-602.-gen-PER.c
 TESTS += check-src/check-620.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-621.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-640.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-646.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-648.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

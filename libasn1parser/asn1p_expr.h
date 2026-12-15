@@ -113,6 +113,12 @@ struct asn1p_ioc_table_s;	/* Forward declaration */
 /*
  * A named collection of types.
  */
+enum asn1p_jer_base64 {
+    A1J_BASE64_UNSET,
+    A1J_BASE64_ENABLE,
+    A1J_BASE64_CANCEL
+};
+
 typedef struct asn1p_expr_s {
 
 	/*
@@ -203,6 +209,13 @@ typedef struct asn1p_expr_s {
 		} tag_mode;
 		asn1c_integer_t tag_value;
 	} tag;
+    enum asn1p_jer_base64 jer_base64;
+    enum asn1p_jer_base64 jer_base64_final;
+    struct asn1p_jer_prefix jer_prefix;
+    char *jer_name;
+    const struct asn1p_jer_instruction *jer_text_final;
+    char **jer_text_names;  /* In the terminal ENUMERATED's declaration order. */
+    size_t jer_text_count;
 
 	struct asn1p_expr_marker_s {
 		enum asn1p_expr_marker_e {

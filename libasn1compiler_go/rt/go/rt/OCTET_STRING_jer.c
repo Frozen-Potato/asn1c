@@ -34,6 +34,44 @@ OCTET_STRING__jer_store(OCTET_STRING_t *st, uint8_t *buf, size_t size) {
     st->size = size;
 }
 
+static const char base64_alphabet[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static asn_enc_rval_t
+OCTET_STRING__encode_jer_base64(const asn_TYPE_descriptor_t *td,
+                              const void *sptr,
+                              asn_app_consume_bytes_f *cb, void *app_key) {
+    const OCTET_STRING_t *st = sptr;
+    asn_enc_rval_t er = {0, 0, 0};
+    char scratch[64];
+    size_t i = 0, n = 0;
+
+    if(st->size > ((size_t)RSSIZE_MAX - 2) / 4 * 3) ASN__ENCODE_FAILED;
+    ASN__CALLBACK("\"", 1);
+    while(i < st->size) {
+        unsigned a = st->buf[i++];
+        int have_b = i < st->size;
+        unsigned b = have_b ? st->buf[i++] : 0;
+        int have_c = i < st->size;
+        unsigned c = have_c ? st->buf[i++] : 0;
+        scratch[n++] = base64_alphabet[a >> 2];
+        scratch[n++] = base64_alphabet[((a & 3) << 4) | (b >> 4)];
+        scratch[n++] = have_b ? base64_alphabet[((b & 15) << 2) | (c >> 6)] : '=';
+        scratch[n++] = have_c ? base64_alphabet[c & 63] : '=';
+        if(n == sizeof(scratch)) {
+            ASN__CALLBACK(scratch, n);
+            n = 0;
+        }
+    }
+    if(n) {
+        ASN__CALLBACK(scratch, n);
+    }
+    ASN__CALLBACK("\"", 1);
+    ASN__ENCODED_OK(er);
+cb_failed:
+    ASN__ENCODE_FAILED;
+}
+
 asn_enc_rval_t
 OCTET_STRING_encode_jer(const asn_TYPE_descriptor_t *td,
                         const asn_jer_constraints_t *constraints,
@@ -46,12 +84,13 @@ OCTET_STRING_encode_jer(const asn_TYPE_descriptor_t *td,
     char scratch[64];
     size_t i, n = 0;
 
-    (void)td;
-    (void)constraints;
     (void)ilevel;
     (void)flags;
 
     if(!st || (!st->buf && st->size)) ASN__ENCODE_FAILED;
+    if(!constraints) constraints = td->encoding_constraints.jer_constraints;
+    if(constraints && (constraints->flags & ASN_JER_BASE64))
+        return OCTET_STRING__encode_jer_base64(td, st, cb, app_key);
 
     ASN__CALLBACK("\"", 1);
     for(i = 0; i < st->size; i++) {
@@ -185,6 +224,49 @@ OCTET_STRING__jer_body_hex(const asn_TYPE_descriptor_t *td, void *sptr,
 }
 
 static enum jer_pbd_rval
+OCTET_STRING__jer_body_base64(const asn_TYPE_descriptor_t *td, void *sptr,
+                             const void *chunk_buf, size_t chunk_size) {
+    const char *span;
+    size_t span_size, size, i, written = 0;
+    uint8_t *content;
+    unsigned q[4], used = 0;
+    int padded = 0;
+
+    (void)td;
+    if(jer_string_span(chunk_buf, chunk_size, &span, &span_size)
+       || jer_unescape(span, span_size, JER_UNESC_UTF8, &content, &size))
+        return JPBD_BROKEN_ENCODING;
+
+    for(i = 0; i < size; i++) {
+        unsigned ch = content[i];
+        const char *digit = ch && ch < 128 ? strchr(base64_alphabet, ch) : NULL;
+        if(!digit && ch != '=') goto malformed;
+        if(padded) goto malformed;
+        q[used++] = digit ? (unsigned)(digit - base64_alphabet) : 64;
+        if(used != 4) continue;
+        if(q[0] == 64 || q[1] == 64
+           || (q[2] == 64 && (q[3] != 64 || (q[1] & 15)))
+           || (q[2] != 64 && q[3] == 64 && (q[2] & 3)))
+            goto malformed;
+        content[written++] = (uint8_t)((q[0] << 2) | (q[1] >> 4));
+        if(q[2] != 64)
+            content[written++] = (uint8_t)((q[1] << 4) | (q[2] >> 2));
+        if(q[3] != 64)
+            content[written++] = (uint8_t)((q[2] << 6) | q[3]);
+        padded = q[3] == 64;
+        used = 0;
+    }
+    if(used) goto malformed;
+    content[written] = 0;
+    OCTET_STRING__jer_store((OCTET_STRING_t *)sptr, content, written);
+    return JPBD_BODY_CONSUMED;
+
+malformed:
+    FREEMEM(content);
+    return JPBD_BROKEN_ENCODING;
+}
+
+static enum jer_pbd_rval
 OCTET_STRING__jer_body_text(void *sptr, const void *chunk_buf,
                             size_t chunk_size,
                             enum jer_unescape_mode_e mode) {
@@ -239,6 +321,9 @@ OCTET_STRING_decode_jer_hex(const asn_codec_ctx_t *opt_codec_ctx,
 
     if(!sptr || (!input && size) || (ssize_t)size < 0) ASN__DECODE_FAILED;
     if(!cts) cts = td->encoding_constraints.jer_constraints;
+    if(cts && (cts->flags & ASN_JER_BASE64))
+        return OCTET_STRING__decode_jer(opt_codec_ctx, td, sptr, buf_ptr,
+                                        size, OCTET_STRING__jer_body_base64);
     ws = size ? jer_whitespace_span(input, size) : 0;
     if(ws == size && cts && (cts->flags & ASN_JER_CONTAINING)) {
         asn_dec_rval_t result = {RC_WMORE, 0};
