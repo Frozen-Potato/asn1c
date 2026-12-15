@@ -1,0 +1,28 @@
+JerArrayAddition DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad1 ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    ...,
+    n	 NULL
+}
+
+Bad2 ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    ...,
+ SEQUENCE {
+        b	 BOOLEAN,    
+        n	 NULL
+    } OPTIONAL
+}
+
+Bad3 ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    ...,
+    c	 [JER:UNWRAPPED] CHOICE {
+        x	 INTEGER,    
+        ...
+    }
+}
+
+END

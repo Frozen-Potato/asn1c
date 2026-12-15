@@ -1,0 +1,69 @@
+JerObject DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Color ::= ENUMERATED {
+    red,
+    green,
+    blue
+}
+
+Map ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 UTF8String,    
+        value	 INTEGER
+    }
+
+Names ::= [JER:OBJECT] SET OF SEQUENCE {
+        k	 IA5String,    
+        v	 SEQUENCE {
+            a	 INTEGER,        
+            b	 BOOLEAN OPTIONAL
+        }
+    }
+
+ByColor ::= [JER:OBJECT] SET OF SEQUENCE {
+        c	 [JER:TEXT ALL AS UPPERCASED] Color,    
+        v	 UTF8String
+    }
+
+Nested ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 VisibleString,    
+        value	 [JER:OBJECT] SET OF SEQUENCE {
+                key	 BMPString,            
+                value	 BOOLEAN
+            }
+    }
+
+Sized ::= [JER:OBJECT] SET (SIZE(1..2)) OF SEQUENCE {
+        key	 NumericString,    
+        value	 NULL
+    }
+
+Elem ::= SEQUENCE {
+    k	 PrintableString,
+    v	 [JER:ARRAY] SEQUENCE {
+        x	 INTEGER,    
+        y	 UTF8String
+    }
+}
+
+Referenced ::= [JER:OBJECT] SET OF Elem
+
+Alias ::= Map
+
+Plain ::= [JER:NOT OBJECT] Map
+
+Again ::= [JER:OBJECT] Plain
+
+Holder ::= SEQUENCE {
+    m	 Map,
+    n	 [JER:NAME AS "names"] Names OPTIONAL,
+    o	 [JER:NOT OBJECT] Map,
+    ...
+}
+
+Choice ::= CHOICE {
+    m	 Map,
+    l	 SEQUENCE OF Map
+}
+
+END

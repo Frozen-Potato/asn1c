@@ -1,0 +1,14 @@
+JerObjectCount DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad1 ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 UTF8String,    
+        value	 INTEGER,    
+        more	 BOOLEAN
+    }
+
+Bad2 ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 UTF8String
+    }
+
+END

@@ -1,0 +1,10 @@
+JerObjectGo DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+ObColor ::= ENUMERATED { red, green, blue }
+ObMap ::= [OBJECT] SET OF SEQUENCE { key UTF8String, value INTEGER }
+ObNames ::= [OBJECT] SET OF SEQUENCE {
+  k IA5String,
+  v SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+}
+ObByColor ::= [OBJECT] SET OF SEQUENCE { c [TEXT ALL AS UPPERCASED] ObColor, v UTF8String }
+ObHolder ::= SEQUENCE { m ObMap, n ObNames OPTIONAL, o [NOT OBJECT] ObMap }
+END

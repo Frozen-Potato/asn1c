@@ -1,0 +1,14 @@
+JerUnwrappedExtensible DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Inner ::= [JER:UNWRAPPED] CHOICE {
+    p	 INTEGER,
+    ...
+}
+
+Bad ::= [JER:UNWRAPPED] CHOICE {
+    a	 UTF8String,
+    b	 Inner
+}
+
+END

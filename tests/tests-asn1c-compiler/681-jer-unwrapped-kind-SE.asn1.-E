@@ -1,0 +1,9 @@
+JerUnwrappedKind DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad ::= [JER:UNWRAPPED] CHOICE {
+    a	 UTF8String,
+    b	 IA5String
+}
+
+END

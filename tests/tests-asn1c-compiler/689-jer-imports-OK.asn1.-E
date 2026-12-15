@@ -1,0 +1,32 @@
+JerImports DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Use ::= SEQUENCE {
+    a	 Plain,
+    b	 [JER:NOT UNWRAPPED] Plain,
+    c	 Wrapped
+}
+
+ENCODING-CONTROL JER
+    [UNWRAPPED] ALL IMPORTS FROM JerExport
+END
+
+JerExport DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Plain ::= CHOICE {
+    n	 INTEGER,
+    s	 UTF8String
+}
+
+Wrapped ::= [JER:UNWRAPPED] CHOICE {
+    m	 BOOLEAN,
+    t	 UTF8String
+}
+
+Local ::= SEQUENCE {
+    a	 Plain,
+    b	 Wrapped
+}
+
+END

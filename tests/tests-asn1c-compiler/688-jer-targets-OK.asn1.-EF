@@ -1,0 +1,69 @@
+JerTargets DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Plain ::= CHOICE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT UTF8String
+}
+
+Cancelled ::= [JER:NOT UNWRAPPED] CHOICE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT UTF8String
+}
+
+Inherited ::= Plain
+
+Pair ::= SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT BOOLEAN
+}
+
+Unarrayed ::= [JER:NOT ARRAY] SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT BOOLEAN
+}
+
+Group ::= SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    ...,
+ SEQUENCE {
+        b	 [TAG:1] IMPLICIT INTEGER,    
+        c	 [TAG:2] IMPLICIT BOOLEAN OPTIONAL
+    } OPTIONAL
+}
+
+Settled ::= SET {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT BOOLEAN
+}
+
+Map ::= SET OF SEQUENCE {
+        key	 [TAG:0] IMPLICIT UTF8String,    
+        value	 [TAG:1] IMPLICIT Pair
+    }
+
+List ::= [JER:NOT OBJECT] Map
+
+Holder ::= SEQUENCE {
+    c	 [TAG:0] EXPLICIT CHOICE {
+        x	 [TAG:0] IMPLICIT BOOLEAN,    
+        y	 [TAG:1] IMPLICIT UTF8String
+    },
+    d	 [TAG:1] EXPLICIT Cancelled,
+    e	 [TAG:2] IMPLICIT SEQUENCE {
+        z	 [TAG:0] IMPLICIT INTEGER
+    },
+    f	 [TAG:3] IMPLICIT SET OF SEQUENCE {
+            key	 [TAG:0] IMPLICIT IA5String,        
+            value	 [TAG:1] EXPLICIT Plain
+        },
+    g	 [JER:NOT ARRAY] [TAG:4] IMPLICIT SEQUENCE {
+        z	 [TAG:0] IMPLICIT INTEGER
+    }
+}
+
+ENCODING-CONTROL JER
+    [UNWRAPPED] CHOICE
+    [ARRAY] SEQUENCE
+    [OBJECT] SET OF
+END

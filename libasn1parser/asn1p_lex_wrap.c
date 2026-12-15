@@ -487,10 +487,16 @@ jer_parse_instruction(const int *tokens, const YYSTYPE *values, int count,
     struct asn1p_jer_change **tail;
 
     if(count <= negate) return 0;
-    for(kind = 0; kind < A1J_KIND_COUNT; kind++)
-        if(jer_word(tokens[negate], &values[negate],
-                    asn1p_jer_instruction_names[kind])) break;
+    for(kind = 0; kind < A1J_KIND_COUNT; kind++) {
+        /* OBJECT is also the reserved word of OBJECT IDENTIFIER. */
+        if(kind == A1J_OBJECT ? tokens[negate] == TOK_OBJECT
+           : jer_word(tokens[negate], &values[negate],
+                      asn1p_jer_instruction_names[kind])) break;
+    }
     if(kind == A1J_KIND_COUNT || (negate && count != 2)) return 0;
+    /* UNWRAPPED, ARRAY and OBJECT are keywords alone (X.697 14.1.1,
+     * 17.1.1, 19.1.1). */
+    if(kind >= A1J_UNWRAPPED && count != 1 + negate) return 0;
 
     ins = calloc(1, sizeof(*ins));
     if(!ins) return -1;
@@ -499,7 +505,7 @@ jer_parse_instruction(const int *tokens, const YYSTYPE *values, int count,
     ins->negate = negate;
     tail = &ins->changes;
 
-    while(!negate) {
+    while(!negate && kind < A1J_UNWRAPPED) {
         struct asn1p_jer_change *change = calloc(1, sizeof(*change));
         if(!change) goto no_memory;
         *tail = change;

@@ -26,7 +26,9 @@ enum asn1p_jer_target_kind {
     A1J_TARGET_IMPORTS
 };
 
-enum asn1p_jer_kind { A1J_NAME, A1J_TEXT, A1J_KIND_COUNT };
+enum asn1p_jer_kind {
+    A1J_NAME, A1J_TEXT, A1J_UNWRAPPED, A1J_ARRAY, A1J_OBJECT, A1J_KIND_COUNT
+};
 enum asn1p_jer_case {
     A1J_LITERAL, A1J_CAPITALIZED, A1J_UPPERCASED, A1J_UPPERCAMELCASED,
     A1J_LOWERCASED, A1J_LOWERCAMELCASED
@@ -49,6 +51,15 @@ struct asn1p_jer_instruction {
 struct asn1p_jer_prefix {
     struct asn1p_jer_instruction *instructions[A1J_KIND_COUNT];
 };
+
+/* The kinds of JSON value that a type can produce (X.697 19.2.2). */
+#define A1JK_NULL   0x01u
+#define A1JK_FALSE  0x02u
+#define A1JK_TRUE   0x04u
+#define A1JK_NUMBER 0x08u
+#define A1JK_STRING 0x10u
+#define A1JK_ARRAY  0x20u
+#define A1JK_OBJECT 0x40u
 
 struct asn1p_jer_instruction *asn1p_jer_retain(struct asn1p_jer_instruction *);
 void asn1p_jer_release(struct asn1p_jer_instruction *);

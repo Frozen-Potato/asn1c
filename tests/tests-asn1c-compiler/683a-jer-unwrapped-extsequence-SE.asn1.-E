@@ -1,0 +1,14 @@
+JerUnwrappedExtSeq DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad ::= [JER:UNWRAPPED] CHOICE {
+    s1	 SEQUENCE {
+        a	 INTEGER,    
+        ...
+    },
+    s2	 SEQUENCE {
+        b	 INTEGER
+    }
+}
+
+END

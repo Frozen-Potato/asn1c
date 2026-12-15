@@ -1,0 +1,9 @@
+JerUnwrappedReal DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad ::= [JER:UNWRAPPED] CHOICE {
+    a	 REAL,
+    b	 UTF8String
+}
+
+END

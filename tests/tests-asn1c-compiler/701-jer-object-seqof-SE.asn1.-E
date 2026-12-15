@@ -1,0 +1,9 @@
+JerObjectSeqOf DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad ::= [JER:OBJECT] SEQUENCE OF SEQUENCE {
+        key	 UTF8String,    
+        value	 INTEGER
+    }
+
+END

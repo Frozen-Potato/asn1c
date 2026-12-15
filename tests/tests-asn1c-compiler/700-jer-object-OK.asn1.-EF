@@ -1,0 +1,69 @@
+JerObject DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Color ::= ENUMERATED {
+    red(0),
+    green(1),
+    blue(2)
+}
+
+Map ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 [TAG:0] IMPLICIT UTF8String,    
+        value	 [TAG:1] IMPLICIT INTEGER
+    }
+
+Names ::= [JER:OBJECT] SET OF SEQUENCE {
+        k	 [TAG:0] IMPLICIT IA5String,    
+        v	 [TAG:1] IMPLICIT SEQUENCE {
+            a	 [TAG:0] IMPLICIT INTEGER,        
+            b	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL
+        }
+    }
+
+ByColor ::= [JER:OBJECT] SET OF SEQUENCE {
+        c	 [JER:TEXT ALL AS UPPERCASED] [TAG:0] IMPLICIT Color,    
+        v	 [TAG:1] IMPLICIT UTF8String
+    }
+
+Nested ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 [TAG:0] IMPLICIT VisibleString,    
+        value	 [JER:OBJECT] [TAG:1] IMPLICIT SET OF SEQUENCE {
+                key	 [TAG:0] IMPLICIT BMPString,            
+                value	 [TAG:1] IMPLICIT BOOLEAN
+            }
+    }
+
+Sized ::= [JER:OBJECT] SET (SIZE(1..2)) OF SEQUENCE {
+        key	 [TAG:0] IMPLICIT NumericString,    
+        value	 [TAG:1] IMPLICIT NULL
+    }
+
+Elem ::= SEQUENCE {
+    k	 [TAG:0] IMPLICIT PrintableString,
+    v	 [JER:ARRAY] [TAG:1] IMPLICIT SEQUENCE {
+        x	 [TAG:0] IMPLICIT INTEGER,    
+        y	 [TAG:1] IMPLICIT UTF8String
+    }
+}
+
+Referenced ::= [JER:OBJECT] SET OF Elem
+
+Alias ::= Map
+
+Plain ::= [JER:NOT OBJECT] Map
+
+Again ::= [JER:OBJECT] Plain
+
+Holder ::= SEQUENCE {
+    m	 [TAG:0] IMPLICIT Map,
+    n	 [JER:NAME AS "names"] [TAG:1] IMPLICIT Names OPTIONAL,
+    o	 [JER:NOT OBJECT] [TAG:2] IMPLICIT Map,
+    ...
+}
+
+Choice ::= CHOICE {
+    m	 [TAG:0] IMPLICIT Map,
+    l	 [TAG:1] IMPLICIT SEQUENCE OF Map
+}
+
+END

@@ -1,0 +1,51 @@
+JER-Examples DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+PersonnelRecord ::= SET {
+    name	 Name,
+    title	 VisibleString,
+    number	 EmployeeNumber,
+    dateOfHire	 [JER:NAME AS "date of hire"] Date,
+    nameOfSpouse	 [JER:NAME AS "name of spouse"] Name,
+    category	 [JER:TEXT employee AS "#", contractor AS "@"] ENUMERATED {
+        employee,    
+        contractor
+    },
+    children	 SEQUENCE OF ChildInformation DEFAULT {},
+    assignedVehicle	 [JER:NAME AS "assigned vehicle"] Vehicle,
+    certificate	 [JER:BASE64] OCTET STRING
+}
+
+ChildInformation ::= SET {
+    name	 Name,
+    dateOfBirth	 [JER:NAME AS "date of birth"] Date
+}
+
+Name ::= SEQUENCE {
+    givenName	 VisibleString,
+    initial	 VisibleString,
+    familyName	 VisibleString
+}
+
+EmployeeNumber ::= INTEGER
+
+Date ::= VisibleString (SIZE(8))
+
+Vehicle ::= [JER:UNWRAPPED] CHOICE {
+    bicycle	 ENUMERATED {
+        road,    
+        mountain,    
+        hybrid
+    },
+    car	 MakeAndModel,
+    other	 INTEGER
+}
+
+MakeAndModel ::= SEQUENCE {
+    make	 UTF8String,
+    model	 UTF8String
+}
+
+ENCODING-CONTROL JER
+    [ARRAY] SEQUENCE
+END

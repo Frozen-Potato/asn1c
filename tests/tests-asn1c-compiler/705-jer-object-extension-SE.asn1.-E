@@ -1,0 +1,17 @@
+JerObjectExtension DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad1 ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 UTF8String,    
+        value	 INTEGER,    
+        ...
+    }
+
+Bad2 ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 UTF8String,    
+        value	 INTEGER,    
+        ...,    
+        extra	 BOOLEAN OPTIONAL
+    }
+
+END

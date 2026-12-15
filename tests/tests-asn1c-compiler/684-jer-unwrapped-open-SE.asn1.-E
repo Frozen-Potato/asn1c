@@ -1,0 +1,14 @@
+JerUnwrappedOpen DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	
+}
+
+Bad ::= [JER:UNWRAPPED] CHOICE {
+    a	 INTEGER,
+    b	 CL.&Type
+}
+
+END

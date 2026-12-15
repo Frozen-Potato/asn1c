@@ -1,0 +1,4 @@
+JerUnwrappedBits DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+-- A BIT STRING of one size is a JSON string (X.697 24.2)
+Bad1 ::= [UNWRAPPED] CHOICE { a BIT STRING (SIZE(8)), b UTF8String }
+END

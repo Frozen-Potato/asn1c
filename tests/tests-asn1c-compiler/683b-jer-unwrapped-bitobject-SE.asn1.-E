@@ -1,0 +1,11 @@
+JerUnwrappedBitObject DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad ::= [JER:UNWRAPPED] CHOICE {
+    a	 BIT STRING,
+    b	 SEQUENCE {
+        x	 INTEGER
+    }
+}
+
+END

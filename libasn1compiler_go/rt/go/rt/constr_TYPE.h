@@ -74,11 +74,26 @@ typedef struct asn_jer_constraints_s {
     const char *wire_name; /* Optional JER NAME override for members */
     unsigned int flags;    /* Instruction-specific flags */
     const asn_jer_enum_text_t *enum_text; /* TEXT map, terminated by a NULL text */
+    /* UNWRAPPED CHOICE: for each alternative, the kinds of JSON value it
+     * produces (ASN_JER_K_* bits), X.697 19.2.2. NULL otherwise. */
+    const unsigned int *alt_kinds;
 } asn_jer_constraints_t;
 
 /* X.697 7.2.1 e): plain CONTAINING, with no ENCODED BY. */
 #define ASN_JER_CONTAINING 0x04u
 #define ASN_JER_BASE64 0x08u
+/* The final UNWRAPPED (X.697 19), ARRAY (14) and OBJECT (17) instructions. */
+#define ASN_JER_UNWRAPPED 0x10u
+#define ASN_JER_ARRAY 0x20u
+#define ASN_JER_OBJECT 0x40u
+/* The kinds of JSON value (the bits of asn_jer_constraints_t.alt_kinds). */
+#define ASN_JER_K_NULL 0x01u
+#define ASN_JER_K_FALSE 0x02u
+#define ASN_JER_K_TRUE 0x04u
+#define ASN_JER_K_NUMBER 0x08u
+#define ASN_JER_K_STRING 0x10u
+#define ASN_JER_K_ARRAY 0x20u
+#define ASN_JER_K_OBJECT 0x40u
 
 /* Flags used by the jer_encode() and (*jer_type_encoder_f) */
 enum jer_encoder_flags_e {

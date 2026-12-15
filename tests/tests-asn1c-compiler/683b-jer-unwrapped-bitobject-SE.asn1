@@ -1,0 +1,4 @@
+JerUnwrappedBitObject DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+-- A BIT STRING of variable size is an object (X.697 24.3)
+Bad ::= [UNWRAPPED] CHOICE { a BIT STRING, b SEQUENCE { x INTEGER } }
+END

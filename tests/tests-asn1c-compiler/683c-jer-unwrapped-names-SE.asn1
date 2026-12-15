@@ -1,0 +1,7 @@
+JerUnwrappedNames DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+-- NAME makes the member names equal (X.697 19.2.3)
+Bad ::= [UNWRAPPED] CHOICE {
+    s1 SEQUENCE { a INTEGER },
+    s2 SEQUENCE { b [NAME AS "a"] INTEGER }
+}
+END

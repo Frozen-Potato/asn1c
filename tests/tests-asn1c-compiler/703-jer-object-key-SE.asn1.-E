@@ -1,0 +1,24 @@
+JerObjectKey DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad1 ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 INTEGER,    
+        value	 INTEGER
+    }
+
+Bad2 ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 OCTET STRING,    
+        value	 INTEGER
+    }
+
+Bad3 ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 TeletexString,    
+        value	 INTEGER
+    }
+
+Bad4 ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 BOOLEAN,    
+        value	 INTEGER
+    }
+
+END

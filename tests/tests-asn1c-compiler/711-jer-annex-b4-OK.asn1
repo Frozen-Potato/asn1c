@@ -1,0 +1,44 @@
+-- OK: Everything is fine
+-- The definitions of X.697 Annex B.4 with the JER encoding control section of
+-- B.4. B.4 does not define MyReal: the definition of Annex A.4 is used. The
+-- Annex writes a NAME ["_A_"] for a [NAME AS "_A_"] prefix.
+JER-Examples4 DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+MyEnumerated ::= ENUMERATED { red, yellow, green }
+
+MyEnumerated2 ::= [TEXT ALL AS UPPERCASED] MyEnumerated
+
+MyEnumerated3 ::= [NOT TEXT] MyEnumerated
+
+MyOctetString ::= [BASE64] OCTET STRING
+
+MyReal ::= REAL (0 |
+     WITH COMPONENTS { mantissa (-999999999999.. 999999999999), base (10), exponent (-100..100)})
+
+MySequence1 ::= SEQUENCE {
+     a    [NAME AS "_A_"] INTEGER OPTIONAL,
+     b    [NAME AS "_B_"] BOOLEAN,
+     c    [NAME AS "_C_"] UTF8String
+}
+
+MySequence2 ::= [ARRAY] SEQUENCE {
+     x    MyReal,
+     y    MySequence1,
+     ...
+}
+
+MySequenceOf2 ::= SEQUENCE OF MySequence1
+
+MySetOf ::= SET OF SEQUENCE {
+     key        UTF8String,
+     value SEQUENCE {
+           a          INTEGER,
+           b          BOOLEAN OPTIONAL
+     }
+}
+
+MySetOf2 ::= [OBJECT] MySetOf
+
+ENCODING-CONTROL JER
+     [TEXT ALL AS CAPITALIZED] ENUMERATED
+END

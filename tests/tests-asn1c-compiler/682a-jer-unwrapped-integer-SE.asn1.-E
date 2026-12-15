@@ -1,0 +1,13 @@
+JerUnwrappedInteger DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Choice ::= CHOICE {
+    a	 INTEGER
+}
+
+Bad ::= SEQUENCE {
+    m	 [JER:UNWRAPPED] INTEGER,
+    n	 Choice
+}
+
+END

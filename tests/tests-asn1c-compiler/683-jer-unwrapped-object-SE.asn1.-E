@@ -1,0 +1,17 @@
+JerUnwrappedObject DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad ::= [JER:UNWRAPPED] CHOICE {
+    s1	 SEQUENCE {
+        a	 INTEGER,    
+        b	 BOOLEAN,    
+        c	 BOOLEAN OPTIONAL
+    },
+    s2	 SEQUENCE {
+        a	 INTEGER,    
+        b	 BOOLEAN OPTIONAL,    
+        c	 BOOLEAN
+    }
+}
+
+END

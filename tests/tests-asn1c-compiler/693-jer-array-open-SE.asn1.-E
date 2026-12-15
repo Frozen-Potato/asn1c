@@ -1,0 +1,14 @@
+JerArrayOpen DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	
+}
+
+Bad ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    b	 CL.&Type OPTIONAL
+}
+
+END

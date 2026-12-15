@@ -1,0 +1,44 @@
+JER-Examples4 DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+MyEnumerated ::= ENUMERATED {
+    red(0),
+    yellow(1),
+    green(2)
+}
+
+MyEnumerated2 ::= [JER:TEXT ALL AS UPPERCASED] MyEnumerated
+
+MyEnumerated3 ::= [JER:NOT TEXT] MyEnumerated
+
+MyOctetString ::= [JER:BASE64] OCTET STRING
+
+MyReal ::= REAL (0 | WITH COMPONENTS { mantissa (-999999999999..999999999999), base (10), exponent (-100..100) })
+
+MySequence1 ::= SEQUENCE {
+    a	 [JER:NAME AS "_A_"] [TAG:0] IMPLICIT INTEGER OPTIONAL,
+    b	 [JER:NAME AS "_B_"] [TAG:1] IMPLICIT BOOLEAN,
+    c	 [JER:NAME AS "_C_"] [TAG:2] IMPLICIT UTF8String
+}
+
+MySequence2 ::= [JER:ARRAY] SEQUENCE {
+    x	 [TAG:0] IMPLICIT MyReal,
+    y	 [TAG:1] IMPLICIT MySequence1,
+    ...
+}
+
+MySequenceOf2 ::= SEQUENCE OF MySequence1
+
+MySetOf ::= SET OF SEQUENCE {
+        key	 [TAG:0] IMPLICIT UTF8String,    
+        value	 [TAG:1] IMPLICIT SEQUENCE {
+            a	 [TAG:0] IMPLICIT INTEGER,        
+            b	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL
+        }
+    }
+
+MySetOf2 ::= [JER:OBJECT] MySetOf
+
+ENCODING-CONTROL JER
+    [TEXT ALL AS CAPITALIZED] ENUMERATED
+END

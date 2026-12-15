@@ -1,0 +1,24 @@
+JerUnwrappedBitForms DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad1 ::= [JER:UNWRAPPED] CHOICE {
+    a	 BIT STRING (SIZE(8) EXCEPT SIZE(9)),
+    b	 UTF8String
+}
+
+Bad2 ::= [JER:UNWRAPPED] CHOICE {
+    a	 BIT STRING (SIZE(8)),
+    b	 UTF8String
+}
+
+Bad3 ::= [JER:UNWRAPPED] CHOICE {
+    a	 BIT STRING (SIZE(8) ^ SIZE(8..16)),
+    b	 UTF8String
+}
+
+Bad4 ::= [JER:UNWRAPPED] CHOICE {
+    a	 BIT STRING (SIZE(8) | SIZE(8)),
+    b	 UTF8String
+}
+
+END

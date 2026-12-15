@@ -1,0 +1,9 @@
+JerUnwrappedBitForms DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+-- A BIT STRING of one size is a JSON string (X.697 24.2), also when the
+-- constraint is written below EXCEPT, in parentheses, as an INTERSECTION or as
+-- a UNION of two sizes of the same value (X.697 7.2.4 to 7.2.6)
+Bad1 ::= [UNWRAPPED] CHOICE { a BIT STRING (SIZE(8) EXCEPT SIZE(9)), b UTF8String }
+Bad2 ::= [UNWRAPPED] CHOICE { a BIT STRING ((SIZE(8))), b UTF8String }
+Bad3 ::= [UNWRAPPED] CHOICE { a BIT STRING (SIZE(8) ^ SIZE(8..16)), b UTF8String }
+Bad4 ::= [UNWRAPPED] CHOICE { a BIT STRING (SIZE(8) | SIZE(8)), b UTF8String }
+END

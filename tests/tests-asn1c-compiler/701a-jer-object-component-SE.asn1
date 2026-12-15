@@ -1,0 +1,6 @@
+JerObjectComponent DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+Bad1 ::= [OBJECT] SET OF INTEGER
+Bad2 ::= [OBJECT] SET OF SET { key UTF8String, value INTEGER }
+Bad3 ::= [OBJECT] SET OF CHOICE { key UTF8String, value INTEGER }
+Bad4 ::= [OBJECT] SEQUENCE { key UTF8String, value INTEGER }
+END

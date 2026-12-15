@@ -1,0 +1,14 @@
+JerUnwrappedNull DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Inner ::= [JER:UNWRAPPED] CHOICE {
+    c	 NULL,
+    d	 INTEGER
+}
+
+Bad ::= [JER:UNWRAPPED] CHOICE {
+    a	 NULL,
+    b	 Inner
+}
+
+END

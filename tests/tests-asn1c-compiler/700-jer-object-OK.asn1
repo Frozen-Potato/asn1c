@@ -1,0 +1,41 @@
+-- OK: Everything is fine
+-- X.697 17 and 30.3: OBJECT set-ofs, with string and enumerated keys, a
+-- constraint, nesting, inheritance and cancellation.
+JerObject DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+Color ::= ENUMERATED { red, green, blue }
+
+Map ::= [OBJECT] SET OF SEQUENCE { key UTF8String, value INTEGER }
+
+Names ::= [OBJECT] SET OF SEQUENCE {
+    k IA5String,
+    v SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+}
+
+-- The name is the text of the enumeration item (30.3.2 a)
+ByColor ::= [OBJECT] SET OF SEQUENCE { c [TEXT ALL AS UPPERCASED] Color, v UTF8String }
+
+Nested ::= [OBJECT] SET OF SEQUENCE {
+    key VisibleString,
+    value [OBJECT] SET OF SEQUENCE { key BMPString, value BOOLEAN }
+}
+
+Sized ::= [OBJECT] SET SIZE(1..2) OF SEQUENCE { key NumericString, value NULL }
+
+Elem ::= SEQUENCE { k PrintableString, v [ARRAY] SEQUENCE { x INTEGER, y UTF8String } }
+Referenced ::= [OBJECT] SET OF Elem
+
+Alias ::= Map
+Plain ::= [NOT OBJECT] Map
+Again ::= [OBJECT] Plain
+
+Holder ::= SEQUENCE {
+    m Map,
+    n [NAME AS "names"] Names OPTIONAL,
+    o [NOT OBJECT] Map,
+    ...
+}
+
+Choice ::= CHOICE { m Map, l SEQUENCE OF Map }
+
+END

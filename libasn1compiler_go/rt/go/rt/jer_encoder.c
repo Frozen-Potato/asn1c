@@ -106,6 +106,12 @@ jer_member_name(const asn_TYPE_member_t *member) {
     return constraints && constraints->wire_name ? constraints->wire_name : member->name;
 }
 
+const asn_jer_constraints_t *
+jer_effective_constraints(const asn_TYPE_descriptor_t *td,
+                          const asn_jer_constraints_t *constraints) {
+    return constraints ? constraints : td->encoding_constraints.jer_constraints;
+}
+
 /*
  * This is a helper function for jer_fprint, which directs all incoming data
  * into the provided file descriptor.

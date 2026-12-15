@@ -28,11 +28,11 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
     const asn_TYPE_member_t *elm;
     const void *memb_ptr;
     const char *mname;
+    const asn_jer_constraints_t *cts;
     ssize_t name_size;
     unsigned present;
     int jmin = (flags & JER_F_MINIFIED);
 
-    (void)constraints;
     if(!sptr) ASN__ENCODE_FAILED;
 
     present = CHOICE_variant_get_presence(td, sptr);
@@ -52,6 +52,24 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
         return elm->type->op->jer_encoder(
             elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
             ilevel, flags, cb, app_key);
+    }
+
+    cts = jer_effective_constraints(td, constraints);
+    if(cts && (cts->flags & ASN_JER_UNWRAPPED)) {
+        /* X.697 31.2: the encoding of the chosen alternative alone. An open
+         * type alternative is not allowed (X.697 19.2.4). */
+        void *ucopy = NULL;
+        if(elm->flags & ATF_OPEN_TYPE) ASN__ENCODE_FAILED;
+        if(elm->flags & ATF_OUTER_REF) {
+            ucopy = SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+            if(!ucopy) ASN__ENCODE_FAILED;
+            memb_ptr = ucopy;
+        }
+        tmper = elm->type->op->jer_encoder(
+            elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
+            ilevel, flags, cb, app_key);
+        if(ucopy) FREEMEM(ucopy);
+        return tmper;
     }
 
     ASN__CALLBACK("{", 1);
@@ -96,6 +114,111 @@ cb_failed:
     ASN__ENCODE_FAILED;
 }
 
+/*
+ * X.697 19.2.3: whether the JSON object holds the members of the SEQUENCE or
+ * SET type mtd: every name is one of its components, every component that is
+ * neither OPTIONAL nor DEFAULT is there.
+ */
+static int
+CHOICE__jer_object_fits(const asn_TYPE_descriptor_t *mtd, const char *buf,
+                        size_t size) {
+    jer_cursor_t cur;
+    const char *key, *val;
+    size_t key_size, val_size, i;
+    int ret, fits = 1;
+    unsigned char *seen;
+
+    if(!mtd->elements || !mtd->elements_count) return 0;
+    seen = (unsigned char *)CALLOC(mtd->elements_count, 1);
+    if(!seen) return 0;
+    if(jer_object_open(&cur, buf, size)) {
+        FREEMEM(seen);
+        return 0;
+    }
+    while((ret = jer_object_next(&cur, &key, &key_size, &val, &val_size)) == 1) {
+        for(i = 0; i < mtd->elements_count; i++)
+            if(jer_key_equals(key, key_size, jer_member_name(&mtd->elements[i])))
+                break;
+        if(i == mtd->elements_count) {
+            fits = 0;
+            break;
+        }
+        seen[i] = 1;
+    }
+    if(ret < 0) fits = 0;
+    for(i = 0; fits && i < mtd->elements_count; i++) {
+        const asn_TYPE_member_t *elm = &mtd->elements[i];
+        if(!seen[i] && !elm->optional && !elm->default_value_set) fits = 0;
+    }
+    FREEMEM(seen);
+    return fits;
+}
+
+/*
+ * X.697 31.2: the alternative of an UNWRAPPED choice is found from the kind of
+ * the JSON value (19.2.2: one alternative per kind), and for a JSON object
+ * from the member names (19.2.3). Returns the index of the alternative among
+ * the known ones, or (size_t)-1.
+ */
+static size_t
+CHOICE__jer_unwrapped_pick(const asn_TYPE_descriptor_t *td,
+                           const asn_jer_constraints_t *cts, size_t known,
+                           const char *value, size_t value_size) {
+    unsigned bit;
+    size_t edx, found = (size_t)-1, candidates = 0;
+
+    if(!cts->alt_kinds || !value_size) return (size_t)-1;
+    switch(value[0]) {
+    case 'n': bit = ASN_JER_K_NULL; break;
+    case 'f': bit = ASN_JER_K_FALSE; break;
+    case 't': bit = ASN_JER_K_TRUE; break;
+    case '"': bit = ASN_JER_K_STRING; break;
+    case '[': bit = ASN_JER_K_ARRAY; break;
+    case '{': bit = ASN_JER_K_OBJECT; break;
+    default:
+        if(value[0] == '-' || (value[0] >= '0' && value[0] <= '9')) {
+            bit = ASN_JER_K_NUMBER;
+            break;
+        }
+        return (size_t)-1;
+    }
+    for(edx = 0; edx < known; edx++) {
+        if(!(cts->alt_kinds[edx] & bit)) continue;
+        if(!candidates++) found = edx;
+    }
+    if(candidates <= 1) return found;
+    /* Several alternatives produce an object: by the names */
+    for(edx = 0; edx < known; edx++) {
+        if(!(cts->alt_kinds[edx] & bit)) continue;
+        if(CHOICE__jer_object_fits(td->elements[edx].type, value, value_size))
+            return edx;
+    }
+    return (size_t)-1;
+}
+
+/*
+ * The value of an UNWRAPPED choice may be a number or a literal (true, false,
+ * null) that ends the buffer: as for the primitive types, that is complete
+ * (jer_value_span() would wait for a delimiter).
+ */
+static int
+CHOICE__jer_unwrapped_span(const void *buf, size_t size, size_t *vs,
+                           size_t *ve) {
+    const char *p = (const char *)buf;
+    size_t i = size ? jer_whitespace_span(buf, size) : 0;
+    int ret = jer_value_span(buf, size, vs, ve);
+    if(ret != 0 || i >= size || p[i] == '"' || p[i] == '{' || p[i] == '[')
+        return ret;
+    for(*vs = i; i < size; i++) {
+        unsigned char c = (unsigned char)p[i];
+        if(!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')
+             || (c >= 'A' && c <= 'Z') || c == '-' || c == '+' || c == '.'))
+            return 0;
+    }
+    *ve = size;
+    return 1;
+}
+
 asn_dec_rval_t
 CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td,
@@ -115,10 +238,49 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     void **memb_ptr2;
     int ret;
 
-    (void)constraints;
-    ret = jer_value_span(buf_ptr, size, &vs, &ve);
+    const asn_jer_constraints_t *cts = jer_effective_constraints(td, constraints);
+    if(cts && (cts->flags & ASN_JER_UNWRAPPED))
+        ret = CHOICE__jer_unwrapped_span(buf_ptr, size, &vs, &ve);
+    else
+        ret = jer_value_span(buf_ptr, size, &vs, &ve);
     if(ret == 0) ASN__DECODE_STARVED;
-    if(ret < 0 || jer_object_open(&cur, buf_ptr, size)) ASN__DECODE_FAILED;
+    if(ret < 0) ASN__DECODE_FAILED;
+    if(cts && (cts->flags & ASN_JER_UNWRAPPED)) {
+        known = td->elements_count - (CHOICE_has_unknown(td) ? 1 : 0);
+        edx = CHOICE__jer_unwrapped_pick(td, cts, known,
+                                         (const char *)buf_ptr + vs, ve - vs);
+        if(*sptr == 0) {
+            *sptr = CALLOC(1, specs->struct_size);
+            if(*sptr == 0) ASN__DECODE_FAILED;
+        }
+        st = *sptr;
+        val = (const char *)buf_ptr + vs;
+        val_size = ve - vs;
+        if(edx == (size_t)-1) {
+            /* A value that is none of the alternatives: refused in a CHOICE
+             * with no extension marker, else an alternative of a later
+             * version (X.680 6 b), kept, or skipped. */
+            if(specs->ext_start < 0) ASN__DECODE_FAILED;
+            if(CHOICE_has_unknown(td)) {
+                elm = &td->elements[td->elements_count - 1];
+                if(!elm->type->op->jer_decoder) ASN__DECODE_FAILED;
+                if(CHOICE_variant_set_presence(td, st, td->elements_count))
+                    ASN__DECODE_FAILED;
+                memb_ptr = (char *)st + elm->memb_offset;
+                memb_ptr2 = &memb_ptr;
+                tmprval = elm->type->op->jer_decoder(
+                    opt_codec_ctx, elm->type,
+                    elm->encoding_constraints.jer_constraints, memb_ptr2,
+                    val, val_size);
+                if(tmprval.code != RC_OK) ASN__DECODE_FAILED;
+            }
+            rval.consumed = ve + jer_whitespace_span(
+                                     (const char *)buf_ptr + ve, size - ve);
+            return rval;
+        }
+        goto alternative;
+    }
+    if(jer_object_open(&cur, buf_ptr, size)) ASN__DECODE_FAILED;
 
     if(*sptr == 0) {
         *sptr = CALLOC(1, specs->struct_size);
@@ -165,6 +327,7 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         return rval;
     }
 
+alternative:
     elm = &td->elements[edx];
     if(!elm->type->op->jer_decoder && !(elm->flags & ATF_OPEN_TYPE))
         ASN__DECODE_FAILED;

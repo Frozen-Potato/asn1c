@@ -1,0 +1,31 @@
+-- OK: Everything is fine
+-- X.697 12.3 and 13: UNWRAPPED, ARRAY and OBJECT assigned to all CHOICE,
+-- SEQUENCE and SET OF types by a JER encoding control section, overridden and
+-- cancelled by prefixes, inherited by a reference.
+JerTargets DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+Plain ::= CHOICE { a INTEGER, b UTF8String }
+Cancelled ::= [NOT UNWRAPPED] CHOICE { a INTEGER, b UTF8String }
+Inherited ::= Plain
+
+Pair ::= SEQUENCE { a INTEGER, b BOOLEAN }
+Unarrayed ::= [NOT ARRAY] SEQUENCE { a INTEGER, b BOOLEAN }
+Group ::= SEQUENCE { a INTEGER, ..., [[ b INTEGER, c BOOLEAN OPTIONAL ]] }
+Settled ::= SET { a INTEGER, b BOOLEAN }
+
+Map ::= SET OF SEQUENCE { key UTF8String, value Pair }
+List ::= [NOT OBJECT] Map
+
+Holder ::= SEQUENCE {
+    c CHOICE { x BOOLEAN, y UTF8String },
+    d Cancelled,
+    e SEQUENCE { z INTEGER },
+    f SET OF SEQUENCE { key IA5String, value Plain },
+    g [NOT ARRAY] SEQUENCE { z INTEGER }
+}
+
+ENCODING-CONTROL JER
+    [UNWRAPPED] CHOICE
+    [ARRAY] SEQUENCE
+    [OBJECT] SET OF
+END

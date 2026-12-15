@@ -436,6 +436,7 @@ asn1p_expr_free(asn1p_expr_t *expr) {
         free(expr->jer_name);
         for(size_t i = 0; i < expr->jer_text_count; i++) free(expr->jer_text_names[i]);
         free(expr->jer_text_names);
+        free(expr->jer_alt_kinds);
 		asn1p_ref_free(expr->reference);
 		asn1p_constraint_free(expr->constraints);
 		asn1p_constraint_free(expr->combined_constraints);

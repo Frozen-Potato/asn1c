@@ -1,0 +1,23 @@
+JerUnwrappedGo DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+UwChoice ::= [UNWRAPPED] CHOICE {
+  a INTEGER,
+  b NULL,
+  c BOOLEAN,
+  d UTF8String,
+  e SEQUENCE OF INTEGER,
+  f SEQUENCE { w ENUMERATED { enabled } OPTIONAL }
+}
+UwWrapped ::= CHOICE { a SEQUENCE { q BOOLEAN }, b UniversalString }
+UwAlias ::= [UNWRAPPED] UwWrapped
+UwHolder ::= SEQUENCE {
+  v UwChoice,
+  o UwAlias OPTIONAL,
+  l SEQUENCE OF UwChoice,
+  n [NAME AS "plain"] [NOT UNWRAPPED] UwAlias
+}
+UwObjects ::= [UNWRAPPED] CHOICE {
+  p SEQUENCE { left INTEGER, shared BOOLEAN OPTIONAL },
+  q SET { right [NAME AS "left2"] INTEGER, shared BOOLEAN OPTIONAL },
+  s [ARRAY] SEQUENCE { x INTEGER, y BOOLEAN }
+}
+END

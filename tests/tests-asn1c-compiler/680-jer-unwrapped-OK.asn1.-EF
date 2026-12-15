@@ -1,0 +1,103 @@
+JerUnwrapped DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+MyChoice1 ::= CHOICE {
+    a	 [TAG:0] IMPLICIT SEQUENCE {
+        q	 [TAG:0] IMPLICIT BOOLEAN
+    },
+    b	 [TAG:1] IMPLICIT UniversalString
+}
+
+MyChoice2 ::= [JER:UNWRAPPED] MyChoice1
+
+MyChoice3 ::= [JER:UNWRAPPED] CHOICE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT NULL,
+    c	 [TAG:2] IMPLICIT BOOLEAN,
+    d	 [TAG:3] IMPLICIT UTF8String,
+    e	 [TAG:4] IMPLICIT SEQUENCE OF INTEGER,
+    f	 [TAG:5] IMPLICIT SEQUENCE {
+        w	 [TAG:0] IMPLICIT ENUMERATED {
+            enabled(0)
+        } OPTIONAL
+    }
+}
+
+MyChoice4 ::= CHOICE {
+    s1	 [TAG:0] IMPLICIT SEQUENCE {
+        a	 [TAG:0] IMPLICIT INTEGER,    
+        b	 [TAG:1] IMPLICIT BOOLEAN,    
+        c	 [TAG:2] IMPLICIT BOOLEAN OPTIONAL
+    },
+    s2	 [TAG:1] IMPLICIT SEQUENCE {
+        a	 [TAG:0] IMPLICIT INTEGER,    
+        b	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL,    
+        c	 [TAG:2] IMPLICIT BOOLEAN
+    }
+}
+
+MyChoice5 ::= [JER:UNWRAPPED] CHOICE {
+    s1	 [TAG:0] IMPLICIT SEQUENCE {
+        a	 [TAG:0] IMPLICIT INTEGER,    
+        b	 [TAG:1] IMPLICIT BOOLEAN,    
+        c	 [TAG:2] IMPLICIT BOOLEAN OPTIONAL
+    },
+    s2	 [JER:ARRAY] [TAG:1] IMPLICIT SEQUENCE {
+        a	 [TAG:0] IMPLICIT INTEGER,    
+        b	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL,    
+        c	 [TAG:2] IMPLICIT BOOLEAN
+    }
+}
+
+Inner ::= [JER:UNWRAPPED] CHOICE {
+    i	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT BOOLEAN
+}
+
+Outer ::= [JER:UNWRAPPED] CHOICE {
+    n	 [TAG:0] EXPLICIT Inner,
+    s	 [TAG:1] IMPLICIT UTF8String,
+    o	 [TAG:2] IMPLICIT SEQUENCE {
+        x	 [TAG:0] IMPLICIT INTEGER
+    }
+}
+
+Named ::= [JER:UNWRAPPED] CHOICE {
+    p	 [TAG:0] IMPLICIT SEQUENCE {
+        left	 [TAG:0] IMPLICIT INTEGER,    
+        shared	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL
+    },
+    q	 [TAG:1] IMPLICIT SET {
+        right	 [JER:NAME AS "left2"] [TAG:0] IMPLICIT INTEGER,    
+        shared	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL
+    }
+}
+
+Extensible ::= [JER:UNWRAPPED] CHOICE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    ...,
+    b	 [TAG:1] IMPLICIT BOOLEAN
+}
+
+Kinds ::= [JER:UNWRAPPED] CHOICE {
+    bits	 [TAG:0] IMPLICIT BIT STRING (SIZE(8)),
+    real	 [TAG:1] IMPLICIT REAL (WITH COMPONENTS { mantissa, base (10), exponent }),
+    flag	 [TAG:2] IMPLICIT BOOLEAN,
+    nothing	 [TAG:3] IMPLICIT NULL
+}
+
+Kinds2 ::= [JER:UNWRAPPED] CHOICE {
+    bits	 [TAG:0] IMPLICIT BIT STRING,
+    octets	 [TAG:1] IMPLICIT OCTET STRING,
+    list	 [TAG:2] IMPLICIT SEQUENCE OF INTEGER
+}
+
+Container ::= SEQUENCE {
+    v	 [TAG:0] EXPLICIT MyChoice3,
+    o	 [TAG:1] EXPLICIT MyChoice2 OPTIONAL,
+    l	 [TAG:2] IMPLICIT SEQUENCE OF MyChoice3,
+    p	 [JER:NAME AS "five"] [TAG:3] EXPLICIT MyChoice5,
+    w	 [JER:NOT UNWRAPPED] [TAG:4] EXPLICIT MyChoice2
+}
+
+END

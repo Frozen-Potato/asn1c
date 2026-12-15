@@ -1,0 +1,18 @@
+-- OK: Everything is fine
+-- X.697 14.2 restricts only the components that can be absent: a mandatory
+-- NULL, a mandatory extensible UNWRAPPED choice and a mandatory open type are
+-- allowed in an ARRAY sequence.
+JerArrayMandatory DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type }
+Tbl CL ::= { { &id 1, &Type INTEGER } | { &id 2, &Type UTF8String } | { &id 3, &Type BOOLEAN } }
+
+Mandatory ::= [ARRAY] SEQUENCE {
+    n NULL,
+    u [UNWRAPPED] CHOICE { a INTEGER, b NULL, ..., c UTF8String },
+    id CL.&id({Tbl}),
+    val CL.&Type({Tbl}{@id}),
+    last BOOLEAN OPTIONAL
+}
+
+END

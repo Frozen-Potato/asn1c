@@ -1,0 +1,104 @@
+JerArray DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pair ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    b	 UTF8String
+}
+
+Opt ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    b	 BOOLEAN OPTIONAL,
+    c	 UTF8String OPTIONAL,
+    d	 INTEGER DEFAULT 5
+}
+
+Ext ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    ...,
+    b	 BOOLEAN OPTIONAL,
+ SEQUENCE {
+        c	 INTEGER,    
+        d	 UTF8String OPTIONAL
+    } OPTIONAL
+}
+
+Tail ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    ...,
+    b	 BOOLEAN OPTIONAL,
+    ...,
+    c	 UTF8String
+}
+
+WithNull ::= [JER:ARRAY] SEQUENCE {
+    n	 NULL,
+    v	 INTEGER
+}
+
+Alias ::= Pair
+
+Plain ::= [JER:NOT ARRAY] Pair
+
+Again ::= [JER:ARRAY] Plain
+
+Inner ::= [JER:ARRAY] SEQUENCE {
+    x	 [JER:NAME AS "ignored"] INTEGER,
+    y	 [JER:ARRAY] SEQUENCE {
+        z	 BOOLEAN
+    } OPTIONAL
+}
+
+Outer ::= SEQUENCE {
+    p	 Pair,
+    q	 Opt OPTIONAL,
+    r	 SEQUENCE OF Alias,
+    s	 [JER:NAME AS "inner"] Inner,
+    t	 Plain
+}
+
+Choice ::= [JER:ARRAY] SEQUENCE {
+    c	 CHOICE {
+        i	 INTEGER,    
+        s	 UTF8String
+    },
+    u	 [JER:UNWRAPPED] CHOICE {
+        n	 INTEGER,    
+        t	 UTF8String
+    } OPTIONAL
+}
+
+NullChoiceF ::= SEQUENCE {
+    x	 INTEGER
+}
+
+NullChoiceG ::= SEQUENCE {
+    y	 INTEGER
+}
+
+NullChoice ::= [JER:UNWRAPPED] CHOICE {
+    a	 INTEGER,
+    b	 UTF8String,
+    c	 BOOLEAN,
+    d	 NULL,
+    e	 SEQUENCE OF INTEGER,
+    f	 NullChoiceF,
+    ...,
+    g	 NullChoiceG
+}
+
+TrailNull ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    b	 BOOLEAN OPTIONAL,
+    c	 NullChoice,
+    d	 UTF8String OPTIONAL,
+    ...,
+    e	 INTEGER OPTIONAL
+}
+
+OnlyNull ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    b	 NULL
+}
+
+END

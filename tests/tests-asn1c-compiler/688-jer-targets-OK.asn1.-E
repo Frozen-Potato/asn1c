@@ -1,0 +1,69 @@
+JerTargets DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Plain ::= CHOICE {
+    a	 INTEGER,
+    b	 UTF8String
+}
+
+Cancelled ::= [JER:NOT UNWRAPPED] CHOICE {
+    a	 INTEGER,
+    b	 UTF8String
+}
+
+Inherited ::= Plain
+
+Pair ::= SEQUENCE {
+    a	 INTEGER,
+    b	 BOOLEAN
+}
+
+Unarrayed ::= [JER:NOT ARRAY] SEQUENCE {
+    a	 INTEGER,
+    b	 BOOLEAN
+}
+
+Group ::= SEQUENCE {
+    a	 INTEGER,
+    ...,
+ SEQUENCE {
+        b	 INTEGER,    
+        c	 BOOLEAN OPTIONAL
+    } OPTIONAL
+}
+
+Settled ::= SET {
+    a	 INTEGER,
+    b	 BOOLEAN
+}
+
+Map ::= SET OF SEQUENCE {
+        key	 UTF8String,    
+        value	 Pair
+    }
+
+List ::= [JER:NOT OBJECT] Map
+
+Holder ::= SEQUENCE {
+    c	 CHOICE {
+        x	 BOOLEAN,    
+        y	 UTF8String
+    },
+    d	 Cancelled,
+    e	 SEQUENCE {
+        z	 INTEGER
+    },
+    f	 SET OF SEQUENCE {
+            key	 IA5String,        
+            value	 Plain
+        },
+    g	 [JER:NOT ARRAY] SEQUENCE {
+        z	 INTEGER
+    }
+}
+
+ENCODING-CONTROL JER
+    [UNWRAPPED] CHOICE
+    [ARRAY] SEQUENCE
+    [OBJECT] SET OF
+END

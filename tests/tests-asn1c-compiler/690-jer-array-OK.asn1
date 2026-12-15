@@ -1,0 +1,65 @@
+-- OK: Everything is fine
+-- X.697 14 and 27.2: ARRAY sequences, optional and default components,
+-- extension additions and groups, trailing root components, inheritance and
+-- cancellation.
+JerArray DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+Pair ::= [ARRAY] SEQUENCE { a INTEGER, b UTF8String }
+
+Opt ::= [ARRAY] SEQUENCE {
+    a INTEGER,
+    b BOOLEAN OPTIONAL,
+    c UTF8String OPTIONAL,
+    d INTEGER DEFAULT 5
+}
+
+Ext ::= [ARRAY] SEQUENCE {
+    a INTEGER,
+    ...,
+    b BOOLEAN OPTIONAL,
+    [[ c INTEGER, d UTF8String OPTIONAL ]]
+}
+
+-- The trailing root component c is an element before the addition b
+Tail ::= [ARRAY] SEQUENCE {
+    a INTEGER,
+    ...,
+    b BOOLEAN OPTIONAL,
+    ...,
+    c UTF8String
+}
+
+WithNull ::= [ARRAY] SEQUENCE { n NULL, v INTEGER }
+
+Alias ::= Pair
+Plain ::= [NOT ARRAY] Pair
+Again ::= [ARRAY] Plain
+
+Inner ::= [ARRAY] SEQUENCE { x [NAME AS "ignored"] INTEGER, y [ARRAY] SEQUENCE { z BOOLEAN } OPTIONAL }
+
+Outer ::= SEQUENCE {
+    p Pair,
+    q Opt OPTIONAL,
+    r SEQUENCE OF Alias,
+    s [NAME AS "inner"] Inner,
+    t Plain
+}
+
+Choice ::= [ARRAY] SEQUENCE {
+    c CHOICE { i INTEGER, s UTF8String },
+    u [UNWRAPPED] CHOICE { n INTEGER, t UTF8String } OPTIONAL
+}
+
+-- 27.2.2: the null of a present mandatory component may be left out at the end
+NullChoiceF ::= SEQUENCE { x INTEGER }
+NullChoiceG ::= SEQUENCE { y INTEGER }
+NullChoice ::= [UNWRAPPED] CHOICE {
+    a INTEGER, b UTF8String, c BOOLEAN, d NULL, e SEQUENCE OF INTEGER, f NullChoiceF,
+    ..., g NullChoiceG
+}
+TrailNull ::= [ARRAY] SEQUENCE {
+    a INTEGER, b BOOLEAN OPTIONAL, c NullChoice, d UTF8String OPTIONAL, ..., e INTEGER OPTIONAL
+}
+OnlyNull ::= [ARRAY] SEQUENCE { a INTEGER, b NULL }
+
+END

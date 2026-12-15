@@ -1,0 +1,4 @@
+JerUnwrappedReal DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+-- A REAL can be the string "INF" (X.697 23.2): it meets the UTF8String
+Bad ::= [UNWRAPPED] CHOICE { a REAL, b UTF8String }
+END

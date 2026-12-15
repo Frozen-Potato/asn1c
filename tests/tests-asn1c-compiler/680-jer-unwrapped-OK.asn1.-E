@@ -1,0 +1,103 @@
+JerUnwrapped DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+MyChoice1 ::= CHOICE {
+    a	 SEQUENCE {
+        q	 BOOLEAN
+    },
+    b	 UniversalString
+}
+
+MyChoice2 ::= [JER:UNWRAPPED] MyChoice1
+
+MyChoice3 ::= [JER:UNWRAPPED] CHOICE {
+    a	 INTEGER,
+    b	 NULL,
+    c	 BOOLEAN,
+    d	 UTF8String,
+    e	 SEQUENCE OF INTEGER,
+    f	 SEQUENCE {
+        w	 ENUMERATED {
+            enabled
+        } OPTIONAL
+    }
+}
+
+MyChoice4 ::= CHOICE {
+    s1	 SEQUENCE {
+        a	 INTEGER,    
+        b	 BOOLEAN,    
+        c	 BOOLEAN OPTIONAL
+    },
+    s2	 SEQUENCE {
+        a	 INTEGER,    
+        b	 BOOLEAN OPTIONAL,    
+        c	 BOOLEAN
+    }
+}
+
+MyChoice5 ::= [JER:UNWRAPPED] CHOICE {
+    s1	 SEQUENCE {
+        a	 INTEGER,    
+        b	 BOOLEAN,    
+        c	 BOOLEAN OPTIONAL
+    },
+    s2	 [JER:ARRAY] SEQUENCE {
+        a	 INTEGER,    
+        b	 BOOLEAN OPTIONAL,    
+        c	 BOOLEAN
+    }
+}
+
+Inner ::= [JER:UNWRAPPED] CHOICE {
+    i	 INTEGER,
+    b	 BOOLEAN
+}
+
+Outer ::= [JER:UNWRAPPED] CHOICE {
+    n	 Inner,
+    s	 UTF8String,
+    o	 SEQUENCE {
+        x	 INTEGER
+    }
+}
+
+Named ::= [JER:UNWRAPPED] CHOICE {
+    p	 SEQUENCE {
+        left	 INTEGER,    
+        shared	 BOOLEAN OPTIONAL
+    },
+    q	 SET {
+        right	 [JER:NAME AS "left2"] INTEGER,    
+        shared	 BOOLEAN OPTIONAL
+    }
+}
+
+Extensible ::= [JER:UNWRAPPED] CHOICE {
+    a	 INTEGER,
+    ...,
+    b	 BOOLEAN
+}
+
+Kinds ::= [JER:UNWRAPPED] CHOICE {
+    bits	 BIT STRING (SIZE(8)),
+    real	 REAL (WITH COMPONENTS { mantissa, base (10), exponent }),
+    flag	 BOOLEAN,
+    nothing	 NULL
+}
+
+Kinds2 ::= [JER:UNWRAPPED] CHOICE {
+    bits	 BIT STRING,
+    octets	 OCTET STRING,
+    list	 SEQUENCE OF INTEGER
+}
+
+Container ::= SEQUENCE {
+    v	 MyChoice3,
+    o	 MyChoice2 OPTIONAL,
+    l	 SEQUENCE OF MyChoice3,
+    p	 [JER:NAME AS "five"] MyChoice5,
+    w	 [JER:NOT UNWRAPPED] MyChoice2
+}
+
+END

@@ -1,0 +1,86 @@
+-- OK: Everything is fine
+-- X.697 19 and 31.2: UNWRAPPED choices (the examples of X.697 Annex B.5), an
+-- UNWRAPPED choice in a choice, in components, extensible, and in a SEQUENCE OF.
+JerUnwrapped DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+MyChoice1 ::= CHOICE {
+     a    SEQUENCE { q BOOLEAN },
+     b    UniversalString
+}
+
+MyChoice2 ::= [UNWRAPPED] MyChoice1
+
+MyChoice3 ::= [UNWRAPPED] CHOICE {
+     a    INTEGER,
+     b    NULL,
+     c    BOOLEAN,
+     d    UTF8String,
+     e    SEQUENCE OF INTEGER,
+     f    SEQUENCE { w ENUMERATED { enabled } OPTIONAL }
+}
+
+MyChoice4 ::= CHOICE {
+     s1   SEQUENCE {
+          a     INTEGER,
+          b     BOOLEAN,
+          c     BOOLEAN OPTIONAL
+     },
+     s2   SEQUENCE {
+          a     INTEGER,
+          b     BOOLEAN OPTIONAL,
+          c     BOOLEAN
+     }
+}
+
+MyChoice5 ::= [UNWRAPPED] CHOICE {
+     s1   SEQUENCE {
+          a     INTEGER,
+          b     BOOLEAN,
+          c     BOOLEAN OPTIONAL
+     },
+     s2   [ARRAY] SEQUENCE {
+          a     INTEGER,
+          b     BOOLEAN OPTIONAL,
+          c     BOOLEAN
+     }
+}
+
+-- A choice in a choice: the kinds of the inner one count (19.2.2)
+Inner ::= [UNWRAPPED] CHOICE { i INTEGER, b BOOLEAN }
+Outer ::= [UNWRAPPED] CHOICE { n Inner, s UTF8String, o SEQUENCE { x INTEGER } }
+
+-- Object alternatives told apart by a mandatory member name (19.2.3), NAME
+-- counts
+Named ::= [UNWRAPPED] CHOICE {
+     p    SEQUENCE { left INTEGER, shared BOOLEAN OPTIONAL },
+     q    SET { right [NAME AS "left2"] INTEGER, shared BOOLEAN OPTIONAL }
+}
+
+-- An extensible UNWRAPPED choice: a value of a later version is kept
+Extensible ::= [UNWRAPPED] CHOICE { a INTEGER, ..., b BOOLEAN }
+
+-- Kinds: a fixed size BIT STRING is a string, a REAL with base 10 only
+-- constraint is a number, BASE64 octets are a string
+Kinds ::= [UNWRAPPED] CHOICE {
+     bits   BIT STRING (SIZE(8)),
+     real   REAL (WITH COMPONENTS { mantissa, base (10), exponent }),
+     flag   BOOLEAN,
+     nothing NULL
+}
+
+-- A variable size BIT STRING is an object, an OCTET STRING a string
+Kinds2 ::= [UNWRAPPED] CHOICE {
+     bits   BIT STRING,
+     octets OCTET STRING,
+     list   SEQUENCE OF INTEGER
+}
+
+Container ::= SEQUENCE {
+     v    MyChoice3,
+     o    MyChoice2 OPTIONAL,
+     l    SEQUENCE OF MyChoice3,
+     p    [NAME AS "five"] MyChoice5,
+     w    [NOT UNWRAPPED] MyChoice2
+}
+
+END

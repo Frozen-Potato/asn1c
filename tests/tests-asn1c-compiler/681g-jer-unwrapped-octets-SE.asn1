@@ -1,0 +1,4 @@
+JerUnwrappedOctets DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+-- BASE64 octets are a string; with CONTAINING they can also be an object
+Bad ::= [UNWRAPPED] CHOICE { a [BASE64] OCTET STRING, b IA5String }
+END

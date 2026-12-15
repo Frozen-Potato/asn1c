@@ -19,6 +19,141 @@
  * they are stored. The SIZE constraint is checked by asn_check_constraints().
  */
 
+/*
+ * X.697 17, 30.3: a SET OF SEQUENCE { key, value } with the final OBJECT
+ * instruction is a JSON object with one member for each item: the name is the
+ * JER encoding of the key (a JSON string), the value that of the value. The
+ * names are not required to differ (30.3 says nothing of it): each member is
+ * one item.
+ */
+static const void *
+SET_OF__jer_memb(const void *sptr, const asn_TYPE_member_t *elm) {
+    if(elm->flags & ATF_POINTER)
+        return *(const void *const *)((const char *)sptr + elm->memb_offset);
+    return (const void *)((const char *)sptr + elm->memb_offset);
+}
+
+static asn_enc_rval_t
+SET_OF__encode_jer_object(const asn_TYPE_descriptor_t *td, const void *sptr,
+                          int ilevel, enum jer_encoder_flags_e flags,
+                          asn_app_consume_bytes_f *cb, void *app_key) {
+    asn_enc_rval_t er = {0, 0, 0};
+    const asn_TYPE_member_t *elm = td->elements;
+    const asn_anonymous_set_ *list = _A_CSET_FROM_VOID(sptr);
+    const asn_TYPE_descriptor_t *pair;
+    const asn_TYPE_member_t *key_elm, *val_elm;
+    int jmin = (flags & JER_F_MINIFIED);
+    int i, any = 0;
+
+    if(!sptr || !elm) ASN__ENCODE_FAILED;
+    pair = elm->type;
+    if(!pair->elements || pair->elements_count != 2) ASN__ENCODE_FAILED;
+    key_elm = &pair->elements[0];
+    val_elm = &pair->elements[1];
+    if(!key_elm->type->op->jer_encoder || !val_elm->type->op->jer_encoder
+       || ((key_elm->flags | val_elm->flags) & (ATF_OPEN_TYPE | ATF_OUTER_REF)))
+        ASN__ENCODE_FAILED;
+
+    ASN__CALLBACK("{", 1);
+    for(i = 0; i < list->count; i++) {
+        asn_enc_rval_t tmper;
+        const void *item = list->array[i];
+        const void *key_ptr, *val_ptr;
+        if(!item) continue;
+        key_ptr = SET_OF__jer_memb(item, key_elm);
+        val_ptr = SET_OF__jer_memb(item, val_elm);
+        if(!key_ptr || !val_ptr) ASN__ENCODE_FAILED;
+
+        if(any) ASN__CALLBACK(",", 1);
+        any = 1;
+        if(!jmin) ASN__TEXT_INDENT(1, ilevel + 1);
+        tmper = key_elm->type->op->jer_encoder(
+            key_elm->type, key_elm->encoding_constraints.jer_constraints,
+            key_ptr, ilevel + 1, flags, cb, app_key);
+        if(tmper.encoded == -1) return tmper;
+        er.encoded += tmper.encoded;
+        ASN__CALLBACK(": ", jmin ? 1 : 2);
+        tmper = val_elm->type->op->jer_encoder(
+            val_elm->type, val_elm->encoding_constraints.jer_constraints,
+            val_ptr, ilevel + 1, flags, cb, app_key);
+        if(tmper.encoded == -1) return tmper;
+        er.encoded += tmper.encoded;
+    }
+    if(any && !jmin) ASN__TEXT_INDENT(1, ilevel);
+    ASN__CALLBACK("}", 1);
+
+    ASN__ENCODED_OK(er);
+cb_failed:
+    ASN__ENCODE_FAILED;
+}
+
+/* The decoder reads each member as the item written as an array (X.697 27.2) */
+static asn_dec_rval_t
+SET_OF__decode_jer_object(const asn_codec_ctx_t *opt_codec_ctx,
+                          const asn_TYPE_descriptor_t *td, void **sptr,
+                          const void *buf_ptr, size_t size) {
+    static const asn_jer_constraints_t as_array = {-1, 0, ASN_JER_ARRAY, 0, 0};
+    const asn_SET_OF_specifics_t *specs =
+        (const asn_SET_OF_specifics_t *)td->specifics;
+    const asn_TYPE_member_t *element = td->elements;
+    asn_dec_rval_t rval = {RC_OK, 0};
+    jer_cursor_t cur;
+    const char *key, *val;
+    size_t key_size, val_size, vs, ve;
+    asn_anonymous_set_ *list;
+    void *st;
+    int ret;
+
+    ret = jer_value_span(buf_ptr, size, &vs, &ve);
+    if(ret == 0) ASN__DECODE_STARVED;
+    if(ret < 0 || jer_object_open(&cur, buf_ptr, size)) ASN__DECODE_FAILED;
+    if(!element || !element->type->op->jer_decoder) ASN__DECODE_FAILED;
+
+    if(*sptr == 0) {
+        *sptr = CALLOC(1, specs->struct_size);
+        if(*sptr == 0) ASN__DECODE_FAILED;
+    }
+    st = *sptr;
+    list = _A_SET_FROM_VOID(st);
+
+    while((ret = jer_object_next(&cur, &key, &key_size, &val, &val_size)) == 1) {
+        asn_dec_rval_t tmprval;
+        void *item = 0;
+        char *pair;
+        size_t pair_size;
+
+        if(key_size >= (size_t)RSSIZE_MAX / 2 || val_size >= (size_t)RSSIZE_MAX / 2)
+            ASN__DECODE_FAILED;
+        pair_size = key_size + val_size + 6;
+        pair = (char *)MALLOC(pair_size);
+        if(!pair) ASN__DECODE_FAILED;
+        pair[0] = '[';
+        pair[1] = '"';
+        memcpy(pair + 2, key, key_size);
+        pair[2 + key_size] = '"';
+        pair[3 + key_size] = ',';
+        memcpy(pair + 4 + key_size, val, val_size);
+        pair[4 + key_size + val_size] = ']';
+        tmprval = element->type->op->jer_decoder(
+            opt_codec_ctx, element->type, &as_array, &item, pair,
+            pair_size - 1);
+        FREEMEM(pair);
+        if(tmprval.code != RC_OK) {
+            if(item) ASN_STRUCT_FREE(*element->type, item);
+            ASN__DECODE_FAILED;
+        }
+        if(ASN_SET_ADD(list, item) != 0) {
+            ASN_STRUCT_FREE(*element->type, item);
+            ASN__DECODE_FAILED;
+        }
+    }
+    if(ret < 0) ASN__DECODE_FAILED;
+
+    rval.consumed = ve + jer_whitespace_span((const char *)buf_ptr + ve,
+                                             size - ve);
+    return rval;
+}
+
 asn_enc_rval_t
 SET_OF_encode_jer(const asn_TYPE_descriptor_t *td,
                   const asn_jer_constraints_t *constraints, const void *sptr,
@@ -30,7 +165,10 @@ SET_OF_encode_jer(const asn_TYPE_descriptor_t *td,
     int jmin = (flags & JER_F_MINIFIED);
     int i;
 
-    (void)constraints;
+    const asn_jer_constraints_t *cts = jer_effective_constraints(td, constraints);
+
+    if(cts && (cts->flags & ASN_JER_OBJECT))
+        return SET_OF__encode_jer_object(td, sptr, ilevel, flags, cb, app_key);
     if(!sptr || !elm || !elm->type->op->jer_encoder) ASN__ENCODE_FAILED;
 
     ASN__CALLBACK("[", 1);
@@ -88,8 +226,10 @@ SET_OF_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     asn_anonymous_set_ *list;
     void *st;
     int ret;
+    const asn_jer_constraints_t *cts = jer_effective_constraints(td, constraints);
 
-    (void)constraints;
+    if(cts && (cts->flags & ASN_JER_OBJECT))
+        return SET_OF__decode_jer_object(opt_codec_ctx, td, sptr, buf_ptr, size);
     ret = jer_value_span(buf_ptr, size, &vs, &ve);
     if(ret == 0) ASN__DECODE_STARVED;
     if(ret < 0 || jer_array_open(&cur, buf_ptr, size)) ASN__DECODE_FAILED;

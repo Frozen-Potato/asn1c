@@ -1,0 +1,7 @@
+JerUnwrappedObject DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+-- The mandatory members of one are all members of the other
+Bad ::= [UNWRAPPED] CHOICE {
+    s1 SEQUENCE { a INTEGER, b BOOLEAN, c BOOLEAN OPTIONAL },
+    s2 SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL, c BOOLEAN }
+}
+END

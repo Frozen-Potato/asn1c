@@ -1,4 +1,20 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): C and Go JER honor the final UNWRAPPED, ARRAY and
+      OBJECT encoding instructions, from type prefixes and the JER encoding
+      control section, with inheritance and cancellation (X.697 9.9, 12, 13).
+      An UNWRAPPED choice is the encoding of its alternative, found on
+      decoding from the kind of the JSON value and the member names (X.697
+      19, 31.2); an ARRAY sequence is a JSON array, one element for each
+      component, null for an absent one, later elements of an extensible
+      type skipped (X.697 14, 27.2); an OBJECT set-of is a JSON object whose
+      member names are the keys (X.697 17, 30.3). asn1c refuses the final
+      instructions that break X.697 14.2, 17.2 and 19.2 (a choice whose
+      alternatives produce the same kind of JSON value, an ARRAY component
+      that can be absent and can be null, an OBJECT set-of that is not a
+      pair list with a string or enumerated key) and no longer ignores the
+      three instructions with a warning (KNOWN-ISSUES rows 407, 408, 409).
+      Rows 412-414 added. Tests: check-680, 688, 689, 690, 695, 700, 710,
+      711, check-680-711.sh.
     * Fixed (WIRE CHANGE): C and Go JER honor final BASE64, NAME and TEXT
       encoding instructions (X.697 15, 16, 18, 25.2), from type prefixes and
       the JER encoding control section, with inheritance and cancellation

@@ -31,7 +31,9 @@ const char *const asn1p_jer_case_names[] = {
     "LOWERCASED", "LOWERCAMELCASED", NULL
 };
 
-const char *const asn1p_jer_instruction_names[] = {"NAME", "TEXT"};
+const char *const asn1p_jer_instruction_names[] = {
+    "NAME", "TEXT", "UNWRAPPED", "ARRAY", "OBJECT"
+};
 
 struct asn1p_jer_instruction *
 asn1p_jer_retain(struct asn1p_jer_instruction *ins) {

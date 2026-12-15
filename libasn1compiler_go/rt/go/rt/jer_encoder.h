@@ -83,6 +83,14 @@ ssize_t jer_write_string(const char *text, size_t size,
 
 const char *jer_member_name(const asn_TYPE_member_t *member);
 
+/*
+ * The flags of the JER constraints that apply to a value: those the caller
+ * passes (the constraints of a component, which include what the component
+ * inherits), else those of the type (X.697 14, 17, 19).
+ */
+const asn_jer_constraints_t *jer_effective_constraints(
+    const asn_TYPE_descriptor_t *td, const asn_jer_constraints_t *constraints);
+
 #ifdef __cplusplus
 }
 #endif

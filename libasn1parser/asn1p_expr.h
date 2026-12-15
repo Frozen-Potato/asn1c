@@ -216,6 +216,15 @@ typedef struct asn1p_expr_s {
     const struct asn1p_jer_instruction *jer_text_final;
     char **jer_text_names;  /* In the terminal ENUMERATED's declaration order. */
     size_t jer_text_count;
+    /* Final UNWRAPPED, ARRAY and OBJECT instructions (X.697 14, 17, 19):
+     * ENABLE, or CANCEL when a negating instruction left none. */
+    enum asn1p_jer_base64 jer_unwrapped_final;
+    enum asn1p_jer_base64 jer_array_final;
+    enum asn1p_jer_base64 jer_object_final;
+    /* For a final UNWRAPPED choice: the kinds of JSON value (A1JK_ bits)
+     * each alternative can produce, in the order of the alternatives. */
+    unsigned int *jer_alt_kinds;
+    size_t jer_alt_count;
 
 	struct asn1p_expr_marker_s {
 		enum asn1p_expr_marker_e {

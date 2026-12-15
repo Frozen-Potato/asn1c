@@ -1,0 +1,103 @@
+JerArray DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pair ::= [JER:ARRAY] SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT UTF8String
+}
+
+Opt ::= [JER:ARRAY] SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL,
+    c	 [TAG:2] IMPLICIT UTF8String OPTIONAL,
+    d	 [TAG:3] IMPLICIT INTEGER DEFAULT 5
+}
+
+Ext ::= [JER:ARRAY] SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    ...,
+    b	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL,
+ SEQUENCE {
+        c	 [TAG:2] IMPLICIT INTEGER,    
+        d	 [TAG:3] IMPLICIT UTF8String OPTIONAL
+    } OPTIONAL
+}
+
+Tail ::= [JER:ARRAY] SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    c	 [TAG:1] IMPLICIT UTF8String,
+    ...,
+    b	 [TAG:2] IMPLICIT BOOLEAN OPTIONAL
+}
+
+WithNull ::= [JER:ARRAY] SEQUENCE {
+    n	 [TAG:0] IMPLICIT NULL,
+    v	 [TAG:1] IMPLICIT INTEGER
+}
+
+Alias ::= Pair
+
+Plain ::= [JER:NOT ARRAY] Pair
+
+Again ::= [JER:ARRAY] Plain
+
+Inner ::= [JER:ARRAY] SEQUENCE {
+    x	 [JER:NAME AS "ignored"] [TAG:0] IMPLICIT INTEGER,
+    y	 [JER:ARRAY] [TAG:1] IMPLICIT SEQUENCE {
+        z	 [TAG:0] IMPLICIT BOOLEAN
+    } OPTIONAL
+}
+
+Outer ::= SEQUENCE {
+    p	 [TAG:0] IMPLICIT Pair,
+    q	 [TAG:1] IMPLICIT Opt OPTIONAL,
+    r	 [TAG:2] IMPLICIT SEQUENCE OF Alias,
+    s	 [JER:NAME AS "inner"] [TAG:3] IMPLICIT Inner,
+    t	 [TAG:4] IMPLICIT Plain
+}
+
+Choice ::= [JER:ARRAY] SEQUENCE {
+    c	 [TAG:0] EXPLICIT CHOICE {
+        i	 [TAG:0] IMPLICIT INTEGER,    
+        s	 [TAG:1] IMPLICIT UTF8String
+    },
+    u	 [JER:UNWRAPPED] [TAG:1] EXPLICIT CHOICE {
+        n	 [TAG:0] IMPLICIT INTEGER,    
+        t	 [TAG:1] IMPLICIT UTF8String
+    } OPTIONAL
+}
+
+NullChoiceF ::= SEQUENCE {
+    x	 [TAG:0] IMPLICIT INTEGER
+}
+
+NullChoiceG ::= SEQUENCE {
+    y	 [TAG:0] IMPLICIT INTEGER
+}
+
+NullChoice ::= [JER:UNWRAPPED] CHOICE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT UTF8String,
+    c	 [TAG:2] IMPLICIT BOOLEAN,
+    d	 [TAG:3] IMPLICIT NULL,
+    e	 [TAG:4] IMPLICIT SEQUENCE OF INTEGER,
+    f	 [TAG:5] IMPLICIT NullChoiceF,
+    ...,
+    g	 [TAG:6] IMPLICIT NullChoiceG
+}
+
+TrailNull ::= [JER:ARRAY] SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL,
+    c	 [TAG:2] EXPLICIT NullChoice,
+    d	 [TAG:3] IMPLICIT UTF8String OPTIONAL,
+    ...,
+    e	 [TAG:4] IMPLICIT INTEGER OPTIONAL
+}
+
+OnlyNull ::= [JER:ARRAY] SEQUENCE {
+    a	 [TAG:0] IMPLICIT INTEGER,
+    b	 [TAG:1] IMPLICIT NULL
+}
+
+END

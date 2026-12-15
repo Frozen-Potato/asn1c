@@ -43,7 +43,26 @@ grep -Fq 'WARNING: [FOO:bar] encoding instruction' ok.err
 grep -Fq '[NAME AS "foo END bar"] ALL' ok.out
 grep -Fq 'encodings do not follow it' ok.err
 
-if "$asn1c" -S "$skel" -E -F bare_tag.asn1 >se.out 2>se.err; then
+if cat > forms.asn1 <<'EOF'
+M3 DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+A ::= [UNWRAPPED] CHOICE { a INTEGER, b UTF8String }
+B ::= [JER:ARRAY] SEQUENCE { a INTEGER }
+C ::= [OBJECT] SET OF SEQUENCE { key UTF8String, value INTEGER }
+D ::= [NOT UNWRAPPED] [XER:UNWRAPPED] CHOICE { a INTEGER }
+END
+EOF
+"$asn1c" -S "$skel" -E -F forms.asn1 >forms.out 2>forms.err
+# UNWRAPPED, ARRAY and OBJECT are honoured (X.697 14, 17, 19), not ignored
+if grep -Eq 'WARNING: \[(JER:)?(UNWRAPPED|ARRAY|OBJECT)\] encoding instruction' forms.err; then
+    exit 1
+fi
+grep -Fq 'A ::= [JER:UNWRAPPED] CHOICE' forms.out
+grep -Fq 'B ::= [JER:ARRAY] SEQUENCE' forms.out
+grep -Fq 'C ::= [JER:OBJECT] SET OF' forms.out
+grep -Fq 'D ::= [JER:NOT UNWRAPPED] CHOICE' forms.out
+grep -Fq 'WARNING: [XER:UNWRAPPED] encoding instruction' forms.err
+
+"$asn1c" -S "$skel" -E -F bare_tag.asn1 >se.out 2>se.err; then
     exit 1
 fi
 grep -Fq 'write [TAG:5]' se.err

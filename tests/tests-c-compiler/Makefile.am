@@ -345,6 +345,14 @@ TESTS += check-src/check-621.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-640.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-646.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-648.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-680.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-688.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-689.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-690.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-695.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-700.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-710.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-711.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

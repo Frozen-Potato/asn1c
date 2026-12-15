@@ -1,0 +1,35 @@
+JerArrayNull DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Bad1 ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    n	 NULL OPTIONAL
+}
+
+Bad2 ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    n	 NULL DEFAULT NULL
+}
+
+Inner ::= [JER:UNWRAPPED] CHOICE {
+    i	 INTEGER,
+    n	 NULL
+}
+
+Bad3 ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    c	 Inner OPTIONAL
+}
+
+Bad4 ::= [JER:ARRAY] SEQUENCE {
+    a	 INTEGER,
+    c	 [JER:UNWRAPPED] CHOICE {
+        x	 INTEGER,    
+        y	 [JER:UNWRAPPED] CHOICE {
+            z	 BOOLEAN,        
+            w	 NULL
+        }
+    } DEFAULT x: 1
+}
+
+END

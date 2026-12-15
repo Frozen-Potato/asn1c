@@ -1,0 +1,13 @@
+JerArrayInteger DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Inner ::= SEQUENCE {
+    a	 INTEGER
+}
+
+Bad ::= SEQUENCE {
+    m	 [JER:ARRAY] INTEGER,
+    n	 Inner
+}
+
+END

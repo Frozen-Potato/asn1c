@@ -1,0 +1,5 @@
+JerUnwrappedWrapped DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+-- A CHOICE without UNWRAPPED is a JSON object
+Inner ::= CHOICE { p INTEGER }
+Bad ::= [UNWRAPPED] CHOICE { a Inner, b SEQUENCE { x INTEGER } }
+END

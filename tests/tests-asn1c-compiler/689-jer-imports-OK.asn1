@@ -1,0 +1,17 @@
+-- OK: Everything is fine
+-- X.697 12.4: an instruction assigned to ALL IMPORTS FROM a module applies to
+-- the uses of the imported types in the importing module only; the exporting
+-- module and a third module keep their types as they were defined.
+JerImports DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Plain, Wrapped FROM JerExport;
+Use ::= SEQUENCE { a Plain, b [NOT UNWRAPPED] Plain, c Wrapped }
+ENCODING-CONTROL JER
+  [UNWRAPPED] ALL IMPORTS FROM JerExport
+END
+
+JerExport DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS Plain, Wrapped;
+Plain ::= CHOICE { n INTEGER, s UTF8String }
+Wrapped ::= [UNWRAPPED] CHOICE { m BOOLEAN, t UTF8String }
+Local ::= SEQUENCE { a Plain, b Wrapped }
+END

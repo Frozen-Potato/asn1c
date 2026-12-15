@@ -462,7 +462,7 @@ jer_target_matches(const struct asn1p_jer_target *target,
     case A1J_TARGET_OCTET_STRING:
         return expr->expr_type == ASN_BASIC_OCTET_STRING;
     case A1J_TARGET_SEQUENCE:
-        return expr->expr_type == ASN_CONSTR_SEQUENCE;
+        return expr->expr_type == ASN_CONSTR_SEQUENCE && !asn1f_is_ext_group(expr);
     case A1J_TARGET_SET_OF:
         return expr->expr_type == ASN_CONSTR_SET_OF;
     case A1J_TARGET_IMPORTS:
@@ -676,6 +676,471 @@ check_jer_contents(arg_t *arg, const asn1p_constraint_t *ct) {
     return result;
 }
 
+/*
+ * The final UNWRAPPED, ARRAY and OBJECT instructions of a type (X.697 14, 17,
+ * 19). A negating instruction leaves none: CANCEL tells the generator that a
+ * descriptor which would inherit one must not.
+ */
+static enum asn1p_jer_base64
+jer_form_for_type(arg_t *arg, asn1p_expr_t *expr, enum asn1p_jer_kind kind) {
+    const struct asn1p_jer_instruction *ins = jer_instruction_for_type(arg, expr, kind);
+    if(!ins) return A1J_BASE64_UNSET;
+    return ins->negate ? A1J_BASE64_CANCEL : A1J_BASE64_ENABLE;
+}
+
+/* A component or alternative whose type is an open type (X.681 14.2). */
+static int
+jer_is_open_type(const asn1p_expr_t *expr) {
+    if(expr->expr_type == ASN_TYPE_ANY || expr->expr_type == ASN_CONSTR_OPEN_TYPE)
+        return 1;
+    return expr->expr_type == A1TC_REFERENCE && expr->reference
+           && expr->reference->comp_count == 2
+           && expr->reference->components[1].lex_type == RLT_AmpUppercase;
+}
+
+static int
+jer_is_extensible(const asn1p_expr_t *expr) {
+    const asn1p_expr_t *member;
+    TQ_FOR(member, &expr->members, next)
+        if(member->expr_type == A1TC_EXTENSIBLE) return 1;
+    return 0;
+}
+
+/* X.697 7.2.1 e): a contents constraint with CONTAINING, no ENCODED BY. */
+static int
+jer_kinds_plain_contents(const asn1p_constraint_t *ct) {
+    if(!ct) return 0;
+    if(ct->type == ACT_CT_CTNG) return ct->value && !ct->encoding;
+    if(ct->type == ACT_CA_SET) {
+        unsigned int i;
+        for(i = 0; i < ct->el_count; i++)
+            if(jer_kinds_plain_contents(ct->elements[i])) return 1;
+    }
+    return 0;
+}
+
+/* X.697 7.2.1 a), 24.1 a): a BIT STRING of one size has the fixed form. */
+static int
+jer_kinds_fixed_bits(const asn1p_expr_t *expr) {
+    asn1cnst_range_t *range;
+    int fixed;
+    if(!expr->combined_constraints) return 0;
+    range = asn1constraint_compute_OER_range(
+        expr->Identifier, ASN_BASIC_BIT_STRING, expr->combined_constraints,
+        ACT_CT_SIZE, 0, 0, 0);
+    if(!range) return 0;
+    fixed = !range->incompatible && !range->not_OER_visible
+            && !range->extensible
+            && range->left.type == ARE_VALUE && range->right.type == ARE_VALUE
+            && range->left.value == range->right.value
+            && range->left.value >= 0;
+    asn1constraint_range_free(range);
+    return fixed;
+}
+
+/* X.697 23: number, string (the special values) or object (base 10). */
+static unsigned
+jer_kinds_real(const asn1p_expr_t *expr) {
+    asn1cnst_real_set_t set;
+    unsigned kinds = 0;
+    int b, only10 = 1;
+    if(!expr->combined_constraints)
+        return A1JK_NUMBER | A1JK_STRING | A1JK_OBJECT;
+    asn1constraint_real_set(expr->combined_constraints, &set);
+    if(set.universe || (set.n_boxes <= 0 && !set.special))
+        return A1JK_NUMBER | A1JK_STRING | A1JK_OBJECT;
+    for(b = 0; b < set.n_boxes; b++)
+        if(set.box[b].bases != ASN1CNST_REAL_BASE10) only10 = 0;
+    if(set.n_boxes > 0 && only10 && !set.special) return A1JK_NUMBER;
+    for(b = 0; b < set.n_boxes; b++) {
+        if(set.box[b].bases & ASN1CNST_REAL_BASE2) kinds |= A1JK_NUMBER;
+        if(set.box[b].bases & ASN1CNST_REAL_BASE10) kinds |= A1JK_OBJECT;
+    }
+    if(set.special & ASN1CNST_REAL_ZERO) kinds |= A1JK_NUMBER;
+    if(set.special & (ASN1CNST_REAL_PINF | ASN1CNST_REAL_MINF
+                      | ASN1CNST_REAL_NAN | ASN1CNST_REAL_NEGZERO))
+        kinds |= A1JK_STRING;
+    return kinds;
+}
+
+#define JER_KINDS_DEPTH 32
+struct jer_kinds_ctx {
+    const asn1p_expr_t *stack[JER_KINDS_DEPTH];
+    int depth;
+};
+
+/*
+ * The kinds of JSON value that the JER encodings of a type can be (X.697 20
+ * to 41), under the final encoding instructions and the JER-visible
+ * constraints. Zero when the type cannot be resolved. A recursive choice
+ * counts what it can produce without taking the recursion.
+ */
+static unsigned
+jer_kinds(arg_t *arg, asn1p_expr_t *expr, struct jer_kinds_ctx *kc) {
+    asn1p_expr_t *terminal;
+    asn1p_expr_t *member;
+    unsigned kinds = 0;
+    int i;
+
+    if(jer_is_open_type(expr))
+        return A1JK_NULL | A1JK_FALSE | A1JK_TRUE | A1JK_NUMBER | A1JK_STRING
+               | A1JK_ARRAY | A1JK_OBJECT;
+    terminal = asn1f_find_terminal_type(arg, expr);
+    if(!terminal) return 0;
+    if(jer_is_open_type(terminal))
+        return A1JK_NULL | A1JK_FALSE | A1JK_TRUE | A1JK_NUMBER | A1JK_STRING
+               | A1JK_ARRAY | A1JK_OBJECT;
+
+    switch(terminal->expr_type) {
+    case ASN_BASIC_BOOLEAN:
+        return A1JK_FALSE | A1JK_TRUE;
+    case ASN_BASIC_NULL:
+        return A1JK_NULL;
+    case ASN_BASIC_INTEGER:
+        return A1JK_NUMBER;
+    case ASN_BASIC_REAL:
+        return jer_kinds_real(expr);
+    case ASN_BASIC_BIT_STRING:
+        return jer_kinds_fixed_bits(expr) ? A1JK_STRING : A1JK_OBJECT;
+    case ASN_BASIC_OCTET_STRING:
+        if(jer_base64_for_type(arg, expr) == A1J_BASE64_ENABLE) return A1JK_STRING;
+        return jer_kinds_plain_contents(expr->combined_constraints)
+                   ? A1JK_STRING | A1JK_OBJECT : A1JK_STRING;
+    case ASN_BASIC_EXTERNAL:
+    case ASN_BASIC_EMBEDDED_PDV:
+    case ASN_BASIC_CHARACTER_STRING:
+    case ASN_CONSTR_SET:
+        return A1JK_OBJECT;
+    case ASN_CONSTR_SEQUENCE:
+        return jer_form_for_type(arg, expr, A1J_ARRAY) == A1J_BASE64_ENABLE
+                   ? A1JK_ARRAY : A1JK_OBJECT;
+    case ASN_CONSTR_SEQUENCE_OF:
+        return A1JK_ARRAY;
+    case ASN_CONSTR_SET_OF:
+        return jer_form_for_type(arg, expr, A1J_OBJECT) == A1J_BASE64_ENABLE
+                   ? A1JK_OBJECT : A1JK_ARRAY;
+    case ASN_CONSTR_CHOICE:
+        if(jer_form_for_type(arg, expr, A1J_UNWRAPPED) != A1J_BASE64_ENABLE)
+            return A1JK_OBJECT;
+        for(i = 0; i < kc->depth; i++)
+            if(kc->stack[i] == terminal) return 0;
+        if(kc->depth == JER_KINDS_DEPTH) return 0;
+        kc->stack[kc->depth++] = terminal;
+        TQ_FOR(member, &terminal->members, next) {
+            if(member->expr_type == A1TC_EXTENSIBLE) continue;
+            kinds |= jer_kinds(arg, member, kc);
+        }
+        kc->depth--;
+        return kinds;
+    default:
+        /* Enumerated, object identifiers, the character string types and
+         * the time types are JSON strings (X.697 22, 32 to 35, 38, 40). */
+        return A1JK_STRING;
+    }
+}
+
+static const struct {
+    unsigned bit;
+    const char *name;
+} jer_kind_names[] = {
+    {A1JK_NULL, "null"}, {A1JK_FALSE, "false"}, {A1JK_TRUE, "true"},
+    {A1JK_NUMBER, "number"}, {A1JK_STRING, "string"}, {A1JK_ARRAY, "array"},
+};
+
+/* The JSON member name of a component (X.697 27.3.2 a), 16.2). */
+static char *
+jer_wire_name(arg_t *arg, asn1p_expr_t *member) {
+    const struct asn1p_jer_instruction *ins;
+    if(member->jer_name) return strdup(member->jer_name);
+    ins = jer_instruction_for_type(arg, member, A1J_NAME);
+    if(ins && !ins->negate && ins->changes)
+        return jer_renamed_identifier(member->Identifier, ins->changes->casing,
+                                      ins->changes->literal);
+    return strdup(member->Identifier);
+}
+
+/* Whether a component named like that is in the set or sequence type. */
+static int
+jer_has_wire_name(arg_t *arg, asn1p_expr_t *type, const char *name) {
+    asn1p_expr_t *member;
+    TQ_FOR(member, &type->members, next) {
+        char *other;
+        int same;
+        if(member->expr_type == A1TC_EXTENSIBLE || !member->Identifier) continue;
+        other = jer_wire_name(arg, member);
+        if(!other) return 1;
+        same = !strcmp(other, name);
+        free(other);
+        if(same) return 1;
+    }
+    return 0;
+}
+
+/* X.697 19.2.3: a mandatory component of a that b has no component of. */
+static int
+jer_distinguishes(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
+    asn1p_expr_t *member;
+    TQ_FOR(member, &a->members, next) {
+        char *name;
+        int found;
+        if(member->expr_type == A1TC_EXTENSIBLE || !member->Identifier) continue;
+        if(member->marker.flags & (EM_OPTIONAL | EM_DEFAULT)) continue;
+        name = jer_wire_name(arg, member);
+        if(!name) return 1;
+        found = jer_has_wire_name(arg, b, name);
+        free(name);
+        if(!found) return 1;
+    }
+    return 0;
+}
+
+/* X.697 19.2: the restrictions of the final UNWRAPPED instruction. */
+static int
+jer_check_unwrapped(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
+    asn1p_expr_t *member;
+    struct jer_kinds_ctx kc;
+    const char *what = expr->Identifier ? expr->Identifier : "contained type";
+    size_t count = 0, n = 0, i, j;
+    unsigned seen_kinds = 0;
+    size_t objects = 0;
+    asn1p_expr_t **object_alt = NULL;
+    int result = 0;
+
+    memset(&kc, 0, sizeof(kc));
+    if(terminal->expr_type != ASN_CONSTR_CHOICE) {
+        FATAL("UNWRAPPED on %s at line %d requires a CHOICE type (X.697 19.2.1)",
+              what, expr->_lineno);
+        return -1;
+    }
+    TQ_FOR(member, &terminal->members, next)
+        if(member->expr_type != A1TC_EXTENSIBLE) count++;
+    free(expr->jer_alt_kinds);
+    expr->jer_alt_kinds = calloc(count + 1, sizeof(*expr->jer_alt_kinds));
+    object_alt = calloc(count + 1, sizeof(*object_alt));
+    if(!expr->jer_alt_kinds || !object_alt) {
+        free(object_alt);
+        return -1;
+    }
+    expr->jer_alt_count = count;
+
+    TQ_FOR(member, &terminal->members, next) {
+        asn1p_expr_t *mterm;
+        unsigned kinds;
+        if(member->expr_type == A1TC_EXTENSIBLE) continue;
+        memset(&kc, 0, sizeof(kc));
+        kc.stack[kc.depth++] = terminal;
+        kinds = jer_kinds(arg, member, &kc);
+        expr->jer_alt_kinds[n++] = kinds;
+        if(jer_is_open_type(member)) {
+            FATAL("UNWRAPPED choice %s at line %d has the open type alternative %s "
+                  "(X.697 19.2.4)", what, expr->_lineno,
+                  member->Identifier ? member->Identifier : "?");
+            result = -1;
+            continue;
+        }
+        mterm = asn1f_find_terminal_type(arg, member);
+        if(mterm && mterm->expr_type == ASN_CONSTR_CHOICE
+           && jer_form_for_type(arg, member, A1J_UNWRAPPED) == A1J_BASE64_ENABLE
+           && jer_is_extensible(mterm)) {
+            FATAL("UNWRAPPED choice %s at line %d has the extensible UNWRAPPED "
+                  "choice alternative %s (X.697 19.2.4)", what, expr->_lineno,
+                  member->Identifier ? member->Identifier : "?");
+            result = -1;
+            continue;
+        }
+        /* 19.2.2: at most one alternative of each kind of JSON value */
+        for(i = 0; i < sizeof(jer_kind_names) / sizeof(jer_kind_names[0]); i++) {
+            if((kinds & jer_kind_names[i].bit)
+               && (seen_kinds & jer_kind_names[i].bit)) {
+                FATAL("UNWRAPPED choice %s at line %d has two alternatives that "
+                      "produce a JSON %s, one is %s (X.697 19.2.2)", what,
+                      expr->_lineno, jer_kind_names[i].name,
+                      member->Identifier ? member->Identifier : "?");
+                result = -1;
+            }
+        }
+        seen_kinds |= kinds & ~A1JK_OBJECT;
+        if(kinds & A1JK_OBJECT) object_alt[objects++] = member;
+    }
+
+    /* 19.2.3: several object alternatives must be told apart by names */
+    if(objects > 1 && !result) {
+        for(i = 0; i < objects && !result; i++) {
+            asn1p_expr_t *mi = asn1f_find_terminal_type(arg, object_alt[i]);
+            if(!mi || (mi->expr_type != ASN_CONSTR_SEQUENCE
+                       && mi->expr_type != ASN_CONSTR_SET)
+               || jer_is_extensible(mi)
+               || jer_kinds(arg, object_alt[i], &kc) != A1JK_OBJECT) {
+                FATAL("UNWRAPPED choice %s at line %d: the alternative %s is one of "
+                      "several that produce a JSON object, it must be a SEQUENCE "
+                      "or SET without an extension marker (X.697 19.2.3)", what,
+                      expr->_lineno, object_alt[i]->Identifier ? object_alt[i]->Identifier : "?");
+                result = -1;
+            }
+        }
+        for(i = 0; i < objects && !result; i++) {
+            for(j = i + 1; j < objects && !result; j++) {
+                asn1p_expr_t *a = asn1f_find_terminal_type(arg, object_alt[i]);
+                asn1p_expr_t *b = asn1f_find_terminal_type(arg, object_alt[j]);
+                if(!jer_distinguishes(arg, a, b) && !jer_distinguishes(arg, b, a)) {
+                    FATAL("UNWRAPPED choice %s at line %d: the alternatives %s and %s "
+                          "both produce a JSON object, and neither has a mandatory "
+                          "component whose JSON member name the other lacks "
+                          "(X.697 19.2.3)", what, expr->_lineno,
+                          object_alt[i]->Identifier ? object_alt[i]->Identifier : "?",
+                          object_alt[j]->Identifier ? object_alt[j]->Identifier : "?");
+                    result = -1;
+                }
+            }
+        }
+    }
+    free(object_alt);
+    return result;
+}
+
+/* X.697 14.2: the restrictions of the final ARRAY instruction. */
+static int
+jer_check_array_members(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *type,
+                        int in_group, int *additions) {
+    asn1p_expr_t *member;
+    int result = 0;
+    const char *what = expr->Identifier ? expr->Identifier : "contained type";
+    TQ_FOR(member, &type->members, next) {
+        int restricted;
+        struct jer_kinds_ctx kc;
+        asn1p_expr_t *mterm;
+        if(member->expr_type == A1TC_EXTENSIBLE) {
+            if(!in_group) (*additions)++;
+            continue;
+        }
+        if(asn1f_is_ext_group(member)) {
+            if(jer_check_array_members(arg, expr, member, 1, additions))
+                result = -1;
+            continue;
+        }
+        restricted = in_group || (*additions == 1)
+                     || (member->marker.flags & (EM_OPTIONAL | EM_DEFAULT));
+        if(!restricted) continue;
+        memset(&kc, 0, sizeof(kc));
+        if(jer_is_open_type(member)) {
+            FATAL("ARRAY on %s at line %d: the component %s that can be absent is "
+                  "an open type (X.697 14.2)", what, expr->_lineno,
+                  member->Identifier ? member->Identifier : "?");
+            result = -1;
+            continue;
+        }
+        mterm = asn1f_find_terminal_type(arg, member);
+        if(mterm && mterm->expr_type == ASN_CONSTR_CHOICE
+           && jer_form_for_type(arg, member, A1J_UNWRAPPED) == A1J_BASE64_ENABLE
+           && jer_is_extensible(mterm)) {
+            FATAL("ARRAY on %s at line %d: the component %s that can be absent is "
+                  "an extensible UNWRAPPED choice (X.697 14.2)", what,
+                  expr->_lineno, member->Identifier ? member->Identifier : "?");
+            result = -1;
+            continue;
+        }
+        if(jer_kinds(arg, member, &kc) & A1JK_NULL) {
+            FATAL("ARRAY on %s at line %d: the component %s that can be absent "
+                  "produces the JSON token null for one of its values (X.697 14.2)",
+                  what, expr->_lineno,
+                  member->Identifier ? member->Identifier : "?");
+            result = -1;
+        }
+    }
+    return result;
+}
+
+static int
+jer_check_array(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
+    int additions = 0;
+    if(terminal->expr_type != ASN_CONSTR_SEQUENCE) {
+        FATAL("ARRAY on %s at line %d requires a SEQUENCE type (X.697 14.2)",
+              expr->Identifier ? expr->Identifier : "contained type", expr->_lineno);
+        return -1;
+    }
+    return jer_check_array_members(arg, expr, terminal, 0, &additions);
+}
+
+/* X.697 17.2: the restrictions of the final OBJECT instruction. */
+static int
+jer_check_object(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
+    const char *what = expr->Identifier ? expr->Identifier : "contained type";
+    asn1p_expr_t *component, *pair, *member, *key, *keyterm;
+    size_t count = 0;
+
+    if(terminal->expr_type != ASN_CONSTR_SET_OF) {
+        FATAL("OBJECT on %s at line %d requires a SET OF type (X.697 17.2)", what,
+              expr->_lineno);
+        return -1;
+    }
+    component = TQ_FIRST(&terminal->members);
+    pair = component ? asn1f_find_terminal_type(arg, component) : NULL;
+    if(!pair || pair->expr_type != ASN_CONSTR_SEQUENCE) {
+        FATAL("OBJECT on %s at line %d requires a SET OF whose component is a "
+              "SEQUENCE type (X.697 17.2)", what, expr->_lineno);
+        return -1;
+    }
+    key = NULL;
+    TQ_FOR(member, &pair->members, next) {
+        if(member->expr_type == A1TC_EXTENSIBLE || asn1f_is_ext_group(member)) {
+            FATAL("OBJECT on %s at line %d: the SEQUENCE component of the SET OF has "
+                  "an extension marker (X.697 17.2)", what, expr->_lineno);
+            return -1;
+        }
+        if(!count++) key = member;
+        if(member->marker.flags & (EM_OPTIONAL | EM_DEFAULT)) {
+            FATAL("OBJECT on %s at line %d: the component %s of the SEQUENCE is "
+                  "OPTIONAL or DEFAULT (X.697 17.2)", what, expr->_lineno,
+                  member->Identifier ? member->Identifier : "?");
+            return -1;
+        }
+    }
+    if(count != 2) {
+        FATAL("OBJECT on %s at line %d: the SEQUENCE component of the SET OF must "
+              "have two components, not %d (X.697 17.2)", what, expr->_lineno,
+              (int)count);
+        return -1;
+    }
+    keyterm = asn1f_find_terminal_type(arg, key);
+    if(!keyterm) return 0;
+    switch(keyterm->expr_type) {
+    case ASN_STRING_IA5String:
+    case ASN_STRING_ISO646String:
+    case ASN_STRING_VisibleString:
+    case ASN_STRING_NumericString:
+    case ASN_STRING_PrintableString:
+    case ASN_STRING_BMPString:
+    case ASN_STRING_UniversalString:
+    case ASN_STRING_UTF8String:
+    case ASN_BASIC_ENUMERATED:
+        return 0;
+    default:
+        FATAL("OBJECT on %s at line %d: the first component %s of the SEQUENCE must "
+              "be a string type (IA5String, ISO646String, VisibleString, "
+              "NumericString, PrintableString, BMPString, UniversalString or "
+              "UTF8String) or ENUMERATED (X.697 17.2)", what, expr->_lineno,
+              key->Identifier ? key->Identifier : "?");
+        return -1;
+    }
+}
+
+static int
+jer_check_forms(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
+    expr->jer_unwrapped_final = jer_form_for_type(arg, expr, A1J_UNWRAPPED);
+    expr->jer_array_final = jer_form_for_type(arg, expr, A1J_ARRAY);
+    expr->jer_object_final = jer_form_for_type(arg, expr, A1J_OBJECT);
+    if(expr->jer_unwrapped_final == A1J_BASE64_ENABLE
+       && jer_check_unwrapped(arg, expr, terminal))
+        return -1;
+    if(expr->jer_array_final == A1J_BASE64_ENABLE
+       && jer_check_array(arg, expr, terminal))
+        return -1;
+    if(expr->jer_object_final == A1J_BASE64_ENABLE
+       && jer_check_object(arg, expr, terminal))
+        return -1;
+    return 0;
+}
+
 static int
 asn1f_fix_jer(arg_t *arg) {
     asn1p_expr_t *expr = arg->expr;
@@ -702,6 +1167,7 @@ asn1f_fix_jer(arg_t *arg) {
         if(result) return -1;
     }
     if(jer_resolve_text(arg, expr, terminal)) return -1;
+    if(jer_check_forms(arg, expr, terminal)) return -1;
     return check_jer_contents(arg, expr->constraints);
 }
 

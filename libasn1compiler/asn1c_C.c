@@ -3977,7 +3977,10 @@ jer_has_contents(arg_t *arg, const asn1p_expr_t *expr) {
 
 static int
 jer_has_type_override(arg_t *arg, const asn1p_expr_t *expr) {
-    return (arg->flags & A1C_GEN_JER) && (expr->jer_base64_final || expr->jer_text_final);
+    return (arg->flags & A1C_GEN_JER)
+        && (expr->jer_base64_final || expr->jer_text_final
+            || expr->jer_unwrapped_final || expr->jer_array_final
+            || expr->jer_object_final);
 }
 
 static int
@@ -4008,11 +4011,16 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 
 	int base64 = (arg->flags & A1C_GEN_JER) && expr->jer_base64_final;
     int text = (arg->flags & A1C_GEN_JER) && expr->jer_text_final;
+    int form = (arg->flags & A1C_GEN_JER)
+            && (expr->jer_unwrapped_final || expr->jer_array_final
+                || expr->jer_object_final);
+    int alts = form && expr->jer_unwrapped_final == A1J_BASE64_ENABLE
+            && expr->jer_alt_kinds;
     int containing = !fixed && jer_has_contents(arg, expr);
     const char *name = (arg->flags & A1C_GEN_JER) && !strcmp(pfx, "memb")
                      ? expr->jer_name : NULL;
 
-	if(!fixed && !rflag && !containing && !base64 && !name && !text)
+	if(!fixed && !rflag && !containing && !base64 && !name && !text && !form)
 		return 0;
 	if(!fixed) size = -1;
 
@@ -4044,6 +4052,15 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
         OUT("};\n");
     }
 
+    if(alts) {
+        size_t i;
+        OUT("static const unsigned int asn_JER_alts_%s_%s_%d[] = {",
+            pfx, MKID(expr), expr->_type_unique_index);
+        for(i = 0; i < expr->jer_alt_count; i++)
+            OUT("%s0x%02xu", i ? ", " : "", expr->jer_alt_kinds[i]);
+        OUT("%s};\n", expr->jer_alt_count ? "" : "0");
+    }
+
 	if(!(expr->_type_referenced)) OUT("static ");
 	OUT("asn_jer_constraints_t "
 		"asn_JER_%s_%s_constr_%d CC_NOTUSED = {\n",
@@ -4067,11 +4084,22 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
         OUT("ASN_JER_BASE64,\n");
     } else if(containing) {
         OUT("ASN_JER_CONTAINING,\n");
+    } else if(form && expr->jer_unwrapped_final == A1J_BASE64_ENABLE) {
+        OUT("ASN_JER_UNWRAPPED,\t/* X.697 19, 31.2 */\n");
+    } else if(form && expr->jer_array_final == A1J_BASE64_ENABLE) {
+        OUT("ASN_JER_ARRAY,\t/* X.697 14, 27.2 */\n");
+    } else if(form && expr->jer_object_final == A1J_BASE64_ENABLE) {
+        OUT("ASN_JER_OBJECT,\t/* X.697 17, 30.3 */\n");
     } else {
         OUT("0,\t/* No flags */\n");
     }
     if(text && expr->jer_text_names) {
-        OUT("asn_JER_text_%s_%s_%d\n", pfx, MKID(expr), expr->_type_unique_index);
+        OUT("asn_JER_text_%s_%s_%d,\n", pfx, MKID(expr), expr->_type_unique_index);
+    } else {
+        OUT("0,\n");
+    }
+    if(alts) {
+        OUT("asn_JER_alts_%s_%s_%d\n", pfx, MKID(expr), expr->_type_unique_index);
     } else {
         OUT("0\n");
     }

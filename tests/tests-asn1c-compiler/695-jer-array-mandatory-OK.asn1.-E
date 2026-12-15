@@ -1,0 +1,24 @@
+JerArrayMandatory DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	
+}
+
+Tbl CL ::= {{ &id 1, &Type INTEGER } | { &id 2, &Type UTF8String } | { &id 3, &Type BOOLEAN }}
+
+Mandatory ::= [JER:ARRAY] SEQUENCE {
+    n	 NULL,
+    u	 [JER:UNWRAPPED] CHOICE {
+        a	 INTEGER,    
+        b	 NULL,    
+        ...,    
+        c	 UTF8String
+    },
+    id	 CL.&id ({Tbl}),
+    val	 CL.&Type ({Tbl}{@id}),
+    last	 BOOLEAN OPTIONAL
+}
+
+END
