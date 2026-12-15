@@ -337,6 +337,9 @@ TESTS += check-src/check-570.-gen-PER.-gen-OER.c
 TESTS += check-src/check-571.-gen-PER.-gen-OER.c
 TESTS += check-src/check-573.-gen-PER.-gen-OER.c
 TESTS += check-src/check-574.-gen-PER.-gen-OER.c
+TESTS += check-src/check-600.-gen-PER.-gen-OER.c
+TESTS += check-src/check-601.-gen-PER.c
+TESTS += check-src/check-602.-gen-PER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

@@ -44,3 +44,4 @@ dist_check_SCRIPTS += check-545-oid-warnings.sh
 dist_check_SCRIPTS += check-550-containing-messages.sh
 dist_check_SCRIPTS += check-555-encoding-warnings.sh
 dist_check_SCRIPTS += check-570-577.sh
+dist_check_SCRIPTS += check-600-pr.sh

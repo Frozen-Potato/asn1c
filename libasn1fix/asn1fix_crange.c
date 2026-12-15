@@ -340,7 +340,7 @@ enum range_fill_result {
     RFR_INCOMPATIBLE
 };
 static asn1c_integer_t cs_utf8(const unsigned char *b, size_t left, size_t *len);
-static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_range_t *minmax, asn1cnst_edge_t *edge, asn1cnst_range_t *range, enum asn1p_constraint_type_e type, int wide, int lineno) {
+static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_range_t *minmax, asn1cnst_edge_t *edge, asn1cnst_range_t *range, enum asn1p_constraint_type_e type, int wide, int lineno, enum cpr_flags cpr_flags) {
 	unsigned char *p, *pend;
 
 	edge->lineno = lineno;
@@ -414,6 +414,17 @@ static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_ran
         /* Value constraint... not supported yet. */
         /* OER: X.696 (08/2015) #8.2.2i */
         return RFR_INCOMPATIBLE;
+	case ATV_UNPARSED:
+		if(!(cpr_flags & CPR_quiet_unparsed)) {
+			FATAL("Value %s is invalid for %s constraint at line %d",
+				asn1f_printable_value(val),
+				asn1p_constraint_type2str(type), lineno);
+		}
+		return RFR_FAIL;
+	case ATV_VALUESET:
+		FATAL("Braced value set is invalid for %s constraint at line %d",
+			asn1p_constraint_type2str(type), lineno);
+		return RFR_FAIL;
 	default:
 		FATAL("Unrecognized constraint range element type %d at line %d",
 			val->type, lineno);
@@ -2266,6 +2277,16 @@ asn1constraint_compute_constraint_range(
 			} else if(!tmp->extensible) {
 				root_nonempty = 1;
 			}
+			if(saw_ext && (cpr_flags & CPR_per_range)) {
+				/*
+				 * X.691 13.1, 16.6, 17.3, 20.4, 30.4:
+				 * PER-visible root range is the extension root
+				 * only; extension additions are not folded into
+				 * lb..ub.
+				 */
+				_range_free(tmp);
+				continue;
+			}
 			if(!acc) {
 				acc = tmp;
 			} else {
@@ -2519,10 +2540,12 @@ asn1constraint_compute_constraint_range(
         || expr_type == ASN_STRING_UniversalString);
     enum range_fill_result rfr;
 	rfr = _range_fill(vmin, minmax, &range->left,
-				range, requested_ct_type, wide, ct->_lineno);
+				range, requested_ct_type, wide, ct->_lineno,
+				cpr_flags);
     if(rfr == RFR_OK) {
         rfr = _range_fill(vmax, minmax, &range->right,
-                    range, requested_ct_type, wide, ct->_lineno);
+                    range, requested_ct_type, wide, ct->_lineno,
+                    cpr_flags);
     }
     switch(rfr) {
     case RFR_OK:
@@ -2541,14 +2564,50 @@ asn1constraint_compute_constraint_range(
 			     || ct->type == ACT_EL_ULRANGE);
 		int ropen = (ct->type == ACT_EL_RLRANGE
 			     || ct->type == ACT_EL_ULRANGE);
+		if(expr_type != ASN_BASIC_REAL) {
+			/*
+			 * X.680 51.4.3: narrow integer open range endpoints
+			 * (a< becomes a+1, <b becomes b-1; MIN/MAX stay).
+			 */
+			if(lopen && range->left.type == ARE_VALUE) {
+				if(range->left.value == ASN_INTEGER_MAX) {
+					if(range->right.type == ARE_VALUE) {
+						range->empty_constraint = 1;
+						range->incompatible = 0;
+						return range;
+					}
+					FATAL("Open lower bound %s<..MAX at line %d "
+						"exceeds representable integer range",
+						asn1p_itoa(range->left.value),
+						ct->_lineno);
+					_range_free(range);
+					errno = EPERM;
+					return NULL;
+				}
+				range->left.value += 1;
+				lopen = 0;
+			}
+			if(ropen && range->right.type == ARE_VALUE) {
+				if(range->right.value == ASN_INTEGER_MIN) {
+					if(range->left.type == ARE_VALUE) {
+						range->empty_constraint = 1;
+						range->incompatible = 0;
+						return range;
+					}
+					FATAL("Open upper bound MIN..<%s at line %d "
+						"exceeds representable integer range",
+						asn1p_itoa(range->right.value),
+						ct->_lineno);
+					_range_free(range);
+					errno = EPERM;
+					return NULL;
+				}
+				range->right.value -= 1;
+				ropen = 0;
+			}
+		}
 		int cmp = _edge_compare(&range->left, &range->right);
-		int empty_open = (cmp == 0 && (lopen || ropen))
-			|| (expr_type != ASN_BASIC_REAL
-			    && lopen && ropen
-			    && range->left.type == ARE_VALUE
-			    && range->right.type == ARE_VALUE
-			    && range->left.value < range->right.value
-			    && range->left.value + 1 == range->right.value);
+		int empty_open = (cmp == 0 && (lopen || ropen));
 		if(cmp > 0 || empty_open) {
 			range->empty_constraint = 1;
 			range->incompatible = 0;

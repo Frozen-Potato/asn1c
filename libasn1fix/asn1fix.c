@@ -3300,6 +3300,49 @@ check_constraint_values_against_parent(arg_t *arg, asn1p_expr_t *expr,
 	return rvalue;
 }
 
+static const asn1p_value_t *
+_find_unparsed_in_ct(const asn1p_constraint_t *ct, int *lineno_out) {
+	unsigned int i;
+	if(!ct) return NULL;
+	switch(ct->type) {
+	case ACT_EL_VALUE:
+		if(ct->value && ct->value->type == ATV_UNPARSED) {
+			if(lineno_out) *lineno_out = ct->_lineno;
+			return ct->value;
+		}
+		return NULL;
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE:
+		if(ct->range_start && ct->range_start->type == ATV_UNPARSED) {
+			if(lineno_out) *lineno_out = ct->_lineno;
+			return ct->range_start;
+		}
+		if(ct->range_stop && ct->range_stop->type == ATV_UNPARSED) {
+			if(lineno_out) *lineno_out = ct->_lineno;
+			return ct->range_stop;
+		}
+		return NULL;
+	case ACT_CT_SIZE:
+	case ACT_CT_FROM:
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+	case ACT_CA_CSV:
+	case ACT_CA_UNI:
+	case ACT_CA_EXC:
+	case ACT_CA_AEX:
+		for(i = 0; i < ct->el_count; i++) {
+			const asn1p_value_t *v =
+				_find_unparsed_in_ct(ct->elements[i], lineno_out);
+			if(v) return v;
+		}
+		return NULL;
+	default:
+		return NULL;
+	}
+}
+
 static int
 asn1f_check_constraints(arg_t *arg) {
 	static enum asn1p_constraint_type_e test_types[] = {
@@ -3402,11 +3445,36 @@ asn1f_check_constraints(arg_t *arg) {
 				etype,
 				arg->expr->combined_constraints,
 				test_types[i], 0, 0,
-				CPR_noflags /* ignore -fbless-SIZE */);
+				CPR_quiet_unparsed /* ignore -fbless-SIZE */);
 		if(!range && errno == EPERM) {
+			int vs_line = arg->expr->_lineno;
+			const asn1p_value_t *vs = _find_unparsed_in_ct(
+				arg->expr->combined_constraints, &vs_line);
+			if(vs) {
+				const char *vstr = asn1f_printable_value(
+					(asn1p_value_t *)(uintptr_t)vs);
+				const char *tname = ASN_EXPR_TYPE2STR(etype);
+				if(!arg->expr->Identifier && arg->expr->parent_expr
+				   && (arg->expr->parent_expr->expr_type == ASN_CONSTR_SET_OF
+				       || arg->expr->parent_expr->expr_type == ASN_CONSTR_SEQUENCE_OF)) {
+					const char *of_kw =
+						(arg->expr->parent_expr->expr_type == ASN_CONSTR_SET_OF)
+						? "SET OF" : "SEQUENCE OF";
+					FATAL("Value %s is not a value of %s at line %d "
+						"(a constraint written after \"%s %s\" applies to %s, X.680 51.2)",
+						vstr ? vstr : "?",
+						tname ? tname : "?", vs_line,
+						of_kw, tname ? tname : "?", tname ? tname : "?");
+				} else {
+					FATAL("Value %s is not a value of %s at line %d",
+						vstr ? vstr : "?",
+						tname ? tname : "?", vs_line);
+				}
+				return -1;
+			}
 			FATAL("This error happened for \"%s\" (meta %d) "
 				"at line %d",
-				arg->expr->Identifier,
+				arg->expr->Identifier ? arg->expr->Identifier : "?",
 				arg->expr->meta_type,
 				arg->expr->_lineno);
 			return -1;

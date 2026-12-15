@@ -1,0 +1,5 @@
+M601 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+I1 ::= INTEGER (5..10, ..., 3)
+O1 ::= OCTET STRING (SIZE (5..10, ..., 3))
+A1 ::= IA5String (FROM ("a".."c", ..., "z"))
+END

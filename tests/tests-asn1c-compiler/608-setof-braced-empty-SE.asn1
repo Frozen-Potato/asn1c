@@ -1,0 +1,3 @@
+M608 DEFINITIONS ::= BEGIN
+A ::= SET OF INTEGER ({} | { 1 })
+END

@@ -1,4 +1,22 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): PER-visible root range of extensible INTEGER and
+      SIZE constraints now excludes extension additions, so extension values
+      are encoded in the extension form rather than folded into lb..ub
+      (X.691 13.1, 16.6, 17.3, 20.4, 30.4) (KNOWN-ISSUES row 403).
+      Test: check-600, check-601.
+    * Fixed (WIRE CHANGE): extensible permitted-alphabet constraints on
+      known-multiplier string types are not PER-visible and fall back to the
+      unconstrained type alphabet (X.691 10.3.11, 10.3.12) (KNOWN-ISSUES
+      row 406).
+      Test: check-600, check-601.
+    * Fixed (WIRE CHANGE): narrow integer open range endpoints (`a<` -> `a+1`,
+      `<b` -> `b-1`) so parent-range checks refuse out-of-range subtypes and
+      PER bounds exclude open endpoints (X.680 51.4.3, X.691 11.5.2, 13.2)
+      (KNOWN-ISSUES row 401). Test: check-602, check-600-pr.sh.
+    * Fixed: emit one clear error naming the line, value, and element type
+      when a braced value constraint follows `SET OF` / `SEQUENCE OF` and
+      guard NULL identifiers in constraint error reporting
+      (KNOWN-ISSUES row 404). Test: check-600-pr.sh.
     * Tests: check-560 and check-561 set the time zone with _putenv_s() on
       Windows and use POSIX zone strings (ICT-7, EST5EDT) that UCRT also
       reads; fixes the Windows (MSYS2 UCRT64) failure of commit 53.

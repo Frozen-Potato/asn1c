@@ -1086,7 +1086,7 @@ static asn_per_constraints_t asn_PER_memb_ia5_c_constr_5 CC_NOTUSED = {
 	0, 0	/* No PER character map necessary */
 };
 static asn_per_constraints_t asn_PER_memb_ia5_ce_constr_6 CC_NOTUSED = {
-	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
+	{ APC_CONSTRAINED,	 7,  7,  0,  127 }	/* (0..127) */,
 	{ APC_SEMI_CONSTRAINED,	-1, -1,  0,  0 }	/* (SIZE(0..MAX)) */,
 	0, 0	/* No PER character map necessary */
 };
@@ -1102,7 +1102,7 @@ static asn_per_constraints_t asn_PER_memb_vs_c_constr_9 CC_NOTUSED = {
 	0, 0	/* No PER character map necessary */
 };
 static asn_per_constraints_t asn_PER_memb_vs_ce_constr_10 CC_NOTUSED = {
-	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
+	{ APC_CONSTRAINED,	 7,  7,  32,  126 }	/* (32..126) */,
 	{ APC_SEMI_CONSTRAINED,	-1, -1,  0,  0 }	/* (SIZE(0..MAX)) */,
 	0, 0	/* No PER character map necessary */
 };
@@ -1130,7 +1130,7 @@ static asn_per_constraints_t asn_PER_memb_ns_c_constr_16 CC_NOTUSED = {
 	asn_PER_MAP_ns_c_16_c2v	/* PER code to NumericString value */
 };
 static asn_per_constraints_t asn_PER_memb_ns_ce_constr_17 CC_NOTUSED = {
-	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
+	{ APC_CONSTRAINED,	 4,  4,  32,  57 }	/* (32..57) */,
 	{ APC_SEMI_CONSTRAINED,	-1, -1,  0,  0 }	/* (SIZE(0..MAX)) */,
 	asn_PER_MAP_ns_ce_17_v2c,	/* NumericString value to PER code */
 	asn_PER_MAP_ns_ce_17_c2v	/* PER code to NumericString value */

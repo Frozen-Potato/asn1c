@@ -4150,8 +4150,22 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 					" 0, 2147483647 }"
 					" /* special case 1 */\n");
 				goto avoid;
-			default:
+			default: {
+				/*
+				 * X.691 10.3.11-10.3.12: an extensible permitted
+				 * alphabet is not PER-visible; keep the
+				 * unconstrained alphabet of the string type.
+				 */
+				asn1cnst_range_t *def =
+					asn1constraint_default_alphabet(etype);
+				if(def && !def->not_PER_visible) {
+					if(emit_single_member_PER_constraint(
+						arg, def, 1, 0))
+						return -1;
+					goto avoid;
+				}
 				break;
+			}
 			}
 		}
 		if(emit_single_member_PER_constraint(arg, range, 1, 0))

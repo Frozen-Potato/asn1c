@@ -1,0 +1,27 @@
+M600 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+I1 ::= INTEGER (5..10, ..., 3)
+I2 ::= INTEGER (5..10, ..., 3..20)
+I3 ::= INTEGER (1..10, ..., 20)
+I4 ::= INTEGER (5..10 | 20, ..., 3)
+I5 ::= INTEGER (5..10, ..., 3 | 30)
+I7 ::= INTEGER (1..10) (5..10, ..., 3)
+E1 ::= INTEGER (5..10, ..., 3) (5..10)
+O1 ::= OCTET STRING (SIZE (5..10, ..., 3))
+B1 ::= BIT STRING (SIZE (5..10, ..., 3))
+S1 ::= IA5String (SIZE (5..10, ..., 3))
+Q1 ::= SEQUENCE (SIZE (5..10, ..., 3)) OF INTEGER (0..10)
+A1 ::= IA5String (FROM ("a".."c", ..., "z"))
+A1Ref ::= IA5String
+SF ::= IA5String (SIZE (5..10, ..., 3) ^ FROM ("a".."c", ..., "z"))
+PASet ::= IA5String (FROM ("a".."c") | FROM ("x".."z", ...))
+T1 ::= INTEGER (5..10, ..., 3)
+T2 ::= T1 (6..8)
+Seq600 ::= SEQUENCE {
+    i1 I1,
+    a1 A1
+}
+Chc600 ::= CHOICE {
+    i1 I1,
+    o1 O1
+}
+END
