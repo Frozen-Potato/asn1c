@@ -8,6 +8,20 @@
 #include <SetDef.h>
 #include <asn_application.h>
 
+static void
+set_zone(const char *zone) {
+    int ret;
+#ifdef _WIN32
+    ret = _putenv_s("TZ", zone);
+    _tzset();
+#else
+    ret = setenv("TZ", zone, 1);
+    tzset();
+#endif
+    assert(ret == 0);
+    (void)ret;
+}
+
 static OCTET_STRING_t *
 mk_os(const char *s) {
     OCTET_STRING_t *st = OCTET_STRING_new_fromBuf(&asn_DEF_OCTET_STRING, s, -1);
@@ -72,8 +86,7 @@ main(void) {
     };
     size_t i;
 
-    setenv("TZ", "UTC", 1);
-    tzset();
+    set_zone("UTC");
 
     /* Case 3: R ends in Z or offset, V in another spelling -> omitted */
     for(i = 0; i < sizeof(omit_syns) / sizeof(omit_syns[0]); i++) {

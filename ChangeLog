@@ -1,4 +1,7 @@
 0.9.30-go.30:
+    * Tests: check-560 and check-561 set the time zone with _putenv_s() on
+      Windows and use POSIX zone strings (ICT-7, EST5EDT) that UCRT also
+      reads; fixes the Windows (MSYS2 UCRT64) failure of commit 53.
     * Fixed: value assignments outside their type's constraints are refused,
       reusing the DEFAULT checker (X.680 16.2, 16.3, 50.11) (KNOWN-ISSUES
       row 388). Tests: 575-value-in-subtype-OK.asn1, 575b-575o,

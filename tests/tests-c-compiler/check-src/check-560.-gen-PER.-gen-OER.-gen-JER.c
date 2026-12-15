@@ -7,6 +7,20 @@
 #include <T.h>
 #include <asn_application.h>
 
+static void
+set_zone(const char *zone) {
+    int ret;
+#ifdef _WIN32
+    ret = _putenv_s("TZ", zone);
+    _tzset();
+#else
+    ret = setenv("TZ", zone, 1);
+    tzset();
+#endif
+    assert(ret == 0);
+    (void)ret;
+}
+
 static const struct {
     const char *input;
     const char *expected;
@@ -63,8 +77,7 @@ check_tz_cases(const char *tz, const char *local_expected) {
     };
     size_t i;
 
-    setenv("TZ", tz, 1);
-    tzset();
+    set_zone(tz);
 
     for(i = 0; i < sizeof(syns) / sizeof(syns[0]); i++) {
         check_encode_decode("20240315123456.1234567891234",
@@ -147,8 +160,8 @@ main(void) {
     }
 
     check_tz_cases("UTC", "20240315123456.1234567891234Z");
-    check_tz_cases("Asia/Bangkok", "20240315053456.1234567891234Z");
-    check_tz_cases("America/New_York", "20240315163456.1234567891234Z");
+    check_tz_cases("ICT-7", /* Asia/Bangkok, POSIX form: UCRT knows no Olson names */ "20240315053456.1234567891234Z");
+    check_tz_cases("EST5EDT", /* America/New_York; DST on 2024-03-15 */ "20240315163456.1234567891234Z");
 
     check_long_digits();
     return 0;
