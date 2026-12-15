@@ -47,7 +47,8 @@ check_seq_all_null(const char *json, int expect_grp1) {
 
     e = asn_encode_to_buffer(NULL, ATS_JER_MINIFIED, &asn_DEF_SeqAllNull, v,
                              out, sizeof(out));
-    assert(e.encoded > 0);
+    assert(e.encoded > 0 && (size_t)e.encoded < sizeof(out));
+    out[e.encoded] = '\0';
     if(expect_grp1) {
         assert(strcmp(out, "{\"optNull\":null,\"mandInt\":42,\"grpOptInt\":5}") == 0);
     } else {
@@ -79,7 +80,8 @@ check_set_all_null(const char *json) {
 
     e = asn_encode_to_buffer(NULL, ATS_JER_MINIFIED, &asn_DEF_SetAllNull, v,
                              out, sizeof(out));
-    assert(e.encoded > 0);
+    assert(e.encoded > 0 && (size_t)e.encoded < sizeof(out));
+    out[e.encoded] = '\0';
     assert(strcmp(out, "{\"optNull\":null,\"mandInt\":42}") == 0);
     ASN_STRUCT_FREE(asn_DEF_SetAllNull, v);
 }
