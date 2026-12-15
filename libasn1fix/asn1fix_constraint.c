@@ -194,7 +194,7 @@ static int
 oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
               const char *label, asn1p_expr_type_e gov_type,
               const uint8_t *p, const uint8_t *end, int number_form,
-              unsigned int *position, int *root,
+              unsigned int *position, int *root, int *rec,
               const asn1p_expr_t **visiting, int depth) {
 	asn1p_expr_t *assignment, *type = NULL;
 	const char *reason;
@@ -204,6 +204,8 @@ oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
 
 	if(isdigit(*p)) {
 		if(!is_roid && !*position && end - p == 1) *root = *p - '0';
+		if(!is_roid && *position == 1 && *root == 0 && end - p == 1 && *p == '0')
+			*rec = 1;
 		return 1;
 	}
 	if(!is_roid && !number_form && !*position
@@ -214,6 +216,14 @@ oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
 	       || oid_arc_equals(p, end, "registration-authority")
 	       || oid_arc_equals(p, end, "identified-organization")
 	       || oid_arc_equals(p, end, "member-body"))) return 1;
+	if(!is_roid && !number_form && *position == 1 && *root == 0
+	   && oid_arc_equals(p, end, "recommendation")) {
+		*rec = 1;
+		return 1;
+	}
+	if(!is_roid && !number_form && *position == 2 && *rec
+	   && end - p == 1 && *p >= 'a' && *p <= 'z')
+		return 1;
 
 	assignment = oid_lookup_arc(arg, p, end);
 	if(!assignment && oid_is_dummy_param(arg, p, end))
@@ -313,6 +323,7 @@ oid_brace_notation_ex(arg_t *arg, int lineno, const char *who_prefix,
 	const uint8_t *end;
 	unsigned int position = 0;
 	int root = -1;
+	int rec = 0;
 
 	if(!p || value->value.string.size < 3 || *p != '{') return 0;
 	end = p + value->value.string.size - 1;
@@ -335,7 +346,7 @@ oid_brace_notation_ex(arg_t *arg, int lineno, const char *who_prefix,
 			number_form = 1;
 		}
 		if(oid_check_arc(arg, lineno, who_prefix, label, gov_type,
-		                 arc, next, number_form, &position, &root,
+		                 arc, next, number_form, &position, &root, &rec,
 		                 visiting, depth) < 0)
 			return -1;
 		position++;
@@ -427,6 +438,7 @@ int
 asn1f_check_module_oid(arg_t *arg) {
 	const asn1p_oid_t *oid = arg->mod->module_oid;
 	int root = -1;
+	int rec = 0;
 	int i;
 
 	if(!oid) return 0;
@@ -441,6 +453,7 @@ asn1f_check_module_oid(arg_t *arg) {
 		const char *name = arc->name;
 		if(arc->number >= 0) {
 			if(i == 0) root = (int)arc->number;
+			if(i == 1 && root == 0 && arc->number == 0) rec = 1;
 			continue;
 		}
 		if(!name) {
@@ -470,7 +483,11 @@ asn1f_check_module_oid(arg_t *arg) {
 		       || strcmp(name, "identified-organization") == 0
 		       || strcmp(name, "member-body") == 0))
 			continue;
-		if(i == 1 && root == 0 && strcmp(name, "recommendation") == 0)
+		if(i == 1 && root == 0 && strcmp(name, "recommendation") == 0) {
+			rec = 1;
+			continue;
+		}
+		if(i == 2 && rec && name[0] >= 'a' && name[0] <= 'z' && name[1] == '\0')
 			continue;
 		WARNING("Module %s DefinitiveIdentifier arc `%s` is not a "
 		        "known registered name (X.680 13.1, 32.7)",

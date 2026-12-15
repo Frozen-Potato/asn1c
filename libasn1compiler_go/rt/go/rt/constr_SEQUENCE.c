@@ -3590,6 +3590,46 @@ SEQUENCE_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     return 0;
 }
 
+static int
+SEQUENCE_default_cmp(const asn_TYPE_descriptor_t *td, const void *aptr,
+                     const void *bptr) {
+    size_t edx;
+
+    for(edx = 0; edx < td->elements_count; edx++) {
+        asn_TYPE_member_t *elm = &td->elements[edx];
+        const void *amemb;
+        const void *bmemb;
+        int ret;
+
+        if(elm->flags & ATF_POINTER) {
+            amemb =
+                *(const void *const *)((const char *)aptr + elm->memb_offset);
+            bmemb =
+                *(const void *const *)((const char *)bptr + elm->memb_offset);
+            if(!amemb) {
+                if(!bmemb) continue;
+                if(SEQUENCE_member_is_default(elm, bmemb)) {
+                    continue;
+                }
+                return -1;
+            } else if(!bmemb) {
+                if(SEQUENCE_member_is_default(elm, amemb)) {
+                    continue;
+                }
+                return 1;
+            }
+        } else {
+            amemb = (const void *)((const char *)aptr + elm->memb_offset);
+            bmemb = (const void *)((const char *)bptr + elm->memb_offset);
+        }
+
+        ret = asn_default_cmp(elm->type, amemb, bmemb);
+        if(ret != 0) return ret;
+    }
+
+    return 0;
+}
+
 /*
  * The BER, DER and XER codecs of a type with trailing roots: they take the
  * members in the textual order (see asn_SEQUENCE_tail_specifics_t).
@@ -3665,11 +3705,12 @@ asn_TYPE_operation_t asn_OP_SEQUENCE = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	SEQUENCE_decode_jer,
-	SEQUENCE_encode_jer
+	SEQUENCE_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	SEQUENCE_default_cmp
 };
 
 asn_TYPE_operation_t asn_OP_SEQUENCE_TAIL = {
@@ -3702,11 +3743,12 @@ asn_TYPE_operation_t asn_OP_SEQUENCE_TAIL = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	SEQUENCE_decode_jer,
-	SEQUENCE_encode_jer
+	SEQUENCE_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	SEQUENCE_default_cmp
 };
 
 

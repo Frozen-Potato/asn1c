@@ -1,0 +1,8 @@
+M624 DEFINITIONS ::= BEGIN
+CL ::= CLASS { &id GeneralizedTime UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+o1 CL ::= { ID "20240315123456" TYPE INTEGER }
+o2 CL ::= { ID "20240315123456.0" TYPE BOOLEAN }
+S1 CL ::= { o1 }
+S2 CL ::= { o2 }
+S CL ::= { S1 | S2 }
+END

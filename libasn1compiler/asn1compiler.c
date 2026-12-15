@@ -4,6 +4,7 @@
 #include "asn1c_save.h"
 #include "asn1c_ioc.h"
 #include "asn1c_naming.h"
+#include <asn1fix_export.h>
 
 static void default_logger_cb(int, const char *fmt, ...);
 static int asn1c_compile_expr(arg_t *arg, const asn1c_ioc_table_and_objset_t *);
@@ -188,6 +189,61 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
  * made while fixing it: T{T{INTEGER}} holds T{INTEGER}, and the C type of a
  * member must come before its use in the header they share.
  */
+static int asn1c_compile_specialization(arg_t *arg, asn1p_expr_t *expr, int i,
+										char *done,
+										const asn1c_ioc_table_and_objset_t *opt_ioc);
+
+static int
+asn1c_compile_spec_deps(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *node,
+						char *done,
+						const asn1c_ioc_table_and_objset_t *opt_ioc,
+						int depth) {
+	asn1p_expr_t *m;
+	int ret;
+
+	if(!node || depth >= 64) return 0;
+
+	if(node->reference) {
+		asn1p_expr_t *target = WITH_MODULE_NAMESPACE(
+			node->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, node, node->reference));
+		if(target && target->spec_index >= 0
+		   && target->spec_index < expr->specializations.pspecs_count
+		   && expr->specializations.pspec[target->spec_index].my_clone == target
+		   && !done[target->spec_index]) {
+			ret = asn1c_compile_specialization(
+				arg, expr, target->spec_index, done, opt_ioc);
+			if(ret) return ret;
+		}
+		if(target && target->meta_type == AMT_TYPEREF) {
+			asn1p_expr_t *term = WITH_MODULE_NAMESPACE(
+				target->module, term_ns,
+				asn1f_find_terminal_type_ex(arg->asn, term_ns, target));
+			if(term && term->spec_index >= 0
+			   && term->spec_index < expr->specializations.pspecs_count
+			   && expr->specializations.pspec[term->spec_index].my_clone == term
+			   && !done[term->spec_index]) {
+				ret = asn1c_compile_specialization(
+					arg, expr, term->spec_index, done, opt_ioc);
+				if(ret) return ret;
+			}
+		}
+	}
+
+	if(node->rhs_pspecs) {
+		ret = asn1c_compile_spec_deps(arg, expr, node->rhs_pspecs, done,
+									  opt_ioc, depth + 1);
+		if(ret) return ret;
+	}
+
+	TQ_FOR(m, &(node->members), next) {
+		ret = asn1c_compile_spec_deps(arg, expr, m, done, opt_ioc, depth + 1);
+		if(ret) return ret;
+	}
+
+	return 0;
+}
+
 static int
 asn1c_compile_specialization(arg_t *arg, asn1p_expr_t *expr, int i,
 							 char *done,
@@ -197,6 +253,8 @@ asn1c_compile_specialization(arg_t *arg, asn1p_expr_t *expr, int i,
 
 	if(done[i]) return 0;
 	done[i] = 1;
+	ret = asn1c_compile_spec_deps(arg, expr, clone, done, opt_ioc, 0);
+	if(ret) return ret;
 	for(j = 0; j < expr->specializations.pspecs_count; j++) {
 		if(!done[j]
 		   && expr->specializations.pspec[j].my_clone->spec_parent == clone) {
@@ -204,6 +262,7 @@ asn1c_compile_specialization(arg_t *arg, asn1p_expr_t *expr, int i,
 			if(ret) return ret;
 		}
 	}
+	done[i] = 2;
 	arg->expr = clone;
 	return asn1c_compile_expr(arg, opt_ioc);
 }

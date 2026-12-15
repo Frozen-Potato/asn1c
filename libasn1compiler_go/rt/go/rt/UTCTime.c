@@ -31,6 +31,9 @@ static const ber_tlv_tag_t asn_DEF_UTCTime_tags[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (26 << 2)),  /* [UNIVERSAL 26] IMPLICIT ...*/
 	(ASN_TAG_CLASS_UNIVERSAL | (4 << 2))    /* ... OCTET STRING */
 };
+static int UTCTime_ioc_compare(const asn_TYPE_descriptor_t *td,
+                               const void *aptr, const void *bptr);
+
 asn_TYPE_operation_t asn_OP_UTCTime = {
 	OCTET_STRING_free,
 	UTCTime_print,
@@ -61,11 +64,12 @@ asn_TYPE_operation_t asn_OP_UTCTime = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	OCTET_STRING_decode_jer_utf8,
-	UTCTime_encode_jer
+	UTCTime_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	UTCTime_ioc_compare
 };
 asn_TYPE_descriptor_t asn_DEF_UTCTime = {
 	"UTCTime",
@@ -124,11 +128,12 @@ static asn_TYPE_operation_t asn_OP_UTCTime_ioc = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	OCTET_STRING_decode_jer_utf8,
-	UTCTime_encode_jer
+	UTCTime_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	UTCTime_ioc_compare
 };
 asn_TYPE_descriptor_t asn_DEF_UTCTime_ioc = {
 	"UTCTime",

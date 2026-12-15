@@ -1708,6 +1708,32 @@ CHOICE_compare(const asn_TYPE_descriptor_t *td, const void *aptr, const void *bp
     }
 }
 
+static int
+CHOICE_default_cmp(const asn_TYPE_descriptor_t *td, const void *aptr,
+                   const void *bptr) {
+    asn_TYPE_member_t *aelm;
+    asn_TYPE_member_t *belm;
+    unsigned apresent = 0;
+    unsigned bpresent = 0;
+    const void *amember = _get_member_ptr(td, aptr, &aelm, &apresent);
+    const void *bmember = _get_member_ptr(td, bptr, &belm, &bpresent);
+
+    if(amember && bmember) {
+        if(apresent == bpresent) {
+            assert(aelm == belm);
+            return asn_default_cmp(aelm->type, amember, bmember);
+        } else if(apresent < bpresent) {
+            return -1;
+        } else {
+            return 1;
+        }
+    } else if(!amember) {
+        return -1;
+    } else {
+        return 1;
+    }
+}
+
 /*
  * Return the 1-based choice variant presence index.
  * Returns 0 in case of error.
@@ -1848,9 +1874,10 @@ asn_TYPE_operation_t asn_OP_CHOICE = {
 	CHOICE_outmost_tag,
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	CHOICE_decode_jer,
-	CHOICE_encode_jer
+	CHOICE_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	CHOICE_default_cmp
 };

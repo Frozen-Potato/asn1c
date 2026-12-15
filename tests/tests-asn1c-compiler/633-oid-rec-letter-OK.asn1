@@ -1,0 +1,4 @@
+M633 { itu-t recommendation x 680 } DEFINITIONS ::= BEGIN
+o OBJECT IDENTIFIER ::= { itu-t recommendation x 680 }
+T ::= INTEGER
+END

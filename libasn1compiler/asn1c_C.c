@@ -7598,6 +7598,45 @@ xd_has_mark(const char *b, size_t n) {
 }
 
 static int
+type_contains_time(arg_t *arg, asn1p_expr_t *expr,
+                   const asn1p_expr_t **seen, int depth) {
+	asn1p_expr_t *term;
+	asn1p_expr_t *m;
+	int i;
+
+	if(!expr || depth >= 64) return 0;
+	for(i = 0; i < depth; i++) {
+		if(seen[i] == expr) return 0;
+	}
+	seen[depth] = expr;
+
+	if(class_field_own_composite(arg, expr)) {
+		asn1p_expr_t *fe = class_field_own_type(arg, expr);
+		if(fe && type_contains_time(arg, fe, seen, depth + 1))
+			return 1;
+	}
+
+	term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+	if(!term) return 0;
+	if(term->expr_type == ASN_BASIC_UTCTime
+	   || term->expr_type == ASN_BASIC_GeneralizedTime)
+		return 1;
+
+	if(term->expr_type & ASN_CONSTR_MASK) {
+		for(i = 0; i < depth + 1; i++) {
+			if(i < depth && seen[i] == term) return 0;
+		}
+		if(depth + 1 >= 64) return 0;
+		seen[depth + 1] = term;
+		TQ_FOR(m, &(term->members), next) {
+			if(type_contains_time(arg, m, seen, depth + 2))
+				return 1;
+		}
+	}
+	return 0;
+}
+
+static int
 try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	int save_target = arg->target->target;
 	xd_buf_t x = { NULL, 0, 0 };
@@ -7685,7 +7724,13 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("\tASN_STRUCT_FREE(%s, dv);\n", dsc);
 	OUT("\treturn -1;\n");
 	OUT("}\n");
-	OUT("r = %s.op->compare_struct(&%s, sptr, dv);\n", dsc, dsc);
+	{
+		const asn1p_expr_t *seen[64];
+		if(type_contains_time(arg, expr, seen, 0))
+			OUT("r = asn_default_cmp(&%s, sptr, dv);\n", dsc);
+		else
+			OUT("r = %s.op->compare_struct(&%s, sptr, dv);\n", dsc, dsc);
+	}
 	OUT("ASN_STRUCT_FREE(%s, dv);\n", dsc);
 	OUT("return r;\n");
 	INDENT(-1);

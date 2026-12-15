@@ -109,7 +109,7 @@ bad composite-real-id-base2-beyond-2 '' 'use -fwide-types' \
 good composite-real-id-base2-beyond-2-wide '-fwide-types' \
 	406-real-composite-id-base2-beyond-wide-OK.asn1
 bad composite-real-id-base2-beyond-subtype-wide '-fwide-types' \
-	'outside the subtype' 406b-real-composite-id-base2-beyond-subtype-OK.asn1
+	'outside the subtype' 406b-real-composite-id-base2-beyond-subtype-SE.asn1
 good composite-real-id-other '' 342d-real-composite-id-other-OK.asn1
 good composite-real-id-other-wide '-fwide-types' \
 	342d-real-composite-id-other-OK.asn1
@@ -172,7 +172,7 @@ bad composite-real-id-base2-huge '' 'use -fwide-types' \
 good composite-real-id-base2-huge-wide '-fwide-types' \
 	420-real-composite-id-base2-huge-exponent-OK.asn1
 bad composite-real-id-base2-huge-subtype-wide '-fwide-types' \
-	'outside the subtype' 420b-real-composite-id-base2-huge-exponent-subtype-OK.asn1
+	'outside the subtype' 420b-real-composite-id-base2-huge-exponent-subtype-SE.asn1
 bad default-base2-huge-wide-off '' 'beyond the range of a double' \
 	422-real-default-base2-huge-exponent-wide-OK.asn1
 good default-base2-huge-exact-wide '-fwide-types' \

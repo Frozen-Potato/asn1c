@@ -1,0 +1,8 @@
+M632 DEFINITIONS ::= BEGIN
+c INTEGER ::= 100
+CL ::= CLASS { &id INTEGER (1..10, ...) UNIQUE, &Vs INTEGER (1..10), &unk INTEGER (1..c) OPTIONAL }
+	WITH SYNTAX { ID &id VS &Vs [UNK &unk] }
+o1 CL ::= { ID 5 VS { 1 | 10 } UNK 50 }
+CLNeg ::= CLASS { &id INTEGER (ALL EXCEPT 20) UNIQUE } WITH SYNTAX { ID &id }
+o2 CLNeg ::= { ID 21 }
+END

@@ -78,3 +78,14 @@ void ASN_DEBUG_f(const char *fmt, ...) {
 	fprintf(stderr, "\n");
 	va_end(ap);
 }
+
+int
+asn_default_cmp(const asn_TYPE_descriptor_t *td, const void *vptr,
+                const void *def_ptr) {
+	if(!td || !td->op) return -1;
+	if(td->op->default_cmp)
+		return td->op->default_cmp(td, vptr, def_ptr);
+	if(td->op->compare_struct)
+		return td->op->compare_struct(td, vptr, def_ptr);
+	return -1;
+}

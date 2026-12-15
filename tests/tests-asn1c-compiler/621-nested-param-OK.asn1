@@ -1,0 +1,21 @@
+ModuleNestedParam
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+P { T } ::= SEQUENCE {
+	x T
+}
+
+C { T } ::= CHOICE {
+	v T,
+	n NULL
+}
+
+A ::= P { P { INTEGER } }
+B ::= P { INTEGER }
+D ::= P { P { P { BOOLEAN } } }
+E ::= P { BOOLEAN }
+
+CA ::= C { C { INTEGER } }
+CB ::= C { INTEGER }
+
+END

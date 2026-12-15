@@ -274,6 +274,9 @@ static const ber_tlv_tag_t asn_DEF_GeneralizedTime_tags[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (26 << 2)),  /* [UNIVERSAL 26] IMPLICIT ...*/
 	(ASN_TAG_CLASS_UNIVERSAL | (4 << 2))    /* ... OCTET STRING */
 };
+static int GeneralizedTime_ioc_compare(const asn_TYPE_descriptor_t *td,
+                                       const void *aptr, const void *bptr);
+
 asn_TYPE_operation_t asn_OP_GeneralizedTime = {
 	OCTET_STRING_free,
 	GeneralizedTime_print,
@@ -304,11 +307,12 @@ asn_TYPE_operation_t asn_OP_GeneralizedTime = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	OCTET_STRING_decode_jer_utf8,
-	GeneralizedTime_encode_jer
+	GeneralizedTime_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	GeneralizedTime_ioc_compare
 };
 asn_TYPE_descriptor_t asn_DEF_GeneralizedTime = {
 	"GeneralizedTime",
@@ -367,11 +371,12 @@ static asn_TYPE_operation_t asn_OP_GeneralizedTime_ioc = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	OCTET_STRING_decode_jer_utf8,
-	GeneralizedTime_encode_jer
+	GeneralizedTime_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	GeneralizedTime_ioc_compare
 };
 asn_TYPE_descriptor_t asn_DEF_GeneralizedTime_ioc = {
 	"GeneralizedTime",

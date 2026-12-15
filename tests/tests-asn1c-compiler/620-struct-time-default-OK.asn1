@@ -1,0 +1,60 @@
+ModuleStructTimeDefault
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+In ::= SEQUENCE {
+	t GeneralizedTime
+}
+
+InU ::= SEQUENCE {
+	u UTCTime
+}
+
+Ch ::= CHOICE {
+	g GeneralizedTime,
+	i INTEGER
+}
+
+SLocal ::= SEQUENCE {
+	a INTEGER,
+	d In DEFAULT { t "20240101120000" }
+}
+
+SZ ::= SEQUENCE {
+	a INTEGER,
+	d In DEFAULT { t "20240101120000Z" }
+}
+
+SUTC ::= SEQUENCE {
+	a INTEGER,
+	du InU DEFAULT { u "240101120000Z" }
+}
+
+SetT ::= SET {
+	a INTEGER,
+	d In DEFAULT { t "20240101120000" }
+}
+
+SeqOfT ::= SEQUENCE {
+	a INTEGER,
+	l SEQUENCE OF GeneralizedTime DEFAULT { "20240101120000", "20240101130000Z" }
+}
+
+SetOfT ::= SEQUENCE {
+	a INTEGER,
+	s SET OF GeneralizedTime DEFAULT { "20240101120000", "20240101130000Z" }
+}
+
+ChT ::= SEQUENCE {
+	a INTEGER,
+	c Ch DEFAULT g : "20240101120000"
+}
+
+ExtT ::= SEQUENCE {
+	a INTEGER,
+	...,
+	[[
+		e In DEFAULT { t "20240101120000" }
+	]]
+}
+
+END

@@ -1,0 +1,4 @@
+M627 DEFINITIONS ::= BEGIN
+CL ::= CLASS { &id INTEGER (1..10) UNIQUE } WITH SYNTAX { ID &id }
+o CL ::= { ID 20 }
+END

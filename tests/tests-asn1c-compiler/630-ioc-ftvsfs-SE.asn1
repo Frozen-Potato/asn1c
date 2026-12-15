@@ -1,0 +1,4 @@
+M630 DEFINITIONS ::= BEGIN
+CL ::= CLASS { &Vs INTEGER (1..10) } WITH SYNTAX { VS &Vs }
+o CL ::= { VS { 1 | 20 } }
+END

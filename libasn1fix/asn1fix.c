@@ -1271,8 +1271,87 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 }
 
 static int
+asn1f_check_ioc_cell_value(arg_t *arg, asn1p_expr_t *fld, asn1p_expr_t *ft,
+                           asn1p_expr_t *val, asn1p_value_t *v) {
+	arg_t farg = *arg;
+	asn1p_expr_t tmp;
+	asn1p_expr_t *term;
+	asn1p_value_t *cloned = NULL;
+	int ret;
+
+	if(!ft || !v) return 0;
+	if(v->type == ATV_REFERENCED) {
+		asn1p_expr_t vtmp = *val;
+		cloned = asn1p_value_clone(v);
+		if(!cloned) return -1;
+		vtmp.value = cloned;
+		term = asn1f_find_terminal_value(arg, &vtmp);
+		cloned = vtmp.value;
+		if(term && term->value) v = term->value;
+	}
+	tmp = *ft;
+	tmp.Identifier = fld->Identifier ? fld->Identifier : ft->Identifier;
+	tmp._lineno = val->_lineno ? val->_lineno : arg->expr->_lineno;
+	tmp.meta_type = AMT_VALUE;
+	tmp.value = v;
+	tmp.module = arg->expr->module ? arg->expr->module : ft->module;
+	farg.expr = &tmp;
+	farg.mod = tmp.module;
+	ret = asn1f_check_default_in_subtype_ex(&farg, NULL, NULL, 1);
+	if(cloned) asn1p_value_free(cloned);
+	return ret;
+}
+
+static int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	int ret = 0;
+	if(arg->expr->meta_type == AMT_OBJECTFIELD
+	   && arg->expr->expr_type == A1TC_CLASSFIELD_FTVFS
+	   && arg->expr->marker.default_value) {
+		asn1p_expr_t *ft = TQ_FIRST(&(arg->expr->members));
+		if(ft) {
+			arg_t farg = *arg;
+			asn1p_expr_t tmp = *ft;
+			tmp.Identifier = arg->expr->Identifier;
+			tmp._lineno = arg->expr->_lineno;
+			tmp.marker = arg->expr->marker;
+			tmp.module = arg->expr->module ? arg->expr->module : ft->module;
+			farg.expr = &tmp;
+			farg.mod = tmp.module;
+			ret = asn1f_check_default_in_subtype_ex(&farg, NULL, NULL, 0);
+			if(ret) return ret;
+		}
+	}
+	if(arg->expr->ioc_table && arg->expr->meta_type != AMT_OBJECTCLASS) {
+		size_t r, c;
+		for(r = 0; r < arg->expr->ioc_table->rows; r++) {
+			asn1p_ioc_row_t *row = arg->expr->ioc_table->row[r];
+			for(c = 0; c < row->columns; c++) {
+				asn1p_expr_t *val = row->column[c].value;
+				asn1p_expr_t *fld = row->column[c].field;
+				asn1p_expr_t *ft;
+				if(!val || !fld) continue;
+				ft = TQ_FIRST(&(fld->members));
+				if(!ft) continue;
+				if(fld->expr_type == A1TC_CLASSFIELD_FTVFS && val->value) {
+					ret = asn1f_check_ioc_cell_value(arg, fld, ft, val,
+					                                 val->value);
+					if(ret) return ret;
+				} else if(fld->expr_type == A1TC_CLASSFIELD_FTVSFS) {
+					asn1p_expr_t *m;
+					TQ_FOR(m, &(val->members), next) {
+						if(m->value) {
+							ret = asn1f_check_ioc_cell_value(
+								arg, fld, ft, m, m->value);
+							if(ret) return ret;
+						}
+					}
+					asn1p_expr_free(val);
+					row->column[c].value = NULL;
+				}
+			}
+		}
+	}
 	if(arg->expr->marker.default_value)
 		ret = asn1f_check_default_in_subtype_ex(arg, NULL, NULL, 0);
 	if(!ret && arg->expr->meta_type == AMT_VALUE && arg->expr->value) {

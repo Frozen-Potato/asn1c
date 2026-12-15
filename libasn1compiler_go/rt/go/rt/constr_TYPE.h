@@ -226,6 +226,7 @@ typedef struct asn_TYPE_operation_s {
     /* Added after outmost_tag to keep the layout of the members above. */
     jer_type_decoder_f *jer_decoder;      /* Generic JER decoder */
     jer_type_encoder_f *jer_encoder;      /* Generic JER encoder */
+    asn_struct_compare_f *default_cmp;    /* Compare value against DEFAULT */
 } asn_TYPE_operation_t;
 
 /*
@@ -357,6 +358,14 @@ typedef struct asn_TYPE_tag2member_s {
 int asn_fprint(FILE *stream, /* Destination stream descriptor */
                const asn_TYPE_descriptor_t *td, /* ASN.1 type descriptor */
                const void *struct_ptr);         /* Structure to be printed */
+
+/*
+ * Compare a structure against a DEFAULT value built from module text,
+ * applying GeneralizedTime_default_cmp / UTCTime_default_cmp to any time
+ * values inside it.
+ */
+int asn_default_cmp(const asn_TYPE_descriptor_t *td, const void *vptr,
+                    const void *def_ptr);
 
 #ifdef __cplusplus
 }

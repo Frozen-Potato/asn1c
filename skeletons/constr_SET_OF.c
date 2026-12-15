@@ -1544,6 +1544,106 @@ SET_OF_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
 	return 0;
 }
 
+static int
+SET_OF__dfs_match(const asn_TYPE_descriptor_t *etd,
+                  const asn_anonymous_set_ *a,
+                  const asn_anonymous_set_ *b,
+                  ssize_t ai, uint8_t *seen, ssize_t *match_a) {
+    ssize_t bi;
+    for(bi = 0; bi < b->count; bi++) {
+        if(seen[bi]) continue;
+        if(asn_default_cmp(etd, a->array[ai], b->array[bi]) == 0) {
+            seen[bi] = 1;
+            if(match_a[bi] < 0
+               || SET_OF__dfs_match(etd, a, b, match_a[bi], seen, match_a)) {
+                match_a[bi] = ai;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static int
+SET_OF_default_cmp(const asn_TYPE_descriptor_t *td, const void *aptr,
+                   const void *bptr) {
+    const asn_anonymous_set_ *a = _A_CSET_FROM_VOID(aptr);
+    const asn_anonymous_set_ *b = _A_CSET_FROM_VOID(bptr);
+
+    if(a && b) {
+        struct comparable_ptr *asorted;
+        struct comparable_ptr *bsorted;
+        ssize_t idx;
+        int mismatch = 0;
+
+        if(a->count < b->count) return -1;
+        if(a->count > b->count) return 1;
+        if(a->count == 0) return 0;
+
+        asorted = MALLOC(a->count * sizeof(asorted[0]));
+        bsorted = MALLOC(b->count * sizeof(bsorted[0]));
+        if(!asorted || !bsorted) {
+            FREEMEM(asorted);
+            FREEMEM(bsorted);
+            return -1;
+        }
+
+        for(idx = 0; idx < a->count; idx++) {
+            asorted[idx].td = td->elements->type;
+            asorted[idx].sptr = a->array[idx];
+            bsorted[idx].td = td->elements->type;
+            bsorted[idx].sptr = b->array[idx];
+        }
+
+        qsort(asorted, a->count, sizeof(asorted[0]), SET_OF__compare_cb);
+        qsort(bsorted, b->count, sizeof(bsorted[0]), SET_OF__compare_cb);
+
+        for(idx = 0; idx < a->count; idx++) {
+            if(asn_default_cmp(td->elements->type, asorted[idx].sptr,
+                               bsorted[idx].sptr) != 0) {
+                mismatch = 1;
+                break;
+            }
+        }
+
+        FREEMEM(asorted);
+        FREEMEM(bsorted);
+
+        if(!mismatch) return 0;
+
+        /* Fallback for ties in compare_struct (e.g. local vs Z in UTC) */
+        {
+            ssize_t *match_a = MALLOC(b->count * sizeof(match_a[0]));
+            uint8_t *seen = MALLOC(b->count);
+            ssize_t ai;
+            int ok = 1;
+            if(!match_a || !seen) {
+                FREEMEM(match_a);
+                FREEMEM(seen);
+                return -1;
+            }
+            for(idx = 0; idx < b->count; idx++) match_a[idx] = -1;
+            for(ai = 0; ai < a->count; ai++) {
+                memset(seen, 0, b->count);
+                if(!SET_OF__dfs_match(td->elements->type, a, b, ai,
+                                      seen, match_a)) {
+                    ok = 0;
+                    break;
+                }
+            }
+            FREEMEM(match_a);
+            FREEMEM(seen);
+            return ok ? 0 : 1;
+        }
+    } else if(!a) {
+        return -1;
+    } else if(!b) {
+        return 1;
+    }
+
+    return 0;
+}
+
 
 asn_TYPE_operation_t asn_OP_SET_OF = {
 	SET_OF_free,
@@ -1575,11 +1675,12 @@ asn_TYPE_operation_t asn_OP_SET_OF = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	SET_OF_decode_jer,
-	SET_OF_encode_jer
+	SET_OF_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	SET_OF_default_cmp
 };
 
 

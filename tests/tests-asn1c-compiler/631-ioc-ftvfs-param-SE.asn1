@@ -1,0 +1,4 @@
+M631 DEFINITIONS ::= BEGIN
+CL { T } ::= CLASS { &id T UNIQUE } WITH SYNTAX { ID &id }
+o CL { INTEGER (1..10) } ::= { ID 20 }
+END

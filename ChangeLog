@@ -1,4 +1,22 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): a structured DEFAULT containing UTCTime or
+      GeneralizedTime is compared by asn_default_cmp() using
+      UTCTime_default_cmp / GeneralizedTime_default_cmp per time value instead
+      of compare_struct() (KNOWN-ISSUES row 398). Test: check-620.
+    * Fixed: asn1fix now rejects two different objects in an information
+      object set whose UNIQUE UTCTime or GeneralizedTime identifier values
+      represent the same instant (or same local time numbers) in different
+      spellings (KNOWN-ISSUES row 399). Test: check-622-633.sh.
+    * Fixed: parameterized type specializations now emit in dependency order
+      so a specialization referencing a reused inner specialization compiles
+      (KNOWN-ISSUES row 400). Test: check-621.
+    * Fixed: asn1fix now checks fixed-type value field settings (in objects,
+      object sets, class field DEFAULTs, value set fields, and parameterized
+      classes) against the field's subtype constraints (KNOWN-ISSUES row 402).
+      Test: check-622-633.sh.
+    * Fixed: letter arcs a..z below itu-t recommendation (X.660 Annex A,
+      referenced by X.680 32.7) are recognized without "not a known registered
+      name" warnings (KNOWN-ISSUES row 405). Test: check-622-633.sh.
     * Fixed (WIRE CHANGE): PER-visible root range of extensible INTEGER and
       SIZE constraints now excludes extension additions, so extension values
       are encoded in the extension form rather than folded into lb..ub

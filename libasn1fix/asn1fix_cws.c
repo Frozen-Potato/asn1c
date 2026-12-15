@@ -1421,6 +1421,231 @@ _cv_canon_seqof(arg_t *arg, asn1p_expr_t *term, const char *p, const char *e,
     return out;
 }
 
+static int
+_cv_days_in_month(int64_t y, int m) {
+    static const int mdays[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+    int d = mdays[m - 1];
+    if(m == 2 && ((y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)))
+        d = 29;
+    return d;
+}
+
+static int64_t
+_cv_days_from_civil(int64_t y, int m, int d) {
+    int64_t era, yoe, doy, doe;
+    y -= (m <= 2);
+    era = (y >= 0 ? y : y - 399) / 400;
+    yoe = y - era * 400;
+    doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+static void
+_cv_civil_from_days(int64_t z, int64_t *y_out, int *m_out, int *d_out) {
+    int64_t era, doe, yoe, y, doy, mp;
+    int d, m;
+    z += 719468;
+    era = (z >= 0 ? z : z - 146096) / 146097;
+    doe = z - era * 146097;
+    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    y = yoe + era * 400;
+    doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    mp = (5 * doy + 2) / 153;
+    d = (int)(doy - (153 * mp + 2) / 5 + 1);
+    m = (int)(mp + (mp < 10 ? 3 : -9));
+    *y_out = y + (m <= 2);
+    *m_out = m;
+    *d_out = d;
+}
+
+static int
+_cv_parse_digits(const char *p, const char *e, int n, int *out) {
+    int v = 0, i;
+    if(e - p < n) return 0;
+    for(i = 0; i < n; i++) {
+        if(!isdigit((unsigned char)p[i])) return 0;
+        v = v * 10 + (p[i] - '0');
+    }
+    *out = v;
+    return 1;
+}
+
+static int
+_cv_mul_frac(char *buf, size_t len, int k) {
+    int carry = 0;
+    size_t i;
+    for(i = len; i > 0; i--) {
+        int v = (buf[i - 1] - '0') * k + carry;
+        buf[i - 1] = (char)('0' + (v % 10));
+        carry = v / 10;
+    }
+    return carry;
+}
+
+static char *
+_cv_time_canon(int is_utc, const char *p, const char *e) {
+    int64_t year;
+    int month, day, hh, mm = 0, ss = 0;
+    int have_min = 0, have_sec = 0, is_sec60 = 0;
+    int has_tz = 0, off_sec = 0;
+    char *frac = NULL;
+    size_t frac_len = 0;
+    char out[128];
+    char *res = NULL;
+    size_t rl = 0;
+
+    _cv_trim(&p, &e);
+    if(e - p >= 2 && *p == '"' && e[-1] == '"') {
+        p++;
+        e--;
+    }
+
+    if(is_utc) {
+        int yy;
+        if(!_cv_parse_digits(p, e, 2, &yy)) return NULL;
+        p += 2;
+        year = (yy >= 50) ? (1900 + yy) : (2000 + yy);
+        if(!_cv_parse_digits(p, e, 2, &month)) return NULL;
+        p += 2;
+        if(!_cv_parse_digits(p, e, 2, &day)) return NULL;
+        p += 2;
+        if(!_cv_parse_digits(p, e, 2, &hh)) return NULL;
+        p += 2;
+        if(!_cv_parse_digits(p, e, 2, &mm)) return NULL;
+        p += 2;
+        if(e - p >= 2 && isdigit((unsigned char)p[0]) && isdigit((unsigned char)p[1])) {
+            if(!_cv_parse_digits(p, e, 2, &ss)) return NULL;
+            p += 2;
+        }
+        if(p >= e) return NULL;
+        if(*p == 'Z') {
+            p++;
+            has_tz = 1;
+        } else if(*p == '+' || *p == '-') {
+            int sign = (*p == '+') ? 1 : -1;
+            int oh, om;
+            p++;
+            if(!_cv_parse_digits(p, e, 2, &oh)) return NULL;
+            p += 2;
+            if(!_cv_parse_digits(p, e, 2, &om)) return NULL;
+            p += 2;
+            if(oh > 23 || om > 59) return NULL;
+            off_sec = sign * (oh * 3600 + om * 60);
+            has_tz = 1;
+        } else {
+            return NULL;
+        }
+        if(p != e) return NULL;
+        if(month < 1 || month > 12 || day < 1 || day > _cv_days_in_month(year, month))
+            return NULL;
+        if(hh > 23 || mm > 59 || ss > 59) return NULL;
+        (void)has_tz;
+    } else {
+        int y4;
+        if(!_cv_parse_digits(p, e, 4, &y4)) return NULL;
+        p += 4;
+        year = y4;
+        if(!_cv_parse_digits(p, e, 2, &month)) return NULL;
+        p += 2;
+        if(!_cv_parse_digits(p, e, 2, &day)) return NULL;
+        p += 2;
+        if(!_cv_parse_digits(p, e, 2, &hh)) return NULL;
+        p += 2;
+        if(e - p >= 2 && isdigit((unsigned char)p[0]) && isdigit((unsigned char)p[1])) {
+            if(!_cv_parse_digits(p, e, 2, &mm)) return NULL;
+            p += 2;
+            have_min = 1;
+            if(e - p >= 2 && isdigit((unsigned char)p[0]) && isdigit((unsigned char)p[1])) {
+                if(!_cv_parse_digits(p, e, 2, &ss)) return NULL;
+                p += 2;
+                have_sec = 1;
+            }
+        }
+        if(p < e && (*p == '.' || *p == ',')) {
+            const char *fp;
+            p++;
+            fp = p;
+            while(p < e && isdigit((unsigned char)*p)) p++;
+            if(p == fp) return NULL;
+            frac_len = (size_t)(p - fp);
+            frac = malloc(frac_len + 1);
+            if(!frac) return NULL;
+            memcpy(frac, fp, frac_len);
+            frac[frac_len] = '\0';
+        }
+        if(p < e) {
+            if(*p == 'Z') {
+                p++;
+                has_tz = 1;
+            } else if(*p == '+' || *p == '-') {
+                int sign = (*p == '+') ? 1 : -1;
+                int oh, om = 0;
+                p++;
+                if(!_cv_parse_digits(p, e, 2, &oh)) { free(frac); return NULL; }
+                p += 2;
+                if(e - p >= 2 && isdigit((unsigned char)p[0]) && isdigit((unsigned char)p[1])) {
+                    if(!_cv_parse_digits(p, e, 2, &om)) { free(frac); return NULL; }
+                    p += 2;
+                }
+                if(oh > 23 || om > 59) { free(frac); return NULL; }
+                off_sec = sign * (oh * 3600 + om * 60);
+                has_tz = 1;
+            } else {
+                free(frac);
+                return NULL;
+            }
+        }
+        if(p != e) { free(frac); return NULL; }
+        if(month < 1 || month > 12 || day < 1 || day > _cv_days_in_month(year, month)) {
+            free(frac);
+            return NULL;
+        }
+        if(hh > 23 || mm > 59 || ss > 60 || (ss == 60 && !have_sec)) {
+            free(frac);
+            return NULL;
+        }
+        if(frac && !have_sec) {
+            int extra = _cv_mul_frac(frac, frac_len, have_min ? 60 : 3600);
+            if(have_min) {
+                ss += extra;
+            } else {
+                mm += extra / 60;
+                ss += extra % 60;
+            }
+        }
+        if(frac) {
+            while(frac_len > 0 && frac[frac_len - 1] == '0') frac_len--;
+        }
+        if(ss == 60) {
+            is_sec60 = 1;
+            ss = 59;
+        }
+    }
+
+    if(is_utc || has_tz) {
+        int64_t days = _cv_days_from_civil(year, month, day);
+        int64_t tod = (int64_t)hh * 3600 + (int64_t)mm * 60 + ss - off_sec;
+        while(tod < 0) { tod += 86400; days--; }
+        while(tod >= 86400) { tod -= 86400; days++; }
+        _cv_civil_from_days(days, &year, &month, &day);
+        hh = (int)(tod / 3600);
+        mm = (int)((tod % 3600) / 60);
+        ss = (int)(tod % 60);
+    }
+
+    snprintf(out, sizeof(out), "%c:%04lld-%02d-%02dT%02d:%02d:%02d",
+             is_utc ? 'U' : (has_tz ? 'Z' : 'L'),
+             (long long)year, month, day, hh, mm, is_sec60 ? 60 : ss);
+    _asn1f_text_add(&res, &rl, out, strlen(out));
+    if(frac && frac_len > 0) {
+        _asn1f_text_add(&res, &rl, ".", 1);
+        _asn1f_text_add(&res, &rl, frac, frac_len);
+    }
+    free(frac);
+    return res;
+}
+
 static char *
 _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
           int depth) {
@@ -1498,6 +1723,9 @@ _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
     }
     case ASN_BASIC_REAL:
         return _cv_real_canon(p, e);
+    case ASN_BASIC_UTCTime:
+    case ASN_BASIC_GeneralizedTime:
+        return _cv_time_canon(term->expr_type == ASN_BASIC_UTCTime, p, e);
     case ASN_BASIC_INTEGER: {
         char *endp;
         char *t = strndup(p, e - p);
@@ -1540,6 +1768,8 @@ _asn1f_composite_same(arg_t *arg, asn1p_expr_t *field, const asn1p_value_t *va,
     case ASN_CONSTR_CHOICE:
     case ASN_CONSTR_SEQUENCE_OF:
     case ASN_CONSTR_SET_OF:
+    case ASN_BASIC_UTCTime:
+    case ASN_BASIC_GeneralizedTime:
         break;
     default:
         return -1;
@@ -1560,16 +1790,13 @@ static int
 _asn1f_unique_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
                    asn1p_expr_t *b) {
     if(a->value && b->value) {
-        int r = _asn1f_composite_same(arg, field, a->value, b->value);
-        if(r >= 0) return r;
-    }
-    if(a->value && b->value
-       && (a->value->type == ATV_REFERENCED
-           || b->value->type == ATV_REFERENCED)) {
-        /* a value reference and the value it names are the same value */
         const asn1p_value_t *va = _asn1f_unique_abstract_value(arg, a);
         const asn1p_value_t *vb = _asn1f_unique_abstract_value(arg, b);
-        if(va->type != ATV_REFERENCED && vb->type != ATV_REFERENCED)
+        int r = _asn1f_composite_same(arg, field, va, vb);
+        if(r >= 0) return r;
+        if((a->value->type == ATV_REFERENCED
+            || b->value->type == ATV_REFERENCED)
+           && va->type != ATV_REFERENCED && vb->type != ATV_REFERENCED)
             return asn1p_value_compare(va, vb) == 0;
     }
     return asn1p_expr_compare(a, b) == 0;
@@ -2091,6 +2318,74 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
     }
     if(_asn1f_check_setting_names(arg, cell, kind, buf, bend))
         return -1;
+    if(cell->field->expr_type == A1TC_CLASSFIELD_FTVSFS && !is_class
+       && bend - buf >= 2) {
+        asn1p_expr_t *ft = TQ_FIRST(&(cell->field->members));
+        if(ft) {
+            const char *tname = ft->reference
+                ? ft->reference->components[0].name
+                : _asn1p_expr_type2string(ft->expr_type);
+            if(tname) {
+                const uint8_t *p = buf + 1;
+                const uint8_t *e = bend - 1;
+                asn1p_expr_t *cont = asn1p_expr_new(arg->expr->_lineno,
+                                                    arg->expr->module);
+                if(cont) {
+                    while(p < e) {
+                        const uint8_t *start = p;
+                        const uint8_t *end;
+                        int depth = 0, sq = 0;
+                        while(p < e) {
+                            if(*p == '"' || *p == '\'') {
+                                uint8_t q = *p++;
+                                while(p < e && *p != q) p++;
+                                if(p < e) p++;
+                                continue;
+                            }
+                            if(*p == '(' || *p == '{') depth++;
+                            else if((*p == ')' || *p == '}') && depth > 0) depth--;
+                            else if(*p == '|' && depth == 0 && !sq) break;
+                            p++;
+                        }
+                        end = p;
+                        if(p < e && *p == '|') p++;
+                        while(start < end && isspace(*start)) start++;
+                        while(end > start && isspace(end[-1])) end--;
+                        if(start < end
+                           && !(end - start == 3 && memcmp(start, "...", 3) == 0)) {
+                            size_t elen = (size_t)(end - start);
+                            size_t psz = strlen(tname) + elen + 64;
+                            char *pp = malloc(psz);
+                            if(pp) {
+                                int n = snprintf(pp, psz,
+                                    "M DEFINITIONS ::=\nBEGIN\nv %s ::= %.*s\nEND\n",
+                                    tname, (int)elen, (const char *)start);
+                                asn1p_t *asn = (n > 0 && (size_t)n < psz)
+                                    ? asn1p_parse_buffer(pp, n,
+                                        arg->expr->module->source_file_name,
+                                        arg->expr->_lineno, A1P_NOFLAGS)
+                                    : NULL;
+                                free(pp);
+                                if(asn) {
+                                    asn1p_module_t *mod = TQ_FIRST(&(asn->modules));
+                                    asn1p_expr_t *ve = mod
+                                        ? TQ_REMOVE(&(mod->members), next) : NULL;
+                                    if(ve) {
+                                        ve->parent_expr = NULL;
+                                        asn1p_expr_set_source(ve, arg->expr->module,
+                                                              arg->expr->_lineno);
+                                        asn1p_expr_add(cont, ve);
+                                    }
+                                    asn1p_delete(asn);
+                                }
+                            }
+                        }
+                    }
+                    cell->value = cont;
+                }
+            }
+        }
+    }
     cell->given = 1;
     return 0;
 }
