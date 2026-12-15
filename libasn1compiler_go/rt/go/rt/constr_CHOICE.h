@@ -50,6 +50,13 @@ xer_type_encoder_f CHOICE_encode_xer;
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 jer_type_decoder_f CHOICE_decode_jer;
 jer_type_encoder_f CHOICE_encode_jer;
+/*
+ * X.697 27.3.4: nonzero if the JSON token null is a value of this CHOICE
+ * (an UNWRAPPED choice with an alternative that produces null, or an
+ * extensible UNWRAPPED choice), so null never stands for an absent member.
+ */
+int CHOICE_jer_takes_null(const asn_TYPE_descriptor_t *td,
+                          const asn_jer_constraints_t *constraints);
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 oer_type_decoder_f CHOICE_decode_oer;
 oer_type_encoder_f CHOICE_encode_oer;

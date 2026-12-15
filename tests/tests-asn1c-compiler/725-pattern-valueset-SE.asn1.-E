@@ -1,0 +1,10 @@
+PatternValuesetSE DEFINITIONS ::=
+BEGIN
+
+T{ IA5String (PATTERN "[0-9]+"):VS} ::= SEQUENCE {
+    a	 IA5String ( VS)
+}
+
+U ::= T{{ "abc" }}
+
+END

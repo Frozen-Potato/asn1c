@@ -1,0 +1,9 @@
+JerTextListDup DEFINITIONS JER INSTRUCTIONS ::=
+BEGIN
+
+EnumDup ::= [JER:TEXT first AS "ab"] ENUMERATED {
+    first(0),
+    ab(1)
+}
+
+END

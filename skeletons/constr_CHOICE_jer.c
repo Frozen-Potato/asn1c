@@ -219,6 +219,25 @@ CHOICE__jer_unwrapped_span(const void *buf, size_t size, size_t *vs,
     return 1;
 }
 
+int
+CHOICE_jer_takes_null(const asn_TYPE_descriptor_t *td,
+                      const asn_jer_constraints_t *constraints) {
+    const asn_CHOICE_specifics_t *specs;
+    const asn_jer_constraints_t *cts;
+    size_t edx, known;
+
+    if(!td || !td->op || td->op->jer_decoder != CHOICE_decode_jer) return 0;
+    cts = jer_effective_constraints(td, constraints);
+    if(!cts || !(cts->flags & ASN_JER_UNWRAPPED)) return 0;
+    specs = (const asn_CHOICE_specifics_t *)td->specifics;
+    if(specs && specs->ext_start >= 0) return 1;
+    if(!cts->alt_kinds) return 0;
+    known = td->elements_count - (CHOICE_has_unknown(td) ? 1 : 0);
+    for(edx = 0; edx < known; edx++)
+        if(cts->alt_kinds[edx] & ASN_JER_K_NULL) return 1;
+    return 0;
+}
+
 asn_dec_rval_t
 CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td,

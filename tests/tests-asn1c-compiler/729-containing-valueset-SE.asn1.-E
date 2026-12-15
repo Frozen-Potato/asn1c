@@ -1,0 +1,10 @@
+ContainingValuesetSE DEFINITIONS ::=
+BEGIN
+
+T{ OCTET STRING (CONTAINING  INTEGER (1..10)):VS} ::= SEQUENCE {
+    a	 OCTET STRING ( VS)
+}
+
+U ::= T{{ CONTAINING 99 }}
+
+END

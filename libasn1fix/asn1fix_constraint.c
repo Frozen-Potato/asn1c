@@ -1,4 +1,5 @@
 #include "asn1fix_internal.h"
+#include "asn1fix_pattern.h"
 #include "asn1fix_constraint.h"
 #include "asn1fix_crange.h"
 #include "asn1fix_cws.h"
@@ -768,6 +769,17 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 		WARNING("%s at line %d: "
 			"Constraints ignored: Unresolved parent type",
 			arg->expr->Identifier, arg->expr->_lineno);
+	}
+
+	if(ct->type == ACT_CT_PATTERN && ct->value
+	   && ct->value->type == ATV_STRING
+	   && asn1f_pattern_validate(
+		(const char *)ct->value->value.string.buf,
+		(size_t)ct->value->value.string.size)) {
+		FATAL("%s at line %d: Invalid PATTERN regular expression (X.680 Annex A)",
+		      arg->expr->Identifier ? arg->expr->Identifier : "?",
+		      ct->_lineno);
+		rvalue = -1;
 	}
 
 	/*

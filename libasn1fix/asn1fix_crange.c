@@ -1,4 +1,5 @@
 #include "asn1fix_internal.h"
+#include "asn1fix_pattern.h"
 #include "asn1fix_constraint.h"
 #include "asn1fix_crange.h"
 
@@ -1589,6 +1590,41 @@ cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
 		}
 		return r;
 	}
+	case ACT_CT_PATTERN:
+		if(p->wrap || p->mode != CS_STRING) return -1;
+		if(!ct->value || ct->value->type != ATV_STRING) return -1;
+		if(p->one) {
+			uint8_t utf8[4];
+			size_t ulen = 0;
+			uint32_t cp = (uint32_t)p->ch;
+			if(p->wide) {
+				if(cp <= 0x7Fu) {
+					utf8[ulen++] = (uint8_t)cp;
+				} else if(cp <= 0x7FFu) {
+					utf8[ulen++] = (uint8_t)(0xC0u | (cp >> 6));
+					utf8[ulen++] = (uint8_t)(0x80u | (cp & 0x3Fu));
+				} else if(cp <= 0xFFFFu) {
+					utf8[ulen++] = (uint8_t)(0xE0u | (cp >> 12));
+					utf8[ulen++] = (uint8_t)(0x80u | ((cp >> 6) & 0x3Fu));
+					utf8[ulen++] = (uint8_t)(0x80u | (cp & 0x3Fu));
+				} else {
+					utf8[ulen++] = (uint8_t)(0xF0u | (cp >> 18));
+					utf8[ulen++] = (uint8_t)(0x80u | ((cp >> 12) & 0x3Fu));
+					utf8[ulen++] = (uint8_t)(0x80u | ((cp >> 6) & 0x3Fu));
+					utf8[ulen++] = (uint8_t)(0x80u | (cp & 0x3Fu));
+				}
+			} else {
+				utf8[ulen++] = (uint8_t)cp;
+			}
+			return asn1f_pattern_match(
+				(const char *)ct->value->value.string.buf,
+				(size_t)ct->value->value.string.size,
+				utf8, ulen, p->wide);
+		}
+		return asn1f_pattern_match(
+			(const char *)ct->value->value.string.buf,
+			(size_t)ct->value->value.string.size,
+			p->s, p->n, p->wide);
 	case ACT_EL_VALUE:
 		if(p->wrap) return -1;
 		if(p->mode == CS_STRING) {

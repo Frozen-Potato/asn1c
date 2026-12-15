@@ -1,0 +1,33 @@
+JerNameTextForms DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+myPart UTF8String ::= {0, 0, 3, 163}
+
+SeqForms ::= SEQUENCE {
+    a	 [JER:NAME AS "Σ"] [TAG:0] IMPLICIT INTEGER,
+    b	 [JER:NAME AS "A"] [TAG:1] IMPLICIT BOOLEAN,
+    c	 [JER:NAME AS { { 0, 0, 0, 10 } }] [TAG:2] IMPLICIT INTEGER,
+    d	 [JER:NAME AS { "x-", { 0, 0, 0, 9 }, "B-Ω" }] [TAG:3] IMPLICIT INTEGER,
+    e	 [JER:NAME AS "ref-Σ"] [TAG:4] IMPLICIT INTEGER
+}
+
+EnumForms ::= [JER:TEXT first AS "Ω", second AS "B", third AS { "t", { 0, 0, 0, 10 }, "3" }, fourth AS "r-Σ"] ENUMERATED {
+    first(0),
+    second(1),
+    third(2),
+    fourth(3)
+}
+
+SeqEC ::= SEQUENCE {
+    p	 [TAG:0] IMPLICIT INTEGER,
+    q	 [TAG:1] IMPLICIT EnumEC
+}
+
+EnumEC ::= ENUMERATED {
+    alpha(0),
+    beta(1)
+}
+
+ENCODING-CONTROL JER
+    [TEXT alpha AS "Σ", beta AS { "b", { 0, 0, 0, 9 }, "1" }] ENUMERATED
+END

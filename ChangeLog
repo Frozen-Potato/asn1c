@@ -1,4 +1,17 @@
 0.9.30-go.30:
+    * Fixed: the JER decoder reads an explicit null as an absent OPTIONAL or
+      DEFAULT SEQUENCE / SET component, unless the type of the component
+      takes null itself (NULL, an open type, an UNWRAPPED choice with an
+      alternative that produces null or an extensible UNWRAPPED choice)
+      (X.697 27.3.4, 29) (KNOWN-ISSUES row 411). Tests: check-720, check-731.
+    * Fixed (WIRE CHANGE): JER NAME and TEXT instructions accept
+      CharacterStringList, Quadruple and Tuple forms (X.697 16.1.1, 18.1.1;
+      X.680 41.8) (KNOWN-ISSUES row 410). Test: check-721.
+    * Fixed: PATTERN (X.680 51.9, Annex A) and CONTAINING Value (X.682 11.4)
+      governors check value assignments, DEFAULTs and value set actual
+      parameters at compile time; a DEFAULT written as CONTAINING Value is
+      read, and the code generator stops on it with exit 70 (KNOWN-ISSUES
+      row 360, narrowed; row 415 added). Tests: 724-730, check-722-730.sh.
     * Fixed (WIRE CHANGE): C and Go JER honor the final UNWRAPPED, ARRAY and
       OBJECT encoding instructions, from type prefixes and the JER encoding
       control section, with inheritance and cancellation (X.697 9.9, 12, 13).

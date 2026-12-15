@@ -47,6 +47,13 @@ asn1p_jer_release(struct asn1p_jer_instruction *ins) {
         while(ins->changes) {
             struct asn1p_jer_change *change = ins->changes;
             ins->changes = change->next;
+            while(change->parts) {
+                struct asn1p_jer_strpart *part = change->parts;
+                change->parts = part->next;
+                free(part->literal);
+                asn1p_ref_free(part->ref);
+                free(part);
+            }
             free(change->literal);
             free(change->identifier);
             free(change);

@@ -97,6 +97,53 @@ asn1print(asn1p_t *asn, enum asn1print_flags flags) {
 }
 
 static void
+print_jer_cstring(const char *s, size_t len) {
+    size_t i;
+    safe_printf("\"");
+    for(i = 0; i < len; i++) {
+        if(s[i] == '"') safe_printf("\"");
+        safe_printf("%c", s[i]);
+    }
+    safe_printf("\"");
+}
+
+static void
+print_jer_literal_as_value(const char *s, int in_list) {
+    const unsigned char *p = (const unsigned char *)s;
+    int has_ctrl = 0;
+    size_t i;
+
+    for(i = 0; p[i]; i++) {
+        if(p[i] < 0x20 || p[i] == 0x7F) {
+            has_ctrl = 1;
+            break;
+        }
+    }
+    if(!has_ctrl) {
+        print_jer_cstring(s, strlen(s));
+        return;
+    }
+
+    if(!in_list) safe_printf("{ ");
+    int first = 1;
+    for(i = 0; p[i];) {
+        if(p[i] < 0x20 || p[i] == 0x7F) {
+            if(!first) safe_printf(", ");
+            safe_printf("{ 0, 0, 0, %u }", (unsigned)p[i]);
+            first = 0;
+            i++;
+        } else {
+            size_t start = i;
+            while(p[i] && p[i] >= 0x20 && p[i] != 0x7F) i++;
+            if(!first) safe_printf(", ");
+            print_jer_cstring(s + start, i - start);
+            first = 0;
+        }
+    }
+    if(!in_list) safe_printf(" }");
+}
+
+static void
 print_jer_instruction(const struct asn1p_jer_instruction *ins) {
     if(ins->negate) safe_printf("NOT ");
     safe_printf("%s", asn1p_jer_instruction_names[ins->kind]);
@@ -106,13 +153,21 @@ print_jer_instruction(const struct asn1p_jer_instruction *ins) {
                         change->identifier ? change->identifier : "ALL");
         safe_printf(" AS ");
         if(change->literal) {
-            const char *p;
-            safe_printf("\"");
-            for(p = change->literal; *p; p++) {
-                if(*p == '"') safe_printf("\"");
-                safe_printf("%c", *p);
+            print_jer_literal_as_value(change->literal, 0);
+        } else if(change->parts) {
+            const struct asn1p_jer_strpart *part;
+            safe_printf("{ ");
+            for(part = change->parts; part; part = part->next) {
+                if(part != change->parts) safe_printf(", ");
+                if(part->literal) {
+                    print_jer_literal_as_value(part->literal, 1);
+                } else if(part->ref) {
+                    size_t i;
+                    for(i = 0; i < part->ref->comp_count; i++)
+                        safe_printf("%s%s", i ? "." : "", part->ref->components[i].name);
+                }
             }
-            safe_printf("\"");
+            safe_printf(" }");
         } else {
             safe_printf("%s", asn1p_jer_case_names[change->casing]);
         }
@@ -370,6 +425,9 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 	case ATV_CHOICE_IDENTIFIER:
 		safe_printf("%s: ", val->value.choice_identifier.identifier);
 		return asn1print_value(val->value.choice_identifier.value, flags);
+	case ATV_CONTAINING:
+		safe_printf("CONTAINING ");
+		return asn1print_value(val->value.v_value, flags);
 	}
 
 	assert(val->type || !"Unknown");

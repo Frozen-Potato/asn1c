@@ -1,0 +1,8 @@
+PatternDefaultSE DEFINITIONS ::=
+BEGIN
+
+S ::= SEQUENCE {
+    a	 IA5String (PATTERN "[0-9]+") DEFAULT "abc"
+}
+
+END

@@ -1,0 +1,81 @@
+JerNullMember DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+ITEM-CLASS ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	 ANY
+} WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+
+ItemSet ITEM-CLASS ::= {{ NULL IDENTIFIED BY 1 } | { INTEGER IDENTIFIED BY 2 }}
+
+InnerSeq ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER
+}
+
+InnerEnum ::= ENUMERATED {
+    a(0),
+    b(1)
+}
+
+InnerChoice ::= CHOICE {
+    n	 [0] IMPLICIT INTEGER,
+    s	 [1] IMPLICIT UTF8String
+}
+
+SeqAllNull ::= SEQUENCE {
+    optInt	 [0] IMPLICIT INTEGER OPTIONAL,
+    defInt	 [1] IMPLICIT INTEGER DEFAULT 7,
+    optBool	 [2] IMPLICIT BOOLEAN OPTIONAL,
+    defBool	 [3] IMPLICIT BOOLEAN DEFAULT TRUE,
+    optStr	 [4] IMPLICIT UTF8String OPTIONAL,
+    defStr	 [5] IMPLICIT IA5String DEFAULT "hi",
+    optSeq	 [6] IMPLICIT InnerSeq OPTIONAL,
+    optSeqOf	 [7] IMPLICIT SEQUENCE OF INTEGER OPTIONAL,
+    optChoice	 [8] EXPLICIT InnerChoice OPTIONAL,
+    optEnum	 [9] IMPLICIT InnerEnum OPTIONAL,
+    defEnum	 [10] IMPLICIT InnerEnum DEFAULT 1,
+    optReal	 [11] IMPLICIT REAL OPTIONAL,
+    optBit	 [12] IMPLICIT BIT STRING OPTIONAL,
+    optOct	 [13] IMPLICIT OCTET STRING OPTIONAL,
+    optNull	 [14] IMPLICIT NULL OPTIONAL,
+    mandInt	 [15] IMPLICIT INTEGER,
+    ...,
+    extOptInt	 [16] IMPLICIT INTEGER OPTIONAL,
+    extDefInt	 [17] IMPLICIT INTEGER DEFAULT 9,
+ SEQUENCE {
+        grpOptInt	 [18] IMPLICIT INTEGER OPTIONAL,    
+        grpDefInt	 [19] IMPLICIT INTEGER DEFAULT 11
+    } OPTIONAL,
+ SEQUENCE {
+        grp2OptInt	 [20] IMPLICIT INTEGER OPTIONAL,    
+        grp2Mand	 [21] IMPLICIT INTEGER
+    } OPTIONAL
+}
+
+SeqOpen ::= SEQUENCE {
+    id	 [0] IMPLICIT ITEM-CLASS.&id ({ItemSet}),
+    val	 [1] EXPLICIT ITEM-CLASS.&Type ({ItemSet}{@id}) OPTIONAL
+}
+
+SetAllNull ::= SET {
+    optInt	 [0] IMPLICIT INTEGER OPTIONAL,
+    defInt	 [1] IMPLICIT INTEGER DEFAULT 7,
+    optBool	 [2] IMPLICIT BOOLEAN OPTIONAL,
+    optStr	 [3] IMPLICIT UTF8String OPTIONAL,
+    optSeq	 [4] IMPLICIT InnerSeq OPTIONAL,
+    optChoice	 [5] EXPLICIT InnerChoice OPTIONAL,
+    optEnum	 [6] IMPLICIT InnerEnum OPTIONAL,
+    optNull	 [7] IMPLICIT NULL OPTIONAL,
+    mandInt	 [8] IMPLICIT INTEGER,
+    ...,
+    extOptInt	 [9] IMPLICIT INTEGER OPTIONAL,
+    extDefInt	 [10] IMPLICIT INTEGER DEFAULT 9
+}
+
+SetOpen ::= SET {
+    sid	 [0] IMPLICIT ITEM-CLASS.&id ({ItemSet}),
+    sval	 [1] EXPLICIT ITEM-CLASS.&Type ({ItemSet}{@sid}) OPTIONAL
+}
+
+END

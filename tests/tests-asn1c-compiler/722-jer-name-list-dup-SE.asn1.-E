@@ -1,0 +1,9 @@
+JerNameListDup DEFINITIONS JER INSTRUCTIONS ::=
+BEGIN
+
+SeqDup ::= SEQUENCE {
+    x	 [JER:NAME AS "aB"] INTEGER,
+    aB	 BOOLEAN
+}
+
+END

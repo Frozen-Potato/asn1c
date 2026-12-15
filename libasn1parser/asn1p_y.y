@@ -355,6 +355,7 @@ static asn1p_module_t *currentModule;
 %type	<a_expr>		ValueSetTypeAssignment  /* Val INTEGER ::= {1|2} */
 %type	<a_expr>		ValueAssignment		/* val INTEGER ::= 1*/
 %type	<a_value>		Value
+%type	<a_value>		NonContainingValue
 %type	<a_value>		SimpleValue
 %type	<a_value>		DefinedValue
 %type	<a_value>		SignedNumber
@@ -420,7 +421,14 @@ static asn1p_module_t *currentModule;
 %type	<a_constr>		Intersections
 %type	<a_constr>		IntersectionElements
 %type	<a_constr>		Elements
-%type	<a_constr>		SubtypeElements /* 1..2 */
+%type	<a_constr>		SubtypeElements
+%type	<a_constr>		VSElementSetSpecs
+%type	<a_constr>		VSElementSetSpec
+%type	<a_constr>		VSUnions
+%type	<a_constr>		VSIntersections
+%type	<a_constr>		VSIntersectionElements
+%type	<a_constr>		VSElements
+%type	<a_constr>		VSSubtypeElements /* 1..2 */
 %type	<a_constr>		SimpleTableConstraint
 %type	<a_constr>		UserDefinedConstraint
 %type	<a_constr>		TableConstraint
@@ -872,7 +880,7 @@ ExportsElement:
 	;
 
 
-ValueSet: '{' ElementSetSpecs '}' { $$ = $2; };
+ValueSet: '{' VSElementSetSpecs '}' { $$ = $2; };
 
 ValueSetTypeAssignment:
 	TypeRefName Type TOK_PPEQ ValueSet {
@@ -1832,6 +1840,16 @@ ValueAssignment:
 	;
 
 Value:
+	NonContainingValue
+	| TOK_CONTAINING Value {
+		$$ = asn1p_value_fromint(0);
+		checkmem($$);
+		$$->type = ATV_CONTAINING;
+		$$->value.v_value = $2;
+	}
+	;
+
+NonContainingValue:
 	SimpleValue
 	| DefinedValue
 	| Identifier ':' Value {
@@ -2178,6 +2196,82 @@ SubtypeElements:
 	| ValueRange
 	;
 
+VSElementSetSpecs:
+	TOK_ThreeDots  {
+		$$ = asn1p_constraint_new(yylineno, currentModule);
+		$$->type = ACT_EL_EXT;
+	}
+	| VSElementSetSpec
+	| VSElementSetSpec ',' TOK_ThreeDots {
+		asn1p_constraint_t *ct;
+		ct = asn1p_constraint_new(yylineno, currentModule);
+		ct->type = ACT_EL_EXT;
+		CONSTRAINT_INSERT($$, ACT_CA_CSV, $1, ct);
+	}
+	| VSElementSetSpec ',' TOK_ThreeDots ',' VSElementSetSpec {
+		asn1p_constraint_t *ct;
+		ct = asn1p_constraint_new(yylineno, currentModule);
+		ct->type = ACT_EL_EXT;
+		CONSTRAINT_INSERT($$, ACT_CA_CSV, $1, ct);
+		ct = $$;
+		CONSTRAINT_INSERT($$, ACT_CA_CSV, ct, $5);
+	}
+	;
+
+VSElementSetSpec:
+	VSUnions
+	| TOK_ALL TOK_EXCEPT VSElements {
+		CONSTRAINT_INSERT($$, ACT_CA_AEX, $3, 0);
+	}
+	;
+
+VSUnions:
+	VSIntersections
+	| VSUnions UnionMark VSIntersections {
+		CONSTRAINT_INSERT($$, ACT_CA_UNI, $1, $3);
+	}
+	;
+
+VSIntersections:
+	VSIntersectionElements
+	| VSIntersections IntersectionMark VSIntersectionElements {
+		CONSTRAINT_INSERT($$, ACT_CA_INT, $1, $3);
+	}
+	;
+
+VSIntersectionElements:
+	VSElements
+	| VSElements TOK_EXCEPT VSElements {
+		CONSTRAINT_INSERT($$, ACT_CA_EXC, $1, $3);
+	}
+	;
+
+VSElements:
+	VSSubtypeElements
+	| '(' VSElementSetSpec ')' {
+		int ret;
+		$$ = asn1p_constraint_new(yylineno, currentModule);
+		checkmem($$);
+		$$->type = ACT_CA_SET;
+		ret = asn1p_constraint_insert($$, $2);
+		checkmem(ret == 0);
+	}
+	;
+
+VSSubtypeElements:
+	SubtypeElements
+	| TOK_CONTAINING Value {
+		asn1p_value_t *v = asn1p_value_fromint(0);
+		checkmem(v);
+		v->type = ATV_CONTAINING;
+		v->value.v_value = $2;
+		$$ = asn1p_constraint_new(yylineno, currentModule);
+		checkmem($$);
+		$$->type = ACT_EL_VALUE;
+		$$->value = v;
+	}
+	;
+
 
 PermittedAlphabet:
 	TOK_FROM Constraint {
@@ -2229,7 +2323,7 @@ UpperEndValue:
 		$$->type = ATV_MAX;
     };
 
-SingleValue: Value;
+SingleValue: NonContainingValue;
 
 BitStringValue:
 	TOK_bstring {

@@ -1,0 +1,76 @@
+PatternContainingOK DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+v1 IA5String (PATTERN "[0-9]#(1,3)") ::= "42"
+
+v2 IA5String (PATTERN "\w+\s\d#2") ::= "ab 12"
+
+v3 IA5String (PATTERN "(foo|bar)+") ::= "foobar"
+
+v4 IA5String (PATTERN "[^0-9]+") ::= "abc"
+
+v5 IA5String (PATTERN "") ::= ""
+
+v6 UTF8String (PATTERN "{0,0,3,163}+") ::= "ΣΣ"
+
+v7 IA5String (PATTERN "a**") ::= "aaa"
+
+v8 IA5String (PATTERN "a+?") ::= ""
+
+v9 IA5String (PATTERN "a?#3") ::= "aa"
+
+v10 IA5String (PATTERN "(a*)+") ::= "aa"
+
+v11 IA5String (PATTERN "x|") ::= ""
+
+v12 IA5String (PATTERN "()") ::= ""
+
+v13 IA5String (PATTERN "[[:digit:]]") ::= "d]"
+
+vNeg IA5String (ALL EXCEPT PATTERN "[0-9]+") ::= "abc"
+
+vExc IA5String (PATTERN "[a-z]+" EXCEPT "abc") ::= "def"
+
+vPar IA5String (PATTERN "[0-9]+") ::= "123"
+
+vUnk1 IA5String (PATTERN "\N{BasicLatin}" | PATTERN "[0-9]+") ::= "abc"
+
+vUnk2 IA5String (ALL EXCEPT PATTERN "\N{BasicLatin}") ::= "abc"
+
+SeqDefaults ::= SEQUENCE {
+    a	 IA5String (PATTERN "[a-z]+") DEFAULT "ok",
+    b	 IA5String (ALL EXCEPT PATTERN "[0-9]+") DEFAULT "abc",
+    c	 OCTET STRING (CONTAINING  INTEGER (1..10)) DEFAULT CONTAINING 5
+}
+
+PatSet{ IA5String (PATTERN "[0-9]+"):VS} ::= SEQUENCE {
+    x	 IA5String ( VS)
+}
+
+PatOk ::= PatSet{{ "123" | "456" }}
+
+PatNegSet{ IA5String (ALL EXCEPT PATTERN "[0-9]+"):VS} ::= SEQUENCE {
+    x	 IA5String ( VS)
+}
+
+PatNegOk ::= PatNegSet{{ "abc" }}
+
+PatUnkSet{ IA5String (PATTERN "\N{BasicLatin}"):VS} ::= SEQUENCE {
+    x	 IA5String ( VS)
+}
+
+PatUnkOk ::= PatUnkSet{{ "anything" }}
+
+cVal OCTET STRING (CONTAINING  INTEGER (1..10)) ::= CONTAINING 7
+
+cBit BIT STRING (CONTAINING  BOOLEAN) ::= CONTAINING TRUE
+
+ContSet{ OCTET STRING (CONTAINING  INTEGER (1..10)):VS} ::= SEQUENCE {
+    y	 OCTET STRING ( VS)
+}
+
+ContOk1 ::= ContSet{{ CONTAINING 3 | CONTAINING 8 }}
+
+ContOk2 ::= ContSet{{ '020105'H }}
+
+END

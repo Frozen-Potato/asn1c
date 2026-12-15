@@ -7,6 +7,7 @@
 #include <constr_SET.h>
 #include <constr_SEQUENCE.h>
 #include <OPEN_TYPE.h>
+#include <constr_CHOICE.h>
 
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 
@@ -304,6 +305,35 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         }
 
         if(gdx != (size_t)-1) {
+            const asn_TYPE_member_t *gelm = &td->elements[edx];
+            mtd = gelm->type;
+            melements = gelm->type->elements;
+            mseen = seen + SET__jer_group_slot(td, edx);
+            midx = gdx;
+        } else {
+            midx = edx;
+        }
+        elm = &melements[midx];
+
+        if(mseen[midx]
+           || (gdx == (size_t)-1
+               && ASN_SET_ISPRESENT2((char *)st + specs->pres_offset, edx)))
+            goto fail;	/* A duplicate key */
+
+        /* X.697 29, 27.3.4: an absent OPTIONAL or DEFAULT member (other than
+         * an open type or a type that produces JSON null) may be encoded as null. */
+        if(val_size == 4 && memcmp(val, "null", 4) == 0
+           && (gdx == (size_t)-1 ? !SET__jer_in_mandatory_map(specs, edx)
+                                  : !SET__jer_is_mandatory(elm))
+           && !(elm->flags & ATF_OPEN_TYPE)
+           && !elm->type->op->jer_produces_null
+           && !CHOICE_jer_takes_null(elm->type,
+                                     elm->encoding_constraints.jer_constraints)) {
+            mseen[midx] = 2;
+            continue;
+        }
+
+        if(gdx != (size_t)-1) {
             /* A member of an extension group; make the group exist. */
             const asn_TYPE_member_t *gelm = &td->elements[edx];
             const asn_SEQUENCE_specifics_t *gspecs =
@@ -316,20 +346,8 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
                 if(!*gptr) goto fail;
             }
             SEQUENCE_group_set_outer(gelm, *gptr, st);
-            mtd = gelm->type;
             mst = *gptr;
-            melements = gelm->type->elements;
-            mseen = seen + SET__jer_group_slot(td, edx);
-            midx = gdx;
-        } else {
-            midx = edx;
         }
-        elm = &melements[midx];
-
-        if(gdx == (size_t)-1
-               ? ASN_SET_ISPRESENT2((char *)st + specs->pres_offset, edx)
-               : mseen[midx])
-            goto fail;	/* A duplicate key */
         if((elm->flags & ATF_OPEN_TYPE) || (elm->flags & ATF_OUTER_REF)) {
             /* The member its type depends on may follow it in the
              * object (X.697 puts no order on the members): decode it
@@ -374,7 +392,7 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
             if(!gst) continue;	/* No key of the group: no group */
             for(gdx = 0; gdx < elm->type->elements_count; gdx++) {
                 const asn_TYPE_member_t *gm = &elm->type->elements[gdx];
-                if(gseen[gdx]) continue;
+                if(gseen[gdx] == 1) continue;
                 if(SET__jer_is_mandatory(gm)) goto fail;
                 if(SET__jer_fill_default(gst, gm)) goto fail;
             }

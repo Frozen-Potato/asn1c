@@ -545,6 +545,123 @@ jer_instruction_for_type(arg_t *arg, asn1p_expr_t *expr,
     return NULL;
 }
 
+static int
+jer_append_utf8_buf(char **buf, size_t *len, size_t *cap, uint32_t cp) {
+    char tmp[4];
+    size_t n = 0, need;
+    if(cp <= 0x7Fu) {
+        tmp[n++] = (char)cp;
+    } else if(cp <= 0x7FFu) {
+        tmp[n++] = (char)(0xC0u | (cp >> 6));
+        tmp[n++] = (char)(0x80u | (cp & 0x3Fu));
+    } else if(cp <= 0xFFFFu) {
+        tmp[n++] = (char)(0xE0u | (cp >> 12));
+        tmp[n++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        tmp[n++] = (char)(0x80u | (cp & 0x3Fu));
+    } else {
+        tmp[n++] = (char)(0xF0u | (cp >> 18));
+        tmp[n++] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+        tmp[n++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        tmp[n++] = (char)(0x80u | (cp & 0x3Fu));
+    }
+    need = *len + n + 1;
+    if(need > *cap) {
+        size_t ncap = *cap ? *cap * 2 : 32;
+        char *nb;
+        while(ncap < need) ncap *= 2;
+        nb = realloc(*buf, ncap);
+        if(!nb) return -1;
+        *buf = nb;
+        *cap = ncap;
+    }
+    memcpy(*buf + *len, tmp, n);
+    *len += n;
+    (*buf)[*len] = '\0';
+    return 0;
+}
+
+static int
+jer_append_str_buf(char **buf, size_t *len, size_t *cap, const char *s, size_t n) {
+    size_t need = *len + n + 1;
+    if(need > *cap) {
+        size_t ncap = *cap ? *cap * 2 : 32;
+        char *nb;
+        while(ncap < need) ncap *= 2;
+        nb = realloc(*buf, ncap);
+        if(!nb) return -1;
+        *buf = nb;
+        *cap = ncap;
+    }
+    memcpy(*buf + *len, s, n);
+    *len += n;
+    (*buf)[*len] = '\0';
+    return 0;
+}
+
+static int
+jer_extract_value_utf8(arg_t *arg, const asn1p_value_t *v, int depth,
+                       char **buf, size_t *len, size_t *cap) {
+    if(!v || depth > 32) return -1;
+    switch(v->type) {
+    case ATV_STRING:
+        return jer_append_str_buf(buf, len, cap,
+                                  (const char *)v->value.string.buf,
+                                  v->value.string.size);
+    case ATV_TUPLE: {
+        asn1c_integer_t col = v->value.v_integer >> 8;
+        asn1c_integer_t row = v->value.v_integer & 0xFF;
+        if(col < 0 || col > 7 || row < 0 || row > 15) return -1;
+        uint32_t cp = (uint32_t)((col << 4) | row);
+        if(cp == 0) return -1;
+        return jer_append_utf8_buf(buf, len, cap, cp);
+    }
+    case ATV_QUADRUPLE: {
+        uint32_t cp = (uint32_t)v->value.v_integer;
+        uint32_t g = cp >> 24;
+        if(g >= 128 || cp == 0 || cp > 0x10FFFFu
+           || (cp >= 0xD800u && cp <= 0xDFFFu))
+            return -1;
+        return jer_append_utf8_buf(buf, len, cap, cp);
+    }
+    case ATV_REFERENCED: {
+        asn1p_expr_t *ref = asn1f_lookup_symbol(arg, NULL, v->value.reference);
+        if(!ref || ref->meta_type != AMT_VALUE || !ref->value) return -1;
+        return jer_extract_value_utf8(arg, ref->value, depth + 1, buf, len, cap);
+    }
+    default:
+        return -1;
+    }
+}
+
+static int
+jer_resolve_change_parts(arg_t *arg, struct asn1p_jer_change *change, int lineno) {
+    char *buf = NULL;
+    size_t len = 0, cap = 0;
+    const struct asn1p_jer_strpart *part;
+
+    if(change->literal || !change->parts) return 0;
+    for(part = change->parts; part; part = part->next) {
+        if(part->literal) {
+            if(jer_append_str_buf(&buf, &len, &cap, part->literal,
+                                  strlen(part->literal))) {
+                free(buf);
+                return -1;
+            }
+        } else if(part->ref) {
+            asn1p_expr_t *ref = asn1f_lookup_symbol(arg, NULL, part->ref);
+            if(!ref || ref->meta_type != AMT_VALUE || !ref->value
+               || jer_extract_value_utf8(arg, ref->value, 0, &buf, &len, &cap)) {
+                free(buf);
+                FATAL("JER NAME/TEXT at line %d references invalid or non-string value (X.680 41.8)",
+                      lineno);
+                return -1;
+            }
+        }
+    }
+    change->literal = buf ? buf : strdup("");
+    return change->literal ? 0 : -1;
+}
+
 static char *
 jer_renamed_identifier(const char *id, enum asn1p_jer_case casing,
                        const char *literal) {
@@ -579,6 +696,8 @@ jer_collect_member_names(arg_t *arg, asn1p_expr_t *container, genhash_t *names) 
         if(member->expr_type == A1TC_EXTENSIBLE || !member->Identifier) continue;
         ins = jer_instruction_for_type(arg, member, A1J_NAME);
         if(ins && !ins->negate && !member->jer_name) {
+            if(jer_resolve_change_parts(arg, ins->changes, member->_lineno))
+                return -1;
             member->jer_name = jer_renamed_identifier(member->Identifier,
                                                       ins->changes->casing, ins->changes->literal);
             if(!member->jer_name) return -1;
@@ -597,7 +716,7 @@ jer_collect_member_names(arg_t *arg, asn1p_expr_t *container, genhash_t *names) 
 static int
 jer_resolve_text(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
     const struct asn1p_jer_instruction *ins = jer_instruction_for_type(arg, expr, A1J_TEXT);
-    const struct asn1p_jer_change *change, *all = NULL;
+    struct asn1p_jer_change *change, *all = NULL;
     asn1p_expr_t *member;
     size_t count = 0;
     genhash_t *names;
@@ -612,7 +731,7 @@ jer_resolve_text(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
     for(change = ins->changes; change; change = change->next) {
         const struct asn1p_jer_change *prev;
         if(!change->identifier) {
-            if(all || change->literal) {
+            if(all || change->literal || change->parts) {
                 FATAL("TEXT ALL at line %d must occur once with a keyword (X.697 18.2.2)",
                       expr->_lineno);
                 return -1;
@@ -643,6 +762,8 @@ jer_resolve_text(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
         for(change = ins->changes; change; change = change->next)
             if(change->identifier && !strcmp(change->identifier, member->Identifier)) break;
         if(!change) change = all;
+        if(change && jer_resolve_change_parts(arg, change, expr->_lineno))
+            goto done;
         name = change ? jer_renamed_identifier(member->Identifier, change->casing,
                                               change->literal) : strdup(member->Identifier);
         if(!name) goto done;
@@ -1870,6 +1991,82 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		return -1;
 	}
 
+	if(dv->type == ATV_CONTAINING) {
+		if(etype != ASN_BASIC_OCTET_STRING && etype != ASN_BASIC_BIT_STRING) {
+			if(param_of) {
+				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+					"is a CONTAINING value, which is only valid for BIT STRING "
+					"or OCTET STRING, not its governor %s "
+					"(X.683 8.12, X.680 22.3, 23.3)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					param_of, expr->_lineno,
+					param_gov ? param_gov : "?");
+			} else {
+				FATAL("The %s %s of \"%s\" at line %d%s is a CONTAINING value, "
+					"which is only valid for BIT STRING or OCTET STRING "
+					"(X.680 22.3, 23.3)",
+					kind,
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					expr->_lineno,
+					default_instance_of(expr, instbuf, sizeof(instbuf)));
+			}
+			return -1;
+		}
+		if(expr->combined_constraints) {
+			const asn1p_expr_t *ctype = NULL;
+			const asn1p_constraint_t *c = expr->combined_constraints;
+			if(c->type == ACT_CT_CTNG && !c->encoding
+			   && c->value && c->value->type == ATV_TYPE) {
+				ctype = c->value->value.v_type;
+			} else if(c->type == ACT_CA_SET) {
+				for(unsigned int ci = 0; ci < c->el_count; ci++) {
+					const asn1p_constraint_t *e = c->elements[ci];
+					if(e && e->type == ACT_CT_CTNG && !e->encoding
+					   && e->value && e->value->type == ATV_TYPE) {
+						ctype = e->value->value.v_type;
+						break;
+					}
+				}
+			}
+			if(ctype) {
+				asn1p_expr_t *ce = asn1p_expr_clone(
+					(asn1p_expr_t *)(uintptr_t)ctype, 0);
+				if(!ce) return -1;
+				free(ce->Identifier);
+				ce->Identifier = strdup(expr->Identifier ? expr->Identifier : "?");
+				ce->_lineno = expr->_lineno;
+				if(!ce->module) ce->module = expr->module ? expr->module : arg->mod;
+				asn1p_expr_meta_e orig_meta = ce->meta_type;
+				if(is_val) {
+					ce->value = asn1p_value_clone(dv->value.v_value);
+					ce->marker.default_value = NULL;
+				} else {
+					ce->marker.default_value = asn1p_value_clone(dv->value.v_value);
+				}
+				arg_t carg = *arg;
+				carg.expr = ce;
+				carg.mod = ce->module;
+				int cret;
+				if(is_val) {
+					ce->meta_type = AMT_VALUE;
+					cret = asn1f_fix_dereference_values(&carg);
+					ce->meta_type = orig_meta;
+				} else {
+					cret = asn1f_fix_dereference_defaults_ex(&carg, param_of, param_gov);
+				}
+				if(!cret) cret = asn1f_fix_simple(&carg);
+				if(!cret) cret = asn1f_resolve_constraints(&carg);
+				if(!cret) cret = asn1f_check_constraints(&carg);
+				if(!cret) cret = asn1f_check_default_in_subtype_ex(&carg, param_of, param_gov, is_val);
+				asn1p_expr_free(ce);
+				if(cret) return -1;
+			}
+		}
+		return 0;
+	}
+
 	if(!bad && !expr->combined_constraints
 	   && !(is_val && is_structured_value(etype)))
 		return 0;
@@ -2609,7 +2806,8 @@ is_structured_value(asn1p_expr_type_e etype) {
 }
 
 static int
-check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
+check_valueset_values_in_subtype(arg_t *arg,
+				 const asn1p_constraint_t *vs_ct,
 				 const asn1p_constraint_t *gov_ct,
 				 asn1p_expr_t *gov_top,
 				 int check_exc_rhs);
@@ -2705,7 +2903,7 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 			  || (cterm->expr_type & ASN_STRING_MASK)
 			  || cterm->expr_type == ASN_BASIC_BIT_STRING
 			  || cterm->expr_type == ASN_BASIC_OCTET_STRING) {
-			if(check_valueset_values_in_subtype(tmp_ct, rct,
+			if(check_valueset_values_in_subtype(arg, tmp_ct, rct,
 							    cterm, 0))
 				bad = 1;
 		}
@@ -3401,8 +3599,25 @@ bit_or_octet_value_in_ct(const asn1p_constraint_t *gov_ct,
 	return has_unknown ? -1 : 0;
 }
 
+static const asn1p_expr_t *
+find_plain_containing_type(const asn1p_constraint_t *ct) {
+	if(!ct) return NULL;
+	if(ct->type == ACT_CT_CTNG && !ct->encoding
+	   && ct->value && ct->value->type == ATV_TYPE)
+		return ct->value->value.v_type;
+	if(ct->type == ACT_CA_SET || ct->type == ACT_CA_INT
+	   || ct->type == ACT_CA_CSV) {
+		for(unsigned int i = 0; i < ct->el_count; i++) {
+			const asn1p_expr_t *t = find_plain_containing_type(ct->elements[i]);
+			if(t) return t;
+		}
+	}
+	return NULL;
+}
+
 static int
-check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
+check_valueset_values_in_subtype(arg_t *arg,
+				 const asn1p_constraint_t *vs_ct,
 				 const asn1p_constraint_t *gov_ct,
 				 asn1p_expr_t *gov_top,
 				 int check_exc_rhs) {
@@ -3457,6 +3672,28 @@ check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 				return 1;
 		} else if((etype == ASN_BASIC_OCTET_STRING
 			   || etype == ASN_BASIC_BIT_STRING)
+			  && v->type == ATV_CONTAINING && v->value.v_value) {
+			const asn1p_expr_t *ctype = find_plain_containing_type(gov_ct);
+			if(ctype && arg) {
+				asn1p_expr_t *ce = asn1p_expr_clone(
+					(asn1p_expr_t *)(uintptr_t)ctype, 0);
+				if(!ce) return 0;
+				ce->_lineno = vs_ct->_lineno;
+				if(!ce->module) ce->module = arg->mod;
+				ce->marker.default_value = asn1p_value_clone(v->value.v_value);
+				arg_t carg = *arg;
+				carg.expr = ce;
+				carg.mod = ce->module;
+				int cret = asn1f_fix_dereference_defaults_ex(&carg, NULL, NULL);
+				if(!cret) cret = asn1f_fix_simple(&carg);
+				if(!cret) cret = asn1f_resolve_constraints(&carg);
+				if(!cret) cret = asn1f_check_constraints(&carg);
+				if(!cret) cret = asn1f_check_default_in_subtype_ex(&carg, NULL, NULL, 0);
+				asn1p_expr_free(ce);
+				if(cret) return 1;
+			}
+		} else if((etype == ASN_BASIC_OCTET_STRING
+			   || etype == ASN_BASIC_BIT_STRING)
 			  && (v->type == ATV_BITVECTOR
 			      || (etype == ASN_BASIC_BIT_STRING
 				  && v->type == ATV_UNPARSED))) {
@@ -3470,7 +3707,7 @@ check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 	case ACT_CA_INT:
 		for(i = 0; i < vs_ct->el_count; i++) {
 			if(check_valueset_values_in_subtype(
-					vs_ct->elements[i], gov_ct, gov_top,
+					arg, vs_ct->elements[i], gov_ct, gov_top,
 					check_exc_rhs))
 				return 1;
 		}
@@ -3478,19 +3715,19 @@ check_valueset_values_in_subtype(const asn1p_constraint_t *vs_ct,
 	case ACT_CA_EXC:
 		if(vs_ct->el_count >= 1
 		   && check_valueset_values_in_subtype(
-				vs_ct->elements[0], gov_ct, gov_top,
+				arg, vs_ct->elements[0], gov_ct, gov_top,
 				check_exc_rhs))
 			return 1;
 		if(check_exc_rhs && vs_ct->el_count >= 2
 		   && check_valueset_values_in_subtype(
-				vs_ct->elements[1], gov_ct, gov_top,
+				arg, vs_ct->elements[1], gov_ct, gov_top,
 				check_exc_rhs))
 			return 1;
 		return 0;
 	case ACT_CA_AEX:
 		if(check_exc_rhs && vs_ct->el_count >= 1)
 			return check_valueset_values_in_subtype(
-				vs_ct->elements[0], gov_ct, gov_top,
+				arg, vs_ct->elements[0], gov_ct, gov_top,
 				check_exc_rhs);
 		return 0;
 	default:
@@ -3615,7 +3852,7 @@ check_valueset_in_governor(arg_t *arg, asn1p_expr_t *expr,
 			bad = 1;
 	}
 
-	if(!bad && check_valueset_values_in_subtype(vs_ct_res, gov_ct, gov_top, 0))
+	if(!bad && check_valueset_values_in_subtype(arg, vs_ct_res, gov_ct, gov_top, 0))
 		bad = 1;
 
 	asn1p_expr_free(vs_expr);
@@ -4070,7 +4307,7 @@ check_ct_against_gov(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *gov_top,
 			  || etype == ASN_BASIC_BIT_STRING
 			  || etype == ASN_BASIC_OCTET_STRING) {
 			if(check_valueset_values_in_subtype(
-					c, gov_ct, gov_top, 1))
+					arg, c, gov_ct, gov_top, 1))
 				return 1;
 		}
 	}

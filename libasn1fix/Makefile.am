@@ -29,7 +29,8 @@ libasn1fix_la_SOURCES =                         \
     asn1fix_tags.c asn1fix_tags.h               \
     asn1fix_enum.c asn1fix_enum.h               \
     asn1fix_cws.c asn1fix_cws.h                 \
-    asn1fix_constraint_compat.c
+    asn1fix_constraint_compat.c                 \
+    asn1fix_pattern.c asn1fix_pattern.h
 
 check_fixer_CPPFLAGS = -DTOP_SRCDIR=${top_srcdir} $(AM_CPPFLAGS)
 check_fixer_LDADD = $(noinst_LTLIBRARIES) \

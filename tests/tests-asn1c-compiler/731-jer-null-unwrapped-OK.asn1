@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .731
+
+ModuleJerNullUnwrapped
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 731 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- X.697 27.3.4: null is no absent member when the type takes null
+	U ::= [JER:UNWRAPPED] CHOICE { n NULL, i INTEGER }
+	UE ::= [JER:UNWRAPPED] CHOICE { i INTEGER, ... }
+	W ::= CHOICE { n NULL, i INTEGER }
+	S ::= SEQUENCE { u U OPTIONAL, ue UE OPTIONAL, w W OPTIONAL,
+		x INTEGER OPTIONAL, m INTEGER }
+	T ::= SET { u U OPTIONAL, w W OPTIONAL, m INTEGER }
+
+END

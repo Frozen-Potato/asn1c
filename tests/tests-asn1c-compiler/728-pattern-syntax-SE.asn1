@@ -1,0 +1,3 @@
+PatternSyntaxSE DEFINITIONS ::= BEGIN
+T ::= IA5String (PATTERN "[abc")
+END

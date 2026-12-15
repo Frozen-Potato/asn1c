@@ -249,6 +249,7 @@ typedef struct asn_TYPE_operation_s {
     jer_type_decoder_f *jer_decoder;      /* Generic JER decoder */
     jer_type_encoder_f *jer_encoder;      /* Generic JER encoder */
     asn_struct_compare_f *default_cmp;    /* Compare value against DEFAULT */
+    unsigned jer_produces_null : 1;       /* Produces JSON null (X.697 27.3.4) */
 } asn_TYPE_operation_t;
 
 /*

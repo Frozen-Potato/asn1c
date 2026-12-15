@@ -43,11 +43,13 @@ asn_TYPE_operation_t asn_OP_NULL = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	NULL_decode_jer,
-	NULL_encode_jer
+	NULL_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	0,	/* default_cmp */
+	1	/* jer_produces_null */
 };
 asn_TYPE_descriptor_t asn_DEF_NULL = {
 	"NULL",

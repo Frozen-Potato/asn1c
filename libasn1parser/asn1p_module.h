@@ -34,9 +34,18 @@ enum asn1p_jer_case {
     A1J_LOWERCASED, A1J_LOWERCAMELCASED
 };
 
+struct asn1p_ref_s;
+
+struct asn1p_jer_strpart {
+    char *literal;
+    struct asn1p_ref_s *ref;
+    struct asn1p_jer_strpart *next;
+};
+
 struct asn1p_jer_change {
     enum asn1p_jer_case casing;
     char *literal;
+    struct asn1p_jer_strpart *parts;
     char *identifier;  /* NULL is ALL in TEXT, or the component for NAME. */
     struct asn1p_jer_change *next;
 };

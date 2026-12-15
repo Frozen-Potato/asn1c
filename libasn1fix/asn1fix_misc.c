@@ -201,6 +201,16 @@ asn1f_printable_value(asn1p_value_t *v) {
 			free(val);
 			return managedptr;
 		}
+	case ATV_CONTAINING:
+		{
+			char const *vptr = asn1f_printable_value(v->value.v_value);
+			char *val = strdup(vptr);
+			if(!val) return "<memory allocation error>";
+			ENSURE(sizeof("CONTAINING ") + strlen(val));
+			snprintf(managedptr, managedptr_len + 1, "CONTAINING %s", val);
+			free(val);
+			return managedptr;
+		}
 	}
 
 	return "<some complex value>";

@@ -456,6 +456,8 @@ asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
         }
         return asn1p_value_compare(a->value.choice_identifier.value,
                                    b->value.choice_identifier.value);
+    case ATV_CONTAINING:
+        return asn1p_value_compare(a->value.v_value, b->value.v_value);
     }
 
     return 0;
@@ -708,6 +710,16 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 			clone->value.choice_identifier.value = v;
 			return clone;
 		    }
+		case ATV_CONTAINING: {
+			asn1p_value_t *sub = asn1p_value_clone_with_resolver(
+				v->value.v_value, resolver, rarg);
+			if(!sub) return NULL;
+			clone = calloc(1, sizeof(*clone));
+			if(!clone) { asn1p_value_free(sub); return NULL; }
+			clone->type = ATV_CONTAINING;
+			clone->value.v_value = sub;
+			return clone;
+		    }
 		}
 
 		assert(!"UNREACHABLE");
@@ -757,6 +769,9 @@ asn1p_value_free(asn1p_value_t *v) {
 		case ATV_CHOICE_IDENTIFIER:
 			free(v->value.choice_identifier.identifier);
 			asn1p_value_free(v->value.choice_identifier.value);
+			break;
+		case ATV_CONTAINING:
+			asn1p_value_free(v->value.v_value);
 			break;
 		}
 		memset(v, 0, sizeof(*v));

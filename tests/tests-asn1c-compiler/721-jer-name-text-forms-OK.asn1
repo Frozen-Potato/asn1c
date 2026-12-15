@@ -1,0 +1,38 @@
+JerNameTextForms DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+myPart UTF8String ::= { 0, 0, 3, 163 }
+
+SeqForms ::= SEQUENCE {
+    a [NAME AS { 0, 0, 3, 163 }] INTEGER,
+    b [NAME AS { 4, 1 }] BOOLEAN,
+    c [NAME AS { 0, 10 }] INTEGER,
+    d [NAME AS { "x-", { 0, 0, 0, 9 }, { 4, 2 }, "-", { 0, 0, 3, 169 } }] INTEGER,
+    e [NAME AS { "ref-", myPart }] INTEGER
+}
+
+EnumForms ::= [TEXT
+    first AS { 0, 0, 3, 169 },
+    second AS { 4, 2 },
+    third AS { "t", { 0, 10 }, "3" },
+    fourth AS { "r-", myPart }
+] ENUMERATED {
+    first(0),
+    second(1),
+    third(2),
+    fourth(3)
+}
+
+SeqEC ::= SEQUENCE {
+    p INTEGER,
+    q EnumEC
+}
+
+EnumEC ::= ENUMERATED {
+    alpha(0),
+    beta(1)
+}
+
+ENCODING-CONTROL JER
+    [TEXT alpha AS { 0, 0, 3, 163 }, beta AS { "b", { 0, 9 }, "1" }] ENUMERATED
+
+END

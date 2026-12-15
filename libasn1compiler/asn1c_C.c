@@ -5084,6 +5084,11 @@ default_bit_string(arg_t *arg, asn1p_expr_t *expr, uint8_t **obuf, int *obits,
 				sizeof(names), why);
 		snprintf(txt, sizeof(txt), "{ %s%s}", names, names[0] ? " " : "");
 		if(text) *text = txt;
+	} else if(dv->type == ATV_CONTAINING) {
+		*why = "CONTAINING DEFAULT value depends on the encoding rules "
+		       "(X.682 11.4) and cannot be represented as a single bit/octet string";
+		*fatal = 1;
+		return 0;
 	} else {
 		*why = named
 		   ? "a DEFAULT of a named-bit BIT STRING must be { name, ... }, "
@@ -7086,6 +7091,12 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 			fatal);
 	case ASN_BASIC_OCTET_STRING: {
 		int bits;
+		if(dv && dv->type == ATV_CONTAINING) {
+			*why = "CONTAINING DEFAULT value depends on the encoding rules "
+			       "(X.682 11.4) and cannot be represented as a single bit/octet string";
+			*fatal = 1;
+			return 0;
+		}
 		if(!dv || dv->type != ATV_BITVECTOR) {
 			*why = "only an hstring/bstring DEFAULT value is supported "
 			       "for OCTET STRING / BIT STRING";

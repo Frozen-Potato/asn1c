@@ -47,3 +47,4 @@ dist_check_SCRIPTS += check-570-577.sh
 dist_check_SCRIPTS += check-600-pr.sh
 dist_check_SCRIPTS += check-622-633.sh
 dist_check_SCRIPTS += check-680-711.sh
+dist_check_SCRIPTS += check-722-730.sh

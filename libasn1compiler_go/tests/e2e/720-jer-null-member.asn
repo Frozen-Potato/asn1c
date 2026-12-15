@@ -1,0 +1,22 @@
+JerNullMember DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+NullItem ::= NULL
+
+SeqNull ::= SEQUENCE {
+    optInt  INTEGER OPTIONAL,
+    defInt  INTEGER DEFAULT 7,
+    optStr  UTF8String OPTIONAL,
+    optNull NullItem OPTIONAL,
+    mandInt INTEGER,
+    ... ,
+    extOpt  INTEGER OPTIONAL
+}
+
+SetNull ::= SET {
+    optInt  INTEGER OPTIONAL,
+    defInt  INTEGER DEFAULT 7,
+    optNull NullItem OPTIONAL,
+    mandInt INTEGER
+}
+
+END

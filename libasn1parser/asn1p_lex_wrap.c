@@ -479,6 +479,213 @@ jer_word(int token, const YYSTYPE *value, const char *word) {
 }
 
 static int
+jer_append_bytes(char **buf, size_t *len, size_t *cap, const char *s, size_t n) {
+    if(*len + n + 1 > *cap) {
+        size_t ncap = *cap ? *cap * 2 : 32;
+        char *nb;
+        while(ncap < *len + n + 1) ncap *= 2;
+        nb = realloc(*buf, ncap);
+        if(!nb) return -1;
+        *buf = nb;
+        *cap = ncap;
+    }
+    memcpy(*buf + *len, s, n);
+    *len += n;
+    (*buf)[*len] = '\0';
+    return 0;
+}
+
+static int
+jer_append_utf8(char **buf, size_t *len, size_t *cap, uint32_t cp) {
+    char tmp[4];
+    size_t n = 0;
+    if(cp <= 0x7Fu) {
+        tmp[n++] = (char)cp;
+    } else if(cp <= 0x7FFu) {
+        tmp[n++] = (char)(0xC0u | (cp >> 6));
+        tmp[n++] = (char)(0x80u | (cp & 0x3Fu));
+    } else if(cp <= 0xFFFFu) {
+        tmp[n++] = (char)(0xE0u | (cp >> 12));
+        tmp[n++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        tmp[n++] = (char)(0x80u | (cp & 0x3Fu));
+    } else {
+        tmp[n++] = (char)(0xF0u | (cp >> 18));
+        tmp[n++] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+        tmp[n++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        tmp[n++] = (char)(0x80u | (cp & 0x3Fu));
+    }
+    return jer_append_bytes(buf, len, cap, tmp, n);
+}
+
+/* Parse Quadruple { g, p, r, c } or Tuple { col, row } per X.680 41.8-41.14. */
+static int
+jer_parse_quad_or_tuple(const int *tokens, const YYSTYPE *values, int count,
+                        int *pos, uint32_t *cp_out) {
+    int p = *pos;
+    if(p + 4 >= count || tokens[p] != '{' || tokens[p + 1] != TOK_number
+       || tokens[p + 2] != ',' || tokens[p + 3] != TOK_number)
+        return 0;
+    if(tokens[p + 4] == '}') {
+        asn1c_integer_t col = values[p + 1].a_int;
+        asn1c_integer_t row = values[p + 3].a_int;
+        if(col < 0 || col > 7 || row < 0 || row > 15) return 0;
+        uint32_t cp = (uint32_t)((col << 4) | row);
+        if(cp == 0) return 0;
+        *cp_out = cp;
+        *pos = p + 5;
+        return 1;
+    }
+    if(p + 8 < count && tokens[p + 4] == ',' && tokens[p + 5] == TOK_number
+       && tokens[p + 6] == ',' && tokens[p + 7] == TOK_number
+       && tokens[p + 8] == '}') {
+        asn1c_integer_t g = values[p + 1].a_int;
+        asn1c_integer_t pl = values[p + 3].a_int;
+        asn1c_integer_t r = values[p + 5].a_int;
+        asn1c_integer_t c = values[p + 7].a_int;
+        if(g < 0 || g >= 128 || pl < 0 || pl >= 256 || r < 0 || r >= 256
+           || c < 0 || c >= 256)
+            return 0;
+        uint32_t cp = ((uint32_t)g << 24) | ((uint32_t)pl << 16)
+                    | ((uint32_t)r << 8) | (uint32_t)c;
+        if(cp == 0 || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
+            return 0;
+        *cp_out = cp;
+        *pos = p + 9;
+        return 1;
+    }
+    return 0;
+}
+
+static int
+jer_add_part(struct asn1p_jer_strpart ***tail, char *lit, asn1p_ref_t *ref) {
+    struct asn1p_jer_strpart *part = calloc(1, sizeof(*part));
+    if(!part) {
+        free(lit);
+        asn1p_ref_free(ref);
+        return -1;
+    }
+    part->literal = lit;
+    part->ref = ref;
+    **tail = part;
+    *tail = &part->next;
+    return 0;
+}
+
+static int
+jer_parse_char_string_value(const int *tokens, const YYSTYPE *values,
+                            int count, int *pos,
+                            struct asn1p_jer_change *change) {
+    char *buf = NULL;
+    size_t len = 0, cap = 0;
+    struct asn1p_jer_strpart **ptail = &change->parts;
+
+    if(*pos >= count) return 0;
+    if(tokens[*pos] == TOK_cstring) {
+        change->literal = strdup(values[(*pos)++].tv_opaque.buf);
+        return change->literal ? 1 : -1;
+    }
+    if(tokens[*pos] == TOK_tuple || tokens[*pos] == TOK_quadruple) {
+        uint32_t cp = (uint32_t)values[(*pos)++].a_int;
+        if(cp == 0 || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
+            return 0;
+        if(jer_append_utf8(&buf, &len, &cap, cp)) {
+            free(buf);
+            return -1;
+        }
+        change->literal = buf;
+        return 1;
+    }
+    if(tokens[*pos] != '{') return 0;
+
+    if(*pos + 1 < count && tokens[*pos + 1] == TOK_number) {
+        uint32_t cp = 0;
+        if(!jer_parse_quad_or_tuple(tokens, values, count, pos, &cp))
+            return 0;
+        if(jer_append_utf8(&buf, &len, &cap, cp)) {
+            free(buf);
+            return -1;
+        }
+        change->literal = buf;
+        return 1;
+    }
+
+    (*pos)++; /* consume '{' */
+    if(*pos >= count || tokens[*pos] == '}') return 0;
+    for(;;) {
+        if(*pos >= count) goto unsupported;
+        if(tokens[*pos] == TOK_cstring) {
+            const char *s = values[(*pos)++].tv_opaque.buf;
+            if(jer_append_bytes(&buf, &len, &cap, s, strlen(s))) goto no_mem;
+        } else if(tokens[*pos] == TOK_tuple || tokens[*pos] == TOK_quadruple) {
+            uint32_t cp = (uint32_t)values[(*pos)++].a_int;
+            if(cp == 0 || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
+                goto unsupported;
+            if(jer_append_utf8(&buf, &len, &cap, cp)) goto no_mem;
+        } else if(tokens[*pos] == '{') {
+            uint32_t cp = 0;
+            if(!jer_parse_quad_or_tuple(tokens, values, count, pos, &cp))
+                goto unsupported;
+            if(jer_append_utf8(&buf, &len, &cap, cp)) goto no_mem;
+        } else if(tokens[*pos] == TOK_identifier
+                  || (tokens[*pos] == TOK_capitalreference && *pos + 2 < count
+                      && tokens[*pos + 1] == '.'
+                      && tokens[*pos + 2] == TOK_identifier)) {
+            asn1p_ref_t *ref = asn1p_ref_new(asn1p_lineno, NULL);
+            if(!ref) goto no_mem;
+            if(tokens[*pos] == TOK_capitalreference) {
+                if(asn1p_ref_add_component(ref, values[*pos].tv_str, RLT_CAPITALS)
+                   || asn1p_ref_add_component(ref, values[*pos + 2].tv_str, RLT_lowercase)) {
+                    asn1p_ref_free(ref);
+                    goto no_mem;
+                }
+                *pos += 3;
+            } else {
+                if(asn1p_ref_add_component(ref, values[*pos].tv_str, RLT_lowercase)) {
+                    asn1p_ref_free(ref);
+                    goto no_mem;
+                }
+                (*pos)++;
+            }
+            if(len > 0) {
+                if(jer_add_part(&ptail, buf, NULL)) {
+                    asn1p_ref_free(ref);
+                    goto no_mem_nofree;
+                }
+                buf = NULL;
+                len = cap = 0;
+            }
+            if(jer_add_part(&ptail, NULL, ref)) goto no_mem;
+        } else {
+            goto unsupported;
+        }
+        if(*pos >= count) goto unsupported;
+        if(tokens[*pos] == '}') {
+            (*pos)++;
+            break;
+        }
+        if(tokens[*pos] != ',') goto unsupported;
+        (*pos)++;
+    }
+
+    if(change->parts) {
+        if(len > 0 && jer_add_part(&ptail, buf, NULL)) goto no_mem_nofree;
+        if(len == 0) free(buf);
+    } else {
+        change->literal = buf ? buf : strdup("");
+        if(!change->literal) return -1;
+    }
+    return 1;
+
+unsupported:
+    free(buf);
+    return 0;
+no_mem:
+    free(buf);
+no_mem_nofree:
+    return -1;
+}
+
+static int
 jer_parse_instruction(const int *tokens, const YYSTYPE *values, int count,
                       struct asn1p_jer_instruction **result) {
     int negate = count > 1 && jer_word(tokens[0], &values[0], "NOT");
@@ -507,6 +714,7 @@ jer_parse_instruction(const int *tokens, const YYSTYPE *values, int count,
 
     while(!negate && kind < A1J_UNWRAPPED) {
         struct asn1p_jer_change *change = calloc(1, sizeof(*change));
+        int sv;
         if(!change) goto no_memory;
         *tail = change;
         tail = &change->next;
@@ -523,18 +731,18 @@ jer_parse_instruction(const int *tokens, const YYSTYPE *values, int count,
         if(count - pos < 2 || !jer_word(tokens[pos], &values[pos], "AS"))
             goto unsupported;
         pos++;
-        if(tokens[pos] == TOK_cstring) {
-            change->literal = strdup(values[pos].tv_opaque.buf);
-            if(!change->literal) goto no_memory;
-        } else {
+        sv = jer_parse_char_string_value(tokens, values, count, &pos, change);
+        if(sv < 0) goto no_memory;
+        if(sv == 0) {
             int casing;
             for(casing = 1; asn1p_jer_case_names[casing]; casing++)
                 if(jer_word(tokens[pos], &values[pos],
                             asn1p_jer_case_names[casing])) break;
             if(!asn1p_jer_case_names[casing]) goto unsupported;
             change->casing = casing;
+            pos++;
         }
-        if(++pos == count) break;
+        if(pos == count) break;
         if(kind != A1J_TEXT || tokens[pos++] != ',') goto unsupported;
     }
 
@@ -730,7 +938,8 @@ handle_bracket_prefix(void) {
         int skip = n >= 2 && ptok[1] == ':'
                  && jer_word(ptok[0], &plv[0], "JER") ? 2 : 0;
         if(n == WRAP_QUEUE - 2 && (skip || mod_enc_ref == ENC_JER)
-           && jer_word(ptok[skip], &plv[skip], "TEXT")) {
+           && (jer_word(ptok[skip], &plv[skip], "TEXT")
+               || jer_word(ptok[skip], &plv[skip], "NAME"))) {
             struct asn1p_jer_instruction *ins = NULL;
             int base64, end_token;
             for(i = 0; i < skip; i++) free_prefix_tok(ptok[i], &plv[i]);

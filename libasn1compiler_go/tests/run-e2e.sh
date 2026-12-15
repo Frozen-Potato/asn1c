@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -152,7 +152,8 @@ run_one() {
     # JER tests exist only when the JER functions are generated.
     if [ "$jer" = 1 ]; then
         cp "$here/e2e/jerbase64_test.go" "$here/e2e/jername_test.go" "$here/e2e/jertext_test.go" \
-           "$here/e2e/jerunwrapped_test.go" "$here/e2e/jerarray_test.go" "$here/e2e/jerobject_test.go" "$work/go/"
+           "$here/e2e/jerunwrapped_test.go" "$here/e2e/jerarray_test.go" "$here/e2e/jerobject_test.go" \
+           "$here/e2e/jernullmember_test.go" "$here/e2e/jernametextforms_test.go" "$work/go/"
         cp "$here/e2e/jer_test.go" "$here/e2e/jer_faults_test.go" \
            "$here/e2e/renopen_jer_test.go" \
            "$here/e2e/optopen_jer_test.go" \
@@ -864,6 +865,36 @@ order|o Pt DEFAULT { y 2, x 1 }|o: member `x` is given out of order
 twice|d Pt DEFAULT { x 1, x 2 }|d: member `x` is given twice
 missing|m Pt DEFAULT { y 2 }|m: the required member `x` is not given
 EOT
+    for label_spec in \
+        'cont-oct|o OCTET STRING (CONTAINING UTF8String) DEFAULT CONTAINING "x"|o' \
+        'cont-bit|b BIT STRING (CONTAINING BOOLEAN) DEFAULT CONTAINING TRUE|b'; do
+        IFS='|' read -r label member fld <<EOT
+$label_spec
+EOT
+        w="$tmp/unsupported-default-$label"
+        mkdir -p "$w/c"
+        cat >"$w/spec.asn" <<EOT
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+T ::= SEQUENCE { $member, z BOOLEAN }
+END
+EOT
+        rc=0
+        (
+            cd "$w"
+            ASN1CGO_GO_MODULE_PREFIX=example.com "$tmp/bin/asn1c" \
+                -S "$repo/skeletons" -gen-PER -no-gen-OER -pdu=auto \
+                -D "$w/c" -Fgo="$w/gout" spec.asn
+        ) >"$w/asn1c.log" 2>&1 || rc=$?
+        if [ "$rc" != 70 ] || ! grep -q "asn1cgo: DEFAULT member T\.$fld is out of model.*CONTAINING DEFAULT value" "$w/asn1c.log"; then
+            cat "$w/asn1c.log" >&2
+            echo "run-e2e: DEFAULT case '$label' (rc $rc) failed" >&2
+            return 1
+        fi
+        if [ -n "$(ls -A "$w/c")" ] || [ -e "$w/gout" ]; then
+            echo "run-e2e: DEFAULT case '$label' wrote output" >&2
+            return 1
+        fi
+    done
 }
 
 # A bare -Fgo basename that is a standard-library top-level element (and no

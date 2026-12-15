@@ -1,0 +1,79 @@
+JerNullMember DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+ITEM-CLASS ::= CLASS {
+    &id INTEGER UNIQUE,
+    &Type
+} WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+ItemSet ITEM-CLASS ::= {
+    { NULL IDENTIFIED BY 1 } |
+    { INTEGER IDENTIFIED BY 2 }
+}
+
+InnerSeq ::= SEQUENCE {
+    x INTEGER
+}
+
+InnerEnum ::= ENUMERATED { a(0), b(1) }
+
+InnerChoice ::= CHOICE {
+    n INTEGER,
+    s UTF8String
+}
+
+SeqAllNull ::= SEQUENCE {
+    optInt      INTEGER OPTIONAL,
+    defInt      INTEGER DEFAULT 7,
+    optBool     BOOLEAN OPTIONAL,
+    defBool     BOOLEAN DEFAULT TRUE,
+    optStr      UTF8String OPTIONAL,
+    defStr      IA5String DEFAULT "hi",
+    optSeq      InnerSeq OPTIONAL,
+    optSeqOf    SEQUENCE OF INTEGER OPTIONAL,
+    optChoice   InnerChoice OPTIONAL,
+    optEnum     InnerEnum OPTIONAL,
+    defEnum     InnerEnum DEFAULT b,
+    optReal     REAL OPTIONAL,
+    optBit      BIT STRING OPTIONAL,
+    optOct      OCTET STRING OPTIONAL,
+    optNull     NULL OPTIONAL,
+    mandInt     INTEGER,
+    ... ,
+    extOptInt   INTEGER OPTIONAL,
+    extDefInt   INTEGER DEFAULT 9,
+    [[
+        grpOptInt INTEGER OPTIONAL,
+        grpDefInt INTEGER DEFAULT 11
+    ]],
+    [[
+        grp2OptInt INTEGER OPTIONAL,
+        grp2Mand   INTEGER
+    ]]
+}
+
+SeqOpen ::= SEQUENCE {
+    id  ITEM-CLASS.&id({ItemSet}),
+    val ITEM-CLASS.&Type({ItemSet}{@id}) OPTIONAL
+}
+
+SetAllNull ::= SET {
+    optInt      INTEGER OPTIONAL,
+    defInt      INTEGER DEFAULT 7,
+    optBool     BOOLEAN OPTIONAL,
+    optStr      UTF8String OPTIONAL,
+    optSeq      InnerSeq OPTIONAL,
+    optChoice   InnerChoice OPTIONAL,
+    optEnum     InnerEnum OPTIONAL,
+    optNull     NULL OPTIONAL,
+    mandInt     INTEGER,
+    ... ,
+    extOptInt   INTEGER OPTIONAL,
+    extDefInt   INTEGER DEFAULT 9
+}
+
+SetOpen ::= SET {
+    sid  ITEM-CLASS.&id({ItemSet}),
+    sval ITEM-CLASS.&Type({ItemSet}{@sid}) OPTIONAL
+}
+
+END

@@ -1,0 +1,3 @@
+PatternValueSE DEFINITIONS ::= BEGIN
+v IA5String (PATTERN "[0-9]+") ::= "abc"
+END
