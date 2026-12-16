@@ -1,0 +1,59 @@
+CharLists DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+digits UTF8String ::= { "1", "2" }
+
+nested UTF8String (PATTERN "[0-9]+") ::= { "", digits,
+    {0,0,0,51} }
+
+escaped UTF8String ("a""b") ::= { "a""", "b" }
+
+line IA5String (SIZE(2) ^ "ab") ::= { "a
+    b" }
+
+narrow IA5String ("A2") ::= { {4,1}, "2" }
+
+wide BMPString ("éx") ::= { {0,0,0,233}, "x" }
+
+unicode UniversalString (SIZE(2)) ::= { "a", {0,1,246,0} }
+
+Alphabet ::= IA5String (FROM("ab"))
+
+Good ::= UTF8String ("ab" | "x")
+
+Single ::= UTF8String ("ab")
+
+Literal ::= UTF8String ("ab")
+
+Referenced ::= UTF8String ("12")
+
+Extra ::= UTF8String ("1",...,"2")
+
+Excepted ::= UTF8String ((PATTERN "[a-z]+") EXCEPT ("abc"))
+
+AllExcepted ::= UTF8String (ALL EXCEPT ("abc"))
+
+UnknownExcepted ::= UTF8String (ALL EXCEPT ({ "a", missing }))
+
+UnknownUnion ::= UTF8String ("ok" | ({ "a", missing }))
+
+v Good ::= { "a", "b" }
+
+w Excepted ::= { "a", "b", "d" }
+
+x AllExcepted ::= { "a", "b", "d" }
+
+y Extra ::= { "2" }
+
+q UnknownExcepted ::= { "a" }
+
+r UnknownUnion ::= { "not-known" }
+
+S ::= SEQUENCE {
+    a	 [0] IMPLICIT Good OPTIONAL,
+    b	 [1] IMPLICIT Referenced DEFAULT { "1", "2" }
+}
+
+s S ::= { a { "a", "b" } }
+
+END

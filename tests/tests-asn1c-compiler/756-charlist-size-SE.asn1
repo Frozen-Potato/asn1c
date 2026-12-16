@@ -1,0 +1,4 @@
+CharListSize DEFINITIONS ::= BEGIN
+tail UTF8String ::= "xyz"
+bad UTF8String (SIZE(1..2)) ::= { "1", tail }
+END

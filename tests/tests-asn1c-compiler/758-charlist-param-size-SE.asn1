@@ -1,0 +1,5 @@
+ParameterSize DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+p UTF8String ::= "zz"
+G{UTF8String:p} ::= SEQUENCE { a UTF8String (SIZE(3)) DEFAULT { p, "x" } }
+H ::= G{"abcde"}
+END

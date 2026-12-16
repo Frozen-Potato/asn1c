@@ -1,0 +1,4 @@
+CharListPattern DEFINITIONS ::= BEGIN
+tail UTF8String ::= { {0,0,0,65}, "" }
+value UTF8String (PATTERN "[0-9]+") ::= { "12", tail }
+END

@@ -1,0 +1,4 @@
+CharListExtension DEFINITIONS ::= BEGIN
+T ::= UTF8String ("a", ..., "b")
+bad T ::= { "c" }
+END

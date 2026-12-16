@@ -12,24 +12,30 @@ asn1f_fix_cstring(arg_t *arg) {
 	int r_value = 0;
 
 	if(expr->value && expr->value->type == ATV_STRING) {
-		struct _cstring_pattern cp;
 		char *buf = (char *)expr->value->value.string.buf;
-		int buflen = expr->value->value.string.size;
-		int start = 0;
 
 		DEBUG("(%s) for line %d", expr->Identifier, expr->_lineno);
 
-		while(_asn1f_cstring_find_line_pattern(buf + start, &cp)) {
-			assert(cp.length);
-			memmove(cp.start, cp.start + cp.length,
-				buflen - ((cp.start + cp.length) - buf));
-			buflen -= cp.length;
-			start = cp.start - buf;
-			buf[buflen] = '\0';
-		}
+		asn1f_cstring_strip_lines(buf, expr->value->value.string.size);
 	}
 
 	return r_value;
+}
+
+size_t
+asn1f_cstring_strip_lines(char *buf, size_t len) {
+	struct _cstring_pattern cp;
+	char *start = buf;
+
+	while(_asn1f_cstring_find_line_pattern(start, &cp)) {
+		assert(cp.length);
+		memmove(cp.start, cp.start + cp.length,
+			len - ((cp.start + cp.length) - buf));
+		len -= cp.length;
+		start = cp.start;
+		buf[len] = '\0';
+	}
+	return len;
 }
 
 /*

@@ -1,0 +1,10 @@
+ParameterGenerated DEFINITIONS ::=
+BEGIN
+
+p UTF8String ::= "zz"
+
+G{UTF8String:p} ::= UTF8String ({p, "x" })
+
+H ::= G{"ab"}
+
+END

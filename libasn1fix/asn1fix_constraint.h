@@ -13,6 +13,11 @@ int asn1constraint_resolve(
 int asn1constraint_check_named_bit_contents(arg_t *arg,
                                             const asn1p_constraint_t *ct);
 
+/* Interpret a restricted CharacterStringList for subtype checking. */
+int asn1f_charlist_string(arg_t *, const asn1p_value_t *, asn1p_expr_type_e,
+                          asn1p_value_t *);
+int asn1f_charlist_has_ref(const asn1p_value_t *, const char *);
+
 /*
  * The number of a REAL value { mantissa M, base B, exponent E } (X.680 21.5,
  * kept as opaque text), M x B^E with base 2 or 10 and M not zero: 1 and the

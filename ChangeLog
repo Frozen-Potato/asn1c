@@ -1,4 +1,8 @@
 0.9.30-go.30:
+    * Fixed: asn1fix checks restricted CharacterStringList values against their
+      subtypes and resolves dummy references using each instance's actual
+      parameters (KNOWN-ISSUES row 415). Tests: check-750, check-750-756.sh.
+      Rows 418-423 added.
     * Fixed: JER OBJECT maps now round-trip open-type values selected by the
       pair's key or an enclosing component, including lists of open types
       (KNOWN-ISSUES row 413). Test: check-740,

@@ -39,7 +39,7 @@ static int asn1c_emit_constraint_tables(arg_t *arg, int got_size, int emit_check
 static int string_ct_has_kind(const asn1p_constraint_t *ct, enum asn1p_constraint_type_e kind);
 static int string_ct_needs_tree(const asn1p_constraint_t *ct);
 static int emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
-	const asn1p_constraint_t *ct, int root_only, int *from_idx, abuf *ab);
+	const asn1p_constraint_t *ct, int root_only, int negated, int *from_idx, abuf *ab);
 static int range_same_as_iv(const asn1cnst_range_t *range,
 	const asn1c_integer_t *iv, size_t ivn, asn1c_integer_t maxcp);
 static int emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
@@ -825,7 +825,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			asn1constraint_range_free(br);
 		}
 		string_tree_ab = abuf_new();
-		if(emit_string_ct_tree(arg, etype, ct, 0, &from_idx, string_tree_ab)) {
+		if(emit_string_ct_tree(arg, etype, ct, 0, 0, &from_idx, string_tree_ab)) {
 			abuf_free(string_tree_ab);
 			string_tree_ab = 0;
 			REDIR(OT_CODE);
@@ -1197,7 +1197,7 @@ emit_string_single_value(arg_t *arg, asn1p_expr_type_e etype,
 
 static int
 emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
-                    const asn1p_constraint_t *ct, int root_only,
+                    const asn1p_constraint_t *ct, int root_only, int negated,
                     int *from_idx, abuf *ab) {
 	unsigned int i;
 
@@ -1208,6 +1208,11 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 
 	switch(ct->type) {
 	case ACT_EL_VALUE:
+		if(ct->value && ct->value->unresolved_charlist) {
+			/* An unknown set must not make the complete check refuse. */
+			abuf_str(ab, negated ? "((void)st, 0)" : "((void)st, 1)");
+			return 0;
+		}
 		return emit_string_single_value(arg, etype, ct->value,
 			from_idx, ab);
 	case ACT_CT_SIZE: {
@@ -1267,7 +1272,7 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 		for(i = 0; i < ct->el_count; i++) {
 			int ro = root_only || (ct->type == ACT_CA_SET && i + 1 < ct->el_count);
 			if(!first) abuf_str(ab, " && ");
-			if(emit_string_ct_tree(arg, etype, ct->elements[i], ro,
+			if(emit_string_ct_tree(arg, etype, ct->elements[i], ro, negated,
 				from_idx, ab))
 				return -1;
 			first = 0;
@@ -1287,7 +1292,7 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 			}
 			if(!first) abuf_str(ab, " || ");
 			if(emit_string_ct_tree(arg, etype, ct->elements[i],
-				root_only, from_idx, ab))
+				root_only, negated, from_idx, ab))
 				return -1;
 			first = 0;
 		}
@@ -1299,11 +1304,11 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 		if(ct->el_count == 2) {
 			abuf_str(ab, "(");
 			if(emit_string_ct_tree(arg, etype, ct->elements[0],
-				root_only, from_idx, ab))
+				root_only, negated, from_idx, ab))
 				return -1;
 			abuf_str(ab, " && !");
 			if(emit_string_ct_tree(arg, etype, ct->elements[1],
-				root_only, from_idx, ab))
+				root_only, !negated, from_idx, ab))
 				return -1;
 			abuf_str(ab, ")");
 		} else {
@@ -1314,7 +1319,7 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 		if(ct->el_count == 1) {
 			abuf_str(ab, "(!");
 			if(emit_string_ct_tree(arg, etype, ct->elements[0],
-				root_only, from_idx, ab))
+				root_only, !negated, from_idx, ab))
 				return -1;
 			abuf_str(ab, ")");
 		} else {

@@ -322,6 +322,19 @@ value_resolver(asn1p_value_t *value, void *rarg) {
 		return cval;
 	}
 
+	if(value->type == ATV_UNPARSED) {
+		asn1p_expr_t opaque = {0};
+		opaque.meta_type = AMT_VALUE;
+		opaque.expr_type = A1TC_INVALID;
+		opaque.value = value;
+		target = varg->expr_resolve(&opaque, rarg);
+		if(!target) return NULL;
+		cval = target->value;
+		target->value = NULL;
+		asn1p_expr_free(target);
+		return cval;
+	}
+
 	if(value->type != ATV_REFERENCED) {
 		errno = ESRCH;
 		return NULL;

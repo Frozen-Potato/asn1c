@@ -1,0 +1,6 @@
+ParameterAlphabet DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+p UTF8String ::= "zz"
+G{UTF8String:p} ::= UTF8String (FROM({ p, "x" }))
+H ::= G{"ab"}
+h H ::= "abx"
+END

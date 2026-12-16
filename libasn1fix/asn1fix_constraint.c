@@ -815,6 +815,29 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
                                        real_constraint_type);
         RET2RVAL(ret, rvalue);
 	}
+	if((etype & ASN_STRING_MASK) && effective_type != ACT_CT_SIZE
+	   && ct->type == ACT_EL_VALUE && ct->value
+	   && ct->value->type == ATV_UNPARSED) {
+		asn1p_value_t string = {0};
+		int result = asn1f_charlist_string(arg, ct->value, etype, &string);
+		if(result == 1) {
+			asn1p_value_t *value = asn1p_value_frombuf(
+				(char *)string.value.string.buf, string.value.string.size, 0);
+			if(!value) {
+				free(string.value.string.buf);
+				return -1;
+			}
+			asn1p_value_free(ct->value);
+			ct->value = value;
+		} else if(result == 0) {
+			ct->value->unresolved_charlist = 1;
+		} else if(result == -1) {
+			FATAL("Value %s at line %d uses a Quadruple or Tuple of a "
+			      "kind its string type does not allow (X.680 41.8)",
+			      asn1f_printable_value(ct->value), ct->_lineno);
+			rvalue = -1;
+		}
+	}
 	if(etype == ASN_BASIC_REAL) {
 		/*
 		 * X.680 51.4.2: any value of REAL is a value or a bound, also

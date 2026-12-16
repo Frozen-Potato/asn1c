@@ -1,0 +1,4 @@
+CharListDefault DEFINITIONS ::= BEGIN
+bad IA5String ::= { {4,1}, "2" }
+S ::= SEQUENCE { x IA5String (PATTERN "[0-9]+") DEFAULT bad }
+END

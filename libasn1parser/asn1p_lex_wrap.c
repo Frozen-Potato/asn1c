@@ -1083,12 +1083,26 @@ again:
 	 * the "{" of an object set: only the first has the table constraint
 	 * alternative.
 	 */
-	if(!from_queue && t == '{' && prev_tok == '(' && prev_prev != '(' && prev_prev != '|'
+	if(!from_queue && t == '{' && prev_tok == '(' && prev_prev == TOK_FROM) {
+		/* FROM takes a subtype constraint. Queue the first part as opaque
+		 * before the parser's lookahead can treat it as a table constraint. */
+		int first = asn1p_lex_raw();
+		YYSTYPE value = asn1p_lval;
+		if(first <= 0) return -1;
+		if(first == TOK_cstring || first == TOK_tuple
+		   || first == TOK_quadruple || first == '{') {
+			if(first == '{') asn1p_lexer_hack_push_opaque_state();
+			t = push_braced_value_opaque(first, &value, asn1p_lexer_yytext(),
+			                             0, NULL, NULL, 0, NULL, NULL);
+		} else {
+			q_push(first, &value);
+		}
+	} else if(!from_queue && t == '{' && prev_tok == '(' && prev_prev != '(' && prev_prev != '|'
 	   && prev_prev != '^' && prev_prev != ',' && prev_prev != '{'
 	   && prev_prev != TOK_UNION
 	   && prev_prev != TOK_INTERSECTION && prev_prev != TOK_EXCEPT
 	   && prev_prev != TOK_ALL
-	   && prev_prev != TOK_FROM && prev_prev != TOK_SIZE) {
+	   && prev_prev != TOK_SIZE) {
 		t = table_object_set();
 	} else if(t == '{' && objset_open && prev_tok == TOK_opaque) {
 		fprintf(stderr,

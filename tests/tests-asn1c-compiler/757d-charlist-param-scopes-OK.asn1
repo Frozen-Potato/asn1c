@@ -1,0 +1,59 @@
+Edges DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+p UTF8String ::= "zz"
+F{UTF8String:q} ::= UTF8String ({ q, "x" })
+G{UTF8String:p} ::= F{{ p, "y" }}
+H ::= G{"ab"}
+I ::= G{"cd"}
+h H ::= "abyx"
+i I ::= "cdyx"
+J ::= F{{ p, "s" }}
+j J ::= "zzsx"
+K ::= F{{0,0,0,65}}
+k K ::= "Ax"
+A{IA5String:p} ::= IA5String ({ p, "x" })
+B ::= A{{4,1}}
+b B ::= "Ax"
+D{UTF8String:p} ::= SEQUENCE {
+  a UTF8String (PATTERN "[0-9]+") (SIZE(3)) DEFAULT { p, "3" },
+  b UTF8String DEFAULT p
+}
+E ::= D{"12"}
+Whole{UTF8String:p} ::= UTF8String (p)
+W ::= Whole{"act"}
+w W ::= "act"
+S{P} ::= SEQUENCE { a P, b UTF8String ({ p, "x" }) }
+U ::= S{INTEGER}
+u U ::= { a 0, b "zzx" }
+V{UTF8String:p} ::= UTF8String (ALL EXCEPT (({ p, "x" })))
+X ::= V{"ab"}
+x X ::= "zzx"
+Y{UTF8String:p} ::= UTF8String ("ok" | ({ p, missing }))
+Z ::= Y{"ab"}
+z Z ::= "unproven"
+END
+Definition DEFINITIONS ::= BEGIN
+EXPORTS G;
+p UTF8String ::= "wrong-definition"
+G{UTF8String:p} ::= UTF8String ({ p, "x" })
+END
+CallerA DEFINITIONS ::= BEGIN
+IMPORTS G FROM Definition;
+p UTF8String ::= "ab"
+A ::= G{p}
+B ::= G{{p, "y"}}
+a A ::= "abx"
+b B ::= "abyx"
+END
+CallerB DEFINITIONS ::= BEGIN
+IMPORTS G FROM Definition;
+p UTF8String ::= "cd"
+C ::= G{p}
+D ::= G{{p, "y"}}
+c C ::= "cdx"
+d D ::= "cdyx"
+END
+ObjectField DEFINITIONS ::= BEGIN
+p UTF8String ::= "wrong"
+C{UTF8String:p} ::= CLASS { &id UTF8String (PATTERN "[0-9]+") (SIZE(3)) DEFAULT { p, "3" } }
+D ::= C{"12"}
+END

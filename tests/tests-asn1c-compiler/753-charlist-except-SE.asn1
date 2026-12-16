@@ -1,0 +1,4 @@
+CharListExcept DEFINITIONS ::= BEGIN
+S ::= SEQUENCE { x UTF8String (ALL EXCEPT (("12") | ("34"))) }
+bad S ::= { x { "1", "2" } }
+END

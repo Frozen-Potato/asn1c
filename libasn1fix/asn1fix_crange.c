@@ -416,6 +416,7 @@ static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_ran
         /* OER: X.696 (08/2015) #8.2.2i */
         return RFR_INCOMPATIBLE;
 	case ATV_UNPARSED:
+		if(val->unresolved_charlist) return RFR_INCOMPATIBLE;
 		if(!(cpr_flags & CPR_quiet_unparsed)) {
 			FATAL("Value %s is invalid for %s constraint at line %d",
 				asn1f_printable_value(val),

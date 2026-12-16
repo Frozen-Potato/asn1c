@@ -17,6 +17,7 @@ typedef struct resolver_arg {
 	asn1p_expr_t	  *rhs_pspecs;
 	char		  *resolved_name;
 	int           target_governed;    /* the last target's parameter has a governor */
+	int           bind_charlists;
 } resolver_arg_t;
 
 static asn1p_expr_t *resolve_expr(asn1p_expr_t *, void *resolver_arg);
@@ -39,6 +40,50 @@ ident_in_text(const char *text, size_t len, const char *ident) {
 		return 1;
 	}
 	return 0;
+}
+
+/* Keep the original list text and capture actuals in their source modules. */
+static asn1p_expr_t *
+bind_charlist(resolver_arg_t *rarg, asn1p_value_t *v) {
+	asn1p_expr_t *result = NULL;
+	asn1p_expr_t *actual = TQ_FIRST(&rarg->rhs_pspecs->members);
+	asn1p_module_t *module = rarg->original_expr->module;
+	int i;
+
+	for(i = 0; i < rarg->lhs_params->params_count; i++) {
+		const char *name = rarg->lhs_params->params[i].argument;
+		asn1p_expr_t *binding;
+		if(!name || !islower((unsigned char)name[0])
+		   || !asn1f_charlist_has_ref(v, name))
+			goto next;
+		if(!result) {
+			result = asn1p_expr_new(rarg->original_expr->_lineno, module);
+			if(!result) return NULL;
+			result->value = asn1p_value_clone(v);
+			if(!result->value) goto failed;
+			result->value->unparsed_module = module;
+			result->value->charlist_actuals = asn1p_expr_new(result->_lineno,
+			                                                module);
+			if(!result->value->charlist_actuals) goto failed;
+		}
+		binding = asn1p_expr_new(actual ? actual->_lineno : result->_lineno,
+		                         actual ? actual->module : NULL);
+		if(!binding) goto failed;
+		asn1p_expr_add(result->value->charlist_actuals, binding);
+		binding->Identifier = strdup(name);
+		if(!binding->Identifier) goto failed;
+		if(actual && actual->meta_type == AMT_VALUE && actual->value) {
+			binding->value = asn1p_value_clone(actual->value);
+			if(!binding->value) goto failed;
+		}
+	next:
+		if(actual) actual = TQ_NEXT(actual, next);
+	}
+	if(!result) errno = ESRCH;
+	return result;
+failed:
+	asn1p_expr_free(result);
+	return NULL;
 }
 
 static void
@@ -187,8 +232,13 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 			int lineno;
 
 			if(has_gov && (!param->argument
-			   || !isupper((unsigned char)param->argument[0])))
+			   || !isupper((unsigned char)param->argument[0]))) {
+				if(ap->meta_type == AMT_VALUE && ap->value
+				   && ap->value->type == ATV_UNPARSED
+				   && !ap->value->unparsed_module)
+					ap->value->unparsed_module = ap->module;
 				continue;
+			}
 
 			if(ap->meta_type != AMT_VALUE || !ap->value
 			   || ap->value->type != ATV_UNPARSED
@@ -326,7 +376,9 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	rarg.rhs_pspecs = rhs_pspecs;
 	rarg.resolved_name = NULL;
 	rarg.target_governed = 0;
+	rarg.bind_charlists = 1;
 	exc = asn1p_expr_clone_with_resolver(expr, resolve_expr, &rarg);
+	rarg.bind_charlists = 0;
 	if(!exc) return NULL;
 	if(rarg.resolved_name) {
 		free(exc->Identifier);
@@ -441,6 +493,9 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 		if(!expr) return NULL;
 	} else if(expr_to_resolve->meta_type == AMT_VALUE) {
 		if(!expr_to_resolve->value) return NULL;
+		if(rarg->bind_charlists && expr_to_resolve->expr_type == A1TC_INVALID
+		   && expr_to_resolve->value->type == ATV_UNPARSED)
+			return bind_charlist(rarg, expr_to_resolve->value);
 		expr = find_target_specialization_bystr(rarg,
 				expr_to_resolve->Identifier);
 		if(!expr) return NULL;
@@ -534,7 +589,10 @@ find_target_specialization_bystr(resolver_arg_t *rarg, char *refstr) {
 	asn1p_expr_t *target;
 	int i;
 
-	if(!refstr) return NULL;
+	if(!refstr) {
+		errno = ESRCH;
+		return NULL;
+	}
 
 	target = TQ_FIRST(&rarg->rhs_pspecs->members);
 	for(i = 0; i < rarg->lhs_params->params_count;

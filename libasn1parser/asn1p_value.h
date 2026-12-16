@@ -60,6 +60,12 @@ typedef struct asn1p_value_s {
 		struct asn1p_value_s *v_value;	/* ATV_CONTAINING */
 	} value;
 
+	/* Lookup scope of references in opaque values copied from another module. */
+	struct asn1p_module_s *unparsed_module;
+	/* Actual parameters referenced by name in an opaque character list. */
+	struct asn1p_expr_s *charlist_actuals;
+	int unresolved_charlist;
+
 	/*
 	 * ATV_REAL read from the source: the number as it was written (the
 	 * digits, a minus sign, an exponent), else NULL. A double cannot hold

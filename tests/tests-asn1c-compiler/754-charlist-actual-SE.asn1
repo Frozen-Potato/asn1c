@@ -1,0 +1,4 @@
+CharListActual DEFINITIONS ::= BEGIN
+G{UTF8String (PATTERN "[0-9]+"):v} ::= SEQUENCE { a UTF8String DEFAULT v }
+H ::= G{ { "abc" } }
+END

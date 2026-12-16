@@ -1,0 +1,5 @@
+ParameterMismatch DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+G{UTF8String:p} ::= UTF8String ({ p, "x" })
+H ::= G{"ab"}
+h H ::= "ab"
+END

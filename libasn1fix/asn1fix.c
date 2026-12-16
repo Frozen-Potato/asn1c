@@ -1,6 +1,7 @@
 #include "asn1fix_internal.h"
 #include "asn1fix.h"
 #include <asn1print.h>
+#include <limits.h>
 
 /* Print everything to stderr */
 static void _default_error_logger(int _severity, const char *fmt, ...);
@@ -546,9 +547,29 @@ jer_instruction_for_type(arg_t *arg, asn1p_expr_t *expr,
 }
 
 static int
-jer_append_utf8_buf(char **buf, size_t *len, size_t *cap, uint32_t cp) {
+string_append(char **buf, size_t *len, size_t *cap, const char *s, size_t n) {
+    size_t need;
+    if(n >= INT_MAX - *len) return -1;
+    need = *len + n + 1;
+    if(need > *cap) {
+        size_t ncap = *cap ? *cap : 32;
+        char *nb;
+        while(ncap < need) ncap *= 2;
+        nb = realloc(*buf, ncap);
+        if(!nb) return -1;
+        *buf = nb;
+        *cap = ncap;
+    }
+    memcpy(*buf + *len, s, n);
+    *len += n;
+    (*buf)[*len] = '\0';
+    return 0;
+}
+
+static int
+string_append_utf8(char **buf, size_t *len, size_t *cap, uint32_t cp) {
     char tmp[4];
-    size_t n = 0, need;
+    size_t n = 0;
     if(cp <= 0x7Fu) {
         tmp[n++] = (char)cp;
     } else if(cp <= 0x7FFu) {
@@ -564,70 +585,76 @@ jer_append_utf8_buf(char **buf, size_t *len, size_t *cap, uint32_t cp) {
         tmp[n++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
         tmp[n++] = (char)(0x80u | (cp & 0x3Fu));
     }
-    need = *len + n + 1;
-    if(need > *cap) {
-        size_t ncap = *cap ? *cap * 2 : 32;
-        char *nb;
-        while(ncap < need) ncap *= 2;
-        nb = realloc(*buf, ncap);
-        if(!nb) return -1;
-        *buf = nb;
-        *cap = ncap;
-    }
-    memcpy(*buf + *len, tmp, n);
-    *len += n;
-    (*buf)[*len] = '\0';
-    return 0;
+    return string_append(buf, len, cap, tmp, n);
 }
 
 static int
-jer_append_str_buf(char **buf, size_t *len, size_t *cap, const char *s, size_t n) {
-    size_t need = *len + n + 1;
-    if(need > *cap) {
-        size_t ncap = *cap ? *cap * 2 : 32;
-        char *nb;
-        while(ncap < need) ncap *= 2;
-        nb = realloc(*buf, ncap);
-        if(!nb) return -1;
-        *buf = nb;
-        *cap = ncap;
-    }
-    memcpy(*buf + *len, s, n);
-    *len += n;
-    (*buf)[*len] = '\0';
-    return 0;
+string_uses_utf8(asn1p_expr_type_e etype) {
+    return etype == ASN_STRING_UTF8String || etype == ASN_STRING_BMPString
+        || etype == ASN_STRING_UniversalString;
 }
 
+static int extract_charlist(arg_t *, const asn1p_value_t *, asn1p_expr_type_e,
+                            const asn1p_paramlist_t *, int, char **, size_t *,
+                            size_t *);
+
+/* A1TC_INVALID keeps the existing JER NAME/TEXT literal rules. */
 static int
-jer_extract_value_utf8(arg_t *arg, const asn1p_value_t *v, int depth,
-                       char **buf, size_t *len, size_t *cap) {
+extract_string_value(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
+                     int depth, char **buf, size_t *len, size_t *cap) {
     if(!v || depth > 32) return -1;
     switch(v->type) {
-    case ATV_STRING:
-        return jer_append_str_buf(buf, len, cap,
-                                  (const char *)v->value.string.buf,
-                                  v->value.string.size);
+    case ATV_STRING: {
+        const char *text = (const char *)v->value.string.buf;
+        size_t size = v->value.string.size;
+        size_t offset = *len;
+        if(etype != A1TC_INVALID) size = strnlen(text, size);
+        if(string_append(buf, len, cap, text, size)) return -1;
+        if(etype != A1TC_INVALID)
+            *len = offset + asn1f_cstring_strip_lines(*buf + offset, *len - offset);
+        return 0;
+    }
     case ATV_TUPLE: {
-        asn1c_integer_t col = v->value.v_integer >> 8;
-        asn1c_integer_t row = v->value.v_integer & 0xFF;
-        if(col < 0 || col > 7 || row < 0 || row > 15) return -1;
-        uint32_t cp = (uint32_t)((col << 4) | row);
-        if(cp == 0) return -1;
-        return jer_append_utf8_buf(buf, len, cap, cp);
+        asn1c_integer_t cp = v->value.v_integer;
+        if(etype == A1TC_INVALID) {
+            asn1c_integer_t col = cp >> 8, row = cp & 0xFF;
+            if(col < 0 || col > 7 || row < 0 || row > 15) return -1;
+            cp = (col << 4) | row;
+            if(cp == 0) return -1;
+        } else if(etype != ASN_STRING_IA5String) {
+            return -2;
+        }
+        return string_append_utf8(buf, len, cap, (uint32_t)cp);
     }
     case ATV_QUADRUPLE: {
         uint32_t cp = (uint32_t)v->value.v_integer;
-        uint32_t g = cp >> 24;
-        if(g >= 128 || cp == 0 || cp > 0x10FFFFu
+        if(etype != A1TC_INVALID && !string_uses_utf8(etype)) return -2;
+        if((etype == A1TC_INVALID && cp == 0) || cp > 0x10FFFFu
            || (cp >= 0xD800u && cp <= 0xDFFFu))
             return -1;
-        return jer_append_utf8_buf(buf, len, cap, cp);
+        return string_append_utf8(buf, len, cap, cp);
     }
     case ATV_REFERENCED: {
         asn1p_expr_t *ref = asn1f_lookup_symbol(arg, NULL, v->value.reference);
         if(!ref || ref->meta_type != AMT_VALUE || !ref->value) return -1;
-        return jer_extract_value_utf8(arg, ref->value, depth + 1, buf, len, cap);
+        if(etype != A1TC_INVALID) {
+            asn1p_expr_t *type = asn1f_find_terminal_type(arg, ref);
+            if(!type || type->expr_type != etype) return -1;
+            if(ref->module && ref->module != arg->mod)
+                return WITH_MODULE(ref->module, extract_string_value(
+                    arg, ref->value, etype, depth + 1, buf, len, cap));
+        }
+        return extract_string_value(arg, ref->value, etype, depth + 1,
+                                    buf, len, cap);
     }
+    case ATV_UNPARSED:
+        if(etype != A1TC_INVALID) {
+            return v->unparsed_module && v->unparsed_module != arg->mod
+                ? WITH_MODULE(v->unparsed_module, extract_charlist(
+                    arg, v, etype, NULL, depth, buf, len, cap))
+                : extract_charlist(arg, v, etype, NULL, depth, buf, len, cap);
+        }
+        return -1;
     default:
         return -1;
     }
@@ -642,7 +669,7 @@ jer_resolve_change_parts(arg_t *arg, struct asn1p_jer_change *change, int lineno
     if(change->literal || !change->parts) return 0;
     for(part = change->parts; part; part = part->next) {
         if(part->literal) {
-            if(jer_append_str_buf(&buf, &len, &cap, part->literal,
+            if(string_append(&buf, &len, &cap, part->literal,
                                   strlen(part->literal))) {
                 free(buf);
                 return -1;
@@ -650,7 +677,7 @@ jer_resolve_change_parts(arg_t *arg, struct asn1p_jer_change *change, int lineno
         } else if(part->ref) {
             asn1p_expr_t *ref = asn1f_lookup_symbol(arg, NULL, part->ref);
             if(!ref || ref->meta_type != AMT_VALUE || !ref->value
-               || jer_extract_value_utf8(arg, ref->value, 0, &buf, &len, &cap)) {
+               || extract_string_value(arg, ref->value, A1TC_INVALID, 0, &buf, &len, &cap)) {
                 free(buf);
                 FATAL("JER NAME/TEXT at line %d references invalid or non-string value (X.680 41.8)",
                       lineno);
@@ -1650,110 +1677,169 @@ default_instance_of(const asn1p_expr_t *expr, char *buf, size_t size) {
 	return buf;
 }
 
-/*
- * A CharacterStringList DEFAULT { "ab", {0,0,0,99}, {3,1} } kept as opaque text
- * (X.680 41.8: cstring, Quadruple, Tuple or defined value). Walks the parts:
- * *nchars is the length, *wrongtype is set for a Quadruple not in a
- * UniversalString, UTF8String or BMPString, or a Tuple not in an IA5String,
- * *alpha is cleared when a part is outside the permitted alphabet. Returns 0
- * when the text is not understood (a defined value, anything odd).
- */
-static int
-default_charlist(const asn1p_value_t *dv, int etype,
-		const asn1p_constraint_t *ct, asn1c_integer_t *nchars,
-		int *wrongtype, int *alpha) {
-	const char *p = (const char *)dv->value.string.buf;
-	const char *e;
-	int utf8 = etype == ASN_STRING_UTF8String
-		|| etype == ASN_STRING_BMPString
-		|| etype == ASN_STRING_UniversalString;
-	int expect = 1;	/* a part is expected */
-	int any = 0;
+static int unbrace_value(const asn1p_value_t *, const char **, const char **);
+static const char *skip_value_space(const char *, const char *);
+static const char *value_identifier_end(const char *, const char *);
 
-	*nchars = 0; *wrongtype = 0; *alpha = 1;
-	if(!p || dv->value.string.size < 2) return 0;
-	e = p + dv->value.string.size;
-	while(p < e && isspace((unsigned char)*p)) p++;
-	while(e > p && isspace((unsigned char)e[-1])) e--;
-	if(e - p < 2 || *p != '{' || e[-1] != '}') return 0;
-	for(p++, e--; ; ) {
-		while(p < e && isspace((unsigned char)*p)) p++;
-		if(p == e) break;
-		if(!expect) {
-			if(*p != ',') return 0;
-			p++; expect = 1;
-			continue;
-		}
-		if(*p == '"') {
-			unsigned char *buf = malloc(e - p);
-			size_t n = 0;
-			int ok = 0;
-			if(!buf) return 0;
-			for(p++; p < e; p++) {
-				if(*p == '"') {
-					if(p + 1 < e && p[1] == '"') {
-						buf[n++] = '"'; p++;
-						continue;
-					}
-					ok = 1; p++;
-					break;
-				}
-				if(*p == '\r' || *p == '\n') continue;
-				buf[n++] = (unsigned char)*p;
-			}
-			if(!ok) { free(buf); return 0; }
-			if(utf8) {
-				size_t i;
-				for(i = 0; i < n; i++)
-					if((buf[i] & 0xC0) != 0x80) (*nchars)++;
-				if(asn1constraint_alphabet_utf8_in_subtype(ct, buf, n) == 0)
-					*alpha = 0;
-			} else {
-				*nchars += n;
-				if(asn1constraint_alphabet_in_subtype(ct, buf, n) == 0)
-					*alpha = 0;
-			}
-			free(buf);
-		} else if(*p == '{') {
-			long long v[4];
-			int nv = 0;
-			for(p++; ; ) {
-				long long u = 0;
-				int nd = 0;
-				while(p < e && isspace((unsigned char)*p)) p++;
-				while(p < e && *p >= '0' && *p <= '9') {
-					if(u > 100000000) return 0;
-					u = u * 10 + (*p++ - '0'); nd++;
-				}
-				if(!nd || nv == 4) return 0;
-				v[nv++] = u;
-				while(p < e && isspace((unsigned char)*p)) p++;
-				if(p < e && *p == ',') { p++; continue; }
-				if(p < e && *p == '}') { p++; break; }
-				return 0;
-			}
-			if(nv == 2) {
-				if(v[0] > 7 || v[1] > 15) return 0;
-				if(etype != ASN_STRING_IA5String) *wrongtype = 1;
-				(*nchars)++;
-				if(asn1constraint_alphabet_char_in_subtype(ct,
-						(v[0] << 4) + v[1]) == 0)
-					*alpha = 0;
-			} else if(nv == 4) {
-				if(v[0] > 127 || v[1] > 255 || v[2] > 255 || v[3] > 255)
-					return 0;
-				if(!utf8) *wrongtype = 1;
-				(*nchars)++;
-				if(asn1constraint_alphabet_char_in_subtype(ct,
-						(v[0] << 24) | (v[1] << 16) | (v[2] << 8) | v[3]) == 0)
-					*alpha = 0;
-			} else return 0;
-		} else {
-			return 0;	/* a defined value */
-		}
-		any = 1; expect = 0;
-	}
-	return any && !expect;
+static int
+extract_charlist_reference(arg_t *arg, const asn1p_value_t *list,
+                           const asn1p_value_t *part, asn1p_expr_type_e etype,
+                           const asn1p_paramlist_t *params, int depth,
+                           char **buf, size_t *len, size_t *cap) {
+    const asn1p_ref_t *ref = part->value.reference;
+    if(ref->comp_count == 1 && ref->components[0].lex_type == RLT_lowercase) {
+        const char *name = ref->components[0].name;
+        if(list->charlist_actuals) {
+            asn1p_expr_t *binding = asn1f_lookup_child(list->charlist_actuals, name);
+            if(binding) {
+                return binding->module && binding->module != arg->mod
+                    ? WITH_MODULE(binding->module, extract_string_value(
+                        arg, binding->value, etype, depth, buf, len, cap))
+                    : extract_string_value(arg, binding->value, etype, depth,
+                                           buf, len, cap);
+            }
+        }
+        for(int i = 0; params && i < params->params_count; i++) {
+            if(strcmp(params->params[i].argument, name) == 0)
+                return -1;
+        }
+    }
+    return extract_string_value(arg, part, etype, depth, buf, len, cap);
+}
+
+/* Parse one string list without changing its source notation. */
+static int
+extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
+                 const asn1p_paramlist_t *params, int depth, char **buf,
+                 size_t *len, size_t *cap) {
+    const char *p, *end;
+    int unknown = 0;
+    if(!unbrace_value(v, &p, &end)) return -3;
+    do {
+        asn1p_value_t part = {0};
+        int ret;
+        p = skip_value_space(p, end);
+        if(p == end) return -3;
+        if(*p == '"') {
+            const char *chunk = ++p;
+            size_t offset = *len;
+            for(;;) {
+                while(p < end && *p != '"') ++p;
+                if(p == end) return -3;
+                if(string_append(buf, len, cap, chunk, p - chunk)) return -1;
+                ++p;
+                if(p == end || *p != '"') break;
+                chunk = p++;
+            }
+            *len = offset + asn1f_cstring_strip_lines(*buf + offset, *len - offset);
+        } else if(*p == '{') {
+            uint32_t coords[4], count = 0;
+            do {
+                uint32_t n = 0;
+                p = skip_value_space(p + 1, end);
+                if(count == 4 || p == end || *p < '0' || *p > '9')
+                    return -3;
+                do {
+                    n = n * 10 + (*p++ - '0');
+                    if(n > 255) return -3;
+                } while(p < end && *p >= '0' && *p <= '9');
+                coords[count++] = n;
+                p = skip_value_space(p, end);
+            } while(p < end && *p == ',');
+            if(p == end || *p++ != '}') return -3;
+            if(count == 2 && coords[0] <= 7 && coords[1] <= 15) {
+                part.type = ATV_TUPLE;
+                part.value.v_integer = (coords[0] << 4) | coords[1];
+            } else if(count == 4 && coords[0] <= 127) {
+                part.type = ATV_QUADRUPLE;
+                part.value.v_integer = (coords[0] << 24) | (coords[1] << 16)
+                                     | (coords[2] << 8) | coords[3];
+            } else {
+                return -3;
+            }
+            ret = extract_string_value(arg, &part, etype, depth + 1, buf,
+                                       len, cap);
+            if(ret == -2) return ret;
+            if(ret) unknown = 1;
+        } else {
+            const char *name_end = value_identifier_end(p, end);
+            char *name;
+            asn1p_ref_t *ref;
+            if(name_end == p || !isalpha((unsigned char)*p)) return -3;
+            ref = asn1p_ref_new(arg->expr->_lineno, arg->mod);
+            if(!ref) return -1;
+            name = strndup(p, name_end - p);
+            if(!name) {
+                asn1p_ref_free(ref);
+                return -1;
+            }
+            ret = asn1p_ref_add_component(ref, name,
+                isupper((unsigned char)*p) ? RLT_UNKNOWN : RLT_lowercase);
+            free(name);
+            p = skip_value_space(name_end, end);
+            if(!ret && p < end && *p == '.') {
+                const char *name_start = skip_value_space(p + 1, end);
+                name_end = value_identifier_end(name_start, end);
+                name = strndup(name_start, name_end - name_start);
+                ret = !name || name_end == name_start
+                    || asn1p_ref_add_component(ref, name, RLT_lowercase);
+                free(name);
+                p = name_end;
+            }
+            part.type = ATV_REFERENCED;
+            part.value.reference = ref;
+            if(!ret)
+                ret = extract_charlist_reference(arg, v, &part, etype, params,
+                                                 depth + 1, buf, len, cap);
+            asn1p_ref_free(ref);
+            if(ret) unknown = 1;
+        }
+        p = skip_value_space(p, end);
+        if(p == end) return unknown ? -1 : 0;
+    } while(*p++ == ',');
+    return -3;
+}
+
+/* Return 1 with an owned string, 0 for unknown, -1 for the wrong governor,
+ * or -2 when the opaque text is not a character string list. */
+int
+asn1f_charlist_string(arg_t *arg, const asn1p_value_t *v,
+                      asn1p_expr_type_e etype, asn1p_value_t *out) {
+    char *buf = NULL;
+    size_t len = 0, cap = 0;
+    const asn1p_paramlist_t *params = v->unparsed_module
+        ? NULL : asn1p_get_namespace(arg->expr);
+    int ret = v->unparsed_module && v->unparsed_module != arg->mod
+        ? WITH_MODULE(v->unparsed_module, extract_charlist(
+              arg, v, etype, params, 0, &buf, &len, &cap))
+        : extract_charlist(arg, v, etype, params, 0, &buf, &len, &cap);
+
+    if(ret || !buf) {
+        free(buf);
+        return ret == -2 ? -1 : ret == -3 ? -2 : 0;
+    }
+    out->type = ATV_STRING;
+    out->value.string.buf = (uint8_t *)buf;
+    out->value.string.size = (int)len;
+    return 1;
+}
+
+/* NULL means that the string satisfies the subtype, or its result is unknown. */
+static const char *
+string_subtype_violation(const asn1p_constraint_t *ct, const asn1p_value_t *v,
+                         asn1p_expr_type_e etype) {
+    int utf8 = string_uses_utf8(etype);
+    const uint8_t *buf = v->value.string.buf;
+    size_t len = v->value.string.size;
+    asn1c_integer_t chars = utf8 ? default_utf8_chars(v) : v->value.string.size;
+
+    if(!ct || !buf) return NULL;
+    if(asn1constraint_size_in_subtype(ct, chars) == 0) return " (the SIZE)";
+    if((utf8 ? asn1constraint_alphabet_utf8_in_subtype(ct, buf, len)
+             : asn1constraint_alphabet_in_subtype(ct, buf, len)) == 0)
+        return " (the permitted alphabet)";
+    if(asn1constraint_string_in_subtype(ct, buf, len, utf8) == 0) return "";
+    return NULL;
 }
 
 static int is_structured_value(asn1p_expr_type_e etype);
@@ -1927,42 +2013,39 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		return -1;
 	}
 	if((etype & ASN_STRING_MASK) && dv->type == ATV_UNPARSED) {
-		asn1c_integer_t n;
-		int wrongtype, alpha;
-		if(default_charlist(dv, etype, expr->combined_constraints,
-				&n, &wrongtype, &alpha)) {
-			if(wrongtype) {
-				if(param_of) {
-					FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
-						"has a Quadruple or a Tuple of a kind its governor %s "
-						"does not allow (X.683 8.12, X.680 41.8)",
-						asn1f_printable_value(dv),
-						expr->Identifier ? expr->Identifier : "?",
-						param_of, expr->_lineno,
-						param_gov ? param_gov : "?");
-				} else {
-					FATAL("The %s %s of \"%s\" at line %d%s has a "
-						"Quadruple or a Tuple of a kind the type does "
-						"not allow: a Quadruple is only for "
-						"UniversalString, UTF8String or BMPString "
-						"types, a Tuple only for IA5String types "
-						"(X.680 41.8)",
-						kind,
-						asn1f_printable_value(dv),
-						expr->Identifier ? expr->Identifier : "?",
-						expr->_lineno,
-						default_instance_of(expr, instbuf, sizeof(instbuf)));
-				}
-				return -1;
+		asn1p_value_t string = {0};
+		int result = asn1f_charlist_string(arg, dv, etype, &string);
+		if(result == -1) {
+			if(param_of) {
+				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+					"has a Quadruple or a Tuple of a kind its governor %s "
+					"does not allow (X.683 8.12, X.680 41.8)",
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					param_of, expr->_lineno,
+					param_gov ? param_gov : "?");
+			} else {
+				FATAL("The %s %s of \"%s\" at line %d%s has a "
+					"Quadruple or a Tuple of a kind the type does "
+					"not allow: a Quadruple is only for "
+					"UniversalString, UTF8String or BMPString "
+					"types, a Tuple only for IA5String types "
+					"(X.680 41.8)",
+					kind,
+					asn1f_printable_value(dv),
+					expr->Identifier ? expr->Identifier : "?",
+					expr->_lineno,
+					default_instance_of(expr, instbuf, sizeof(instbuf)));
 			}
-			if(expr->combined_constraints
-			   && asn1constraint_size_in_subtype(
-					expr->combined_constraints, n) == 0) {
+			return -1;
+		}
+		if(result > 0) {
+			const char *violation = string_subtype_violation(
+				expr->combined_constraints, &string, etype);
+			free(string.value.string.buf);
+			if(violation) {
 				bad = 1;
-				what = " (the SIZE)";
-			} else if(!alpha) {
-				bad = 1;
-				what = " (the permitted alphabet)";
+				what = violation;
 			}
 		}
 	}
@@ -2148,30 +2231,12 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			bad = 1;
 			what = " (the SIZE)";
 		}
-	} else if((etype & ASN_STRING_MASK) && dv->type == ATV_STRING
-		  && dv->value.string.buf) {
-		int utf8 = etype == ASN_STRING_UTF8String
-			|| etype == ASN_STRING_BMPString
-			|| etype == ASN_STRING_UniversalString;
-		asn1c_integer_t sz = utf8 ? default_utf8_chars(dv)
-					  : dv->value.string.size;
-		if(asn1constraint_size_in_subtype(expr->combined_constraints, sz) == 0) {
+	} else if((etype & ASN_STRING_MASK) && dv->type == ATV_STRING) {
+		const char *violation = string_subtype_violation(
+			expr->combined_constraints, dv, etype);
+		if(violation) {
 			bad = 1;
-			what = " (the SIZE)";
-		} else if(!utf8 && asn1constraint_alphabet_in_subtype(
-				expr->combined_constraints,
-				dv->value.string.buf, dv->value.string.size) == 0) {
-			bad = 1;
-			what = " (the permitted alphabet)";
-		} else if(utf8 && asn1constraint_alphabet_utf8_in_subtype(
-				expr->combined_constraints,
-				dv->value.string.buf, dv->value.string.size) == 0) {
-			bad = 1;
-			what = " (the permitted alphabet)";
-		} else if(asn1constraint_string_in_subtype(
-				expr->combined_constraints,
-				dv->value.string.buf, dv->value.string.size, utf8) == 0) {
-			bad = 1;
+			what = violation;
 		}
 	} else if((etype & ASN_STRING_MASK)
 		  && (dv->type == ATV_TUPLE || dv->type == ATV_QUADRUPLE)) {
@@ -2772,6 +2837,23 @@ value_identifier_end(const char *p, const char *end) {
 		p++;
 	}
 	return p;
+}
+
+/* An unqualified DefinedValue is an entire comma-separated list part. */
+int
+asn1f_charlist_has_ref(const asn1p_value_t *v, const char *name) {
+	const char *p, *end, *start, *stop;
+	size_t len = strlen(name);
+
+	if(!unbrace_value(v, &p, &end)) return 0;
+	while(next_braced_value(&p, end, &start, &stop) > 0) {
+		const char *name_end = value_identifier_end(start, stop);
+		if((size_t)(name_end - start) == len
+		   && memcmp(start, name, len) == 0
+		   && skip_value_space(name_end, stop) == stop)
+			return 1;
+	}
+	return 0;
 }
 
 static int
@@ -3637,26 +3719,7 @@ check_valueset_values_in_subtype(arg_t *arg,
 					return 1;
 			}
 		} else if((etype & ASN_STRING_MASK) && v->type == ATV_STRING) {
-			int utf8 = (etype == ASN_STRING_UTF8String
-				    || etype == ASN_STRING_BMPString
-				    || etype == ASN_STRING_UniversalString);
-			asn1c_integer_t slen = utf8
-				? default_utf8_chars(v)
-				: (asn1c_integer_t)v->value.string.size;
-			if(asn1constraint_size_in_subtype(gov_ct, slen) == 0)
-				return 1;
-			if(!utf8 && asn1constraint_alphabet_in_subtype(
-					gov_ct, v->value.string.buf,
-					v->value.string.size) == 0)
-				return 1;
-			if(utf8 && asn1constraint_alphabet_utf8_in_subtype(
-					gov_ct, v->value.string.buf,
-					v->value.string.size) == 0)
-				return 1;
-			if(asn1constraint_string_in_subtype(
-					gov_ct, v->value.string.buf,
-					v->value.string.size, utf8) == 0)
-				return 1;
+			return string_subtype_violation(gov_ct, v, etype) != NULL;
 		} else if((etype & ASN_STRING_MASK)
 			  && (v->type == ATV_TUPLE || v->type == ATV_QUADRUPLE)) {
 			int utf8 = (etype == ASN_STRING_UTF8String

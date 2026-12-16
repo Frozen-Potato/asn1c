@@ -425,8 +425,14 @@ asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
     case ATV_TUPLE:
     case ATV_QUADRUPLE:
         return (a->value.v_integer == b->value.v_integer) ? 0 : -1;
-    case ATV_STRING:
     case ATV_UNPARSED:
+        if(a->unparsed_module != b->unparsed_module
+           || (!!a->charlist_actuals != !!b->charlist_actuals)
+           || (a->charlist_actuals && a->charlist_actuals != b->charlist_actuals
+               && asn1p_expr_compare(a->charlist_actuals, b->charlist_actuals)))
+            return -1;
+        /* Fall through. */
+    case ATV_STRING:
         if(a->value.string.size != b->value.string.size
            || memcmp(a->value.string.buf, b->value.string.buf,
                      a->value.string.size)
@@ -676,9 +682,21 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 			if(clone) clone->type = v->type;
 			return clone;
 		case ATV_UNPARSED:
+			if(resolver && !v->charlist_actuals) {
+				clone = resolver(v, rarg);
+				if(clone) return clone;
+				if(errno != ESRCH) return NULL;
+			}
 			clone = asn1p_value_frombuf((char *)v->value.string.buf,
 				v->value.string.size, 1);
-			if(clone) clone->type = ATV_UNPARSED;
+			if(clone) {
+				clone->type = ATV_UNPARSED;
+				clone->unparsed_module = v->unparsed_module;
+				clone->unresolved_charlist = v->unresolved_charlist;
+				clone->charlist_actuals = v->charlist_actuals;
+				if(clone->charlist_actuals)
+					clone->charlist_actuals->ref_cnt++;
+			}
 			return clone;
 		case ATV_BITVECTOR:
 			return asn1p_value_frombits(v->value.binary_vector.bits,
@@ -753,6 +771,7 @@ asn1p_value_free(asn1p_value_t *v) {
 			break;
 		case ATV_STRING:
 		case ATV_UNPARSED:
+			asn1p_expr_free(v->charlist_actuals);
 			assert(v->value.string.buf);
 			free(v->value.string.buf);
 			break;
