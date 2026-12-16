@@ -165,3 +165,4 @@ real-wide-members	OK
 real-wide-ids	OK
 class-field-seq-copies	OK
 real-base2-huge	OK
+ioc-enum-key	OK

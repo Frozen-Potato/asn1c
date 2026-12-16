@@ -49,6 +49,13 @@ asn1p_expr_t *asn1f_find_terminal_type_ex(asn1p_t *asn,
                                           asn1p_expr_t *tc);
 
 /*
+ * Replace a CharacterStringList DEFAULT of a character string member by the
+ * quoted string of the same text (1: replaced).
+ */
+int asn1f_default_charlist_to_string(asn1p_t *asn, struct asn1_namespace_s *ns,
+                                     asn1p_module_t *mod, asn1p_expr_t *expr);
+
+/*
  * Exportable version of asn1f_fix_dereference_values();
  */
 int asn1f_fix_dereference_values_ex(asn1p_t *asn, asn1p_module_t *mod,

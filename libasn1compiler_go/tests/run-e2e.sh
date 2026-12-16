@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn 740-jer-object-open.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn 740-jer-object-open.asn 790-default-charlist.asn 791-enum-key-open.asn 792-outer-key-open.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -141,6 +141,7 @@ run_one() {
        "$here/e2e/dfltchoice_test.go" "$here/e2e/tableids_test.go" \
        "$here/e2e/nullopt_test.go" "$here/e2e/bigint_test.go" "$here/e2e/tableids2_test.go" "$here/e2e/intopen_test.go" "$here/e2e/realid_test.go" "$here/e2e/classinl_test.go" "$here/e2e/bigper_test.go" \
        "$here/e2e/alias_test.go" \
+       "$here/e2e/defaultcharlist_test.go" "$here/e2e/enumkeyopen_test.go" \
        "$here/e2e/inner_test.go" \
        "$here/e2e/diag_test.go" \
        "$here/e2e/randenc_test.go" \
@@ -154,7 +155,8 @@ run_one() {
         cp "$here/e2e/jerbase64_test.go" "$here/e2e/jername_test.go" "$here/e2e/jertext_test.go" \
            "$here/e2e/jerunwrapped_test.go" "$here/e2e/jerarray_test.go" "$here/e2e/jerobject_test.go" \
            "$here/e2e/jernullmember_test.go" "$here/e2e/jernametextforms_test.go" \
-           "$here/e2e/jerobjectopen_test.go" "$work/go/"
+           "$here/e2e/jerobjectopen_test.go" "$here/e2e/enumkeyopen_jer_test.go" \
+           "$here/e2e/outerkeyopen_test.go" "$work/go/"
         cp "$here/e2e/jer_test.go" "$here/e2e/jer_faults_test.go" \
            "$here/e2e/renopen_jer_test.go" \
            "$here/e2e/optopen_jer_test.go" \

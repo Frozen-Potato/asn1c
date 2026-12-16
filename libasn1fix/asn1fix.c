@@ -1824,6 +1824,46 @@ asn1f_charlist_string(arg_t *arg, const asn1p_value_t *v,
     return 1;
 }
 
+/*
+ * A restricted character string DEFAULT written as a CharacterStringList
+ * (X.680 41.8, 25.12) is replaced by the quoted string of the same text, so
+ * that the generators treat it like one. Returns 1 when it was replaced. The
+ * fixed tree keeps the list as written (the -E output shows it).
+ */
+int
+asn1f_default_charlist_to_string(asn1p_t *asn, struct asn1_namespace_s *ns,
+                                 asn1p_module_t *mod, asn1p_expr_t *expr) {
+	arg_t arg;
+	asn1p_value_t *dv = expr->marker.default_value;
+	asn1p_value_t string;
+	asn1p_value_t *nv;
+	asn1p_expr_t *tt;
+
+	if(!dv || dv->type != ATV_UNPARSED)
+		return 0;
+	memset(&arg, 0, sizeof(arg));
+	arg.asn = asn;
+	arg.ns = ns;
+	arg.mod = mod;
+	arg.expr = expr;
+	arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
+	arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
+	tt = asn1f_find_terminal_type(&arg, expr);
+	if(!tt || !(tt->expr_type & ASN_STRING_MASK))
+		return 0;
+	memset(&string, 0, sizeof(string));
+	if(asn1f_charlist_string(&arg, dv, tt->expr_type, &string) <= 0)
+		return 0;
+	nv = asn1p_value_frombuf((char *)string.value.string.buf,
+				 string.value.string.size, 1);
+	free(string.value.string.buf);
+	if(!nv)
+		return 0;
+	asn1p_value_free(dv);
+	expr->marker.default_value = nv;
+	return 1;
+}
+
 /* NULL means that the string satisfies the subtype, or its result is unknown. */
 static const char *
 string_subtype_violation(const asn1p_constraint_t *ct, const asn1p_value_t *v,

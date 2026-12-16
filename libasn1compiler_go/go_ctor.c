@@ -450,6 +450,9 @@ go_ctor_emit(const char *go_outdir) {
         char *idc = NULL;
         if(!row->id_literal) {
             idc = id_const_by_value2(row->id, row->id_gov, &id_mod);
+            /* An id column of a named ENUMERATED type: the selector is the
+             * enumerand's constant of that type. */
+            if(!idc) idc = criticality_const2(row->id, row->id_gov, &id_mod);
             if(!idc) {
                 fprintf(stderr,
                         "asn1cgo: ctor: no %s-typed const for id %" PRId64 " "

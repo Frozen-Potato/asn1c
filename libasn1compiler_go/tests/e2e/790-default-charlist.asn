@@ -1,0 +1,40 @@
+DefaultCharlist DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- A restricted character string DEFAULT written as a CharacterStringList
+-- (X.680 41.8, 25.12), directly, through a value reference, with Tuples and
+-- Quadruples and in a parameterized type. Each one is the DEFAULT of the quoted
+-- string with the same characters: the member is omitted when it equals the
+-- default and takes the default when it is absent (tests/e2e/defaultcharlist_test.go).
+
+listText UTF8String ::= { "ab", "x" }
+quoted UTF8String ::= "abx"
+
+DlTxt ::= UTF8String
+
+DlSeq ::= SEQUENCE {
+    list    UTF8String DEFAULT { "ab", "x" },
+    quoted  UTF8String DEFAULT "abx",
+    viaList UTF8String DEFAULT listText,
+    viaQuo  UTF8String DEFAULT quoted,
+    mixed   UTF8String DEFAULT { listText, "!" },
+    named   DlTxt DEFAULT { "n", {0,0,0,111} },
+    bmp     BMPString DEFAULT { "a", {0,0,1,1} },
+    ia5     IA5String DEFAULT { "ab", {6,1} },
+    uni     UniversalString DEFAULT { "A", {0,0,0,255} },
+    num     NumericString DEFAULT { "12", "3" },
+    sized   UTF8String (SIZE(2)) DEFAULT { {0,0,0,233}, {0,0,0,255} },
+    n       INTEGER
+}
+
+DlSet ::= SET {
+    inner   SEQUENCE { z UTF8String DEFAULT { "a", "b" } },
+    pick    CHOICE { w UTF8String, y INTEGER },
+    n       INTEGER
+}
+
+DlList ::= SEQUENCE OF SEQUENCE { z UTF8String DEFAULT { "a", "b" }, q INTEGER }
+
+DlParam{UTF8String:p} ::= SEQUENCE { a UTF8String (SIZE(3)) DEFAULT { p, "x" } }
+DlInst ::= DlParam{"ab"}
+
+END

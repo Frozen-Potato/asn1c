@@ -1,0 +1,52 @@
+EnumKeyOpen DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS EkShade FROM EnumKeyShade;
+
+-- An open type selected by the key of a named ENUMERATED type (X.681 9.6,
+-- X.682 10.5, 10.7): the selector of the Go constructors is the constant of
+-- that type. tests/e2e/enumkeyopen_test.go.
+
+EkColor ::= ENUMERATED { red(5), green(7), blue(-3) }
+EkExt ::= ENUMERATED { one, two, ..., three }
+EkMangle ::= ENUMERATED { type, func-x, go, int-a }
+EkColor2 ::= EkColor
+
+EKC1 ::= CLASS { &id EkColor UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+EkS1 EKC1 ::= { { ID red TYPE INTEGER } | { ID green TYPE BOOLEAN } | { ID blue TYPE UTF8String } }
+EkP1 ::= SEQUENCE { id EKC1.&id({EkS1}), v EKC1.&T({EkS1}{@id}) }
+
+EKC2 ::= CLASS { &id EkExt UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+EkS2 EKC2 ::= { { ID one TYPE INTEGER } | { ID two TYPE BOOLEAN }, ... }
+EkP2 ::= SEQUENCE { id EKC2.&id({EkS2}), v EKC2.&T({EkS2}{@id}) }
+
+EKC3 ::= CLASS { &id EkMangle UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+EkS3 EKC3 ::= { { ID type TYPE INTEGER } | { ID func-x TYPE BOOLEAN } | { ID go TYPE INTEGER } | { ID int-a TYPE NULL } }
+EkP3 ::= SEQUENCE { id EKC3.&id({EkS3}), v EKC3.&T({EkS3}{@id}) }
+
+EKC4 ::= CLASS { &id EkShade UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+EkS4 EKC4 ::= { { ID dark TYPE INTEGER } | { ID light TYPE BOOLEAN } }
+EkP4 ::= SEQUENCE { id EKC4.&id({EkS4}), v EKC4.&T({EkS4}{@id}) }
+
+EKC5 ::= CLASS { &id EkColor2 UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+EkS5 EKC5 ::= { { ID red TYPE INTEGER } | { ID green TYPE BOOLEAN } }
+EkP5 ::= SEQUENCE { id EKC5.&id({EkS5}), v EKC5.&T({EkS5}{@id}) }
+
+EKC6 ::= CLASS { &id ENUMERATED { a, b, c } UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+EkS6 EKC6 ::= { { ID a TYPE INTEGER } | { ID c TYPE BOOLEAN } }
+EkP6 ::= SEQUENCE { id EKC6.&id({EkS6}), v EKC6.&T({EkS6}{@id}) }
+
+-- the key outside the SEQUENCE of the value, an OPTIONAL value, a list of pairs
+EkP7 ::= SEQUENCE { id EKC1.&id({EkS1}), w SEQUENCE { v EKC1.&T({EkS1}{@id}) } }
+EkP8 ::= SEQUENCE { id EKC1.&id({EkS1}), v EKC1.&T({EkS1}{@id}) OPTIONAL }
+EkP9 ::= SEQUENCE OF SEQUENCE { id EKC1.&id({EkS1}), v EKC1.&T({EkS1}{@id}) }
+
+-- the JER OBJECT maps
+EkP10 ::= [OBJECT] SET OF SEQUENCE { key EKC1.&id({EkS1}), value EKC1.&T({EkS1}{@.key}) }
+EkP11 ::= SEQUENCE { id EKC1.&id({EkS1}), m [OBJECT] SET OF SEQUENCE { key UTF8String, value EKC1.&T({EkS1}{@id}) } }
+
+END
+
+EnumKeyShade DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS EkShade;
+EkShade ::= ENUMERATED { dark, light }
+END

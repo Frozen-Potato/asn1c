@@ -360,6 +360,7 @@ TESTS += check-src/check-740.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-
 TESTS += check-src/check-740.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-750.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-760.-gen-JER.-no-gen-PER.-no-gen-OER.c
+TESTS += check-src/check-790.-gen-PER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

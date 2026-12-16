@@ -1,0 +1,19 @@
+OuterKeyOpen DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+-- The open type of a pair is selected by a key that stands outside the pair
+-- (X.682 10.7, 10.10): a value whose alternative is not the one of the row of
+-- the key, or whose key is in no row, is refused by every encoder, as it is
+-- when the key is inside the pair. tests/e2e/outerkeyopen_test.go.
+
+KIND ::= CLASS { &id UTF8String UNIQUE, &Type }
+WITH SYNTAX { ID &id TYPE &Type }
+Pl ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+Ks KIND ::= { { ID "aaa" TYPE INTEGER } | { ID "b" TYPE Pl } | { ID "z" TYPE NULL } }
+
+OkIn ::= [OBJECT] SET OF SEQUENCE { key KIND.&id({Ks}), value KIND.&Type({Ks}{@.key}) }
+OkMap ::= SEQUENCE { id KIND.&id({Ks}) ("aaa"), m [OBJECT] SET OF SEQUENCE { key UTF8String, value KIND.&Type({Ks}{@id}) } }
+OkMapAny ::= SEQUENCE { id KIND.&id({Ks}), m [OBJECT] SET OF SEQUENCE { key UTF8String, value KIND.&Type({Ks}{@id}) } }
+OkList ::= SEQUENCE { id KIND.&id({Ks}), m [OBJECT] SET OF SEQUENCE { key UTF8String, value SEQUENCE OF KIND.&Type({Ks}{@id}) } }
+OkSeq ::= SEQUENCE { id KIND.&id({Ks}), m SEQUENCE OF SEQUENCE { key UTF8String, value KIND.&Type({Ks}{@id}) } }
+
+END

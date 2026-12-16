@@ -1,0 +1,14 @@
+-- an open type selected by the key of a named ENUMERATED type (also a renamed one)
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	Color ::= ENUMERATED { red(5), green(7), blue(-3) }
+	Color2 ::= Color
+	CLS ::= CLASS { &id Color UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	ObjSet CLS ::= { { ID red TYPE INTEGER } | { ID green TYPE BOOLEAN } | { ID blue TYPE UTF8String } }
+	Pair ::= SEQUENCE { id CLS.&id({ObjSet}), v CLS.&T({ObjSet}{@id}) }
+
+	CLS2 ::= CLASS { &id Color2 UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	ObjSet2 CLS2 ::= { { ID red TYPE INTEGER } | { ID green TYPE BOOLEAN } }
+	Pair2 ::= SEQUENCE { id CLS2.&id({ObjSet2}), v CLS2.&T({ObjSet2}{@id}) }
+
+END

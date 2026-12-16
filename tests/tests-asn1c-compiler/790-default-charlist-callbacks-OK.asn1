@@ -1,0 +1,18 @@
+-- A restricted character string DEFAULT written as a CharacterStringList
+-- (X.680 41.8, 25.12) gets the default callbacks of the quoted string with the
+-- same characters, directly, through a value reference, with Tuples and
+-- Quadruples (check-790). The member is omitted when it equals the default
+-- (X.690 11.5) and decoding an absent member sets the default.
+ModuleDefaultCharList DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	listText UTF8String ::= { "ab", "x" }
+
+	S ::= SEQUENCE {
+		a UTF8String DEFAULT { "ab", "x" },
+		b UTF8String DEFAULT "abx",
+		c UTF8String DEFAULT listText,
+		d BMPString DEFAULT { "a", {0,0,1,1} },
+		e IA5String DEFAULT { "ab", {6,1} },
+		n INTEGER (0..100)
+	}
+END

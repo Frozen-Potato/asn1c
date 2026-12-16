@@ -7073,10 +7073,18 @@ asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
 static int
 default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *fatal) {
 	asn1p_expr_type_e etype = expr_get_type(arg, expr);
-	asn1p_value_t *dv = expr->marker.default_value;
+	asn1p_value_t *dv;
 	const char *dummy;
 	if(!why) why = &dummy;
 	*fatal = 0;
+
+	/* a CharacterStringList DEFAULT (X.680 41.8) is the quoted string of the same text */
+	if(expr->marker.default_value
+	   && expr->marker.default_value->type == ATV_UNPARSED
+	   && (etype & ASN_STRING_MASK))
+		asn1f_default_charlist_to_string(arg->asn, arg->ns,
+			expr->module, expr);
+	dv = expr->marker.default_value;
 
 	switch(etype) {
 	case ASN_BASIC_BOOLEAN:

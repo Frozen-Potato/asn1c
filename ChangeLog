@@ -1,4 +1,15 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): a restricted character string DEFAULT written as a
+      CharacterStringList (`DEFAULT { "ab", "x" }`, also through a value
+      reference, with Tuples and Quadruples and in a parameterized type) gets
+      the DEFAULT callbacks of the quoted string with the same characters: the
+      member is omitted when it equals the default (X.690 11.5, X.691 19.5),
+      and the Go backend generates it (KNOWN-ISSUES rows 418, 422). Test:
+      check-790, Go e2e 790.
+    * Fixed: the Go constructors of an open type selected by a key of a named
+      ENUMERATED type write the selector as the constant of that type
+      (KNOWN-ISSUES row 416). Row 417 narrowed, rows 428, 429 added. Test: Go
+      e2e 791, 792.
     * Added: the useful time types DATE, TIME-OF-DAY, DATE-TIME and DURATION of
       X.680 38 are read, their values and subtypes are checked, and C code is
       generated for BER/DER, XER and JER (-no-gen-PER -no-gen-OER). TIME and
