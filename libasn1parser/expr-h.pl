@@ -28,6 +28,10 @@ while(<>) {
 	$_ = $2;
 	if($_ eq "RELATIVE_OID") {
 		print '"RELATIVE-OID"';
+	} elsif($_ eq "TIME_OF_DAY") {
+		print '"TIME-OF-DAY"';
+	} elsif($_ eq "DATE_TIME") {
+		print '"DATE-TIME"';
 	} else {
 		s/_/ /;
 		print '"'.$_.'"';

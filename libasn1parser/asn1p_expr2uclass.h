@@ -20,6 +20,7 @@ static int expr_type2uclass_value[ASN_EXPR_TYPE_MAX]
 	[ ASN_BASIC_EMBEDDED_PDV ]	= 11,
 	[ ASN_STRING_UTF8String ]	= 12,
 	[ ASN_BASIC_RELATIVE_OID ]	= 13,
+	[ ASN_BASIC_TIME ]		= 14,
 	[ ASN_CONSTR_SEQUENCE ]		= 16,
 	[ ASN_CONSTR_SEQUENCE_OF ]	= 16,
 	[ ASN_CONSTR_SET ]		= 17,
@@ -39,9 +40,13 @@ static int expr_type2uclass_value[ASN_EXPR_TYPE_MAX]
 	[ ASN_STRING_UniversalString ]	= 28,
 	[ ASN_BASIC_CHARACTER_STRING ]	= 29,
 	[ ASN_STRING_BMPString ]	= 30,
+	[ ASN_BASIC_DATE ]		= 31,
+	[ ASN_BASIC_TIME_OF_DAY ]	= 32,
+	[ ASN_BASIC_DATE_TIME ]		= 33,
+	[ ASN_BASIC_DURATION ]		= 34,
 };
 
-static enum asn1p_expr_type expr_utag2type[32] __attribute__ ((unused)) = {
+static enum asn1p_expr_type expr_utag2type[35] __attribute__ ((unused)) = {
 	[ 0 ]	= 0,			/* If zero length, end-of-content */
 	[ 1 ]	= ASN_BASIC_BOOLEAN,
 	[ 2 ]	= ASN_BASIC_INTEGER,
@@ -56,7 +61,7 @@ static enum asn1p_expr_type expr_utag2type[32] __attribute__ ((unused)) = {
 	[ 11 ]	= ASN_BASIC_EMBEDDED_PDV,
 	[ 12 ]	= ASN_STRING_UTF8String,
 	[ 13 ]	= ASN_BASIC_RELATIVE_OID,
-	[ 14 ]	= 0,
+	[ 14 ]	= ASN_BASIC_TIME,
 	[ 15 ]	= 0,
 	[ 16 ]	= ASN_CONSTR_SEQUENCE,		/* Or SEQUENCE OF */
 	[ 17 ]	= ASN_CONSTR_SET,		/* Or SET OF */
@@ -73,6 +78,10 @@ static enum asn1p_expr_type expr_utag2type[32] __attribute__ ((unused)) = {
 	[ 28 ]	= ASN_STRING_UniversalString,	/* 32-bit UCS-4 */
 	[ 29 ]	= ASN_BASIC_CHARACTER_STRING,
 	[ 30 ]	= ASN_STRING_BMPString,		/* 16-bit UCS-2 */
+	[ 31 ]	= ASN_BASIC_DATE,
+	[ 32 ]	= ASN_BASIC_TIME_OF_DAY,
+	[ 33 ]	= ASN_BASIC_DATE_TIME,
+	[ 34 ]	= ASN_BASIC_DURATION,
 };
 
 /*

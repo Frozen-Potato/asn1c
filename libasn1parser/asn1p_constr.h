@@ -28,6 +28,7 @@ typedef struct asn1p_constraint_s {
 		ACT_CT_CTDBY,		/* CONSTRAINED BY */
 		ACT_CT_CTNG,		/* Contents constraint */
 		ACT_CT_PATTERN,		/* PATTERN Value */
+		ACT_CT_SETTINGS,	/* SETTINGS "..." (X.680 51.10) */
 		/*
 		 * Arrays of constraints.
 		 */

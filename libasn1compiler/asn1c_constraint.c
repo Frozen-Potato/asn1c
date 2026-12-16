@@ -498,6 +498,264 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 	}
 }
 
+/*
+ * The value set of a DATE, TIME-OF-DAY, DATE-TIME or DURATION type (X.680
+ * 51.2 - 51.4, 51.11, 51.12) as a C expression over `sptr`, as rc_expr()
+ * above: `upper` admits everything where a part is not known.
+ */
+static char *
+tc_end(asn_time_kind_e kind, const asn1p_value_t *v, int lower, int open) {
+	static const char *const names[] = {"ASN_TIME_DATE",
+		"ASN_TIME_TIME_OF_DAY", "ASN_TIME_DATE_TIME", "ASN_TIME_DURATION"};
+	char *canon, *r;
+	size_t n;
+
+	if(v->type == (lower ? ATV_MIN : ATV_MAX)) return rc_dup("1");
+	canon = asn1f_time_canon(kind, v);
+	if(!canon) return NULL;
+	n = strlen(canon) + 128;
+	r = malloc(n);
+	if(!r) abort();
+	snprintf(r, n, "asn_time_%s(%s, sptr, \"%s\"%s)",
+		lower < 0 ? "equals" : lower ? "above" : "below", names[kind],
+		canon, lower < 0 ? "" : open ? ", 1" : ", 0");
+	free(canon);
+	return r;
+}
+
+static char *
+tc_expr(const asn1p_constraint_t *ct, asn_time_kind_e kind, int upper) {
+	const char *unknown = upper ? "1" : "0";
+	unsigned int i;
+	char *r, *lo, *hi;
+
+	switch(ct->type) {
+	case ACT_EL_VALUE:
+		r = ct->value ? tc_end(kind, ct->value, -1, 0) : NULL;
+		return r ? r : rc_dup(unknown);
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE:
+		if(!ct->range_start || !ct->range_stop)
+			return rc_dup(unknown);
+		lo = tc_end(kind, ct->range_start, 1,
+			ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE);
+		hi = tc_end(kind, ct->range_stop, 0,
+			ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE);
+		if(!lo || !hi) {
+			free(lo);
+			free(hi);
+			return rc_dup(unknown);
+		}
+		return rc_and(lo, hi);
+	case ACT_EL_TYPE:
+		if(!ct->el_count)
+			return rc_dup(ct->containedSubtype ? "1" : unknown);
+		/* Fall through */
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		r = rc_dup("1");
+		for(i = 0; i < ct->el_count; i++)
+			r = rc_and(r, tc_expr(ct->elements[i], kind, upper));
+		return r;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		r = rc_dup("0");
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) {
+				if(upper) {
+					free(r);
+					return rc_dup("1");
+				}
+				continue;
+			}
+			r = rc_or(r, tc_expr(ct->elements[i], kind, upper));
+		}
+		return r;
+	case ACT_CA_EXC:
+		if(ct->el_count != 2) return rc_dup(unknown);
+		return rc_and(tc_expr(ct->elements[0], kind, upper),
+			rc_not(tc_expr(ct->elements[1], kind, !upper)));
+	case ACT_CA_AEX:
+		if(ct->el_count != 1) return rc_dup(unknown);
+		return rc_not(tc_expr(ct->elements[0], kind, !upper));
+	default:
+		return rc_dup(unknown);
+	}
+}
+
+/*
+ * The values that random filling may draw from: those the subtype is written
+ * with, their neighbours (for an open end) and the ends of the type.
+ */
+struct tc_seeds {
+	const asn1p_constraint_t *ct;
+	asn_time_kind_e kind;
+	char *v[64];
+	int count;
+};
+
+static void
+tc_seed(struct tc_seeds *s, const char *text) {
+	char *canon;
+	int n, i;
+
+	if(s->count >= (int)(sizeof(s->v) / sizeof(s->v[0]))) return;
+	canon = malloc(strlen(text) + 1);
+	if(!canon) abort();
+	n = asn_time_canonical(s->kind, text, strlen(text), canon);
+	if(n < 0) {
+		free(canon);
+		return;
+	}
+	canon[n] = '\0';
+	for(i = 0; i < s->count; i++)
+		if(!strcmp(s->v[i], canon)) break;
+	if(i < s->count
+	   || asn1f_time_in_subtype(s->ct, s->kind, canon, 0) != 1) {
+		free(canon);
+		return;
+	}
+	s->v[s->count++] = canon;
+}
+
+/* The value one step (a day, a second, a unit of a duration) after or before */
+static void
+tc_neighbour(struct tc_seeds *s, const char *canon, int step) {
+	asn_time_t t;
+	char buf[256];
+	size_t len = strlen(canon);
+	int carry = step;
+
+	if(len + 2 > sizeof(buf)
+	   || asn_time_parse(s->kind, canon, len, &t))
+		return;
+	if(s->kind == ASN_TIME_DURATION) {
+		/* the last digit of the least significant component */
+		size_t i = len - 1;	/* its designator */
+		memcpy(buf, canon, len + 1);
+		while(carry && i-- > 0 && (buf[i] == '.'
+		      || (buf[i] >= '0' && buf[i] <= '9'))) {
+			int d;
+			if(buf[i] == '.') continue;
+			d = buf[i] - '0' + carry;
+			carry = d < 0 ? -1 : d > 9 ? 1 : 0;
+			buf[i] = (char)('0' + (d + 10) % 10);
+		}
+		if(!carry) tc_seed(s, buf);
+		return;
+	}
+	if(s->kind != ASN_TIME_DATE) {
+		int sec = t.hour * 3600 + t.minute * 60 + t.second + step;
+		if(sec >= 0 && sec <= 86399) {
+			t.hour = sec / 3600;
+			t.minute = sec / 60 % 60;
+			t.second = sec % 60;
+			carry = 0;
+		}
+		if(carry) return;
+	} else {
+		t.day += step;
+		if(t.day < 1) {
+			t.day = 31;
+			if(--t.month < 1) { t.month = 12; t.year--; }
+		}
+		/* tc_seed() refuses the days that the month does not have */
+		if(t.day > 28) {
+			snprintf(buf, sizeof(buf), "%04d-%02d-%02d", t.year,
+				t.month % 12 + 1, 1);
+			if(step > 0) tc_seed(s, buf);
+		}
+	}
+	if(s->kind == ASN_TIME_DATE)
+		snprintf(buf, sizeof(buf), "%04d-%02d-%02d", t.year, t.month,
+			t.day);
+	else if(s->kind == ASN_TIME_TIME_OF_DAY)
+		snprintf(buf, sizeof(buf), "%02d:%02d:%02d", t.hour, t.minute,
+			t.second);
+	else
+		snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d",
+			t.year, t.month, t.day, t.hour, t.minute, t.second);
+	tc_seed(s, buf);
+}
+
+static void
+tc_collect(struct tc_seeds *s, const asn1p_constraint_t *ct) {
+	const asn1p_value_t *v[3];
+	unsigned int i;
+
+	v[0] = ct->type == ACT_EL_VALUE ? ct->value : NULL;
+	v[1] = ct->range_start;
+	v[2] = ct->range_stop;
+	for(i = 0; i < 3; i++) {
+		char *canon = asn1f_time_canon(s->kind, v[i]);
+		if(!canon) continue;
+		tc_seed(s, canon);
+		tc_neighbour(s, canon, 1);
+		tc_neighbour(s, canon, -1);
+		free(canon);
+	}
+	for(i = 0; i < ct->el_count; i++)
+		tc_collect(s, ct->elements[i]);
+}
+
+static int
+emit_time_constraint(arg_t *arg, const asn1p_constraint_t *ct,
+		asn_time_kind_e kind) {
+	static const char *const names[] = {"ASN_TIME_DATE",
+		"ASN_TIME_TIME_OF_DAY", "ASN_TIME_DATE_TIME", "ASN_TIME_DURATION"};
+	static const char *const ends[][2] = {
+		{"1582-01-01", "9999-12-31"}, {"00:00:00", "24:00:00"},
+		{"1582-01-01T00:00:00", "9999-12-31T24:00:00"}, {"P0D", "PT0S"}};
+	struct tc_seeds seeds;
+	char *expr = tc_expr(ct, kind, 1);
+	int i;
+
+	memset(&seeds, 0, sizeof(seeds));
+	seeds.ct = ct;
+	seeds.kind = kind;
+	tc_collect(&seeds, ct);
+	tc_seed(&seeds, ends[kind][0]);
+	tc_seed(&seeds, ends[kind][1]);
+
+	(void)arg;
+	OUT("static const char *const seeds[] = {\n");
+	for(i = 0; i < seeds.count; i++) {
+		OUT("\t\"%s\",\n", seeds.v[i]);
+		free(seeds.v[i]);
+	}
+	OUT("\t0 };\n");
+	OUT("\n");
+	OUT("/* Random filling asks for the values of the subtype */\n");
+	OUT("if(ctfailcb == asn_time_seed_request) {\n");
+	OUT("\t((asn_time_seeds_t *)app_key)->values = seeds;\n");
+	OUT("\treturn -1;\n");
+	OUT("}\n");
+	OUT("\n");
+	OUT("if(!sptr) {\n");
+	OUT("\tASN__CTFAIL(app_key, td, sptr,\n");
+	OUT("\t\t\"%%s: value not given (%%s:%%d)\",\n");
+	OUT("\t\ttd->name, __FILE__, __LINE__);\n");
+	OUT("\treturn -1;\n");
+	OUT("}\n");
+	OUT("\n");
+	OUT("if(asn_time_constraint(%s, td, sptr, ctfailcb, app_key))\n",
+		names[kind]);
+	OUT("\treturn -1;\n");
+	if(strcmp(expr, "1")) {
+		OUT("if(!(%s)) {\n", expr);
+		OUT("\tASN__CTFAIL(app_key, td, sptr,\n");
+		OUT("\t\t\"%%s: constraint failed (%%s:%%d)\",\n");
+		OUT("\t\ttd->name, __FILE__, __LINE__);\n");
+		OUT("\treturn -1;\n");
+		OUT("}\n");
+	}
+	OUT("return 0;\n");
+	free(expr);
+	return 0;
+}
+
 int
 asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1cnst_range_t *r_size;
@@ -530,6 +788,12 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		return 1;	/* No additional constraints defined */
 
 	etype = _find_terminal_type(arg);
+
+	if(asn1f_time_kind(etype) >= 0) {
+		cnst_inner_call[0] = '\0';
+		return emit_time_constraint(arg, ct,
+			(asn_time_kind_e)asn1f_time_kind(etype));
+	}
 
 	r_value=asn1constraint_compute_constraint_range(expr->Identifier, etype, ct, ACT_EL_RANGE,0,0,0);
 	r_size =asn1constraint_compute_constraint_range(expr->Identifier, etype, ct, ACT_CT_SIZE, 0,0,0);

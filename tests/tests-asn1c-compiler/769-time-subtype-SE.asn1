@@ -1,0 +1,5 @@
+-- X.680 38.4: a value outside the subtype of its type.
+ModuleTimeSubtype DEFINITIONS ::= BEGIN
+Day ::= DATE ("2000-01-01".."2000-12-31")
+d Day ::= "2001-01-01"
+END

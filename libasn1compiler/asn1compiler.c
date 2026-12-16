@@ -84,6 +84,70 @@ asn1c_prepare_contents(arg_t *arg, asn1p_expr_t *expr, int warn) {
 	}
 }
 
+static int
+has_settings(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_SETTINGS) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(has_settings(ct->elements[i])) return 1;
+	return 0;
+}
+
+/*
+ * Look through a type and everything written inside it for the time types of
+ * X.680 38: TIME and SETTINGS are not generated yet, the useful time types
+ * not with PER or OER. Returns -1 after saying so, *useful is set when one
+ * of the useful types is used.
+ */
+static int
+time_types_scan(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t **useful) {
+	asn1p_expr_t *member, *term;
+	asn1p_expr_type_e etype = expr->expr_type;
+	int i;
+
+	if(expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF
+	   && expr->meta_type != AMT_VALUESET)
+		return 0;
+	if(expr->lhs_params && expr->spec_index == -1) {
+		for(i = 0; i < expr->specializations.pspecs_count; i++)
+			if(time_types_scan(arg,
+					expr->specializations.pspec[i].my_clone,
+					useful))
+				return -1;
+		return 0;
+	}
+	if(etype == A1TC_REFERENCE) {
+		term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+		if(term) etype = term->expr_type;
+	}
+	if(etype == ASN_BASIC_TIME || has_settings(expr->constraints)
+	   || has_settings(expr->combined_constraints)) {
+		FATAL("\"%s\" at line %d: the TIME type and the SETTINGS "
+		      "constraint are not supported yet (X.680 38, 51.10)",
+		      expr->Identifier ? expr->Identifier : "?", expr->_lineno);
+		return -1;
+	}
+	if(etype >= ASN_BASIC_DATE && etype <= ASN_BASIC_DURATION)
+		*useful = expr;
+	if(expr->ioc_table) {
+		size_t r, c;
+		for(r = 0; r < expr->ioc_table->rows; r++) {
+			asn1p_ioc_row_t *row = expr->ioc_table->row[r];
+			for(c = 0; c < row->columns; c++) {
+				asn1p_expr_t *val = row->column[c].value;
+				if(val && time_types_scan(arg, val, useful))
+					return -1;
+			}
+		}
+	}
+	TQ_FOR(member, &(expr->members), next) {
+		if(time_types_scan(arg, member, useful))
+			return -1;
+	}
+	return 0;
+}
+
 int
 asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_flags flags,
 		int argc, int optc, char **argv) {
@@ -110,6 +174,27 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 		asn1p_expr_t *expr;
 		TQ_FOR(expr, &(mod->members), next) {
 			asn1c_prepare_contents(arg, expr, 1);
+		}
+	}
+
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		TQ_FOR(arg->expr, &(mod->members), next) {
+			asn1p_expr_t *useful = NULL;
+			arg->ns = asn1_namespace_new_from_module(mod, 0);
+			ret = time_types_scan(arg, arg->expr, &useful);
+			asn1_namespace_free(arg->ns);
+			arg->ns = 0;
+			if(ret) return ret;
+			if(useful && (flags & (A1C_GEN_PER | A1C_GEN_OER))) {
+				arg->expr = useful;
+				FATAL("\"%s\" at line %d: DATE, TIME-OF-DAY, "
+				      "DATE-TIME and DURATION are not supported with "
+				      "PER or OER yet, use -no-gen-PER and "
+				      "-no-gen-OER",
+				      useful->Identifier ? useful->Identifier : "?",
+				      useful->_lineno);
+				return -1;
+			}
 		}
 	}
 

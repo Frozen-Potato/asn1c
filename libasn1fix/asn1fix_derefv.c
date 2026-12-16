@@ -31,6 +31,11 @@ real_literal_for_other_type(arg_t *arg, asn1p_expr_t *expr,
 	case ASN_BASIC_RELATIVE_OID:
 	case ASN_BASIC_UTCTime:
 	case ASN_BASIC_GeneralizedTime:
+	case ASN_BASIC_TIME:
+	case ASN_BASIC_DATE:
+	case ASN_BASIC_TIME_OF_DAY:
+	case ASN_BASIC_DATE_TIME:
+	case ASN_BASIC_DURATION:
 		break;
 	default:
 		if(!(t & ASN_STRING_MASK))

@@ -1,0 +1,74 @@
+ModuleTimeTypes { iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 760 }
+DEFINITIONS ::=
+BEGIN
+
+Day ::= DATE
+
+Clock ::= TIME-OF-DAY
+
+Stamp ::= DATE-TIME
+
+Span ::= DURATION
+
+Implicit ::= [0] IMPLICIT DATE
+
+Explicit ::= [1] EXPLICIT DURATION
+
+Times ::= SET {
+    du	 DURATION,
+    dt	 DATE-TIME,
+    t	 TIME-OF-DAY,
+    d	 DATE,
+    b	 BOOLEAN
+}
+
+Pick ::= CHOICE {
+    du	 DURATION,
+    d	 DATE,
+    n	 INTEGER
+}
+
+Days ::= SEQUENCE OF DATE
+
+Record ::= SEQUENCE {
+    a	 [0] EXPLICIT DATE DEFAULT "2000-02-29",
+    b	 [1] EXPLICIT DURATION DEFAULT "P29M0D",
+    c	 [2] EXPLICIT TIME-OF-DAY OPTIONAL,
+    r	 [3] EXPLICIT DATE ("2000-01-01".."2000-12-31") OPTIONAL,
+    s	 [4] EXPLICIT DURATION ("PT2M0.000S".."PT2M59.000S") OPTIONAL
+}
+
+Holidays ::= DATE ("2000-02-29" | "2024-02-29" | "1582-01-01".."1900-12-31")
+
+Morning ::= TIME-OF-DAY ("09:00:00"<..<"10:00:00")
+
+NotNewYear ::= DATE (ALL EXCEPT "2000-01-01")
+
+Extensible ::= DATE ("2000-01-01",...)
+
+Weeks ::= DURATION ("P1W".."P4W")
+
+Far ::= DATE-TIME (MIN.."2000-01-01T24:00:00" | "2100-01-01T00:00:00"..MAX)
+
+Holiday2 ::= Holidays ("2000-01-01".."2030-12-31")
+
+CODE ::= CLASS {
+    &id	 DATE UNIQUE,
+    &Type	 ANY
+} WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+
+Codes CODE ::= {{ INTEGER IDENTIFIED BY "2000-02-29" } | { BOOLEAN IDENTIFIED BY "2024-02-29" }}
+
+Frame ::= SEQUENCE {
+    id	 [0] EXPLICIT CODE.&id ({Codes}),
+    body	 [1] EXPLICIT CODE.&Type ({Codes}{@id})
+}
+
+Inner ::= SEQUENCE {
+    a	 DATE,
+    b	 BOOLEAN
+} (WITH COMPONENTS { a ("2000-01-01".."2000-12-31"), b })
+
+END

@@ -80,6 +80,16 @@ typedef enum asn1p_expr_type {
 	ASN_BASIC_CHARACTER_STRING,
 	ASN_BASIC_UTCTime,
 	ASN_BASIC_GeneralizedTime,
+	/*
+	 * The time types of X.680 clause 38. Their numbers keep
+	 * ASN_BASIC_MASK and set neither ASN_CLASSFIELD_MASK nor
+	 * ASN_CONSTR_MASK.
+	 */
+	ASN_BASIC_TIME		= ASN_BASIC_MASK | 0x80,
+	ASN_BASIC_DATE,
+	ASN_BASIC_TIME_OF_DAY,
+	ASN_BASIC_DATE_TIME,
+	ASN_BASIC_DURATION,
 
 	/*
 	 * ASN.1 String types

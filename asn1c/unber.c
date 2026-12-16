@@ -483,6 +483,11 @@ print_V(const char *fname, FILE *fp, ber_tlv_tag_t tlv_tag,
         }
     case ASN_BASIC_UTCTime:
     case ASN_BASIC_GeneralizedTime:
+    case ASN_BASIC_TIME:
+    case ASN_BASIC_DATE:
+    case ASN_BASIC_TIME_OF_DAY:
+    case ASN_BASIC_DATE_TIME:
+    case ASN_BASIC_DURATION:
     case ASN_STRING_NumericString:
     case ASN_STRING_PrintableString:
     case ASN_STRING_VisibleString:
@@ -526,6 +531,11 @@ print_V(const char *fname, FILE *fp, ber_tlv_tag_t tlv_tag,
         switch(etype) {
         case ASN_BASIC_UTCTime:
         case ASN_BASIC_GeneralizedTime:
+        case ASN_BASIC_TIME:
+        case ASN_BASIC_DATE:
+        case ASN_BASIC_TIME_OF_DAY:
+        case ASN_BASIC_DATE_TIME:
+        case ASN_BASIC_DURATION:
         case ASN_STRING_NumericString:
         case ASN_STRING_PrintableString:
         case ASN_STRING_VisibleString:

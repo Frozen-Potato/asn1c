@@ -230,6 +230,9 @@ static asn1p_module_t *currentModule;
 %token			TOK_CONTAINING
 %token			TOK_DEFAULT
 %token			TOK_DEFINITIONS
+%token			TOK_DATE
+%token			TOK_DATE_TIME
+%token			TOK_DURATION
 %token			TOK_DEFINED
 %token			TOK_EMBEDDED
 %token			TOK_ENCODED
@@ -275,12 +278,15 @@ static asn1p_module_t *currentModule;
 %token			TOK_RELATIVE_OID
 %token			TOK_SEQUENCE
 %token			TOK_SET
+%token			TOK_SETTINGS
 %token			TOK_SIZE
 %token			TOK_STRING
 %token			TOK_SYNTAX
 %token			TOK_T61String
 %token			TOK_TAGS
 %token			TOK_TeletexString
+%token			TOK_TIME
+%token			TOK_TIME_OF_DAY
 %token			TOK_TRUE
 %token			TOK_TYPE_IDENTIFIER
 %token			TOK_UNIQUE
@@ -1988,6 +1994,11 @@ BasicTypeId:
 	| TOK_CHARACTER TOK_STRING { $$ = ASN_BASIC_CHARACTER_STRING; }
 	| TOK_UTCTime { $$ = ASN_BASIC_UTCTime; }
 	| TOK_GeneralizedTime { $$ = ASN_BASIC_GeneralizedTime; }
+	| TOK_TIME { $$ = ASN_BASIC_TIME; }
+	| TOK_DATE { $$ = ASN_BASIC_DATE; }
+	| TOK_TIME_OF_DAY { $$ = ASN_BASIC_TIME_OF_DAY; }
+	| TOK_DATE_TIME { $$ = ASN_BASIC_DATE_TIME; }
+	| TOK_DURATION { $$ = ASN_BASIC_DURATION; }
 	| BasicString
 	| BasicTypeId_UniverationCompatible
 	;
@@ -2194,6 +2205,14 @@ SubtypeElements:
 	| InnerTypeConstraints  /* WITH COMPONENT[S] ... */
 	| PatternConstraint     /* PATTERN ... */
 	| ValueRange
+	/* X.680 51.10.1 PropertySettings */
+	| TOK_SETTINGS TOK_cstring {
+		$$ = asn1p_constraint_new(yylineno, currentModule);
+		checkmem($$);
+		$$->type = ACT_CT_SETTINGS;
+		$$->value = asn1p_value_frombuf($2.buf, $2.len, 0);
+		checkmem($$->value);
+	}
 	;
 
 VSElementSetSpecs:
@@ -3026,7 +3045,24 @@ _fixup_anonymous_identifier(asn1p_expr_t *expr) {
 
 static int
 yyerror(void **param, const char *msg) {
+	extern char *asn1p_text;
 	(void)param;
+	/*
+	 * The words of the time types are reserved (X.680 12.38): a
+	 * module written before, which defines a type of that name, is
+	 * told why it does not parse.
+	 */
+	if(asn1p_text && (!strcmp(asn1p_text, "TIME")
+	   || !strcmp(asn1p_text, "DATE")
+	   || !strcmp(asn1p_text, "TIME-OF-DAY")
+	   || !strcmp(asn1p_text, "DATE-TIME")
+	   || !strcmp(asn1p_text, "DURATION")
+	   || !strcmp(asn1p_text, "SETTINGS"))) {
+		fprintf(stderr,
+			"%s is a reserved word (X.680 12.38) and cannot be the "
+			"name of a type, class, module or other reference "
+			"(X.680 12.2.2)\n", asn1p_text);
+	}
 	return asn1p_report(msg);
 }
 

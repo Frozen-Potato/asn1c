@@ -24,6 +24,7 @@ check_PROGRAMS =            \
     check-PER-INTEGER       \
     check-PER-diag          \
     check-random-fill       \
+    check-asn_time          \
     check-debug-indent
 
 if EXPLICIT_M32

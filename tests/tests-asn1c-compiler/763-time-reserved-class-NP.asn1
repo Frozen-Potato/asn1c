@@ -1,0 +1,4 @@
+-- X.680 12.38, X.681 7.1: nor a class reference.
+ModuleTimeReservedClass DEFINITIONS ::= BEGIN
+DURATION ::= CLASS { &a INTEGER }
+END

@@ -1,0 +1,4 @@
+-- X.680 51.11.3: the ends of a duration range.
+ModuleTimeRange DEFINITIONS ::= BEGIN
+A ::= DURATION ("PT1M".."PT2H")
+END

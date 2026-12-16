@@ -268,6 +268,10 @@ ioc_value_type_supported(asn1p_expr_type_e t) {
     case ASN_BASIC_REAL:
     case ASN_BASIC_UTCTime:
     case ASN_BASIC_GeneralizedTime:
+    case ASN_BASIC_DATE:
+    case ASN_BASIC_TIME_OF_DAY:
+    case ASN_BASIC_DATE_TIME:
+    case ASN_BASIC_DURATION:
         return 1;
     default:
         return (t & ASN_STRING_MASK) != 0;
@@ -665,6 +669,10 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             break;
         case ASN_BASIC_UTCTime:
         case ASN_BASIC_GeneralizedTime:
+        case ASN_BASIC_DATE:
+        case ASN_BASIC_TIME_OF_DAY:
+        case ASN_BASIC_DATE_TIME:
+        case ASN_BASIC_DURATION:
             /* the text of the time, as the OCTET STRING it is held in */
             prim_type = "OCTET_STRING_t";
             break;
@@ -1158,6 +1166,18 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
             } else if(cvt && cvt->expr_type == ASN_BASIC_GeneralizedTime) {
                 GEN_INCLUDE_STD("GeneralizedTime");
                 tn = "GeneralizedTime_ioc";
+            } else if(cvt && cvt->expr_type == ASN_BASIC_DATE) {
+                GEN_INCLUDE_STD("DATE");
+                tn = "DATE_ioc";
+            } else if(cvt && cvt->expr_type == ASN_BASIC_TIME_OF_DAY) {
+                GEN_INCLUDE_STD("TIME-OF-DAY");
+                tn = "TIME_OF_DAY_ioc";
+            } else if(cvt && cvt->expr_type == ASN_BASIC_DATE_TIME) {
+                GEN_INCLUDE_STD("DATE-TIME");
+                tn = "DATE_TIME_ioc";
+            } else if(cvt && cvt->expr_type == ASN_BASIC_DURATION) {
+                GEN_INCLUDE_STD("DURATION");
+                tn = "DURATION_ioc";
             }
             /* A REAL is held as the member's C type says (double/REAL_t) */
             if(cvt && cvt->expr_type == ASN_BASIC_REAL)

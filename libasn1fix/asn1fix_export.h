@@ -76,4 +76,22 @@ asn1p_expr_t *asn1f_inner_component_at(asn1p_expr_t *terminal, int index,
 asn1p_expr_t *asn1f_inner_component(asn1p_expr_t *terminal, const char *name,
 				    int *flags, int *index);
 
+/*
+ * The time types of X.680 clause 38 (asn1fix_time.c).
+ */
+#include "../skeletons/asn_time_parse.h"
+
+/* The kind of a useful time type, or -1 (TIME and every other type) */
+int asn1f_time_kind(asn1p_expr_type_e etype);
+/*
+ * The canonical notation of a value of the type, to be freed by the caller,
+ * or NULL when `v` is not the notation of a value of it.
+ */
+char *asn1f_time_canon(asn_time_kind_e kind, const asn1p_value_t *v);
+/*
+ * Whether the value written `canon` is in the subtype: 1, 0, or -1 when that
+ * is not known (`upper`: an extensible part admits everything).
+ */
+int asn1f_time_in_subtype(const asn1p_constraint_t *ct, asn_time_kind_e kind,
+                          const char *canon, int upper);
 #endif	/* ASN1FIX_EXPORT_H */

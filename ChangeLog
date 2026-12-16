@@ -1,4 +1,10 @@
 0.9.30-go.30:
+    * Added: the useful time types DATE, TIME-OF-DAY, DATE-TIME and DURATION of
+      X.680 38 are read, their values and subtypes are checked, and C code is
+      generated for BER/DER, XER and JER (-no-gen-PER -no-gen-OER). TIME and
+      SETTINGS are read and printed only. The six words are now reserved (INPUT
+      ACCEPTANCE) (KNOWN-ISSUES row 412, part). Test: check-760,
+      check-760-769.sh, check-asn_time. Rows 424-427 added.
     * Fixed: asn1fix checks restricted CharacterStringList values against their
       subtypes and resolves dummy references using each instance's actual
       parameters (KNOWN-ISSUES row 415). Tests: check-750, check-750-756.sh.

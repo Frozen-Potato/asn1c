@@ -1591,6 +1591,7 @@ cs_eval(const asn1p_constraint_t *ct, const cs_probe_t *p) {
 		}
 		return r;
 	}
+	case ACT_CT_SETTINGS:
 	case ACT_CT_PATTERN:
 		if(p->wrap || p->mode != CS_STRING) return -1;
 		if(!ct->value || ct->value->type != ATV_STRING) return -1;

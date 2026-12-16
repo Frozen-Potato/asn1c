@@ -1233,6 +1233,11 @@ inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	RET2RVAL(ret, rvalue);
 	if(rvalue) return rvalue;
 
+	/* The notations of the values of a time type (X.680 38, 51.11, 51.12) */
+	if(report && asn1f_time_kind(cterm->expr_type) >= 0
+	   && asn1f_time_check_constraint(&carg, child, cterm->expr_type))
+		return -1;
+
 	/* Nested WITH COMPONENT(S) */
 	return inner_walk(&carg, comp, cterm, child, report);
 }

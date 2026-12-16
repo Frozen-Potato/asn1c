@@ -1875,6 +1875,40 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		return 0;
 	etype = top_parent->expr_type;
 
+	/* The time types of X.680 38: a notation of the type, in its subtype */
+	if(asn1f_time_kind(etype) >= 0) {
+		int tk = asn1f_time_kind(etype);
+		char *canon;
+		int in;
+		if(dv->type == ATV_REFERENCED) return 0;
+		canon = asn1f_time_canon(tk, dv);
+		in = canon ? asn1f_time_in_subtype(expr->combined_constraints,
+					tk, canon, 0) : 0;
+		free(canon);
+		if(!canon) {
+			FATAL("The %s %s of \"%s\" at line %d%s is not a value of "
+				"%s (X.680 38.3, 38.4)",
+				param_of ? "actual parameter" : kind,
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?",
+				expr->_lineno,
+				default_instance_of(expr, instbuf, sizeof(instbuf)),
+				ASN_EXPR_TYPE2STR(etype));
+			return -1;
+		}
+		if(in == 0) {
+			FATAL("The %s %s of \"%s\" at line %d%s is outside the "
+				"subtype of its type (X.680 51.2 - 51.12)",
+				param_of ? "actual parameter" : kind,
+				asn1f_printable_value(dv),
+				expr->Identifier ? expr->Identifier : "?",
+				expr->_lineno,
+				default_instance_of(expr, instbuf, sizeof(instbuf)));
+			return -1;
+		}
+		return 0;
+	}
+
 	/* X.680 18.3, 19.9, 20.8: the value notations of these types */
 	if(etype == ASN_BASIC_BOOLEAN || etype == ASN_BASIC_INTEGER
 	   || etype == ASN_BASIC_ENUMERATED || etype == ASN_BASIC_NULL) {
@@ -2913,11 +2947,13 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 	arg_t carg;
 	int bad = 0;
 
-	if(!ct || !comp) return 0;
+	if(!comp) return 0;
 	cterm = asn1f_find_terminal_type(arg, comp);
 	if(!cterm || cterm->expr_type == A1TC_INVALID
 	   || cterm->expr_type == A1TC_REFERENCE)
 		return 0;
+	/* A time value is a notation of its type, with or without subtype */
+	if(!ct && asn1f_time_kind(cterm->expr_type) < 0) return 0;
 
 	if(parsed_val) {
 		tmp_ct = asn1p_constraint_new(lineno, mod);
@@ -2939,6 +2975,20 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 		if(!tmp_ct) return 0;
 	} else {
 		return 0;
+	}
+
+	if(asn1f_time_kind(cterm->expr_type) >= 0) {
+		int tk = asn1f_time_kind(cterm->expr_type);
+		const asn1p_value_t *tv = tmp_ct->type == ACT_EL_VALUE
+			? tmp_ct->value : NULL;
+		if(tv && tv->type != ATV_REFERENCED) {
+			char *canon = asn1f_time_canon(tk, tv);
+			bad = !canon
+			      || !asn1f_time_in_subtype(ct, tk, canon, 0);
+			free(canon);
+		}
+		asn1p_constraint_free(tmp_ct);
+		return bad;
 	}
 
 	probe = asn1p_expr_clone(cterm, 0);
@@ -4119,6 +4169,12 @@ check_int_valueset_in_subtype(const asn1p_constraint_t *vs_ct,
 }
 
 static int
+is_time_member(arg_t *arg, asn1p_expr_t *m) {
+	asn1p_expr_t *t = asn1f_find_terminal_type(arg, m);
+	return t && asn1f_time_kind(t->expr_type) >= 0;
+}
+
+static int
 check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_value_t *v,
 				 asn1p_module_t *vs_mod, int lineno) {
@@ -4136,7 +4192,7 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 			&flags, &idx);
 		m_ct = m ? (m->combined_constraints
 			    ? m->combined_constraints : m->constraints) : NULL;
-		if(m && m_ct
+		if(m && (m_ct || is_time_member(arg, m))
 		   && check_comp_val_against_ct(
 				arg, m, m_ct,
 				v->value.choice_identifier.value,
@@ -4162,7 +4218,7 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 			m_ct = m ? (m->combined_constraints
 				    ? m->combined_constraints
 				    : m->constraints) : NULL;
-			if(m && m_ct
+			if(m && (m_ct || is_time_member(arg, m))
 			   && check_comp_val_against_ct(
 					arg, m, m_ct, NULL,
 					comps[k].val, comps[k].vlen,
@@ -4180,7 +4236,8 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 			   : member->constraints) : NULL;
 		const char *p, *e, *start, *stop;
 		int ret;
-		if(!member || !m_ct || !unbrace_value(v, &p, &e))
+		if(!member || (!m_ct && !is_time_member(arg, member))
+		   || !unbrace_value(v, &p, &e))
 			return 0;
 		while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
 			if(member->Identifier) {
@@ -4514,6 +4571,14 @@ asn1f_check_constraints(arg_t *arg) {
 
 	ret = asn1constraint_pullup(arg);
 	RET2RVAL(ret, rvalue);
+
+	/* The time types (X.680 38) have no integer ranges to compute */
+	if(etype >= ASN_BASIC_TIME && etype <= ASN_BASIC_DURATION) {
+		if(!rvalue && asn1f_time_check_constraint(arg,
+				arg->expr->combined_constraints, etype))
+			rvalue = -1;
+		return rvalue;
+	}
 
 	/* Inner subtyping (X.680 51.8): resolve and validate */
 	if(!ret) {

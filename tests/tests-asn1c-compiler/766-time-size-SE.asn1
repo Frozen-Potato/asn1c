@@ -1,0 +1,4 @@
+-- X.680 Table 12: SIZE does not apply to a time type.
+ModuleTimeSize DEFINITIONS ::= BEGIN
+A ::= DATE (SIZE (10))
+END

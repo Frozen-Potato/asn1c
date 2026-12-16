@@ -1,0 +1,4 @@
+-- X.697 19.2.2, 40: two alternatives that are JSON strings.
+ModuleTimeUnwrapped DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+Bad ::= [UNWRAPPED] CHOICE { a DATE, b TIME-OF-DAY }
+END

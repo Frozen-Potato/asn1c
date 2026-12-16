@@ -542,6 +542,10 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 			asn1print_value(ct->encoding, flags);
 		}
 		break;
+	case ACT_CT_SETTINGS:
+		safe_printf("SETTINGS ");
+		asn1print_value(ct->value, flags);
+		break;
 	case ACT_CT_PATTERN:
 		safe_printf("PATTERN ");
 		asn1print_value(ct->value, flags);
@@ -1172,6 +1176,11 @@ asn1print_expr_dtd(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *expr, enum a
 	case ASN_BASIC_INTEGER:
 	case ASN_BASIC_UTCTime:
 	case ASN_BASIC_GeneralizedTime:
+	case ASN_BASIC_TIME:
+	case ASN_BASIC_DATE:
+	case ASN_BASIC_TIME_OF_DAY:
+	case ASN_BASIC_DATE_TIME:
+	case ASN_BASIC_DURATION:
 	case ASN_STRING_NumericString:
 	case ASN_STRING_PrintableString:
 		safe_printf(" (#PCDATA)");

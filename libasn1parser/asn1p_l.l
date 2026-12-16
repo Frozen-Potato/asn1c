@@ -32,6 +32,7 @@ int asn1p_lexer_extended_values = 0;
 
 int asn1p_as_pointer;
 
+static int _lex_time_word(const char *s);
 static asn1c_integer_t _lex_atoi(const char *ptr), _lex_digits(const char *ptr);
 static double          _lex_atod(const char *ptr);
 static int           _lex_numtok(int tok, int allow_dot), _lex_minus_zero(void), _lex_empty_bithex(void);
@@ -411,6 +412,7 @@ WITH			return TOK_WITH;
 	 */
 <INITIAL,extended_values>[A-Z][A-Z0-9]*([-][A-Z0-9]+)*	{
 		if(!strcmp(yytext, "NOT-A-NUMBER")) { asn1p_lval.a_dbl = strtod("nan", 0); return TOK_realnumber; }
+		if(_lex_time_word(yytext)) return _lex_time_word(yytext);
 		asn1p_lval.tv_str = strdup(yytext); return TOK_capitalreference;
 	}
 
@@ -420,6 +422,7 @@ WITH			return TOK_WITH;
 	 * with this token to produce true typereference.
 	 */
 [A-Z][A-Za-z0-9]*([-][A-Za-z0-9]+)*	{
+		if(_lex_time_word(yytext)) return _lex_time_word(yytext);
 		asn1p_lval.tv_str = strdup(yytext);
 		return TOK_typereference;
 	}
@@ -631,6 +634,18 @@ _lex_ec_scan(const char *s, int len) {
 void asn1p_lexer_hack_push_encoding_control() {
 	ec_in_str = ec_in_dash = ec_in_blk = 0;
 	yy_push_state(encoding_control);
+}
+
+/* The reserved words of the time types (X.680 12.38), which no reference is. */
+static int
+_lex_time_word(const char *s) {
+	if(!strcmp(s, "TIME")) return TOK_TIME;
+	if(!strcmp(s, "DATE")) return TOK_DATE;
+	if(!strcmp(s, "TIME-OF-DAY")) return TOK_TIME_OF_DAY;
+	if(!strcmp(s, "DATE-TIME")) return TOK_DATE_TIME;
+	if(!strcmp(s, "DURATION")) return TOK_DURATION;
+	if(!strcmp(s, "SETTINGS")) return TOK_SETTINGS;
+	return 0;
 }
 
 static asn1c_integer_t

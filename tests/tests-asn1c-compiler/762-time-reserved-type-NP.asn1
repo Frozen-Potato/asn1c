@@ -1,0 +1,4 @@
+-- X.680 12.2.2, 12.38: DATE is a reserved word, not a type reference.
+ModuleTimeReservedType DEFINITIONS ::= BEGIN
+DATE ::= INTEGER
+END

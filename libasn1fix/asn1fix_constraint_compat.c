@@ -39,6 +39,10 @@ asn1constraint_compatible(asn1p_expr_type_e expr_type,
 		default:
 			if(expr_type & ASN_STRING_MASK)
 				return 1;
+			/* X.680 51.11, 51.12: duration and time point ranges */
+			if(expr_type >= ASN_BASIC_TIME
+			   && expr_type <= ASN_BASIC_DURATION)
+				return 1;
 		}
 		return 0;
 	case ACT_EL_EXT:
@@ -68,6 +72,9 @@ asn1constraint_compatible(asn1p_expr_type_e expr_type,
 	case ACT_CT_WCOMP:
 	case ACT_CT_WCOMPS:
 		switch(expr_type) {
+		/* 38.4.4: refused by asn1f_time_check_constraint() for now */
+		case ASN_BASIC_TIME:
+		case ASN_BASIC_DURATION:
 		case A1TC_INSTANCE:
 		case ASN_BASIC_EXTERNAL:
 		case ASN_BASIC_EMBEDDED_PDV:
@@ -92,6 +99,9 @@ asn1constraint_compatible(asn1p_expr_type_e expr_type,
 		default:
 			return 0;
 		}
+	case ACT_CT_SETTINGS:	/* X.680 51.10 */
+		return expr_type >= ASN_BASIC_TIME
+			&& expr_type <= ASN_BASIC_DURATION;
 	case ACT_CT_PATTERN:
 		if(expr_type & ASN_STRING_MASK)
 			return 1;

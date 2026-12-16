@@ -26,6 +26,7 @@ libasn1fix_la_SOURCES =                         \
     asn1fix_export.c asn1fix_export.h           \
     asn1fix_param.c asn1fix_param.h             \
     asn1fix_class.c asn1fix_class.h             \
+    asn1fix_time.c asn1fix_time.h               \
     asn1fix_tags.c asn1fix_tags.h               \
     asn1fix_enum.c asn1fix_enum.h               \
     asn1fix_cws.c asn1fix_cws.h                 \

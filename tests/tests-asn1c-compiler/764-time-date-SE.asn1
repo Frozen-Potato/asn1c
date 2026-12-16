@@ -1,0 +1,4 @@
+-- X.680 38.4.1: 1900 is no leap year.
+ModuleTimeBadDate DEFINITIONS ::= BEGIN
+d DATE ::= "1900-02-29"
+END

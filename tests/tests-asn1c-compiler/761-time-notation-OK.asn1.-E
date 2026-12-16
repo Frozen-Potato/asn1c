@@ -1,0 +1,56 @@
+ModuleTimeNotation { iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 761 }
+DEFINITIONS ::=
+BEGIN
+
+Any ::= TIME
+
+Dates ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+
+Hours ::= TIME ("00:00".."09:00")
+
+Fixed ::= DATE (SETTINGS "Year=Basic")
+
+T ::= [APPLICATION 1] EXPLICIT TIME-OF-DAY
+
+S ::= SEQUENCE {
+    a	 DATE,
+    b	 TIME-OF-DAY,
+    c	 DATE-TIME,
+    d	 DURATION,
+    e	 TIME
+}
+
+Ranges ::= DATE-TIME (MIN<.."2000-01-01T00:00:00" | "2100-01-01T00:00:00"..<MAX)
+
+Contained ::= Fixed ( Dates1)
+
+Dates1 ::= DATE ("2000-01-01" | "2000-01-02",...)
+
+Lengths ::= DURATION ("P1Y0M".."P1Y11M")
+
+leap DATE ::= "2000-02-29"
+
+later DATE ::= "2024-02-29"
+
+last TIME-OF-DAY ::= "24:00:00"
+
+second TIME-OF-DAY ::= "23:59:60"
+
+both DATE-TIME ::= "9999-12-31T23:59:59"
+
+none DURATION ::= "P0D"
+
+half DURATION ::= "PT0.5S"
+
+all DURATION ::= "P1Y2M3DT4H5M6,7S"
+
+long DURATION ::= "PT1234567890123456789012345678901234567890S"
+
+copy DATE ::= leap
+
+P{DATE:since} ::= DATE (since..MAX)
+
+Since2000 ::= P{leap}
+
+END

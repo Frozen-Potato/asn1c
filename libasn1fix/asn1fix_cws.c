@@ -1646,6 +1646,26 @@ _cv_time_canon(int is_utc, const char *p, const char *e) {
     return res;
 }
 
+/* The canonical form of the quoted notation of a time value (X.680 38) */
+static char *
+_cv_text_time_canon(int kind, const char *p, const char *e) {
+    char *out;
+    int n;
+    _cv_trim(&p, &e);
+    if(e - p < 2 || *p != '"' || e[-1] != '"') return NULL;
+    p++;
+    e--;
+    out = malloc((size_t)(e - p) + 1);
+    if(!out) return NULL;
+    n = asn_time_canonical((asn_time_kind_e)kind, p, (size_t)(e - p), out);
+    if(n < 0) {
+        free(out);
+        return NULL;
+    }
+    out[n] = '\0';
+    return out;
+}
+
 static char *
 _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
           int depth) {
@@ -1726,6 +1746,12 @@ _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
     case ASN_BASIC_UTCTime:
     case ASN_BASIC_GeneralizedTime:
         return _cv_time_canon(term->expr_type == ASN_BASIC_UTCTime, p, e);
+    case ASN_BASIC_DATE:
+    case ASN_BASIC_TIME_OF_DAY:
+    case ASN_BASIC_DATE_TIME:
+    case ASN_BASIC_DURATION:
+        /* The same abstract value however written (X.680 38.2.3, 38.3) */
+        return _cv_text_time_canon(asn1f_time_kind(term->expr_type), p, e);
     case ASN_BASIC_INTEGER: {
         char *endp;
         char *t = strndup(p, e - p);
@@ -1770,6 +1796,10 @@ _asn1f_composite_same(arg_t *arg, asn1p_expr_t *field, const asn1p_value_t *va,
     case ASN_CONSTR_SET_OF:
     case ASN_BASIC_UTCTime:
     case ASN_BASIC_GeneralizedTime:
+    case ASN_BASIC_DATE:
+    case ASN_BASIC_TIME_OF_DAY:
+    case ASN_BASIC_DATE_TIME:
+    case ASN_BASIC_DURATION:
         break;
     default:
         return -1;

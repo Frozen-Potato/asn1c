@@ -1,0 +1,4 @@
+-- X.680 38.3.6.13: nothing follows a fraction.
+ModuleTimeBadDuration DEFINITIONS ::= BEGIN
+S ::= SEQUENCE { d DURATION DEFAULT "P1.5Y2M" }
+END

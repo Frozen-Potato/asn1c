@@ -28,6 +28,9 @@ typedef enum fte {
 	FTE_ALLTAGS,
 	FTE_CANONICAL_XER,
 } fte_e;
+/* DATE, TIME-OF-DAY, DATE-TIME and DURATION (X.680 38.4), held as text */
+#define	IS_USEFUL_TIME(t)	((t) >= ASN_BASIC_DATE && (t) <= ASN_BASIC_DURATION)
+
 static int _fill_tag2el_map(arg_t *arg, tag2el_t **tag2el, int *count, int el_no, fte_e flags);
 static int _add_tag2el_member(arg_t *arg, tag2el_t **tag2el, int *count, int el_no, fte_e flags);
 
@@ -5998,6 +6001,31 @@ xd_real_in_range(asn1p_expr_t *te, double d, const char *path) {
 	return xd_real_in_range_text(te, d, NULL, path);
 }
 
+/* A time value: a notation of the type, in the subtype of the member */
+static int
+xd_time_value(asn1p_expr_t *te, asn1p_expr_type_e t, const xv_t *v,
+		const char *path) {
+	asn1p_value_t value;
+	char *canon;
+	int in;
+
+	memset(&value, 0, sizeof(value));
+	value.type = ATV_STRING;
+	value.value.string.buf = (uint8_t *)v->s;
+	value.value.string.size = v->sl;
+	canon = asn1f_time_canon(asn1f_time_kind(t), &value);
+	if(!canon)
+		return xd_fail_fatal(path, "a component value is not a value of %s "
+			"(X.680 38.3, 38.4)", ASN_EXPR_TYPE2STR(t));
+	in = asn1f_time_in_subtype(te->combined_constraints,
+		asn1f_time_kind(t), canon, 0);
+	free(canon);
+	if(!in)
+		return xd_fail_fatal(path, "a component value is outside the subtype "
+			"of its type (X.680 51.2 - 51.12)");
+	return 1;
+}
+
 /*
  * The length of a string (bits, octets or characters, X.680 51.5.4) and, for a
  * character string, its characters (51.7.3) must be in the subtype of the type.
@@ -6918,7 +6946,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 	}
 	default:
 		if((t & ASN_STRING_MASK) || t == ASN_BASIC_UTCTime
-		   || t == ASN_BASIC_GeneralizedTime) {
+		   || t == ASN_BASIC_GeneralizedTime || IS_USEFUL_TIME(t)) {
 			if(v->k == XV_IDENT)
 				return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x,
 					path, depth);
@@ -6938,6 +6966,8 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 						t == ASN_STRING_UTF8String, path))
 					return 0;
 			}
+			if(IS_USEFUL_TIME(t) && !xd_time_value(te, t, v, path))
+				return 0;
 			return xd_text(x, v->s, v->sl,
 				t == ASN_STRING_UTF8String, path);
 		}
@@ -7149,9 +7179,13 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 	}
 	case ASN_BASIC_UTCTime:
 	case ASN_BASIC_GeneralizedTime:
+	case ASN_BASIC_DATE:
+	case ASN_BASIC_TIME_OF_DAY:
+	case ASN_BASIC_DATE_TIME:
+	case ASN_BASIC_DURATION:
 	default:
 		if((etype & ASN_STRING_MASK) || etype == ASN_BASIC_UTCTime
-		   || etype == ASN_BASIC_GeneralizedTime) {
+		   || etype == ASN_BASIC_GeneralizedTime || IS_USEFUL_TIME(etype)) {
 			if(dv == NULL || dv->type != ATV_STRING) {
 				*why = "only a quoted-string DEFAULT value is supported "
 				       "for a character string type";
@@ -7718,7 +7752,8 @@ type_contains_time(arg_t *arg, asn1p_expr_t *expr,
 	term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
 	if(!term) return 0;
 	if(term->expr_type == ASN_BASIC_UTCTime
-	   || term->expr_type == ASN_BASIC_GeneralizedTime)
+	   || term->expr_type == ASN_BASIC_GeneralizedTime
+	   || IS_USEFUL_TIME(term->expr_type))
 		return 1;
 
 	if(term->expr_type & ASN_CONSTR_MASK) {
@@ -8021,9 +8056,13 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		return try_inline_constructed_default(arg, expr, out);
 	case ASN_BASIC_UTCTime:
 	case ASN_BASIC_GeneralizedTime:
+	case ASN_BASIC_DATE:
+	case ASN_BASIC_TIME_OF_DAY:
+	case ASN_BASIC_DATE_TIME:
+	case ASN_BASIC_DURATION:
 	default:
 	  if((etype & ASN_STRING_MASK) || etype == ASN_BASIC_UTCTime
-	     || etype == ASN_BASIC_GeneralizedTime) {
+	     || etype == ASN_BASIC_GeneralizedTime || IS_USEFUL_TIME(etype)) {
 		if(!out) {
             if(C99_MODE) OUT(".default_value_cmp = ");
 			OUT("&asn_DFL_%d_cmp,\t/* Compare DEFAULT \"%s\" */\n",
@@ -8051,6 +8090,11 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
             OUT("return UTCTime_default_cmp(st, defv, sizeof(defv) - 1);\n");
         } else if(etype == ASN_BASIC_GeneralizedTime) {
             OUT("return GeneralizedTime_default_cmp(st, defv, sizeof(defv) - 1);\n");
+        } else if(IS_USEFUL_TIME(etype)) {
+            OUT("return %s_default_cmp(st, defv, sizeof(defv) - 1);\n",
+                etype == ASN_BASIC_DATE ? "DATE"
+                : etype == ASN_BASIC_TIME_OF_DAY ? "TIME_OF_DAY"
+                : etype == ASN_BASIC_DATE_TIME ? "DATE_TIME" : "DURATION");
         } else {
             OUT("if(st->size == (sizeof(defv) - 1)\n");
             OUT("&& memcmp(st->buf, &defv, sizeof(defv) - 1) == 0)\n");
@@ -8935,7 +8979,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     asn1p_expr_t *cm_term = asn1f_find_terminal_type_ex(arg->asn, arg->ns,
                                                         constraining_memb);
     int cm_is_time = cm_term && (cm_term->expr_type == ASN_BASIC_UTCTime
-                                 || cm_term->expr_type == ASN_BASIC_GeneralizedTime);
+                                 || cm_term->expr_type == ASN_BASIC_GeneralizedTime
+                                 || IS_USEFUL_TIME(cm_term->expr_type));
     if(constraining_column < 0) {
         if(opt_ioc->ioct->rows == 0 && ot_unknown) {
             /* an empty extensible set, { ... }: every id is unknown */

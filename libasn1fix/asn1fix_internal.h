@@ -74,6 +74,7 @@ typedef struct arg_s {
  */
 #include "asn1fix_misc.h"		/* Support functions */
 #include "asn1fix_value.h"		/* Value processing */
+#include "asn1fix_time.h"		/* Time types (X.680 38) */
 #include "asn1fix_cstring.h"		/* Fix cstring values */
 #include "asn1fix_compat.h"		/* Data compatibility */
 #include "asn1fix_constr.h"		/* Constructed types */

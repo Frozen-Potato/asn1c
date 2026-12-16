@@ -74,6 +74,11 @@ asn1f_check_type_compatibility(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 	case ASN_BASIC_RELATIVE_OID:
 	case ASN_BASIC_UTCTime:
 	case ASN_BASIC_GeneralizedTime:
+	case ASN_BASIC_TIME:
+	case ASN_BASIC_DATE:
+	case ASN_BASIC_TIME_OF_DAY:
+	case ASN_BASIC_DATE_TIME:
+	case ASN_BASIC_DURATION:
 		/*
 		 * A value reference of the same built-in type, whatever the
 		 * subtype constraints of either (X.680 14.9, B.4, B.5). The
