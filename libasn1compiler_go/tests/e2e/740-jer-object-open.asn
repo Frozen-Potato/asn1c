@@ -1,0 +1,30 @@
+JerObjectOpenGo DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN
+
+KIND ::= CLASS { &id UTF8String UNIQUE, &Type }
+WITH SYNTAX { ID &id TYPE &Type }
+
+ObjPayload ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+Kinds KIND ::= {
+    { ID "n" TYPE INTEGER } |
+    { ID "a""b" TYPE ObjPayload } |
+    { ID "z" TYPE NULL }, ...
+}
+
+ObjInner ::= [OBJECT] SET OF SEQUENCE {
+    key KIND.&id ({Kinds}), value KIND.&Type ({Kinds}{@.key})
+}
+OuterKinds KIND ::= { { ID "aaa" TYPE INTEGER } }
+ObjOuter ::= SEQUENCE {
+    id KIND.&id ({OuterKinds}) ("aaa"),
+    m [OBJECT] SET OF SEQUENCE {
+        key UTF8String, value KIND.&Type ({OuterKinds}{@id})
+    }
+}
+ObjOuterList ::= SEQUENCE {
+    id KIND.&id ({OuterKinds}) ("aaa"),
+    m [OBJECT] SET OF SEQUENCE {
+        key UTF8String, value SEQUENCE OF KIND.&Type ({OuterKinds}{@id})
+    }
+}
+
+END

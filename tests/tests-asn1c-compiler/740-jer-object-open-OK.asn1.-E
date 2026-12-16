@@ -1,0 +1,76 @@
+JerObjectOpen DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
+BEGIN
+
+KIND ::= CLASS {
+    &id	 UTF8String UNIQUE,
+    &Type	
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+Payload ::= SEQUENCE {
+    a	 INTEGER,
+    b	 BOOLEAN OPTIONAL
+}
+
+Kinds KIND ::= {{ ID "n" TYPE INTEGER } | { ID "a""b" TYPE Payload } | { ID "z" TYPE NULL },...}
+
+Inner ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 KIND.&id ({Kinds}),    
+        value	 KIND.&Type ({Kinds}{@.key})
+    }
+
+InnerArray ::= [JER:NOT OBJECT] Inner
+
+Outer ::= SEQUENCE {
+    id	 KIND.&id ({Kinds}),
+    m	 [JER:OBJECT] SET OF SEQUENCE {
+            key	 UTF8String,        
+            value	 KIND.&Type ({Kinds}{@id})
+        }
+}
+
+OuterList ::= SEQUENCE {
+    id	 KIND.&id ({Kinds}),
+    m	 [JER:OBJECT] SET OF SEQUENCE {
+            key	 UTF8String,        
+            value	 SEQUENCE OF KIND.&Type ({Kinds}{@id})
+        }
+}
+
+Color ::= ENUMERATED {
+    red,
+    blue
+}
+
+COLOR-KIND ::= CLASS {
+    &id	 Color UNIQUE,
+    &Type	
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+Colors COLOR-KIND ::= {{ ID red TYPE INTEGER } | { ID blue TYPE NULL }}
+
+EnumMap ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 COLOR-KIND.&id ({Colors}),    
+        value	 COLOR-KIND.&Type ({Colors}{@.key})
+    }
+
+TextMap ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 [JER:TEXT ALL AS UPPERCASED] COLOR-KIND.&id ({Colors}),    
+        value	 COLOR-KIND.&Type ({Colors}{@.key})
+    }
+
+MapSet ::= SET {
+    m	 Inner
+}
+
+MapChoice ::= CHOICE {
+    m	 Inner
+}
+
+NestedMap ::= [JER:OBJECT] SET OF SEQUENCE {
+        key	 UTF8String,    
+        value	 Inner
+    }
+
+END

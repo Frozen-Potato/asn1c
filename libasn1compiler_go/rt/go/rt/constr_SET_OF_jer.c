@@ -34,6 +34,48 @@ SET_OF__jer_memb(const void *sptr, const asn_TYPE_member_t *elm) {
 }
 
 static asn_enc_rval_t
+SET_OF__encode_jer_object_value(const asn_TYPE_descriptor_t *td,
+                                const asn_TYPE_member_t *value,
+                                const void *sptr, const void *item, int ilevel,
+                                enum jer_encoder_flags_e flags,
+                                asn_app_consume_bytes_f *cb, void *app_key) {
+    const asn_TYPE_member_t *element = td->elements;
+    asn_enc_rval_t er;
+    void *pair_copy = NULL, *value_copy = NULL;
+    const void *ptr = SET_OF__jer_memb(item, value);
+    int used_copy;
+
+    if(element->flags & ATF_OUTER_REF) {
+        pair_copy = SEQUENCE_outer_ref_copy(element, item, sptr);
+        if(!pair_copy) ASN__ENCODE_FAILED;
+        item = pair_copy;
+    }
+    if(value->flags & ATF_OPEN_TYPE) {
+        er = OPEN_TYPE_jer_put(element->type, item, value, ilevel, flags, cb,
+                               app_key);
+    } else {
+        if(value->flags & ATF_OUTER_REF) {
+            value_copy = SEQUENCE_outer_ref_copy(value, ptr, item);
+            ptr = value_copy;
+        }
+        if(ptr) {
+            er = value->type->op->jer_encoder(
+                value->type, value->encoding_constraints.jer_constraints,
+                ptr, ilevel, flags, cb, app_key);
+        } else {
+            FREEMEM(pair_copy);
+            ASN__ENCODE_FAILED;
+        }
+    }
+    used_copy = pair_copy || value_copy;
+    FREEMEM(value_copy);
+    FREEMEM(pair_copy);
+    /* An encoder failure may point into a temporary copy. */
+    if(er.encoded == -1 && used_copy) ASN__ENCODE_FAILED;
+    return er;
+}
+
+static asn_enc_rval_t
 SET_OF__encode_jer_object(const asn_TYPE_descriptor_t *td, const void *sptr,
                           int ilevel, enum jer_encoder_flags_e flags,
                           asn_app_consume_bytes_f *cb, void *app_key) {
@@ -50,8 +92,9 @@ SET_OF__encode_jer_object(const asn_TYPE_descriptor_t *td, const void *sptr,
     if(!pair->elements || pair->elements_count != 2) ASN__ENCODE_FAILED;
     key_elm = &pair->elements[0];
     val_elm = &pair->elements[1];
-    if(!key_elm->type->op->jer_encoder || !val_elm->type->op->jer_encoder
-       || ((key_elm->flags | val_elm->flags) & (ATF_OPEN_TYPE | ATF_OUTER_REF)))
+    if(!key_elm->type->op->jer_encoder
+       || (key_elm->flags & (ATF_OPEN_TYPE | ATF_OUTER_REF))
+       || (!(val_elm->flags & ATF_OPEN_TYPE) && !val_elm->type->op->jer_encoder))
         ASN__ENCODE_FAILED;
 
     ASN__CALLBACK("{", 1);
@@ -73,9 +116,8 @@ SET_OF__encode_jer_object(const asn_TYPE_descriptor_t *td, const void *sptr,
         if(tmper.encoded == -1) return tmper;
         er.encoded += tmper.encoded;
         ASN__CALLBACK(": ", jmin ? 1 : 2);
-        tmper = val_elm->type->op->jer_encoder(
-            val_elm->type, val_elm->encoding_constraints.jer_constraints,
-            val_ptr, ilevel + 1, flags, cb, app_key);
+        tmper = SET_OF__encode_jer_object_value(td, val_elm, sptr, item,
+                                                ilevel + 1, flags, cb, app_key);
         if(tmper.encoded == -1) return tmper;
         er.encoded += tmper.encoded;
     }
@@ -134,6 +176,10 @@ SET_OF__decode_jer_object(const asn_codec_ctx_t *opt_codec_ctx,
         pair[3 + key_size] = ',';
         memcpy(pair + 4 + key_size, val, val_size);
         pair[4 + key_size + val_size] = ']';
+        if(SEQUENCE_outer_ref_set(element, &item, st)) {
+            FREEMEM(pair);
+            ASN__DECODE_FAILED;
+        }
         tmprval = element->type->op->jer_decoder(
             opt_codec_ctx, element->type, &as_array, &item, pair,
             pair_size - 1);

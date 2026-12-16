@@ -1,4 +1,8 @@
 0.9.30-go.30:
+    * Fixed: JER OBJECT maps now round-trip open-type values selected by the
+      pair's key or an enclosing component, including lists of open types
+      (KNOWN-ISSUES row 413). Test: check-740,
+      Go e2e jerobjectopen. Rows 416, 417 added.
     * Fixed: the JER decoder reads an explicit null as an absent OPTIONAL or
       DEFAULT SEQUENCE / SET component, unless the type of the component
       takes null itself (NULL, an open type, an UNWRAPPED choice with an
