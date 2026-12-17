@@ -1,4 +1,10 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): the elements of a SEQUENCE OF or SET OF whose
+      element type is written with a tag are encoded with it in DER, and the BER
+      decoder reads it (X.690 8.14, 11.6). In a module with IMPLICIT TAGS or
+      AUTOMATIC TAGS such a tag is implicit, except on a CHOICE, an open type or
+      a parameter of the type, where it is explicit (X.680 31.2.7)
+      (KNOWN-ISSUES row 425). Test: check-770.
     * Fixed (WIRE CHANGE): a restricted character string DEFAULT written as a
       CharacterStringList (`DEFAULT { "ab", "x" }`, also through a value
       reference, with Tuples and Quadruples and in a parameterized type) gets

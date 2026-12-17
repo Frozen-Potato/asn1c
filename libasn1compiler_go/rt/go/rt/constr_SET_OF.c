@@ -227,7 +227,7 @@ SET_OF_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			if(SEQUENCE_outer_ref_set(elm, &ctx->ptr, st))
 				RETURN(RC_FAIL);
 			rval = elm->type->op->ber_decoder(opt_codec_ctx,
-				elm->type, &ctx->ptr, ptr, LEFT, 0);
+				elm->type, &ctx->ptr, ptr, LEFT, elm->tag_mode);
 		}
 		ASN_DEBUG("In %s SET OF %s code %d consumed %d",
 			td->name, elm->type->name,
@@ -421,7 +421,8 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
 		 */
         switch(method) {
         case SOES_DER:
-            erval = elm->type->op->der_encoder(elm->type, memb_ptr, 0, elm->tag,
+            erval = elm->type->op->der_encoder(elm->type, memb_ptr,
+                                               elm->tag_mode, elm->tag,
                                                _el_addbytes, encoding_el);
             break;
         case SOES_CUPER:
@@ -533,8 +534,8 @@ SET_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 
         if(!memb_ptr) ASN__ENCODE_FAILED;
 
-        erval =
-            elm->type->op->der_encoder(elm->type, memb_ptr, 0, elm->tag, 0, 0);
+        erval = elm->type->op->der_encoder(elm->type, memb_ptr, elm->tag_mode,
+                                           elm->tag, 0, 0);
         if(erval.encoded == -1) return erval;
         computed_size += erval.encoded;
 	}

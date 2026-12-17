@@ -1,0 +1,85 @@
+
+-- OK: Everything is fine
+
+-- The tag written in place on the element type of a SET OF / SEQUENCE OF
+-- is part of its BER and DER encoding (X.690 8.14). Test: check-770.
+
+ModuleSeqOfElementTag DEFINITIONS ::= BEGIN
+
+T ::= [5] INTEGER
+
+A ::= SET OF [APPLICATION 5] IMPLICIT INTEGER
+B ::= SEQUENCE OF [5] EXPLICIT INTEGER
+C ::= SET OF [40] INTEGER
+E ::= SEQUENCE OF [2] CHOICE { a INTEGER, b BOOLEAN }
+G ::= SEQUENCE OF [4] IMPLICIT SEQUENCE { x INTEGER }
+H ::= SET OF [6] SET OF [7] IMPLICIT INTEGER
+I ::= SEQUENCE OF [8] IMPLICIT ENUMERATED { a, b }
+J ::= SEQUENCE OF [9] ENUMERATED { a, b }
+K ::= SEQUENCE OF [10] IMPLICIT UTF8String
+P ::= SEQUENCE OF [14] T
+Q ::= SEQUENCE OF [15] IMPLICIT T
+V ::= SEQUENCE OF [18] IMPLICIT NULL
+W ::= SEQUENCE OF [23] INTEGER (0..4294967295)
+Y ::= SEQUENCE OF [21] ANY
+Z ::= SET OF [APPLICATION 2000] INTEGER
+N ::= SEQUENCE OF T
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &Type ID &id }
+Set CL ::= { { INTEGER ID 1 } }
+O ::= SEQUENCE {
+	id CL.&id({Set}),
+	v SEQUENCE OF [27] CL.&Type({Set}{@id})
+}
+
+END
+
+ModuleSeqOfElementTagAutomatic DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+AA ::= SEQUENCE OF [0] INTEGER
+AC ::= SET OF [1] CHOICE { a INTEGER, b BOOLEAN }
+AB ::= SET OF [5] INTEGER
+AQ ::= SEQUENCE { x SEQUENCE OF [2] INTEGER }
+
+END
+
+-- The tag written in place on the element is IMPLICIT in a module with
+-- IMPLICIT TAGS, unless the type is a CHOICE or an open type (X.680 31.2.7)
+
+ModuleSeqOfElementTagImplicit DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+XS ::= SEQUENCE { x INTEGER }
+XCH ::= CHOICE { a INTEGER, b BOOLEAN }
+
+XA ::= SEQUENCE OF [0] INTEGER
+XB ::= SET OF [5] INTEGER
+XC ::= SEQUENCE OF [2] BOOLEAN
+XD ::= SEQUENCE OF [3] UTF8String
+XE ::= SEQUENCE OF [4] NULL
+XF ::= SEQUENCE OF [6] REAL
+XG ::= SEQUENCE OF [7] OBJECT IDENTIFIER
+XH ::= SEQUENCE OF [8] BIT STRING
+XI ::= SEQUENCE OF [9] ENUMERATED { a, b }
+XJ ::= SEQUENCE OF [10] INTEGER (0..4294967295)
+XK ::= SEQUENCE OF [11] XS
+XL ::= SEQUENCE OF [12] XCH
+XM ::= SEQUENCE OF [13] CHOICE { a INTEGER, b BOOLEAN }
+XN ::= SEQUENCE OF [14] EXPLICIT INTEGER
+XO ::= SEQUENCE OF [15] IMPLICIT INTEGER
+XP ::= SET OF [16] SET OF [17] INTEGER
+XQ ::= SEQUENCE { x SEQUENCE OF [2] INTEGER }
+XR ::= SEQUENCE OF [18] ANY
+XT ::= SEQUENCE OF [19] SEQUENCE { x INTEGER }
+-- A parameter as the type of the element: untagged DummyReference, EXPLICIT
+XLP {T} ::= SEQUENCE OF [0] T
+XLI ::= XLP {INTEGER}
+XLC ::= XLP {XCH}
+XLQ ::= XLP {XS}
+XCL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &Type ID &id }
+XSet XCL ::= { { INTEGER ID 1 } }
+XO2 ::= SEQUENCE {
+	id XCL.&id({XSet}),
+	v SEQUENCE OF [27] XCL.&Type({XSet}{@id})
+}
+
+END

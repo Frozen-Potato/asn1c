@@ -173,6 +173,29 @@ is_dummy_reference(const asn1p_expr_t *expr, const asn1p_paramlist_t *params) {
 	return 0;
 }
 
+/*
+ * The element of a SET OF / SEQUENCE OF written [n] T, T a parameter, is
+ * EXPLICIT in every instance: the tagging construction is decided by the
+ * type as written, an untagged DummyReference (X.680 31.2.7 c).
+ */
+static void
+tag_dummy_list_elements(const asn1p_expr_t *tmpl, asn1p_expr_t *clone,
+		const asn1p_paramlist_t *params) {
+	const asn1p_expr_t *t = TQ_FIRST(&tmpl->members);
+	asn1p_expr_t *c;
+	int is_list = (tmpl->expr_type == ASN_CONSTR_SET_OF
+			|| tmpl->expr_type == ASN_CONSTR_SEQUENCE_OF);
+	TQ_FOR(c, &clone->members, next) {
+		if(!t) return;
+		if(is_list && c->tag.tag_class != TC_NOCLASS
+		   && c->tag.tag_mode == TM_DEFAULT
+		   && is_dummy_reference(t, params))
+			c->tag.tag_mode = TM_EXPLICIT;
+		tag_dummy_list_elements(t, c, params);
+		t = TQ_NEXT(t, next);
+	}
+}
+
 asn1p_expr_t *
 asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_pspecs) {
 	resolver_arg_t rarg;	/* resolver argument */
@@ -431,6 +454,8 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		resolve_braced_pspecs(&rarg, m->rhs_pspecs);
 		target = TQ_NEXT(target, next);
 	}
+
+	tag_dummy_list_elements(expr, exc, expr->lhs_params);
 
 	if(arg->opaque_instances) {
 		asn1f_opaque_instance_t *entry = calloc(1, sizeof(*entry));
