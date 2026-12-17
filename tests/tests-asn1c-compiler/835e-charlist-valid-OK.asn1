@@ -1,0 +1,9 @@
+CharlistValid DEFINITIONS ::= BEGIN
+empty UTF8String ::= ""
+n UTF8String ::= "a"
+v UTF8String ::= { empty, n, {0,0,0,65} }
+ia IA5String ::= { {4,1}, "" }
+T ::= UTF8String (ALL EXCEPT ({ n }))
+P{UTF8String:s} ::= UTF8String (("a" | { s }))
+Concrete ::= P{""}
+END

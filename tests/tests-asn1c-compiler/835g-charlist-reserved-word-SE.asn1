@@ -1,0 +1,3 @@
+CharlistReservedWord DEFINITIONS ::= BEGIN
+v UTF8String ::= { TRUE }
+END

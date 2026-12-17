@@ -1,0 +1,4 @@
+CharlistIntegerActual DEFINITIONS ::= BEGIN
+P{INTEGER:n} ::= SEQUENCE { x UTF8String DEFAULT { n } }
+X ::= P{5}
+END

@@ -636,7 +636,9 @@ extract_string_value(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype
         if(!ref || ref->meta_type != AMT_VALUE || !ref->value) return -1;
         if(etype != A1TC_INVALID) {
             asn1p_expr_t *type = asn1f_find_terminal_type(arg, ref);
-            if(!type || type->expr_type != etype) return -1;
+            if(!type) return -1;
+            if(type->expr_type != etype)
+                return type->expr_type & ASN_STRING_MASK ? -1 : -3;
             if(ref->module && ref->module != arg->mod)
                 return WITH_MODULE(ref->module, extract_string_value(
                     arg, ref->value, etype, depth + 1, buf, len, cap));
@@ -1680,6 +1682,107 @@ default_instance_of(const asn1p_expr_t *expr, char *buf, size_t size) {
 static int unbrace_value(const asn1p_value_t *, const char **, const char **);
 static const char *skip_value_space(const char *, const char *);
 static const char *value_identifier_end(const char *, const char *);
+static int next_braced_value(const char **, const char *, const char **,
+                            const char **);
+static int named_bits_highest(const asn1p_expr_t *, const asn1p_value_t *,
+                             asn1c_integer_t *);
+
+/* Look up a component of the associated SEQUENCE in its original scope. */
+static asn1p_expr_t *
+real_component_reference(arg_t *arg, const asn1p_value_t *value,
+                         const char *start, const char *end) {
+	asn1p_module_t *module = value->unparsed_module
+		? value->unparsed_module : arg->mod;
+	const char *stop = value_identifier_end(start, end);
+	const char *next = skip_value_space(stop, end);
+	asn1p_expr_t *symbol = NULL;
+	char *name;
+
+	if(start == stop || !isalpha((unsigned char)*start)) return NULL;
+	name = strndup(start, stop - start);
+	if(!name) return NULL;
+	if(next == end && value->charlist_actuals)
+		symbol = asn1f_lookup_child(value->charlist_actuals, name);
+	if(!symbol) {
+		asn1p_ref_t *ref = asn1p_ref_new(arg->expr->_lineno, module);
+		if(ref && !asn1p_ref_add_component(ref, name,
+				next == end ? RLT_lowercase : RLT_UNKNOWN)) {
+			if(next < end && *next == '.') {
+				const char *local = skip_value_space(next + 1, end);
+				stop = value_identifier_end(local, end);
+				if(stop > local && skip_value_space(stop, end) == end) {
+					char *part = strndup(local, stop - local);
+					if(part && !asn1p_ref_add_component(ref, part, RLT_lowercase))
+						next = end;
+					free(part);
+				}
+			}
+			if(next == end) symbol = asn1f_lookup_symbol(arg, NULL, ref);
+		}
+		asn1p_ref_free(ref);
+		if(symbol) {
+			asn1p_expr_t *type = asn1f_find_terminal_type(arg, symbol);
+			if(!type || type->expr_type != ASN_BASIC_INTEGER) symbol = NULL;
+		}
+	}
+	free(name);
+	if(!symbol || !symbol->value) return NULL;
+	if(symbol->value->type == ATV_REFERENCED) {
+		symbol = asn1f_lookup_symbol(arg, NULL, symbol->value->value.reference);
+		if(!symbol || symbol->meta_type != AMT_VALUE || !symbol->value)
+			return NULL;
+		symbol = asn1f_find_terminal_value(arg, symbol);
+	}
+	return symbol && symbol->value && symbol->value->type == ATV_INTEGER
+		? symbol : NULL;
+}
+
+/* Replace references only when all three components can be read. Keep
+ * already numeric values in their original notation. */
+int
+asn1f_resolve_real_components(arg_t *arg, asn1p_value_t *value) {
+	static const char *const names[] = { "mantissa", "base", "exponent" };
+	char numbers[3][48];
+	const char *components[3];
+	int lengths[3];
+	const char *p, *end;
+	int changed = 0;
+
+	if(!unbrace_value(value, &p, &end)) return 0;
+	for(int i = 0; i < 3; i++) {
+		const char *start, *stop, *name_end;
+		size_t len = strlen(names[i]);
+		if(next_braced_value(&p, end, &start, &stop) != 1) return 0;
+		name_end = value_identifier_end(start, stop);
+		if((size_t)(name_end - start) != len || memcmp(start, names[i], len))
+			return 0;
+		start = skip_value_space(name_end, stop);
+		if(start == stop) return 0;
+		if(isalpha((unsigned char)*start)) {
+			asn1p_expr_t *symbol = real_component_reference(arg, value,
+			                                                start, stop);
+			if(!symbol) return 0;
+			lengths[i] = snprintf(numbers[i], sizeof(numbers[i]), "%s",
+			                      asn1p_itoa(symbol->value->value.v_integer));
+			components[i] = numbers[i];
+			changed = 1;
+		} else {
+			components[i] = start;
+			lengths[i] = stop - start;
+		}
+	}
+	if(!changed || skip_value_space(p, end) != end) return 0;
+	size_t size = (size_t)lengths[0] + lengths[1] + lengths[2] + 40;
+	char *text = malloc(size);
+	if(!text) return -1;
+	int len = snprintf(text, size, "{ mantissa %.*s, base %.*s, exponent %.*s }",
+	                   lengths[0], components[0], lengths[1], components[1],
+	                   lengths[2], components[2]);
+	free(value->value.string.buf);
+	value->value.string.buf = (uint8_t *)text;
+	value->value.string.size = len;
+	return 0;
+}
 
 static int
 extract_charlist_reference(arg_t *arg, const asn1p_value_t *list,
@@ -1692,6 +1795,8 @@ extract_charlist_reference(arg_t *arg, const asn1p_value_t *list,
         if(list->charlist_actuals) {
             asn1p_expr_t *binding = asn1f_lookup_child(list->charlist_actuals, name);
             if(binding) {
+                if(binding->value && binding->value->type == ATV_INTEGER)
+                    return -3;
                 return binding->module && binding->module != arg->mod
                     ? WITH_MODULE(binding->module, extract_string_value(
                         arg, binding->value, etype, depth, buf, len, cap))
@@ -1771,6 +1876,7 @@ extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
             if(ret) unknown = 1;
         } else {
             const char *name_end = value_identifier_end(p, end);
+            int lowercase = islower((unsigned char)*p);
             char *name;
             asn1p_ref_t *ref;
             if(name_end == p || !isalpha((unsigned char)*p)) return -3;
@@ -1782,17 +1888,39 @@ extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
                 return -1;
             }
             ret = asn1p_ref_add_component(ref, name,
-                isupper((unsigned char)*p) ? RLT_UNKNOWN : RLT_lowercase);
+                lowercase ? RLT_lowercase : RLT_UNKNOWN);
             free(name);
             p = skip_value_space(name_end, end);
+            if(!lowercase && (p == end || *p == ',')) {
+                asn1p_ref_free(ref);
+                return -3;
+            }
+            /* A ParameterizedValue is a DefinedValue. A ValueFromObject
+             * is a separate ReferencedValue alternative (X.680 17.11). */
+            if(!ret && p < end && *p == '{') {
+                asn1p_ref_free(ref);
+                return lowercase ? -1 : -3;
+            }
+            if(!ret && p < end && *p == '.' && lowercase) {
+                asn1p_ref_free(ref);
+                return -3;
+            }
             if(!ret && p < end && *p == '.') {
                 const char *name_start = skip_value_space(p + 1, end);
+                if(name_start == end || !islower((unsigned char)*name_start)) {
+                    asn1p_ref_free(ref);
+                    return -3;
+                }
                 name_end = value_identifier_end(name_start, end);
                 name = strndup(name_start, name_end - name_start);
                 ret = !name || name_end == name_start
                     || asn1p_ref_add_component(ref, name, RLT_lowercase);
                 free(name);
-                p = name_end;
+                p = skip_value_space(name_end, end);
+                if(p < end && (*p == '.' || *p == '{')) {
+                    asn1p_ref_free(ref);
+                    return *p == '{' ? -1 : -3;
+                }
             }
             part.type = ATV_REFERENCED;
             part.value.reference = ref;
@@ -1800,6 +1928,7 @@ extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
                 ret = extract_charlist_reference(arg, v, &part, etype, params,
                                                  depth + 1, buf, len, cap);
             asn1p_ref_free(ref);
+            if(ret == -3) return ret;
             if(ret) unknown = 1;
         }
         p = skip_value_space(p, end);
@@ -1945,6 +2074,9 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 	if(!top_parent)
 		return 0;
 	etype = top_parent->expr_type;
+	if(etype == ASN_BASIC_REAL && dv->type == ATV_UNPARSED
+	   && asn1f_resolve_real_components(arg, dv))
+		return -1;
 
 	/* The time types of X.680 38: a notation of the type, in its subtype */
 	if(asn1f_time_kind(etype) >= 0) {
@@ -2155,6 +2287,14 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					expr->_lineno,
 					default_instance_of(expr, instbuf, sizeof(instbuf)));
 			}
+			return -1;
+		}
+		if(result == -2) {
+			FATAL("The %s %s of \"%s\" at line %d is not a "
+			      "CharacterStringList (X.680 41.8)",
+			      param_of ? "actual parameter" : kind,
+			      asn1f_printable_value(dv),
+			      expr->Identifier ? expr->Identifier : "?", expr->_lineno);
 			return -1;
 		}
 		if(result > 0) {
@@ -2432,12 +2572,52 @@ asn1f_check_ioc_cell_value(arg_t *arg, asn1p_expr_t *fld, asn1p_expr_t *ft,
 	if(!ft || !v) return 0;
 	if(v->type == ATV_REFERENCED) {
 		asn1p_expr_t vtmp = *val;
+		if(fld->expr_type == A1TC_CLASSFIELD_VTVFS) {
+			vtmp = *ft;
+			vtmp.meta_type = AMT_VALUE;
+			vtmp.Identifier = fld->Identifier;
+			vtmp._lineno = val->_lineno;
+		}
 		cloned = asn1p_value_clone(v);
 		if(!cloned) return -1;
 		vtmp.value = cloned;
 		term = asn1f_find_terminal_value(arg, &vtmp);
 		cloned = vtmp.value;
-		if(term && term->value) v = term->value;
+		if(term && term->value) {
+			if(fld->expr_type == A1TC_CLASSFIELD_VTVFS && term != &vtmp) {
+				asn1p_expr_t *governor = asn1f_find_terminal_type(arg, ft);
+				asn1p_expr_t *source = asn1f_find_terminal_type(arg, term);
+				if(governor && source
+				   && governor->expr_type == ASN_BASIC_ENUMERATED
+				   && source->expr_type == ASN_BASIC_INTEGER) {
+					FATAL("The INTEGER reference %s in field %s at line %d "
+					      "cannot supply an ENUMERATED value (X.681 11.8)",
+					      asn1f_printable_value(cloned), fld->Identifier, val->_lineno);
+					asn1p_value_free(cloned);
+					return -1;
+				}
+			}
+			v = term->value;
+		} else if(fld->expr_type == A1TC_CLASSFIELD_VTVFS
+		          && asn1f_find_terminal_type(arg, ft)) {
+			FATAL("The name %s in the setting of field %s at line %d "
+			      "is not defined for its governing type (X.681 11.8)",
+			      asn1f_printable_value(cloned), fld->Identifier, val->_lineno);
+			asn1p_value_free(cloned);
+			return -1;
+		}
+	}
+	if(fld->expr_type == A1TC_CLASSFIELD_VTVFS && v->type == ATV_UNPARSED) {
+		asn1c_integer_t highest;
+		term = asn1f_find_terminal_type(arg, ft);
+		if(term && term->expr_type == ASN_BASIC_BIT_STRING
+		   && !empty_braces(v) && !named_bits_highest(term, v, &highest)) {
+			FATAL("The setting %s of field %s at line %d uses an invalid "
+			      "named bit list (X.680 22.13, X.681 11.8)",
+			      asn1f_printable_value(v), fld->Identifier, val->_lineno);
+			asn1p_value_free(cloned);
+			return -1;
+		}
 	}
 	tmp = *ft;
 	tmp.Identifier = fld->Identifier ? fld->Identifier : ft->Identifier;

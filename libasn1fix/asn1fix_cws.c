@@ -2597,7 +2597,8 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
               arg->expr->_lineno, what);
         return -1;
     }
-    if(_asn1f_check_setting_names(arg, cell, kind, buf, bend))
+    if(cell->field->expr_type != A1TC_CLASSFIELD_VTVFS
+       && _asn1f_check_setting_names(arg, cell, kind, buf, bend))
         return -1;
     if(cell->field->expr_type == A1TC_CLASSFIELD_FTVSFS && !is_class
        && bend - buf >= 2) {

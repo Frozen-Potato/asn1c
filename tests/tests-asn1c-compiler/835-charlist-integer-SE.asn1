@@ -1,0 +1,4 @@
+CharlistInteger DEFINITIONS ::= BEGIN
+n INTEGER ::= 5
+v UTF8String ::= { n }
+END

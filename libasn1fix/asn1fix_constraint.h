@@ -26,6 +26,7 @@ int asn1f_braced_mentions(const asn1p_value_t *, const char *);
  * (always, both malloc'ed, *b2e the text of the integer, any length); 0 if
  * the text is not that notation; -1 if it cannot be judged.
  */
+int asn1f_resolve_real_components(arg_t *, asn1p_value_t *);
 int asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out,
                               char **text, char **b2m, char **b2e);
 

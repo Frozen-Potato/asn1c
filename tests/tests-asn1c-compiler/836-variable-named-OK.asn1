@@ -1,0 +1,11 @@
+VariableNamed DEFINITIONS ::= BEGIN
+C ::= CLASS { &T, &v &T }
+E ::= ENUMERATED { a, b }
+a C ::= { &T ENUMERATED { a, b }, &v b }
+namedNumber C ::= { &v count, &T INTEGER { count(1) } (1..2) }
+c C ::= { &v { flag }, &T BIT STRING { flag(0) } }
+d C ::= { &v b, &T E }
+W ::= CLASS { &T, &v &T } WITH SYNTAX { VALUE &v TYPE &T }
+w W ::= { VALUE b TYPE ENUMERATED { a, b } }
+S C ::= { a | namedNumber | c | d }
+END

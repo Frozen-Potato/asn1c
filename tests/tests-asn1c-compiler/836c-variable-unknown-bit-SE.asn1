@@ -1,0 +1,4 @@
+VariableUnknownBit DEFINITIONS ::= BEGIN
+C ::= CLASS { &T, &v &T }
+o C ::= { &v { missing }, &T BIT STRING { flag(0) } }
+END

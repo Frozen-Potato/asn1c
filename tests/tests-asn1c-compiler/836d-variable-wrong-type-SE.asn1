@@ -1,0 +1,5 @@
+VariableWrongType DEFINITIONS ::= BEGIN
+C ::= CLASS { &T, &v &T }
+n INTEGER ::= 1
+o C ::= { &T ENUMERATED { a, b }, &v n }
+END

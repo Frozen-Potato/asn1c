@@ -836,6 +836,11 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 			      "kind its string type does not allow (X.680 41.8)",
 			      asn1f_printable_value(ct->value), ct->_lineno);
 			rvalue = -1;
+		} else {
+			FATAL("Value %s at line %d is not a CharacterStringList "
+			      "(X.680 41.8)",
+			      asn1f_printable_value(ct->value), ct->_lineno);
+			rvalue = -1;
 		}
 	}
 	if(etype == ASN_BASIC_REAL) {
@@ -1059,7 +1064,9 @@ constraint_real_bound(arg_t *arg, asn1p_value_t *value, int lineno) {
 	double d = 0.0;
 	char *text = NULL, *b2m = NULL;
 	char *b2e = NULL;
-	int ret = asn1f_real_mantissa_value(value, &d, &text, &b2m, &b2e);
+	int ret = asn1f_resolve_real_components(arg, value);
+	if(ret) return ret;
+	ret = asn1f_real_mantissa_value(value, &d, &text, &b2m, &b2e);
 
 	if(ret == 0) return 0;
 	if(ret < 0) {

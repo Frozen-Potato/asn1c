@@ -1,0 +1,4 @@
+VariableUnknown DEFINITIONS ::= BEGIN
+C ::= CLASS { &T, &v &T }
+o C ::= { &v missing, &T ENUMERATED { a, b } }
+END

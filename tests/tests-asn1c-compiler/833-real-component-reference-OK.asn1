@@ -1,0 +1,20 @@
+RealComponents DEFINITIONS ::= BEGIN
+n INTEGER ::= 3
+e INTEGER ::= -1
+END
+RealComponentUse DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS n, e FROM RealComponents;
+r REAL ::= { mantissa n, base 2, exponent e }
+R ::= REAL ({ mantissa RealComponents.n, base 2, exponent e })
+Defaults ::= SEQUENCE {
+    numeric REAL DEFAULT { mantissa 3, base 2, exponent -1 },
+    referenced REAL DEFAULT { mantissa n, base 2, exponent e }
+}
+P{INTEGER:m, INTEGER:x} ::= SEQUENCE {
+    param REAL DEFAULT { mantissa m, base 2, exponent x }
+}
+ParamDefault ::= P{n, e}
+C ::= CLASS { &id INTEGER UNIQUE, &v REAL, &Type }
+S C ::= { { &id 1, &v { mantissa n, base 2, exponent e }, &Type INTEGER } }
+Bound ::= SEQUENCE { id C.&id({S}), value C.&Type({S}{@id}) }
+END

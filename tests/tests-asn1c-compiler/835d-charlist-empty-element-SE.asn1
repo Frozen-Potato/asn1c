@@ -1,0 +1,3 @@
+CharlistEmptyElement DEFINITIONS ::= BEGIN
+v IA5String ::= { {} }
+END

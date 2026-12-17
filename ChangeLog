@@ -1,4 +1,15 @@
 0.9.30-go.30:
+    * Fixed: a braced REAL value whose mantissa or exponent is an INTEGER value
+      reference (also imported, or an actual parameter) is generated as a
+      DEFAULT, a value, a single value constraint and an object setting (X.680
+      21.5, 21.6) (KNOWN-ISSUES row 433). Test: check-833.
+    * Fixed: braces that are no CharacterStringList, such as `{ {} }`, `{ 5 }`,
+      or a list naming a value of another type, are refused as a character
+      string value (X.680 41.8) (INPUT ACCEPTANCE) (KNOWN-ISSUES row 435).
+      Test: 835 modules.
+    * Fixed: an enumerator, named number or named bit as the value of a
+      variable-type value field is read in the type that the object's type
+      field gives (X.681 11.8) (KNOWN-ISSUES row 436). Test: 836 modules.
     * Fixed (WIRE CHANGE): a member written as an EXPLICIT tag on an inline
       ENUMERATED, or on an inline INTEGER held unsigned, carries the tag once in
       BER and DER: `x [9] ENUMERATED { a, b }` with b is a9 03 0a 01 01, not

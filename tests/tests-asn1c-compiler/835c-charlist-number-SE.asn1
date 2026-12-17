@@ -1,0 +1,3 @@
+CharlistNumber DEFINITIONS ::= BEGIN
+T ::= UTF8String (ALL EXCEPT ({ 5 }))
+END

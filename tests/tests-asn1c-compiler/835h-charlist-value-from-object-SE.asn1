@@ -1,0 +1,5 @@
+CharlistValueFromObject DEFINITIONS ::= BEGIN
+C ::= CLASS { &v UTF8String }
+o C ::= { &v "a" }
+T ::= SEQUENCE { x UTF8String DEFAULT { "b", o.&v } }
+END
