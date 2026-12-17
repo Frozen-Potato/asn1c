@@ -175,26 +175,31 @@ is_dummy_reference(const asn1p_expr_t *expr, const asn1p_paramlist_t *params) {
 }
 
 /*
- * The element of a SET OF / SEQUENCE OF written [n] T, T a parameter, is
- * EXPLICIT in every instance: the tagging construction is decided by the
- * type as written, an untagged DummyReference (X.680 31.2.7 c).
+ * The prohibition applies to the definition, before looking at any actual
+ * parameters (including when the definition is never instantiated).
  */
-static void
-tag_dummy_list_elements(const asn1p_expr_t *tmpl, asn1p_expr_t *clone,
-		const asn1p_paramlist_t *params) {
-	const asn1p_expr_t *t = TQ_FIRST(&tmpl->members);
-	asn1p_expr_t *c;
-	int is_list = (tmpl->expr_type == ASN_CONSTR_SET_OF
-			|| tmpl->expr_type == ASN_CONSTR_SEQUENCE_OF);
-	TQ_FOR(c, &clone->members, next) {
-		if(!t) return;
-		if(is_list && c->tag.tag_class != TC_NOCLASS
-		   && c->tag.tag_mode == TM_DEFAULT
-		   && is_dummy_reference(t, params))
-			c->tag.tag_mode = TM_EXPLICIT;
-		tag_dummy_list_elements(t, c, params);
-		t = TQ_NEXT(t, next);
+int
+asn1f_check_dummy_tags(arg_t *arg, const asn1p_expr_t *expr,
+                      const asn1p_paramlist_t *params) {
+	const asn1p_expr_t *member;
+	if(expr->tag.tag_class != TC_NOCLASS && expr->tag.tag_mode == TM_IMPLICIT
+	   && is_dummy_reference(expr, params)) {
+		for(int i = 0; i < params->params_count; i++) {
+			const struct asn1p_param_s *p = &params->params[i];
+			if(strcmp(p->argument, expr->reference->components[0].name)
+			   || p->governor || p->governor_expr)
+				continue;
+			FATAL("IMPLICIT cannot tag the untagged type parameter %s "
+			      "at line %d (X.680 31.2.9)", p->argument, expr->_lineno);
+			return -1;
+		}
 	}
+	TQ_FOR(member, &expr->members, next) {
+		if(asn1f_check_dummy_tags(arg, member, params)) return -1;
+	}
+	if(expr->rhs_pspecs)
+		return asn1f_check_dummy_tags(arg, expr->rhs_pspecs, params);
+	return 0;
 }
 
 asn1p_expr_t *
@@ -456,8 +461,6 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		target = TQ_NEXT(target, next);
 	}
 
-	tag_dummy_list_elements(expr, exc, expr->lhs_params);
-
 	if(arg->opaque_instances) {
 		asn1f_opaque_instance_t *entry = calloc(1, sizeof(*entry));
 		asn1p_expr_t *saved = arg->expr;
@@ -501,6 +504,64 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 static int
 compare_specializations(const asn1p_expr_t *a, const asn1p_expr_t *b) {
     return asn1p_expr_compare(a, b);
+}
+
+/* Automatic tagging is selected from the template's root components. */
+static int
+dummy_gets_automatic_tag(const asn1p_expr_t *expr) {
+	const asn1p_expr_t *parent = expr->parent_expr;
+	const asn1p_expr_t *member;
+	int extension = 0;
+
+	if(!parent || !(parent->module->module_flags & MSF_AUTOMATIC_TAGS))
+		return 0;
+	if(asn1f_is_ext_group(parent)) parent = parent->parent_expr;
+	if(parent->expr_type != ASN_CONSTR_SEQUENCE
+	   && parent->expr_type != ASN_CONSTR_SET
+	   && parent->expr_type != ASN_CONSTR_CHOICE)
+		return 0;
+	TQ_FOR(member, &parent->members, next) {
+		if(member->expr_type == A1TC_EXTENSIBLE) {
+			extension = !extension;
+		} else if(!extension && member->tag.tag_class != TC_NOCLASS) {
+			return 0;
+		}
+	}
+	return 1;
+}
+
+/*
+ * Give an already tagged actual its own type in the actual's module.
+ * Its tag keeps that environment, including when an explicit dummy tag
+ * wraps the actual's entire encoding.
+ */
+static asn1p_expr_t *
+reference_tagged_actual(asn1p_expr_t *actual, int lineno) {
+	asn1p_module_t *module = actual->module;
+	asn1p_expr_t *ref = asn1p_expr_new(lineno, module);
+	char name[64];
+	unsigned index = 0;
+
+	if(!ref) return NULL;
+	do {
+		snprintf(name, sizeof(name), "TaggedActual-%d-%u", lineno, ++index);
+	} while(genhash_get(module->members_hash, name));
+	ref->meta_type = AMT_TYPEREF;
+	ref->expr_type = A1TC_REFERENCE;
+	ref->reference = asn1p_ref_new(lineno, module);
+	if(!ref->reference || asn1p_ref_add_component(ref->reference, name, RLT_UNKNOWN)) {
+		asn1p_expr_free(ref);
+		return NULL;
+	}
+	free(actual->Identifier);
+	actual->Identifier = strdup(name);
+	if(!actual->Identifier) {
+		asn1p_expr_free(ref);
+		return NULL;
+	}
+	actual->parent_expr = NULL;
+	asn1p_module_member_add(module, actual);
+	return ref;
 }
 
 static asn1p_expr_t *
@@ -550,6 +611,22 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 		 */
 		if(nex && expr->rhs_pspecs && !nex->rhs_pspecs)
 			nex->rhs_pspecs = asn1p_expr_clone(expr->rhs_pspecs, 0);
+		if(!nex) return NULL;
+		if(expr_to_resolve->meta_type == AMT_TYPEREF && !rarg->target_governed) {
+			if(nex->tag.tag_class != TC_NOCLASS) {
+				asn1p_expr_t *ref = reference_tagged_actual(nex,
+				                                            expr_to_resolve->_lineno);
+				if(!ref) {
+					asn1p_expr_free(nex);
+					errno = ENOMEM;
+					return NULL;
+				}
+				nex = ref;
+			}
+			if(expr_to_resolve->tag.tag_class != TC_NOCLASS
+			   || dummy_gets_automatic_tag(expr_to_resolve))
+				nex->_mark |= TM_TYPE_DUMMY;
+		}
 		free(nex->Identifier);
 		nex->Identifier = expr_to_resolve->Identifier
 			? strdup(expr_to_resolve->Identifier) : 0;

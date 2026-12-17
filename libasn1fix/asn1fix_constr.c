@@ -292,7 +292,7 @@ _asn1f_fix_type_tag(arg_t *arg, asn1p_expr_t *expr) {
 	if(must_explicit) {
 		if(expr->tag.tag_mode == TM_IMPLICIT) {
 			FATAL("%s tagged in IMPLICIT mode "
-				"but must be EXPLICIT at line %d",
+				"but must be EXPLICIT at line %d (X.680 31.2.9)",
 				expr->Identifier, expr->_lineno);
 			r_value = -1;
 		} else {
@@ -463,6 +463,8 @@ _asn1f_check_if_tag_must_be_explicit(arg_t *arg, asn1p_expr_t *v) {
 	asn1p_expr_t *reft;
 	int ret;
 
+	if(v->_mark & TM_TYPE_DUMMY) return 1;
+
 	/*
 	 * Fetch the _next_ tag for this type.
 	 */
@@ -477,6 +479,7 @@ _asn1f_check_if_tag_must_be_explicit(arg_t *arg, asn1p_expr_t *v) {
 	if(reft) {
 		switch(reft->expr_type) {
 		case ASN_TYPE_ANY:
+		case ASN_CONSTR_OPEN_TYPE:
 		case ASN_CONSTR_CHOICE:
 			return 1;
 		default:

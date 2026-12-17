@@ -1107,6 +1107,12 @@ ActualParameterList:
 
 ActualParameter:
 	UntaggedType    /* act. Type */
+	| Tag optJerInstructions UntaggedType {
+		$$ = $3;
+		$$->tag = $1;
+		$$->jer_base64 = $2.base64;
+		$$->jer_prefix = $2.jer;
+	}
 	| SimpleValue {
 		$$ = NEW_EXPR();
 		checkmem($$);

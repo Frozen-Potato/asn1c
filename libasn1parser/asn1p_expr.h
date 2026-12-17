@@ -297,7 +297,8 @@ typedef struct asn1p_expr_s {
 	                           * after the member's own type reference */
 	  TM_PERFROMFN	= (1<<8), /* PER FROM() uses interval v2c/c2v functions */
 	  TM_VALUESET_TEMPLATE = (1<<9), /* A parameterized value set assignment */
-	  TM_OID_CHECKED = (1<<10) /* OID arcs already checked */
+	  TM_OID_CHECKED = (1<<10), /* OID arcs already checked */
+	  TM_TYPE_DUMMY = (1<<11) /* Substituted ungoverned type parameter */
 	} _mark;
 
 	/*

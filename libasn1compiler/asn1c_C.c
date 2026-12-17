@@ -9917,10 +9917,9 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 			&& asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32);
 	if(C99_MODE) OUT(".tag_mode = ");
 	/*
-	 * The descriptor of its own that an inline element type of a
-	 * SET OF / SEQUENCE OF gets (ENUMERATED, unsigned INTEGER) has the
-	 * tag written in place among its tags already: it is written and
-	 * read from there.
+	 * An inline scalar descriptor already carries its written tag.
+	 * Read and write explicit tags through that descriptor, as for
+	 * inline elements of SET OF / SEQUENCE OF.
 	 */
 	if((!(expr->expr_type &  ASN_CONSTR_MASK)
 	   || expr->expr_type == ASN_CONSTR_CHOICE)
@@ -9929,7 +9928,10 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 		&& expr->expr_type != ASN_CONSTR_CHOICE
 		&& expr->expr_type != A1TC_REFERENCE
 		&& !is_open_type(arg, expr, opt_ioc)
-		&& (arg->expr->expr_type == ASN_CONSTR_SET_OF
+		&& ((expr->tag.tag_mode == TM_EXPLICIT
+		     && (expr->expr_type == ASN_BASIC_ENUMERATED
+		         || expr->expr_type == ASN_BASIC_INTEGER))
+			|| arg->expr->expr_type == ASN_CONSTR_SET_OF
 			|| arg->expr->expr_type == ASN_CONSTR_SEQUENCE_OF))) {
 		if(expr->tag.tag_mode == TM_IMPLICIT)
 		OUT("-1,\t/* IMPLICIT tag at current level */\n");

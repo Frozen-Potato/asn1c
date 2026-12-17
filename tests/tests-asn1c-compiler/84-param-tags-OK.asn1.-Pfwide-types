@@ -311,7 +311,7 @@ memb_common_constraint_3(const asn_TYPE_descriptor_t *td, const void *sptr,
 asn_TYPE_member_t asn_MBR_AutoType_P0_1[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct AutoType_P0, common),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
-		.tag_mode = -1,	/* IMPLICIT tag at current level */
+		.tag_mode = +1,	/* EXPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints =  memb_common_constraint_1, .jer_constraints = 0 },
@@ -352,7 +352,7 @@ asn_TYPE_descriptor_t asn_DEF_AutoType_P0 = {
 asn_TYPE_member_t asn_MBR_AutoType_P1_3[] = {
 	{ ATF_NOFLAGS, 0, offsetof(struct AutoType_P1, common),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
-		.tag_mode = -1,	/* IMPLICIT tag at current level */
+		.tag_mode = +1,	/* EXPLICIT tag at current level */
 		.type = &asn_DEF_BOOLEAN,
 		.type_selector = 0,
 		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints =  memb_common_constraint_3, .jer_constraints = 0 },

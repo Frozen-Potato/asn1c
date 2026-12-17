@@ -63,7 +63,7 @@ main(void) {
 	der_is(a, "3008" "A7038101FF" "8801FF");
 	der_is(f, "3008" "A7038101FF" "8801FF");
 	/* o: a 7, b 9, c 5, t { c 1, z } and z */
-	der_is(o, "3014" "800107" "810109" "820105" "A7068001018101FF" "8801FF");
+	der_is(o, "3016" "800107" "810109" "820105" "A708A0030201018101FF" "8801FF");
 	assert(asn_check_constraints(&asn_DEF_U, a, errbuf, &errlen) == 0);
 
 	ASN_STRUCT_FREE(asn_DEF_U, a);

@@ -10,7 +10,7 @@
  * universal tags (BOOLEAN b got PER index 0).
  * - APER and DER of Message, Message2, Holder and Choices, worked out by
  *   hand from X.691 and X.690; the DER shows the module's AUTOMATIC TAGS
- *   ([0] [1] IMPLICIT, the open type [2] EXPLICIT) and APER 57 has a as
+ *   (EXPLICIT for the open type and dummy parameters) and APER 57 has a as
  *   alternative 0;
  * - a value outside Small (INTEGER (0..7)) is refused.
  */
@@ -55,11 +55,11 @@ static const struct vec vecs[] = {
       "<Holder><pairs><Pair><first>6</first><second>1</second></Pair>"
       "</pairs></Holder>",
       "3880",
-      "300aa0083006800106810101" },
+      "300ea00c300aa003020106a103020101" },
     { &asn_DEF_Choices,
       "<Choices><x><a>5</a><b><true/></b></x></Choices>",
       "57",
-      "3008a0068001058101ff" },
+      "300aa008a0030201058101ff" },
 };
 
 static size_t

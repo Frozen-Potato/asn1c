@@ -1,0 +1,7 @@
+InlineExplicit DEFINITIONS EXPLICIT TAGS ::= BEGIN
+EnumChoice ::= CHOICE { x [9] ENUMERATED { a, b } }
+EnumSequence ::= SEQUENCE { x [9] ENUMERATED { a, b } }
+EnumSet ::= SET { x [9] ENUMERATED { a, b } }
+EnumList ::= SEQUENCE OF [9] ENUMERATED { a, b }
+WideChoice ::= CHOICE { x [9] INTEGER (0..4294967295) }
+END

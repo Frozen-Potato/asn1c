@@ -1,4 +1,18 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): a member written as an EXPLICIT tag on an inline
+      ENUMERATED, or on an inline INTEGER held unsigned, carries the tag once in
+      BER and DER: `x [9] ENUMERATED { a, b }` with b is a9 03 0a 01 01, not
+      a9 05 a9 03 0a 01 01 (X.690 8.14.2); the decoder reads the single form
+      (KNOWN-ISSUES row 430). Test: check-832.
+    * Fixed (WIRE CHANGE): a tag on an untagged type parameter, written `[n] T`
+      or given by AUTOMATIC TAGS, is explicit in an IMPLICIT or AUTOMATIC TAGS
+      module whatever the actual parameter is (X.680 31.2.7 c, X.683 9.8); it
+      was implicit. A tagged type written as an actual parameter is read and
+      keeps the tagging of its own module (KNOWN-ISSUES row 431). Test:
+      check-830.
+    * Fixed: `[n] IMPLICIT T` with T an untagged type parameter is refused
+      (X.680 31.2.9) (INPUT ACCEPTANCE) (KNOWN-ISSUES row 432). Test: 831
+      modules.
     * Fixed: the actual parameters of a parameterized type are used in every
       braced DEFAULT which names a dummy reference (X.683 9.7) (KNOWN-ISSUES
       row 421). Test: check-771.

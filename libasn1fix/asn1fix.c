@@ -1325,8 +1325,7 @@ phase_1_1(arg_t *arg, int prm2) {
 	if(expr->lhs_params && expr->spec_index == -1) {
 		int i;
 		if(!prm2)
-			/* Do not process the parameterized type just yet */
-			return 0;
+			return asn1f_check_dummy_tags(arg, expr, expr->lhs_params);
 		for(i = 0; i < expr->specializations.pspecs_count; i++) {
 			arg->expr = expr->specializations.pspec[i].my_clone;
 			ret = phase_1_1(arg, 0);

@@ -1,0 +1,30 @@
+DummyTags DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+T4{Y} ::= SEQUENCE { a INTEGER, b Y }
+T5 ::= T4{INTEGER}
+Written{Y} ::= SEQUENCE { a [5] Y }
+W ::= Written{INTEGER}
+C{Y} ::= CHOICE { a INTEGER, b Y }
+ChoiceInstance ::= C{BOOLEAN}
+S{Y} ::= SET { a INTEGER, b Y }
+SetInstance ::= S{INTEGER}
+Forward{X} ::= SEQUENCE { item T4{X} }
+Nested ::= Forward{INTEGER}
+Tagged ::= T4{[APPLICATION 3] INTEGER}
+Alt ::= CHOICE { number INTEGER, flag BOOLEAN }
+ChoiceActual ::= T4{Alt}
+END
+
+WrittenDummy DEFINITIONS IMPLICIT TAGS ::= BEGIN
+IMPORTS T4 FROM DummyTags;
+FromOtherModule ::= T4{[APPLICATION 5] INTEGER}
+Record{Y} ::= SET { x [2] Y }
+RecordInstance ::= Record{BOOLEAN}
+NoOuter{Y} ::= SEQUENCE { x Y }
+END
+
+ExplicitDummy DEFINITIONS EXPLICIT TAGS ::= BEGIN
+IMPORTS NoOuter FROM WrittenDummy;
+ActualExplicit ::= NoOuter{[APPLICATION 7] INTEGER}
+Record{Y} ::= CHOICE { x [2] Y }
+ExplicitInstance ::= Record{BOOLEAN}
+END

@@ -1,0 +1,5 @@
+ImplicitDummyTaggedActual DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+P{Y} ::= SEQUENCE { x [1] IMPLICIT Y }
+Tagged ::= [APPLICATION 3] INTEGER
+T ::= P{Tagged}
+END
