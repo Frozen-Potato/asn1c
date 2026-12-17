@@ -64,6 +64,11 @@ typedef struct asn1p_value_s {
 	struct asn1p_module_s *unparsed_module;
 	/* Actual parameters referenced by name in an opaque character list. */
 	struct asn1p_expr_s *charlist_actuals;
+	/*
+	 * The actual parameters of a ParameterizedValue p{ ... } (X.683 9.2),
+	 * on an ATV_REFERENCED value: its members are the actuals.
+	 */
+	struct asn1p_expr_s *pspecs;
 	int unresolved_charlist;
 	/*
 	 * ATV_STRING read as a "cstring" which had an end of line (X.680

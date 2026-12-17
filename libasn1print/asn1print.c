@@ -419,7 +419,25 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 			return 0;
 		}
 	case ATV_REFERENCED:
-		return asn1print_ref(val->value.reference, flags);
+		if(asn1print_ref(val->value.reference, flags) < 0)
+			return -1;
+		if(val->pspecs) {
+			/* ParameterizedValue (X.683 9.2): p{ actuals } */
+			asn1p_expr_t *ap;
+			safe_printf("{");
+			TQ_FOR(ap, &(val->pspecs->members), next) {
+				if(ap->meta_type == AMT_VALUE && ap->value)
+					asn1print_value(ap->value, flags);
+				else if(ap->reference)
+					asn1print_ref(ap->reference, flags);
+				else if(ap->expr_type != A1TC_INVALID)
+					safe_printf("%s",
+						ASN_EXPR_TYPE2STR(ap->expr_type));
+				if(TQ_NEXT(ap, next)) safe_printf(", ");
+			}
+			safe_printf("}");
+		}
+		return 0;
 	case ATV_VALUESET:
 		return asn1print_constraint(val->value.constraint, flags);
 	case ATV_CHOICE_IDENTIFIER:

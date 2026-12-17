@@ -1,0 +1,7 @@
+ParamValueSetting DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pr ::= SEQUENCE { lo INTEGER, hi INTEGER }
+one{INTEGER:a} Pr ::= { lo a, hi a }
+C ::= CLASS { &id INTEGER UNIQUE }
+	WITH SYNTAX { ID &id }
+S C ::= { { ID one{1, 2} } }
+END

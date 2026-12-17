@@ -1857,6 +1857,15 @@ ValueAssignment:
 		$$->meta_type = AMT_VALUE;
 		$$->value = $4;
 	}
+	/* ParameterizedValueAssignment (X.683 8.2) */
+	| Identifier '{' ParameterArgumentList '}' Type TOK_PPEQ Value {
+		$$ = $5;
+		assert($$->Identifier == NULL);
+		$$->Identifier = $1;
+		$$->lhs_params = $3;
+		$$->meta_type = AMT_VALUE;
+		$$->value = $7;
+	}
 	;
 
 Value:
@@ -1911,6 +1920,49 @@ SimpleValue:
 
 DefinedValue:
 	IdentifierAsValue
+	/* ParameterizedValue (X.683 9.2): p{ ActualParameterList } */
+	| IdentifierAsReference '{' ActualParameterList '}' {
+		$$ = asn1p_value_fromref($1, 0);
+		checkmem($$);
+		$$->pspecs = $3;
+	}
+	/* p{1, 2} and p{1, 2, 3, 4} are scanned as a tuple or a quadruple */
+	| IdentifierAsReference TOK_tuple {
+		asn1p_expr_t *list = NEW_EXPR();
+		int i;
+		checkmem(list);
+		for(i = 1; i >= 0; i--) {
+			asn1p_expr_t *p = NEW_EXPR();
+			checkmem(p);
+			p->Identifier = strdup("?");
+			p->expr_type = A1TC_REFERENCE;
+			p->meta_type = AMT_VALUE;
+			p->value = asn1p_value_fromint(i ? (($2 >> 4) & 0x7) : ($2 & 0xf));
+			checkmem(p->value);
+			asn1p_expr_add(list, p);
+		}
+		$$ = asn1p_value_fromref($1, 0);
+		checkmem($$);
+		$$->pspecs = list;
+	}
+	| IdentifierAsReference TOK_quadruple {
+		asn1p_expr_t *list = NEW_EXPR();
+		int i;
+		checkmem(list);
+		for(i = 3; i >= 0; i--) {
+			asn1p_expr_t *p = NEW_EXPR();
+			checkmem(p);
+			p->Identifier = strdup("?");
+			p->expr_type = A1TC_REFERENCE;
+			p->meta_type = AMT_VALUE;
+			p->value = asn1p_value_fromint(($2 >> (i * 8)) & 0xff);
+			checkmem(p->value);
+			asn1p_expr_add(list, p);
+		}
+		$$ = asn1p_value_fromref($1, 0);
+		checkmem($$);
+		$$->pspecs = list;
+	}
 	/*
 	 * ExternalValueReference ::= modulereference "." valuereference. The
 	 * modulereference is a token here, not TypeRefName, so that the same

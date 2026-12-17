@@ -1,0 +1,8 @@
+ParamDummyMore DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- X.683 8.10 forbids only a right side that is solely the dummy
+A{X} ::= SEQUENCE OF X
+B{X} ::= [1] X
+D{X} ::= X (SIZE (1..5))
+E{INTEGER:n} ::= INTEGER (1..n)
+F ::= SEQUENCE { a A{INTEGER}, b B{BOOLEAN}, c D{UTF8String}, d E{5} }
+END

@@ -1,0 +1,24 @@
+M837f DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Sq ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+-- value set fields of inline types: the element is not parsed with the type
+-- text, a type that has no name must not make a valid set junk
+C1 ::= CLASS { &id INTEGER UNIQUE, &S SEQUENCE OF INTEGER } WITH SYNTAX { ID &id S &S }
+O1 C1 ::= { { ID 1 S { {1,2} | {} } } }
+C2 ::= CLASS { &id INTEGER UNIQUE, &S SEQUENCE { a INTEGER } } WITH SYNTAX { ID &id S &S }
+O2 C2 ::= { { ID 1 S { {a 1} } } }
+C3 ::= CLASS { &id INTEGER UNIQUE, &S SET OF Sq } WITH SYNTAX { ID &id S &S }
+O3 C3 ::= { { ID 1 S { {{a 1}} } } }
+C4 ::= CLASS { &id INTEGER UNIQUE, &S CHOICE { x INTEGER, y NULL } } WITH SYNTAX { ID &id S &S }
+O4 C4 ::= { { ID 1 S { {x 1} | {y : NULL} } } }
+C5 ::= CLASS { &id INTEGER UNIQUE, &S BIT STRING { p(0), q(1) } } WITH SYNTAX { ID &id S &S }
+O5 C5 ::= { { ID 1 S { {p} | {p, q} | '1'B } } }
+C6 ::= CLASS { &id INTEGER UNIQUE, &S INTEGER (0..5) } WITH SYNTAX { ID &id S &S }
+O6 C6 ::= { { ID 1 S { 1 | 2, ... } } }
+C7 ::= CLASS { &id INTEGER UNIQUE, &S [5] INTEGER } WITH SYNTAX { ID &id S &S }
+O7 C7 ::= { { ID 1 S { 1 } } }
+C8 ::= CLASS { &id INTEGER UNIQUE, &S OBJECT IDENTIFIER } WITH SYNTAX { ID &id S &S }
+O8 C8 ::= { { ID 1 S { {1 2 3} | {1 2 4}, ... } } }
+C9 ::= CLASS { &id INTEGER UNIQUE, &S INTEGER } WITH SYNTAX { ID &id S &S }
+O9 C9 ::= { { ID 1 S { 1, ..., 2 } } }
+O10 C9 ::= { { ID 1 S { } } }
+END

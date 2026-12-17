@@ -1,0 +1,5 @@
+ParamValueMany DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pr ::= SEQUENCE { lo INTEGER, hi INTEGER }
+one{INTEGER:a} Pr ::= { lo a, hi a }
+T ::= SEQUENCE { x Pr DEFAULT one{1, 2, 3, 4} }
+END

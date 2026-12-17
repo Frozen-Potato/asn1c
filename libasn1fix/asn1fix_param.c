@@ -721,3 +721,978 @@ find_target_specialization_bystr(resolver_arg_t *rarg, char *refstr) {
 	errno = ESRCH;
 	return NULL;
 }
+
+/*
+ * ParameterizedValue (X.683 9.2): the value p{ actuals } of a parameterized
+ * value assignment (X.683 8.2) is replaced by the value of the assignment with
+ * the actual parameters in the place of the dummy references (X.683 9.2 and
+ * 9.6). The instance is a copy of the value, so a reference in the body of
+ * the assignment is looked up where the value is used.
+ */
+static int expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth);
+
+static int
+expand_constraint_instances(arg_t *arg, asn1p_constraint_t *ct, int depth) {
+	unsigned int i;
+	int ret = 0;
+	if(!ct) return 0;
+	if(expand_value_instances(arg, ct->containedSubtype, depth)) ret = -1;
+	if(expand_value_instances(arg, ct->value, depth)) ret = -1;
+	if(expand_value_instances(arg, ct->range_start, depth)) ret = -1;
+	if(expand_value_instances(arg, ct->range_stop, depth)) ret = -1;
+	for(i = 0; i < ct->el_count; i++)
+		if(expand_constraint_instances(arg, ct->elements[i], depth))
+			ret = -1;
+	return ret;
+}
+
+static int literalize_actual(arg_t *arg, asn1p_expr_t *ap);
+
+static int
+expand_pspecs_instances(arg_t *arg, asn1p_expr_t *pspecs, int depth) {
+	asn1p_expr_t *ap;
+	int ret = 0;
+	if(!pspecs) return 0;
+	TQ_FOR(ap, &pspecs->members, next) {
+		if(ap->meta_type == AMT_VALUE
+		   && expand_value_instances(arg, ap->value, depth))
+			ret = -1;
+		if(expand_constraint_instances(arg, ap->constraints, depth))
+			ret = -1;
+		if(literalize_actual(arg, ap))
+			ret = -1;
+	}
+	return ret;
+}
+
+/* The parameterized value assignment of that name (X.683 8.2), if any. */
+static asn1p_expr_t *
+find_value_template(arg_t *arg, const char *name) {
+	asn1p_module_t *mod = arg->mod;
+	int hops;
+	for(hops = 0; mod && hops < 10; hops++) {
+		asn1p_expr_t *ex = asn1f_lookup_in_module(mod, name);
+		if(ex)
+			return ex->lhs_params && ex->meta_type == AMT_VALUE
+				? ex : NULL;
+		mod = asn1f_lookup_in_imports(arg, mod, name);
+	}
+	return NULL;
+}
+
+/* Append the text of an instance's value, as it is written in a value. */
+static int
+append_value_text(char **out, size_t *len, size_t *cap, const asn1p_value_t *v) {
+	char tmp[64];
+	const char *t = NULL;
+	size_t n = 0, i, extra = 0;
+	char *q;
+	switch(v->type) {
+	case ATV_INTEGER:
+		snprintf(tmp, sizeof(tmp), "%s", asn1p_itoa(v->value.v_integer));
+		t = tmp;
+		break;
+	case ATV_NULL: t = "NULL"; break;
+	case ATV_TRUE: t = "TRUE"; break;
+	case ATV_FALSE: t = "FALSE"; break;
+	case ATV_MIN: t = "MIN"; break;
+	case ATV_MAX: t = "MAX"; break;
+	case ATV_STRING:
+		for(i = 0; i < (size_t)v->value.string.size; i++)
+			if(v->value.string.buf[i] == '"') extra++;
+		n = (size_t)v->value.string.size + extra + 2;
+		break;
+	case ATV_UNPARSED:
+		if(v->charlist_actuals) return -1;
+		t = (const char *)v->value.string.buf;
+		break;
+	case ATV_BITVECTOR:
+	case ATV_REAL:
+		t = asn1f_printable_value((asn1p_value_t *)(uintptr_t)v);
+		break;
+	case ATV_REFERENCED:
+		if(v->pspecs) return -1;
+		t = asn1f_printable_reference(v->value.reference);
+		break;
+	default:
+		return -1;
+	}
+	if(v->type == ATV_STRING) {
+		if(*len + n + 2 > *cap) {
+			char *p = realloc(*out, *cap = (*len + n + 2) * 2);
+			if(!p) return -1;
+			*out = p;
+		}
+		q = *out + *len;
+		*q++ = '"';
+		for(i = 0; i < (size_t)v->value.string.size; i++) {
+			if(v->value.string.buf[i] == '"') *q++ = '"';
+			*q++ = (char)v->value.string.buf[i];
+		}
+		*q++ = '"';
+		*len = (size_t)(q - *out);
+		return 0;
+	}
+	n = strlen(t);
+	if(*len + n + 2 > *cap) {
+		char *p = realloc(*out, *cap = (*len + n + 2) * 2);
+		if(!p) return -1;
+		*out = p;
+	}
+	memcpy(*out + *len, t, n);
+	*len += n;
+	return 0;
+}
+
+/*
+ * The text of a value that is not parsed here (a braced value, a character
+ * string list, an object of an object set): each p{ actuals } of a
+ * parameterized value assignment p written in it is replaced by the text of
+ * the value of the instance. A name not given to such an assignment is left
+ * as it is (it is a component name followed by a braced value).
+ */
+static int actual_text(arg_t *arg, int cross, const asn1p_value_t *bv,
+                       char **out, size_t *len, size_t *cap, int in_list);
+
+static int
+expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
+	const char *b = (const char *)v->value.string.buf;
+	size_t n = (size_t)v->value.string.size;
+	char *out = NULL;
+	size_t len = 0, cap = 0, i = 0, copied = 0;
+	int changed = 0;
+
+	while(i < n) {
+		size_t j, k;
+		int d;
+		char *name, *cand, *pp;
+		asn1p_t *asn;
+		asn1p_expr_t *ve;
+		int rc;
+		char c = b[i];
+
+		if(c == '"' || c == '\'') {
+			i++;
+			while(i < n && b[i] != c) i++;
+			i++;
+			continue;
+		}
+		if(c == '-' && i + 1 < n && b[i + 1] == '-') {
+			i += 2;
+			while(i < n && b[i] != '\n'
+			      && !(b[i] == '-' && i + 1 < n && b[i + 1] == '-'))
+				i++;
+			if(i < n && b[i] == '-') i += 2;
+			continue;
+		}
+		if(!islower((unsigned char)c)
+		   || (i > 0 && (isalnum((unsigned char)b[i - 1])
+				 || strchr("-_&@.", b[i - 1])))) {
+			i++;
+			continue;
+		}
+		for(j = i; j < n && (isalnum((unsigned char)b[j]) || b[j] == '-');
+		    j++)
+			;
+		for(k = j; k < n && isspace((unsigned char)b[k]); k++)
+			;
+		if(k >= n || b[k] != '{') {
+			i = j;
+			continue;
+		}
+		name = strndup(b + i, j - i);
+		if(!name) goto fail;
+		if(!find_value_template(arg, name)) {
+			free(name);
+			i = j;
+			continue;
+		}
+		free(name);
+		/* the end of the braces */
+		d = 0;
+		for(j = k; j < n; j++) {
+			if(b[j] == '"' || b[j] == '\'') {
+				char q = b[j++];
+				while(j < n && b[j] != q) j++;
+			} else if(b[j] == '{') {
+				d++;
+			} else if(b[j] == '}' && --d == 0) {
+				j++;
+				break;
+			}
+		}
+		if(d != 0) goto fail;
+		cand = strndup(b + i, j - i);
+		if(!cand) goto fail;
+		pp = malloc(strlen(cand) + 64);
+		if(!pp) { free(cand); goto fail; }
+		sprintf(pp, "M DEFINITIONS ::=\nBEGIN\nv NULL ::= %s\nEND\n", cand);
+		asn = asn1p_parse_buffer(pp, (int)strlen(pp),
+			arg->mod->source_file_name, arg->expr->_lineno,
+			A1P_NOFLAGS);
+		free(pp);
+		if(!asn) {
+			FATAL("Cannot parse the parameterized value %s at line "
+			      "%d (X.683 9.2)", cand, arg->expr->_lineno);
+			free(cand);
+			goto fail;
+		}
+		free(cand);
+		ve = TQ_FIRST(&asn->modules)
+			? TQ_FIRST(&(TQ_FIRST(&asn->modules)->members)) : NULL;
+		if(ve) asn1p_expr_set_source(ve, arg->mod, arg->expr->_lineno);
+		rc = ve && ve->value && ve->value->type == ATV_REFERENCED
+			? expand_value_instances(arg, ve->value, depth + 1) : -1;
+		if(rc == 0) {
+			if(!out) {
+				cap = n * 2 + 64;
+				out = malloc(cap);
+				if(!out) { asn1p_delete(asn); goto fail; }
+			}
+			if(len + (i - copied) + 2 > cap) {
+				char *p = realloc(out, cap = (len + n) * 2 + 64);
+				if(!p) { asn1p_delete(asn); goto fail; }
+				out = p;
+			}
+			memcpy(out + len, b + copied, i - copied);
+			len += i - copied;
+			int in_list;
+			size_t pb = i, qa = j;
+			while(pb > 0 && isspace((unsigned char)b[pb - 1])) pb--;
+			while(qa < n && isspace((unsigned char)b[qa])) qa++;
+			in_list = pb > 0 && (b[pb - 1] == '{' || b[pb - 1] == ',')
+				&& qa < n && (b[qa] == ',' || b[qa] == '}');
+			if(actual_text(arg, 0, ve->value, &out, &len, &cap,
+			               in_list)) {
+				FATAL("The value of the parameterized value "
+				      "assignment used at line %d cannot be "
+				      "written into a braced value (X.683 9.2)",
+				      arg->expr->_lineno);
+				rc = -1;
+			}
+		}
+		asn1p_delete(asn);
+		if(rc) goto fail;
+		changed = 1;
+		copied = i = j;
+	}
+	if(changed) {
+		uint8_t *nb;
+		if(len + (n - copied) + 2 > cap) {
+			char *p = realloc(out, len + n + 2);
+			if(!p) goto fail;
+			out = p;
+		}
+		memcpy(out + len, b + copied, n - copied);
+		len += n - copied;
+		out[len] = '\0';
+		nb = (uint8_t *)out;
+		free(v->value.string.buf);
+		v->value.string.buf = nb;
+		v->value.string.size = (int)len;
+		out = NULL;
+	}
+	free(out);
+	return 0;
+fail:
+	free(out);
+	return -1;
+}
+
+
+/*
+ * The names in the body of a parameterized value assignment belong to the
+ * module of the assignment, those in its actual parameters to the module that
+ * uses it. When the two differ, the value references written as text are
+ * replaced by their literal values, each in its own module, so that the text
+ * that is put into the using module means what it meant where it was
+ * written. A value that has no literal form is refused.
+ */
+/* the module whose text a value is being written into */
+static asn1p_module_t *g_dest_mod;
+
+struct lt_edit { size_t pos, len; char *text; };
+struct lt_ctx {
+	arg_t *arg;
+	asn1p_module_t *scope;
+	const char *dummy_of;			/* names bound as actuals */
+	asn1p_expr_t *protect;			/* the bindings (may be NULL) */
+	struct lt_edit *edits;
+	size_t n_edits, cap_edits;
+	const char *text;
+	int failed;
+};
+
+static asn1p_expr_t *
+lookup_value_in_scope(arg_t *arg, asn1p_module_t *mod, const char *name) {
+	int hops;
+	for(hops = 0; mod && hops < 10; hops++) {
+		asn1p_expr_t *ex = asn1f_lookup_in_module(mod, name);
+		if(ex) return ex;
+		mod = asn1f_lookup_in_imports(arg, mod, name);
+	}
+	return NULL;
+}
+
+/* 0: no value assignment of that name, 1: literal text appended, -1: refused */
+static int
+scope_literal(struct lt_ctx *c, const char *name, size_t nl, char **out,
+              size_t *len, size_t *cap, asn1p_value_t **vout) {
+	arg_t *arg = c->arg;
+	char *nm = strndup(name, nl);
+	asn1p_expr_t *ex;
+	asn1p_module_t *mod = c->scope;
+	int hops;
+	if(!nm) return -1;
+	ex = lookup_value_in_scope(arg, mod, nm);
+	if(!ex || ex->meta_type != AMT_VALUE || ex->lhs_params) {
+		free(nm);
+		return 0;
+	}
+	for(hops = 0; hops < 30 && ex->value
+	    && ex->value->type == ATV_REFERENCED && !ex->value->pspecs; hops++) {
+		const asn1p_ref_t *r = ex->value->value.reference;
+		asn1p_expr_t *nx;
+		if(r->comp_count != 1) break;
+		nx = lookup_value_in_scope(c->arg, ex->module,
+		                           r->components[0].name);
+		if(!nx || nx->meta_type != AMT_VALUE || nx->lhs_params) break;
+		ex = nx;
+	}
+	if(!ex->value || ex->value->type == ATV_UNPARSED
+	   || ex->value->type == ATV_REFERENCED
+	   || (vout ? (*vout = asn1p_value_clone(ex->value)) == NULL
+	            : append_value_text(out, len, cap, ex->value))) {
+		FATAL("The value %s of module %s is used in a parameterized "
+		      "value or in an actual parameter at line %d from "
+		      "another module, and it has no literal form that can be "
+		      "written there; give the value in place (X.683 9.2)",
+		      nm, mod->ModuleName, c->arg->expr->_lineno);
+		free(nm);
+		return -1;
+	}
+	free(nm);
+	return 1;
+}
+
+static int
+lt_add(struct lt_ctx *c, size_t pos, size_t len, char *text) {
+	if(c->n_edits == c->cap_edits) {
+		size_t nc = c->cap_edits ? c->cap_edits * 2 : 16;
+		struct lt_edit *p = realloc(c->edits, nc * sizeof(*p));
+		if(!p) { free(text); return -1; }
+		c->edits = p;
+		c->cap_edits = nc;
+	}
+	c->edits[c->n_edits].pos = pos;
+	c->edits[c->n_edits].len = len;
+	c->edits[c->n_edits].text = text;
+	c->n_edits++;
+	return 0;
+}
+
+enum lt_mode { LT_PLAIN, LT_OID, LT_SKIP };
+
+static int lt_range(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
+                    asn1p_expr_t *type);
+
+/* The type a value of the given type ends in, seen from the scope. */
+static asn1p_expr_t *
+lt_terminal(struct lt_ctx *c, asn1p_expr_t *t) {
+	arg_t *arg = c->arg;
+	if(!t) return NULL;
+	if(t->expr_type == A1TC_REFERENCE || t->meta_type == AMT_TYPEREF)
+		return WITH_MODULE(c->scope, asn1f_find_terminal_type(arg, t));
+	return t;
+}
+
+static asn1p_expr_t *
+lt_member(asn1p_expr_t *t, const char *name, size_t nl) {
+	asn1p_expr_t *m;
+	if(!t) return NULL;
+	TQ_FOR(m, &t->members, next)
+		if(m->Identifier && strlen(m->Identifier) == nl
+		   && !memcmp(m->Identifier, name, nl))
+			return m;
+	return NULL;
+}
+
+static int
+lt_is_ident_start(char ch) { return ch >= 'a' && ch <= 'z'; }
+
+/* the token that starts at i: its end, with strings and groups as one */
+static size_t
+lt_token_end(const char *t, size_t i, size_t e) {
+	size_t j = i;
+	if(t[j] == '"' || t[j] == '\'') {
+		char q = t[j++];
+		while(j < e && t[j] != q) j++;
+		if(j < e) j++;
+		while(j < e && (isalnum((unsigned char)t[j])))
+			j++;			/* 'AB'H */
+		return j;
+	}
+	if(t[j] == '{' || t[j] == '(') {
+		int d = 0;
+		for(; j < e; j++) {
+			if(t[j] == '"' || t[j] == '\'') {
+				char q = t[j++];
+				while(j < e && t[j] != q) j++;
+			} else if(t[j] == '{' || t[j] == '(') d++;
+			else if((t[j] == '}' || t[j] == ')') && --d == 0) {
+				j++;
+				break;
+			}
+		}
+		return j;
+	}
+	if(t[j] == ',' || t[j] == ':') return j + 1;
+	while(j < e && !isspace((unsigned char)t[j]) && t[j] != ','
+	      && t[j] != '"' && t[j] != '\'' && t[j] != ':') {
+		if(t[j] == '{' || t[j] == '(') break;
+		j++;
+	}
+	/* name{...}, name(...): one token */
+	if(j < e && (t[j] == '{' || t[j] == '(')) j = lt_token_end(t, j, e);
+	return j;
+}
+
+/* a token of the value that stands for a value: an identifier or a group */
+static int
+lt_value_token(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
+               asn1p_expr_t *type) {
+	const char *t = c->text;
+	size_t j;
+	if(t[s] == '{') return lt_range(c, s + 1, e - 1, LT_PLAIN, type);
+	if(t[s] == '"' || t[s] == '\'' || !lt_is_ident_start(t[s])) return 0;
+	for(j = s; j < e && (isalnum((unsigned char)t[j]) || t[j] == '-'); j++)
+		;
+	if(j < e && t[j] == '{') {		/* name{ actuals }: a nested use */
+		return lt_range(c, j + 1, e - 1, LT_PLAIN, NULL);
+	}
+	if(j < e) return 0;			/* name(1) and the like */
+	{
+		/* an enumerator, a named number or a named bit of the type */
+		asn1p_expr_t *tt = lt_terminal(c, type), *nm;
+		if(tt && (tt->expr_type == ASN_BASIC_ENUMERATED
+		   || tt->expr_type == ASN_BASIC_INTEGER
+		   || tt->expr_type == ASN_BASIC_BIT_STRING)
+		   && (nm = lt_member(tt, t + s, j - s)) != NULL)
+			return 0;
+	}
+	if(c->protect) {
+		asn1p_expr_t *b;
+		TQ_FOR(b, &c->protect->members, next)
+			if(b->Identifier && strlen(b->Identifier) == j - s
+			   && !memcmp(b->Identifier, t + s, j - s))
+				return 0;
+	}
+	{
+		char *out = NULL;
+		size_t len = 0, cap = 0;
+		int r = scope_literal(c, t + s, j - s, &out, &len, &cap, NULL);
+		if(r == 1) {
+			char *txt = strndup(out, len);
+			free(out);
+			if(!txt) return -1;
+			return lt_add(c, s, j - s, txt);
+		}
+		free(out);
+		(void)mode;
+		return r;
+	}
+}
+
+static int
+lt_range(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
+         asn1p_expr_t *type) {
+	const char *t = c->text;
+	size_t i = s;
+	if(mode == LT_SKIP) return 0;
+	while(i < e) {
+		/* one item: up to a comma of this level */
+		size_t tok_s[64], tok_e[64];
+		int nt = 0, k, colon = -1;
+		for(;;) {
+			while(i < e && isspace((unsigned char)t[i])) i++;
+			if(i >= e || t[i] == ',') break;
+			if(t[i] == '-' && i + 1 < e && t[i + 1] == '-') {
+				i += 2;
+				while(i < e && t[i] != '\n'
+				      && !(t[i] == '-' && i + 1 < e && t[i + 1] == '-'))
+					i++;
+				if(i < e && t[i] == '-') i += 2;
+				continue;
+			}
+			if(nt == 64) { c->failed = 1; return -1; }
+			tok_s[nt] = i;
+			i = lt_token_end(t, i, e);
+			if(i == tok_s[nt]) i++;
+			tok_e[nt] = i;
+			if(t[tok_s[nt]] == ':' && colon < 0) colon = nt;
+			nt++;
+		}
+		if(i < e && t[i] == ',') i++;
+		if(nt == 0) continue;
+		{
+			asn1p_expr_t *tt = lt_terminal(c, type);
+			asn1p_expr_t *vt = NULL;	/* the type of the value */
+			int first = 1;			/* the first token is a name */
+			if(colon >= 0 || (nt > 1 && mode != LT_OID)) {
+				if(tt && (tt->expr_type == ASN_CONSTR_SEQUENCE
+				    || tt->expr_type == ASN_CONSTR_SET
+				    || tt->expr_type == ASN_CONSTR_CHOICE))
+					vt = lt_member(tt, t + tok_s[0],
+						tok_e[0] - tok_s[0]);
+			} else if(tt && (tt->expr_type == ASN_CONSTR_SEQUENCE_OF
+				   || tt->expr_type == ASN_CONSTR_SET_OF)) {
+				vt = TQ_FIRST(&tt->members);
+			}
+			if(colon >= 0) {
+				for(k = colon + 1; k < nt; k++)
+					if(lt_value_token(c, tok_s[k], tok_e[k], mode, vt))
+						return -1;
+			} else if(nt == 1 || mode == LT_OID) {
+				for(k = 0; k < nt; k++)
+					if(lt_value_token(c, tok_s[k], tok_e[k], mode, vt))
+						return -1;
+			} else {
+				for(k = first; k < nt; k++)
+					if(lt_value_token(c, tok_s[k], tok_e[k], mode, vt))
+						return -1;
+			}
+		}
+	}
+	return 0;
+}
+
+/* The text with the edits applied; NULL on failure (said). */
+static char *
+localize_text(arg_t *arg, asn1p_module_t *scope, asn1p_expr_t *protect,
+              enum lt_mode mode, asn1p_expr_t *type, const char *text,
+              size_t n, size_t *outn) {
+	struct lt_ctx c;
+	char *buf = NULL;
+	size_t len = 0, cap, at = 0, k;
+	char *copy = malloc(n + 1);
+	int rc;
+
+	if(!copy) return NULL;
+	memcpy(copy, text, n);
+	copy[n] = 0;
+	memset(&c, 0, sizeof(c));
+	c.arg = arg; c.scope = scope; c.protect = protect; c.text = copy;
+	{
+		size_t s = 0, e = n;
+		while(s < e && isspace((unsigned char)copy[s])) s++;
+		while(e > s && isspace((unsigned char)copy[e - 1])) e--;
+		if(e > s && copy[s] == '{' && copy[e - 1] == '}')
+			rc = lt_range(&c, s + 1, e - 1, mode, type);
+		else
+			rc = lt_range(&c, s, e, mode, type);
+	}
+	if(rc || c.failed) {
+		if(c.failed)
+			FATAL("A braced value of the parameterized value "
+			      "assignment used at line %d is too long to be "
+			      "read (X.683 9.2)", arg->expr->_lineno);
+		goto fail;
+	}
+	cap = n * 2 + 64;
+	buf = malloc(cap);
+	if(!buf) goto fail;
+	/* the edits are in the order they were found: by position */
+	for(k = 0; k < c.n_edits; k++) {
+		size_t pos = c.edits[k].pos, tl = strlen(c.edits[k].text);
+		if(pos < at) continue;
+		if(len + (pos - at) + tl + n + 2 > cap) {
+			char *p = realloc(buf, cap = (len + n + tl) * 2 + 64);
+			if(!p) goto fail;
+			buf = p;
+		}
+		memcpy(buf + len, copy + at, pos - at);
+		len += pos - at;
+		memcpy(buf + len, c.edits[k].text, tl);
+		len += tl;
+		at = pos + c.edits[k].len;
+	}
+	if(len + (n - at) + 2 > cap) {
+		char *p = realloc(buf, len + n + 2);
+		if(!p) goto fail;
+		buf = p;
+	}
+	memcpy(buf + len, copy + at, n - at);
+	len += n - at;
+	buf[len] = 0;
+	for(k = 0; k < c.n_edits; k++) free(c.edits[k].text);
+	free(c.edits);
+	free(copy);
+	*outn = len;
+	return buf;
+fail:
+	for(k = 0; k < c.n_edits; k++) free(c.edits[k].text);
+	free(c.edits);
+	free(copy);
+	free(buf);
+	return NULL;
+}
+
+/*
+ * An actual parameter that is a value reference written in a module other
+ * than the one the value is put into is replaced by the value it has where
+ * it is written (X.683 9.2).
+ */
+static int
+literalize_actual(arg_t *arg, asn1p_expr_t *ap) {
+	struct lt_ctx c;
+	const asn1p_ref_t *r;
+	asn1p_value_t *nv = NULL;
+	int rc;
+	if(ap->meta_type != AMT_VALUE || !ap->value
+	   || ap->value->type != ATV_REFERENCED || ap->value->pspecs)
+		return 0;
+	r = ap->value->value.reference;
+	if(r->comp_count != 1 || !r->module
+	   || (r->module == arg->mod && arg->mod == g_dest_mod))
+		return 0;
+	memset(&c, 0, sizeof(c));
+	c.arg = arg;
+	c.scope = r->module;
+	rc = scope_literal(&c, r->components[0].name,
+	                   strlen(r->components[0].name), NULL, NULL, NULL, &nv);
+	if(rc < 0) return -1;
+	if(rc == 1 && nv) {
+		asn1p_value_free(ap->value);
+		ap->value = nv;
+	}
+	return 0;
+}
+
+/*
+ * The text of an instance whose braces name the actual parameters (bound by
+ * name when the instance was made): each name is replaced by the text of its
+ * actual, so the value can be used where it is written (inside the braces of
+ * an object, or of another value) without the bindings. The bindings stay
+ * when an actual cannot be written as text.
+ */
+/* The text of an actual parameter, as it is written into the body. */
+static int
+actual_text(arg_t *arg, int cross, const asn1p_value_t *bv, char **out,
+            size_t *len, size_t *cap, int in_list) {
+	struct lt_ctx c;
+	if(cross && bv->type == ATV_REFERENCED && !bv->pspecs
+	   && bv->value.reference->comp_count == 1) {
+		int r;
+		memset(&c, 0, sizeof(c));
+		c.arg = arg; c.scope = arg->mod;
+		r = scope_literal(&c, bv->value.reference->components[0].name,
+		                  strlen(bv->value.reference->components[0].name),
+		                  out, len, cap, NULL);
+		if(r) return r < 0 ? -1 : 0;
+	}
+	if(bv->type == ATV_UNPARSED && !bv->charlist_actuals) {
+		const char *t = (const char *)bv->value.string.buf;
+		size_t n = (size_t)bv->value.string.size, a = 0, b;
+		char *loc = NULL, *tmp = NULL;
+		size_t ln = 0;
+		if(cross) {
+			loc = localize_text(arg, arg->mod, NULL, LT_PLAIN, NULL, t, n, &ln);
+			if(!loc) return -1;
+			t = loc; n = ln;
+		}
+		/* a list of strings written into a list of strings */
+		b = n;
+		while(a < b && isspace((unsigned char)t[a])) a++;
+		while(b > a && isspace((unsigned char)t[b - 1])) b--;
+		if(in_list && b - a >= 2 && t[a] == '{' && t[b - 1] == '}') {
+			size_t q;
+			int only_str = 1;
+			for(q = a + 1; q + 1 < b; q++) {
+				if(t[q] == '"') {
+					q++;
+					while(q + 1 < b && t[q] != '"') q++;
+				} else if(!isspace((unsigned char)t[q]) && t[q] != ',') {
+					only_str = 0;
+					break;
+				}
+			}
+			if(only_str) { a++; b--; }
+		} else if(!in_list && b - a >= 4 && t[a] == '{' && t[b - 1] == '}') {
+			/* a list of one string is that string */
+			size_t q = a + 1, r = b - 1;
+			while(q < r && isspace((unsigned char)t[q])) q++;
+			while(r > q && isspace((unsigned char)t[r - 1])) r--;
+			if(r - q >= 2 && t[q] == '"' && t[r - 1] == '"') {
+				size_t u;
+				int one = 1;
+				for(u = q + 1; u + 1 < r; u++) {
+					if(t[u] == '"') {
+						if(u + 2 < r && t[u + 1] == '"') u++;
+						else { one = 0; break; }
+					}
+				}
+				if(one) { a = q; b = r; }
+			}
+		}
+		tmp = strndup(t + a, b - a);
+		free(loc);
+		if(!tmp) return -1;
+		if(*len + (b - a) + 2 > *cap) {
+			char *p = realloc(*out, *cap = (*len + (b - a) + 2) * 2);
+			if(!p) { free(tmp); return -1; }
+			*out = p;
+		}
+		memcpy(*out + *len, tmp, b - a);
+		*len += b - a;
+		free(tmp);
+		return 0;
+	}
+	return append_value_text(out, len, cap, bv);
+}
+
+static void
+bake_actuals(arg_t *arg, int cross, asn1p_value_t *v) {
+	const char *b = (const char *)v->value.string.buf;
+	size_t n = (size_t)v->value.string.size;
+	char *out = malloc(n * 2 + 64);
+	size_t len = 0, cap = n * 2 + 64, i = 0;
+	asn1p_expr_t *bind;
+
+	if(!out) return;
+	/* every actual must be writable as text, or the bindings stay */
+	TQ_FOR(bind, &v->charlist_actuals->members, next) {
+		asn1p_value_t *bv = bind->value;
+		char *probe = NULL;
+		size_t pl = 0, pc = 0;
+		if(!bv || actual_text(arg, cross, bv, &probe, &pl, &pc, 0)) {
+			free(probe);
+			free(out);
+			return;
+		}
+		free(probe);
+	}
+	while(i < n) {
+		char c = b[i];
+		size_t j;
+		if(c == '"' || c == '\'') {
+			j = i + 1;
+			while(j < n && b[j] != c) j++;
+			if(j < n) j++;
+			if(len + (j - i) + 2 > cap) {
+				char *p = realloc(out, cap = (len + n) * 2 + 64);
+				if(!p) { free(out); return; }
+				out = p;
+			}
+			memcpy(out + len, b + i, j - i);
+			len += j - i;
+			i = j;
+			continue;
+		}
+		if(isalpha((unsigned char)c)
+		   && (i == 0 || !(isalnum((unsigned char)b[i - 1])
+				   || strchr("-_&@.", b[i - 1])))) {
+			for(j = i; j < n && (isalnum((unsigned char)b[j])
+					     || b[j] == '-'); j++)
+				;
+			TQ_FOR(bind, &v->charlist_actuals->members, next) {
+				if(bind->value && bind->Identifier
+				   && strlen(bind->Identifier) == j - i
+				   && !memcmp(bind->Identifier, b + i, j - i))
+					break;
+			}
+			if(bind) {
+				/* an element of a list: after "{" or "," and
+				 * before "," or "}" */
+				size_t p = len, q = j;
+				int in_list;
+				while(p > 0 && isspace((unsigned char)out[p - 1])) p--;
+				while(q < n && isspace((unsigned char)b[q])) q++;
+				in_list = p > 0 && (out[p - 1] == '{' || out[p - 1] == ',')
+					&& q < n && (b[q] == ',' || b[q] == '}');
+				if(actual_text(arg, cross, bind->value, &out, &len,
+				               &cap, in_list)) {
+					free(out);
+					return;
+				}
+				i = j;
+				continue;
+			}
+		} else {
+			j = i + 1;
+			if(len + 2 > cap) {
+				char *p = realloc(out, cap = (len + n) * 2 + 64);
+				if(!p) { free(out); return; }
+				out = p;
+			}
+			out[len++] = c;
+			i = j;
+			continue;
+		}
+		if(len + (j - i) + 2 > cap) {
+			char *p = realloc(out, cap = (len + n) * 2 + 64);
+			if(!p) { free(out); return; }
+			out = p;
+		}
+		memcpy(out + len, b + i, j - i);
+		len += j - i;
+		i = j;
+	}
+	out[len] = '\0';
+	free(v->value.string.buf);
+	v->value.string.buf = (uint8_t *)out;
+	v->value.string.size = (int)len;
+	asn1p_expr_free(v->charlist_actuals);
+	v->charlist_actuals = NULL;
+}
+
+static int
+expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
+	asn1p_expr_t *inst;
+	asn1p_value_t *copy;
+	asn1p_value_t *old;
+	int line;
+
+	if(!v) return 0;
+	switch(v->type) {
+	case ATV_CHOICE_IDENTIFIER:
+		return expand_value_instances(arg,
+			v->value.choice_identifier.value, depth);
+	case ATV_CONTAINING:
+		return expand_value_instances(arg, v->value.v_value, depth);
+	case ATV_VALUESET:
+		return expand_constraint_instances(arg, v->value.constraint, depth);
+	case ATV_UNPARSED:
+		/* the text of an instance with the actuals still to be
+		 * written into it is expanded when they are */
+		if(v->charlist_actuals) return 0;
+		return depth > ASN1F_MAX_SPEC_NESTING
+			? -1 : expand_text_instances(arg, v, depth);
+	case ATV_REFERENCED:
+		if(!v->pspecs) return 0;
+		break;
+	default:
+		return 0;
+	}
+
+	line = v->value.reference->_lineno;
+	if(depth > ASN1F_MAX_SPEC_NESTING) {
+		FATAL("The parameterized value %s at line %d is used within "
+		      "its own instances without end (X.683 8.6)",
+		      asn1f_printable_reference(v->value.reference), line);
+		return -1;
+	}
+	/* an actual parameter may itself be a parameterized value */
+	if(expand_pspecs_instances(arg, v->pspecs, depth + 1)) return -1;
+
+	errno = 0;
+	inst = asn1f_lookup_symbol(arg, v->pspecs, v->value.reference);
+	if(!inst) {
+		if(errno == EPERM) return -1;	/* said already */
+		FATAL("The parameterized value %s at line %d is not defined "
+		      "(X.683 9.2)",
+		      asn1f_printable_reference(v->value.reference), line);
+		return -1;
+	}
+	if(inst->spec_index < 0 || inst->meta_type != AMT_VALUE) {
+		FATAL("%s at line %d is written with actual parameters but is "
+		      "not a parameterized value assignment (X.683 8.2, 9.2)",
+		      asn1f_printable_reference(v->value.reference), line);
+		return -1;
+	}
+	if(!inst->value) return -1;
+	/*
+	 * A reference in the body names something that is seen from the module
+	 * of the assignment: it is followed there, as the value is put into
+	 * another module.
+	 */
+	{
+		asn1p_expr_t *at = inst;
+		int hops;
+		for(hops = 0; hops < 30 && at->value
+		    && at->value->type == ATV_REFERENCED && !at->value->pspecs
+		    && at->module && at->module != arg->mod; hops++) {
+			asn1p_expr_t *nx = WITH_MODULE(at->module,
+				asn1f_lookup_symbol(arg, NULL,
+					at->value->value.reference));
+			if(!nx || nx->meta_type != AMT_VALUE || !nx->value
+			   || nx->lhs_params)
+				break;
+			at = nx;
+		}
+		inst = at;
+	}
+	copy = asn1p_value_clone(inst->value);
+	if(!copy) return -1;
+	{
+		/*
+		 * The names of the body are seen from the module of the
+		 * assignment, those of the actual parameters from the module
+		 * that uses it: when these differ, each is written as its
+		 * literal value (X.683 9.2).
+		 */
+		asn1p_module_t *mt = inst->module;
+		int cross = mt && mt != g_dest_mod;
+		int r;
+		if(cross && copy->type == ATV_UNPARSED) {
+			asn1p_expr_t *term = WITH_MODULE(mt,
+				asn1f_find_terminal_type(arg, inst));
+			enum lt_mode mode = LT_PLAIN;
+			size_t nn = 0;
+			char *loc;
+			if(term && (term->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
+			   || term->expr_type == ASN_BASIC_RELATIVE_OID))
+				mode = LT_OID;
+			else if(term && term->expr_type == ASN_BASIC_BIT_STRING)
+				mode = LT_SKIP;
+			loc = localize_text(arg, mt, copy->charlist_actuals, mode, term,
+				(const char *)copy->value.string.buf,
+				(size_t)copy->value.string.size, &nn);
+			if(!loc) {
+				asn1p_value_free(copy);
+				return -1;
+			}
+			free(copy->value.string.buf);
+			copy->value.string.buf = (uint8_t *)loc;
+			copy->value.string.size = (int)nn;
+		}
+		if(copy->type == ATV_UNPARSED && copy->charlist_actuals)
+			bake_actuals(arg, mt != arg->mod || arg->mod != g_dest_mod, copy);
+		r = cross ? WITH_MODULE(mt,
+				expand_value_instances(arg, copy, depth + 1))
+			  : expand_value_instances(arg, copy, depth + 1);
+		if(r) {
+			asn1p_value_free(copy);
+			return -1;
+		}
+	}
+	/* the value takes the place of the reference */
+	old = malloc(sizeof(*old));
+	if(!old) {
+		asn1p_value_free(copy);
+		return -1;
+	}
+	*old = *v;
+	*v = *copy;
+	free(copy);
+	asn1p_value_free(old);
+	return 0;
+}
+
+int
+asn1f_expand_value_instances(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	int ret = 0;
+
+	g_dest_mod = arg->mod;
+
+	if(expr->meta_type == AMT_VALUE
+	   && expand_value_instances(arg, expr->value, 0))
+		ret = -1;
+	if(expand_value_instances(arg, expr->marker.default_value, 0))
+		ret = -1;
+	if(expand_constraint_instances(arg, expr->constraints, 0))
+		ret = -1;
+	if(expand_pspecs_instances(arg, expr->rhs_pspecs, 0))
+		ret = -1;
+	return ret;
+}

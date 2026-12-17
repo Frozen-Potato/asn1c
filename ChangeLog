@@ -1,4 +1,33 @@
 0.9.30-go.30:
+    * Fixed: junk in the setting of a fixed-type value SET field (`{ ID 1 OID
+      {1 2 3} }` with `&OID OBJECT IDENTIFIER`, also in DefaultSyntax, object
+      sets, object assignments and parameterized objects) is refused with the
+      object, the field and the line, exit 65, as junk in a value field is
+      (X.681 9.9, 11.7), and so is a lone or doubled separator (`{ 1 | }`,
+      `{ | 1 }`, `{ , }`, X.680 51.1); a field of an inline type (SEQUENCE
+      OF, SET OF, SEQUENCE, CHOICE, BIT STRING with names) keeps every valid
+      setting (KNOWN-ISSUES row 434). Test: 837 modules.
+    * Added: a parameterized value assignment `p{UTF8String:x} UTF8String ::=
+      { x }` and its use `p{"a"}` as a value, a DEFAULT, a constraint value, a
+      CharacterStringList element and an object setting, with value and type
+      dummies, nested uses, tuple and quadruple actuals and templates imported
+      from another module; the names of the body mean what they mean in the
+      module of the assignment and the names of the actual parameters what
+      they mean in the module that uses it, a body value without a literal
+      form is refused from another module; a wrong number of actual
+      parameters, an undefined or not parameterized name and endless self use
+      are refused (X.683 8.2, 8.6, 9.2, 9.6) (KNOWN-ISSUES row 437). Test:
+      839, 841 modules, check-839, check-841, check-842.
+    * Fixed: a parameterized assignment whose right side is only its dummy
+      reference (`T{X} ::= X`, `p{UTF8String:x} UTF8String ::= x`,
+      `o{C:k} C ::= k`) is refused, as X.683 8.10 says; `SEQUENCE OF X`,
+      `[1] X`, `X (SIZE (1..5))` and a braced body stay valid. Test: 839i,
+      839j, 839k, 839l.
+    * Fixed: an object set table value of OCTET_STRING_t or BIT_STRING_t type
+      (OCTET STRING, strings, DATE and the other time types, BIT STRING) is
+      written with its `_asn_ctx` member, so that gcc and clang -Wextra
+      -Wmissing-field-initializers are quiet; the code is the same
+      (KNOWN-ISSUES row 439). Test: check-838.
     * Added: UPER, APER and OER (basic and canonical) for the useful time
       types DATE, TIME-OF-DAY, DATE-TIME and DURATION of X.680 38 in C (the
       -no-gen-PER -no-gen-OER switches are no longer needed for them), and

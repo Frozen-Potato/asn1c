@@ -1,0 +1,6 @@
+ParamValueEndless DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pr ::= SEQUENCE { lo INTEGER, hi INTEGER }
+p{INTEGER:x} Pr ::= q{x}
+q{INTEGER:y} Pr ::= p{y}
+v Pr ::= p{3}
+END

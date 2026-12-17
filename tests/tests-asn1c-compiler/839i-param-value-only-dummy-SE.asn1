@@ -1,0 +1,4 @@
+ParamValueDummy DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- X.683 8.10: the right side shall not consist solely of a DummyReference
+p{UTF8String:x} UTF8String ::= x
+END

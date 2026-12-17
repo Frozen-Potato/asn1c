@@ -1,0 +1,41 @@
+ParamValue DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- ParameterizedValueAssignment (X.683 8.2) and ParameterizedValue (X.683 9.2).
+-- The right side is never only the dummy reference (X.683 8.10).
+Pr ::= SEQUENCE { lo INTEGER, hi INTEGER }
+
+p{UTF8String:x} UTF8String ::= { x }
+cat{UTF8String:a, UTF8String:b} UTF8String ::= { a, b }
+rng{INTEGER:a, INTEGER:b} Pr ::= { lo a, hi b }
+one{INTEGER:i} Pr ::= rng{i, i}
+nine Pr ::= one{9}
+pick{INTEGER:v, Y} Pr ::= { lo v, hi v }
+
+vs UTF8String ::= p{"a"}
+vr Pr ::= rng{4, 5}
+
+Rec ::= SEQUENCE {
+	a Pr DEFAULT rng{1, 5},
+	s UTF8String DEFAULT p{"hi"},
+	t UTF8String DEFAULT cat{"x", p{"y"}},
+	u Pr DEFAULT nine,
+	w Pr DEFAULT rng{1, 2},
+	y Pr DEFAULT pick{6, BOOLEAN}
+}
+
+Name ::= UTF8String (FROM ("a" | p{"b"}))
+Short ::= UTF8String ("a" | p{"bc"})
+
+C ::= CLASS { &id INTEGER UNIQUE, &v UTF8String }
+	WITH SYNTAX { ID &id V &v }
+-- ParameterizedObjectAssignment (X.683 8.2)
+obj{INTEGER:k, UTF8String:txt} C ::= { ID k V txt }
+S C ::= { { ID 1 V p{"q"} } | { ID 2 V p{"r"} } | obj{7, p{"o"}} }
+-- a CharacterStringList (X.680 41.8) in an object that no table uses
+S2 C ::= { { ID 3 V { p{"a"}, "b" } } }
+C3 ::= CLASS { &id INTEGER UNIQUE, &r Pr }
+	WITH SYNTAX { ID &id R &r }
+S3 C3 ::= { { ID 1 R rng{1, 2} } }
+T ::= SEQUENCE { id C.&id({S}), v C.&v({S}{@id}) }
+
+END

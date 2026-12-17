@@ -1,0 +1,7 @@
+ValueSetSettingJunkParam DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &OID OBJECT IDENTIFIER }
+ WITH SYNTAX { ID &id OID &OID }
+PS{C:P} C ::= { { ID 3 OID { 1 2 3 } } | P }
+S0 C ::= { { ID 1 OID { {1 2} } } }
+S C ::= { PS{S0} }
+END

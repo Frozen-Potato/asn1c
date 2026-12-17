@@ -1024,6 +1024,14 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             OUT(";\n");
         } else {
             const char *pv = asn1f_printable_value(expr_value->value);
+            /*
+             * The structures that hold a parsing context (_asn_ctx, the five
+             * members of asn_struct_ctx_t) get it initialized too, or
+             * -Wextra warns (-Wmissing-field-initializers).
+             */
+            if(!strcmp(prim_type, "OCTET_STRING_t")
+               || !strcmp(prim_type, "BIT_STRING_t"))
+                OUT(", { 0, 0, 0, 0, 0 }");
             OUT(" };");
             /* a quoted string value may hold "*" "/" or a line break */
             if(pv && !strstr(pv, "*/") && !strpbrk(pv, "\r\n"))

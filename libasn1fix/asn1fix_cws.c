@@ -2555,6 +2555,92 @@ _asn1f_check_setting_names(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 }
 
 /*
+ * An element of a value set setting that is one value (a name, a number, a
+ * string or a braced value), not a range, a set operation, a subtype
+ * constraint or a field of an object: only such an element is refused when it
+ * does not parse as a value (an operator written there is not examined, so
+ * a valid set is never refused for the notation of X.680 50.x).
+ */
+static int
+_asn1f_element_is_plain(const uint8_t *s, size_t n) {
+    size_t i = 0;
+    int depth = 0;
+    /* a name that starts with a capital is a value set reference */
+    if(n && isupper(s[0])) return 0;
+    while(i < n) {
+        uint8_t c = s[i];
+        if(c == '"' || c == '\'') {
+            uint8_t q = c;
+            i++;
+            while(i < n && s[i] != q) i++;
+            i++;
+            continue;
+        }
+        if(c == '{') { depth++; i++; continue; }
+        if(c == '}') { if(depth) depth--; i++; continue; }
+        if(depth) { i++; continue; }
+        if(c == '(' || c == ')' || c == '^' || c == '<' || c == '&'
+           || c == '.' || c == '!' || c == ':' || c == ',')
+            return 0;
+        if(isalpha(c)) {
+            size_t j = i;
+            while(j < n && (isalnum(s[j]) || s[j] == '-')) j++;
+            if((j - i == 6 && !memcmp(s + i, "EXCEPT", 6))
+               || (j - i == 3 && (!memcmp(s + i, "ALL", 3)
+                                  || !memcmp(s + i, "MIN", 3)
+                                  || !memcmp(s + i, "MAX", 3)))
+               || (j - i == 5 && !memcmp(s + i, "UNION", 5))
+               || (j - i == 8 && !memcmp(s + i, "INCLUDES", 8))
+               || (j - i == 12 && !memcmp(s + i, "INTERSECTION", 12)))
+                return 0;
+            i = j;
+            continue;
+        }
+        i++;
+    }
+    return 1;
+}
+
+/*
+ * A set of values has no lone or doubled separator: "|" has an element on
+ * both sides and "," a set or "..." on both sides (X.680 51.1). Returns the
+ * number of the offending separator character or 0 when the text is fine.
+ */
+static char
+_asn1f_separators_bad(const uint8_t *s, const uint8_t *e) {
+    const uint8_t *p = s;
+    const uint8_t *seg = s;      /* start of the current element */
+    int depth = 0;
+    char last = '|';
+    while(p < e && isspace(*p)) p++;
+    if(p == e) return 0;         /* the empty set */
+    p = s;
+    for(;; p++) {
+        int at_end = (p >= e);
+        if(!at_end) {
+            if(*p == '"' || *p == '\'') {
+                uint8_t q = *p++;
+                while(p < e && *p != q) p++;
+                continue;
+            }
+            if(*p == '(' || *p == '{') { depth++; continue; }
+            if((*p == ')' || *p == '}') && depth > 0) { depth--; continue; }
+        }
+        if(at_end || (depth == 0 && (*p == '|' || *p == ','))) {
+            const uint8_t *a = seg, *b = p;
+            while(a < b && isspace(*a)) a++;
+            while(b > a && isspace(b[-1])) b--;
+            if(a == b)
+                return at_end ? last : (char)*p;
+            if(!at_end) last = (char)*p;
+            seg = p + 1;
+        }
+        if(at_end) break;
+    }
+    return 0;
+}
+
+/*
  * The setting of a field that is not a type field or a fixed type value field
  * (a variable-type value field, a value set field, an object field, an
  * object set field; X.681 9.4, 9.5, 9.6, 9.8, 9.9, 11.7): no table of
@@ -2612,6 +2698,33 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                 const uint8_t *e = bend - 1;
                 asn1p_expr_t *cont = asn1p_expr_new(arg->expr->_lineno,
                                                     arg->expr->module);
+                int type_ok = 1;
+                char badsep = cont ? _asn1f_separators_bad(p, e) : 0;
+                if(badsep) {
+                    FATAL("The setting of the value set field %s of %s at "
+                          "line %d has a \"%c\" without an element before "
+                          "or after it (X.680 51.1, X.681 11.7)",
+                          cell->field->Identifier, arg->expr->Identifier,
+                          arg->expr->_lineno, badsep);
+                    asn1p_expr_free(cont);
+                    return -1;
+                }
+                if(cont) {
+                    /*
+                     * An inline type (SEQUENCE, SET OF, ...) has no name the
+                     * helper text can use: when the type alone does not
+                     * parse, no element is called junk
+                     */
+                    char tp[256];
+                    int tn = snprintf(tp, sizeof tp,
+                        "M DEFINITIONS ::=\nBEGIN\nv %s ::= 0\nEND\n", tname);
+                    if(tn > 0 && (size_t)tn < sizeof tp) {
+                        asn1p_t *ta = asn1p_parse_buffer(tp, tn,
+                            arg->expr->module->source_file_name,
+                            arg->expr->_lineno, A1P_NOFLAGS);
+                        if(ta) asn1p_delete(ta); else type_ok = 0;
+                    } else type_ok = 0;
+                }
                 if(cont) {
                     while(p < e) {
                         const uint8_t *start = p;
@@ -2648,6 +2761,25 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                                         arg->expr->_lineno, A1P_NOFLAGS)
                                     : NULL;
                                 free(pp);
+                                if(!asn && type_ok && _asn1f_element_is_plain(start, elen)) {
+                                    /*
+                                     * An element that is no value of the
+                                     * field's type is no value set (X.681
+                                     * 9.9, 11.7); the parse error printed
+                                     * is not the diagnostic.
+                                     */
+                                    FATAL("The setting of the value set "
+                                          "field %s of %s at line %d has "
+                                          "the element %.*s, which is no "
+                                          "value of the type %s (X.681 9.9, "
+                                          "11.7)",
+                                          cell->field->Identifier,
+                                          arg->expr->Identifier,
+                                          arg->expr->_lineno, (int)elen,
+                                          (const char *)start, tname);
+                                    asn1p_expr_free(cont);
+                                    return -1;
+                                }
                                 if(asn) {
                                     asn1p_module_t *mod = TQ_FIRST(&(asn->modules));
                                     asn1p_expr_t *ve = mod

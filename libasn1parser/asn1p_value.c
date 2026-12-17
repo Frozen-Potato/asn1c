@@ -77,10 +77,18 @@ asn1p_value_set_source(asn1p_value_t *value, asn1p_module_t *module,
             break;
         case ATV_REFERENCED:
             asn1p_ref_set_source(value->value.reference, module, lineno);
+            asn1p_expr_set_source(value->pspecs, module, lineno);
             break;
         case ATV_VALUESET:
             asn1p_constraint_set_source(value->value.constraint, module,
                                         lineno);
+            break;
+        case ATV_CHOICE_IDENTIFIER:
+            asn1p_value_set_source(value->value.choice_identifier.value,
+                                   module, lineno);
+            break;
+        case ATV_CONTAINING:
+            asn1p_value_set_source(value->value.v_value, module, lineno);
             break;
         default:
             break;
@@ -767,7 +775,21 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 				if(clone) return clone;
 				else if(errno != ESRCH) return NULL;
 			}
-			return asn1p_value_fromref(v->value.reference, 1);
+			clone = asn1p_value_fromref(v->value.reference, 1);
+			if(clone && v->pspecs) {
+				/* the dummies of an enclosing template are replaced in them too */
+				clone->pspecs = resolver
+					? asn1p_expr_clone_with_resolver(v->pspecs,
+						((struct {
+							asn1p_expr_t *(*expr_resolve)(asn1p_expr_t *, void *);
+						} *)rarg)->expr_resolve, rarg)
+					: asn1p_expr_clone_with_actuals(v->pspecs, 0);
+				if(!clone->pspecs) {
+					asn1p_value_free(clone);
+					return NULL;
+				}
+			}
+			return clone;
 		case ATV_VALUESET:
 			if(resolver) {
 				clone = resolver(v, rarg);
@@ -842,6 +864,7 @@ asn1p_value_free(asn1p_value_t *v) {
 			break;
 		case ATV_REFERENCED:
 			asn1p_ref_free(v->value.reference);
+			asn1p_expr_free(v->pspecs);
 			break;
 		case ATV_VALUESET:
 			asn1p_constraint_free(v->value.constraint);

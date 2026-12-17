@@ -1318,6 +1318,41 @@ asn1f_fix_jer(arg_t *arg) {
     return check_jer_contents(arg, expr->constraints);
 }
 
+/*
+ * X.683 8.10: in a parameterized assignment the right side of the "::=" shall
+ * not consist solely of a DummyReference. A constraint or a tag in front of
+ * the dummy (X (0..5), [1] X) makes the right side more than the dummy.
+ */
+static int
+asn1f_check_dummy_only_rhs(arg_t *arg, asn1p_expr_t *expr) {
+	const asn1p_ref_t *ref = NULL;
+	int i;
+
+	if(expr->meta_type == AMT_TYPEREF
+	   && expr->expr_type == A1TC_REFERENCE
+	   && !expr->constraints && !expr->rhs_pspecs
+	   && expr->tag.tag_class == TC_NOCLASS
+	   && TQ_FIRST(&expr->members) == NULL)
+		ref = expr->reference;
+	else if((expr->meta_type == AMT_VALUE || expr->meta_type == AMT_OBJECT)
+	   && expr->value && expr->value->type == ATV_REFERENCED
+	   && !expr->value->pspecs && !expr->value->charlist_actuals)
+		ref = expr->value->value.reference;
+	if(!ref || ref->comp_count != 1) return 0;
+	for(i = 0; i < expr->lhs_params->params_count; i++) {
+		if(!strcmp(expr->lhs_params->params[i].argument,
+		           ref->components[0].name)) {
+			FATAL("The right side of the parameterized assignment %s "
+			      "at line %d is only the dummy reference %s "
+			      "(X.683 8.10)",
+			      expr->Identifier, expr->_lineno,
+			      ref->components[0].name);
+			return -1;
+		}
+	}
+	return 0;
+}
+
 static int
 phase_1_1(arg_t *arg, int prm2) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1326,8 +1361,11 @@ phase_1_1(arg_t *arg, int prm2) {
 
 	if(expr->lhs_params && expr->spec_index == -1) {
 		int i;
-		if(!prm2)
+		if(!prm2) {
+			if(asn1f_check_dummy_only_rhs(arg, expr))
+				return -1;
 			return asn1f_check_dummy_tags(arg, expr, expr->lhs_params);
+		}
 		for(i = 0; i < expr->specializations.pspecs_count; i++) {
 			arg->expr = expr->specializations.pspec[i].my_clone;
 			ret = phase_1_1(arg, 0);
@@ -1340,6 +1378,10 @@ phase_1_1(arg_t *arg, int prm2) {
 	}
 	if(A1F_IS_SPEC_ROOT(expr))
 		expr->_mark |= A1F_SPEC_PHASE1;
+
+	/* ParameterizedValue p{ actuals } (X.683 9.2) written in the tree */
+	ret = asn1f_recurse_expr(arg, asn1f_expand_value_instances);
+	RET2RVAL(ret, rvalue);
 
 	/* Check whether this type is a duplicate */
 	if(!expr->lhs_params) {

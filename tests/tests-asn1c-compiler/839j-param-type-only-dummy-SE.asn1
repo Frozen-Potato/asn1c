@@ -1,0 +1,4 @@
+ParamTypeDummy DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- X.683 8.10
+T{X} ::= X
+END

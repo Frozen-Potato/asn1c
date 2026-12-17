@@ -1,0 +1,15 @@
+ValueSetSettingValid DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &OID OBJECT IDENTIFIER, &I INTEGER,
+              &S UTF8String, &B BOOLEAN }
+ WITH SYNTAX { ID &id OID &OID [I &I] [S &S] [B &B] }
+VS OBJECT IDENTIFIER ::= { {1 2 5} }
+VI INTEGER ::= { 1 | 2 }
+S1 C ::= { { ID 1 OID { {1 2 3} } I {1 | 2} S {"x" | "y"} B {TRUE} } }
+S2 C ::= { { ID 2 OID { {1 2 3} | {1 2 4} } I {1..5} } }
+S3 C ::= { { ID 3 OID { {1 2 3}, ... } } }
+S4 C ::= { { ID 4 OID { {1 2 3}, ..., {1 2 4} } } }
+S5 C ::= { { ID 5 OID { VS } I { VI } } }
+S6 C ::= { { ID 6 OID { {1 2 3} EXCEPT {1 2 4} } I {ALL EXCEPT 3} } }
+S7 C ::= { { ID 7 OID { {iso(1) 2} } I { (1..4) ^ (2..5) } } }
+o1 C ::= { ID 8 OID { {1 2 3} } }
+END

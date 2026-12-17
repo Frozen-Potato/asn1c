@@ -1,0 +1,5 @@
+ParamObjectDummy DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE } WITH SYNTAX { ID &id }
+-- X.683 8.10
+o{C:k} C ::= k
+END

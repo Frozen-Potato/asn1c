@@ -1,0 +1,5 @@
+ParamValueCount DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pr ::= SEQUENCE { lo INTEGER, hi INTEGER }
+two{INTEGER:a, INTEGER:b} Pr ::= { lo a, hi b }
+v Pr ::= two{1}
+END

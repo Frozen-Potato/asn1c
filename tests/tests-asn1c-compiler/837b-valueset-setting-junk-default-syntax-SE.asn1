@@ -1,0 +1,4 @@
+ValueSetSettingJunkDefault DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &OID OBJECT IDENTIFIER }
+S C ::= { { &id 1, &OID { 1 2 3 } } }
+END

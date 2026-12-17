@@ -1,0 +1,13 @@
+PvDeclB DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+Wr ::= SEQUENCE { s SEQUENCE { a INTEGER }, n INTEGER }
+kseq SEQUENCE { a INTEGER } ::= { a 1 }
+-- a value of another type without a literal form cannot be written into the
+-- module that uses the template: refused, never read as another value
+ob{INTEGER:x} Wr ::= { s kseq, n x }
+END
+
+PvUseB DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS ob, Wr FROM PvDeclB;
+v Wr ::= ob{1}
+END

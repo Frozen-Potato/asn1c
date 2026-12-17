@@ -1,0 +1,66 @@
+PvThird DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+kthree INTEGER ::= 33
+END
+
+PvDecl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+IMPORTS kthree FROM PvThird;
+-- The names of the body of a parameterized value belong to this module, the
+-- names of the actual parameters to the module that uses it (X.683 9.2).
+kint INTEGER ::= 5
+konly INTEGER ::= 41
+kstr UTF8String ::= "dk"
+-- names that are component names, enumerators and alternatives in the bodies
+lo INTEGER ::= 77
+hi INTEGER ::= 78
+green INTEGER ::= 123
+alt INTEGER ::= 124
+E ::= ENUMERATED { red, green }
+Pr ::= SEQUENCE { lo INTEGER, hi INTEGER }
+Qe ::= SEQUENCE { e E, n INTEGER }
+Ch ::= CHOICE { alt INTEGER, other BOOLEAN }
+Wr ::= SEQUENCE { c Ch, n INTEGER }
+Lst ::= SEQUENCE OF INTEGER
+q{INTEGER:x} Pr ::= { lo kint, hi x }
+inner{INTEGER:x} Pr ::= { lo x, hi kint }
+outer{INTEGER:x} Pr ::= inner{x}
+outer2{INTEGER:x} Pr ::= { lo kint, hi x }
+uo{INTEGER:x} Pr ::= { lo konly, hi x }
+th{INTEGER:x} Pr ::= { lo kthree, hi x }
+qe{INTEGER:x} Qe ::= { e green, n x }
+wr{INTEGER:x} Wr ::= { c alt : x, n kint }
+ls{INTEGER:x} Lst ::= { kint, x, kthree }
+s2{UTF8String:x} UTF8String ::= { kstr, x }
+s3{UTF8String:x} UTF8String ::= { x, s2{x} }
+arc{INTEGER:x} OBJECT IDENTIFIER ::= { 1 2 kint x }
+END
+
+PvUse DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS q, outer, outer2, uo, th, qe, wr, ls, s2, s3, arc, Pr, Qe, Wr, Lst FROM PvDecl;
+-- these two are known here with other values
+kint INTEGER ::= 99
+kstr UTF8String ::= "uk"
+v1 Pr ::= q{kint}
+v2 Pr ::= outer{kint}
+v3 Pr ::= outer2{kint}
+v4 Pr ::= th{kint}
+v5 Qe ::= qe{kint}
+v6 Wr ::= wr{kint}
+v7 Lst ::= ls{kint}
+v8 UTF8String ::= s2{kstr}
+v9 UTF8String ::= s3{kstr}
+v11 Pr ::= uo{kint}
+v12 Pr ::= uo{1}
+Nc ::= UTF8String (s2{kstr})
+v10 OBJECT IDENTIFIER ::= arc{kint}
+Rec ::= SEQUENCE {
+	a Pr DEFAULT q{kint},
+	b UTF8String DEFAULT s2{kstr},
+	c UTF8String DEFAULT s3{kstr},
+	d OBJECT IDENTIFIER DEFAULT arc{kint}
+}
+C ::= CLASS { &id INTEGER UNIQUE, &v UTF8String }
+	WITH SYNTAX { ID &id V &v }
+S C ::= { { ID 1 V s2{kstr} } | { ID 2 V s3{"z"} } }
+END

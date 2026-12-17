@@ -1,0 +1,5 @@
+ParamValueType DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pr ::= SEQUENCE { lo INTEGER, hi INTEGER }
+p{INTEGER:x} Pr ::= { lo x, hi x }
+v Pr ::= p{INTEGER}
+END

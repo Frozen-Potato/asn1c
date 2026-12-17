@@ -1,0 +1,4 @@
+ParamValuePlain DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+q INTEGER ::= 4
+v INTEGER ::= q{3}
+END
