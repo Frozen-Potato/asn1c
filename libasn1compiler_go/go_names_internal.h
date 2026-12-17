@@ -374,6 +374,8 @@ asn1p_expr_t *go_open_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt);
 int go_is_open_union(const asn1p_expr_t *ch);
 void go_open_elem_reset(void);
 int go_member_is_default(const asn1p_expr_t *child);
+int go_member_names_instance(struct walk_ctx *ctx, asn1p_expr_t *child,
+                             asn1p_expr_t *terminal);
 const char *go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path);
 
 /* go_names_check.c */

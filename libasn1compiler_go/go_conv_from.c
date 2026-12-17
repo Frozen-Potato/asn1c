@@ -350,19 +350,22 @@ arm_ref_from(void *t, void *m, const char *in_acc, const char *out_acc) {
 
     /* constructed target: child call (arena-threaded) */
     if(stars) {
+        /* a member typed by a named instance (struct N1 *): see arm_ref_to */
+        char *ic = go_flat_ir_member_c_alias(m) ? go_cfmt("(const %s_t *)%s", rb, in_acc) : go_cstrdup(in_acc);
         { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        %s = (%s_flat *)asn1cgo_arena_alloc(ar, sizeof(*%s), _Alignof(%s_flat));\n", out_acc, rb, out_acc, rb); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (!%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", out_acc, label, mlab); s = go_ca(s, _cf); free(_cf); }
         if(guarded) {
             s = go_ca(s, "        if (++err->depth > ASN1CGO_MAX_DEPTH)\n");
             { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_DEPTH, \"%s\", \"%s\", \"depth > %%d\", ASN1CGO_MAX_DEPTH);\n", label, mlab); s = go_ca(s, _cf); free(_cf); }
-            { char *_cf = go_cfmt("        int rc = %s_from_tree(ar, %s, %s, err);\n", rb, in_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        int rc = %s_from_tree(ar, %s, %s, err);\n", rb, ic, out_acc); s = go_ca(s, _cf); free(_cf); }
             s = go_ca(s, "        err->depth--;\n");
             s = go_ca(s, "        if (rc) return err->code;\n");
         } else {
-            { char *_cf = go_cfmt("        if (%s_from_tree(ar, %s, %s, err)) return err->code;\n", rb, in_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        if (%s_from_tree(ar, %s, %s, err)) return err->code;\n", rb, ic, out_acc); s = go_ca(s, _cf); free(_cf); }
         }
         { char *_cf = go_cfmt("    } else %s = NULL;\n", out_acc); s = go_ca(s, _cf); free(_cf); }
+        free(ic);
     } else {
         if(guarded) {
             s = go_ca(s, "    if (++err->depth > ASN1CGO_MAX_DEPTH)\n");
@@ -512,6 +515,9 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
         }
         if(stars) {
             char *oslot = go_cfmt("%s%s%s", out_sel, deref, tok);
+            char *aic = go_flat_ir_member_c_alias(mtmp)
+                ? go_cfmt("(const %s_t *)%s%schoice.%s", rb, in_sel, deref, utok)
+                : go_cfmt("%s%schoice.%s", in_sel, deref, utok);
             { char *_cf = go_cfmt("        %s = (%s_flat *)asn1cgo_arena_alloc(ar, sizeof(*%s), _Alignof(%s_flat));\n", oslot, rb, oslot, rb); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        if (!%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", oslot, label, mlab); s = go_ca(s, _cf); free(_cf); }
             if(go_conv_is_scc(t) && go_conv_is_scc(r)) {
@@ -519,12 +525,12 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
                  * would redeclare); guard, call, decrement, test inline */
                 s = go_ca(s, "        if (++err->depth > ASN1CGO_MAX_DEPTH)\n");
                 { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_DEPTH, \"%s\", \"%s\", \"depth > %%d\", ASN1CGO_MAX_DEPTH);\n", label, mlab); s = go_ca(s, _cf); free(_cf); }
-                { char *_cf = go_cfmt("        if (%s_from_tree(ar, %s%schoice.%s, %s, err)) { err->depth--; return err->code; }\n", rb, in_sel, deref, utok, oslot); s = go_ca(s, _cf); free(_cf); }
+                { char *_cf = go_cfmt("        if (%s_from_tree(ar, %s, %s, err)) { err->depth--; return err->code; }\n", rb, aic, oslot); s = go_ca(s, _cf); free(_cf); }
                 s = go_ca(s, "        err->depth--;\n");
             } else {
-                { char *_cf = go_cfmt("        if (%s_from_tree(ar, %s%schoice.%s, %s, err)) return err->code;\n", rb, in_sel, deref, utok, oslot); s = go_ca(s, _cf); free(_cf); }
+                { char *_cf = go_cfmt("        if (%s_from_tree(ar, %s, %s, err)) return err->code;\n", rb, aic, oslot); s = go_ca(s, _cf); free(_cf); }
             }
-            free(oslot);
+            free(oslot); free(aic);
         } else {
             if(go_conv_is_wide(go_flat_ir_cid(r))) {
                 /* the verb follows the signedness of the referenced type */

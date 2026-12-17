@@ -447,7 +447,10 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
             if(!r || !*rb) {
                 { char *_cf = go_cfmt("        if (!%s%s%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"alt NULL\");\n", in_sel, deref, tok, label, mlab); s = go_ca(s, _cf); free(_cf); }
             }
-            { char *_cf = go_cfmt("        %s%schoice.%s = asn1cgo_calloc(1, sizeof(*%s%schoice.%s));\n", out_sel, deref, utok, out_sel, deref, utok); s = go_ca(s, _cf); free(_cf); }
+            char *aoc = go_flat_ir_member_c_alias(mtmp)
+                ? go_cfmt("(%s_t *)%s%schoice.%s", rb, out_sel, deref, utok)
+                : go_cfmt("%s%schoice.%s", out_sel, deref, utok);
+            { char *_cf = go_cfmt("        %s%schoice.%s = asn1cgo_calloc(1, sizeof(*%s));\n", out_sel, deref, utok, aoc); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        if (!%s%schoice.%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", out_sel, deref, utok, label, mlab); s = go_ca(s, _cf); free(_cf); }
             if(go_conv_is_scc(t) && r && go_conv_is_scc(r)) {
                 /* the arm declares no local (an unbraced switch arm cannot:
@@ -455,11 +458,12 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
                  * guard, call, decrement, test inline */
                 s = go_ca(s, "        if (++err->depth > ASN1CGO_MAX_DEPTH)\n");
                 { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_DEPTH, \"%s\", \"%s\", \"depth > %%d\", ASN1CGO_MAX_DEPTH);\n", label, mlab); s = go_ca(s, _cf); free(_cf); }
-                { char *_cf = go_cfmt("        if (%s_to_tree(%s%s%s, %s%schoice.%s, err)) { err->depth--; return err->code; }\n", rb, in_sel, deref, tok, out_sel, deref, utok); s = go_ca(s, _cf); free(_cf); }
+                { char *_cf = go_cfmt("        if (%s_to_tree(%s%s%s, %s, err)) { err->depth--; return err->code; }\n", rb, in_sel, deref, tok, aoc); s = go_ca(s, _cf); free(_cf); }
                 s = go_ca(s, "        err->depth--;\n");
             } else {
-                { char *_cf = go_cfmt("        if (%s_to_tree(%s%s%s, %s%schoice.%s, err)) return err->code;\n", rb, in_sel, deref, tok, out_sel, deref, utok); s = go_ca(s, _cf); free(_cf); }
+                { char *_cf = go_cfmt("        if (%s_to_tree(%s%s%s, %s, err)) return err->code;\n", rb, in_sel, deref, tok, aoc); s = go_ca(s, _cf); free(_cf); }
             }
+            free(aoc);
         } else {
             if(r && go_conv_is_wide(go_flat_ir_cid(r))) {
                 /* wide-INTEGER inline alt (native Flat width); the verb
@@ -948,19 +952,23 @@ arm_ref_to(void *t, void *m, const char *in_acc, const char *out_acc) {
     /* constructed target: child converter call */
     int guarded = t_scc && r_scc;   /* an edge inside the recursion SCC */
     if(stars) {
+        /* a member typed by a named instance (struct N1 *): N1_t is a typedef
+         * of the instance, struct N1 is never defined; use the instance type */
+        char *oc = go_flat_ir_member_c_alias(m) ? go_cfmt("(%s_t *)%s", rb, out_acc) : go_cstrdup(out_acc);
         { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
-        { char *_cf = go_cfmt("        %s = asn1cgo_calloc(1, sizeof(*%s));\n", out_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = go_cfmt("        %s = asn1cgo_calloc(1, sizeof(*%s));\n", out_acc, oc); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (!%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", out_acc, label, mlab); s = go_ca(s, _cf); free(_cf); }
         if(guarded) {
             s = go_ca(s, "        if (++err->depth > ASN1CGO_MAX_DEPTH)\n");
             { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_DEPTH, \"%s\", \"%s\", \"depth > %%d\", ASN1CGO_MAX_DEPTH);\n", label, mlab); s = go_ca(s, _cf); free(_cf); }
-            { char *_cf = go_cfmt("        int rc = %s_to_tree(%s, %s, err);\n", rb, in_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        int rc = %s_to_tree(%s, %s, err);\n", rb, in_acc, oc); s = go_ca(s, _cf); free(_cf); }
             s = go_ca(s, "        err->depth--;\n");
             s = go_ca(s, "        if (rc) return err->code;\n");
         } else {
-            { char *_cf = go_cfmt("        if (%s_to_tree(%s, %s, err)) return err->code;\n", rb, in_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
+            { char *_cf = go_cfmt("        if (%s_to_tree(%s, %s, err)) return err->code;\n", rb, in_acc, oc); s = go_ca(s, _cf); free(_cf); }
         }
         s = go_ca(s, "    }\n");
+        free(oc);
     } else {
         /* inline slot: NON-OPTIONAL but possibly a POINTER tree member
          * (EXPLICIT-tag recursion break — in->tok is a pointer; out->tok is

@@ -1,4 +1,12 @@
 0.9.30-go.30:
+    * Fixed: the Go converter of a member whose type is a named instance of a
+      parameterized type (`N1 ::= Rec{INTEGER}`; an OPTIONAL member, a CHOICE
+      alternative, a SEQUENCE OF or SET member, also of a parameterized
+      CHOICE, SET, SEQUENCE OF and ENUMERATED) uses the C type of the instance
+      instead of the never defined `struct N1`, and a DEFAULT of the first
+      enumerator (value 0) of a named ENUMERATED is a plain value as the C
+      code has it; the generated cgo code compiled with errors before
+      (KNOWN-ISSUES row 440). Test: Go e2e 840, feature matrix 840.
     * Fixed: junk in the setting of a fixed-type value SET field (`{ ID 1 OID
       {1 2 3} }` with `&OID OBJECT IDENTIFIER`, also in DefaultSyntax, object
       sets, object assignments and parameterized objects) is refused with the

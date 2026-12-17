@@ -80,6 +80,7 @@ void go_flat_label_last_member(const char *label);
  * or of a mandatory member written with RepresentAsPointer). The conv arms
  * allocate the tree slot and follow it. */
 void go_flat_last_member_tree_ptr(void);
+void go_flat_last_member_c_alias(void);
 
 /* A mandatory NULL member of the CURRENT struct written with
  * RepresentAsPointer: the Flat has no slot for it, the C tree slot is a

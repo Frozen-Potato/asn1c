@@ -147,6 +147,9 @@ struct flat_member {
                         * as the member's td-name string, hyphens kept);
                         * NULL = unrecorded (emission uses the token).     */
     int stars;         /* 1 = a pointer slot                                */
+    int c_alias;       /* the C tree member is typed by a named instance of a
+                        * parameterized type (struct N1 *, N1 a typedef of the
+                        * instance): the converter casts to the instance type */
     int tree_ptr;      /* the Flat slot is by value but the C tree slot is a
                         * pointer (a DEFAULT member or a mandatory member
                         * written with RepresentAsPointer)                   */
@@ -630,6 +633,13 @@ const char *go_flat_ir_null_ptr(flat_type *t, int i) {
 }
 
 void
+go_flat_last_member_c_alias(void) {
+    flat_type *t = flat_at(g_flat_last_member_owner);
+    if(!t || t->n_members <= 0) return;
+    t->members[t->n_members - 1].c_alias = 1;
+}
+
+void
 go_flat_last_member_tree_ptr(void) {
     flat_type *t = flat_at(g_flat_last_member_owner);
     if(!t || t->n_members <= 0) return;
@@ -785,6 +795,7 @@ const char *go_flat_ir_member_label(flat_member *m) { return m ? m->label : NULL
 const char *go_flat_ir_type_label(flat_type *t) { return t ? t->label : NULL; }
 int go_flat_ir_member_stars(flat_member *m) { return m ? m->stars : 0; }
 int go_flat_ir_member_tree_ptr(flat_member *m) { return m ? m->tree_ptr : 0; }
+int go_flat_ir_member_c_alias(flat_member *m) { return m ? m->c_alias : 0; }
 int go_flat_ir_member_wide(flat_member *m) { return m ? m->wide : 0; }
 int go_flat_ir_member_strk(flat_member *m) { return m ? m->strk : 0; }
 int go_flat_ir_strk(flat_type *t) { return t ? t->strk : 0; }

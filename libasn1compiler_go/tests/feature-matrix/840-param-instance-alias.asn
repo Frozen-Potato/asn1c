@@ -1,0 +1,32 @@
+ParamAlias DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- Named instances of parameterized types used as members: PqN1 ::= PqRec{INTEGER}
+-- is C "typedef Rec_P0_t N1_t" and a pointer member (OPTIONAL, CHOICE
+-- alternative, DEFAULT) is "struct PqN1 *", a struct that is never defined.
+-- The converter uses the instance type for the member.
+
+PqRec{T}  ::= SEQUENCE { v T, w BOOLEAN OPTIONAL }
+PqAlt{T}  ::= CHOICE { a T, b NULL }
+PqBag{T}  ::= SET { x T, y BOOLEAN OPTIONAL }
+PqLst{T}  ::= SEQUENCE (SIZE(1..4)) OF T
+PqEnu{INTEGER:n} ::= ENUMERATED { x, y }
+
+PqN1 ::= PqRec{INTEGER (0..7)}
+PqN2 ::= PqRec{BOOLEAN}
+PqN3 ::= PqRec{INTEGER (0..7)}
+PqNA ::= PqAlt{INTEGER (0..3)}
+PqNB ::= PqBag{INTEGER (0..3)}
+PqNL ::= PqLst{INTEGER (0..3)}
+PqNE ::= PqEnu{3}
+
+PqPOpt   ::= SEQUENCE { a PqN1 OPTIONAL, z BOOLEAN }
+PqPMand  ::= SEQUENCE { a PqN1, b PqN2 }
+PqPTwo   ::= SEQUENCE { a PqN1 OPTIONAL, b PqN3 OPTIONAL, c PqN2 OPTIONAL }
+PqPDflt  ::= SEQUENCE { e PqNE DEFAULT x, f PqNE DEFAULT y }
+PqPChoice ::= CHOICE { a PqN1, b PqN2, c PqNA, d PqNB, e PqNL }
+PqPSeqOf ::= SEQUENCE OF PqN1
+PqPSet   ::= SET { a PqN1 OPTIONAL, b PqN2 OPTIONAL }
+PqPInl   ::= SEQUENCE { a PqRec{INTEGER (0..7)} OPTIONAL, b PqRec{INTEGER (0..7)} }
+PqPAll   ::= SEQUENCE { a PqNA OPTIONAL, b PqNB OPTIONAL, c PqNL OPTIONAL, d PqNE OPTIONAL }
+
+END

@@ -345,6 +345,8 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                         go_flat_last_member_gleaf(clk);
                     } else if(ccid)
                         go_flat_member_ref(ccid, flat_atok, cstars);
+                    if(ccid && !cprim && go_member_names_instance(ctx, alt, aterm))
+                        go_flat_last_member_c_alias();
                     /* CHOICE alt member label = the alt's own ASN.1
                      * Identifier (the td-member name). */
                     go_flat_label_last_member(alt->Identifier);

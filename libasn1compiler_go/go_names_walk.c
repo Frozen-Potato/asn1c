@@ -551,13 +551,23 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
             go_flat_member_ref(flat_tcid, flat_mtok, flat_star);
             go_flat_label_last_member(child->Identifier);
             if(is_dflt && tree_ptr) go_flat_last_member_tree_ptr();
+            if(go_member_names_instance(ctx, child, terminal))
+                go_flat_last_member_c_alias();
             free(flat_tcid); free(flat_mtok);
         } else {
             char *flat_tcid = go_own(GO_MKID(terminal));
             char *flat_mtok2 = go_mk_member(child);
             go_flat_member_ref(flat_tcid, flat_mtok2, flat_star);
             go_flat_label_last_member(child->Identifier);
-            if(is_dflt || leaf_ptr) go_flat_last_member_tree_ptr();
+            /* a DEFAULT of value 0 leaves EM_INDIRECT off: the C slot is
+             * then by value (E_t e), a pointer otherwise */
+            if((is_dflt && tree_ptr) || leaf_ptr) go_flat_last_member_tree_ptr();
+            /* C types the member "struct N1 *" when it names an instance
+             * of a parameterized type through an assignment of its own
+             * (N1 ::= Param{INTEGER}); N1_t is a typedef of the instance
+             * and struct N1 is never defined, so the converter casts */
+            if(go_member_names_instance(ctx, child, terminal))
+                go_flat_last_member_c_alias();
             free(flat_tcid); free(flat_mtok2);
         }
         free(tgo); free(ft);
@@ -1159,4 +1169,18 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
         }
     }
     return rc;
+}
+
+/* A member typed "struct N1 *" by C: it names, through an assignment of its
+ * own (N1 ::= Param{INTEGER}), an instance of a parameterized type that is no
+ * constructed type of its own. N1_t is a typedef of the instance and struct
+ * N1 is never defined, so the converters cast to the instance type. */
+int
+go_member_names_instance(struct walk_ctx *ctx, asn1p_expr_t *child,
+                         asn1p_expr_t *terminal) {
+    asn1p_expr_t *d;
+    if(!child->reference || child->reference->comp_count <= 0) return 0;
+    d = asn1f_lookup_symbol_ex(ctx->asn, ctx->ns, child, child->reference);
+    return d && d != terminal && d->rhs_pspecs
+           && !(d->expr_type & ASN_CONSTR_MASK);
 }
