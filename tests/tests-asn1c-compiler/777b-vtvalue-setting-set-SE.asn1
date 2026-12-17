@@ -1,0 +1,11 @@
+
+-- SE: Semantic error
+
+-- The same in an object of a set which repeats another object (X.681 11.8).
+
+ModuleVTValueSettingSet DEFINITIONS ::= BEGIN
+
+	C ::= CLASS { &T, &v &T }
+	S C ::= { { &T INTEGER (1..2), &v 1 } | { &T INTEGER (1..2), &v 5 } }
+
+END

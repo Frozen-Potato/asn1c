@@ -1,4 +1,31 @@
 0.9.30-go.30:
+    * Fixed: the actual parameters of a parameterized type are used in every
+      braced DEFAULT which names a dummy reference (X.683 9.7) (KNOWN-ISSUES
+      row 421). Test: check-771.
+    * Fixed (WIRE CHANGE): a CharacterStringList inside a braced DEFAULT gets
+      the DEFAULT callbacks: a member equal to the default is omitted (X.690
+      11.5, X.691 19.5), and the Go backend generates it (KNOWN-ISSUES row 429).
+      Test: check-772, Go e2e 790.
+    * Fixed: a list which begins with an external value reference is read in a
+      FROM constraint (KNOWN-ISSUES row 419). Test: 773 modules.
+    * Fixed: a defined syntax with no literal between two settings is read
+      (X.681 10.8, 11.6) (KNOWN-ISSUES row 423). Test: check-774.
+    * Fixed: the reserved words of X.681 10.6 are refused as literals of WITH
+      SYNTAX (INPUT ACCEPTANCE) (KNOWN-ISSUES row 427). Test: 775 module.
+    * Fixed: an empty list is refused as a character string value (X.680 41.8)
+      (INPUT ACCEPTANCE) (KNOWN-ISSUES row 428). Test: 776 modules.
+    * Fixed: the value of a variable-type value field is checked against the
+      type which the same object gives (X.681 11.8) (INPUT ACCEPTANCE)
+      (KNOWN-ISSUES row 426). Test: 777 modules.
+    * Fixed (WIRE CHANGE): a "cstring" which spans more than one line is folded
+      as X.680 12.14.1 says: the spacing characters next to an end of line
+      (SPACE, HORIZONTAL TABULATION, NO-BREAK SPACE) and the end of line itself
+      (LINE FEED, VERTICAL TABULATION, FORM FEED, CARRIAGE RETURN) are not part
+      of the string. This is done where the text is read, so the SIZE and FROM
+      checks, a DEFAULT written in place, through a value reference or in
+      braces, and the strings of constraints all see the folded text. The string
+      of SETTINGS (X.680 12.16) keeps its text, an end of line is a space
+      (KNOWN-ISSUES row 420). Test: check-778.
     * Fixed: the Go encoders refuse an identifier which is in no row of an
       extensible object set also when the key is outside the open type's pair
       (X.681 12.9) (KNOWN-ISSUES row 417). Test: Go e2e 792.

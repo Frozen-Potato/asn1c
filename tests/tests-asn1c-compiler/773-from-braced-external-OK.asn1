@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- A list of character string values whose first item is an external value
+-- reference (X.680 41.8), as the alphabet of a FROM constraint (X.680 51.7).
+
+ModuleFromBracedSource DEFINITIONS ::= BEGIN
+	EXPORTS ALL;
+	chars IA5String ::= "a"
+END
+
+ModuleFromBracedExternal
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 773 }
+DEFINITIONS ::= BEGIN
+	IMPORTS chars FROM ModuleFromBracedSource;
+
+	T1 ::= IA5String (FROM({ ModuleFromBracedSource.chars, "b" }))
+	T2 ::= IA5String (FROM({ ModuleFromBracedSource.chars }))
+	T3 ::= IA5String (SIZE(1) ^ FROM({ ModuleFromBracedSource.chars, "c" }))
+
+END

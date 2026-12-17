@@ -2066,6 +2066,7 @@ void asn1p_lexer_hack_pop_state(void);
 const char *asn1p_lexer_yytext(void);
 void asn1p_lexer_hack_enable_with_syntax(void);		/* Used in .y */
 void asn1p_lexer_hack_push_encoding_control(void);	/* Used in .y */
+int asn1p_lex_wrap_after_settings(void);		/* asn1p_lex_wrap.c */
 
 #define	YY_FATAL_ERROR(msg)	do {			\
 		fprintf(stderr,				\
@@ -2727,6 +2728,21 @@ YY_RULE_SETUP
 				"Newlines are prohibited by ASN.1:1990\n",
 				asn1p_lval.tv_opaque.buf);
 				return -1;
+			}
+
+			/*
+			 * The string of SETTINGS is a "simplestring"
+			 * (X.680 12.16), any other one a "cstring" (12.14.1).
+			 */
+			{
+				int len = asn1p_lval.tv_opaque.len;
+				asn1p_lval.tv_opaque.len = asn1p_lex_wrap_after_settings()
+					? (int)asn1p_simplestring_fold(asn1p_lval.tv_opaque.buf,
+						(size_t)len)
+					: (int)asn1p_cstring_fold(asn1p_lval.tv_opaque.buf,
+						(size_t)len);
+				asn1p_lval.tv_opaque.folded
+					= asn1p_lval.tv_opaque.len != len;
 			}
 
 			return TOK_cstring;
@@ -4738,6 +4754,13 @@ void asn1p_free (void * ptr )
 /*
  * Very dirty but wonderful hack allowing to rule states from within .y file.
  */
+/* A parse which failed leaves its states behind: the next one starts afresh. */
+void
+asn1p_lexer_hack_reset(void) {
+	yy_start_stack_ptr = 0;
+	BEGIN(INITIAL);
+}
+
 void asn1p_lexer_hack_push_opaque_state() { yy_push_state(opaque); }
 void asn1p_lexer_hack_pop_state(void) { yy_pop_state(); }
 const char *asn1p_lexer_yytext(void) { return yytext; }

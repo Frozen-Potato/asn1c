@@ -1,0 +1,50 @@
+
+-- OK: Everything is fine
+
+-- A dummy reference inside a braced DEFAULT stands for the actual parameter,
+-- not for a value of the module with the same name (X.683 8.4, 9.8).
+-- Test: check-771.
+
+ModuleDefaultBracedActual DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS q FROM ModuleDefaultBracedActualValues;
+
+T ::= SEQUENCE { x UTF8String (SIZE(2)), p BOOLEAN OPTIONAL }
+
+p UTF8String ::= "zzz"
+n INTEGER ::= 99
+e E1 ::= red
+E1 ::= ENUMERATED { red, green }
+oi OBJECT IDENTIFIER ::= { 1 2 9 }
+Ch ::= CHOICE { c UTF8String, d INTEGER }
+
+G1{UTF8String:p} ::= SEQUENCE { a T DEFAULT { x p } }
+H1 ::= G1{"ab"}
+H2 ::= G1{"cd"}
+H3 ::= G1{q}
+
+G4{UTF8String:p} ::= SEQUENCE {
+	a SEQUENCE OF UTF8String DEFAULT { p, "k", p },
+	b Ch DEFAULT c : p,
+	d SEQUENCE { t T, u SEQUENCE OF T } DEFAULT { t { x p, p TRUE }, u { { x p } } }
+}
+H4 ::= G4{"ab"}
+
+G5{INTEGER:n, E1:e, OBJECT IDENTIFIER:oi} ::= SEQUENCE {
+	a SEQUENCE { i INTEGER, e E1, o OBJECT IDENTIFIER, o2 OBJECT IDENTIFIER }
+		DEFAULT { i n, e e, o oi, o2 { 1 3 n } },
+	l SEQUENCE OF Ch DEFAULT { d : n }
+}
+H5 ::= G5{5, green, { 1 2 3 }}
+
+-- Nested parameterized types, and a member whose name is the dummy name
+G6{UTF8String:r} ::= SEQUENCE { m G1{r} }
+H6 ::= G6{"ef"}
+G7{UTF8String:x} ::= SEQUENCE { a T DEFAULT { x x } }
+H7 ::= G7{"gh"}
+
+END
+
+ModuleDefaultBracedActualValues DEFINITIONS ::= BEGIN
+q UTF8String ::= "qq"
+END

@@ -1,0 +1,19 @@
+
+-- OK: Everything is fine
+
+-- Values of the types which the objects give (X.681 11.8).
+
+ModuleVTValueSettingOK DEFINITIONS ::= BEGIN
+
+	C ::= CLASS { &T, &v &T }
+	Small ::= INTEGER (0..3)
+	n INTEGER ::= 2
+	a C ::= { &T Small, &v n }
+	b C ::= { &v "2020-12-01", &T DATE }
+	c C ::= { &T CHOICE { x INTEGER }, &v x : -3 }
+	d C ::= { &T SEQUENCE OF INTEGER, &v { } }
+	e C ::= { &T REAL, &v -1.5 }
+	f C ::= { &T BIT STRING { f(0) }, &v { f } }
+	S C ::= { a | b | c | d | e | f }
+
+END

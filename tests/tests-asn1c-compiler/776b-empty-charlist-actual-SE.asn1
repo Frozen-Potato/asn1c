@@ -1,0 +1,11 @@
+
+-- SE: Semantic error
+
+-- An empty list as the actual parameter which is a character string DEFAULT (X.680 41.8).
+
+ModuleEmptyCharlistActual DEFINITIONS ::= BEGIN
+
+	P{IA5String:x} ::= SEQUENCE { a IA5String DEFAULT x }
+	Q ::= P{ {} }
+
+END

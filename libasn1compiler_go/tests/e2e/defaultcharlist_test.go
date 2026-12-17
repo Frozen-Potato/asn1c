@@ -139,3 +139,23 @@ func TestDefaultCharlistNested(t *testing.T) {
 		t.Fatalf("decode of DlInst: %+v, %v", iback, err)
 	}
 }
+
+// A CharacterStringList inside a constructed DEFAULT (DlDeep): a value equal to
+// the DEFAULT is omitted, and an absent member takes it. Two preamble bits,
+// then the INTEGER n (aligned): 00 01 05.
+func TestDefaultCharlistConstructed(t *testing.T) {
+	v := &dl.DlDeep{A: dl.DlT{X: "abx"}, B: dl.DlDeepB{"cA", "d"}, N: 5}
+	b, err := v.Encode()
+	if err != nil || !bytes.Equal(b, []byte{0, 1, 5}) {
+		t.Fatalf("defaults: % x, %v, want 00 01 05", b, err)
+	}
+	got, err := dl.DecodeDlDeep(b)
+	if err != nil || got.A.X != "abx" || len(got.B) != 2 || got.B[0] != "cA" || got.B[1] != "d" {
+		t.Fatalf("decode of the defaults: %+v, %v", got, err)
+	}
+	v.A.X = "ab"
+	b, err = v.Encode()
+	if err != nil || !bytes.Equal(b, []byte{0x80, 2, 'a', 'b', 1, 5}) {
+		t.Fatalf("a other than the default: % x, %v", b, err)
+	}
+}

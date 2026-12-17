@@ -1,0 +1,14 @@
+-- OK: Everything is fine
+
+-- The string of SETTINGS is a "simplestring" (X.680 12.16): its ends of line
+-- are spacing, they are not removed with the spacing next to them as in a
+-- "cstring" (X.680 12.14.1). TIME and SETTINGS are not generated yet.
+
+ModuleCstringSettings DEFINITIONS ::= BEGIN
+
+Dates ::= TIME (SETTINGS "Basic=Date
+   Date=YMD
+Year=Basic")
+Same ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+
+END

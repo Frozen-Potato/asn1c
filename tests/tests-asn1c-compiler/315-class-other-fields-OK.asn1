@@ -46,13 +46,13 @@ BEGIN
 		&obj	Inner OPTIONAL,
 		&Objs	Inner OPTIONAL
 	} WITH SYNTAX {
-		ID &id VALUE &Value [VV &vv] [SET &Set] [OBJECT &obj] [OBJECTS &Objs]
+		ID &id VALUE &Value [VV &vv] [VSET &Set] [OBJ &obj] [OBJECTS &Objs]
 	}
 
 	W CW ::= {
-		{ ID 1 VALUE BOOLEAN VV TRUE SET { 1 | 2 | 3 } OBJECT in1 } |
+		{ ID 1 VALUE BOOLEAN VV TRUE VSET { 1 | 2 | 3 } OBJ in1 } |
 		{ ID 2 VALUE INTEGER (0..9) OBJECTS { in1 | in2 } } |
-		{ ID 3 VALUE NULL VV NULL OBJECT { &key 7 } OBJECTS { InnerSet } } |
+		{ ID 3 VALUE NULL VV NULL OBJ { &key 7 } OBJECTS { InnerSet } } |
 		{ ID 4 VALUE BOOLEAN }
 	}
 

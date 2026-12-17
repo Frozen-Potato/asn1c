@@ -1,0 +1,47 @@
+-- OK: Everything is fine
+
+-- A "cstring" which spans more than one line (X.680 12.14.1): the spacing
+-- characters next to an end of line, and the end of line, are not part of the
+-- character string. A member equal to such a DEFAULT is omitted (X.690 11.5,
+-- X.691 19.5). Test: check-778.
+--
+-- The strings below hold the bytes the standard names: CARRIAGE RETURN (13),
+-- VERTICAL TABULATION (11), FORM FEED (12) and NO-BREAK SPACE (C2 A0) next to
+-- an end of line, besides LINE FEED, SPACE and HORIZONTAL TABULATION.
+
+ModuleCstringMultiline DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+r IA5String ::= "a
+   b"
+v IA5String (SIZE(2)) ::= "a
+	 b"
+A ::= SEQUENCE { a IA5String (SIZE(2)) DEFAULT "a  
+   b" }
+B ::= SEQUENCE { a IA5String (SIZE(2)) DEFAULT "a
+ 	 b" }
+C ::= SEQUENCE { a IA5String (SIZE(2)) DEFAULT "a  b" }
+D ::= SEQUENCE { a IA5String (SIZE(2)) DEFAULT "a  b" }
+E ::= SEQUENCE { a IA5String (SIZE(2)) DEFAULT "a		b" }
+F ::= SEQUENCE { a UTF8String (SIZE(2)) DEFAULT "a 
+ b" }
+G ::= SEQUENCE { a UTF8String (SIZE(3)) DEFAULT "a b" }
+H ::= SEQUENCE { a IA5String (SIZE(3)) DEFAULT "a""
+
+   
+b" }
+I ::= SEQUENCE { a IA5String (SIZE(2)) DEFAULT r }
+J ::= SEQUENCE { a IA5String (SIZE(2)) DEFAULT "ab
+  " }
+K ::= SEQUENCE { a UTF8String (SIZE(2)) DEFAULT "é
+é" }
+L ::= SEQUENCE { a IA5String (SIZE(2)) DEFAULT { "a
+ ", "b" } }
+T ::= IA5String (FROM("a
+ b"))
+U ::= IA5String ("a
+ b" | "b")
+P ::= IA5String (PATTERN "a
+ b")
+M ::= SEQUENCE { a T DEFAULT "ba", b U DEFAULT "ab", c P DEFAULT "ab" }
+
+END

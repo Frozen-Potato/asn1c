@@ -18,9 +18,9 @@ BEGIN
 	InnerSet INNER ::= { in1 }
 	CL ::= CLASS { &id INTEGER (1..6) UNIQUE, &Value, &vv &Value OPTIONAL,
 		&obj INNER OPTIONAL, &Objs INNER OPTIONAL, &Set INTEGER (0..9) OPTIONAL }
-		WITH SYNTAX { ID &id VALUE &Value [VV &vv] [OBJECT &obj]
-			[OBJECTS &Objs] [SET &Set] }
-	S CL ::= { { ID 1 VALUE BOOLEAN OBJECT ot1 } }
+		WITH SYNTAX { ID &id VALUE &Value [VV &vv] [OBJ &obj]
+			[OBJECTS &Objs] [VSET &Set] }
+	S CL ::= { { ID 1 VALUE BOOLEAN OBJ ot1 } }
 	T ::= SEQUENCE { id CL.&id({S}), v CL.&Value({S}{@id}) }
 
 END

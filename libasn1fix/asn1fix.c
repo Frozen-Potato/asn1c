@@ -343,9 +343,6 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 		ret = asn1f_recurse_expr(arg, asn1f_fix_bit_string);
 		RET2RVAL(ret, rvalue);
 
-		ret = asn1f_recurse_expr(arg, asn1f_fix_cstring);
-		RET2RVAL(ret, rvalue);
-
 		assert(arg->expr == expr);
 	}
 
@@ -1711,6 +1708,14 @@ extract_charlist_reference(arg_t *arg, const asn1p_value_t *list,
     return extract_string_value(arg, part, etype, depth, buf, len, cap);
 }
 
+/* "{ }", with nothing but white space and comments inside */
+static int
+empty_braces(const asn1p_value_t *v) {
+    const char *p, *end;
+    if(v->type != ATV_UNPARSED || !unbrace_value(v, &p, &end)) return 0;
+    return skip_value_space(p, end) == end;
+}
+
 /* Parse one string list without changing its source notation. */
 static int
 extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
@@ -1829,6 +1834,35 @@ asn1f_charlist_string(arg_t *arg, const asn1p_value_t *v,
 }
 
 /*
+ * The text of the CharacterStringList v (X.680 41.8), written in the module
+ * mod (in expr), for a value of the string type etype: an ATV_STRING value,
+ * or NULL when v is no such list or its text is not known.
+ */
+asn1p_value_t *
+asn1f_charlist_value(asn1p_t *asn, struct asn1_namespace_s *ns,
+                     asn1p_module_t *mod, asn1p_expr_t *expr,
+                     const asn1p_value_t *v, asn1p_expr_type_e etype) {
+	arg_t arg;
+	asn1p_value_t string;
+	asn1p_value_t *nv;
+
+	memset(&arg, 0, sizeof(arg));
+	arg.asn = asn;
+	arg.ns = ns;
+	arg.mod = mod;
+	arg.expr = expr;
+	arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
+	arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
+	memset(&string, 0, sizeof(string));
+	if(asn1f_charlist_string(&arg, v, etype, &string) <= 0)
+		return NULL;
+	nv = asn1p_value_frombuf((char *)string.value.string.buf,
+				 string.value.string.size, 1);
+	free(string.value.string.buf);
+	return nv;
+}
+
+/*
  * A restricted character string DEFAULT written as a CharacterStringList
  * (X.680 41.8, 25.12) is replaced by the quoted string of the same text, so
  * that the generators treat it like one. Returns 1 when it was replaced. The
@@ -1839,7 +1873,6 @@ asn1f_default_charlist_to_string(asn1p_t *asn, struct asn1_namespace_s *ns,
                                  asn1p_module_t *mod, asn1p_expr_t *expr) {
 	arg_t arg;
 	asn1p_value_t *dv = expr->marker.default_value;
-	asn1p_value_t string;
 	asn1p_value_t *nv;
 	asn1p_expr_t *tt;
 
@@ -1855,12 +1888,7 @@ asn1f_default_charlist_to_string(asn1p_t *asn, struct asn1_namespace_s *ns,
 	tt = asn1f_find_terminal_type(&arg, expr);
 	if(!tt || !(tt->expr_type & ASN_STRING_MASK))
 		return 0;
-	memset(&string, 0, sizeof(string));
-	if(asn1f_charlist_string(&arg, dv, tt->expr_type, &string) <= 0)
-		return 0;
-	nv = asn1p_value_frombuf((char *)string.value.string.buf,
-				 string.value.string.size, 1);
-	free(string.value.string.buf);
+	nv = asn1f_charlist_value(asn, ns, mod, expr, dv, tt->expr_type);
 	if(!nv)
 		return 0;
 	asn1p_value_free(dv);
@@ -2088,6 +2116,19 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				dv->type == ATV_TUPLE ? "IA5String types"
 				: "UniversalString, UTF8String or BMPString types");
 		}
+		return -1;
+	}
+	/*
+	 * X.680 41.8: CharacterStringList ::= "{" CharSyms "}", CharSyms being
+	 * at least one CharsDefn: an empty list is no character string value.
+	 */
+	if((etype & ASN_STRING_MASK) && empty_braces(dv)) {
+		FATAL("The %s {} of \"%s\" at line %d%s is not a value of its "
+			"character string type: a character string list has at "
+			"least one item (X.680 41.8)",
+			param_of ? "actual parameter" : kind,
+			expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+			default_instance_of(expr, instbuf, sizeof(instbuf)));
 		return -1;
 	}
 	if((etype & ASN_STRING_MASK) && dv->type == ATV_UNPARSED) {
@@ -2412,6 +2453,65 @@ asn1f_check_ioc_cell_value(arg_t *arg, asn1p_expr_t *fld, asn1p_expr_t *ft,
 	return ret;
 }
 
+/*
+ * The value of a variable-type value field is a value of the type which the
+ * same object gives in the linked type field (X.681 9.8, 11.8). A setting
+ * or a type which is not known is left alone.
+ */
+static int
+asn1f_check_variable_cell(arg_t *arg, asn1p_ioc_row_t *row, size_t c) {
+	asn1p_expr_t *fld = row->column[c].field;
+	asn1p_expr_t *type = NULL;
+	const char *setting = row->column[c].setting;
+	size_t i;
+
+	if(!fld || !fld->reference || fld->reference->comp_count != 1)
+		return 0;
+	for(i = 0; i < row->columns; i++) {
+		if(row->column[i].field->expr_type == A1TC_CLASSFIELD_TFS
+		   && !strcmp(row->column[i].field->Identifier,
+			      fld->reference->components[0].name))
+			type = row->column[i].value;
+	}
+	if(!type) return 0;
+
+	while(setting) {
+		const char *next = strchr(setting, '\1');
+		int len = next ? (int)(next - setting) : (int)strlen(setting);
+		size_t size = len + 64;
+		char *text = malloc(size);
+		asn1p_t *asn;
+		int n, ret = 0;
+
+		if(!text) return -1;
+		n = snprintf(text, size,
+			     "M DEFINITIONS ::=\nBEGIN\nv NULL ::= %.*s\nEND\n",
+			     len, setting);
+		asn = asn1p_parse_buffer(text, n,
+					 arg->expr->module->source_file_name,
+					 arg->expr->_lineno, A1P_NOFLAGS);
+		free(text);
+		if(asn) {
+			asn1p_module_t *mod = TQ_FIRST(&(asn->modules));
+			asn1p_expr_t *val =
+				mod ? TQ_REMOVE(&(mod->members), next) : NULL;
+			if(val) {
+				val->parent_expr = NULL;
+				asn1p_expr_set_source(val, arg->expr->module,
+						      arg->expr->_lineno);
+				if(val->value)
+					ret = asn1f_check_ioc_cell_value(
+						arg, fld, type, val, val->value);
+				asn1p_expr_free(val);
+			}
+			asn1p_delete(asn);
+		}
+		if(ret) return ret;
+		setting = next ? next + 1 : NULL;
+	}
+	return 0;
+}
+
 static int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	int ret = 0;
@@ -2440,6 +2540,11 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 				asn1p_expr_t *val = row->column[c].value;
 				asn1p_expr_t *fld = row->column[c].field;
 				asn1p_expr_t *ft;
+				if(fld && fld->expr_type == A1TC_CLASSFIELD_VTVFS
+				   && row->column[c].setting) {
+					ret = asn1f_check_variable_cell(arg, row, c);
+					if(ret) return ret;
+				}
 				if(!val || !fld) continue;
 				ft = TQ_FIRST(&(fld->members));
 				if(!ft) continue;
@@ -2918,18 +3023,34 @@ value_identifier_end(const char *p, const char *end) {
 }
 
 /* An unqualified DefinedValue is an entire comma-separated list part. */
+/*
+ * Does the text of the braced value v mention the identifier `name`, at any
+ * depth and outside strings and comments? (A component name counts too: only
+ * a reader of a value position looks the name up.)
+ */
 int
-asn1f_charlist_has_ref(const asn1p_value_t *v, const char *name) {
-	const char *p, *end, *start, *stop;
+asn1f_braced_mentions(const asn1p_value_t *v, const char *name) {
+	const char *p, *end;
 	size_t len = strlen(name);
 
 	if(!unbrace_value(v, &p, &end)) return 0;
-	while(next_braced_value(&p, end, &start, &stop) > 0) {
-		const char *name_end = value_identifier_end(start, stop);
-		if((size_t)(name_end - start) == len
-		   && memcmp(start, name, len) == 0
-		   && skip_value_space(name_end, stop) == stop)
-			return 1;
+	while((p = skip_value_space(p, end)) < end) {
+		if(*p == '"' || *p == '\'') {
+			char quote = *p++;
+			while(p < end && *p != quote) p++;
+			if(p < end) p++;
+		} else if(isalnum((unsigned char)*p)) {
+			const char *start = p;
+			while(p < end && (isalnum((unsigned char)*p)
+			      || (*p == '-' && p + 1 < end
+				  && isalnum((unsigned char)p[1]))))
+				p++;
+			if((size_t)(p - start) == len
+			   && memcmp(start, name, len) == 0)
+				return 1;
+		} else {
+			p++;
+		}
 	}
 	return 0;
 }
@@ -5026,8 +5147,6 @@ asn1f_fix_late_specializations(arg_t *arg, int with_phase_2) {
                             asn1f_fix_constr_autotag);
                         RET2RVAL(ret, rvalue);
                         ret = asn1f_recurse_expr(arg, asn1f_fix_bit_string);
-                        RET2RVAL(ret, rvalue);
-                        ret = asn1f_recurse_expr(arg, asn1f_fix_cstring);
                         RET2RVAL(ret, rvalue);
                         ret = asn1f_recurse_expr(arg,
                             asn1f_check_constr_tags_distinct);

@@ -37,4 +37,12 @@ DlList ::= SEQUENCE OF SEQUENCE { z UTF8String DEFAULT { "a", "b" }, q INTEGER }
 DlParam{UTF8String:p} ::= SEQUENCE { a UTF8String (SIZE(3)) DEFAULT { p, "x" } }
 DlInst ::= DlParam{"ab"}
 
+-- A list inside a constructed DEFAULT
+DlT ::= SEQUENCE { x UTF8String }
+DlDeep ::= SEQUENCE {
+    a   DlT DEFAULT { x { "ab", "x" } },
+    b   SEQUENCE OF UTF8String DEFAULT { { "c", {0,0,0,65} }, "d" },
+    n   INTEGER
+}
+
 END

@@ -63,6 +63,7 @@ static struct AssignedIdentifier *saved_aid;
 
 static asn1p_value_t *_convert_bitstring2binary(char *str, int base);
 static void _fixup_anonymous_identifier(asn1p_expr_t *expr);
+static int wsyntx_reserved_word(const char *word);
 
 static asn1p_module_t *currentModule;
 #define	NEW_EXPR()	(asn1p_expr_new(yylineno, currentModule))
@@ -173,6 +174,7 @@ static asn1p_module_t *currentModule;
 	struct {
 		char *buf;
 		int len;
+		int folded;	/* a "cstring": it had an end of line */
 	}	tv_opaque;
 	struct {
 		char *name;
@@ -1473,6 +1475,12 @@ WithSyntaxToken:
 		$$->type = WC_WHITESPACE;
 	}
 	| TOK_Literal {
+		if(wsyntx_reserved_word($1))
+		{
+			fprintf(stderr, "ERROR: \"%s\" at line %d is a reserved word which "
+				"must not be a literal of WITH SYNTAX\n", $1, yylineno);
+			return asn1p_report("Forbidden WITH SYNTAX literal (X.681 10.6)");
+		}
 		$$ = asn1p_wsyntx_chunk_fromstring($1, 0);
 	}
 	| PrimitiveFieldReference {
@@ -1938,6 +1946,7 @@ RestrictedCharacterStringValue:
 	TOK_cstring {
 		$$ = asn1p_value_frombuf($1.buf, $1.len, 0);
 		checkmem($$);
+		$$->string_folded = $1.folded;
 	}
 	| TOK_tuple {
 		$$ = asn1p_value_fromint($1);
@@ -3064,6 +3073,24 @@ yyerror(void **param, const char *msg) {
 			"(X.680 12.2.2)\n", asn1p_text);
 	}
 	return asn1p_report(msg);
+}
+
+/* The words which X.681 10.6 bars from the "Literal"s of a defined syntax */
+static int
+wsyntx_reserved_word(const char *word) {
+	static const char *const reserved[] = {
+		"ABSTRACT-SYNTAX", "BIT", "BOOLEAN", "CHARACTER", "CHOICE",
+		"CONTAINING", "DATE", "DATE-TIME", "DURATION", "EMBEDDED",
+		"END", "ENUMERATED", "EXTERNAL", "FALSE", "INSTANCE",
+		"INTEGER", "MINUS-INFINITY", "NOT-A-NUMBER", "NULL",
+		"OBJECT", "OCTET", "OID-IRI", "PLUS-INFINITY", "REAL",
+		"RELATIVE-OID", "RELATIVE-OID-IRI", "SEQUENCE", "SET",
+		"TIME", "TIME-OF-DAY", "TRUE", "TYPE-IDENTIFIER"
+	};
+	size_t i;
+	for(i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++)
+		if(strcmp(word, reserved[i]) == 0) return 1;
+	return 0;
 }
 
 static int

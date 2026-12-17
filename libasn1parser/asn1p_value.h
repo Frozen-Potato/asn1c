@@ -65,6 +65,12 @@ typedef struct asn1p_value_s {
 	/* Actual parameters referenced by name in an opaque character list. */
 	struct asn1p_expr_s *charlist_actuals;
 	int unresolved_charlist;
+	/*
+	 * ATV_STRING read as a "cstring" which had an end of line (X.680
+	 * 12.14.1): the text is folded, but it was not written as a "tstring"
+	 * of a time type (X.680 12.18), which has none.
+	 */
+	int string_folded;
 
 	/*
 	 * ATV_REAL read from the source: the number as it was written (the
@@ -95,6 +101,22 @@ asn1p_value_t *asn1p_value_fromref(asn1p_ref_t *ref, int do_copy);
 asn1p_value_t *asn1p_value_fromconstr(struct asn1p_constraint_s *ct, int dc);
 asn1p_value_t *asn1p_value_frombits(uint8_t *bits, int size_in_bits, int dc);
 asn1p_value_t *asn1p_value_frombuf(char *buffer, int size, int do_copy);
+
+/*
+ * The text of a "cstring" as written (X.680 12.14.1): the spacing characters
+ * (HORIZONTAL TABULATION, SPACE, NO-BREAK SPACE) next to an end of line (any
+ * combination of LINE FEED, VERTICAL TABULATION, FORM FEED, CARRIAGE RETURN)
+ * and the end of line itself are not part of the character string.
+ * Folds buf in place, returns the new length, and terminates it.
+ */
+size_t asn1p_cstring_fold(char *buf, size_t len);
+
+/*
+ * The text of a "simplestring" (X.680 12.16, the string of SETTINGS): the
+ * characters representing an end of line are treated as spacing, each run
+ * of them is one SPACE. Same calling convention.
+ */
+size_t asn1p_simplestring_fold(char *buf, size_t len);
 asn1p_value_t *asn1p_value_fromdouble(double);
 /* The lexer tells the text of the realnumber it has just read (see above). */
 void asn1p_value_note_real_text(const char *text);

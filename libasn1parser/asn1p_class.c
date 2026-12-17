@@ -125,6 +125,8 @@ asn1p_ioc_row_clone(asn1p_ioc_row_t *src) {
 		}
 		row->column[i].new_ref = 1;
 		row->column[i].given = src->column[i].given;
+		if(src->column[i].setting)
+			row->column[i].setting = strdup(src->column[i].setting);
 	}
 
 	return row;
@@ -144,6 +146,7 @@ asn1p_ioc_row_delete(asn1p_ioc_row_t *row) {
 					row->column[i].value->reference = NULL;
 				}
 				asn1p_expr_free(row->column[i].value);
+				free(row->column[i].setting);
 			}
 			free(row->column);
 		}

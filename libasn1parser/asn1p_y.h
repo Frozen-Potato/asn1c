@@ -178,7 +178,7 @@ extern int asn1p_debug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 141 "asn1p_y.y"
+#line 142 "asn1p_y.y"
 
 	asn1p_t			*a_grammar;
 	asn1p_module_flags_e	 a_module_flags;
@@ -214,13 +214,14 @@ union YYSTYPE
 	struct {
 		char *buf;
 		int len;
+		int folded;	/* a "cstring": it had an end of line */
 	}	tv_opaque;
 	struct {
 		char *name;
 		struct asn1p_type_tag_s tag;
 	} tv_nametag;
 
-#line 224 "asn1p_y.h"
+#line 225 "asn1p_y.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

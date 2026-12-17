@@ -1,0 +1,18 @@
+
+-- OK: Everything is fine
+
+-- Empty braces which are values of other types than character strings.
+
+ModuleEmptyBraces DEFINITIONS ::= BEGIN
+
+	S ::= SEQUENCE OF INTEGER
+	s S ::= { }
+	T ::= SET OF IA5String
+	t T ::= { }
+	b BIT STRING ::= { }
+	U ::= SEQUENCE { a IA5String OPTIONAL }
+	u U ::= { }
+	P{Type, Type:x} ::= SEQUENCE { a Type DEFAULT x }
+	Q ::= P{ SEQUENCE OF INTEGER, {} }
+
+END

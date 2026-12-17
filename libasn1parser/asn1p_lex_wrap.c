@@ -28,9 +28,11 @@
 #include "asn1p_y.h"
 
 int asn1p_lex(void);
+int asn1p_lex_wrap_after_settings(void);
 int asn1p_lex_raw(void);
 void asn1p_lexer_hack_push_opaque_state(void);
 void asn1p_lexer_hack_pop_state(void);
+void asn1p_lexer_hack_reset(void);
 const char *asn1p_lexer_yytext(void);
 void asn1p_lexer_hack_push_encoding_control(void);
 void asn1p_lex_wrap_reset(void);
@@ -58,11 +60,18 @@ static int ec_pending;		/* push encoding_control before next raw lex */
 
 void
 asn1p_lex_wrap_reset(void) {
+	asn1p_lexer_hack_reset();
 	q_head = q_count = 0;
 	prev_tok = prev_prev = objset_open = pop_opaque = 0;
 	pset_depth = pset_first = 0;
 	mod_enc_ref = ENC_TAG;
 	in_mod_hdr = hdr_enc_kind = ws_depth = ec_pending = 0;
+}
+
+/* Is the token being read the one after SETTINGS (its string is a "simplestring")? */
+int
+asn1p_lex_wrap_after_settings(void) {
+	return prev_tok == TOK_SETTINGS;
 }
 
 static void
@@ -1094,6 +1103,35 @@ again:
 			if(first == '{') asn1p_lexer_hack_push_opaque_state();
 			t = push_braced_value_opaque(first, &value, asn1p_lexer_yytext(),
 			                             0, NULL, NULL, 0, NULL, NULL);
+		} else if(first == TOK_typereference
+		          || first == TOK_capitalreference) {
+			/* "{ Module.value, ... }": a list whose first item is an
+			 * external value reference (X.680 41.8), not a table
+			 * constraint. */
+			char *raw1 = strdup(asn1p_lexer_yytext());
+			YYSTYPE dot;
+			int second = asn1p_lex_raw();
+			dot = asn1p_lval;
+			if(second <= 0) { free(raw1); return -1; }
+			if(second == '.') {
+				YYSTYPE name;
+				int third = asn1p_lex_raw();
+				name = asn1p_lval;
+				if(third <= 0) { free(raw1); return -1; }
+				if(third == TOK_identifier) {
+					t = push_braced_value_opaque(first, &value,
+					    raw1, second, &dot, ".",
+					    third, &name, asn1p_lexer_yytext());
+				} else {
+					q_push(first, &value);
+					q_push(second, &dot);
+					q_push(third, &name);
+				}
+			} else {
+				q_push(first, &value);
+				q_push(second, &dot);
+			}
+			free(raw1);
 		} else {
 			q_push(first, &value);
 		}

@@ -5181,8 +5181,38 @@ oid_push(oid_vec_t *v, unsigned long long x) {
 	return 1;
 }
 
+/*
+ * The actual parameters of the braced value whose text is being read, when it
+ * is written in a parameterized type (X.683 8.4): a dummy reference in the
+ * text stands for them, not for a value of the module with that name.
+ */
+static asn1p_expr_t *xd_actuals;
+
+static asn1p_expr_t *
+xd_binding(const char *name) {
+	asn1p_expr_t *b;
+	if(!xd_actuals) return NULL;
+	TQ_FOR(b, &(xd_actuals->members), next) {
+		if(b->Identifier && !strcmp(b->Identifier, name)) return b;
+	}
+	return NULL;
+}
+
 static int oid_append(arg_t *arg, asn1p_expr_t *ctx, const asn1p_value_t *dv,
 		int relative, oid_vec_t *v, int depth);
+
+/* The arcs of the value f, whose text reads its own names */
+static int
+oid_append_of(arg_t *arg, asn1p_expr_t *f, int relative, oid_vec_t *v,
+		int depth) {
+	asn1p_expr_t *saved = xd_actuals;
+	int ok;
+	xd_actuals = f->value && f->value->type == ATV_UNPARSED
+		? f->value->charlist_actuals : NULL;
+	ok = oid_append(arg, f, f->value, relative, v, depth);
+	xd_actuals = saved;
+	return ok;
+}
 
 /* Look the value `name` (or `ref0`) up from `ctx`; its terminal type goes to *tt. */
 static asn1p_expr_t *
@@ -5190,6 +5220,21 @@ oid_lookup(arg_t *arg, asn1p_expr_t *ctx, const char *name,
 		const asn1p_ref_t *ref0, asn1p_expr_type_e *tt) {
 	asn1p_ref_t *ref = NULL;
 	asn1p_expr_t *found, *term = NULL;
+	if(!ref0 && (found = xd_binding(name))) {
+		const asn1p_value_t *av = found->value;
+		*tt = A1TC_INVALID;
+		if(!av) return NULL;
+		if(av->type == ATV_REFERENCED) {
+			asn1p_expr_t *saved = xd_actuals;
+			xd_actuals = NULL;	/* written outside */
+			found = oid_lookup(arg, found, NULL, av->value.reference, tt);
+			xd_actuals = saved;
+			return found;
+		}
+		if(av->type == ATV_INTEGER) *tt = ASN_BASIC_INTEGER;
+		else if(av->type == ATV_UNPARSED) *tt = ASN_BASIC_OBJECT_IDENTIFIER;
+		return found;
+	}
 	if(!ref0) {
 		ref = asn1p_ref_new(0, ctx->module);
 		if(!ref) return NULL;
@@ -5259,7 +5304,7 @@ oid_append(arg_t *arg, asn1p_expr_t *ctx, const asn1p_value_t *dv, int relative,
 				relative ? "a RELATIVE-OID" : "an OBJECT IDENTIFIER");
 			return 0;
 		}
-		return oid_append(arg, f, f->value, relative, v, depth + 1);
+		return oid_append_of(arg, f, relative, v, depth + 1);
 	}
 	if(!dv || dv->type != ATV_UNPARSED) {
 		snprintf(oid_msg, sizeof(oid_msg), "the DEFAULT of %s must be "
@@ -5362,11 +5407,11 @@ oid_append(arg_t *arg, asn1p_expr_t *ctx, const asn1p_value_t *dv, int relative,
 								"IDENTIFIER", name);
 							return 0;
 						}
-						if(!oid_append(arg, f, f->value, 0, v, depth + 1))
+						if(!oid_append_of(arg, f, 0, v, depth + 1))
 							return 0;
 						continue;
 					} else if(tt == ASN_BASIC_RELATIVE_OID) {
-						if(!oid_append(arg, f, f->value, 1, v, depth + 1))
+						if(!oid_append_of(arg, f, 1, v, depth + 1))
 							return 0;
 						continue;
 					} else if(tt == ASN_BASIC_INTEGER) {
@@ -5513,6 +5558,8 @@ typedef struct {
 	const asn1p_value_t *cdv;	/* CHOICE: or the parsed value */
 	int lit;		/* INT: a number as written, not an enumerator name
 				 * that the fixer turned into its number */
+	int from_dv;		/* made of a parsed value, not of text in one */
+	asn1p_expr_t *actuals;	/* and that value's actual parameters */
 } xv_t;
 
 typedef struct { const char *p, *e; } xd_range_t;
@@ -5610,6 +5657,7 @@ xd_is_plain_integer(const char *s) {
 static int
 xv_from_dv(const asn1p_value_t *dv, xv_t *v, const char *path) {
 	memset(v, 0, sizeof(*v));
+	v->from_dv = 1;
 	if(!dv)
 		return xd_fail(path, "the parser kept no value here");
 	switch(dv->type) {
@@ -5668,6 +5716,7 @@ xv_from_dv(const asn1p_value_t *dv, xv_t *v, const char *path) {
 		const char *p, *e;
 		if(!default_unbrace(dv, &p, &e))
 			return xd_fail(path, "the value is not written in braces");
+		v->actuals = dv->charlist_actuals;
 		v->k = XV_BRACE;
 		v->p = p;
 		v->e = e;
@@ -5724,6 +5773,8 @@ xv_from_text(const char *p, const char *e, xv_t *v, const char *path) {
 			free(s);
 			return xd_fail(path, "malformed string value");
 		}
+		/* the text of a braced value is as written (X.680 12.14.1) */
+		n = asn1p_cstring_fold((char *)s, n);
 		v->k = XV_STR;
 		v->s = s;
 		v->sl = n;
@@ -6069,6 +6120,30 @@ xd_deref(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, const char *name,
 		shown = nm;
 	} else {
 		shown = asn1f_printable_reference(ref);
+	}
+	if(!ref && (f = xd_binding(nm))) {
+		/* a dummy reference: the actual parameter (X.683 8.4) */
+		if(!f->value)
+			return xd_fail(path, "the actual parameter of `%s` is not a value", nm);
+		if(!xv_from_dv(f->value, &nv, path)) return 0;
+		if(nv.k == XV_REF && nv.ref->comp_count == 1
+		   && (term->expr_type == ASN_BASIC_ENUMERATED
+		       || term->expr_type == ASN_BASIC_INTEGER)) {
+			/* may be an enumerator or a named number of the type */
+			asn1p_expr_t *m;
+			TQ_FOR(m, &(term->members), next) {
+				if(m->Identifier && !strcmp(m->Identifier,
+						nv.ref->components[0].name)) {
+					nv.k = XV_IDENT;
+					nv.p = m->Identifier;
+					nv.e = nv.p + strlen(nv.p);
+					break;
+				}
+			}
+		}
+		r = xd_conv(arg, f, term, &nv, x, path, depth + 1);
+		xv_free(&nv);
+		return r;
 	}
 	f = oid_lookup(arg, ctx, ref ? NULL : nm, ref, &tt);
 	if(!f)
@@ -6685,7 +6760,7 @@ out:
 }
 
 static int
-xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
+xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		const char *path, int depth) {
 	asn1p_expr_t *term = xd_terminal(arg, te);
 	asn1p_expr_type_e t;
@@ -6770,6 +6845,9 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 						&& xd_puts(x, "/>");
 				}
 			}
+			if(xd_actuals)
+				return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x,
+						path, depth);
 			return xd_fail_fatal(path, "`%.*s` is not an enumerator of the type",
 				(int)(v->e - v->p), v->p);
 		}
@@ -6860,6 +6938,14 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		size_t i;
 		int ok;
 		memset(&tmp, 0, sizeof(tmp));
+		if(v->k == XV_IDENT && xd_actuals && (size_t)(v->e - v->p) < 128) {
+			char nm[128];
+			memcpy(nm, v->p, v->e - v->p);
+			nm[v->e - v->p] = '\0';
+			if(xd_binding(nm))
+				return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x,
+						path, depth);
+		}
 		if(v->k == XV_BRACE) {
 			tmp.type = ATV_UNPARSED;
 			tmp.value.string.buf = (uint8_t *)(uintptr_t)v->op;
@@ -6950,12 +7036,32 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(v->k == XV_IDENT)
 				return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x,
 					path, depth);
-			if(v->k != XV_STR)
-				return xd_fail(path, "only a quoted string value is converted "
-					"for a character string type");
 			if(default_string_width(t) > 1)
 				return xd_fail(path, "BMPString / UniversalString values are not "
 					"converted inside a constructed DEFAULT");
+			if(v->k == XV_BRACE && (t & ASN_STRING_MASK)) {
+				/* a CharacterStringList (X.680 41.8) is that text */
+				asn1p_value_t list, *text;
+				memset(&list, 0, sizeof(list));
+				list.type = ATV_UNPARSED;
+				list.value.string.buf = (uint8_t *)(uintptr_t)v->op;
+				list.value.string.size = (int)(v->oe - v->op);
+				list.charlist_actuals = xd_actuals;
+				list.unparsed_module = xd_actuals ? ctx->module : NULL;
+				text = asn1f_charlist_value(arg->asn, arg->ns, ctx->module,
+						ctx, &list, t);
+				if(text) {
+					xv_t sv;
+					int r = xv_from_dv(text, &sv, path)
+						&& xd_conv(arg, ctx, te, &sv, x, path, depth + 1);
+					asn1p_value_free(text);
+					return r;
+				}
+			}
+			if(v->k != XV_STR)
+				return xd_fail(path, "only a quoted string value or a list of "
+					"characters and strings is converted for a character "
+					"string type");
 			{
 				/* UTF8String counts code points */
 				size_t k, cnt = 0;
@@ -6980,6 +7086,17 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
  * The XER text of the DEFAULT of `expr` (a member of SEQUENCE, SET,
  * SEQUENCE OF or SET OF type), without the enclosing element.
  */
+static int
+xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
+		const char *path, int depth) {
+	asn1p_expr_t *saved = xd_actuals;
+	int r;
+	if(v->from_dv) xd_actuals = v->actuals;
+	r = xd_conv1(arg, ctx, te, v, x, path, depth);
+	xd_actuals = saved;
+	return r;
+}
+
 static int
 xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x) {
 	xv_t v;

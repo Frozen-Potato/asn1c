@@ -13,6 +13,9 @@ typedef struct asn1p_ioc_row_s {
 		int new_ref;
 		int given;	/* A setting was written for a field of a kind
 				 * whose value is not kept (value is NULL) */
+		char *setting;	/* The text of the settings of a variable-type
+				 * value field, '\1' between them, to be
+				 * checked against the type (X.681 11.8) */
 	} *column;
 	size_t columns;
 } asn1p_ioc_row_t;

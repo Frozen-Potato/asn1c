@@ -16,7 +16,7 @@ int asn1constraint_check_named_bit_contents(arg_t *arg,
 /* Interpret a restricted CharacterStringList for subtype checking. */
 int asn1f_charlist_string(arg_t *, const asn1p_value_t *, asn1p_expr_type_e,
                           asn1p_value_t *);
-int asn1f_charlist_has_ref(const asn1p_value_t *, const char *);
+int asn1f_braced_mentions(const asn1p_value_t *, const char *);
 
 /*
  * The number of a REAL value { mantissa M, base B, exponent E } (X.680 21.5,

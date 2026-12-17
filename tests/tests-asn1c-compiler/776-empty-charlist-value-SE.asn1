@@ -1,0 +1,10 @@
+
+-- SE: Semantic error
+
+-- An empty list is no character string value (X.680 41.8).
+
+ModuleEmptyCharlist DEFINITIONS ::= BEGIN
+
+	v IA5String ::= { }
+
+END

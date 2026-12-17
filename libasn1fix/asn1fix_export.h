@@ -49,6 +49,14 @@ asn1p_expr_t *asn1f_find_terminal_type_ex(asn1p_t *asn,
                                           asn1p_expr_t *tc);
 
 /*
+ * The text of a CharacterStringList (X.680 41.8) for a value of the string
+ * type etype, or NULL when it is not one or not known.
+ */
+asn1p_value_t *asn1f_charlist_value(asn1p_t *asn, struct asn1_namespace_s *ns,
+		asn1p_module_t *mod, asn1p_expr_t *expr, const asn1p_value_t *v,
+		asn1p_expr_type_e etype);
+
+/*
  * Replace a CharacterStringList DEFAULT of a character string member by the
  * quoted string of the same text (1: replaced).
  */

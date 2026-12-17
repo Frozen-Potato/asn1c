@@ -262,6 +262,27 @@ _asn1f_parse_object_text(arg_t *arg, asn1p_expr_t *eclass,
     return ret;
 }
 
+/*
+ * The row `from` repeats `to` and is dropped: its settings of variable-type
+ * value fields, which the comparison of rows does not see, stay to be checked.
+ */
+static void
+_asn1f_merge_settings(asn1p_ioc_row_t *to, const asn1p_ioc_row_t *from) {
+    for(size_t i = 0; i < to->columns && i < from->columns; i++) {
+        const char *add = from->column[i].setting;
+        char *old = to->column[i].setting;
+        char *both;
+        size_t len;
+        if(!add || (old && !strcmp(old, add))) continue;
+        len = (old ? strlen(old) + 1 : 0) + strlen(add) + 1;
+        both = malloc(len);
+        assert(both);
+        snprintf(both, len, "%s%s%s", old ? old : "", old ? "\1" : "", add);
+        free(old);
+        to->column[i].setting = both;
+    }
+}
+
 static int
 _asn1f_is_ioc_row_duplicate(asn1p_ioc_table_t *it, asn1p_ioc_row_t *row) {
     if(!it) {
@@ -276,6 +297,7 @@ _asn1f_is_ioc_row_duplicate(asn1p_ioc_table_t *it, asn1p_ioc_row_t *row) {
         case 1:
             continue;
         case 0:
+            _asn1f_merge_settings(it->row[i], row);
             return 1; /* Duplicate! */
         }
     }
@@ -2027,6 +2049,214 @@ _asn1f_find_literal(const uint8_t *buf, const uint8_t *bend,
     return NULL;
 }
 
+/*
+ * Where one "Setting" (X.681 11.7: a type, value, value set, object or object
+ * set) ends. Needed when the defined syntax has no literal before the next
+ * setting (X.681 10.8, 11.6), so that nothing but the notation itself says so.
+ */
+static const uint8_t *
+_asn1f_skip_space(const uint8_t *p, const uint8_t *bend) {
+    while(p < bend && isspace(*p)) p++;
+    return p;
+}
+
+/* Past the bracketed group that starts at p, strings skipped. */
+static const uint8_t *
+_asn1f_skip_group(const uint8_t *p, const uint8_t *bend) {
+    int depth = 0;
+    for(; p < bend; p++) {
+        if(*p == '"' || *p == '\'') {
+            uint8_t q = *p;
+            for(p++; p < bend && *p != q; p++);
+            if(p >= bend) break;
+        } else if(*p == '{' || *p == '(' || *p == '[') {
+            depth++;
+        } else if(*p == '}' || *p == ')' || *p == ']') {
+            if(--depth <= 0) return p + 1;
+        }
+    }
+    return bend;
+}
+
+static const uint8_t *
+_asn1f_word_end(const uint8_t *p, const uint8_t *bend) {
+    while(p < bend && (_asn1f_isident(*p) || *p == '&')) p++;
+    return p;
+}
+
+/* Past `word` if it is the next word after p, else p. */
+static const uint8_t *
+_asn1f_skip_word(const uint8_t *p, const uint8_t *bend, const char *word) {
+    const uint8_t *s = _asn1f_skip_space(p, bend);
+    const uint8_t *e = _asn1f_word_end(s, bend);
+    if((size_t)(e - s) == strlen(word) && !memcmp(s, word, e - s)) return e;
+    return p;
+}
+
+/*
+ * The "{" at p opens a named number or bit list, "{ name(n), ... }", and not
+ * the braced value of the next setting.
+ */
+static int
+_asn1f_named_list(const uint8_t *p, const uint8_t *bend) {
+    const uint8_t *s = _asn1f_skip_space(p + 1, bend);
+    const uint8_t *e = _asn1f_word_end(s, bend);
+    if(e == s || !islower(*s)) return 0;
+    e = _asn1f_skip_space(e, bend);
+    return e < bend && *e == '(';
+}
+
+static const uint8_t *
+_asn1f_setting_end(arg_t *arg, const uint8_t *buf, const uint8_t *bend) {
+    const uint8_t *p, *e, *n;
+    char name[128];
+    size_t len;
+
+    p = _asn1f_skip_space(buf, bend);
+    if(p >= bend) return p;
+    if(*p == '[') {	/* a tagged type */
+        p = _asn1f_skip_group(p, bend);
+        p = _asn1f_skip_word(p, bend, "IMPLICIT");
+        p = _asn1f_skip_word(p, bend, "EXPLICIT");
+        return _asn1f_setting_end(arg, p, bend);
+    }
+    if(*p == '{') return _asn1f_skip_group(p, bend);
+    if(*p == '"' || *p == '\'') {
+        uint8_t q = *p;
+        for(p++; p < bend && *p != q; p++);
+        if(p < bend) p++;
+        if(q == '\'' && p < bend && (*p == 'H' || *p == 'B')) p++;
+        return p;
+    }
+    if(*p == '-' || isdigit(*p)) {
+        if(*p == '-') p = _asn1f_skip_space(p + 1, bend);
+        while(p < bend && isdigit(*p)) p++;
+        if(p + 1 < bend && *p == '.' && isdigit(p[1]))
+            for(p++; p < bend && isdigit(*p); p++);
+        if(p + 1 < bend && (*p == 'e' || *p == 'E')
+           && (isdigit(p[1]) || p[1] == '-' || p[1] == '+'))
+            for(p += 2; p < bend && isdigit(*p); p++);
+        return p;
+    }
+
+    e = _asn1f_word_end(p, bend);
+    if(e == p) return p;
+    len = (size_t)(e - p) < sizeof(name) ? (size_t)(e - p) : sizeof(name) - 1;
+    memcpy(name, p, len);
+    name[len] = '\0';
+    p = e;
+    if(!strcmp(name, "CONTAINING"))
+        return _asn1f_setting_end(arg, p, bend);
+    /* Module.name, object.&field, CLASS.&field */
+    for(;;) {
+        n = _asn1f_skip_space(p, bend);
+        if(n >= bend || *n != '.') break;
+        n = _asn1f_skip_space(n + 1, bend);
+        e = _asn1f_word_end(n, bend);
+        if(e == n) break;
+        p = e;
+    }
+    n = _asn1f_skip_space(p, bend);
+    if(n < bend && (*n == ':' || *n == '<'))	/* CHOICE value, selection */
+        return _asn1f_setting_end(arg, n + 1, bend);
+
+    if(!strcmp(name, "BIT") || !strcmp(name, "OCTET")
+       || !strcmp(name, "CHARACTER")) {
+        p = _asn1f_skip_word(p, bend, "STRING");
+        n = _asn1f_skip_space(p, bend);
+        if(!strcmp(name, "BIT") && n < bend && *n == '{'
+           && _asn1f_named_list(n, bend))
+            p = _asn1f_skip_group(n, bend);
+    } else if(!strcmp(name, "OBJECT")) {
+        p = _asn1f_skip_word(p, bend, "IDENTIFIER");
+    } else if(!strcmp(name, "EMBEDDED")) {
+        p = _asn1f_skip_word(p, bend, "PDV");
+    } else if(!strcmp(name, "INSTANCE")) {
+        return _asn1f_setting_end(arg, _asn1f_skip_word(p, bend, "OF"), bend);
+    } else if(!strcmp(name, "SEQUENCE") || !strcmp(name, "SET")) {
+        n = _asn1f_skip_space(p, bend);
+        if(n < bend && *n == '{') return _asn1f_skip_group(n, bend);
+        if(n < bend && *n == '(') n = _asn1f_skip_group(n, bend);
+        e = _asn1f_skip_word(n, bend, "SIZE");
+        if(e != n) n = _asn1f_skip_group(_asn1f_skip_space(e, bend), bend);
+        n = _asn1f_skip_word(n, bend, "OF");
+        /* the optional identifier of the element */
+        e = _asn1f_skip_space(n, bend);
+        if(e < bend && islower(*e)) n = _asn1f_word_end(e, bend);
+        return _asn1f_setting_end(arg, n, bend);
+    } else if(!strcmp(name, "CHOICE") || !strcmp(name, "INTEGER")
+              || !strcmp(name, "ENUMERATED")) {
+        n = _asn1f_skip_space(p, bend);
+        if(n < bend && *n == '{'
+           && (strcmp(name, "INTEGER") || _asn1f_named_list(n, bend)))
+            p = _asn1f_skip_group(n, bend);
+    } else {
+        /* actual parameters, only for a name which takes them */
+        n = _asn1f_skip_space(p, bend);
+        if(n < bend && *n == '{') {
+            asn1p_expr_t *sym = _asn1f_setting_symbol(arg, name);
+            if(sym && sym->lhs_params) p = _asn1f_skip_group(n, bend);
+        }
+    }
+    /* the constraints of a type */
+    for(;;) {
+        n = _asn1f_skip_space(p, bend);
+        if(n >= bend || *n != '(') return p;
+        p = _asn1f_skip_group(n, bend);
+    }
+}
+
+/*
+ * Can the setting of another field come directly after the field `target`?
+ * 1: yes, 0: a literal is required first, -1: `target` was not passed yet or
+ * nothing follows it in this list.
+ */
+static int
+_asn1f_field_follows(const asn1p_wsyntx_t *syntax,
+                     const asn1p_wsyntx_chunk_t *target, int *passed) {
+    asn1p_wsyntx_chunk_t *c, *g;
+    TQ_FOR(c, (&syntax->chunks), next) {
+        if(!*passed) {
+            if(c == target) {
+                *passed = 1;
+            } else if(c->type == WC_OPTIONALGROUP) {
+                int r = _asn1f_field_follows(c->content.syntax, target, passed);
+                if(r >= 0) return r;
+            }
+            continue;
+        }
+        if(c->type == WC_FIELD) return 1;
+        if(c->type == WC_LITERAL) return 0;
+        if(c->type == WC_OPTIONALGROUP) {
+            TQ_FOR(g, (&c->content.syntax->chunks), next) {
+                if(g->type == WC_WHITESPACE) continue;
+                if(g->type != WC_LITERAL) return 1;
+                break;
+            }
+        }
+    }
+    return -1;
+}
+
+/* Does the text at p begin with a literal of the syntax (X.681 10.6 NOTE)? */
+static int
+_asn1f_at_literal(const asn1p_wsyntx_t *syntax, const uint8_t *p,
+                  const uint8_t *bend) {
+    asn1p_wsyntx_chunk_t *c;
+    TQ_FOR(c, (&syntax->chunks), next) {
+        if(c->type == WC_OPTIONALGROUP) {
+            if(_asn1f_at_literal(c->content.syntax, p, bend)) return 1;
+        } else if(c->type == WC_LITERAL) {
+            size_t tl = strlen(c->content.token);
+            if((size_t)(bend - p) >= tl && !memcmp(p, c->content.token, tl)
+               && (!_asn1f_isident((unsigned char)c->content.token[tl - 1])
+                   || p + tl >= bend || !_asn1f_isident(p[tl])))
+                return 1;
+        }
+    }
+    return 0;
+}
+
 static int
 _asn1f_parse_class_object_data(arg_t *arg, asn1p_expr_t *eclass,
 		struct asn1p_ioc_row_s *row, asn1p_wsyntx_t *syntax,
@@ -2062,9 +2292,26 @@ _asn1f_parse_class_object_data(arg_t *arg, asn1p_expr_t *eclass,
 			const uint8_t *p = 0;
 
 			SKIPSPACES;
+			if(optional_mode && buf >= bend) {	/* absent */
+				if(newpos) *newpos = buf_old;
+				return -1;
+			}
 
 			next_literal = asn1f_next_literal_chunk(syntax, chunk, buf, bend);
-			if(!next_literal) {
+			int passed = 0;
+			if(_asn1f_field_follows(eclass->with_syntax, chunk,
+						&passed) == 1) {
+				/* no literal ends the setting (X.681 10.8, 11.6) */
+				p = _asn1f_at_literal(eclass->with_syntax, buf, bend)
+					? buf : _asn1f_setting_end(arg, buf, bend);
+				if(p == buf) {
+					if(!optional_mode)
+						FATAL("While parsing object class value %s at line %d: Expected a setting of %s, found: \"%s\"",
+						arg->expr->Identifier, arg->expr->_lineno, chunk->content.token, buf);
+					if(newpos) *newpos = buf_old;
+					return -1;
+				}
+			} else if(!next_literal) {
 				p += (bend - p);
 			} else {
 				p = (uint8_t *)(uintptr_t)_asn1f_find_literal(buf, bend,
@@ -2076,6 +2323,10 @@ _asn1f_parse_class_object_data(arg_t *arg, asn1p_expr_t *eclass,
 					if(newpos) *newpos = buf_old;
 					return -1;
 				}
+			}
+			if(optional_mode && p == buf) {	/* absent */
+				if(newpos) *newpos = buf_old;
+				return -1;
 			}
 			cell = asn1p_ioc_row_cell_fetch(row,
 					chunk->content.token);
@@ -2417,6 +2668,8 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         }
     }
     cell->given = 1;
+    if(cell->field->expr_type == A1TC_CLASSFIELD_VTVFS && !cell->setting)
+        cell->setting = strndup((const char *)buf, bend - buf);
     return 0;
 }
 

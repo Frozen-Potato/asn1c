@@ -45,12 +45,12 @@ BEGIN
 		&Objs INNER OPTIONAL,
 		&Set INTEGER (0..9) OPTIONAL
 	} WITH SYNTAX {
-		ID &id VALUE &Value [OBJECT &obj] [OBJECTS &Objs] [SET &Set]
+		ID &id VALUE &Value [OBJ &obj] [OBJECTS &Objs] [VSET &Set]
 	}
 	H HOLDER ::= {
-		{ ID 1 VALUE BOOLEAN OBJECT in1 OBJECTS { InnerSet EXCEPT in2 } } |
-		{ ID 2 VALUE NULL OBJECTS { in1 | { &key 7 } } SET { 1 | 2 } } |
-		{ ID 3 VALUE NULL OBJECT { &key 8 } }
+		{ ID 1 VALUE BOOLEAN OBJ in1 OBJECTS { InnerSet EXCEPT in2 } } |
+		{ ID 2 VALUE NULL OBJECTS { in1 | { &key 7 } } VSET { 1 | 2 } } |
+		{ ID 3 VALUE NULL OBJ { &key 8 } }
 	}
 	Th ::= SEQUENCE { id HOLDER.&id({H}), v HOLDER.&Value({H}{@id}) }
 

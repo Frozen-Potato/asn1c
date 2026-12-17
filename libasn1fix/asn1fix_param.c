@@ -17,7 +17,7 @@ typedef struct resolver_arg {
 	asn1p_expr_t	  *rhs_pspecs;
 	char		  *resolved_name;
 	int           target_governed;    /* the last target's parameter has a governor */
-	int           bind_charlists;
+	int           bind_braced_values;
 } resolver_arg_t;
 
 static asn1p_expr_t *resolve_expr(asn1p_expr_t *, void *resolver_arg);
@@ -42,9 +42,10 @@ ident_in_text(const char *text, size_t len, const char *ident) {
 	return 0;
 }
 
-/* Keep the original list text and capture actuals in their source modules. */
+/* Keep the text of a braced value and capture the actual parameters it
+ * names, in their source modules. */
 static asn1p_expr_t *
-bind_charlist(resolver_arg_t *rarg, asn1p_value_t *v) {
+bind_braced(resolver_arg_t *rarg, asn1p_value_t *v) {
 	asn1p_expr_t *result = NULL;
 	asn1p_expr_t *actual = TQ_FIRST(&rarg->rhs_pspecs->members);
 	asn1p_module_t *module = rarg->original_expr->module;
@@ -54,7 +55,7 @@ bind_charlist(resolver_arg_t *rarg, asn1p_value_t *v) {
 		const char *name = rarg->lhs_params->params[i].argument;
 		asn1p_expr_t *binding;
 		if(!name || !islower((unsigned char)name[0])
-		   || !asn1f_charlist_has_ref(v, name))
+		   || !asn1f_braced_mentions(v, name))
 			goto next;
 		if(!result) {
 			result = asn1p_expr_new(rarg->original_expr->_lineno, module);
@@ -399,9 +400,9 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	rarg.rhs_pspecs = rhs_pspecs;
 	rarg.resolved_name = NULL;
 	rarg.target_governed = 0;
-	rarg.bind_charlists = 1;
+	rarg.bind_braced_values = 1;
 	exc = asn1p_expr_clone_with_resolver(expr, resolve_expr, &rarg);
-	rarg.bind_charlists = 0;
+	rarg.bind_braced_values = 0;
 	if(!exc) return NULL;
 	if(rarg.resolved_name) {
 		free(exc->Identifier);
@@ -518,9 +519,9 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 		if(!expr) return NULL;
 	} else if(expr_to_resolve->meta_type == AMT_VALUE) {
 		if(!expr_to_resolve->value) return NULL;
-		if(rarg->bind_charlists && expr_to_resolve->expr_type == A1TC_INVALID
+		if(rarg->bind_braced_values && expr_to_resolve->expr_type == A1TC_INVALID
 		   && expr_to_resolve->value->type == ATV_UNPARSED)
-			return bind_charlist(rarg, expr_to_resolve->value);
+			return bind_braced(rarg, expr_to_resolve->value);
 		expr = find_target_specialization_bystr(rarg,
 				expr_to_resolve->Identifier);
 		if(!expr) return NULL;

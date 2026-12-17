@@ -1,0 +1,69 @@
+ModuleCstringMultiline DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+r IA5String ::= "ab"
+
+v IA5String (SIZE(2)) ::= "ab"
+
+A ::= SEQUENCE {
+    a	 IA5String (SIZE(2)) DEFAULT "ab"
+}
+
+B ::= SEQUENCE {
+    a	 IA5String (SIZE(2)) DEFAULT "ab"
+}
+
+C ::= SEQUENCE {
+    a	 IA5String (SIZE(2)) DEFAULT "ab"
+}
+
+D ::= SEQUENCE {
+    a	 IA5String (SIZE(2)) DEFAULT "ab"
+}
+
+E ::= SEQUENCE {
+    a	 IA5String (SIZE(2)) DEFAULT "ab"
+}
+
+F ::= SEQUENCE {
+    a	 UTF8String (SIZE(2)) DEFAULT "ab"
+}
+
+G ::= SEQUENCE {
+    a	 UTF8String (SIZE(3)) DEFAULT "a b"
+}
+
+H ::= SEQUENCE {
+    a	 IA5String (SIZE(3)) DEFAULT "a""b"
+}
+
+I ::= SEQUENCE {
+    a	 IA5String (SIZE(2)) DEFAULT r
+}
+
+J ::= SEQUENCE {
+    a	 IA5String (SIZE(2)) DEFAULT "ab"
+}
+
+K ::= SEQUENCE {
+    a	 UTF8String (SIZE(2)) DEFAULT "éé"
+}
+
+L ::= SEQUENCE {
+    a	 IA5String (SIZE(2)) DEFAULT { "a
+ ", "b" }
+}
+
+T ::= IA5String (FROM("ab"))
+
+U ::= IA5String ("ab" | "b")
+
+P ::= IA5String (PATTERN "ab")
+
+M ::= SEQUENCE {
+    a	 T DEFAULT "ba",
+    b	 U DEFAULT "ab",
+    c	 P DEFAULT "ab"
+}
+
+END

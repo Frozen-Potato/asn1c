@@ -1,0 +1,24 @@
+
+-- OK: Everything is fine
+
+-- A CharacterStringList (X.680 41.8) inside a braced DEFAULT: a member equal
+-- to such a DEFAULT is omitted (X.690 11.5, X.691 19.5). Test: check-772.
+
+ModuleDefaultBracedCharlist DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+s UTF8String ::= "s"
+i IA5String ::= "s"
+T ::= SEQUENCE { x UTF8String }
+
+A ::= SEQUENCE { a T DEFAULT { x { "ab", "x" } } }
+B ::= SEQUENCE {
+	a SEQUENCE { i IA5String, t T }
+		DEFAULT { i { "a", { 4, 1 }, i }, t { x { s, "y" } } }
+}
+C ::= SEQUENCE { a SEQUENCE OF UTF8String DEFAULT { { "c", { 0, 0, 0, 65 } }, "d" } }
+D ::= SEQUENCE { a CHOICE { c UTF8String, d INTEGER } DEFAULT c : { "p", "q" } }
+N ::= SEQUENCE { a SEQUENCE OF NumericString DEFAULT { { "1", "2" } } }
+G{UTF8String:p} ::= SEQUENCE { a T DEFAULT { x { p, "-", p } } }
+H ::= G{ { "g", "h" } }
+
+END

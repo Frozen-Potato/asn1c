@@ -1,0 +1,8 @@
+ModuleCstringSettings DEFINITIONS ::=
+BEGIN
+
+Dates ::= TIME (SETTINGS "Basic=Date    Date=YMD Year=Basic")
+
+Same ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+
+END

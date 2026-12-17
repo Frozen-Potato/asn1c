@@ -10,6 +10,63 @@
 #include <math.h>
 #include <stdint.h>
 
+static int
+cstring_is_eol(unsigned char c) {
+	return c == '\n' || c == '\v' || c == '\f' || c == '\r';
+}
+
+size_t
+asn1p_cstring_fold(char *buf, size_t len) {
+	size_t in, out = 0;
+	int after_eol = 0;
+
+	for(in = 0; in < len; in++) {
+		unsigned char c = (unsigned char)buf[in];
+		if(cstring_is_eol(c)) {
+			/* the spacing before it */
+			for(;;) {
+				if(out && (buf[out - 1] == ' ' || buf[out - 1] == '\t'))
+					out--;
+				else if(out > 1 && (unsigned char)buf[out - 2] == 0xC2
+				        && (unsigned char)buf[out - 1] == 0xA0)
+					out -= 2;
+				else
+					break;
+			}
+			after_eol = 1;
+		} else if(after_eol && (c == ' ' || c == '\t')) {
+			/* the spacing after it */
+		} else if(after_eol && c == 0xC2 && in + 1 < len
+		          && (unsigned char)buf[in + 1] == 0xA0) {
+			in++;
+		} else {
+			buf[out++] = (char)c;
+			after_eol = 0;
+		}
+	}
+	buf[out] = '\0';
+	return out;
+}
+
+size_t
+asn1p_simplestring_fold(char *buf, size_t len) {
+	size_t in, out = 0;
+	int after_eol = 0;
+
+	for(in = 0; in < len; in++) {
+		unsigned char c = (unsigned char)buf[in];
+		if(cstring_is_eol(c)) {
+			if(!after_eol) buf[out++] = ' ';
+			after_eol = 1;
+		} else {
+			buf[out++] = (char)c;
+			after_eol = 0;
+		}
+	}
+	buf[out] = '\0';
+	return out;
+}
+
 void
 asn1p_value_set_source(asn1p_value_t *value, asn1p_module_t *module,
                        int lineno) {
@@ -679,7 +736,10 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 		case ATV_STRING:
 			clone = asn1p_value_frombuf((char *)v->value.string.buf,
 				v->value.string.size, 1);
-			if(clone) clone->type = v->type;
+			if(clone) {
+				clone->type = v->type;
+				clone->string_folded = v->string_folded;
+			}
 			return clone;
 		case ATV_UNPARSED:
 			if(resolver && !v->charlist_actuals) {
@@ -723,7 +783,8 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 			id = strdup(id);
 			if(!id) { asn1p_value_free(clone); return NULL; }
 			clone->value.choice_identifier.identifier = id;
-			v = asn1p_value_clone(v->value.choice_identifier.value);
+			v = asn1p_value_clone_with_resolver(
+				v->value.choice_identifier.value, resolver, rarg);
 			if(!v) { asn1p_value_free(clone); return NULL; }
 			clone->value.choice_identifier.value = v;
 			return clone;

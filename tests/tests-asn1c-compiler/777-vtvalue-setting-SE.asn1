@@ -1,0 +1,11 @@
+
+-- SE: Semantic error
+
+-- A variable-type value field takes a value of the type the same object gives (X.681 9.8, 11.8), here written before the type.
+
+ModuleVTValueSetting DEFINITIONS ::= BEGIN
+
+	C ::= CLASS { &T, &v &T }
+	o C ::= { &v 5, &T INTEGER (1..2) }
+
+END

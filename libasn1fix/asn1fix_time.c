@@ -22,6 +22,8 @@ asn1f_time_canon(asn_time_kind_e kind, const asn1p_value_t *v) {
 	int n;
 
 	if(!v || v->type != ATV_STRING) return NULL;
+	/* a "tstring" has no end of line (X.680 12.18) */
+	if(v->string_folded) return NULL;
 	out = malloc(v->value.string.size + 1);
 	if(!out) return NULL;
 	n = asn_time_canonical(kind, (const char *)v->value.string.buf,

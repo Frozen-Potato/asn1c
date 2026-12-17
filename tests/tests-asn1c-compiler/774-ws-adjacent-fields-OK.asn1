@@ -1,0 +1,36 @@
+
+-- OK: Everything is fine
+
+-- A defined syntax with no literal between two settings (X.681 10.8, 11.6):
+-- each setting ends where its own notation ends.
+
+ModuleWSyntaxAdjacentFields
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 774 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	C ::= CLASS {
+		&id	INTEGER UNIQUE,
+		&Type,
+		&v	INTEGER OPTIONAL,
+		&s	IA5String OPTIONAL,
+		&q	BOOLEAN OPTIONAL
+	} WITH SYNTAX { &id &Type [&v] [&s] [EXTRA &q] }
+
+	i INTEGER ::= 5
+
+	S C ::= {
+		  { 1 INTEGER }
+		| { -2 SEQUENCE OF BOOLEAN -7 "a b" }
+		| { 3 OCTET STRING (SIZE(1..2)) i "s" EXTRA TRUE }
+		| { 4 SEQUENCE { a INTEGER, b BOOLEAN } EXTRA FALSE }
+		| { 5 BIT STRING { a(0) } 9 }
+		| { 6 SEQUENCE SIZE(1..2) OF INTEGER 3 "x" }
+	}
+
+	P ::= SEQUENCE {
+		id	C.&id({S}),
+		v	C.&Type({S}{@id})
+	}
+
+END

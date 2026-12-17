@@ -1,0 +1,14 @@
+
+-- NP: not parsable
+
+-- A word of the list in X.681 10.6 must not be a literal of WITH SYNTAX.
+
+ModuleWSyntaxReservedLiteral
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 775 }
+DEFINITIONS ::= BEGIN
+
+	C ::= CLASS { &id INTEGER, &b BOOLEAN OPTIONAL }
+		WITH SYNTAX { ID &id [BOOLEAN &b] }
+
+END
