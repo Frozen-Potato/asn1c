@@ -22,5 +22,7 @@
 tests/tests-c-compiler/data-*/*.out -text
 # Encoded inputs whose bytes include CR or LF on purpose.
 tests/tests-c-compiler/data-70/*.in -text
+# A module whose SETTINGS string has a CRLF line end on purpose.
+tests/tests-asn1c-compiler/778b-cstring-settings-OK.asn1 -text
 # Goldens with control characters in them.
 tests/tests-asn1c-compiler/*.asn1.-EFprint-constraints -text
