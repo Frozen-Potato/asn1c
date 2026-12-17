@@ -5,6 +5,64 @@
 #include <asn_internal.h>
 #include <DURATION.h>
 
+#ifndef ASN_DISABLE_OER_SUPPORT
+static asn_dec_rval_t
+DURATION_decode_oer(const asn_codec_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
+                  const asn_oer_constraints_t *ct, void **sptr,
+                  const void *buf, size_t size) {
+    (void)ctx;
+    (void)td;
+    (void)ct;
+    return asn_time_decode_oer(ASN_TIME_DURATION, sptr, buf, size);
+}
+
+static asn_enc_rval_t
+DURATION_encode_oer(const asn_TYPE_descriptor_t *td,
+                  const asn_oer_constraints_t *ct, const void *sptr,
+                  asn_app_consume_bytes_f *cb, void *key) {
+    (void)ct;
+    return asn_time_encode_oer(ASN_TIME_DURATION, td, sptr, cb, key);
+}
+#endif
+
+#ifndef ASN_DISABLE_PER_SUPPORT
+static asn_dec_rval_t
+DURATION_decode_uper(const asn_codec_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
+                   const asn_per_constraints_t *ct, void **sptr,
+                   asn_per_data_t *pd) {
+    (void)ctx;
+    (void)td;
+    (void)ct;
+    return asn_time_decode_per(ASN_TIME_DURATION, 0, sptr, pd);
+}
+
+static asn_enc_rval_t
+DURATION_encode_uper(const asn_TYPE_descriptor_t *td,
+                   const asn_per_constraints_t *ct, const void *sptr,
+                   asn_per_outp_t *po) {
+    (void)ct;
+    return asn_time_encode_per(ASN_TIME_DURATION, 0, td, sptr, po);
+}
+
+static asn_dec_rval_t
+DURATION_decode_aper(const asn_codec_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
+                   const asn_per_constraints_t *ct, void **sptr,
+                   asn_per_data_t *pd) {
+    (void)ctx;
+    (void)td;
+    (void)ct;
+    return asn_time_decode_per(ASN_TIME_DURATION, 1, sptr, pd);
+}
+
+static asn_enc_rval_t
+DURATION_encode_aper(const asn_TYPE_descriptor_t *td,
+                   const asn_per_constraints_t *ct, const void *sptr,
+                   asn_per_outp_t *po) {
+    (void)ct;
+    return asn_time_encode_per(ASN_TIME_DURATION, 1, td, sptr, po);
+}
+#endif
+
 static const ber_tlv_tag_t asn_DEF_DURATION_tags[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (34 << 2))
 };
@@ -82,12 +140,24 @@ asn_TYPE_operation_t asn_OP_DURATION = {
 	DURATION_encode_der,
 	DURATION_decode_xer,
 	DURATION_encode_xer,
-	0,	/* No OER yet: the compiler refuses the type with it */
-	0,
-	0,	/* No PER yet */
-	0,
-	0,
-	0,
+#ifndef ASN_DISABLE_OER_SUPPORT
+    DURATION_decode_oer,
+    DURATION_encode_oer,
+#else
+    0,
+    0,
+#endif
+#ifndef ASN_DISABLE_PER_SUPPORT
+    DURATION_decode_uper,
+    DURATION_encode_uper,
+    DURATION_decode_aper,
+    DURATION_encode_aper,
+#else
+    0,
+    0,
+    0,
+    0,
+#endif
 	DURATION_random_fill,
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
@@ -121,12 +191,24 @@ static asn_TYPE_operation_t asn_OP_DURATION_ioc = {
 	DURATION_encode_der,
 	DURATION_decode_xer,
 	DURATION_encode_xer,
-	0,	/* No OER yet: the compiler refuses the type with it */
-	0,
-	0,	/* No PER yet */
-	0,
-	0,
-	0,
+#ifndef ASN_DISABLE_OER_SUPPORT
+    DURATION_decode_oer,
+    DURATION_encode_oer,
+#else
+    0,
+    0,
+#endif
+#ifndef ASN_DISABLE_PER_SUPPORT
+    DURATION_decode_uper,
+    DURATION_encode_uper,
+    DURATION_decode_aper,
+    DURATION_encode_aper,
+#else
+    0,
+    0,
+    0,
+    0,
+#endif
 	DURATION_random_fill,
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)

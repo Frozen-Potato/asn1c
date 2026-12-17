@@ -1,0 +1,63 @@
+TimeWire DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Calendar ::= DATE
+
+ClockFace ::= TIME-OF-DAY
+
+Timestamp ::= DATE-TIME
+
+Interval ::= DURATION
+
+FixedDate ::= DATE ("1985-04-12")
+
+ExtensibleDate ::= DATE ("1985-04-12",...)
+
+RangeDate ::= DATE ("1985-01-01".."1985-12-31")
+
+ContainedDate ::= DATE (("1985-01-01".."1985-12-31"))
+
+FixedInterval ::= DURATION ("P1Y6M")
+
+RangedInterval ::= DURATION ("P1Y5M".."P1Y7M",...)
+
+Payload ::= SEQUENCE {
+    start	 [0] IMPLICIT Calendar,
+    elapsed	 [1] IMPLICIT Interval DEFAULT "PT1.50S",
+    clock	 [2] IMPLICIT ClockFace OPTIONAL,
+    ...,
+    stamp	 [3] IMPLICIT Timestamp OPTIONAL
+}
+
+TimesSet ::= SET {
+    date	 [0] IMPLICIT Calendar,
+    clock	 [1] IMPLICIT ClockFace OPTIONAL
+}
+
+TimeChoice ::= CHOICE {
+    date	 [0] IMPLICIT Calendar,
+    interval	 [1] IMPLICIT Interval
+}
+
+CalendarList ::= SEQUENCE OF Calendar
+
+Box{T} ::= SEQUENCE {
+    item	 T
+}
+
+BoxedCalendar ::= Box{ Calendar}
+
+EVENT ::= CLASS {
+    &id	 DATE UNIQUE,
+    &Type	 ANY
+} WITH SYNTAX { &Type ID &id }
+
+
+Events EVENT ::= {{ INTEGER ID "1985-04-12" } | { BOOLEAN ID "2010-01-01" }}
+
+TimeEvent ::= SEQUENCE {
+    id	 [0] IMPLICIT EVENT.&id ({Events}),
+    body	 [1] EXPLICIT EVENT.&Type ({Events}{@id})
+}
+
+END

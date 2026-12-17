@@ -69,6 +69,19 @@ asn_enc_rval_t asn_time_encode_xer(asn_time_kind_e kind,
         const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
         enum xer_encoder_flags_e flags, asn_app_consume_bytes_f *cb,
         void *app_key);
+#ifndef ASN_DISABLE_PER_SUPPORT
+asn_enc_rval_t asn_time_encode_per(asn_time_kind_e kind, int aligned,
+        const asn_TYPE_descriptor_t *td, const void *sptr, asn_per_outp_t *po);
+asn_dec_rval_t asn_time_decode_per(asn_time_kind_e kind, int aligned,
+        void **sptr, asn_per_data_t *pd);
+#endif
+#ifndef ASN_DISABLE_OER_SUPPORT
+asn_enc_rval_t asn_time_encode_oer(asn_time_kind_e kind,
+        const asn_TYPE_descriptor_t *td, const void *sptr,
+        asn_app_consume_bytes_f *cb, void *key);
+asn_dec_rval_t asn_time_decode_oer(asn_time_kind_e kind, void **sptr,
+        const void *buf, size_t size);
+#endif
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 asn_dec_rval_t asn_time_decode_jer(asn_time_kind_e kind,
         const asn_codec_ctx_t *opt_codec_ctx, const asn_TYPE_descriptor_t *td,

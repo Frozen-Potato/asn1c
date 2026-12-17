@@ -909,6 +909,17 @@ static const char GO_IDEQ_TIME[] =
     "                  : UTCTime_default_cmp(&st, want, wlen)) == 0;\n"
     "}\n"
     "\n";
+static const char GO_IDEQ_USEFUL_TIME[] =
+    "#include \"asn_time.h\"\n"
+    "static inline int\n"
+    "asn1cgo_useful_time_eq(uint8_t *buf, size_t len, const uint8_t *want,\n"
+    "                      size_t wlen, asn_time_kind_e kind) {\n"
+    "    OCTET_STRING_t st;\n"
+    "    st.buf = buf;\n"
+    "    st.size = len;\n"
+    "    return asn_time_default_cmp(kind, &st, want, wlen) == 0;\n"
+    "}\n"
+    "\n";
 static const char GO_IDEQ_XER[] =
     "extern const asn_codec_ctx_t asn_xer_mark_base_ctx;\n"
     "static inline int\n"
@@ -1523,14 +1534,16 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             int uo = strstr(s + ideq_at, "asn1cgo_oid_eq(") != NULL;
             int ux = strstr(s + ideq_at, "asn1cgo_xer_eq(") != NULL;
             int ut = strstr(s + ideq_at, "asn1cgo_time_eq(") != NULL;
+            int uu = strstr(s + ideq_at, "asn1cgo_useful_time_eq(") != NULL;
             /* the OID headers only where an OID id is compared: the other
              * modules have no copy of them */
             size_t il = uo ? strlen(GO_IDEQ_OIDINC) + strlen(GO_IDEQ_OID) : 0,
                    xl = ux ? strlen(GO_IDEQ_XER) : 0,
                    tl = ut ? strlen(GO_IDEQ_TIMEINC) + strlen(GO_IDEQ_TIME) : 0,
+                   ul = uu ? strlen(GO_IDEQ_USEFUL_TIME) : 0,
                    sl = strlen(s);
-            if(uo || ux || ut) {
-                char *ns = malloc(sl + il + xl + tl + 1);
+            if(uo || ux || ut || uu) {
+                char *ns = malloc(sl + il + xl + tl + ul + 1);
                 if(!ns) { rc = -1; }
                 else {
                     char *w = ns;
@@ -1548,6 +1561,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                         memcpy(w, GO_IDEQ_TIME, strlen(GO_IDEQ_TIME));
                         w += strlen(GO_IDEQ_TIME);
                     }
+                    if(uu) { memcpy(w, GO_IDEQ_USEFUL_TIME, ul); w += ul; }
                     memcpy(w, s + ideq_at, sl - ideq_at + 1);
                     free(s);
                     s = ns;

@@ -1,0 +1,28 @@
+TimeWire DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Calendar ::= DATE
+ClockFace ::= TIME-OF-DAY
+Timestamp ::= DATE-TIME
+Interval ::= DURATION
+
+DateVector ::= SEQUENCE { value Calendar }
+ClockVector ::= SEQUENCE { value ClockFace }
+StampVector ::= SEQUENCE { value Timestamp }
+DurationVector ::= SEQUENCE { value Interval }
+
+Payload ::= SEQUENCE {
+    start Calendar,
+    elapsed Interval DEFAULT "PT1.50S",
+    clock ClockFace OPTIONAL,
+    ...,
+    stamp Timestamp OPTIONAL
+}
+
+EVENT ::= CLASS { &id DATE UNIQUE, &Type } WITH SYNTAX { &Type ID &id }
+Events EVENT ::= { { INTEGER ID "1985-04-12" } | { BOOLEAN ID "2010-01-01" } }
+TimeEvent ::= SEQUENCE {
+    id EVENT.&id ({Events}),
+    body EVENT.&Type ({Events}{@id})
+}
+
+END

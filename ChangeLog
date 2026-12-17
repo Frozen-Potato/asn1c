@@ -1,4 +1,11 @@
 0.9.30-go.30:
+    * Added: UPER, APER and OER (basic and canonical) for the useful time
+      types DATE, TIME-OF-DAY, DATE-TIME and DURATION of X.680 38 in C (the
+      -no-gen-PER -no-gen-OER switches are no longer needed for them), and
+      the four types as Go strings with the UPER, APER and JER methods and
+      DEFAULT / object set key support; a PER or OER decoder returns the
+      canonical notation (KNOWN-ISSUES row 412, part). Test: check-800,
+      check-800.sh, check-801-time-wire, Go e2e 800.
     * Fixed: a braced REAL value whose mantissa or exponent is an INTEGER value
       reference (also imported, or an actual parameter) is generated as a
       DEFAULT, a value, a single value constraint and an object setting (X.680

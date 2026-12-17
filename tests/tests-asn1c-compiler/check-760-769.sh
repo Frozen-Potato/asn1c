@@ -133,12 +133,19 @@ generate_refused() {
 generate_refused 'A ::= TIME' 'TIME type and the SETTINGS' -no-gen-PER -no-gen-OER
 generate_refused 'A ::= SEQUENCE { a DATE (SETTINGS "Year=Basic") }' \
     'TIME type and the SETTINGS' -no-gen-PER -no-gen-OER
-generate_refused 'A ::= SEQUENCE { a SEQUENCE OF DURATION }' \
-    'use -no-gen-PER and -no-gen-OER'
-generate_refused 'A ::= DATE' 'use -no-gen-PER and -no-gen-OER' -no-gen-PER
-generate_refused 'A ::= DATE' 'use -no-gen-PER and -no-gen-OER' -no-gen-OER
-generate_refused 'C ::= CLASS { &T }  S C ::= { {&T TIME-OF-DAY} }  A ::= SEQUENCE { v C.&T ({S}) }' \
-    'use -no-gen-PER and -no-gen-OER'
+generate_supported() {
+    module "$1"
+    shift
+    if ! "$asn1c" -S "$skel" -no-gen-example "$@" m.asn1 >out 2>err; then
+        echo "FAIL: the useful time type did not generate"
+        cat err
+        exit 1
+    fi
+}
+generate_supported 'A ::= SEQUENCE { a SEQUENCE OF DURATION }'
+generate_supported 'A ::= DATE' -no-gen-PER
+generate_supported 'A ::= DATE' -no-gen-OER
+generate_supported 'C ::= CLASS { &T }  S C ::= { {&T TIME-OF-DAY} }  A ::= SEQUENCE { v C.&T ({S}) }'
 # a component of a constructed DEFAULT
 for v in 'SEQUENCE { a DATE } DEFAULT { a "bad" }|not a value of DATE' \
         'SEQUENCE OF DURATION DEFAULT { "P" }|not a value of DURATION' \

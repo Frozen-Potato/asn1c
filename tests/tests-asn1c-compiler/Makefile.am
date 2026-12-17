@@ -50,3 +50,4 @@ dist_check_SCRIPTS += check-680-711.sh
 dist_check_SCRIPTS += check-722-730.sh
 dist_check_SCRIPTS += check-750-756.sh
 dist_check_SCRIPTS += check-760-769.sh
+dist_check_SCRIPTS += check-800.sh

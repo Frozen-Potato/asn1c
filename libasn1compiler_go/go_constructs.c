@@ -71,6 +71,10 @@ static const struct {
     { ASN_STRING_ObjectDescriptor,  "ObjectDescriptor_t",  (1u << 12) | (1u << 8) },
     { ASN_BASIC_UTCTime,            "UTCTime_t",           1u << 13 },
     { ASN_BASIC_GeneralizedTime,    "GeneralizedTime_t",   1u << 14 },
+    { ASN_BASIC_DATE,               "DATE_t",              (1u << 18) | (1u << 22) | (1u << 23) },
+    { ASN_BASIC_TIME_OF_DAY,        "TIME_OF_DAY_t",       (1u << 19) | (1u << 22) | (1u << 23) },
+    { ASN_BASIC_DATE_TIME,          "DATE_TIME_t",         (1u << 20) | (1u << 22) | (1u << 23) },
+    { ASN_BASIC_DURATION,          "DURATION_t",          (1u << 21) | (1u << 22) | (1u << 23) },
 };
 static const char *const g_hdr_names[] = {
     "IA5String.h", "VisibleString.h", "ISO646String.h", "NumericString.h",
@@ -79,6 +83,8 @@ static const char *const g_hdr_names[] = {
     "ObjectDescriptor.h", "UTCTime.h", "GeneralizedTime.h",
     "OBJECT_IDENTIFIER.h", "RELATIVE-OID.h",
     "constr_SET.h",
+    "DATE.h", "TIME-OF-DAY.h", "DATE-TIME.h", "DURATION.h",
+    "asn_time.h", "asn_time_parse.h",
 };
 static unsigned g_hdr_used;
 
@@ -206,6 +212,10 @@ go_construct_classify(const asn1p_expr_t *t) {
     case ASN_STRING_ObjectDescriptor:
     case ASN_BASIC_UTCTime:
     case ASN_BASIC_GeneralizedTime:
+    case ASN_BASIC_DATE:
+    case ASN_BASIC_TIME_OF_DAY:
+    case ASN_BASIC_DATE_TIME:
+    case ASN_BASIC_DURATION:
         note_string_use(t->expr_type);
         return GO_CONSTR_STRING;
 

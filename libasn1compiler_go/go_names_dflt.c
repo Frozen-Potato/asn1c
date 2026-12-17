@@ -743,9 +743,7 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
         lit = strdup("");
         break;
     default:
-        if((term->expr_type & ASN_STRING_MASK)
-           || term->expr_type == ASN_BASIC_UTCTime
-           || term->expr_type == ASN_BASIC_GeneralizedTime) {
+        if(go_string_ctype(term)) {
             lit = go_quote(dv->value.string.buf, (size_t)dv->value.string.size);
             break;
         }
