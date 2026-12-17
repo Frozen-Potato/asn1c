@@ -752,7 +752,16 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
     if(expr->lhs_params && expr->spec_index == -1) {
         for(int i = 0; i < expr->specializations.pspecs_count; i++) {
             asn1p_expr_t *clone = expr->specializations.pspec[i].my_clone;
-            if(clone && go_walk_names_expr(ctx, clone) < 0) return -1;
+            if(!clone) continue;
+            /* an instance is made in its home module (usually the
+             * template's own: go_home_module) */
+            const char *save_module = ctx->module;
+            int row0 = ctx->bag->n_rows, flat0 = go_flat_ir_n_types();
+            ctx->module = go_home_module(clone, save_module);
+            int rc = go_walk_names_expr(ctx, clone);
+            go_home_note_instance(ctx->bag, clone, save_module, row0, flat0);
+            ctx->module = save_module;
+            if(rc < 0) return -1;
         }
         return 0;
     }

@@ -1,0 +1,21 @@
+-- Row 438: nested instances, a template that uses another template of its
+-- module with its dummy, a template with two dummies.
+
+G844Decl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G844Pair{P} ::= SEQUENCE { p P, n INTEGER (0..9) }
+G844Wrap{P} ::= SEQUENCE { w G844Pair{P}, f BOOLEAN }
+G844Wrap2{P} ::= SEQUENCE { w G844Wrap{P}, g BOOLEAN }
+G844Two{P, Q} ::= SEQUENCE { p P, q Q }
+G844Alt{P} ::= CHOICE { a P, b G844Pair{P} }
+END
+
+G844Call DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G844Pair, G844Wrap, G844Wrap2, G844Two, G844Alt FROM G844Decl;
+G844Local ::= SEQUENCE { a BOOLEAN }
+G844Nest  ::= SEQUENCE { t G844Pair{G844Pair{G844Local}}, z BOOLEAN }
+G844Use   ::= SEQUENCE { t G844Wrap{G844Local}, u G844Wrap{G844Pair{G844Local}} OPTIONAL }
+G844Two2  ::= SEQUENCE { t G844Two{G844Local, G844Pair{G844Local}}, u G844Two{INTEGER (0..3), G844Local} }
+G844Choice ::= SEQUENCE { t G844Alt{G844Local} OPTIONAL, u G844Alt{G844Pair{G844Local}} OPTIONAL }
+G844Alias ::= G844Wrap2{G844Local}
+END

@@ -266,6 +266,20 @@ static flat_type *flat_new_type(flat_type_kind_e kind, const char *cid,
                                 const char *module);
 static flat_type *flat_ref_resolve(const char *ref);
 
+static gsmap memo;
+static int memo_n = -1;
+
+void
+go_flat_reset(void) {
+    /* the nodes are dropped, not freed (one second pass at most) */
+    memset(&g_flat, 0, sizeof g_flat);
+    gsmap_free(&memo);
+    memo_n = -1;
+    g_flat_last_nest = -1;
+    g_flat_last_member_owner = -1;
+    g_flat_failed_ = 0;
+}
+
 static flat_type *
 flat_new_type(flat_type_kind_e kind, const char *cid, const char *module) {
     /* dedup by (cid, module): the walk may reach one construct twice — an
@@ -758,6 +772,28 @@ int go_flat_ir_index(const flat_type *t) {
     return (t && t >= g_flat.types && t < g_flat.types + g_flat.n_types)
                ? (int)(t - g_flat.types) : -1;
 }
+/* Calls cb(from, to, ud) with the indexes of two nodes for every member,
+ * element or alias of one node that names another node: what a header of
+ * the node's package has to include (go_home_analyze). */
+void
+go_flat_ir_ref_edges(void (*cb)(int from, int to, void *ud), void *ud) {
+    for(int i = 0; i < g_flat.n_types; i++) {
+        flat_type *t = &g_flat.types[i];
+        flat_type *r;
+        if(t->kind == FLT_SEQOF && !t->elem_prim && t->elem
+           && (r = flat_ref_resolve(t->elem)) != NULL)
+            cb(i, (int)(r - g_flat.types), ud);
+        if(t->kind == FLT_ALIAS && t->alias_of
+           && (r = flat_ref_resolve(t->alias_of)) != NULL)
+            cb(i, (int)(r - g_flat.types), ud);
+        for(int j = 0; j < t->n_members; j++) {
+            flat_member *m = &t->members[j];
+            if(m->kind == FT_REF && m->ref
+               && (r = flat_ref_resolve(m->ref)) != NULL)
+                cb(i, (int)(r - g_flat.types), ud);
+        }
+    }
+}
 int go_flat_ir_members(flat_type *t) { return t ? t->n_members : 0; }
 flat_member *go_flat_ir_member(flat_type *t, int i) {
     return (t && i >= 0 && i < t->n_members) ? &t->members[i] : NULL;
@@ -894,8 +930,6 @@ static flat_type *flat_ref_resolve_scan(const char *ref);
  * remembered too). */
 static flat_type *
 flat_ref_resolve(const char *ref) {
-    static gsmap memo;
-    static int memo_n = -1;
     if(!ref) return flat_ref_resolve_scan(ref);
     if(memo_n != g_flat.n_types) { gsmap_free(&memo); memo_n = g_flat.n_types; }
     int v;

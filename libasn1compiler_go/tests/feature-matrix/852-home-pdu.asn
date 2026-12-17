@@ -1,0 +1,16 @@
+-- Row 438: -pdu=<Type> and the entry points of an instance in another module.
+-- flags: -pdu=G852Alias
+
+G852Decl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G852Pair{P} ::= SEQUENCE { p P, n INTEGER (0..9) }
+G852Lst{P} ::= SEQUENCE (SIZE(1..3)) OF P
+END
+
+G852Call DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G852Pair, G852Lst FROM G852Decl;
+G852Local ::= SEQUENCE { a BOOLEAN }
+G852Alias ::= G852Pair{G852Local}
+G852List ::= G852Lst{G852Local}
+G852Other ::= SEQUENCE { t G852Alias, u G852List }
+END

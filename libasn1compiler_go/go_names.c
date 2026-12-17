@@ -615,6 +615,8 @@ go_generate(asn1p_t *asn, const char *go_outdir, enum asn1c_flags flags) {
         return -1;          /* -> driver EX_SOFTWARE (70) */
 
     asn1p_module_t *mod;
+    int home_pass = 0;
+again:
     TQ_FOR(mod, &(asn->modules), mod_next) {
         /* Skip asn1c's auto-loaded standard-modules (the C backend doesn't emit
          * for them either; the marker is set at asn1c.c:539). They carry no
@@ -648,7 +650,16 @@ go_generate(asn1p_t *asn, const char *go_outdir, enum asn1c_flags flags) {
                       strdup(pkg), pkg);   /* rawCid=goName=the dir itself */
         }
 
-        /* helper BitString: one row per module that owns a BIT-STRING member. */
+        asn1_namespace_free(ctx.ns);
+    }
+
+    /* helper BitString: one row per module that owns a BIT-STRING member. After
+     * the walk of every module: an instance of a parameterized type that lives
+     * in another module than its template (go_home_module) marks that module
+     * when its own walk is over. */
+    for(mod = TQ_FIRST(&(asn->modules)); mod; mod = TQ_NEXT(mod, mod_next)) {
+        if(mod->_tags & MT_STANDARD_MODULE)
+            continue;
         for(int j = 0; j < bag.n_bs; j++)
             if(bag.bs_modules[j] == mod->ModuleName) {
                 go_emit_name(&bag, mod->ModuleName,
@@ -657,8 +668,6 @@ go_generate(asn1p_t *asn, const char *go_outdir, enum asn1c_flags flags) {
                           strdup("asn1cgo_bits_flat"),
                           strdup("BitString"));
             }
-
-        asn1_namespace_free(ctx.ns);
     }
 
     /* pkg-dir collisions were detected during the walk (record_pkg_dir). The
@@ -672,6 +681,16 @@ go_generate(asn1p_t *asn, const char *go_outdir, enum asn1c_flags flags) {
      * same table, applied to every slice-owner row's ELEMENT type. */
     go_qualify_field_types(&bag);
     go_qualify_slice_elems(&bag);
+    /* The home module of the instances of parameterized types: where the
+     * Go package import graph would have a cycle, an instance moves to the
+     * module that breaks it and the names are made again (go_home_module,
+     * go_names_check.c). Sets that have no cycle are never walked twice. */
+    if(home_pass == 0 && !bag.failed && go_home_analyze(&bag) > 0) {
+        home_pass = 1;
+        go_home_pass_reset();
+        memset(&bag, 0, sizeof bag);   /* the first bag is dropped */
+        goto again;
+    }
     /* by-value-cycle check: a type cycle in which every edge is by
      * value (no OPTIONAL *T, no CHOICE/value-union alt *T, no slice) has no
      * finite Go representation — as flat types the SCC would expand forever.

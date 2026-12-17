@@ -236,6 +236,14 @@ struct name_bag {
     struct minted_elem { const char *module; char *cid; char *go_elem; }
         *minted;
     int n_minted, cap_minted;
+
+    /* The instances of parameterized types walked (one record per clone):
+     * its template's module, the rows its walk made, [r0, r1), and the flat
+     * nodes, [f0, f1). */
+    struct name_inst { asn1p_expr_t *clone; const char *tmod;
+                       int r0, r1, f0, f1; }
+        *insts;
+    int n_insts, cap_insts;
 };
 
 /* ------------------------------------------------------------------------- */
@@ -403,5 +411,13 @@ int go_walk_names_child(struct walk_ctx *ctx, asn1p_expr_t *child,
                         const char *parent_path, const char *parent_go,
                         const char *parent_cid);
 int go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr);
+
+/* go_names_check.c: the home module of an instance of a parameterized type
+ * (the one place that decides it). */
+const char *go_home_module(const asn1p_expr_t *clone, const char *tmpl_module);
+void go_home_note_instance(struct name_bag *b, asn1p_expr_t *clone,
+                           const char *tmpl_module, int row0, int flat0);
+int go_home_analyze(struct name_bag *b);
+void go_home_pass_reset(void);
 
 #endif /* GO_NAMES_INTERNAL_H */

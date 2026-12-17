@@ -1,0 +1,12 @@
+-- Row 438: a type that is recursive through an instance in another module.
+
+G848Decl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G848Rec{P} ::= SEQUENCE { p P, next G848Rec{P} OPTIONAL }
+END
+
+G848Call DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G848Rec FROM G848Decl;
+G848Local ::= SEQUENCE { a BOOLEAN, sub G848Rec{G848Local} OPTIONAL }
+G848Use ::= SEQUENCE { r G848Rec{G848Local}, z INTEGER (0..3) }
+END

@@ -1,0 +1,30 @@
+-- Row 438: instances of parameterized types whose actual parameter is defined
+-- in a module that imports the module of the template. The instance is one Go
+-- type in the package of the module that avoids the import cycle.
+
+G843Decl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G843Pair{P} ::= SEQUENCE { p P, n INTEGER (0..9) }
+G843Alt{P}  ::= CHOICE { a P, b NULL }
+G843Bag{P}  ::= SET { x P, y BOOLEAN OPTIONAL }
+G843Lst{P}  ::= SEQUENCE (SIZE(1..3)) OF P
+G843Enu{INTEGER:n} ::= ENUMERATED { x, y }
+END
+
+G843Call DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G843Pair, G843Alt, G843Bag, G843Lst, G843Enu FROM G843Decl;
+G843Local ::= SEQUENCE { a BOOLEAN }
+G843Mem    ::= SEQUENCE { t G843Pair{G843Local}, z INTEGER (0..9) }
+G843Inl    ::= SEQUENCE { t G843Pair{SEQUENCE { b BOOLEAN }}, z BOOLEAN }
+G843Tagged ::= SEQUENCE { t G843Pair{[5] G843Local}, z BOOLEAN }
+G843Opt    ::= SEQUENCE { t G843Pair{G843Local} OPTIONAL, z BOOLEAN }
+G843Dflt   ::= SEQUENCE { t G843Pair{G843Local} DEFAULT { p { a TRUE }, n 3 }, z BOOLEAN }
+G843Choice ::= CHOICE { a G843Pair{G843Local}, b G843Alt{G843Local}, c G843Lst{G843Local} }
+G843SeqOf  ::= SEQUENCE OF G843Pair{G843Local}
+G843Set    ::= SET { a G843Pair{G843Local}, b G843Bag{G843Local} OPTIONAL }
+G843Alias  ::= G843Pair{G843Local}
+G843Alias2 ::= G843Pair{G843Local}
+G843Lst2   ::= G843Lst{G843Local}
+G843Enum   ::= G843Enu{3}
+G843Both   ::= SEQUENCE { a G843Alias OPTIONAL, b G843Pair{G843Local} OPTIONAL, c G843Enum OPTIONAL }
+END

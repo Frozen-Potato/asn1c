@@ -1,0 +1,37 @@
+-- Row 438: actuals from several modules; a third module with and without a
+-- cycle; a module that uses an instance from a module it does not define.
+
+G845Decl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G845Pair{P} ::= SEQUENCE { p P, n INTEGER (0..9) }
+G845Two{P, Q} ::= SEQUENCE { p P, q Q }
+G845Color ::= ENUMERATED { red, green }
+END
+
+-- reaches G845Decl: an instance with its type needs a home
+G845Third DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G845Color FROM G845Decl;
+G845ThLocal ::= SEQUENCE { c G845Color, k BOOLEAN }
+END
+
+-- does not reach G845Decl
+G845Free DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+G845FrLocal ::= SEQUENCE { f INTEGER (0..5) }
+END
+
+G845Call DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G845Pair, G845Two FROM G845Decl
+        G845ThLocal FROM G845Third
+        G845FrLocal FROM G845Free;
+G845Local ::= SEQUENCE { a BOOLEAN }
+G845Mix   ::= SEQUENCE { t G845Two{G845Local, G845ThLocal}, u G845Two{G845ThLocal, G845Local} }
+G845Third2 ::= SEQUENCE { t G845Pair{G845ThLocal} }
+G845Free2 ::= SEQUENCE { t G845Pair{G845FrLocal} }
+G845Three ::= SEQUENCE { t G845Two{G845FrLocal, G845ThLocal}, v G845Two{G845Local, G845FrLocal} }
+END
+
+G845User DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G845Pair FROM G845Decl
+        G845ThLocal FROM G845Third;
+G845Use ::= SEQUENCE { t G845Pair{G845ThLocal}, z BOOLEAN }
+END

@@ -125,6 +125,8 @@ void go_conv_record_pdu_alias(const char *target_cid, const char *alias_cid,
  * uint64/int64): its converters use the asn_umax2INTEGER /
  * asn_INTEGER2umax verb pair, not a scalar mirror. */
 void go_conv_record_wide_integer(const char *cid);
+/* Forget every record (the names are made a second time). */
+void go_conv_reset(void);
 
 /* IR-surface declarations shared with go_flat.c (defined there; the flat IR
  * is private to that TU — void* forms here would desync the real

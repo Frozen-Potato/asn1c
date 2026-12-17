@@ -1,0 +1,25 @@
+-- Row 438: a template whose body uses types, a value and an enumeration of
+-- its module; value parameters and constraints.
+
+G846Decl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G846Color ::= ENUMERATED { red, green, blue }
+G846Limit ::= INTEGER (0..99)
+g846Max INTEGER ::= 5
+G846Inner ::= SEQUENCE { i INTEGER (0..3), c G846Color }
+G846Body{P} ::= SEQUENCE {
+    p P,
+    c G846Color DEFAULT green,
+    l G846Limit (0..g846Max),
+    s SEQUENCE (SIZE(1..2)) OF G846Color OPTIONAL,
+    n G846Inner OPTIONAL
+}
+G846Val{INTEGER:lim, P} ::= SEQUENCE { p P, v INTEGER (0..lim) }
+G846Con{P, INTEGER:hi} ::= SEQUENCE { p P, q INTEGER (g846Max..hi) }
+END
+
+G846Call DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G846Body, G846Val, G846Color, G846Inner FROM G846Decl;
+G846Local ::= SEQUENCE { a BOOLEAN, b G846Color }
+G846Use ::= SEQUENCE { t G846Body{G846Local}, u G846Val{7, G846Local}, w G846Val{200, G846Inner} OPTIONAL }
+END

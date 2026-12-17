@@ -168,3 +168,13 @@ real-base2-huge	OK
 ioc-enum-key	OK
 800-time-wire	OK
 840-param-instance-alias	OK
+843-home-instance	OK
+844-home-nested	OK
+845-home-modules	OK
+846-home-body	OK
+847-home-ioc	OK
+848-home-rec	OK
+849-home-cycle	REFUSED	asn1cgo: Go package import cycle: g849a -> g849b -> g849c -> g849a
+850-home-users	OK
+851-home-clash	REFUSED	asn1cgo: collision in module G851Call
+852-home-pdu	OK

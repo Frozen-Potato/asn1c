@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn 740-jer-object-open.asn 790-default-charlist.asn 791-enum-key-open.asn 792-outer-key-open.asn 800-time-wire.asn 840-param-instance-alias.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn 740-jer-object-open.asn 790-default-charlist.asn 791-enum-key-open.asn 792-outer-key-open.asn 800-time-wire.asn 840-param-instance-alias.asn 843-home-instance.asn 844-home-nested.asn 845-home-modules.asn 846-home-body.asn 847-home-ioc.asn 848-home-rec.asn 850-home-users.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -116,6 +116,7 @@ run_one() {
        "$here/e2e/extgroup_test.go" \
        "$here/e2e/800_time_test.go" \
        "$here/e2e/840_param_alias_test.go" \
+       "$here/e2e/843_home_test.go" \
        "$here/e2e/strings_test.go" \
        "$here/e2e/oids_test.go" \
        "$here/e2e/names_test.go" \
@@ -159,6 +160,7 @@ run_one() {
            "$here/e2e/jernullmember_test.go" "$here/e2e/jernametextforms_test.go" \
            "$here/e2e/jerobjectopen_test.go" "$here/e2e/enumkeyopen_jer_test.go" \
            "$here/e2e/outerkeyopen_test.go" "$work/go/"
+        cp "$here/e2e/843_home_jer_test.go" "$work/go/"
         cp "$here/e2e/800_time_jer_test.go" "$here/e2e/jer_test.go" "$here/e2e/jer_faults_test.go" \
            "$here/e2e/renopen_jer_test.go" \
            "$here/e2e/optopen_jer_test.go" \
@@ -217,6 +219,7 @@ run_one() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
         go test -count=1 -v -run UsefulTime .
         go test -count=1 -v -run ParamAlias .
+        go test -count=1 -v -run HomeInstance .
         go test -count=1 ./...
         # The same under AddressSanitizer (default ASAN_OPTIONS): out-of-bounds
         # accesses in the generated C conversion code or the runtime abort.
@@ -314,6 +317,36 @@ run_cycle() {
     fi
     if [ -e "$work/gen" ]; then
         echo "run-e2e: cycle case wrote Go output" >&2
+        return 1
+    fi
+}
+
+# Three modules that use each other's types make a Go import cycle that no
+# home of a parameterized instance avoids (row 438): refused before any Go is
+# written, with the whole cycle named.
+run_cycle3() {
+    work="$tmp/cycle3"
+    mkdir -p "$work/c"
+    echo "== run-e2e: import cycle of three modules (expect exit 70) =="
+    rc=0
+    (
+        cd "$here/e2e/cycle"
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted \
+            -fcompound-names -findirect-choice -fno-include-deps -gen-PER \
+            -pdu=auto -D "$work/c" -Fgo="$work/gen" 849-home-cycle.asn
+    ) >"$work/asn1c.log" 2>&1 || rc=$?
+    if [ "$rc" != 70 ]; then
+        cat "$work/asn1c.log" >&2
+        echo "run-e2e: cycle3 case exited $rc, want 70" >&2
+        return 1
+    fi
+    if ! grep -q 'asn1cgo: Go package import cycle: g849a -> g849b -> g849c -> g849a' "$work/asn1c.log"; then
+        cat "$work/asn1c.log" >&2
+        echo "run-e2e: cycle3 message missing" >&2
+        return 1
+    fi
+    if [ -e "$work/gen" ]; then
+        echo "run-e2e: cycle3 case wrote Go output" >&2
         return 1
     fi
 }
@@ -1151,6 +1184,7 @@ run_wide_real() {
 }
 
 run_cycle
+run_cycle3
 run_wide_real_id
 run_wide_real
 run_jer_clash

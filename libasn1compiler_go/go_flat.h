@@ -171,6 +171,12 @@ int go_flat_alias_bare(const char *cid, const char *of_cid,
 /* Compute every size/align/offset under LP64 (the Flat struct
  * layout rule; re-entrant: memoized per node). */
 void go_flat_layout_all(void);
+/* Forget every node (the names are made a second time). */
+void go_flat_reset(void);
+int go_flat_ir_n_types(void);
+const char *go_flat_ir_module(flat_type *t);
+flat_type *go_flat_ir_type(int ix);
+void go_flat_ir_ref_edges(void (*cb)(int from, int to, void *ud), void *ud);
 
 /* Write every package's <P><pkg>_flat.h + <P><pkg>_layout_check.c under
  * <go_outdir>/c/, copy the rt files (arena/err/types) into c/rt/, and write

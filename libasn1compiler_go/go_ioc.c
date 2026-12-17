@@ -573,3 +573,15 @@ go_conv_record_wide_integer(const char *cid) {
         if(go_conv_cid_eq(g_conv_wides[i].cid, cid)) return;
     g_conv_wides[g_conv_n_wides++].cid = cid_dup(cid);
 }
+
+/* Forget every record: the names of an instance's module are made a second
+ * time (go_home_pass_reset). The arrays stay for the next records. */
+void
+go_conv_reset(void) {
+    g_go_conv_n_iocs = 0;
+    g_go_conv_n_nullalts = 0;
+    g_go_conv_n_pdus = 0;
+    g_conv_n_wides = 0;
+    g_conv_n_cross = 0;
+    g_conv_n_xchk = 0;
+}

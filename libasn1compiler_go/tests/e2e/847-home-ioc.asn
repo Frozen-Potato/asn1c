@@ -1,0 +1,24 @@
+-- Row 438: an object set parameter whose set is defined in the calling
+-- module, the template and its class in another module.
+
+G847Decl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G847MSG ::= CLASS { &id INTEGER (0..255) UNIQUE, &Val } WITH SYNTAX { ID &id VALUE &Val }
+G847Field{G847MSG:Set} ::= SEQUENCE {
+    id  G847MSG.&id ({Set}),
+    val G847MSG.&Val ({Set}{@id})
+}
+G847Pair{P} ::= SEQUENCE { p P, n INTEGER (0..9) }
+END
+
+G847Call DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G847MSG, G847Field, G847Pair FROM G847Decl;
+G847Local ::= SEQUENCE { a BOOLEAN }
+G847Num ::= INTEGER (0..99)
+g847One G847MSG ::= { ID 1 VALUE G847Local }
+g847Two G847MSG ::= { ID 2 VALUE G847Num }
+G847Set G847MSG ::= { g847One | g847Two }
+G847Use ::= SEQUENCE { f G847Field{{G847Set}}, z BOOLEAN }
+G847List ::= SEQUENCE OF G847Field{{G847Set}}
+G847Mixed ::= SEQUENCE { p G847Pair{G847Local}, f G847Field{{G847Set}} }
+END

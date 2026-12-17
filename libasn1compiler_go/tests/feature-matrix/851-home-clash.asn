@@ -1,0 +1,15 @@
+-- Row 438: the instance takes a name of the package that the module of the
+-- actual parameter already has; refused (a type G851PairP0 with the Go name
+-- of the instance G851Pair_P0).
+
+G851Decl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G851Pair{P} ::= SEQUENCE { p P, n INTEGER (0..9) }
+END
+
+G851Call DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G851Pair FROM G851Decl;
+G851Local ::= SEQUENCE { a BOOLEAN }
+G851PairP0 ::= SEQUENCE { b BOOLEAN }
+G851Use ::= SEQUENCE { t G851Pair{G851Local}, u G851PairP0 }
+END
