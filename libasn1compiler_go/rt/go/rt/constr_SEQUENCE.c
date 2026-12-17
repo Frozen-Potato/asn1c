@@ -2106,6 +2106,16 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
          * (X.681 14.10); with -fopen-type-unknown such an id of an
          * extensible set selects the unknown alternative, which is compared.
          */
+#ifdef ASN1CGO_OPEN_KEY_STRICT
+        /* The Go runtime cannot decode such a value: refused (X.681 12.9
+         * only allows generating it) */
+        if(!selected.presence_index && !CHOICE_has_unknown(elm->type)) {
+            ASN__CTFAIL(app_key, td, sptr,
+                "%s: unknown IE id, no row of the object set gives the type "
+                "of %s (%s:%d)", td->name, elm->name, __FILE__, __LINE__);
+            return -1;
+        }
+#endif
         if(!selected.presence_index
            || selected.presence_index
                   == CHOICE_variant_get_presence(elm->type, memb_ptr))

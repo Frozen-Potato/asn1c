@@ -464,6 +464,14 @@ OPEN_TYPE_check_elem(const asn_TYPE_descriptor_t *td, const void *outer,
     }
     /* An id that selects nothing cannot be compared (see
      * SEQUENCE_check_relation()). */
+#ifdef ASN1CGO_OPEN_KEY_STRICT
+    if(!selected.presence_index && !CHOICE_has_unknown(elm->type)) {
+        ASN__CTFAIL(app_key, td, elem,
+            "%s: unknown IE id, no row of the object set gives the type of "
+            "an element (%s:%d)", td->name, __FILE__, __LINE__);
+        return -1;
+    }
+#endif
     if(!selected.presence_index
        || selected.presence_index == CHOICE_variant_get_presence(elm->type, elem))
         return 0;

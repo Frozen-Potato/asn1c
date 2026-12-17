@@ -32,7 +32,7 @@
 package rt
 
 /*
-#cgo CFLAGS: -I${SRCDIR} -DASN_ENABLE_JER_SUPPORT
+#cgo CFLAGS: -I${SRCDIR} -DASN_ENABLE_JER_SUPPORT -DASN1CGO_OPEN_KEY_STRICT
 #cgo !asn1cgo_oer CFLAGS: -DASN_DISABLE_OER_SUPPORT
 #cgo LDFLAGS: -lm -lpthread
 #include "arena.h"

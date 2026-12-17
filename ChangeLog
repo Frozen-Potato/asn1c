@@ -1,4 +1,10 @@
 0.9.30-go.30:
+    * Fixed: the Go encoders refuse an identifier which is in no row of an
+      extensible object set also when the key is outside the open type's pair
+      (X.681 12.9) (KNOWN-ISSUES row 417). Test: Go e2e 792.
+    * Fixed: rt/sync-skeletons.sh writes the build line of
+      constr_SEQUENCE_oer.c, and run-rt-skeleton-sync.sh compares the script's
+      output with the tree (KNOWN-ISSUES row 424).
     * Fixed (WIRE CHANGE): the elements of a SEQUENCE OF or SET OF whose
       element type is written with a tag are encoded with it in DER, and the BER
       decoder reads it (X.690 8.14, 11.6). In a module with IMPLICIT TAGS or

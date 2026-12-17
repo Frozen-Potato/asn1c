@@ -23,6 +23,12 @@ int asn1cgo_fail(asn1cgo_err *e, asn1cgo_err_code c, const char *type,
             (void)vsnprintf(e->msg, sizeof(e->msg), msg_fmt, ap);
             va_end(ap);
         }
+        /* an open type whose key, outside its pair, is in no row of the
+         * object set: the error of such a key inside the pair */
+        if (c == ASN1CGO_E_CONSTRAINT && strstr(e->msg, ": unknown IE id,")) {
+            c = e->code = ASN1CGO_E_IOC_UNKNOWN;
+            e->field = "id";
+        }
     }
     return (int)c;
 }

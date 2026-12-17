@@ -2,16 +2,19 @@ package e2e
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	ok "asn1cgo.test/go/outerkeyopen"
+	"github.com/Frozen-Potato/asn1c/libasn1compiler_go/rt/go/rt"
 )
 
 // An open type whose key stands outside its pair (tests/e2e/792-outer-key-open.asn,
 // X.682 10.7, 10.10): a value whose alternative is not the one the row of the
 // key has, or whose key is in no row of a closed object set, is refused by the
-// APER, UPER and JER encoders, as it is when the key is inside the pair. (The
-// module has no extensible object set: an id in no row is legal there, X.681 12.9.)
+// APER, UPER and JER encoders, as it is when the key is inside the pair. An id in no
+// row of an extensible object set is legal there (X.681 12.9), but the decoders
+// cannot read it: TestOuterKeyExtensible.
 //
 // APER bytes (hand-computed): the UTF8String id is a length octet and the
 // characters, then the SET OF count, the key of the pair in the same form, then
@@ -103,4 +106,61 @@ func TestOuterKeyOpen(t *testing.T) {
 	if _, err := in.Encode(); err != nil {
 		t.Errorf("OkIn aaa/INTEGER: %v", err)
 	}
+}
+
+// An extensible object set: the Go encoders refuse an id in no row whose open
+// type value stands outside the pair, as with the key inside the pair
+// (ErrIOCUnknown). A legal value keeps its bytes. X.691 14.2: the id is a
+// length octet and the characters, the value an open type (length, octets).
+func TestOuterKeyExtensible(t *testing.T) {
+	zero := int64(0)
+	type enc interface {
+		Encode() ([]byte, error)
+		EncodeUPER() ([]byte, error)
+		EncodeJER() ([]byte, error)
+	}
+	refused := func(name string, v enc) {
+		for i, f := range []func() ([]byte, error){v.Encode, v.EncodeUPER, v.EncodeJER} {
+			if b, err := f(); !errors.Is(err, rt.ErrIOCUnknown) {
+				t.Errorf("%s codec %d: % x, %v, want ErrIOCUnknown", name, i, b, err)
+			}
+		}
+	}
+	legal := func(name string, v enc, aper []byte) {
+		b, err := v.Encode()
+		if err != nil || (aper != nil && !bytes.Equal(b, aper)) {
+			t.Errorf("%s: APER % x, %v, want % x", name, b, err, aper)
+		}
+		if _, err := v.EncodeUPER(); err != nil {
+			t.Errorf("%s: UPER: %v", name, err)
+		}
+		if _, err := v.EncodeJER(); err != nil {
+			t.Errorf("%s: JER: %v", name, err)
+		}
+	}
+	// "q" is in no row of Ke, "z" is in a row of Ks but in none of Ke
+	for _, id := range []string{"q", "z"} {
+		refused("ExMap "+id, &ok.ExMap{Id: id, M: ok.ExMapM{{Key: "x",
+			Value: ok.ExMapMMemberValue{Present: ok.ExMapMMemberValuePrINTEGER, INTEGER: &zero}}}})
+		refused("ExList "+id, &ok.ExList{Id: id, M: ok.ExListM{{Present: ok.ExListMMemberPrINTEGER, INTEGER: &zero}}})
+		refused("ExDeep "+id, &ok.ExDeep{Id: id, M: ok.ExDeepM{Value: &ok.ExDeepMValue{Present: ok.ExDeepMValuePrINTEGER, INTEGER: &zero}}})
+		idc := id
+		refused("ExOpt "+id, &ok.ExOpt{Id: &idc, M: ok.ExOptM{Value: &ok.ExOptMValue{Present: ok.ExOptMValuePrINTEGER, INTEGER: &zero}}})
+		refused("ExTwo "+id, &ok.ExTwo{A: id, B: "aaa",
+			M: ok.ExTwoM{Value: ok.ExTwoMValue{Present: ok.ExTwoMValuePrINTEGER, INTEGER: &zero}},
+			N: ok.ExTwoN{Value: ok.ExTwoNValue{Present: ok.ExTwoNValuePrINTEGER, INTEGER: &zero}}})
+		// no open type value: nothing needs the id to be in a row
+		legal("ExList empty "+id, &ok.ExList{Id: id}, append(append([]byte{1}, id...), 0))
+		legal("ExDeep absent "+id, &ok.ExDeep{Id: id}, nil)
+		legal("ExOpt absent "+id, &ok.ExOpt{Id: &idc}, nil)
+	}
+	// the decoders refuse what is refused above
+	if v, err := ok.DecodeExList([]byte{1, 'q', 1, 2, 1, 0}); err == nil {
+		t.Errorf("ExList q: decoded %+v", v)
+	}
+	legal("ExList aaa", &ok.ExList{Id: "aaa", M: ok.ExListM{{Present: ok.ExListMMemberPrINTEGER, INTEGER: &zero}}},
+		[]byte{3, 'a', 'a', 'a', 1, 2, 1, 0})
+	legal("ExTwo aaa", &ok.ExTwo{A: "aaa", B: "aaa",
+		M: ok.ExTwoM{Value: ok.ExTwoMValue{Present: ok.ExTwoMValuePrINTEGER, INTEGER: &zero}},
+		N: ok.ExTwoN{Value: ok.ExTwoNValue{Present: ok.ExTwoNValuePrINTEGER, INTEGER: &zero}}}, nil)
 }

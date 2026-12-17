@@ -16,4 +16,15 @@ OkMapAny ::= SEQUENCE { id KIND.&id({Ks}), m [OBJECT] SET OF SEQUENCE { key UTF8
 OkList ::= SEQUENCE { id KIND.&id({Ks}), m [OBJECT] SET OF SEQUENCE { key UTF8String, value SEQUENCE OF KIND.&Type({Ks}{@id}) } }
 OkSeq ::= SEQUENCE { id KIND.&id({Ks}), m SEQUENCE OF SEQUENCE { key UTF8String, value KIND.&Type({Ks}{@id}) } }
 
+-- An extensible object set: an identifier in no row may be generated (X.681
+-- 12.9), but the Go decoders could not read the value back, so the Go
+-- encoders refuse it (ErrIOCUnknown) as they do with the key inside the pair.
+Ke KIND ::= { { ID "aaa" TYPE INTEGER } | { ID "b" TYPE Pl }, ... }
+
+ExMap ::= SEQUENCE { id KIND.&id({Ke}), m [OBJECT] SET OF SEQUENCE { key UTF8String, value KIND.&Type({Ke}{@id}) } }
+ExList ::= SEQUENCE { id KIND.&id({Ke}), m SEQUENCE OF KIND.&Type({Ke}{@id}) }
+ExDeep ::= SEQUENCE { id KIND.&id({Ke}), m SEQUENCE { v KIND.&Type({Ke}{@..id}) OPTIONAL } }
+ExOpt ::= SEQUENCE { id KIND.&id({Ke}) OPTIONAL, m SEQUENCE { v KIND.&Type({Ke}{@id}) OPTIONAL } }
+ExTwo ::= SEQUENCE { a KIND.&id({Ke}), b KIND.&id({Ks}), m SEQUENCE { v KIND.&Type({Ke}{@a}) }, n SEQUENCE { w KIND.&Type({Ks}{@b}) } }
+
 END

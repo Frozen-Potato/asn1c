@@ -39,6 +39,20 @@ if [ "$n" -eq 0 ]; then
 fi
 [ "$rc" = 0 ] || exit "$rc"
 
+# The sync script must write exactly the tree which is in the repository,
+# the //go:build lines included.
+mkdir "$tmp/synced"
+RT_SYNC_DST="$tmp/synced" sh "$here/../rt/sync-skeletons.sh"
+for f in "$tmp/synced"/*; do
+    b=$(basename "$f")
+    if ! cmp -s "$f" "$rt/$b"; then
+        echo "run-rt-skeleton-sync: rt/sync-skeletons.sh would write $b differently from rt/go/rt/$b:" >&2
+        diff -u "$rt/$b" "$f" >&2 || true
+        rc=1
+    fi
+done
+[ "$rc" = 0 ] || exit "$rc"
+
 cc=${CC:-cc}
 if ! command -v "$cc" >/dev/null 2>&1; then
     echo "run-rt-skeleton-sync: PASS ($n files identical); compile check SKIP: '$cc' not found" >&2
