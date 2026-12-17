@@ -167,6 +167,8 @@ class-field-seq-copies	OK
 real-base2-huge	OK
 ioc-enum-key	OK
 800-time-wire	OK
+803-time-rows	OK
+804-defined-time	OK
 840-param-instance-alias	OK
 843-home-instance	OK
 844-home-nested	OK

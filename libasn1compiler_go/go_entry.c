@@ -2044,7 +2044,8 @@ int go_check_file_case(asn1p_t *asn, const char *skeletons_dir) {
     TQ_FOR(mod, &(asn->modules), mod_next) {
         TQ_FOR(expr, &(mod->members), next) {
             /* the types the C pass writes a .c/.h pair for */
-            if(expr->meta_type == AMT_TYPE || expr->meta_type == AMT_TYPEREF) {
+            if((expr->meta_type == AMT_TYPE || expr->meta_type == AMT_TYPEREF)
+               && !(expr->_mark & TM_STD_UNUSED)) {
                 const char *id = asn1c_make_identifier(
                     AMI_MASK_ONLY_SPACES | AMI_USE_PREFIX, expr, (char *)0);
                 if(fold_add(&v, &n, &cap, id, strlen(id)) != 0) rc = -1;

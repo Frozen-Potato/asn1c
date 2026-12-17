@@ -2,6 +2,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <DURATION.h>
 
@@ -119,6 +120,50 @@ main(void) {
                                    &duration, count_bytes, &delivered);
     assert(streamed.encoded > 0 && (size_t)streamed.encoded == delivered);
     assert(delivered == strlen(expected[2]) / 2);
+
+    /*
+     * The number of fraction digits is a number on the wire (X.696 29.4,
+     * X.691 32.6): a count above 2^24 is refused, not allocated (KNOWN-ISSUES
+     * row 444). OER: seconds 0, count, fraction 5.
+     */
+    {
+        static const uint8_t at[] = {3, 1, 0, 4, 1, 0, 0, 0, 1, 5};
+        static const uint8_t over[] = {3, 1, 0, 4, 1, 0, 0, 1, 1, 5};
+        static const uint8_t huge[] = {3, 1, 0, 8, 0x7f, 0xff, 0xff, 0xff,
+                                       0xff, 0xff, 0xff, 0xff, 1, 5};
+        void *out = 0;
+        DURATION_t big = {0};
+        size_t len = 4 + ((size_t)1 << 24) + 1 + 1;   /* "PT0." digits "S" */
+        assert(asn_decode(0, ATS_BASIC_OER, &asn_DEF_DURATION, &out, at,
+                          sizeof(at)).code == RC_OK);
+        {
+            DURATION_t *d = (DURATION_t *)out;
+            assert(d->size == ((size_t)1 << 24) + 5);
+            assert(d->buf[d->size - 2] == '5');
+        }
+        ASN_STRUCT_FREE(asn_DEF_DURATION, out);
+        out = 0;
+        assert(asn_decode(0, ATS_BASIC_OER, &asn_DEF_DURATION, &out, over,
+                          sizeof(over)).code == RC_FAIL);
+        ASN_STRUCT_FREE(asn_DEF_DURATION, out);
+        out = 0;
+        assert(asn_decode(0, ATS_BASIC_OER, &asn_DEF_DURATION, &out, huge,
+                          sizeof(huge)).code == RC_FAIL);
+        ASN_STRUCT_FREE(asn_DEF_DURATION, out);
+        /* and the encoders refuse such a fraction: PT0.<2^24 + 1 digits>S */
+        big.buf = (uint8_t *)malloc(len);
+        assert(big.buf);
+        memcpy(big.buf, "PT0.", 4);
+        memset(big.buf + 4, '1', len - 5);
+        big.buf[len - 1] = 'S';
+        big.size = len;
+        for(i = 0; i < sizeof(basic) / sizeof(basic[0]); i++) {
+            asn_encode_to_new_buffer_result_t er = asn_encode_to_new_buffer(
+                0, basic[i], &asn_DEF_DURATION, &big);
+            assert(er.result.encoded < 0 && !er.buffer);
+        }
+        free(big.buf);
+    }
     puts("PASS: arbitrary-length DURATION and canonical packed encodings");
     return 0;
 }

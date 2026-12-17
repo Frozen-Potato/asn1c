@@ -347,6 +347,7 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
     case ASN_BASIC_TIME_OF_DAY: useful_time = "ASN_TIME_TIME_OF_DAY"; break;
     case ASN_BASIC_DATE_TIME: useful_time = "ASN_TIME_DATE_TIME"; break;
     case ASN_BASIC_DURATION: useful_time = "ASN_TIME_DURATION"; break;
+    case ASN_BASIC_TIME: useful_time = "ASN_TIME_ANY"; break;
     default: break;
     }
     if(ft->expr_type == ASN_BASIC_OCTET_STRING

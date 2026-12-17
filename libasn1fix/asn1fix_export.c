@@ -131,3 +131,56 @@ asn1f_fix_dereference_values_ex(asn1p_t *asn, asn1p_module_t *mod,
 	return asn1f_fix_dereference_values(&arg);
 }
 
+
+/*
+ * The types of the modules in skeletons/standard-modules (the defined time
+ * types of X.680 Annex B) are visible and generated only when a module of the
+ * user imports them: is `expr` of the standard module `mod` a type that no
+ * module of the user imports?  The information object classes there are
+ * always visible.
+ */
+int
+asn1f_standard_type_unused(asn1p_t *asn, asn1p_module_t *mod,
+                           const asn1p_expr_t *expr) {
+	asn1p_module_t *user;
+	asn1p_xports_t *xp;
+	asn1p_expr_t *imported;
+
+	if(!(mod->_tags & MT_STANDARD_MODULE)) return 0;
+	if(expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF)
+		return 0;
+	TQ_FOR(user, &(asn->modules), mod_next) {
+		if(user->_tags & MT_STANDARD_MODULE) continue;
+		TQ_FOR(xp, &(user->imports), xp_next) {
+			if(xp->identifier.oid && mod->module_oid) {
+				if(asn1p_oid_compare(xp->identifier.oid, mod->module_oid))
+					continue;
+			} else if(strcmp(xp->fromModuleName, mod->ModuleName)) {
+				continue;
+			}
+			TQ_FOR(imported, &(xp->xp_members), next) {
+				if(imported->Identifier && expr->Identifier
+				   && !strcmp(imported->Identifier, expr->Identifier))
+					return 0;
+			}
+		}
+	}
+	return 1;
+}
+
+/*
+ * Mark the types of the standard modules that no module of the user imports
+ * (TM_STD_UNUSED): the compilers neither generate nor check them.
+ */
+void
+asn1f_mark_unused_standard_types(asn1p_t *asn) {
+	asn1p_module_t *mod;
+	asn1p_expr_t *expr;
+
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		TQ_FOR(expr, &(mod->members), next) {
+			if(asn1f_standard_type_unused(asn, mod, expr))
+				expr->_mark |= TM_STD_UNUSED;
+		}
+	}
+}

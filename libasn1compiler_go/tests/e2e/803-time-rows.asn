@@ -1,0 +1,32 @@
+TimeRows DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+TrDates ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+TrDatesVector ::= SEQUENCE { value TrDates }
+TrCentury ::= TIME (SETTINGS "Basic=Date Date=C Year=Negative")
+TrCenturyVector ::= SEQUENCE { value TrCentury }
+TrClock ::= TIME (SETTINGS "Basic=Time Time=HMS Local-or-UTC=L")
+TrClockVector ::= SEQUENCE { value TrClock }
+TrZoned ::= TIME (SETTINGS "Basic=Time Time=HMSF3 Local-or-UTC=LD")
+TrZonedVector ::= SEQUENCE { value TrZoned }
+TrStamp ::= TIME (SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L")
+TrStampVector ::= SEQUENCE { value TrStamp }
+TrSpan ::= TIME (SETTINGS "Basic=Interval Interval-type=D")
+TrSpanVector ::= SEQUENCE { value TrSpan }
+TrEvery ::= TIME (SETTINGS "Basic=Rec-Interval Interval-type=SE SE-point=Date Date=YMD Year=Basic")
+TrEveryVector ::= SEQUENCE { value TrEvery }
+TrAnything ::= TIME
+TrAnythingVector ::= SEQUENCE { value TrAnything }
+
+TrMessage ::= SEQUENCE {
+    when TrStamp,
+    every TrEvery OPTIONAL,
+    note TrAnything DEFAULT "15:27:46Z",
+    ...,
+    zone TrZoned OPTIONAL
+}
+
+TREVENT ::= CLASS { &id TIME UNIQUE, &Type } WITH SYNTAX { &Type ID &id }
+TrEvents TREVENT ::= { { INTEGER ID "15:27:46+01:00" } | { BOOLEAN ID "P1D" } }
+TrTagged ::= SEQUENCE { id TREVENT.&id ({TrEvents}), body TREVENT.&Type ({TrEvents}{@id}) }
+
+END

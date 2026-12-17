@@ -41,6 +41,11 @@ asn1p_expr_t *go_open_at_target(asn1p_expr_t *open_member);
 /* go_entry.c: refuse C file names that differ only in case (user types vs
  * each other and vs the skeleton files in skeletons_dir). */
 int go_check_file_case(asn1p_t *asn, const char *skeletons_dir);
+/* A standard module (asn1c.c) gets a Go package only if a user module
+ * imports one of its types (the C backend generates exactly those, see
+ * asn1f_mark_unused_standard_types): the defined time types of X.680
+ * Annex B. 1 = skip the module. */
+int go_skip_standard_module(const asn1p_module_t *mod);
 
 /*
  * SEQUENCE OF and SET OF share one C layout (A_SEQUENCE_OF(T) is A_SET_OF(T))

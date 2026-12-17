@@ -103,7 +103,15 @@ asn__time_side(asn_time_kind_e kind, const void *sptr, const char *canon,
     int ret = 0;
 
     if(!c) return 0;
-    if(kind != ASN_TIME_DURATION) {
+    if(kind == ASN_TIME_ANY) {
+        /* X.680 51.11, 51.12: the same kind of value, in one time scale */
+        if(c[0] == 'P' && canon[0] == 'P')
+            ret = !asn_duration_order(c, strlen(c), canon, strlen(canon),
+                                      &order);
+        else
+            ret = !asn_time_point_order(c, strlen(c), canon, strlen(canon),
+                                        &order);
+    } else if(kind != ASN_TIME_DURATION) {
         order = strcmp(c, canon);
         ret = 1;
     } else {
@@ -125,6 +133,15 @@ int
 asn_time_below(asn_time_kind_e kind, const void *sptr, const char *canon,
                int open) {
     return asn__time_side(kind, sptr, canon, open, -1);
+}
+
+int
+asn_time_in_settings(asn_time_kind_e kind, const void *sptr, const char *set) {
+    char *c = asn_time_canonical_value(kind, (const OCTET_STRING_t *)sptr);
+    int ret = c && asn_time_text_in_settings(c, strlen(c), set, strlen(set));
+
+    FREEMEM(c);
+    return ret;
 }
 
 void
@@ -185,6 +202,12 @@ asn_time_decode_ber(asn_time_kind_e kind,
         }
         /* the contents are exactly the digits */
         if(used != (size_t)prim.size) goto bad;
+    } else if(kind == ASN_TIME_ANY) {
+        /* X.690 8.26.1.2: the contents are the notation as it is */
+        text = (char *)MALLOC((size_t)prim.size + 1);
+        if(!text) goto failed;
+        memcpy(text, prim.buf, prim.size);
+        n = prim.size;
     } else {
         text = (char *)MALLOC((size_t)prim.size + 2);
         if(!text) goto failed;
@@ -226,9 +249,10 @@ asn_time_encode_der(asn_time_kind_e kind, const asn_TYPE_descriptor_t *td,
     for(i = 0; text[i]; i++) {
         char c = text[i];
         /* X.690 8.26: DATE -, TIME-OF-DAY :, DATE-TIME - : T, DURATION P */
-        if(c == '-' || c == ':'
-           || (kind == ASN_TIME_DATE_TIME && c == 'T')
-           || (kind == ASN_TIME_DURATION && c == 'P'))
+        if(kind != ASN_TIME_ANY
+           && (c == '-' || c == ':'
+               || (kind == ASN_TIME_DATE_TIME && c == 'T')
+               || (kind == ASN_TIME_DURATION && c == 'P')))
             continue;
         text[n++] = c;
     }
@@ -297,8 +321,17 @@ asn__time_two(char *p, int v) {
 }
 
 static size_t
-asn__time_random_text(asn_time_kind_e kind, char *out) {
+asn__time_random_text(asn_time_kind_e kind, char *out, size_t cap) {
     size_t n = 0;
+
+    if(kind == ASN_TIME_ANY) {
+        asn_time_settings_t none;
+        int r;
+        memset(&none, 0, sizeof(none));
+        r = asn_time_sample(&none, (unsigned)asn_random_between(0, 65535), out,
+                            cap);
+        return r < 0 ? 0 : (size_t)r;
+    }
 
     if(kind == ASN_TIME_DATE || kind == ASN_TIME_DATE_TIME) {
         int year = (int)asn_random_between(1582, 9999);
@@ -342,7 +375,7 @@ asn_time_random_fill(asn_time_kind_e kind, const asn_TYPE_descriptor_t *td,
     asn_constr_check_f *check;
     asn_time_seeds_t seeds = {0};
     OCTET_STRING_t st;
-    char text[32];
+    char text[160];
     int tries;
 
     if(max_length == 0 && !*sptr) return result_skipped;
@@ -355,7 +388,7 @@ asn_time_random_fill(asn_time_kind_e kind, const asn_TYPE_descriptor_t *td,
     memset(&st, 0, sizeof(st));
     st.buf = (uint8_t *)text;
     for(tries = 0; tries < 20; tries++) {
-        st.size = asn__time_random_text(kind, text);
+        st.size = asn__time_random_text(kind, text, sizeof(text));
         if(!check || !check(td, &st, 0, 0)) break;
     }
     if(tries == 20) {

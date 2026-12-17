@@ -12,6 +12,7 @@ asn1f_time_kind(asn1p_expr_type_e etype) {
 	case ASN_BASIC_TIME_OF_DAY: return ASN_TIME_TIME_OF_DAY;
 	case ASN_BASIC_DATE_TIME: return ASN_TIME_DATE_TIME;
 	case ASN_BASIC_DURATION: return ASN_TIME_DURATION;
+	case ASN_BASIC_TIME: return ASN_TIME_ANY;
 	default: return -1;
 	}
 }
@@ -50,9 +51,17 @@ time_beyond(asn_time_kind_e kind, const asn1p_value_t *end, int lower,
 	if(end->type == (lower ? ATV_MIN : ATV_MAX)) return 1;
 	e = asn1f_time_canon(kind, end);
 	if(!e) return -1;
-	if(kind == ASN_TIME_DURATION) {
+	if(kind == ASN_TIME_DURATION
+	   || (kind == ASN_TIME_ANY && canon[0] == 'P' && e[0] == 'P')) {
 		/* X.680 51.11.4: the other components and the accuracy */
 		if(asn_duration_order(canon, strlen(canon), e, strlen(e), &order)) {
+			free(e);
+			return 0;
+		}
+	} else if(kind == ASN_TIME_ANY) {
+		/* X.680 51.12.5: the same settings and time difference */
+		if(asn_time_point_order(canon, strlen(canon), e, strlen(e),
+		                        &order)) {
 			free(e);
 			return 0;
 		}
@@ -102,6 +111,19 @@ asn1f_time_in_subtype(const asn1p_constraint_t *ct, asn_time_kind_e kind,
 			time_beyond(kind, ct->range_stop, 0,
 				ct->type == ACT_EL_RLRANGE
 				|| ct->type == ACT_EL_ULRANGE, canon));
+	case ACT_CT_SETTINGS:
+		if(!ct->value || ct->value->type != ATV_STRING) return -1;
+		{
+			asn_time_settings_t set;
+			const char *why;
+			if(asn_time_settings_parse(
+				(const char *)ct->value->value.string.buf,
+				ct->value->value.string.size, &set, &why))
+				return -1;
+			return asn_time_text_in_settings(canon, strlen(canon),
+				(const char *)ct->value->value.string.buf,
+				ct->value->value.string.size);
+		}
 	case ACT_EL_TYPE:
 		/* the constraints of the contained subtype (X.680 51.3) */
 		if(!ct->el_count) return ct->containedSubtype ? 1 : -1;
@@ -155,6 +177,10 @@ time_form(asn_time_kind_e kind) {
 	case ASN_TIME_DURATION:
 		return "DURATION is \"P\" and designations as \"P1Y2M3DT4H5M6.5S\" or "
 		       "\"P2W\" (X.680 38.3.6)";
+	case ASN_TIME_ANY:
+		return "TIME is one of the notations of X.680 Table 7, such as "
+		       "\"1985-04-12\", \"15:27:46+01\", \"P1Y6M\" or \"R5/P1D\" "
+		       "(X.680 38.3)";
 	}
 	return "";
 }
@@ -176,7 +202,8 @@ time_contained(arg_t *arg, const asn1p_constraint_t *ct,
 	if(!type) return 0;
 	term = WITH_MODULE(type->module, asn1f_find_terminal_type(arg, type));
 	if(!term || term->expr_type == etype
-	   || asn1f_time_kind(term->expr_type) < 0)
+	   || asn1f_time_kind(term->expr_type) < 0
+	   || term->expr_type == ASN_BASIC_TIME || etype == ASN_BASIC_TIME)
 		return 0;
 	FATAL("%s at line %d: a %s type cannot be a contained subtype of a %s "
 	      "type (X.680 51.3.2)",
@@ -199,7 +226,10 @@ time_empty_range(asn_time_kind_e kind, const asn1p_constraint_t *ct) {
 	a = asn1f_time_canon(kind, ct->range_start);
 	b = asn1f_time_canon(kind, ct->range_stop);
 	if(a && b) {
-		if(kind != ASN_TIME_DURATION)
+		if(kind == ASN_TIME_ANY && (a[0] != 'P' || b[0] != 'P')) {
+			if(asn_time_point_order(a, strlen(a), b, strlen(b), &order))
+				order = -1;	/* judged above */
+		} else if(kind != ASN_TIME_DURATION && kind != ASN_TIME_ANY)
 			order = strcmp(a, b);
 		else if(asn_duration_order(a, strlen(a), b, strlen(b), &order))
 			order = -1;	/* judged above */
@@ -208,6 +238,114 @@ time_empty_range(asn_time_kind_e kind, const asn1p_constraint_t *ct) {
 	free(a);
 	free(b);
 	return empty;
+}
+
+
+/* A SETTINGS constraint (X.680 51.10) */
+static int
+time_settings(arg_t *arg, const asn1p_constraint_t *ct, asn_time_kind_e kind,
+              int nonempty) {
+	asn_time_settings_t set, fixed;
+	const char *why = NULL;
+	int p;
+
+	if(!ct->value || ct->value->type != ATV_STRING) return 0;
+	if(asn_time_settings_parse((const char *)ct->value->value.string.buf,
+	                           ct->value->value.string.size, &set, &why)) {
+		FATAL("%s at line %d: SETTINGS \"%s\": %s",
+		      arg->expr->Identifier ? arg->expr->Identifier : "?",
+		      ct->_lineno, (const char *)ct->value->value.string.buf, why);
+		return -1;
+	}
+	if(!nonempty) return 0;
+	/* The settings that every value of the type has (X.680 38.4, 51.10.5) */
+	asn_time_kind_settings(kind, &fixed);
+	for(p = 0; p < ASN_TIMEP_COUNT; p++) {
+		if(set.v[p] && fixed.v[p]
+		   && (set.v[p] != fixed.v[p] || set.n[p] != fixed.n[p])) {
+			FATAL("Constraint set for \"%s\" at line %d is empty "
+			      "(X.680 51.10.5)",
+			      arg->expr->Identifier ? arg->expr->Identifier : "?",
+			      ct->_lineno);
+			return -1;
+		}
+	}
+	/*
+	 * Settings that Table 13 allows together but that no value has: a date
+	 * of reduced accuracy is not followed by a time of day (ISO 8601 4.3.3
+	 * c), so a date-time, or an interval point that is one, has Date=YMD, YD
+	 * or YWD (X.680 38.2.1 NOTE 1).
+	 */
+	if(set.v[ASN_TIMEP_DATE] && set.v[ASN_TIMEP_DATE] != ASN_TIMED_YMD
+	   && set.v[ASN_TIMEP_DATE] != ASN_TIMED_YD
+	   && set.v[ASN_TIMEP_DATE] != ASN_TIMED_YWD
+	   && (set.v[ASN_TIMEP_BASIC] == ASN_TIMEB_DATE_TIME
+	       || ((set.v[ASN_TIMEP_BASIC] == ASN_TIMEB_INTERVAL
+	            || set.v[ASN_TIMEP_BASIC] == ASN_TIMEB_REC_INTERVAL)
+	           && set.v[ASN_TIMEP_SEPOINT] == ASN_TIMEB_DATE_TIME))) {
+		FATAL("Constraint set for \"%s\" at line %d is empty "
+		      "(X.680 51.10.5; a date of reduced accuracy has no time of "
+		      "day, ISO 8601 4.3.3 c)",
+		      arg->expr->Identifier ? arg->expr->Identifier : "?",
+		      ct->_lineno);
+		return -1;
+	}
+	return 0;
+}
+
+/*
+ * The ends of a range of the TIME type: two durations (X.680 51.11) or two
+ * time points of one time scale (51.12). An end that is MIN or MAX is not
+ * judged, the other one is a value of the kind.
+ */
+static int
+time_any_range(arg_t *arg, const asn1p_constraint_t *ct) {
+	char *a = ct->range_start ? asn1f_time_canon(ASN_TIME_ANY, ct->range_start)
+	                          : NULL;
+	char *b = ct->range_stop ? asn1f_time_canon(ASN_TIME_ANY, ct->range_stop)
+	                         : NULL;
+	asn_time_value_t va, vb;
+	int order;
+	int r = 0;
+	int da = 0, db = 0;	/* a duration */
+	int pa = 0, pb = 0;	/* a time point */
+	const char *id = arg->expr->Identifier ? arg->expr->Identifier : "?";
+
+	if(a && !asn_time_value_parse(a, strlen(a), &va)) {
+		da = va.basic == ASN_TIMEB_INTERVAL && va.itype == ASN_TIMEI_D;
+		pa = va.basic <= ASN_TIMEB_DATE_TIME;
+	}
+	if(b && !asn_time_value_parse(b, strlen(b), &vb)) {
+		db = vb.basic == ASN_TIMEB_INTERVAL && vb.itype == ASN_TIMEI_D;
+		pb = vb.basic <= ASN_TIMEB_DATE_TIME;
+	}
+	if((a && !da && !pa) || (b && !db && !pb)) {
+		FATAL("%s at line %d: the ends of a range of TIME must be both "
+		      "durations (X.680 51.11.2) or both dates, times of day or "
+		      "dates with times of day (51.12.2)",
+		      id, ct->_lineno);
+		r = -1;
+	} else if(a && b && ((da && !db) || (pa && !pb))) {
+		FATAL("%s at line %d: the two ends of a range of TIME are not of "
+		      "one kind (X.680 51.11.3, 51.12.3)", id, ct->_lineno);
+		r = -1;
+	} else if(a && b && da && asn_duration_order(a, strlen(a), b, strlen(b),
+	                                             &order)) {
+		FATAL("%s at line %d: the two ends of a duration range must have "
+		      "the same components, differ in the least significant one "
+		      "only, and give it to the same accuracy (X.680 51.11.3)",
+		      id, ct->_lineno);
+		r = -1;
+	} else if(a && b && pa && asn_time_point_order(a, strlen(a), b, strlen(b),
+	                                               &order)) {
+		FATAL("%s at line %d: the two ends of a time point range must have "
+		      "identical settings but for Midnight, and the same time "
+		      "difference (X.680 51.12.3, 51.12.4)", id, ct->_lineno);
+		r = -1;
+	}
+	free(a);
+	free(b);
+	return r;
 }
 
 /*
@@ -230,9 +368,14 @@ time_check(arg_t *arg, const asn1p_constraint_t *ct, asn1p_expr_type_e etype,
 		      ct->_lineno);
 		return -1;
 	}
-	if(kind < 0) return 0;	/* TIME: refused by the code generator */
+	if(kind < 0) return 0;
 	if(ct->type == ACT_EL_TYPE && time_contained(arg, ct, etype))
 		return -1;
+	if(ct->type == ACT_CT_SETTINGS) {
+		if(time_settings(arg, ct, (asn_time_kind_e)kind, nonempty))
+			return -1;
+		return 0;
+	}
 
 	v[0] = ct->type == ACT_EL_VALUE ? ct->value : NULL;
 	v[1] = ct->range_start;
@@ -253,6 +396,9 @@ time_check(arg_t *arg, const asn1p_constraint_t *ct, asn1p_expr_type_e etype,
 		}
 		free(c);
 	}
+	if(kind == ASN_TIME_ANY && !r && (ct->range_start || ct->range_stop)
+	   && time_any_range(arg, ct))
+		r = -1;
 	/* X.680 51.11.3: the two ends of a duration range */
 	if(kind == ASN_TIME_DURATION && !r && ct->range_start && ct->range_stop) {
 		char *a = asn1f_time_canon(kind, ct->range_start);

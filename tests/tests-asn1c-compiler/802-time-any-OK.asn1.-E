@@ -1,0 +1,164 @@
+ModuleTimeAny { iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 802 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Any ::= TIME
+
+Dates ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+
+Hours ::= TIME ("00:00".."09:00")
+
+Minutes ::= TIME (SETTINGS "Basic=Time Time=HM Local-or-UTC=L" ^ ("00:00".."09:00"))
+
+Spans ::= TIME (("P1Y".."P5Y") | "1985-04-12")
+
+Zones ::= TIME (SETTINGS "Basic=Time Time=HMS Local-or-UTC=LD")
+
+Ends ::= TIME (SETTINGS "Midnight=End")
+
+Open ::= TIME (SETTINGS "Basic=Date",...)
+
+NotInterval ::= TIME (ALL EXCEPT SETTINGS "Basic=Interval")
+
+NotDates ::= TIME (SETTINGS "Basic=Date" EXCEPT SETTINGS "Year=Basic")
+
+Recur ::= TIME (SETTINGS "Basic=Rec-Interval Recurrence=R1")
+
+Points ::= TIME (SETTINGS "Basic=Date-Time Date=YWD Year=L5 Time=HMSF2 Local-or-UTC=Z")
+
+Early ::= TIME-OF-DAY (SETTINGS "Midnight=Start")
+
+Late24 ::= DATE-TIME (SETTINGS "Midnight=End")
+
+Whole ::= DURATION (SETTINGS "Basic=Interval")
+
+Fixed ::= DATE (SETTINGS "Year=Basic")
+
+Contained ::= TIME ( Dates)
+
+Frame ::= SEQUENCE {
+    a	 Any,
+    b	 Dates OPTIONAL,
+    c	 Any DEFAULT "15:27:46+01:00",
+    d	 Zones DEFAULT "00:00:00+00:00",
+    e	 DURATION DEFAULT "P1D",
+    ...,
+    f	 Hours
+}
+
+Pick ::= CHOICE {
+    t	 Any,
+    d	 Dates,
+    r	 Recur,
+    h	 Hours
+}
+
+Times ::= SEQUENCE OF Any
+
+Ext ::= SEQUENCE {
+    a	 INTEGER,
+    ...,
+    b	 Any,
+    c	 Dates OPTIONAL
+}
+
+Since{TIME:since} ::= TIME (since..MAX)
+
+Late ::= Since{"2000-01-01"}
+
+Wrap{T} ::= SEQUENCE {
+    v	 T,
+    w	 TIME
+}
+
+Wrapped ::= Wrap{ Dates}
+
+KEY ::= CLASS {
+    &id	 TIME UNIQUE,
+    &Val	
+} WITH SYNTAX { ID &id VAL &Val }
+
+
+k1 KEY ::= { ID "15:27:46+01:00" VAL INTEGER }
+
+k2 KEY ::= { ID "P1D" VAL BOOLEAN }
+
+KS KEY ::= {k1 | k2}
+
+Msg ::= SEQUENCE {
+    id	 KEY.&id ({KS}),
+    val	 KEY.&Val ({KS}{@id})
+}
+
+date1 TIME ::= "1985-04-12"
+
+date2 TIME ::= "1985-102"
+
+date3 TIME ::= "1985-W15-5"
+
+date4 TIME ::= "1985-W15"
+
+date5 TIME ::= "1985-04"
+
+date6 TIME ::= "1985"
+
+date7 TIME ::= "+11985-04-12"
+
+date8 TIME ::= "-0002-04-12"
+
+date9 TIME ::= "19C"
+
+time1 TIME ::= "15:27:46"
+
+time2 TIME ::= "15:28"
+
+time3 TIME ::= "15:27:35,5"
+
+time4 TIME ::= "23:20:30Z"
+
+time5 TIME ::= "23Z"
+
+time6 TIME ::= "15:27:46+01:00"
+
+time7 TIME ::= "15:27:46+01"
+
+time8 TIME ::= "15:27:46-05:00"
+
+dt1 TIME ::= "1985-04-12T10:15:30"
+
+dt2 TIME ::= "1985-04-01T01:30:00+02:00"
+
+dt3 TIME ::= "1985-102T23:50:30Z"
+
+dt4 TIME ::= "1985-W14-5T23:50:30"
+
+iv1 TIME ::= "1985-04-12T23:20:50/1985-06-25T10:30:00"
+
+iv2 TIME ::= "1985-04-12T12:30:00+02:00/1985-04-12T13:30:00+02:00"
+
+iv3 TIME ::= "1985-04-12T12:30:00+02:00/1985-04-12T13:30:00"
+
+iv4 TIME ::= "1985-04-12/1985-06-25"
+
+du1 TIME ::= "P2Y10M15DT10H20M30S"
+
+du2 TIME ::= "PT72H"
+
+iv5 TIME ::= "1985-04-12T23:20:00/P1Y2M15DT12H"
+
+iv6 TIME ::= "P1Y2M15DT12H/1985-04-12T23:20:00"
+
+rc1 TIME ::= "R15/P2Y10M15DT10H20M30S"
+
+rc2 TIME ::= "R/P2Y15DT10H20M30S"
+
+rc3 TIME ::= "R2/P1Y6M"
+
+rc4 TIME ::= "R/P1Y2M15DT12H/1985-04-12T23:20:50"
+
+long TIME ::= "+123456789012345678901234567890-04-12"
+
+copy TIME ::= date1
+
+END

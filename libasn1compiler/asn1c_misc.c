@@ -440,6 +440,10 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
 			if(_format == TNF_INCLUDE) {
 				if(expr->expr_type == ASN_CONSTR_SEQUENCE)
 					typename = "constr_SEQUENCE";
+				else if(expr->expr_type == ASN_BASIC_TIME)
+					/* TIME.h would shadow <time.h> where file names
+					 * are case insensitive */
+					typename = "TIME_type";
 				else if(expr->expr_type == ASN_CONSTR_CHOICE)
 					typename = "constr_CHOICE";
 				else if(expr->expr_type == ASN_CONSTR_SET)

@@ -16,6 +16,7 @@ GeneralString.h GeneralString.c OCTET_STRING.h
 DATE.h DATE.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h
 DATE-TIME.h DATE-TIME.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h
 TIME-OF-DAY.h TIME-OF-DAY.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h
+TIME_type.h TIME_type.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h
 DURATION.h DURATION.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h
 GeneralizedTime.h GeneralizedTime.c OCTET_STRING.h
 GraphicString.h GraphicString.c OCTET_STRING.h
@@ -113,6 +114,7 @@ ENUMERATED.h ENUMERATED_jer.c INTEGER.h NativeEnumerated.h
 DATE.h DATE_jer.c asn_time.h asn_time_jer.c OCTET_STRING.h
 DATE-TIME.h DATE-TIME_jer.c asn_time.h asn_time_jer.c OCTET_STRING.h
 TIME-OF-DAY.h TIME-OF-DAY_jer.c asn_time.h asn_time_jer.c OCTET_STRING.h
+TIME_type.h TIME_type_jer.c asn_time.h asn_time_jer.c OCTET_STRING.h
 DURATION.h DURATION_jer.c asn_time.h asn_time_jer.c OCTET_STRING.h
 GeneralizedTime.h GeneralizedTime_jer.c OCTET_STRING.h
 INTEGER.h INTEGER_jer.c

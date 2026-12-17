@@ -1,6 +1,8 @@
 #ifndef	ASN1C_CONSTRAINT_H
 #define	ASN1C_CONSTRAINT_H
 
+#include "../skeletons/asn_time_parse.h"
+
 int asn1c_emit_constraint_checking_code(arg_t *arg, int type_level);
 /* type_level: 1 for <T>_constraint of a type, 0 for memb_<m>_constraint */
 
@@ -26,5 +28,11 @@ const char *asn1c_inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base);
  */
 const char *asn1c_inner_name(arg_t *arg, const asn1p_expr_t *expr);
 const char *asn1c_inner_emit_fill(arg_t *arg, asn1p_expr_t *expr);
+
+/*
+ * The PER row and the OER form that the visible SETTINGS of a TIME subtype
+ * select (X.691 32.1.2, X.696 29.1); NULL for the type without constraints.
+ */
+void asn1c_time_rows(const asn1p_constraint_t *ct, asn_time_rowsel_t *sel);
 
 #endif	/* ASN1C_CONSTRAINT_H */

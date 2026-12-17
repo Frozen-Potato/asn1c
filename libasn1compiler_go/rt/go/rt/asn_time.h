@@ -1,6 +1,6 @@
 /*-
- * The common runtime of the time types of X.680 clause 38: DATE, TIME-OF-DAY,
- * DATE-TIME and DURATION. A value is held as its notation without the
+ * The common runtime of the time types of X.680 clause 38: TIME, DATE,
+ * TIME-OF-DAY, DATE-TIME and DURATION. A value is held as its notation without the
  * quotes, in an OCTET STRING. Each type has its descriptor in its own file.
  * Redistribution and modifications are permitted subject to BSD license.
  */
@@ -44,6 +44,9 @@ int asn_time_above(asn_time_kind_e kind, const void *sptr, const char *canon,
                    int open);
 int asn_time_below(asn_time_kind_e kind, const void *sptr, const char *canon,
                    int open);
+/* Is the value in a SETTINGS constraint (X.680 51.10.5)? `set` is its text. */
+int asn_time_in_settings(asn_time_kind_e kind, const void *sptr,
+                         const char *set);
 
 /*
  * The values that a subtype check was made from, which random filling draws
@@ -96,6 +99,27 @@ asn_enc_rval_t asn_time_encode_jer(asn_time_kind_e kind,
 asn_random_fill_result_t asn_time_random_fill(asn_time_kind_e kind,
         const asn_TYPE_descriptor_t *td, void **sptr,
         const asn_encoding_constraints_t *constraints, size_t max_length);
+
+
+/*
+ * PER and OER of the type TIME and of its subtypes. The constraints that the
+ * compiler generated for the type say which row of X.691 Table 2 or which
+ * form of X.696 29.1 applies (see asn_time_rows_select()); without them the
+ * encoding is X.691 32.11 and X.696 29.1.6.
+ */
+#define ASN_TIME_CT_MAGIC 0x54494d45
+#if !defined(ASN_DISABLE_PER_SUPPORT)
+asn_enc_rval_t asn_time_any_encode_per(int aligned, const asn_TYPE_descriptor_t *td,
+    const asn_per_constraints_t *ct, const void *sptr, asn_per_outp_t *po);
+asn_dec_rval_t asn_time_any_decode_per(int aligned,
+    const asn_per_constraints_t *ct, void **sptr, asn_per_data_t *pd);
+#endif
+#if !defined(ASN_DISABLE_OER_SUPPORT)
+asn_enc_rval_t asn_time_any_encode_oer(const asn_TYPE_descriptor_t *td,
+    const asn_oer_constraints_t *ct, const void *sptr, asn_app_consume_bytes_f *cb, void *key);
+asn_dec_rval_t asn_time_any_decode_oer(const asn_oer_constraints_t *ct,
+    void **sptr, const void *buf, size_t size);
+#endif
 
 #ifdef __cplusplus
 }

@@ -541,6 +541,7 @@ main(int ac, char **av) {
      * before asn1_compile (the specification, the -Fgo target), so a reject
      * leaves -D untouched.
      */
+    asn1f_mark_unused_standard_types(asn);
     if(go_outdir && asn1cgo_preflight(asn, go_outdir, skeletons_dir,
                                     asn1_compiler_flags) != 0) {
         fprintf(stderr, "asn1c: Go backend rejected the specification or the "

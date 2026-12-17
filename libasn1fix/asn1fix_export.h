@@ -109,4 +109,11 @@ char *asn1f_time_canon(asn_time_kind_e kind, const asn1p_value_t *v);
  */
 int asn1f_time_in_subtype(const asn1p_constraint_t *ct, asn_time_kind_e kind,
                           const char *canon, int upper);
+/*
+ * Is `expr`, a type of the standard module `mod`, one that no module of the
+ * user imports? Such types are neither visible nor generated.
+ */
+int asn1f_standard_type_unused(asn1p_t *asn, asn1p_module_t *mod,
+                               const asn1p_expr_t *expr);
+void asn1f_mark_unused_standard_types(asn1p_t *asn);
 #endif	/* ASN1FIX_EXPORT_H */

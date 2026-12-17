@@ -1768,6 +1768,7 @@ _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
     case ASN_BASIC_UTCTime:
     case ASN_BASIC_GeneralizedTime:
         return _cv_time_canon(term->expr_type == ASN_BASIC_UTCTime, p, e);
+    case ASN_BASIC_TIME:
     case ASN_BASIC_DATE:
     case ASN_BASIC_TIME_OF_DAY:
     case ASN_BASIC_DATE_TIME:
@@ -1818,6 +1819,7 @@ _asn1f_composite_same(arg_t *arg, asn1p_expr_t *field, const asn1p_value_t *va,
     case ASN_CONSTR_SET_OF:
     case ASN_BASIC_UTCTime:
     case ASN_BASIC_GeneralizedTime:
+    case ASN_BASIC_TIME:
     case ASN_BASIC_DATE:
     case ASN_BASIC_TIME_OF_DAY:
     case ASN_BASIC_DATE_TIME:

@@ -130,9 +130,10 @@ generate_refused() {
     fi
     diagnosed "$message"
 }
-generate_refused 'A ::= TIME' 'TIME type and the SETTINGS' -no-gen-PER -no-gen-OER
-generate_refused 'A ::= SEQUENCE { a DATE (SETTINGS "Year=Basic") }' \
-    'TIME type and the SETTINGS' -no-gen-PER -no-gen-OER
+# TIME and SETTINGS generate for every codec; a fraction of more
+# than 16777216 digits is not supported with PER and OER
+generate_refused 'A ::= TIME (SETTINGS "Basic=Time Time=HMSF16777217 Local-or-UTC=L")' \
+    'above 16777216 is not supported with PER and OER'
 generate_supported() {
     module "$1"
     shift
@@ -143,6 +144,13 @@ generate_supported() {
     fi
 }
 generate_supported 'A ::= SEQUENCE { a SEQUENCE OF DURATION }'
+generate_supported 'A ::= TIME' -no-gen-PER -no-gen-OER
+generate_supported 'A ::= SEQUENCE { a DATE (SETTINGS "Year=Basic") }' \
+    -no-gen-PER -no-gen-OER
+generate_supported 'A ::= TIME'
+generate_supported 'A ::= SEQUENCE { a DATE (SETTINGS "Year=Basic") }'
+generate_supported 'A ::= TIME (SETTINGS "Basic=Time Time=HMSF16777216 Local-or-UTC=L")'
+generate_supported 'A ::= TIME (SETTINGS "Basic=Time Time=HMSF16777217 Local-or-UTC=L")' -no-gen-PER -no-gen-OER
 generate_supported 'A ::= DATE' -no-gen-PER
 generate_supported 'A ::= DATE' -no-gen-OER
 generate_supported 'C ::= CLASS { &T }  S C ::= { {&T TIME-OF-DAY} }  A ::= SEQUENCE { v C.&T ({S}) }'

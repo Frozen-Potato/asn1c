@@ -1,0 +1,30 @@
+-- TIME subtypes: the settings that select the encoding (X.691 10.3.13, 10.3.19-21; X.696 8.2)
+Vis804 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Any ::= TIME
+Visible ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+Ref ::= Visible
+Narrow ::= Ref (SETTINGS "Basic=Date Date=YMD")
+Ext ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic", ...)
+ExtAdd ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic", ..., SETTINGS "Basic=Date Date=Y Year=Basic")
+Serial ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic", ...) (SETTINGS "Basic=Date Date=YMD Year=Basic")
+SerialExt ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic") (SETTINGS "Basic=Date Date=YMD Year=Basic", ...)
+Union ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic" | SETTINGS "Basic=Date Date=YM Year=Basic")
+UnionSame ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic" | SETTINGS "Basic=Date Date=YMD Year=Proleptic")
+Inter ::= TIME (SETTINGS "Basic=Date Date=YMD" ^ SETTINGS "Year=Basic")
+Exc ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic" EXCEPT SETTINGS "Basic=Date Date=YMD Year=Negative")
+AllExc ::= TIME (ALL EXCEPT SETTINGS "Basic=Date Date=Y Year=Basic")
+Inc ::= TIME (INCLUDES Visible)
+IncPlain ::= TIME (INCLUDES Any)
+Plain ::= TIME
+Dated ::= DATE
+DateS ::= DATE (SETTINGS "Basic=Date Date=YMD Year=Basic")
+
+Rec ::= SEQUENCE { d Visible, e Visible (SETTINGS "Basic=Date Date=YMD"), m TIME (SETTINGS "Basic=Date Date=YMD Year=Basic"), a Any, f Ext }
+Chs ::= CHOICE { a Visible, b Any, c Ext }
+Lst ::= SEQUENCE OF Visible
+Wrap {T} ::= SEQUENCE { v T, w T (SETTINGS "Basic=Date Date=YMD Year=Basic") }
+WrapV ::= Wrap {Visible}
+WrapA ::= Wrap {Any}
+
+END

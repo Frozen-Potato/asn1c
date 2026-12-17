@@ -3,6 +3,7 @@
 #include "asn1c_out.h"
 #include "asn1c_save.h"
 #include "asn1c_ioc.h"
+#include "asn1c_constraint.h"
 #include "asn1c_naming.h"
 #include <asn1fix_export.h>
 
@@ -84,16 +85,6 @@ asn1c_prepare_contents(arg_t *arg, asn1p_expr_t *expr, int warn) {
 	}
 }
 
-static int
-has_settings(const asn1p_constraint_t *ct) {
-	unsigned int i;
-	if(!ct) return 0;
-	if(ct->type == ACT_CT_SETTINGS) return 1;
-	for(i = 0; i < ct->el_count; i++)
-		if(has_settings(ct->elements[i])) return 1;
-	return 0;
-}
-
 /* Check for TIME or SETTINGS before code generation. */
 static int
 time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
@@ -115,12 +106,18 @@ time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
 		term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
 		if(term) etype = term->expr_type;
 	}
-	if(etype == ASN_BASIC_TIME || has_settings(expr->constraints)
-	   || has_settings(expr->combined_constraints)) {
-		FATAL("\"%s\" at line %d: the TIME type and the SETTINGS "
-		      "constraint are not supported yet (X.680 38, 51.10)",
-		      expr->Identifier ? expr->Identifier : "?", expr->_lineno);
-		return -1;
+	if(etype == ASN_BASIC_TIME && (arg->flags & (A1C_GEN_PER | A1C_GEN_OER))
+	   && expr->combined_constraints) {
+		asn_time_rowsel_t sel;
+		asn1c_time_rows(expr->combined_constraints, &sel);
+		if(sel.per_n > ((size_t)1 << 24) || sel.oer_n > ((size_t)1 << 24)) {
+			FATAL("\"%s\" at line %d: Time=HMSFn, HMFn or HFn with n "
+			      "above 16777216 is not supported with PER and OER "
+			      "(X.691 32.1.3, X.696 29.1.3)",
+			      expr->Identifier ? expr->Identifier : "?",
+			      expr->_lineno);
+			return -1;
+		}
 	}
 	if(expr->ioc_table) {
 		size_t r, c;
@@ -139,6 +136,7 @@ time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
 	}
 	return 0;
 }
+
 
 int
 asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_flags flags,
@@ -162,15 +160,19 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	arg->flags = flags;
 	arg->asn = asn;
 
+	asn1f_mark_unused_standard_types(asn);
+
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		asn1p_expr_t *expr;
 		TQ_FOR(expr, &(mod->members), next) {
+			if(expr->_mark & TM_STD_UNUSED) continue;
 			asn1c_prepare_contents(arg, expr, 1);
 		}
 	}
 
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		TQ_FOR(arg->expr, &(mod->members), next) {
+			if(arg->expr->_mark & TM_STD_UNUSED) continue;
 			arg->ns = asn1_namespace_new_from_module(mod, 0);
 			ret = time_types_scan(arg, arg->expr);
 			asn1_namespace_free(arg->ns);
@@ -184,6 +186,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	 */
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		TQ_FOR(arg->expr, &(mod->members), next) {
+			if(arg->expr->_mark & TM_STD_UNUSED) continue;
 			arg->ns = asn1_namespace_new_from_module(mod, 0);
 
 			compiler_streams_t *cs = NULL;

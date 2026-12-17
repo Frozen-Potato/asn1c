@@ -11,7 +11,8 @@ smodsdir=$(pkgdatadir)
 nobase_dist_smods_DATA =     \
 	standard-modules/README  \
 	standard-modules/ASN1-Object-Identifier-Module.asn1 \
-	standard-modules/ASN1C-UsefulInformationObjectClasses.asn1
+	standard-modules/ASN1C-UsefulInformationObjectClasses.asn1 \
+	standard-modules/DefinedTimeTypes.asn1
 
 
 uninstall-local:
@@ -49,6 +50,7 @@ libasn1cskeletons_la_SOURCES =                  \
     DATE.c DATE.h DATE_jer.c                    \
     DURATION.c DURATION.h DURATION_jer.c        \
     TIME-OF-DAY.c TIME-OF-DAY.h TIME-OF-DAY_jer.c \
+    TIME_type.c TIME_type.h TIME_type_jer.c     \
     asn_time.c asn_time.h asn_time_wire.c asn_time_jer.c        \
     asn_time_parse.c asn_time_parse.h           \
     GeneralizedTime.c GeneralizedTime.h         \

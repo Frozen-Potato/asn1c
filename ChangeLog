@@ -1,4 +1,22 @@
 0.9.30-go.30:
+    * Added: the type TIME and the SETTINGS constraint (X.680 38,
+      51.10-51.12) are parsed, checked and generated in C for BER, DER, XER,
+      CXER, JER, UPER, APER and OER (X.691 32 Table 2 and the MIXED-ENCODING,
+      X.696 29), with print, compare, random fill, DEFAULT and information
+      object sets, and in Go as a string with the UPER, APER and JER APIs.
+      The defined time types of X.680 Annex B are read from the new standard
+      module DefinedTimeTypes; the C and the Go backend generate the ones a
+      module imports (Go: in the package definedtimetypes), and the output for
+      a module that imports none of them is unchanged. A SETTINGS constraint
+      that selects no value (`Basic=Date-Time Date=YM`: a date of reduced
+      accuracy has no time of day, ISO 8601 4.3.3 c) is refused as an empty
+      subtype. The PER and OER decoders of DURATION refuse a fraction of more
+      than 16777216 digits instead of allocating as many as the count on the
+      wire says, and the encoders refuse to write one (KNOWN-ISSUES row 412,
+      part; rows 453, 454 added). Test: check-802 to check-806 of
+      tests-c-compiler, check-802-809.sh, check-802-time-parse,
+      check-803-time-rows, check-801-time-wire, Go e2e 800, 803 and 804,
+      feature matrix 803 and 804.
     * Fixed: the Go backend generates an instance of a parameterized type
       whose actual parameter is defined in a module that imports the module of
       the template (module Call imports `T{P}` from Decl and uses `T{Local}`;

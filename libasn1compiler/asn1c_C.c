@@ -29,7 +29,7 @@ typedef enum fte {
 	FTE_CANONICAL_XER,
 } fte_e;
 /* DATE, TIME-OF-DAY, DATE-TIME and DURATION (X.680 38.4), held as text */
-#define	IS_USEFUL_TIME(t)	((t) >= ASN_BASIC_DATE && (t) <= ASN_BASIC_DURATION)
+#define	IS_USEFUL_TIME(t)	((t) >= ASN_BASIC_TIME && (t) <= ASN_BASIC_DURATION)
 
 static int _fill_tag2el_map(arg_t *arg, tag2el_t **tag2el, int *count, int el_no, fte_e flags);
 static int _add_tag2el_member(arg_t *arg, tag2el_t **tag2el, int *count, int el_no, fte_e flags);
@@ -3824,6 +3824,21 @@ emit_member_OER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 
     INDENT(+1);
 
+    if(etype == ASN_BASIC_TIME) {
+        /* X.696 29.1: the form that all the values share (see TIME_type.c) */
+        asn_time_rowsel_t sel;
+        asn1c_time_rows(expr->combined_constraints, &sel);
+        OUT("{ %u, ASN_TIME_CT_MAGIC },\t/* TIME: form %u of X.696 29.1 */\n",
+            (unsigned)(sel.oer_form | (sel.oer_date << 4)
+                       | (sel.oer_time << 8) | (sel.oer_local << 12)),
+            (unsigned)sel.oer_form);
+        OUT("%ld\t/* the n of Time=HMSFn */\n", (long)sel.oer_n);
+        INDENT(-1);
+        OUT("};\n");
+        REDIR(save_target);
+        return 0;
+    }
+
     /* .value{.width,.positive} */
     range = asn1constraint_compute_OER_range(expr->Identifier, etype,
                                              expr->combined_constraints,
@@ -4211,6 +4226,27 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 		tmprng.right.value = eidx < 0 ? 0 : eidx;
 		if(emit_single_member_PER_constraint(arg, &tmprng, 0, 0))
 			return -1;
+	} else if(etype == ASN_BASIC_TIME) {
+		/*
+		 * X.691 32.1.2: the row that all the values of the visible
+		 * settings share, or 0 for MIXED-ENCODING (32.11). The runtime
+		 * reads the row from here (see asn_time_any_encode_per()).
+		 */
+		asn_time_rowsel_t sel;
+		asn1c_time_rows(expr->combined_constraints, &sel);
+		OUT("{ APC_UNCONSTRAINED,\t%u, %u, %lu, ASN_TIME_CT_MAGIC }"
+			" /* TIME: row %u of X.691 Table 2, 0 for 32.11 */",
+			(unsigned)sel.per_row,
+			(unsigned)(sel.per_drow | (sel.per_trow << 8)),
+			(unsigned long)sel.per_n, (unsigned)sel.per_row);
+		OUT(",\n");
+		OUT("{ APC_UNCONSTRAINED,\t-1, -1, 0, 0 } /* No PER visible constraints */");
+		OUT(",\n");
+		OUT("0, 0\t/* No PER value map */\n");
+		INDENT(-1);
+		OUT("};\n");
+		REDIR(save_target);
+		return 0;
 	} else if(etype & ASN_STRING_KM_MASK) {
 		range = asn1constraint_compute_PER_range(expr->Identifier, etype,
 				expr->combined_constraints, ACT_CT_FROM,
@@ -7304,6 +7340,7 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 	}
 	case ASN_BASIC_UTCTime:
 	case ASN_BASIC_GeneralizedTime:
+	case ASN_BASIC_TIME:
 	case ASN_BASIC_DATE:
 	case ASN_BASIC_TIME_OF_DAY:
 	case ASN_BASIC_DATE_TIME:
@@ -8181,6 +8218,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		return try_inline_constructed_default(arg, expr, out);
 	case ASN_BASIC_UTCTime:
 	case ASN_BASIC_GeneralizedTime:
+	case ASN_BASIC_TIME:
 	case ASN_BASIC_DATE:
 	case ASN_BASIC_TIME_OF_DAY:
 	case ASN_BASIC_DATE_TIME:
@@ -8217,7 +8255,8 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
             OUT("return GeneralizedTime_default_cmp(st, defv, sizeof(defv) - 1);\n");
         } else if(IS_USEFUL_TIME(etype)) {
             OUT("return %s_default_cmp(st, defv, sizeof(defv) - 1);\n",
-                etype == ASN_BASIC_DATE ? "DATE"
+                etype == ASN_BASIC_TIME ? "TIME"
+                : etype == ASN_BASIC_DATE ? "DATE"
                 : etype == ASN_BASIC_TIME_OF_DAY ? "TIME_OF_DAY"
                 : etype == ASN_BASIC_DATE_TIME ? "DATE_TIME" : "DURATION");
         } else {

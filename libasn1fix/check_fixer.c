@@ -203,32 +203,36 @@ check(const char *fname,
 	if(r_value == 0) {
         char *fname_copy = strdup(fname);
         char *test_dir = dirname(fname_copy);
-        abuf *skeletons_dirname = abuf_new();
-		asn1p_t *std_asn;
+        static const char *const standard_files[] = {
+            "ASN1C-UsefulInformationObjectClasses.asn1",
+            "DefinedTimeTypes.asn1"};
+        size_t sf;
+        asn1p_t *std_asn;
 
-        abuf_printf(skeletons_dirname,
-                    "%s/../../skeletons/standard-modules/"
-                    "ASN1C-UsefulInformationObjectClasses.asn1",
-                    test_dir);
-        free(fname_copy);
+        for(sf = 0; sf < sizeof(standard_files) / sizeof(standard_files[0]);
+            sf++) {
+            abuf *skeletons_dirname = abuf_new();
 
-        std_asn = asn1p_parse_file(skeletons_dirname->buffer, A1P_NOFLAGS);
-        if(std_asn) {
-			asn1p_module_t *mod;
-			while((mod = TQ_REMOVE(&(std_asn->modules), mod_next))) {
-				mod->_tags |= MT_STANDARD_MODULE;
-				TQ_ADD(&(asn->modules), mod, mod_next);
-			}
-			asn1p_delete(std_asn);
-
-            /* Allow referencing imported modules. */
-            asn1f_use_standard_namespaces(asn);
-		} else {
-            fprintf(stderr, "%s: %s\n", skeletons_dirname->buffer,
-                    strerror(errno));
+            abuf_printf(skeletons_dirname,
+                        "%s/../../skeletons/standard-modules/%s", test_dir,
+                        standard_files[sf]);
+            std_asn = asn1p_parse_file(skeletons_dirname->buffer, A1P_NOFLAGS);
+            if(std_asn) {
+                asn1p_module_t *mod;
+                while((mod = TQ_REMOVE(&(std_asn->modules), mod_next))) {
+                    mod->_tags |= MT_STANDARD_MODULE;
+                    TQ_ADD(&(asn->modules), mod, mod_next);
+                }
+                asn1p_delete(std_asn);
+            } else {
+                fprintf(stderr, "%s: %s\n", skeletons_dirname->buffer,
+                        strerror(errno));
+            }
+            abuf_free(skeletons_dirname);
         }
-
-        abuf_free(skeletons_dirname);
+        free(fname_copy);
+        /* Allow referencing imported modules. */
+        asn1f_use_standard_namespaces(asn);
     }
 
 	/*

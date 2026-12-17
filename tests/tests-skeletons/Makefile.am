@@ -26,6 +26,8 @@ check_PROGRAMS =            \
     check-random-fill       \
     check-asn_time          \
     check-801-time-wire     \
+    check-802-time-parse    \
+    check-803-time-rows     \
     check-debug-indent
 
 if EXPLICIT_M32

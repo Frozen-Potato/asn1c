@@ -247,6 +247,7 @@ inner_value_ok(arg_t *arg, asn1p_expr_t *comp) {
 	case ASN_BASIC_BIT_STRING:
 	case ASN_BASIC_OCTET_STRING:
 	case ASN_BASIC_REAL:
+	case ASN_BASIC_TIME:
 	case ASN_BASIC_DATE:
 	case ASN_BASIC_TIME_OF_DAY:
 	case ASN_BASIC_DATE_TIME:

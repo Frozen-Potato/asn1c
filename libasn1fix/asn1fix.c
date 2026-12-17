@@ -5264,6 +5264,13 @@ asn1f_check_duplicate(arg_t *arg) {
 				  arg->expr->Identifier))
 				continue;
 
+			/* a type of a standard module that is not imported */
+			if(asn1f_standard_type_unused(arg->asn, tmparg.mod,
+						      tmparg.expr)
+			|| asn1f_standard_type_unused(arg->asn, arg->mod,
+						      arg->expr))
+				continue;
+
 			/* resolve clash of Identifier in different modules */
 			int oid_exist = (tmparg.expr->module->module_oid && arg->expr->module->module_oid);
 			if ((!oid_exist && strcmp(tmparg.expr->module->ModuleName, arg->expr->module->ModuleName)) ||

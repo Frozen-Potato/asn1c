@@ -621,7 +621,7 @@ again:
         /* Skip asn1c's auto-loaded standard-modules (the C backend doesn't emit
          * for them either; the marker is set at asn1c.c:539). They carry no
          * user types in the in-scope specs and would mint spurious pkg-dirs. */
-        if(mod->_tags & MT_STANDARD_MODULE)
+        if(go_skip_standard_module(mod))
             continue;
 
         struct walk_ctx ctx = {0};
@@ -634,6 +634,9 @@ again:
 
         asn1p_expr_t *expr;
         TQ_FOR(expr, &(mod->members), next) {
+            /* a type of a standard module that nothing imports */
+            if(expr->_mark & TM_STD_UNUSED)
+                continue;
             if(go_walk_names_expr(&ctx, expr) < 0) {
                 asn1_namespace_free(ctx.ns);
                 /* best-effort teardown */
@@ -658,7 +661,7 @@ again:
      * in another module than its template (go_home_module) marks that module
      * when its own walk is over. */
     for(mod = TQ_FIRST(&(asn->modules)); mod; mod = TQ_NEXT(mod, mod_next)) {
-        if(mod->_tags & MT_STANDARD_MODULE)
+        if(go_skip_standard_module(mod))
             continue;
         for(int j = 0; j < bag.n_bs; j++)
             if(bag.bs_modules[j] == mod->ModuleName) {

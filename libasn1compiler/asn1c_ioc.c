@@ -268,6 +268,7 @@ ioc_value_type_supported(asn1p_expr_type_e t) {
     case ASN_BASIC_REAL:
     case ASN_BASIC_UTCTime:
     case ASN_BASIC_GeneralizedTime:
+    case ASN_BASIC_TIME:
     case ASN_BASIC_DATE:
     case ASN_BASIC_TIME_OF_DAY:
     case ASN_BASIC_DATE_TIME:
@@ -669,6 +670,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             break;
         case ASN_BASIC_UTCTime:
         case ASN_BASIC_GeneralizedTime:
+        case ASN_BASIC_TIME:
         case ASN_BASIC_DATE:
         case ASN_BASIC_TIME_OF_DAY:
         case ASN_BASIC_DATE_TIME:
@@ -1174,6 +1176,9 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
             } else if(cvt && cvt->expr_type == ASN_BASIC_GeneralizedTime) {
                 GEN_INCLUDE_STD("GeneralizedTime");
                 tn = "GeneralizedTime_ioc";
+            } else if(cvt && cvt->expr_type == ASN_BASIC_TIME) {
+                GEN_INCLUDE_STD("TIME_type");
+                tn = "TIME_ioc";
             } else if(cvt && cvt->expr_type == ASN_BASIC_DATE) {
                 GEN_INCLUDE_STD("DATE");
                 tn = "DATE_ioc";

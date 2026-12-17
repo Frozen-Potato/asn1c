@@ -273,6 +273,18 @@ write_types_go(const char *outdir, const char *pkg, const char *module) {
  * Returns 0 on full success, -1 on any I/O error (caller maps to non-zero exit).
  */
 int
+go_skip_standard_module(const asn1p_module_t *mod) {
+    const asn1p_expr_t *expr;
+    if(!(mod->_tags & MT_STANDARD_MODULE)) return 0;
+    TQ_FOR(expr, &(mod->members), next) {
+        if((expr->meta_type == AMT_TYPE || expr->meta_type == AMT_TYPEREF)
+           && !(expr->_mark & TM_STD_UNUSED))
+            return 0;
+    }
+    return 1;
+}
+
+int
 go_emit_files(asn1p_t *asn, const char *go_outdir) {
     if(!go_outdir || !*go_outdir) return 0;
 
@@ -281,10 +293,11 @@ go_emit_files(asn1p_t *asn, const char *go_outdir) {
 
     asn1p_module_t *mod;
     TQ_FOR(mod, &(asn->modules), mod_next) {
-        /* Skip asn1c's auto-loaded standard-modules (asn1c.c:539 sets the tag):
-         * the C backend emits no headers for them, and we mirror that — they
-         * would otherwise mint spurious package dirs. */
-        if(mod->_tags & MT_STANDARD_MODULE)
+        /* Skip asn1c's auto-loaded standard-modules (asn1c.c sets the tag)
+         * unless a user module imports one of their types: the C backend
+         * emits only those, and we mirror that — the others would mint
+         * spurious package dirs. */
+        if(go_skip_standard_module(mod))
             continue;
         char *pkg = module_pkg(mod->ModuleName);
         if(write_types_go(go_outdir, pkg, mod->ModuleName) < 0) {

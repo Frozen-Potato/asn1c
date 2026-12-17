@@ -1,0 +1,36 @@
+DefinedTimeUse DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- Types of the standard module DefinedTimeTypes (X.680 Annex B) in Go: each
+-- one has the bytes of a type written here with the same SETTINGS.
+IMPORTS MINUTES-UTC, ANY-YEAR, YEAR-MONTH-DAY, SECONDS-AND-FRACTION,
+        REC-DURATION-INTERVAL
+    FROM DefinedTimeTypes {joint-iso-itu-t asn1(1) specification(0)
+                           modules(0) defined-types-module(3)};
+
+DtMinutes ::= SEQUENCE { value MINUTES-UTC }
+DtMinutesLocal ::= SEQUENCE { value TIME (SETTINGS "Basic=Time Time=HM Local-or-UTC=Z") }
+DtYear ::= SEQUENCE { value ANY-YEAR }
+DtYearLocal ::= SEQUENCE { value TIME ((SETTINGS "Basic=Date Date=Y Year=Negative") |
+                                       (SETTINGS "Basic=Date Date=Y Year=L5")) }
+DtDay ::= SEQUENCE { value YEAR-MONTH-DAY }
+DtDayLocal ::= SEQUENCE { value TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic") |
+                                      (SETTINGS "Basic=Date Date=YMD Year=Proleptic")) }
+DtFraction ::= SEQUENCE { value SECONDS-AND-FRACTION }
+DtFractionLocal ::= SEQUENCE { value TIME (SETTINGS "Basic=Time Time=HMSF3 Local-or-UTC=L") }
+DtRecurring ::= SEQUENCE { value REC-DURATION-INTERVAL }
+DtRecurringLocal ::= SEQUENCE { value TIME (SETTINGS "Basic=Rec-Interval Interval-type=D") }
+
+-- A reference to an imported type, members, OPTIONAL and DEFAULT.
+DtClock ::= MINUTES-UTC
+DtMessage ::= SEQUENCE {
+    at DtClock,
+    day YEAR-MONTH-DAY OPTIONAL,
+    year ANY-YEAR DEFAULT "-0044"
+}
+
+-- YEAR is also a name of DefinedTimeTypes; it is not imported, so this one
+-- is an ordinary type of this module.
+YEAR ::= INTEGER (0..9999)
+DtUsesYear ::= SEQUENCE { y YEAR }
+
+END

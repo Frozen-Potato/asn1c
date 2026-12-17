@@ -60,6 +60,7 @@ static int generate_constant_file(arg_t *arg, const char *destdir);
 static int
 has_type_output(const asn1p_expr_t *expr) {
     return asn1_lang_map[expr->meta_type][expr->expr_type].type_cb
+        && !(expr->_mark & TM_STD_UNUSED)
         && expr->meta_type != AMT_VALUE
         && (!(expr->_mark & TM_VALUESET_TEMPLATE)
             || expr->specializations.pspecs_count != 0)
@@ -976,7 +977,8 @@ pdu_collection_has_unused_types(arg_t *arg) {
 static enum include_type_result
 include_type_to_pdu_collection(arg_t *arg) {
     if(!asn1_lang_map[arg->expr->meta_type][arg->expr->expr_type].type_cb ||
-        (arg->expr->meta_type == AMT_VALUE))
+        (arg->expr->meta_type == AMT_VALUE)
+        || (arg->expr->_mark & TM_STD_UNUSED))
         return 0;
 
     /* Parameterized types can't serve as PDU's without instantiation. */

@@ -506,7 +506,8 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 static char *
 tc_end(asn_time_kind_e kind, const asn1p_value_t *v, int lower, int open) {
 	static const char *const names[] = {"ASN_TIME_DATE",
-		"ASN_TIME_TIME_OF_DAY", "ASN_TIME_DATE_TIME", "ASN_TIME_DURATION"};
+		"ASN_TIME_TIME_OF_DAY", "ASN_TIME_DATE_TIME", "ASN_TIME_DURATION",
+		"ASN_TIME_ANY"};
 	char *canon, *r;
 	size_t n;
 
@@ -549,6 +550,32 @@ tc_expr(const asn1p_constraint_t *ct, asn_time_kind_e kind, int upper) {
 			return rc_dup(unknown);
 		}
 		return rc_and(lo, hi);
+	case ACT_CT_SETTINGS: {
+		/* X.680 51.10.5; the text was checked by the fixer */
+		const char *t;
+		size_t k, n;
+		if(!ct->value || ct->value->type != ATV_STRING)
+			return rc_dup(unknown);
+		t = (const char *)ct->value->value.string.buf;
+		n = ct->value->value.string.size;
+		r = malloc(n * 4 + 128);
+		if(!r) abort();
+		k = (size_t)sprintf(r, "asn_time_in_settings(%s, sptr, \"",
+		                    kind == ASN_TIME_DATE ? "ASN_TIME_DATE"
+		                    : kind == ASN_TIME_TIME_OF_DAY ? "ASN_TIME_TIME_OF_DAY"
+		                    : kind == ASN_TIME_DATE_TIME ? "ASN_TIME_DATE_TIME"
+		                    : kind == ASN_TIME_DURATION ? "ASN_TIME_DURATION"
+		                    : "ASN_TIME_ANY");
+		for(i = 0; i < n; i++) {
+			unsigned char c = (unsigned char)t[i];
+			if(c == '\\' || c == '"' || c == '?' || c < 32 || c > 126)
+				k += (size_t)sprintf(r + k, "\\%03o", c);
+			else
+				r[k++] = (char)c;
+		}
+		strcpy(r + k, "\")");
+		return r;
+	}
 	case ACT_EL_TYPE:
 		if(!ct->el_count)
 			return rc_dup(ct->containedSubtype ? "1" : unknown);
@@ -628,6 +655,7 @@ tc_neighbour(struct tc_seeds *s, const char *canon, int step) {
 	size_t len = strlen(canon);
 	int carry = step;
 
+	if(s->kind == ASN_TIME_ANY) return;
 	if(len + 2 > sizeof(buf)
 	   || asn_time_parse(s->kind, canon, len, &t))
 		return;
@@ -685,6 +713,22 @@ tc_collect(struct tc_seeds *s, const asn1p_constraint_t *ct) {
 	const asn1p_value_t *v[3];
 	unsigned int i;
 
+	if(ct->type == ACT_CT_SETTINGS && ct->value
+	   && ct->value->type == ATV_STRING) {
+		/* values that have the settings, for random filling */
+		asn_time_settings_t set;
+		const char *why;
+		char buf[256];
+		unsigned seed;
+		if(!asn_time_settings_parse(
+			(const char *)ct->value->value.string.buf,
+			ct->value->value.string.size, &set, &why)) {
+			for(seed = 1; seed <= 40; seed += 3) {
+				int n = asn_time_sample(&set, seed, buf, sizeof(buf));
+				if(n > 0) tc_seed(s, buf);
+			}
+		}
+	}
 	v[0] = ct->type == ACT_EL_VALUE ? ct->value : NULL;
 	v[1] = ct->range_start;
 	v[2] = ct->range_stop;
@@ -704,10 +748,12 @@ static int
 emit_time_constraint(arg_t *arg, const asn1p_constraint_t *ct,
 		asn_time_kind_e kind) {
 	static const char *const names[] = {"ASN_TIME_DATE",
-		"ASN_TIME_TIME_OF_DAY", "ASN_TIME_DATE_TIME", "ASN_TIME_DURATION"};
+		"ASN_TIME_TIME_OF_DAY", "ASN_TIME_DATE_TIME", "ASN_TIME_DURATION",
+		"ASN_TIME_ANY"};
 	static const char *const ends[][2] = {
 		{"1582-01-01", "9999-12-31"}, {"00:00:00", "24:00:00"},
-		{"1582-01-01T00:00:00", "9999-12-31T24:00:00"}, {"P0D", "PT0S"}};
+		{"1582-01-01T00:00:00", "9999-12-31T24:00:00"}, {"P0D", "PT0S"},
+		{"2000-01-01", "P1D"}};
 	struct tc_seeds seeds;
 	char *expr = tc_expr(ct, kind, 1);
 	int i;
@@ -2400,4 +2446,152 @@ native_long_sign(arg_t *arg, asn1cnst_range_t *r) {
 	} else {
 		return -1;
 	}
+}
+
+/*
+ * The PER-visible and OER-visible settings of a TIME subtype (X.691 10.3.13,
+ * 10.3.19 to 10.3.21; X.696 8.2.1 d, 8.2.3 to 8.2.6): a list of boxes, each
+ * the set of values that one SETTINGS text describes; one empty box stands
+ * for "no restriction". Constraints that are not visible, extensible ones
+ * and what follows EXCEPT add nothing.
+ */
+#define TV_MAX 128
+
+struct tv_list {
+	asn_time_settings_t *box;
+	size_t count;
+};
+
+static void
+tv_universe(struct tv_list *l) {
+	l->box = calloc(1, sizeof(*l->box));
+	if(!l->box) abort();
+	l->count = 1;
+}
+
+static void
+tv_free(struct tv_list *l) {
+	free(l->box);
+	l->box = NULL;
+	l->count = 0;
+}
+
+static void
+tv_intersect(struct tv_list *a, struct tv_list *b) {
+	struct tv_list r;
+	size_t i, j;
+
+	memset(&r, 0, sizeof(r));
+	r.box = calloc(a->count * b->count + 1, sizeof(*r.box));
+	if(!r.box) abort();
+	for(i = 0; i < a->count; i++)
+		for(j = 0; j < b->count; j++)
+			if(!asn_time_box_merge(&a->box[i], &b->box[j],
+			                       &r.box[r.count]))
+				r.count++;
+	tv_free(a);
+	tv_free(b);
+	if(r.count > TV_MAX) {
+		tv_free(&r);
+		tv_universe(&r);
+	}
+	*a = r;
+}
+
+static void
+tv_union(struct tv_list *a, struct tv_list *b) {
+	struct tv_list r;
+
+	memset(&r, 0, sizeof(r));
+	r.box = calloc(a->count + b->count + 1, sizeof(*r.box));
+	if(!r.box) abort();
+	memcpy(r.box, a->box, a->count * sizeof(*r.box));
+	memcpy(r.box + a->count, b->box, b->count * sizeof(*r.box));
+	r.count = a->count + b->count;
+	tv_free(a);
+	tv_free(b);
+	if(r.count > TV_MAX) {
+		tv_free(&r);
+		tv_universe(&r);
+	}
+	*a = r;
+}
+
+static void
+tv_visible(const asn1p_constraint_t *ct, int strip_ext, struct tv_list *out) {
+	struct tv_list part;
+	unsigned int i, n;
+
+	memset(out, 0, sizeof(*out));
+	switch(ct->type) {
+	case ACT_CT_SETTINGS: {
+		asn_time_settings_t st;
+		const char *why = 0;
+		if(ct->value && ct->value->type == ATV_STRING
+		   && !asn_time_settings_parse(
+		          (const char *)ct->value->value.string.buf,
+		          ct->value->value.string.size, &st, &why)) {
+			out->box = malloc(sizeof(*out->box));
+			if(!out->box) abort();
+			out->box[0] = st;
+			out->count = 1;
+			return;
+		}
+		break;
+	}
+	case ACT_EL_TYPE:
+		if(!ct->el_count) break;
+		/* Fall through */
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		tv_universe(out);
+		for(i = 0; i < ct->el_count; i++) {
+			/* The later constraint of a series removes the extension */
+			int strip = ct->type == ACT_CA_INT ? 0
+			            : i + 1 < ct->el_count ? 1 : strip_ext;
+			if(ct->elements[i]->type == ACT_EL_EXT) continue;
+			tv_visible(ct->elements[i], strip, &part);
+			tv_intersect(out, &part);
+		}
+		return;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV: {
+		int ext = 0;
+		for(i = 0; i < ct->el_count; i++)
+			if(ct->elements[i]->type == ACT_EL_EXT) ext = 1;
+		if(ext && !strip_ext) break;	/* extensible: not visible */
+		n = ct->el_count;
+		for(i = 0; i < n; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) break;
+			tv_visible(ct->elements[i], 0, &part);
+			if(i) tv_union(out, &part);
+			else *out = part;
+		}
+		if(out->count) return;
+		break;
+	}
+	case ACT_CA_EXC:
+		/* The EXCEPT and what follows it are ignored (10.3.21, 8.2.6) */
+		if(ct->el_count) {
+			tv_visible(ct->elements[0], strip_ext, out);
+			return;
+		}
+		break;
+	default:
+		break;
+	}
+	tv_universe(out);
+}
+
+void
+asn1c_time_rows(const asn1p_constraint_t *ct, asn_time_rowsel_t *sel) {
+	struct tv_list l;
+
+	if(!ct) {
+		memset(sel, 0, sizeof(*sel));
+		return;
+	}
+	tv_visible(ct, 0, &l);
+	asn_time_rows_select(l.box, l.count, sel);
+	tv_free(&l);
 }
