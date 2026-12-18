@@ -1,4 +1,13 @@
 0.9.30-go.30:
+    * Fixed: the Go package of a module imports the packages of the types that
+      only the element of a SEQUENCE OF or SET OF names (`L ::= SEQUENCE OF B`
+      with B imported, written `type L []b.B`; also nested, inline in a member,
+      and `Lst{B}` in a package other than that of the actual parameter); go
+      build failed with "undefined: b". A PDU that is an alias of an imported
+      ENUMERATED, INTEGER, REAL, BIT STRING, OCTET STRING, SEQUENCE OF or SET
+      OF type (`T ::= E`) builds too; its glue.go used an undeclared size
+      constant (KNOWN-ISSUES row 451; rows 461, 462 added). Test: Go e2e 880,
+      feature matrix 880.
     * Fixed: the select functions of the object set tables of a component
       relation constraint have no unused parameter (-Wextra), a
       CharacterStringList (X.680 41.8) is read as the setting of a field of an

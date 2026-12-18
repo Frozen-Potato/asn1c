@@ -159,6 +159,13 @@ go_emit_pdu_api(flat_type *rt_, const conv_pdu *al, gsb *src) {
         go_sb_am(src, wb);   /* gam frees wb */
         go_sb_am(src, pdu_decode_fn("DecodeJER", "jerdec", go, fngo, label, fna, tb));
     }
+    /* The root of an alias may be a node of another package, whose layout.go
+     * is out of reach. The size and fill functions of a struct declare its
+     * consts here; a node without members (an ENUMERATED, a SEQUENCE OF)
+     * needs no offset, so nothing declared its size. */
+    if(al && go_flat_ir_members(rt_) == 0 && go_flat_ir_module(rt_)
+       && strcmp(go_flat_ir_module(rt_), al->alias_module) != 0)
+        root_sz = go_qconst(go_flat_ir_name(rt_), root_sz);
     free(root_sz);
     free(tb); free(go); free(label); free(fna); free(fngo); free(pv);
 }

@@ -182,3 +182,4 @@ ioc-enum-key	OK
 852-home-pdu	OK
 861-charlist-ioc	OK
 863-valueset-field-types	OK
+880-list-import	OK

@@ -191,10 +191,11 @@ go_collect_module_imports(struct name_bag *b, const char *module,
                        char **imps, int max_imps) {
     qualify_foreign_const_types(b, module);
     /* Collect distinct qualified `pkg.` prefixes across this module's value
-     * consts (governing types) AND its field types (the
+     * consts (governing types), its field types (the
      * cross-module references go_qualify_field_types rewrote — `pkg.Type`,
-     * `*pkg.Type`), deterministic sort, one import line each. The import
-     * path form: <module_pkg> alone is NOT a full path — the
+     * `*pkg.Type`) AND the aliases and slice elements
+     * go_qualify_slice_elems rewrote, deterministic sort, one import line
+     * each. The import path form: <module_pkg> alone is NOT a full path — the
      * module root prefix is added by go_emit.c (it owns the basename); here
      * only the trailing package dir is known. */
     int n_imps = 0;
@@ -241,6 +242,14 @@ go_collect_module_imports(struct name_bag *b, const char *module,
             const char *dot = strchr(c->alias_of, '.');
             if(dot)
                 NOTE_IMPORT(c->alias_of, (size_t)(dot - c->alias_of));
+        }
+        if((c->kind == GK_TYPE || c->kind == GK_INLINE) && c->slice_elem) {
+            /* type L []pkg.B */
+            const char *el = c->slice_elem;
+            while(*el == '[' || *el == ']' || *el == '*') el++;
+            const char *dot = strchr(el, '.');
+            if(dot && !(dot - el == 2 && strncmp(el, "rt", 2) == 0))
+                NOTE_IMPORT(el, (size_t)(dot - el));
         }
     }
     #undef NOTE_IMPORT
