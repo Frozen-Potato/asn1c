@@ -1,0 +1,36 @@
+-- OK: Everything is fine
+-- A name followed by braces in a braced value is a component with its value, or
+-- a use of a parameterized value assignment (X.683 9.2), as the type that
+-- governs the value says (X.680 25.18 NamedValue): the type of a
+-- constraint (X.680 51.2.2), or the governor of the parameter that an actual
+-- parameter is written for (X.683 8.3). Printed by check-960.sh.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .963
+
+ModuleParamValueBracedTyped DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P ::= SEQUENCE { a INTEGER }
+	Lp ::= SEQUENCE OF P
+	Li ::= SEQUENCE OF INTEGER
+	Sx ::= SEQUENCE { p Li, q INTEGER OPTIONAL }
+	Ch ::= CHOICE { p Li, r INTEGER }
+	p { INTEGER : x } P ::= { a x }
+
+	-- a use: the value of a P where a P is expected
+	C1 ::= Lp ({ p { 7 } })
+	C2 ::= Lp ({ p { 7 } | { { a 1 } } })
+	-- a component with a braced value of one word
+	C3 ::= Sx ({ p { 1 } })
+	C4 ::= Sx ({ p { 1 }, q 3 } | { p { 2 } })
+	C5 ::= Ch ({ p : { 1 } })
+	C6 ::= Ch ({ p : { 1 }, ... })
+
+	-- an actual parameter
+	W { Sx : s, Lp : l } ::= SEQUENCE { m Sx DEFAULT s, n Lp DEFAULT l }
+	W1 ::= W { { p { 1 } }, { p { 8 } } }
+	W2 ::= W { { p { 1 }, q 3 }, { p { 8 }, p { 9 } } }
+	-- in a value set assignment
+	VS Sx ::= { { p { 1 } } | { p { 2 } } }
+	VS2 P ::= { p { 5 } | p { 6 } }
+END

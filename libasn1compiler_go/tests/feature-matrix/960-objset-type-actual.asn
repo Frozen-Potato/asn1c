@@ -1,0 +1,17 @@
+-- Row 467: a parameterized information object set whose type parameter is
+-- given a type with members or constraints (X.683 9.5, 9.6), in an object set
+-- assignment.
+Probe DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id INTEGER (1..20) UNIQUE, &Value } WITH SYNTAX { ID &id VAL &Value }
+	Rec ::= SEQUENCE { a INTEGER }
+	B { INTEGER : n, Tp } CL ::= { { ID n VAL Tp } }
+
+	X1 CL ::= { B { 11, SEQUENCE { a INTEGER (1..5), b UTF8String OPTIONAL } } }
+	X2 CL ::= { B { 12, INTEGER (1..4) } | B { 13, Rec } }
+	X3 CL ::= { B { 14, SEQUENCE OF Rec } | B { 15, ENUMERATED { x, y } }, ... }
+
+	T1 ::= SEQUENCE { id CL.&id({X1}), v CL.&Value({X1}{@id}) }
+	T2 ::= SEQUENCE { id CL.&id({X2}), v CL.&Value({X2}{@id}) }
+	T3 ::= SEQUENCE { id CL.&id({X3}), v CL.&Value({X3}{@id}) }
+END

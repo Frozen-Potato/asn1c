@@ -380,6 +380,8 @@ TESTS += check-src/check-841.-fcompound-names.c
 TESTS += check-src/check-861.-fcompound-names.c
 TESTS += check-src/check-885.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-902.-fcompound-names.c
+TESTS += check-src/check-961.-fcompound-names.c
+TESTS += check-src/check-964.-fcompound-names.c
 
 TESTS += check-src/check-940.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-941.-fcompound-names.-gen-JER.c

@@ -1720,6 +1720,44 @@ default_instance_of(const asn1p_expr_t *expr, char *buf, size_t size) {
 	return buf;
 }
 
+/*
+ * The value of an instance of a parameterized value assignment is the text
+ * of the template, in which a parameter is still a name (the use of the
+ * assignment has the actual values, X.683 9.2, 9.7). A member of it cannot be
+ * compared with the constraint of its type before the names are replaced.
+ */
+static int
+value_has_dummy_name(const asn1p_expr_t *expr, const asn1p_value_t *dv) {
+	const asn1p_expr_t *top = expr;
+	const char *t;
+	size_t n, i, j;
+	int k;
+	while(top->parent_expr) top = top->parent_expr;
+	if(top->spec_index < 0 || !top->lhs_params
+	   || dv->type != ATV_UNPARSED || !dv->value.string.buf)
+		return 0;
+	t = (const char *)dv->value.string.buf;
+	n = (size_t)dv->value.string.size;
+	for(i = 0; i < n; i++) {
+		if(t[i] == '"') {
+			for(i++; i < n && t[i] != '"'; i++) ;
+			continue;
+		}
+		if(!isalpha((unsigned char)t[i])
+		   || (i && (isalnum((unsigned char)t[i - 1]) || t[i - 1] == '-')))
+			continue;
+		for(j = i; j < n && (isalnum((unsigned char)t[j]) || t[j] == '-'); j++)
+			;
+		for(k = 0; k < top->lhs_params->params_count; k++) {
+			const char *a = top->lhs_params->params[k].argument;
+			if(a && strlen(a) == j - i && !memcmp(a, t + i, j - i))
+				return 1;
+		}
+		i = j - 1;
+	}
+	return 0;
+}
+
 static int unbrace_value(const asn1p_value_t *, const char **, const char **);
 static const char *skip_value_space(const char *, const char *);
 static const char *value_identifier_end(const char *, const char *);
@@ -2569,7 +2607,8 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			what = " (the SIZE)";
 		}
 	}
-	if(!bad && is_val && is_structured_value(etype)) {
+	if(!bad && is_val && is_structured_value(etype)
+	   && !value_has_dummy_name(expr, dv)) {
 		if(check_struct_val_against_members(
 				arg, top_parent, dv, expr->module,
 				expr->_lineno))

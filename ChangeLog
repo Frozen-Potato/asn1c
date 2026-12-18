@@ -1,4 +1,28 @@
 0.9.30-go.30:
+    * Fixed: parameterized object sets, parameterized values and braced
+      values in the fixer. A parameterized object set written in a table
+      constraint with the wrong number of actual parameters (`({ A{3, 4} })`,
+      `({ A{3,4,5,6} })` whose braces the scanner read as a tuple or a
+      quadruple, `({ ALL EXCEPT A{3, 4} })`) says that the set takes N actual
+      parameters and M are given, with the line, instead of "Value {A {3, 4} }
+      is not a value of INTEGER", and an empty actual parameter list is
+      refused (X.683 9.5). A Type with members, constraints or a tag as an
+      actual parameter of a parameterized object set in an object set
+      assignment (`B { 14, SEQUENCE { a INTEGER } }`, `B { 15, INTEGER (1..4)
+      }`, X.683 9.5: an ActualParameter is a Type) is accepted, with the same
+      generated C as the objects written out (it was refused with "cannot be
+      written into the body"). The instance of a parameterized value
+      assignment whose type has members with constraints no longer prints
+      "Terminal value for a->v not found" (the unreplaced parameter is not
+      compared with the constraint; the use is). A name followed by braces
+      in the value written in a constraint of a type or as an actual
+      parameter is a component with its value or a use of a parameterized
+      value assignment as the type that governs the value says, not as the
+      shape of the braces (`Sx ({ p { 1 } })`, `W { { p { 1 } } }`); the
+      settings of an object keep the shape rule (KNOWN-ISSUES rows 466, 467;
+      row 468 narrowed). A set with the right number of actuals written as a
+      tuple or quadruple (`({ A{3, 4} })`) is accepted too. Test: check-960,
+      check-961, check-964.
     * Fixed: asn1c aborted with "Assertion failed: ret > 0 && ret <
       (ssize_t)sizeof(fname)" when the path of a generated file (the -D
       directory plus the name of a type) was longer than PATH_MAX (260 on

@@ -19,5 +19,6 @@ int asn1print(asn1p_t *asn, enum asn1print_flags flags);
 
 const char *asn1p_constraint_string(const asn1p_constraint_t *ct);
 void asn1print_constraint_append(abuf *buf, const asn1p_constraint_t *ct);
+void asn1print_type_append(abuf *buf, asn1p_expr_t *expr);
 
 #endif	/* ASN1PRINT_H */

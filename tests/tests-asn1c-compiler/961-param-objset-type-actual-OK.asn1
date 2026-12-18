@@ -1,0 +1,35 @@
+-- OK: Everything is fine
+-- A parameterized information object set (X.683 8.2, 8.3) whose type
+-- parameter is given a Type with members, constraints or a tag
+-- (X.683 9.5: ActualParameter ::= Type; 9.6, 9.7: it takes the place of the
+-- dummy reference) in an object set assignment: alone, in a union, with an
+-- extension marker, and next to a named type. The generated C is the one of the
+-- same objects written out (check-961.sh); see check-961.-fcompound-names.c.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .961
+
+ModuleParamObjSetTypeActual DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id INTEGER (1..20) UNIQUE, &Value } WITH SYNTAX { ID &id VAL &Value }
+	Rec ::= SEQUENCE { a INTEGER }
+	B { INTEGER : n, Tp } CL ::= { { ID n VAL Tp } }
+
+	X1 CL ::= { B { 11, SEQUENCE { a INTEGER (1..5), b UTF8String OPTIONAL } } }
+	X2 CL ::= { B { 12, INTEGER (1..4) } | B { 13, Rec } }
+	X3 CL ::= { B { 14, SEQUENCE OF Rec } | B { 15, ENUMERATED { x, y } }, ... }
+	X4 CL ::= { B { 16, Rec (WITH COMPONENTS { a (1..9) }) } | { ID 17 VAL NULL } }
+	X5 CL ::= { B { 18, UTF8String (SIZE (1..8)) } EXCEPT B { 19, NULL } }
+
+	T1 ::= SEQUENCE { id CL.&id({X1}), v CL.&Value({X1}{@id}) }
+	T2 ::= SEQUENCE { id CL.&id({X2}), v CL.&Value({X2}{@id}) }
+	T3 ::= SEQUENCE { id CL.&id({X3}), v CL.&Value({X3}{@id}) }
+	T4 ::= SEQUENCE { id CL.&id({X4}), v CL.&Value({X4}{@id}) }
+	T5 ::= SEQUENCE { id CL.&id({X5}) }
+	-- only the identifiers, for the C test
+	I1 ::= SEQUENCE { id CL.&id({X1}) }
+	I2 ::= SEQUENCE { id CL.&id({X2}) }
+	I3 ::= SEQUENCE { id CL.&id({X3}) }
+	I4 ::= SEQUENCE { id CL.&id({X4}) }
+	I5 ::= SEQUENCE { id CL.&id({X5}) }
+END

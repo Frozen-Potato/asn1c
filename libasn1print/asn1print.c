@@ -471,6 +471,18 @@ asn1print_constraint_append(abuf *buf, const asn1p_constraint_t *ct) {
     output_buffer = old_buffer;
 }
 
+/*
+ * The text of a type that stands alone (an actual parameter), on one line, as
+ * it is written in a module.
+ */
+void
+asn1print_type_append(abuf *buf, asn1p_expr_t *expr) {
+    abuf *old_buffer = output_buffer;
+    output_buffer = buf;
+    asn1print_expr(NULL, NULL, expr, APF_NOINDENT, 1);
+    output_buffer = old_buffer;
+}
+
 static int
 asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 	int symno = 0;

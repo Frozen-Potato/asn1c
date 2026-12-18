@@ -4,6 +4,7 @@
 #include <asn1_buffer.h>
 #include "asn1fix_internal.h"
 #include "asn1fix_cws.h"
+#include <asn1print.h>
 
 static int _asn1f_parse_class_object_data(arg_t *, asn1p_expr_t *eclass,
 		struct asn1p_ioc_row_s *row, asn1p_wsyntx_t *syntax,
@@ -749,13 +750,24 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
         const asn1p_ioc_table_t *opt = NULL;
         if(_asn1f_pset_param_raw(arg, pmod, &pset->lhs_params->params[k])) {
             /* a value or a type: written into the body (X.683 9.6) */
+            int plain = !a->constraints && !TQ_FIRST(&a->members)
+                        && !a->rhs_pspecs && !a->tag.tag_class;
             if(a->meta_type == AMT_VALUE && a->value) {
                 vals[k] = strdup(asn1f_printable_value(a->value));
-            } else if(a->meta_type == AMT_TYPEREF && a->reference) {
+            } else if(a->meta_type == AMT_TYPEREF && a->reference && plain) {
                 vals[k] = strdup(asn1f_printable_reference(a->reference));
-            } else if(a->meta_type == AMT_TYPE && !a->constraints
-                      && !TQ_FIRST(&a->members)) {
+            } else if(a->meta_type == AMT_TYPE && plain) {
                 vals[k] = strdup(ASN_EXPR_TYPE2STR(a->expr_type));
+            } else if(a->meta_type == AMT_TYPE || a->meta_type == AMT_TYPEREF) {
+                /*
+                 * A Type with members, constraints or a tag (X.683 9.5
+                 * ActualParameter ::= Type): its text takes the place of
+                 * the dummy reference (9.6, 9.7).
+                 */
+                abuf *tb = abuf_new();
+                asn1print_type_append(tb, a);
+                vals[k] = strdup(tb->buffer ? tb->buffer : "");
+                abuf_free(tb);
             } else {
                 FATAL("The actual parameter %d of %s at line %d cannot be "
                       "written into the body of the parameterized "
@@ -3622,6 +3634,18 @@ _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
                       "%d actual parameter(s), %d given, at line %d "
                       "(X.683 9.2)", pset->Identifier, cap, nact, line);
                 for(k = 0; k < (size_t)cap; k++) free(actual[k]);
+                free(actual); free(out);
+                return NULL;
+            }
+            /* ActualParameterList: at least one, none of them empty (9.5) */
+            for(size_t q = 0; q < (size_t)cap; q++) {
+                const char *t = actual[q];
+                while(*t && isspace((unsigned char)*t)) t++;
+                if(*t) continue;
+                FATAL("The parameterized information object set %s has an "
+                      "empty actual parameter at line %d (X.683 9.5)",
+                      pset->Identifier, line);
+                for(size_t r = 0; r < (size_t)cap; r++) free(actual[r]);
                 free(actual); free(out);
                 return NULL;
             }

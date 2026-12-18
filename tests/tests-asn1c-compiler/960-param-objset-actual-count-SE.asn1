@@ -1,0 +1,34 @@
+-- Fixer refuses: a parameterized information object set used with a wrong
+-- number of actual parameters (X.683 9.5, 9.6), written in a table
+-- constraint alone (the braces read as tuple), in a union, below EXCEPT, and
+-- in an object set assignment. check-960.sh reads the message of each line.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .960
+
+ModuleParamObjSetActualCount DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id INTEGER (1..20) UNIQUE, &Value } WITH SYNTAX { ID &id VAL &Value }
+	A { INTEGER : n } CL ::= { { ID n VAL NULL } }
+	B { INTEGER : n, Tp } CL ::= { { ID n VAL Tp } }
+	Base CL ::= { { ID 1 VAL BOOLEAN } }
+
+	-- too many, read by the scanner as a tuple
+	T1 ::= SEQUENCE { id CL.&id({ A{3, 4} }) }
+	-- too many, read by the scanner as a quadruple
+	T2 ::= SEQUENCE { id CL.&id({ A{3,4,5,6} }) }
+	-- too few
+	T3 ::= SEQUENCE { id CL.&id({ B{3} }) }
+	-- in a union
+	T4 ::= SEQUENCE { id CL.&id({ Base | A{3, 4} }) }
+	-- below EXCEPT
+	T5 ::= SEQUENCE { id CL.&id({ Base EXCEPT A{3, 4} }) }
+	-- after ALL EXCEPT
+	T6 ::= SEQUENCE { id CL.&id({ ALL EXCEPT A{3, 4} }) }
+	-- no actual parameter
+	T7 ::= SEQUENCE { id CL.&id({ A{} }) }
+	-- in an object set assignment
+	X1 CL ::= { A{3, 4} }
+	-- in a union of an object set assignment
+	X2 CL ::= { Base | B{3} }
+END

@@ -1,0 +1,57 @@
+-- OK: Everything is fine
+-- A parameterized value assignment (X.683 8.2) whose type parameter is given a
+-- type with constraints, a type of a module that the module of the assignment
+-- does not import, an instance of a parameterized type, or is used in another
+-- assignment and in a DEFAULT (X.683 9.2, 9.7, 9.8: what the actual parameter
+-- names is looked up where the instance is written). The members of the type
+-- have constraints: the instance in the module of the assignment, whose body
+-- still holds the dummy references, is no value to compare with them
+-- (it printed "Terminal value for a->v not found"). check-960.sh.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .962
+
+ModuleParamValueActualTemplate DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	EXPORTS ALL;
+	Pr ::= SEQUENCE { x BOOLEAN }
+	pick { INTEGER : v, Y } Y ::= { a v, b TRUE }
+	rep { INTEGER : v, Y } Y ::= { v, v }
+	outer { INTEGER : w, Z } Z ::= pick { w, Z }
+END
+
+ModuleParamValueActualTypes DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	EXPORTS ALL;
+	Pr ::= SEQUENCE { a INTEGER (1..5), b BOOLEAN }
+	Li ::= SEQUENCE OF INTEGER
+	K ::= INTEGER (1..5)
+	LiP { E } ::= SEQUENCE OF E
+END
+
+ModuleParamValueActualUse DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS pick, rep, outer FROM ModuleParamValueActualTemplate
+		Pr, Li, K, LiP FROM ModuleParamValueActualTypes;
+	-- the Pr of the use, not the Pr of the module of the assignment
+	u1 Pr ::= pick { 3, Pr }
+	-- a type with constraints
+	u2 Li ::= rep { 3, Li (SIZE (1..3)) }
+	u3 SEQUENCE (SIZE (2)) OF INTEGER ::= rep { 4, SEQUENCE (SIZE (2)) OF INTEGER }
+	-- a type of the third module, as an instance of a parameterized type
+	u4 LiP { K } ::= rep { 5, LiP { K } }
+	-- nested, and in a DEFAULT
+	u5 Pr ::= outer { 4, Pr }
+	S ::= SEQUENCE { m Pr DEFAULT pick { 2, Pr }, n Li DEFAULT rep { 1, Li } }
+END
+
+ModuleParamValueActualMembers DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pr ::= SEQUENCE { a INTEGER (1..5), b BOOLEAN }
+	Li ::= SEQUENCE OF INTEGER (1..5)
+	pick { INTEGER : v, Y } Y ::= { a v, b TRUE }
+	rep { INTEGER : v, Y } Y ::= { v, v }
+	d1 Pr ::= pick { 3, Pr }
+	d2 Li ::= rep { 3, Li }
+	d3 SEQUENCE OF INTEGER (1..5) ::= rep { 4, SEQUENCE OF INTEGER (1..5) }
+END

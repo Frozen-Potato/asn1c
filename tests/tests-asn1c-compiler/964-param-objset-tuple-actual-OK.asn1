@@ -1,0 +1,32 @@
+-- OK: Everything is fine
+-- A parameterized information object set with the right number of actual
+-- parameters whose braces the scanner reads as a tuple (`A{3, 4}`) or a
+-- quadruple (`Q{3,4,5,6}`, X.680 B.1.1) in a table constraint: alone, in a
+-- union, below EXCEPT, in an intersection, and in an object set assignment
+-- with a component relation constraint. See check-964.-fcompound-names.c.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .964
+
+ModuleParamObjSetTupleActual DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	A { INTEGER : x, INTEGER : y } CL ::= { { ID x TYPE BOOLEAN } | { ID y TYPE INTEGER } }
+	B { INTEGER : x, Tp } CL ::= { { ID x TYPE Tp } }
+	Q { INTEGER : a, INTEGER : b, INTEGER : c, INTEGER : d } CL ::= { { ID a TYPE BOOLEAN } | { ID b TYPE NULL } | { ID c TYPE INTEGER } | { ID d TYPE UTF8String } }
+
+	S CL ::= { A{3, 4} }
+	S2 CL ::= { A{5,6} | B{9, NULL} }
+
+	I1 ::= SEQUENCE { id CL.&id({ A{3, 4} }) }
+	I2 ::= SEQUENCE { id CL.&id({ Q{3,4,5,6} }) }
+	I3 ::= SEQUENCE { id CL.&id({ A{3, 4} | B{9, [5] INTEGER} }) }
+	I4 ::= SEQUENCE { id CL.&id({ Q{3,4,5,6} EXCEPT A{5, 6} }) }
+	I5 ::= SEQUENCE { id CL.&id({ Q{3,4,5,6} ^ A{4, 5} }) }
+	-- EXCEPT and ^ between parameterized sets are accepted; their table is not
+	-- checked (the objects of the right operand are not taken into account)
+	I6 ::= SEQUENCE { id CL.&id({S}), v CL.&Type({S}{@id}) }
+	I7 ::= SEQUENCE { id CL.&id({S2}), v CL.&Type({S2}{@id}) }
+	I8 ::= SEQUENCE { id CL.&id({S}) }
+	I9 ::= SEQUENCE { id CL.&id({S2}) }
+END

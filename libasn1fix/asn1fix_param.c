@@ -815,23 +815,114 @@ expand_constraint_instances(arg_t *arg, asn1p_constraint_t *ct, int depth) {
 }
 
 static int literalize_actual(arg_t *arg, asn1p_expr_t *ap);
+static const asn1p_value_t *g_root_value;
+static asn1p_expr_t *g_root_type;
+static asn1p_expr_t *find_param_template(arg_t *arg, const char *name);
+static asn1p_expr_t *typed_root(arg_t *arg, asn1p_expr_t *type);
+
+static asn1p_expr_t *find_value_template(arg_t *arg, const char *name);
+
+/*
+ * Whether the text of a braced value has a name that is a parameterized value
+ * assignment followed by braces: only then does it matter how the braces are
+ * read, and the type is looked at.
+ */
+static int
+text_names_template(arg_t *arg, const asn1p_value_t *v) {
+	const char *b;
+	size_t n, i, j, k;
+	if(!v || v->type != ATV_UNPARSED || v->charlist_actuals
+	   || !v->value.string.buf)
+		return 0;
+	b = (const char *)v->value.string.buf;
+	n = (size_t)v->value.string.size;
+	for(i = 0; i < n; i++) {
+		char c = b[i];
+		if(c == '"' || c == '\'') {
+			for(i++; i < n && b[i] != c; i++) ;
+			continue;
+		}
+		if(!islower((unsigned char)c)
+		   || (i > 0 && (isalnum((unsigned char)b[i - 1])
+				 || strchr("-_&@.", b[i - 1]))))
+			continue;
+		for(j = i; j < n && (isalnum((unsigned char)b[j]) || b[j] == '-'); j++)
+			;
+		for(k = j; k < n && isspace((unsigned char)b[k]); k++)
+			;
+		if(k < n && b[k] == '{') {
+			char *name = strndup(b + i, j - i);
+			int hit;
+			if(!name) return 0;
+			hit = find_value_template(arg, name) != NULL;
+			free(name);
+			if(hit) return 1;
+		}
+		i = j - 1;
+	}
+	return 0;
+}
+
+/*
+ * The type that governs the k-th parameter of a parameterized assignment
+ * (X.683 8.3: the Governor), seen from the module of the assignment, or NULL.
+ */
+static asn1p_expr_t *
+param_governor_type(arg_t *arg, const asn1p_expr_t *tmpl, int k) {
+	const struct asn1p_param_s *pm;
+	asn1p_expr_t *gt = NULL;
+	if(!tmpl || !tmpl->lhs_params || k >= tmpl->lhs_params->params_count)
+		return NULL;
+	pm = &tmpl->lhs_params->params[k];
+	if(pm->governor) {
+		int saved = errno;
+		gt = WITH_MODULE(tmpl->module,
+			asn1f_lookup_symbol(arg, NULL, pm->governor));
+		errno = saved;
+	} else if(pm->governor_expr) {
+		gt = pm->governor_expr;
+	}
+	if(!gt) return NULL;
+	if(gt->expr_type == A1TC_REFERENCE || gt->meta_type == AMT_TYPEREF) {
+		int saved = errno;
+		gt = WITH_MODULE(tmpl->module, asn1f_find_terminal_type(arg, gt));
+		errno = saved;
+	}
+	return typed_root(arg, gt);
+}
 
 static int
-expand_pspecs_instances(arg_t *arg, asn1p_expr_t *pspecs, int depth) {
+expand_pspecs_instances_of(arg_t *arg, asn1p_expr_t *pspecs, int depth,
+                           const asn1p_expr_t *tmpl) {
 	asn1p_expr_t *ap;
-	int ret = 0;
+	int ret = 0, k = 0;
 	if(!pspecs) return 0;
 	TQ_FOR(ap, &pspecs->members, next) {
-		if(ap->meta_type == AMT_VALUE
-		   && expand_value_instances(arg, ap->value, depth))
-			ret = -1;
+		if(ap->meta_type == AMT_VALUE) {
+			/*
+			 * The governor of the parameter is the type of the
+			 * value, so a name followed by braces in it is a
+			 * component or a use by that type (X.683 8.3, 9.6).
+			 */
+			asn1p_expr_t *gt = text_names_template(arg, ap->value)
+				? param_governor_type(arg, tmpl, k) : NULL;
+			const asn1p_value_t *sv = g_root_value;
+			asn1p_expr_t *st = g_root_type;
+			if(gt) { g_root_type = gt; g_root_value = ap->value; }
+			if(expand_value_instances(arg, ap->value, depth))
+				ret = -1;
+			g_root_value = sv;
+			g_root_type = st;
+		}
 		if(expand_constraint_instances(arg, ap->constraints, depth))
 			ret = -1;
 		if(literalize_actual(arg, ap))
 			ret = -1;
+		k++;
 	}
 	return ret;
 }
+
 
 /* The parameterized value assignment of that name (X.683 8.2), if any. */
 static asn1p_expr_t *
@@ -846,6 +937,40 @@ find_value_template(arg_t *arg, const char *name) {
 		mod = asn1f_lookup_in_imports(arg, mod, name);
 	}
 	return NULL;
+}
+
+/* The parameterized assignment of that name, whatever it defines. */
+static asn1p_expr_t *
+find_param_template(arg_t *arg, const char *name) {
+	asn1p_module_t *mod = arg->mod;
+	int hops;
+	for(hops = 0; mod && hops < 10; hops++) {
+		asn1p_expr_t *ex = asn1f_lookup_in_module(mod, name);
+		if(ex)
+			return ex->lhs_params ? ex : NULL;
+		mod = asn1f_lookup_in_imports(arg, mod, name);
+	}
+	return NULL;
+}
+
+/*
+ * The type whose structure decides how the braces of a value are read: not
+ * a class (the settings of an object are read by the class, later), and a
+ * type that is not known stays unknown.
+ */
+static asn1p_expr_t *
+typed_root(arg_t *arg, asn1p_expr_t *type) {
+	int saved = errno;
+	asn1p_expr_t *tt = type;
+	if(!tt) return NULL;
+	if(tt->expr_type == A1TC_REFERENCE || tt->meta_type == AMT_TYPEREF)
+		tt = asn1f_find_terminal_type(arg, tt);
+	if(tt && (tt->meta_type == AMT_OBJECTCLASS || tt->meta_type == AMT_OBJECT
+	   || tt->expr_type == A1TC_CLASSDEF || tt->expr_type == A1TC_INVALID
+	   || tt->expr_type == A1TC_REFERENCE))
+		tt = NULL;
+	errno = saved;
+	return tt ? type : NULL;
 }
 
 /* Append the text of an instance's value, as it is written in a value. */
@@ -940,9 +1065,6 @@ struct lt_ctx {
 	const char *text;
 	int failed;
 };
-
-static const asn1p_value_t *g_root_value;
-static asn1p_expr_t *g_root_type;
 
 static size_t lt_token_end(const char *t, size_t i, size_t e);
 static asn1p_expr_t *lt_terminal(struct lt_ctx *c, asn1p_expr_t *t);
@@ -1782,7 +1904,13 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 		return -1;
 	}
 	/* an actual parameter may itself be a parameterized value */
-	if(expand_pspecs_instances(arg, v->pspecs, depth + 1)) return -1;
+	{
+		const asn1p_ref_t *vr = v->value.reference;
+		asn1p_expr_t *tmpl = vr->comp_count == 1
+			? find_param_template(arg, vr->components[0].name) : NULL;
+		if(expand_pspecs_instances_of(arg, v->pspecs, depth + 1, tmpl))
+			return -1;
+	}
 
 	errno = 0;
 	inst = asn1f_lookup_symbol(arg, v->pspecs, v->value.reference);
@@ -1878,6 +2006,72 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	return 0;
 }
 
+/*
+ * The values written in the constraint of a type are values of that type
+ * (X.680 51.2.2: a single value, the elements of a union, an intersection or an
+ * EXCEPT): the braces of such a value are read with the type. What stands in
+ * a SIZE, a FROM, a WITH COMPONENT(S) or another constraint is a value of
+ * another type and is read without it.
+ */
+static int
+expand_constraint_typed(arg_t *arg, asn1p_constraint_t *ct,
+                        asn1p_expr_t *expr, int depth) {
+	unsigned int i;
+	int ret = 0;
+	if(!ct) return 0;
+	switch(ct->type) {
+	case ACT_EL_VALUE:
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE: {
+		asn1p_value_t *vv[3];
+		int k;
+		const asn1p_value_t *sv = g_root_value;
+		asn1p_expr_t *st = g_root_type;
+		vv[0] = ct->value;
+		vv[1] = ct->range_start;
+		vv[2] = ct->range_stop;
+		if(expand_value_instances(arg, ct->containedSubtype, depth))
+			ret = -1;
+		for(k = 0; k < 3; k++) {
+			if(!vv[k]) continue;
+			if(vv[k]->type == ATV_VALUESET) {
+				/* ({ v1 | v2 }): values of the same type */
+				if(expand_constraint_typed(arg, vv[k]->value.constraint,
+				                           expr, depth))
+					ret = -1;
+				continue;
+			}
+			if(text_names_template(arg, vv[k])) {
+				g_root_type = typed_root(arg, expr);
+				g_root_value = g_root_type ? vv[k] : NULL;
+			}
+			if(expand_value_instances(arg, vv[k], depth)) ret = -1;
+			g_root_value = sv;
+			g_root_type = st;
+		}
+		return ret;
+	}
+	case ACT_CA_SET:
+	case ACT_CA_CSV:
+	case ACT_CA_UNI:
+	case ACT_CA_INT:
+	case ACT_CA_EXC:
+	case ACT_CA_AEX:
+		if(expand_value_instances(arg, ct->containedSubtype, depth)) ret = -1;
+		if(expand_value_instances(arg, ct->value, depth)) ret = -1;
+		if(expand_value_instances(arg, ct->range_start, depth)) ret = -1;
+		if(expand_value_instances(arg, ct->range_stop, depth)) ret = -1;
+		for(i = 0; i < ct->el_count; i++)
+			if(expand_constraint_typed(arg, ct->elements[i], expr, depth))
+				ret = -1;
+		return ret;
+	default:
+		return expand_constraint_instances(arg, ct, depth);
+	}
+}
+
 int
 asn1f_expand_value_instances(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1896,9 +2090,23 @@ asn1f_expand_value_instances(arg_t *arg) {
 		ret = -1;
 	g_root_value = NULL;
 	g_root_type = NULL;
-	if(expand_constraint_instances(arg, expr->constraints, 0))
-		ret = -1;
-	if(expand_pspecs_instances(arg, expr->rhs_pspecs, 0))
-		ret = -1;
+	{
+		/* only a type whose structure is known reads its braces by it */
+		int typed = (expr->meta_type == AMT_TYPE
+			     || expr->meta_type == AMT_TYPEREF
+			     || expr->meta_type == AMT_VALUESET)
+			    && !expr->rhs_pspecs;
+		if(typed ? expand_constraint_typed(arg, expr->constraints, expr, 0)
+		         : expand_constraint_instances(arg, expr->constraints, 0))
+			ret = -1;
+	}
+	{
+		const asn1p_ref_t *er = expr->rhs_pspecs && expr->reference
+			&& expr->reference->comp_count == 1 ? expr->reference : NULL;
+		asn1p_expr_t *tmpl = er
+			? find_param_template(arg, er->components[0].name) : NULL;
+		if(expand_pspecs_instances_of(arg, expr->rhs_pspecs, 0, tmpl))
+			ret = -1;
+	}
 	return ret;
 }

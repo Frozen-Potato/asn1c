@@ -186,3 +186,4 @@ ioc-enum-key	OK
 920-heap-many-refs	OK
 921-many-imports	OK
 925-long-names	OK
+960-objset-type-actual	OK

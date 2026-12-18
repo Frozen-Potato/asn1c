@@ -134,6 +134,7 @@ token_text(int t, const YYSTYPE *lv) {
 	case TOK_UNION: return "UNION";
 	case TOK_INTERSECTION: return "INTERSECTION";
 	case TOK_EXCEPT: return "EXCEPT";
+	case TOK_ALL: return "ALL";
 	case TOK_ThreeDots: return "...";
 	default: return NULL;
 	}
@@ -219,6 +220,8 @@ table_object_set(void) {
 	char *text = NULL;
 	size_t len = 0;
 	const char *s1, *s2 = "", *s3 = "";
+	char *tupletext = NULL;
+	int t2_closed = 0;
 	YYSTYPE none;
 
 	memset(&none, 0, sizeof(none));
@@ -262,8 +265,20 @@ table_object_set(void) {
 				return r;
 			}
 		}
-		s2 = token_text(t2, &lv2);
-	} else if(t1 != '(' && t1 != '{') {
+		if((t2 == TOK_tuple || t2 == TOK_quadruple) && raw2) {
+			/*
+			 * "A{3, 4}": the scanner read the braces and the numbers
+			 * as one tuple or quadruple (X.680 B.1.1). They are the
+			 * actual parameters of the set: keep the text, no brace
+			 * is left open.
+			 */
+			tupletext = strdup(raw2);
+			s2 = tupletext;
+			t2_closed = 1;
+		} else {
+			s2 = token_text(t2, &lv2);
+		}
+	} else if(t1 != '(' && t1 != '{' && t1 != TOK_ALL) {
 		if(t1 == TOK_identifier) {
 			q_push(t1, &lv1);
 			free(raw1);
@@ -296,11 +311,12 @@ table_object_set(void) {
 	}
 	append(&text, &len, " ");
 	if(t1 == '{') asn1p_lexer_hack_push_opaque_state();
-	if(t2 == '{') asn1p_lexer_hack_push_opaque_state();
+	if(t2 == '{' && !t2_closed) asn1p_lexer_hack_push_opaque_state();
 	if(t3 == '{') asn1p_lexer_hack_push_opaque_state();
 	if(is_refname(t1)) free(lv1.tv_str);
 	if(t2 && is_refname(t2)) free(lv2.tv_str);
 	if(t3 && is_refname(t3)) free(lv3.tv_str);
+	free(tupletext);
 	if(!text) return '{';
 	{
 		YYSTYPE lv;

@@ -1,0 +1,13 @@
+-- Fixer refuses: the value of an instance of a parameterized value assignment
+-- has two elements, the type that is the actual parameter has SIZE (3)
+-- (X.683 9.7, X.680 51.5).
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .962.2
+
+ModuleParamValueActualSize DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Li ::= SEQUENCE OF INTEGER
+	rep { INTEGER : v, Y } Y ::= { v, v }
+	u1 Li ::= rep { 3, Li (SIZE (3)) }
+END
