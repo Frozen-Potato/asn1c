@@ -2982,6 +2982,14 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	} else if(cell->field->expr_type == A1TC_CLASSFIELD_FTVFS) {
 		const char *tname;
 		type_expr = TQ_FIRST(&(cell->field->members));
+		/* X.681 14.3: C.&x denotes the type of the fixed field.
+		 * Follow the chain in the defining modules before constructing
+		 * the helper assignment, whose type would otherwise be C. */
+		if(type_expr->reference && type_expr->reference->comp_count > 1
+		   && type_expr->reference->components[1].name[0] == '&') {
+			asn1p_expr_t *t = asn1f_find_terminal_type(arg, type_expr);
+			if(t) type_expr = t;
+		}
 		if(type_expr->reference)
 			tname = type_expr->reference->components[0].name;
 		else if(_asn1f_cell_inline_composite(type_expr->expr_type))

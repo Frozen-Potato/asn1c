@@ -1,0 +1,56 @@
+-- OK: Everything is fine
+RemoteFields942 DEFINITIONS ::= BEGIN
+Remote942 ::= INTEGER (0..10)
+END
+
+Fields942 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Remote942 FROM RemoteFields942;
+
+BINT942 ::= CLASS { &x INTEGER }
+CINT942 ::= CLASS { &v BINT942.&x UNIQUE, &Type }
+SInt942 CINT942 ::= { { &v 5, &Type BOOLEAN } }
+Int942 ::= SEQUENCE {
+    id CINT942.&v({SInt942}), val CINT942.&Type({SInt942}{@id}) }
+
+BRANGE942 ::= CLASS { &x INTEGER (0..7) }
+CRANGE942 ::= CLASS { &v BRANGE942.&x UNIQUE, &Type }
+SRange942 CRANGE942 ::= { { &v 6, &Type BOOLEAN } }
+Range942 ::= SEQUENCE {
+    id CRANGE942.&v({SRange942}), val CRANGE942.&Type({SRange942}{@id}) }
+
+BENUM942 ::= CLASS { &x ENUMERATED { red, blue } }
+CENUM942 ::= CLASS { &v BENUM942.&x UNIQUE, &Type }
+SEnum942 CENUM942 ::= { { &v blue, &Type BOOLEAN } }
+Enum942 ::= SEQUENCE {
+    id CENUM942.&v({SEnum942}), val CENUM942.&Type({SEnum942}{@id}) }
+
+BTEXT942 ::= CLASS { &x IA5String }
+CTEXT942 ::= CLASS { &v BTEXT942.&x UNIQUE, &Type }
+SText942 CTEXT942 ::= { { &v "hi", &Type BOOLEAN } }
+Text942 ::= SEQUENCE {
+    id CTEXT942.&v({SText942}), val CTEXT942.&Type({SText942}{@id}) }
+
+BOCT942 ::= CLASS { &x OCTET STRING }
+COCT942 ::= CLASS { &v BOCT942.&x UNIQUE, &Type }
+SOct942 COCT942 ::= { { &v 'AB'H, &Type BOOLEAN } }
+Oct942 ::= SEQUENCE {
+    id COCT942.&v({SOct942}), val COCT942.&Type({SOct942}{@id}) }
+
+BSEQ942 ::= CLASS { &x SEQUENCE { n INTEGER } }
+CSEQ942 ::= CLASS { &v BSEQ942.&x UNIQUE, &Type }
+SSeq942 CSEQ942 ::= { { &v { n 3 }, &Type BOOLEAN } }
+Seq942 ::= SEQUENCE {
+    id CSEQ942.&v({SSeq942}), val CSEQ942.&Type({SSeq942}{@id}) }
+
+BFAR942 ::= CLASS { &x Remote942 }
+CFAR942 ::= CLASS { &v BFAR942.&x UNIQUE, &Type }
+SFar942 CFAR942 ::= { { &v 8, &Type BOOLEAN } }
+Far942 ::= SEQUENCE {
+    id CFAR942.&v({SFar942}), val CFAR942.&Type({SFar942}{@id}) }
+
+BCHAIN942 ::= CLASS { &x BINT942.&x }
+CCHAIN942 ::= CLASS { &v BCHAIN942.&x UNIQUE, &Type }
+SChain942 CCHAIN942 ::= { { &v 9, &Type BOOLEAN } }
+Chain942 ::= SEQUENCE {
+    id CCHAIN942.&v({SChain942}), val CCHAIN942.&Type({SChain942}{@id}) }
+END

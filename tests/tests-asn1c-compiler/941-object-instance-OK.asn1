@@ -1,0 +1,21 @@
+-- OK: Everything is fine
+Foreign941 DEFINITIONS ::= BEGIN
+Flag941 ::= BOOLEAN
+END
+
+Objects941 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Flag941 FROM Foreign941;
+Pair941{P} ::= SEQUENCE { p P, q P }
+Bound941{INTEGER:n} ::= SEQUENCE { x INTEGER (0..n) }
+C941 ::= CLASS { &id INTEGER UNIQUE, &Type }
+    WITH SYNTAX { ID &id TYPE &Type }
+S941 C941 ::= { { ID 1 TYPE Pair941{BOOLEAN} } |
+                { ID 2 TYPE Pair941{BOOLEAN} } |
+                { ID 3 TYPE Bound941{7} } }
+Top941 ::= SEQUENCE { id C941.&id({S941}), val C941.&Type({S941}{@id}) }
+D941 ::= CLASS { &id INTEGER UNIQUE, &Type }
+T941 D941 ::= { { &id 4, &Type Pair941{Pair941{BOOLEAN}} } }
+Nested941 ::= SEQUENCE { id D941.&id({T941}), val D941.&Type({T941}{@id}) }
+U941 C941 ::= { { ID 5 TYPE Pair941{Flag941} } }
+Import941 ::= SEQUENCE { id C941.&id({U941}), val C941.&Type({U941}{@id}) }
+END

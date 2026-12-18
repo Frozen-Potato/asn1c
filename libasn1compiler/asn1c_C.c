@@ -1402,6 +1402,20 @@ asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	return def_failed ? -1 : 0;
 } /* _SET_def() */
 
+/* A fixed field can itself be typed by a class field (X.681 14.3).
+ * Use the same inline type for the member and the table descriptor.
+ * A named type outside the class retains its own descriptor. */
+asn1p_expr_t *
+asn1c_inline_field_type(arg_t *arg, asn1p_expr_t *ft) {
+	if(ft && ft->reference && ft->reference->comp_count > 1
+	   && ft->reference->components[1].name[0] == '&') {
+		asn1p_expr_t *t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, ft);
+		if(t && t->parent_expr && t->parent_expr->meta_type == AMT_OBJECTFIELD)
+			return t;
+	}
+	return ft;
+}
+
 /*
  * The class field's type when a member (or the element of a SEQUENCE OF /
  * SET OF) typed by a class field (CL.&f) has a type of its own that is
@@ -1421,6 +1435,7 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		memb->module, expr_ns,
 		asn1f_class_access_ex(arg->asn, memb->module, expr_ns, memb,
 				      memb->rhs_pspecs, ref));
+	fe = asn1c_inline_field_type(arg, fe);
 	if(!fe || fe->meta_type != AMT_TYPE)
 		return NULL;
 	return ((fe->expr_type & ASN_CONSTR_MASK)
@@ -2045,6 +2060,12 @@ open_type_cell_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
         return 0;
     if(strcmp(a->Identifier, b->Identifier) != 0)
         return 0;
+    /* The identifier alone names the template, not its instance. */
+    if(a->rhs_pspecs || b->rhs_pspecs) {
+        if(!a->rhs_pspecs || !b->rhs_pspecs
+           || asn1p_expr_compare(a->rhs_pspecs, b->rhs_pspecs))
+            return 0;
+    }
     ca = a->combined_constraints ? a->combined_constraints : a->constraints;
     cb = b->combined_constraints ? b->combined_constraints : b->constraints;
     if(!ca && !cb) return 1;
@@ -2111,7 +2132,7 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
         if(prev < row)
             continue;
 
-        asn1p_expr_t *m = asn1p_expr_clone(cell->value, 0);
+        asn1p_expr_t *m = asn1p_expr_clone_with_actuals(cell->value, 0);
         open_type_disambiguate_id(open_type_choice, m);
         open_type_alt_make_unique(arg, m);
         asn1p_expr_add(open_type_choice, m);
@@ -9311,7 +9332,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 	if(prev < row)
 	  continue;
 
-	asn1p_expr_t *m = asn1p_expr_clone(cell->value, 0);
+	asn1p_expr_t *m = asn1p_expr_clone_with_actuals(cell->value, 0);
 	open_type_disambiguate_id(open_type_choice, m);
 	asn1p_expr_add(open_type_choice, m);
 	row_alts[row] = m;

@@ -24,7 +24,7 @@ static int asn1f_check_contents_inline_types(arg_t *arg);
 static int asn1f_check_param_governors(arg_t *arg);
 static int asn1f_check_duplicate(arg_t *arg);
 static int asn1f_apply_unique_index(arg_t *arg);
-static int phase_1_1(arg_t *arg, int prm2);
+static int phase_1_1(arg_t *arg);
 static int asn1f_fix_late_specializations(arg_t *arg, int with_phase_2);
 static void asn1f_clear_spec_marks(asn1p_t *asn);
 
@@ -304,21 +304,32 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 	 */
 	TQ_FOR(expr, &(arg->mod->members), next) {
 		arg->expr = expr;
-		ret = phase_1_1(arg, 0);
+		ret = phase_1_1(arg);
 		RET2RVAL(ret, rvalue);
 		/*
 		 * Make sure everybody's behaving well.
 		 */
 		assert(arg->expr == expr);
 	}
-	TQ_FOR(expr, &(arg->mod->members), next) {
-		arg->expr = expr;
-		ret = phase_1_1(arg, 1);
-		RET2RVAL(ret, rvalue);
-		assert(arg->expr == expr);
+	/* Fixing a specialization can instantiate an earlier template in
+	 * this module. Decide automatic tagging for those clones too, before
+	 * the module-wide tag and distinctness passes visit them. */
+	for(;;) {
+		int progress = 0;
+		TQ_FOR(expr, &(arg->mod->members), next) {
+			int i;
+			if(!expr->lhs_params || expr->spec_index != -1) continue;
+			for(i = 0; i < expr->specializations.pspecs_count; i++) {
+				arg->expr = expr->specializations.pspec[i].my_clone;
+				if(arg->expr->_mark & A1F_SPEC_PHASE1) continue;
+				progress = 1;
+				ret = phase_1_1(arg);
+				RET2RVAL(ret, rvalue);
+			}
+			arg->expr = expr;
+		}
+		if(!progress) break;
 	}
-
-
 
 	/*
 	 * 5. Automatic tagging
@@ -1354,27 +1365,15 @@ asn1f_check_dummy_only_rhs(arg_t *arg, asn1p_expr_t *expr) {
 }
 
 static int
-phase_1_1(arg_t *arg, int prm2) {
+phase_1_1(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	int rvalue = 0;
 	int ret;
 
 	if(expr->lhs_params && expr->spec_index == -1) {
-		int i;
-		if(!prm2) {
-			if(asn1f_check_dummy_only_rhs(arg, expr))
-				return -1;
-			return asn1f_check_dummy_tags(arg, expr, expr->lhs_params);
-		}
-		for(i = 0; i < expr->specializations.pspecs_count; i++) {
-			arg->expr = expr->specializations.pspec[i].my_clone;
-			ret = phase_1_1(arg, 0);
-			RET2RVAL(ret, rvalue);
-		}
-		arg->expr = expr;	/* revert */
-		return rvalue;
-	} else if(prm2) {
-		return 0;	/* Already done! */
+		if(asn1f_check_dummy_only_rhs(arg, expr))
+			return -1;
+		return asn1f_check_dummy_tags(arg, expr, expr->lhs_params);
 	}
 	if(A1F_IS_SPEC_ROOT(expr))
 		expr->_mark |= A1F_SPEC_PHASE1;
@@ -5401,7 +5400,7 @@ asn1f_fix_late_specializations(arg_t *arg, int with_phase_2) {
                     arg->expr = clone;
                     if(!(clone->_mark & A1F_SPEC_PHASE1)) {
                         progress = 1;
-                        ret = phase_1_1(arg, 0);
+                        ret = phase_1_1(arg);
                         RET2RVAL(ret, rvalue);
                         ret = asn1f_recurse_expr(arg,
                             asn1f_fix_constr_autotag);

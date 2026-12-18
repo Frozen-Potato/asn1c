@@ -1108,6 +1108,7 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         char *t = ioc_composite_text(arg, cell, ASN1C_XT_MARK_BASE2);
         if(!t) return -1;
         char mdesc[300];
+        ft = asn1c_inline_field_type(arg, ft);
         if(ft->reference) {
             GEN_INCLUDE(asn1c_type_name(arg, ft, TNF_INCLUDE));
             OUT("aioc__xer_value, &asn_DEF_%s, (const void *)\"<d>",
@@ -1655,6 +1656,7 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
     for(size_t cn = 0; cn < ioc_tao.ioct->row[0]->columns; cn++) {
         asn1p_expr_t *ft = TQ_FIRST(&(ioc_tao.ioct->row[0]->column[cn].field->members));
         char mdesc[300];
+        ft = asn1c_inline_field_type(arg, ft);
         if(!asn1c_ioc_column_composite(arg, ioc_tao.ioct, cn) || !ft
            || ft->reference)
             continue;

@@ -25,6 +25,8 @@ const char *asn1c_ioc_strict_compare_fn(arg_t *arg, asn1p_expr_t *objset,
 int asn1c_ioc_column_composite(arg_t *arg, const asn1p_ioc_table_t *ioct,
     size_t column);
 
+asn1p_expr_t *asn1c_inline_field_type(arg_t *arg, asn1p_expr_t *ft);
+
 /* The descriptor of the member of the type being compiled typed by the class
  * field type `fe` (written in the class), see asn1c_C.c. */
 const char *asn1c_class_field_member_desc(arg_t *arg, asn1p_expr_t *context,

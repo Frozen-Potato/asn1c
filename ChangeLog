@@ -1,4 +1,14 @@
 0.9.30-go.30:
+    * Fixed: nested instances of parameterized SEQUENCE, SET and CHOICE
+      types receive automatic tags before their component tags are checked
+      (KNOWN-ISSUES row 463). Test: check-940.
+    * Fixed: an open type can use a parameterized type written directly in
+      an information object. Objects with the same instance share one
+      alternative (KNOWN-ISSUES row 464). Test: check-941.
+    * Fixed: a fixed-type value field declared with the field of another
+      class uses that field's type in information object tables, including
+      chains of fields (KNOWN-ISSUES row 455; rows 469-471 added). Test:
+      check-942.
     * Fixed: a parameterized value assignment whose type is a type parameter
       (`pick{INTEGER:v, Y} Y ::= { a v }` used as `pick{6, Pr}`) is read with
       the actual type instead of stopping with exit status 65 and no message;
