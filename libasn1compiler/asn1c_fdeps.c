@@ -27,7 +27,7 @@ asn1c_dep_chains_add_new(asn1c_dep_chainset *deps,
 void
 asn1c_activate_dependency(asn1c_dep_chainset *deps, const char *data,
                           const char *by) {
-    char fname_scratch[PATH_MAX];
+    char *fname_heap = NULL;
 
     if(!deps || !data || !*data) {
         return;
@@ -49,10 +49,12 @@ asn1c_activate_dependency(asn1c_dep_chainset *deps, const char *data,
             end = strchr(start, '\"');
         }
         if(end) {
-            assert((end-start) + 1 < (ssize_t)sizeof(fname_scratch));
-            memcpy(fname_scratch, start, end - start);
-            fname_scratch[end-start] = '\0';
-            fname = fname_scratch;
+            /* A name from the generated code, as long as a type name */
+            fname_heap = malloc((end - start) + 1);
+            assert(fname_heap);
+            memcpy(fname_heap, start, end - start);
+            fname_heap[end - start] = '\0';
+            fname = fname_heap;
         } else {
             return;
         }
@@ -72,6 +74,7 @@ asn1c_activate_dependency(asn1c_dep_chainset *deps, const char *data,
             }
         }
     }
+    free(fname_heap);
 }
 
 asn1c_dep_chainset *

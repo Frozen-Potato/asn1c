@@ -1,4 +1,15 @@
 0.9.30-go.30:
+    * Fixed: asn1c aborted with "Assertion failed: ret > 0 && ret <
+      (ssize_t)sizeof(fname)" when the path of a generated file (the -D
+      directory plus the name of a type) was longer than PATH_MAX (260 on
+      Windows, where the Go feature matrix case 925-long-names failed in CI):
+      the file name is now an error that names the file and the limit, and asn1c
+      exits with a non-zero code. The same mistake is gone from the copy of the
+      skeleton files (a skeletons directory path too long), from the file name
+      of an included header (no fixed buffer) and from a1c_basename() (a long -D
+      directory overflowed its buffer). The case 925 uses a short type name and
+      nested members with long names, so that its file names are short and its
+      compound names are still longer than 1024 bytes. Test: check-1000.
     * Fixed: a type that refers to itself through a list inside instances of
       parameterized types (`R ::= SEQUENCE { i INTEGER, r Pair{Wrap{R}} }`,
       `Pair{P} ::= SEQUENCE { p SEQUENCE OF P }`, `Wrap{P} ::= SEQUENCE { w

@@ -55,7 +55,15 @@ asn1c_open_file(const char *destdir, const char *name, const char *ext,
 	 */
     ret = snprintf(fname, sizeof(fname), "%s%s%s%s", destdir ? destdir : "",
                    name, ext, opt_tmpname ? ".XXXXXX" : "");
-    assert(ret > 0 && ret < (ssize_t)sizeof(fname));
+    if(ret <= 0 || ret >= (int)sizeof(fname)) {
+        /* Not an assert: a long type name or -D directory is input */
+        fprintf(stderr,
+                "%s%s%s: file name too long: the path is longer than "
+                "%d bytes, the limit of this system (shorten the type "
+                "name or the -D directory)\n",
+                destdir ? destdir : "", name, ext, (int)sizeof(fname) - 1);
+        return NULL;
+    }
 
     if(opt_tmpname) {
 		/*
@@ -679,9 +687,13 @@ a1c_basename(const char *path, const char *destdir) {
 	char *sbuf = strbuf;
 
 	if(destdir) {
-		strncpy(strbuf, destdir, PATH_MAX - 1);
-		strbuf[PATH_MAX - 1] = '\0';
-		sbuf = strbuf + strlen(strbuf);
+		size_t dlen = strlen(destdir);
+		if(dlen >= sizeof(strbuf) - 2) {
+			errno = ENAMETOOLONG;
+			return 0;
+		}
+		memcpy(strbuf, destdir, dlen + 1);
+		sbuf = strbuf + dlen;
 	}
 	pend = path + strlen(path);
 	if(pend == path) {
@@ -699,7 +711,7 @@ a1c_basename(const char *path, const char *destdir) {
 
 	for(name = pend; name > path && !ASN1_IS_SEP(name[-1]); name--);
 
-	if((pend - name) >= (int)sizeof(strbuf) - 1) {
+	if((pend - name) + 1 >= (ssize_t)(sizeof(strbuf) - (sbuf - strbuf))) {
 		errno = ENAMETOOLONG;
 		return 0;
 	}

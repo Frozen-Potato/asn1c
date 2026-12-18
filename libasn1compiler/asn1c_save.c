@@ -114,7 +114,13 @@ asn1c__save_library_makefile(arg_t *arg, const asn1c_dep_chainset *deps,
 		char *dir_end;
 		size_t dlen = strlen(datadir);
 
-		assert(dlen < (sizeof(dstpath) / 2 - 2));
+		if(dlen >= (sizeof(dstpath) / 2 - 2)) {
+			safe_fprintf(stderr, "%s: skeletons directory path too long\n",
+				datadir);
+			safe_fprintf(mkf, ">>>ABORTED<<<");
+			fclose(mkf);
+			return -1;
+		}
 		memcpy(dstpath, datadir, dlen);
 		dir_end = dstpath + dlen;
 		*dir_end++ = '/';
@@ -211,7 +217,13 @@ asn1c__save_example_mk_makefile(arg_t *arg, const asn1c_dep_chainset *deps,
             char dstpath[PATH_MAX];
             int ret = snprintf(dstpath, sizeof(dstpath), "%s/%s", datadir,
                                dlist->deps[i]->filename);
-            assert(ret > 0 && (size_t)ret < sizeof(dstpath));
+            if(ret <= 0 || (size_t)ret >= sizeof(dstpath)) {
+                safe_fprintf(stderr, "%s/%s: file name too long\n", datadir,
+                             dlist->deps[i]->filename);
+                safe_fprintf(mkf, ">>>ABORTED<<<");
+                fclose(mkf);
+                return -1;
+            }
             if(asn1c_copy_over(arg, destdir, dstpath, "implicit") == -1) {
                 safe_fprintf(mkf, ">>>ABORTED<<<");
                 fclose(mkf);
@@ -287,7 +299,13 @@ asn1c__save_example_am_makefile(arg_t *arg, const asn1c_dep_chainset *deps, cons
 			char dstpath[PATH_MAX];
 			int ret = snprintf(dstpath, sizeof(dstpath), "%s/%s", datadir,
 			                   dlist->deps[i]->filename);
-			assert(ret > 0 && (size_t)ret < sizeof(dstpath));
+			if(ret <= 0 || (size_t)ret >= sizeof(dstpath)) {
+				safe_fprintf(stderr, "%s/%s: file name too long\n", datadir,
+				             dlist->deps[i]->filename);
+				safe_fprintf(mkf, ">>>ABORTED<<<");
+				fclose(mkf);
+				return -1;
+			}
 			if(asn1c_copy_over(arg, destdir, dstpath, "implicit") == -1) {
 				safe_fprintf(mkf, ">>>ABORTED<<<");
 				fclose(mkf);
