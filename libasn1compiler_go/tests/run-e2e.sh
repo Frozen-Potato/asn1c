@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn 740-jer-object-open.asn 790-default-charlist.asn 791-enum-key-open.asn 792-outer-key-open.asn 800-time-wire.asn 840-param-instance-alias.asn 843-home-instance.asn 844-home-nested.asn 845-home-modules.asn 846-home-body.asn 847-home-ioc.asn 848-home-rec.asn 850-home-users.asn 803-time-rows.asn 804-defined-time.asn 880-list-import.asn
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn 740-jer-object-open.asn 790-default-charlist.asn 791-enum-key-open.asn 792-outer-key-open.asn 800-time-wire.asn 840-param-instance-alias.asn 843-home-instance.asn 844-home-nested.asn 845-home-modules.asn 846-home-body.asn 847-home-ioc.asn 848-home-rec.asn 850-home-users.asn 803-time-rows.asn 804-defined-time.asn 880-list-import.asn 885-header-ring.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -120,6 +120,7 @@ run_one() {
        "$here/e2e/803_time_test.go" \
        "$here/e2e/804_defined_time_test.go" \
        "$here/e2e/880_list_import_test.go" \
+       "$here/e2e/885_header_ring_test.go" \
        "$here/e2e/strings_test.go" \
        "$here/e2e/oids_test.go" \
        "$here/e2e/names_test.go" \
@@ -163,7 +164,7 @@ run_one() {
            "$here/e2e/jernullmember_test.go" "$here/e2e/jernametextforms_test.go" \
            "$here/e2e/jerobjectopen_test.go" "$here/e2e/enumkeyopen_jer_test.go" \
            "$here/e2e/outerkeyopen_test.go" "$work/go/"
-        cp "$here/e2e/843_home_jer_test.go" "$here/e2e/804_defined_time_jer_test.go" "$here/e2e/880_list_import_jer_test.go" "$work/go/"
+        cp "$here/e2e/843_home_jer_test.go" "$here/e2e/804_defined_time_jer_test.go" "$here/e2e/880_list_import_jer_test.go" "$here/e2e/885_header_ring_jer_test.go" "$work/go/"
         cp "$here/e2e/800_time_jer_test.go" "$here/e2e/jer_test.go" "$here/e2e/jer_faults_test.go" \
            "$here/e2e/renopen_jer_test.go" \
            "$here/e2e/optopen_jer_test.go" \
@@ -223,7 +224,7 @@ run_one() {
         go test -count=1 -v -run UsefulTime .
         go test -count=1 -v -run ParamAlias .
         go test -count=1 -v -run HomeInstance .
-        go test -count=1 -v -run ImportElem .
+        go test -count=1 -v -run 'ImportElem|HeaderRing' .
         go test -count=1 ./...
         # The same under AddressSanitizer (default ASAN_OPTIONS): out-of-bounds
         # accesses in the generated C conversion code or the runtime abort.

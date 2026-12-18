@@ -83,6 +83,7 @@ asn1c_compiled_output(arg_t *arg, const char *source, int lineno, const char *fu
 	} while(ret >= (m->len - 1) || ret < 0);
 
 	m->len = ret;
+	m->unit = arg->target->unit;
 
     /* Print out the origin of the lines */
     if(lf_found && (arg->flags & A1C_DEBUG_OUTPUT_ORIGIN_LINES)) {

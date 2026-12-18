@@ -56,6 +56,8 @@ static const char *generate_pdu_C_definition(void);
 static void asn1c__cleanup_pdu_type(void);
 static int asn1c__pdu_type_lookup(const char *typename);
 static int generate_constant_file(arg_t *arg, const char *destdir);
+static void hdr_graph_build(arg_t *arg);
+static void hdr_graph_free(void);
 
 static int
 has_type_output(const asn1p_expr_t *expr) {
@@ -407,6 +409,7 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
                 datadir);
         }
 
+        hdr_graph_build(arg);
         TQ_FOR(mod, &(arg->asn->modules), mod_next) {
             TQ_FOR(arg->expr, &(mod->members), next) {
                 if(has_type_output(arg->expr)) {
@@ -457,6 +460,7 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
         }
     } while(0);
 
+    hdr_graph_free();
     asn1c_dep_chainset_free(deps);
     asn1c__cleanup_pdu_type();
 
@@ -500,6 +504,322 @@ asn1c_print_streams(arg_t *arg)  {
 	}
 
 	return 0;
+}
+
+/*
+ * Headers that need each other.
+ *
+ * The C types of all instances of a parameterized type are in the header of
+ * its template, so two headers may need each other although no type contains
+ * itself: with Pair{P} ::= SEQUENCE { p P }, Wrap{P} ::= SEQUENCE { w Pair{P} }
+ * the types of Pair{Wrap{T}} come in the order Pair_P1, Wrap_P0, Pair_P0.
+ * No order of #include lines gives that. The declarations of such a set of
+ * headers are written into one of them (the leader), the types in the order
+ * of their use, and the other headers of the set include it.
+ *
+ * Only a set that has no other way is changed: its headers include each other
+ * before their types, and a type of one uses a type name of another.
+ */
+typedef struct hdr {
+	asn1p_expr_t *expr;
+	char *name;		/* The file name without ".h" */
+	struct hdr *leader;	/* Of the set it belongs to, or NULL */
+	abuf *types;		/* Leader only: the types of the set */
+	int index, low, on_stack;
+} hdr_t;
+
+static struct {
+	hdr_t *hdrs;		/* Sorted by name */
+	hdr_t **stack;
+	size_t count, stack_count;
+	int counter;
+} hdr_graph;
+
+typedef struct hdr_set {
+	struct hdr_unit {	/* A plain type or an instance */
+		const hdr_t *hdr;
+		const void *unit;	/* out_chunk_t.unit */
+		abuf *text;	/* Its C types */
+		int state;	/* 0 new, 1 being ordered, 2 done */
+	} *units;
+	struct hdr_name {	/* A typedef name in the text of a unit */
+		const char *id;
+		size_t len, unit;
+	} *names;
+	size_t units_count, names_count;
+	abuf *types;
+	int needed;		/* A header needs a type of another one */
+} hdr_set_t;
+
+#define	HDR_GROW(ptr, count)	do {					\
+		(ptr) = realloc((ptr), ((count) + 1) * sizeof(*(ptr)));	\
+		assert(ptr);						\
+	} while(0)
+
+#define	HDR_CHUNKS(ot, h, idx)						\
+	TQ_FOR(ot, &(((compiler_streams_t *)(h)->expr->data)		\
+			->destination[idx].chunks), next)
+
+static int
+hdr_compar(const void *a, const void *b) {
+	return strcmp(((const hdr_t *)a)->name, ((const hdr_t *)b)->name);
+}
+
+/* The generated header that this #include line names, or NULL */
+static hdr_t *
+hdr_included(const out_chunk_t *ot) {
+	hdr_t key, *h;
+	char *end;
+
+	if(strncmp(ot->buf, "#include \"", 10)) return NULL;
+	key.name = strdup(ot->buf + 10);
+	assert(key.name);
+	end = strstr(key.name, ".h\"");
+	if(end) *end = '\0';
+	h = bsearch(&key, hdr_graph.hdrs, hdr_graph.count, sizeof(key),
+		hdr_compar);
+	free(key.name);
+	return h;
+}
+
+/*
+ * The next C identifier from p on, or NULL. *depth follows the braces, and
+ * *semicolon tells whether there is a ";" before the identifier.
+ */
+static const char *
+hdr_next_identifier(const char *p, size_t *len, int *depth, int *semicolon) {
+	for(*semicolon = 0; *p; p++) {
+		if(p[0] == '/' && p[1] == '*') {
+			p = strstr(p + 2, "*/");
+			assert(p);
+			p++;
+		} else if(p[0] == '/' && p[1] == '/') {
+			p += strcspn(p, "\n") - 1;
+		} else if(*p == '_' || isalnum((unsigned char)*p)) {
+			for(*len = 1; p[*len] == '_'
+				|| isalnum((unsigned char)p[*len]); ++*len);
+			if(!isdigit((unsigned char)*p)) return p;
+			p += *len - 1;
+		} else {
+			*depth += (*p == '{') - (*p == '}');
+			if(*p == ';') *semicolon = 1;
+		}
+	}
+	return NULL;
+}
+
+/* Add the typedef names that unit u defines: the last word before the ";" */
+static void
+hdr_add_names(hdr_set_t *set, size_t u) {
+	const char *p = set->units[u].text->buffer, *id = NULL;
+	size_t len = 0, next_len = 0;
+	int depth = 0, semicolon, in_typedef = 0;
+
+	for(; p; p = id + len) {
+		int outer = (depth == 0);
+		p = hdr_next_identifier(p, &next_len, &depth, &semicolon);
+		if(in_typedef && outer && semicolon) {
+			HDR_GROW(set->names, set->names_count);
+			set->names[set->names_count].id = id;
+			set->names[set->names_count].len = len;
+			set->names[set->names_count++].unit = u;
+			in_typedef = 0;
+		}
+		if(!p) break;
+		id = p;
+		len = next_len;
+		if(!depth && len == 7 && !strncmp(id, "typedef", 7))
+			in_typedef = 1;
+	}
+}
+
+/* Write unit u after the units it uses; -1 if the types contain each other */
+static int
+hdr_order_unit(hdr_set_t *set, size_t u) {
+	struct hdr_unit *unit = &set->units[u];
+	const char *p = unit->text->buffer;
+	int depth = 0, semicolon;
+	size_t len = 0, n;
+
+	if(unit->state) return unit->state == 1 ? -1 : 0;
+	unit->state = 1;
+	while((p = hdr_next_identifier(p, &len, &depth, &semicolon))) {
+		for(n = 0; n < set->names_count; n++) {
+			const struct hdr_name *name = &set->names[n];
+			if(name->unit == u || name->len != len
+			|| strncmp(name->id, p, len)) continue;
+			if(set->units[name->unit].hdr != unit->hdr)
+				set->needed = 1;
+			if(hdr_order_unit(set, name->unit)) return -1;
+		}
+		p += len;
+	}
+	unit->state = 2;
+	abuf_buf(set->types, unit->text);
+	return 0;
+}
+
+/* Give the set of headers a leader if they cannot be compiled as they are */
+static void
+hdr_resolve_set(hdr_t **hdrs, size_t count) {
+	static const int streams[] = { OT_DEPS, OT_FWD_DEFS, OT_TYPE_DECLS };
+	hdr_set_t set = { NULL, NULL, 0, 0, abuf_new(), 0 };
+	hdr_t *leader = hdrs[0];
+	size_t i, u, k;
+	int ret = 0;
+
+	for(i = 0; i < count; i++) {
+		size_t first = set.units_count;
+		if(hdrs[i] < leader) leader = hdrs[i];
+		for(k = 0; k < sizeof(streams) / sizeof(streams[0]); k++) {
+			out_chunk_t *ot;
+			HDR_CHUNKS(ot, hdrs[i], streams[k]) {
+				for(u = first; u < set.units_count; u++)
+					if(set.units[u].unit == ot->unit) break;
+				if(u == set.units_count) {
+					HDR_GROW(set.units, u);
+					set.units[u].hdr = hdrs[i];
+					set.units[u].unit = ot->unit;
+					set.units[u].text = abuf_new();
+					set.units[u].state = 0;
+					set.units_count++;
+				}
+				abuf_add_bytes(set.units[u].text, ot->buf,
+					ot->len);
+			}
+		}
+	}
+	for(u = 0; u < set.units_count; u++) hdr_add_names(&set, u);
+	for(u = 0; u < set.units_count && !ret; u++)
+		ret = hdr_order_unit(&set, u);
+	if(!ret && set.needed) {
+		for(i = 0; i < count; i++) hdrs[i]->leader = leader;
+		leader->types = set.types;
+	} else {
+		abuf_free(set.types);
+	}
+	for(u = 0; u < set.units_count; u++) abuf_free(set.units[u].text);
+	free(set.units);
+	free(set.names);
+}
+
+/* Find the sets of headers that include each other (Tarjan) */
+static void
+hdr_visit(hdr_t *h) {
+	size_t first = hdr_graph.stack_count, i;
+	out_chunk_t *ot;
+
+	h->index = h->low = ++hdr_graph.counter;
+	h->on_stack = 1;
+	hdr_graph.stack[hdr_graph.stack_count++] = h;
+	HDR_CHUNKS(ot, h, OT_INCLUDES) {
+		hdr_t *to = hdr_included(ot);
+		if(!to) continue;
+		if(!to->index) hdr_visit(to);
+		if(to->on_stack && to->low < h->low) h->low = to->low;
+	}
+	if(h->low != h->index) return;
+	for(i = first; i < hdr_graph.stack_count; i++)
+		hdr_graph.stack[i]->on_stack = 0;
+	if(hdr_graph.stack_count - first > 1)
+		hdr_resolve_set(&hdr_graph.stack[first],
+			hdr_graph.stack_count - first);
+	hdr_graph.stack_count = first;
+}
+
+static void
+hdr_graph_free(void) {
+	for(size_t i = 0; i < hdr_graph.count; i++) {
+		free(hdr_graph.hdrs[i].name);
+		if(hdr_graph.hdrs[i].types) abuf_free(hdr_graph.hdrs[i].types);
+	}
+	free(hdr_graph.hdrs);
+	free(hdr_graph.stack);
+	memset(&hdr_graph, 0, sizeof(hdr_graph));
+}
+
+static void
+hdr_graph_build(arg_t *arg) {
+	asn1p_module_t *mod;
+	asn1p_expr_t *expr;
+
+	TQ_FOR(mod, &(arg->asn->modules), mod_next)
+		TQ_FOR(expr, &(mod->members), next) {
+			hdr_t h = { expr, NULL, NULL, NULL, 0, 0, 0 };
+			if(!has_type_output(expr) || !expr->data) continue;
+			h.name = strdup(asn1c_make_identifier(
+				AMI_MASK_ONLY_SPACES | AMI_USE_PREFIX,
+				expr, (char *)0));
+			assert(h.name);
+			HDR_GROW(hdr_graph.hdrs, hdr_graph.count);
+			hdr_graph.hdrs[hdr_graph.count++] = h;
+		}
+	if(!hdr_graph.count) return;
+	qsort(hdr_graph.hdrs, hdr_graph.count, sizeof(hdr_t), hdr_compar);
+	HDR_GROW(hdr_graph.stack, hdr_graph.count);
+	for(size_t i = 0; i < hdr_graph.count; i++)
+		if(!hdr_graph.hdrs[i].index) hdr_visit(&hdr_graph.hdrs[i]);
+}
+
+/* Add the lines of the stream that are not there yet */
+static void
+hdr_add_stream(abuf *ab, const hdr_t *h, int stream) {
+	out_chunk_t *ot;
+	HDR_CHUNKS(ot, h, stream) {
+		const hdr_t *to = hdr_included(ot);
+		if(to && to->leader == h->leader) continue;
+		if(!strstr(ab->buffer, ot->buf)) abuf_str(ab, ot->buf);
+	}
+}
+
+/*
+ * Write the declarations of the header if it belongs to a set with a leader.
+ * Returns 0 if it does not.
+ */
+static int
+hdr_save_in_set(const asn1p_expr_t *expr, FILE *fp_h, asn1c_dep_chainset *deps,
+		const char *header_id) {
+	const hdr_t *h = NULL, *end = hdr_graph.hdrs + hdr_graph.count, *m;
+	abuf *inc, *names, *fwd, *funcs;
+	out_chunk_t *ot;
+
+	for(m = hdr_graph.hdrs; m < end; m++)
+		if(m->expr == expr) h = m;
+	if(!h || !h->leader) return 0;
+
+	inc = abuf_new();
+	names = abuf_new();
+	fwd = abuf_new();
+	funcs = abuf_new();
+	if(h != h->leader)
+		abuf_printf(inc, "#include \"%s.h\"\t/* Has the types */\n",
+			h->leader->name);
+	for(m = hdr_graph.hdrs; m < end; m++) {
+		if(m != h && (h != h->leader || m->leader != h)) continue;
+		HDR_CHUNKS(ot, m, OT_INCLUDES)
+			asn1c_activate_dependency(deps, ot->buf, header_id);
+		hdr_add_stream(inc, m, OT_INCLUDES);
+		abuf_printf(names, " *\t%s.h\n", m->name);
+		hdr_add_stream(fwd, m, OT_FWD_DECLS);
+		HDR_CHUNKS(ot, m, OT_FUNC_DECLS) abuf_str(funcs, ot->buf);
+	}
+	safe_fprintf(fp_h, "\n/* Including external dependencies */\n%s",
+		inc->buffer);
+	if(h == h->leader) {
+		safe_fprintf(fp_h,
+			"\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n");
+		if(fwd->length) safe_fprintf(fp_h,
+			"\n/* Forward declarations */\n%s", fwd->buffer);
+		safe_fprintf(fp_h, "\n/*\n * The types of these headers use "
+			"each other:\n%s */\n%s\n/* Implementation */\n%s"
+			"\n#ifdef __cplusplus\n}\n#endif\n",
+			names->buffer, h->types->buffer, funcs->buffer);
+	}
+	abuf_free(inc);
+	abuf_free(names);
+	abuf_free(fwd);
+	abuf_free(funcs);
+	return 1;
 }
 
 static int
@@ -559,6 +879,7 @@ asn1c_save_streams(arg_t *arg, asn1c_dep_chainset *deps, const char *destdir,
 	}								\
 } while(0)
 
+	if(!hdr_save_in_set(expr, fp_h, deps, header_id)) {
 	SAVE_STREAM(fp_h, OT_INCLUDES,	"Including external dependencies", 1);
 
 	safe_fprintf(fp_h, "\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n");
@@ -568,6 +889,7 @@ asn1c_save_streams(arg_t *arg, asn1c_dep_chainset *deps, const char *destdir,
 	SAVE_STREAM(fp_h, OT_TYPE_DECLS, filename, 0);
 	SAVE_STREAM(fp_h, OT_FUNC_DECLS,"Implementation", 0);
 	safe_fprintf(fp_h, "\n#ifdef __cplusplus\n}\n#endif\n");
+	}
 
 	if(!(arg->flags & A1C_NO_INCLUDE_DEPS))
 	SAVE_STREAM(fp_h, OT_POST_INCLUDE, "Referred external types", 1);

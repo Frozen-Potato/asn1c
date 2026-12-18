@@ -7,6 +7,7 @@
 typedef struct out_chunk {
 	char *buf;
 	int len;
+	const void *unit;	/* The instance it belongs to, see below */
 
 	TQ_ENTRY(struct out_chunk) next;
 } out_chunk_t;
@@ -34,6 +35,12 @@ typedef struct compiler_streams {
 		int indent_level;
 		int indented;
 	} destination[OT_MAX];
+
+	/*
+	 * The instance of a parameterized type that is being compiled (all
+	 * instances share the streams of their template), or NULL.
+	 */
+	const void *unit;
 } compiler_streams_t;
 
 static char *_compiler_stream2str[] __attribute__ ((unused))

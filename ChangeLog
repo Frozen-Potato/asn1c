@@ -1,4 +1,14 @@
 0.9.30-go.30:
+    * Fixed: parameterized types that use instances of each other (`Pair{P}
+      ::= SEQUENCE { p P }`, `Wrap{P} ::= SEQUENCE { w Pair{P} }`, then
+      `Pair{Wrap{Local}}`; also three or more templates, templates of two
+      modules, and a plain type between two instances of one template)
+      generate C that compiles. Their headers included each other and each
+      needed a type of the other one first. One header of such a set has the
+      types of all of them in the order of their use now, and the others
+      include it. File names, C types and the output for all other modules are
+      unchanged (KNOWN-ISSUES row 452; rows 463-465 added). Test: check-885, Go
+      e2e 885.
     * Fixed: the Go package of a module imports the packages of the types that
       only the element of a SEQUENCE OF or SET OF names (`L ::= SEQUENCE OF B`
       with B imported, written `type L []b.B`; also nested, inline in a member,

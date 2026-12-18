@@ -333,7 +333,10 @@ asn1c_compile_specialization(arg_t *arg, asn1p_expr_t *expr, int i,
 	}
 	done[i] = 2;
 	arg->expr = clone;
-	return asn1c_compile_expr(arg, opt_ioc);
+	arg->target->unit = clone;
+	ret = asn1c_compile_expr(arg, opt_ioc);
+	arg->target->unit = NULL;
+	return ret;
 }
 
 static int

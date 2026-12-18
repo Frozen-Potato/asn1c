@@ -1,0 +1,51 @@
+-- Row 452 in Go: parameterized types that use instances of each other.
+G885Tmpl { iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 885 1 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G885Pair{P} ::= SEQUENCE { p P, k BOOLEAN }
+G885Wrap{P} ::= SEQUENCE { w G885Pair{P}, n INTEGER (0..9) OPTIONAL }
+
+G885Alt{P} ::= CHOICE { a P, z NULL }
+G885Hold{P} ::= CHOICE { h G885Alt{P}, y NULL }
+
+G885Lst{P} ::= SEQUENCE { l SEQUENCE OF P, p P OPTIONAL, s SEQUENCE { q P } }
+G885Box{P} ::= SEQUENCE { b SEQUENCE OF G885Lst{P}, v G885Lst{P} }
+
+G885RingA{P} ::= SEQUENCE { a P }
+G885RingB{P} ::= SEQUENCE { b G885RingA{P} }
+G885RingC{P} ::= SEQUENCE { c G885RingB{P} }
+
+G885Bag{P} ::= SET { p P, k BOOLEAN }
+G885Sack{P} ::= SET { w G885Bag{P}, e ENUMERATED { x, y } }
+END
+
+G885Far { iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 885 2 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+IMPORTS G885Pair FROM G885Tmpl;
+G885Out{P} ::= SEQUENCE { o G885Pair{P} }
+END
+
+G885Use { iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 885 3 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G885Pair, G885Wrap, G885Alt, G885Hold, G885Lst, G885Box, G885RingA,
+	G885RingC, G885Bag, G885Sack FROM G885Tmpl
+	G885Out FROM G885Far;
+
+G885Local ::= SEQUENCE { n INTEGER (0..255) }
+G885Color ::= ENUMERATED { red, green }
+-- not a template, but its header is in the ring too
+G885Mid ::= SEQUENCE { m G885Pair{BOOLEAN} }
+
+G885Top ::= G885Pair{G885Wrap{G885Local}}
+G885Deep ::= SEQUENCE { d G885Pair{G885Wrap{G885Pair{G885Wrap{G885Color}}}} }
+G885Cho ::= G885Alt{G885Hold{G885Local}}
+G885Many ::= G885Lst{G885Box{G885Local}}
+G885Ring ::= G885RingA{G885RingC{G885Local}}
+G885SetTop ::= G885Bag{G885Sack{G885Local}}
+G885MidTop ::= G885Pair{G885Mid}
+G885FarTop ::= G885Pair{G885Out{G885Color}}
+END
