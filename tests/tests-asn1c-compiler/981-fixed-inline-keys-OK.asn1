@@ -1,0 +1,31 @@
+-- OK: Everything is fine
+
+-- The key of an object set is a fixed field of another class (X.681 14.3) and
+-- the type of that field is written in its class: an ENUMERATED with its
+-- values, an INTEGER with named numbers.
+
+Keys981 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+BI981 ::= CLASS { &x INTEGER { aa(1), bb(2) } }
+CI981 ::= CLASS { &v BI981.&x UNIQUE, &Type }
+SI981 CI981 ::= { { &v bb, &Type BOOLEAN } | { &v 1, &Type INTEGER } }
+Int981 ::= SEQUENCE { id CI981.&v({SI981}), val CI981.&Type({SI981}{@id}) }
+
+BE981 ::= CLASS { &x ENUMERATED { red, blue, green } }
+CE981 ::= CLASS { &v BE981.&x UNIQUE, &Type }
+SE981 CE981 ::= {
+	{ &v blue, &Type BOOLEAN } | { &v green, &Type INTEGER } | { &v red, &Type OCTET STRING } }
+Enm981 ::= SEQUENCE { id CE981.&v({SE981}), val CE981.&Type({SE981}{@id}) }
+
+-- the same field reached through a chain of fields
+BE2981 ::= CLASS { &y BE981.&x }
+CE2981 ::= CLASS { &v BE2981.&y UNIQUE, &Type }
+SE2981 CE2981 ::= { { &v green, &Type BOOLEAN } }
+Chn981 ::= SEQUENCE { id CE2981.&v({SE2981}), val CE2981.&Type({SE2981}{@id}) }
+
+-- the key written in the class that has the objects
+CD981 ::= CLASS { &v ENUMERATED { one, two } UNIQUE, &Type }
+SD981 CD981 ::= { { &v two, &Type BOOLEAN } | { &v one, &Type INTEGER } }
+Dir981 ::= SEQUENCE { id CD981.&v({SD981}), val CD981.&Type({SD981}{@id}) }
+
+END

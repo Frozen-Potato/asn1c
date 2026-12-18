@@ -31,7 +31,7 @@ go_is_field_shaped_spec(asn1p_expr_t *seq_terminal) {
  * consts owned by it) instead of any name-shape assumption. Malloc'd;
  * NULL when the declared type does not resolve. */
 static char *column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field);
-static int column_is_inline(asn1p_expr_t *field);
+static int column_is_inline(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int spec_type_has_real(struct walk_ctx *ctx, asn1p_expr_t *t, int depth);
 static int cell_id_is_literal(asn1p_expr_t *cv);
 static int ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field,
@@ -805,6 +805,14 @@ go_ioc_cell_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
         return 0;
     if(strcmp(a->Identifier, b->Identifier) != 0)
         return 0;
+    /* The identifier alone names the template, not its instance
+     * (Pair{BOOLEAN} and Pair{INTEGER} are two alternatives, as in the C
+     * union: asn1c_C.c open_type_cell_same()). */
+    if(a->rhs_pspecs || b->rhs_pspecs) {
+        if(!a->rhs_pspecs || !b->rhs_pspecs
+           || asn1p_expr_compare(a->rhs_pspecs, b->rhs_pspecs))
+            return 0;
+    }
     ca = a->combined_constraints ? a->combined_constraints : a->constraints;
     cb = b->combined_constraints ? b->combined_constraints : b->constraints;
     if(!ca && !cb) return 1;
@@ -1148,7 +1156,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                     free(id_gov);
                     id_gov = column_governing_go(ctx, ocell->field);
                     id_literal = cell_id_is_literal(cv)
-                                 || column_is_inline(ocell->field);
+                                 || column_is_inline(ctx, ocell->field);
                 } else if(crit_field && strcmp(fid, crit_field) == 0) {
                     asn1p_expr_t *cdecl_ = TQ_FIRST(&ocell->field->members);
                     if(cdecl_ && !cdecl_->Identifier
@@ -1230,7 +1238,12 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                     : " (no recognizable id column)");
                 ctx->bag->failed = 1;
             }
-            if(!cross) { char *alt_tok = go_mk_suffix(cell->value);
+            if(!cross) {
+              /* the token of the alternative as the C union names it: a
+               * second alternative of the same name has the _N suffix */
+              asn1p_expr_t alt_row_tmp = *cell->value;
+              alt_row_tmp.Identifier = alt_id;
+              char *alt_tok = go_mk_suffix(&alt_row_tmp);
               go_conv_record_ioc_row(x_cid, row_id_member, row_id, row_crit,
                                      present_val, alt_tok, amsg, is_env,
                                      id_gov ? id_gov : "", crit_gov,
@@ -1978,9 +1991,24 @@ column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field) {
  * assignment governed by it emits no Go const, so every id of such a
  * column is rendered like a literal (<leaf>(<n>), constructor New<X>Id<n>). */
 static int
-column_is_inline(asn1p_expr_t *field) {
+column_is_inline(struct walk_ctx *ctx, asn1p_expr_t *field) {
     asn1p_expr_t *ch = TQ_FIRST(&field->members);
-    return ch && ch->expr_type != A1TC_REFERENCE
+    if(!ch) return 0;
+    /* A column typed by a field of another class (&v C.&x, X.681 14.3) has
+     * the type of that field: inline when the field writes its type
+     * (ENUMERATED { a, b }, INTEGER { n(1) }) in the class. The Go field is
+     * then the bare leaf, and no constant is generated for the values. */
+    if(ch->expr_type == A1TC_REFERENCE || ch->meta_type == AMT_TYPEREF) {
+        asn1p_expr_t *r;
+        if(!ch->reference || ch->reference->comp_count < 2
+           || ch->reference->components[ch->reference->comp_count - 1]
+                      .name[0] != '&')
+            return 0;
+        r = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, ch);
+        if(!r) return 0;
+        ch = r;
+    }
+    return ch->expr_type != A1TC_REFERENCE
            && ch->meta_type != AMT_TYPEREF && !ch->Identifier
            && !go_is_struct_kind(ch->expr_type)
            && ch->expr_type != ASN_CONSTR_CHOICE
@@ -2400,6 +2428,22 @@ outer_open_type(struct ov_state *st, asn1p_expr_t *m, asn1p_expr_t *lab,
     free(ic);
 }
 
+/* Does an open type with a component relation constraint that names a
+ * component of an enclosing type (X.682 10.10) stand inside e, the inline
+ * types below it included? Only such an open type needs the counters of the
+ * lists around it (row 155): a list around nothing else is no limit. */
+static int
+has_outer_open_below(asn1p_expr_t *e, int depth) {
+    asn1p_expr_t *m;
+    if(!e || depth > OV_MAXDEPTH) return depth > OV_MAXDEPTH;
+    if(go_construct_is_open_type(e) && go_open_at_outer(e)) return 1;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) continue;
+        if(has_outer_open_below(m, depth + 1)) return 1;
+    }
+    return 0;
+}
+
 /* Visit the members of cont (the top-level type, a group, an inline struct,
  * or a CHOICE: its alternatives), reached through the C expression acc (a
  * pointer when acc_ptr) under the condition conds (on `in`: every optional
@@ -2461,6 +2505,12 @@ outer_visit(struct ov_state *st, asn1p_expr_t *cont, const char *acc,
                          || el->expr_type == ASN_CONSTR_SET_OF)) {
                 char *e;
                 if(st->nloops >= GO_XCHECK_MAXLOOPS) {
+                    /* no open type below that has an id to check: the
+                     * levels need no counter, the type is no limit */
+                    if(!has_outer_open_below(el, 0)) {
+                        ok = 0;
+                        break;
+                    }
                     fprintf(stderr,
                             "asn1cgo: %s: more than %d nested SEQUENCE OF or "
                             "SET OF around an open type whose component "

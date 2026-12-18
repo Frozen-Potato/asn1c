@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Value } WITH SYNTAX { ID &id VALUE &Value }
+S C ::= { { ID 1 VALUE BOOLEAN } | { ID 2 VALUE INTEGER (0..255) } }
+-- five levels of lists around an open type whose id is in an enclosing type: still row 155
+Deep-Open ::= SEQUENCE { id C.&id ({S}), l SEQUENCE OF SEQUENCE OF SEQUENCE OF SEQUENCE OF SEQUENCE OF SEQUENCE { v C.&Value ({S}{@id}) } }
+END

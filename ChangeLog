@@ -1,4 +1,16 @@
 0.9.30-go.30:
+    * Fixed: Go: the key of an open type that is a fixed field of another class
+      with an inline ENUMERATED or INTEGER with named numbers (`&v C.&x`, `&x
+      ENUMERATED { red, blue }`) is generated; instances of one parameterized
+      type with different actual parameters in one object set are separate
+      alternatives, as in C; SEQUENCE OF and SET OF nest to any depth when no
+      open type whose relation constraint names a component of an enclosing type
+      is below them (the limit of row 155 stays for such open types). Two
+      objects of one type with different constraints in one set (`{ ID 1 TYPE
+      Sub (WITH COMPONENTS { a (7..7) }) } | { ID 2 TYPE Sub (...) }`) give two
+      Go alternatives named like the C union (`Sub`, `Sub2`), so the second
+      converts; before both used the first. (KNOWN-ISSUES rows 469, 470, 473).
+      Test: check-981, check-982, Go e2e 980 (also row 471 in Go).
     * Fixed: an object that leaves out a fixed-type value field that has a
       DEFAULT but is not UNIQUE (`&f INTEGER DEFAULT 4`) has the default as the
       value of the field in the generated table (X.681 9.6): the closed table

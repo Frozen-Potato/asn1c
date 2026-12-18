@@ -1,0 +1,34 @@
+-- OK: Everything is fine
+
+-- Instances of one parameterized type with different actual parameters in the
+-- objects of one set are different alternatives of the open type.
+
+Inst982 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Pair982{P} ::= SEQUENCE { p P, q P }
+Wrap982{P} ::= SEQUENCE { w Pair982{P} }
+
+C982 ::= CLASS { &id INTEGER UNIQUE, &Type }
+
+-- two instances; the same instance twice; a third; nested ones
+S982 C982 ::= {
+	{ &id 1, &Type Pair982{BOOLEAN} }
+	| { &id 2, &Type Pair982{INTEGER} }
+	| { &id 3, &Type Pair982{BOOLEAN} }
+	| { &id 4, &Type Pair982{OCTET STRING} }
+	| { &id 5, &Type Wrap982{BOOLEAN} }
+	| { &id 6, &Type Wrap982{INTEGER} }
+	| { &id 7, &Type Pair982{Pair982{BOOLEAN}} }
+	| { &id 8, &Type Pair982{Pair982{INTEGER}} }
+}
+Top982 ::= SEQUENCE { id C982.&id({S982}), val C982.&Type({S982}{@.id}) }
+
+-- the instances in two object sets used by the alternatives of one type
+T982 C982 ::= { { &id 1, &Type Pair982{INTEGER} } | { &id 2, &Type Pair982{BOOLEAN} } }
+U982 C982 ::= { { &id 1, &Type Pair982{REAL} } }
+Both982 ::= CHOICE {
+	a	SEQUENCE { id C982.&id({T982}), val C982.&Type({T982}{@.id}) },
+	b	SEQUENCE { id C982.&id({U982}), val C982.&Type({U982}{@.id}) }
+}
+
+END

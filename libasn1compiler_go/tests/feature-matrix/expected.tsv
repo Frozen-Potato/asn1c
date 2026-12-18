@@ -187,3 +187,5 @@ ioc-enum-key	OK
 921-many-imports	OK
 925-long-names	OK
 960-objset-type-actual	OK
+982-deep-lists	OK
+983-deep-open-refused	REFUSED	more than 4 nested SEQUENCE OF or SET OF
