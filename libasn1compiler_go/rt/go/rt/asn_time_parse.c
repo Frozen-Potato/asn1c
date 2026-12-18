@@ -1384,6 +1384,8 @@ asn_time_rows_select(const asn_time_settings_t *boxes, size_t count,
     size_t i;
 
     memset(out, 0, sizeof(*out));
+    memset(&first, 0, sizeof(first));
+    memset(&ofirst, 0, sizeof(ofirst));
     for(i = 0; i < count; i++) {
         int pr = asn__rows_of(&boxes[i], &r);
         int orr = asn__oer_of(&boxes[i], &o);

@@ -3,7 +3,7 @@ ModuleTimeAny { iso org(3) dod(6) internet(1) private(4) enterprise(1)
 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
-Any ::= TIME
+AnyTime ::= TIME
 
 Dates ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
 
@@ -38,9 +38,9 @@ Fixed ::= DATE (SETTINGS "Year=Basic")
 Contained ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic"))
 
 Frame ::= SEQUENCE {
-    a	 [0] IMPLICIT Any,
+    a	 [0] IMPLICIT AnyTime,
     b	 [1] IMPLICIT Dates OPTIONAL,
-    c	 [2] IMPLICIT Any DEFAULT "15:27:46+01:00",
+    c	 [2] IMPLICIT AnyTime DEFAULT "15:27:46+01:00",
     d	 [3] IMPLICIT Zones DEFAULT "00:00:00+00:00",
     e	 [4] IMPLICIT DURATION DEFAULT "P1D",
     ...,
@@ -48,18 +48,18 @@ Frame ::= SEQUENCE {
 }
 
 Pick ::= CHOICE {
-    t	 [0] IMPLICIT Any,
+    t	 [0] IMPLICIT AnyTime,
     d	 [1] IMPLICIT Dates,
     r	 [2] IMPLICIT Recur,
     h	 [3] IMPLICIT Hours
 }
 
-Times ::= SEQUENCE OF Any
+Times ::= SEQUENCE OF AnyTime
 
 Ext ::= SEQUENCE {
     a	 [0] IMPLICIT INTEGER,
     ...,
-    b	 [1] IMPLICIT Any,
+    b	 [1] IMPLICIT AnyTime,
     c	 [2] IMPLICIT Dates OPTIONAL
 }
 

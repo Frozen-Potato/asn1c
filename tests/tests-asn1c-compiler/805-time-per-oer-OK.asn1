@@ -8,7 +8,7 @@ ModuleTimeAny
 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
-Any ::= TIME
+AnyTime ::= TIME
 Dates ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
 Hours ::= TIME ("00:00".."09:00")
 Minutes ::= TIME (SETTINGS "Basic=Time Time=HM Local-or-UTC=L" ^ ("00:00".."09:00"))
@@ -28,17 +28,17 @@ Fixed ::= DATE (SETTINGS "Year=Basic")
 Contained ::= TIME (Dates)
 
 Frame ::= SEQUENCE {
-	a Any,
+	a AnyTime,
 	b Dates OPTIONAL,
-	c Any DEFAULT "15:27:46+01:00",
+	c AnyTime DEFAULT "15:27:46+01:00",
 	d Zones DEFAULT "00:00:00+00:00",
 	e DURATION DEFAULT "P1D",
 	...,
 	f Hours
 }
-Pick ::= CHOICE { t Any, d Dates, r Recur, h Hours }
-Times ::= SEQUENCE OF Any
-Ext ::= SEQUENCE { a INTEGER, ..., b Any, c Dates OPTIONAL }
+Pick ::= CHOICE { t AnyTime, d Dates, r Recur, h Hours }
+Times ::= SEQUENCE OF AnyTime
+Ext ::= SEQUENCE { a INTEGER, ..., b AnyTime, c Dates OPTIONAL }
 
 Since {TIME: since} ::= TIME (since..MAX)
 Late ::= Since {"2000-01-01"}

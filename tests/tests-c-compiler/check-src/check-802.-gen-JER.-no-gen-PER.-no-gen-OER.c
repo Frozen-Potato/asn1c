@@ -4,7 +4,7 @@
 #include <string.h>
 #include <assert.h>
 
-#include <Any.h>
+#include <AnyTime.h>
 #include <Dates.h>
 #include <Hours.h>
 #include <Minutes.h>
@@ -231,7 +231,7 @@ in_type(const asn_TYPE_descriptor_t *td, const char *value) {
 
 static void
 check_values(void) {
-	const asn_TYPE_descriptor_t *td = &asn_DEF_Any;
+	const asn_TYPE_descriptor_t *td = &asn_DEF_AnyTime;
 	static const char *const same[] = {
 		"1985-04-12", "1985-102", "1985-W15-5", "1985-W15", "1985-04",
 		"1985", "+11985-04-12", "-0002-04-12", "19C", "15:27:46", "15:28",
@@ -325,7 +325,7 @@ check_invalid_values(void) {
 	};
 	size_t i;
 	for(i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
-		check_invalid(&asn_DEF_Any, bad[i]);
+		check_invalid(&asn_DEF_AnyTime, bad[i]);
 }
 
 static void
@@ -518,7 +518,7 @@ check_constructed(void) {
 	assert(decode(ATS_BER, &asn_DEF_Times, (void **)&td, out, n) == RC_OK);
 	assert(asn_DEF_Times.op->compare_struct(&asn_DEF_Times, &times, td) == 0);
 	encode(ATS_BASIC_XER, &asn_DEF_Times, td);
-	assert(strstr((char *)out, "<Any>P1Y6M</Any>"));
+	assert(strstr((char *)out, "<AnyTime>P1Y6M</AnyTime>"));
 	ASN_STRUCT_FREE(asn_DEF_Times, td);
 	ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_Times, &times);
 
@@ -579,7 +579,7 @@ check_table(void) {
 static void
 check_compare(void) {
 	OCTET_STRING_t a, b;
-	const asn_TYPE_descriptor_t *td = &asn_DEF_Any;
+	const asn_TYPE_descriptor_t *td = &asn_DEF_AnyTime;
 
 	memset(&a, 0, sizeof(a));
 	memset(&b, 0, sizeof(b));
@@ -647,7 +647,7 @@ main(void) {
 	check_table();
 	check_compare();
 
-	check_random(&asn_DEF_Any, 250);
+	check_random(&asn_DEF_AnyTime, 250);
 	check_random(&asn_DEF_Dates, 100);
 	check_random(&asn_DEF_Hours, 100);
 	check_random(&asn_DEF_Minutes, 100);

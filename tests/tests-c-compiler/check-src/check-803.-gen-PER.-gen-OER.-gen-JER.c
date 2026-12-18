@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 #include <assert.h>
 
 #include <Any.h>
@@ -426,7 +427,7 @@ main(void) {
 
 	/* Random bytes: nothing crashes, what decodes encodes to the same value */
 	{
-		unsigned long seed = 12345;
+		uint64_t seed = 12345;	/* 32 bits on LLP64: the product needs 62 */
 		int round;
 		for(round = 0; round < 6000; round++) {
 			const struct vec *v = &vecs[round % (sizeof(vecs) / sizeof(vecs[0]))];
@@ -437,7 +438,7 @@ main(void) {
 			asn_dec_rval_t dr;
 			size = 1 + (size_t)(round % 23);
 			for(j = 0; j < size; j++) {
-				seed = (seed * 1103515245UL + 12345UL) & 0x7fffffffUL;
+				seed = (seed * 1103515245u + 12345u) & 0x7fffffffu;
 				buf[j] = (unsigned char)(seed >> 16);
 				if((round & 8) && j < 2) buf[j] &= (unsigned char)((round & 16) ? 0x3f : 0x7f);
 			}
