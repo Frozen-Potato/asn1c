@@ -57,3 +57,4 @@ dist_check_SCRIPTS += check-842.sh
 dist_check_SCRIPTS += check-853.sh
 dist_check_SCRIPTS += check-860.sh
 dist_check_SCRIPTS += check-863.sh
+dist_check_SCRIPTS += check-900.sh

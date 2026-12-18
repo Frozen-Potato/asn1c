@@ -31,6 +31,12 @@ static asn1p_wsyntx_chunk_t *asn1f_next_literal_chunk(asn1p_wsyntx_t *syntax, as
 static int _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr);
 static asn1p_expr_t *_asn1f_find_pset(arg_t *arg, asn1p_module_t *from, const char *name, size_t len, asn1p_module_t **pmod);
 static void _asn1f_pset_body(const asn1p_expr_t *pset, const char **btxt, size_t *blen);
+static char *_asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
+                                     asn1p_module_t *pmod, char **actual,
+                                     const char *body, size_t blen,
+                                     int qualify);
+static int _asn1f_pset_param_raw(arg_t *arg, asn1p_module_t *pmod,
+                                 const struct asn1p_param_s *p);
 static asn1p_ioc_table_t *_ot_copy(const asn1p_ioc_table_t *t);
 
 int
@@ -711,6 +717,8 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     asn1p_expr_t *pset = NULL;
     asn1p_expr_t *a;
     asn1p_ioc_table_t **act = NULL;
+    char **vals = NULL;
+    char *inst = NULL;
     asn1p_ioc_table_t *result = NULL;
     int cap, nact = 0, k;
     const char *btxt;
@@ -735,8 +743,29 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     act = calloc(cap + 1, sizeof(*act));
     assert(act);
     k = 0;
+    vals = calloc(cap + 1, sizeof(*vals));
+    assert(vals);
     TQ_FOR(a, &vt->rhs_pspecs->members, next) {
         const asn1p_ioc_table_t *opt = NULL;
+        if(_asn1f_pset_param_raw(arg, pmod, &pset->lhs_params->params[k])) {
+            /* a value or a type: written into the body (X.683 9.6) */
+            if(a->meta_type == AMT_VALUE && a->value) {
+                vals[k] = strdup(asn1f_printable_value(a->value));
+            } else if(a->meta_type == AMT_TYPEREF && a->reference) {
+                vals[k] = strdup(asn1f_printable_reference(a->reference));
+            } else if(a->meta_type == AMT_TYPE && !a->constraints
+                      && !TQ_FIRST(&a->members)) {
+                vals[k] = strdup(ASN_EXPR_TYPE2STR(a->expr_type));
+            } else {
+                FATAL("The actual parameter %d of %s at line %d cannot be "
+                      "written into the body of the parameterized "
+                      "information object set (X.683 9.6)",
+                      k + 1, pset->Identifier, ct->_lineno);
+                goto done;
+            }
+            k++;
+            continue;
+        }
         if(a->meta_type == AMT_TYPEREF && a->reference
            && a->reference->comp_count == 1 && g_pset_env) {
             /* a parameter of the set this instance is written in */
@@ -780,16 +809,17 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     }
 
     _asn1f_pset_body(pset, &btxt, &blen);
+    inst = _asn1f_pset_instantiate(arg, pset, pmod, vals, btxt, blen, 0);
     {
-        char *text = malloc(blen + 128);
+        char *text = malloc(strlen(inst) + 128);
         asn1p_t *asn;
         asn1p_module_t *tmod;
         asn1p_expr_t *body;
         int n;
         assert(text);
-        n = snprintf(text, blen + 128,
-                     "M DEFINITIONS ::=\nBEGIN\nX C ::= { %.*s }\nEND\n",
-                     (int)blen, btxt);
+        n = snprintf(text, strlen(inst) + 128,
+                     "M DEFINITIONS ::=\nBEGIN\nX C ::= { %s }\nEND\n",
+                     inst);
         asn = asn1p_parse_buffer(text, n, pmod->source_file_name,
                                  ct->_lineno, A1P_NOFLAGS);
         free(text);
@@ -836,8 +866,13 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
         asn1p_expr_free(body);
     }
 done:
-    for(k = 0; k < cap; k++) asn1p_ioc_table_free(act[k]);
+    for(k = 0; k < cap; k++) {
+        asn1p_ioc_table_free(act[k]);
+        if(vals) free(vals[k]);
+    }
     free(act);
+    free(vals);
+    free(inst);
     return result;
 }
 
@@ -3386,6 +3421,28 @@ asn1f_resolve_parameterized_sets(arg_t *arg) {
     return 0;
 }
 
+/*
+ * Whether a parameter of a parameterized object set stands for a value or a
+ * type (X.683 8.3 a, b), whose text takes its place in the body, and not for
+ * an object set, whose table does (a class governs it, 8.3 c).
+ */
+static int
+_asn1f_pset_param_raw(arg_t *arg, asn1p_module_t *pmod,
+                      const struct asn1p_param_s *p) {
+    const asn1p_ref_t *gref = p->governor;
+    asn1p_expr_t *sym = NULL;
+    if(!gref && !p->governor_expr) return 1;
+    if(!gref && p->governor_expr->expr_type == A1TC_REFERENCE)
+        gref = p->governor_expr->reference;
+    if(gref) {
+        int saved = errno;
+        sym = WITH_MODULE(pmod, asn1f_lookup_symbol(arg, NULL, gref));
+        errno = saved;
+    }
+    if(sym && sym->meta_type == AMT_OBJECTCLASS) return 0;
+    return p->argument && islower((unsigned char)p->argument[0]);
+}
+
 static int
 _asn1f_isident(int c) {
     return isalnum(c) || c == '-';
@@ -3399,7 +3456,7 @@ static char *_asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx,
 static char *
 _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                         asn1p_module_t *pmod, char **actual,
-                        const char *body, size_t blen) {
+                        const char *body, size_t blen, int qualify) {
     char *out = NULL;
     size_t olen = 0;
     size_t i = 0;
@@ -3422,7 +3479,21 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                 if(strlen(a) == j - i && strncmp(a, body + i, j - i) == 0)
                     hit = k;
             }
-            if(hit >= 0) {
+            if(hit >= 0 && !actual[hit]) {
+                /* a parameter that stays a name (its table is the actual) */
+                out = realloc(out, olen + (j - i) + 1);
+                memcpy(out + olen, body + i, j - i);
+                olen += j - i;
+            } else if(hit >= 0 && _asn1f_pset_param_raw(arg, pmod,
+                                      &pset->lhs_params->params[hit])) {
+                /* a value or a type: the text of the actual takes its place */
+                size_t al = strlen(actual[hit]);
+                out = realloc(out, olen + al + 4);
+                out[olen++] = ' ';
+                memcpy(out + olen, actual[hit], al);
+                olen += al;
+                out[olen++] = ' ';
+            } else if(hit >= 0) {
                 size_t al = strlen(actual[hit]);
                 out = realloc(out, olen + al + 8);
                 memcpy(out + olen, " ( ", 3);
@@ -3437,7 +3508,7 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                  */
                 const char *qual = NULL;
                 char tok[128];
-                if(pmod != arg->mod && isupper((unsigned char)body[i])
+                if(qualify && pmod != arg->mod && isupper((unsigned char)body[i])
                    && j - i < sizeof(tok)) {
                     memcpy(tok, body + i, j - i);
                     tok[j - i] = '\0';
@@ -3562,7 +3633,7 @@ _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
             /* "{ --PSET-- body }" without the braces and the marker */
             _asn1f_pset_body(pset, &btxt, &blen);
             inst = _asn1f_pset_instantiate(arg, pset, pmod, actual, btxt,
-                                           blen);
+                                           blen, 1);
             for(size_t q = 0; q < (size_t)cap; q++) free(actual[q]);
             free(actual);
             exp = _asn1f_expand_psets(arg, pmod, inst, strlen(inst), depth + 1,

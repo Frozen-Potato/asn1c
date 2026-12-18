@@ -202,6 +202,68 @@ asn1f_check_dummy_tags(arg_t *arg, const asn1p_expr_t *expr,
 	return 0;
 }
 
+/*
+ * The type of a parameterized value assignment is a type parameter
+ * (X.683 8.3 a, 8.4): pick{ INTEGER:v, Y } Y ::= { a v }. The clone keeps the
+ * reference to the dummy, which names nothing; the actual type takes its
+ * place (X.683 9.7), as it does for a member of a parameterized type.
+ * Returns 0, or -1 with errno set after a message.
+ */
+static int
+substitute_dummy_type(resolver_arg_t *rarg, asn1p_expr_t *exc) {
+	arg_t *arg = rarg->arg;
+	asn1p_expr_t *target, *nex, *m;
+
+	if(exc->meta_type != AMT_VALUE || exc->expr_type != A1TC_REFERENCE
+	   || !exc->reference)
+		return 0;
+	errno = 0;
+	target = find_target_specialization_byref(rarg, exc->reference);
+	if(!target) return errno == EPERM ? -1 : 0;
+	if(target->meta_type != AMT_TYPEREF && target->meta_type != AMT_TYPE) {
+		FATAL("The actual parameter for the type parameter %s of %s at line "
+		      "%d is not a type (X.683 8.3, 9.6)",
+		      asn1f_printable_reference(exc->reference),
+		      rarg->original_expr->Identifier, target->_lineno);
+		errno = EPERM;
+		return -1;
+	}
+	nex = asn1p_expr_clone_with_actuals(target, 0);
+	if(!nex) return -1;
+	if(nex->rhs_pspecs == NULL && target->rhs_pspecs)
+		nex->rhs_pspecs = asn1p_expr_clone(target->rhs_pspecs, 0);
+	if(nex->meta_type == AMT_TYPEREF) {
+		asn1p_ref_free(exc->reference);
+		exc->reference = nex->reference;
+		nex->reference = NULL;
+		exc->expr_type = A1TC_REFERENCE;
+	} else {
+		asn1p_ref_free(exc->reference);
+		exc->reference = NULL;
+		exc->expr_type = nex->expr_type;
+		while((m = TQ_REMOVE(&(nex->members), next)))
+			asn1p_expr_add(exc, m);
+	}
+	if(nex->rhs_pspecs) {
+		if(exc->rhs_pspecs) asn1p_expr_free(exc->rhs_pspecs);
+		exc->rhs_pspecs = nex->rhs_pspecs;
+		nex->rhs_pspecs = NULL;
+	}
+	if(nex->constraints) {
+		if(exc->constraints) {
+			if(asn1p_constraint_insert(exc->constraints, nex->constraints)) {
+				asn1p_expr_free(nex);
+				return -1;
+			}
+		} else {
+			exc->constraints = nex->constraints;
+		}
+		nex->constraints = NULL;
+	}
+	asn1p_expr_free(nex);
+	return 0;
+}
+
 asn1p_expr_t *
 asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_pspecs) {
 	resolver_arg_t rarg;	/* resolver argument */
@@ -459,6 +521,12 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		}
 		resolve_braced_pspecs(&rarg, m->rhs_pspecs);
 		target = TQ_NEXT(target, next);
+	}
+
+	/* a value assignment whose type is a type parameter */
+	if(substitute_dummy_type(&rarg, exc)) {
+		errno = EPERM;
+		return NULL;
 	}
 
 	if(arg->opaque_instances) {
@@ -854,13 +922,150 @@ append_value_text(char **out, size_t *len, size_t *cap, const asn1p_value_t *v) 
 static int actual_text(arg_t *arg, int cross, const asn1p_value_t *bv,
                        char **out, size_t *len, size_t *cap, int in_list);
 
+/*
+ * The value being expanded and the type it is written for, when known: the
+ * value of an assignment or of a DEFAULT. A name followed by a braced value
+ * in a SEQUENCE or SET value is a component with its value (X.680 25.x, 27.x
+ * NamedValue), not a use of a parameterized value assignment (X.683 9.2),
+ * which is read where a value is expected only.
+ */
+struct lt_edit { size_t pos, len; char *text; };
+struct lt_ctx {
+	arg_t *arg;
+	asn1p_module_t *scope;
+	const char *dummy_of;			/* names bound as actuals */
+	asn1p_expr_t *protect;			/* the bindings (may be NULL) */
+	struct lt_edit *edits;
+	size_t n_edits, cap_edits;
+	const char *text;
+	int failed;
+};
+
+static const asn1p_value_t *g_root_value;
+static asn1p_expr_t *g_root_type;
+
+static size_t lt_token_end(const char *t, size_t i, size_t e);
+static asn1p_expr_t *lt_terminal(struct lt_ctx *c, asn1p_expr_t *t);
+static asn1p_expr_t *lt_member(asn1p_expr_t *t, const char *name, size_t nl);
+
+/* Mark in skip[] where a component name that is followed by braces starts. */
+static void
+mark_components(struct lt_ctx *c, asn1p_expr_t *type, const char *t, size_t s,
+                size_t e, unsigned char *skip, int depth) {
+	size_t i = s;
+	if(depth > 32) return;
+	while(i < e) {
+		size_t tok_s[64], tok_e[64];
+		int nt = 0, k, colon = -1;
+		for(;;) {
+			while(i < e && isspace((unsigned char)t[i])) i++;
+			if(i >= e || t[i] == ',') break;
+			if(t[i] == '-' && i + 1 < e && t[i + 1] == '-') {
+				i += 2;
+				while(i < e && t[i] != '\n'
+				      && !(t[i] == '-' && i + 1 < e && t[i + 1] == '-'))
+					i++;
+				if(i < e && t[i] == '-') i += 2;
+				continue;
+			}
+			if(nt == 64) return;
+			tok_s[nt] = i;
+			i = lt_token_end(t, i, e);
+			if(i == tok_s[nt]) i++;
+			tok_e[nt] = i;
+			if(t[tok_s[nt]] == ':' && colon < 0) colon = nt;
+			nt++;
+		}
+		if(i < e && t[i] == ',') i++;
+		if(nt == 0) continue;
+		{
+			asn1p_expr_t *tt = lt_terminal(c, type), *vt = NULL;
+			int first_value = 0;
+			if(tt && (tt->expr_type == ASN_CONSTR_SEQUENCE
+			    || tt->expr_type == ASN_CONSTR_SET
+			    || tt->expr_type == ASN_CONSTR_CHOICE)
+			   && islower((unsigned char)t[tok_s[0]])) {
+				size_t j = tok_s[0], nl;
+				while(j < tok_e[0] && (isalnum((unsigned char)t[j])
+				      || t[j] == '-'))
+					j++;
+				nl = j - tok_s[0];
+				vt = lt_member(tt, t + tok_s[0], nl);
+				if(vt) {
+					skip[tok_s[0]] = 1;
+					first_value = 1;
+					if(j < tok_e[0] && t[j] == '{') {
+						/* name{ ... }: the braces are its value */
+						mark_components(c, vt, t, j + 1, tok_e[0] - 1,
+						                skip, depth + 1);
+						continue;
+					}
+				}
+			} else if(tt && (tt->expr_type == ASN_CONSTR_SEQUENCE_OF
+				|| tt->expr_type == ASN_CONSTR_SET_OF)) {
+				vt = TQ_FIRST(&tt->members);
+			}
+			if(colon >= 0) first_value = colon + 1;
+			if(!vt) continue;
+			for(k = first_value; k < nt; k++)
+				if(t[tok_s[k]] == '{')
+					mark_components(c, vt, t, tok_s[k] + 1, tok_e[k] - 1,
+					                skip, depth + 1);
+		}
+	}
+}
+
+/*
+ * Without a type: braces whose item has two or more words, the first a
+ * name, hold components with their values; no ActualParameter looks like that.
+ */
+static int
+looks_like_named_values(const char *t, size_t s, size_t e) {
+	size_t i = s;
+	while(i < e) {
+		int nt = 0;
+		size_t first = 0;
+		for(;;) {
+			size_t st;
+			while(i < e && isspace((unsigned char)t[i])) i++;
+			if(i >= e || t[i] == ',') break;
+			st = i;
+			i = lt_token_end(t, i, e);
+			if(i == st) i++;
+			if(nt == 0) first = st;
+			if(nt == 1 && t[st] == ':') nt = 100;
+			nt++;
+		}
+		if(i < e && t[i] == ',') i++;
+		if(nt == 2 && islower((unsigned char)t[first])
+		   && (t[first + 1] == ' ' || isalnum((unsigned char)t[first + 1])
+		       || t[first + 1] == '-'))
+			return 1;
+		if(nt > 2 && nt < 100 && islower((unsigned char)t[first])) return 1;
+	}
+	return 0;
+}
+
 static int
 expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	const char *b = (const char *)v->value.string.buf;
 	size_t n = (size_t)v->value.string.size;
 	char *out = NULL;
+	unsigned char *skip = NULL;
 	size_t len = 0, cap = 0, i = 0, copied = 0;
 	int changed = 0;
+
+	if(g_root_type && v == g_root_value && n > 0
+	   && (skip = calloc(n + 1, 1)) != NULL) {
+		struct lt_ctx c;
+		size_t s = 0, e = n;
+		memset(&c, 0, sizeof(c));
+		c.arg = arg; c.scope = arg->mod; c.text = b;
+		while(s < e && isspace((unsigned char)b[s])) s++;
+		while(e > s && isspace((unsigned char)b[e - 1])) e--;
+		if(e > s + 1 && b[s] == '{' && b[e - 1] == '}')
+			mark_components(&c, g_root_type, b, s + 1, e - 1, skip, 0);
+	}
 
 	while(i < n) {
 		size_t j, k;
@@ -896,7 +1101,7 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			;
 		for(k = j; k < n && isspace((unsigned char)b[k]); k++)
 			;
-		if(k >= n || b[k] != '{') {
+		if(k >= n || b[k] != '{' || (skip && skip[i])) {
 			i = j;
 			continue;
 		}
@@ -922,6 +1127,10 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			}
 		}
 		if(d != 0) goto fail;
+		if(!skip && looks_like_named_values(b, k + 1, j - 1)) {
+			i = k;	/* a component with a braced value */
+			continue;
+		}
 		cand = strndup(b + i, j - i);
 		if(!cand) goto fail;
 		pp = malloc(strlen(cand) + 64);
@@ -993,9 +1202,11 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 		out = NULL;
 	}
 	free(out);
+	free(skip);
 	return 0;
 fail:
 	free(out);
+	free(skip);
 	return -1;
 }
 
@@ -1011,17 +1222,6 @@ fail:
 /* the module whose text a value is being written into */
 static asn1p_module_t *g_dest_mod;
 
-struct lt_edit { size_t pos, len; char *text; };
-struct lt_ctx {
-	arg_t *arg;
-	asn1p_module_t *scope;
-	const char *dummy_of;			/* names bound as actuals */
-	asn1p_expr_t *protect;			/* the bindings (may be NULL) */
-	struct lt_edit *edits;
-	size_t n_edits, cap_edits;
-	const char *text;
-	int failed;
-};
 
 static asn1p_expr_t *
 lookup_value_in_scope(arg_t *arg, asn1p_module_t *mod, const char *name) {
@@ -1685,11 +1885,17 @@ asn1f_expand_value_instances(arg_t *arg) {
 
 	g_dest_mod = arg->mod;
 
-	if(expr->meta_type == AMT_VALUE
-	   && expand_value_instances(arg, expr->value, 0))
-		ret = -1;
+	g_root_type = expr;
+	if(expr->meta_type == AMT_VALUE) {
+		g_root_value = expr->value;
+		if(expand_value_instances(arg, expr->value, 0))
+			ret = -1;
+	}
+	g_root_value = expr->marker.default_value;
 	if(expand_value_instances(arg, expr->marker.default_value, 0))
 		ret = -1;
+	g_root_value = NULL;
+	g_root_type = NULL;
 	if(expand_constraint_instances(arg, expr->constraints, 0))
 		ret = -1;
 	if(expand_pspecs_instances(arg, expr->rhs_pspecs, 0))

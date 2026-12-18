@@ -2733,6 +2733,23 @@ asn1f_check_variable_cell(arg_t *arg, asn1p_ioc_row_t *row, size_t c) {
 	return 0;
 }
 
+/* The type is named in an IMPORTS of the module: a missing module is reported already. */
+static int
+asn1f_name_is_imported(asn1p_module_t *mod, const asn1p_ref_t *ref) {
+	asn1p_xports_t *xp;
+	asn1p_expr_t *sym;
+	if(!ref || ref->comp_count < 1 || !ref->components[0].name)
+		return 0;
+	TQ_FOR(xp, &mod->imports, xp_next) {
+		TQ_FOR(sym, &xp->xp_members, next) {
+			if(sym->Identifier
+			   && !strcmp(sym->Identifier, ref->components[0].name))
+				return 1;
+		}
+	}
+	return 0;
+}
+
 static int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	int ret = 0;
@@ -2793,6 +2810,21 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 	if(!ret && arg->expr->meta_type == AMT_VALUE && arg->expr->value) {
 		asn1p_expr_t *expr = arg->expr;
 		int had_cc = (expr->combined_constraints != NULL);
+		if(!had_cc && expr->expr_type == A1TC_REFERENCE && expr->reference
+		   && !(expr->lhs_params && expr->spec_index == -1)) {
+			/* a value whose type is not defined: say so (X.680 16.1) */
+			errno = 0;
+			if(!asn1f_find_terminal_type(arg, expr) && errno != EEXIST
+			   && errno != EPERM
+			   && !asn1f_name_is_imported(arg->mod, expr->reference)) {
+				FATAL("Unknown type \"%s\" referenced by the value "
+				      "\"%s\" at line %d",
+				      asn1f_printable_reference(expr->reference),
+				      expr->Identifier ? expr->Identifier : "?",
+				      expr->_lineno);
+				return -1;
+			}
+		}
 		if(!had_cc) {
 			expr->meta_type = (expr->expr_type == A1TC_REFERENCE)
 				? AMT_TYPEREF : AMT_TYPE;

@@ -1,0 +1,30 @@
+-- OK: Everything is fine
+-- A parameterized value assignment whose type is a type parameter
+-- (pick { INTEGER : v, Y } Y ::= { a v, b TRUE }, X.683 8.2, 8.3 a): the
+-- actual type takes its place and the value is read against it (X.683 9.7).
+-- The value is printed with the actual values by check-900.sh.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .900
+
+ModuleParamValueTypeDummy DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pr ::= SEQUENCE { a INTEGER, b BOOLEAN }
+	Li ::= SEQUENCE OF INTEGER
+
+	pick { INTEGER : v, Y } Y ::= { a v, b TRUE }
+	rep { INTEGER : v, Y } Y ::= { v, v }
+	-- the type parameter is also the governor of another parameter
+	gov { Y, Y : d } Y ::= { a 1, b d }
+	-- a nested instance with the type parameter passed on
+	outer { INTEGER : w, Z } Z ::= pick { w, Z }
+
+	x1 Pr ::= pick { 6, Pr }
+	x2 SEQUENCE { a INTEGER, b BOOLEAN } ::= pick { 7, SEQUENCE { a INTEGER, b BOOLEAN } }
+	x3 Li ::= rep { 4, Li }
+	x4 SEQUENCE OF INTEGER ::= rep { 5, SEQUENCE OF INTEGER }
+	x5 Pr ::= outer { 8, Pr }
+	x6 Pr ::= gov { Pr, TRUE }
+	-- an instance as a member's DEFAULT
+	S ::= SEQUENCE { m Pr DEFAULT pick { 2, Pr } }
+END

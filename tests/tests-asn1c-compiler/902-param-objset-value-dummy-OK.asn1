@@ -1,0 +1,43 @@
+-- OK: Everything is fine
+-- A parameterized information object set (X.683 8.2, 8.3) with a dummy that
+-- stands for a value or a type, not for an object set: in defined syntax and
+-- in DefaultSyntax, with a type dummy, beside a set dummy, in a union, in an
+-- extensible set, as an element of an object set assignment (with a component
+-- relation constraint) and in a table constraint. See
+-- check-902.-fcompound-names.c.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .902
+
+ModuleParamObjSetValueDummy DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id INTEGER (1..20) UNIQUE, &Value } WITH SYNTAX { ID &id VAL &Value }
+	DS ::= CLASS { &id INTEGER UNIQUE, &flag BOOLEAN DEFAULT TRUE, &T }
+	Base CL ::= { { ID 1 VAL BOOLEAN } | { ID 2 VAL INTEGER (0..9) } }
+
+	A { INTEGER : n } CL ::= { { ID n VAL NULL } }
+	B { INTEGER : n, Tp } CL ::= { { ID n VAL Tp } }
+	C { CL : Set, INTEGER : n } CL ::= { Set | { ID n VAL BOOLEAN }, ... }
+	D { INTEGER : n } DS ::= { { &id n, &T INTEGER } }
+	o { INTEGER : n } CL ::= { ID n VAL BOOLEAN }
+
+	X1 CL ::= { A { 3 } }
+	X2 CL ::= { A { 4 } | A { 5 } }
+	X3 CL ::= { B { 6, OCTET STRING } | Base }
+	X4 CL ::= { C { Base, 7 } }
+	X5 DS ::= { D { 9 } | D { 10 } }
+	X6 CL ::= { o { 11 } | A { 12 } }
+
+	T1 ::= SEQUENCE { id CL.&id({X1}) }
+	T2 ::= SEQUENCE { id CL.&id({X2}) }
+	T3 ::= SEQUENCE { id CL.&id({X3}) }
+	T4 ::= SEQUENCE { id CL.&id({X4}) }
+	T5 ::= SEQUENCE { id DS.&id({X5}) }
+	T6 ::= SEQUENCE { id CL.&id({X6}) }
+	-- instances written in the table constraint
+	T7 ::= SEQUENCE { id CL.&id({ A { 13 } | B { 14, UTF8String } }) }
+	-- with a component relation constraint
+	R1 ::= SEQUENCE { id CL.&id({X1}), v CL.&Value({X1}{@id}) }
+	R3 ::= SEQUENCE { id CL.&id({X3}), v CL.&Value({X3}{@id}) }
+	R5 ::= SEQUENCE { id DS.&id({X5}), v DS.&T({X5}{@id}) }
+END

@@ -1,0 +1,11 @@
+-- Fixer refuses: a value is given for the type parameter.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .900.2
+
+ModuleParamValueTypeDummyValue DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pr ::= SEQUENCE { a INTEGER, b BOOLEAN }
+	pick { INTEGER : v, Y } Y ::= { a v, b TRUE }
+	x Pr ::= pick { 6, 7 }
+END

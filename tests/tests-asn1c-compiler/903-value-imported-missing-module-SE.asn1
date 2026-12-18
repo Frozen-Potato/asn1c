@@ -1,0 +1,12 @@
+-- Fixer refuses: the module imported from is not given. Only that cause is
+-- reported, not also an unknown type for each value of an imported type.
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .903
+
+ModuleValueImportedMissing DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS ProcedureCode FROM NoSuchModule;
+	id-x ProcedureCode ::= 1
+	id-y ProcedureCode ::= 2
+END

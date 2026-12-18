@@ -1,4 +1,18 @@
 0.9.30-go.30:
+    * Fixed: a parameterized value assignment whose type is a type parameter
+      (`pick{INTEGER:v, Y} Y ::= { a v }` used as `pick{6, Pr}`) is read with
+      the actual type instead of stopping with exit status 65 and no message;
+      a value whose type is not defined, and an actual type that is not
+      defined, now say so. A component named like a parameterized value
+      assignment and followed by a braced value (`v S ::= { p { a 1 } }`
+      beside `p{INTEGER:x} P ::= { a x }`) is a component with its value; the
+      assignment is used where a value is expected. A parameterized
+      information object set whose parameters stand for values or types
+      (`OS{INTEGER:n, T} C ::= { {ID n VAL T} }`, also beside a set
+      parameter) is accepted in defined syntax and DefaultSyntax, as an
+      element of an object set and in a table constraint, and its tables hold
+      the actual values (KNOWN-ISSUES rows 444, 446, 450; rows 466-468
+      added). Test: check-900, check-902.
     * Fixed: parameterized types that use instances of each other (`Pair{P}
       ::= SEQUENCE { p P }`, `Wrap{P} ::= SEQUENCE { w Pair{P} }`, then
       `Pair{Wrap{Local}}`; also three or more templates, templates of two

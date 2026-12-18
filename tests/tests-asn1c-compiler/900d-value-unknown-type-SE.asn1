@@ -1,0 +1,10 @@
+-- Fixer refuses: the type of a value assignment is not defined (a message,
+-- not a silent exit status 65).
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .900.4
+
+ModuleValueUnknownType DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	x NoSuchType ::= 5
+END

@@ -43,6 +43,7 @@ extern int asn1p_lineno;
 static struct {
 	int token;
 	YYSTYPE lval;
+	char *rtext;	/* the text of a realnumber token, see asn1p_value_note_real_text */
 } queue[WRAP_QUEUE];
 static int q_head, q_count;
 static int prev_tok, prev_prev;	/* the tokens returned before this one */
@@ -81,6 +82,17 @@ q_push(int token, const YYSTYPE *lval) {
 	at = (q_head + q_count++) % WRAP_QUEUE;
 	queue[at].token = token;
 	queue[at].lval = *lval;
+	queue[at].rtext = NULL;
+}
+
+/* q_push() of a token that was read ahead: a realnumber keeps its text. */
+static void
+q_push_rt(int token, const YYSTYPE *lval, char *rtext) {
+	q_push(token, lval);
+	if(q_count > 0)
+		queue[(q_head + q_count - 1) % WRAP_QUEUE].rtext = rtext;
+	else
+		free(rtext);
 }
 
 static int
@@ -319,6 +331,7 @@ static int
 pset_assignment(int t0, const YYSTYPE *lv0) {
 	int tk[40], n = 0, i, ok = 0, colon = 0;
 	YYSTYPE lvs[40];
+	char *rts[40];
 	int t;
 	char *text = NULL;
 	size_t len = 0;
@@ -326,21 +339,25 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 	int cls, ppeq, brace;
 
 #define NEXT() do { if(n >= 38) goto fail; t = asn1p_lex_raw(); \
-	tk[n] = t; lvs[n] = asn1p_lval; n++; } while(0)
+	tk[n] = t; lvs[n] = asn1p_lval; \
+	rts[n] = (t == TOK_realnumber) ? asn1p_value_take_real_text() : NULL; \
+	n++; } while(0)
 	NEXT();
 	if(t != '{') goto fail;
-	NEXT();
-	if(!is_refname(t)) goto fail;
-	NEXT();
-	if(t != ':') goto fail;
-	colon = 1;
+	/*
+	 * The governor of a parameter is a class, or a type for a value or a
+	 * value set (X.683 8.3): any tokens up to the closing brace, one
+	 * governed parameter at least. The fixer turns a set of a type back
+	 * into a value set (asn1f_resolve_parameterized_sets).
+	 */
 	for(;;) {
 		NEXT();
 		if(t == '}') break;
-		if(t != ',' && t != ':' && !is_refname(t)
-		   && t != TOK_identifier)
+		if(t == ':') colon = 1;
+		if(t == '{' || t == TOK_PPEQ || t == ';' || t <= 0)
 			goto fail;
 	}
+	if(!colon) goto fail;
 	NEXT(); cls = n - 1;
 	if(!is_refname(t)) goto fail;
 	NEXT(); ppeq = n - 1;
@@ -355,7 +372,7 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 		b = asn1p_lval;
 		s1 = token_text(tb, &b);
 		if(!s1 || (tb != '(' && tb != '{' && !is_refname(tb))) {
-			if(n < 38) { tk[n] = tb; lvs[n] = b; n++; }
+			if(n < 38) { tk[n] = tb; lvs[n] = b; rts[n] = NULL; n++; }
 			goto fail;
 		}
 		append(&text, &len, " --PSET-- ");
@@ -372,12 +389,12 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 	ok = 1;
 fail:
 	if(!ok) {
-		for(i = 0; i < n; i++) q_push(tk[i], &lvs[i]);
+		for(i = 0; i < n; i++) q_push_rt(tk[i], &lvs[i], rts[i]);
 		asn1p_lval = *lv0;
 		return t0;
 	}
 	/* Name { params } ::= Class ( CONSTRAINED BY { text */
-	for(i = 0; i < cls; i++) q_push(tk[i], &lvs[i]);
+	for(i = 0; i < cls; i++) q_push_rt(tk[i], &lvs[i], rts[i]);
 	q_push(TOK_PPEQ, &lvs[ppeq]);
 	q_push(tk[cls], &lvs[cls]);
 	{
@@ -1186,6 +1203,11 @@ lex_merged(void) {
 		from_queue = 1;
 		t = queue[q_head].token;
 		asn1p_lval = queue[q_head].lval;
+		if(queue[q_head].rtext) {
+			asn1p_value_note_real_text(queue[q_head].rtext);
+			free(queue[q_head].rtext);
+			queue[q_head].rtext = NULL;
+		}
 		q_head = (q_head + 1) % WRAP_QUEUE;
 		q_count--;
 		return t;

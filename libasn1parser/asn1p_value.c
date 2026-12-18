@@ -658,6 +658,14 @@ asn1p_value_note_real_text(const char *text) {
 	}
 }
 
+/* The pending text, and the caller owns it (a token read ahead keeps it). */
+char *
+asn1p_value_take_real_text(void) {
+	char *t = real_text_pending;
+	real_text_pending = NULL;
+	return t;
+}
+
 asn1p_value_t *
 asn1p_value_fromdouble(double d) {
 	asn1p_value_t *v = calloc(1, sizeof *v);

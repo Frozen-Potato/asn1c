@@ -125,6 +125,7 @@ size_t asn1p_simplestring_fold(char *buf, size_t len);
 asn1p_value_t *asn1p_value_fromdouble(double);
 /* The lexer tells the text of the realnumber it has just read (see above). */
 void asn1p_value_note_real_text(const char *text);
+char *asn1p_value_take_real_text(void);
 /*
  * A realnumber beyond the range of a double (1E400, -1E-400) is read as the
  * largest, or the smallest non-zero, double of its sign, with its digits in
