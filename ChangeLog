@@ -1,4 +1,22 @@
 0.9.30-go.30:
+    * Fixed: the Go backend no longer writes past the end of a heap array when
+      the members of one type refer to more types than the modules have (the
+      module of Go e2e 648 generated alone stopped with a segmentation fault or
+      "double free or corruption"). It has no limit on the number of packages a
+      Go package imports (types.go and constructors.go kept the first 64, the
+      Flat C header included the first 32 other packages; go build failed), on
+      the number of objects of a table (ids after the 256th object were unknown
+      ids to the converters), on the length of a name (a line of layout.go
+      longer than 1024 bytes was cut), or on the number of references of a
+      recursive type (one with more references than its modules have types lost
+      its recursion depth guard). A value field of an object of a table whose
+      type is a restricted character string other than PrintableString,
+      ObjectDescriptor, GeneralizedTime, UTCTime, OBJECT IDENTIFIER,
+      RELATIVE-OID, DATE, TIME-OF-DAY, DATE-TIME or DURATION (`&n
+      NumericString`) no longer gives a cgo build error: the skeleton headers
+      that the C files of the tables include are copied into the cspec package
+      (KNOWN-ISSUES rows 456, 461, 462; rows 472, 473 added). Test: Go e2e 922,
+      923, 926, feature matrix 920, 921, 925.
     * Fixed: nested instances of parameterized SEQUENCE, SET and CHOICE
       types receive automatic tags before their component tags are checked
       (KNOWN-ISSUES row 463). Test: check-940.

@@ -667,8 +667,8 @@ go_ctor_emit(const char *go_outdir) {
          * (same rule as go_emit_module_imports: <module path>/<pkg>). */
         {
             const char *mpath = go_ctor_module_path();
-            char *imps[64];
-            int n_imps = 0;
+            char **imps = NULL;
+            int n_imps = 0, cap_imps = 0;
             for(int j = k; j < n_ct; j++) {
                 if(strcmp(ct[j].module, ct[k].module) != 0) continue;
                 /* collect over every qualified reference this file makes:
@@ -686,9 +686,23 @@ go_ctor_emit(const char *go_outdir) {
                     if(strncmp(imps[q], ft, (size_t)(dot - ft)) == 0
                        && strlen(imps[q]) == (size_t)(dot - ft))
                         { seen = 1; break; }
-                if(seen || n_imps >= 64) continue;
+                if(seen) continue;
+                if(n_imps + 1 > cap_imps) {
+                    int nc = cap_imps ? cap_imps * 2 : 16;
+                    char **ni = realloc(imps, (size_t)nc * sizeof(char *));
+                    if(!ni) {
+                        for(int q = 0; q < n_imps; q++) free(imps[q]);
+                        free(imps);
+                        CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out;
+                    }
+                    imps = ni; cap_imps = nc;
+                }
                 char *p = malloc((size_t)(dot - ft) + 1);
-                if(!p) continue;
+                if(!p) {
+                    for(int q = 0; q < n_imps; q++) free(imps[q]);
+                    free(imps);
+                    CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out;
+                }
                 memcpy(p, ft, (size_t)(dot - ft));
                 p[dot - ft] = '\0';
                 /* insertion sort (deterministic, matches go_names.c) */
@@ -704,18 +718,21 @@ go_ctor_emit(const char *go_outdir) {
             if(n_imps > 0) {
                 if(fputs("\nimport (\n", f) < 0) {
                     for(int q = 0; q < n_imps; q++) free(imps[q]);
+                    free(imps);
                     CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out;
                 }
                 for(int q = 0; q < n_imps; q++) {
                     if(fprintf(f, "\t\"%s/%s\"\n",
                                mpath ? mpath : "", imps[q]) < 0) {
                         for(int q2 = q; q2 < n_imps; q2++) free(imps[q2]);
+                        free(imps);
                         CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out;
                     }
                     free(imps[q]);
                 }
-                if(fputs(")\n", f) < 0) { CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out; }
+                if(fputs(")\n", f) < 0) { free(imps); CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out; }
             }
+            free(imps);
         }
         int first = 1;
         for(int j = k; j < n_ct; j++) {

@@ -183,12 +183,16 @@ qualify_foreign_const_types(struct name_bag *b, const char *module) {
  */
 /* go_collect_module_imports — the ONE place that decides which sibling
  * packages a module's types.go imports (used by go_emit_module_imports for
- * emission and by the import-cycle check, so they cannot drift). Fills
- * imps[] (sorted, malloc'd package-dir names; caller frees) and returns the
- * count. */
+ * emission and by the import-cycle check, so they cannot drift). Sets
+ * *imps_out to a malloc'd list (sorted, malloc'd package-dir names, no
+ * limit on their number; caller frees each and the list) and returns the
+ * count, -1 when out of memory. */
 int
 go_collect_module_imports(struct name_bag *b, const char *module,
-                       char **imps, int max_imps) {
+                       char ***imps_out) {
+    char **imps = NULL;
+    int cap_imps = 0, oom = 0;
+    *imps_out = NULL;
     qualify_foreign_const_types(b, module);
     /* Collect distinct qualified `pkg.` prefixes across this module's value
      * consts (governing types), its field types (the
@@ -207,8 +211,14 @@ go_collect_module_imports(struct name_bag *b, const char *module,
             if(strncmp(imps[j_], (from), (plen)) == 0 \
                && strlen(imps[j_]) == (plen)) { seen_ = 1; break; } \
         } \
-        if(!seen_ && n_imps < max_imps) { \
+        if(!seen_ && n_imps + 1 > cap_imps) { \
+            int nc_ = cap_imps ? cap_imps * 2 : 16; \
+            char **ni_ = realloc(imps, (size_t)nc_ * sizeof(char *)); \
+            if(ni_) { imps = ni_; cap_imps = nc_; } else oom = 1; \
+        } \
+        if(!seen_ && n_imps < cap_imps) { \
             char *p_ = malloc((plen) + 1); \
+            if(!p_) oom = 1; \
             if(p_) { \
                 memcpy(p_, (from), (plen)); \
                 p_[(plen)] = '\0'; \
@@ -253,6 +263,12 @@ go_collect_module_imports(struct name_bag *b, const char *module,
         }
     }
     #undef NOTE_IMPORT
+    if(oom) {
+        for(int j = 0; j < n_imps; j++) free(imps[j]);
+        free(imps);
+        return -1;
+    }
+    *imps_out = imps;
     return n_imps;
 }
 
@@ -280,19 +296,25 @@ int
 go_emit_module_imports(FILE *out, const char *module) {
     struct name_bag *b = g_go_emit_bag;
     if(!b) return 0;
-    char *imps[64];
-    int n_imps = go_collect_module_imports(b, module, imps, 64);
+    char **imps = NULL;
+    int n_imps = go_collect_module_imports(b, module, &imps);
+    if(n_imps < 0) return -1;
     char *rt_path = NULL;
     if(module_uses_rt(b, module))
         rt_path = gfmt_names("%s/rt",
                              g_go_rt_module_path ? g_go_rt_module_path : "");
-    if(n_imps == 0 && !rt_path) return 0;
+    if(n_imps == 0 && !rt_path) { free(imps); return 0; }
     int rc = 0;
     /* The import path of a sibling is <module path>/<module_pkg>, where the
      * module path is basename-only or <prefix>/<basename> per env; the
      * block is sorted by full path (gofmt order), the rt one included. */
-    char *paths[65];
+    char **paths = malloc(((size_t)n_imps + 1) * sizeof(char *));
     int n_paths = 0;
+    if(!paths) {
+        for(int j = 0; j < n_imps; j++) free(imps[j]);
+        free(imps); free(rt_path);
+        return -1;
+    }
     for(int j = 0; j < n_imps; j++)
         paths[n_paths++] = gfmt_names("%s/%s",
                                       g_go_module_path ? g_go_module_path : "",
@@ -316,6 +338,8 @@ go_emit_module_imports(FILE *out, const char *module) {
         rc = -1;
     for(int j = 0; j < n_imps; j++) free(imps[j]);
     for(int j = 0; j < n_paths; j++) free(paths[j]);
+    free(imps);
+    free(paths);
     if(rc < 0) return -1;
     return n_paths;
 }

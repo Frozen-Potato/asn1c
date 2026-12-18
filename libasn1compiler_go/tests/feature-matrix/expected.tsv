@@ -183,3 +183,6 @@ ioc-enum-key	OK
 861-charlist-ioc	OK
 863-valueset-field-types	OK
 880-list-import	OK
+920-heap-many-refs	OK
+921-many-imports	OK
+925-long-names	OK

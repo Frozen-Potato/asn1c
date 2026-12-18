@@ -559,8 +559,14 @@ go_emit_choice_at(ectx *E, flat_type *ch, const char *body_base,
  * named <base>Nothing. */
 static const char *gf_pr_nothing(const char *prtype_q) {
     const char *base = go_unqual(prtype_q);
-    static char buf[512];
-    if(strlen(base) + 8 >= sizeof buf) return NULL;
+    static char *buf;            /* grows: no limit on the name */
+    static size_t cap;
+    if(strlen(base) + 8 >= cap) {
+        char *nb = realloc(buf, strlen(base) + 9);
+        if(!nb) return NULL;
+        buf = nb;
+        cap = strlen(base) + 9;
+    }
     sprintf(buf, "%sNothing", base);
     /* the PR type itself may be foreign-qualified: find its row & requalify */
     char *want = buf;
@@ -574,8 +580,9 @@ static const char *gf_pr_nothing(const char *prtype_q) {
             if(mod && emit_mod && strcmp(mod, emit_mod) == 0)
                 return want;
             char *pkgS = go_gmodule_pkg(mod);
-            static char q[600];
-            snprintf(q, sizeof q, "%s.%s", pkgS, want);
+            static char *q;     /* grows: no limit on the name */
+            free(q);
+            q = go_gfmt("%s.%s", pkgS, want);
             free(pkgS);
             return q;
         }

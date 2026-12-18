@@ -343,7 +343,7 @@ void go_clear_module_paths(void);
 int go_indirect_choice(void);     /* -findirect-choice (go_names.c) */
 int go_open_type_unknown(void);   /* -fopen-type-unknown (go_names.c) */
 int go_collect_module_imports(struct name_bag *b, const char *module,
-                           char **imps, int max_imps);
+                           char ***imps_out);
 
 /* go_names_choice.c */
 void go_emit_choice(struct walk_ctx *ctx, const char *choice_go,

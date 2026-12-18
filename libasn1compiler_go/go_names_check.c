@@ -225,18 +225,23 @@ go_check_import_cycles(struct name_bag *b) {
     for(int i = 0; i < n; i++) g.pkg[i] = go_module_pkg_name(mods[i]);
 
     /* types.go edges */
+    int retval = 0;
     for(int i = 0; i < n; i++) {
-        char *imps[64];
-        int ni = go_collect_module_imports(b, mods[i], imps, 64);
+        char **imps = NULL;
+        int ni = go_collect_module_imports(b, mods[i], &imps);
+        if(ni < 0) {
+            fprintf(stderr, "asn1cgo: Go import-cycle check: out of memory\n");
+            retval = -1;
+        }
         for(int k = 0; k < ni; k++) {
             for(int j = 0; j < n; j++)
                 if(j != i && strcmp(g.pkg[j], imps[k]) == 0)
                     g.adj[(size_t)i * n + j] = 1;
             free(imps[k]);
         }
+        free(imps);
     }
     /* glue.go edges (dry run; no files are written) */
-    int retval = 0;
     if(go_glue_collect_imports(g_go_module_path, g_go_rt_module_path,
                                impgraph_glue_cb, &g) < 0) {
         fprintf(stderr, "asn1cgo: Go import-cycle check: glue dry run failed\n");

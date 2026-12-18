@@ -93,7 +93,7 @@ run_one() {
             inlconstr.asn padalloc.asn extwide.asn strings.asn oids.asn \
             extgroup.asn names.asn xmod.asn choice.asn set.asn real32.asn \
             iocforms.asn iocinline.asn iocwide.asn param.asn alias.asn diag.asn \
-            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn 740-jer-object-open.asn 790-default-charlist.asn 791-enum-key-open.asn 792-outer-key-open.asn 800-time-wire.asn 840-param-instance-alias.asn 843-home-instance.asn 844-home-nested.asn 845-home-modules.asn 846-home-body.asn 847-home-ioc.asn 848-home-rec.asn 850-home-users.asn 803-time-rows.asn 804-defined-time.asn 880-list-import.asn 885-header-ring.asn \
+            setopen.asn renopen.asn optopen.asn extmem.asn extopen.asn groupopen.asn dotid.asn absentid.asn outerid.asn openlist.asn inlmem.asn icalt.asn choiceid.asn choiceat.asn choiceopen.asn classtype.asn ptrmember.asn recnest.asn dfltchoice.asn tableids.asn nullopt.asn bigint.asn tableids2.asn intopen.asn realid.asn classinl.asn bigper.asn inner.asn 640-jer-base64.asn 646-jer-name.asn 648-jer-text.asn 720-jer-null-member.asn 721-jer-name-text-forms.asn 680-jer-unwrapped.asn 690-jer-array.asn 700-jer-object.asn 740-jer-object-open.asn 790-default-charlist.asn 791-enum-key-open.asn 792-outer-key-open.asn 800-time-wire.asn 840-param-instance-alias.asn 843-home-instance.asn 844-home-nested.asn 845-home-modules.asn 846-home-body.asn 847-home-ioc.asn 848-home-rec.asn 850-home-users.asn 803-time-rows.asn 804-defined-time.asn 880-list-import.asn 885-header-ring.asn 922-ioc-rows.asn 923-ioc-value-fields.asn \
             ../../../tests/tests-asn1c-compiler/941-object-instance-OK.asn1 942-fixed-field.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
@@ -123,6 +123,8 @@ run_one() {
        "$here/e2e/880_list_import_test.go" \
        "$here/e2e/941_objects_test.go" \
        "$here/e2e/885_header_ring_test.go" \
+       "$here/e2e/922_ioc_rows_test.go" \
+       "$here/e2e/923_ioc_value_fields_test.go" \
        "$here/e2e/strings_test.go" \
        "$here/e2e/oids_test.go" \
        "$here/e2e/names_test.go" \
@@ -1128,6 +1130,29 @@ EOS
 # -fwide-types (a REAL_t keeps the base, X.680 21.3 NOTE; a double has none):
 # without it the Go run is refused with that message and writes no Go (run_wide_real
 # below runs the selection from Go with -fwide-types).
+# A recursive type with more references than its module has types, generated
+# alone (in the main run the modules have thousands of types): the recursion
+# and its depth guard must not be lost (926-many-refs-rec.asn).
+run_many_refs_rec() {
+    work="$tmp/manyrefs"
+    mkdir -p "$work/c"
+    echo "== run-e2e: recursion after many references, module alone =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" 926-many-refs-rec.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: many references: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/926_many_refs_rec_test.go" "$work/go/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go test -count=1 -v -run ManyRefsRecursionDepth .
+    ) || { echo "run-e2e: many references: go test failed" >&2; return 1; }
+}
+
 run_wide_real_id() {
     work="$tmp/widereal"
     mkdir -p "$work/c"
@@ -1194,6 +1219,7 @@ run_cycle
 run_cycle3
 run_wide_real_id
 run_wide_real
+run_many_refs_rec
 run_jer_clash
 run_uper_clash
 run_ctor_clash

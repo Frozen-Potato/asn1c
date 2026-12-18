@@ -130,6 +130,9 @@ int go_oid_is_relative(const asn1p_expr_t *terminal);
  * output).
  */
 unsigned go_string_hdr_mask(void);
+/* The bits of go_string_hdr_name() a file that includes hname needs (the
+ * header and its own skeleton includes), 0 for a header off that list. */
+unsigned go_string_hdr_closure(const char *hname);
 const char *go_string_hdr_name(int idx);   /* NULL past the end */
 
 /*

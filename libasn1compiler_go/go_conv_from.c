@@ -992,14 +992,22 @@ ioc_node_from_body(void *t) {
     const char *cid = go_flat_ir_cid(t);
     char *label = go_conv_type_label(t);   /* display label */
     char *s = go_cstrdup("");
-    const conv_ioc_row *rows[256];
+    /* one slot for each row of the tables (no limit on their number) */
+    const conv_ioc_row **rows = malloc(((size_t)g_go_conv_n_iocs + 1)
+                                       * sizeof(*rows));
     int nrows = 0;
-    for(int i = 0; i < g_go_conv_n_iocs && nrows < 256; i++)
+    if(!rows) {
+        conv_failed_set();
+        free(label);
+        return s;
+    }
+    for(int i = 0; i < g_go_conv_n_iocs; i++)
         if(go_conv_cid_eq(g_go_conv_iocs[i].spec_cid, cid))
             rows[nrows++] = &g_go_conv_iocs[i];
     if(nrows == 0) {
         fprintf(stderr, "asn1cgo: conv: IOC node %s has no rows\n", label);
         conv_failed_set();
+        free(rows);
         free(label);
         return s;
     }
@@ -1169,6 +1177,7 @@ ioc_node_from_body(void *t) {
         s = go_ca(s, body);
         free(body);
     }
+    free(rows);
     return s;
 }
 

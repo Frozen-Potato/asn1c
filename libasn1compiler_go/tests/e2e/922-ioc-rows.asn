@@ -1,0 +1,309 @@
+-- Row 461 audit: a table of 300 objects (the converters kept the first 256
+-- rows only, so the ids 257 to 300 were unknown to them).
+
+G922Rows DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+G922C ::= CLASS { &id INTEGER UNIQUE, &Val } WITH SYNTAX { ID &id TYPE &Val }
+G922A ::= SEQUENCE { a INTEGER (0..255) }
+G922Set G922C ::= {
+    { ID 1 TYPE INTEGER (0..1000) } |
+    { ID 2 TYPE INTEGER (0..1000) } |
+    { ID 3 TYPE G922A } |
+    { ID 4 TYPE INTEGER (0..1000) } |
+    { ID 5 TYPE INTEGER (0..1000) } |
+    { ID 6 TYPE G922A } |
+    { ID 7 TYPE INTEGER (0..1000) } |
+    { ID 8 TYPE INTEGER (0..1000) } |
+    { ID 9 TYPE G922A } |
+    { ID 10 TYPE INTEGER (0..1000) } |
+    { ID 11 TYPE INTEGER (0..1000) } |
+    { ID 12 TYPE G922A } |
+    { ID 13 TYPE INTEGER (0..1000) } |
+    { ID 14 TYPE INTEGER (0..1000) } |
+    { ID 15 TYPE G922A } |
+    { ID 16 TYPE INTEGER (0..1000) } |
+    { ID 17 TYPE INTEGER (0..1000) } |
+    { ID 18 TYPE G922A } |
+    { ID 19 TYPE INTEGER (0..1000) } |
+    { ID 20 TYPE INTEGER (0..1000) } |
+    { ID 21 TYPE G922A } |
+    { ID 22 TYPE INTEGER (0..1000) } |
+    { ID 23 TYPE INTEGER (0..1000) } |
+    { ID 24 TYPE G922A } |
+    { ID 25 TYPE INTEGER (0..1000) } |
+    { ID 26 TYPE INTEGER (0..1000) } |
+    { ID 27 TYPE G922A } |
+    { ID 28 TYPE INTEGER (0..1000) } |
+    { ID 29 TYPE INTEGER (0..1000) } |
+    { ID 30 TYPE G922A } |
+    { ID 31 TYPE INTEGER (0..1000) } |
+    { ID 32 TYPE INTEGER (0..1000) } |
+    { ID 33 TYPE G922A } |
+    { ID 34 TYPE INTEGER (0..1000) } |
+    { ID 35 TYPE INTEGER (0..1000) } |
+    { ID 36 TYPE G922A } |
+    { ID 37 TYPE INTEGER (0..1000) } |
+    { ID 38 TYPE INTEGER (0..1000) } |
+    { ID 39 TYPE G922A } |
+    { ID 40 TYPE INTEGER (0..1000) } |
+    { ID 41 TYPE INTEGER (0..1000) } |
+    { ID 42 TYPE G922A } |
+    { ID 43 TYPE INTEGER (0..1000) } |
+    { ID 44 TYPE INTEGER (0..1000) } |
+    { ID 45 TYPE G922A } |
+    { ID 46 TYPE INTEGER (0..1000) } |
+    { ID 47 TYPE INTEGER (0..1000) } |
+    { ID 48 TYPE G922A } |
+    { ID 49 TYPE INTEGER (0..1000) } |
+    { ID 50 TYPE INTEGER (0..1000) } |
+    { ID 51 TYPE G922A } |
+    { ID 52 TYPE INTEGER (0..1000) } |
+    { ID 53 TYPE INTEGER (0..1000) } |
+    { ID 54 TYPE G922A } |
+    { ID 55 TYPE INTEGER (0..1000) } |
+    { ID 56 TYPE INTEGER (0..1000) } |
+    { ID 57 TYPE G922A } |
+    { ID 58 TYPE INTEGER (0..1000) } |
+    { ID 59 TYPE INTEGER (0..1000) } |
+    { ID 60 TYPE G922A } |
+    { ID 61 TYPE INTEGER (0..1000) } |
+    { ID 62 TYPE INTEGER (0..1000) } |
+    { ID 63 TYPE G922A } |
+    { ID 64 TYPE INTEGER (0..1000) } |
+    { ID 65 TYPE INTEGER (0..1000) } |
+    { ID 66 TYPE G922A } |
+    { ID 67 TYPE INTEGER (0..1000) } |
+    { ID 68 TYPE INTEGER (0..1000) } |
+    { ID 69 TYPE G922A } |
+    { ID 70 TYPE INTEGER (0..1000) } |
+    { ID 71 TYPE INTEGER (0..1000) } |
+    { ID 72 TYPE G922A } |
+    { ID 73 TYPE INTEGER (0..1000) } |
+    { ID 74 TYPE INTEGER (0..1000) } |
+    { ID 75 TYPE G922A } |
+    { ID 76 TYPE INTEGER (0..1000) } |
+    { ID 77 TYPE INTEGER (0..1000) } |
+    { ID 78 TYPE G922A } |
+    { ID 79 TYPE INTEGER (0..1000) } |
+    { ID 80 TYPE INTEGER (0..1000) } |
+    { ID 81 TYPE G922A } |
+    { ID 82 TYPE INTEGER (0..1000) } |
+    { ID 83 TYPE INTEGER (0..1000) } |
+    { ID 84 TYPE G922A } |
+    { ID 85 TYPE INTEGER (0..1000) } |
+    { ID 86 TYPE INTEGER (0..1000) } |
+    { ID 87 TYPE G922A } |
+    { ID 88 TYPE INTEGER (0..1000) } |
+    { ID 89 TYPE INTEGER (0..1000) } |
+    { ID 90 TYPE G922A } |
+    { ID 91 TYPE INTEGER (0..1000) } |
+    { ID 92 TYPE INTEGER (0..1000) } |
+    { ID 93 TYPE G922A } |
+    { ID 94 TYPE INTEGER (0..1000) } |
+    { ID 95 TYPE INTEGER (0..1000) } |
+    { ID 96 TYPE G922A } |
+    { ID 97 TYPE INTEGER (0..1000) } |
+    { ID 98 TYPE INTEGER (0..1000) } |
+    { ID 99 TYPE G922A } |
+    { ID 100 TYPE INTEGER (0..1000) } |
+    { ID 101 TYPE INTEGER (0..1000) } |
+    { ID 102 TYPE G922A } |
+    { ID 103 TYPE INTEGER (0..1000) } |
+    { ID 104 TYPE INTEGER (0..1000) } |
+    { ID 105 TYPE G922A } |
+    { ID 106 TYPE INTEGER (0..1000) } |
+    { ID 107 TYPE INTEGER (0..1000) } |
+    { ID 108 TYPE G922A } |
+    { ID 109 TYPE INTEGER (0..1000) } |
+    { ID 110 TYPE INTEGER (0..1000) } |
+    { ID 111 TYPE G922A } |
+    { ID 112 TYPE INTEGER (0..1000) } |
+    { ID 113 TYPE INTEGER (0..1000) } |
+    { ID 114 TYPE G922A } |
+    { ID 115 TYPE INTEGER (0..1000) } |
+    { ID 116 TYPE INTEGER (0..1000) } |
+    { ID 117 TYPE G922A } |
+    { ID 118 TYPE INTEGER (0..1000) } |
+    { ID 119 TYPE INTEGER (0..1000) } |
+    { ID 120 TYPE G922A } |
+    { ID 121 TYPE INTEGER (0..1000) } |
+    { ID 122 TYPE INTEGER (0..1000) } |
+    { ID 123 TYPE G922A } |
+    { ID 124 TYPE INTEGER (0..1000) } |
+    { ID 125 TYPE INTEGER (0..1000) } |
+    { ID 126 TYPE G922A } |
+    { ID 127 TYPE INTEGER (0..1000) } |
+    { ID 128 TYPE INTEGER (0..1000) } |
+    { ID 129 TYPE G922A } |
+    { ID 130 TYPE INTEGER (0..1000) } |
+    { ID 131 TYPE INTEGER (0..1000) } |
+    { ID 132 TYPE G922A } |
+    { ID 133 TYPE INTEGER (0..1000) } |
+    { ID 134 TYPE INTEGER (0..1000) } |
+    { ID 135 TYPE G922A } |
+    { ID 136 TYPE INTEGER (0..1000) } |
+    { ID 137 TYPE INTEGER (0..1000) } |
+    { ID 138 TYPE G922A } |
+    { ID 139 TYPE INTEGER (0..1000) } |
+    { ID 140 TYPE INTEGER (0..1000) } |
+    { ID 141 TYPE G922A } |
+    { ID 142 TYPE INTEGER (0..1000) } |
+    { ID 143 TYPE INTEGER (0..1000) } |
+    { ID 144 TYPE G922A } |
+    { ID 145 TYPE INTEGER (0..1000) } |
+    { ID 146 TYPE INTEGER (0..1000) } |
+    { ID 147 TYPE G922A } |
+    { ID 148 TYPE INTEGER (0..1000) } |
+    { ID 149 TYPE INTEGER (0..1000) } |
+    { ID 150 TYPE G922A } |
+    { ID 151 TYPE INTEGER (0..1000) } |
+    { ID 152 TYPE INTEGER (0..1000) } |
+    { ID 153 TYPE G922A } |
+    { ID 154 TYPE INTEGER (0..1000) } |
+    { ID 155 TYPE INTEGER (0..1000) } |
+    { ID 156 TYPE G922A } |
+    { ID 157 TYPE INTEGER (0..1000) } |
+    { ID 158 TYPE INTEGER (0..1000) } |
+    { ID 159 TYPE G922A } |
+    { ID 160 TYPE INTEGER (0..1000) } |
+    { ID 161 TYPE INTEGER (0..1000) } |
+    { ID 162 TYPE G922A } |
+    { ID 163 TYPE INTEGER (0..1000) } |
+    { ID 164 TYPE INTEGER (0..1000) } |
+    { ID 165 TYPE G922A } |
+    { ID 166 TYPE INTEGER (0..1000) } |
+    { ID 167 TYPE INTEGER (0..1000) } |
+    { ID 168 TYPE G922A } |
+    { ID 169 TYPE INTEGER (0..1000) } |
+    { ID 170 TYPE INTEGER (0..1000) } |
+    { ID 171 TYPE G922A } |
+    { ID 172 TYPE INTEGER (0..1000) } |
+    { ID 173 TYPE INTEGER (0..1000) } |
+    { ID 174 TYPE G922A } |
+    { ID 175 TYPE INTEGER (0..1000) } |
+    { ID 176 TYPE INTEGER (0..1000) } |
+    { ID 177 TYPE G922A } |
+    { ID 178 TYPE INTEGER (0..1000) } |
+    { ID 179 TYPE INTEGER (0..1000) } |
+    { ID 180 TYPE G922A } |
+    { ID 181 TYPE INTEGER (0..1000) } |
+    { ID 182 TYPE INTEGER (0..1000) } |
+    { ID 183 TYPE G922A } |
+    { ID 184 TYPE INTEGER (0..1000) } |
+    { ID 185 TYPE INTEGER (0..1000) } |
+    { ID 186 TYPE G922A } |
+    { ID 187 TYPE INTEGER (0..1000) } |
+    { ID 188 TYPE INTEGER (0..1000) } |
+    { ID 189 TYPE G922A } |
+    { ID 190 TYPE INTEGER (0..1000) } |
+    { ID 191 TYPE INTEGER (0..1000) } |
+    { ID 192 TYPE G922A } |
+    { ID 193 TYPE INTEGER (0..1000) } |
+    { ID 194 TYPE INTEGER (0..1000) } |
+    { ID 195 TYPE G922A } |
+    { ID 196 TYPE INTEGER (0..1000) } |
+    { ID 197 TYPE INTEGER (0..1000) } |
+    { ID 198 TYPE G922A } |
+    { ID 199 TYPE INTEGER (0..1000) } |
+    { ID 200 TYPE INTEGER (0..1000) } |
+    { ID 201 TYPE G922A } |
+    { ID 202 TYPE INTEGER (0..1000) } |
+    { ID 203 TYPE INTEGER (0..1000) } |
+    { ID 204 TYPE G922A } |
+    { ID 205 TYPE INTEGER (0..1000) } |
+    { ID 206 TYPE INTEGER (0..1000) } |
+    { ID 207 TYPE G922A } |
+    { ID 208 TYPE INTEGER (0..1000) } |
+    { ID 209 TYPE INTEGER (0..1000) } |
+    { ID 210 TYPE G922A } |
+    { ID 211 TYPE INTEGER (0..1000) } |
+    { ID 212 TYPE INTEGER (0..1000) } |
+    { ID 213 TYPE G922A } |
+    { ID 214 TYPE INTEGER (0..1000) } |
+    { ID 215 TYPE INTEGER (0..1000) } |
+    { ID 216 TYPE G922A } |
+    { ID 217 TYPE INTEGER (0..1000) } |
+    { ID 218 TYPE INTEGER (0..1000) } |
+    { ID 219 TYPE G922A } |
+    { ID 220 TYPE INTEGER (0..1000) } |
+    { ID 221 TYPE INTEGER (0..1000) } |
+    { ID 222 TYPE G922A } |
+    { ID 223 TYPE INTEGER (0..1000) } |
+    { ID 224 TYPE INTEGER (0..1000) } |
+    { ID 225 TYPE G922A } |
+    { ID 226 TYPE INTEGER (0..1000) } |
+    { ID 227 TYPE INTEGER (0..1000) } |
+    { ID 228 TYPE G922A } |
+    { ID 229 TYPE INTEGER (0..1000) } |
+    { ID 230 TYPE INTEGER (0..1000) } |
+    { ID 231 TYPE G922A } |
+    { ID 232 TYPE INTEGER (0..1000) } |
+    { ID 233 TYPE INTEGER (0..1000) } |
+    { ID 234 TYPE G922A } |
+    { ID 235 TYPE INTEGER (0..1000) } |
+    { ID 236 TYPE INTEGER (0..1000) } |
+    { ID 237 TYPE G922A } |
+    { ID 238 TYPE INTEGER (0..1000) } |
+    { ID 239 TYPE INTEGER (0..1000) } |
+    { ID 240 TYPE G922A } |
+    { ID 241 TYPE INTEGER (0..1000) } |
+    { ID 242 TYPE INTEGER (0..1000) } |
+    { ID 243 TYPE G922A } |
+    { ID 244 TYPE INTEGER (0..1000) } |
+    { ID 245 TYPE INTEGER (0..1000) } |
+    { ID 246 TYPE G922A } |
+    { ID 247 TYPE INTEGER (0..1000) } |
+    { ID 248 TYPE INTEGER (0..1000) } |
+    { ID 249 TYPE G922A } |
+    { ID 250 TYPE INTEGER (0..1000) } |
+    { ID 251 TYPE INTEGER (0..1000) } |
+    { ID 252 TYPE G922A } |
+    { ID 253 TYPE INTEGER (0..1000) } |
+    { ID 254 TYPE INTEGER (0..1000) } |
+    { ID 255 TYPE G922A } |
+    { ID 256 TYPE INTEGER (0..1000) } |
+    { ID 257 TYPE INTEGER (0..1000) } |
+    { ID 258 TYPE G922A } |
+    { ID 259 TYPE INTEGER (0..1000) } |
+    { ID 260 TYPE INTEGER (0..1000) } |
+    { ID 261 TYPE G922A } |
+    { ID 262 TYPE INTEGER (0..1000) } |
+    { ID 263 TYPE INTEGER (0..1000) } |
+    { ID 264 TYPE G922A } |
+    { ID 265 TYPE INTEGER (0..1000) } |
+    { ID 266 TYPE INTEGER (0..1000) } |
+    { ID 267 TYPE G922A } |
+    { ID 268 TYPE INTEGER (0..1000) } |
+    { ID 269 TYPE INTEGER (0..1000) } |
+    { ID 270 TYPE G922A } |
+    { ID 271 TYPE INTEGER (0..1000) } |
+    { ID 272 TYPE INTEGER (0..1000) } |
+    { ID 273 TYPE G922A } |
+    { ID 274 TYPE INTEGER (0..1000) } |
+    { ID 275 TYPE INTEGER (0..1000) } |
+    { ID 276 TYPE G922A } |
+    { ID 277 TYPE INTEGER (0..1000) } |
+    { ID 278 TYPE INTEGER (0..1000) } |
+    { ID 279 TYPE G922A } |
+    { ID 280 TYPE INTEGER (0..1000) } |
+    { ID 281 TYPE INTEGER (0..1000) } |
+    { ID 282 TYPE G922A } |
+    { ID 283 TYPE INTEGER (0..1000) } |
+    { ID 284 TYPE INTEGER (0..1000) } |
+    { ID 285 TYPE G922A } |
+    { ID 286 TYPE INTEGER (0..1000) } |
+    { ID 287 TYPE INTEGER (0..1000) } |
+    { ID 288 TYPE G922A } |
+    { ID 289 TYPE INTEGER (0..1000) } |
+    { ID 290 TYPE INTEGER (0..1000) } |
+    { ID 291 TYPE G922A } |
+    { ID 292 TYPE INTEGER (0..1000) } |
+    { ID 293 TYPE INTEGER (0..1000) } |
+    { ID 294 TYPE G922A } |
+    { ID 295 TYPE INTEGER (0..1000) } |
+    { ID 296 TYPE INTEGER (0..1000) } |
+    { ID 297 TYPE G922A } |
+    { ID 298 TYPE INTEGER (0..1000) } |
+    { ID 299 TYPE INTEGER (0..1000) } |
+    { ID 300 TYPE G922A }, ... }
+G922M ::= SEQUENCE { id G922C.&id ({G922Set}), value G922C.&Val ({G922Set}{@id}) }
+END

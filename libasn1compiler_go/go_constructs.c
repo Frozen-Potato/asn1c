@@ -14,6 +14,8 @@
  */
 #include "go_constructs.h"
 
+#include <string.h>
+
 #include <asn1parser.h>         /* asn1p_expr_t, meta/expr_type enums */
 #include <asn1p_list.h>         /* TQ_FIRST */
 #include <asn1_ref.h>           /* asn1p_ref_t, RLT_* (libasn1common) */
@@ -54,28 +56,29 @@ static const struct {
     int expr_type;
     const char *ctype;
     unsigned hdrs;              /* bitmask over g_hdr_names */
+    int own;                    /* index of its own header, -1: always copied */
 } g_string_info[] = {
-    { ASN_STRING_PrintableString,   "PrintableString_t",   0 },
-    { ASN_STRING_IA5String,         "IA5String_t",         1u << 0 },
-    { ASN_STRING_VisibleString,     "VisibleString_t",     1u << 1 },
-    { ASN_STRING_ISO646String,      "ISO646String_t",      (1u << 2) | (1u << 1) },
-    { ASN_STRING_NumericString,     "NumericString_t",     1u << 3 },
-    { ASN_STRING_UniversalString,   "UniversalString_t",   1u << 4 },
-    { ASN_STRING_BMPString,         "BMPString_t",         1u << 5 },
-    { ASN_STRING_UTF8String,        "UTF8String_t",        1u << 6 },
-    { ASN_STRING_GeneralString,     "GeneralString_t",     1u << 7 },
-    { ASN_STRING_GraphicString,     "GraphicString_t",     1u << 8 },
-    { ASN_STRING_TeletexString,     "TeletexString_t",     1u << 9 },
-    { ASN_STRING_T61String,         "T61String_t",         1u << 10 },
-    { ASN_STRING_VideotexString,    "VideotexString_t",    1u << 11 },
-    { ASN_STRING_ObjectDescriptor,  "ObjectDescriptor_t",  (1u << 12) | (1u << 8) },
-    { ASN_BASIC_UTCTime,            "UTCTime_t",           1u << 13 },
-    { ASN_BASIC_GeneralizedTime,    "GeneralizedTime_t",   1u << 14 },
-    { ASN_BASIC_DATE,               "DATE_t",              (1u << 18) | (1u << 22) | (1u << 23) },
-    { ASN_BASIC_TIME_OF_DAY,        "TIME_OF_DAY_t",       (1u << 19) | (1u << 22) | (1u << 23) },
-    { ASN_BASIC_DATE_TIME,          "DATE_TIME_t",         (1u << 20) | (1u << 22) | (1u << 23) },
-    { ASN_BASIC_DURATION,          "DURATION_t",          (1u << 21) | (1u << 22) | (1u << 23) },
-    { ASN_BASIC_TIME,              "TIME_t",              (1u << 24) | (1u << 22) | (1u << 23) },
+    { ASN_STRING_PrintableString,   "PrintableString_t",   0, -1 },
+    { ASN_STRING_IA5String,         "IA5String_t",         1u << 0, 0 },
+    { ASN_STRING_VisibleString,     "VisibleString_t",     1u << 1, 1 },
+    { ASN_STRING_ISO646String,      "ISO646String_t",      (1u << 2) | (1u << 1), 2 },
+    { ASN_STRING_NumericString,     "NumericString_t",     1u << 3, 3 },
+    { ASN_STRING_UniversalString,   "UniversalString_t",   1u << 4, 4 },
+    { ASN_STRING_BMPString,         "BMPString_t",         1u << 5, 5 },
+    { ASN_STRING_UTF8String,        "UTF8String_t",        1u << 6, 6 },
+    { ASN_STRING_GeneralString,     "GeneralString_t",     1u << 7, 7 },
+    { ASN_STRING_GraphicString,     "GraphicString_t",     1u << 8, 8 },
+    { ASN_STRING_TeletexString,     "TeletexString_t",     1u << 9, 9 },
+    { ASN_STRING_T61String,         "T61String_t",         1u << 10, 10 },
+    { ASN_STRING_VideotexString,    "VideotexString_t",    1u << 11, 11 },
+    { ASN_STRING_ObjectDescriptor,  "ObjectDescriptor_t",  (1u << 12) | (1u << 8), 12 },
+    { ASN_BASIC_UTCTime,            "UTCTime_t",           1u << 13, 13 },
+    { ASN_BASIC_GeneralizedTime,    "GeneralizedTime_t",   1u << 14, 14 },
+    { ASN_BASIC_DATE,               "DATE_t",              (1u << 18) | (1u << 22) | (1u << 23), 18 },
+    { ASN_BASIC_TIME_OF_DAY,        "TIME_OF_DAY_t",       (1u << 19) | (1u << 22) | (1u << 23), 19 },
+    { ASN_BASIC_DATE_TIME,          "DATE_TIME_t",         (1u << 20) | (1u << 22) | (1u << 23), 20 },
+    { ASN_BASIC_DURATION,          "DURATION_t",          (1u << 21) | (1u << 22) | (1u << 23), 21 },
+    { ASN_BASIC_TIME,              "TIME_t",              (1u << 24) | (1u << 22) | (1u << 23), 24 },
 };
 static const char *const g_hdr_names[] = {
     "IA5String.h", "VisibleString.h", "ISO646String.h", "NumericString.h",
@@ -107,6 +110,22 @@ go_oid_is_relative(const asn1p_expr_t *t) {
 }
 
 unsigned go_string_hdr_mask(void) { return g_hdr_used; }
+
+/* The g_hdr_names bits a spec file needs when it includes hname: the header
+ * itself and the skeleton headers it includes in turn (the same closure
+ * note_string_use / note_oid_use record for the type), 0 for a header off
+ * the list. */
+unsigned
+go_string_hdr_closure(const char *hname) {
+    size_t i, n = sizeof g_hdr_names / sizeof g_hdr_names[0];
+    for(i = 0; i < n; i++)
+        if(strcmp(g_hdr_names[i], hname) == 0) break;
+    if(i == n) return 0;
+    if(i == 15 || i == 16) return (1u << 15) | (1u << 16);
+    for(size_t k = 0; k < sizeof g_string_info / sizeof g_string_info[0]; k++)
+        if(g_string_info[k].own == (int)i) return g_string_info[k].hdrs;
+    return 1u << i;
+}
 
 const char *
 go_string_hdr_name(int idx) {

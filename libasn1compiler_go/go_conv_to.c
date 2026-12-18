@@ -84,13 +84,21 @@ typedef struct {
     int c;      /* neighbors written so far           */
 } ir_nb_ctx;
 
+/* each neighbor once: a type may refer to one type many times, and out[]
+ * has one slot for each type (a list cut at cap lost the later edges, a
+ * recursion among them included) */
+static void
+ir_nb_put(ir_nb_ctx *nb, int ix) {
+    if(ix < 0 || ix >= nb->n) return;
+    for(int i = 0; i < nb->c; i++)
+        if(nb->out[i] == ix) return;
+    if(nb->c < nb->cap) nb->out[nb->c++] = ix;
+}
+
 static void
 ir_nb_add(ir_nb_ctx *nb, const char *ref) {
     void *r = ir_resolve_ix(ref);
-    if(r) {
-        int ix = ir_ix_of(r);
-        if(ix >= 0 && ix < nb->n && nb->c < nb->cap) nb->out[nb->c++] = ix;
-    }
+    if(r) ir_nb_put(nb, ir_ix_of(r));
 }
 
 /* emit neighbor indices of node t into out (cap n); returns count */
@@ -121,7 +129,7 @@ ir_neighbors(void *t, int *out, int cap) {
              * wrapper's conversion inline (an SCC edge owner→wrapper; without
              * it a wrapper embedded in a cycle looks acyclic — e.g.
              * an inline CHOICE inside a recursive type) */
-            if(nb.c < nb.cap) nb.out[nb.c++] = nix;
+            ir_nb_put(&nb, nix);
             if(go_flat_ir_is_seqof(nw)) {
                 if(!go_flat_ir_elem_prim(nw))
                     ir_nb_add(&nb, go_flat_ir_elem(nw));
@@ -1614,14 +1622,22 @@ ioc_node_to_body(void *t) {
     char *label = go_conv_type_label(t);   /* td->name display label */
     char *s = go_cstrdup("");
     /* collect this spec node's rows */
-    const conv_ioc_row *rows[256];
+    /* one slot for each row of the tables (no limit on their number) */
+    const conv_ioc_row **rows = malloc(((size_t)g_go_conv_n_iocs + 1)
+                                       * sizeof(*rows));
     int nrows = 0;
-    for(int i = 0; i < g_go_conv_n_iocs && nrows < 256; i++)
+    if(!rows) {
+        conv_failed_set();
+        free(label);
+        return s;
+    }
+    for(int i = 0; i < g_go_conv_n_iocs; i++)
         if(go_conv_cid_eq(g_go_conv_iocs[i].spec_cid, cid))
             rows[nrows++] = &g_go_conv_iocs[i];
     if(nrows == 0) {
         fprintf(stderr, "asn1cgo: conv: IOC node %s has no rows\n", label);
         conv_failed_set();
+        free(rows);
         free(label);
         return s;
     }
@@ -1928,5 +1944,6 @@ ioc_node_to_body(void *t) {
         s = go_ca(s, x);
         free(x);
     }
+    free(rows);
     return s;
 }

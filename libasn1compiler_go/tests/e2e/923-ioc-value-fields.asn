@@ -1,0 +1,43 @@
+-- Row 456: value fields of every built-in type in the objects of a table
+-- (the C table includes the header of each type, which the Go backend did not
+-- copy unless a type of the modules had the same type).
+
+G923Fields DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+G923C ::= CLASS {
+	&id INTEGER UNIQUE,
+	&num NumericString, &prt PrintableString, &vis VisibleString,
+	&ia5 IA5String, &utf UTF8String, &bmp BMPString,
+	&uni UniversalString, &ttx TeletexString, &t61 T61String,
+	&vtx VideotexString, &gra GraphicString, &gen GeneralString,
+	&iso ISO646String, &ode ObjectDescriptor,
+	&gt GeneralizedTime, &ut UTCTime,
+	&oid OBJECT IDENTIFIER, &rel RELATIVE-OID,
+	&real REAL, &bits BIT STRING, &oct OCTET STRING, &bool BOOLEAN,
+	&null NULL, &enum ENUMERATED { a, b },
+	&date DATE, &tod TIME-OF-DAY, &dt DATE-TIME, &dur DURATION, &time TIME,
+	&Val
+} WITH SYNTAX {
+	ID &id NUM &num PRT &prt VIS &vis IA5 &ia5 UTF &utf BMP &bmp UNI &uni
+	TTX &ttx T61 &t61 VTX &vtx GRA &gra GEN &gen ISO &iso ODE &ode
+	GT &gt UT &ut OID &oid REL &rel RL &real BITS &bits OCT &oct
+	BOOL &bool NUL &null ENUM &enum DAT &date TOD &tod DT &dt DUR &dur
+	TIM &time TYPE &Val
+}
+G923V ::= SEQUENCE { v INTEGER (0..255) }
+G923Set G923C ::= {
+	{ ID 1 NUM "12" PRT "ab" VIS "ab" IA5 "ab" UTF "ab" BMP "ab" UNI "ab"
+	  TTX "ab" T61 "ab" VTX "ab" GRA "ab" GEN "ab" ISO "ab" ODE "ab"
+	  GT "20200101120000Z" UT "200101120000Z" OID { 1 2 3 } REL { 4 5 }
+	  RL 1.5 BITS '101'B OCT '0A0B'H BOOL TRUE NUL NULL ENUM a
+	  DAT "2020-01-01" TOD "12:00:00" DT "2020-01-01T12:00:00"
+	  DUR "P1Y" TIM "2020-01-01T12:00:00Z" TYPE G923V } |
+	{ ID 2 NUM "345" PRT "cd" VIS "cd" IA5 "cd" UTF "cd" BMP "cd" UNI "cd"
+	  TTX "cd" T61 "cd" VTX "cd" GRA "cd" GEN "cd" ISO "cd" ODE "cd"
+	  GT "20210101120000Z" UT "210101120000Z" OID { 1 2 4 } REL { 6 }
+	  RL 2.5 BITS '1'B OCT 'FF'H BOOL FALSE NUL NULL ENUM b
+	  DAT "2021-01-01" TOD "13:00:00" DT "2021-01-01T12:00:00"
+	  DUR "P2Y" TIM "2021-01-01T12:00:00Z" TYPE BOOLEAN },
+	...
+}
+G923M ::= SEQUENCE { id G923C.&id ({G923Set}), value G923C.&Val ({G923Set}{@id}) }
+END

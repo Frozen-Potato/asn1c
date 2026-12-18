@@ -1,0 +1,10 @@
+-- Row 461 audit: a recursive type with more references than the modules
+-- have types (the list of its neighbors had one slot for each type, the
+-- recursion came after five references to one type and was lost, and with it
+-- the recursion depth guard).
+
+G926Rec DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+G926T ::= SEQUENCE { a INTEGER (0..9) }
+G926X ::= SEQUENCE { a1 G926T, a2 G926T, a3 G926T, a4 G926T, a5 G926T, r G926X OPTIONAL }
+G926Top ::= SEQUENCE { x G926X }
+END

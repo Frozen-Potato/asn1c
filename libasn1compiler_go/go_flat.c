@@ -73,11 +73,21 @@ fa(char *a, const char *b);
 static char *
 fap(char *a, const char *fmt, ...) {
     va_list ap;
+    char sbuf[1024];
     va_start(ap, fmt);
-    char buf[1024];
-    vsnprintf(buf, sizeof buf, fmt, ap);
+    int n = vsnprintf(sbuf, sizeof sbuf, fmt, ap);
     va_end(ap);
-    return fa(a, buf);
+    if(n < 0) { g_flat_failed_set(); return a; }
+    if((size_t)n < sizeof sbuf) return fa(a, sbuf);
+    /* longer than the stack buffer (long names): no truncation */
+    char *big = malloc((size_t)n + 1);
+    if(!big) { g_flat_failed_set(); return a; }
+    va_start(ap, fmt);
+    vsnprintf(big, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    char *r = fa(a, big);
+    free(big);
+    return r;
 }
 
 static char *
@@ -867,11 +877,17 @@ const char *go_flat_ir_alias_of(flat_type *t) { return t ? t->alias_of : NULL; }
  * has no converter of its own — NULL. (Prototype: declared in go_conv.h.) */
 const char *
 go_conv_tree_typename(flat_type *t) {
-    static char buf[512];
+    static char *buf;            /* grows: no limit on the name */
+    static size_t cap;
     if(!t || !t->name || !t->cid || !*t->cid) return NULL;
     size_t n = strlen(t->name);
     if(n < 5 || strcmp(t->name + n - 5, "_flat") != 0) return NULL;
-    if(n - 5 + 2 >= sizeof buf) return NULL;
+    if(n - 5 + 2 >= cap) {
+        char *nb = realloc(buf, n - 5 + 3);
+        if(!nb) return NULL;
+        buf = nb;
+        cap = n - 5 + 3;
+    }
     memcpy(buf, t->name, n - 5);
     buf[n - 5] = '_';
     buf[n - 5 + 1] = 't';
@@ -1631,6 +1647,7 @@ typedef struct {
     int n_order;
     flat_inc *incs;         /* foreign packages to include                     */
     int n_incs;
+    int cap_incs;           /* allocated slots of incs                         */
 } pkg_unit;
 
 /* fwd_note: add `typedef struct X_flat X_flat;` for target r (same package,
@@ -1679,7 +1696,14 @@ fwd_visit_one(struct fwd_visit *v, flat_type *r, int ptr) {
     int seen = 0;
     for(int q = 0; q < *v->n_inc; q++)
         if(strcmp(v->pu->incs[q].pkg, pkg) == 0) { seen = 1; break; }
-    if(!seen && *v->n_inc < 32) {
+    if(!seen && *v->n_inc + 1 > v->pu->cap_incs) {
+        int nc = v->pu->cap_incs ? v->pu->cap_incs * 2 : 32;
+        flat_inc *ni = realloc(v->pu->incs, (size_t)nc * sizeof(*ni));
+        if(!ni) { g_flat_failed_set(); free(pkg); return; }
+        v->pu->incs = ni;
+        v->pu->cap_incs = nc;
+    }
+    if(!seen) {
         v->pu->incs[*v->n_inc].pkg = pkg;
         v->pu->incs[*v->n_inc].sample = r->name;
         (*v->n_inc)++;
@@ -1908,6 +1932,7 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
             pkgs[n_pkgs].n_order = 0;
             pkgs[n_pkgs].incs = NULL;
             pkgs[n_pkgs].n_incs = 0;
+            pkgs[n_pkgs].cap_incs = 0;
             pi = n_pkgs++;
         }
     }
@@ -1939,8 +1964,9 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
     for(int p = 0; p < n_pkgs && !g_flat_failed_; p++) {
         pkg_unit *pu = &pkgs[p];
         /* includes: foreign packages referenced by this package's nodes */
-        pu->incs = malloc(32 * sizeof(*pu->incs));   /* 32 foreign pkgs cap */
+        pu->incs = malloc(32 * sizeof(*pu->incs));   /* grows as needed */
         if(!pu->incs) { g_flat_failed_set(); break; }
+        pu->cap_incs = 32;
         int n_inc = 0;
         for(int oi = 0; oi < pu->n_order; oi++) {
             flat_type *t = &g_flat.types[pu->order[oi]];

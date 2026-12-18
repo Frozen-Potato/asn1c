@@ -587,6 +587,49 @@ conv_copy_skel_header(const char *dstdir, const char *name) {
     return rc;
 }
 
+/* The go_string_hdr_name() bits the spec files copied into dir (its .c and
+ * .h, not rt/) include: a class field type that only the C tables use (the
+ * NumericString of `&n NumericString` in an object of a table) is no type
+ * the Go walk classifies, and the C generator alone decides what a table
+ * cell includes (asn1c_ioc.c). */
+static unsigned
+conv_spec_include_bits(const char *dir) {
+    unsigned bits = 0;
+    DIR *d = opendir(dir);
+    if(!d) return 0;
+    struct dirent *e;
+    while((e = readdir(d)) != NULL) {
+        const char *nm = e->d_name;
+        size_t nl = strlen(nm);
+        if(nl < 3 || (strcmp(nm + nl - 2, ".c") != 0
+                      && strcmp(nm + nl - 2, ".h") != 0))
+            continue;
+        char *p = conv_path(dir, nm);
+        FILE *f = fopen(p, "r");
+        free(p);
+        if(!f) continue;
+        char line[1024];
+        while(fgets(line, sizeof line, f)) {
+            const char *q = line;
+            while(*q == ' ' || *q == '\t') q++;
+            if(strncmp(q, "#include", 8) != 0) continue;
+            q += 8;
+            while(*q == ' ' || *q == '\t') q++;
+            char close = *q == '"' ? '"' : *q == '<' ? '>' : 0;
+            if(!close) continue;
+            const char *b = ++q;
+            while(*q && *q != close) q++;
+            if(*q != close) continue;
+            char *h = strndup(b, (size_t)(q - b));
+            if(h) bits |= go_string_hdr_closure(h);
+            free(h);
+        }
+        fclose(f);
+    }
+    closedir(d);
+    return bits;
+}
+
 /* Does a Flat member carry the Unknown alternative of an open type? */
 static int
 conv_uses_open_type_raw(void) {
@@ -948,6 +991,21 @@ static const char GO_IDEQ_XER[] =
     "}\n"
     "\n";
 
+/* Append h to the growing list *list (*n used, *cap allocated); on failure
+ * frees h and returns -1. */
+static int
+conv_want_push(char ***list, int *n, int *cap, char *h) {
+    if(*n + 1 > *cap) {
+        int nc = *cap ? *cap * 2 : 16;
+        char **nl = realloc(*list, (size_t)nc * sizeof(char *));
+        if(!nl) { free(h); return -1; }
+        *list = nl;
+        *cap = nc;
+    }
+    (*list)[(*n)++] = h;
+    return 0;
+}
+
 int
 go_conv_emit(const char *go_outdir, const char *go_rt_module) {
     if(!go_outdir || !*go_outdir) return 0;
@@ -1051,14 +1109,15 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                  * or seqof-elem target, recursing through nested wrapper
                  * members (a wrapper's own refs/seqof-elems are emitted
                  * inline in this node's converter). */
-                char **want = calloc((size_t)n, sizeof(char *));
-                int n_want = 0;
-                if(!want) { conv_failed_set(); return -1; }
+                /* one slot per reference, not per type: a type's members
+                 * may refer to more types than the modules hold */
+                char **want = NULL;
+                int n_want = 0, cap_want = 0;
                 const char *cid = go_flat_ir_cid(t);
                 if(cid && *cid) {
                     char *b = go_conv_tree_base(t);
                     char *h = conv_find_header(b);
-                    if(h) want[n_want++] = h;
+                    if(h && conv_want_push(&want, &n_want, &cap_want, h) < 0) { conv_failed_set(); return -1; }
                     free(b);
                 }
                 if(go_flat_ir_is_seqof(t) && !go_flat_ir_elem_prim(t)) {
@@ -1067,7 +1126,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                         char *b = go_conv_tree_base(r);
                         if(b && *b) {
                             char *h = conv_find_header(b);
-                            if(h) want[n_want++] = h;
+                            if(h && conv_want_push(&want, &n_want, &cap_want, h) < 0) { conv_failed_set(); return -1; }
                         }
                         free(b);
                     }
@@ -1081,7 +1140,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                             char *b = go_conv_tree_base(r);
                             if(b && *b) {
                             char *h = conv_find_header(b);
-                            if(h) want[n_want++] = h;
+                            if(h && conv_want_push(&want, &n_want, &cap_want, h) < 0) { conv_failed_set(); return -1; }
                         }
                             free(b);
                         }
@@ -1096,7 +1155,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                                     char *b = go_conv_tree_base(r);
                                     if(b && *b) {
                             char *h = conv_find_header(b);
-                            if(h) want[n_want++] = h;
+                            if(h && conv_want_push(&want, &n_want, &cap_want, h) < 0) { conv_failed_set(); return -1; }
                         }
                                     free(b);
                                 }
@@ -1115,7 +1174,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                                         char *b = go_conv_tree_base(r);
                                         if(b && *b) {
                             char *h = conv_find_header(b);
-                            if(h) want[n_want++] = h;
+                            if(h && conv_want_push(&want, &n_want, &cap_want, h) < 0) { conv_failed_set(); return -1; }
                         }
                                         free(b);
                                     }
@@ -1129,7 +1188,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                                             char *b = go_conv_tree_base(r);
                                             if(b && *b) {
                             char *h = conv_find_header(b);
-                            if(h) want[n_want++] = h;
+                            if(h && conv_want_push(&want, &n_want, &cap_want, h) < 0) { conv_failed_set(); return -1; }
                         }
                                             free(b);
                                         }
@@ -1633,9 +1692,10 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             return -1;
         }
         /* the headers of the other restricted string / time types, only when
-         * the walk classified one (a PrintableString-only tree is unchanged) */
+         * the walk classified one or a spec file includes one (a
+         * PrintableString-only tree is unchanged) */
         {
-            unsigned used = go_string_hdr_mask();
+            unsigned used = go_string_hdr_mask() | conv_spec_include_bits(cspec);
             for(int i = 0; used >> i; i++) {
                 const char *hn = go_string_hdr_name(i);
                 if(!(used >> i & 1u) || !hn) continue;
