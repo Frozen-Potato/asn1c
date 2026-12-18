@@ -1,0 +1,27 @@
+-- Row 465: a type that refers to itself through a list inside instances of
+-- parameterized types (and through lists of other types, no instances).
+
+G924Rec DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS G924TPair FROM G924Tmpl;
+G924Pair{P} ::= SEQUENCE { p SEQUENCE (SIZE (0..4)) OF P }
+G924Wrap{P} ::= SEQUENCE { w G924Pair{P} }
+G924R ::= SEQUENCE { i INTEGER (0..255), r G924Pair{G924Wrap{G924R}} }
+G924SPair{P} ::= SEQUENCE { p SET (SIZE (0..4)) OF P }
+G924SWrap{P} ::= SEQUENCE { w G924SPair{P} }
+G924S ::= SEQUENCE { i INTEGER (0..255), r G924SPair{G924SWrap{G924S}} }
+-- the list template in another module
+G924XWrap{P} ::= SEQUENCE { w G924TPair{P} }
+G924X ::= SEQUENCE { i INTEGER (0..255), r G924TPair{G924XWrap{G924X}} }
+-- no instances
+G924D ::= SEQUENCE { i INTEGER (0..255), r G924DPair }
+G924DPair ::= SEQUENCE { p SEQUENCE (SIZE (0..4)) OF G924DWrap }
+G924DWrap ::= SEQUENCE { w G924DPair2 }
+G924DPair2 ::= SEQUENCE { p SEQUENCE (SIZE (0..4)) OF G924D }
+-- the PDU (the recursive types are no PDU of -pdu=auto)
+G924Top ::= SEQUENCE { r G924R, s G924S, x G924X, d G924D }
+END
+
+G924Tmpl DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+G924TPair{P} ::= SEQUENCE { p SEQUENCE (SIZE (0..4)) OF P }
+END

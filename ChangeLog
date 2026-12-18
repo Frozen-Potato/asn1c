@@ -1,4 +1,13 @@
 0.9.30-go.30:
+    * Fixed: a type that refers to itself through a list inside instances of
+      parameterized types (`R ::= SEQUENCE { i INTEGER, r Pair{Wrap{R}} }`,
+      `Pair{P} ::= SEQUENCE { p SEQUENCE OF P }`, `Wrap{P} ::= SEQUENCE { w
+      Pair{P} }`; also SET OF, the template in another module, and the same
+      cycle of plain types through two lists) is generated in Go instead of
+      being refused with "by-value cycle among package nodes"; the element of a
+      list is a pointer in the Flat C struct and a slice in Go, so it does not
+      order the types. A cycle of values stays refused. Generated code for all
+      other modules is unchanged (KNOWN-ISSUES row 465). Test: Go e2e 924.
     * Fixed: the Go backend no longer writes past the end of a heap array when
       the members of one type refer to more types than the modules have (the
       module of Go e2e 648 generated alone stopped with a segmentation fault or

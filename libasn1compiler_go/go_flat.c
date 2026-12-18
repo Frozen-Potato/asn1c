@@ -1726,6 +1726,45 @@ flat_visit_refs(flat_type *t, struct fwd_visit *v, int depth) {
     }
 }
 
+/* Does node t need the full definition of node d before its own (the
+ * fallback rule of order_pkg_nodes)? The members of t and of the nested
+ * nodes that ride inside it are walked: a by-value reference or package-scoped
+ * nested node needs d, and so does an alias target; a pointer (a starred
+ * reference, the items of a SEQUENCE OF or SET OF) to a package-scoped STRUCT
+ * or SEQOF node needs only its name, which a forward declaration gives
+ * (fwd_note), so it is no dependency: a type may refer to itself through a
+ * list (in C the list holds a pointer, in Go a slice). */
+static int
+fwd_coverable(flat_type *r) {
+    return r && !r->nested_only && (r->kind == FLT_STRUCT || r->kind == FLT_SEQOF);
+}
+
+static int
+hard_ref_to(flat_type *t, flat_type *d, int depth) {
+    if(!t || depth > 64) return 0;
+    if(t->kind == FLT_SEQOF && !t->elem_prim) {
+        flat_type *e = flat_ref_resolve(t->elem);
+        if(e == d && !fwd_coverable(e)) return 1;
+    }
+    if(t->kind == FLT_ALIAS && flat_ref_resolve(t->alias_of) == d) return 1;
+    for(int i = 0; i < t->n_members; i++) {
+        flat_member *m = &t->members[i];
+        if(m->kind == FT_REF) {
+            flat_type *r = flat_ref_resolve(m->ref);
+            if(r == d && (!m->stars || !fwd_coverable(r))) return 1;
+        } else if(m->kind == FT_NESTED) {
+            flat_type *c = flat_at(m->nested_ix);
+            if(!c) continue;
+            if(c->nested_only) {
+                if(hard_ref_to(c, d, depth + 1)) return 1;
+            } else if(c == d && (!m->stars || !fwd_coverable(c))) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* Dependency order of one package's package-scoped nodes: a node is emitted
  * after every SAME-package node it references by value (a starred ref never
  * delays). O(n^2) sweep (n = per-package node count, hundreds max): repeat
@@ -1739,7 +1778,15 @@ order_pkg_nodes(int *ix, int n, int **order_out, int *n_order_out) {
     char *done = calloc((size_t)n ? (size_t)n : 1, 1);
     if(!order || !done) { free(order); free(done); g_flat_failed_set(); return -1; }
     if(!g_vr.reach && vr_build() < 0) { free(order); free(done); return -1; }
-    for(int pass = 0; pass <= n; pass++) {
+    /* fallback: set when a pass places nothing. The first rule takes a
+     * reference through a list for a dependency and sees a recursion only
+     * when the two nodes reach each other over member edges; a recursion
+     * through a list inside instances (R holds Pair{Wrap{R}}, whose list holds
+     * Wrap{R}, whose member holds Pair{R}, whose list holds R) is no such
+     * pair. The remaining nodes are then placed by hard_ref_to alone: a
+     * pass that places nothing even so is a cycle of values. */
+    int fallback = 0;
+    for(int pass = 0; pass <= 2 * n + 1; pass++) {
         int placed = 0;
         for(int i = 0; i < n; i++) {
             if(done[i]) continue;
@@ -1750,7 +1797,12 @@ order_pkg_nodes(int *ix, int n, int **order_out, int *n_order_out) {
                 flat_type *d = &g_flat.types[ix[j]];
                 int same = d->module && t->module
                            && strcmp(d->module, t->module) == 0;
-                if(!same || !value_ref_to(t, d, 0)) continue;
+                if(!same) continue;
+                if(fallback) {
+                    if(hard_ref_to(t, d, 0)) ready = 0;
+                    continue;
+                }
+                if(!value_ref_to(t, d, 0)) continue;
                 /* unsatisfied dep; it is a BREAKABLE back edge iff d also
                  * (transitively) references t — the fwd decl covers t's use
                  * inside d, and d's use inside t is the pointer the cycle
@@ -1764,6 +1816,10 @@ order_pkg_nodes(int *ix, int n, int **order_out, int *n_order_out) {
             }
         }
         if(n_order == n) break;
+        if(!placed && !fallback) {
+            fallback = 1;
+            continue;
+        }
         if(!placed) {
             fprintf(stderr, "asn1cgo: flat: by-value cycle among package "
                             "nodes (unorderable; by-value cycle upstream?)\n");
