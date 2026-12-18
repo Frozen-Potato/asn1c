@@ -1108,33 +1108,34 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         char *t = ioc_composite_text(arg, cell, ASN1C_XT_MARK_BASE2);
         if(!t) return -1;
         char mdesc[300];
+        int have_desc = 1;
         ft = asn1c_inline_field_type(arg, ft);
         if(ft->reference) {
             GEN_INCLUDE(asn1c_type_name(arg, ft, TNF_INCLUDE));
             OUT("aioc__xer_value, &asn_DEF_%s, (const void *)\"<d>",
                 asn1c_type_name(arg, ft, TNF_SAFE));
-        } else {
+        } else if(asn1c_class_field_member_desc(arg, arg->expr, ft, mdesc,
+                                                sizeof(mdesc))) {
             /* written in the class: the descriptor of a member of the file */
-            if(!asn1c_class_field_member_desc(arg, arg->expr, ft, mdesc,
-                                              sizeof(mdesc))) {
-                FATAL("The value field %s of the class is a SEQUENCE, SET, "
-                      "CHOICE, SEQUENCE OF or SET OF written in the class: "
-                      "no component of %s is of that field type, so the "
-                      "table has no descriptor to read its values with",
-                      cell->field->Identifier, arg->expr->Identifier);
-                free(t);
-                return -1;
-            }
             OUT("aioc__xer_value, &%s, (const void *)\"<d>", mdesc);
+        } else {
+            /*
+             * Written in the class and no component of this type is of the
+             * field's type: the field is not a key of any table check (a key
+             * is the field of a component), nothing reads the cell, and the
+             * type has no descriptor in this file to read it with.
+             */
+            OUT("aioc__undefined, 0, 0");
+            have_desc = 0;
         }
-        for(const char *c = t; *c; c++) {
+        for(const char *c = t; have_desc && *c; c++) {
             unsigned char u = (unsigned char)*c;
             if(u == '"' || u == '\\' || u == '?' || u < 0x20 || u >= 0x7f)
                 OUT("\\%03o", u);
             else
                 OUT("%c", u);
         }
-        OUT("</d>\"");
+        if(have_desc) OUT("</d>\"");
         free(t);
     } else if(cell->value->meta_type == AMT_VALUE) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));

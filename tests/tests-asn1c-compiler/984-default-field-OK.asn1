@@ -1,0 +1,48 @@
+-- OK: Everything is fine
+
+-- An object that leaves out a fixed-type value field with a DEFAULT has the
+-- default as the value of the field (X.681 9.6): the closed table constraint
+-- of a component typed by the field admits the default and the values the
+-- objects set, and nothing else.
+
+Default984 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+four984 INTEGER ::= 4
+Col984 ::= ENUMERATED { red, green, blue }
+Seq984 ::= SEQUENCE { a INTEGER }
+
+C984 ::= CLASS {
+	&Type,
+	&i	INTEGER DEFAULT 4,
+	&r	INTEGER DEFAULT four984,
+	&e	ENUMERATED { one, two, three } DEFAULT two,
+	&c	Col984 DEFAULT green,
+	&b	BOOLEAN DEFAULT TRUE,
+	&s	IA5String DEFAULT "hi",
+	&o	OBJECT IDENTIFIER DEFAULT { 1 2 3 },
+	&re	REAL DEFAULT 1.5,
+	&q	SEQUENCE { a INTEGER } DEFAULT { a 5 },
+	&n	Seq984 DEFAULT { a 6 }
+}
+
+-- the first object omits every field; the second sets them all
+S984 C984 ::= {
+	{ &Type BOOLEAN }
+	| { &Type INTEGER, &i 7, &r 8, &e three, &c blue, &b TRUE, &s "yo",
+	    &o { 1 2 4 }, &re 2.5, &q { a 9 }, &n { a 10 } }
+}
+
+T984 ::= SEQUENCE {
+	i	C984.&i({S984}),
+	r	C984.&r({S984}),
+	e	C984.&e({S984}),
+	c	C984.&c({S984}),
+	b	C984.&b({S984}),
+	s	C984.&s({S984}),
+	o	C984.&o({S984}),
+	re	C984.&re({S984}),
+	q	C984.&q({S984}),
+	n	C984.&n({S984})
+}
+
+END

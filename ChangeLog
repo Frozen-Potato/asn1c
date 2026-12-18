@@ -1,4 +1,15 @@
 0.9.30-go.30:
+    * Fixed: an object that leaves out a fixed-type value field that has a
+      DEFAULT but is not UNIQUE (`&f INTEGER DEFAULT 4`) has the default as the
+      value of the field in the generated table (X.681 9.6): the closed table
+      constraint `C.&f({S})` admits it and refuses a value of no object; before
+      the cell was undefined and any value passed. A value field of a SEQUENCE,
+      SET, CHOICE, SEQUENCE OF or SET OF type written in the class (`&n SEQUENCE
+      { a INTEGER }`, set as `&n { a 1 }`) no longer stops the C table with "{
+      "&n", ,", when no component of the type is typed by that field: the cell
+      is undefined, the value is not kept in the table (a component typed by the
+      field keeps the cell with its descriptor). (KNOWN-ISSUES rows 471, 472).
+      Test: check-980, check-984.
     * Fixed: parameterized object sets, parameterized values and braced
       values in the fixer. A parameterized object set written in a table
       constraint with the wrong number of actual parameters (`({ A{3, 4} })`,

@@ -1,0 +1,115 @@
+-- OK: Everything is fine
+
+-- A value field of a class whose type is written in the class (X.681 9.5):
+-- the objects set it (X.681 11.5) and the table has a cell for it, whether
+-- or not a component of a type is constrained by the field.
+
+Inline980 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- the types of the fields, written in the class
+CI980 ::= CLASS {
+	&id	INTEGER UNIQUE,
+	&Type,
+	&seq	SEQUENCE { a INTEGER, b BOOLEAN },
+	&set	SET { c INTEGER, d BOOLEAN },
+	&cho	CHOICE { x INTEGER, y BOOLEAN },
+	&lst	SEQUENCE OF INTEGER,
+	&bag	SET OF BOOLEAN,
+	&deep	SEQUENCE { e SEQUENCE { f INTEGER, g CHOICE { h BOOLEAN, i INTEGER } } },
+	&num	INTEGER (1..5),
+	&col	ENUMERATED { red, green, blue }
+}
+
+SI980 CI980 ::= {
+	{ &id 1, &Type BOOLEAN, &seq { a 1, b TRUE }, &set { c 2, d FALSE },
+	  &cho x:3, &lst { 1, 2 }, &bag { TRUE }, &deep { e { f 4, g i:5 } },
+	  &num 3, &col blue }
+	| { &id 2, &Type INTEGER, &seq { a 6, b FALSE }, &set { c 7, d TRUE },
+	  &cho y:TRUE, &lst { }, &bag { FALSE, TRUE }, &deep { e { f 8, g h:TRUE } },
+	  &num 5, &col red }
+}
+
+-- no component refers to a field of the objects but the key and the open type
+Plain980 ::= SEQUENCE {
+	id	CI980.&id({SI980}),
+	val	CI980.&Type({SI980}{@id})
+}
+
+-- the same types defined apart: the class of the same objects, the same bytes
+Seq980 ::= SEQUENCE { a INTEGER, b BOOLEAN }
+Set980 ::= SET { c INTEGER, d BOOLEAN }
+Cho980 ::= CHOICE { x INTEGER, y BOOLEAN }
+Lst980 ::= SEQUENCE OF INTEGER
+Bag980 ::= SET OF BOOLEAN
+Deep980 ::= SEQUENCE { e SEQUENCE { f INTEGER, g CHOICE { h BOOLEAN, i INTEGER } } }
+Num980 ::= INTEGER (1..5)
+Col980 ::= ENUMERATED { red, green, blue }
+
+CN980 ::= CLASS {
+	&id	INTEGER UNIQUE,
+	&Type,
+	&seq	Seq980,
+	&set	Set980,
+	&cho	Cho980,
+	&lst	Lst980,
+	&bag	Bag980,
+	&deep	Deep980,
+	&num	Num980,
+	&col	Col980
+}
+
+SN980 CN980 ::= {
+	{ &id 1, &Type BOOLEAN, &seq { a 1, b TRUE }, &set { c 2, d FALSE },
+	  &cho x:3, &lst { 1, 2 }, &bag { TRUE }, &deep { e { f 4, g i:5 } },
+	  &num 3, &col blue }
+	| { &id 2, &Type INTEGER, &seq { a 6, b FALSE }, &set { c 7, d TRUE },
+	  &cho y:TRUE, &lst { }, &bag { FALSE, TRUE }, &deep { e { f 8, g h:TRUE } },
+	  &num 5, &col red }
+}
+
+Named980 ::= SEQUENCE {
+	id	CN980.&id({SN980}),
+	val	CN980.&Type({SN980}{@id})
+}
+
+-- the key is a constructed type written in the class: the table checks the
+-- value of the component against the objects, and the other fields of the
+-- objects (&n, written in the class too) have a cell
+KI980 ::= CLASS {
+	&k	SEQUENCE { a INTEGER } UNIQUE,
+	&Type,
+	&n	SEQUENCE { b BOOLEAN },
+	&m	SEQUENCE OF SEQUENCE { z INTEGER }
+}
+
+KS980 KI980 ::= {
+	{ &k { a 1 }, &Type BOOLEAN, &n { b TRUE }, &m { { z 1 }, { z 2 } } }
+	| { &k { a 2 }, &Type INTEGER, &n { b FALSE }, &m { } }
+}
+
+Key980 ::= SEQUENCE {
+	k	KI980.&k({KS980}),
+	val	KI980.&Type({KS980}{@k})
+}
+
+KN980 ::= CLASS {
+	&k	Key980Seq UNIQUE,
+	&Type,
+	&n	Key980N,
+	&m	Key980M
+}
+Key980Seq ::= SEQUENCE { a INTEGER }
+Key980N ::= SEQUENCE { b BOOLEAN }
+Key980M ::= SEQUENCE OF SEQUENCE { z INTEGER }
+
+KS980N KN980 ::= {
+	{ &k { a 1 }, &Type BOOLEAN, &n { b TRUE }, &m { { z 1 }, { z 2 } } }
+	| { &k { a 2 }, &Type INTEGER, &n { b FALSE }, &m { } }
+}
+
+KeyNamed980 ::= SEQUENCE {
+	k	KN980.&k({KS980N}),
+	val	KN980.&Type({KS980N}{@k})
+}
+
+END

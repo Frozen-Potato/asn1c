@@ -169,11 +169,12 @@ _asn1f_parse_default_syntax(arg_t *arg, asn1p_expr_t *eclass,
 }
 
 /*
- * An object that leaves out an identifier (UNIQUE) field that has a DEFAULT
- * has the default as the value of the field (X.681 11.5: the DEFAULT of a
- * FixedTypeValueFieldSpec; 9.7: a value of an identifier field is the one
- * the object has, a default included): the cell gets the value, so the table
- * of a set finds the object by it.
+ * An object that leaves out a fixed-type value field that has a DEFAULT has
+ * the default as the value of the field (X.681 9.6: "in the DEFAULT case,
+ * that omission produces the following Value"; 9.7: a value of an identifier
+ * field is the one the object has, a default included): the cell gets the
+ * value, so the table of a set finds the object by it and a table constraint
+ * on the field admits the default.
  */
 static int
 _asn1f_default_id_cells(arg_t *arg, struct asn1p_ioc_row_s *row,
@@ -183,7 +184,7 @@ _asn1f_default_id_cells(arg_t *arg, struct asn1p_ioc_row_s *row,
         const char *txt;
         char *copy;
         int ret;
-        if(c->value || c->given || !c->field->unique) continue;
+        if(c->value || c->given) continue;
         if(c->field->expr_type != A1TC_CLASSFIELD_FTVFS
            || (c->field->marker.flags & EM_DEFAULT) != EM_DEFAULT
            || !c->field->marker.default_value
