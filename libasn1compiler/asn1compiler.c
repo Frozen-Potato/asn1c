@@ -173,6 +173,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		TQ_FOR(arg->expr, &(mod->members), next) {
 			if(arg->expr->_mark & TM_STD_UNUSED) continue;
+			if(asn1f_is_class_assignment(arg->expr)) continue;
 			arg->ns = asn1_namespace_new_from_module(mod, 0);
 			ret = time_types_scan(arg, arg->expr);
 			asn1_namespace_free(arg->ns);
@@ -187,6 +188,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		TQ_FOR(arg->expr, &(mod->members), next) {
 			if(arg->expr->_mark & TM_STD_UNUSED) continue;
+			if(asn1f_is_class_assignment(arg->expr)) continue;
 			arg->ns = asn1_namespace_new_from_module(mod, 0);
 
 			compiler_streams_t *cs = NULL;

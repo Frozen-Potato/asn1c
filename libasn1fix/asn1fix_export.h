@@ -9,6 +9,8 @@
 
 struct asn1_namespace_s;   /* Forward declaration. */
 
+int asn1f_is_class_assignment(const asn1p_expr_t *);
+
 void asn1f_use_standard_namespaces(asn1p_t *asn);
 
 /*

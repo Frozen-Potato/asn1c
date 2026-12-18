@@ -4,6 +4,7 @@
 #include "asn1c_lang.h"
 #include "asn1c_misc.h"
 #include "asn1c_save.h"
+#include <asn1fix_export.h>
 #include "asn1c_out.h"
 #include <asn1_portable.h>	/* Windows: rename() that replaces */
 
@@ -64,6 +65,7 @@ has_type_output(const asn1p_expr_t *expr) {
     return asn1_lang_map[expr->meta_type][expr->expr_type].type_cb
         && !(expr->_mark & TM_STD_UNUSED)
         && expr->meta_type != AMT_VALUE
+        && !asn1f_is_class_assignment(expr)
         && (!(expr->_mark & TM_VALUESET_TEMPLATE)
             || expr->specializations.pspecs_count != 0)
         /* An unused parameterized template is an incomplete definition
@@ -1318,7 +1320,8 @@ static enum include_type_result
 include_type_to_pdu_collection(arg_t *arg) {
     if(!asn1_lang_map[arg->expr->meta_type][arg->expr->expr_type].type_cb ||
         (arg->expr->meta_type == AMT_VALUE)
-        || (arg->expr->_mark & TM_STD_UNUSED))
+        || (arg->expr->_mark & TM_STD_UNUSED)
+        || asn1f_is_class_assignment(arg->expr))
         return 0;
 
     /* Parameterized types can't serve as PDU's without instantiation. */

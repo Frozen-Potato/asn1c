@@ -1,5 +1,13 @@
 #include "asn1fix_internal.h"
 
+/* Read the TM_CLASS_ALIAS mark set below. Do not repeat the type lookup
+ * here: in a generator it can fork another parameterized instance. */
+int
+asn1f_is_class_assignment(const asn1p_expr_t *expr) {
+    return expr->meta_type == AMT_OBJECTCLASS
+        || (expr->_mark & TM_CLASS_ALIAS) != 0;
+}
+
 /* Check the Type syntax without rewriting the opaque contents operand. */
 static int
 check_contents_references(arg_t *arg, const asn1p_constraint_t *ct) {
@@ -71,7 +79,7 @@ asn1f_fix_dereference_types(arg_t *arg) {
 	/*
 	 * Follow the reference.
 	 */
-	type_expr = asn1f_find_terminal_type(arg, expr);
+	type_expr = asn1f_check_type(arg, expr);
 	if(type_expr == NULL) {
 		const char *type_name;
 		asn1p_expr_t *idexpr;
@@ -84,6 +92,7 @@ asn1f_fix_dereference_types(arg_t *arg) {
 			return r_value;
 		}
 
+		if(expr->_mark & TM_BROKEN) return -1;
 		type_name = asn1f_printable_reference(expr->reference);
 		/* Avoid NULL in case of unnamed T ::= SEQUENCE OF ... */
 		for(idexpr = expr; !idexpr->Identifier && idexpr->parent_expr;
@@ -92,6 +101,9 @@ asn1f_fix_dereference_types(arg_t *arg) {
 			type_name, idexpr->Identifier, expr->_lineno);
 		return -1;
 	}
+
+	if(type_expr->expr_type == A1TC_CLASSDEF)
+		expr->_mark |= TM_CLASS_ALIAS;
 
 	if(type_expr->expr_type == ASN_BASIC_BIT_STRING && TQ_FIRST(&type_expr->members))
 		RET2RVAL(asn1constraint_check_named_bit_contents(arg, expr->constraints), r_value);

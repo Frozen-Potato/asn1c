@@ -1,4 +1,11 @@
 0.9.30-go.30:
+    * Fixed: asn1fix, C, Go: a table constraint whose class is an alias of a
+      class or an instance of a parameterized class (also chains of aliases
+      and imported aliases) is resolved; C no longer writes a type for such a
+      class assignment and Go uses the resolved field types. A cycle of class
+      aliases is one error, and no "Unknown type" message follows a fatal
+      error that already reported the same lookup (KNOWN-ISSUES row 483).
+      Test: check-1010, check-1012, check-1013.
     * Fixed: Go: the key of an open type that is a fixed field of another class
       with an inline ENUMERATED or INTEGER with named numbers (`&v C.&x`, `&x
       ENUMERATED { red, blue }`) is generated; instances of one parameterized

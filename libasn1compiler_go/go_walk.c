@@ -240,52 +240,6 @@ type_name_or_null(const asn1p_expr_t *t) {
 }
 
 /* ------------------------------------------------------------------------- */
-/*
- * Resolve a fixed-type class-field reference (lowercase &field, e.g.
- * `id MY-PROTOCOL-IES.&id`) to the class's declared field type, the way the
- * C backend does (asn1c_C.c:2653-2655, :2710-2720). Find the CLASS top-level
- * assignment, find its &field declaration, return that decl's declared type
- * expression. E.g. &id -> ProtocolIE-ID (INTEGER); &criticality -> Criticality
- * (ENUMERATED). Returns NULL if the class/field cannot be located.
- *
- * Stops at the class/field boundary: the declared type is itself a plain
- * (non-class-field) reference that asn1f_find_terminal_type_ex can chase.
- */
-static asn1p_expr_t *
-resolve_classfield_decltype(asn1p_t *asn, const asn1p_expr_t *member) {
-    asn1p_ref_t *ref = member->reference;
-    if(!ref || ref->comp_count < 2) return NULL;
-    const char *classname = ref->components[0].name;
-    const char *fieldname = ref->components[1].name;
-    if(!classname || !fieldname) return NULL;
-
-    asn1p_module_t *mod;
-    asn1p_expr_t *class_expr = NULL;
-    TQ_FOR(mod, &(asn->modules), mod_next) {
-        TQ_FOR(class_expr, &(mod->members), next) {
-            if(class_expr->meta_type == AMT_OBJECTCLASS
-               && class_expr->Identifier
-               && strcmp(class_expr->Identifier, classname) == 0)
-                goto found;
-        }
-    }
-    return NULL;
-
-found:;
-    asn1p_expr_t *field;
-    TQ_FOR(field, &(class_expr->members), next) {
-        if(!field->Identifier || strcmp(field->Identifier, fieldname) != 0)
-            continue;
-        /* A fixed-type class field `&id ProtocolIE-ID` is modelled with the
-         * declared type as the field's first child (the field itself is a
-         * CLASSFIELD marker). Return that child. */
-        asn1p_expr_t *first = TQ_FIRST(&field->members);
-        return first ? first : field;
-    }
-    return NULL;
-}
-
-/* ------------------------------------------------------------------------- */
 /* Walker context threaded through the inline recursion. */
 struct walk_ctx {
     const char *module;     /* active module->ModuleName */
@@ -552,7 +506,8 @@ walk_child(struct walk_ctx *ctx, asn1p_expr_t *child,
         terminal = child;
         cov_note(kind, ctx->module, ctx->toptype);
     } else if(go_construct_is_classfield_fixedtype(child)) {
-        asn1p_expr_t *decl = resolve_classfield_decltype(asn, child);
+        asn1p_expr_t *decl = asn1f_class_access_ex(
+            asn, child->module, ns, child, child->rhs_pspecs, child->reference);
         asn1p_expr_t *decltype = decl;
         if(decl && (decl->expr_type == A1TC_REFERENCE
                     || decl->meta_type == AMT_TYPEREF)) {
@@ -912,7 +867,7 @@ walk_expr(struct walk_ctx *ctx, asn1p_expr_t *expr,
     if(expr->meta_type == AMT_VALUE)
         return 0;
 
-    if(expr->meta_type == AMT_OBJECTCLASS) {
+    if(asn1f_is_class_assignment(expr)) {
         cov_note(GO_CONSTR_IOC_CLASS, ctx->module, expr->Identifier);
         return 0;
     }
@@ -1179,7 +1134,7 @@ go_walk_recursion(asn1p_module_t *mod, asn1_namespace_t *ns, asn1p_t *asn) {
     TQ_FOR(expr, &(mod->members), next) {
         if(!expr->Identifier)                       continue;
         if(expr->meta_type == AMT_VALUE)            continue;
-        if(expr->meta_type == AMT_OBJECTCLASS
+        if(asn1f_is_class_assignment(expr)
            || expr->meta_type == AMT_OBJECT
            || expr->meta_type == AMT_VALUESET)      continue;
         /* Skip parameterized templates; their specializations are the real
@@ -1418,7 +1373,7 @@ static void
 resolve_classfield_walk(asn1p_t *asn, asn1_namespace_t *ns,
                         asn1p_expr_t *e, int top) {
     asn1p_expr_t *m;
-    if(e->meta_type == AMT_OBJECTCLASS || e->meta_type == AMT_OBJECT
+    if((top && asn1f_is_class_assignment(e)) || e->meta_type == AMT_OBJECT
        || e->meta_type == AMT_VALUESET || e->meta_type == AMT_VALUE)
         return;
     if(e->lhs_params && e->spec_index == -1) {   /* a template: its instances */

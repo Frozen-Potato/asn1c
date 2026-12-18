@@ -299,7 +299,10 @@ typedef struct asn1p_expr_s {
 	  TM_VALUESET_TEMPLATE = (1<<9), /* A parameterized value set assignment */
 	  TM_OID_CHECKED = (1<<10), /* OID arcs already checked */
 	  TM_TYPE_DUMMY = (1<<11), /* Substituted ungoverned type parameter */
-	  TM_STD_UNUSED = (1<<12) /* A type of a standard module that nothing imports */
+	  TM_STD_UNUSED = (1<<12), /* A type of a standard module that nothing imports */
+	  TM_CLASS_ALIAS = (1<<13) /* Set by asn1fix: an assignment whose terminal
+				    * is a class (alias of a class or an instance
+				    * of a parameterized class) */
 	} _mark;
 
 	/*

@@ -1,0 +1,59 @@
+Alias1010 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Color1010 ::= ENUMERATED {
+    p(0),
+    q(1)
+}
+
+PC1010{T} ::= CLASS {
+    &v	 T UNIQUE,
+    &Type	
+}
+
+CR1010 ::= PC1010{ Color1010}
+
+CQ1010 ::= CR1010
+
+CP1010 ::= CQ1010
+
+CE1010 ::= CLASS {
+    &v	 Color1010 UNIQUE,
+    &Type	 ANY
+}
+
+CA1010 ::= CE1010
+
+CI1010 ::= PC1010{ INTEGER}
+
+obj1010 CP1010 ::= { &v q, &Type BOOLEAN }
+
+SP1010 CP1010 ::= {{ &v q, &Type BOOLEAN }}
+
+SA1010 CA1010 ::= {{ &v q, &Type BOOLEAN }}
+
+SD1010 CE1010 ::= {{ &v q, &Type BOOLEAN }}
+
+SI1010 CI1010 ::= {{ &v 1, &Type BOOLEAN }}
+
+Prm1010 ::= SEQUENCE {
+    id	 [0] IMPLICIT CP1010.&v ({SP1010}),
+    val	 [1] EXPLICIT CP1010.&Type ({SP1010}{@id})
+}
+
+One1010 ::= SEQUENCE {
+    id	 [0] IMPLICIT CA1010.&v ({SA1010}),
+    val	 [1] EXPLICIT CA1010.&Type ({SA1010}{@id})
+}
+
+Dir1010 ::= SEQUENCE {
+    id	 [0] IMPLICIT CE1010.&v ({SD1010}),
+    val	 [1] EXPLICIT CE1010.&Type ({SD1010}{@id})
+}
+
+Int1010 ::= SEQUENCE {
+    id	 [0] IMPLICIT CI1010.&v ({SI1010}),
+    val	 [1] EXPLICIT CI1010.&Type ({SI1010}{@id})
+}
+
+END

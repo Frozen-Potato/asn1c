@@ -29,26 +29,20 @@ asn1f_class_access(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t *ref)
         errno = ESRCH;
 		return NULL;
 	}
-	if(ioclass->expr_type == A1TC_REFERENCE) {
-        ioclass = WITH_MODULE(
-            ioclass->module,
-            asn1f_lookup_symbol(arg, ioclass->rhs_pspecs, ioclass->reference));
-        if(ioclass == NULL) {
-			errno = ESRCH;
-			return NULL;
-		}
-	}
-	if(ioclass->expr_type != A1TC_CLASSDEF) {
-		if(!(ioclass->_mark & TM_BROKEN)) {
-			ioclass->_mark |= TM_BROKEN;
-			FATAL("Class field %s lookup at line %d in something that is not a class: %s at line %d",
-				asn1f_printable_reference(ref), ref->_lineno,
-				ioclass->Identifier,
-				ioclass->_lineno);
-		}
-		errno = EINVAL;
-		return NULL;
-	}
+    asn1p_expr_t *assignment = ioclass;
+    ioclass = asn1f_class_target(arg, assignment);
+    if(!ioclass || ioclass->expr_type != A1TC_CLASSDEF) {
+        if(ioclass && !(assignment->_mark & TM_BROKEN)) {
+            FATAL("Class field %s lookup at line %d in something that is not a class: %s at line %d",
+                  asn1f_printable_reference(ref), ref->_lineno,
+                  ioclass->Identifier, ioclass->_lineno);
+            assignment->_mark |= TM_BROKEN;
+        }
+        if(arg->expr && (assignment->_mark & TM_BROKEN))
+            arg->expr->_mark |= TM_BROKEN;
+        errno = ioclass ? EINVAL : ESRCH;
+        return NULL;
+    }
 
 	classfield = asn1f_lookup_child(ioclass, ref->components[1].name);
 	if(classfield == NULL) {

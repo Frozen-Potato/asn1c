@@ -815,7 +815,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
 
     /* Class / object / set defs have no Go name; their specializations mint
      * clones walked above (go_walk.c walk_expr:460-467). */
-    if(expr->meta_type == AMT_OBJECTCLASS
+    if(asn1f_is_class_assignment(expr)
        || expr->meta_type == AMT_OBJECT
        || expr->meta_type == AMT_VALUESET)
         return 0;

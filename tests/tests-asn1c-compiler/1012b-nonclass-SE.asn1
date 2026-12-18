@@ -1,0 +1,7 @@
+-- SE: the terminal assignment is not a class
+Nonclass1012 DEFINITIONS ::= BEGIN
+NOTCLASS ::= SEQUENCE { ... }
+INTERMEDIATE ::= NOTCLASS
+REF-ID ::= INTERMEDIATE
+T ::= REF-ID.&id
+END

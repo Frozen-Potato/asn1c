@@ -1,6 +1,8 @@
 #include "asn1fix_internal.h"
 
 enum ftt_what {
+    FTT_CHECK,  /* Type dereference with cycle diagnostics */
+    FTT_CLASS,  /* Follow class aliases without changing PDU selection */
 	FTT_TYPE,	/* Find the type of the given expression */
 	FTT_VALUE,	/* Find the value of the given expression */
 	FTT_CONSTR_TYPE /* Find the type of the given expression having constraint */ 
@@ -447,6 +449,17 @@ asn1f_lookup_symbol(arg_t *arg, asn1p_expr_t *rhs_pspecs,
 }
 
 asn1p_expr_t *
+asn1f_check_type(arg_t *arg, asn1p_expr_t *expr) {
+    return asn1f_find_terminal_thing(arg, expr, FTT_CHECK);
+}
+
+asn1p_expr_t *
+asn1f_class_target(arg_t *arg, asn1p_expr_t *expr) {
+    return WITH_MODULE(expr->module,
+                       asn1f_find_terminal_thing(arg, expr, FTT_CLASS));
+}
+
+asn1p_expr_t *
 asn1f_find_terminal_type(arg_t *arg, asn1p_expr_t *expr) {
 	return asn1f_find_terminal_thing(arg, expr, FTT_TYPE);
 }
@@ -473,6 +486,8 @@ asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what what) {
     }
 
     switch(what) {
+    case FTT_CHECK:
+    case FTT_CLASS:
     case FTT_TYPE:
     case FTT_CONSTR_TYPE:
         /* Expression may be a terminal type itself */
@@ -480,6 +495,10 @@ asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what what) {
             return expr;
         }
         ref = expr->reference;
+        /* A class field denotes a type, not another class assignment. */
+        if(what == FTT_CLASS && ref->comp_count > 1
+           && ref->components[1].name[0] == '&')
+            return expr;
         break;
     case FTT_VALUE:
 
@@ -557,21 +576,31 @@ asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what what) {
     if(tc->_mark & TM_RECURSION) {
         DEBUG("Recursion loop detected for %s at line %d",
               asn1f_printable_reference(ref), ref->_lineno);
+        if(what == FTT_CHECK || what == FTT_CLASS) {
+            if(!(tc->_mark & TM_BROKEN))
+                FATAL("Circular reference to %s at line %d",
+                      tc->Identifier, ref->_lineno);
+            tc->_mark |= TM_BROKEN;
+        }
         errno = EPERM;
         return NULL;
     }
 
-    if(!arg->opaque_instances) tc->_type_referenced = 1;
+    if(what != FTT_CLASS && !arg->opaque_instances) tc->_type_referenced = 1;
 
     if((what == FTT_CONSTR_TYPE) && (tc->constraints)) {
         return tc;
     }
 
     tc->_mark |= TM_RECURSION;
-    expr = WITH_MODULE(tc->module, asn1f_find_terminal_thing(arg, tc, what));
+    asn1p_expr_t *terminal =
+        WITH_MODULE(tc->module, asn1f_find_terminal_thing(arg, tc, what));
+    if(!terminal && (what == FTT_CHECK || what == FTT_CLASS)
+       && (tc->_mark & TM_BROKEN))
+        expr->_mark |= TM_BROKEN;
     tc->_mark &= ~TM_RECURSION;
 
-    return expr;
+    return terminal;
 }
 
 

@@ -57,6 +57,11 @@ asn1p_expr_t *asn1f_lookup_symbol(arg_t *arg, asn1p_expr_t *rhs_pspecs,
  */
 asn1p_expr_t *asn1f_find_terminal_type(arg_t *arg, asn1p_expr_t *tc);
 
+/* Terminal type during the diagnostic pass, including cycle reporting. */
+asn1p_expr_t *asn1f_check_type(arg_t *, asn1p_expr_t *);
+/* Resolve the governor without marking types as referenced by a PDU. */
+asn1p_expr_t *asn1f_class_target(arg_t *, asn1p_expr_t *);
+
 /*
  * Recursively find the original value for the given expression.
  * i.e.:

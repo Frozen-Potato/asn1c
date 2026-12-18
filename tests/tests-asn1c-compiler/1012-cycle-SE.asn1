@@ -1,0 +1,6 @@
+-- SE: a cycle of class aliases
+Cycle1012 DEFINITIONS ::= BEGIN
+CA ::= CB
+CB ::= CA
+T ::= CA.&v
+END

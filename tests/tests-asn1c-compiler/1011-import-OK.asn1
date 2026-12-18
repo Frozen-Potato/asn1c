@@ -1,0 +1,12 @@
+-- OK: each class name is resolved in its defining module
+Lib1011 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CE1011 ::= CLASS { &v INTEGER UNIQUE, &Type }
+CQ1011 ::= CE1011
+END
+
+Use1011 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS CQ1011 FROM Lib1011;
+CP1011 ::= CQ1011
+SP1011 CP1011 ::= { { &v 1, &Type BOOLEAN }, ... }
+Prm1011 ::= SEQUENCE { id CP1011.&v({SP1011}), val CP1011.&Type({SP1011}{@id}) }
+END

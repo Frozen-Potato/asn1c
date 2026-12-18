@@ -1,0 +1,22 @@
+-- OK: aliases of a class and of a parameterized class instance
+Alias1010 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Color1010 ::= ENUMERATED { p, q }
+PC1010{T} ::= CLASS { &v T UNIQUE, &Type }
+CR1010 ::= PC1010{Color1010}
+CQ1010 ::= CR1010
+CP1010 ::= CQ1010
+
+CE1010 ::= CLASS { &v Color1010 UNIQUE, &Type }
+CA1010 ::= CE1010
+CI1010 ::= PC1010{INTEGER}
+obj1010 CP1010 ::= { &v q, &Type BOOLEAN }
+SP1010 CP1010 ::= { obj1010 }
+SA1010 CA1010 ::= { { &v q, &Type BOOLEAN } }
+SD1010 CE1010 ::= { { &v q, &Type BOOLEAN } }
+SI1010 CI1010 ::= { { &v 1, &Type BOOLEAN } }
+
+Prm1010 ::= SEQUENCE { id CP1010.&v({SP1010}), val CP1010.&Type({SP1010}{@id}) }
+One1010 ::= SEQUENCE { id CA1010.&v({SA1010}), val CA1010.&Type({SA1010}{@id}) }
+Dir1010 ::= SEQUENCE { id CE1010.&v({SD1010}), val CE1010.&Type({SD1010}{@id}) }
+Int1010 ::= SEQUENCE { id CI1010.&v({SI1010}), val CI1010.&Type({SI1010}{@id}) }
+END

@@ -99,7 +99,9 @@ run_one() {
             ../../../tests/tests-asn1c-compiler/981-fixed-inline-keys-OK.asn1 \
             ../../../tests/tests-asn1c-compiler/982-template-instances-OK.asn1 \
             ../../../tests/tests-asn1c-compiler/983-deep-lists-OK.asn1 \
-            ../../../tests/tests-asn1c-compiler/984-default-field-OK.asn1
+            ../../../tests/tests-asn1c-compiler/984-default-field-OK.asn1 \
+            ../../../tests/tests-asn1c-compiler/1010-class-OK.asn1 \
+            ../../../tests/tests-asn1c-compiler/1011-import-OK.asn1
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -127,6 +129,7 @@ run_one() {
        "$here/e2e/804_defined_time_test.go" \
        "$here/e2e/880_list_import_test.go" \
        "$here/e2e/941_objects_test.go" \
+       "$here/e2e/1010_class_alias_test.go" \
        "$here/e2e/980_ge_test.go" \
        "$here/e2e/885_header_ring_test.go" \
        "$here/e2e/922_ioc_rows_test.go" \
@@ -235,7 +238,7 @@ run_one() {
         go test -count=1 -v -run UsefulTime .
         go test -count=1 -v -run ParamAlias .
         go test -count=1 -v -run HomeInstance .
-        go test -count=1 -v -run 'ImportElem|HeaderRing|ObjectInstances|FixedFields|ClassInlineValues|InlineKeys|TemplateInstances|DeepLists|DefaultFieldTable' .
+        go test -count=1 -v -run 'ImportElem|HeaderRing|ObjectInstances|FixedFields|ClassInlineValues|InlineKeys|TemplateInstances|DeepLists|DefaultFieldTable|ClassAlias' .
         go test -count=1 ./...
         # The same under AddressSanitizer (default ASAN_OPTIONS): out-of-bounds
         # accesses in the generated C conversion code or the runtime abort.
@@ -309,6 +312,21 @@ run_configs() {
     fi
 }
 run_configs
+
+# Test 495 also defines Holder, so generate it separately from bits.asn.
+(
+    work="$tmp/alt495"
+    mkdir -p "$work/c"
+    cd "$work"
+    env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+        -findirect-choice -fno-include-deps -gen-PER -pdu=auto -D c -Fgo=go \
+        "$repo/tests/tests-asn1c-compiler/495-ioc-same-type-diff-constr-OK.asn1" \
+        >asn1c.log 2>&1 || { cat asn1c.log >&2; exit 1; }
+    cp "$here/e2e/1029_495_alt_test.go" go/
+    cd "$work/go"
+    go test -count=1 -v .
+)
 # Two modules importing each other must be rejected before any Go is written.
 run_cycle() {
     work="$tmp/cycle"
