@@ -1,0 +1,41 @@
+-- Every function the generator writes for an object set table constraint
+-- has all its parameters used (gcc and clang -Wall -Wextra -Werror,
+-- check-860.sh).
+Ioc860 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T, &nm UTF8String OPTIONAL }
+	WITH SYNTAX { ID &id TYPE &T }
+
+o1 CL ::= { ID 1 TYPE INTEGER }
+o2 CL ::= { ID 2 TYPE BOOLEAN }
+o3 CL ::= { ID 3 TYPE INTEGER }
+
+SetX CL ::= { o1 | o2 | o3, ... }
+SetD CL ::= { o1 | o3 }
+Empty CL ::= { ... }
+
+-- a component relation constraint, the selector of an open type
+Msg ::= SEQUENCE { id CL.&id({SetX}), val CL.&T({SetX}{@.id}) }
+MsgD ::= SEQUENCE { id CL.&id({SetD}), val CL.&T({SetD}{@.id}) }
+MsgE ::= SEQUENCE { id CL.&id({Empty}), val CL.&T({Empty}{@.id}) }
+-- one level up and two levels up
+Deep ::= SEQUENCE { top CL.&id({SetD}),
+	mid SEQUENCE { a SEQUENCE { v CL.&T({SetD}{@...top}) } } }
+Deep2 ::= SEQUENCE { id CL.&id({SetX}),
+	mid SEQUENCE { v CL.&T({SetX}{@..id}) } }
+-- a CHOICE, a SET, a list
+Ch ::= CHOICE { a SEQUENCE { id CL.&id({SetD}), v CL.&T({SetD}{@.id}) },
+	b INTEGER }
+Sw ::= SET { id CL.&id({SetD}), v CL.&T({SetD}{@id}) OPTIONAL }
+So ::= SEQUENCE OF SEQUENCE { id CL.&id({SetX}), v CL.&T({SetX}{@.id}) }
+-- two open types selected by one id
+Two ::= SEQUENCE { id CL.&id({SetD}), v CL.&T({SetD}{@.id}),
+	v2 CL.&T({SetD}{@.id}) }
+-- an object set that is a parameter
+Par {CL:S} ::= SEQUENCE { id CL.&id({S}), v CL.&T({S}{@.id}),
+	w SEQUENCE { z CL.&T({S}{@..id}) } }
+PX ::= Par {{SetX}}
+PD ::= Par {{SetD}}
+PE ::= Par {{Empty}}
+
+END

@@ -1,0 +1,9 @@
+-- An item of a CharacterStringList is a cstring, a Quadruple, a Tuple or the
+-- reference to a character string value (X.680 41.8), not a number.
+Cl861d DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &v IA5String }
+	WITH SYNTAX { ID &id VAL &v }
+o CL ::= { ID 1 VAL { "a", 5 } }
+S CL ::= { o }
+M ::= SEQUENCE { i CL.&id({S}) }
+END

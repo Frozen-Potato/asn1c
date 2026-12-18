@@ -1,0 +1,8 @@
+-- The same for an OCTET STRING field, a list of one string included.
+Cl861c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &v OCTET STRING }
+	WITH SYNTAX { ID &id VAL &v }
+o CL ::= { ID 1 VAL { "a" } }
+S CL ::= { o }
+M ::= SEQUENCE { i CL.&id({S}) }
+END

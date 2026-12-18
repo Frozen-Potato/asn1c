@@ -9439,6 +9439,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
           opt_ioc->objset->Identifier, sel_cmp);
 
       OUT("\n");
+      OUT("(void)parent_type;\n");
       OUT("return result;\n");
       INDENT(-1);
       OUT("}\n");
@@ -9557,6 +9558,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 
 
       OUT("\n");
+      OUT("(void)parent_type;\n");
       OUT("return result;\n");
       INDENT(-1);
       OUT("}\n");

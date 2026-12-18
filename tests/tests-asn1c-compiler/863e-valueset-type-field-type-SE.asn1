@@ -1,0 +1,6 @@
+-- the type of a value set field written as the notation of a type field of
+-- another class is an open type, which is not allowed there (X.681 14.2 a)
+Vs863e DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C2 ::= CLASS { &T }
+CL ::= CLASS { &id INTEGER UNIQUE, &S C2.&T }
+END

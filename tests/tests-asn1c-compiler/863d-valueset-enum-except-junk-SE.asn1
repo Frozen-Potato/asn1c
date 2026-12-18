@@ -1,0 +1,8 @@
+-- the name below EXCEPT is no enumerator either
+Vs863d DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &E ENUMERATED { a, b } OPTIONAL }
+	WITH SYNTAX { ID &id [E &E] }
+o CL ::= { ID 1 E { ALL EXCEPT q } }
+S CL ::= { o }
+M ::= SEQUENCE { i CL.&id({S}) }
+END

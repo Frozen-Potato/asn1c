@@ -309,6 +309,7 @@ select_Field_Set_crit_type(const asn_TYPE_descriptor_t *parent_type, const void 
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -355,6 +356,7 @@ select_Field_Set_value_type(const asn_TYPE_descriptor_t *parent_type, const void
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -702,6 +704,7 @@ select_Field_Rev_rvalue_type(const asn_TYPE_descriptor_t *parent_type, const voi
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -749,6 +752,7 @@ select_Field_Rev_rcrit_type(const asn_TYPE_descriptor_t *parent_type, const void
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -1234,6 +1238,7 @@ select_Field_Mix_mvalue_type(const asn_TYPE_descriptor_t *parent_type, const voi
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 

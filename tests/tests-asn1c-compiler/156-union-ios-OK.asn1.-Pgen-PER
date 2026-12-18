@@ -171,6 +171,7 @@ select_TotalRegionExtension_value_type(const asn_TYPE_descriptor_t *parent_type,
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 

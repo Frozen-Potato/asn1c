@@ -1927,6 +1927,65 @@ _asn1f_check_unique_fields(arg_t *arg, asn1p_expr_t *set) {
     return 0;
 }
 
+/*
+ * The type of a value or value set field written as the ObjectClassFieldType
+ * CL.&f (X.681 14.1) denotes the Type of the fixed-type field f (14.3). When f
+ * is a type field or a variable-type field the notation is an open type, and
+ * an open type shall not be used, directly or indirectly, in the definition
+ * of the type of a value or value set field of an information object class
+ * (X.681 14.2 a, 14.4).
+ */
+static int
+_asn1f_check_class_field_types(arg_t *arg) {
+	asn1p_expr_t *eclass = arg->expr;
+	asn1p_expr_t *fld;
+
+	TQ_FOR(fld, &(eclass->members), next) {
+		asn1p_expr_t *ft;
+		asn1p_expr_t *oc, *of;
+		const asn1p_ref_t *r;
+		asn1p_ref_t first;
+		if(fld->meta_type != AMT_OBJECTFIELD
+		   || (fld->expr_type != A1TC_CLASSFIELD_FTVFS
+		       && fld->expr_type != A1TC_CLASSFIELD_FTVSFS))
+			continue;
+		ft = TQ_FIRST(&(fld->members));
+		r = ft ? ft->reference : NULL;
+		if(!r || r->comp_count < 2
+		   || r->components[0].lex_type != RLT_CAPITALS
+		   || (r->components[1].lex_type != RLT_AmpUppercase
+		       && r->components[1].lex_type != RLT_Amplowercase))
+			continue;
+		first = *r;
+		first.comp_count = 1;
+		oc = WITH_MODULE(fld->module ? fld->module : arg->mod,
+				 asn1f_lookup_symbol(arg, NULL, &first));
+		if(oc && oc->expr_type == A1TC_REFERENCE && oc->reference)
+			oc = WITH_MODULE(oc->module ? oc->module : arg->mod,
+				asn1f_lookup_symbol(arg, oc->rhs_pspecs,
+						    oc->reference));
+		if(!oc || oc->expr_type != A1TC_CLASSDEF) continue;
+		of = asn1f_lookup_child(oc, r->components[1].name);
+		if(!of || r->comp_count != 2) continue;
+		if(of->expr_type == A1TC_CLASSFIELD_TFS
+		   || of->expr_type == A1TC_CLASSFIELD_VTVFS
+		   || of->expr_type == A1TC_CLASSFIELD_VTVSFS) {
+			FATAL("The type of the field %s of the class %s at line %d "
+			      "is %s.%s, which denotes an open type (the field %s "
+			      "of %s is a %s field): the notation shall not be used "
+			      "in the definition of the type of a value or value "
+			      "set field of a class (X.681 14.2 a, 14.4)",
+			      fld->Identifier, eclass->Identifier, fld->_lineno,
+			      first.components[0].name, of->Identifier,
+			      of->Identifier, oc->Identifier,
+			      of->expr_type == A1TC_CLASSFIELD_TFS
+				  ? "type" : "variable-type value");
+			return -1;
+		}
+	}
+	return 0;
+}
+
 int
 asn1f_parse_class_object(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1936,6 +1995,10 @@ asn1f_parse_class_object(arg_t *arg) {
         FROM_CONSTRAINT,
         FROM_ARITHMETIC,
     } source = FROM_VALUE;
+
+	if(expr->meta_type == AMT_OBJECTCLASS && expr->expr_type == A1TC_CLASSDEF
+	   && _asn1f_check_class_field_types(arg) != 0)
+		return -1;
 
 	if(expr->ioc_table && expr->ioc_table->state == 2)
 		return 0;	/* Already computed (as an operand of another set) */
@@ -2381,7 +2444,7 @@ _asn1f_field_has_class_type(arg_t *arg, const asn1p_expr_t *field) {
         return 0;
     if(!ft || !ft->reference) return 0;
     r = WITH_MODULE(field->module ? field->module : arg->mod,
-                    asn1f_lookup_symbol(arg, NULL, ft->reference));
+                    asn1f_lookup_symbol(arg, ft->rhs_pspecs, ft->reference));
     return r && r->meta_type == AMT_OBJECTCLASS;
 }
 
@@ -2407,6 +2470,28 @@ _asn1f_symbol_class(arg_t *arg, asn1p_expr_t *sym) {
     c = WITH_MODULE(sym->module ? sym->module : arg->mod,
                     asn1f_find_terminal_type(arg, sym));
     return (c && c->meta_type == AMT_OBJECTCLASS) ? c : NULL;
+}
+
+/*
+ * Is `name` an enumerator or a named number of the type of the value set
+ * field (X.680 20.1, 19.1)? The type is written in the class (ENUMERATED
+ * { a, b }, INTEGER { x(1) }) or is a reference to a type that has them.
+ */
+static int
+_asn1f_governor_has_name(arg_t *arg, const asn1p_expr_t *field,
+                         const char *name) {
+    asn1p_expr_t *ft = TQ_FIRST(&field->members);
+    asn1p_expr_t *term, *m;
+    if(!ft) return 0;
+    term = WITH_MODULE(field->module ? field->module : arg->mod,
+                       asn1f_find_terminal_type_ex(arg->asn, arg->ns, ft));
+    if(!term) term = ft;
+    TQ_FOR(m, &(term->members), next) {
+        if(m->Identifier && m->expr_type == A1TC_UNIVERVAL
+           && strcmp(m->Identifier, name) == 0)
+            return 1;
+    }
+    return 0;
 }
 
 /*
@@ -2511,7 +2596,10 @@ _asn1f_check_setting_names(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                     /* the operators */
                 } else {
                     sym = _asn1f_setting_symbol(arg, name);
-                    if(!sym) {
+                    if(!sym && is_vset
+                       && _asn1f_governor_has_name(arg, cell->field, name)) {
+                        /* an enumerator or a named number of the type */
+                    } else if(!sym) {
                         FATAL("The name %s in the setting of the field %s "
                               "of %s at line %d is not defined (X.681 11.7)",
                               name, cell->field->Identifier,
@@ -2960,6 +3048,62 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 					expr->value = nv;
 				}
 				break;
+			}
+		}
+	}
+
+	/*
+	 * A CharacterStringList (X.680 41.8) is a value of a restricted
+	 * character string type: it is read as the string of the same text, as
+	 * for a DEFAULT, so that the table, the check of the identifier field
+	 * and the lookup see one string value. A list whose text is not known
+	 * stays as written; the generator then refuses it.
+	 */
+	if(type_expr && expr->value && expr->value->type == ATV_UNPARSED
+	   && expr->meta_type == AMT_VALUE) {
+		asn1p_expr_t *tt = WITH_MODULE(
+			cell->field->module ? cell->field->module : arg->mod,
+			asn1f_find_terminal_type_ex(arg->asn, arg->ns, type_expr));
+		if(tt && !(tt->expr_type & ASN_STRING_MASK)
+		   && (tt->expr_type == ASN_BASIC_INTEGER
+		       || tt->expr_type == ASN_BASIC_ENUMERATED
+		       || tt->expr_type == ASN_BASIC_BOOLEAN
+		       || tt->expr_type == ASN_BASIC_NULL
+		       || tt->expr_type == ASN_BASIC_REAL
+		       || tt->expr_type == ASN_BASIC_OCTET_STRING
+		       || tt->expr_type == ASN_BASIC_BIT_STRING
+		       || tt->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
+		       || tt->expr_type == ASN_BASIC_RELATIVE_OID)
+		   && expr->value->value.string.buf
+		   && expr->value->value.string.size > 1) {
+			const uint8_t *b = expr->value->value.string.buf + 1;
+			const uint8_t *be = expr->value->value.string.buf
+				+ expr->value->value.string.size;
+			while(b < be && isspace(*b)) b++;
+			if(b < be && *b == '"') {
+				FATAL("The value %s of the field %s of %s at line %d "
+				      "is a list of character strings, which is a "
+				      "value of a restricted character string type "
+				      "only (X.680 41.8); the type of the field is "
+				      "not one",
+				      asn1f_printable_value(expr->value),
+				      cell->field->Identifier, arg->expr->Identifier,
+				      arg->expr->_lineno);
+				if(expr->Identifier != mivr) free(mivr);
+				asn1p_expr_free(expr);
+				return -1;
+			}
+		}
+		if(tt && (tt->expr_type & ASN_STRING_MASK)) {
+			asn1p_value_t *nv = asn1f_charlist_value(arg->asn, arg->ns,
+				arg->expr->module, arg->expr, expr->value,
+				tt->expr_type);
+			if(nv) {
+				asn1p_value_free(expr->value);
+				expr->value = nv;
+				free(expr->Identifier);
+				expr->Identifier =
+					strdup(asn1f_printable_value(nv));
 			}
 		}
 	}

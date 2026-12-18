@@ -1,0 +1,8 @@
+-- 5 is no enumerator: an ENUMERATED value is an identifier (X.680 20.8)
+Vs863c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &E ENUMERATED { a, b } OPTIONAL }
+	WITH SYNTAX { ID &id [E &E] }
+o CL ::= { ID 1 E { 5 } }
+S CL ::= { o }
+M ::= SEQUENCE { i CL.&id({S}) }
+END

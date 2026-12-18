@@ -1,0 +1,8 @@
+-- A Tuple is only for IA5String types (X.680 41.8): the field is a UTF8String.
+Cl861e DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &v UTF8String }
+	WITH SYNTAX { ID &id VAL &v }
+o CL ::= { ID 1 VAL { "a", {0, 1} } }
+S CL ::= { o }
+M ::= SEQUENCE { i CL.&id({S}) }
+END

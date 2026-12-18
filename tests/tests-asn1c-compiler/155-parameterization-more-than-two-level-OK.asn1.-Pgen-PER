@@ -671,6 +671,7 @@ select_ClassItem_color_type(const asn_TYPE_descriptor_t *parent_type, const void
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -717,6 +718,7 @@ select_ClassItem_value_type(const asn_TYPE_descriptor_t *parent_type, const void
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 

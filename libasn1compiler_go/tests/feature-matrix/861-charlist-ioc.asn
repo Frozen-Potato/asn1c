@@ -1,0 +1,46 @@
+-- Row 443: a CharacterStringList in the setting of a field of an object.
+-- A CharacterStringList (X.680 41.8) is a value in the setting of a field of
+-- an object: in a defined syntax, in a default syntax, in a parameterized
+-- object set, as the identifier of a table and in a value set field.
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+pre IA5String ::= "pre"
+fix IA5String ::= "fix"
+
+-- a defined syntax, the strings of an IA5String, a UTF8String and a
+-- NumericString field
+CL ::= CLASS { &name IA5String UNIQUE, &T, &u UTF8String OPTIONAL }
+	WITH SYNTAX { NAME &name TYPE &T [U &u] }
+-- a default syntax: no WITH SYNTAX
+CD ::= CLASS { &name UTF8String UNIQUE, &T, &one IA5String OPTIONAL,
+	&Many IA5String OPTIONAL }
+
+o1 CL ::= { NAME { "a", "b" } TYPE INTEGER U { "q", {0,0,0,65} } }
+-- a value reference and a Tuple in the list
+o2 CL ::= { NAME { pre, fix, {0, 1} } TYPE BOOLEAN }
+d1 CD ::= { &name { "caf", {0,0,0,233} }, &T NULL, &one { "x", "y" },
+	&Many { { "m", "n" } | "o" } }
+
+Set CL ::= { o1 | o2 | { NAME { "i", "n" } TYPE INTEGER } }
+SetD CD ::= { d1 | { &name { "e", "f" }, &T INTEGER, &one { "p" } } }
+
+Msg ::= SEQUENCE { n CL.&name({Set}), v CL.&T({Set}{@n}) }
+MsgD ::= SEQUENCE { n CD.&name({SetD}), v CD.&T({SetD}{@n}) }
+
+-- the identifier alone: a value that is not in the table is refused
+Id ::= SEQUENCE { n CL.&name({Set}) }
+IdD ::= SEQUENCE { n CD.&name({SetD}) }
+IdI ::= SEQUENCE { n CL.&name({Inst2}) }
+
+-- a parameterized object, the actual parameter a list too
+pobj {INTEGER:k} CL ::= { NAME { "k", "z" } TYPE INTEGER }
+pobj2 {IA5String:nm} CL ::= { NAME nm TYPE BOOLEAN }
+SetP CL ::= { pobj{1} | pobj2{{ "c", "d" }} }
+IdP ::= SEQUENCE { n CL.&name({SetP}) }
+
+-- a parameterized object set
+Par {CL:S} ::= SEQUENCE { n CL.&name({S}), v CL.&T({S}{@n}) }
+Inst ::= Par { { o1 | { NAME { "p", "q" } TYPE INTEGER } } }
+Inst2 CL ::= { o1 | { NAME { "p", "q" } TYPE INTEGER } }
+
+END

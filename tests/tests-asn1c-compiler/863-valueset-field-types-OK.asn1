@@ -1,0 +1,40 @@
+-- The setting of a value set field (X.681 9.9, 11.7) whose type is written
+-- in the class as ENUMERATED { ... } or INTEGER { ... } (the elements are the
+-- names of the type), as a parameterized type PT{INTEGER} (X.683 9.2) and as
+-- the type of a fixed-type field of another class (X.681 14.3).
+Vs863 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+PT {T} ::= SEQUENCE { x T }
+C2 ::= CLASS { &num INTEGER (1..10), &Nums INTEGER (1..10) }
+
+CL ::= CLASS {
+	&id INTEGER UNIQUE,
+	&E ENUMERATED { a, b, c } OPTIONAL,
+	&I INTEGER { x(1), y(2) } OPTIONAL,
+	&S PT{INTEGER} OPTIONAL,
+	&N C2.&num OPTIONAL,
+	&M C2.&Nums OPTIONAL
+} WITH SYNTAX { ID &id [E &E] [I &I] [S &S] [N &N] [M &M] }
+
+o1 CL ::= { ID 1 E { a } I { x | 3 } S { { x 1 } | { x 2 } } N { 1 | 2 } M { 3 } }
+o2 CL ::= { ID 2 E { ALL EXCEPT a } I { (x | y) EXCEPT y } }
+o3 CL ::= { ID 3 E { a | b, ... } N { 1..5 } }
+o4 CL ::= { ID 4 }
+
+-- a default syntax, an inline object of the set
+CD ::= CLASS { &id INTEGER UNIQUE, &E ENUMERATED { a, b } OPTIONAL,
+	&S PT{BOOLEAN} OPTIONAL, &N C2.&num OPTIONAL }
+
+d1 CD ::= { &id 1, &E { a }, &S { { x TRUE } }, &N { 4 | 5 } }
+
+Set CL ::= { o1 | o2 | o3 | o4 | { ID 5 E { b } S { { x 3 } } N { 7 } } }
+SetD CD ::= { d1 | { &id 2, &E { a | b }, &N { 1 } } }
+
+Msg ::= SEQUENCE { id CL.&id({Set}) }
+MsgD ::= SEQUENCE { id CD.&id({SetD}) }
+
+-- a parameterized object set
+Par {CL:S} ::= SEQUENCE { id CL.&id({S}) }
+Inst ::= Par { { o1 | { ID 6 E { c } N { 2 } } } }
+
+END

@@ -1,0 +1,9 @@
+-- A list of character strings is a value of a restricted character string
+-- type only (X.680 41.8): the field is an INTEGER.
+Cl861b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &v INTEGER }
+	WITH SYNTAX { ID &id VAL &v }
+o CL ::= { ID 1 VAL { "a", "b" } }
+S CL ::= { o }
+M ::= SEQUENCE { i CL.&id({S}) }
+END

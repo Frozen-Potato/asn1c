@@ -106,6 +106,7 @@ select_Frame_value_type(const asn_TYPE_descriptor_t *parent_type, const void *pa
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 

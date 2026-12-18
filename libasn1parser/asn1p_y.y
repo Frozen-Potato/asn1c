@@ -356,6 +356,8 @@ static asn1p_module_t *currentModule;
 %type	<a_ref>			FieldName
 %type	<a_ref>			DefinedObjectClass
 %type	<a_expr>		ClassField
+%type	<a_expr>		ClassFieldTypeRef
+%type	<a_expr>		ClassFieldTypeRef0
 %type	<a_expr>		ObjectClass
 %type	<a_expr>		DataTypeReference	/* Type1 ::= Type2 */
 %type	<a_expr>		DefinedType
@@ -1372,6 +1374,23 @@ ClassField:
 		asn1p_expr_add($$, tref);
 	}
 
+	/*
+	 * The type of a field written with a reference of capital letters only
+	 * (an ObjectClassFieldType CL.&x, X.681 14.1, or a parameterized type
+	 * PT{INTEGER}, X.683 9.2): the reference is lexically also an object
+	 * class, which the rules above and below take.
+	 */
+	| TOK_valuefieldreference ClassFieldTypeRef optUNIQUE optMarker {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->meta_type = AMT_OBJECTFIELD;
+		$$->expr_type = A1TC_CLASSFIELD_FTVFS;	/* FixedTypeValueFieldSpec */
+		$$->unique = $3;
+		$$->marker = $4;
+		asn1p_expr_add($$, $2);
+	}
+
 	/* VariableTypeValueFieldSpec ::= valuefieldreference FieldName ValueOptionalitySpec ? */
 	| TOK_valuefieldreference FieldName optMarker {
 		$$ = NEW_EXPR();
@@ -1436,6 +1455,17 @@ ClassField:
 		$$->marker = $4;
 	}
 
+	/* The same, a value set field (X.681 9.9) */
+	| TOK_typefieldreference ClassFieldTypeRef optMarker {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->meta_type = AMT_OBJECTFIELD;
+		$$->expr_type = A1TC_CLASSFIELD_FTVSFS;
+		asn1p_expr_add($$, $2);
+		$$->marker = $3;
+	}
+
 	/*  ObjectSetFieldSpec ::= objectsetfieldreference DefinedObjectClass ObjectOptionalitySpec ? */
 	| TOK_typefieldreference DefinedObjectClass optMarker {
 		$$ = NEW_EXPR();
@@ -1445,6 +1475,51 @@ ClassField:
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_OSFS;
 		$$->marker = $3;
+	}
+	;
+
+ClassFieldTypeRef:
+	ClassFieldTypeRef0
+	| ClassFieldTypeRef0 ManyConstraints {
+		$$ = $1;
+		$$->constraints = $2;
+	}
+	;
+
+ClassFieldTypeRef0:
+	TOK_capitalreference '.' ComplexTypeReferenceAmpList {
+		int ret;
+		asn1p_ref_t *ref = $3;
+		ret = asn1p_ref_add_component(ref, $1, RLT_CAPITALS);
+		free($1);
+		checkmem(ret == 0);
+		/* Move the last element in front, as ComplexTypeReference does */
+		{
+			struct asn1p_ref_component_s tmp_comp;
+			tmp_comp = ref->components[ref->comp_count-1];
+			memmove(&ref->components[1], &ref->components[0],
+				sizeof(ref->components[0]) * (ref->comp_count - 1));
+			ref->components[0] = tmp_comp;
+		}
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->reference = ref;
+		$$->expr_type = A1TC_REFERENCE;
+		$$->meta_type = AMT_TYPEREF;
+	}
+	| TOK_capitalreference '{' ActualParameterList '}' {
+		int ret;
+		asn1p_ref_t *ref = asn1p_ref_new(yylineno, currentModule);
+		checkmem(ref);
+		ret = asn1p_ref_add_component(ref, $1, RLT_CAPITALS);
+		free($1);
+		checkmem(ret == 0);
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->reference = ref;
+		$$->rhs_pspecs = $3;
+		$$->expr_type = A1TC_REFERENCE;
+		$$->meta_type = AMT_TYPEREF;
 	}
 	;
 

@@ -1,4 +1,13 @@
 0.9.30-go.30:
+    * Fixed: the select functions of the object set tables of a component
+      relation constraint have no unused parameter (-Wextra), a
+      CharacterStringList (X.680 41.8) is read as the setting of a field of an
+      object (also as an identifier of a table), and the setting of a value
+      set field of an inline ENUMERATED / INTEGER type, of a parameterized type
+      or of the type of a field of another class (X.681 14.3) is accepted; the
+      notation CL.&T of a type field as the type of a value or value set field
+      is refused (X.681 14.2 a) (KNOWN-ISSUES rows 442, 443, 445). Test:
+      check-860, check-861, check-863.
     * Added: the type TIME and the SETTINGS constraint (X.680 38,
       51.10-51.12) are parsed, checked and generated in C for BER, DER, XER,
       CXER, JER, UPER, APER and OER (X.691 32 Table 2 and the MIXED-ENCODING,

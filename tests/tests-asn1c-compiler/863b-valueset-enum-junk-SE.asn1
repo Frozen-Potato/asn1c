@@ -1,0 +1,8 @@
+-- c is no enumerator of the ENUMERATED type of the field (X.681 9.9, 11.7)
+Vs863b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &E ENUMERATED { a, b } OPTIONAL }
+	WITH SYNTAX { ID &id [E &E] }
+o CL ::= { ID 1 E { a | c } }
+S CL ::= { o }
+M ::= SEQUENCE { i CL.&id({S}) }
+END

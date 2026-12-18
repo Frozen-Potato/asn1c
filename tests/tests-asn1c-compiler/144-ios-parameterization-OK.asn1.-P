@@ -165,6 +165,7 @@ select_RegionalExtension_value_type(const asn_TYPE_descriptor_t *parent_type, co
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 

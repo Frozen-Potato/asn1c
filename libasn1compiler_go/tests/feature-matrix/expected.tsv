@@ -180,3 +180,5 @@ ioc-enum-key	OK
 850-home-users	OK
 851-home-clash	REFUSED	asn1cgo: collision in module G851Call
 852-home-pdu	OK
+861-charlist-ioc	OK
+863-valueset-field-types	OK

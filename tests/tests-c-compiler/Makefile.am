@@ -377,6 +377,7 @@ TESTS += check-src/check-832.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-833.-fcompound-names.c
 TESTS += check-src/check-839.-fcompound-names.c
 TESTS += check-src/check-841.-fcompound-names.c
+TESTS += check-src/check-861.-fcompound-names.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

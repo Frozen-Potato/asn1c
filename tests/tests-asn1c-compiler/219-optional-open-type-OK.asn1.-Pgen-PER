@@ -254,6 +254,7 @@ select_Opt_Seq_crit_type(const asn_TYPE_descriptor_t *parent_type, const void *p
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -300,6 +301,7 @@ select_Opt_Seq_sval_type(const asn_TYPE_descriptor_t *parent_type, const void *p
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -641,6 +643,7 @@ select_Opt_Set_tcrit_type(const asn_TYPE_descriptor_t *parent_type, const void *
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -687,6 +690,7 @@ select_Opt_Set_tval_type(const asn_TYPE_descriptor_t *parent_type, const void *p
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 
@@ -1020,6 +1024,7 @@ select_Mand_Seq_mval_type(const asn_TYPE_descriptor_t *parent_type, const void *
 	    }
 	}
 	
+	(void)parent_type;
 	return result;
 }
 

@@ -1,0 +1,9 @@
+-- 99 is outside the INTEGER (1..10) that the field of C2 has (X.681 14.3)
+Vs863f DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C2 ::= CLASS { &num INTEGER (1..10) }
+CL ::= CLASS { &id INTEGER UNIQUE, &N C2.&num OPTIONAL }
+	WITH SYNTAX { ID &id [N &N] }
+o CL ::= { ID 1 N { 1 | 99 } }
+S CL ::= { o }
+M ::= SEQUENCE { i CL.&id({S}) }
+END
