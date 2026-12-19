@@ -191,3 +191,16 @@ ioc-enum-key	OK
 983-deep-open-refused	REFUSED	more than 4 nested SEQUENCE OF or SET OF
 1030-objset-vref	OK
 1033-braced-comp	OK
+1060-dflt-sel-bits	REFUSED	BIT STRING identifier, which the Go backend does not support
+1060-dflt-sel-bool	OK
+1060-dflt-sel-crit	OK
+1060-dflt-sel-id	OK
+1060-dflt-sel-int	OK
+1060-dflt-sel-oct	OK
+1060-dflt-sel-oid	OK
+1060-dflt-sel-reloid	OK
+1060-dflt-sel-str	OK
+1060-dflt-sel-u64	OK
+1060-opt-sel-crit	REFUSED	asn1cgo: open type value of P: the criticality member is an extension addition or OPTIONAL
+1060-opt-sel-id	REFUSED	asn1cgo: open type val of Prm: the id member is an extension addition or OPTIONAL
+1061-class-field-dflt	OK

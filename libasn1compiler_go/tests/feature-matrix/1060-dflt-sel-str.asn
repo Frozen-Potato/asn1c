@@ -1,0 +1,6 @@
+-- Row 486: PrintableString DEFAULT id in open-type envelope (supported).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CE ::= CLASS { &id PrintableString UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S CE ::= { { ID "a" TYPE BOOLEAN } | { ID "b" TYPE INTEGER } }
+P ::= SEQUENCE { id CE.&id({S}) DEFAULT "b", val CE.&Type({S}{@id}) }
+END

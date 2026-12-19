@@ -1,4 +1,14 @@
 0.9.30-go.30:
+    * Fixed: Go: a table selector (the id of an open type) or a criticality with
+      a DEFAULT in the extension root is generated: the member is a plain value
+      in Go, and the default is omitted on the wire. For INTEGER (also held in
+      an INTEGER_t in C), ENUMERATED, BOOLEAN, OBJECT IDENTIFIER, RELATIVE-OID,
+      string and OCTET STRING ids. OPTIONAL members, extension additions, BIT
+      STRING ids and ids beyond the signed 64-bit range are still refused with a
+      message. (KNOWN-ISSUES row 486). Tests: e2e 1060, feature-matrix 1060-*.
+    * Fixed: Go: the code of a DEFAULT member typed by a class field (`b CL.&b
+      DEFAULT TRUE`, no open type) did not compile (a value assigned to a
+      pointer). Tests: e2e 1061, feature-matrix 1061-class-field-dflt.
     * Fixed: C: a component relation constraint whose referenced component (the
       key) has a DEFAULT uses the default value when the key is omitted (X.680
       25.12, 27.4; X.682 10.18): before, the generated selector took the key as

@@ -1,0 +1,6 @@
+-- Row 486: INTEGER DEFAULT id in open-type envelope (supported).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CE ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S CE ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE INTEGER } }
+P ::= SEQUENCE { id CE.&id({S}) DEFAULT 2, val CE.&Type({S}{@id}) }
+END

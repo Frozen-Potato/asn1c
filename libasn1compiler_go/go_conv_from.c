@@ -1014,11 +1014,13 @@ ioc_node_from_body(void *t) {
     const char *id_member = rows[0]->id_member;
     const int pk = rows[0]->id_pred != NULL;   /* the id is no INTEGER */
     int id_wide = pk ? 0 : go_conv_ioc_id_wide(t, id_member);
+    int id_tptr = go_conv_ioc_id_tptr(t, id_member);
     /* how the id is read from the tree: a native id in place, an INTEGER_t
-     * one into the local id_v_ (declared below); an id of another kind is
-     * found by row (row_) from the Flat id */
+     * or DEFAULT pointer one into the local id_v_ (declared below); an id of
+     * another kind is found by row (row_) from the Flat id */
     char *idrd = pk ? go_cstrdup("row_")
-                    : id_wide ? go_cstrdup("id_v_") : go_cfmt("in->%s", id_member);
+                    : (id_wide || id_tptr) ? go_cstrdup("id_v_")
+                                           : go_cfmt("in->%s", id_member);
     int has_crit = (rows[0]->crit_member != NULL);   /* a SEQUENCE without
                                                    * a criticality member
                                                    * has none on either side */
@@ -1032,34 +1034,67 @@ ioc_node_from_body(void *t) {
         /* the Flat id first (a NULL id has no Flat slot), then the row of it */
         for(int i = 0, nm = go_flat_ir_members(t); i < nm; i++) {
             void *m = go_flat_ir_member(t, i);
-            char *ia, *oa, *b;
+            char *b;
             if(strcmp(go_flat_ir_member_token(m), id_member) != 0) continue;
-            ia = go_cfmt("in->%s", id_member);
-            oa = go_cfmt("out->%s", id_member);
-            b = go_flat_ir_member_is_prim(m) ? arm_prim_from(t, m, ia, oa)
-                : go_flat_ir_member_is_nested(m) ? arm_nested_from(t, m, "in->", "out->")
-                                             : arm_ref_from(t, m, ia, oa);
+            b = member_from(t, m, "in->", "out->");
             s = go_ca(s, b);
-            free(b); free(ia); free(oa);
+            free(b);
         }
     } else if(id_wide) {
+        if(id_tptr) {
+            char *_cf = go_cfmt(
+                "    if (!in->%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"member is NULL after decode\");\n",
+                id_member, label, id_member);
+            s = go_ca(s, _cf); free(_cf);
+        }
         char *_cf = go_cfmt("    int64_t id_v_;\n"
                             "    {\n"
                             "        %s v_;\n"
-                            "        if (%s(&in->%s, &v_) != 0)\n"
+                            "        if (%s(%sin->%s, &v_) != 0)\n"
                             "            return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"%s failed\");\n"
                             "        id_v_ = (int64_t)v_;\n"
                             "    }\n"
                             "    out->%s = id_v_;\n",
                             id_wide == 2 ? "uintmax_t" : "intmax_t",
                             id_wide == 2 ? "asn_INTEGER2umax" : "asn_INTEGER2imax",
-                            id_member, label, id_member,
+                            id_tptr ? "" : "&", id_member, label, id_member,
                             id_wide == 2 ? "asn_INTEGER2umax" : "asn_INTEGER2imax",
                             id_member);
         s = go_ca(s, _cf); free(_cf);
+    } else if(id_tptr) {
+        char *_cf = go_cfmt(
+            "    int64_t id_v_ = 0;\n"
+            "    if (in->%s) {\n"
+            "        id_v_ = (int64_t)*in->%s;\n"
+            "    } else {\n"
+            "        for (unsigned ei_ = 0; ei_ < asn_DEF_%s.elements_count; ei_++) {\n"
+            "            if (asn_DEF_%s.elements[ei_].memb_offset == offsetof(%s_t, %s)\n"
+            "                && asn_DEF_%s.elements[ei_].default_value_set) {\n"
+            "                void *tmp_ = NULL;\n"
+            "                if (asn_DEF_%s.elements[ei_].default_value_set(&tmp_) == 0 && tmp_)\n"
+            "                    id_v_ = (int64_t)*(const asn_int_t *)tmp_;\n"
+            "                FREEMEM(tmp_);\n"
+            "                break;\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "    out->%s = id_v_;\n",
+            id_member, id_member, tb_, tb_, tb_, id_member, tb_, tb_, id_member);
+        s = go_ca(s, _cf); free(_cf);
     } else { char *_cf = go_cfmt("    out->%s = (int64_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
-    if(has_crit)
-    { char *_cf = go_cfmt("    out->criticality = (int32_t)in->criticality;\n"); s = go_ca(s, _cf); free(_cf); }
+    if(has_crit) {
+        if(go_conv_ioc_id_tptr(t, rows[0]->crit_member)) {
+            char *_cf = go_cfmt(
+                "    if (!in->%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"member is NULL after decode\");\n"
+                "    out->criticality = (int32_t)*in->%s;\n",
+                rows[0]->crit_member, label, rows[0]->crit_member,
+                rows[0]->crit_member);
+            s = go_ca(s, _cf); free(_cf);
+        } else {
+            char *_cf = go_cfmt("    out->criticality = (int32_t)in->criticality;\n");
+            s = go_ca(s, _cf); free(_cf);
+        }
+    }
     const int vopt = go_conv_ioc_value_opt(cid);
     /* An OPTIONAL open type is a pointer slot (NULL = absent): an absent
      * one leaves the Flat slot NULL; the id was copied above. */
@@ -1069,7 +1104,9 @@ ioc_node_from_body(void *t) {
     { char *_cf = go_cfmt("        int32_t want_pr = 0;\n"); s = go_ca(s, _cf); free(_cf); }
     if(pk) {
         char *acc_ = go_cfmt("out->%s", id_member);
-        char *tacc_ = go_cfmt("in->%s", id_member);
+        char *tacc_ = id_tptr
+                      ? go_cfmt("(*in->%s)", id_member)
+                      : go_cfmt("in->%s", id_member);
         char *td_ = go_conv_ioc_id_td(t, id_member);
         char *rs = go_conv_ioc_row_select(rows, nrows, acc_, tacc_, td_, "");
         s = go_ca(s, rs);

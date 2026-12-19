@@ -1,0 +1,6 @@
+-- Row 486: BIT STRING DEFAULT id in open-type envelope (refused).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CE ::= CLASS { &id BIT STRING UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S CE ::= { { ID '01'B TYPE BOOLEAN } | { ID '10'B TYPE INTEGER } }
+P ::= SEQUENCE { id CE.&id({S}) DEFAULT '10'B, val CE.&Type({S}{@id}) }
+END

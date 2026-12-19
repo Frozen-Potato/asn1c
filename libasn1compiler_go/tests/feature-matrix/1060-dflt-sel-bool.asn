@@ -1,0 +1,6 @@
+-- Row 486: BOOLEAN DEFAULT id in open-type envelope (supported).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CE ::= CLASS { &id BOOLEAN UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S CE ::= { { ID TRUE TYPE BOOLEAN } | { ID FALSE TYPE INTEGER } }
+P ::= SEQUENCE { id CE.&id({S}) DEFAULT TRUE, val CE.&Type({S}{@id}) }
+END

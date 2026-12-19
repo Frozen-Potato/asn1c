@@ -100,6 +100,7 @@ run_one() {
             ../../../tests/tests-asn1c-compiler/982-template-instances-OK.asn1 \
             ../../../tests/tests-asn1c-compiler/983-deep-lists-OK.asn1 \
             ../../../tests/tests-asn1c-compiler/984-default-field-OK.asn1 \
+            1060-dflt-sel.asn \
             ../../../tests/tests-asn1c-compiler/1010-class-OK.asn1 \
             ../../../tests/tests-asn1c-compiler/1011-import-OK.asn1
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
@@ -168,6 +169,7 @@ run_one() {
        "$here/e2e/randenc_test.go" \
        "$here/e2e/uper_test.go" \
        "$here/e2e/uper_faults_test.go" \
+       "$here/e2e/1060_dflt_sel_test.go" \
        "$work/go/"
     # The BMPString / UniversalString helpers are unexported: their test lives
     # in the generated strs package.
@@ -1240,10 +1242,37 @@ run_wide_real() {
     ) || { echo "run-e2e: wide REAL: go test failed" >&2; return 1; }
 }
 
+run_class_field_default() {
+    work="$tmp/class-field-dflt-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 286-class-field-default-OK (PER + JER) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER -gen-JER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" \
+            ../../../tests/tests-asn1c-compiler/286-class-field-default-OK.asn1
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: class-field-default: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/1061_class_field_default_test.go" \
+       "$here/e2e/1061_class_field_default_jer_test.go" \
+       "$work/go/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: class-field-default: go test failed" >&2; return 1; }
+}
+
 run_cycle
 run_cycle3
 run_wide_real_id
 run_wide_real
+run_class_field_default
 run_many_refs_rec
 run_jer_clash
 run_uper_clash

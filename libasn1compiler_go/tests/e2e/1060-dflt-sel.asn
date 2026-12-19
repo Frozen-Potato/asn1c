@@ -1,0 +1,31 @@
+-- Row 486: table selectors with DEFAULT key / criticality in the extension root.
+M1060 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Color1060 ::= ENUMERATED { p, q }
+Crit1060 ::= ENUMERATED { reject, ignore, notify }
+
+CE1060 ::= CLASS { &v Color1060 UNIQUE, &Type }
+SP1060 CE1060 ::= { { &v q, &Type BOOLEAN } | { &v p, &Type INTEGER } }
+Prm1060 ::= SEQUENCE { id CE1060.&v({SP1060}) DEFAULT q, val CE1060.&Type({SP1060}{@id}) }
+
+CE1060I ::= CLASS { &id INTEGER (0..65535) UNIQUE, &Type }
+SP1060I CE1060I ::= { { &id 1, &Type BOOLEAN } | { &id 2, &Type INTEGER } }
+Prm1060Int ::= SEQUENCE { id CE1060I.&id({SP1060I}) DEFAULT 2, val CE1060I.&Type({SP1060I}{@id}) }
+
+CE1060O ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &Type }
+SP1060O CE1060O ::= { { &id {1 2 3}, &Type BOOLEAN } | { &id {1 2 4}, &Type INTEGER } }
+Prm1060Oid ::= SEQUENCE { id CE1060O.&id({SP1060O}) DEFAULT {1 2 4}, val CE1060O.&Type({SP1060O}{@id}) }
+
+CE1060C ::= CLASS { &id INTEGER (0..65535) UNIQUE, &crit Crit1060 DEFAULT reject, &Type }
+SP1060C CE1060C ::= { { &id 1, &crit ignore, &Type BOOLEAN } | { &id 2, &crit reject, &Type INTEGER } }
+Prm1060Crit ::= SEQUENCE { id CE1060C.&id({SP1060C}) DEFAULT 2, criticality CE1060C.&crit({SP1060C}{@id}) DEFAULT reject, value CE1060C.&Type({SP1060C}{@id}) }
+
+CE1060U ::= CLASS { &id INTEGER (0..18446744073709551615) UNIQUE, &Type }
+SP1060U CE1060U ::= { { &id 1, &Type BOOLEAN } | { &id 5, &Type INTEGER } }
+Prm1060U64 ::= SEQUENCE { id CE1060U.&id({SP1060U}) DEFAULT 5, val CE1060U.&Type({SP1060U}{@id}) }
+
+CE1060S ::= CLASS { &id PrintableString UNIQUE, &Type }
+SP1060S CE1060S ::= { { &id "a", &Type BOOLEAN } | { &id "b", &Type INTEGER } }
+Prm1060Str ::= SEQUENCE { id CE1060S.&id({SP1060S}) DEFAULT "b", val CE1060S.&Type({SP1060S}{@id}) }
+
+END

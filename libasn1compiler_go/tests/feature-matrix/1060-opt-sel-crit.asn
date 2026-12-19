@@ -1,0 +1,7 @@
+-- Row 486: OPTIONAL criticality in open-type envelope (refused).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Crit ::= ENUMERATED { reject, ignore, notify }
+CE ::= CLASS { &id INTEGER (0..65535) UNIQUE, &crit Crit DEFAULT reject, &Type } WITH SYNTAX { ID &id [CRIT &crit] TYPE &Type }
+S CE ::= { { ID 1 CRIT ignore TYPE BOOLEAN } | { ID 2 CRIT reject TYPE INTEGER } }
+P ::= SEQUENCE { id CE.&id({S}), criticality CE.&crit({S}{@id}) OPTIONAL, value CE.&Type({S}{@id}) }
+END

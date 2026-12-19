@@ -1,0 +1,6 @@
+-- Row 486: DEFAULT id with the range of an unsigned 64-bit INTEGER, held in an INTEGER_t in C (supported).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CE ::= CLASS { &id INTEGER (0..18446744073709551615) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S CE ::= { { ID 1 TYPE BOOLEAN } | { ID 5 TYPE INTEGER } }
+P ::= SEQUENCE { id CE.&id({S}) DEFAULT 5, val CE.&Type({S}{@id}) }
+END

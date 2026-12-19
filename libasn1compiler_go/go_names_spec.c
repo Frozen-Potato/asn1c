@@ -95,6 +95,9 @@ go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
                     if(mwide) go_flat_last_member_wide();
                     go_flat_last_member_gleaf(lk);
                     go_flat_label_last_member(mem->Identifier);
+                    if(go_member_is_default(mem)
+                       && (mem->marker.flags & EM_INDIRECT) && !star)
+                        go_flat_last_member_tree_ptr();
                     free(tok);
                 }
             } else if(decl) env_cid = go_own(GO_MKID(decl));
@@ -103,6 +106,9 @@ go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
             char *tok = go_mk_member(mem);
             go_flat_member_ref(env_cid, tok, star);
             go_flat_label_last_member(mem->Identifier);
+            if(go_member_is_default(mem)
+               && (mem->marker.flags & EM_INDIRECT) && !star)
+                go_flat_last_member_tree_ptr();
             free(env_cid); free(tok);
         }
     }
@@ -468,6 +474,36 @@ static char *
 go_str_append_vseg(char *s, const char *suffix) {
     s = go_str_append(s, g_vseg);
     return suffix && *suffix ? go_str_append(s, suffix) : s;
+}
+
+/* True when `target` appears after the first extension marker (`...`) in
+ * `seq->members`. */
+static int
+spec_member_in_ext(const asn1p_expr_t *seq, const asn1p_expr_t *target) {
+    asn1p_expr_t *m;
+    int in_ext = 0;
+    if(!seq || !target) return 0;
+    TQ_FOR(m, &(seq->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) {
+            in_ext = 1;
+            continue;
+        }
+        if(m == target) return in_ext;
+    }
+    return 0;
+}
+
+/* True when an id or criticality member of an open-type envelope must be
+ * refused: OPTIONAL and extension additions (including a DEFAULT in an
+ * extension addition) are not supported. A DEFAULT member in the extension
+ * root is accepted (it is a plain value in Go and C fills/omits it). */
+static int
+spec_member_refused_env(const asn1p_expr_t *seq, const asn1p_expr_t *m) {
+    if((m->marker.flags & EM_OMITABLE) != EM_OMITABLE)
+        return 0;
+    if(go_member_is_default(m) && !spec_member_in_ext(seq, m))
+        return 0;
+    return 1;
 }
 
 /* The envelope members of a field-shaped specialization, found from the
@@ -991,11 +1027,10 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
         else if(crit_many)
             what = "more than one member besides the id and the open type "
                    "refers to a class field";
-        else if((id_mem->marker.flags & EM_OMITABLE) == EM_OMITABLE)
+        else if(spec_member_refused_env(seq_terminal, id_mem))
             what = "the id member is an extension addition or OPTIONAL "
                    "(not supported by the Go backend)";
-        else if(crit_mem
-                && (crit_mem->marker.flags & EM_OMITABLE) == EM_OMITABLE)
+        else if(crit_mem && spec_member_refused_env(seq_terminal, crit_mem))
             what = "the criticality member is an extension addition or "
                    "OPTIONAL (not supported by the Go backend)";
         if(cross) {

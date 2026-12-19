@@ -1,0 +1,5 @@
+-- Row 486: DEFAULT members typed by class fields (as in 286-class-field-default-OK).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &i INTEGER UNIQUE, &b BOOLEAN, &s IA5String, &o OCTET STRING }
+P ::= SEQUENCE { a INTEGER, i CL.&i DEFAULT 7, b CL.&b DEFAULT TRUE, s CL.&s DEFAULT "ab", o CL.&o DEFAULT '0A0B'H }
+END

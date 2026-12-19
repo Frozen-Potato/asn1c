@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Color ::= ENUMERATED { p, q }
+CE ::= CLASS { &v Color UNIQUE, &Type }
+SP CE ::= { { &v q, &Type BOOLEAN } | { &v p, &Type INTEGER } }
+Prm ::= SEQUENCE { id CE.&v({SP}) OPTIONAL, val CE.&Type({SP}{@id}) }
+END

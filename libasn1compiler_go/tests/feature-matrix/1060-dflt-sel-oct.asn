@@ -1,0 +1,6 @@
+-- Row 486: OCTET STRING DEFAULT id in open-type envelope (supported).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CE ::= CLASS { &id OCTET STRING UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S CE ::= { { ID '0102'H TYPE BOOLEAN } | { ID '0304'H TYPE INTEGER } }
+P ::= SEQUENCE { id CE.&id({S}) DEFAULT '0304'H, val CE.&Type({S}{@id}) }
+END

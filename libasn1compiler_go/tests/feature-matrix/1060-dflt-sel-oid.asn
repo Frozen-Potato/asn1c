@@ -1,0 +1,6 @@
+-- Row 486: OBJECT IDENTIFIER DEFAULT id in open-type envelope (supported).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CE ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S CE ::= { { ID {1 2 3} TYPE BOOLEAN } | { ID {1 2 4} TYPE INTEGER } }
+P ::= SEQUENCE { id CE.&id({S}) DEFAULT {1 2 4}, val CE.&Type({S}{@id}) }
+END
