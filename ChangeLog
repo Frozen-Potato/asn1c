@@ -1,4 +1,18 @@
 0.9.30-go.30:
+    * Fixed: C: a component relation constraint whose referenced component (the
+      key) has a DEFAULT uses the default value when the key is omitted (X.680
+      25.12, 27.4; X.682 10.18): before, the generated selector took the key as
+      absent and the decoder failed on the DER without it. For INTEGER,
+      ENUMERATED, BOOLEAN, NULL, strings, times, OCTET STRING, BIT STRING,
+      OBJECT IDENTIFIER and RELATIVE-OID keys; REAL and constructed keys are
+      open (row 494). (KNOWN-ISSUES row 487). Test: check-1050.
+    * Fixed: C: a component constrained by a value field of constructed type
+      through a relation constraint (SEQUENCE, SET, CHOICE, SEQUENCE OF, SET OF;
+      inline or named) is compared with the decoded value of the object: before,
+      asn_check_constraints() read the XER text of the table cell as the C
+      structure, so right values were refused and the check could crash (X.682
+      10.19). The selector result has a new last member value_cmp. (KNOWN-ISSUES
+      row 480). Test: check-1051.
     * Fixed: asn1fix: a braced actual parameter that has a component named like
       a parameterized value assignment followed by another parameterized value
       (`W { { p pl { 1 } }, ... }`) is read by its governing type, as the same

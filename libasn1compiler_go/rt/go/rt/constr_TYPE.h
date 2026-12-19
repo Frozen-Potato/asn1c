@@ -220,6 +220,13 @@ typedef struct asn_type_selector_result_s {
      * value, to be decoded when the link is decoded again.
      * Appended last: initialisers of the older shapes still work. */
     unsigned late;
+    /* Set by the selector when value_sptr requires a table-specific
+     * comparator (e.g. an aioc__xer_value cell for a constructed value field,
+     * or a REAL column with +/-0 / base-2 semantics). 0 means use
+     * type_descriptor->op->compare_struct.
+     * Appended last: initialisers of the older shapes still work. */
+    int (*value_cmp)(const struct asn_TYPE_descriptor_s *td,
+                     const void *a, const void *b);
 } asn_type_selector_result_t;
 typedef asn_type_selector_result_t(asn_type_selector_f)(
     const struct asn_TYPE_descriptor_s *parent_type_descriptor,

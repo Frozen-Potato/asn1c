@@ -2127,10 +2127,16 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
         return -1;
     }
     vtd = selected.type_descriptor;
-    if(!vtd || !selected.value_sptr || !vtd->op->compare_struct)
+    if(!vtd || !selected.value_sptr)
         return 0;
-    if(vtd->op->compare_struct(vtd, memb_ptr, selected.value_sptr) == 0)
+    if(selected.value_cmp) {
+        if(selected.value_cmp(vtd, memb_ptr, selected.value_sptr) == 0)
+            return 0;
+    } else if(!vtd->op->compare_struct) {
         return 0;
+    } else if(vtd->op->compare_struct(vtd, memb_ptr, selected.value_sptr) == 0) {
+        return 0;
+    }
     ASN__CTFAIL(app_key, td, sptr,
         "%s: component relation constraint failed, %s is not the value of the "
         "object selected by the referenced component (%s:%d)",

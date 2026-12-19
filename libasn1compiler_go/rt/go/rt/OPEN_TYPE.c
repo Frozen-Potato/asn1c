@@ -116,7 +116,7 @@ open_type_discard(const asn_TYPE_member_t *elm, void **memb_ptr2,
 static asn_type_selector_result_t
 open_type_select(const asn_TYPE_member_t *elm,
                  const asn_TYPE_descriptor_t *td, const void *selptr) {
-    asn_type_selector_result_t r = {0, 0, 0, 0, 0};
+    asn_type_selector_result_t r = {0, 0, 0, 0, 0, 0};
     if(selptr == (const void *)&OPEN_TYPE_outer_late) {
         r.late = 1;
         return r;

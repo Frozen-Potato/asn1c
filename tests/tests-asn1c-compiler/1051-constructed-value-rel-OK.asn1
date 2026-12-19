@@ -1,0 +1,37 @@
+-- OK: Everything is fine
+
+-- Row 480: component relation constraint on a value field of constructed type
+-- (SEQUENCE, SET, CHOICE, SEQUENCE OF, SET OF, inline and named) checks the
+-- member against the object's value decoded from aioc__xer_value.
+
+M1051 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Sub ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL, d INTEGER DEFAULT 5 }
+Bag ::= SET OF INTEGER
+Lst ::= SEQUENCE OF INTEGER
+Cho ::= CHOICE { x INTEGER, y BOOLEAN }
+
+C1051 ::= CLASS {
+	&id   INTEGER UNIQUE,
+	&sub  Sub OPTIONAL,
+	&bag  Bag,
+	&lst  Lst,
+	&cho  Cho,
+	&inl  SEQUENCE { p INTEGER, q SET OF BOOLEAN }
+}
+
+S1051 C1051 ::= {
+	{ &id 1, &sub { a 10 }, &bag { 1, 2 }, &lst { 1, 2 }, &cho x:3, &inl { p 7, q { TRUE, FALSE } } }
+  | { &id 2, &bag { 3, 4 }, &lst { 4, 5 }, &cho y:TRUE, &inl { p 8, q { FALSE } } }
+}
+
+Rec ::= SEQUENCE {
+	id   C1051.&id({S1051}),
+	sub  C1051.&sub({S1051}{@id}) OPTIONAL,
+	bag  C1051.&bag({S1051}{@id}),
+	lst  C1051.&lst({S1051}{@id}),
+	cho  C1051.&cho({S1051}{@id}),
+	inl  C1051.&inl({S1051}{@id})
+}
+
+END

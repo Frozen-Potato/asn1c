@@ -8344,6 +8344,217 @@ open_type_alt_count(const asn1c_ioc_table_and_objset_t *opt_ioc,
 }
 
 /*
+ * True when `memb` has a DEFAULT value (EM_DEFAULT without being just
+ * OPTIONAL; matches go_member_is_default).
+ */
+static int
+selector_member_is_default(const asn1p_expr_t *memb) {
+    return memb && memb->marker.default_value
+           && (memb->marker.flags & (EM_DEFAULT & ~EM_INDIRECT))
+                  == (EM_DEFAULT & ~EM_INDIRECT);
+}
+
+/*
+ * Emit the null-check (or DEFAULT substitution) for an indirect
+ * constraining key member inside select_*_type. An omitted DEFAULT member
+ * has its default value (X.680 25.12, 27.4), so it is not absent in the
+ * sense of X.682 10.18.
+ */
+static void
+emit_selector_default_or_absent(arg_t *arg, asn1p_expr_t *memb) {
+    asn1p_expr_type_e etype;
+    asn1p_value_t *dv;
+
+    if(!selector_member_is_default(memb)) {
+        OUT("if(!memb_ptr) { result.id_absent = 1; return result; }\n");
+        OUT("\n");
+        return;
+    }
+
+    etype = expr_get_type(arg, memb);
+    dv = memb->marker.default_value;
+
+    switch(etype) {
+    case ASN_BASIC_BOOLEAN:
+        OUT("if(!memb_ptr) {\n");
+        INDENT(+1);
+        OUT("static const BOOLEAN_t dfl_val = %s;\n",
+            dv->value.v_integer ? "1" : "0");
+        OUT("memb_ptr = &dfl_val;\n");
+        INDENT(-1);
+        OUT("}\n");
+        OUT("\n");
+        return;
+    case ASN_BASIC_INTEGER:
+    case ASN_BASIC_ENUMERATED: {
+        asn1c_integer_t dv_int = dv->value.v_integer;
+        enum asn1c_fitslong_e fl = asn1c_type_fits_long(arg, memb);
+        OUT("if(!memb_ptr) {\n");
+        INDENT(+1);
+        if(fl == FL_PRESUMED || fl == FL_FITS_SIGNED) {
+            OUT("static const asn_int_t dfl_val = %s;\n",
+                default_c_literal(dv_int));
+        } else if(fl == FL_FITS_UNSIGN) {
+            OUT("static const asn_uint_t dfl_val = %s;\n",
+                default_c_literal(dv_int));
+        } else {
+            emit_default_integer_bytes(arg, dv_int);
+            OUT("static const INTEGER_t dfl_val = { (uint8_t *)defv, sizeof(defv) };\n");
+        }
+        OUT("memb_ptr = &dfl_val;\n");
+        INDENT(-1);
+        OUT("}\n");
+        OUT("\n");
+        return;
+    }
+    case ASN_BASIC_NULL:
+        OUT("if(!memb_ptr) {\n");
+        INDENT(+1);
+        OUT("static const NULL_t dfl_val = 0;\n");
+        OUT("memb_ptr = &dfl_val;\n");
+        INDENT(-1);
+        OUT("}\n");
+        OUT("\n");
+        return;
+    case ASN_BASIC_BIT_STRING: {
+        uint8_t *buf = NULL;
+        int nbits = 0, fatal = 0;
+        const char *why = NULL;
+        if(default_bit_string(arg, memb, &buf, &nbits, NULL, NULL, &why,
+                              &fatal)) {
+            int nbytes = (nbits + 7) / 8;
+            int unused = (8 - nbits % 8) % 8;
+            OUT("if(!memb_ptr) {\n");
+            INDENT(+1);
+            if(nbytes > 0) {
+                int i;
+                OUT("static const uint8_t defv[] = { ");
+                for(i = 0; i < nbytes; i++)
+                    OUT("0x%02x%s", buf[i], (i + 1 < nbytes) ? ", " : "");
+                OUT(" };\n");
+                OUT("static const BIT_STRING_t dfl_val = { (uint8_t *)defv, %d, %d, { 0, 0, 0, 0, 0 } };\n",
+                    nbytes, unused);
+            } else {
+                OUT("static const BIT_STRING_t dfl_val = { 0, 0, 0, { 0, 0, 0, 0, 0 } };\n");
+            }
+            OUT("memb_ptr = &dfl_val;\n");
+            INDENT(-1);
+            OUT("}\n");
+            OUT("\n");
+            free(buf);
+            return;
+        }
+        free(buf);
+        break;
+    }
+    case ASN_BASIC_OBJECT_IDENTIFIER:
+    case ASN_BASIC_RELATIVE_OID: {
+        uint32_t *arcs = NULL;
+        size_t na = 0;
+        const char *why = NULL;
+        int rel = (etype == ASN_BASIC_RELATIVE_OID);
+        if(default_oid_value(arg, memb, rel, &arcs, &na, NULL, &why)) {
+            uint8_t *oct = calloc(na * 5 + 1, 1);
+            size_t n = 0;
+            if(oct) {
+                for(size_t i = 0; i < na; i++) {
+                    uint64_t a = arcs[i];
+                    uint8_t tmp[10];
+                    size_t t = 0;
+                    if(!rel && i == 0) {
+                        a = (uint64_t)arcs[0] * 40 + arcs[1];
+                        i++;
+                    }
+                    do {
+                        tmp[t++] = (uint8_t)(a & 0x7f);
+                        a >>= 7;
+                    } while(a);
+                    while(t) {
+                        uint8_t b = tmp[--t];
+                        oct[n++] = (uint8_t)(t ? (b | 0x80) : b);
+                    }
+                }
+                OUT("if(!memb_ptr) {\n");
+                INDENT(+1);
+                if(n > 0) {
+                    OUT("static const uint8_t defv[] = { ");
+                    for(size_t i = 0; i < n; i++)
+                        OUT("0x%02x%s", oct[i], (i + 1 < n) ? ", " : "");
+                    OUT(" };\n");
+                    OUT("static const %s dfl_val = { (uint8_t *)defv, %zu };\n",
+                        rel ? "RELATIVE_OID_t" : "OBJECT_IDENTIFIER_t", n);
+                } else {
+                    OUT("static const %s dfl_val = { 0, 0 };\n",
+                        rel ? "RELATIVE_OID_t" : "OBJECT_IDENTIFIER_t");
+                }
+                OUT("memb_ptr = &dfl_val;\n");
+                INDENT(-1);
+                OUT("}\n");
+                OUT("\n");
+                free(oct);
+                free(arcs);
+                return;
+            }
+            free(arcs);
+        }
+        break;
+    }
+    case ASN_BASIC_OCTET_STRING:
+        if(dv->type == ATV_BITVECTOR) {
+            int bits = dv->value.binary_vector.size_in_bits;
+            if((bits % 8) == 0) {
+                int nbytes = bits / 8;
+                OUT("if(!memb_ptr) {\n");
+                INDENT(+1);
+                if(nbytes > 0) {
+                    int i;
+                    OUT("static const uint8_t defv[] = { ");
+                    for(i = 0; i < nbytes; i++)
+                        OUT("0x%02x%s",
+                            dv->value.binary_vector.bits[i],
+                            (i + 1 < nbytes) ? ", " : "");
+                    OUT(" };\n");
+                    OUT("static const OCTET_STRING_t dfl_val = { (uint8_t *)defv, %d, { 0, 0, 0, 0, 0 } };\n",
+                        nbytes);
+                } else {
+                    OUT("static const OCTET_STRING_t dfl_val = { 0, 0, { 0, 0, 0, 0, 0 } };\n");
+                }
+                OUT("memb_ptr = &dfl_val;\n");
+                INDENT(-1);
+                OUT("}\n");
+                OUT("\n");
+                return;
+            }
+        }
+        /* fall through for ATV_STRING */
+    default:
+        if(dv->type == ATV_STRING
+           && ((etype & ASN_STRING_MASK) || etype == ASN_BASIC_UTCTime
+               || etype == ASN_BASIC_GeneralizedTime
+               || IS_USEFUL_TIME(etype))) {
+            const char *why = NULL;
+            int fatal = 0;
+            if(default_callbacks_check(arg, memb, &why, &fatal)) {
+                OUT("if(!memb_ptr) {\n");
+                INDENT(+1);
+                emit_default_string_value(arg, etype, dv);
+                OUT("static const OCTET_STRING_t dfl_val = { (uint8_t *)defv, sizeof(defv) - 1, { 0, 0, 0, 0, 0 } };\n");
+                OUT("memb_ptr = &dfl_val;\n");
+                INDENT(-1);
+                OUT("}\n");
+                OUT("\n");
+                return;
+            }
+        }
+        break;
+    }
+
+    /* Unsupported DEFAULT key type: fall back to existing behavior. */
+    OUT("if(!memb_ptr) { result.id_absent = 1; return result; }\n");
+    OUT("\n");
+}
+
+/*
  * -fopen-type-unknown: when no object of the extensible set has the id,
  * select <T>_PR_unknown (OPEN_TYPE_raw). An id that is in the set but whose
  * object has no type keeps the decoding failure.
@@ -9174,7 +9385,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             OUT("select_%s_", c_name(arg).compound_name);
             OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
             INDENT(+1);
-            OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0};\n");
+            OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0, 0};\n");
             OUT("(void)parent_type;\n");
             OUT("(void)parent_sptr;\n");
             {
@@ -9189,7 +9400,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                   at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
                       && !sel_group ? at_res.target : NULL);
               if(!sel_base) return -1;
-              if(constraining_memb->marker.flags & EM_INDIRECT) {
+              if((constraining_memb->marker.flags & EM_INDIRECT)
+                 && !selector_member_is_default(constraining_memb)) {
                 OUT("if(!*(const void *const *)((const char *)%s + offsetof(%s, %s%s)))\n",
                     sel_base, sel_cont, sel_pre, MKID_safe(constraining_memb));
                 OUT("    { result.id_absent = 1; return result; }\n");
@@ -9249,6 +9461,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     if(for_column < 0) {
         FATAL("Can not find referenced object class column %s\n", for_field);
         return -1;
+    }
+    char for_cmp_buf[300];
+    const char *for_cmp = NULL;
+    if(expr->reference->components[1].lex_type == RLT_Amplowercase) {
+        for_cmp = asn1c_ioc_strict_compare_fn(arg, opt_ioc->objset,
+            opt_ioc->ioct, (size_t)for_column, for_cmp_buf,
+            sizeof(for_cmp_buf));
     }
     
     int hasDuplicatedVariable = 0;
@@ -9344,7 +9563,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
       INDENT(+1);
 
-      OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0};\n");
+      OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0, 0};\n");
       OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", MKID(opt_ioc->objset),
         opt_ioc->objset->_type_unique_index);
       OUT("size_t constraining_column = %zu; /* %s */\n", constraining_column, cfield);
@@ -9373,8 +9592,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("const void *memb_ptr = *(const void *const *)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s%s));", sel_pre, MKID_safe(constraining_memb));
-        OUT("if(!memb_ptr) { result.id_absent = 1; return result; }\n");
-        OUT("\n");
+        emit_selector_default_or_absent(arg, constraining_memb);
       }
 
       switch(asn1c_type_fits_long(arg, constraining_memb)) {
@@ -9477,7 +9695,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
       INDENT(+1);
 
-      OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0};\n");
+      OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0, 0};\n");
       OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d;\n", MKID(opt_ioc->objset),
         opt_ioc->objset->_type_unique_index);
       OUT("size_t constraining_column = %zu; /* %s */\n", constraining_column, cfield);
@@ -9506,8 +9724,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("const void *memb_ptr = *(const void *const *)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
         OUT(", %s%s));", sel_pre, MKID_safe(constraining_memb));
-        OUT("if(!memb_ptr) { result.id_absent = 1; return result; }\n");
-        OUT("\n");
+        emit_selector_default_or_absent(arg, constraining_memb);
       }
 
       switch(asn1c_type_fits_long(arg, constraining_memb)) {
@@ -9551,23 +9768,32 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("       && OCTET_STRING_compare(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
         OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
         OUT("        result.presence_index = presence_index;\n");
-        if(expr->reference->components[1].lex_type == RLT_Amplowercase)
+        if(expr->reference->components[1].lex_type == RLT_Amplowercase) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
+          if(for_cmp)
+            OUT("        result.value_cmp = %s;\n", for_cmp);
+        }
         OUT("        break;\n");
         OUT("    }\n");
         OUT("    if(!result.presence_index\n");
         OUT("       && %s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
         OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
         OUT("        result.presence_index = presence_index;\n");
-        if(expr->reference->components[1].lex_type == RLT_Amplowercase)
+        if(expr->reference->components[1].lex_type == RLT_Amplowercase) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
+          if(for_cmp)
+            OUT("        result.value_cmp = %s;\n", for_cmp);
+        }
         OUT("    }\n");
       } else {
         OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
         OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
         OUT("        result.presence_index = presence_index;\n");
-        if(expr->reference->components[1].lex_type == RLT_Amplowercase)
+        if(expr->reference->components[1].lex_type == RLT_Amplowercase) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
+          if(for_cmp)
+            OUT("        result.value_cmp = %s;\n", for_cmp);
+        }
         OUT("        break;\n");
         OUT("    }\n");
       }

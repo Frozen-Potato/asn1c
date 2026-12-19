@@ -1,0 +1,47 @@
+-- OK: Everything is fine
+
+-- Row 487: an omitted DEFAULT key in a component relation constraint has its
+-- default value (X.680 25.12, 27.4), so it is not absent in the sense of
+-- X.682 10.18. Both DER-omitted and app-NULL DEFAULT keys select the default
+-- row; an OPTIONAL key that is missing stays absent.
+
+M1050 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Color ::= ENUMERATED { p, q, r }
+CENUM ::= CLASS { &v Color UNIQUE, &Type }
+SEnum CENUM ::= { { &v p, &Type INTEGER } | { &v q, &Type BOOLEAN } }
+PEnum ::= SEQUENCE { id CENUM.&v({SEnum}) DEFAULT q, val CENUM.&Type({SEnum}{@id}) }
+
+CINT ::= CLASS { &v INTEGER UNIQUE, &Type }
+SInt CINT ::= { { &v 1, &Type BOOLEAN } | { &v 2, &Type INTEGER } }
+PInt ::= SEQUENCE { id CINT.&v({SInt}) DEFAULT 2, val CINT.&Type({SInt}{@id}) }
+
+CBOOL ::= CLASS { &v BOOLEAN UNIQUE, &Type }
+SBool CBOOL ::= { { &v FALSE, &Type INTEGER } | { &v TRUE, &Type BOOLEAN } }
+PBool ::= SEQUENCE { id CBOOL.&v({SBool}) DEFAULT TRUE, val CBOOL.&Type({SBool}{@id}) }
+
+COID ::= CLASS { &v OBJECT IDENTIFIER UNIQUE, &Type }
+SOid COID ::= { { &v { 1 2 3 }, &Type BOOLEAN } | { &v { 1 2 4 }, &Type INTEGER } }
+POid ::= SEQUENCE { id COID.&v({SOid}) DEFAULT { 1 2 3 }, val COID.&Type({SOid}{@id}) }
+
+CSTR ::= CLASS { &v IA5String UNIQUE, &Type }
+SStr CSTR ::= { { &v "a", &Type BOOLEAN } | { &v "b", &Type INTEGER } }
+PStr ::= SEQUENCE { id CSTR.&v({SStr}) DEFAULT "a", val CSTR.&Type({SStr}{@id}) }
+
+PSet ::= SET { id CENUM.&v({SEnum}) DEFAULT q, val CENUM.&Type({SEnum}{@id}) }
+
+POuter ::= SEQUENCE {
+	id CENUM.&v({SEnum}) DEFAULT q,
+	inner SEQUENCE {
+		val CENUM.&Type({SEnum}{@..id})
+	}
+}
+
+PPath ::= SEQUENCE {
+	a SEQUENCE { id CENUM.&v({SEnum}) DEFAULT q },
+	val CENUM.&Type({SEnum}{@a.id})
+}
+
+POpt ::= SEQUENCE { id CENUM.&v({SEnum}) OPTIONAL, val CENUM.&Type({SEnum}{@id}) }
+
+END
