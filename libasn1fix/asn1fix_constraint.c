@@ -952,6 +952,30 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
         arg_t tmparg;
 
         asn1p_value_t *subtype = ct->containedSubtype;
+        if(arg->expr->meta_type == AMT_VALUESET) {
+            /*
+             * An element of a value set is a value or a type (X.680 51.2):
+             * the name of an information object set or object, which has
+             * parameters or not (X.683 9.2, 9.3, 9.4), is neither.
+             */
+            asn1p_expr_t *gov;
+            int kind;
+            if(arg->expr->_mark & TM_BROKEN) return -1;
+            gov = asn1f_find_terminal_type(arg, arg->expr);
+            kind = (gov && gov->meta_type != AMT_OBJECTCLASS)
+                   ? asn1f_ref_names_object_or_set(arg, get_reference_from(ct))
+                   : 0;
+            if(kind) {
+                FATAL("\"%s\" at line %d is an information object%s, not a "
+                      "value set or a type: it cannot be an element of the "
+                      "value set %s (X.680 16.7, 51.2, X.683 9.2, 9.3)",
+                      asn1f_printable_reference(get_reference_from(ct)),
+                      ct->_lineno, kind == 1 ? " set" : "",
+                      arg->expr->Identifier);
+                arg->expr->_mark |= TM_BROKEN;
+                return -1;
+            }
+        }
         asn1p_expr_t *actuals = subtype->type == ATV_TYPE
             ? subtype->value.v_type->rhs_pspecs : NULL;
         rtype = asn1f_lookup_symbol(arg, actuals ? actuals : arg->expr->rhs_pspecs,

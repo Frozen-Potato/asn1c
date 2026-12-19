@@ -1,6 +1,7 @@
 #include "asn1fix_internal.h"
 #include "asn1fix.h"
 #include <asn1print.h>
+#include <asn1_buffer.h>
 #include <limits.h>
 
 /* Print everything to stderr */
@@ -1705,14 +1706,67 @@ asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out, char **text,
 }
 
 /*
+ * The instance of a parameterized value (set) assignment as it is written in
+ * the use: "rep { 3, Li (SIZE (1)) }", not the name "rep_P0" that the
+ * compiler gives it (X.683 9.2, 9.7).
+ */
+static const char *
+value_instance_name(const asn1p_expr_t *top, char *buf, size_t size) {
+	abuf *ab = abuf_new();
+	const asn1p_expr_t *ap;
+	int first = 1;
+
+	if(!ab) return top->Identifier;
+	abuf_str(ab, top->Identifier);
+	abuf_str(ab, " {");
+	if(top->rhs_pspecs) {
+		TQ_FOR(ap, &top->rhs_pspecs->members, next) {
+			abuf_str(ab, first ? " " : ", ");
+			first = 0;
+			if(ap->meta_type == AMT_VALUE && ap->value)
+				abuf_str(ab, asn1f_printable_value(ap->value));
+			else {
+				abuf *tb = abuf_new();
+				const char *tt;
+				if(!tb) continue;
+				asn1print_type_append(tb, (asn1p_expr_t *)(uintptr_t)ap);
+				tt = tb->buffer ? tb->buffer : "";
+				while(isspace((unsigned char)*tt)) tt++;
+				abuf_str(ab, tt);
+				abuf_free(tb);
+			}
+		}
+	}
+	abuf_str(ab, " }");
+	snprintf(buf, size, "%s", ab->buffer ? ab->buffer : "");
+	abuf_free(ab);
+	return buf;
+}
+
+static int
+is_value_instance(const asn1p_expr_t *top) {
+	return top->spec_index >= 0 && top->Identifier && top->lhs_params
+	       && (top->meta_type == AMT_VALUE || top->meta_type == AMT_VALUESET);
+}
+
+/*
  * " in the instance X" for a member of an instance of a parameterized type,
  * so the message names what made the DEFAULT wrong.
  */
 static const char *
 default_instance_of(const asn1p_expr_t *expr, char *buf, size_t size) {
 	const asn1p_expr_t *top = expr;
+	char name[120];
 	while(top->parent_expr) top = top->parent_expr;
 	if(top->spec_index < 0 || !top->Identifier) return "";
+	if(is_value_instance(top)) {
+		snprintf(buf, size, " (the instance %s of the parameterized "
+			"value assignment %s, actual parameters at line %d)",
+			value_instance_name(top, name, sizeof(name)),
+			top->Identifier,
+			top->rhs_pspecs ? top->rhs_pspecs->_lineno : top->_lineno);
+		return buf;
+	}
 	snprintf(buf, size, " (a member of the instance %s_P%d of the "
 		"parameterized type %s, actual parameters at line %d)",
 		top->Identifier, top->spec_index, top->Identifier,
@@ -1756,6 +1810,64 @@ value_has_dummy_name(const asn1p_expr_t *expr, const asn1p_value_t *dv) {
 		i = j - 1;
 	}
 	return 0;
+}
+
+/*
+ * The text of a value of an instance of a parameterized value assignment for
+ * a message: the dummy references of the template are replaced by the actual
+ * parameters of the use (X.683 9.7), as the value of the instance is.
+ */
+static const char *
+instance_value_text(const asn1p_expr_t *expr, asn1p_value_t *dv, char *buf,
+		    size_t size) {
+	const asn1p_expr_t *top = expr;
+	const char *t;
+	size_t n, i, j;
+	abuf *ab;
+	while(top->parent_expr) top = top->parent_expr;
+	if(!is_value_instance(top) || !top->rhs_pspecs
+	   || !value_has_dummy_name(expr, dv))
+		return asn1f_printable_value(dv);
+	ab = abuf_new();
+	if(!ab) return asn1f_printable_value(dv);
+	t = (const char *)dv->value.string.buf;
+	n = (size_t)dv->value.string.size;
+	for(i = 0; i < n; i++) {
+		if(t[i] == '"') {
+			for(j = i + 1; j < n && t[j] != '"'; j++) ;
+			abuf_add_bytes(ab, t + i, (j < n ? j + 1 : n) - i);
+			i = j;
+			continue;
+		}
+		if(isalpha((unsigned char)t[i])
+		   && !(i && (isalnum((unsigned char)t[i - 1]) || t[i - 1] == '-'))) {
+			const asn1p_expr_t *ap = TQ_FIRST(&top->rhs_pspecs->members);
+			const asn1p_expr_t *hit = NULL;
+			int k;
+			for(j = i; j < n && (isalnum((unsigned char)t[j])
+					     || t[j] == '-'); j++)
+				;
+			for(k = 0; k < top->lhs_params->params_count && ap;
+			    k++, ap = TQ_NEXT(ap, next)) {
+				const char *a = top->lhs_params->params[k].argument;
+				if(a && strlen(a) == j - i && !memcmp(a, t + i, j - i)
+				   && (top->lhs_params->params[k].governor
+				       || top->lhs_params->params[k].governor_expr)
+				   && ap->meta_type == AMT_VALUE && ap->value)
+					hit = ap;
+			}
+			if(hit)
+				abuf_str(ab, asn1f_printable_value(hit->value));
+			else
+				abuf_add_bytes(ab, t + i, j - i);
+			i = j - 1;
+			continue;
+		}
+		abuf_add_bytes(ab, t + i, 1);
+	}
+	snprintf(buf, size, "%s", ab->buffer ? ab->buffer : "");
+	abuf_free(ab);
+	return buf;
 }
 
 static int unbrace_value(const asn1p_value_t *, const char **, const char **);
@@ -2142,7 +2254,8 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 	asn1p_value_t *dv = is_val ? expr->value : expr->marker.default_value;
 	const char *kind = is_val ? "value" : "DEFAULT";
 	const char *what = "";
-	char instbuf[160];
+	char instbuf[320];
+	char vbuf[512];
 	int bad = 0;
 
 	if(!dv)
@@ -2171,7 +2284,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			FATAL("The %s %s of \"%s\" at line %d%s is not a value of "
 				"%s (X.680 38.3, 38.4)",
 				param_of ? "actual parameter" : kind,
-				asn1f_printable_value(dv),
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?",
 				expr->_lineno,
 				default_instance_of(expr, instbuf, sizeof(instbuf)),
@@ -2182,7 +2295,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			FATAL("The %s %s of \"%s\" at line %d%s is outside the "
 				"subtype of its type (X.680 51.2 - 51.12)",
 				param_of ? "actual parameter" : kind,
-				asn1f_printable_value(dv),
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?",
 				expr->_lineno,
 				default_instance_of(expr, instbuf, sizeof(instbuf)));
@@ -2242,7 +2355,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
 					"is not a value of its governor %s: NULL "
 					"(X.683 8.12, X.680 24.3)",
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					param_of, expr->_lineno,
 					param_gov ? param_gov : "NULL");
@@ -2250,7 +2363,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				FATAL("The %s %s of \"%s\" at line %d%s is not a value "
 					"of its NULL type: NULL (X.680 %s, 24.3)",
 					kind,
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					expr->_lineno,
 					default_instance_of(expr, instbuf, sizeof(instbuf)),
@@ -2263,7 +2376,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
 					"is not a value of its governor %s: %s "
 					"(X.683 8.12, X.680 %s)",
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					param_of, expr->_lineno,
 					param_gov ? param_gov
@@ -2280,7 +2393,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				FATAL("The %s %s of \"%s\" at line %d%s is not a value "
 					"of its %s type: %s (X.680 %s, %s)",
 					kind,
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					expr->_lineno,
 					default_instance_of(expr, instbuf, sizeof(instbuf)),
@@ -2308,7 +2421,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d is a %s, "
 				"which can only be used in value notation for %s, "
 				"not its governor %s (X.683 8.12, X.680 41.8)",
-				asn1f_printable_value(dv),
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?",
 				param_of, expr->_lineno,
 				dv->type == ATV_TUPLE ? "Tuple" : "Quadruple",
@@ -2319,7 +2432,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			FATAL("The %s %s of \"%s\" at line %d%s is a %s, which can "
 				"only be used in value notation for %s (X.680 41.8)",
 				kind,
-				asn1f_printable_value(dv),
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?", expr->_lineno,
 				default_instance_of(expr, instbuf, sizeof(instbuf)),
 				dv->type == ATV_TUPLE ? "Tuple" : "Quadruple",
@@ -2349,7 +2462,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
 					"has a Quadruple or a Tuple of a kind its governor %s "
 					"does not allow (X.683 8.12, X.680 41.8)",
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					param_of, expr->_lineno,
 					param_gov ? param_gov : "?");
@@ -2361,7 +2474,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					"types, a Tuple only for IA5String types "
 					"(X.680 41.8)",
 					kind,
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					expr->_lineno,
 					default_instance_of(expr, instbuf, sizeof(instbuf)));
@@ -2372,7 +2485,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			FATAL("The %s %s of \"%s\" at line %d is not a "
 			      "CharacterStringList (X.680 41.8)",
 			      param_of ? "actual parameter" : kind,
-			      asn1f_printable_value(dv),
+			      instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 			      expr->Identifier ? expr->Identifier : "?", expr->_lineno);
 			return -1;
 		}
@@ -2393,7 +2506,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
 				"has a comma that no component value precedes or follows "
 				"for its governor %s (X.683 8.12, X.680 26.3)",
-				asn1f_printable_value(dv),
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?",
 				param_of, expr->_lineno,
 				param_gov ? param_gov : "?");
@@ -2403,7 +2516,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				"a SequenceOfValue is a list of values "
 				"(X.680 26.3)",
 				kind,
-				asn1f_printable_value(dv),
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?",
 				expr->_lineno,
 				default_instance_of(expr, instbuf, sizeof(instbuf)));
@@ -2418,7 +2531,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					"is a CONTAINING value, which is only valid for BIT STRING "
 					"or OCTET STRING, not its governor %s "
 					"(X.683 8.12, X.680 22.3, 23.3)",
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					param_of, expr->_lineno,
 					param_gov ? param_gov : "?");
@@ -2427,7 +2540,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					"which is only valid for BIT STRING or OCTET STRING "
 					"(X.680 22.3, 23.3)",
 					kind,
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					expr->_lineno,
 					default_instance_of(expr, instbuf, sizeof(instbuf)));
@@ -2534,7 +2647,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d: "
 					"the value cannot be checked against its governor %s "
 					"(X.683 8.12, X.680 21.5, 51.4.2)",
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?",
 					param_of, expr->_lineno,
 					param_gov ? param_gov : "REAL");
@@ -2542,7 +2655,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				FATAL("The DEFAULT %s of \"%s\" at line %d: the value cannot "
 					"be checked against the subtype of the type (X.680 "
 					"21.5, 51.4.2)",
-					asn1f_printable_value(dv),
+					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 					expr->Identifier ? expr->Identifier : "?", expr->_lineno);
 			}
 			return -1;
@@ -2619,7 +2732,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
 				"is not a value of its governor %s%s "
 				"(X.683 8.12, X.680 51.2 - 51.7)",
-				asn1f_printable_value(dv),
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?",
 				param_of, expr->_lineno,
 				param_gov ? param_gov : "?",
@@ -2629,7 +2742,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				"subtype of its type%s; it must be a value of the type "
 				"including its constraints (X.680 %s, 51.2 - 51.7)",
 				kind,
-				asn1f_printable_value(dv),
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?", expr->_lineno,
 				default_instance_of(expr, instbuf, sizeof(instbuf)),
 				what,

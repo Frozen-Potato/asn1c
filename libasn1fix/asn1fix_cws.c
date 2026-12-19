@@ -528,11 +528,42 @@ _ot_root_rows(const asn1p_ioc_table_t *t) {
     return t->extensible ? t->root_rows : t->rows;
 }
 
+/* The compilation of the object set being evaluated, for the references */
+static arg_t *g_ot_arg;
+static int _asn1f_unique_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
+                              asn1p_expr_t *b);
+
+/*
+ * Whether two rows are one object: all the fields have the same values. A
+ * value reference stands for the value it is assigned (X.680 16.2), so the
+ * object that names kk is the object that has the number kk stands for.
+ */
+static int
+_ot_row_same(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
+    int m = asn1p_ioc_row_match(a, b);
+    if(m == 0) return 1;
+    if(m != 1 || !g_ot_arg) return 0;
+    for(size_t i = 0; i < a->columns; i++) {
+        asn1p_expr_t *va = a->column[i].value;
+        asn1p_expr_t *vb = b->column[i].value;
+        if(!va && !vb) continue;
+        if(!va || !vb) return 0;
+        if(asn1p_expr_compare(va, vb) == 0) continue;
+        if(va->value && vb->value
+           && (va->value->type == ATV_REFERENCED
+               || vb->value->type == ATV_REFERENCED)
+           && _asn1f_unique_same(g_ot_arg, a->column[i].field, va, vb))
+            continue;
+        return 0;
+    }
+    return 1;
+}
+
 static int
 _ot_has(const asn1p_ioc_row_t *const *rows, size_t n,
         const asn1p_ioc_row_t *row) {
     for(size_t i = 0; i < n; i++) {
-        if(asn1p_ioc_row_match(rows[i], row) == 0) return 1;
+        if(_ot_row_same(rows[i], row)) return 1;
     }
     return 0;
 }
@@ -1039,9 +1070,13 @@ static int
 _asn1f_parse_object_set_arithmetic(arg_t *arg, asn1p_expr_t *expr,
                                    asn1p_expr_t *eclass) {
     asn1p_ioc_table_t *result;
+    arg_t *saved_ot_arg;
 
     expr->ioc_table->state = 1;
+    saved_ot_arg = g_ot_arg;
+    g_ot_arg = arg;
     result = _objset_eval(arg, expr, eclass, expr->constraints);
+    g_ot_arg = saved_ot_arg;
     if(!result) {
         asn1p_ioc_table_free(expr->ioc_table);
         expr->ioc_table = NULL;
@@ -3383,6 +3418,44 @@ _asn1f_find_pset(arg_t *arg, asn1p_module_t *from, const char *name,
         mod = asn1f_lookup_in_imports(arg, mod, ident);
     }
     return NULL;
+}
+
+/*
+ * Whether the reference names an information object set (1) or an information
+ * object (2), parameterized or not (X.681 11.1, 12.1), found where the name
+ * is assigned and not by instantiating it. 0 when it names something else or
+ * is not found.
+ */
+int
+asn1f_ref_names_object_or_set(arg_t *arg, const asn1p_ref_t *ref) {
+    asn1p_module_t *mod = arg->mod;
+    asn1p_expr_t *m = NULL;
+    const char *name;
+    int hops;
+
+    if(!ref || ref->comp_count != 1) return 0;
+    name = ref->components[0].name;
+    for(hops = 0; hops < 8 && mod; hops++) {
+        m = asn1f_lookup_in_module(mod, name);
+        if(m) break;
+        mod = asn1f_lookup_in_imports(arg, mod, name);
+    }
+    if(!m) return 0;
+    if(_asn1f_is_pset(m)) return 1;
+    if(m->lhs_params) return 0;
+    if(m->meta_type == AMT_VALUESET || m->meta_type == AMT_VALUE) {
+        arg_t tmp = *arg;
+        asn1p_expr_t *t;
+        int saved = errno;
+        tmp.mod = m->module ? m->module : arg->mod;
+        tmp.expr = m;
+        t = asn1f_find_terminal_type(&tmp, m);
+        errno = saved;
+        if(t && t->meta_type == AMT_OBJECTCLASS
+           && t->expr_type == A1TC_CLASSDEF)
+            return m->meta_type == AMT_VALUESET ? 1 : 2;
+    }
+    return 0;
 }
 
 /* The text between the braces of "{ --PSET-- body }" */

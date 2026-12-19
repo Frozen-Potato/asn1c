@@ -1,0 +1,35 @@
+-- OK: a braced actual parameter that has a component named like a
+-- parameterized value assignment (p1033) followed by another parameterized
+-- value (pl1033 { 1 }) is read by the governing type, as the same text is in
+-- an assignment or a DEFAULT (X.683 9.2, 9.6, 8.3, X.680 25.3 NamedValue).
+BracedComp1033 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Q1033 ::= SEQUENCE { p1033 SEQUENCE OF INTEGER, k INTEGER DEFAULT 4 }
+	R1033 ::= SEQUENCE { q Q1033, n INTEGER }
+	p1033 { INTEGER : x } INTEGER ::= 5
+	pl1033 { INTEGER : x } SEQUENCE OF INTEGER ::= { x, 2 }
+
+	-- the same text as the value of an assignment and as a DEFAULT
+	v1 Q1033 ::= { p1033 pl1033 { 1 } }
+	Y1 ::= SEQUENCE { f Q1033 DEFAULT { p1033 pl1033 { 1 } } }
+
+	W1 { Q1033 : q } ::= SEQUENCE { f Q1033 DEFAULT q }
+	X1 ::= W1 { { p1033 pl1033 { 1 } } }
+	X2 ::= W1 { { p1033 pl1033 { 3 }, k 5 } }
+
+	-- several of them
+	W2 { Q1033 : q, Q1033 : r } ::= SEQUENCE { f Q1033 DEFAULT q, g Q1033 DEFAULT r }
+	X3 ::= W2 { { p1033 pl1033 { 1 } }, { p1033 pl1033 { 3 } } }
+
+	-- deeper
+	W3 { R1033 : r } ::= SEQUENCE { f R1033 DEFAULT r }
+	X4 ::= W3 { { q { p1033 pl1033 { 1 } }, n 3 } }
+
+	-- SEQUENCE OF such values
+	W4 { SEQUENCE OF Q1033 : l } ::= SEQUENCE { f SEQUENCE OF Q1033 DEFAULT l }
+	X5 ::= W4 { { { p1033 pl1033 { 1 } }, { p1033 pl1033 { 2 }, k 7 } } }
+
+	-- governed by an earlier dummy parameter
+	W5 { T, T : v } ::= SEQUENCE { f T DEFAULT v }
+	X6 ::= W5 { Q1033, { p1033 pl1033 { 1 } } }
+END

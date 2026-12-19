@@ -1,0 +1,8 @@
+-- Fixer refuses: the same with named sets.
+ObjSetEmptyN1030 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL1030 ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	A317 CL1030 ::= { { ID 3 TYPE BOOLEAN } | { ID 17 TYPE INTEGER } }
+	B17 CL1030 ::= { { ID 17 TYPE BOOLEAN } }
+	T1 ::= SEQUENCE { id CL1030.&id({ A317 ^ B17 }) }
+END

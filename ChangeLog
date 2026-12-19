@@ -1,4 +1,20 @@
 0.9.30-go.30:
+    * Fixed: asn1fix: a braced actual parameter that has a component named like
+      a parameterized value assignment followed by another parameterized value
+      (`W { { p pl { 1 } }, ... }`) is read by its governing type, as the same
+      text is in an assignment or a DEFAULT (KNOWN-ISSUES row 475). Test: 1033.
+    * Fixed: asn1fix: an information object set written as an element of a value
+      set (`VS INTEGER ::= { A{3, 4} }`) gives one message that it is an object
+      set, with the line; below EXCEPT it was accepted and is refused now
+      (KNOWN-ISSUES row 476). Test: check-1031.
+    * Fixed: asn1fix: the message for a value of an instance of a parameterized
+      value assignment outside its subtype prints the value with the actual
+      parameters and the instance as it is written in the use (KNOWN-ISSUES row
+      477). Test: check-1032.
+    * Fixed: asn1fix: EXCEPT, ^ and union of object sets treat an object that
+      names a value reference as the object with that value, so the table of the
+      generated C has the right objects (KNOWN-ISSUES rows 478, 479). Test:
+      check-1030.
     * Fixed: asn1fix, C, Go: a table constraint whose class is an alias of a
       class or an instance of a parameterized class (also chains of aliases
       and imported aliases) is resolved; C no longer writes a type for such a

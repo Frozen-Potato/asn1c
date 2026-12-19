@@ -818,6 +818,7 @@ static int literalize_actual(arg_t *arg, asn1p_expr_t *ap);
 static const asn1p_value_t *g_root_value;
 static asn1p_expr_t *g_root_type;
 static asn1p_expr_t *find_param_template(arg_t *arg, const char *name);
+static asn1p_expr_t *template_of_instance(arg_t *arg, const asn1p_expr_t *inst);
 static asn1p_expr_t *typed_root(arg_t *arg, asn1p_expr_t *type);
 
 static asn1p_expr_t *find_value_template(arg_t *arg, const char *name);
@@ -868,13 +869,37 @@ text_names_template(arg_t *arg, const asn1p_value_t *v) {
  * (X.683 8.3: the Governor), seen from the module of the assignment, or NULL.
  */
 static asn1p_expr_t *
-param_governor_type(arg_t *arg, const asn1p_expr_t *tmpl, int k) {
+param_governor_type(arg_t *arg, const asn1p_expr_t *tmpl, int k,
+                    const asn1p_expr_t *pspecs) {
 	const struct asn1p_param_s *pm;
 	asn1p_expr_t *gt = NULL;
+	int dummy = -1;
 	if(!tmpl || !tmpl->lhs_params || k >= tmpl->lhs_params->params_count)
 		return NULL;
 	pm = &tmpl->lhs_params->params[k];
-	if(pm->governor) {
+	if(pm->governor && pm->governor->comp_count == 1) {
+		/* the governor is an earlier dummy reference (X.683 8.3) */
+		int j;
+		for(j = 0; j < k; j++) {
+			const char *a = tmpl->lhs_params->params[j].argument;
+			if(a && !strcmp(a, pm->governor->components[0].name))
+				dummy = j;
+		}
+	}
+	if(dummy >= 0) {
+		const asn1p_expr_t *ap = pspecs ? TQ_FIRST(&pspecs->members) : NULL;
+		int j;
+		for(j = 0; ap && j < dummy; j++) ap = TQ_NEXT(ap, next);
+		if(ap && ap->meta_type == AMT_TYPEREF && ap->reference) {
+			int saved = errno;
+			asn1p_module_t *am = ap->module ? ap->module : arg->mod;
+			gt = WITH_MODULE(am,
+				asn1f_lookup_symbol(arg, NULL, ap->reference));
+			errno = saved;
+		} else if(ap && ap->meta_type == AMT_TYPE) {
+			gt = (asn1p_expr_t *)(uintptr_t)ap;
+		}
+	} else if(pm->governor) {
 		int saved = errno;
 		gt = WITH_MODULE(tmpl->module,
 			asn1f_lookup_symbol(arg, NULL, pm->governor));
@@ -905,7 +930,7 @@ expand_pspecs_instances_of(arg_t *arg, asn1p_expr_t *pspecs, int depth,
 			 * component or a use by that type (X.683 8.3, 9.6).
 			 */
 			asn1p_expr_t *gt = text_names_template(arg, ap->value)
-				? param_governor_type(arg, tmpl, k) : NULL;
+				? param_governor_type(arg, tmpl, k, pspecs) : NULL;
 			const asn1p_value_t *sv = g_root_value;
 			asn1p_expr_t *st = g_root_type;
 			if(gt) { g_root_type = gt; g_root_value = ap->value; }
@@ -935,6 +960,27 @@ find_value_template(arg_t *arg, const char *name) {
 			return ex->lhs_params && ex->meta_type == AMT_VALUE
 				? ex : NULL;
 		mod = asn1f_lookup_in_imports(arg, mod, name);
+	}
+	return NULL;
+}
+
+/* The parameterized assignment that the instance is a specialization of. */
+static asn1p_expr_t *
+template_of_instance(arg_t *arg, const asn1p_expr_t *inst) {
+	asn1p_module_t *mod;
+	asn1p_expr_t *byname;
+	if(inst->Identifier) {
+		byname = find_param_template(arg, inst->Identifier);
+		if(byname && is_specialization_of(arg, inst, byname))
+			return byname;
+	}
+	if(!arg->asn) return NULL;
+	TQ_FOR(mod, &arg->asn->modules, mod_next) {
+		asn1p_expr_t *m;
+		TQ_FOR(m, &mod->members, next) {
+			if(m->lhs_params && is_specialization_of(arg, inst, m))
+				return m;
+		}
 	}
 	return NULL;
 }
@@ -2105,6 +2151,18 @@ asn1f_expand_value_instances(arg_t *arg) {
 			&& expr->reference->comp_count == 1 ? expr->reference : NULL;
 		asn1p_expr_t *tmpl = er
 			? find_param_template(arg, er->components[0].name) : NULL;
+		/*
+		 * An instance and each member of it keep the actual parameters
+		 * the instance was made with, not the reference: their template
+		 * is the assignment of the name of the instance that it is a
+		 * specialization of, whose governors read the braced actuals.
+		 */
+		if(!tmpl && expr->rhs_pspecs
+		   && (expr->rhs_pspecs->_mark & TM_PSPECS_INHERITED)) {
+			const asn1p_expr_t *top = expr;
+			while(top->parent_expr) top = top->parent_expr;
+			if(top->spec_index >= 0) tmpl = template_of_instance(arg, top);
+		}
 		if(expand_pspecs_instances_of(arg, expr->rhs_pspecs, 0, tmpl))
 			ret = -1;
 	}

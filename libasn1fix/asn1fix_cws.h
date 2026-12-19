@@ -14,6 +14,12 @@ int asn1f_parse_class_object(arg_t *arg);
  */
 int asn1f_object_set_is_arithmetic(arg_t *arg, const asn1p_constraint_t *ct);
 
+/*
+ * 1 when the reference names an information object set, 2 an information
+ * object (parameterized or not), 0 otherwise; nothing is instantiated.
+ */
+int asn1f_ref_names_object_or_set(arg_t *arg, const asn1p_ref_t *ref);
+
 /* Make the object set expressions of table constraints into sets. */
 int asn1f_hoist_table_object_sets(arg_t *arg);
 int asn1f_resolve_parameterized_sets(arg_t *arg);

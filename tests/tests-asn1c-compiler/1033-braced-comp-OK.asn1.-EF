@@ -1,0 +1,57 @@
+BracedComp1033 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Q1033 ::= SEQUENCE {
+    p1033	 [0] IMPLICIT SEQUENCE OF INTEGER,
+    k	 [1] IMPLICIT INTEGER DEFAULT 4
+}
+
+R1033 ::= SEQUENCE {
+    q	 [0] IMPLICIT Q1033,
+    n	 [1] IMPLICIT INTEGER
+}
+
+p1033{INTEGER:x} INTEGER ::= 5
+
+pl1033{INTEGER:x} SEQUENCE OF INTEGER ::= { x, 2 }
+
+v1 Q1033 ::= { p1033 { 1, 2 } }
+
+Y1 ::= SEQUENCE {
+    f	 [0] IMPLICIT Q1033 DEFAULT { p1033 { 1, 2 } }
+}
+
+W1{Q1033:q} ::= SEQUENCE {
+    f	 Q1033 DEFAULT q
+}
+
+X1 ::= W1{{ p1033 { 1, 2 } }}
+
+X2 ::= W1{{ p1033 { 3, 2 }, k 5 }}
+
+W2{Q1033:q, Q1033:r} ::= SEQUENCE {
+    f	 Q1033 DEFAULT q,
+    g	 Q1033 DEFAULT r
+}
+
+X3 ::= W2{{ p1033 { 1, 2 } }, { p1033 { 3, 2 } }}
+
+W3{R1033:r} ::= SEQUENCE {
+    f	 R1033 DEFAULT r
+}
+
+X4 ::= W3{{ q { p1033 { 1, 2 } }, n 3 }}
+
+W4{ SEQUENCE OF Q1033:l} ::= SEQUENCE {
+    f	 SEQUENCE OF Q1033 DEFAULT l
+}
+
+X5 ::= W4{{ { p1033 { 1, 2 } }, { p1033 { 2, 2 }, k 7 } }}
+
+W5{T, T:v} ::= SEQUENCE {
+    f	 T DEFAULT v
+}
+
+X6 ::= W5{ Q1033, { p1033 { 1, 2 } }}
+
+END

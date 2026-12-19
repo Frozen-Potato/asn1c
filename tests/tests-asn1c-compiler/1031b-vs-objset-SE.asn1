@@ -1,0 +1,7 @@
+-- Fixer refuses: an information object set is no value set and no type.
+VsObjSet1031 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL1031 ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	A1031 CL1031 ::= { { ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER } }
+	VS1031 INTEGER ::= { 1 | A1031 }
+END

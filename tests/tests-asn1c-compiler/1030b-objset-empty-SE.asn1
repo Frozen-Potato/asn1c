@@ -1,0 +1,10 @@
+-- Fixer refuses: the objects of B differ from those of A in the TYPE field, so
+-- the intersection is empty and an empty inextensible set shall not be used
+-- in a table constraint (X.681 12.3, 15.12). The named sets do the same.
+ObjSetEmpty1030 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL1030 ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	A1030 { INTEGER : x, INTEGER : y } CL1030 ::= { { ID x TYPE BOOLEAN } | { ID y TYPE INTEGER } }
+	B1030 { INTEGER : x } CL1030 ::= { { ID x TYPE BOOLEAN } }
+	T1 ::= SEQUENCE { id CL1030.&id({ A1030{3, 17} ^ B1030{17} }) }
+END

@@ -1,0 +1,9 @@
+-- Fixer refuses: the value of the instance has two elements and its type has
+-- SIZE (1) (X.683 9.7, X.680 51.5). The message names the use, not the
+-- template.
+ValInstMsg1032 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Li1032 ::= SEQUENCE OF INTEGER
+	rep1032 { INTEGER : v, Y } Y ::= { v, v }
+	use1032 Li1032 ::= rep1032 { 3, Li1032 (SIZE(1)) }
+END

@@ -1,0 +1,148 @@
+ObjSetVref1030 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL1030 ::= CLASS {
+    &id	 INTEGER (1..20) UNIQUE,
+    &Type	
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+kk INTEGER ::= 17
+
+A1030{INTEGER:x, INTEGER:y} ::= CL1030 (CONSTRAINED BY { --PSET-- {  ID x TYPE BOOLEAN } | { ID y TYPE INTEGER } })
+
+B1030{INTEGER:x} ::= CL1030 (CONSTRAINED BY { --PSET-- {  ID x TYPE INTEGER } })
+
+C1030{INTEGER:x} ::= CL1030 (CONSTRAINED BY { --PSET-- {  ID x TYPE BOOLEAN } })
+
+A317 CL1030 ::= {{ ID 3 TYPE BOOLEAN } | { ID 17 TYPE INTEGER }}
+
+A3k CL1030 ::= {{ ID 3 TYPE BOOLEAN } | { ID kk TYPE INTEGER }}
+
+B17 CL1030 ::= {{ ID 17 TYPE INTEGER }}
+
+Bk CL1030 ::= {{ ID kk TYPE INTEGER }}
+
+C17 CL1030 ::= {{ ID 17 TYPE BOOLEAN }}
+
+P1 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-21-1})
+}
+
+N1 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-22-2})
+}
+
+P2 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-23-3})
+}
+
+N2 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-24-4})
+}
+
+P3 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-25-5})
+}
+
+N3 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-26-6})
+}
+
+P4 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-27-7})
+}
+
+N4 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-28-8})
+}
+
+P5 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-29-9})
+}
+
+N5 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-30-10})
+}
+
+P6 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-31-11})
+}
+
+N6 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-32-12})
+}
+
+P7 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-33-13})
+}
+
+N7 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-34-14})
+}
+
+C1 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-35-15})
+}
+
+C2 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-36-16})
+}
+
+S1 CL1030 ::= { A1030{3, kk} EXCEPT  B1030{17}}
+
+S2 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID kk TYPE INTEGER }) EXCEPT ({ ID 17 TYPE INTEGER })}
+
+P8 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({S1})
+}
+
+N8 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({S2})
+}
+
+P9 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-41-17})
+}
+
+N9 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1030.&id ({ObjectSet-42-18})
+}
+
+ObjectSet-21-1 CL1030 ::= {({  ID   3  TYPE BOOLEAN } | { ID   17  TYPE INTEGER }) EXCEPT ({  ID  kk  TYPE INTEGER })}
+
+ObjectSet-22-2 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID 17 TYPE INTEGER }) EXCEPT ({ ID kk TYPE INTEGER })}
+
+ObjectSet-23-3 CL1030 ::= {({  ID   3  TYPE BOOLEAN } | { ID   kk  TYPE INTEGER }) EXCEPT ({  ID  17  TYPE INTEGER })}
+
+ObjectSet-24-4 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID kk TYPE INTEGER }) EXCEPT ({ ID 17 TYPE INTEGER })}
+
+ObjectSet-25-5 CL1030 ::= {({  ID   3  TYPE BOOLEAN } | { ID   kk  TYPE INTEGER }) ^ ({  ID  17  TYPE INTEGER })}
+
+ObjectSet-26-6 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID kk TYPE INTEGER }) ^ ({ ID 17 TYPE INTEGER })}
+
+ObjectSet-27-7 CL1030 ::= {({  ID   3  TYPE BOOLEAN } | { ID   kk  TYPE INTEGER }) EXCEPT ({  ID  kk  TYPE INTEGER })}
+
+ObjectSet-28-8 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID kk TYPE INTEGER }) EXCEPT ({ ID kk TYPE INTEGER })}
+
+ObjectSet-29-9 CL1030 ::= {({  ID   3  TYPE BOOLEAN } | { ID   17  TYPE INTEGER }) ^ ({  ID  kk  TYPE INTEGER })}
+
+ObjectSet-30-10 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID 17 TYPE INTEGER }) ^ ({ ID kk TYPE INTEGER })}
+
+ObjectSet-31-11 CL1030 ::= {(({  ID  3  TYPE BOOLEAN } | { ID   kk  TYPE INTEGER }) EXCEPT ({  ID  17  TYPE INTEGER })) | ({  ID  5  TYPE BOOLEAN })}
+
+ObjectSet-32-12 CL1030 ::= {(({ ID 3 TYPE BOOLEAN } | { ID kk TYPE INTEGER }) EXCEPT ({ ID 17 TYPE INTEGER })) | ({  ID  5  TYPE BOOLEAN })}
+
+ObjectSet-33-13 CL1030 ::= {({  ID   3  TYPE BOOLEAN } | { ID   17  TYPE INTEGER }) EXCEPT ({  ID  kk  TYPE INTEGER }),...}
+
+ObjectSet-34-14 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID 17 TYPE INTEGER }) EXCEPT ({ ID kk TYPE INTEGER }),...}
+
+ObjectSet-35-15 CL1030 ::= {({  ID   3  TYPE BOOLEAN } | { ID   17  TYPE INTEGER }) EXCEPT ({  ID  17  TYPE BOOLEAN })}
+
+ObjectSet-36-16 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID 17 TYPE INTEGER }) EXCEPT ({ ID 17 TYPE BOOLEAN })}
+
+ObjectSet-41-17 CL1030 ::= {({  ID   3  TYPE BOOLEAN } | { ID   kk  TYPE INTEGER }) | ({  ID  17  TYPE INTEGER })}
+
+ObjectSet-42-18 CL1030 ::= {({ ID 3 TYPE BOOLEAN } | { ID kk TYPE INTEGER }) | ({ ID 17 TYPE INTEGER })}
+
+END
