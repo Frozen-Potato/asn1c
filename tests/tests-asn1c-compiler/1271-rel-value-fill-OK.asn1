@@ -1,0 +1,72 @@
+-- OK: Everything is fine
+
+-- Row 509: the random fill of a member typed by a value field with a component
+-- relation constraint (n CL.&n({SetA}{@id})) takes the value of the row that
+-- the id selects (X.682 10.19, 10.20), so the filled value passes
+-- asn_check_constraints(). Ids and value fields of several types, an id before
+-- and after the member, OPTIONAL and DEFAULT members and ids, a field absent
+-- in the selected row, an extensible set, extension additions, a [[ ]] group,
+-- a SET and the id one and two levels up.
+
+M1271 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS {
+	&id INTEGER UNIQUE,
+	&n INTEGER,
+	&b BOOLEAN,
+	&o OCTET STRING,
+	&q SEQUENCE { x INTEGER (0..99), y BOOLEAN },
+	&opt INTEGER OPTIONAL,
+	&dflt INTEGER DEFAULT 7
+} WITH SYNTAX { ID &id N &n B &b O &o Q &q [OPT &opt] [DFLT &dflt] }
+SetA CL ::= {
+	{ ID 1 N 10 B TRUE O '0A'H Q { x 5, y TRUE } OPT 100 DFLT 70 } |
+	{ ID 2 N 20 B FALSE O '0B0C'H Q { x 6, y FALSE } } |
+	{ ID 3 N 30 B TRUE O ''H Q { x 7, y TRUE } OPT 300 DFLT 9 }
+}
+SetX CL ::= {
+	{ ID 1 N 10 B TRUE O '0A'H Q { x 5, y TRUE } } |
+	{ ID 2 N 20 B FALSE O '0B0C'H Q { x 6, y FALSE } },
+	...
+}
+
+Flat ::= SEQUENCE { id CL.&id({SetA}), n CL.&n({SetA}{@id}) }
+After ::= SEQUENCE { n CL.&n({SetA}{@id}), id CL.&id({SetA}) }
+Multi ::= SEQUENCE {
+	id CL.&id({SetA}), n CL.&n({SetA}{@id}), b CL.&b({SetA}{@id}),
+	o CL.&o({SetA}{@id}), q CL.&q({SetA}{@id})
+}
+Opt ::= SEQUENCE {
+	id CL.&id({SetA}), n CL.&n({SetA}{@id}) OPTIONAL, b CL.&b({SetA}{@id}) OPTIONAL
+}
+OptId ::= SEQUENCE { id CL.&id({SetA}) OPTIONAL, n CL.&n({SetA}{@id}) OPTIONAL }
+-- a field absent in the selected row
+Absent ::= SEQUENCE { id CL.&id({SetA}), opt CL.&opt({SetA}{@id}) OPTIONAL }
+AbsentM ::= SEQUENCE {
+	id CL.&id({SetA}), opt CL.&opt({SetA}{@id}), dflt CL.&dflt({SetA}{@id})
+}
+Dflt ::= SEQUENCE { id CL.&id({SetA}), dflt CL.&dflt({SetA}{@id}) DEFAULT 7 }
+-- an extensible set, an extension addition, a [[ ]] group, a SET
+Ext ::= SEQUENCE { id CL.&id({SetX}), n CL.&n({SetX}{@id}), b CL.&b({SetX}{@id}) }
+ExtAdd ::= SEQUENCE { id CL.&id({SetA}), ..., n CL.&n({SetA}{@id}) }
+Grp ::= SEQUENCE {
+	id CL.&id({SetA}), ..., [[ n CL.&n({SetA}{@id}), b CL.&b({SetA}{@id}) ]]
+}
+Set ::= SET { n CL.&n({SetA}{@id}), id CL.&id({SetA}), q CL.&q({SetA}{@id}) }
+-- the id one and two levels up
+Up ::= SEQUENCE { id CL.&id({SetA}), in SEQUENCE { n CL.&n({SetA}{@..id}), z BOOLEAN } }
+Up2 ::= SEQUENCE { in SEQUENCE { z BOOLEAN, n CL.&n({SetA}{@..id}) }, id CL.&id({SetA}) }
+Dot ::= SEQUENCE { in SEQUENCE { id CL.&id({SetA}), n CL.&n({SetA}{@.id}) } }
+
+-- ids of other types
+CLE ::= CLASS {
+	&id ENUMERATED { red, green, blue } UNIQUE, &n INTEGER, &t BOOLEAN
+} WITH SYNTAX { ID &id N &n T &t }
+SetE CLE ::= { { ID red N 1 T TRUE } | { ID blue N 2 T FALSE } }
+En ::= SEQUENCE { id CLE.&id({SetE}), n CLE.&n({SetE}{@id}), t CLE.&t({SetE}{@id}) }
+CLO ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &n INTEGER, &o OCTET STRING }
+	WITH SYNTAX { ID &id N &n O &o }
+SetO CLO ::= { { ID {1 2 3} N 11 O '01'H } | { ID {1 2 4 5} N 12 O '0203'H } }
+Oi ::= SEQUENCE { id CLO.&id({SetO}), n CLO.&n({SetO}{@id}), o CLO.&o({SetO}{@id}) }
+
+END

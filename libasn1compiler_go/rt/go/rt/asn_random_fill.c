@@ -82,6 +82,26 @@ asn__ioc_set_value(const asn_TYPE_descriptor_t *td, void *st,
            ? -1 : 0;
 }
 
+/*
+ * Make st (a filled value of td) the value of the cell of the column of key
+ * that holds value_sptr, which a type selector gave: the value of the row
+ * a component relation constraint ({S}{@id}) selects. Returns 0 if it is done.
+ */
+int
+asn_random_fill_cell(const asn_TYPE_descriptor_t *td, void *st,
+                     const asn_ioc_key_t *key, const void *value_sptr) {
+    size_t row;
+
+    if(!key || !key->set || !value_sptr || !st) return -1;
+    for(row = 0; row < key->set->rows_count; row++) {
+        const asn_ioc_cell_t *cell =
+            &key->set->rows[row * key->set->columns_count + key->column];
+        if(cell->value_sptr == value_sptr && asn__ioc_drawable(cell))
+            return asn__ioc_set_value(td, st, cell);
+    }
+    return -1;
+}
+
 const asn_encoding_constraints_t *
 asn_random_fill_constraints(const asn_TYPE_descriptor_t *td,
                             const asn_encoding_constraints_t *constr,

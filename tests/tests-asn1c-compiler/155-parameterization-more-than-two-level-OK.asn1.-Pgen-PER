@@ -675,6 +675,8 @@ select_ClassItem_color_type(const asn_TYPE_descriptor_t *parent_type, const void
 	return result;
 }
 
+static const asn_ioc_key_t asn_IOK_color_1 = { asn_IOS_ClassItem_1, 1 };
+
 static int
 memb_color_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
@@ -816,7 +818,7 @@ asn_TYPE_member_t asn_MBR_ClassItem_1[] = {
 		.tag_mode = 0,
 		.type = &asn_DEF_Color,
 		.type_selector = select_ClassItem_color_type,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_color_constr_3, .general_constraints =  memb_color_constraint_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_color_constr_3, .general_constraints =  memb_color_constraint_1, .jer_constraints = 0, .ioc_key = &asn_IOK_color_1 },
 		0, 0, /* No default value */
 		.name = "color"
 		},

@@ -3837,6 +3837,17 @@ SEQUENCE__open_fill(const asn_TYPE_descriptor_t *td, void *st,
 }
 
 /*
+ * A member typed by a value field with a component relation constraint
+ * ({S}{@id}): its value is that of the row the id selects (its ioc_key says
+ * the column), so it is filled after the id.
+ */
+static int
+SEQUENCE__fill_rel_value(const asn_TYPE_member_t *elm) {
+    return elm->type_selector && !(elm->flags & ATF_OPEN_TYPE)
+           && elm->encoding_constraints.ioc_key;
+}
+
+/*
  * A member that needs the structure holding it while it is filled: an open
  * type, a [[ ]] group whose components are selected by an id outside it,
  * and a member typed by a component outside it (each reads the holder
@@ -3846,6 +3857,7 @@ SEQUENCE__open_fill(const asn_TYPE_descriptor_t *td, void *st,
 static int
 SEQUENCE__fill_deferred(const asn_TYPE_member_t *elm) {
     return (elm->flags & (ATF_OPEN_TYPE | ATF_OUTER_REF))
+           || SEQUENCE__fill_rel_value(elm)
            || ((elm->flags & ATF_EXTENSION_GROUP)
                && (elm->flags & ATF_GROUP_OUTER));
 }
@@ -3923,6 +3935,50 @@ SEQUENCE__outer_fill(const asn_TYPE_member_t *elm, void *st,
     if(res.code == ARFILL_OK) return 1;
     SEQUENCE__open_clear(elm, st);
     return res.code == ARFILL_FAILED ? -1 : 0;
+}
+
+/*
+ * Fill a member typed by a value field with a component relation constraint
+ * with the value of the row that the id selects. When no row is selected (an
+ * extensible set, a row without a value in the column), no value is required
+ * and the plain random value stays.
+ * Returns 1 when filled, 0 when left absent or not yet possible (the id is
+ * absent), -1 on failure.
+ */
+static int
+SEQUENCE__rel_fill(const asn_TYPE_descriptor_t *td, void *st,
+                   const asn_TYPE_member_t *elm, size_t max_length) {
+    asn_type_selector_result_t sel;
+    asn_random_fill_result_t res;
+    void *memb_ptr;
+    void **memb_ptr2;
+
+    sel = elm->type_selector(td, st);
+    if(sel.id_absent || sel.late) return 0;
+
+    if(elm->flags & ATF_POINTER) {
+        memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+    } else {
+        memb_ptr = (char *)st + elm->memb_offset;
+        memb_ptr2 = &memb_ptr;
+    }
+    res = asn_random_fill_member(elm->type, memb_ptr2,
+                                 &elm->encoding_constraints, max_length);
+    if(res.code == ARFILL_FAILED) return -1;
+    if(res.code != ARFILL_OK) return 0;
+    if(sel.type_descriptor && sel.value_sptr && *memb_ptr2) {
+        if(asn_random_fill_cell(elm->type, *memb_ptr2,
+                                elm->encoding_constraints.ioc_key,
+                                sel.value_sptr)) {
+            /* Not a value that can be set: a plain random value again */
+            ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
+            res = asn_random_fill_member(elm->type, memb_ptr2,
+                                         &elm->encoding_constraints,
+                                         max_length);
+            if(res.code == ARFILL_FAILED) return -1;
+        }
+    }
+    return 1;
 }
 
 static asn_random_fill_result_t
@@ -4007,7 +4063,12 @@ SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
                            ? max_length - result_ok.length : 0;
                 if(round == 0) {
                     SEQUENCE__open_clear(elm, st);    /* Earlier attempt */
-                    if(elm->optional && asn_random_between(0, 4) == 2) {
+                    /* An absent member with a DEFAULT is the DEFAULT, which
+                     * the row of the id may not have */
+                    if(elm->optional
+                       && !(SEQUENCE__fill_rel_value(elm)
+                            && elm->default_value_set)
+                       && asn_random_between(0, 4) == 2) {
                         done[edx] = 1;
                         ndone++;
                         progress = 1;
@@ -4018,6 +4079,10 @@ SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
                 if(!room && !elm->optional) room = 1;
                 if(elm->flags & ATF_OPEN_TYPE) {
                     r = SEQUENCE__open_fill(td, st, elm, room);
+                    if(r < 0) return result_failed;
+                } else if(SEQUENCE__fill_rel_value(elm)
+                          && !(elm->flags & ATF_OUTER_REF)) {
+                    r = SEQUENCE__rel_fill(td, st, elm, room);
                     if(r < 0) return result_failed;
                 } else {
                     r = SEQUENCE__outer_fill(elm, st, room);

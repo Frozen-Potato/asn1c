@@ -1,0 +1,107 @@
+M1270 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C1270 ::= CLASS {
+    &id	 INTEGER (0..255) UNIQUE,
+    &Type	
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+S1270 C1270 ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE SEQUENCE OF BOOLEAN } | { ID 3 TYPE SEQUENCE { a INTEGER (0..9), b BOOLEAN } } | { ID 4 TYPE SET { p INTEGER (0..9), q BOOLEAN OPTIONAL } } | { ID 5 TYPE CHOICE { x NULL, y BOOLEAN } } | { ID 6 TYPE ENUMERATED { red, green } } | { ID 7 TYPE SEQUENCE { n SEQUENCE { b BOOLEAN }, c CHOICE { p BOOLEAN, q INTEGER (0..3) } } } | { ID 8 TYPE SEQUENCE OF BOOLEAN }}
+
+T1270 C1270 ::= {{ ID 1 TYPE SEQUENCE OF BOOLEAN } | { ID 2 TYPE SEQUENCE { a INTEGER (0..9), b BOOLEAN } } | { ID 3 TYPE ENUMERATED { red, green } } | { ID 4 TYPE CHOICE { x NULL, y BOOLEAN } }}
+
+A1 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    o	 C1270.&Type ({S1270}{@id})
+}
+
+A2 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    o	 C1270.&Type ({S1270}{@id})
+}
+
+A3 ::= SET {
+    id	 C1270.&id ({S1270}),
+    o	 C1270.&Type ({S1270}{@id})
+}
+
+A4 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    o	 C1270.&Type ({S1270}{@id}) OPTIONAL
+}
+
+A5 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    o	 C1270.&Type ({S1270}{@id}),
+    p	 C1270.&Type ({S1270}{@id})
+}
+
+B1 ::= SEQUENCE {
+    id	 C1270.&id ({T1270}),
+    o	 C1270.&Type ({T1270}{@id})
+}
+
+B2 ::= SEQUENCE {
+    id	 C1270.&id ({T1270}),
+    o	 C1270.&Type ({T1270}{@id})
+}
+
+N1 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    in	 SEQUENCE {
+        o	 C1270.&Type ({S1270}{@..id})
+    }
+}
+
+N2 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    c	 CHOICE {
+        v	 C1270.&Type ({S1270}{@id}),    
+        z	 BOOLEAN
+    }
+}
+
+N3 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    l	 SEQUENCE OF C1270.&Type ({S1270}{@id})
+}
+
+E1 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    ...,
+    o	 C1270.&Type ({S1270}{@id})
+}
+
+E2 ::= SEQUENCE {
+    id	 C1270.&id ({S1270}),
+    ...,
+ SEQUENCE {
+        o	 C1270.&Type ({S1270}{@id})
+    } OPTIONAL
+}
+
+END
+
+M1270B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C1270B ::= CLASS {
+    &id	 INTEGER (0..255) UNIQUE,
+    &Type	
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+S1270B C1270B ::= {{ ID 1 TYPE SEQUENCE OF BOOLEAN } | { ID 2 TYPE SEQUENCE { a INTEGER (0..9), b BOOLEAN } } | { ID 3 TYPE ENUMERATED { red, green } }}
+
+V1 ::= SEQUENCE {
+    id	 C1270B.&id ({S1270B}),
+    o	 C1270B.&Type ({S1270B}{@id})
+}
+
+V2 ::= SEQUENCE {
+    id	 C1270B.&id ({S1270B}),
+    o	 C1270B.&Type ({S1270B}{@id})
+}
+
+END

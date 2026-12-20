@@ -258,6 +258,8 @@ select_Opt_Seq_crit_type(const asn_TYPE_descriptor_t *parent_type, const void *p
 	return result;
 }
 
+static const asn_ioc_key_t asn_IOK_crit_1 = { asn_IOS_S_1, 1 };
+
 static int
 memb_crit_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
@@ -414,7 +416,7 @@ static asn_TYPE_member_t asn_MBR_Opt_Seq_1[] = {
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_Crit,
 		.type_selector = select_Opt_Seq_crit_type,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_crit_constr_3, .general_constraints =  memb_crit_constraint_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_crit_constr_3, .general_constraints =  memb_crit_constraint_1, .jer_constraints = 0, .ioc_key = &asn_IOK_crit_1 },
 		0, 0, /* No default value */
 		.name = "crit"
 		},
@@ -647,6 +649,8 @@ select_Opt_Set_tcrit_type(const asn_TYPE_descriptor_t *parent_type, const void *
 	return result;
 }
 
+static const asn_ioc_key_t asn_IOK_tcrit_1 = { asn_IOS_S_1, 1 };
+
 static int
 memb_tcrit_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
@@ -803,7 +807,7 @@ static asn_TYPE_member_t asn_MBR_Opt_Set_1[] = {
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_Crit,
 		.type_selector = select_Opt_Set_tcrit_type,
-		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_tcrit_constr_3, .general_constraints =  memb_tcrit_constraint_1, .jer_constraints = 0 },
+		{ .oer_constraints = 0, .per_constraints = &asn_PER_memb_tcrit_constr_3, .general_constraints =  memb_tcrit_constraint_1, .jer_constraints = 0, .ioc_key = &asn_IOK_tcrit_1 },
 		0, 0, /* No default value */
 		.name = "tcrit"
 		},

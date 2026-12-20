@@ -8,6 +8,7 @@
 /* Forward declarations */
 struct asn_TYPE_descriptor_s;
 struct asn_encoding_constraints_s;
+struct asn_ioc_key_s;
 
 /*
  * Initialize a structure with random data according to the type specification
@@ -60,6 +61,17 @@ const struct asn_encoding_constraints_s *asn_random_fill_constraints(
     const struct asn_TYPE_descriptor_s *td,
     const struct asn_encoding_constraints_s *memb_constraints,
     struct asn_encoding_constraints_s *tmp);
+
+/*
+ * Make *struct_ptr, a filled value of td, the value of the cell of the column
+ * of key (asn_ioc_key_t) that holds value_sptr: the value that the row a
+ * component relation constraint ({S}{@id}) selects has in the column of the
+ * component (asn_type_selector_result_t.value_sptr). Returns 0 if it is done,
+ * -1 if not (the value is then undefined: fill it again).
+ */
+int asn_random_fill_cell(const struct asn_TYPE_descriptor_s *td,
+                         void *struct_ptr, const struct asn_ioc_key_s *key,
+                         const void *value_sptr);
 
 /*
  * Maximum redraws of a member whose WITH COMPONENT(S) constraint is broken.

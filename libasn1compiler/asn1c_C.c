@@ -2072,6 +2072,74 @@ gdef_copy_names(arg_t *arg, const void *root, asn1p_expr_t *copy, int claim) {
 	return taken;
 }
 
+/*
+ * With -fall-defs-global, the types written in the objects of an object set
+ * (TYPE SEQUENCE OF BOOLEAN) are inline members of the open type of every
+ * type that uses the set, and the table of the set in the file of each type
+ * refers to the descriptor of the first use. The object value is shared by
+ * all of them: the first type that finds its name taken by another type gives
+ * the value an index of its own, before the table is written and the
+ * alternative is made from it. (The types that follow find the new index
+ * taken in turn.)
+ */
+static void
+gdef_object_types(arg_t *arg, const asn1p_ioc_table_t *ioct) {
+	const asn1p_expr_t *root;
+	size_t rn, cn;
+	if(!(arg->flags & A1C_ALL_DEFS_GLOBAL) || !ioct || !arg->expr) return;
+	root = arg->expr;
+	while(root->parent_expr) root = root->parent_expr;
+	for(rn = 0; rn < ioct->rows; rn++) {
+		for(cn = 0; cn < ioct->row[rn]->columns; cn++) {
+			asn1p_expr_t *v = ioct->row[rn]->column[cn].value;
+			char id[320];
+			if(!v || v->meta_type != AMT_TYPE
+			   || !((v->expr_type & ASN_CONSTR_MASK)
+				|| v->expr_type == ASN_BASIC_ENUMERATED))
+				continue;
+			snprintf(id, sizeof(id), "%s", MKID(v));
+			if(gdef_taken(root, id, v->_type_unique_index))
+				v->_type_unique_index = ot_alt_next_index++;
+			gdef_claim(root, id, v->_type_unique_index);
+		}
+	}
+}
+
+/* Does the type `e`, or a type inside it, have an open type (C.&Type) that
+ * is selected through the object set `objset`? */
+static int
+gdef_uses_objset(arg_t *arg, asn1p_expr_t *e, const asn1p_expr_t *objset) {
+	asn1p_expr_t *v;
+	TQ_FOR(v, &(e->members), next) {
+		const asn1p_ref_t *r = v->reference;
+		if(v->expr_type == A1TC_REFERENCE && r && r->comp_count
+		   && r->components[r->comp_count - 1].name[0] == '&'
+		   && r->components[r->comp_count - 1].name[1] >= 'A'
+		   && r->components[r->comp_count - 1].name[1] <= 'Z') {
+			asn1c_ioc_table_and_objset_t t =
+				asn1c_get_ioc_table_for_member(arg, v);
+			if(t.ioct && t.objset == objset) return 1;
+		}
+		if(gdef_uses_objset(arg, v, objset)) return 1;
+	}
+	return 0;
+}
+
+void
+asn1c_gdef_object_types(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao) {
+	const asn1p_expr_t *root;
+	if(!(arg->flags & A1C_ALL_DEFS_GLOBAL) || !ioc_tao.ioct || !arg->expr)
+		return;
+	root = arg->expr;
+	while(root->parent_expr) root = root->parent_expr;
+	/* The table of a type without such an open type refers to the
+	 * descriptor of the type that defines it: it keeps what it finds */
+	if(!gdef_uses_objset(arg, (asn1p_expr_t *)(uintptr_t)root,
+			     ioc_tao.objset))
+		return;
+	gdef_object_types(arg, ioc_tao.ioct);
+}
+
 static void
 all_defs_global_unique(arg_t *arg) {
 	asn1p_expr_t *v;
@@ -2277,8 +2345,15 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
 
         asn1p_expr_t *m = asn1p_expr_clone_with_actuals(cell->value, 0);
         open_type_disambiguate_id(open_type_choice, m);
+        gdef_object_types(arg, opt_ioc->ioct);
         open_type_alt_make_unique(arg, m);
         asn1p_expr_add(open_type_choice, m);
+        if(arg->flags & A1C_ALL_DEFS_GLOBAL) {
+            /* the names inside the alternative, among all the types */
+            const asn1p_expr_t *groot = arg->expr;
+            while(groot->parent_expr) groot = groot->parent_expr;
+            gdef_visit(arg, groot, m);
+        }
     }
 
     if((arg->flags & A1C_OPEN_TYPE_UNKNOWN) && opt_ioc->ioct->extensible) {
@@ -10209,6 +10284,31 @@ member_draw_column(arg_t *arg, asn1p_expr_t *expr,
 }
 
 /*
+ * The column of the table that holds the values of a component typed by a
+ * value field with a component relation constraint (n C.&n({S}{@id}), X.682
+ * 10.19, 10.20), or -1. The value of such a component is the value of this
+ * column in the row that the id selects: random filling finds that row's cell
+ * (asn_type_selector_result_t.value_sptr) in the column.
+ */
+static ssize_t
+member_rel_column(arg_t *arg, asn1p_expr_t *expr,
+                  asn1c_ioc_table_and_objset_t *opt_ioc) {
+    const asn1p_constraint_t *crc;
+
+    if(!opt_ioc || !opt_ioc->ioct || opt_ioc->ioct->rows == 0
+       || !expr->combined_constraints)
+        return -1;
+    if(expr->meta_type != AMT_TYPEREF || expr->expr_type != A1TC_REFERENCE
+       || !expr->reference || expr->reference->comp_count != 2
+       || expr->reference->components[1].lex_type != RLT_Amplowercase)
+        return -1;
+    crc = asn1p_get_component_relation_constraint(expr->combined_constraints);
+    if(!crc || crc->el_count <= 1)
+        return -1;
+    return find_column_index(arg, opt_ioc, expr->reference->components[1].name);
+}
+
+/*
  * The object set table of the simple table constraint of the component `v`
  * of arg->expr (id C.&id ({S}), X.682 10.6 b), whatever the other components
  * say: an alternative of a CHOICE or the element of a SEQUENCE OF has no
@@ -10671,7 +10771,8 @@ selector:
 		OUT("0");
 	}
 	/* The column random filling draws the value from, when it is a table */
-	if(member_draw_column(arg, expr, key_ioc) >= 0) {
+	if(member_draw_column(arg, expr, key_ioc) >= 0
+	   || member_rel_column(arg, expr, key_ioc) >= 0) {
 		OUT(", ");
 		if(C99_MODE) OUT(".ioc_key = ");
 		OUT("&asn_IOK_%s_%d", member_name_again(arg, expr),
@@ -10746,6 +10847,8 @@ selector:
 	 * -fno-constraints */
 	{
 		ssize_t draw_column = member_draw_column(arg, expr, key_ioc);
+		if(draw_column < 0)
+			draw_column = member_rel_column(arg, expr, key_ioc);
 		if(draw_column >= 0) {
 			char kname[300];
 			snprintf(kname, sizeof(kname), "%s", member_name_again(arg, expr));

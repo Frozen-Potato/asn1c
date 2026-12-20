@@ -1626,6 +1626,8 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
     if(ioc_tao.ioct->rows == 0)
         return 0;
 
+    asn1c_gdef_object_types(arg, ioc_tao);
+
     /*
      * A constructed type written directly in an object (TYPE SEQUENCE {...})
      * gets its descriptor emitted later in this file, as an inline member of

@@ -1,4 +1,21 @@
 0.9.30-go.30:
+    * Fixed: C, skeletons: with -fall-defs-global a type written in an object
+      (`{ ID 2 TYPE SEQUENCE OF BOOLEAN }`) is an inline member of the open type
+      of every type that uses the object set, and its descriptor
+      (asn_DEF_SEQUENCE_OF_BOOLEAN_2, a global symbol made of the type text) was
+      defined by each of them, so two types with an open type of one set did not
+      link; the first type keeps the names, a later one numbers the type and the
+      types inside it again (KNOWN-ISSUES row 510). The random fill of a member
+      typed by a value field with a component relation constraint (`n
+      CL.&n({S}{@id})`) takes the value of the row that the id selects, as the
+      open type does, so the filled value passes asn_check_constraints() (it did
+      in none of 300 fills) with an id before or after the member, an OPTIONAL
+      or DEFAULT member or id, an extensible set, an extension addition or [[ ]]
+      group, a SET, `{@..id}` and `{@.id}`; the member table of such a member
+      gets an ioc_key, and asn_random_fill_cell() is new (KNOWN-ISSUES row 509).
+      An ENUMERATED with an enumerator of 9223372036854775807 is held as
+      ENUMERATED_t as every one with an enumerator outside 32 bits is (row 515
+      is the rule, not a defect). Test: check-1270, check-1271.
     * Fixed: asn1fix, asn1p: a symbol imported by name is the one of the module
       of the FROM that names it (`IMPORTS k FROM M1 Pr FROM M3;` took the Pr of
       M1 when M1 has one too; a name that two FROMs list and that is used by

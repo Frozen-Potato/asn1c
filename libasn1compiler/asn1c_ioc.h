@@ -32,6 +32,10 @@ asn1p_expr_t *asn1c_inline_field_type(arg_t *arg, asn1p_expr_t *ft);
 const char *asn1c_class_field_member_desc(arg_t *arg, asn1p_expr_t *context,
     asn1p_expr_t *fe, char *buf, size_t size);
 
+/* -fall-defs-global: the types written in the objects of the table get names
+ * no other type has, see asn1c_C.c. */
+void asn1c_gdef_object_types(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao);
+
 /* X.681 9.7 for the SEQUENCE, SET, CHOICE, SEQUENCE OF, SET OF ids of a set */
 int asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset);
 
