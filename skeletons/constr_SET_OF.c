@@ -1069,6 +1069,7 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_anonymous_set_ *list;
 	const asn_per_constraint_t *ct;
 	int repeat = 0;
+	size_t zero_bit_elems = 0;
 	ssize_t nelems;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
@@ -1120,6 +1121,7 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 		for(i = 0; i < nelems; i++) {
 			void *ptr = 0;
+			const size_t moved0 = pd->moved;
 			ASN_DEBUG("SET OF %s decoding", elm->type->name);
 			if(elm->flags & ATF_OPEN_TYPE) {
 				const void *outer = SET_OF_outer(td, st);
@@ -1137,10 +1139,14 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 				td->name, elm->type->name, rv.code, ptr);
 			if(rv.code == RC_OK) {
 				if(ASN_SET_ADD(list, ptr) == 0) {
-                    if(rv.consumed == 0 && nelems > 200) {
-                        /* Protect from SET OF NULL compression bombs. */
-                        ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
-                    }
+					if(pd->moved == moved0 && ++zero_bit_elems > 200) {
+						/* Protect from SET OF NULL compression bombs:
+						 * the number of elements that take no bit of the
+						 * stream is limited. The bit position of the
+						 * stream tells it, not rv.consumed, which the
+						 * decoders of the constructed types leave 0. */
+						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+					}
 					continue;
                 }
 				ASN_DEBUG("Failed to add element into %s",
@@ -1371,6 +1377,7 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_anonymous_set_ *list;
 	const asn_per_constraint_t *ct;
 	int repeat = 0;
+	size_t zero_bit_elems = 0;
 	ssize_t nelems;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
@@ -1423,6 +1430,7 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 		for(i = 0; i < nelems; i++) {
 			void *ptr = 0;
+			const size_t moved0 = pd->moved;
 			ASN_DEBUG("SET OF %s decoding", elm->type->name);
 			if(elm->flags & ATF_OPEN_TYPE) {
 				const void *outer = SET_OF_outer(td, st);
@@ -1439,8 +1447,13 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			ASN_DEBUG("%s SET OF %s decoded %d, %p",
 			          td->name, elm->type->name, rv.code, ptr);
 			if(rv.code == RC_OK) {
-				if(ASN_SET_ADD(list, ptr) == 0)
+				if(ASN_SET_ADD(list, ptr) == 0) {
+					if(pd->moved == moved0 && ++zero_bit_elems > 200) {
+						/* as in SET_OF_decode_uper() */
+						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+					}
 					continue;
+				}
 				ASN_DEBUG("Failed to add element into %s",
 				          td->name);
 				/* Fall through */

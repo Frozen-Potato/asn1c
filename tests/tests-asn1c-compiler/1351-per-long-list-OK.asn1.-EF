@@ -1,0 +1,36 @@
+PerLongList DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Rec ::= SEQUENCE {
+    b	 [0] IMPLICIT BOOLEAN,
+    i	 [1] IMPLICIT INTEGER (0..3)
+}
+
+P ::= SEQUENCE OF Rec
+
+Q ::= SET OF Rec
+
+PS ::= SEQUENCE (SIZE(1..100000)) OF Rec
+
+PX ::= SEQUENCE (SIZE(1..100000,...)) OF Rec
+
+PR ::= SEQUENCE (SIZE(0..300)) OF Rec
+
+QC ::= SET (SIZE(0..100000)) OF CHOICE {
+        a	 [0] IMPLICIT BOOLEAN,    
+        b	 [1] IMPLICIT INTEGER (0..3)
+    }
+
+PF ::= SEQUENCE (SIZE(300)) OF Rec
+
+N ::= SEQUENCE OF NULL
+
+E0 ::= SEQUENCE OF SEQUENCE { }
+
+CN ::= SEQUENCE OF CHOICE {
+        n	 [0] IMPLICIT NULL
+    }
+
+NS ::= SET OF NULL
+
+END

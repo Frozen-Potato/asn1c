@@ -94,14 +94,45 @@ open_type_member(const asn_TYPE_member_t *elm, void *sptr, void **memb_ptr,
     return memb_ptr;
 }
 
+/*
+ * Where the decoder of the selected alternative stores its value: the
+ * alternative of the generated CHOICE is embedded (the decoder gets the
+ * address of its storage) or, ATF_POINTER, a pointer to the value, which the
+ * decoder allocates (the address of the pointer member). As constr_CHOICE.c
+ * does it with memb_ptr and memb_ptr2.
+ */
+static void **
+open_type_inner(const asn_TYPE_member_t *ielm, void *choice, void **tmp) {
+    if(ielm->flags & ATF_POINTER) {
+        return (void **)((char *)choice + ielm->memb_offset);
+    }
+    *tmp = (char *)choice + ielm->memb_offset;
+    return tmp;
+}
+
+/* The value of a failed decoding of an alternative is dropped: an embedded
+ * one is emptied, the one that a pointer holds is freed. */
+static void
+open_type_reset_inner(const asn_TYPE_member_t *ielm,
+                      const asn_TYPE_descriptor_t *inner_td,
+                      void **inner_ptr2) {
+    if(!*inner_ptr2) return;
+    if(ielm->flags & ATF_POINTER) {
+        ASN_STRUCT_FREE(*inner_td, *inner_ptr2);
+        *inner_ptr2 = NULL;
+    } else {
+        ASN_STRUCT_RESET(*inner_td, *inner_ptr2);
+    }
+}
+
 /* A failed decoding: the inner value is dropped, and the structure of a
  * pointer member with it. */
 static void
-open_type_discard(const asn_TYPE_member_t *elm, void **memb_ptr2,
-                  const asn_TYPE_descriptor_t *inner_td, void *inner_value,
-                  int is_slot) {
+open_type_discard(const asn_TYPE_member_t *elm, const asn_TYPE_member_t *ielm,
+                  void **memb_ptr2, const asn_TYPE_descriptor_t *inner_td,
+                  void **inner_ptr2, int is_slot) {
     if(!*memb_ptr2) return;
-    ASN_STRUCT_RESET(*inner_td, inner_value);
+    open_type_reset_inner(ielm, inner_td, inner_ptr2);
     if(is_slot || (elm->flags & ATF_POINTER)) {
         FREEMEM(*memb_ptr2);
         *memb_ptr2 = NULL;
@@ -133,7 +164,9 @@ open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
-    void *inner_value;
+    void *inner_value = NULL;
+    void **inner_ptr2;
+    const asn_TYPE_member_t *ielm;
     asn_dec_rval_t rv;
 
     if(!(elm->flags & ATF_OPEN_TYPE)) {
@@ -189,14 +222,13 @@ open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
         }
     }
 
-    inner_value =
-        (char *)*memb_ptr2
-        + elm->type->elements[selected.presence_index - 1].memb_offset;
+    ielm = &elm->type->elements[selected.presence_index - 1];
+    inner_ptr2 = open_type_inner(ielm, *memb_ptr2, &inner_value);
 
     ASN_DEBUG("presence %d\n", selected.presence_index);
 
     rv = selected.type_descriptor->op->ber_decoder(
-        opt_codec_ctx, selected.type_descriptor, &inner_value, ptr, size,
+        opt_codec_ctx, selected.type_descriptor, inner_ptr2, ptr, size,
         elm->tag_mode);
     ADVANCE(rv.consumed);
     rv.consumed = 0;
@@ -219,8 +251,8 @@ open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
         break;
     }
 
-    open_type_discard(elm, memb_ptr2, selected.type_descriptor,
-                             inner_value, slot != NULL);
+    open_type_discard(elm, ielm, memb_ptr2, selected.type_descriptor,
+                      inner_ptr2, slot != NULL);
     return rv;
 }
 
@@ -234,7 +266,9 @@ open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
-    void *inner_value;
+    void *inner_value = NULL;
+    void **inner_ptr2;
+    const asn_TYPE_member_t *ielm;
     asn_dec_rval_t rv;
 
     int xer_context = 0;
@@ -320,24 +354,22 @@ open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    inner_value =
-        (char *)*memb_ptr2
-        + elm->type->elements[selected.presence_index - 1].memb_offset;
+    ielm = &elm->type->elements[selected.presence_index - 1];
+    inner_ptr2 = open_type_inner(ielm, *memb_ptr2, &inner_value);
 
     {
         const asn_TYPE_member_t *melm =
             &elm->type->elements[selected.presence_index - 1];
         rv = selected.type_descriptor->op->xer_decoder(
-            opt_codec_ctx, selected.type_descriptor, &inner_value, NULL, ptr,
+            opt_codec_ctx, selected.type_descriptor, inner_ptr2, NULL, ptr,
             size);
         if(rv.code == RC_FAIL && melm->name
            && (!selected.type_descriptor->xml_tag
                || strcmp(melm->name, selected.type_descriptor->xml_tag) != 0)) {
-            if(inner_value) {
-                ASN_STRUCT_RESET(*selected.type_descriptor, inner_value);
-            }
+            open_type_reset_inner(ielm, selected.type_descriptor,
+                                  inner_ptr2);
             rv = selected.type_descriptor->op->xer_decoder(
-                opt_codec_ctx, selected.type_descriptor, &inner_value,
+                opt_codec_ctx, selected.type_descriptor, inner_ptr2,
                 melm->name, ptr, size);
         }
     }
@@ -362,8 +394,8 @@ open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
          * In case a genuine RC_WMORE, the whole Open Type decoding
          * will have to be restarted.
          */
-        open_type_discard(elm, memb_ptr2, selected.type_descriptor,
-                                 inner_value, slot != NULL);
+        open_type_discard(elm, ielm, memb_ptr2, selected.type_descriptor,
+                      inner_ptr2, slot != NULL);
         return rv;
     }
 
@@ -492,7 +524,9 @@ open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
-    void *inner_value;
+    void *inner_value = NULL;
+    void **inner_ptr2;
+    const asn_TYPE_member_t *ielm;
     asn_dec_rval_t rv;
 
     if(!(elm->flags & ATF_OPEN_TYPE)) {
@@ -536,9 +570,8 @@ open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         }
     }
 
-    inner_value =
-        (char *)*memb_ptr2
-        + elm->type->elements[selected.presence_index - 1].memb_offset;
+    ielm = &elm->type->elements[selected.presence_index - 1];
+    inner_ptr2 = open_type_inner(ielm, *memb_ptr2, &inner_value);
 
     /* the selected alternative's own constraints (a constrained type
      * written in the object, TYPE INTEGER (0..7)); NULL for a named type,
@@ -546,7 +579,7 @@ open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
     rv = uper_open_type_get(opt_codec_ctx, selected.type_descriptor,
         elm->type->elements[selected.presence_index - 1]
             .encoding_constraints.per_constraints,
-                            &inner_value, pd);
+                            inner_ptr2, pd);
     switch(rv.code) {
     case RC_OK:
         if(CHOICE_variant_set_presence(elm->type, *memb_ptr2,
@@ -560,8 +593,8 @@ open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         /* Fall through */
     case RC_WMORE:
     case RC_FAIL:
-        open_type_discard(elm, memb_ptr2, selected.type_descriptor,
-                                 inner_value, slot != NULL);
+        open_type_discard(elm, ielm, memb_ptr2, selected.type_descriptor,
+                      inner_ptr2, slot != NULL);
     }
     return rv;
 }
@@ -613,7 +646,9 @@ open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
-    void *inner_value;
+    void *inner_value = NULL;
+    void **inner_ptr2;
+    const asn_TYPE_member_t *ielm;
     asn_dec_rval_t rv;
 
     if(!(elm->flags & ATF_OPEN_TYPE)) {
@@ -657,9 +692,8 @@ open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         }
     }
 
-    inner_value =
-        (char *)*memb_ptr2
-        + elm->type->elements[selected.presence_index - 1].memb_offset;
+    ielm = &elm->type->elements[selected.presence_index - 1];
+    inner_ptr2 = open_type_inner(ielm, *memb_ptr2, &inner_value);
 
     /* the selected alternative's own constraints (a constrained type
      * written in the object, TYPE INTEGER (0..7)); NULL for a named type,
@@ -667,7 +701,7 @@ open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
     rv = aper_open_type_get(opt_codec_ctx, selected.type_descriptor,
         elm->type->elements[selected.presence_index - 1]
             .encoding_constraints.per_constraints,
-                            &inner_value, pd);
+                            inner_ptr2, pd);
     switch(rv.code) {
     case RC_OK:
         if(CHOICE_variant_set_presence(elm->type, *memb_ptr2,
@@ -681,8 +715,8 @@ open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         /* Fall through */
     case RC_WMORE:
     case RC_FAIL:
-        open_type_discard(elm, memb_ptr2, selected.type_descriptor,
-                                 inner_value, slot != NULL);
+        open_type_discard(elm, ielm, memb_ptr2, selected.type_descriptor,
+                      inner_ptr2, slot != NULL);
     }
     return rv;
 }

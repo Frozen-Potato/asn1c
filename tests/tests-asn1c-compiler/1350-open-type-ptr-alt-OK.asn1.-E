@@ -1,0 +1,57 @@
+OpenTypePtrAlt DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+S C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE Three } | { ID 3 TYPE ListE } | { ID 4 TYPE SetE } | { ID 5 TYPE Ch } | { ID 6 TYPE E } | { ID 8 TYPE INTEGER (0..7) },...}
+
+Three ::= SEQUENCE {
+    a	 E,
+    b	 E,
+    c	 E
+}
+
+E ::= SEQUENCE {
+    id	 C.&id ({S}),
+    v	 C.&Type ({S}{@id})
+}
+
+ListE ::= SEQUENCE OF E
+
+SetE ::= SET OF E
+
+Ch ::= CHOICE {
+    x	 E,
+    y	 BOOLEAN
+}
+
+S2 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 7 TYPE F } | { ID 9 TYPE G },...}
+
+F ::= SEQUENCE {
+    id	 C.&id ({S2}),
+    v	 C.&Type ({S2}{@id}) OPTIONAL,
+    z	 BOOLEAN
+}
+
+G ::= SEQUENCE {
+    f	 F,
+    e	 SEQUENCE (SIZE(1..3)) OF F
+}
+
+S3 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE Attr } | { ID 3 TYPE INTEGER (0..7) },...}
+
+Attr ::= SEQUENCE {
+    type	 C.&id ({S3}),
+    values	 SET OF C.&Type ({S3}{@type})
+}
+
+Attr2 ::= SEQUENCE {
+    type	 C.&id ({S3}),
+    values	 SEQUENCE (SIZE(0..3)) OF C.&Type ({S3}{@type})
+}
+
+END

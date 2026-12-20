@@ -1,0 +1,10 @@
+-- KNOWN-ISSUES row 527: a SEQUENCE OF / SET OF of constructed elements of any
+-- length decodes with UPER and APER (the C runtime decoders); the list of
+-- elements that take no bit is bounded.
+PerLongList DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+LRec ::= SEQUENCE { b BOOLEAN, i INTEGER (0..3) }
+LSeq ::= SEQUENCE OF LRec
+LSet ::= SET OF LRec
+LSized ::= SEQUENCE (SIZE (1..100000)) OF LRec
+LNull ::= SEQUENCE OF NULL
+END

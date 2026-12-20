@@ -33,7 +33,9 @@ open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
-    void *inner_value;
+    void *inner_value = NULL;
+    void **inner_ptr2;
+    const asn_TYPE_member_t *ielm;
     asn_dec_rval_t rv;
     size_t ot_ret;
 
@@ -94,15 +96,21 @@ open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
         }
     }
 
-    inner_value =
-        (char *)*memb_ptr2
-        + elm->type->elements[selected.presence_index - 1].memb_offset;
+    /* An alternative that is a pointer (the type refers back to its holder):
+     * the decoder gets the pointer member and allocates the value. */
+    ielm = &elm->type->elements[selected.presence_index - 1];
+    if(ielm->flags & ATF_POINTER) {
+        inner_ptr2 = (void **)((char *)*memb_ptr2 + ielm->memb_offset);
+    } else {
+        inner_value = (char *)*memb_ptr2 + ielm->memb_offset;
+        inner_ptr2 = &inner_value;
+    }
 
     ot_ret = oer_open_type_get(
         opt_codec_ctx, selected.type_descriptor,
         elm->type->elements[selected.presence_index - 1]
             .encoding_constraints.oer_constraints,
-        &inner_value, ptr, size);
+        inner_ptr2, ptr, size);
     switch(ot_ret) {
     default:
         if(CHOICE_variant_set_presence(elm->type, *memb_ptr2,
@@ -126,8 +134,15 @@ open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     if(*memb_ptr2) {
-        ASN_STRUCT_FREE_CONTENTS_ONLY(*selected.type_descriptor,
-                                      inner_value);
+        if(ielm->flags & ATF_POINTER) {
+            if(*inner_ptr2) {
+                ASN_STRUCT_FREE(*selected.type_descriptor, *inner_ptr2);
+                *inner_ptr2 = NULL;
+            }
+        } else {
+            ASN_STRUCT_FREE_CONTENTS_ONLY(*selected.type_descriptor,
+                                          inner_value);
+        }
         if(slot || (elm->flags & ATF_POINTER)) {
             FREEMEM(*memb_ptr2);
             *memb_ptr2 = NULL;

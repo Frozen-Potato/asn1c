@@ -1,4 +1,18 @@
 0.9.30-go.30:
+    * Fixed: skeletons: the decoders of an open type (BER, XER, OER, UPER, APER)
+      whose object set has a type that refers back to the type with the open
+      type (`E ::= SEQUENCE { id C.&id({S}), v C.&Type({S}{@id}) }` with
+      `TYPE Three` in S and `Three ::= SEQUENCE { a E, b E, c E }`) wrote the
+      value into the storage of the pointer alternative as if it were embedded
+      (heap-buffer-overflow); they now allocate it, and free it when the
+      decoding fails. The PER decoders of SEQUENCE OF / SET OF took a list of
+      more than 200 elements of a SEQUENCE, SET or CHOICE type for a NULL
+      compression bomb (those decoders report 0 bits consumed), so UPER
+      refused it; the bits that the elements take from the stream decide now:
+      a list of any length is accepted, also over 16384 elements, and more
+      than 200 elements that take no bit are refused, by APER as well as UPER
+      (KNOWN-ISSUES rows 527, 528). Test: check-1350, check-1351,
+      e2e/1351_per_long_list_test.go.
     * Fixed: skeletons: asn_random_fill() gives every mandatory component a
       value when the length asked for is used up; such a CHOICE, SEQUENCE, SET,
       SEQUENCE OF, OBJECT IDENTIFIER or time was left empty, and a list could be
