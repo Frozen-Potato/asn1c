@@ -1,4 +1,24 @@
 0.9.30-go.30:
+    * Fixed: C: a component relation constraint whose referenced component (the
+      key) has a DEFAULT of type REAL, SEQUENCE, SET, CHOICE, SEQUENCE OF or
+      SET OF uses the default value when the key is omitted (X.680 25.12, 27.4;
+      X.682 10.18): the generated selector builds the default with the
+      callbacks of the member and frees it, where it took the key as absent
+      and the decoder failed on the DER without it. An OPTIONAL key stays
+      absent; with -fopen-type-unknown a default that is not in an extensible
+      set selects the unknown type. (KNOWN-ISSUES row 494). Test: check-1090.
+    * Fixed: C: the table cell of a value field of constructed type written in
+      the class (`&seq SEQUENCE { a INTEGER }`) keeps the value as XER text
+      (aioc__xer_value, type_descriptor NULL) also when no component of the
+      file is typed by the field; it was aioc__undefined. A relation constraint
+      on such a field checks the value as for a named type. (KNOWN-ISSUES row
+      482). Test: check-1091.
+    * Fixed: C: the include of a file of an instance of a parameterized type
+      (`E ::= D{"12"}`) names the file with the module name when the name of
+      the parameterized type is also the name of a type of another module
+      (`#include "Edges_D.h"`, not `"D.h"`, which does not exist); the C and
+      the Go code of such a module did not compile. (KNOWN-ISSUES row 485).
+      Test: check-1092, feature-matrix 1092-param-include.
     * Fixed: asn1fix: the fixer refuses, with a message that names the value
       and the line (exit code 65, no longer 70 from the generator or none),
       a name in a CharacterStringList that is not defined (`{ "a", undefd }`,

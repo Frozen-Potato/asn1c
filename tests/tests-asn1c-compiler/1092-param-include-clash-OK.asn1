@@ -1,0 +1,26 @@
+-- OK: Everything is fine
+
+-- Row 485: the parameterized type Box of module A has the name of a type of
+-- module B; the files of its instances carry the module name (A_Box.h), and so
+-- do the includes of the types that use an instance.
+
+M1092A DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS Box;
+Box{T} ::= SEQUENCE { v T }
+IA ::= Box{INTEGER}
+SA ::= SEQUENCE { b Box{BOOLEAN}, c Box{INTEGER} OPTIONAL }
+LA ::= SEQUENCE OF Box{UTF8String}
+CA ::= CHOICE { x Box{INTEGER}, y NULL }
+NA ::= Box{Box{INTEGER}}
+END
+
+M1092B DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Box ::= SEQUENCE { w BOOLEAN, z INTEGER OPTIONAL }
+IB ::= Box
+END
+
+M1092C DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Box FROM M1092A;
+IC ::= Box{OCTET STRING}
+SC ::= SEQUENCE { b Box{INTEGER} }
+END

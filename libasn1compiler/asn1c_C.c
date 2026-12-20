@@ -7487,6 +7487,26 @@ try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 }
 
 /*
+ * Which C type a REAL member has: float, or (is_wide) REAL_t; else double.
+ * The C type name may be a typedef (Rf_t) that stands for one of them -- the
+ * terminal REAL type says which.
+ */
+static void
+real_member_rep(arg_t *arg, asn1p_expr_t *expr, int *is_float, int *is_wide) {
+	arg_t marg = *arg;
+	const char *rep = asn1c_type_name(arg, expr, TNF_CTYPE);
+	if(strcmp(rep, "double") && strcmp(rep, "float")
+	   && strcmp(rep, "REAL_t")) {
+		asn1p_expr_t *term = asn1f_find_terminal_type_ex(
+			arg->asn, arg->ns, expr);
+		marg.expr = term ? term : expr;
+		rep = asn1c_type_name(&marg, marg.expr, TNF_CTYPE);
+	}
+	*is_float = !strcmp(rep, "float");
+	*is_wide = strcmp(rep, "float") && strcmp(rep, "double");
+}
+
+/*
  * REAL DEFAULT. The member is a native double, a float (REAL constrained to
  * fit a float) or, under -fwide-types, a REAL_t. The comparison is exact on
  * the double value: NaN equals NaN, and -0.0 is NOT the default 0.0 (they are
@@ -7496,7 +7516,6 @@ try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 static int
 try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	int save_target = arg->target->target;
-	arg_t marg = *arg;
 	const char *ctype;
 	const char *why = "";
 	const char *pv;
@@ -7539,18 +7558,7 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	 * says which.
 	 */
 	ctype = asn1c_type_name(arg, expr, TNF_CTYPE);
-	{
-		const char *rep = ctype;
-		if(strcmp(rep, "double") && strcmp(rep, "float")
-		   && strcmp(rep, "REAL_t")) {
-			asn1p_expr_t *term = asn1f_find_terminal_type_ex(
-				arg->asn, arg->ns, expr);
-			marg.expr = term ? term : expr;
-			rep = asn1c_type_name(&marg, marg.expr, TNF_CTYPE);
-		}
-		is_float = !strcmp(rep, "float");
-		is_wide = strcmp(rep, "float") && strcmp(rep, "double");
-	}
+	real_member_rep(arg, expr, &is_float, &is_wide);
 	lit = default_real_c_literal(d);
 
 	/*
@@ -7953,13 +7961,51 @@ type_contains_time(arg_t *arg, asn1p_expr_t *expr,
 	return 0;
 }
 
+/*
+ * The descriptor expression emit_member_table prints for ".type" of a member
+ * with a constructed DEFAULT, put in dsc. Returns 1 when the descriptor is an
+ * inline one (defined in this file after the callbacks).
+ */
+static int
+constructed_default_descriptor(arg_t *arg, asn1p_expr_t *expr, char *dsc,
+                               size_t dsc_size) {
+	int complex_type = (expr->expr_type & ASN_CONSTR_MASK) != 0;
+
+	if(!complex_type && class_field_own_composite(arg, expr)) {
+		/* A member typed by a class field whose type is written in the
+		 * class: a copy with a descriptor of its own, named after the
+		 * member */
+		asn1p_expr_t *fe = class_field_own_type(arg, expr);
+		snprintf(dsc, dsc_size, "asn_DEF_%s_%d", MKID(expr),
+			class_field_copy_index(expr, fe));
+		complex_type = 1;
+	} else if(complex_type) {
+		snprintf(dsc, dsc_size, "asn_DEF_%s_%d", MKID(expr),
+			expr->_type_unique_index);
+	} else {
+		snprintf(dsc, dsc_size, "asn_DEF_%s",
+			asn1c_type_name_def(arg, expr));
+	}
+	return complex_type;
+}
+
+/* The declaration of an inline descriptor ahead of its definition */
+static void
+emit_constructed_default_decl(arg_t *arg, int complex_type, const char *dsc) {
+	if(!complex_type) return;
+	if(arg->flags & A1C_ALL_DEFS_GLOBAL)
+		OUT("extern asn_TYPE_descriptor_t %s;\n", dsc);
+	else
+		OUT("static asn_TYPE_descriptor_t %s;\n", dsc);
+}
+
 static int
 try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	int save_target = arg->target->target;
 	xd_buf_t x = { NULL, 0, 0 };
 	char pv[160], dsc[320];
 	size_t i;
-	int complex_type = (expr->expr_type & ASN_CONSTR_MASK) != 0;
+	int complex_type;
 
 	if(!xd_default_xml(arg, expr, &x)) {
 		free(x.b);
@@ -7971,31 +8017,10 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		free(x.b);
 		return 1;
 	}
-	/* The descriptor expression emit_member_table prints for ".type" */
-	if(!complex_type && class_field_own_composite(arg, expr)) {
-		/* A member typed by a class field whose type is written in the
-		 * class: a copy with a descriptor of its own, named after the
-		 * member */
-		asn1p_expr_t *fe = class_field_own_type(arg, expr);
-		snprintf(dsc, sizeof(dsc), "asn_DEF_%s_%d", MKID(expr),
-			class_field_copy_index(expr, fe));
-		complex_type = 1;
-	} else if(complex_type) {
-        snprintf(dsc, sizeof(dsc), "asn_DEF_%s_%d", MKID(expr),
-            expr->_type_unique_index);
-	} else {
-		snprintf(dsc, sizeof(dsc), "asn_DEF_%s",
-			asn1c_type_name_def(arg, expr));
-	}
+	complex_type = constructed_default_descriptor(arg, expr, dsc, sizeof(dsc));
 
 	REDIR(OT_STAT_DEFS);
-	if(complex_type) {
-		/* The inline descriptor is defined after the callbacks */
-		if(arg->flags & A1C_ALL_DEFS_GLOBAL)
-			OUT("extern asn_TYPE_descriptor_t %s;\n", dsc);
-		else
-			OUT("static asn_TYPE_descriptor_t %s;\n", dsc);
-	}
+	emit_constructed_default_decl(arg, complex_type, dsc);
 	OUT("static int asn_DFL_%d_set(void **sptr) {\n", expr->_type_unique_index);
 	INDENT(+1);
 	OUT("/* DEFAULT %s */\n", pv);
@@ -8354,6 +8379,79 @@ selector_member_is_default(const asn1p_expr_t *memb) {
                   == (EM_DEFAULT & ~EM_INDIRECT);
 }
 
+/* The outermost type that holds the component e (the C file it is made in) */
+static const asn1p_expr_t *
+selector_top_type(const asn1p_expr_t *e) {
+    while(e->parent_expr) e = e->parent_expr;
+    return e;
+}
+
+/*
+ * A REAL or constructed DEFAULT of an indirect key member cannot be written
+ * as a constant in the selector: the selector builds the value with the
+ * set callback of the member's DEFAULT (asn_DFL_<n>_set), which the member
+ * table uses to the same end, and frees it before it returns. True when the
+ * member has such callbacks in the file of the selector; *dsc is then the
+ * descriptor expression that frees the value, *decl is 1 when it is an inline
+ * descriptor that is declared ahead of its definition.
+ */
+static int
+selector_dynamic_default(arg_t *arg, asn1p_expr_t *memb, char *dsc,
+                         size_t dsc_size, int *decl) {
+    asn1p_expr_type_e etype;
+    const char *why = NULL;
+    int fatal = 0;
+
+    *decl = 0;
+    if(!selector_member_is_default(memb)
+       || !(memb->marker.flags & EM_INDIRECT)
+       || selector_top_type(memb) != selector_top_type(arg->expr))
+        return 0;
+    etype = expr_get_type(arg, memb);
+    switch(etype) {
+    case ASN_BASIC_REAL: {
+        int is_float, is_wide;
+        if(!default_callbacks_check(arg, memb, &why, &fatal)) return 0;
+        real_member_rep(arg, memb, &is_float, &is_wide);
+        snprintf(dsc, dsc_size, "%s",
+                 is_wide ? "asn_DEF_REAL" : "asn_DEF_NativeReal");
+        return 1;
+    }
+    case ASN_CONSTR_SEQUENCE:
+    case ASN_CONSTR_SET:
+    case ASN_CONSTR_SEQUENCE_OF:
+    case ASN_CONSTR_SET_OF:
+    case ASN_CONSTR_CHOICE:
+        if(!default_callbacks_check(arg, memb, &why, &fatal)) return 0;
+        *decl = constructed_default_descriptor(arg, memb, dsc, dsc_size);
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/*
+ * Ahead of select_*_type: what its use of the callbacks of the DEFAULT of
+ * the key member needs declared (the callbacks follow the selector).
+ */
+static void
+emit_selector_default_decls(arg_t *arg, asn1p_expr_t *memb) {
+    char dsc[320];
+    int decl;
+    if(!selector_dynamic_default(arg, memb, dsc, sizeof(dsc), &decl)) return;
+    emit_constructed_default_decl(arg, decl, dsc);
+    OUT("static int asn_DFL_%d_set(void **sptr);\n", memb->_type_unique_index);
+}
+
+/* Free the default value that emit_selector_default_or_absent() made */
+static void
+emit_selector_default_free(arg_t *arg, asn1p_expr_t *memb) {
+    char dsc[320];
+    int decl;
+    if(!selector_dynamic_default(arg, memb, dsc, sizeof(dsc), &decl)) return;
+    OUT("if(dfl_ptr) ASN_STRUCT_FREE(%s, dfl_ptr);\n", dsc);
+}
+
 /*
  * Emit the null-check (or DEFAULT substitution) for an indirect
  * constraining key member inside select_*_type. An omitted DEFAULT member
@@ -8373,6 +8471,28 @@ emit_selector_default_or_absent(arg_t *arg, asn1p_expr_t *memb) {
 
     etype = expr_get_type(arg, memb);
     dv = memb->marker.default_value;
+
+    {
+        char dsc[320];
+        int decl;
+        if(selector_dynamic_default(arg, memb, dsc, sizeof(dsc), &decl)) {
+            OUT("\n");
+            OUT("void *dfl_ptr = 0;\n");
+            OUT("if(!memb_ptr) {\n");
+            INDENT(+1);
+            OUT("if(asn_DFL_%d_set(&dfl_ptr)) {\n",
+                memb->_type_unique_index);
+            OUT("\tif(dfl_ptr) ASN_STRUCT_FREE(%s, dfl_ptr);\n", dsc);
+            OUT("\tresult.id_absent = 1;\n");
+            OUT("\treturn result;\n");
+            OUT("}\n");
+            OUT("memb_ptr = dfl_ptr;\n");
+            INDENT(-1);
+            OUT("}\n");
+            OUT("\n");
+            return;
+        }
+    }
 
     switch(etype) {
     case ASN_BASIC_BOOLEAN:
@@ -8561,14 +8681,23 @@ emit_selector_default_or_absent(arg_t *arg, asn1p_expr_t *memb) {
  */
 static void
 emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name,
-                               const char *cmp) {
+                               const char *cmp, asn1p_expr_t *key) {
+    char dsc[320];
+    int decl;
     OUT("if(!result.presence_index) {\n");
     INDENT(+1);
     OUT("/* not an id of the extensible set %s: keep the value as received */\n", set_name);
     OUT("for(row=0; row < itable->rows_count; row++) {\n");
     OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];\n");
     OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n", cmp);
-    OUT("        return result;\n");
+    if(selector_dynamic_default(arg, key, dsc, sizeof(dsc), &decl)) {
+        OUT("    {\n");
+        OUT("        if(dfl_ptr) ASN_STRUCT_FREE(%s, dfl_ptr);\n", dsc);
+        OUT("        return result;\n");
+        OUT("    }\n");
+    } else {
+        OUT("        return result;\n");
+    }
     OUT("}\n");
     OUT("result.type_descriptor = &asn_DEF_OPEN_TYPE_raw;\n");
     OUT("result.presence_index = %d;\t/* _PR_unknown */\n", n_alts + 1);
@@ -9558,6 +9687,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       }
 	
       REDIR(OT_CODE);
+      emit_selector_default_decls(arg, constraining_memb);
       OUT("static asn_type_selector_result_t\n");
       OUT("select_%s_", c_name(arg).compound_name);
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
@@ -9675,9 +9805,10 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
           open_type_alt_count(opt_ioc, (size_t)for_column),
-          opt_ioc->objset->Identifier, sel_cmp);
+          opt_ioc->objset->Identifier, sel_cmp, constraining_memb);
 
       OUT("\n");
+      emit_selector_default_free(arg, constraining_memb);
       OUT("(void)parent_type;\n");
       OUT("return result;\n");
       INDENT(-1);
@@ -9690,6 +9821,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     } else {
       // Either it is not a variable, or there is no duplicate types.
       REDIR(OT_CODE);
+      emit_selector_default_decls(arg, constraining_memb);
       OUT("static asn_type_selector_result_t\n");
       OUT("select_%s_", c_name(arg).compound_name);
       OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
@@ -9801,10 +9933,11 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
           open_type_alt_count(opt_ioc, (size_t)for_column),
-          opt_ioc->objset->Identifier, sel_cmp);
+          opt_ioc->objset->Identifier, sel_cmp, constraining_memb);
 
 
       OUT("\n");
+      emit_selector_default_free(arg, constraining_memb);
       OUT("(void)parent_type;\n");
       OUT("return result;\n");
       INDENT(-1);

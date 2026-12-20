@@ -1,0 +1,53 @@
+-- OK: Everything is fine
+
+-- Row 494: an omitted key with a DEFAULT of type REAL or of a constructed type
+-- (SEQUENCE, SET, CHOICE, SEQUENCE OF, SET OF) has its default value
+-- (X.680 25.12, 27.4), so it is not absent in the sense of X.682 10.18: the
+-- selector picks the object of the default value. An OPTIONAL key stays absent.
+
+M1090 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CR ::= CLASS { &v REAL UNIQUE, &Type }
+SR CR ::= { { &v 1.5, &Type BOOLEAN } | { &v 2.5, &Type INTEGER } | { &v 0, &Type UTF8String } }
+PR ::= SEQUENCE { id CR.&v({SR}) DEFAULT 2.5, val CR.&Type({SR}{@id}) }
+PR0 ::= SEQUENCE { id CR.&v({SR}) DEFAULT 0, val CR.&Type({SR}{@id}) }
+
+CQ ::= CLASS { &v SEQUENCE { a INTEGER } UNIQUE, &Type }
+SQ CQ ::= { { &v { a 1 }, &Type BOOLEAN } | { &v { a 2 }, &Type INTEGER } }
+PQ ::= SEQUENCE { id CQ.&v({SQ}) DEFAULT { a 2 }, val CQ.&Type({SQ}{@id}) }
+
+CT ::= CLASS { &v SET { a INTEGER, b BOOLEAN } UNIQUE, &Type }
+ST CT ::= { { &v { a 1, b TRUE }, &Type BOOLEAN } | { &v { a 2, b FALSE }, &Type INTEGER } }
+PT ::= SET { id CT.&v({ST}) DEFAULT { a 2, b FALSE }, val CT.&Type({ST}{@id}) }
+
+CC ::= CLASS { &v CHOICE { x INTEGER, y BOOLEAN } UNIQUE, &Type }
+SC CC ::= { { &v x:1, &Type BOOLEAN } | { &v y:TRUE, &Type INTEGER } }
+PC ::= SEQUENCE { id CC.&v({SC}) DEFAULT y:TRUE, val CC.&Type({SC}{@id}) }
+
+CL ::= CLASS { &v SEQUENCE OF INTEGER UNIQUE, &Type }
+SL CL ::= { { &v { 1 }, &Type BOOLEAN } | { &v { 1, 2 }, &Type INTEGER } }
+PL ::= SEQUENCE { id CL.&v({SL}) DEFAULT { 1, 2 }, val CL.&Type({SL}{@id}) }
+
+CS ::= CLASS { &v SET OF INTEGER UNIQUE, &Type }
+SS CS ::= { { &v { 1 }, &Type BOOLEAN } | { &v { 1, 2 }, &Type INTEGER } }
+PS ::= SEQUENCE { id CS.&v({SS}) DEFAULT { 1, 2 }, val CS.&Type({SS}{@id}) }
+
+-- the key in an outer SEQUENCE, and on a path
+PO ::= SEQUENCE {
+	id CQ.&v({SQ}) DEFAULT { a 2 },
+	inner SEQUENCE { val CQ.&Type({SQ}{@..id}) }
+}
+PP ::= SEQUENCE {
+	k SEQUENCE { id CQ.&v({SQ}) DEFAULT { a 2 } },
+	val CQ.&Type({SQ}{@k.id})
+}
+
+-- a key that is only OPTIONAL stays absent
+PX ::= SEQUENCE { id CQ.&v({SQ}) OPTIONAL, val CQ.&Type({SQ}{@id}) }
+
+-- an extensible set: a default that selects no row, then the value is unknown
+CE ::= CLASS { &v SEQUENCE { a INTEGER } UNIQUE, &Type }
+SE CE ::= { { &v { a 1 }, &Type BOOLEAN }, ... }
+PE ::= SEQUENCE { id CE.&v({SE}) DEFAULT { a 7 }, val CE.&Type({SE}{@id}) }
+
+END

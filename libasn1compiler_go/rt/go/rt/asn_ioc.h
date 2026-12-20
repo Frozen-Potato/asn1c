@@ -38,6 +38,8 @@ typedef struct asn_ioc_cell_s {
          * generated DEFAULT code writes it) of the value, as a string, and
          * type_descriptor the type of the field. The value is decoded by
          * the xer_decoder of that type and compared by compare_struct().
+         * type_descriptor is NULL when the type is written in the class and
+         * the file has no component of it: the cell only keeps the value.
          */
         aioc__xer_value,
     } cell_kind;

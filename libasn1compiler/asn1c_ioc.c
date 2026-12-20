@@ -1108,7 +1108,6 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         char *t = ioc_composite_text(arg, cell, ASN1C_XT_MARK_BASE2);
         if(!t) return -1;
         char mdesc[300];
-        int have_desc = 1;
         ft = asn1c_inline_field_type(arg, ft);
         if(ft->reference) {
             GEN_INCLUDE(asn1c_type_name(arg, ft, TNF_INCLUDE));
@@ -1121,21 +1120,19 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         } else {
             /*
              * Written in the class and no component of this type is of the
-             * field's type: the field is not a key of any table check (a key
-             * is the field of a component), nothing reads the cell, and the
-             * type has no descriptor in this file to read it with.
+             * field's type: the type has no descriptor in this file. The
+             * cell keeps the value, without a descriptor to read it with.
              */
-            OUT("aioc__undefined, 0, 0");
-            have_desc = 0;
+            OUT("aioc__xer_value, 0, (const void *)\"<d>");
         }
-        for(const char *c = t; have_desc && *c; c++) {
+        for(const char *c = t; *c; c++) {
             unsigned char u = (unsigned char)*c;
             if(u == '"' || u == '\\' || u == '?' || u < 0x20 || u >= 0x7f)
                 OUT("\\%03o", u);
             else
                 OUT("%c", u);
         }
-        if(have_desc) OUT("</d>\"");
+        OUT("</d>\"");
         free(t);
     } else if(cell->value->meta_type == AMT_VALUE) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));

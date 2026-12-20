@@ -1,0 +1,58 @@
+M1091 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Named ::= SEQUENCE {
+    a	 [0] IMPLICIT INTEGER
+}
+
+C1091 ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &s	 SEQUENCE {
+            a	 [0] IMPLICIT INTEGER
+        },
+    &t	 SET {
+            a	 [0] IMPLICIT INTEGER,        
+            b	 [1] IMPLICIT BOOLEAN OPTIONAL
+        },
+    &c	 CHOICE {
+            x	 [0] IMPLICIT INTEGER,        
+            y	 [1] IMPLICIT BOOLEAN
+        },
+    &l	 SEQUENCE OF INTEGER,
+    &m	 SET OF INTEGER,
+    &n	 SEQUENCE {
+            in	 [0] IMPLICIT SEQUENCE {
+                z	 [0] IMPLICIT INTEGER
+            }
+        },
+    &o	 SEQUENCE {
+            a	 [0] IMPLICIT INTEGER
+        } OPTIONAL,
+    &nm	 Named
+}
+
+S1091 C1091 ::= {{ &id 1, &s { a 1 }, &t { a 2, b TRUE }, &c x:3, &l { 1, 2 }, &m { 4, 5 },
+	  &n { in { z 6 } }, &o { a 7 }, &nm { a 8 } } | { &id 2, &s { a 11 }, &t { a 12 }, &c y:FALSE, &l { }, &m { 14 },
+	  &n { in { z 16 } }, &nm { a 18 } }}
+
+Plain ::= SEQUENCE {
+    id	 [0] IMPLICIT C1091.&id ({S1091})
+}
+
+Rel ::= SEQUENCE {
+    id	 [0] IMPLICIT C1091.&id ({S1091}),
+    s	 [1] IMPLICIT C1091.&s ({S1091}{@id}),
+    c	 [2] EXPLICIT C1091.&c ({S1091}{@id}),
+    o	 [3] IMPLICIT C1091.&o ({S1091}{@id}) OPTIONAL,
+    nm	 [4] IMPLICIT C1091.&nm ({S1091}{@id})
+}
+
+Rel2 ::= SEQUENCE {
+    id	 [0] IMPLICIT C1091.&id ({S1091}),
+    t	 [1] IMPLICIT C1091.&t ({S1091}{@id}),
+    l	 [2] IMPLICIT C1091.&l ({S1091}{@id}),
+    m	 [3] IMPLICIT C1091.&m ({S1091}{@id}),
+    n	 [4] IMPLICIT C1091.&n ({S1091}{@id})
+}
+
+END

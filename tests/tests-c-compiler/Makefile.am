@@ -392,6 +392,9 @@ TESTS += check-src/check-982.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-984.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-1050.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-1051.-fcompound-names.c
+TESTS += check-src/check-1090.-fcompound-names.-gen-JER.c
+TESTS += check-src/check-1091.-fcompound-names.c
+TESTS += check-src/check-1092.-fcompound-names.c
 TESTS += check-src/check-1010.-fcompound-names.-gen-JER.c
 
 if TEST_64BIT

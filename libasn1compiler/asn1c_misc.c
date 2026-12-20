@@ -238,6 +238,23 @@ asn1c_type_name_def(arg_t *arg, asn1p_expr_t *expr) {
 
 asn1p_expr_t *asn1c_include_pspecs;
 
+/* The parameterized type that the instance `inst` is a specialization of */
+static asn1p_expr_t *
+asn1c_instance_template(arg_t *arg, const asn1p_expr_t *inst) {
+	asn1p_module_t *mod;
+	asn1p_expr_t *e;
+	int i;
+
+	TQ_FOR(mod, &arg->asn->modules, mod_next)
+	TQ_FOR(e, &mod->members, next) {
+		if(!e->lhs_params || e->spec_index != -1) continue;
+		for(i = 0; i < e->specializations.pspecs_count; i++)
+			if(e->specializations.pspec[i].my_clone == inst)
+				return e;
+	}
+	return NULL;
+}
+
 const char *
 asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
 	asn1p_expr_t *exprid = 0;
@@ -293,9 +310,19 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
                 asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr,
                                        expr->reference));
             expr->rhs_pspecs = NULL;
-            if(inst && inst->spec_index != -1 && inst->_lineno
-               && (inst->_mark & TM_NAMECLASH))
-                terminal = inst;
+            if(inst && inst->spec_index != -1 && inst->_lineno) {
+                if(inst->_mark & TM_NAMECLASH) {
+                    terminal = inst;
+                } else {
+                    /* the file of an instance is the file of its template,
+                     * which carries the name of its module when the name of
+                     * the template clashes with that of a type of another
+                     * module */
+                    asn1p_expr_t *tmpl = asn1c_instance_template(arg, inst);
+                    if(tmpl && (tmpl->_mark & TM_NAMECLASH))
+                        terminal = tmpl;
+                }
+            }
         }
 
         if(_format == TNF_RSAFE && terminal
