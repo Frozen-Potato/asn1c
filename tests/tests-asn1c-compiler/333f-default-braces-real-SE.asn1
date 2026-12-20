@@ -1,4 +1,4 @@
--- OK for the fixer, refused by the code generator: a REAL inside the braces of a
+-- Fixer refuses: a REAL inside the braces of a
 -- DEFAULT outside the subtype of its member (X.680 25.12, 29.12, 51.4.2).
 ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

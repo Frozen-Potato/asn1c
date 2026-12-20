@@ -3111,6 +3111,17 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 			expr->Identifier = mivr;
 		}
 		asn1p_delete(asn);
+		/*
+		 * The field is typed by an instance of a parameterized type
+		 * (&v PT{INTEGER}): the helper above names the type without its
+		 * actual parameters, so the value takes those of the field.
+		 */
+		if(type_expr && type_expr->rhs_pspecs && expr->reference
+		   && !expr->rhs_pspecs && expr->reference->comp_count == 1
+		   && type_expr->reference
+		   && type_expr->reference->comp_count == 1) {
+			expr->rhs_pspecs = asn1p_expr_clone(type_expr->rhs_pspecs, 0);
+		}
 	}
 
 	if(dflt) {

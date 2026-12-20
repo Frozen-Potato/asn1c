@@ -1,10 +1,9 @@
 #!/bin/sh
 
 # A DEFAULT is a value of the member's type with all its constraints (X.680
-# 25.12, 51.2 - 51.7). The fixer refuses the plain DEFAULTs (the modules
-# 332-334 ending in -SE, also checked here for the message); the code
-# generator refuses the values inside the braces of a constructed DEFAULT
-# (the modules ending in -OK, which the fixer accepts):
+# 25.12, 51.2 - 51.7). The fixer refuses the plain DEFAULTs and the components
+# inside the braces of a constructed DEFAULT (the modules 332-334 ending in
+# -SE, also checked here for the message, which names the component):
 #  - a REAL, OCTET STRING, BIT STRING or character string value outside the
 #    SIZE, the permitted alphabet or the range of its member (29.12, 51.4 -
 #    51.7),
@@ -57,18 +56,18 @@ bad alphabet 'outside the subtype of its type (the permitted alphabet)' \
 	333d-default-string-alphabet-SE.asn1
 bad alphabet-except 'outside the subtype of its type (the permitted alphabet)' \
 	333e-default-string-alphabet-except-SE.asn1
-bad braces-real 'DEFAULT of member a: a.r: the REAL value is outside the subtype' \
-	333f-default-braces-real-OK.asn1
-bad braces-octets 'DEFAULT of member a: a.o: the length 1 of the value is outside the SIZE' \
-	333g-default-braces-octets-OK.asn1
-bad braces-bits 'DEFAULT of member a: a.b: the length 4 of the value is outside the SIZE' \
-	333h-default-braces-bits-OK.asn1
-bad braces-string-size 'DEFAULT of member a: a.s: the length 3 of the value is outside the SIZE' \
-	333i-default-braces-string-size-OK.asn1
-bad braces-alphabet 'DEFAULT of member a: a.s: the value holds a character outside the permitted alphabet' \
-	333j-default-braces-string-alphabet-OK.asn1
-bad braces-seqof-real 'DEFAULT of member a: .*the REAL value is outside the subtype' \
-	333k-default-braces-seqof-real-OK.asn1
+bad braces-real 'The DEFAULT { r 4.0 } of "a" at line 5 is outside the subtype of its type (component r)' \
+	333f-default-braces-real-SE.asn1
+bad braces-octets 'The DEFAULT { o .01.H } of "a" at line 5 is outside the subtype of its type (component o)' \
+	333g-default-braces-octets-SE.asn1
+bad braces-bits 'The DEFAULT { b .1011.B } of "a" at line 5 is outside the subtype of its type (component b)' \
+	333h-default-braces-bits-SE.asn1
+bad braces-string-size 'The DEFAULT { s "abc" } of "a" at line 5 is outside the subtype of its type (component s)' \
+	333i-default-braces-string-size-SE.asn1
+bad braces-alphabet 'The DEFAULT { s "ad" } of "a" at line 5 is outside the subtype of its type (component s)' \
+	333j-default-braces-string-alphabet-SE.asn1
+bad braces-seqof-real 'The DEFAULT { 1.0, 2.5 } of "a" at line 5 is outside the subtype of its type (component item)' \
+	333k-default-braces-seqof-real-SE.asn1
 
 bad union-gap 'The DEFAULT 5 of "a" .* outside the subtype' 334-default-int-union-gap-SE.asn1
 bad except 'The DEFAULT 2 of "a" .* outside the subtype' 334b-default-int-except-SE.asn1
@@ -76,10 +75,10 @@ bad intersection 'The DEFAULT 5 of "a" .* outside the subtype' \
 	334c-default-int-intersection-SE.asn1
 bad named-gap 'outside the subtype' 334d-default-int-named-gap-SE.asn1
 bad type-gap 'The DEFAULT 5 of "a" .* outside the subtype' 334e-default-int-type-except-SE.asn1
-bad braces-gap 'DEFAULT of member a: a.x: the value 5 is outside the subtype' \
-	334f-default-int-braces-gap-OK.asn1
-bad braces-except 'DEFAULT of member a: a.x: the value 2 is outside the subtype' \
-	334g-default-int-braces-except-OK.asn1
+bad braces-gap 'The DEFAULT { x 5 } of "a" at line 5 is outside the subtype of its type (component x)' \
+	334f-default-int-braces-gap-SE.asn1
+bad braces-except 'The DEFAULT { x 2 } of "a" at line 5 is outside the subtype of its type (component x)' \
+	334g-default-int-braces-except-SE.asn1
 
 bad enum-braces 'The DEFAULT .* of "e" .* is not a value of its ENUMERATED type' \
 	334h-default-enum-braces-SE.asn1
@@ -106,17 +105,17 @@ bad ext-alphabet 'outside the subtype of its type (the permitted alphabet)' \
 	333m-default-string-alphabet-ext-SE.asn1
 bad ext-string-size 'outside the subtype of its type (the SIZE)' 333n-default-string-size-ext-SE.asn1
 bad ext-bits 'outside the subtype of its type (the SIZE)' 333o-default-bits-size-ext-SE.asn1
-bad ext-braces-real 'DEFAULT of member a: a.r: the REAL value is outside the subtype' \
-	333p-default-braces-real-ext-OK.asn1
-bad ext-braces-string 'DEFAULT of member a: a.s: the value holds a character outside the permitted alphabet' \
-	333q-default-braces-string-ext-OK.asn1
+bad ext-braces-real 'The DEFAULT { r 5.0 } of "a" at line 5 is outside the subtype of its type (component r)' \
+	333p-default-braces-real-ext-SE.asn1
+bad ext-braces-string 'The DEFAULT { s "d" } of "a" at line 5 is outside the subtype of its type (component s)' \
+	333q-default-braces-string-ext-SE.asn1
 bad ext-int 'The DEFAULT 5 of "a" .* outside the subtype' 334r-default-int-ext-SE.asn1
 bad ext-int-value 'The DEFAULT 5 of "a" .* outside the subtype' 334s-default-int-ext-addition-value-SE.asn1
 bad ext-int-range 'The DEFAULT 5 of "a" .* outside the subtype' 334t-default-int-ext-addition-range-SE.asn1
 bad ext-serial 'The DEFAULT 7 of "a" .* outside the subtype' 334u-default-int-serial-drops-additions-SE.asn1
 bad ext-except 'The DEFAULT 3 of "a" .* outside the subtype' 334v-default-int-except-ext-SE.asn1
-bad ext-braces-int 'DEFAULT of member a: a.x: the value 5 is outside the subtype' \
-	334w-default-int-braces-ext-OK.asn1
+bad ext-braces-int 'The DEFAULT { x 5 } of "a" at line 5 is outside the subtype of its type (component x)' \
+	334w-default-int-braces-ext-SE.asn1
 bad ext-real 'The DEFAULT 5 of "a" .* outside the subtype' 334x-default-real-ext-SE.asn1
 good ext-valid 334y-default-ext-valid-OK.asn1
 

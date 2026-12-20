@@ -1,4 +1,4 @@
--- OK for the fixer, refused by the code generator: an OCTET STRING inside the braces
+-- Fixer refuses: an OCTET STRING inside the braces
 -- outside its SIZE (X.680 25.12, 29.12, 51.5).
 ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

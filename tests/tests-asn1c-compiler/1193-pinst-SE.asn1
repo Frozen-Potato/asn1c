@@ -1,0 +1,13 @@
+-- Fixer refuses: the braced setting of a value field that an instance of a
+-- parameterized type types (&v PT{INTEGER (1..5), BOOLEAN}) is judged against
+-- the instance (X.680 16.2, 25.20, 51.2; X.683 9.2).
+Mp1193 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	PT1193 {T, U} ::= SEQUENCE { x T, y U OPTIONAL }
+	C1193 ::= CLASS { &id INTEGER UNIQUE, &v PT1193{INTEGER (1..5), BOOLEAN} }
+		WITH SYNTAX { ID &id V &v }
+	O1193 C1193 ::= { { ID 1 V { x 9 } } }
+	O2193 C1193 ::= { { ID 1 V { q 1 } } }
+	O3193 C1193 ::= { { ID 1 V { y TRUE } } }
+	O4193 C1193 ::= { { ID 1 V { x TRUE } } }
+END

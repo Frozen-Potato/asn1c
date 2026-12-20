@@ -1,0 +1,21 @@
+-- Fixer refuses, in every mode: the DEFAULT of a structured type has a
+-- component outside the subtype of its member (X.680 25.12, 51.2 - 51.8).
+Md1190 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pr1190 ::= SEQUENCE { a INTEGER (1..5), b BOOLEAN }
+	L1190 ::= SEQUENCE OF INTEGER (1..5)
+	St1190 ::= SET { a INTEGER (1..5), b BOOLEAN OPTIONAL }
+	Ch1190 ::= CHOICE { a INTEGER (1..5), b BOOLEAN }
+	Ou1190 ::= SEQUENCE { i Pr1190, c Ch1190 }
+	Wc1190 ::= Pr1190 (WITH COMPONENTS { a (1..3) })
+	S1190 ::= SEQUENCE {
+		n Pr1190 DEFAULT { a 8, b TRUE },
+		l L1190 DEFAULT { 6 },
+		s St1190 DEFAULT { b TRUE, a 0 },
+		c Ch1190 DEFAULT a : 9,
+		o Ou1190 DEFAULT { i { a 1, b TRUE }, c a : 7 },
+		p Ou1190 DEFAULT { i { a 6, b TRUE }, c b : TRUE },
+		w Wc1190 DEFAULT { a 4, b TRUE },
+		z SEQUENCE { q INTEGER (0..9) } DEFAULT { q 10 }
+	}
+END

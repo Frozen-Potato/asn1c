@@ -1,4 +1,4 @@
--- OK for the fixer, refused by the code generator: an INTEGER inside the braces taken
+-- Fixer refuses: an INTEGER inside the braces taken
 -- out by EXCEPT (X.680 25.12, 29.12, 51.2).
 ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

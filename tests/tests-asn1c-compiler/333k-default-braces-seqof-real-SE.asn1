@@ -1,4 +1,4 @@
--- OK for the fixer, refused by the code generator: a REAL element of a SEQUENCE OF
+-- Fixer refuses: a REAL element of a SEQUENCE OF
 -- inside a DEFAULT outside its subtype (X.680 25.12, 29.12, 51.4.2).
 ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

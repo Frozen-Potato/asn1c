@@ -759,6 +759,8 @@ extract_string_value(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype
     case ATV_QUADRUPLE: {
         uint32_t cp = (uint32_t)v->value.v_integer;
         if(etype != A1TC_INVALID && !string_uses_utf8(etype)) return -2;
+        /* a BMPString has the characters of group 0, plane 0 (X.680 41.15) */
+        if(etype == ASN_STRING_BMPString && cp > 0xFFFFu) return -5;
         if((etype == A1TC_INVALID && cp == 0) || cp > 0x10FFFFu
            || (cp >= 0xD800u && cp <= 0xDFFFu))
             return -1;
@@ -2192,7 +2194,7 @@ extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
             }
             ret = extract_string_value(arg, &part, etype, depth + 1, buf,
                                        len, cap);
-            if(ret == -2) return ret;
+            if(ret == -2 || ret == -5) return ret;
             if(ret) unknown = 1;
         } else {
             const char *name_end = value_identifier_end(p, end);
@@ -2258,9 +2260,9 @@ extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
 }
 
 /* Return 1 with an owned string, 0 for unknown, -1 for the wrong governor,
- * -2 when the opaque text is not a character string list, or -3 when it
+ * -2 when the opaque text is not a character string list, -3 when it
  * names a value that is not defined: out then has that name in value.string
- * (owned). */
+ * (owned), or -4 when it has a Quadruple outside the BMP for a BMPString. */
 int
 asn1f_charlist_string(arg_t *arg, const asn1p_value_t *v,
                       asn1p_expr_type_e etype, asn1p_value_t *out) {
@@ -2273,6 +2275,10 @@ asn1f_charlist_string(arg_t *arg, const asn1p_value_t *v,
               arg, v, etype, params, 0, &buf, &len, &cap))
         : extract_charlist(arg, v, etype, params, 0, &buf, &len, &cap);
 
+    if(ret == -5) {
+        free(buf);
+        return -4;
+    }
     if(ret == -4 && buf) {
         out->type = ATV_STRING;
         out->value.string.buf = (uint8_t *)buf;
@@ -2423,11 +2429,54 @@ static int bit_or_octet_value_in_ct(const asn1p_constraint_t *gov_ct,
 static int check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_value_t *v,
 				 asn1p_module_t *vs_mod, int lineno);
+/* The path of the component that a structured value has wrong, for the message. */
+static char value_fault_path[200];
+/* The message of a SEQUENCE / SET value that names the wrong components. */
+static char value_fault_msg[300];
+/* Set while a DEFAULT is judged: the names of its components and a time component are left to the generator */
+static int value_fault_constraints_only;
+/* Set for an instance of a parameterized value assignment: its type is a parameter */
+static int value_fault_no_names;
+static void
+value_fault_push(const char *name, size_t len) {
+	size_t have = strlen(value_fault_path);
+	if(!name || !len || len + have + 2 > sizeof(value_fault_path)) return;
+	memmove(value_fault_path + len + (have ? 1 : 0), value_fault_path, have + 1);
+	memcpy(value_fault_path, name, len);
+	if(have) value_fault_path[len] = '.';
+}
 static int constr_val_satisfies_ct(arg_t *arg, asn1p_expr_t *gov_top,
 				   const asn1p_constraint_t *gov_ct,
 				   const asn1p_value_t *v,
 				   asn1p_module_t *vs_mod, int lineno);
 static asn1p_value_t *tuple_as_list(const asn1p_value_t *v);
+
+/*
+ * The type of the value is imported from a module that is not the one where
+ * the terminal type was found (the lookup took a type of the same name from
+ * another module): its components are not those of the value.
+ */
+static int
+value_type_from_other_module(const asn1p_expr_t *expr,
+			      const asn1p_expr_t *terminal) {
+	asn1p_xports_t *xp;
+	asn1p_expr_t *sym;
+	const asn1p_ref_t *ref = expr->reference;
+	if(!ref || ref->comp_count < 1 || !ref->components[0].name
+	   || !expr->module || !terminal->module
+	   || expr->module == terminal->module)
+		return 0;
+	TQ_FOR(xp, &expr->module->imports, xp_next) {
+		TQ_FOR(sym, &xp->xp_members, next) {
+			if(sym->Identifier
+			   && !strcmp(sym->Identifier, ref->components[0].name))
+				return xp->fromModuleName
+				       && strcmp(xp->fromModuleName,
+						 terminal->module->ModuleName) != 0;
+		}
+	}
+	return 0;
+}
 
 static int
 asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
@@ -2442,6 +2491,8 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 	asn1p_value_t *dv = is_val ? expr->value : expr->marker.default_value;
 	const char *kind = is_val ? "value" : "DEFAULT";
 	const char *what = "";
+	char what_buf[240];
+	int comps_wrong = 0;
 	char instbuf[320];
 	char vbuf[512];
 	int bad = 0;
@@ -2629,6 +2680,28 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		}
 		return -1;
 	}
+	/* X.680 41.15: a BMPString has the characters of group 0, plane 0 only */
+	if(etype == ASN_STRING_BMPString && dv->type == ATV_QUADRUPLE
+	   && (uint32_t)dv->value.v_integer > 0xFFFFu) {
+		if(param_of) {
+			FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
+				"is a Quadruple outside the Basic Multilingual Plane, "
+				"which its governor %s does not have (X.683 8.12, "
+				"X.680 41.15)",
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
+				expr->Identifier ? expr->Identifier : "?",
+				param_of, expr->_lineno, param_gov ? param_gov : "?");
+		} else {
+			FATAL("The %s %s of \"%s\" at line %d%s is a Quadruple outside "
+				"the Basic Multilingual Plane, which a BMPString does "
+				"not have (X.680 41.15)",
+				kind,
+				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
+				expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+				default_instance_of(expr, instbuf, sizeof(instbuf)));
+		}
+		return -1;
+	}
 	/*
 	 * X.680 41.8: CharacterStringList ::= "{" CharSyms "}", CharSyms being
 	 * at least one CharsDefn: an empty list is no character string value.
@@ -2667,6 +2740,16 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					expr->_lineno,
 					default_instance_of(expr, instbuf, sizeof(instbuf)));
 			}
+			return -1;
+		}
+		if(result == -4) {
+			FATAL("The %s %s of \"%s\" at line %d%s has a Quadruple outside "
+			      "the Basic Multilingual Plane, which a BMPString does "
+			      "not have (X.680 41.15)",
+			      param_of ? "actual parameter" : kind,
+			      instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
+			      expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+			      default_instance_of(expr, instbuf, sizeof(instbuf)));
 			return -1;
 		}
 		if(result == -3) {
@@ -2800,7 +2883,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 	}
 
 	if(!bad && !expr->combined_constraints
-	   && !(is_val && is_structured_value(etype))
+	   && !is_structured_value(etype)
 	   && !(dv->type == ATV_STRING && (etype & ASN_STRING_MASK)
 	        && builtin_alphabet_char(etype, 'a') >= 0))
 		return 0;
@@ -2921,12 +3004,32 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			what = " (the SIZE)";
 		}
 	}
-	if(!bad && is_val && is_structured_value(etype)
+	if(!bad && is_structured_value(etype)
 	   && !value_has_dummy_name(expr, dv)) {
-		if(check_struct_val_against_members(
+		int cres;
+		value_fault_path[0] = '\0';
+		value_fault_msg[0] = '\0';
+		value_fault_constraints_only = !is_val;
+		{
+			const asn1p_expr_t *top = expr;
+			while(top->parent_expr) top = top->parent_expr;
+			value_fault_no_names = is_value_instance(top)
+				|| value_type_from_other_module(expr, top_parent);
+		}
+		cres = check_struct_val_against_members(
 				arg, top_parent, dv, expr->module,
-				expr->_lineno))
+				expr->_lineno);
+		value_fault_constraints_only = 0;
+		value_fault_no_names = 0;
+		if(cres) {
 			bad = 1;
+			comps_wrong = value_fault_msg[0] != '\0';
+			if(value_fault_path[0] && !*what && !is_val) {
+				snprintf(what_buf, sizeof(what_buf),
+					 " (component %s)", value_fault_path);
+				what = what_buf;
+			}
+		}
 	}
 	/*
 	 * The inner subtyping of the type itself (WITH COMPONENTS, WITH
@@ -2948,6 +3051,17 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				bad = 1;
 			if(list) asn1p_value_free(list);
 		}
+	}
+	if(bad && comps_wrong && !param_of) {
+		FATAL("The %s %s of \"%s\" at line %d%s is not a value of its type: "
+			"%s%s%s",
+			kind, instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
+			expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+			default_instance_of(expr, instbuf, sizeof(instbuf)),
+			value_fault_msg,
+			value_fault_path[0] ? " in the component " : "",
+			value_fault_path);
+		return -1;
 	}
 	if(bad) {
 		if(param_of) {
@@ -5103,12 +5217,35 @@ member_string_outside_alphabet(arg_t *arg, asn1p_expr_type_e etype,
 		free(buf);
 		return result;
 	}
+	if(sh == VS_BRACE && etype == ASN_STRING_BMPString) {
+		/* a Quadruple written for the component itself */
+		const char *q = skip_value_space(raw, raw + rlen);
+		const char *qe = raw + rlen;
+		unsigned long n[4];
+		int k = 0;
+		if(q < qe && *q == '{') {
+			q++;
+			while(k < 4) {
+				char *endp;
+				q = skip_value_space(q, qe);
+				if(q >= qe || !isdigit((unsigned char)*q)) break;
+				n[k++] = strtoul(q, &endp, 10);
+				q = skip_value_space(endp, qe);
+				if(k < 4 && (q >= qe || *q != ',')) break;
+				if(k < 4) q++;
+			}
+			if(k == 4 && q < qe && *q == '}'
+			   && skip_value_space(q + 1, qe) == qe && (n[0] || n[1]))
+				return 1;
+		}
+	}
 	if(sh == VS_BRACE) {
 		int r;
 		list.type = ATV_UNPARSED;
 		list.value.string.buf = (uint8_t *)(uintptr_t)raw;
 		list.value.string.size = (int)rlen;
 		r = asn1f_charlist_string(arg, &list, etype, &string);
+		if(r == -4) result = 1;
 		if(r > 0)
 			result = builtin_alphabet_violation(etype,
 					string.value.string.buf,
@@ -5164,7 +5301,7 @@ check_member_value(arg_t *arg, asn1p_expr_t *m, const asn1p_constraint_t *m_ct,
 	   && member_string_outside_alphabet(arg, cterm->expr_type, parsed,
 					     raw, rlen, sh, lineno))
 		return 1;
-	if((m_ct || is_time_member(arg, m))
+	if((m_ct || (is_time_member(arg, m) && !value_fault_constraints_only))
 	   && check_comp_val_against_ct(arg, m, m_ct,
 			parsed && parsed->type == ATV_UNPARSED ? NULL : parsed,
 			raw, rlen, vs_mod, lineno))
@@ -5202,6 +5339,153 @@ check_member_value(arg_t *arg, asn1p_expr_t *m, const asn1p_constraint_t *m_ct,
 	return bad;
 }
 
+
+/*
+ * The components of a SEQUENCE or SET type in the order of the type, the
+ * members of a [[ ]] group in place of the group; ext is the number of
+ * extension markers before the component (1: an extension addition).
+ */
+struct value_member {
+	asn1p_expr_t *m;
+	int ext;
+	asn1p_expr_t *group;
+	int rank;	/* 0: root, 1: extension addition, 2: root after the second marker */
+};
+
+static int
+value_member_group(const asn1p_expr_t *v) {
+	return (v->marker.flags & EM_EXTENSION_GROUP)
+	       || (v->expr_type == ASN_CONSTR_SEQUENCE
+		   && v->meta_type == AMT_TYPE
+		   && (v->marker.flags & EM_OPTIONAL) == EM_OPTIONAL
+		   && v->Identifier == NULL && v->parent_expr
+		   && (v->parent_expr->expr_type == ASN_CONSTR_SEQUENCE
+		       || v->parent_expr->expr_type == ASN_CONSTR_SET));
+}
+
+/* 0 on success, -1 when the list is unknown (COMPONENTS OF, no memory) */
+static int
+value_members_collect(asn1p_expr_t *holder, asn1p_expr_t *group, int *ext,
+		      struct value_member **arr, int *n, int *cap) {
+	asn1p_expr_t *m;
+	TQ_FOR(m, &holder->members, next) {
+		if(m->expr_type == A1TC_EXTENSIBLE) {
+			if(!group) (*ext)++;
+			continue;
+		}
+		if(m->expr_type == A1TC_COMPONENTS_OF) return -1;
+		if(!group && value_member_group(m)) {
+			if(value_members_collect(m, m, ext, arr, n, cap))
+				return -1;
+			continue;
+		}
+		if(!m->Identifier) return -1;
+		if(*n == *cap) {
+			struct value_member *t = realloc(*arr,
+				(size_t)(*cap ? *cap * 2 : 16) * sizeof(**arr));
+			if(!t) return -1;
+			*arr = t;
+			*cap = *cap ? *cap * 2 : 16;
+		}
+		(*arr)[*n].m = m;
+		(*arr)[*n].ext = *ext;
+		(*arr)[*n].group = group;
+		(*arr)[*n].rank = (m->_mark & TM_TAILROOT) ? 2 : *ext >= 1 ? 1 : 0;
+		(*n)++;
+	}
+	return 0;
+}
+
+/* The place of a component in the text of the type (the fixer moves the root after the second marker up) */
+static int
+value_member_textual(const struct value_member *arr, int n, int at) {
+	int i, pos = 0;
+	for(i = 0; i < n; i++)
+		if(arr[i].rank < arr[at].rank
+		   || (arr[i].rank == arr[at].rank && i < at))
+			pos++;
+	return pos;
+}
+
+/*
+ * The names of the components of a SEQUENCE or SET value are components of
+ * its type, each one once, in the order of the type for a SEQUENCE, and every
+ * component that is not OPTIONAL, DEFAULT or an extension addition has a value
+ * (X.680 25.13, 25.19, 25.20, 27.8, 27.9). 1 with value_fault_msg set.
+ */
+static int
+seq_value_components_wrong(asn1p_expr_t *gov_top,
+			   const struct constr_comp_val *comps, int ncomps,
+			   int is_set) {
+	struct value_member *arr = NULL;
+	int n = 0, cap = 0, ext = 0, k, i, last = -1, bad = 0;
+	char *given;
+
+	if(ncomps < 0 || value_members_collect(gov_top, NULL, &ext, &arr, &n,
+					       &cap)) {
+		free(arr);
+		return 0;
+	}
+	given = calloc((size_t)n + 1, 1);
+	if(!given) {
+		free(arr);
+		return 0;
+	}
+	for(k = 0; k < ncomps && !bad; k++) {
+		int at = -1;
+		for(i = 0; i < n; i++)
+			if(strlen(arr[i].m->Identifier) == comps[k].nlen
+			   && !memcmp(arr[i].m->Identifier, comps[k].name,
+				      comps[k].nlen)) {
+				at = i;
+				break;
+			}
+		if(at < 0) {
+			snprintf(value_fault_msg, sizeof(value_fault_msg),
+				 "\"%.*s\" is not a component of the type "
+				 "(X.680 %s)", (int)comps[k].nlen, comps[k].name,
+				 is_set ? "27.9" : "25.20");
+			bad = 1;
+		} else if(given[at]) {
+			snprintf(value_fault_msg, sizeof(value_fault_msg),
+				 "the component \"%s\" has two values "
+				 "(X.680 %s)", arr[at].m->Identifier,
+				 is_set ? "27.9" : "25.20");
+			bad = 1;
+		} else if(!is_set && value_member_textual(arr, n, at) < last) {
+			snprintf(value_fault_msg, sizeof(value_fault_msg),
+				 "the component \"%s\" is not in the order of "
+				 "the type (X.680 25.20)", arr[at].m->Identifier);
+			bad = 1;
+		} else {
+			given[at] = 1;
+			if(!is_set) last = value_member_textual(arr, n, at);
+		}
+	}
+	for(i = 0; i < n && !bad; i++) {
+		asn1p_expr_t *m = arr[i].m;
+		int j, group_given = 0;
+		if(given[i] || (arr[i].ext == 1 && !arr[i].group)
+		   || (m->marker.flags & EM_OPTIONAL) == EM_OPTIONAL
+		   || m->marker.default_value)
+			continue;
+		if(arr[i].group) {
+			for(j = 0; j < n; j++)
+				if(given[j] && arr[j].group == arr[i].group)
+					group_given = 1;
+			if(!group_given) continue;
+		}
+		snprintf(value_fault_msg, sizeof(value_fault_msg),
+			 "the component \"%s\" has no value (X.680 %s)",
+			 m->Identifier,
+			 arr[i].group ? "25.13" : is_set ? "27.9" : "25.20");
+		bad = 1;
+	}
+	free(given);
+	free(arr);
+	return bad;
+}
+
 static int
 check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_value_t *v,
@@ -5232,8 +5516,11 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 			    ? m->combined_constraints : m->constraints) : NULL;
 		if(m && check_member_value(arg, m, m_ct,
 				v->value.choice_identifier.value,
-				NULL, 0, vs_mod, lineno))
+				NULL, 0, vs_mod, lineno)) {
+			value_fault_push(v->value.choice_identifier.identifier,
+				strlen(v->value.choice_identifier.identifier));
 			return 1;
+		}
 		return 0;
 	}
 	if(gov_top->expr_type == ASN_CONSTR_SEQUENCE
@@ -5241,6 +5528,10 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 		struct constr_comp_val comps[64];
 		int ncomps = parse_seq_value_comps(v, comps, 64);
 		int k;
+		if(!value_fault_constraints_only && !value_fault_no_names
+		   && seq_value_components_wrong(gov_top, comps, ncomps,
+				gov_top->expr_type == ASN_CONSTR_SET))
+			return 1;
 		for(k = 0; k < ncomps; k++) {
 			char nbuf[128];
 			int flags = 0, idx = -1;
@@ -5256,8 +5547,10 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 				    : m->constraints) : NULL;
 			if(m && check_member_value(arg, m, m_ct, NULL,
 					comps[k].val, comps[k].vlen,
-					vs_mod, lineno))
+					vs_mod, lineno)) {
+				value_fault_push(nbuf, strlen(nbuf));
 				return 1;
+			}
 		}
 		return 0;
 	}
@@ -5284,8 +5577,10 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 			}
 			if(check_member_value(arg, member, m_ct, NULL,
 					start, (size_t)(stop - start),
-					vs_mod, lineno))
+					vs_mod, lineno)) {
+				value_fault_push("item", 4);
 				return 1;
+			}
 		}
 		return 0;
 	}
@@ -5445,6 +5740,10 @@ builtin_alphabet_in_ct(const asn1p_constraint_t *c, asn1p_expr_type_e etype) {
 	if(!c) return 0;
 	switch(c->type) {
 	case ACT_EL_VALUE:
+		if(c->value && c->value->type == ATV_QUADRUPLE
+		   && etype == ASN_STRING_BMPString
+		   && (uint32_t)c->value->value.v_integer > 0xFFFFu)
+			return 1;
 		return c->value && c->value->type == ATV_STRING
 			&& !c->_contained_subtype
 			&& builtin_alphabet_violation(etype, c->value->value.string.buf,

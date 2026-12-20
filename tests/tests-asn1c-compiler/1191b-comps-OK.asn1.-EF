@@ -1,0 +1,124 @@
+McA1191 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Imp1191 ::= SEQUENCE {
+    i	 [0] IMPLICIT INTEGER,
+    j	 [1] IMPLICIT BOOLEAN OPTIONAL
+}
+
+END
+
+McB1191 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+P1191 ::= SEQUENCE {
+    a	 [0] IMPLICIT INTEGER,
+    b	 [1] IMPLICIT BOOLEAN OPTIONAL,
+    c	 [2] IMPLICIT INTEGER DEFAULT 3
+}
+
+v1 P1191 ::= { a 1 }
+
+v2 P1191 ::= { a 1, b TRUE, c 4 }
+
+v3 P1191 ::= { a 1, c 4 }
+
+E1191 ::= SEQUENCE {
+    a	 [0] IMPLICIT INTEGER OPTIONAL,
+    b	 [1] IMPLICIT BOOLEAN DEFAULT TRUE
+}
+
+v4 E1191 ::= { }
+
+B1191 ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER,
+    ...,
+    y	 [1] IMPLICIT INTEGER,
+ SEQUENCE {
+        z	 [2] IMPLICIT INTEGER,    
+        w	 [3] IMPLICIT INTEGER OPTIONAL
+    } OPTIONAL,
+    u	 [4] IMPLICIT INTEGER
+}
+
+v5 B1191 ::= { x 1 }
+
+v6 B1191 ::= { x 1, y 2 }
+
+v7 B1191 ::= { x 1, y 2, z 3, w 4, u 5 }
+
+v8 B1191 ::= { x 1, y 2, z 3, u 5 }
+
+R1191 ::= SEQUENCE {
+    r	 [0] IMPLICIT INTEGER,
+    r2	 [1] IMPLICIT INTEGER,
+    ...,
+    e	 [2] IMPLICIT INTEGER
+}
+
+v9 R1191 ::= { r 1, r2 3 }
+
+v10 R1191 ::= { r 1, e 2, r2 3 }
+
+S1191 ::= SET {
+    s1	 [0] IMPLICIT INTEGER,
+    s2	 [1] IMPLICIT BOOLEAN OPTIONAL,
+    s3	 [2] IMPLICIT INTEGER
+}
+
+v11 S1191 ::= { s3 1, s1 2 }
+
+v12 S1191 ::= { s3 1, s2 TRUE, s1 2 }
+
+C1191 ::= SEQUENCE {
+    cc	 [0] IMPLICIT INTEGER,
+    a	 [1] IMPLICIT INTEGER,
+    b	 [2] IMPLICIT BOOLEAN OPTIONAL,
+    c	 [3] IMPLICIT INTEGER DEFAULT 3
+}
+
+v13 C1191 ::= { cc 1, a 2 }
+
+v14 C1191 ::= { cc 1, a 2, c 5 }
+
+N1191 ::= SEQUENCE {
+    n1	 [0] IMPLICIT P1191,
+    n2	 [1] IMPLICIT SET OF P1191,
+    n3	 [2] EXPLICIT CHOICE {
+        z	 [0] IMPLICIT P1191,    
+        y	 [1] IMPLICIT INTEGER
+    }
+}
+
+v15 N1191 ::= { n1 { a 1 }, n2 { { a 2 }, { a 3, b TRUE } }, n3 z : { a 5 } }
+
+v16 Imp1191 ::= { i 5 }
+
+v17 Imp1191 ::= { i 5, j FALSE }
+
+Q1191{T} ::= SEQUENCE {
+    t	 T,
+    o	 INTEGER OPTIONAL
+}
+
+v18 Q1191{ INTEGER} ::= { t 4 }
+
+v19 SEQUENCE {
+    a	 [0] IMPLICIT INTEGER,
+    b	 [1] IMPLICIT BOOLEAN OPTIONAL
+} ::= { a 1 }
+
+CL1191 ::= CLASS {
+    &id	 P1191 UNIQUE,
+    &T	 ANY
+} WITH SYNTAX { ID &id T &T }
+
+
+O1191 CL1191 ::= {{ ID { a 1 } T BOOLEAN } | { ID { a 2, c 7 } T NULL }}
+
+Tb1191 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1191.&id ({O1191}),
+    v	 [1] EXPLICIT CL1191.&T ({O1191}{@id})
+}
+
+END

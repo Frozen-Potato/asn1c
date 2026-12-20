@@ -1,0 +1,31 @@
+-- Fixer refuses: a SEQUENCE or SET value names a component the type does not
+-- have, gives a component twice or out of the order of the type, or has no
+-- value for a component that is not OPTIONAL or DEFAULT (X.680 25.13, 25.19,
+-- 25.20, 27.8, 27.9), also in a field setting of an object.
+Mc1191 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	P1191 ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL, c INTEGER DEFAULT 3 }
+	v1 P1191 ::= { q 5 }
+	v2 P1191 ::= { b TRUE }
+	v3 P1191 ::= { c 1, a 2 }
+	v4 P1191 ::= { a 1, a 2 }
+	v5 P1191 ::= { }
+	S1191 ::= SET { s1 INTEGER, s2 BOOLEAN OPTIONAL, s3 INTEGER }
+	v6 S1191 ::= { s3 1 }
+	v7 S1191 ::= { s3 1, s1 2, s1 3 }
+	v8 S1191 ::= { s3 1, s1 2, zz 3 }
+	B1191 ::= SEQUENCE { x INTEGER, ..., y INTEGER, [[ z INTEGER, w INTEGER OPTIONAL ]], u INTEGER }
+	v9 B1191 ::= { x 1, w 2 }
+	v10 B1191 ::= { x 1, nope 2 }
+	R1191 ::= SEQUENCE { r INTEGER, ..., e INTEGER, ..., r2 INTEGER }
+	v11 R1191 ::= { r 1 }
+	N1191 ::= SEQUENCE { n1 P1191, n2 SET OF P1191, n3 CHOICE { z P1191, y INTEGER } }
+	v12 N1191 ::= { n1 { b TRUE }, n2 { }, n3 y : 1 }
+	v13 N1191 ::= { n1 { a 1 }, n2 { { a 2 }, { q 3 } }, n3 y : 1 }
+	v14 N1191 ::= { n1 { a 1 }, n2 { }, n3 z : { b TRUE } }
+	CL1191 ::= CLASS { &id P1191 UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+	O1191 CL1191 ::= { { ID { a 1, zz TRUE } T BOOLEAN } }
+	O2191 CL1191 ::= { { ID { b TRUE } T NULL } }
+	Tb1191 ::= SEQUENCE { id CL1191.&id ({O1191}), v CL1191.&T ({O1191}{@id}) }
+	Tc1191 ::= SEQUENCE { id CL1191.&id ({O2191}), v CL1191.&T ({O2191}{@id}) }
+END

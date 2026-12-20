@@ -6,7 +6,7 @@
 # the modules below have objects whose ids are one value written differently
 # (a SET in another order, an omitted DEFAULT member, a SET OF in another
 # order), which the fixer refuses, and values it cannot write as a
-# table (a member or an alternative that the type does not have). The compiler stops
+# table (a member that the type does not have: the fixer; an alternative that it does not have). The compiler stops
 # with the message and exit status 65 (the fixer) or 70 (the code generator).
 # No file is written (-P).
 
@@ -32,7 +32,7 @@ run() {
 run 322-table-composite-id-clash-set-SE.asn1 'X.681 9.7' 65
 run 322b-table-composite-id-clash-default-SE.asn1 'X.681 9.7' 65
 run 322c-table-composite-id-clash-setof-SE.asn1 'X.681 9.7' 65
-run 323c-table-composite-id-unknown-member-OK.asn1 'is not a member of the type'
+run 323c-table-composite-id-unknown-member-SE.asn1 'zz" is not a component of the type' 65
 run 323d-table-composite-id-unknown-alt-OK.asn1 'is not an alternative of the CHOICE'
 
 [ $fail = 0 ] && echo "check-composite-ids: PASS"

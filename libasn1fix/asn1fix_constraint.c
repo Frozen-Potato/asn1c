@@ -847,6 +847,12 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 			      (const char *)string.value.string.buf);
 			free(string.value.string.buf);
 			rvalue = -1;
+		} else if(result == -4) {
+			FATAL("Value %s at line %d has a Quadruple outside the Basic "
+			      "Multilingual Plane, which a BMPString does not have "
+			      "(X.680 41.15)",
+			      asn1f_printable_value(ct->value), ct->_lineno);
+			rvalue = -1;
 		} else if(result == -1) {
 			FATAL("Value %s at line %d uses a Quadruple or Tuple of a "
 			      "kind its string type does not allow (X.680 41.8)",

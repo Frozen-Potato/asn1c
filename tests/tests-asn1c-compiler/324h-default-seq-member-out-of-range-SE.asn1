@@ -1,4 +1,4 @@
--- OK for the fixer, refused by the code generator: a member value inside the
+-- Fixer refuses: a member value inside the
 -- braces of a DEFAULT is outside its subtype (X.680 25.12).
 ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

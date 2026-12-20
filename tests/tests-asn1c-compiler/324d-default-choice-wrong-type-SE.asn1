@@ -1,4 +1,4 @@
--- OK for the fixer, refused by the code generator: the CHOICE value is not a
+-- Fixer refuses: the CHOICE value is not a
 -- value of the alternative (X.680 29.12).
 ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

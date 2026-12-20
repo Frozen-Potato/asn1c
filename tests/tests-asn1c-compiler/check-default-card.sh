@@ -61,8 +61,8 @@ bad null-true 'The DEFAULT TRUE of "t" .* is not a value of its NULL type' \
 bad null-string 'The DEFAULT a of "x" .* is not a value of its NULL type' \
 	344c-default-null-string-SE.asn1
 good null-valid 344d-default-null-OK.asn1
-bad braces-null 'DEFAULT of member a: a.n: a NULL value must be NULL' \
-	344e-default-braces-null-OK.asn1
+bad braces-null 'The DEFAULT { n 1 } of "a" at line 5 is outside the subtype of its type (component n)' \
+	344e-default-braces-null-SE.asn1
 
 bad utf8-alphabet 'outside the subtype of its type (the permitted alphabet)' \
 	345-default-utf8-alphabet-SE.asn1
@@ -79,8 +79,8 @@ bad tuple-alphabet 'outside the subtype of its type (the permitted alphabet)' \
 bad tuple-size 'outside the subtype of its type (the SIZE)' \
 	345g-default-tuple-size-SE.asn1
 good string-valid 345h-default-string-alphabet-OK.asn1
-bad braces-utf8 'DEFAULT of member a: a.s: the value holds a character outside the permitted alphabet' \
-	345i-default-braces-utf8-alphabet-OK.asn1
+bad braces-utf8 'The DEFAULT { s "abd" } of "a" at line 6 is outside the subtype of its type (component s)' \
+	345i-default-braces-utf8-alphabet-SE.asn1
 
 bad enum-number 'The DEFAULT 1 of "e" .* is not a value of its ENUMERATED type' \
 	346-default-enum-number-SE.asn1

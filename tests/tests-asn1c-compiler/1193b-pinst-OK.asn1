@@ -1,0 +1,16 @@
+-- The valid neighbours of 1193-pinst-SE: the braced setting of a value field
+-- typed by an instance of a parameterized type, written in the field and
+-- through a name, in two sets with different actual parameters.
+MpOk1193 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	PT1193 {T, U} ::= SEQUENCE { x T, y U OPTIONAL }
+	PI1193 ::= PT1193{INTEGER, BOOLEAN}
+	C1193 ::= CLASS { &id INTEGER UNIQUE, &v PT1193{INTEGER (1..5), BOOLEAN} }
+		WITH SYNTAX { ID &id V &v }
+	D1193 ::= CLASS { &id INTEGER UNIQUE, &v PI1193 }
+		WITH SYNTAX { ID &id V &v }
+	O1193 C1193 ::= { { ID 1 V { x 5 } } | { ID 2 V { x 2, y TRUE } } }
+	O2193 D1193 ::= { { ID 1 V { x 500 } } | { ID 2 V { x 2, y FALSE } } }
+	T1193 ::= SEQUENCE { id C1193.&id ({O1193}), v C1193.&v ({O1193}{@id}) }
+	U1193 ::= SEQUENCE { id D1193.&id ({O2193}), v D1193.&v ({O2193}{@id}) }
+END

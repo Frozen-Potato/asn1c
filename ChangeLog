@@ -1,4 +1,21 @@
 0.9.30-go.30:
+    * Fixed: asn1fix: the DEFAULT of a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET
+      OF type with a component outside the subtype of its member or of the wrong
+      notation (`n Pr DEFAULT { a 8, b TRUE }` with `a INTEGER (1..5)`, `l L
+      DEFAULT { 6 }`) is refused by the fixer in every mode, also with -E -F,
+      with a message that names the component (X.680 25.12); it was accepted
+      there and refused by the generator with exit 70. A value of a SEQUENCE or
+      SET that names a component the type does not have, names one twice or out
+      of the order of the type, or has no value for a component that is not
+      OPTIONAL, DEFAULT or an extension addition (`v P ::= { q 5 }`) is refused
+      in a value assignment and in the setting of a field of an object (X.680
+      25.13, 25.20, 27.9). A BMPString Quadruple outside the Basic Multilingual
+      Plane (`{ 1, 2, 3, 4 }`) is refused (X.680 41.15). The braced setting of a
+      value field typed by an instance of a parameterized type (`&v
+      PT{INTEGER}`, `V { x 5 }`) is judged against the instance and no longer
+      prints "Type PT expects specialization" (KNOWN-ISSUES rows 497, 498, 499,
+      500). Test: check-1190; tests 324d, 324e, 324h, 324i, 333f..k, 333p, 333q,
+      334f, 334g, 334w, 344e, 345i and 323c are -SE.
     * Fixed: C: -fwide-types: the constraint function of a member typed by a
       REAL value field that a range narrows (`Rf ::= REAL (0..10)`, `id
       C.&v({S})`) declared the value as the REAL type and passed it to

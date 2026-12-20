@@ -1,0 +1,37 @@
+MpOk1193 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+PT1193{T, U} ::= SEQUENCE {
+    x	 T,
+    y	 U OPTIONAL
+}
+
+PI1193 ::= PT1193{ INTEGER,  BOOLEAN}
+
+C1193 ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 PT1193{ INTEGER (1..5),  BOOLEAN}
+} WITH SYNTAX { ID &id V &v }
+
+
+D1193 ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 PI1193 PI1193
+} WITH SYNTAX { ID &id V &v }
+
+
+O1193 C1193 ::= {{ ID 1 V { x 5 } } | { ID 2 V { x 2, y TRUE } }}
+
+O2193 D1193 ::= {{ ID 1 V { x 500 } } | { ID 2 V { x 2, y FALSE } }}
+
+T1193 ::= SEQUENCE {
+    id	 [0] IMPLICIT C1193.&id ({O1193}),
+    v	 [1] IMPLICIT C1193.&v ({O1193}{@id})
+}
+
+U1193 ::= SEQUENCE {
+    id	 [0] IMPLICIT D1193.&id ({O2193}),
+    v	 [1] IMPLICIT D1193.&v ({O2193}{@id})
+}
+
+END

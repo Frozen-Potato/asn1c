@@ -1,4 +1,4 @@
--- OK for the fixer, refused by the code generator: a string inside the braces with a
+-- Fixer refuses: a string inside the braces with a
 -- character outside its permitted alphabet (X.680 25.12, 29.12, 51.7).
 ModuleDefaultWrong DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

@@ -5,7 +5,8 @@
 #  - a REAL literal for an INTEGER inside the braces of a DEFAULT (19.9, 21.6),
 #  - an unknown member or alternative, a value of another type, a value
 #    outside the subtype, a braced list for a CHOICE (25.12, 25.20, 29.11,
-#    29.12),
+#    29.12); a component outside its subtype (324e, 324h) is refused by the
+#    fixer, with a message that names the component,
 #  - a DEFAULT outside the subtype of a plain member (25.12) and the ends of an
 #    INTEGER range that are REAL numbers (51.4.2); both are refused by the
 #    fixer already, see 325-default-outside-subtype-SE.asn1 and its siblings.
@@ -43,16 +44,16 @@ bad seqof-real 'DEFAULT of member s: s.*`1.5` is a REAL value, not a value of th
 	324b-default-seqof-real-for-integer-OK.asn1
 bad choice-alt 'DEFAULT of member c: c: `q` is not an alternative' \
 	324c-default-choice-unknown-alt-OK.asn1
-bad choice-type 'DEFAULT of member c: c.n: ' 324d-default-choice-wrong-type-OK.asn1
-bad choice-range 'DEFAULT of member c: c.n: the value 30 is outside the subtype' \
-	324e-default-choice-out-of-range-OK.asn1
+bad choice-type 'The DEFAULT n: TRUE of "c" at line 6 is outside the subtype of its type (component n)' 324d-default-choice-wrong-type-SE.asn1
+bad choice-range 'The DEFAULT n: 30 of "c" at line 6 is outside the subtype of its type (component n)' \
+	324e-default-choice-out-of-range-SE.asn1
 bad choice-braces 'DEFAULT of member c: c: a CHOICE value must be written identifier : value' \
 	324f-default-choice-braces-OK.asn1
 bad seq-unknown 'DEFAULT of member a: a: `q` is not a member of the type' \
 	324g-default-seq-unknown-member-OK.asn1
-bad seq-range 'DEFAULT of member a: a.x: the value 300 is outside the subtype' \
-	324h-default-seq-member-out-of-range-OK.asn1
-bad seq-type 'DEFAULT of member a: a.x: ' 324i-default-seq-member-wrong-type-OK.asn1
+bad seq-range 'The DEFAULT { x 300 } of "a" at line 6 is outside the subtype of its type (component x)' \
+	324h-default-seq-member-out-of-range-SE.asn1
+bad seq-type 'The DEFAULT { x TRUE } of "a" at line 6 is outside the subtype of its type (component x)' 324i-default-seq-member-wrong-type-SE.asn1
 good valid 324j-default-constructed-valid-OK.asn1
 
 bad outside 'The DEFAULT 7 of "a" .* outside the subtype' 325-default-outside-subtype-SE.asn1

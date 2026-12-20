@@ -1,0 +1,44 @@
+-- The valid neighbours of 1191-comps-SE: OPTIONAL and DEFAULT components left
+-- out, an empty value of a type with only such components, extension
+-- additions and an addition group left out or given, a SET in any order,
+-- COMPONENTS OF, nested values, an imported type, a parameterized type and
+-- the setting of an object.
+McA1191 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	EXPORTS ALL;
+	Imp1191 ::= SEQUENCE { i INTEGER, j BOOLEAN OPTIONAL }
+END
+McB1191 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS Imp1191 FROM McA1191;
+	P1191 ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL, c INTEGER DEFAULT 3 }
+	v1 P1191 ::= { a 1 }
+	v2 P1191 ::= { a 1, b TRUE, c 4 }
+	v3 P1191 ::= { a 1, c 4 }
+	E1191 ::= SEQUENCE { a INTEGER OPTIONAL, b BOOLEAN DEFAULT TRUE }
+	v4 E1191 ::= { }
+	B1191 ::= SEQUENCE { x INTEGER, ..., y INTEGER, [[ z INTEGER, w INTEGER OPTIONAL ]], u INTEGER }
+	v5 B1191 ::= { x 1 }
+	v6 B1191 ::= { x 1, y 2 }
+	v7 B1191 ::= { x 1, y 2, z 3, w 4, u 5 }
+	v8 B1191 ::= { x 1, y 2, z 3, u 5 }
+	R1191 ::= SEQUENCE { r INTEGER, ..., e INTEGER, ..., r2 INTEGER }
+	v9 R1191 ::= { r 1, r2 3 }
+	v10 R1191 ::= { r 1, e 2, r2 3 }
+	S1191 ::= SET { s1 INTEGER, s2 BOOLEAN OPTIONAL, s3 INTEGER }
+	v11 S1191 ::= { s3 1, s1 2 }
+	v12 S1191 ::= { s3 1, s2 TRUE, s1 2 }
+	C1191 ::= SEQUENCE { cc INTEGER, COMPONENTS OF P1191 }
+	v13 C1191 ::= { cc 1, a 2 }
+	v14 C1191 ::= { cc 1, a 2, c 5 }
+	N1191 ::= SEQUENCE { n1 P1191, n2 SET OF P1191, n3 CHOICE { z P1191, y INTEGER } }
+	v15 N1191 ::= { n1 { a 1 }, n2 { { a 2 }, { a 3, b TRUE } }, n3 z : { a 5 } }
+	v16 Imp1191 ::= { i 5 }
+	v17 Imp1191 ::= { i 5, j FALSE }
+	Q1191 { T } ::= SEQUENCE { t T, o INTEGER OPTIONAL }
+	v18 Q1191{INTEGER} ::= { t 4 }
+	v19 SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL } ::= { a 1 }
+	CL1191 ::= CLASS { &id P1191 UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+	O1191 CL1191 ::= { { ID { a 1 } T BOOLEAN } | { ID { a 2, c 7 } T NULL } }
+	Tb1191 ::= SEQUENCE { id CL1191.&id ({O1191}), v CL1191.&T ({O1191}{@id}) }
+END

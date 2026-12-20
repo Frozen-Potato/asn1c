@@ -1,0 +1,35 @@
+MqOk1192 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+v1 BMPString ::= {0, 0, 1, 2}
+
+v2 UniversalString ::= {1, 2, 3, 4}
+
+v3 UTF8String ::= {0, 1, 0, 65}
+
+v4 BMPString ::= { "a", { 0, 0, 1, 2 }, "b" }
+
+v5 UniversalString ::= { "a", { 0, 2, 1, 2 } }
+
+v6 IA5String ::= {1, 2}
+
+S1192 ::= SEQUENCE {
+    a	 BMPString DEFAULT {0, 0, 0, 65},
+    b	 UniversalString DEFAULT {0, 1, 0, 65},
+    c	 UTF8String DEFAULT { "x", { 0, 2, 0, 65 } }
+}
+
+VS1192 BMPString ::= {{0, 0, 0, 65} | "a"}
+
+T1192 ::= BMPString ({0, 0, 0, 65})
+
+U1192 ::= UniversalString (FROM({0, 2, 0, 65}))
+
+Ss1192 ::= SEQUENCE {
+    s	 BMPString,
+    u	 UTF8String
+}
+
+v7 Ss1192 ::= { s { 0, 0, 0, 65 }, u { 0, 1, 0, 65 } }
+
+END
