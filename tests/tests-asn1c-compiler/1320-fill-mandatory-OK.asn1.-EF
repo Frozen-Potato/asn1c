@@ -1,0 +1,647 @@
+M1320 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+P ::= SEQUENCE OF SEQUENCE {
+        n	 [0] IMPLICIT SEQUENCE {
+            b	 [0] IMPLICIT BOOLEAN
+        },    
+        c	 [1] EXPLICIT CHOICE {
+            p	 [0] IMPLICIT BOOLEAN,        
+            q	 [1] IMPLICIT INTEGER (0..3)
+        }
+    }
+
+Pset ::= SET {
+    s	 [0] IMPLICIT OCTET STRING,
+    n	 [1] IMPLICIT SEQUENCE {
+        b	 [0] IMPLICIT BOOLEAN
+    },
+    c	 [2] EXPLICIT CHOICE {
+        p	 [0] IMPLICIT BOOLEAN,    
+        q	 [1] IMPLICIT INTEGER (0..3)
+    },
+    l	 [3] IMPLICIT SEQUENCE (SIZE(2)) OF SEQUENCE {
+            x	 [0] IMPLICIT INTEGER
+        }
+}
+
+Chain ::= SEQUENCE {
+    s	 [0] IMPLICIT OCTET STRING,
+    a	 [1] IMPLICIT SEQUENCE {
+        a	 [0] IMPLICIT SEQUENCE {
+            a	 [0] IMPLICIT SEQUENCE {
+                c	 [0] EXPLICIT CHOICE {
+                    x	 [0] IMPLICIT BOOLEAN,                
+                    y	 [1] IMPLICIT INTEGER
+                }
+            }
+        }
+    }
+}
+
+Prim ::= SEQUENCE {
+    s	 [0] IMPLICIT OCTET STRING,
+    o	 [1] IMPLICIT OBJECT IDENTIFIER,
+    r	 [2] IMPLICIT RELATIVE-OID,
+    g	 [3] IMPLICIT GeneralizedTime,
+    u	 [4] IMPLICIT UTCTime,
+    bs	 [5] IMPLICIT BIT STRING (SIZE(100..120)),
+    bt	 [6] IMPLICIT BIT STRING,
+    e	 [7] IMPLICIT ENUMERATED {
+        a(0),    
+        b(1)
+    },
+    f	 [8] IMPLICIT REAL,
+    n	 [9] IMPLICIT NULL,
+    i	 [10] IMPLICIT INTEGER,
+    us	 [11] IMPLICIT UTF8String,
+    d	 [12] IMPLICIT DATE,
+    t	 [13] IMPLICIT TIME,
+    v	 [14] IMPLICIT VisibleString (SIZE(1..4))
+}
+
+Pick ::= SEQUENCE {
+    s	 [0] IMPLICIT OCTET STRING (SIZE(9)),
+    c	 [1] EXPLICIT CHOICE {
+        o	 [0] IMPLICIT OBJECT IDENTIFIER,    
+        i	 [1] IMPLICIT INTEGER (0..7),    
+        b	 [2] IMPLICIT BOOLEAN,    
+        q	 [3] IMPLICIT SEQUENCE {
+            b	 [0] IMPLICIT BOOLEAN
+        }
+    }
+}
+
+R ::= CHOICE {
+    lit	 [0] IMPLICIT INTEGER,
+    add	 [1] IMPLICIT SEQUENCE {
+        l	 [0] EXPLICIT R,    
+        r	 [1] EXPLICIT R
+    },
+    mul	 [2] IMPLICIT SEQUENCE {
+        l	 [0] EXPLICIT R,    
+        r	 [1] EXPLICIT R
+    },
+    sub	 [3] IMPLICIT SEQUENCE {
+        l	 [0] EXPLICIT R,    
+        r	 [1] EXPLICIT R
+    }
+}
+
+Rn ::= CHOICE {
+    lit	 [0] IMPLICIT NULL,
+    add	 [1] IMPLICIT SEQUENCE {
+        l	 [0] EXPLICIT Rn,    
+        r	 [1] EXPLICIT Rn
+    },
+    mul	 [2] IMPLICIT SEQUENCE {
+        l	 [0] EXPLICIT Rn,    
+        r	 [1] EXPLICIT Rn
+    },
+    sub	 [3] IMPLICIT SEQUENCE {
+        l	 [0] EXPLICIT Rn,    
+        r	 [1] EXPLICIT Rn
+    }
+}
+
+Tree ::= SEQUENCE {
+    l	 [0] IMPLICIT Tree OPTIONAL,
+    r	 [1] IMPLICIT Tree OPTIONAL
+}
+
+Bush ::= SET (SIZE(2..4)) OF CHOICE {
+        v	 [0] IMPLICIT INTEGER (0..7),    
+        l	 [1] IMPLICIT Bush
+    }
+
+Far ::= CHOICE {
+    a	 [0] IMPLICIT SEQUENCE {
+        x	 [0] EXPLICIT Far,    
+        y	 [1] EXPLICIT Far
+    },
+    b	 [1] IMPLICIT SEQUENCE {
+        z	 [0] IMPLICIT SEQUENCE {
+            w	 [0] IMPLICIT SEQUENCE {
+                i	 [0] IMPLICIT INTEGER
+            }
+        }
+    },
+    c	 [2] IMPLICIT SEQUENCE (SIZE(3..5)) OF Far
+}
+
+Inf ::= SEQUENCE {
+    a	 [0] IMPLICIT Inf
+}
+
+InfC ::= CHOICE {
+    a	 [0] EXPLICIT InfC,
+    b	 [1] EXPLICIT InfC
+}
+
+InfL ::= SEQUENCE (SIZE(1..3)) OF InfL
+
+InfT ::= SEQUENCE {
+    x	 [0] IMPLICIT InfT OPTIONAL,
+    z	 [1] IMPLICIT InfT OPTIONAL,
+    y	 [2] IMPLICIT Inf
+}
+
+Skip ::= SEQUENCE {
+    b	 [0] IMPLICIT BOOLEAN,
+    x	 [1] IMPLICIT Inf OPTIONAL,
+    c	 [2] EXPLICIT CHOICE {
+        i	 [0] IMPLICIT Inf,    
+        j	 [1] EXPLICIT InfC,    
+        k	 [2] IMPLICIT BOOLEAN
+    },
+    l	 [3] IMPLICIT SEQUENCE OF Inf
+}
+
+Huge ::= SEQUENCE {
+    l	 [0] IMPLICIT SEQUENCE (SIZE(60000)) OF SEQUENCE (SIZE(60000)) OF BOOLEAN
+}
+
+Lst ::= SEQUENCE (SIZE(5..9)) OF SEQUENCE {
+        a	 [0] IMPLICIT INTEGER,    
+        b	 [1] IMPLICIT BOOLEAN
+    }
+
+LstO ::= SEQUENCE (SIZE(3..9)) OF OBJECT IDENTIFIER
+
+LstX ::= SEQUENCE (SIZE(5..9,...)) OF SEQUENCE {
+        a	 [0] IMPLICIT INTEGER,    
+        b	 [1] IMPLICIT BOOLEAN
+    }
+
+Grp ::= SEQUENCE {
+    s	 [0] IMPLICIT OCTET STRING,
+    ...,
+ SEQUENCE {
+        g	 [1] IMPLICIT SEQUENCE {
+            b	 [0] IMPLICIT BOOLEAN
+        },    
+        h	 [2] EXPLICIT CHOICE {
+            p	 [0] IMPLICIT NULL,        
+            q	 [1] IMPLICIT Grp
+        }
+    } OPTIONAL,
+    i	 [3] IMPLICIT SEQUENCE {
+        b	 [0] IMPLICIT BOOLEAN
+    },
+    j	 [4] IMPLICIT Grp
+}
+
+Dflt ::= SEQUENCE {
+    s	 [0] IMPLICIT OCTET STRING,
+    d	 [1] IMPLICIT SEQUENCE {
+        b	 [0] IMPLICIT BOOLEAN
+    } DEFAULT { b TRUE },
+    i	 [2] IMPLICIT INTEGER DEFAULT 5,
+    m	 [3] IMPLICIT SEQUENCE {
+        b	 [0] IMPLICIT BOOLEAN
+    }
+}
+
+Opt ::= SEQUENCE {
+    a	 [0] IMPLICIT SEQUENCE {
+        x	 [0] IMPLICIT INTEGER
+    } OPTIONAL,
+    b	 [1] EXPLICIT CHOICE {
+        p	 [0] IMPLICIT BOOLEAN,    
+        q	 [1] IMPLICIT SEQUENCE {
+            r	 [0] IMPLICIT SEQUENCE {
+                b	 [0] IMPLICIT BOOLEAN
+            } OPTIONAL
+        }
+    },
+    l	 [2] IMPLICIT SEQUENCE OF INTEGER
+}
+
+Inner ::= SEQUENCE {
+    s	 [0] IMPLICIT OCTET STRING,
+    w	 [1] IMPLICIT Opt (WITH COMPONENTS { ..., a PRESENT, b (WITH COMPONENTS { ..., q (WITH COMPONENTS { r PRESENT }) PRESENT }), l (SIZE(1..3)) }),
+    x	 [2] IMPLICIT BOOLEAN
+}
+
+Nx ::= SEQUENCE {
+    v	 [0] IMPLICIT INTEGER,
+    n	 [1] IMPLICIT Nx2 OPTIONAL
+}
+
+Nx2 ::= Nx (WITH COMPONENTS { ..., n PRESENT })
+
+Qp1 ::= SEQUENCE {
+    i	 [0] IMPLICIT INTEGER,
+    q	 [1] IMPLICIT Qp2 OPTIONAL
+}
+
+Qp2 ::= SEQUENCE {
+    p	 [0] IMPLICIT Qp1 (WITH COMPONENTS { ..., q PRESENT })
+}
+
+Li ::= SEQUENCE {
+    v	 [0] IMPLICIT BOOLEAN,
+    l	 [1] IMPLICIT SEQUENCE OF Li2
+}
+
+Li2 ::= Li (WITH COMPONENTS { ..., l (SIZE(1..2)) })
+
+Cn ::= CHOICE {
+    i	 [0] IMPLICIT INTEGER,
+    n	 [1] EXPLICIT Cn2
+}
+
+Cn2 ::= Cn (WITH COMPONENTS { n PRESENT })
+
+Many ::= SEQUENCE {
+    v	 [0] IMPLICIT BOOLEAN,
+    l	 [1] IMPLICIT SEQUENCE OF Many2,
+    k	 [2] IMPLICIT SET OF Many2,
+    j	 [3] IMPLICIT SEQUENCE OF Many
+}
+
+Many2 ::= Many (WITH COMPONENTS { ..., l (SIZE(2..3)), k (SIZE(1..2)), j (SIZE(2..4)) })
+
+Rare ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER (0..1) OPTIONAL,
+    y	 [1] IMPLICIT BOOLEAN OPTIONAL,
+    z	 [2] IMPLICIT NULL OPTIONAL,
+    s	 [3] IMPLICIT Rare OPTIONAL
+}
+
+Rare2 ::= Rare (WITH COMPONENTS { x PRESENT, y PRESENT, z PRESENT, s ABSENT })
+
+Rare3 ::= SEQUENCE {
+    a	 [0] IMPLICIT Rare2,
+    b	 [1] IMPLICIT Rare2 OPTIONAL,
+    c	 [2] IMPLICIT Rare3 OPTIONAL
+}
+
+Rare4 ::= Rare3 (WITH COMPONENTS { ..., b PRESENT, c (WITH COMPONENTS { ..., b PRESENT, c ABSENT }) PRESENT })
+
+Kids ::= CHOICE {
+    leaf	 [0] IMPLICIT INTEGER,
+    kids	 [1] IMPLICIT SEQUENCE (SIZE(2..4)) OF Kids
+}
+
+Kids2 ::= SEQUENCE {
+    t	 [0] EXPLICIT Kids (WITH COMPONENTS { kids PRESENT, leaf ABSENT }),
+    u	 [1] EXPLICIT Kids (WITH COMPONENTS { kids (SIZE(4)) })
+}
+
+Levels ::= SEQUENCE {
+    a	 [0] IMPLICIT SEQUENCE {
+        a	 [0] IMPLICIT SEQUENCE {
+            a	 [0] IMPLICIT SEQUENCE {
+                a	 [0] IMPLICIT SEQUENCE {
+                    a	 [0] IMPLICIT SEQUENCE {
+                        a	 [0] IMPLICIT SEQUENCE {
+                            a	 [0] IMPLICIT SEQUENCE {
+                                a	 [0] IMPLICIT SEQUENCE {
+                                    a	 [0] IMPLICIT SEQUENCE {
+                                        a	 [0] IMPLICIT SEQUENCE {
+                                            a	 [0] IMPLICIT SEQUENCE {
+                                                a	 [0] IMPLICIT SEQUENCE {
+                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    a	 [0] IMPLICIT SEQUENCE {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        a	 [0] IMPLICIT BOOLEAN
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                }
+                                                                                                                                                                                            }
+                                                                                                                                                                                        }
+                                                                                                                                                                                    }
+                                                                                                                                                                                }
+                                                                                                                                                                            }
+                                                                                                                                                                        }
+                                                                                                                                                                    }
+                                                                                                                                                                }
+                                                                                                                                                            }
+                                                                                                                                                        }
+                                                                                                                                                    }
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        }
+                                                                                                                                    }
+                                                                                                                                }
+                                                                                                                            }
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                }
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+C1320 ::= CLASS {
+    &id	 INTEGER (0..255) UNIQUE,
+    &Type	 ANY
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+S1320 C1320 ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE SEQUENCE { b BOOLEAN, i INTEGER } } | { ID 3 TYPE SEQUENCE { c CHOICE { l Open, n SEQUENCE { b BOOLEAN } } } } | { ID 4 TYPE Inf }}
+
+Open ::= SEQUENCE {
+    s	 [0] IMPLICIT OCTET STRING,
+    id	 [1] IMPLICIT C1320.&id ({S1320}),
+    in	 [2] IMPLICIT SEQUENCE {
+        o	 [0] EXPLICIT C1320.&Type ({S1320}{@..id}),    
+        q	 [1] IMPLICIT SEQUENCE {
+            b	 [0] IMPLICIT BOOLEAN
+        }
+    },
+    l	 [3] IMPLICIT SEQUENCE (SIZE(2..3)) OF C1320.&Type ({S1320}{@id})
+}
+
+OpenG ::= SEQUENCE {
+    s	 [0] IMPLICIT OCTET STRING,
+    id	 [1] IMPLICIT C1320.&id ({S1320}),
+    ...,
+ SEQUENCE {
+        g	 [2] EXPLICIT C1320.&Type ({S1320}{@id}),    
+        h	 [3] IMPLICIT SEQUENCE {
+            b	 [0] IMPLICIT BOOLEAN
+        }
+    } OPTIONAL
+}
+
+OpenC ::= SEQUENCE {
+    id	 [0] IMPLICIT C1320.&id ({S1320}),
+    c	 [1] EXPLICIT CHOICE {
+        v	 [0] EXPLICIT C1320.&Type ({S1320}{@id}),    
+        z	 [1] IMPLICIT BOOLEAN
+    }
+}
+
+T1320 C1320 ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE Three }}
+
+Three ::= SEQUENCE {
+    a	 [0] IMPLICIT Self,
+    b	 [1] IMPLICIT Self,
+    c	 [2] IMPLICIT Self
+}
+
+Self ::= SEQUENCE {
+    id	 [0] IMPLICIT C1320.&id ({T1320}),
+    v	 [1] EXPLICIT C1320.&Type ({T1320}{@id})
+}
+
+END

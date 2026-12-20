@@ -1,4 +1,30 @@
 0.9.30-go.30:
+    * Fixed: skeletons: asn_random_fill() gives every mandatory component a
+      value when the length asked for is used up; such a CHOICE, SEQUENCE, SET,
+      SEQUENCE OF, OBJECT IDENTIFIER or time was left empty, and a list could be
+      shorter than its SIZE, so the value was not valid. What is left is then
+      finished with the least value: each CHOICE takes one of the alternatives
+      made of the fewest values, OPTIONAL components are left out and a list has
+      its least size. So the fill of a recursive type always ends, also of one
+      that used up no length (`T ::= SEQUENCE { l T OPTIONAL, r T OPTIONAL }`)
+      or has no finite value (`T ::= SEQUENCE { a T }`: asn_random_fill()
+      returns -1), which overflowed the stack. The same holds for a WITH
+      COMPONENTS constraint that asks for a value without an end. The depth and
+      the number of draws of one fill are limited (asn_random_fill.h). The
+      alphabet and the SIZE of some string types are still not looked at
+      (KNOWN-ISSUES row 532). A CHOICE with an open type
+      alternative takes another alternative in place of none, and an open type
+      whose object has a type that refers to itself no longer writes past the
+      structure (KNOWN-ISSUES row 525). Tests: check-1320, check-1270.
+    * Fixed (WIRE CHANGE): asn1fix, C, Go: DATE, TIME-OF-DAY, DATE-TIME and
+      DURATION as a contained subtype of TIME (`D ::= DURATION`,
+      `T ::= TIME (D)`) stand for their values only, as TIME (SETTINGS ...)
+      does (X.680 38.4.1 to 38.4.4, 51.3.2); any TIME value was accepted, and
+      `TIME (ALL EXCEPT D)` had no value. The settings choose the PER and OER
+      encoding (X.691 10.3.13, 32.1.2, X.696 8.2.1, 29.1): "P1D" of T is 1004
+      in PER (was 904010) and 100101 in OER (was 03503144). BER, DER, XER and
+      JER do not change (KNOWN-ISSUES row 526). Tests: check-1330,
+      check-1330.sh, Go e2e 1330.
     * Fixed: asn1fix, C, skeletons: WITH COMPONENTS on DURATION, and on a TIME
       whose values are all durations, constrains the components of
       DURATION-EQUIVALENT (X.680 38.4.4): years to seconds and

@@ -9,6 +9,7 @@
 struct asn_TYPE_descriptor_s;
 struct asn_encoding_constraints_s;
 struct asn_ioc_key_s;
+struct asn_TYPE_member_s;
 
 /*
  * Initialize a structure with random data according to the type specification
@@ -77,6 +78,8 @@ int asn_random_fill_cell(const struct asn_TYPE_descriptor_s *td,
  * Maximum redraws of a member whose WITH COMPONENT(S) constraint is broken.
  */
 #define ASN__INNER_REDRAWS 1000
+/* The least length given to the last of these redraws */
+#define ASN__RFILL_INNER_ROOM 64
 
 /*
  * Single draw of a member without inner-constraint redraws.
@@ -85,6 +88,121 @@ asn_random_fill_result_t asn_random_fill_once(
     const struct asn_TYPE_descriptor_s *td, void **struct_ptr,
     const struct asn_encoding_constraints_s *memb_constraints,
     size_t max_length);
+
+/*
+ * The rest is for the random_fill operations of the constructed types.
+ *
+ * A fill has a state (asn_random_fill_ctx_t), which the operations get along
+ * with the constraints: asn_random_fill_ctx() returns it, or NULL when the
+ * operation is called directly; then asn_random_fill_start() calls it again
+ * with a new state.
+ *
+ * A mandatory component always gets a value (else there is no valid value
+ * of the type), also when the length is used up. The fill is then in the
+ * "finishing" mode, in which each CHOICE takes an alternative with the
+ * least value (the one made of the fewest constructed values, each such
+ * alternative equally likely), an OPTIONAL component is left out and a list has
+ * its least size. Every component then has a smaller least value than the type
+ * it is in, so a recursive type ends too. A type without a finite value
+ * (T ::= SEQUENCE { a T }), or with a least value over
+ * ASN__RFILL_LEAST_MAX, has no random value: ARFILL_SKIPPED, and
+ * asn_random_fill() returns -1. A value that holds ASN__RFILL_RECURSION
+ * values of its own type one in the other or is nested ASN__RFILL_DEPTH deep, and a fill
+ * that made very many values (types such as
+ * T ::= SEQUENCE { l T OPTIONAL, r T OPTIONAL } use up no length), are
+ * finished as well.
+ *
+ * A WITH COMPONENT(S) constraint can need what finishing leaves out, so a
+ * value whose draws all break it gets some length and some free choices again,
+ * and can get deeper. A component that has no draw that meets its constraint
+ * is taken for one without a value in the rest of the fill:
+ * N ::= SEQUENCE { n N (WITH COMPONENTS { n PRESENT }) OPTIONAL } asks for a
+ * value that never ends, so n is left out.
+ *
+ * The limits of any fill, whatever the type is:
+ *  - ASN__RFILL_DEPTH_MAX constructed values one in the other, and of one type
+ *    ASN__RFILL_RECURSION_MAX (counted in the outer ASN__RFILL_DEPTH levels).
+ *    A level takes about 1 KB of the stack, 2.5 KB with the sanitizers. A type
+ *    of which each value is nested deeper has no random value;
+ *  - ASN__RFILL_REDRAWS draws (and one for each byte of the length) that
+ *    repeat one which breaks its constraint, and ASN__RFILL_WORK draws of any
+ *    component (and 8 for each byte of the length), also those that are
+ *    dropped. They are counted for the whole fill, not for each component.
+ *    What is needed after that has no random value.
+ */
+#define ASN__RFILL_RECURSION    12
+#define ASN__RFILL_RECURSION_MAX 16
+#define ASN__RFILL_DEPTH        100
+#define ASN__RFILL_DEPTH_MAX    500
+#define ASN__RFILL_REDRAWS      200000
+#define ASN__RFILL_WORK         4000000
+#define ASN__RFILL_LEAST_MAX    100000
+
+typedef struct asn_random_fill_ctx_s asn_random_fill_ctx_t;
+
+enum asn_random_fill_kind_e {
+    ASN_RFILL_PRIMITIVE,    /* And every type that does not say otherwise */
+    ASN_RFILL_SEQUENCE,     /* SEQUENCE, SET */
+    ASN_RFILL_CHOICE,
+    ASN_RFILL_LIST,         /* SEQUENCE OF, SET OF */
+    ASN_RFILL_OPEN          /* An open type, which has no operation */
+};
+
+/* For a component that has to know the structure st that holds it: called
+ * before each draw, prepares *memb_ptr2 (see SEQUENCE_outer_ref_set()). */
+typedef struct asn_random_fill_holder_s {
+    int (*prepare)(const struct asn_TYPE_member_s *elm, void **memb_ptr2,
+                   const void *st);
+    const struct asn_TYPE_member_s *elm;
+    const void *st;
+} asn_random_fill_holder_t;
+
+asn_random_fill_ctx_t *asn_random_fill_ctx(
+    const struct asn_encoding_constraints_s *memb_constraints);
+asn_random_fill_result_t asn_random_fill_start(
+    const struct asn_TYPE_descriptor_s *td, void **struct_ptr,
+    const struct asn_encoding_constraints_s *memb_constraints,
+    size_t max_length);
+
+/* The begin and the end of the fill of a constructed value. When enter returns
+ * nonzero, nothing is to be filled: return ARFILL_SKIPPED (no leave). */
+int asn_random_fill_enter(asn_random_fill_ctx_t *ctx,
+                          const struct asn_TYPE_descriptor_s *td,
+                          enum asn_random_fill_kind_e kind, size_t max_length);
+void asn_random_fill_leave(asn_random_fill_ctx_t *ctx);
+/* Whether ARFILL_SKIPPED was returned for the depth of the value, not because
+ * the type has no value: the holder of the component then returns it too.
+ * A holder that can do without the component calls asn_random_fill_absent(). */
+int asn_random_fill_refused(const asn_random_fill_ctx_t *ctx);
+void asn_random_fill_absent(asn_random_fill_ctx_t *ctx);
+/* Count an element of a list. Nonzero: give up, too many values were made. */
+int asn_random_fill_count(asn_random_fill_ctx_t *ctx);
+
+/* Whether the fill is in the finishing mode */
+int asn_random_fill_finishing(const asn_random_fill_ctx_t *ctx);
+/* Whether to make a choice nevertheless that does not finish the value:
+ * a WITH COMPONENT(S) constraint was broken by many draws. */
+int asn_random_fill_spare(asn_random_fill_ctx_t *ctx);
+/* An alternative of the CHOICE td that finishes the value, from 1 on;
+ * 0 if there is none. */
+unsigned asn_random_fill_least_alternative(
+    asn_random_fill_ctx_t *ctx, const struct asn_TYPE_descriptor_s *td);
+/* Whether the alternative presence of the open type elm can be taken to finish
+ * the value. If not, another id has to be drawn. */
+int asn_random_fill_open_ok(asn_random_fill_ctx_t *ctx,
+                            const struct asn_TYPE_member_s *elm,
+                            unsigned presence);
+
+/*
+ * asn_random_fill_member() for a component of a constructed type. With
+ * required, it gets a value also when max_length is 0 or does not suffice;
+ * ARFILL_SKIPPED then means that there is none. holder may be NULL.
+ */
+asn_random_fill_result_t asn_random_fill_component(
+    asn_random_fill_ctx_t *ctx, const struct asn_TYPE_descriptor_s *td,
+    void **struct_ptr,
+    const struct asn_encoding_constraints_s *memb_constraints,
+    size_t max_length, int required, const asn_random_fill_holder_t *holder);
 
 /*
  * Returns 0 if the structure was properly initialized, -1 otherwise.

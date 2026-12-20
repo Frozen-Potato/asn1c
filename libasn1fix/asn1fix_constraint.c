@@ -6,7 +6,8 @@
 #include "asn1fix_export.h"
 
 static void _remove_extensions(arg_t *arg, asn1p_constraint_t *ct, int flast);
-static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct);
+static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
+                                   asn1p_expr_type_e etype);
 static int constraint_object_resolve(arg_t *arg, asn1p_value_t *value);
 static int constraint_real_bound(arg_t *arg, asn1p_value_t *value, int lineno);
 static int constraint_value_resolve(arg_t *arg, asn1p_value_t **value, enum asn1p_constraint_type_e real_ctype);
@@ -798,7 +799,7 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 		if(ret <= 0) rvalue = -1;
 	}
 	if(ct->containedSubtype) {
-		ret = constraint_type_resolve(arg, ct);
+		ret = constraint_type_resolve(arg, ct, etype);
 		RET2RVAL(ret, rvalue);
 	}
 	if(ct->value && ct->value->type == ATV_REFERENCED) {
@@ -958,8 +959,10 @@ owner_name(const asn1p_expr_t *expr) {
 }
 
 static int
-constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
+constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
+                        asn1p_expr_type_e etype) {
     asn1p_constraint_t *ct_expr;
+    const char *settings = NULL;
     int ret;
     asn1p_expr_t *rtype = (asn1p_expr_t *)0;
 
@@ -1037,25 +1040,45 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
             ct->containedSubtype = NULL;
         }
 
-        {
+        if(etype == ASN_BASIC_TIME) {
+            /*
+             * A useful time type is TIME with a SETTINGS constraint (X.680
+             * 38.4.1 to 38.4.4), and the contained subtype stands for all of
+             * its values (51.3.2, J.7.4 NOTE).
+             */
             asn1p_expr_t *term = asn1f_find_terminal_type(&tmparg, rtype);
-            if(term && asn1f_time_kind(term->expr_type) >= 0)
-                ct->_contained_type = term->expr_type;
+            if(term) settings = asn1f_time_type_settings(term->expr_type);
         }
         ct_expr = rtype->combined_constraints;
-        if(!ct_expr) return 0;
+        if(!ct_expr && !settings) return 0;
     } else {
         FATAL("Unsupported constraint kind %s at line %d",
               asn1f_printable_value(ct->containedSubtype), ct->_lineno);
         return -1;
     }
 
-    ct_expr = asn1p_constraint_clone(ct_expr);
-    assert(ct_expr);
+    if(settings) {
+        asn1p_constraint_t *set =
+            asn1p_constraint_new(ct->_lineno, ct->module);
+        if(!set) return -1;
+        set->type = ACT_CT_SETTINGS;
+        set->value = asn1p_value_frombuf(strdup(settings),
+                                         (int)strlen(settings), 0);
+        if(!set->value || asn1p_constraint_insert(ct, set)) {
+            asn1p_constraint_free(set);
+            return -1;
+        }
+    }
 
-    _remove_extensions(arg, ct_expr, 0);
+    if(ct_expr) {
+        ct_expr = asn1p_constraint_clone(ct_expr);
+        assert(ct_expr);
 
-    if(ct_expr->type == ACT_CA_SET) {
+        _remove_extensions(arg, ct_expr, 0);
+    }
+
+    /* Without one, the settings of the built-in type are all there is */
+    if(ct_expr && ct_expr->type == ACT_CA_SET) {
         unsigned int i;
         for(i = 0; i < ct_expr->el_count; i++) {
             if(asn1p_constraint_insert(
@@ -1067,7 +1090,7 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
             }
         }
         asn1p_constraint_free(ct_expr);
-    } else {
+    } else if(ct_expr) {
         ret = asn1p_constraint_insert(ct, ct_expr);
         assert(ret == 0);
     }

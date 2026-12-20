@@ -110,6 +110,9 @@ const char *asn1f_time_decimal(asn1c_integer_t value);
 
 /* The kind of a time type, or -1 for any other type. */
 int asn1f_time_kind(asn1p_expr_type_e etype);
+/* The SETTINGS of the definition of DATE, TIME-OF-DAY, DATE-TIME or DURATION
+ * (X.680 38.4), NULL for any other type */
+const char *asn1f_time_type_settings(asn1p_expr_type_e etype);
 /*
  * The canonical notation of a value of the type, to be freed by the caller,
  * or NULL when `v` is not the notation of a value of it.

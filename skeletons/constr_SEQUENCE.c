@@ -3793,23 +3793,33 @@ SEQUENCE__open_clear(const asn_TYPE_member_t *elm, void *st) {
  * is allocated) of the member elm. Returns 1 when filled, 0 when not.
  */
 int
-SEQUENCE_open_alt_fill(const asn_TYPE_member_t *elm, void *base,
-                       unsigned presence, size_t max_length) {
+SEQUENCE_open_alt_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_member_t *elm,
+                       void *base, unsigned presence, size_t max_length) {
     const asn_TYPE_member_t *alt = &elm->type->elements[presence - 1];
     asn_random_fill_result_t res;
     void *inner;
+    void **inner2 = &inner;
 
     if(!alt->type->op->random_fill) return 0;
-    inner = (char *)base + alt->memb_offset;
+    if((max_length == 0 || asn_random_fill_finishing(ctx))
+       && !asn_random_fill_open_ok(ctx, elm, presence))
+        return 0;
+    if(alt->flags & ATF_POINTER)    /* A type that refers to itself */
+        inner2 = (void **)((char *)base + alt->memb_offset);
+    else
+        inner = (char *)base + alt->memb_offset;
     /* the alternative has no constraints of its own: those of its type */
-    res = asn_random_fill_member(
-        alt->type, &inner, &alt->encoding_constraints, max_length);
+    res = asn_random_fill_component(ctx, alt->type, inner2,
+                                    &alt->encoding_constraints, max_length, 1,
+                                    0);
+    asn_random_fill_absent(ctx);    /* The holder draws another id */
     return res.code == ARFILL_OK
            && CHOICE_variant_set_presence(elm->type, base, presence) == 0;
 }
 
 static int
-SEQUENCE__open_fill(const asn_TYPE_descriptor_t *td, void *st,
+SEQUENCE__open_fill(asn_random_fill_ctx_t *ctx,
+                    const asn_TYPE_descriptor_t *td, void *st,
                     const asn_TYPE_member_t *elm, size_t max_length) {
     asn_type_selector_result_t sel;
     void *base;
@@ -3830,7 +3840,7 @@ SEQUENCE__open_fill(const asn_TYPE_descriptor_t *td, void *st,
     } else {
         base = (char *)st + elm->memb_offset;
     }
-    if(SEQUENCE_open_alt_fill(elm, base, sel.presence_index, max_length))
+    if(SEQUENCE_open_alt_fill(ctx, elm, base, sel.presence_index, max_length))
         return 1;
     SEQUENCE__open_clear(elm, st);
     return 0;
@@ -3863,44 +3873,28 @@ SEQUENCE__fill_deferred(const asn_TYPE_member_t *elm) {
 }
 
 asn_random_fill_result_t
-SEQUENCE_outer_random_fill(const asn_TYPE_member_t *elm, void **memb_ptr2,
-                           const void *st, size_t max_length) {
-    asn_constr_check_f *inner = elm->encoding_constraints.inner_constraints;
-    asn_random_fill_result_t res;
-    asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
-    int given;
-    int tries;
+SEQUENCE_random_fill_component(asn_random_fill_ctx_t *ctx,
+                               const asn_TYPE_member_t *elm, void **memb_ptr2,
+                               const void *st, size_t max_length,
+                               int required) {
+    asn_random_fill_holder_t holder;
 
-    if(!(elm->flags & ATF_OUTER_REF))
-        return asn_random_fill_member(elm->type, memb_ptr2,
-                                      &elm->encoding_constraints, max_length);
+    holder.prepare = SEQUENCE_outer_ref_set;
+    holder.elm = elm;
+    holder.st = st;
+    return asn_random_fill_component(
+        ctx, elm->type, memb_ptr2, &elm->encoding_constraints, max_length,
+        required, (elm->flags & ATF_OUTER_REF) ? &holder : 0);
+}
 
-    if(!inner) inner = elm->type->encoding_constraints.inner_constraints;
-    given = (*memb_ptr2 != 0);
-    if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) return result_failed;
-    res = asn_random_fill_once(elm->type, memb_ptr2,
-                               &elm->encoding_constraints, max_length);
-    if(!inner || res.code != ARFILL_OK || !*memb_ptr2) return res;
-
-    for(tries = 0; ; tries++) {
-        if(inner(elm->type, *memb_ptr2, 0, 0) == 0) return res;
-        if(tries >= ASN__INNER_REDRAWS) break;
-        ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
-        if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) break;
-        res = asn_random_fill_once(elm->type, memb_ptr2,
-                                   &elm->encoding_constraints, max_length);
-        if(res.code != ARFILL_OK || !*memb_ptr2) break;
-    }
-    if(*memb_ptr2) {
-        if(given) {
-            ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
-        } else {
-            ASN_STRUCT_FREE(*elm->type, *memb_ptr2);
-            *memb_ptr2 = 0;
-        }
-    }
-    if(res.code == ARFILL_OK) res = result_failed;
-    return res;
+/*
+ * Whether the member is to get a value although no length is left: when it is
+ * mandatory, or when SEQUENCE__fill_leave_out() let it through nevertheless.
+ */
+static int
+SEQUENCE__fill_required(asn_random_fill_ctx_t *ctx, const asn_TYPE_member_t *elm,
+                        size_t room) {
+    return !elm->optional || !room || asn_random_fill_finishing(ctx);
 }
 
 /*
@@ -3908,8 +3902,8 @@ SEQUENCE_outer_random_fill(const asn_TYPE_member_t *elm, void **memb_ptr2,
  * Returns 1 when filled, 0 when left absent, -1 on failure.
  */
 static int
-SEQUENCE__outer_fill(const asn_TYPE_member_t *elm, void *st,
-                     size_t max_length) {
+SEQUENCE__outer_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_member_t *elm,
+                     void *st, size_t max_length) {
     asn_random_fill_result_t res;
     void *memb_ptr;
     void **memb_ptr2;
@@ -3931,10 +3925,13 @@ SEQUENCE__outer_fill(const asn_TYPE_member_t *elm, void *st,
             memb_ptr2 = &memb_ptr;
         }
     }
-    res = SEQUENCE_outer_random_fill(elm, memb_ptr2, st, max_length);
+    res = SEQUENCE_random_fill_component(
+        ctx, elm, memb_ptr2, st, max_length,
+        SEQUENCE__fill_required(ctx, elm, max_length));
     if(res.code == ARFILL_OK) return 1;
     SEQUENCE__open_clear(elm, st);
-    return res.code == ARFILL_FAILED ? -1 : 0;
+    asn_random_fill_absent(ctx);
+    return (res.code == ARFILL_FAILED || !elm->optional) ? -1 : 0;
 }
 
 /*
@@ -3946,8 +3943,8 @@ SEQUENCE__outer_fill(const asn_TYPE_member_t *elm, void *st,
  * absent), -1 on failure.
  */
 static int
-SEQUENCE__rel_fill(const asn_TYPE_descriptor_t *td, void *st,
-                   const asn_TYPE_member_t *elm, size_t max_length) {
+SEQUENCE__rel_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
+                   void *st, const asn_TYPE_member_t *elm, size_t max_length) {
     asn_type_selector_result_t sel;
     asn_random_fill_result_t res;
     void *memb_ptr;
@@ -3962,8 +3959,10 @@ SEQUENCE__rel_fill(const asn_TYPE_descriptor_t *td, void *st,
         memb_ptr = (char *)st + elm->memb_offset;
         memb_ptr2 = &memb_ptr;
     }
-    res = asn_random_fill_member(elm->type, memb_ptr2,
-                                 &elm->encoding_constraints, max_length);
+    res = SEQUENCE_random_fill_component(
+        ctx, elm, memb_ptr2, st, max_length,
+        SEQUENCE__fill_required(ctx, elm, max_length));
+    asn_random_fill_absent(ctx);
     if(res.code == ARFILL_FAILED) return -1;
     if(res.code != ARFILL_OK) return 0;
     if(sel.type_descriptor && sel.value_sptr && *memb_ptr2) {
@@ -3972,23 +3971,34 @@ SEQUENCE__rel_fill(const asn_TYPE_descriptor_t *td, void *st,
                                 sel.value_sptr)) {
             /* Not a value that can be set: a plain random value again */
             ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
-            res = asn_random_fill_member(elm->type, memb_ptr2,
-                                         &elm->encoding_constraints,
-                                         max_length);
+            res = SEQUENCE_random_fill_component(
+                ctx, elm, memb_ptr2, st, max_length,
+                SEQUENCE__fill_required(ctx, elm, max_length));
             if(res.code == ARFILL_FAILED) return -1;
         }
     }
     return 1;
 }
 
+/*
+ * Whether an OPTIONAL member for which there is no length left is left out.
+ */
+static int
+SEQUENCE__fill_leave_out(asn_random_fill_ctx_t *ctx, size_t room) {
+    if(room && !asn_random_fill_finishing(ctx)) return 0;
+    return !asn_random_fill_spare(ctx);
+}
+
 static asn_random_fill_result_t
-SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
+SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
+                       const asn_TYPE_descriptor_t *td, void *st,
                        size_t max_length, unsigned char *done) {
     asn_random_fill_result_t result_ok = {ARFILL_OK, 0};
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     size_t edx;
     int has_open = 0;
     int attempt;
+    int attempts = 1;
     size_t ndeferred = 0;
 
     for(edx = 0; edx < td->elements_count; edx++)
@@ -3997,8 +4007,12 @@ SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
             ndeferred++;
         }
 
-    /* With open types, the id is drawn again when it selects no row */
-    for(attempt = 0; attempt < (has_open ? 16 : 1); attempt++) {
+    /* With open types, the id is drawn again when it selects no row, or (in
+     * the finishing mode) one of a type that does not finish the value */
+    if(has_open)
+        attempts = (max_length == 0 || asn_random_fill_finishing(ctx)) ? 64
+                                                                       : 16;
+    for(attempt = 0; attempt < attempts; attempt++) {
         int complete = 1;
         size_t ndone = 0;
         size_t round;
@@ -4011,12 +4025,19 @@ SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
             void **memb_ptr2; /* Pointer to that pointer */
             asn_random_fill_result_t tmpres;
 
+            size_t room;
+
             if(SEQUENCE__fill_deferred(elm)) continue;    /* After the ids */
+            /* What an earlier attempt made (a list would get longer) */
+            if(attempt) SEQUENCE__open_clear(elm, st);
 
             if(elm->optional && asn_random_between(0, 4) == 2) {
                 /* Sometimes decide not to fill the optional value */
                 continue;
             }
+            room = max_length > result_ok.length
+                       ? max_length - result_ok.length : 0;
+            if(elm->optional && SEQUENCE__fill_leave_out(ctx, room)) continue;
 
             if(elm->flags & ATF_POINTER) {
                 /* Member is a pointer to another structure */
@@ -4026,16 +4047,18 @@ SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
                 memb_ptr2 = &memb_ptr;
             }
 
-            tmpres = asn_random_fill_member(
-                elm->type, memb_ptr2, &elm->encoding_constraints,
-                max_length > result_ok.length ? max_length - result_ok.length
-                                              : 0);
+            /* A mandatory one is not left empty for want of room */
+            tmpres = SEQUENCE_random_fill_component(
+                ctx, elm, memb_ptr2, st, room,
+                SEQUENCE__fill_required(ctx, elm, room));
             switch(tmpres.code) {
             case ARFILL_OK:
                 result_ok.length += tmpres.length;
                 continue;
             case ARFILL_SKIPPED:
                 assert(!(elm->flags & ATF_POINTER) || *memb_ptr2 == NULL);
+                if(!elm->optional) return tmpres;    /* td has no value */
+                asn_random_fill_absent(ctx);
                 continue;
             case ARFILL_FAILED:
                 return tmpres;
@@ -4074,18 +4097,22 @@ SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
                         progress = 1;
                         continue;
                     }
+                    if(elm->optional && SEQUENCE__fill_leave_out(ctx, room)) {
+                        done[edx] = 1;
+                        ndone++;
+                        progress = 1;
+                        continue;
+                    }
                 }
-                /* A mandatory one is not left empty for want of room */
-                if(!room && !elm->optional) room = 1;
                 if(elm->flags & ATF_OPEN_TYPE) {
-                    r = SEQUENCE__open_fill(td, st, elm, room);
+                    r = SEQUENCE__open_fill(ctx, td, st, elm, room);
                     if(r < 0) return result_failed;
                 } else if(SEQUENCE__fill_rel_value(elm)
                           && !(elm->flags & ATF_OUTER_REF)) {
-                    r = SEQUENCE__rel_fill(td, st, elm, room);
+                    r = SEQUENCE__rel_fill(ctx, td, st, elm, room);
                     if(r < 0) return result_failed;
                 } else {
-                    r = SEQUENCE__outer_fill(elm, st, room);
+                    r = SEQUENCE__outer_fill(ctx, elm, st, room);
                     /* Its own open type selected no row */
                     if(r < 0) r = 0;
                     else if(r == 0) r = 1;    /* skipped: nothing to add */
@@ -4113,14 +4140,15 @@ SEQUENCE__fill_members(const asn_TYPE_descriptor_t *td, void *st,
 
 /* Fill the members of the structure st of td (SEQUENCE or SET). */
 asn_random_fill_result_t
-SEQUENCE_random_fill_members(const asn_TYPE_descriptor_t *td, void *st,
+SEQUENCE_random_fill_members(asn_random_fill_ctx_t *ctx,
+                             const asn_TYPE_descriptor_t *td, void *st,
                              size_t max_length) {
     asn_random_fill_result_t res;
     unsigned char *done = (unsigned char *)CALLOC(
         td->elements_count ? td->elements_count : 1, 1);
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     if(!done) return result_failed;
-    res = SEQUENCE__fill_members(td, st, max_length, done);
+    res = SEQUENCE__fill_members(ctx, td, st, max_length, done);
     FREEMEM(done);
     return res;
 }
@@ -4135,19 +4163,22 @@ SEQUENCE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     asn_random_fill_result_t result_skipped = {ARFILL_SKIPPED, 0};
     void *st = *sptr;
+    asn_random_fill_ctx_t *ctx = asn_random_fill_ctx(constr);
 
-    if(max_length == 0) return result_skipped;
-
-    (void)constr;
+    if(!ctx) return asn_random_fill_start(td, sptr, constr, max_length);
+    if(asn_random_fill_enter(ctx, td, ASN_RFILL_SEQUENCE, max_length))
+        return result_skipped;
 
     if(st == NULL) {
         st = CALLOC(1, specs->struct_size);
         if(st == NULL) {
+            asn_random_fill_leave(ctx);
             return result_failed;
         }
     }
 
-    result_ok = SEQUENCE_random_fill_members(td, st, max_length);
+    result_ok = SEQUENCE_random_fill_members(ctx, td, st, max_length);
+    asn_random_fill_leave(ctx);
     if(result_ok.code != ARFILL_OK) {
         if(st == *sptr) {
             ASN_STRUCT_RESET(*td, st);

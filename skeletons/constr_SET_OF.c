@@ -1700,12 +1700,18 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     long slb = 0;   /* Lower size bound */
     long sub = 0;   /* Upper size bound */
     size_t rnd_len;
+    size_t required;    /* The elements that the size needs */
+    size_t made = 0;
+    asn_random_fill_ctx_t *ctx = asn_random_fill_ctx(constraints);
 
-    if(max_length == 0) return result_skipped;
+    if(!ctx) return asn_random_fill_start(td, sptr, constraints, max_length);
+    if(asn_random_fill_enter(ctx, td, ASN_RFILL_LIST, max_length))
+        return result_skipped;
 
     if(st == NULL) {
-        st = (*sptr = CALLOC(1, specs->struct_size));
+        st = CALLOC(1, specs->struct_size);
         if(st == NULL) {
+            asn_random_fill_leave(ctx);
             return result_failed;
         }
     }
@@ -1801,6 +1807,15 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         break;
     }
 
+    if(asn_random_fill_finishing(ctx)) {
+        /* The least list, or a longer one when a constraint needs that */
+        rnd_len = slb > 0 ? slb : 0;
+        while((long)rnd_len < sub && asn_random_fill_spare(ctx)) rnd_len++;
+    }
+    required = slb > 0 ? (size_t)slb : 0;
+    if(required > rnd_len || asn_random_fill_finishing(ctx))
+        required = rnd_len;
+
     for(; rnd_len > 0; rnd_len--) {
         asn_anonymous_set_ *list = _A_SET_FROM_VOID(st);
         void *ptr = 0;
@@ -1808,6 +1823,17 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         size_t room =
             (max_length > res_ok.length ? max_length - res_ok.length : 0)
             / rnd_len;
+        /* An element for which there is no length is left out, unless the list
+         * would get shorter than its least size */
+        int need = made + rnd_len <= required;
+        /* One that has no value is left out also when a longer list was asked
+         * for: the list itself still has one */
+        int least = slb > 0 && made + rnd_len <= (size_t)slb;
+
+        if(asn_random_fill_count(ctx)) {
+            res_ok = result_skipped;
+            break;
+        }
         if(elm->flags & ATF_OPEN_TYPE) {
             /*
              * An open type element has no value of its own to make up: it is
@@ -1820,36 +1846,52 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             asn_type_selector_result_t sel;
             const asn_CHOICE_specifics_t *cspecs =
                 (const asn_CHOICE_specifics_t *)elm->type->specifics;
-            if(!outer || !elm->type_selector) return result_failed;
-            sel = elm->type_selector(td, outer);
-            if(!sel.presence_index
-               || sel.presence_index > elm->type->elements_count
-               || sel.id_absent || sel.late)
-                return result_failed;
-            ptr = CALLOC(1, cspecs->struct_size);
-            if(!ptr) return result_failed;
-            if(!SEQUENCE_open_alt_fill(elm, ptr, sel.presence_index,
-                                       room ? room : 1)) {
-                FREEMEM(ptr);
-                return result_failed;
+            tmpres = result_failed;
+            if(outer && elm->type_selector) {
+                sel = elm->type_selector(td, outer);
+                if(sel.presence_index
+                   && sel.presence_index <= elm->type->elements_count
+                   && !sel.id_absent && !sel.late
+                   && (ptr = CALLOC(1, cspecs->struct_size)) != NULL) {
+                    if(SEQUENCE_open_alt_fill(ctx, elm, ptr,
+                                              sel.presence_index, room)) {
+                        tmpres.code = ARFILL_OK;
+                    } else {
+                        FREEMEM(ptr);
+                        if(!least) continue;
+                    }
+                }
             }
-            ASN_SET_ADD(list, ptr);
+        } else if(!need && !room && !asn_random_fill_spare(ctx)) {
             continue;
+        } else {
+            /* An element that has to know the holder reads it */
+            tmpres = SEQUENCE_random_fill_component(ctx, elm, &ptr, st, room,
+                                                    need || !room);
+            if(tmpres.code == ARFILL_SKIPPED && !least) {
+                asn_random_fill_absent(ctx);
+                continue;
+            }
         }
-        tmpres = asn_random_fill_member(
-            elm->type, &ptr, &elm->encoding_constraints,
-            room);
-        switch(tmpres.code) {
-        case ARFILL_OK:
-            ASN_SET_ADD(list, ptr);
-            res_ok.length += tmpres.length;
-            break;
-        case ARFILL_SKIPPED:
-            break;
-        case ARFILL_FAILED:
-            assert(ptr == 0);
-            return tmpres;
+        if(tmpres.code == ARFILL_OK && ASN_SET_ADD(list, ptr) != 0) {
+            ASN_STRUCT_FREE(*elm->type, ptr);
+            tmpres = result_failed;
         }
+        if(tmpres.code != ARFILL_OK) {
+            res_ok = tmpres;
+            break;
+        }
+        res_ok.length += tmpres.length;
+        made++;
+    }
+    asn_random_fill_leave(ctx);
+
+    if(res_ok.code == ARFILL_OK) {
+        *sptr = st;
+    } else if(st == *sptr) {
+        ASN_STRUCT_RESET(*td, st);
+    } else {
+        ASN_STRUCT_FREE(*td, st);
     }
 
     return res_ok;

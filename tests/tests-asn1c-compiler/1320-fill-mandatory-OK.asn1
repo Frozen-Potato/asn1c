@@ -1,0 +1,188 @@
+-- OK: Everything is fine
+
+-- Row 525: a random value is valid and the fill ends, also when the length
+-- that was asked for is used up before the mandatory components have a value.
+
+M1320 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- the mandatory components after a long list
+P ::= SEQUENCE OF SEQUENCE {
+	n SEQUENCE { b BOOLEAN },
+	c CHOICE { p BOOLEAN, q INTEGER (0..3) }
+}
+Pset ::= SET {
+	s OCTET STRING,
+	n SEQUENCE { b BOOLEAN },
+	c CHOICE { p BOOLEAN, q INTEGER (0..3) },
+	l SEQUENCE (SIZE(2)) OF SEQUENCE { x INTEGER }
+}
+Chain ::= SEQUENCE {
+	s OCTET STRING,
+	a SEQUENCE { a SEQUENCE { a SEQUENCE { c CHOICE { x BOOLEAN, y INTEGER } } } }
+}
+-- types that need some length
+Prim ::= SEQUENCE {
+	s OCTET STRING, o OBJECT IDENTIFIER, r RELATIVE-OID, g GeneralizedTime,
+	u UTCTime, bs BIT STRING (SIZE(100..120)), bt BIT STRING,
+	e ENUMERATED { a, b }, f REAL, n NULL, i INTEGER, us UTF8String,
+	d DATE, t TIME, v VisibleString (SIZE(1..4))
+}
+Pick ::= SEQUENCE {
+	s OCTET STRING (SIZE(9)),
+	c CHOICE { o OBJECT IDENTIFIER, i INTEGER (0..7), b BOOLEAN, q SEQUENCE { b BOOLEAN } }
+}
+
+-- recursive types
+R ::= CHOICE {
+	lit INTEGER,
+	add SEQUENCE { l R, r R },
+	mul SEQUENCE { l R, r R },
+	sub SEQUENCE { l R, r R }
+}
+Rn ::= CHOICE {
+	lit NULL,
+	add SEQUENCE { l Rn, r Rn },
+	mul SEQUENCE { l Rn, r Rn },
+	sub SEQUENCE { l Rn, r Rn }
+}
+Tree ::= SEQUENCE { l Tree OPTIONAL, r Tree OPTIONAL }
+Bush ::= SET (SIZE(2..4)) OF CHOICE { v INTEGER (0..7), l Bush }
+-- the alternative with the fewest values is a constructed one
+Far ::= CHOICE {
+	a SEQUENCE { x Far, y Far },
+	b SEQUENCE { z SEQUENCE { w SEQUENCE { i INTEGER } } },
+	c SEQUENCE (SIZE(3..5)) OF Far
+}
+
+-- types with no finite value, alone and as a component that is not needed
+Inf ::= SEQUENCE { a Inf }
+InfC ::= CHOICE { a InfC, b InfC }
+InfL ::= SEQUENCE (SIZE(1..3)) OF InfL
+InfT ::= SEQUENCE { x InfT OPTIONAL, z InfT OPTIONAL, y Inf }
+Skip ::= SEQUENCE {
+	b BOOLEAN,
+	x Inf OPTIONAL,
+	c CHOICE { i Inf, j InfC, k BOOLEAN },
+	l SEQUENCE OF Inf
+}
+-- a value of more than a thousand million elements
+Huge ::= SEQUENCE {
+	l SEQUENCE (SIZE(60000)) OF SEQUENCE (SIZE(60000)) OF BOOLEAN
+}
+
+-- the least size of a list
+Lst ::= SEQUENCE (SIZE(5..9)) OF SEQUENCE { a INTEGER, b BOOLEAN }
+LstO ::= SEQUENCE (SIZE(3..9)) OF OBJECT IDENTIFIER
+LstX ::= SEQUENCE (SIZE(5..9, ...)) OF SEQUENCE { a INTEGER, b BOOLEAN }
+
+-- additions, DEFAULT, WITH COMPONENTS that need what could be left out
+Grp ::= SEQUENCE {
+	s OCTET STRING,
+	...,
+	[[ g SEQUENCE { b BOOLEAN }, h CHOICE { p NULL, q Grp } ]],
+	i SEQUENCE { b BOOLEAN },
+	j Grp
+}
+Dflt ::= SEQUENCE {
+	s OCTET STRING,
+	d SEQUENCE { b BOOLEAN } DEFAULT { b TRUE },
+	i INTEGER DEFAULT 5,
+	m SEQUENCE { b BOOLEAN }
+}
+Opt ::= SEQUENCE {
+	a SEQUENCE { x INTEGER } OPTIONAL,
+	b CHOICE { p BOOLEAN, q SEQUENCE { r SEQUENCE { b BOOLEAN } OPTIONAL } },
+	l SEQUENCE OF INTEGER
+}
+Inner ::= SEQUENCE {
+	s OCTET STRING,
+	w Opt (WITH COMPONENTS {
+		..., a PRESENT,
+		b (WITH COMPONENTS { ..., q (WITH COMPONENTS { r PRESENT }) PRESENT }),
+		l (SIZE(1..3)) }),
+	x BOOLEAN
+}
+
+-- WITH COMPONENTS that asks for a value that never ends. The types Nx, Qp1, Li
+-- and Cn have values (all without the constrained component), the types with
+-- the constraint have none.
+Nx ::= SEQUENCE { v INTEGER, n Nx2 OPTIONAL }
+Nx2 ::= Nx (WITH COMPONENTS { ..., n PRESENT })
+Qp1 ::= SEQUENCE { i INTEGER, q Qp2 OPTIONAL }
+Qp2 ::= SEQUENCE { p Qp1 (WITH COMPONENTS { ..., q PRESENT }) }
+Li ::= SEQUENCE { v BOOLEAN, l SEQUENCE OF Li2 }
+Li2 ::= Li (WITH COMPONENTS { ..., l (SIZE(1..2)) })
+Cn ::= CHOICE { i INTEGER, n Cn2 }
+Cn2 ::= Cn (WITH COMPONENTS { n PRESENT })
+Many ::= SEQUENCE { v BOOLEAN, l SEQUENCE OF Many2, k SET OF Many2, j SEQUENCE OF Many }
+Many2 ::= Many (WITH COMPONENTS {
+	..., l (SIZE(2..3)), k (SIZE(1..2)), j (SIZE(2..4)) })
+-- and that asks for a value that few draws give, in several levels
+Rare ::= SEQUENCE {
+	x INTEGER (0..1) OPTIONAL, y BOOLEAN OPTIONAL, z NULL OPTIONAL, s Rare OPTIONAL
+}
+Rare2 ::= Rare (WITH COMPONENTS { x PRESENT, y PRESENT, z PRESENT, s ABSENT })
+Rare3 ::= SEQUENCE { a Rare2, b Rare2 OPTIONAL, c Rare3 OPTIONAL }
+Rare4 ::= Rare3 (WITH COMPONENTS {
+	..., b PRESENT, c (WITH COMPONENTS { ..., b PRESENT, c ABSENT }) PRESENT })
+Kids ::= CHOICE { leaf INTEGER, kids SEQUENCE (SIZE(2..4)) OF Kids }
+Kids2 ::= SEQUENCE {
+	t Kids (WITH COMPONENTS { kids PRESENT, leaf ABSENT }),
+	u Kids (WITH COMPONENTS { kids (SIZE(4)) })
+}
+-- no recursion, but 150 levels
+Levels ::=
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a SEQUENCE { a
+BOOLEAN
+} } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+} } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+} } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+} } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+} } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+
+-- open types: the type that the id selects
+C1320 ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type }
+	WITH SYNTAX { ID &id TYPE &Type }
+S1320 C1320 ::= {
+	{ ID 1 TYPE BOOLEAN } |
+	{ ID 2 TYPE SEQUENCE { b BOOLEAN, i INTEGER } } |
+	{ ID 3 TYPE SEQUENCE { c CHOICE { l Open, n SEQUENCE { b BOOLEAN } } } } |
+	{ ID 4 TYPE Inf }
+}
+Open ::= SEQUENCE {
+	s OCTET STRING,
+	id C1320.&id({S1320}),
+	in SEQUENCE { o C1320.&Type({S1320}{@..id}), q SEQUENCE { b BOOLEAN } },
+	l SEQUENCE (SIZE(2..3)) OF C1320.&Type({S1320}{@id})
+}
+OpenG ::= SEQUENCE {
+	s OCTET STRING,
+	id C1320.&id({S1320}),
+	...,
+	[[ g C1320.&Type({S1320}{@id}), h SEQUENCE { b BOOLEAN } ]]
+}
+-- only the alternative that is not the open type gets a random value
+OpenC ::= SEQUENCE {
+	id C1320.&id({S1320}),
+	c CHOICE { v C1320.&Type({S1320}{@id}), z BOOLEAN }
+}
+-- an object of the set that has a component of the type with the open type
+T1320 C1320 ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE Three } }
+Three ::= SEQUENCE { a Self, b Self, c Self }
+Self ::= SEQUENCE { id C1320.&id({T1320}), v C1320.&Type({T1320}{@id}) }
+
+END

@@ -102,6 +102,7 @@ run_one() {
             ../../../tests/tests-asn1c-compiler/984-default-field-OK.asn1 \
             1060-dflt-sel.asn \
             1290-parts.asn \
+            1330-contained.asn \
             ../../../tests/tests-asn1c-compiler/1010-class-OK.asn1 \
             ../../../tests/tests-asn1c-compiler/1011-import-OK.asn1
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
@@ -172,6 +173,7 @@ run_one() {
        "$here/e2e/uper_faults_test.go" \
        "$here/e2e/1060_dflt_sel_test.go" \
        "$here/e2e/1290_parts_test.go" \
+       "$here/e2e/1330_contained_test.go" \
        "$work/go/"
     # The BMPString / UniversalString helpers are unexported: their test lives
     # in the generated strs package.
@@ -183,7 +185,7 @@ run_one() {
            "$here/e2e/jerobjectopen_test.go" "$here/e2e/enumkeyopen_jer_test.go" \
            "$here/e2e/outerkeyopen_test.go" "$work/go/"
         cp "$here/e2e/843_home_jer_test.go" "$here/e2e/804_defined_time_jer_test.go" "$here/e2e/880_list_import_jer_test.go" "$here/e2e/885_header_ring_jer_test.go" "$work/go/"
-        cp "$here/e2e/1290_parts_jer_test.go" "$work/go/"
+        cp "$here/e2e/1290_parts_jer_test.go" "$here/e2e/1330_contained_jer_test.go" "$work/go/"
         cp "$here/e2e/800_time_jer_test.go" "$here/e2e/jer_test.go" "$here/e2e/jer_faults_test.go" \
            "$here/e2e/renopen_jer_test.go" \
            "$here/e2e/optopen_jer_test.go" \

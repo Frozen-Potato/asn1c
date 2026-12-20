@@ -1791,53 +1791,74 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     asn_random_fill_result_t result_skipped = {ARFILL_SKIPPED, 0};
     const asn_TYPE_member_t *elm;
+    asn_random_fill_ctx_t *ctx = asn_random_fill_ctx(constr);
     unsigned present;
+    int finish;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
     void *st = *sptr;
 
-    if(max_length == 0) return result_skipped;
-    if(_known_count(td) == 0) return result_failed;
-
-    (void)constr;
+    if(!ctx) return asn_random_fill_start(td, sptr, constr, max_length);
+    if(asn_random_fill_enter(ctx, td, ASN_RFILL_CHOICE, max_length))
+        return result_skipped;
+    if(_known_count(td) == 0) {
+        asn_random_fill_leave(ctx);
+        return result_failed;
+    }
 
     if(st == NULL) {
         st = CALLOC(1, specs->struct_size);
         if(st == NULL) {
+            asn_random_fill_leave(ctx);
             return result_failed;
         }
     }
 
-    /* Never <T>_PR_unknown: there is no type to fill */
-    present = asn_random_between(1, _known_count(td));
-    elm = &td->elements[present - 1];
+    /*
+     * Any alternative, or one that finishes the value. The latter also when
+     * the one drawn has no value (its type is recursive without an end, or
+     * an open type, which is selected by a component outside this CHOICE), or
+     * none of the length left. An alternative without a value is not
+     * returned a second time by asn_random_fill_least_alternative().
+     */
+    for(finish = asn_random_fill_finishing(ctx); ; finish = 1) {
+        /* Never <T>_PR_unknown: there is no type to fill */
+        present = finish ? asn_random_fill_least_alternative(ctx, td)
+                         : asn_random_between(1, _known_count(td));
+        if(!present) {
+            res = result_skipped;
+            break;
+        }
+        elm = &td->elements[present - 1];
 
-    if(!elm->type->op->random_fill) {
-        /* An open type: its type is selected by a component outside this
-         * CHOICE, there is nothing to fill it with */
-        if(st != *sptr) FREEMEM(st);
-        return result_skipped;
+        if(elm->flags & ATF_POINTER) {
+            /* Member is a pointer to another structure */
+            memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+        } else {
+            memb_ptr = (char *)st + elm->memb_offset;
+            memb_ptr2 = &memb_ptr;
+        }
+
+        /* An alternative typed by a component outside it reads the holder */
+        res = SEQUENCE_random_fill_component(
+            ctx, elm, memb_ptr2, st, finish ? 0 : max_length, finish);
+        if(res.code == ARFILL_OK)
+            _set_present_idx(st, specs->pres_offset, specs->pres_size,
+                             present);
+        if(res.code != ARFILL_SKIPPED || asn_random_fill_refused(ctx)) break;
+        /* The alternatives share the memory */
+        if(!(elm->flags & ATF_POINTER) && elm->type->op->random_fill)
+            ASN_STRUCT_RESET(*elm->type, memb_ptr);
+        if(asn_random_fill_count(ctx)) break;    /* Give up */
     }
+    asn_random_fill_leave(ctx);
 
-	if(elm->flags & ATF_POINTER) {
-		/* Member is a pointer to another structure */
-		memb_ptr2 = (void **)((char *)st + elm->memb_offset);
-	} else {
-		memb_ptr = (char *)st + elm->memb_offset;
-		memb_ptr2 = &memb_ptr;
-	}
-
-    /* An alternative typed by a component outside it reads the holder */
-    res = SEQUENCE_outer_random_fill(elm, memb_ptr2, st, max_length);
-    _set_present_idx(st, specs->pres_offset, specs->pres_size, present);
     if(res.code == ARFILL_OK) {
         *sptr = st;
+    } else if(st == *sptr) {
+        ASN_STRUCT_RESET(*td, st);
     } else {
-        if(st == *sptr) {
-            ASN_STRUCT_RESET(*td, st);
-        } else {
-            ASN_STRUCT_FREE(*td, st);
-        }
+        ASN_STRUCT_FREE(*td, st);
     }
 
     return res;

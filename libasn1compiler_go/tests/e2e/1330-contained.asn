@@ -1,0 +1,17 @@
+TimeContained DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+D ::= DURATION
+Da ::= DATE
+To ::= TIME-OF-DAY
+Dt ::= DATE-TIME
+Plain ::= SEQUENCE {
+    d TIME (D), a TIME (Da), o TIME (INCLUDES To), t TIME (Dt), e TIME (D | Da)
+}
+Written ::= SEQUENCE {
+    d TIME (SETTINGS "Basic=Interval Interval-type=D"),
+    a TIME (SETTINGS "Basic=Date Date=YMD Year=Basic"),
+    o TIME (SETTINGS "Basic=Time Time=HMS Local-or-UTC=L"),
+    t TIME (SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L"),
+    e TIME ((SETTINGS "Basic=Interval Interval-type=D")
+            | (SETTINGS "Basic=Date Date=YMD Year=Basic"))
+}
+END

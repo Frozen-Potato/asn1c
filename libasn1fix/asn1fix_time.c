@@ -17,6 +17,22 @@ asn1f_time_kind(asn1p_expr_type_e etype) {
 	}
 }
 
+const char *
+asn1f_time_type_settings(asn1p_expr_type_e etype) {
+	switch(etype) {
+	case ASN_BASIC_DATE:	/* 38.4.1 */
+		return "Basic=Date Date=YMD Year=Basic";
+	case ASN_BASIC_TIME_OF_DAY:	/* 38.4.2 */
+		return "Basic=Time Time=HMS Local-or-UTC=L";
+	case ASN_BASIC_DATE_TIME:	/* 38.4.3 */
+		return "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L";
+	case ASN_BASIC_DURATION:	/* 38.4.4 */
+		return "Basic=Interval Interval-type=D";
+	default:
+		return NULL;
+	}
+}
+
 char *
 asn1f_time_canon(asn_time_kind_e kind, const asn1p_value_t *v) {
 	char *out;
@@ -454,30 +470,12 @@ enum { POINT = 7, INTERVAL = 15 << 3, REC = 15 << 7,
        DUR = 4 << ASN_TIMEI_D, ANY_TIME = POINT | INTERVAL | REC };
 
 static int
-time_type_classes(int etype) {
-	switch(etype) {
-	case ASN_BASIC_DATE: return 1 << (ASN_TIMEB_DATE - 1);
-	case ASN_BASIC_TIME_OF_DAY: return 1 << (ASN_TIMEB_TIME - 1);
-	case ASN_BASIC_DATE_TIME: return 1 << (ASN_TIMEB_DATE_TIME - 1);
-	case ASN_BASIC_DURATION: return DUR;
-	default: return ANY_TIME;
-	}
-}
-
-static int
 time_classes(const asn1p_constraint_t *ct, int upper) {
 	unsigned int i;
 	int mask = ANY_TIME, unknown = upper ? ANY_TIME : 0;
 	const asn1p_value_t *v;
 	if(!ct) return unknown;
 	v = ct->value;
-	if(ct->_contained_type) {
-		/* X.680 51.3: the values of the contained type */
-		mask = time_type_classes(ct->_contained_type);
-		for(i = 0; i < ct->el_count; i++)
-			mask &= time_classes(ct->elements[i], upper);
-		return mask;
-	}
 	if(ct->type == ACT_CT_WCOMPS) return upper ? DUR : 0;
 	if(ct->type == ACT_CT_SETTINGS && v && v->type == ATV_STRING) {
 		asn_time_settings_t st;
@@ -632,8 +630,6 @@ time_check(arg_t *arg, const asn1p_constraint_t *ct, asn1p_expr_type_e etype,
 	int r = 0;
 
 	if(!ct) return 0;
-	/* The constraints of a contained type apply to that type */
-	if(ct->_contained_type) parent &= time_type_classes(ct->_contained_type);
 	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS) {
 		const char *why = ct->type != ACT_CT_WCOMPS || (parent & ~DUR)
 			? "WITH COMPONENTS requires a duration subtype"

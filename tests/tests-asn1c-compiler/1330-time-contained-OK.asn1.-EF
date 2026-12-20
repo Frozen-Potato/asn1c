@@ -1,0 +1,95 @@
+M1330 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+D ::= DURATION
+
+Da ::= DATE
+
+To ::= TIME-OF-DAY
+
+Dt ::= DATE-TIME
+
+TD ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"))
+
+TDa ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic"))
+
+TTo ::= TIME ((SETTINGS "Basic=Time Time=HMS Local-or-UTC=L"))
+
+TDt ::= TIME ((SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L"))
+
+XD ::= TIME (SETTINGS "Basic=Interval Interval-type=D")
+
+XDa ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+
+XTo ::= TIME (SETTINGS "Basic=Time Time=HMS Local-or-UTC=L")
+
+XDt ::= TIME (SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L")
+
+NotOne ::= DURATION (ALL EXCEPT "P1D")
+
+TNot ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") (ALL EXCEPT "P1D"))
+
+Root ::= DURATION ("P1D",...,"P2D")
+
+TRoot ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") ("P1D"))
+
+Two{INTEGER:n} ::= DURATION (WITH COMPONENTS { weeks (n) })
+
+TWeeks ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") (WITH COMPONENTS { weeks (2) }))
+
+Some DURATION ::= {"P1D" | "P2D"}
+
+TSome ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") ("P1D" | "P2D") (SETTINGS "Basic=Interval Interval-type=D") ("P1D" | "P2D") (SETTINGS "Basic=Interval Interval-type=D") ("P1D" | "P2D"))
+
+TIn ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"))
+
+Other ::= Day
+
+TOther ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic"))
+
+TT ::= TIME (((SETTINGS "Basic=Interval Interval-type=D")))
+
+NotD ::= TIME (ALL EXCEPT (SETTINGS "Basic=Interval Interval-type=D"))
+
+NotDa ::= TIME (ALL EXCEPT (SETTINGS "Basic=Date Date=YMD Year=Basic"))
+
+Either ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") | (SETTINGS "Basic=Date Date=YMD Year=Basic"))
+
+XEither ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") | (SETTINGS "Basic=Date Date=YMD Year=Basic"))
+
+Both ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") ^ SETTINGS "Basic=Interval")
+
+Less ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") EXCEPT "P1D")
+
+Days ::= TIME ((SETTINGS "Basic=Interval Interval-type=D")) (WITH COMPONENTS { days })
+
+Range ::= TIME ((SETTINGS "Basic=Interval Interval-type=D")) ("P1D".."P9D")
+
+Ext ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"),...)
+
+XExt ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"),...)
+
+Member ::= SEQUENCE {
+    a	 [0] IMPLICIT TIME ((SETTINGS "Basic=Interval Interval-type=D")),
+    b	 [1] IMPLICIT TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic")) OPTIONAL,
+    c	 [2] IMPLICIT TIME
+}
+
+Within ::= Member (WITH COMPONENTS { ..., c ((SETTINGS "Basic=Time Time=HMS Local-or-UTC=L")) })
+
+d TD ::= "P1D"
+
+year NotDa ::= "2020"
+
+both Within ::= { a "P1Y", c "12:34:56" }
+
+END
+
+M1330B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Period ::= DURATION
+
+Day ::= DATE
+
+END

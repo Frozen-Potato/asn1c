@@ -1,0 +1,65 @@
+-- OK: Everything is fine
+
+-- Row 526: a useful time type is TIME with a SETTINGS constraint (X.680 38.4.1
+-- to 38.4.4), so as a contained subtype of TIME (51.3.2, J.7.4 NOTE) it stands
+-- for the values with these settings only, and the settings choose the PER and
+-- OER encoding (X.691 10.3.13, 32.1.2, X.696 8.2.1 d, 29.1). X... is the same
+-- with the settings written out.
+
+M1330 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Period, Day FROM M1330B;
+
+D ::= DURATION
+Da ::= DATE
+To ::= TIME-OF-DAY
+Dt ::= DATE-TIME
+
+TD ::= TIME (D)
+TDa ::= TIME (Da)
+TTo ::= TIME (INCLUDES To)
+TDt ::= TIME (Dt)
+XD ::= TIME (SETTINGS "Basic=Interval Interval-type=D")
+XDa ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+XTo ::= TIME (SETTINGS "Basic=Time Time=HMS Local-or-UTC=L")
+XDt ::= TIME (SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L")
+
+-- a contained type with constraints that do not tell what type it is
+NotOne ::= DURATION (ALL EXCEPT "P1D")
+TNot ::= TIME (NotOne)
+Root ::= DURATION ("P1D", ..., "P2D")	-- 51.3.3: only the root
+TRoot ::= TIME (Root)
+Two {INTEGER:n} ::= DURATION (WITH COMPONENTS { weeks (n) })
+TWeeks ::= TIME (Two{2})
+Some DURATION ::= { "P1D" | "P2D" }
+TSome ::= TIME (Some)
+-- imported, through another name, through another TIME type
+TIn ::= TIME (Period)
+Other ::= Day
+TOther ::= TIME (Other)
+TT ::= TIME (TD)
+
+-- set arithmetic and serial constraints
+NotD ::= TIME (ALL EXCEPT D)
+NotDa ::= TIME (ALL EXCEPT Da)	-- "2020" is a date, but not a DATE
+Either ::= TIME (D | Da)
+XEither ::= TIME (XD | XDa)
+Both ::= TIME (D ^ SETTINGS "Basic=Interval")
+Less ::= TIME (D EXCEPT "P1D")
+Days ::= TIME (D) (WITH COMPONENTS { days })
+Range ::= TIME (D) ("P1D".."P9D")
+Ext ::= TIME (D, ...)
+XExt ::= TIME (XD, ...)
+
+Member ::= SEQUENCE { a TIME (D), b TIME (Da) OPTIONAL, c TIME }
+Within ::= Member (WITH COMPONENTS { ..., c (To) })
+
+d TD ::= "P1D"
+year NotDa ::= "2020"
+both Within ::= { a "P1Y", c "12:34:56" }
+
+END
+
+M1330B DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Period ::= DURATION
+Day ::= DATE
+END

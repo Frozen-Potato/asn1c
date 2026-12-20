@@ -3010,19 +3010,22 @@ SET_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     asn_random_fill_result_t result_skipped = {ARFILL_SKIPPED, 0};
     void *st = *sptr;
+    asn_random_fill_ctx_t *ctx = asn_random_fill_ctx(constr);
 
-    if(max_length == 0) return result_skipped;
-
-    (void)constr;
+    if(!ctx) return asn_random_fill_start(td, sptr, constr, max_length);
+    if(asn_random_fill_enter(ctx, td, ASN_RFILL_SEQUENCE, max_length))
+        return result_skipped;
 
     if(st == NULL) {
         st = CALLOC(1, specs->struct_size);
         if(st == NULL) {
+            asn_random_fill_leave(ctx);
             return result_failed;
         }
     }
 
-    result_ok = SEQUENCE_random_fill_members(td, st, max_length);
+    result_ok = SEQUENCE_random_fill_members(ctx, td, st, max_length);
+    asn_random_fill_leave(ctx);
     if(result_ok.code != ARFILL_OK) {
         if(st == *sptr) {
             ASN_STRUCT_RESET(*td, st);

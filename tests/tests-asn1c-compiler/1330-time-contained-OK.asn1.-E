@@ -1,0 +1,95 @@
+M1330 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+D ::= DURATION
+
+Da ::= DATE
+
+To ::= TIME-OF-DAY
+
+Dt ::= DATE-TIME
+
+TD ::= TIME ( D)
+
+TDa ::= TIME ( Da)
+
+TTo ::= TIME ( To)
+
+TDt ::= TIME ( Dt)
+
+XD ::= TIME (SETTINGS "Basic=Interval Interval-type=D")
+
+XDa ::= TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+
+XTo ::= TIME (SETTINGS "Basic=Time Time=HMS Local-or-UTC=L")
+
+XDt ::= TIME (SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L")
+
+NotOne ::= DURATION (ALL EXCEPT "P1D")
+
+TNot ::= TIME ( NotOne)
+
+Root ::= DURATION ("P1D",...,"P2D")
+
+TRoot ::= TIME ( Root)
+
+Two{INTEGER:n} ::= DURATION (WITH COMPONENTS { weeks (n) })
+
+TWeeks ::= TIME ( Two{2})
+
+Some DURATION ::= {"P1D" | "P2D"}
+
+TSome ::= TIME ( Some)
+
+TIn ::= TIME ( Period)
+
+Other ::= Day
+
+TOther ::= TIME ( Other)
+
+TT ::= TIME ( TD)
+
+NotD ::= TIME (ALL EXCEPT  D)
+
+NotDa ::= TIME (ALL EXCEPT  Da)
+
+Either ::= TIME ( D |  Da)
+
+XEither ::= TIME ( XD |  XDa)
+
+Both ::= TIME ( D ^ SETTINGS "Basic=Interval")
+
+Less ::= TIME ( D EXCEPT "P1D")
+
+Days ::= TIME ( D) (WITH COMPONENTS { days })
+
+Range ::= TIME ( D) ("P1D".."P9D")
+
+Ext ::= TIME ( D,...)
+
+XExt ::= TIME ( XD,...)
+
+Member ::= SEQUENCE {
+    a	 TIME ( D),
+    b	 TIME ( Da) OPTIONAL,
+    c	 TIME
+}
+
+Within ::= Member (WITH COMPONENTS { ..., c ( To) })
+
+d TD ::= "P1D"
+
+year NotDa ::= "2020"
+
+both Within ::= { a "P1Y", c "12:34:56" }
+
+END
+
+M1330B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Period ::= DURATION
+
+Day ::= DATE
+
+END

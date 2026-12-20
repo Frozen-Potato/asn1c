@@ -126,7 +126,6 @@ asn1p_constraint_clone_with_resolver(asn1p_constraint_t *src,
 		clone->type = src->type;
 		clone->presence = src->presence;
 		clone->_contained_subtype = src->_contained_subtype;
-		clone->_contained_type = src->_contained_type;
 		CLONE(containedSubtype,	asn1p_value_clone_with_resolver);
 		CLONE(value,		asn1p_value_clone_with_resolver);
 		CLONE(encoding,		asn1p_value_clone_with_resolver);
