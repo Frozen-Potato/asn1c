@@ -1,0 +1,34 @@
+-- The valid neighbours of 1073-wrongtype-SE: values of the right notation, an
+-- open type, a CHOICE, value references and names that are not judged.
+WtOk1073 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	k1073 INTEGER ::= 3
+	t1073 BOOLEAN ::= TRUE
+	s1073 UTF8String ::= "x"
+	U1073o ::= SEQUENCE { a INTEGER, b BOOLEAN, s UTF8String, n NULL,
+		r REAL, o OCTET STRING, g BIT STRING, i OBJECT IDENTIFIER,
+		e ENUMERATED { red, blue } }
+	a1073o U1073o ::= { a 1, b TRUE, s "x", n NULL, r 1.5,
+		o '0A'H, g '101'B, i { 1 2 3 }, e blue }
+	b1073o U1073o ::= { a k1073, b t1073, s s1073, n NULL, r 2, o '0A'H,
+		g '1'B, i { 1 2 }, e red }
+	In1073o ::= SEQUENCE { x SEQUENCE { y INTEGER } }
+	d1073o In1073o ::= { x { y 5 } }
+	PT1073o { T } ::= SEQUENCE { x T (1..5) }
+	CO1073 ::= CLASS { &S PT1073o{INTEGER}, &id INTEGER UNIQUE }
+		WITH SYNTAX { S &S ID &id }
+	o1073o CO1073 ::= { S { { x 2 } | { x 5 } } ID 1 }
+	Set1073o CO1073 ::= { o1073o }
+	T1073o ::= SEQUENCE { a CO1073.&id ({Set1073o}), b INTEGER }
+	Ch1073o ::= CHOICE { n INTEGER, s UTF8String }
+	f1073o Ch1073o ::= n : 3
+	CK1073 ::= CLASS { &S Ch1073o, &id INTEGER UNIQUE }
+		WITH SYNTAX { S &S ID &id }
+	q1073o CK1073 ::= { S { n : 3 | s : "y" } ID 2 }
+	Sq1073o CK1073 ::= { q1073o }
+	Tq1073o ::= SEQUENCE { a CK1073.&id ({Sq1073o}), b INTEGER }
+	VS1073o U1073o ::= { a1073o | b1073o }
+	pi1073o PT1073o { INTEGER } ::= { x 4 }
+	OP1073 ::= CLASS { &T, &id INTEGER UNIQUE } WITH SYNTAX { T &T ID &id }
+	Ou1073 ::= SEQUENCE { v OP1073.&T, w INTEGER }
+END

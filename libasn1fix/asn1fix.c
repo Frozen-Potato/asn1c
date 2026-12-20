@@ -645,6 +645,14 @@ extract_string_value(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype
     }
     case ATV_REFERENCED: {
         asn1p_expr_t *ref = asn1f_lookup_symbol(arg, NULL, v->value.reference);
+        if(!ref && etype != A1TC_INVALID) {
+            /* an undefined name: *buf is replaced by the name */
+            const char *nm = asn1p_ref_string(v->value.reference);
+            free(*buf);
+            *buf = nm ? strdup(nm) : NULL;
+            *len = *cap = *buf ? strlen(*buf) : 0;
+            return *buf ? -4 : -1;
+        }
         if(!ref || ref->meta_type != AMT_VALUE || !ref->value) return -1;
         if(etype != A1TC_INVALID) {
             asn1p_expr_t *type = asn1f_find_terminal_type(arg, ref);
@@ -2119,7 +2127,7 @@ extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
                 ret = extract_charlist_reference(arg, v, &part, etype, params,
                                                  depth + 1, buf, len, cap);
             asn1p_ref_free(ref);
-            if(ret == -3) return ret;
+            if(ret == -3 || ret == -4) return ret;
             if(ret) unknown = 1;
         }
         p = skip_value_space(p, end);
@@ -2129,7 +2137,9 @@ extract_charlist(arg_t *arg, const asn1p_value_t *v, asn1p_expr_type_e etype,
 }
 
 /* Return 1 with an owned string, 0 for unknown, -1 for the wrong governor,
- * or -2 when the opaque text is not a character string list. */
+ * -2 when the opaque text is not a character string list, or -3 when it
+ * names a value that is not defined: out then has that name in value.string
+ * (owned). */
 int
 asn1f_charlist_string(arg_t *arg, const asn1p_value_t *v,
                       asn1p_expr_type_e etype, asn1p_value_t *out) {
@@ -2142,6 +2152,12 @@ asn1f_charlist_string(arg_t *arg, const asn1p_value_t *v,
               arg, v, etype, params, 0, &buf, &len, &cap))
         : extract_charlist(arg, v, etype, params, 0, &buf, &len, &cap);
 
+    if(ret == -4 && buf) {
+        out->type = ATV_STRING;
+        out->value.string.buf = (uint8_t *)buf;
+        out->value.string.size = (int)len;
+        return -3;
+    }
     if(ret || !buf) {
         free(buf);
         return ret == -2 ? -1 : ret == -3 ? -2 : 0;
@@ -2215,6 +2231,50 @@ asn1f_default_charlist_to_string(asn1p_t *asn, struct asn1_namespace_s *ns,
 	return 1;
 }
 
+/*
+ * The characters of the types with a fixed alphabet that the fixer knows
+ * (X.680 41.2 Table 9, 41.4 Table 10, 41.1 Table 8): 0 for a character of
+ * the alphabet, 1 for one outside it, -1 for a type it does not know.
+ */
+static int
+builtin_alphabet_char(asn1p_expr_type_e etype, unsigned char c) {
+    switch(etype) {
+    case ASN_STRING_NumericString:
+        return !(c == ' ' || (c >= '0' && c <= '9'));
+    case ASN_STRING_PrintableString:
+        return !(isalnum(c) && c < 0x80)
+            && !(c && c < 0x80 && strchr(" '()+,-./:=?", c));
+    case ASN_STRING_VisibleString:
+    case ASN_STRING_ISO646String:
+        return c < 0x20 || c > 0x7E;
+    case ASN_STRING_IA5String:
+        return c > 0x7F;
+    default:
+        return -1;
+    }
+}
+
+/* NULL when the string has the characters of its type, or the type is unknown */
+static const char *
+builtin_alphabet_violation(asn1p_expr_type_e etype, const uint8_t *buf,
+                           size_t len) {
+    size_t i;
+    if(!buf || builtin_alphabet_char(etype, 'a') < 0) return NULL;
+    for(i = 0; i < len; i++) {
+        if(builtin_alphabet_char(etype, buf[i]) > 0) {
+            return etype == ASN_STRING_NumericString
+                ? " (a NumericString has digits and spaces, X.680 41.2)"
+                : etype == ASN_STRING_PrintableString
+                ? " (a character outside the PrintableString characters, "
+                  "X.680 41.4)"
+                : etype == ASN_STRING_IA5String
+                ? " (a character outside IA5String, X.680 41.1)"
+                : " (a character outside VisibleString, X.680 41.1)";
+        }
+    }
+    return NULL;
+}
+
 /* NULL means that the string satisfies the subtype, or its result is unknown. */
 static const char *
 string_subtype_violation(const asn1p_constraint_t *ct, const asn1p_value_t *v,
@@ -2223,7 +2283,9 @@ string_subtype_violation(const asn1p_constraint_t *ct, const asn1p_value_t *v,
     const uint8_t *buf = v->value.string.buf;
     size_t len = v->value.string.size;
     asn1c_integer_t chars = utf8 ? default_utf8_chars(v) : v->value.string.size;
+    const char *builtin = builtin_alphabet_violation(etype, buf, len);
 
+    if(builtin) return builtin;
     if(!ct || !buf) return NULL;
     if(asn1constraint_size_in_subtype(ct, chars) == 0) return " (the SIZE)";
     if((utf8 ? asn1constraint_alphabet_utf8_in_subtype(ct, buf, len)
@@ -2240,6 +2302,11 @@ static int bit_or_octet_value_in_ct(const asn1p_constraint_t *gov_ct,
 static int check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_value_t *v,
 				 asn1p_module_t *vs_mod, int lineno);
+static int constr_val_satisfies_ct(arg_t *arg, asn1p_expr_t *gov_top,
+				   const asn1p_constraint_t *gov_ct,
+				   const asn1p_value_t *v,
+				   asn1p_module_t *vs_mod, int lineno);
+static asn1p_value_t *tuple_as_list(const asn1p_value_t *v);
 
 static int
 asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
@@ -2481,6 +2548,17 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			}
 			return -1;
 		}
+		if(result == -3) {
+			FATAL("The %s %s of \"%s\" at line %d%s names \"%s\", which "
+			      "is not a defined value (X.680 41.8, 41.11)",
+			      param_of ? "actual parameter" : kind,
+			      instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
+			      expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+			      default_instance_of(expr, instbuf, sizeof(instbuf)),
+			      (const char *)string.value.string.buf);
+			free(string.value.string.buf);
+			return -1;
+		}
 		if(result == -2) {
 			FATAL("The %s %s of \"%s\" at line %d is not a "
 			      "CharacterStringList (X.680 41.8)",
@@ -2601,7 +2679,9 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 	}
 
 	if(!bad && !expr->combined_constraints
-	   && !(is_val && is_structured_value(etype)))
+	   && !(is_val && is_structured_value(etype))
+	   && !(dv->type == ATV_STRING && (etype & ASN_STRING_MASK)
+	        && builtin_alphabet_char(etype, 'a') >= 0))
 		return 0;
 	if(bad) {
 		/* judged above */
@@ -2726,6 +2806,27 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				arg, top_parent, dv, expr->module,
 				expr->_lineno))
 			bad = 1;
+	}
+	/*
+	 * The inner subtyping of the type itself (WITH COMPONENTS, WITH
+	 * COMPONENT; X.680 51.8): a value that the constraint cannot judge is
+	 * accepted.
+	 */
+	if(!bad && is_structured_value(etype) && expr->combined_constraints
+	   && !value_has_dummy_name(expr, dv)
+	   && (dv->type == ATV_UNPARSED || dv->type == ATV_CHOICE_IDENTIFIER
+	       || dv->type == ATV_TUPLE || dv->type == ATV_QUADRUPLE)) {
+		asn1p_value_t *list = (dv->type == ATV_TUPLE
+				       || dv->type == ATV_QUADRUPLE)
+			? tuple_as_list(dv) : NULL;
+		if(!(dv->type == ATV_TUPLE || dv->type == ATV_QUADRUPLE) || list) {
+			if(constr_val_satisfies_ct(arg, top_parent,
+					expr->combined_constraints,
+					list ? list : dv, expr->module,
+					expr->_lineno) == 0)
+				bad = 1;
+			if(list) asn1p_value_free(list);
+		}
 	}
 	if(bad) {
 		if(param_of) {
@@ -4743,11 +4844,258 @@ is_time_member(arg_t *arg, asn1p_expr_t *m) {
 	return t && asn1f_time_kind(t->expr_type) >= 0;
 }
 
+/*
+ * "{ 6, 6 }" is a Tuple and "{ 1, 2, 3, 4 }" a Quadruple to the scanner, and a
+ * list of INTEGER values to a SEQUENCE OF: the list, as an owned value.
+ */
+static asn1p_value_t *
+tuple_as_list(const asn1p_value_t *v) {
+	const char *text = asn1f_printable_value((asn1p_value_t *)(uintptr_t)v);
+	asn1p_value_t *list = asn1p_value_frombuf(
+		(char *)(uintptr_t)text, (int)strlen(text), 1);
+	if(list) list->type = ATV_UNPARSED;
+	return list;
+}
+
+/* The notation of a component value, as far as its first characters tell. */
+enum vshape {
+	VS_UNKNOWN, VS_CSTRING, VS_BHSTRING, VS_BRACE, VS_NUMBER, VS_TRUE,
+	VS_FALSE, VS_NULL, VS_NAME, VS_CHOICE
+};
+
+static enum vshape
+value_text_shape(const char *text, size_t len, const char **rest) {
+	const char *p = skip_value_space(text, text + len);
+	const char *end = text + len, *q;
+	size_t n;
+
+	while(end > p && isspace((unsigned char)end[-1])) end--;
+	if(rest) *rest = p;
+	if(p >= end) return VS_UNKNOWN;
+	if(*p == '"') return end - p >= 2 && end[-1] == '"' ? VS_CSTRING : VS_UNKNOWN;
+	if(*p == '\'')
+		return end - p >= 3 && (end[-1] == 'B' || end[-1] == 'H')
+			&& end[-2] == '\'' ? VS_BHSTRING : VS_UNKNOWN;
+	if(*p == '{') return end[-1] == '}' ? VS_BRACE : VS_UNKNOWN;
+	if(isdigit((unsigned char)*p)
+	   || (*p == '-' && end - p > 1 && isdigit((unsigned char)p[1]))) {
+		for(q = p + 1; q < end; q++)
+			if(!isdigit((unsigned char)*q) && !strchr(".eE+-", *q))
+				return VS_UNKNOWN;
+		return VS_NUMBER;
+	}
+	if(isalpha((unsigned char)*p)) {
+		q = value_identifier_end(p, end);
+		n = (size_t)(q - p);
+		if(skip_value_space(q, end) == end) {
+			if(n == 4 && !memcmp(p, "TRUE", 4)) return VS_TRUE;
+			if(n == 5 && !memcmp(p, "FALSE", 5)) return VS_FALSE;
+			if(n == 4 && !memcmp(p, "NULL", 4)) return VS_NULL;
+			return VS_NAME;
+		}
+		q = skip_value_space(q, end);
+		if(islower((unsigned char)*p) && q < end && *q == ':'
+		   && !(end - q > 1 && q[1] == '='))
+			return VS_CHOICE;
+	}
+	return VS_UNKNOWN;
+}
+
+/*
+ * The notation of a value cannot be that of a value of the type: a quoted
+ * string for an INTEGER, a number for a character string type (X.680 19.2,
+ * 18.3, 21.2, 22.2, 23.2, 24.2, 41.8). Only what the first characters decide
+ * is judged; anything else is left to the other checks.
+ */
+static int
+value_shape_not_of_type(asn1p_expr_type_e t, enum vshape sh) {
+	int lit = sh == VS_TRUE || sh == VS_FALSE || sh == VS_NULL;
+	if(sh == VS_UNKNOWN || sh == VS_NAME) return 0;
+	if(t & ASN_STRING_MASK) return sh == VS_BHSTRING || sh == VS_NUMBER || lit;
+	switch(t) {
+	case ASN_BASIC_INTEGER:
+	case ASN_BASIC_ENUMERATED:
+		return sh == VS_CSTRING || sh == VS_BHSTRING || sh == VS_BRACE
+			|| sh == VS_CHOICE || lit;
+	case ASN_BASIC_BOOLEAN:
+		return sh == VS_CSTRING || sh == VS_BHSTRING || sh == VS_BRACE
+			|| sh == VS_CHOICE || sh == VS_NUMBER || sh == VS_NULL;
+	case ASN_BASIC_NULL:
+		return sh == VS_CSTRING || sh == VS_BHSTRING || sh == VS_BRACE
+			|| sh == VS_CHOICE || sh == VS_NUMBER || sh == VS_TRUE
+			|| sh == VS_FALSE;
+	case ASN_BASIC_REAL:
+		return sh == VS_CSTRING || sh == VS_BHSTRING || sh == VS_CHOICE
+			|| lit;
+	case ASN_BASIC_BIT_STRING:
+		return sh == VS_CSTRING || sh == VS_NUMBER || sh == VS_CHOICE || lit;
+	case ASN_BASIC_OCTET_STRING:
+		return sh == VS_CSTRING || sh == VS_NUMBER || sh == VS_CHOICE || lit;
+	case ASN_BASIC_OBJECT_IDENTIFIER:
+	case ASN_BASIC_RELATIVE_OID:
+		return sh == VS_CSTRING || sh == VS_BHSTRING || sh == VS_NUMBER
+			|| sh == VS_CHOICE || lit;
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SET:
+	case ASN_CONSTR_SEQUENCE_OF:
+	case ASN_CONSTR_SET_OF:
+		return sh == VS_CSTRING || sh == VS_BHSTRING || sh == VS_NUMBER
+			|| sh == VS_CHOICE || lit;
+	case ASN_CONSTR_CHOICE:
+		return sh == VS_CSTRING || sh == VS_BHSTRING || sh == VS_NUMBER
+			|| sh == VS_BRACE || lit;
+	default:
+		return 0;
+	}
+}
+
+/*
+ * A string written for a component of a type with a fixed alphabet has a
+ * character outside it (X.680 41.2, 41.4, 41.1).
+ */
+static int
+member_string_outside_alphabet(arg_t *arg, asn1p_expr_type_e etype,
+			       const asn1p_value_t *parsed, const char *raw,
+			       size_t rlen, enum vshape sh, int lineno) {
+	asn1p_value_t string = {0};
+	asn1p_value_t list = {0};
+	int result = 0;
+
+	if(parsed && parsed->type == ATV_STRING)
+		return builtin_alphabet_violation(etype, parsed->value.string.buf,
+				(size_t)parsed->value.string.size) != NULL;
+	if(!raw) return 0;
+	if(sh == VS_CSTRING && builtin_alphabet_char(etype, 'a') >= 0) {
+		const char *p = skip_value_space(raw, raw + rlen);
+		const char *e = raw + rlen;
+		char *buf;
+		size_t i, n = 0;
+		while(e > p && isspace((unsigned char)e[-1])) e--;
+		if(e - p < 2) return 0;
+		buf = malloc((size_t)(e - p));
+		if(!buf) return 0;
+		for(i = 1; i + 1 < (size_t)(e - p); i++) {
+			if(p[i] == '"' && p[i + 1] == '"') i++;
+			buf[n++] = p[i];
+		}
+		result = builtin_alphabet_violation(etype, (uint8_t *)buf, n) != NULL;
+		free(buf);
+		return result;
+	}
+	if(sh == VS_BRACE) {
+		int r;
+		list.type = ATV_UNPARSED;
+		list.value.string.buf = (uint8_t *)(uintptr_t)raw;
+		list.value.string.size = (int)rlen;
+		r = asn1f_charlist_string(arg, &list, etype, &string);
+		if(r > 0)
+			result = builtin_alphabet_violation(etype,
+					string.value.string.buf,
+					(size_t)string.value.string.size) != NULL;
+		if(r == -3)
+			FATAL("The value %.*s of the component at line %d names "
+			      "\"%s\", which is not a defined value (X.680 41.8, "
+			      "41.11)", (int)rlen, raw, lineno,
+			      (const char *)string.value.string.buf);
+		if(r > 0 || r == -3)
+			free(string.value.string.buf);
+		if(r == -3) result = 1;
+	}
+	return result;
+}
+
+/*
+ * A component of a structured value, written as text or as a parsed value:
+ * its notation is one of its type, it satisfies the constraints of the
+ * component and, when the component is structured, so do its components
+ * (X.680 25.12, 51.2, 51.8).
+ */
+static int
+check_member_value(arg_t *arg, asn1p_expr_t *m, const asn1p_constraint_t *m_ct,
+		   const asn1p_value_t *parsed, const char *raw, size_t rlen,
+		   asn1p_module_t *vs_mod, int lineno) {
+	asn1p_expr_t *cterm = m ? asn1f_find_terminal_type(arg, m) : NULL;
+	enum vshape sh = VS_UNKNOWN;
+	const char *body = NULL;
+	asn1p_value_t *sub = NULL;
+	int bad = 0;
+
+	if(!m || !cterm) return 0;
+	if(parsed) {
+		switch(parsed->type) {
+		case ATV_STRING: sh = VS_CSTRING; break;
+		case ATV_INTEGER: sh = VS_NUMBER; break;
+		case ATV_TRUE: sh = VS_TRUE; break;
+		case ATV_FALSE: sh = VS_FALSE; break;
+		case ATV_NULL: sh = VS_NULL; break;
+		case ATV_UNPARSED:
+			raw = (const char *)parsed->value.string.buf;
+			rlen = (size_t)parsed->value.string.size;
+			sh = value_text_shape(raw, rlen, &body);
+			break;
+		default: break;
+		}
+	} else if(raw) {
+		sh = value_text_shape(raw, rlen, &body);
+	}
+	if(value_shape_not_of_type(cterm->expr_type, sh)) return 1;
+	if((cterm->expr_type & ASN_STRING_MASK)
+	   && member_string_outside_alphabet(arg, cterm->expr_type, parsed,
+					     raw, rlen, sh, lineno))
+		return 1;
+	if((m_ct || is_time_member(arg, m))
+	   && check_comp_val_against_ct(arg, m, m_ct,
+			parsed && parsed->type == ATV_UNPARSED ? NULL : parsed,
+			raw, rlen, vs_mod, lineno))
+		return 1;
+	if(!is_structured_value(cterm->expr_type) || !raw || !body) return 0;
+	if(sh == VS_BRACE && cterm->expr_type != ASN_CONSTR_CHOICE) {
+		sub = asn1p_value_frombuf((char *)(uintptr_t)body,
+					  (int)(raw + rlen - body), 1);
+		if(sub) sub->type = ATV_UNPARSED;
+	} else if(sh == VS_CHOICE && cterm->expr_type == ASN_CONSTR_CHOICE) {
+		const char *colon = strchr(body, ':');
+		const char *id_end = value_identifier_end(body, raw + rlen);
+		asn1p_value_t *inner;
+		if(!colon || colon >= raw + rlen) return 0;
+		inner = asn1p_value_frombuf((char *)(uintptr_t)(colon + 1),
+					    (int)(raw + rlen - colon - 1), 1);
+		sub = calloc(1, sizeof(*sub));
+		if(inner && sub) {
+			inner->type = ATV_UNPARSED;
+			sub->type = ATV_CHOICE_IDENTIFIER;
+			sub->value.choice_identifier.identifier =
+				strndup(body, (size_t)(id_end - body));
+			sub->value.choice_identifier.value = inner;
+		} else {
+			asn1p_value_free(inner);
+			asn1p_value_free(sub);
+			sub = NULL;
+		}
+	}
+	if(sub) {
+		bad = check_struct_val_against_members(arg, cterm, sub, vs_mod,
+						       lineno);
+		asn1p_value_free(sub);
+	}
+	return bad;
+}
+
 static int
 check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_value_t *v,
 				 asn1p_module_t *vs_mod, int lineno) {
 	if(!v || !gov_top) return 0;
+	if((v->type == ATV_TUPLE || v->type == ATV_QUADRUPLE)
+	   && is_collection(gov_top->expr_type)) {
+		asn1p_value_t *list = tuple_as_list(v);
+		int bad;
+		if(!list) return 0;
+		bad = check_struct_val_against_members(arg, gov_top, list,
+						       vs_mod, lineno);
+		asn1p_value_free(list);
+		return bad;
+	}
 	if(gov_top->expr_type == ASN_CONSTR_CHOICE) {
 		int flags = 0, idx = -1;
 		asn1p_expr_t *m;
@@ -4761,9 +5109,7 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 			&flags, &idx);
 		m_ct = m ? (m->combined_constraints
 			    ? m->combined_constraints : m->constraints) : NULL;
-		if(m && (m_ct || is_time_member(arg, m))
-		   && check_comp_val_against_ct(
-				arg, m, m_ct,
+		if(m && check_member_value(arg, m, m_ct,
 				v->value.choice_identifier.value,
 				NULL, 0, vs_mod, lineno))
 			return 1;
@@ -4787,9 +5133,7 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 			m_ct = m ? (m->combined_constraints
 				    ? m->combined_constraints
 				    : m->constraints) : NULL;
-			if(m && (m_ct || is_time_member(arg, m))
-			   && check_comp_val_against_ct(
-					arg, m, m_ct, NULL,
+			if(m && check_member_value(arg, m, m_ct, NULL,
 					comps[k].val, comps[k].vlen,
 					vs_mod, lineno))
 				return 1;
@@ -4805,8 +5149,7 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 			   : member->constraints) : NULL;
 		const char *p, *e, *start, *stop;
 		int ret;
-		if(!member || (!m_ct && !is_time_member(arg, member))
-		   || !unbrace_value(v, &p, &e))
+		if(!member || !unbrace_value(v, &p, &e))
 			return 0;
 		while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
 			if(member->Identifier) {
@@ -4818,8 +5161,7 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 					start = skip_value_space(
 						start + len, stop);
 			}
-			if(check_comp_val_against_ct(
-					arg, member, m_ct, NULL,
+			if(check_member_value(arg, member, m_ct, NULL,
 					start, (size_t)(stop - start),
 					vs_mod, lineno))
 				return 1;
@@ -4971,12 +5313,44 @@ check_inner_ct_values(arg_t *arg, asn1p_expr_t *gov_top,
 	}
 }
 
+/*
+ * A value in a value set or in a single value constraint is a value of the
+ * governing type (X.680 50.7, 50.10): the set arithmetic and the Includes of
+ * other types are searched for a string with a character outside the type.
+ */
+static int
+builtin_alphabet_in_ct(const asn1p_constraint_t *c, asn1p_expr_type_e etype) {
+	unsigned int i;
+	if(!c) return 0;
+	switch(c->type) {
+	case ACT_EL_VALUE:
+		return c->value && c->value->type == ATV_STRING
+			&& !c->_contained_subtype
+			&& builtin_alphabet_violation(etype, c->value->value.string.buf,
+					c->value->value.string.size);
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+	case ACT_CA_EXC:
+	case ACT_CA_AEX:
+		for(i = 0; i < c->el_count; i++)
+			if(builtin_alphabet_in_ct(c->elements[i], etype)) return 1;
+		return 0;
+	default:
+		return 0;
+	}
+}
+
 static int
 check_ct_against_gov(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *gov_top,
 		     const asn1p_constraint_t *gov_ct,
 		     const asn1p_constraint_t *c, int check_int_enum) {
 	asn1p_expr_type_e etype = gov_top->expr_type;
 	if(!c) return 0;
+	if(!gov_ct && (etype & ASN_STRING_MASK)
+	   && builtin_alphabet_in_ct(c, etype))
+		return 1;
 	if(gov_ct) {
 		if(check_int_enum
 		   && (etype == ASN_BASIC_INTEGER

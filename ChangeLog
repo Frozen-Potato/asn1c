@@ -1,4 +1,20 @@
 0.9.30-go.30:
+    * Fixed: asn1fix: the fixer refuses, with a message that names the value
+      and the line (exit code 65, no longer 70 from the generator or none),
+      a name in a CharacterStringList that is not defined (`{ "a", undefd }`,
+      X.680 41.8, 41.11) in an object field setting, a value, a DEFAULT, a
+      component and a value set; a character outside the alphabet of
+      NumericString, PrintableString, VisibleString or IA5String (`"1a"` for
+      a NumericString, X.680 41.2, 41.4, 41.1) in a value, an object field
+      setting, a DEFAULT, a component and a value set; a component outside the
+      constraint of its member in a value of a SEQUENCE OF, SET or CHOICE type
+      (`{ 6, 6 }` for `SEQUENCE OF INTEGER (1..5)`), of a nested type and of a
+      type with WITH COMPONENTS or WITH COMPONENT (X.680 51.2, 51.8); a
+      component or value set element of another type than its member (`{ a "s"
+      }` for `a INTEGER`, also through a parameterized-instance type, X.680
+      16.2, X.681 9.9, 11.7). The DEFAULT of a structured type is still judged
+      by the generator (KNOWN-ISSUES rows 458, 459, 460, 474). Tests:
+      check-1070.
     * Fixed: Go: a table selector (the id of an open type) or a criticality with
       a DEFAULT in the extension root is generated: the member is a plain value
       in Go, and the default is omitted on the wire. For INTEGER (also held in

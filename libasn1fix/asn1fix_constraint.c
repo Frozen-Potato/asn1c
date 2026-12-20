@@ -829,8 +829,24 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 			}
 			asn1p_value_free(ct->value);
 			ct->value = value;
-		} else if(result == 0) {
+		} else if(result == 0
+			  || (result == -3
+			      && (arg->expr->meta_type != AMT_VALUESET
+				  || arg->expr->lhs_params))) {
+			/*
+			 * An undefined name in the constraint of a type is left
+			 * unknown: the template of a parameterized type may name
+			 * values of its own module (tests 750, 757d).
+			 */
+			if(result == -3) free(string.value.string.buf);
 			ct->value->unresolved_charlist = 1;
+		} else if(result == -3) {
+			FATAL("Value %s at line %d names \"%s\", which is not a "
+			      "defined value (X.680 41.8, 41.11)",
+			      asn1f_printable_value(ct->value), ct->_lineno,
+			      (const char *)string.value.string.buf);
+			free(string.value.string.buf);
+			rvalue = -1;
 		} else if(result == -1) {
 			FATAL("Value %s at line %d uses a Quadruple or Tuple of a "
 			      "kind its string type does not allow (X.680 41.8)",

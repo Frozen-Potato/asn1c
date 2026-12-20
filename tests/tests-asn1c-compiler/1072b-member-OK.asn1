@@ -1,0 +1,29 @@
+-- The valid neighbours of 1072-member-SE: values inside the constraints,
+-- exceptions, value references and a constraint that cannot be evaluated.
+MbOk1072 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	five1072 INTEGER ::= 5
+	L1072o ::= SEQUENCE OF INTEGER (1..five1072)
+	a1072o L1072o ::= { 5, 5 }
+	b1072o L1072o ::= { 1, five1072 }
+	Pr1072o ::= SEQUENCE { a INTEGER (1..5 EXCEPT 3), b BOOLEAN }
+	Lp1072o ::= SEQUENCE OF Pr1072o
+	c1072o Lp1072o ::= { { a 1, b TRUE }, { a 4, b FALSE } }
+	St1072o ::= SET { a INTEGER (1..5), b BOOLEAN }
+	d1072o St1072o ::= { b TRUE, a 5 }
+	Ch1072o ::= CHOICE { a INTEGER (1..5), b BOOLEAN }
+	e1072o Ch1072o ::= a : 5
+	Ou1072o ::= SEQUENCE { i Pr1072o, c Ch1072o }
+	f1072o Ou1072o ::= { i { a 1, b TRUE }, c b : TRUE }
+	Wc1072o ::= Pr1072o (WITH COMPONENTS { a (1..3) })
+	i1072o Wc1072o ::= { a 2, b TRUE }
+	Wo1072o ::= L1072o (WITH COMPONENT (1..3))
+	j1072o Wo1072o ::= { 1, 3 }
+	Ex1072o ::= SEQUENCE OF INTEGER (1..5, ..., 7..9)
+	k1072o Ex1072o ::= { 1, 5 }
+	Un1072o ::= SEQUENCE { a INTEGER (1..lim1072 | 9) }
+	lim1072 INTEGER ::= 3
+	l1072o Un1072o ::= { a 2 }
+	S1072o ::= SEQUENCE { w Wc1072o DEFAULT { a 2, b TRUE } }
+
+END

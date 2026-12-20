@@ -1,0 +1,49 @@
+AlOk1071 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+v1071o NumericString ::= "12 3"
+
+w1071o PrintableString ::= "Ab (1)+,-./:=?'"
+
+x1071o VisibleString ::= "x y~"
+
+y1071o IA5String ::= "a{b}"
+
+z1071o UTF8String ::= "é"
+
+n1071o NumericString ::= { "1", "2" }
+
+C1071B ::= CLASS {
+    &v	 NumericString,
+    &id	 INTEGER UNIQUE
+} WITH SYNTAX { V &v ID &id }
+
+
+o1071o C1071B ::= { V "12" ID 1 }
+
+Set1071o C1071B ::= {o1071o}
+
+T1071o ::= SEQUENCE {
+    a	 C1071B.&id ({Set1071o}),
+    b	 INTEGER
+}
+
+S1071o ::= SEQUENCE {
+    s	 NumericString DEFAULT "1 2"
+}
+
+P1071o ::= SEQUENCE {
+    s	 NumericString,
+    p	 PrintableString,
+    u	 UTF8String
+}
+
+p1071o P1071o ::= { s "12", p "a b", u "é" }
+
+VS1071o NumericString ::= {"12" | "34"}
+
+N1071o ::= NumericString (FROM("1".."3") EXCEPT "2")
+
+M1071o ::= NumericString ("12" EXCEPT "13")
+
+END

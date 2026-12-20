@@ -1,0 +1,27 @@
+-- Fixer refuses: a value of a SEQUENCE OF, SET, CHOICE or nested type has a
+-- component outside the constraint of its member, or a value of a type with
+-- WITH COMPONENTS / WITH COMPONENT is outside it (X.680 16.2, 51.2, 51.8),
+-- like the same value of a SEQUENCE (check-1070.sh).
+Mb1072 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	L1072 ::= SEQUENCE OF INTEGER (1..5)
+	a1072 L1072 ::= { 6, 6 }
+	b1072 L1072 ::= { 1, 2, 9 }
+	Pr1072 ::= SEQUENCE { a INTEGER (1..5), b BOOLEAN }
+	Lp1072 ::= SEQUENCE OF Pr1072
+	c1072 Lp1072 ::= { { a 1, b TRUE }, { a 8, b TRUE } }
+	St1072 ::= SET { a INTEGER (1..5), b BOOLEAN }
+	d1072 St1072 ::= { a 8, b TRUE }
+	Ch1072 ::= CHOICE { a INTEGER (1..5), b BOOLEAN }
+	e1072 Ch1072 ::= a : 8
+	Ou1072 ::= SEQUENCE { i Pr1072, c Ch1072 }
+	f1072 Ou1072 ::= { i { a 9, b TRUE }, c b : TRUE }
+	g1072 Ou1072 ::= { i { a 1, b TRUE }, c a : 9 }
+	Sz1072 ::= SEQUENCE (SIZE (1..2)) OF INTEGER (1..5)
+	h1072 Sz1072 ::= { 1, 2, 3 }
+	Wc1072 ::= Pr1072 (WITH COMPONENTS { a (1..3) })
+	i1072 Wc1072 ::= { a 4, b TRUE }
+	Wo1072 ::= L1072 (WITH COMPONENT (1..3))
+	j1072 Wo1072 ::= { 1, 4 }
+	S1072 ::= SEQUENCE { w Wc1072 DEFAULT { a 4, b TRUE } }
+END

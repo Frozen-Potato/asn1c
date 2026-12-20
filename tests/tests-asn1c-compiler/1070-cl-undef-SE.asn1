@@ -1,0 +1,17 @@
+-- Fixer refuses: a name in a CharacterStringList is not a defined value
+-- (X.680 41.8, 41.11). The message names the name and the line, in an object
+-- field setting, a value assignment, a DEFAULT, a value of a component and a
+-- value set (check-1070.sh).
+Cl1070 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	C1070 ::= CLASS { &v UTF8String, &id INTEGER UNIQUE }
+		WITH SYNTAX { V &v ID &id }
+	o1070 C1070 ::= { V { "a", fld1070 } ID 1 }
+	Set1070 C1070 ::= { o1070 }
+	T1070 ::= SEQUENCE { a C1070.&id ({Set1070}), b INTEGER }
+	v1070 UTF8String ::= { "a", val1070 }
+	S1070 ::= SEQUENCE { s UTF8String DEFAULT { "a", dflt1070 } }
+	P1070 ::= SEQUENCE { s UTF8String }
+	p1070 P1070 ::= { s { "a", comp1070 } }
+	VS1070 UTF8String ::= { "b" | { "a", vset1070 } }
+END

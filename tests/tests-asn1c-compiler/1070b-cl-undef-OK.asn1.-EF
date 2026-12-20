@@ -1,0 +1,50 @@
+ClOk1070 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+ch1070 UTF8String ::= "z"
+
+C1070B ::= CLASS {
+    &v	 UTF8String,
+    &id	 INTEGER UNIQUE
+} WITH SYNTAX { V &v ID &id }
+
+
+o1070o C1070B ::= { V { "a", ch1070, imp1070, {0, 0, 0, 65} } ID 1 }
+
+Set1070o C1070B ::= {{ V { "a", ch1070, imp1070, {0, 0, 0, 65} } ID 1 }}
+
+T1070o ::= SEQUENCE {
+    a	 [0] IMPLICIT C1070B.&id ({Set1070o}),
+    b	 [1] IMPLICIT INTEGER
+}
+
+v1070o UTF8String ::= { "a", ch1070 }
+
+S1070o ::= SEQUENCE {
+    s	 [0] IMPLICIT UTF8String DEFAULT { "a", ch1070 }
+}
+
+P1070o ::= SEQUENCE {
+    s	 [0] IMPLICIT UTF8String
+}
+
+p1070o P1070o ::= { s { "a", ch1070 } }
+
+VS1070o UTF8String ::= {"b" | "az"}
+
+Tp1070o{UTF8String:p} ::= SEQUENCE {
+    s	 UTF8String DEFAULT { "a", p }
+}
+
+U1070o ::= Tp1070o{"x"}
+
+Unk1070o ::= UTF8String ("ab" | { "a", unknown1070 })
+
+END
+
+Cl1070c DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+imp1070 UTF8String ::= "i"
+
+END

@@ -1,0 +1,21 @@
+-- Fixer refuses: a character outside the characters of NumericString
+-- (X.680 41.2), PrintableString (41.4), VisibleString and IA5String (41.1) in
+-- a value assignment, an object field setting, a DEFAULT, a value of a
+-- component and a value set (check-1070.sh).
+Al1071 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	v1071 NumericString ::= "1a"
+	C1071 ::= CLASS { &v NumericString, &id INTEGER UNIQUE }
+		WITH SYNTAX { V &v ID &id }
+	o1071 C1071 ::= { V "1a" ID 1 }
+	Set1071 C1071 ::= { o1071 }
+	T1071 ::= SEQUENCE { a C1071.&id ({Set1071}), b INTEGER }
+	S1071 ::= SEQUENCE { s NumericString DEFAULT "1a" }
+	P1071 ::= SEQUENCE { s NumericString, p PrintableString }
+	p1071 P1071 ::= { s "12", p "a@b" }
+	q1071 P1071 ::= { s { "1", "x" }, p "ab" }
+	VS1071 NumericString ::= { "12" | "1a" }
+	w1071 VisibleString ::= "a	b"
+	i1071 IA5String ::= "é"
+	N1071 ::= NumericString ("12" | "1a")
+END

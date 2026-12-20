@@ -1,0 +1,35 @@
+-- Fixer refuses: a component of a value, or an element of a value set
+-- setting, is of another type than its member, or outside its constraint
+-- (X.680 16.2, 51.2; X.681 9.9, 11.7), also through a parameterized-instance
+-- type (check-1070.sh).
+Wt1073 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	U1073 ::= SEQUENCE { a INTEGER, b BOOLEAN, s UTF8String }
+	a1073 U1073 ::= { a "s", b TRUE, s "x" }
+	b1073 U1073 ::= { a 1, b 5, s "x" }
+	c1073 U1073 ::= { a 1, b TRUE, s 7 }
+	In1073 ::= SEQUENCE { x SEQUENCE { y INTEGER } }
+	d1073 In1073 ::= { x { y "z" } }
+	e1073 In1073 ::= { x 5 }
+	PT1073 { T } ::= SEQUENCE { x T }
+	C1073 ::= CLASS { &S PT1073{INTEGER}, &id INTEGER UNIQUE }
+		WITH SYNTAX { S &S ID &id }
+	o1073 C1073 ::= { S { { x "s" } } ID 1 }
+	Set1073 C1073 ::= { o1073 }
+	T1073 ::= SEQUENCE { a C1073.&id ({Set1073}), b INTEGER }
+	PR1073 { T } ::= SEQUENCE { x T (1..5) }
+	CR1073 ::= CLASS { &S PR1073{INTEGER}, &id INTEGER UNIQUE }
+		WITH SYNTAX { S &S ID &id }
+	p1073 CR1073 ::= { S { { x 9 } } ID 1 }
+	Sr1073 CR1073 ::= { p1073 }
+	Tr1073 ::= SEQUENCE { a CR1073.&id ({Sr1073}), b INTEGER }
+	Ch1073 ::= CHOICE { n INTEGER, s UTF8String }
+	f1073 Ch1073 ::= n : "x"
+	CC1073 ::= CLASS { &S Ch1073, &id INTEGER UNIQUE }
+		WITH SYNTAX { S &S ID &id }
+	q1073 CC1073 ::= { S { n : 3 | s : 4 } ID 2 }
+	Sq1073 CC1073 ::= { q1073 }
+	Tq1073 ::= SEQUENCE { a CC1073.&id ({Sq1073}), b INTEGER }
+	VS1073 U1073 ::= { { a 1, b TRUE, s "x" } | { a "s", b TRUE, s "y" } }
+	pi1073 PT1073 { INTEGER } ::= { x "s" }
+END
