@@ -1,0 +1,28 @@
+-- flags: -fwide-types
+-- Row 495: ENUMERATED held as ENUMERATED_t under -fwide-types.
+WeMod DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Crit ::= ENUMERATED { reject, ignore, notify }
+E ::= ENUMERATED { a, b, ..., c }
+Rec ::= SEQUENCE {
+    e ENUMERATED { x, y },
+    n E,
+    o E OPTIONAL,
+    oi ENUMERATED { p, q } OPTIONAL,
+    d E DEFAULT a,
+    di ENUMERATED { u, v } DEFAULT u,
+    i INTEGER
+}
+Ch ::= CHOICE { e E, ei ENUMERATED { r, s }, i INTEGER }
+Ls ::= SEQUENCE OF E
+LsInl ::= SEQUENCE OF ENUMERATED { m, n }
+CE ::= CLASS { &id E UNIQUE, &crit Crit DEFAULT reject, &Type }
+S CE ::= {
+    { &id a, &crit ignore, &Type BOOLEAN } |
+    { &id b, &crit reject, &Type INTEGER }
+}
+Tbl ::= SEQUENCE {
+    id CE.&id({S}) DEFAULT b,
+    criticality CE.&crit({S}{@id}) DEFAULT reject,
+    value CE.&Type({S}{@id})
+}
+END

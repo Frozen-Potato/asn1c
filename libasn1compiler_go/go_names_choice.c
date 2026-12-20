@@ -303,8 +303,14 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                      * for inline-enum members; the .h e_<X>__<alt> enum tag
                      * is not a scalar alias) — NO named alt leaf is minted
                      * on the Flat side (a minted leaf would not match the C
-                     * flat naming). */
+                     * flat naming). Under -fwide-types it is ENUMERATED_t. */
+                    int save_nr = ctx->wide_nr, save_hit = ctx->wide_hit;
+                    ctx->wide_nr = 1; ctx->wide_hit = 0;
+                    go_classify_leaf(ctx, alt, parent_path);
+                    cwide = ctx->wide_hit;
+                    ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
                     cprim = "int32_t";
+                    clk = GLEAF_ENUM;
                 } else if(go_is_struct_kind(alt->expr_type)
                           || alt->expr_type == ASN_CONSTR_CHOICE
                           || go_is_list_kind(alt->expr_type)) {

@@ -94,12 +94,14 @@ arm_prim_from(void *t, void *m, const char *in_acc, const char *out_acc) {
     char *label = go_conv_type_label(t);   /* display label */
     char *s = go_cstrdup("");
     if(go_flat_ir_member_wide(m) && prim
-       && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0)) {
-        /* INTEGER_t-backed wide member: read through the INTEGER2[iu]max verb. */
+       && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0
+           || strcmp(prim, "int32_t") == 0)) {
+        /* INTEGER_t/ENUMERATED_t-backed wide member: read through the INTEGER2[iu]max verb. */
         int u = strcmp(prim, "uint64_t") == 0;
         const char *fn = u ? "asn_INTEGER2umax" : "asn_INTEGER2imax";
         const char *vt = u ? "uintmax_t" : "intmax_t";
-        const char *ft = u ? "uint64_t" : "int64_t";
+        const char *ft = strcmp(prim, "int32_t") == 0 ? "int32_t"
+                       : (u ? "uint64_t" : "int64_t");
         if(stars) {
             { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        %s v;\n", vt); s = go_ca(s, _cf); free(_cf); }
@@ -259,7 +261,8 @@ arm_ref_from(void *t, void *m, const char *in_acc, const char *out_acc) {
             int u = go_conv_wide_unsigned(r);
             const char *fn = u ? "asn_INTEGER2umax" : "asn_INTEGER2imax";
             const char *vt = u ? "uintmax_t" : "intmax_t";
-            const char *ft = u ? "uint64_t" : "int64_t";
+            const char *ft = (prim && strcmp(prim, "int32_t") == 0) ? "int32_t"
+                           : (u ? "uint64_t" : "int64_t");
             if(stars) {
                 { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("        %s v;\n        %s *p;\n", vt, ft); s = go_ca(s, _cf); free(_cf); }
@@ -439,7 +442,8 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
                 free(body); free(ia); free(oa);
             } else if(stars && !(go_flat_ir_member_wide(mtmp) && prim
                       && (strcmp(prim, "uint64_t") == 0
-                          || strcmp(prim, "int64_t") == 0))) {
+                          || strcmp(prim, "int64_t") == 0
+                          || strcmp(prim, "int32_t") == 0))) {
                 /* a scalar alternative written with RepresentAsPointer: both
                  * the C union member and the Flat slot are pointers */
                 char *ia = go_cfmt("%s%schoice.%s", in_sel, deref, utok);
@@ -470,12 +474,14 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
                 { char *_cf = go_cfmt("            memcpy(%s%s%s.buf, %s%schoice.%s.buf, %s%s%s.len);\n", out_sel, deref, tok, in_sel, deref, utok, out_sel, deref, tok); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("        } else {\n            %s%s%s.buf = NULL;\n        }\n", out_sel, deref, tok); s = go_ca(s, _cf); free(_cf); }
             } else if(go_flat_ir_member_wide(mtmp) && prim
-                      && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0)) {
-                /* INTEGER_t-backed wide alt */
+                      && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0
+                          || strcmp(prim, "int32_t") == 0)) {
+                /* INTEGER_t/ENUMERATED_t-backed wide alt */
                 int u = strcmp(prim, "uint64_t") == 0;
                 const char *fn = u ? "asn_INTEGER2umax" : "asn_INTEGER2imax";
                 const char *vt = u ? "uintmax_t" : "intmax_t";
-                const char *ft = u ? "uint64_t" : "int64_t";
+                const char *ft = strcmp(prim, "int32_t") == 0 ? "int32_t"
+                               : (u ? "uint64_t" : "int64_t");
                 const char *amp = stars ? "" : "&";
                 { char *_cf = go_cfmt("        {\n            %s v = 0;\n", vt); s = go_ca(s, _cf); free(_cf); }
                 if(stars) { char *_cf = go_cfmt("            if (!%s%schoice.%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"alt NULL\");\n", in_sel, deref, utok, label, mlab); s = go_ca(s, _cf); free(_cf); }
@@ -534,12 +540,15 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
         } else {
             if(go_conv_is_wide(go_flat_ir_cid(r))) {
                 /* the verb follows the signedness of the referenced type */
+                const char *rprim = go_flat_ir_prim(r);
                 int u = go_conv_wide_unsigned(r);
                 const char *fn = u ? "asn_INTEGER2umax" : "asn_INTEGER2imax";
+                const char *ft = (rprim && strcmp(rprim, "int32_t") == 0) ? "int32_t"
+                               : (u ? "uint64_t" : "int64_t");
                 { char *_cf = go_cfmt("        {\n            %s v = 0;\n", u ? "uintmax_t" : "intmax_t"); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("            if (%s((const INTEGER_t *)&in%schoice.%s, &v) != 0)\n", fn, deref, utok); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("                return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"%s failed\");\n", label, mlab, fn); s = go_ca(s, _cf); free(_cf); }
-                { char *_cf = go_cfmt("            %s%s%s = (%s)v;\n        }\n", out_sel, deref, tok, u ? "uint64_t" : "int64_t"); s = go_ca(s, _cf); free(_cf); }
+                { char *_cf = go_cfmt("            %s%s%s = (%s)v;\n        }\n", out_sel, deref, tok, ft); s = go_ca(s, _cf); free(_cf); }
             } else if(go_flat_ir_is_leaf(r)) {
                 const char *prim = go_flat_ir_prim(r);
                 if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0 && strz_oid(go_flat_ir_strz(r))) {
@@ -835,6 +844,8 @@ node_from_body(void *t) {
             /* the verb follows the signedness of the type */
             int u = go_conv_wide_unsigned(t);
             const char *fn = u ? "asn_INTEGER2umax" : "asn_INTEGER2imax";
+            const char *ft = (prim && strcmp(prim, "int32_t") == 0) ? "int32_t"
+                           : (u ? "uint64_t" : "int64_t");
             { char *_cf = go_cfmt(
                 "    {\n"
                 "        %s v = 0;\n"
@@ -842,7 +853,7 @@ node_from_body(void *t) {
                 "            return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", NULL, \"%s failed\");\n"
                 "        *out = (%s)v;\n"
                 "    }\n", u ? "uintmax_t" : "intmax_t", fn, label, fn,
-                u ? "uint64_t" : "int64_t"); s = go_ca(s, _cf); free(_cf); }
+                ft); s = go_ca(s, _cf); free(_cf); }
         } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0 && strz_oid(go_flat_ir_strz(t))) {
             { char *_cf = go_cfmt(
                 "    {\n"
@@ -1083,7 +1094,26 @@ ioc_node_from_body(void *t) {
         s = go_ca(s, _cf); free(_cf);
     } else { char *_cf = go_cfmt("    out->%s = (int64_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
     if(has_crit) {
-        if(go_conv_ioc_id_tptr(t, rows[0]->crit_member)) {
+        int crit_tptr = go_conv_ioc_id_tptr(t, rows[0]->crit_member);
+        int crit_wide = go_conv_ioc_id_wide(t, rows[0]->crit_member);
+        if(crit_wide) {
+            if(crit_tptr) {
+                char *_cf = go_cfmt(
+                    "    if (!in->%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"member is NULL after decode\");\n",
+                    rows[0]->crit_member, label, rows[0]->crit_member);
+                s = go_ca(s, _cf); free(_cf);
+            }
+            char *_cf = go_cfmt(
+                "    {\n"
+                "        intmax_t cv_;\n"
+                "        if (asn_INTEGER2imax(%sin->%s, &cv_) != 0)\n"
+                "            return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"asn_INTEGER2imax failed\");\n"
+                "        out->criticality = (int32_t)cv_;\n"
+                "    }\n",
+                crit_tptr ? "" : "&", rows[0]->crit_member, label,
+                rows[0]->crit_member);
+            s = go_ca(s, _cf); free(_cf);
+        } else if(crit_tptr) {
             char *_cf = go_cfmt(
                 "    if (!in->%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"member is NULL after decode\");\n"
                 "    out->criticality = (int32_t)*in->%s;\n",

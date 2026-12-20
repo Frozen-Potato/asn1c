@@ -188,7 +188,7 @@ go_mint_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
         case GLEAF_STRING_BMP:
         case GLEAF_STRING_UNIV: ctype = go_string_ctype(elem); break;
         case GLEAF_BITSTRING: ctype = "BIT_STRING_t"; break;
-        case GLEAF_ENUM:   ctype = "asn_int_t"; break;
+        case GLEAF_ENUM:   ctype = wide ? "ENUMERATED_t" : "asn_int_t"; break;
         default: break;
         }
         if(!ctype || !under) {

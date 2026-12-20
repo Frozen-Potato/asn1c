@@ -587,6 +587,47 @@ conv_copy_skel_header(const char *dstdir, const char *name) {
     return rc;
 }
 
+/* Does any spec .c or .h directly in dir include header `want`? */
+static int
+conv_spec_includes(const char *dir, const char *want) {
+    int found = 0;
+    DIR *d = opendir(dir);
+    if(!d) return 0;
+    struct dirent *e;
+    while(!found && (e = readdir(d)) != NULL) {
+        const char *nm = e->d_name;
+        size_t nl = strlen(nm);
+        if(nl < 3 || (strcmp(nm + nl - 2, ".c") != 0
+                      && strcmp(nm + nl - 2, ".h") != 0))
+            continue;
+        char *p = conv_path(dir, nm);
+        FILE *f = fopen(p, "r");
+        free(p);
+        if(!f) continue;
+        char line[1024];
+        while(fgets(line, sizeof line, f)) {
+            const char *q = line;
+            while(*q == ' ' || *q == '\t') q++;
+            if(strncmp(q, "#include", 8) != 0) continue;
+            q += 8;
+            while(*q == ' ' || *q == '\t') q++;
+            char close = *q == '"' ? '"' : *q == '<' ? '>' : 0;
+            if(!close) continue;
+            const char *b = ++q;
+            while(*q && *q != close) q++;
+            if(*q != close) continue;
+            if(strlen(want) == (size_t)(q - b)
+               && memcmp(b, want, (size_t)(q - b)) == 0) {
+                found = 1;
+                break;
+            }
+        }
+        fclose(f);
+    }
+    closedir(d);
+    return found;
+}
+
 /* The go_string_hdr_name() bits the spec files copied into dir (its .c and
  * .h, not rt/) include: a class field type that only the C tables use (the
  * NumericString of `&n NumericString` in an object of a table) is no type
@@ -1688,6 +1729,13 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
          * alternative (-fopen-type-unknown) */
         if(conv_uses_choice_unknown()
            && conv_copy_skel_header(rtdir, "CHOICE_unknown.h") < 0) {
+            free(rtdir);
+            return -1;
+        }
+        /* ENUMERATED.h, only when a generated spec file includes it
+         * (under -fwide-types or out-of-int32 enumerator values) */
+        if(conv_spec_includes(cspec, "ENUMERATED.h")
+           && conv_copy_skel_header(rtdir, "ENUMERATED.h") < 0) {
             free(rtdir);
             return -1;
         }

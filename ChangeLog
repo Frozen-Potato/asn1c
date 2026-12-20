@@ -1,4 +1,16 @@
 0.9.30-go.30:
+    * Fixed: Go backend: with -fwide-types ENUMERATED is generated as
+      ENUMERATED_t: ENUMERATED.h is copied into the Go module and
+      ENUMERATED_t is converted through asn_imax2INTEGER/asn_INTEGER2imax for
+      members, OPTIONAL, SEQUENCE OF, CHOICE alternatives and table id and
+      criticality columns (KNOWN-ISSUES row 495). Test: feature-matrix
+      1110-wide-enum, e2e 1110_wide_enum.
+    * Fixed: Go backend: an object of a table constraint whose id is written
+      as a named number of the governing INTEGER type (Id ::= INTEGER {
+      two(2) }, { &id two }) is generated like { &id 2 }, also through an
+      alias of the type and also when a value reference of the same name
+      exists (X.680 19.4 NOTE; KNOWN-ISSUES row 496). Test: feature-matrix
+      1111-named-num-id, e2e 1111_named_num_id.
     * Fixed: C: a component relation constraint whose referenced component (the
       key) has a DEFAULT of type REAL, SEQUENCE, SET, CHOICE, SEQUENCE OF or
       SET OF uses the default value when the key is omitted (X.680 25.12, 27.4;

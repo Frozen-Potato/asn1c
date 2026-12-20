@@ -1,0 +1,18 @@
+-- Row 496: object id written as a named number of an INTEGER type, also
+-- when a value reference of the same name exists (X.680 19.4 NOTE).
+NnMod DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+two INTEGER ::= 7
+seven Id ::= 7
+Id ::= INTEGER { neg(-1), zero(0), two(2) } (-10..65535)
+Id2 ::= Id
+CE ::= CLASS { &id Id2 UNIQUE, &Type }
+S CE ::= {
+    { &id neg, &Type BOOLEAN } |
+    { &id zero, &Type BOOLEAN } |
+    { &id two, &Type INTEGER } |
+    { &id 7, &Type NULL } |
+    { &id seven2, &Type BOOLEAN }
+}
+seven2 Id ::= 8
+P ::= SEQUENCE { id CE.&id({S}), value CE.&Type({S}{@id}) }
+END

@@ -416,7 +416,21 @@ go_classify_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
         default:
             return GLEAF_STRING_Z;
         }
-    case GO_CONSTR_ENUMERATED:   return GLEAF_ENUM;
+    case GO_CONSTR_ENUMERATED: {
+        arg_t a;
+        memset(&a, 0, sizeof a);
+        a.asn = ctx->asn;
+        a.ns = ctx->ns;
+        a.expr = terminal;
+        a.flags = go_compiler_flags;
+        if(asn1c_type_fits_long(&a, terminal) == FL_NOTFIT) {
+            if(!ctx->wide_nr)
+                go_conv_record_wide_integer(ctx->wide_cid ? ctx->wide_cid
+                                                          : GO_MKID(terminal));
+            ctx->wide_hit = 1;
+        }
+        return GLEAF_ENUM;
+    }
     default: break;
     }
     /* An unsupported leaf (the classification walk already rejects them

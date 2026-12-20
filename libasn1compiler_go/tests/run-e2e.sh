@@ -1268,11 +1268,73 @@ run_class_field_default() {
     ) || { echo "run-e2e: class-field-default: go test failed" >&2; return 1; }
 }
 
+run_wide_enum() {
+    work="$tmp/wide-enum-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 1110-wide-enum (-fwide-types ENUMERATED) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fwide-types -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 1110_wide_enum.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: wide-enum: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/1110_wide_enum_test.go" "$work/go/"
+    (
+        cd "$work/c"
+        # shellcheck disable=SC2046
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+            $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+    ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: wide-enum: converter build failed" >&2; return 1; }
+    (
+        cd "$work/go"
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: wide-enum: go test failed" >&2; return 1; }
+}
+
+run_named_num_id() {
+    work="$tmp/named-num-id-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 1111-named-num-id (named-number IOC id) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 1111_named_num_id.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: named-num-id: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/1111_named_num_id_test.go" "$work/go/"
+    (
+        cd "$work/c"
+        # shellcheck disable=SC2046
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+            $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+    ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: named-num-id: converter build failed" >&2; return 1; }
+    (
+        cd "$work/go"
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: named-num-id: go test failed" >&2; return 1; }
+}
+
 run_cycle
 run_cycle3
 run_wide_real_id
 run_wide_real
 run_class_field_default
+run_wide_enum
+run_named_num_id
 run_many_refs_rec
 run_jer_clash
 run_uper_clash

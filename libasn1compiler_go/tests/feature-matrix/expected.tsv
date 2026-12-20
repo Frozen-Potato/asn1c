@@ -205,3 +205,5 @@ ioc-enum-key	OK
 1060-opt-sel-id	REFUSED	asn1cgo: open type val of Prm: the id member is an extension addition or OPTIONAL
 1061-class-field-dflt	OK
 1092-param-include	OK
+1110-wide-enum	OK
+1111-named-num-id	OK

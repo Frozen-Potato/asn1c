@@ -34,6 +34,8 @@ static char *column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int column_is_inline(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int spec_type_has_real(struct walk_ctx *ctx, asn1p_expr_t *t, int depth);
 static int cell_id_is_literal(asn1p_expr_t *cv);
+static int cell_id_is_named_number(asn1p_expr_t *cv, const asn1p_value_t *v,
+                                   asn1p_expr_t *col_t);
 static int ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field,
                        asn1p_expr_t *cv, const asn1p_value_t *v, char **pred,
                        const char **why);
@@ -1190,8 +1192,13 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                     }
                     free(id_gov);
                     id_gov = column_governing_go(ctx, ocell->field);
+                    asn1p_expr_t *col_m_ = TQ_FIRST(&ocell->field->members);
+                    asn1p_expr_t *col_t_ = col_m_
+                        ? asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, col_m_)
+                        : NULL;
                     id_literal = cell_id_is_literal(cv)
-                                 || column_is_inline(ctx, ocell->field);
+                                 || column_is_inline(ctx, ocell->field)
+                                 || cell_id_is_named_number(cv, v, col_t_);
                 } else if(crit_field && strcmp(fid, crit_field) == 0) {
                     asn1p_expr_t *cdecl_ = TQ_FIRST(&ocell->field->members);
                     if(cdecl_ && !cdecl_->Identifier
@@ -1441,6 +1448,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                 /* an ENUMERATED written in the object: the bare int32 slot,
                  * as for an inline ENUMERATED CHOICE alternative */
                 go_flat_member_prim_on(-1, "int32_t", flat_slot, 0);
+                if(alt_wide) go_flat_last_member_wide();
             } else if(alt_lk >= 0) {
                 /* built-in leaf cell: the union member is the bare leaf
                  * (`BOOLEAN_t BOOLEAN;`, `long INTEGER;`) — a prim slot */
@@ -2057,6 +2065,27 @@ column_is_inline(struct walk_ctx *ctx, asn1p_expr_t *field) {
  * (id-RequestID — a legal ASN.1 identifier always starts with a
  * lowercase letter, never a digit or a minus sign, so a digits-only
  * Identifier, with an optional leading minus sign, is unambiguous). */
+static int
+cell_id_is_named_number(asn1p_expr_t *cv, const asn1p_value_t *v,
+                        asn1p_expr_t *col_t) {
+    if(!cv || !cv->Identifier || !v || v->type != ATV_INTEGER
+       || !col_t || col_t->expr_type != ASN_BASIC_INTEGER)
+        return 0;
+    /* X.680 19.4 NOTE: a name that is a named number of the governing type
+     * denotes that number, also when a value reference of the same name
+     * exists; a value reference is used only when the type has no such
+     * named number. */
+    asn1p_expr_t *m;
+    TQ_FOR(m, &(col_t->members), next) {
+        if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+           && m->value && m->value->type == ATV_INTEGER
+           && strcmp(m->Identifier, cv->Identifier) == 0
+           && m->value->value.v_integer == v->value.v_integer)
+            return 1;
+    }
+    return 0;
+}
+
 static int
 cell_id_is_literal(asn1p_expr_t *cv) {
     if(!cv || !cv->Identifier || !cv->Identifier[0]) return 0;

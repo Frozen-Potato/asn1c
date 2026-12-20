@@ -379,7 +379,8 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
                 free(body); free(ia); free(oa);
             } else if(stars && !(go_flat_ir_member_wide(mtmp) && prim
                       && (strcmp(prim, "uint64_t") == 0
-                          || strcmp(prim, "int64_t") == 0))) {
+                          || strcmp(prim, "int64_t") == 0
+                          || strcmp(prim, "int32_t") == 0))) {
                 /* a scalar alternative written with RepresentAsPointer: the
                  * Flat slot and the C union member are both pointers, the
                  * member arm allocates the tree slot and copies through it */
@@ -412,8 +413,9 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
                 }
                 { char *_cf = go_cfmt("        %s%schoice.%s.size = %s%s%s.len;\n        %s%schoice.%s.bits_unused = (int)%s%s%s.bits_unused;\n", out_sel, deref, utok, in_sel, deref, tok, out_sel, deref, utok, in_sel, deref, tok); s = go_ca(s, _cf); free(_cf); }
             } else if(go_flat_ir_member_wide(mtmp) && prim
-                      && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0)) {
-                /* INTEGER_t-backed wide alt (range beyond native long) */
+                      && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0
+                          || strcmp(prim, "int32_t") == 0)) {
+                /* INTEGER_t/ENUMERATED_t-backed wide alt (range beyond native long) */
                 int u = strcmp(prim, "uint64_t") == 0;
                 const char *fn = u ? "asn_umax2INTEGER" : "asn_imax2INTEGER";
                 const char *ct = u ? "uintmax_t" : "intmax_t";
@@ -690,8 +692,9 @@ arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
     char *label = go_conv_type_label(t);
     char *s = go_cstrdup("");
     if(go_flat_ir_member_wide(m) && prim
-       && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0)) {
-        /* INTEGER_t-backed wide member (range beyond native long): the same
+       && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0
+           || strcmp(prim, "int32_t") == 0)) {
+        /* INTEGER_t/ENUMERATED_t-backed wide member (range beyond native long): the same
          * verb pair as the top-level wide leaf. */
         int u = strcmp(prim, "uint64_t") == 0;
         const char *fn = u ? "asn_umax2INTEGER" : "asn_imax2INTEGER";
@@ -1445,7 +1448,8 @@ go_conv_ioc_id_wide(void *spec, const char *id_member) {
         if(go_flat_ir_member_is_prim(m)) {
             const char *prim = go_flat_ir_member_prim(m);
             if(go_flat_ir_member_wide(m) && prim
-               && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0))
+               && (strcmp(prim, "uint64_t") == 0 || strcmp(prim, "int64_t") == 0
+                   || strcmp(prim, "int32_t") == 0))
                 return strcmp(prim, "uint64_t") == 0 ? 2 : 1;
             return 0;
         }
@@ -1668,7 +1672,10 @@ ioc_id_tptr_store(const char *label, const char *id_member, const char *expr) {
 }
 
 static char *
-ioc_crit_to(const char *label, int crit_tptr) {
+ioc_crit_to(const char *label, int crit_tptr, int crit_wide) {
+    if(crit_wide)
+        return ioc_id_store(crit_wide, crit_tptr, "criticality",
+                            "in->criticality", label);
     if(crit_tptr) {
         return go_cfmt(
             "        out->criticality = asn1cgo_calloc(1, sizeof(*out->criticality));\n"
@@ -1720,6 +1727,7 @@ ioc_node_to_body(void *t) {
                                                    * a criticality member
                                                    * has none on either side */
     int crit_tptr = has_crit ? go_conv_ioc_id_tptr(t, rows[0]->crit_member) : 0;
+    int crit_wide = has_crit ? go_conv_ioc_id_wide(t, rows[0]->crit_member) : 0;
     char *idsw = pk ? go_cstrdup("        switch (row_) {\n")
                     : go_cfmt("        switch (in->%s) {\n", id_member);
     char *rowsel;
@@ -1771,7 +1779,7 @@ ioc_node_to_body(void *t) {
         else if(id_tptr) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_tptr_store(label, id_member, ex_); s = go_ca(s, _cf); free(_cf); free(ex_); }
         else { char *_cf = go_cfmt("        out->%s = (asn_int_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
-        { char *_cf = ioc_crit_to(label, crit_tptr); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = ioc_crit_to(label, crit_tptr, crit_wide); s = go_ca(s, _cf); free(_cf); }
         s = go_ca(s, "    } else\n");
     }
 
@@ -1846,7 +1854,7 @@ ioc_node_to_body(void *t) {
         else if(id_tptr) { char *_cf = ioc_id_tptr_store(label, id_member, "want_id"); s = go_ca(s, _cf); free(_cf); }
         else { char *_cf = go_cfmt("        out->%s = (asn_int_t)want_id;\n", id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
-        { char *_cf = ioc_crit_to(label, crit_tptr); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = ioc_crit_to(label, crit_tptr, crit_wide); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        out->value.present = (%s_PR)in->value.present;\n", prbase); s = go_ca(s, _cf); free(_cf); }
         /* alt switch: build the selected alt into the union slot. The alt
          * payload's converter base is the PREFIXED cid (alt_msg, run-prefixed);
@@ -1928,7 +1936,7 @@ ioc_node_to_body(void *t) {
         else if(id_tptr) { char *ex_ = go_cfmt("in->%s", id_member); char *_cf = ioc_id_tptr_store(label, id_member, ex_); s = go_ca(s, _cf); free(_cf); free(ex_); }
         else { char *_cf = go_cfmt("        out->%s = (asn_int_t)in->%s;\n", id_member, id_member); s = go_ca(s, _cf); free(_cf); }
         if(has_crit)
-        { char *_cf = ioc_crit_to(label, crit_tptr); s = go_ca(s, _cf); free(_cf); }
+        { char *_cf = ioc_crit_to(label, crit_tptr, crit_wide); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (in->value.present == 0)\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_CHOICE_NOTHING, \"%s\", \"value\", NULL);\n", label); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("        if (in->value.present != want_pr)\n"); s = go_ca(s, _cf); free(_cf); }
