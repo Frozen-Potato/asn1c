@@ -867,6 +867,85 @@
       or a time difference, which X.680 47.3 forbids and the PER and OER
       encoders refuse since the change for KNOWN-ISSUES rows 381 and 382.
       Tests: check-534, tests-randomized 13-UTCTime-bundle.txt.
+    * UPGRADING: regenerate and recompile everything with the skeletons of this
+      release; the C runtime and its copy in the Go runtime module changed.
+      Structures: asn_TYPE_operation_t has a new last member default_cmp,
+      asn_jer_constraints_t new last members enum_text and alt_kinds,
+      asn_type_selector_result_t a new last member value_cmp (initializers of
+      the older shapes still compile with zeros); a cell of kind aioc__xer_value
+      may have type_descriptor NULL (code that reads object set tables itself
+      should check it); more generated structures between an open type and its
+      id get the member _asn_outer (flag ATF_OUTER_REF). New skeleton files for
+      the time types: DATE, TIME-OF-DAY, DATE-TIME, DURATION (.c, .h, _jer.c
+      each), TIME_type.c, TIME_type.h, TIME_type_jer.c, asn_time.c, asn_time.h,
+      asn_time_jer.c, asn_time_parse.c, asn_time_parse.h, asn_time_wire.c and
+      standard-modules/DefinedTimeTypes.asn1: build files that list the
+      skeletons by hand need them. GeneralizedTime_encode_uper/_aper and
+      UTCTime_encode_uper/_aper are functions now (they were macros),
+      GeneralizedTime_encode_oer and UTCTime_encode_oer are new. With
+      -fall-defs-global a type written in an object, or in a type that is not
+      the first to use it, can get a descriptor index from 1000000 up. WIRE
+      CHANGES (a peer built with an earlier version sees other bytes; most of
+      the old bytes were wrong): the numbers of ENUMERATED items without a
+      number follow X.680 20.3 and 20.6 (`{ a(5), b, c(2) }`: b is 0, was 6) in
+      every codec, and UPER and APER index the root and the additions of an
+      extensible ENUMERATED apart (X.691 14.1); UPER and APER of an extensible
+      INTEGER or SIZE constraint with additions (the root alone gives the
+      bounds), of an extensible permitted alphabet, and of open range endpoints
+      (`0<..10`); UPER and APER bounds of a parameterized value set governed by
+      a named type (the set was ignored); UPER of a top-level type made from a
+      closed object set whose id is a time or a restricted character string (the
+      alphabet of the field type); APER, UPER and OER of GeneralizedTime and
+      UTCTime (canonical UTC with Z), DER and canonical XER of GeneralizedTime
+      fractions and leap seconds; DER, PER, OER and JER of a member equal to a
+      time DEFAULT written in another spelling (now omitted), of a structured
+      DEFAULT that contains a time, and of a string DEFAULT written as a
+      CharacterStringList or as a quoted string over more than one line (folded,
+      X.680 12.14.1); PER and OER of TIME constrained by DATE, TIME-OF-DAY,
+      DATE-TIME or DURATION as a contained subtype (the row of those settings);
+      DER of SEQUENCE OF / SET OF with tagged elements (the element tag is
+      written; [n] Type is implicit in IMPLICIT and AUTOMATIC TAGS modules), an
+      EXPLICIT tag on an inline ENUMERATED is written once, and a tag on an
+      untagged type parameter is explicit (X.680 31.2.7 c); JER of types with
+      the encoding instructions BASE64, NAME, TEXT (also NAME AS / TEXT AS a
+      list), UNWRAPPED, ARRAY and OBJECT, which were ignored. API (Go): rt
+      v0.7.0 (the generated go.mod requires it: regenerate or bump the pin and
+      run go mod tidy); DATE, TIME-OF-DAY, DATE-TIME, DURATION and TIME are
+      strings with the UPER, APER and JER methods, imported DefinedTimeTypes go
+      into a package definedtimetypes; an ENUMERATED with an item outside signed
+      32 bits is int64; encoders return ErrIOCUnknown for an id in no row of the
+      object set; an instance of a parameterized type lives in the package of
+      its actual where the package of the template would make an import cycle;
+      instances with different actuals in one object set are one union
+      alternative each (Name2, Name3). Exit status: a module with no types exits
+      0 with the notice "No types found to generate code for" (it exited 70); a
+      path too long for the system exits 70 with a message (it aborted). Input
+      acceptance: TIME, DATE, TIME-OF-DAY, DATE-TIME, DURATION and SETTINGS are
+      reserved words (X.680 12.38): rename such references. Now refused, each
+      with a message: values, DEFAULTs, object field settings and actual
+      parameters outside their governor or parent type (also strings outside
+      NumericString, PrintableString, VisibleString or IA5String, structured
+      values with a component outside its member's constraint, unknown,
+      repeated, out-of-order or missing components; X.680 16.2, 25.12, 25.20,
+      51.3.2), invalid OBJECT IDENTIFIER and RELATIVE-OID values, empty
+      intersections of WITH COMPONENTS, invalid PATTERN expressions, CONTAINING
+      constraints that cannot hold, encoding instructions on types they do not
+      fit, `[n] IMPLICIT T` for a type parameter T, a parameterized assignment
+      that is only its dummy (X.683 8.10), a class name with a lower-case letter
+      (X.681 7.1), and a name that two FROM clauses import used without its
+      module (X.680 13.20). Now accepted: TIME with SETTINGS and the useful time
+      types with PER and OER, ENCODED BY, CONTAINING Value, JER INSTRUCTIONS and
+      [TAG:], parameterized value sets of built-in types and parameterized value
+      assignments, ''B and ''H, contained subtypes and second SIZE constraints
+      that are intersected with the parent, an object set that starts with
+      "...", the first ENUMERATED addition with a negative number, and many Go
+      backend shapes that were refused or did not build (parameterized instances
+      across modules, class aliases, DEFAULT ids). The UPER and APER decoders of
+      a SEQUENCE OF / SET OF refuse more than 200 elements that take no bit
+      (NULL, an empty SEQUENCE; APER had no limit) and decode lists of
+      constructed elements of any length (UPER refused more than 200).
+      asn_random_fill() gives every mandatory component a value and returns -1
+      for a type without a finite value.
 
 0.9.29-go.29:
     * Fixed: empty inner WITH COMPONENTS / WITH COMPONENT constraints that leave
