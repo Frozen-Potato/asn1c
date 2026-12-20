@@ -146,7 +146,8 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
              * SEQUENCE/CHOICE/SEQ-OF inline rows carry GLEAF_NONE (bodies are
              * struct-body); a SEQ-OF of a plain leaf is a slice-stage alias. */
             if(child->expr_type == ASN_BASIC_ENUMERATED) {
-                go_row_set_leaf(ctx->bag, GLEAF_ENUM);
+                go_row_set_leaf(ctx->bag, go_enum_out_of_int32(child)
+                                          ? GLEAF_ENUM64 : GLEAF_ENUM);
                 /* Flat: NO leaf typedef mint — an inline ENUM member
                  * is the bare int32 slot only (no
                  * <P>__<m>_flat leaf is authored; the .h's e_<P>__<m> enum tag is not a
@@ -177,7 +178,8 @@ walk_names_child_inner(struct walk_ctx *ctx, asn1p_expr_t *child,
             ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
             {
                 char *m = go_mk_member(child);
-                go_flat_member_prim("int32_t", m, stars && *stars == '*');
+                go_flat_member_prim(go_enum_out_of_int32(child) ? "int64_t" : "int32_t",
+                                    m, stars && *stars == '*');
                 if(ewide) go_flat_last_member_wide();
                 go_flat_label_last_member(child->Identifier);
                 if(tree_ptr) go_flat_last_member_tree_ptr();

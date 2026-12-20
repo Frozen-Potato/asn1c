@@ -1464,6 +1464,28 @@ go_conv_ioc_id_wide(void *spec, const char *id_member) {
     return 0;
 }
 
+/* True when the Flat slot of `member` is 64 bits wide (int64_t / uint64_t, or
+ * a reference to a leaf of that prim): a criticality of an ENUMERATED beyond
+ * 32 bits. */
+int
+go_conv_ioc_member_is64(void *spec, const char *member) {
+    for(int i = 0; i < go_flat_ir_members(spec); i++) {
+        void *m = go_flat_ir_member(spec, i);
+        const char *prim = NULL;
+        if(strcmp(go_flat_ir_member_token(m), member) != 0) continue;
+        if(go_flat_ir_member_is_prim(m))
+            prim = go_flat_ir_member_prim(m);
+        else if(go_flat_ir_member_is_ref(m)) {
+            const char *ref = go_flat_ir_member_ref(m);
+            void *r = ref ? ir_resolve_ix(ref) : NULL;
+            if(r) prim = go_flat_ir_prim(r);
+        }
+        return prim && (strcmp(prim, "int64_t") == 0
+                        || strcmp(prim, "uint64_t") == 0);
+    }
+    return 0;
+}
+
 /* True when the Flat slot for `id_member` is by value while the C tree slot
  * is a pointer (e.g. a DEFAULT id member). */
 int

@@ -376,6 +376,20 @@ classify_integer_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
     return GLEAF_BIGINT;
 }
 
+/* An ENUMERATED with an enumerator outside signed 32 bits: asn1c holds it as
+ * ENUMERATED_t (asn1c_type_fits_long), and its Go type is int64. */
+int
+go_enum_out_of_int32(asn1p_expr_t *e) {
+    asn1p_expr_t *m;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type != A1TC_UNIVERVAL || !m->value) continue;
+        if(m->value->value.v_integer < -2147483647 - 1
+           || m->value->value.v_integer > 2147483647)
+            return 1;
+    }
+    return 0;
+}
+
 /* go_classify_leaf: the GLEAF_* kind of a non-INTEGER leaf terminal. INTEGER
  * goes through classify_integer_leaf (asn1c's own decision function). */
 int
@@ -429,7 +443,7 @@ go_classify_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
                                                           : GO_MKID(terminal));
             ctx->wide_hit = 1;
         }
-        return GLEAF_ENUM;
+        return go_enum_out_of_int32(terminal) ? GLEAF_ENUM64 : GLEAF_ENUM;
     }
     default: break;
     }

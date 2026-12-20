@@ -210,3 +210,5 @@ ioc-enum-key	OK
 1130-os-ext-first	OK
 1131-ext-pset	OK
 1132-enum-actual	OK
+1180-enum64	OK
+1181-enum64-wide	OK

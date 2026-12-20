@@ -1,4 +1,11 @@
 0.9.30-go.30:
+    * Fixed: Go backend: an ENUMERATED with an enumerator outside signed 32
+      bits (-5000000000, 5000000000) is generated as an int64 type (it was
+      int32, and the module did not compile); members, OPTIONAL, DEFAULT,
+      SEQUENCE OF, CHOICE alternatives, objects and table id and criticality
+      columns carry the full value, with and without -fwide-types
+      (KNOWN-ISSUES row 505). Test: feature-matrix 1180-enum64,
+      1181-enum64-wide, e2e 1180_enum64.
     * Fixed: asn1fix: the name of an information object class has no
       lower-case letters: `Cp ::= CE`, `Cp ::= CLASS { ... }`, a parameterized
       class and an instance of one with such a name are refused also when they

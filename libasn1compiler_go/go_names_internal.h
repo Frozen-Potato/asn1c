@@ -300,6 +300,7 @@ void go_pdu_record_alias(const asn1p_expr_t *expr, const char *alias_cid,
                          const char *module);
 int go_classify_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
                   const char *path_for_diag);
+int go_enum_out_of_int32(asn1p_expr_t *e);
 
 /* go_names_rows.c */
 int go_kind_is_package_scoped(go_kind_e k);

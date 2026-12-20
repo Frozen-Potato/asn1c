@@ -1108,10 +1108,12 @@ ioc_node_from_body(void *t) {
                 "        intmax_t cv_;\n"
                 "        if (asn_INTEGER2imax(%sin->%s, &cv_) != 0)\n"
                 "            return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"asn_INTEGER2imax failed\");\n"
-                "        out->criticality = (int32_t)cv_;\n"
+                "        out->criticality = (%s)cv_;\n"
                 "    }\n",
                 crit_tptr ? "" : "&", rows[0]->crit_member, label,
-                rows[0]->crit_member);
+                rows[0]->crit_member,
+                go_conv_ioc_member_is64(t, rows[0]->crit_member)
+                    ? "int64_t" : "int32_t");
             s = go_ca(s, _cf); free(_cf);
         } else if(crit_tptr) {
             char *_cf = go_cfmt(

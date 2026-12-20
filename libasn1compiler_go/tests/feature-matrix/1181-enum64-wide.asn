@@ -1,0 +1,47 @@
+-- flags: -fwide-types
+-- Row 505: ENUMERATED with an enumerator outside signed 32 bits (int64 in Go).
+EnMod DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Big ::= ENUMERATED { lo(-5000000000), mid(0), hi(5000000000) }
+Edge ::= ENUMERATED { m(-2147483648), z(0), p(2147483647) }
+Over ::= ENUMERATED { a(2147483647), b }
+Under ::= ENUMERATED { a(-2147483648), b(-2147483649) }
+Ext ::= ENUMERATED { a(1), b(2), ..., big(9000000000) }
+Crit ::= ENUMERATED { reject, ignore, notify }
+Rec ::= SEQUENCE {
+    e ENUMERATED { x(-4294967296), y },
+    b Big,
+    o Big OPTIONAL,
+    d Big DEFAULT hi,
+    x Ext,
+    s Edge,
+    i INTEGER (-100..100)
+}
+Ch ::= CHOICE { b Big, e ENUMERATED { p(5000000000), q }, n INTEGER (0..9), ed Edge }
+Ls ::= SEQUENCE OF Big
+Ls2 ::= SEQUENCE OF ENUMERATED { u(5000000000), v }
+Ov ::= SEQUENCE { o Over, u Under }
+CE ::= CLASS { &id Big UNIQUE, &crit Crit DEFAULT reject, &Type }
+S CE ::= {
+    { &id lo, &crit ignore, &Type BOOLEAN } |
+    { &id hi, &crit reject, &Type INTEGER (0..255) }
+}
+Tbl ::= SEQUENCE {
+    id CE.&id({S}) DEFAULT hi,
+    criticality CE.&crit({S}{@id}) DEFAULT reject,
+    value CE.&Type({S}{@id})
+}
+CE2 ::= CLASS { &id INTEGER (0..9) UNIQUE, &crit Big DEFAULT lo, &Type }
+S2 CE2 ::= {
+    { &id 1, &crit hi, &Type BOOLEAN } |
+    { &id 2, &Type INTEGER (0..255) }
+}
+Tbl2 ::= SEQUENCE {
+    id CE2.&id({S2}),
+    criticality CE2.&crit({S2}{@id}) DEFAULT lo,
+    value CE2.&Type({S2}{@id})
+}P{E} ::= SEQUENCE { e E, f E OPTIONAL }
+Inst ::= P{Big}
+St ::= SET { a Big, b ENUMERATED { u(4294967296) } OPTIONAL, c SEQUENCE OF Big OPTIONAL }
+Al ::= Big
+Sq ::= SEQUENCE { x Al DEFAULT hi, z SET OF ENUMERATED { k(-3000000000) } }
+END

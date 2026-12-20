@@ -39,6 +39,9 @@ typedef enum {
     GLEAF_BIGINT         /* an INTEGER held as INTEGER_t with no constraint
                             to size it: its two's complement content octets
                             → []byte (see rt.IntegerBig)                   */
+    ,GLEAF_ENUM64        /* ENUMERATED with an enumerator outside signed
+                            32 bits (held as ENUMERATED_t) → int64 + const
+                            block                                           */
     ,GLEAF_BIGREAL       /* a REAL held as REAL_t (-fwide-types, no
                             constraint narrowing it to a float or double):
                             its content octets (X.690 8.5) → []byte (see
@@ -67,6 +70,7 @@ go_leaf_flat_prim(int k) {
     case GLEAF_BIGREAL:    return "asn1cgo_bytes_flat";
     case GLEAF_BITSTRING:  return "asn1cgo_bits_flat";
     case GLEAF_ENUM:       return "int32_t";
+    case GLEAF_ENUM64:     return "int64_t";
     case GLEAF_OPENRAW:    return "asn1cgo_raw_flat";
     case GLEAF_CHOICEUNK:  return "asn1cgo_cu_flat";
     default:               return NULL;
