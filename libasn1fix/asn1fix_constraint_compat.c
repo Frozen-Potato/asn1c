@@ -72,7 +72,7 @@ asn1constraint_compatible(asn1p_expr_type_e expr_type,
 	case ACT_CT_WCOMP:
 	case ACT_CT_WCOMPS:
 		switch(expr_type) {
-		/* 38.4.4: refused by asn1f_time_check_constraint() for now */
+		/* 38.4.4: checked by asn1f_time_check_constraint() */
 		case ASN_BASIC_TIME:
 		case ASN_BASIC_DURATION:
 		case A1TC_INSTANCE:

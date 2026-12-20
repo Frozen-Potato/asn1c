@@ -44,6 +44,8 @@ int asn_time_above(asn_time_kind_e kind, const void *sptr, const char *canon,
                    int open);
 int asn_time_below(asn_time_kind_e kind, const void *sptr, const char *canon,
                    int open);
+int asn_time_part(const void *sptr, int part, const char *bound,
+                  int side, int open);
 /* Is the value in a SETTINGS constraint (X.680 51.10.5)? `set` is its text. */
 int asn_time_in_settings(asn_time_kind_e kind, const void *sptr,
                          const char *set);
@@ -56,6 +58,9 @@ int asn_time_in_settings(asn_time_kind_e kind, const void *sptr,
 typedef struct asn_time_seeds_s {
     const char *const *values;  /* Ends with a null pointer */
 } asn_time_seeds_t;
+/* Identifies a trial value to an extensible subtype check. */
+void asn_time_random_probe(void *app_key, const asn_TYPE_descriptor_t *td,
+                           const void *sptr, const char *errfmt, ...);
 void asn_time_seed_request(void *app_key, const asn_TYPE_descriptor_t *td,
                            const void *sptr, const char *errfmt, ...);
 

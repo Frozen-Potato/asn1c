@@ -44,7 +44,12 @@ TESTS += bundles/14-GeneralizedTime-bundle.txt
 TESTS += bundles/15-CHOICE-bundle.txt
 TESTS += bundles/16-SEQUENCE-bundle.txt
 TESTS += bundles/17-SEQUENCE-OF-bundle.txt
+TESTS += bundles/18-DATE-bundle.txt
 TESTS += bundles/19-SET-OF-bundle.txt
+TESTS += bundles/20-TIME-OF-DAY-bundle.txt
+TESTS += bundles/21-DATE-TIME-bundle.txt
+TESTS += bundles/22-DURATION-bundle.txt
+TESTS += bundles/23-TIME-bundle.txt
 
 EXTRA_DIST =                    \
     random-test-driver.c        \

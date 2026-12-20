@@ -1,0 +1,4 @@
+DATE
+DATE ("2024-02-29")
+DATE ("2000-01-01".."2000-01-10")
+SEQUENCE { start DATE, span DURATION (WITH COMPONENTS { days (3..9) }) }

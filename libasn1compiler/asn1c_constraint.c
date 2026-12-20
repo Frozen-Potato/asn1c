@@ -525,13 +525,52 @@ tc_end(asn_time_kind_e kind, const asn1p_value_t *v, int lower, int open) {
 }
 
 static char *
-tc_expr(const asn1p_constraint_t *ct, asn_time_kind_e kind, int upper) {
+tc_number(int part, const asn1p_value_t *v, int side, int open, const char *unknown) {
+	char buf[128];
+	if(!v) return rc_dup(unknown);
+	if(v->type == ATV_MIN && !open) return rc_dup("1");
+	if(v->type != ATV_INTEGER && v->type != ATV_MAX && v->type != ATV_MIN) return rc_dup(unknown);
+	snprintf(buf, sizeof(buf), "asn_time_part(sptr, %d, \"%s\", %d, %d)",
+	         part, v->type == ATV_MAX ? "MAX"
+	         : v->type == ATV_MIN ? (part == 8 || part == 10 ? "1" : "0")
+	         : asn1f_time_decimal(v->value.v_integer),
+	         side, open);
+	return rc_dup(buf);
+}
+
+static char *
+tc_expr(const asn1p_constraint_t *ct, asn_time_kind_e kind, int part, int upper) {
 	const char *unknown = upper ? "1" : "0";
 	unsigned int i;
 	char *r, *lo, *hi;
 
 	switch(ct->type) {
+	case ACT_CT_WCOMPS: {
+		asn1f_duration_t fields;
+		int j;
+		if(asn1f_duration_fields(ct, part == 7, &fields)) return rc_dup(unknown);
+		/* A value of TIME that is no duration has no components */
+		r = rc_dup(part < 0 && kind == ASN_TIME_ANY
+			? "asn_time_in_settings(ASN_TIME_ANY, sptr, "
+			  "\"Basic=Interval Interval-type=D\")" : "1");
+		for(j = part == 7 ? 8 : 0; j < (part == 7 ? 10 : 8); j++) {
+			char test[64];
+			snprintf(test, sizeof(test), "asn_time_part(sptr, %d, 0, 0, 0)", j);
+			if(fields.presence[j] == ACPRES_ABSENT)
+				r = rc_and(r, rc_not(rc_dup(test)));
+			else if(fields.presence[j] == ACPRES_PRESENT)
+				r = rc_and(r, rc_dup(test));
+			if(fields.value[j] && fields.presence[j] != ACPRES_ABSENT) {
+				char *expr = tc_expr(fields.value[j], kind, j, upper);
+				if(j < 8 && fields.presence[j] != ACPRES_PRESENT)
+					expr = rc_or(rc_not(rc_dup(test)), expr);
+				r = rc_and(r, expr);
+			}
+		}
+		return r;
+	}
 	case ACT_EL_VALUE:
+		if(part >= 0) return tc_number(part, ct->value, -1, 0, unknown);
 		r = ct->value ? tc_end(kind, ct->value, -1, 0) : NULL;
 		return r ? r : rc_dup(unknown);
 	case ACT_EL_RANGE:
@@ -540,6 +579,14 @@ tc_expr(const asn1p_constraint_t *ct, asn_time_kind_e kind, int upper) {
 	case ACT_EL_ULRANGE:
 		if(!ct->range_start || !ct->range_stop)
 			return rc_dup(unknown);
+		if(part < 0 && asn1f_recurrence_range(ct)) part = 10;
+		if(part >= 0) {
+			lo = tc_number(part, ct->range_start, 1,
+				ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE, unknown);
+			hi = tc_number(part, ct->range_stop, 0,
+				ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE, unknown);
+			return rc_and(lo, hi);
+		}
 		lo = tc_end(kind, ct->range_start, 1,
 			ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE);
 		hi = tc_end(kind, ct->range_stop, 0,
@@ -584,7 +631,7 @@ tc_expr(const asn1p_constraint_t *ct, asn_time_kind_e kind, int upper) {
 	case ACT_CA_INT:
 		r = rc_dup("1");
 		for(i = 0; i < ct->el_count; i++)
-			r = rc_and(r, tc_expr(ct->elements[i], kind, upper));
+			r = rc_and(r, tc_expr(ct->elements[i], kind, part, upper));
 		return r;
 	case ACT_CA_UNI:
 	case ACT_CA_CSV:
@@ -597,16 +644,16 @@ tc_expr(const asn1p_constraint_t *ct, asn_time_kind_e kind, int upper) {
 				}
 				continue;
 			}
-			r = rc_or(r, tc_expr(ct->elements[i], kind, upper));
+			r = rc_or(r, tc_expr(ct->elements[i], kind, part, upper));
 		}
 		return r;
 	case ACT_CA_EXC:
 		if(ct->el_count != 2) return rc_dup(unknown);
-		return rc_and(tc_expr(ct->elements[0], kind, upper),
-			rc_not(tc_expr(ct->elements[1], kind, !upper)));
+		return rc_and(tc_expr(ct->elements[0], kind, part, upper),
+			rc_not(tc_expr(ct->elements[1], kind, part, !upper)));
 	case ACT_CA_AEX:
 		if(ct->el_count != 1) return rc_dup(unknown);
-		return rc_not(tc_expr(ct->elements[0], kind, !upper));
+		return rc_not(tc_expr(ct->elements[0], kind, part, !upper));
 	default:
 		return rc_dup(unknown);
 	}
@@ -621,6 +668,7 @@ struct tc_seeds {
 	asn_time_kind_e kind;
 	char *v[64];
 	int count;
+	int check_parts;
 };
 
 static void
@@ -708,11 +756,96 @@ tc_neighbour(struct tc_seeds *s, const char *canon, int step) {
 	tc_seed(s, buf);
 }
 
+/* A candidate from a component bound. The complete subtype filters
+ * candidates, including those from an excluded branch. */
+static asn1c_integer_t
+tc_candidate(const asn1p_constraint_t *ct, int fallback) {
+	unsigned int i;
+	if(!ct) return fallback;
+	if(ct->value && ct->value->type == ATV_INTEGER)
+		return ct->value->value.v_integer;
+	if(ct->range_start && ct->range_start->type == ATV_INTEGER) {
+		asn1c_integer_t v = ct->range_start->value.v_integer;
+		if(v < ASN_INTEGER_MAX && (ct->type == ACT_EL_LLRANGE
+		   || ct->type == ACT_EL_ULRANGE)) v++;
+		return v < 0 ? 0 : v;	/* of a contained INTEGER type */
+	}
+	if(ct->range_start && ct->range_start->type == ATV_MIN) {
+		if(ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE)
+			return fallback + 1;
+		if(ct->range_stop && ct->range_stop->type == ATV_INTEGER
+		   && ct->range_stop->value.v_integer <= fallback) return 0;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		if(ct->elements[i]->type != ACT_EL_EXT)
+			return tc_candidate(ct->elements[i], fallback);
+	return fallback;
+}
+
+static void
+tc_duration_seed(struct tc_seeds *s, const asn1p_constraint_t *ct) {
+	asn1f_duration_t f, frac;
+	char buf[512];
+	int i, last = -1, clock = 0;
+	char *p = buf;
+
+	if(asn1f_duration_fields(ct, 0, &f)) return;
+	for(i = 0; i < 7; i++)
+		if(f.presence[i] == ACPRES_PRESENT) last = i;
+	if(last < 0) {
+		for(i = 0; i < 7; i++)
+			if(f.presence[i] != ACPRES_ABSENT) { last = i; break; }
+	}
+	*p++ = 'P';
+	for(i = 0; i <= last; i++) {
+		if(i != last && f.presence[i] != ACPRES_PRESENT) continue;
+		if(i >= 4 && !clock) { *p++ = 'T'; clock = 1; }
+		p += sprintf(p, "%s", asn1f_time_decimal(tc_candidate(f.value[i], 1)));
+		if(i == last && f.presence[7] == ACPRES_PRESENT) {
+			const asn1p_constraint_t *sub = f.value[7];
+			asn1c_integer_t digits;
+			const char *v;
+			while(sub && sub->type != ACT_CT_WCOMPS && sub->el_count)
+				sub = sub->elements[0];
+			memset(&frac, 0, sizeof(frac));
+			if(sub && asn1f_duration_fields(sub, 1, &frac)) return;
+			v = asn1f_time_decimal(tc_candidate(frac.value[9], 1));
+			digits = tc_candidate(frac.value[8], (int)strlen(v));
+			if(digits > 128 || digits < 1) return;
+			*p++ = '.';
+			while(digits > (int)strlen(v)) { *p++ = '0'; digits--; }
+			p += sprintf(p, "%s", v);
+		}
+		*p++ = "YMWDHMS"[i];
+	}
+	*p = 0;
+	tc_seed(s, buf);
+}
+
 static void
 tc_collect(struct tc_seeds *s, const asn1p_constraint_t *ct) {
 	const asn1p_value_t *v[3];
 	unsigned int i;
 
+	if(ct->type == ACT_CT_WCOMPS) {
+		s->check_parts = 1;
+		tc_duration_seed(s, ct);
+		return;
+	}
+	if(asn1f_recurrence_range(ct)) {
+		asn1c_integer_t digits = tc_candidate(ct, 1);
+		char buf[160];
+		s->check_parts = 1;
+		tc_seed(s, "R/P1D");
+		if(digits < 1) digits = 1;
+		if(digits <= 128) {
+			buf[0] = 'R';
+			memset(buf + 1, '1', (size_t)digits);
+			strcpy(buf + 1 + (size_t)digits, "/P1D");
+			tc_seed(s, buf);
+		}
+		return;
+	}
 	if(ct->type == ACT_CT_SETTINGS && ct->value
 	   && ct->value->type == ATV_STRING) {
 		/* values that have the settings, for random filling */
@@ -755,7 +888,7 @@ emit_time_constraint(arg_t *arg, const asn1p_constraint_t *ct,
 		{"1582-01-01T00:00:00", "9999-12-31T24:00:00"}, {"P0D", "PT0S"},
 		{"2000-01-01", "P1D"}};
 	struct tc_seeds seeds;
-	char *expr = tc_expr(ct, kind, 1);
+	char *expr = tc_expr(ct, kind, -1, 1);
 	int i;
 
 	memset(&seeds, 0, sizeof(seeds));
@@ -789,6 +922,15 @@ emit_time_constraint(arg_t *arg, const asn1p_constraint_t *ct,
 	OUT("if(asn_time_constraint(%s, td, sptr, ctfailcb, app_key))\n",
 		names[kind]);
 	OUT("\treturn -1;\n");
+	if(seeds.check_parts) {
+		/* A decoder can receive a future extension. Random filling must
+		 * stay within the known root and additions. */
+		char *known = tc_expr(ct, kind, -1, 0);
+		if(strcmp(known, expr))
+			OUT("if(ctfailcb == asn_time_random_probe && !(%s)) return -1;\n",
+			    known);
+		free(known);
+	}
 	if(strcmp(expr, "1")) {
 		OUT("if(!(%s)) {\n", expr);
 		OUT("\tASN__CTFAIL(app_key, td, sptr,\n");

@@ -1,0 +1,6 @@
+TIME
+TIME (SETTINGS "Basic=Date Date=YMD Year=Basic")
+TIME ("R5/P3D")
+TIME ("2000-01-01".."2000-01-05")
+TIME (SETTINGS "Basic=Interval Interval-type=D") (WITH COMPONENTS { hours (73) })
+TIME (SETTINGS "Basic=Rec-Interval Interval-type=D") (5..7)

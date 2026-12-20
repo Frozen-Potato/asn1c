@@ -145,6 +145,12 @@ typedef struct asn_time_value_s {
     int nitems;
 } asn_time_value_t;
 
+/* Canonical DURATION components (0..6), fraction (7), its digit
+ * count (8) and value (9), or recurrence digit count (10).
+ * A null bound tests presence. Otherwise side is -1 for equality,
+ * 1 for a lower bound or 0 for an upper bound. */
+int asn_time_part_test(const char *canon, int part, const char *bound,
+                       int side, int open);
 /* Parse `len` characters of TIME notation. Returns 0, or -1. */
 int asn_time_value_parse(const char *s, size_t len, asn_time_value_t *v);
 /* The settings of Table 6 that the value has */

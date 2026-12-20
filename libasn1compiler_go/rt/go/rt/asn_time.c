@@ -136,12 +136,30 @@ asn_time_below(asn_time_kind_e kind, const void *sptr, const char *canon,
 }
 
 int
+asn_time_part(const void *sptr, int part, const char *bound, int side,
+              int open) {
+    char *c = asn_time_canonical_value(ASN_TIME_ANY, sptr);
+    int result = c && asn_time_part_test(c, part, bound, side, open);
+    FREEMEM(c);
+    return result;
+}
+
+int
 asn_time_in_settings(asn_time_kind_e kind, const void *sptr, const char *set) {
     char *c = asn_time_canonical_value(kind, (const OCTET_STRING_t *)sptr);
     int ret = c && asn_time_text_in_settings(c, strlen(c), set, strlen(set));
 
     FREEMEM(c);
     return ret;
+}
+
+void
+asn_time_random_probe(void *app_key, const asn_TYPE_descriptor_t *td,
+                      const void *sptr, const char *errfmt, ...) {
+    (void)app_key;
+    (void)td;
+    (void)sptr;
+    (void)errfmt;
 }
 
 void
@@ -389,7 +407,7 @@ asn_time_random_fill(asn_time_kind_e kind, const asn_TYPE_descriptor_t *td,
     st.buf = (uint8_t *)text;
     for(tries = 0; tries < 20; tries++) {
         st.size = asn__time_random_text(kind, text, sizeof(text));
-        if(!check || !check(td, &st, 0, 0)) break;
+        if(!check || !check(td, &st, asn_time_random_probe, 0)) break;
     }
     if(tries == 20) {
         /* Draw from the values that the subtype was written with */

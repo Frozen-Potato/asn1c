@@ -4640,6 +4640,13 @@ check_valueset_values_in_subtype(arg_t *arg,
 	case ACT_EL_VALUE: {
 		asn1p_value_t *v = vs_ct->value;
 		if(!v) return 0;
+		if(asn1f_time_kind(etype) >= 0) {
+			int kind = asn1f_time_kind(etype);
+			char *canon = asn1f_time_canon(kind, v);
+			int bad = canon && !asn1f_time_in_subtype(gov_ct, kind, canon, 0);
+			free(canon);
+			return bad;
+		}
 		if(v->type == ATV_TRUE || v->type == ATV_FALSE) {
 			if(etype == ASN_BASIC_BOOLEAN) {
 				if(asn1constraint_int_in_subtype(
@@ -5758,7 +5765,7 @@ check_ct_against_gov(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *gov_top,
 					arg, gov_top, c, gov_ct,
 					expr->module, expr->_lineno, 1))
 				return 1;
-		} else if(etype == ASN_BASIC_BOOLEAN
+		} else if(etype == ASN_BASIC_BOOLEAN || asn1f_time_kind(etype) >= 0
 			  || (etype & ASN_STRING_MASK)
 			  || etype == ASN_BASIC_BIT_STRING
 			  || etype == ASN_BASIC_OCTET_STRING) {
@@ -5913,6 +5920,8 @@ asn1f_check_constraints(arg_t *arg) {
 		if(!rvalue && asn1f_time_check_constraint(arg,
 				arg->expr->combined_constraints, etype))
 			rvalue = -1;
+		if(!rvalue)
+			return check_constraint_values_against_parent(arg, arg->expr, top_parent);
 		return rvalue;
 	}
 

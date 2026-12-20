@@ -98,7 +98,17 @@ asn1p_expr_t *asn1f_inner_component(asn1p_expr_t *terminal, const char *name,
  */
 #include "../skeletons/asn_time_parse.h"
 
-/* The kind of a useful time type, or -1 (TIME and every other type) */
+/* DURATION-EQUIVALENT, indexed as in asn_time_part_test(). */
+typedef struct asn1f_duration_s {
+    int presence[10];
+    asn1p_constraint_t *value[10];
+} asn1f_duration_t;
+const char *asn1f_duration_fields(const asn1p_constraint_t *, int fraction,
+                                 asn1f_duration_t *);
+int asn1f_recurrence_range(const asn1p_constraint_t *);
+const char *asn1f_time_decimal(asn1c_integer_t value);
+
+/* The kind of a time type, or -1 for any other type. */
 int asn1f_time_kind(asn1p_expr_type_e etype);
 /*
  * The canonical notation of a value of the type, to be freed by the caller,

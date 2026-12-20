@@ -1,4 +1,18 @@
 0.9.30-go.30:
+    * Fixed: asn1fix, C, skeletons: WITH COMPONENTS on DURATION, and on a TIME
+      whose values are all durations, constrains the components of
+      DURATION-EQUIVALENT (X.680 38.4.4): years to seconds and
+      fractional-part { number-of-digits, fractional-value }, in the full and
+      the partial form, with PRESENT, ABSENT, OPTIONAL and value constraints
+      of any length; an integer range on TIME (`TIME (1..3)`) selects the
+      recurring intervals by the number of digits of the recurrence (X.680
+      51.13). Both were refused. The generated constraint check, the value
+      checks of the compiler and the random fill follow them; no encoding
+      changes. A value outside the parent type in a second constraint or a
+      value set of a time type is now refused, as it is for the other types
+      (X.680 50.7, 50.10). New random bundles 18 and 20 to 23 for the time
+      types (KNOWN-ISSUES row 412). Tests: check-1290, check-1290.sh, Go e2e
+      1290.
     * Fixed: C, skeletons: with -fall-defs-global a type written in an object
       (`{ ID 2 TYPE SEQUENCE OF BOOLEAN }`) is an inline member of the open type
       of every type that uses the object set, and its descriptor

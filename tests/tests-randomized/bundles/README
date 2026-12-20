@@ -20,3 +20,5 @@ contstraints that are intended to affect encoding and parsing.
         T ::= VisibleString (SIZE(64000))    -- RMAX=64000
    
 
+ * Bundles 18 and 20 through 23 cover the time types. The narrow component
+   and recurrence ranges exercise the generated random-fill seeds.

@@ -1,0 +1,5 @@
+DURATION
+DURATION ("P3W")
+DURATION ("P2D".."P7D")
+DURATION (WITH COMPONENTS { days (37..40) })
+DURATION (WITH COMPONENTS { seconds, fractional-part (WITH COMPONENTS { number-of-digits (2), fractional-value (50) }) })

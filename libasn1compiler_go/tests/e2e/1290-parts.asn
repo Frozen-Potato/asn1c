@@ -1,0 +1,6 @@
+TimeParts DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pair ::= SEQUENCE {
+    span DURATION (WITH COMPONENTS { days (3..9) }),
+    repeat TIME (1..2)
+}
+END

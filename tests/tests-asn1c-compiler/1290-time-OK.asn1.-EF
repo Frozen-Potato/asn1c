@@ -1,0 +1,55 @@
+TimeParts DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+limit INTEGER ::= 2
+
+Days ::= DURATION (WITH COMPONENTS { days (3..MAX) })
+
+Known ::= DURATION (WITH COMPONENTS { days (37) },...,WITH COMPONENTS { weeks (8) })
+
+Span ::= TIME (SETTINGS "Basic=Interval Interval-type=D")
+
+Half ::= Span (WITH COMPONENTS { seconds, fractional-part (WITH COMPONENTS { number-of-digits (2), fractional-value (50) }) })
+
+Some ::= DURATION (WITH COMPONENTS { ..., years ABSENT, months OPTIONAL, days (limit..5) PRESENT })
+
+Param{INTEGER:n} ::= DURATION (WITH COMPONENTS { weeks (n) })
+
+Fortnight ::= Param{2}
+
+Either ::= DURATION ((WITH COMPONENTS { days (3..MAX) }) | WITH COMPONENTS { weeks })
+
+Short ::= Either (ALL EXCEPT "P4D")
+
+Few ::= TIME (1..2)
+
+Many ::= TIME (SETTINGS "Basic=Rec-Interval Interval-type=D") (2<..MAX)
+
+Finite ::= TIME (1..<MAX)
+
+Pair ::= SEQUENCE {
+    span	 [0] IMPLICIT Days,
+    repeat	 [1] IMPLICIT Few,
+    extra	 [2] IMPLICIT Some OPTIONAL,
+    period	 [3] IMPLICIT Fortnight DEFAULT "P2W"
+}
+
+large Days ::= "P100000000000000000000D"
+
+half Half ::= "PT0.50S"
+
+repeat Few ::= "R15/P1D"
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &span	 Days
+}
+
+Rows CL ::= {{ &id 1, &span "P7D" } | { &id 2, &span "P9D" }}
+
+Related ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({Rows}),
+    span	 [1] IMPLICIT CL.&span ({Rows}{@id})
+}
+
+END

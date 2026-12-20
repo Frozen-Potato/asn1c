@@ -8,6 +8,54 @@
 
 static int asn__time_any_canonical(const char *s, size_t len, char *out);
 
+
+int
+asn_time_part_test(const char *canon, int part, const char *bound,
+                   int side, int open) {
+    asn_time_t t;
+    const char *digits = 0;
+    char buf[3 * sizeof(size_t) + 1];
+    size_t n = 0, len;
+    int cmp;
+
+    if(part == 10) {
+        if(*canon != 'R') return 0;
+        n = strspn(canon + 1, "0123456789");
+        if(!bound) return 1;
+        if(!n) return side == 1 || (!strcmp(bound, "MAX") && !open);
+    } else {
+        if(asn_time_parse(ASN_TIME_DURATION, canon, strlen(canon), &t))
+            return 0;
+        if(part >= ASN_DURATION_PARTS) {
+            if(!t.fraction) return 0;
+            n = t.fraction_len;
+            if(part == 9) digits = t.fraction;
+        } else {
+            digits = t.part[part].digits;
+            if(!digits) return 0;
+            n = t.part[part].len;
+        }
+    }
+    if(!bound) return 1;
+    if(!strcmp(bound, "MAX")) return 1;
+    if(!digits) {
+        size_t count = n;
+        digits = buf + sizeof(buf);
+        n = 0;
+        do {
+            buf[sizeof(buf) - ++n] = (char)('0' + count % 10);
+            count /= 10;
+        } while(count);
+        digits -= n;
+    }
+    while(n > 1 && *digits == '0') { digits++; n--; }
+    len = strlen(bound);
+    cmp = *bound == '-' ? 1 : n < len ? -1 : n > len ? 1
+          : memcmp(digits, bound, n);
+    if(side < 0) return !cmp;
+    return !cmp ? !open : side ? cmp > 0 : cmp < 0;
+}
+
 static int
 asn__time_digit(char c) {
     return c >= '0' && c <= '9';

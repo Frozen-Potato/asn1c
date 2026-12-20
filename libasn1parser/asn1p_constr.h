@@ -69,6 +69,7 @@ typedef struct asn1p_constraint_s {
 	struct asn1p_module_s *module;	/* Defined in module */
 	int _lineno;	/* Position in a source file */
 	int _contained_subtype;	/* Expanded from a ContainedSubtype */
+	int _contained_type;	/* Its built-in type, for a time type, or 0 */
 } asn1p_constraint_t;
 
 /* Human-readable constraint type description */

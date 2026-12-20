@@ -1037,6 +1037,11 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
             ct->containedSubtype = NULL;
         }
 
+        {
+            asn1p_expr_t *term = asn1f_find_terminal_type(&tmparg, rtype);
+            if(term && asn1f_time_kind(term->expr_type) >= 0)
+                ct->_contained_type = term->expr_type;
+        }
         ct_expr = rtype->combined_constraints;
         if(!ct_expr) return 0;
     } else {
@@ -1451,6 +1456,7 @@ inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 	if(!ct) return 0;
 	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS) {
 		if(inner_is_skipped_type(terminal->expr_type)) return 0;
+		if(asn1f_time_kind(terminal->expr_type) >= 0) return 0;
 		return inner_apply(arg, comp, terminal, ct, report);
 	}
 	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
