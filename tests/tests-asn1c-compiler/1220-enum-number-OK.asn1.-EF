@@ -1,0 +1,95 @@
+EnNum DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+E1 ::= ENUMERATED {
+    a(0),
+    b(1),
+    ...,
+    c(2)
+}
+
+E2 ::= ENUMERATED {
+    a(1),
+    b(2),
+    c(0),
+    ...,
+    d(3)
+}
+
+E3 ::= ENUMERATED {
+    a(0),
+    b(1),
+    ...,
+    c(3),
+    d(4)
+}
+
+E4 ::= ENUMERATED {
+    a(0),
+    z(25),
+    ...,
+    d(1)
+}
+
+E5 ::= ENUMERATED {
+    a(0),
+    b(3),
+    ...,
+    c(1)
+}
+
+E6 ::= ENUMERATED {
+    a(0),
+    b(1),
+    ...,
+    c(2)
+}
+
+E7 ::= ENUMERATED {
+    a(5),
+    b(0),
+    c(2)
+}
+
+E8 ::= ENUMERATED {
+    a(0),
+    b(2),
+    c(1),
+    d(3)
+}
+
+E9 ::= ENUMERATED {
+    a(1),
+    b(0)
+}
+
+E10 ::= ENUMERATED {
+    a(-1),
+    b(0)
+}
+
+E11 ::= ENUMERATED {
+    a(0),
+    b(1),
+    c(2)
+}
+
+E12 ::= ENUMERATED {
+    a(3),
+    b(1),
+    c(2)
+}
+
+E13 ::= ENUMERATED {
+    a(0),
+    b(4),
+    c(1),
+    ...,
+    d(2),
+    e(3),
+    f(5),
+    g(7),
+    h(8)
+}
+
+END

@@ -193,6 +193,7 @@ struct value2enum {
 	asn1c_integer_t	 value;
 	const char	*name;
 	int		 idx;
+	int		 add;	/* an addition, after the extension marker */
 };
 static int compar_enumMap_byName(const void *ap, const void *bp) {
 	const struct value2enum *a = (const struct value2enum *)ap;
@@ -202,6 +203,12 @@ static int compar_enumMap_byName(const void *ap, const void *bp) {
 static int compar_enumMap_byValue(const void *ap, const void *bp) {
 	const struct value2enum *a = (const struct value2enum *)ap;
 	const struct value2enum *b = (const struct value2enum *)bp;
+	/*
+	 * The root, sorted by value, then the additions, sorted by value: the
+	 * PER index of an item is its position in its own group (X.691 14.1).
+	 */
+	if(a->add != b->add)
+		return a->add < b->add ? -1 : 1;
 	if(a->value < b->value)
 		return -1;
 	else if(a->value == b->value)
@@ -308,6 +315,8 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 				}
 				v2e[eidx].name = v->Identifier;
 				v2e[eidx].value = v->value->value.v_integer;
+				v2e[eidx].add = (map_extensions
+					&& expr->expr_type != ASN_BASIC_INTEGER);
 				eidx++;
 				break;
 			case A1TC_EXTENSIBLE:

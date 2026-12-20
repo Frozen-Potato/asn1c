@@ -2,7 +2,7 @@
 EnMod DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 Big ::= ENUMERATED { lo(-5000000000), mid(0), hi(5000000000) }
 Edge ::= ENUMERATED { m(-2147483648), z(0), p(2147483647) }
-Over ::= ENUMERATED { a(2147483647), b }
+Over ::= ENUMERATED { a(2147483647), b(2147483648) }
 Under ::= ENUMERATED { a(-2147483648), b(-2147483649) }
 Ext ::= ENUMERATED { a(1), b(2), ..., big(9000000000) }
 Crit ::= ENUMERATED { reject, ignore, notify }

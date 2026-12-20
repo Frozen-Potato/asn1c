@@ -232,3 +232,112 @@ func TestEnum64Misc(t *testing.T) {
 		}
 	}
 }
+
+// Row 506: the numbers of the ENUMERATED items without a number (X.680 20.3,
+// 20.6) are the Go constants, the bytes of UPER and the JER names.
+func TestEnumNumbering(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		got, want int64
+	}{
+		{"Num1A", int64(en.Num1A), 5}, {"Num1B", int64(en.Num1B), 0}, {"Num1C", int64(en.Num1C), 2},
+		{"Num2A", int64(en.Num2A), 1}, {"Num2B", int64(en.Num2B), 2}, {"Num2C", int64(en.Num2C), 0},
+		{"Num2D", int64(en.Num2D), 3},
+		{"Num3A", int64(en.Num3A), 0}, {"Num3B", int64(en.Num3B), 2}, {"Num3C", int64(en.Num3C), 1},
+		{"Num3D", int64(en.Num3D), 3},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %d, want %d", c.name, c.got, c.want)
+		}
+	}
+	// UPER of Num1: the index among the values 0, 2, 5 in two bits
+	for _, c := range []struct {
+		v    en.Num1
+		want byte
+	}{{en.Num1B, 0x00}, {en.Num1C, 0x40}, {en.Num1A, 0x80}} {
+		n := c.v
+		uper, err := n.EncodeUPER()
+		if err != nil || len(uper) != 1 || uper[0] != c.want {
+			t.Errorf("Num1 %d: UPER %x %v, want %02x", c.v, uper, err, c.want)
+		}
+	}
+	in := &en.NumRec{N1: en.Num1B, N2: en.Num2D, N3: en.Num3C, L: []en.Num1{en.Num1A, en.Num1B, en.Num1C}}
+	aper, err := in.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	uper, err := in.EncodeUPER()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jer, err := in.EncodeJER()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, err := en.DecodeNumRec(aper); err != nil || !reflect.DeepEqual(g, in) {
+		t.Fatalf("NumRec APER: %+v %v", g, err)
+	}
+	if g, err := en.DecodeUPERNumRec(uper); err != nil || !reflect.DeepEqual(g, in) {
+		t.Fatalf("NumRec UPER: %+v %v", g, err)
+	}
+	if g, err := en.DecodeJERNumRec(jer); err != nil || !reflect.DeepEqual(g, in) {
+		t.Fatalf("NumRec JER: %+v %v", g, err)
+	}
+	enCheckC(t, "NumRec", aper, uper, jer)
+}
+
+// Row 506, X.691 14.1: the root items are indexed apart from the additions,
+// also when an addition has a value below a root item.
+func TestEnumAdditionBelowRoot(t *testing.T) {
+	if int64(en.Num4D) != 1 || int64(en.Num4Z) != 25 || int64(en.Num5C) != 1 || int64(en.Num5B) != 3 {
+		t.Fatalf("constants: %d %d %d %d", en.Num4D, en.Num4Z, en.Num5C, en.Num5B)
+	}
+	// bits: extension bit, then the root index or the addition index
+	for _, c := range []struct {
+		v    en.Num4
+		want byte
+	}{{en.Num4A, 0x00}, {en.Num4Z, 0x40}, {en.Num4D, 0x80}} {
+		n := c.v
+		uper, err := n.EncodeUPER()
+		if err != nil || len(uper) != 1 || uper[0] != c.want {
+			t.Errorf("Num4 %d: UPER %x %v, want %02x", c.v, uper, err, c.want)
+		}
+	}
+	for _, c := range []struct {
+		v    en.Num5
+		want byte
+	}{{en.Num5A, 0x00}, {en.Num5B, 0x40}, {en.Num5C, 0x80}} {
+		n := c.v
+		uper, err := n.EncodeUPER()
+		if err != nil || len(uper) != 1 || uper[0] != c.want {
+			t.Errorf("Num5 %d: UPER %x %v, want %02x", c.v, uper, err, c.want)
+		}
+	}
+	for _, in := range []*en.NumRec4{
+		{N: en.Num4Z, M: en.Num5B, L: []en.Num4{en.Num4A, en.Num4D, en.Num4Z}},
+		{N: en.Num4D, M: en.Num5C, L: []en.Num4{en.Num4D}},
+	} {
+		aper, err := in.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		uper, err := in.EncodeUPER()
+		if err != nil {
+			t.Fatal(err)
+		}
+		jer, err := in.EncodeJER()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g, err := en.DecodeNumRec4(aper); err != nil || !reflect.DeepEqual(g, in) {
+			t.Fatalf("NumRec4 APER: %+v %v", g, err)
+		}
+		if g, err := en.DecodeUPERNumRec4(uper); err != nil || !reflect.DeepEqual(g, in) {
+			t.Fatalf("NumRec4 UPER: %+v %v", g, err)
+		}
+		if g, err := en.DecodeJERNumRec4(jer); err != nil || !reflect.DeepEqual(g, in) {
+			t.Fatalf("NumRec4 JER: %+v %v", g, err)
+		}
+		enCheckC(t, "NumRec4", aper, uper, jer)
+	}
+}

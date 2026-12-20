@@ -153,17 +153,6 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	return rval;
 }
 
-static int
-NativeEnumerated__compar_value2enum(const void *ap, const void *bp) {
-	const asn_INTEGER_enum_map_t *a = ap;
-	const asn_INTEGER_enum_map_t *b = bp;
-	if(a->nat_value == b->nat_value)
-		return 0;
-	if(a->nat_value < b->nat_value)
-		return -1;
-	return 1;
-}
-
 asn_enc_rval_t
 NativeEnumerated_encode_uper(const asn_TYPE_descriptor_t *td,
                              const asn_per_constraints_t *constraints,
@@ -174,7 +163,6 @@ NativeEnumerated_encode_uper(const asn_TYPE_descriptor_t *td,
 	asn_int_t native, value;
 	const asn_per_constraint_t *ct = NULL;
 	int inext = 0;
-	asn_INTEGER_enum_map_t key;
 	const asn_INTEGER_enum_map_t *kf;
 
 	if(!sptr) ASN__ENCODE_FAILED;
@@ -191,9 +179,7 @@ NativeEnumerated_encode_uper(const asn_TYPE_descriptor_t *td,
 
 	native = *(const asn_int_t *)sptr;
 
-	key.nat_value = native;
-	kf = bsearch(&key, specs->value2enum, specs->map_count,
-		sizeof(key), NativeEnumerated__compar_value2enum);
+	kf = INTEGER_map_value2enum(specs, native);
 	if(!kf) {
 		ASN_DEBUG("No element corresponds to %" ASN_PRId_INT, native);
 		ASN__ENCODE_FAILED;
@@ -313,7 +299,6 @@ NativeEnumerated_encode_aper(const asn_TYPE_descriptor_t *td,
 	asn_int_t native, value;
 	const asn_per_constraint_t *ct = NULL;
 	int inext = 0;
-	asn_INTEGER_enum_map_t key;
 	const asn_INTEGER_enum_map_t *kf;
 
 	if(!sptr) ASN__ENCODE_FAILED;
@@ -330,9 +315,7 @@ NativeEnumerated_encode_aper(const asn_TYPE_descriptor_t *td,
 
 	native = *(const asn_int_t *)sptr;
 
-	key.nat_value = native;
-	kf = bsearch(&key, specs->value2enum, specs->map_count,
-	             sizeof(key), NativeEnumerated__compar_value2enum);
+	kf = INTEGER_map_value2enum(specs, native);
 	if(!kf) {
 		ASN_DEBUG("No element corresponds to %" ASN_PRId_INT, native);
 		ASN__ENCODE_FAILED;

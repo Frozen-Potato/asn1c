@@ -1,0 +1,108 @@
+EnMisc DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+M1 ::= ENUMERATED {
+    a(-5),
+    b(-1),
+    c,
+    d
+}
+
+M2 ::= ENUMERATED {
+    a(1),
+    b(0),
+    c,
+    d(3),
+    e
+}
+
+M3 ::= ENUMERATED {
+    a,
+    b,
+    ...
+}
+
+M4 ::= ENUMERATED {
+    a(2),
+    b,
+    ...
+}
+
+M5 ::= ENUMERATED {
+    a(2147483647),
+    b,
+    c
+}
+
+M6 ::= ENUMERATED {
+    a(9223372036854775807),
+    b,
+    ...,
+    c
+}
+
+M7 ::= ENUMERATED {
+    a,
+    b(9223372036854775806),
+    ...,
+    c
+}
+
+M8 ::= ENUMERATED {
+    a(0),
+    b(1),
+    ...,
+    c(5),
+    d,
+    e(7),
+    f
+}
+
+M9 ::= ENUMERATED {
+    a(1),
+    b(2),
+    ...,
+    c,
+    d
+}
+
+M10 ::= ENUMERATED {
+    a,
+    b(1),
+    c,
+    d(3),
+    ...,
+    e,
+    f
+}
+
+S ::= SEQUENCE {
+    x	 ENUMERATED {
+        p(3),    
+        q,    
+        r(0)
+    },
+    y	 ENUMERATED {
+        u,    
+        v(0),    
+        ...,    
+        w
+    },
+    z	 M2 DEFAULT c,
+    l	 SEQUENCE OF ENUMERATED {
+            s(2),        
+            t
+        }
+}
+
+P{T} ::= SEQUENCE {
+    t	 T
+}
+
+I1 ::= P{ ENUMERATED {
+        k(1),    
+        l,    
+        m(0)
+    }}
+
+END

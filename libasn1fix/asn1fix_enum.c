@@ -1,5 +1,13 @@
 #include "asn1fix_internal.h"
 
+static int
+enum_val_in(const asn1c_integer_t *arr, int n, asn1c_integer_t v) {
+	int i;
+	for(i = 0; i < n; i++)
+		if(arr[i] == v) return 1;
+	return 0;
+}
+
 /*
  * Check the validity of an enumeration.
  */
@@ -7,7 +15,6 @@ int
 asn1f_fix_enum(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *ev;
-	asn1c_integer_t max_value = -1;
 	asn1c_integer_t max_value_ext = -1;
 	int rvalue = 0;
 	asn1p_expr_t *ext_marker = NULL;	/* "..." position */
@@ -17,6 +24,12 @@ asn1f_fix_enum(arg_t *arg) {
 	asn1c_integer_t *used_vals;
 	int used_vals_sz = 50;
 	int used_vals_next = 0;
+	int root_vals = 0;	/* items of used_vals that belong to the root */
+
+	/* X.680 20.3: the named numbers of the root, the next free integer */
+	asn1c_integer_t *named_vals;
+	int named_next = 0;
+	asn1c_integer_t next_free = 0;
 
 	if(expr->expr_type != ASN_BASIC_ENUMERATED)
 		return 0;	/* Just ignore it */
@@ -27,6 +40,43 @@ asn1f_fix_enum(arg_t *arg) {
 	if (!used_vals) {
 		FATAL("Out of memory");
 		return -1;
+	}
+
+	/*
+	 * 0. Collect the named numbers of the root: an item without a number
+	 * gets the successive integers from 0 that none of them uses, wherever
+	 * the named number stands in the root (X.680 20.3).
+	 */
+	named_vals = (asn1c_integer_t *) malloc(sizeof(asn1c_integer_t)
+			* (size_t)used_vals_sz);
+	if (!named_vals) {
+		free(used_vals);
+		FATAL("Out of memory");
+		return -1;
+	}
+	{
+		int cap = used_vals_sz;
+		TQ_FOR(ev, &(expr->members), next) {
+			if(ev->expr_type == A1TC_EXTENSIBLE)
+				break;
+			if(ev->expr_type == A1TC_UNIVERVAL && ev->value
+			&& ev->value->type == ATV_INTEGER) {
+				if(named_next >= cap) {
+					asn1c_integer_t *t = (asn1c_integer_t *)
+						realloc(named_vals,
+						sizeof(*t) * (size_t)(cap + 50));
+					if(!t) {
+						free(named_vals);
+						free(used_vals);
+						FATAL("Out of memory");
+						return -1;
+					}
+					named_vals = t;
+					cap += 50;
+				}
+				named_vals[named_next++] = ev->value->value.v_integer;
+			}
+		}
 	}
 
 	/*
@@ -56,6 +106,7 @@ asn1f_fix_enum(arg_t *arg) {
 				 * Remember the marker's position.
 				 */
 				ext_marker = ev;
+				root_vals = used_vals_next;
 			}
 			continue;
 		} else if(ev->Identifier == NULL
@@ -94,7 +145,30 @@ asn1f_fix_enum(arg_t *arg) {
 				continue;
 			}
 		} else {
-			eval = max_value + 1;
+			if(!ext_marker) {
+				/* X.680 20.3 */
+				while(enum_val_in(named_vals, named_next, next_free))
+					next_free++;
+				eval = next_free++;
+			} else {
+				/*
+				 * X.680 20.6: the smallest value that the root
+				 * does not use and that is above the preceding
+				 * additions.
+				 */
+				if(max_value_ext == ASN_INTEGER_MAX) {
+					FATAL("Enumeration %s at line %d: "
+						"Item \"%s\" has no value above "
+						"the preceding ones",
+						expr->Identifier, ev->_lineno,
+						ev->Identifier);
+					rvalue = -1;
+					continue;
+				}
+				eval = max_value_ext < 0 ? 0 : max_value_ext + 1;
+				while(enum_val_in(used_vals, root_vals, eval))
+					eval++;
+			}
 			ev->value = asn1p_value_fromint(eval);
 			if(ev->value == NULL) {
 				rvalue = -1;
@@ -130,10 +204,6 @@ asn1f_fix_enum(arg_t *arg) {
 					max_value_buf);
 				rvalue = -1;
 			}
-		}
-
-		if (eval > max_value) {
-			max_value = eval;
 		}
 
 
@@ -180,6 +250,7 @@ asn1f_fix_enum(arg_t *arg) {
 	}
 
 	free(used_vals);
+	free(named_vals);
 
 	/*
 	 * 2. Reorder the first half (before optional "...") of the

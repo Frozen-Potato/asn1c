@@ -376,7 +376,25 @@ INTEGER__compar_value2enum(const void *kp, const void *am) {
 const asn_INTEGER_enum_map_t *
 INTEGER_map_value2enum(const asn_INTEGER_specifics_t *specs, asn_int_t value) {
 	int count = specs ? specs->map_count : 0;
+	const asn_INTEGER_enum_map_t *el;
 	if(!count) return 0;
+	/*
+	 * An extensible ENUMERATED lists the root items sorted by value, then
+	 * the additions sorted by value (X.691 14.1 indexes them apart): the
+	 * first extension - 1 items are the root. An INTEGER (extension 1) and
+	 * a fixed list (extension 0) are sorted as a whole.
+	 */
+	if(specs->extension > 1 && specs->extension - 1 < count) {
+		int root = specs->extension - 1;
+		el = (const asn_INTEGER_enum_map_t *)bsearch(&value,
+			specs->value2enum, root, sizeof(specs->value2enum[0]),
+			INTEGER__compar_value2enum);
+		if(el) return el;
+		return (const asn_INTEGER_enum_map_t *)bsearch(&value,
+			specs->value2enum + root, count - root,
+			sizeof(specs->value2enum[0]),
+			INTEGER__compar_value2enum);
+	}
 	return (asn_INTEGER_enum_map_t *)bsearch(&value, specs->value2enum,
 		count, sizeof(specs->value2enum[0]),
 		INTEGER__compar_value2enum);

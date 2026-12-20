@@ -68,3 +68,4 @@ dist_check_SCRIPTS += check-1032.sh
 dist_check_SCRIPTS += check-1070.sh
 dist_check_SCRIPTS += check-1130.sh
 dist_check_SCRIPTS += check-1190.sh
+dist_check_SCRIPTS += check-1222.sh
