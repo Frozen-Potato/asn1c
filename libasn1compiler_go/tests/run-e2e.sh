@@ -913,7 +913,9 @@ run_unsupported_default() {
         echo "run-e2e: unsupported-DEFAULT case wrote output" >&2
         return 1
     fi
-    # Precise reasons for a constructed DEFAULT that names the wrong members.
+    # A constructed DEFAULT that names the wrong members is refused by the
+    # fixer (X.680 25.12, 25.20), exit 65, with the reason of the value
+    # assignments; nothing is written.
     while IFS='|' read -r label member want; do
         w="$tmp/unsupported-default-$label"
         mkdir -p "$w/c"
@@ -930,16 +932,21 @@ EOT
                 -S "$repo/skeletons" -gen-PER -no-gen-OER -pdu=auto \
                 -D "$w/c" -Fgo="$w/gout" spec.asn
         ) >"$w/asn1c.log" 2>&1 || rc=$?
-        if [ "$rc" != 70 ] || ! grep -qF "module M: $want" "$w/asn1c.log"; then
+        if [ "$rc" != 65 ] || ! grep -qF "is not a value of its type: $want" "$w/asn1c.log" \
+           || grep -q 'asn1cgo:' "$w/asn1c.log"; then
             cat "$w/asn1c.log" >&2
             echo "run-e2e: DEFAULT case '$label' (rc $rc) lacks: $want" >&2
             return 1
         fi
+        if [ -n "$(ls -A "$w/c")" ] || [ -e "$w/gout" ]; then
+            echo "run-e2e: DEFAULT case '$label' wrote output" >&2
+            return 1
+        fi
     done <<'EOT'
-unknown|u Pt DEFAULT { q 1 }|u: `q` is not a member of the type
-order|o Pt DEFAULT { y 2, x 1 }|o: member `x` is given out of order
-twice|d Pt DEFAULT { x 1, x 2 }|d: member `x` is given twice
-missing|m Pt DEFAULT { y 2 }|m: the required member `x` is not given
+unknown|u Pt DEFAULT { q 1 }|"q" is not a component of the type (X.680 25.20)
+order|o Pt DEFAULT { y 2, x 1 }|the component "x" is not in the order of the type (X.680 25.20)
+twice|d Pt DEFAULT { x 1, x 2 }|the component "x" has two values (X.680 25.20)
+missing|m Pt DEFAULT { y 2 }|the component "x" has no value (X.680 25.20)
 EOT
     for label_spec in \
         'cont-oct|o OCTET STRING (CONTAINING UTF8String) DEFAULT CONTAINING "x"|o' \

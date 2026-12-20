@@ -1,0 +1,74 @@
+M1247 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	 ANY
+}
+
+OA CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
+
+OB CL ::= {{ &id 3, &T OCTET STRING }}
+
+PS{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set , ... })
+
+PX{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- ... , Set })
+
+PU{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  })
+
+S CL ::= { PS{ OA}}
+
+A ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S}),
+    v	 [1] EXPLICIT CL.&T ({S}{@id})
+}
+
+B ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-15-1}),
+    v	 [1] EXPLICIT CL.&T ({S}{@id})
+}
+
+C ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-16-2}),
+    v	 [1] EXPLICIT CL.&T ({S}{@id})
+}
+
+D ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-17-3})
+}
+
+E ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-18-4})
+}
+
+F ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-19-5})
+}
+
+G ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-20-6})
+}
+
+H ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-22-7})
+}
+
+K ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S})
+}
+
+ObjectSet-15-1 CL ::= { PS{ OA}}
+
+ObjectSet-16-2 CL ::= { PX{ OA}}
+
+ObjectSet-17-3 CL ::= { PS{ OA} |  PS{ OB}}
+
+ObjectSet-18-4 CL ::= { PS{ OA} | ({ &id 3, &T OCTET STRING })}
+
+ObjectSet-19-5 CL ::= {((({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))) |  PX{ OB}}
+
+ObjectSet-20-6 CL ::= {({ &id 3, &T OCTET STRING }),..., PS{ OA}}
+
+ObjectSet-22-7 CL ::= {(({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))}
+
+END

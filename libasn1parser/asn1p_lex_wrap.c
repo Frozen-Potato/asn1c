@@ -38,6 +38,40 @@ void asn1p_lexer_hack_push_encoding_control(void);
 void asn1p_lex_wrap_reset(void);
 extern int asn1p_lineno;
 
+/*
+ * The line of the last reference names read from the scanner, by the address
+ * of their text: the parser reads a token ahead (and this file reads more),
+ * and the line of an assignment is the line of its name.
+ */
+#define	NAME_LINES	512
+static struct { const char *ptr; int line; } name_lines[NAME_LINES];
+static unsigned name_lines_at;
+
+int asn1p_name_line(const char *ptr);
+int
+asn1p_name_line(const char *ptr) {
+	unsigned i;
+	for(i = 0; i < NAME_LINES; i++) {
+		unsigned at = (name_lines_at + NAME_LINES - 1 - i) % NAME_LINES;
+		if(name_lines[at].ptr == ptr)
+			return name_lines[at].line;
+	}
+	return 0;
+}
+
+static int
+lex_raw_noted(void) {
+	int t = (asn1p_lex_raw)();
+	if((t == TOK_typereference || t == TOK_capitalreference)
+	   && asn1p_lval.tv_str) {
+		name_lines[name_lines_at % NAME_LINES].ptr = asn1p_lval.tv_str;
+		name_lines[name_lines_at % NAME_LINES].line = asn1p_lineno;
+		name_lines_at = (name_lines_at + 1) % NAME_LINES;
+	}
+	return t;
+}
+#define	asn1p_lex_raw	lex_raw_noted
+
 #define	WRAP_QUEUE	64
 
 static struct {

@@ -59,7 +59,7 @@ run() {
 
 # row 484: the header has 8 lines, the definitions start at line 9
 cn='is the name of an information object class, which has no lower-case letters (X.681 7.1)'
-# an alias is at the line of the token after it (as the other messages of an alias)
+# an alias is at the line of its name (row 508; it was the line of the token after it)
 run "\"Cp\" at line" 'Cp ::= CE'
 run "\"Cp\" at line 9 $cn" 'Cp ::= CLASS { &id INTEGER UNIQUE }'
 run "\"Pc\" at line 9 $cn" 'Pc { T } ::= CLASS { &v T UNIQUE }'

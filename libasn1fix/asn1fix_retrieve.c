@@ -51,25 +51,52 @@ asn1f_lookup_in_imports(arg_t *arg, asn1p_module_t *mod, const char *name) {
 	asn1p_xports_t *xp;
 
 	/*
-	 * Search in which exactly module this name is defined.
+	 * Search in which exactly module this name is defined: the symbol
+	 * list of a FROM clause decides (X.680 13.16, 13.20).
 	 */
 	TQ_FOR(xp, &(mod->imports), xp_next) {
-        asn1p_module_t *fromModule =
-            asn1f_lookup_module(arg, xp->fromModuleName, NULL);
-        asn1p_expr_t *tc = (asn1p_expr_t *)0;
+		asn1p_expr_t *tc = (asn1p_expr_t *)0;
 
-        TQ_FOR(tc, &(xp->xp_members), next) {
-            if(strcmp(name, tc->Identifier) == 0)
+		TQ_FOR(tc, &(xp->xp_members), next) {
+			if(strcmp(name, tc->Identifier) == 0)
 				break;
-
-			if(!fromModule)
-				continue;
-
-            asn1p_expr_t *v =
-                asn1f_lookup_in_module(fromModule, name);
-            if(v) break;
 		}
 		if(tc) break;
+	}
+	if(xp) {
+		/* A symbol of two FROM clauses is for external references only */
+		asn1p_xports_t *xp2 = xp;
+		while((xp2 = TQ_NEXT(xp2, xp_next))) {
+			asn1p_expr_t *tc2;
+			TQ_FOR(tc2, &(xp2->xp_members), next) {
+				if(strcmp(name, tc2->Identifier) == 0
+				&& strcmp(xp2->fromModuleName, xp->fromModuleName)) {
+					if(!(arg->expr->_mark & TM_BROKEN)) {
+						arg->expr->_mark |= TM_BROKEN;
+						FATAL("Symbol \"%s\" is imported from "
+							"both %s and %s; the reference at line %d "
+							"must name the module (X.680 13.20)",
+							name, xp->fromModuleName,
+							xp2->fromModuleName,
+							arg->expr->_lineno);
+					}
+					errno = EPERM;
+					return NULL;
+				}
+			}
+		}
+	}
+	if(xp == NULL) {
+		/*
+		 * The identifiers of an imported ENUMERATED are imported with
+		 * it (X.680 13.18): search the imported modules for one.
+		 */
+		TQ_FOR(xp, &(mod->imports), xp_next) {
+			asn1p_module_t *fromModule =
+				asn1f_lookup_module(arg, xp->fromModuleName, NULL);
+			if(fromModule && asn1f_lookup_in_module(fromModule, name))
+				break;
+		}
 	}
 	if(xp == NULL) {
 		errno = ESRCH;

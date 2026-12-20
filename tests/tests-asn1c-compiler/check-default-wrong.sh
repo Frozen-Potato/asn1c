@@ -5,8 +5,9 @@
 #  - a REAL literal for an INTEGER inside the braces of a DEFAULT (19.9, 21.6),
 #  - an unknown member or alternative, a value of another type, a value
 #    outside the subtype, a braced list for a CHOICE (25.12, 25.20, 29.11,
-#    29.12); a component outside its subtype (324e, 324h) is refused by the
-#    fixer, with a message that names the component,
+#    29.12); a component outside its subtype (324e, 324h) and an unknown
+#    member of a SEQUENCE or SET (324g) are refused by the fixer, with a
+#    message that names the component,
 #  - a DEFAULT outside the subtype of a plain member (25.12) and the ends of an
 #    INTEGER range that are REAL numbers (51.4.2); both are refused by the
 #    fixer already, see 325-default-outside-subtype-SE.asn1 and its siblings.
@@ -49,8 +50,8 @@ bad choice-range 'The DEFAULT n: 30 of "c" at line 6 is outside the subtype of i
 	324e-default-choice-out-of-range-SE.asn1
 bad choice-braces 'DEFAULT of member c: c: a CHOICE value must be written identifier : value' \
 	324f-default-choice-braces-OK.asn1
-bad seq-unknown 'DEFAULT of member a: a: `q` is not a member of the type' \
-	324g-default-seq-unknown-member-OK.asn1
+bad seq-unknown 'The DEFAULT { q 1 } of "a" at line 6 is not a value of its type: "q" is not a component of the type (X.680 25.20)' \
+	324g-default-seq-unknown-member-SE.asn1
 bad seq-range 'The DEFAULT { x 300 } of "a" at line 6 is outside the subtype of its type (component x)' \
 	324h-default-seq-member-out-of-range-SE.asn1
 bad seq-type 'The DEFAULT { x TRUE } of "a" at line 6 is outside the subtype of its type (component x)' 324i-default-seq-member-wrong-type-SE.asn1

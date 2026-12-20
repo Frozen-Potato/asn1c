@@ -1,0 +1,80 @@
+M1258a DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Ot ::= SEQUENCE {
+    m	 [0] IMPLICIT INTEGER (1..9),
+    n	 [1] IMPLICIT BOOLEAN DEFAULT TRUE
+}
+
+END
+
+M1258 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+k INTEGER ::= 5
+
+Pt ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER (0..255),
+    y	 [1] IMPLICIT INTEGER (0..255) DEFAULT 7,
+    o	 [2] IMPLICIT BOOLEAN OPTIONAL
+}
+
+St ::= SET {
+    x	 [0] IMPLICIT INTEGER (0..255),
+    y	 [1] IMPLICIT INTEGER (0..255) DEFAULT 7,
+    o	 [2] IMPLICIT BOOLEAN OPTIONAL
+}
+
+Co ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER (0..255),
+    y	 [1] IMPLICIT INTEGER (0..255) DEFAULT 7,
+    o	 [2] IMPLICIT BOOLEAN OPTIONAL,
+    w	 [3] IMPLICIT INTEGER DEFAULT 1
+}
+
+Ex ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER,
+    ...,
+    e1	 [1] IMPLICIT INTEGER OPTIONAL,
+    e2	 [2] IMPLICIT INTEGER DEFAULT 3
+}
+
+Ch ::= CHOICE {
+    c1	 [0] IMPLICIT INTEGER,
+    c2	 [1] IMPLICIT Pt
+}
+
+T ::= SEQUENCE {
+    a	 [0] IMPLICIT Pt DEFAULT { x 1 },
+    b	 [1] IMPLICIT Pt DEFAULT { x 1, y 2, o TRUE },
+    c	 [2] IMPLICIT St DEFAULT { y 2, x 1 },
+    d	 [3] IMPLICIT St DEFAULT { x 1, o FALSE },
+    e	 [4] IMPLICIT Co DEFAULT { x 1, w 4 },
+    f	 [5] IMPLICIT Ex DEFAULT { x 1 },
+    g	 [6] IMPLICIT Ex DEFAULT { x 1, e1 2, e2 4 },
+    h	 [7] EXPLICIT Ch DEFAULT c2: { x 3 },
+    i	 [8] IMPLICIT Pt DEFAULT { x k },
+    j	 [9] IMPLICIT Ot DEFAULT { m 3 },
+    l	 [10] IMPLICIT SEQUENCE {
+        p	 [0] IMPLICIT Pt,    
+        q	 [1] IMPLICIT St
+    } DEFAULT { p { x 1 }, q { x 2 } },
+    z	 [11] IMPLICIT BOOLEAN
+}
+
+R ::= SEQUENCE {
+    v	 [0] IMPLICIT INTEGER,
+    r	 [1] IMPLICIT R DEFAULT { v 1 }
+}
+
+A ::= SEQUENCE {
+    v	 [0] IMPLICIT INTEGER,
+    b	 [1] IMPLICIT B DEFAULT { v 1 }
+}
+
+B ::= SEQUENCE {
+    v	 [0] IMPLICIT INTEGER,
+    a	 [1] IMPLICIT A DEFAULT { v 2 }
+}
+
+END

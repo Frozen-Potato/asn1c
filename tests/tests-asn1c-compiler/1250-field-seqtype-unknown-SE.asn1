@@ -1,0 +1,8 @@
+-- Row 512: the setting of the value field &v of the type P (a SEQUENCE), as
+-- for a field of the type Q{INTEGER}, is a value of the type: zz is not a
+-- component of P (X.681 9.6, 9.11, X.680 25.20).
+M1250 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	P ::= SEQUENCE { a INTEGER (1..5), b BOOLEAN OPTIONAL }
+	CL ::= CLASS { &id INTEGER UNIQUE, &v P } WITH SYNTAX { ID &id V &v }
+	o1 CL ::= { ID 1 V { zz 9 } }
+END

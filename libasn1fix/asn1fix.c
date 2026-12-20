@@ -107,6 +107,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
     TQ_FOR(arg.mod, &asn->modules, mod_next) {
         arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
         ret = asn1f_resolve_parameterized_sets(&arg);
+        if(ret >= 0) ret = asn1f_resolve_class_field_types(&arg);
         asn1_namespace_free(arg.ns);
         arg.ns = NULL;
         if(ret < 0) {
@@ -2451,33 +2452,6 @@ static int constr_val_satisfies_ct(arg_t *arg, asn1p_expr_t *gov_top,
 				   asn1p_module_t *vs_mod, int lineno);
 static asn1p_value_t *tuple_as_list(const asn1p_value_t *v);
 
-/*
- * The type of the value is imported from a module that is not the one where
- * the terminal type was found (the lookup took a type of the same name from
- * another module): its components are not those of the value.
- */
-static int
-value_type_from_other_module(const asn1p_expr_t *expr,
-			      const asn1p_expr_t *terminal) {
-	asn1p_xports_t *xp;
-	asn1p_expr_t *sym;
-	const asn1p_ref_t *ref = expr->reference;
-	if(!ref || ref->comp_count < 1 || !ref->components[0].name
-	   || !expr->module || !terminal->module
-	   || expr->module == terminal->module)
-		return 0;
-	TQ_FOR(xp, &expr->module->imports, xp_next) {
-		TQ_FOR(sym, &xp->xp_members, next) {
-			if(sym->Identifier
-			   && !strcmp(sym->Identifier, ref->components[0].name))
-				return xp->fromModuleName
-				       && strcmp(xp->fromModuleName,
-						 terminal->module->ModuleName) != 0;
-		}
-	}
-	return 0;
-}
-
 static int
 asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
                                   const char *param_gov, int is_val) {
@@ -3013,8 +2987,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		{
 			const asn1p_expr_t *top = expr;
 			while(top->parent_expr) top = top->parent_expr;
-			value_fault_no_names = is_value_instance(top)
-				|| value_type_from_other_module(expr, top_parent);
+			value_fault_no_names = is_value_instance(top);
 		}
 		cres = check_struct_val_against_members(
 				arg, top_parent, dv, expr->module,
@@ -5528,7 +5501,7 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 		struct constr_comp_val comps[64];
 		int ncomps = parse_seq_value_comps(v, comps, 64);
 		int k;
-		if(!value_fault_constraints_only && !value_fault_no_names
+		if(!value_fault_no_names
 		   && seq_value_components_wrong(gov_top, comps, ncomps,
 				gov_top->expr_type == ASN_CONSTR_SET))
 			return 1;

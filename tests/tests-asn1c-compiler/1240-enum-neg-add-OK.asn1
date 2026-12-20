@@ -1,0 +1,13 @@
+-- Row 514: the first addition of an ENUMERATED may have a negative number
+-- (X.680 20.4: the value of each new item is greater than all previously
+-- defined additions, and the first addition has none before it); X.680 20.5
+-- (different from every value of the root) and 20.6 (an addition without a
+-- number) are as before.
+M1240 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	E1 ::= ENUMERATED { a, ..., b(-3) }
+	E2 ::= ENUMERATED { a(-5), ..., b(-7), c, d }
+	E3 ::= ENUMERATED { a(-5), b(-1), c, ..., d(-9), e(-8), f, g(7) }
+	E4 ::= ENUMERATED { a, ..., b(-3), c(-2), d(5) }
+	E5 ::= ENUMERATED { a(2), b(0), ..., c(-1), d }
+	S ::= SEQUENCE { e1 E1, e2 E2 OPTIONAL, e4 E4 DEFAULT b }
+END

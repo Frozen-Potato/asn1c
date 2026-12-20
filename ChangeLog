@@ -1,4 +1,18 @@
 0.9.30-go.30:
+    * Fixed: asn1fix, asn1p: a symbol imported by name is the one of the module
+      of the FROM that names it (`IMPORTS k FROM M1 Pr FROM M3;` took the Pr of
+      M1 when M1 has one too; a name that two FROMs list and that is used by
+      itself is refused, X.680 13.16, 13.20), a parameterized object set with
+      the extension marker is accepted in a table constraint (`CL.&id({ PS{OA}
+      })`), the first addition of an ENUMERATED may have a negative number (`{
+      a, ..., b(-3) }`, X.680 20.4), the setting of a value field `&v P` with P
+      a SEQUENCE, SET or CHOICE type is checked and its table cell has the
+      value, the DEFAULT of a SEQUENCE or SET with an unknown, repeated,
+      out-of-order or missing component is refused by the fixer (exit 65, was
+      exit 70 of the generator, X.680 25.12, 25.20), and the message about `Cy
+      ::= CE` gives the line of the assignment (KNOWN-ISSUES rows 507, 508,
+      511-514). Test: check-1240, check-1244, check-1247, check-1252,
+      check-1260, check-1261.
     * Fixed (WIRE CHANGE): asn1fix: the number of an ENUMERATED item without a
       number is the one X.680 gives. The items of the root without a number take
       the successive integers from 0 that no named number of the root uses,

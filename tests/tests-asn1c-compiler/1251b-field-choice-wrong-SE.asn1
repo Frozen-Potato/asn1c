@@ -1,0 +1,6 @@
+-- Row 512: the value of a CHOICE field is outside its constraint.
+M1251b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Ch ::= CHOICE { n INTEGER (1..5), t BOOLEAN }
+	CL ::= CLASS { &id INTEGER UNIQUE, &c Ch } WITH SYNTAX { ID &id C &c }
+	o1 CL ::= { ID 1 C n : 9 }
+END

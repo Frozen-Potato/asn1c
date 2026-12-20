@@ -1,0 +1,5 @@
+-- X.680 20.4: the value of each new item is greater than all previously
+-- defined additions: 2 is not greater than 3.
+M1241 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	E ::= ENUMERATED { a, ..., b(3), c(2) }
+END

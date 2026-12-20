@@ -1,0 +1,60 @@
+M1247 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	
+}
+
+OA CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
+
+OB CL ::= {{ &id 3, &T OCTET STRING }}
+
+PS{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set , ... })
+
+PX{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- ... , Set })
+
+PU{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  })
+
+S CL ::= { PS{ OA}}
+
+A ::= SEQUENCE {
+    id	 CL.&id ({S}),
+    v	 CL.&T ({S}{@id})
+}
+
+B ::= SEQUENCE {
+    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PS { OA} }),
+    v	 CL.&T ({S}{@id})
+}
+
+C ::= SEQUENCE {
+    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PX { OA} }),
+    v	 CL.&T ({S}{@id})
+}
+
+D ::= SEQUENCE {
+    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PS { OA} | PS{OB} })
+}
+
+E ::= SEQUENCE {
+    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PS { OA} | OB })
+}
+
+F ::= SEQUENCE {
+    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PU { OA} | PX{OB} })
+}
+
+G ::= SEQUENCE {
+    id	 CL.&id (CONSTRAINED BY { --OBJSET-- OB ,  ..., PS{OA} })
+}
+
+H ::= SEQUENCE {
+    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PU { OA} })
+}
+
+K ::= SEQUENCE {
+    id	 CL.&id ({S})
+}
+
+END

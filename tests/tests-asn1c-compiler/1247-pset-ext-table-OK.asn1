@@ -1,0 +1,24 @@
+-- Row 507: a parameterized object set whose body has the extension marker is
+-- written in a table constraint (X.682 10.3, 10.4; X.683 8.1, 9.2): the
+-- instance passes its marker and its objects on to the set that holds it
+-- (X.681 12.5), as in an object set assignment.
+M1247 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+	OA CL ::= { { &id 1, &T BOOLEAN } | { &id 2, &T INTEGER } }
+	OB CL ::= { { &id 3, &T OCTET STRING } }
+	PS { CL : Set } CL ::= { Set, ... }
+	PX { CL : Set } CL ::= { ..., Set }
+	PU { CL : Set } CL ::= { Set }
+	-- the same set in an assignment: the table of the C type is that of A
+	S CL ::= { PS{OA} }
+	A ::= SEQUENCE { id CL.&id({S}), v CL.&T({S}{@id}) }
+	B ::= SEQUENCE { id CL.&id({ PS{OA} }), v CL.&T({S}{@id}) }
+	C ::= SEQUENCE { id CL.&id({ PX{OA} }), v CL.&T({S}{@id}) }
+	D ::= SEQUENCE { id CL.&id({ PS{OA} | PS{OB} }) }
+	E ::= SEQUENCE { id CL.&id({ PS{OA} | OB }) }
+	F ::= SEQUENCE { id CL.&id({ PU{OA} | PX{OB} }) }
+	G ::= SEQUENCE { id CL.&id({ OB, ..., PS{OA} }) }
+	-- no marker in the instance: the set is not extensible
+	H ::= SEQUENCE { id CL.&id({ PU{OA} }) }
+	K ::= SEQUENCE { id CL.&id({S}) }
+END

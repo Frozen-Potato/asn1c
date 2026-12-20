@@ -1,0 +1,6 @@
+-- Row 513: a DEFAULT of a SET type: an unknown component and a missing one
+-- (X.680 25.12, 27.9); the components of a SET may be in any order.
+M1256 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	St ::= SET { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+	T ::= SEQUENCE { a St DEFAULT { y 2, x 1 }, b St DEFAULT { y 3 }, z BOOLEAN }
+END

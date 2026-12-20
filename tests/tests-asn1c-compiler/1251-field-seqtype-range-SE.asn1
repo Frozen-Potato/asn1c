@@ -1,0 +1,8 @@
+-- Row 512: a component of the value of &v is outside its constraint, for
+-- a plain reference to a SEQUENCE and for a CHOICE (X.681 9.6, 9.11, X.680 51.2).
+M1251 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	P ::= SEQUENCE { a INTEGER (1..5), b BOOLEAN OPTIONAL }
+	Ch ::= CHOICE { n INTEGER (1..5), t BOOLEAN }
+	CL ::= CLASS { &id INTEGER UNIQUE, &v P, &c Ch } WITH SYNTAX { ID &id V &v C &c }
+	o1 CL ::= { ID 1 V { a 9 } C n : 2 }
+END

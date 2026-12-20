@@ -1,0 +1,58 @@
+-- Row 511: a symbol imported by name comes from the module of the FROM that
+-- names it (X.680 13.16, 13.19, 13.20), not from an earlier FROM whose
+-- module has a symbol of that name too: types, values, classes, objects,
+-- object sets and parameterized types. A symbol of a module that is not
+-- imported is written as an external reference (Module.Symbol).
+M1244a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	Pr ::= INTEGER (10..20)
+	k INTEGER ::= 1
+	vv INTEGER ::= 15
+	PT { INTEGER:n } ::= INTEGER (10..n)
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+	o1 CL ::= { ID 2 T BOOLEAN }
+	OS CL ::= { o1 }
+END
+
+M1244b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	Pr ::= INTEGER (1..5)
+	vv INTEGER ::= 4
+	PT { INTEGER:n } ::= INTEGER (1..n)
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+	o1 CL ::= { ID 1 T INTEGER }
+	OS CL ::= { o1 }
+END
+
+M1244c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS k FROM M1244a
+		Pr, vv, PT, CL, o1, OS FROM M1244b;
+	u Pr ::= 3
+	w INTEGER (vv) ::= 4
+	Seq ::= SEQUENCE { a INTEGER (vv), b PT{5}, c Pr DEFAULT 2 }
+	s Seq ::= { a 4, b 5, c 3 }
+	Tab ::= SEQUENCE { id CL.&id({OS}), v CL.&T({OS}{@id}) }
+	-- the other module by an external reference
+	x M1244a.Pr ::= 12
+	y INTEGER ::= M1244a.vv
+	Ext ::= M1244a.Pr
+	z Ext ::= 11
+END
+
+-- a name that an imported module imports itself
+M1244d DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS Pr FROM M1244b;
+	Pd ::= Pr
+END
+
+M1244e DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS Pd FROM M1244d;
+	e Pd ::= 5
+END
+
+-- a name that is defined here
+M1244f DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS k FROM M1244a;
+	Pr ::= INTEGER (7..9)
+	l Pr ::= 8
+END

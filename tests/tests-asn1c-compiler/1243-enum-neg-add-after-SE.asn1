@@ -1,0 +1,5 @@
+-- X.680 20.4, 20.6: c has no number and is 0 (above the addition -7); d(-6)
+-- is not greater than the addition c.
+M1243 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	E ::= ENUMERATED { a(-5), ..., b(-7), c, d(-6) }
+END

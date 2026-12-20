@@ -16,6 +16,7 @@ asn1f_fix_enum(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *ev;
 	asn1c_integer_t max_value_ext = -1;
+	int have_add = 0;	/* an addition has been seen (X.680 20.4) */
 	int rvalue = 0;
 	asn1p_expr_t *ext_marker = NULL;	/* "..." position */
 	int ret;
@@ -186,8 +187,10 @@ asn1f_fix_enum(arg_t *arg) {
 		 * the values must be ordered.
 		 */
 		if (ext_marker) {
-			if (eval > max_value_ext) {
+			if (!have_add || eval > max_value_ext) {
+				/* The first addition has no addition before it */
 				max_value_ext = eval;
+				have_add = 1;
 			} else {
                 char max_value_buf[128];
                 asn1p_itoa_s(max_value_buf, sizeof(max_value_buf),

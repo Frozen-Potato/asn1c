@@ -1,0 +1,6 @@
+-- Row 513: the value of a DEFAULT has every component that is not OPTIONAL
+-- and has no DEFAULT (X.680 25.12, 25.20): x is missing.
+M1255 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+	T ::= SEQUENCE { a Pt DEFAULT { y 2 }, z BOOLEAN }
+END

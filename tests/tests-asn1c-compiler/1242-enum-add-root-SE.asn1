@@ -1,0 +1,5 @@
+-- X.680 20.5: the number of an addition differs from every value of the
+-- root: the first addition uses the number 1 of the root.
+M1242 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	E ::= ENUMERATED { a, b(1), ..., c(1) }
+END

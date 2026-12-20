@@ -1,0 +1,14 @@
+-- The neighbour of 1245: the same two imports, used as external references.
+M1245a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pr ::= INTEGER (10..20)
+END
+
+M1245b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pr ::= INTEGER (1..5)
+END
+
+M1245c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS Pr FROM M1245b Pr FROM M1245a;
+	u M1245b.Pr ::= 3
+	v M1245a.Pr ::= 12
+END

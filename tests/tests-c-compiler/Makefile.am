@@ -400,6 +400,10 @@ TESTS += check-src/check-1161.-fcompound-names.-fall-defs-global.-gen-JER.-gen-O
 TESTS += check-src/check-1162.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-1220.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1221.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1240.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1244.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1247.-fcompound-names.-gen-PER.c
+TESTS += check-src/check-1252.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1010.-fcompound-names.-gen-JER.c
 
 if TEST_64BIT

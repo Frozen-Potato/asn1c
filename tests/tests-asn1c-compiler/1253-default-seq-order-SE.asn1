@@ -1,0 +1,6 @@
+-- Row 513: the components of a SEQUENCE value are given in the order of the
+-- type (X.680 25.20), also in a DEFAULT (25.12): y is given before x.
+M1253 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+	T ::= SEQUENCE { a Pt DEFAULT { y 2, x 1 }, z BOOLEAN }
+END

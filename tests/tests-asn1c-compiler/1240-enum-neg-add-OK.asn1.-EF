@@ -1,0 +1,51 @@
+M1240 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+E1 ::= ENUMERATED {
+    a(0),
+    ...,
+    b(-3)
+}
+
+E2 ::= ENUMERATED {
+    a(-5),
+    ...,
+    b(-7),
+    c(0),
+    d(1)
+}
+
+E3 ::= ENUMERATED {
+    a(-5),
+    b(-1),
+    c(0),
+    ...,
+    d(-9),
+    e(-8),
+    f(1),
+    g(7)
+}
+
+E4 ::= ENUMERATED {
+    a(0),
+    ...,
+    b(-3),
+    c(-2),
+    d(5)
+}
+
+E5 ::= ENUMERATED {
+    a(2),
+    b(0),
+    ...,
+    c(-1),
+    d(1)
+}
+
+S ::= SEQUENCE {
+    e1	 [0] IMPLICIT E1,
+    e2	 [1] IMPLICIT E2 OPTIONAL,
+    e4	 [2] IMPLICIT E4 DEFAULT -3
+}
+
+END

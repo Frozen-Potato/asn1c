@@ -1,0 +1,73 @@
+M1252a DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Imp ::= SEQUENCE {
+    m	 INTEGER (1..3),
+    n	 OCTET STRING OPTIONAL
+}
+
+ICL ::= CLASS {
+    &iid	 INTEGER UNIQUE
+}
+
+io1 ICL ::= { &iid 7 }
+
+END
+
+M1252 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 P,
+    &w	 Imp OPTIONAL,
+    &d	 P DEFAULT { a 2 },
+    &o	 ICL OPTIONAL,
+    &s	 Later OPTIONAL,
+    &c	 Ch DEFAULT n: 3
+} WITH SYNTAX { ID &id V &v [W &w] [D &d] [O &o] [S &s] [C &c] }
+
+
+CAL ::= CL
+
+CAL2 ::= CLASS {
+    &o	 CAL OPTIONAL,
+    &x	 P OPTIONAL
+}
+
+P ::= SEQUENCE {
+    a	 INTEGER (1..5),
+    b	 BOOLEAN OPTIONAL
+}
+
+Later ::= SET {
+    s1	 INTEGER,
+    s2	 BOOLEAN OPTIONAL
+}
+
+Ch ::= CHOICE {
+    n	 INTEGER (1..5),
+    t	 BOOLEAN
+}
+
+o1 CL ::= { ID 1 V { a 3 } W { m 2 } D { a 4, b TRUE } O io1 S { s1 1 } C t : TRUE }
+
+o2 CL ::= { ID 2 V { a 5, b FALSE } }
+
+OS CL ::= {o1 | o2}
+
+oc CAL ::= { ID 3 V { a 1 } }
+
+T ::= SEQUENCE {
+    id	 CL.&id ({OS}),
+    v	 CL.&v ({OS}{@id})
+}
+
+DCL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 P
+}
+
+d1 DCL ::= { &id 1, &v { a 2 } }
+
+END

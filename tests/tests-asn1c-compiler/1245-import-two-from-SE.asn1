@@ -1,0 +1,15 @@
+-- X.680 13.20: a symbol that appears in two instances of SymbolsFromModule
+-- is only used in an ExternalTypeReference. Pr is imported from both M1245a
+-- and M1245b and is used by itself.
+M1245a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pr ::= INTEGER (10..20)
+END
+
+M1245b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pr ::= INTEGER (1..5)
+END
+
+M1245c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS Pr FROM M1245b Pr FROM M1245a;
+	u Pr ::= 3
+END

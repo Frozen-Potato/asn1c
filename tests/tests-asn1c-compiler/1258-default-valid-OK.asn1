@@ -1,0 +1,36 @@
+-- Row 513: the DEFAULTs that X.680 25.12 and 25.20 allow stay accepted: a
+-- SET in any order, components left out that are OPTIONAL or have a DEFAULT,
+-- COMPONENTS OF, the additions after the extension marker, nested values, a
+-- CHOICE, a value reference, a type of another module, and a recursive and a
+-- mutual DEFAULT that leave out only the components that have a DEFAULT.
+M1258a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	Ot ::= SEQUENCE { m INTEGER (1..9), n BOOLEAN DEFAULT TRUE }
+END
+
+M1258 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS Ot FROM M1258a;
+	k INTEGER ::= 5
+	Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7, o BOOLEAN OPTIONAL }
+	St ::= SET { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7, o BOOLEAN OPTIONAL }
+	Co ::= SEQUENCE { COMPONENTS OF Pt, w INTEGER DEFAULT 1 }
+	Ex ::= SEQUENCE { x INTEGER, ..., e1 INTEGER OPTIONAL, e2 INTEGER DEFAULT 3 }
+	Ch ::= CHOICE { c1 INTEGER, c2 Pt }
+	T ::= SEQUENCE {
+		a Pt DEFAULT { x 1 },
+		b Pt DEFAULT { x 1, y 2, o TRUE },
+		c St DEFAULT { y 2, x 1 },
+		d St DEFAULT { x 1, o FALSE },
+		e Co DEFAULT { x 1, w 4 },
+		f Ex DEFAULT { x 1 },
+		g Ex DEFAULT { x 1, e1 2, e2 4 },
+		h Ch DEFAULT c2 : { x 3 },
+		i Pt DEFAULT { x k },
+		j Ot DEFAULT { m 3 },
+		l SEQUENCE { p Pt, q St } DEFAULT { p { x 1 }, q { x 2 } },
+		z BOOLEAN
+	}
+	R ::= SEQUENCE { v INTEGER, r R DEFAULT { v 1 } }
+	A ::= SEQUENCE { v INTEGER, b B DEFAULT { v 1 } }
+	B ::= SEQUENCE { v INTEGER, a A DEFAULT { v 2 } }
+END

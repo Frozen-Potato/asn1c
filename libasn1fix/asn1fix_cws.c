@@ -3780,6 +3780,41 @@ _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
                 free(actual); free(out);
                 return NULL;
             }
+            /*
+             * An instance whose body has the extension marker cannot be put
+             * in parentheses: it is kept as written and the set is
+             * evaluated like an object set assignment, where an extensible
+             * set that is referenced passes its marker on (X.681 12.5).
+             */
+            if(depth == 0 && ctx == arg->mod) {
+                const char *bt;
+                size_t bl, bi;
+                int has_ext = 0;
+                _asn1f_pset_body(pset, &bt, &bl);
+                for(bi = 0; bi + 2 < bl; bi++) {
+                    if(bt[bi] == '-' && bt[bi + 1] == '-') {
+                        bi += 2;
+                        while(bi + 1 < bl
+                              && !(bt[bi] == '-' && bt[bi + 1] == '-'))
+                            bi++;
+                        bi++;
+                    } else if(bt[bi] == '.' && bt[bi + 1] == '.'
+                              && bt[bi + 2] == '.') {
+                        has_ext = 1;
+                        break;
+                    }
+                }
+                if(has_ext) {
+                    for(size_t q = 0; q < (size_t)cap; q++) free(actual[q]);
+                    free(actual);
+                    out = realloc(out, olen + (k + 1 - start) + 2);
+                    memcpy(out + olen, in + start, k + 1 - start);
+                    olen += k + 1 - start;
+                    out[olen] = '\0';
+                    i = k + 1;
+                    continue;
+                }
+            }
             /* ActualParameterList: at least one, none of them empty (9.5) */
             for(size_t q = 0; q < (size_t)cap; q++) {
                 const char *t = actual[q];

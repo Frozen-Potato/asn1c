@@ -1,0 +1,7 @@
+-- Row 513: the check goes into a component that is a SEQUENCE itself, and
+-- into a SEQUENCE OF (X.680 25.12, 25.20).
+M1257 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	In ::= SEQUENCE { p INTEGER, q BOOLEAN }
+	Out ::= SEQUENCE { i In, s SEQUENCE OF In }
+	T ::= SEQUENCE { a Out DEFAULT { i { p 1, q TRUE }, s { { p 1, r TRUE } } }, z BOOLEAN }
+END

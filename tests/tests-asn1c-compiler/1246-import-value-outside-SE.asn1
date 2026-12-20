@@ -1,0 +1,15 @@
+-- Row 511: the Pr of M1246b (1..5) is the type imported; 12 is a value of the
+-- Pr of M1246a (10..20) that the FROM M1246b does not name (X.680 13.16).
+M1246a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pr ::= INTEGER (10..20)
+	k INTEGER ::= 1
+END
+
+M1246b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pr ::= INTEGER (1..5)
+END
+
+M1246c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS k FROM M1246a Pr FROM M1246b;
+	u Pr ::= 12
+END

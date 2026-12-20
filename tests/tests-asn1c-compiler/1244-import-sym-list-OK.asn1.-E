@@ -1,0 +1,96 @@
+M1244a DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pr ::= INTEGER (10..20)
+
+k INTEGER ::= 1
+
+vv INTEGER ::= 15
+
+PT{INTEGER:n} ::= INTEGER (10..n)
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	
+} WITH SYNTAX { ID &id T &T }
+
+
+o1 CL ::= { ID 2 T BOOLEAN }
+
+OS CL ::= {o1}
+
+END
+
+M1244b DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pr ::= INTEGER (1..5)
+
+vv INTEGER ::= 4
+
+PT{INTEGER:n} ::= INTEGER (1..n)
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	
+} WITH SYNTAX { ID &id T &T }
+
+
+o1 CL ::= { ID 1 T INTEGER }
+
+OS CL ::= {o1}
+
+END
+
+M1244c DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+u Pr ::= 3
+
+w INTEGER (vv) ::= 4
+
+Seq ::= SEQUENCE {
+    a	 INTEGER (vv),
+    b	 PT{5},
+    c	 Pr DEFAULT 2
+}
+
+s Seq ::= { a 4, b 5, c 3 }
+
+Tab ::= SEQUENCE {
+    id	 CL.&id ({OS}),
+    v	 CL.&T ({OS}{@id})
+}
+
+x M1244a.Pr ::= 12
+
+y INTEGER ::= M1244a.vv
+
+Ext ::= M1244a.Pr
+
+z Ext ::= 11
+
+END
+
+M1244d DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pd ::= Pr
+
+END
+
+M1244e DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+e Pd ::= 5
+
+END
+
+M1244f DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pr ::= INTEGER (7..9)
+
+l Pr ::= 8
+
+END

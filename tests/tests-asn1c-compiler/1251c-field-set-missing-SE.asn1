@@ -1,0 +1,7 @@
+-- Row 512: a SET value without the component a that has no DEFAULT
+-- (X.680 27.9), the type of the field written as a plain reference.
+M1251c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	S ::= SET { a INTEGER, b BOOLEAN OPTIONAL }
+	CL ::= CLASS { &id INTEGER UNIQUE, &v S } WITH SYNTAX { ID &id V &v }
+	o1 CL ::= { ID 1 V { b TRUE } }
+END

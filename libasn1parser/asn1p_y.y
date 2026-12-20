@@ -68,6 +68,21 @@ static int wsyntx_reserved_word(const char *word);
 static asn1p_module_t *currentModule;
 #define	NEW_EXPR()	(asn1p_expr_new(yylineno, currentModule))
 
+extern int asn1p_name_line(const char *);
+/*
+ * The expression of an assignment that only names another type (CE, W { Q })
+ * is made after the token that follows it is read: its line is the one of the
+ * assignment (the name of the left side).
+ */
+static void
+assignment_line(asn1p_expr_t *expr, const char *name) {
+	int line = asn1p_name_line(name);
+	if(line > 0 && expr->expr_type == A1TC_REFERENCE
+	   && expr->meta_type == AMT_TYPEREF && !expr->constraints
+	   && expr->tag.tag_class == TC_NOCLASS)
+		expr->_lineno = line;
+}
+
 #define	checkmem(ptr)	do {						\
 		if(!(ptr))						\
 		return asn1p_report("Memory failure");			\
@@ -1011,6 +1026,7 @@ DataTypeReference:
 		$$->Identifier = $1;
 		assert($$->expr_type);
 		assert($$->meta_type);
+		assignment_line($$, $1);
 	}
 	| TypeRefName TOK_PPEQ ObjectClass {
 		$$ = $3;
@@ -1032,6 +1048,7 @@ DataTypeReference:
 		$$ = $6;
 		$$->Identifier = $1;
 		$$->lhs_params = $3;
+		assignment_line($$, $1);
 	}
 	/* Parameterized CLASS declaration */
 	| TypeRefName '{' ParameterArgumentList '}' TOK_PPEQ ObjectClass {

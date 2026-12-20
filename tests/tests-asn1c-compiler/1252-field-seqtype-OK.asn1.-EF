@@ -1,0 +1,73 @@
+M1252a DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Imp ::= SEQUENCE {
+    m	 [0] IMPLICIT INTEGER (1..3),
+    n	 [1] IMPLICIT OCTET STRING OPTIONAL
+}
+
+ICL ::= CLASS {
+    &iid	 INTEGER UNIQUE
+}
+
+io1 ICL ::= { &iid 7 }
+
+END
+
+M1252 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 P P,
+    &w	 Imp OPTIONAL,
+    &d	 P P DEFAULT { a 2 },
+    &o	 ICL OPTIONAL,
+    &s	 Later OPTIONAL,
+    &c	 Ch DEFAULT n: 3
+} WITH SYNTAX { ID &id V &v [W &w] [D &d] [O &o] [S &s] [C &c] }
+
+
+CAL ::= CL
+
+CAL2 ::= CLASS {
+    &o	 CAL OPTIONAL,
+    &x	 P P OPTIONAL
+}
+
+P ::= SEQUENCE {
+    a	 [0] IMPLICIT INTEGER (1..5),
+    b	 [1] IMPLICIT BOOLEAN OPTIONAL
+}
+
+Later ::= SET {
+    s1	 [0] IMPLICIT INTEGER,
+    s2	 [1] IMPLICIT BOOLEAN OPTIONAL
+}
+
+Ch ::= CHOICE {
+    n	 [0] IMPLICIT INTEGER (1..5),
+    t	 [1] IMPLICIT BOOLEAN
+}
+
+o1 CL ::= { ID 1 V { a 3 } W { m 2 } D { a 4, b TRUE } O io1 S { s1 1 } C t : TRUE }
+
+o2 CL ::= { ID 2 V { a 5, b FALSE } }
+
+OS CL ::= {{ ID 1 V { a 3 } W { m 2 } D { a 4, b TRUE } O io1 S { s1 1 } C t : TRUE } | { ID 2 V { a 5, b FALSE } }}
+
+oc CAL ::= { ID 3 V { a 1 } }
+
+T ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({OS}),
+    v	 [1] IMPLICIT CL.&v ({OS}{@id})
+}
+
+DCL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 P P
+}
+
+d1 DCL ::= { &id 1, &v { a 2 } }
+
+END

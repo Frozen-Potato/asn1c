@@ -1,5 +1,80 @@
 #include "asn1fix_internal.h"
 
+/*
+ * A field written "&v P" is lexically an object field of the class P; when P
+ * is a type it is a value field of that type (X.681 9.2, 14.3), and an object
+ * set field "&Vs P" is a value set field. The field gets the type as its
+ * member, as "&v P{INTEGER}" has it. Returns the type, NULL when the field is
+ * a class field (or P is not found).
+ */
+asn1p_expr_t *
+asn1f_class_field_as_type(arg_t *arg, asn1p_expr_t *ioclass,
+                          asn1p_expr_t *classfield) {
+	asn1p_expr_t *expr;
+	asn1p_expr_t *t;
+	int saved_errno = errno;
+
+	if(classfield->expr_type != A1TC_CLASSFIELD_OFS
+	   && classfield->expr_type != A1TC_CLASSFIELD_OSFS)
+		return NULL;
+	if(!classfield->reference)
+		return NULL;
+	if(classfield->reference->comp_count == 1) {
+		/* a parameterized one needs its actual parameters: said later */
+		t = asn1f_lookup_in_module(ioclass->module,
+				classfield->reference->components[0].name);
+		if(t && t->lhs_params)
+			return NULL;
+	}
+	t = WITH_MODULE(ioclass->module,
+			asn1f_lookup_symbol(arg, NULL, classfield->reference));
+	errno = saved_errno;
+	if(!t || t->expr_type == A1TC_CLASSDEF
+	   || t->meta_type == AMT_OBJECTCLASS)
+		return NULL;
+	if(t->expr_type == A1TC_REFERENCE) {
+		/* a name for a class: "CAL ::= CL" */
+		asn1p_expr_t *target = asn1f_class_target(arg, t);
+		errno = saved_errno;
+		if(!target || target->expr_type == A1TC_CLASSDEF
+		   || target->meta_type == AMT_OBJECTCLASS)
+			return NULL;
+	}
+	expr = TQ_FIRST(&classfield->members);
+	if(!expr) {
+		expr = asn1p_expr_new(classfield->_lineno, ioclass->module);
+		if(!expr) return NULL;
+		expr->expr_type = A1TC_REFERENCE;
+		expr->meta_type = AMT_TYPEREF;
+		expr->reference = asn1p_ref_clone(classfield->reference);
+		if(!expr->reference) {
+			asn1p_expr_free(expr);
+			return NULL;
+		}
+		asn1p_expr_add(classfield, expr);
+	}
+	classfield->expr_type = (classfield->expr_type == A1TC_CLASSFIELD_OFS)
+		? A1TC_CLASSFIELD_FTVFS : A1TC_CLASSFIELD_FTVSFS;
+	return expr;
+}
+
+/* Decide the fields "&v P" of the classes of the module (see above). */
+int
+asn1f_resolve_class_field_types(arg_t *arg) {
+	asn1p_expr_t *cls, *fld;
+	TQ_FOR(cls, &arg->mod->members, next) {
+		if(cls->meta_type != AMT_OBJECTCLASS
+		   || cls->expr_type != A1TC_CLASSDEF)
+			continue;
+		arg->expr = cls;
+		TQ_FOR(fld, &cls->members, next) {
+			if(fld->meta_type == AMT_OBJECTFIELD)
+				(void)asn1f_class_field_as_type(arg, cls, fld);
+		}
+	}
+	return 0;
+}
+
 asn1p_expr_t *
 asn1f_class_access(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t *ref) {
 	asn1p_expr_t *ioclass;
@@ -93,36 +168,8 @@ asn1f_class_access(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t *ref)
 		 * OFS/OSFS with classfield->reference = S. If S resolves to a
 		 * type rather than a CLASS, X.681 14.3 applies.
 		 */
-		if(classfield->reference) {
-			asn1p_expr_t *t = WITH_MODULE(
-				ioclass->module,
-				asn1f_lookup_symbol(arg, NULL,
-						    classfield->reference));
-			if(t && t->expr_type != A1TC_CLASSDEF
-			   && t->meta_type != AMT_OBJECTCLASS) {
-				expr = TQ_FIRST(&classfield->members);
-				if(!expr) {
-					expr = asn1p_expr_new(
-						classfield->_lineno,
-						ioclass->module);
-					if(!expr) return NULL;
-					expr->expr_type = A1TC_REFERENCE;
-					expr->meta_type = AMT_TYPEREF;
-					expr->reference = asn1p_ref_clone(
-						classfield->reference);
-					if(!expr->reference) {
-						asn1p_expr_free(expr);
-						return NULL;
-					}
-					asn1p_expr_add(classfield, expr);
-				}
-				classfield->expr_type =
-					(classfield->expr_type == A1TC_CLASSFIELD_OFS)
-					? A1TC_CLASSFIELD_FTVFS
-					: A1TC_CLASSFIELD_FTVSFS;
-				return expr;
-			}
-		}
+		expr = asn1f_class_field_as_type(arg, ioclass, classfield);
+		if(expr) return expr;
 		/* Fall through */
 	default:
 		FATAL("%s.%s: field type not yet supported. "
