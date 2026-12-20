@@ -63,7 +63,9 @@ static int expr_break_recursion(arg_t *arg, asn1p_expr_t *expr);
 static int expr_as_xmlvaluelist(arg_t *arg, asn1p_expr_t *expr);
 static int expr_elements_count(arg_t *arg, asn1p_expr_t *expr);
 static asn1p_expr_t *class_field_own_type(arg_t *arg, asn1p_expr_t *memb);
-static int class_field_copy_index(const asn1p_expr_t *memb, const asn1p_expr_t *fe);
+static int class_field_copy_index(arg_t *arg, asn1p_expr_t *memb, asn1p_expr_t *fe);
+static int class_field_copy_defines_names(const asn1p_expr_t *e);
+static void all_defs_global_unique(arg_t *arg);
 static int choice_has_unknown_alt(arg_t *arg, asn1p_expr_t *expr);
 static int emit_single_member_OER_constraint_value(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *range);
 static int emit_single_member_OER_constraint_size(arg_t *arg, asn1cnst_range_t *range);
@@ -151,6 +153,8 @@ enum etd_spec {
 };
 static int emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec);
 static int expr_is_ext_group(const asn1p_expr_t *e);
+static asn1p_expr_t *class_field_own_type(arg_t *arg, asn1p_expr_t *memb);
+static int open_type_alt_defines_names(const asn1p_expr_t *e);
 static int expr_is_link(const asn1p_expr_t *expr);
 
 #define	C99_MODE	(!(arg->flags & A1C_NO_C99))
@@ -589,6 +593,7 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
 	int ext_num = 1;
 
 	DEPENDENCIES;
+	all_defs_global_unique(arg);
 
     ioc_tao = asn1c_get_ioc_table_c(arg);
     if(ioc_tao.ioct) {
@@ -1081,6 +1086,7 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 	asn1c_ioc_table_and_objset_t ioc_tao;
 
 	DEPENDENCIES;
+	all_defs_global_unique(arg);
 
 	/*
 	 * The members that are governed by an information object set
@@ -1487,8 +1493,10 @@ asn1c_class_field_member_desc(arg_t *arg, asn1p_expr_t *context,
 	while(top->parent_expr) top = top->parent_expr;
 	m = find_class_field_member(arg, top, fe);
 	if(!m) return NULL;
-	snprintf(buf, size, "asn_DEF_%s_%d", MKID(m),
-		class_field_copy_index(m, fe));
+	/* MKID() has a buffer of its own that class_field_copy_index() may
+	 * reuse: call it first */
+	int idx = class_field_copy_index(arg, m, fe);
+	snprintf(buf, size, "asn_DEF_%s_%d", MKID(m), idx);
 	return buf;
 }
 
@@ -1502,6 +1510,7 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	asn1c_ioc_table_and_objset_t open_tao = { 0, 0, 0 };
 
 	DEPENDENCIES;
+	all_defs_global_unique(arg);
 
 	if(open_el && sof_open_check(arg, expr, open_el, &open_tao)) return -1;
 
@@ -1764,6 +1773,7 @@ asn1c_lang_C_type_CHOICE(arg_t *arg) {
 	asn1c_ioc_table_and_objset_t ioc_tao = { 0, 0, 0 };
 
 	DEPENDENCIES;
+	all_defs_global_unique(arg);
 
 	if(choice_has_open_alt(expr)) {
 		ioc_tao = asn1c_get_ioc_table_c(arg);
@@ -1935,6 +1945,130 @@ open_type_alt_renumber(asn1p_expr_t *e) {
 	e->_type_unique_index = ot_alt_next_index++;
 	TQ_FOR(v, &(e->members), next) {
 		open_type_alt_renumber(v);
+	}
+}
+
+/*
+ * With -fall-defs-global the descriptor of a type written inside a type
+ * (asn_DEF_<name>_<index>, also that of an open type) is a global symbol,
+ * but the index only numbers the type inside its top-level type: two types
+ * with a member of the same name at the same place define it twice. The
+ * first type keeps its names; a node of a later type that repeats a name
+ * takes a fresh index from the counter that numbers the alternatives of the
+ * open types, which no type of the module has.
+ */
+struct gdef_claim {
+	const void *root;
+	char *id;
+	int index;
+};
+static struct gdef_claim *gdef_list;
+static size_t gdef_count;
+static size_t gdef_size;
+
+static int
+gdef_has_global_desc(arg_t *arg, asn1p_expr_t *e) {
+	const asn1p_ref_t *r = e->reference;
+	return (e->expr_type & ASN_CONSTR_MASK)
+	       || e->expr_type == ASN_BASIC_ENUMERATED
+	       || (e->expr_type == ASN_BASIC_INTEGER
+		   && asn1c_type_fits_long(arg, e) == FL_FITS_UNSIGN)
+	       || (e->expr_type == ASN_BASIC_REAL
+		   && asn1c_REAL_fits(arg, e) == RL_FITS_FLOAT32)
+	       /* the element of a list typed by a class field type written in
+		* the class (its copy has a descriptor of its own) */
+	       || (e->expr_type == A1TC_REFERENCE && e->parent_expr
+		   && (e->parent_expr->expr_type == ASN_CONSTR_SEQUENCE_OF
+		       || e->parent_expr->expr_type == ASN_CONSTR_SET_OF)
+		   && class_field_own_type(arg, e) != NULL)
+	       /* a [[ ]] group */
+	       || expr_is_ext_group(e)
+	       /* the element of a list, with a descriptor of its own */
+	       || (e->_anonymous_type && open_type_alt_defines_names(e))
+	       /* an open type: C.&Type, a type field (its name is capitalized) */
+	       || (e->expr_type == A1TC_REFERENCE && r && r->comp_count
+		   && r->components[r->comp_count - 1].name[0] == '&'
+		   && r->components[r->comp_count - 1].name[1] >= 'A'
+		   && r->components[r->comp_count - 1].name[1] <= 'Z');
+}
+
+/* Has a type other than `root` the name asn_DEF_<id>_<index>? */
+static int
+gdef_taken(const void *root, const char *id, int index) {
+	size_t k;
+	for(k = 0; k < gdef_count; k++) {
+		const struct gdef_claim *o = &gdef_list[k];
+		if(o->root != root && o->index == index && !strcmp(o->id, id))
+			return 1;
+	}
+	return 0;
+}
+
+static void
+gdef_claim(const void *root, const char *id, int index) {
+	size_t k;
+	for(k = 0; k < gdef_count; k++) {
+		const struct gdef_claim *o = &gdef_list[k];
+		if(o->root == root && o->index == index && !strcmp(o->id, id))
+			return;
+	}
+	if(gdef_count == gdef_size) {
+		size_t ns = gdef_size ? gdef_size * 2 : 32;
+		struct gdef_claim *nl = realloc(gdef_list, ns * sizeof(*nl));
+		if(!nl) return;
+		gdef_list = nl;
+		gdef_size = ns;
+	}
+	gdef_list[gdef_count].id = strdup(id);
+	if(!gdef_list[gdef_count].id) return;
+	gdef_list[gdef_count].root = root;
+	gdef_list[gdef_count].index = index;
+	gdef_count++;
+}
+
+static void
+gdef_visit(arg_t *arg, const asn1p_expr_t *root, asn1p_expr_t *e) {
+	asn1p_expr_t *v;
+	if(gdef_has_global_desc(arg, e)) {
+		char id[320];
+		snprintf(id, sizeof(id), "%s", MKID(e));
+		if(gdef_taken(root, id, e->_type_unique_index))
+			e->_type_unique_index = ot_alt_next_index++;
+		gdef_claim(root, id, e->_type_unique_index);
+	}
+	TQ_FOR(v, &(e->members), next) {
+		gdef_visit(arg, root, v);
+	}
+}
+
+/*
+ * The names of the descriptors inside the copy of a class field type for
+ * the member `memb` (see class_field_copy_make_unique()): does another
+ * member have one of them? With `claim`, they are the member's.
+ */
+static int
+gdef_copy_names(arg_t *arg, const void *root, asn1p_expr_t *copy, int claim) {
+	asn1p_expr_t *v;
+	int taken = 0;
+	TQ_FOR(v, &(copy->members), next) {
+		if(gdef_has_global_desc(arg, v)) {
+			char id[320];
+			snprintf(id, sizeof(id), "%s", MKID(v));
+			if(claim) gdef_claim(root, id, v->_type_unique_index);
+			else if(gdef_taken(root, id, v->_type_unique_index))
+				taken = 1;
+		}
+		if(gdef_copy_names(arg, root, v, claim)) taken = 1;
+	}
+	return taken;
+}
+
+static void
+all_defs_global_unique(arg_t *arg) {
+	asn1p_expr_t *v;
+	if(arg->embed || !(arg->flags & A1C_ALL_DEFS_GLOBAL)) return;
+	TQ_FOR(v, &(arg->expr->members), next) {
+		gdef_visit(arg, arg->expr, v);
 	}
 }
 
@@ -2462,19 +2596,25 @@ struct cfc_use {
 	int index;			/* The index of the copy, or 0 */
 	int start;			/* The first index of the components */
 };
+static struct cfc_use *class_field_copy_use(arg_t *arg, asn1p_expr_t *memb,
+					  asn1p_expr_t *field);
 static struct cfc_use *cfc_use_list;
 static size_t cfc_use_count;
 static size_t cfc_use_size;
 
 /* The index in the names of the descriptor of a copy of the field type fe */
 static int
-class_field_copy_index(const asn1p_expr_t *memb, const asn1p_expr_t *fe) {
+class_field_copy_index(arg_t *arg, asn1p_expr_t *memb, asn1p_expr_t *fe) {
 	size_t k;
 	if(memb->_anonymous_type) return memb->_type_unique_index;
 	for(k = 0; k < cfc_use_count; k++) {
 		if(cfc_use_list[k].memb == memb && cfc_use_list[k].field == fe
 		   && !cfc_use_list[k].first)
 			return cfc_use_list[k].index;
+	}
+	if(arg->flags & A1C_ALL_DEFS_GLOBAL) {
+		const struct cfc_use *u = class_field_copy_use(arg, memb, fe);
+		if(u && !u->first) return u->index;
 	}
 	return fe->_type_unique_index;
 }
@@ -2514,55 +2654,103 @@ class_field_copy_renumber(asn1p_expr_t *e, int *next) {
 	}
 }
 
-static void
-class_field_copy_make_unique(const arg_t *arg, const asn1p_expr_t *field,
-                             asn1p_expr_t *copy) {
-	const asn1p_expr_t *memb = arg->expr;
+/*
+ * The use of the class field type `field` by the member `memb` (see above),
+ * made when the member or the table of the values of its identifier field
+ * first asks. NULL: the member keeps the names of the field type.
+ *
+ * With -fall-defs-global the descriptors inside the copy and its own
+ * (asn_DEF_<member>_<index of the field type>) are global symbols, which
+ * the unit of the file does not make unique: id CQ.&v of one type and id
+ * CE.&v of another (field types of the same index) would define them twice.
+ * The first member keeps the names; a member that would repeat one takes
+ * fresh indices from the counter that numbers the alternatives of the open
+ * types, which no type of the module has.
+ */
+static struct cfc_use *
+class_field_copy_use(arg_t *arg, asn1p_expr_t *memb,
+                     asn1p_expr_t *field) {
 	const void *unit = arg->target;
-	struct cfc_use *u = NULL;
+	int global = (arg->flags & A1C_ALL_DEFS_GLOBAL) != 0;
+	int defines = class_field_copy_defines_names(field);
+	int own = global && !memb->_anonymous_type
+		  && class_field_own_type(arg, memb) != NULL;
+	struct cfc_use *u;
 	size_t k;
-	int next;
+	int first = 1;
+	char mid[320];
 
-	if(!class_field_copy_defines_names(copy)) return;
-
+	snprintf(mid, sizeof(mid), "%s", MKID(memb));
 	for(k = 0; k < cfc_use_count; k++) {
 		struct cfc_use *o = &cfc_use_list[k];
-		if(o->unit == unit && o->field == field && o->memb == memb) {
-			u = o;
-			break;
-		}
+		if(o->field == field && o->memb == memb
+		   && (global || o->unit == unit))
+			return o;
 	}
-	if(!u) {
-		int first = 1;
+	if(!defines && !own) return NULL;
+
+	if(defines) {
 		for(k = 0; k < cfc_use_count; k++) {
 			if(cfc_use_list[k].unit == unit
 			   && cfc_use_list[k].field == field) first = 0;
 		}
-		if(cfc_use_count == cfc_use_size) {
-			size_t ns = cfc_use_size ? cfc_use_size * 2 : 16;
-			struct cfc_use *nl = realloc(cfc_use_list,
-				ns * sizeof(*nl));
-			if(!nl) return;
-			cfc_use_list = nl;
-			cfc_use_size = ns;
+		if(first && global && !memb->_anonymous_type) {
+			if(gdef_copy_names(arg, memb, field, 0)
+			   || (own && gdef_taken(memb, mid,
+						 field->_type_unique_index))) {
+				first = 0;
+			} else {
+				gdef_copy_names(arg, memb, field, 1);
+				if(own)
+					gdef_claim(memb, mid,
+						   field->_type_unique_index);
+			}
 		}
-		u = &cfc_use_list[cfc_use_count++];
-		u->unit = unit;
-		u->field = field;
-		u->memb = memb;
-		u->first = first;
-		u->index = 0;
-		u->start = 0;
-		if(!first) {
-			u->start = ot_alt_next_index;
-			ot_alt_next_index += class_field_copy_count(copy);
-			if(!memb->_anonymous_type)
-				u->index = ot_alt_next_index++;
-		}
+	} else {
+		first = !gdef_taken(memb, mid,
+				    field->_type_unique_index);
+		if(first)
+			gdef_claim(memb, mid,
+				   field->_type_unique_index);
 	}
-	if(u->first) return;
-	next = u->start;
-	class_field_copy_renumber(copy, &next);
+	if(cfc_use_count == cfc_use_size) {
+		size_t ns = cfc_use_size ? cfc_use_size * 2 : 16;
+		struct cfc_use *nl = realloc(cfc_use_list, ns * sizeof(*nl));
+		if(!nl) return NULL;
+		cfc_use_list = nl;
+		cfc_use_size = ns;
+	}
+	u = &cfc_use_list[cfc_use_count++];
+	u->unit = unit;
+	u->field = field;
+	u->memb = memb;
+	u->first = first;
+	u->index = 0;
+	u->start = 0;
+	if(!first) {
+		if(defines) {
+			u->start = ot_alt_next_index;
+			ot_alt_next_index += class_field_copy_count(field);
+		}
+		if(!memb->_anonymous_type)
+			u->index = ot_alt_next_index++;
+	}
+	return u;
+}
+
+static void
+class_field_copy_make_unique(arg_t *arg, asn1p_expr_t *field,
+                             asn1p_expr_t *copy) {
+	asn1p_expr_t *memb = arg->expr;
+	struct cfc_use *u;
+	int next;
+
+	u = class_field_copy_use(arg, memb, field);
+	if(!u || u->first) return;
+	if(class_field_copy_defines_names(copy)) {
+		next = u->start;
+		class_field_copy_renumber(copy, &next);
+	}
 	if(!memb->_anonymous_type) copy->_type_unique_index = u->index;
 }
 
@@ -7976,8 +8164,8 @@ constructed_default_descriptor(arg_t *arg, asn1p_expr_t *expr, char *dsc,
 		 * class: a copy with a descriptor of its own, named after the
 		 * member */
 		asn1p_expr_t *fe = class_field_own_type(arg, expr);
-		snprintf(dsc, dsc_size, "asn_DEF_%s_%d", MKID(expr),
-			class_field_copy_index(expr, fe));
+		int idx = class_field_copy_index(arg, expr, fe);
+		snprintf(dsc, dsc_size, "asn_DEF_%s_%d", MKID(expr), idx);
 		complex_type = 1;
 	} else if(complex_type) {
 		snprintf(dsc, dsc_size, "asn_DEF_%s_%d", MKID(expr),
@@ -8787,14 +8975,26 @@ open_member_test(const asn1p_expr_t *m) {
            && m->reference->components[1].lex_type == RLT_AmpUppercase;
 }
 
-/* Whether some open type below `e` (through inline types) has `q` among the
- * types between it and the type with its identifier. */
+/*
+ * A member typed by a value field (n C.&n({S}{@..id})): its check needs the
+ * component of the enclosing type just as an open type does (X.682 10.19).
+ */
+static int
+value_member_test(const asn1p_expr_t *m) {
+    return m->meta_type == AMT_TYPEREF && m->expr_type == A1TC_REFERENCE
+           && m->reference && m->reference->comp_count == 2
+           && m->reference->components[1].lex_type == RLT_Amplowercase;
+}
+
+/* Whether some open type or value field member below `e` (through inline
+ * types) has `q` among the types between it and the type with its
+ * identifier. */
 static int
 link_walk(const asn1p_expr_t *e, const asn1p_expr_t *q) {
     const asn1p_expr_t *m;
     TQ_FOR(m, &(e->members), next) {
         if(m->expr_type == A1TC_EXTENSIBLE) continue;
-        if(open_member_test(m)) {
+        if(open_member_test(m) || value_member_test(m)) {
             const char *at = component_relation_at(m);
             asn1c_at_res_t r;
             char msg[300];
@@ -10381,7 +10581,8 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
         if(complex_contents) {
             /* the element of a list has the index of its own: two lists
              * of a type have two elements of the same field */
-            OUT("%s_%d", MKID(expr), class_field_copy_index(expr, fe));
+            int idx = class_field_copy_index(arg, expr, fe);
+            OUT("%s_%d", MKID(expr), idx);
             OUT(",\n");
             goto selector;
         }

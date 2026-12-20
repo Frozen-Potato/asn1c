@@ -1,0 +1,96 @@
+M1162 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &n	 INTEGER,
+    &Type	
+}
+
+S C ::= {{ &id 1, &n 5, &Type BOOLEAN } | { &id 2, &n 6, &Type INTEGER }}
+
+Nest ::= SEQUENCE {
+    id	 C.&id ({S}),
+    inn	 SEQUENCE {
+        n	 C.&n ({S}{@..id})
+    }
+}
+
+NestS ::= SET {
+    id	 C.&id ({S}),
+    inn	 SET {
+        n	 C.&n ({S}{@..id})
+    }
+}
+
+Deep ::= SEQUENCE {
+    id	 C.&id ({S}),
+    a	 SEQUENCE {
+        b	 SEQUENCE {
+            n	 C.&n ({S}{@...id})
+        }
+    }
+}
+
+Lst ::= SEQUENCE {
+    id	 C.&id ({S}),
+    l	 SEQUENCE OF SEQUENCE {
+            n	 C.&n ({S}{@...id})
+        }
+}
+
+Cho ::= SEQUENCE {
+    id	 C.&id ({S}),
+    c	 CHOICE {
+        x	 INTEGER,    
+        y	 SEQUENCE {
+            n	 C.&n ({S}{@...id})
+        }
+    }
+}
+
+Opt ::= SEQUENCE {
+    id	 C.&id ({S}) OPTIONAL,
+    inn	 SEQUENCE {
+        n	 C.&n ({S}{@..id})
+    }
+}
+
+Aft ::= SEQUENCE {
+    inn	 SEQUENCE {
+        n	 C.&n ({S}{@..id})
+    },
+    id	 C.&id ({S})
+}
+
+AftS ::= SET {
+    inn	 SEQUENCE {
+        n	 C.&n ({S}{@..id})
+    },
+    id	 C.&id ({S})
+}
+
+CQ ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 SEQUENCE {
+            a	 INTEGER
+        }
+}
+
+SQ CQ ::= {{ &id 1, &v { a 11 } } | { &id 2, &v { a 12 } }}
+
+Wq ::= SEQUENCE {
+    id	 CQ.&id ({SQ}),
+    inn	 SEQUENCE {
+        n	 CQ.&v ({SQ}{@..id})
+    }
+}
+
+Opn ::= SEQUENCE {
+    id	 C.&id ({S}),
+    inn	 SEQUENCE {
+        t	 C.&Type ({S}{@..id})
+    }
+}
+
+END

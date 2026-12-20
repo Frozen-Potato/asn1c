@@ -1065,7 +1065,11 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 				}
 				break;
 			case ASN_BASIC_REAL:
-				OUT("%s value;\n", c_type_names(arg).type.constrained_c_name);
+				if((arg->flags & A1C_USE_WIDE_TYPES)
+				   && asn1c_REAL_fits(arg, arg->expr) == RL_NOTFIT)
+					OUT("double value;\n");	/* st is a REAL_t, also for a value field */
+				else
+					OUT("%s value;\n", c_type_names(arg).type.constrained_c_name);
 				break;
 			case ASN_BASIC_BOOLEAN:
 				OUT("BOOLEAN_t value;\n");

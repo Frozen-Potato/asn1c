@@ -1,4 +1,23 @@
 0.9.30-go.30:
+    * Fixed: C: -fwide-types: the constraint function of a member typed by a
+      REAL value field that a range narrows (`Rf ::= REAL (0..10)`, `id
+      C.&v({S})`) declared the value as the REAL type and passed it to
+      asn_REAL2double: it holds it in a double, as the check of a plain REAL
+      member does (KNOWN-ISSUES row 504). Test: check-1160.
+    * Fixed: C: -fall-defs-global: the global descriptor of a type written
+      inside a type (a member typed by a value field of constructed type written
+      in a class, an open type, an inline SEQUENCE or ENUMERATED, the element of
+      a list, a [[ ]] group) was defined twice when two types of the module have
+      one of the same name at the same place (multiple definition at link time).
+      The first type keeps its names, a later one takes an index of the counter
+      of the open type alternatives (KNOWN-ISSUES row 503). Test: check-1161.
+    * Fixed: C: a component relation constraint on a value field that names a
+      component outside its SEQUENCE (`n C.&n({S}{@..id})`) read `_asn_outer`
+      of a structure that has none, and the generated C did not compile. The
+      types between the member and the type with the id have `_asn_outer` and
+      ATF_OUTER_REF as for an open type, so the value is compared with the row
+      of the id (X.682 10.10, 10.19), also for a value the application built
+      (KNOWN-ISSUES row 502). Test: check-1162.
     * Fixed: Go backend: an ENUMERATED with an enumerator outside signed 32
       bits (-5000000000, 5000000000) is generated as an int64 type (it was
       int32, and the module did not compile); members, OPTIONAL, DEFAULT,

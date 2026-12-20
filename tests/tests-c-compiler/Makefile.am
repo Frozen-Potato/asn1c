@@ -395,6 +395,9 @@ TESTS += check-src/check-1051.-fcompound-names.c
 TESTS += check-src/check-1090.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-1091.-fcompound-names.c
 TESTS += check-src/check-1092.-fcompound-names.c
+TESTS += check-src/check-1160.-fwide-types.-fcompound-names.-gen-JER.c
+TESTS += check-src/check-1161.-fcompound-names.-fall-defs-global.-gen-JER.-gen-OER.-gen-PER.c
+TESTS += check-src/check-1162.-fcompound-names.-gen-JER.c
 TESTS += check-src/check-1010.-fcompound-names.-gen-JER.c
 
 if TEST_64BIT

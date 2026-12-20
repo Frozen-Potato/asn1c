@@ -1,0 +1,158 @@
+M1161 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CQ ::= CLASS {
+    &v	 SEQUENCE {
+            a	 INTEGER
+        } UNIQUE,
+    &Type	
+}
+
+SQ CQ ::= {{ &v { a 1 }, &Type BOOLEAN } | { &v { a 2 }, &Type INTEGER }}
+
+CE ::= CLASS {
+    &v	 SEQUENCE {
+            a	 INTEGER
+        } UNIQUE,
+    &Type	
+}
+
+SE CE ::= {{ &v { a 1 }, &Type BOOLEAN },...}
+
+CT ::= CLASS {
+    &v	 SET {
+            a	 INTEGER,        
+            b	 BOOLEAN
+        } UNIQUE,
+    &Type	
+}
+
+ST CT ::= {{ &v { a 1, b TRUE }, &Type BOOLEAN } | { &v { a 2, b FALSE }, &Type INTEGER }}
+
+T1 ::= SEQUENCE {
+    id	 CQ.&v ({SQ}),
+    val	 CQ.&Type ({SQ}{@id})
+}
+
+T2 ::= SEQUENCE {
+    id	 CE.&v ({SE}),
+    val	 CE.&Type ({SE}{@id})
+}
+
+T3 ::= SET {
+    id	 CT.&v ({ST}),
+    val	 CT.&Type ({ST}{@id})
+}
+
+T4 ::= SEQUENCE {
+    id	 CQ.&v ({SQ}),
+    val	 CQ.&Type ({SQ}{@id})
+}
+
+CI ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	
+}
+
+SI CI ::= {{ &id 1, &Type BOOLEAN } | { &id 2, &Type INTEGER }}
+
+U1 ::= SEQUENCE {
+    id	 CI.&id ({SI}),
+    val	 CI.&Type ({SI}{@id})
+}
+
+U2 ::= SEQUENCE {
+    id	 CI.&id ({SI}),
+    val	 CI.&Type ({SI}{@id})
+}
+
+N1 ::= SEQUENCE {
+    id	 SEQUENCE {
+        a	 INTEGER
+    },
+    e	 ENUMERATED {
+        p,    
+        q
+    }
+}
+
+N2 ::= SEQUENCE {
+    id	 SEQUENCE {
+        a	 INTEGER
+    },
+    e	 ENUMERATED {
+        p,    
+        q
+    }
+}
+
+CN ::= CLASS {
+    &v	 SEQUENCE {
+            a	 SEQUENCE {
+                x	 INTEGER (1..5)
+            },        
+            b	 ENUMERATED {
+                p,            
+                q
+            }
+        } UNIQUE,
+    &Type	
+}
+
+SN CN ::= {{ &v { a { x 1 }, b p }, &Type BOOLEAN } | { &v { a { x 2 }, b q }, &Type INTEGER }}
+
+CM ::= CLASS {
+    &v	 SEQUENCE {
+            a	 SEQUENCE {
+                x	 INTEGER (1..5)
+            },        
+            b	 ENUMERATED {
+                p,            
+                q
+            }
+        } UNIQUE,
+    &Type	
+}
+
+SM CM ::= {{ &v { a { x 1 }, b p }, &Type BOOLEAN },...}
+
+W1 ::= SEQUENCE {
+    id	 CN.&v ({SN}),
+    val	 CN.&Type ({SN}{@id})
+}
+
+W2 ::= SEQUENCE {
+    id	 CM.&v ({SM}),
+    val	 CM.&Type ({SM}{@id})
+}
+
+W3 ::= SEQUENCE {
+    id	 CN.&v ({SN}),
+    val	 CN.&Type ({SN}{@id})
+}
+
+END
+
+M1161B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CB ::= CLASS {
+    &v	 SEQUENCE {
+            a	 INTEGER
+        } UNIQUE,
+    &Type	
+}
+
+SB CB ::= {{ &v { a 1 }, &Type BOOLEAN } | { &v { a 2 }, &Type INTEGER }}
+
+V1 ::= SEQUENCE {
+    id	 CB.&v ({SB}),
+    val	 CB.&Type ({SB}{@id})
+}
+
+V2 ::= SEQUENCE {
+    id	 CB.&v ({SB}),
+    val	 CB.&Type ({SB}{@id})
+}
+
+END

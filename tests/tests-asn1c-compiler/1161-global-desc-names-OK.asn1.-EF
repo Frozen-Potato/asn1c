@@ -1,0 +1,158 @@
+M1161 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CQ ::= CLASS {
+    &v	 SEQUENCE {
+            a	 [0] IMPLICIT INTEGER
+        } UNIQUE,
+    &Type	 ANY
+}
+
+SQ CQ ::= {{ &v { a 1 }, &Type BOOLEAN } | { &v { a 2 }, &Type INTEGER }}
+
+CE ::= CLASS {
+    &v	 SEQUENCE {
+            a	 [0] IMPLICIT INTEGER
+        } UNIQUE,
+    &Type	 ANY
+}
+
+SE CE ::= {{ &v { a 1 }, &Type BOOLEAN },...}
+
+CT ::= CLASS {
+    &v	 SET {
+            a	 [0] IMPLICIT INTEGER,        
+            b	 [1] IMPLICIT BOOLEAN
+        } UNIQUE,
+    &Type	 ANY
+}
+
+ST CT ::= {{ &v { a 1, b TRUE }, &Type BOOLEAN } | { &v { a 2, b FALSE }, &Type INTEGER }}
+
+T1 ::= SEQUENCE {
+    id	 [0] IMPLICIT CQ.&v ({SQ}),
+    val	 [1] EXPLICIT CQ.&Type ({SQ}{@id})
+}
+
+T2 ::= SEQUENCE {
+    id	 [0] IMPLICIT CE.&v ({SE}),
+    val	 [1] EXPLICIT CE.&Type ({SE}{@id})
+}
+
+T3 ::= SET {
+    id	 [0] IMPLICIT CT.&v ({ST}),
+    val	 [1] EXPLICIT CT.&Type ({ST}{@id})
+}
+
+T4 ::= SEQUENCE {
+    id	 [0] IMPLICIT CQ.&v ({SQ}),
+    val	 [1] EXPLICIT CQ.&Type ({SQ}{@id})
+}
+
+CI ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	 ANY
+}
+
+SI CI ::= {{ &id 1, &Type BOOLEAN } | { &id 2, &Type INTEGER }}
+
+U1 ::= SEQUENCE {
+    id	 [0] IMPLICIT CI.&id ({SI}),
+    val	 [1] EXPLICIT CI.&Type ({SI}{@id})
+}
+
+U2 ::= SEQUENCE {
+    id	 [0] IMPLICIT CI.&id ({SI}),
+    val	 [1] EXPLICIT CI.&Type ({SI}{@id})
+}
+
+N1 ::= SEQUENCE {
+    id	 [0] IMPLICIT SEQUENCE {
+        a	 [0] IMPLICIT INTEGER
+    },
+    e	 [1] IMPLICIT ENUMERATED {
+        p(0),    
+        q(1)
+    }
+}
+
+N2 ::= SEQUENCE {
+    id	 [0] IMPLICIT SEQUENCE {
+        a	 [0] IMPLICIT INTEGER
+    },
+    e	 [1] IMPLICIT ENUMERATED {
+        p(0),    
+        q(1)
+    }
+}
+
+CN ::= CLASS {
+    &v	 SEQUENCE {
+            a	 [0] IMPLICIT SEQUENCE {
+                x	 [0] IMPLICIT INTEGER (1..5)
+            },        
+            b	 [1] IMPLICIT ENUMERATED {
+                p(0),            
+                q(1)
+            }
+        } UNIQUE,
+    &Type	 ANY
+}
+
+SN CN ::= {{ &v { a { x 1 }, b p }, &Type BOOLEAN } | { &v { a { x 2 }, b q }, &Type INTEGER }}
+
+CM ::= CLASS {
+    &v	 SEQUENCE {
+            a	 [0] IMPLICIT SEQUENCE {
+                x	 [0] IMPLICIT INTEGER (1..5)
+            },        
+            b	 [1] IMPLICIT ENUMERATED {
+                p(0),            
+                q(1)
+            }
+        } UNIQUE,
+    &Type	 ANY
+}
+
+SM CM ::= {{ &v { a { x 1 }, b p }, &Type BOOLEAN },...}
+
+W1 ::= SEQUENCE {
+    id	 [0] IMPLICIT CN.&v ({SN}),
+    val	 [1] EXPLICIT CN.&Type ({SN}{@id})
+}
+
+W2 ::= SEQUENCE {
+    id	 [0] IMPLICIT CM.&v ({SM}),
+    val	 [1] EXPLICIT CM.&Type ({SM}{@id})
+}
+
+W3 ::= SEQUENCE {
+    id	 [0] IMPLICIT CN.&v ({SN}),
+    val	 [1] EXPLICIT CN.&Type ({SN}{@id})
+}
+
+END
+
+M1161B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CB ::= CLASS {
+    &v	 SEQUENCE {
+            a	 [0] IMPLICIT INTEGER
+        } UNIQUE,
+    &Type	 ANY
+}
+
+SB CB ::= {{ &v { a 1 }, &Type BOOLEAN } | { &v { a 2 }, &Type INTEGER }}
+
+V1 ::= SEQUENCE {
+    id	 [0] IMPLICIT CB.&v ({SB}),
+    val	 [1] EXPLICIT CB.&Type ({SB}{@id})
+}
+
+V2 ::= SEQUENCE {
+    id	 [0] IMPLICIT CB.&v ({SB}),
+    val	 [1] EXPLICIT CB.&Type ({SB}{@id})
+}
+
+END

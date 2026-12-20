@@ -1,0 +1,44 @@
+M1160 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Rf ::= REAL (0..10)
+
+C ::= CLASS {
+    &v	 Rf UNIQUE,
+    &Type	
+}
+
+S C ::= {{ &v 1.5, &Type BOOLEAN } | { &v 2.5, &Type INTEGER }}
+
+P ::= SEQUENCE {
+    id	 C.&v ({S}),
+    val	 C.&Type ({S}{@id})
+}
+
+PL ::= SEQUENCE {
+    ids	 SEQUENCE OF C.&v ({S})
+}
+
+PO ::= SEQUENCE {
+    id	 C.&v ({S}) OPTIONAL,
+    val	 C.&Type ({S}{@id}) OPTIONAL
+}
+
+PD ::= SEQUENCE {
+    id	 C.&v ({S}) DEFAULT 2.500000,
+    val	 C.&Type ({S}{@id})
+}
+
+CN ::= CLASS {
+    &v	 REAL UNIQUE,
+    &Type	
+}
+
+SN CN ::= {{ &v 1.5, &Type BOOLEAN } | { &v 2.5, &Type INTEGER }}
+
+PN ::= SEQUENCE {
+    id	 CN.&v ({SN}),
+    val	 CN.&Type ({SN}{@id})
+}
+
+END

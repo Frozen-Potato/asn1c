@@ -1,0 +1,23 @@
+-- OK: Everything is fine
+
+-- Row 504: -fwide-types and a value field whose REAL type a range narrows.
+-- The member check holds the value in a double and reads the REAL_t with
+-- asn_REAL2double (X.680 51.4, 51.2), as the check of a plain REAL member.
+
+M1160 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Rf ::= REAL (0..10)
+C ::= CLASS { &v Rf UNIQUE, &Type }
+S C ::= { { &v 1.5, &Type BOOLEAN } | { &v 2.5, &Type INTEGER } }
+
+P ::= SEQUENCE { id C.&v({S}), val C.&Type({S}{@id}) }
+PL ::= SEQUENCE { ids SEQUENCE OF C.&v({S}) }
+PO ::= SEQUENCE { id C.&v({S}) OPTIONAL, val C.&Type({S}{@id}) OPTIONAL }
+PD ::= SEQUENCE { id C.&v({S}) DEFAULT 2.5, val C.&Type({S}{@id}) }
+
+-- a REAL without a range
+CN ::= CLASS { &v REAL UNIQUE, &Type }
+SN CN ::= { { &v 1.5, &Type BOOLEAN } | { &v 2.5, &Type INTEGER } }
+PN ::= SEQUENCE { id CN.&v({SN}), val CN.&Type({SN}{@id}) }
+
+END

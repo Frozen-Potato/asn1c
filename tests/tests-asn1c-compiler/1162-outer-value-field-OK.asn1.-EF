@@ -1,0 +1,96 @@
+M1162 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &n	 INTEGER,
+    &Type	 ANY
+}
+
+S C ::= {{ &id 1, &n 5, &Type BOOLEAN } | { &id 2, &n 6, &Type INTEGER }}
+
+Nest ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    inn	 [1] IMPLICIT SEQUENCE {
+        n	 [0] IMPLICIT C.&n ({S}{@..id})
+    }
+}
+
+NestS ::= SET {
+    id	 [0] IMPLICIT C.&id ({S}),
+    inn	 [1] IMPLICIT SET {
+        n	 [0] IMPLICIT C.&n ({S}{@..id})
+    }
+}
+
+Deep ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    a	 [1] IMPLICIT SEQUENCE {
+        b	 [0] IMPLICIT SEQUENCE {
+            n	 [0] IMPLICIT C.&n ({S}{@...id})
+        }
+    }
+}
+
+Lst ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    l	 [1] IMPLICIT SEQUENCE OF SEQUENCE {
+            n	 [0] IMPLICIT C.&n ({S}{@...id})
+        }
+}
+
+Cho ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    c	 [1] EXPLICIT CHOICE {
+        x	 [0] IMPLICIT INTEGER,    
+        y	 [1] IMPLICIT SEQUENCE {
+            n	 [0] IMPLICIT C.&n ({S}{@...id})
+        }
+    }
+}
+
+Opt ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}) OPTIONAL,
+    inn	 [1] IMPLICIT SEQUENCE {
+        n	 [0] IMPLICIT C.&n ({S}{@..id})
+    }
+}
+
+Aft ::= SEQUENCE {
+    inn	 [0] IMPLICIT SEQUENCE {
+        n	 [0] IMPLICIT C.&n ({S}{@..id})
+    },
+    id	 [1] IMPLICIT C.&id ({S})
+}
+
+AftS ::= SET {
+    inn	 [0] IMPLICIT SEQUENCE {
+        n	 [0] IMPLICIT C.&n ({S}{@..id})
+    },
+    id	 [1] IMPLICIT C.&id ({S})
+}
+
+CQ ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 SEQUENCE {
+            a	 [0] IMPLICIT INTEGER
+        }
+}
+
+SQ CQ ::= {{ &id 1, &v { a 11 } } | { &id 2, &v { a 12 } }}
+
+Wq ::= SEQUENCE {
+    id	 [0] IMPLICIT CQ.&id ({SQ}),
+    inn	 [1] IMPLICIT SEQUENCE {
+        n	 [0] IMPLICIT CQ.&v ({SQ}{@..id})
+    }
+}
+
+Opn ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    inn	 [1] IMPLICIT SEQUENCE {
+        t	 [0] EXPLICIT C.&Type ({S}{@..id})
+    }
+}
+
+END
