@@ -1,0 +1,8 @@
+-- Fixer refuses: an information object set is no element of a subtype
+-- constraint (X.680 51.2, 51.3, X.683 9.2, 9.3).
+OsSubtype1132 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL1132 ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	A1132 { INTEGER : x, INTEGER : y } CL1132 ::= { { ID x TYPE BOOLEAN } | { ID y TYPE INTEGER } }
+	T1132 ::= INTEGER (A1132{3, 4})
+END

@@ -1,0 +1,6 @@
+-- Fixer refuses: a class written in place and a parameterized class are named
+-- with capital letters, digits and hyphens only (X.681 7.1, 9.1).
+ClassName1130b DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	Pc1130 { T } ::= CLASS { &v T UNIQUE, &Type }
+END

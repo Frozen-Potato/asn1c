@@ -283,6 +283,48 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	assert(expr->parent_expr == 0);
 
 	/*
+	 * The governor of a parameter is a type or a class (X.683 8.3): its
+	 * name shall be defined, in the module of the assignment or imported
+	 * into it, or be an earlier dummy reference.
+	 */
+	{
+		int pi, pj;
+		for(pi = 0; pi < expr->lhs_params->params_count; pi++) {
+			const struct asn1p_param_s *pm = &expr->lhs_params->params[pi];
+			const char *name;
+			asn1p_module_t *mod = expr->module ? expr->module : arg->mod;
+			int hops, found = 0;
+			if(!pm->governor || pm->governor->comp_count != 1) continue;
+			/* a built-in type has no name to look up */
+			if(pm->governor_expr
+			   && pm->governor_expr->expr_type != A1TC_REFERENCE)
+				continue;
+			name = pm->governor->components[0].name;
+			for(pj = 0; pj < expr->lhs_params->params_count; pj++)
+				if(expr->lhs_params->params[pj].argument
+				   && !strcmp(expr->lhs_params->params[pj].argument, name))
+					found = 1;
+			for(hops = 0; hops < 8 && mod && !found; hops++) {
+				if(asn1f_lookup_in_module(mod, name)) found = 1;
+				else mod = asn1f_lookup_in_imports(arg, mod, name);
+			}
+			if(found) continue;
+			if(!(expr->_mark & TM_BROKEN)) {
+				expr->_mark |= TM_BROKEN;
+				FATAL("The governor \"%s\" of the parameter \"%s\" "
+				      "of \"%s\" at line %d is not defined: it shall "
+				      "be a type or a class (X.683 8.3)", name,
+				      pm->argument ? pm->argument : "?",
+				      expr->Identifier, expr->_lineno);
+			}
+			if(arg->expr && arg->expr != expr)
+				arg->expr->_mark |= TM_BROKEN;
+			errno = EPERM;
+			return NULL;
+		}
+	}
+
+	/*
 	 * NULL as the actual parameter of a parameter without a governor is
 	 * the type NULL (X.683 9.6: the Parameter decides the form of the
 	 * ActualParameter; X.680 9.1, 9.2); the grammar reads the keyword
@@ -571,7 +613,11 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 
 static int
 compare_specializations(const asn1p_expr_t *a, const asn1p_expr_t *b) {
-    return asn1p_expr_compare(a, b);
+    /* NOT-A-NUMBER written twice is one value, so one instance */
+    int prev = asn1p_value_set_nan_same(1);
+    int ret = asn1p_expr_compare(a, b);
+    asn1p_value_set_nan_same(prev);
+    return ret;
 }
 
 /* Automatic tagging is selected from the template's root components. */

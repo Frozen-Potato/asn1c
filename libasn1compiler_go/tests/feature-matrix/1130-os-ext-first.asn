@@ -1,0 +1,8 @@
+-- Row 489: an object set that starts with the extension marker (X.681 12.3).
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+A CL ::= { { ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER } }
+S CL ::= { ..., A }
+T ::= SEQUENCE { id CL.&id({S}), v CL.&Type({S}{@id}) }
+U ::= SEQUENCE { id CL.&id({ ..., A }) }
+END

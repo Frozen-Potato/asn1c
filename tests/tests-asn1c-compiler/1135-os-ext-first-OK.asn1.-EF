@@ -1,0 +1,53 @@
+OsExtFirst1135 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL1135 ::= CLASS {
+    &id	 INTEGER (1..20) UNIQUE,
+    &Type	 ANY
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+A1135 CL1135 ::= {{ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER }}
+
+B1135 CL1135 ::= {{ ID 3 TYPE BOOLEAN }}
+
+PA1135{INTEGER:x} ::= CL1135 (CONSTRAINED BY { --PSET-- {  ID x TYPE NULL } })
+
+S1135 CL1135 ::= {...,({ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER })}
+
+S1135b CL1135 ::= {...,({ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER }) ^ ({ ID 3 TYPE BOOLEAN })}
+
+S1135c CL1135 ::= {({ ID 3 TYPE BOOLEAN }),...,({ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER })}
+
+S1135d CL1135 ::= {..., PA1135{7}}
+
+S1135e CL1135 ::= {...}
+
+T1135 ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1135.&id ({S1135}),
+    v	 [1] EXPLICIT CL1135.&Type ({S1135}{@id})
+}
+
+T1135b ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1135.&id ({ObjectSet-15-1})
+}
+
+T1135c ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1135.&id ({ObjectSet-16-2})
+}
+
+T1135d ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1135.&id ({ObjectSet-17-3})
+}
+
+T1135e ::= SEQUENCE {
+    id	 [0] IMPLICIT CL1135.&id ({S1135d})
+}
+
+ObjectSet-15-1 CL1135 ::= {...,({ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER }) ^ ({ ID 3 TYPE BOOLEAN })}
+
+ObjectSet-16-2 CL1135 ::= {...,({ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER })}
+
+ObjectSet-17-3 CL1135 ::= {...,({  ID  9  TYPE NULL })}
+
+END

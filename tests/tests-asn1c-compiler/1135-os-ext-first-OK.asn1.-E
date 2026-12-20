@@ -1,0 +1,47 @@
+OsExtFirst1135 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL1135 ::= CLASS {
+    &id	 INTEGER (1..20) UNIQUE,
+    &Type	
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+A1135 CL1135 ::= {{ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER }}
+
+B1135 CL1135 ::= {{ ID 3 TYPE BOOLEAN }}
+
+PA1135{INTEGER:x} ::= CL1135 (CONSTRAINED BY { --PSET-- {  ID x TYPE NULL } })
+
+S1135 CL1135 ::= {..., A1135}
+
+S1135b CL1135 ::= {..., A1135 ^  B1135}
+
+S1135c CL1135 ::= { B1135,..., A1135}
+
+S1135d CL1135 ::= {..., PA1135{7}}
+
+S1135e CL1135 ::= {...}
+
+T1135 ::= SEQUENCE {
+    id	 CL1135.&id ({S1135}),
+    v	 CL1135.&Type ({S1135}{@id})
+}
+
+T1135b ::= SEQUENCE {
+    id	 CL1135.&id (CONSTRAINED BY { --OBJSET-- ... ,  A1135 ^ B1135 })
+}
+
+T1135c ::= SEQUENCE {
+    id	 CL1135.&id (CONSTRAINED BY { --OBJSET-- ... ,  A1135 })
+}
+
+T1135d ::= SEQUENCE {
+    id	 CL1135.&id (CONSTRAINED BY { --OBJSET-- ... ,  PA1135{9} })
+}
+
+T1135e ::= SEQUENCE {
+    id	 CL1135.&id ({S1135d})
+}
+
+END

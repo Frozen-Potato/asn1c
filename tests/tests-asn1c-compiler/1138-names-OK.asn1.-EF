@@ -1,0 +1,69 @@
+Names1138 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CE1138 ::= CLASS {
+    &id	 INTEGER (1..20) UNIQUE,
+    &Type	 ANY
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+CY1138 ::= CE1138
+
+PC1138{T} ::= CLASS {
+    &v	 T UNIQUE
+}
+
+PQ1138{T} ::= PC1138{ T}
+
+CX1138 ::= PC1138{ INTEGER}
+
+Cp1138 ::= INTEGER
+
+Cq1138 ::= SEQUENCE {
+    a	 [0] IMPLICIT Cp1138
+}
+
+Gov1138 ::= INTEGER (0..9)
+
+W1138{T} ::= SEQUENCE {
+    f	 T
+}
+
+V1138{Gov1138:g} ::= SEQUENCE {
+    f	 INTEGER (g)
+}
+
+U1138 ::= W1138{ Gov1138}
+
+U1138b ::= V1138{3}
+
+OA1138 CY1138 ::= {{ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER }}
+
+PA1138{INTEGER:x, INTEGER:y} ::= CY1138 (CONSTRAINED BY { --PSET-- {  ID x TYPE BOOLEAN } | { ID y TYPE INTEGER } })
+
+VV1138 INTEGER ::= {1 | 2 | 3}
+
+PVS1138{INTEGER:x} ::= INTEGER (x |  VV1138)
+
+v1138 INTEGER ::= 7
+
+T1138 ::= SEQUENCE {
+    id	 [0] IMPLICIT CY1138.&id ({OA1138}),
+    v	 [1] EXPLICIT CY1138.&Type ({OA1138}{@id})
+}
+
+T1138b ::= SEQUENCE {
+    id	 [0] IMPLICIT CY1138.&id ({ObjectSet-26-1})
+}
+
+T1138c ::= INTEGER ((1 | 2 | 3) (1 | 2 | 3) (1 | 2 | 3) EXCEPT 3)
+
+T1138d ::= INTEGER ((7 | (1 | 2 | 3) (1 | 2 | 3) (1 | 2 | 3) (1 | 2 | 3)))
+
+T1138e ::= SEQUENCE {
+    a	 [0] IMPLICIT INTEGER (ALL EXCEPT (1 | 2 | 3) (1 | 2 | 3) (1 | 2 | 3))
+}
+
+ObjectSet-26-1 CY1138 ::= {({ ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER }) | ({  ID  5  TYPE BOOLEAN } | { ID   6  TYPE INTEGER })}
+
+END

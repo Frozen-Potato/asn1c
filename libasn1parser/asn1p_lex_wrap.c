@@ -222,11 +222,15 @@ table_object_set(void) {
 	const char *s1, *s2 = "", *s3 = "";
 	char *tupletext = NULL;
 	int t2_closed = 0;
+	int t4 = 0, t4_brace = 0;
+	YYSTYPE lv4;
+	char *text4 = NULL;
 	YYSTYPE none;
 
 	memset(&none, 0, sizeof(none));
 	memset(&lv2, 0, sizeof(lv2));
 	memset(&lv3, 0, sizeof(lv3));
+	memset(&lv4, 0, sizeof(lv4));
 	t1 = asn1p_lex_raw();
 	lv1 = asn1p_lval;
 	raw1 = strdup(asn1p_lexer_yytext());
@@ -264,6 +268,19 @@ table_object_set(void) {
 				free(raw3);
 				return r;
 			}
+			if(is_refname(t3)) {
+				/*
+				 * "M.A{3}", "M.A{3, 4}": the actual parameters of
+				 * the set follow the external reference (X.683 9.2).
+				 */
+				t4 = asn1p_lex_raw();
+				lv4 = asn1p_lval;
+				if(t4 == '{') {
+					t4_brace = 1;
+				} else if(t4 == TOK_tuple || t4 == TOK_quadruple) {
+					text4 = strdup(asn1p_lexer_yytext());
+				}
+			}
 		}
 		if((t2 == TOK_tuple || t2 == TOK_quadruple) && raw2) {
 			/*
@@ -278,6 +295,22 @@ table_object_set(void) {
 		} else {
 			s2 = token_text(t2, &lv2);
 		}
+	} else if(t1 == TOK_ThreeDots) {
+		/*
+		 * "{ ..., Additional }": the extension marker first, then the
+		 * additional elements (X.681 12.3 ObjectSetSpec).
+		 */
+		t2 = asn1p_lex_raw();
+		lv2 = asn1p_lval;
+		raw2 = strdup(asn1p_lexer_yytext());
+		if(t2 != ',') {
+			int r = push_braced_value_opaque(
+				t1, &lv1, raw1, t2, &lv2, raw2, 0, NULL, NULL);
+			free(raw1);
+			free(raw2);
+			return r;
+		}
+		s2 = token_text(t2, &lv2);
 	} else if(t1 != '(' && t1 != '{' && t1 != TOK_ALL) {
 		if(t1 == TOK_identifier) {
 			q_push(t1, &lv1);
@@ -309,6 +342,14 @@ table_object_set(void) {
 		append(&text, &len, " ");
 		append(&text, &len, s3);
 	}
+	if(t4_brace) {
+		append(&text, &len, " {");
+		asn1p_lexer_hack_push_opaque_state();
+	} else if(text4) {
+		append(&text, &len, " ");
+		append(&text, &len, text4);
+	}
+	free(text4);
 	append(&text, &len, " ");
 	if(t1 == '{') asn1p_lexer_hack_push_opaque_state();
 	if(t2 == '{' && !t2_closed) asn1p_lexer_hack_push_opaque_state();
@@ -326,6 +367,8 @@ table_object_set(void) {
 		q_push(TOK_BY, &none);
 		q_push('{', &none);
 		q_push(TOK_opaque, &lv);
+		if(t4 && !t4_brace && !(t4 == TOK_tuple || t4 == TOK_quadruple))
+			q_push(t4, &lv4);
 	}
 	objset_open = 1;
 	return TOK_CONSTRAINED;
@@ -387,7 +430,8 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 		int tb = asn1p_lex_raw();
 		b = asn1p_lval;
 		s1 = token_text(tb, &b);
-		if(!s1 || (tb != '(' && tb != '{' && !is_refname(tb))) {
+		if(!s1 || (tb != '(' && tb != '{' && tb != TOK_ThreeDots
+		   && !is_refname(tb))) {
 			if(n < 38) { tk[n] = tb; lvs[n] = b; rts[n] = NULL; n++; }
 			goto fail;
 		}

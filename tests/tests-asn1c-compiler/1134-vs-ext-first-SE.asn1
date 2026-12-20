@@ -1,0 +1,6 @@
+-- Fixer refuses: a value set has the extension marker after its root elements
+-- (X.680 50.1); only an object set can start with it (X.681 12.3).
+VsExtFirst1134 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	VS1134 INTEGER ::= { ..., 1 | 2 }
+END

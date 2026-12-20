@@ -944,6 +944,13 @@ get_reference_from(asn1p_constraint_t *ct) {
     return NULL;
 }
 
+/* The name of the type or member a constraint is written for. */
+static const char *
+owner_name(const asn1p_expr_t *expr) {
+    while(expr && !expr->Identifier) expr = expr->parent_expr;
+    return expr ? expr->Identifier : "the type";
+}
+
 static int
 constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
     asn1p_constraint_t *ct_expr;
@@ -968,26 +975,31 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct) {
         arg_t tmparg;
 
         asn1p_value_t *subtype = ct->containedSubtype;
-        if(arg->expr->meta_type == AMT_VALUESET) {
+        {
             /*
-             * An element of a value set is a value or a type (X.680 51.2):
-             * the name of an information object set or object, which has
-             * parameters or not (X.683 9.2, 9.3, 9.4), is neither.
+             * An element of a value set or of a subtype constraint is a
+             * value, a value set or a type (X.680 51.2, 51.3): the name of
+             * an information object set or object, which has parameters or
+             * not (X.683 9.2, 9.3, 9.4), is none of them.
              */
             asn1p_expr_t *gov;
             int kind;
-            if(arg->expr->_mark & TM_BROKEN) return -1;
+            int is_vs = arg->expr->meta_type == AMT_VALUESET;
+            if(is_vs && (arg->expr->_mark & TM_BROKEN)) return -1;
             gov = asn1f_find_terminal_type(arg, arg->expr);
-            kind = (gov && gov->meta_type != AMT_OBJECTCLASS)
+            kind = (gov && gov->meta_type != AMT_OBJECTCLASS
+                    && (is_vs || !arg->expr->ioc_table))
                    ? asn1f_ref_names_object_or_set(arg, get_reference_from(ct))
                    : 0;
+            if(kind && (arg->expr->_mark & TM_BROKEN)) return -1;
             if(kind) {
                 FATAL("\"%s\" at line %d is an information object%s, not a "
                       "value set or a type: it cannot be an element of the "
-                      "value set %s (X.680 16.7, 51.2, X.683 9.2, 9.3)",
+                      "%s %s (X.680 16.7, 51.2, X.683 9.2, 9.3)",
                       asn1f_printable_reference(get_reference_from(ct)),
                       ct->_lineno, kind == 1 ? " set" : "",
-                      arg->expr->Identifier);
+                      is_vs ? "value set" : "constraint of",
+                      owner_name(arg->expr));
                 arg->expr->_mark |= TM_BROKEN;
                 return -1;
             }

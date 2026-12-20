@@ -2377,6 +2377,13 @@ VSElementSetSpecs:
 		ct = $$;
 		CONSTRAINT_INSERT($$, ACT_CA_CSV, ct, $5);
 	}
+	/* X.681 12.3: ObjectSetSpec ::= "..." "," AdditionalElementSetSpec */
+	| TOK_ThreeDots ',' VSElementSetSpec {
+		asn1p_constraint_t *ct;
+		ct = asn1p_constraint_new(yylineno, currentModule);
+		ct->type = ACT_EL_EXT;
+		CONSTRAINT_INSERT($$, ACT_CA_CSV, ct, $3);
+	}
 	;
 
 VSElementSetSpec:

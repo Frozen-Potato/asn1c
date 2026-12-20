@@ -1,0 +1,13 @@
+-- Row 490: an external reference to a parameterized object set (X.683 9.2).
+M2 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS CL, A, B FROM M1;
+S CL ::= { M1.A{3} | B }
+T ::= SEQUENCE { id CL.&id({S}), v CL.&Type({S}{@id}) }
+U ::= SEQUENCE { id CL.&id({ M1.A{5} }) }
+END
+M1 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+EXPORTS ALL;
+CL ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+A { INTEGER : x } CL ::= { { ID x TYPE BOOLEAN } }
+B CL ::= { { ID 9 TYPE NULL } }
+END

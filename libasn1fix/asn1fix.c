@@ -4,6 +4,9 @@
 #include <asn1_buffer.h>
 #include <limits.h>
 
+static int check_class_name(arg_t *arg);
+static int check_value_set_marker_first(arg_t *arg);
+
 /* Print everything to stderr */
 static void _default_error_logger(int _severity, const char *fmt, ...);
 
@@ -139,6 +142,17 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
         asn1_namespace_free(arg.ns);
         arg.ns = 0;
     }
+    /* The name of an information object class has no lower-case letters. */
+    TQ_FOR(arg.mod, &(asn->modules), mod_next) {
+        asn1p_expr_t *expr;
+        arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
+        TQ_FOR(expr, &arg.mod->members, next) {
+            arg.expr = expr;
+            if(check_class_name(&arg) == -1) fatals++;
+        }
+        asn1_namespace_free(arg.ns);
+        arg.ns = 0;
+    }
     /* Specializations made during phase II (both phases). */
     ret = asn1f_fix_late_specializations(&arg, 1);
     if(ret == -1) fatals++;
@@ -219,6 +233,107 @@ asn1f_mark_instance_name_clashes(asn1p_t *asn) {
 }
 
 /*
+ * The assignment a reference names, following the names of type
+ * references (also imported) without instantiating anything. The result is
+ * the class definition when the chain ends in one, NULL otherwise.
+ */
+static asn1p_expr_t *
+class_of_reference_chain(arg_t *arg, asn1p_expr_t *target) {
+	asn1p_module_t *mod = arg->mod;
+	int hops;
+
+	for(hops = 0; hops < 16 && target; hops++) {
+		const char *name;
+		asn1p_expr_t *next = NULL;
+		asn1p_module_t *m = mod;
+		int imp;
+		if(target->meta_type == AMT_OBJECTCLASS)
+			return target->expr_type == A1TC_CLASSDEF ? target : NULL;
+		if(target->meta_type != AMT_TYPE && target->meta_type != AMT_TYPEREF
+		   && !(hops == 0 && target->meta_type == AMT_VALUESET))
+			return NULL;
+		if(target->expr_type != A1TC_REFERENCE || !target->reference
+		   || target->reference->comp_count > 2
+		   || (target->reference->comp_count == 2
+		       && target->reference->components[1].name[0] == '&'))
+			return NULL;
+		if(target->reference->comp_count == 2) {
+			/* "M.CE": the class of the module M */
+			asn1p_module_t *xm;
+			name = target->reference->components[1].name;
+			TQ_FOR(xm, &arg->asn->modules, mod_next) {
+				if(!strcmp(xm->ModuleName,
+					   target->reference->components[0].name))
+					break;
+			}
+			if(!xm) return NULL;
+			next = asn1f_lookup_in_module(xm, name);
+			if(!next) return NULL;
+			mod = next->module ? next->module : xm;
+			target = next;
+			continue;
+		}
+		name = target->reference->components[0].name;
+		for(imp = 0; imp < 8 && m && !next; imp++) {
+			next = asn1f_lookup_in_module(m, name);
+			if(!next) m = asn1f_lookup_in_imports(arg, m, name);
+		}
+		if(!next) return NULL;
+		mod = next->module ? next->module : m;
+		target = next;
+	}
+	return NULL;
+}
+
+/*
+ * An objectclassreference has no lower-case letters (X.681 7.1), also when
+ * the class is only another name of a class or an instance of a
+ * parameterized class (X.681 9.1, X.683 9.2).
+ */
+static int
+check_class_name(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	const char *p;
+
+	/* A parameterized object set is written as a reference to its class. */
+	if(!expr->Identifier || expr->spec_index >= 0 || expr->constraints)
+		return 0;
+	for(p = expr->Identifier; *p && !islower((unsigned char)*p); p++)
+		;
+	if(!*p) return 0;
+	if(!class_of_reference_chain(arg, expr)) return 0;
+	FATAL("\"%s\" at line %d is the name of an information object class, "
+	      "which has no lower-case letters (X.681 7.1)",
+	      expr->Identifier, expr->_lineno);
+	return -1;
+}
+
+/*
+ * A value set has no "..." before its first element: ElementSetSpecs of
+ * X.680 50.1 has the extension marker after the root, only the object set
+ * of X.681 12.3 may start with it.
+ */
+static int
+check_value_set_marker_first(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	const asn1p_constraint_t *ct = expr->constraints;
+
+	if(expr->meta_type != AMT_VALUESET || expr->lhs_params || !ct
+	   || !expr->Identifier)
+		return 0;
+	if(ct->type == ACT_CA_SET && ct->el_count == 1) ct = ct->elements[0];
+	if(ct->type != ACT_CA_CSV || ct->el_count < 2
+	   || ct->elements[0]->type != ACT_EL_EXT)
+		return 0;
+	if(class_of_reference_chain(arg, expr)) return 0;
+	FATAL("The value set \"%s\" at line %d starts with the extension "
+	      "marker: only an information object set can (X.680 50.1, "
+	      "X.681 12.3)", expr->Identifier, ct->_lineno);
+	expr->_mark |= TM_BROKEN;
+	return -1;
+}
+
+/*
  * Check the internals of a single module.
  */
 static int
@@ -292,6 +407,12 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 		FATAL("Module %s defined with ambiguous encoding reference",
 			arg->mod->ModuleName);
 		RET2RVAL(-1, rvalue);
+	}
+
+	TQ_FOR(expr, &(arg->mod->members), next) {
+		arg->expr = expr;
+		ret = check_value_set_marker_first(arg);
+		RET2RVAL(ret, rvalue);
 	}
 
 	/*
@@ -5637,10 +5758,13 @@ asn1f_check_constraints(arg_t *arg) {
 			return -1;
 		}
 		if(range && range->empty_constraint) {
-			FATAL("Constraint set for \"%s\" at line %d is empty "
-				"(X.680 49.7, 51.4)",
-				arg->expr->Identifier ? arg->expr->Identifier : "?",
-				arg->expr->_lineno);
+			/* already refused with a more precise message */
+			if(!(arg->expr->_mark & TM_BROKEN)) {
+				FATAL("Constraint set for \"%s\" at line %d is empty "
+					"(X.680 49.7, 51.4)",
+					arg->expr->Identifier ? arg->expr->Identifier : "?",
+					arg->expr->_lineno);
+			}
 			asn1constraint_range_free(range);
 			return -1;
 		}

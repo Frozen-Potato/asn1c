@@ -1,0 +1,14 @@
+-- OK: the same value set of REAL values written twice, with NOT-A-NUMBER in
+-- it, is one instance (X.680 21.3). Plus zero and minus zero are two values.
+NanActual1139 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	F1139 { REAL (-1.0..10.0 | PLUS-INFINITY | MINUS-INFINITY | NOT-A-NUMBER):VS } ::= REAL (VS)
+	I1139a ::= F1139 { { NOT-A-NUMBER } }
+	I1139b ::= F1139 { { NOT-A-NUMBER } }
+	I1139c ::= F1139 { { 1.0 | NOT-A-NUMBER } }
+	I1139d ::= F1139 { { 1.0 | NOT-A-NUMBER } }
+	I1139e ::= F1139 { { 1.0 | PLUS-INFINITY } }
+	I1139f ::= F1139 { { 1.0 | PLUS-INFINITY } }
+	I1139g ::= F1139 { { 0 } }
+	I1139h ::= F1139 { { -0 } }
+END

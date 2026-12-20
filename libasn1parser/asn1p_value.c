@@ -438,6 +438,21 @@ real_integer_same(const asn1p_value_t *r, const asn1p_value_t *i) {
            && i->value.v_integer > -9007199254740992LL;
 }
 
+/*
+ * Whether NOT-A-NUMBER is equal to itself in the comparisons that follow:
+ * it is one abstract value (X.680 21.3), but the comparison of two doubles
+ * says it is not, so a comparison that asks for the identity of two values
+ * (the actual parameters of an instance) sets this.
+ */
+static int nan_is_same;
+
+int
+asn1p_value_set_nan_same(int same) {
+    int prev = nan_is_same;
+    nan_is_same = same;
+    return prev;
+}
+
 int
 asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
     if(a->type != b->type) {
@@ -465,7 +480,10 @@ asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
             return asn1p_real2_cmp(a->real_b2m, a->real_b2e, b->real_b2m,
                                    b->real_b2e) == 0 ? 0 : -1;
         }
-        if(a->value.v_double != b->value.v_double) return -1;
+        if(a->value.v_double != b->value.v_double
+           && !(nan_is_same && a->value.v_double != a->value.v_double
+                && b->value.v_double != b->value.v_double))
+            return -1;
         /*
          * Two realnumbers are two values when their digits differ although
          * they read back as one double (X.680 21.3, 21.8): 0.1 and

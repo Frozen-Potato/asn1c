@@ -1,0 +1,36 @@
+EnumActual1137 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+PC1137{T} ::= CLASS {
+    &v	 T UNIQUE,
+    &Type	
+}
+
+CP1137 ::= PC1137{ ENUMERATED {
+        p,    
+        q
+    }}
+
+SP1137 CP1137 ::= {{ &v q, &Type BOOLEAN } | { &v p, &Type INTEGER }}
+
+Prm1137 ::= SEQUENCE {
+    id	 CP1137.&v ({SP1137}),
+    val	 CP1137.&Type ({SP1137}{@id})
+}
+
+CQ1137 ::= PC1137{ ENUMERATED {
+        a(5),    
+        b(6),    
+        c(2),    
+        ...,    
+        d(7)
+    }}
+
+SQ1137 CQ1137 ::= {{ &v b, &Type BOOLEAN } | { &v d, &Type INTEGER } | { &v c, &Type NULL }}
+
+Prq1137 ::= SEQUENCE {
+    id	 CQ1137.&v ({SQ1137}),
+    val	 CQ1137.&Type ({SQ1137}{@id})
+}
+
+END

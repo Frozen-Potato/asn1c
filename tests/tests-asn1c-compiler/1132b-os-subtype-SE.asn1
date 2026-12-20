@@ -1,0 +1,8 @@
+-- Fixer refuses: the name of an information object set in a constraint of a
+-- member (X.680 51.2, 51.3).
+OsSubtype1132b DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL1132 ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	OA1132 CL1132 ::= { { ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER } }
+	T1132 ::= SEQUENCE { a INTEGER (1..4 | OA1132) }
+END

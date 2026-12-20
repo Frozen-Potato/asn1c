@@ -1,0 +1,10 @@
+-- Fixer refuses: the body of a parameterized value set names an information
+-- object set (X.680 51.2, X.683 9.2, 9.3).
+PvsObjSet1133 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL1133 ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	OA1133 CL1133 ::= { { ID 3 TYPE BOOLEAN } | { ID 4 TYPE INTEGER } }
+	PVS1133 { INTEGER : x } INTEGER ::= { x | OA1133 }
+	v1133 INTEGER ::= 1
+	T1133 ::= INTEGER (PVS1133{v1133})
+END

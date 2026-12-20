@@ -207,3 +207,6 @@ ioc-enum-key	OK
 1092-param-include	OK
 1110-wide-enum	OK
 1111-named-num-id	OK
+1130-os-ext-first	OK
+1131-ext-pset	OK
+1132-enum-actual	OK

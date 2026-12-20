@@ -1,4 +1,38 @@
 0.9.30-go.30:
+    * Fixed: asn1fix: the name of an information object class has no
+      lower-case letters: `Cp ::= CE`, `Cp ::= CLASS { ... }`, a parameterized
+      class and an instance of one with such a name are refused also when they
+      are unused (X.681 7.1; KNOWN-ISSUES row 484). A module that names a class
+      with lower-case letters is refused now. Test: check-1130.
+    * Fixed: asn1fix: a parameter whose governor is not defined (`W { Type : T
+      }`) is one message that names the governor and the line of the
+      parameterized assignment, not a stop of the C generator (X.683 8.3;
+      KNOWN-ISSUES row 493). Test: check-1130.
+    * Fixed: asn1fix: an information object set, parameterized or not, as an
+      element of the subtype constraint of a type or of a member, and in the
+      body of a parameterized value set, is one message with the line of the
+      use, as in a value set assignment (X.680 51.2, 51.3, X.683 9.2, 9.3;
+      KNOWN-ISSUES rows 491, 492). Test: check-1130.
+    * Fixed: asn1p: an object set that starts with the extension marker
+      (`S CL ::= { ..., A }`, `CL.&id({ ..., A ^ B })`) is accepted; the
+      elements after the marker are the additional elements and are in the C
+      table. A value set that starts with the marker is refused with one
+      message (X.681 12.3, X.680 50.1; KNOWN-ISSUES row 489). Test: check-1130,
+      1135.
+    * Fixed: asn1p: an external reference to a parameterized object set with
+      actual parameters (`CL.&id({ M1.A{3} })`, `S CL ::= { M1.A{3} }`) is
+      accepted and gives the C of the imported `A{3}` (X.683 9.2; KNOWN-ISSUES
+      row 490). Test: check-1130, 1136.
+    * Fixed: asn1fix: an ENUMERATED written in place as the actual parameter
+      of a parameterized class (`PC{ENUMERATED { p, q }}`) gives its numbers to
+      the identifiers of the key of the objects, as the named type does; the C
+      generator stopped with "Unrecognized value type" (X.680 20.3;
+      KNOWN-ISSUES row 481). Test: check-1130, 1137.
+    * Fixed: asn1fix: a value set of REAL values with NOT-A-NUMBER written
+      twice as the actual parameter of a parameterized type is one instance,
+      not one for each use of the value (X.680 21.3; KNOWN-ISSUES row 488).
+      The C of 507-valueset-gov-real-constr-OK has one specialization of
+      FRealSpec. Test: check-1130, 1139.
     * Fixed: Go backend: with -fwide-types ENUMERATED is generated as
       ENUMERATED_t: ENUMERATED.h is copied into the Go module and
       ENUMERATED_t is converted through asn_imax2INTEGER/asn_INTEGER2imax for

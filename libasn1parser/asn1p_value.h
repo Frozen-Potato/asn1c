@@ -169,6 +169,8 @@ asn1p_value_t *asn1p_value_clone_with_resolver(asn1p_value_t *,
 		asn1p_value_t *(*resolver)(asn1p_value_t *, void *rarg),
 		void *rarg);
 int asn1p_value_compare(const asn1p_value_t *, const asn1p_value_t *);
+/* NOT-A-NUMBER equals itself in the comparisons while set; the previous setting. */
+int asn1p_value_set_nan_same(int same);
 void asn1p_value_set_source(asn1p_value_t *, struct asn1p_module_s *, int line);
 
 #endif	/* ASN1_PARSER_VALUE_H */

@@ -1,0 +1,7 @@
+-- Row 481: an ENUMERATED written in place as the actual parameter of a class.
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+PC { T } ::= CLASS { &v T UNIQUE, &Type }
+CP ::= PC { ENUMERATED { p, q } }
+SP CP ::= { { &v q, &Type BOOLEAN } | { &v p, &Type INTEGER } }
+Prm ::= SEQUENCE { id CP.&v({SP}), val CP.&Type({SP}{@id}) }
+END

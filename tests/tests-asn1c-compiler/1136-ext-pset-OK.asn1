@@ -1,0 +1,20 @@
+-- OK: an external reference to a parameterized object set, with actual
+-- parameters, is an element of an object set (X.683 9.2).
+ExtPset1136b DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS CL1136, A1136, P1136, B1136 FROM ExtPset1136a;
+	S1136 CL1136 ::= { ExtPset1136a.A1136{3} }
+	S1136b CL1136 ::= { ExtPset1136a.P1136{3, 4} | B1136 }
+	T1136 ::= SEQUENCE { id CL1136.&id({ ExtPset1136a.A1136{3} }) }
+	T1136b ::= SEQUENCE { id CL1136.&id({ ExtPset1136a.P1136{3, 4} ^ B1136 }) }
+	T1136c ::= SEQUENCE { id CL1136.&id({ S1136 | ExtPset1136a.A1136{5} }) }
+END
+
+ExtPset1136a DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	EXPORTS ALL;
+	CL1136 ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	A1136 { INTEGER : x } CL1136 ::= { { ID x TYPE BOOLEAN } }
+	P1136 { INTEGER : x, INTEGER : y } CL1136 ::= { { ID x TYPE BOOLEAN } | { ID y TYPE INTEGER } }
+	B1136 CL1136 ::= { { ID 3 TYPE BOOLEAN } | { ID 9 TYPE NULL } }
+END

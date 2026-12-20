@@ -1,0 +1,8 @@
+-- Fixer refuses: the governor of a parameter is a type or a class (X.683 8.3);
+-- Type is not defined.
+GovUndef1131 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	W1131 { Type : T } ::= SEQUENCE { f T }
+	Q1131 ::= INTEGER
+	U1131 ::= W1131 { Q1131 }
+END

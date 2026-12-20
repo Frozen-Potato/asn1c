@@ -757,8 +757,17 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     const char *btxt;
     size_t blen;
 
-    if(ref->comp_count == 1)
+    if(ref->comp_count == 1) {
         pset = _asn1f_find_pset(arg, arg->mod, name, strlen(name), &pmod);
+    } else if(ref->comp_count == 2 && name[0] != '&') {
+        /* M.A { ... }: ExternalObjectSetReference (X.683 9.2, X.681 3.?) */
+        asn1p_module_t *xm;
+        const char *mname = ref->components[0].name;
+        TQ_FOR(xm, &arg->asn->modules, mod_next) {
+            if(!strcmp(xm->ModuleName, mname)) break;
+        }
+        if(xm) pset = _asn1f_find_pset(arg, xm, name, strlen(name), &pmod);
+    }
     if(!pset) {
         FATAL("\"%s\" at line %d in information object set %s is not a "
               "parameterized information object set (X.683 8.1)",
@@ -3128,7 +3137,28 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	       || type_expr->expr_type == ASN_BASIC_BIT_STRING)) {
 		const char *id = expr->value->value.reference->components[0].name;
 		asn1p_expr_t *m;
-		TQ_FOR(m, &(type_expr->members), next) {
+		asn1p_expr_t *numbered = NULL;
+		const asn1p_expr_t *list = type_expr;
+		/*
+		 * An ENUMERATED written as the actual parameter of a
+		 * parameterized class has no numbers yet (X.680 20.3, 20.4):
+		 * they are given in a copy that only this lookup reads.
+		 */
+		if(type_expr->expr_type == ASN_BASIC_ENUMERATED) {
+			TQ_FOR(m, &(type_expr->members), next) {
+				if(m->Identifier && m->expr_type == A1TC_UNIVERVAL
+				   && !m->value)
+					break;
+			}
+			if(m && (numbered = asn1p_expr_clone(type_expr, 0))) {
+				arg_t narg = *arg;
+				int saved_errno = errno;
+				narg.expr = numbered;
+				if(asn1f_fix_enum(&narg) == 0) list = numbered;
+				errno = saved_errno;
+			}
+		}
+		TQ_FOR(m, &(list->members), next) {
 			if(m->Identifier && m->expr_type == A1TC_UNIVERVAL
 			   && m->value && m->value->type == ATV_INTEGER
 			   && strcmp(m->Identifier, id) == 0) {
@@ -3141,6 +3171,7 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 				break;
 			}
 		}
+		if(numbered) asn1p_expr_free(numbered);
 	}
 
 	/*
@@ -3666,6 +3697,33 @@ _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
             j = i;
             while(j < len && _asn1f_isident((unsigned char)in[j])) j++;
             pset = _asn1f_find_pset(arg, ctx, in + i, j - i, &pmod);
+            if(!pset && isupper((unsigned char)in[i])) {
+                /*
+                 * "M.A { ... }": an external reference to a parameterized
+                 * object set of the module M (X.683 9.2, X.680 13.1).
+                 */
+                size_t k = j, e;
+                while(k < len && isspace((unsigned char)in[k])) k++;
+                if(k < len && in[k] == '.') {
+                    k++;
+                    while(k < len && isspace((unsigned char)in[k])) k++;
+                    e = k;
+                    while(e < len && _asn1f_isident((unsigned char)in[e])) e++;
+                    if(e > k && isupper((unsigned char)in[k])) {
+                        asn1p_module_t *xm;
+                        TQ_FOR(xm, &arg->asn->modules, mod_next) {
+                            if(strlen(xm->ModuleName) == j - i
+                               && !strncmp(xm->ModuleName, in + i, j - i))
+                                break;
+                        }
+                        if(xm) {
+                            pset = _asn1f_find_pset(arg, xm, in + k, e - k,
+                                                    &pmod);
+                            if(pset) j = e;
+                        }
+                    }
+                }
+            }
         } else {
             j = i + 1;
         }

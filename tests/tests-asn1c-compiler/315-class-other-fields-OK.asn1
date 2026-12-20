@@ -15,10 +15,10 @@ ModuleClassOtherFields
 	DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
-	Inner ::= CLASS { &key INTEGER UNIQUE }
-	in1 Inner ::= { &key 5 }
-	in2 Inner ::= { &key 6 }
-	InnerSet Inner ::= { in1 | in2 }
+	INNER ::= CLASS { &key INTEGER UNIQUE }
+	in1 INNER ::= { &key 5 }
+	in2 INNER ::= { &key 6 }
+	InnerSet INNER ::= { in1 | in2 }
 
 	-- no WITH SYNTAX: the DefaultSyntax
 	CL ::= CLASS {
@@ -26,8 +26,8 @@ BEGIN
 		&Value,
 		&vv	&Value OPTIONAL,
 		&Set	INTEGER (0..9) OPTIONAL,
-		&obj	Inner OPTIONAL,
-		&Objs	Inner OPTIONAL
+		&obj	INNER OPTIONAL,
+		&Objs	INNER OPTIONAL
 	}
 
 	S CL ::= {
@@ -43,8 +43,8 @@ BEGIN
 		&Value,
 		&vv	&Value OPTIONAL,
 		&Set	INTEGER (0..9) OPTIONAL,
-		&obj	Inner OPTIONAL,
-		&Objs	Inner OPTIONAL
+		&obj	INNER OPTIONAL,
+		&Objs	INNER OPTIONAL
 	} WITH SYNTAX {
 		ID &id VALUE &Value [VV &vv] [VSET &Set] [OBJ &obj] [OBJECTS &Objs]
 	}

@@ -1,0 +1,7 @@
+-- Fixer refuses: the name of an information object class has no lower-case
+-- letters (X.681 7.1), also when it is unused and only names a class.
+ClassName1130 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CE1130 ::= CLASS { &id INTEGER UNIQUE }
+	Cp1130 ::= CE1130
+END
