@@ -31,7 +31,10 @@ bad() {
 		[ $rc = 65 ] || { echo "FAIL: $file ($mode): rc=$rc"; fail=1; }
 		got=$(printf '%s\n' "$out" | grep -c '^FATAL')
 		[ "$got" = 1 ] || { echo "FAIL: $file ($mode): $got FATAL lines"; echo "$out"; fail=1; }
-		printf '%s\n' "$out" | grep -qF -- "FATAL: $want in $m/$file" || {
+		# The directory is not compared: MSYS2 gives a native program
+		# D:/a for the /d/a of the shell.
+		printf '%s\n' "$out" | tr -d '\r' | grep -F -- "FATAL: $want in " |
+			grep -q -- "/$file\$" || {
 			echo "FAIL: $file ($mode): no '$want'"; echo "$out"; fail=1; }
 		[ -z "$(ls -A "$tmp/c")" ] || { echo "FAIL: $file: wrote output"; fail=1; }
 	done
