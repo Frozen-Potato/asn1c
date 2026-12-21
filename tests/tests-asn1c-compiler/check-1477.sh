@@ -9,7 +9,7 @@ top_builddir="${top_builddir:-../..}"
 asn1c="$(cd "${top_builddir}" && pwd)/asn1c/asn1c"
 skel="$(cd "${top_srcdir}" && pwd)/skeletons"
 src="$(cd "${top_srcdir}" && pwd)/tests/tests-asn1c-compiler"
-cc="${CC:-cc}"
+cc="${CC:-cc}"	# may hold options (clang -std=gnu23): not quoted below
 
 base="$(pwd)/.t1477.$$"
 mkdir -p "$base" || exit 99
@@ -29,13 +29,13 @@ check() {	# name, the type
 	objs=
 	for f in "$d"/out/*.c; do
 		o="${f%.c}.o"
-		"$cc" -I"$d/out" -c "$f" -o "$o" > "$d/cc.log" 2>&1 || {
+		$cc -I"$d/out" -c "$f" -o "$o" > "$d/cc.log" 2>&1 || {
 			echo "FAIL: compile $(basename "$f") for $2"
 			cat "$d/cc.log"; fail=1; return; }
 		objs="$objs $o"
 	done
 	# shellcheck disable=SC2086
-	"$cc" -o "$d/out/prog" $objs -lm > "$d/ld.log" 2>&1 || {
+	$cc -o "$d/out/prog" $objs -lm > "$d/ld.log" 2>&1 || {
 		echo "FAIL: link $2"; cat "$d/ld.log"; fail=1; return; }
 }
 

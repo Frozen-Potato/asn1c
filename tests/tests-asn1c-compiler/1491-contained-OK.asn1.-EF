@@ -1,0 +1,286 @@
+M1491 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+I ::= INTEGER (1..9)
+
+I2 ::= INTEGER {
+    one(1),
+    two(2)
+} (1..2)
+
+Tg ::= [APPLICATION 3] IMPLICIT INTEGER (2..4)
+
+Ru ::= INTEGER ((1..9))
+
+Rn ::= INTEGER ((1..9))
+
+Rm ::= INTEGER (1..20 | (1..9))
+
+Ri ::= INTEGER (1..20 ^ (1..9))
+
+Re ::= INTEGER (1..20 EXCEPT (1..9))
+
+Ra ::= INTEGER (ALL EXCEPT (1..9))
+
+Rp ::= INTEGER (((1..9) | 12))
+
+Rs ::= INTEGER (0..30) ((1..9))
+
+Rt ::= INTEGER (1..5,...,(1..9))
+
+Rx ::= I2 ((2..4))
+
+Sz ::= OCTET STRING (SIZE((1..9)))
+
+Sz2 ::= SEQUENCE (SIZE((1..9))) OF BOOLEAN
+
+Se ::= SEQUENCE {
+    a	 [0] IMPLICIT INTEGER ((1..9)) OPTIONAL,
+    b	 [1] IMPLICIT INTEGER ((1..9)) DEFAULT 3
+}
+
+Wc ::= SEQUENCE (SIZE(1..2)) OF INTEGER
+
+Wc2 ::= Wc (WITH COMPONENT ((1..9)))
+
+Ws ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER,
+    y	 [1] IMPLICIT BOOLEAN
+}
+
+Ws2 ::= Ws (WITH COMPONENTS { x ((1..9)), y })
+
+Ws3 ::= Ws (WITH COMPONENTS { ..., x ((1..9)) })
+
+Ws4 ::= Ws ((WITH COMPONENTS { x ((1..9)), y }))
+
+Sx ::= SEQUENCE {
+    z	 [0] IMPLICIT OCTET STRING
+}
+
+Sx2 ::= Ws ( Sx)
+
+Ch ::= CHOICE {
+    a	 [0] IMPLICIT INTEGER,
+    b	 [1] IMPLICIT BOOLEAN
+}
+
+Ch2 ::= CHOICE {
+    c	 [0] IMPLICIT INTEGER,
+    d	 [1] IMPLICIT NULL
+}
+
+Ch3 ::= Ch ( Ch2)
+
+En ::= ENUMERATED {
+    p(0),
+    q(1),
+    r(2)
+}
+
+En2 ::= ENUMERATED {
+    s1(0),
+    s2(1)
+}
+
+En3 ::= En ( En2)
+
+Bs ::= BIT STRING {
+    f(0)
+} (SIZE(1..8))
+
+Bs2 ::= BIT STRING ((SIZE(1..8)))
+
+Os ::= OCTET STRING
+
+Os2 ::= OCTET STRING (SIZE(3) |  Os)
+
+Oi ::= OBJECT IDENTIFIER
+
+Oi2 ::= OBJECT IDENTIFIER ( Oi)
+
+Ro ::= RELATIVE-OID
+
+Ro2 ::= RELATIVE-OID ( Ro)
+
+Bo ::= BOOLEAN
+
+Bo2 ::= BOOLEAN ( Bo)
+
+Nu ::= NULL
+
+Nu2 ::= NULL ( Nu)
+
+Rl ::= REAL
+
+Rl2 ::= REAL ( Rl)
+
+Ia ::= IA5String (SIZE(1..4))
+
+Ia2 ::= IA5String ((SIZE(1..4)))
+
+Vs ::= VisibleString
+
+Is ::= ISO646String
+
+Vs2 ::= VisibleString ( Is)
+
+Is2 ::= ISO646String ( Vs)
+
+Gt ::= GeneralizedTime
+
+Ut ::= UTCTime
+
+Vs3 ::= VisibleString ( Gt)
+
+Gt2 ::= GeneralizedTime ( Vs)
+
+Ut2 ::= UTCTime ( Gt)
+
+Gs ::= GraphicString
+
+Od ::= ObjectDescriptor
+
+Gs2 ::= GraphicString ( Od)
+
+Od2 ::= ObjectDescriptor ( Gs)
+
+Tl ::= TeletexString
+
+T6 ::= T61String
+
+Tl2 ::= TeletexString ( T6)
+
+T62 ::= T61String ( Tl)
+
+Pr ::= PrintableString (FROM((FROM("A".."Z"))))
+
+Pq ::= PrintableString (FROM("A".."Z"))
+
+Ff ::= IA5String (FROM((FROM("A".."Z")) | "a"))
+
+Vs3x ::= IA5String (FROM("A".."Z"))
+
+Tm ::= TIME
+
+Dt ::= DATE
+
+Tod ::= TIME-OF-DAY
+
+Dtt ::= DATE-TIME
+
+Du ::= DURATION
+
+Tm2 ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic"))
+
+Dt2 ::= DATE ( Dt)
+
+Du2 ::= DURATION ( Du)
+
+Uq ::= UTF8String (FROM("a".."z"))
+
+Un ::= UTF8String (FROM((FROM("a".."z"))))
+
+CL ::= CLASS {
+    &T	 ANY,
+    &i	 INTEGER,
+    &Fx	 INTEGER ((1..9))
+}
+
+Of ::= SEQUENCE {
+    v	 [0] EXPLICIT CL.&T,
+    w	 [1] IMPLICIT INTEGER ((1..9))
+}
+
+Sel ::= SEQUENCE {
+    a	 [0] EXPLICIT Ch,
+    b	 [1] IMPLICIT INTEGER
+}
+
+Pm{T} ::= T ( I)
+
+Pm2 ::= Pm{ INTEGER}
+
+Pn{Tx} ::= INTEGER ( Tx)
+
+Pn2 ::= Pn{ I}
+
+Bq ::= BOOLEAN
+
+Ch4 ::= CHOICE {
+    a	 [0] IMPLICIT INTEGER,
+    b	 [1] IMPLICIT BOOLEAN
+}
+
+Os3 ::= SEQUENCE {
+    o	 [0] EXPLICIT TYPE-IDENTIFIER.&Type ( Bq),
+    p	 [1] IMPLICIT INTEGER (CONSTRAINED BY { Bq })
+}
+
+Pd{Tx, Ty} ::= SEQUENCE {
+    m	 Tx ( Ty)
+}
+
+Pi ::= Pd{ INTEGER,  I}
+
+Pj ::= Pd{ BOOLEAN,  Bq}
+
+Wb ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER,
+    y	 [1] IMPLICIT BOOLEAN
+}
+
+Wb2 ::= Wb (WITH COMPONENTS { x ((1..9)), y ( Bq) })
+
+Wb3 ::= Wb (WITH COMPONENTS { ..., x ((1..9)) })
+
+Wb4 ::= SEQUENCE (SIZE(1..2)) OF BOOLEAN
+
+Wb5 ::= Wb4 (WITH COMPONENT ( Bq))
+
+Wb6 ::= INTEGER (1..20 EXCEPT ((1..9)))
+
+Al1 ::= INTEGER (1..5)
+
+Al2 ::= Al1
+
+Al3 ::= [5] IMPLICIT Al2
+
+Al4 ::= Al3 (2..3)
+
+Ar1 ::= INTEGER ((1..5))
+
+Ar2 ::= INTEGER (1 | (1..5) (2..3))
+
+Ar3 ::= Al2 ((1..5) (2..3))
+
+Ar4 ::= SEQUENCE {
+    m	 [0] IMPLICIT Al3 ((1..5)),
+    n	 [1] IMPLICIT SEQUENCE OF Al3 ((1..5) (2..3))
+}
+
+Ar5 ::= OCTET STRING (SIZE((1..5) (2..3)))
+
+Ar6 ::= SEQUENCE {
+    x	 [0] IMPLICIT Al2
+}
+
+Ar7 ::= Ar6 (WITH COMPONENTS { x ((1..5) (2..3)) })
+
+Al5 ::= Al6
+
+Al6 ::= IA5String (FROM("a".."c"))
+
+Ar8 ::= Al5 (FROM((FROM("a".."c"))))
+
+Ar9 ::= DATE
+
+Ar10 ::= Ar9
+
+Ar11 ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic"))
+
+Vsx INTEGER ::= {1 | 2}
+
+Ar14 ::= INTEGER ((1 | 2) (1 | 2) (1 | 2))
+
+END

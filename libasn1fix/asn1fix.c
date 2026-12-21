@@ -6301,6 +6301,51 @@ asn1f_check_contents_inline_types(arg_t *arg) {
 	return check_contents_ct_inline(arg, arg->expr->constraints);
 }
 
+/* The module identifier "{ a b(3) 4 }" written as in the source, for a message. */
+static const char *
+module_oid_text(const asn1p_oid_t *oid, char *buf, size_t size) {
+	size_t used = 0;
+	int i;
+	if(size < 8) return "";
+	buf[used++] = '{';
+	for(i = 0; oid && i < oid->arcs_count; i++) {
+		const asn1p_oid_arc_t *arc = &oid->arcs[i];
+		int n;
+		if(arc->name && arc->number >= 0)
+			n = snprintf(buf + used, size - used, " %s(%lld)",
+				arc->name, (long long)arc->number);
+		else if(arc->name)
+			n = snprintf(buf + used, size - used, " %s", arc->name);
+		else
+			n = snprintf(buf + used, size - used, " %lld",
+				(long long)arc->number);
+		if(n < 0 || (size_t)n >= size - used - 3) {
+			used += snprintf(buf + used, size - used, " ...");
+			break;
+		}
+		used += (size_t)n;
+	}
+	snprintf(buf + used, size - used, " }");
+	return buf;
+}
+
+/* Was a clash of the types of these two modules (of one name) reported already? */
+static int
+module_clash_reported(arg_t *arg, asn1p_module_t *other) {
+	asn1p_expr_t *e, *o;
+	TQ_FOR(e, &(arg->mod->members), next) {
+		if(e == arg->expr) break;
+		if(e->spec_index != -1) continue;
+		TQ_FOR(o, &(other->members), next) {
+			if(!strcmp(e->Identifier, o->Identifier)
+			   && !asn1f_standard_type_unused(arg->asn, other, o)
+			   && !asn1f_standard_type_unused(arg->asn, arg->mod, e))
+				return 1;
+		}
+	}
+	return 0;
+}
+
 static int
 asn1f_check_duplicate(arg_t *arg) {
 	arg_t tmparg = *arg;
@@ -6360,6 +6405,30 @@ asn1f_check_duplicate(arg_t *arg) {
 
 			diff_files = strcmp(arg->mod->source_file_name,
 					tmparg.mod->source_file_name) ? 1 : 0;
+
+			if(same_name && critical) {
+				/*
+				 * Two modules of one name (and two OIDs): the
+				 * module name is the mistake, not the types
+				 * (X.680 13.7). Said once for the two modules.
+				 */
+				char oid1[256], oid2[256];
+				if(module_clash_reported(arg, tmparg.mod))
+					return -1;
+				FATAL("ASN.1 module %s is defined twice with different "
+				"OBJECT IDENTIFIERs, %s%s%s and %s%s%s: a module name "
+				"shall be used only once (X.680 13.7); both define the "
+				"type \"%s\"",
+					arg->mod->ModuleName,
+					module_oid_text(tmparg.mod->module_oid, oid1, sizeof(oid1)),
+					diff_files ? " in " : "",
+					diff_files ? tmparg.mod->source_file_name : "",
+					module_oid_text(arg->mod->module_oid, oid2, sizeof(oid2)),
+					diff_files ? " in " : "",
+					diff_files ? arg->mod->source_file_name : "",
+					arg->expr->Identifier);
+				return -1;
+			}
 
 			LOG(critical,
 			"ASN.1 expression \"%s\" at line %d of module %s\n"

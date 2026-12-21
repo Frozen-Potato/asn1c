@@ -75,3 +75,4 @@ dist_check_SCRIPTS += check-1290.sh
 dist_check_SCRIPTS += check-1330.sh
 dist_check_SCRIPTS += check-1410.sh
 dist_check_SCRIPTS += check-1477.sh
+dist_check_SCRIPTS += check-1490.sh

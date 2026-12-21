@@ -7,7 +7,8 @@
 
 static void _remove_extensions(arg_t *arg, asn1p_constraint_t *ct, int flast);
 static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
-                                   asn1p_expr_type_e etype);
+                                   asn1p_expr_type_e etype,
+                                   enum asn1p_constraint_type_e effective);
 static int constraint_object_resolve(arg_t *arg, asn1p_value_t *value);
 static int constraint_real_bound(arg_t *arg, asn1p_value_t *value, int lineno);
 static int constraint_value_resolve(arg_t *arg, asn1p_value_t **value, enum asn1p_constraint_type_e real_ctype);
@@ -799,7 +800,7 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 		if(ret <= 0) rvalue = -1;
 	}
 	if(ct->containedSubtype) {
-		ret = constraint_type_resolve(arg, ct, etype);
+		ret = constraint_type_resolve(arg, ct, etype, effective_type);
 		RET2RVAL(ret, rvalue);
 	}
 	if(ct->value && ct->value->type == ATV_REFERENCED) {
@@ -958,9 +959,109 @@ owner_name(const asn1p_expr_t *expr) {
     return expr ? expr->Identifier : "the type";
 }
 
+/*
+ * The built-in type a type is derived from, by tagging and subtyping, as a
+ * number that is the same for the types that are one built-in type, and 0
+ * for what is not judged here (an unknown or unresolved type, ANY, an open
+ * type, a class field type, an instance of a parameterized type, ...).
+ * One type: the time types, which are defined as subtypes of TIME (X.680
+ * 38.4.1 to 38.4.4), and the restricted character string types together with
+ * UTCTime, GeneralizedTime and ObjectDescriptor, which are defined as tagged
+ * VisibleString and GraphicString (46.3, 47.3, 48.3). Whether two different
+ * restricted character string types are one built-in type for 51.3.2 is not
+ * decided by the clauses (an existing test takes IA5String (INCLUDES
+ * NumericString)): such a pair is accepted. Every other pair of named
+ * built-in types is two types; the members of two SEQUENCE types are no
+ * concern.
+ */
+static int
+contained_family(asn1p_expr_type_e t) {
+    switch(t) {
+    case ASN_BASIC_UTCTime:
+    case ASN_BASIC_GeneralizedTime:
+        return ASN_STRING_VisibleString;
+    case ASN_BASIC_TIME:
+    case ASN_BASIC_DATE:
+    case ASN_BASIC_TIME_OF_DAY:
+    case ASN_BASIC_DATE_TIME:
+    case ASN_BASIC_DURATION:
+        return ASN_BASIC_TIME;
+    case ASN_BASIC_BOOLEAN:
+    case ASN_BASIC_NULL:
+    case ASN_BASIC_INTEGER:
+    case ASN_BASIC_REAL:
+    case ASN_BASIC_ENUMERATED:
+    case ASN_BASIC_BIT_STRING:
+    case ASN_BASIC_OCTET_STRING:
+    case ASN_BASIC_OBJECT_IDENTIFIER:
+    case ASN_BASIC_RELATIVE_OID:
+    case ASN_BASIC_EXTERNAL:
+    case ASN_BASIC_EMBEDDED_PDV:
+    case ASN_BASIC_CHARACTER_STRING:
+    case ASN_CONSTR_SEQUENCE:
+    case ASN_CONSTR_SET:
+    case ASN_CONSTR_CHOICE:
+    case ASN_CONSTR_SEQUENCE_OF:
+    case ASN_CONSTR_SET_OF:
+        return (int)t;
+    default:
+        if(t & ASN_STRING_MASK)
+            return ASN_STRING_VisibleString;
+        return 0;
+    }
+}
+
+/*
+ * X.680 51.3.2: the type of a contained subtype is derived from the same
+ * built-in type as the parent type. One error for a mistake: the element
+ * becomes a set of constraints that has no more to say.
+ */
+static int
+contained_type_check(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_t *rtype,
+                     asn1p_expr_type_e etype,
+                     enum asn1p_constraint_type_e effective) {
+    arg_t tmparg;
+    asn1p_expr_t *term;
+    asn1p_expr_type_e parent = effective == ACT_CT_SIZE ? ASN_BASIC_INTEGER : etype;
+    int pf, cf;
+    char cname[256];
+
+    if(!rtype || (rtype->meta_type != AMT_TYPE && rtype->meta_type != AMT_TYPEREF)
+       || rtype->lhs_params)
+        return 0;
+    pf = contained_family(parent);
+    if(!pf) return 0;
+    tmparg = *arg;
+    tmparg.expr = rtype;
+    tmparg.mod = rtype->module ? rtype->module : arg->mod;
+    term = asn1f_find_terminal_type(&tmparg, rtype);
+    if(!term || term->meta_type != AMT_TYPE || term->lhs_params) return 0;
+    cf = contained_family(term->expr_type);
+    if(!cf || cf == pf) return 0;
+    if(get_reference_from(ct))
+        snprintf(cname, sizeof(cname), "%s (%s)",
+                 asn1f_printable_reference(get_reference_from(ct)),
+                 ASN_EXPR_TYPE2STR(term->expr_type));
+    else
+        snprintf(cname, sizeof(cname), "%s", ASN_EXPR_TYPE2STR(term->expr_type));
+    FATAL("%s at line %d: %s is not a contained subtype of %s: it is not "
+          "derived from the same built-in type as the parent type "
+          "(X.680 51.3.2)",
+          owner_name(arg->expr), ct->_lineno, cname,
+          effective == ACT_CT_SIZE ? "the INTEGER of a SIZE"
+                                   : ASN_EXPR_TYPE2STR(parent));
+    arg->expr->_mark |= TM_BROKEN;
+    ct->type = ACT_CA_SET;
+    ct->_contained_subtype = 1;
+    asn1p_value_free(ct->containedSubtype);
+    ct->containedSubtype = NULL;
+    return -1;
+}
+
 static int
 constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
-                        asn1p_expr_type_e etype) {
+                        asn1p_expr_type_e etype,
+                        enum asn1p_constraint_type_e effective) {
     asn1p_constraint_t *ct_expr;
     const char *settings = NULL;
     int ret;
@@ -1030,6 +1131,8 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
         tmparg.mod = rtype->module;
         ret = asn1constraint_pullup(&tmparg);
         if(ret) return ret;
+        ret = contained_type_check(arg, ct, rtype, etype, effective);
+        if(ret) return ret;
 
         if(rtype->ioc_table
            && !(arg->expr->ioc_table && arg->expr->ioc_table->state == 2)) {
@@ -1067,6 +1170,8 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
         tmparg.expr = rtype;
         tmparg.mod = rtype->module ? rtype->module : arg->mod;
         ret = asn1constraint_pullup(&tmparg);
+        if(ret) return ret;
+        ret = contained_type_check(arg, ct, rtype, etype, effective);
         if(ret) return ret;
         if(etype == ASN_BASIC_TIME) {
             const char *tset = asn1f_time_type_settings(rtype->expr_type);

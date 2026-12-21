@@ -1,4 +1,12 @@
 0.9.30-go.30:
+    * Fixed: asn1fix: a contained subtype of a type that is not derived from the
+      same built-in type as the parent type (`INTEGER (INCLUDES D)` with
+      `D ::= BOOLEAN`, `INTEGER (D)`, `INTEGER (BOOLEAN)`, also in a union,
+      EXCEPT, SIZE, FROM, WITH COMPONENT(S) and a parameterized instance) is
+      refused with one error naming both types (X.680 51.3.2); two modules of one
+      name with different OBJECT IDENTIFIERs that define a type of one name give
+      one error that names the module, not an error for each type (X.680 13.7)
+      (KNOWN-ISSUES rows 538, 537). Test: check-1490.
     * Fixed: asn1c: a member typed by a class field whose type is an instance
       of a parameterized type written in the class (`CL ::= CLASS { &v
       PT{INTEGER} }`, `v CL.&v`) has the type of the instance (`PT_P0_t`) as

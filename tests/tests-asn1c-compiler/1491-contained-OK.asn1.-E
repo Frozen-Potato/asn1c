@@ -1,0 +1,286 @@
+M1491 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+I ::= INTEGER (1..9)
+
+I2 ::= INTEGER {
+    one(1),
+    two(2)
+} (1..2)
+
+Tg ::= [APPLICATION 3] INTEGER (2..4)
+
+Ru ::= INTEGER ( I)
+
+Rn ::= INTEGER ( I)
+
+Rm ::= INTEGER (1..20 |  I)
+
+Ri ::= INTEGER (1..20 ^  I)
+
+Re ::= INTEGER (1..20 EXCEPT  I)
+
+Ra ::= INTEGER (ALL EXCEPT  I)
+
+Rp ::= INTEGER (( I | 12))
+
+Rs ::= INTEGER (0..30) ( I)
+
+Rt ::= INTEGER (1..5,..., I)
+
+Rx ::= I2 ( Tg)
+
+Sz ::= OCTET STRING (SIZE( I))
+
+Sz2 ::= SEQUENCE (SIZE( I)) OF BOOLEAN
+
+Se ::= SEQUENCE {
+    a	 INTEGER ( I) OPTIONAL,
+    b	 INTEGER ( I) DEFAULT 3
+}
+
+Wc ::= SEQUENCE (SIZE(1..2)) OF INTEGER
+
+Wc2 ::= Wc (WITH COMPONENT ( I))
+
+Ws ::= SEQUENCE {
+    x	 INTEGER,
+    y	 BOOLEAN
+}
+
+Ws2 ::= Ws (WITH COMPONENTS { x ( I), y })
+
+Ws3 ::= Ws (WITH COMPONENTS { ..., x ( I) })
+
+Ws4 ::= Ws ( Ws2)
+
+Sx ::= SEQUENCE {
+    z	 OCTET STRING
+}
+
+Sx2 ::= Ws ( Sx)
+
+Ch ::= CHOICE {
+    a	 INTEGER,
+    b	 BOOLEAN
+}
+
+Ch2 ::= CHOICE {
+    c	 INTEGER,
+    d	 NULL
+}
+
+Ch3 ::= Ch ( Ch2)
+
+En ::= ENUMERATED {
+    p,
+    q,
+    r
+}
+
+En2 ::= ENUMERATED {
+    s1,
+    s2
+}
+
+En3 ::= En ( En2)
+
+Bs ::= BIT STRING {
+    f(0)
+} (SIZE(1..8))
+
+Bs2 ::= BIT STRING ( Bs)
+
+Os ::= OCTET STRING
+
+Os2 ::= OCTET STRING (SIZE(3) |  Os)
+
+Oi ::= OBJECT IDENTIFIER
+
+Oi2 ::= OBJECT IDENTIFIER ( Oi)
+
+Ro ::= RELATIVE-OID
+
+Ro2 ::= RELATIVE-OID ( Ro)
+
+Bo ::= BOOLEAN
+
+Bo2 ::= BOOLEAN ( Bo)
+
+Nu ::= NULL
+
+Nu2 ::= NULL ( Nu)
+
+Rl ::= REAL
+
+Rl2 ::= REAL ( Rl)
+
+Ia ::= IA5String (SIZE(1..4))
+
+Ia2 ::= IA5String ( Ia)
+
+Vs ::= VisibleString
+
+Is ::= ISO646String
+
+Vs2 ::= VisibleString ( Is)
+
+Is2 ::= ISO646String ( Vs)
+
+Gt ::= GeneralizedTime
+
+Ut ::= UTCTime
+
+Vs3 ::= VisibleString ( Gt)
+
+Gt2 ::= GeneralizedTime ( Vs)
+
+Ut2 ::= UTCTime ( Gt)
+
+Gs ::= GraphicString
+
+Od ::= ObjectDescriptor
+
+Gs2 ::= GraphicString ( Od)
+
+Od2 ::= ObjectDescriptor ( Gs)
+
+Tl ::= TeletexString
+
+T6 ::= T61String
+
+Tl2 ::= TeletexString ( T6)
+
+T62 ::= T61String ( Tl)
+
+Pr ::= PrintableString (FROM( Pq))
+
+Pq ::= PrintableString (FROM("A".."Z"))
+
+Ff ::= IA5String (FROM( Vs3x | "a"))
+
+Vs3x ::= IA5String (FROM("A".."Z"))
+
+Tm ::= TIME
+
+Dt ::= DATE
+
+Tod ::= TIME-OF-DAY
+
+Dtt ::= DATE-TIME
+
+Du ::= DURATION
+
+Tm2 ::= TIME ( Dt)
+
+Dt2 ::= DATE ( Dt)
+
+Du2 ::= DURATION ( Du)
+
+Uq ::= UTF8String (FROM("a".."z"))
+
+Un ::= UTF8String (FROM( Uq))
+
+CL ::= CLASS {
+    &T	,
+    &i	 INTEGER,
+    &Fx	 INTEGER ( I)
+}
+
+Of ::= SEQUENCE {
+    v	 CL.&T,
+    w	 INTEGER ( I)
+}
+
+Sel ::= SEQUENCE {
+    a	 Ch,
+    b	 INTEGER
+}
+
+Pm{T} ::= T ( I)
+
+Pm2 ::= Pm{ INTEGER}
+
+Pn{Tx} ::= INTEGER ( Tx)
+
+Pn2 ::= Pn{ I}
+
+Bq ::= BOOLEAN
+
+Ch4 ::= CHOICE {
+    a	 INTEGER,
+    b	 BOOLEAN
+}
+
+Os3 ::= SEQUENCE {
+    o	 TYPE-IDENTIFIER.&Type ( Bq),
+    p	 INTEGER (CONSTRAINED BY { Bq })
+}
+
+Pd{Tx, Ty} ::= SEQUENCE {
+    m	 Tx ( Ty)
+}
+
+Pi ::= Pd{ INTEGER,  I}
+
+Pj ::= Pd{ BOOLEAN,  Bq}
+
+Wb ::= SEQUENCE {
+    x	 INTEGER,
+    y	 BOOLEAN
+}
+
+Wb2 ::= Wb (WITH COMPONENTS { x ( I), y ( Bq) })
+
+Wb3 ::= Wb (WITH COMPONENTS { ..., x ( I) })
+
+Wb4 ::= SEQUENCE (SIZE(1..2)) OF BOOLEAN
+
+Wb5 ::= Wb4 (WITH COMPONENT ( Bq))
+
+Wb6 ::= INTEGER (1..20 EXCEPT ( I))
+
+Al1 ::= INTEGER (1..5)
+
+Al2 ::= Al1
+
+Al3 ::= [5] Al2
+
+Al4 ::= Al3 (2..3)
+
+Ar1 ::= INTEGER ( Al3)
+
+Ar2 ::= INTEGER (1 |  Al4)
+
+Ar3 ::= Al2 ( Al4)
+
+Ar4 ::= SEQUENCE {
+    m	 Al3 ( Al2),
+    n	 SEQUENCE OF Al3 ( Al4)
+}
+
+Ar5 ::= OCTET STRING (SIZE( Al4))
+
+Ar6 ::= SEQUENCE {
+    x	 Al2
+}
+
+Ar7 ::= Ar6 (WITH COMPONENTS { x ( Al4) })
+
+Al5 ::= Al6
+
+Al6 ::= IA5String (FROM("a".."c"))
+
+Ar8 ::= Al5 (FROM( Al5))
+
+Ar9 ::= DATE
+
+Ar10 ::= Ar9
+
+Ar11 ::= TIME ( Ar10)
+
+Vsx INTEGER ::= {1 | 2}
+
+Ar14 ::= INTEGER ( Vsx)
+
+END
