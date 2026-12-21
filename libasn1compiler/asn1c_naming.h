@@ -35,6 +35,9 @@ const char *c_presence_unknown_name(arg_t *);   /* %s_PR_unknown */
 
 const char *c_names_format(struct c_names); /* For debugging */
 
+/* asn1c_C.c: a BIT STRING written in a member needs a descriptor of its own */
+int asn1c_inline_named_bits_padded(arg_t *arg, asn1p_expr_t *expr);
+
 /*
  * Returns 0 if no C name clashes have been encountered.
  * Returns 1 if C name clashes have been encountered.

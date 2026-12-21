@@ -1,0 +1,37 @@
+-- Row 543: an instance of a type that only constrains its type parameter has
+-- one name for its specifics, where it is defined and where it is used, also
+-- with -fcompound-names; nested, in a member, from another module.
+M1511a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	MinMax { Type, INTEGER : low } ::= Type (low..MAX)
+	Str { T, INTEGER : n } ::= T (SIZE (1..n))
+	Unused { T } ::= T (0..MAX)
+	NN ::= INTEGER { x(5), y(9) }
+	NB ::= BIT STRING { a(0), b(1) }
+	Mm ::= MinMax { INTEGER, 3 }
+END
+
+M1511 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS MinMax, Str, NN, NB FROM M1511a;
+	ThreePlus ::= MinMax { INTEGER, 3 }
+	Four ::= MinMax { INTEGER, 4 }
+	Three2 ::= MinMax { INTEGER, 3 }
+	Named ::= MinMax { NN, 3 }
+	Wide ::= MinMax { INTEGER (0..100), 3 }
+	Nest { T } ::= MinMax { T, 2 }
+	Nested ::= Nest { INTEGER }
+	Real ::= MinMax { REAL, 1 }
+	Oct ::= Str { OCTET STRING, 5 }
+	Ia5 ::= Str { IA5String, 8 }
+	Bits ::= Str { NB, 6 }
+	Tagged ::= [APPLICATION 7] MinMax { INTEGER, 3 }
+	Expl ::= [5] EXPLICIT MinMax { INTEGER, 3 }
+	Hold ::= SEQUENCE {
+		a MinMax { INTEGER, 3 },
+		b ThreePlus OPTIONAL,
+		c Str { OCTET STRING, 3 } OPTIONAL,
+		d SEQUENCE OF MinMax { INTEGER, 3 },
+		e CHOICE { x MinMax { INTEGER, 7 }, y Str { IA5String, 9 } }
+	}
+	Many ::= SET OF MinMax { INTEGER, 3 }
+END

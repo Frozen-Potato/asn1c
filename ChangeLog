@@ -1,4 +1,23 @@
 0.9.30-go.30:
+    * Fixed: asn1c: an enumerator, a named number or a named bit whose C name is
+      the name of the typedef or of a function of its type (`X ::= ENUMERATED {
+      s, t }` gave X_t twice, also `free`, `print`, `constraint`, `decode-ber`,
+      ...), or that a second type writes (`X ::= ENUMERATED { y-t }` and a type
+      `X-y`), made C that did not compile. Such a name gets a trailing
+      underscore (X_t_), also if the headers of the two types compiled as long
+      as no file included both; the ASN.1 name, every encoding and the Go names
+      do not change (KNOWN-ISSUES row 546). Test: check-1510.
+    * Fixed: asn1c: with -fcompound-names an instance of a type that only
+      constrains its type parameter (`MinMax { Type, INTEGER : low } ::= Type
+      (low..MAX)`, `ThreePlus ::= MinMax { INTEGER, 3 }`) is declared and
+      defined under one name (KNOWN-ISSUES row 543). Test: check-1511.
+    * Fixed: asn1c: a BIT STRING with named bits and a SIZE lower bound written
+      in place in a member, a list element, a class field, an open type
+      alternative or an instance of a parameterized type, or named with a SIZE
+      of its own (`m A (SIZE (5..8))`), has a type descriptor of its own with
+      its constraints, so that the decoders add the trailing 0 bits up to the
+      lower bound (X.690 11.2.2 NOTE 1), as through a type name (KNOWN-ISSUES
+      row 545). Test: check-1512.
     * Fixed: asn1fix: a contained subtype of a type that is not derived from the
       same built-in type as the parent type (`INTEGER (INCLUDES D)` with
       `D ::= BOOLEAN`, `INTEGER (D)`, `INTEGER (BOOLEAN)`, also in a union,

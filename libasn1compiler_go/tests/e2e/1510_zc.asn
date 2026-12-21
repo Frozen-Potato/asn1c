@@ -1,0 +1,12 @@
+Zc DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	X ::= ENUMERATED { s, t, free }
+	Ints ::= INTEGER { t(1), free(2) } (0..9)
+	Y ::= ENUMERATED { z-t, z-free }
+	Y-z ::= INTEGER (1..4)
+	Pad ::= SEQUENCE {
+		m BIT STRING { a(0), b(2) } (SIZE (3..8)),
+		x X,
+		n SEQUENCE OF BIT STRING { a(0), b(2) } (SIZE (3..8))
+	}
+	Top ::= SEQUENCE { pad Pad, y Y, i Ints, z Y-z }
+END

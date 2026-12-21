@@ -429,6 +429,16 @@ TESTS += check-src/check-1475.-fcompound-names.-fall-defs-global.-fwide-types.-g
 TESTS += check-src/check-1475.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1476.-fcompound-names.-fall-defs-global.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1010.-fcompound-names.-gen-JER.c
+TESTS += check-src/check-1510.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1510.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1510.-fall-defs-global.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1511.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1511.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1511.-fcompound-names.-fall-defs-global.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1511.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1512.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1512.-fcompound-names.-fall-defs-global.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1512.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c
@@ -449,7 +459,10 @@ EXTRA_DIST =    \
     data-126    \
     check-src/check64-134.-gen-PER.c    \
     check-src/check64-136.-gen-OER.c    \
-    check-src/rt-1470.h
+    check-src/rt-1470.h \
+    check-src/body-1510.h \
+    check-src/body-1511.h \
+    check-src/body-1512.h
 
 clean-local:
 	rm -rf test-* skel-cache

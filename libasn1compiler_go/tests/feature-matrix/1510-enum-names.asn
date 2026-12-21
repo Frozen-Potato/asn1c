@@ -1,0 +1,9 @@
+-- Row 546: enumerators named like the suffixes of their type's C names (X_t, X_free) and like an enumerator of a type with a similar name.
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+X ::= ENUMERATED { s, t, free }
+Ints ::= INTEGER { t(1), free(2) } (0..9)
+Bits ::= BIT STRING { t(0), print(1) }
+Y ::= ENUMERATED { z-t, z-free }
+Y-z ::= INTEGER (1..4)
+Hold ::= SEQUENCE { e ENUMERATED { t, free }, b BIT STRING { a(0), b(2) } (SIZE (3..8)) }
+END

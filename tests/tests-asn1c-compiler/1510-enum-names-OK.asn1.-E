@@ -1,0 +1,82 @@
+M1510 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+X ::= ENUMERATED {
+    s,
+    t
+}
+
+Ints ::= INTEGER {
+    t(1),
+    free(2),
+    s(3)
+} (0..9)
+
+Bits ::= BIT STRING {
+    t(0),
+    print(1),
+    s(2)
+}
+
+Fn ::= ENUMERATED {
+    constraint,
+    decode-ber,
+    encode-der,
+    free,
+    print,
+    a,
+    t
+}
+
+Pick ::= CHOICE {
+    t	 INTEGER,
+    free	 BOOLEAN
+}
+
+Y ::= ENUMERATED {
+    z-t,
+    z-free,
+    z-q
+}
+
+Y-z ::= INTEGER (1..4)
+
+W ::= ENUMERATED {
+    v-a
+}
+
+W-v ::= ENUMERATED {
+    c,
+    a
+}
+
+Ex ::= ENUMERATED {
+    a,
+    b,
+    ...,
+    t,
+    free
+}
+
+Hold ::= SEQUENCE {
+    e	 ENUMERATED {
+        t,    
+        free,    
+        s
+    },
+    i	 INTEGER {
+        t(5),    
+        s(6)
+    } (0..9),
+    b	 BIT STRING {
+        t(0),    
+        s(1)
+    },
+    x	 X DEFAULT t,
+    f	 Fn DEFAULT free,
+    g	 Ex DEFAULT t,
+    n	 Ints DEFAULT t,
+    p	 Pick OPTIONAL
+}
+
+END

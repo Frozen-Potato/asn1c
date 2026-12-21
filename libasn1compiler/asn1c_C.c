@@ -1460,7 +1460,8 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		|| (fe->expr_type == ASN_BASIC_INTEGER
 		    && asn1c_type_fits_long(arg, fe) == FL_FITS_UNSIGN)
 		|| (fe->expr_type == ASN_BASIC_REAL
-		    && asn1c_REAL_fits(arg, fe) == RL_FITS_FLOAT32)) ? fe : NULL;
+		    && asn1c_REAL_fits(arg, fe) == RL_FITS_FLOAT32)
+		|| asn1c_inline_named_bits_padded(arg, fe)) ? fe : NULL;
 }
 
 /*
@@ -1565,6 +1566,8 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	/* A float-narrowed REAL likewise (NativeReal with specifics). */
 	|| (memb->expr_type == ASN_BASIC_REAL
 		&& asn1c_REAL_fits(arg, memb) == RL_FITS_FLOAT32)
+	/* a named-bit BIT STRING with a size lower bound likewise */
+	|| asn1c_inline_named_bits_padded(arg, memb)
 	|| class_field_own_type(arg, memb)) {
 		arg_t tmp;
 		asn1p_expr_t *tmp_memb = memb;
@@ -1985,6 +1988,7 @@ gdef_has_global_desc(arg_t *arg, asn1p_expr_t *e) {
 		   && asn1c_type_fits_long(arg, e) == FL_FITS_UNSIGN)
 	       || (e->expr_type == ASN_BASIC_REAL
 		   && asn1c_REAL_fits(arg, e) == RL_FITS_FLOAT32)
+	       || asn1c_inline_named_bits_padded(arg, e)
 	       /* the element of a list typed by a class field type written in
 		* the class (its copy has a descriptor of its own) */
 	       || (e->expr_type == A1TC_REFERENCE && e->parent_expr
@@ -3075,6 +3079,52 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 	return asn1c_lang_C_type_SIMPLE_TYPE(arg);
 }
 
+/*
+ * X.690 11.2.2 NOTE 1, X.693 9.3.2, X.696 31.6: a BIT STRING with a NamedBitList
+ * is written without its trailing 0 bits, so the decoders add 0 bits up to the
+ * lower bound of the SIZE constraint (BIT_STRING__pad_decoded()). They read
+ * the lower bound from the PER constraints of the type descriptor, so a BIT
+ * STRING written in place in a member, whose size constraint has a lower
+ * bound, needs a descriptor of its own that carries the constraints, as the
+ * type of a type name has.
+ */
+int
+asn1c_inline_named_bits_padded(arg_t *arg, asn1p_expr_t *expr) {
+	asn1cnst_range_t *range;
+	int padded;
+
+	if(!(arg->flags & A1C_GEN_PER)
+	   || !expr->combined_constraints)
+		return 0;
+	if(expr->expr_type == A1TC_REFERENCE) {
+		/*
+		 * A name of a type with a NamedBitList and a size constraint
+		 * of the member (`m A (SIZE (5..8))`): the descriptor of A has
+		 * the lower bound of A, the member's counts.
+		 */
+		asn1p_expr_t *term;
+		asn1p_ref_t *ref = expr->reference;
+		if(!expr->constraints || !ref || !ref->comp_count
+		   || ref->components[ref->comp_count - 1].name[0] == '&')
+			return 0;
+		term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+		if(!term || term->expr_type != ASN_BASIC_BIT_STRING
+		   || !asn1c_bit_string_has_named_bits(term))
+			return 0;
+	} else if(expr->expr_type != ASN_BASIC_BIT_STRING
+		  || !asn1c_bit_string_has_named_bits(expr)) {
+		return 0;
+	}
+	range = asn1constraint_compute_PER_range(expr->Identifier,
+			ASN_BASIC_BIT_STRING, expr->combined_constraints,
+			ACT_CT_SIZE, 0, 0, 0);
+	if(!range) return 0;
+	padded = !range->incompatible && !range->not_PER_visible
+		 && range->left.type == ARE_VALUE && range->left.value > 0;
+	asn1constraint_range_free(range);
+	return padded;
+}
+
 int
 asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -3155,7 +3205,8 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	 * If this type just blindly refers the other type, alias it.
 	 * 	Type1 ::= Type2
 	 */
-	if(arg->embed && etd_spec == ETD_NO_SPECIFICS) {
+	if(arg->embed && etd_spec == ETD_NO_SPECIFICS
+	   && !asn1c_inline_named_bits_padded(arg, expr)) {
 		REDIR(saved_target);
 		return 0;
 	}
@@ -3287,9 +3338,12 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
         if(etd_spec == ETD_HAS_SPECIFICS && expr->_type_referenced) {
             if((expr->expr_type == ASN_BASIC_ENUMERATED)
                || (expr->expr_type == ASN_BASIC_INTEGER)) {
+                /* the name of the definition (MKID), not the compound name:
+                 * a compound name differs for an instance of a parameterized
+                 * type (KNOWN-ISSUES row 543) */
                 OUT("extern const asn_INTEGER_specifics_t "
                     "asn_SPC_%s_specs_%d;\n",
-                    c_name(arg).base_name, expr->_type_unique_index);
+                    MKID(expr), expr->_type_unique_index);
             } else {
                 asn1p_expr_t *terminal = WITH_MODULE_NAMESPACE(
                     expr->module, expr_ns,
@@ -10699,7 +10753,8 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 		|| (expr->expr_type == ASN_BASIC_INTEGER
 			&& asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN)
 		|| (expr->expr_type == ASN_BASIC_REAL
-			&& asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32);
+			&& asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32)
+		|| asn1c_inline_named_bits_padded(arg, expr);
 	if(C99_MODE) OUT(".tag_mode = ");
 	/*
 	 * An inline scalar descriptor already carries its written tag.
@@ -10715,7 +10770,8 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 		&& !is_open_type(arg, expr, opt_ioc)
 		&& ((expr->tag.tag_mode == TM_EXPLICIT
 		     && (expr->expr_type == ASN_BASIC_ENUMERATED
-		         || expr->expr_type == ASN_BASIC_INTEGER))
+		         || expr->expr_type == ASN_BASIC_INTEGER
+		         || expr->expr_type == ASN_BASIC_BIT_STRING))
 			|| arg->expr->expr_type == ASN_CONSTR_SET_OF
 			|| arg->expr->expr_type == ASN_CONSTR_SEQUENCE_OF))) {
 		if(expr->tag.tag_mode == TM_IMPLICIT)
@@ -11097,10 +11153,21 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	INDENT(+1);
 
 		if(expr->_anonymous_type || is_object_cell_type(expr)) {
-			p = strdup(ASN_EXPR_TYPE2STR(expr->expr_type));
-			OUT("\"%s\",\n", p?p:"");
-			OUT("\"%s\",\n",
-				p ? asn1c_make_identifier(0, 0, p, 0) : "");
+			if(expr->expr_type == A1TC_REFERENCE && expr->reference
+			   && expr->reference->comp_count) {
+				/* an element that names a type (a BIT STRING with
+				 * named bits and a size of its own): the XER tag
+				 * and the name are those of the type it names */
+				p = strdup(expr->reference->components[
+					expr->reference->comp_count - 1].name);
+				OUT("\"%s\",\n", p?p:"");
+				OUT("\"%s\",\n", p ? p : "");
+			} else {
+				p = strdup(ASN_EXPR_TYPE2STR(expr->expr_type));
+				OUT("\"%s\",\n", p?p:"");
+				OUT("\"%s\",\n",
+					p ? asn1c_make_identifier(0, 0, p, 0) : "");
+			}
 		} else {
 			OUT("\"%s\",\n", expr->Identifier);
 			OUT("\"%s\",\n", expr->Identifier);

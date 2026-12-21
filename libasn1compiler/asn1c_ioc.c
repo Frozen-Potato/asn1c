@@ -1,5 +1,6 @@
 #include "asn1c_internal.h"
 #include "asn1c_ioc.h"
+#include "asn1c_naming.h"
 #include "asn1c_out.h"
 #include "asn1c_misc.h"
 #include <asn1fix_export.h>
@@ -1077,12 +1078,14 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
  * A type written in an object that asn1c gives a descriptor of its own (as an
  * inline member of the open type's union): constructed types, and ENUMERATED
  * (its enumerator map lives in that descriptor; the bare NativeEnumerated
- * cannot decode it).
+ * cannot decode it), and a named-bit BIT STRING with a size lower bound.
  */
 static int
-ioc_type_has_own_descriptor(const asn1p_expr_t *t) {
+ioc_type_has_own_descriptor(arg_t *arg, asn1p_expr_t *t) {
     return (t->expr_type & ASN_CONSTR_MASK)
-           || t->expr_type == ASN_BASIC_ENUMERATED;
+           || t->expr_type == ASN_BASIC_ENUMERATED
+           /* its decoders need the size lower bound (row 545) */
+           || asn1c_inline_named_bits_padded(arg, t);
 }
 
 /*
@@ -1241,7 +1244,7 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
             asn1c_type_name(arg, cell->value, TNF_SAFE));
     } else if(cell->value->meta_type == AMT_TYPE) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
-        if(ioc_type_has_own_descriptor(cell->value)) {
+        if(ioc_type_has_own_descriptor(arg, cell->value)) {
             OUT("aioc__type, &asn_DEF_%s_%d, 0",
                 MKID(cell->value), type_owner->value->_type_unique_index);
         } else {
@@ -1667,7 +1670,7 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
         for(size_t cn = 0; cn < row->columns; cn++) {
             asn1p_expr_t *v = row->column[cn].value;
             if(v && v->meta_type == AMT_TYPE
-               && ioc_type_has_own_descriptor(v)
+               && ioc_type_has_own_descriptor(arg, v)
                && ioc_inline_type_owner(ioc_tao.ioct, cn, &row->column[cn])
                       == &row->column[cn])
                 OUT("%s asn_TYPE_descriptor_t asn_DEF_%s_%d;\n",

@@ -1,0 +1,185 @@
+M1512 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Seq ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8))
+}
+
+St ::= SET {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8))
+}
+
+Opt ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8)) OPTIONAL,
+    n	 [1] IMPLICIT INTEGER
+}
+
+Dflt ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8)) DEFAULT '100'B,
+    n	 [1] IMPLICIT INTEGER
+}
+
+Ext ::= SEQUENCE {
+    n	 [0] IMPLICIT INTEGER,
+    ...,
+    m	 [1] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8))
+}
+
+Chc ::= CHOICE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8)),
+    o	 [1] IMPLICIT INTEGER
+}
+
+Sof ::= SEQUENCE OF BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8))
+
+Stof ::= SET OF BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8))
+
+Fix ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3))
+}
+
+Rng ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8,...))
+}
+
+Uni ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3 | 5..8))
+}
+
+RefA ::= BIT STRING {
+    a(0),
+    b(2)
+} (SIZE(3..8))
+
+Refm ::= SEQUENCE {
+    m	 [0] IMPLICIT RefA (SIZE(5..8))
+}
+
+Refl ::= SEQUENCE OF RefA (SIZE(5..8))
+
+Refp ::= SEQUENCE {
+    m	 [0] IMPLICIT RefA
+}
+
+Wide ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        j(12)
+    } (SIZE(13..20))
+}
+
+Zero ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(0..8))
+}
+
+Plain ::= SEQUENCE {
+    m	 [0] IMPLICIT BIT STRING (SIZE(3..8))
+}
+
+Tg1 ::= SEQUENCE {
+    m	 [5] IMPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8))
+}
+
+Tg2 ::= SEQUENCE {
+    m	 [5] EXPLICIT BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8))
+}
+
+Nst ::= SEQUENCE {
+    s	 [0] IMPLICIT SEQUENCE {
+        m	 [0] IMPLICIT BIT STRING {
+            a(0),        
+            b(2)
+        } (SIZE(3..8))
+    },
+    c	 [1] EXPLICIT CHOICE {
+        x	 [0] IMPLICIT BIT STRING {
+            a(0),        
+            b(2)
+        } (SIZE(3..8)),    
+        y	 [1] IMPLICIT NULL
+    }
+}
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &b	 BIT STRING {
+            a(0),        
+            b(2)
+        } (SIZE(3..8)),
+    &T	 ANY
+} WITH SYNTAX { ID &id B &b T &T }
+
+
+Objs CL ::= {{ ID 1 B '100'B T BIT STRING { a(0), b(2) } (SIZE (3..8)) } | { ID 2 B '101'B T INTEGER }}
+
+Cf ::= SEQUENCE {
+    m	 [0] IMPLICIT CL.&b
+}
+
+Op ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({Objs}),
+    v	 [1] EXPLICIT CL.&T ({Objs}{@id})
+}
+
+Par{T} ::= SEQUENCE {
+    m	 BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..8)),
+    t	 T
+}
+
+ParI ::= Par{ INTEGER}
+
+Par2{INTEGER:n} ::= SEQUENCE {
+    m	 BIT STRING {
+        a(0),    
+        b(2)
+    } (SIZE(3..n))
+}
+
+Par2I ::= Par2{6}
+
+END
