@@ -944,6 +944,74 @@ emit_time_constraint(arg_t *arg, const asn1p_constraint_t *ct,
 	return 0;
 }
 
+/* Random filling cannot infer non-PER-visible constraints from the PER
+ * tables. Supply character and length intervals through the check function,
+ * like the seeds for the time types. No encoder consults these tables. */
+static void
+emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
+                 asn1cnst_range_t *size) {
+	int wide = type == ASN_STRING_UTF8String || type == ASN_STRING_BMPString
+		|| type == ASN_STRING_UniversalString;
+	int nkm = type & ASN_STRING_NKM_MASK;
+	asn1c_integer_t *iv = NULL;
+	size_t i, n = 0;
+	int has_size = size && (nkm || size->el_count || size->extensible
+		|| !(arg->flags & A1C_GEN_PER) || size->right.type == ARE_MAX);
+
+	if(string_ct_has_kind(ct, ACT_CT_FROM)) {
+		int maxcp = type == ASN_STRING_UTF8String ? 0x10ffff
+			: type == ASN_STRING_BMPString ? 0xffff
+			: type == ASN_STRING_UniversalString ? 0x7fffffff : 255;
+		asn1constraint_alphabet_intervals(ct, wide, maxcp, &iv, &n);
+		/* Use PER maps or bounds only where PER sees the restriction.
+		 * In particular an extensible FROM uses the base alphabet. */
+		if(!nkm && (!wide || (arg->expr->_mark & TM_PERFROMCT))
+		   && (arg->flags & A1C_GEN_PER) && !cnst_override
+		   && !string_ct_has_kind(ct, ACT_EL_EXT)
+		   && !string_ct_has_kind(ct, ACT_CA_EXC)
+		   && !string_ct_has_kind(ct, ACT_CA_AEX)) n = 0;
+	}
+	if(has_size || n) {
+		OUT("if(ctfailcb == asn_string_fill_request) {\n");
+		INDENT(+1);
+		OUT("asn_string_fill_t *fill = (asn_string_fill_t *)app_key;\n");
+		if(n) {
+			OUT("static const uint32_t chars[][2] = {\n");
+			for(i = 0; i < n; i++)
+				OUT("\t{ %lu, %lu },\n", (unsigned long)iv[2*i],
+					(unsigned long)iv[2*i+1]);
+			OUT("};\n");
+		}
+		if(has_size) {
+			OUT("static const size_t lengths[][2] = {\n");
+			for(i = 0; i < (size_t)(size->el_count ? size->el_count : 1); i++) {
+				asn1cnst_range_t *r = size->el_count ? size->elements[i] : size;
+				/* A bound above 2^32-1 is written as (size_t)-1: a
+				 * fill never makes a value that long, and the table
+				 * must not depend on the width of long on the host
+				 * that runs asn1c (LLP64) nor overflow a 32-bit size_t. */
+				if(r->left.value > 4294967295LL) OUT("\t{ (size_t)-1, ");
+				else OUT("\t{ %s, ", asn1p_itoa(r->left.value));
+				if(r->right.type == ARE_MAX
+				   || r->right.value > 4294967295LL) OUT("(size_t)-1");
+				else OUT("%s", asn1p_itoa(r->right.value));
+				OUT(" },\n");
+			}
+			OUT("};\n");
+			OUT("fill->lengths = lengths;\n");
+			OUT("fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);\n");
+		}
+		if(n) {
+			OUT("fill->chars = chars;\n");
+			OUT("fill->nchars = sizeof(chars) / sizeof(chars[0]);\n");
+		}
+		OUT("return 0;\n");
+		INDENT(-1);
+		OUT("}\n");
+	}
+	free(iv);
+}
+
 int
 asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1cnst_range_t *r_size;
@@ -1222,6 +1290,9 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	}
 
 	OUT("\n");
+
+	if(etype & ASN_STRING_MASK)
+		emit_string_fill(arg, etype, ct, r_size);
 
 	/*
 	 * Protection against null input.

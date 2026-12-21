@@ -61,9 +61,6 @@ accepted(const char *name, const asn_TYPE_descriptor_t *td, size_t n) {
 		asn_dec_rval_t rv;
 		/* the text codecs are slow: only the shorter lists */
 		if(c >= 5 && n > 1000) continue;
-		/* APER writes no empty fragment after a count that is a multiple of
-		 * 16K (X.691 11.9.3.8.3): not decodable, a different row */
-		if(c == 4 && n >= 16384 && n % 16384 == 0) continue;
 		er = asn_encode_to_new_buffer(NULL, codecs[c], td, src);
 		if(!er.buffer || er.result.encoded <= 0) {
 			fprintf(stderr, "%s n=%lu codec %lu: encode failed\n", name,

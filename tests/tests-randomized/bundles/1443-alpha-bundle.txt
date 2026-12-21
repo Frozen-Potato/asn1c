@@ -1,0 +1,4 @@
+PrintableString (SIZE(1..3)) -- SEEDS=300
+PrintableString (SIZE(2..7)) (FROM("a" | "z")) -- SEEDS=300
+NumericString (SIZE(1..3)) -- SEEDS=300
+NumericString (SIZE(2..7)) (FROM("1" | "9")) -- SEEDS=300

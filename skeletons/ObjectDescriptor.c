@@ -12,6 +12,21 @@ static const ber_tlv_tag_t asn_DEF_ObjectDescriptor_tags[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (7 << 2)),	/* [UNIVERSAL 7] IMPLICIT ... */
 	(ASN_TAG_CLASS_UNIVERSAL | (4 << 2))	/* ... OCTET STRING */
 };
+/* The text codecs carry the value as UTF-8. Draw graphic ASCII. */
+static const asn_per_constraints_t descriptor_fill = {
+    { APC_CONSTRAINED, 7, 7, 32, 126 },
+    { APC_UNCONSTRAINED, -1, -1, 0, 0 }, 0, 0
+};
+static asn_random_fill_result_t
+ObjectDescriptor_fill(const asn_TYPE_descriptor_t *td, void **sptr,
+                 const asn_encoding_constraints_t *constraints,
+                 size_t max_length) {
+    asn_encoding_constraints_t local;
+    local = constraints ? *constraints : td->encoding_constraints;
+    local.per_constraints = &descriptor_fill;
+    return OCTET_STRING_random_fill(td, sptr, &local, max_length);
+}
+
 asn_TYPE_operation_t asn_OP_ObjectDescriptor = {
 	OCTET_STRING_free,
 	OCTET_STRING_print_utf8,   /* Treat as ASCII subset (it's not) */
@@ -38,7 +53,7 @@ asn_TYPE_operation_t asn_OP_ObjectDescriptor = {
 	OCTET_STRING_decode_aper,
 	OCTET_STRING_encode_aper,
 #endif	/* ASN_DISABLE_PER_SUPPORT */
-	0,	/* Not supported for ObjectDescriptor */
+	ObjectDescriptor_fill,
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	OCTET_STRING_decode_jer_utf8,

@@ -3817,8 +3817,8 @@ SEQUENCE_open_alt_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_member_t *elm,
            && CHOICE_variant_set_presence(elm->type, base, presence) == 0;
 }
 
-static int
-SEQUENCE__open_fill(asn_random_fill_ctx_t *ctx,
+int
+SEQUENCE_open_fill(asn_random_fill_ctx_t *ctx,
                     const asn_TYPE_descriptor_t *td, void *st,
                     const asn_TYPE_member_t *elm, size_t max_length) {
     asn_type_selector_result_t sel;
@@ -4105,7 +4105,7 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                     }
                 }
                 if(elm->flags & ATF_OPEN_TYPE) {
-                    r = SEQUENCE__open_fill(ctx, td, st, elm, room);
+                    r = SEQUENCE_open_fill(ctx, td, st, elm, room);
                     if(r < 0) return result_failed;
                 } else if(SEQUENCE__fill_rel_value(elm)
                           && !(elm->flags & ATF_OUTER_REF)) {

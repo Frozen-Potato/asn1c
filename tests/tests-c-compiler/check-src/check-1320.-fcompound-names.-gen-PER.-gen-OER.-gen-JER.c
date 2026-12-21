@@ -205,6 +205,18 @@ main(void) {
 	fills(&asn_DEF_Open, 100, 10);
 	fills(&asn_DEF_OpenG, 100, 10);
 	fills(&asn_DEF_OpenC, 100, 10);
+	{
+		int seed, open = 0;
+		for(seed = 0; seed < 300; seed++) {
+			OpenC_t *v;
+			srand(seed);
+			v = fill(&asn_DEF_OpenC, 64);
+			if(v->c.present == OpenC__c_PR_v) open++;
+			round_trip(&asn_DEF_OpenC, v);
+			ASN_STRUCT_FREE(asn_DEF_OpenC, v);
+		}
+		assert(open > 0 && open < 300);
+	}
 	/* Large or deep values: few go through the codecs */
 	fills(&asn_DEF_R, 100, 2);
 	fills(&asn_DEF_Rn, 100, 2);

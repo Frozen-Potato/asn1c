@@ -1,4 +1,27 @@
 0.9.30-go.30:
+    * Fixed (WIRE CHANGE): skeletons: the APER encoder of a SEQUENCE OF or SET
+      OF with a length determinant whose number of elements is an exact multiple
+      of 16384 wrote no final zero-length fragment (X.691 11.9.3.8.3 and its
+      NOTE), so the APER decoder failed on its own output; it writes the
+      fragment now, as UPER does. Other counts, strings and UPER are unchanged
+      (KNOWN-ISSUES row 533). Test: check-1440.
+    * Fixed: skeletons: the DER (and BER) encoder of a CHOICE nested in an
+      explicitly tagged CHOICE measured the alternative twice per level, so the
+      time doubled with each level (3 s for 26 levels); it measures it once now,
+      with the same bytes (KNOWN-ISSUES row 529). Test: check-1441.
+    * Fixed: skeletons: asn_random_fill() of a CHOICE with an open type
+      alternative never took that alternative; the holder now draws the id first
+      and the alternative is filled from the object it selects (KNOWN-ISSUES row
+      524). Test: check-1442.
+    * Fixed: asn1c, skeletons: asn_random_fill() of string types gave values
+      that the constraint check refused (characters outside the alphabet of
+      PrintableString and NumericString or of a FROM with a gap, SIZE and FROM
+      of the string types that are not PER-visible, UTF8String lengths in
+      octets); the generated constraint function now gives the fill its
+      permitted characters and SIZE ranges (used only by the fill), and
+      ObjectDescriptor gets a random fill (KNOWN-ISSUES row 532). Generated C of
+      a constrained string type has the new block. Test: check-1442,
+      tests-randomized 1443-1446.
     * Fixed: asn1fix, asn1p: modules told apart by their OBJECT IDENTIFIER may
       define types of one name (generated as `M1_Pr`, `M3_Pr`); `M3.CL.&id`,
       `M3.CL` and `{ M3.Set }` name the class and the object set of another

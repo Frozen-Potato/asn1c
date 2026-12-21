@@ -95,6 +95,7 @@ usage(const char *progname) {
             "  -c               Check encode-decode round-trip on random data\n"
             "  -g <dir>         Generate random data for selected encodings\n"
             "  -s <size>        Approximate max random value size for -c and -g\n"
+            "  -v               Verify each seeded fill before encoding\n"
             "  -n <number>      Number of iterations for -c and -g\n"
             "  -e <encoding>    Encodings to test or generate random data for\n"
             "Encodings (ASN.1 Transfer Syntaxes):\n"
@@ -207,6 +208,8 @@ generate_random_data(enum asn_transfer_syntax syntax, const char *top_dirname, s
 
 }
 
+static int check_fill;
+
 static void
 check_random_roundtrip(enum asn_transfer_syntax syntax, size_t max_random_value_size, int iterations, int debug) {
     struct encoding_map enc;
@@ -227,14 +230,20 @@ check_random_roundtrip(enum asn_transfer_syntax syntax, size_t max_random_value_
         T_t *structure = 0;
         T_t *decoded_structure = 0;
 
+        if(check_fill) srand(i);
         if(asn_random_fill(&asn_DEF_T, (void **)&structure,
                            max_random_value_size)
            == -1) {
             assert(structure == 0);
+            if(check_fill) exit(EX_SOFTWARE);
             fprintf(stderr, "Can't generate %d'th value, skipping\n", i);
             continue;
         }
         assert(structure != 0);
+        if(check_fill && asn_check_constraints(&asn_DEF_T, structure, 0, 0)) {
+            fprintf(stderr, "constraint check failed after fill at seed %d\n", i);
+            exit(EX_SOFTWARE);
+        }
 
         if(debug) {
             fprintf(stderr, "Random structure %s:\n",
@@ -347,8 +356,11 @@ int main(int argc, char **argv) {
     int debug = 0;
     int c;
 
-    while((c = getopt(argc, argv, "cde:g:hn:s:")) != -1) {
+    while((c = getopt(argc, argv, "cde:g:hn:s:v")) != -1) {
         switch(c) {
+        case 'v':
+            check_fill = 1;
+            break;
         case 'c':
             mode = MODE_CHECK_RANDOM_ROUNDTRIP;
             break;

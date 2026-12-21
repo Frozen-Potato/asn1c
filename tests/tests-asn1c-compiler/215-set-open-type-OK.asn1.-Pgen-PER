@@ -204,6 +204,15 @@ memb_UTF8String_SIZE_0_8__constraint_4(const asn_TYPE_descriptor_t *td, const vo
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 0, 8 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -656,6 +665,15 @@ memb_UTF8String_SIZE_0_8__constraint_2(const asn_TYPE_descriptor_t *td, const vo
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 0, 8 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -1113,6 +1131,15 @@ memb_UTF8String_SIZE_0_8__constraint_5(const asn_TYPE_descriptor_t *td, const vo
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 0, 8 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -1271,6 +1298,15 @@ memb_note_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 0, 8 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",

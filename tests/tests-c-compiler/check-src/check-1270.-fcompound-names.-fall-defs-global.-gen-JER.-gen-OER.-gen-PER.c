@@ -37,9 +37,11 @@ static const enum asn_transfer_syntax codecs[] = {
 static void
 fills(const char *name, const asn_TYPE_descriptor_t *td) {
 	int round;
-	for(round = 0; round < 60; round++) {
+	int open = 0;
+	for(round = 0; round < (td == &asn_DEF_N2 ? 300 : 60); round++) {
 		void *src = NULL;
 		size_t i;
+		if(td == &asn_DEF_N2) srand(round);
 		if(asn_random_fill(td, &src, 64) != 0 || !src) {
 			fprintf(stderr, "%s: random fill\n", name);
 			abort();
@@ -68,14 +70,16 @@ fills(const char *name, const asn_TYPE_descriptor_t *td) {
 			ASN_STRUCT_FREE(*td, dec);
 			free(er.buffer);
 		}
+		if(td == &asn_DEF_N2 && ((N2_t *)src)->c.present == N2__c_PR_v)
+			open++;
 		ASN_STRUCT_FREE(*td, src);
 	}
+	if(td == &asn_DEF_N2) assert(open > 0 && open < 300);
 }
 
 #define	FILLS(T)	fills(#T, &asn_DEF_##T)
 
-/* A CHOICE with an open type alternative has no random fill of it: its
- * other alternative is decoded from XER and checked */
+/* Also check the other alternative from a fixed XER value. */
 static void
 n2(void) {
 	const char *xer = "<N2><id>3</id><c><z><true/></z></c></N2>";
@@ -97,6 +101,7 @@ main(void) {
 	FILLS(B1);
 	FILLS(B2);
 	FILLS(N1);
+	FILLS(N2);
 	n2();
 	FILLS(N3);
 	FILLS(E1);

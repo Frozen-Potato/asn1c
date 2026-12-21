@@ -75,6 +75,15 @@ memb_con_ia5_constraint_6(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 2, 2 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -102,6 +111,15 @@ memb_con_utf8_constraint_6(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 2, 2 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -134,6 +152,15 @@ memb_con_universal_constraint_6(const asn_TYPE_descriptor_t *td, const void *spt
 	const UniversalString_t *st = (const UniversalString_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 2, 2 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",

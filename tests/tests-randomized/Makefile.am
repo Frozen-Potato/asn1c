@@ -51,6 +51,11 @@ TESTS += bundles/21-DATE-TIME-bundle.txt
 TESTS += bundles/22-DURATION-bundle.txt
 TESTS += bundles/23-TIME-bundle.txt
 
+TESTS += bundles/1443-alpha-bundle.txt
+TESTS += bundles/1444-gap-bundle.txt
+TESTS += bundles/1445-size-bundle.txt
+TESTS += bundles/1446-utf-bundle.txt
+
 EXTRA_DIST =                    \
     random-test-driver.c        \
     $(srcdir)/bundles/README    \

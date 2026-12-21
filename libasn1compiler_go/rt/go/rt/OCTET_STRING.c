@@ -2565,6 +2565,50 @@ OCTET_STRING__random_xml_char(uintmax_t lb, uintmax_t ub) {
     return c;
 }
 
+/* Marker callback. Ordinary checks may report a failure for the empty
+ * probe value. Only generated string checks return intervals. */
+void
+asn_string_fill_request(void *key, const asn_TYPE_descriptor_t *td,
+                        const void *st, const char *fmt, ...) {
+    (void)key;
+    (void)td;
+    (void)st;
+    (void)fmt;
+}
+
+size_t
+asn_string_fill_length(const asn_TYPE_descriptor_t *td,
+                       const asn_encoding_constraints_t *constraints,
+                       size_t limit, asn_string_fill_t *fill) {
+    OCTET_STRING_t empty;
+    asn_constr_check_f *check = td->encoding_constraints.general_constraints;
+    uint8_t zero = 0;
+
+    memset(&empty, 0, sizeof(empty));
+    empty.buf = &zero;
+    memset(fill, 0, sizeof(*fill));
+    if(check) check(td, &empty, asn_string_fill_request, fill);
+    if(constraints && constraints->general_constraints
+       && constraints->general_constraints != check)
+        constraints->general_constraints(td, &empty, asn_string_fill_request,
+                                         fill);
+    if(fill->nlengths) {
+        size_t n = fill->nlengths;
+        const size_t *range;
+        while(n > 1 && fill->lengths[n - 1][0] > limit) n--;
+        range = fill->lengths[asn_random_between(0, n - 1)];
+        if(limit <= range[0]) return range[0];
+        return asn_random_between(range[0], range[1] < limit ? range[1] : limit);
+    }
+    return OCTET_STRING_random_length_constrained(td, constraints, limit);
+}
+
+uint32_t
+asn_string_fill_char(const asn_string_fill_t *fill) {
+    const uint32_t *range = fill->chars[asn_random_between(0, fill->nchars - 1)];
+    return OCTET_STRING__random_xml_char(range[0], range[1]);
+}
+
 asn_random_fill_result_t
 OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                          const asn_encoding_constraints_t *constraints,
@@ -2582,6 +2626,9 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     uint8_t *bend;
     uint8_t *b;
     size_t rnd_len;
+    asn_string_fill_t fill;
+    int (*map)(unsigned) = 0;
+    unsigned codes = 0;
     OCTET_STRING_t *st;
 
     if(max_length == 0 && !*sptr) return result_skipped;
@@ -2610,6 +2657,8 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         break;
     }
 
+    rnd_len = asn_string_fill_length(td, constraints, max_length, &fill);
+    if(rnd_len >= SIZE_MAX / unit_bytes) return result_failed;
     if(!constraints || !constraints->per_constraints)
         constraints = &td->encoding_constraints;
     if(constraints->per_constraints) {
@@ -2622,8 +2671,15 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         }
     }
 
-    rnd_len =
-        OCTET_STRING_random_length_constrained(td, constraints, max_length);
+    /* PER maps enumerate the alphabet densely, including the built-in
+     * PrintableString and NumericString alphabets. */
+    if(constraints->per_constraints && !fill.nchars) {
+        map = constraints->per_constraints->code2value;
+        if(map && constraints->per_constraints->value2code) {
+            int last = constraints->per_constraints->value2code(cub);
+            if(last >= 0) codes = (unsigned)last + 1;
+        }
+    }
 
     buf = CALLOC(unit_bytes, rnd_len + 1);
     if(!buf) return result_failed;
@@ -2633,13 +2689,17 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     switch(unit_bytes) {
     case 1:
         for(b = buf; b < bend; b += unit_bytes) {
-            *(uint8_t *)b = OCTET_STRING__random_char(clb, cub);
+            if(codes) *b = map(asn_random_between(0, codes - 1));
+            else if(fill.nchars) *b = asn_string_fill_char(&fill);
+            else *b = OCTET_STRING__random_char(clb, cub);
         }
         *(uint8_t *)b = 0;
         break;
     case 2:
         for(b = buf; b < bend; b += unit_bytes) {
-            uint32_t code = OCTET_STRING__random_xml_char(clb, cub);
+            uint32_t code = codes ? (uint32_t)map(asn_random_between(0, codes - 1))
+                            : fill.nchars ? asn_string_fill_char(&fill)
+                            : OCTET_STRING__random_xml_char(clb, cub);
             b[0] = code >> 8;
             b[1] = code;
         }
@@ -2647,7 +2707,9 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         break;
     case 4:
         for(b = buf; b < bend; b += unit_bytes) {
-            uint32_t code = OCTET_STRING__random_xml_char(clb, cub);
+            uint32_t code = codes ? (uint32_t)map(asn_random_between(0, codes - 1))
+                            : fill.nchars ? asn_string_fill_char(&fill)
+                            : OCTET_STRING__random_xml_char(clb, cub);
             b[0] = code >> 24;
             b[1] = code >> 16;
             b[2] = code >> 8;

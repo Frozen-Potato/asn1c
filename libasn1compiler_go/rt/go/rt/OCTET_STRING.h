@@ -113,6 +113,20 @@ typedef struct asn_OCTET_STRING_specifics_s {
 
 extern asn_OCTET_STRING_specifics_t asn_SPC_OCTET_STRING_specs;
 
+/* Fill-only intervals in generated string constraint functions. */
+typedef struct asn_string_fill_s {
+    const size_t (*lengths)[2];
+    const uint32_t (*chars)[2];
+    size_t nlengths, nchars;
+} asn_string_fill_t;
+
+void asn_string_fill_request(void *, const asn_TYPE_descriptor_t *,
+                             const void *, const char *, ...);
+size_t asn_string_fill_length(const asn_TYPE_descriptor_t *,
+                              const asn_encoding_constraints_t *, size_t,
+                              asn_string_fill_t *);
+uint32_t asn_string_fill_char(const asn_string_fill_t *);
+
 size_t OCTET_STRING_random_length_constrained(
     const asn_TYPE_descriptor_t *, const asn_encoding_constraints_t *,
     size_t max_length);

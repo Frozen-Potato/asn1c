@@ -170,6 +170,9 @@ void *SEQUENCE_group_with_outer(const asn_TYPE_member_t *group,
  * type elm into base, an allocated CHOICE struct, and make it present.
  * Returns 1 when done, 0 when it cannot be.
  */
+int SEQUENCE_open_fill(asn_random_fill_ctx_t *ctx,
+                       const asn_TYPE_descriptor_t *td, void *st,
+                       const asn_TYPE_member_t *elm, size_t max_length);
 int SEQUENCE_open_alt_fill(asn_random_fill_ctx_t *ctx,
                            const asn_TYPE_member_t *elm, void *base,
                            unsigned presence, size_t max_length);

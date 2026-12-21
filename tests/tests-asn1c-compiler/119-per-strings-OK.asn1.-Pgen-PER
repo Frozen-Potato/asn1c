@@ -476,6 +476,15 @@ memb_ia5_ce_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -558,6 +567,15 @@ memb_vs_ce_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const VisibleString_t *st = (const VisibleString_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -708,6 +726,15 @@ memb_ns_ce_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const NumericString_t *st = (const NumericString_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 53, 57 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -777,6 +804,15 @@ memb_ut_c_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 6, 6 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -809,6 +845,15 @@ memb_ut_ce_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths[][2] = {
+			{ 6, 6 },
+		};
+		fill->lengths = lengths;
+		fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -840,6 +885,16 @@ memb_ut_ir_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 65 },
+			{ 90, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -864,6 +919,15 @@ memb_bm_c_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const BMPString_t *st = (const BMPString_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -915,6 +979,15 @@ memb_bm_ce_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const BMPString_t *st = (const BMPString_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -939,6 +1012,16 @@ memb_bm_ir_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const BMPString_t *st = (const BMPString_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 66 },
+			{ 88, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -973,6 +1056,15 @@ memb_us_c_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const UniversalString_t *st = (const UniversalString_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -1024,6 +1116,15 @@ memb_us_ce_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const UniversalString_t *st = (const UniversalString_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -1048,6 +1149,16 @@ memb_us_ir_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const UniversalString_t *st = (const UniversalString_t *)sptr;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars[][2] = {
+			{ 65, 66 },
+			{ 88, 90 },
+		};
+		fill->chars = chars;
+		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",

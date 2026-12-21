@@ -1,0 +1,6 @@
+IA5String (SIZE(2..7)) (FROM("a" | "z")) -- SEEDS=300
+VisibleString (SIZE(2..7)) (FROM("a" | "z")) -- SEEDS=300
+SEQUENCE { s ISO646String (SIZE(2..7)) (FROM("a" | "z")), v VisibleString } -- SEEDS=300
+BMPString (SIZE(2..7)) (FROM("a" | "z")) -- SEEDS=300
+UniversalString (SIZE(2..7)) (FROM("a" | "z")) -- SEEDS=300
+IA5String (SIZE(2..7)) (FROM("a".."c", ..., "z")) -- SEEDS=300

@@ -443,15 +443,53 @@ CHOICE_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	RETURN(RC_OK);
 }
 
-asn_enc_rval_t
-CHOICE_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
-                  int tag_mode, ber_tlv_tag_t tag, asn_app_consume_bytes_f *cb,
-                  void *app_key) {
+/* A chain of explicitly tagged choices has one payload. Record the
+ * wrappers on descent, size them inside out and emit them outside in.
+ * The frames belong to the active calls, with no per-value allocation. */
+struct choice_tag {
+	const asn_TYPE_descriptor_t *td;
+	int mode;
+	ber_tlv_tag_t tag;
+	size_t length;
+	struct choice_tag *outer, *inner;
+};
+
+static ssize_t
+CHOICE__write_tags(struct choice_tag *frame, size_t length,
+                   asn_app_consume_bytes_f *cb, void *key) {
+	struct choice_tag *first = 0;
+	size_t payload = length;
+
+	while(frame) {
+		ssize_t n = der_write_tags(frame->td, length, frame->mode, 1,
+		                           frame->tag, 0, 0);
+		if(n < 0 || (size_t)n > SIZE_MAX - length) return -1;
+		frame->length = length;
+		frame->inner = first;
+		first = frame;
+		length += n;
+		frame = frame->outer;
+	}
+	if(cb) {
+		for(frame = first; frame; frame = frame->inner) {
+			if(der_write_tags(frame->td, frame->length, frame->mode, 1,
+			                  frame->tag, cb, key) < 0)
+				return -1;
+		}
+	}
+	return length - payload;
+}
+
+static asn_enc_rval_t
+CHOICE__encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+                   int tag_mode, ber_tlv_tag_t tag, asn_app_consume_bytes_f *cb,
+                   void *app_key, struct choice_tag *outer) {
     const asn_CHOICE_specifics_t *specs = (const asn_CHOICE_specifics_t *)td->specifics;
 	asn_TYPE_member_t *elm;	/* CHOICE element */
 	asn_enc_rval_t erval = {0,0,0};
 	const void *memb_ptr;
-	size_t computed_size = 0;
+	struct choice_tag current;
+	ssize_t headers = 0;
 	unsigned present;
 
 	if(!sptr) ASN__ENCODE_FAILED;
@@ -469,8 +507,7 @@ CHOICE_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	if(present == 0 || present > td->elements_count) {
 		if(present == 0 && td->elements_count == 0) {
 			/* The CHOICE is empty?! */
-			erval.encoded = 0;
-			ASN__ENCODED_OK(erval);
+			goto empty;
 		}
 		ASN__ENCODE_FAILED;
 	}
@@ -484,8 +521,7 @@ CHOICE_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
             *(const void *const *)((const char *)sptr + elm->memb_offset);
         if(memb_ptr == 0) {
 			if(elm->optional) {
-				erval.encoded = 0;
-				ASN__ENCODED_OK(erval);
+				goto empty;
 			}
 			/* Mandatory element absent */
 			ASN__ENCODE_FAILED;
@@ -494,45 +530,45 @@ CHOICE_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
         memb_ptr = (const void *)((const char *)sptr + elm->memb_offset);
     }
 
-	/*
-	 * If the CHOICE itself is tagged EXPLICIT:
-	 * T ::= [2] EXPLICIT CHOICE { ... }
-	 * Then emit the appropriate tags.
-	 */
 	if(tag_mode == 1 || td->tags_count) {
-		/*
-		 * For this, we need to pre-compute the member.
-		 */
-		ssize_t ret;
-
-		/* Encode member with its tag */
-		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
-			elm->tag_mode, elm->tag, 0, 0);
-		if(erval.encoded == -1)
-			return erval;
-
-		/* Encode CHOICE with parent or my own tag */
-		ret = der_write_tags(td, erval.encoded, tag_mode, 1, tag,
-			cb, app_key);
-		if(ret == -1)
-			ASN__ENCODE_FAILED;
-		computed_size += ret;
+		current.td = td;
+		current.mode = tag_mode;
+		current.tag = tag;
+		current.outer = outer;
+		outer = &current;
 	}
 
-	/*
-	 * Encode the single underlying member.
-	 */
-	erval = elm->type->op->der_encoder(elm->type, memb_ptr,
-		elm->tag_mode, elm->tag, cb, app_key);
-	if(erval.encoded == -1)
-		return erval;
+	if(elm->type->op->der_encoder == CHOICE_encode_der)
+		return CHOICE__encode_der(elm->type, memb_ptr, elm->tag_mode,
+		                          elm->tag, cb, app_key, outer);
 
-	ASN_DEBUG("Encoded CHOICE member in %ld bytes (+%ld)",
-		(long)erval.encoded, (long)computed_size);
-
-	erval.encoded += computed_size;
-
+	if(outer) {
+		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
+			elm->tag_mode, elm->tag, 0, 0);
+		if(erval.encoded < 0) return erval;
+		headers = CHOICE__write_tags(outer, erval.encoded, cb, app_key);
+		if(headers < 0) ASN__ENCODE_FAILED;
+	}
+	if(cb || !outer) {
+		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
+			elm->tag_mode, elm->tag, cb, app_key);
+		if(erval.encoded < 0) return erval;
+	}
+	erval.encoded += headers;
 	return erval;
+
+empty:
+	/* An absent optional alternative contributes only its enclosing tags. */
+	erval.encoded = CHOICE__write_tags(outer, 0, cb, app_key);
+	if(erval.encoded < 0) ASN__ENCODE_FAILED;
+	ASN__ENCODED_OK(erval);
+}
+
+asn_enc_rval_t
+CHOICE_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+                  int tag_mode, ber_tlv_tag_t tag, asn_app_consume_bytes_f *cb,
+                  void *app_key) {
+	return CHOICE__encode_der(td, sptr, tag_mode, tag, cb, app_key, 0);
 }
 
 ber_tlv_tag_t
@@ -1840,8 +1876,20 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         }
 
         /* An alternative typed by a component outside it reads the holder */
-        res = SEQUENCE_random_fill_component(
-            ctx, elm, memb_ptr2, st, finish ? 0 : max_length, finish);
+        if(elm->flags & ATF_OPEN_TYPE) {
+            /* The holder has drawn the id and prepared _asn_outer. */
+            int filled = SEQUENCE_open_fill(ctx, td, st, elm,
+                                            finish ? 0 : max_length);
+            res = filled < 0 ? result_failed : result_skipped;
+            if(filled > 0) res.code = ARFILL_OK;
+            else if(!filled && finish) {
+                /* No row for this id. Let the holder draw again. */
+                break;
+            }
+        } else {
+            res = SEQUENCE_random_fill_component(
+                ctx, elm, memb_ptr2, st, finish ? 0 : max_length, finish);
+        }
         if(res.code == ARFILL_OK)
             _set_present_idx(st, specs->pres_offset, specs->pres_size,
                              present);

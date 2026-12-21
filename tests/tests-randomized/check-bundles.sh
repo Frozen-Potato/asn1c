@@ -178,7 +178,10 @@ compile_and_test() {
     if [ "0${rmax}" -lt 1 ]; then rmax=128; fi
 
     echo "Checking random data encode-decode"
-    round_trip_check_cmd="${ASAN_ENV_FLAGS} ./random-test-driver -s ${rmax} ${encodings} -c"
+    verify=""
+    seeds=$(get_param SEEDS 0 "$asn")
+    if [ "0${seeds}" -gt 0 ]; then verify="-v -n ${seeds}"; fi
+    round_trip_check_cmd="${ASAN_ENV_FLAGS} ./random-test-driver -s ${rmax} ${encodings} ${verify} -c"
     echo "(${reproduce_make} && ${round_trip_check_cmd})" > .test-reproduce
     if eval "$round_trip_check_cmd"; then
         echo "Random test OK"

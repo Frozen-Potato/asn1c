@@ -1363,6 +1363,11 @@ SET_OF_encode_aper(const asn_TYPE_descriptor_t *td,
     }
 
     SET_OF__encode_sorted_free(encoded_els, list->count);
+    /* X.691 11.9.3.8.3: a full final fragment needs a terminator. */
+    if((!ct || ct->effective_bits < 0) && list->count > 0
+       && list->count % 16384 == 0 && aper_put_length(po, -1, 0) < 0)
+        ASN__ENCODE_FAILED;
+
     ASN__ENCODED_OK(er);
 }
 

@@ -1,0 +1,9 @@
+Deep DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+L ::= CHOICE {
+    i	 [0] IMPLICIT INTEGER,
+    n	 [1] EXPLICIT L
+}
+
+END

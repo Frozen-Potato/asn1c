@@ -21,7 +21,7 @@ func longRecs(n int) []pl.LRec {
 }
 
 func TestPerLongList(t *testing.T) {
-	for _, n := range []int{200, 201, 1000, 16383, 16385, 40000} {
+	for _, n := range []int{200, 201, 1000, 16383, 16384, 16385, 40000} {
 		a := pl.LSeq(longRecs(n))
 		for name, c := range map[string]struct {
 			enc func() ([]byte, error)

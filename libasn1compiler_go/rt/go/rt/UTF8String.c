@@ -262,14 +262,15 @@ UTF8String_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     uint8_t *bend;
     uint8_t *b;
     size_t rnd_len;
+    asn_string_fill_t fill;
     size_t idx;
     UTF8String_t *st;
 
     if(max_length == 0 && !*sptr) return result_skipped;
 
     /* Figure out how far we should go */
-    rnd_len = OCTET_STRING_random_length_constrained(td, constraints,
-                                                     max_length / 4);
+    rnd_len = asn_string_fill_length(td, constraints, max_length / 4, &fill);
+    if(rnd_len >= SIZE_MAX / 4) return result_failed;
 
     buf = CALLOC(4, rnd_len + 1);
     if(!buf) return result_failed;
@@ -277,7 +278,23 @@ UTF8String_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     bend = &buf[4 * rnd_len];
 
     for(b = buf, idx = 0; idx < rnd_len; idx++) {
-        b += UTF8String__random_char(b, (bend - b));
+        if(fill.nchars) {
+            uint32_t cp = asn_string_fill_char(&fill);
+            unsigned n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+            unsigned k;
+            if(cp >= 0xd800 && cp <= 0xdfff) {
+                FREEMEM(buf);
+                return result_failed;
+            }
+            for(k = n - 1; k > 0; k--) {
+                b[k] = 0x80 | (cp & 63);
+                cp >>= 6;
+            }
+            b[0] = cp | (n == 1 ? 0 : n == 2 ? 0xc0 : n == 3 ? 0xe0 : 0xf0);
+            b += n;
+        } else {
+            b += UTF8String__random_char(b, (bend - b));
+        }
     }
     *(uint8_t *)b = 0;
 

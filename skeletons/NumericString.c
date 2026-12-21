@@ -37,6 +37,20 @@ static asn_per_constraints_t asn_DEF_NumericString_per_constraints = {
 	asn_DEF_NumericString_v2c,
 	asn_DEF_NumericString_c2v
 };
+static asn_random_fill_result_t
+NumericString_fill(const asn_TYPE_descriptor_t *td, void **sptr,
+                 const asn_encoding_constraints_t *constraints,
+                 size_t max_length) {
+    asn_encoding_constraints_t local;
+    /* An alias generated without PER has no alphabet map of its own. */
+    if((constraints && constraints->per_constraints)
+       || td->encoding_constraints.per_constraints)
+        return OCTET_STRING_random_fill(td, sptr, constraints, max_length);
+    local = constraints ? *constraints : td->encoding_constraints;
+    local.per_constraints = &asn_DEF_NumericString_per_constraints;
+    return OCTET_STRING_random_fill(td, sptr, &local, max_length);
+}
+
 asn_TYPE_operation_t asn_OP_NumericString = {
 	OCTET_STRING_free,
 	OCTET_STRING_print_utf8,   /* ASCII subset */
@@ -63,7 +77,7 @@ asn_TYPE_operation_t asn_OP_NumericString = {
 	OCTET_STRING_decode_aper,
 	OCTET_STRING_encode_aper,
 #endif	/* ASN_DISABLE_PER_SUPPORT */
-	OCTET_STRING_random_fill,
+	NumericString_fill,
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	OCTET_STRING_decode_jer_utf8,

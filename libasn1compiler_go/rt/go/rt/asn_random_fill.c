@@ -424,10 +424,8 @@ asn__rfill_least_elm(asn_random_fill_ctx_t *ctx, const asn_TYPE_member_t *elm,
     ssize_t n;
 
     if(!elm->type->op->random_fill) {
-        /* An open type is of the type an id of the holder selects. There is
-         * no id for that of a CHOICE. */
-        if(!(elm->flags & ATF_OPEN_TYPE) || holder == ASN_RFILL_CHOICE
-           || holder == ASN_RFILL_OPEN)
+        /* A CHOICE alternative can read the id through _asn_outer. */
+        if(!(elm->flags & ATF_OPEN_TYPE) || holder == ASN_RFILL_OPEN)
             return ASN__RFILL_NONE;
         open = 1;
     }
@@ -556,6 +554,7 @@ asn_random_fill_least_alternative(asn_random_fill_ctx_t *ctx,
     size_t least = ASN__RFILL_NONE;
     unsigned count = 0;
     unsigned present = 0;
+    unsigned open = 0;
     unsigned i;
 
     /* Each of those that qualify is as likely */
@@ -563,8 +562,15 @@ asn_random_fill_least_alternative(asn_random_fill_ctx_t *ctx,
         const asn_TYPE_member_t *elm = &td->elements[i];
         ssize_t n;
         size_t one = asn__rfill_least(ctx, elm->type,
-                                      &elm->encoding_constraints, 0, &n);
+                                      &elm->encoding_constraints,
+                                      (elm->flags & ATF_OPEN_TYPE) != 0, &n);
         if(one == ASN__RFILL_NONE) continue;
+        /* Only the holder knows whether its id selects a usable row.
+         * Prefer an independent way to finish when there is one. */
+        if(elm->flags & ATF_OPEN_TYPE) {
+            if(!open || asn_random_between(0, 1)) open = i + 1;
+            continue;
+        }
         if(any) {
             count++;
         } else if(one < least) {
@@ -577,7 +583,7 @@ asn_random_fill_least_alternative(asn_random_fill_ctx_t *ctx,
         }
         if(count == 1 || asn_random_between(1, count) == 1) present = i + 1;
     }
-    return present;
+    return present ? present : open;
 }
 
 int
@@ -757,8 +763,9 @@ asn_random_fill_component(asn_random_fill_ctx_t *ctx,
         if(res.code != ARFILL_SKIPPED || n || room >= ((size_t)1 << 26)) break;
     }
     ctx->finish--;
-    if(res.code == ARFILL_SKIPPED && !ctx->refused && !asn__rfill_stopped(ctx)
-       && asn__rfill_bad_add(ctx, td, constr))
+    /* A different holder id can make this very same type fillable. */
+    if(!holder && res.code == ARFILL_SKIPPED && !ctx->refused
+       && !asn__rfill_stopped(ctx) && asn__rfill_bad_add(ctx, td, constr))
         res.code = ARFILL_FAILED;
     return res;
 }

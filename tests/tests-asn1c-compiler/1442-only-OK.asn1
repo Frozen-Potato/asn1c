@@ -1,0 +1,6 @@
+Only DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S CL ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE INTEGER } }
+Holder ::= SEQUENCE { id CL.&id({S}), c CHOICE { v CL.&Type({S}{@id}) } }
+Descr ::= SEQUENCE { d ObjectDescriptor }
+END
