@@ -830,6 +830,67 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
     ctx->module = save_module;
 }
 
+/* The members of a type written in an object of an open type's object set
+ * (TYPE SEQUENCE { o E, n INTEGER }) that refer to a type that can contain
+ * the type with the open type again are pointers in the C structure (the
+ * generator treats them like the alternatives themselves, asn1c_C.c).
+ * They are marked EM_INDIRECT | EM_UNRECURSE as a recursion of an ordinary
+ * member is, for the walk of the members that follows. With `sv` the old
+ * flags are kept (the nodes are shared between holders): restore them with
+ * open_ptr_members_restore(). */
+struct open_ptr_saved {
+    asn1p_expr_t *e;
+    int flags;
+};
+struct open_ptr_list {
+    struct open_ptr_saved *v;
+    size_t n, cap;
+};
+
+static void
+open_ptr_members(struct walk_ctx *ctx, asn1p_expr_t *holder, asn1p_expr_t *e,
+                 struct open_ptr_list *sv) {
+    asn1p_expr_t *m;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) continue;
+        if(m->expr_type == A1TC_REFERENCE) {
+            arg_t parg;
+            memset(&parg, 0, sizeof parg);
+            parg.asn = ctx->asn;
+            parg.ns = ctx->ns;
+            parg.expr = m;
+            if(!(m->marker.flags & EM_INDIRECT)
+               && asn1c_open_alt_is_pointer(&parg, holder, m)) {
+                if(sv) {
+                    if(sv->n == sv->cap) {
+                        size_t nc = sv->cap ? sv->cap * 2 : 8;
+                        void *np = realloc(sv->v, nc * sizeof(*sv->v));
+                        if(!np) abort();
+                        sv->v = np;
+                        sv->cap = nc;
+                    }
+                    sv->v[sv->n].e = m;
+                    sv->v[sv->n].flags = m->marker.flags;
+                    sv->n++;
+                }
+                m->marker.flags |= EM_INDIRECT | EM_UNRECURSE;
+            }
+        } else if(go_is_struct_kind(m->expr_type)
+                  || m->expr_type == ASN_CONSTR_CHOICE) {
+            open_ptr_members(ctx, holder, m, sv);
+        }
+    }
+}
+
+static void
+open_ptr_members_restore(struct open_ptr_list *sv) {
+    size_t i;
+    for(i = 0; i < sv->n; i++) sv->v[i].e->marker.flags = sv->v[i].flags;
+    free(sv->v);
+    sv->v = NULL;
+    sv->n = sv->cap = 0;
+}
+
 /* emit_spec_value_alts: enumerate the open-type value-union alternatives of a
  * field-shaped specialization and emit their choice-const + field rows, plus the
  * PrNothing discriminant. The alts = the object-set &Value column cells; mirrors
@@ -1458,16 +1519,30 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                        flat_slot, 0);
                 if(alt_wide) go_flat_last_member_wide();
                 go_flat_last_member_gleaf(alt_lk);
-            } else
-                go_flat_member_ref_on(-1, flat_alt, flat_slot, 0);
+            } else {
+                /* a type that can contain the type with the open type
+                 * again is a pointer in the C union (asn1c_C.c) */
+                arg_t parg;
+                memset(&parg, 0, sizeof parg);
+                parg.asn = ctx->asn;
+                parg.ns = ctx->ns;
+                parg.expr = seq_terminal;
+                go_flat_member_ref_on(-1, flat_alt, flat_slot,
+                    asn1c_open_alt_is_pointer(&parg, seq_terminal,
+                                              cell->value));
+            }
             /* alt slot label = the alt's ASN.1 Identifier (the td
              * union-member name string). */
             go_flat_label_last_member(alt_id);
             free(flat_alt); free(flat_slot);
         }
-        if(alt_inline)
+        if(alt_inline) {
+            struct open_ptr_list sv = { NULL, 0, 0 };
+            open_ptr_members(ctx, seq_terminal, alt_inline, &sv);
             emit_value_inline_alt(ctx, alt_inline, inl_go, inl_cid,
                                   parent_path, altcid);
+            open_ptr_members_restore(&sv);
+        }
 alt_done:
         free(inl_go); free(inl_cid);
         free(altgo);
@@ -1629,6 +1704,11 @@ go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
         return NULL;
     }
     ch = open_choice_build(&ioc, col, list, list, 0);
+    {
+        asn1p_expr_t *oa;
+        TQ_FOR(oa, &(ch->members), next)
+            open_ptr_members(ctx, ch, oa, NULL);
+    }
     if(g_oe_n + 1 > g_oe_cap) {
         size_t nc = g_oe_cap ? g_oe_cap * 2 : 8;
         void *np = realloc(g_oe, nc * sizeof(*g_oe));
@@ -1762,6 +1842,11 @@ build_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt) {
     }
     ch = open_choice_build(&ioc, col, alt, alt->parent_expr, 0);
     ch->Identifier = alt->Identifier ? strdup(alt->Identifier) : NULL;
+    {
+        asn1p_expr_t *oa;
+        TQ_FOR(oa, &(ch->members), next)
+            open_ptr_members(ctx, ch, oa, NULL);
+    }
     return ch;
 }
 

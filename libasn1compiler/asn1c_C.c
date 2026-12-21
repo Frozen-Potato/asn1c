@@ -83,6 +83,7 @@ static int emit_include_dependencies(arg_t *arg);
 static asn1p_expr_t *terminal_structable(arg_t *arg, asn1p_expr_t *expr);
 static int expr_defined_recursively(arg_t *arg, asn1p_expr_t *expr);
 static int asn1c_recurse(arg_t *arg, asn1p_expr_t *expr, int (*callback)(arg_t *arg, void *key), void *key);
+static int check_is_refer_to(arg_t *arg, void *key);
 static asn1p_expr_type_e expr_get_type(arg_t *arg, asn1p_expr_t *expr);
 static int try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out);
 static int try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out);
@@ -11438,6 +11439,132 @@ terminal_structable(arg_t *arg, asn1p_expr_t *expr) {
 	return 0;
 }
 
+/*
+ * The object sets whose open types asn1c_recurse() has expanded in the
+ * walk of one expr_defined_recursively(), and what the expansion found:
+ * a set is expanded once (its types can contain each other, and a walk of
+ * every path would take factorial time for a big set).
+ */
+/*
+ * The walk expands the open types only for the decision about a type in an
+ * open type CHOICE (the alternative, or a member of a type written in the
+ * object), not for an ordinary member: the structures of the types that build
+ * today stay as they are.
+ */
+static int walk_open_mode;
+
+struct open_walk_seen {
+	const asn1p_ioc_table_t *ioct;
+	size_t column;
+	int result;
+	int done;
+};
+static struct open_walk_seen *open_walk_list;
+static size_t open_walk_count, open_walk_size;
+
+/*
+ * The nodes that were found to reach the type `walk_key` (asn1c_recurse()
+ * result 1 or 2), for the walks that look for the same type: a set whose
+ * types all refer to each other would be walked once per type and per
+ * alternative otherwise. Only a positive answer is kept: a path found is a
+ * path, wherever the walk came from.
+ */
+struct walk_hit {
+	const asn1p_expr_t *expr;
+	int result;
+};
+static struct walk_hit *walk_hits;
+static size_t walk_hit_count, walk_hit_size;
+static const asn1p_expr_t *walk_key;
+
+static void
+walk_start(const asn1p_expr_t *key) {
+	if(key != walk_key) {
+		walk_hit_count = 0;
+		walk_key = key;
+	}
+	open_walk_count = 0;
+}
+
+static int
+walk_hit_find(const asn1p_expr_t *e) {
+	size_t k;
+	for(k = 0; k < walk_hit_count; k++)
+		if(walk_hits[k].expr == e) return walk_hits[k].result;
+	return 0;
+}
+
+static void
+walk_hit_add(const asn1p_expr_t *e, int result) {
+	if(walk_hit_count == walk_hit_size) {
+		size_t ns = walk_hit_size ? walk_hit_size * 2 : 64;
+		struct walk_hit *nl = realloc(walk_hits, ns * sizeof(*nl));
+		if(!nl) return;
+		walk_hits = nl;
+		walk_hit_size = ns;
+	}
+	walk_hits[walk_hit_count].expr = e;
+	walk_hits[walk_hit_count].result = result;
+	walk_hit_count++;
+}
+
+/*
+ * The open type `expr` ("C.&Type({S}{@id})", X.682 10.12) holds every type
+ * of the column of the object set S: the types of the objects are the
+ * alternatives of the generated open type CHOICE (asn1c_lang_C_OpenType),
+ * so a type of the set that contains the holder again needs a pointer.
+ * Walk them as members of `expr`. A set is walked once.
+ */
+static int
+asn1c_recurse_open_alternatives(arg_t *arg, asn1p_expr_t *expr,
+		int (*callback)(arg_t *arg, void *key), void *key) {
+	asn1c_ioc_table_and_objset_t tao;
+	arg_t tmp = *arg;
+	ssize_t column;
+	size_t row, k;
+	int maxret = 0;
+
+	if(expr->meta_type != AMT_TYPEREF || expr->expr_type != A1TC_REFERENCE
+	   || !expr->reference || expr->reference->comp_count != 2
+	   || expr->reference->components[1].lex_type != RLT_AmpUppercase)
+		return 0;
+	tmp.expr = expr;
+	tao = asn1c_get_ioc_table_open_quiet(&tmp, expr);
+	if(!tao.ioct) return 0;
+	column = find_column_index(&tmp, &tao, expr->reference->components[1].name);
+	if(column < 0) return 0;
+
+	for(k = 0; k < open_walk_count; k++) {
+		if(open_walk_list[k].ioct == tao.ioct
+		   && open_walk_list[k].column == (size_t)column)
+			return open_walk_list[k].done ? open_walk_list[k].result : 0;
+	}
+	if(open_walk_count == open_walk_size) {
+		size_t ns = open_walk_size ? open_walk_size * 2 : 8;
+		struct open_walk_seen *nl =
+			realloc(open_walk_list, ns * sizeof(*nl));
+		if(!nl) return 0;
+		open_walk_list = nl;
+		open_walk_size = ns;
+	}
+	k = open_walk_count++;
+	open_walk_list[k].ioct = tao.ioct;
+	open_walk_list[k].column = column;
+	open_walk_list[k].result = 0;
+	open_walk_list[k].done = 0;
+
+	for(row = 0; row < tao.ioct->rows && maxret <= 1; row++) {
+		asn1p_expr_t *cv = tao.ioct->row[row]->column[column].value;
+		int ret;
+		if(!cv || cv->meta_type == AMT_VALUE) continue;
+		ret = asn1c_recurse(&tmp, cv, callback, key);
+		if(ret > maxret) maxret = ret;
+	}
+	open_walk_list[k].result = maxret;
+	open_walk_list[k].done = 1;
+	return maxret;
+}
+
 static int
 asn1c_recurse(arg_t *arg, asn1p_expr_t *expr, int (*callback)(arg_t *arg, void *key), void *key) {
 	arg_t tmp = *arg;
@@ -11445,6 +11572,9 @@ asn1c_recurse(arg_t *arg, asn1p_expr_t *expr, int (*callback)(arg_t *arg, void *
 	int ret;
 
 	if(expr->_mark & TM_RECURSION) return 0;
+	if(walk_open_mode && key == walk_key && callback == check_is_refer_to
+	   && (ret = walk_hit_find(expr)))
+		return ret;
 	expr->_mark |= TM_RECURSION;
 
 	/* Invoke callback for every type going into recursion */
@@ -11461,8 +11591,17 @@ asn1c_recurse(arg_t *arg, asn1p_expr_t *expr, int (*callback)(arg_t *arg, void *
 			if(maxret > 1) break;
 		}
 	}
+	if(walk_open_mode && maxret <= 1) {
+		/* an open type: the types of its object set */
+		ret = asn1c_recurse_open_alternatives(arg, expr, callback, key);
+		if(ret > maxret)
+			maxret = ret;
+	}
 
 	expr->_mark &= ~TM_RECURSION;
+	if(walk_open_mode && maxret > 0 && key == walk_key
+	   && callback == check_is_refer_to)
+		walk_hit_add(expr, maxret);
 	return maxret;
 }
 
@@ -11487,6 +11626,7 @@ static int
 expr_defined_recursively(arg_t *arg, asn1p_expr_t *expr) {
 	asn1p_expr_t *terminal;
 	asn1p_expr_t *topmost;
+	int ret;
 
 	/* If expression is top-level, there's no way it can be recursive. */
 	if(expr->parent_expr == 0) return 0;
@@ -11502,7 +11642,50 @@ expr_defined_recursively(arg_t *arg, asn1p_expr_t *expr) {
 		topmost = topmost->parent_expr;
 
 	/* Look inside the terminal type if it mentions the parent expression */
-	return asn1c_recurse(arg, terminal, check_is_refer_to, topmost);
+	walk_start(topmost);
+	/* a type in an open type CHOICE (the alternative itself, or a member
+	 * of a type written in an object): the open types it can reach count */
+	{
+		const asn1p_expr_t *anc;
+		for(anc = arg->expr; anc; anc = anc->parent_expr) {
+			if(anc->expr_type == ASN_CONSTR_OPEN_TYPE) {
+				walk_open_mode = 1;
+				break;
+			}
+		}
+	}
+	ret = asn1c_recurse(arg, terminal, check_is_refer_to, topmost);
+	walk_open_mode = 0;
+	return ret;
+}
+
+/*
+ * Is the alternative `alt` (the type of an object of the object set, a value
+ * of the &Type column) a pointer in the open type CHOICE that asn1c makes for
+ * an open type of `holder`, as asn1c_lang_C_OpenType() and
+ * expr_defined_recursively() decide it for the CHOICE: it is when the type
+ * can contain the type that has the open type again? The Go backend asks it
+ * to give the same slot to the flat form.
+ */
+int
+asn1c_open_alt_is_pointer(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *alt) {
+	arg_t tmp = *arg;
+	asn1p_expr_t *terminal;
+	asn1p_expr_t *topmost = holder;
+	int ret;
+
+	if(!holder || !alt || alt->expr_type != A1TC_REFERENCE)
+		return 0;	/* not a reference: embedded */
+	tmp.expr = alt;
+	terminal = terminal_structable(&tmp, alt);
+	if(!terminal) return 0;
+	while(topmost->parent_expr)
+		topmost = topmost->parent_expr;
+	walk_start(topmost);
+	walk_open_mode = 1;
+	ret = asn1c_recurse(&tmp, terminal, check_is_refer_to, topmost);
+	walk_open_mode = 0;
+	return ret == 1 || ret == 2;
 }
 
 struct canonical_map_element {

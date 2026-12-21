@@ -1,0 +1,5 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S C ::= { { ID 1 TYPE BOOLEAN } | { ID 6 TYPE E } }
+E ::= SEQUENCE { id C.&id ({S}), v C.&Type ({S}{@id}) }
+END

@@ -1199,12 +1199,10 @@ ioc_node_from_body(void *t) {
             free(body); free(ia); free(oa);
         } else {
             char *ab = go_conv_ioc_alt_base(t, r->alt_token);
-            char *_cf = ab
-                ? go_cfmt("            if (%s_from_tree(ar, &in->value.choice.%s, &out->value.%s, err)) return err->code;\n",
-                       ab, r->alt_token, r->alt_token)
-                : go_cfmt("            if (%s%s_from_tree(ar, &in->value.choice.%s, &out->value.%s, err)) return err->code;\n",
-                       pfx ? pfx : "", amsg, r->alt_token, r->alt_token);
-            s = go_ca(s, _cf); free(_cf); free(ab);
+            char *nb = ab ? go_cstrdup(ab)
+                          : go_cfmt("%s%s", pfx ? pfx : "", amsg);
+            char *_cf = go_conv_ioc_alt_from_stmt(t, r->alt_token, nb, label);
+            s = go_ca(s, _cf); free(_cf); free(ab); free(nb);
         }
         { char *_cf = go_cfmt("            break;\n"); s = go_ca(s, _cf); free(_cf); }
     }

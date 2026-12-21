@@ -1077,6 +1077,8 @@ flat_layout(flat_type *t) {
     if(t->in_progress) {
         fprintf(stderr, "asn1cgo: flat: by-value cycle at %s\n", t->name);
         g_flat_failed_set();
+        /* the caller divides by the alignment: never 0 */
+        if(t->align == 0) t->align = 1;
         return;
     }
     t->in_progress = 1;
@@ -1808,6 +1810,12 @@ order_pkg_nodes(int *ix, int n, int **order_out, int *n_order_out) {
                  * inside d, and d's use inside t is the pointer the cycle
                  * rides a recursion pointer. Otherwise a true forward dep: not ready. */
                 if(!value_ref_to(d, t, 0)) ready = 0;
+                /* t holds d by value and d holds t only through a pointer
+                 * (a type in the open type of its own set holds the type
+                 * that has the open type by a pointer): d must come first,
+                 * the forward declaration covers d's pointer to t */
+                else if(hard_ref_to(t, d, 0) && !hard_ref_to(d, t, 0))
+                    ready = 0;
             }
             if(ready) {
                 order[n_order++] = ix[i];

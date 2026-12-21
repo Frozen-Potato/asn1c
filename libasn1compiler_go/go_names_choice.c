@@ -297,6 +297,17 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                    && (aterm->expr_type & ASN_CONSTR_MASK))
                     cstars = 1;
                 if(open_alt || go_is_open_union(choice_expr)) cstars = 0;
+                if(!open_alt && go_is_open_union(choice_expr)) {
+                    /* an alternative of an open type that can contain the
+                     * type with the open type again is a pointer in the C
+                     * union (asn1c_C.c) */
+                    arg_t parg;
+                    memset(&parg, 0, sizeof parg);
+                    parg.asn = ctx->asn;
+                    parg.ns = ctx->ns;
+                    parg.expr = alt;
+                    cstars = asn1c_open_alt_is_pointer(&parg, choice_expr, alt);
+                }
                 if(alt->expr_type == ASN_BASIC_ENUMERATED) {
                     /* an inline ENUMERATED alt collapses to the bare int32
                      * slot (the ENUMERATED mapping row, the same form used

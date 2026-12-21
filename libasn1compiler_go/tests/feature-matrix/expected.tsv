@@ -212,3 +212,7 @@ ioc-enum-key	OK
 1132-enum-actual	OK
 1180-enum64	OK
 1181-enum64-wide	OK
+1385-cycle-self	OK
+1385-cycle-list	OK
+1385-cycle-two	OK
+1385-cycle-inline	OK

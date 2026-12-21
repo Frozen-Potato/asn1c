@@ -1,0 +1,116 @@
+OpenTypeCycle DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	 ANY
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+S C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE E } | { ID 3 TYPE F }}
+
+E ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    v	 [1] EXPLICIT C.&Type ({S}{@id})
+}
+
+F ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    v	 [1] EXPLICIT C.&Type ({S}{@id})
+}
+
+S3 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE H2 }}
+
+S4 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE H1 }}
+
+H1 ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S3}),
+    v	 [1] EXPLICIT C.&Type ({S3}{@id})
+}
+
+H2 ::= SEQUENCE {
+    x	 [0] IMPLICIT H3
+}
+
+H3 ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S4}),
+    v	 [1] EXPLICIT C.&Type ({S4}{@id})
+}
+
+S5 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE Ch }}
+
+S6 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE K }}
+
+K ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S5}),
+    v	 [1] EXPLICIT C.&Type ({S5}{@id})
+}
+
+Ch ::= CHOICE {
+    k	 [0] IMPLICIT K2,
+    b	 [1] IMPLICIT BOOLEAN
+}
+
+K2 ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S6}),
+    v	 [1] EXPLICIT C.&Type ({S6}{@id})
+}
+
+S7 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE Lst }}
+
+S8 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE L1 } | { ID 3 TYPE Sst }}
+
+L1 ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S7}),
+    v	 [1] EXPLICIT C.&Type ({S7}{@id})
+}
+
+Lst ::= SEQUENCE (SIZE(0..3)) OF L2
+
+Sst ::= SET OF L2
+
+L2 ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S8}),
+    v	 [1] EXPLICIT C.&Type ({S8}{@id})
+}
+
+S9 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE O1 } | { ID 3 TYPE O2 } | { ID 4 TYPE Al } | { ID 5 TYPE SEQUENCE { o O2, n INTEGER (0..9) } },...}
+
+O1 ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S9}),
+    v	 [1] EXPLICIT C.&Type ({S9}{@id}) OPTIONAL
+}
+
+O2 ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S9}),
+    v	 [1] EXPLICIT C.&Type ({S9}{@id}),
+    z	 [2] IMPLICIT BOOLEAN
+}
+
+Al ::= O1
+
+S11 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE At1 } | { ID 3 TYPE At2 } | { ID 4 TYPE INTEGER (0..7) },...}
+
+At1 ::= SEQUENCE {
+    type	 [0] IMPLICIT C.&id ({S11}),
+    values	 [1] IMPLICIT SET OF C.&Type ({S11}{@type})
+}
+
+At2 ::= SEQUENCE {
+    type	 [0] IMPLICIT C.&id ({S11}),
+    values	 [1] IMPLICIT SEQUENCE (SIZE(0..3)) OF C.&Type ({S11}{@type})
+}
+
+S12 C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE Plain } | { ID 3 TYPE P1 }}
+
+Plain ::= SEQUENCE {
+    a	 [0] IMPLICIT INTEGER (0..9),
+    b	 [1] IMPLICIT BOOLEAN
+}
+
+P1 ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S12}),
+    v	 [1] EXPLICIT C.&Type ({S12}{@id})
+}
+
+END

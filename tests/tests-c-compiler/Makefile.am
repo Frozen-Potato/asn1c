@@ -411,6 +411,8 @@ TESTS += check-src/check-1320.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1330.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1350.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1351.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1380.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1381.-fcompound-names.-findirect-choice.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1010.-fcompound-names.-gen-JER.c
 
 if TEST_64BIT

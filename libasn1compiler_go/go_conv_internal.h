@@ -151,6 +151,18 @@ void *go_conv_ioc_unknown_prim(void *spec, void **union_node);
  * module-prefixed type name is right); malloc'd, NULL when the slot is not a
  * resolvable ref. */
 char *go_conv_ioc_alt_base(void *spec, const char *alt_token);
+/* The Flat type a named-type alt of an IOC spec node's value union refers to
+ * (NULL when the slot is not a resolvable ref). *stars is 1 when the slot is
+ * a pointer (an alternative that can contain the type with the open type
+ * again). */
+void *go_conv_ioc_alt_ref(void *spec, const char *alt_token, int *stars);
+/* The C statements converting a named-type alt of an IOC spec node to the
+ * tree (to_tree) or from it (from_tree), indented 12 spaces; malloc'd.
+ * `base` is the converter base, `label` the type label. */
+char *go_conv_ioc_alt_to_stmt(void *spec, const char *alt_token,
+                              const char *base, const char *label);
+char *go_conv_ioc_alt_from_stmt(void *spec, const char *alt_token,
+                                const char *base, const char *label);
 
 /* Is (node_cid, alt_token) a recorded NULL alt? */
 int go_conv_is_null_alt(const char *node_cid, const char *alt_token);

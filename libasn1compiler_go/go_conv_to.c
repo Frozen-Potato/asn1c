@@ -1435,6 +1435,91 @@ go_conv_ioc_alt_base(void *spec, const char *alt_token) {
     return NULL;
 }
 
+void *
+go_conv_ioc_alt_ref(void *spec, const char *alt_token, int *stars) {
+    if(stars) *stars = 0;
+    for(int i = 0; i < go_flat_ir_members(spec); i++) {
+        void *m = go_flat_ir_member(spec, i);
+        if(!go_flat_ir_member_is_nested(m)
+           || strcmp(go_flat_ir_member_token(m),
+                     go_conv_ioc_value_member(go_flat_ir_cid(spec))) != 0)
+            continue;
+        int nix = go_flat_ir_member_nested_ix(m);
+        void *n = (nix >= 0 && nix < go_flat_ir_n_types())
+                      ? go_flat_ir_type(nix) : NULL;
+        if(!n) return NULL;
+        for(int j = 0; j < go_flat_ir_members(n); j++) {
+            void *a = go_flat_ir_member(n, j);
+            if(!go_flat_ir_member_is_ref(a)
+               || strcmp(go_flat_ir_member_token(a), alt_token) != 0)
+                continue;
+            if(stars) *stars = go_flat_ir_member_stars(a);
+            return ir_resolve_ix(go_flat_ir_member_ref(a));
+        }
+        return NULL;
+    }
+    return NULL;
+}
+
+/* The statements of a named-type alt of the value union in to_tree: by value
+ * for an inline slot; a calloc'd tree slot for a pointer slot. */
+char *
+go_conv_ioc_alt_to_stmt(void *spec, const char *alt_token, const char *base,
+                        const char *label) {
+    int stars = 0;
+    void *r = go_conv_ioc_alt_ref(spec, alt_token, &stars);
+    char *s;
+    if(!stars)
+        return go_cfmt("            if (%s_to_tree(&in->value.%s, &out->value.choice.%s, err)) return err->code;\n",
+                       base, alt_token, alt_token);
+    s = go_cfmt("            if (!in->value.%s) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"value\", \"alt NULL\");\n"
+                "            out->value.choice.%s = asn1cgo_calloc(1, sizeof(*out->value.choice.%s));\n"
+                "            if (!out->value.choice.%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"value\", NULL);\n",
+                alt_token, label, alt_token, alt_token, alt_token, label);
+    if(r && go_conv_is_scc(spec) && go_conv_is_scc(r)) {
+        char *_cf = go_cfmt("            if (++err->depth > ASN1CGO_MAX_DEPTH)\n"
+                            "                return asn1cgo_fail(err, ASN1CGO_E_DEPTH, \"%s\", \"value\", \"depth > %%d\", ASN1CGO_MAX_DEPTH);\n"
+                            "            if (%s_to_tree(in->value.%s, out->value.choice.%s, err)) { err->depth--; return err->code; }\n"
+                            "            err->depth--;\n",
+                            label, base, alt_token, alt_token);
+        s = go_ca(s, _cf); free(_cf);
+    } else {
+        char *_cf = go_cfmt("            if (%s_to_tree(in->value.%s, out->value.choice.%s, err)) return err->code;\n",
+                            base, alt_token, alt_token);
+        s = go_ca(s, _cf); free(_cf);
+    }
+    return s;
+}
+
+/* The same in from_tree: the Flat slot of a pointer alt is allocated in the
+ * arena. */
+char *
+go_conv_ioc_alt_from_stmt(void *spec, const char *alt_token, const char *base,
+                          const char *label) {
+    int stars = 0;
+    void *r = go_conv_ioc_alt_ref(spec, alt_token, &stars);
+    char *s;
+    if(!stars)
+        return go_cfmt("            if (%s_from_tree(ar, &in->value.choice.%s, &out->value.%s, err)) return err->code;\n",
+                       base, alt_token, alt_token);
+    s = go_cfmt("            out->value.%s = (%s_flat *)asn1cgo_arena_alloc(ar, sizeof(*out->value.%s), _Alignof(%s_flat));\n"
+                "            if (!out->value.%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"value\", NULL);\n",
+                alt_token, base, alt_token, base, alt_token, label);
+    if(r && go_conv_is_scc(spec) && go_conv_is_scc(r)) {
+        char *_cf = go_cfmt("            if (++err->depth > ASN1CGO_MAX_DEPTH)\n"
+                            "                return asn1cgo_fail(err, ASN1CGO_E_DEPTH, \"%s\", \"value\", \"depth > %%d\", ASN1CGO_MAX_DEPTH);\n"
+                            "            if (%s_from_tree(ar, in->value.choice.%s, out->value.%s, err)) { err->depth--; return err->code; }\n"
+                            "            err->depth--;\n",
+                            label, base, alt_token, alt_token);
+        s = go_ca(s, _cf); free(_cf);
+    } else {
+        char *_cf = go_cfmt("            if (%s_from_tree(ar, in->value.choice.%s, out->value.%s, err)) return err->code;\n",
+                            base, alt_token, alt_token);
+        s = go_ca(s, _cf); free(_cf);
+    }
+    return s;
+}
+
 /*
  * How the tree holds the id column of an IOC spec node: 0 native (a long),
  * 1 an INTEGER_t read as a signed value, 2 an INTEGER_t read as an unsigned
@@ -1909,12 +1994,10 @@ ioc_node_to_body(void *t) {
                 free(body); free(ia); free(oa);
             } else {
                 char *ab = go_conv_ioc_alt_base(t, r->alt_token);
-                char *_cf = ab
-                    ? go_cfmt("            if (%s_to_tree(&in->value.%s, &out->value.choice.%s, err)) return err->code;\n",
-                           ab, r->alt_token, r->alt_token)
-                    : go_cfmt("            if (%s%s_to_tree(&in->value.%s, &out->value.choice.%s, err)) return err->code;\n",
-                           pfx ? pfx : "", amsg, r->alt_token, r->alt_token);
-                s = go_ca(s, _cf); free(_cf); free(ab);
+                char *nb = ab ? go_cstrdup(ab)
+                              : go_cfmt("%s%s", pfx ? pfx : "", amsg);
+                char *_cf = go_conv_ioc_alt_to_stmt(t, r->alt_token, nb, label);
+                s = go_ca(s, _cf); free(_cf); free(ab); free(nb);
             }
             { char *_cf = go_cfmt("            break;\n"); s = go_ca(s, _cf); free(_cf); }
         }
@@ -1994,12 +2077,10 @@ ioc_node_to_body(void *t) {
                 free(body); free(ia); free(oa);
             } else {
                 char *ab = go_conv_ioc_alt_base(t, r->alt_token);
-                char *_cf = ab
-                    ? go_cfmt("            if (%s_to_tree(&in->value.%s, &out->value.choice.%s, err)) return err->code;\n",
-                           ab, r->alt_token, r->alt_token)
-                    : go_cfmt("            if (%s%s_to_tree(&in->value.%s, &out->value.choice.%s, err)) return err->code;\n",
-                           pfx ? pfx : "", amsg, r->alt_token, r->alt_token);
-                s = go_ca(s, _cf); free(_cf); free(ab);
+                char *nb = ab ? go_cstrdup(ab)
+                              : go_cfmt("%s%s", pfx ? pfx : "", amsg);
+                char *_cf = go_conv_ioc_alt_to_stmt(t, r->alt_token, nb, label);
+                s = go_ca(s, _cf); free(_cf); free(ab); free(nb);
             }
             { char *_cf = go_cfmt("            break;\n"); s = go_ca(s, _cf); free(_cf); }
         }

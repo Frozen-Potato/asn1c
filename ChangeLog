@@ -1,4 +1,22 @@
 0.9.30-go.30:
+    * Fixed: asn1c, Go backend: the alternative of the value union of an open
+      type (`v C.&Type({S}{@id})`) is a pointer (ATF_POINTER) whenever its
+      type can contain the type that has the open type again, by any path:
+      directly, through other open types of the same or of another object set,
+      through SEQUENCE, SET, CHOICE members, SEQUENCE OF / SET OF elements,
+      references, aliases, other modules, or a member of a type written in the
+      object. Two types that use one object set and each is in the open type
+      of the other (`S C ::= { { ID 2 TYPE E } | { ID 3 TYPE F } }`) gave
+      headers that used `E_t` before it was complete; the Go backend stopped
+      with SIGFPE ("flat: by-value cycle") for a type in its own open type,
+      and wrote C glue that did not compile for a cycle through a SEQUENCE OF,
+      SET OF or CHOICE (`OpList ::= SEQUENCE OF E`, `Attr` with `values SET OF
+      C.&Type({S}{@type})`). The flat structure, its declaration order and the
+      conversion functions take the pointer alternative as a pointer now; the
+      Go value is unchanged (the field of an alternative is always a pointer).
+      A type that cannot contain the holder stays embedded, and the output of
+      every module that built before is unchanged (KNOWN-ISSUES rows 534,
+      535, 536). Test: check-1380, check-1381, e2e/1385_open_cycle_test.go.
     * Fixed: skeletons: the decoders of an open type (BER, XER, OER, UPER, APER)
       whose object set has a type that refers back to the type with the open
       type (`E ::= SEQUENCE { id C.&id({S}), v C.&Type({S}{@id}) }` with

@@ -1,0 +1,46 @@
+-- KNOWN-ISSUES rows 534, 535, 536: types that contain each other through the
+-- object set of an open type (see 1385_open_cycle_test.go). The alternative of
+-- the value union that refers back to the type with the open type is a
+-- pointer in the C structure, in the flat structure and in the Go value.
+OpenCycle DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+OCCLS ::= CLASS { &id INTEGER UNIQUE, &Type }  WITH SYNTAX { ID &id TYPE &Type }
+
+-- a type in its own open type
+OcS1 OCCLS ::= { { ID 1 TYPE BOOLEAN } | { ID 6 TYPE OcSelf } }
+OcSelf ::= SEQUENCE { id OCCLS.&id({OcS1}), v OCCLS.&Type({OcS1}{@id}) }
+
+-- a SEQUENCE OF the type with the open type
+OcS2 OCCLS ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE OcOps } | { ID 3 TYPE INTEGER (0..255) } }
+OcOp ::= SEQUENCE { id OCCLS.&id({OcS2}), v OCCLS.&Type({OcS2}{@id}) }
+OcOps ::= SEQUENCE OF OcOp
+
+-- the X.501 Attribute: a list of open types in the type of the set
+OcS3 OCCLS ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE OcAttr } | { ID 3 TYPE INTEGER (0..255) } }
+OcAttr ::= SEQUENCE { type OCCLS.&id({OcS3}), values SET OF OCCLS.&Type({OcS3}{@type}) }
+
+-- two types with an open type, each in the open type of the other
+OcS4 OCCLS ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE OcE } | { ID 3 TYPE OcF } }
+OcE ::= SEQUENCE { id OCCLS.&id({OcS4}), v OCCLS.&Type({OcS4}{@id}) }
+OcF ::= SEQUENCE { id OCCLS.&id({OcS4}), v OCCLS.&Type({OcS4}{@id}) }
+
+-- a cycle of three types through two sets
+OcS5 OCCLS ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE OcH2 } }
+OcS6 OCCLS ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE OcH1 } }
+OcH1 ::= SEQUENCE { id OCCLS.&id({OcS5}), v OCCLS.&Type({OcS5}{@id}) }
+OcH2 ::= SEQUENCE { x OcH3 }
+OcH3 ::= SEQUENCE { id OCCLS.&id({OcS6}), v OCCLS.&Type({OcS6}{@id}) }
+
+-- a cycle through a CHOICE, an OPTIONAL open type, a type written in the object
+OcS7 OCCLS ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE OcCh } | { ID 3 TYPE SEQUENCE { o OcK2, n INTEGER (0..9) } } }
+OcS8 OCCLS ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE OcK } }
+OcK ::= SEQUENCE { id OCCLS.&id({OcS7}), v OCCLS.&Type({OcS7}{@id}) OPTIONAL }
+OcCh ::= CHOICE { k OcK2, b BOOLEAN }
+OcK2 ::= SEQUENCE { id OCCLS.&id({OcS8}), v OCCLS.&Type({OcS8}{@id}) }
+
+-- every type is in one PDU
+OcTop ::= SEQUENCE {
+    self OcSelf, ops OcOps, attr OcAttr, e OcE, f OcF, h OcH1, k OcK, k2 OcK2
+}
+
+END

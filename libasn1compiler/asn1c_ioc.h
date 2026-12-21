@@ -15,6 +15,11 @@ asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_c(arg_t *arg);
 asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_open(arg_t *arg,
     asn1p_expr_t *memb);
 
+/* Like asn1c_get_ioc_table_open(), but says nothing when the set is missing
+ * or the constraint has an odd form (the type is not being generated). */
+asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_open_quiet(arg_t *arg,
+    asn1p_expr_t *memb);
+
 asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_for_member(arg_t *arg,
     asn1p_expr_t *memb);
 
@@ -35,6 +40,12 @@ const char *asn1c_class_field_member_desc(arg_t *arg, asn1p_expr_t *context,
 /* -fall-defs-global: the types written in the objects of the table get names
  * no other type has, see asn1c_C.c. */
 void asn1c_gdef_object_types(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao);
+
+/* Is the alternative `alt` (the type of an object) a pointer in the CHOICE of
+ * the open type of `holder`, because it can contain the type that has the
+ * open type again? (asn1c_C.c) */
+int asn1c_open_alt_is_pointer(arg_t *arg, asn1p_expr_t *holder,
+    asn1p_expr_t *alt);
 
 /* X.681 9.7 for the SEQUENCE, SET, CHOICE, SEQUENCE OF, SET OF ids of a set */
 int asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset);

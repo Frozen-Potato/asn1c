@@ -1,0 +1,8 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S C ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE OpList } }
+E ::= SEQUENCE { id C.&id ({S}), v C.&Type ({S}{@id}) }
+OpList ::= SEQUENCE OF E
+S2 C ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE Attr } }
+Attr ::= SEQUENCE { type C.&id ({S2}), values SET OF C.&Type ({S2}{@type}) }
+END

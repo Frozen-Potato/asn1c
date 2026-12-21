@@ -154,6 +154,34 @@ asn1c_get_ioc_table_c(arg_t *arg) {
     return get_ioc_table(arg, 0);
 }
 
+/* The same as asn1c_get_ioc_table_open() for the walk of the types that can
+ * reach a type (asn1c_C.c): a missing set or an odd constraint is no error
+ * here (the type is not being generated). */
+asn1c_ioc_table_and_objset_t
+asn1c_get_ioc_table_open_quiet(arg_t *arg, asn1p_expr_t *memb) {
+    asn1c_ioc_table_and_objset_t res = {0, 0, 0};
+    const asn1p_constraint_t *rel, *cr_ct;
+    const asn1p_ref_t *ref;
+    asn1p_expr_t *objset;
+
+    rel = asn1p_get_component_relation_constraint(memb->combined_constraints);
+    if(!rel || rel->el_count <= 1) return res;
+    cr_ct = asn1p_get_component_relation_constraint(memb->constraints);
+    if(!cr_ct || cr_ct->el_count < 1 || !cr_ct->elements[0]
+       || cr_ct->elements[0]->type != ACT_EL_VALUE
+       || !cr_ct->elements[0]->value)
+        return res;
+    ref = asn1c_get_information_object_set_reference_from_constraint(arg, cr_ct);
+    if(!ref) return res;
+    objset = WITH_MODULE_NAMESPACE(
+        arg->expr->module, expr_ns,
+        asn1f_lookup_symbol_ex(arg->asn, expr_ns, arg->expr, ref));
+    if(!objset || !objset->ioc_table) return res;
+    res.ioct = objset->ioc_table;
+    res.objset = objset;
+    return res;
+}
+
 /*
  * The table of the object set of the component relation constraint of the
  * open type `memb` ({S}{@id}, X.682 10.7, 10.12) of arg->expr, whatever the

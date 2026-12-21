@@ -1,0 +1,33 @@
+OpenCycleA DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &Type	 ANY
+} WITH SYNTAX { ID &id TYPE &Type }
+
+
+S C ::= {{ ID 1 TYPE BOOLEAN } | { ID 2 TYPE E } | { ID 3 TYPE F } | { ID 4 TYPE Ch }}
+
+E ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    v	 [1] EXPLICIT C.&Type ({S}{@id})
+}
+
+Ch ::= CHOICE {
+    f	 [0] IMPLICIT F,
+    n	 [1] IMPLICIT INTEGER (0..255)
+}
+
+END
+
+OpenCycleB DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+F ::= SEQUENCE {
+    id	 [0] IMPLICIT C.&id ({S}),
+    v	 [1] EXPLICIT C.&Type ({S}{@id}),
+    z	 [2] IMPLICIT BOOLEAN OPTIONAL
+}
+
+END
