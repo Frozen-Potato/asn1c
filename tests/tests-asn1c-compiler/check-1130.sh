@@ -146,7 +146,8 @@ gen() { # $1 directory, then the files
 		echo "FAIL: $d: generation"; cat "$tmp/$d.log"; fail=1; }
 }
 
-# row 489: "..., A" gives the table of "A, ..."
+# row 489: "..., A" gives the table of "A, ..." (without the lines that name
+# the temporary directory: its random name may hold S1 or T2)
 cat > "$tmp/e1.asn1" <<'EOF'
 M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 CL ::= CLASS { &id INTEGER (1..20) UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
@@ -160,8 +161,8 @@ END
 EOF
 gen c1 "$tmp/e1.asn1"
 [ -f "$tmp/c1/T1.c" ] && [ -f "$tmp/c1/T2.c" ] && {
-	sed 's/S1/SX/g;s/T1/TX/g' "$tmp/c1/T1.c" > "$tmp/t1.c"
-	sed 's/S2/SX/g;s/T2/TX/g' "$tmp/c1/T2.c" > "$tmp/t2.c"
+	sed '/found in/d;/`asn1c /d;s/S1/SX/g;s/T1/TX/g' "$tmp/c1/T1.c" > "$tmp/t1.c"
+	sed '/found in/d;/`asn1c /d;s/S2/SX/g;s/T2/TX/g' "$tmp/c1/T2.c" > "$tmp/t2.c"
 	cmp -s "$tmp/t1.c" "$tmp/t2.c" || { echo "FAIL: ..., A and A, ... differ"; diff "$tmp/t1.c" "$tmp/t2.c" | head; fail=1; }
 	grep -q 'asn_VAL_2_4' "$tmp/c1/T2.c" || { echo "FAIL: the additional object is not in the table"; fail=1; }
 }

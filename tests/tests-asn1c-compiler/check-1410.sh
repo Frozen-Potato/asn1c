@@ -18,7 +18,7 @@ top_builddir="${top_builddir:-../..}"
 asn1c="$(cd "${top_builddir}" && pwd)/asn1c/asn1c"
 skel="$(cd "${top_srcdir}" && pwd)/skeletons"
 m="$(cd "${top_srcdir}" && pwd)/tests/tests-asn1c-compiler"
-cc="${CC:-cc}"
+cc="${CC:-cc}"	# may hold options (clang -std=gnu23): not quoted below
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-1410.XXXXXX") || exit 99
 trap 'rm -rf "$tmp"' EXIT
@@ -48,7 +48,7 @@ gen() {
 		echo "FAIL: generation of $*"; head -5 "$d/log"; fail=1; return 1; }
 	for c in "$d"/*.c; do
 		case $c in */converter-example.c|*/pdu_collection.c) continue;; esac
-		(cd "$d" && "$cc" -fsyntax-only -w -I. -I"$skel" "$c" 2>"$d/cc.err") || {
+		(cd "$d" && $cc -fsyntax-only -w -I. -I"$skel" "$c" 2>"$d/cc.err") || {
 			echo "FAIL: $c does not compile"; head -5 "$d/cc.err"; fail=1; }
 	done
 }
