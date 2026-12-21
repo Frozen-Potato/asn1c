@@ -254,6 +254,8 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 	 */
 	if(expr->expr_type == ASN_BASIC_ENUMERATED || el_count) {
 		int enum_count = 0;	/* members that have a C enum constant */
+		extern const asn1p_expr_t *asn1c_checked_constants[2];
+		int constants_fit = 1;
 		int enum_seen = 0;
 		int is_enumerated = (expr->expr_type == ASN_BASIC_ENUMERATED);
 		eidx = 0;
@@ -284,6 +286,10 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 		}
 		TQ_FOR(v, &(expr->members), next) {
 			if(v->expr_type == A1TC_UNIVERVAL
+			&& (v->value->value.v_integer < -2147483647 - 1
+			    || v->value->value.v_integer > 2147483647))
+				constants_fit = 0;
+			if(v->expr_type == A1TC_UNIVERVAL
 			&& (is_enumerated
 			    || value_fits_c_enum(v->value->value.v_integer)))
 				enum_count++;
@@ -291,6 +297,9 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 		REDIR(OT_DEPS);
 		if(enum_count || is_enumerated)
 			OUT("typedef %s {\n", c_name(arg).members_enum);
+		/* c_member_name also reserves each name. Keep that call in
+		 * order, but avoid rescanning the constants for its base. */
+		asn1c_checked_constants[constants_fit] = expr;
 		TQ_FOR(v, &(expr->members), next) {
 			switch(v->expr_type) {
 			case A1TC_UNIVERVAL:
@@ -327,10 +336,12 @@ asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 					map_extensions = eidx + 1;
 				break;
 			default:
+				asn1c_checked_constants[constants_fit] = NULL;
 				free(v2e);
 				return -1;
 			}
 		}
+		asn1c_checked_constants[constants_fit] = NULL;
 		if(enum_count || is_enumerated)
 			OUT("} %s;\n", c_name(arg).members_name);
 		assert(eidx == el_count);
@@ -2815,7 +2826,7 @@ class_field_copy_use(arg_t *arg, asn1p_expr_t *memb,
 			if(cfc_use_list[k].unit == unit
 			   && cfc_use_list[k].field == field) first = 0;
 		}
-		if(first && global && !memb->_anonymous_type) {
+		if(first && global) {
 			if(gdef_copy_names(arg, memb, field, 0)
 			   || (own && gdef_taken(memb, mid,
 						 field->_type_unique_index))) {
@@ -9184,6 +9195,8 @@ value_member_test(const asn1p_expr_t *m) {
 static int
 link_walk(const asn1p_expr_t *e, const asn1p_expr_t *q) {
     const asn1p_expr_t *m;
+    /* Every link is an ancestor of the referring member. */
+    if(!TQ_FIRST(&q->members)) return 0;
     TQ_FOR(m, &(e->members), next) {
         if(m->expr_type == A1TC_EXTENSIBLE) continue;
         if(open_member_test(m) || value_member_test(m)) {
@@ -10702,14 +10715,26 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
     OUT("%s, ",
 		(expr->marker.flags & EM_INDIRECT)?"ATF_POINTER":"ATF_NOFLAGS");
 	if((expr->marker.flags & EM_OMITABLE) == EM_OMITABLE) {
+		/* Tables are emitted in list order, including the separate
+		 * textual view. Reuse only the immediate successor's count.
+		 * A marker or a new table always starts a fresh scan. */
+		static uintptr_t expected;
+		static int remaining;
 		asn1p_expr_t *tv;
 		int opts = 0;
-		for(tv = expr;
-			tv && (tv->marker.flags & EM_OMITABLE) == EM_OMITABLE;
-			tv = TQ_NEXT(tv, next), opts++) {
-			if(tv->expr_type == A1TC_EXTENSIBLE)
-				opts--;
+		tv = TQ_FIRST(&arg->expr->members);
+		while(tv && tv->expr_type == A1TC_EXTENSIBLE) tv = TQ_NEXT(tv, next);
+		if(expected == (uintptr_t)expr && tv && tv != expr) {
+			opts = remaining;
+		} else {
+			for(tv = expr;
+			    tv && (tv->marker.flags & EM_OMITABLE) == EM_OMITABLE;
+			    tv = TQ_NEXT(tv, next)) {
+				if(tv->expr_type != A1TC_EXTENSIBLE) opts++;
+			}
 		}
+		expected = opts > 1 ? (uintptr_t)TQ_NEXT(expr, next) : 0;
+		remaining = opts - 1;
 		OUT("%d, ", opts);
 	} else {
 		OUT("0, ");
@@ -11493,6 +11518,124 @@ emit_include_dependencies(arg_t *arg) {
 }
 
 /*
+ * The instances of one parameterized type are written to one file pair. A
+ * header includes the header of a type that it holds by value before its own
+ * text, and that of a type that it holds by a pointer after it, so a cycle of
+ * files (P1 holds P2{..}, P2 holds P3{..}, P3 refers to P1{INTEGER}) needs a
+ * pointer where the cycle of the instances (which the recursion walk sees)
+ * has none: P2.h includes P3.h, which includes P1.h, which needs the type
+ * of P2.h before it is defined. A member that a type in the same file cycle
+ * follows by value gets a pointer: every file of the cycle that keeps a
+ * by-value member leaves only one by-value step, whose header is complete
+ * when the next file is entered.
+ */
+struct pcyc_walk {
+	const asn1p_expr_t *file;
+	genhash_t *seen[2];	/* the types visited, by a path with a pointer */
+};
+
+static int
+pcyc_same_file(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+	return !a->parent_expr && !b->parent_expr && a->module == b->module
+	       && a->Identifier && b->Identifier
+	       && strcmp(a->Identifier, b->Identifier) == 0;
+}
+
+/* Is the member `m` of `container` held by value (not a pointer)? */
+static int
+pcyc_by_value(arg_t *arg, asn1p_expr_t *container, asn1p_expr_t *m) {
+	arg_t tmp = *arg;
+	tmp.expr = container;
+	if(m->marker.flags & (EM_OPTIONAL | EM_INDIRECT | EM_UNRECURSE
+			      | EM_DEFAULT))
+		return 0;
+	if(container->expr_type == ASN_CONSTR_SET_OF
+	   || container->expr_type == ASN_CONSTR_SEQUENCE_OF)
+		return 0;
+	if(m->expr_type != A1TC_REFERENCE && m->meta_type != AMT_TYPEREF)
+		return 0;
+	if(!terminal_structable(&tmp, m)) return 0;
+	if((arg->flags & A1C_INDIRECT_CHOICE)
+	   && container->expr_type == ASN_CONSTR_CHOICE
+	   && (expr_get_type(&tmp, m) & ASN_CONSTR_MASK))
+		return 0;
+	return expr_defined_recursively(&tmp, m) == 0;
+}
+
+/*
+ * Does `e` (a type, or a type inside it) refer to a type of the file by a
+ * path that holds a type by a pointer (`viaptr`, or a step of the path)? A
+ * ring of headers that use each other by value only is merged into one
+ * header (asn1c_save.c): it needs no pointer.
+ */
+static int
+pcyc_reaches(arg_t *arg, asn1p_expr_t *e, int viaptr, struct pcyc_walk *w) {
+	asn1p_expr_t *m, *t;
+	arg_t tmp = *arg;
+	genhash_t *seen = w->seen[viaptr ? 1 : 0];
+	if(genhash_get(seen, e)) return 0;
+	if(genhash_add(seen, e, e) < 0) return 0;
+	if(viaptr && pcyc_same_file(e, w->file)) return 1;
+	TQ_FOR(m, &(e->members), next) {
+		int p = viaptr;
+		if(m->expr_type == A1TC_REFERENCE && !pcyc_by_value(arg, e, m))
+			p = 1;
+		if(pcyc_reaches(arg, m, p, w)) return 1;
+	}
+	tmp.expr = e;
+	t = e->parent_expr ? terminal_structable(&tmp, e) : NULL;
+	if(t && t != e && pcyc_reaches(arg, t, viaptr, w)) return 1;
+	return 0;
+}
+
+/* Does a type held by value inside `container` (a type, or a type written
+ * inside it) refer to a type of the file? */
+static int
+pcyc_value_reaches(arg_t *arg, asn1p_expr_t *container,
+		   struct pcyc_walk *w) {
+	asn1p_expr_t *m;
+	TQ_FOR(m, &(container->members), next) {
+		asn1p_expr_t *z;
+		arg_t tmp = *arg;
+		if(m->expr_type & ASN_CONSTR_MASK) {
+			if(pcyc_value_reaches(arg, m, w)) return 1;
+			continue;
+		}
+		if(!pcyc_by_value(arg, container, m)) continue;
+		tmp.expr = m;
+		z = terminal_structable(&tmp, m);
+		if(z && pcyc_reaches(arg, z, 0, w)) return 1;
+	}
+	return 0;
+}
+
+static int
+expr_param_cycle(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *terminal, *topmost;
+	struct pcyc_walk w;
+	arg_t tmp = *arg;
+	int ret = 0;
+
+	if(!expr->parent_expr || expr->expr_type != A1TC_REFERENCE) return 0;
+	if(!pcyc_by_value(arg, arg->expr, expr)) return 0;
+	tmp.expr = expr;
+	terminal = terminal_structable(&tmp, expr);
+	if(!terminal) return 0;
+	for(topmost = expr; topmost->parent_expr; )
+		topmost = topmost->parent_expr;
+	if(terminal->spec_index == -1 && topmost->spec_index == -1) return 0;
+	if(pcyc_same_file(terminal, topmost)) return 0;
+	w.file = topmost;
+	w.seen[0] = genhash_new(cmpf_void, hashf_void, NULL, NULL);
+	w.seen[1] = genhash_new(cmpf_void, hashf_void, NULL, NULL);
+	if(w.seen[0] && w.seen[1])
+		ret = pcyc_value_reaches(arg, terminal, &w);
+	if(w.seen[0]) genhash_destroy(w.seen[0]);
+	if(w.seen[1]) genhash_destroy(w.seen[1]);
+	return ret;
+}
+
+/*
  * Check if it is better to make this type indirectly accessed via
  * a pointer.
  * This may be the case for the following recursive definition:
@@ -11533,6 +11676,7 @@ expr_break_recursion(arg_t *arg, asn1p_expr_t *expr) {
 
 	/* Look for recursive back-references */
 	ret = expr_defined_recursively(arg, expr);
+	if(ret == 0 && expr_param_cycle(arg, expr)) ret = 1;
 	switch(ret) {
 	case 2: /* Explicitly break the recursion */
 	case 1: /* Use safer typing */

@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- a SEQUENCE written in a class, next to an open type (row 541)
+CE ::= CLASS { &id INTEGER UNIQUE, &o SEQUENCE { x INTEGER, y NULL }, &Type }
+SE CE ::= { { &id 1, &o { x 5, y NULL }, &Type BOOLEAN } | { &id 2, &o { x 6, y NULL }, &Type INTEGER } }
+T ::= SEQUENCE { c CE.&id({SE}), t CE.&Type({SE}{@c}), d CE.&o }
+END

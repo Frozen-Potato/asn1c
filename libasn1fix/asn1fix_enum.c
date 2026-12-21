@@ -1,11 +1,15 @@
 #include "asn1fix_internal.h"
 
 static int
+enum_cmp(const void *a, const void *b) {
+	asn1c_integer_t x = *(const asn1c_integer_t *)a;
+	asn1c_integer_t y = *(const asn1c_integer_t *)b;
+	return (x > y) - (x < y);
+}
+
+static int
 enum_val_in(const asn1c_integer_t *arr, int n, asn1c_integer_t v) {
-	int i;
-	for(i = 0; i < n; i++)
-		if(arr[i] == v) return 1;
-	return 0;
+	return bsearch(&v, arr, n, sizeof(*arr), enum_cmp) != NULL;
 }
 
 /*
@@ -80,6 +84,10 @@ asn1f_fix_enum(arg_t *arg) {
 		}
 	}
 
+	qsort(named_vals, named_next, sizeof(*named_vals), enum_cmp);
+	genhash_t *names = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+	genhash_t *numbers = asn1f_integer_index();
+
 	/*
 	 * 1. Scan the enumeration values in search for inconsistencies.
 	 */
@@ -108,6 +116,7 @@ asn1f_fix_enum(arg_t *arg) {
 				 */
 				ext_marker = ev;
 				root_vals = used_vals_next;
+				qsort(used_vals, root_vals, sizeof(*used_vals), enum_cmp);
 			}
 			continue;
 		} else if(ev->Identifier == NULL
@@ -214,8 +223,10 @@ asn1f_fix_enum(arg_t *arg) {
 		 * 1.4 Check that all identifiers are unique
 		 */
 		int unique = 1;
-		int uv_idx;
-		for (uv_idx = 0; uv_idx < used_vals_next; uv_idx++) {
+		/* Keys live in the expressions, not the resizable array. */
+		int start = asn1f_first_key(&numbers, &ev->value->value.v_integer)
+		            ? used_vals_next : 0;
+		for (int uv_idx = start; uv_idx < used_vals_next; uv_idx++) {
 			if (used_vals[uv_idx] == eval) {
 				FATAL(
 					"Enumeration %s at line %d: "
@@ -237,7 +248,10 @@ asn1f_fix_enum(arg_t *arg) {
 				int new_sz = used_vals_sz + 50;
 				temp = (asn1c_integer_t *) realloc(used_vals,
 							sizeof(asn1c_integer_t) * new_sz);
-				if (!temp) return -1;
+				if(!temp) {
+					rvalue = -1;
+					break;
+				}
 				used_vals = temp;
 				used_vals_sz = new_sz;
 			}
@@ -248,10 +262,14 @@ asn1f_fix_enum(arg_t *arg) {
 		 * 1.5 Check that all identifiers before the current one
 		 * differs from it.
 		 */
-		ret = asn1f_check_unique_expr_child(arg, ev, 0, "identifier");
-		RET2RVAL(ret, rvalue);
+		if(rvalue || !asn1f_first_key(&names, ev->Identifier)) {
+			ret = asn1f_check_unique_expr_child(arg, ev, 0, "identifier");
+			RET2RVAL(ret, rvalue);
+		}
 	}
 
+	genhash_destroy(names);
+	genhash_destroy(numbers);
 	free(used_vals);
 	free(named_vals);
 

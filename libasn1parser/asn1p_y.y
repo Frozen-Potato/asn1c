@@ -1,6 +1,6 @@
 %{
-
 #include <stdlib.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -149,7 +149,6 @@ assignment_line(asn1p_expr_t *expr, const char *name) {
 
 %parse-param { void **param }
 
-
 /*
  * Token value definition.
  * a_*:   ASN-specific types.
@@ -190,6 +189,7 @@ assignment_line(asn1p_expr_t *expr, const char *name) {
 	struct {
 		char *buf;
 		int len;
+		size_t capacity;
 		int folded;	/* a "cstring": it had an end of line */
 	}	tv_opaque;
 	struct {
@@ -2131,11 +2131,12 @@ RestrictedCharacterStringValue:
 		$$->type = ATV_QUADRUPLE;
 	}
 	;
-
 Opaque:
     OpaqueFirstToken {
+		checkmem($1.len < INT_MAX);
 		$$.len = $1.len + 1;
-		$$.buf = malloc(1 + $$.len + 1);
+		$$.capacity = (size_t)$$.len + 1;
+		$$.buf = malloc($$.capacity);
 		checkmem($$.buf);
 		$$.buf[0] = '{';
 		memcpy($$.buf + 1, $1.buf, $1.len);
@@ -2143,19 +2144,18 @@ Opaque:
 		free($1.buf);
     }
 	| Opaque TOK_opaque {
-		int newsize = $1.len + $2.len;
-		char *p = malloc(newsize + 1);
-		checkmem(p);
-		memcpy(p         , $1.buf, $1.len);
-		memcpy(p + $1.len, $2.buf, $2.len);
-		p[newsize] = '\0';
-		free($1.buf);
+		checkmem($2.len <= INT_MAX - $1.len);
+		$$.len = $1.len + $2.len;
+		if((size_t)$$.len >= $$.capacity) {
+			$$.capacity = 2 * (size_t)$$.len + 1;
+			$$.buf = realloc($1.buf, $$.capacity);
+			checkmem($$.buf);
+		}
+		memcpy($$.buf + $1.len, $2.buf, $2.len);
+		$$.buf[$$.len] = '\0';
 		free($2.buf);
-		$$.buf = p;
-		$$.len = newsize;
 	}
 	;
-
 OpaqueFirstToken:
     TOK_opaque
     | Identifier {

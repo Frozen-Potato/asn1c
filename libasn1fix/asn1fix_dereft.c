@@ -93,6 +93,8 @@ asn1f_fix_dereference_types(arg_t *arg) {
 		}
 
 		if(expr->_mark & TM_BROKEN) return -1;
+		if(expr->rhs_pspecs && (expr->rhs_pspecs->_mark & TM_BROKEN))
+			return -1;
 		type_name = asn1f_printable_reference(expr->reference);
 		/* Avoid NULL in case of unnamed T ::= SEQUENCE OF ... */
 		for(idexpr = expr; !idexpr->Identifier && idexpr->parent_expr;

@@ -32,6 +32,8 @@ asn1f_fix_integer(arg_t *arg) {
 	/*
 	 * Scan the integer values in search for inconsistencies.
 	 */
+	genhash_t *names = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+	genhash_t *numbers = asn1f_integer_index();
 	TQ_FOR(iv, &(expr->members), next) {
 
 		DEBUG("\tItem %s(%s)", iv->Identifier,
@@ -95,16 +97,20 @@ asn1f_fix_integer(arg_t *arg) {
 		/*
 		 * Check that all identifiers are distinct.
 		 */
-		ret = asn1f_check_unique_expr_child(arg, iv, 0, "identifier");
-		RET2RVAL(ret, rvalue);
+		if(rvalue || !asn1f_first_key(&names, iv->Identifier)) {
+			ret = asn1f_check_unique_expr_child(arg, iv, 0, "identifier");
+			RET2RVAL(ret, rvalue);
+		}
 		/*
 		 * Check that all values are distinct.
 		 */
-		ret = asn1f_check_unique_expr_child(arg, iv,
-				_compare_value, "value");
-		RET2RVAL(ret, rvalue);
+		if(rvalue || !asn1f_first_key(&numbers, &iv->value->value.v_integer)) {
+			ret = asn1f_check_unique_expr_child(arg, iv, _compare_value, "value");
+			RET2RVAL(ret, rvalue);
+		}
 	}
-
+	genhash_destroy(names);
+	genhash_destroy(numbers);
 
 	return rvalue;
 }

@@ -54,6 +54,26 @@ asn1f_value_resolve(arg_t *arg, asn1p_expr_t *expr, const enum asn1p_constraint_
 			expr->Identifier, asn1f_printable_value(expr->value),
 			value_expr->Identifier, value_expr->_lineno);
 	} else {
+		/* The substituted constraint and the governor check visit
+		 * copies of the same reference. Remember the diagnostic on
+		 * the actual of this specialization, not on a temporary copy. */
+		asn1p_expr_t *ap = arg->governed_actual;
+		asn1p_expr_t *owner = expr;
+		while(owner->spec_index < 0 && owner->parent_expr)
+			owner = owner->parent_expr;
+		if(!ap && owner->spec_index >= 0 && owner->rhs_pspecs) {
+			TQ_FOR(ap, &owner->rhs_pspecs->members, next) {
+				if(ap->value && ap->value->type == ATV_REFERENCED
+				   && ap->value->value.reference->_lineno
+				      == expr->value->value.reference->_lineno
+				   && !asn1p_value_compare(ap->value, expr->value))
+					break;
+			}
+		}
+		if(ap) {
+			if(ap->_mark & TM_BROKEN) return -1;
+			ap->_mark |= TM_BROKEN;
+		}
 		FATAL("Terminal value for %s->%s not found",
 			expr->Identifier, asn1f_printable_value(expr->value));
 		return -1;

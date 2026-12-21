@@ -76,8 +76,8 @@
 /* First part of user prologue.  */
 #line 1 "asn1p_y.y"
 
-
 #include <stdlib.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -962,7 +962,7 @@ static const yytype_int16 yyrline[] =
     1919,  1928,  1933,  1938,  1946,  1952,  1967,  1975,  1986,  1987,
     1996,  1997,  1998,  2006,  2006,  2014,  2019,  2024,  2029,  2030,
     2031,  2032,  2036,  2038,  2044,  2062,  2086,  2100,  2118,  2123,
-    2128,  2136,  2145,  2160,  2161,  2167,  2168,  2173,  2174,  2175,
+    2128,  2135,  2146,  2160,  2161,  2167,  2168,  2173,  2174,  2175,
     2176,  2177,  2178,  2179,  2180,  2181,  2182,  2183,  2184,  2185,
     2186,  2187,  2188,  2189,  2196,  2197,  2198,  2202,  2208,  2213,
     2218,  2223,  2228,  2237,  2238,  2242,  2246,  2247,  2248,  2249,
@@ -4416,34 +4416,36 @@ yyreduce:
     break;
 
   case 201: /* Opaque: OpaqueFirstToken  */
-#line 2136 "asn1p_y.y"
+#line 2135 "asn1p_y.y"
                      {
+		checkmem((yyvsp[0].tv_opaque).len < INT_MAX);
 		(yyval.tv_opaque).len = (yyvsp[0].tv_opaque).len + 1;
-		(yyval.tv_opaque).buf = malloc(1 + (yyval.tv_opaque).len + 1);
+		(yyval.tv_opaque).capacity = (size_t)(yyval.tv_opaque).len + 1;
+		(yyval.tv_opaque).buf = malloc((yyval.tv_opaque).capacity);
 		checkmem((yyval.tv_opaque).buf);
 		(yyval.tv_opaque).buf[0] = '{';
 		memcpy((yyval.tv_opaque).buf + 1, (yyvsp[0].tv_opaque).buf, (yyvsp[0].tv_opaque).len);
 		(yyval.tv_opaque).buf[(yyval.tv_opaque).len] = '\0';
 		free((yyvsp[0].tv_opaque).buf);
     }
-#line 4430 "asn1p_y.c"
+#line 4432 "asn1p_y.c"
     break;
 
   case 202: /* Opaque: Opaque TOK_opaque  */
-#line 2145 "asn1p_y.y"
+#line 2146 "asn1p_y.y"
                             {
-		int newsize = (yyvsp[-1].tv_opaque).len + (yyvsp[0].tv_opaque).len;
-		char *p = malloc(newsize + 1);
-		checkmem(p);
-		memcpy(p         , (yyvsp[-1].tv_opaque).buf, (yyvsp[-1].tv_opaque).len);
-		memcpy(p + (yyvsp[-1].tv_opaque).len, (yyvsp[0].tv_opaque).buf, (yyvsp[0].tv_opaque).len);
-		p[newsize] = '\0';
-		free((yyvsp[-1].tv_opaque).buf);
+		checkmem((yyvsp[0].tv_opaque).len <= INT_MAX - (yyvsp[-1].tv_opaque).len);
+		(yyval.tv_opaque).len = (yyvsp[-1].tv_opaque).len + (yyvsp[0].tv_opaque).len;
+		if((size_t)(yyval.tv_opaque).len >= (yyval.tv_opaque).capacity) {
+			(yyval.tv_opaque).capacity = 2 * (size_t)(yyval.tv_opaque).len + 1;
+			(yyval.tv_opaque).buf = realloc((yyvsp[-1].tv_opaque).buf, (yyval.tv_opaque).capacity);
+			checkmem((yyval.tv_opaque).buf);
+		}
+		memcpy((yyval.tv_opaque).buf + (yyvsp[-1].tv_opaque).len, (yyvsp[0].tv_opaque).buf, (yyvsp[0].tv_opaque).len);
+		(yyval.tv_opaque).buf[(yyval.tv_opaque).len] = '\0';
 		free((yyvsp[0].tv_opaque).buf);
-		(yyval.tv_opaque).buf = p;
-		(yyval.tv_opaque).len = newsize;
 	}
-#line 4447 "asn1p_y.c"
+#line 4449 "asn1p_y.c"
     break;
 
   case 204: /* OpaqueFirstToken: Identifier  */
@@ -4452,121 +4454,121 @@ yyreduce:
         (yyval.tv_opaque).len = strlen((yyvsp[0].tv_str));
         (yyval.tv_opaque).buf = (yyvsp[0].tv_str);
     }
-#line 4456 "asn1p_y.c"
+#line 4458 "asn1p_y.c"
     break;
 
   case 205: /* BasicTypeId: TOK_NULL  */
 #line 2167 "asn1p_y.y"
                  { (yyval.a_type) = ASN_BASIC_NULL; }
-#line 4462 "asn1p_y.c"
+#line 4464 "asn1p_y.c"
     break;
 
   case 207: /* BasicTypeIdNotNull: TOK_BOOLEAN  */
 #line 2173 "asn1p_y.y"
                     { (yyval.a_type) = ASN_BASIC_BOOLEAN; }
-#line 4468 "asn1p_y.c"
+#line 4470 "asn1p_y.c"
     break;
 
   case 208: /* BasicTypeIdNotNull: TOK_REAL  */
 #line 2174 "asn1p_y.y"
                    { (yyval.a_type) = ASN_BASIC_REAL; }
-#line 4474 "asn1p_y.c"
+#line 4476 "asn1p_y.c"
     break;
 
   case 209: /* BasicTypeIdNotNull: TOK_OCTET TOK_STRING  */
 #line 2175 "asn1p_y.y"
                                { (yyval.a_type) = ASN_BASIC_OCTET_STRING; }
-#line 4480 "asn1p_y.c"
+#line 4482 "asn1p_y.c"
     break;
 
   case 210: /* BasicTypeIdNotNull: TOK_OBJECT TOK_IDENTIFIER  */
 #line 2176 "asn1p_y.y"
                                     { (yyval.a_type) = ASN_BASIC_OBJECT_IDENTIFIER; }
-#line 4486 "asn1p_y.c"
+#line 4488 "asn1p_y.c"
     break;
 
   case 211: /* BasicTypeIdNotNull: TOK_RELATIVE_OID  */
 #line 2177 "asn1p_y.y"
                            { (yyval.a_type) = ASN_BASIC_RELATIVE_OID; }
-#line 4492 "asn1p_y.c"
+#line 4494 "asn1p_y.c"
     break;
 
   case 212: /* BasicTypeIdNotNull: TOK_EXTERNAL  */
 #line 2178 "asn1p_y.y"
                        { (yyval.a_type) = ASN_BASIC_EXTERNAL; }
-#line 4498 "asn1p_y.c"
+#line 4500 "asn1p_y.c"
     break;
 
   case 213: /* BasicTypeIdNotNull: TOK_EMBEDDED TOK_PDV  */
 #line 2179 "asn1p_y.y"
                                { (yyval.a_type) = ASN_BASIC_EMBEDDED_PDV; }
-#line 4504 "asn1p_y.c"
+#line 4506 "asn1p_y.c"
     break;
 
   case 214: /* BasicTypeIdNotNull: TOK_CHARACTER TOK_STRING  */
 #line 2180 "asn1p_y.y"
                                    { (yyval.a_type) = ASN_BASIC_CHARACTER_STRING; }
-#line 4510 "asn1p_y.c"
+#line 4512 "asn1p_y.c"
     break;
 
   case 215: /* BasicTypeIdNotNull: TOK_UTCTime  */
 #line 2181 "asn1p_y.y"
                       { (yyval.a_type) = ASN_BASIC_UTCTime; }
-#line 4516 "asn1p_y.c"
+#line 4518 "asn1p_y.c"
     break;
 
   case 216: /* BasicTypeIdNotNull: TOK_GeneralizedTime  */
 #line 2182 "asn1p_y.y"
                               { (yyval.a_type) = ASN_BASIC_GeneralizedTime; }
-#line 4522 "asn1p_y.c"
+#line 4524 "asn1p_y.c"
     break;
 
   case 217: /* BasicTypeIdNotNull: TOK_TIME  */
 #line 2183 "asn1p_y.y"
                    { (yyval.a_type) = ASN_BASIC_TIME; }
-#line 4528 "asn1p_y.c"
+#line 4530 "asn1p_y.c"
     break;
 
   case 218: /* BasicTypeIdNotNull: TOK_DATE  */
 #line 2184 "asn1p_y.y"
                    { (yyval.a_type) = ASN_BASIC_DATE; }
-#line 4534 "asn1p_y.c"
+#line 4536 "asn1p_y.c"
     break;
 
   case 219: /* BasicTypeIdNotNull: TOK_TIME_OF_DAY  */
 #line 2185 "asn1p_y.y"
                           { (yyval.a_type) = ASN_BASIC_TIME_OF_DAY; }
-#line 4540 "asn1p_y.c"
+#line 4542 "asn1p_y.c"
     break;
 
   case 220: /* BasicTypeIdNotNull: TOK_DATE_TIME  */
 #line 2186 "asn1p_y.y"
                         { (yyval.a_type) = ASN_BASIC_DATE_TIME; }
-#line 4546 "asn1p_y.c"
+#line 4548 "asn1p_y.c"
     break;
 
   case 221: /* BasicTypeIdNotNull: TOK_DURATION  */
 #line 2187 "asn1p_y.y"
                        { (yyval.a_type) = ASN_BASIC_DURATION; }
-#line 4552 "asn1p_y.c"
+#line 4554 "asn1p_y.c"
     break;
 
   case 224: /* BasicTypeId_UniverationCompatible: TOK_INTEGER  */
 #line 2196 "asn1p_y.y"
                     { (yyval.a_type) = ASN_BASIC_INTEGER; }
-#line 4558 "asn1p_y.c"
+#line 4560 "asn1p_y.c"
     break;
 
   case 225: /* BasicTypeId_UniverationCompatible: TOK_ENUMERATED  */
 #line 2197 "asn1p_y.y"
                          { (yyval.a_type) = ASN_BASIC_ENUMERATED; }
-#line 4564 "asn1p_y.c"
+#line 4566 "asn1p_y.c"
     break;
 
   case 226: /* BasicTypeId_UniverationCompatible: TOK_BIT TOK_STRING  */
 #line 2198 "asn1p_y.y"
                              { (yyval.a_type) = ASN_BASIC_BIT_STRING; }
-#line 4570 "asn1p_y.c"
+#line 4572 "asn1p_y.c"
     break;
 
   case 227: /* BuiltinType: BasicTypeId  */
@@ -4577,7 +4579,7 @@ yyreduce:
 		(yyval.a_expr)->expr_type = (yyvsp[0].a_type);
 		(yyval.a_expr)->meta_type = AMT_TYPE;
 	}
-#line 4581 "asn1p_y.c"
+#line 4583 "asn1p_y.c"
     break;
 
   case 228: /* BuiltinType: TOK_INTEGER '{' NamedNumberList '}'  */
@@ -4587,7 +4589,7 @@ yyreduce:
         (yyval.a_expr)->expr_type = ASN_BASIC_INTEGER;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4591 "asn1p_y.c"
+#line 4593 "asn1p_y.c"
     break;
 
   case 229: /* BuiltinType: TOK_ENUMERATED '{' Enumerations '}'  */
@@ -4597,7 +4599,7 @@ yyreduce:
         (yyval.a_expr)->expr_type = ASN_BASIC_ENUMERATED;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4601 "asn1p_y.c"
+#line 4603 "asn1p_y.c"
     break;
 
   case 230: /* BuiltinType: TOK_BIT TOK_STRING '{' NamedBitList '}'  */
@@ -4607,7 +4609,7 @@ yyreduce:
         (yyval.a_expr)->expr_type = ASN_BASIC_BIT_STRING;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4611 "asn1p_y.c"
+#line 4613 "asn1p_y.c"
     break;
 
   case 231: /* BuiltinType: TOK_ExtValue_BIT_STRING '{' IdentifierList '}'  */
@@ -4617,7 +4619,7 @@ yyreduce:
         (yyval.a_expr)->expr_type = ASN_BASIC_BIT_STRING;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4621 "asn1p_y.c"
+#line 4623 "asn1p_y.c"
     break;
 
   case 232: /* BuiltinType: TOK_ExtValue_BIT_STRING '{' '}'  */
@@ -4628,13 +4630,13 @@ yyreduce:
         (yyval.a_expr)->expr_type = ASN_BASIC_BIT_STRING;
         (yyval.a_expr)->meta_type = AMT_TYPE;
     }
-#line 4632 "asn1p_y.c"
+#line 4634 "asn1p_y.c"
     break;
 
   case 233: /* BasicString: TOK_BMPString  */
 #line 2237 "asn1p_y.y"
                       { (yyval.a_type) = ASN_STRING_BMPString; }
-#line 4638 "asn1p_y.c"
+#line 4640 "asn1p_y.c"
     break;
 
   case 234: /* BasicString: TOK_GeneralString  */
@@ -4643,7 +4645,7 @@ yyreduce:
 		(yyval.a_type) = ASN_STRING_GeneralString;
 		fprintf(stderr, "WARNING: GeneralString is not fully supported\n");
 	}
-#line 4647 "asn1p_y.c"
+#line 4649 "asn1p_y.c"
     break;
 
   case 235: /* BasicString: TOK_GraphicString  */
@@ -4652,31 +4654,31 @@ yyreduce:
 		(yyval.a_type) = ASN_STRING_GraphicString;
 		fprintf(stderr, "WARNING: GraphicString is not fully supported\n");
 	}
-#line 4656 "asn1p_y.c"
+#line 4658 "asn1p_y.c"
     break;
 
   case 236: /* BasicString: TOK_IA5String  */
 #line 2246 "asn1p_y.y"
                         { (yyval.a_type) = ASN_STRING_IA5String; }
-#line 4662 "asn1p_y.c"
+#line 4664 "asn1p_y.c"
     break;
 
   case 237: /* BasicString: TOK_ISO646String  */
 #line 2247 "asn1p_y.y"
                            { (yyval.a_type) = ASN_STRING_ISO646String; }
-#line 4668 "asn1p_y.c"
+#line 4670 "asn1p_y.c"
     break;
 
   case 238: /* BasicString: TOK_NumericString  */
 #line 2248 "asn1p_y.y"
                             { (yyval.a_type) = ASN_STRING_NumericString; }
-#line 4674 "asn1p_y.c"
+#line 4676 "asn1p_y.c"
     break;
 
   case 239: /* BasicString: TOK_PrintableString  */
 #line 2249 "asn1p_y.y"
                               { (yyval.a_type) = ASN_STRING_PrintableString; }
-#line 4680 "asn1p_y.c"
+#line 4682 "asn1p_y.c"
     break;
 
   case 240: /* BasicString: TOK_T61String  */
@@ -4685,25 +4687,25 @@ yyreduce:
 		(yyval.a_type) = ASN_STRING_T61String;
 		fprintf(stderr, "WARNING: T61String is not fully supported\n");
 	}
-#line 4689 "asn1p_y.c"
+#line 4691 "asn1p_y.c"
     break;
 
   case 241: /* BasicString: TOK_TeletexString  */
 #line 2254 "asn1p_y.y"
                             { (yyval.a_type) = ASN_STRING_TeletexString; }
-#line 4695 "asn1p_y.c"
+#line 4697 "asn1p_y.c"
     break;
 
   case 242: /* BasicString: TOK_UniversalString  */
 #line 2255 "asn1p_y.y"
                               { (yyval.a_type) = ASN_STRING_UniversalString; }
-#line 4701 "asn1p_y.c"
+#line 4703 "asn1p_y.c"
     break;
 
   case 243: /* BasicString: TOK_UTF8String  */
 #line 2256 "asn1p_y.y"
                          { (yyval.a_type) = ASN_STRING_UTF8String; }
-#line 4707 "asn1p_y.c"
+#line 4709 "asn1p_y.c"
     break;
 
   case 244: /* BasicString: TOK_VideotexString  */
@@ -4712,37 +4714,37 @@ yyreduce:
 		(yyval.a_type) = ASN_STRING_VideotexString;
 		fprintf(stderr, "WARNING: VideotexString is not fully supported\n");
 	}
-#line 4716 "asn1p_y.c"
+#line 4718 "asn1p_y.c"
     break;
 
   case 245: /* BasicString: TOK_VisibleString  */
 #line 2261 "asn1p_y.y"
                             { (yyval.a_type) = ASN_STRING_VisibleString; }
-#line 4722 "asn1p_y.c"
+#line 4724 "asn1p_y.c"
     break;
 
   case 246: /* BasicString: TOK_ObjectDescriptor  */
 #line 2262 "asn1p_y.y"
                                { (yyval.a_type) = ASN_STRING_ObjectDescriptor; }
-#line 4728 "asn1p_y.c"
+#line 4730 "asn1p_y.c"
     break;
 
   case 251: /* optConstraint: %empty  */
 #line 2274 "asn1p_y.y"
         { (yyval.a_constr) = 0; }
-#line 4734 "asn1p_y.c"
+#line 4736 "asn1p_y.c"
     break;
 
   case 253: /* optManyConstraints: %empty  */
 #line 2279 "asn1p_y.y"
         { (yyval.a_constr) = 0; }
-#line 4740 "asn1p_y.c"
+#line 4742 "asn1p_y.c"
     break;
 
   case 255: /* optSizeOrConstraint: %empty  */
 #line 2284 "asn1p_y.y"
         { (yyval.a_constr) = 0; }
-#line 4746 "asn1p_y.c"
+#line 4748 "asn1p_y.c"
     break;
 
   case 257: /* optSizeOrConstraint: SizeConstraint  */
@@ -4750,7 +4752,7 @@ yyreduce:
                          {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_SET, (yyvsp[0].a_constr), 0);
 	}
-#line 4754 "asn1p_y.c"
+#line 4756 "asn1p_y.c"
     break;
 
   case 258: /* Constraint: '(' ConstraintSpec ')'  */
@@ -4758,7 +4760,7 @@ yyreduce:
                            {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_SET, (yyvsp[-1].a_constr), 0);
     }
-#line 4762 "asn1p_y.c"
+#line 4764 "asn1p_y.c"
     break;
 
   case 260: /* ManyConstraints: ManyConstraints Constraint  */
@@ -4770,7 +4772,7 @@ yyreduce:
             CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_SET, (yyvsp[-1].a_constr), (yyvsp[0].a_constr));
         }
 	}
-#line 4774 "asn1p_y.c"
+#line 4776 "asn1p_y.c"
     break;
 
   case 264: /* ElementSetSpecs: "..."  */
@@ -4779,7 +4781,7 @@ yyreduce:
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		(yyval.a_constr)->type = ACT_EL_EXT;
 	}
-#line 4783 "asn1p_y.c"
+#line 4785 "asn1p_y.c"
     break;
 
   case 266: /* ElementSetSpecs: ElementSetSpec ',' "..."  */
@@ -4790,7 +4792,7 @@ yyreduce:
        ct->type = ACT_EL_EXT;
        CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, (yyvsp[-2].a_constr), ct);
    }
-#line 4794 "asn1p_y.c"
+#line 4796 "asn1p_y.c"
     break;
 
   case 267: /* ElementSetSpecs: ElementSetSpec ',' "..." ',' ElementSetSpec  */
@@ -4803,7 +4805,7 @@ yyreduce:
        ct = (yyval.a_constr);
        CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, ct, (yyvsp[0].a_constr));
    }
-#line 4807 "asn1p_y.c"
+#line 4809 "asn1p_y.c"
     break;
 
   case 269: /* ElementSetSpec: TOK_ALL TOK_EXCEPT Elements  */
@@ -4811,7 +4813,7 @@ yyreduce:
                                       {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_AEX, (yyvsp[0].a_constr), 0);
 	}
-#line 4815 "asn1p_y.c"
+#line 4817 "asn1p_y.c"
     break;
 
   case 271: /* Unions: Unions UnionMark Intersections  */
@@ -4819,7 +4821,7 @@ yyreduce:
                                          {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_UNI, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4823 "asn1p_y.c"
+#line 4825 "asn1p_y.c"
     break;
 
   case 273: /* Intersections: Intersections IntersectionMark IntersectionElements  */
@@ -4827,7 +4829,7 @@ yyreduce:
                                                                {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_INT, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4831 "asn1p_y.c"
+#line 4833 "asn1p_y.c"
     break;
 
   case 275: /* IntersectionElements: Elements TOK_EXCEPT Elements  */
@@ -4835,7 +4837,7 @@ yyreduce:
                                        {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_EXC, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4839 "asn1p_y.c"
+#line 4841 "asn1p_y.c"
     break;
 
   case 277: /* Elements: '(' ElementSetSpec ')'  */
@@ -4848,7 +4850,7 @@ yyreduce:
         ret = asn1p_constraint_insert((yyval.a_constr), (yyvsp[-1].a_constr));
         checkmem(ret == 0);
     }
-#line 4852 "asn1p_y.c"
+#line 4854 "asn1p_y.c"
     break;
 
   case 278: /* SubtypeElements: SingleValue  */
@@ -4859,7 +4861,7 @@ yyreduce:
 		(yyval.a_constr)->type = ACT_EL_VALUE;
 		(yyval.a_constr)->value = (yyvsp[0].a_value);
 	}
-#line 4863 "asn1p_y.c"
+#line 4865 "asn1p_y.c"
     break;
 
   case 279: /* SubtypeElements: ContainedSubtype  */
@@ -4870,7 +4872,7 @@ yyreduce:
 		(yyval.a_constr)->type = ACT_EL_TYPE;
 		(yyval.a_constr)->containedSubtype = (yyvsp[0].a_value);
 	}
-#line 4874 "asn1p_y.c"
+#line 4876 "asn1p_y.c"
     break;
 
   case 285: /* SubtypeElements: TOK_SETTINGS TOK_cstring  */
@@ -4882,7 +4884,7 @@ yyreduce:
 		(yyval.a_constr)->value = asn1p_value_frombuf((yyvsp[0].tv_opaque).buf, (yyvsp[0].tv_opaque).len, 0);
 		checkmem((yyval.a_constr)->value);
 	}
-#line 4886 "asn1p_y.c"
+#line 4888 "asn1p_y.c"
     break;
 
   case 286: /* VSElementSetSpecs: "..."  */
@@ -4891,7 +4893,7 @@ yyreduce:
 		(yyval.a_constr) = asn1p_constraint_new(yylineno, currentModule);
 		(yyval.a_constr)->type = ACT_EL_EXT;
 	}
-#line 4895 "asn1p_y.c"
+#line 4897 "asn1p_y.c"
     break;
 
   case 288: /* VSElementSetSpecs: VSElementSetSpec ',' "..."  */
@@ -4902,7 +4904,7 @@ yyreduce:
 		ct->type = ACT_EL_EXT;
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, (yyvsp[-2].a_constr), ct);
 	}
-#line 4906 "asn1p_y.c"
+#line 4908 "asn1p_y.c"
     break;
 
   case 289: /* VSElementSetSpecs: VSElementSetSpec ',' "..." ',' VSElementSetSpec  */
@@ -4915,7 +4917,7 @@ yyreduce:
 		ct = (yyval.a_constr);
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, ct, (yyvsp[0].a_constr));
 	}
-#line 4919 "asn1p_y.c"
+#line 4921 "asn1p_y.c"
     break;
 
   case 290: /* VSElementSetSpecs: "..." ',' VSElementSetSpec  */
@@ -4926,7 +4928,7 @@ yyreduce:
 		ct->type = ACT_EL_EXT;
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, ct, (yyvsp[0].a_constr));
 	}
-#line 4930 "asn1p_y.c"
+#line 4932 "asn1p_y.c"
     break;
 
   case 292: /* VSElementSetSpec: TOK_ALL TOK_EXCEPT VSElements  */
@@ -4934,7 +4936,7 @@ yyreduce:
                                         {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_AEX, (yyvsp[0].a_constr), 0);
 	}
-#line 4938 "asn1p_y.c"
+#line 4940 "asn1p_y.c"
     break;
 
   case 294: /* VSUnions: VSUnions UnionMark VSIntersections  */
@@ -4942,7 +4944,7 @@ yyreduce:
                                              {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_UNI, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4946 "asn1p_y.c"
+#line 4948 "asn1p_y.c"
     break;
 
   case 296: /* VSIntersections: VSIntersections IntersectionMark VSIntersectionElements  */
@@ -4950,7 +4952,7 @@ yyreduce:
                                                                   {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_INT, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4954 "asn1p_y.c"
+#line 4956 "asn1p_y.c"
     break;
 
   case 298: /* VSIntersectionElements: VSElements TOK_EXCEPT VSElements  */
@@ -4958,7 +4960,7 @@ yyreduce:
                                            {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_EXC, (yyvsp[-2].a_constr), (yyvsp[0].a_constr));
 	}
-#line 4962 "asn1p_y.c"
+#line 4964 "asn1p_y.c"
     break;
 
   case 300: /* VSElements: '(' VSElementSetSpec ')'  */
@@ -4971,7 +4973,7 @@ yyreduce:
 		ret = asn1p_constraint_insert((yyval.a_constr), (yyvsp[-1].a_constr));
 		checkmem(ret == 0);
 	}
-#line 4975 "asn1p_y.c"
+#line 4977 "asn1p_y.c"
     break;
 
   case 302: /* VSSubtypeElements: TOK_CONTAINING Value  */
@@ -4986,7 +4988,7 @@ yyreduce:
 		(yyval.a_constr)->type = ACT_EL_VALUE;
 		(yyval.a_constr)->value = v;
 	}
-#line 4990 "asn1p_y.c"
+#line 4992 "asn1p_y.c"
     break;
 
   case 303: /* PermittedAlphabet: TOK_FROM Constraint  */
@@ -4994,7 +4996,7 @@ yyreduce:
                             {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CT_FROM, (yyvsp[0].a_constr), 0);
 	}
-#line 4998 "asn1p_y.c"
+#line 5000 "asn1p_y.c"
     break;
 
   case 304: /* SizeConstraint: TOK_SIZE Constraint  */
@@ -5002,7 +5004,7 @@ yyreduce:
                             {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CT_SIZE, (yyvsp[0].a_constr), 0);
 	}
-#line 5006 "asn1p_y.c"
+#line 5008 "asn1p_y.c"
     break;
 
   case 305: /* PatternConstraint: TOK_PATTERN TOK_cstring  */
@@ -5012,7 +5014,7 @@ yyreduce:
 		(yyval.a_constr)->type = ACT_CT_PATTERN;
 		(yyval.a_constr)->value = asn1p_value_frombuf((yyvsp[0].tv_opaque).buf, (yyvsp[0].tv_opaque).len, 0);
 	}
-#line 5016 "asn1p_y.c"
+#line 5018 "asn1p_y.c"
     break;
 
   case 306: /* PatternConstraint: TOK_PATTERN Identifier  */
@@ -5026,7 +5028,7 @@ yyreduce:
 		(yyval.a_constr)->value = asn1p_value_fromref(ref, 0);
 		free((yyvsp[0].tv_str));
 	}
-#line 5030 "asn1p_y.c"
+#line 5032 "asn1p_y.c"
     break;
 
   case 307: /* ValueRange: LowerEndValue ConstraintRangeSpec UpperEndValue  */
@@ -5038,7 +5040,7 @@ yyreduce:
 		(yyval.a_constr)->range_start = (yyvsp[-2].a_value);
 		(yyval.a_constr)->range_stop = (yyvsp[0].a_value);
     }
-#line 5042 "asn1p_y.c"
+#line 5044 "asn1p_y.c"
     break;
 
   case 309: /* LowerEndValue: TOK_MIN  */
@@ -5047,7 +5049,7 @@ yyreduce:
 		(yyval.a_value) = asn1p_value_fromint(-123);
 		(yyval.a_value)->type = ATV_MIN;
     }
-#line 5051 "asn1p_y.c"
+#line 5053 "asn1p_y.c"
     break;
 
   case 311: /* UpperEndValue: TOK_MAX  */
@@ -5056,7 +5058,7 @@ yyreduce:
 		(yyval.a_value) = asn1p_value_fromint(321);
 		(yyval.a_value)->type = ATV_MAX;
     }
-#line 5060 "asn1p_y.c"
+#line 5062 "asn1p_y.c"
     break;
 
   case 313: /* BitStringValue: TOK_bstring  */
@@ -5066,7 +5068,7 @@ yyreduce:
 		checkmem((yyval.a_value));
 		free((yyvsp[0].tv_str));
 	}
-#line 5070 "asn1p_y.c"
+#line 5072 "asn1p_y.c"
     break;
 
   case 314: /* BitStringValue: TOK_hstring  */
@@ -5076,7 +5078,7 @@ yyreduce:
 		checkmem((yyval.a_value));
 		free((yyvsp[0].tv_str));
 	}
-#line 5080 "asn1p_y.c"
+#line 5082 "asn1p_y.c"
     break;
 
   case 315: /* ContainedSubtype: TOK_INCLUDES Type  */
@@ -5086,7 +5088,7 @@ yyreduce:
 		checkmem((yyval.a_value));
 		asn1p_expr_free((yyvsp[0].a_expr));
     }
-#line 5090 "asn1p_y.c"
+#line 5092 "asn1p_y.c"
     break;
 
   case 316: /* ContainedSubtype: DefinedUntaggedType  */
@@ -5096,7 +5098,7 @@ yyreduce:
 		checkmem((yyval.a_value));
 		asn1p_expr_free((yyvsp[0].a_expr));
     }
-#line 5100 "asn1p_y.c"
+#line 5102 "asn1p_y.c"
     break;
 
   case 317: /* ContainedSubtype: BasicTypeIdNotNull optManyConstraints  */
@@ -5111,7 +5113,7 @@ yyreduce:
 		checkmem((yyval.a_value));
 		asn1p_expr_free(t);
     }
-#line 5115 "asn1p_y.c"
+#line 5117 "asn1p_y.c"
     break;
 
   case 318: /* InnerTypeConstraints: TOK_WITH TOK_COMPONENT SingleTypeConstraint  */
@@ -5119,7 +5121,7 @@ yyreduce:
                                                     {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CT_WCOMP, (yyvsp[0].a_constr), 0);
 	}
-#line 5123 "asn1p_y.c"
+#line 5125 "asn1p_y.c"
     break;
 
   case 319: /* InnerTypeConstraints: TOK_WITH TOK_COMPONENTS MultipleTypeConstraints  */
@@ -5129,13 +5131,13 @@ yyreduce:
         (yyvsp[0].a_constr)->type = ACT_CT_WCOMPS;
         (yyval.a_constr) = (yyvsp[0].a_constr);
 	}
-#line 5133 "asn1p_y.c"
+#line 5135 "asn1p_y.c"
     break;
 
   case 323: /* FullSpecification: '{' TypeConstraints '}'  */
 #line 2594 "asn1p_y.y"
                                            { (yyval.a_constr) = (yyvsp[-1].a_constr); }
-#line 5139 "asn1p_y.c"
+#line 5141 "asn1p_y.c"
     break;
 
   case 324: /* PartialSpecification: '{' "..." ',' TypeConstraints '}'  */
@@ -5152,7 +5154,7 @@ yyreduce:
             asn1p_constraint_insert((yyval.a_constr), (yyvsp[-1].a_constr)->elements[i]);
         }
     }
-#line 5156 "asn1p_y.c"
+#line 5158 "asn1p_y.c"
     break;
 
   case 325: /* TypeConstraints: NamedConstraint  */
@@ -5162,7 +5164,7 @@ yyreduce:
         (yyval.a_constr)->type = ACT_CA_CSV;
         asn1p_constraint_insert((yyval.a_constr), (yyvsp[0].a_constr));
     }
-#line 5166 "asn1p_y.c"
+#line 5168 "asn1p_y.c"
     break;
 
   case 326: /* TypeConstraints: TypeConstraints ',' NamedConstraint  */
@@ -5171,7 +5173,7 @@ yyreduce:
         (yyval.a_constr) = (yyvsp[-2].a_constr);
         asn1p_constraint_insert((yyval.a_constr), (yyvsp[0].a_constr));
 	}
-#line 5175 "asn1p_y.c"
+#line 5177 "asn1p_y.c"
     break;
 
   case 327: /* NamedConstraint: IdentifierAsValue optConstraint optPresenceConstraint  */
@@ -5184,19 +5186,19 @@ yyreduce:
         if((yyvsp[-1].a_constr)) asn1p_constraint_insert((yyval.a_constr), (yyvsp[-1].a_constr));
         (yyval.a_constr)->presence = (yyvsp[0].a_pres);
     }
-#line 5188 "asn1p_y.c"
+#line 5190 "asn1p_y.c"
     break;
 
   case 328: /* optPresenceConstraint: %empty  */
 #line 2634 "asn1p_y.y"
         { (yyval.a_pres) = ACPRES_DEFAULT; }
-#line 5194 "asn1p_y.c"
+#line 5196 "asn1p_y.c"
     break;
 
   case 329: /* optPresenceConstraint: PresenceConstraint  */
 #line 2635 "asn1p_y.y"
                              { (yyval.a_pres) = (yyvsp[0].a_pres); }
-#line 5200 "asn1p_y.c"
+#line 5202 "asn1p_y.c"
     break;
 
   case 330: /* PresenceConstraint: TOK_PRESENT  */
@@ -5204,7 +5206,7 @@ yyreduce:
                     {
 		(yyval.a_pres) = ACPRES_PRESENT;
 	}
-#line 5208 "asn1p_y.c"
+#line 5210 "asn1p_y.c"
     break;
 
   case 331: /* PresenceConstraint: TOK_ABSENT  */
@@ -5212,7 +5214,7 @@ yyreduce:
                      {
 		(yyval.a_pres) = ACPRES_ABSENT;
 	}
-#line 5216 "asn1p_y.c"
+#line 5218 "asn1p_y.c"
     break;
 
   case 332: /* PresenceConstraint: TOK_OPTIONAL  */
@@ -5220,13 +5222,13 @@ yyreduce:
                        {
 		(yyval.a_pres) = ACPRES_OPTIONAL;
 	}
-#line 5224 "asn1p_y.c"
+#line 5226 "asn1p_y.c"
     break;
 
   case 336: /* $@5: %empty  */
 #line 2660 "asn1p_y.y"
                 { asn1p_lexer_hack_push_opaque_state(); }
-#line 5230 "asn1p_y.c"
+#line 5232 "asn1p_y.c"
     break;
 
   case 337: /* UserDefinedConstraint: TOK_CONSTRAINED TOK_BY '{' $@5 Opaque  */
@@ -5239,7 +5241,7 @@ yyreduce:
 		checkmem((yyval.a_constr)->value);
 		(yyval.a_constr)->value->type = ATV_UNPARSED;
 	}
-#line 5243 "asn1p_y.c"
+#line 5245 "asn1p_y.c"
     break;
 
   case 338: /* ContentsConstraint: TOK_CONTAINING Type  */
@@ -5252,7 +5254,7 @@ yyreduce:
 		asn1p_expr_free((yyvsp[0].a_expr));
 		checkmem((yyval.a_constr)->value);
 	}
-#line 5256 "asn1p_y.c"
+#line 5258 "asn1p_y.c"
     break;
 
   case 339: /* ContentsConstraint: TOK_ENCODED TOK_BY Value  */
@@ -5263,7 +5265,7 @@ yyreduce:
 		(yyval.a_constr)->type = ACT_CT_CTNG;
 		(yyval.a_constr)->encoding = (yyvsp[0].a_value);
 	}
-#line 5267 "asn1p_y.c"
+#line 5269 "asn1p_y.c"
     break;
 
   case 340: /* ContentsConstraint: TOK_CONTAINING Type TOK_ENCODED TOK_BY Value  */
@@ -5277,31 +5279,31 @@ yyreduce:
 		checkmem((yyval.a_constr)->value);
 		(yyval.a_constr)->encoding = (yyvsp[0].a_value);
 	}
-#line 5281 "asn1p_y.c"
+#line 5283 "asn1p_y.c"
     break;
 
   case 341: /* ConstraintRangeSpec: ".."  */
 #line 2697 "asn1p_y.y"
                                 { (yyval.a_ctype) = ACT_EL_RANGE; }
-#line 5287 "asn1p_y.c"
+#line 5289 "asn1p_y.c"
     break;
 
   case 342: /* ConstraintRangeSpec: ".." '<'  */
 #line 2698 "asn1p_y.y"
                                 { (yyval.a_ctype) = ACT_EL_RLRANGE; }
-#line 5293 "asn1p_y.c"
+#line 5295 "asn1p_y.c"
     break;
 
   case 343: /* ConstraintRangeSpec: '<' ".."  */
 #line 2699 "asn1p_y.y"
                                 { (yyval.a_ctype) = ACT_EL_LLRANGE; }
-#line 5299 "asn1p_y.c"
+#line 5301 "asn1p_y.c"
     break;
 
   case 344: /* ConstraintRangeSpec: '<' ".." '<'  */
 #line 2700 "asn1p_y.y"
                                 { (yyval.a_ctype) = ACT_EL_ULRANGE; }
-#line 5305 "asn1p_y.c"
+#line 5307 "asn1p_y.c"
     break;
 
   case 345: /* TableConstraint: SimpleTableConstraint  */
@@ -5309,7 +5311,7 @@ yyreduce:
                               {
 		(yyval.a_constr) = (yyvsp[0].a_constr);
 	}
-#line 5313 "asn1p_y.c"
+#line 5315 "asn1p_y.c"
     break;
 
   case 346: /* TableConstraint: ComponentRelationConstraint  */
@@ -5317,7 +5319,7 @@ yyreduce:
                                       {
 		(yyval.a_constr) = (yyvsp[0].a_constr);
 	}
-#line 5321 "asn1p_y.c"
+#line 5323 "asn1p_y.c"
     break;
 
   case 347: /* SimpleTableConstraint: '{' TypeRefName '}'  */
@@ -5335,7 +5337,7 @@ yyreduce:
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CRC, ct, 0);
 		free((yyvsp[-1].tv_str));
 	}
-#line 5339 "asn1p_y.c"
+#line 5341 "asn1p_y.c"
     break;
 
   case 348: /* SimpleTableConstraint: '{' TypeRefName '.' TypeRefName '}'  */
@@ -5356,7 +5358,7 @@ yyreduce:
 		free((yyvsp[-3].tv_str));
 		free((yyvsp[-1].tv_str));
 	}
-#line 5360 "asn1p_y.c"
+#line 5362 "asn1p_y.c"
     break;
 
   case 349: /* ComponentRelationConstraint: SimpleTableConstraint '{' AtNotationList '}'  */
@@ -5364,7 +5366,7 @@ yyreduce:
                                                      {
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CRC, (yyvsp[-3].a_constr), (yyvsp[-1].a_constr));
 	}
-#line 5368 "asn1p_y.c"
+#line 5370 "asn1p_y.c"
     break;
 
   case 350: /* AtNotationList: AtNotationElement  */
@@ -5375,7 +5377,7 @@ yyreduce:
 		(yyval.a_constr)->type = ACT_EL_VALUE;
 		(yyval.a_constr)->value = asn1p_value_fromref((yyvsp[0].a_ref), 0);
 	}
-#line 5379 "asn1p_y.c"
+#line 5381 "asn1p_y.c"
     break;
 
   case 351: /* AtNotationList: AtNotationList ',' AtNotationElement  */
@@ -5388,7 +5390,7 @@ yyreduce:
 		ct->value = asn1p_value_fromref((yyvsp[0].a_ref), 0);
 		CONSTRAINT_INSERT((yyval.a_constr), ACT_CA_CSV, (yyvsp[-2].a_constr), ct);
 	}
-#line 5392 "asn1p_y.c"
+#line 5394 "asn1p_y.c"
     break;
 
   case 352: /* AtNotationElement: '@' ComponentIdList  */
@@ -5404,7 +5406,7 @@ yyreduce:
 		free(p);
 		free((yyvsp[0].tv_str));
 	}
-#line 5408 "asn1p_y.c"
+#line 5410 "asn1p_y.c"
     break;
 
   case 353: /* AtNotationElement: '@' '.' ComponentIdList  */
@@ -5421,7 +5423,7 @@ yyreduce:
 		free(p);
 		free((yyvsp[0].tv_str));
 	}
-#line 5425 "asn1p_y.c"
+#line 5427 "asn1p_y.c"
     break;
 
   case 354: /* ComponentIdList: Identifier  */
@@ -5429,7 +5431,7 @@ yyreduce:
                    {
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5433 "asn1p_y.c"
+#line 5435 "asn1p_y.c"
     break;
 
   case 355: /* ComponentIdList: ComponentIdList '.' Identifier  */
@@ -5445,7 +5447,7 @@ yyreduce:
 		free((yyvsp[-2].tv_str));
 		free((yyvsp[0].tv_str));
 	}
-#line 5449 "asn1p_y.c"
+#line 5451 "asn1p_y.c"
     break;
 
   case 356: /* optMarker: %empty  */
@@ -5454,13 +5456,13 @@ yyreduce:
 		(yyval.a_marker).flags = EM_NOMARK;
 		(yyval.a_marker).default_value = 0;
 	}
-#line 5458 "asn1p_y.c"
+#line 5460 "asn1p_y.c"
     break;
 
   case 357: /* optMarker: Marker  */
 #line 2828 "asn1p_y.y"
                  { (yyval.a_marker) = (yyvsp[0].a_marker); }
-#line 5464 "asn1p_y.c"
+#line 5466 "asn1p_y.c"
     break;
 
   case 358: /* Marker: TOK_OPTIONAL  */
@@ -5469,7 +5471,7 @@ yyreduce:
 		(yyval.a_marker).flags = EM_OPTIONAL | EM_INDIRECT;
 		(yyval.a_marker).default_value = 0;
 	}
-#line 5473 "asn1p_y.c"
+#line 5475 "asn1p_y.c"
     break;
 
   case 359: /* Marker: TOK_DEFAULT Value  */
@@ -5478,7 +5480,7 @@ yyreduce:
 		(yyval.a_marker).flags = EM_DEFAULT;
 		(yyval.a_marker).default_value = (yyvsp[0].a_value);
 	}
-#line 5482 "asn1p_y.c"
+#line 5484 "asn1p_y.c"
     break;
 
   case 360: /* IdentifierList: IdentifierElement  */
@@ -5488,7 +5490,7 @@ yyreduce:
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
     }
-#line 5492 "asn1p_y.c"
+#line 5494 "asn1p_y.c"
     break;
 
   case 361: /* IdentifierList: IdentifierList ',' IdentifierElement  */
@@ -5497,7 +5499,7 @@ yyreduce:
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
     }
-#line 5501 "asn1p_y.c"
+#line 5503 "asn1p_y.c"
     break;
 
   case 362: /* IdentifierElement: Identifier  */
@@ -5509,7 +5511,7 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->Identifier = (yyvsp[0].tv_str);
     }
-#line 5513 "asn1p_y.c"
+#line 5515 "asn1p_y.c"
     break;
 
   case 363: /* NamedNumberList: NamedNumber  */
@@ -5519,7 +5521,7 @@ yyreduce:
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 5523 "asn1p_y.c"
+#line 5525 "asn1p_y.c"
     break;
 
   case 364: /* NamedNumberList: NamedNumberList ',' NamedNumber  */
@@ -5528,7 +5530,7 @@ yyreduce:
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 5532 "asn1p_y.c"
+#line 5534 "asn1p_y.c"
     break;
 
   case 365: /* NamedNumber: Identifier '(' SignedNumber ')'  */
@@ -5541,7 +5543,7 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 5545 "asn1p_y.c"
+#line 5547 "asn1p_y.c"
     break;
 
   case 366: /* NamedNumber: Identifier '(' DefinedValue ')'  */
@@ -5554,7 +5556,7 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 5558 "asn1p_y.c"
+#line 5560 "asn1p_y.c"
     break;
 
   case 367: /* NamedBitList: NamedBit  */
@@ -5564,7 +5566,7 @@ yyreduce:
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 5568 "asn1p_y.c"
+#line 5570 "asn1p_y.c"
     break;
 
   case 368: /* NamedBitList: NamedBitList ',' NamedBit  */
@@ -5573,7 +5575,7 @@ yyreduce:
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 5577 "asn1p_y.c"
+#line 5579 "asn1p_y.c"
     break;
 
   case 369: /* NamedBit: Identifier '(' "number" ')'  */
@@ -5586,7 +5588,7 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = asn1p_value_fromint((yyvsp[-1].a_int));
 	}
-#line 5590 "asn1p_y.c"
+#line 5592 "asn1p_y.c"
     break;
 
   case 370: /* NamedBit: Identifier '(' DefinedValue ')'  */
@@ -5599,7 +5601,7 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 5603 "asn1p_y.c"
+#line 5605 "asn1p_y.c"
     break;
 
   case 371: /* Enumerations: UniverationList  */
@@ -5617,7 +5619,7 @@ yyreduce:
                 "The ENUMERATION list cannot be empty.");
         }
     }
-#line 5621 "asn1p_y.c"
+#line 5623 "asn1p_y.c"
     break;
 
   case 372: /* UniverationList: UniverationElement  */
@@ -5627,7 +5629,7 @@ yyreduce:
 		checkmem((yyval.a_expr));
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 5631 "asn1p_y.c"
+#line 5633 "asn1p_y.c"
     break;
 
   case 373: /* UniverationList: UniverationList ',' UniverationElement  */
@@ -5636,7 +5638,7 @@ yyreduce:
 		(yyval.a_expr) = (yyvsp[-2].a_expr);
 		asn1p_expr_add((yyval.a_expr), (yyvsp[0].a_expr));
 	}
-#line 5640 "asn1p_y.c"
+#line 5642 "asn1p_y.c"
     break;
 
   case 374: /* UniverationElement: Identifier  */
@@ -5648,7 +5650,7 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->Identifier = (yyvsp[0].tv_str);
 	}
-#line 5652 "asn1p_y.c"
+#line 5654 "asn1p_y.c"
     break;
 
   case 375: /* UniverationElement: Identifier '(' SignedNumber ')'  */
@@ -5661,7 +5663,7 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 5665 "asn1p_y.c"
+#line 5667 "asn1p_y.c"
     break;
 
   case 376: /* UniverationElement: Identifier '(' DefinedValue ')'  */
@@ -5674,7 +5676,7 @@ yyreduce:
 		(yyval.a_expr)->Identifier = (yyvsp[-3].tv_str);
 		(yyval.a_expr)->value = (yyvsp[-1].a_value);
 	}
-#line 5678 "asn1p_y.c"
+#line 5680 "asn1p_y.c"
     break;
 
   case 377: /* UniverationElement: SignedNumber  */
@@ -5686,7 +5688,7 @@ yyreduce:
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 		(yyval.a_expr)->value = (yyvsp[0].a_value);
 	}
-#line 5690 "asn1p_y.c"
+#line 5692 "asn1p_y.c"
     break;
 
   case 378: /* UniverationElement: "..."  */
@@ -5699,7 +5701,7 @@ yyreduce:
 		(yyval.a_expr)->expr_type = A1TC_EXTENSIBLE;
 		(yyval.a_expr)->meta_type = AMT_VALUE;
 	}
-#line 5703 "asn1p_y.c"
+#line 5705 "asn1p_y.c"
     break;
 
   case 379: /* SignedNumber: "number"  */
@@ -5708,7 +5710,7 @@ yyreduce:
 		(yyval.a_value) = asn1p_value_fromint((yyvsp[0].a_int));
 		checkmem((yyval.a_value));
 	}
-#line 5712 "asn1p_y.c"
+#line 5714 "asn1p_y.c"
     break;
 
   case 380: /* SignedNumber: "negative number"  */
@@ -5717,7 +5719,7 @@ yyreduce:
 		(yyval.a_value) = asn1p_value_fromint((yyvsp[0].a_int));
 		checkmem((yyval.a_value));
 	}
-#line 5721 "asn1p_y.c"
+#line 5723 "asn1p_y.c"
     break;
 
   case 381: /* RealValue: TOK_realnumber  */
@@ -5726,13 +5728,13 @@ yyreduce:
 		(yyval.a_value) = asn1p_value_fromdouble((yyvsp[0].a_dbl));
 		checkmem((yyval.a_value));
 	}
-#line 5730 "asn1p_y.c"
+#line 5732 "asn1p_y.c"
     break;
 
   case 382: /* optTag: %empty  */
 #line 3033 "asn1p_y.y"
     { memset(&(yyval.a_prefix), 0, sizeof((yyval.a_prefix))); }
-#line 5736 "asn1p_y.c"
+#line 5738 "asn1p_y.c"
     break;
 
   case 383: /* optTag: Tag optJerInstructions  */
@@ -5741,7 +5743,7 @@ yyreduce:
         (yyval.a_prefix) = (yyvsp[0].a_prefix);
         (yyval.a_prefix).tag = (yyvsp[-1].a_tag);
     }
-#line 5745 "asn1p_y.c"
+#line 5747 "asn1p_y.c"
     break;
 
   case 384: /* optTag: TOK_jer_base64 optTag  */
@@ -5751,7 +5753,7 @@ yyreduce:
         (yyval.a_prefix) = (yyvsp[0].a_prefix);
         (yyval.a_prefix).base64 = (yyvsp[-1].a_int);
     }
-#line 5755 "asn1p_y.c"
+#line 5757 "asn1p_y.c"
     break;
 
   case 385: /* optTag: TOK_jer_instruction optTag  */
@@ -5761,13 +5763,13 @@ yyreduce:
         (yyval.a_prefix) = (yyvsp[0].a_prefix);
         asn1p_jer_set(&(yyval.a_prefix).jer, (yyvsp[-1].jer_instruction));
     }
-#line 5765 "asn1p_y.c"
+#line 5767 "asn1p_y.c"
     break;
 
   case 386: /* optJerInstructions: %empty  */
 #line 3051 "asn1p_y.y"
     { memset(&(yyval.a_prefix), 0, sizeof((yyval.a_prefix))); }
-#line 5771 "asn1p_y.c"
+#line 5773 "asn1p_y.c"
     break;
 
   case 387: /* optJerInstructions: TOK_jer_base64 optJerInstructions  */
@@ -5777,7 +5779,7 @@ yyreduce:
         (yyval.a_prefix) = (yyvsp[0].a_prefix);
         (yyval.a_prefix).base64 = (yyvsp[-1].a_int);
     }
-#line 5781 "asn1p_y.c"
+#line 5783 "asn1p_y.c"
     break;
 
   case 388: /* optJerInstructions: TOK_jer_instruction optJerInstructions  */
@@ -5787,7 +5789,7 @@ yyreduce:
         (yyval.a_prefix) = (yyvsp[0].a_prefix);
         asn1p_jer_set(&(yyval.a_prefix).jer, (yyvsp[-1].jer_instruction));
     }
-#line 5791 "asn1p_y.c"
+#line 5793 "asn1p_y.c"
     break;
 
   case 389: /* Tag: TagTypeValue TagPlicit  */
@@ -5796,7 +5798,7 @@ yyreduce:
 		(yyval.a_tag) = (yyvsp[-1].a_tag);
 		(yyval.a_tag).tag_mode = (yyvsp[0].a_tag).tag_mode;
 	}
-#line 5800 "asn1p_y.c"
+#line 5802 "asn1p_y.c"
     break;
 
   case 390: /* TagTypeValue: '[' TagClass "number" ']'  */
@@ -5805,49 +5807,49 @@ yyreduce:
 		(yyval.a_tag) = (yyvsp[-2].a_tag);
 		(yyval.a_tag).tag_value = (yyvsp[-1].a_int);
 	}
-#line 5809 "asn1p_y.c"
+#line 5811 "asn1p_y.c"
     break;
 
   case 391: /* TagClass: %empty  */
 #line 3078 "asn1p_y.y"
         { (yyval.a_tag).tag_class = TC_CONTEXT_SPECIFIC; }
-#line 5815 "asn1p_y.c"
+#line 5817 "asn1p_y.c"
     break;
 
   case 392: /* TagClass: TOK_UNIVERSAL  */
 #line 3079 "asn1p_y.y"
                         { (yyval.a_tag).tag_class = TC_UNIVERSAL; }
-#line 5821 "asn1p_y.c"
+#line 5823 "asn1p_y.c"
     break;
 
   case 393: /* TagClass: TOK_APPLICATION  */
 #line 3080 "asn1p_y.y"
                           { (yyval.a_tag).tag_class = TC_APPLICATION; }
-#line 5827 "asn1p_y.c"
+#line 5829 "asn1p_y.c"
     break;
 
   case 394: /* TagClass: TOK_PRIVATE  */
 #line 3081 "asn1p_y.y"
                       { (yyval.a_tag).tag_class = TC_PRIVATE; }
-#line 5833 "asn1p_y.c"
+#line 5835 "asn1p_y.c"
     break;
 
   case 395: /* TagPlicit: %empty  */
 #line 3085 "asn1p_y.y"
         { (yyval.a_tag).tag_mode = TM_DEFAULT; }
-#line 5839 "asn1p_y.c"
+#line 5841 "asn1p_y.c"
     break;
 
   case 396: /* TagPlicit: TOK_IMPLICIT  */
 #line 3086 "asn1p_y.y"
                        { (yyval.a_tag).tag_mode = TM_IMPLICIT; }
-#line 5845 "asn1p_y.c"
+#line 5847 "asn1p_y.c"
     break;
 
   case 397: /* TagPlicit: TOK_EXPLICIT  */
 #line 3087 "asn1p_y.y"
                        { (yyval.a_tag).tag_mode = TM_EXPLICIT; }
-#line 5851 "asn1p_y.c"
+#line 5853 "asn1p_y.c"
     break;
 
   case 398: /* TypeRefName: TOK_typereference  */
@@ -5856,7 +5858,7 @@ yyreduce:
 		checkmem((yyvsp[0].tv_str));
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5860 "asn1p_y.c"
+#line 5862 "asn1p_y.c"
     break;
 
   case 399: /* TypeRefName: TOK_capitalreference  */
@@ -5865,13 +5867,13 @@ yyreduce:
 		checkmem((yyvsp[0].tv_str));
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5869 "asn1p_y.c"
+#line 5871 "asn1p_y.c"
     break;
 
   case 400: /* optIdentifier: %empty  */
 #line 3103 "asn1p_y.y"
         { (yyval.tv_str) = 0; }
-#line 5875 "asn1p_y.c"
+#line 5877 "asn1p_y.c"
     break;
 
   case 401: /* optIdentifier: Identifier  */
@@ -5879,7 +5881,7 @@ yyreduce:
                      {
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5883 "asn1p_y.c"
+#line 5885 "asn1p_y.c"
     break;
 
   case 402: /* Identifier: "identifier"  */
@@ -5888,7 +5890,7 @@ yyreduce:
 		checkmem((yyvsp[0].tv_str));
 		(yyval.tv_str) = (yyvsp[0].tv_str);
 	}
-#line 5892 "asn1p_y.c"
+#line 5894 "asn1p_y.c"
     break;
 
   case 403: /* IdentifierAsReference: Identifier  */
@@ -5898,7 +5900,7 @@ yyreduce:
 		asn1p_ref_add_component((yyval.a_ref), (yyvsp[0].tv_str), RLT_lowercase);
 		free((yyvsp[0].tv_str));
     }
-#line 5902 "asn1p_y.c"
+#line 5904 "asn1p_y.c"
     break;
 
   case 404: /* IdentifierAsValue: IdentifierAsReference  */
@@ -5906,11 +5908,11 @@ yyreduce:
                           {
 		(yyval.a_value) = asn1p_value_fromref((yyvsp[0].a_ref), 0);
     }
-#line 5910 "asn1p_y.c"
+#line 5912 "asn1p_y.c"
     break;
 
 
-#line 5914 "asn1p_y.c"
+#line 5916 "asn1p_y.c"
 
       default: break;
     }

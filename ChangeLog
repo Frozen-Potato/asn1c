@@ -1,4 +1,50 @@
 0.9.30-go.30:
+    * Fixed: asn1c: with -fall-defs-global, a SEQUENCE OF (or another type)
+      written in a class and used as a member of one type and as the element of
+      a list in another defined the same descriptor twice (`asn_DEF_Member_4`:
+      multiple definition at link time); the element of a list now takes
+      unique names as a member does (KNOWN-ISSUES row 542). Test: check-1553.
+    * Fixed: asn1c: instances of parameterized types that use each other around
+      a cycle (`P1{X} ::= SEQUENCE { a P2{SEQUENCE OF X} }` ... `P5{X} ::=
+      SEQUENCE { a X, b P1{INTEGER} OPTIONAL }`) generated headers that did not
+      compile (`unknown type name 'P2_P0_t'`); a by-value member that leads
+      back to its own file through a pointer is a pointer now (KNOWN-ISSUES row
+      544). Test: check-1554, check-1555.
+    * Fixed: Go: a member typed by a class field whose type is written in the
+      class (a SEQUENCE, SET, CHOICE, SEQUENCE OF, ENUMERATED, ...) next to a
+      table constrained open type was taken for the criticality and made glue
+      that did not compile (`aggregate value used where an integer was
+      expected`); only a member with a component relation constraint is the
+      criticality, the others are ordinary members (KNOWN-ISSUES row 541).
+      Test: 1556_dopen (e2e).
+    * Fixed: asn1c: generating C for a flat SEQUENCE, SET or CHOICE scanned
+      the type for every member and counted each OPTIONAL suffix again
+      (KNOWN-ISSUES row 551). Test: check-1571.
+    * Fixed: asn1fix: checking an object set with distinct INTEGER
+      UNIQUE keys compared every pair of objects (KNOWN-ISSUES row 552).
+      Test: check-1570.
+    * Fixed: asn1fix: checking distinct INTEGER named numbers or ENUMERATED
+      items scanned all earlier names and values (KNOWN-ISSUES row 553).
+      Test: check-1570.
+    * Fixed: asn1fix: each independent assignment of a module scanned all
+      preceding assignments for its name (KNOWN-ISSUES row 554).
+      Test: check-1570.
+    * Fixed: asn1fix: looking up the components of a SEQUENCE value scanned
+      the type from the start for each name (KNOWN-ISSUES row 555).
+      Test: check-1570.
+    * Fixed: asn1c: generating the C constants of an INTEGER or ENUMERATED
+      type scanned the whole list for each name (KNOWN-ISSUES row 556).
+      Test: check-1571.
+    * Fixed: asn1p: parsing a long braced value copied all preceding text for
+      each token (KNOWN-ISSUES row 557). Test: check-1572.
+    * Fixed: asn1fix: errors in the arguments of a parameterized type could
+      also report its defined template as unknown or repeat a missing value
+      diagnostic (KNOWN-ISSUES row 559). Test: check-1573.
+    * Fixed: asn1fix: a type defined twice in one module failed without a
+      message (exit 65), or was accepted in a module with an OBJECT
+      IDENTIFIER; both are refused with the clash of the two types. Two
+      modules of one name of which not both have an OID are no longer said
+      to have different OIDs (KNOWN-ISSUES row 560). Test: check-1574.
     * Fixed: asn1c: the constraint check of a BIT STRING, an OCTET STRING, a
       character string or an inline SEQUENCE OF / SET OF with an extensible
       SIZE (`OCTET STRING (SIZE (1..4, ...))`, `SIZE (5..10, ..., 3)`) refused

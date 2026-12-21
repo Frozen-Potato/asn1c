@@ -217,3 +217,5 @@ ioc-enum-key	OK
 1385-cycle-two	OK
 1385-cycle-inline	OK
 1510-enum-names	OK
+1556-dopen-seq	OK
+1556-dopen-enum	OK

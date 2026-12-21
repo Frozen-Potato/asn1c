@@ -1,0 +1,24 @@
+Do DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- Row 541: members typed by a class field whose type is written in the
+-- class, next to an open type; they are ordinary members
+CE ::= CLASS {
+  &id INTEGER UNIQUE,
+  &o SEQUENCE { x INTEGER (0..99), y NULL },
+  &k CHOICE { p INTEGER (0..9), q BOOLEAN },
+  &l SEQUENCE (SIZE(1..3)) OF INTEGER (0..9),
+  &e ENUMERATED { red, blue },
+  &n INTEGER { one(1), two(2) } (0..9),
+  &b BIT STRING { f0(0), f1(1) } (SIZE(2..8)),
+  &s OCTET STRING (SIZE(1..4)),
+  &Type
+}
+SE CE ::= {
+  { &id 1, &o { x 5, y NULL }, &k p : 1, &l { 1 }, &e red, &n one, &b '11'B, &s '01'H, &Type BOOLEAN } |
+  { &id 2, &o { x 6, y NULL }, &k q : TRUE, &l { 2 }, &e blue, &n two, &b '10'B, &s '02'H, &Type INTEGER (0..255) } }
+T1 ::= SEQUENCE { c CE.&id({SE}), t CE.&Type({SE}{@c}), d CE.&o }
+T2 ::= SEQUENCE { d CE.&o, c CE.&id({SE}), t CE.&Type({SE}{@c}) }
+T3 ::= SEQUENCE { c CE.&id({SE}), d CE.&o OPTIONAL, t CE.&Type({SE}{@c}), z INTEGER (0..9) }
+T4 ::= SET { c CE.&id({SE}), t CE.&Type({SE}{@c}), d CE.&k, l CE.&l, e CE.&e, n CE.&n, b CE.&b, s CE.&s }
+T5 ::= SEQUENCE { c CE.&id({SE}), t CE.&Type({SE}{@c}), d CE.&o, e CE.&e OPTIONAL }
+T6 ::= SEQUENCE { c CE.&id({SE}), t CE.&Type({SE}{@c}), d CE.&o DEFAULT { x 7, y NULL } }
+END

@@ -1,0 +1,7 @@
+Pcy DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- Row 544: instances of parameterized types in a cycle of files
+P1{X} ::= SEQUENCE { a P2{SEQUENCE OF X} }
+P2{X} ::= SEQUENCE { a P3{SEQUENCE OF X} }
+P3{X} ::= SEQUENCE { a X, b P1{INTEGER} OPTIONAL }
+U3 ::= P1{BOOLEAN}
+END

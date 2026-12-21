@@ -1,0 +1,118 @@
+C DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+P1{X} ::= SEQUENCE {
+    a	 P2{ SEQUENCE OF X}
+}
+
+P2{X} ::= SEQUENCE {
+    a	 P3{ SEQUENCE OF X}
+}
+
+P3{X} ::= SEQUENCE {
+    a	 X,
+    b	 P1{ INTEGER (0..99)} OPTIONAL
+}
+
+U1 ::= P1{ BOOLEAN}
+
+Q1{X} ::= CHOICE {
+    a	 Q2{ X},
+    k	 INTEGER (0..9)
+}
+
+Q2{X} ::= CHOICE {
+    a	 Q3{ X},
+    z	 X
+}
+
+Q3{X} ::= SEQUENCE {
+    b	 Q1{ BOOLEAN} OPTIONAL,
+    c	 X
+}
+
+U2 ::= Q1{ INTEGER (0..7)}
+
+R1{X} ::= SET {
+    a	 R2{ X},
+    k	 INTEGER (0..9)
+}
+
+R2{X} ::= SEQUENCE {
+    s	 SEQUENCE {
+        a	 R3{ X}
+    },
+    q	 X
+}
+
+R3{X} ::= SEQUENCE {
+    o	 R4{ X} OPTIONAL,
+    c	 X
+}
+
+R4{X} ::= SEQUENCE {
+    a	 R5{ X},
+    b	 R1{ INTEGER (0..9)}
+}
+
+R5{X} ::= SEQUENCE {
+    a	 X
+}
+
+U3 ::= R1{ BOOLEAN}
+
+S1{X} ::= SEQUENCE {
+    a	 S2{ SEQUENCE OF X},
+    b	 S2{ X}
+}
+
+S2{X} ::= SEQUENCE {
+    a	 S3{ X}
+}
+
+S3{X} ::= SEQUENCE {
+    a	 X,
+    b	 S1{ INTEGER (0..5)} OPTIONAL,
+    c	 S1{ BOOLEAN} OPTIONAL
+}
+
+U4 ::= S1{ BOOLEAN}
+
+V4 ::= S2{ OCTET STRING (SIZE(1..3))}
+
+T1 ::= SEQUENCE {
+    a	 [0] IMPLICIT W1{ BOOLEAN},
+    t	 [1] IMPLICIT T2 OPTIONAL
+}
+
+T2 ::= SEQUENCE {
+    a	 [0] IMPLICIT W3{ INTEGER (0..3)},
+    b	 [1] IMPLICIT INTEGER (0..5)
+}
+
+W1{X} ::= SEQUENCE {
+    a	 W2{ X}
+}
+
+W2{X} ::= SEQUENCE {
+    a	 W3{ X}
+}
+
+W3{X} ::= SEQUENCE {
+    a	 X,
+    b	 W1{ INTEGER (0..9)} OPTIONAL,
+    c	 T1 OPTIONAL
+}
+
+Y1{X} ::= SEQUENCE {
+    a	 Y2{ X}
+}
+
+Y2{X} ::= SEQUENCE {
+    a	 X,
+    b	 Y1{ INTEGER (0..9)} OPTIONAL
+}
+
+U5 ::= Y1{ BOOLEAN}
+
+END

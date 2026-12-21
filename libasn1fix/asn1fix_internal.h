@@ -67,6 +67,7 @@ typedef struct arg_s {
     void *key; /* The next level key */
     enum asn1f_flags flags;
     asn1f_opaque_instance_t **opaque_instances;
+    asn1p_expr_t *governed_actual;
 } arg_t;
 
 /*

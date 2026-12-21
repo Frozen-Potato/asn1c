@@ -539,6 +539,13 @@ spec_envelope_members(asn1p_expr_t *seq, asn1p_expr_t *open_member,
         if(m == open_member || m == *idm) continue;
         if(!go_construct_is_classfield_fixedtype(m)
            && !go_construct_is_classfield_inl(m)) continue;
+        /* the criticality is selected by the row of the id (a component
+         * relation constraint, X.682 10.7, 10.20); a member typed by a
+         * class field without one (d CE.&o) is an ordinary member of the
+         * struct */
+        if(!asn1p_get_component_relation_constraint(m->constraints)
+           && !asn1p_get_component_relation_constraint(m->combined_constraints))
+            continue;
         if(*critm) *many = 1;
         else *critm = m;
     }
@@ -715,7 +722,19 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
      * the <X>Value union emitted below). */
     asn1p_expr_t *open_member = NULL;
     asn1p_expr_t *mem;
+    asn1p_expr_t *env_id = NULL, *env_crit = NULL;
     int value_nest = -1;    /* the Flat node of the value union */
+    {
+        /* the id and the criticality of the open type: a member typed by a
+         * class field that is neither is an ordinary member */
+        asn1p_expr_t *om;
+        int env_many = 0;
+        TQ_FOR(om, &(seq_terminal->members), next)
+            if(go_construct_is_open_type(om)) break;
+        if(om)
+            spec_envelope_members(seq_terminal, om, &env_id, &env_crit,
+                                  &env_many);
+    }
     TQ_FOR(mem, &(seq_terminal->members), next) {
         if(go_construct_is_open_type(mem)) {
             if(open_member) {
@@ -750,7 +769,8 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         /* Any other member that is not a class field reference (the id and
          * the criticality are): an ordinary member, walked as the member of
          * a plain SEQUENCE is (names, Flat member, DEFAULT value). */
-        if(!go_construct_is_classfield_ref(mem)
+        if((!go_construct_is_classfield_ref(mem)
+            || (env_id && mem != env_id && mem != env_crit))
            && mem->expr_type != A1TC_EXTENSIBLE) {   /* also the inline one */
             const char *save_pgo = ctx->parent_go;
             const char *save_pcid = ctx->parent_cid;

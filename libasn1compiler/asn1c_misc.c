@@ -561,6 +561,9 @@ asn1c_REAL_fits(arg_t *arg, asn1p_expr_t *expr) {
     }
 }
 
+/* Only while emitting one constant list. Index 1 if all fit int32_t. */
+const asn1p_expr_t *asn1c_checked_constants[2];
+
 /*
  * Check whether the specified INTEGER or ENUMERATED type can be represented
  * using the generic 'long' or 'unsigned long' type.
@@ -600,7 +603,11 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 
 	/*
 	 * First, evaluate the range of explicitly given identifiers.
+	 * Compare after namespace resolution. Constraints and wide-type
+	 * flags below are still evaluated on each call.
 	 */
+	if(expr == asn1c_checked_constants[0]) return FL_NOTFIT;
+	if(expr != asn1c_checked_constants[1])
 	TQ_FOR(v, &(expr->members), next) {
 		if(v->expr_type != A1TC_UNIVERVAL)
 			continue;

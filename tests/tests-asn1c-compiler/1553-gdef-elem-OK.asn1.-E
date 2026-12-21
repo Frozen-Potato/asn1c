@@ -1,0 +1,95 @@
+G DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A1 ::= CLASS {
+    &s	 SEQUENCE (SIZE(1..3)) OF ENUMERATED {
+                u,            
+                v
+            },
+    &t	 SET OF ENUMERATED {
+                p,            
+                q
+            },
+    &q	 SEQUENCE {
+            x	 INTEGER (0..7),        
+            y	 ENUMERATED {
+                m,            
+                n
+            }
+        },
+    &c	 CHOICE {
+            i	 INTEGER (0..3),        
+            e	 ENUMERATED {
+                r,            
+                s
+            }
+        }
+}
+
+A2 ::= CLASS {
+    &s	 SEQUENCE (SIZE(1..3)) OF ENUMERATED {
+                u,            
+                v
+            },
+    &q	 SEQUENCE {
+            x	 INTEGER (0..7),        
+            y	 ENUMERATED {
+                m,            
+                n
+            }
+        }
+}
+
+T2 ::= SEQUENCE {
+    a	 A1.&s
+}
+
+T5 ::= SEQUENCE {
+    l	 SEQUENCE OF A1.&s
+}
+
+T6 ::= SET {
+    b	 A1.&t,
+    c	 A1.&q OPTIONAL
+}
+
+T7 ::= SEQUENCE {
+    l	 SET OF A1.&t,
+    m	 SEQUENCE OF A1.&q
+}
+
+T8 ::= CHOICE {
+    a	 A1.&c,
+    b	 A1.&s,
+    l	 SEQUENCE OF A1.&c
+}
+
+T9 ::= SEQUENCE {
+    a	 A2.&s,
+    q	 A2.&q
+}
+
+T10 ::= SEQUENCE {
+    l	 SEQUENCE OF A2.&s,
+    k	 SEQUENCE OF A2.&q
+}
+
+T11 ::= SEQUENCE {
+    s	 SEQUENCE {
+        a	 A1.&s
+    },
+    t	 SEQUENCE {
+        l	 SEQUENCE OF A1.&s
+    }
+}
+
+PT{X} ::= SEQUENCE {
+    a	 A1.&s,
+    x	 X
+}
+
+T12 ::= SEQUENCE {
+    p	 PT{ INTEGER (0..5)}
+}
+
+END

@@ -1,0 +1,6 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- an OPTIONAL ENUMERATED and a CHOICE written in a class, next to an open type (row 541)
+CE ::= CLASS { &id INTEGER UNIQUE, &e ENUMERATED { red, blue }, &k CHOICE { p INTEGER (0..9), q BOOLEAN }, &Type }
+SE CE ::= { { &id 1, &e red, &k p : 1, &Type BOOLEAN } | { &id 2, &e blue, &k q : TRUE, &Type INTEGER } }
+T ::= SEQUENCE { e CE.&e OPTIONAL, c CE.&id({SE}), k CE.&k, t CE.&Type({SE}{@c}) }
+END

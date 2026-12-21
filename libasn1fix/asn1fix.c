@@ -28,7 +28,7 @@ static int asn1f_check_contents_inline_types(arg_t *arg);
 static int asn1f_check_param_governors(arg_t *arg);
 static int asn1f_check_duplicate(arg_t *arg);
 static int asn1f_apply_unique_index(arg_t *arg);
-static int phase_1_1(arg_t *arg);
+static int phase_1_1(arg_t *arg, int first_name);
 static int asn1f_fix_late_specializations(arg_t *arg, int with_phase_2);
 static void asn1f_clear_spec_marks(asn1p_t *asn);
 
@@ -425,15 +425,24 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 	/*
 	 * Do various non-recursive transformations.
 	 */
+	/* The duplicate check visits earlier modules and the preceding
+	 * members of this one, including templates. Only skip proven misses. */
+	genhash_t *seen = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+	TQ_FOR(omod, &arg->asn->modules, mod_next) {
+		if(omod == arg->mod) break;
+		TQ_FOR(expr, &omod->members, next)
+			asn1f_first_key(&seen, expr->Identifier);
+	}
 	TQ_FOR(expr, &(arg->mod->members), next) {
 		arg->expr = expr;
-		ret = phase_1_1(arg);
+		ret = phase_1_1(arg, asn1f_first_key(&seen, expr->Identifier));
 		RET2RVAL(ret, rvalue);
 		/*
 		 * Make sure everybody's behaving well.
 		 */
 		assert(arg->expr == expr);
 	}
+	genhash_destroy(seen);
 	/* Fixing a specialization can instantiate an earlier template in
 	 * this module. Decide automatic tagging for those clones too, before
 	 * the module-wide tag and distinctness passes visit them. */
@@ -446,7 +455,7 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 				arg->expr = expr->specializations.pspec[i].my_clone;
 				if(arg->expr->_mark & A1F_SPEC_PHASE1) continue;
 				progress = 1;
-				ret = phase_1_1(arg);
+				ret = phase_1_1(arg, 0);
 				RET2RVAL(ret, rvalue);
 			}
 			arg->expr = expr;
@@ -1498,7 +1507,7 @@ asn1f_check_dummy_only_rhs(arg_t *arg, asn1p_expr_t *expr) {
 }
 
 static int
-phase_1_1(arg_t *arg) {
+phase_1_1(arg_t *arg, int first_name) {
 	asn1p_expr_t *expr = arg->expr;
 	int rvalue = 0;
 	int ret;
@@ -1516,7 +1525,7 @@ phase_1_1(arg_t *arg) {
 	RET2RVAL(ret, rvalue);
 
 	/* Check whether this type is a duplicate */
-	if(!expr->lhs_params) {
+	if(!first_name && !expr->lhs_params) {
 		ret = asn1f_check_duplicate(arg);
 		RET2RVAL(ret, rvalue);
 	}
@@ -5017,6 +5026,7 @@ asn1f_check_param_governors(arg_t *arg) {
 
 		garg = *arg;
 		garg.expr = gov_expr;
+		garg.governed_actual = ap;
 		garg.mod = ap->module ? ap->module : arg->mod;
 		ret = asn1f_fix_dereference_defaults_ex(&garg, param_of, param_gov);
 		RET2RVAL(ret, rvalue);
@@ -6396,7 +6406,9 @@ asn1f_check_duplicate(arg_t *arg) {
 			int oid_exist = (tmparg.expr->module->module_oid && arg->expr->module->module_oid);
 			int same_name = !strcmp(tmparg.expr->module->ModuleName, arg->expr->module->ModuleName);
 			int same_oid = oid_exist && !asn1p_oid_compare(tmparg.expr->module->module_oid, arg->expr->module->module_oid);
-			if (same_oid || !same_name) {
+			/* Two types of one module always clash (one OID). */
+			int other_mod = (tmparg.mod != arg->mod);
+			if (other_mod && (same_oid || !same_name)) {
 
 				tmparg.expr->_mark |= TM_NAMECLASH;
 				arg->expr->_mark |= TM_NAMECLASH;
@@ -6406,7 +6418,9 @@ asn1f_check_duplicate(arg_t *arg) {
 			diff_files = strcmp(arg->mod->source_file_name,
 					tmparg.mod->source_file_name) ? 1 : 0;
 
-			if(same_name && critical) {
+			/* Only two modules that both have an OID are told apart
+			 * as modules; the other clashes are the types' below. */
+			if(same_name && critical && oid_exist && other_mod) {
 				/*
 				 * Two modules of one name (and two OIDs): the
 				 * module name is the mistake, not the types
@@ -6515,7 +6529,7 @@ asn1f_fix_late_specializations(arg_t *arg, int with_phase_2) {
                     arg->expr = clone;
                     if(!(clone->_mark & A1F_SPEC_PHASE1)) {
                         progress = 1;
-                        ret = phase_1_1(arg);
+                        ret = phase_1_1(arg, 0);
                         RET2RVAL(ret, rvalue);
                         ret = asn1f_recurse_expr(arg,
                             asn1f_fix_constr_autotag);

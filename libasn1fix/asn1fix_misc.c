@@ -453,3 +453,28 @@ asn1f_parse_valueset_buf(const char *buf, size_t len,
 	return ct;
 }
 
+
+static int
+integer_cmp(const void *a, const void *b) {
+	return *(const asn1c_integer_t *)a != *(const asn1c_integer_t *)b;
+}
+
+static unsigned
+integer_hash(const void *key) {
+	return hashf_string(asn1p_itoa(*(const asn1c_integer_t *)key));
+}
+
+genhash_t *
+asn1f_integer_index(void) {
+	return genhash_new(integer_cmp, integer_hash, NULL, NULL);
+}
+
+/* Borrow stable keys. A false result always requests the original scan. */
+int
+asn1f_first_key(genhash_t **index, void *key) {
+	if(!*index || genhash_get(*index, key)) return 0;
+	if(!genhash_add(*index, key, key)) return 1;
+	genhash_destroy(*index);
+	*index = NULL;
+	return 0;
+}

@@ -312,7 +312,52 @@ _asn1f_is_ioc_row_duplicate(asn1p_ioc_table_t *it, asn1p_ioc_row_t *row) {
     return 0;
 }
 
+/* A different INTEGER UNIQUE field excludes a row match. Index only
+ * rows already owned by the table, never the incoming (possibly dropped)
+ * row. A repeated number still needs the complete comparison. */
+struct row_index {
+    genhash_t *keys;
+    size_t indexed;
+};
+
+static asn1c_integer_t *
+row_number(const asn1p_ioc_row_t *first, const asn1p_ioc_row_t *row) {
+    asn1p_expr_t *v;
+    size_t key = row->columns;
+    if(row->columns != first->columns) return NULL;
+    for(size_t i = 0; i < row->columns; i++) {
+        asn1p_expr_t *field = row->column[i].field;
+        if(field != first->column[i].field) return NULL;
+        if(!field->unique) continue;
+        if(key != row->columns || !TQ_FIRST(&field->members)
+           || TQ_FIRST(&field->members)->expr_type != ASN_BASIC_INTEGER)
+            return NULL;
+        key = i;
+    }
+    if(key == row->columns) return NULL;
+    v = row->column[key].value;
+    return v && v->value && v->value->type == ATV_INTEGER
+               ? &v->value->value.v_integer : NULL;
+}
+
+static int
+new_number(struct row_index *idx, const asn1p_ioc_table_t *it,
+           const asn1p_ioc_row_t *row) {
+    asn1c_integer_t *n;
+    if(!idx || !idx->keys || !it->rows) return 0;
+    while(idx->indexed < it->rows) {
+        n = row_number(it->row[0], it->row[idx->indexed]);
+        if(!n) return 0;
+        asn1f_first_key(&idx->keys, n);
+        if(!idx->keys) return 0;
+        idx->indexed++;
+    }
+    n = row_number(it->row[0], row);
+    return n && !genhash_get(idx->keys, n);
+}
+
 struct parse_object_key {
+    struct row_index class_rows, set_rows;
     arg_t *arg;
     asn1p_expr_t *expr;   /* InformationObjectSet */
     asn1p_expr_t *eclass; /* CLASS */
@@ -323,11 +368,12 @@ struct parse_object_key {
  * Add to the IoC table if the row is unique.
  */
 static int
-_asn1f_add_unique_row(arg_t *arg, asn1p_expr_t *expr, asn1p_ioc_row_t *row) {
+_asn1f_add_unique_row(struct row_index *idx, arg_t *arg, asn1p_expr_t *expr, asn1p_ioc_row_t *row) {
     assert(expr->ioc_table);
 
     /* Look for duplicates */
-    switch(_asn1f_is_ioc_row_duplicate(expr->ioc_table, row)) {
+    switch(new_number(idx, expr->ioc_table, row)
+               ? 0 : _asn1f_is_ioc_row_duplicate(expr->ioc_table, row)) {
     case -1:
         DEBUG("Found Information Object Duplicate in %s", expr->Identifier,
               expr->_lineno);
@@ -374,7 +420,7 @@ _asn1f_parse_object_cb(const uint8_t *buf, size_t size, void *keyp) {
 	}
 
     /* Add object to a CLASS. */
-    if(_asn1f_add_unique_row(arg, eclass, row) != 0)
+    if(_asn1f_add_unique_row(&key->class_rows, arg, eclass, row) != 0)
         return -1;
 
     /*
@@ -386,7 +432,7 @@ _asn1f_parse_object_cb(const uint8_t *buf, size_t size, void *keyp) {
                                    key->sequence);
     assert(ret == 0);
 
-    if(_asn1f_add_unique_row(arg, expr, row) != 0)
+    if(_asn1f_add_unique_row(&key->set_rows, arg, expr, row) != 0)
         return -1;
 
     return 0;
@@ -984,7 +1030,7 @@ _objset_eval(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
             if(!eclass->ioc_table) eclass->ioc_table = asn1p_ioc_table_new();
             {
                 asn1p_ioc_row_t *copy = asn1p_ioc_row_clone(row);
-                if(_asn1f_add_unique_row(arg, eclass, copy) != 0) {
+                if(_asn1f_add_unique_row(NULL, arg, eclass, copy) != 0) {
                     asn1p_ioc_row_delete(row);
                     return NULL;
                 }
@@ -1978,11 +2024,27 @@ _asn1f_unique_cell_value(arg_t *arg, const struct asn1p_ioc_cell_s *c) {
     return NULL;
 }
 
+/* Only a single, direct INTEGER UNIQUE with every setting present.
+ * On any uncertainty preserve the original (i,j,column) error order. */
+static int
+distinct_numbers(const asn1p_ioc_table_t *it) {
+    const asn1p_ioc_row_t *first = it->row[0];
+    genhash_t *keys;
+    size_t i;
+    keys = asn1f_integer_index();
+    for(i = 0; i < it->rows; i++) {
+        asn1c_integer_t *n = row_number(first, it->row[i]);
+        if(!n || !asn1f_first_key(&keys, n)) break;
+    }
+    genhash_destroy(keys);
+    return i == it->rows;
+}
+
 static int
 _asn1f_check_unique_fields(arg_t *arg, asn1p_expr_t *set) {
     const asn1p_ioc_table_t *it = set->ioc_table;
 
-    if(!it) return 0;
+    if(!it || (!arg->debug && it->rows && distinct_numbers(it))) return 0;
     for(size_t i = 0; i < it->rows; i++) {
         const asn1p_ioc_row_t *a = it->row[i];
         for(size_t j = i + 1; j < it->rows; j++) {
@@ -2170,9 +2232,13 @@ asn1f_parse_class_object(arg_t *arg) {
         }
         break;
     case FROM_CONSTRAINT:
-        if(_asn1f_foreach_unparsed(arg, expr->constraints,
-                                   _asn1f_parse_object_cb, &key)
-           != 0) {
+        key.class_rows.keys = asn1f_integer_index();
+        key.set_rows.keys = asn1f_integer_index();
+        int rc = _asn1f_foreach_unparsed(arg, expr->constraints,
+                                         _asn1f_parse_object_cb, &key);
+        genhash_destroy(key.class_rows.keys);
+        genhash_destroy(key.set_rows.keys);
+        if(rc != 0) {
             return -1;
         }
     }

@@ -1158,6 +1158,7 @@ static int actual_text(arg_t *arg, int cross, const asn1p_value_t *bv,
  */
 struct lt_edit { size_t pos, len; char *text; };
 struct lt_ctx {
+	genhash_t *lists;
 	arg_t *arg;
 	asn1p_module_t *scope;
 	const char *dummy_of;			/* names bound as actuals */
@@ -1170,7 +1171,7 @@ struct lt_ctx {
 
 static size_t lt_token_end(const char *t, size_t i, size_t e);
 static asn1p_expr_t *lt_terminal(struct lt_ctx *c, asn1p_expr_t *t);
-static asn1p_expr_t *lt_member(asn1p_expr_t *t, const char *name, size_t nl);
+static asn1p_expr_t *lt_member(struct lt_ctx *c, asn1p_expr_t *t, const char *name, size_t nl);
 
 /* Mark in skip[] where a component name that is followed by braces starts. */
 static void
@@ -1214,7 +1215,7 @@ mark_components(struct lt_ctx *c, asn1p_expr_t *type, const char *t, size_t s,
 				      || t[j] == '-'))
 					j++;
 				nl = j - tok_s[0];
-				vt = lt_member(tt, t + tok_s[0], nl);
+				vt = lt_member(c, tt, t + tok_s[0], nl);
 				if(vt) {
 					skip[tok_s[0]] = 1;
 					first_value = 1;
@@ -1289,6 +1290,7 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 		while(e > s && isspace((unsigned char)b[e - 1])) e--;
 		if(e > s + 1 && b[s] == '{' && b[e - 1] == '}')
 			mark_components(&c, g_root_type, b, s + 1, e - 1, skip, 0);
+		genhash_destroy(c.lists);
 	}
 
 	while(i < n) {
@@ -1530,10 +1532,41 @@ lt_terminal(struct lt_ctx *c, asn1p_expr_t *t) {
 	return t;
 }
 
+static void
+lt_free_list(void *list) {
+	genhash_destroy(list);
+}
+
 static asn1p_expr_t *
-lt_member(asn1p_expr_t *t, const char *name, size_t nl) {
+lt_member(struct lt_ctx *c, asn1p_expr_t *t, const char *name, size_t nl) {
 	asn1p_expr_t *m;
+	char key[256];
 	if(!t) return NULL;
+	if(nl >= sizeof(key) || memchr(name, 0, nl)) goto scan;
+	if(!c->lists)
+		c->lists = genhash_new(cmpf_void, hashf_void, NULL, lt_free_list);
+	if(c->lists) {
+		genhash_t *list = genhash_get(c->lists, t);
+		if(!list) {
+			list = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+			if(!list) goto scan;
+			TQ_FOR(m, &t->members, next) {
+				if(m->Identifier && !genhash_get(list, m->Identifier)
+				   && genhash_add(list, m->Identifier, m)) {
+					genhash_destroy(list);
+					goto scan;
+				}
+			}
+			if(genhash_add(c->lists, t, list)) {
+				genhash_destroy(list);
+				goto scan;
+			}
+		}
+		memcpy(key, name, nl);
+		key[nl] = 0;
+		return genhash_get(list, key);
+	}
+scan:
 	TQ_FOR(m, &t->members, next)
 		if(m->Identifier && strlen(m->Identifier) == nl
 		   && !memcmp(m->Identifier, name, nl))
@@ -1601,7 +1634,7 @@ lt_value_token(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
 		if(tt && (tt->expr_type == ASN_BASIC_ENUMERATED
 		   || tt->expr_type == ASN_BASIC_INTEGER
 		   || tt->expr_type == ASN_BASIC_BIT_STRING)
-		   && (nm = lt_member(tt, t + s, j - s)) != NULL)
+		   && (nm = lt_member(c, tt, t + s, j - s)) != NULL)
 			return 0;
 	}
 	if(c->protect) {
@@ -1666,7 +1699,7 @@ lt_range(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
 				if(tt && (tt->expr_type == ASN_CONSTR_SEQUENCE
 				    || tt->expr_type == ASN_CONSTR_SET
 				    || tt->expr_type == ASN_CONSTR_CHOICE))
-					vt = lt_member(tt, t + tok_s[0],
+					vt = lt_member(c, tt, t + tok_s[0],
 						tok_e[0] - tok_s[0]);
 			} else if(tt && (tt->expr_type == ASN_CONSTR_SEQUENCE_OF
 				   || tt->expr_type == ASN_CONSTR_SET_OF)) {
@@ -1715,6 +1748,7 @@ localize_text(arg_t *arg, asn1p_module_t *scope, asn1p_expr_t *protect,
 		else
 			rc = lt_range(&c, s, e, mode, type);
 	}
+	genhash_destroy(c.lists);
 	if(rc || c.failed) {
 		if(c.failed)
 			FATAL("A braced value of the parameterized value "

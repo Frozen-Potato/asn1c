@@ -623,6 +623,11 @@ asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what what) {
     tc->_mark |= TM_RECURSION;
     asn1p_expr_t *terminal =
         WITH_MODULE(tc->module, asn1f_find_terminal_thing(arg, tc, what));
+    /* A defined instance is checked in its own right. If its body
+     * names an unknown type, diagnose that reference at the instance. */
+    if(!terminal && what == FTT_CHECK && rhs_pspecs && tc->spec_index >= 0
+       && !arg->opaque_instances)
+        expr->_mark |= TM_BROKEN;
     if(!terminal && (what == FTT_CHECK || what == FTT_CLASS)
        && (tc->_mark & TM_BROKEN))
         expr->_mark |= TM_BROKEN;
