@@ -1,0 +1,1 @@
+Bad DEFINITIONS ::= BEGIN flag BOOLEAN ::= TRUE T ::= ENUMERATED { a(flag), b(5) } END

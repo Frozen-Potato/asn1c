@@ -1,0 +1,13 @@
+Big DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A1 ::= CLASS {
+  &s SEQUENCE (SIZE(1..3)) OF ENUMERATED { u, v },
+  &t SET OF ENUMERATED { p, q },
+  &q SEQUENCE { x INTEGER (0..7), y ENUMERATED { m, n } },
+  &c CHOICE { i INTEGER (0..3), e ENUMERATED { r, s } },
+  &e ENUMERATED { e1, e2 },
+  &n INTEGER { one(1), two(2) } (0..9),
+  &b BIT STRING { f0(0), f1(1) } (SIZE(2..8)),
+  &o OCTET STRING (SIZE(1..4))
+}
+S2 ::= SEQUENCE { m SET OF A1.&t, o SEQUENCE OF A1.&c, p SEQUENCE OF A1.&e, r SEQUENCE OF A1.&b }
+END

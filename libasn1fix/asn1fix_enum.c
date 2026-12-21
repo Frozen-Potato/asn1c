@@ -61,9 +61,28 @@ asn1f_fix_enum(arg_t *arg) {
 	}
 	{
 		int cap = used_vals_sz;
+		int in_root = 1;
 		TQ_FOR(ev, &(expr->members), next) {
 			if(ev->expr_type == A1TC_EXTENSIBLE)
-				break;
+				in_root = 0;
+			/* A NamedNumber takes an INTEGER DefinedValue (X.680
+			 * 20.2, 19.4), even when the item belongs to an addition. */
+			if(ev->expr_type == A1TC_UNIVERVAL && ev->value
+			&& ev->value->type == ATV_REFERENCED) {
+				ev->expr_type = ASN_BASIC_INTEGER;
+				ret = asn1f_value_resolve(arg, ev, 0);
+				ev->expr_type = A1TC_UNIVERVAL;
+				if(ret || ev->value->type != ATV_INTEGER) {
+					if(!ret)
+						FATAL("Enumeration %s at line %d: "
+							"item %s requires an INTEGER value",
+							expr->Identifier, ev->_lineno, ev->Identifier);
+					free(named_vals);
+					free(used_vals);
+					return -1;
+				}
+			}
+			if(!in_root) continue;
 			if(ev->expr_type == A1TC_UNIVERVAL && ev->value
 			&& ev->value->type == ATV_INTEGER) {
 				if(named_next >= cap) {
@@ -138,11 +157,6 @@ asn1f_fix_enum(arg_t *arg) {
 			switch(ev->value->type) {
 			case ATV_INTEGER:
 				eval = ev->value->value.v_integer;
-				break;
-			case ATV_REFERENCED:
-				FATAL("HERE HERE HERE", 1);
-				rvalue = -1;
-				continue;
 				break;
 			default:
 				FATAL("ENUMERATED type %s at line %d "

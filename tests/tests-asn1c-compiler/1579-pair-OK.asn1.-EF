@@ -1,0 +1,25 @@
+Pair DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A1 ::= CLASS {
+    &e	 ENUMERATED {
+            a(0),        
+            b(1)
+        },
+    &b	 BIT STRING {
+            hi(0)
+        } (SIZE(2..8))
+}
+
+Q{T} ::= SEQUENCE {
+    e	 A1.&e,
+    b	 A1.&b,
+    t	 T
+}
+
+S8 ::= SEQUENCE {
+    p	 [0] IMPLICIT Q{ INTEGER},
+    q	 [1] IMPLICIT Q{ BOOLEAN}
+}
+
+END

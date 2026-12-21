@@ -1,0 +1,1 @@
+Bad DEFINITIONS ::= BEGIN flag INTEGER ::= 5 T ::= ENUMERATED { a(flag), b(5) } END

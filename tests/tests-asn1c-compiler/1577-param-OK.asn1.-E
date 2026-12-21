@@ -1,0 +1,21 @@
+Pp DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A1 ::= CLASS {
+    &s	 SEQUENCE (SIZE(1..3)) OF ENUMERATED {
+                u,            
+                v
+            }
+}
+
+P{T} ::= SEQUENCE {
+    a	 A1.&s,
+    l	 SEQUENCE OF A1.&s,
+    t	 T
+}
+
+S8 ::= SEQUENCE {
+    p	 P{ INTEGER}
+}
+
+END

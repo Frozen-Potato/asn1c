@@ -1981,6 +1981,7 @@ open_type_alt_renumber(asn1p_expr_t *e) {
  * open types, which no type of the module has.
  */
 struct gdef_claim {
+	const void *unit;
 	const void *root;
 	char *id;
 	int index;
@@ -2016,12 +2017,19 @@ gdef_has_global_desc(arg_t *arg, asn1p_expr_t *e) {
 		   && r->components[r->comp_count - 1].name[1] <= 'Z');
 }
 
+/* Static descriptors share a namespace only within one output file. */
+static const void *
+gdef_unit(const arg_t *arg) {
+	return (arg->flags & A1C_ALL_DEFS_GLOBAL) ? NULL : arg->target;
+}
+
 /* Has a type other than `root` the name asn_DEF_<id>_<index>? */
 static int
-gdef_taken(const void *root, const char *id, int index) {
+gdef_taken(arg_t *arg, const void *root, const char *id, int index) {
 	size_t k;
 	for(k = 0; k < gdef_count; k++) {
 		const struct gdef_claim *o = &gdef_list[k];
+		if(o->unit != gdef_unit(arg)) continue;
 		if(o->root != root && o->index == index && !strcmp(o->id, id))
 			return 1;
 	}
@@ -2029,10 +2037,11 @@ gdef_taken(const void *root, const char *id, int index) {
 }
 
 static void
-gdef_claim(const void *root, const char *id, int index) {
+gdef_claim(arg_t *arg, const void *root, const char *id, int index) {
 	size_t k;
 	for(k = 0; k < gdef_count; k++) {
 		const struct gdef_claim *o = &gdef_list[k];
+		if(o->unit != gdef_unit(arg)) continue;
 		if(o->root == root && o->index == index && !strcmp(o->id, id))
 			return;
 	}
@@ -2045,6 +2054,7 @@ gdef_claim(const void *root, const char *id, int index) {
 	}
 	gdef_list[gdef_count].id = strdup(id);
 	if(!gdef_list[gdef_count].id) return;
+	gdef_list[gdef_count].unit = gdef_unit(arg);
 	gdef_list[gdef_count].root = root;
 	gdef_list[gdef_count].index = index;
 	gdef_count++;
@@ -2056,9 +2066,9 @@ gdef_visit(arg_t *arg, const asn1p_expr_t *root, asn1p_expr_t *e) {
 	if(gdef_has_global_desc(arg, e)) {
 		char id[320];
 		snprintf(id, sizeof(id), "%s", MKID(e));
-		if(gdef_taken(root, id, e->_type_unique_index))
+		if(gdef_taken(arg, root, id, e->_type_unique_index))
 			e->_type_unique_index = ot_alt_next_index++;
-		gdef_claim(root, id, e->_type_unique_index);
+		gdef_claim(arg, root, id, e->_type_unique_index);
 	}
 	TQ_FOR(v, &(e->members), next) {
 		gdef_visit(arg, root, v);
@@ -2078,8 +2088,8 @@ gdef_copy_names(arg_t *arg, const void *root, asn1p_expr_t *copy, int claim) {
 		if(gdef_has_global_desc(arg, v)) {
 			char id[320];
 			snprintf(id, sizeof(id), "%s", MKID(v));
-			if(claim) gdef_claim(root, id, v->_type_unique_index);
-			else if(gdef_taken(root, id, v->_type_unique_index))
+			if(claim) gdef_claim(arg, root, id, v->_type_unique_index);
+			else if(gdef_taken(arg, root, id, v->_type_unique_index))
 				taken = 1;
 		}
 		if(gdef_copy_names(arg, root, v, claim)) taken = 1;
@@ -2113,9 +2123,9 @@ gdef_object_types(arg_t *arg, const asn1p_ioc_table_t *ioct) {
 				|| v->expr_type == ASN_BASIC_ENUMERATED))
 				continue;
 			snprintf(id, sizeof(id), "%s", MKID(v));
-			if(gdef_taken(root, id, v->_type_unique_index))
+			if(gdef_taken(arg, root, id, v->_type_unique_index))
 				v->_type_unique_index = ot_alt_next_index++;
-			gdef_claim(root, id, v->_type_unique_index);
+			gdef_claim(arg, root, id, v->_type_unique_index);
 		}
 	}
 }
@@ -2739,7 +2749,7 @@ class_field_copy_index(arg_t *arg, asn1p_expr_t *memb, asn1p_expr_t *fe) {
 		   && !cfc_use_list[k].first)
 			return cfc_use_list[k].index;
 	}
-	if(arg->flags & A1C_ALL_DEFS_GLOBAL) {
+	{
 		const struct cfc_use *u = class_field_copy_use(arg, memb, fe);
 		if(u && !u->first) return u->index;
 	}
@@ -2804,45 +2814,69 @@ class_field_copy_use(arg_t *arg, asn1p_expr_t *memb,
 	struct cfc_use *u;
 	size_t k;
 	int first = 1;
+	int registered = 0;
+	asn1p_expr_t *container;
 	char mid[320];
 
 	/* One owner and one field type for all callers (see cfc_origin) */
 	memb = class_field_copy_origin(memb);
 	field = asn1c_inline_field_type(arg, field);
 	defines = class_field_copy_defines_names(field);
-	own = global && !memb->_anonymous_type
+	own = !memb->_anonymous_type && (global || memb->parent_expr)
 	      && class_field_own_type(arg, memb) != NULL;
 	snprintf(mid, sizeof(mid), "%s", MKID(memb));
 	for(k = 0; k < cfc_use_count; k++) {
 		struct cfc_use *o = &cfc_use_list[k];
+		if(o->unit == unit) registered = 1;
 		if(o->field == field && o->memb == memb
 		   && (global || o->unit == unit))
 			return o;
 	}
 	if(!defines && !own) return NULL;
 
+	/* A copied component can collide with a list element of the
+	 * enclosing type, even on the first use of the field. Reserve
+	 * descriptors for the whole file, including later instances.
+	 * Global mode handles these as it goes in gdef_visit(). */
+	if(!global && !registered) {
+		container = memb;
+		while(container->parent_expr) container = container->parent_expr;
+		if(arg->target->unit) {
+			asn1p_expr_t *p;
+			TQ_FOR(p, &container->module->members, next) {
+				if(p->data != unit) continue;
+				for(int i = 0; i < p->specializations.pspecs_count; i++) {
+					asn1p_expr_t *inst = p->specializations.pspec[i].my_clone;
+					gdef_copy_names(arg, inst, inst, 1);
+				}
+				break;
+			}
+		} else {
+			gdef_copy_names(arg, container, container, 1);
+		}
+	}
 	if(defines) {
 		for(k = 0; k < cfc_use_count; k++) {
 			if(cfc_use_list[k].unit == unit
 			   && cfc_use_list[k].field == field) first = 0;
 		}
-		if(first && global) {
+		if(first) {
 			if(gdef_copy_names(arg, memb, field, 0)
-			   || (own && gdef_taken(memb, mid,
+			   || (own && gdef_taken(arg, memb, mid,
 						 field->_type_unique_index))) {
 				first = 0;
 			} else {
 				gdef_copy_names(arg, memb, field, 1);
 				if(own)
-					gdef_claim(memb, mid,
+					gdef_claim(arg, memb, mid,
 						   field->_type_unique_index);
 			}
 		}
 	} else {
-		first = !gdef_taken(memb, mid,
+		first = !gdef_taken(arg, memb, mid,
 				    field->_type_unique_index);
 		if(first)
-			gdef_claim(memb, mid,
+			gdef_claim(arg, memb, mid,
 				   field->_type_unique_index);
 	}
 	if(cfc_use_count == cfc_use_size) {

@@ -1,4 +1,15 @@
 0.9.30-go.30:
+    * Fixed: asn1fix: a defined INTEGER value as the number of an ENUMERATED
+      item (`five INTEGER ::= 5`, `ENUMERATED { a(five) }`) crashed the fixer
+      (exit 139); it is resolved before the implicit numbering, and a value of
+      another type or an undefined value is refused with a message
+      (KNOWN-ISSUES row 561). Tests: check-1575, check-1576.
+    * Fixed: asn1c: with -fcompound-names, a type written in a class and used
+      as a member and as a list element in a parameterized type, or as the
+      element of several lists in one type, defined its descriptor and
+      constraint tables twice in one file (`redefinition of
+      'asn_OER_type_Member_constr_4'`); the copies get their own names now
+      (KNOWN-ISSUES rows 565, 566). Tests: check-1577, check-1578, check-1579.
     * Fixed: asn1c: with -fall-defs-global, a SEQUENCE OF (or another type)
       written in a class and used as a member of one type and as the element of
       a list in another defined the same descriptor twice (`asn_DEF_Member_4`:

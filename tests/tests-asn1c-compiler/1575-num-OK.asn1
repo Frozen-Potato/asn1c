@@ -1,0 +1,13 @@
+Nums DEFINITIONS ::= BEGIN
+one INTEGER ::= 1
+five INTEGER ::= 5
+END
+
+Enums DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS one, five FROM Nums;
+alias INTEGER ::= five
+neg INTEGER ::= -7
+Color ::= ENUMERATED { red, green(one), blue, black(neg), ..., gold(alias), silver }
+Only ::= Color (green)
+Box ::= SEQUENCE { shade Color DEFAULT green }
+END

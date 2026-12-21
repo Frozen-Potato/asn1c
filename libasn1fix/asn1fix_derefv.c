@@ -58,6 +58,12 @@ asn1f_fix_dereference_values(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	int r_value = 0;
 
+	/* The enum pass resolves NamedNumbers with the INTEGER governor.
+	 * Retrying a failed lookup here loses that type and its diagnostic. */
+	if(expr->expr_type == A1TC_UNIVERVAL && expr->parent_expr
+	   && expr->parent_expr->expr_type == ASN_BASIC_ENUMERATED)
+		return 0;
+
 	if(expr->value && expr->meta_type == AMT_VALUE) {
 		if(real_literal_for_other_type(arg, expr, expr->value))
 			return -1;
