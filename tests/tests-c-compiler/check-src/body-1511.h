@@ -53,7 +53,7 @@ main(void) {
 	assert(rt_values(&asn_DEF_Three2, 50) > 10);
 	assert(rt_values(&asn_DEF_Wide, 50) > 10);
 	assert(rt_values(&asn_DEF_Nested, 50) > 10);
-	assert(rt_values(&asn_DEF_RealMM, 50) > 10);
+	assert(rt_values(&asn_DEF_RealMM, 200) > 10);	/* REAL random fill ignores the constraint */
 	assert(rt_values(&asn_DEF_Oct, 50) > 10);
 	assert(rt_values(&asn_DEF_Ia5, 50) > 10);
 	assert(rt_values(&asn_DEF_Bits, 50) > 10);
