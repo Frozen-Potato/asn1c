@@ -1,0 +1,43 @@
+-- Row 522: a value field typed by an instance of a parameterized type
+-- written in the class (CL ::= CLASS { &v Pair{INTEGER} }, member v CL.&v)
+-- is the type of the instance, as for an ordinary member Pair{INTEGER}.
+M1470 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pair{T} ::= SEQUENCE { p T, q BOOLEAN }
+Two{A, B} ::= SEQUENCE { a A, b B }
+Pick{T} ::= CHOICE { x T, y NULL }
+Lst{T} ::= SEQUENCE OF T
+Sol{T} ::= SET OF T
+Ens{T} ::= ENUMERATED { red, blue }
+Rng{INTEGER:n} ::= INTEGER (0..n)
+Rng2{T, INTEGER:n} ::= SEQUENCE { r INTEGER (0..n), t T }
+
+CL ::= CLASS {
+  &id INTEGER UNIQUE,
+  &v Pair{INTEGER},
+  &w Pair{BOOLEAN},
+  &c Pick{OCTET STRING},
+  &l Lst{INTEGER},
+  &s Sol{BOOLEAN},
+  &e Ens{NULL},
+  &r Rng{9},
+  &t Two{INTEGER, BOOLEAN},
+  &z Rng2{BOOLEAN, 5}
+}
+
+Top ::= SEQUENCE {
+  id INTEGER (1),
+  v CL.&v,
+  w CL.&w,
+  c CL.&c,
+  l CL.&l,
+  s CL.&s,
+  e CL.&e,
+  r CL.&r,
+  t CL.&t,
+  z CL.&z,
+  o Pair{INTEGER},
+  ov CL.&v OPTIONAL,
+  dv CL.&r DEFAULT 3
+}
+Chain ::= SEQUENCE { a SEQUENCE OF CL.&v, b SET OF CL.&c }
+END

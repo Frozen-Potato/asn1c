@@ -1,0 +1,6 @@
+-- Row 540: a module with an ISO646String type and no other string type gets
+-- VisibleString.h and VisibleString.c, which ISO646String.h includes and
+-- its descriptor uses.
+M1477 DEFINITIONS ::= BEGIN
+T ::= ISO646String (SIZE(2..7)) (FROM("a" | "z"))
+END

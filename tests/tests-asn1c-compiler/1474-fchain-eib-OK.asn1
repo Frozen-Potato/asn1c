@@ -1,0 +1,38 @@
+M1474 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- the type written in the class, reached through a chain of fields
+A1E ::= CLASS { &x ENUMERATED { red, blue, green } }
+A2E ::= CLASS { &y A1E.&x }
+A3E ::= CLASS { &z A2E.&y UNIQUE, &T }
+C3E ::= CLASS { &id A3E.&z UNIQUE, &T2 }
+S3E A3E ::= {{ &z red, &T INTEGER }}
+S4E C3E ::= {{ &id red, &T2 BOOLEAN }}
+T2E ::= SEQUENCE { id A3E.&z({S3E}), val A3E.&T({S3E}{@id}) }
+T3E ::= SEQUENCE { id C3E.&id({S4E}), val C3E.&T2({S4E}{@id}), other A2E.&y }
+T4E ::= SEQUENCE { id A3E.&z({S3E}), val A3E.&T({S3E}{@id}), o2 A1E.&x, o3 A2E.&y }
+T5E ::= SEQUENCE { a SEQUENCE OF A3E.&z, b A3E.&z OPTIONAL }
+SamE ::= SEQUENCE { id A3E.&z({S3E}), x A3E.&z, val A3E.&T({S3E}{@id}) }
+-- the type written in the class, reached through a chain of fields
+A1I ::= CLASS { &x INTEGER { lo(0), hi(5) } (0..5) }
+A2I ::= CLASS { &y A1I.&x }
+A3I ::= CLASS { &z A2I.&y UNIQUE, &T }
+C3I ::= CLASS { &id A3I.&z UNIQUE, &T2 }
+S3I A3I ::= {{ &z hi, &T INTEGER }}
+S4I C3I ::= {{ &id hi, &T2 BOOLEAN }}
+T2I ::= SEQUENCE { id A3I.&z({S3I}), val A3I.&T({S3I}{@id}) }
+T3I ::= SEQUENCE { id C3I.&id({S4I}), val C3I.&T2({S4I}{@id}), other A2I.&y }
+T4I ::= SEQUENCE { id A3I.&z({S3I}), val A3I.&T({S3I}{@id}), o2 A1I.&x, o3 A2I.&y }
+T5I ::= SEQUENCE { a SEQUENCE OF A3I.&z, b A3I.&z OPTIONAL }
+SamI ::= SEQUENCE { id A3I.&z({S3I}), x A3I.&z, val A3I.&T({S3I}{@id}) }
+-- the type written in the class, reached through a chain of fields
+A1B ::= CLASS { &x BIT STRING { a(0), b(2) } }
+A2B ::= CLASS { &y A1B.&x }
+A3B ::= CLASS { &z A2B.&y UNIQUE, &T }
+C3B ::= CLASS { &id A3B.&z UNIQUE, &T2 }
+S3B A3B ::= {{ &z '101'B, &T INTEGER }}
+S4B C3B ::= {{ &id '101'B, &T2 BOOLEAN }}
+T2B ::= SEQUENCE { id A3B.&z({S3B}), val A3B.&T({S3B}{@id}) }
+T3B ::= SEQUENCE { id C3B.&id({S4B}), val C3B.&T2({S4B}{@id}), other A2B.&y }
+T4B ::= SEQUENCE { id A3B.&z({S3B}), val A3B.&T({S3B}{@id}), o2 A1B.&x, o3 A2B.&y }
+T5B ::= SEQUENCE { a SEQUENCE OF A3B.&z, b A3B.&z OPTIONAL }
+SamB ::= SEQUENCE { id A3B.&z({S3B}), x A3B.&z, val A3B.&T({S3B}{@id}) }
+END

@@ -1,0 +1,78 @@
+M1471C DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Q{T} ::= SEQUENCE {
+    q	 T
+}
+
+Rem ::= SEQUENCE {
+    z	 BX.&f OPTIONAL
+}
+
+BX ::= CLASS {
+    &f	 Q{ BOOLEAN},
+    &g	 Q{ INTEGER}
+}
+
+END
+
+M1471B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pair{T} ::= SEQUENCE {
+    p	 T,
+    q	 BOOLEAN
+}
+
+Pick{T} ::= CHOICE {
+    x	 T,
+    y	 NULL
+}
+
+CL ::= CLASS {
+    &id	 Pair{ INTEGER} UNIQUE,
+    &Type	,
+    &w	 Pair{ BOOLEAN}
+}
+
+CL2 ::= CLASS {
+    &k	 Pair{ INTEGER} UNIQUE,
+    &Val	
+}
+
+BE ::= CLASS {
+    &x	 Pair{ Pair{ INTEGER}},
+    &y	 Pick{ INTEGER}
+}
+
+CE ::= CLASS {
+    &v	 BE.&x UNIQUE,
+    &o	 BE.&y,
+    &Type	
+}
+
+S CL ::= {{ &id { p 1, q TRUE }, &Type INTEGER, &w { p TRUE, q FALSE } } | { &id { p 2, q FALSE }, &Type BOOLEAN, &w { p FALSE, q FALSE } }}
+
+S2 CL2 ::= {{ &k { p 1, q TRUE }, &Val OCTET STRING }}
+
+SE CE ::= {{ &v { p { p 3, q TRUE }, q FALSE }, &o x : 5, &Type NULL }}
+
+T ::= SEQUENCE {
+    id	 CL.&id ({S}),
+    val	 CL.&Type ({S}{@id}),
+    w	 CL.&w ({S}{@id}),
+    pp	 Pair{ INTEGER},
+    c	 CE.&v ({SE}),
+    d	 CE.&o,
+    t	 CE.&Type ({SE}{@c}),
+    r	 Rem,
+    b	 BX.&f
+}
+
+U ::= SEQUENCE {
+    a	 Pair{ INTEGER},
+    b	 CL2.&k,
+    c	 SEQUENCE OF CL.&id
+}
+
+END

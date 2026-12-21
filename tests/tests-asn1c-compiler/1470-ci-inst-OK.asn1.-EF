@@ -1,0 +1,69 @@
+M1470 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pair{T} ::= SEQUENCE {
+    p	 T,
+    q	 BOOLEAN
+}
+
+Two{A, B} ::= SEQUENCE {
+    a	 A,
+    b	 B
+}
+
+Pick{T} ::= CHOICE {
+    x	 T,
+    y	 NULL
+}
+
+Lst{T} ::= SEQUENCE OF T
+
+Sol{T} ::= SET OF T
+
+Ens{T} ::= ENUMERATED {
+    red,
+    blue
+}
+
+Rng{INTEGER:n} ::= INTEGER (0..n)
+
+Rng2{T, INTEGER:n} ::= SEQUENCE {
+    r	 INTEGER (0..n),
+    t	 T
+}
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &v	 Pair{ INTEGER},
+    &w	 Pair{ BOOLEAN},
+    &c	 Pick{ OCTET STRING},
+    &l	 Lst{ INTEGER},
+    &s	 Sol{ BOOLEAN},
+    &e	 Ens{            ?	 NULL},
+    &r	 Rng{9},
+    &t	 Two{ INTEGER,  BOOLEAN},
+    &z	 Rng2{ BOOLEAN, 5}
+}
+
+Top ::= SEQUENCE {
+    id	 [0] IMPLICIT INTEGER (1),
+    v	 [1] IMPLICIT CL.&v,
+    w	 [2] IMPLICIT CL.&w,
+    c	 [3] EXPLICIT CL.&c,
+    l	 [4] IMPLICIT CL.&l,
+    s	 [5] IMPLICIT CL.&s,
+    e	 [6] IMPLICIT CL.&e,
+    r	 [7] IMPLICIT CL.&r,
+    t	 [8] IMPLICIT CL.&t,
+    z	 [9] IMPLICIT CL.&z,
+    o	 [10] IMPLICIT Pair{ INTEGER},
+    ov	 [11] IMPLICIT CL.&v OPTIONAL,
+    dv	 [12] IMPLICIT CL.&r DEFAULT 3
+}
+
+Chain ::= SEQUENCE {
+    a	 [0] IMPLICIT SEQUENCE OF CL.&v,
+    b	 [1] IMPLICIT SET OF CL.&c
+}
+
+END

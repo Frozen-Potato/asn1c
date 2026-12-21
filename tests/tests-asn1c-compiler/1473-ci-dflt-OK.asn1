@@ -1,0 +1,11 @@
+M1473D DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Pr{}, Sel{} FROM M1473E;
+OC ::= CLASS { &id INTEGER UNIQUE, &v Pr{INTEGER} DEFAULT { p 7, q TRUE }, &o Pr{BOOLEAN} OPTIONAL, &Type OPTIONAL, &s Sel{INTEGER} }
+SO OC ::= { { &id 1, &s a : 3 } | { &id 2, &v { p 8, q FALSE }, &o { p TRUE, q TRUE }, &Type NULL, &s b : TRUE } }
+H ::= SEQUENCE { id OC.&id({SO}), v OC.&v({SO}{@id}), o OC.&o({SO}{@id}) OPTIONAL, s OC.&s({SO}{@id}) }
+G ::= SEQUENCE { v OC.&v DEFAULT { p 1, q FALSE }, w SET OF OC.&o, x OC.&s OPTIONAL }
+END
+M1473E DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Pr{T} ::= SEQUENCE { p T, q BOOLEAN }
+Sel{T} ::= CHOICE { a T, b BOOLEAN }
+END

@@ -1,0 +1,6 @@
+M1477 DEFINITIONS ::=
+BEGIN
+
+T ::= ISO646String (SIZE(2..7)) (FROM("a" | "z"))
+
+END

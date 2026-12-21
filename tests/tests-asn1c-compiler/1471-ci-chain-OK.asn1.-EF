@@ -1,0 +1,78 @@
+M1471C DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Q{T} ::= SEQUENCE {
+    q	 T
+}
+
+Rem ::= SEQUENCE {
+    z	 [0] IMPLICIT BX.&f OPTIONAL
+}
+
+BX ::= CLASS {
+    &f	 Q{ BOOLEAN},
+    &g	 Q{ INTEGER}
+}
+
+END
+
+M1471B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pair{T} ::= SEQUENCE {
+    p	 T,
+    q	 BOOLEAN
+}
+
+Pick{T} ::= CHOICE {
+    x	 T,
+    y	 NULL
+}
+
+CL ::= CLASS {
+    &id	 Pair{ INTEGER} UNIQUE,
+    &Type	 ANY,
+    &w	 Pair{ BOOLEAN}
+}
+
+CL2 ::= CLASS {
+    &k	 Pair{ INTEGER} UNIQUE,
+    &Val	
+}
+
+BE ::= CLASS {
+    &x	 Pair{ Pair{ INTEGER}},
+    &y	 Pick{ INTEGER}
+}
+
+CE ::= CLASS {
+    &v	 BE.&x UNIQUE,
+    &o	 BE.&y,
+    &Type	 ANY
+}
+
+S CL ::= {{ &id { p 1, q TRUE }, &Type INTEGER, &w { p TRUE, q FALSE } } | { &id { p 2, q FALSE }, &Type BOOLEAN, &w { p FALSE, q FALSE } }}
+
+S2 CL2 ::= {{ &k { p 1, q TRUE }, &Val OCTET STRING }}
+
+SE CE ::= {{ &v { p { p 3, q TRUE }, q FALSE }, &o x : 5, &Type NULL }}
+
+T ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S}),
+    val	 [1] EXPLICIT CL.&Type ({S}{@id}),
+    w	 [2] IMPLICIT CL.&w ({S}{@id}),
+    pp	 [3] IMPLICIT Pair{ INTEGER},
+    c	 [4] IMPLICIT CE.&v ({SE}),
+    d	 [5] EXPLICIT CE.&o,
+    t	 [6] EXPLICIT CE.&Type ({SE}{@c}),
+    r	 [7] IMPLICIT Rem,
+    b	 [8] IMPLICIT BX.&f
+}
+
+U ::= SEQUENCE {
+    a	 [0] IMPLICIT Pair{ INTEGER},
+    b	 [1] IMPLICIT CL2.&k,
+    c	 [2] IMPLICIT SEQUENCE OF CL.&id
+}
+
+END

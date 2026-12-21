@@ -1,0 +1,167 @@
+M1474 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A1E ::= CLASS {
+    &x	 ENUMERATED {
+            red(0),        
+            blue(1),        
+            green(2)
+        }
+}
+
+A2E ::= CLASS {
+    &y	 A1E.&x
+}
+
+A3E ::= CLASS {
+    &z	 A2E.&y UNIQUE,
+    &T	 ANY
+}
+
+C3E ::= CLASS {
+    &id	 A3E.&z UNIQUE,
+    &T2	 ANY
+}
+
+S3E A3E ::= {{ &z red, &T INTEGER }}
+
+S4E C3E ::= {{ &id red, &T2 BOOLEAN }}
+
+T2E ::= SEQUENCE {
+    id	 [0] IMPLICIT A3E.&z ({S3E}),
+    val	 [1] EXPLICIT A3E.&T ({S3E}{@id})
+}
+
+T3E ::= SEQUENCE {
+    id	 [0] IMPLICIT C3E.&id ({S4E}),
+    val	 [1] EXPLICIT C3E.&T2 ({S4E}{@id}),
+    other	 [2] IMPLICIT A2E.&y
+}
+
+T4E ::= SEQUENCE {
+    id	 [0] IMPLICIT A3E.&z ({S3E}),
+    val	 [1] EXPLICIT A3E.&T ({S3E}{@id}),
+    o2	 [2] IMPLICIT A1E.&x,
+    o3	 [3] IMPLICIT A2E.&y
+}
+
+T5E ::= SEQUENCE {
+    a	 [0] IMPLICIT SEQUENCE OF A3E.&z,
+    b	 [1] IMPLICIT A3E.&z OPTIONAL
+}
+
+SamE ::= SEQUENCE {
+    id	 [0] IMPLICIT A3E.&z ({S3E}),
+    x	 [1] IMPLICIT A3E.&z,
+    val	 [2] EXPLICIT A3E.&T ({S3E}{@id})
+}
+
+A1I ::= CLASS {
+    &x	 INTEGER {
+            lo(0),        
+            hi(5)
+        } (0..5)
+}
+
+A2I ::= CLASS {
+    &y	 A1I.&x
+}
+
+A3I ::= CLASS {
+    &z	 A2I.&y UNIQUE,
+    &T	 ANY
+}
+
+C3I ::= CLASS {
+    &id	 A3I.&z UNIQUE,
+    &T2	 ANY
+}
+
+S3I A3I ::= {{ &z hi, &T INTEGER }}
+
+S4I C3I ::= {{ &id hi, &T2 BOOLEAN }}
+
+T2I ::= SEQUENCE {
+    id	 [0] IMPLICIT A3I.&z ({S3I}),
+    val	 [1] EXPLICIT A3I.&T ({S3I}{@id})
+}
+
+T3I ::= SEQUENCE {
+    id	 [0] IMPLICIT C3I.&id ({S4I}),
+    val	 [1] EXPLICIT C3I.&T2 ({S4I}{@id}),
+    other	 [2] IMPLICIT A2I.&y
+}
+
+T4I ::= SEQUENCE {
+    id	 [0] IMPLICIT A3I.&z ({S3I}),
+    val	 [1] EXPLICIT A3I.&T ({S3I}{@id}),
+    o2	 [2] IMPLICIT A1I.&x,
+    o3	 [3] IMPLICIT A2I.&y
+}
+
+T5I ::= SEQUENCE {
+    a	 [0] IMPLICIT SEQUENCE OF A3I.&z,
+    b	 [1] IMPLICIT A3I.&z OPTIONAL
+}
+
+SamI ::= SEQUENCE {
+    id	 [0] IMPLICIT A3I.&z ({S3I}),
+    x	 [1] IMPLICIT A3I.&z,
+    val	 [2] EXPLICIT A3I.&T ({S3I}{@id})
+}
+
+A1B ::= CLASS {
+    &x	 BIT STRING {
+            a(0),        
+            b(2)
+        }
+}
+
+A2B ::= CLASS {
+    &y	 A1B.&x
+}
+
+A3B ::= CLASS {
+    &z	 A2B.&y UNIQUE,
+    &T	 ANY
+}
+
+C3B ::= CLASS {
+    &id	 A3B.&z UNIQUE,
+    &T2	 ANY
+}
+
+S3B A3B ::= {{ &z '101'B, &T INTEGER }}
+
+S4B C3B ::= {{ &id '101'B, &T2 BOOLEAN }}
+
+T2B ::= SEQUENCE {
+    id	 [0] IMPLICIT A3B.&z ({S3B}),
+    val	 [1] EXPLICIT A3B.&T ({S3B}{@id})
+}
+
+T3B ::= SEQUENCE {
+    id	 [0] IMPLICIT C3B.&id ({S4B}),
+    val	 [1] EXPLICIT C3B.&T2 ({S4B}{@id}),
+    other	 [2] IMPLICIT A2B.&y
+}
+
+T4B ::= SEQUENCE {
+    id	 [0] IMPLICIT A3B.&z ({S3B}),
+    val	 [1] EXPLICIT A3B.&T ({S3B}{@id}),
+    o2	 [2] IMPLICIT A1B.&x,
+    o3	 [3] IMPLICIT A2B.&y
+}
+
+T5B ::= SEQUENCE {
+    a	 [0] IMPLICIT SEQUENCE OF A3B.&z,
+    b	 [1] IMPLICIT A3B.&z OPTIONAL
+}
+
+SamB ::= SEQUENCE {
+    id	 [0] IMPLICIT A3B.&z ({S3B}),
+    x	 [1] IMPLICIT A3B.&z,
+    val	 [2] EXPLICIT A3B.&T ({S3B}{@id})
+}
+
+END

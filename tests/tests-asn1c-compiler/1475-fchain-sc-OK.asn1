@@ -1,0 +1,26 @@
+M1475 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- the type written in the class, reached through a chain of fields
+A1S ::= CLASS { &x SEQUENCE { a INTEGER (0..9), b BOOLEAN } }
+A2S ::= CLASS { &y A1S.&x }
+A3S ::= CLASS { &z A2S.&y UNIQUE, &T }
+C3S ::= CLASS { &id A3S.&z UNIQUE, &T2 }
+S3S A3S ::= {{ &z { a 1, b TRUE }, &T INTEGER }}
+S4S C3S ::= {{ &id { a 1, b TRUE }, &T2 BOOLEAN }}
+T2S ::= SEQUENCE { id A3S.&z({S3S}), val A3S.&T({S3S}{@id}) }
+T3S ::= SEQUENCE { id C3S.&id({S4S}), val C3S.&T2({S4S}{@id}), other A2S.&y }
+T4S ::= SEQUENCE { id A3S.&z({S3S}), val A3S.&T({S3S}{@id}), o2 A1S.&x, o3 A2S.&y }
+T5S ::= SEQUENCE { a SEQUENCE OF A3S.&z, b A3S.&z OPTIONAL }
+SamS ::= SEQUENCE { id A3S.&z({S3S}), x A3S.&z, val A3S.&T({S3S}{@id}) }
+-- the type written in the class, reached through a chain of fields
+A1C ::= CLASS { &x CHOICE { a INTEGER (0..9), b BOOLEAN } }
+A2C ::= CLASS { &y A1C.&x }
+A3C ::= CLASS { &z A2C.&y UNIQUE, &T }
+C3C ::= CLASS { &id A3C.&z UNIQUE, &T2 }
+S3C A3C ::= {{ &z a : 2, &T INTEGER }}
+S4C C3C ::= {{ &id a : 2, &T2 BOOLEAN }}
+T2C ::= SEQUENCE { id A3C.&z({S3C}), val A3C.&T({S3C}{@id}) }
+T3C ::= SEQUENCE { id C3C.&id({S4C}), val C3C.&T2({S4C}{@id}), other A2C.&y }
+T4C ::= SEQUENCE { id A3C.&z({S3C}), val A3C.&T({S3C}{@id}), o2 A1C.&x, o3 A2C.&y }
+T5C ::= SEQUENCE { a SEQUENCE OF A3C.&z, b A3C.&z OPTIONAL }
+SamC ::= SEQUENCE { id A3C.&z({S3C}), x A3C.&z, val A3C.&T({S3C}{@id}) }
+END

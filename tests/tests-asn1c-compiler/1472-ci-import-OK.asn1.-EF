@@ -1,0 +1,31 @@
+M1472X DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Use ::= SEQUENCE {
+    a	 [0] IMPLICIT CX.&v,
+    b	 [1] IMPLICIT CX.&w,
+    c	 [2] IMPLICIT SEQUENCE OF CX.&v
+}
+
+END
+
+M1472Y DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pair{T} ::= SEQUENCE {
+    p	 T,
+    q	 BOOLEAN
+}
+
+LT ::= INTEGER (1..3)
+
+Sq ::= SEQUENCE {
+    z	 [0] IMPLICIT OCTET STRING (SIZE(1..2))
+}
+
+CX ::= CLASS {
+    &v	 Pair{ LT},
+    &w	 Pair{ Sq}
+}
+
+END

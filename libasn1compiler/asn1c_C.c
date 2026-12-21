@@ -2683,6 +2683,32 @@ struct cfc_use {
 };
 static struct cfc_use *class_field_copy_use(arg_t *arg, asn1p_expr_t *memb,
 					  asn1p_expr_t *field);
+
+/*
+ * A member typed by a class field that is itself typed by a class field
+ * (CE.&v with &v BE.&x) is emitted from a clone of the first field's type,
+ * which is then emitted as a member of its own typed by the second field.
+ * The clone stands for the member: it has the member's name and position,
+ * and its uses of the field type are the member's (one definition, one
+ * name, whichever of the two the caller holds). The stack lists the clones
+ * being emitted, innermost last, with the members they stand for.
+ */
+struct cfc_origin {
+	const asn1p_expr_t *clone;
+	asn1p_expr_t *memb;
+};
+static struct cfc_origin cfc_origin_stack[64];
+static size_t cfc_origin_depth;
+
+static asn1p_expr_t *
+class_field_copy_origin(asn1p_expr_t *memb) {
+	size_t k;
+	for(k = cfc_origin_depth; k > 0; k--) {
+		if(cfc_origin_stack[k - 1].clone == memb)
+			return cfc_origin_stack[k - 1].memb;
+	}
+	return memb;
+}
 static struct cfc_use *cfc_use_list;
 static size_t cfc_use_count;
 static size_t cfc_use_size;
@@ -2691,6 +2717,8 @@ static size_t cfc_use_size;
 static int
 class_field_copy_index(arg_t *arg, asn1p_expr_t *memb, asn1p_expr_t *fe) {
 	size_t k;
+	memb = class_field_copy_origin(memb);
+	fe = asn1c_inline_field_type(arg, fe);
 	if(memb->_anonymous_type) return memb->_type_unique_index;
 	for(k = 0; k < cfc_use_count; k++) {
 		if(cfc_use_list[k].memb == memb && cfc_use_list[k].field == fe
@@ -2757,14 +2785,19 @@ class_field_copy_use(arg_t *arg, asn1p_expr_t *memb,
                      asn1p_expr_t *field) {
 	const void *unit = arg->target;
 	int global = (arg->flags & A1C_ALL_DEFS_GLOBAL) != 0;
-	int defines = class_field_copy_defines_names(field);
-	int own = global && !memb->_anonymous_type
-		  && class_field_own_type(arg, memb) != NULL;
+	int defines;
+	int own;
 	struct cfc_use *u;
 	size_t k;
 	int first = 1;
 	char mid[320];
 
+	/* One owner and one field type for all callers (see cfc_origin) */
+	memb = class_field_copy_origin(memb);
+	field = asn1c_inline_field_type(arg, field);
+	defines = class_field_copy_defines_names(field);
+	own = global && !memb->_anonymous_type
+	      && class_field_own_type(arg, memb) != NULL;
 	snprintf(mid, sizeof(mid), "%s", MKID(memb));
 	for(k = 0; k < cfc_use_count; k++) {
 		struct cfc_use *o = &cfc_use_list[k];
@@ -2826,7 +2859,7 @@ class_field_copy_use(arg_t *arg, asn1p_expr_t *memb,
 static void
 class_field_copy_make_unique(arg_t *arg, asn1p_expr_t *field,
                              asn1p_expr_t *copy) {
-	asn1p_expr_t *memb = arg->expr;
+	asn1p_expr_t *memb = class_field_copy_origin(arg->expr);
 	struct cfc_use *u;
 	int next;
 
@@ -2848,6 +2881,7 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		asn1p_expr_t *extract;
 		arg_t tmp;
 		int ret;
+		int pushed = 0;
 
         extract = WITH_MODULE_NAMESPACE(
             arg->expr->module, expr_ns,
@@ -2859,6 +2893,17 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		{
 			asn1p_expr_t *field = extract;
 			extract = asn1p_expr_clone(extract, 0);
+			if(extract && field->rhs_pspecs && !extract->rhs_pspecs) {
+				/* The clone has no actual parameters of its own:
+				 * a field typed by an instance of a parameterized
+				 * type (&v PT{INTEGER}) would name the template */
+				extract->rhs_pspecs = asn1p_expr_clone_with_resolver(
+					field->rhs_pspecs, NULL, NULL);
+				if(!extract->rhs_pspecs) {
+					asn1p_expr_free(extract);
+					return -1;
+				}
+			}
 			if(extract)
 				class_field_copy_make_unique(arg, field, extract);
 		}
@@ -3008,7 +3053,16 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 			}
 		}
 
+		if(cfc_origin_depth < sizeof(cfc_origin_stack)
+				/ sizeof(cfc_origin_stack[0])) {
+			cfc_origin_stack[cfc_origin_depth].clone = extract;
+			cfc_origin_stack[cfc_origin_depth].memb =
+				class_field_copy_origin(arg->expr);
+			cfc_origin_depth++;
+			pushed = 1;
+		}
 		ret = arg->default_cb(&tmp, NULL);
+		if(pushed) cfc_origin_depth--;
 		table_check_expr = NULL;
 		table_draw_expr = NULL;
 

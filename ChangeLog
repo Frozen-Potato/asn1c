@@ -1,4 +1,22 @@
 0.9.30-go.30:
+    * Fixed: asn1c: a member typed by a class field whose type is an instance
+      of a parameterized type written in the class (`CL ::= CLASS { &v
+      PT{INTEGER} }`, `v CL.&v`) has the type of the instance (`PT_P0_t`) as
+      the ordinary member `v PT{INTEGER}` has, and no longer the name of the
+      template (KNOWN-ISSUES row 522). Test: check-1470 to check-1473.
+    * Fixed: asn1c: with -fall-defs-global, an ENUMERATED, INTEGER, BIT STRING,
+      SEQUENCE or CHOICE written in a class and reached through a chain of
+      fields (`CE ::= CLASS { &v BE.&x UNIQUE, &Type }`) has one definition and
+      one name for the member and for the table of the object set, whatever the
+      order of the types and files; such a file did not compile. A SEQUENCE or
+      CHOICE reached that way by two members of one type did not compile
+      without the option either (KNOWN-ISSUES row 523). Test: check-1474 to
+      check-1476.
+    * Fixed: skeletons: a module whose only string type is ISO646String is
+      generated with VisibleString.h and VisibleString.c, which ISO646String.h
+      includes and its descriptor uses (file-dependencies); every other line of
+      that file was checked the same way (KNOWN-ISSUES row 540). Test:
+      check-1477.
     * Fixed (WIRE CHANGE): skeletons: the APER encoder of a SEQUENCE OF or SET
       OF with a length determinant whose number of elements is an exact multiple
       of 16384 wrote no final zero-length fragment (X.691 11.9.3.8.3 and its

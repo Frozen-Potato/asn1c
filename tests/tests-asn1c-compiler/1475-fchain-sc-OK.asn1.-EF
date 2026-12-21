@@ -1,0 +1,112 @@
+M1475 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A1S ::= CLASS {
+    &x	 SEQUENCE {
+            a	 [0] IMPLICIT INTEGER (0..9),        
+            b	 [1] IMPLICIT BOOLEAN
+        }
+}
+
+A2S ::= CLASS {
+    &y	 A1S.&x
+}
+
+A3S ::= CLASS {
+    &z	 A2S.&y UNIQUE,
+    &T	 ANY
+}
+
+C3S ::= CLASS {
+    &id	 A3S.&z UNIQUE,
+    &T2	 ANY
+}
+
+S3S A3S ::= {{ &z { a 1, b TRUE }, &T INTEGER }}
+
+S4S C3S ::= {{ &id { a 1, b TRUE }, &T2 BOOLEAN }}
+
+T2S ::= SEQUENCE {
+    id	 [0] IMPLICIT A3S.&z ({S3S}),
+    val	 [1] EXPLICIT A3S.&T ({S3S}{@id})
+}
+
+T3S ::= SEQUENCE {
+    id	 [0] IMPLICIT C3S.&id ({S4S}),
+    val	 [1] EXPLICIT C3S.&T2 ({S4S}{@id}),
+    other	 [2] IMPLICIT A2S.&y
+}
+
+T4S ::= SEQUENCE {
+    id	 [0] IMPLICIT A3S.&z ({S3S}),
+    val	 [1] EXPLICIT A3S.&T ({S3S}{@id}),
+    o2	 [2] IMPLICIT A1S.&x,
+    o3	 [3] IMPLICIT A2S.&y
+}
+
+T5S ::= SEQUENCE {
+    a	 [0] IMPLICIT SEQUENCE OF A3S.&z,
+    b	 [1] IMPLICIT A3S.&z OPTIONAL
+}
+
+SamS ::= SEQUENCE {
+    id	 [0] IMPLICIT A3S.&z ({S3S}),
+    x	 [1] IMPLICIT A3S.&z,
+    val	 [2] EXPLICIT A3S.&T ({S3S}{@id})
+}
+
+A1C ::= CLASS {
+    &x	 CHOICE {
+            a	 [0] IMPLICIT INTEGER (0..9),        
+            b	 [1] IMPLICIT BOOLEAN
+        }
+}
+
+A2C ::= CLASS {
+    &y	 A1C.&x
+}
+
+A3C ::= CLASS {
+    &z	 A2C.&y UNIQUE,
+    &T	 ANY
+}
+
+C3C ::= CLASS {
+    &id	 A3C.&z UNIQUE,
+    &T2	 ANY
+}
+
+S3C A3C ::= {{ &z a : 2, &T INTEGER }}
+
+S4C C3C ::= {{ &id a : 2, &T2 BOOLEAN }}
+
+T2C ::= SEQUENCE {
+    id	 [0] EXPLICIT A3C.&z ({S3C}),
+    val	 [1] EXPLICIT A3C.&T ({S3C}{@id})
+}
+
+T3C ::= SEQUENCE {
+    id	 [0] EXPLICIT C3C.&id ({S4C}),
+    val	 [1] EXPLICIT C3C.&T2 ({S4C}{@id}),
+    other	 [2] EXPLICIT A2C.&y
+}
+
+T4C ::= SEQUENCE {
+    id	 [0] EXPLICIT A3C.&z ({S3C}),
+    val	 [1] EXPLICIT A3C.&T ({S3C}{@id}),
+    o2	 [2] EXPLICIT A1C.&x,
+    o3	 [3] EXPLICIT A2C.&y
+}
+
+T5C ::= SEQUENCE {
+    a	 [0] IMPLICIT SEQUENCE OF A3C.&z,
+    b	 [1] EXPLICIT A3C.&z OPTIONAL
+}
+
+SamC ::= SEQUENCE {
+    id	 [0] EXPLICIT A3C.&z ({S3C}),
+    x	 [1] EXPLICIT A3C.&z,
+    val	 [2] EXPLICIT A3C.&T ({S3C}{@id})
+}
+
+END

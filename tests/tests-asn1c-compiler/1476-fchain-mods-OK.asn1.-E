@@ -1,0 +1,43 @@
+M1476A DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A1 ::= CLASS {
+    &x	 ENUMERATED {
+            red,        
+            blue
+        }
+}
+
+A2 ::= CLASS {
+    &y	 A1.&x
+}
+
+A3 ::= CLASS {
+    &z	 A2.&y UNIQUE,
+    &T	
+}
+
+S3 A3 ::= {{ &z red, &T INTEGER } | { &z blue, &T BOOLEAN }}
+
+END
+
+M1476B DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Ta ::= SEQUENCE {
+    id	 A3.&z ({S3}),
+    val	 A3.&T ({S3}{@id}),
+    o	 A2.&y
+}
+
+END
+
+M1476C DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Ta ::= SEQUENCE {
+    id	 A3.&z ({S3}),
+    val	 A3.&T ({S3}{@id})
+}
+
+END
