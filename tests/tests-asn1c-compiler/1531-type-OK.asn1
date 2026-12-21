@@ -1,0 +1,8 @@
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Str { T, INTEGER : n } ::= T (SIZE (1..n))
+MM { T, INTEGER : n } ::= T (n..MAX)
+List ::= Str { SEQUENCE OF INTEGER, 4 }
+Bits ::= Str { BIT STRING { a(0) }, 4 }
+Num ::= MM { INTEGER { x(5) }, 4 }
+Box ::= SEQUENCE { a MM { INTEGER { x(5) }, 3 } DEFAULT x }
+END

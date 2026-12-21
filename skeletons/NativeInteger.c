@@ -599,6 +599,26 @@ NativeInteger_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             if(value < lb || value > ub) {
                 value = asn_random_between(lb, ub);
             }
+        } else if(ct && (ct->value.flags & APC_SEMI_CONSTRAINED)) {
+            /* The range lb..MAX: values near the bound and far from it */
+            if(ct->value.flags & APC_UNSIGNED_BOUNDS) {
+                asn_uint_t lb = (asn_uint_t)ct->value.lower_bound;
+                asn_uint_t uvalue = (asn_uint_t)value;
+                if(value < 0 || uvalue < lb) {
+                    asn_uint_t room = (asn_uint_t)ASN_UINT_MAX - lb;
+                    asn_uint_t off = (asn_uint_t)asn_random_between(0, 65537);
+                    uvalue = lb + (off < room ? off : room);
+                }
+                value = (asn_int_t)uvalue;
+            } else {
+                asn_int_t lb = ct->value.lower_bound;
+                if(value < lb) {
+                    asn_int_t off = (asn_int_t)asn_random_between(0, 65537);
+                    if(lb >= 0 && off > (asn_int_t)ASN_INT_MAX - lb)
+                        off = (asn_int_t)ASN_INT_MAX - lb;
+                    value = lb + off;
+                }
+            }
         }
     }
 

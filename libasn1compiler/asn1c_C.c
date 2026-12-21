@@ -3,6 +3,7 @@
  * it's a brain of the compiler, and you don't wanna mess with brains do you? ;)
  */
 #include <stdarg.h>
+#include <genhash.h>
 #include <math.h>	/* HUGE_VAL */
 #include "asn1c_internal.h"
 #include "asn1c_C.h"
@@ -82,8 +83,6 @@ static int emit_tag2member_map(arg_t *arg, tag2el_t *tag2el, int tag2el_count, c
 static int emit_include_dependencies(arg_t *arg);
 static asn1p_expr_t *terminal_structable(arg_t *arg, asn1p_expr_t *expr);
 static int expr_defined_recursively(arg_t *arg, asn1p_expr_t *expr);
-static int asn1c_recurse(arg_t *arg, asn1p_expr_t *expr, int (*callback)(arg_t *arg, void *key), void *key);
-static int check_is_refer_to(arg_t *arg, void *key);
 static asn1p_expr_type_e expr_get_type(arg_t *arg, asn1p_expr_t *expr);
 static int try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out);
 static int try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out);
@@ -11560,74 +11559,23 @@ terminal_structable(arg_t *arg, asn1p_expr_t *expr) {
 	return 0;
 }
 
-/*
- * The object sets whose open types asn1c_recurse() has expanded in the
- * walk of one expr_defined_recursively(), and what the expansion found:
- * a set is expanded once (its types can contain each other, and a walk of
- * every path would take factorial time for a big set).
- */
-/*
- * The walk expands the open types only for the decision about a type in an
- * open type CHOICE (the alternative, or a member of a type written in the
- * object), not for an ordinary member: the structures of the types that build
- * today stay as they are.
- */
-static int walk_open_mode;
-
 struct open_walk_seen {
 	const asn1p_ioc_table_t *ioct;
 	size_t column;
-	int result;
-	int done;
 };
-static struct open_walk_seen *open_walk_list;
-static size_t open_walk_count, open_walk_size;
 
-/*
- * The nodes that were found to reach the type `walk_key` (asn1c_recurse()
- * result 1 or 2), for the walks that look for the same type: a set whose
- * types all refer to each other would be walked once per type and per
- * alternative otherwise. Only a positive answer is kept: a path found is a
- * path, wherever the walk came from.
- */
-struct walk_hit {
-	const asn1p_expr_t *expr;
+/* One query takes the maximum over all reachable references. A hit
+ * belongs to this query, not to every node on its current DFS path. */
+struct recursion_walk {
+	const asn1p_expr_t *root;
+	int open_mode;
 	int result;
+	genhash_t *seen;
+	struct open_walk_seen *columns;
+	size_t count, capacity;
 };
-static struct walk_hit *walk_hits;
-static size_t walk_hit_count, walk_hit_size;
-static const asn1p_expr_t *walk_key;
 
-static void
-walk_start(const asn1p_expr_t *key) {
-	if(key != walk_key) {
-		walk_hit_count = 0;
-		walk_key = key;
-	}
-	open_walk_count = 0;
-}
-
-static int
-walk_hit_find(const asn1p_expr_t *e) {
-	size_t k;
-	for(k = 0; k < walk_hit_count; k++)
-		if(walk_hits[k].expr == e) return walk_hits[k].result;
-	return 0;
-}
-
-static void
-walk_hit_add(const asn1p_expr_t *e, int result) {
-	if(walk_hit_count == walk_hit_size) {
-		size_t ns = walk_hit_size ? walk_hit_size * 2 : 64;
-		struct walk_hit *nl = realloc(walk_hits, ns * sizeof(*nl));
-		if(!nl) return;
-		walk_hits = nl;
-		walk_hit_size = ns;
-	}
-	walk_hits[walk_hit_count].expr = e;
-	walk_hits[walk_hit_count].result = result;
-	walk_hit_count++;
-}
+static void asn1c_recurse(arg_t *, asn1p_expr_t *, struct recursion_walk *);
 
 /*
  * The open type `expr` ("C.&Type({S}{@id})", X.682 10.12) holds every type
@@ -11636,108 +11584,97 @@ walk_hit_add(const asn1p_expr_t *e, int result) {
  * so a type of the set that contains the holder again needs a pointer.
  * Walk them as members of `expr`. A set is walked once.
  */
-static int
+static void
 asn1c_recurse_open_alternatives(arg_t *arg, asn1p_expr_t *expr,
-		int (*callback)(arg_t *arg, void *key), void *key) {
+		struct recursion_walk *walk) {
 	asn1c_ioc_table_and_objset_t tao;
 	arg_t tmp = *arg;
 	ssize_t column;
 	size_t row, k;
-	int maxret = 0;
 
 	if(expr->meta_type != AMT_TYPEREF || expr->expr_type != A1TC_REFERENCE
 	   || !expr->reference || expr->reference->comp_count != 2
 	   || expr->reference->components[1].lex_type != RLT_AmpUppercase)
-		return 0;
+		return;
 	tmp.expr = expr;
 	tao = asn1c_get_ioc_table_open_quiet(&tmp, expr);
-	if(!tao.ioct) return 0;
+	if(!tao.ioct) return;
 	column = find_column_index(&tmp, &tao, expr->reference->components[1].name);
-	if(column < 0) return 0;
+	if(column < 0) return;
 
-	for(k = 0; k < open_walk_count; k++) {
-		if(open_walk_list[k].ioct == tao.ioct
-		   && open_walk_list[k].column == (size_t)column)
-			return open_walk_list[k].done ? open_walk_list[k].result : 0;
+	for(k = 0; k < walk->count; k++) {
+		if(walk->columns[k].ioct == tao.ioct
+		   && walk->columns[k].column == (size_t)column)
+			return;
 	}
-	if(open_walk_count == open_walk_size) {
-		size_t ns = open_walk_size ? open_walk_size * 2 : 8;
+	if(walk->count == walk->capacity) {
+		size_t ns = walk->capacity ? walk->capacity * 2 : 8;
 		struct open_walk_seen *nl =
-			realloc(open_walk_list, ns * sizeof(*nl));
-		if(!nl) return 0;
-		open_walk_list = nl;
-		open_walk_size = ns;
-	}
-	k = open_walk_count++;
-	open_walk_list[k].ioct = tao.ioct;
-	open_walk_list[k].column = column;
-	open_walk_list[k].result = 0;
-	open_walk_list[k].done = 0;
-
-	for(row = 0; row < tao.ioct->rows && maxret <= 1; row++) {
-		asn1p_expr_t *cv = tao.ioct->row[row]->column[column].value;
-		int ret;
-		if(!cv || cv->meta_type == AMT_VALUE) continue;
-		ret = asn1c_recurse(&tmp, cv, callback, key);
-		if(ret > maxret) maxret = ret;
-	}
-	open_walk_list[k].result = maxret;
-	open_walk_list[k].done = 1;
-	return maxret;
-}
-
-static int
-asn1c_recurse(arg_t *arg, asn1p_expr_t *expr, int (*callback)(arg_t *arg, void *key), void *key) {
-	arg_t tmp = *arg;
-	int maxret = 0;
-	int ret;
-
-	if(expr->_mark & TM_RECURSION) return 0;
-	if(walk_open_mode && key == walk_key && callback == check_is_refer_to
-	   && (ret = walk_hit_find(expr)))
-		return ret;
-	expr->_mark |= TM_RECURSION;
-
-	/* Invoke callback for every type going into recursion */
-	tmp.expr = expr;
-	maxret = callback(&tmp, key);
-	if(maxret <= 1) {
-		/*
-		 * Recursively invoke myself and the callbacks.
-		 */
-		TQ_FOR(tmp.expr, &(expr->members), next) {
-			ret = asn1c_recurse(&tmp, tmp.expr, callback, key);
-			if(ret > maxret)
-				maxret = ret;
-			if(maxret > 1) break;
+			realloc(walk->columns, ns * sizeof(*nl));
+		if(nl) {
+			walk->columns = nl;
+			walk->capacity = ns;
 		}
 	}
-	if(walk_open_mode && maxret <= 1) {
-		/* an open type: the types of its object set */
-		ret = asn1c_recurse_open_alternatives(arg, expr, callback, key);
-		if(ret > maxret)
-			maxret = ret;
+	/* Without space, still visit the cells under the active path guard. */
+	if(walk->count < walk->capacity) {
+		walk->columns[k].ioct = tao.ioct;
+		walk->columns[k].column = column;
+		walk->count++;
 	}
+	for(row = 0; row < tao.ioct->rows && walk->result < 2; row++) {
+		asn1p_expr_t *cv = tao.ioct->row[row]->column[column].value;
+		if(cv && cv->meta_type != AMT_VALUE)
+			asn1c_recurse(&tmp, cv, walk);
+	}
+}
 
+static void
+check_is_refer_to(arg_t *arg, struct recursion_walk *walk) {
+	asn1p_expr_t *terminal = terminal_structable(arg, arg->expr);
+	if(terminal == walk->root) {
+		walk->result = (arg->expr->marker.flags & EM_INDIRECT) ? 1 : 2;
+	} else if(terminal) {
+		asn1c_recurse(arg, terminal, walk);
+	}
+}
+
+static void
+asn1c_recurse(arg_t *arg, asn1p_expr_t *expr, struct recursion_walk *walk) {
+	arg_t tmp = *arg;
+
+	if(expr->_mark & TM_RECURSION) return;
+	/* The namespace and open mode stay fixed. Each specialization has
+	 * its own expression. An active ancestor will finish its own edges,
+	 * so a second visit can add nothing to the query's maximum. */
+	if(walk->seen) {
+		if(genhash_get(walk->seen, expr)) return;
+		/* Failure only costs a repeat visit. */
+		(void)genhash_add(walk->seen, expr, expr);
+	}
+	expr->_mark |= TM_RECURSION;
+	tmp.expr = expr;
+	check_is_refer_to(&tmp, walk);
+	TQ_FOR(tmp.expr, &(expr->members), next) {
+		if(walk->result == 2) break;
+		asn1c_recurse(&tmp, tmp.expr, walk);
+	}
+	if(walk->open_mode && walk->result < 2)
+		asn1c_recurse_open_alternatives(arg, expr, walk);
 	expr->_mark &= ~TM_RECURSION;
-	if(walk_open_mode && maxret > 0 && key == walk_key
-	   && callback == check_is_refer_to)
-		walk_hit_add(expr, maxret);
-	return maxret;
 }
 
 static int
-check_is_refer_to(arg_t *arg, void *key) {
-	asn1p_expr_t *terminal = terminal_structable(arg, arg->expr);
-	if(terminal == key) {
-		if(arg->expr->marker.flags & EM_INDIRECT)
-			return 1; /* This is almost safe indirection */
-		return 2;
-	} else if(terminal) {
-		/* This might be N-step circular loop. Dive into it. */
-		return asn1c_recurse(arg, terminal, check_is_refer_to, key);
-	}
-	return 0;
+walk_recursion(arg_t *arg, asn1p_expr_t *terminal,
+		const asn1p_expr_t *root, int open_mode) {
+	struct recursion_walk walk = {0};
+	walk.root = root;
+	walk.open_mode = open_mode;
+	walk.seen = genhash_new(cmpf_void, hashf_void, NULL, NULL);
+	asn1c_recurse(arg, terminal, &walk);
+	if(walk.seen) genhash_destroy(walk.seen);
+	free(walk.columns);
+	return walk.result;
 }
 
 /*
@@ -11747,7 +11684,7 @@ static int
 expr_defined_recursively(arg_t *arg, asn1p_expr_t *expr) {
 	asn1p_expr_t *terminal;
 	asn1p_expr_t *topmost;
-	int ret;
+	int open_mode = 0;
 
 	/* If expression is top-level, there's no way it can be recursive. */
 	if(expr->parent_expr == 0) return 0;
@@ -11763,21 +11700,18 @@ expr_defined_recursively(arg_t *arg, asn1p_expr_t *expr) {
 		topmost = topmost->parent_expr;
 
 	/* Look inside the terminal type if it mentions the parent expression */
-	walk_start(topmost);
 	/* a type in an open type CHOICE (the alternative itself, or a member
 	 * of a type written in an object): the open types it can reach count */
 	{
 		const asn1p_expr_t *anc;
 		for(anc = arg->expr; anc; anc = anc->parent_expr) {
 			if(anc->expr_type == ASN_CONSTR_OPEN_TYPE) {
-				walk_open_mode = 1;
+				open_mode = 1;
 				break;
 			}
 		}
 	}
-	ret = asn1c_recurse(arg, terminal, check_is_refer_to, topmost);
-	walk_open_mode = 0;
-	return ret;
+	return walk_recursion(arg, terminal, topmost, open_mode);
 }
 
 /*
@@ -11802,10 +11736,7 @@ asn1c_open_alt_is_pointer(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *alt) {
 	if(!terminal) return 0;
 	while(topmost->parent_expr)
 		topmost = topmost->parent_expr;
-	walk_start(topmost);
-	walk_open_mode = 1;
-	ret = asn1c_recurse(&tmp, terminal, check_is_refer_to, topmost);
-	walk_open_mode = 0;
+	ret = walk_recursion(&tmp, terminal, topmost, 1);
 	return ret == 1 || ret == 2;
 }
 

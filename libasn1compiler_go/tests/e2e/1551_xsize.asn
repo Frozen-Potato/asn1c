@@ -1,0 +1,6 @@
+Xs DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Oct ::= OCTET STRING (SIZE (1..4, ...))
+	Bit ::= BIT STRING (SIZE (1..4, ...))
+	Str ::= IA5String (SIZE (1..4, ...))
+	Top ::= SEQUENCE { o Oct, b Bit, s Str, t Str (SIZE (2..3)) OPTIONAL }
+END

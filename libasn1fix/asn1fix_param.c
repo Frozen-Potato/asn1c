@@ -548,7 +548,10 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	/* Passing arguments to members and type references */
 
 	target = TQ_FIRST(&expr->members);
+	/* When the whole definition is a dummy, the members belong to
+	 * the actual type. There are no template members to specialize. */
 	TQ_FOR(m, &exc->members, next) {
+		if(!target) break;
 		/*
 		 * A member that is a parameter (v X) became the actual
 		 * parameter, with the actual parameters of its own if any
@@ -645,12 +648,12 @@ dummy_gets_automatic_tag(const asn1p_expr_t *expr) {
 }
 
 /*
- * Give an already tagged actual its own type in the actual's module.
+ * Give an actual its own type in the actual's module.
  * Its tag keeps that environment, including when an explicit dummy tag
  * wraps the actual's entire encoding.
  */
 static asn1p_expr_t *
-reference_tagged_actual(asn1p_expr_t *actual, int lineno) {
+reference_actual(asn1p_expr_t *actual, int lineno) {
 	asn1p_module_t *module = actual->module;
 	asn1p_expr_t *ref = asn1p_expr_new(lineno, module);
 	char name[64];
@@ -658,7 +661,9 @@ reference_tagged_actual(asn1p_expr_t *actual, int lineno) {
 
 	if(!ref) return NULL;
 	do {
-		snprintf(name, sizeof(name), "TaggedActual-%d-%u", lineno, ++index);
+		snprintf(name, sizeof(name), "%s-%d-%u",
+			actual->tag.tag_class == TC_NOCLASS ? "Actual" : "TaggedActual",
+			lineno, ++index);
 	} while(genhash_get(module->members_hash, name));
 	ref->meta_type = AMT_TYPEREF;
 	ref->expr_type = A1TC_REFERENCE;
@@ -727,9 +732,13 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 			nex->rhs_pspecs = asn1p_expr_clone(expr->rhs_pspecs, 0);
 		if(!nex) return NULL;
 		if(expr_to_resolve->meta_type == AMT_TYPEREF && !rarg->target_governed) {
-			if(nex->tag.tag_class != TC_NOCLASS) {
-				asn1p_expr_t *ref = reference_tagged_actual(nex,
-				                                            expr_to_resolve->_lineno);
+			/* When the parameter is the entire definition, keep the
+			 * actual's members on a separate type, just as for a named
+			 * actual. Constraints on the dummy apply to the reference. */
+			if(nex->tag.tag_class != TC_NOCLASS
+			   || (expr_to_resolve == rarg->original_expr
+			       && TQ_FIRST(&nex->members))) {
+				asn1p_expr_t *ref = reference_actual(nex, expr_to_resolve->_lineno);
 				if(!ref) {
 					asn1p_expr_free(nex);
 					errno = ENOMEM;

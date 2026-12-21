@@ -1,0 +1,9 @@
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+NN ::= INTEGER { x(5), y(9) }
+Named ::= NN (3..MAX)
+Zero ::= NN (0..MAX)
+Alias ::= NN
+Second ::= Alias
+Via ::= Second (3..MAX)
+Box ::= SEQUENCE { a NN (3..MAX) }
+END

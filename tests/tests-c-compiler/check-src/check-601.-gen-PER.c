@@ -18,7 +18,10 @@ main(void) {
     i1 = 5;
     assert(asn_check_constraints(&asn_DEF_I1, &i1, NULL, NULL) == 0);
 
-    /* O1 ::= OCTET STRING (SIZE (5..10, ..., 3)): len 3 and 5 accepted; len 4 refused */
+    /* O1 ::= OCTET STRING (SIZE (5..10, ..., 3)): len 3 and 5 accepted. Len 4 is
+     * accepted too: a decoder gives no error for an unexpected length of a type
+     * whose constraint is extensible (X.680 6 b), it may be valid in a later
+     * version. */
     memset(&o1, 0, sizeof(o1));
     assert(OCTET_STRING_fromString(&o1, "abc") == 0);
     assert(asn_check_constraints(&asn_DEF_O1, &o1, NULL, NULL) == 0);
@@ -29,7 +32,7 @@ main(void) {
     ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_O1, &o1);
 
     assert(OCTET_STRING_fromString(&o1, "abcd") == 0);
-    assert(asn_check_constraints(&asn_DEF_O1, &o1, NULL, NULL) != 0);
+    assert(asn_check_constraints(&asn_DEF_O1, &o1, NULL, NULL) == 0);
     ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_O1, &o1);
 
     /* A1 ::= IA5String (FROM ("a".."c", ..., "z")): "abcz" accepted; "d" refused */

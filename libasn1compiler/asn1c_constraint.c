@@ -67,6 +67,7 @@ static abuf *emit_range_comparison_code(asn1cnst_range_t *range,
                                           asn1c_integer_t natural_stop,
                                           struct wide_bounds *wb);
 static int range_has_wide_bound(asn1cnst_range_t *range);
+static int range_has_high_semi_bound(asn1cnst_range_t *range);
 static int native_long_sign(arg_t *arg, asn1cnst_range_t *r);	/* -1, 0, 1 */
 
 static int
@@ -1015,6 +1016,7 @@ emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
 int
 asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1cnst_range_t *r_size;
+	asn1cnst_range_t *r_size_ext = 0;	/* an extensible SIZE, for the random fill only */
 	asn1cnst_range_t *r_value;
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_type_e etype;
@@ -1159,10 +1161,26 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			r_size = 0;
 		}
 	}
+	/*
+	 * X.680 6 (a decoder does not signal an error for an unexpected length
+	 * or value of a type whose constraint is extensible), X.691 11.9: a
+	 * length outside the root and the written additions may be valid in a
+	 * later version. The check of an extensible SIZE has nothing to test,
+	 * as that of an extensible INTEGER. A constraint applied serially after
+	 * an extensible one is not extensible (X.680 50.11).
+	 */
+	if(r_size && r_size->extensible) {
+		r_size_ext = r_size;
+		r_size = 0;
+	}
 
 	if((etype & ASN_STRING_MASK) && string_ct_needs_tree(ct)) {
 		string_tree = 1;
 		need_size = string_ct_has_kind(ct, ACT_CT_SIZE);
+		if(r_size_ext) {
+			asn1constraint_range_free(r_size_ext);
+			r_size_ext = 0;
+		}
 		if(r_size) {
 			asn1constraint_range_free(r_size);
 			r_size = 0;
@@ -1292,7 +1310,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	OUT("\n");
 
 	if(etype & ASN_STRING_MASK)
-		emit_string_fill(arg, etype, ct, r_size);
+		emit_string_fill(arg, etype, ct, r_size ? r_size : r_size_ext);
 
 	/*
 	 * Protection against null input.
@@ -1396,6 +1414,13 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
             if(wide_ab) {
                 ab = wide_ab;
                 wide_ab = 0;
+            } else if(etype == ASN_BASIC_INTEGER && !produce_st
+                      && !value_unsigned && !r_value->el_count
+                      && range_has_high_semi_bound(r_value)) {
+                /* No signed native value reaches this bound. Comparing
+                 * with a uint64 literal would promote negative inputs. */
+                ab = abuf_new();
+                abuf_printf(ab, "((void)value, 0)");
             } else if(etype == ASN_BASIC_BOOLEAN) {
                 ab = emit_range_comparison_code(r_value, "value", 0, 1, 0);
             } else {
@@ -1505,6 +1530,7 @@ end:
 	free(wide_bounds.bound);
 	if (r_value) asn1constraint_range_free(r_value);
 	if (r_size) asn1constraint_range_free(r_size);
+	if (r_size_ext) asn1constraint_range_free(r_size_ext);
 
 	return ret;
 }
@@ -2631,6 +2657,13 @@ _find_terminal_type(arg_t *arg) {
 
 static int
 native_long_sign(arg_t *arg, asn1cnst_range_t *r) {
+    /* A subtype can constrain a signed native base without changing its
+     * storage. Match the load in emit_value_determination_code(). */
+    if(r->left.type == ARE_VALUE && r->left.value >= 0
+       && r->right.type == ARE_MAX) {
+        enum asn1c_fitslong_e fit = asn1c_type_fits_long(arg, arg->expr);
+        if(fit == FL_FITS_SIGNED || fit == FL_PRESUMED) return -1;
+    }
     if((arg->flags & A1C_USE_WIDE_TYPES) && r->el_count == 0
        && r->left.type == ARE_VALUE && r->right.type == ARE_MAX
        && r->left.value > 0) {

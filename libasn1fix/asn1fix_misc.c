@@ -268,12 +268,21 @@ asn1f_recurse_expr(arg_t *arg, int (*callback)(arg_t *arg)) {
  */
 int
 asn1f_check_unique_expr(arg_t *arg) {
+	genhash_t *seen = genhash_new(cmpf_string, hashf_string, NULL, NULL);
 	asn1p_expr_t *expr;
 	int rvalue = 0;
 
 	TQ_FOR(expr, &(arg->expr->members), next) {
 		if(expr->Identifier) {
-			int ret = asn1f_check_unique_expr_child(arg, expr,
+			int ret;
+			if(seen && !genhash_get(seen, expr->Identifier)) {
+				if(expr->expr_type == A1TC_EXTENSIBLE
+				   || !genhash_add(seen, expr->Identifier, expr))
+					continue;
+				genhash_destroy(seen);
+				seen = NULL;
+			}
+			ret = asn1f_check_unique_expr_child(arg, expr,
 				0, "identifier");
 			if(ret) rvalue = -1;
 		} else {
@@ -284,6 +293,7 @@ asn1f_check_unique_expr(arg_t *arg) {
 		}
 	}
 
+	if(seen) genhash_destroy(seen);
 	return rvalue;
 }
 

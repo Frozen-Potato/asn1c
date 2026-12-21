@@ -431,6 +431,21 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 		}
 	}
 
+	/* Direct tags in increasing order prove global distinctness. */
+	if(!arg->debug) {
+		for(i = 0; i < n; i++) {
+			if(comp[i]->tag.tag_class == TC_NOCLASS
+			   || comp[i]->tag.tag_value < 0
+			   || (i && comp[i-1]->tag.tag_value >= comp[i]->tag.tag_value))
+				break;
+		}
+		if(i == n) {
+			free(comp);
+			free(opt);
+			return 0;
+		}
+	}
+
 	for(i = 0; i < n; i++) {
 		/*
 		 * In every series of non-mandatory components,

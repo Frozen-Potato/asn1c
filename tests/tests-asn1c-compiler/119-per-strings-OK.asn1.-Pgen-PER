@@ -267,6 +267,13 @@ static int check_permitted_alphabet_18(const void *sptr) {
 	return 0;
 }
 
+static int check_permitted_alphabet_20(const void *sptr) {
+	if(UTF8String_length((const UTF8String_t *)sptr) < 0)
+		return -1; /* Alphabet (sic!) test failed. */
+	
+	return 0;
+}
+
 static int check_permitted_alphabet_21(const void *sptr) {
 	/* The underlying type is UTF8String */
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
@@ -843,7 +850,6 @@ static int
 memb_ut_ce_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const UTF8String_t *st = (const UTF8String_t *)sptr;
-	size_t size;
 	
 	if(ctfailcb == asn_string_fill_request) {
 		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
@@ -861,15 +867,8 @@ memb_ut_ce_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
-	size = UTF8String_length(st);
-	if((ssize_t)size < 0) {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: UTF-8: broken encoding (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
-	}
 	
-	if((size == 6)) {
+	if(!check_permitted_alphabet_20(st)) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {

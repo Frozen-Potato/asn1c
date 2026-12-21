@@ -1,0 +1,27 @@
+X DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Oct ::= OCTET STRING (SIZE (1..4, ...))
+Add ::= OCTET STRING (SIZE (1..4, ..., 6..7))
+Fix ::= OCTET STRING (SIZE (1, ...))
+Uni ::= OCTET STRING (SIZE (1..2 | 5..6, ...))
+Bit ::= BIT STRING (SIZE (1..4, ...))
+Nam ::= BIT STRING { a(0), b(1) } (SIZE (2..4, ...))
+Ia5 ::= IA5String (SIZE (1..4, ...))
+Abc ::= IA5String (SIZE (1..4, ...)) (FROM ("A".."Z"))
+Int ::= IA5String (SIZE (1..4, ...) ^ FROM ("AB"))
+Bmp ::= BMPString (SIZE (1..4, ...))
+Utf ::= UTF8String (SIZE (1..4, ...))
+Ref ::= Oct
+Un2 ::= OCTET STRING (SIZE (1..2, ...) | SIZE (5..6))
+In2 ::= OCTET STRING (SIZE (1..4, ...) ^ SIZE (2..3))
+Ex2 ::= OCTET STRING (SIZE (1..4, ...) EXCEPT SIZE (2))
+Ser ::= Oct (SIZE (2..3))
+Sq ::= SEQUENCE (SIZE (1..2, ...)) OF BOOLEAN
+St ::= SET (SIZE (1..2, ...)) OF BOOLEAN
+Seq ::= SEQUENCE {
+	m Oct (SIZE (2..3)),
+	n Oct,
+	o Oct OPTIONAL,
+	p Oct DEFAULT '00'H,
+	q SEQUENCE (SIZE (1..2, ...)) OF OCTET STRING (SIZE (1..2, ...))
+}
+END

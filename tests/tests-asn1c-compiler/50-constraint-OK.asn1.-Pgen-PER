@@ -80,7 +80,7 @@ per_type_encoder_f Int2_encode_aper;
 int
 Int2_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	asn_uint_t value;
+	asn_int_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -91,12 +91,15 @@ Int2_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	
 	value = *(const asn_int_t *)sptr;
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		(void)value; /* Unused variable */
-		/* Nothing is here. See below */
+	if((value >= 0)) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_Int1.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*

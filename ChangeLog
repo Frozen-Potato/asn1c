@@ -1,4 +1,36 @@
 0.9.30-go.30:
+    * Fixed: asn1c: the constraint check of a BIT STRING, an OCTET STRING, a
+      character string or an inline SEQUENCE OF / SET OF with an extensible
+      SIZE (`OCTET STRING (SIZE (1..4, ...))`, `SIZE (5..10, ..., 3)`) refused
+      a length outside the root, also one that PER encodes and decodes as an
+      extension value; it now accepts every length, as for an extensible
+      INTEGER, since a decoder does not refuse an unexpected length of a type
+      whose constraint is extensible (X.680 6, 50.4). A SIZE that a further
+      constraint is applied to serially (`(SIZE (1..4, ...)) (FROM
+      ("A".."Z"))`, a member `m Oct (SIZE (2..3))`) is not extensible and is
+      still checked (X.680 50.11) (KNOWN-ISSUES row 549). Test: check-1550.
+    * Fixed: skeletons: asn_random_fill() of a signed INTEGER with a
+      semi-constrained range (`INTEGER (3..MAX)`, `(-5..MAX)`, a bound near
+      INT64_MAX) ignored the lower bound and made values that
+      asn_check_constraints() refused; NativeInteger_random_fill() now draws
+      values from the bound upward (KNOWN-ISSUES row 550). Test: check-1552.
+    * Fixed: asn1c: the check whether a type contains itself walked every path
+      through types that refer to each other, in exponential time (17 such
+      types: more than a minute, now 0.02 s); it now visits each type once
+      (KNOWN-ISSUES row 531). Test: check-1530.
+    * Fixed: asn1fix: a SEQUENCE, SET or CHOICE with many components compared
+      every pair of names and tags (10000 components: 3.5 s); distinct names
+      and tags in increasing order are now checked in linear time (KNOWN-ISSUES
+      row 539). Test: check-1532.
+    * Fixed: asn1fix: a type written in the braces of an actual parameter
+      (`Str { SEQUENCE OF INTEGER, 4 }`) crashed the compiler when the template
+      only constrains the parameter (`Str { T, INTEGER : n } ::= T (SIZE
+      (1..n))`); it now gives the same C as the name of a type (KNOWN-ISSUES
+      row 547). Test: 1531-type-OK.
+    * Fixed: asn1c: the constraint check of a subtype of a signed INTEGER with
+      a lower bound of 0 or more and MAX (`Named ::= NN (3..MAX)`, `Int2 ::=
+      Int1 (0..MAX)`) read the value as unsigned and accepted negative values;
+      it now refuses them (KNOWN-ISSUES row 548). Test: check-1533.
     * Fixed: asn1c: an enumerator, a named number or a named bit whose C name is
       the name of the typedef or of a function of its type (`X ::= ENUMERATED {
       s, t }` gave X_t twice, also `free`, `print`, `constraint`, `decode-ber`,
