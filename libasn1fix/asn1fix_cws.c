@@ -740,10 +740,10 @@ _pset_env_table(const asn1p_constraint_t *ct) {
     return NULL;
 }
 
+/* The instance "P { A, ... }" that the type vt is, written at the given line. */
 static asn1p_ioc_table_t *
-_objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
-                      const asn1p_constraint_t *ct) {
-    asn1p_expr_t *vt = ct->containedSubtype->value.v_type;
+_objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+                         asn1p_expr_t *vt, int line) {
     const asn1p_ref_t *ref = vt->reference;
     const char *name = ref->components[ref->comp_count - 1].name;
     asn1p_module_t *pmod = NULL;
@@ -771,7 +771,7 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     if(!pset) {
         FATAL("\"%s\" at line %d in information object set %s is not a "
               "parameterized information object set (X.683 8.1)",
-              name, ct->_lineno, set->Identifier);
+              name, line, set->Identifier);
         return NULL;
     }
     cap = pset->lhs_params->params_count;
@@ -779,7 +779,7 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     if(nact != cap) {
         FATAL("The parameterized information object set %s takes %d actual "
               "parameter(s), %d given, at line %d (X.683 9.2)",
-              pset->Identifier, cap, nact, ct->_lineno);
+              pset->Identifier, cap, nact, line);
         return NULL;
     }
     act = calloc(cap + 1, sizeof(*act));
@@ -813,7 +813,7 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
                 FATAL("The actual parameter %d of %s at line %d cannot be "
                       "written into the body of the parameterized "
                       "information object set (X.683 9.6)",
-                      k + 1, pset->Identifier, ct->_lineno);
+                      k + 1, pset->Identifier, line);
                 goto done;
             }
             k++;
@@ -830,10 +830,14 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
         }
         if(opt) {
             act[k] = _ot_copy(opt);
+        } else if(a->meta_type == AMT_TYPEREF && a->reference
+                  && a->rhs_pspecs) {
+            /* an instance as the actual parameter of another (X.683 9.2) */
+            act[k] = _objset_pset_instance_of(arg, set, eclass, a, line);
         } else if(a->meta_type == AMT_TYPEREF && a->reference) {
             opt = _objset_table_of(
                 arg, set, eclass,
-                asn1f_lookup_symbol(arg, NULL, a->reference), ct->_lineno);
+                asn1f_lookup_symbol(arg, NULL, a->reference), line);
             act[k] = opt ? _ot_copy(opt) : NULL;
         } else if(a->meta_type == AMT_VALUESET && a->constraints) {
             act[k] = _objset_eval(arg, set, eclass, a->constraints);
@@ -843,19 +847,19 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
             asn1p_constraint_t *uct = asn1f_parse_valueset_buf(
                 (const char *)a->value->value.string.buf,
                 (size_t)a->value->value.string.size,
-                arg->mod, ct->_lineno);
+                arg->mod, line);
             if(uct) {
                 act[k] = _objset_eval(arg, set, eclass, uct);
                 asn1p_constraint_free(uct);
             } else {
                 FATAL("The actual parameter %d of %s at line %d is not an "
                       "information object set (X.683 9.2)",
-                      k + 1, pset->Identifier, ct->_lineno);
+                      k + 1, pset->Identifier, line);
             }
         } else {
             FATAL("The actual parameter %d of %s at line %d is not an "
                   "information object set (X.683 9.2)",
-                  k + 1, pset->Identifier, ct->_lineno);
+                  k + 1, pset->Identifier, line);
         }
         if(!act[k]) goto done;
         k++;
@@ -874,7 +878,7 @@ _objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
                      "M DEFINITIONS ::=\nBEGIN\nX C ::= { %s }\nEND\n",
                      inst);
         asn = asn1p_parse_buffer(text, n, pmod->source_file_name,
-                                 ct->_lineno, A1P_NOFLAGS);
+                                 line, A1P_NOFLAGS);
         free(text);
         tmod = asn ? TQ_FIRST(&(asn->modules)) : NULL;
         body = tmod ? TQ_REMOVE(&(tmod->members), next) : NULL;
@@ -927,6 +931,14 @@ done:
     free(vals);
     free(inst);
     return result;
+}
+
+static asn1p_ioc_table_t *
+_objset_pset_instance(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+                      const asn1p_constraint_t *ct) {
+    return _objset_pset_instance_of(arg, set, eclass,
+                                    ct->containedSubtype->value.v_type,
+                                    ct->_lineno);
 }
 
 static asn1p_ioc_table_t *
@@ -3584,9 +3596,56 @@ _asn1f_isident(int c) {
     return isalnum(c) || c == '-';
 }
 
+/* The text before position i ends with a dot, white space apart ("M . A") */
+static int
+_asn1f_after_dot(const char *s, size_t i) {
+    while(i && isspace((unsigned char)s[i - 1])) i--;
+    return i && s[i - 1] == '.';
+}
+
 static char *_asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx,
                                  const char *in, size_t len,
                                  int depth, int line);
+
+/*
+ * The text has the extension marker or names a parameterized object set
+ * whose body has it (an instance of it cannot be put in parentheses).
+ */
+static int
+_asn1f_text_has_ext(arg_t *arg, asn1p_module_t *ctx, const char *t, size_t len,
+                    int depth) {
+    size_t i;
+    if(depth > 8) return 0;
+    for(i = 0; i < len; i++) {
+        if(t[i] == '-' && i + 1 < len && t[i + 1] == '-') {
+            i += 2;
+            while(i + 1 < len && !(t[i] == '-' && t[i + 1] == '-')) i++;
+            i++;
+        } else if(t[i] == '.' && i + 2 < len && t[i + 1] == '.'
+                  && t[i + 2] == '.') {
+            return 1;
+        } else if(isupper((unsigned char)t[i])
+                  && (!i || (!_asn1f_isident((unsigned char)t[i - 1])
+                             && t[i - 1] != '&'
+                             && !_asn1f_after_dot(t, i)))) {
+            size_t j = i;
+            asn1p_module_t *pm = NULL;
+            asn1p_expr_t *ps;
+            const char *bt;
+            size_t bl;
+            while(j < len && _asn1f_isident((unsigned char)t[j])) j++;
+            ps = _asn1f_find_pset(arg, ctx, t + i, j - i, &pm);
+            if(ps) {
+                _asn1f_pset_body(ps, &bt, &bl);
+                if(_asn1f_text_has_ext(arg, pm ? pm : ctx, bt, bl, depth + 1))
+                    return 1;
+            }
+            i = j - 1;
+        }
+    }
+    return 0;
+}
+
 
 /* Replace the identifiers of the parameters in the body. */
 static char *
@@ -3606,7 +3665,7 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
             memcpy(out + olen, body + i, j - i);
             olen += j - i;
             i = j;
-        } else if(isalpha((unsigned char)body[i]) && (!i || !_asn1f_isident((unsigned char)body[i - 1])) && (!i || (body[i - 1] != '&' && body[i - 1] != '.'))) {
+        } else if(isalpha((unsigned char)body[i]) && (!i || !_asn1f_isident((unsigned char)body[i - 1])) && (!i || (body[i - 1] != '&' && !_asn1f_after_dot(body, i)))) {
             size_t j = i;
             int k, hit = -1;
             while(j < blen && _asn1f_isident((unsigned char)body[j])) j++;
@@ -3630,10 +3689,27 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                 olen += al;
                 out[olen++] = ' ';
             } else if(hit >= 0) {
-                size_t al = strlen(actual[hit]);
+                /*
+                 * The actual of an object set parameter is the set with its
+                 * braces (X.683 9.5 ObjectSet, X.681 12.3): "{ S0 | S1 }"
+                 * takes the place of the element as "( S0 | S1 )".
+                 */
+                const char *at = actual[hit];
+                size_t al = strlen(at);
+                int dd = 0;
+                while(al && isspace((unsigned char)*at)) { at++; al--; }
+                while(al && isspace((unsigned char)at[al - 1])) al--;
+                if(al >= 2 && at[0] == '{' && at[al - 1] == '}') {
+                    size_t q;
+                    for(q = 0; q < al; q++) {
+                        if(at[q] == '{') dd++;
+                        else if(at[q] == '}' && --dd == 0) break;
+                    }
+                    if(q == al - 1) { at++; al -= 2; }
+                }
                 out = realloc(out, olen + al + 8);
                 memcpy(out + olen, " ( ", 3);
-                memcpy(out + olen + 3, actual[hit], al);
+                memcpy(out + olen + 3, at, al);
                 memcpy(out + olen + 3 + al, " ) ", 3);
                 olen += al + 6;
             } else {
@@ -3704,7 +3780,7 @@ _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
             j = i + 2;
             while(j + 1 < len && !(in[j] == '-' && in[j + 1] == '-')) j++;
             j = (j + 2 <= len) ? j + 2 : len;
-        } else if(isalpha((unsigned char)in[i]) && (!i || (!_asn1f_isident((unsigned char)in[i - 1]) && in[i - 1] != '&' && in[i - 1] != '.'))) {
+        } else if(isalpha((unsigned char)in[i]) && (!i || (!_asn1f_isident((unsigned char)in[i - 1]) && in[i - 1] != '&' && !_asn1f_after_dot(in, i)))) {
             j = i;
             while(j < len && _asn1f_isident((unsigned char)in[j])) j++;
             pset = _asn1f_find_pset(arg, ctx, in + i, j - i, &pmod);
@@ -3788,22 +3864,18 @@ _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
              */
             if(depth == 0 && ctx == arg->mod) {
                 const char *bt;
-                size_t bl, bi;
+                size_t bl;
                 int has_ext = 0;
                 _asn1f_pset_body(pset, &bt, &bl);
-                for(bi = 0; bi + 2 < bl; bi++) {
-                    if(bt[bi] == '-' && bt[bi + 1] == '-') {
-                        bi += 2;
-                        while(bi + 1 < bl
-                              && !(bt[bi] == '-' && bt[bi + 1] == '-'))
-                            bi++;
-                        bi++;
-                    } else if(bt[bi] == '.' && bt[bi + 1] == '.'
-                              && bt[bi + 2] == '.') {
-                        has_ext = 1;
-                        break;
-                    }
-                }
+                has_ext = _asn1f_text_has_ext(arg, pmod, bt, bl, 0);
+                /*
+                 * an actual set with the marker ("P{{ A, ... }}") or an
+                 * instance in an actual whose set has it the same
+                 */
+                for(size_t q = 0; q < (size_t)cap && !has_ext; q++)
+                    if(actual[q])
+                        has_ext = _asn1f_text_has_ext(arg, ctx, actual[q],
+                                                      strlen(actual[q]), 0);
                 if(has_ext) {
                     for(size_t q = 0; q < (size_t)cap; q++) free(actual[q]);
                     free(actual);
@@ -3967,7 +4039,8 @@ _asn1f_hoist_one(arg_t *arg, asn1p_expr_t *expr, asn1p_constraint_t *ct,
             size_t j = i;
             if(!isalpha((unsigned char)buf[i])
                || (i && (_asn1f_isident((unsigned char)buf[i - 1])
-                         || buf[i - 1] == '&' || buf[i - 1] == '.')))
+                         || buf[i - 1] == '&'
+                         || _asn1f_after_dot(buf, i))))
                 continue;
             while(j < len && _asn1f_isident((unsigned char)buf[j])) j++;
             for(int k = 0; k < pe->lhs_params->params_count; k++) {

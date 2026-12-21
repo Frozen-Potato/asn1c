@@ -33,6 +33,7 @@ asn1p_ref_free(asn1p_ref_t *ref) {
 			ref->components = 0;
 		}
 
+		free(ref->via_module);
 		free(ref);
 	}
 }
@@ -127,6 +128,13 @@ asn1p_ref_clone(asn1p_ref_t *ref) {
 	asn1p_ref_t *newref;
 
 	newref = asn1p_ref_new(ref->_lineno, ref->module);
+	if(newref && ref->via_module) {
+		newref->via_module = strdup(ref->via_module);
+		if(!newref->via_module) {
+			asn1p_ref_free(newref);
+			return NULL;
+		}
+	}
 	if(newref) {
 		for(size_t i = 0; i < ref->comp_count; i++) {
 			if(asn1p_ref_add_component(newref,
@@ -148,6 +156,9 @@ asn1p_ref_compare(const asn1p_ref_t *a, const asn1p_ref_t *b) {
     if(a->comp_count != b->comp_count)
         return -1;
     if(a->module != b->module)
+        return -1;
+    if(!a->via_module != !b->via_module
+       || (a->via_module && strcmp(a->via_module, b->via_module)))
         return -1;
 
     for(size_t i = 0; i < a->comp_count; i++) {

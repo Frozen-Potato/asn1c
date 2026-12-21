@@ -1,0 +1,68 @@
+M1412a DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	 ANY
+}
+
+o1 CL ::= { &id 1, &T BOOLEAN }
+
+SS CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
+
+END
+
+M1412b DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 UTF8String UNIQUE,
+    &T	 ANY
+}
+
+SS CL ::= {{ &id "a", &T BOOLEAN } | { &id "b", &T OCTET STRING }}
+
+END
+
+M1412c DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A ::= SEQUENCE {
+    i	 [0] IMPLICIT M1412a.CL.&id ({M1412a.SS}),
+    x	 [1] EXPLICIT M1412a.CL.&T ({M1412a.SS}{@i})
+}
+
+B ::= SEQUENCE {
+    i	 [0] IMPLICIT M1412b.CL.&id ({M1412b.SS}),
+    x	 [1] EXPLICIT M1412b.CL.&T ({M1412b.SS}{@i})
+}
+
+C ::= SEQUENCE {
+    i	 [0] IMPLICIT M1412b.CL.&id ({ObjectSet-23-1})
+}
+
+ob M1412b.CL ::= { &id "z", &T NULL }
+
+SB M1412b.CL ::= {({ &id "a", &T BOOLEAN } | { &id "b", &T OCTET STRING }) | { &id "z", &T NULL }}
+
+D ::= SEQUENCE {
+    i	 [0] IMPLICIT M1412b.CL.&id ({SB}),
+    x	 [1] EXPLICIT M1412b.CL.&T ({SB}{@i})
+}
+
+P{M1412b.CL:Set} ::= SEQUENCE {
+    i	 M1412b.CL.&id ({Set}),
+    x	 M1412b.CL.&T ({Set}{@i})
+}
+
+E ::= P{ { SB}}
+
+K ::= CLASS {
+    &o	 M1412b.CL,
+    &i	 M1412b.CL.&id,
+    &Set	 M1412b.CL
+}
+
+ObjectSet-23-1 M1412b.CL ::= {({ &id "a", &T BOOLEAN } | { &id "b", &T OCTET STRING }) | ({ &id "a", &T BOOLEAN } | { &id "b", &T OCTET STRING })}
+
+END

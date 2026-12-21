@@ -1,0 +1,24 @@
+-- Row 520: the actual set of a parameterized object set is written in braces
+-- (X.683 9.2, 9.5) in a table constraint, as in an object set assignment: the
+-- table is the same, whatever the set holds.
+M1415 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+	o1 CL ::= { &id 1, &T BOOLEAN }
+	OA CL ::= { { &id 1, &T BOOLEAN } | { &id 2, &T INTEGER } }
+	P { CL : S } CL ::= { S }
+	Q { CL : S } CL ::= { S, ... }
+	S1 CL ::= { P{{OA}} }
+	S2 CL ::= { P{{ o1 | { &id 5, &T NULL } }} }
+	S3 CL ::= { P{{OA}} | o1 }
+	S4 CL ::= { P{{OA, ...}} }
+	S5 CL ::= { Q{{OA}}, ... }
+	A ::= SEQUENCE { id CL.&id({ P{{OA}} }), v CL.&T({S1}{@id}) }
+	B ::= SEQUENCE { id CL.&id({ P{{ o1 | { &id 5, &T NULL } }} }) }
+	C ::= SEQUENCE { id CL.&id({ P{{OA}} | o1 }) }
+	D ::= SEQUENCE { id CL.&id({ P{{OA, ...}} }) }
+	E ::= SEQUENCE { id CL.&id({ Q{{OA}}, ... }) }
+	F ::= SEQUENCE { id CL.&id({ ..., P{{o1}} }) }
+	G ::= SEQUENCE { id CL.&id({ P{ {OA} } }) }
+	-- a set by name, without the braces
+	H ::= SEQUENCE { id CL.&id({ P{OA} }) }
+END

@@ -1,0 +1,17 @@
+-- Row 519: as 1412, with module names of capital letters and digits only
+-- (the scanner reads them as the name of a class), and with the class of
+-- another module as the type of a field of a class.
+MC1413 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+	SS CL ::= { { &id 1, &T BOOLEAN } | { &id 2, &T INTEGER } }
+END
+
+MD1413 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS CL FROM MC1413 SS FROM MC1413;
+	A ::= SEQUENCE { i MC1413.CL.&id({MC1413.SS}), x MC1413.CL.&T({MC1413.SS}{@i}) }
+	B ::= SEQUENCE { i MC1413.CL.&id({SS}), x MC1413.CL.&T({SS}{@i}) }
+	S2 MC1413.CL ::= { MC1413.SS }
+	C ::= SEQUENCE { i CL.&id({S2}) }
+	K ::= CLASS { &o MC1413.CL, &i MC1413.CL.&id, &Set MC1413.CL }
+END

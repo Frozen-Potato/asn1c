@@ -1,0 +1,5 @@
+-- Row 530: a built-in time type written in place is refused as the contained
+-- subtype of another time type, as the name of one is (X.680 51.3.2).
+M1417 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	T ::= DATE-TIME (INCLUDES DURATION)
+END

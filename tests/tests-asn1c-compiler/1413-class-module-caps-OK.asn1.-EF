@@ -1,0 +1,38 @@
+MC1413 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	 ANY
+}
+
+SS CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
+
+END
+
+MD1413 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A ::= SEQUENCE {
+    i	 [0] IMPLICIT MC1413.CL.&id ({MC1413.SS}),
+    x	 [1] EXPLICIT MC1413.CL.&T ({MC1413.SS}{@i})
+}
+
+B ::= SEQUENCE {
+    i	 [0] IMPLICIT MC1413.CL.&id ({SS}),
+    x	 [1] EXPLICIT MC1413.CL.&T ({SS}{@i})
+}
+
+S2 MC1413.CL ::= {({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER })}
+
+C ::= SEQUENCE {
+    i	 [0] IMPLICIT CL.&id ({S2})
+}
+
+K ::= CLASS {
+    &o	 MC1413.CL,
+    &i	 MC1413.CL.&id,
+    &Set	 MC1413.CL
+}
+
+END

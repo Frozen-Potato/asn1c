@@ -3768,16 +3768,26 @@ asn1f_braced_mentions(const asn1p_value_t *v, const char *name) {
 	return 0;
 }
 
+/* The components of a braced SEQUENCE or SET value: their number (-1: not
+ * readable) and a list to free(), as long as the value has them. */
 static int
-parse_seq_value_comps(const asn1p_value_t *v, struct constr_comp_val *out,
-		      int max_out) {
+parse_seq_value_comps(const asn1p_value_t *v, struct constr_comp_val **outp) {
 	const char *p, *e, *start, *stop;
-	int count = 0, ret;
+	struct constr_comp_val *out = NULL;
+	int count = 0, cap = 0, ret;
 
+	*outp = NULL;
 	if(!unbrace_value(v, &p, &e)) return -1;
 	while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
 		const char *name_end = value_identifier_end(start, stop);
-		if(name_end == start || count == max_out) return -1;
+		if(name_end == start) { free(out); return -1; }
+		if(count == cap) {
+			struct constr_comp_val *t = realloc(out,
+				(size_t)(cap ? cap * 2 : 16) * sizeof(*out));
+			if(!t) { free(out); return -1; }
+			out = t;
+			cap = cap ? cap * 2 : 16;
+		}
 		out[count].name = start;
 		out[count].nlen = (size_t)(name_end - start);
 		name_end = skip_value_space(name_end, stop);
@@ -3785,7 +3795,9 @@ parse_seq_value_comps(const asn1p_value_t *v, struct constr_comp_val *out,
 		out[count].vlen = (size_t)(stop - name_end);
 		count++;
 	}
-	return ret < 0 ? -1 : count;
+	if(ret < 0) { free(out); return -1; }
+	*outp = out;
+	return count;
 }
 
 static int
@@ -3925,6 +3937,12 @@ done:
 }
 
 static int
+constr_val_wcomps_seq(arg_t *arg, asn1p_expr_t *gov_top,
+		      const asn1p_constraint_t *w, unsigned int first, int full,
+		      const struct constr_comp_val *comps, int ncomps,
+		      asn1p_module_t *vs_mod, int lineno);
+
+static int
 constr_val_satisfies_wcomps(arg_t *arg, asn1p_expr_t *gov_top,
 			    const asn1p_constraint_t *w,
 			    const asn1p_value_t *v,
@@ -3976,14 +3994,32 @@ constr_val_satisfies_wcomps(arg_t *arg, asn1p_expr_t *gov_top,
 
 	if(gov_top->expr_type == ASN_CONSTR_SEQUENCE
 	   || gov_top->expr_type == ASN_CONSTR_SET) {
-		struct constr_comp_val comps[64];
-		int ncomps, k;
-		asn1p_expr_t *m;
-		int flags = 0, idx = -1;
+		struct constr_comp_val *comps = NULL;
+		int ncomps;
+		int wres;
 
-		ncomps = parse_seq_value_comps(v, comps, 64);
+		ncomps = parse_seq_value_comps(v, &comps);
 		if(ncomps < 0)
 			return -1;
+		wres = constr_val_wcomps_seq(arg, gov_top, w, first, full,
+					     comps, ncomps, vs_mod, lineno);
+		free(comps);
+		return wres;
+	}
+	return 1;
+}
+
+/* WITH COMPONENTS against the named components of a SEQUENCE or SET value */
+static int
+constr_val_wcomps_seq(arg_t *arg, asn1p_expr_t *gov_top,
+		      const asn1p_constraint_t *w, unsigned int first, int full,
+		      const struct constr_comp_val *comps, int ncomps,
+		      asn1p_module_t *vs_mod, int lineno) {
+	{
+		int k;
+		unsigned int i;
+		asn1p_expr_t *m;
+		int flags = 0, idx = -1;
 
 		for(i = first; i < w->el_count; i++) {
 			const asn1p_constraint_t *nc = w->elements[i];
@@ -5376,15 +5412,75 @@ value_members_collect(asn1p_expr_t *holder, asn1p_expr_t *group, int *ext,
 	return 0;
 }
 
-/* The place of a component in the text of the type (the fixer moves the root after the second marker up) */
+/*
+ * The components of a type, by name and by place in the text of the type
+ * (the fixer moves the root after the second marker up): a value of a type
+ * of many components is checked in the time of a sort.
+ */
+struct value_index {
+	struct value_member *arr;
+	int n;
+	struct value_name { const char *name; int at; } *sorted;	/* by name */
+	int *pos;	/* the place in the text of the type, by index */
+};
+
+static void
+value_index_free(struct value_index *vi) {
+	free(vi->arr);
+	free(vi->sorted);
+	free(vi->pos);
+	memset(vi, 0, sizeof(*vi));
+}
+
 static int
-value_member_textual(const struct value_member *arr, int n, int at) {
-	int i, pos = 0;
-	for(i = 0; i < n; i++)
-		if(arr[i].rank < arr[at].rank
-		   || (arr[i].rank == arr[at].rank && i < at))
-			pos++;
-	return pos;
+value_index_cmp(const void *pa, const void *pb) {
+	return strcmp(((const struct value_name *)pa)->name,
+		      ((const struct value_name *)pb)->name);
+}
+
+/* 0 on success, -1 when the list is unknown (COMPONENTS OF, no memory) */
+static int
+value_index_build(asn1p_expr_t *gov_top, struct value_index *vi) {
+	int ext = 0, cap = 0, i, start[3] = { 0, 0, 0 }, cnt[3] = { 0, 0, 0 };
+
+	memset(vi, 0, sizeof(*vi));
+	if(value_members_collect(gov_top, NULL, &ext, &vi->arr, &vi->n, &cap)) {
+		value_index_free(vi);
+		return -1;
+	}
+	vi->sorted = malloc(((size_t)vi->n + 1) * sizeof(*vi->sorted));
+	vi->pos = malloc(((size_t)vi->n + 1) * sizeof(int));
+	if(!vi->sorted || !vi->pos) {
+		value_index_free(vi);
+		return -1;
+	}
+	for(i = 0; i < vi->n; i++) {
+		vi->sorted[i].name = vi->arr[i].m->Identifier;
+		vi->sorted[i].at = i;
+		cnt[vi->arr[i].rank]++;
+	}
+	start[1] = cnt[0];
+	start[2] = cnt[0] + cnt[1];
+	for(i = 0; i < vi->n; i++)
+		vi->pos[i] = start[vi->arr[i].rank]++;
+	qsort(vi->sorted, (size_t)vi->n, sizeof(*vi->sorted), value_index_cmp);
+	return 0;
+}
+
+/* The index in arr of the component of that name, -1 if there is none. */
+static int
+value_index_find(const struct value_index *vi, const char *name, size_t nlen) {
+	int lo = 0, hi = vi->n - 1;
+	while(lo <= hi) {
+		int mid = lo + (hi - lo) / 2;
+		const char *id = vi->sorted[mid].name;
+		size_t il = strlen(id);
+		int c = memcmp(id, name, il < nlen ? il : nlen);
+		if(!c && il != nlen) c = il < nlen ? -1 : 1;
+		if(c == 0) return vi->sorted[mid].at;
+		if(c < 0) lo = mid + 1; else hi = mid - 1;
+	}
+	return -1;
 }
 
 /*
@@ -5394,32 +5490,18 @@ value_member_textual(const struct value_member *arr, int n, int at) {
  * (X.680 25.13, 25.19, 25.20, 27.8, 27.9). 1 with value_fault_msg set.
  */
 static int
-seq_value_components_wrong(asn1p_expr_t *gov_top,
+seq_value_components_wrong(const struct value_index *vi,
 			   const struct constr_comp_val *comps, int ncomps,
 			   int is_set) {
-	struct value_member *arr = NULL;
-	int n = 0, cap = 0, ext = 0, k, i, last = -1, bad = 0;
+	const struct value_member *arr = vi->arr;
+	int n = vi->n, k, i, last = -1, bad = 0;
 	char *given;
 
-	if(ncomps < 0 || value_members_collect(gov_top, NULL, &ext, &arr, &n,
-					       &cap)) {
-		free(arr);
-		return 0;
-	}
+	if(ncomps < 0) return 0;
 	given = calloc((size_t)n + 1, 1);
-	if(!given) {
-		free(arr);
-		return 0;
-	}
+	if(!given) return 0;
 	for(k = 0; k < ncomps && !bad; k++) {
-		int at = -1;
-		for(i = 0; i < n; i++)
-			if(strlen(arr[i].m->Identifier) == comps[k].nlen
-			   && !memcmp(arr[i].m->Identifier, comps[k].name,
-				      comps[k].nlen)) {
-				at = i;
-				break;
-			}
+		int at = value_index_find(vi, comps[k].name, comps[k].nlen);
 		if(at < 0) {
 			snprintf(value_fault_msg, sizeof(value_fault_msg),
 				 "\"%.*s\" is not a component of the type "
@@ -5432,37 +5514,54 @@ seq_value_components_wrong(asn1p_expr_t *gov_top,
 				 "(X.680 %s)", arr[at].m->Identifier,
 				 is_set ? "27.9" : "25.20");
 			bad = 1;
-		} else if(!is_set && value_member_textual(arr, n, at) < last) {
+		} else if(!is_set && vi->pos[at] < last) {
 			snprintf(value_fault_msg, sizeof(value_fault_msg),
 				 "the component \"%s\" is not in the order of "
 				 "the type (X.680 25.20)", arr[at].m->Identifier);
 			bad = 1;
 		} else {
 			given[at] = 1;
-			if(!is_set) last = value_member_textual(arr, n, at);
+			if(!is_set) last = vi->pos[at];
 		}
 	}
-	for(i = 0; i < n && !bad; i++) {
-		asn1p_expr_t *m = arr[i].m;
-		int j, group_given = 0;
-		if(given[i] || (arr[i].ext == 1 && !arr[i].group)
-		   || (m->marker.flags & EM_OPTIONAL) == EM_OPTIONAL
-		   || m->marker.default_value)
-			continue;
-		if(arr[i].group) {
-			for(j = 0; j < n; j++)
-				if(given[j] && arr[j].group == arr[i].group)
-					group_given = 1;
-			if(!group_given) continue;
+	/* the members of the groups that have a value */
+	{
+		const asn1p_expr_t **gv = NULL;
+		int ng = 0, gcap = 0, g;
+		for(i = 0; i < n && !bad; i++) {
+			if(!given[i] || !arr[i].group) continue;
+			for(g = 0; g < ng && gv[g] != arr[i].group; g++)
+				;
+			if(g < ng) continue;
+			if(ng == gcap) {
+				const asn1p_expr_t **t = realloc(gv,
+					(size_t)(gcap ? gcap * 2 : 8) * sizeof(*gv));
+				if(!t) break;
+				gv = t;
+				gcap = gcap ? gcap * 2 : 8;
+			}
+			gv[ng++] = arr[i].group;
 		}
-		snprintf(value_fault_msg, sizeof(value_fault_msg),
-			 "the component \"%s\" has no value (X.680 %s)",
-			 m->Identifier,
-			 arr[i].group ? "25.13" : is_set ? "27.9" : "25.20");
-		bad = 1;
+		for(i = 0; i < n && !bad; i++) {
+			asn1p_expr_t *m = arr[i].m;
+			if(given[i] || (arr[i].ext == 1 && !arr[i].group)
+			   || (m->marker.flags & EM_OPTIONAL) == EM_OPTIONAL
+			   || m->marker.default_value)
+				continue;
+			if(arr[i].group) {
+				for(g = 0; g < ng && gv[g] != arr[i].group; g++)
+					;
+				if(g == ng) continue;
+			}
+			snprintf(value_fault_msg, sizeof(value_fault_msg),
+				 "the component \"%s\" has no value (X.680 %s)",
+				 m->Identifier,
+				 arr[i].group ? "25.13" : is_set ? "27.9" : "25.20");
+			bad = 1;
+		}
+		free(gv);
 	}
 	free(given);
-	free(arr);
 	return bad;
 }
 
@@ -5505,14 +5604,16 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 	}
 	if(gov_top->expr_type == ASN_CONSTR_SEQUENCE
 	   || gov_top->expr_type == ASN_CONSTR_SET) {
-		struct constr_comp_val comps[64];
-		int ncomps = parse_seq_value_comps(v, comps, 64);
-		int k;
-		if(!value_fault_no_names
-		   && seq_value_components_wrong(gov_top, comps, ncomps,
+		struct constr_comp_val *comps = NULL;
+		int ncomps = parse_seq_value_comps(v, &comps);
+		struct value_index vi;
+		int have_index = ncomps >= 0 && !value_index_build(gov_top, &vi);
+		int k, bad = 0;
+		if(have_index && !value_fault_no_names
+		   && seq_value_components_wrong(&vi, comps, ncomps,
 				gov_top->expr_type == ASN_CONSTR_SET))
-			return 1;
-		for(k = 0; k < ncomps; k++) {
+			bad = 1;
+		for(k = 0; k < ncomps && !bad; k++) {
 			char nbuf[128];
 			int flags = 0, idx = -1;
 			asn1p_expr_t *m;
@@ -5521,7 +5622,12 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 				continue;
 			memcpy(nbuf, comps[k].name, comps[k].nlen);
 			nbuf[comps[k].nlen] = '\0';
-			m = asn1f_inner_component(gov_top, nbuf, &flags, &idx);
+			{
+				int at = have_index ? value_index_find(&vi,
+					comps[k].name, comps[k].nlen) : -1;
+				m = at >= 0 ? vi.arr[at].m : asn1f_inner_component(
+					gov_top, nbuf, &flags, &idx);
+			}
 			m_ct = m ? (m->combined_constraints
 				    ? m->combined_constraints
 				    : m->constraints) : NULL;
@@ -5529,10 +5635,12 @@ check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 					comps[k].val, comps[k].vlen,
 					vs_mod, lineno)) {
 				value_fault_push(nbuf, strlen(nbuf));
-				return 1;
+				bad = 1;
 			}
 		}
-		return 0;
+		if(have_index) value_index_free(&vi);
+		free(comps);
+		return bad;
 	}
 	if(gov_top->expr_type == ASN_CONSTR_SEQUENCE_OF
 	   || gov_top->expr_type == ASN_CONSTR_SET_OF) {
@@ -6234,9 +6342,16 @@ asn1f_check_duplicate(arg_t *arg) {
 				continue;
 
 			/* resolve clash of Identifier in different modules */
+			/*
+			 * Modules with an OID are told apart by it (X.680 13.8),
+			 * the others by name (13.7). Modules of one name that
+			 * differ in the OID would give equal generated names:
+			 * the clash is reported.
+			 */
 			int oid_exist = (tmparg.expr->module->module_oid && arg->expr->module->module_oid);
-			if ((!oid_exist && strcmp(tmparg.expr->module->ModuleName, arg->expr->module->ModuleName)) ||
-				(oid_exist && !asn1p_oid_compare(tmparg.expr->module->module_oid, arg->expr->module->module_oid))) {
+			int same_name = !strcmp(tmparg.expr->module->ModuleName, arg->expr->module->ModuleName);
+			int same_oid = oid_exist && !asn1p_oid_compare(tmparg.expr->module->module_oid, arg->expr->module->module_oid);
+			if (same_oid || !same_name) {
 
 				tmparg.expr->_mark |= TM_NAMECLASH;
 				arg->expr->_mark |= TM_NAMECLASH;

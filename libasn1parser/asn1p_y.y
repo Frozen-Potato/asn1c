@@ -66,6 +66,7 @@ static void _fixup_anonymous_identifier(asn1p_expr_t *expr);
 static int wsyntx_reserved_word(const char *word);
 
 static asn1p_module_t *currentModule;
+static asn1p_ref_t *qualified_class_field(char *mod, char *cls, asn1p_ref_t *fields);
 #define	NEW_EXPR()	(asn1p_expr_new(yylineno, currentModule))
 
 extern int asn1p_name_line(const char *);
@@ -416,6 +417,7 @@ assignment_line(asn1p_expr_t *expr, const char *name) {
 %type	<a_oid_arc>		ObjectIdentifierElement
 %type	<a_expr>		BuiltinType
 %type	<a_type>		BasicTypeId
+%type	<a_type>		BasicTypeIdNotNull
 %type	<a_type>		BasicTypeId_UniverationCompatible
 %type	<a_type>		BasicString
 %type	<tv_opaque>		Opaque
@@ -1524,6 +1526,14 @@ ClassFieldTypeRef0:
 		$$->expr_type = A1TC_REFERENCE;
 		$$->meta_type = AMT_TYPEREF;
 	}
+	| TOK_capitalreference '.' TOK_capitalreference '.' ComplexTypeReferenceAmpList {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->reference = qualified_class_field($1, $3, $5);
+		checkmem($$->reference);
+		$$->expr_type = A1TC_REFERENCE;
+		$$->meta_type = AMT_TYPEREF;
+	}
 	| TOK_capitalreference '{' ActualParameterList '}' {
 		int ret;
 		asn1p_ref_t *ref = asn1p_ref_new(yylineno, currentModule);
@@ -1863,6 +1873,20 @@ ComplexTypeReference:
 			$$->components[0] = tmp_comp;
 		}
 	}
+	/*
+	 * An ObjectClassFieldType with the class of another module
+	 * (X.681 14.1, X.680 13.20): "M.CL.&id". The reference keeps CL and
+	 * the fields; the module is in via_module, where the lookup of the
+	 * class takes it.
+	 */
+	| TOK_typereference '.' TOK_capitalreference '.' ComplexTypeReferenceAmpList {
+		$$ = qualified_class_field($1, $3, $5);
+		checkmem($$);
+	}
+	| TOK_capitalreference '.' TOK_capitalreference '.' ComplexTypeReferenceAmpList {
+		$$ = qualified_class_field($1, $3, $5);
+		checkmem($$);
+	}
 	;
 
 ComplexTypeReferenceAmpList:
@@ -1924,15 +1948,13 @@ DefinedObjectClass:
 		asn1p_ref_add_component($$, $1, RLT_CAPITALS);
 		free($1);
 	}
-/*
-	| TypeRefName '.' TOK_capitalreference {
+	/* ExternalObjectClassReference (X.681 9.2, X.680 13.20): "M.CL" */
+	| TOK_capitalreference '.' TOK_capitalreference {
 		$$ = asn1p_ref_new(yylineno, currentModule);
-		asn1p_ref_add_component($$, $1, RLT_AmpUppercase);
 		asn1p_ref_add_component($$, $3, RLT_CAPITALS);
-		free($1);
+		$$->via_module = $1;
 		free($3);
 	}
-*/
 	;
 
 
@@ -2142,8 +2164,13 @@ OpaqueFirstToken:
     };
 
 BasicTypeId:
+	TOK_NULL { $$ = ASN_BASIC_NULL; }
+	| BasicTypeIdNotNull
+	;
+
+/* every one but NULL, which is also the value of the null type (X.680 51.3.1) */
+BasicTypeIdNotNull:
 	TOK_BOOLEAN { $$ = ASN_BASIC_BOOLEAN; }
-	| TOK_NULL { $$ = ASN_BASIC_NULL; }
 	| TOK_REAL { $$ = ASN_BASIC_REAL; }
 	| TOK_OCTET TOK_STRING { $$ = ASN_BASIC_OCTET_STRING; }
 	| TOK_OBJECT TOK_IDENTIFIER { $$ = ASN_BASIC_OBJECT_IDENTIFIER; }
@@ -2535,6 +2562,17 @@ ContainedSubtype:
 		checkmem($$);
 		asn1p_expr_free($1);
     }
+    /* Includes is empty for a built-in type that is not NULL (X.680 51.3.1) */
+    | BasicTypeIdNotNull optManyConstraints {
+		asn1p_expr_t *t = NEW_EXPR();
+		checkmem(t);
+		t->expr_type = $1;
+		t->meta_type = AMT_TYPE;
+		t->constraints = $2;
+		$$ = asn1p_value_fromtype(t);
+		checkmem($$);
+		asn1p_expr_free(t);
+    }
 	;
 
 /*
@@ -2686,6 +2724,23 @@ SimpleTableConstraint:
 		ct->value = asn1p_value_fromref(ref, 0);
 		CONSTRAINT_INSERT($$, ACT_CA_CRC, ct, 0);
 		free($2);
+	}
+	/* an object set of another module (X.682 10.3, X.680 13.20) */
+	| '{' TypeRefName '.' TypeRefName '}' {
+		asn1p_ref_t *ref = asn1p_ref_new(yylineno, currentModule);
+		asn1p_constraint_t *ct;
+		int ret;
+		ret = asn1p_ref_add_component(ref, $2, 0);
+		checkmem(ret == 0);
+		ret = asn1p_ref_add_component(ref, $4, 0);
+		checkmem(ret == 0);
+		ct = asn1p_constraint_new(yylineno, currentModule);
+		checkmem(ct);
+		ct->type = ACT_EL_VALUE;
+		ct->value = asn1p_value_fromref(ref, 0);
+		CONSTRAINT_INSERT($$, ACT_CA_CRC, ct, 0);
+		free($2);
+		free($4);
 	}
 	;
 
@@ -3072,6 +3127,26 @@ IdentifierAsValue:
 
 %%
 
+
+/*
+ * M.CL.&f1.&f2: the reference CL.&f1.&f2 of the class of the module M.
+ * Takes over mod, cls and fields.
+ */
+static asn1p_ref_t *
+qualified_class_field(char *mod, char *cls, asn1p_ref_t *ref) {
+	int ret;
+	struct asn1p_ref_component_s tmp_comp;
+	ret = asn1p_ref_add_component(ref, cls, RLT_CAPITALS);
+	if(ret) return NULL;
+	/* Move the last element in front, as ComplexTypeReference does */
+	tmp_comp = ref->components[ref->comp_count-1];
+	memmove(&ref->components[1], &ref->components[0],
+		sizeof(ref->components[0]) * (ref->comp_count - 1));
+	ref->components[0] = tmp_comp;
+	ref->via_module = mod;
+	free(cls);
+	return ref;
+}
 
 /*
  * Convert Xstring ('0101'B or '5'H) to the binary vector.

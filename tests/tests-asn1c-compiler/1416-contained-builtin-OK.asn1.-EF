@@ -1,0 +1,58 @@
+M1416 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+T1 ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"))
+
+T2 ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"))
+
+T3 ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic") | (SETTINGS "Basic=Interval Interval-type=D"))
+
+T4 ::= TIME (ALL EXCEPT (SETTINGS "Basic=Time Time=HMS Local-or-UTC=L"))
+
+T5 ::= TIME ((SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L"),...)
+
+I1 ::= INTEGER ((0..5))
+
+I2 ::= INTEGER ((0..5))
+
+I3 ::= INTEGER ((0..5) EXCEPT (2))
+
+I4 ::= INTEGER (((0..9) ^ (3..20)) | 100)
+
+I5 ::= INTEGER ( INTEGER)
+
+R1 ::= REAL ((0..5))
+
+S1 ::= IA5String ( NumericString)
+
+S2 ::= IA5String ((SIZE(1..4)))
+
+S3 ::= IA5String (FROM( NumericString))
+
+O1 ::= OCTET STRING ((SIZE(2)))
+
+B1 ::= BIT STRING ((SIZE(4)))
+
+E1 ::= ENUMERATED {
+    a(0),
+    b(1)
+} ( ENUMERATED)
+
+N1 ::= NULL ( NULL)
+
+SQ ::= SEQUENCE {
+    a	 [0] IMPLICIT INTEGER ((1..3)),
+    b	 [1] IMPLICIT TIME ((SETTINGS "Basic=Interval Interval-type=D"))
+}
+
+SO ::= SEQUENCE OF INTEGER ((0..7))
+
+D ::= DURATION
+
+J ::= INTEGER (0..5)
+
+T6 ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"))
+
+I6 ::= INTEGER ((0..5))
+
+END

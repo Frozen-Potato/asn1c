@@ -256,7 +256,7 @@ table_object_set(void) {
 	const char *s1, *s2 = "", *s3 = "";
 	char *tupletext = NULL;
 	int t2_closed = 0;
-	int t4 = 0, t4_brace = 0;
+	int t4 = 0, t4_brace = 0, t4_op = 0;
 	YYSTYPE lv4;
 	char *text4 = NULL;
 	YYSTYPE none;
@@ -309,10 +309,25 @@ table_object_set(void) {
 				 */
 				t4 = asn1p_lex_raw();
 				lv4 = asn1p_lval;
+				if(t4 == '}') {
+					/* "{ M.Set }": a defined set of another module */
+					q_push(t1, &lv1);
+					q_push(t2, &lv2);
+					q_push(t3, &lv3);
+					q_push(t4, &lv4);
+					free(raw1);
+					free(raw2);
+					free(raw3);
+					return '{';
+				}
 				if(t4 == '{') {
 					t4_brace = 1;
 				} else if(t4 == TOK_tuple || t4 == TOK_quadruple) {
 					text4 = strdup(asn1p_lexer_yytext());
+				} else if(token_text(t4, &lv4)) {
+					/* "{ M.A | B }": an operator of the set follows */
+					text4 = strdup(token_text(t4, &lv4));
+					t4_op = 1;
 				}
 			}
 		}
@@ -401,7 +416,8 @@ table_object_set(void) {
 		q_push(TOK_BY, &none);
 		q_push('{', &none);
 		q_push(TOK_opaque, &lv);
-		if(t4 && !t4_brace && !(t4 == TOK_tuple || t4 == TOK_quadruple))
+		if(t4 && !t4_brace && !t4_op
+		   && !(t4 == TOK_tuple || t4 == TOK_quadruple))
 			q_push(t4, &lv4);
 	}
 	objset_open = 1;

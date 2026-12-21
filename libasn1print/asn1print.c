@@ -291,6 +291,7 @@ asn1print_ref(const asn1p_ref_t *ref, enum asn1print_flags flags) {
 
 	(void)flags;	/* Unused argument */
 
+	if(ref->via_module) safe_printf("%s.", ref->via_module);
 	for(size_t cc = 0; cc < ref->comp_count; cc++) {
 		if(cc) safe_printf(".");
 		safe_printf("%s", ref->components[cc].name);

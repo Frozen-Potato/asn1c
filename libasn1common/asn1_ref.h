@@ -40,6 +40,7 @@ typedef struct asn1p_ref_s {
 	size_t comp_size;	/* Number of allocated structures */
 
 	struct asn1p_module_s *module;	/* Defined in module */
+	char *via_module;	/* "M" of "M.CL.&f": CL is looked up in module M */
 	int _lineno;	/* Number of line in the file */
 } asn1p_ref_t;
 

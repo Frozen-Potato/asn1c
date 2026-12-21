@@ -1051,6 +1051,29 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
         }
         ct_expr = rtype->combined_constraints;
         if(!ct_expr && !settings) return 0;
+    } else if(ct->containedSubtype->type == ATV_TYPE
+              && ct->containedSubtype->value.v_type
+              && ct->containedSubtype->value.v_type->meta_type == AMT_TYPE
+              && !ct->containedSubtype->value.v_type->rhs_pspecs) {
+        /*
+         * A built-in type written in place (X.680 51.3.1, "Includes" may be
+         * empty): its values are those of a type assignment of the same
+         * type, which a reference to it would name.
+         */
+        arg_t tmparg;
+
+        rtype = ct->containedSubtype->value.v_type;
+        tmparg = *arg;
+        tmparg.expr = rtype;
+        tmparg.mod = rtype->module ? rtype->module : arg->mod;
+        ret = asn1constraint_pullup(&tmparg);
+        if(ret) return ret;
+        if(etype == ASN_BASIC_TIME) {
+            const char *tset = asn1f_time_type_settings(rtype->expr_type);
+            if(tset) settings = tset;
+        }
+        ct_expr = rtype->combined_constraints;
+        if(!ct_expr && !settings) return 0;
     } else {
         FATAL("Unsupported constraint kind %s at line %d",
               asn1f_printable_value(ct->containedSubtype), ct->_lineno);

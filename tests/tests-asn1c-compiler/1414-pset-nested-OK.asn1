@@ -1,0 +1,39 @@
+-- Row 518: an instance of a parameterized object set is the actual parameter
+-- of another instance (X.683 8.1, 9.2), in an object set assignment and in a
+-- table constraint, to any depth, beside a set, an object and an
+-- imported instance; the table is the one of the set written out.
+M1414a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+	OX CL ::= { { &id 9, &T OCTET STRING } }
+	PX { CL : Set } CL ::= { Set }
+END
+
+M1414 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS CL FROM M1414a OX FROM M1414a PX FROM M1414a;
+	OA CL ::= { { &id 1, &T BOOLEAN } | { &id 2, &T INTEGER } }
+	OB CL ::= { { &id 3, &T NULL } }
+	PS { CL : Set } CL ::= { Set, ... }
+	PU { CL : Set } CL ::= { Set }
+	PT { CL : Set1, CL : Set2 } CL ::= { Set1 | Set2 }
+	PV { INTEGER : n, CL : Set } CL ::= { Set | { &id n, &T REAL } }
+	S1 CL ::= { PS{PU{OA}} }
+	S2 CL ::= { PS{PU{PU{OA}}} }
+	S3 CL ::= { PT{PU{OA}, PS{OB}} }
+	S4 CL ::= { PT{PU{OA}, { OB | PU{OA} }} }
+	S5 CL ::= { PV{7, PU{OA}} }
+	S6 CL ::= { PT{OA, PU{PS{PU{OB}}}} }
+	S7 CL ::= { PU{PX{OX}} }
+	A ::= SEQUENCE { id CL.&id({S1}), v CL.&T({S1}{@id}) }
+	B ::= SEQUENCE { id CL.&id({S2}), v CL.&T({S2}{@id}) }
+	C ::= SEQUENCE { id CL.&id({S3}), v CL.&T({S3}{@id}) }
+	D ::= SEQUENCE { id CL.&id({S4}), v CL.&T({S4}{@id}) }
+	E ::= SEQUENCE { id CL.&id({S5}), v CL.&T({S5}{@id}) }
+	F ::= SEQUENCE { id CL.&id({S6}), v CL.&T({S6}{@id}) }
+	G ::= SEQUENCE { id CL.&id({S7}), v CL.&T({S7}{@id}) }
+	-- the same in a table constraint
+	H ::= SEQUENCE { id CL.&id({ PS{PU{OA}} }) }
+	K ::= SEQUENCE { id CL.&id({ PT{PU{OA}, PU{PU{OB}}} }) }
+	L ::= SEQUENCE { id CL.&id({ PS{PU{OA}} | OB }) }
+	M ::= SEQUENCE { id CL.&id({ PU{PX{OX}} }) }
+END

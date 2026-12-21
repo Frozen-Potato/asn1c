@@ -757,7 +757,8 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 			rarg->resolved_name = ref->components[ref->comp_count - 1].name;
 		} else if(expr->meta_type == AMT_VALUESET) {
 			asn1p_constraint_t *ct = expr->constraints;
-			if(ct->type == ACT_EL_TYPE) {
+			if(ct->type == ACT_EL_TYPE
+			   && ct->containedSubtype->value.v_type->reference) {
 				asn1p_ref_t *ref = ct->containedSubtype->value.v_type->reference;
 				rarg->resolved_name = ref->components[ref->comp_count - 1].name;
 			}

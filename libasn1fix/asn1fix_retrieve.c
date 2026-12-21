@@ -243,7 +243,8 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
 	}
 
 	if(ref->comp_count == 1) {
-		modulename = NULL;
+		/* "M.CL.&f": the class CL of module M (X.681 14.1) */
+		modulename = ref->via_module;
 		identifier = ref->components[0].name;
 	} else if(ref->comp_count == 2
 		&& ref->components[1].name[0] != '&') {
@@ -266,7 +267,7 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
 		return NULL;
 	}
 
-    if(modulename) {
+    if(modulename && !ref->via_module) {
         /*
          * The modulename is specified inside this reference.
          * To avoid recursion, reformat the reference

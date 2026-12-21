@@ -1,0 +1,76 @@
+M1415 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	 ANY
+}
+
+o1 CL ::= { &id 1, &T BOOLEAN }
+
+OA CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
+
+P{CL:S} ::= CL (CONSTRAINED BY { --PSET-- S  })
+
+Q{CL:S} ::= CL (CONSTRAINED BY { --PSET-- S , ... })
+
+S1 CL ::= { P{{OA}}}
+
+S2 CL ::= { P{{ o1 | { &id 5, &T NULL } }}}
+
+S3 CL ::= { P{{OA}} | { &id 1, &T BOOLEAN }}
+
+S4 CL ::= { P{{OA, ...}}}
+
+S5 CL ::= { Q{{OA}},...}
+
+A ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-15-1}),
+    v	 [1] EXPLICIT CL.&T ({S1}{@id})
+}
+
+B ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-16-2})
+}
+
+C ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-17-3})
+}
+
+D ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-18-4})
+}
+
+E ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-19-5})
+}
+
+F ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-20-6})
+}
+
+G ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-21-7})
+}
+
+H ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-23-8})
+}
+
+ObjectSet-15-1 CL ::= {(({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))}
+
+ObjectSet-16-2 CL ::= {({ &id 1, &T BOOLEAN } | { &id 5, &T NULL })}
+
+ObjectSet-17-3 CL ::= {((({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))) | { &id 1, &T BOOLEAN }}
+
+ObjectSet-18-4 CL ::= { P{{OA, ...}}}
+
+ObjectSet-19-5 CL ::= { Q{{OA}},...}
+
+ObjectSet-20-6 CL ::= {...,(({ &id 1, &T BOOLEAN }))}
+
+ObjectSet-21-7 CL ::= {(({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))}
+
+ObjectSet-23-8 CL ::= {(({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))}
+
+END

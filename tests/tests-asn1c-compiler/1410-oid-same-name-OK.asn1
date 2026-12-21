@@ -1,0 +1,21 @@
+-- Row 516: modules with an OBJECT IDENTIFIER are told apart by it
+-- (X.680 13.7, 13.8): the types of one name in two of them are not a name
+-- clash, and a symbol of either one is named with its module (13.20).
+M1410a { 1 2 3 1 } DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	Pr ::= INTEGER (10..20)
+END
+
+M1410b { iso(1) 2 3 3 } DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	Pr ::= INTEGER (1..5)
+END
+
+M1410c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	Pr ::= INTEGER (100..200)
+END
+
+M1410d DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS Pr FROM M1410a { 1 2 3 1 } Pr FROM M1410b { iso(1) 2 3 3 };
+	X ::= SEQUENCE { a M1410a.Pr, b M1410b.Pr, c M1410c.Pr }
+END

@@ -1,0 +1,9 @@
+-- Row 516: { iso(1) 2 3 } and { 1 2 3 } are the same object identifier
+-- (X.680 13.8): two modules cannot have it.
+M1411a { iso(1) 2 3 } DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	A ::= INTEGER
+END
+
+M1411b { 1 2 3 } DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	B ::= INTEGER
+END

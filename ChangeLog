@@ -1,4 +1,16 @@
 0.9.30-go.30:
+    * Fixed: asn1fix, asn1p: modules told apart by their OBJECT IDENTIFIER may
+      define types of one name (generated as `M1_Pr`, `M3_Pr`); `M3.CL.&id`,
+      `M3.CL` and `{ M3.Set }` name the class and the object set of another
+      module; an instance of a parameterized object set is the actual parameter
+      of another instance and may have its actual set in braces in a table
+      constraint; a built-in type is the type of a contained subtype constraint
+      (`TIME (INCLUDES DURATION)`, `INTEGER (INTEGER (0..5))`); the value of a
+      SEQUENCE or SET of more than 64 components is checked for missing
+      components (KNOWN-ISSUES rows 516, 518, 519, 520, 521, 530). Tests
+      71-duplicate-types-SE and 97-type-identifier-SW now give the second module
+      the name of the first, so they keep their error and warning for X.680 13.7
+      (a module name is used once). Test: check-1410.
     * Fixed: asn1c, Go backend: the alternative of the value union of an open
       type (`v C.&Type({S}{@id})`) is a pointer (ATF_POINTER) whenever its
       type can contain the type that has the open type again, by any path:

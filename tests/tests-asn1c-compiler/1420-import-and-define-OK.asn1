@@ -1,0 +1,13 @@
+-- Row 517: a name that is imported and defined in the module is allowed
+-- (X.680 13.20): the imported symbol is only used in an external reference
+-- (M1420a.Pr), the bare name is the definition of the module.
+M1420a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	EXPORTS ALL;
+	Pr ::= INTEGER (1..5)
+END
+
+M1420b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	IMPORTS Pr FROM M1420a;
+	Pr ::= INTEGER (7..9)
+	X ::= SEQUENCE { a Pr, b M1420a.Pr }
+END

@@ -1,0 +1,103 @@
+M1414a DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	 ANY
+}
+
+OX CL ::= {{ &id 9, &T OCTET STRING }}
+
+PX{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  })
+
+END
+
+M1414 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+OA CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
+
+OB CL ::= {{ &id 3, &T NULL }}
+
+PS{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set , ... })
+
+PU{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  })
+
+PT{CL:Set1, CL:Set2} ::= CL (CONSTRAINED BY { --PSET-- Set1  | Set2 })
+
+PV{INTEGER:n, CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  | { &id n, &T REAL } })
+
+S1 CL ::= { PS{ PU{ OA}}}
+
+S2 CL ::= { PS{ PU{ PU{ OA}}}}
+
+S3 CL ::= { PT{ PU{ OA},  PS{ OB}}}
+
+S4 CL ::= { PT{ PU{ OA}, { OB | PU{OA} }}}
+
+S5 CL ::= { PV{7,  PU{ OA}}}
+
+S6 CL ::= { PT{ OA,  PU{ PS{ PU{ OB}}}}}
+
+S7 CL ::= { PU{ PX{ OX}}}
+
+A ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S1}),
+    v	 [1] EXPLICIT CL.&T ({S1}{@id})
+}
+
+B ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S2}),
+    v	 [1] EXPLICIT CL.&T ({S2}{@id})
+}
+
+C ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S3}),
+    v	 [1] EXPLICIT CL.&T ({S3}{@id})
+}
+
+D ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S4}),
+    v	 [1] EXPLICIT CL.&T ({S4}{@id})
+}
+
+E ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S5}),
+    v	 [1] EXPLICIT CL.&T ({S5}{@id})
+}
+
+F ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S6}),
+    v	 [1] EXPLICIT CL.&T ({S6}{@id})
+}
+
+G ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({S7}),
+    v	 [1] EXPLICIT CL.&T ({S7}{@id})
+}
+
+H ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-35-1})
+}
+
+K ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-36-2})
+}
+
+L ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-37-3})
+}
+
+M ::= SEQUENCE {
+    id	 [0] IMPLICIT CL.&id ({ObjectSet-38-4})
+}
+
+ObjectSet-35-1 CL ::= { PS{ PU{ OA}}}
+
+ObjectSet-36-2 CL ::= {(((({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER })))) | (((((({ &id 3, &T NULL }))))))}
+
+ObjectSet-37-3 CL ::= { PS{ PU{ OA}} | ({ &id 3, &T NULL })}
+
+ObjectSet-38-4 CL ::= {(((({ &id 9, &T OCTET STRING }))))}
+
+END

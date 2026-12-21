@@ -313,10 +313,18 @@ time_contained(arg_t *arg, const asn1p_constraint_t *ct,
 		ref = sub->value.reference;
 	else if(sub && sub->type == ATV_TYPE && sub->value.v_type)
 		ref = sub->value.v_type->reference;
-	if(!ref) return 0;
-	type = asn1f_lookup_symbol(arg, arg->expr->rhs_pspecs, ref);
-	if(!type) return 0;
-	term = WITH_MODULE(type->module, asn1f_find_terminal_type(arg, type));
+	if(ref) {
+		type = asn1f_lookup_symbol(arg, arg->expr->rhs_pspecs, ref);
+		if(!type) return 0;
+		term = WITH_MODULE(type->module,
+				   asn1f_find_terminal_type(arg, type));
+	} else if(sub && sub->type == ATV_TYPE && sub->value.v_type
+		  && sub->value.v_type->meta_type == AMT_TYPE) {
+		/* a built-in type written in place (X.680 51.3.1) */
+		term = sub->value.v_type;
+	} else {
+		return 0;
+	}
 	if(!term || term->expr_type == etype
 	   || asn1f_time_kind(term->expr_type) < 0
 	   || term->expr_type == ASN_BASIC_TIME || etype == ASN_BASIC_TIME)
