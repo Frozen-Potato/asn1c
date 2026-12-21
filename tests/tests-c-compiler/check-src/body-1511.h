@@ -11,7 +11,7 @@
 #include <Named.h>
 #include <Wide.h>
 #include <Nested.h>
-#include <Real.h>
+#include <RealMM.h>
 #include <Oct.h>
 #include <Ia5.h>
 #include <Bits.h>
@@ -53,7 +53,7 @@ main(void) {
 	assert(rt_values(&asn_DEF_Three2, 50) > 10);
 	assert(rt_values(&asn_DEF_Wide, 50) > 10);
 	assert(rt_values(&asn_DEF_Nested, 50) > 10);
-	assert(rt_values(&asn_DEF_Real, 50) > 10);
+	assert(rt_values(&asn_DEF_RealMM, 50) > 10);
 	assert(rt_values(&asn_DEF_Oct, 50) > 10);
 	assert(rt_values(&asn_DEF_Ia5, 50) > 10);
 	assert(rt_values(&asn_DEF_Bits, 50) > 10);

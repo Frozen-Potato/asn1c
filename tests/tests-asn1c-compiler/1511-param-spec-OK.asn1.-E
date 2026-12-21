@@ -38,7 +38,7 @@ Nest{T} ::= MinMax{ T, 2}
 
 Nested ::= Nest{ INTEGER}
 
-Real ::= MinMax{ REAL, 1}
+RealMM ::= MinMax{ REAL, 1}
 
 Oct ::= Str{ OCTET STRING, 5}
 
