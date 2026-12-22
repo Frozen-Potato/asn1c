@@ -3012,6 +3012,43 @@ asn_REAL_wcomps_REAL(const REAL_t *st, const asn_REAL_wcomps_t *set) {
                                    : (ASN_REAL_WC_BASE2 | ASN_REAL_WC_BASE10));
 }
 
+/*
+ * strtod() of an ISO 6093 number, whose decimal mark is a full stop, also
+ * where the locale of the program has another one. *end_ok is 0 if the whole
+ * text is not a number.
+ */
+static double
+REAL__strtod_iso6093(const char *s, int *end_ok) {
+	char *endptr = 0;
+	double d = strtod(s, &endptr);
+
+	if(*endptr == '.') {
+		char radix[16];	/* "0", the radix of the locale, "5" */
+		size_t head = (size_t)(endptr - s);
+		size_t len, rlen;
+		char *copy;
+
+		snprintf(radix, sizeof(radix), "%.1f", 0.5);
+		rlen = strlen(radix);
+		if(rlen > 2) {
+			rlen -= 2;
+			len = strlen(s);
+			copy = (char *)MALLOC(len + rlen);
+			if(copy) {
+				memcpy(copy, s, head);
+				memcpy(copy + head, radix + 1, rlen);
+				memcpy(copy + head + rlen, s + head + 1, len - head);
+				d = strtod(copy, &endptr);
+				*end_ok = (*endptr == '\0');
+				FREEMEM(copy);
+				return d;
+			}
+		}
+	}
+	*end_ok = (*endptr == '\0');
+	return d;
+}
+
 int
 asn_REAL2double(const REAL_t *st, double *dbl_value) {
 	unsigned int octv;
@@ -3063,7 +3100,7 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 		 */
 		double d;
 		char *source = 0;
-		char *endptr;
+		int end_ok;
 		int used_malloc = 0;
 
 		if(octv == 0 || (octv & 0x3C)) {
@@ -3095,9 +3132,8 @@ asn_REAL2double(const REAL_t *st, double *dbl_value) {
 			source = (char *)&st->buf[1];
 		}
 
-		endptr = source;
-		d = strtod(source, &endptr);
-		if(*endptr != '\0') {
+		d = REAL__strtod_iso6093(source, &end_ok);
+		if(!end_ok) {
 			/* Format is not consistent with ISO 6093 */
 			if(used_malloc) FREEMEM(source);
 			errno = EINVAL;

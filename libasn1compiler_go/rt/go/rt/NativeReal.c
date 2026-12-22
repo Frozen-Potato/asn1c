@@ -97,6 +97,29 @@ ssize_t NativeReal__set(const asn_TYPE_descriptor_t *td, void **sptr,
                                double d);
 
 /*
+ * The contents octets of the value d of the type td: base 2 (X.690 8.5.7),
+ * or, for a type of base 10 values, the NR3 form of X.690 11.3.2 with the
+ * shortest digits that read back as the same value. Zeros, infinities and
+ * NOT-A-NUMBER have no base (X.690 8.5.2, 8.5.3, 8.5.9).
+ */
+static int
+NativeReal__to_REAL(const asn_TYPE_descriptor_t *td, REAL_t *st, double d) {
+    const asn_jer_constraints_t *cts = td->encoding_constraints.jer_constraints;
+
+    if(cts && (cts->flags & ASN_JER_REAL_ENCODE_BASE10) && d != 0.0
+       && d - d == 0.0) {
+        char text[64];    /* 17 digits need 49 */
+        /* The digits of the double also for a float, which is decoded only
+         * from text that reads back as the very double of it */
+        ssize_t len = REAL__format_shortest(text, sizeof(text), d, 0,
+                                            REAL_FMT_XER_CANONICAL);
+        if(len < 0) return -1;
+        return asn_REAL_set_decimal(st, text, (size_t)len);
+    }
+    return asn_double2REAL(st, d);
+}
+
+/*
  * Decode REAL type.
  */
 asn_dec_rval_t
@@ -203,7 +226,7 @@ NativeReal_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	/* Prepare a temporary clean structure */
 	memset(&tmp, 0, sizeof(tmp));
 
-    if(asn_double2REAL(&tmp, d))
+    if(NativeReal__to_REAL(td, &tmp, d))
         ASN__ENCODE_FAILED;
 
     /* Encode a fake REAL */
@@ -271,7 +294,7 @@ NativeReal_encode_uper(const asn_TYPE_descriptor_t *td,
 	/* Prepare a temporary clean structure */
 	memset(&tmp, 0, sizeof(tmp));
 
-	if(asn_double2REAL(&tmp, d))
+	if(NativeReal__to_REAL(td, &tmp, d))
 		ASN__ENCODE_FAILED;
 	
 	/* Encode a DER REAL */
@@ -330,7 +353,7 @@ NativeReal_encode_aper(const asn_TYPE_descriptor_t *td,
 	/* Prepare a temporary clean structure */
 	memset(&tmp, 0, sizeof(tmp));
 
-	if(asn_double2REAL(&tmp, d))
+	if(NativeReal__to_REAL(td, &tmp, d))
 		ASN__ENCODE_FAILED;
 
 	/* Encode a DER REAL */
@@ -453,7 +476,7 @@ NativeReal_encode_oer(const asn_TYPE_descriptor_t *td,
         /* Prepare a temporary clean structure */
         memset(&tmp, 0, sizeof(tmp));
 
-        if(asn_double2REAL(&tmp, d)) {
+        if(NativeReal__to_REAL(td, &tmp, d)) {
             ASN__ENCODE_FAILED;
         }
 

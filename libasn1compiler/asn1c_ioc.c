@@ -1084,6 +1084,8 @@ static int
 ioc_type_has_own_descriptor(arg_t *arg, asn1p_expr_t *t) {
     return (t->expr_type & ASN_CONSTR_MASK)
            || t->expr_type == ASN_BASIC_ENUMERATED
+           /* its encoders need to know that the base is 10 (row 572) */
+           || asn1c_inline_real_base10(arg, t)
            /* its decoders need the size lower bound (row 545) */
            || asn1c_inline_named_bits_padded(arg, t);
 }

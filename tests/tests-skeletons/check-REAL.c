@@ -9,6 +9,8 @@
 #endif
 
 #include <REAL.h>
+#include <NativeReal.h>
+#include <locale.h>
 
 /*
  * Not the C library's isnan() and isinf(): mingw-w64's are inline functions
@@ -737,6 +739,70 @@ check_binary_encoding() {
 	  check_binary_exact(2.225073858507201e-308, e, sizeof(e)); }
 }
 
+/*
+ * A NativeReal whose type is of base 10 values only (the generator sets
+ * ASN_JER_REAL_ENCODE_BASE10) is encoded in NR3 (X.690 11.3.2); zeros and the
+ * special values have no base and keep their octets.
+ */
+static const asn_NativeReal_specifics_t base10_float_specs = { sizeof(float) };
+static const asn_jer_constraints_t base10_flag = {
+    -1, 0, ASN_JER_REAL_ENCODE_BASE10, 0, 0 };
+
+static void
+check_base10_one(int is_float, double d, const char *contents, size_t len) {
+    asn_TYPE_descriptor_t td = asn_DEF_NativeReal;
+    uint8_t der[64];
+    asn_enc_rval_t er;
+    float f = (float)d;
+    void *back = 0;
+    asn_dec_rval_t rv;
+
+    td.encoding_constraints.jer_constraints = &base10_flag;
+    if(is_float) td.specifics = &base10_float_specs;
+    er = der_encode_to_buffer(&td, is_float ? (void *)&f : (void *)&d,
+                              der, sizeof(der));
+    assert(er.encoded == (ssize_t)len + 2);
+    assert(der[0] == 9 && der[1] == len);
+    assert(memcmp(der + 2, contents, len) == 0);
+    rv = ber_decode(0, &td, &back, der, (size_t)er.encoded);
+    assert(rv.code == RC_OK);
+    if(is_float)
+        assert(memcmp(back, &f, sizeof(f)) == 0);
+    else
+        assert(memcmp(back, &d, sizeof(d)) == 0);
+    free(back);
+}
+
+static void
+check_base10_native(void) {
+    double zero = 0.0;
+    check_base10_one(0, 1.5, "\003" "15.E-1", 7);
+    check_base10_one(0, -1000000.0, "\003" "-1.E6", 6);
+    check_base10_one(0, 0.1, "\003" "1.E-1", 6);
+    check_base10_one(0, 1.0, "\003" "1.E+0", 6);
+    check_base10_one(0, DBL_MAX, "\003" "17976931348623157.E292", 23);
+    check_base10_one(0, DBL_TRUE_MIN, "\003" "5.E-324", 8);
+    /* a float is written with the digits of its double, so that it reads */
+    check_base10_one(1, 0.1f, "\003" "10000000149011612.E-17", 23);
+    check_base10_one(0, zero, "", 0);
+    check_base10_one(0, -zero, "\103", 1);
+    check_base10_one(0, 1.0 / zero, "\100", 1);
+    check_base10_one(0, -1.0 / zero, "\101", 1);
+    {	/* decoded where the locale writes a comma, if there is one */
+        static uint8_t nr3[] = "\003" "15.E-1";
+        REAL_t st;
+        double d = 0;
+        int ret;
+        if(setlocale(LC_NUMERIC, "de_DE.UTF-8")) {
+            st.buf = nr3;
+            st.size = 7;
+            ret = asn_REAL2double(&st, &d);
+            setlocale(LC_NUMERIC, "C");
+            assert(ret == 0 && d == 1.5);
+        }
+    }
+}
+
 int
 main() {
 	REAL_t rn;
@@ -839,5 +905,7 @@ main() {
 	check_xer(1, -0.0000000000000000000001);
 
 	ASN_STRUCT_RESET(asn_DEF_REAL, &rn);
+	check_base10_native();
+
 	return 0;
 }

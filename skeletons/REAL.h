@@ -105,6 +105,13 @@ ssize_t REAL__jer_dump(double d, int is_float, asn_app_consume_bytes_f *cb,
  */
 #define ASN_JER_REAL_BASE10_ONLY 0x01u
 #define ASN_JER_REAL_BASE2_ONLY  0x02u
+/*
+ * The values of a REAL held as a float or double are base 10 values (X.680
+ * 21.5): DER, OER and PER write a finite non-zero one in base 10 (X.690 8.5.4,
+ * X.691 15.1), in the form of X.690 11.3.2. Read from the constraints of the
+ * type descriptor; set with and without JER support.
+ */
+#define ASN_JER_REAL_ENCODE_BASE10 0x80u
 
 /*
  * Convert between native double type and REAL representation (DER).

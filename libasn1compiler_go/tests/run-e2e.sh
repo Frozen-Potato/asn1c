@@ -1258,6 +1258,31 @@ run_wide_real() {
     ) || { echo "run-e2e: wide REAL: go test failed" >&2; return 1; }
 }
 
+# A REAL of base 10 values only is written in base 10 by the C code that Go
+# calls (KNOWN-ISSUES row 572): realb10.asn.
+run_real_base10() {
+    work="$tmp/realb10-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: REAL of base 10 only =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" realb10.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: base 10 REAL: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/realb10_test.go" "$work/go/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: base 10 REAL: go test failed" >&2; return 1; }
+}
+
 run_class_field_default() {
     work="$tmp/class-field-dflt-go"
     mkdir -p "$work/c"
@@ -1500,6 +1525,7 @@ run_cycle
 run_cycle3
 run_wide_real_id
 run_wide_real
+run_real_base10
 run_class_field_default
 run_wide_enum
 run_named_num_id

@@ -1,4 +1,9 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): asn1c: without -fwide-types, a REAL whose base is
+      constrained to 10 only is written in base 10 (NR3) by DER, OER, UPER and
+      APER; it was written in binary base 2 (X.690 8.5.4, X.691 15.1). Base 2
+      data still decodes, and decimal REAL data is read under a locale with a
+      decimal comma (KNOWN-ISSUES row 572). Test: check-1593.
     * Fixed: asn1c: -P exits with the code of the run without -P (70) when it
       prints name clashes; it exited 0. The output is unchanged; with -P -Fgo
       no Go tree is written then (KNOWN-ISSUES row 562). Test: check-1590.

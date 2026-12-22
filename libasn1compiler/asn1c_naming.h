@@ -37,6 +37,10 @@ const char *c_names_format(struct c_names); /* For debugging */
 
 /* asn1c_C.c: a BIT STRING written in a member needs a descriptor of its own */
 int asn1c_inline_named_bits_padded(arg_t *arg, asn1p_expr_t *expr);
+/* A REAL held as a float or double whose values are of base 10 only, and one
+ * written in place that needs a descriptor of its own for it (asn1c_C.c). */
+int asn1c_real_base10(arg_t *arg, asn1p_expr_t *expr);
+int asn1c_inline_real_base10(arg_t *arg, asn1p_expr_t *expr);
 
 /*
  * Returns 0 if no C name clashes have been encountered.

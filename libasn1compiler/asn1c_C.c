@@ -1471,6 +1471,10 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		    && asn1c_type_fits_long(arg, fe) == FL_FITS_UNSIGN)
 		|| (fe->expr_type == ASN_BASIC_REAL
 		    && asn1c_REAL_fits(arg, fe) == RL_FITS_FLOAT32)
+		|| asn1c_inline_real_base10(arg, fe)
+		/* the member's own constraint (CL.&real (...)) */
+		|| (fe->expr_type == ASN_BASIC_REAL && memb->constraints
+		    && asn1c_real_base10(arg, memb))
 		|| asn1c_inline_named_bits_padded(arg, fe)) ? fe : NULL;
 }
 
@@ -1576,6 +1580,8 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	/* A float-narrowed REAL likewise (NativeReal with specifics). */
 	|| (memb->expr_type == ASN_BASIC_REAL
 		&& asn1c_REAL_fits(arg, memb) == RL_FITS_FLOAT32)
+	/* and one of base 10 values only */
+	|| asn1c_inline_real_base10(arg, memb)
 	/* a named-bit BIT STRING with a size lower bound likewise */
 	|| asn1c_inline_named_bits_padded(arg, memb)
 	|| class_field_own_type(arg, memb)) {
@@ -1999,6 +2005,7 @@ gdef_has_global_desc(arg_t *arg, asn1p_expr_t *e) {
 		   && asn1c_type_fits_long(arg, e) == FL_FITS_UNSIGN)
 	       || (e->expr_type == ASN_BASIC_REAL
 		   && asn1c_REAL_fits(arg, e) == RL_FITS_FLOAT32)
+	       || asn1c_inline_real_base10(arg, e)
 	       || asn1c_inline_named_bits_padded(arg, e)
 	       /* the element of a list typed by a class field type written in
 		* the class (its copy has a descriptor of its own) */
@@ -3005,7 +3012,12 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		 * its own), but for the component relation constraint, which
 		 * is taken over below.
 		 */
-		if(!arg->embed && arg->expr->combined_constraints) {
+		/* A member or element CL.&real with a constraint of its own that
+		 * leaves base 10 only: its copy of the type has that too */
+		if((!arg->embed || (extract->expr_type == ASN_BASIC_REAL
+				    && arg->expr->constraints
+				    && asn1c_real_base10(arg, arg->expr)))
+		   && arg->expr->combined_constraints) {
 			asn1p_constraint_t *own;
 			if(constraint_clone_without_crc(
 				arg->expr->combined_constraints, &own)) {
@@ -3250,6 +3262,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	 * 	Type1 ::= Type2
 	 */
 	if(arg->embed && etd_spec == ETD_NO_SPECIFICS
+	   && !asn1c_inline_real_base10(arg, expr)
 	   && !asn1c_inline_named_bits_padded(arg, expr)) {
 		REDIR(saved_target);
 		return 0;
@@ -4397,6 +4410,137 @@ real_type_base2_only(arg_t *arg, asn1p_expr_t *expr) {
 	return real_base2_only(arg, expr, &real_set);
 }
 
+/* Whether a part of a REAL's constraint has all the base 2 values. */
+static int
+real_part_all_base2(const asn1p_constraint_t *ct) {
+	asn1cnst_real_set_t set;
+	unsigned int i;
+	int b;
+
+	if(ct->type == ACT_CA_UNI || ct->type == ACT_CA_CSV) {
+		for(i = 0; i < ct->el_count; i++)
+			if(real_part_all_base2(ct->elements[i]))
+				return 1;
+		return 0;
+	}
+	if((ct->type == ACT_CA_SET || ct->type == ACT_CA_INT)
+	   && ct->el_count == 1)	/* parentheses */
+		return real_part_all_base2(ct->elements[0]);
+	if(ct->type != ACT_CT_WCOMPS)
+		return 0;
+	asn1constraint_real_set(ct, &set);
+	if(set.universe)
+		return 0;
+	for(b = 0; b < set.n_boxes; b++)
+		if((set.box[b].bases & ASN1CNST_REAL_BASE2)
+		   && !set.box[b].has_mant_min && !set.box[b].has_mant_max
+		   && !set.box[b].has_exp_min && !set.box[b].has_exp_max)
+			return 1;
+	return 0;
+}
+
+/*
+ * The finite non-zero values that a part of a REAL's constraint allows:
+ * 0 not known to be base 10 only, 1 there are none (special values only),
+ * 2 base 10 only. asn1constraint_real_set() gives up on an extensible set,
+ * which the walk reads through: the values are the root and the additions,
+ * `...` adds none (X.680 50.2 NOTE 6).
+ */
+static int
+real_part_base10(const asn1p_constraint_t *ct) {
+	asn1cnst_real_set_t set;
+	unsigned int i;
+	int b, r, best = 0;
+
+	switch(ct->type) {
+	case ACT_CA_SET:	/* serial application */
+	case ACT_CA_INT:
+		for(i = 0; i < ct->el_count; i++) {
+			r = real_part_base10(ct->elements[i]);
+			if(r > best) best = r;
+		}
+		return best;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT)
+				continue;
+			r = real_part_base10(ct->elements[i]);
+			if(!r) return 0;
+			if(r > best) best = r;
+		}
+		return best;
+	case ACT_CA_EXC:	/* A EXCEPT B: at most A, and none of B */
+		if(!ct->el_count)
+			return 0;
+		r = real_part_base10(ct->elements[0]);
+		if(!r && ct->el_count > 1 && real_part_all_base2(ct->elements[1]))
+			r = 2;
+		return r;
+	case ACT_CA_AEX:	/* ALL EXCEPT B */
+		return (ct->el_count && real_part_all_base2(ct->elements[0]))
+			? 2 : 0;
+	case ACT_CT_WCOMPS:
+	case ACT_EL_VALUE:
+		asn1constraint_real_set(ct, &set);
+		if(set.universe)
+			return 0;
+		for(b = 0; b < set.n_boxes; b++)
+			if(set.box[b].bases != ASN1CNST_REAL_BASE10)
+				return 0;
+		return set.n_boxes ? 2 : 1;
+	default:
+		return 0;
+	}
+}
+
+/*
+ * A REAL held as a C float or double (NativeReal) whose values, but for the
+ * zeros, the infinities and NOT-A-NUMBER (which have no base), are base 10
+ * values: DER, OER and PER write them in base 10 (X.690 8.5.4, X.691 15.1).
+ * A REAL_t keeps the base of the value it holds.
+ */
+int
+asn1c_real_base10(arg_t *arg, asn1p_expr_t *expr) {
+	if(!expr->combined_constraints
+	   || expr_get_type(arg, expr) != ASN_BASIC_REAL)
+		return 0;
+	/* (a float is chosen for base 2 values only) */
+	switch(asn1c_REAL_fits(arg, expr)) {
+	case RL_FITS_FLOAT32:
+		return 0;
+	case RL_NOTFIT:
+		if(arg->flags & A1C_USE_WIDE_TYPES)
+			return 0;
+		break;
+	default:
+		break;
+	}
+	return real_part_base10(expr->combined_constraints) == 2;
+}
+
+/*
+ * A REAL written in place (a member, an element) whose base 10 only values
+ * need a descriptor of its own to carry that to the encoders: the shared
+ * asn_DEF_NativeReal, or the descriptor of the type it names, does not say it.
+ */
+int
+asn1c_inline_real_base10(arg_t *arg, asn1p_expr_t *expr) {
+	if(!asn1c_real_base10(arg, expr))
+		return 0;
+	if(expr->expr_type == A1TC_REFERENCE) {
+		asn1p_expr_t *term;
+		asn1p_ref_t *ref = expr->reference;
+		/* (C.&Type members are copies of the field's type) */
+		if(!expr->constraints || !ref || !ref->comp_count
+		   || ref->components[ref->comp_count - 1].name[0] == '&')
+			return 0;
+		term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+		return term && term->expr_type == ASN_BASIC_REAL;
+	}
+	return expr->expr_type == ASN_BASIC_REAL;
+}
+
 static int
 jer_real_base_flag(arg_t *arg, asn1p_expr_t *expr) {
 	asn1cnst_real_set_t real_set;
@@ -4472,6 +4616,8 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	long long size = 0;
 	int fixed = jer_fixed_bit_string_size(arg, expr, &size);
 	int rflag = jer_real_base_flag(arg, expr);
+	/* the encoders read it from the descriptor of the type only */
+	int base10 = !strcmp(pfx, "type") && asn1c_real_base10(arg, expr);
 
 	int base64 = (arg->flags & A1C_GEN_JER) && expr->jer_base64_final;
     int text = (arg->flags & A1C_GEN_JER) && expr->jer_text_final;
@@ -4484,7 +4630,8 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
     const char *name = (arg->flags & A1C_GEN_JER) && !strcmp(pfx, "memb")
                      ? expr->jer_name : NULL;
 
-	if(!fixed && !rflag && !containing && !base64 && !name && !text && !form)
+	if(!fixed && !rflag && !base10 && !containing && !base64 && !name && !text
+	   && !form)
 		return 0;
 	if(!fixed) size = -1;
 
@@ -4540,7 +4687,11 @@ emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
     } else {
         OUT("0,\t/* No NAME override */\n");
     }
-    if(rflag == 1) {
+    if(base10) {
+        OUT("%s,\t/* ASN_JER_REAL_ENCODE_BASE10, X.690 8.5.4%s */\n",
+            rflag == 1 ? "0x81" : "0x80",
+            rflag == 1 ? "; BASE10_ONLY" : "");
+    } else if(rflag == 1) {
         OUT("1,\t/* ASN_JER_REAL_BASE10_ONLY, X.697 23.1.4 */\n");
     } else if(rflag == 2) {
         OUT("2,\t/* ASN_JER_REAL_BASE2_ONLY, X.680 21.8 */\n");
@@ -10812,6 +10963,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 			&& asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN)
 		|| (expr->expr_type == ASN_BASIC_REAL
 			&& asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32)
+		|| asn1c_inline_real_base10(arg, expr)
 		|| asn1c_inline_named_bits_padded(arg, expr);
 	if(C99_MODE) OUT(".tag_mode = ");
 	/*
@@ -10822,6 +10974,9 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	if((!(expr->expr_type &  ASN_CONSTR_MASK)
 	   || expr->expr_type == ASN_CONSTR_CHOICE)
 	&& expr->tag.tag_class
+	/* the descriptor of a base 10 REAL written in place has the tag */
+	&& !(expr->tag.tag_mode == TM_EXPLICIT
+	     && asn1c_inline_real_base10(arg, expr))
 	&& !(complex_contents
 		&& expr->expr_type != ASN_CONSTR_CHOICE
 		&& expr->expr_type != A1TC_REFERENCE
@@ -11349,7 +11504,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		}
         OUT(", ");
         if(jer_fixed_bit_string_size(arg, expr, 0)
-           || jer_real_base_flag(arg, expr) || jer_has_contents(arg, expr)
+           || jer_real_base_flag(arg, expr) || asn1c_real_base10(arg, expr)
+           || jer_has_contents(arg, expr)
            || jer_has_type_override(arg, expr)) {
             OUT("&asn_JER_type_%s_constr_%d",
                 expr_id, expr->_type_unique_index);
