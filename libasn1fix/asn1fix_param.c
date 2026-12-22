@@ -283,6 +283,16 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	assert(expr->parent_expr == 0);
 
 	/*
+	 * These actual parameters were already refused, and it was said:
+	 * do not parse them again, which repeats the syntax error of
+	 * each braced one at every lookup.
+	 */
+	if(rhs_pspecs->_mark & TM_BROKEN) {
+		errno = EPERM;
+		return NULL;
+	}
+
+	/*
 	 * The governor of a parameter is a type or a class (X.683 8.3): its
 	 * name shall be defined, in the module of the assignment or imported
 	 * into it, or be an earlier dummy reference.
@@ -393,6 +403,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 					(const char *)ap->value->value.string.buf,
 					param->argument, expr->Identifier,
 					lineno);
+				rhs_pspecs->_mark |= TM_BROKEN;
 				errno = EPERM;
 				return NULL;
 			}

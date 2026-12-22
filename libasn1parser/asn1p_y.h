@@ -178,7 +178,7 @@ extern int asn1p_debug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 157 "asn1p_y.y"
+#line 155 "asn1p_y.y"
 
 	asn1p_t			*a_grammar;
 	asn1p_module_flags_e	 a_module_flags;

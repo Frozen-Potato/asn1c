@@ -144,6 +144,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	arg_t arg_s;
 	arg_t *arg = &arg_s;
 	asn1p_module_t *mod;
+	int clashed = 0;
 	int ret;
 
 	c_name_clash_finder_init();
@@ -221,19 +222,16 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	if(c_name_clash(arg)) {
 		if(arg->flags & A1C_COMPOUND_NAMES) {
 			FATAL("Name clashes encountered even with -fcompound-names flag");
-			if(arg->flags & A1C_PRINT_COMPILED) {
-				/* Proceed further for better debugging. */
-			} else {
-				return -1;
-			}
 		} else {
 			FATAL("Use \"-fcompound-names\" flag to asn1c to resolve name clashes");
-			if(arg->flags & A1C_PRINT_COMPILED) {
-				/* Proceed further for better debugging. */
-			} else {
-				return -1;
-			}
 		}
+		if(!(arg->flags & A1C_PRINT_COMPILED))
+			return -1;
+		/*
+		 * -P: proceed further for better debugging, then fail
+		 * as the run without -P does.
+		 */
+		clashed = 1;
 	}
 
 	DEBUG("Saving compiled data");
@@ -252,7 +250,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 		}
 	}
 
-	return 0;
+	return clashed ? -1 : 0;
 }
 
 /*

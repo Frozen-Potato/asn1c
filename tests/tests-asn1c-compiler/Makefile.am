@@ -84,3 +84,6 @@ dist_check_SCRIPTS += check-1572.sh
 dist_check_SCRIPTS += check-1573.sh
 dist_check_SCRIPTS += check-1574.sh
 dist_check_SCRIPTS += check-1576.sh
+dist_check_SCRIPTS += check-1590.sh
+dist_check_SCRIPTS += check-1591.sh
+dist_check_SCRIPTS += check-1592.sh

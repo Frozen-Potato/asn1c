@@ -70,7 +70,7 @@ refused 692-jer-array-null-SE.asn1 4 "produces the JSON token null for one of it
 refused 693-jer-array-open-SE.asn1 1 "is an open type (X.697 14.2)"
 refused 694-jer-array-addition-SE.asn1 2 "produces the JSON token null for one of its values (X.697 14.2)"
 refused 694-jer-array-addition-SE.asn1 1 "is an extensible UNWRAPPED choice (X.697 14.2)"
-refused 696-jer-array-target-SE.asn1 1 "ARRAY on B at line 4 requires a SEQUENCE type (X.697 14.2)"
+refused 696-jer-array-target-SE.asn1 1 "ARRAY on B at line 3 requires a SEQUENCE type (X.697 14.2)"
 
 # OBJECT, X.697 17.2
 refused 701-jer-object-seqof-SE.asn1 1 "requires a SET OF type (X.697 17.2)"
@@ -80,7 +80,7 @@ refused 702-jer-object-count-SE.asn1 2 "must have two components, not" "(X.697 1
 refused 703-jer-object-key-SE.asn1 4 "must be a string type" "(X.697 17.2)"
 refused 704-jer-object-optional-SE.asn1 3 "is OPTIONAL or DEFAULT (X.697 17.2)"
 refused 705-jer-object-extension-SE.asn1 2 "has an extension marker (X.697 17.2)"
-refused 706-jer-object-target-SE.asn1 1 "OBJECT on B at line 4 requires a SET OF whose component is a SEQUENCE type"
+refused 706-jer-object-target-SE.asn1 1 "OBJECT on B at line 3 requires a SET OF whose component is a SEQUENCE type"
 
 accepted 680-jer-unwrapped-OK.asn1 687-jer-unwrapped-constraints-OK.asn1 \
     688-jer-targets-OK.asn1 690-jer-array-OK.asn1 695-jer-array-mandatory-OK.asn1 \

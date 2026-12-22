@@ -71,16 +71,14 @@ static asn1p_ref_t *qualified_class_field(char *mod, char *cls, asn1p_ref_t *fie
 
 extern int asn1p_name_line(const char *);
 /*
- * The expression of an assignment that only names another type (CE, W { Q })
- * is made after the token that follows it is read: its line is the one of the
- * assignment (the name of the left side).
+ * The expression of an assignment, a member or a class field is made after
+ * tokens that follow its name are read (the one after `T ::= INTEGER`, the
+ * first member of a SEQUENCE): its line is the one of the name.
  */
 static void
-assignment_line(asn1p_expr_t *expr, const char *name) {
+name_line(asn1p_expr_t *expr, const char *name) {
 	int line = asn1p_name_line(name);
-	if(line > 0 && expr->expr_type == A1TC_REFERENCE
-	   && expr->meta_type == AMT_TYPEREF && !expr->constraints
-	   && expr->tag.tag_class == TC_NOCLASS)
+	if(line > 0)
 		expr->_lineno = line;
 }
 
@@ -916,6 +914,7 @@ ValueSetTypeAssignment:
 		$$->Identifier = $1;
 		$$->meta_type = AMT_VALUESET;
 		$$->constraints = $4;
+		name_line($$, $1);
 	}
 	| TypeRefName '{' ParameterArgumentList '}' Type TOK_PPEQ ValueSet {
 		/* X.680 16.8: the value set is a subtype constraint on Type. */
@@ -923,6 +922,7 @@ ValueSetTypeAssignment:
 		$$->Identifier = $1;
 		$$->lhs_params = $3;
 		$$->_mark |= TM_VALUESET_TEMPLATE;
+		name_line($$, $1);
 		if($$->constraints) {
 			asn1p_constraint_t *prior = $$->constraints;
 			CONSTRAINT_INSERT($$->constraints, ACT_CA_SET, prior, $7);
@@ -1028,13 +1028,14 @@ DataTypeReference:
 		$$->Identifier = $1;
 		assert($$->expr_type);
 		assert($$->meta_type);
-		assignment_line($$, $1);
+		name_line($$, $1);
 	}
 	| TypeRefName TOK_PPEQ ObjectClass {
 		$$ = $3;
 		$$->Identifier = $1;
 		assert($$->expr_type == A1TC_CLASSDEF);
 		assert($$->meta_type == AMT_OBJECTCLASS);
+		name_line($$, $1);
 	}
 	/*
 	 * Parameterized <Type> declaration:
@@ -1050,13 +1051,14 @@ DataTypeReference:
 		$$ = $6;
 		$$->Identifier = $1;
 		$$->lhs_params = $3;
-		assignment_line($$, $1);
+		name_line($$, $1);
 	}
 	/* Parameterized CLASS declaration */
 	| TypeRefName '{' ParameterArgumentList '}' TOK_PPEQ ObjectClass {
 		$$ = $6;
 		$$->Identifier = $1;
 		$$->lhs_params = $3;
+		name_line($$, $1);
 	}
 	;
 
@@ -1221,6 +1223,7 @@ ComponentType:
 		$$->Identifier = $1;
 		$3.flags |= $$->marker.flags;
 		$$->marker = $3;
+		name_line($$, $1);
 	}
 	| MaybeIndirectTaggedType optMarker {
 		$$ = $1;
@@ -1257,6 +1260,7 @@ AlternativeType:
 		$$ = $2;
 		assert($$->Identifier == 0);
 		$$->Identifier = $1;
+		name_line($$, $1);
 	}
 	| ExtensionAndException {
 		$$ = $1;
@@ -1304,6 +1308,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_TFS;	/* TypeFieldSpec */
 		$$->marker.flags = EM_NOMARK;
@@ -1313,6 +1318,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_TFS;	/* TypeFieldSpec */
 		$$->marker.flags = EM_OPTIONAL | EM_INDIRECT;
@@ -1323,6 +1329,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_TFS;	/* TypeFieldSpec */
 		$$->marker.flags = EM_DEFAULT;
@@ -1334,6 +1341,7 @@ ClassField:
 	| TOK_valuefieldreference Type optUNIQUE optMarker {
 		$$ = NEW_EXPR();
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_FTVFS;	/* FixedTypeValueFieldSpec */
 		$$->unique = $3;
@@ -1360,6 +1368,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_FTVFS;	/* FixedTypeValueFieldSpec */
 		$$->unique = 1;
@@ -1386,6 +1395,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_FTVFS;	/* FixedTypeValueFieldSpec */
 		$$->unique = $4;
@@ -1403,6 +1413,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_FTVFS;	/* FixedTypeValueFieldSpec */
 		$$->unique = $3;
@@ -1414,6 +1425,7 @@ ClassField:
 	| TOK_valuefieldreference FieldName optMarker {
 		$$ = NEW_EXPR();
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_VTVFS;
 		$$->reference = $2;
@@ -1425,6 +1437,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->reference = $2;
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_OFS;
@@ -1435,6 +1448,7 @@ ClassField:
 	| TOK_typefieldreference FieldName optMarker {
 		$$ = NEW_EXPR();
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_VTVSFS;
 		$$->reference = $2;
@@ -1446,6 +1460,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_FTVSFS;
 		asn1p_expr_add($$, $2);
@@ -1468,6 +1483,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_FTVSFS;
 		asn1p_expr_add($$, tref);
@@ -1479,6 +1495,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_FTVSFS;
 		asn1p_expr_add($$, $2);
@@ -1490,6 +1507,7 @@ ClassField:
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
+		name_line($$, $1);
 		$$->reference = $2;
 		$$->meta_type = AMT_OBJECTFIELD;
 		$$->expr_type = A1TC_CLASSFIELD_OSFS;
@@ -1970,6 +1988,7 @@ ValueAssignment:
 		$$->Identifier = $1;
 		$$->meta_type = AMT_VALUE;
 		$$->value = $4;
+		name_line($$, $1);
 	}
 	/* ParameterizedValueAssignment (X.683 8.2) */
 	| Identifier '{' ParameterArgumentList '}' Type TOK_PPEQ Value {
@@ -1979,6 +1998,7 @@ ValueAssignment:
 		$$->lhs_params = $3;
 		$$->meta_type = AMT_VALUE;
 		$$->value = $7;
+		name_line($$, $1);
 	}
 	;
 

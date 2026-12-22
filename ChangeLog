@@ -1,3 +1,14 @@
+0.9.31-go.31:
+    * Fixed: asn1c: -P exits with the code of the run without -P (70) when it
+      prints name clashes; it exited 0. The output is unchanged; with -P -Fgo
+      no Go tree is written then (KNOWN-ISSUES row 562). Test: check-1590.
+    * Fixed: asn1fix: a braced actual parameter that is refused is not parsed
+      again, so its syntax error is no longer printed up to eight times
+      (KNOWN-ISSUES row 564). Test: check-1591.
+    * Fixed: asn1p: a message about an assignment, a member or a class field
+      gives the line of its name; it often gave the line of a later token
+      (KNOWN-ISSUES row 567). Test: check-1592.
+
 0.9.30-go.30:
     * Fixed: asn1fix: a defined INTEGER value as the number of an ENUMERATED
       item (`five INTEGER ::= 5`, `ENUMERATED { a(five) }`) crashed the fixer

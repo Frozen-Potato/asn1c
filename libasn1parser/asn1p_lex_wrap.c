@@ -39,35 +39,70 @@ void asn1p_lex_wrap_reset(void);
 extern int asn1p_lineno;
 
 /*
- * The line of the last reference names read from the scanner, by the address
- * of their text: the parser reads a token ahead (and this file reads more),
- * and the line of an assignment is the line of its name.
+ * The line of each name read from the scanner, by the address of its text:
+ * the parser reads a token ahead (and this file reads more), and the line of
+ * an assignment, a member or a field is the line of its name.  A hash table,
+ * since any number of names may come between a name and the end of what it
+ * names.  A name is looked up while its text is allocated, so no other name
+ * can have its address; should the table not grow, the lookup finds nothing.
  */
-#define	NAME_LINES	512
-static struct { const char *ptr; int line; } name_lines[NAME_LINES];
-static unsigned name_lines_at;
+struct name_line { const char *ptr; int line; };
+static struct name_line *name_lines;
+static size_t name_lines_size, name_lines_count;	/* size: a power of 2 */
+
+/* The slot of ptr, or the free one where it belongs. */
+static struct name_line *
+name_slot(struct name_line *table, size_t size, const char *ptr) {
+	size_t at = ((size_t)ptr >> 3 ^ (size_t)ptr >> 13) & (size - 1);
+	while(table[at].ptr && table[at].ptr != ptr)
+		at = (at + 1) & (size - 1);
+	return &table[at];
+}
+
+static void
+note_name_line(const char *ptr, int line) {
+	struct name_line *slot;
+
+	if(name_lines_count >= name_lines_size / 2) {
+		size_t i, size = name_lines_size ? name_lines_size * 2 : 1024;
+		struct name_line *table = calloc(size, sizeof *table);
+		if(!table) {
+			/* Forget, rather than keep lines that can be stale. */
+			free(name_lines);
+			name_lines = NULL;
+			name_lines_size = name_lines_count = 0;
+			return;
+		}
+		for(i = 0; i < name_lines_size; i++)
+			if(name_lines[i].ptr)
+				*name_slot(table, size, name_lines[i].ptr)
+					= name_lines[i];
+		free(name_lines);
+		name_lines = table;
+		name_lines_size = size;
+	}
+
+	slot = name_slot(name_lines, name_lines_size, ptr);
+	if(!slot->ptr) name_lines_count++;
+	slot->ptr = ptr;
+	slot->line = line;
+}
 
 int asn1p_name_line(const char *ptr);
 int
 asn1p_name_line(const char *ptr) {
-	unsigned i;
-	for(i = 0; i < NAME_LINES; i++) {
-		unsigned at = (name_lines_at + NAME_LINES - 1 - i) % NAME_LINES;
-		if(name_lines[at].ptr == ptr)
-			return name_lines[at].line;
-	}
-	return 0;
+	if(!ptr || !name_lines) return 0;
+	return name_slot(name_lines, name_lines_size, ptr)->line;
 }
 
 static int
 lex_raw_noted(void) {
 	int t = (asn1p_lex_raw)();
-	if((t == TOK_typereference || t == TOK_capitalreference)
-	   && asn1p_lval.tv_str) {
-		name_lines[name_lines_at % NAME_LINES].ptr = asn1p_lval.tv_str;
-		name_lines[name_lines_at % NAME_LINES].line = asn1p_lineno;
-		name_lines_at = (name_lines_at + 1) % NAME_LINES;
-	}
+	if((t == TOK_typereference || t == TOK_capitalreference
+	    || t == TOK_identifier || t == TOK_typefieldreference
+	    || t == TOK_valuefieldreference)
+	   && asn1p_lval.tv_str)
+		note_name_line(asn1p_lval.tv_str, asn1p_lineno);
 	return t;
 }
 #define	asn1p_lex_raw	lex_raw_noted
@@ -101,6 +136,9 @@ asn1p_lex_wrap_reset(void) {
 	pset_depth = pset_first = 0;
 	mod_enc_ref = ENC_TAG;
 	in_mod_hdr = hdr_enc_kind = ws_depth = ec_pending = 0;
+	free(name_lines);
+	name_lines = NULL;
+	name_lines_size = name_lines_count = 0;
 }
 
 /* Is the token being read the one after SETTINGS (its string is a "simplestring")? */
