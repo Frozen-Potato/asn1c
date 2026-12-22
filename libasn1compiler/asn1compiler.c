@@ -138,6 +138,55 @@ time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
 }
 
 
+/*
+ * Refuse, before any code is made, the types that have no C representation,
+ * and DEFAULT of an EXTERNAL, for which no comparison exists.
+ */
+static int
+unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
+		       int line) {
+	asn1p_expr_t *member, *term;
+	asn1p_expr_type_e etype = expr->expr_type;
+	int i;
+
+	if(expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF
+	   && expr->meta_type != AMT_VALUESET)
+		return 0;
+	if(expr->lhs_params && expr->spec_index == -1) {
+		for(i = 0; i < expr->specializations.pspecs_count; i++)
+			if(unsupported_types_scan(arg,
+					expr->specializations.pspec[i].my_clone,
+					name, line))
+				return -1;
+		return 0;
+	}
+	if(etype == A1TC_REFERENCE) {
+		term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+		if(term) etype = term->expr_type;
+	}
+	if(etype == ASN_BASIC_EMBEDDED_PDV
+	   || etype == ASN_BASIC_CHARACTER_STRING || etype == A1TC_INSTANCE) {
+		FATAL("%s is not supported: \"%s\" at line %d",
+		      etype == A1TC_INSTANCE ? "INSTANCE OF"
+					     : ASN_EXPR_TYPE2STR(etype),
+		      name, line);
+		return -1;
+	}
+	if(etype == ASN_BASIC_EXTERNAL
+	   && (expr->marker.flags & EM_DEFAULT) == EM_DEFAULT) {
+		FATAL("DEFAULT of an EXTERNAL is not supported: \"%s\" at line %d",
+		      name, line);
+		return -1;
+	}
+	TQ_FOR(member, &(expr->members), next) {
+		/* An element has no name: the line of the list */
+		if(unsupported_types_scan(arg, member, name,
+				member->Identifier ? member->_lineno : line))
+			return -1;
+	}
+	return 0;
+}
+
 int
 asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_flags flags,
 		int argc, int optc, char **argv) {
@@ -177,6 +226,10 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 			if(asn1f_is_class_assignment(arg->expr)) continue;
 			arg->ns = asn1_namespace_new_from_module(mod, 0);
 			ret = time_types_scan(arg, arg->expr);
+			if(!ret)
+				ret = unsupported_types_scan(arg, arg->expr,
+						arg->expr->Identifier,
+						arg->expr->_lineno);
 			asn1_namespace_free(arg->ns);
 			arg->ns = 0;
 			if(ret) return ret;

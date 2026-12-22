@@ -2927,6 +2927,21 @@ class_field_copy_make_unique(arg_t *arg, asn1p_expr_t *field,
 	if(!memb->_anonymous_type) copy->_type_unique_index = u->index;
 }
 
+/*
+ * A type without a C representation: refused wherever code would be made for
+ * it, the types of the objects of an open type among them.
+ */
+int
+asn1c_lang_C_type_UNSUPPORTED(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+
+	FATAL("%s at line %d is not supported",
+	      expr->expr_type == A1TC_INSTANCE
+		      ? "INSTANCE OF" : ASN_EXPR_TYPE2STR(expr->expr_type),
+	      expr->_lineno);
+	return -1;
+}
+
 int
 asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 	asn1p_ref_t *ref;
@@ -3190,6 +3205,14 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	enum etd_spec etd_spec;
 	const char *p;
 	int saved_target = arg->target->target;
+
+	/* The Go checks before this pass do not see the types of open types */
+	if(expr->expr_type == ASN_BASIC_EXTERNAL
+	   && (arg->flags & A1C_GO_BACKEND)) {
+		FATAL("asn1cgo: EXTERNAL at line %d is not supported",
+		      expr->_lineno);
+		return -1;
+	}
 
 	if(arg->embed) {
 		enum tnfmt tnfmt = TNF_CTYPE;
@@ -11290,6 +11313,9 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	char inner_desc[120];
 
 	terminal = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+	/* The members and specifics of EXTERNAL are in its skeleton */
+	int is_external = (terminal ? terminal : expr)->expr_type
+			  == ASN_BASIC_EXTERNAL;
 
 	/*
 	 * A SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF with WITH COMPONENT(S)
@@ -11378,8 +11404,11 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 			} else {
 				p = strdup(ASN_EXPR_TYPE2STR(expr->expr_type));
 				OUT("\"%s\",\n", p?p:"");
+				/* X.680 12.36: the XML name of EXTERNAL */
 				OUT("\"%s\",\n",
-					p ? asn1c_make_identifier(0, 0, p, 0) : "");
+					expr->expr_type == ASN_BASIC_EXTERNAL
+					? "SEQUENCE"
+					: p ? asn1c_make_identifier(0, 0, p, 0) : "");
 			}
 		} else {
 			OUT("\"%s\",\n", expr->Identifier);
@@ -11535,7 +11564,10 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
         free(expr_id);
         expr_id = NULL;
 
-		if(elements_count ||
+		if(is_external) {
+			OUT("asn_MBR_EXTERNAL,\n");
+			OUT("4,\t/* Elements count */\n");
+		} else if(elements_count ||
 			((expr->expr_type == A1TC_REFERENCE) &&
 				(terminal->expr_type & ASN_CONSTR_MASK) &&
 				expr_elements_count(arg, terminal))) {
@@ -11573,7 +11605,9 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				OUT("0, 0,\t/* No members */\n");
 		}
 
-		switch(spec) {
+		if(is_external) {
+			OUT("&asn_SPC_EXTERNAL_specs\t/* Additional specs */\n");
+		} else switch(spec) {
 		case ETD_NO_SPECIFICS:
 			if ((expr->expr_type == A1TC_REFERENCE) &&
 				((terminal->expr_type & ASN_CONSTR_MASK) ||

@@ -460,6 +460,8 @@ TESTS += check-src/check-1511.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-g
 TESTS += check-src/check-1512.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1512.-fcompound-names.-fall-defs-global.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1512.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1611.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1611.-fcompound-names.-fwide-types.-fall-defs-global.-fincludes-quoted.-gen-PER.-gen-OER.-gen-JER.c
 
 if TEST_64BIT
 TESTS += check-src/check64-134.-gen-PER.c

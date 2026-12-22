@@ -28,6 +28,7 @@ check_PROGRAMS =            \
     check-801-time-wire     \
     check-802-time-parse    \
     check-803-time-rows     \
+    check-1612-EXTERNAL     \
     check-debug-indent
 
 if EXPLICIT_M32

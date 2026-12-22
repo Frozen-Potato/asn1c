@@ -49,6 +49,7 @@ libasn1cskeletons_la_SOURCES =                  \
     DATE-TIME.c DATE-TIME.h DATE-TIME_jer.c     \
     DATE.c DATE.h DATE_jer.c                    \
     DURATION.c DURATION.h DURATION_jer.c        \
+    EXTERNAL_type.c EXTERNAL_type.h EXTERNAL_type_jer.c \
     TIME-OF-DAY.c TIME-OF-DAY.h TIME-OF-DAY_jer.c \
     TIME_type.c TIME_type.h TIME_type_jer.c     \
     asn_time.c asn_time.h asn_time_wire.c asn_time_jer.c        \

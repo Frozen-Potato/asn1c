@@ -467,6 +467,10 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
 			if(_format == TNF_INCLUDE) {
 				if(expr->expr_type == ASN_CONSTR_SEQUENCE)
 					typename = "constr_SEQUENCE";
+				else if(expr->expr_type == ASN_BASIC_EXTERNAL)
+					/* External.h of a type External would be
+					 * the same file where names fold case */
+					typename = "EXTERNAL_type";
 				else if(expr->expr_type == ASN_BASIC_TIME)
 					/* TIME.h would shadow <time.h> where file names
 					 * are case insensitive */

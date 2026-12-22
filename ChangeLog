@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Fixed: asn1c, skeletons: EXTERNAL is compiled to C (EXTERNAL_type.h), in
+      BER, DER, UPER, APER, OER, XER and JER. single-ASN1-type holds the octets
+      of the contained value, which the library neither decodes nor
+      transcodes; XER and JER cannot write or read it (encoding and decoding
+      fail). CHARACTER STRING, EMBEDDED PDV and INSTANCE OF, which have no C
+      support, are refused in every position with a message naming type and
+      line (some positions gave C that did not compile), and DEFAULT of an
+      EXTERNAL is refused. ObjectDescriptor gets the OER codec it lacked
+      (KNOWN-ISSUES row 558). Test: check-1610, check-1611, check-1612.
     * Fixed (WIRE CHANGE): asn1c: without -fwide-types, a REAL whose base is
       constrained to 10 only is written in base 10 (NR3) by DER, OER, UPER and
       APER; it was written in binary base 2 (X.690 8.5.4, X.691 15.1). Base 2
