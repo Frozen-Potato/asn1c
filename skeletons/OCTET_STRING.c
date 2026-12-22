@@ -632,7 +632,9 @@ OCTET_STRING_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	enum asn_OS_Subvariant type_variant = specs->subvariant;
 	int fix_last_byte = 0;
 
-	if(OCTET_STRING__bad_unit_size(type_variant, st->size))
+	if(!st || (!st->buf && st->size)
+	   || OCTET_STRING__bad_unit_size(type_variant, st->size)
+	   || (type_variant == ASN_OSUBV_BIT && BIT_STRING__MALFORMED(st)))
 		ASN__ENCODE_FAILED;
 
 	ASN_DEBUG("%s %s as OCTET STRING",
@@ -2100,9 +2102,11 @@ OCTET_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
 			                 ASN__ENCODE_FAILED;
 			*/
 		case ASN_OSUBV_BIT:
+			if(BIT_STRING__MALFORMED(st))
+				ASN__ENCODE_FAILED;
             unit_bits = 1;
 			bpc = OS__BPC_BIT;
-			sizeinunits = st->size * 8 - (st->bits_unused & 0x07);
+			sizeinunits = st->size * 8 - st->bits_unused;
 			ASN_DEBUG("BIT STRING of %d bytes",
 								sizeinunits);
 		break;
@@ -2424,13 +2428,17 @@ OCTET_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
     assert(!specs || specs->subvariant != ASN_OSUBV_BIT);
 
     if(a && b) {
-        size_t common_prefix_size = a->size <= b->size ? a->size : b->size;
-        int ret = memcmp(a->buf, b->buf, common_prefix_size);
+        /* a size without a buffer holds nothing: no octet is read */
+        size_t asize = a->buf ? a->size : 0;
+        size_t bsize = b->buf ? b->size : 0;
+        size_t common_prefix_size = asize <= bsize ? asize : bsize;
+        int ret = common_prefix_size
+                      ? memcmp(a->buf, b->buf, common_prefix_size) : 0;
         if(ret == 0) {
             /* Figure out which string with equal prefixes is longer. */
-            if(a->size < b->size) {
+            if(asize < bsize) {
                 return -1;
-            } else if(a->size > b->size) {
+            } else if(asize > bsize) {
                 return 1;
             } else {
                 return 0;

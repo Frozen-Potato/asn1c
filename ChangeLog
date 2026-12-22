@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Fixed: memory safety: the OER decoder accepted an empty BIT STRING with a
+      non-zero number of unused bits (octets 01 03; X.696 13.3.4), and encoding
+      the decoded value in aligned PER (no SIZE, no upper bound within 64K, or
+      an extensible SIZE) read far past the buffer and copied that heap memory
+      into the output, or crashed. The decoder refuses the input. The encoders
+      refuse a BIT_STRING_t with unused bits outside 0..7, with unused bits on
+      an empty value or with a size and no buffer; DER, OER, integer encoders
+      and the compare functions no longer dereference a NULL buffer with a
+      non-zero size (KNOWN-ISSUES row 580). Test: check-1640-bit-string-unused.
     * Fixed: asn1c, skeletons: EXTERNAL is compiled to C (EXTERNAL_type.h), in
       BER, DER, UPER, APER, OER, XER and JER. single-ASN1-type holds the octets
       of the contained value, which the library neither decodes nor

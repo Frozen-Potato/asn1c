@@ -55,6 +55,15 @@ const BIT_STRING_t *BIT_STRING__named_value(
     const BIT_STRING_t *st, BIT_STRING_t *tmp, uint8_t **to_free,
     int pad_to_lb);
 
+/*
+ * Internal: a structure no encoder may read: unused bits outside 0..7 or set
+ * on an empty value (X.690 8.6.2.2, 8.6.2.3), or a size without a buffer.
+ */
+#define BIT_STRING__MALFORMED(st)                            \
+    (((st)->bits_unused & ~7)                                \
+     || ((st)->size == 0 && (st)->bits_unused)               \
+     || ((st)->size != 0 && !(st)->buf))
+
 #define BIT_STRING_free              OCTET_STRING_free
 #define BIT_STRING_decode_aper       OCTET_STRING_decode_aper
 

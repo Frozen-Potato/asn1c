@@ -112,7 +112,7 @@ INTEGER_encode_oer(const asn_TYPE_descriptor_t *td,
     size_t req_bytes = 0;
     int sign = 0;
 
-    if(!st || st->size == 0) ASN__ENCODE_FAILED;
+    if(!st || st->size == 0 || !st->buf) ASN__ENCODE_FAILED;
 
     if(!constraints) constraints = td->encoding_constraints.oer_constraints;
     if(constraints) ct = constraints->value;

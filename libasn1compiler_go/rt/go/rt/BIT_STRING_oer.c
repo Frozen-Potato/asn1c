@@ -20,6 +20,7 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     ssize_t ct_size = cts ? cts->size : -1;
     asn_dec_rval_t rval = {RC_OK, 0};
     size_t expected_length = 0;
+    int unused = 0;     /* stored only together with the octets */
 
     (void)opt_codec_ctx;
 
@@ -30,7 +31,7 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
 
     if(ct_size >= 0) {
         expected_length = (ct_size + 7) >> 3;
-        st->bits_unused = (8 - (ct_size & 7)) & 7;
+        unused = (8 - (ct_size & 7)) & 7;
     } else {
         /*
          * X.696 (08/2015) #13.3.1
@@ -53,8 +54,8 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             ASN__DECODE_STARVED;
         }
 
-        st->bits_unused = ((const uint8_t *)ptr)[0];
-        if(st->bits_unused & ~7) {
+        unused = ((const uint8_t *)ptr)[0];
+        if(unused & ~7) {
             ASN_DEBUG("%s: unused bits outside of 0..7 range", td->name);
             ASN__DECODE_FAILED;
         }
@@ -62,6 +63,12 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         size--;
         expected_length--;
         rval.consumed = len_len + 1;
+
+        /* X.696 13.3.4: an empty value has the initial octet 0 */
+        if(expected_length == 0 && unused) {
+            ASN_DEBUG("%s: unused bits in an empty BIT STRING", td->name);
+            ASN__DECODE_FAILED;
+        }
     }
 
     if(size < expected_length) {
@@ -77,8 +84,9 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         FREEMEM(st->buf);
         st->buf = buf;
         st->size = expected_length;
+        st->bits_unused = unused;
         if(expected_length > 0) {
-            buf[expected_length - 1] &= (0xff << st->bits_unused);
+            buf[expected_length - 1] &= (0xff << unused);
         }
 
         rval.consumed += expected_length;
@@ -134,13 +142,8 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
     size_t trailing_zeros = 0;
     int fix_last_byte = 0;
 
-    if(st->bits_unused & ~7) {
-        ASN_DEBUG("BIT STRING unused bits %d out of 0..7 range",
-                  st->bits_unused);
-        ASN__ENCODE_FAILED;
-    }
-    if(st->bits_unused && !(st->size && st->buf)) {
-        ASN_DEBUG("BIT STRING %s size 0 can't support unused bits %d", td->name,
+    if(BIT_STRING__MALFORMED(st)) {
+        ASN_DEBUG("BIT STRING %s: no buffer or bad unused bits %d", td->name,
                   st->bits_unused);
         ASN__ENCODE_FAILED;
     }

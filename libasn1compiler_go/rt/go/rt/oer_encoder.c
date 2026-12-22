@@ -89,7 +89,7 @@ oer_encode_primitive(const asn_TYPE_descriptor_t *td,
 
     (void)constraints;
 
-    if(!st) ASN__ENCODE_FAILED;
+    if(!st || (!st->buf && st->size)) ASN__ENCODE_FAILED;
 
     ASN_DEBUG("Encoding %s (%" ASN_PRI_SIZE " bytes)", td ? td->name : "", st->size);
 

@@ -113,7 +113,7 @@ OCTET_STRING_encode_oer(const asn_TYPE_descriptor_t *td,
     ssize_t ct_size = cts ? cts->size : -1;
     asn_enc_rval_t er = {0, 0, 0};
 
-    if(!st) ASN__ENCODE_FAILED;
+    if(!st || (!st->buf && st->size)) ASN__ENCODE_FAILED;
 
     ASN_DEBUG("Encoding %s %" ASN_PRI_SIZE " as OCTET STRING", td ? td->name : "", st->size);
 

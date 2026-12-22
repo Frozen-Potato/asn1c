@@ -101,6 +101,8 @@ der_encode_primitive(const asn_TYPE_descriptor_t *td, const void *sptr,
 	ASN_DEBUG("%s %s as a primitive type (tm=%d)",
 		cb?"Encoding":"Estimating", td->name, tag_mode);
 
+	if(!st || (!st->buf && st->size)) ASN__ENCODE_FAILED;
+
 	erval.encoded = der_write_tags(td, st->size, tag_mode, 0, tag,
 		cb, app_key);
 	ASN_DEBUG("%s wrote tags %d", td->name, (int)erval.encoded);

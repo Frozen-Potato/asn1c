@@ -1448,7 +1448,7 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 	size_t semi_len = 0;
 	int big_below = 0;
 
-	if(!st || st->size == 0) ASN__ENCODE_FAILED;
+	if(!st || st->size == 0 || !st->buf) ASN__ENCODE_FAILED;
 
 	if(!constraints) constraints = td->encoding_constraints.per_constraints;
 	ct = constraints ? &constraints->value : 0;
@@ -1723,7 +1723,7 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 	size_t semi_len = 0;
 	int big_below = 0;
 
-	if(!st || st->size == 0) ASN__ENCODE_FAILED;
+	if(!st || st->size == 0 || !st->buf) ASN__ENCODE_FAILED;
 
 	if(!constraints) constraints = td->encoding_constraints.per_constraints;
 	ct = constraints ? &constraints->value : 0;
@@ -2463,7 +2463,7 @@ INTEGER_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
          * redundant leading octets (a fixed-width field), where a literal in
          * a generated table is minimal; the sign decides on differing signs.
          */
-        return asn_INTEGER_cmp_bound(a, b->buf, b->size);
+        return asn_INTEGER_cmp_bound(a, b->buf, b->buf ? b->size : 0);
     } else if(!a && !b) {
         return 0;
     } else if(!a) {

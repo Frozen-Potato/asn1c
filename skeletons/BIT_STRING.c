@@ -215,7 +215,7 @@ BIT_STRING_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	uint8_t *buf;
 	uint8_t *end;
 
-	if(!st || !st->buf)
+	if(!st || !st->buf || BIT_STRING__MALFORMED(st))
 		ASN__ENCODE_FAILED;
 
 	/* X.693 9.3.2: CANONICAL-XER has no trailing 0 bits for named bits */
@@ -342,9 +342,13 @@ BIT_STRING__compactify(const BIT_STRING_t *st, BIT_STRING_t *tmp) {
         uint8_t *nc_buf;
     } unconst;
 
-    if(st->size == 0) {
-        assert(st->bits_unused == 0);
-        return st;
+    if(!st) return NULL;
+    if(st->size == 0 || !st->buf) {
+        /* an empty value, whatever bits_unused holds */
+        tmp->buf = st->buf;
+        tmp->size = 0;
+        tmp->bits_unused = 0;
+        return tmp;
     } else {
         for(b = &st->buf[st->size - 1]; b > st->buf && *b == 0; b--) {
             ;
@@ -372,6 +376,13 @@ BIT_STRING__compactify(const BIT_STRING_t *st, BIT_STRING_t *tmp) {
     return tmp;
 }
 
+/* The number of value bits; never more than the buffer holds. */
+static size_t
+BIT_STRING__bit_count(const BIT_STRING_t *st) {
+    if(!st->size || !st->buf) return 0;
+    return 8 * st->size - ((st->bits_unused & ~7) ? 0 : st->bits_unused);
+}
+
 /*
  * Without a NamedBitList the trailing 0 bits are part of the value (X.680
  * 22.7, the example of 22.18): compare exactly, bit by bit; the unused bits of
@@ -384,8 +395,8 @@ BIT_STRING__compare_exact(const void *aptr, const void *bptr) {
     size_t xbits, ybits, common, nbytes, rest;
 
     if(!x || !y) return (!x && !y) ? 0 : (!x ? -1 : 1);
-    xbits = x->size * 8 - (x->size ? (size_t)x->bits_unused : 0);
-    ybits = y->size * 8 - (y->size ? (size_t)y->bits_unused : 0);
+    xbits = BIT_STRING__bit_count(x);
+    ybits = BIT_STRING__bit_count(y);
     common = xbits < ybits ? xbits : ybits;
     nbytes = common / 8;
     rest = common % 8;
@@ -426,7 +437,8 @@ BIT_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
 
     if(a && b) {
         size_t common_prefix_size = a->size <= b->size ? a->size : b->size;
-        int ret = memcmp(a->buf, b->buf, common_prefix_size);
+        int ret = common_prefix_size
+                      ? memcmp(a->buf, b->buf, common_prefix_size) : 0;
         if(ret == 0) {
             /* Figure out which string with equal prefixes is longer. */
             if(a->size < b->size) {
@@ -710,7 +722,7 @@ BIT_STRING__encode_uper_value(const asn_TYPE_descriptor_t *td,
 		ASN__ENCODE_FAILED;
 
 	if(specs->subvariant == ASN_OSUBV_BIT) {
-        if((st->size == 0 && st->bits_unused) || (st->bits_unused & ~7))
+        if(BIT_STRING__MALFORMED(st))
             ASN__ENCODE_FAILED;
     } else {
 		ASN__ENCODE_FAILED;
