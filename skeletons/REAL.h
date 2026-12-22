@@ -82,6 +82,8 @@ ssize_t REAL__format_binary(const REAL_t *st, char **outp, int style);
  * to its text, see REAL.c), -1 on failure.
  */
 int REAL__binary_is_double(const REAL_t *st);
+/* Between a float or double of float_size octets and big-endian (OER) */
+void REAL__network_swap(size_t float_size, const void *srcp, uint8_t *dst);
 int REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
                              int64_t X);
 #if !defined(ASN_DISABLE_JER_SUPPORT)

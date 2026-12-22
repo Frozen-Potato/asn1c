@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Fixed: a member that names a REAL type and narrows it to what a C float
+      holds (m Base (WITH COMPONENTS { mantissa (...), base (2), exponent
+      (...) }) with Base ::= REAL) keeps the C type of Base. The OER encoder
+      aborted on it and now writes binary32 (X.696 12.2), refusing a value
+      that binary32 does not hold; with -fwide-types OER encodes and decodes
+      it instead of failing. The constraint check of such a member, which Go
+      runs in Encode(), read the double as a float and judged the wrong value,
+      and with -fwide-types did not compile (KNOWN-ISSUES row 599). Test:
+      check-1670, check-1671.
     * Fixed: a type written in an object of an object set is decoded with the
       descriptor of the open type member that holds it. A REAL held in a float
       was decoded as a double, over the decoder context of the open type, an

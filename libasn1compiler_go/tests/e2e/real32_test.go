@@ -208,3 +208,34 @@ func TestReal32StrictRefusal(t *testing.T) {
 		}
 	}
 }
+
+// A member that narrows a named unconstrained REAL is a float64. Its check
+// read the double as a float32, so Encode refused the permitted values.
+func TestReal32NarrowedNamedMember(t *testing.T) {
+	for _, v := range []float64{1.5, -2.25, float64(r32Max)} {
+		o := r32.RsB(v)
+		in := &r32.RsNB{M: r32.RsB(v), O: &o}
+		b, err := in.Encode()
+		if err != nil {
+			t.Fatalf("%v: %v", v, err)
+		}
+		got, err := r32.DecodeRsNB(b)
+		if err != nil || !reflect.DeepEqual(got, in) {
+			t.Fatalf("%v: % x -> %+v, %v", v, b, got, err)
+		}
+		if bin := os.Getenv("ASN1CGO_C_CONVERTER"); bin != "" {
+			x := strconv.FormatFloat(v, 'g', -1, 64)
+			cb := convPDU(t, bin, "RsNB", []byte("<RsNB><m>"+x+
+				"</m><o>"+x+"</o></RsNB>"), "-ixer", "-oaper")
+			if !bytes.Equal(cb, b) {
+				t.Errorf("%v: C APER % x != Go % x", v, cb, b)
+			}
+		}
+	}
+	// not a value of binary32
+	for _, v := range []float64{0.1, 1e300, 0} {
+		if _, err := (&r32.RsNB{M: r32.RsB(v)}).Encode(); err == nil {
+			t.Errorf("RsNB: encoded %v, want a constraint failure", v)
+		}
+	}
+}

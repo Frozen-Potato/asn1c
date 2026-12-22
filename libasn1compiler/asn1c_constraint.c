@@ -69,6 +69,7 @@ static abuf *emit_range_comparison_code(asn1cnst_range_t *range,
 static int range_has_wide_bound(asn1cnst_range_t *range);
 static int range_has_high_semi_bound(asn1cnst_range_t *range);
 static int native_long_sign(arg_t *arg, asn1cnst_range_t *r);	/* -1, 0, 1 */
+static enum asn1c_fitsfloat_e real_storage_fits(arg_t *arg);
 
 static int
 ulong_optimization(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *r_size,
@@ -1098,7 +1099,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		asn1constraint_real_set(ct, &real_set);
 		real_wcomps = !real_set.universe;
 		if(real_wcomps) {
-			enum asn1c_fitsfloat_e fits = asn1c_REAL_fits(arg, expr);
+			enum asn1c_fitsfloat_e fits = real_storage_fits(arg);
 			real_wide = (arg->flags & A1C_USE_WIDE_TYPES)
 					&& fits == RL_NOTFIT;
 			real_is_float = (fits == RL_FITS_FLOAT32);
@@ -1110,7 +1111,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	 */
 	if(etype == ASN_BASIC_REAL && rc_tree_has_real(ct)) {
 		rc_wide = (arg->flags & A1C_USE_WIDE_TYPES)
-			&& asn1c_REAL_fits(arg, expr) == RL_NOTFIT;
+			&& real_storage_fits(arg) == RL_NOTFIT;
 		rc_base2 = rc_wide && !real_set.universe
 			&& real_set.n_boxes > 0;
 		if(rc_base2) {
@@ -1202,7 +1203,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		break;
 	case ASN_BASIC_REAL:
         if((arg->flags & A1C_USE_WIDE_TYPES)
-           && asn1c_REAL_fits(arg, arg->expr) == RL_NOTFIT)
+           && real_storage_fits(arg) == RL_NOTFIT)
             produce_st = 1;
 		break;
 	case ASN_BASIC_BIT_STRING:
@@ -1294,7 +1295,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 				break;
 			case ASN_BASIC_REAL:
 				if((arg->flags & A1C_USE_WIDE_TYPES)
-				   && asn1c_REAL_fits(arg, arg->expr) == RL_NOTFIT)
+				   && real_storage_fits(arg) == RL_NOTFIT)
 					OUT("double value;\n");	/* st is a REAL_t, also for a value field */
 				else
 					OUT("%s value;\n", c_type_names(arg).type.constrained_c_name);
@@ -2611,7 +2612,7 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 		break;
 	case ASN_BASIC_REAL:
 		if((arg->flags & A1C_USE_WIDE_TYPES)
-		   && asn1c_REAL_fits(arg, arg->expr) == RL_NOTFIT) {
+		   && real_storage_fits(arg) == RL_NOTFIT) {
 			OUT("if(asn_REAL2double(st, &value)\n");
 			OUT("   && !asn_REAL_nearest_double(st, &value)) {\n");
 				INDENT(+1);
@@ -2645,6 +2646,37 @@ emit_value_determination_code(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_rang
 	}
 
 	return 0;
+}
+
+/*
+ * Which storage the checked REAL has. A member that references a type has the
+ * C type and the descriptor of that type, also when the constraint of the
+ * member narrows the encoding to what a float holds (X.696 12.2).
+ */
+static enum asn1c_fitsfloat_e
+real_storage_fits(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+
+	if(expr->parent_expr && expr->expr_type == A1TC_REFERENCE
+	   && expr->meta_type == AMT_TYPEREF && expr->reference) {
+		arg_t tmp = *arg;
+		if(expr->reference->components[
+		       expr->reference->comp_count - 1].name[0] == '&') {
+			tmp.expr = WITH_MODULE_NAMESPACE(
+				expr->module, expr_ns,
+				asn1f_class_access_ex(arg->asn, expr->module, expr_ns,
+					expr, expr->rhs_pspecs, expr->reference));
+		} else {
+			tmp.expr = WITH_MODULE_NAMESPACE(
+				expr->module, expr_ns,
+				asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr,
+					expr->reference));
+		}
+		if(tmp.expr)
+			return asn1c_REAL_fits(&tmp, tmp.expr);
+	}
+
+	return asn1c_REAL_fits(arg, expr);
 }
 
 static asn1p_expr_type_e

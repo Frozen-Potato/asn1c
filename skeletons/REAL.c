@@ -3493,6 +3493,62 @@ asn_double2float(double d, float *outcome) {
 #ifndef ASN_DISABLE_OER_SUPPORT
 
 /*
+ * Swap bytes from/to network, if local is little-endian.
+ * Unused endianness sections are likely removed at compile phase.
+ */
+void
+REAL__network_swap(size_t float_size, const void *srcp, uint8_t *dst) {
+    const uint8_t *src = srcp;
+    double test = -0.0;
+    int float_big_endian = *(const char *)&test != 0;
+    /* In lieu of static_assert(sizeof(double) == 8) */
+    static const char sizeof_double_is_8_a[sizeof(double)-7] CC_NOTUSED;
+    static const char sizeof_double_is_8_b[9-sizeof(double)] CC_NOTUSED;
+    /* In lieu of static_assert(sizeof(sizeof) == 4) */
+    static const char sizeof_float_is_4_a[sizeof(float)-3] CC_NOTUSED;
+    static const char sizeof_float_is_4_b[5-sizeof(float)] CC_NOTUSED;
+
+    switch(float_size) {
+    case sizeof(double):
+        assert(sizeof(double) == 8);
+        if(float_big_endian) {
+            dst[0] = src[0];
+            dst[1] = src[1];
+            dst[2] = src[2];
+            dst[3] = src[3];
+            dst[4] = src[4];
+            dst[5] = src[5];
+            dst[6] = src[6];
+            dst[7] = src[7];
+        } else {
+            dst[0] = src[7];
+            dst[1] = src[6];
+            dst[2] = src[5];
+            dst[3] = src[4];
+            dst[4] = src[3];
+            dst[5] = src[2];
+            dst[6] = src[1];
+            dst[7] = src[0];
+        }
+        return;
+    case sizeof(float):
+        assert(sizeof(float) == 4);
+        if(float_big_endian) {
+            dst[0] = src[0];
+            dst[1] = src[1];
+            dst[2] = src[2];
+            dst[3] = src[3];
+        } else {
+            dst[0] = src[3];
+            dst[1] = src[2];
+            dst[2] = src[1];
+            dst[3] = src[0];
+        }
+        return;
+    }
+}
+
+/*
  * Encode as Canonical OER
  */
 asn_enc_rval_t
@@ -3508,9 +3564,35 @@ REAL_encode_oer(const asn_TYPE_descriptor_t *td,
 
     if(!constraints) constraints = td->encoding_constraints.oer_constraints;
     if(constraints && constraints->value.width != 0) {
-        /* If we're constrained to a narrow float/double representation, we
-         * shouldn't have ended up using REAL. Expecting NativeReal. */
-        ASN__ENCODE_FAILED;
+        /*
+         * A member that narrows a named unconstrained REAL is a REAL_t under
+         * -fwide-types: X.696 12.2, 12.3 binary32 or binary64, for a value
+         * that the format holds exactly. Base 10 values are outside the type.
+         */
+        uint8_t scratch[sizeof(double)];
+        size_t wire_size = constraints->value.width;
+        float f;
+        double d;
+
+        if((wire_size != sizeof(float) && wire_size != sizeof(double))
+           || REAL__is_decimal_value(st) || asn_REAL2double(st, &d)
+           || !REAL__binary_is_double(st))
+            ASN__ENCODE_FAILED;
+        if(wire_size == sizeof(float)) {
+            /* beyond FLT_MAX the conversion is undefined */
+            if(d - d == 0.0 && (d > FLT_MAX || d < -FLT_MAX))
+                ASN__ENCODE_FAILED;
+            f = (float)d;
+            if(d == d && (double)f != d)
+                ASN__ENCODE_FAILED;
+            REAL__network_swap(wire_size, &f, scratch);
+        } else {
+            REAL__network_swap(wire_size, &d, scratch);
+        }
+        if(cb(scratch, wire_size, app_key) < 0)
+            ASN__ENCODE_FAILED;
+        er.encoded = wire_size;
+        ASN__ENCODED_OK(er);
     }
 
     /* Encode a fake REAL, decimal contents in the canonical form (X.690 11.3.2) */
@@ -3544,9 +3626,31 @@ REAL_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
 
     if(!constraints) constraints = td->encoding_constraints.oer_constraints;
     if(constraints && constraints->value.width != 0) {
-        /* If we're constrained to a narrow float/double representation, we
-         * shouldn't have ended up using REAL. Expecting NativeReal. */
-        ASN__DECODE_FAILED;
+        /* X.696 12.2, 12.3, see REAL_encode_oer() */
+        uint8_t scratch[sizeof(double)];
+        size_t wire_size = constraints->value.width;
+        float f;
+        double d;
+
+        if(wire_size != sizeof(float) && wire_size != sizeof(double))
+            ASN__DECODE_FAILED;
+        if(size < wire_size)
+            ASN__DECODE_STARVED;
+        REAL__network_swap(wire_size, ptr, scratch);
+        if(wire_size == sizeof(float)) {
+            memcpy(&f, scratch, sizeof(f));
+            d = f;
+        } else {
+            memcpy(&d, scratch, sizeof(d));
+        }
+        if(!(st = *sptr)) {
+            st = (*sptr = CALLOC(1, sizeof(REAL_t)));
+            if(!st) ASN__DECODE_FAILED;
+        }
+        if(asn_double2REAL(st, d))
+            ASN__DECODE_FAILED;
+        ok.consumed = wire_size;
+        return ok;
     }
 
     len_len = oer_fetch_length(ptr, size, &real_body_len);

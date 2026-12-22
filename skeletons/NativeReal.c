@@ -372,62 +372,6 @@ NativeReal_encode_aper(const asn_TYPE_descriptor_t *td,
 #ifndef ASN_DISABLE_OER_SUPPORT
 
 /*
- * Swap bytes from/to network, if local is little-endian.
- * Unused endianness sections are likely removed at compile phase.
- */
-static void
-NativeReal__network_swap(size_t float_size, const void *srcp, uint8_t *dst) {
-    const uint8_t *src = srcp;
-    double test = -0.0;
-    int float_big_endian = *(const char *)&test != 0;
-    /* In lieu of static_assert(sizeof(double) == 8) */
-    static const char sizeof_double_is_8_a[sizeof(double)-7] CC_NOTUSED;
-    static const char sizeof_double_is_8_b[9-sizeof(double)] CC_NOTUSED;
-    /* In lieu of static_assert(sizeof(sizeof) == 4) */
-    static const char sizeof_float_is_4_a[sizeof(float)-3] CC_NOTUSED;
-    static const char sizeof_float_is_4_b[5-sizeof(float)] CC_NOTUSED;
-
-    switch(float_size) {
-    case sizeof(double):
-        assert(sizeof(double) == 8);
-        if(float_big_endian) {
-            dst[0] = src[0];
-            dst[1] = src[1];
-            dst[2] = src[2];
-            dst[3] = src[3];
-            dst[4] = src[4];
-            dst[5] = src[5];
-            dst[6] = src[6];
-            dst[7] = src[7];
-        } else {
-            dst[0] = src[7];
-            dst[1] = src[6];
-            dst[2] = src[5];
-            dst[3] = src[4];
-            dst[4] = src[3];
-            dst[5] = src[2];
-            dst[6] = src[1];
-            dst[7] = src[0];
-        }
-        return;
-    case sizeof(float):
-        assert(sizeof(float) == 4);
-        if(float_big_endian) {
-            dst[0] = src[0];
-            dst[1] = src[1];
-            dst[2] = src[2];
-            dst[3] = src[3];
-        } else {
-            dst[0] = src[3];
-            dst[1] = src[2];
-            dst[2] = src[1];
-            dst[3] = src[0];
-        }
-        return;
-    }
-}
-
-/*
  * Encode as Canonical OER.
  */
 asn_enc_rval_t
@@ -441,27 +385,40 @@ NativeReal_encode_oer(const asn_TYPE_descriptor_t *td,
     if(constraints && constraints->value.width != 0) {
         /* X.696 IEEE 754 binary32 and binary64 encoding */
         uint8_t scratch[sizeof(double)];
-        const asn_NativeReal_specifics_t *specs =
-            (const asn_NativeReal_specifics_t *)td->specifics;
         size_t wire_size = constraints->value.width;
+        float f;
+        double d;
 
-        if(specs ? (wire_size == specs->float_size)
-                 : (wire_size == sizeof(double))) {
-            /*
-             * Our representation matches the wire, modulo endianness.
-             * That was the whole point of compact encoding!
-             */
-        } else {
-            assert((wire_size == sizeof(double))
-                   || (specs && specs->float_size == wire_size));
+        if(wire_size != sizeof(float) && wire_size != sizeof(double))
             ASN__ENCODE_FAILED;
+
+        /*
+         * The width is that of the constraint (X.696 12.2, 12.3). A member
+         * that names a REAL type and narrows it keeps the C type of that
+         * type, so the two may differ. A value of the same size goes out as
+         * it is.
+         */
+        if(wire_size != NativeReal__float_size(td)) {
+            d = NativeReal__get_double(td, sptr);
+            if(wire_size == sizeof(double)) {
+                sptr = &d;
+            } else {
+                /* A finite value that binary32 does not hold is outside the
+                 * type; beyond FLT_MAX the conversion is undefined */
+                if(d - d == 0.0 && (d > FLT_MAX || d < -FLT_MAX))
+                    ASN__ENCODE_FAILED;
+                f = (float)d;
+                if(d == d && (double)f != d)
+                    ASN__ENCODE_FAILED;
+                sptr = &f;
+            }
         }
 
         /*
          * The X.696 standard doesn't specify endianness, neither is IEEE 754.
          * So we assume the network format is big endian.
          */
-        NativeReal__network_swap(wire_size, sptr, scratch);
+        REAL__network_swap(wire_size, sptr, scratch);
         if(cb(scratch, wire_size, app_key) < 0) {
             ASN__ENCODE_FAILED;
         } else {
@@ -518,7 +475,7 @@ NativeReal_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
          * The X.696 standard doesn't specify endianness, neither is IEEE 754.
          * So we assume the network format is big endian.
          */
-        NativeReal__network_swap(wire_size, ptr, scratch);
+        REAL__network_swap(wire_size, ptr, scratch);
 
 
         switch(wire_size) {

@@ -487,6 +487,9 @@ TESTS += check-src/check-1661.-fwide-types.-fcompound-names.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1662.-gen-OER.-gen-PER.c
 TESTS += check-src/check-1663.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1663.-fno-constraints.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1670.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1670.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1670.-fwide-types.-gen-PER.-gen-OER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

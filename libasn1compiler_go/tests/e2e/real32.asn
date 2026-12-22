@@ -38,4 +38,13 @@ RsD ::= SEQUENCE { a BOOLEAN,
 -- a double REAL member next to them
 RsM2 ::= SEQUENCE { a BOOLEAN, r REAL }
 
+-- A member that narrows a named REAL keeps the type of that name, float64,
+-- and its constraint check reads a double (KNOWN-ISSUES row 599)
+RsB ::= REAL
+RsNB ::= SEQUENCE {
+    m RsB (WITH COMPONENTS { mantissa (-16777215..16777215),
+        base (2), exponent (-100..100) }),
+    o RsB (WITH COMPONENTS { mantissa (-16777215..16777215),
+        base (2), exponent (-100..100) }) OPTIONAL }
+
 END

@@ -1,0 +1,59 @@
+
+-- OK: Everything is fine
+
+-- isp.1670 (KNOWN-ISSUES row 599)
+-- A member that names a REAL type and narrows it keeps the C type of that
+-- type, a double, or a REAL_t with -fwide-types. OER still sends it as
+-- binary32 (X.696 12.2), and the constraint check reads that C type.
+
+ModuleRealNarrowedMember
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1670 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Amount ::= REAL
+	Amount2 ::= Amount
+	Single ::= REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+	Twice ::= REAL (WITH COMPONENTS { mantissa (-9007199254740991..9007199254740991), base (2), exponent (-1074..971) })
+
+	Positions ::= SEQUENCE {
+		m Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		o Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) OPTIONAL,
+		d Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) DEFAULT 1,
+		r Amount2 (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		i REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		w Single (WITH COMPONENTS { mantissa (-9007199254740991..9007199254740991), base (2), exponent (-1074..971) }),
+		n Twice (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		...,
+		x Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+	}
+
+	Pick ::= CHOICE { a Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }), b BOOLEAN }
+
+	Many ::= SEQUENCE OF Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+
+	Tagged ::= SEQUENCE {
+		t [5] EXPLICIT Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		u [6] IMPLICIT Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+	}
+
+	Wrap{T} ::= SEQUENCE { p T (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+	Wrapped ::= Wrap{Amount}
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T, &f Amount OPTIONAL }
+		WITH SYNTAX { ID &id TYPE &T [FIELD &f] }
+
+	Objects CL ::= {
+		{ ID 1 TYPE Amount (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+		| { ID 2 TYPE Single }
+	}
+
+	Frame ::= SEQUENCE {
+		id CL.&id ({Objects}),
+		val CL.&T ({Objects}{@id})
+	}
+
+	Field ::= SEQUENCE { f CL.&f (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+
+END
