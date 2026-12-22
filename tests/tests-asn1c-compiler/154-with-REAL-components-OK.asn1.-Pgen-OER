@@ -106,6 +106,13 @@ WeirdlyConstrainedREAL_constraint(const asn_TYPE_descriptor_t *td, const void *s
 static asn_oer_constraints_t asn_OER_type_WeirdlyConstrainedREAL_constr_1 CC_NOTUSED = {
 	{ 0, 0 },
 	-1};
+static asn_jer_constraints_t asn_JER_type_WeirdlyConstrainedREAL_constr_1 CC_NOTUSED = {
+	-1,	/* No fixed size */
+	0,	/* No NAME override */
+	0x80,	/* ASN_JER_REAL_ENCODE_BASE10, X.690 8.5.4 */
+	0,
+	0
+};
 
 /*** <<< STAT-DEFS [WeirdlyConstrainedREAL] >>> ***/
 
@@ -122,7 +129,7 @@ asn_TYPE_descriptor_t asn_DEF_WeirdlyConstrainedREAL = {
 	asn_DEF_WeirdlyConstrainedREAL_tags_1,	/* Same as above */
 	sizeof(asn_DEF_WeirdlyConstrainedREAL_tags_1)
 		/sizeof(asn_DEF_WeirdlyConstrainedREAL_tags_1[0]), /* 1 */
-	{ &asn_OER_type_WeirdlyConstrainedREAL_constr_1, 0, WeirdlyConstrainedREAL_constraint, 0 },
+	{ &asn_OER_type_WeirdlyConstrainedREAL_constr_1, 0, WeirdlyConstrainedREAL_constraint, &asn_JER_type_WeirdlyConstrainedREAL_constr_1 },
 	0, 0,	/* No members */
 	0	/* No specifics */
 };

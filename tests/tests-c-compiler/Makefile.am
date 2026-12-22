@@ -472,6 +472,12 @@ TESTS += check-src/check-163.-fwide-types.-gen-PER.c
 TESTS += check-src/check-164.-gen-PER.c
 TESTS += check-src/check-197.-gen-OER.-gen-PER.c
 TESTS += check-src/check-200.-gen-PER.c
+TESTS += check-src/check-1630.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1630.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1630.-fwide-types.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1631.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1631.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1631.-fwide-types.-gen-PER.-gen-OER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

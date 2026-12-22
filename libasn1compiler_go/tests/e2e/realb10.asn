@@ -77,6 +77,13 @@ DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 	}
 	PrI ::= Pr { AnyR }
 
+	-- X.680 21.8: a realnumber is a base 10 value (KNOWN-ISSUES row 576)
+	V15 ::= REAL (1.5)
+	Sv ::= SEQUENCE {
+		a	REAL (1.5),
+		b	REAL (1.5 | 2.5) OPTIONAL
+	}
+
 	Open ::= SEQUENCE {
 		id	CL.&id ({Set}),
 		val	CL.&Type ({Set}{@id})

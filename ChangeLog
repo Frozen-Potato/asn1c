@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): asn1c: without -fwide-types, a REAL whose values are
+      all written as realnumbers (`REAL (1.5)`, `REAL (1.5 | 2.5)`, also by a
+      value reference) is written in base 10 (NR3) by DER, OER, UPER and APER;
+      it was written in binary base 2 (X.680 21.8, X.690 8.5.4, X.691 15.1).
+      Base 2 data still decodes (KNOWN-ISSUES row 576). Test: check-1630.
+    * Fixed (WIRE CHANGE): asn1c: a float-narrowed REAL written in place in a
+      SEQUENCE, SET or CHOICE, or as an object set field type, with an EXPLICIT
+      tag had the tag twice in BER and DER; it has it once, and the doubled form
+      is no longer read (X.690 8.14.2) (KNOWN-ISSUES row 573). Test: check-1631.
     * Fixed: memory safety: the OER decoder accepted an empty BIT STRING with a
       non-zero number of unused bits (octets 01 03; X.696 13.3.4), and encoding
       the decoded value in aligned PER (no SIZE, no upper bound within 64K, or

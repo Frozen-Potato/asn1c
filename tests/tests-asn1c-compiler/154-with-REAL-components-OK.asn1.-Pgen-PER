@@ -112,6 +112,13 @@ static asn_per_constraints_t asn_PER_type_WeirdlyConstrainedREAL_constr_1 CC_NOT
 	{ APC_UNCONSTRAINED,	-1, -1,  0,  0 },
 	0, 0	/* No PER value map */
 };
+static asn_jer_constraints_t asn_JER_type_WeirdlyConstrainedREAL_constr_1 CC_NOTUSED = {
+	-1,	/* No fixed size */
+	0,	/* No NAME override */
+	0x80,	/* ASN_JER_REAL_ENCODE_BASE10, X.690 8.5.4 */
+	0,
+	0
+};
 
 /*** <<< STAT-DEFS [WeirdlyConstrainedREAL] >>> ***/
 
@@ -128,7 +135,7 @@ asn_TYPE_descriptor_t asn_DEF_WeirdlyConstrainedREAL = {
 	asn_DEF_WeirdlyConstrainedREAL_tags_1,	/* Same as above */
 	sizeof(asn_DEF_WeirdlyConstrainedREAL_tags_1)
 		/sizeof(asn_DEF_WeirdlyConstrainedREAL_tags_1[0]), /* 1 */
-	{ 0, &asn_PER_type_WeirdlyConstrainedREAL_constr_1, WeirdlyConstrainedREAL_constraint, 0 },
+	{ 0, &asn_PER_type_WeirdlyConstrainedREAL_constr_1, WeirdlyConstrainedREAL_constraint, &asn_JER_type_WeirdlyConstrainedREAL_constr_1 },
 	0, 0,	/* No members */
 	0	/* No specifics */
 };

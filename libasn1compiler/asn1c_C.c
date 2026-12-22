@@ -4433,53 +4433,63 @@ real_type_base2_only(arg_t *arg, asn1p_expr_t *expr) {
 	return real_base2_only(arg, expr, &real_set);
 }
 
-/* Whether a part of a REAL's constraint has all the base 2 values. */
+/* Whether a part of a REAL's constraint has all the values of one base. */
 static int
-real_part_all_base2(const asn1p_constraint_t *ct) {
+real_part_all_base(const asn1p_constraint_t *ct, int base) {
 	asn1cnst_real_set_t set;
 	unsigned int i;
 	int b;
 
 	if(ct->type == ACT_CA_UNI || ct->type == ACT_CA_CSV) {
 		for(i = 0; i < ct->el_count; i++)
-			if(real_part_all_base2(ct->elements[i]))
+			if(real_part_all_base(ct->elements[i], base))
 				return 1;
 		return 0;
 	}
 	if((ct->type == ACT_CA_SET || ct->type == ACT_CA_INT)
 	   && ct->el_count == 1)	/* parentheses */
-		return real_part_all_base2(ct->elements[0]);
+		return real_part_all_base(ct->elements[0], base);
 	if(ct->type != ACT_CT_WCOMPS)
 		return 0;
 	asn1constraint_real_set(ct, &set);
 	if(set.universe)
 		return 0;
 	for(b = 0; b < set.n_boxes; b++)
-		if((set.box[b].bases & ASN1CNST_REAL_BASE2)
+		if((set.box[b].bases & base)
 		   && !set.box[b].has_mant_min && !set.box[b].has_mant_max
 		   && !set.box[b].has_exp_min && !set.box[b].has_exp_max)
 			return 1;
 	return 0;
 }
 
+static int real_value_in_base2(arg_t *arg, double d);
+
 /*
  * The finite non-zero values that a part of a REAL's constraint allows:
- * 0 not known to be base 10 only, 1 there are none (special values only),
- * 2 base 10 only. asn1constraint_real_set() gives up on an extensible set,
+ * 0 not known to be of `base` only, 1 there are none (special values only),
+ * 2 of `base` only. asn1constraint_real_set() gives up on an extensible set,
  * which the walk reads through: the values are the root and the additions,
- * `...` adds none (X.680 50.2 NOTE 6).
+ * `...` adds none (X.680 50.2 NOTE 6). A single value written as a
+ * realnumber is a base 10 value (X.680 21.8) when `singles` is set.
  */
 static int
-real_part_base10(const asn1p_constraint_t *ct) {
+real_part_base(arg_t *arg, const asn1p_constraint_t *ct, int base,
+		int singles) {
 	asn1cnst_real_set_t set;
+	const asn1p_value_t *v;
 	unsigned int i;
 	int b, r, best = 0;
 
 	switch(ct->type) {
 	case ACT_CA_SET:	/* serial application */
 	case ACT_CA_INT:
+		/* a part constrained to base 2 reads a realnumber beside it
+		 * as the base 2 value (X.680 21.8, last sentence) */
+		if(singles && real_part_base(arg, ct,
+				ASN1CNST_REAL_BASE2, 0) == 2)
+			return 0;
 		for(i = 0; i < ct->el_count; i++) {
-			r = real_part_base10(ct->elements[i]);
+			r = real_part_base(arg, ct->elements[i], base, singles);
 			if(r > best) best = r;
 		}
 		return best;
@@ -4488,7 +4498,7 @@ real_part_base10(const asn1p_constraint_t *ct) {
 		for(i = 0; i < ct->el_count; i++) {
 			if(ct->elements[i]->type == ACT_EL_EXT)
 				continue;
-			r = real_part_base10(ct->elements[i]);
+			r = real_part_base(arg, ct->elements[i], base, singles);
 			if(!r) return 0;
 			if(r > best) best = r;
 		}
@@ -4496,25 +4506,137 @@ real_part_base10(const asn1p_constraint_t *ct) {
 	case ACT_CA_EXC:	/* A EXCEPT B: at most A, and none of B */
 		if(!ct->el_count)
 			return 0;
-		r = real_part_base10(ct->elements[0]);
-		if(!r && ct->el_count > 1 && real_part_all_base2(ct->elements[1]))
+		r = real_part_base(arg, ct->elements[0], base, singles);
+		if(!r && ct->el_count > 1 && real_part_all_base(ct->elements[1],
+				base ^ (ASN1CNST_REAL_BASE2 | ASN1CNST_REAL_BASE10)))
 			r = 2;
 		return r;
 	case ACT_CA_AEX:	/* ALL EXCEPT B */
-		return (ct->el_count && real_part_all_base2(ct->elements[0]))
+		return (ct->el_count && real_part_all_base(ct->elements[0],
+				base ^ (ASN1CNST_REAL_BASE2 | ASN1CNST_REAL_BASE10)))
 			? 2 : 0;
-	case ACT_CT_WCOMPS:
 	case ACT_EL_VALUE:
+		v = ct->value;
+		if(v && ((v->type == ATV_INTEGER && v->value.v_integer != 0)
+		   || (v->type == ATV_REAL && v->value.v_double != 0.0
+		       && v->value.v_double - v->value.v_double == 0.0))) {
+			double d = v->type == ATV_INTEGER
+				? (double)v->value.v_integer : v->value.v_double;
+			/* a base 2 SequenceValue is that base only; a value
+			 * that may name a base 2 value reference is unknown */
+			if(!singles || base != ASN1CNST_REAL_BASE10 || v->real_b2m
+			   || real_value_in_base2(arg, d))
+				return 0;
+			return 2;
+		}
+		/* fall through */
+	case ACT_CT_WCOMPS:
 		asn1constraint_real_set(ct, &set);
 		if(set.universe)
 			return 0;
 		for(b = 0; b < set.n_boxes; b++)
-			if(set.box[b].bases != ASN1CNST_REAL_BASE10)
+			if(set.box[b].bases != base)
 				return 0;
 		return set.n_boxes ? 2 : 1;
 	default:
 		return 0;
 	}
+}
+
+/*
+ * Is a value governed by this type (the reference `ref`, or `inl` with the
+ * constraint of a type written in place) a base 2 value (X.680 21.8)?
+ */
+static int
+real_governor_base2(arg_t *arg, asn1p_module_t *mod, asn1p_expr_t *at,
+		const asn1p_ref_t *ref, const asn1p_constraint_t *inl) {
+	asn1p_expr_t *t;
+
+	if(inl && real_part_base(arg, inl, ASN1CNST_REAL_BASE2, 0) == 2)
+		return 1;
+	if(!ref)
+		return 0;
+	t = WITH_MODULE_NAMESPACE(mod, ns,
+		asn1f_lookup_symbol_ex(arg->asn, ns, at, ref));
+	return t && t->combined_constraints
+		&& real_part_base(arg, t->combined_constraints,
+			ASN1CNST_REAL_BASE2, 0) == 2;
+}
+
+/*
+ * The numbers of the REAL values that are given with a type constrained to
+ * base 2 (x R2 ::= 1.5, or the actual of a dummy value R2:v): such a
+ * realnumber is the base 2 value (X.680 21.8), and a constraint that names
+ * it holds its number only.
+ */
+static int
+real_value_in_base2(arg_t *arg, double d) {
+	static const asn1p_t *scanned;
+	static double *num;
+	static size_t count, size;
+	size_t i;
+
+#define	ADD_VALUE(val) do {                                             \
+		if((val) && ((val)->type == ATV_REAL                    \
+		    || (val)->type == ATV_INTEGER)) {                   \
+			if(count == size) {                             \
+				size = size ? 2 * size : 16;            \
+				num = realloc(num, size * sizeof(*num));\
+				if(!num) abort();                       \
+			}                                               \
+			num[count++] = (val)->type == ATV_INTEGER       \
+				? (double)(val)->value.v_integer        \
+				: (val)->value.v_double;                \
+		}                                                       \
+	} while(0)
+
+	if(scanned != arg->asn) {
+		asn1p_module_t *mod;
+		asn1p_expr_t *v;
+
+		scanned = arg->asn;
+		count = 0;
+		TQ_FOR(mod, &arg->asn->modules, mod_next) {
+			TQ_FOR(v, &mod->members, next) {
+				int k, p;
+
+				if(v->meta_type == AMT_VALUE && !v->lhs_params
+				   && real_governor_base2(arg, v->module, v,
+					v->expr_type == A1TC_REFERENCE
+						? v->reference : NULL,
+					v->constraints))
+					ADD_VALUE(v->value);
+				if(!v->lhs_params)
+					continue;
+				for(p = 0; p < v->lhs_params->params_count; p++) {
+					struct asn1p_param_s *par =
+						&v->lhs_params->params[p];
+					if(!real_governor_base2(arg, v->module, v,
+						par->governor,
+						par->governor_expr
+						? par->governor_expr->constraints
+						: NULL))
+						continue;
+					for(k = 0; k < v->specializations.pspecs_count;
+					    k++) {
+						asn1p_expr_t *rhs = v->specializations
+							.pspec[k].rhs_pspecs;
+						asn1p_expr_t *act;
+						int n = 0;
+						if(!rhs) continue;
+						TQ_FOR(act, &rhs->members, next)
+							if(n++ == p)
+								ADD_VALUE(act->value);
+					}
+				}
+			}
+		}
+	}
+#undef	ADD_VALUE
+	for(i = 0; i < count; i++)
+		if(num[i] == d)
+			return 1;
+	return 0;
 }
 
 /*
@@ -4539,7 +4661,8 @@ asn1c_real_base10(arg_t *arg, asn1p_expr_t *expr) {
 	default:
 		break;
 	}
-	return real_part_base10(expr->combined_constraints) == 2;
+	return real_part_base(arg, expr->combined_constraints,
+			ASN1CNST_REAL_BASE10, 1) == 2;
 }
 
 /*
@@ -10997,7 +11120,8 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	if((!(expr->expr_type &  ASN_CONSTR_MASK)
 	   || expr->expr_type == ASN_CONSTR_CHOICE)
 	&& expr->tag.tag_class
-	/* the descriptor of a base 10 REAL written in place has the tag */
+	/* the descriptor of a base 10 REAL written in place has the tag
+	 * (also when the member is a reference with a constraint) */
 	&& !(expr->tag.tag_mode == TM_EXPLICIT
 	     && asn1c_inline_real_base10(arg, expr))
 	&& !(complex_contents
@@ -11007,6 +11131,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 		&& ((expr->tag.tag_mode == TM_EXPLICIT
 		     && (expr->expr_type == ASN_BASIC_ENUMERATED
 		         || expr->expr_type == ASN_BASIC_INTEGER
+		         || expr->expr_type == ASN_BASIC_REAL
 		         || expr->expr_type == ASN_BASIC_BIT_STRING))
 			|| arg->expr->expr_type == ASN_CONSTR_SET_OF
 			|| arg->expr->expr_type == ASN_CONSTR_SEQUENCE_OF))) {

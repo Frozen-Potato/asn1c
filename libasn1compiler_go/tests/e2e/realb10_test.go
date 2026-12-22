@@ -75,3 +75,16 @@ func TestRealBase10(t *testing.T) {
 	checkRealB10(t, "Ch", ch, m.DecodeCh, m.DecodeUPERCh,
 		h(t, "00070331352e452d31"), h(t, "01c0cc4d4b914b4c40"), h(t, "000380ff03"), h(t, "00e03fc0c0"))
 }
+
+// A type whose values are all named by realnumbers has base 10 values only
+// (X.680 21.8, KNOWN-ISSUES row 576); the wanted octets are those of the C
+// check 1630.
+func TestRealSingleValue(t *testing.T) {
+	v := m.V15(1.5)
+	checkRealB10(t, "V15", &v, m.DecodeV15, m.DecodeUPERV15,
+		h(t, "070331352e452d31"), h(t, "070331352e452d31"), h(t, "0380ff03"), h(t, "0380ff03"))
+	b := 2.5
+	sv := &m.Sv{A: 1.5, B: &b}
+	checkRealB10(t, "Sv", sv, m.DecodeSv, m.DecodeUPERSv,
+		h(t, "80070331352e452d31070332352e452d31"), h(t, "8381989a972296988381991a9722969880"), h(t, "800380ff030380ff05"), h(t, "81c07f8181c07f8280"))
+}

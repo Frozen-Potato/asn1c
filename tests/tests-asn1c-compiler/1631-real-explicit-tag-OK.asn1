@@ -1,0 +1,53 @@
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise
+-- .spelio.software.asn1c.test (1.3.6.1.4.1.9363.1.5.1)
+-- .1631
+
+ModuleRealExplicitTag
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1631 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	-- X.690 8.14.2: the tag of a member written in place as a REAL held
+	-- in a float is on the value once
+	TF ::= [8] EXPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+
+	CL ::= CLASS { &val REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+
+	S ::= SEQUENCE {
+		e	[0] EXPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		o	[1] EXPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) }) OPTIONAL,
+		d	[2] EXPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) }) DEFAULT 2.5,
+		i	[3] IMPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		r	[4] EXPLICIT TF,
+		c	[5] EXPLICIT CL.&val,
+		...,
+		x	[6] EXPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) }) OPTIONAL
+	}
+
+	Ch ::= CHOICE {
+		a	[0] EXPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		n	[1] EXPLICIT TF,
+		b	[2] INTEGER
+	}
+
+	P { INTEGER:m } ::= SEQUENCE {
+		p	[7] EXPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) }),
+		q	[9] INTEGER (0..m)
+	}
+	PI ::= P { 5 }
+
+	L ::= SEQUENCE OF [3] EXPLICIT REAL (WITH COMPONENTS {
+			mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+
+END
