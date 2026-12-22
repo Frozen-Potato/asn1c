@@ -1,4 +1,17 @@
 0.9.31-go.31:
+    * Fixed: a type written in an object of an object set is decoded with the
+      descriptor of the open type member that holds it. A REAL held in a float
+      was decoded as a double, over the decoder context of the open type, an
+      EXPLICIT tag on such a REAL or on an unsigned INTEGER was refused, and a
+      named BIT STRING with a SIZE of its own was not padded. Encodings are
+      unchanged. An object type whose C name is longer than about 300 characters
+      is named in full in the object set table and in its constraint function,
+      which did not compile (KNOWN-ISSUES row 595). Test: check-1660,
+      check-1661, check-1663.
+    * Fixed: decoding or encoding OER with a type that has no OER decoder or
+      encoder (ANY, also inside a constructed type) returns a failure instead
+      of calling a NULL function pointer (KNOWN-ISSUES row 597). Test:
+      check-1662, check-1665.
     * Fixed: skeletons: encoding an empty value that has no buffer (`buf` NULL,
       size 0) in XER, JER, UPER or APER, and XER or JER decoding of an empty
       input with a NULL pointer, computed NULL + 0, undefined behaviour that

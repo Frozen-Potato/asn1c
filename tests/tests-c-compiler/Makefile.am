@@ -478,6 +478,15 @@ TESTS += check-src/check-1630.-fwide-types.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1631.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1631.-fcompound-names.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1631.-fwide-types.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1660.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1660.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1660.-fwide-types.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1660.-fall-defs-global.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1661.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1661.-fwide-types.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1662.-gen-OER.-gen-PER.c
+TESTS += check-src/check-1663.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1663.-fno-constraints.-gen-PER.-gen-OER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

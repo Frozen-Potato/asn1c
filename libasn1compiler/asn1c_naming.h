@@ -41,6 +41,8 @@ int asn1c_inline_named_bits_padded(arg_t *arg, asn1p_expr_t *expr);
  * written in place that needs a descriptor of its own for it (asn1c_C.c). */
 int asn1c_real_base10(arg_t *arg, asn1p_expr_t *expr);
 int asn1c_inline_real_base10(arg_t *arg, asn1p_expr_t *expr);
+/* Does this type, written in place, get a type descriptor of its own? */
+int asn1c_type_has_inline_desc(arg_t *arg, asn1p_expr_t *expr);
 
 /*
  * Returns 0 if no C name clashes have been encountered.

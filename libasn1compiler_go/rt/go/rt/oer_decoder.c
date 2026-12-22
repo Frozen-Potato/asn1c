@@ -35,6 +35,13 @@ oer_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	/*
 	 * Invoke type-specific decoder.
 	 */
+	if(!type_descriptor->op->oer_decoder) {
+		asn_dec_rval_t rval = {RC_FAIL, 0};
+		ASN_DEBUG("OER decoder is not defined for %s",
+			type_descriptor->name);	/* OER is not compiled in */
+		return rval;
+	}
+
 	return type_descriptor->op->oer_decoder(opt_codec_ctx, type_descriptor, 0,
 		struct_ptr,	/* Pointer to the destination structure */
 		ptr, size	/* Buffer and its size */
@@ -93,6 +100,8 @@ oer_open_type_get(const asn_codec_ctx_t *opt_codec_ctx,
         /* More data is expected */
         return 0;
     }
+
+    if(!td->op->oer_decoder) return -1;
 
     dr = td->op->oer_decoder(opt_codec_ctx, td, constraints, struct_ptr,
                          (const uint8_t *)bufptr + len_len, container_len);

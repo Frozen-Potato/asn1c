@@ -8,6 +8,8 @@ typedef struct out_chunk {
 	char *buf;
 	int len;
 	const void *unit;	/* The instance it belongs to, see below */
+	/* a descriptor named in an object set table, see asn1c_ioc.c */
+	struct asn1c_ioc_ref *ioc_ref;
 
 	TQ_ENTRY(struct out_chunk) next;
 } out_chunk_t;
@@ -41,6 +43,9 @@ typedef struct compiler_streams {
 	 * instances share the streams of their template), or NULL.
 	 */
 	const void *unit;
+	/* the descriptors of the open type alternatives, see asn1c_ioc.c */
+	struct asn1c_ioc_alt *ioc_alts;
+	int ioc_nomem;	/* one of them, or a table entry, was lost */
 } compiler_streams_t;
 
 static char *_compiler_stream2str[] __attribute__ ((unused))

@@ -51,6 +51,11 @@ ber_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	/*
 	 * Invoke type-specific decoder.
 	 */
+	if(!type_descriptor->op->ber_decoder) {
+		asn_dec_rval_t rval = {RC_FAIL, 0};
+		return rval;	/* e.g. an open type CHOICE, -fall-defs-global */
+	}
+
 	return type_descriptor->op->ber_decoder(opt_codec_ctx, type_descriptor,
 		struct_ptr,	/* Pointer to the destination structure */
 		ptr, size,	/* Buffer and its size */

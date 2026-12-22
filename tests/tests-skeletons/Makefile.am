@@ -31,7 +31,8 @@ check_PROGRAMS =            \
     check-1612-EXTERNAL     \
     check-debug-indent      \
     check-1640-bit-string-unused \
-    check-1650-empty-null-buffer
+    check-1650-empty-null-buffer \
+    check-1665-no-decoder
 
 if EXPLICIT_M32
 check_PROGRAMS +=                   \

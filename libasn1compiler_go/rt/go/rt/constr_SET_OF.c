@@ -447,6 +447,10 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
             break;
 #ifndef ASN_DISABLE_OER_SUPPORT
         case SOES_COER:
+            if(!elm->type->op->oer_encoder) {
+                erval.encoded = -1;
+                break;
+            }
             erval = elm->type->op->oer_encoder(
                 elm->type, elm->encoding_constraints.oer_constraints, memb_ptr,
                 _el_addbytes, encoding_el);

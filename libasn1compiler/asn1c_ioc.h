@@ -3,6 +3,7 @@
 
 #include "asn1compiler.h"
 #include "asn1p_class.h"
+#include "asn1c_out.h"
 
 typedef struct asn1c_ioc_table_and_objset_s {
     asn1p_ioc_table_t *ioct;
@@ -49,6 +50,21 @@ int asn1c_open_alt_is_pointer(arg_t *arg, asn1p_expr_t *holder,
 
 /* X.681 9.7 for the SEQUENCE, SET, CHOICE, SEQUENCE OF, SET OF ids of a set */
 int asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset);
+
+/*
+ * The member `memb` of an open type CHOICE holds the type of row `row` of
+ * column `column` of the set: remember its descriptor, and give the tables of
+ * the file the descriptors remembered before the file is written.
+ */
+void asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset,
+    size_t column, size_t row, asn1p_expr_t *memb);
+/* Returns -1 when out of memory: the tables are not complete. */
+int asn1c_ioc_resolve_tables(compiler_streams_t *cs);
+void asn1c_ioc_free(compiler_streams_t *cs);
+
+/* The formatted text, however long, in a buffer to free(); NULL on no memory. */
+char *asn1c_strprintf(const char *fmt, ...)
+    __attribute__((format(ASN1_PRINTF, 1, 2)));
 
 int emit_ioc_table(arg_t *arg, asn1p_expr_t *context,
                     asn1c_ioc_table_and_objset_t);

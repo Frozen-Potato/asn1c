@@ -2663,6 +2663,7 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
 
             if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) RETURN(RC_FAIL);
             SEQUENCE_outer_late_mark(elm, memb_ptr2);
+            if(!elm->type->op->oer_decoder) SET__OER_RETURN(RC_FAIL);
             rval = elm->type->op->oer_decoder(
                 opt_codec_ctx, elm->type,
                 elm->encoding_constraints.oer_constraints, memb_ptr2, ptr,

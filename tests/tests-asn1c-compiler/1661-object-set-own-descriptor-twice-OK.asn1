@@ -1,0 +1,44 @@
+
+-- OK: Everything is fine
+
+-- isp.1661 (KNOWN-ISSUES row 595)
+-- One object set used by two types and by a list element: every use is
+-- decoded with the descriptors of the first (as 1660).
+
+ModuleIocOwnDescriptorTwice
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1661 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Flags ::= BIT STRING { a(0), b(1) }
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+
+	Objects CL ::= {
+		{ ID 1 TYPE REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+		| { ID 2 TYPE INTEGER (0..4294967295) }
+		| { ID 3 TYPE INTEGER (0..18446744073709551615) }
+		| { ID 4 TYPE [1] EXPLICIT REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+		| { ID 5 TYPE [4] EXPLICIT INTEGER (0..4294967295) }
+		| { ID 6 TYPE Flags (SIZE (3..8)) }
+		| { ID 7 TYPE BOOLEAN },
+		...
+	}
+
+	Holder ::= SEQUENCE {
+		id CL.&id ({Objects}),
+		v CL.&T ({Objects}{@id})
+	}
+
+	Second ::= SEQUENCE {
+		id CL.&id ({Objects}),
+		v CL.&T ({Objects}{@id}) OPTIONAL,
+		l SEQUENCE OF SEQUENCE {
+			k CL.&id ({Objects}),
+			w CL.&T ({Objects}{@.k})
+		}
+	}
+
+END

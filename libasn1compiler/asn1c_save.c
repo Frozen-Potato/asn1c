@@ -6,6 +6,7 @@
 #include "asn1c_save.h"
 #include <asn1fix_export.h>
 #include "asn1c_out.h"
+#include "asn1c_ioc.h"
 #include <asn1_portable.h>	/* Windows: rename() that replaces */
 
 #ifndef HAVE_SYMLINK
@@ -496,6 +497,10 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
 static int
 asn1c_dump_streams(arg_t *arg, asn1c_dep_chainset *deps, const char *destdir,
                    int optc, char **argv) {
+    if(asn1c_ioc_resolve_tables(arg->expr->data)) {
+        safe_fprintf(stderr, "Out of memory\n");
+        return -1;
+    }
     if(arg->flags & A1C_PRINT_COMPILED) {
 		return asn1c_print_streams(arg);
 	} else {

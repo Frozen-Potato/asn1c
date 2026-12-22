@@ -1999,14 +1999,7 @@ static size_t gdef_size;
 static int
 gdef_has_global_desc(arg_t *arg, asn1p_expr_t *e) {
 	const asn1p_ref_t *r = e->reference;
-	return (e->expr_type & ASN_CONSTR_MASK)
-	       || e->expr_type == ASN_BASIC_ENUMERATED
-	       || (e->expr_type == ASN_BASIC_INTEGER
-		   && asn1c_type_fits_long(arg, e) == FL_FITS_UNSIGN)
-	       || (e->expr_type == ASN_BASIC_REAL
-		   && asn1c_REAL_fits(arg, e) == RL_FITS_FLOAT32)
-	       || asn1c_inline_real_base10(arg, e)
-	       || asn1c_inline_named_bits_padded(arg, e)
+	return asn1c_type_has_inline_desc(arg, e)
 	       /* the element of a list typed by a class field type written in
 		* the class (its copy has a descriptor of its own) */
 	       || (e->expr_type == A1TC_REFERENCE && e->parent_expr
@@ -2359,6 +2352,12 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
      * as its member table entry (ATF_POINTER) says */
     open_type_choice->marker.flags |= arg->expr->marker.flags & EM_INDIRECT;
 
+    /* the member of the CHOICE that holds the type of each row */
+    asn1p_expr_t **row_memb =
+        calloc(opt_ioc->ioct->rows ? opt_ioc->ioct->rows : 1,
+               sizeof(*row_memb));
+    if(!row_memb) return -1;
+
     for(size_t row = 0; row < opt_ioc->ioct->rows; row++) {
         struct asn1p_ioc_cell_s *cell =
             &opt_ioc->ioct->row[row]->column[column_index];
@@ -2372,10 +2371,13 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
             if(pcell->value && open_type_cell_same(pcell->value, cell->value))
                 break;
         }
-        if(prev < row)
+        if(prev < row) {
+            row_memb[row] = row_memb[prev];
             continue;
+        }
 
         asn1p_expr_t *m = asn1p_expr_clone_with_actuals(cell->value, 0);
+        row_memb[row] = m;
         open_type_disambiguate_id(open_type_choice, m);
         gdef_object_types(arg, opt_ioc->ioct);
         open_type_alt_make_unique(arg, m);
@@ -2398,6 +2400,12 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
     tmp_arg.expr = open_type_choice;
     GEN_INCLUDE_STD("OPEN_TYPE");
     ret = asn1c_lang_C_type_CHOICE(&tmp_arg);
+    for(size_t row = 0; ret == 0 && row < opt_ioc->ioct->rows; row++) {
+        if(row_memb[row])
+            asn1c_ioc_record_alternative(&tmp_arg, opt_ioc->objset,
+                                         column_index, row, row_memb[row]);
+    }
+    free(row_memb);
     asn1p_expr_free(tmp_arg.expr);
     return ret;
 }
@@ -3284,9 +3292,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	 * If this type just blindly refers the other type, alias it.
 	 * 	Type1 ::= Type2
 	 */
-	if(arg->embed && etd_spec == ETD_NO_SPECIFICS
-	   && !asn1c_inline_real_base10(arg, expr)
-	   && !asn1c_inline_named_bits_padded(arg, expr)) {
+	if(arg->embed && !asn1c_type_has_inline_desc(arg, expr)) {
 		REDIR(saved_target);
 		return 0;
 	}
@@ -3305,13 +3311,14 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		 * table too: after its own constraints it calls its parent's */
 		int tchain = !tcheck && !arg->embed
 			&& table_check_holder(arg, expr) != NULL;
-		char pname[300];
+		char *pname;
 		const char *inner_name;
 		int ret_cc;
 		/* MKID() returns the same buffer each time and the constraint
 		 * code (a string type's character check) reuses it: keep the
 		 * name for the functions that follow */
-		snprintf(pname, sizeof(pname), "%s", MKID(expr));
+		pname = asn1c_strprintf("%s", MKID(expr));
+		if(!pname) return -1;
 		p = pname;
 		/* WITH COMPONENT(S) of this type (X.680 51.8) */
 		inner_name = asn1c_inner_emit(arg, expr, NULL);
@@ -3329,7 +3336,10 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		asn1c_constraint_inner_call(inner_name);
 		ret_cc = asn1c_emit_constraint_checking_code(arg, 1);
 		asn1c_constraint_inner_call(NULL);
-		if(ret_cc < 0) return -1;
+		if(ret_cc < 0) {
+			free(pname);
+			return -1;
+		}
 		if(ret_cc == 1) {
 			OUT("return asn_DEF_%s.encoding_constraints."
 				"general_constraints(td, sptr, ctfailcb, app_key);\n",
@@ -3339,10 +3349,14 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		OUT("}\n");
 		OUT("\n");
 		if(tcheck) {
-			char vname[340];
-			snprintf(vname, sizeof(vname), "%s_value_constraint", p);
+			char *vname = asn1c_strprintf("%s_value_constraint", p);
+			if(!vname) {
+				free(pname);
+				return -1;
+			}
 			emit_table_key_function(arg, p, "_constraint", 0, vname,
 				table_check_tao.objset, table_check_column);
+			free(vname);
 		} else if(tchain) {
 			OUT("int\n");
 			OUT("%s_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p);
@@ -3357,6 +3371,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 			OUT("}\n");
 			OUT("\n");
 		}
+		free(pname);
 	}
 
 	REDIR(OT_STAT_DEFS);
@@ -4685,6 +4700,27 @@ asn1c_inline_real_base10(arg_t *arg, asn1p_expr_t *expr) {
 		return term && term->expr_type == ASN_BASIC_REAL;
 	}
 	return expr->expr_type == ASN_BASIC_REAL;
+}
+
+/*
+ * Whether a type written in place (a member, an element, the type of an
+ * object) gets a type descriptor of its own, not the descriptor of the type
+ * it names: the one rule for the code that defines the descriptor and the
+ * code that refers to it (the object set tables).
+ */
+int
+asn1c_type_has_inline_desc(arg_t *arg, asn1p_expr_t *expr) {
+	return (expr->expr_type & ASN_CONSTR_MASK)
+	       /* its enumerator map lives in that descriptor */
+	       || expr->expr_type == ASN_BASIC_ENUMERATED
+	       || (expr->expr_type == ASN_BASIC_INTEGER
+		   && asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN)
+	       || (expr->expr_type == ASN_BASIC_REAL
+		   && asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32)
+	       /* its encoders need to know that the base is 10 (row 572) */
+	       || asn1c_inline_real_base10(arg, expr)
+	       /* its decoders need the size lower bound (row 545) */
+	       || asn1c_inline_named_bits_padded(arg, expr);
 }
 
 static int

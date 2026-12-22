@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- isp.1662 (KNOWN-ISSUES row 597)
+-- ANY has no OER decoder or encoder: a type that holds one is refused by the
+-- OER entry points, not a crash. (ANY is X.208, not X.680.)
+
+ModuleAnyOer
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1662 }
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	Seq ::= SEQUENCE { n INTEGER, a [1] ANY }
+	Ext ::= SEQUENCE { n INTEGER, ..., a [1] ANY OPTIONAL }
+	Set ::= SET { a [0] ANY, b [1] INTEGER }
+	Choice ::= CHOICE { a [0] ANY, b [1] INTEGER }
+	Later ::= CHOICE { b [1] INTEGER, ..., a [0] ANY }
+	List ::= SEQUENCE OF ANY
+	Bag ::= SET OF ANY
+
+END

@@ -38,6 +38,11 @@ xer_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	/*
 	 * Invoke type-specific decoder.
 	 */
+	if(!td->op->xer_decoder) {
+		asn_dec_rval_t rval = {RC_FAIL, 0};
+		return rval;
+	}
+
 	return td->op->xer_decoder(opt_codec_ctx, td, struct_ptr, 0, buffer, size);
 }
 

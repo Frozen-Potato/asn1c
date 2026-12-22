@@ -1,3 +1,4 @@
+#include <stdarg.h>
 #include "asn1c_internal.h"
 #include "asn1c_ioc.h"
 #include "asn1c_naming.h"
@@ -1075,19 +1076,178 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
 }
 
 /*
- * A type written in an object that asn1c gives a descriptor of its own (as an
- * inline member of the open type's union): constructed types, and ENUMERATED
- * (its enumerator map lives in that descriptor; the bare NativeEnumerated
- * cannot decode it), and a named-bit BIT STRING with a size lower bound.
+ * The tables of an object set are written before the open types that hold
+ * the types of its objects, and only an open type of the file defines the
+ * descriptor of a type written in an object. A table entry naming such a type
+ * is therefore written as if no open type of the file held it, and replaced,
+ * before the file is saved, with the descriptor of the CHOICE member.
+ */
+struct asn1c_ioc_ref {
+    char *table;
+    size_t column, row;
+    int is_decl;    /* the declaration of the descriptor, not a cell */
+    /* declaration: needed even with no open type; cell: its type would have
+     * a descriptor of its own in place */
+    int flag;
+};
+struct asn1c_ioc_alt {
+    char *table;
+    size_t column, row;
+    char *desc;     /* asn_DEF_<desc> */
+    int own;        /* defined with the member, in this file */
+    struct asn1c_ioc_alt *next;
+};
+
+char *
+asn1c_strprintf(const char *fmt, ...) {
+    va_list ap;
+    char *buf;
+    int len;
+
+    va_start(ap, fmt);
+    len = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if(len < 0 || !(buf = malloc((size_t)len + 1))) return NULL;
+    va_start(ap, fmt);
+    vsnprintf(buf, (size_t)len + 1, fmt, ap);
+    va_end(ap);
+    return buf;
+}
+
+static char *
+ioc_table_name(asn1p_expr_t *objset) {
+    return asn1c_strprintf("%s_%d", MKID(objset), objset->_type_unique_index);
+}
+
+void
+asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset, size_t column,
+                             size_t row, asn1p_expr_t *memb) {
+    struct asn1c_ioc_alt *alt = calloc(1, sizeof(*alt));
+    if(alt) {
+        alt->table = ioc_table_name(objset);
+        alt->column = column;
+        alt->row = row;
+        alt->own = asn1c_type_has_inline_desc(arg, memb);
+        alt->desc = alt->own
+            ? asn1c_strprintf("%s_%d", MKID(memb), memb->_type_unique_index)
+            : asn1c_strprintf("%s", asn1c_type_name_def(arg, memb));
+    }
+    if(!alt || !alt->table || !alt->desc) {
+        arg->target->ioc_nomem = 1;
+        if(alt) {
+            free(alt->table);
+            free(alt->desc);
+            free(alt);
+        }
+        return;
+    }
+    alt->next = arg->target->ioc_alts;
+    arg->target->ioc_alts = alt;
+}
+
+/* Mark the piece of text just written as one to be resolved. */
+static void
+ioc_defer(arg_t *arg, const char *table, size_t column, size_t row,
+          int is_decl, int flag) {
+    out_chunk_t *chunk, *last = NULL;
+    struct asn1c_ioc_ref *ref;
+    TQ_FOR(chunk, &(arg->target->destination[arg->target->target].chunks), next)
+        last = chunk;
+    ref = calloc(1, sizeof(*ref));
+    if(ref) ref->table = strdup(table);
+    if(!last || !ref || !ref->table) {
+        arg->target->ioc_nomem = 1;
+        free(ref);
+        return;
+    }
+    ref->column = column;
+    ref->row = row;
+    ref->is_decl = is_decl;
+    ref->flag = flag;
+    last->ioc_ref = ref;
+}
+
+int
+asn1c_ioc_resolve_tables(compiler_streams_t *cs) {
+    out_chunk_t *chunk, *prev;
+
+    if(!cs) return 0;
+    if(cs->ioc_nomem) return -1;
+    TQ_FOR(chunk, &(cs->destination[OT_IOC_TABLES].chunks), next) {
+        struct asn1c_ioc_ref *ref = chunk->ioc_ref;
+        const struct asn1c_ioc_alt *alt;
+        char *text;
+
+        if(!ref) continue;
+        /* the newest is first: take the member of the first open type */
+        alt = NULL;
+        for(const struct asn1c_ioc_alt *a = cs->ioc_alts; a; a = a->next) {
+            if(a->column == ref->column && a->row == ref->row
+               && strcmp(a->table, ref->table) == 0)
+                alt = a;
+        }
+        if(!alt) {
+            if(ref->is_decl && !ref->flag) chunk->len = 0;
+            continue;
+        }
+        if(ref->is_decl) {
+            if(!alt->own) {
+                chunk->len = 0;
+                continue;
+            }
+            text = asn1c_strprintf("%s asn_TYPE_descriptor_t asn_DEF_%s;\n",
+                     strncmp(chunk->buf, "extern ", 7) ? "static" : "extern",
+                     alt->desc);
+        } else if(alt->own || ref->flag) {
+            text = asn1c_strprintf("aioc__type, &asn_DEF_%s, 0", alt->desc);
+        } else {
+            continue;
+        }
+        if(!text) return -1;
+        free(chunk->buf);
+        chunk->buf = text;
+        chunk->len = strlen(text);
+        /* two rows of one type: declare its descriptor once */
+        if(ref->is_decl) {
+            TQ_FOR(prev, &(cs->destination[OT_IOC_TABLES].chunks), next) {
+                if(prev == chunk) break;
+                if(prev->ioc_ref && prev->ioc_ref->is_decl
+                   && prev->len == chunk->len
+                   && memcmp(prev->buf, chunk->buf, chunk->len) == 0) {
+                    chunk->len = 0;
+                    break;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+void
+asn1c_ioc_free(compiler_streams_t *cs) {
+    out_chunk_t *chunk;
+    struct asn1c_ioc_alt *alt;
+    TQ_FOR(chunk, &(cs->destination[OT_IOC_TABLES].chunks), next) {
+        if(chunk->ioc_ref) free(chunk->ioc_ref->table);
+        free(chunk->ioc_ref);
+        chunk->ioc_ref = NULL;
+    }
+    while((alt = cs->ioc_alts)) {
+        cs->ioc_alts = alt->next;
+        free(alt->table);
+        free(alt->desc);
+        free(alt);
+    }
+}
+
+/*
+ * A constructed type or an ENUMERATED has no descriptor but its own, even
+ * when no open type of the file holds it.
  */
 static int
-ioc_type_has_own_descriptor(arg_t *arg, asn1p_expr_t *t) {
+ioc_type_is_always_own(const asn1p_expr_t *t) {
     return (t->expr_type & ASN_CONSTR_MASK)
-           || t->expr_type == ASN_BASIC_ENUMERATED
-           /* its encoders need to know that the base is 10 (row 572) */
-           || asn1c_inline_real_base10(arg, t)
-           /* its decoders need the size lower bound (row 545) */
-           || asn1c_inline_named_bits_padded(arg, t);
+           || t->expr_type == ASN_BASIC_ENUMERATED;
 }
 
 /*
@@ -1126,7 +1286,8 @@ ioc_inline_type_owner(const asn1p_ioc_table_t *ioct, size_t cn,
 
 static int
 emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
-              const struct asn1p_ioc_cell_s *type_owner) {
+              const struct asn1p_ioc_cell_s *type_owner,
+              const char *table, size_t column, size_t row) {
     OUT("{ \"%s\", ", cell->field->Identifier);
 
     /*
@@ -1244,15 +1405,19 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
         OUT("aioc__type, &asn_DEF_%s, 0",
             asn1c_type_name(arg, cell->value, TNF_SAFE));
+        ioc_defer(arg, table, column, row, 0,
+                  asn1c_type_has_inline_desc(arg, cell->value));
     } else if(cell->value->meta_type == AMT_TYPE) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
-        if(ioc_type_has_own_descriptor(arg, cell->value)) {
+        if(ioc_type_is_always_own(cell->value)) {
             OUT("aioc__type, &asn_DEF_%s_%d, 0",
                 MKID(cell->value), type_owner->value->_type_unique_index);
         } else {
             OUT("aioc__type, &asn_DEF_%s, 0",
                 asn1c_type_name_def(arg, cell->value));
         }
+        ioc_defer(arg, table, column, row, 0,
+                  asn1c_type_has_inline_desc(arg, cell->value));
     } else {
         return -1;
     }
@@ -1661,23 +1826,31 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
 
     asn1c_gdef_object_types(arg, ioc_tao);
 
+    char *table = ioc_table_name(ioc_tao.objset);
+    if(!table) return -1;
+
     /*
-     * A constructed type written directly in an object (TYPE SEQUENCE {...})
-     * gets its descriptor emitted later in this file, as an inline member of
-     * the open type's union: declare it before the table refers to it
-     * (static like that descriptor, unless -fall-defs-global).
+     * A type written directly in an object (TYPE SEQUENCE {...}) gets its
+     * descriptor emitted later in this file, as an inline member of the open
+     * type's union: declare it before the table refers to it (static like
+     * that descriptor, unless -fall-defs-global).
      */
     for(size_t rn = 0; rn < ioc_tao.ioct->rows; rn++) {
         asn1p_ioc_row_t *row = ioc_tao.ioct->row[rn];
         for(size_t cn = 0; cn < row->columns; cn++) {
             asn1p_expr_t *v = row->column[cn].value;
-            if(v && v->meta_type == AMT_TYPE
-               && ioc_type_has_own_descriptor(arg, v)
-               && ioc_inline_type_owner(ioc_tao.ioct, cn, &row->column[cn])
-                      == &row->column[cn])
+            if(v && (v->meta_type == AMT_TYPE
+                     || v->meta_type == AMT_TYPEREF)) {
+                int keep = v->meta_type == AMT_TYPE
+                           && ioc_type_is_always_own(v)
+                           && ioc_inline_type_owner(ioc_tao.ioct, cn,
+                                                    &row->column[cn])
+                                  == &row->column[cn];
                 OUT("%s asn_TYPE_descriptor_t asn_DEF_%s_%d;\n",
                     (arg->flags & A1C_ALL_DEFS_GLOBAL) ? "extern" : "static",
                     MKID(v), v->_type_unique_index);
+                ioc_defer(arg, table, cn, rn, 1, keep);
+            }
         }
     }
 
@@ -1717,7 +1890,8 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
             if(rn || cn) OUT(",\n");
             emit_ioc_cell(arg, &row->column[cn],
                           ioc_inline_type_owner(ioc_tao.ioct, cn,
-                                                &row->column[cn]));
+                                                &row->column[cn]),
+                          table, cn, rn);
         }
     }
     OUT("\n");
@@ -1734,6 +1908,7 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
     OUT("};\n");
     emit_real_same_functions(arg, ioc_tao, columns);
 
+    free(table);
     return 0;
 }
 

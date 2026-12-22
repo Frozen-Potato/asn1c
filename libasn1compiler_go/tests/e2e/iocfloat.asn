@@ -1,0 +1,19 @@
+IocFloat DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Types written directly in the objects of an object set that need a type
+-- descriptor of their own although they are not constructed: a REAL held in a
+-- C float, INTEGERs held unsigned.
+-- tests/e2e/iocfloat_test.go.
+    FCLS ::= CLASS { &id INTEGER (0..255) UNIQUE, &Value }
+        WITH SYNTAX { ID &id TYPE &Value }
+    FloatObjs FCLS ::= {
+        { ID 1 TYPE REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) } |
+        { ID 2 TYPE INTEGER (0..4294967295) },
+        ... }
+    FloatIE ::= SEQUENCE {
+        id    FCLS.&id ({FloatObjs}),
+        value    FCLS.&Value ({FloatObjs}{@id})
+    }
+
+END

@@ -1,0 +1,54 @@
+
+-- OK: Everything is fine
+
+-- isp.1660 (KNOWN-ISSUES row 595)
+-- A type written in an object of an object set is decoded with the
+-- descriptor of the open type member that holds it: a REAL held in a float,
+-- an INTEGER held unsigned, both with an EXPLICIT tag, and a name of a BIT
+-- STRING with named bits and a SIZE of its own (X.690 11.2.2 NOTE 1).
+
+ModuleIocOwnDescriptor
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1660 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Flags ::= BIT STRING { a(0), b(1) }
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+
+	Objects CL ::= {
+		{ ID 1 TYPE REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+		| { ID 2 TYPE INTEGER (0..4294967295) }
+		| { ID 3 TYPE INTEGER (0..18446744073709551615) }
+		| { ID 4 TYPE [1] EXPLICIT REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+		| { ID 5 TYPE [4] EXPLICIT INTEGER (0..4294967295) }
+		| { ID 6 TYPE Flags (SIZE (3..8)) }
+		| { ID 7 TYPE BOOLEAN },
+		...
+	}
+
+	Holder ::= SEQUENCE {
+		id CL.&id ({Objects}),
+		v CL.&T ({Objects}{@id})
+	}
+
+	-- the second field of a set that no open type uses, and a set used for
+	-- the identifier only
+	CL2 ::= CLASS { &id INTEGER UNIQUE, &T, &U }
+		WITH SYNTAX { ID &id TYPE &T AUX &U }
+	Pairs CL2 ::= {
+		{ ID 1 TYPE BOOLEAN AUX REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+		| { ID 2 TYPE NULL AUX INTEGER (0..4294967295) }
+	}
+	Only CL ::= {
+		{ ID 1 TYPE REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+	}
+	Third ::= SEQUENCE {
+		id CL2.&id ({Pairs}),
+		p CL2.&T ({Pairs}{@id}),
+		o CL.&id ({Only})
+	}
+
+END

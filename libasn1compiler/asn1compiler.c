@@ -502,6 +502,7 @@ asn1c_detach_streams(asn1p_expr_t *expr) {
 		return 0;	/* Already detached? */
 
 	cs = expr->data;
+	asn1c_ioc_free(cs);
 	for(i = 0; i < OT_MAX; i++) {
 		while((m = TQ_REMOVE(&(cs->destination[i].chunks), next))) {
 			free(m->buf);

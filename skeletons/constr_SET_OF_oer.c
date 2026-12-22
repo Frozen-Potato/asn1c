@@ -183,6 +183,7 @@ SET_OF_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             } else {
                 if(SEQUENCE_outer_ref_set(elm, &ctx->ptr, st))
                     RETURN(RC_FAIL);
+                if(!elm->type->op->oer_decoder) RETURN(RC_FAIL);
                 rv = elm->type->op->oer_decoder(
                     opt_codec_ctx, elm->type,
                     elm->encoding_constraints.oer_constraints, &ctx->ptr, ptr,
@@ -284,6 +285,7 @@ SET_OF__encode_oer(const asn_TYPE_descriptor_t *td, const void *sptr,
         for(n = 0; n < list->count; n++) {
             void *memb_ptr = list->array[n];
             asn_enc_rval_t er = {0,0,0};
+            if(!elm->type->op->oer_encoder) ASN__ENCODE_FAILED;
             er = elm->type->op->oer_encoder(
                 elm->type, elm->encoding_constraints.oer_constraints, memb_ptr,
                 cb, app_key);

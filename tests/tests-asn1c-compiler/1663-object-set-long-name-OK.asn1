@@ -1,0 +1,27 @@
+
+-- OK: Everything is fine
+
+-- isp.1663 (KNOWN-ISSUES row 595)
+-- Types written in objects whose C names are over 400 characters: the
+-- object set table and the constraint functions name them in full.
+
+ModuleIocLongName
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1663 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+
+	Objects CL ::= {
+		{ ID 1 TYPE INTEGER (0..4000000000 | 4294967295 | 4294967294 | 4294967293 | 4294967292 | 4294967291 | 4294967290 | 4294967289 | 4294967288 | 4294967287 | 4294967286 | 4294967285 | 4294967284 | 4294967283 | 4294967282 | 4294967281 | 4294967280 | 4294967279 | 4294967278 | 4294967277 | 4294967276 | 4294967275 | 4294967274 | 4294967273 | 4294967272 | 4294967271 | 4294967270 | 4294967269 | 4294967268 | 4294967267 | 4294967266 | 4294967265 | 4294967264 | 4294967263 | 4294967262) }
+		| { ID 2 TYPE REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) }) }
+	}
+
+	Long ::= SEQUENCE {
+		id CL.&id ({Objects}),
+		v CL.&T ({Objects}{@id})
+	}
+
+END
