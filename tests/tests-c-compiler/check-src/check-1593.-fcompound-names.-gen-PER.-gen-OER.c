@@ -15,7 +15,7 @@
 #include <asn_application.h>
 #include <R10.h>
 #include <Alias.h>
-#include <Any.h>
+#include <AnyR.h>
 #include <Ser.h>
 #include <Spec.h>
 #include <Ext.h>
@@ -204,8 +204,8 @@ static const struct row {
 	    "0380ff03",
 	    "0380ff03" },
 	  { 0, 0, 0, 0 } },
-	{ &asn_DEF_Any,
-	  "<Any>1.5</Any>",
+	{ &asn_DEF_AnyR,
+	  "<AnyR>1.5</AnyR>",
 	  { "090380ff03",
 	    "0380ff03",
 	    "0380ff03",
@@ -269,7 +269,7 @@ static const struct row {
 	    "020380ff030380ff05" },
 	  { 0, 0, 0, 0 } },
 	{ &asn_DEF_L2,
-	  "<L2><Any>1.5</Any></L2>",
+	  "<L2><AnyR>1.5</AnyR></L2>",
 	  { "300909070331352e452d31",
 	    "0101070331352e452d31",
 	    "01070331352e452d31",
@@ -371,7 +371,7 @@ static const struct row {
 	    "0102040380ff03" },
 	  { 0, 0, 0, 0 } },
 	{ &asn_DEF_Open,
-	  "<Open><id>3</id><val><Any>1.5</Any></val></Open>",
+	  "<Open><id>3</id><val><AnyR>1.5</AnyR></val></Open>",
 	  { "300a800103a105090380ff03",
 	    "0103040380ff03",
 	    "0103040380ff03",
@@ -532,7 +532,7 @@ check_random(const asn_TYPE_descriptor_t *td) {
 
 int
 main(void) {
-	int wide = sizeof(Any_t) != sizeof(double);
+	int wide = sizeof(AnyR_t) != sizeof(double);
 	size_t i;
 
 	for(i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)

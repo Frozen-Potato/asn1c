@@ -18,8 +18,8 @@ DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 	R10 ::= REAL (WITH COMPONENTS { mantissa (-1000000..1000000),
 		base (10), exponent (-20..20) })
 	Alias ::= R10
-	Any ::= REAL
-	Ser ::= Any (WITH COMPONENTS { base (10) })
+	AnyR ::= REAL
+	Ser ::= AnyR (WITH COMPONENTS { base (10) })
 	Spec ::= REAL (WITH COMPONENTS { base (10) } | PLUS-INFINITY | 0)
 	Ext ::= REAL (WITH COMPONENTS { base (10) }, ...)
 	Aex ::= REAL (ALL EXCEPT (WITH COMPONENTS { base (2) }))
@@ -39,7 +39,7 @@ DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 	Set CL ::= {
 		{ ID 1 TYPE R10 } |
 		{ ID 2 TYPE REAL (WITH COMPONENTS { base (10) }) } |
-		{ ID 3 TYPE Any },
+		{ ID 3 TYPE AnyR },
 		...
 	}
 
@@ -47,8 +47,8 @@ DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 		a	REAL (WITH COMPONENTS { base (10) }),
 		b	R10 OPTIONAL,
 		c	REAL (WITH COMPONENTS { base (10) }) DEFAULT 1.5,
-		d	Any (WITH COMPONENTS { base (10) }),
-		f	Any,
+		d	AnyR (WITH COMPONENTS { base (10) }),
+		f	AnyR,
 		g	Imp10,
 		...,
 		h	REAL (WITH COMPONENTS { base (10) }) OPTIONAL
@@ -57,19 +57,19 @@ DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 	-- the tag of a member written in place is on the value once
 	T ::= SEQUENCE {
 		e	[0] EXPLICIT REAL (WITH COMPONENTS { base (10) }),
-		f	[1] EXPLICIT Any (WITH COMPONENTS { base (10) }),
-		g	[2] IMPLICIT Any (WITH COMPONENTS { base (10) }),
+		f	[1] EXPLICIT AnyR (WITH COMPONENTS { base (10) }),
+		g	[2] IMPLICIT AnyR (WITH COMPONENTS { base (10) }),
 		h	[3] EXPLICIT CL.&val (WITH COMPONENTS { base (10) })
 	}
 
 	L1 ::= SEQUENCE OF REAL (WITH COMPONENTS { base (10) })
-	L2 ::= SEQUENCE OF Any (WITH COMPONENTS { base (10) })
+	L2 ::= SEQUENCE OF AnyR (WITH COMPONENTS { base (10) })
 	Ls ::= SET OF REAL (WITH COMPONENTS { base (10) })
 
 	Ch ::= CHOICE {
 		x	REAL (WITH COMPONENTS { base (10) }),
-		y	Any,
-		z	Any (WITH COMPONENTS { base (10) })
+		y	AnyR,
+		z	AnyR (WITH COMPONENTS { base (10) })
 	}
 
 	P { INTEGER:n } ::= SEQUENCE {
@@ -80,7 +80,7 @@ DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 	Pr { Base } ::= SEQUENCE {
 		v	Base (WITH COMPONENTS { base (10) })
 	}
-	PrI ::= Pr { Any }
+	PrI ::= Pr { AnyR }
 
 	Open ::= SEQUENCE {
 		id	CL.&id ({Set}),
