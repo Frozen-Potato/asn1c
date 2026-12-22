@@ -461,7 +461,7 @@ static int
 jer__value_span(const void *buf, size_t size, size_t *vstart, size_t *vend,
                 int match_delimiters) {
 	const char *base = (const char *)buf;
-	const char *p, *end = base + size;
+	const char *p, *end = base ? base + size : base;    /* no NULL + 0 */
 	const char *start;
 
 	if(!buf) return 0;

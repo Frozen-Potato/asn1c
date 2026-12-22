@@ -30,7 +30,8 @@ check_PROGRAMS =            \
     check-803-time-rows     \
     check-1612-EXTERNAL     \
     check-debug-indent      \
-    check-1640-bit-string-unused
+    check-1640-bit-string-unused \
+    check-1650-empty-null-buffer
 
 if EXPLICIT_M32
 check_PROGRAMS +=                   \
@@ -122,6 +123,7 @@ endif
 check_JER_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_JER_support_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_1640_bit_string_unused_CFLAGS = -DASN_ENABLE_JER_SUPPORT
+check_1650_empty_null_buffer_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_NativeInteger_unsigned_CFLAGS = -DASN_ENABLE_JER_SUPPORT
 check_JER_disabled_LDADD = -lm $(top_builddir)/skeletons/libasn1cskeletons_c89.la
 

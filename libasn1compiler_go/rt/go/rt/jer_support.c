@@ -84,7 +84,7 @@ pjson_parse(int *stateContext, const void *jsonbuf, size_t size,
     pstate_e state = (pstate_e)*stateContext;
     const char *chunk_start = (const char *)jsonbuf;
     const char *p = chunk_start;
-    const char *end = p + size;
+    const char *end = p ? p + size : p;    /* no NULL + 0 */
 
     int include = 0;
     int in_string = 0;

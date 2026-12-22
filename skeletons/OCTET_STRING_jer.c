@@ -127,7 +127,7 @@ OCTET_STRING__encode_jer_text(const asn_TYPE_descriptor_t *td,
     if(!st || (!st->buf && st->size)) ASN__ENCODE_FAILED;
 
     buf = st->buf;
-    end = buf + st->size;
+    end = buf ? buf + st->size : buf;    /* empty value: no NULL + 0 */
     ASN__CALLBACK("\"", 1);
     for(ss = buf; buf < end; buf++) {
         unsigned ch = *buf;

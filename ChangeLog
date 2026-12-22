@@ -1,4 +1,9 @@
 0.9.31-go.31:
+    * Fixed: skeletons: encoding an empty value that has no buffer (`buf` NULL,
+      size 0) in XER, JER, UPER or APER, and XER or JER decoding of an empty
+      input with a NULL pointer, computed NULL + 0, undefined behaviour that
+      clang UndefinedBehaviorSanitizer reports. No encoding changes. Test:
+      check-1650-empty-null-buffer.
     * Fixed (WIRE CHANGE): asn1c: without -fwide-types, a REAL whose values are
       all written as realnumbers (`REAL (1.5)`, `REAL (1.5 | 2.5)`, also by a
       value reference) is written in base 10 (NR3) by DER, OER, UPER and APER;

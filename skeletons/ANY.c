@@ -359,7 +359,7 @@ ANY_encode_uper(const asn_TYPE_descriptor_t *td,
         ret = per_put_many_bits(po, buf, may_save * 8);
         if(ret) ASN__ENCODE_FAILED;
 
-        buf += may_save;
+        if(buf) buf += may_save;    /* empty value: no NULL + 0 */
         size -= may_save;
         assert(!(may_save & 0x07) || !size);
         if(need_eom && uper_put_length(po, 0, 0))
@@ -450,7 +450,7 @@ ANY_encode_aper(const asn_TYPE_descriptor_t *td,
         ret = per_put_many_bits(po, buf, may_save * 8);
         if(ret) ASN__ENCODE_FAILED;
 
-        buf += may_save;
+        if(buf) buf += may_save;    /* empty value: no NULL + 0 */
         size -= may_save;
         assert(!(may_save & 0x07) || !size);
         if(need_eom && uper_put_length(po, 0, 0))

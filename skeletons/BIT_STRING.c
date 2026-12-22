@@ -811,7 +811,7 @@ BIT_STRING__encode_uper_value(const asn_TYPE_descriptor_t *td,
         ret = per_put_many_bits(po, buf, maySave);
         if(ret) ASN__ENCODE_FAILED;
 
-        buf += maySave >> 3;
+        if(buf) buf += maySave >> 3;    /* empty value: no NULL + 0 */
         size_in_bits -= maySave;
         assert(!(maySave & 0x07) || !size_in_bits);
         if(need_eom && uper_put_length(po, 0, 0))

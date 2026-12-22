@@ -709,7 +709,7 @@ OCTET_STRING_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	 * Dump the contents of the buffer in hexadecimal.
 	 */
 	buf = st->buf;
-	end = buf + st->size;
+	end = buf ? buf + st->size : buf;    /* empty value: no NULL + 0 */
 	if(flags & XER_F_CANONICAL) {
 		char *scend = scratch + (sizeof(scratch) - 2);
 		for(; buf < end; buf++) {
@@ -872,7 +872,7 @@ OCTET_STRING_encode_xer_utf8(const asn_TYPE_descriptor_t *td, const void *sptr,
 		ASN__ENCODE_FAILED;
 
 	buf = st->buf;
-	end = buf + st->size;
+	end = buf ? buf + st->size : buf;    /* empty value: no NULL + 0 */
 	for(ss = buf; buf < end; buf++) {
 		unsigned int ch = *buf;
 		int s_len;	/* Special encoding sequence length */
@@ -923,7 +923,7 @@ OCTET_STRING_encode_xer_latin1(const asn_TYPE_descriptor_t *td, const void *sptr
 	 * "&gt;", and UTF-8 (two octets) for U+0080..U+00FF.
 	 */
 	buf = st->buf;
-	end = buf + st->size;
+	end = buf ? buf + st->size : buf;    /* empty value: no NULL + 0 */
 	for(ss = buf; buf < end; buf++) {
 		unsigned int ch = *buf;
 		const char *s = 0;
@@ -1492,7 +1492,7 @@ static int
 OCTET_STRING_per_put_characters(asn_per_outp_t *po, const uint8_t *buf,
 		size_t units, unsigned int bpc, unsigned int unit_bits,
 		long lb, long ub, const asn_per_constraints_t *pc) {
-	const uint8_t *end = buf + units * bpc;
+	const uint8_t *end = buf ? buf + units * bpc : buf;    /* empty value: no NULL + 0 */
 
 	ASN_DEBUG("Squeezing %d characters into (%ld..%ld):%d (%d bpc)",
 		(int)units, lb, ub, unit_bits, bpc);
@@ -1843,7 +1843,7 @@ OCTET_STRING_encode_uper(const asn_TYPE_descriptor_t *td,
                                               cval->upper_bound, pc);
         if(ret) ASN__ENCODE_FAILED;
 
-        buf += may_save * bpc;
+        if(buf) buf += may_save * bpc;    /* empty value: no NULL + 0 */
         size_in_units -= may_save;
         assert(!(may_save & 0x07) || !size_in_units);
         if(need_eom && uper_put_length(po, 0, 0))
