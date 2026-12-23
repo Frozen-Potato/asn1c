@@ -2006,13 +2006,17 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		int ret;
 
 		/* Get the PER length */
-		if (csiz->upper_bound - csiz->lower_bound == 0)
-			/* Indefinite length case */
-			raw_len = aper_get_length(pd, -1, csiz->effective_bits, &repeat);
-		else
-			raw_len = aper_get_length(pd, csiz->upper_bound - csiz->lower_bound + 1, csiz->effective_bits, &repeat);
+		if(csiz->effective_bits >= 0) {
+			/* X.691 11.9.3.3: a constrained whole number, ub < 64K */
+			raw_len = aper_get_length(pd,
+				csiz->upper_bound - csiz->lower_bound + 1,
+				csiz->effective_bits, &repeat);
+			if(raw_len >= 0) raw_len += csiz->lower_bound;
+		} else {
+			/* X.691 11.9.3.5: "n" itself, whatever "lb" is */
+			raw_len = aper_get_length(pd, -1, -1, &repeat);
+		}
 		if(raw_len < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
-		raw_len += csiz->lower_bound;
 
 		ASN_DEBUG("Got PER length eb %ld, len %ld, %s (%s)",
 			(long)csiz->effective_bits, (long)raw_len,

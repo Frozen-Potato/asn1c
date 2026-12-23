@@ -1,0 +1,64 @@
+-- OK: Everything is fine
+--
+-- Strings and a SEQUENCE OF whose SIZE has a lower bound above 0 and no upper
+-- bound below 64K: aligned PER encodes the length as an unconstrained one and
+-- the lower bound does not affect it (X.691 11.9.3.5).
+-- See check-1730.
+
+ModuleAperSizeLowerBound
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1730 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	-- (lb..MAX)
+	OM ::= OCTET STRING (SIZE (3..MAX))
+	BM ::= BIT STRING (SIZE (3..MAX))
+	IM ::= IA5String (SIZE (3..MAX))
+	FM ::= IA5String (FROM ("a".."z")) (SIZE (3..MAX))
+	NM ::= NumericString (SIZE (3..MAX))
+	PM ::= PrintableString (SIZE (3..MAX))
+	VM ::= VisibleString (SIZE (3..MAX))
+	HM ::= BMPString (SIZE (3..MAX))
+	UM ::= UniversalString (SIZE (3..MAX))
+	LM ::= SEQUENCE (SIZE (3..MAX)) OF BOOLEAN
+
+	-- upper bounds of 64K or more, and just below it
+	O70 ::= OCTET STRING (SIZE (3..70000))
+	B70 ::= BIT STRING (SIZE (3..70000))
+	I70 ::= IA5String (SIZE (3..70000))
+	O36 ::= OCTET STRING (SIZE (3..65536))
+	B36 ::= BIT STRING (SIZE (3..65536))
+	I36 ::= IA5String (SIZE (3..65536))
+	O35 ::= OCTET STRING (SIZE (3..65535))
+	B35 ::= BIT STRING (SIZE (3..65535))
+	I35 ::= IA5String (SIZE (3..65535))
+
+	-- fixed sizes around 64K
+	OF1 ::= OCTET STRING (SIZE (65535))
+	BF1 ::= BIT STRING (SIZE (65535))
+	IF1 ::= IA5String (SIZE (65535))
+	OF2 ::= OCTET STRING (SIZE (65536))
+	BF2 ::= BIT STRING (SIZE (65536))
+	IF2 ::= IA5String (SIZE (65536))
+	OF3 ::= OCTET STRING (SIZE (70000))
+	BF3 ::= BIT STRING (SIZE (70001))
+	IF3 ::= IA5String (SIZE (70000))
+
+	-- extensible
+	OX ::= OCTET STRING (SIZE (3..MAX, ...))
+	BX ::= BIT STRING (SIZE (3..MAX, ...))
+	IX ::= IA5String (SIZE (3..MAX, ...))
+	OX70 ::= OCTET STRING (SIZE (3..70000, ...))
+	OXS ::= OCTET STRING (SIZE (3..6, ...))
+	BXS ::= BIT STRING (SIZE (3..6, ...))
+	IXS ::= IA5String (SIZE (3..6, ...))
+
+	W ::= SEQUENCE {
+		f BOOLEAN,
+		o OM,
+		b BM,
+		i IM,
+		h HM,
+		tail INTEGER (0..255)
+	}
+END

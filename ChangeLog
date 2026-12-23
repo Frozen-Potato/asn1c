@@ -1,4 +1,11 @@
 0.9.31-go.31:
+    * Fixed: the aligned PER decoder added the SIZE lower bound to the length
+      of an OCTET STRING, BIT STRING or character string whose SIZE has a lower
+      bound above 0 and no upper bound below 65536 (SIZE (1..MAX),
+      (3..70000), a fixed size of 65536 or more): the value did not decode, or
+      decoded as another one. Such a length is encoded as it is (X.691
+      11.9.3.5). No encoder output changes; regenerate, or copy the new
+      OCTET_STRING.c (KNOWN-ISSUES row 619). Test: check-1730.
     * WIRE (CANONICAL-XER only): a SET with extension additions could be
       written with its elements in the wrong order. The root components
       come first, in tag order, then the extension additions in the order
