@@ -4,6 +4,7 @@
 #include "asn1c_save.h"
 #include "asn1c_ioc.h"
 #include "asn1c_constraint.h"
+#include "asn1c_predefined.h"
 #include "asn1c_naming.h"
 #include <asn1fix_export.h>
 
@@ -140,7 +141,8 @@ time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
 
 /*
  * Refuse, before any code is made, the types that have no C representation,
- * and DEFAULT of an EXTERNAL, for which no comparison exists.
+ * DEFAULT of EXTERNAL, EMBEDDED PDV and CHARACTER STRING, for which no
+ * comparison exists, and the predefined case of the last two in PER and OER.
  */
 static int
 unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
@@ -164,19 +166,33 @@ unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 		term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
 		if(term) etype = term->expr_type;
 	}
-	if(etype == ASN_BASIC_EMBEDDED_PDV
-	   || etype == ASN_BASIC_CHARACTER_STRING || etype == A1TC_INSTANCE) {
-		FATAL("%s is not supported: \"%s\" at line %d",
-		      etype == A1TC_INSTANCE ? "INSTANCE OF"
-					     : ASN_EXPR_TYPE2STR(etype),
+	if(etype == A1TC_INSTANCE) {
+		FATAL("INSTANCE OF is not supported: \"%s\" at line %d",
 		      name, line);
 		return -1;
 	}
-	if(etype == ASN_BASIC_EXTERNAL
+	if((etype == ASN_BASIC_EXTERNAL || etype == ASN_BASIC_EMBEDDED_PDV
+	    || etype == ASN_BASIC_CHARACTER_STRING)
 	   && (expr->marker.flags & EM_DEFAULT) == EM_DEFAULT) {
-		FATAL("DEFAULT of an EXTERNAL is not supported: \"%s\" at line %d",
-		      name, line);
+		FATAL("DEFAULT of %s %s is not supported: \"%s\" at line %d",
+		      etype == ASN_BASIC_CHARACTER_STRING ? "a" : "an",
+		      ASN_EXPR_TYPE2STR(etype), name, line);
 		return -1;
+	}
+	if(asn1c_refuse_predefined(arg, expr, name, line))
+		return -1;
+	/* The types written in the objects of an object set */
+	if(expr->meta_type == AMT_VALUESET && expr->ioc_table) {
+		size_t r, c;
+		for(r = 0; r < expr->ioc_table->rows; r++) {
+			struct asn1p_ioc_row_s *row = expr->ioc_table->row[r];
+			for(c = 0; c < row->columns; c++) {
+				asn1p_expr_t *v = row->column[c].value;
+				if(v && asn1c_refuse_predefined(arg, v, name,
+								v->_lineno))
+					return -1;
+			}
+		}
 	}
 	TQ_FOR(member, &(expr->members), next) {
 		/* An element has no name: the line of the list */

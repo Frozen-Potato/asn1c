@@ -29,6 +29,7 @@ check_PROGRAMS =            \
     check-802-time-parse    \
     check-803-time-rows     \
     check-1612-EXTERNAL     \
+    check-1691-EMBEDDED_PDV \
     check-debug-indent      \
     check-1640-bit-string-unused \
     check-1650-empty-null-buffer \

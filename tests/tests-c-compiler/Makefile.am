@@ -493,6 +493,9 @@ TESTS += check-src/check-1670.-fwide-types.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1680.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1680.-fcompound-names.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1680.-fwide-types.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1690.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1690.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1690.-fcompound-names.-fwide-types.-fall-defs-global.-fincludes-quoted.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

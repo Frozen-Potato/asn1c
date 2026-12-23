@@ -11,6 +11,7 @@
 #include "asn1c_out.h"
 #include "asn1c_misc.h"
 #include "asn1c_ioc.h"
+#include "asn1c_predefined.h"
 #include "asn1c_naming.h"
 #include <asn1print.h>
 #include <asn1fix_crange.h>	/* constraint groker from libasn1fix */
@@ -3215,12 +3216,19 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	int saved_target = arg->target->target;
 
 	/* The Go checks before this pass do not see the types of open types */
-	if(expr->expr_type == ASN_BASIC_EXTERNAL
+	if((expr->expr_type == ASN_BASIC_EXTERNAL
+	    || expr->expr_type == ASN_BASIC_EMBEDDED_PDV
+	    || expr->expr_type == ASN_BASIC_CHARACTER_STRING)
 	   && (arg->flags & A1C_GO_BACKEND)) {
-		FATAL("asn1cgo: EXTERNAL at line %d is not supported",
-		      expr->_lineno);
+		FATAL("asn1cgo: %s at line %d is not supported",
+		      ASN_EXPR_TYPE2STR(expr->expr_type), expr->_lineno);
 		return -1;
 	}
+	/* The types of the objects of an open type are not scanned */
+	if(asn1c_refuse_predefined(arg, expr,
+			expr->Identifier ? expr->Identifier : "?",
+			expr->_lineno))
+		return -1;
 
 	if(arg->embed) {
 		enum tnfmt tnfmt = TNF_CTYPE;
@@ -11460,6 +11468,26 @@ is_object_cell_type(const asn1p_expr_t *expr) {
 		   && expr->parent_expr->expr_type == ASN_CONSTR_OPEN_TYPE;
 }
 
+/*
+ * The types whose sequence type is a skeleton, with its number of elements.
+ */
+static const char *
+skeleton_sequence(asn1p_expr_type_e etype, int *elements) {
+	switch(etype) {
+	case ASN_BASIC_EXTERNAL:
+		*elements = 4;
+		return "EXTERNAL";
+	case ASN_BASIC_EMBEDDED_PDV:
+		*elements = 2;
+		return "EMBEDDED_PDV";
+	case ASN_BASIC_CHARACTER_STRING:
+		*elements = 2;
+		return "CHARACTER_STRING";
+	default:
+		return NULL;
+	}
+}
+
 static int
 emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec spec) {
 	asn1p_expr_t *terminal;
@@ -11474,9 +11502,10 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	char inner_desc[120];
 
 	terminal = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
-	/* The members and specifics of EXTERNAL are in its skeleton */
-	int is_external = (terminal ? terminal : expr)->expr_type
-			  == ASN_BASIC_EXTERNAL;
+	/* The members and specifics of these types are in their skeletons */
+	int skel_elements;
+	const char *skel = skeleton_sequence(
+		(terminal ? terminal : expr)->expr_type, &skel_elements);
 
 	/*
 	 * A SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF with WITH COMPONENT(S)
@@ -11565,9 +11594,11 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 			} else {
 				p = strdup(ASN_EXPR_TYPE2STR(expr->expr_type));
 				OUT("\"%s\",\n", p?p:"");
-				/* X.680 12.36: the XML name of EXTERNAL */
+				/* X.680 12.36: the XML name of EXTERNAL,
+				 * EMBEDDED PDV and CHARACTER STRING */
+				int n;
 				OUT("\"%s\",\n",
-					expr->expr_type == ASN_BASIC_EXTERNAL
+					skeleton_sequence(expr->expr_type, &n)
 					? "SEQUENCE"
 					: p ? asn1c_make_identifier(0, 0, p, 0) : "");
 			}
@@ -11725,9 +11756,9 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
         free(expr_id);
         expr_id = NULL;
 
-		if(is_external) {
-			OUT("asn_MBR_EXTERNAL,\n");
-			OUT("4,\t/* Elements count */\n");
+		if(skel) {
+			OUT("asn_MBR_%s,\n", skel);
+			OUT("%d,\t/* Elements count */\n", skel_elements);
 		} else if(elements_count ||
 			((expr->expr_type == A1TC_REFERENCE) &&
 				(terminal->expr_type & ASN_CONSTR_MASK) &&
@@ -11766,8 +11797,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				OUT("0, 0,\t/* No members */\n");
 		}
 
-		if(is_external) {
-			OUT("&asn_SPC_EXTERNAL_specs\t/* Additional specs */\n");
+		if(skel) {
+			OUT("&asn_SPC_%s_specs\t/* Additional specs */\n", skel);
 		} else switch(spec) {
 		case ETD_NO_SPECIFICS:
 			if ((expr->expr_type == A1TC_REFERENCE) &&

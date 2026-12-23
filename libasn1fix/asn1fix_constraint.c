@@ -1405,9 +1405,6 @@ static int
 inner_is_skipped_type(asn1p_expr_type_e t) {
 	switch(t) {
 	case ASN_BASIC_REAL:
-	case ASN_BASIC_CHARACTER_STRING:
-	case ASN_BASIC_EXTERNAL:
-	case ASN_BASIC_EMBEDDED_PDV:
 	case A1TC_INSTANCE:
 		return 1;
 	default:
@@ -1417,6 +1414,91 @@ inner_is_skipped_type(asn1p_expr_type_e t) {
 
 static int inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 		      asn1p_constraint_t *ct, int report);
+
+/*
+ * The associated types whose components WITH COMPONENTS of EXTERNAL
+ * (X.680 37.5), EMBEDDED PDV (36.5) and CHARACTER STRING (44.5) constrains,
+ * with the constraints which they have themselves.
+ */
+#define	ASSOC_IDENTIFICATION \
+	"identification CHOICE {" \
+	" syntaxes SEQUENCE { abstract OBJECT IDENTIFIER," \
+	"  transfer OBJECT IDENTIFIER }," \
+	" syntax OBJECT IDENTIFIER," \
+	" presentation-context-id INTEGER," \
+	" context-negotiation SEQUENCE { presentation-context-id INTEGER," \
+	"  transfer-syntax OBJECT IDENTIFIER }," \
+	" transfer-syntax OBJECT IDENTIFIER," \
+	" fixed NULL },"
+
+static const struct assoc_type_s {
+	asn1p_expr_type_e etype;
+	const char *text;
+} assoc_types[] = {
+	{ ASN_BASIC_EXTERNAL, "SEQUENCE { " ASSOC_IDENTIFICATION
+	  " data-value-descriptor ObjectDescriptor OPTIONAL,"
+	  " data-value OCTET STRING }"
+	  " (WITH COMPONENTS { ..., identification (WITH COMPONENTS { ...,"
+	  " syntaxes ABSENT, transfer-syntax ABSENT, fixed ABSENT }) })" },
+	{ ASN_BASIC_EMBEDDED_PDV, "SEQUENCE { " ASSOC_IDENTIFICATION
+	  " data-value-descriptor ObjectDescriptor OPTIONAL,"
+	  " data-value OCTET STRING }"
+	  " (WITH COMPONENTS { ..., data-value-descriptor ABSENT })" },
+	{ ASN_BASIC_CHARACTER_STRING, "SEQUENCE { " ASSOC_IDENTIFICATION
+	  " data-value-descriptor ObjectDescriptor OPTIONAL,"
+	  " string-value OCTET STRING }"
+	  " (WITH COMPONENTS { ..., data-value-descriptor ABSENT })" },
+};
+#define	ASSOC_COUNT	(sizeof(assoc_types) / sizeof(assoc_types[0]))
+
+/* The values written in a constraint are those of the module at work */
+static void
+assoc_set_module(asn1p_expr_t *expr, asn1p_module_t *mod) {
+	asn1p_expr_t *m;
+
+	expr->module = mod;
+	TQ_FOR(m, &expr->members, next) assoc_set_module(m, mod);
+}
+
+/*
+ * The associated type of (terminal), or (terminal) itself if it has none.
+ */
+static asn1p_expr_t *
+assoc_terminal(arg_t *arg, asn1p_expr_t *terminal) {
+	static asn1p_expr_t *parsed[ASSOC_COUNT];
+	unsigned int i;
+
+	for(i = 0; i < ASSOC_COUNT; i++) {
+		if(terminal->expr_type != assoc_types[i].etype)
+			continue;
+		if(!parsed[i]) {
+			char text[1024];
+			asn1p_t *asn;
+			int n = snprintf(text, sizeof(text),
+					 "M DEFINITIONS AUTOMATIC TAGS ::=\n"
+					 "BEGIN\nT ::= %s\nEND\n",
+					 assoc_types[i].text);
+			asn = asn1p_parse_buffer(text, n, "associated type", 1,
+						 A1P_NOFLAGS);
+			assert(asn);
+			parsed[i] = TQ_FIRST(
+				&(TQ_FIRST(&asn->modules)->members));
+		}
+		assoc_set_module(parsed[i], arg->mod);
+		return parsed[i];
+	}
+	return terminal;
+}
+
+static int
+is_assoc_type(const asn1p_expr_t *terminal) {
+	unsigned int i;
+
+	for(i = 0; i < ASSOC_COUNT; i++)
+		if(terminal->expr_type == assoc_types[i].etype)
+			return 1;
+	return 0;
+}
 
 /*
  * Resolve and validate the constraint `child` of the inner type `comp`.
@@ -1608,6 +1690,19 @@ inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS) {
 		if(inner_is_skipped_type(terminal->expr_type)) return 0;
 		if(asn1f_time_kind(terminal->expr_type) >= 0) return 0;
+		if(is_assoc_type(terminal)) {
+			/*
+			 * Check a copy: the values written in the constraint
+			 * of these types are not rewritten (-E -F keeps them).
+			 */
+			asn1p_constraint_t *copy = asn1p_constraint_clone(ct);
+			assert(copy);
+			ret = inner_apply(arg, comp,
+					  assoc_terminal(arg, terminal),
+					  copy, report);
+			asn1p_constraint_free(copy);
+			return ret;
+		}
 		return inner_apply(arg, comp, terminal, ct, report);
 	}
 	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
@@ -2395,6 +2490,25 @@ inner_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 	case ACT_CA_UNI:
 	case ACT_CA_CSV:
 	case ACT_CA_EXC:
+		if(is_assoc_type(terminal)) {
+			/*
+			 * With the constraints of the associated type, and on
+			 * a copy with its values resolved.
+			 */
+			asn1p_constraint_t *both[2];
+			asn1p_constraint_t *copy = asn1p_constraint_clone(ct);
+			int res;
+
+			assert(copy);
+			terminal = assoc_terminal(arg, terminal);
+			(void)inner_walk(arg, comp, terminal, copy, 0);
+			both[0] = terminal->constraints;
+			both[1] = copy;
+			res = isect_is_empty(arg, comp, terminal, both, 2,
+					     NULL, 0, empty_comp, 0);
+			asn1p_constraint_free(copy);
+			return res;
+		}
 		return isect_is_empty(arg, comp, terminal, &ct, 1, NULL, 0,
 				      empty_comp, 0);
 	default:

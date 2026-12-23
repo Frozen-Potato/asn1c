@@ -50,10 +50,11 @@ static asn1_language_map_t asn1_lang_C[] __attribute__ ((unused)) = {
 	{ AMT_TYPE, ASN_BASIC_OCTET_STRING,	asn1c_lang_C_type_SIMPLE_TYPE },
 	{ AMT_TYPE, ASN_BASIC_OBJECT_IDENTIFIER,asn1c_lang_C_type_SIMPLE_TYPE },
 	{ AMT_TYPE, ASN_BASIC_RELATIVE_OID,	asn1c_lang_C_type_SIMPLE_TYPE },
-	/* The skeleton is the sequence type of its encoding (X.691 29.1) */
+	/* The skeletons are the sequence types of their encodings
+	 * (X.691 29.1, 28.3, 31.3) */
 	{ AMT_TYPE, ASN_BASIC_EXTERNAL,	asn1c_lang_C_type_SIMPLE_TYPE },
-	{ AMT_TYPE, ASN_BASIC_EMBEDDED_PDV,	asn1c_lang_C_type_UNSUPPORTED },
-	{ AMT_TYPE, ASN_BASIC_CHARACTER_STRING,	asn1c_lang_C_type_UNSUPPORTED },
+	{ AMT_TYPE, ASN_BASIC_EMBEDDED_PDV,	asn1c_lang_C_type_SIMPLE_TYPE },
+	{ AMT_TYPE, ASN_BASIC_CHARACTER_STRING,	asn1c_lang_C_type_SIMPLE_TYPE },
 	{ AMT_TYPE, A1TC_INSTANCE,	asn1c_lang_C_type_UNSUPPORTED },
 	{ AMT_TYPE, ASN_BASIC_UTCTime,		asn1c_lang_C_type_SIMPLE_TYPE },
 	{ AMT_TYPE, ASN_BASIC_GeneralizedTime,	asn1c_lang_C_type_SIMPLE_TYPE },

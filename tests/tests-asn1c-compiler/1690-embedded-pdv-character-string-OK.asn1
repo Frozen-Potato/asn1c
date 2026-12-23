@@ -1,0 +1,59 @@
+-- OK: Everything is fine
+
+-- EMBEDDED PDV (X.680 36) and CHARACTER STRING (X.680 44), the general case.
+
+ModuleEmbeddedPdvCharacterString
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 1690 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pdv ::= EMBEDDED PDV
+Str ::= CHARACTER STRING
+
+Tagged ::= [APPLICATION 3] EXPLICIT EMBEDDED PDV
+Retagged ::= [APPLICATION 4] IMPLICIT CHARACTER STRING
+
+-- Inner constraints which change no encoding
+Restricted ::= EMBEDDED PDV (WITH COMPONENTS { ...,
+	identification (WITH COMPONENTS { syntax, presentation-context-id }),
+	data-value (SIZE(1..8)) })
+
+-- Names like those of the types and of their components
+Embedded-Pdv ::= INTEGER (0..7)
+Identification ::= BOOLEAN
+
+S ::= SEQUENCE {
+	identification	EMBEDDED PDV,
+	syntaxes	CHARACTER STRING OPTIONAL,
+	fixed		[5] EXPLICIT EMBEDDED PDV OPTIONAL,
+	data-value	[6] IMPLICIT CHARACTER STRING OPTIONAL,
+	a		Embedded-Pdv,
+	b		Identification,
+	list		SEQUENCE OF Pdv,
+	set		SET OF CHARACTER STRING,
+	choice		CHOICE { p EMBEDDED PDV, c Str },
+	...,
+	x		Pdv OPTIONAL
+}
+
+CL ::= CLASS {
+	&id	INTEGER (0..7) UNIQUE,
+	&Type
+} WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+Objects CL ::= {
+	{ EMBEDDED PDV IDENTIFIED BY 1 } |
+	{ CHARACTER STRING IDENTIFIED BY 2 } |
+	{ Restricted IDENTIFIED BY 3 }
+}
+
+Par{T} ::= SEQUENCE { t T }
+
+O ::= SEQUENCE {
+	id	CL.&id({Objects}),
+	value	CL.&Type({Objects}{@id}),
+	par	Par{EMBEDDED PDV} OPTIONAL
+}
+
+END

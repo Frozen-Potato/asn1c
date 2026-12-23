@@ -1,8 +1,9 @@
 #!/bin/sh
-# EMBEDDED PDV, CHARACTER STRING and INSTANCE OF are refused in every
-# position, in the C and -P output, with one message naming type and line, and
-# no output is left. -E keeps working (KNOWN-ISSUES row 558). An EXTERNAL is
-# compiled in all these positions, but not with DEFAULT.
+# INSTANCE OF is refused in every position, in the C and -P output, with one
+# message naming type and line, and no output is left. -E keeps working
+# (KNOWN-ISSUES row 558). EXTERNAL, EMBEDDED PDV and CHARACTER STRING are
+# compiled in all these positions, but EXTERNAL not with DEFAULT (the other
+# two: check-1692).
 set -u
 top_builddir=${top_builddir:-../..}
 top_srcdir=${top_srcdir:-../..}
@@ -53,7 +54,7 @@ for type in "EMBEDDED PDV" "CHARACTER STRING" "INSTANCE OF TYPE-IDENTIFIER" EXTE
 		module "$dir" "$(printf %s "$body" | sed "s/TT/$type/g")"
 		"$asn1c" -S "$skel" -E -F m.asn1 >e.log 2>&1 || {
 			echo "$dir: -E -F failed"; fail=1; }
-		if [ "$type" = EXTERNAL ]; then
+		if [ "$name" != "INSTANCE OF" ]; then
 			"$asn1c" -S "$skel" -D . m.asn1 >log 2>&1 || {
 				echo "$dir: refused"; fail=1; }
 			"$asn1c" -S "$skel" -P m.asn1 >p.log 2>&1 || {

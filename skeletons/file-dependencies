@@ -18,6 +18,8 @@ DATE-TIME.h DATE-TIME.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h a
 TIME-OF-DAY.h TIME-OF-DAY.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h
 TIME_type.h TIME_type.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h
 DURATION.h DURATION.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h
+CHARACTER_STRING.h CHARACTER_STRING.c OBJECT_IDENTIFIER.h INTEGER.h NULL.h OCTET_STRING.h constr_CHOICE.h constr_SEQUENCE.h
+EMBEDDED_PDV.h EMBEDDED_PDV.c OBJECT_IDENTIFIER.h INTEGER.h NULL.h OCTET_STRING.h constr_CHOICE.h constr_SEQUENCE.h
 EXTERNAL_type.h EXTERNAL_type.c OBJECT_IDENTIFIER.h INTEGER.h ObjectDescriptor.h ANY.h OCTET_STRING.h BIT_STRING.h constr_CHOICE.h constr_SEQUENCE.h
 GeneralizedTime.h GeneralizedTime.c OCTET_STRING.h
 GraphicString.h GraphicString.c OCTET_STRING.h

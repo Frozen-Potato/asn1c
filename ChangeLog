@@ -1,4 +1,18 @@
 0.9.31-go.31:
+    * Added: EMBEDDED PDV and CHARACTER STRING are supported in C in all
+      codecs, in the general case (skeletons EMBEDDED_PDV.h and
+      CHARACTER_STRING.h: identification and data-value or string-value).
+      Refused when PER or OER is generated: an inner type constraint that
+      gives the "predefined" case (X.691 28.1, 31.1, X.696 25.1, 28.1:
+      identification fixed, or syntaxes a single value), or one that
+      asn1c cannot decide; with -no-gen-PER -no-gen-OER it is generated.
+      DEFAULT of these types is refused; Go refuses them as before
+      (KNOWN-ISSUES row 558). Test: check-1690, check-1691, check-1692.
+    * Fixed: inner type constraints (WITH COMPONENTS) on EXTERNAL, EMBEDDED
+      PDV and CHARACTER STRING were not checked. They are checked against
+      the associated types of X.680 36.5, 37.5 and 44.5, nested levels
+      too, and WITH COMPONENT is refused on them (KNOWN-ISSUES row 581).
+      Test: check-1692.
     * Fixed (WIRE CHANGE): a type that names a REAL type and narrows its
       values to what a C float holds (N ::= Base (WITH COMPONENTS { mantissa
       (...), base (2), exponent (...) }) with Base ::= REAL) is a double in C
