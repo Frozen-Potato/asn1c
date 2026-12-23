@@ -3667,13 +3667,26 @@ SEQUENCE_tail_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	return SEQUENCE__restart(td, *struct_ptr, rval);
 }
 
+/*
+ * The DER and XER encoders report the descriptor they were given as
+ * failed_type: not the view on the stack of the two functions below, which
+ * is gone when they return.
+ */
+static asn_enc_rval_t
+SEQUENCE__tail_encoded(asn_enc_rval_t er, const asn_TYPE_descriptor_t *td,
+                       const asn_TYPE_descriptor_t *copy) {
+	if(er.failed_type == copy) er.failed_type = td;
+	return er;
+}
+
 static asn_enc_rval_t
 SEQUENCE_tail_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                          int tag_mode, ber_tlv_tag_t tag,
                          asn_app_consume_bytes_f *cb, void *app_key) {
 	asn_TYPE_descriptor_t copy;
-	return SEQUENCE_encode_der(SEQUENCE__textual(td, &copy), sptr, tag_mode,
-	                           tag, cb, app_key);
+	asn_enc_rval_t er = SEQUENCE_encode_der(SEQUENCE__textual(td, &copy), sptr,
+	                                        tag_mode, tag, cb, app_key);
+	return SEQUENCE__tail_encoded(er, td, &copy);
 }
 
 static asn_dec_rval_t
@@ -3693,8 +3706,9 @@ SEQUENCE_tail_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
                          int ilevel, enum xer_encoder_flags_e flags,
                          asn_app_consume_bytes_f *cb, void *app_key) {
 	asn_TYPE_descriptor_t copy;
-	return SEQUENCE_encode_xer(SEQUENCE__textual(td, &copy), sptr, ilevel,
-	                           flags, cb, app_key);
+	asn_enc_rval_t er = SEQUENCE_encode_xer(SEQUENCE__textual(td, &copy), sptr,
+	                                        ilevel, flags, cb, app_key);
+	return SEQUENCE__tail_encoded(er, td, &copy);
 }
 
 asn_TYPE_operation_t asn_OP_SEQUENCE = {

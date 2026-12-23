@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed (memory safety, denial of service): the DER encoder of a SET OF
+      crashed on a NULL pointer when an allocation or the encoder of a
+      component failed, and the DER and XER encoders of a SEQUENCE with root
+      components after the second extension marker left in failed_type the
+      address of a descriptor on their stack, which asn_encode() read after it
+      was gone. The canonical XER encoder of a SET OF no longer leaks its
+      buffers when it fails. No encoding changes (KNOWN-ISSUES rows 646, 647).
+      Test: check-1870.
     * Fixed (WIRE CHANGE): aligned PER wrote and read one 0 bit before a
       SEQUENCE OF or SET OF of a fixed size below 64K, which has no length
       determinant (X.691 20.5), so it did not interoperate with other

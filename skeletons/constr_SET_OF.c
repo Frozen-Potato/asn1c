@@ -475,7 +475,8 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
 
         return encoded_els;
     } else {
-        SET_OF__encode_sorted_free(encoded_els, edx);
+        /* The one which failed may own a buffer too: free all of them */
+        SET_OF__encode_sorted_free(encoded_els, list->count);
         return NULL;
     }
 }
@@ -573,6 +574,7 @@ SET_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
      * encoded elements.
      */
     encoded_els = SET_OF__encode_sorted(elm, list, SOES_DER);
+    if(!encoded_els) ASN__ENCODE_FAILED;
 
     /*
      * Report encoded elements to the application.
@@ -814,6 +816,17 @@ SET_OF_xer_order(const void *aptr, const void *bptr) {
 }
 
 
+/* The encodings of the elements, set aside to be sorted */
+static void
+SET_OF_xer_free(xer_tmp_enc_t *encs, size_t count) {
+	size_t n;
+	if(!encs) return;
+	for(n = 0; n < count; n++) {
+		FREEMEM(encs[n].buffer);
+	}
+	FREEMEM(encs);
+}
+
 asn_enc_rval_t
 SET_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
                   enum xer_encoder_flags_e flags, asn_app_consume_bytes_f *cb,
@@ -866,7 +879,10 @@ SET_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
 				ilevel + (specs->as_XMLValueList != 2),
 				flags, cb, app_key);
-		if(tmper.encoded == -1) return tmper;
+		if(tmper.encoded == -1) {
+			SET_OF_xer_free(encs, encs_count);
+			return tmper;
+		}
 		er.encoded += tmper.encoded;
 		if(tmper.encoded == 0 && specs->as_XMLValueList) {
 			const char *name = elm->type->xml_tag;
@@ -901,18 +917,11 @@ SET_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		assert(control_size == er.encoded);
 	}
 
-	goto cleanup;
-cb_failed:
-	ASN__ENCODE_FAILED;
-cleanup:
-	if(encs) {
-		size_t n;
-		for(n = 0; n < encs_count; n++) {
-			FREEMEM(encs[n].buffer);
-		}
-		FREEMEM(encs);
-	}
+	SET_OF_xer_free(encs, encs_count);
 	ASN__ENCODED_OK(er);
+cb_failed:
+	SET_OF_xer_free(encs, encs_count);
+	ASN__ENCODE_FAILED;
 }
 
 int

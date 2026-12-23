@@ -1,0 +1,39 @@
+-- OK: Everything is fine
+-- The C encoders after a failed allocation, a failed component or a failed
+-- output callback: they return an error, they do not crash or leak, and the
+-- failed_type they report is a type descriptor of the program, not the copy
+-- on the stack that the BER, DER and XER codecs of a SEQUENCE with root
+-- components after the second extension marker work with.
+-- See check-1870.-gen-PER.-gen-OER.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .1870
+
+ModuleEncoderAllocFail
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1870 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- Trailing roots: mandatory, OPTIONAL, DEFAULT
+	Tail ::= SEQUENCE {
+		a INTEGER,
+		...,
+		x OCTET STRING OPTIONAL,
+		...,
+		r OCTET STRING,
+		s BOOLEAN OPTIONAL,
+		t INTEGER DEFAULT 7,
+		u List OPTIONAL
+	}
+
+	-- Components long enough to make the encoders allocate
+	List ::= SET OF Item
+
+	Item ::= SEQUENCE {
+		n INTEGER,
+		o OCTET STRING
+	}
+
+END
