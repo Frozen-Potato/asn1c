@@ -9,7 +9,7 @@ T1791 { iso org(3) dod(6) internet(1) private(4) enterprise(1)
 	spelio(9363) software(1) asn1c(5) test(1) 1791 }
 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 
-Any ::= INSTANCE OF TYPE-IDENTIFIER
-Box ::= SEQUENCE { any Any, list SEQUENCE OF Any, n INTEGER }
+AnyInst ::= INSTANCE OF TYPE-IDENTIFIER
+Box ::= SEQUENCE { any AnyInst, list SEQUENCE OF AnyInst, n INTEGER }
 
 END

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <asn_application.h>
-#include <Any.h>
+#include <AnyInst.h>
 #include <Box.h>
 
 /*
@@ -69,7 +69,7 @@ vector(asn_TYPE_descriptor_t *td, const char *der) {
 int
 main(void) {
 	/* [UNIVERSAL 8] IMPLICIT SEQUENCE { type-id, value [0] EXPLICIT } */
-	vector(&asn_DEF_Any, "280906022a03a003020105");
+	vector(&asn_DEF_AnyInst, "280906022a03a003020105");
 	vector(&asn_DEF_Box,
 	       "3026"
 	       "a00906022a03a003020105"
