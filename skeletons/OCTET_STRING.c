@@ -2031,9 +2031,10 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			repeat ? "repeat" : "once", td->name);
 
         /* X.691 #16.11: a variable-size BIT STRING is aligned; #30.5.7:
-         * a character string with "aub" * b < 16 is not */
-        if (!bpc || csiz->effective_bits < 0
-        || unit_bits * csiz->upper_bound >= 16) {
+         * a character string with "aub" * b < 16 is not; 11.9.3.3 NOTE 2:
+         * an empty value has no padding */
+        if (raw_len && (!bpc || csiz->effective_bits < 0
+        || unit_bits * csiz->upper_bound >= 16)) {
 			if (aper_get_align(pd) < 0)
 				RETURN_DIAG(ASN_DDR_TRUNCATED, RC_FAIL);
 		}
@@ -2200,10 +2201,11 @@ OCTET_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
         /* X.691 #16.9, #16.10, #30.5.6: a fixed size is aligned if it is
          * more than 16 bits; #16.11: a variable-size BIT STRING is
          * aligned; #30.5.7: a variable-size character string is aligned
-         * if "aub" * b >= 16 */
-        if ((csiz->lower_bound == csiz->upper_bound)
+         * if "aub" * b >= 16. 11.9.3.3 NOTE 2: an empty value adds no
+         * field, hence no padding */
+        if (sizeinunits && ((csiz->lower_bound == csiz->upper_bound)
             ? (unit_bits * sizeinunits > 16)
-            : (!bpc || unit_bits * csiz->upper_bound >= 16)) {
+            : (!bpc || unit_bits * csiz->upper_bound >= 16))) {
 			if (aper_put_align(po) < 0)
 				ASN__ENCODE_FAILED;
 		}

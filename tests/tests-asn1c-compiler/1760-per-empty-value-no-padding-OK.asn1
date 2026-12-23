@@ -1,0 +1,57 @@
+-- OK: Everything is fine
+
+-- Empty values of types with a SIZE, between two BOOLEANs. In aligned PER
+-- (X.691 11.9.3.3 NOTE 2) no padding follows a zero length: T-O10 with an
+-- empty value is 1, 0000, 1 (one octet 84), not 1, 0000, 000, 1.
+-- A range of 256 or more pads before the length itself (11.5.7).
+-- See check-1760.
+
+ModulePerEmptyValueNoPadding
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1760 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	T-O10 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..10)), c BOOLEAN }
+	T-O254 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..254)), c BOOLEAN }
+	T-O255 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..255)), c BOOLEAN }
+	T-O256 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..256)), c BOOLEAN }
+	T-O257 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..257)), c BOOLEAN }
+	T-O65535 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..65535)), c BOOLEAN }
+	T-O65536 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..65536)), c BOOLEAN }
+	T-Ou ::= SEQUENCE { b BOOLEAN, v OCTET STRING, c BOOLEAN }
+	T-O3 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..3)), c BOOLEAN }
+	T-O1 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..1)), c BOOLEAN }
+	T-B40 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (0..40)), c BOOLEAN }
+	T-B16 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (0..16)), c BOOLEAN }
+	T-B1 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (0..1)), c BOOLEAN }
+	T-B255 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (0..255)), c BOOLEAN }
+	T-B256 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (0..256)), c BOOLEAN }
+	T-Bu ::= SEQUENCE { b BOOLEAN, v BIT STRING, c BOOLEAN }
+	T-I10 ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (0..10)), c BOOLEAN }
+	T-I1 ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (0..1)), c BOOLEAN }
+	T-I2 ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (0..2)), c BOOLEAN }
+	T-I255 ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (0..255)), c BOOLEAN }
+	T-I300 ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (0..300)), c BOOLEAN }
+	T-P10 ::= SEQUENCE { b BOOLEAN, v PrintableString (SIZE (0..10)), c BOOLEAN }
+	T-N3 ::= SEQUENCE { b BOOLEAN, v NumericString (SIZE (0..3)), c BOOLEAN }
+	T-N4 ::= SEQUENCE { b BOOLEAN, v NumericString (SIZE (0..4)), c BOOLEAN }
+	T-V2 ::= SEQUENCE { b BOOLEAN, v VisibleString (SIZE (0..2)), c BOOLEAN }
+	T-V1 ::= SEQUENCE { b BOOLEAN, v VisibleString (SIZE (0..1)), c BOOLEAN }
+	T-BM10 ::= SEQUENCE { b BOOLEAN, v BMPString (SIZE (0..10)), c BOOLEAN }
+	T-U10 ::= SEQUENCE { b BOOLEAN, v UniversalString (SIZE (0..10)), c BOOLEAN }
+	T-IOA ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("a".."c")) (SIZE (0..10)), c BOOLEAN }
+	T-OE ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (2..5, ...)), c BOOLEAN }
+	T-IE ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (2..5, ...)), c BOOLEAN }
+	T-BE ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (2..5, ...)), c BOOLEAN }
+	T-F0 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0)), c BOOLEAN }
+	T-BF0 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (0)), c BOOLEAN }
+	T-IF0 ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (0)), c BOOLEAN }
+	T-F1 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (1)), c BOOLEAN }
+	T-F3 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (3)), c BOOLEAN }
+	T-L10 ::= SEQUENCE { b BOOLEAN, v V-L10, c BOOLEAN }
+	T-S10 ::= SEQUENCE { b BOOLEAN, v V-S10, c BOOLEAN }
+	T-UT ::= SEQUENCE { b BOOLEAN, v UTF8String, c BOOLEAN }
+	T-UT10 ::= SEQUENCE { b BOOLEAN, v UTF8String (SIZE (0..10)), c BOOLEAN }
+	V-L10 ::= SEQUENCE (SIZE (0..10)) OF BOOLEAN
+	V-S10 ::= SET (SIZE (0..10)) OF BOOLEAN
+END

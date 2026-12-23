@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): an empty OCTET STRING, BIT STRING or character
+      string whose length is a constrained whole number is no longer followed
+      by padding in aligned PER (X.691 11.9.3.3 NOTE 2): between two BOOLEANs
+      TRUE, `SIZE (0..10)` was `80 80` and is now `84`. Encoder and decoder
+      changed: an earlier decoder refuses the new bytes, and the new decoder
+      reads old bytes with a wrong value in the following fields. Peers that
+      pad an empty value do not interoperate. (KNOWN-ISSUES row 625).
+      Test: check-1760.
     * Fixed (WIRE CHANGE): a NumericString with a permitted alphabet of
       consecutive characters is encoded with the index in that alphabet
       (X.691 30.5.4) in UPER and APER: "0" of `FROM ("0".."7")`, SIZE
