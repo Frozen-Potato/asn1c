@@ -1,0 +1,36 @@
+-- OK: Everything is fine
+-- X.691 20.5: a list with a fixed number of components below 64K has no
+-- length determinant, in APER too. See check-1820.c.
+
+ModuleY1820
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1820 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+two INTEGER ::= 2
+L2 ::= SEQUENCE (SIZE(2)) OF BOOLEAN
+P{INTEGER:n} ::= SEQUENCE (SIZE(n)) OF BOOLEAN
+Nulls ::= SEQUENCE (SIZE(2)) OF NULL
+
+S ::= SEQUENCE { l SEQUENCE (SIZE(2)) OF BOOLEAN, b BOOLEAN }
+T ::= SEQUENCE { l SET (SIZE(2..2)) OF BOOLEAN, b BOOLEAN }
+X ::= SEQUENCE { l SEQUENCE (SIZE(2,...)) OF BOOLEAN, b BOOLEAN }
+Z ::= SEQUENCE { l SEQUENCE (SIZE(0)) OF BOOLEAN, b BOOLEAN }
+A ::= SEQUENCE { a BOOLEAN, l SEQUENCE (SIZE(2)) OF INTEGER (0..255) }
+U ::= SEQUENCE (SIZE(2)) OF INTEGER
+V ::= SEQUENCE (SIZE(two)) OF BOOLEAN
+R ::= SEQUENCE { l L2, b BOOLEAN }
+Par ::= SEQUENCE { l P{3}, b BOOLEAN }
+Ch ::= CHOICE { x L2, y BOOLEAN }
+Big ::= SEQUENCE (SIZE(65536)) OF BOOLEAN
+
+CL ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type } WITH SYNTAX { &Type ID &id }
+Objects CL ::= { { L2 ID 1 } | { Nulls ID 2 } }
+O ::= SEQUENCE {
+	id	CL.&id({Objects}),
+	v	CL.&Type({Objects}{@id})
+}
+
+END

@@ -1,4 +1,10 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): aligned PER wrote and read one 0 bit before a
+      SEQUENCE OF or SET OF of a fixed size below 64K, which has no length
+      determinant (X.691 20.5), so it did not interoperate with other
+      implementations. APER data of such types written by older versions is
+      read as other values, and the other way round (KNOWN-ISSUES row 637).
+      Test: check-1820.
     * Fixed (memory safety): the OER decoder used and freed again the memory
       of an extension addition with open types after a bad encoding, and read
       past the input for an INTEGER (0..MAX) of length 0. A variable-size

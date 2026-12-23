@@ -369,6 +369,9 @@ aper_get_nsnnwn(asn_per_data_t *pd, int range) {
 
 	ASN_DEBUG("getting nsnnwn with range %d", range);
 
+	/* X.691 11.5.4: a range of one value takes no bits */
+	if(range == 1) return 0;
+
 	if(range <= 255) {
 		int i;
 
@@ -469,6 +472,9 @@ aper_put_nsnnwn(asn_per_outp_t *po, int range, int number) {
 		bytes = i;
 		assert(i <= 4);
 	}
+	/* X.691 11.5.4: a range of one value takes no bits, so a list of a
+	 * fixed size has no length determinant (20.5) */
+	if(range == 1) return 0;
 	if(range <= 255) {
 		int i;
 		for (i = 1; i <= 8; i++) {

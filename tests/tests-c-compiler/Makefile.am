@@ -524,6 +524,7 @@ TESTS += check-src/check-1812.-fcompound-names.-gen-OER.-gen-PER.c
 TESTS += check-src/check-1813.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1814.c
 TESTS += check-src/check-1815.-gen-OER.c
+TESTS += check-src/check-1820.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1830.-gen-PER.c
 TESTS += check-src/check-1830.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1831.-gen-PER.c
