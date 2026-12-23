@@ -1161,19 +1161,13 @@ SET__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 							elements[edx].type->specifics;
 					ssize_t gi = SEQUENCE_group_component_xer(
 						&elements[edx], buf_ptr, ch_size);
-					const asn_TYPE_member_t *gelm;
 					void *gptr;
 					if(gi < 0) continue;
 					gptr = SEQUENCE_group_struct(&elements[edx], st);
 					if(!gptr) RETURN(RC_FAIL);
-					gelm = &elements[edx].type->elements[gi];
-					if(((gelm->flags & ATF_POINTER)
-					    && *(void **)((char *)gptr + gelm->memb_offset))
-					   || (((gelm->flags & ATF_OPEN_TYPE)
-					        || SEQUENCE_group_redo_comp(&elements[edx],
-					               (size_t)gi))
-					       && SEQUENCE_group_component_isdone(&elements[edx],
-					              gptr, (size_t)gi)))
+					/* A component may appear once */
+					if(SEQUENCE_group_component_isdone(&elements[edx], gptr,
+							(size_t)gi))
 						RETURN(RC_FAIL);    /* Duplicate */
 					((asn_struct_ctx_t *)((char *)gptr
 						+ gspecs->ctx_offset))->step = (int)gi + 1;

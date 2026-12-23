@@ -1,0 +1,23 @@
+-- OK: 1780 for a module that needs no -fcompound-names (one type with [[ ]]
+-- groups): a component of a group that is encoded a second time is refused.
+
+ModuleRepeatedGroupComponentPlain
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1781 }
+
+DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+RInner ::= SEQUENCE { x [0] INTEGER }
+RList ::= SEQUENCE OF INTEGER
+RPick ::= CHOICE { p [0] INTEGER, q [1] BOOLEAN }
+
+RSeq ::= SEQUENCE {
+    a [0] INTEGER,
+    ...,
+    [[ g [1] RInner, h [2] RList, i [3] INTEGER ]],
+    [[ j [4] RPick, k [5] OCTET STRING,
+       l [6] INTEGER OPTIONAL, m [7] RInner OPTIONAL ]]
+}
+
+END

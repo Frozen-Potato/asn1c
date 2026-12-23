@@ -508,6 +508,9 @@ TESTS += check-src/check-1761.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1740.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1740.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-1740.-fcompound-names.-fwide-types.-fall-defs-global.-fincludes-quoted.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-1780.-fcompound-names.c
+TESTS += check-src/check-1781.c
+TESTS += check-src/check-1781.-fcompound-names.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

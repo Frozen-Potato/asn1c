@@ -1,0 +1,130 @@
+-- OK: a component of an extension addition group [[ ]] that is encoded a
+-- second time is refused by the BER and XER decoders.
+
+-- The test counts the decoder calls, so that a decoder
+-- that loops fails the test instead of hanging it.
+
+ModuleRepeatedGroupComponent
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1780 }
+
+DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+RInner ::= SEQUENCE { x [0] INTEGER }
+RList ::= SEQUENCE OF INTEGER
+RPick ::= CHOICE { p [0] INTEGER, q [1] BOOLEAN }
+
+-- The OPTIONAL r members only give the groups of each type names of their own,
+-- so that the module needs no -fcompound-names.
+RSeq ::= SEQUENCE {
+    a [0] INTEGER,
+    ...,
+    [[ g [1] RInner, h [2] RList, i [3] INTEGER ]],
+    [[ j [4] RPick, k [5] OCTET STRING,
+       l [6] INTEGER OPTIONAL, m [7] RInner OPTIONAL ]]
+}
+
+RSet ::= SET {
+    a [0] INTEGER,
+    r1 [101] NULL OPTIONAL,
+    r2 [102] NULL OPTIONAL,
+    ...,
+    [[ g [1] RInner, h [2] RList, i [3] INTEGER ]],
+    [[ j [4] RPick, k [5] OCTET STRING,
+       l [6] INTEGER OPTIONAL, m [7] RInner OPTIONAL ]]
+}
+
+RCLASS ::= CLASS { &id INTEGER UNIQUE, &Type }
+    WITH SYNTAX { &id &Type }
+RObjects RCLASS ::= { { 1 INTEGER } | { 2 RInner } }
+
+ROpen ::= SEQUENCE {
+    a [0] RCLASS.&id({RObjects}),
+    r1 [101] NULL OPTIONAL,
+    r2 [102] NULL OPTIONAL,
+    r3 [103] NULL OPTIONAL,
+    r4 [104] NULL OPTIONAL,
+    ...,
+    [[ v [1] RCLASS.&Type({RObjects}{@a}), w [2] INTEGER ]]
+}
+
+-- A group of more components than the decoder can record one by one: the
+-- component z, the 64th, is a constructed one that is held in place.
+RWide ::= SEQUENCE {
+    a [0] INTEGER,
+    r1 [101] NULL OPTIONAL,
+    r2 [102] NULL OPTIONAL,
+    r3 [103] NULL OPTIONAL,
+    r4 [104] NULL OPTIONAL,
+    r5 [105] NULL OPTIONAL,
+    ...,
+    [[
+        c0 [10] INTEGER OPTIONAL,
+        c1 [11] INTEGER OPTIONAL,
+        c2 [12] INTEGER OPTIONAL,
+        c3 [13] INTEGER OPTIONAL,
+        c4 [14] INTEGER OPTIONAL,
+        c5 [15] INTEGER OPTIONAL,
+        c6 [16] INTEGER OPTIONAL,
+        c7 [17] INTEGER OPTIONAL,
+        c8 [18] INTEGER OPTIONAL,
+        c9 [19] INTEGER OPTIONAL,
+        c10 [20] INTEGER OPTIONAL,
+        c11 [21] INTEGER OPTIONAL,
+        c12 [22] INTEGER OPTIONAL,
+        c13 [23] INTEGER OPTIONAL,
+        c14 [24] INTEGER OPTIONAL,
+        c15 [25] INTEGER OPTIONAL,
+        c16 [26] INTEGER OPTIONAL,
+        c17 [27] INTEGER OPTIONAL,
+        c18 [28] INTEGER OPTIONAL,
+        c19 [29] INTEGER OPTIONAL,
+        c20 [30] INTEGER OPTIONAL,
+        c21 [31] INTEGER OPTIONAL,
+        c22 [32] INTEGER OPTIONAL,
+        c23 [33] INTEGER OPTIONAL,
+        c24 [34] INTEGER OPTIONAL,
+        c25 [35] INTEGER OPTIONAL,
+        c26 [36] INTEGER OPTIONAL,
+        c27 [37] INTEGER OPTIONAL,
+        c28 [38] INTEGER OPTIONAL,
+        c29 [39] INTEGER OPTIONAL,
+        c30 [40] INTEGER OPTIONAL,
+        c31 [41] INTEGER OPTIONAL,
+        c32 [42] INTEGER OPTIONAL,
+        c33 [43] INTEGER OPTIONAL,
+        c34 [44] INTEGER OPTIONAL,
+        c35 [45] INTEGER OPTIONAL,
+        c36 [46] INTEGER OPTIONAL,
+        c37 [47] INTEGER OPTIONAL,
+        c38 [48] INTEGER OPTIONAL,
+        c39 [49] INTEGER OPTIONAL,
+        c40 [50] INTEGER OPTIONAL,
+        c41 [51] INTEGER OPTIONAL,
+        c42 [52] INTEGER OPTIONAL,
+        c43 [53] INTEGER OPTIONAL,
+        c44 [54] INTEGER OPTIONAL,
+        c45 [55] INTEGER OPTIONAL,
+        c46 [56] INTEGER OPTIONAL,
+        c47 [57] INTEGER OPTIONAL,
+        c48 [58] INTEGER OPTIONAL,
+        c49 [59] INTEGER OPTIONAL,
+        c50 [60] INTEGER OPTIONAL,
+        c51 [61] INTEGER OPTIONAL,
+        c52 [62] INTEGER OPTIONAL,
+        c53 [63] INTEGER OPTIONAL,
+        c54 [64] INTEGER OPTIONAL,
+        c55 [65] INTEGER OPTIONAL,
+        c56 [66] INTEGER OPTIONAL,
+        c57 [67] INTEGER OPTIONAL,
+        c58 [68] INTEGER OPTIONAL,
+        c59 [69] INTEGER OPTIONAL,
+        c60 [70] INTEGER OPTIONAL,
+        c61 [71] INTEGER OPTIONAL,
+        c62 [72] INTEGER OPTIONAL,
+        z [200] RInner
+    ]]
+}
+
+END

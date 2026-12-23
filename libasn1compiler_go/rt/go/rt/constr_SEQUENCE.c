@@ -200,10 +200,11 @@ SEQUENCE_group_component_xer(const asn_TYPE_member_t *group,
 /*
  * The components a decoder found are recorded as bits of the left member
  * of the group structure's own decoder context (not used otherwise: the
- * group is never decoded as a whole); a group of more than 62 components is
- * not checked beyond the 62nd.
+ * group is never decoded as a whole).  A group with more components than
+ * that member has value bits (63, or 31 where ssize_t has 32 bits) is not
+ * checked beyond them.
  */
-#define GROUP_MASK_BITS 62
+#define GROUP_MASK_BITS (8 * sizeof(ssize_t) - 1)
 
 void
 SEQUENCE_group_component_done(const asn_TYPE_member_t *group, void *gptr,
@@ -469,6 +470,12 @@ SEQUENCE_group_component_isdone(const asn_TYPE_member_t *group,
 		(const asn_SEQUENCE_specifics_t *)group->type->specifics;
 	const asn_struct_ctx_t *gctx =
 		(const asn_struct_ctx_t *)((const char *)gptr + gspecs->ctx_offset);
+	const asn_TYPE_member_t *elm;
+	if(i >= group->type->elements_count) return 0;
+	elm = &group->type->elements[i];
+	if((elm->flags & ATF_POINTER)
+	   && *(void *const *)((const char *)gptr + elm->memb_offset))
+		return 1;
 	return i < GROUP_MASK_BITS && (gctx->left & ((ssize_t)1 << i)) != 0;
 }
 
@@ -502,6 +509,7 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	void *memb_ptr;
 	void **memb_ptr2;
 	ssize_t i;
+	int fresh = 0;		/* A component starts in this call */
 
 	*aside = 0;
 	*redo = 0;
@@ -523,15 +531,10 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		if(tag_len < 0) return rval;
 		i = SEQUENCE_group_component_by_tag(group, tlv_tag);
 		if(i < 0 || (size_t)i >= gtd->elements_count) return rval;
-		elm = &gtd->elements[i];
 		/* A component may appear once */
-		if((elm->flags & ATF_POINTER)
-		   && *(void **)((char *)*gptr2 + elm->memb_offset))
+		if(SEQUENCE_group_component_isdone(group, gptr, (size_t)i))
 			return rval;
-		if(((elm->flags & ATF_OPEN_TYPE)
-		    || SEQUENCE_group_redo_comp(group, (size_t)i))
-		   && SEQUENCE_group_component_isdone(group, gptr, (size_t)i))
-			return rval;
+		fresh = 1;
 	}
 	elm = &gtd->elements[i];
 	if(elm->flags & ATF_POINTER) {
@@ -590,6 +593,8 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			*redo = 1;
 		}
 	}
+	/* A new component that takes no octets would be met again, and again */
+	if(fresh && rval.code == RC_OK && rval.consumed == 0) rval.code = RC_FAIL;
 	if(rval.code == RC_OK) {
 		gctx->step = 0;
 		SEQUENCE_group_component_done(group, gptr, (size_t)i);
@@ -1734,11 +1739,9 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 						if(gi < 0) continue;
 						gptr = SEQUENCE_group_struct(elm, st);
 						if(!gptr) RETURN(RC_FAIL);
-						if((SEQUENCE_group_redo_comp(elm, (size_t)gi)
-						    || (elm->type->elements[gi].flags
-						        & ATF_OPEN_TYPE))
-						   && SEQUENCE_group_component_isdone(elm, gptr,
-						          (size_t)gi))
+						/* A component may appear once */
+						if(SEQUENCE_group_component_isdone(elm, gptr,
+								(size_t)gi))
 							RETURN(RC_FAIL);    /* Duplicate */
 						((asn_struct_ctx_t *)((char *)gptr
 							+ gspecs->ctx_offset))->step = (int)gi + 1;

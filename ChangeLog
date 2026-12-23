@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed (denial of service): the BER and DER decoders looped for ever when a
+      constructed component of an extension addition group [[ ]] that is held
+      in place (mandatory) came twice. A component of a group that comes again
+      is now refused by the BER, DER and XER decoders, primitive and OPTIONAL
+      ones too (they silently replaced the first value). No encoder output
+      changes; regenerate, or copy the new constr_SEQUENCE.c,
+      constr_SEQUENCE.h, constr_SET.c and constr_SET_OF.c (KNOWN-ISSUES row
+      631). Tests: check-1780, check-1781.
     * Added: the "predefined" case of EMBEDDED PDV and CHARACTER STRING in PER
       and OER (X.691 28.2, 31.2, X.696 25.2, 28.2: identification fixed, or
       syntaxes a single value): only data-value or string-value is encoded, as

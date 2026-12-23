@@ -134,7 +134,8 @@ asn_dec_rval_t SEQUENCE_group_open_get(const asn_codec_ctx_t *opt_codec_ctx,
                                        const asn_TYPE_member_t *group,
                                        void *st, size_t i, const void *ptr,
                                        size_t size, int xer);
-/* Whether component i of the group's structure gptr was decoded. */
+/* Whether component i of the group was decoded into its structure gptr: it
+ * may appear once. */
 int SEQUENCE_group_component_isdone(const asn_TYPE_member_t *group,
                                     const void *gptr, size_t i);
 /* The size of the XML element at buf (an open type to set aside), whose

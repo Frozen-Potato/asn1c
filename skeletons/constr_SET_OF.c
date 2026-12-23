@@ -151,6 +151,7 @@ SET_OF_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		 */
 	  for(;; ctx->step = 0) {
 		ssize_t tag_len;	/* Length of TLV's T */
+		int fresh = !(ctx->step & 1);	/* An element starts here */
 
 		if(ctx->step & 1)
 			goto microphase2;
@@ -232,6 +233,9 @@ SET_OF_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		ASN_DEBUG("In %s SET OF %s code %d consumed %d",
 			td->name, elm->type->name,
 			rval.code, (int)rval.consumed);
+		/* A new element that takes no octets would be met for ever */
+		if(fresh && rval.code == RC_OK && rval.consumed == 0)
+			rval.code = RC_FAIL;
 		switch(rval.code) {
 		case RC_OK:
 			{
@@ -666,6 +670,9 @@ SET_OF_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 		if(ctx->phase == 2) {
 			asn_dec_rval_t tmprval = {RC_OK, 0};
 
+			/* Set by the decoder of an element that needs more data */
+			int fresh = !ctx->ptr;
+
 			/* Invoke the inner type decoder, m.b. multiple times */
 			ASN_DEBUG("XER/SET OF element [%s]", elm_tag);
 			if(element->flags & ATF_OPEN_TYPE) {
@@ -680,6 +687,9 @@ SET_OF_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 						element->type, &ctx->ptr, elm_tag,
 						buf_ptr, size);
 			}
+			/* A new element that takes no input would be met for ever */
+			if(fresh && tmprval.code == RC_OK && tmprval.consumed == 0)
+				RETURN(RC_FAIL);
 			if(tmprval.code == RC_OK) {
 				asn_anonymous_set_ *list = _A_SET_FROM_VOID(st);
 				if(ASN_SET_ADD(list, ctx->ptr) != 0)
