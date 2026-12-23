@@ -52,7 +52,11 @@ asn1f_pull_components_of(arg_t *arg) {
 				expr->expr_type==ASN_CONSTR_SET
 					? "SET" : "SEQUENCE"
 			);
-			TQ_ADD(&list, memb, next);
+			/*
+			 * Drop it: the later steps (automatic tagging among
+			 * them) expect a component with a type.
+			 */
+			asn1p_expr_free(memb);
 			r_value = -1;
 			continue;
 		}
@@ -325,12 +329,27 @@ asn1f_is_ext_group(const asn1p_expr_t *v) {
 }
 
 /* Tag v automatically with the next number (X.680 25.3). */
-static void
+static int
 _asn1f_autotag_one(arg_t *arg, asn1p_expr_t *v, asn1c_integer_t *tag_value) {
-	int must_explicit = _asn1f_check_if_tag_must_be_explicit(arg, v);
+	int must_explicit;
+
+	/*
+	 * A COMPONENTS OF can be left here: the referenced type had one of its
+	 * own which was not replaced yet when its components were copied. It
+	 * has no type to tag.
+	 */
+	if(v->expr_type == A1TC_COMPONENTS_OF) {
+		FATAL("COMPONENTS OF at line %d could not be replaced "
+			"by the components of the type it references",
+			TQ_FIRST(&v->members)->_lineno);
+		return -1;
+	}
+
+	must_explicit = _asn1f_check_if_tag_must_be_explicit(arg, v);
 	v->tag.tag_class = TC_CONTEXT_SPECIFIC;
 	v->tag.tag_mode = must_explicit ? TM_EXPLICIT : TM_IMPLICIT;
 	v->tag.tag_value = (*tag_value)++;
+	return 0;
 }
 
 int
@@ -376,12 +395,12 @@ asn1f_fix_constr_autotag(arg_t *arg) {
 			asn1p_expr_t *gv;
 			TQ_FOR(gv, &(v->members), next) {
 				if(gv->expr_type == A1TC_EXTENSIBLE) continue;
-				_asn1f_autotag_one(arg, gv, &tag_value);
+				if(_asn1f_autotag_one(arg, gv, &tag_value)) r_value = -1;
 			}
 			continue;
 		}
 
-		_asn1f_autotag_one(arg, v, &tag_value);
+		if(_asn1f_autotag_one(arg, v, &tag_value)) r_value = -1;
 	}
 
 	return r_value;

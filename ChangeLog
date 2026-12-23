@@ -1,4 +1,9 @@
 0.9.31-go.31:
+    * Fixed: asn1c crashed after "COMPONENTS OF at line N must reference a
+      SEQUENCE type" (or SET) in a module with AUTOMATIC TAGS, and in an
+      extension addition group with any tags. It now ends with the messages
+      and a non-zero exit code (KNOWN-ISSUES row 643).
+      Test: 1875-components-of-bad-type-SE, 1876-components-of-group-bad-type-SE.
     * Fixed (memory safety, denial of service): the DER encoder of a SET OF
       crashed on a NULL pointer when an allocation or the encoder of a
       component failed, and the DER and XER encoders of a SEQUENCE with root

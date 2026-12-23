@@ -1,0 +1,30 @@
+-- SE: Semantic Error
+-- COMPONENTS OF a type which is not of the kind of the type holding it, or of
+-- an undefined type (X.680 25.5, 27.2): refused with a message. With
+-- AUTOMATIC TAGS the tagging of what was left of it crashed the compiler.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .1875
+
+ModuleComponentsOfBadType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1875 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Ch ::= CHOICE { x BOOLEAN }
+	Se ::= SET { y BOOLEAN }
+
+	S1 ::= SEQUENCE { COMPONENTS OF Ch }
+	S2 ::= SEQUENCE { a INTEGER, COMPONENTS OF Se, b BOOLEAN }
+	S3 ::= SEQUENCE { a INTEGER, ..., COMPONENTS OF Ch, b BOOLEAN }
+	S4 ::= SEQUENCE { a INTEGER, ..., [[ b BOOLEAN, COMPONENTS OF Ch ]] }
+	S5 ::= SEQUENCE { a SEQUENCE OF SEQUENCE { COMPONENTS OF Ch } }
+	S6 ::= SEQUENCE { COMPONENTS OF Undefined }
+
+	-- The type referenced by S7 has a COMPONENTS OF of its own
+	S7 ::= SEQUENCE { COMPONENTS OF S8, z INTEGER }
+	S8 ::= SEQUENCE { y BOOLEAN, COMPONENTS OF Ch }
+
+END
