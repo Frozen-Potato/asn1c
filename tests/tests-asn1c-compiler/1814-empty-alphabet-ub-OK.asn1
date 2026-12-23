@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+-- Empty strings with a permitted alphabet, an empty XER element of an
+-- INTEGER or string, and UniversalString characters above 0x7fffffff: no undefined
+-- behaviour. See check-1814.c.
+
+ModuleY1814
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1814 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Ia5 ::= IA5String (FROM ("AB"))
+Utf ::= UTF8String (FROM ("AB"))
+Bmp ::= BMPString (FROM ("AB"))
+Univ ::= UniversalString (FROM ("AB"))
+Int ::= SEQUENCE { i INTEGER }
+-- the XER converters of the strings: hexadecimal, text, one octet a character
+Str ::= SEQUENCE {
+	o OCTET STRING, u UTF8String, t TeletexString, g GraphicString,
+	b BIT STRING
+}
+
+END

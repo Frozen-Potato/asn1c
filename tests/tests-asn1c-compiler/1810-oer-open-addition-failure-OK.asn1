@@ -1,0 +1,84 @@
+-- OK: Everything is fine
+-- An extension addition (or a [[ ]] group) whose open types are selected by
+-- a component of the holder, with every kind of holder: a bad length of the
+-- open type made the OER decoder free the member's structure and keep the
+-- pointer to it. See check-1810.-fcompound-names.c.
+
+ModuleY1810
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1810 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+ERROR ::= CLASS {
+	&id	INTEGER (0..255) UNIQUE,
+	&Type
+} WITH SYNTAX { ID &id TYPE &Type }
+
+Errors ERROR ::= {
+	{ ID 1 TYPE BOOLEAN } |
+	{ ID 2 TYPE INTEGER (0..255) }
+}
+
+-- an extension addition that is a SEQUENCE OF
+ExtList ::= SEQUENCE {
+	id ERROR.&id({Errors}),
+	...,
+	vals SEQUENCE OF ERROR.&Type({Errors}{@id})
+}
+
+-- an extension addition that is a CHOICE
+ExtChoice ::= SEQUENCE {
+	id ERROR.&id({Errors}),
+	...,
+	c CHOICE { x SEQUENCE { v ERROR.&Type({Errors}{@id}) }, y NULL }
+}
+
+SetList ::= SET {
+	id ERROR.&id({Errors}),
+	...,
+	vals SEQUENCE OF ERROR.&Type({Errors}{@id})
+}
+
+SetChoice ::= SET {
+	id ERROR.&id({Errors}),
+	...,
+	c CHOICE { x SEQUENCE { v ERROR.&Type({Errors}{@id}) }, y NULL }
+}
+
+-- an extension addition alternative of a CHOICE
+AltExt ::= SEQUENCE {
+	id ERROR.&id({Errors}),
+	c CHOICE { y NULL, ..., x SEQUENCE { v ERROR.&Type({Errors}{@id}) } }
+}
+
+-- the identifier follows: the member is decoded again
+LateSeq ::= SEQUENCE {
+	b BOOLEAN,
+	...,
+	s SEQUENCE { v ERROR.&Type({Errors}{@id}) },
+	id ERROR.&id({Errors})
+}
+
+LateSet ::= SET {
+	b BOOLEAN,
+	...,
+	s SEQUENCE { v ERROR.&Type({Errors}{@id}) },
+	id ERROR.&id({Errors})
+}
+
+-- [[ ]] groups
+GrpSeq ::= SEQUENCE {
+	id ERROR.&id({Errors}),
+	...,
+	[[ s SEQUENCE { v ERROR.&Type({Errors}{@id}) } ]]
+}
+
+GrpSet ::= SET {
+	id ERROR.&id({Errors}),
+	...,
+	[[ s SEQUENCE { v ERROR.&Type({Errors}{@id}) } ]]
+}
+
+END

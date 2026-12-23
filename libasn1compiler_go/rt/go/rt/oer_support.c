@@ -37,6 +37,11 @@ oer_fetch_length(const void *bufptr, size_t size, size_t *len_r) {
     }
 
     len_len = (first_byte & 0x7f);
+    if(len_len == 0) {
+        /* X.696 8.6.5: 1 to 127 subsequent octets */
+        *len_r = 0;
+        return -1;
+    }
     if((1 + len_len) > size) {
         *len_r = 0;
         return 0;

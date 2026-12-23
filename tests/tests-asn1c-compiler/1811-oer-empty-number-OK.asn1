@@ -1,0 +1,23 @@
+-- OK: Everything is fine
+-- Variable-size numbers, lengths and OBJECT IDENTIFIERs of no octet are not
+-- OER encodings. See check-1811.c.
+
+ModuleY1811
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1811 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Unsigned ::= INTEGER (0..MAX)
+Signed ::= INTEGER
+SeqU ::= SEQUENCE { b BOOLEAN, a INTEGER (0..MAX) }
+SeqI ::= SEQUENCE { b BOOLEAN, a INTEGER }
+List ::= SEQUENCE OF BOOLEAN
+SetL ::= SET OF BOOLEAN
+Oid ::= OBJECT IDENTIFIER
+Roid ::= RELATIVE-OID
+Octets ::= OCTET STRING
+Value ::= REAL
+
+END

@@ -76,6 +76,12 @@ oer_fetch_quantity(const void *ptr, size_t size, size_t *qty_r) {
         return len_len;
     }
 
+    /* X.696 17.2: the quantity is a variable-size unsigned number, which
+     * has one or more octets (3.7.12) */
+    if(len == 0) {
+        *qty_r = 0;
+        return -1;
+    }
     if((len_len + len) > size) {
         *qty_r = 0;
         return 0;

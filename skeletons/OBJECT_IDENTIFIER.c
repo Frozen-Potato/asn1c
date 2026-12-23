@@ -66,6 +66,24 @@ asn_TYPE_descriptor_t asn_DEF_OBJECT_IDENTIFIER = {
 	0	/* No specifics */
 };
 
+#ifndef  ASN_DISABLE_OER_SUPPORT
+/*
+ * An OBJECT IDENTIFIER has one or more contents octets (X.690 8.19.2,
+ * X.696 21). RELATIVE-OID, which shares the primitive decoder, may have none.
+ */
+asn_dec_rval_t
+OBJECT_IDENTIFIER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                             const asn_TYPE_descriptor_t *td,
+                             const asn_oer_constraints_t *constraints,
+                             void **sptr, const void *ptr, size_t size) {
+    asn_dec_rval_t rval = oer_decode_primitive(opt_codec_ctx, td, constraints,
+                                               sptr, ptr, size);
+    if(rval.code == RC_OK && ((const OBJECT_IDENTIFIER_t *)*sptr)->size == 0)
+        ASN__DECODE_FAILED;
+    return rval;
+}
+#endif  /* ASN_DISABLE_OER_SUPPORT */
+
 int
 OBJECT_IDENTIFIER_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
                              asn_app_constraint_failed_f *ctfailcb,

@@ -2206,7 +2206,7 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
 		 * must be well-formed first (X.680 51.7). */
 		OUT("if(UTF8String_length(st) < 0) return -1;\n");
 		OUT("ch = st->buf;\n");
-		OUT("end = ch + st->size;\n");
+		OUT("end = st->size ? ch + st->size : ch;\n");
 		OUT("while(ch < end) {\n");
 			INDENT(+1);
 			OUT("uint32_t cv = *ch++;\n");
@@ -2223,12 +2223,12 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
 		break;
 	case ASN_STRING_UniversalString:
 		OUT("const uint8_t *ch = st->buf;\n");
-		OUT("const uint8_t *end = ch + st->size;\n");
+		OUT("const uint8_t *end = st->size ? ch + st->size : ch;\n");
 		OUT("\n");
 		OUT("if(st->size %% 4) return -1; /* (size%%4)! */\n");
 		OUT("for(; ch < end; ch += 4) {\n");
 			INDENT(+1);
-			OUT("uint32_t cv = (ch[0] << 24)\n");
+			OUT("uint32_t cv = ((uint32_t)ch[0] << 24)\n");
 			OUT("\t\t| (ch[1] << 16)\n");
 			OUT("\t\t| (ch[2] << 8)\n");
 			OUT("\t\t|  ch[3];\n");
@@ -2237,7 +2237,7 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
 		break;
 	case ASN_STRING_BMPString:
 		OUT("const uint8_t *ch = st->buf;\n");
-		OUT("const uint8_t *end = ch + st->size;\n");
+		OUT("const uint8_t *end = st->size ? ch + st->size : ch;\n");
 		OUT("\n");
 		OUT("if(st->size %% 2) return -1; /* (size%%2)! */\n");
 		OUT("for(; ch < end; ch += 2) {\n");
@@ -2250,7 +2250,7 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
 	case ASN_BASIC_OCTET_STRING:
 	default:
 		OUT("const uint8_t *ch = st->buf;\n");
-		OUT("const uint8_t *end = ch + st->size;\n");
+		OUT("const uint8_t *end = st->size ? ch + st->size : ch;\n");
 		OUT("\n");
 		OUT("for(; ch < end; ch++) {\n");
 			INDENT(+1);

@@ -485,7 +485,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -596,7 +596,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -702,7 +702,7 @@ static int check_permitted_alphabet_1_0(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -792,7 +792,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -888,7 +888,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -984,7 +984,7 @@ static int check_permitted_alphabet_1_0(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -997,7 +997,7 @@ static int check_permitted_alphabet_1_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1010,7 +1010,7 @@ static int check_permitted_alphabet_1_2(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1108,7 +1108,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1204,7 +1204,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1300,7 +1300,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1404,7 +1404,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1508,7 +1508,7 @@ static int check_permitted_alphabet_1_0(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1521,7 +1521,7 @@ static int check_permitted_alphabet_1_1(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1534,7 +1534,7 @@ static int check_permitted_alphabet_1_2(const void *sptr) {
 	/* The underlying type is IA5String */
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -1636,7 +1636,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	
 	if(UTF8String_length(st) < 0) return -1;
 	ch = st->buf;
-	end = ch + st->size;
+	end = st->size ? ch + st->size : ch;
 	while(ch < end) {
 		uint32_t cv = *ch++;
 		if(cv >= 0xc0) {
@@ -1740,7 +1740,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	
 	if(UTF8String_length(st) < 0) return -1;
 	ch = st->buf;
-	end = ch + st->size;
+	end = st->size ? ch + st->size : ch;
 	while(ch < end) {
 		uint32_t cv = *ch++;
 		if(cv >= 0xc0) {
@@ -2002,7 +2002,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is VisibleString */
 	const VisibleString_t *st = (const VisibleString_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;
@@ -2788,7 +2788,7 @@ static int check_permitted_alphabet_1(const void *sptr) {
 	/* The underlying type is VisibleString */
 	const VisibleString_t *st = (const VisibleString_t *)sptr;
 	const uint8_t *ch = st->buf;
-	const uint8_t *end = ch + st->size;
+	const uint8_t *end = st->size ? ch + st->size : ch;
 	
 	for(; ch < end; ch++) {
 		uint8_t cv = *ch;

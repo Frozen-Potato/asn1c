@@ -1,0 +1,19 @@
+-- OK: Everything is fine
+-- Recursive types: deeply nested input is refused by every decoder, as the
+-- stack limit of asn_codec_ctx_t says. See check-1812.-fcompound-names.c.
+
+ModuleY1812
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1812 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+List ::= SEQUENCE OF List
+SetList ::= SET OF SetList
+Choice ::= CHOICE { a NULL, b Choice, ... }
+ChoiceExt ::= CHOICE { a NULL, ..., b ChoiceExt }
+Seq ::= SEQUENCE { a Seq OPTIONAL }
+Set ::= SET { a Set OPTIONAL }
+
+END

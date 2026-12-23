@@ -964,7 +964,7 @@ static ssize_t OCTET_STRING__convert_hexadecimal(void *sptr, const void *chunk_b
 	OCTET_STRING_t *st = (OCTET_STRING_t *)sptr;
 	const char *chunk_stop = (const char *)chunk_buf;
 	const char *p = chunk_stop;
-	const char *pend = p + chunk_size;
+	const char *pend = p ? p + chunk_size : p;    /* no NULL + 0 */
 	unsigned int clv = 0;
 	int half = 0;	/* Half bit */
 	uint8_t *buf;
@@ -1175,7 +1175,7 @@ OCTET_STRING__convert_entrefs(void *sptr, const void *chunk_buf,
                               size_t chunk_size, int have_more) {
     OCTET_STRING_t *st = (OCTET_STRING_t *)sptr;
 	const char *p = (const char *)chunk_buf;
-	const char *pend = p + chunk_size;
+	const char *pend = p ? p + chunk_size : p;    /* no NULL + 0 */
 	uint8_t *buf;
 
 	/* Reallocate buffer */
@@ -1351,7 +1351,7 @@ OCTET_STRING__convert_latin1(void *sptr, const void *chunk_buf,
                              size_t chunk_size, int have_more) {
 	OCTET_STRING_t *st = (OCTET_STRING_t *)sptr;
 	const char *p = (const char *)chunk_buf;
-	const char *pend = p + chunk_size;
+	const char *pend = p ? p + chunk_size : p;    /* no NULL + 0 */
 	uint8_t *buf;
 	size_t new_size = st->size + chunk_size;
 	void *nptr = REALLOC(st->buf, new_size + 1);

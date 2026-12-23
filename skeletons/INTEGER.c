@@ -487,7 +487,8 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	uintmax_t udec_value = 0;	/* Used instead of dec_value if is_udec */
 	int is_udec = 0;
 	const char *lp;
-	const char *lstart = (const char *)chunk_buf;
+	/* an empty element has no buffer: 0 must not be added to NULL */
+	const char *lstart = chunk_buf ? (const char *)chunk_buf : "";
 	const char *lstop = lstart + chunk_size;
 	enum {
 		ST_LEADSPACE,

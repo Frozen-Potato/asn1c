@@ -50,6 +50,9 @@ INTEGER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         rval.consumed += consumed;
         ptr = (const char *)ptr + consumed;
         size -= consumed;
+        /* X.696 3.7.11, 3.7.12: a variable-size number has one or more
+         * octets (10.3 e, 10.4 e) */
+        if(req_bytes == 0) ASN__DECODE_FAILED;
     }
 
     if(req_bytes > size) {

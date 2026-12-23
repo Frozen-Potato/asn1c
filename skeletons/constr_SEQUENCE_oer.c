@@ -178,8 +178,12 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
         if(oer_open_type_get(opt_codec_ctx, elm->type,
                              elm->encoding_constraints.oer_constraints, gptr2,
                              pend[i].ptr, pend[i].size) <= 0) {
-            /* it emptied the group and dropped its pointer */
-            if(elm->flags & ATF_POINTER) FREEMEM(gptr);
+            /* If its decoder ran, it emptied the group and dropped its
+             * pointer (then the block is left to us) */
+            if((elm->flags & ATF_POINTER) && !*gptr2) {
+                FREEMEM(gptr);
+                gptr = 0;
+            }
             return -1;
         }
     }
@@ -200,8 +204,12 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
         if(oer_open_type_get(opt_codec_ctx, elm->type,
                              elm->encoding_constraints.oer_constraints, gptr2,
                              pend[i].ptr, pend[i].size) <= 0) {
-            /* it emptied the group and dropped its pointer */
-            if(elm->flags & ATF_POINTER) FREEMEM(gptr);
+            /* If its decoder ran, it emptied the group and dropped its
+             * pointer (then the block is left to us) */
+            if((elm->flags & ATF_POINTER) && !*gptr2) {
+                FREEMEM(gptr);
+                gptr = 0;
+            }
             return -1;
         }
     }
@@ -221,8 +229,13 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
             if(oer_open_type_get(opt_codec_ctx, elm->type,
                                  elm->encoding_constraints.oer_constraints,
                                  mp2, pend[i].ptr, pend[i].size) <= 0) {
-                /* it emptied the structure and dropped its pointer */
-                FREEMEM(shell);
+                /* If its decoder ran, it emptied the structure and
+                 * dropped the pointer: the block is left to us. Otherwise
+                 * the member keeps it, to be freed with its holder. */
+                if(!*mp2) {
+                    FREEMEM(shell);
+                    shell = 0;
+                }
                 return -1;
             }
             continue;
@@ -610,11 +623,10 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     break;
                 }
                 /* Read OER open type */
-                void *shell = 0;    /* made here, for _asn_outer */
+                void *shell = 0; /* the member's structure before the call */
                 if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st))
                     RETURN(RC_FAIL);
-                if((elm->flags & ATF_OUTER_REF) && (elm->flags & ATF_POINTER))
-                    shell = *memb_ptr2;
+                if(elm->flags & ATF_POINTER) shell = *memb_ptr2;
                 if((elm->flags & ATF_OUTER_LATE)
                    && !(elm->flags & ATF_EXTENSION_GROUP)) {
                     /* Its open types are skipped, it is decoded again when
@@ -642,8 +654,13 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     }
                     ADVANCE(ot_size);
                 } else if(ot_size < 0) {
-                    /* it emptied the structure and dropped its pointer */
-                    FREEMEM(shell);
+                    /* If its decoder ran, it emptied the structure and
+                     * dropped the pointer: the block is left to us.
+                     * Otherwise the member keeps it. */
+                    if(!*memb_ptr2) {
+                        FREEMEM(shell);
+                        shell = 0;
+                    }
                     RETURN(RC_FAIL);
                 } else {
                     /* Roll back open type parsing */

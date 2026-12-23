@@ -207,6 +207,9 @@ CHOICE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
 
     ASN_DEBUG("Decoding %s as CHOICE", td->name);
 
+    if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
+        ASN__DECODE_FAILED;
+
     /*
      * Create the target structure if it is not present already.
      */
@@ -341,16 +344,20 @@ CHOICE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                                          size);
             }
         } else if(specs->ext_start >= 0 && specs->ext_start <= ctx->step) {
-            void *shell = 0;    /* made here, for _asn_outer */
+            void *shell = 0;    /* the member's structure before the call */
             ssize_t got;
-            if((elm->flags & ATF_OUTER_REF) && (elm->flags & ATF_POINTER))
-                shell = *memb_ptr2;
+            if(elm->flags & ATF_POINTER) shell = *memb_ptr2;
             got = oer_open_type_get(opt_codec_ctx, elm->type,
                                     elm->encoding_constraints.oer_constraints,
                                     memb_ptr2, ptr, size);
             if(got < 0) {
-                /* it emptied the structure and dropped its pointer */
-                FREEMEM(shell);
+                /* If its decoder ran, it emptied the structure and dropped
+                 * the pointer: the block is left to us. Otherwise the member
+                 * keeps it, to be freed with its holder. */
+                if(!*memb_ptr2) {
+                    FREEMEM(shell);
+                    shell = 0;
+                }
                 ASN__DECODE_FAILED;
             }
             if(got == 0) ASN__DECODE_STARVED;

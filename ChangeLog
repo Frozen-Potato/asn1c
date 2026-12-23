@@ -1,4 +1,20 @@
 0.9.31-go.31:
+    * Fixed (memory safety): the OER decoder used and freed again the memory
+      of an extension addition with open types after a bad encoding, and read
+      past the input for an INTEGER (0..MAX) of length 0. A variable-size
+      number, quantity or OBJECT IDENTIFIER of no octet and a long
+      form length without subsequent octets are now refused. The XER
+      decoders and the OER CHOICE decoder have the stack guard of the other
+      decoders (asn_codec_ctx_t.max_stack_size). The SET UPER and APER
+      decoders and the SET OER
+      decoder no longer leak after a failure. No more pointer arithmetic on
+      a null pointer with empty strings and XER elements, and no signed shift
+      in the generated UniversalString check (KNOWN-ISSUES rows 626, 632,
+      633, 635, 636, 638). Tests: check-1810 .. check-1814.
+    * Fixed (denial of service): the OER encoder never returned for a BIT
+      STRING of fixed size whose value has fewer octets than the size. A type
+      with a NamedBitList now gets 0 bits added (X.696 13.2.4), any other
+      fails to encode (KNOWN-ISSUES row 640). Test: check-1815.
     * Added: INSTANCE OF in C, all codecs, as its associated SEQUENCE (X.681
       Annex C, X.690 8.16): [UNIVERSAL 8] { type-id, value [0] EXPLICIT }, the
       C members type_id and value, a table constraint applied to both (X.682

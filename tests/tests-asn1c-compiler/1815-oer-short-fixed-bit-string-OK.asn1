@@ -1,0 +1,20 @@
+-- OK: Everything is fine
+-- The OER encoder of a BIT STRING of fixed size never returned for a value of
+-- fewer octets than the size needs. See check-1815.c.
+
+ModuleY1815
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1815 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+B1 ::= BIT STRING (SIZE (1))
+B16 ::= BIT STRING (SIZE (16))
+B200 ::= BIT STRING (SIZE (200))
+BBig ::= BIT STRING (SIZE (65536))
+N16 ::= BIT STRING { a(0) } (SIZE (16))
+N200 ::= BIT STRING { a(0) } (SIZE (200))
+S ::= SEQUENCE { m BIT STRING (SIZE (16)), n BIT STRING { a(0) } (SIZE (24)) }
+
+END

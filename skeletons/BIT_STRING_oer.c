@@ -155,7 +155,24 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
                       td->name, 8 * st->size - st->bits_unused, ct_size);
             ASN__ENCODE_FAILED;
         }
-        trailing_zeros = ct_bytes - st->size;   /* Allow larger constraint */
+        trailing_zeros = ct_bytes - st->size;
+        if(trailing_zeros) {
+            /*
+             * X.696 13.2.4: with a NamedBitList, 0 bits are added to
+             * satisfy the size. Without one (13.2.2) the series of octets
+             * holds the bits of the value, and a shorter value is not a
+             * value of the type: fail, do not invent bits.
+             */
+            const asn_OCTET_STRING_specifics_t *specs =
+                td->specifics
+                    ? (const asn_OCTET_STRING_specifics_t *)td->specifics
+                    : &asn_SPC_BIT_STRING_specs;
+            if(!specs->has_named_bits) {
+                ASN_DEBUG("BIT STRING %s is shorter than its fixed size",
+                          td->name);
+                ASN__ENCODE_FAILED;
+            }
+        }
     } else {
         uint8_t ub = st->bits_unused & 7;
         ssize_t len_len = oer_serialize_length(1 + st->size, cb, app_key);
@@ -172,7 +189,8 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
         }
     }
 
-    if(cb(st->buf, st->size - fix_last_byte, app_key) < 0) {
+    /* an empty value may have no buffer */
+    if(st->size && cb(st->buf, st->size - fix_last_byte, app_key) < 0) {
         ASN__ENCODE_FAILED;
     }
 
@@ -186,17 +204,13 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
     erval.encoded += st->size;
 
     if(trailing_zeros) {
-        static uint8_t zeros[16];
+        static const uint8_t zeros[16];
         while(trailing_zeros > 0) {
-            int ret;
-            if(trailing_zeros < sizeof(zeros)) {
-                ret = cb(zeros, trailing_zeros, app_key);
-                erval.encoded += trailing_zeros;
-            } else {
-                ret = cb(zeros, sizeof(zeros), app_key);
-                erval.encoded += sizeof(zeros);
-            }
-            if(ret < 0) ASN__ENCODE_FAILED;
+            size_t n = trailing_zeros < sizeof(zeros) ? trailing_zeros
+                                                      : sizeof(zeros);
+            if(cb(zeros, n, app_key) < 0) ASN__ENCODE_FAILED;
+            erval.encoded += n;
+            trailing_zeros -= n;
         }
     }
 

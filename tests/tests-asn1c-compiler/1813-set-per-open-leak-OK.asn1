@@ -1,0 +1,30 @@
+-- OK: Everything is fine
+-- A SET with open types and extension additions: decoding that fails after
+-- an open type was set aside must release the list of them.
+-- See check-1813.-fcompound-names.c.
+
+ModuleY1813
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1813 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+ERROR ::= CLASS {
+	&id	INTEGER (0..255) UNIQUE,
+	&Type
+} WITH SYNTAX { ID &id TYPE &Type }
+
+Errors ERROR ::= {
+	{ ID 1 TYPE BOOLEAN } |
+	{ ID 2 TYPE INTEGER (0..255) }
+}
+
+S ::= SET {
+	id ERROR.&id({Errors}),
+	v ERROR.&Type({Errors}{@id}),
+	...,
+	e BOOLEAN OPTIONAL
+}
+
+END
