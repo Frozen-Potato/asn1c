@@ -510,8 +510,13 @@ BIT_STRING__named_value(const asn_TYPE_descriptor_t *td,
     while(bits && !(st->buf[(bits - 1) >> 3] & (0x80 >> ((bits - 1) & 7))))
         bits--;
 
-    /* X.691 16.3: add 0 bits up to the lower bound of the size constraint */
-    if(pad_to_lb && pc && (pc->size.flags & APC_CONSTRAINED)
+    /* X.691 16.3: add 0 bits up to the lower bound of the size constraint
+     * (without an upper bound: only where 16.6 asks whether the length is
+     * within the extension root) */
+    if(pad_to_lb && pc
+       && ((pc->size.flags & APC_CONSTRAINED)
+           || ((pc->size.flags & APC_SEMI_CONSTRAINED)
+               && (pc->size.flags & APC_EXTENSIBLE)))
        && pc->size.lower_bound > 0)
         lb = (size_t)pc->size.lower_bound;
 
@@ -756,8 +761,16 @@ BIT_STRING__encode_uper_value(const asn_TYPE_descriptor_t *td,
                 ASN__ENCODE_FAILED;
             }
         }
-    } else {
-        inext = 0;
+    } else if(ct_extensible
+              && (csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))) {
+        /* X.691 16.6: with no "ub" below 64K the root still bounds the
+         * length */
+        if((ssize_t)size_in_bits < csiz->lower_bound
+           || ((csiz->flags & APC_CONSTRAINED)
+               && (ssize_t)size_in_bits > csiz->upper_bound)) {
+            csiz = &asn_DEF_BIT_STRING_constraint_size;
+            inext = 1;
+        }
     }
 
     if(ct_extensible) {

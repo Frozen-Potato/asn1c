@@ -1,0 +1,50 @@
+-- OK: Everything is fine
+
+-- Extensible SIZE with no upper bound below 64K (X.691 16.6, 17.3, 20.4,
+-- 30.4): 3C as T-OXm (SIZE (3..MAX, ...)) is bit 1, the length 01, 3C.
+-- See check-1761.
+
+ModulePerExtensibleSizeWideRoot
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1761 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	T-OXm ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-BXm ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-IXm ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-NXm ::= SEQUENCE { b BOOLEAN, v NumericString (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-PXm ::= SEQUENCE { b BOOLEAN, v PrintableString (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-VXm ::= SEQUENCE { b BOOLEAN, v VisibleString (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-MXm ::= SEQUENCE { b BOOLEAN, v BMPString (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-UXm ::= SEQUENCE { b BOOLEAN, v UniversalString (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-LXm ::= SEQUENCE { b BOOLEAN, v V-LXm, c BOOLEAN }
+	T-SXm ::= SEQUENCE { b BOOLEAN, v V-SXm, c BOOLEAN }
+	T-AXm ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("a".."h")) (SIZE (3..MAX, ...)), c BOOLEAN }
+	T-OX7 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (3..70000, ...)), c BOOLEAN }
+	T-BX7 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (3..70000, ...)), c BOOLEAN }
+	T-IX7 ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (3..70000, ...)), c BOOLEAN }
+	T-NX7 ::= SEQUENCE { b BOOLEAN, v NumericString (SIZE (3..70000, ...)), c BOOLEAN }
+	T-PX7 ::= SEQUENCE { b BOOLEAN, v PrintableString (SIZE (3..70000, ...)), c BOOLEAN }
+	T-VX7 ::= SEQUENCE { b BOOLEAN, v VisibleString (SIZE (3..70000, ...)), c BOOLEAN }
+	T-MX7 ::= SEQUENCE { b BOOLEAN, v BMPString (SIZE (3..70000, ...)), c BOOLEAN }
+	T-UX7 ::= SEQUENCE { b BOOLEAN, v UniversalString (SIZE (3..70000, ...)), c BOOLEAN }
+	T-LX7 ::= SEQUENCE { b BOOLEAN, v V-LX7, c BOOLEAN }
+	T-SX7 ::= SEQUENCE { b BOOLEAN, v V-SX7, c BOOLEAN }
+	T-AX7 ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("a".."h")) (SIZE (3..70000, ...)), c BOOLEAN }
+	T-OX0 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..MAX, ...)), c BOOLEAN }
+	T-LX0 ::= SEQUENCE { b BOOLEAN, v V-LX0, c BOOLEAN }
+	T-OXf ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (70000, ...)), c BOOLEAN }
+	T-Om ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (3..MAX)), c BOOLEAN }
+	T-Lm ::= SEQUENCE { b BOOLEAN, v V-Lm, c BOOLEAN }
+	T-O7 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (3..70000)), c BOOLEAN }
+	T-L7 ::= SEQUENCE { b BOOLEAN, v V-L7, c BOOLEAN }
+	V-LXm ::= SEQUENCE (SIZE (3..MAX, ...)) OF BOOLEAN
+	V-SXm ::= SET (SIZE (3..MAX, ...)) OF BOOLEAN
+	V-LX7 ::= SEQUENCE (SIZE (3..70000, ...)) OF BOOLEAN
+	V-SX7 ::= SET (SIZE (3..70000, ...)) OF BOOLEAN
+	V-LX0 ::= SEQUENCE (SIZE (0..MAX, ...)) OF BOOLEAN
+	V-Lm ::= SEQUENCE (SIZE (3..MAX)) OF BOOLEAN
+	V-L7 ::= SEQUENCE (SIZE (3..70000)) OF BOOLEAN
+	T-NB ::= BIT STRING { a(0), b(5) } (SIZE (3..MAX, ...))
+	T-O7e ::= OCTET STRING (SIZE (3..70000, ...))
+END

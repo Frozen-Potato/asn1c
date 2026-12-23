@@ -503,6 +503,8 @@ TESTS += check-src/check-1713.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1714.-fwide-types.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1730.-gen-PER.c
 TESTS += check-src/check-1730.-fcompound-names.-gen-PER.c
+TESTS += check-src/check-1761.-gen-PER.c
+TESTS += check-src/check-1761.-fcompound-names.-gen-PER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

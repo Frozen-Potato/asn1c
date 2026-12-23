@@ -1508,7 +1508,7 @@ OCTET_STRING_per_put_characters(asn_per_outp_t *po, const uint8_t *buf,
 			switch(bpc) {
 			case 1: value = *(const uint8_t *)buf; break;
 			case 2: value = (buf[0] << 8) | buf[1]; break;
-			case 4: value = (buf[0] << 24) | (buf[1] << 16)
+			case 4: value = ((uint32_t)buf[0] << 24) | (buf[1] << 16)
 					| (buf[2] << 8) | buf[3]; break;
 			default: return -1;
 			}
@@ -1540,7 +1540,7 @@ OCTET_STRING_per_put_characters(asn_per_outp_t *po, const uint8_t *buf,
             value = (buf[0] << 8) | buf[1];
             break;
         case 4:
-            value = (buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3];
+            value = ((uint32_t)buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3];
             break;
         default:
             return -1;
@@ -1802,8 +1802,16 @@ OCTET_STRING_encode_uper(const asn_TYPE_descriptor_t *td,
                 ASN__ENCODE_FAILED;
             }
         }
-    } else {
-        inext = 0;
+    } else if(ct_extensible
+              && (csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))) {
+        /* X.691 16.6, 17.3, 30.4: with no "ub" below 64K the root still
+         * bounds the length */
+        if((ssize_t)size_in_units < csiz->lower_bound
+           || ((csiz->flags & APC_CONSTRAINED)
+               && (ssize_t)size_in_units > csiz->upper_bound)) {
+            csiz = &asn_DEF_OCTET_STRING_constraints.size;
+            inext = 1;
+        }
     }
 
     if(ct_extensible) {
@@ -2159,10 +2167,17 @@ OCTET_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
 			} else
 				ASN__ENCODE_FAILED;
 		}
-	} else {
-		inext = 0;
+	} else if(ct_extensible
+		&& (csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))) {
+		/* X.691 16.6, 17.3, 30.4: with no "ub" below 64K the root still
+		 * bounds the length */
+		if((ssize_t)sizeinunits < csiz->lower_bound
+		|| ((csiz->flags & APC_CONSTRAINED)
+			&& (ssize_t)sizeinunits > csiz->upper_bound)) {
+			csiz = &asn_DEF_OCTET_STRING_constraints.size;
+			inext = 1;
+		}
 	}
-
 
 	if(ct_extensible) {
 		/* Declare whether length is [not] within extension root */

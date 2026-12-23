@@ -1202,8 +1202,11 @@ SET_OF_encode_uper(const asn_TYPE_descriptor_t *td,
 
     /* If extensible constraint, check if size is in root */
     if(ct) {
+        /* X.691 20.4: a root with no upper bound has none to exceed */
         int not_in_root =
-            (list->count < ct->lower_bound || list->count > ct->upper_bound);
+            (list->count < ct->lower_bound
+             || (!(ct->flags & APC_SEMI_CONSTRAINED)
+                 && list->count > ct->upper_bound));
         ASN_DEBUG("lb %ld ub %ld %s", ct->lower_bound, ct->upper_bound,
                   ct->flags & APC_EXTENSIBLE ? "ext" : "fix");
         if(ct->flags & APC_EXTENSIBLE) {
@@ -1308,8 +1311,11 @@ SET_OF_encode_aper(const asn_TYPE_descriptor_t *td,
 
     /* If extensible constraint, check if size is in root */
     if(ct) {
+        /* X.691 20.4: a root with no upper bound has none to exceed */
         int not_in_root =
-            (list->count < ct->lower_bound || list->count > ct->upper_bound);
+            (list->count < ct->lower_bound
+             || (!(ct->flags & APC_SEMI_CONSTRAINED)
+                 && list->count > ct->upper_bound));
         if(ct->flags & APC_EXTENSIBLE) {
             /* Declare whether size is in extension root */
             if(per_put_few_bits(po, not_in_root, 1)) ASN__ENCODE_FAILED;

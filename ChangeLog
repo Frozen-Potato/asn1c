@@ -1,4 +1,14 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): UPER and APER set the extension bit of an extensible
+      SIZE exactly when the length is outside the root (X.691 16.6, 17.3,
+      20.4, 30.4). A length outside a root with no upper bound below 64K had
+      bit 0 (`SIZE (3..MAX, ...)`, one octet 3C: `00 01 3c`, now `80 01 3c`);
+      a SEQUENCE OF / SET OF inside a root with no upper bound had bit 1 (five
+      BOOLEANs: UPER `82 fc`, now `02 fc`). A named-bit BIT STRING of such a
+      root is padded to the lower bound (X.691 16.3). Earlier and new decoders
+      read both forms. (KNOWN-ISSUES row 624). Test: check-1761.
+    * Fixed: no left shift into the sign bit for UniversalString characters
+      of 0x80000000 and above in the PER encoders and the printer.
     * Fixed: the aligned PER decoder added the SIZE lower bound to the length
       of an OCTET STRING, BIT STRING or character string whose SIZE has a lower
       bound above 0 and no upper bound below 65536 (SIZE (1..MAX),

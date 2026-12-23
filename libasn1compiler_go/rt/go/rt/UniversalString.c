@@ -129,9 +129,9 @@ UniversalString__dump(const UniversalString_t *st, int xer,
 		ch = st->buf;
 	}
 	for(end -= 3; ch < end; ch += 4) {
-		uint32_t wc =     (ch[0] << 24)
-				| (ch[1] << 16)
-				| (ch[2] << 8)
+		uint32_t wc =     ((uint32_t)ch[0] << 24)
+				| ((uint32_t)ch[1] << 16)
+				| ((uint32_t)ch[2] << 8)
 				|  ch[3];	/* 4 bytes */
 		if(sizeof(scratch) - (p - scratch) < 8) {
 			wrote += p - scratch;
