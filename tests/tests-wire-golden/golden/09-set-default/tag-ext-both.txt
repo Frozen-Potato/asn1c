@@ -11,8 +11,8 @@
 <WgStExt>
     <a>7</a>
     <b><false/></b>
-    <d>5</d>
     <c><true/></c>
+    <d>5</d>
 </WgStExt>
 ## jer
 {

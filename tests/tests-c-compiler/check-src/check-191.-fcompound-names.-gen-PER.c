@@ -50,8 +50,10 @@ static const struct vec vecs[] = {
     { &asn_DEF_GT, "<GT><a>1</a><d>2</d></GT>", "3106800101 830102", "" },
     { &asn_DEF_HS, "<HS><a>1</a><b><true/></b><c>7</c><d>9</d></HS>",
       "3014a003020101 a1030101ff a203020107 a303020109", "" },
+    /* CANONICAL-XER: the root components a and s in tag order, then the
+     * extension additions as they are defined (X.693 9.6.1, 9.6.2) */
     { &asn_DEF_HT,
-      "<HT><s><x>2</x></s><b><true/></b><d>4</d><a>1</a></HT>",
+      "<HT><s><x>2</x></s><a>1</a><b><true/></b><d>4</d></HT>",
       "3114 3003020102 a1030101ff a303020104 a503020101", "" },
     { &asn_DEF_HT, "<HT><s><x>2</x></s><a>1</a></HT>",
       "310a 3003020102 a503020101", "" },
@@ -194,7 +196,7 @@ main(void) {
     check_ber(&asn_DEF_GS, "3080 800101 8101ff 820102 a380800105 0000 0000",
               "<GS><a>1</a><b><true/></b><c>2</c><s><x>5</x></s></GS>");
     check_ber(&asn_DEF_HT, "3180 a303020104 3080020102 0000 a503020101 0000",
-              "<HT><s><x>2</x></s><d>4</d><a>1</a></HT>");
+              "<HT><s><x>2</x></s><a>1</a><d>4</d></HT>");
 
     /* a group without its mandatory component b */
     refuse_ber(&asn_DEF_GS, "3006 800101 820102");

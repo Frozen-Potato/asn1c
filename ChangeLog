@@ -1,4 +1,10 @@
 0.9.31-go.31:
+    * WIRE (CANONICAL-XER only): a SET with extension additions could be
+      written with its elements in the wrong order. The root components
+      come first, in tag order, then the extension additions in the order
+      they are defined in (X.693 9.6.1, 9.6.2). The decoders take either
+      order; no other encoding changes (KNOWN-ISSUES row 617).
+      Test: check-191, check-1713.
     * Fixed: asn1c no longer loops or runs out of memory on a SIZE range up to
       2^127-1, on ALL EXCEPT the lowest or highest 128-bit number, or on a
       union of the two. The check of a SIZE (or native INTEGER) bound beyond

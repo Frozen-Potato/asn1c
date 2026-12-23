@@ -1261,6 +1261,24 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 	return asn1c_lang_C_type_SET_def(arg, ioc_tao.ioct ? &ioc_tao : 0);
 }
 
+/*
+ * Do two tag maps print the same table? The fields are compared one by one:
+ * the padding of the structure is not defined.
+ */
+static int
+tag2el_maps_equal(const tag2el_t *a, const tag2el_t *b, int count) {
+	int i;
+	for(i = 0; i < count; i++) {
+		if(a[i].el_tag.tag_class != b[i].el_tag.tag_class
+		|| a[i].el_tag.tag_value != b[i].el_tag.tag_value
+		|| a[i].el_no != b[i].el_no
+		|| a[i].toff_first != b[i].toff_first
+		|| a[i].toff_last != b[i].toff_last)
+			return 0;
+	}
+	return 1;
+}
+
 static int
 asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int def_failed;
@@ -1292,7 +1310,7 @@ asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 		return -1;
 	}
 	if(tag2el_cxer_count == tag2el_count
-	&& (tag2el_count == 0 || memcmp(tag2el, tag2el_cxer, tag2el_count) == 0)) {
+	&& tag2el_maps_equal(tag2el, tag2el_cxer, tag2el_count)) {
 		free(tag2el_cxer);
 		tag2el_cxer = 0;
 	}
