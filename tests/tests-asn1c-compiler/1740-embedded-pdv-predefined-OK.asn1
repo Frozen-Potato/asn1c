@@ -1,0 +1,104 @@
+
+-- OK: Everything is fine
+
+-- EMBEDDED PDV (X.680 36) and CHARACTER STRING (X.680 44), the predefined
+-- case of PER and OER (X.691 28.1 a, 31.1 a, X.696 25.1 a, 28.1 a).
+
+ModuleEmbeddedPdvPredefined
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 1740 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS Remote FROM ModuleEmbeddedPdvPredefinedRemote;
+
+oa OBJECT IDENTIFIER ::= {1 2 3}
+
+-- identification fixed
+Pdv ::= EMBEDDED PDV (WITH COMPONENTS { ...,
+	identification (WITH COMPONENTS { ..., fixed PRESENT }) })
+
+-- syntaxes fixed to one value
+Str ::= CHARACTER STRING (WITH COMPONENTS { ...,
+	identification (WITH COMPONENTS {
+		syntaxes (WITH COMPONENTS {
+			abstract (oa), transfer ({2 1 1}) }) }) })
+
+Alias ::= Pdv
+
+-- Components, with the constraint in place and by reference
+S ::= SEQUENCE {
+	a	Pdv,
+	b	Str,
+	c	EMBEDDED PDV (WITH COMPONENTS { ...,
+			identification (WITH COMPONENTS { fixed }) }) OPTIONAL,
+	d	Alias OPTIONAL,
+	...,
+	e	CHARACTER STRING (WITH COMPONENTS { ...,
+			identification (fixed : NULL) }) OPTIONAL
+}
+
+X ::= SEQUENCE {
+	f	[0] EXPLICIT CHARACTER STRING (WITH COMPONENTS { ...,
+			identification (syntaxes :
+				{ abstract oa, transfer { 2 1 1 } }) }),
+	i	[1] IMPLICIT Str,
+	r	[2] EXPLICIT Alias
+}
+
+L ::= SEQUENCE OF EMBEDDED PDV (WITH COMPONENTS { ...,
+	identification (WITH COMPONENTS {
+		syntaxes ({ abstract oa, transfer { 2 1 1 } }) }) })
+
+C ::= CHOICE {
+	a	NULL,
+	b	Pdv,
+	...,
+	c	CHARACTER STRING (WITH COMPONENTS { ...,
+			identification (WITH COMPONENTS { fixed }) })
+}
+
+FRAME ::= CLASS {
+	&id	INTEGER UNIQUE,
+	&Type,
+	&value	EMBEDDED PDV (WITH COMPONENTS { ...,
+			identification (WITH COMPONENTS { fixed }) }) OPTIONAL
+} WITH SYNTAX { &Type IDENTIFIED BY &id [VALUE &value] }
+
+Frames FRAME ::= {
+	{ Pdv IDENTIFIED BY 1 } |
+	{ CHARACTER STRING (WITH COMPONENTS { ...,
+		identification (WITH COMPONENTS { fixed }) }) IDENTIFIED BY 2 }
+}
+
+O ::= SEQUENCE {
+	id	FRAME.&id ({Frames}),
+	v	FRAME.&Type ({Frames}{@id}),
+	k	FRAME.&value OPTIONAL
+}
+
+Par{T} ::= SEQUENCE { p T }
+P ::= Par{Pdv}
+
+-- The values are those of the module which writes the constraint
+R ::= Remote
+
+-- The general case, for comparison
+General ::= EMBEDDED PDV
+
+END
+
+ModuleEmbeddedPdvPredefinedRemote
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 1740 remote(1) }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+oa OBJECT IDENTIFIER ::= {1 2 9}
+
+Remote ::= EMBEDDED PDV (WITH COMPONENTS { ...,
+	identification (WITH COMPONENTS {
+		syntaxes (WITH COMPONENTS {
+			abstract (oa), transfer ({ oa 1 }) }) }) })
+
+END

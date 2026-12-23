@@ -53,6 +53,16 @@ static ssize_t member_draw_column(arg_t *arg, asn1p_expr_t *expr,
 static asn1c_ioc_table_and_objset_t member_own_table(arg_t *arg,
     asn1p_expr_t *v);
 static int emit_member_own_table(arg_t *arg, asn1p_expr_t *v);
+static unsigned predefined_identification(arg_t *arg, asn1p_expr_t *expr, asn1c_predefined_t *info);
+static int asn1c_inline_predefined(arg_t *arg, asn1p_expr_t *expr);
+
+/*
+ * The copy of a class field's type which is being written for a member
+ * (asn1c_lang_C_type_REFERENCE()), and that member: the constraints of the
+ * member are not on the copy.
+ */
+static const asn1p_expr_t *predefined_copy;
+static asn1p_expr_t *predefined_member;
 static asn1p_expr_t *table_check_holder(arg_t *arg, asn1p_expr_t *expr);
 static void emit_table_key_function(arg_t *arg, const char *name,
     const char *suffix, int is_member, const char *base_fn,
@@ -1494,7 +1504,10 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		/* the member's own constraint (CL.&real (...)) */
 		|| (fe->expr_type == ASN_BASIC_REAL && memb->constraints
 		    && asn1c_real_base10(arg, memb))
-		|| asn1c_inline_named_bits_padded(arg, fe)) ? fe : NULL;
+		|| asn1c_inline_named_bits_padded(arg, fe)
+		/* predefined in PER and OER, by the class or by the member */
+		|| asn1c_inline_predefined(arg, fe)
+		|| asn1c_inline_predefined(arg, memb)) ? fe : NULL;
 }
 
 /*
@@ -1603,6 +1616,8 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	|| asn1c_inline_real_base10(arg, memb)
 	/* a named-bit BIT STRING with a size lower bound likewise */
 	|| asn1c_inline_named_bits_padded(arg, memb)
+	/* and one which its own constraint makes predefined */
+	|| asn1c_inline_predefined(arg, memb)
 	|| class_field_own_type(arg, memb)) {
 		arg_t tmp;
 		asn1p_expr_t *tmp_memb = memb;
@@ -3163,7 +3178,20 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 			cfc_origin_depth++;
 			pushed = 1;
 		}
-		ret = arg->default_cb(&tmp, NULL);
+		{
+			const asn1p_expr_t *saved_copy = predefined_copy;
+			asn1p_expr_t *saved_member = predefined_member;
+
+			/* A constraint of the member which may make it
+			 * predefined is judged on the member */
+			if(arg->expr->constraints) {
+				predefined_copy = extract;
+				predefined_member = arg->expr;
+			}
+			ret = arg->default_cb(&tmp, NULL);
+			predefined_copy = saved_copy;
+			predefined_member = saved_member;
+		}
 		if(pushed) cfc_origin_depth--;
 		table_check_expr = NULL;
 		table_draw_expr = NULL;
@@ -3359,6 +3387,14 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {");
 		OUT("\n");
 		DEBUG("expr constraint checking code for %s", p);
+		{
+			asn1c_predefined_t info;
+			if(predefined_identification(arg, expr, &info)) {
+				OUT("if(PDV_predefined_identification_check(td, sptr,\n");
+				OUT("\t\tctfailcb, app_key))\n");
+				OUT("\treturn -1;\n");
+			}
+		}
 		asn1c_constraint_inner_call(inner_name);
 		ret_cc = asn1c_emit_constraint_checking_code(arg, 1);
 		asn1c_constraint_inner_call(NULL);
@@ -4747,7 +4783,101 @@ asn1c_type_has_inline_desc(arg_t *arg, asn1p_expr_t *expr) {
 	       /* its encoders need to know that the base is 10 (row 572) */
 	       || asn1c_inline_real_base10(arg, expr)
 	       /* its decoders need the size lower bound (row 545) */
-	       || asn1c_inline_named_bits_padded(arg, expr);
+	       || asn1c_inline_named_bits_padded(arg, expr)
+	       /* EMBEDDED PDV, CHARACTER STRING with the predefined case */
+	       || asn1c_inline_predefined(arg, expr);
+}
+
+/*
+ * The fixed identification of an EMBEDDED PDV or CHARACTER STRING which is
+ * predefined in PER and OER, 0 for any other type.
+ */
+static unsigned
+predefined_identification(arg_t *arg, asn1p_expr_t *expr,
+		asn1c_predefined_t *info) {
+	if(expr == predefined_copy) expr = predefined_member;
+	asn1p_expr_type_e etype =
+		asn1c_predefined_identification(arg, expr, info);
+
+	if(etype != ASN_BASIC_EMBEDDED_PDV
+	   && etype != ASN_BASIC_CHARACTER_STRING)
+		return 0;
+	return info->identification;
+}
+
+/*
+ * A component which is predefined by a constraint of its own has a descriptor
+ * of its own: that of the type it names would encode the general case.
+ */
+static int
+asn1c_inline_predefined(arg_t *arg, asn1p_expr_t *expr) {
+	asn1c_predefined_t info;
+
+	if(expr == predefined_copy) expr = predefined_member;
+	return expr->constraints
+		&& predefined_identification(arg, expr, &info) != 0;
+}
+
+/*
+ * The contents octets of an OBJECT IDENTIFIER (X.690 8.19) as a C array, from
+ * its arcs "1.2.3".
+ */
+static int
+emit_oid_contents(arg_t *arg, const char *arcs, const char *name, int index,
+		const char *which) {
+	uint64_t value = 0, first = 0;
+	unsigned n = 0;
+	const char *p;
+
+	OUT("static const uint8_t asn_OID_%s_%d_%s[] = {", name, index, which);
+	for(p = arcs; ; p++) {
+		if(*p >= '0' && *p <= '9') {
+			value = value * 10 + (*p - '0');
+			continue;
+		}
+		if(n == 0) {
+			first = value;
+		} else {
+			int shift = 63;
+			if(n == 1) value += first * 40;
+			while(shift && !(value >> shift)) shift -= 7;
+			for(; shift >= 0; shift -= 7)
+				OUT(" 0x%02x,", (unsigned)(((value >> shift) & 0x7f)
+					| (shift ? 0x80 : 0)));
+		}
+		n++;
+		value = 0;
+		if(!*p) break;
+	}
+	OUT(" };\n");
+	return 0;
+}
+
+/* The specifics of a predefined type, with the identification it fixes */
+static void
+emit_predefined_specifics(arg_t *arg, const asn1c_predefined_t *info,
+		const char *skel, const char *name, int index) {
+	GEN_INCLUDE_STD("PDV_predefined");
+	if(info->identification == 1) {
+		emit_oid_contents(arg, info->abstract, name, index, "abstract");
+		emit_oid_contents(arg, info->transfer, name, index, "transfer");
+	}
+	OUT("static asn_PDV_predefined_specifics_t asn_SPC_%s_predefined_%d = {\n",
+		name, index);
+	INDENT(+1);
+	OUT("%s_SPECIFICS,\n", skel);
+	if(info->identification == 1) {
+		OUT("ASN_PDV_PREDEFINED_SYNTAXES,\n");
+		OUT("asn_OID_%s_%d_abstract,\n", name, index);
+		OUT("sizeof(asn_OID_%s_%d_abstract),\n", name, index);
+		OUT("asn_OID_%s_%d_transfer,\n", name, index);
+		OUT("sizeof(asn_OID_%s_%d_transfer)\n", name, index);
+	} else {
+		OUT("ASN_PDV_PREDEFINED_FIXED,\n");
+		OUT("0, 0, 0, 0\n");
+	}
+	INDENT(-1);
+	OUT("};\n");
 }
 
 static int
@@ -6363,6 +6493,17 @@ asn1c_oid_value_arcs(arg_t *arg, asn1p_expr_t *expr, int relative,
 	const char *dummy;
 	if(!why) why = &dummy;
 	return oid_value_arcs(arg, expr, expr->value, relative, arcs, n, NULL, why);
+}
+
+/*
+ * The arcs of the OBJECT IDENTIFIER value `v` written at `ctx` (in a
+ * constraint). Returns non-zero if it is no such value.
+ */
+int
+asn1c_oid_arcs_of(arg_t *arg, asn1p_expr_t *ctx, const asn1p_value_t *v,
+		uint32_t **arcs, size_t *n) {
+	const char *why;
+	return !oid_value_arcs(arg, ctx, v, 0, arcs, n, NULL, &why);
 }
 
 /*
@@ -11192,7 +11333,12 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 		|| (expr->expr_type == ASN_BASIC_REAL
 			&& asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
 		|| asn1c_inline_real_base10(arg, expr)
-		|| asn1c_inline_named_bits_padded(arg, expr);
+		|| asn1c_inline_named_bits_padded(arg, expr)
+		/* (a member typed by a class field is judged below) */
+		|| (!(expr->expr_type == A1TC_REFERENCE && expr->reference
+		      && expr->reference->components[
+				expr->reference->comp_count - 1].name[0] == '&')
+		    && asn1c_inline_predefined(arg, expr));
 	if(C99_MODE) OUT(".tag_mode = ");
 	/*
 	 * An inline scalar descriptor already carries its written tag.
@@ -11206,6 +11352,9 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	 * (also when the member is a reference with a constraint) */
 	&& !(expr->tag.tag_mode == TM_EXPLICIT
 	     && asn1c_inline_real_base10(arg, expr))
+	/* nor that of a predefined EMBEDDED PDV or CHARACTER STRING */
+	&& !(expr->tag.tag_mode == TM_EXPLICIT
+	     && asn1c_inline_predefined(arg, expr))
 	&& !(complex_contents
 		&& expr->expr_type != ASN_CONSTR_CHOICE
 		&& expr->expr_type != A1TC_REFERENCE
@@ -11544,6 +11693,9 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	int skel_elements;
 	const char *skel = skeleton_sequence(
 		(terminal ? terminal : expr)->expr_type, &skel_elements);
+	asn1c_predefined_t predefined;
+	unsigned is_predefined = skel
+		? predefined_identification(arg, expr, &predefined) : 0;
 
 	/*
 	 * A SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF with WITH COMPONENT(S)
@@ -11611,6 +11763,10 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		OUT("\n");
 	}
 
+	if(is_predefined)
+		emit_predefined_specifics(arg, &predefined, skel, expr_id,
+			expr->_type_unique_index);
+
 	if(HIDE_INNER_DEFS)
 		OUT("static /* Use -fall-defs-global to expose */\n");
 	OUT("asn_TYPE_descriptor_t asn_DEF_%s", p);
@@ -11659,6 +11815,9 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		if (!p2)
 			p2 = strdup(p);
 
+        if(is_predefined) {
+            OUT("&asn_OP_PDV_predefined,\n");
+        } else
         OUT("&asn_OP_%s%s,\n", p2,
             (sequence_with_tail_roots
              || (expr->expr_type == A1TC_REFERENCE && terminal
@@ -11754,7 +11913,9 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
         if (arg->flags & A1C_NO_CONSTRAINTS) {
 			OUT("0");
 		} else {
-			if (!expr->combined_constraints)
+			if (is_predefined && !expr->combined_constraints)
+				OUT("PDV_predefined_constraint");
+			else if (!expr->combined_constraints)
 				FUNCREF2(constraint);
 			else if(inner_wrap[0])
 				OUT("%s", inner_wrap);
@@ -11835,7 +11996,12 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				OUT("0, 0,\t/* No members */\n");
 		}
 
-		if(skel) {
+		if(is_predefined) {
+			char *sname = strdup(MKID(expr));
+			OUT("&asn_SPC_%s_predefined_%d.spec\t/* Additional specs */\n",
+				sname, expr->_type_unique_index);
+			free(sname);
+		} else if(skel) {
 			OUT("&asn_SPC_%s_specs\t/* Additional specs */\n", skel);
 		} else switch(spec) {
 		case ETD_NO_SPECIFICS:

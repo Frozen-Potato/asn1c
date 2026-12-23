@@ -11,10 +11,10 @@
  * transfer syntax which identification names.  The library does not decode
  * or check them.
  *
- * The "predefined" case of PER and OER (an inner type constraint that fixes
- * syntaxes to one value or identification to fixed: X.691 28.2,
- * X.696 25.2) is not supported: the compiler refuses such a type when PER
- * or OER is generated.
+ * In the "predefined" case of PER and OER (an inner type constraint that
+ * fixes syntaxes to one value or identification to fixed: X.691 28.1-28.2,
+ * X.696 25.1-25.2) a type has the same structure and the operations of
+ * PDV_predefined.[ch].
  */
 #ifndef	ASN_SKELETON_EMBEDDED_PDV_H_
 #define	ASN_SKELETON_EMBEDDED_PDV_H_
@@ -79,6 +79,15 @@ extern asn_TYPE_operation_t asn_OP_EMBEDDED_PDV;
 /* Shared with the descriptors of types defined as EMBEDDED PDV */
 extern asn_TYPE_member_t asn_MBR_EMBEDDED_PDV[2];
 extern asn_SEQUENCE_specifics_t asn_SPC_EMBEDDED_PDV_specs;
+extern const asn_TYPE_tag2member_t asn_MAP_EMBEDDED_PDV_tag2el[];
+/* The initializer of those specifics, for the predefined case */
+#define	EMBEDDED_PDV_SPECIFICS	{ \
+	sizeof(struct EMBEDDED_PDV), \
+	offsetof(struct EMBEDDED_PDV, _asn_ctx), \
+	asn_MAP_EMBEDDED_PDV_tag2el, \
+	2,	/* Count of tags in the map */ \
+	0, 0, 0,	/* Optional elements (not needed) */ \
+	-1	/* First extension addition */ }
 
 #define	EMBEDDED_PDV_free		SEQUENCE_free
 #define	EMBEDDED_PDV_print		SEQUENCE_print

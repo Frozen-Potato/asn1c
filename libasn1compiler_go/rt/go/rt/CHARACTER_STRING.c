@@ -239,18 +239,11 @@ asn_TYPE_member_t asn_MBR_CHARACTER_STRING[2] = {
 static const ber_tlv_tag_t asn_DEF_CHARACTER_STRING_tags[] = {
     (ASN_TAG_CLASS_UNIVERSAL | (29 << 2))
 };
-static const asn_TYPE_tag2member_t asn_MAP_CHARACTER_STRING_tag2el[] = {
+const asn_TYPE_tag2member_t asn_MAP_CHARACTER_STRING_tag2el[] = {
     { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 0, 0, 0 }, /* identification */
     { (ASN_TAG_CLASS_CONTEXT | (2 << 2)), 1, 0, 0 } /* string-value */
 };
-asn_SEQUENCE_specifics_t asn_SPC_CHARACTER_STRING_specs = {
-    sizeof(struct CHARACTER_STRING),
-    offsetof(struct CHARACTER_STRING, _asn_ctx),
-    asn_MAP_CHARACTER_STRING_tag2el,
-    2,  /* Count of tags in the map */
-    0, 0, 0,    /* Optional elements (not needed) */
-    -1, /* First extension addition */
-};
+asn_SEQUENCE_specifics_t asn_SPC_CHARACTER_STRING_specs = CHARACTER_STRING_SPECIFICS;
 asn_TYPE_operation_t asn_OP_CHARACTER_STRING = {
     SEQUENCE_free,
     SEQUENCE_print,

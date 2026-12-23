@@ -11,10 +11,10 @@
  * transfer syntax which identification names.  The library does not decode
  * or check them.
  *
- * The "predefined" case of PER and OER (an inner type constraint that fixes
- * syntaxes to one value or identification to fixed: X.691 31.2,
- * X.696 28.2) is not supported: the compiler refuses such a type when PER
- * or OER is generated.
+ * In the "predefined" case of PER and OER (an inner type constraint that
+ * fixes syntaxes to one value or identification to fixed: X.691 31.1-31.2,
+ * X.696 28.1-28.2) a type has the same structure and the operations of
+ * PDV_predefined.[ch].
  */
 #ifndef	ASN_SKELETON_CHARACTER_STRING_H_
 #define	ASN_SKELETON_CHARACTER_STRING_H_
@@ -79,6 +79,15 @@ extern asn_TYPE_operation_t asn_OP_CHARACTER_STRING;
 /* Shared with the descriptors of types defined as CHARACTER STRING */
 extern asn_TYPE_member_t asn_MBR_CHARACTER_STRING[2];
 extern asn_SEQUENCE_specifics_t asn_SPC_CHARACTER_STRING_specs;
+extern const asn_TYPE_tag2member_t asn_MAP_CHARACTER_STRING_tag2el[];
+/* The initializer of those specifics, for the predefined case */
+#define	CHARACTER_STRING_SPECIFICS	{ \
+	sizeof(struct CHARACTER_STRING), \
+	offsetof(struct CHARACTER_STRING, _asn_ctx), \
+	asn_MAP_CHARACTER_STRING_tag2el, \
+	2,	/* Count of tags in the map */ \
+	0, 0, 0,	/* Optional elements (not needed) */ \
+	-1	/* First extension addition */ }
 
 #define	CHARACTER_STRING_free		SEQUENCE_free
 #define	CHARACTER_STRING_print		SEQUENCE_print

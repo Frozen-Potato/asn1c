@@ -93,6 +93,7 @@ char *asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
 int asn1c_default_bit_string(arg_t *arg, asn1p_expr_t *expr, uint8_t **buf, int *bits, const char **why);
 int asn1c_default_oid_arcs(arg_t *arg, asn1p_expr_t *expr, uint32_t **arcs, size_t *n, const char **why);
 int asn1c_oid_value_arcs(arg_t *arg, asn1p_expr_t *expr, int relative, uint32_t **arcs, size_t *n, const char **why);
+int asn1c_oid_arcs_of(arg_t *arg, asn1p_expr_t *ctx, const asn1p_value_t *v, uint32_t **arcs, size_t *n);
 
 enum asn1c_fitsfloat_e {
     RL_NOTFIT,

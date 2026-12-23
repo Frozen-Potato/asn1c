@@ -11,9 +11,17 @@
  * value.  Set arithmetic follows X.691 10.3.21 (X.696 8.2.4-8.2.6): an
  * intersection combines its parts, a union keeps what both parts have, what
  * follows EXCEPT is ignored.
+ *
+ * The case can be generated when identification can be nothing but fixed, or
+ * nothing but syntaxes with the values of abstract and transfer known.  The
+ * values are resolved where their constraint is written (value references
+ * of another module), so the types of a reference chain are evaluated one by
+ * one.  Anything which cannot be decided is refused.
  */
 #include "asn1c_internal.h"
 #include "asn1c_predefined.h"
+#include "asn1c_C.h"
+#include "asn1c_misc.h"
 #include <asn1fix_export.h>
 
 #define	ID_SYNTAXES	(1 << 0)
@@ -26,7 +34,7 @@ static const char *const alternatives[] = {
 
 /*
  * A field is NULL (not a single value), ANY_VALUE (one value which cannot be
- * compared) or the text of the value.
+ * compared) or the arcs of the value, "1.2.3".
  */
 static const char ANY_VALUE[] = "";
 
@@ -36,6 +44,7 @@ typedef struct {
 	const char *abstract;
 	const char *transfer;
 	int unknown;		/* Cannot be decided */
+	int extensible;		/* Predefined only in an extension root */
 } pdv_state_t;
 
 enum level { L_TYPE, L_IDENTIFICATION, L_SYNTAXES, L_OID };
@@ -43,15 +52,21 @@ enum level { L_TYPE, L_IDENTIFICATION, L_SYNTAXES, L_OID };
 typedef struct {
 	arg_t *arg;
 	int oer;		/* Only OER: X.696 8.2.2 g */
+	asn1p_expr_t *ctx;	/* Where the constraint is written */
 } eval_t;
 
+/*
+ * (serial): another constraint is applied after this one, which removes its
+ * extensibility (X.680 50.8).
+ */
 static pdv_state_t eval(eval_t *, const asn1p_constraint_t *, enum level,
-			int depth);
-static pdv_state_t eval_expr(eval_t *, asn1p_expr_t *, enum level, int depth);
+			int serial, int depth);
+static pdv_state_t eval_expr(eval_t *, asn1p_expr_t *, enum level, int serial,
+			     int depth);
 
 static pdv_state_t
 state_any(void) {
-	pdv_state_t s = { ID_ALL, NULL, NULL, NULL, 0 };
+	pdv_state_t s = { ID_ALL, NULL, NULL, NULL, 0, 0 };
 	return s;
 }
 
@@ -67,39 +82,31 @@ is_single(const pdv_state_t *s) {
 	return s->whole || (s->abstract && s->transfer);
 }
 
+static const char *
+meet_field(const char *a, const char *b, int *unknown) {
+	if(!a) return b;
+	if(!b) return a;
+	if(a == ANY_VALUE || b == ANY_VALUE) return ANY_VALUE;
+	if(strcmp(a, b)) *unknown = 1;	/* No value at all */
+	return a;
+}
+
 static pdv_state_t
 meet(pdv_state_t a, pdv_state_t b) {
 	a.alts &= b.alts;
 	if(!a.whole) a.whole = b.whole;
-	if(!a.abstract) a.abstract = b.abstract;
-	if(!a.transfer) a.transfer = b.transfer;
 	a.unknown |= b.unknown;
+	a.extensible |= b.extensible;
+	a.abstract = meet_field(a.abstract, b.abstract, &a.unknown);
+	a.transfer = meet_field(a.transfer, b.transfer, &a.unknown);
 	return a;
-}
-
-/* Two literal values with different numbers are different values */
-static int
-is_literal(const char *s) {
-	return s != ANY_VALUE && s[strspn(s, "{}0123456789 \t\r\n")] == '\0';
-}
-
-static int
-same_digits(const char *a, const char *b) {
-	for(;;) {
-		a += strspn(a, "{} \t\r\n");
-		b += strspn(b, "{} \t\r\n");
-		while(*a >= '0' && *a <= '9' && *a == *b) a++, b++;
-		if((*a >= '0' && *a <= '9') || (*b >= '0' && *b <= '9'))
-			return 0;
-		if(!*a || !*b) return !*a && !*b;
-	}
 }
 
 static const char *
 join_field(const char *a, const char *b, int *unknown) {
 	if(!a || !b) return NULL;
-	if(is_literal(a) && is_literal(b))
-		return same_digits(a, b) ? a : NULL;
+	if(a != ANY_VALUE && b != ANY_VALUE)
+		return strcmp(a, b) ? NULL : a;
 	*unknown = 1;	/* May or may not be the same value */
 	return ANY_VALUE;
 }
@@ -110,6 +117,7 @@ join(pdv_state_t a, pdv_state_t b) {
 
 	r.alts = a.alts | b.alts;
 	r.unknown = a.unknown | b.unknown;
+	r.extensible = a.extensible | b.extensible;
 	if(!(a.alts & ID_SYNTAXES)) {
 		r.whole = b.whole;
 		r.abstract = b.abstract;
@@ -174,7 +182,7 @@ eval_components(eval_t *ev, const asn1p_constraint_t *ct, enum level level,
 		case L_TYPE:
 			if(value && !strcmp(name, "identification"))
 				s = meet(s, eval(ev, value, L_IDENTIFICATION,
-						 depth + 1));
+						 0, depth + 1));
 			break;
 		case L_IDENTIFICATION:
 			alt = alternative_of(name);
@@ -187,19 +195,21 @@ eval_components(eval_t *ev, const asn1p_constraint_t *ct, enum level level,
 			if(nc->presence == ACPRES_PRESENT)
 				present |= 1u << alt;
 			if(value && alt == 0) {
-				pdv_state_t v =
-					eval(ev, value, L_SYNTAXES, depth + 1);
+				pdv_state_t v = eval(ev, value, L_SYNTAXES, 0,
+						     depth + 1);
 				s.whole = v.whole;
 				s.abstract = v.abstract;
 				s.transfer = v.transfer;
 				s.unknown |= v.unknown;
+				s.extensible |= v.extensible;
 			}
 			break;
 		case L_SYNTAXES:
 			if(value) {
-				pdv_state_t v =
-					eval(ev, value, L_OID, depth + 1);
+				pdv_state_t v = eval(ev, value, L_OID, 0,
+						     depth + 1);
 				s.unknown |= v.unknown;
+				s.extensible |= v.extensible;
 				if(!strcmp(name, "abstract"))
 					s.abstract = v.whole;
 				else
@@ -222,33 +232,170 @@ eval_components(eval_t *ev, const asn1p_constraint_t *ct, enum level level,
 	return s;
 }
 
+/*
+ * The arcs of an OBJECT IDENTIFIER value written at (ctx), as "1.2.3".
+ * Returns ANY_VALUE if they cannot be found.
+ */
+static const char *
+oid_text(eval_t *ev, asn1p_expr_t *ctx, const asn1p_value_t *v) {
+	uint32_t *arcs = NULL;
+	size_t n = 0, i, len = 0;
+	char *text;
+
+	if(v->type == ATV_UNPARSED && v->unparsed_module
+	   && v->unparsed_module != ctx->module)
+		return ANY_VALUE;
+	if(asn1c_oid_arcs_of(ev->arg, ctx, v, &arcs, &n))
+		return ANY_VALUE;
+	text = malloc(n * 11 + 1);
+	assert(text);
+	text[0] = '\0';
+	for(i = 0; i < n; i++)
+		len += snprintf(text + len, 12, i ? ".%" PRIu32 : "%" PRIu32,
+				arcs[i]);
+	free(arcs);
+	return text;
+}
+
+/*
+ * The next "name value" of the list (*p .. end) of a SEQUENCE value.
+ * Returns 0 if there is none or the text is not understood.
+ */
+static int
+next_component(const char **p, const char *end, char *name, size_t name_size,
+	       const char **value, size_t *value_len) {
+	const char *s = *p;
+	size_t n = 0;
+	int depth = 0;
+
+	while(s < end && isspace((unsigned char)*s)) s++;
+	while(s < end && (isalnum((unsigned char)*s) || *s == '-')
+	      && n + 1 < name_size)
+		name[n++] = *s++;
+	name[n] = '\0';
+	while(s < end && isspace((unsigned char)*s)) s++;
+	*value = s;
+	while(s < end && (depth || *s != ',')) {
+		if(*s == '{') depth++;
+		else if(*s == '}') depth--;
+		s++;
+	}
+	*p = s < end ? s + 1 : s;
+	while(s > *value && isspace((unsigned char)s[-1])) s--;
+	*value_len = s - *value;
+	return n > 0 && *value_len > 0 && depth == 0;
+}
+
+/*
+ * The values of abstract and transfer in a value of syntaxes written at
+ * (ctx).  Returns 0 if they cannot be found.
+ */
+static int
+syntaxes_value(eval_t *ev, asn1p_expr_t *ctx, const asn1p_value_t *v,
+	       pdv_state_t *s, int depth) {
+	const char *p, *end;
+
+	if(!v || depth > 8) return 0;
+	if(v->type == ATV_REFERENCED) {
+		asn1p_expr_t *f = WITH_MODULE_NAMESPACE(ctx->module, ns,
+			asn1f_lookup_symbol_ex(ev->arg->asn, ns, ctx,
+					       v->value.reference));
+		if(!f || f->meta_type != AMT_VALUE) return 0;
+		return syntaxes_value(ev, f, f->value, s, depth + 1);
+	}
+	if(v->type != ATV_UNPARSED || !v->value.string.buf
+	   || (v->unparsed_module && v->unparsed_module != ctx->module))
+		return 0;
+	p = (const char *)v->value.string.buf;
+	end = p + strlen(p);
+	if(strstr(p, "--") || strstr(p, "/*")) return 0;
+	while(p < end && isspace((unsigned char)*p)) p++;
+	while(end > p && isspace((unsigned char)end[-1])) end--;
+	if(end - p < 2 || *p != '{' || end[-1] != '}') return 0;
+	p++;
+	end--;
+	while(p < end) {
+		char name[16];
+		const char *text;
+		size_t len;
+		asn1p_value_t part;
+		asn1p_ref_t *ref = NULL;
+		char *copy;
+		const char *arcs;
+
+		if(!next_component(&p, end, name, sizeof(name), &text, &len))
+			return 0;
+		copy = malloc(len + 1);
+		assert(copy);
+		memcpy(copy, text, len);
+		copy[len] = '\0';
+		memset(&part, 0, sizeof(part));
+		if(copy[0] == '{') {
+			part.type = ATV_UNPARSED;
+			part.value.string.buf = (uint8_t *)copy;
+			part.value.string.size = len;
+		} else if(islower((unsigned char)copy[0])
+			  && !copy[strspn(copy, "abcdefghijklmnopqrstuvwxyz"
+				"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")]) {
+			ref = asn1p_ref_new(0, ctx->module);
+			assert(ref);
+			asn1p_ref_add_component(ref, copy, RLT_lowercase);
+			part.type = ATV_REFERENCED;
+			part.value.reference = ref;
+		} else {
+			free(copy);
+			return 0;
+		}
+		arcs = oid_text(ev, ctx, &part);
+		if(ref) asn1p_ref_free(ref);
+		free(copy);
+		if(!strcmp(name, "abstract")) s->abstract = arcs;
+		else if(!strcmp(name, "transfer")) s->transfer = arcs;
+		else return 0;
+	}
+	return s->abstract && s->transfer
+		&& s->abstract != ANY_VALUE && s->transfer != ANY_VALUE;
+}
+
 /* A single value: of identification, of syntaxes or of an identifier */
 static pdv_state_t
 eval_value(eval_t *ev, const asn1p_value_t *v, enum level level) {
 	pdv_state_t s = state_any();
-	const char *text = ANY_VALUE;
 
-	(void)ev;
 	if(!v) return state_unknown();
-	if(level == L_TYPE)
-		return s;	/* Not an inner type constraint */
-	if(level == L_IDENTIFICATION) {
+	switch(level) {
+	case L_TYPE:
+		break;		/* Not an inner type constraint */
+	case L_IDENTIFICATION: {
 		int alt;
 		if(v->type != ATV_CHOICE_IDENTIFIER) return state_unknown();
 		alt = alternative_of(v->value.choice_identifier.identifier);
 		if(alt < 0) return state_unknown();
 		s.alts = 1u << alt;
-		if(alt == 0) s.whole = ANY_VALUE;
-		return s;
+		if(alt == 0
+		   && !syntaxes_value(ev, ev->ctx,
+				v->value.choice_identifier.value, &s, 0)) {
+			s.abstract = s.transfer = NULL;
+			s.whole = ANY_VALUE;
+		}
+		break;
 	}
-	if(v->type == ATV_UNPARSED && v->value.string.buf)
-		text = (const char *)v->value.string.buf;
-	s.whole = text;
+	case L_SYNTAXES:
+		if(!syntaxes_value(ev, ev->ctx, v, &s, 0)) {
+			s.abstract = s.transfer = NULL;
+			s.whole = ANY_VALUE;
+		}
+		break;
+	case L_OID:
+		s.whole = oid_text(ev, ev->ctx, v);
+		break;
+	}
 	return s;
 }
 
 static pdv_state_t
-eval(eval_t *ev, const asn1p_constraint_t *ct, enum level level, int depth) {
+eval(eval_t *ev, const asn1p_constraint_t *ct, enum level level, int serial,
+     int depth) {
 	pdv_state_t s = state_any();
 	unsigned int i;
 
@@ -256,36 +403,48 @@ eval(eval_t *ev, const asn1p_constraint_t *ct, enum level level, int depth) {
 	if(depth > 32) return state_unknown();
 
 	switch(ct->type) {
-	case ACT_CA_SET:
+	case ACT_CA_SET:	/* Constraints applied one after another */
+		for(i = 0; i < ct->el_count; i++)
+			s = meet(s, eval(ev, ct->elements[i], level,
+					 serial || i + 1 < ct->el_count,
+					 depth + 1));
+		return s;
 	case ACT_CA_CRC:
 	case ACT_CA_INT:
 		for(i = 0; i < ct->el_count; i++)
-			s = meet(s, eval(ev, ct->elements[i], level,
+			s = meet(s, eval(ev, ct->elements[i], level, serial,
 					 depth + 1));
 		return s;
-	case ACT_CA_CSV:
+	case ACT_CA_CSV: {
+		int extensible = 0;
 		/* The extension root; X.696 8.2.2 g: not OER-visible */
 		for(i = 0; i < ct->el_count; i++) {
 			if(ct->elements[i]->type != ACT_EL_EXT) continue;
-			if(ev->oer || i == 0) return state_any();
+			if(!serial) {
+				if(ev->oer || i == 0) return state_any();
+				extensible = 1;
+			}
 			break;
 		}
 		for(i = 0; i < ct->el_count; i++) {
 			if(ct->elements[i]->type == ACT_EL_EXT) break;
-			s = meet(s, eval(ev, ct->elements[i], level,
+			s = meet(s, eval(ev, ct->elements[i], level, serial,
 					 depth + 1));
 		}
+		s.extensible |= extensible;
 		return s;
+	}
 	case ACT_CA_UNI:
 		for(i = 0, s.alts = 0; i < ct->el_count; i++) {
 			if(ct->elements[i]->type == ACT_EL_EXT) break;
-			s = join(s, eval(ev, ct->elements[i], level,
+			s = join(s, eval(ev, ct->elements[i], level, serial,
 					 depth + 1));
 		}
 		return i ? s : state_any();
 	case ACT_CA_EXC:
 		return ct->el_count
-			? eval(ev, ct->elements[0], level, depth + 1) : s;
+			? eval(ev, ct->elements[0], level, serial, depth + 1)
+			: s;
 	case ACT_CT_WCOMPS:
 		return eval_components(ev, ct, level, depth);
 	case ACT_EL_VALUE:
@@ -295,10 +454,12 @@ eval(eval_t *ev, const asn1p_constraint_t *ct, enum level level, int depth) {
 		asn1p_expr_t *t = NULL;
 		if(ct->containedSubtype
 		   && ct->containedSubtype->type == ATV_REFERENCED)
-			t = asn1f_lookup_symbol_ex(
-				ev->arg->asn, ev->arg->ns, ev->arg->expr,
-				ct->containedSubtype->value.reference);
-		return t ? eval_expr(ev, t, level, depth + 1) : state_unknown();
+			t = WITH_MODULE_NAMESPACE(ev->ctx->module, ns,
+				asn1f_lookup_symbol_ex(ev->arg->asn, ns,
+					ev->ctx,
+					ct->containedSubtype->value.reference));
+		return t ? eval_expr(ev, t, level, serial, depth + 1)
+			 : state_unknown();
 	}
 	case ACT_CA_AEX:
 	case ACT_CT_CTDBY:
@@ -311,20 +472,26 @@ eval(eval_t *ev, const asn1p_constraint_t *ct, enum level level, int depth) {
 
 /* The constraints of a type or component, the inherited ones included */
 static pdv_state_t
-eval_expr(eval_t *ev, asn1p_expr_t *expr, enum level level, int depth) {
-	pdv_state_t s;
+eval_expr(eval_t *ev, asn1p_expr_t *expr, enum level level, int serial,
+	  int depth) {
+	asn1p_expr_t *saved = ev->ctx;
 	asn1p_expr_t *parent;
+	pdv_state_t s;
 
 	if(depth > 32) return state_unknown();
-	if(expr->combined_constraints)
-		return eval(ev, expr->combined_constraints, level, depth);
-	s = eval(ev, expr->constraints, level, depth);
+	ev->ctx = expr;
+	s = eval(ev, expr->constraints, level, serial, depth);
 	if(expr->expr_type == A1TC_REFERENCE && expr->reference) {
-		parent = asn1f_lookup_symbol_ex(ev->arg->asn, ev->arg->ns,
-						expr, expr->reference);
-		if(parent && parent != expr)
-			s = meet(s, eval_expr(ev, parent, level, depth + 1));
+		parent = WITH_MODULE_NAMESPACE(expr->module, ns,
+			asn1f_lookup_symbol_ex(ev->arg->asn, ns, expr,
+					       expr->reference));
+		if(!parent)
+			s.unknown = 1;
+		else if(parent != expr)
+			s = meet(s, eval_expr(ev, parent, level,
+				serial || expr->constraints, depth + 1));
 	}
+	ev->ctx = saved;
 	return s;
 }
 
@@ -332,6 +499,36 @@ static int
 is_predefined(const pdv_state_t *s) {
 	return s->unknown || s->alts == ID_FIXED
 		|| ((s->alts & ID_SYNTAXES) && is_single(s));
+}
+
+/*
+ * The predefined case which has code: identification can be one alternative
+ * alone and its value is known.  A partial constraint of syntaxes to one
+ * value leaves the other alternatives, which could not be sent.
+ */
+static unsigned
+fixed_identification(const pdv_state_t *s) {
+	if(s->unknown || s->extensible) return 0;
+	if(s->alts == ID_FIXED) return 6;
+	if(s->alts == ID_SYNTAXES && !s->whole && s->abstract && s->transfer
+	   && s->abstract != ANY_VALUE && s->transfer != ANY_VALUE)
+		return 1;
+	return 0;
+}
+
+/* The constraints of a type or component of one of the two types */
+static pdv_state_t
+type_state(eval_t *ev, asn1p_expr_t *expr) {
+	pdv_state_t s = eval_expr(ev, expr, L_TYPE, 0, 0);
+
+	/* A constraint which the reference chain does not show */
+	if(expr->combined_constraints && !is_predefined(&s)) {
+		pdv_state_t c;
+		ev->ctx = expr;
+		c = eval(ev, expr->combined_constraints, L_TYPE, 0, 0);
+		if(is_predefined(&c) && !c.unknown) s.unknown = 1;
+	}
+	return s;
 }
 
 static int
@@ -364,7 +561,7 @@ component_of(asn1p_expr_t *type, const char *name) {
  * the two types.
  */
 static asn1p_expr_type_e
-walk_components(eval_t *ev, asn1p_expr_t *term,
+walk_components(eval_t *ev, asn1p_expr_t *owner, asn1p_expr_t *term,
 		const asn1p_constraint_t *ct, int depth) {
 	asn1p_expr_type_e found;
 	asn1p_expr_t *m, *mt;
@@ -390,12 +587,21 @@ walk_components(eval_t *ev, asn1p_expr_t *term,
 							 ev->arg->ns, m);
 			if(!mt) continue;
 			if(is_pdv(mt->expr_type)) {
-				pdv_state_t s = meet(
-					eval_expr(ev, m, L_TYPE, 0),
-					eval(ev, value, L_TYPE, 0));
-				if(is_predefined(&s)) return mt->expr_type;
+				pdv_state_t own = type_state(ev, m);
+				pdv_state_t outer, s;
+				ev->ctx = owner;
+				outer = eval(ev, value, L_TYPE, 0, 0);
+				s = meet(own, outer);
+				/* A component which is predefined by its own
+				 * constraint, not changed from outside */
+				if(is_predefined(&s)
+				   && (!fixed_identification(&own)
+				       || outer.alts != ID_ALL || outer.unknown
+				       || outer.whole || outer.abstract
+				       || outer.transfer || outer.extensible))
+					return mt->expr_type;
 			} else {
-				found = walk_components(ev, mt, value,
+				found = walk_components(ev, owner, mt, value,
 							depth + 1);
 				if(found != A1TC_INVALID) return found;
 			}
@@ -408,34 +614,45 @@ walk_components(eval_t *ev, asn1p_expr_t *term,
 		return A1TC_INVALID;
 	n = ct->type == ACT_CA_EXC && ct->el_count ? 1 : ct->el_count;
 	for(i = 0; i < n; i++) {
-		found = walk_components(ev, term, ct->elements[i], depth + 1);
+		found = walk_components(ev, owner, term, ct->elements[i],
+					depth + 1);
 		if(found != A1TC_INVALID) return found;
 	}
 	return A1TC_INVALID;
 }
 
 asn1p_expr_type_e
-asn1c_predefined_identification(arg_t *arg, asn1p_expr_t *expr) {
+asn1c_predefined_identification(arg_t *arg, asn1p_expr_t *expr,
+				asn1c_predefined_t *info) {
 	asn1p_expr_t *term = expr;
 	eval_t ev;
 
+	memset(info, 0, sizeof(*info));
 	if(!(arg->flags & (A1C_GEN_PER | A1C_GEN_OER))) return A1TC_INVALID;
 	if(expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF
 	   && expr->meta_type != AMT_VALUESET)
 		return A1TC_INVALID;
 	if(expr->expr_type == A1TC_REFERENCE)
-		term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+		term = WITH_MODULE_NAMESPACE(expr->module, ns,
+			asn1f_find_terminal_type_ex(arg->asn, ns, expr));
 	if(!term) return A1TC_INVALID;
 
 	ev.arg = arg;
 	ev.oer = !(arg->flags & A1C_GEN_PER);
+	ev.ctx = expr;
 
 	if(is_pdv(term->expr_type)) {
-		pdv_state_t s = eval_expr(&ev, expr, L_TYPE, 0);
-		return is_predefined(&s) ? term->expr_type : A1TC_INVALID;
+		pdv_state_t s = type_state(&ev, expr);
+		if(!is_predefined(&s)) return A1TC_INVALID;
+		info->identification = fixed_identification(&s);
+		if(info->identification == 1) {
+			info->abstract = s.abstract;
+			info->transfer = s.transfer;
+		}
+		return term->expr_type;
 	}
 	if(!(term->expr_type & ASN_CONSTR_MASK)) return A1TC_INVALID;
-	return walk_components(&ev, term,
+	return walk_components(&ev, expr, term,
 			       expr->combined_constraints
 				       ? expr->combined_constraints
 				       : expr->constraints,
@@ -445,9 +662,11 @@ asn1c_predefined_identification(arg_t *arg, asn1p_expr_t *expr) {
 int
 asn1c_refuse_predefined(arg_t *arg, asn1p_expr_t *expr, const char *name,
 			int line) {
-	asn1p_expr_type_e etype = asn1c_predefined_identification(arg, expr);
+	asn1c_predefined_t info;
+	asn1p_expr_type_e etype =
+		asn1c_predefined_identification(arg, expr, &info);
 
-	if(etype == A1TC_INVALID) return 0;
+	if(etype == A1TC_INVALID || info.identification) return 0;
 	FATAL("%s with a predefined identification (X.691 %s, X.696 %s) is not "
 	      "supported in PER and OER: \"%s\" at line %d (BER, XER and JER do "
 	      "not change: -no-gen-PER -no-gen-OER)",

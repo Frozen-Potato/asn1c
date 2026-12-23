@@ -626,7 +626,12 @@ c_name_impl2(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords,
     if(!register_names
        || (expr_type == A1TC_REFERENCE && expr->parent_expr)
        || (expr_type == ASN_BASIC_REAL && expr->parent_expr
-           && asn1c_inline_real_base10(arg, expr)))
+           && asn1c_inline_real_base10(arg, expr))
+       /* nor does an EMBEDDED PDV or CHARACTER STRING written in place,
+        * which has a descriptor of its own when it is predefined: its
+        * type is the skeleton's */
+       || ((expr_type == ASN_BASIC_EMBEDDED_PDV
+            || expr_type == ASN_BASIC_CHARACTER_STRING) && expr->parent_expr))
         return names;
 
     /* A _subset_ of names is checked against being globally unique */

@@ -1,7 +1,8 @@
 #!/bin/sh
 # EMBEDDED PDV and CHARACTER STRING (KNOWN-ISSUES rows 558, 581):
-# the predefined form (X.691 28.1, 31.1, X.696 25.1, 28.1) is refused when
-# PER or OER is generated and only then; DEFAULT and -Fgo are refused; and
+# the predefined form (X.691 28.1, 31.1, X.696 25.1, 28.1) is generated, but
+# where it cannot be it is refused when PER or OER is generated and only then
+# (check-1741.sh has more of these); DEFAULT and -Fgo are refused; and
 # WITH COMPONENTS of EXTERNAL and of these two is checked against the
 # associated types of X.680 36.5, 37.5 and 44.5.
 set -u
@@ -46,6 +47,15 @@ predefined() {
 		|| { echo "$n: -E -F failed: $1"; fail=1; }
 }
 
+# The predefined form, generated with its own PER and OER operations
+supported() {
+	module "$1"
+	"$asn1c" -S "$skel" -D . m.asn1 >log 2>&1 \
+		|| { echo "$n: refused: $1"; cat log; fail=1; }
+	grep -l 'asn_OP_PDV_predefined,' *.c | grep -q -v '^PDV_predefined' \
+		|| { echo "$n: no predefined descriptor: $1"; fail=1; }
+}
+
 # Encodings are those of the general case: generated
 general() {
 	module "$1"
@@ -53,36 +63,36 @@ general() {
 		|| { echo "$n: refused: $1"; cat log; fail=1; }
 }
 
-predefined "T ::= EMBEDDED PDV (WITH COMPONENTS {..., $F})"
-predefined "T ::= CHARACTER STRING (WITH COMPONENTS {..., identification (WITH COMPONENTS {..., fixed PRESENT})})"
-predefined "T ::= EMBEDDED PDV (WITH COMPONENTS {..., identification (fixed : NULL)})"
-predefined "T ::= CHARACTER STRING (WITH COMPONENTS {..., identification (WITH COMPONENTS {..., syntaxes ABSENT, syntax ABSENT, presentation-context-id ABSENT, context-negotiation ABSENT, transfer-syntax ABSENT})})"
-predefined "oa OBJECT IDENTIFIER ::= {1 2 3}
+supported "T ::= EMBEDDED PDV (WITH COMPONENTS {..., $F})"
+supported "T ::= CHARACTER STRING (WITH COMPONENTS {..., identification (WITH COMPONENTS {..., fixed PRESENT})})"
+supported "T ::= EMBEDDED PDV (WITH COMPONENTS {..., identification (fixed : NULL)})"
+supported "T ::= CHARACTER STRING (WITH COMPONENTS {..., identification (WITH COMPONENTS {..., syntaxes ABSENT, syntax ABSENT, presentation-context-id ABSENT, context-negotiation ABSENT, transfer-syntax ABSENT})})"
+supported "oa OBJECT IDENTIFIER ::= {1 2 3}
 T ::= EMBEDDED PDV (WITH COMPONENTS {..., identification (WITH COMPONENTS {syntaxes (WITH COMPONENTS {abstract (oa), transfer ({2 1 1})})})})"
 predefined "T ::= EMBEDDED PDV (WITH COMPONENTS {..., identification (WITH COMPONENTS {..., syntaxes ({abstract {1 2 3}, transfer {2 1 1}})})})"
-predefined "B ::= EMBEDDED PDV (WITH COMPONENTS {..., identification (WITH COMPONENTS {syntaxes (WITH COMPONENTS {..., abstract ({1 2})})})})
+supported "B ::= EMBEDDED PDV (WITH COMPONENTS {..., identification (WITH COMPONENTS {syntaxes (WITH COMPONENTS {..., abstract ({1 2})})})})
 T ::= B (WITH COMPONENTS {..., identification (WITH COMPONENTS {..., syntaxes (WITH COMPONENTS {..., transfer ({1 3})})})})"
-predefined "$P
+supported "$P
 T ::= B"
-predefined "$P
+supported "$P
 S ::= SEQUENCE { m B OPTIONAL }"
-predefined "S ::= SEQUENCE OF CHARACTER STRING (WITH COMPONENTS {..., $F})"
-predefined "S ::= CHOICE { a NULL, ..., b EMBEDDED PDV (WITH COMPONENTS {..., $F}) }"
-predefined "$P
+supported "S ::= SEQUENCE OF CHARACTER STRING (WITH COMPONENTS {..., $F})"
+supported "S ::= CHOICE { a NULL, ..., b EMBEDDED PDV (WITH COMPONENTS {..., $F}) }"
+supported "$P
 P{X} ::= SEQUENCE { x X }
 T ::= P{B}"
-predefined "G{OBJECT IDENTIFIER:o} ::= EMBEDDED PDV (WITH COMPONENTS {..., identification (WITH COMPONENTS {syntaxes (WITH COMPONENTS {abstract (o), transfer (o)})})})
+supported "G{OBJECT IDENTIFIER:o} ::= EMBEDDED PDV (WITH COMPONENTS {..., identification (WITH COMPONENTS {syntaxes (WITH COMPONENTS {abstract (o), transfer (o)})})})
 T ::= G{ {1 2} }"
 predefined "B ::= SEQUENCE { m SEQUENCE { n CHARACTER STRING } }
 T ::= B (WITH COMPONENTS {..., m (WITH COMPONENTS {..., n (WITH COMPONENTS {..., $F})})})"
 predefined "B ::= SEQUENCE { a NULL, ..., [[ m EMBEDDED PDV ]] }
 T ::= B (WITH COMPONENTS {..., m (WITH COMPONENTS {..., $F})})"
 predefined "T ::= SEQUENCE (WITH COMPONENT (WITH COMPONENTS {..., $F})) OF EMBEDDED PDV"
-predefined "$P
+supported "$P
 T ::= EMBEDDED PDV (B)"
-predefined "T ::= EMBEDDED PDV (WITH COMPONENTS {..., $F} ^ WITH COMPONENTS {..., data-value (SIZE(1))})"
-predefined "T ::= EMBEDDED PDV (WITH COMPONENTS {..., $F} EXCEPT WITH COMPONENTS {..., data-value (SIZE(1))})"
-predefined "$CL
+supported "T ::= EMBEDDED PDV (WITH COMPONENTS {..., $F} ^ WITH COMPONENTS {..., data-value (SIZE(1))})"
+supported "T ::= EMBEDDED PDV (WITH COMPONENTS {..., $F} EXCEPT WITH COMPONENTS {..., data-value (SIZE(1))})"
+supported "$CL
 Set CL ::= { {EMBEDDED PDV (WITH COMPONENTS {..., $F}) ID 1} }
 $OPEN"
 

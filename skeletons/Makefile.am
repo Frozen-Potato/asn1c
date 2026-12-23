@@ -51,6 +51,7 @@ libasn1cskeletons_la_SOURCES =                  \
     DURATION.c DURATION.h DURATION_jer.c        \
     CHARACTER_STRING.c CHARACTER_STRING.h \
     EMBEDDED_PDV.c EMBEDDED_PDV.h \
+    PDV_predefined.c PDV_predefined.h \
     EXTERNAL_type.c EXTERNAL_type.h EXTERNAL_type_jer.c \
     TIME-OF-DAY.c TIME-OF-DAY.h TIME-OF-DAY_jer.c \
     TIME_type.c TIME_type.h TIME_type_jer.c     \

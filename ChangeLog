@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Added: the "predefined" case of EMBEDDED PDV and CHARACTER STRING in PER
+      and OER (X.691 28.2, 31.2, X.696 25.2, 28.2: identification fixed, or
+      syntaxes a single value): only data-value or string-value is encoded, as
+      an OCTET STRING (skeleton PDV_predefined.h). Encoding another
+      identification fails, and asn_check_constraints refuses it. An
+      extensible or partial constraint, and one coming from WITH COMPONENTS of
+      an outer type, stay refused (KNOWN-ISSUES row 558).
+      Tests: check-1740, check-1741.sh, check-1692.
     * Fixed (WIRE CHANGE): UPER and APER set the extension bit of an extensible
       SIZE exactly when the length is outside the root (X.691 16.6, 17.3,
       20.4, 30.4). A length outside a root with no upper bound below 64K had
