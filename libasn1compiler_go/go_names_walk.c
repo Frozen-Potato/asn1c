@@ -815,7 +815,8 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
             if(expr->value) {
                 char *gov_go = go_type_go(governing);
                 go_row_set_const(ctx->bag,
-                              asn1p_itoa(expr->value->value.v_integer), gov_go);
+                              go_int_literal(expr->value->value.v_integer),
+                              gov_go);
                 free(gov_go);
             }
         }

@@ -2407,12 +2407,48 @@ abuf_compare(abuf *ab, struct wide_bounds *wb, const char *varname,
     }
 }
 
+/*
+ * A comparison of a native variable (size_t, asn_int_t or asn_uint_t, not an
+ * INTEGER_t) with a bound beyond 64 bits cannot be written: the literal does
+ * not fit. No value of the variable is beyond the bound, so the answer is
+ * known. The variable holds dom_min..dom_max.
+ * Returns -1 for a range no value of the variable is in, 1 for one every
+ * value is in because of such a bound, and 0 if a comparison is needed.
+ */
+static int
+range_outside_domain(const asn1cnst_range_t *r, asn1c_integer_t natural_start,
+                     asn1c_integer_t *dom_min, asn1c_integer_t *dom_max) {
+    int lo_out, hi_out;
+
+    if(sizeof(asn1c_integer_t) <= 8)
+        return 0; /* No such number can be written */
+    if(natural_start == -1) {
+        *dom_min = -(asn1c_integer_t)9223372036854775807LL - 1;
+        *dom_max = (asn1c_integer_t)9223372036854775807LL;
+    } else {
+        *dom_min = 0;
+        *dom_max = (asn1c_integer_t)18446744073709551615ULL;
+    }
+    if((r->left.type == ARE_VALUE && r->left.value > *dom_max)
+       || (r->right.type == ARE_VALUE && r->right.value < *dom_min))
+        return -1;
+    lo_out = r->left.type == ARE_VALUE && r->left.value < *dom_min;
+    hi_out = r->right.type == ARE_VALUE && r->right.value > *dom_max;
+    if((lo_out || hi_out)
+       && (r->left.type == ARE_MIN || lo_out
+           || (natural_start != -1 && r->left.value <= natural_start))
+       && (r->right.type == ARE_MAX || hi_out))
+        return 1;
+    return 0;
+}
+
 static abuf *
 emit_range_comparison_code(asn1cnst_range_t *range, const char *varname,
                            asn1c_integer_t natural_start,
                            asn1c_integer_t natural_stop,
                            struct wide_bounds *wb) {
     abuf *ab = abuf_new();
+    int never = 0;
 
     if(range->el_count == 0) {
         int ignore_left =
@@ -2421,6 +2457,24 @@ emit_range_comparison_code(asn1cnst_range_t *range, const char *varname,
         int ignore_right =
             (range->right.type == ARE_MAX)
             || (natural_stop != -1 && range->right.value >= natural_stop);
+
+        if(!wb) {
+            asn1c_integer_t dom_min, dom_max;
+            int out = range_outside_domain(range, natural_start,
+                                           &dom_min, &dom_max);
+            if(out) {
+                abuf_printf(ab, "((void)%s, %d)", varname, out > 0);
+                return ab;
+            }
+            if(sizeof(asn1c_integer_t) > 8) {
+                if(range->left.type == ARE_VALUE
+                   && range->left.value < dom_min)
+                    ignore_left = 1;
+                if(range->right.type == ARE_VALUE
+                   && range->right.value > dom_max)
+                    ignore_right = 1;
+            }
+        }
 
         if(ignore_left && ignore_right) {
             /* Empty constraint comparison */
@@ -2438,6 +2492,20 @@ emit_range_comparison_code(asn1cnst_range_t *range, const char *varname,
     } else {
         for(int i = 0; i < range->el_count; i++) {
             asn1cnst_range_t *r = range->elements[i];
+            asn1c_integer_t dom_min, dom_max;
+            int out = wb || r->el_count ? 0
+                : range_outside_domain(r, natural_start, &dom_min, &dom_max);
+
+            if(out < 0) {
+                never++; /* This part of the union holds no value */
+                continue;
+            }
+            if(out > 0) {
+                abuf_free(ab);
+                ab = abuf_new();
+                abuf_printf(ab, "((void)%s, 1)", varname);
+                return ab;
+            }
 
             abuf *rec = emit_range_comparison_code(r, varname, natural_start,
                                                    natural_stop, wb);
@@ -2454,6 +2522,9 @@ emit_range_comparison_code(asn1cnst_range_t *range, const char *varname,
             abuf_free(rec);
         }
     }
+
+    if(never && never == range->el_count)
+        abuf_printf(ab, "((void)%s, 0)", varname);
 
     return ab;
 }

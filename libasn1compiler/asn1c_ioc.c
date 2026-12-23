@@ -229,6 +229,75 @@ ioc_cell_repr_type(const struct asn1p_ioc_cell_s *cell) {
     return ft ? ft : cell->value;
 }
 
+/* Does a type of the specification refer to the class field "name"? */
+static int
+ioc_field_referred(const asn1p_expr_t *e, const char *name) {
+    const asn1p_expr_t *m;
+    if(e->reference && e->reference->comp_count > 1
+       && !strcmp(e->reference->components[e->reference->comp_count - 1].name,
+                  name))
+        return 1;
+    TQ_FOR(m, &(e->members), next) {
+        if(ioc_field_referred(m, name)) return 1;
+    }
+    return 0;
+}
+
+/*
+ * The INTEGER value of a cell may not fit the asn_int_t or asn_uint_t that
+ * the type of the class field says it is held in (the table would get another
+ * number). Returns 0 if it fits; 1 if it does not and no type refers to the
+ * field, so the cell can be an INTEGER_t of its own (nothing compares it);
+ * -1 if it does not and it cannot be written: refused.
+ */
+static int
+ioc_integer_overflow(arg_t *arg, const struct asn1p_ioc_cell_s *cell) {
+    asn1p_expr_t *cv_type, *value = cell->value;
+    enum asn1c_fitslong_e fit;
+    asn1c_integer_t v, lo, hi;
+    asn1p_module_t *mod;
+
+    if(!value || value->meta_type != AMT_VALUE || !value->value) return 0;
+    cv_type = asn1f_find_terminal_type_ex(arg->asn, arg->ns, value);
+    if(!cv_type || cv_type->expr_type != ASN_BASIC_INTEGER) return 0;
+    while(value->value->type == ATV_REFERENCED) {
+        value = WITH_MODULE_NAMESPACE(
+            value->module, expr_ns,
+            asn1f_lookup_symbol_ex(arg->asn, expr_ns, value,
+                                   value->value->value.reference));
+        if(!value || !value->value) return 0; /* reported by the caller */
+    }
+    if(value->value->type != ATV_INTEGER) return 0;
+    fit = asn1c_type_fits_long(arg, ioc_cell_repr_type(cell));
+    if(fit == FL_NOTFIT) return 0;
+    v = value->value->value.v_integer;
+    lo = fit == FL_FITS_UNSIGN ? 0 : (asn1c_integer_t)INT64_MIN;
+    hi = fit == FL_FITS_UNSIGN ? (asn1c_integer_t)UINT64_MAX
+                               : (asn1c_integer_t)INT64_MAX;
+    if(v >= lo && v <= hi) return 0;
+
+    TQ_FOR(mod, &(arg->asn->modules), mod_next) {
+        const asn1p_expr_t *e;
+        TQ_FOR(e, &(mod->members), next) {
+            if(ioc_field_referred(e, cell->field->Identifier)) {
+                char num[48];
+                snprintf(num, sizeof(num), "%s", asn1p_itoa(v));
+                if(num[0] && num[strlen(num) - 1] == 'U')
+                    num[strlen(num) - 1] = '\0';
+                FATAL("%s: the value %s of the class field %s at line %d "
+                      "does not fit the %s that holds it in C%s",
+                      cell->value->module->ModuleName, num,
+                      cell->field->Identifier, cell->value->_lineno,
+                      fit == FL_FITS_UNSIGN ? "asn_uint_t" : "asn_int_t",
+                      (arg->flags & A1C_USE_WIDE_TYPES)
+                          ? "" : "; use -fwide-types");
+                return -1;
+            }
+        }
+    }
+    return 1;
+}
+
 /*
  * The terminal type of the value field of the cell when it is a SEQUENCE,
  * SET, CHOICE, SEQUENCE OF or SET OF (X.681 9.5, 9.6: a fixed-type value
@@ -657,6 +726,15 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             case FL_FITS_UNSIGN:
                 prim_type = "asn_uint_t";
                 primitive_representation = 1;
+                break;
+            }
+            switch(ioc_integer_overflow(arg, cell)) {
+            case -1:
+                return -1;
+            case 1:
+                GEN_INCLUDE_STD("INTEGER");
+                prim_type = "INTEGER_t";
+                primitive_representation = 0;
                 break;
             }
             break;
@@ -1393,6 +1471,10 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
             if(strcmp(tn, "NativeInteger") == 0
                && asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))
                       == FL_NOTFIT) {
+                GEN_INCLUDE_STD("INTEGER");
+                tn = "INTEGER";
+            }
+            if(ioc_integer_overflow(arg, cell) == 1) {
                 GEN_INCLUDE_STD("INTEGER");
                 tn = "INTEGER";
             }

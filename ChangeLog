@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed: asn1c no longer loops or runs out of memory on a SIZE range up to
+      2^127-1, on ALL EXCEPT the lowest or highest 128-bit number, or on a
+      union of the two. The check of a SIZE (or native INTEGER) bound beyond
+      64 bits no longer compares with a constant that does not fit. An INTEGER
+      DEFAULT or class-field value that the native member cannot hold is
+      refused ("use -fwide-types") instead of being truncated. -Fgo writes no
+      C suffix U.
+      Tests: check-1710, check-1712, check-1714, check-1710.sh.
     * Added: EMBEDDED PDV and CHARACTER STRING are supported in C in all
       codecs, in the general case (skeletons EMBEDDED_PDV.h and
       CHARACTER_STRING.h: identification and data-value or string-value).

@@ -301,6 +301,8 @@ void go_pdu_record_alias(const asn1p_expr_t *expr, const char *alias_cid,
 int go_classify_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
                   const char *path_for_diag);
 int go_enum_out_of_int32(asn1p_expr_t *e);
+/* v as a Go integer literal (static buffer, valid until the next call) */
+const char *go_int_literal(asn1c_integer_t v);
 
 /* go_names_rows.c */
 int go_kind_is_package_scoped(go_kind_e k);

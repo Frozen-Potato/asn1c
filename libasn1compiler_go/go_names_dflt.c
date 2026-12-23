@@ -6,6 +6,20 @@
  */
 #include "go_names_internal.h"
 
+/*
+ * asn1p_itoa() writes the C suffix U on a number above INT64_MAX; Go has no
+ * such suffix (an untyped constant takes the type it is given).
+ */
+const char *
+go_int_literal(asn1c_integer_t v) {
+    static char buf[48];
+    size_t len;
+    snprintf(buf, sizeof(buf), "%s", asn1p_itoa(v));
+    len = strlen(buf);
+    if(len && buf[len - 1] == 'U') buf[len - 1] = '\0';
+    return buf;
+}
+
 /* go_slice_element_type (slice stage): the ELEMENT type text of a named slice alias
  * `type X []Elem`, for every one of the three slice-owner shapes — a
  * SEQUENCE-OF type assignment (`type` row), an anonymous inline SEQ-OF at a
@@ -621,7 +635,7 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
             }
             break;
         }
-        lit = strdup(asn1p_itoa(dv->value.v_integer));
+        lit = strdup(go_int_literal(dv->value.v_integer));
         break;
     }
     case ASN_BASIC_OCTET_STRING: {

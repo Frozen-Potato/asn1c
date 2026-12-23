@@ -830,7 +830,13 @@ _range_subtract(asn1cnst_range_t *lhs, const asn1cnst_range_t *rhs) {
 				continue;
 
 			if(_edge_compare(&cur->left, &wel->left) < 0) {
-				if(wel->left.type == ARE_VALUE) {
+				/*
+				 * Below the lowest (above the highest) value
+				 * of asn1c_integer_t nothing remains that the
+				 * compiler can hold.
+				 */
+				if(wel->left.type == ARE_VALUE
+				   && wel->left.value != ASN_INTEGER_MIN) {
 					lrem = _range_new();
 					if(!lrem) return -1;
 					lrem->left = cur->left;
@@ -839,7 +845,8 @@ _range_subtract(asn1cnst_range_t *lhs, const asn1cnst_range_t *rhs) {
 				}
 			}
 			if(_edge_compare(&wel->right, &cur->right) < 0) {
-				if(wel->right.type == ARE_VALUE) {
+				if(wel->right.type == ARE_VALUE
+				   && wel->right.value != ASN_INTEGER_MAX) {
 					rrem = _range_new();
 					if(!rrem) { _range_free(lrem); return -1; }
 					rrem->left = wel->right;
@@ -904,7 +911,9 @@ _range_union(asn1cnst_range_t *range) {
 			 */
 			if(ra->right.type == ARE_VALUE
 			&& rb->left.type == ARE_VALUE
-			&& (rb->left.value - ra->right.value) == 1) {
+			/* the difference of the edges may not fit the type */
+			&& ra->right.value != ASN_INTEGER_MAX
+			&& rb->left.value == ra->right.value + 1) {
 				/* (1..10) */
 				rb->left = ra->left;
 			} else {
@@ -2770,6 +2779,49 @@ int main() {
     assert(r->elements[1]->right.value == 20);
 
     _range_free(r);
+
+    fprintf(stderr, "Testing EXCEPT and union at the edges of the type\n");
+
+    /* (MIN..MAX) EXCEPT ASN_INTEGER_MIN: nothing below it can be held */
+    ra = _range_new();
+    rb = _range_new();
+    rb->left.type = ARE_VALUE; rb->left.value = ASN_INTEGER_MIN;
+    rb->right = rb->left;
+    assert(_range_subtract(ra, rb) == 0);
+    assert(ra->el_count == 1);
+    assert(ra->elements[0]->left.type == ARE_VALUE);
+    assert(ra->elements[0]->left.value == ASN_INTEGER_MIN + 1);
+    assert(ra->elements[0]->right.type == ARE_MAX);
+    _range_free(ra);
+    _range_free(rb);
+
+    /* (MIN..MAX) EXCEPT ASN_INTEGER_MAX: nothing above it */
+    ra = _range_new();
+    rb = _range_new();
+    rb->left.type = ARE_VALUE; rb->left.value = ASN_INTEGER_MAX;
+    rb->right = rb->left;
+    assert(_range_subtract(ra, rb) == 0);
+    assert(ra->el_count == 1);
+    assert(ra->elements[0]->left.type == ARE_MIN);
+    assert(ra->elements[0]->right.type == ARE_VALUE);
+    assert(ra->elements[0]->right.value == ASN_INTEGER_MAX - 1);
+    _range_free(ra);
+    _range_free(rb);
+
+    /* The two ends of the type are not adjacent: they stay apart */
+    ra = _range_new();
+    for(int i = 0; i < 2; i++) {
+        rb = _range_new();
+        rb->left.type = ARE_VALUE;
+        rb->left.value = i ? ASN_INTEGER_MIN : ASN_INTEGER_MAX;
+        rb->right = rb->left;
+        assert(_range_insert(ra, rb) == 0);
+    }
+    _range_union(ra);
+    assert(ra->el_count == 2);
+    assert(ra->elements[0]->left.value == ASN_INTEGER_MIN);
+    assert(ra->elements[1]->right.value == ASN_INTEGER_MAX);
+    _range_free(ra);
 
     return 0;
 }

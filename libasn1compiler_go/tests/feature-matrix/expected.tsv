@@ -3,6 +3,7 @@ charstring	REFUSED	asn1cgo: CHARACTER STRING in module Probe
 dflt-owner-shapes	OK
 dflt-real-mantissa	OK
 dflt-seq-choice	OK
+dflt-uint64-max	OK
 dflt-choice-forms	OK
 ptr-inline-members	OK
 rec-nested-inline	OK

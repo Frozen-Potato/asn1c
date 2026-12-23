@@ -4003,7 +4003,9 @@ emit_single_member_OER_constraint_size(arg_t *arg, asn1cnst_range_t *range) {
     } else {
         if(range->left.type == ARE_VALUE && range->right.type == ARE_VALUE
            && range->left.value == range->right.value
-           && range->left.value >= 0) {
+           && range->left.value >= 0
+           /* ssize_t: no length of such a size exists */
+           && range->left.value <= (asn1c_integer_t)INT64_MAX) {
             OUT("%s", asn1p_c_literal(range->left.value));
         } else {
             OUT("-1");
@@ -4180,56 +4182,36 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 
     if(range->left.type == ARE_VALUE) {
 		if(range->right.type == ARE_VALUE) {
-			asn1c_integer_t cover = 1;
-			asn1c_integer_t r = 1 + range->right.value
-					      - range->left.value;
+			/*
+			 * The values of the range are counted as ub - lb (unsigned,
+			 * as 1 + ub - lb does not fit the compiler's integer at
+			 * the edge of it).
+			 */
 			size_t rbits;	/* Value range bits */
 			ssize_t ebits;	/* Value effective range bits */
 			int unsigned_bounds;
 
-			if(range->empty_constraint)
-				r = 0;
-
+			/* Compute real constraint */
 			if(alphabetsize) {
 				/* X.691: 27.5.2 */
-				r = PER_FROM_alphabet_characters(range);
-			}
-
-			/* Compute real constraint */
-			for(rbits = 0; rbits < (8 * sizeof(r)); rbits++) {
-				if(r <= cover)
-					break;
-				cover *= 2;	/* Can't do shifting */
-				if(cover < 0) {
-					FATAL("Constraint at line %d too wide "
-						"for %d-bits integer type",
-						arg->expr->_lineno,
-						sizeof(r) * 8);
-					rbits = sizeof(r);
-					break;
-				}
+				asn1c_integer_t r =
+					PER_FROM_alphabet_characters(range);
+				rbits = r > 1 ? PER_range_bits(1, r) : 0;
+			} else if(range->empty_constraint) {
+				rbits = 0;
+			} else {
+				rbits = PER_range_bits(range->left.value,
+							range->right.value);
 			}
 
 			if(alphabetsize) {
 				ebits = rbits;
 			} else {
 				/* X.691, #10.9.4.1 */
-				for(ebits = 0; ebits <= 16; ebits++)
-					if(r <= 1 << ebits) break;
-				if(ebits == 17
+				ebits = rbits;
+				if(rbits > 16
 				|| range->right.value >= 65536)
 					ebits = -1;
-			if(0) {
-				/* X.691, #10.5.7.1 */
-				for(ebits = 0; ebits <= 8; ebits++)
-					if(r <= 1 << ebits) break;
-				if(ebits == 9) {
-					if(r <= 65536)
-						ebits = 16;
-					else
-						ebits = -1;
-				}
-			}
 			}
 
 			/*
@@ -4270,8 +4252,26 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 				OUT("{ APC_SEMI_CONSTRAINED,\t-1, -1, ");
 			}
 		}
-		OINTS(range->left.value); OUT(", ");
-		OINTS(range->right.value); OUT(" }");
+		{
+			asn1c_integer_t lb = range->left.value;
+			asn1c_integer_t ub = range->right.value;
+			/*
+			 * The run time holds the bounds of a SIZE in asn_int_t.
+			 * No length is above INT64_MAX-1, so a larger upper bound
+			 * is emitted as that (and ub - lb + 1 does not overflow
+			 * in APER). A lower bound above INT64_MAX is one no
+			 * length reaches: the constraint check rejects the value,
+			 * and X.691 11.9 does not code an unconstrained length
+			 * from it.
+			 */
+			if(type && !alphabetsize) {
+				if(lb > (asn1c_integer_t)INT64_MAX) lb = 0;
+				if(ub > (asn1c_integer_t)INT64_MAX - 1)
+					ub = (asn1c_integer_t)INT64_MAX - 1;
+			}
+			OINTS(lb); OUT(", ");
+			OINTS(ub); OUT(" }");
+		}
 	} else if(range->empty_root && range->extensible) {
 		OUT("{ APC_UNCONSTRAINED | APC_EXTENSIBLE,\t-1, -1,  0,  0 }");
 	} else {
@@ -4404,7 +4404,8 @@ jer_fixed_bit_string_size(arg_t *arg, asn1p_expr_t *expr, long long *size) {
 		&& !range->extensible
 		&& range->left.type == ARE_VALUE && range->right.type == ARE_VALUE
 		&& range->left.value == range->right.value
-		&& range->left.value >= 0;
+		&& range->left.value >= 0
+		&& range->left.value <= (asn1c_integer_t)INT64_MAX;
 	if(fixed && size)
 		*size = range->left.value;
 	asn1constraint_range_free(range);
@@ -8904,6 +8905,25 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		asn1c_integer_t dv_int = expr->marker.default_value->value.v_integer;
 		if(!fits_long)
 			fits_long = asn1c_type_fits_long(arg, expr)!=FL_NOTFIT;
+		/* A native member (asn_int_t, asn_uint_t) cannot hold every
+		 * number: never write another one. */
+		if(out && etype == ASN_BASIC_INTEGER && fits_long) {
+			int u = asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN;
+			if(dv_int < (u ? 0 : (asn1c_integer_t)INT64_MIN)
+			   || dv_int > (u ? (asn1c_integer_t)UINT64_MAX
+					  : (asn1c_integer_t)INT64_MAX)) {
+				char nbuf[48];
+				FATAL("%s: the DEFAULT %s of member %s at line %d "
+					"does not fit the %s that holds it in C%s",
+					expr->module->ModuleName,
+					PER_bound_string(nbuf, sizeof nbuf, dv_int),
+					expr->Identifier, expr->_lineno,
+					u ? "asn_uint_t" : "asn_int_t",
+					(arg->flags & A1C_USE_WIDE_TYPES)
+						? "" : "; use -fwide-types");
+				return -1;
+			}
+		}
 		dfl_unsigned = dv_int > (asn1c_integer_t)9223372036854775807LL;
 		fits_int64 = (dv_int >= (asn1c_integer_t)(-9223372036854775807LL - 1)
 			      && dv_int <= (asn1c_integer_t)18446744073709551615ULL);
