@@ -5085,6 +5085,7 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 	int save_target = arg->target->target;
 	asn1cnst_range_t *range;
 	asn1p_expr_type_e etype;
+	int from_run = 0; /* FROM() of consecutive characters */
 
 	etype = expr_get_PER_type(arg, expr);
 
@@ -5233,6 +5234,8 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 		}
 		if(emit_single_member_PER_constraint(arg, range, 1, 0))
 			return -1;
+		/* a FROM of consecutive characters: no map, value - "lb" */
+		from_run = range->left.type == ARE_VALUE && !range->el_count;
 		avoid:
 		asn1constraint_range_free(range);
 	} else {
@@ -5294,9 +5297,9 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 			MKID(expr), expr->_type_unique_index);
 		OUT("asn_PER_MAP_%s_%d_c2v\t/* PER code to value map */\n",
 			MKID(expr), expr->_type_unique_index);
-	} else if(etype == ASN_STRING_NumericString) {
+	} else if(etype == ASN_STRING_NumericString && !from_run) {
 		/*
-		 * No FROM() tables were emitted: the alphabet is the whole
+		 * No PER-visible FROM(): the alphabet is the whole
 		 * NumericString one (space, '0'..'9'), 4 bits per character,
 		 * sent as its index (X.691 #30.5.4), as in NumericString.c.
 		 */

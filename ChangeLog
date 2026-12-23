@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): a NumericString with a permitted alphabet of
+      consecutive characters is encoded with the index in that alphabet
+      (X.691 30.5.4) in UPER and APER: "0" of `FROM ("0".."7")`, SIZE
+      (1..70000), was UPER `01 20` / APER `01 10` and is now `01 00`. Data
+      written by one version is read by the other as other characters or
+      refused. UPER no longer decodes an alphabet of one character as NUL
+      (no bytes change). Regenerate and rebuild. (KNOWN-ISSUES row 623).
+      Test: check-1762.
     * Fixed (denial of service): the BER and DER decoders looped for ever when a
       constructed component of an extension addition group [[ ]] that is held
       in place (mandatory) came twice. A component of a group that comes again

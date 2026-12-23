@@ -1419,7 +1419,7 @@ OCTET_STRING_decode_xer_latin1(const asn_codec_ctx_t *opt_codec_ctx,
  */
 static int
 OCTET_STRING__ub_fits_unit(long ub, unsigned int unit_bits) {
-    if(unit_bits == 0 || unit_bits >= 64)
+    if(unit_bits >= 64)
         return 1;
     return (asn_uint_t)ub <= (((asn_uint_t)1 << unit_bits) - 1);
 }

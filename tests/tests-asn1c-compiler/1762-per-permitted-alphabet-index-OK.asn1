@@ -1,0 +1,48 @@
+-- OK: Everything is fine
+
+-- Permitted alphabets and the character index of X.691 30.5.4. T-n1 "0" is
+-- the index 0 in ("0".."7"), 3 bits in UPER, 4 in APER (30.5.2).
+-- See check-1762.
+
+ModulePerPermittedAlphabetIndex
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1762 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	T-n1 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("0".."7")) (SIZE (1..70000)), c BOOLEAN }
+	T-n2 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("0".."9")), c BOOLEAN }
+	T-n3 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("5")), c BOOLEAN }
+	T-n4 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("1" | "3" | "5")), c BOOLEAN }
+	T-n5 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("0" | "9")), c BOOLEAN }
+	T-n6 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("0".."3")) (SIZE (3)), c BOOLEAN }
+	T-n7 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM (" ")), c BOOLEAN }
+	T-n8 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("8".."9")) (SIZE (0..7)), c BOOLEAN }
+	T-n9 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM (" " | "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")), c BOOLEAN }
+	T-n10 ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("0".."7")) (SIZE (1..5)), c BOOLEAN }
+	T-nA ::= SEQUENCE { b BOOLEAN, v NumericString (FROM (" " | "0")), c BOOLEAN }
+	T-nB ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("3".."6")), c BOOLEAN }
+	T-nC ::= SEQUENCE { b BOOLEAN, v NumericString (FROM ("1".."2")), c BOOLEAN }
+	T-p1 ::= SEQUENCE { b BOOLEAN, v PrintableString (FROM ("a".."h")), c BOOLEAN }
+	T-p2 ::= SEQUENCE { b BOOLEAN, v PrintableString (FROM ("A" | "Z")), c BOOLEAN }
+	T-p3 ::= SEQUENCE { b BOOLEAN, v PrintableString (FROM ("z")), c BOOLEAN }
+	T-p4 ::= SEQUENCE { b BOOLEAN, v PrintableString (FROM ("0".."9")), c BOOLEAN }
+	T-i1 ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("a".."p")), c BOOLEAN }
+	T-i2 ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("a".."q")), c BOOLEAN }
+	T-i3 ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("A")), c BOOLEAN }
+	T-i4 ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("A")) (SIZE (3)), c BOOLEAN }
+	T-i5 ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ({0,0}..{0,1})), c BOOLEAN }
+	T-i6 ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("a" | "z")), c BOOLEAN }
+	T-i7 ::= SEQUENCE { b BOOLEAN, v IA5String (FROM ("A")) (SIZE (0..10)), c BOOLEAN }
+	T-v1 ::= SEQUENCE { b BOOLEAN, v VisibleString (FROM ("!".."&")), c BOOLEAN }
+	T-v2 ::= SEQUENCE { b BOOLEAN, v VisibleString (FROM ("~")), c BOOLEAN }
+	T-m1 ::= SEQUENCE { b BOOLEAN, v BMPString (FROM ("a".."h")), c BOOLEAN }
+	T-m2 ::= SEQUENCE { b BOOLEAN, v BMPString (FROM ({0,0,78,0}..{0,0,78,15})), c BOOLEAN }
+	T-m3 ::= SEQUENCE { b BOOLEAN, v BMPString (FROM ({0,0,78,0})), c BOOLEAN }
+	T-m4 ::= SEQUENCE { b BOOLEAN, v BMPString (FROM ("a" | {0,0,78,0} | {0,0,255,253})), c BOOLEAN }
+	T-m5 ::= SEQUENCE { b BOOLEAN, v BMPString (FROM ("a".."b")), c BOOLEAN }
+	T-u1 ::= SEQUENCE { b BOOLEAN, v UniversalString (FROM ("a".."h")), c BOOLEAN }
+	T-u2 ::= SEQUENCE { b BOOLEAN, v UniversalString (FROM ("a" | {0,1,0,0})), c BOOLEAN }
+	T-u3 ::= SEQUENCE { b BOOLEAN, v UniversalString (FROM ({0,2,0,0})), c BOOLEAN }
+	T-u4 ::= SEQUENCE { b BOOLEAN, v UniversalString (FROM ("x".."y")), c BOOLEAN }
+
+END
