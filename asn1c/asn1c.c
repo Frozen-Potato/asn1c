@@ -408,6 +408,12 @@ main(int ac, char **av) {
     }
 
     /*
+     * The code generator takes INSTANCE OF as its associated SEQUENCE
+     * (X.681 C.7); -E prints it as written, and Go refuses it.
+     */
+    asn1p_expand_instance_of = !print_arg__print_out && !go_outdir;
+
+    /*
      * Iterate over input files and parse each.
      * All syntax trees from all files will be bundled together.
      */

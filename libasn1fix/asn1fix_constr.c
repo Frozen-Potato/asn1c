@@ -43,7 +43,9 @@ asn1f_pull_components_of(arg_t *arg) {
 		 * Find the referenced type.
 		 */
 		terminal = asn1f_find_terminal_type(arg, coft);
-		if(!terminal || (terminal->expr_type != expr->expr_type)) {
+		if(!terminal || (terminal->expr_type != expr->expr_type)
+		/* INSTANCE OF is not a sequence type (X.680 25.4) */
+		|| (terminal->_mark & TM_INSTANCE_OF)) {
 			FATAL("COMPONENTS OF at line %d "
 				"must reference a %s type",
 				coft->_lineno,
@@ -163,7 +165,9 @@ asn1f_fix_constr_ext(arg_t *arg) {
 		TQ_ADD(&(expr->members), v, next);
 
 	if(arg->mod->module_flags & MSF_EXTENSIBILITY_IMPLIED
-	&& ext_count == 0) {
+	&& ext_count == 0
+	/* The sequence of INSTANCE OF is not written in a module */
+	&& !(expr->_mark & TM_INSTANCE_OF)) {
 		v = asn1p_expr_new(0, arg->mod);
 		if(v) {
 			v->Identifier = strdup("...");

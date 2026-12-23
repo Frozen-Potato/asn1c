@@ -1405,7 +1405,6 @@ static int
 inner_is_skipped_type(asn1p_expr_type_e t) {
 	switch(t) {
 	case ASN_BASIC_REAL:
-	case A1TC_INSTANCE:
 		return 1;
 	default:
 		return 0;
@@ -1468,6 +1467,19 @@ assoc_terminal(arg_t *arg, asn1p_expr_t *terminal) {
 	static asn1p_expr_t *parsed[ASSOC_COUNT];
 	unsigned int i;
 
+	if(terminal->expr_type == A1TC_INSTANCE && terminal->reference) {
+		/* X.681 C.7: it depends on the class; kept until exit */
+		asn1p_expr_t *seq = asn1p_expr_clone(terminal, 0);
+		if(seq) {
+			seq->constraints = NULL;
+			if(!asn1p_instance_of_expand(seq)) {
+				assoc_set_module(seq, terminal->module);
+				return seq;
+			}
+		}
+		return terminal;
+	}
+
 	for(i = 0; i < ASSOC_COUNT; i++) {
 		if(terminal->expr_type != assoc_types[i].etype)
 			continue;
@@ -1494,6 +1506,8 @@ static int
 is_assoc_type(const asn1p_expr_t *terminal) {
 	unsigned int i;
 
+	if(terminal->expr_type == A1TC_INSTANCE)
+		return 1;
 	for(i = 0; i < ASSOC_COUNT; i++)
 		if(terminal->expr_type == assoc_types[i].etype)
 			return 1;

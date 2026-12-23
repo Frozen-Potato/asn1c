@@ -5,6 +5,7 @@ dflt-real-mantissa	OK
 dflt-seq-choice	OK
 dflt-uint64-max	OK
 dflt-choice-forms	OK
+instanceof	REFUSED	asn1cgo: unsupported in module Probe
 ptr-inline-members	OK
 rec-nested-inline	OK
 embedded	REFUSED	asn1cgo: EMBEDDED PDV in module Probe

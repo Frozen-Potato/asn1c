@@ -303,6 +303,10 @@ typedef struct asn1p_expr_s {
 	  TM_CLASS_ALIAS = (1<<13) /* Set by asn1fix: an assignment whose terminal
 				    * is a class (alias of a class or an instance
 				    * of a parameterized class) */
+	  /* 1<<14 and 1<<15 are taken by asn1fix.c (specializations) */
+	  , TM_INSTANCE_OF = (1<<16) /* A SEQUENCE made from INSTANCE OF
+				    * (X.681 C.7): UNIVERSAL 8, and no
+				    * "..." of EXTENSIBILITY IMPLIED */
 	} _mark;
 
 	/*

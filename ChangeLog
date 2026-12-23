@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Added: INSTANCE OF in C, all codecs, as its associated SEQUENCE (X.681
+      Annex C, X.690 8.16): [UNIVERSAL 8] { type-id, value [0] EXPLICIT }, the
+      C members type_id and value, a table constraint applied to both (X.682
+      Annex A). -E and -E -F print it as written. WITH COMPONENTS on it is
+      checked against the associated type, and the class must be
+      TYPE-IDENTIFIER or have just its fields (X.681 C.1, A.2). Without a table
+      constraint it needs -no-gen-PER -no-gen-OER. Go refuses it
+      (KNOWN-ISSUES row 558). Tests: check-1790, check-1791, check-1792.sh,
+      check-1610.sh.
     * Fixed (WIRE CHANGE): APER aligns a variable-size OCTET STRING with
       SIZE (0..1), also extensible (X.691 17.8): TRUE, 3C between two
       BOOLEANs was `cf 00` and is now `c0 3c`. The rule for short character

@@ -51,6 +51,20 @@ asn1p_t	*asn1p_parse_buffer(const char *buffer, int size /* = -1 */,
 
 extern const char *asn1p_parse_debug_filename;
 
+/*
+ * INSTANCE OF is read as its associated SEQUENCE (X.681 C.7), with a simple
+ * table constraint moved to the two components (X.682 A.2). Set for the code
+ * generator only: the printers keep the notation as written.
+ */
+extern int asn1p_expand_instance_of;
+
+/*
+ * Make the INSTANCE OF type (expr) its associated SEQUENCE.
+ * Returns 1, leaving it as it is, if it has a general constraint other than
+ * a simple table constraint (X.682 A.2), 0 if done, -1 if out of memory.
+ */
+int asn1p_instance_of_expand(asn1p_expr_t *expr);
+
 int asn1p_lex_destroy();
 
 #endif	/* ASN1PARSER_H */

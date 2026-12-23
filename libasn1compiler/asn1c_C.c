@@ -623,6 +623,22 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
     asn1c_ioc_table_and_objset_t ioc_tao;
 	int ext_num = 1;
 
+	/*
+	 * Without a table constraint the value of INSTANCE OF is an ANY, which
+	 * has no OER and writes wrong APER.
+	 */
+	if((expr->_mark & TM_INSTANCE_OF)
+	   && (arg->flags & (A1C_GEN_PER | A1C_GEN_OER))) {
+		v = TQ_FIRST(&expr->members);
+		if(v) v = TQ_NEXT(v, next);
+		if(v && !v->constraints) {
+			FATAL("INSTANCE OF without a table constraint is not "
+			      "supported with PER and OER (use -no-gen-PER "
+			      "-no-gen-OER) at line %d", expr->_lineno);
+			return -1;
+		}
+	}
+
 	DEPENDENCIES;
 	all_defs_global_unique(arg);
 

@@ -1,9 +1,10 @@
 #!/bin/sh
-# INSTANCE OF is refused in every position, in the C and -P output, with one
-# message naming type and line, and no output is left. -E keeps working
-# (KNOWN-ISSUES row 558). EXTERNAL, EMBEDDED PDV and CHARACTER STRING are
-# compiled in all these positions, but EXTERNAL not with DEFAULT (the other
-# two: check-1692).
+# INSTANCE OF without a table constraint is refused in every position when
+# PER or OER is generated, in the C and -P output, with one message naming
+# the line, and no output is left; with -no-gen-PER -no-gen-OER it is
+# compiled. -E keeps working (KNOWN-ISSUES row 558). EXTERNAL, EMBEDDED PDV
+# and CHARACTER STRING are compiled in all these positions, but EXTERNAL not
+# with DEFAULT (the other two: check-1692).
 set -u
 top_builddir=${top_builddir:-../..}
 top_srcdir=${top_srcdir:-../..}
@@ -75,6 +76,9 @@ for type in "EMBEDDED PDV" "CHARACTER STRING" "INSTANCE OF TYPE-IDENTIFIER" EXTE
 					echo "$dir $mode: output written"; fail=1
 				fi
 			done
+			"$asn1c" -S "$skel" -D . -no-gen-PER -no-gen-OER \
+				m.asn1 >log 2>&1 || {
+				echo "$dir: refused without PER and OER"; fail=1; }
 		fi
 		cd "$d" || exit 99
 	done <"$d/bodies"

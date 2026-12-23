@@ -1,0 +1,69 @@
+
+-- OK: Everything is fine
+
+-- INSTANCE OF (X.681 Annex C) as its associated SEQUENCE, with a simple
+-- table constraint (X.682 Annex A): KNOWN-ISSUES row 558
+
+T1790 { iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 1790 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS Imp, ImpSet FROM T1790-lib;
+
+CL ::= TYPE-IDENTIFIER
+Inner ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+
+byRef CL ::= { OCTET STRING IDENTIFIED BY { 1 2 6 } }
+Set CL ::= {
+	{ INTEGER IDENTIFIED BY { 1 2 3 } } |
+	{ Inner IDENTIFIED BY { 1 2 4 } } |
+	{ NULL IDENTIFIED BY { 1 2 5 } } |
+	byRef,
+	...
+}
+Closed CL ::= { { BOOLEAN IDENTIFIED BY { 1 2 7 } } }
+Empty CL ::= { ... }
+
+T ::= INSTANCE OF CL ({Set})
+P{CL:Objects} ::= INSTANCE OF CL ({Objects})
+
+S ::= SEQUENCE {
+	a INSTANCE OF CL ({Set}),
+	b INSTANCE OF Imp ({ImpSet}) OPTIONAL,
+	c SEQUENCE OF INSTANCE OF CL ({Set}),
+	d P{{Closed}} OPTIONAL,
+	e INSTANCE OF CL ({Empty}) OPTIONAL,
+	f T OPTIONAL
+}
+
+-- A value type which is another INSTANCE OF, and recursion
+Outer ::= INSTANCE OF CL ({OuterSet})
+OuterSet CL ::= { { T IDENTIFIED BY { 1 2 8 } } }
+Node ::= SEQUENCE { next R OPTIONAL }
+R ::= INSTANCE OF CL ({RSet})
+RSet CL ::= {
+	{ Node IDENTIFIED BY { 1 2 9 } } |
+	{ INTEGER IDENTIFIED BY { 1 2 3 } }
+}
+
+-- Retagging
+Tagged ::= SEQUENCE {
+	x [3] T,
+	y [APPLICATION 4] EXPLICIT INSTANCE OF CL ({Set}),
+	z [PRIVATE 5] IMPLICIT INSTANCE OF CL ({Set})
+}
+A ::= [APPLICATION 1] T
+
+Ch ::= CHOICE { i T, n INTEGER }
+
+END
+
+T1790-lib DEFINITIONS ::= BEGIN
+Imp ::= TYPE-IDENTIFIER
+ImpSet Imp ::= { { IA5String IDENTIFIED BY { 1 3 1 } } }
+END
+
+T1790-implied DEFINITIONS EXTENSIBILITY IMPLIED ::= BEGIN
+ImpliedSet TYPE-IDENTIFIER ::= { { INTEGER IDENTIFIED BY { 1 2 3 } } }
+Implied ::= INSTANCE OF TYPE-IDENTIFIER ({ImpliedSet})
+END

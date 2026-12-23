@@ -89,7 +89,7 @@ asn1c_prepare_contents(arg_t *arg, asn1p_expr_t *expr, int warn) {
 /* Check for TIME or SETTINGS before code generation. */
 static int
 time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
-	asn1p_expr_t *member, *term;
+	asn1p_expr_t *member, *term = expr;
 	asn1p_expr_type_e etype = expr->expr_type;
 	int i;
 
@@ -139,6 +139,57 @@ time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
 }
 
 
+static int
+has_table_constraint(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_CA_CRC) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(has_table_constraint(ct->elements[i])) return 1;
+	return 0;
+}
+
+/*
+ * What is not supported of INSTANCE OF, the associated SEQUENCE of which is
+ * compiled: (expr) is it or names it, (term) is its terminal type.
+ */
+static int
+instance_of_refused(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *term,
+		    const char *name, int line) {
+	if(!term || !(term->_mark & TM_INSTANCE_OF))
+		return 0;
+	if((expr->marker.flags & EM_DEFAULT) == EM_DEFAULT) {
+		FATAL("DEFAULT of INSTANCE OF is not supported: "
+		      "\"%s\" at line %d", name, line);
+		return -1;
+	}
+	if(expr != term) {
+		if(!has_table_constraint(expr->constraints))
+			return 0;
+		FATAL("A table constraint on a reference to INSTANCE OF is "
+		      "not supported, write it at INSTANCE OF: \"%s\" at line "
+		      "%d", name, line);
+		return -1;
+	}
+	return 0;
+}
+
+/* The types written in the objects of an object set */
+static int
+instance_of_in_objects(arg_t *arg, asn1p_expr_t *expr, const char *name) {
+	asn1p_expr_t *m;
+
+	if(expr->meta_type != AMT_TYPE)
+		return 0;
+	if(instance_of_refused(arg, expr, expr, name, expr->_lineno))
+		return -1;
+	TQ_FOR(m, &expr->members, next) {
+		if(instance_of_in_objects(arg, m, name)) return -1;
+	}
+	return 0;
+}
+
 /*
  * Refuse, before any code is made, the types that have no C representation,
  * DEFAULT of EXTERNAL, EMBEDDED PDV and CHARACTER STRING, for which no
@@ -147,7 +198,7 @@ time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
 static int
 unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 		       int line) {
-	asn1p_expr_t *member, *term;
+	asn1p_expr_t *member, *term = expr;
 	asn1p_expr_type_e etype = expr->expr_type;
 	int i;
 
@@ -167,10 +218,17 @@ unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 		if(term) etype = term->expr_type;
 	}
 	if(etype == A1TC_INSTANCE) {
-		FATAL("INSTANCE OF is not supported: \"%s\" at line %d",
+		/* Left as it is for the Go backend, or not expandable */
+		FATAL("%s: \"%s\" at line %d",
+		      asn1p_expand_instance_of
+			      ? "INSTANCE OF takes only a simple table "
+				"constraint (X.682 A.2)"
+			      : "INSTANCE OF is not supported",
 		      name, line);
 		return -1;
 	}
+	if(instance_of_refused(arg, expr, term, name, line))
+		return -1;
 	if((etype == ASN_BASIC_EXTERNAL || etype == ASN_BASIC_EMBEDDED_PDV
 	    || etype == ASN_BASIC_CHARACTER_STRING)
 	   && (expr->marker.flags & EM_DEFAULT) == EM_DEFAULT) {
@@ -188,8 +246,9 @@ unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 			struct asn1p_ioc_row_s *row = expr->ioc_table->row[r];
 			for(c = 0; c < row->columns; c++) {
 				asn1p_expr_t *v = row->column[c].value;
-				if(v && asn1c_refuse_predefined(arg, v, name,
-								v->_lineno))
+				if(v && (asn1c_refuse_predefined(arg, v, name,
+								 v->_lineno)
+					 || instance_of_in_objects(arg, v, name)))
 					return -1;
 			}
 		}

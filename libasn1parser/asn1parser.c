@@ -20,6 +20,9 @@ extern int asn1p_lineno;
 
 static int _asn1p_set_flags(enum asn1p_flags flags);
 static int _asn1p_fix_modules(asn1p_t *a, const char *fname);
+static int _asn1p_expand_types(asn1p_t *a);
+
+int asn1p_expand_instance_of;
 
 /*
  * Parse the given buffer.
@@ -57,7 +60,7 @@ asn1p_parse_buffer(const char *buffer, int size /* = -1 */, const char *debug_fi
 
 	if(ret == 0) {
 		assert(a);
-		if(_asn1p_fix_modules(a, "-")) {
+		if(_asn1p_fix_modules(a, "-") || _asn1p_expand_types(a)) {
 			asn1p_delete(a);
 			return NULL;	/* FIXME: destroy (a) */
 		}
@@ -119,7 +122,7 @@ asn1p_parse_file(const char *filename, enum asn1p_flags flags) {
 
 	if(ret == 0) {
 		assert(a);
-		if(_asn1p_fix_modules(a, filename)) {
+		if(_asn1p_fix_modules(a, filename) || _asn1p_expand_types(a)) {
 			asn1p_delete(a);
 			return NULL;	/* FIXME: destroy (a) */
 		}
@@ -181,6 +184,167 @@ _asn1p_fix_modules(asn1p_t *a, const char *fname) {
 		if(mod->source_file_name == NULL)
 			return -1;
 		mod->asn1p = a;
+	}
+	return 0;
+}
+
+/*
+ * Sort the constraints of an INSTANCE OF into the simple table constraints
+ * (into "table") and the subtype constraints (into "rest").
+ * Returns 1 for another general constraint, -1 if out of memory.
+ */
+static int
+instance_of_constraints(asn1p_constraint_t *ct, asn1p_constraint_t *table,
+			asn1p_constraint_t *rest) {
+	asn1p_constraint_t *into, *copy;
+	unsigned int i;
+	int ret;
+
+	switch(ct->type) {
+	case ACT_CA_SET:
+		for(i = 0; i < ct->el_count; i++) {
+			ret = instance_of_constraints(ct->elements[i], table,
+						      rest);
+			if(ret) return ret;
+		}
+		return 0;
+	case ACT_CA_CRC:
+		if(ct->el_count != 1) return 1; /* A component relation */
+		into = table;
+		break;
+	case ACT_CT_CTDBY:
+		return 1;
+	default:
+		into = rest;
+		break;
+	}
+	copy = asn1p_constraint_clone(ct);
+	if(!copy || asn1p_constraint_insert(into, copy)) return -1;
+	return 0;
+}
+
+/* The component "name" of the type &field of the class (cls) */
+static asn1p_expr_t *
+instance_of_member(asn1p_expr_t *expr, const char *name, const char *field,
+		   enum asn1p_ref_lex_type_e lex_type) {
+	asn1p_expr_t *memb = asn1p_expr_new(expr->_lineno, expr->module);
+	asn1p_ref_t *ref;
+
+	if(!memb) return NULL;
+	memb->Identifier = strdup(name);
+	memb->meta_type = AMT_TYPEREF;
+	memb->expr_type = A1TC_REFERENCE;
+	memb->reference = asn1p_ref_clone(expr->reference);
+	ref = memb->reference;
+	/* "M.CL.&f" keeps the module aside, as the parser does */
+	if(ref && ref->comp_count == 2) {
+		ref->via_module = ref->components[0].name;
+		ref->components[0] = ref->components[1];
+		ref->comp_count = 1;
+	}
+	if(!memb->Identifier || !memb->reference
+	   || asn1p_ref_add_component(memb->reference, field, lex_type)) {
+		asn1p_expr_free(memb);
+		return NULL;
+	}
+	return memb;
+}
+
+/* ({Set}{@.type-id}) from ({Set}) (X.682 A.2) */
+static int
+instance_of_relate(asn1p_constraint_t *crc) {
+	asn1p_constraint_t *at;
+	asn1p_ref_t *ref;
+
+	at = asn1p_constraint_new(crc->_lineno, crc->module);
+	ref = asn1p_ref_new(crc->_lineno, crc->module);
+	if(!at || !ref || asn1p_ref_add_component(ref, "@.type-id", 0))
+		return -1;
+	at->type = ACT_EL_VALUE;
+	at->value = asn1p_value_fromref(ref, 0);
+	if(!at->value) return -1;
+	return asn1p_constraint_insert(crc, at);
+}
+
+int
+asn1p_instance_of_expand(asn1p_expr_t *expr) {
+	asn1p_constraint_t *table, *rest, *value_ct = NULL;
+	asn1p_expr_t *id, *value;
+	unsigned int i;
+	int ret = 0;
+
+	table = asn1p_constraint_new(expr->_lineno, expr->module);
+	rest = asn1p_constraint_new(expr->_lineno, expr->module);
+	if(!table || !rest) return -1;
+	table->type = rest->type = ACT_CA_SET;
+	if(expr->constraints)
+		ret = instance_of_constraints(expr->constraints, table, rest);
+	if(ret) {
+		asn1p_constraint_free(table);
+		asn1p_constraint_free(rest);
+		return ret;
+	}
+
+	id = instance_of_member(expr, "type-id", "&id", RLT_Amplowercase);
+	value = instance_of_member(expr, "value", "&Type", RLT_AmpUppercase);
+	if(!id || !value) return -1;
+	value->tag.tag_class = TC_CONTEXT_SPECIFIC;
+	value->tag.tag_mode = TM_EXPLICIT;
+	value->tag.tag_value = 0;
+
+	if(table->el_count) {
+		value_ct = asn1p_constraint_clone(table);
+		if(!value_ct) return -1;
+		for(i = 0; i < value_ct->el_count; i++)
+			if(instance_of_relate(value_ct->elements[i])) return -1;
+		id->constraints = table;
+		value->constraints = value_ct;
+	} else {
+		asn1p_constraint_free(table);
+	}
+
+	if(expr->constraints) asn1p_constraint_free(expr->constraints);
+	if(rest->el_count) {
+		expr->constraints = rest;
+	} else {
+		asn1p_constraint_free(rest);
+		expr->constraints = NULL;
+	}
+	asn1p_ref_free(expr->reference);
+	expr->reference = NULL;
+	expr->expr_type = ASN_CONSTR_SEQUENCE;
+	expr->_mark |= TM_INSTANCE_OF;
+	asn1p_expr_add(expr, id);
+	asn1p_expr_add(expr, value);
+	return 0;
+}
+
+/* Every type written in (expr) */
+static int
+expand_types(asn1p_expr_t *expr) {
+	asn1p_expr_t *m;
+
+	if(expr->expr_type == A1TC_INSTANCE && expr->meta_type == AMT_TYPE
+	   && asn1p_instance_of_expand(expr) < 0)
+		return -1;
+	TQ_FOR(m, &expr->members, next) {
+		if(expand_types(m)) return -1;
+	}
+	/* The actual parameters of a parameterized reference */
+	if(expr->rhs_pspecs && expand_types(expr->rhs_pspecs)) return -1;
+	return 0;
+}
+
+static int
+_asn1p_expand_types(asn1p_t *a) {
+	asn1p_module_t *mod;
+	asn1p_expr_t *expr;
+
+	if(!asn1p_expand_instance_of) return 0;
+	TQ_FOR(mod, &(a->modules), mod_next) {
+		TQ_FOR(expr, &(mod->members), next) {
+			if(expand_types(expr)) return -1;
+		}
 	}
 	return 0;
 }

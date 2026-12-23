@@ -46,7 +46,10 @@ asn1f_fetch_tags_impl(arg_t *arg, struct asn1p_type_tag_s **tags, int count, int
 		struct asn1p_type_tag_s tt;
 		memset(&tt, 0, sizeof(tt));
 		tt.tag_class = TC_UNIVERSAL;
-		tt.tag_value = expr_type2uclass_value[expr->expr_type];
+		tt.tag_value = (expr->expr_type == A1TC_INSTANCE
+				|| (expr->_mark & TM_INSTANCE_OF))
+			? 8 /* X.681 C.4 */
+			: expr_type2uclass_value[expr->expr_type];
 		if(tt.tag_value == 0) {
 			if(expr->expr_type == ASN_TYPE_ANY
 				&& (flags & AFT_IMAGINARY_ANY))

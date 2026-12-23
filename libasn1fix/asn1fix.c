@@ -5,6 +5,7 @@
 #include <limits.h>
 
 static int check_class_name(arg_t *arg);
+static int check_instance_of_class(arg_t *arg);
 static int check_value_set_marker_first(arg_t *arg);
 
 /* Print everything to stderr */
@@ -150,6 +151,9 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
         TQ_FOR(expr, &arg.mod->members, next) {
             arg.expr = expr;
             if(check_class_name(&arg) == -1) fatals++;
+            arg.expr = expr;
+            if(asn1f_recurse_expr(&arg, check_instance_of_class) < 0)
+                fatals++;
         }
         asn1_namespace_free(arg.ns);
         arg.ns = 0;
@@ -307,6 +311,69 @@ check_class_name(arg_t *arg) {
 	      "which has no lower-case letters (X.681 7.1)",
 	      expr->Identifier, expr->_lineno);
 	return -1;
+}
+
+/*
+ * The class of INSTANCE OF is TYPE-IDENTIFIER, or has its two fields
+ * (X.681 C.1, A.2).
+ */
+static int
+is_type_identifier_class(arg_t *arg, asn1p_expr_t *cls) {
+	asn1p_expr_t *f;
+	int n = 0, id = 0, type = 0;
+
+	TQ_FOR(f, &cls->members, next) {
+		n++;
+		if(f->marker.flags != EM_NOMARK) continue;
+		if(!strcmp(f->Identifier, "&Type")) {
+			type = f->expr_type == A1TC_CLASSFIELD_TFS;
+		} else if(!strcmp(f->Identifier, "&id") && f->unique
+			  && f->expr_type == A1TC_CLASSFIELD_FTVFS
+			  && TQ_FIRST(&f->members)) {
+			arg_t carg = *arg;
+			asn1p_expr_t *t;
+			carg.mod = cls->module;
+			t = asn1f_find_terminal_type(&carg,
+						     TQ_FIRST(&f->members));
+			id = t && t->expr_type == ASN_BASIC_OBJECT_IDENTIFIER;
+		}
+	}
+	return n == 2 && id && type;
+}
+
+static int
+check_instance_of_class(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	asn1p_expr_t *cls, *target;
+	asn1p_ref_t *ref;
+	const char *name;
+	int ret = 0;
+
+	if(expr->meta_type != AMT_TYPE) return 0;
+	if(expr->expr_type == A1TC_INSTANCE) {
+		ref = asn1p_ref_clone(expr->reference);
+		if(!ref) return -1;
+	} else if((expr->_mark & TM_INSTANCE_OF)
+		  && TQ_FIRST(&expr->members)) {
+		/* "CL" of the member "CL.&id" */
+		ref = asn1p_ref_clone(TQ_FIRST(&expr->members)->reference);
+		if(!ref) return -1;
+		free(ref->components[--ref->comp_count].name);
+	} else {
+		return 0;
+	}
+	name = ref->components[ref->comp_count - 1].name;
+	target = asn1f_lookup_symbol(arg, NULL, ref);
+	cls = target ? class_of_reference_chain(arg, target) : NULL;
+	if(cls && !is_type_identifier_class(arg, cls)) {
+		FATAL("INSTANCE OF %s at line %d: the class is not "
+		      "TYPE-IDENTIFIER and does not have just its fields "
+		      "&id OBJECT IDENTIFIER UNIQUE and &Type "
+		      "(X.681 C.1, A.2)", name, expr->_lineno);
+		ret = -1;
+	}
+	asn1p_ref_free(ref);
+	return ret;
 }
 
 /*
