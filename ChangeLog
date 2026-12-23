@@ -1,4 +1,22 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): APER aligns a variable-size OCTET STRING with
+      SIZE (0..1), also extensible (X.691 17.8): TRUE, 3C between two
+      BOOLEANs was `cf 00` and is now `c0 3c`. The rule for short character
+      strings (30.5.7) was applied to it. Encoder and decoder changed:
+      earlier and new versions do not read each other's non-empty values.
+      (KNOWN-ISSUES row 627). Test: check-1830.
+    * Fixed (WIRE CHANGE): UPER no longer adds 0 bits to a BIT STRING without
+      a NamedBitList that is shorter than the lower bound of its SIZE. With
+      an extension marker it sets the extension bit and keeps the length
+      (X.691 16.6): empty, SIZE (2..5, ...), was `00` and is now `80 00`.
+      Without one (upper bound below 64K) the value is refused, as APER
+      does. Earlier decoders read the new bytes; the old bytes still decode,
+      with the added bits. (KNOWN-ISSUES row 628). Test: check-1831.
+    * Fixed (WIRE CHANGE): UPER and APER add 0 bits up to the lower bound to
+      a named-bit BIT STRING with SIZE (lb..MAX) (X.691 16.3): {a} of
+      BIT STRING { a(0) } (SIZE (3..MAX)) was `01 80` and is now `03 80`.
+      Earlier and new decoders read both forms. (KNOWN-ISSUES row 629).
+      Test: check-1832.
     * Fixed (WIRE CHANGE): an empty OCTET STRING, BIT STRING or character
       string whose length is a constrained whole number is no longer followed
       by padding in aligned PER (X.691 11.9.3.3 NOTE 2): between two BOOLEANs

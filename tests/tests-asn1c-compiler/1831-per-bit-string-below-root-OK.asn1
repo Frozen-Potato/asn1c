@@ -1,0 +1,25 @@
+-- OK: Everything is fine
+
+-- A BIT STRING without a NamedBitList keeps its length. Shorter than the
+-- lower bound of an extensible SIZE it is outside the root (X.691 16.6);
+-- without "..." it is no value of the type. A NamedBitList value gets 0 bits
+-- up to the bound (16.3). See check-1831.
+
+ModulePerBitStringBelowRoot
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1831 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	N25 ::= BIT STRING { a(0) } (SIZE (2..5, ...))
+	M25 ::= BIT STRING { a(0) } (SIZE (2..5))
+
+	T-E25 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (2..5, ...)), c BOOLEAN }
+	T-E3 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (3, ...)), c BOOLEAN }
+	T-E20 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (20, ...)), c BOOLEAN }
+	T-R25 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (2..5)), c BOOLEAN }
+	T-R3 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (3)), c BOOLEAN }
+	T-R20 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (20)), c BOOLEAN }
+	T-N25 ::= SEQUENCE { b BOOLEAN, v N25, c BOOLEAN }
+	T-M25 ::= SEQUENCE { b BOOLEAN, v M25, c BOOLEAN }
+
+END

@@ -1,0 +1,25 @@
+-- OK: Everything is fine
+
+-- A NamedBitList value gets 0 bits up to the lower bound of its SIZE (X.691
+-- 16.3), with or without an upper bound; trailing 0 bits beyond it go (16.2,
+-- 16.3). See check-1832.
+
+ModulePerNamedBitsNoUpperBound
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1832 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	Max ::= BIT STRING { a(0), f(5) } (SIZE (3..MAX))
+	Big ::= BIT STRING { a(0), f(5) } (SIZE (3..70000))
+	L20 ::= BIT STRING { a(0) } (SIZE (20..MAX))
+	Ext ::= BIT STRING { a(0) } (SIZE (3..MAX, ...))
+	Any ::= BIT STRING { a(0) }
+
+	T-Max ::= SEQUENCE { b BOOLEAN, v Max, c BOOLEAN }
+	T-Big ::= SEQUENCE { b BOOLEAN, v Big, c BOOLEAN }
+	T-L20 ::= SEQUENCE { b BOOLEAN, v L20, c BOOLEAN }
+	T-Ext ::= SEQUENCE { b BOOLEAN, v Ext, c BOOLEAN }
+	T-Any ::= SEQUENCE { b BOOLEAN, v Any, c BOOLEAN }
+	T-Plain ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (3..MAX)), c BOOLEAN }
+
+END

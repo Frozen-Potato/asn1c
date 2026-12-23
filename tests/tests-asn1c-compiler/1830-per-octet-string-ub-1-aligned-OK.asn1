@@ -1,0 +1,22 @@
+-- OK: Everything is fine
+
+-- A variable-size OCTET STRING of at most one octet is octet-aligned in
+-- aligned PER (X.691 17.8); the "aub" * b < 16 exception of 30.5.7 is for
+-- character strings only. See check-1830.
+
+ModulePerOctetStringUbOne
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1830 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	One ::= OCTET STRING (SIZE (0..1))
+
+	T-O1 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..1)), c BOOLEAN }
+	T-O1x ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..1, ...)), c BOOLEAN }
+	T-Ref ::= SEQUENCE { b BOOLEAN, v One, c BOOLEAN }
+	T-O2 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (0..2)), c BOOLEAN }
+	T-F1 ::= SEQUENCE { b BOOLEAN, v OCTET STRING (SIZE (1)), c BOOLEAN }
+	T-I1 ::= SEQUENCE { b BOOLEAN, v IA5String (SIZE (0..1)), c BOOLEAN }
+	T-B1 ::= SEQUENCE { b BOOLEAN, v BIT STRING (SIZE (0..1)), c BOOLEAN }
+
+END

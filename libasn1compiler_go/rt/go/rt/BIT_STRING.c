@@ -473,7 +473,8 @@ BIT_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
  * NamedBitList (specs->has_named_bits) all the trailing 0 bits are removed
  * (X.691 16.2, X.690 11.2.2, X.693 9.3.2, X.696 31.6). Then, only when
  * pad_to_lb is set, 0 bits are added up to the lower bound of the size
- * constraint: PER does so (X.691 16.3) and so does canonical OER (X.696
+ * constraint: PER does so (X.691 16.3, BIT_STRING__PAD_PER) and canonical OER
+ * does so where the bound is below 64K or the size is extensible (X.696
  * 31.6: the smallest encoding that satisfies the effective size constraint);
  * DER and canonical XER do not (X.690 11.2.2 removes all trailing 0 bits and
  * NOTE 1 leaves the size constraint to the decoder; X.693 9.3.2 has no
@@ -510,13 +511,14 @@ BIT_STRING__named_value(const asn_TYPE_descriptor_t *td,
     while(bits && !(st->buf[(bits - 1) >> 3] & (0x80 >> ((bits - 1) & 7))))
         bits--;
 
-    /* X.691 16.3: add 0 bits up to the lower bound of the size constraint
-     * (without an upper bound: only where 16.6 asks whether the length is
-     * within the extension root) */
+    /* X.691 16.3: add 0 bits up to the lower bound of the size constraint,
+     * with or without an upper bound. OER does not for a size without an
+     * upper bound that is not extensible. */
     if(pad_to_lb && pc
        && ((pc->size.flags & APC_CONSTRAINED)
            || ((pc->size.flags & APC_SEMI_CONSTRAINED)
-               && (pc->size.flags & APC_EXTENSIBLE)))
+               && (pad_to_lb == BIT_STRING__PAD_PER
+                   || (pc->size.flags & APC_EXTENSIBLE))))
        && pc->size.lower_bound > 0)
         lb = (size_t)pc->size.lower_bound;
 
@@ -674,7 +676,8 @@ BIT_STRING_encode_uper(const asn_TYPE_descriptor_t *td,
     BIT_STRING_t tmp;
     uint8_t *to_free;
     const BIT_STRING_t *st = BIT_STRING__named_value(
-        td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free, 1);
+        td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free,
+        BIT_STRING__PAD_PER);
     asn_enc_rval_t er;
 
     if(!st && sptr) ASN__ENCODE_FAILED;
@@ -693,7 +696,8 @@ BIT_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
     BIT_STRING_t tmp;
     uint8_t *to_free;
     const BIT_STRING_t *st = BIT_STRING__named_value(
-        td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free, 1);
+        td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free,
+        BIT_STRING__PAD_PER);
     asn_enc_rval_t er;
 
     if(!st && sptr) ASN__ENCODE_FAILED;
@@ -753,7 +757,10 @@ BIT_STRING__encode_uper_value(const asn_TYPE_descriptor_t *td,
     /* Figure out whether size lies within PER visible constraint */
 
     if(csiz->effective_bits >= 0) {
-        if((ssize_t)size_in_bits > csiz->upper_bound) {
+        /* A NamedBitList value has its 0 bits up to "lb" already (16.3);
+         * any other BIT STRING keeps its length (16.6, 16.11) */
+        if((ssize_t)size_in_bits < csiz->lower_bound
+           || (ssize_t)size_in_bits > csiz->upper_bound) {
             if(ct_extensible) {
                 csiz = &asn_DEF_BIT_STRING_constraint_size;
                 inext = 1;
@@ -780,34 +787,13 @@ BIT_STRING__encode_uper_value(const asn_TYPE_descriptor_t *td,
 	}
 
     if(csiz->effective_bits >= 0 && !inext) {
-        int add_trailer = (ssize_t)size_in_bits < csiz->lower_bound;
-        ASN_DEBUG(
-            "Encoding %" ASN_PRI_SIZE " bytes (%ld), length (in %d bits) trailer %d; actual "
-            "value %" ASN_PRI_SSIZE "",
-            st->size, (long)(size_in_bits - csiz->lower_bound),
-            csiz->effective_bits,
-            add_trailer,
-            add_trailer ? 0 : (ssize_t)size_in_bits - csiz->lower_bound);
-        ret = per_put_few_bits(
-            po, add_trailer ? 0 : (ssize_t)size_in_bits - csiz->lower_bound,
-            csiz->effective_bits);
+        ASN_DEBUG("Encoding %" ASN_PRI_SIZE " bits, length in %d bits",
+                  size_in_bits, csiz->effective_bits);
+        ret = per_put_few_bits(po, size_in_bits - csiz->lower_bound,
+                               csiz->effective_bits);
         if(ret) ASN__ENCODE_FAILED;
         ret = per_put_many_bits(po, st->buf, size_in_bits);
         if(ret) ASN__ENCODE_FAILED;
-        if(add_trailer) {
-            static const uint8_t zeros[16];
-            size_t trailing_zero_bits = csiz->lower_bound - size_in_bits;
-            while(trailing_zero_bits > 0) {
-                if(trailing_zero_bits > 8 * sizeof(zeros)) {
-                    ret = per_put_many_bits(po, zeros, 8 * sizeof(zeros));
-                    trailing_zero_bits -= 8 * sizeof(zeros);
-                } else {
-                    ret = per_put_many_bits(po, zeros, trailing_zero_bits);
-                    trailing_zero_bits = 0;
-                }
-                if(ret) ASN__ENCODE_FAILED;
-            }
-        }
         ASN__ENCODED_OK(er);
     }
 

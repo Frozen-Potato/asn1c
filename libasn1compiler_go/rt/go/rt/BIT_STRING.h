@@ -49,7 +49,10 @@ xer_type_decoder_f BIT_STRING_decode_xer;
 /* DER: a NamedBitList drops the trailing 0 bits (X.690 11.2.2) */
 der_type_encoder_f BIT_STRING_encode_der;
 
-/* Internal: the value an encoder writes (named bits trimmed); see BIT_STRING.c */
+/* Internal: the value an encoder writes (named bits trimmed); see BIT_STRING.c.
+ * pad_to_lb: 0 = trim only, 1 = add 0 bits up to the lower bound as OER does,
+ * BIT_STRING__PAD_PER = as PER does. */
+#define BIT_STRING__PAD_PER 2
 const BIT_STRING_t *BIT_STRING__named_value(
     const asn_TYPE_descriptor_t *td, const struct asn_per_constraints_s *pc,
     const BIT_STRING_t *st, BIT_STRING_t *tmp, uint8_t **to_free,

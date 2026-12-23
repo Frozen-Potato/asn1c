@@ -515,6 +515,12 @@ TESTS += check-src/check-1740.-fcompound-names.-fwide-types.-fall-defs-global.-f
 TESTS += check-src/check-1780.-fcompound-names.c
 TESTS += check-src/check-1781.c
 TESTS += check-src/check-1781.-fcompound-names.c
+TESTS += check-src/check-1830.-gen-PER.c
+TESTS += check-src/check-1830.-fcompound-names.-gen-PER.c
+TESTS += check-src/check-1831.-gen-PER.c
+TESTS += check-src/check-1831.-fcompound-names.-gen-PER.c
+TESTS += check-src/check-1832.-gen-PER.c
+TESTS += check-src/check-1832.-fcompound-names.-gen-PER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 
