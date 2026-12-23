@@ -9147,7 +9147,10 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			OUT("}\n");
 			OUT("\n");
 			OUT("/* Test default value %s */\n", asn1p_itoa(dv_int));
-			if(fits_long) {
+			if(etype == ASN_BASIC_BOOLEAN && dv_int) {
+				/* Any non-zero value of a BOOLEAN_t is TRUE */
+				OUT("return (*st == 0);\n");
+			} else if(fits_long) {
 				OUT("return (*st != %s);\n", default_c_literal(dv_int));
 			} else {
 				OUT("if(asn_INTEGER2%s64(st, &value))\n",

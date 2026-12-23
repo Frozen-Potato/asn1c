@@ -1,4 +1,9 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): a BOOLEAN DEFAULT TRUE member holding TRUE as
+      another value than 1 (the BER and OER decoders store the received octet,
+      mostly 0xff) was encoded although it equals the default. DER, PER and
+      CANONICAL-OER now leave it out (X.690 11.5, X.691 19.5, X.696 31.9)
+      (KNOWN-ISSUES row 652). Test: check-1880.
     * Fixed: asn1c crashed after "COMPONENTS OF at line N must reference a
       SEQUENCE type" (or SET) in a module with AUTOMATIC TAGS, and in an
       extension addition group with any tags. It now ends with the messages
