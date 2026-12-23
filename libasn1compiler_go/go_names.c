@@ -402,14 +402,14 @@ go_classify_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
     case GO_CONSTR_NULL:     return GLEAF_NULL;
     case GO_CONSTR_REAL: {
         /* a REAL asn1c stores as a C float (a WITH COMPONENTS constraint
-         * narrows it, asn1c_misc.c asn1c_REAL_fits) is float32 in Go */
+         * narrows it, asn1c_misc.c asn1c_REAL_storage) is float32 in Go */
         arg_t a;
         memset(&a, 0, sizeof a);
         a.asn = ctx->asn;
         a.ns = ctx->ns;
         a.expr = terminal;
         a.flags = go_compiler_flags;
-        switch(asn1c_REAL_fits(&a, terminal)) {
+        switch(asn1c_REAL_storage(&a, terminal)) {
         case RL_FITS_FLOAT32: return GLEAF_REAL32;
         case RL_NOTFIT:
             /* asn1c's C type is REAL_t under -fwide-types (asn1c_misc.c

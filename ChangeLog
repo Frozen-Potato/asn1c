@@ -1,4 +1,17 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): a type that names a REAL type and narrows its
+      values to what a C float holds (N ::= Base (WITH COMPONENTS { mantissa
+      (...), base (2), exponent (...) }) with Base ::= REAL) is a double in C
+      (REAL_t with -fwide-types) but had the descriptor of a float: the
+      decoder allocated 4 octets for the 8 octet type of a stand-alone,
+      OPTIONAL or list element N, so the program read and wrote past them,
+      and every codec wrote and read the wrong value (1.5 was sent as 0).
+      The descriptor, the constraint check and the table values now follow
+      the C type, as for the type that is named; OER still writes binary32.
+      A REAL type that is a float on its own, and the types that name it,
+      stay floats. With -fwide-types such a type compiles and works in all
+      codecs; a class field of such a type no longer stops the compiler
+      (KNOWN-ISSUES row 603). Test: check-1680.
     * Fixed: a member that names a REAL type and narrows it to what a C float
       holds (m Base (WITH COMPONENTS { mantissa (...), base (2), exponent
       (...) }) with Base ::= REAL) keeps the C type of Base. The OER encoder

@@ -135,8 +135,8 @@ typedef UnconstrainedREAL_t	 Indirect_IEEE_binary32_t;
 
 /*** <<< FUNC-DECLS [Indirect-IEEE-binary32] >>> ***/
 
+extern asn_jer_constraints_t asn_JER_type_Indirect_IEEE_binary32_constr_1;
 extern asn_TYPE_descriptor_t asn_DEF_Indirect_IEEE_binary32;
-extern const asn_REAL_specifics_t asn_SPC_Indirect_IEEE_binary32_specs_1;
 asn_struct_free_f Indirect_IEEE_binary32_free;
 asn_struct_print_f Indirect_IEEE_binary32_print;
 asn_constr_check_f Indirect_IEEE_binary32_constraint;
@@ -150,6 +150,7 @@ xer_type_encoder_f Indirect_IEEE_binary32_encode_xer;
 int
 Indirect_IEEE_binary32_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	const UnconstrainedREAL_t *st = (const UnconstrainedREAL_t *)sptr;
 	static const asn_REAL_wcomps_box_t asn_wcomps_boxes[] = {
 		{ 1, 15, -16777215, 16777215, -149, 104 }
 	};
@@ -163,7 +164,7 @@ Indirect_IEEE_binary32_constraint(const asn_TYPE_descriptor_t *td, const void *s
 	}
 	
 	
-	if(asn_REAL_wcomps_double((double)*(const float *)sptr, 1, &asn_wcomps)) {
+	if(asn_REAL_wcomps_REAL(st, &asn_wcomps)) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -179,11 +180,18 @@ Indirect_IEEE_binary32_constraint(const asn_TYPE_descriptor_t *td, const void *s
  * so here we adjust the DEF accordingly.
  */
 
+/*** <<< CTDEFS [Indirect-IEEE-binary32] >>> ***/
+
+asn_jer_constraints_t asn_JER_type_Indirect_IEEE_binary32_constr_1 CC_NOTUSED = {
+	-1,	/* No fixed size */
+	0,	/* No NAME override */
+	2,	/* ASN_JER_REAL_BASE2_ONLY, X.680 21.8 */
+	0,
+	0
+};
+
 /*** <<< STAT-DEFS [Indirect-IEEE-binary32] >>> ***/
 
-const asn_NativeReal_specifics_t asn_SPC_Indirect_IEEE_binary32_specs_1 = {
-	4	/* Use 'float' type. */
-};
 static const ber_tlv_tag_t asn_DEF_Indirect_IEEE_binary32_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (9 << 2))
 };
@@ -197,9 +205,9 @@ asn_TYPE_descriptor_t asn_DEF_Indirect_IEEE_binary32 = {
 	asn_DEF_Indirect_IEEE_binary32_tags_1,	/* Same as above */
 	sizeof(asn_DEF_Indirect_IEEE_binary32_tags_1)
 		/sizeof(asn_DEF_Indirect_IEEE_binary32_tags_1[0]), /* 1 */
-	{ 0, 0, Indirect_IEEE_binary32_constraint, 0 },
+	{ 0, 0, Indirect_IEEE_binary32_constraint, &asn_JER_type_Indirect_IEEE_binary32_constr_1 },
 	0, 0,	/* No members */
-	&asn_SPC_Indirect_IEEE_binary32_specs_1	/* Additional specs */
+	0	/* No specifics */
 };
 
 

@@ -406,7 +406,7 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
 	case ASN_BASIC_REAL:
         if((expr->expr_type == ASN_BASIC_REAL
             && (_format == TNF_CONSTYPE || !(arg->flags & A1C_USE_WIDE_TYPES)
-                || asn1c_REAL_fits(arg, expr) != RL_NOTFIT))
+                || asn1c_REAL_storage(arg, expr) != RL_NOTFIT))
            || asn1c_type_fits_long(arg, expr)) {
             switch(_format) {
 	    case TNF_CONSTYPE:
@@ -539,8 +539,12 @@ expr_get_type(arg_t *arg, asn1p_expr_t *expr) {
         return A1TC_INVALID;
 }
 
-enum asn1c_fitsfloat_e
-asn1c_REAL_fits(arg_t *arg, asn1p_expr_t *expr) {
+/*
+ * Which width OER gives the REAL type: what the constraints of this very
+ * expression allow (X.696 12.2, 12.3). It is no statement about the C type.
+ */
+static enum asn1c_fitsfloat_e
+REAL_constraint_width(arg_t *arg, asn1p_expr_t *expr) {
     asn1p_expr_type_e etype = expr_get_type(arg, expr);
     if(etype == ASN_BASIC_REAL) {
         asn1cnst_range_t *range = asn1constraint_compute_OER_range(
@@ -563,6 +567,25 @@ asn1c_REAL_fits(arg_t *arg, asn1p_expr_t *expr) {
     } else {
         return 0;
     }
+}
+
+/*
+ * Which C storage the REAL has: the C type, the specifics of the descriptor
+ * and the code that reads and writes the value all follow the FIRST definition
+ * of the REAL, the one that is no reference: a type that names a REAL type
+ * has the C type of that type, also if its own constraints narrow the values
+ * to what a float holds (N ::= Base (WITH COMPONENTS {...}) is a double when
+ * Base ::= REAL), and a type that names a float one stays a float.
+ * RL_FITS_FLOAT32: a float, RL_FITS_DOUBLE64: a double, RL_NOTFIT: a double,
+ * or REAL_t with -fwide-types. Zero: no REAL.
+ */
+enum asn1c_fitsfloat_e
+asn1c_REAL_storage(arg_t *arg, asn1p_expr_t *expr) {
+    asn1p_expr_t *terminal =
+        asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+    if(terminal && terminal->expr_type == ASN_BASIC_REAL)
+        return REAL_constraint_width(arg, terminal);
+    return REAL_constraint_width(arg, expr);
 }
 
 /* Only while emitting one constant list. Index 1 if all fit int32_t. */

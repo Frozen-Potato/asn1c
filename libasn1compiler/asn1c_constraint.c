@@ -2673,10 +2673,10 @@ real_storage_fits(arg_t *arg) {
 					expr->reference));
 		}
 		if(tmp.expr)
-			return asn1c_REAL_fits(&tmp, tmp.expr);
+			return asn1c_REAL_storage(&tmp, tmp.expr);
 	}
 
-	return asn1c_REAL_fits(arg, expr);
+	return asn1c_REAL_storage(arg, expr);
 }
 
 static asn1p_expr_type_e

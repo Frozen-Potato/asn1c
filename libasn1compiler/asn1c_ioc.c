@@ -266,7 +266,7 @@ enum ioc_real_kind { IOC_REAL_STRUCT, IOC_REAL_DOUBLE, IOC_REAL_FLOAT };
 static enum ioc_real_kind
 ioc_real_kind(arg_t *arg, const struct asn1p_ioc_cell_s *cell) {
     asn1p_expr_t *ft = ioc_cell_repr_type(cell);
-    enum asn1c_fitsfloat_e fits = asn1c_REAL_fits(arg, ft);
+    enum asn1c_fitsfloat_e fits = asn1c_REAL_storage(arg, ft);
     if(fits == RL_FITS_FLOAT32) return IOC_REAL_FLOAT;
     if(!(arg->flags & A1C_USE_WIDE_TYPES) || fits != RL_NOTFIT)
         return IOC_REAL_DOUBLE;

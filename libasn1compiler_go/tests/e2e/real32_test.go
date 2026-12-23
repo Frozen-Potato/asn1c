@@ -239,3 +239,38 @@ func TestReal32NarrowedNamedMember(t *testing.T) {
 		}
 	}
 }
+
+// A type that names a REAL and narrows it is a double: the descriptor read
+// and wrote four octets of it, so 1.5 was sent as 0 and the decoder
+// allocated too little (KNOWN-ISSUES row 603).
+func TestReal32NamedNarrowedType(t *testing.T) {
+	for _, v := range []float64{1.5, -2.25, float64(r32Max)} {
+		o := r32.RsB(v)
+		in := &r32.RsNN{M: r32.RsB(v), O: &o,
+			L: r32.RsNNL{r32.RsB(v), r32.RsB(-v)}}
+		b, err := in.Encode()
+		if err != nil {
+			t.Fatalf("%v: %v", v, err)
+		}
+		got, err := r32.DecodeRsNN(b)
+		if err != nil || !reflect.DeepEqual(got, in) {
+			t.Fatalf("%v: % x -> %+v, %v", v, b, got, err)
+		}
+		if bin := os.Getenv("ASN1CGO_C_CONVERTER"); bin != "" {
+			x := strconv.FormatFloat(v, 'g', -1, 64)
+			y := strconv.FormatFloat(-v, 'g', -1, 64)
+			cb := convPDU(t, bin, "RsNN", []byte("<RsNN><m>"+x+
+				"</m><o>"+x+"</o><l><RsNT2>"+x+"</RsNT2><RsNT2>"+y+
+				"</RsNT2></l></RsNN>"), "-ixer", "-oaper")
+			if !bytes.Equal(cb, b) {
+				t.Errorf("%v: C APER % x != Go % x", v, cb, b)
+			}
+		}
+	}
+	// not a value of binary32
+	for _, v := range []float64{0.1, 1e300} {
+		if _, err := (&r32.RsNN{M: r32.RsB(v)}).Encode(); err == nil {
+			t.Errorf("RsNN: encoded %v, want a constraint failure", v)
+		}
+	}
+}

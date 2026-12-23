@@ -47,4 +47,15 @@ RsNB ::= SEQUENCE {
     o RsB (WITH COMPONENTS { mantissa (-16777215..16777215),
         base (2), exponent (-100..100) }) OPTIONAL }
 
+-- A type that names a REAL type and narrows it is a double in C, with the
+-- descriptor of a double, also as a stand-alone value, an OPTIONAL member and
+-- a list element (KNOWN-ISSUES row 603)
+RsNT ::= RsB (WITH COMPONENTS { mantissa (-16777215..16777215),
+        base (2), exponent (-100..100) })
+RsNT2 ::= RsNT
+RsNN ::= SEQUENCE {
+    m RsNT,
+    o RsNT OPTIONAL,
+    l SEQUENCE OF RsNT2 }
+
 END

@@ -146,7 +146,6 @@ typedef UnconstrainedREAL_t	 Indirect_IEEE_binary32_t;
 /*** <<< FUNC-DECLS [Indirect-IEEE-binary32] >>> ***/
 
 extern asn_TYPE_descriptor_t asn_DEF_Indirect_IEEE_binary32;
-extern const asn_NativeReal_specifics_t asn_SPC_Indirect_IEEE_binary32_specs_1;
 asn_struct_free_f Indirect_IEEE_binary32_free;
 asn_struct_print_f Indirect_IEEE_binary32_print;
 asn_constr_check_f Indirect_IEEE_binary32_constraint;
@@ -175,7 +174,7 @@ Indirect_IEEE_binary32_constraint(const asn_TYPE_descriptor_t *td, const void *s
 	}
 	
 	
-	if(asn_REAL_wcomps_double((double)*(const float *)sptr, 1, &asn_wcomps)) {
+	if(asn_REAL_wcomps_double(*(const double *)sptr, 0, &asn_wcomps)) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -199,9 +198,6 @@ static asn_oer_constraints_t asn_OER_type_Indirect_IEEE_binary32_constr_1 CC_NOT
 
 /*** <<< STAT-DEFS [Indirect-IEEE-binary32] >>> ***/
 
-const asn_NativeReal_specifics_t asn_SPC_Indirect_IEEE_binary32_specs_1 = {
-	4	/* Use 'float' type. */
-};
 static const ber_tlv_tag_t asn_DEF_Indirect_IEEE_binary32_tags_1[] = {
 	(ASN_TAG_CLASS_UNIVERSAL | (9 << 2))
 };
@@ -217,7 +213,7 @@ asn_TYPE_descriptor_t asn_DEF_Indirect_IEEE_binary32 = {
 		/sizeof(asn_DEF_Indirect_IEEE_binary32_tags_1[0]), /* 1 */
 	{ &asn_OER_type_Indirect_IEEE_binary32_constr_1, 0, Indirect_IEEE_binary32_constraint, 0 },
 	0, 0,	/* No members */
-	&asn_SPC_Indirect_IEEE_binary32_specs_1	/* Additional specs */
+	0	/* No specifics */
 };
 
 

@@ -1470,7 +1470,7 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		|| (fe->expr_type == ASN_BASIC_INTEGER
 		    && asn1c_type_fits_long(arg, fe) == FL_FITS_UNSIGN)
 		|| (fe->expr_type == ASN_BASIC_REAL
-		    && asn1c_REAL_fits(arg, fe) == RL_FITS_FLOAT32)
+		    && asn1c_REAL_storage(arg, fe) == RL_FITS_FLOAT32)
 		|| asn1c_inline_real_base10(arg, fe)
 		/* the member's own constraint (CL.&real (...)) */
 		|| (fe->expr_type == ASN_BASIC_REAL && memb->constraints
@@ -1579,7 +1579,7 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 		&& asn1c_type_fits_long(arg, memb) == FL_FITS_UNSIGN)
 	/* A float-narrowed REAL likewise (NativeReal with specifics). */
 	|| (memb->expr_type == ASN_BASIC_REAL
-		&& asn1c_REAL_fits(arg, memb) == RL_FITS_FLOAT32)
+		&& asn1c_REAL_storage(arg, memb) == RL_FITS_FLOAT32)
 	/* and one of base 10 values only */
 	|| asn1c_inline_real_base10(arg, memb)
 	/* a named-bit BIT STRING with a size lower bound likewise */
@@ -3282,7 +3282,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	 * type's descriptor; only an inline REAL gets its own.
 	 */
 	|| ((!arg->embed || expr->expr_type == ASN_BASIC_REAL)
-		&& asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32)
+		&& asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
 	)
 		etd_spec = ETD_HAS_SPECIFICS;
 	else
@@ -3380,7 +3380,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
      * By default, NativeReal is double. We only override this if
      * (OER) constraints suggested that we may use float.
      */
-	if(asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32) {
+	if(asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32) {
 		if(!(expr->_type_referenced)) OUT("static ");
 		OUT("const asn_NativeReal_specifics_t asn_SPC_%s_specs_%d = {\n",
 			MKID(expr), expr->_type_unique_index);
@@ -4430,7 +4430,7 @@ real_base2_only(arg_t *arg, asn1p_expr_t *expr, const asn1cnst_real_set_t *rs) {
 	if(!(arg->flags & A1C_USE_WIDE_TYPES) || rs->universe || rs->n_boxes <= 0)
 		return 0;
 	/* only a REAL held as REAL_t reads the text of XER */
-	if(asn1c_REAL_fits(arg, expr) != RL_NOTFIT)
+	if(asn1c_REAL_storage(arg, expr) != RL_NOTFIT)
 		return 0;
 	for(b = 0; b < rs->n_boxes; b++)
 		if(rs->box[b].bases != ASN1CNST_REAL_BASE2)
@@ -4666,7 +4666,7 @@ asn1c_real_base10(arg_t *arg, asn1p_expr_t *expr) {
 	   || expr_get_type(arg, expr) != ASN_BASIC_REAL)
 		return 0;
 	/* (a float is chosen for base 2 values only) */
-	switch(asn1c_REAL_fits(arg, expr)) {
+	switch(asn1c_REAL_storage(arg, expr)) {
 	case RL_FITS_FLOAT32:
 		return 0;
 	case RL_NOTFIT:
@@ -4716,7 +4716,7 @@ asn1c_type_has_inline_desc(arg_t *arg, asn1p_expr_t *expr) {
 	       || (expr->expr_type == ASN_BASIC_INTEGER
 		   && asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN)
 	       || (expr->expr_type == ASN_BASIC_REAL
-		   && asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32)
+		   && asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
 	       /* its encoders need to know that the base is 10 (row 572) */
 	       || asn1c_inline_real_base10(arg, expr)
 	       /* its decoders need the size lower bound (row 545) */
@@ -7433,7 +7433,7 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 		goto out;
 	}
 	wide = (arg->flags & A1C_USE_WIDE_TYPES)
-		&& asn1c_REAL_fits(arg, term) == RL_NOTFIT;
+		&& asn1c_REAL_storage(arg, term) == RL_NOTFIT;
 	m = strtod(mt, &endp);
 	mlen = strlen(mt);
 	/* the exponent as the text of an integer of any length */
@@ -7695,7 +7695,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 				dn = strtod(tmp, NULL);
 				dc = asn1p_value_real_clamp(tmp, dn);
 				if(dc != dn && !((arg->flags & A1C_USE_WIDE_TYPES)
-				   && asn1c_REAL_fits(arg, term) == RL_NOTFIT)) {
+				   && asn1c_REAL_storage(arg, term) == RL_NOTFIT)) {
 					free(tmp);
 					return xd_fail_fatal(path, "the REAL value is out of "
 						"the range of a double; -fwide-types holds it");
@@ -8039,7 +8039,7 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 	case ASN_BASIC_REAL: {
 		double d;
 		if((arg->flags & A1C_USE_WIDE_TYPES)
-		   && asn1c_REAL_fits(arg, expr) == RL_NOTFIT)
+		   && asn1c_REAL_storage(arg, expr) == RL_NOTFIT)
 		{
 			char *et = NULL;
 			int r = default_real_value_ex(dv, &d, NULL, NULL, NULL, &et, why);
@@ -11144,7 +11144,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 		|| (expr->expr_type == ASN_BASIC_INTEGER
 			&& asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN)
 		|| (expr->expr_type == ASN_BASIC_REAL
-			&& asn1c_REAL_fits(arg, expr) == RL_FITS_FLOAT32)
+			&& asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
 		|| asn1c_inline_real_base10(arg, expr)
 		|| asn1c_inline_named_bits_padded(arg, expr);
 	if(C99_MODE) OUT(".tag_mode = ");
