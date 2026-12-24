@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <errno.h>
+#include <stddef.h>
 #include <assert.h>
 
 #include "asn1parser.h"
@@ -62,6 +63,8 @@ extern int asn1p_as_pointer;
 static struct AssignedIdentifier *saved_aid;
 
 static asn1p_value_t *_convert_bitstring2binary(char *str, int base);
+static int check_version_number(const asn1p_expr_t *list,
+				asn1c_integer_t number);
 static void _fixup_anonymous_identifier(asn1p_expr_t *expr);
 static int wsyntx_reserved_word(const char *word);
 
@@ -390,6 +393,8 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %type	<a_expr>		ComponentType
 %type	<a_expr>		AlternativeTypeLists
 %type	<a_expr>		AlternativeType
+%type	<a_expr>		AlternativeGroupTypes
+%type	<a_int>			optVersionNumber
 %type	<a_expr>		UniverationList
 %type	<a_expr>		Enumerations
 %type	<a_expr>		NamedBitList
@@ -1205,15 +1210,27 @@ ComponentTypeLists:
 	}
 	| ComponentTypeLists ',' ComponentType {
 		$$ = $1;
+		if($3->expr_type != A1TC_EXTENSIBLE
+		   && check_version_number($$, -1))
+			YYABORT;
 		asn1p_expr_add($$, $3);
 	}
-	| ComponentTypeLists ',' TOK_VBracketLeft ComponentTypeLists TOK_VBracketRight {
+	| ComponentTypeLists ',' TOK_VBracketLeft optVersionNumber ComponentTypeLists TOK_VBracketRight {
 		$$ = $1;
-		$4->meta_type = AMT_TYPE;
-		$4->expr_type = ASN_CONSTR_SEQUENCE;
-		$4->marker.flags |= EM_OPTIONAL;
-		asn1p_expr_add($$, $4);
+		if(check_version_number($$, $4))
+			YYABORT;
+		$5->meta_type = AMT_TYPE;
+		$5->expr_type = ASN_CONSTR_SEQUENCE;
+		$5->marker.flags |= EM_OPTIONAL;
+		$5->ext_version = $4 < 0 ? -1 : $4;
+		asn1p_expr_add($$, $5);
 	}
+	;
+
+/* The "VersionNumber" of a [[ ]] group, -1 when there is none */
+optVersionNumber:
+	{ $$ = -1; }
+	| TOK_number ':' { $$ = $1; }
 	;
 
 ComponentType:
@@ -1252,6 +1269,53 @@ AlternativeTypeLists:
 	}
 	| AlternativeTypeLists ',' AlternativeType {
 		$$ = $1;
+		if($3->expr_type != A1TC_EXTENSIBLE
+		   && check_version_number($$, -1))
+			YYABORT;
+		asn1p_expr_add($$, $3);
+	}
+	/*
+	 * X.680 29.1: the brackets of a CHOICE only group alternatives for
+	 * the reader, each of which stays an alternative of the CHOICE.
+	 */
+	| AlternativeTypeLists ',' TOK_VBracketLeft optVersionNumber AlternativeGroupTypes TOK_VBracketRight {
+		asn1p_expr_t *m;
+		$$ = $1;
+		if($$->ext_markers != 1) {
+			fprintf(stderr, "ERROR: a [[ ]] group of a CHOICE at "
+				"line %d is not among the extension additions "
+				"(X.680 29.1)\n", $5->_lineno);
+			YYABORT;
+		}
+		if(check_version_number($$, $4))
+			YYABORT;
+		while((m = TQ_REMOVE(&($5->members), next))) {
+			m->ext_version = $4 < 0 ? 0 : $4;
+			asn1p_expr_add($$, m);
+		}
+		asn1p_expr_free($5);
+	}
+	;
+
+AlternativeGroupTypes:
+	AlternativeType {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		if($1->expr_type == A1TC_EXTENSIBLE) {
+			fprintf(stderr, "ERROR: \"...\" in a [[ ]] group at "
+				"line %d (X.680 29.1)\n", $1->_lineno);
+			YYABORT;
+		}
+		$$->_lineno = $1->_lineno;
+		asn1p_expr_add($$, $1);
+	}
+	| AlternativeGroupTypes ',' AlternativeType {
+		$$ = $1;
+		if($3->expr_type == A1TC_EXTENSIBLE) {
+			fprintf(stderr, "ERROR: \"...\" in a [[ ]] group at "
+				"line %d (X.680 29.1)\n", $3->_lineno);
+			YYABORT;
+		}
 		asn1p_expr_add($$, $3);
 	}
 	;
@@ -3307,6 +3371,53 @@ _fixup_anonymous_identifier(asn1p_expr_t *expr) {
 	fprintf(stderr, "NOTE: Assigning temporary identifier \"%s\". "
 			"Name clash may occur later.\n",
 		expr->Identifier);
+}
+
+/* The last member of a list, or NULL, without a walk through it */
+static const asn1p_expr_t *
+last_member(const asn1p_expr_t *list) {
+	if(!TQ_FIRST(&(list->members))) return NULL;
+	/* tq_tail is the address of the tq_next of the last one */
+	return (const asn1p_expr_t *)((const char *)list->members.tq_tail
+		- offsetof(asn1p_expr_t, next.tq_next));
+}
+
+/*
+ * A component or alternative is about to be added to `list`, a [[ ]] group
+ * with the version number `number`, or (-1) without one. The number is at
+ * least two and greater than the one before, and the additions of a list
+ * that uses numbers are all numbered groups (X.680 25.16). All members were
+ * checked when they were added, so that the last one tells it for all; do not
+ * walk the list here, it may have 100000 members.
+ */
+static int
+check_version_number(const asn1p_expr_t *list, asn1c_integer_t number) {
+	const asn1p_expr_t *last = last_member(list);
+	const char *error = NULL;
+
+	if(list->ext_markers != 1) {
+		if(number >= 0)
+			error = "a version number outside the extension "
+				"additions";
+	} else if(number >= 0 && number < 2) {
+		error = "a version number is less than 2";
+	} else if(!last || last->expr_type == A1TC_EXTENSIBLE) {
+		/* the first of the extension additions */
+	} else if(number < 0) {
+		if(last->ext_version > 0)
+			error = "an extension addition without a version number "
+				"follows one with a version number";
+	} else if(last->ext_version <= 0) {
+		error = "a version number follows an extension addition "
+			"without one";
+	} else if(last->ext_version >= number) {
+		error = "the version number is not greater than the one "
+			"before";
+	}
+	if(!error) return 0;
+	fprintf(stderr, "ERROR: %s at line %d (X.680 25.16)\n", error,
+		asn1p_lineno);
+	return -1;
 }
 
 static int

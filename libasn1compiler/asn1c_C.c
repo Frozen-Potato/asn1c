@@ -2659,6 +2659,40 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	return def_failed ? -1 : 0;
 } /* _CHOICE_def() */
 
+/*
+ * What the macro of the value `expr` of the type `type` stands for: the value
+ * as that type. With -fwide-types the type may be the struct INTEGER_t (or
+ * ENUMERATED_t), which nothing can be cast to: the macro is the integer
+ * constant alone, or, for a value beyond 64 bits, which no C constant holds,
+ * the string of its decimal digits.
+ */
+static void
+emit_value_macro_body(arg_t *arg, asn1p_expr_t *type, asn1p_expr_t *expr) {
+	asn1c_integer_t v = expr->value->value.v_integer;
+	arg_t tmp = *arg;
+	const char *lit;
+
+	tmp.expr = type;
+	if(!(arg->flags & A1C_USE_WIDE_TYPES)
+	   || asn1c_type_fits_long(&tmp, type) != FL_NOTFIT) {
+		OUT("((%s)", asn1c_type_name(arg, expr, TNF_CTYPE));
+		OUT("%s)\n", asn1p_c_literal(v));
+		return;
+	}
+
+	if(v >= (asn1c_integer_t)(-9223372036854775807LL - 1)
+	   && (v <= (asn1c_integer_t)9223372036854775807LL
+	       || v <= (asn1c_integer_t)18446744073709551615ULL)) {
+		OUT("(%s)\n", asn1p_c_literal(v));
+		return;
+	}
+
+	/* asn1p_itoa() writes a U after a large value */
+	lit = asn1p_itoa(v);
+	OUT("\"%.*s\"\t/* beyond 64 bits */\n",
+	    (int)strspn(lit, "-0123456789"), lit);
+}
+
 int
 asn1c_lang_C_type_REFERENCE_Value(arg_t *arg) {
 	arg_t tmp = *arg;
@@ -2683,11 +2717,11 @@ asn1c_lang_C_type_REFERENCE_Value(arg_t *arg) {
 	if((ref_type->expr_type == ASN_BASIC_INTEGER) ||
 		(ref_type->expr_type == ASN_BASIC_ENUMERATED)) {
 		const char *value = c_name(arg).base_name;
-		const char *tail = asn1c_value_name_tail(value);
+		const char *tail = asn1c_value_name_tail(value, ref_type,
+							 arg->flags);
 		OUT("#define %s_", MKID(ref_type));
 		OUT("%s%s\t", value, tail);
-		OUT("((%s)", asn1c_type_name(arg, expr, TNF_CTYPE));
-		OUT("%s)\n", asn1p_c_literal(expr->value->value.v_integer));
+		emit_value_macro_body(arg, ref_type, expr);
 	}
 
 	REDIR(saved_target);
@@ -5280,15 +5314,15 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 			MKID(expr), expr->_type_unique_index);
 		if(expr->_mark & TM_PERFROMFN) {
 			OUT("\treturn permitted_alphabet_v2c_%d(value);\n",
-				expr->_type_unique_index);
+				asn1c_static_index(arg, expr, "v2c", 0));
 		} else {
 			OUT("\tif(value >= sizeof(permitted_alphabet_table_%d)/"
 				"sizeof(permitted_alphabet_table_%d[0]))\n",
-				expr->_type_unique_index,
-				expr->_type_unique_index);
+				asn1c_static_index(arg, expr, "table", 0),
+				asn1c_static_index(arg, expr, "table", 0));
 			OUT("\t\treturn -1;\n");
 			OUT("\treturn permitted_alphabet_table_%d[value] - 1;\n",
-				expr->_type_unique_index);
+				asn1c_static_index(arg, expr, "table", 0));
 		}
 		OUT("}\n");
 
@@ -5296,15 +5330,15 @@ emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx) {
 			MKID(expr), expr->_type_unique_index);
 		if(expr->_mark & TM_PERFROMFN) {
 			OUT("\treturn permitted_alphabet_c2v_%d(code);\n",
-				expr->_type_unique_index);
+				asn1c_static_index(arg, expr, "v2c", 0));
 		} else {
 			OUT("\tif(code >= sizeof(permitted_alphabet_code2value_%d)/"
 				"sizeof(permitted_alphabet_code2value_%d[0]))\n",
-				expr->_type_unique_index,
-				expr->_type_unique_index);
+				asn1c_static_index(arg, expr, "code2value", 0),
+				asn1c_static_index(arg, expr, "code2value", 0));
 			OUT("\t\treturn -1;\n");
 			OUT("\treturn permitted_alphabet_code2value_%d[code];\n",
-				expr->_type_unique_index);
+				asn1c_static_index(arg, expr, "code2value", 0));
 		}
 		OUT("}\n");
 
@@ -5514,10 +5548,10 @@ try_inline_blob_default(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_type_e etype,
 		const char *pv = asn1f_printable_value(dv);
 		if(C99_MODE) OUT(".default_value_cmp = ");
 		OUT("&asn_DFL_%d_cmp,\t/* Compare DEFAULT %s */\n",
-			expr->_type_unique_index, pv);
+			asn1c_static_index(arg, expr, "DFL", 0), pv);
 		if(C99_MODE) OUT(".default_value_set = ");
 		OUT("&asn_DFL_%d_set,\t/* Set DEFAULT %s */\n",
-			expr->_type_unique_index, pv);
+			asn1c_static_index(arg, expr, "DFL", 0), pv);
 		return 1;
 	}
 	REDIR(OT_STAT_DEFS);
@@ -5535,7 +5569,7 @@ try_inline_blob_default(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_type_e etype,
 	} while(0)
 
 	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	EMIT_DEFV();
 	OUT("const %s *st = sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
@@ -5569,7 +5603,7 @@ try_inline_blob_default(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_type_e etype,
 	OUT("}\n");
 
 	OUT("static int asn_DFL_%d_set(void **sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	EMIT_DEFV();
 	OUT("%s *st = *sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
@@ -8381,10 +8415,10 @@ static void
 default_callbacks_ref(arg_t *arg, asn1p_expr_t *expr, const char *pv) {
 	if(C99_MODE) OUT(".default_value_cmp = ");
 	OUT("&asn_DFL_%d_cmp,\t/* Compare DEFAULT %s */\n",
-		expr->_type_unique_index, pv);
+		asn1c_static_index(arg, expr, "DFL", 0), pv);
 	if(C99_MODE) OUT(".default_value_set = ");
 	OUT("&asn_DFL_%d_set,\t/* Set DEFAULT %s */\n",
-		expr->_type_unique_index, pv);
+		asn1c_static_index(arg, expr, "DFL", 0), pv);
 }
 
 /*
@@ -8403,7 +8437,7 @@ try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	REDIR(OT_STAT_DEFS);
 
 	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("if(!sptr) {\n");
 	OUT("\treturn -1; /* No value is not a default value */\n");
@@ -8414,7 +8448,7 @@ try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("}\n");
 
 	OUT("static int asn_DFL_%d_set(void **sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("%s *st = *sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
 	OUT("\n");
@@ -8548,7 +8582,7 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	REDIR(OT_STAT_DEFS);
 
 	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("const %s *st = sptr;\n", ctype);
 	if(!dec10 && !exact2) OUT("double v;\n");
@@ -8608,7 +8642,7 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("}\n");
 
 	OUT("static int asn_DFL_%d_set(void **sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("%s *st = *sptr;\n", ctype);
 	if(!dec10 && !exact2 && (d != d || d > 1.7976931348623157e308
@@ -8698,7 +8732,7 @@ try_inline_namedbit_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	REDIR(OT_STAT_DEFS);
 
 	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	if(sig) {
 		OUT("static const uint8_t defv[] = { ");
@@ -8735,7 +8769,7 @@ try_inline_namedbit_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("}\n");
 
 	OUT("static int asn_DFL_%d_set(void **sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("static const uint8_t defv[] = { ");
 	for(i = 0; i < nbytes; i++) OUT("0x%02x, ", buf[i]);
@@ -8791,7 +8825,7 @@ try_inline_oid_default(arg_t *arg, asn1p_expr_t *expr, int relative, int out) {
 	REDIR(OT_STAT_DEFS);
 
 	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("static const asn_oid_arc_t defv[] = { ");
 	for(i = 0; i < n; i++) OUT("%uU, ", (unsigned)arcs[i]);
@@ -8812,7 +8846,7 @@ try_inline_oid_default(arg_t *arg, asn1p_expr_t *expr, int relative, int out) {
 	OUT("}\n");
 
 	OUT("static int asn_DFL_%d_set(void **sptr) {\n",
-		expr->_type_unique_index);
+		asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("static const asn_oid_arc_t defv[] = { ");
 	for(i = 0; i < n; i++) OUT("%uU, ", (unsigned)arcs[i]);
@@ -8967,7 +9001,7 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 
 	REDIR(OT_STAT_DEFS);
 	emit_constructed_default_decl(arg, complex_type, dsc);
-	OUT("static int asn_DFL_%d_set(void **sptr) {\n", expr->_type_unique_index);
+	OUT("static int asn_DFL_%d_set(void **sptr) {\n", asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("/* DEFAULT %s */\n", pv);
 	OUT("static const char lit[] =\n");
@@ -9000,7 +9034,7 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	INDENT(-1);
 	OUT("}\n");
 
-	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n", expr->_type_unique_index);
+	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n", asn1c_static_index(arg, expr, "DFL", 0));
 	INDENT(+1);
 	OUT("void *dv = 0;\n");
 	OUT("int r;\n");
@@ -9008,7 +9042,7 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("if(!sptr) {\n");
 	OUT("\treturn -1; /* No value is not a default value */\n");
 	OUT("}\n");
-	OUT("if(asn_DFL_%d_set(&dv)) {\n", expr->_type_unique_index);
+	OUT("if(asn_DFL_%d_set(&dv)) {\n", asn1c_static_index(arg, expr, "DFL", 0));
 	OUT("\tASN_STRUCT_FREE(%s, dv);\n", dsc);
 	OUT("\treturn -1;\n");
 	OUT("}\n");
@@ -9111,13 +9145,13 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		if(!out) {
             if(C99_MODE) OUT(".default_value_cmp = ");
 			OUT("&asn_DFL_%d_cmp_%s,",
-				expr->_type_unique_index,
+				asn1c_static_index(arg, expr, default_name_suffix(dv_int), 0),
 				default_name_suffix(dv_int));
             OUT("\t/* Compare DEFAULT %s */\n",
 				asn1p_itoa(dv_int));
             if(C99_MODE) OUT(".default_value_set = ");
 			OUT("&asn_DFL_%d_set_%s,",
-				expr->_type_unique_index,
+				asn1c_static_index(arg, expr, default_name_suffix(dv_int), 0),
 				default_name_suffix(dv_int));
             OUT("\t/* Set DEFAULT %s */\n",
 				asn1p_itoa(dv_int));
@@ -9126,7 +9160,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		REDIR(OT_STAT_DEFS);
 
 		OUT("static int asn_DFL_%d_cmp_%s(const void *sptr) {\n",
-			expr->_type_unique_index,
+			asn1c_static_index(arg, expr, default_name_suffix(dv_int), 0),
 			default_name_suffix(dv_int));
 		INDENT(+1);
 		if(!fits_long && !fits_int64)
@@ -9164,7 +9198,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		OUT("}\n");
 
 		OUT("static int asn_DFL_%d_set_%s(void **sptr) {\n",
-			expr->_type_unique_index,
+			asn1c_static_index(arg, expr, default_name_suffix(dv_int), 0),
 			default_name_suffix(dv_int));
 		INDENT(+1);
 		if(!fits_long && !fits_int64)
@@ -9243,18 +9277,18 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		if(!out) {
             if(C99_MODE) OUT(".default_value_cmp = ");
 			OUT("&asn_DFL_%d_cmp,\t/* Compare DEFAULT \"%s\" */\n",
-				expr->_type_unique_index,
+				asn1c_static_index(arg, expr, "DFL", 0),
 				expr->marker.default_value->value.string.buf);
             if(C99_MODE) OUT(".default_value_set = ");
 			OUT("&asn_DFL_%d_set,\t/* Set DEFAULT \"%s\" */\n",
-				expr->_type_unique_index,
+				asn1c_static_index(arg, expr, "DFL", 0),
 				expr->marker.default_value->value.string.buf);
 			return 1;
 		}
 		REDIR(OT_STAT_DEFS);
 
         OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n",
-            expr->_type_unique_index);
+            asn1c_static_index(arg, expr, "DFL", 0));
         INDENT(+1);
         emit_default_string_value(arg, etype, expr->marker.default_value);
         OUT("const %s *st = sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
@@ -9283,7 +9317,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		OUT("}\n");
 
         OUT("static int asn_DFL_%d_set(void **sptr) {\n",
-            expr->_type_unique_index);
+            asn1c_static_index(arg, expr, "DFL", 0));
         INDENT(+1);
 		emit_default_string_value(arg, etype, expr->marker.default_value);
 		OUT("%s *st = *sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
@@ -9409,7 +9443,7 @@ emit_selector_default_decls(arg_t *arg, asn1p_expr_t *memb) {
     int decl;
     if(!selector_dynamic_default(arg, memb, dsc, sizeof(dsc), &decl)) return;
     emit_constructed_default_decl(arg, decl, dsc);
-    OUT("static int asn_DFL_%d_set(void **sptr);\n", memb->_type_unique_index);
+    OUT("static int asn_DFL_%d_set(void **sptr);\n", asn1c_static_index(arg, memb, "DFL", 0));
 }
 
 /* Free the default value that emit_selector_default_or_absent() made */
@@ -9450,7 +9484,7 @@ emit_selector_default_or_absent(arg_t *arg, asn1p_expr_t *memb) {
             OUT("if(!memb_ptr) {\n");
             INDENT(+1);
             OUT("if(asn_DFL_%d_set(&dfl_ptr)) {\n",
-                memb->_type_unique_index);
+                asn1c_static_index(arg, memb, "DFL", 0));
             OUT("\tif(dfl_ptr) ASN_STRUCT_FREE(%s, dfl_ptr);\n", dsc);
             OUT("\tresult.id_absent = 1;\n");
             OUT("\treturn result;\n");

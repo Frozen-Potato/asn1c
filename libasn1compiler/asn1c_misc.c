@@ -921,6 +921,61 @@ asn1c_at_resolve(const asn1p_expr_t *om, const char *at, asn1c_at_res_t *r,
 }
 
 const char *
-asn1c_value_name_tail(const char *value) {
-	return strcmp(value, "t") == 0 ? "_" : "";
+asn1c_value_name_tail(const char *value, const asn1p_expr_t *type,
+		      unsigned flags) {
+	if(strcmp(value, "t") == 0) return "_";
+	/* X_constraint is a function only of a constrained type */
+	if(strcmp(value, "constraint") == 0 && type->combined_constraints
+	   && !(flags & A1C_NO_CONSTRAINTS))
+		return "_";
+	return "";
+}
+
+/*
+ * The components of a type written in an object were never numbered (they
+ * all have index 0), so two of them in one file could name their helpers
+ * alike. The first keeps the number 0, a later one gets a number that no
+ * type has. Numbered types keep their numbers.
+ */
+struct static_name {
+	const void *unit;	/* the output file */
+	unsigned long serial;	/* of the expression */
+	char *kind;
+	int k;
+	int index;
+};
+
+int
+asn1c_static_index(const arg_t *arg, const asn1p_expr_t *expr,
+		   const char *kind, int k) {
+	static struct static_name *list;
+	static size_t count, size;
+	static int next_index = 2000000;
+	int taken = 0;
+	size_t i;
+
+	if(expr->_type_unique_index) return expr->_type_unique_index;
+
+	for(i = 0; i < count; i++) {
+		const struct static_name *o = &list[i];
+		if(o->unit != arg->target || o->k != k
+		   || strcmp(o->kind, kind))
+			continue;
+		if(o->serial == expr->serial) return o->index;
+		if(o->index == 0) taken = 1;
+	}
+	if(count == size) {
+		size_t ns = size ? size * 2 : 16;
+		struct static_name *nl = realloc(list, ns * sizeof(*nl));
+		if(!nl) return 0;
+		list = nl;
+		size = ns;
+	}
+	list[count].kind = strdup(kind);
+	if(!list[count].kind) return 0;
+	list[count].unit = arg->target;
+	list[count].serial = expr->serial;
+	list[count].k = k;
+	list[count].index = taken ? next_index++ : 0;
+	return list[count++].index;
 }

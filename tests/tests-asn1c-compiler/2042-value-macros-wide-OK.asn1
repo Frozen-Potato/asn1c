@@ -1,0 +1,31 @@
+
+-- OK: Everything is fine
+
+-- With -fwide-types: the macro of a value of a type that is the struct
+-- INTEGER_t or ENUMERATED_t is the constant alone, or the string of its
+-- digits beyond 64 bits; a value named "constraint" is V_constraint_.
+
+ModuleValueMacrosWide
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2042 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	V ::= INTEGER
+	small V ::= 128
+	neg V ::= -1
+	min64 V ::= -9223372036854775808
+	max64 V ::= 18446744073709551615
+	past64 V ::= 18446744073709551616
+	big V ::= -123456789012345678901234567890
+
+	A ::= INTEGER (0..255)
+	three A ::= 3
+	constraint A ::= 4
+
+	E ::= ENUMERATED { p, q }
+	one E ::= 1
+
+	S ::= SEQUENCE { a V, b A, c E }
+
+END

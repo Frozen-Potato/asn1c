@@ -185,6 +185,15 @@ typedef struct asn1p_expr_s {
 		int pspecs_count;	/* Number of specializations */
 	} specializations;
 	int spec_index;	/* -1, or 0-based specialization index in the parent */
+	/* Of a [[ ]] group of a SEQUENCE or SET: its version number
+	 * (X.680 25.1), or -1 without one. Of an alternative of a numbered
+	 * group of a CHOICE: that number. Else 0. */
+	asn1c_integer_t ext_version;
+	/* The number of "..." among the members, counted by asn1p_expr_add() */
+	unsigned ext_markers;
+	/* Tells this expression from every other one ever made, also from one
+	 * freed before, whose address a new one may get. Not cloned. */
+	unsigned long serial;
 	/* The specialization being fixed when this one was made, or NULL */
 	struct asn1p_expr_s *spec_parent;
 

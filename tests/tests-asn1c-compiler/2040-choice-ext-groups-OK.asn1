@@ -1,0 +1,55 @@
+
+-- OK: Everything is fine
+
+-- X.680 29.1: the [[ ]] of a CHOICE, with and without version numbers
+-- (X.680 25.1, 25.16). Each alternative of a group stays an alternative of
+-- the CHOICE: G is encoded as F, and EG as EF.
+
+ModuleChoiceExtGroups
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2040 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	G ::= CHOICE {
+		a NULL,
+		b INTEGER (0..7),
+		...,
+		[[ 2: c BOOLEAN, d INTEGER (0..255) ]],
+		[[ 3: e IA5String ]]
+	}
+
+	F ::= CHOICE {
+		a NULL,
+		b INTEGER (0..7),
+		...,
+		c BOOLEAN,
+		d INTEGER (0..255),
+		e IA5String
+	}
+
+	EG ::= CHOICE {
+		a [5] NULL,
+		b [3] INTEGER (0..7),
+		...,
+		[[ c [7] BOOLEAN, d [8] INTEGER (0..255) ]],
+		[[ e [20] IA5String ]]
+	}
+
+	EF ::= CHOICE {
+		a [5] NULL,
+		b [3] INTEGER (0..7),
+		...,
+		c [7] BOOLEAN,
+		d [8] INTEGER (0..255),
+		e [20] IA5String
+	}
+
+	S ::= SEQUENCE {
+		x BOOLEAN,
+		...,
+		[[ 2: y INTEGER (0..7) ]],
+		[[ 3: z BOOLEAN ]]
+	}
+
+END

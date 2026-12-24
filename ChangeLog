@@ -1,4 +1,19 @@
 0.9.31-go.31:
+    * Added: asn1c reads the [[ ]] groups of a CHOICE (X.680 29.1) and version
+      numbers in [[ ]] groups (X.680 25.1, 25.16); the encodings are those of
+      the same type without them (KNOWN-ISSUES row 695). Test: check-2040.sh,
+      check-2040.
+    * Fixed: C: an object type written in an object with two constrained
+      strings or two DEFAULT members defined their helpers twice and did not
+      compile (KNOWN-ISSUES row 698). Test: check-2041.
+    * Changed: C and Go: the value "constraint" of a constrained INTEGER or
+      ENUMERATED type T is the macro T_constraint_; T_constraint replaced the
+      constraint function and did not compile (KNOWN-ISSUES row 699). Test:
+      check-2041, check-2042.
+    * Changed: C: with -fwide-types, the macro of a value of a type held in
+      INTEGER_t or ENUMERATED_t is the constant, or beyond 64 bits the string
+      of its digits; the cast to the struct did not compile (KNOWN-ISSUES row
+      700). Test: check-2042.
     * Fixed: an identifier which a [[ ]] group repeats from the rest of its
       SEQUENCE or SET, or from another group, is refused (X.680 25.14,
       KNOWN-ISSUES row 688). Test: check-2030.sh.

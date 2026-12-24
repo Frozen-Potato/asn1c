@@ -129,8 +129,19 @@ int asn1c_at_is_group(const asn1p_expr_t *e);
 
 /*
  * The value "v" of the type T is "#define T_v". Return "_" to be written
- * after v when T_v is the name of the type itself (the value "t"), else "".
+ * after v when T_v is the name of the type itself (the value "t") or of its
+ * constraint function (the value "constraint"), else "". `flags` are the
+ * compiler flags.
  */
-const char *asn1c_value_name_tail(const char *value);
+const char *asn1c_value_name_tail(const char *value, const asn1p_expr_t *type,
+				  unsigned flags);
+
+/*
+ * The number in the name of a static helper of `expr` that only the number
+ * tells apart (check_permitted_alphabet_<n>, asn_DFL_<n>_set, ...); `kind`
+ * and `k` say which helper of that name family it is.
+ */
+int asn1c_static_index(const arg_t *arg, const asn1p_expr_t *expr,
+		       const char *kind, int k);
 
 #endif	/* ASN1_COMPILER_MISC_H */

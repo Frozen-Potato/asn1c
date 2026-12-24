@@ -1,0 +1,43 @@
+
+-- OK: Everything is fine
+
+-- The components of a type written in an object, whose helper functions and
+-- tables in C are named by a number only: permitted alphabets, strings of a
+-- value list, and DEFAULT values. Also a value named "constraint" of a
+-- constrained type, whose C name X_constraint is that of its check.
+
+ModuleObjectInlineNames
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2041 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	P ::= SEQUENCE {
+		id CL.&id({Set}),
+		v CL.&Type({Set}{@id})
+	}
+
+	Set CL ::= {
+		{ ID 1 TYPE SEQUENCE {
+			a IA5String (FROM ("a")),
+			b IA5String (FROM ("b")),
+			c PrintableString ("cc" | "dd"),
+			d VisibleString ("ee" | "ff"),
+			e BMPString (FROM ({0,0,1,0}..{0,0,2,0} | {0,0,4,0}..{0,0,4,9})),
+			f BMPString (FROM ({0,0,3,0}..{0,0,3,9} | {0,0,5,0}..{0,0,5,9}))
+		} } |
+		{ ID 2 TYPE SEQUENCE {
+			a IA5String (FROM ("x")),
+			b INTEGER DEFAULT 1,
+			c INTEGER DEFAULT 2,
+			d IA5String DEFAULT "y",
+			e IA5String DEFAULT "z"
+		} }
+	}
+
+	V ::= INTEGER (0..255)
+	constraint V ::= 128
+
+END

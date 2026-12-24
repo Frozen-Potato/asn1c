@@ -753,6 +753,53 @@ asn1print_constraint_explain(const char *dbg_name, asn1p_expr_type_e expr_type,
 	return 0;
 }
 
+/* A component or alternative, with its OPTIONAL or DEFAULT */
+static void
+asn1print_member(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *se,
+		 enum asn1print_flags flags, int level) {
+	/*
+	 * Print the expression as it were a stand-alone type.
+	 */
+	asn1print_expr(asn, mod, se, flags, level);
+	if((se->marker.flags & EM_DEFAULT) == EM_DEFAULT) {
+		/* a Type (X.681 9.3) brings its own space */
+		safe_printf(se->marker.default_value
+				&& se->marker.default_value->type == ATV_TYPE
+			? " DEFAULT" : " DEFAULT ");
+		asn1print_value(se->marker.default_value, flags);
+	} else if((se->marker.flags & EM_OPTIONAL) == EM_OPTIONAL) {
+		safe_printf(" OPTIONAL");
+	}
+}
+
+/*
+ * A [[ ]] extension addition group with a version number (X.680 25.1),
+ * which the unnamed SEQUENCE of a group without one cannot hold.
+ */
+static void
+asn1print_group(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *group,
+		enum asn1print_flags flags, int level) {
+	asn1p_expr_t *se;
+	/* asn1p_itoa() writes a U after a large value */
+	const char *number = asn1p_itoa(group->ext_version);
+
+	if(!(flags & APF_NOINDENT))
+		INDENT("");
+	safe_printf("[[ %.*s:", (int)strspn(number, "0123456789"), number);
+	if(!(flags & APF_NOINDENT))
+		safe_printf("\n");
+	TQ_FOR(se, &(group->members), next) {
+		asn1print_member(asn, mod, se, flags, level + 1);
+		if(TQ_NEXT(se, next))
+			safe_printf(",");
+		if(!(flags & APF_NOINDENT))
+			safe_printf("\n");
+	}
+	if(!(flags & APF_NOINDENT))
+		INDENT("");
+	safe_printf("]]");
+}
+
 static int
 asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1print_flags flags, int level) {
 	int SEQ_OF = 0;
@@ -924,20 +971,13 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 		}
 
 		TQ_FOR(se, &(tc->members), next) {
-			/*
-			 * Print the expression as it were a stand-alone type.
-			 */
-			asn1print_expr(asn, mod, se, flags, level + 1);
-			if((se->marker.flags & EM_DEFAULT) == EM_DEFAULT) {
-				/* a Type (X.681 9.3) brings its own space */
-				safe_printf(se->marker.default_value
-						&& se->marker.default_value->type == ATV_TYPE
-					? " DEFAULT" : " DEFAULT ");
-				asn1print_value(se->marker.default_value, flags);
-			} else if((se->marker.flags & EM_OPTIONAL)
-					== EM_OPTIONAL) {
-				safe_printf(" OPTIONAL");
-			}
+			if(se->ext_version > 0 && !se->Identifier
+			   && se->expr_type == ASN_CONSTR_SEQUENCE
+			   && (tc->expr_type == ASN_CONSTR_SEQUENCE
+			       || tc->expr_type == ASN_CONSTR_SET))
+				asn1print_group(asn, mod, se, flags, level + 1);
+			else
+				asn1print_member(asn, mod, se, flags, level + 1);
 			if(TQ_NEXT(se, next)) {
 				safe_printf(",");
 				if(!(flags & APF_NOINDENT))

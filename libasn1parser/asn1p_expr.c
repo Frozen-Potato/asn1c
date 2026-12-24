@@ -123,10 +123,12 @@ asn1p_expr_compare(const asn1p_expr_t *a, const asn1p_expr_t *b) {
  */
 asn1p_expr_t *
 asn1p_expr_new(int _lineno, asn1p_module_t *mod) {
+	static unsigned long last_serial;
 	asn1p_expr_t *expr;
 
 	expr = calloc(1, sizeof *expr);
 	if(expr) {
+		expr->serial = ++last_serial;
 		TQ_INIT(&(expr->members));
 		expr->spec_index = -1;
 		expr->module = mod;
@@ -235,6 +237,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLCOPY(_mark);
 	CLCOPY(parent_expr);
 	CLCOPY(_type_unique_index);
+	CLCOPY(ext_version);
 
 	clone->data = 0;	/* Do not clone this */
 	clone->data_free = 0;	/* Do not clone this */
@@ -388,6 +391,7 @@ value_resolver(asn1p_value_t *value, void *rarg) {
 void
 asn1p_expr_add(asn1p_expr_t *to, asn1p_expr_t *what) {
 	TQ_ADD(&(to->members), what, next);
+	if(what->expr_type == A1TC_EXTENSIBLE) to->ext_markers++;
 	what->parent_expr = to;
 }
 

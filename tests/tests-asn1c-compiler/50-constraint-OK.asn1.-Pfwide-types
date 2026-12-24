@@ -17,7 +17,7 @@ ber_type_decoder_f Int1_decode_ber;
 der_type_encoder_f Int1_encode_der;
 xer_type_decoder_f Int1_decode_xer;
 xer_type_encoder_f Int1_encode_xer;
-#define Int1_ten	((Int1_t)10)
+#define Int1_ten	(10)
 
 /*** <<< CODE [Int1] >>> ***/
 

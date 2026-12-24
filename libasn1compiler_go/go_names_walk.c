@@ -7,6 +7,8 @@
  */
 #include "go_names_internal.h"
 
+unsigned go_names_compiler_flags(void);
+
 static int field_shaped_element(struct walk_ctx *ctx, asn1p_expr_t *elem);
 static int plain_clone(struct walk_ctx *ctx, asn1p_expr_t *t);
 
@@ -822,9 +824,11 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
              * after the call. */
             char *gov_cid = go_own(GO_MKID(governing));
             char *val_cid = go_own(GO_MKID(expr));
-            /* as asn1c_C.c names it (V_t is the type itself) */
+            /* as asn1c_C.c names it (V_t is the type itself,
+             * V_constraint its constraint function) */
             char *raw = go_cid_compound(gov_cid, "_", val_cid);
-            if(*asn1c_value_name_tail(val_cid)) {
+            if(*asn1c_value_name_tail(val_cid, governing,
+                                      go_names_compiler_flags())) {
                 char *tmp = go_cid_compound(raw, "", "_");
                 free(raw);
                 raw = tmp;
