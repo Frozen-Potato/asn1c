@@ -1361,40 +1361,24 @@ GeneralizedTime_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
 
     if(a && b) {
         struct asn_GT_parsed pa, pb;
-        int aok, bok;
+        int aok, bok, r;
 
         aok = asn_GT_parse_exact(a, &pa, 0, 0, 1, 0, 0, 0, 0);
         bok = asn_GT_parse_exact(b, &pb, 0, 0, 1, 0, 0, 0, 0);
 
         if(aok < 0) {
-            FREEMEM(pa.frac);
-            FREEMEM(pb.frac);
-            if(bok < 0) {
-                return OCTET_STRING_compare(td, aptr, bptr);
-            } else {
-                return -1;
-            }
+            r = bok < 0 ? OCTET_STRING_compare(td, aptr, bptr) : -1;
         } else if(bok < 0) {
-            FREEMEM(pa.frac);
-            FREEMEM(pb.frac);
-            return 1;
-        }
-
-        if(pa.tloc < pb.tloc) {
-            FREEMEM(pa.frac);
-            FREEMEM(pb.frac);
-            return -1;
-        } else if(pa.tloc > pb.tloc) {
-            FREEMEM(pa.frac);
-            FREEMEM(pb.frac);
-            return 1;
+            r = 1;
+        } else if(pa.tloc != pb.tloc) {
+            r = pa.tloc < pb.tloc ? -1 : 1;
         } else {
-            int r = GT_compare_fraction_str(pa.frac, pa.frac_len,
-                                            pb.frac, pb.frac_len);
-            FREEMEM(pa.frac);
-            FREEMEM(pb.frac);
-            return r;
+            r = GT_compare_fraction_str(pa.frac, pa.frac_len, pb.frac,
+                                        pb.frac_len);
         }
+        FREEMEM(pa.frac);
+        FREEMEM(pb.frac);
+        return r;
     } else if(!a && !b) {
         return 0;
     } else if(!a) {

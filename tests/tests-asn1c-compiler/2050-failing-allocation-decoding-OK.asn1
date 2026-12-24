@@ -1,0 +1,40 @@
+
+-- OK: Everything is fine
+
+-- Types whose PER decoders hold several buffers at a time (the order and the
+-- presence of the members, open types set aside), to be decoded while
+-- allocations fail.
+
+ModuleFailingAllocationDecoding
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2050 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+
+	Pt ::= SEQUENCE { x INTEGER (0..255), y UTF8String }
+
+	Objs CL ::= { { ID 1 TYPE Pt } | { ID 2 TYPE BOOLEAN }, ... }
+
+	-- d is absent, its default is built while v is set aside
+	S ::= SET {
+		v CL.&Type ({Objs}{@id}),
+		id CL.&id ({Objs}),
+		d OCTET STRING DEFAULT '0102'H,
+		...,
+		e CL.&Type ({Objs}{@id}),
+		[[ g INTEGER, h OCTET STRING OPTIONAL ]]
+	}
+
+	Q ::= SEQUENCE {
+		v CL.&Type ({Objs}{@id}),
+		id CL.&id ({Objs}),
+		d OCTET STRING DEFAULT '0102'H,
+		...,
+		e CL.&Type ({Objs}{@id}),
+		[[ g INTEGER, h OCTET STRING OPTIONAL ]]
+	}
+
+END

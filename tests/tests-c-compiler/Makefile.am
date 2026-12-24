@@ -559,6 +559,7 @@ TESTS += check-src/check-2032.-fcompound-names.-fwide-types.-gen-OER.c
 TESTS += check-src/check-2040.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2041.-fcompound-names.-gen-PER.-gen-OER.c
 TESTS += check-src/check-2042.-fcompound-names.-fwide-types.c
+TESTS += check-src/check-2050.-fcompound-names.-gen-OER.-gen-PER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

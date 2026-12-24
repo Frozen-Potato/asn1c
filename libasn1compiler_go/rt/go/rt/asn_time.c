@@ -275,11 +275,9 @@ asn_time_encode_der(asn_time_kind_e kind, const asn_TYPE_descriptor_t *td,
         text[n++] = c;
     }
     er.encoded = der_write_tags(td, n, tag_mode, 0, tag, cb, app_key);
-    if(er.encoded == -1 || (cb && cb(text, n, app_key) < 0)) {
-        FREEMEM(text);
-        ASN__ENCODE_FAILED;
-    }
+    if(er.encoded != -1 && cb && cb(text, n, app_key) < 0) er.encoded = -1;
     FREEMEM(text);
+    if(er.encoded == -1) ASN__ENCODE_FAILED;
     er.encoded += n;
     ASN__ENCODED_OK(er);
 }

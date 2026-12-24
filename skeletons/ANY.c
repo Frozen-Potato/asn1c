@@ -160,7 +160,6 @@ ANY_fromType_aper(ANY_t *st, asn_TYPE_descriptor_t *td, void *sptr) {
 
 ANY_t *
 ANY_new_fromType(asn_TYPE_descriptor_t *td, void *sptr) {
-	ANY_t tmp;
 	ANY_t *st;
 
 	if(!td || !sptr) {
@@ -168,23 +167,16 @@ ANY_new_fromType(asn_TYPE_descriptor_t *td, void *sptr) {
 		return 0;
 	}
 
-	memset(&tmp, 0, sizeof(tmp));
-
-	if(ANY_fromType(&tmp, td, sptr)) return 0;
-
 	st = (ANY_t *)CALLOC(1, sizeof(ANY_t));
-	if(st) {
-		*st = tmp;
-		return st;
-	} else {
-		FREEMEM(tmp.buf);
+	if(st && ANY_fromType(st, td, sptr)) {
+		FREEMEM(st);
 		return 0;
 	}
+	return st;
 }
 
 ANY_t *
 ANY_new_fromType_aper(asn_TYPE_descriptor_t *td, void *sptr) {
-	ANY_t tmp;
 	ANY_t *st;
 
 	if(!td || !sptr) {
@@ -192,18 +184,12 @@ ANY_new_fromType_aper(asn_TYPE_descriptor_t *td, void *sptr) {
 		return 0;
 	}
 
-	memset(&tmp, 0, sizeof(tmp));
-
-	if(ANY_fromType_aper(&tmp, td, sptr)) return 0;
-
 	st = (ANY_t *)CALLOC(1, sizeof(ANY_t));
-	if(st) {
-		*st = tmp;
-		return st;
-	} else {
-		FREEMEM(tmp.buf);
+	if(st && ANY_fromType_aper(st, td, sptr)) {
+		FREEMEM(st);
 		return 0;
 	}
+	return st;
 }
 
 int

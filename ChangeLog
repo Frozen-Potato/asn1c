@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Changed: runtime: the buffers of the SEQUENCE and SET codecs, of the REAL
+      conversions and of a few smaller functions are freed in one place each,
+      instead of before every return. No encoding changes. Static analyzers
+      reported these as use after free and double free.
+    * Fixed: the UPER and APER decoders of a SET leaked memory when the
+      allocation of a DEFAULT value failed after an open type had been read
+      (KNOWN-ISSUES row 708). Test: check-2050.
+    * Fixed: the debug text of xer_equivalent() for a failed round trip had the
+      type name and the two encodings in the wrong order.
     * Added: asn1c reads the [[ ]] groups of a CHOICE (X.680 29.1) and version
       numbers in [[ ]] groups (X.680 25.1, 25.16); the encodings are those of
       the same type without them (KNOWN-ISSUES row 695). Test: check-2040.sh,

@@ -269,11 +269,13 @@ BIT_STRING_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 	if(!xcan) ASN__TEXT_INDENT(1, ilevel - 1);
 
-	FREEMEM(to_free);
-	ASN__ENCODED_OK(er);
+	goto done;
 cb_failed:
+	er.encoded = -1;
+done:
 	FREEMEM(to_free);
-	ASN__ENCODE_FAILED;
+	if(er.encoded == -1) ASN__ENCODE_FAILED;
+	ASN__ENCODED_OK(er);
 }
 
 

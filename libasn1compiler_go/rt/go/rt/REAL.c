@@ -540,14 +540,17 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
  */
 static int
 REAL__canonical_decimal(const REAL_t *st, REAL_t *tmp) {
+	REAL_t dec;
+
 	memset(tmp, 0, sizeof(*tmp));
 	if(!st || !st->buf || st->size < 2 || (st->buf[0] & 0xC0)) return 0;
 	if((st->buf[0] & 0x3F) < 1 || (st->buf[0] & 0x3F) > 3) return 0;
-	if(asn_REAL_set_decimal(tmp, (const char *)st->buf + 1, st->size - 1)) {
-		if(tmp->buf) FREEMEM(tmp->buf);
-		memset(tmp, 0, sizeof(*tmp));
+	memset(&dec, 0, sizeof(dec));
+	if(asn_REAL_set_decimal(&dec, (const char *)st->buf + 1, st->size - 1)) {
+		FREEMEM(dec.buf);
 		return 0;	/* Not an ISO 6093 number: written as it is */
 	}
+	*tmp = dec;
 	return 1;
 }
 
@@ -1258,21 +1261,18 @@ nat_convert(const nat_limb_t *src, size_t ns, uint64_t Rs, uint64_t Rt,
 	nat_t pw[64];
 	size_t m = NAT_LEAF;
 	memset(pw, 0, sizeof(pw));
-	int np = 0, j, r;
+	int np = 0, j, r = -1;
 
 	ns = nat_trim(src, ns);
 	while(m < ns && np < 62) {	/* the powers for the splits of sizes up to ns */
 		if(np == 0) {
-			nat_limb_t *p = (nat_limb_t *)CALLOC(2, sizeof(*p));
+			/* each step adds three limbs at most */
+			nat_limb_t *p = (nat_limb_t *)CALLOC(3 * NAT_LEAF + 1, sizeof(*p));
 			size_t len = 1, i;
 			if(!p) goto fail;
 			p[0] = 1;
-			for(i = 0; i < NAT_LEAF; i++) {
-				nat_limb_t *g = (nat_limb_t *)REALLOC(p, (len + 3) * sizeof(*p));
-				if(!g) { FREEMEM(p); goto fail; }
-				p = g;
+			for(i = 0; i < NAT_LEAF; i++)
 				len = nat_muladd(p, len, Rs, 0, Rt);
-			}
 			pw[0].d = p;
 			pw[0].n = len;
 		} else if(nat_mul(pw[np - 1].d, pw[np - 1].n, pw[np - 1].d,
@@ -1283,11 +1283,9 @@ nat_convert(const nat_limb_t *src, size_t ns, uint64_t Rs, uint64_t Rt,
 		m *= 2;
 	}
 	r = nat_conv(src, ns, Rs, Rt, pw, out);
-	for(j = 0; j < np; j++) FREEMEM(pw[j].d);
-	return r;
 fail:
 	for(j = 0; j < np; j++) FREEMEM(pw[j].d);
-	return -1;
+	return r;
 }
 
 /*
@@ -1403,6 +1401,7 @@ int
 REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
                          int64_t X) {
 	nat_limb_t *src = NULL;
+	nat_limb_t *inv = NULL, *tmp = NULL;	/* for a negative X */
 	nat_t d, t, nn = { NULL, 0 };
 	size_t ns, i, nbits, nbytes, hdr, elen, tz = 0;
 	int64_t E;
@@ -1428,11 +1427,10 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 		src[pos / 9] += (nat_limb_t)((uint32_t)(dg[i] - '0') * m);
 	}
 	/* src[j] is the j-th group of 9 digits from the end */
-	if(nat_convert(src, ns, 1000000000u, 4294967296u, &d)) {
-		FREEMEM(src);
-		return -1;
-	}
+	ret = nat_convert(src, ns, 1000000000u, 4294967296u, &d);
 	FREEMEM(src);
+	if(ret) return -1;
+	ret = -1;
 	if(X >= 0) {
 		if(X > 0) {
 			if(nat_pow(5u, (uint64_t)X, 4294967296u, &t)) goto out;
@@ -1446,8 +1444,7 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 		/* N = D / 5^k exactly, or none */
 		uint64_t k = (uint64_t)(-X);
 		size_t W, p, p2;
-		nat_limb_t *inv = NULL, *tmp;
-		nat_t y, z, nlow;
+		nat_t y, nlow;
 		uint64_t x0, tl;
 
 		if(nat_pow(5u, k, 4294967296u, &t)) goto out;
@@ -1462,17 +1459,16 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 			x0 = (x0 * two) & 0xFFFFFFFFu;
 		}
 		inv = (nat_limb_t *)CALLOC(W + 2, sizeof(*inv));
-		if(!inv) goto out;
+		tmp = (nat_limb_t *)CALLOC(W + 2, sizeof(*tmp));
+		if(!inv || !tmp) goto out;
 		inv[0] = (nat_limb_t)x0;
 		for(p = 1; p < W; p = p2) {
 			size_t tl2, j;
 			nat_t xnew;
 			p2 = p * 2 < W ? p * 2 : W;
 			tl2 = t.n < p2 ? t.n : p2;
-			if(nat_mul(t.d, tl2, inv, p, 4294967296u, &y)) { FREEMEM(inv); goto out; }
-			/* z = 2 - y modulo 2^(32 p2) */
-			tmp = (nat_limb_t *)CALLOC(p2 + 1, sizeof(*tmp));
-			if(!tmp) { FREEMEM(y.d); FREEMEM(inv); goto out; }
+			if(nat_mul(t.d, tl2, inv, p, 4294967296u, &y)) goto out;
+			/* tmp = 2 - y modulo 2^(32 p2) */
 			for(j = 0; j < p2; j++)
 				tmp[j] = (nat_limb_t)(0xFFFFFFFFu - (j < y.n ? y.d[j] : 0u));
 			FREEMEM(y.d);
@@ -1484,23 +1480,16 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 					c = s >> 32;
 				}
 			}
-			z.d = tmp;
-			z.n = p2;
-			if(nat_mul(inv, p, z.d, z.n, 4294967296u, &xnew)) {
-				FREEMEM(z.d); FREEMEM(inv);
-				goto out;
-			}
-			FREEMEM(z.d);
+			if(nat_mul(inv, p, tmp, p2, 4294967296u, &xnew)) goto out;
 			for(j = 0; j < p2; j++) inv[j] = j < xnew.n ? xnew.d[j] : 0;
 			FREEMEM(xnew.d);
 		}
 		/* N = D x inv modulo 2^(32 W) */
 		{
 			size_t dl = d.n < W ? d.n : W, j;
-			if(nat_mul(d.d, dl, inv, W, 4294967296u, &nlow)) { FREEMEM(inv); goto out; }
-			FREEMEM(inv);
 			nn.d = (nat_limb_t *)CALLOC(W + 1, sizeof(*nn.d));
-			if(!nn.d) { FREEMEM(nlow.d); goto out; }
+			if(!nn.d) goto out;
+			if(nat_mul(d.d, dl, inv, W, 4294967296u, &nlow)) goto out;
 			for(j = 0; j < W; j++) nn.d[j] = j < nlow.n ? nlow.d[j] : 0;
 			FREEMEM(nlow.d);
 			nn.n = nat_trim(nn.d, W);
@@ -1509,13 +1498,11 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 		{
 			nat_t chk;
 			size_t dn = nat_trim(d.d, d.n);
+			int same;
 			if(nat_mul(nn.d, nn.n, t.d, t.n, 4294967296u, &chk)) goto out;
-			if(chk.n != dn || memcmp(chk.d, d.d, dn * sizeof(*chk.d))) {
-				FREEMEM(chk.d);
-				ret = 1;
-				goto out;
-			}
+			same = chk.n == dn && !memcmp(chk.d, d.d, dn * sizeof(*chk.d));
 			FREEMEM(chk.d);
+			if(!same) { ret = 1; goto out; }
 		}
 		E = X;
 	}
@@ -1576,6 +1563,8 @@ out:
 	if(d.d) FREEMEM(d.d);
 	if(t.d) FREEMEM(t.d);
 	if(nn.d) FREEMEM(nn.d);
+	FREEMEM(inv);
+	FREEMEM(tmp);
 	return ret;
 }
 
@@ -3600,14 +3589,11 @@ REAL_encode_oer(const asn_TYPE_descriptor_t *td,
         REAL_t tmp;
         const REAL_t *w = REAL__canonical(st, &tmp) ? &tmp : st;
         len_len = oer_serialize_length(w->size, cb, app_key);
-        if(len_len < 0 || cb(w->buf, w->size, app_key) < 0) {
-            if(w == &tmp) FREEMEM(tmp.buf);
-            ASN__ENCODE_FAILED;
-        } else {
-            er.encoded = len_len + w->size;
-            if(w == &tmp) FREEMEM(tmp.buf);
-            ASN__ENCODED_OK(er);
-        }
+        er.encoded = len_len + w->size;
+        if(len_len < 0 || cb(w->buf, w->size, app_key) < 0) er.encoded = -1;
+        if(w == &tmp) FREEMEM(tmp.buf);
+        if(er.encoded == -1) ASN__ENCODE_FAILED;
+        ASN__ENCODED_OK(er);
     }
 }
 
@@ -3662,22 +3648,17 @@ REAL_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
 
     if(real_body_len > size) ASN__DECODE_STARVED;
 
-    buf = CALLOC(1, real_body_len + 1);
-    if(!buf) ASN__DECODE_FAILED;
-
     if(!(st = *sptr)) {
         st = (*sptr = CALLOC(1, sizeof(REAL_t)));
-        if(!st) {
-            FREEMEM(buf);
-            ASN__DECODE_FAILED;
-        }
-    } else {
-        FREEMEM(st->buf);
+        if(!st) ASN__DECODE_FAILED;
     }
 
+    buf = CALLOC(1, real_body_len + 1);
+    if(!buf) ASN__DECODE_FAILED;
     memcpy(buf, ptr, real_body_len);
     buf[real_body_len] = '\0';
 
+    FREEMEM(st->buf);
     st->buf = buf;
     st->size = real_body_len;
 

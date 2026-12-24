@@ -714,3 +714,4 @@ Status: `Open`, `Fixed (<version>)`, `Wontfix`, `Not a bug (<reason>)`.
 | 705 | C: without `-fwide-types`, a type held in INTEGER_t (`B ::= INTEGER (0..18446744073709551615)`) has value macros which cast to the struct (`((B_t)...)`): any use fails to compile. | Open (C) |
 | 706 | asn1p: a version number is checked within its own list only; X.680 25.16 wants every extension addition of a module which uses one to be a numbered group. | Open (asn1p) |
 | 707 | `-E` writes a `[[ ]]` group without a version number as an unnamed `SEQUENCE { } OPTIONAL`: with two groups the output is refused (`Clash detected: "sequence"`). | Open (asn1print) |
+| 708 | C: the UPER and APER decoders of a SET leaked the list of the open types set aside when the allocation of the DEFAULT value of an absent member failed. Test: check-2050. | Fixed (go.31) |

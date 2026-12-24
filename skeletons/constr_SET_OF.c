@@ -1944,6 +1944,7 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                         tmpres.code = ARFILL_OK;
                     } else {
                         FREEMEM(ptr);
+                        ptr = 0;
                         if(!least) continue;
                     }
                 }

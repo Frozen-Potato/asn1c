@@ -2392,22 +2392,28 @@ SEQUENCE__decode_pending(const asn_codec_ctx_t *opt_codec_ctx,
 	return rv;
 }
 
-asn_dec_rval_t
-SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
-                     const asn_TYPE_descriptor_t *td,
-                     const asn_per_constraints_t *constraints, void **sptr,
-                     asn_per_data_t *pd) {
+/*
+ * The buffers of the PER decoders. SEQUENCE_decode_uper() and
+ * SEQUENCE_decode_aper() own them: the functions that do the work allocate
+ * them, return at any point and never free them.
+ */
+typedef struct {
+	uint8_t *opres;		/* Presence of optional root members */
+	uint8_t *epres;		/* Presence of extension members */
+	SEQUENCE__per_open_t *pend;	/* Open type members set aside */
+} SEQUENCE__per_work_t;
+
+static asn_dec_rval_t
+SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
+                      const asn_TYPE_descriptor_t *td, void **sptr,
+                      asn_per_data_t *pd, SEQUENCE__per_work_t *w) {
     const asn_SEQUENCE_specifics_t *specs = (const asn_SEQUENCE_specifics_t *)td->specifics;
 	void *st = *sptr;	/* Target structure. */
 	int extpresent;		/* Extension additions are present */
-	uint8_t *opres;		/* Presence of optional root members */
 	asn_per_data_t opmd;
 	asn_dec_rval_t rv;
 	size_t edx;
-	SEQUENCE__per_open_t *pend = 0;	/* Open type members set aside */
 	size_t npend = 0;
-
-	(void)constraints;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
 		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
@@ -2430,19 +2436,16 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	/* Prepare a place and read-in the presence bitmap */
 	memset(&opmd, 0, sizeof(opmd));
 	if(specs->roms_count) {
-		opres = (uint8_t *)MALLOC(((specs->roms_count + 7) >> 3) + 1);
-		if(!opres) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+		w->opres = (uint8_t *)MALLOC(((specs->roms_count + 7) >> 3) + 1);
+		if(!w->opres) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		/* Get the presence map */
-		if(per_get_many_bits(pd, opres, 0, specs->roms_count)) {
-			FREEMEM(opres);
+		if(per_get_many_bits(pd, w->opres, 0, specs->roms_count)) {
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
-		opmd.buffer = opres;
+		opmd.buffer = w->opres;
 		opmd.nbits = specs->roms_count;
 		ASN_DEBUG("Read in presence bitmap for %s of %d bits (%x..)",
-			td->name, specs->roms_count, *opres);
-	} else {
-		opres = 0;
+			td->name, specs->roms_count, *w->opres);
 	}
 
 	/*
@@ -2477,7 +2480,6 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 				if(elm->default_value_set) {
 					/* Fill-in DEFAULT */
 					if(elm->default_value_set(memb_ptr2)) {
-						FREEMEM(opres);
 						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 					}
 					ASN_DEBUG("Filled-in default");
@@ -2494,18 +2496,15 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		if((elm->flags & ATF_OPEN_TYPE) && !pd->refill) {
 			/* Set it aside, to decode it after the members its type
 			 * depends on (any of them may follow it). */
-			if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-			                  td->elements_count, sizeof(pend[0])))) {
-				FREEMEM(opres);
+			if(!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+			                  td->elements_count, sizeof(w->pend[0])))) {
 				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			}
-			pend[npend].edx = edx;
-			pend[npend].ext = 0;
-			pend[npend].pd = *pd;
+			w->pend[npend].edx = edx;
+			w->pend[npend].ext = 0;
+			w->pend[npend].pd = *pd;
 			npend++;
 			if(uper_open_type_skip(opt_codec_ctx, pd)) {
-				FREEMEM(opres);
-				FREEMEM(pend);
 				ASN__PER_STARVED(opt_codec_ctx, td, pd);
 			}
 			continue;
@@ -2515,18 +2514,14 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		} else {
 			asn_per_data_t late_pd = *pd;
 			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
-				FREEMEM(opres);
-				FREEMEM(pend);
 				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			}
 			if(elm->flags & ATF_OUTER_LATE) {
 				/* Its open types are skipped, it is decoded again from
 				 * here when the members its types depend on are in */
 				if(pd->refill
-				   || (!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-				                      td->elements_count, sizeof(pend[0]))))) {
-					FREEMEM(opres);
-					FREEMEM(pend);
+				   || (!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+				                      td->elements_count, sizeof(w->pend[0]))))) {
 					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
 				}
 				SEQUENCE_outer_late_mark(elm, memb_ptr2);
@@ -2534,59 +2529,49 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			rv = elm->type->op->uper_decoder(opt_codec_ctx, elm->type,
 					elm->encoding_constraints.per_constraints, memb_ptr2, pd);
 			if(rv.code == RC_OK && (elm->flags & ATF_OUTER_LATE)) {
-				pend[npend].edx = edx;
-				pend[npend].ext = 3;
-				pend[npend].pd = late_pd;
+				w->pend[npend].edx = edx;
+				w->pend[npend].ext = 3;
+				w->pend[npend].pd = late_pd;
 				npend++;
 			}
 		}
 		if(rv.code != RC_OK) {
 			ASN_DEBUG("Failed decode %s in %s",
 				elm->name, td->name);
-			FREEMEM(opres);
-			FREEMEM(pend);
 			return rv;
 		}
 	}
-
-	/* Optionality map is not needed anymore */
-	FREEMEM(opres);
 
 	/*
 	 * Deal with extensions.
 	 */
 	if(extpresent) {
 		ssize_t bmlength;
-		uint8_t *epres;		/* Presence of extension members */
 		asn_per_data_t epmd;
 
 		bmlength = uper_get_nslength(pd);
 		if(bmlength < 0) {
-			FREEMEM(pend);
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
 		ASN_DEBUG("Extensions %" ASN_PRI_SSIZE " present in %s", bmlength, td->name);
 
-		epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
-		if(!epres) {
-			FREEMEM(pend);
+		w->epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
+		if(!w->epres) {
 			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			ASN__DECODE_STARVED;
 		}
 
 		/* Get the extensions map */
-		if(per_get_many_bits(pd, epres, 0, bmlength)) {
-			FREEMEM(epres);
-			FREEMEM(pend);
+		if(per_get_many_bits(pd, w->epres, 0, bmlength)) {
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
 		memset(&epmd, 0, sizeof(epmd));
-		epmd.buffer = epres;
+		epmd.buffer = w->epres;
 		epmd.nbits = bmlength;
 		ASN_DEBUG("Read in extensions bitmap for %s of %ld bits (%x..)",
-			td->name, (long)bmlength, *epres);
+			td->name, (long)bmlength, *w->epres);
 
 	    /* Go over extensions and read them in */
         for(edx = specs->first_extension; edx < td->elements_count; edx++) {
@@ -2618,23 +2603,18 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                  * (the identifier may follow it), or now when streaming. */
                 if(pd->refill) {
                     if(!SEQUENCE_group_struct(elm, st)) {
-                        FREEMEM(epres);
-                        FREEMEM(pend);
                         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
                     }
                 } else {
-                    if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-                                      td->elements_count, sizeof(pend[0])))) {
-                        FREEMEM(epres);
+                    if(!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+                                      td->elements_count, sizeof(w->pend[0])))) {
                         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
                     }
-                    pend[npend].edx = edx;
-                    pend[npend].ext = 2;
-                    pend[npend].pd = *pd;
+                    w->pend[npend].edx = edx;
+                    w->pend[npend].ext = 2;
+                    w->pend[npend].pd = *pd;
                     npend++;
                     if(uper_open_type_skip(opt_codec_ctx, pd)) {
-                        FREEMEM(epres);
-                        FREEMEM(pend);
                         ASN__PER_STARVED(opt_codec_ctx, td, pd);
                     }
                     continue;
@@ -2648,42 +2628,33 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                     rv = SEQUENCE__ext_open_get_per(opt_codec_ctx, td, st, elm, pd,
                                                     0);
                     if(rv.code != RC_OK) {
-                        FREEMEM(epres);
-                        FREEMEM(pend);
                         return rv;
                     }
                     continue;
                 }
-                if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-                                  td->elements_count, sizeof(pend[0])))) {
-                    FREEMEM(epres);
+                if(!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+                                  td->elements_count, sizeof(w->pend[0])))) {
                     ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
                 }
-                pend[npend].edx = edx;
-                pend[npend].ext = 1;
-                pend[npend].pd = *pd;
+                w->pend[npend].edx = edx;
+                w->pend[npend].ext = 1;
+                w->pend[npend].pd = *pd;
                 npend++;
                 if(uper_open_type_skip(opt_codec_ctx, pd)) {
-                    FREEMEM(epres);
-                    FREEMEM(pend);
                     ASN__PER_STARVED(opt_codec_ctx, td, pd);
                 }
                 continue;
             }
             late_pd = *pd;
             if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
-                FREEMEM(epres);
-                FREEMEM(pend);
                 ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
             }
             if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
                 /* Its open types are skipped, it is decoded again from
                  * here when the members its types depend on are in */
                 if(pd->refill
-                   || (!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-                                      td->elements_count, sizeof(pend[0]))))) {
-                    FREEMEM(epres);
-                    FREEMEM(pend);
+                   || (!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+                                      td->elements_count, sizeof(w->pend[0]))))) {
                     ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
                 }
                 SEQUENCE_outer_late_mark(elm, memb_ptr2);
@@ -2692,14 +2663,12 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                                     elm->encoding_constraints.per_constraints,
                                     memb_ptr2, pd);
             if(rv.code != RC_OK) {
-                FREEMEM(epres);
-                FREEMEM(pend);
                 return rv;
             }
             if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
-                pend[npend].edx = edx;
-                pend[npend].ext = 4;
-                pend[npend].pd = late_pd;
+                w->pend[npend].edx = edx;
+                w->pend[npend].ext = 4;
+                w->pend[npend].pd = late_pd;
                 npend++;
             }
 	    }
@@ -2713,8 +2682,6 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			case 0: continue;
 			default:
 				if(uper_open_type_skip(opt_codec_ctx, pd)) {
-					FREEMEM(epres);
-					FREEMEM(pend);
 					ASN__PER_STARVED(opt_codec_ctx, td, pd);
 				}
                 ASN_DEBUG("Skipped overflow extension");
@@ -2723,7 +2690,6 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			break;
 		}
 
-		FREEMEM(epres);
 	}
 
 	/*
@@ -2732,14 +2698,10 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * open type).
 	 */
 	if(npend) {
-		rv = SEQUENCE__decode_pending(opt_codec_ctx, td, st, pend, npend,
+		rv = SEQUENCE__decode_pending(opt_codec_ctx, td, st, w->pend, npend,
 		                              0);
-		FREEMEM(pend);
-		pend = 0;
-		npend = 0;
 		if(rv.code != RC_OK) return rv;
 	}
-	FREEMEM(pend);
 
     if(specs->first_extension >= 0) {
         unsigned i;
@@ -2776,6 +2738,23 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	rv.consumed = 0;
 	rv.code = RC_OK;
+	return rv;
+}
+
+asn_dec_rval_t
+SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
+                     const asn_TYPE_descriptor_t *td,
+                     const asn_per_constraints_t *constraints, void **sptr,
+                     asn_per_data_t *pd) {
+	SEQUENCE__per_work_t w = {0, 0, 0};
+	asn_dec_rval_t rv;
+
+	(void)constraints;
+
+	rv = SEQUENCE__decode_uper(opt_codec_ctx, td, sptr, pd, &w);
+	FREEMEM(w.opres);
+	FREEMEM(w.epres);
+	FREEMEM(w.pend);
 	return rv;
 }
 
@@ -2966,22 +2945,18 @@ SEQUENCE_encode_uper(const asn_TYPE_descriptor_t *td,
 	ASN__ENCODED_OK(er);
 }
 
-asn_dec_rval_t
-SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
-                     const asn_TYPE_descriptor_t *td,
-                     const asn_per_constraints_t *constraints, void **sptr, asn_per_data_t *pd) {
+static asn_dec_rval_t
+SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
+                      const asn_TYPE_descriptor_t *td, void **sptr,
+                      asn_per_data_t *pd, SEQUENCE__per_work_t *w) {
 	const asn_SEQUENCE_specifics_t *specs = (const asn_SEQUENCE_specifics_t *)td->specifics;
 	void *st = *sptr;	/* Target structure. */
 	int extpresent;		/* Extension additions are present */
-	uint8_t *opres;		/* Presence of optional root members */
 	asn_per_data_t opmd;
 	asn_dec_rval_t rv;
 	size_t edx;
 	size_t i;
-	SEQUENCE__per_open_t *pend = 0;	/* Open type members set aside */
 	size_t npend = 0;
-
-	(void)constraints;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
 		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
@@ -3004,19 +2979,16 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	/* Prepare a place and read-in the presence bitmap */
 	memset(&opmd, 0, sizeof(opmd));
 	if(specs->roms_count) {
-		opres = (uint8_t *)MALLOC(((specs->roms_count + 7) >> 3) + 1);
-		if(!opres) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+		w->opres = (uint8_t *)MALLOC(((specs->roms_count + 7) >> 3) + 1);
+		if(!w->opres) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		/* Get the presence map */
-		if(per_get_many_bits(pd, opres, 0, specs->roms_count)) {
-			FREEMEM(opres);
+		if(per_get_many_bits(pd, w->opres, 0, specs->roms_count)) {
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
-		opmd.buffer = opres;
+		opmd.buffer = w->opres;
 		opmd.nbits = specs->roms_count;
 		ASN_DEBUG("Read in presence bitmap for %s of %d bits (%x..)",
-		          td->name, specs->roms_count, *opres);
-	} else {
-		opres = 0;
+		          td->name, specs->roms_count, *w->opres);
 	}
 
 	/*
@@ -3069,7 +3041,6 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				if(elm->default_value_set) {
 					/* Fill-in DEFAULT */
 					if(elm->default_value_set(memb_ptr2)) {
-						FREEMEM(opres);
 						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 					}
 					ASN_DEBUG("Filled-in default");
@@ -3086,18 +3057,15 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		if((elm->flags & ATF_OPEN_TYPE) && !pd->refill) {
 			/* Set it aside, to decode it after the members its type
 			 * depends on (any of them may follow it). */
-			if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-			                  td->elements_count, sizeof(pend[0])))) {
-				FREEMEM(opres);
+			if(!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+			                  td->elements_count, sizeof(w->pend[0])))) {
 				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			}
-			pend[npend].edx = edx;
-			pend[npend].ext = 0;
-			pend[npend].pd = *pd;
+			w->pend[npend].edx = edx;
+			w->pend[npend].ext = 0;
+			w->pend[npend].pd = *pd;
 			npend++;
 			if(aper_open_type_skip(opt_codec_ctx, pd)) {
-				FREEMEM(opres);
-				FREEMEM(pend);
 				ASN__PER_STARVED(opt_codec_ctx, td, pd);
 			}
 			continue;
@@ -3107,18 +3075,14 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		} else {
 			asn_per_data_t late_pd = *pd;
 			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
-				FREEMEM(opres);
-				FREEMEM(pend);
 				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			}
 			if(elm->flags & ATF_OUTER_LATE) {
 				/* Its open types are skipped, it is decoded again from
 				 * here when the members its types depend on are in */
 				if(pd->refill
-				   || (!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-				                      td->elements_count, sizeof(pend[0]))))) {
-					FREEMEM(opres);
-					FREEMEM(pend);
+				   || (!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+				                      td->elements_count, sizeof(w->pend[0]))))) {
 					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
 				}
 				SEQUENCE_outer_late_mark(elm, memb_ptr2);
@@ -3126,59 +3090,49 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			rv = elm->type->op->aper_decoder(opt_codec_ctx, elm->type,
 					elm->encoding_constraints.per_constraints, memb_ptr2, pd);
 			if(rv.code == RC_OK && (elm->flags & ATF_OUTER_LATE)) {
-				pend[npend].edx = edx;
-				pend[npend].ext = 3;
-				pend[npend].pd = late_pd;
+				w->pend[npend].edx = edx;
+				w->pend[npend].ext = 3;
+				w->pend[npend].pd = late_pd;
 				npend++;
 			}
 		}
 		if(rv.code != RC_OK) {
 			ASN_DEBUG("Failed decode %s in %s",
 			          elm->name, td->name);
-			FREEMEM(opres);
-			FREEMEM(pend);
 			return rv;
 		}
 	}
-
-	/* Optionality map is not needed anymore */
-	FREEMEM(opres);
 
 	/*
 	 * Deal with extensions.
 	 */
 	if(extpresent) {
 		ssize_t bmlength;
-		uint8_t *epres;		/* Presence of extension members */
 		asn_per_data_t epmd;
 
 		bmlength = aper_get_nslength(pd);
 		if(bmlength < 0) {
-			FREEMEM(pend);
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
 		ASN_DEBUG("Extensions %" ASN_PRI_SSIZE " present in %s", bmlength, td->name);
 
-		epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
-		if(!epres) {
-			FREEMEM(pend);
+		w->epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
+		if(!w->epres) {
 			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			ASN__DECODE_STARVED;
 		}
 
 		/* Get the extensions map */
-		if(per_get_many_bits(pd, epres, 0, bmlength)) {
-			FREEMEM(epres);
-			FREEMEM(pend);
+		if(per_get_many_bits(pd, w->epres, 0, bmlength)) {
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
 		memset(&epmd, 0, sizeof(epmd));
-		epmd.buffer = epres;
+		epmd.buffer = w->epres;
 		epmd.nbits = bmlength;
 		ASN_DEBUG("Read in extensions bitmap for %s of %ld bits (%x..)",
-		          td->name, (long)bmlength, *epres);
+		          td->name, (long)bmlength, *w->epres);
 
 		/* Go over extensions and read them in */
 		for(edx = specs->first_extension; edx < td->elements_count; edx++) {
@@ -3214,23 +3168,18 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				 * (the identifier may follow it), or now when streaming. */
 				if(pd->refill) {
 					if(!SEQUENCE_group_struct(elm, st)) {
-						FREEMEM(epres);
-						FREEMEM(pend);
 						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 					}
 				} else {
-					if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-					                  td->elements_count, sizeof(pend[0])))) {
-						FREEMEM(epres);
+					if(!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+					                  td->elements_count, sizeof(w->pend[0])))) {
 						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 					}
-					pend[npend].edx = edx;
-					pend[npend].ext = 2;
-					pend[npend].pd = *pd;
+					w->pend[npend].edx = edx;
+					w->pend[npend].ext = 2;
+					w->pend[npend].pd = *pd;
 					npend++;
 					if(aper_open_type_skip(opt_codec_ctx, pd)) {
-						FREEMEM(epres);
-						FREEMEM(pend);
 						ASN__PER_STARVED(opt_codec_ctx, td, pd);
 					}
 					continue;
@@ -3244,42 +3193,33 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 					rv = SEQUENCE__ext_open_get_per(opt_codec_ctx, td, st, elm, pd,
 					                                1);
 					if(rv.code != RC_OK) {
-						FREEMEM(epres);
-						FREEMEM(pend);
 						return rv;
 					}
 					continue;
 				}
-				if(!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-				                  td->elements_count, sizeof(pend[0])))) {
-					FREEMEM(epres);
+				if(!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+				                  td->elements_count, sizeof(w->pend[0])))) {
 					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 				}
-				pend[npend].edx = edx;
-				pend[npend].ext = 1;
-				pend[npend].pd = *pd;
+				w->pend[npend].edx = edx;
+				w->pend[npend].ext = 1;
+				w->pend[npend].pd = *pd;
 				npend++;
 				if(aper_open_type_skip(opt_codec_ctx, pd)) {
-					FREEMEM(epres);
-					FREEMEM(pend);
 					ASN__PER_STARVED(opt_codec_ctx, td, pd);
 				}
 				continue;
 			}
 			late_pd = *pd;
 			if(SEQUENCE_outer_ref_set(elm, memb_ptr2, st)) {
-				FREEMEM(epres);
-				FREEMEM(pend);
 				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 			}
 			if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
 				/* Its open types are skipped, it is decoded again from
 				 * here when the members its types depend on are in */
 				if(pd->refill
-				   || (!pend && !(pend = (SEQUENCE__per_open_t *)CALLOC(
-				                      td->elements_count, sizeof(pend[0]))))) {
-					FREEMEM(epres);
-					FREEMEM(pend);
+				   || (!w->pend && !(w->pend = (SEQUENCE__per_open_t *)CALLOC(
+				                      td->elements_count, sizeof(w->pend[0]))))) {
 					ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
 				}
 				SEQUENCE_outer_late_mark(elm, memb_ptr2);
@@ -3287,14 +3227,12 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			rv = aper_open_type_get(opt_codec_ctx, elm->type,
 			                        elm->encoding_constraints.per_constraints, memb_ptr2, pd);
 			if(rv.code != RC_OK) {
-				FREEMEM(epres);
-				FREEMEM(pend);
 				return rv;
 			}
 			if((elm->flags & ATF_OUTER_LATE) && !IS_GROUP(elm)) {
-				pend[npend].edx = edx;
-				pend[npend].ext = 4;
-				pend[npend].pd = late_pd;
+				w->pend[npend].edx = edx;
+				w->pend[npend].ext = 4;
+				w->pend[npend].pd = late_pd;
 				npend++;
 			}
 		}
@@ -3310,8 +3248,6 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				continue;
 			default:
 				if(aper_open_type_skip(opt_codec_ctx, pd)) {
-					FREEMEM(epres);
-					FREEMEM(pend);
 					ASN__PER_STARVED(opt_codec_ctx, td, pd);
 				}
 				ASN_DEBUG("Skipped overflow extension");
@@ -3321,7 +3257,6 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			break;
 		}
 
-		FREEMEM(epres);
 	}
 
 	/*
@@ -3330,14 +3265,10 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * open type).
 	 */
 	if(npend) {
-		rv = SEQUENCE__decode_pending(opt_codec_ctx, td, st, pend, npend,
+		rv = SEQUENCE__decode_pending(opt_codec_ctx, td, st, w->pend, npend,
 		                              1);
-		FREEMEM(pend);
-		pend = 0;
-		npend = 0;
 		if(rv.code != RC_OK) return rv;
 	}
-	FREEMEM(pend);
 
 	/* Fill DEFAULT members in extensions */
 	for(i = specs->roms_count; i < specs->roms_count
@@ -3372,6 +3303,23 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 	rv.consumed = 0;
 	rv.code = RC_OK;
+	return rv;
+}
+
+asn_dec_rval_t
+SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
+                     const asn_TYPE_descriptor_t *td,
+                     const asn_per_constraints_t *constraints, void **sptr,
+                     asn_per_data_t *pd) {
+	SEQUENCE__per_work_t w = {0, 0, 0};
+	asn_dec_rval_t rv;
+
+	(void)constraints;
+
+	rv = SEQUENCE__decode_aper(opt_codec_ctx, td, sptr, pd, &w);
+	FREEMEM(w.opres);
+	FREEMEM(w.epres);
+	FREEMEM(w.pend);
 	return rv;
 }
 

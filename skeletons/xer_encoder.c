@@ -161,13 +161,121 @@ xer__buffer_append(const void *buffer, size_t size, void *app_key) {
     return 0;
 }
 
+/*
+ * The work of xer_equivalent(), which owns the buffers and the structure
+ * decoded into sptr.
+ */
+static enum xer_equivalence_e
+xer__equivalent(const struct asn_TYPE_descriptor_s *td, const void *struct1,
+                const void *struct2, FILE *opt_debug_stream,
+                struct xer_buffer *xb1, struct xer_buffer *xb2,
+                struct xer_buffer *xb3, void **sptr) {
+    asn_enc_rval_t e1, e2;
+    asn_dec_rval_t rval;
+
+    e1 = xer_encode(td, struct1, XER_F_BASIC, xer__buffer_append, xb1);
+    if(e1.encoded == -1) {
+        if(opt_debug_stream) {
+            fprintf(stderr, "XER Encoding of %s failed\n", td->name);
+        }
+        return XEQ_ENCODE1_FAILED;
+    }
+
+    e2 = xer_encode(td, struct2, XER_F_BASIC, xer__buffer_append, xb2);
+    if(e2.encoded == -1) {
+        if(opt_debug_stream) {
+            fprintf(stderr, "XER Encoding of %s failed\n", td->name);
+        }
+        return XEQ_ENCODE1_FAILED;
+    }
+
+    if(xb1->buffer_size != xb2->buffer_size
+       || memcmp(xb1->buffer, xb2->buffer, xb1->buffer_size) != 0) {
+        if(opt_debug_stream) {
+            fprintf(opt_debug_stream,
+                    "Structures XER-encoded into different byte streams:\n=== "
+                    "Structure 1 ===\n%s\n=== Structure 2 ===\n%s\n",
+                    xb1->buffer, xb2->buffer);
+        }
+        return XEQ_DIFFERENT;
+    } else {
+        if(opt_debug_stream) {
+            fprintf(opt_debug_stream,
+                    "Both structures encoded into the same XER byte stream "
+                    "of size %" ASN_PRI_SIZE ":\n%s",
+                    xb1->buffer_size, xb1->buffer);
+        }
+    }
+
+    rval = xer_decode(NULL, td, sptr, xb1->buffer,
+               xb1->buffer_size);
+    switch(rval.code) {
+    case RC_OK:
+        break;
+    case RC_WMORE:
+        if(opt_debug_stream) {
+            fprintf(opt_debug_stream,
+                    "Structure %s XER decode unexpectedly requires "
+                    "more data:\n%s\n",
+                    td->name, xb1->buffer);
+        }
+        /* Fall through */
+    case RC_FAIL:
+    default:
+        if(opt_debug_stream) {
+            fprintf(opt_debug_stream,
+                    "Structure %s XER decoding resulted in failure.\n",
+                    td->name);
+        }
+        return XEQ_DECODE_FAILED;
+    }
+
+    if(rval.consumed != xb1->buffer_size
+       && ((rval.consumed > xb1->buffer_size)
+           || xer_whitespace_span(xb1->buffer + rval.consumed,
+                                  xb1->buffer_size - rval.consumed)
+                  != (xb1->buffer_size - rval.consumed))) {
+        if(opt_debug_stream) {
+            fprintf(opt_debug_stream,
+                    "Round-trip decode of %s required less bytes (%" ASN_PRI_SIZE ") than "
+                    "encoded (%" ASN_PRI_SIZE ")\n",
+                    td->name, rval.consumed, xb1->buffer_size);
+        }
+        return XEQ_ROUND_TRIP_FAILED;
+    }
+
+    e2 = xer_encode(td, *sptr, XER_F_BASIC, xer__buffer_append, xb3);
+    if(e2.encoded == -1) {
+        if(opt_debug_stream) {
+            fprintf(stderr, "XER Encoding of round-trip decode of %s failed\n",
+                    td->name);
+        }
+        return XEQ_ROUND_TRIP_FAILED;
+    }
+
+    if(xb1->buffer_size != xb3->buffer_size
+       || memcmp(xb1->buffer, xb3->buffer, xb1->buffer_size) != 0) {
+        if(opt_debug_stream) {
+            fprintf(opt_debug_stream,
+                    "XER Encoding of round-trip decode of %s resulted in "
+                    "different byte stream:\n"
+                    "=== Original ===\n%s\n"
+                    "=== Round-tripped ===\n%s\n",
+                    td->name, xb1->buffer, xb3->buffer);
+        }
+        return XEQ_ROUND_TRIP_FAILED;
+    }
+
+	return XEQ_SUCCESS;
+}
+
 enum xer_equivalence_e
 xer_equivalent(const struct asn_TYPE_descriptor_s *td, const void *struct1,
                const void *struct2, FILE *opt_debug_stream) {
     struct xer_buffer xb1 = {0, 0, 0};
     struct xer_buffer xb2 = {0, 0, 0};
-    asn_enc_rval_t e1, e2;
-    asn_dec_rval_t rval;
+    struct xer_buffer xb3 = {0, 0, 0};
+    enum xer_equivalence_e result;
     void *sptr = NULL;
 
     if(!td || !struct1 || !struct2) {
@@ -179,126 +287,12 @@ xer_equivalent(const struct asn_TYPE_descriptor_s *td, const void *struct1,
         return XEQ_FAILURE;
     }
 
-    e1 = xer_encode(td, struct1, XER_F_BASIC, xer__buffer_append, &xb1);
-    if(e1.encoded == -1) {
-        if(opt_debug_stream) {
-            fprintf(stderr, "XER Encoding of %s failed\n", td->name);
-        }
-        FREEMEM(xb1.buffer);
-        return XEQ_ENCODE1_FAILED;
-    }
-
-    e2 = xer_encode(td, struct2, XER_F_BASIC, xer__buffer_append, &xb2);
-    if(e2.encoded == -1) {
-        if(opt_debug_stream) {
-            fprintf(stderr, "XER Encoding of %s failed\n", td->name);
-        }
-        FREEMEM(xb1.buffer);
-        FREEMEM(xb2.buffer);
-        return XEQ_ENCODE1_FAILED;
-    }
-
-    if(xb1.buffer_size != xb2.buffer_size
-       || memcmp(xb1.buffer, xb2.buffer, xb1.buffer_size) != 0) {
-        if(opt_debug_stream) {
-            fprintf(opt_debug_stream,
-                    "Structures XER-encoded into different byte streams:\n=== "
-                    "Structure 1 ===\n%s\n=== Structure 2 ===\n%s\n",
-                    xb1.buffer, xb2.buffer);
-        }
-        FREEMEM(xb1.buffer);
-        FREEMEM(xb2.buffer);
-        return XEQ_DIFFERENT;
-    } else {
-        if(opt_debug_stream) {
-            fprintf(opt_debug_stream,
-                    "Both structures encoded into the same XER byte stream "
-                    "of size %" ASN_PRI_SIZE ":\n%s",
-                    xb1.buffer_size, xb1.buffer);
-        }
-    }
-
-    rval = xer_decode(NULL, td, (void **)&sptr, xb1.buffer,
-               xb1.buffer_size);
-    switch(rval.code) {
-    case RC_OK:
-        break;
-    case RC_WMORE:
-        if(opt_debug_stream) {
-            fprintf(opt_debug_stream,
-                    "Structure %s XER decode unexpectedly requires "
-                    "more data:\n%s\n",
-                    td->name, xb1.buffer);
-        }
-        /* Fall through */
-    case RC_FAIL:
-    default:
-        if(opt_debug_stream) {
-            fprintf(opt_debug_stream,
-                    "Structure %s XER decoding resulted in failure.\n",
-                    td->name);
-        }
-        ASN_STRUCT_FREE(*td, sptr);
-        FREEMEM(xb1.buffer);
-        FREEMEM(xb2.buffer);
-        return XEQ_DECODE_FAILED;
-    }
-
-    if(rval.consumed != xb1.buffer_size
-       && ((rval.consumed > xb1.buffer_size)
-           || xer_whitespace_span(xb1.buffer + rval.consumed,
-                                  xb1.buffer_size - rval.consumed)
-                  != (xb1.buffer_size - rval.consumed))) {
-        if(opt_debug_stream) {
-            fprintf(opt_debug_stream,
-                    "Round-trip decode of %s required less bytes (%" ASN_PRI_SIZE ") than "
-                    "encoded (%" ASN_PRI_SIZE ")\n",
-                    td->name, rval.consumed, xb1.buffer_size);
-        }
-        ASN_STRUCT_FREE(*td, sptr);
-        FREEMEM(xb1.buffer);
-        FREEMEM(xb2.buffer);
-        return XEQ_ROUND_TRIP_FAILED;
-    }
-
-    /*
-     * Reuse xb2 to encode newly decoded structure.
-     */
-    FREEMEM(xb2.buffer);
-    memset(&xb2, 0, sizeof(xb2));
-
-    e2 = xer_encode(td, sptr, XER_F_BASIC, xer__buffer_append, &xb2);
-    if(e2.encoded == -1) {
-        if(opt_debug_stream) {
-            fprintf(stderr, "XER Encoding of round-trip decode of %s failed\n",
-                    td->name);
-        }
-        ASN_STRUCT_FREE(*td, sptr);
-        FREEMEM(xb1.buffer);
-        FREEMEM(xb2.buffer);
-        return XEQ_ROUND_TRIP_FAILED;
-    }
-
+    result = xer__equivalent(td, struct1, struct2, opt_debug_stream, &xb1, &xb2,
+                             &xb3, &sptr);
     ASN_STRUCT_FREE(*td, sptr);
-    sptr = 0;
-
-    if(xb1.buffer_size != xb2.buffer_size
-       || memcmp(xb1.buffer, xb2.buffer, xb1.buffer_size) != 0) {
-        if(opt_debug_stream) {
-            fprintf(opt_debug_stream,
-                    "XER Encoding of round-trip decode of %s resulted in "
-                    "different byte stream:\n"
-                    "=== Original ===\n%s\n"
-                    "=== Round-tripped ===\n%s\n",
-                    xb1.buffer, xb2.buffer, td->name);
-        }
-        FREEMEM(xb1.buffer);
-        FREEMEM(xb2.buffer);
-        return XEQ_ROUND_TRIP_FAILED;
-    }
-
-	FREEMEM(xb1.buffer);
-	FREEMEM(xb2.buffer);
-	return XEQ_SUCCESS;
+    FREEMEM(xb1.buffer);
+    FREEMEM(xb2.buffer);
+    FREEMEM(xb3.buffer);
+    return result;
 }
 
