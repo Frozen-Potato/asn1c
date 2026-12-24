@@ -20,7 +20,7 @@ asn_TYPE_operation_t asn_OP_RELATIVE_OID = {
 	ASN__PRIMITIVE_TYPE_free,
 	RELATIVE_OID_print,
 	OCTET_STRING_compare,   /* Implemented in terms of opaque comparison */
-	ber_decode_primitive,
+	RELATIVE_OID_decode_ber,
 	der_encode_primitive,
 	RELATIVE_OID_decode_xer,
 	RELATIVE_OID_encode_xer,
@@ -85,6 +85,23 @@ RELATIVE_OID_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
     }
 
     return 0;
+}
+
+/*
+ * X.690 8.20.2: the last octet of each subidentifier has bit 8 zero.
+ */
+asn_dec_rval_t
+RELATIVE_OID_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
+                        const asn_TYPE_descriptor_t *td, void **sptr,
+                        const void *buf_ptr, size_t size, int tag_mode) {
+    asn_dec_rval_t rval = ber_decode_primitive(opt_codec_ctx, td, sptr,
+                                               buf_ptr, size, tag_mode);
+    if(rval.code == RC_OK) {
+        const RELATIVE_OID_t *st = (const RELATIVE_OID_t *)*sptr;
+        if(st->size && (st->buf[st->size - 1] & 0x80))
+            ASN__DECODE_FAILED;
+    }
+    return rval;
 }
 
 ssize_t

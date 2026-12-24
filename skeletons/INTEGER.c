@@ -18,7 +18,7 @@ asn_TYPE_operation_t asn_OP_INTEGER = {
 	INTEGER_free,
 	INTEGER_print,
 	INTEGER_compare,
-	ber_decode_primitive,
+	INTEGER_decode_ber,
 	INTEGER_encode_der,
 	INTEGER_decode_xer,
 	INTEGER_encode_xer,
@@ -64,6 +64,20 @@ asn_TYPE_descriptor_t asn_DEF_INTEGER = {
 };
 
 /*
+ * X.690 8.3.1: the contents are one or more octets.
+ */
+asn_dec_rval_t
+INTEGER_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void **sptr,
+                   const void *buf_ptr, size_t size, int tag_mode) {
+    asn_dec_rval_t rval = ber_decode_primitive(opt_codec_ctx, td, sptr,
+                                               buf_ptr, size, tag_mode);
+    if(rval.code == RC_OK && ((const INTEGER_t *)*sptr)->size == 0)
+        ASN__DECODE_FAILED;
+    return rval;
+}
+
+/*
  * Encode INTEGER type using DER.
  */
 asn_enc_rval_t
@@ -77,11 +91,14 @@ INTEGER_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	ASN_DEBUG("%s %s as INTEGER (tm=%d)",
 		cb?"Encoding":"Estimating", td->name, tag_mode);
 
+	/* X.690 8.3.1: there is no encoding without contents octets */
+	if(!st || !st->buf || !st->size) ASN__ENCODE_FAILED;
+
 	/*
 	 * Canonicalize integer in the buffer.
 	 * (Remove too long sign extension, remove some first 0x00 bytes)
 	 */
-	if(st->buf) {
+	{
 		uint8_t *buf = st->buf;
 		uint8_t *end1 = buf + st->size - 1;
 		int shift;

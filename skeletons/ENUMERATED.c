@@ -18,7 +18,7 @@ asn_TYPE_operation_t asn_OP_ENUMERATED = {
 	ASN__PRIMITIVE_TYPE_free,
 	INTEGER_print,			/* Implemented in terms of INTEGER */
 	INTEGER_compare,		/* Implemented in terms of INTEGER */
-	ber_decode_primitive,
+	INTEGER_decode_ber,
 	INTEGER_encode_der,		/* Implemented in terms of INTEGER */
 	INTEGER_decode_xer,		/* This is temporary! */
 	INTEGER_encode_xer,
@@ -100,7 +100,8 @@ ENUMERATED_encode_oer(const asn_TYPE_descriptor_t *td,
 	asn_int_t value;
 	asn_enc_rval_t er;
 
-	if(asn_INTEGER2int64(st, &value)) {
+	/* X.696 11: a value without octets is no number */
+	if(!st || !st->buf || !st->size || asn_INTEGER2int64(st, &value)) {
         ASN__ENCODE_FAILED;
     }
 

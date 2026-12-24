@@ -27,7 +27,7 @@ per_type_encoder_f ENUMERATED_encode_aper;
 #define ENUMERATED_print      INTEGER_print
 #define ENUMERATED_compare    INTEGER_compare
 #define ENUMERATED_constraint asn_generic_no_constraint
-#define ENUMERATED_decode_ber ber_decode_primitive
+#define ENUMERATED_decode_ber INTEGER_decode_ber
 #define ENUMERATED_encode_der INTEGER_encode_der
 #define ENUMERATED_decode_xer INTEGER_decode_xer
 #define ENUMERATED_encode_xer INTEGER_encode_xer

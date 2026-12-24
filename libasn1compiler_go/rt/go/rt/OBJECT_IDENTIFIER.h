@@ -34,10 +34,9 @@ asn_random_fill_f  OBJECT_IDENTIFIER_random_fill;
 
 #define OBJECT_IDENTIFIER_free           ASN__PRIMITIVE_TYPE_free
 #define OBJECT_IDENTIFIER_compare        OCTET_STRING_compare
-#define OBJECT_IDENTIFIER_decode_ber     ber_decode_primitive
-#define OBJECT_IDENTIFIER_encode_der     der_encode_primitive
+ber_type_decoder_f OBJECT_IDENTIFIER_decode_ber;
 oer_type_decoder_f OBJECT_IDENTIFIER_decode_oer;
-#define OBJECT_IDENTIFIER_encode_oer     oer_encode_primitive
+oer_type_encoder_f OBJECT_IDENTIFIER_encode_oer;
 #define OBJECT_IDENTIFIER_decode_uper    OCTET_STRING_decode_uper
 #define OBJECT_IDENTIFIER_encode_uper    OCTET_STRING_encode_uper
 #define OBJECT_IDENTIFIER_decode_aper    OCTET_STRING_decode_aper

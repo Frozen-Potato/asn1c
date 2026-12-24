@@ -1,0 +1,28 @@
+
+-- OK: Everything is fine
+
+-- Values without contents octets, which have no encoding.
+
+ModuleNoContents
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1996 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Num ::= INTEGER
+
+	Color ::= ENUMERATED { red, green }
+
+	Oid ::= OBJECT IDENTIFIER
+
+	Rel ::= RELATIVE-OID
+
+	Seq ::= SEQUENCE { i INTEGER, c Color, o OBJECT IDENTIFIER }
+
+	Nums ::= SEQUENCE OF INTEGER
+
+	Oids ::= SET OF OBJECT IDENTIFIER
+
+	Cho ::= CHOICE { i INTEGER, c Color, o OBJECT IDENTIFIER }
+
+END

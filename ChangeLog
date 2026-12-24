@@ -1,4 +1,17 @@
 0.9.31-go.31:
+    * Fixed: the BER decoder refuses a primitive BIT STRING without the initial
+      octet (X.690 8.6.2) and a constructed one with unused bits before the
+      last segment (8.6.4), an INTEGER or ENUMERATED without contents
+      (8.3.1), an OBJECT IDENTIFIER without contents, and an OBJECT IDENTIFIER
+      or RELATIVE-OID whose last subidentifier is not finished (8.19.2)
+      (KNOWN-ISSUES rows 586, 587, 607). Test: check-1995.
+    * Fixed: the DER and OER encoders refuse an INTEGER, ENUMERATED or OBJECT
+      IDENTIFIER without contents octets instead of writing an invalid
+      encoding (KNOWN-ISSUES row 589). Test: check-1996.
+    * Fixed (WIRE CHANGE): OER of a named-bit BIT STRING with SIZE (lb..MAX)
+      adds 0 bits up to lb (X.696 13.3.4 NOTE, 31.6): {a} of BIT STRING
+      { a(0) } (SIZE (3..MAX)) is 02 05 80, was 02 07 80 (KNOWN-ISSUES row
+      641). Test: check-1997.
     * Fixed: the XER encoders of SEQUENCE and SET and the constraint check
       leaked the DEFAULT value of a constructed type when an allocation failed
       while it was being built (KNOWN-ISSUES row 648). Test: check-1991.

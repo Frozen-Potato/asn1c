@@ -153,6 +153,7 @@ struct _stack_el {
 struct _stack {
 	struct _stack_el *tail;
 	struct _stack_el *cur_ptr;
+	int partial;	/* A BIT STRING segment had unused bits */
 };
 
 static struct _stack_el *
@@ -269,6 +270,12 @@ OCTET_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				RETURN(RC_FAIL);
 			}
 		} else {
+			/*
+			 * X.690 8.6.2: a BIT STRING has the initial octet.
+			 */
+			if(type_variant == ASN_OSUBV_BIT && ctx->left == 0)
+				RETURN(RC_FAIL);
+
 			/*
 			 * Jump into stackless primitive decoding.
 			 */
@@ -396,6 +403,16 @@ OCTET_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				unsigned outer = td->tags_count
 					? td->tags_count - 1 : 0;
 				unsigned wrappers = outer + (tag_mode == 1);
+				/*
+				 * A segment. X.690 8.6.2: a primitive BIT STRING
+				 * has the initial octet. X.690 8.6.4: all but the
+				 * last segment hold whole octets.
+				 */
+				if(type_variant == ASN_OSUBV_BIT
+				   && level >= wrappers
+				   && (stck->partial
+				       || (!tlv_constr && tlv_len == 0)))
+					RETURN(RC_FAIL);
 				if(level < wrappers) {
 					/* An EXPLICIT wrapper holds one TLV. */
 					if(sel->had_child)
@@ -510,6 +527,7 @@ OCTET_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			&& sel->bits_chopped == 0) {
 				/* Put the unused-bits-octet away */
 				st->bits_unused = *(const uint8_t *)buf_ptr;
+				if(st->bits_unused) stck->partial = 1;
 				APPEND(((const char *)buf_ptr+1), (len - 1));
 				sel->bits_chopped = 1;
 			} else {

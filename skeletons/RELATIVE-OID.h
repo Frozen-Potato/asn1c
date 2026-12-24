@@ -29,7 +29,7 @@ asn_random_fill_f  RELATIVE_OID_random_fill;
 
 #define RELATIVE_OID_free         ASN__PRIMITIVE_TYPE_free
 #define RELATIVE_OID_compare      OCTET_STRING_compare
-#define RELATIVE_OID_decode_ber   ber_decode_primitive
+ber_type_decoder_f RELATIVE_OID_decode_ber;
 #define RELATIVE_OID_encode_der   der_encode_primitive
 #define RELATIVE_OID_decode_oer   oer_decode_primitive
 #define RELATIVE_OID_encode_oer   oer_encode_primitive

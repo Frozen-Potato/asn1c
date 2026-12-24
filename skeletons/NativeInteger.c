@@ -129,6 +129,13 @@ NativeInteger_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 
 	ASN_DEBUG("%s length is %d bytes", td->name, (int)length);
 
+	/* X.690 8.3.1: the contents are one or more octets */
+	if(length == 0) {
+		rval.code = RC_FAIL;
+		rval.consumed = 0;
+		return rval;
+	}
+
 	/*
 	 * Make sure we have this length.
 	 */

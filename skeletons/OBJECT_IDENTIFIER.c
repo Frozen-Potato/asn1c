@@ -19,8 +19,8 @@ asn_TYPE_operation_t asn_OP_OBJECT_IDENTIFIER = {
 	ASN__PRIMITIVE_TYPE_free,
 	OBJECT_IDENTIFIER_print,
 	OCTET_STRING_compare,   /* Implemented in terms of a string comparison */
-	ber_decode_primitive,
-	der_encode_primitive,
+	OBJECT_IDENTIFIER_decode_ber,
+	OBJECT_IDENTIFIER_encode_der,
 	OBJECT_IDENTIFIER_decode_xer,
 	OBJECT_IDENTIFIER_encode_xer,
 #ifdef	ASN_DISABLE_OER_SUPPORT
@@ -82,7 +82,47 @@ OBJECT_IDENTIFIER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     return rval;
 }
+
+/* There is no encoding of a value without subidentifiers */
+asn_enc_rval_t
+OBJECT_IDENTIFIER_encode_oer(const asn_TYPE_descriptor_t *td,
+                             const asn_oer_constraints_t *constraints,
+                             const void *sptr, asn_app_consume_bytes_f *cb,
+                             void *app_key) {
+    const OBJECT_IDENTIFIER_t *st = (const OBJECT_IDENTIFIER_t *)sptr;
+
+    if(!st || !st->buf || !st->size) ASN__ENCODE_FAILED;
+    return oer_encode_primitive(td, constraints, sptr, cb, app_key);
+}
 #endif  /* ASN_DISABLE_OER_SUPPORT */
+
+/*
+ * X.690 8.19.2: one or more subidentifiers, the last octet of each with
+ * bit 8 zero.
+ */
+asn_dec_rval_t
+OBJECT_IDENTIFIER_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
+                             const asn_TYPE_descriptor_t *td, void **sptr,
+                             const void *buf_ptr, size_t size, int tag_mode) {
+    asn_dec_rval_t rval = ber_decode_primitive(opt_codec_ctx, td, sptr,
+                                               buf_ptr, size, tag_mode);
+    if(rval.code == RC_OK) {
+        const OBJECT_IDENTIFIER_t *st = (const OBJECT_IDENTIFIER_t *)*sptr;
+        if(st->size == 0 || (st->buf[st->size - 1] & 0x80))
+            ASN__DECODE_FAILED;
+    }
+    return rval;
+}
+
+asn_enc_rval_t
+OBJECT_IDENTIFIER_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+                             int tag_mode, ber_tlv_tag_t tag,
+                             asn_app_consume_bytes_f *cb, void *app_key) {
+    const OBJECT_IDENTIFIER_t *st = (const OBJECT_IDENTIFIER_t *)sptr;
+
+    if(!st || !st->buf || !st->size) ASN__ENCODE_FAILED;
+    return der_encode_primitive(td, sptr, tag_mode, tag, cb, app_key);
+}
 
 int
 OBJECT_IDENTIFIER_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,

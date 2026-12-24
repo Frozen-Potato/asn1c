@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- Named bits and a size with a lower bound: CANONICAL-OER.
+
+ModuleOerNamedBitsSize
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1997 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Semi ::= BIT STRING { a(0) } (SIZE (3..MAX))
+
+	Semi20 ::= BIT STRING { a(0) } (SIZE (20..MAX))
+
+	Ranged ::= BIT STRING { a(0) } (SIZE (3..70000))
+
+	Ext ::= BIT STRING { a(0) } (SIZE (3..MAX, ...))
+
+	Seq ::= SEQUENCE { s Semi, n INTEGER }
+
+END

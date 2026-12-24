@@ -1,0 +1,26 @@
+
+-- OK: Everything is fine
+
+-- BER and DER forms which X.690 does not allow.
+
+ModuleBerRefusedForms
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1995 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Bits ::= BIT STRING
+
+	Wrapped ::= [7] EXPLICIT BIT STRING
+
+	Num ::= INTEGER
+
+	Color ::= ENUMERATED { red, green }
+
+	Oid ::= OBJECT IDENTIFIER
+
+	Rel ::= RELATIVE-OID
+
+	Pair ::= SEQUENCE { i INTEGER, o OBJECT IDENTIFIER }
+
+END

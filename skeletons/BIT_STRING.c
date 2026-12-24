@@ -423,9 +423,9 @@ BIT_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
  * NamedBitList (specs->has_named_bits) all the trailing 0 bits are removed
  * (X.691 16.2, X.690 11.2.2, X.693 9.3.2, X.696 31.6). Then, only when
  * pad_to_lb is set, 0 bits are added up to the lower bound of the size
- * constraint: PER does so (X.691 16.3, BIT_STRING__PAD_PER) and canonical OER
- * does so where the bound is below 64K or the size is extensible (X.696
- * 31.6: the smallest encoding that satisfies the effective size constraint);
+ * constraint, with or without an upper bound: PER does so (X.691 16.3) and
+ * canonical OER does so (X.696 31.6: the smallest encoding that satisfies the
+ * effective size constraint);
  * DER and canonical XER do not (X.690 11.2.2 removes all trailing 0 bits and
  * NOTE 1 leaves the size constraint to the decoder; X.693 9.3.2 has no
  * trailing zero bits). Unused bits of the last octet are never value bits,
@@ -461,14 +461,10 @@ BIT_STRING__named_value(const asn_TYPE_descriptor_t *td,
     while(bits && !(st->buf[(bits - 1) >> 3] & (0x80 >> ((bits - 1) & 7))))
         bits--;
 
-    /* X.691 16.3: add 0 bits up to the lower bound of the size constraint,
-     * with or without an upper bound. OER does not for a size without an
-     * upper bound that is not extensible. */
+    /* X.691 16.3, X.696 31.6: add 0 bits up to the lower bound of the size
+     * constraint, with or without an upper bound */
     if(pad_to_lb && pc
-       && ((pc->size.flags & APC_CONSTRAINED)
-           || ((pc->size.flags & APC_SEMI_CONSTRAINED)
-               && (pad_to_lb == BIT_STRING__PAD_PER
-                   || (pc->size.flags & APC_EXTENSIBLE))))
+       && (pc->size.flags & (APC_CONSTRAINED | APC_SEMI_CONSTRAINED))
        && pc->size.lower_bound > 0)
         lb = (size_t)pc->size.lower_bound;
 
@@ -627,7 +623,7 @@ BIT_STRING_encode_uper(const asn_TYPE_descriptor_t *td,
     uint8_t *to_free;
     const BIT_STRING_t *st = BIT_STRING__named_value(
         td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free,
-        BIT_STRING__PAD_PER);
+        1);
     asn_enc_rval_t er;
 
     if(!st && sptr) ASN__ENCODE_FAILED;
@@ -647,7 +643,7 @@ BIT_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
     uint8_t *to_free;
     const BIT_STRING_t *st = BIT_STRING__named_value(
         td, constraints, (const BIT_STRING_t *)sptr, &tmp, &to_free,
-        BIT_STRING__PAD_PER);
+        1);
     asn_enc_rval_t er;
 
     if(!st && sptr) ASN__ENCODE_FAILED;
