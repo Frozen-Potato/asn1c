@@ -1799,26 +1799,16 @@ OCTET_STRING_encode_uper(const asn_TYPE_descriptor_t *td,
 
 	/* Figure out whether size lies within PER visible constraint */
 
-    if(csiz->effective_bits >= 0) {
-        if((ssize_t)size_in_units < csiz->lower_bound
-           || (ssize_t)size_in_units > csiz->upper_bound) {
-            if(ct_extensible) {
-                csiz = &asn_DEF_OCTET_STRING_constraints.size;
-                inext = 1;
-            } else {
-                ASN__ENCODE_FAILED;
-            }
-        }
-    } else if(ct_extensible
-              && (csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))) {
-        /* X.691 16.6, 17.3, 30.4: with no "ub" below 64K the root still
-         * bounds the length */
-        if((ssize_t)size_in_units < csiz->lower_bound
+    /* X.691 16.6, 17.3, 30.4: the root bounds the length, whatever the
+     * size of its bounds; without an extension marker no other length can
+     * be encoded */
+    if((csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))
+       && ((ssize_t)size_in_units < csiz->lower_bound
            || ((csiz->flags & APC_CONSTRAINED)
-               && (ssize_t)size_in_units > csiz->upper_bound)) {
-            csiz = &asn_DEF_OCTET_STRING_constraints.size;
-            inext = 1;
-        }
+               && (ssize_t)size_in_units > csiz->upper_bound))) {
+        if(!ct_extensible) ASN__ENCODE_FAILED;
+        csiz = &asn_DEF_OCTET_STRING_constraints.size;
+        inext = 1;
     }
 
     if(ct_extensible) {
@@ -2169,25 +2159,16 @@ OCTET_STRING_encode_aper(const asn_TYPE_descriptor_t *td,
 
 	/* Figure out wheter size lies within PER visible constraint */
 
-	if(csiz->effective_bits >= 0) {
-		if((int)sizeinunits < csiz->lower_bound
-		|| (int)sizeinunits > csiz->upper_bound) {
-			if(ct_extensible) {
-				csiz = &asn_DEF_OCTET_STRING_constraints.size;
-				inext = 1;
-			} else
-				ASN__ENCODE_FAILED;
-		}
-	} else if(ct_extensible
-		&& (csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))) {
-		/* X.691 16.6, 17.3, 30.4: with no "ub" below 64K the root still
-		 * bounds the length */
-		if((ssize_t)sizeinunits < csiz->lower_bound
+	/* X.691 16.6, 17.3, 30.4: the root bounds the length, whatever the
+	 * size of its bounds; without an extension marker no other length can
+	 * be encoded */
+	if((csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))
+	   && ((ssize_t)sizeinunits < csiz->lower_bound
 		|| ((csiz->flags & APC_CONSTRAINED)
-			&& (ssize_t)sizeinunits > csiz->upper_bound)) {
-			csiz = &asn_DEF_OCTET_STRING_constraints.size;
-			inext = 1;
-		}
+			&& (ssize_t)sizeinunits > csiz->upper_bound))) {
+		if(!ct_extensible) ASN__ENCODE_FAILED;
+		csiz = &asn_DEF_OCTET_STRING_constraints.size;
+		inext = 1;
 	}
 
 	if(ct_extensible) {
@@ -2560,6 +2541,13 @@ OCTET_STRING_random_length_constrained(
                 rnd_len =
                     asn_random_between(pc->lower_bound, suggested_upper_bound);
             }
+        } else if((pc->flags & APC_SEMI_CONSTRAINED)
+                  && !(pc->flags & APC_EXTENSIBLE) && pc->lower_bound > 0) {
+            /* lb..MAX: the encoders refuse a shorter value */
+            if(max_length <= (size_t)pc->lower_bound) {
+                return pc->lower_bound;
+            }
+            rnd_len = asn_random_between(pc->lower_bound, max_length);
         } else {
             rnd_len = asn_random_between(0, max_length);
         }

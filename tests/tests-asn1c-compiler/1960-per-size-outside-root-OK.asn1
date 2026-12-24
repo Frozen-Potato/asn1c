@@ -1,0 +1,56 @@
+
+-- OK: Everything is fine
+
+-- A length outside a non-extensible SIZE is no value of the type, and PER has
+-- no encoding for it, with an upper bound below 64K or not (X.691 16.6, 17.3,
+-- 20.4, 30.4). A constraint that is not PER-visible (X.691 10.3) refuses
+-- nothing. See check-1960.
+
+ModulePerSizeOutsideRoot
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1960 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	O3M ::= OCTET STRING (SIZE (3..MAX))
+	O3B ::= OCTET STRING (SIZE (3..70000))
+	OF64 ::= OCTET STRING (SIZE (65536))
+	O35 ::= OCTET STRING (SIZE (3..5))
+	OE ::= OCTET STRING (SIZE (3..MAX, ...))
+	B3M ::= BIT STRING (SIZE (3..MAX))
+	B3B ::= BIT STRING (SIZE (3..70000))
+	BF64 ::= BIT STRING (SIZE (65536))
+	B35 ::= BIT STRING (SIZE (3..5))
+	N3M ::= BIT STRING { a(0) } (SIZE (3..MAX))
+	N3B ::= BIT STRING { a(0) } (SIZE (3..70000))
+	I3M ::= IA5String (SIZE (3..MAX))
+	I3B ::= IA5String (SIZE (3..70000))
+	I35 ::= IA5String (SIZE (3..5))
+	Bm ::= BMPString (SIZE (3..MAX))
+	Un ::= UniversalString (SIZE (3..MAX))
+	Nu ::= NumericString (SIZE (3..MAX))
+	Pf ::= PrintableString (SIZE (3..MAX)) (FROM ("ab"))
+	L3M ::= SEQUENCE (SIZE (3..MAX)) OF BOOLEAN
+	L3B ::= SEQUENCE (SIZE (3..70000)) OF BOOLEAN
+	LF64 ::= SEQUENCE (SIZE (65536)) OF BOOLEAN
+	T3M ::= SET (SIZE (3..MAX)) OF BOOLEAN
+
+	-- inherited, parameterized and combined sizes
+	Inh ::= O3M (SIZE (4..MAX))
+	Par{INTEGER:n} ::= OCTET STRING (SIZE (n..MAX))
+	Par4 ::= Par{4}
+	Serial ::= OCTET STRING (SIZE (0..5, ...)) (SIZE (3..MAX))
+	Except ::= OCTET STRING (SIZE (3..MAX) EXCEPT SIZE (5))
+	Union ::= OCTET STRING (SIZE (3..MAX) | SIZE (1))
+
+	-- not PER-visible: every length is encoded
+	Utf ::= UTF8String (SIZE (3..MAX))
+	Value ::= OCTET STRING (SIZE (3..MAX) | 'AB'H)
+	All ::= OCTET STRING (ALL EXCEPT SIZE (3..MAX))
+	User ::= OCTET STRING (CONSTRAINED BY {})
+	Inner ::= SEQUENCE { a OCTET STRING, l SEQUENCE OF BOOLEAN }
+	With ::= Inner (WITH COMPONENTS { a (SIZE (3..MAX)), l (SIZE (3..MAX)) })
+
+	Nest ::= SEQUENCE { b BOOLEAN, v O3M OPTIONAL, l SEQUENCE OF O3M }
+
+END

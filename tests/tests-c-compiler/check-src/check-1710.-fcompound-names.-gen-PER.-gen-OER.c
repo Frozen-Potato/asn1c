@@ -3,7 +3,8 @@
  * ends of the numbers asn1c holds (128 bits). The check function must not
  * compare a length or a value with a constant that does not fit (no value
  * passes a bound above the largest length from below, every value passes it
- * from above), and the values must encode and decode.
+ * from above), and the values must encode and decode (PER refuses a length
+ * below a lower bound that fits).
  * See 1710-size-big-bound-OK.asn1.
  */
 #undef	NDEBUG
@@ -73,10 +74,32 @@ check(const asn_TYPE_descriptor_t *td, const char *xer, int ok, int ncodecs) {
 	ASN_STRUCT_FREE(*td, st);
 }
 
+/*
+ * A length below a PER-visible "lb" of a SIZE without "..." has no PER
+ * encoding (X.691 30.4), whatever the size of "ub"; DER and OER write it.
+ */
+static void
+refused_by_per(const asn_TYPE_descriptor_t *td, const char *xer) {
+	void *st = 0;
+	asn_dec_rval_t rv;
+	int i;
+
+	rv = asn_decode(0, ATS_BASIC_XER, td, &st, xer, strlen(xer));
+	assert(rv.code == RC_OK);
+	assert(asn_check_constraints(td, st, 0, 0) != 0);
+	for(i = 0; i < 4; i++) {
+		uint8_t buf[256];
+		asn_enc_rval_t er = asn_encode_to_buffer(0, syntaxes[i], td,
+					  st, buf, sizeof(buf));
+		assert((er.encoded == -1) == (i >= 2));
+	}
+	ASN_STRUCT_FREE(*td, st);
+}
+
 int
 main() {
 	check(&asn_DEF_S1, "<S1>abc</S1>", 1, 3);
-	check(&asn_DEF_S1, "<S1></S1>", 0, 3);
+	refused_by_per(&asn_DEF_S1, "<S1></S1>");
 	check(&asn_DEF_S2, "<S2>41</S2>", 1, 4);
 	check(&asn_DEF_S2, "<S2></S2>", 1, 4);
 	check(&asn_DEF_S3, "<S3>41</S3>", 1, 4);

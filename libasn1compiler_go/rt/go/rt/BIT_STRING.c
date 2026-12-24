@@ -756,28 +756,17 @@ BIT_STRING__encode_uper_value(const asn_TYPE_descriptor_t *td,
 
     /* Figure out whether size lies within PER visible constraint */
 
-    if(csiz->effective_bits >= 0) {
-        /* A NamedBitList value has its 0 bits up to "lb" already (16.3);
-         * any other BIT STRING keeps its length (16.6, 16.11) */
-        if((ssize_t)size_in_bits < csiz->lower_bound
-           || (ssize_t)size_in_bits > csiz->upper_bound) {
-            if(ct_extensible) {
-                csiz = &asn_DEF_BIT_STRING_constraint_size;
-                inext = 1;
-            } else {
-                ASN__ENCODE_FAILED;
-            }
-        }
-    } else if(ct_extensible
-              && (csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))) {
-        /* X.691 16.6: with no "ub" below 64K the root still bounds the
-         * length */
-        if((ssize_t)size_in_bits < csiz->lower_bound
+    /* X.691 16.6: the root bounds the length, whatever the size of its
+     * bounds; without an extension marker no other length can be encoded.
+     * A NamedBitList value has its 0 bits up to "lb" already (16.3); any
+     * other BIT STRING keeps its length (16.6, 16.11) */
+    if((csiz->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))
+       && ((ssize_t)size_in_bits < csiz->lower_bound
            || ((csiz->flags & APC_CONSTRAINED)
-               && (ssize_t)size_in_bits > csiz->upper_bound)) {
-            csiz = &asn_DEF_BIT_STRING_constraint_size;
-            inext = 1;
-        }
+               && (ssize_t)size_in_bits > csiz->upper_bound))) {
+        if(!ct_extensible) ASN__ENCODE_FAILED;
+        csiz = &asn_DEF_BIT_STRING_constraint_size;
+        inext = 1;
     }
 
     if(ct_extensible) {
@@ -891,6 +880,13 @@ BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                 rnd_bits =
                     asn_random_between(pc->lower_bound, suggested_upper_bound);
             }
+        } else if((pc->flags & APC_SEMI_CONSTRAINED)
+                  && !(pc->flags & APC_EXTENSIBLE) && pc->lower_bound > 0) {
+            /* lb..MAX: the encoders refuse a shorter value */
+            if(max_length < (size_t)pc->lower_bound) {
+                return result_skipped;
+            }
+            rnd_bits = asn_random_between(pc->lower_bound, max_length);
         } else {
             rnd_bits = asn_random_between(0, max_length - 1);
         }

@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed: UPER and APER encoded a value whose length is outside a
+      non-extensible SIZE when the size has no upper bound below 65536: below
+      the lower bound of (lb..MAX) or (lb..70000), above an upper bound of
+      65536 or more, or another length than a fixed size of 65536 or more.
+      This affected OCTET STRING, BIT STRING, the known-multiplier character
+      strings, SEQUENCE OF and SET OF. The encoders now fail; no encoding of a
+      valid value changes, and the decoders are unchanged. The random values
+      of (lb..MAX) strings keep to lb (KNOWN-ISSUES row 642). Test: check-1960.
     * Fixed (WIRE CHANGE): aligned PER of ANY wrote the length determinant
       without octet alignment (X.691 11.2, 11.9), and the decoder read a
       length of 0 always, so every value decoded as empty. The other codecs are

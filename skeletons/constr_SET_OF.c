@@ -1234,7 +1234,8 @@ SET_OF_encode_uper(const asn_TYPE_descriptor_t *td,
             /* Declare whether size is in extension root */
             if(per_put_few_bits(po, not_in_root, 1)) ASN__ENCODE_FAILED;
             if(not_in_root) ct = 0;
-        } else if(not_in_root && ct->effective_bits >= 0) {
+        } else if(not_in_root
+                  && (ct->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))) {
             ASN__ENCODE_FAILED;
         }
 
@@ -1341,7 +1342,8 @@ SET_OF_encode_aper(const asn_TYPE_descriptor_t *td,
             /* Declare whether size is in extension root */
             if(per_put_few_bits(po, not_in_root, 1)) ASN__ENCODE_FAILED;
             if(not_in_root) ct = 0;
-        } else if(not_in_root && ct->effective_bits >= 0) {
+        } else if(not_in_root
+                  && (ct->flags & (APC_SEMI_CONSTRAINED | APC_CONSTRAINED))) {
             ASN__ENCODE_FAILED;
         }
     }
