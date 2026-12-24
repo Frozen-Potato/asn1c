@@ -6,6 +6,7 @@
  * Part of the Go-name generator pass; go_names.c has the overview.
  */
 #include "go_names_internal.h"
+#include <errno.h>
 
 /* ------------------------------------------------------------------------- */
 /* leaf-declaration emission. go_emit.c calls go_emit_module_decls once per
@@ -121,6 +122,49 @@ ord_cmp(const void *pa, const void *pb) {
 /* Self-prototype (-Wmissing-prototypes; declared extern in go_emit.c). */
 int go_emit_module_imports(FILE *out, const char *module);
 int go_emit_module_decls(FILE *out, const char *module);
+
+/* Is the value of a value assignment one that the governing type's Go type
+ * holds? A []byte has no constants, int64 and uint64 have a range. */
+static int
+const_is_held(const struct name_bag *b, const struct name_row *c) {
+    const char *dot = c->goType ? strchr(c->goType, '.') : NULL;
+    const char *type = dot ? dot + 1 : c->goType;
+    const char *lit = c->intval ? c->intval : "0";
+    for(int i = 0; type && i < b->n_rows; i++) {
+        const struct name_row *t = &b->rows[i];
+        if(t->kind != GK_TYPE || strcmp(t->goName, type) != 0) continue;
+        errno = 0;
+        if(t->leaf_kind == GLEAF_BIGINT) return 0;
+        if(t->leaf_kind == GLEAF_INT64) (void)strtoll(lit, NULL, 10);
+        else if(t->leaf_kind == GLEAF_UINT64 && *lit != '-')
+            (void)strtoull(lit, NULL, 10);
+        else return t->leaf_kind != GLEAF_UINT64;
+        return errno != ERANGE;
+    }
+    return 1;
+}
+
+/* A value the type cannot hold: the content octets of a []byte type, else an
+ * untyped constant (Go's have any size). */
+static int
+emit_unheld_const(FILE *out, const struct name_bag *b,
+                  const struct name_row *c) {
+    const char *dot = c->goType ? strchr(c->goType, '.') : NULL;
+    const char *type = dot ? dot + 1 : c->goType;
+    for(int i = 0; type && i < b->n_rows; i++) {
+        const struct name_row *t = &b->rows[i];
+        if(t->kind != GK_TYPE || strcmp(t->goName, type) != 0) continue;
+        if(t->leaf_kind != GLEAF_BIGINT || !c->dflt_lit) break;
+        return fprintf(out,
+                       "\n// %s is %s, as the content octets of the INTEGER.\n"
+                       "var %s = %s{%s}\n", c->goName, c->intval,
+                       c->goName, c->goType, c->dflt_lit) < 0 ? -1 : 0;
+    }
+    return fprintf(out,
+                   "\n// %s is a value that %s cannot hold.\n"
+                   "const %s = %s\n", c->goName, c->goType, c->goName,
+                   c->intval) < 0 ? -1 : 0;
+}
 
 /* qualify_foreign_const_types: cross-module value consts. A value const
  * typed by a governing type whose own `type` row is in ANOTHER module
@@ -634,6 +678,7 @@ go_emit_module_decls(FILE *out, const char *module) {
                 const int *cys = gsmulti_get(&cidx, r->goName, &ncy);
                 for(int q = 0; q < ncy; q++) {
                     struct name_row *c = &b->rows[ordx[cys[q]]];
+                    if(!const_is_held(b, c)) continue;
                     int nw = (int)strlen(c->goName) + 1;
                     int tw = (int)strlen(c->goType) + 1;
                     if(nw > name_w) name_w = nw;
@@ -644,12 +689,19 @@ go_emit_module_decls(FILE *out, const char *module) {
                     if(go_types_emit_const_open(out) < 0) { rc = -1; break; }
                     for(int q = 0; q < ncy && rc == 0; q++) {
                         struct name_row *c = &b->rows[ordx[cys[q]]];
+                        if(!const_is_held(b, c)) continue;
                         rc = go_types_emit_const(out, c->goName, c->goType,
                                                  c->intval ? c->intval : "0",
                                                  name_w, type_w);
                     }
                     if(rc == 0)
                         rc = go_types_emit_const_close(out);
+                    prev_block = 1;
+                }
+                for(int q = 0; q < ncy && rc == 0; q++) {
+                    struct name_row *c = &b->rows[ordx[cys[q]]];
+                    if(const_is_held(b, c)) continue;
+                    rc = emit_unheld_const(out, b, c);
                     prev_block = 1;
                 }
             }
@@ -699,6 +751,7 @@ go_emit_module_decls(FILE *out, const char *module) {
             struct name_row *c = &b->rows[ordx[y]];
             if(c->module != module || c->kind != GK_VALUE_CONST) continue;
             if(!c->goType || !strchr(c->goType, '.')) continue;   /* local */
+            if(!const_is_held(b, c)) continue;
             int nw = (int)strlen(c->goName) + 1;
             int tw = (int)strlen(c->goType) + 1;
             if(nw > name_w) name_w = nw;
@@ -713,12 +766,19 @@ go_emit_module_decls(FILE *out, const char *module) {
                 struct name_row *c = &b->rows[ordx[y]];
                 if(c->module != module || c->kind != GK_VALUE_CONST) continue;
                 if(!c->goType || !strchr(c->goType, '.')) continue;
+                if(!const_is_held(b, c)) continue;
                 rc = go_types_emit_const(out, c->goName, c->goType,
                                          c->intval ? c->intval : "0",
                                          name_w, type_w);
             }
             if(rc == 0)
                 rc = go_types_emit_const_close(out);
+        }
+        for(int y = 0; y < b->n_rows && rc == 0; y++) {
+            struct name_row *c = &b->rows[ordx[y]];
+            if(c->module != module || c->kind != GK_VALUE_CONST) continue;
+            if(!c->goType || !strchr(c->goType, '.')) continue;
+            if(!const_is_held(b, c)) rc = emit_unheld_const(out, b, c);
         }
     }
 

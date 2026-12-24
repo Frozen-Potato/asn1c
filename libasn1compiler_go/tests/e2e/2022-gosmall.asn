@@ -1,0 +1,57 @@
+-- Go end-to-end module (2022_gosmall_test.go)
+
+-- Shapes whose Go package did not build: SEQUENCE OF / SET OF with a named
+-- inline element (the C type is named after the element), values of big
+-- INTEGERs, and two open type alternatives with a member of the same name.
+
+ModuleGoSmallShapes
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2022 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- named elements
+
+Named ::= SEQUENCE {
+	ch SEQUENCE OF c CHOICE { z BOOLEAN, n INTEGER (0..7) },
+	sq SET OF s SEQUENCE { x INTEGER, d INTEGER DEFAULT 5 },
+	deep SEQUENCE OF a SEQUENCE OF b SEQUENCE { x INTEGER (0..255) },
+	mixed SEQUENCE OF m SEQUENCE OF SEQUENCE { y BOOLEAN },
+	nums SEQUENCE OF o SEQUENCE OF p INTEGER (0..7),
+	alt CHOICE {
+		l SEQUENCE OF e SEQUENCE { w BOOLEAN },
+		b BOOLEAN
+	}
+}
+
+Listed ::= SEQUENCE OF item SEQUENCE { x INTEGER (0..7) }
+
+Of{T} ::= SEQUENCE { l SEQUENCE OF el SEQUENCE { v T } }
+OfInt ::= Of{INTEGER (0..15)}
+
+-- values of big INTEGERs
+
+Big ::= INTEGER (-100000000000000000000000000000..100000000000000000000000000000)
+Plain ::= INTEGER
+Unsigned ::= INTEGER (0..18446744073709551615)
+Numbers ::= SEQUENCE { big Big, plain Plain, uns Unsigned }
+
+bigTop Big ::= 100000000000000000000000000000
+bigBottom Big ::= -100000000000000000000000000000
+bigZero Big ::= 0
+bigHigh Big ::= 128
+plainMin Plain ::= -9223372036854775808
+plainMax Plain ::= 9223372036854775807
+plainBeyond Plain ::= 9223372036854775808
+unsMax Unsigned ::= 18446744073709551615
+
+-- open type alternatives with members of the same names
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+Inner CL ::= { { ID 1 TYPE INTEGER } | { ID 2 TYPE BOOLEAN } }
+Outer CL ::= {
+	{ ID 1 TYPE SEQUENCE { i CL.&id({Inner}), w CL.&Type({Inner}{@.i}) } } |
+	{ ID 2 TYPE SEQUENCE { i CL.&id({Inner}), w CL.&Type({Inner}{@.i}), e BOOLEAN } }
+}
+Frame ::= SEQUENCE { i CL.&id({Outer}), v CL.&Type({Outer}{@.i}) }
+
+END

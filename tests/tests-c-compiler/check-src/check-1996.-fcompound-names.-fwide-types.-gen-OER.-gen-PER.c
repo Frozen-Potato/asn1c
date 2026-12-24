@@ -21,19 +21,12 @@ static const enum asn_transfer_syntax syntaxes[] = {
     ATS_DER, ATS_BASIC_OER, ATS_CANONICAL_OER, ATS_UNALIGNED_BASIC_PER,
     ATS_ALIGNED_BASIC_PER};
 
-/*
- * The first "count" of the syntaxes: DER and OER refuse all of these; PER
- * refuses an INTEGER, but not an ENUMERATED or OBJECT IDENTIFIER like this.
- */
-#define DER_OER 3
-#define ALL (sizeof(syntaxes) / sizeof(syntaxes[0]))
-
 static void
-refused(const asn_TYPE_descriptor_t *td, const void *v, size_t count) {
+refused(const asn_TYPE_descriptor_t *td, const void *v) {
     unsigned char out[64];
     size_t i;
 
-    for(i = 0; i < count; i++) {
+    for(i = 0; i < sizeof(syntaxes) / sizeof(syntaxes[0]); i++) {
         asn_enc_rval_t er =
             asn_encode_to_buffer(0, syntaxes[i], td, v, out, sizeof(out));
         if(er.encoded != -1) {
@@ -68,45 +61,45 @@ check_empty(INTEGER_t *i, ENUMERATED_t *c, OBJECT_IDENTIFIER_t *o) {
 
         i->buf = c->buf = o->buf = buf;
         i->size = c->size = o->size = size;
-        refused(&asn_DEF_Num, i, ALL);
-        refused(&asn_DEF_Color, c, DER_OER);
-        refused(&asn_DEF_Oid, o, DER_OER);
+        refused(&asn_DEF_Num, i);
+        refused(&asn_DEF_Color, c);
+        refused(&asn_DEF_Oid, o);
 
         /* one bad component at a time */
         memset(&seq, 0, sizeof(seq));
         seq.i = *i;
         seq.c = keep_c;
         seq.o = keep_o;
-        refused(&asn_DEF_Seq, &seq, ALL);
+        refused(&asn_DEF_Seq, &seq);
         seq.i = keep_i;
         seq.c = *c;
-        refused(&asn_DEF_Seq, &seq, DER_OER);
+        refused(&asn_DEF_Seq, &seq);
         seq.c = keep_c;
         seq.o = *o;
-        refused(&asn_DEF_Seq, &seq, DER_OER);
+        refused(&asn_DEF_Seq, &seq);
 
         memset(&cho, 0, sizeof(cho));
         cho.present = Cho_PR_i;
         cho.choice.i = *i;
-        refused(&asn_DEF_Cho, &cho, ALL);
+        refused(&asn_DEF_Cho, &cho);
         cho.present = Cho_PR_c;
         cho.choice.c = *c;
-        refused(&asn_DEF_Cho, &cho, DER_OER);
+        refused(&asn_DEF_Cho, &cho);
         cho.present = Cho_PR_o;
         cho.choice.o = *o;
-        refused(&asn_DEF_Cho, &cho, DER_OER);
+        refused(&asn_DEF_Cho, &cho);
 
         memset(&nums, 0, sizeof(nums));
         pn = i;
         nums.list.array = &pn;
         nums.list.count = nums.list.size = 1;
-        refused(&asn_DEF_Nums, &nums, ALL);
+        refused(&asn_DEF_Nums, &nums);
 
         memset(&oids, 0, sizeof(oids));
         po = o;
         oids.list.array = &po;
         oids.list.count = oids.list.size = 1;
-        refused(&asn_DEF_Oids, &oids, DER_OER);
+        refused(&asn_DEF_Oids, &oids);
 
         *i = keep_i;
         *c = keep_c;

@@ -38,9 +38,9 @@ ber_type_decoder_f OBJECT_IDENTIFIER_decode_ber;
 oer_type_decoder_f OBJECT_IDENTIFIER_decode_oer;
 oer_type_encoder_f OBJECT_IDENTIFIER_encode_oer;
 #define OBJECT_IDENTIFIER_decode_uper    OCTET_STRING_decode_uper
-#define OBJECT_IDENTIFIER_encode_uper    OCTET_STRING_encode_uper
+per_type_encoder_f OBJECT_IDENTIFIER_encode_uper;
 #define OBJECT_IDENTIFIER_decode_aper    OCTET_STRING_decode_aper
-#define OBJECT_IDENTIFIER_encode_aper    OCTET_STRING_encode_aper
+per_type_encoder_f OBJECT_IDENTIFIER_encode_aper;
 
 /**********************************
  * Some handy conversion routines *

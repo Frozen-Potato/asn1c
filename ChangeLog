@@ -1,4 +1,26 @@
 0.9.31-go.31:
+    * Changed: the UPER and APER encoders refuse an ENUMERATED (INTEGER_t
+      form) or OBJECT IDENTIFIER without contents octets, as DER and OER do;
+      they wrote 00, which names no value (X.691 14, 24, KNOWN-ISSUES row
+      678). An empty RELATIVE-OID and the PER decoders are as before. Test:
+      check-1996.
+    * Fixed: asn_random_fill() of a REAL held in a double and narrowed to what
+      a float holds drew values of a double, which OER refused (KNOWN-ISSUES
+      row 606). Test: check-2020.
+    * Fixed: OER of a fixed SIZE beyond 2^31-1 where ssize_t has 32 bits:
+      asn_oer_constraints_t.size is now int64_t. A character string of a fixed
+      SIZE whose number of octets wrapped took an empty value (KNOWN-ISSUES
+      row 622). Test: check-2021.
+    * Fixed: Go: SEQUENCE OF and SET OF with a named inline SEQUENCE, CHOICE
+      or list element did not build. The Go type of such an element is
+      <Owner><ElementName> (KNOWN-ISSUES row 659).
+    * Fixed: Go: values of big INTEGERs were not valid Go. A value of a type
+      held as []byte is a variable with the content octets; a value that
+      int64 or uint64 cannot hold is an untyped constant (KNOWN-ISSUES row
+      620).
+    * Fixed: Go: two open type alternatives with an open type member of the
+      same name made a package that did not build (KNOWN-ISSUES row 665).
+      Test of the three Go rows: tests/e2e/2022-gosmall.asn.
     * Fixed: identifiers which COMPONENTS OF makes occur twice were accepted
       and gave C code with duplicate members. They are now refused with both
       lines (X.680 25.14; KNOWN-ISSUES row 682). Test: check-2011.

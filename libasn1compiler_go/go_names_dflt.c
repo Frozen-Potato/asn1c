@@ -53,6 +53,19 @@ go_seqof_elem_is_inline(asn1p_expr_t *elem) {
                      || elem->meta_type == AMT_TYPEREF);
 }
 
+/* The name of a constructed element of a SEQUENCE OF / SET OF, else NULL.
+ * The C backend names the type of such an element after it (`SEQUENCE OF c
+ * CHOICE` is <list>__c, not <list>__Member), and so must the names here. A
+ * leaf element has no C type of its own and stays "Member". */
+static const char *
+seqof_elem_name(const asn1p_expr_t *elem) {
+    if((go_is_struct_kind(elem->expr_type) || go_is_list_kind(elem->expr_type)
+        || elem->expr_type == ASN_CONSTR_CHOICE)
+       && elem->Identifier && *elem->Identifier)
+        return elem->Identifier;
+    return NULL;
+}
+
 /* go_mint_inline_seqof_elem: the element of a SEQUENCE OF that is an inline
  * (anonymous) type — `SEQUENCE OF INTEGER (0..3)`, `SEQUENCE OF SEQUENCE
  * {..}`, ... — mirrors the C backend, which synthesizes the element "Member":
@@ -80,10 +93,14 @@ go_mint_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
                        const char *owner_path, const char *owner_go,
                        const char *owner_cid, char **go_elem,
                        char **flat_cid) {
+    const char *name = seqof_elem_name(elem);
+    char *part = name ? go_own_mkid(elem) : go_own("Member");
+    char *suffix = name ? go_member_go(elem) : go_own("Member");
     char *inline_go = go_str_append(strdup(""), owner_go ? owner_go : "");
-    inline_go = go_str_append(inline_go, "Member");
-    char *inline_cid = go_cid_compound(owner_cid ? owner_cid : "", "__",
-                                       "Member");
+    inline_go = go_str_append(inline_go, suffix);
+    char *inline_cid = go_cid_compound(owner_cid ? owner_cid : "", "__", part);
+    free(part);
+    free(suffix);
     char *path = go_make_path(owner_path, "Member");
     int save_fcur = go_flat_cur_get();
     int rc = 0;
@@ -370,7 +387,9 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
         if(go_is_list_kind(prev->expr_type)) {
             /* the element of an inline list: no name; an element that is
              * an inline SEQUENCE / SET is a node with its own reader */
-            nc = go_cid_compound(cid, "__", "Member");
+            mc = seqof_elem_name(a) ? go_own_mkid(a) : go_own("Member");
+            nc = go_cid_compound(cid, "__", mc);
+            free(mc);
             dflt_push(&f->desc, &f->ndesc, strdup(""));
         } else {
             mc = go_own_mkid(a);

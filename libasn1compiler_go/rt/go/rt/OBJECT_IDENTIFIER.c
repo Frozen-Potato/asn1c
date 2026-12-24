@@ -37,9 +37,9 @@ asn_TYPE_operation_t asn_OP_OBJECT_IDENTIFIER = {
 	0,
 #else
 	OCTET_STRING_decode_uper,
-	OCTET_STRING_encode_uper,
+	OBJECT_IDENTIFIER_encode_uper,
 	OCTET_STRING_decode_aper,
-	OCTET_STRING_encode_aper,
+	OBJECT_IDENTIFIER_encode_aper,
 #endif	/* ASN_DISABLE_PER_SUPPORT */
 	OBJECT_IDENTIFIER_random_fill,
 	0,	/* Use generic outmost tag fetcher */
@@ -95,6 +95,29 @@ OBJECT_IDENTIFIER_encode_oer(const asn_TYPE_descriptor_t *td,
     return oer_encode_primitive(td, constraints, sptr, cb, app_key);
 }
 #endif  /* ASN_DISABLE_OER_SUPPORT */
+
+#ifndef ASN_DISABLE_PER_SUPPORT
+/* X.691 24: the contents octets of X.690 8.19, of which there is at least one */
+asn_enc_rval_t
+OBJECT_IDENTIFIER_encode_uper(const asn_TYPE_descriptor_t *td,
+                              const asn_per_constraints_t *constraints,
+                              const void *sptr, asn_per_outp_t *po) {
+    const OBJECT_IDENTIFIER_t *st = (const OBJECT_IDENTIFIER_t *)sptr;
+
+    if(!st || !st->buf || !st->size) ASN__ENCODE_FAILED;
+    return OCTET_STRING_encode_uper(td, constraints, sptr, po);
+}
+
+asn_enc_rval_t
+OBJECT_IDENTIFIER_encode_aper(const asn_TYPE_descriptor_t *td,
+                              const asn_per_constraints_t *constraints,
+                              const void *sptr, asn_per_outp_t *po) {
+    const OBJECT_IDENTIFIER_t *st = (const OBJECT_IDENTIFIER_t *)sptr;
+
+    if(!st || !st->buf || !st->size) ASN__ENCODE_FAILED;
+    return OCTET_STRING_encode_aper(td, constraints, sptr, po);
+}
+#endif  /* ASN_DISABLE_PER_SUPPORT */
 
 /*
  * X.690 8.19.2: one or more subidentifiers, the last octet of each with

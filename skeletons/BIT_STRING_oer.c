@@ -17,7 +17,7 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     BIT_STRING_t *st = (BIT_STRING_t *)*sptr;
     const asn_oer_constraints_t *cts =
         constraints ? constraints : td->encoding_constraints.oer_constraints;
-    ssize_t ct_size = cts ? cts->size : -1;
+    int64_t ct_size = cts ? cts->size : -1;
     asn_dec_rval_t rval = {RC_OK, 0};
     size_t expected_length = 0;
     int unused = 0;     /* stored only together with the octets */
@@ -30,7 +30,10 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     if(ct_size >= 0) {
-        expected_length = (ct_size + 7) >> 3;
+        uint64_t ct_bytes = (uint64_t)ct_size / 8 + (ct_size % 8 != 0);
+        /* a fixed size that no memory holds: no data is ever enough */
+        if(ct_bytes > SIZE_MAX - 1) ASN__DECODE_STARVED;
+        expected_length = (size_t)ct_bytes;
         unused = (8 - (ct_size & 7)) & 7;
     } else {
         /*
@@ -104,9 +107,9 @@ BIT_STRING__is_named(const asn_TYPE_descriptor_t *td) {
 
 /* Whether a value bit at position "from" or later is 1 */
 static int
-BIT_STRING__has_one_from(const BIT_STRING_t *st, size_t from) {
+BIT_STRING__has_one_from(const BIT_STRING_t *st, uint64_t from) {
     size_t bits = 8 * st->size - st->bits_unused;
-    size_t i;
+    uint64_t i;
 
     for(i = from; i < bits; i++) {
         if(st->buf[i >> 3] & (0x80 >> (i & 7))) return 1;
@@ -115,7 +118,7 @@ BIT_STRING__has_one_from(const BIT_STRING_t *st, size_t from) {
 }
 
 static asn_enc_rval_t BIT_STRING__encode_oer_value(
-    const asn_TYPE_descriptor_t *td, ssize_t ct_size, const BIT_STRING_t *st,
+    const asn_TYPE_descriptor_t *td, int64_t ct_size, const BIT_STRING_t *st,
     asn_app_consume_bytes_f *cb, void *app_key);
 
 /*
@@ -129,7 +132,7 @@ BIT_STRING_encode_oer(const asn_TYPE_descriptor_t *td,
     const BIT_STRING_t *st = (const BIT_STRING_t *)sptr;
     const asn_oer_constraints_t *cts =
         constraints ? constraints : td->encoding_constraints.oer_constraints;
-    ssize_t ct_size = cts ? cts->size : -1;
+    int64_t ct_size = cts ? cts->size : -1;
     BIT_STRING_t tmp;
     uint8_t *to_free = NULL;
     asn_enc_rval_t er;
@@ -154,7 +157,7 @@ BIT_STRING_encode_oer(const asn_TYPE_descriptor_t *td,
 }
 
 static asn_enc_rval_t
-BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
+BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, int64_t ct_size,
                              const BIT_STRING_t *st,
                              asn_app_consume_bytes_f *cb, void *app_key) {
     const void *sptr = st;  /* named by the failure macros */
@@ -170,24 +173,26 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
     }
 
     if(ct_size >= 0) {
-        size_t ct_bytes = (ct_size + 7) >> 3;
+        uint64_t ct_bytes = (uint64_t)ct_size / 8 + (ct_size % 8 != 0);
+        /* more octets than any result can count */
+        if(ct_bytes > SIZE_MAX / 2) ASN__ENCODE_FAILED;
         /*
          * X.696 13.2.4: with a NamedBitList, 0 bits are removed to satisfy
          * the size; a 1 bit beyond it is not a value of the type.
          */
         if(st->size > ct_bytes && BIT_STRING__is_named(td)
-           && !BIT_STRING__has_one_from(st, (size_t)ct_size)) {
+           && !BIT_STRING__has_one_from(st, (uint64_t)ct_size)) {
             cut = *st;
-            cut.size = ct_bytes;
+            cut.size = (size_t)ct_bytes;
             cut.bits_unused = 0;
             st = &cut;
         }
         if(st->size > ct_bytes) {
-            ASN_DEBUG("More bits in BIT STRING %s (%" ASN_PRI_SSIZE ") than constrained %" ASN_PRI_SSIZE "",
+            ASN_DEBUG("More bits in BIT STRING %s (%" ASN_PRI_SSIZE ") than constrained %" PRId64 "",
                       td->name, 8 * st->size - st->bits_unused, ct_size);
             ASN__ENCODE_FAILED;
         }
-        trailing_zeros = ct_bytes - st->size;
+        trailing_zeros = (size_t)ct_bytes - st->size;
         if(trailing_zeros) {
             /*
              * X.696 13.2.4: with a NamedBitList, 0 bits are added to

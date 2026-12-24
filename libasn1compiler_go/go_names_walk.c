@@ -753,6 +753,28 @@ go_walk_names_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
     return 0;
 }
 
+/* The content octets of the INTEGER value v (X.690 8.3: the shortest two's
+ * complement form, most significant octet first) as the elements of a Go
+ * []byte literal. Malloc'd. */
+static char *
+content_octets_literal(asn1c_integer_t v) {
+    unsigned char oc[sizeof(v) + 1];
+    char text[6 * (sizeof(v) + 1) + 1];
+    size_t n = 0, len = 0;
+    unsigned char b;
+    do {
+        b = (unsigned char)(v & 0xff);
+        oc[n++] = b;
+        v >>= 8;
+    } while(!((v == 0 && !(b & 0x80)) || (v == -1 && (b & 0x80))));
+    while(n > 0) {
+        n--;
+        len += (size_t)snprintf(text + len, sizeof(text) - len, "0x%02x%s",
+                                oc[n], n ? ", " : "");
+    }
+    return strdup(text);
+}
+
 /* Walk one top-level assignment (mirror go_walk.c walk_expr). */
 int
 go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
@@ -818,6 +840,9 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
                               go_int_literal(expr->value->value.v_integer),
                               gov_go);
                 free(gov_go);
+                /* for a value of a type that is held as []byte */
+                ctx->bag->rows[ctx->bag->n_rows - 1].dflt_lit =
+                    content_octets_literal(expr->value->value.v_integer);
             }
         }
         return 0;

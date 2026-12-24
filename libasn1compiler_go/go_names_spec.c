@@ -645,10 +645,22 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
                const char *parent_path, asn1p_expr_t *seq_terminal,
                int nested);
 
+/* g_vseg belongs to the specialization that is being emitted: one that is
+ * emitted below it (in an alternative of its open type) sets its own. */
+static void
+emit_spec_keep_vseg(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
+                    const char *parent_path, asn1p_expr_t *seq_terminal,
+                    int nested) {
+    char save_vseg[sizeof g_vseg];
+    memcpy(save_vseg, g_vseg, sizeof g_vseg);
+    emit_spec_impl(ctx, x_go, x_cid, parent_path, seq_terminal, nested);
+    memcpy(g_vseg, save_vseg, sizeof g_vseg);
+}
+
 void
 go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
           const char *parent_path, asn1p_expr_t *seq_terminal) {
-    emit_spec_impl(ctx, x_go, x_cid, parent_path, seq_terminal, 0);
+    emit_spec_keep_vseg(ctx, x_go, x_cid, parent_path, seq_terminal, 0);
 }
 
 /* An inline SEQUENCE, SET or extension addition group with an open type
@@ -657,7 +669,7 @@ go_emit_spec(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
 void
 go_emit_spec_nested(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
                     const char *parent_path, asn1p_expr_t *seq_terminal) {
-    emit_spec_impl(ctx, x_go, x_cid, parent_path, seq_terminal, 1);
+    emit_spec_keep_vseg(ctx, x_go, x_cid, parent_path, seq_terminal, 1);
 }
 
 static void

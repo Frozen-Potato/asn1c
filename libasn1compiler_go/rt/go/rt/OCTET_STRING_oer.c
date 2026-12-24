@@ -20,7 +20,7 @@ OCTET_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     OCTET_STRING_t *st = (OCTET_STRING_t *)*sptr;
     const asn_oer_constraints_t *cts =
         constraints ? constraints : td->encoding_constraints.oer_constraints;
-    ssize_t ct_size = cts ? cts->size : -1;
+    int64_t ct_size = cts ? cts->size : -1;
     asn_dec_rval_t rval = {RC_OK, 0};
     size_t expected_length = 0;
 
@@ -51,7 +51,9 @@ OCTET_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     if(ct_size >= 0) {
-        expected_length = unit_bytes * ct_size;
+        /* a fixed size that no memory holds: no data is ever enough */
+        if((uint64_t)ct_size > (SIZE_MAX - 1) / unit_bytes) ASN__DECODE_STARVED;
+        expected_length = unit_bytes * (size_t)ct_size;
     } else {
         /*
          * X.696 (08/2015) #27.2
@@ -110,7 +112,7 @@ OCTET_STRING_encode_oer(const asn_TYPE_descriptor_t *td,
     const OCTET_STRING_t *st = (const OCTET_STRING_t *)sptr;
     const asn_oer_constraints_t *cts =
         constraints ? constraints : td->encoding_constraints.oer_constraints;
-    ssize_t ct_size = cts ? cts->size : -1;
+    int64_t ct_size = cts ? cts->size : -1;
     asn_enc_rval_t er = {0, 0, 0};
 
     if(!st || (!st->buf && st->size)) ASN__ENCODE_FAILED;
@@ -140,10 +142,12 @@ OCTET_STRING_encode_oer(const asn_TYPE_descriptor_t *td,
             break;
         }
 
-        if(st->size != unit_bytes * (size_t)ct_size) {
+        /* divided, not multiplied: unit_bytes * ct_size can overflow */
+        if(st->size % unit_bytes
+           || (uint64_t)(st->size / unit_bytes) != (uint64_t)ct_size) {
             ASN_DEBUG(
                 "Trying to encode %s (%" ASN_PRI_SIZE " bytes) which doesn't fit SIZE "
-                "constraint (%" ASN_PRI_SIZE ")",
+                "constraint (%" PRId64 ")",
                 td->name, st->size, ct_size);
             ASN__ENCODE_FAILED;
         }

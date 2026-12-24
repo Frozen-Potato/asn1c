@@ -1,0 +1,19 @@
+
+-- OK: Everything is fine
+
+-- isp.2021 (KNOWN-ISSUES row 622)
+-- A fixed SIZE beyond 2^31-1 keeps all its bits in the OER constraints, and
+-- the number of octets that it stands for does not wrap.
+
+ModuleOerHugeFixedSize
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2021 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Octets ::= OCTET STRING (SIZE (4294967297))
+	Bits ::= BIT STRING (SIZE (4294967297))
+	Wide ::= BMPString (SIZE (9223372036854775807))
+	Wider ::= UniversalString (SIZE (4611686018427387904))
+
+END

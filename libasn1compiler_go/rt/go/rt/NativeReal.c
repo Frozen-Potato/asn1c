@@ -706,13 +706,25 @@ NativeReal_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     ssize_t float_set_size = NativeReal__float_size(td);
     const size_t n_doubles = sizeof(double_values) / sizeof(double_values[0]);
     const size_t n_floats = sizeof(float_values) / sizeof(float_values[0]);
+    int only_floats = float_set_size != sizeof(double);
     double d;
 
+#ifndef ASN_DISABLE_OER_SUPPORT
+    /* A type held in a double can be narrowed to the values of a float */
+    {
+        const asn_oer_constraints_t *oct =
+            constraints && constraints->oer_constraints
+                ? constraints->oer_constraints
+                : td->encoding_constraints.oer_constraints;
+        if(oct && oct->value.width == sizeof(float)) only_floats = 1;
+    }
+#else
     (void)constraints;
+#endif
 
     if(max_length == 0) return result_skipped;
 
-    if(float_set_size == sizeof(double) && asn_random_between(0, 1) == 0) {
+    if(!only_floats && asn_random_between(0, 1) == 0) {
         d = double_values[asn_random_between(0, n_doubles - 1)];
     } else {
         d = float_values[asn_random_between(0, n_floats - 1)];

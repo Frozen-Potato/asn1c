@@ -148,7 +148,8 @@ ENUMERATED_encode_uper(const asn_TYPE_descriptor_t *td,
     asn_int_t value;
     asn_enc_rval_t er;
 
-    if(asn_INTEGER2int64(st, &value)) {
+    /* X.691 14: a value without octets names no enumeration */
+    if(!st || !st->buf || !st->size || asn_INTEGER2int64(st, &value)) {
         ASN__ENCODE_FAILED;
     }
 
@@ -189,7 +190,8 @@ ENUMERATED_encode_aper(const asn_TYPE_descriptor_t *td,
 	asn_int_t value;
 	asn_enc_rval_t er;
 
-	if(asn_INTEGER2int64(st, &value))
+	/* X.691 14: a value without octets names no enumeration */
+	if(!st || !st->buf || !st->size || asn_INTEGER2int64(st, &value))
 		ASN__ENCODE_FAILED;
 
 	er = NativeEnumerated_encode_aper(td, constraints, &value, po);

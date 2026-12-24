@@ -20,7 +20,8 @@ typedef struct asn_oer_constraint_number_s {
 } asn_oer_constraint_number_t;
 typedef struct asn_oer_constraints_s {
     asn_oer_constraint_number_t value;
-    ssize_t size;    /* -1 (no constraint) or >= 0 */
+    int64_t size;    /* -1 (no constraint) or >= 0; 64 bits also where
+                      * ssize_t has 32 (a fixed SIZE beyond 2^31-1) */
 } asn_oer_constraints_t;
 
 

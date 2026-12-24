@@ -1752,6 +1752,14 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 		c_name(arg).part_name, expr->_type_unique_index);
 	INDENT(+1);
 		v = TQ_FIRST(&(expr->members));
+		/*
+		 * The name of a constructed element is part of the C names of its
+		 * type and stays: the Go backend reads it after this pass.
+		 */
+		/* "Member" is the name that the type above gave an unnamed one */
+		int keep_name = v->Identifier != NULL
+				&& (v->expr_type & ASN_CONSTR_MASK)
+				&& strcmp(v->Identifier, "Member") != 0;
 		if(!v->Identifier) {
 			v->Identifier = strdup("Member");
 			assert(v->Identifier);
@@ -1776,8 +1784,10 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 			}
 		}
 		arg->embed--;
-		free(v->Identifier);
-		v->Identifier = (char *)NULL;
+		if(!keep_name) {
+			free(v->Identifier);
+			v->Identifier = (char *)NULL;
+		}
 	INDENT(-1);
 	OUT("};\n");
 

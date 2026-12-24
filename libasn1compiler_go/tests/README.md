@@ -34,7 +34,7 @@ Topics: `xmod` (imports across modules), `set` (SET, SET OF), `choice`,
 `names` (hyphen / shadowed names), `seqof` (SEQUENCE OF shapes), `bits`
 (BIT STRING), `real32` (float-narrowed REAL, `float32`); `widereal` (REAL held as REAL_t under `-fwide-types`, `[]byte` content octets; its own run, `run_wide_real`); the rest are single-purpose (`default`, `nsmall`, `strings`,
 `oids`, `extgroup`, `extwide`, `inlconstr`, `padalloc`, `ex`, `ioc`,
-`iocforms`, `iocinline`, `iocwide`).
+`iocforms`, `iocinline`, `iocwide`); `gosmall` (its own run, `run_go_small_shapes`; its test is in the generated package).
 
 ## feature matrix layout
 
