@@ -123,14 +123,22 @@ _asn1f_drop_inherited_actuals(asn1p_expr_t *type) {
 }
 
 static int
-_asn1f_fix_member_tags(arg_t *arg) {
-	return asn1f_fix_constr_tag(arg, 0);
+_asn1f_fix_default_tag_mode(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+
+	/* A mode written with the tag is checked where the type is fixed */
+	if(expr->tag.tag_class == TC_NOCLASS
+	|| expr->tag.tag_mode != TM_DEFAULT)
+		return 0;
+
+	return _asn1f_fix_type_tag(arg, expr);
 }
 
 /*
- * A type whose own COMPONENTS OF are not replaced yet is not fixed yet:
- * its tags take the tagging mode of the module they are written in
- * (X.680 31.2.7), which the module copying its components may not have.
+ * The tags of a referenced type take the tagging mode of the module they are
+ * written in (X.680 31.2.7), which the module copying its components may not
+ * have. The referenced type may not be fixed yet, so this is done here,
+ * before the copy.
  */
 static int
 _asn1f_fix_tags_at_home(arg_t *arg, asn1p_expr_t *type) {
@@ -139,10 +147,26 @@ _asn1f_fix_tags_at_home(arg_t *arg, asn1p_expr_t *type) {
 
 	arg->expr = type;
 	ret = WITH_MODULE(type->module,
-		asn1f_recurse_expr(arg, _asn1f_fix_member_tags));
+		asn1f_recurse_expr(arg, _asn1f_fix_default_tag_mode));
 	arg->expr = saved;
 
 	return ret;
+}
+
+/*
+ * The named numbers of a copied component: the referenced type may not have
+ * been through this yet, and the type copying it has been.
+ */
+static int
+_asn1f_number_copied(arg_t *arg) {
+	int r_value = 0;
+
+	if(asn1f_fix_enum(arg))
+		r_value = -1;
+	if(asn1f_fix_integer(arg))
+		r_value = -1;
+
+	return r_value;
 }
 
 int
@@ -225,7 +249,7 @@ asn1f_pull_components_of(arg_t *arg) {
 					nested = 1;
 			}
 		}
-		if(nested && _asn1f_fix_tags_at_home(arg, terminal))
+		if(_asn1f_fix_tags_at_home(arg, terminal))
 			r_value = -1;
 
 		/*
@@ -241,6 +265,13 @@ asn1f_pull_components_of(arg_t *arg) {
 			: asn1p_expr_clone(terminal, 1 /* Skip extensions */);
 		if(!coft) return -1;	/* ENOMEM */
 		if(nested) _asn1f_drop_inherited_actuals(coft);
+
+		/* Numbered in the module which wrote them */
+		arg->expr = coft;
+		if(WITH_MODULE(terminal->module,
+			asn1f_recurse_expr(arg, _asn1f_number_copied)))
+			r_value = -1;
+		arg->expr = expr;
 
 		if(1) {
 			asn1p_expr_free(memb);	/* Don't need it anymore*/

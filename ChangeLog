@@ -1,4 +1,14 @@
 0.9.31-go.31:
+    * WIRE CHANGE. Fixed: COMPONENTS OF did not take the tagging of the module
+      in which the copied components are written (X.680 31.2.7, 25.4) when
+      the referenced type had not been processed yet, that is, when it was
+      written after the copying type, in the same module or in a module given
+      later. A tag written without IMPLICIT or EXPLICIT was encoded EXPLICIT
+      also where it is implicit. See UPGRADING for who is concerned
+      (KNOWN-ISSUES row 681). Test: check-2010.
+    * Fixed: asn1c crashed when COMPONENTS OF copied an ENUMERATED written in
+      place, without DEFAULT, from a type written after the copying one.
+      Test: check-2010.
     * Fixed: COMPONENTS OF a type which is defined later and has a
       COMPONENTS OF of its own was not replaced: -E -F printed it and exited 0,
       and code generation failed. The order of the definitions no longer

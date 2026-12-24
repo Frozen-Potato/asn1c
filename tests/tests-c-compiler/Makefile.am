@@ -551,6 +551,7 @@ TESTS += check-src/check-1995.-fcompound-names.c
 TESTS += check-src/check-1996.-fcompound-names.-fwide-types.-gen-OER.-gen-PER.c
 TESTS += check-src/check-1997.-fcompound-names.-gen-OER.-gen-PER.c
 TESTS += check-src/check-2000.-fcompound-names.-gen-PER.c
+TESTS += check-src/check-2010.-fcompound-names.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

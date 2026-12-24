@@ -1,0 +1,49 @@
+-- OK: Everything is fine
+
+-- The tags which COMPONENTS OF copies are those of the module in which they
+-- are written (X.680 31.2.7), wherever and whenever the type is defined.
+-- Every referenced type stands after the type which copies it.
+
+ModuleImplicit2010
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1) spelio(9363) 1 5 2010 1 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+IMPORTS P FROM ModuleImplicit2010param;
+
+	Sample ::= SEQUENCE { COMPONENTS OF Later }
+	Later ::= SEQUENCE { x [0] INTEGER }
+
+	WithChoice ::= SEQUENCE { COMPONENTS OF LaterChoice }
+	LaterChoice ::= SEQUENCE { c [0] Pick, n [1] INTEGER }
+	Pick ::= CHOICE { i INTEGER, b BOOLEAN }
+
+	WithDummy ::= SEQUENCE { COMPONENTS OF P { INTEGER } }
+
+	WithEnum ::= SEQUENCE { COMPONENTS OF LaterEnum }
+	LaterEnum ::= SEQUENCE { e [0] ENUMERATED { z(5), a } }
+
+END
+
+ModuleExplicit2010
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1) spelio(9363) 1 5 2010 2 }
+DEFINITIONS EXPLICIT TAGS ::= BEGIN
+IMPORTS LaterImplicit FROM ModuleSource2010implicit;
+
+	FromImplicit ::= SEQUENCE { COMPONENTS OF LaterImplicit, z [2] NULL }
+
+END
+
+ModuleImplicit2010param
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1) spelio(9363) 1 5 2010 3 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+	P { D } ::= SEQUENCE { x [0] D, y [1] INTEGER }
+
+END
+
+ModuleSource2010implicit
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1) spelio(9363) 1 5 2010 4 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+	LaterImplicit ::= SEQUENCE { y [1] BOOLEAN }
+
+END
