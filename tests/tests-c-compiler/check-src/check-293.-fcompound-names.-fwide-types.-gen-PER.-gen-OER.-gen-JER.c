@@ -86,6 +86,12 @@ xer_inner(blob_t b) {
 	blob_t r;
 	size_t i, j;
 	for(i = 0; i < b.len && b.buf[i] != '>'; i++) ;
+	/* An empty value in canonical XER is the empty-element tag alone */
+	if(i + 1 == b.len && i > 0 && b.buf[i - 1] == '/') {
+		r.buf = b.buf;
+		r.len = 0;
+		return r;
+	}
 	for(j = b.len; j > 0 && b.buf[j - 1] != '<'; j--) ;
 	assert(i < b.len && j > i);
 	r.buf = b.buf + i + 1;

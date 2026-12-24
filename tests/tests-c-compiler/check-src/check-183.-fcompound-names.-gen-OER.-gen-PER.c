@@ -39,7 +39,7 @@ static const struct vec vecs[] = {
 	{ IEX(5, "<SET><p>9</p><q><true/></q></SET>"), "0501cc", NULL },
 	{ IEX(6, "<SEQUENCE><a>2</a></SEQUENCE>"), "060180", "060102" },
 	{ IEX(7, "<SEQUENCE><a>3</a></SEQUENCE>"), "0701c0", "070103" },
-	{ IEX(8, "<NULL></NULL>"), "080100", "0800" },
+	{ IEX(8, "<NULL/>"), "080100", "0800" },
 };
 
 static size_t

@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): canonical XER wrote an element with an empty value
+      as a pair of tags, `<z></z>`; X.693 9.1.4 requires the empty-element
+      tag `<z/>`. This concerns NULL, empty strings, empty SEQUENCE OF and
+      SET OF, a SEQUENCE or SET with no component to write, and the outermost
+      element. A canonical SET OF with such an element may also order its
+      elements differently (X.693 9.7). BASIC-XER is unchanged, and the
+      decoder reads both forms, as before (KNOWN-ISSUES row 661).
+      Test: check-1920.
     * Fixed: after an encoding failure (for instance an output callback that
       returns -1), structure_ptr of the result could point to a temporary of
       the encoder that no longer existed: on its stack, or in freed memory.

@@ -64,7 +64,7 @@ static const struct vec vecs[] = {
 	{ &asn_DEF_I2, "a480 a503 020107 0000", "<I2>7</I2>" },
 	{ &asn_DEF_Bo, "a080 0101ff 0000", "<Bo><true/></Bo>" },
 	{ &asn_DEF_R, "a080 090380fb05 0000", "<R>1.5625E-1</R>" },
-	{ &asn_DEF_Nu, "a080 0500 0000", "<Nu></Nu>" },
+	{ &asn_DEF_Nu, "a080 0500 0000", "<Nu/>" },
 	{ &asn_DEF_O, "a080 0603510401 0000", "<O>2.1.4.1</O>" },
 	{ &asn_DEF_En, "a080 0a0101 0000", "<En><b/></En>" },
 	/* strings: primitive and constructed */

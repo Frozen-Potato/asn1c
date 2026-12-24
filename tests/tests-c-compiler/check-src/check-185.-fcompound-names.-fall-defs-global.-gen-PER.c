@@ -34,7 +34,7 @@ struct vec {
 static const struct vec vecs[] = {
     { &asn_DEF_C, "<C><y><a><true/></a></y></C>", "60" },
     { &asn_DEF_C, "<C><z><q><false/></q></z></C>", "a0" },
-    { &asn_DEF_Q, "<Q><y><a><false/></a></y><z><p></p></z></Q>", "80" },
+    { &asn_DEF_Q, "<Q><y><a><false/></a></y><z><p/></z></Q>", "80" },
     { &asn_DEF_W, "<W><l><INTEGER>5</INTEGER></l></W>", "0005" },
 };
 

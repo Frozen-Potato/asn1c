@@ -247,7 +247,7 @@ main(void) {
 	{
 		struct gold g = {
 			"31 00", "31 00", "|<Empty>\n</Empty>\n",
-			"|<Empty></Empty>", "|{}", "|{}", "", "", "00", "00", "00", "00"
+			"|<Empty/>", "|{}", "|{}", "", "", "00", "00", "00", "00"
 		};
 		all("Empty", &asn_DEF_Empty, &e, &g);
 	}
@@ -255,7 +255,7 @@ main(void) {
 	{
 		struct gold g = {
 			"31 00", "31 00", "|<Ext>\n</Ext>\n",
-			"|<Ext></Ext>", "|{}", "|{}", "00", "00", "00", "00", "00", "00"
+			"|<Ext/>", "|{}", "|{}", "00", "00", "00", "00", "00", "00"
 		};
 		all("Ext", &asn_DEF_Ext, &x, &g);
 	}
@@ -324,7 +324,7 @@ main(void) {
 		static const struct gold g = {
 			"30 0a 80 01 05 a1 00 a3 00 86 01 ff", "30 0a 80 01 05 a1 00 a3 00 86 01 ff",
 			"|<Outer>\n    <a>5</a>\n    <e>\n    </e>\n    <x>\n    </x>\n    <b><true/></b>\n</Outer>\n",
-			"|<Outer><a>5</a><e></e><x></x><b><true/></b></Outer>",
+			"|<Outer><a>5</a><e/><x/><b><true/></b></Outer>",
 			"|{\n    \"a\": 5,\n    \"e\": {},\n    \"x\": {},\n    \"b\": true\n}",
 			"|{\"a\":5,\"e\":{},\"x\":{},\"b\":true}",
 			"00 05 00 ff", "00 05 00 ff",
@@ -339,7 +339,7 @@ main(void) {
 		static const struct gold g = {
 			"30 10 80 01 05 a1 00 a2 00 a3 00 a4 00 a5 00 86 01 ff", "30 10 80 01 05 a1 00 a2 00 a3 00 a4 00 a5 00 86 01 ff",
 			"|<Outer>\n    <a>5</a>\n    <e>\n    </e>\n    <o>\n    </o>\n    <x>\n    </x>\n    <y>\n    </y>\n    <z>\n    </z>\n    <b><true/></b>\n</Outer>\n",
-			"|<Outer><a>5</a><e></e><o></o><x></x><y></y><z></z><b><true/></b></Outer>",
+			"|<Outer><a>5</a><e/><o/><x/><y/><z/><b><true/></b></Outer>",
 			"|{\n    \"a\": 5,\n    \"e\": {},\n    \"o\": {},\n    \"x\": {},\n    \"y\": {},\n    \"z\": {},\n    \"b\": true\n}",
 			"|{\"a\":5,\"e\":{},\"o\":{},\"x\":{},\"y\":{},\"z\":{},\"b\":true}",
 			"e0 05 00 00 ff", "e0 05 00 00 ff",
@@ -359,7 +359,7 @@ main(void) {
 		static const struct gold g = {
 			"31 08 80 01 07 a1 00 83 01 ff", "31 08 80 01 07 a1 00 83 01 ff",
 			"|<Group>\n    <a>7</a>\n    <e>\n    </e>\n    <b><true/></b>\n</Group>\n",
-			"|<Group><a>7</a><e></e><b><true/></b></Group>",
+			"|<Group><a>7</a><e/><b><true/></b></Group>",
 			"|{\n    \"a\": 7,\n    \"e\": {},\n    \"b\": true\n}",
 			"|{\"a\":7,\"e\":{},\"b\":true}",
 			"00 07 ff", "00 07 ff",
@@ -372,7 +372,7 @@ main(void) {
 		static const struct gold g = {
 			"31 0a 80 01 07 a1 00 a2 00 83 01 ff", "31 0a 80 01 07 a1 00 a2 00 83 01 ff",
 			"|<Group>\n    <a>7</a>\n    <e>\n    </e>\n    <x>\n    </x>\n    <b><true/></b>\n</Group>\n",
-			"|<Group><a>7</a><e></e><x></x><b><true/></b></Group>",
+			"|<Group><a>7</a><e/><x/><b><true/></b></Group>",
 			"|{\n    \"a\": 7,\n    \"e\": {},\n    \"x\": {},\n    \"b\": true\n}",
 			"|{\"a\":7,\"e\":{},\"x\":{},\"b\":true}",
 			"80 07 00 ff", "80 07 00 ff",
@@ -396,7 +396,7 @@ main(void) {
 		static const struct gold g = {
 			"31 06 31 00 31 00 31 00", "31 06 31 00 31 00 31 00",
 			"|<Empties>\n    <Empty>\n    </Empty>\n    <Empty>\n    </Empty>\n    <Empty>\n    </Empty>\n</Empties>\n",
-			"|<Empties><Empty></Empty><Empty></Empty><Empty></Empty></Empties>",
+			"|<Empties><Empty/><Empty/><Empty/></Empties>",
 			"|[\n    {},\n    {},\n    {}\n]",
 			"|[{},{},{}]",
 			"01 03", "01 03",
@@ -408,7 +408,7 @@ main(void) {
 		static const struct gold g = {
 			"30 06 31 00 31 00 31 00", "30 06 31 00 31 00 31 00",
 			"|<Exts>\n    <Ext>\n    </Ext>\n    <Ext>\n    </Ext>\n    <Ext>\n    </Ext>\n</Exts>\n",
-			"|<Exts><Ext></Ext><Ext></Ext><Ext></Ext></Exts>",
+			"|<Exts><Ext/><Ext/><Ext/></Exts>",
 			"|[\n    {},\n    {},\n    {}\n]",
 			"|[{},{},{}]",
 			"01 03 00 00 00", "01 03 00 00 00",

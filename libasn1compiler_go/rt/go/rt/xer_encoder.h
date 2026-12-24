@@ -32,6 +32,18 @@ asn_enc_rval_t xer_encode(const struct asn_TYPE_descriptor_s *type_descriptor,
 );
 
 /*
+ * Used by the XER encoders of the constructed types: the element (name)
+ * around the encoding of (content_ptr) as (content_type). A failure to write
+ * a tag is reported with (type_descriptor) and (struct_ptr).
+ */
+asn_enc_rval_t xer_encode_element(
+    const struct asn_TYPE_descriptor_s *type_descriptor,
+    const void *struct_ptr, const char *name,
+    const struct asn_TYPE_descriptor_s *content_type, const void *content_ptr,
+    int ilevel, enum xer_encoder_flags_e xer_flags,
+    asn_app_consume_bytes_f *consume_bytes_cb, void *app_key);
+
+/*
  * The variant of the above function which dumps the BASIC-XER (XER_F_BASIC)
  * output into the chosen file pointer.
  * RETURN VALUES:

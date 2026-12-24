@@ -98,7 +98,6 @@ SEQUENCE_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
     const char *mname = specs->as_XMLValueList
                             ? 0
                             : ((*elm->name) ? elm->name : elm->type->xml_tag);
-    size_t mlen = mname ? strlen(mname) : 0;
     int xcan = (flags & XER_F_CANONICAL);
     int i;
 
@@ -113,11 +112,12 @@ SEQUENCE_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 
         if(mname) {
             if(!xcan) ASN__TEXT_INDENT(1, ilevel);
-            ASN__CALLBACK3("<", 1, mname, mlen, ">", 1);
+            tmper = xer_encode_element(td, sptr, mname, elm->type, memb_ptr,
+                                       ilevel + 1, flags, cb, app_key);
+        } else {
+            tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
+                                               ilevel + 1, flags, cb, app_key);
         }
-
-        tmper = elm->type->op->xer_encoder(elm->type, memb_ptr, ilevel + 1,
-                                           flags, cb, app_key);
         if(tmper.encoded == -1) return tmper;
         er.encoded += tmper.encoded;
         if(tmper.encoded == 0 && specs->as_XMLValueList) {
@@ -125,10 +125,6 @@ SEQUENCE_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
             size_t len = strlen(name);
             if(!xcan) ASN__TEXT_INDENT(1, ilevel + 1);
             ASN__CALLBACK3("<", 1, name, len, "/>", 2);
-        }
-
-        if(mname) {
-            ASN__CALLBACK3("</", 2, mname, mlen, ">", 1);
         }
     }
 

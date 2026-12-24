@@ -1,0 +1,92 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .1920
+
+-- Elements with an empty value, which CANONICAL-XER writes as the XML
+-- empty-element tag (X.693 9.1.4, X.680 16.5 and 17.8).
+
+ModuleXerEmptyElement
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1920 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Nil ::= NULL
+	Octets ::= OCTET STRING
+	Bits ::= BIT STRING
+	Utf ::= UTF8String
+	Ascii ::= IA5String
+	Bmp ::= BMPString
+	Universal ::= UniversalString
+	Teletex ::= TeletexString
+	Numeric ::= NumericString
+	Descriptor ::= ObjectDescriptor
+
+	Holder ::= SEQUENCE { z NULL }
+
+	Nulls ::= SEQUENCE OF NULL
+	Strings ::= SEQUENCE OF OCTET STRING
+	Numbers ::= SEQUENCE OF INTEGER
+	NumberSet ::= SET OF INTEGER
+	OctetSet ::= SET OF o OCTET STRING
+	UtfSet ::= SET OF UTF8String
+	ListSet ::= SET OF SEQUENCE OF INTEGER
+
+	Seq ::= SEQUENCE { a INTEGER OPTIONAL, b NULL OPTIONAL }
+	Unordered ::= SET { a INTEGER OPTIONAL, b NULL OPTIONAL }
+	Hollow ::= SEQUENCE { ... }
+
+	Pick ::= CHOICE {
+		z NULL,
+		o OCTET STRING,
+		c CHOICE { y NULL, x INTEGER },
+		s SEQUENCE { a INTEGER OPTIONAL },
+		l SEQUENCE OF INTEGER
+	}
+	Picks ::= SEQUENCE OF Pick
+
+	Nested ::= SEQUENCE {
+		s SEQUENCE {
+			l SEQUENCE OF UTF8String,
+			t SET OF NULL,
+			e SEQUENCE {}
+		}
+	}
+
+	Grouped ::= SEQUENCE {
+		a INTEGER OPTIONAL,
+		...,
+		[[ b INTEGER OPTIONAL, c NULL OPTIONAL ]]
+	}
+	GroupedDefaults ::= SEQUENCE {
+		a INTEGER OPTIONAL,
+		...,
+		[[ b OCTET STRING DEFAULT ''H, c UTF8String DEFAULT "" ]]
+	}
+	Defaults ::= SEQUENCE {
+		s UTF8String DEFAULT "",
+		o OCTET STRING DEFAULT ''H,
+		b BIT STRING DEFAULT ''B
+	}
+
+	Reference ::= EXTERNAL
+	Embedded ::= EMBEDDED PDV
+
+	OPENED ::= CLASS {
+		&id INTEGER UNIQUE,
+		&Type
+	} WITH SYNTAX { &id &Type }
+
+	Openable OPENED ::= {
+		{ 1 NULL } | { 2 OCTET STRING } | { 3 SEQUENCE OF INTEGER }, ...
+	}
+
+	Open ::= SEQUENCE {
+		id OPENED.&id({Openable}),
+		v OPENED.&Type({Openable}{@id})
+	}
+
+END

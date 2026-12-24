@@ -7,6 +7,82 @@
 #include <errno.h>
 
 /*
+ * CANONICAL-XER: the ">" of a start tag waits for the first content octet,
+ * so that an element which turns out to be empty is written "<name/>"
+ * (X.693 9.1.4). One of these serves all the elements nested in each other:
+ * any octet written inside an element is written after its ">".
+ */
+struct xer_start_tag {
+    asn_app_consume_bytes_f *cb; /* The caller's */
+    void *app_key;
+    int is_open; /* The ">" is still to be written */
+};
+
+static int
+xer__start_tag_cb(const void *buffer, size_t size, void *app_key) {
+    struct xer_start_tag *tag = app_key;
+
+    if(tag->is_open && size) {
+        if(tag->cb(">", 1, tag->app_key) < 0) return -1;
+        tag->is_open = 0;
+    }
+
+    return tag->cb(buffer, size, tag->app_key);
+}
+
+/*
+ * Write the element "name" around the encoding of (cptr) as (ctd).
+ * (td) and (sptr) are reported if a tag cannot be written.
+ */
+asn_enc_rval_t
+xer_encode_element(const asn_TYPE_descriptor_t *td, const void *sptr,
+                   const char *name, const asn_TYPE_descriptor_t *ctd,
+                   const void *cptr, int ilevel,
+                   enum xer_encoder_flags_e flags, asn_app_consume_bytes_f *cb,
+                   void *app_key) {
+    asn_enc_rval_t er = {0, 0, 0};
+    asn_enc_rval_t content;
+    struct xer_start_tag own_tag = {0, 0, 0};
+    struct xer_start_tag *tag = 0; /* Stays 0 in BASIC-XER */
+    size_t len = strlen(name);
+
+    if(flags & XER_F_CANONICAL) {
+        if(cb == xer__start_tag_cb) {
+            tag = app_key;
+        } else {
+            own_tag.cb = cb;
+            own_tag.app_key = app_key;
+            tag = &own_tag;
+            cb = xer__start_tag_cb;
+            app_key = tag;
+        }
+    }
+
+    ASN__CALLBACK2("<", 1, name, len);
+    if(tag) {
+        tag->is_open = 1;
+    } else {
+        ASN__CALLBACK(">", 1);
+    }
+
+    content = ctd->op->xer_encoder(ctd, cptr, ilevel, flags, cb, app_key);
+    if(content.encoded == -1) return content;
+    er.encoded += content.encoded;
+
+    if(tag && tag->is_open) {
+        tag->is_open = 0;
+        ASN__CALLBACK("/>", 2);
+    } else {
+        if(tag) er.encoded++; /* The ">" written before the content */
+        ASN__CALLBACK3("</", 2, name, len, ">", 1);
+    }
+
+    ASN__ENCODED_OK(er);
+cb_failed:
+    ASN__ENCODE_FAILED;
+}
+
+/*
  * The XER encoder of any type. May be invoked by the application.
  */
 asn_enc_rval_t
@@ -14,27 +90,18 @@ xer_encode(const asn_TYPE_descriptor_t *td, const void *sptr,
            enum xer_encoder_flags_e xer_flags, asn_app_consume_bytes_f *cb,
            void *app_key) {
     asn_enc_rval_t er = {0, 0, 0};
-	asn_enc_rval_t tmper;
-	const char *mname;
-	size_t mlen;
-	int xcan = (xer_flags & XER_F_CANONICAL) ? 1 : 2;
 
-	if(!td || !sptr) goto cb_failed;
+    if(!td || !sptr) goto cb_failed;
 
-	mname = td->xml_tag;
-	mlen = strlen(mname);
+    er = xer_encode_element(td, sptr, td->xml_tag, td, sptr, 1, xer_flags, cb,
+                            app_key);
+    if(er.encoded == -1) return er;
 
-	ASN__CALLBACK3("<", 1, mname, mlen, ">", 1);
+    if(!(xer_flags & XER_F_CANONICAL)) ASN__CALLBACK("\n", 1);
 
-	tmper = td->op->xer_encoder(td, sptr, 1, xer_flags, cb, app_key);
-	if(tmper.encoded == -1) return tmper;
-	er.encoded += tmper.encoded;
-
-	ASN__CALLBACK3("</", 2, mname, mlen, ">\n", xcan);
-
-	ASN__ENCODED_OK(er);
+    ASN__ENCODED_OK(er);
 cb_failed:
-	ASN__ENCODE_FAILED;
+    ASN__ENCODE_FAILED;
 }
 
 /*

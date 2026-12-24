@@ -1929,8 +1929,6 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
         asn_enc_rval_t tmper = {0,0,0};
         asn_TYPE_member_t *elm = &td->elements[edx];
         const void *memb_ptr;
-        const char *mname = elm->name;
-        unsigned int mlen = strlen(mname);
 
         if(elm->flags & ATF_POINTER) {
             memb_ptr =
@@ -1967,11 +1965,10 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
 		}
 
         if(!xcan) ASN__TEXT_INDENT(1, ilevel);
-        ASN__CALLBACK3("<", 1, mname, mlen, ">", 1);
 
         /* Print the member itself */
-        tmper = elm->type->op->xer_encoder(elm->type, memb_ptr, ilevel + 1,
-                                           flags, cb, app_key);
+        tmper = xer_encode_element(td, sptr, elm->name, elm->type, memb_ptr,
+                                   ilevel + 1, flags, cb, app_key);
         if(tmp_def_val) {
             ASN_STRUCT_FREE(*tmp_def_val_td, tmp_def_val);
             tmp_def_val = 0;
@@ -1980,8 +1977,6 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
         }
         if(tmper.encoded == -1) return tmper;
         er.encoded += tmper.encoded;
-
-        ASN__CALLBACK3("</", 2, mname, mlen, ">", 1);
     }
 
     ASN__ENCODED_OK(er);

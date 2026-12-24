@@ -100,7 +100,7 @@ main(void) {
 		"<k><true/></k></w></p><k><true/></k></d></G885Deep>");
 	check(&asn_DEF_G885Cho, "<G885Cho><a><h><a><n>7</n></a></h></a>"
 		"</G885Cho>");
-	check(&asn_DEF_G885Cho, "<G885Cho><a><y></y></a></G885Cho>");
+	check(&asn_DEF_G885Cho, "<G885Cho><a><y/></a></G885Cho>");
 	check(&asn_DEF_G885Many, "<G885Many><l><G885Box>" BOX "</G885Box></l>"
 		"<p>" BOX "</p><s><q>" BOX "</q></s></G885Many>");
 	check(&asn_DEF_G885Ring, "<G885Ring><a><c><b><a><n>9</n></a></b></c>"

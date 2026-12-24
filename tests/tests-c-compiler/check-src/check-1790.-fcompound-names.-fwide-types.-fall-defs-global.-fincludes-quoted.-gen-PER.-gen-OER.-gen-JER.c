@@ -165,7 +165,7 @@ main(void) {
 	       "{\"type-id\":\"1.2.4\",\"value\":{\"a\":-1,\"b\":true}}");
 	vector(&asn_DEF_T, "280806022a05a0020500", "022a050100",
 	       "022a050100", "022a0500",
-	       "<T><type-id>1.2.5</type-id><value><NULL></NULL></value></T>",
+	       "<T><type-id>1.2.5</type-id><value><NULL/></value></T>",
 	       "{\"type-id\":\"1.2.5\",\"value\":null}");
 	vector(&asn_DEF_T, "280a06022a06a00404020102", "022a0603020102",
 	       "022a0603020102", "022a0603020102",
@@ -190,7 +190,7 @@ main(void) {
 	       "<S><a><type-id>1.2.3</type-id><value><INTEGER>5</INTEGER>"
 	       "</value></a><c><SEQUENCE><type-id>1.2.3</type-id><value>"
 	       "<INTEGER>5</INTEGER></value></SEQUENCE><SEQUENCE>"
-	       "<type-id>1.2.5</type-id><value><NULL></NULL></value>"
+	       "<type-id>1.2.5</type-id><value><NULL/></value>"
 	       "</SEQUENCE></c><d><type-id>1.2.7</type-id><value><BOOLEAN>"
 	       "<true/></BOOLEAN></value></d></S>",
 	       "{\"a\":{\"type-id\":\"1.2.3\",\"value\":5},\"c\":["
@@ -241,7 +241,7 @@ main(void) {
 	       "022a0906811504808000", "022a090680022a090100",
 	       "022a090680022a090100",
 	       "<R><type-id>1.2.9</type-id><value><Node><next><type-id>1.2.9"
-	       "</type-id><value><Node></Node></value></next></Node></value>"
+	       "</type-id><value><Node/></value></next></Node></value>"
 	       "</R>",
 	       "{\"type-id\":\"1.2.9\",\"value\":{\"next\":"
 	       "{\"type-id\":\"1.2.9\",\"value\":{}}}}");

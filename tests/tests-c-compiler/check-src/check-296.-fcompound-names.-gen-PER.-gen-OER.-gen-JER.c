@@ -156,7 +156,7 @@ main(void) {
 	both(&asn_DEF_Sd,
 	     "<Sd><s>hi</s><n/><e><green/></e><b><true/></b><i>7</i><a>5</a></Sd>",
 	     drop_Sd,
-	     "<Sd><s>hi</s><n></n><e><green/></e><b><true/></b><i>7</i><a>5</a></Sd>",
+	     "<Sd><s>hi</s><n/><e><green/></e><b><true/></b><i>7</i><a>5</a></Sd>",
 	     "<Sd>\n    <a>5</a>\n</Sd>\n",
 	     "<Sd>\n    <s>hi</s>\n    <n></n>\n    <e><green/></e>\n"
 	     "    <b><true/></b>\n    <i>7</i>\n    <a>5</a>\n</Sd>\n",
@@ -164,7 +164,7 @@ main(void) {
 	both(&asn_DEF_Qd,
 	     "<Qd><a>5</a><i>7</i><b><true/></b><e><green/></e><n/><s>hi</s></Qd>",
 	     drop_Qd,
-	     "<Qd><a>5</a><i>7</i><b><true/></b><e><green/></e><n></n><s>hi</s></Qd>",
+	     "<Qd><a>5</a><i>7</i><b><true/></b><e><green/></e><n/><s>hi</s></Qd>",
 	     "<Qd>\n    <a>5</a>\n    <i>7</i>\n    <b><true/></b>\n"
 	     "    <e><green/></e>\n    <n></n>\n    <s>hi</s>\n</Qd>\n",
 	     "<Qd>\n    <a>5</a>\n    <i>7</i>\n    <b><true/></b>\n"
@@ -188,7 +188,7 @@ main(void) {
 		absent(&asn_DEF_NULL, &st->n);
 		absent(&asn_DEF_NativeInteger, &st->i);
 		text_is(ATS_CANONICAL_XER, &asn_DEF_Sd, st,
-			"<Sd><s>x</s><n></n><e><blue/></e><b><false/></b><i>7</i>"
+			"<Sd><s>x</s><n/><e><blue/></e><b><false/></b><i>7</i>"
 			"<a>5</a></Sd>");
 		text_is(ATS_BASIC_XER, &asn_DEF_Sd, st,
 			"<Sd>\n    <s>x</s>\n    <e><blue/></e>\n"

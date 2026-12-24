@@ -53,9 +53,15 @@ check_xer(const asn_TYPE_descriptor_t *td, const void *st, const char *tag,
 	assert(memcmp(x.buf, open, strlen(open)) == 0);
 	assert(memcmp(x.buf + strlen(open), expect, n) == 0);
 	assert(memcmp(x.buf + strlen(open) + n, close, strlen(close)) == 0);
-	/* The canonical form is the same */
+	/* The canonical form is the same, but for an empty value */
 	memset(&x, 0, sizeof(x));
 	assert(enc(td, st, ATS_CANONICAL_XER, &x) == 0);
+	if(!n) {
+		snprintf(open, sizeof(open), "<%s/>", tag);
+		assert(x.size == strlen(open));
+		assert(memcmp(x.buf, open, x.size) == 0);
+		return;
+	}
 	assert(x.size == strlen(open) + n + strlen(close));
 	assert(memcmp(x.buf + strlen(open), expect, n) == 0);
 }

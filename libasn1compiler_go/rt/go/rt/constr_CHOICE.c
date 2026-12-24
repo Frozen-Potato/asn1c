@@ -967,8 +967,6 @@ CHOICE_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		asn_enc_rval_t tmper = {0,0,0};
 		asn_TYPE_member_t *elm = &td->elements[present-1];
 		const void *memb_ptr = NULL;
-		const char *mname = elm->name;
-		unsigned int mlen = strlen(mname);
 
 		if(elm->flags & ATF_POINTER) {
             memb_ptr =
@@ -994,14 +992,10 @@ CHOICE_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 				ASN__TEXT_INDENT(1, ilevel - 1);
 			ASN__ENCODED_OK(er);
 		}
-		ASN__CALLBACK3("<", 1, mname, mlen, ">", 1);
-
-		tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
+		tmper = xer_encode_element(td, sptr, elm->name, elm->type, memb_ptr,
 				ilevel + 1, flags, cb, app_key);
 		if(tmper.encoded == -1) return tmper;
 		er.encoded += tmper.encoded;
-
-		ASN__CALLBACK3("</", 2, mname, mlen, ">", 1);
 	}
 
 	if(!(flags & XER_F_CANONICAL)) ASN__TEXT_INDENT(1, ilevel - 1);

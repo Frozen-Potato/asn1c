@@ -180,7 +180,7 @@ static const struct vector vectors[6] = {
 	  "{\"transfer-syntax\":\"2.1.1\"}" },
 	{ "08a002850082026162",
 	  "a04c2c40", "a0026162", "85026162",
-	  "<fixed></fixed>", "{\"fixed\":null}" },
+	  "<fixed/>", "{\"fixed\":null}" },
 };
 
 static void

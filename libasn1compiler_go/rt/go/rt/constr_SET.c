@@ -1265,15 +1265,11 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		asn_enc_rval_t tmper;
 		asn_TYPE_member_t *elm;
         const void *memb_ptr;
-        const char *mname;
-		size_t mlen;
 
 		/* A [[ ]] group appears once per component in the map: once */
 		if(t2m[edx].el_no == last) continue;
 		last = t2m[edx].el_no;
 		elm = &td->elements[t2m[edx].el_no];
-		mname = elm->name;
-		mlen = strlen(elm->name);
 
 		if(elm->flags & ATF_POINTER) {
             memb_ptr =
@@ -1309,11 +1305,10 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 
 		if(!xcan)
 			ASN__TEXT_INDENT(1, ilevel);
-		ASN__CALLBACK3("<", 1, mname, mlen, ">", 1);
 
 		/* Print the member itself */
-		tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
-				ilevel + 1, flags, cb, app_key);
+		tmper = xer_encode_element(td, sptr, elm->name, elm->type,
+				memb_ptr, ilevel + 1, flags, cb, app_key);
 		if(tmp_def_val) {
 			ASN_STRUCT_FREE(*tmp_def_val_td, tmp_def_val);
 			tmp_def_val = 0;
@@ -1322,8 +1317,6 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		}
 		if(tmper.encoded == -1) return tmper;
 		er.encoded += tmper.encoded;
-
-		ASN__CALLBACK3("</", 2, mname, mlen, ">", 1);
 	}
 
 	if(!xcan) ASN__TEXT_INDENT(1, ilevel - 1);

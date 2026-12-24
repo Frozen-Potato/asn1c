@@ -47,6 +47,6 @@ main(void) {
 		"</q><r><true/></r></Deep940>");
 	check(&asn_DEF_Exp940,
 		"<Exp940><q><w><q><true/></q></w></q></Exp940>");
-	check(&asn_DEF_Imp940, "<Imp940><q><w><q></q></w></q></Imp940>");
+	check(&asn_DEF_Imp940, "<Imp940><q><w><q/></w></q></Imp940>");
 	return 0;
 }

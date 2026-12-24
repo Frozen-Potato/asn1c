@@ -159,7 +159,7 @@ main() {
 		check_der(&asn_DEF_Nb, b, der, sizeof(der));
 		check_oer(&asn_DEF_Nb, b, oer, sizeof(oer));
 		check_per(&asn_DEF_Nb, b, per, sizeof(per));
-		check_xer(&asn_DEF_Nb, b, XER_F_CANONICAL, "<Nb></Nb>");
+		check_xer(&asn_DEF_Nb, b, XER_F_CANONICAL, "<Nb/>");
 		check_same(b, oct, 2, 5);
 		check_der(&asn_DEF_Nb, e, der, sizeof(der));
 		check_oer(&asn_DEF_Nb, e, oer, sizeof(oer));
@@ -191,7 +191,7 @@ main() {
 		BIT_STRING_t *b = (BIT_STRING_t *)mk(2, oct, 9);
 		check_der(&asn_DEF_Nr, b, der, sizeof(der));
 		check_oer(&asn_DEF_Nr, b, oer, sizeof(oer));
-		check_xer(&asn_DEF_Nr, b, XER_F_CANONICAL, "<Nr></Nr>");
+		check_xer(&asn_DEF_Nr, b, XER_F_CANONICAL, "<Nr/>");
 		ASN_STRUCT_FREE(asn_DEF_Nr, b);
 	}
 

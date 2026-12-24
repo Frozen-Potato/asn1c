@@ -87,6 +87,9 @@ expect(const asn_TYPE_descriptor_t *td, const char *tag, int wide,
 	fl[0] = XER_F_BASIC;
 	fl[1] = XER_F_CANONICAL;
 	for(i = 0; i < 2; i++) {
+		/* CANONICAL-XER: the empty-element tag (X.693 9.1.4) */
+		if(fl[i] == XER_F_CANONICAL && !*body)
+			snprintf(want, sizeof(want), "<%s/>", tag);
 		assert(enc(td, st, fl[i], &s) >= 0);
 		if(strcmp(s.buf, want) != 0) {
 			fprintf(stderr, "%s (flags %d): got  %s\n"
