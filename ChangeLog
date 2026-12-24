@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Fixed: the OER encoder of a SEQUENCE reported success with octets missing
+      from the output when the output callback failed while it wrote the
+      preamble or the extension addition presence bitmap; asn_encode() aborted
+      the program in that case. A callback failing at its first call for a
+      type with an extension marker aborted it too. All of these are encoding
+      failures now. A value with more than 1008 extension additions, of which
+      one is present, also aborted the program: the length of its presence
+      bitmap is now written in the long form (X.696 8.6, 16.4.1). No other
+      encoding changes (KNOWN-ISSUES row 654). Test: check-1890.
     * Fixed (WIRE CHANGE): a BOOLEAN DEFAULT TRUE member holding TRUE as
       another value than 1 (the BER and OER decoders store the received octet,
       mostly 0xff) was encoded although it equals the default. DER, PER and

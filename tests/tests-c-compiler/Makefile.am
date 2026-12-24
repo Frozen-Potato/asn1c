@@ -533,6 +533,7 @@ TESTS += check-src/check-1832.-gen-PER.c
 TESTS += check-src/check-1832.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1870.-gen-PER.-gen-OER.c
 TESTS += check-src/check-1880.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1890.-fcompound-names.-gen-OER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

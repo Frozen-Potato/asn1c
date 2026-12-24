@@ -768,7 +768,6 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
                 }
             }
             ret = asn_put_few_bits(&preamble, has_extensions, 1);
-            assert(ret == 0);
             if(ret < 0) {
                 ASN__ENCODE_FAILED;
             }
@@ -798,7 +797,9 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
             }
         }
 
-        asn_put_aligned_flush(&preamble);
+        if(asn_put_aligned_flush(&preamble) < 0) {
+            ASN__ENCODE_FAILED;
+        }
         computed_size += preamble.flushed_bytes;
     }   /* if(preamble_bits) */
 
@@ -846,20 +847,23 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
     if(has_extensions) {
         asn_bit_outp_t extadds;
 
-        /* Special case allowing us to use exactly one byte for #8.6 */
         size_t aoms_length_bits = specs->aoms_count;
         size_t aoms_length_bytes = (7 + aoms_length_bits) >> 3;
         uint8_t unused_bits = 0x07 & (8 - (aoms_length_bits & 0x07));
+        ssize_t length_len;
 
-        assert(1 + aoms_length_bytes <= 127);
+        /*
+         * X.696 8.6, 16.4.1: the length determinant of the initial octet and
+         * the bitmap. One octet up to 127 (1008 additions), the long form
+         * above.
+         */
+        length_len = oer_serialize_length(1 + aoms_length_bytes, cb, app_key);
+        if(length_len < 0) ASN__ENCODE_FAILED;
+        computed_size += length_len;
 
         memset(&extadds, 0, sizeof(extadds));
         extadds.output = cb;
         extadds.op_key = app_key;
-
-        /* #8.6 length determinant */
-        ret = asn_put_few_bits(&extadds, (1 + aoms_length_bytes), 8);
-        if(ret < 0) ASN__ENCODE_FAILED;
 
         /* Number of unused bytes, #16.4.2 */
         ret = asn_put_few_bits(&extadds, unused_bits, 8);
@@ -876,7 +880,7 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
         }
         if(ret < 0) ASN__ENCODE_FAILED;
 
-        asn_put_aligned_flush(&extadds);
+        if(asn_put_aligned_flush(&extadds) < 0) ASN__ENCODE_FAILED;
         computed_size += extadds.flushed_bytes;
 
         /* Now, encode extensions */
