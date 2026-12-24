@@ -1,4 +1,9 @@
 0.9.31-go.31:
+    * Fixed: asn_encode() with DER or BER aborted the program when the output
+      callback failed while a NULL value was written, alone or inside another
+      type; der_encode() and der_encode_to_buffer() returned the failure with
+      failed_type and structure_ptr cleared. Both are kept now. No encoding
+      changes (KNOWN-ISSUES row 657). Test: check-1900.
     * Fixed: the OER encoder of a SEQUENCE reported success with octets missing
       from the output when the output callback failed while it wrote the
       preamble or the extension addition presence bitmap; asn_encode() aborted

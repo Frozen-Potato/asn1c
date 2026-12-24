@@ -1,0 +1,39 @@
+
+-- OK: Everything is fine
+
+-- NULL types for the DER encoder when the output callback fails.
+-- See check-1900.-fcompound-names.c.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .1900
+
+ModuleDerFailingOutput
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1900 }
+	DEFINITIONS ::=
+BEGIN
+
+	Nothing ::= NULL
+	ImpNothing ::= [APPLICATION 5] IMPLICIT NULL
+	ExpNothing ::= [3] EXPLICIT NULL
+	SeqNothing ::= SEQUENCE {
+		a NULL,
+		b [0] IMPLICIT NULL,
+		c [1] EXPLICIT NULL,
+		d [2] IMPLICIT NULL OPTIONAL
+	}
+	SetNothing ::= SET {
+		a NULL,
+		b [0] IMPLICIT NULL
+	}
+	ListNothing ::= SEQUENCE OF NULL
+	BagNothing ::= SET OF NULL
+	PickNothing ::= CHOICE {
+		n NULL,
+		t [0] IMPLICIT NULL,
+		e [1] EXPLICIT NULL
+	}
+	WrapNothing ::= [4] EXPLICIT PickNothing
+
+END
