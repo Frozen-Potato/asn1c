@@ -16,6 +16,7 @@
 
 #include <asn1parser.h>
 #include <asn1p_list.h>
+#include <genhash.h>
 
 #include "asn1c_internal.h"   /* arg_t, before asn1c_misc.h */
 #include "asn1c_misc.h"       /* asn1c_make_identifier */
@@ -221,24 +222,35 @@ go_builtin_types(asn1p_t *asn) {
         if(rc) break;
     }
     /* only the types used: C has no header for another (builtin_text lists
-     * them in the order of builtins[]) */
+     * them in the order of builtins[]). The module is emptied, its name index
+     * too, and the used types are added again under the C name. */
     {
         asn1p_expr_t *all[N_BUILTINS];
         for(size_t i = 0; i < N_BUILTINS; i++)
             all[i] = TQ_REMOVE(&(bmod->members), next);
+        /* the index points to the identifiers, which are replaced below */
+        genhash_empty(bmod->members_hash, 0, 0);
         for(size_t i = 0; i < N_BUILTINS; i++) {
-            if(!uses[i]) continue;
+            char *name = uses[i] ? strdup(builtins[i].c_name) : NULL;
+            if(!name) {
+                if(uses[i]) rc = -1;   /* out of memory */
+                asn1p_expr_free(all[i]);
+                continue;
+            }
             free(all[i]->Identifier);
-            all[i]->Identifier = strdup(builtins[i].c_name);
-            if(!all[i]->Identifier) return -1;
-            TQ_ADD(&(bmod->members), all[i], next);
+            all[i]->Identifier = name;
+            asn1p_module_member_add(bmod, all[i]);
         }
     }
     if(rc || !(uses[0] || uses[1] || uses[2])) {
         builtin_module = NULL;
+        /* after an error, references in asn may still name bmod */
+        if(!rc) asn1p_delete(parsed);
         return rc;
     }
     TQ_REMOVE(&(parsed->modules), mod_next);
+    bmod->asn1p = asn;
     TQ_ADD(&(asn->modules), bmod, mod_next);
+    asn1p_delete(parsed);
     return 0;
 }
