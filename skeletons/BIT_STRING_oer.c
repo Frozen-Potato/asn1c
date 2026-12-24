@@ -94,6 +94,26 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     }
 }
 
+static int
+BIT_STRING__is_named(const asn_TYPE_descriptor_t *td) {
+    const asn_OCTET_STRING_specifics_t *specs =
+        td->specifics ? (const asn_OCTET_STRING_specifics_t *)td->specifics
+                      : &asn_SPC_BIT_STRING_specs;
+    return specs->has_named_bits;
+}
+
+/* Whether a value bit at position "from" or later is 1 */
+static int
+BIT_STRING__has_one_from(const BIT_STRING_t *st, size_t from) {
+    size_t bits = 8 * st->size - st->bits_unused;
+    size_t i;
+
+    for(i = from; i < bits; i++) {
+        if(st->buf[i >> 3] & (0x80 >> (i & 7))) return 1;
+    }
+    return 0;
+}
+
 static asn_enc_rval_t BIT_STRING__encode_oer_value(
     const asn_TYPE_descriptor_t *td, ssize_t ct_size, const BIT_STRING_t *st,
     asn_app_consume_bytes_f *cb, void *app_key);
@@ -141,6 +161,7 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
     asn_enc_rval_t erval = {0, 0, 0};
     size_t trailing_zeros = 0;
     int fix_last_byte = 0;
+    BIT_STRING_t cut;
 
     if(BIT_STRING__MALFORMED(st)) {
         ASN_DEBUG("BIT STRING %s: no buffer or bad unused bits %d", td->name,
@@ -150,6 +171,17 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
 
     if(ct_size >= 0) {
         size_t ct_bytes = (ct_size + 7) >> 3;
+        /*
+         * X.696 13.2.4: with a NamedBitList, 0 bits are removed to satisfy
+         * the size; a 1 bit beyond it is not a value of the type.
+         */
+        if(st->size > ct_bytes && BIT_STRING__is_named(td)
+           && !BIT_STRING__has_one_from(st, (size_t)ct_size)) {
+            cut = *st;
+            cut.size = ct_bytes;
+            cut.bits_unused = 0;
+            st = &cut;
+        }
         if(st->size > ct_bytes) {
             ASN_DEBUG("More bits in BIT STRING %s (%" ASN_PRI_SSIZE ") than constrained %" ASN_PRI_SSIZE "",
                       td->name, 8 * st->size - st->bits_unused, ct_size);
@@ -163,11 +195,7 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, ssize_t ct_size,
              * holds the bits of the value, and a shorter value is not a
              * value of the type: fail, do not invent bits.
              */
-            const asn_OCTET_STRING_specifics_t *specs =
-                td->specifics
-                    ? (const asn_OCTET_STRING_specifics_t *)td->specifics
-                    : &asn_SPC_BIT_STRING_specs;
-            if(!specs->has_named_bits) {
+            if(!BIT_STRING__is_named(td)) {
                 ASN_DEBUG("BIT STRING %s is shorter than its fixed size",
                           td->name);
                 ASN__ENCODE_FAILED;

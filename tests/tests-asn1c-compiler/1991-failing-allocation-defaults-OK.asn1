@@ -1,0 +1,44 @@
+
+-- OK: Everything is fine
+
+-- DEFAULT values which the XER encoder has to build, and a SET OF which holds
+-- itself, to be encoded while allocations fail.
+
+ModuleFailingAllocationDefaults
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1991 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Pt ::= SEQUENCE { x INTEGER (0..255), y INTEGER (0..255) DEFAULT 7 }
+
+	Ch ::= CHOICE { n INTEGER (0..9), s UTF8String }
+
+	T ::= SEQUENCE {
+		a Pt DEFAULT { x 1, y 2 },
+		b SEQUENCE OF INTEGER DEFAULT { 1, 2 },
+		c Ch DEFAULT s : "hi",
+		d SET OF UTF8String DEFAULT { "a", "b" },
+		e SEQUENCE { s UTF8String, o OCTET STRING }
+			DEFAULT { s "text", o 'DEADBEEF'H },
+		f OCTET STRING DEFAULT '0102'H,
+		g OBJECT IDENTIFIER DEFAULT { 1 3 6 1 },
+		z BOOLEAN
+	}
+
+	-- The same in a SET, whose encoder is another one
+	U ::= SET {
+		e SEQUENCE { s UTF8String, o OCTET STRING }
+			DEFAULT { s "text", o 'DEADBEEF'H },
+		z BOOLEAN
+	}
+
+	-- The check of the constraint builds the default value
+	W ::= U (WITH COMPONENTS { ..., e (WITH COMPONENTS { ..., o (SIZE (4)) }) })
+
+	Tree ::= SEQUENCE {
+		sub SET OF Tree,
+		value INTEGER
+	}
+
+END

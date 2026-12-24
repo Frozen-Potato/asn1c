@@ -1279,6 +1279,9 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 				 * default value textually present (X.693 9.6.3) */
 				assert(tmp_def_val == 0);
 				if(elm->default_value_set(&tmp_def_val)) {
+					/* it may have failed with the value half built */
+					if(tmp_def_val)
+						ASN_STRUCT_FREE(*elm->type, tmp_def_val);
 					ASN__ENCODE_FAILED;
 				}
 				memb_ptr = tmp_def_val;

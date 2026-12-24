@@ -602,6 +602,11 @@ OCTET_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			if(st->bits_unused) {
 				RETURN(RC_FAIL);
 			}
+			/*
+			 * A constructed value without segments (23 00) gets
+			 * the buffer that the primitive 03 01 00 gives.
+			 */
+			if(!st->buf) APPEND("", 0);
 		}
 	}
 

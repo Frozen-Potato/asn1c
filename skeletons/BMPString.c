@@ -238,10 +238,11 @@ BMPString_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	(void)ilevel;
 	(void)flags;
 
-	if(!st || !st->buf)
+	if(!st || (!st->buf && st->size))
 		ASN__ENCODE_FAILED;
 
-	er.encoded = BMPString__dump(st, 1, cb, app_key);
+	/* An empty value may have no buffer: nothing to write */
+	er.encoded = st->size ? BMPString__dump(st, 1, cb, app_key) : 0;
 	if(er.encoded < 0) ASN__ENCODE_FAILED;
 
 	ASN__ENCODED_OK(er);

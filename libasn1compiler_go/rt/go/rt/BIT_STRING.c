@@ -214,9 +214,17 @@ BIT_STRING_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	uint8_t *to_free = NULL;
 	uint8_t *buf;
 	uint8_t *end;
+	static uint8_t no_octets[1];
 
-	if(!st || !st->buf || BIT_STRING__MALFORMED(st))
+	if(!st || BIT_STRING__MALFORMED(st))
 		ASN__ENCODE_FAILED;
+
+	/* An empty value may have no buffer: written like one with a buffer */
+	if(!st->buf) {
+		memset(&tmp, 0, sizeof(tmp));
+		tmp.buf = no_octets;
+		st = &tmp;
+	}
 
 	/* X.693 9.3.2: CANONICAL-XER has no trailing 0 bits for named bits */
 	if(xcan) {
@@ -227,7 +235,7 @@ BIT_STRING_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	er.encoded = 0;
 
 	buf = st->buf;
-	end = buf + st->size - 1;	/* Last byte is special */
+	end = st->size ? buf + st->size - 1 : buf;	/* Last byte is special */
 
 	/*
 	 * Binary dump
@@ -250,7 +258,7 @@ BIT_STRING_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	ASN__CALLBACK(scratch, p - scratch);
 	p = scratch;
 
-	if(buf == end) {
+	if(st->size && buf == end) {
 		int v = *buf;
 		int ubits = st->bits_unused;
 		int i;
@@ -331,51 +339,6 @@ BIT_STRING_print(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 	return 0;
 }
 
-/*
- * Non-destructively remove the trailing 0-bits from the given bit string.
- */
-static const BIT_STRING_t *
-BIT_STRING__compactify(const BIT_STRING_t *st, BIT_STRING_t *tmp) {
-    const uint8_t *b;
-    union {
-        const uint8_t *c_buf;
-        uint8_t *nc_buf;
-    } unconst;
-
-    if(!st) return NULL;
-    if(st->size == 0 || !st->buf) {
-        /* an empty value, whatever bits_unused holds */
-        tmp->buf = st->buf;
-        tmp->size = 0;
-        tmp->bits_unused = 0;
-        return tmp;
-    } else {
-        for(b = &st->buf[st->size - 1]; b > st->buf && *b == 0; b--) {
-            ;
-        }
-        /* b points to the last byte which may contain data */
-        if(*b) {
-            int unused = 7;
-            uint8_t v = *b;
-            v &= -(int8_t)v;
-            if(v & 0x0F) unused -= 4;
-            if(v & 0x33) unused -= 2;
-            if(v & 0x55) unused -= 1;
-            tmp->size = b-st->buf + 1;
-            tmp->bits_unused = unused;
-        } else {
-            tmp->size = b-st->buf;
-            tmp->bits_unused = 0;
-        }
-
-        assert(b >= st->buf);
-    }
-
-    unconst.c_buf = st->buf;
-    tmp->buf = unconst.nc_buf;
-    return tmp;
-}
-
 /* The number of value bits; never more than the buffer holds. */
 static size_t
 BIT_STRING__bit_count(const BIT_STRING_t *st) {
@@ -414,57 +377,44 @@ BIT_STRING__compare_exact(const void *aptr, const void *bptr) {
 }
 
 /*
+ * A view of the value without its trailing 0 bits. The unused bits of the
+ * last octet are not value bits, whatever they hold.
+ */
+static void
+BIT_STRING__trim(const BIT_STRING_t *st, BIT_STRING_t *tmp) {
+    size_t bits = BIT_STRING__bit_count(st);
+
+    while(bits && !(st->buf[(bits - 1) >> 3] & (0x80 >> ((bits - 1) & 7))))
+        bits--;
+
+    memset(tmp, 0, sizeof(*tmp));
+    tmp->buf = st->buf;
+    tmp->size = (bits + 7) >> 3;
+    tmp->bits_unused = (int)(8 * tmp->size - bits);
+}
+
+/*
  * Lexicographically compare the common prefix of both strings,
  * and if it is the same return -1 for the smallest string.
  */
 int
 BIT_STRING_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                    const void *bptr) {
+    BIT_STRING_t a, b;
+    const asn_OCTET_STRING_specifics_t *specs = td->specifics;
+
+    assert(specs && specs->subvariant == ASN_OSUBV_BIT);
+
     /*
      * With a NamedBitList: remove information about trailing bits, since
      * X.680 (08/2015) #22.7 "ensure that different semantics are not"
      * "associated with [values that differ only in] the trailing 0 bits."
      */
-    BIT_STRING_t compact_a, compact_b;
-    const BIT_STRING_t *a, *b;
-    const asn_OCTET_STRING_specifics_t *specs = td->specifics;
-
-    assert(specs && specs->subvariant == ASN_OSUBV_BIT);
-
-    if(!specs->has_named_bits) return BIT_STRING__compare_exact(aptr, bptr);
-    a = BIT_STRING__compactify(aptr, &compact_a);
-    b = BIT_STRING__compactify(bptr, &compact_b);
-
-    if(a && b) {
-        size_t common_prefix_size = a->size <= b->size ? a->size : b->size;
-        int ret = common_prefix_size
-                      ? memcmp(a->buf, b->buf, common_prefix_size) : 0;
-        if(ret == 0) {
-            /* Figure out which string with equal prefixes is longer. */
-            if(a->size < b->size) {
-                return -1;
-            } else if(a->size > b->size) {
-                return 1;
-            } else {
-                /* Figure out how many unused bits */
-                if(a->bits_unused > b->bits_unused) {
-                    return -1;
-                } else if(a->bits_unused < b->bits_unused) {
-                    return 1;
-                } else {
-                    return 0;
-                }
-            }
-        } else {
-            return ret;
-        }
-    } else if(!a && !b) {
-        return 0;
-    } else if(!a) {
-        return -1;
-    } else {
-        return 1;
-    }
+    if(!specs->has_named_bits || !aptr || !bptr)
+        return BIT_STRING__compare_exact(aptr, bptr);
+    BIT_STRING__trim(aptr, &a);
+    BIT_STRING__trim(bptr, &b);
+    return BIT_STRING__compare_exact(&a, &b);
 }
 
 /*

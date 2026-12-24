@@ -545,6 +545,8 @@ TESTS += check-src/check-1950.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1960.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1970.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-1980.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-1990.-fcompound-names.-gen-OER.-gen-PER.c
+TESTS += check-src/check-1991.-fcompound-names.-gen-OER.-gen-PER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

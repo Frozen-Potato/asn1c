@@ -1,0 +1,30 @@
+
+-- OK: Everything is fine
+
+-- Small values at the edges of the C runtime: empty and fixed-size BIT
+-- STRINGs, empty character strings and OCTET STRINGs, SET OF elements which
+-- fail to encode.
+
+ModuleSmallRuntimeValues
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1990 }
+	DEFINITIONS ::=
+BEGIN
+
+	Bits ::= BIT STRING
+
+	Flags ::= BIT STRING { a(0), b(1), c(2) }
+
+	Fixed ::= BIT STRING { a(0), b(1), c(2) } (SIZE (12))
+
+	Plain ::= BIT STRING (SIZE (12))
+
+	Items ::= SET OF BIT STRING
+
+	Text ::= BMPString
+
+	Wide ::= UniversalString
+
+	Str ::= SEQUENCE { s OCTET STRING }
+
+END

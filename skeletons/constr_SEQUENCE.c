@@ -1937,6 +1937,9 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
                 assert(tmp_def_val == 0);
                 if(elm->default_value_set) {
                     if(elm->default_value_set(&tmp_def_val)) {
+                        /* it may have failed with the value half built */
+                        if(tmp_def_val)
+                            ASN_STRUCT_FREE(*elm->type, tmp_def_val);
                         ASN__ENCODE_FAILED;
                     } else {
                         memb_ptr = tmp_def_val;

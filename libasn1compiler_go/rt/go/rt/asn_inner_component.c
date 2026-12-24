@@ -68,7 +68,12 @@ asn_inner_default(const asn_TYPE_member_t *elm, void **valp) {
 
 	*valp = NULL;
 	if(!elm || !elm->default_value_set) return -1;
-	if(elm->default_value_set(&val) || !val) return -1;
+	if(elm->default_value_set(&val)) {
+		/* it may have failed with the value half built */
+		if(val) ASN_STRUCT_FREE(*elm->type, val);
+		return -1;
+	}
+	if(!val) return -1;
 	*valp = val;
 	return 0;
 }

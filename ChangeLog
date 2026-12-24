@@ -1,4 +1,16 @@
 0.9.31-go.31:
+    * Fixed: the XER encoders of SEQUENCE and SET and the constraint check
+      leaked the DEFAULT value of a constructed type when an allocation failed
+      while it was being built (KNOWN-ISSUES row 648). Test: check-1991.
+    * Fixed: BER decoded an empty constructed BIT STRING (23 00) as a value
+      without a buffer, which the constraint check and the XER encoder
+      refused (KNOWN-ISSUES row 585). XER writes an empty BIT STRING,
+      BMPString or UniversalString without a buffer like one with a buffer
+      (row 598). BIT_STRING comparison with named bits no longer looks at the
+      unused bits (row 588). Test: check-1990.
+    * Fixed: OER refused a named-bit BIT STRING of fixed size with more octets
+      than the size when all the bits beyond it are 0; they are removed
+      (X.696 13.2.4, KNOWN-ISSUES row 651). Test: check-1990.
     * Fixed: DENIAL OF SERVICE: the OER encoders of SEQUENCE, SET, CHOICE and
       open types wrote an extension addition or open type value twice, and the
       ALIGNED PER encoder of SET OF encoded every component twice, so the time
