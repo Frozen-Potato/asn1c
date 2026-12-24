@@ -1,4 +1,8 @@
 0.9.31-go.31:
+    * Security: ANY_fromType() and ANY_fromType_aper() with no value (NULL)
+      freed the buffer of the ANY but kept the pointer to it, so the next call
+      or ASN_STRUCT_FREE() freed it again (double free). The pointer is now
+      cleared (KNOWN-ISSUES row 669). Test: check-1970.
     * Fixed: UPER and APER encoded a value whose length is outside a
       non-extensible SIZE when the size has no upper bound below 65536: below
       the lower bound of (lb..MAX) or (lb..70000), above an upper bound of

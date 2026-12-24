@@ -103,7 +103,8 @@ ANY_fromType(ANY_t *st, asn_TYPE_descriptor_t *td, void *sptr) {
 	}
 
 	if(!sptr) {
-		if(st->buf) FREEMEM(st->buf);
+		FREEMEM(st->buf);
+		st->buf = 0;
 		st->size = 0;
 		return 0;
 	}
@@ -136,7 +137,8 @@ ANY_fromType_aper(ANY_t *st, asn_TYPE_descriptor_t *td, void *sptr) {
 	}
 
 	if(!sptr) {
-		if(st->buf) FREEMEM(st->buf);
+		FREEMEM(st->buf);
+		st->buf = 0;
 		st->size = 0;
 		return 0;
 	}

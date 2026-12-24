@@ -1,0 +1,17 @@
+
+-- OK: Everything is fine
+
+-- ANY_fromType() and ANY_fromType_aper() without a value make the ANY empty:
+-- it holds no pointer to the buffer they freed. See check-1970.
+-- (ANY is X.208, not X.680.)
+
+ModuleAnyFromNull
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1970 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Value ::= OCTET STRING
+	Holder ::= SEQUENCE { v ANY }
+
+END
