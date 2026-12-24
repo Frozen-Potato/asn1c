@@ -260,20 +260,36 @@ _asn1f_next_component(const asn1p_expr_t *list, asn1p_expr_t *v) {
 
 /*
  * The identifiers of the components, together with those which COMPONENTS OF
- * has copied, shall all be distinct (X.680 25.14, 27). Those written are
- * checked before the replacement; only a pair with a copy is reported here.
+ * has copied and those of the [[ ]] groups, shall all be distinct (X.680
+ * 25.14, 27). asn1f_check_unique_expr() has compared those written in the same
+ * braces; only the other pairs are reported here, after all of COMPONENTS OF,
+ * also that in a group, has been replaced.
  */
-static int
-_asn1f_check_copied_identifiers(arg_t *arg, const asn1p_expr_t *list) {
-	genhash_t *seen = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+int
+asn1f_check_constr_identifiers(arg_t *arg) {
+	asn1p_expr_t *list = arg->expr;
+	genhash_t *seen;
 	asn1p_expr_t *v;
 	int r_value = 0;
 
+	switch(list->expr_type) {
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SET:
+		break;
+	default:
+		return 0;
+	}
+	/* A [[ ]] group adds to the components of the type which holds it */
+	if(asn1f_is_ext_group(list))
+		return 0;
+
+	seen = genhash_new(cmpf_string, hashf_string, NULL, NULL);
 	if(!seen) return -1;
 
 	for(v = _asn1f_next_component(list, NULL); v;
 	    v = _asn1f_next_component(list, v)) {
 		asn1p_expr_t *first;
+		int copied;
 
 		if(!v->Identifier || v->expr_type == A1TC_EXTENSIBLE)
 			continue;
@@ -283,12 +299,15 @@ _asn1f_check_copied_identifiers(arg_t *arg, const asn1p_expr_t *list) {
 				r_value = -1;
 				break;
 			}
-		} else if((first->_mark | v->_mark) & TM_FROM_COMPONENTS_OF) {
+			continue;
+		}
+		copied = (first->_mark | v->_mark) & TM_FROM_COMPONENTS_OF;
+		if(copied || first->parent_expr != v->parent_expr) {
 			FATAL("Clash detected: \"%s\" at line %d has similar "
-				"identifier with \"%s\" at line %d "
-				"(COMPONENTS OF, X.680 25.14)",
+				"identifier with \"%s\" at line %d (%sX.680 25.14)",
 				first->Identifier, first->_lineno,
-				v->Identifier, v->_lineno);
+				v->Identifier, v->_lineno,
+				copied ? "COMPONENTS OF, " : "");
 			r_value = -1;
 		}
 	}
@@ -304,7 +323,6 @@ asn1f_pull_components_of(arg_t *arg) {
 	asn1p_expr_t *memb;
 	int r_value = 0;
 	int nested = 0;	/* Replacements made after meeting a nested one */
-	int replaced = 0;
 
 	switch(expr->expr_type) {
 	case ASN_CONSTR_SEQUENCE:
@@ -432,16 +450,10 @@ asn1f_pull_components_of(arg_t *arg) {
 		TQ_MOVE(&(expr->members), &(coft->members));
 
 		asn1p_expr_free(coft);	/* Remove wrapper */
-		replaced = 1;
 	}
 
 	/* Move the stuff back */
 	TQ_MOVE(&(expr->members), &list);
-
-	/* A [[ ]] group adds to the components of the type which holds it */
-	if(replaced && _asn1f_check_copied_identifiers(arg,
-			asn1f_is_ext_group(expr) ? expr->parent_expr : expr))
-		r_value = -1;
 
 	return r_value;
 }

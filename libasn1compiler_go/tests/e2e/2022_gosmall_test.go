@@ -8,7 +8,8 @@ import (
 
 // The package of 2022-gosmall.asn builds, and its values go through every
 // codec and back: named elements of lists, values of big INTEGERs, open type
-// alternatives with members of the same names.
+// alternatives with members of the same names, the labels of an object type
+// written over several lines, and a value named t.
 
 func gsInt(v int64) *int64 { return &v }
 func gsBool(v bool) *bool  { return &v }
@@ -104,5 +105,13 @@ func TestSameMemberNames(t *testing.T) {
 			E: true}}}
 	for _, in := range []*Frame{a, b} {
 		gsRoundTrip(t, in, DecodeFrame, DecodeUPERFrame, DecodeJERFrame, xerFrame)
+	}
+}
+
+func TestTextLabelAndValueT(t *testing.T) {
+	in := &Texted{I: 2, Value: TextedValue{Present: TextedValuePrINTEGER, INTEGER: gsInt(77)}}
+	gsRoundTrip(t, in, DecodeTexted, DecodeUPERTexted, DecodeJERTexted, xerTexted)
+	if VT != 128 {
+		t.Fatal("the value t of V")
 	}
 }

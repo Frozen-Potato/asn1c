@@ -1625,6 +1625,8 @@ phase_1_1(arg_t *arg, int first_name) {
 	 */
 	ret = asn1f_recurse_expr(arg, asn1f_fix_constructed);
 	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(arg, asn1f_check_constr_identifiers);
+	RET2RVAL(ret, rvalue);
 
 	/*
 	 * 2.5.5
@@ -3963,7 +3965,8 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 		wbuf[0] = '{';
 		wbuf[1] = ' ';
 		memcpy(wbuf + 2, raw, rlen);
-		wbuf[2 + rlen] = ' ';
+		/* a new line ends a "--" comment at the end of the text */
+		wbuf[2 + rlen] = '\n';
 		wbuf[3 + rlen] = '}';
 		wbuf[4 + rlen] = '\0';
 		tmp_ct = asn1f_parse_valueset_buf(wbuf, rlen + 4, mod, lineno);
@@ -6310,6 +6313,8 @@ run_inline_checks(arg_t *carg) {
 	ret = asn1f_fix_constr_tag(carg, 1);
 	RET2RVAL(ret, rvalue);
 	ret = asn1f_recurse_expr(carg, asn1f_fix_constructed);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(carg, asn1f_check_constr_identifiers);
 	RET2RVAL(ret, rvalue);
 	ret = asn1f_recurse_expr(carg, asn1f_check_constr_tags_distinct);
 	RET2RVAL(ret, rvalue);

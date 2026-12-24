@@ -617,6 +617,30 @@ go_flat_member_ref(const char *cid, const char *token, int stars) {
     flat_add_member(flat_at(g_flat.cur_ix), FT_REF, NULL, cid, -1, token, stars);
 }
 
+/*
+ * A label is written into string literals of C and Go. That of a type written
+ * in an object is its whole text, with line breaks, quotes and backslashes.
+ */
+static char *
+flabel(const char *s) {
+    char *r = malloc(2 * strlen(s) + 1);
+    char *p = r;
+    if(!r) {
+        g_flat_failed_set();
+        return NULL;
+    }
+    for(; *s; s++) {
+        if(*s == '\n' || *s == '\r' || *s == '\v' || *s == '\f') {
+            *p++ = ' ';
+            continue;
+        }
+        if(*s == '"' || *s == '\\') *p++ = '\\';
+        *p++ = *s;
+    }
+    *p = '\0';
+    return r;
+}
+
 /* label recording: set the CUR node's type display label (the td->name
  * string — expr->Identifier verbatim, prefix-free). Call right after the
  * mint that binds cur to the node. Re-binding cur record order matches the
@@ -625,7 +649,7 @@ void
 go_flat_label_cur(const char *label) {
     flat_type *t = flat_at(g_flat.cur_ix);
     if(!t || !label) return;
-    if(!t->label) t->label = fstrdup(label);
+    if(!t->label) t->label = flabel(label);
 }
 
 /* Set the LAST-ADDED member's display label on the node the members most
@@ -637,7 +661,7 @@ go_flat_label_last_member(const char *label) {
     flat_type *t = flat_at(g_flat_last_member_owner);
     if(!t || !label || t->n_members <= 0) return;
     flat_member *m = &t->members[t->n_members - 1];
-    if(!m->label) m->label = fstrdup(label);
+    if(!m->label) m->label = flabel(label);
 }
 
 void

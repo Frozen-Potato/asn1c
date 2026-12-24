@@ -7,6 +7,12 @@
 int asn1f_pull_components_of(arg_t *);
 
 /*
+ * The identifiers of components, COMPONENTS OF and [[ ]] groups included,
+ * are distinct.
+ */
+int asn1f_check_constr_identifiers(arg_t *);
+
+/*
  * Fix extensions in constructed types.
  */
 int asn1f_fix_constr_ext(arg_t *);

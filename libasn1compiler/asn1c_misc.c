@@ -919,3 +919,8 @@ asn1c_at_resolve(const asn1p_expr_t *om, const char *at, asn1c_at_res_t *r,
     r->idlen = len;
     return r->lenient ? 1 : 0;
 }
+
+const char *
+asn1c_value_name_tail(const char *value) {
+	return strcmp(value, "t") == 0 ? "_" : "";
+}

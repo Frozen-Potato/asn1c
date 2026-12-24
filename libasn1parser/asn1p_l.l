@@ -39,6 +39,10 @@ static double          _lex_atod(const char *ptr);
 static int           _lex_numtok(int tok, int allow_dot), _lex_minus_zero(void), _lex_empty_bithex(void);
 static int           ec_in_str, ec_in_dash, ec_in_blk;
 static void          _lex_ec_scan(const char *s, int len);
+/* A comment or a string in the text of braces, see _lex_opaque_scan() */
+static int           op_str, op_line, op_depth;
+static void          _lex_opaque_scan(const char *s, int len);
+static int           _lex_opaque_in_text(void);
 
 /*
  * Check that the type is defined in the year of the standard choosen.
@@ -149,26 +153,32 @@ WSP	[\t\r\v\f\n ]
 <opaque>{
 
 	"{"	{
-			yy_push_state(opaque);
+			if(!_lex_opaque_in_text()) yy_push_state(opaque);
 			asn1p_lval.tv_opaque.buf = strdup(yytext);
 			asn1p_lval.tv_opaque.len = yyleng;
 			return TOK_opaque;
 		}
 
 	"}"	{
-			yy_pop_state();
+			if(!_lex_opaque_in_text()) yy_pop_state();
 			asn1p_lval.tv_opaque.buf = strdup(yytext);
 			asn1p_lval.tv_opaque.len = yyleng;
 			return TOK_opaque;
 		}
 
 	[^{}:=]+	{
+			_lex_opaque_scan(yytext, yyleng);
 			asn1p_lval.tv_opaque.buf = strdup(yytext);
 			asn1p_lval.tv_opaque.len = yyleng;
 			return TOK_opaque;
 		}
 
 	"::="	{
+			if(_lex_opaque_in_text()) {
+				asn1p_lval.tv_opaque.buf = strdup(yytext);
+				asn1p_lval.tv_opaque.len = yyleng;
+				return TOK_opaque;
+			}
 			fprintf(stderr,
 				"ASN.1 Parser synchronization failure: "
 				"\"%s\" at line %d must not appear "
@@ -614,7 +624,10 @@ asn1p_lexer_hack_reset(void) {
 	BEGIN(INITIAL);
 }
 
-void asn1p_lexer_hack_push_opaque_state() { yy_push_state(opaque); }
+void asn1p_lexer_hack_push_opaque_state() {
+	op_str = op_line = op_depth = 0;
+	yy_push_state(opaque);
+}
 void asn1p_lexer_hack_pop_state(void) { yy_pop_state(); }
 const char *asn1p_lexer_yytext(void) { return yytext; }
 
@@ -622,6 +635,48 @@ const char *asn1p_lexer_yytext(void) { return yytext; }
  * Another hack which disables recognizing some tokens when inside WITH SYNTAX.
  */
 void asn1p_lexer_hack_enable_with_syntax() { yy_push_state(with_syntax); }
+
+/*
+ * The text of braces is read in pieces which end at "{", "}", ":" and "=".
+ * Follow its strings and comments, so that one of these inside them is only
+ * text (X.680 12.6, 12.14): a line comment ends at "--" or at the end of the
+ * line, block comments nest.
+ */
+static void
+_lex_opaque_scan(const char *s, int len) {
+	int i;
+	for(i = 0; i < len; i++) {
+		char c = s[i];
+		char n = i + 1 < len ? s[i + 1] : 0;
+		if(op_str) {
+			if(c == '"') op_str = 0;
+		} else if(op_depth) {
+			if(c == '/' && n == '*') {
+				op_depth++;
+				i++;
+			} else if(c == '*' && n == '/') {
+				op_depth--;
+				i++;
+			}
+		} else if(c == '-' && n == '-') {
+			op_line = !op_line;	/* "----" is an empty comment */
+			i++;
+		} else if(op_line) {
+			if(c == '\n' || c == '\r' || c == '\v' || c == '\f')
+				op_line = 0;
+		} else if(c == '"') {
+			op_str = 1;
+		} else if(c == '/' && n == '*') {
+			op_depth = 1;
+			i++;
+		}
+	}
+}
+
+static int
+_lex_opaque_in_text(void) {
+	return op_str || op_line || op_depth;
+}
 
 static int ec_in_str, ec_in_dash, ec_in_blk;
 

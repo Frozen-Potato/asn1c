@@ -554,6 +554,8 @@ TESTS += check-src/check-2000.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-2010.-fcompound-names.c
 TESTS += check-src/check-2020.-fcompound-names.-gen-OER.c
 TESTS += check-src/check-2021.-fcompound-names.-gen-OER.c
+TESTS += check-src/check-2031.-fcompound-names.c
+TESTS += check-src/check-2032.-fcompound-names.-fwide-types.-gen-OER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

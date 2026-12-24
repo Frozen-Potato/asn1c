@@ -1,0 +1,39 @@
+
+-- OK: Everything is fine
+
+-- isp.2031 (KNOWN-ISSUES rows 690, 692, 693)
+-- A value whose name is that of its type in C (V_t), comments
+-- with braces inside braced values and comments inside object types.
+
+ModuleValueNamesComments
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2031 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	V ::= INTEGER (0..1000)
+	t V ::= 128
+	other V ::= 7
+	E ::= ENUMERATED { a, b }
+	u E ::= b
+
+	-- braces and "::=" in comments of a braced value
+	L ::= SEQUENCE SIZE(2) OF INTEGER (1..2)
+	l1 L ::= { 1 /* { */ , 2 -- } --
+		}
+	l2 L ::= { 2 /* } , /* ::= */ */, 1 -- {
+		}
+
+	S ::= SEQUENCE {
+		v V,
+		e E
+	}
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= {
+		{ ID 1 TYPE SEQUENCE { a BOOLEAN, /* x */ b BOOLEAN } } |
+		{ ID 2 TYPE INTEGER }
+	}
+	F ::= SEQUENCE { i CL.&id({Set}), v CL.&Type({Set}{@i}) }
+
+END

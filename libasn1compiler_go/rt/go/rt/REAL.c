@@ -3770,11 +3770,26 @@ REAL_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     REAL_t *st;
     double d;
 
+#ifdef  ASN_DISABLE_OER_SUPPORT
     (void)constraints;
+#endif
 
     if(max_length == 0) return result_skipped;
 
     d = values[asn_random_between(0, sizeof(values) / sizeof(values[0]) - 1)];
+
+#ifndef ASN_DISABLE_OER_SUPPORT
+    /* A type can be narrowed to the values of a float */
+    {
+        const asn_oer_constraints_t *oct =
+            constraints && constraints->oer_constraints
+                ? constraints->oer_constraints
+                : td->encoding_constraints.oer_constraints;
+        if(oct && oct->value.width == sizeof(float) && asn_isfinite(d)) {
+            d = fabs(d) > FLT_MAX ? (d < 0 ? -FLT_MAX : FLT_MAX) : (float)d;
+        }
+    }
+#endif
 
     if(*sptr) {
         st = *sptr;

@@ -2682,8 +2682,10 @@ asn1c_lang_C_type_REFERENCE_Value(arg_t *arg) {
 
 	if((ref_type->expr_type == ASN_BASIC_INTEGER) ||
 		(ref_type->expr_type == ASN_BASIC_ENUMERATED)) {
+		const char *value = c_name(arg).base_name;
+		const char *tail = asn1c_value_name_tail(value);
 		OUT("#define %s_", MKID(ref_type));
-		OUT("%s\t", c_name(arg).base_name);
+		OUT("%s%s\t", value, tail);
 		OUT("((%s)", asn1c_type_name(arg, expr, TNF_CTYPE));
 		OUT("%s)\n", asn1p_c_literal(expr->value->value.v_integer));
 	}
@@ -3805,9 +3807,15 @@ emit_tag2member_map(arg_t *arg, tag2el_t *tag2el, int tag2el_count, const char *
 		OUT("%d, ", tag2el[i].el_no);
 		OUT("%d, ", tag2el[i].toff_first);
 		OUT("%d ", tag2el[i].toff_last);
-		OUT("}%s /* %s",
-			(i + 1 < tag2el_count) ? "," : "",
-			tag2el[i].from_expr->Identifier);
+		OUT("}%s /* ",
+			(i + 1 < tag2el_count) ? "," : "");
+		/*
+		 * The name of a type written in an object is its whole text:
+		 * a comment in it must not end this one.
+		 */
+		for(const char *p = tag2el[i].from_expr->Identifier; *p; p++)
+			OUT(((p[0] == '*' && p[1] == '/')
+			    || (p[0] == '/' && p[1] == '*')) ? "%c " : "%c", *p);
         if(arg->flags & A1C_LINE_REFS)
             OUT("at %d", tag2el[i].from_expr->_lineno);
         OUT(" */\n");

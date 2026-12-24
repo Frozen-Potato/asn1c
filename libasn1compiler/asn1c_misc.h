@@ -127,4 +127,10 @@ int asn1c_at_resolve(const asn1p_expr_t *open_member, const char *at,
                      asn1c_at_res_t *r, char *msg, size_t msg_size);
 int asn1c_at_is_group(const asn1p_expr_t *e);
 
+/*
+ * The value "v" of the type T is "#define T_v". Return "_" to be written
+ * after v when T_v is the name of the type itself (the value "t"), else "".
+ */
+const char *asn1c_value_name_tail(const char *value);
+
 #endif	/* ASN1_COMPILER_MISC_H */

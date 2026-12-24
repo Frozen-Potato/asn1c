@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- isp.2032 (KNOWN-ISSUES row 694)
+-- With -fwide-types, asn_random_fill() of a REAL narrowed to what a float
+-- holds, which is held in REAL_t, draws values of a float.
+
+ModuleRandomWideReal
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2032 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Base ::= REAL
+	N ::= Base (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+
+	R ::= SEQUENCE {
+		n N,
+		l SEQUENCE (SIZE (4)) OF N
+	}
+
+END

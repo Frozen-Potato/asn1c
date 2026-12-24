@@ -54,4 +54,19 @@ Outer CL ::= {
 }
 Frame ::= SEQUENCE { i CL.&id({Outer}), v CL.&Type({Outer}{@.i}) }
 
+-- an object type written over several lines: its text, with line breaks, a
+-- comment, a tab, quotes and a backslash, is a label in the converter
+
+Texts CL ::= {
+	{ ID 1 TYPE SEQUENCE { a BOOLEAN, /* x */ -- "q" \ z
+	b IA5String (FROM ("\"|""""))  } } |
+	{ ID 2 TYPE INTEGER }
+}
+Texted ::= SEQUENCE { i CL.&id({Texts}), v CL.&Type({Texts}{@.i}) }
+
+-- a value whose name is that of the type in C (V_t)
+
+V ::= INTEGER (0..1000)
+t V ::= 128
+
 END

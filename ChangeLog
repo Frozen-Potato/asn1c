@@ -1,4 +1,20 @@
 0.9.31-go.31:
+    * Fixed: an identifier which a [[ ]] group repeats from the rest of its
+      SEQUENCE or SET, or from another group, is refused (X.680 25.14,
+      KNOWN-ISSUES row 688). Test: check-2030.sh.
+    * Fixed: a "--" comment before the end of a component value made a value
+      with a constrained component fail to parse (KNOWN-ISSUES row 689), and
+      a brace or "::=" in a comment or string of a braced value was a syntax
+      error (row 690). Test: check-2030.sh.
+    * Fixed: Go: an object type written in an object over several lines, or
+      with quotes, backslashes or comments in it, did not build (KNOWN-ISSUES
+      row 692). Test: tests/e2e/2022-gosmall.asn.
+    * Changed: C and Go: the value "t" of an INTEGER or ENUMERATED type T is
+      the macro T_t_; T_t replaced the type name and did not compile
+      (KNOWN-ISSUES row 693). Test: check-2031.
+    * Fixed: asn_random_fill() of a REAL held in REAL_t (-fwide-types) and
+      narrowed to what a float holds drew values which OER refused
+      (KNOWN-ISSUES row 694). Test: check-2032.
     * WIRE CHANGE. Fixed: COMPONENTS OF a type of another module with AUTOMATIC
       TAGS, given to asn1c after the module that copies, lost the automatic
       tags if the copying module has not AUTOMATIC TAGS (X.680 25.4 NOTE 2,

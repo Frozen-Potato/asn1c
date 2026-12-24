@@ -822,7 +822,13 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
              * after the call. */
             char *gov_cid = go_own(GO_MKID(governing));
             char *val_cid = go_own(GO_MKID(expr));
+            /* as asn1c_C.c names it (V_t is the type itself) */
             char *raw = go_cid_compound(gov_cid, "_", val_cid);
+            if(*asn1c_value_name_tail(val_cid)) {
+                char *tmp = go_cid_compound(raw, "", "_");
+                free(raw);
+                raw = tmp;
+            }
             free(gov_cid); free(val_cid);
             char *go = go_value_go(governing, expr);
             char *path = go_make_path("", expr->Identifier
