@@ -31,6 +31,7 @@ uper_encode(const asn_TYPE_descriptor_t *td,
     po.output = cb ? cb : ignore_output;
     po.op_key = app_key;
     po.flushed_bytes = 0;
+    po.aligned_at = 0;
 
     er = td->op->uper_encoder(td, constraints, sptr, &po);
     if(er.encoded != -1) {
@@ -232,6 +233,14 @@ asn_enc_rval_t
 aper_encode(const asn_TYPE_descriptor_t *td,
         const asn_per_constraints_t *constraints,
         const void *sptr, asn_app_consume_bytes_f *cb, void *app_key) {
+	return aper_encode_note_align(td, constraints, sptr, cb, app_key, 0);
+}
+
+asn_enc_rval_t
+aper_encode_note_align(const asn_TYPE_descriptor_t *td,
+        const asn_per_constraints_t *constraints,
+        const void *sptr, asn_app_consume_bytes_f *cb, void *app_key,
+        size_t *aligned_at) {
 	asn_per_outp_t po;
 	asn_enc_rval_t er = {0,0,0};
 
@@ -247,6 +256,7 @@ aper_encode(const asn_TYPE_descriptor_t *td,
 	po.output = cb;
 	po.op_key = app_key;
 	po.flushed_bytes = 0;
+	po.aligned_at = 0;
 
 	er = td->op->aper_encoder(td, constraints, sptr, &po);
 	if(er.encoded != -1) {
@@ -260,6 +270,7 @@ aper_encode(const asn_TYPE_descriptor_t *td,
 		if(_aper_encode_flush_outp(&po))
 			ASN__ENCODE_FAILED;
 	}
+	if(aligned_at) *aligned_at = po.aligned_at;
 
 	return er;
 }

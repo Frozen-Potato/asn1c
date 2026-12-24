@@ -429,6 +429,12 @@ aper_get_nsnnwn(asn_per_data_t *pd, int range) {
 
 int aper_put_align(asn_per_outp_t *po) {
 
+	if(!po->aligned_at) {
+		po->aligned_at = 1 + (po->flushed_bytes << 3)
+		                 + ((size_t)(po->buffer - po->tmpspace) << 3)
+		                 + po->nboff;
+	}
+
 	if(po->nboff & 0x7) {
 		ASN_DEBUG("Aligning %ld bits", 8 - ((unsigned long)po->nboff & 0x7));
 		if(per_put_few_bits(po, 0x00, (8 - (po->nboff & 0x7))))

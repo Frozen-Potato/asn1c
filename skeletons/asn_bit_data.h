@@ -74,6 +74,8 @@ typedef struct asn_bit_outp_s {
 	int (*output)(const void *data, size_t size, void *op_key);
 	void *op_key;		/* Key for (output) data callback */
 	size_t flushed_bytes;	/* Bytes already flushed through (output) */
+	size_t aligned_at;	/* 1 + bit position of the first
+				 * aper_put_align() call, 0 if none yet */
 } asn_bit_outp_t;
 
 /* Output a small number of bits (<= 31) */

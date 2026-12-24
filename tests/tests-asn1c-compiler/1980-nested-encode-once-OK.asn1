@@ -1,0 +1,41 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .1980
+
+ModuleNestedEncodeOnce
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1980 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- Types which nest in themselves through an extension addition or
+	-- an open type (X.696 30) and through a SET OF (X.691 22).
+
+	Leaf ::= BOOLEAN
+
+	Seq ::= SEQUENCE { ..., l Leaf OPTIONAL, n Seq OPTIONAL }
+
+	Set ::= SET { ..., l Leaf OPTIONAL, n Set OPTIONAL }
+
+	Cho ::= CHOICE { l Leaf, ..., n Cho }
+
+	ITEM ::= CLASS { &id INTEGER UNIQUE, &Type }
+		WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+	Items ITEM ::= { { Leaf IDENTIFIED BY 1 } | { Open IDENTIFIED BY 2 } }
+
+	Open ::= SEQUENCE {
+		id	ITEM.&id({Items}),
+		v	ITEM.&Type({Items}{@id})
+	}
+
+	Pairs ::= SET OF Pair
+
+	Pair ::= CHOICE { l Leaf, n Pairs }
+
+	Big ::= SEQUENCE { ..., o OCTET STRING OPTIONAL }
+
+END

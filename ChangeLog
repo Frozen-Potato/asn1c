@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed: DENIAL OF SERVICE: the OER encoders of SEQUENCE, SET, CHOICE and
+      open types wrote an extension addition or open type value twice, and the
+      ALIGNED PER encoder of SET OF encoded every component twice, so the time
+      doubled with each level of nesting. Each is now encoded once; no encoding
+      changes. asn_bit_outp_t has a new member (aligned_at): rebuild all the
+      skeleton files together (KNOWN-ISSUES row 650). Test: check-1980.
+    * Fixed: UPER of a SET OF with an element whose encoding has 256 MiB or
+      more was refused, and from 512 MiB could be cut (a bit count in an int).
     * Security: ANY_fromType() and ANY_fromType_aper() with no value (NULL)
       freed the buffer of the ANY but kept the pointer to it, so the next call
       or ASN_STRUCT_FREE() freed it again (double free). The pointer is now

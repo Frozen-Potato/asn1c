@@ -37,6 +37,16 @@ asn_enc_rval_t aper_encode(
 );
 
 /*
+ * aper_encode(), also storing in (aligned_at), unless it is NULL, the
+ * asn_bit_outp_t.aligned_at of the encoding. Used by the SET OF encoder.
+ */
+asn_enc_rval_t aper_encode_note_align(
+    const struct asn_TYPE_descriptor_s *type_descriptor,
+    const asn_per_constraints_t *constraints, const void *struct_ptr,
+    asn_app_consume_bytes_f *consume_bytes_cb, void *app_key,
+    size_t *aligned_at);
+
+/*
  * A variant of uper_encode() which encodes data into the existing buffer
  * WARNING: This function returns the number of encoded bits in the .encoded
  * field of the return value.

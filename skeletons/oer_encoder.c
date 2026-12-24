@@ -117,36 +117,71 @@ oer_encode_primitive(const asn_TYPE_descriptor_t *td,
     }
 }
 
+/*
+ * A growing buffer for the contents of an open type.
+ */
+struct oer_open_type_buffer {
+    uint8_t *buf;
+    size_t length;
+    size_t allocated;
+    int failed; /* Out of memory: the contents are incomplete */
+};
+
 static int
-oer__count_bytes(const void *buffer, size_t size, void *bytes_ptr) {
-    size_t *bytes = bytes_ptr;
-    (void)buffer;
-    *bytes += size;
+oer__append_bytes(const void *buffer, size_t size, void *key) {
+    struct oer_open_type_buffer *ob = (struct oer_open_type_buffer *)key;
+
+    if(size > ob->allocated - ob->length) {
+        size_t new_size = ob->allocated ? ob->allocated : 16;
+        void *p;
+
+        while(size > new_size - ob->length) {
+            if(new_size > ((size_t)-1) / 2) {
+                ob->failed = 1;
+                return -1;
+            }
+            new_size *= 2;
+        }
+        p = REALLOC(ob->buf, new_size);
+        if(!p) {
+            ob->failed = 1;
+            return -1;
+        }
+        ob->buf = (uint8_t *)p;
+        ob->allocated = new_size;
+    }
+
+    if(size) memcpy(ob->buf + ob->length, buffer, size);
+    ob->length += size;
     return 0;
 }
 
+/*
+ * X.696 #30: a length determinant, then the encoding of the value. The value
+ * is encoded once, into a buffer: encoding it first to count the octets and
+ * again to write them doubles the work at every level of nesting.
+ */
 ssize_t
 oer_open_type_put(const asn_TYPE_descriptor_t *td,
                   const asn_oer_constraints_t *constraints, const void *sptr,
                   asn_app_consume_bytes_f *cb, void *app_key) {
-    size_t serialized_byte_count = 0;
+    struct oer_open_type_buffer ob = {0, 0, 0, 0};
     asn_enc_rval_t er = {0,0,0};
     ssize_t len_len;
+    ssize_t result = -1;
 
     if(!td->op->oer_encoder) return -1;
 
-    er = td->op->oer_encoder(td, constraints, sptr, oer__count_bytes,
-                             &serialized_byte_count);
-    if(er.encoded < 0) return -1;
-    assert(serialized_byte_count == (size_t)er.encoded);
+    er = td->op->oer_encoder(td, constraints, sptr, oer__append_bytes, &ob);
+    if(er.encoded >= 0 && !ob.failed) {
+        assert(ob.length == (size_t)er.encoded);
+        len_len = oer_serialize_length(ob.length, cb, app_key);
+        if(len_len >= 0
+           && (ob.length == 0 || cb(ob.buf, ob.length, app_key) >= 0)) {
+            result = len_len + er.encoded;
+        }
+    }
 
-    len_len = oer_serialize_length(serialized_byte_count, cb, app_key);
-    if(len_len == -1) return -1;
-
-    er = td->op->oer_encoder(td, constraints, sptr, cb, app_key);
-    if(er.encoded < 0) return -1;
-    assert(serialized_byte_count == (size_t)er.encoded);
-
-    return len_len + er.encoded;
+    FREEMEM(ob.buf);
+    return result;
 }
-

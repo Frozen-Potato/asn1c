@@ -313,7 +313,7 @@ struct _el_buffer {
 	size_t length;
 	size_t allocated_size;
     unsigned bits_unused;
-    const void *el_ptr;   /* The element this buffer encodes */
+    size_t aligned_at;    /* APER: asn_bit_outp_t.aligned_at of buf */
 };
 /* Append bytes to the above structure */
 static int _el_addbytes(const void *buffer, size_t size, void *el_buf_ptr) {
@@ -418,8 +418,6 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
         asn_enc_rval_t erval = {0,0,0};
 
         if(!memb_ptr) break;
-        encoding_el->el_ptr = memb_ptr;
-
         /*
 		 * Encode the member into the prepared space.
 		 */
@@ -440,9 +438,9 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
             }
             break;
         case SOES_CAPER:
-            erval = aper_encode(elm->type,
-                                elm->encoding_constraints.per_constraints,
-                                memb_ptr, _el_addbytes, encoding_el);
+            erval = aper_encode_note_align(
+                elm->type, elm->encoding_constraints.per_constraints, memb_ptr,
+                _el_addbytes, encoding_el, &encoding_el->aligned_at);
             if(erval.encoded != -1) {
                 size_t extra_bits = erval.encoded % 8;
                 assert(encoding_el->length == (size_t)(erval.encoded + 7) / 8);
@@ -1197,6 +1195,22 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	return rv;
 }
 
+/*
+ * Copy the first (nbits) bits of (buf) to (po). asn_put_many_bits() counts
+ * the bits in an int: an element of 256 MiB or more is copied in parts.
+ */
+static int
+SET_OF__put_bits(asn_per_outp_t *po, const uint8_t *buf, size_t nbits) {
+    const size_t part = (size_t)1 << 24;    /* Whole octets */
+
+    while(nbits > part) {
+        if(asn_put_many_bits(po, buf, (int)part)) return -1;
+        buf += part >> 3;
+        nbits -= part;
+    }
+    return asn_put_many_bits(po, buf, (int)nbits);
+}
+
 asn_enc_rval_t
 SET_OF_encode_uper(const asn_TYPE_descriptor_t *td,
                    const asn_per_constraints_t *constraints, const void *sptr,
@@ -1282,8 +1296,8 @@ SET_OF_encode_uper(const asn_TYPE_descriptor_t *td,
 
         for(edx = encoded_edx; edx < encoded_edx + may_encode; edx++) {
             const struct _el_buffer *el = &encoded_els[edx];
-            if(asn_put_many_bits(po, el->buf,
-                                 (8 * el->length) - el->bits_unused) < 0) {
+            if(SET_OF__put_bits(po, el->buf,
+                                (8 * el->length) - el->bits_unused)) {
                 break;
             }
         }
@@ -1304,6 +1318,29 @@ SET_OF_encode_uper(const asn_TYPE_descriptor_t *td,
     } else {
         ASN__ENCODE_FAILED;
     }
+}
+
+/*
+ * Append the encoding of an element, made at the start of a buffer, to (po).
+ * The offset in an octet matters to ALIGNED PER only up to the first octet
+ * alignment: the bits before it are copied, (po) is aligned, and the rest is
+ * copied. Encoding the element again would double the work at every level of
+ * nested SET OF.
+ */
+static int
+SET_OF__put_aper_element(asn_per_outp_t *po, const struct _el_buffer *el) {
+    size_t nbits = (8 * el->length) - el->bits_unused;
+    size_t done = 0;    /* Octets of the buffer before the alignment */
+
+    if(el->aligned_at) {
+        size_t head = el->aligned_at - 1;
+        if(SET_OF__put_bits(po, el->buf, head)) return -1;
+        if(aper_put_align(po) < 0) return -1;
+        done = (head + 7) >> 3;
+    }
+
+    if(nbits <= (done << 3)) return 0;
+    return SET_OF__put_bits(po, el->buf + done, nbits - (done << 3));
 }
 
 asn_enc_rval_t
@@ -1364,8 +1401,8 @@ SET_OF_encode_aper(const asn_TYPE_descriptor_t *td,
 
     /*
      * Canonical order (X.691 #22.1): sort by the standalone encodings, then
-     * encode each element again, in that order, into the output stream
-     * (padding depends on the absolute position).
+     * copy them, in that order, into the output stream (see
+     * SET_OF__put_aper_element() for the padding).
      */
     encoded_els = SET_OF__encode_sorted(elm, list, SOES_CAPER);
     if(!encoded_els) ASN__ENCODE_FAILED;
@@ -1384,11 +1421,7 @@ SET_OF_encode_aper(const asn_TYPE_descriptor_t *td,
         }
 
         while(may_encode--) {
-            const void *memb_ptr = encoded_els[seq++].el_ptr;
-            er = elm->type->op->aper_encoder(
-                elm->type, elm->encoding_constraints.per_constraints, memb_ptr,
-                po);
-            if(er.encoded == -1) {
+            if(SET_OF__put_aper_element(po, &encoded_els[seq++])) {
                 SET_OF__encode_sorted_free(encoded_els, list->count);
                 ASN__ENCODE_FAILED;
             }
