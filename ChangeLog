@@ -1,4 +1,16 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): aligned PER of ANY wrote the length determinant
+      without octet alignment (X.691 11.2, 11.9), and the decoder read a
+      length of 0 always, so every value decoded as empty. The other codecs are
+      unchanged. An ANY value whose length determinant does not start on an
+      octet boundary now takes more octets; earlier releases could not decode
+      ANY in aligned PER at all, and read the new octets as an empty value
+      (KNOWN-ISSUES row 579). Test: check-1950.
+    * WIRE CHANGE: an ANY of no octets is refused by both PER variants, by the
+      encoder and by the decoder (a length of 0): an open type holds a
+      complete encoding, at least one octet (X.691 11.1, 11.2.1). Both wrote
+      and took `00` before. EXTERNAL single-ASN1-type already refused it.
+      The UPER bytes of every non-empty ANY are unchanged.
     * Fixed (WIRE CHANGE): a type written in an object of another module than
       the object set's was read with the names of the set's module, so a value
       reference such as `max` in `INTEGER (0..max)`, or a type reference,

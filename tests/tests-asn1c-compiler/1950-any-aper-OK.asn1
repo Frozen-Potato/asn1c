@@ -1,0 +1,37 @@
+
+-- OK: Everything is fine
+
+-- ANY in PER is an open type field: a length in octets and the octets of the
+-- value (X.691 11.2), fragmented from 16K (X.691 11.9). In the ALIGNED
+-- variant the length determinant is octet-aligned. An ANY of no octets is no
+-- complete encoding (X.691 11.1, 11.2.1) and is refused. See check-1950.
+-- (ANY is X.208, not X.680.)
+
+ModuleAnyAper
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 1950 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Alone ::= ANY
+	Member ::= SEQUENCE { b BOOLEAN, v ANY, c BOOLEAN }
+	Opt ::= SEQUENCE { b BOOLEAN, v ANY OPTIONAL }
+	List ::= SEQUENCE { b BOOLEAN, v SEQUENCE OF ANY }
+	Choice ::= CHOICE { i INTEGER (0..255), v ANY }
+	Ext ::= SEQUENCE { b BOOLEAN, ..., v ANY OPTIONAL }
+
+	-- The same bytes as an open type that holds a known type
+	OPEN ::= CLASS { &id INTEGER UNIQUE, &Type }
+		WITH SYNTAX { &Type IDENTIFIED BY &id }
+	Set OPEN ::= { { OCTET STRING IDENTIFIED BY 1 } }
+	Known ::= SEQUENCE {
+		b BOOLEAN,
+		id OPEN.&id({Set}),
+		v OPEN.&Type({Set}{@id})
+	}
+	AsAny ::= SEQUENCE { b BOOLEAN, id INTEGER, v ANY }
+
+	-- single-ASN1-type of EXTERNAL (X.691 29.9)
+	Ex ::= SEQUENCE { b BOOLEAN, x EXTERNAL }
+
+END

@@ -331,6 +331,7 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         st->size += len_bytes;
     } while(repeat);
     st->buf[st->size] = 0; /* nul-terminate */
+    if(st->size == 0) RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 
     RETURN(RC_OK);
 }
@@ -347,7 +348,8 @@ ANY_encode_uper(const asn_TYPE_descriptor_t *td,
 
     (void)constraints;
 
-    if(!st || (!st->buf && st->size)) ASN__ENCODE_FAILED;
+    /* An open type holds at least one octet (X.691 11.1, 11.2.1) */
+    if(!st || !st->buf || st->size <= 0) ASN__ENCODE_FAILED;
 
     buf = st->buf;
     size = st->size;
@@ -359,7 +361,7 @@ ANY_encode_uper(const asn_TYPE_descriptor_t *td,
         ret = per_put_many_bits(po, buf, may_save * 8);
         if(ret) ASN__ENCODE_FAILED;
 
-        if(buf) buf += may_save;    /* empty value: no NULL + 0 */
+        buf += may_save;
         size -= may_save;
         assert(!(may_save & 0x07) || !size);
         if(need_eom && uper_put_length(po, 0, 0))
@@ -369,6 +371,12 @@ ANY_encode_uper(const asn_TYPE_descriptor_t *td,
     ASN__ENCODED_OK(er);
 }
 
+/*
+ * ANY is held as the octets of an open type field (X.691 11.2): an
+ * unconstrained length in octets and the octets, fragmented from 16K
+ * (X.691 11.9). In the ALIGNED variant the length determinant is
+ * octet-aligned.
+ */
 asn_dec_rval_t
 ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
                 const asn_TYPE_descriptor_t *td,
@@ -378,6 +386,7 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
         td->specifics ? (const asn_OCTET_STRING_specifics_t *)td->specifics
                       : &asn_SPC_ANY_specs;
     size_t consumed_myself = 0;
+    size_t size = 0;
     int repeat;
     ANY_t *st = (ANY_t *)*sptr;
 
@@ -396,32 +405,31 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
     st->size = 0;
     do {
-        ssize_t raw_len;
         ssize_t len_bytes;
-        ssize_t len_bits;
         void *p;
-        int ret;
 
         /* Get the PER length */
-        raw_len = aper_get_length(pd, -1, 0, &repeat);
-        if(raw_len < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
-        if(raw_len == 0 && st->buf) break;
+        len_bytes = aper_get_length(pd, -1, -1, &repeat);
+        if(len_bytes < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 
-        ASN_DEBUG("Got PER length len %" ASN_PRI_SIZE ", %s (%s)", raw_len,
-                  repeat ? "repeat" : "once", td->name);
-        len_bytes = raw_len;
-        len_bits = len_bytes * 8;
+        ASN_DEBUG("Got PER length len %" ASN_PRI_SIZE ", %s (%s)",
+                  (size_t)len_bytes, repeat ? "repeat" : "once", td->name);
 
-        p = REALLOC(st->buf, st->size + len_bytes + 1);
+        /* ANY_t holds the size in an int */
+        if((size_t)len_bytes > (size_t)INT_MAX - 1 - size)
+            RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
+        p = REALLOC(st->buf, size + len_bytes + 1);
         if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
         st->buf = (uint8_t *)p;
 
-        ret = per_get_many_bits(pd, &st->buf[st->size], 0, len_bits);
-        if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
-        consumed_myself += len_bits;
-        st->size += len_bytes;
+        if(per_get_many_bits(pd, &st->buf[size], 0, (int)len_bytes * 8))
+            RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
+        consumed_myself += (size_t)len_bytes * 8;
+        size += len_bytes;
+        st->size = (int)size;
     } while(repeat);
-    st->buf[st->size] = 0; /* nul-terminate */
+    st->buf[size] = 0; /* nul-terminate */
+    if(size == 0) RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 
     RETURN(RC_OK);
 }
@@ -434,27 +442,24 @@ ANY_encode_aper(const asn_TYPE_descriptor_t *td,
     asn_enc_rval_t er = {0, 0, 0};
     const uint8_t *buf;
     size_t size;
-    int ret;
 
     (void)constraints;
 
-    if(!st || (!st->buf && st->size)) ASN__ENCODE_FAILED;
+    if(!st || !st->buf || st->size <= 0) ASN__ENCODE_FAILED;
 
     buf = st->buf;
     size = st->size;
     do {
-        int need_eom = 0;
-        ssize_t may_save = uper_put_length(po, size, &need_eom);
+        ssize_t may_save = aper_put_length(po, -1, size);
         if(may_save < 0) ASN__ENCODE_FAILED;
 
-        ret = per_put_many_bits(po, buf, may_save * 8);
-        if(ret) ASN__ENCODE_FAILED;
+        if(per_put_many_bits(po, buf, (int)may_save * 8)) ASN__ENCODE_FAILED;
 
-        if(buf) buf += may_save;    /* empty value: no NULL + 0 */
+        buf += may_save;
         size -= may_save;
-        assert(!(may_save & 0x07) || !size);
-        if(need_eom && uper_put_length(po, 0, 0))
-            ASN__ENCODE_FAILED; /* End of Message length */
+        /* A fragment of 16K or more is followed by another determinant */
+        if(!size && may_save >= 16384 && aper_put_length(po, -1, 0) < 0)
+            ASN__ENCODE_FAILED;
     } while(size);
 
     ASN__ENCODED_OK(er);

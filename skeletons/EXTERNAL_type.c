@@ -347,104 +347,6 @@ EXTERNAL_single_encode_oer(const asn_TYPE_descriptor_t *td,
 
 #endif  /* ASN_DISABLE_OER_SUPPORT */
 
-#ifndef ASN_DISABLE_PER_SUPPORT
-
-/* The complete encoding of a value has at least one octet (X.691 11.1) */
-static asn_dec_rval_t
-EXTERNAL__single_not_empty(asn_dec_rval_t rval, void **sptr) {
-    if(rval.code == RC_OK && ((const ANY_t *)*sptr)->size == 0)
-        rval.code = RC_FAIL;
-    return rval;
-}
-
-static asn_dec_rval_t
-EXTERNAL_single_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
-                            const asn_TYPE_descriptor_t *td,
-                            const asn_per_constraints_t *constraints,
-                            void **sptr, asn_per_data_t *pd) {
-    return EXTERNAL__single_not_empty(
-        ANY_decode_uper(opt_codec_ctx, td, constraints, sptr, pd), sptr);
-}
-
-static asn_dec_rval_t
-EXTERNAL_single_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
-                            const asn_TYPE_descriptor_t *td,
-                            const asn_per_constraints_t *constraints,
-                            void **sptr, asn_per_data_t *pd) {
-    asn_dec_rval_t rval = {RC_OK, 0};
-    ANY_t *st = (ANY_t *)*sptr;
-    size_t size = 0;
-    int repeat;
-
-    (void)opt_codec_ctx;
-    (void)td;
-    (void)constraints;
-
-    if(!st) {
-        st = (ANY_t *)(*sptr = CALLOC(1, sizeof(*st)));
-        if(!st) ASN__DECODE_FAILED;
-    }
-    do {
-        /* The length determinant is octet-aligned (X.691 11.9) */
-        ssize_t n = aper_get_length(pd, -1, -1, &repeat);
-        uint8_t *buf;
-
-        if(n < 0) ASN__DECODE_STARVED;
-        if((size_t)n > (size_t)INT_MAX - 1 - size) ASN__DECODE_FAILED;
-        buf = (uint8_t *)REALLOC(st->buf, size + (size_t)n + 1);
-        if(!buf) ASN__DECODE_FAILED;
-        st->buf = buf;
-        if(per_get_many_bits(pd, buf + size, 0, (int)n * 8))
-            ASN__DECODE_STARVED;
-        size += (size_t)n;
-        st->size = (int)size;
-        rval.consumed += (size_t)n * 8;
-    } while(repeat);
-    st->buf[size] = 0;
-    return EXTERNAL__single_not_empty(rval, sptr);
-}
-
-static asn_enc_rval_t
-EXTERNAL_single_encode_uper(const asn_TYPE_descriptor_t *td,
-                            const asn_per_constraints_t *constraints,
-                            const void *sptr, asn_per_outp_t *po) {
-    const ANY_t *st = (const ANY_t *)sptr;
-
-    if(!st || !st->buf || st->size <= 0) ASN__ENCODE_FAILED;
-    return ANY_encode_uper(td, constraints, sptr, po);
-}
-
-/* The ALIGNED variant: the length determinant is octet-aligned */
-static asn_enc_rval_t
-EXTERNAL_single_encode_aper(const asn_TYPE_descriptor_t *td,
-                            const asn_per_constraints_t *constraints,
-                            const void *sptr, asn_per_outp_t *po) {
-    const ANY_t *st = (const ANY_t *)sptr;
-    asn_enc_rval_t er = {0, 0, 0};
-    const uint8_t *buf;
-    size_t size;
-
-    (void)constraints;
-
-    if(!st || !st->buf || st->size <= 0) ASN__ENCODE_FAILED;
-    buf = st->buf;
-    size = (size_t)st->size;
-    do {
-        ssize_t may_save = aper_put_length(po, -1, size);
-        if(may_save < 0) ASN__ENCODE_FAILED;
-        if(per_put_many_bits(po, buf, (int)may_save * 8)) ASN__ENCODE_FAILED;
-        buf += may_save;
-        size -= (size_t)may_save;
-        /* A fragment of 16K or more is followed by another determinant */
-        if(!size && may_save >= 16384 && aper_put_length(po, -1, 0) < 0)
-            ASN__ENCODE_FAILED;
-    } while(size);
-
-    ASN__ENCODED_OK(er);
-}
-
-#endif  /* ASN_DISABLE_PER_SUPPORT */
-
 static asn_TYPE_operation_t asn_OP_EXTERNAL_single = {
     OCTET_STRING_free,
     OCTET_STRING_print,
@@ -463,10 +365,10 @@ static asn_TYPE_operation_t asn_OP_EXTERNAL_single = {
 #ifdef ASN_DISABLE_PER_SUPPORT
     0, 0, 0, 0,
 #else
-    EXTERNAL_single_decode_uper,
-    EXTERNAL_single_encode_uper,
-    EXTERNAL_single_decode_aper,
-    EXTERNAL_single_encode_aper,
+    ANY_decode_uper,
+    ANY_encode_uper,
+    ANY_decode_aper,
+    ANY_encode_aper,
 #endif  /* ASN_DISABLE_PER_SUPPORT */
     0,  /* Random fill cannot make up the octets */
     0,  /* Use generic outmost tag fetcher */
