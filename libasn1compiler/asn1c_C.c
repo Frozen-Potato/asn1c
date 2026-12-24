@@ -628,10 +628,21 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
 	 * has no OER and writes wrong APER.
 	 */
 	if((expr->_mark & TM_INSTANCE_OF)
-	   && (arg->flags & (A1C_GEN_PER | A1C_GEN_OER))) {
+	   && (arg->flags
+	       & (A1C_GEN_PER | A1C_GEN_OER | A1C_GO_BACKEND))) {
 		v = TQ_FIRST(&expr->members);
 		if(v) v = TQ_NEXT(v, next);
 		if(v && !v->constraints) {
+			/* Go has no type for it; the Go checks before this
+			 * pass do not see the types of open types */
+			if(arg->flags & A1C_GO_BACKEND) {
+				FATAL("asn1cgo: INSTANCE OF without a table "
+				      "constraint is not supported: type %s "
+				      "at line %d",
+				      expr->Identifier ? expr->Identifier : "?",
+				      expr->_lineno);
+				return -1;
+			}
 			FATAL("INSTANCE OF without a table constraint is not "
 			      "supported with PER and OER (use -no-gen-PER "
 			      "-no-gen-OER) at line %d", expr->_lineno);
@@ -3277,15 +3288,6 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	const char *p;
 	int saved_target = arg->target->target;
 
-	/* The Go checks before this pass do not see the types of open types */
-	if((expr->expr_type == ASN_BASIC_EXTERNAL
-	    || expr->expr_type == ASN_BASIC_EMBEDDED_PDV
-	    || expr->expr_type == ASN_BASIC_CHARACTER_STRING)
-	   && (arg->flags & A1C_GO_BACKEND)) {
-		FATAL("asn1cgo: %s at line %d is not supported",
-		      ASN_EXPR_TYPE2STR(expr->expr_type), expr->_lineno);
-		return -1;
-	}
 	/* The types of the objects of an open type are not scanned */
 	if(asn1c_refuse_predefined(arg, expr,
 			expr->Identifier ? expr->Identifier : "?",

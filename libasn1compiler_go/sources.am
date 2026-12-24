@@ -3,6 +3,7 @@
 # as the original go_backend.c entry, so VPATH builds resolve the same way.
 asn1c_SOURCES += \
     $(top_srcdir)/libasn1compiler_go/go_backend.c \
+    $(top_srcdir)/libasn1compiler_go/go_builtin.c \
     $(top_srcdir)/libasn1compiler_go/go_walk.c \
     $(top_srcdir)/libasn1compiler_go/go_constructs.c \
     $(top_srcdir)/libasn1compiler_go/go_names.c \

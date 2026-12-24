@@ -47,6 +47,16 @@ int go_check_file_case(asn1p_t *asn, const char *skeletons_dir);
  * Annex B. 1 = skip the module. */
 int go_skip_standard_module(const asn1p_module_t *mod);
 
+/* go_builtin.c: EXTERNAL, EMBEDDED PDV and CHARACTER STRING as types of the
+ * module Asn1builtin. */
+int go_builtin_types(asn1p_t *asn);
+int go_is_builtin(const asn1p_expr_t *t);
+const asn1p_module_t *go_builtin_module(void);
+const char *go_builtin_go_name(const asn1p_expr_t *t);
+void go_builtin_camel(const char *module, char **camel);
+char *go_cid_to_go_name(const char *cid); /* go_names_rows.c, malloc'd */
+extern int go_builtin_declaring; /* the name walk is inside Asn1builtin */
+
 /*
  * SEQUENCE OF and SET OF share one C layout (A_SEQUENCE_OF(T) is A_SET_OF(T))
  * and one Go shape ([]Elem), so every raw expr_type test that means "a list"

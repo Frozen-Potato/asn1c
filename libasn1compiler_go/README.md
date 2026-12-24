@@ -403,6 +403,8 @@ with `rt.ErrDepth`.
 | `[[ ]]` group | one field `Ext<N> *<T>Ext<N>`, N counting the groups of that SEQUENCE from 1 |
 | DEFAULT member | plain value plus an exported `<Type><Field>Default` constant (or `var`); for a SEQUENCE / SET / SEQUENCE OF / SET OF / CHOICE value a func `<Type><Field>Default()` returning a new value. The struct gets `New<Type>()`, which sets every DEFAULT |
 | Type that renames a SEQUENCE, SET or CHOICE (`B ::= A`, also tagged) | `type B A`, a defined type over A (convert with `A(b)`, `B(a)`; a CHOICE alias uses A's `APr` constants). A member of type B is a field of type A. Other renames keep their own declaration (`type B int64`, `type B []Elem`) |
+| EXTERNAL, EMBEDDED PDV, CHARACTER STRING | a struct of the package `asn1builtin`: `External`, `EmbeddedPDV`, `CharacterString` (see "EXTERNAL, EMBEDDED PDV, CHARACTER STRING and INSTANCE OF") |
+| INSTANCE OF with a table constraint | its associated SEQUENCE (X.681 C.7): `TypeId []uint64` and `Value`, an open type like any other |
 | Instance of a parameterized type (`T{INTEGER}`, `L{Item}`, `R{10}`) | its own named type, named after its C type: `T{X} ::= SEQUENCE { v X }` used as `T{INTEGER}` and `T{UTF8String}` gives `T_P0_t` / `T_P1_t` in C and `TP0` / `TP1` in Go (`<Template>P<index>`, the index counting the template's distinct instances in the order asn1c makes them). An instance whose parameter is an object set (`ProtocolIE-Field {{ItemIEs}}`) is named after the object set, as in C |
 
 Unnamed leaf elements of a SEQUENCE OF map as `[]int64`, `[]bool`, `[]float64`,
@@ -414,6 +416,23 @@ inline elements are `type <Owner>Member int32`; SEQUENCE and CHOICE elements are
 `<Type><Member>` for a member or alternative `a` of `T` (`TAMember`). All
 generated names are checked for collisions in one package namespace: a clash
 (e.g. `TMember ::= BOOLEAN` next to an inline element of `T`) fails generation.
+
+**EXTERNAL, EMBEDDED PDV, CHARACTER STRING and INSTANCE OF.** The three
+types are the SEQUENCEs of X.680 36, 37 and 44 as the C skeletons hold them
+(`EXTERNAL_type.h`, `EMBEDDED_PDV.h`, `CHARACTER_STRING.h`), generated into one
+more package, `asn1builtin`, with the CHOICEs as nested structs
+(`ExternalEncoding`, `EmbeddedPDVIdentification`, ...). If a type of your
+modules has one of those Go names, the built-in type is `Asn1External`,
+`Asn1EmbeddedPDV` or `Asn1CharacterString`. `IndirectReference` and
+`PresentationContextId` are C `INTEGER_t`, in Go the `[]byte` content octets of
+any size. `SingleASN1Type` is an ANY: its bytes are kept as they are, in the
+encoding of the codec, and `EncodeJER` of a value that holds it returns an
+error, as C does. The identification alternative `fixed` (a NULL) has no
+field: set `Present` to `...PrFixed`. When the module constrains
+`identification` to the predefined form (X.691 28.1, 31.1), PER sends the value
+alone: `Decode` fills the identification, and `Encode` returns an error for
+another one; no constructor is generated, so set it yourself. INSTANCE OF
+without a table constraint has no Go type and is refused.
 
 **Inline members** are named after their position and are held by value when
 required, by pointer when OPTIONAL or a CHOICE alternative:
@@ -622,8 +641,10 @@ refused by the parser (row 278).
 These are refused at generation with an `asn1cgo: ...` message and exit 70
 (the C output is restored, see above):
 
-- ANY, EXTERNAL, EMBEDDED PDV, CHARACTER STRING and the DEFAULT forms
-  refused under "DEFAULT members".
+- ANY, INSTANCE OF without a table constraint (also with
+  `-no-gen-PER -no-gen-OER`), and the DEFAULT forms refused under "DEFAULT
+  members" (a DEFAULT of EXTERNAL, EMBEDDED PDV, CHARACTER STRING or INSTANCE
+  OF among them).
 - An open type that is not governed by an object set with a component
   relation constraint: a bare `TYPE-IDENTIFIER.&Type` or `CL.&Value` member,
   alternative or list element. (`SEQUENCE OF TYPE-IDENTIFIER.&Type` stops

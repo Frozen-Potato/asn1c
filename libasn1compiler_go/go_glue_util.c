@@ -6,6 +6,7 @@
  * Part of the Go<->Flat glue emission; go_glue.c has the overview.
  */
 #include "go_glue_internal.h"
+#include "go_constructs.h"
 
 /* ---- string / fs helpers ----------------------------------------------- */
 
@@ -721,6 +722,8 @@ const char *go_gf_goname(flat_type *t) {
     const char *tmod = t ? go_flat_ir_module(t) : NULL;
     if(!tname || !*tname || !tmod) return NULL;
     char *c = go_gcamel_flat(tname);
+    /* EXTERNAL__encoding is the type ExternalEncoding (go_builtin.c) */
+    go_builtin_camel(tmod, &c);
     const char *r = NULL;
     rows_index();
     char *key = ix_key2(tmod, c);
@@ -938,6 +941,7 @@ char *go_gtype_q(flat_type *t) {
     }
     char *cam = go_gcamel_flat(go_flat_ir_name(t));
     const char *tm = t ? go_flat_ir_module(t) : NULL;
+    go_builtin_camel(tm, &cam); /* the Go type: CharacterString, not as in C */
     if(!tm || !g_go_emit_mod || strcmp(tm, g_go_emit_mod) == 0) return cam;
     char *pkg = go_gmodule_pkg(tm);
     char *q = go_gfmt("%s.%s", pkg, cam);

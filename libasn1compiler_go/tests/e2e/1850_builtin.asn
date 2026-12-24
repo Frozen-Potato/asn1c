@@ -1,0 +1,60 @@
+-- EXTERNAL, EMBEDDED PDV, CHARACTER STRING and INSTANCE OF in the Go
+-- backend: 1850_builtin_test.go. The bytes are those of the C tests
+-- check-1611, check-1690, check-1740 and check-1790.
+Bt1850 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS Remote, P{}, Alias FROM Bt1850lib;
+
+CL ::= TYPE-IDENTIFIER
+Inner ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+Set CL ::= {
+    { INTEGER IDENTIFIED BY { 1 2 3 } } |
+    { Inner IDENTIFIED BY { 1 2 4 } } |
+    { NULL IDENTIFIED BY { 1 2 5 } } |
+    { OCTET STRING IDENTIFIED BY { 1 2 6 } } |
+    { EXTERNAL IDENTIFIED BY { 1 2 10 } } |
+    { Remote IDENTIFIED BY { 1 2 11 } },
+    ...
+}
+
+T1611 ::= EXTERNAL
+Tagged ::= [APPLICATION 3] EXPLICIT EXTERNAL
+Pdv ::= EMBEDDED PDV
+Str ::= CHARACTER STRING
+T ::= INSTANCE OF CL ({Set})
+
+-- the predefined form: only the data value is sent in PER
+FixPdv ::= EMBEDDED PDV (WITH COMPONENTS { ...,
+    identification (WITH COMPONENTS { ..., fixed PRESENT }) })
+FixStr ::= CHARACTER STRING (WITH COMPONENTS { ...,
+    identification (WITH COMPONENTS {
+        syntaxes (WITH COMPONENTS { abstract ({ 1 2 3 }), transfer ({ 2 1 1 }) }) }) })
+Restricted ::= EMBEDDED PDV (WITH COMPONENTS { ...,
+    identification (WITH COMPONENTS { syntax, presentation-context-id }),
+    data-value (SIZE(1..8)) })
+
+Positions ::= SEQUENCE {
+    a   EXTERNAL,
+    b   EXTERNAL OPTIONAL,
+    l   SEQUENCE OF EXTERNAL,
+    s   SET OF EMBEDDED PDV,
+    c   CHOICE { x EXTERNAL, y BOOLEAN, p EMBEDDED PDV, s CHARACTER STRING, i T },
+    p   EMBEDDED PDV OPTIONAL,
+    q   P{CHARACTER STRING},
+    r   Remote,
+    i   INSTANCE OF CL ({Set}) OPTIONAL,
+    f   FixPdv OPTIONAL,
+    g   FixStr OPTIONAL,
+    h   Alias OPTIONAL,
+    ...,
+    x   EXTERNAL OPTIONAL,
+    [[ y EMBEDDED PDV, z CHARACTER STRING OPTIONAL ]]
+}
+END
+
+Bt1850lib DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+Remote ::= CHARACTER STRING
+Alias ::= EMBEDDED PDV
+P{X} ::= SEQUENCE { v X, l SEQUENCE OF X }
+END

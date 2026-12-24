@@ -1,15 +1,16 @@
 any	REFUSED	asn1cgo: ANY in module Probe
-charstring	REFUSED	asn1cgo: CHARACTER STRING in module Probe
+charstring	OK
 dflt-owner-shapes	OK
 dflt-real-mantissa	OK
 dflt-seq-choice	OK
 dflt-uint64-max	OK
 dflt-choice-forms	OK
-instanceof	REFUSED	asn1cgo: unsupported in module Probe
+instanceof	OK
+instanceof-noset	REFUSED	asn1cgo: INSTANCE OF without a table constraint is not supported
 ptr-inline-members	OK
 rec-nested-inline	OK
-embedded	REFUSED	asn1cgo: EMBEDDED PDV in module Probe
-external	REFUSED	asn1cgo: EXTERNAL in module Probe
+embedded	OK
+external	OK
 extgroup-clash	REFUSED	asn1cgo: collision in module Probe
 fam-choice	OK
 fam-dflt	OK

@@ -1739,6 +1739,15 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             free(rtdir);
             return -1;
         }
+        /* the headers of EXTERNAL, EMBEDDED PDV and CHARACTER STRING */
+        if(go_builtin_module()
+           && (conv_copy_skel_header(rtdir, "EXTERNAL_type.h") < 0
+               || conv_copy_skel_header(rtdir, "EMBEDDED_PDV.h") < 0
+               || conv_copy_skel_header(rtdir, "CHARACTER_STRING.h") < 0
+               || conv_copy_skel_header(rtdir, "PDV_predefined.h") < 0)) {
+            free(rtdir);
+            return -1;
+        }
         /* the headers of the other restricted string / time types, only when
          * the walk classified one or a spec file includes one (a
          * PrintableString-only tree is unchanged) */

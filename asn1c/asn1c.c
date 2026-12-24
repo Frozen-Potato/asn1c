@@ -409,9 +409,9 @@ main(int ac, char **av) {
 
     /*
      * The code generator takes INSTANCE OF as its associated SEQUENCE
-     * (X.681 C.7); -E prints it as written, and Go refuses it.
+     * (X.681 C.7), for C and Go; -E prints it as written.
      */
-    asn1p_expand_instance_of = !print_arg__print_out && !go_outdir;
+    asn1p_expand_instance_of = !print_arg__print_out;
 
     /*
      * Iterate over input files and parse each.

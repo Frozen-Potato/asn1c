@@ -121,11 +121,10 @@ for body in "S ::= $t (WITH COMPONENTS {..., nosuch ABSENT})" \
 	run 65 '.*WITH COMPONENTS' "$body" -E -F
 done
 
-# Go refuses it as before
+# Go takes it with a table constraint (check-1851.sh has the refusals)
 module "S ::= SEQUENCE { a $t }"
-"$asn1c" -S "$skel" -Fgo=gen m.asn1 >log 2>&1
-[ $? = 70 ] || { echo "$n: -Fgo accepted"; fail=1; }
-grep -q "asn1cgo: " log || { echo "$n: -Fgo message"; cat log; fail=1; }
+"$asn1c" -S "$skel" -Fgo=gen m.asn1 >log 2>&1 \
+	|| { echo "$n: -Fgo refused"; cat log; fail=1; }
 
 # -E and -E -F keep the notation: no SEQUENCE is printed for it
 module "S ::= SEQUENCE { a $t }"

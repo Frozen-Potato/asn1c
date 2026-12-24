@@ -184,6 +184,14 @@ go_construct_classify(const asn1p_expr_t *t) {
     switch(t->expr_type) {
     /* Constructed records. */
     case ASN_CONSTR_SEQUENCE:    return GO_CONSTR_SEQUENCE;
+    /* skeleton types; the name pass sees references (go_builtin.c) */
+    case ASN_BASIC_EXTERNAL:
+    case ASN_BASIC_EMBEDDED_PDV:
+    case ASN_BASIC_CHARACTER_STRING:
+        /* what the headers of the three include */
+        note_oid_use();
+        note_string_use(ASN_STRING_ObjectDescriptor);
+        return GO_CONSTR_SEQUENCE;
     case ASN_CONSTR_SET:
         /* copied only for a spec with a SET, so other trees stay unchanged */
         g_hdr_used |= 1u << 17;

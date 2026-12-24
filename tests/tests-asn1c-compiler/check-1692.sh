@@ -2,7 +2,7 @@
 # EMBEDDED PDV and CHARACTER STRING (KNOWN-ISSUES rows 558, 581):
 # the predefined form (X.691 28.1, 31.1, X.696 25.1, 28.1) is generated, but
 # where it cannot be it is refused when PER or OER is generated and only then
-# (check-1741.sh has more of these); DEFAULT and -Fgo are refused; and
+# (check-1741.sh has more of these); DEFAULT is refused, -Fgo takes the general and predefined forms; and
 # WITH COMPONENTS of EXTERNAL and of these two is checked against the
 # associated types of X.680 36.5, 37.5 and 44.5.
 set -u
@@ -117,13 +117,16 @@ S ::= SEQUENCE { a E DEFAULT v }"
 		|| { echo "$n: DEFAULT message"; cat log; fail=1; }
 done
 
-# -Fgo refuses the four types
-for type in "EMBEDDED PDV" "CHARACTER STRING" EXTERNAL "INSTANCE OF TYPE-IDENTIFIER"; do
+# -Fgo takes them, but INSTANCE OF without a table constraint (check-1851.sh)
+for type in "EMBEDDED PDV" "CHARACTER STRING" EXTERNAL; do
 	module "S ::= SEQUENCE { a $type }"
-	"$asn1c" -S "$skel" -Fgo=gen m.asn1 >log 2>&1
-	[ $? = 70 ] || { echo "$n: -Fgo accepted $type"; fail=1; }
-	grep -q "asn1cgo: " log || { echo "$n: -Fgo message"; cat log; fail=1; }
+	"$asn1c" -S "$skel" -Fgo=gen m.asn1 >log 2>&1 \
+		|| { echo "$n: -Fgo refused $type"; cat log; fail=1; }
 done
+module "S ::= SEQUENCE { a INSTANCE OF TYPE-IDENTIFIER }"
+"$asn1c" -S "$skel" -Fgo=gen m.asn1 >log 2>&1
+[ $? = 70 ] || { echo "$n: -Fgo accepted INSTANCE OF"; fail=1; }
+grep -q "asn1cgo: " log || { echo "$n: -Fgo message"; cat log; fail=1; }
 
 # fixer <exit code> <body>: -E -F, the C generator not reached
 fixer() {

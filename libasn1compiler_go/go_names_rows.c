@@ -284,6 +284,13 @@ clash_has_other(struct clash_set *cs, const char *key) {
  * spelling when it clashes with another type of its module (`T1`/`T-1`). */
 char *
 go_type_go(asn1p_expr_t *t) {
+    const char *bn = go_builtin_go_name(t);
+    if(bn) {
+        /* qualified outside its own module at once: a type of the same Go
+         * name in the referring module is another type */
+        return go_builtin_declaring ? go_own(bn)
+                                    : go_str_append(go_own("asn1builtin."), bn);
+    }
     char *cid = go_own(GO_MKID(t));
     char *norm = go_cid_to_go_name(cid);
     if(go_has_us_digit(cid) && !t->parent_expr && t->module

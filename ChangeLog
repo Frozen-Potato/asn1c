@@ -1,4 +1,11 @@
 0.9.31-go.31:
+    * Fixed: -Fgo refused EXTERNAL, EMBEDDED PDV, CHARACTER STRING and
+      INSTANCE OF. The four are supported as in C, in every codec of the Go
+      backend (APER, UPER, JER): the first three as structs of the new package
+      asn1builtin, INSTANCE OF with a table constraint as its associated
+      SEQUENCE. INSTANCE OF without a table constraint stays refused in Go. No
+      C output and no encoding changes (KNOWN-ISSUES row 558).
+      Test: check-1851, e2e 1850_builtin.
     * Fixed: asn_encode() with DER or BER aborted the program when the output
       callback failed while a NULL value was written, alone or inside another
       type; der_encode() and der_encode_to_buffer() returned the failure with

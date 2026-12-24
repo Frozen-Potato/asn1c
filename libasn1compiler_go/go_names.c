@@ -205,6 +205,7 @@ go_pdu_named(const asn1p_expr_t *expr) {
  * -pdu=<Type> the hand-written assignments of that name. */
 int
 go_pdu_selected(const asn1p_expr_t *expr) {
+    if(go_is_builtin(expr)) return 0;
     if(go_compiler_flags & A1C_PDU_ALL) return 1;
     if(!expr->_type_referenced
        && ((go_compiler_flags & A1C_PDU_AUTO)
@@ -303,6 +304,9 @@ classify_integer_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
     a.ns = ctx->ns;
     a.expr = terminal;
     a.flags = go_compiler_flags;   /* the driver's asn1c_flags (cached) */
+
+    /* the skeletons hold these as INTEGER_t, whatever the options */
+    if(go_is_builtin(terminal)) return GLEAF_BIGINT;
 
     switch(asn1c_type_fits_long(&a, terminal)) {
     case FL_FITS_SIGNED: return GLEAF_INT64;
@@ -652,6 +656,7 @@ again:
         if(go_skip_standard_module(mod))
             continue;
 
+        go_builtin_declaring = mod == go_builtin_module();
         struct walk_ctx ctx = {0};
         ctx.module = mod->ModuleName;
         ctx.parent_go = "";

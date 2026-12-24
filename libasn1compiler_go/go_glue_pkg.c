@@ -5,6 +5,7 @@
  * Part of the Go<->Flat glue emission; go_glue.c has the overview.
  */
 #include "go_glue_internal.h"
+#include "go_constructs.h"
 
 /* ---------------------------------------------------------------------------
  * The PDU API + per-package file assembly (the go_glue_emit driver is in
@@ -108,10 +109,13 @@ go_emit_pdu_api(flat_type *rt_, const conv_pdu *al, gsb *src) {
     char *pv;
     if(al) {
         const char *tm = go_flat_ir_module(rt_);
+        char *tn = strdup(fngo); /* the Go type, not the fn name */
+        go_builtin_camel(tm, &tn);
         char *tpk = (tm && strcmp(tm, al->alias_module) != 0)
                         ? go_gmodule_pkg(tm) : NULL;
-        char *tq = tpk ? go_gfmt("%s.%s", tpk, fngo) : strdup(fngo);
+        char *tq = tpk ? go_gfmt("%s.%s", tpk, tn) : strdup(tn);
         free(tpk);
+        free(tn);
         pv = go_gfmt("(*%s)(p)", tq);
         free(tq);
         free(tb);

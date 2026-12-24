@@ -293,8 +293,10 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                 /* an alt of a CHOICE written inline in an object of an
                  * object set carries no mark (asn1c compiled a clone): the
                  * -findirect-choice rule itself, as expr_break_recursion */
+                /* (not for EXTERNAL and the like, simple types to asn1c) */
                 if(go_indirect_choice() && aterm
-                   && (aterm->expr_type & ASN_CONSTR_MASK))
+                   && (aterm->expr_type & ASN_CONSTR_MASK)
+                   && !go_is_builtin(aterm))
                     cstars = 1;
                 if(open_alt || go_is_open_union(choice_expr)) cstars = 0;
                 if(!open_alt && go_is_open_union(choice_expr)) {

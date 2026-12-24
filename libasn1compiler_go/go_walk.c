@@ -635,6 +635,23 @@ static int
 walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
              asn1_namespace_t *ns, asn1p_t *asn, const char *parent_path) {
     asn1p_expr_t *child;
+    /* Without a table constraint the value of an INSTANCE OF is an ANY in C,
+     * which has no PER encoding to give the Go API. */
+    if(parent->_mark & TM_INSTANCE_OF) {
+        TQ_FOR(child, &(parent->members), next) {
+            if(child->Identifier && strcmp(child->Identifier, "value") == 0
+               && !child->constraints) {
+                fprintf(stderr,
+                        "asn1cgo: INSTANCE OF without a table constraint is "
+                        "not supported: type %s%s%s at line %d in module %s\n",
+                        ctx->toptype ? ctx->toptype : "?",
+                        parent_path ? ", member " : "",
+                        parent_path ? parent_path : "", parent->_lineno,
+                        ctx->module ? ctx->module : "?");
+                return -1;
+            }
+        }
+    }
     /* Track the CHOICE with the most alternatives (reported by
      * choice_alts_report_maybe). CHOICE extension indices >= 64 are
      * supported: the "normally small" encodings are X.691 #11.6.
