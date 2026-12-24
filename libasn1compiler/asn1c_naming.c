@@ -627,6 +627,10 @@ c_name_impl2(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords,
        || (expr_type == A1TC_REFERENCE && expr->parent_expr)
        || (expr_type == ASN_BASIC_REAL && expr->parent_expr
            && asn1c_inline_real_base10(arg, expr))
+       /* nor does a REAL written in place and narrowed to a float: its
+        * descriptor is static and its C type is float */
+       || (expr_type == ASN_BASIC_REAL && expr->parent_expr
+           && asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
        /* nor does an EMBEDDED PDV or CHARACTER STRING written in place,
         * which has a descriptor of its own when it is predefined: its
         * type is the skeleton's */

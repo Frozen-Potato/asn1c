@@ -1236,6 +1236,7 @@ ComponentType:
 		checkmem($$);
 		$$->meta_type = $3->meta_type;
 		$$->expr_type = A1TC_COMPONENTS_OF;
+		$$->_lineno = $3->_lineno = $<a_int>2;
 		asn1p_expr_add($$, $3);
 	}
 	| ExtensionAndException {
@@ -1783,6 +1784,8 @@ ConcreteTypeDeclaration:
 		$$->constraints = $2;
 		$$->expr_type = ASN_CONSTR_SEQUENCE_OF;
 		$$->meta_type = AMT_TYPE;
+		/* The element begins at OF: its type is read further. */
+		$6->_lineno = $<a_int>3;
 		$6->Identifier = $4;
 		$6->tag = $5.tag;
 		$6->jer_base64 = $5.base64;
@@ -1795,6 +1798,8 @@ ConcreteTypeDeclaration:
 		$$->constraints = $2;
 		$$->expr_type = ASN_CONSTR_SET_OF;
 		$$->meta_type = AMT_TYPE;
+		/* The element begins at OF: its type is read further. */
+		$6->_lineno = $<a_int>3;
 		$6->Identifier = $4;
 		$6->tag = $5.tag;
 		$6->jer_base64 = $5.base64;

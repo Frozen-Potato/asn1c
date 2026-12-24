@@ -103,6 +103,9 @@ lex_raw_noted(void) {
 	    || t == TOK_valuefieldreference)
 	   && asn1p_lval.tv_str)
 		note_name_line(asn1p_lval.tv_str, asn1p_lineno);
+	/* The line of COMPONENTS OF and of the element of SEQUENCE OF. */
+	if(t == TOK_OF)
+		asn1p_lval.a_int = asn1p_lineno;
 	return t;
 }
 #define	asn1p_lex_raw	lex_raw_noted

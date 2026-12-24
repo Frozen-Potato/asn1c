@@ -1119,6 +1119,10 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
         rtype = asn1f_lookup_symbol(arg, actuals ? actuals : arg->expr->rhs_pspecs,
                                    get_reference_from(ct));
         if(!rtype) {
+            /* Refused actual parameters: that error was said. */
+            const asn1p_expr_t *used = actuals ? actuals
+                                               : arg->expr->rhs_pspecs;
+            if(used && (used->_mark & TM_BROKEN)) return -1;
             FATAL(
                 "Cannot find type \"%s\" in constraints "
                 "at line %d",

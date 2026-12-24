@@ -387,6 +387,12 @@ go_emit_choice_at(ectx *E, flat_type *ch, const char *body_base,
                                || strcmp(mprim, "asn1cgo_cu_flat") == 0);
         char *gu2 = (!is_raw && ttok_alt && strcmp(ttok_alt, tok) != 0)
                         ? go_gown(go_gcamel_tok_in(go_flat_ir_name(ch), ttok_alt)) : go_gown(alt_field);
+        /* ... and a field whose name would begin with a digit is X<name>,
+         * beside the constant <X>Pr<name> */
+        if(gu2[0] == 'X' && isdigit((unsigned char)gu2[1])
+           && isdigit((unsigned char)tok[strspn(tok, "_")])) {
+            memmove(gu2, gu2 + 1, strlen(gu2));
+        }
         char *cstname = qcconst(gu1, gu2);
         free(gu1); free(gu2);
         (*E->fill) = go_gam((*E->fill), go_gfmt("\tcase %s:\n", cstname));

@@ -946,6 +946,50 @@ emit_time_constraint(arg_t *arg, const asn1p_constraint_t *ct,
 	return 0;
 }
 
+/*
+ * The permitted alphabet intervals are taken from all 8-bit codes: keep the
+ * characters which the restricted type has at all (X.680 41).
+ */
+static void
+iv_clip_to_type(asn1p_expr_type_e type, asn1c_integer_t **iv, size_t *ivn) {
+	static const unsigned char numeric[][2] = {
+		{ ' ', ' ' }, { '0', '9' } };
+	static const unsigned char printable[][2] = {
+		{ ' ', ' ' }, { '\'', ')' }, { '+', ':' }, { '=', '=' },
+		{ '?', '?' }, { 'A', 'Z' }, { 'a', 'z' } };
+	static const unsigned char visible[][2] = { { ' ', '~' } };
+	static const unsigned char ia5[][2] = { { 0, 127 } };
+	const unsigned char (*set)[2];
+	asn1c_integer_t *clipped;
+	size_t i, k, set_n, n = 0;
+
+	switch(type) {
+	case ASN_STRING_NumericString: set = numeric; set_n = 2; break;
+	case ASN_STRING_PrintableString: set = printable; set_n = 7; break;
+	case ASN_STRING_VisibleString:
+	case ASN_STRING_ISO646String: set = visible; set_n = 1; break;
+	case ASN_STRING_IA5String: set = ia5; set_n = 1; break;
+	default: return;
+	}
+
+	clipped = malloc((*ivn + 1) * set_n * 2 * sizeof(*clipped));
+	assert(clipped);
+	for(i = 0; i < *ivn; i++) {
+		for(k = 0; k < set_n; k++) {
+			asn1c_integer_t lo = (*iv)[2 * i], hi = (*iv)[2 * i + 1];
+			if(lo < set[k][0]) lo = set[k][0];
+			if(hi > set[k][1]) hi = set[k][1];
+			if(lo > hi) continue;
+			clipped[2 * n] = lo;
+			clipped[2 * n + 1] = hi;
+			n++;
+		}
+	}
+	free(*iv);
+	*iv = clipped;
+	*ivn = n;
+}
+
 /* Random filling cannot infer non-PER-visible constraints from the PER
  * tables. Supply character and length intervals through the check function,
  * like the seeds for the time types. No encoder consults these tables. */
@@ -964,7 +1008,8 @@ emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
 		int maxcp = type == ASN_STRING_UTF8String ? 0x10ffff
 			: type == ASN_STRING_BMPString ? 0xffff
 			: type == ASN_STRING_UniversalString ? 0x7fffffff : 255;
-		asn1constraint_alphabet_intervals(ct, wide, maxcp, &iv, &n);
+		if(asn1constraint_alphabet_intervals(ct, wide, maxcp, &iv, &n) > 0)
+			iv_clip_to_type(type, &iv, &n);
 		/* Use PER maps or bounds only where PER sees the restriction.
 		 * In particular an extensible FROM uses the base alphabet. */
 		if(!nkm && (!wide || (arg->expr->_mark & TM_PERFROMCT))
@@ -1802,6 +1847,7 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 		size_t ivn = 0;
 		int r = asn1constraint_alphabet_intervals(ct, wide, maxcp, &iv, &ivn);
 		if(r > 0) {
+			iv_clip_to_type(etype, &iv, &ivn);
 			int idx = (*from_idx)++;
 			OUT("static int check_permitted_alphabet_%d_%d(const void *sptr) {\n",
 				CNST_UIDX(arg), idx);
@@ -1972,7 +2018,10 @@ asn1c_emit_constraint_tables(arg_t *arg, int got_size, int emit_check_fn) {
 			: etype == ASN_STRING_BMPString ? 0xffff
 			: etype == ASN_STRING_UniversalString ? 0x7fffffff : 0xff;
 		int r = asn1constraint_alphabet_intervals(ct, wide, maxcp, &iv, &ivn);
-		if(r > 0) iv_mode = 1;
+		if(r > 0) {
+			iv_mode = 1;
+			iv_clip_to_type(etype, &iv, &ivn);
+		}
 		/* what the range holds is right for the 8-bit strings and the
 		 * strings of code points up to 255 when it is the same set */
 		if(iv_mode && etype != ASN_STRING_UTF8String

@@ -4,12 +4,154 @@ static int _asn1f_check_if_tag_must_be_explicit(arg_t *arg, asn1p_expr_t *v);
 static int _asn1f_compare_tags(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b);
 static int _asn1f_fix_type_tag(arg_t *arg, asn1p_expr_t *expr);
 
+/* A type on the way from the outermost COMPONENTS OF to the one looked at. */
+struct coft_path {
+	const asn1p_expr_t *type;
+	const struct coft_path *up;
+	int in_template;	/* The body of a parameterized type */
+};
+
+/*
+ * A loop which _asn1f_components_of_loop() cannot see (through an actual
+ * parameter) shows only while it is replaced: more nested COMPONENTS OF
+ * than this in one type are taken for a loop.
+ */
+#define COFT_MAX_NESTED	100
+
+/*
+ * The parameterized type named by a reference, without instantiating it:
+ * every instance has the COMPONENTS OF written in its body.
+ */
+static asn1p_expr_t *
+_asn1f_find_template(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref) {
+	int hops;
+
+	for(hops = 0; hops < 16 && ref; hops++) {
+		const char *name = ref->components[ref->comp_count - 1].name;
+		asn1p_expr_t *target = asn1f_lookup_in_module(mod, name);
+		if(!target) {
+			mod = asn1f_lookup_in_imports(arg, mod, name);
+			if(!mod) break;
+			target = asn1f_lookup_in_module(mod, name);
+			if(!target) break;
+		}
+		if(target->lhs_params) return target;
+		if(target->expr_type != A1TC_REFERENCE) break;
+		ref = target->reference;
+		mod = target->module;
+	}
+
+	return NULL;
+}
+
+/* The type whose components a COMPONENTS OF of the loop search takes. */
+static asn1p_expr_t *
+_asn1f_components_of_target(arg_t *arg, asn1p_expr_t *coft, int in_template) {
+	const asn1p_paramlist_t *params;
+	asn1p_expr_t *p;
+	int i;
+
+	if(!in_template && !coft->rhs_pspecs)
+		return asn1f_find_terminal_type(arg, coft);
+
+	/* A parameter of the template is not a type of the module. */
+	for(p = coft; p && coft->reference; p = p->parent_expr) {
+		params = p->lhs_params;
+		for(i = 0; params && i < params->params_count; i++) {
+			if(!strcmp(params->params[i].argument,
+				coft->reference->components[0].name))
+				return NULL;
+		}
+	}
+
+	return _asn1f_find_template(arg, coft->module, coft->reference);
+}
+
+/*
+ * Whether the replacement of the COMPONENTS OF which arg->expr holds by the
+ * components of type would never end: the root of type, or of a type written
+ * inside it, leads back to arg->expr, or takes components from a type which
+ * is on the path. Extension additions are not taken (X.680 25.5).
+ */
+static int
+_asn1f_components_of_loop(arg_t *arg, asn1p_expr_t *type,
+		const struct coft_path *path) {
+	struct coft_path here = { type, path,
+		type->lhs_params || (path && path->in_template) };
+	const struct coft_path *p;
+	asn1p_expr_t *memb;
+	int markers = 0;
+
+	if(type == arg->expr) return 1;
+	for(p = path; p; p = p->up)
+		if(p->type == type) return 1;
+
+	TQ_FOR(memb, &(type->members), next) {
+		if(memb->expr_type == A1TC_EXTENSIBLE)
+			markers++;
+		if(markers == 1) continue;
+		if(memb->expr_type == A1TC_COMPONENTS_OF) {
+			asn1p_expr_t *coft = TQ_FIRST(&memb->members);
+			asn1p_expr_t *target = _asn1f_components_of_target(arg,
+				coft, here.in_template);
+			if(target
+			&& _asn1f_components_of_loop(arg, target, &here))
+				return 1;
+		} else if(_asn1f_components_of_loop(arg, memb, &here)) {
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
+/*
+ * A copy made with the actual parameters also has the ones which the
+ * members of an instance only inherited from it: they are not theirs.
+ */
+static void
+_asn1f_drop_inherited_actuals(asn1p_expr_t *type) {
+	asn1p_expr_t *memb;
+
+	if(type->rhs_pspecs
+	&& (type->rhs_pspecs->_mark & TM_PSPECS_INHERITED)) {
+		asn1p_expr_free(type->rhs_pspecs);
+		type->rhs_pspecs = NULL;
+	}
+	TQ_FOR(memb, &(type->members), next)
+		_asn1f_drop_inherited_actuals(memb);
+}
+
+static int
+_asn1f_fix_member_tags(arg_t *arg) {
+	return asn1f_fix_constr_tag(arg, 0);
+}
+
+/*
+ * A type whose own COMPONENTS OF are not replaced yet is not fixed yet:
+ * its tags take the tagging mode of the module they are written in
+ * (X.680 31.2.7), which the module copying its components may not have.
+ */
+static int
+_asn1f_fix_tags_at_home(arg_t *arg, asn1p_expr_t *type) {
+	asn1p_expr_t *saved = arg->expr;
+	int ret;
+
+	arg->expr = type;
+	ret = WITH_MODULE(type->module,
+		asn1f_recurse_expr(arg, _asn1f_fix_member_tags));
+	arg->expr = saved;
+
+	return ret;
+}
+
 int
 asn1f_pull_components_of(arg_t *arg) {
 	TQ_HEAD(asn1p_expr_t) list;
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *memb;
 	int r_value = 0;
+	int nested = 0;	/* Replacements made after meeting a nested one */
 
 	switch(expr->expr_type) {
 	case ASN_CONSTR_SEQUENCE:
@@ -61,12 +203,44 @@ asn1f_pull_components_of(arg_t *arg) {
 			continue;
 		}
 
+		if(nested > COFT_MAX_NESTED
+		|| _asn1f_components_of_loop(arg, terminal, NULL)) {
+			FATAL("COMPONENTS OF at line %d references a type "
+				"which contains itself through COMPONENTS OF",
+				coft->_lineno);
+			asn1p_expr_free(memb);
+			r_value = -1;
+			continue;
+		}
+
+		if(nested) {
+			nested++;
+		} else {
+			int markers = 0;	/* Root components only */
+			TQ_FOR(coft, &(terminal->members), next) {
+				if(coft->expr_type == A1TC_EXTENSIBLE)
+					markers++;
+				else if(markers != 1
+				&& coft->expr_type == A1TC_COMPONENTS_OF)
+					nested = 1;
+			}
+		}
+		if(nested && _asn1f_fix_tags_at_home(arg, terminal))
+			r_value = -1;
+
 		/*
 		 * Clone the final structure.
 		 */
 
-		coft = asn1p_expr_clone(terminal, 1 /* Skip extensions */);
+		/*
+		 * A type not fixed yet still needs the actual parameters of
+		 * the parameterized types its components name.
+		 */
+		coft = nested
+			? asn1p_expr_clone_with_actuals(terminal, 1)
+			: asn1p_expr_clone(terminal, 1 /* Skip extensions */);
 		if(!coft) return -1;	/* ENOMEM */
+		if(nested) _asn1f_drop_inherited_actuals(coft);
 
 		if(1) {
 			asn1p_expr_free(memb);	/* Don't need it anymore*/
@@ -75,15 +249,17 @@ asn1f_pull_components_of(arg_t *arg) {
 		}
 
 		/*
-		 * Move all components of the cloned structure
-		 * into the current one.
+		 * Move all components of the cloned structure in front of
+		 * the members still to be looked at: the referenced type may
+		 * have a COMPONENTS OF which is not replaced yet.
 		 */
-		while((memb = TQ_REMOVE(&(coft->members), next))) {
+		TQ_FOR(memb, &(coft->members), next) {
 			/* The place of COMPONENTS OF decides, not the clone's */
 			memb->_mark = (memb->_mark & ~TM_TAILROOT) | tailroot;
-			TQ_ADD(&list, memb, next);
 			memb->parent_expr = expr;
 		}
+		TQ_CONCAT(&(coft->members), &(expr->members), next);
+		TQ_MOVE(&(expr->members), &(coft->members));
 
 		asn1p_expr_free(coft);	/* Remove wrapper */
 	}

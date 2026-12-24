@@ -421,7 +421,13 @@ go_ctor_emit(const char *go_outdir) {
             size_t n = strlen(x_go) + strlen("ValuePr") + strlen(alt_go) + 1;
             present = malloc(n);
             if(!present) { rc = -1; goto out; }
-            snprintf(present, n, "%sValuePr%s", x_go, alt_go);
+            /* the constant has no X before a digit, as the field has */
+            snprintf(present, n, "%sValuePr%s", x_go,
+                     alt_go[0] == 'X' && isdigit((unsigned char)alt_go[1])
+                             && isdigit((unsigned char)row->alt_token[strspn(
+                                     row->alt_token, "_")])
+                         ? alt_go + 1
+                         : alt_go);
         }
 
         /* Id value + Criticality const, each with its

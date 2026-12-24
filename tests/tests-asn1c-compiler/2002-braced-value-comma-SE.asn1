@@ -1,0 +1,16 @@
+-- The actual parameter is not a SequenceValue (X.680 25.18); the template
+-- uses it only as a DEFAULT.
+
+ModuleBracedValueComma
+DEFINITIONS ::=
+BEGIN
+
+	Record ::= SEQUENCE { a INTEGER }
+
+	Holder { Record:r } ::= SEQUENCE {
+		f	Record DEFAULT r
+	}
+
+	Bad ::= Holder { { a ,, } }
+
+END

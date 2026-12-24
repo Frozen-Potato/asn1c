@@ -1000,7 +1000,9 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 	 * The following section exists entirely for debugging.
 	 */
 	if(flags & APF_PRINT_CONSTRAINTS
-	&& tc->expr_type != A1TC_EXTENSIBLE) {
+	&& tc->expr_type != A1TC_EXTENSIBLE
+	/* A value written as an actual parameter names no type. */
+	&& !(tc->expr_type == A1TC_REFERENCE && !tc->reference)) {
 		asn1p_expr_t *top_parent;
 
 		if(tc->combined_constraints) {

@@ -763,6 +763,14 @@ go_emit_name(struct name_bag *b, const char *module,
           char *path, go_kind_e kind, char *rawCid, char *goName) {
     if(kind == GK_TYPE || kind == GK_INLINE)
         go_alt_register(rawCid, NULL, goName);
+    /* A Go identifier does not begin with a digit, a member named after a
+     * tagged type of an object does (_1_EXPLICIT_BOOLEAN). Only the field:
+     * the names which end in it (<Choice>Pr1NULL) are identifiers. */
+    if(kind == GK_FIELD && goName && isdigit((unsigned char)goName[0])) {
+        char *name = go_str_append(strdup("X"), goName);
+        free(goName);
+        goName = name;
+    }
     if(go_kind_is_package_scoped(kind))
         record_package(b, module, path, kind, rawCid, goName);
     else if(kind == GK_FIELD)

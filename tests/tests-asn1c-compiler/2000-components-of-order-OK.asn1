@@ -1,0 +1,44 @@
+-- COMPONENTS OF a type which is defined later, in another module, and has a
+-- COMPONENTS OF of its own (X.680 25.4); two lists of a float-narrowed REAL
+-- written in place; permitted alphabets written as ALL EXCEPT (X.680 51.7).
+
+ModuleComponentsOfOrder
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS Middle FROM ModuleComponentsOfOrderBase;
+
+	Outer ::= SEQUENCE {
+		COMPONENTS OF Middle,
+		last	INTEGER
+	}
+
+	FirstReals ::= SEQUENCE OF REAL (WITH COMPONENTS {
+		mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+	SecondReals ::= SEQUENCE OF REAL (WITH COMPONENTS {
+		mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+
+	NumericNoZero ::= NumericString (FROM (ALL EXCEPT "0"))
+	PrintableNoZero ::= PrintableString (FROM (ALL EXCEPT "0"))
+	VisibleNoZero ::= VisibleString (FROM (ALL EXCEPT "0"))
+	Ia5NoZero ::= IA5String (FROM (ALL EXCEPT "0"))
+
+END
+
+ModuleComponentsOfOrderBase
+DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+	Middle ::= SEQUENCE {
+		first	BOOLEAN,
+		COMPONENTS OF Innermost
+	}
+
+	Innermost ::= SEQUENCE {
+		second	INTEGER,
+		inner	SEQUENCE {
+			item	[3] INTEGER
+		}
+	}
+
+END

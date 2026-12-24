@@ -2503,6 +2503,7 @@ static int is_structured_value(asn1p_expr_type_e etype);
 static int bit_or_octet_value_in_ct(const asn1p_constraint_t *gov_ct,
 				    const asn1p_expr_t *gov_top,
 				    const asn1p_value_t *v);
+static int has_stray_comma(const asn1p_value_t *v);
 static int check_struct_val_against_members(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_value_t *v,
 				 asn1p_module_t *vs_mod, int lineno);
@@ -2832,26 +2833,32 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		}
 	}
 
-	if((etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF)
-	   && dv->type == ATV_UNPARSED && default_brace_count(dv) == -2) {
+	if((etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF
+	    || etype == ASN_CONSTR_SEQUENCE || etype == ASN_CONSTR_SET)
+	   && dv->type == ATV_UNPARSED && has_stray_comma(dv)) {
+		int named = etype == ASN_CONSTR_SEQUENCE
+			|| etype == ASN_CONSTR_SET;
 		if(param_of) {
 			FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
 				"has a comma that no component value precedes or follows "
-				"for its governor %s (X.683 8.12, X.680 26.3)",
+				"for its governor %s (X.683 8.12, X.680 %s)",
 				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?",
 				param_of, expr->_lineno,
-				param_gov ? param_gov : "?");
+				param_gov ? param_gov : "?",
+				named ? "25.18" : "26.3");
 		} else {
 			FATAL("The %s %s of \"%s\" at line %d%s has a comma "
 				"that no component value precedes or follows; "
-				"a SequenceOfValue is a list of values "
-				"(X.680 26.3)",
+				"a %s is a list of values "
+				"(X.680 %s)",
 				kind,
 				instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
 				expr->Identifier ? expr->Identifier : "?",
 				expr->_lineno,
-				default_instance_of(expr, instbuf, sizeof(instbuf)));
+				default_instance_of(expr, instbuf, sizeof(instbuf)),
+				named ? "SequenceValue" : "SequenceOfValue",
+				named ? "25.18" : "26.3");
 		}
 		return -1;
 	}
@@ -3842,6 +3849,23 @@ asn1f_braced_mentions(const asn1p_value_t *v, const char *name) {
 		}
 	}
 	return 0;
+}
+
+/*
+ * A comma of a braced value that no component value precedes or follows.
+ * Comments are still in the text of the value (X.680 12.6).
+ */
+static int
+has_stray_comma(const asn1p_value_t *v) {
+	const char *p, *e, *start, *stop;
+	int ret, comma = 0;
+
+	if(!unbrace_value(v, &p, &e)) return 0;
+	while((ret = next_braced_value(&p, e, &start, &stop)) > 0) {
+		stop = skip_value_space(stop, e);
+		comma = stop < e && *stop == ',';
+	}
+	return ret < 0 || comma;
 }
 
 /* The components of a braced SEQUENCE or SET value: their number (-1: not

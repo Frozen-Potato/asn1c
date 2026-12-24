@@ -1,0 +1,18 @@
+-- A SEQUENCE takes its own components, through another one: the replacement
+-- would never end.
+
+ModuleComponentsOfItself
+DEFINITIONS ::=
+BEGIN
+
+	First ::= SEQUENCE {
+		COMPONENTS OF Second,
+		a	NULL
+	}
+
+	Second ::= SEQUENCE {
+		COMPONENTS OF First,
+		b	BOOLEAN
+	}
+
+END
