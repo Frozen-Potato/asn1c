@@ -7,7 +7,8 @@
 ModuleImplicit2010
 	{ iso org(3) dod(6) internet(1) private(4) enterprise(1) spelio(9363) 1 5 2010 1 }
 DEFINITIONS IMPLICIT TAGS ::= BEGIN
-IMPORTS P FROM ModuleImplicit2010param;
+IMPORTS LaterAuto FROM ModuleSource2010auto
+	P FROM ModuleImplicit2010param;
 
 	Sample ::= SEQUENCE { COMPONENTS OF Later }
 	Later ::= SEQUENCE { x [0] INTEGER }
@@ -26,9 +27,12 @@ END
 ModuleExplicit2010
 	{ iso org(3) dod(6) internet(1) private(4) enterprise(1) spelio(9363) 1 5 2010 2 }
 DEFINITIONS EXPLICIT TAGS ::= BEGIN
-IMPORTS LaterImplicit FROM ModuleSource2010implicit;
+IMPORTS LaterImplicit FROM ModuleSource2010implicit
+	LaterAuto FROM ModuleSource2010auto;
 
 	FromImplicit ::= SEQUENCE { COMPONENTS OF LaterImplicit, z [2] NULL }
+
+	FromAuto ::= SEQUENCE { COMPONENTS OF LaterAuto }
 
 END
 
@@ -45,5 +49,13 @@ ModuleSource2010implicit
 DEFINITIONS IMPLICIT TAGS ::= BEGIN
 
 	LaterImplicit ::= SEQUENCE { y [1] BOOLEAN }
+
+END
+
+ModuleSource2010auto
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1) spelio(9363) 1 5 2010 5 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	LaterAuto ::= SEQUENCE { a INTEGER, i SEQUENCE { b INTEGER } }
 
 END

@@ -13,6 +13,7 @@
 #include "WithDummy.h"
 #include "WithEnum.h"
 #include "FromImplicit.h"
+#include "FromAuto.h"
 
 static void
 check(const asn_TYPE_descriptor_t *td, const void *value,
@@ -93,6 +94,19 @@ main(void) {
         memset(&v, 0, sizeof(v));
         v.y = 1;
         check(&asn_DEF_FromImplicit, &v, want, sizeof(want));
+    }
+    {
+        /* tagged automatically where it is written (X.680 25.10) */
+        static const unsigned char want[] = {
+            0x30, 0x08,
+            0x80, 0x01, 0x01,
+            0xa1, 0x03, 0x80, 0x01, 0x02
+        };
+        FromAuto_t v;
+        memset(&v, 0, sizeof(v));
+        v.a = 1;
+        v.i.b = 2;
+        check(&asn_DEF_FromAuto, &v, want, sizeof(want));
     }
     return 0;
 }

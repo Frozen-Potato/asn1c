@@ -1,4 +1,9 @@
 0.9.31-go.31:
+    * WIRE CHANGE. Fixed: COMPONENTS OF a type of another module with AUTOMATIC
+      TAGS, given to asn1c after the module that copies, lost the automatic
+      tags if the copying module has not AUTOMATIC TAGS (X.680 25.4 NOTE 2,
+      25.10 NOTE 3). The order of the modules no longer matters. See UPGRADING
+      for who is concerned (KNOWN-ISSUES row 684). Test: check-2010.
     * Changed: the UPER and APER encoders refuse an ENUMERATED (INTEGER_t
       form) or OBJECT IDENTIFIER without contents octets, as DER and OER do;
       they wrote 00, which names no value (X.691 14, 24, KNOWN-ISSUES row

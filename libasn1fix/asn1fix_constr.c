@@ -153,6 +153,71 @@ _asn1f_fix_tags_at_home(arg_t *arg, asn1p_expr_t *type) {
 	return ret;
 }
 
+/* Whether a component of the list has a tag written with it (X.680 25.4). */
+static int
+_asn1f_has_textual_tag(const asn1p_expr_t *list) {
+	const asn1p_expr_t *v;
+
+	TQ_FOR(v, &(list->members), next) {
+		if(v->tag.tag_class != TC_NOCLASS)
+			return 1;
+	}
+
+	return 0;
+}
+
+/* The lists written inside a copied component keep their automatic tagging */
+static int
+_asn1f_select_autotags(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+
+	switch(expr->expr_type) {
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SET:
+	case ASN_CONSTR_CHOICE:
+		if(!_asn1f_has_textual_tag(expr))
+			expr->auto_tags_OK = 1;
+		break;
+	default:
+		break;
+	}
+
+	return 0;
+}
+
+/*
+ * The copy of a type written in another module, one with AUTOMATIC TAGS: its
+ * lists are tagged because of that module (X.680 25.4 NOTE 2, 25.10 NOTE 3),
+ * which may not have been tagged yet. A list without a written tag means
+ * that: the referenced type has not been tagged, or has nothing to tag.
+ */
+static int
+_asn1f_autotag_at_home(arg_t *arg, asn1p_expr_t *copy) {
+	int top_untagged = !_asn1f_has_textual_tag(copy);
+	asn1p_expr_t *memb;
+	int r_value = 0;
+
+	/* Numbered after COMPONENTS OF of its own (X.680 25.8) */
+	arg->expr = copy;
+	if(top_untagged && asn1f_pull_components_of(arg))
+		r_value = -1;
+
+	TQ_FOR(memb, &(copy->members), next) {
+		arg->expr = memb;
+		if(asn1f_recurse_expr(arg, _asn1f_select_autotags))
+			r_value = -1;
+	}
+
+	arg->expr = copy;
+	if(top_untagged) {
+		copy->auto_tags_OK = 1;
+		if(asn1f_fix_constr_autotag(arg))
+			r_value = -1;
+	}
+
+	return r_value;
+}
+
 /*
  * The named numbers of a copied component: the referenced type may not have
  * been through this yet, and the type copying it has been.
@@ -336,6 +401,15 @@ asn1f_pull_components_of(arg_t *arg) {
 			asn1f_recurse_expr(arg, _asn1f_number_copied)))
 			r_value = -1;
 		arg->expr = expr;
+
+		if(terminal->module != arg->mod
+		&& (terminal->module->module_flags & MSF_AUTOMATIC_TAGS)) {
+			coft->module = terminal->module;
+			if(WITH_MODULE(terminal->module,
+				_asn1f_autotag_at_home(arg, coft)))
+				r_value = -1;
+			arg->expr = expr;
+		}
 
 		if(1) {
 			asn1p_expr_free(memb);	/* Don't need it anymore*/
