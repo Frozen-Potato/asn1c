@@ -1,0 +1,16 @@
+
+-- OK: Everything is fine
+
+-- The alternative of a CHOICE that is not known (-fopen-type-unknown) and
+-- an output callback that fails: the failed result must not point to the
+-- encoder's own temporaries.
+
+ModuleChoiceUnknownFailedResult
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1910 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Pick ::= CHOICE { a NULL, b INTEGER, ..., c OCTET STRING }
+
+END

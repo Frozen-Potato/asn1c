@@ -361,6 +361,7 @@ NativeInteger_encode_uper(const asn_TYPE_descriptor_t *td,
 		: asn_imax2INTEGER(&tmpint, native))
 		ASN__ENCODE_FAILED;
 	er = INTEGER_encode_uper(td, constraints, &tmpint, po);
+	if(er.structure_ptr == &tmpint) er.structure_ptr = sptr;
 	ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_INTEGER, &tmpint);
 	return er;
 }
@@ -425,6 +426,7 @@ NativeInteger_encode_aper(const asn_TYPE_descriptor_t *td,
 	        : asn_imax2INTEGER(&tmpint, native))
 		ASN__ENCODE_FAILED;
 	er = INTEGER_encode_aper(td, constraints, &tmpint, po);
+	if(er.structure_ptr == &tmpint) er.structure_ptr = sptr;
 	ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_INTEGER, &tmpint);
 	return er;
 }

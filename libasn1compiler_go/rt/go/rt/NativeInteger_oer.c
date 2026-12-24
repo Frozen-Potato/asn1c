@@ -110,6 +110,7 @@ NativeInteger_encode_oer(const asn_TYPE_descriptor_t *td,
     } else {
         asn_enc_rval_t er =
             INTEGER_encode_oer(td, constraints, &tmpint, cb, app_key);
+        if(er.structure_ptr == &tmpint) er.structure_ptr = sptr;
         ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_INTEGER, &tmpint);
         return er;
     }

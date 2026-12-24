@@ -1,4 +1,17 @@
 0.9.31-go.31:
+    * Fixed: after an encoding failure (for instance an output callback that
+      returns -1), structure_ptr of the result could point to a temporary of
+      the encoder that no longer existed: on its stack, or in freed memory.
+      This affected an unknown CHOICE alternative (CHOICE_unknown, -fopen-
+      type-unknown); OER, UPER and APER of native INTEGER members and of
+      ENUMERATED with -fwide-types; DER and canonical XER of UTCTime and
+      GeneralizedTime; canonical XER of DATE, TIME-OF-DAY, DATE-TIME, DURATION
+      and TIME; XER of absent DEFAULT components; and JER of ANY and of
+      members typed by a component of an enclosing type. structure_ptr is now
+      the application's value, or NULL for an absent [[ ]] group in canonical
+      XER. For the JER copies and the XER DEFAULT values the result names the
+      enclosing type. No encoding changes (KNOWN-ISSUES row 658).
+      Test: check-1910, check-1911, check-1912.
     * Fixed: -Fgo refused EXTERNAL, EMBEDDED PDV, CHARACTER STRING and
       INSTANCE OF. The four are supported as in C, in every codec of the Go
       backend (APER, UPER, JER): the first three as structs of the new package

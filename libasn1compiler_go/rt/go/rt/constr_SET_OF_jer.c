@@ -241,6 +241,8 @@ SET_OF_encode_jer(const asn_TYPE_descriptor_t *td,
                 elm->type, elm->encoding_constraints.jer_constraints, ccopy,
                 ilevel + 1, flags, cb, app_key);
             FREEMEM(ccopy);
+            /* an encoder failure may point into the temporary copy */
+            if(tmper.encoded == -1) ASN__ENCODE_FAILED;
         } else {
             tmper = elm->type->op->jer_encoder(
                 elm->type, elm->encoding_constraints.jer_constraints,

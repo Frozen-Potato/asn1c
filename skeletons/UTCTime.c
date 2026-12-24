@@ -232,6 +232,8 @@ UTCTime_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 
     if(!st) ASN__ENCODE_FAILED;
     rv = OCTET_STRING_encode_der(td, st, tag_mode, tag, cb, app_key);
+    /* a failure names the caller's structure, not the copy */
+    if(rv.structure_ptr == st) rv.structure_ptr = sptr;
     OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
     return rv;
 }
@@ -247,6 +249,8 @@ UTCTime_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 
         if(!st) ASN__ENCODE_FAILED;
         rv = OCTET_STRING_encode_xer_utf8(td, st, ilevel, flags, cb, app_key);
+        /* a failure names the caller's structure, not the copy */
+        if(rv.structure_ptr == st) rv.structure_ptr = sptr;
         OCTET_STRING_free(td, st, ASFM_FREE_EVERYTHING);
         return rv;
     }

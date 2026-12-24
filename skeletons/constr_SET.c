@@ -1317,6 +1317,8 @@ SET_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		if(tmp_def_val) {
 			ASN_STRUCT_FREE(*tmp_def_val_td, tmp_def_val);
 			tmp_def_val = 0;
+			/* the failure may point into the temporary DEFAULT value */
+			if(tmper.encoded == -1) ASN__ENCODE_FAILED;
 		}
 		if(tmper.encoded == -1) return tmper;
 		er.encoded += tmper.encoded;

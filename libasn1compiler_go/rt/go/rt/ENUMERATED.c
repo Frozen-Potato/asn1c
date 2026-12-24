@@ -98,12 +98,15 @@ ENUMERATED_encode_oer(const asn_TYPE_descriptor_t *td,
                       void *app_key) {
     const ENUMERATED_t *st = sptr;
 	asn_int_t value;
+	asn_enc_rval_t er;
 
 	if(asn_INTEGER2int64(st, &value)) {
         ASN__ENCODE_FAILED;
     }
 
-    return NativeEnumerated_encode_oer(td, constraints, &value, cb, app_key);
+    er = NativeEnumerated_encode_oer(td, constraints, &value, cb, app_key);
+    if(er.structure_ptr == &value) er.structure_ptr = sptr;
+    return er;
 }
 
 #endif  /* ASN_DISABLE_OER_SUPPORT */
@@ -142,12 +145,15 @@ ENUMERATED_encode_uper(const asn_TYPE_descriptor_t *td,
                        const void *sptr, asn_per_outp_t *po) {
     const ENUMERATED_t *st = (const ENUMERATED_t *)sptr;
     asn_int_t value;
+    asn_enc_rval_t er;
 
     if(asn_INTEGER2int64(st, &value)) {
         ASN__ENCODE_FAILED;
     }
 
-    return NativeEnumerated_encode_uper(td, constraints, &value, po);
+    er = NativeEnumerated_encode_uper(td, constraints, &value, po);
+    if(er.structure_ptr == &value) er.structure_ptr = sptr;
+    return er;
 }
 
 asn_dec_rval_t
@@ -180,11 +186,14 @@ ENUMERATED_encode_aper(const asn_TYPE_descriptor_t *td,
                        const void *sptr, asn_per_outp_t *po) {
 	const ENUMERATED_t *st = (const ENUMERATED_t *)sptr;
 	asn_int_t value;
+	asn_enc_rval_t er;
 
 	if(asn_INTEGER2int64(st, &value))
 		ASN__ENCODE_FAILED;
 
-	return NativeEnumerated_encode_aper(td, constraints, &value, po);
+	er = NativeEnumerated_encode_aper(td, constraints, &value, po);
+	if(er.structure_ptr == &value) er.structure_ptr = sptr;
+	return er;
 }
 #endif  /* ASN_DISABLE_PER_SUPPORT */
 

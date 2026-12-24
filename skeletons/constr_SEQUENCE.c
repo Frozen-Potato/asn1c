@@ -1888,6 +1888,8 @@ SEQUENCE_group_encode_xer(const asn_TYPE_member_t *group, const void *gptr,
 	er = SEQUENCE__encode_xer_members(group->type, dflt, ilevel, flags, cb,
 									  app_key);
 	FREEMEM(dflt);
+	/* the failure may point into dflt: the absent group has no value */
+	if(er.encoded == -1) er.structure_ptr = gptr;
 	return er;
 }
 
@@ -1973,6 +1975,8 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
         if(tmp_def_val) {
             ASN_STRUCT_FREE(*tmp_def_val_td, tmp_def_val);
             tmp_def_val = 0;
+            /* the failure may point into the temporary DEFAULT value */
+            if(tmper.encoded == -1) ASN__ENCODE_FAILED;
         }
         if(tmper.encoded == -1) return tmper;
         er.encoded += tmper.encoded;

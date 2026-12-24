@@ -245,10 +245,14 @@ CHOICE_unknown_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                           int tag_mode, ber_tlv_tag_t tag,
                           asn_app_consume_bytes_f *cb, void *app_key) {
 	OPEN_TYPE_raw_t raw;
+	asn_enc_rval_t er;
 
 	if(!sptr) ASN__ENCODE_FAILED;
 	as_raw((const CHOICE_unknown_t *)sptr, &raw);
-	return OPEN_TYPE_raw_encode_der(td, &raw, tag_mode, tag, cb, app_key);
+	er = OPEN_TYPE_raw_encode_der(td, &raw, tag_mode, tag, cb, app_key);
+	/* a failure names the caller's structure, not the one on this stack */
+	if(er.structure_ptr == &raw) er.structure_ptr = sptr;
+	return er;
 }
 
 /*
@@ -366,10 +370,14 @@ CHOICE_unknown_encode_oer(const asn_TYPE_descriptor_t *td,
                           const void *sptr, asn_app_consume_bytes_f *cb,
                           void *app_key) {
 	OPEN_TYPE_raw_t raw;
+	asn_enc_rval_t er;
 
 	if(!sptr) ASN__ENCODE_FAILED;
 	as_raw((const CHOICE_unknown_t *)sptr, &raw);
-	return OPEN_TYPE_raw_encode_oer(td, constraints, &raw, cb, app_key);
+	er = OPEN_TYPE_raw_encode_oer(td, constraints, &raw, cb, app_key);
+	/* a failure names the caller's structure, not the one on this stack */
+	if(er.structure_ptr == &raw) er.structure_ptr = sptr;
+	return er;
 }
 
 #endif  /* !defined(ASN_DISABLE_OER_SUPPORT) */
@@ -398,10 +406,14 @@ CHOICE_unknown_encode_uper(const asn_TYPE_descriptor_t *td,
                            const asn_per_constraints_t *constraints,
                            const void *sptr, asn_per_outp_t *po) {
 	OPEN_TYPE_raw_t raw;
+	asn_enc_rval_t er;
 
 	if(!sptr) ASN__ENCODE_FAILED;
 	as_raw((const CHOICE_unknown_t *)sptr, &raw);
-	return OPEN_TYPE_raw_encode_uper(td, constraints, &raw, po);
+	er = OPEN_TYPE_raw_encode_uper(td, constraints, &raw, po);
+	/* a failure names the caller's structure, not the one on this stack */
+	if(er.structure_ptr == &raw) er.structure_ptr = sptr;
+	return er;
 }
 
 asn_dec_rval_t
@@ -425,10 +437,14 @@ CHOICE_unknown_encode_aper(const asn_TYPE_descriptor_t *td,
                            const asn_per_constraints_t *constraints,
                            const void *sptr, asn_per_outp_t *po) {
 	OPEN_TYPE_raw_t raw;
+	asn_enc_rval_t er;
 
 	if(!sptr) ASN__ENCODE_FAILED;
 	as_raw((const CHOICE_unknown_t *)sptr, &raw);
-	return OPEN_TYPE_raw_encode_aper(td, constraints, &raw, po);
+	er = OPEN_TYPE_raw_encode_aper(td, constraints, &raw, po);
+	/* a failure names the caller's structure, not the one on this stack */
+	if(er.structure_ptr == &raw) er.structure_ptr = sptr;
+	return er;
 }
 
 #endif  /* !defined(ASN_DISABLE_PER_SUPPORT) */
@@ -459,11 +475,15 @@ CHOICE_unknown_encode_jer(const asn_TYPE_descriptor_t *td,
                           enum jer_encoder_flags_e flags,
                           asn_app_consume_bytes_f *cb, void *app_key) {
 	OPEN_TYPE_raw_t raw;
+	asn_enc_rval_t er;
 
 	if(!sptr) ASN__ENCODE_FAILED;
 	as_raw((const CHOICE_unknown_t *)sptr, &raw);
-	return OPEN_TYPE_raw_encode_jer(td, constraints, &raw, ilevel, flags, cb,
-	                                app_key);
+	er = OPEN_TYPE_raw_encode_jer(td, constraints, &raw, ilevel, flags, cb,
+	                              app_key);
+	/* a failure names the caller's structure, not the one on this stack */
+	if(er.structure_ptr == &raw) er.structure_ptr = sptr;
+	return er;
 }
 
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */

@@ -25,13 +25,16 @@ ANY_encode_jer(const asn_TYPE_descriptor_t *td,
                asn_app_consume_bytes_f *cb, void *app_key) {
     const ANY_t *st = (const ANY_t *)sptr;
     OCTET_STRING_t view;
+    asn_enc_rval_t er;
 
     if(!st || st->size < 0 || (!st->buf && st->size)) ASN__ENCODE_FAILED;
     memset(&view, 0, sizeof(view));
     view.buf = st->buf;
     view.size = (size_t)st->size;
-    return OCTET_STRING_encode_jer(td, constraints, &view, ilevel, flags, cb,
-                                   app_key);
+    er = OCTET_STRING_encode_jer(td, constraints, &view, ilevel, flags, cb,
+                                 app_key);
+    if(er.structure_ptr == &view) er.structure_ptr = sptr;
+    return er;
 }
 
 asn_dec_rval_t

@@ -68,7 +68,11 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
         tmper = elm->type->op->jer_encoder(
             elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
             ilevel, flags, cb, app_key);
-        if(ucopy) FREEMEM(ucopy);
+        if(ucopy) {
+            FREEMEM(ucopy);
+            /* an encoder failure may point into the temporary copy */
+            if(tmper.encoded == -1) ASN__ENCODE_FAILED;
+        }
         return tmper;
     }
 
@@ -102,7 +106,11 @@ CHOICE_encode_jer(const asn_TYPE_descriptor_t *td,
         tmper = elm->type->op->jer_encoder(
             elm->type, elm->encoding_constraints.jer_constraints, memb_ptr,
             ilevel + 1, flags, cb, app_key);
-        if(ccopy) FREEMEM(ccopy);
+        if(ccopy) {
+            FREEMEM(ccopy);
+            /* an encoder failure may point into the temporary copy */
+            if(tmper.encoded == -1) ASN__ENCODE_FAILED;
+        }
     }
     if(tmper.encoded == -1) return tmper;
     er.encoded += tmper.encoded;

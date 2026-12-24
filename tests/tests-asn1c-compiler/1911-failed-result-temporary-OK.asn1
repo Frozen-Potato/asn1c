@@ -1,0 +1,78 @@
+
+-- OK: Everything is fine
+
+-- Encoders that write a value through a temporary (another INTEGER, the
+-- canonical form of a time, a DEFAULT value, a copy for an open type) and an
+-- output callback that fails: the failed result must not point to it.
+
+ModuleFailedResultTemporary
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1911 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Numbers ::= SEQUENCE {
+	p OCTET STRING (SIZE(31)),
+	n INTEGER (0..255),
+	w INTEGER,
+	c ENUMERATED { red, green, blue, ... }
+}
+
+Wrapped ::= SEQUENCE { a INTEGER, b ANY }
+
+Times ::= SEQUENCE { u UTCTime, g GeneralizedTime }
+
+Calendar ::= SEQUENCE {
+	d DATE, t TIME-OF-DAY, dt DATE-TIME, du DURATION, ti TIME
+}
+
+Defaults ::= SEQUENCE {
+	a INTEGER DEFAULT 5,
+	b BOOLEAN DEFAULT TRUE
+}
+
+DefaultSet ::= SET {
+	a INTEGER DEFAULT 5,
+	b BOOLEAN DEFAULT TRUE
+}
+
+Grouped ::= SEQUENCE {
+	z BOOLEAN,
+	...,
+	[[ g INTEGER DEFAULT 7, h BOOLEAN OPTIONAL ]]
+}
+
+KIND ::= CLASS {
+	&id INTEGER (0..255) UNIQUE,
+	&Type
+} WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+Kinds KIND ::= { { NULL IDENTIFIED BY 1 } | { INTEGER IDENTIFIED BY 2 } }
+
+InSequence ::= SEQUENCE {
+	id KIND.&id({Kinds}),
+	in SEQUENCE { v KIND.&Type({Kinds}{@id}), w NULL }
+}
+
+InSet ::= SET {
+	id KIND.&id({Kinds}),
+	in SEQUENCE { v KIND.&Type({Kinds}{@id}), w NULL }
+}
+
+InChoice ::= SEQUENCE {
+	id KIND.&id({Kinds}),
+	in CHOICE { v SEQUENCE { v KIND.&Type({Kinds}{@id}) }, w NULL }
+}
+
+InList ::= SEQUENCE {
+	id KIND.&id({Kinds}),
+	in SEQUENCE OF SEQUENCE { v KIND.&Type({Kinds}{@id}) }
+}
+
+InUnwrapped ::= SEQUENCE {
+	id KIND.&id({Kinds}),
+	in [JER:UNWRAPPED]
+		CHOICE { v SEQUENCE { v KIND.&Type({Kinds}{@id}) }, w NULL }
+}
+
+END

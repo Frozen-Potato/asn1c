@@ -106,6 +106,8 @@ SEQUENCE__jer_members(const asn_TYPE_descriptor_t *td, const void *sptr,
                 elm->type, elm->encoding_constraints.jer_constraints, ocopy,
                 ilevel + 1, flags, cb, app_key);
             FREEMEM(ocopy);
+            /* an encoder failure may point into the temporary copy */
+            if(tmper.encoded == -1) ASN__ENCODE_FAILED;
         } else if(elm->type->op->jer_encoder) {
             tmper = elm->type->op->jer_encoder(
                 elm->type, elm->encoding_constraints.jer_constraints,
