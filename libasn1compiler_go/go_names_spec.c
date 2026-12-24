@@ -917,28 +917,6 @@ open_ptr_members_restore(struct open_ptr_list *sv) {
  * asn1c_C.c:1090-1101. The value union's discriminant is <X>+"ValuePr"; the alts
  * are one field each, struct-scoped to the union. rawCids use the real C-ident
  * prefix x_cid (the verbatim <X_cid>__value_PR[_NOTHING|_<AltCid>] tokens). */
-static int
-go_ioc_cell_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
-    const asn1p_constraint_t *ca, *cb;
-    if(!a || !b || !a->Identifier || !b->Identifier)
-        return 0;
-    if(strcmp(a->Identifier, b->Identifier) != 0)
-        return 0;
-    /* The identifier alone names the template, not its instance
-     * (Pair{BOOLEAN} and Pair{INTEGER} are two alternatives, as in the C
-     * union: asn1c_C.c open_type_cell_same()). */
-    if(a->rhs_pspecs || b->rhs_pspecs) {
-        if(!a->rhs_pspecs || !b->rhs_pspecs
-           || asn1p_expr_compare(a->rhs_pspecs, b->rhs_pspecs))
-            return 0;
-    }
-    ca = a->combined_constraints ? a->combined_constraints : a->constraints;
-    cb = b->combined_constraints ? b->combined_constraints : b->constraints;
-    if(!ca && !cb) return 1;
-    if(!ca || !cb) return 0;
-    return asn1p_constraint_compare(ca, cb) == 0;
-}
-
 static void
 emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                      const char *x_cid, const char *parent_path,
@@ -1143,7 +1121,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             continue;
         size_t s;
         for(s = 0; s < n_seen; s++)
-            if(go_ioc_cell_same(seen[s], cell->value)) break;
+            if(asn1c_open_type_same(ctx->asn, seen[s], cell->value)) break;
         int dedup_alt = (s < n_seen);
         /* dedupeded alts reuse the alt's original _PR slot (the alt was
          * emitted when first seen); new alts take the next sequence
@@ -1656,7 +1634,7 @@ done_seen:
 
 static asn1p_expr_t *open_choice_build(asn1c_ioc_table_and_objset_t *ioc,
                                        ssize_t col, asn1p_expr_t *src,
-                                       asn1p_expr_t *parent, int unused);
+                                       asn1p_expr_t *parent, asn1p_t *asn);
 
 static struct { asn1p_expr_t *list, *choice; } *g_oe;
 static size_t g_oe_n, g_oe_cap;
@@ -1723,7 +1701,7 @@ go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
         ctx->bag->failed = 1;
         return NULL;
     }
-    ch = open_choice_build(&ioc, col, list, list, 0);
+    ch = open_choice_build(&ioc, col, list, list, ctx->asn);
     {
         asn1p_expr_t *oa;
         TQ_FOR(oa, &(ch->members), next)
@@ -1746,10 +1724,9 @@ go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
  * (a value union, as asn1c_lang_C_OpenType builds it), a child of parent. */
 static asn1p_expr_t *
 open_choice_build(asn1c_ioc_table_and_objset_t *ioc, ssize_t col,
-                  asn1p_expr_t *src, asn1p_expr_t *parent, int unused) {
+                  asn1p_expr_t *src, asn1p_expr_t *parent, asn1p_t *asn) {
     asn1p_expr_t *ch;
     size_t r;
-    (void)unused;
     ch = asn1p_expr_new(src->_lineno, src->module);
     if(!ch) abort();
     ch->meta_type = AMT_TYPE;
@@ -1762,7 +1739,8 @@ open_choice_build(asn1c_ioc_table_and_objset_t *ioc, ssize_t col,
         if(!cell->value) continue;
         for(prev = 0; prev < r; prev++) {
             struct asn1p_ioc_cell_s *pcell = &ioc->ioct->row[prev]->column[col];
-            if(pcell->value && go_ioc_cell_same(pcell->value, cell->value)) break;
+            if(pcell->value && asn1c_open_type_same(asn, pcell->value, cell->value))
+                break;
         }
         if(prev < r) continue;
         m = asn1p_expr_clone(cell->value, 0);
@@ -1860,7 +1838,7 @@ build_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt) {
         ctx->bag->failed = 1;
         return NULL;
     }
-    ch = open_choice_build(&ioc, col, alt, alt->parent_expr, 0);
+    ch = open_choice_build(&ioc, col, alt, alt->parent_expr, ctx->asn);
     ch->Identifier = alt->Identifier ? strdup(alt->Identifier) : NULL;
     {
         asn1p_expr_t *oa;

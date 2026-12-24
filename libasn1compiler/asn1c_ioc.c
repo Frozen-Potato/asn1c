@@ -1,4 +1,5 @@
 #include <stdarg.h>
+#include <ctype.h>
 #include "asn1c_internal.h"
 #include "asn1c_ioc.h"
 #include "asn1c_naming.h"
@@ -8,6 +9,453 @@
 #include <asn1print.h>
 
 #define MKID(expr) asn1c_make_identifier(AMI_USE_PREFIX, (expr), 0)
+
+/*
+ * Do the types written in two objects mean the same, so that one alternative
+ * of the open type can hold both? Their text is not enough: a value, value
+ * set or type reference is looked up in the module it is written in, and
+ * tags, DEFAULTs, members and the tagging and extensibility defaults of the
+ * module count too. A doubt is "not the same": a second alternative is only
+ * another name, a wrong merge is another type's constraints.
+ */
+struct type_same {
+    asn1p_t *asn;
+    /* The pairs compared or being compared. Every test is a conjunction, so
+     * a pair met again (a recursive type) can be taken as equal. */
+    struct type_pair {
+        const asn1p_expr_t *a, *b;
+    } *seen;
+    size_t seen_count, seen_size;
+};
+
+/* How far a chain of references is followed */
+#define TYPE_SAME_CHAIN 64
+
+static int type_same_expr(struct type_same *, const asn1p_expr_t *,
+                          const asn1p_expr_t *);
+static int type_same_value(struct type_same *, const asn1p_value_t *,
+                           const asn1p_expr_t *, const asn1p_value_t *,
+                           const asn1p_expr_t *);
+
+/* What `ref`, written in `e` with the actual parameters `pspecs`, names. */
+static asn1p_expr_t *
+type_same_lookup(struct type_same *ts, const asn1p_expr_t *e,
+                 const asn1p_ref_t *ref, asn1p_expr_t *pspecs) {
+    asn1p_expr_t from = *e;
+    asn1p_ref_t name = *ref;
+    size_t i;
+
+    /* C.&field: the class (or object set) C */
+    for(i = 1; i < name.comp_count; i++) {
+        if(name.components[i].name[0] == '&') {
+            name.comp_count = i;
+            break;
+        }
+    }
+    if(ref->module) from.module = ref->module;
+    from.rhs_pspecs = pspecs;
+    return WITH_MODULE_NAMESPACE(
+        from.module, ns,
+        asn1f_lookup_symbol_ex(ts->asn, ns, &from, &name));
+}
+
+/* The type that the reference of `t` names, or NULL */
+static asn1p_expr_t *
+type_same_referred(struct type_same *ts, const asn1p_expr_t *t) {
+    return t->reference
+               ? type_same_lookup(ts, t, t->reference, t->rhs_pspecs)
+               : NULL;
+}
+
+/* The named number or enumeration item `name` of the type of `e` */
+static const asn1p_expr_t *
+type_same_named(struct type_same *ts, const asn1p_expr_t *e,
+                const char *name) {
+    for(int depth = 0; e && depth < TYPE_SAME_CHAIN; depth++) {
+        const asn1p_expr_t *m;
+        TQ_FOR(m, &(e->members), next) {
+            if(m->meta_type == AMT_VALUE && m->value && m->Identifier
+               && strcmp(m->Identifier, name) == 0)
+                return m;
+        }
+        e = type_same_referred(ts, e);
+    }
+    return NULL;
+}
+
+/* The value behind the value references; *e is where it is written. */
+static const asn1p_value_t *
+type_same_resolve(struct type_same *ts, const asn1p_value_t *v,
+                  const asn1p_expr_t **e) {
+    for(int depth = 0;
+        v->type == ATV_REFERENCED && depth < TYPE_SAME_CHAIN; depth++) {
+        const asn1p_ref_t *ref = v->value.reference;
+        const asn1p_expr_t *target = NULL;
+        if(ref->comp_count == 1)
+            target = type_same_named(ts, *e, ref->components[0].name);
+        if(!target) target = type_same_lookup(ts, *e, ref, NULL);
+        if(!target || !target->value || target->value == v) break;
+        v = target->value;
+        *e = target;
+    }
+    return v;
+}
+
+/* An identifier inside the text of a value that is not parsed */
+static int
+type_same_word(struct type_same *ts, const char *word, size_t len,
+               const asn1p_expr_t *ea, const asn1p_expr_t *eb) {
+    const asn1p_expr_t *ta, *tb;
+    asn1p_ref_t *ref = asn1p_ref_new(ea->_lineno, ea->module);
+    char *name = malloc(len + 1);
+    int same = 0;
+
+    if(ref && name) {
+        memcpy(name, word, len);
+        name[len] = '\0';
+        if(asn1p_ref_add_component(ref, name, RLT_lowercase) == 0) {
+            ref->module = NULL; /* each side looks in its own module */
+            ta = type_same_lookup(ts, ea, ref, NULL);
+            tb = type_same_lookup(ts, eb, ref, NULL);
+            if(!ta || !tb || !ta->value || !tb->value)
+                same = (!ta == !tb);
+            else
+                same = type_same_value(ts, ta->value, ta, tb->value, tb);
+        }
+    }
+    free(name);
+    asn1p_ref_free(ref);
+    return same;
+}
+
+static int
+type_same_text(struct type_same *ts, const char *text, size_t size,
+               const asn1p_expr_t *ea, const asn1p_expr_t *eb) {
+    size_t i = 0;
+    while(i < size) {
+        if(text[i] == '"' || text[i] == '\'') {
+            char quote = text[i++];
+            while(i < size && text[i] != quote) i++;
+            i++;
+        } else if(isalnum((unsigned char)text[i])) {
+            size_t start = i;
+            while(i < size && (isalnum((unsigned char)text[i])
+                               || text[i] == '-'))
+                i++;
+            if(islower((unsigned char)text[start])
+               && !type_same_word(ts, text + start, i - start, ea, eb))
+                return 0;
+        } else {
+            i++;
+        }
+    }
+    return 1;
+}
+
+static int
+type_same_constraint(struct type_same *ts, const asn1p_constraint_t *a,
+                     const asn1p_expr_t *ea, const asn1p_constraint_t *b,
+                     const asn1p_expr_t *eb);
+
+/* The member `name` of the type of `e`, or with no name its first one
+ * (the element of a list): what an inner subtype constraint applies to. */
+static const asn1p_expr_t *
+type_same_component(struct type_same *ts, const asn1p_expr_t *e,
+                    const char *name) {
+    const asn1p_expr_t *t = e;
+    for(int depth = 0; t && depth < TYPE_SAME_CHAIN; depth++) {
+        const asn1p_expr_t *m;
+        TQ_FOR(m, &(t->members), next) {
+            if(!name || (m->Identifier && strcmp(m->Identifier, name) == 0))
+                return m;
+        }
+        t = type_same_referred(ts, t);
+    }
+    return e;
+}
+
+/* WITH COMPONENTS: each element names a component, it is not a value. */
+static int
+type_same_components(struct type_same *ts, const asn1p_constraint_t *a,
+                     const asn1p_expr_t *ea, const asn1p_constraint_t *b,
+                     const asn1p_expr_t *eb) {
+    for(unsigned i = 0; i < a->el_count; i++) {
+        const asn1p_constraint_t *na = a->elements[i], *nb = b->elements[i];
+        const char *name = NULL;
+        if(na->type != nb->type || na->presence != nb->presence
+           || na->el_count != nb->el_count || !na->value != !nb->value
+           || (na->value && asn1p_value_compare(na->value, nb->value)))
+            return 0;
+        if(na->value && na->value->type == ATV_REFERENCED) {
+            const asn1p_ref_t *ref = na->value->value.reference;
+            name = ref->components[ref->comp_count - 1].name;
+        }
+        for(unsigned k = 0; k < na->el_count; k++) {
+            if(!type_same_constraint(ts, na->elements[k],
+                                     type_same_component(ts, ea, name),
+                                     nb->elements[k],
+                                     type_same_component(ts, eb, name)))
+                return 0;
+        }
+    }
+    return 1;
+}
+
+static int
+type_same_constraint(struct type_same *ts, const asn1p_constraint_t *a,
+                     const asn1p_expr_t *ea, const asn1p_constraint_t *b,
+                     const asn1p_expr_t *eb) {
+    if(!a || !b) return a == b;
+    if(a->type != b->type || a->presence != b->presence
+       || a->el_count != b->el_count)
+        return 0;
+    if(!type_same_value(ts, a->containedSubtype, ea, b->containedSubtype, eb)
+       || !type_same_value(ts, a->value, ea, b->value, eb)
+       || !type_same_value(ts, a->encoding, ea, b->encoding, eb)
+       || !type_same_value(ts, a->range_start, ea, b->range_start, eb)
+       || !type_same_value(ts, a->range_stop, ea, b->range_stop, eb))
+        return 0;
+    if(a->type == ACT_CT_WCOMPS)
+        return type_same_components(ts, a, ea, b, eb);
+    if(a->type == ACT_CT_WCOMP) {
+        ea = type_same_component(ts, ea, NULL);
+        eb = type_same_component(ts, eb, NULL);
+    }
+    for(unsigned i = 0; i < a->el_count; i++) {
+        /* {Set}{@id}: the @ references name components */
+        if(a->type == ACT_CA_CRC && i > 0) {
+            const asn1p_value_t *va = a->elements[i]->value;
+            const asn1p_value_t *vb = b->elements[i]->value;
+            if(!va != !vb || (va && asn1p_value_compare(va, vb))) return 0;
+        } else if(!type_same_constraint(ts, a->elements[i], ea,
+                                        b->elements[i], eb)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int
+type_same_value(struct type_same *ts, const asn1p_value_t *a,
+                const asn1p_expr_t *ea, const asn1p_value_t *b,
+                const asn1p_expr_t *eb) {
+    if(!a || !b) return a == b;
+    a = type_same_resolve(ts, a, &ea);
+    b = type_same_resolve(ts, b, &eb);
+    if(a->type == ATV_REFERENCED && b->type == ATV_REFERENCED) {
+        /* a value set or an object set, or a name that is not found */
+        const asn1p_expr_t *ta =
+            type_same_lookup(ts, ea, a->value.reference, NULL);
+        const asn1p_expr_t *tb =
+            type_same_lookup(ts, eb, b->value.reference, NULL);
+        if(ta && tb) return type_same_expr(ts, ta, tb);
+        return !ta && !tb && asn1p_value_compare(a, b) == 0;
+    }
+    switch(a->type) {
+    case ATV_TYPE:
+        return b->type == ATV_TYPE
+               && type_same_expr(ts, a->value.v_type, b->value.v_type);
+    case ATV_VALUESET:
+        return b->type == ATV_VALUESET
+               && type_same_constraint(ts, a->value.constraint, ea,
+                                       b->value.constraint, eb);
+    case ATV_CHOICE_IDENTIFIER:
+        return b->type == ATV_CHOICE_IDENTIFIER
+               && strcmp(a->value.choice_identifier.identifier,
+                         b->value.choice_identifier.identifier) == 0
+               && type_same_value(ts, a->value.choice_identifier.value, ea,
+                                  b->value.choice_identifier.value, eb);
+    case ATV_CONTAINING:
+        return b->type == ATV_CONTAINING
+               && type_same_value(ts, a->value.v_value, ea,
+                                  b->value.v_value, eb);
+    case ATV_UNPARSED:
+        return asn1p_value_compare(a, b) == 0
+               && type_same_text(ts, (const char *)a->value.string.buf,
+                                 a->value.string.size, ea, eb);
+    default: {
+        /* NOT-A-NUMBER written twice is one value */
+        int prev = asn1p_value_set_nan_same(1);
+        int same = asn1p_value_compare(a, b) == 0;
+        asn1p_value_set_nan_same(prev);
+        return same;
+    }
+    }
+}
+
+static int
+type_same_string(const char *a, const char *b) {
+    return (!a || !b) ? a == b : strcmp(a, b) == 0;
+}
+
+/* The JSON encoding instructions that apply to the type (X.697) */
+static int
+type_same_jer(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+    if(!type_same_string(a->jer_name, b->jer_name)
+       || a->jer_base64 != b->jer_base64
+       || a->jer_base64_final != b->jer_base64_final
+       || a->jer_unwrapped_final != b->jer_unwrapped_final
+       || a->jer_array_final != b->jer_array_final
+       || a->jer_object_final != b->jer_object_final
+       || !a->jer_text_final != !b->jer_text_final
+       || a->jer_text_count != b->jer_text_count)
+        return 0;
+    for(size_t i = 0; i < a->jer_text_count; i++) {
+        if(!type_same_string(a->jer_text_names[i], b->jer_text_names[i]))
+            return 0;
+    }
+    return 1;
+}
+
+static int
+type_same_tag(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+    int explicit_a, explicit_b;
+    if(a->tag.tag_class != b->tag.tag_class) return 0;
+    if(a->tag.tag_class == TC_NOCLASS) return 1;
+    if(a->tag.tag_value != b->tag.tag_value) return 0;
+    explicit_a = a->tag.tag_mode == TM_EXPLICIT
+                 || (a->tag.tag_mode == TM_DEFAULT
+                     && !(a->module->module_flags
+                          & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)));
+    explicit_b = b->tag.tag_mode == TM_EXPLICIT
+                 || (b->tag.tag_mode == TM_DEFAULT
+                     && !(b->module->module_flags
+                          & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)));
+    return explicit_a == explicit_b;
+}
+
+/* What AUTOMATIC TAGS and EXTENSIBILITY IMPLIED add to the text of a type */
+static int
+type_same_defaults(const asn1p_expr_t *e) {
+    const asn1p_expr_t *m;
+    int tagged = 0, extensible = 0, result = 0;
+    int list = e->expr_type == ASN_CONSTR_SEQUENCE
+               || e->expr_type == ASN_CONSTR_SET
+               || e->expr_type == ASN_CONSTR_CHOICE;
+
+    if(!list && e->expr_type != ASN_BASIC_ENUMERATED) return 0;
+    if(!TQ_FIRST(&e->members)) return 0;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) extensible = 1;
+        else if(m->tag.tag_class != TC_NOCLASS) tagged = 1;
+    }
+    if(list && !tagged && (e->module->module_flags & MSF_AUTOMATIC_TAGS))
+        result |= 1;
+    if(!extensible && (e->module->module_flags & MSF_EXTENSIBILITY_IMPLIED))
+        result |= 2;
+    return result;
+}
+
+static int
+type_same_members(struct type_same *ts, const asn1p_expr_t *a,
+                  const asn1p_expr_t *b) {
+    const asn1p_expr_t *ma = TQ_FIRST(&a->members);
+    const asn1p_expr_t *mb = TQ_FIRST(&b->members);
+
+    for(; ma && mb; ma = TQ_NEXT(ma, next), mb = TQ_NEXT(mb, next)) {
+        /* OPTIONAL and DEFAULT, not how the member is stored */
+        int bits = EM_DEFAULT & ~EM_INDIRECT;
+        if(!type_same_string(ma->Identifier, mb->Identifier)
+           || (ma->marker.flags & bits) != (mb->marker.flags & bits)
+           || !type_same_value(ts, ma->marker.default_value, ma,
+                               mb->marker.default_value, mb)
+           || !type_same_expr(ts, ma, mb))
+            return 0;
+    }
+    return !ma && !mb;
+}
+
+/* The name the parameterization gives to the type of an actual parameter */
+static int
+type_same_actual_name(const char *name) {
+    return strncmp(name, "Actual-", 7) == 0
+           || strncmp(name, "TaggedActual-", 13) == 0;
+}
+
+static int
+type_same_reference(struct type_same *ts, const asn1p_expr_t *a,
+                    const asn1p_expr_t *b) {
+    const asn1p_ref_t *ra = a->reference, *rb = b->reference;
+    const asn1p_expr_t *ta, *tb;
+
+    if(!ra || !rb) return ra == rb;
+    if(ra->comp_count != rb->comp_count) return 0;
+    for(size_t i = 0; i < ra->comp_count; i++) {
+        const char *na = ra->components[i].name, *nb = rb->components[i].name;
+        if(strcmp(na, nb)
+           && !(type_same_actual_name(na) && type_same_actual_name(nb)))
+            return 0;
+    }
+    ta = type_same_referred(ts, a);
+    tb = type_same_referred(ts, b);
+    if(!ta || !tb) return !ta && !tb;
+    return type_same_expr(ts, ta, tb);
+}
+
+static int
+type_same_expr(struct type_same *ts, const asn1p_expr_t *a,
+               const asn1p_expr_t *b) {
+    const asn1p_constraint_t *ca, *cb;
+
+    if(a == b) return 1;
+    if(!a || !b) return 0;
+    for(size_t i = 0; i < ts->seen_count; i++) {
+        if(ts->seen[i].a == a && ts->seen[i].b == b) return 1;
+    }
+    if(ts->seen_count == ts->seen_size) {
+        size_t size = ts->seen_size ? ts->seen_size * 2 : 32;
+        struct type_pair *seen = realloc(ts->seen, size * sizeof(*seen));
+        if(!seen) return 0;
+        ts->seen = seen;
+        ts->seen_size = size;
+    }
+    ts->seen[ts->seen_count].a = a;
+    ts->seen[ts->seen_count].b = b;
+    ts->seen_count++;
+
+    if(a->expr_type != b->expr_type || !type_same_tag(a, b)
+       || !type_same_jer(a, b)
+       || type_same_defaults(a) != type_same_defaults(b))
+        return 0;
+    ca = a->combined_constraints ? a->combined_constraints : a->constraints;
+    cb = b->combined_constraints ? b->combined_constraints : b->constraints;
+    if(!type_same_constraint(ts, ca, a, cb, b)) return 0;
+    if(!type_same_value(ts, a->value, a, b->value, b)) return 0;
+    if(!type_same_reference(ts, a, b)) return 0;
+    /* The actual parameters: two instances of one template */
+    if(!a->rhs_pspecs != !b->rhs_pspecs) return 0;
+    if(a->rhs_pspecs && !type_same_members(ts, a->rhs_pspecs, b->rhs_pspecs))
+        return 0;
+    return type_same_members(ts, a, b);
+}
+
+int
+asn1c_open_type_same(asn1p_t *asn, const asn1p_expr_t *a,
+                     const asn1p_expr_t *b) {
+    const asn1p_constraint_t *ca, *cb;
+    struct type_same ts = { asn, NULL, 0, 0 };
+    int same;
+
+    if(!a || !b || !a->Identifier || !b->Identifier)
+        return 0;
+    /* What is written differently stays apart */
+    if(strcmp(a->Identifier, b->Identifier) != 0)
+        return 0;
+    /* The identifier alone names the template, not its instance. */
+    if(a->rhs_pspecs || b->rhs_pspecs) {
+        if(!a->rhs_pspecs || !b->rhs_pspecs
+           || asn1p_expr_compare(a->rhs_pspecs, b->rhs_pspecs))
+            return 0;
+    }
+    ca = a->combined_constraints ? a->combined_constraints : a->constraints;
+    cb = b->combined_constraints ? b->combined_constraints : b->constraints;
+    if(!ca != !cb) return 0;
+    if(ca && asn1p_constraint_compare(ca, cb)) return 0;
+
+    same = type_same_expr(&ts, a, b);
+    free(ts.seen);
+    return same;
+}
 
 /*
  * Given the table constraint or component relation constraint
@@ -1330,33 +1778,18 @@ ioc_type_is_always_own(const asn1p_expr_t *t) {
 
 /*
  * The cell whose descriptor a constructed type written in an object uses.
- * The open type's union has one member per distinct alternative name (the
- * first object wins, asn1c_lang_C_OpenType), so an identical type written in
- * a later object (same name) shares that member's descriptor; its own index
- * is never defined.
+ * The open type's union has one member per distinct type (the first object
+ * wins, asn1c_lang_C_OpenType), so the same type written in a later object
+ * shares that member's descriptor; its own index is never defined.
  */
-static int
-ioc_cell_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
-    const asn1p_constraint_t *ca, *cb;
-    if(!a || !b || !a->Identifier || !b->Identifier)
-        return 0;
-    if(strcmp(a->Identifier, b->Identifier) != 0)
-        return 0;
-    ca = a->combined_constraints ? a->combined_constraints : a->constraints;
-    cb = b->combined_constraints ? b->combined_constraints : b->constraints;
-    if(!ca && !cb) return 1;
-    if(!ca || !cb) return 0;
-    return asn1p_constraint_compare(ca, cb) == 0;
-}
-
 static const struct asn1p_ioc_cell_s *
-ioc_inline_type_owner(const asn1p_ioc_table_t *ioct, size_t cn,
+ioc_inline_type_owner(asn1p_t *asn, const asn1p_ioc_table_t *ioct, size_t cn,
                       const struct asn1p_ioc_cell_s *cell) {
     for(size_t rn = 0; rn < ioct->rows; rn++) {
         const struct asn1p_ioc_cell_s *c = &ioct->row[rn]->column[cn];
         if(c == cell) break;
         if(c->value && c->value->meta_type == AMT_TYPE
-           && ioc_cell_same(c->value, cell->value))
+           && asn1c_open_type_same(asn, c->value, cell->value))
             return c;
     }
     return cell;
@@ -1925,7 +2358,7 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
                      || v->meta_type == AMT_TYPEREF)) {
                 int keep = v->meta_type == AMT_TYPE
                            && ioc_type_is_always_own(v)
-                           && ioc_inline_type_owner(ioc_tao.ioct, cn,
+                           && ioc_inline_type_owner(arg->asn, ioc_tao.ioct, cn,
                                                     &row->column[cn])
                                   == &row->column[cn];
                 OUT("%s asn_TYPE_descriptor_t asn_DEF_%s_%d;\n",
@@ -1971,7 +2404,7 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
         for(size_t cn = 0; cn < row->columns; cn++) {
             if(rn || cn) OUT(",\n");
             emit_ioc_cell(arg, &row->column[cn],
-                          ioc_inline_type_owner(ioc_tao.ioct, cn,
+                          ioc_inline_type_owner(arg->asn, ioc_tao.ioct, cn,
                                                 &row->column[cn]),
                           table, cn, rn);
         }

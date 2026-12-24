@@ -48,6 +48,11 @@ void asn1c_gdef_object_types(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao);
 int asn1c_open_alt_is_pointer(arg_t *arg, asn1p_expr_t *holder,
     asn1p_expr_t *alt);
 
+/* Do the types `a` and `b` of two objects of a set mean the same? Only then
+ * do they share one alternative of the open type. */
+int asn1c_open_type_same(asn1p_t *asn, const asn1p_expr_t *a,
+    const asn1p_expr_t *b);
+
 /* X.681 9.7 for the SEQUENCE, SET, CHOICE, SEQUENCE OF, SET OF ids of a set */
 int asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset);
 

@@ -719,10 +719,14 @@ _objset_table_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     if(!r->ioc_table || r->ioc_table->state != 2) {
         if(r->meta_type == AMT_VALUESET || r->meta_type == AMT_VALUE) {
             arg->expr = r;
-            if(r->module) arg->mod = r->module;
-            (void)asn1f_parse_class_object(arg);
+            /* An object of another module: its text is read with the names
+             * of that module (X.680 9.1), not with those of the set's */
+            if(r->module && r->module != saved_mod) {
+                (void)WITH_MODULE(r->module, asn1f_parse_class_object(arg));
+            } else {
+                (void)asn1f_parse_class_object(arg);
+            }
             arg->expr = saved_expr;
-            arg->mod = saved_mod;
         }
     }
     rclass = asn1f_find_terminal_type(arg, r);

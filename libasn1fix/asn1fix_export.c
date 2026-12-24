@@ -45,10 +45,40 @@ asn1f_lookup_module_ex(asn1p_t *asn, const char *module_name,
     return asn1f_lookup_module(&arg, module_name, oid);
 }
 
+/*
+ * A reference is read with the names of the module it is written in
+ * (X.680 9.1). A caller that walks the types of one module can reach a type
+ * that another module writes (an object's type, an imported type's member):
+ * its namespace gives way to that module's. Returns the namespace to free,
+ * or NULL when `ns` is the one to use.
+ */
+static asn1_namespace_t *
+other_module_namespace(const asn1_namespace_t *ns, const asn1p_expr_t *expr) {
+    if(!ns || !ns->elements_count || !expr->module) return NULL;
+    /* The names that parameterization gives to actual parameters are
+     * numbered in each module: left as they are (KNOWN-ISSUES) */
+    if(expr->reference && expr->reference->comp_count) {
+        const char *name = expr->reference->components[0].name;
+        if(strncmp(name, "Actual-", 7) == 0
+           || strncmp(name, "TaggedActual-", 13) == 0)
+            return NULL;
+    }
+    /* Only a namespace of modules alone: not one that binds parameters */
+    for(size_t i = 0; i < ns->elements_count; i++) {
+        if(ns->elements[i].selector != NAM_SPACE) return NULL;
+    }
+    /* the module of the namespace comes after the standard ones */
+    if(ns->elements[ns->elements_count - 1].u.space.module == expr->module)
+        return NULL;
+    return asn1_namespace_new_from_module(expr->module, 1);
+}
+
 asn1p_expr_t *
 asn1f_lookup_symbol_ex(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *expr,
                        const asn1p_ref_t *ref) {
     arg_t arg;
+    asn1_namespace_t *own;
+    asn1p_expr_t *found;
 
     memset(&arg, 0, sizeof(arg));
 
@@ -59,7 +89,11 @@ asn1f_lookup_symbol_ex(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *expr,
     arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
     arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
 
-    return asn1f_lookup_symbol(&arg, expr->rhs_pspecs, ref);
+    own = other_module_namespace(ns, expr);
+    if(own) arg.ns = own;
+    found = asn1f_lookup_symbol(&arg, expr->rhs_pspecs, ref);
+    if(own) asn1_namespace_free(own);
+    return found;
 }
 
 asn1p_expr_t *
@@ -87,6 +121,8 @@ asn1p_expr_t *
 asn1f_find_terminal_type_ex(asn1p_t *asn, asn1_namespace_t *ns,
                             asn1p_expr_t *expr) {
     arg_t arg;
+    asn1_namespace_t *own;
+    asn1p_expr_t *found;
 
     memset(&arg, 0, sizeof(arg));
 
@@ -97,7 +133,11 @@ asn1f_find_terminal_type_ex(asn1p_t *asn, asn1_namespace_t *ns,
     arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
     arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
 
-    return asn1f_find_terminal_type(&arg, expr);
+    own = other_module_namespace(ns, expr);
+    if(own) arg.ns = own;
+    found = asn1f_find_terminal_type(&arg, expr);
+    if(own) asn1_namespace_free(own);
+    return found;
 }
 
 asn1p_expr_t *

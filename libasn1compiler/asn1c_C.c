@@ -65,7 +65,7 @@ static const asn1p_expr_t *predefined_copy;
 static asn1p_expr_t *predefined_member;
 static asn1p_expr_t *table_check_holder(arg_t *arg, asn1p_expr_t *expr);
 static void emit_table_key_function(arg_t *arg, const char *name,
-    const char *suffix, int is_member, const char *base_fn,
+    const char *suffix, int member_index, const char *base_fn,
     asn1p_expr_t *objset, ssize_t key_column);
 static int asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of);
 static int asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc, const char *column_name);
@@ -2350,26 +2350,6 @@ open_type_alt_make_unique(const arg_t *arg, asn1p_expr_t *alt) {
 	free(nodes);
 }
 
-static int
-open_type_cell_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
-    const asn1p_constraint_t *ca, *cb;
-    if(!a || !b || !a->Identifier || !b->Identifier)
-        return 0;
-    if(strcmp(a->Identifier, b->Identifier) != 0)
-        return 0;
-    /* The identifier alone names the template, not its instance. */
-    if(a->rhs_pspecs || b->rhs_pspecs) {
-        if(!a->rhs_pspecs || !b->rhs_pspecs
-           || asn1p_expr_compare(a->rhs_pspecs, b->rhs_pspecs))
-            return 0;
-    }
-    ca = a->combined_constraints ? a->combined_constraints : a->constraints;
-    cb = b->combined_constraints ? b->combined_constraints : b->constraints;
-    if(!ca && !cb) return 1;
-    if(!ca || !cb) return 0;
-    return asn1p_constraint_compare(ca, cb) == 0;
-}
-
 static void
 open_type_disambiguate_id(asn1p_expr_t *choice, asn1p_expr_t *m) {
     if(!m->Identifier || !asn1p_lookup_child(choice, m->Identifier))
@@ -2429,7 +2409,8 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
         for(prev = 0; prev < row; prev++) {
             struct asn1p_ioc_cell_s *pcell =
                 &opt_ioc->ioct->row[prev]->column[column_index];
-            if(pcell->value && open_type_cell_same(pcell->value, cell->value))
+            if(pcell->value && asn1c_open_type_same(arg->asn, pcell->value,
+                                        cell->value))
                 break;
         }
         if(prev < row) {
@@ -3434,7 +3415,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 				free(pname);
 				return -1;
 			}
-			emit_table_key_function(arg, p, "_constraint", 0, vname,
+			emit_table_key_function(arg, p, "_constraint", -1, vname,
 				table_check_tao.objset, table_check_column);
 			free(vname);
 		} else if(tchain) {
@@ -9320,7 +9301,8 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
  * distinct type, rows without one skipped). <T>_PR_unknown is one more.
  */
 static int
-open_type_alt_count(const asn1c_ioc_table_and_objset_t *opt_ioc,
+open_type_alt_count(asn1p_t *asn,
+                    const asn1c_ioc_table_and_objset_t *opt_ioc,
                     size_t column) {
     int n = 0;
     for(size_t row = 0; row < opt_ioc->ioct->rows; row++) {
@@ -9330,7 +9312,7 @@ open_type_alt_count(const asn1c_ioc_table_and_objset_t *opt_ioc,
         for(prev = 0; prev < row; prev++) {
             const asn1p_expr_t *pv =
                 opt_ioc->ioct->row[prev]->column[column].value;
-            if(pv && open_type_cell_same(pv, v)) break;
+            if(pv && asn1c_open_type_same(asn, pv, v)) break;
         }
         if(prev == row) n++;
     }
@@ -10601,7 +10583,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 	    if (rowCheck->column[for_column].value == NULL) {
 	      continue;
 	    } else {
-	      if (open_type_cell_same(rowBase->column[for_column].value,
+	      if (asn1c_open_type_same(arg->asn,
+				      rowBase->column[for_column].value,
 				      rowCheck->column[for_column].value)) {
 		hasDuplicatedVariable = 1;
 		break;
@@ -10655,7 +10638,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 	for(prev = 0; prev < row; prev++) {
 	  struct asn1p_ioc_cell_s *pcell =
 	    &opt_ioc->ioct->row[prev]->column[for_column];
-	  if(pcell->value && open_type_cell_same(pcell->value, cell->value)) {
+	  if(pcell->value && asn1c_open_type_same(arg->asn, pcell->value,
+                                        cell->value)) {
 	    row_alts[row] = row_alts[prev];
 	    break;
 	  }
@@ -10787,7 +10771,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("}\n");
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
-          open_type_alt_count(opt_ioc, (size_t)for_column),
+          open_type_alt_count(arg->asn, opt_ioc, (size_t)for_column),
           opt_ioc->objset->Identifier, sel_cmp, constraining_memb);
 
       OUT("\n");
@@ -10915,7 +10899,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("}\n");
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
-          open_type_alt_count(opt_ioc, (size_t)for_column),
+          open_type_alt_count(arg->asn, opt_ioc, (size_t)for_column),
           opt_ioc->objset->Identifier, sel_cmp, constraining_memb);
 
 
@@ -11127,13 +11111,13 @@ table_draw_holder(arg_t *arg, asn1p_expr_t *expr,
  * object set: a simple table constraint (X.682 10.3-10.6) restricts it to
  * the values of the column. A value is not refused while some object of the
  * set has no value in the column (it may have this one). The function is
- * memb_<name>_key_<index> for a component (is_member), else <name>_constraint
+ * memb_<name>_key_<member_index> for a component, else (-1) <name>_constraint
  * (external). The same code checks a component of a SEQUENCE, SET or CHOICE,
  * the element of a SEQUENCE OF or SET OF and a defined type.
  */
 static void
 emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
-                        int is_member, const char *base_fn,
+                        int member_index, const char *base_fn,
                         asn1p_expr_t *objset, ssize_t key_column) {
 	char setid[256];
 	char nm[300];
@@ -11142,10 +11126,10 @@ emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
 	name = nm;
 	strncpy(setid, MKID(objset), sizeof(setid) - 1);
 	setid[sizeof(setid) - 1] = '\0';
-	if(is_member) {
+	if(member_index >= 0) {
 		OUT("static int\n");
 		OUT("memb_%s%s_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
-			name, suffix, arg->expr->_type_unique_index);
+			name, suffix, member_index);
 	} else {
 		OUT("int\n");
 		OUT("%s%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
@@ -11645,8 +11629,8 @@ selector:
 		const char *mp = member_name_again(arg, expr);
 		snprintf(vname, sizeof(vname), "memb_%s_constraint_%d", mp,
 			memb_name_index(arg, expr));
-		emit_table_key_function(arg, mp, "_key", 1, vname, key_ioc->objset,
-			key_column);
+		emit_table_key_function(arg, mp, "_key", memb_name_index(arg, expr),
+			vname, key_ioc->objset, key_column);
 	}
 
 tables:

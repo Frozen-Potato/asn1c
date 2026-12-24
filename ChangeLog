@@ -1,4 +1,16 @@
 0.9.31-go.31:
+    * Fixed (WIRE CHANGE): a type written in an object of another module than
+      the object set's was read with the names of the set's module, so a value
+      reference such as `max` in `INTEGER (0..max)`, or a type reference,
+      could mean another value or type. And two objects of a set whose types
+      have the same text but not the same meaning (constraints, tags, DEFAULTs,
+      members) shared one alternative of the open type: the second object's
+      values were held, checked and PER / OER encoded as the first's. Each
+      type is now read in the module that writes it and gets an alternative of
+      its own, named with `_2`, `_3` as before. The first keeps its name.
+      Also fixed: an alternative could refer to a missing key function
+      (`memb_i_key_1000000` undeclared) when two alternatives had a nested
+      open type (KNOWN-ISSUES row 601). Test: check-1940, e2e 1940_openmod.
     * Fixed: a UPER or APER message of one octet could make the decoder
       allocate millions of elements (nested lists of a fixed size whose
       elements take no bit, such as NULL; also a few octets of a string over a

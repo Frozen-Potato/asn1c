@@ -1,0 +1,77 @@
+-- OK: Everything is fine
+
+-- Objects of one set whose types are written with the same text in modules
+-- that give its names different meanings (X.680 9.1): each type is read in
+-- the module that writes it, and each gets an alternative of the open type.
+
+ModuleOpenTypeObjectModule
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 1940 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS
+	CLASSX, obj-b, obj-seq-b, obj-oct-b, obj-enum-b, obj-nest-b
+		FROM ModuleOpenTypeObjectModuleB
+	obj-tag-c
+		FROM ModuleOpenTypeObjectModuleC;
+
+max INTEGER ::= 7
+T ::= INTEGER (0..3)
+
+Inner CLASSX ::= { { ID 10 TYPE INTEGER (0..max) } }
+
+obj-a CLASSX ::= { ID 1 TYPE INTEGER (0..max) }
+obj-seq-a CLASSX ::= { ID 4 TYPE SEQUENCE { a INTEGER (0..max), t T } }
+obj-oct-a CLASSX ::= { ID 5 TYPE OCTET STRING (SIZE(1..max)) }
+obj-enum-a CLASSX ::= { ID 7 TYPE ENUMERATED { x, y(max) } }
+obj-tag-a CLASSX ::= { ID 11 TYPE SEQUENCE { n INTEGER, f BOOLEAN } }
+obj-nest-a CLASSX ::= { ID 13 TYPE SEQUENCE {
+	i CLASSX.&id({Inner}), w CLASSX.&Type({Inner}{@.i}) } }
+-- the same as obj-a: one alternative
+obj-again CLASSX ::= { ID 15 TYPE INTEGER (0..max) }
+
+Set CLASSX ::= { obj-a | obj-b | obj-seq-b | obj-seq-a | obj-oct-a
+	| obj-oct-b | obj-enum-a | obj-enum-b | obj-tag-a | obj-tag-c
+	| obj-nest-a | obj-nest-b | obj-again }
+
+PDU ::= SEQUENCE {
+	id	CLASSX.&id({Set}),
+	v	CLASSX.&Type({Set}{@id})
+}
+
+END
+
+ModuleOpenTypeObjectModuleB
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 1940 2 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+max INTEGER ::= 1000
+T ::= INTEGER (0..100000)
+
+CLASSX ::= CLASS {
+	&id	INTEGER UNIQUE,
+	&Type
+} WITH SYNTAX { ID &id TYPE &Type }
+
+Inner CLASSX ::= { { ID 10 TYPE INTEGER (0..max) } }
+
+obj-b CLASSX ::= { ID 2 TYPE INTEGER (0..max) }
+obj-seq-b CLASSX ::= { ID 3 TYPE SEQUENCE { a INTEGER (0..max), t T } }
+obj-oct-b CLASSX ::= { ID 6 TYPE OCTET STRING (SIZE(1..max)) }
+obj-enum-b CLASSX ::= { ID 8 TYPE ENUMERATED { x, y(max) } }
+obj-nest-b CLASSX ::= { ID 14 TYPE SEQUENCE {
+	i CLASSX.&id({Inner}), w CLASSX.&Type({Inner}{@.i}) } }
+
+END
+
+ModuleOpenTypeObjectModuleC
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 1940 3 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+IMPORTS CLASSX FROM ModuleOpenTypeObjectModuleB;
+
+obj-tag-c CLASSX ::= { ID 12 TYPE SEQUENCE { n INTEGER, f BOOLEAN } }
+
+END

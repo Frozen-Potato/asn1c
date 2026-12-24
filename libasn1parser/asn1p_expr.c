@@ -16,6 +16,7 @@ asn1p_expr_set_source(asn1p_expr_t *expr, asn1p_module_t *module, int lineno) {
         expr->_lineno = lineno;
         asn1p_ref_set_source(expr->reference, module, lineno);
         asn1p_value_set_source(expr->value, module, lineno);
+        asn1p_value_set_source(expr->marker.default_value, module, lineno);
         asn1p_constraint_set_source(expr->constraints, module, lineno);
         asn1p_constraint_set_source(expr->combined_constraints, module, lineno);
         asn1p_expr_set_source(expr->rhs_pspecs, module, lineno);
