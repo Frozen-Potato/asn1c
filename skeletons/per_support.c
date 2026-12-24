@@ -6,6 +6,34 @@
 #include <asn_internal.h>
 #include <per_support.h>
 
+int
+asn__per_zero_bits_take(asn_per_data_t *pd, size_t n) {
+    const size_t size_max = ~(size_t)0;
+    asn_per_zero_bits_t *zb = pd->zero_bits;
+    size_t position;
+    size_t limit;
+
+    if(!zb) return 0;
+
+    /* The furthest position: an open type set aside is decoded after what
+     * follows it, and that has been counted already */
+    position = pd->moved_before + pd->moved;
+    if(position > zb->bits) zb->bits = position;
+
+    if(zb->bits > (size_max - ASN__PER_ZERO_BITS_BASE)
+                      / ASN__PER_ZERO_BITS_PER_BIT) {
+        limit = size_max;
+    } else {
+        limit = ASN__PER_ZERO_BITS_BASE + ASN__PER_ZERO_BITS_PER_BIT * zb->bits;
+    }
+
+    /* The count never exceeds the limit, which never decreases */
+    if(n > limit - zb->count) return -1;
+    zb->count += n;
+
+    return 0;
+}
+
 /*
  * X.691-201508 #10.9 General rules for encoding a length determinant.
  * Get the optionally constrained length "n" from the stream.

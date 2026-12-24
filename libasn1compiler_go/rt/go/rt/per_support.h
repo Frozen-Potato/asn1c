@@ -46,6 +46,20 @@ typedef struct asn_per_constraints_s {
 
 /* Temporary compatibility layer. Will get removed. */
 typedef struct asn_bit_data_s asn_per_data_t;
+
+/*
+ * A message of b bits may hold ASN__PER_ZERO_BITS_BASE
+ * + ASN__PER_ZERO_BITS_PER_BIT * b elements that take no bit of it.
+ */
+#define ASN__PER_ZERO_BITS_BASE    10000
+#define ASN__PER_ZERO_BITS_PER_BIT 200
+
+/*
+ * Count (n) more elements that take no bit.
+ * RETURN VALUES:
+ *  0: within the limit of the message; -1: over it.
+ */
+int asn__per_zero_bits_take(asn_per_data_t *pd, size_t n);
 #define per_get_few_bits(data, bits)   asn_get_few_bits(data, bits)
 #define per_get_undo(data, bits)   asn_get_undo(data, bits)
 #define per_get_many_bits(data, dst, align, bits) \

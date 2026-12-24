@@ -47,6 +47,7 @@ uper_decode(const asn_codec_ctx_t *opt_codec_ctx,
     asn_codec_ctx_t s_codec_ctx;
 	asn_dec_rval_t rval;
 	asn_per_data_t pd;
+	asn_per_zero_bits_t zero_bits = {0, 0};
 
 	if(skip_bits < 0 || skip_bits > 7
 	|| unused_bits < 0 || unused_bits > 7
@@ -74,6 +75,7 @@ uper_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	pd.buffer = (const uint8_t *)buffer;
 	pd.nboff = skip_bits;
 	pd.nbits = 8 * size - unused_bits; /* 8 is CHAR_BIT from <limits.h> */
+	pd.zero_bits = &zero_bits;
 	if(pd.nboff > pd.nbits)
 		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, &pd);
 
@@ -137,6 +139,7 @@ aper_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_codec_ctx_t s_codec_ctx;
 	asn_dec_rval_t rval;
 	asn_per_data_t pd;
+	asn_per_zero_bits_t zero_bits = {0, 0};
 
 	if(skip_bits < 0 || skip_bits > 7
 		|| unused_bits < 0 || unused_bits > 7
@@ -164,6 +167,7 @@ aper_decode(const asn_codec_ctx_t *opt_codec_ctx,
 	pd.buffer = (const uint8_t *)buffer;
 	pd.nboff = skip_bits;
 	pd.nbits = 8 * size - unused_bits; /* 8 is CHAR_BIT from <limits.h> */
+	pd.zero_bits = &zero_bits;
 	if(pd.nboff > pd.nbits)
 		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, &pd);
 

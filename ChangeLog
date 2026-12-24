@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Fixed: a UPER or APER message of one octet could make the decoder
+      allocate millions of elements (nested lists of a fixed size whose
+      elements take no bit, such as NULL; also a few octets of a string over a
+      one-character alphabet in UPER). A message of b bits may now hold
+      10000 + 200 * b such elements, counted for the message as a whole,
+      through open types too (32 octets of such characters count as one
+      element); a larger one is refused (ASN_DDR_LENGTH). The limit of 200
+      per list stays. No encoding changes (KNOWN-ISSUES rows 634, 653).
+      Test: check-1930.
     * Fixed (WIRE CHANGE): canonical XER wrote an element with an empty value
       as a pair of tags, `<z></z>`; X.693 9.1.4 requires the empty-element
       tag `<z/>`. This concerns NULL, empty strings, empty SEQUENCE OF and

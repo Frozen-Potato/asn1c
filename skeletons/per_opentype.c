@@ -113,6 +113,9 @@ uper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 	memset(&spd, 0, sizeof(spd));
 	spd.buffer = buf;
 	spd.nbits = bufLen << 3;
+	/* The same message: its count, and the bits read before these octets */
+	spd.zero_bits = pd->zero_bits;
+	spd.moved_before = pd->moved_before + pd->moved - (bufLen << 3);
 
 	ASN_DEBUG_INDENT_ADD(+4);
 	rv = td->op->uper_decoder(ctx, td, constraints, sptr, &spd);
@@ -446,6 +449,9 @@ aper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 	memset(&spd, 0, sizeof(spd));
 	spd.buffer = buf;
 	spd.nbits = bufLen << 3;
+	/* The same message: its count, and the bits read before these octets */
+	spd.zero_bits = pd->zero_bits;
+	spd.moved_before = pd->moved_before + pd->moved - (bufLen << 3);
 
 	ASN_DEBUG_INDENT_ADD(+4);
 	rv = td->op->aper_decoder(ctx, td, constraints, sptr, &spd);

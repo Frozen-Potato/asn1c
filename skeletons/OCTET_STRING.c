@@ -1433,6 +1433,11 @@ OCTET_STRING_per_get_characters(asn_per_data_t *po, uint8_t *buf,
 	ASN_DEBUG("Expanding %d characters into (%ld..%ld):%d",
 		(int)units, lb, ub, unit_bits);
 
+    /* The characters of a one-character alphabet take no bit: count the
+     * octets they make, 32 as one element, against the message's limit */
+    if(unit_bits == 0 && asn__per_zero_bits_take(po, units * bpc / 32))
+        return 2;
+
 	/* X.691: 27.5.4 */
     if(OCTET_STRING__ub_fits_unit(ub, unit_bits)) {
 		/* Decode without translation */
@@ -1665,6 +1670,7 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			ret = OCTET_STRING_per_get_characters(pd, st->buf,
 				csiz->upper_bound, bpc, unit_bits,
 				cval->lower_bound, cval->upper_bound, pc);
+			if(ret == 2) RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 			if(ret > 0) RETURN_DIAG(ASN_DDR_INT_RANGE, RC_FAIL);
 		} else {
 			ASN_DEBUG("Encoding BIT STRING size %ld",
@@ -1702,6 +1708,7 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         ret = OCTET_STRING_per_get_characters(pd, &st->buf[st->size], raw_len,
                                               bpc, unit_bits, cval->lower_bound,
                                               cval->upper_bound, pc);
+        if(ret == 2) RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
         if(ret > 0) RETURN_DIAG(ASN_DDR_INT_RANGE, RC_FAIL);
 		if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		st->size += len_bytes;
@@ -1988,6 +1995,7 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			ret = OCTET_STRING_per_get_characters(pd, st->buf,
 				csiz->upper_bound, bpc, unit_bits,
 				cval->lower_bound, cval->upper_bound, pc);
+			if(ret == 2) RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 			if(ret > 0) RETURN_DIAG(ASN_DDR_INT_RANGE, RC_FAIL);
 		} else {
 			ASN_DEBUG("Decoding BIT STRING size %ld",
@@ -2058,6 +2066,7 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			ret = OCTET_STRING_per_get_characters(pd,
 				&st->buf[st->size], raw_len, bpc, unit_bits,
 				cval->lower_bound, cval->upper_bound, pc);
+			if(ret == 2) RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 			if(ret > 0) RETURN_DIAG(ASN_DDR_INT_RANGE, RC_FAIL);
 		} else {
 			ret = per_get_many_bits(pd, &st->buf[st->size],

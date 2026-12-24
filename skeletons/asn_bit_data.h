@@ -12,6 +12,17 @@ extern "C" {
 #endif
 
 /*
+ * Elements of a PER message that take no bit of it (of a list of NULL, or
+ * characters of a one-character alphabet) are counted for the message as a
+ * whole, so that a short message cannot make the decoder allocate without
+ * bound. One such structure serves all the bit data of a message.
+ */
+typedef struct asn_per_zero_bits_s {
+  size_t count;   /* Elements counted */
+  size_t bits;    /* Furthest bit position of the message seen */
+} asn_per_zero_bits_t;
+
+/*
  * This structure describes a position inside an incoming PER bit stream.
  */
 typedef struct asn_bit_data_s {
@@ -21,6 +32,8 @@ typedef struct asn_bit_data_s {
          size_t  moved;   /* Number of bits moved through this bit stream */
   int (*refill)(struct asn_bit_data_s *);
   void *refill_key;
+  asn_per_zero_bits_t *zero_bits;  /* Of the message, or NULL: not counted */
+         size_t  moved_before;  /* Bits of the message before this stream */
 } asn_bit_data_t;
 
 /*

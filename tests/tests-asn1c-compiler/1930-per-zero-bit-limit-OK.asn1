@@ -1,0 +1,66 @@
+
+-- OK: Everything is fine
+
+-- Values that take no bit of a PER message: nested lists of them multiply,
+-- and the PER decoders limit their number for the message as a whole.
+
+ModulePerZeroBitLimit
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 1930 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Nest2 ::= SEQUENCE (SIZE(200)) OF SEQUENCE (SIZE(200)) OF NULL
+Nest3 ::= SEQUENCE (SIZE(200)) OF Nest2
+Nest4 ::= SEQUENCE (SIZE(200)) OF Nest3
+Single ::= SEQUENCE (SIZE(200)) OF NULL
+TooLong ::= SEQUENCE (SIZE(201)) OF NULL
+
+Integers ::= SEQUENCE (SIZE(200)) OF SEQUENCE (SIZE(200)) OF INTEGER (5..5)
+Constant ::= SEQUENCE {
+	a NULL, b INTEGER (1..1), c ENUMERATED { z }, d NULL
+}
+Constants ::= SEQUENCE (SIZE(200)) OF SEQUENCE (SIZE(200)) OF Constant
+EmptyLists ::= SEQUENCE (SIZE(200)) OF
+	SEQUENCE (SIZE(200)) OF SEQUENCE (SIZE(0)) OF NULL
+
+OneChoice ::= CHOICE { a Nest3 }
+ExtChoice ::= CHOICE { x BOOLEAN, ..., a Nest3 }
+Addition ::= SEQUENCE { x BOOLEAN, ..., e Nest3 }
+Group ::= SEQUENCE { x BOOLEAN, ..., [[ e Nest3 ]] }
+
+Wide ::= SEQUENCE (SIZE(100)) OF SEQUENCE (SIZE(100)) OF NULL
+Mid ::= SEQUENCE (SIZE(25)) OF SEQUENCE (SIZE(200)) OF NULL
+
+FRAME ::= CLASS {
+	&id INTEGER UNIQUE,
+	&Type
+} WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+FrameSet FRAME ::= {
+	{ Wide IDENTIFIED BY 1 } |
+	{ Nest3 IDENTIFIED BY 2 } |
+	{ Mid IDENTIFIED BY 3 }
+}
+
+Frame ::= SEQUENCE {
+	id FRAME.&id ({FrameSet}),
+	value FRAME.&Type ({FrameSet}{@id})
+}
+Frames ::= SEQUENCE OF Frame
+
+Row ::= SEQUENCE { x BOOLEAN, n SEQUENCE (SIZE(200)) OF NULL }
+Rows ::= SEQUENCE OF Row
+
+-- The open type is decoded after the rows that follow it.
+Message ::= SEQUENCE {
+	id FRAME.&id ({FrameSet}),
+	value FRAME.&Type ({FrameSet}{@id}),
+	rows Rows
+}
+
+-- The characters of a one-character alphabet take no bit in UNALIGNED PER
+Letters ::= IA5String (FROM("A"))
+Blocks ::= SEQUENCE (SIZE(200)) OF IA5String (SIZE(60000)) (FROM("A"))
+
+END
