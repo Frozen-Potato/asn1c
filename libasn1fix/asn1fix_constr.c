@@ -169,6 +169,69 @@ _asn1f_number_copied(arg_t *arg) {
 	return r_value;
 }
 
+/*
+ * The components of a SEQUENCE or SET, those of its [[ ]] groups among them,
+ * one after another: the one which follows v, or the first one.
+ */
+static asn1p_expr_t *
+_asn1f_next_component(const asn1p_expr_t *list, asn1p_expr_t *v) {
+	if(v && v->parent_expr != list) {	/* In a group */
+		asn1p_expr_t *next = TQ_NEXT(v, next);
+		if(next) return next;
+		v = TQ_NEXT(v->parent_expr, next);
+	} else if(v) {
+		v = TQ_NEXT(v, next);
+	} else {
+		v = TQ_FIRST(&list->members);
+	}
+
+	while(v && asn1f_is_ext_group(v) && TQ_FIRST(&v->members) == NULL)
+		v = TQ_NEXT(v, next);
+	if(v && asn1f_is_ext_group(v))
+		return TQ_FIRST(&v->members);
+
+	return v;
+}
+
+/*
+ * The identifiers of the components, together with those which COMPONENTS OF
+ * has copied, shall all be distinct (X.680 25.14, 27). Those written are
+ * checked before the replacement; only a pair with a copy is reported here.
+ */
+static int
+_asn1f_check_copied_identifiers(arg_t *arg, const asn1p_expr_t *list) {
+	genhash_t *seen = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+	asn1p_expr_t *v;
+	int r_value = 0;
+
+	if(!seen) return -1;
+
+	for(v = _asn1f_next_component(list, NULL); v;
+	    v = _asn1f_next_component(list, v)) {
+		asn1p_expr_t *first;
+
+		if(!v->Identifier || v->expr_type == A1TC_EXTENSIBLE)
+			continue;
+		first = genhash_get(seen, v->Identifier);
+		if(!first) {
+			if(genhash_add(seen, v->Identifier, v)) {
+				r_value = -1;
+				break;
+			}
+		} else if((first->_mark | v->_mark) & TM_FROM_COMPONENTS_OF) {
+			FATAL("Clash detected: \"%s\" at line %d has similar "
+				"identifier with \"%s\" at line %d "
+				"(COMPONENTS OF, X.680 25.14)",
+				first->Identifier, first->_lineno,
+				v->Identifier, v->_lineno);
+			r_value = -1;
+		}
+	}
+
+	genhash_destroy(seen);
+	return r_value;
+}
+
 int
 asn1f_pull_components_of(arg_t *arg) {
 	TQ_HEAD(asn1p_expr_t) list;
@@ -176,6 +239,7 @@ asn1f_pull_components_of(arg_t *arg) {
 	asn1p_expr_t *memb;
 	int r_value = 0;
 	int nested = 0;	/* Replacements made after meeting a nested one */
+	int replaced = 0;
 
 	switch(expr->expr_type) {
 	case ASN_CONSTR_SEQUENCE:
@@ -287,16 +351,23 @@ asn1f_pull_components_of(arg_t *arg) {
 		TQ_FOR(memb, &(coft->members), next) {
 			/* The place of COMPONENTS OF decides, not the clone's */
 			memb->_mark = (memb->_mark & ~TM_TAILROOT) | tailroot;
+			memb->_mark |= TM_FROM_COMPONENTS_OF;
 			memb->parent_expr = expr;
 		}
 		TQ_CONCAT(&(coft->members), &(expr->members), next);
 		TQ_MOVE(&(expr->members), &(coft->members));
 
 		asn1p_expr_free(coft);	/* Remove wrapper */
+		replaced = 1;
 	}
 
 	/* Move the stuff back */
 	TQ_MOVE(&(expr->members), &list);
+
+	/* A [[ ]] group adds to the components of the type which holds it */
+	if(replaced && _asn1f_check_copied_identifiers(arg,
+			asn1f_is_ext_group(expr) ? expr->parent_expr : expr))
+		r_value = -1;
 
 	return r_value;
 }

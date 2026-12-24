@@ -2551,7 +2551,7 @@ _asn1f_parse_class_object_data(arg_t *arg, asn1p_expr_t *eclass,
 					return -1;
 				}
 			} else if(!next_literal) {
-				p += (bend - p);
+				p = bend;	/* the rest of the setting */
 			} else {
 				p = (uint8_t *)(uintptr_t)_asn1f_find_literal(buf, bend,
 						next_literal->content.token);

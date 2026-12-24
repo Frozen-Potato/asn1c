@@ -1,4 +1,13 @@
 0.9.31-go.31:
+    * Fixed: identifiers which COMPONENTS OF makes occur twice were accepted
+      and gave C code with duplicate members. They are now refused with both
+      lines (X.680 25.14; KNOWN-ISSUES row 682). Test: check-2011.
+    * Fixed: a comma inside a comment of a braced SEQUENCE OF or SET OF value
+      was counted as another element by the SIZE check (KNOWN-ISSUES row
+      683). Test: check-2011.
+    * Fixed: undefined behaviour in the reading of information objects
+      (arithmetic on a null pointer), which clang -fsanitize=pointer-overflow
+      reports (KNOWN-ISSUES row 680).
     * WIRE CHANGE. Fixed: COMPONENTS OF did not take the tagging of the module
       in which the copied components are written (X.680 31.2.7, 25.4) when
       the referenced type had not been processed yet, that is, when it was

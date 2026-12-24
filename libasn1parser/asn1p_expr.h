@@ -307,6 +307,8 @@ typedef struct asn1p_expr_s {
 	  , TM_INSTANCE_OF = (1<<16) /* A SEQUENCE made from INSTANCE OF
 				    * (X.681 C.7): UNIVERSAL 8, and no
 				    * "..." of EXTENSIBILITY IMPLIED */
+	  , TM_FROM_COMPONENTS_OF = (1<<17) /* A component which
+				    * COMPONENTS OF has copied */
 	} _mark;
 
 	/*

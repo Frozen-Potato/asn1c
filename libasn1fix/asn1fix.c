@@ -1740,6 +1740,8 @@ default_utf8_chars(const asn1p_value_t *dv) {
 	return n;
 }
 
+static const char *skip_value_space(const char *, const char *);
+
 /*
  * The number of component values of a SEQUENCE OF / SET OF DEFAULT written
  * in braces: the top-level comma separated items (not inside quotes, braces
@@ -1761,6 +1763,10 @@ default_brace_count(const asn1p_value_t *dv) {
 	for(p++, e--; p < e; p++) {
 		if(instr) { if(*p == '"') instr = 0; continue; }
 		if(inq) { if(*p == '\'') inq = 0; continue; }
+		/* A comment separates, a comma in it does not (X.680 12.6) */
+		const uint8_t *next = (const uint8_t *)skip_value_space(
+			(const char *)p, (const char *)e);
+		if(next != p) { p = next - 1; continue; }
 		if(*p == '"') { instr = 1; any = 1; }
 		else if(*p == '\'') { inq = 1; any = 1; }
 		else if(*p == '{' || *p == '(' || *p == '[') { depth++; any = 1; }
