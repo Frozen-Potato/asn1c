@@ -623,11 +623,15 @@ asn_GT_is_minus_one(const struct tm *in, int utc) {
 /* Days in the month of the (proleptic Gregorian) year, month is 1..12. */
 static int
 asn_GT_mdays(int year, int mon) {
-	static const int days[12] = {31, 28, 31, 30, 31, 30,
-	                             31, 31, 30, 31, 30, 31};
-	if(mon == 2 && year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))
-		return 29;
-	return days[mon - 1];
+	switch(mon) {
+	case 2:
+		return (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))
+			? 29 : 28;
+	case 4: case 6: case 9: case 11:
+		return 30;
+	default:
+		return 31;
+	}
 }
 
 struct asn_GT_parsed {
@@ -875,7 +879,7 @@ local_finish:
 				return -1;
 			}
 			memcpy(fbuf, frac_start, raw_len);
-			fbuf[raw_len] = '\0';
+			ASN__NUL_TERMINATE(fbuf, raw_len);
 			if(funit > 1) {
 				unsigned int carry = 0;
 				size_t i = raw_len;
@@ -1077,7 +1081,7 @@ GeneralizedTime_canonical(const GeneralizedTime_t *st) {
 		out_size += p.frac_len;
 	}
 	buf[out_size++] = 'Z';
-	buf[out_size] = '\0';
+	ASN__NUL_TERMINATE(buf, out_size);
 	FREEMEM(p.frac);
 
 	out->buf = buf;
@@ -1263,7 +1267,7 @@ GeneralizedTime_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         "19700101000000Z",   "19700101000000.3Z",     "19821106210623.3",
         "19821106210629.3Z", "19691106210827.3-0500", "19821106210629.456",
     };
-    size_t rnd = asn_random_between(0, sizeof(values)/sizeof(values[0])-1);
+    const char *value = ASN__RANDOM_OF(values);
 
     (void)constraints;
 
@@ -1272,11 +1276,11 @@ GeneralizedTime_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     }
 
     if(*sptr) {
-        if(OCTET_STRING_fromBuf(*sptr, values[rnd], -1) != 0) {
+        if(OCTET_STRING_fromBuf(*sptr, value, -1) != 0) {
             return result_failed;
         }
     } else {
-        *sptr = OCTET_STRING_new_fromBuf(td, values[rnd], -1);
+        *sptr = OCTET_STRING_new_fromBuf(td, value, -1);
         if(!*sptr) return result_failed;
     }
 

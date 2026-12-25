@@ -82,14 +82,15 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             ASN__DECODE_FAILED;
         } else {
             memcpy(buf, ptr, expected_length);
-            buf[expected_length] = '\0';
+            ASN__NUL_TERMINATE(buf, expected_length);
         }
         FREEMEM(st->buf);
         st->buf = buf;
         st->size = expected_length;
         st->bits_unused = unused;
         if(expected_length > 0) {
-            buf[expected_length - 1] &= (0xff << unused);
+            uint8_t *last = buf + expected_length - 1;
+            *last &= (0xff << unused);
         }
 
         rval.consumed += expected_length;

@@ -181,7 +181,7 @@ REAL__shortest_digits(double d, int is_float, char *digits, int *exp10,
 			if(*s >= '0' && *s <= '9' && n < 19)
 				digits[n++] = *s;	/* The radix is skipped */
 		}
-		digits[n] = '\0';
+		ASN__NUL_TERMINATE(digits, n);
 		*exp10 = (*s) ? atoi(s + 1) : 0;	/* Accepts "+05", "-324" */
 	}
 	/* A shorter p would have succeeded if the last digits were zeros. */
@@ -261,14 +261,25 @@ REAL__format_shortest(char *out, size_t outsize, double d, int is_float,
  * so it is not held in an integer. A buffer for such a number must have room
  * for the text of the value and one more digit.
  */
+static int
+REAL__ex_is_zero(const char *ex) {
+	return strcmp(ex, "0") == 0;
+}
+
+static void
+REAL__ex_set_zero(char *ex) {
+	*ex++ = '0';
+	*ex = '\0';
+}
+
 static void
 REAL__ex_norm(char *ex) {
-	char *m = ex + (ex[0] == '-');
+	char *m = ex + (*ex == '-');
 	size_t z = 0, l = strlen(m);
 
 	while(z + 1 < l && m[z] == '0') z++;
 	if(z) memmove(m, m + z, l - z + 1);
-	if(m[0] == '0' && m[1] == '\0') ex[0] = '0', ex[1] = '\0';
+	if(REAL__ex_is_zero(m)) REAL__ex_set_zero(ex);
 }
 
 /* Adds a small number (|delta| < 2^31) to the decimal number ex in place. */
@@ -276,14 +287,14 @@ static void
 REAL__ex_add(char *ex, int64_t delta) {
 	char dm[24];
 	char *m;
-	size_t ml, dl, i, k;
-	int en = ex[0] == '-', dn = delta < 0, same, carry, borrow, cmp;
+	size_t ml, dl, i;
+	int en = *ex == '-', dn = delta < 0, same, carry, borrow, cmp;
 	uint64_t dv = (uint64_t)(dn ? -delta : delta);
 
 	if(delta == 0) return;
 	snprintf(dm, sizeof(dm), "%lu", (unsigned long)dv);
 	dl = strlen(dm);
-	if(ex[0] == '0' && ex[1] == '\0') {
+	if(REAL__ex_is_zero(ex)) {
 		snprintf(ex, dl + 2, "%s%s", dn ? "-" : "", dm);
 		return;
 	}
@@ -314,8 +325,7 @@ REAL__ex_add(char *ex, int64_t delta) {
 	if(ml != dl) cmp = ml > dl ? 1 : -1;
 	else cmp = strcmp(m, dm);
 	if(cmp == 0) {
-		ex[0] = '0';
-		ex[1] = '\0';
+		REAL__ex_set_zero(ex);
 		return;
 	}
 	if(cmp > 0) {
@@ -328,6 +338,7 @@ REAL__ex_add(char *ex, int64_t delta) {
 		}
 	} else {
 		char r[24];
+		char *o = ex;
 		borrow = 0;
 		for(i = 0; i < dl; i++) {
 			int v = (dm[dl - 1 - i] - '0') - borrow
@@ -336,9 +347,8 @@ REAL__ex_add(char *ex, int64_t delta) {
 			r[dl - 1 - i] = (char)('0' + (v + 10 * borrow));
 		}
 		r[dl] = '\0';
-		k = 0;
-		if(dn) ex[k++] = '-';
-		memcpy(ex + k, r, dl + 1);
+		if(dn) *o++ = '-';
+		memcpy(o, r, dl + 1);
 	}
 	REAL__ex_norm(ex);
 }
@@ -399,7 +409,7 @@ static int
 REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
                     char *ex, int *neg) {
 	const uint8_t *p = s, *end = s + n, *ip, *fp;
-	size_t il, fl, k, i, first = 0, last = 0, total, xl = 0;
+	size_t il, fl, k, i, first = 0, last = 0, total;
 	int eneg = 0, any = 0;
 
 	if(n > ((size_t)1 << 28)) return -1;
@@ -417,23 +427,19 @@ REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
 		fl = (size_t)(p - fp);
 	}
 	if(il + fl == 0) return -1;
-	ex[0] = '0';
-	ex[1] = '\0';
+	REAL__ex_set_zero(ex);
 	if(p < end && (*p == 'E' || *p == 'e')) {
 		const uint8_t *ep;
+		char *o = ex + 1;	/* the digits, after room for the sign */
 		p++;
 		if(p < end && (*p == '+' || *p == '-')) eneg = (*p++ == '-');
 		ep = p;
-		xl = 0;
-		while(p < end && *p >= '0' && *p <= '9') {
-			ex[1 + xl++] = (char)*p;
-			p++;
-		}
+		while(p < end && *p >= '0' && *p <= '9') *o++ = (char)*p++;
 		if(p == ep) return -1;
-		ex[1 + xl] = '\0';
+		*o = '\0';
 		/* the sign goes in front of the digits */
-		if(eneg) ex[0] = '-';
-		else memmove(ex, ex + 1, xl + 1);
+		if(eneg) *ex = '-';
+		else memmove(ex, ex + 1, (size_t)(o - ex));
 		REAL__ex_norm(ex);
 	}
 	if(p != end) return -1;
@@ -449,8 +455,7 @@ REAL__decimal_parse(const uint8_t *s, size_t n, char *digits, int *nd,
 	}
 	if(!any) {
 		*nd = 0;
-		ex[0] = '0';
-		ex[1] = '\0';
+		REAL__ex_set_zero(ex);
 		return 1;
 	}
 	for(i = 0, k = first; k <= last; k++, i++)
@@ -515,7 +520,7 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 	o += nd;
 	*o++ = '.';
 	*o++ = 'E';
-	if(ex[0] == '0' && ex[1] == '\0') {
+	if(REAL__ex_is_zero(ex)) {
 		*o++ = '+';
 		*o++ = '0';
 	} else {
@@ -571,7 +576,7 @@ REAL__canonical_decimal(const REAL_t *st, REAL_t *tmp) {
 static int
 REAL__canonical_binary(const REAL_t *st, REAL_t *tmp) {
 	const uint8_t *b, *e, *n;
-	uint8_t *out, *m;
+	uint8_t *out, *m, *o;
 	size_t p, elen, nlen, mlen, olen, i, skip;
 	unsigned int b0, k, shift;
 	int64_t exp, tz = 0;
@@ -664,19 +669,19 @@ REAL__canonical_binary(const REAL_t *st, REAL_t *tmp) {
 		FREEMEM(m);
 		return 0;
 	}
-	out[0] = (uint8_t)(0x80 | (neg ? 0x40 : 0)
-	                   | (ebl > 3 ? 3 : (unsigned int)(ebl - 1)));
-	i = 1;
-	if(ebl > 3) out[i++] = (uint8_t)ebl;
-	memcpy(out + i, eb, ebl);
-	i += ebl;
-	memcpy(out + i, m + skip, mlen);
+	o = out;
+	*o++ = (uint8_t)(0x80 | (neg ? 0x40 : 0)
+	                 | (ebl > 3 ? 3 : (unsigned int)(ebl - 1)));
+	if(ebl > 3) *o++ = (uint8_t)ebl;
+	memcpy(o, eb, ebl);
+	o += ebl;
+	memcpy(o, m + skip, mlen);
 	FREEMEM(m);
 	if(olen == st->size && memcmp(out, st->buf, olen) == 0) {
 		FREEMEM(out);
 		return 0;	/* Canonical already */
 	}
-	out[olen] = 0;
+	ASN__NUL_TERMINATE(out, olen);
 	tmp->buf = out;
 	tmp->size = olen;
 	return 1;
@@ -1179,7 +1184,7 @@ nat_pow(uint32_t base, uint64_t k, uint64_t R, nat_t *out) {
 	int bit, started = 0;
 
 	if(!p) return -1;
-	p[0] = 1;
+	*p = 1;
 	for(bit = 63; bit >= 0; bit--) {
 		if(started) {
 			nat_t q;
@@ -1406,7 +1411,7 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 	size_t ns, i, nbits, nbytes, hdr, elen, tz = 0;
 	int64_t E;
 	int ret = -1;
-	uint8_t *buf;
+	uint8_t *buf, *o;
 
 	d.d = t.d = NULL;
 	if(!nd) return 1;
@@ -1546,15 +1551,16 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 	hdr = 1 + (elen > 3 ? 1 : 0);
 	buf = (uint8_t *)MALLOC(hdr + elen + nbytes + 1);
 	if(!buf) goto out;
-	buf[0] = (uint8_t)(0x80 | (neg ? 0x40 : 0) | (elen <= 3 ? elen - 1 : 3));
-	if(elen > 3) buf[1] = (uint8_t)elen;
+	o = buf;
+	*o++ = (uint8_t)(0x80 | (neg ? 0x40 : 0) | (elen <= 3 ? elen - 1 : 3));
+	if(elen > 3) *o++ = (uint8_t)elen;
 	for(i = 0; i < elen; i++)
-		buf[hdr + i] = (uint8_t)(((uint64_t)E >> (8 * (elen - 1 - i))) & 0xFF);
+		*o++ = (uint8_t)(((uint64_t)E >> (8 * (elen - 1 - i))) & 0xFF);
 	for(i = 0; i < nbytes; i++) {
 		size_t from_end = nbytes - 1 - i;
-		buf[hdr + elen + i] = (uint8_t)((nn.d[from_end / 4] >> (8 * (from_end % 4))) & 0xFF);
+		*o++ = (uint8_t)((nn.d[from_end / 4] >> (8 * (from_end % 4))) & 0xFF);
 	}
-	buf[hdr + elen + nbytes] = 0;
+	*o = 0;
 	if(st->buf) FREEMEM(st->buf);
 	st->buf = buf;
 	st->size = hdr + elen + nbytes;
@@ -1598,7 +1604,7 @@ REAL__binary_is_double(const REAL_t *st) {
 static int
 REAL__bit(const uint8_t *n, size_t nlen, int lead, size_t i) {
 	size_t k = (size_t)lead + i;
-	return (k >> 3) < nlen ? (n[k >> 3] >> (7 - (k & 7))) & 1 : 0;
+	return (k >> 3) < nlen ? (*(n + (k >> 3)) >> (7 - (k & 7))) & 1 : 0;
 }
 
 /*
@@ -1855,7 +1861,7 @@ REAL__fx_ln(uint32_t *out, const uint32_t *y, size_t t, size_t nf) {
 	size_t j;
 
 	memset(one, 0, t * sizeof(one[0]));
-	one[nf] = 1;
+	*(one + nf) = 1;
 	memcpy(u, y, t * sizeof(u[0]));
 	REAL__fx_sub(u, one, t);
 	memcpy(v, y, t * sizeof(v[0]));
@@ -1944,12 +1950,12 @@ REAL__cmp_bin_dec_prec(const REAL_t *bin, const char *digits, int nd,
 				REAL__fx_setbit(yb, t, (int64_t)(nf * 32 - k));
 		/* ln 2 = 2 atanh(1/3), ln 1.25 = 2 atanh(1/9) */
 		memset(z, 0, sizeof(z[0]) * t);
-		z[nf] = 1;
+		*(z + nf) = 1;
 		REAL__fx_divsmall(z, t, 3);
 		REAL__fx_atanh(ln2, z, t, nf);
 		REAL__fx_shl1(ln2, t);
 		memset(z, 0, sizeof(z[0]) * t);
-		z[nf] = 1;
+		*(z + nf) = 1;
 		REAL__fx_divsmall(z, t, 9);
 		REAL__fx_atanh(l125, z, t, nf);
 		REAL__fx_shl1(l125, t);
@@ -2513,7 +2519,7 @@ asn_REAL_cmp_base2(const REAL_t *st, const char *octets, size_t n) {
 	lit.buf = (uint8_t *)MALLOC(n + 1);
 	if(!lit.buf) return 1;
 	memcpy(lit.buf, octets, n);
-	lit.buf[n] = 0;
+	ASN__NUL_TERMINATE(lit.buf, n);
 	lit.size = n;
 	r = REAL__cmp_base2(st, &lit);
 	FREEMEM(lit.buf);
@@ -2673,7 +2679,7 @@ REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	b = (char *)MALLOC(chunk_size + 1);
 	if(!b) return XPBD_SYSTEM_FAILURE;
 	memcpy(b, chunk_buf, chunk_size);
-	b[chunk_size] = 0;	/* nul-terminate */
+	ASN__NUL_TERMINATE(b, chunk_size);	/* nul-terminate */
 
 	{
 		const char *vs = b, *ve = b + chunk_size;
@@ -2779,7 +2785,7 @@ REAL__xer_body_decode_marked(const asn_TYPE_descriptor_t *td, void *sptr,
 		}
 		b[n] = (uint8_t)(h * 16 + l);
 	}
-	b[len] = 0;
+	ASN__NUL_TERMINATE(b, len);
 	if((b[0] & 0xC0) < 0x80) {	/* not a binary encoding */
 		FREEMEM(b);
 		return XPBD_BROKEN_ENCODING;
@@ -3457,7 +3463,7 @@ asn_double2REAL(REAL_t *st, double dbl_value) {
 	if(!ptr) return -1;
 
 	memcpy(ptr, buf, buflen);
-	ptr[buflen] = 0;	/* JIC */
+	ASN__NUL_TERMINATE(ptr, buflen);	/* JIC */
 
 	if(st->buf) FREEMEM(st->buf);
 	st->buf = ptr;
@@ -3656,7 +3662,7 @@ REAL_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     buf = CALLOC(1, real_body_len + 1);
     if(!buf) ASN__DECODE_FAILED;
     memcpy(buf, ptr, real_body_len);
-    buf[real_body_len] = '\0';
+    ASN__NUL_TERMINATE(buf, real_body_len);
 
     FREEMEM(st->buf);
     st->buf = buf;
@@ -3757,7 +3763,7 @@ REAL_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
 
     if(max_length == 0) return result_skipped;
 
-    d = values[asn_random_between(0, sizeof(values) / sizeof(values[0]) - 1)];
+    d = ASN__RANDOM_OF(values);
 
 #ifndef ASN_DISABLE_OER_SUPPORT
     /* A type can be narrowed to the values of a float */

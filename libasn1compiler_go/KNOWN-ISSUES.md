@@ -715,3 +715,4 @@ Status: `Open`, `Fixed (<version>)`, `Wontfix`, `Not a bug (<reason>)`.
 | 706 | asn1p: a version number is checked within its own list only; X.680 25.16 wants every extension addition of a module which uses one to be a numbered group. | Open (asn1p) |
 | 707 | `-E` writes a `[[ ]]` group without a version number as an unnamed `SEQUENCE { } OPTIONAL`: with two groups the output is refused (`Clash detected: "sequence"`). | Open (asn1print) |
 | 708 | C: the UPER and APER decoders of a SET leaked the list of the open types set aside when the allocation of the DEFAULT value of an absent member failed. Test: check-2050. | Fixed (go.31) |
+| 709 | C: the UPER decoder of ANY added the lengths of the fragments to the `int` size without a check: 2 GB or more of contents gave a negative size with RC_FAIL. Refused before the overflow now, as in APER. No automatic test (needs 2 GB of input and of memory). | Fixed (go.31) |

@@ -309,6 +309,9 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         len_bytes = raw_len;
         len_bits = len_bytes * 8;
 
+        /* ANY_t holds the size in an int */
+        if(len_bytes > INT_MAX - 1 - st->size)
+            RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
         p = REALLOC(st->buf, st->size + len_bytes + 1);
         if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
         st->buf = (uint8_t *)p;
@@ -318,7 +321,7 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         consumed_myself += len_bits;
         st->size += len_bytes;
     } while(repeat);
-    st->buf[st->size] = 0; /* nul-terminate */
+    ASN__NUL_TERMINATE(st->buf, st->size); /* nul-terminate */
     if(st->size == 0) RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 
     RETURN(RC_OK);
@@ -416,7 +419,7 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
         size += len_bytes;
         st->size = (int)size;
     } while(repeat);
-    st->buf[size] = 0; /* nul-terminate */
+    ASN__NUL_TERMINATE(st->buf, size); /* nul-terminate */
     if(size == 0) RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 
     RETURN(RC_OK);

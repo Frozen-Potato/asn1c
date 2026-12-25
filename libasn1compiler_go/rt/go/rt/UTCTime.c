@@ -437,7 +437,7 @@ UTCTime_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         "700101000000Z", "821106210623Z",     "691106210827-0500",
         "821106210629Z",
     };
-    size_t rnd = asn_random_between(0, sizeof(values)/sizeof(values[0])-1);
+    const char *value = ASN__RANDOM_OF(values);
 
     (void)constraints;
 
@@ -446,11 +446,11 @@ UTCTime_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     }
 
     if(*sptr) {
-        if(OCTET_STRING_fromBuf(*sptr, values[rnd], -1) != 0) {
+        if(OCTET_STRING_fromBuf(*sptr, value, -1) != 0) {
             return result_failed;
         }
     } else {
-        *sptr = OCTET_STRING_new_fromBuf(td, values[rnd], -1);
+        *sptr = OCTET_STRING_new_fromBuf(td, value, -1);
         if(!*sptr) return result_failed;
     }
 

@@ -216,7 +216,7 @@ BMPString_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				rc.consumed = 0;
 				return rc;
 			} else {
-				dstwc[wcs_len] = 0;	/* nul-terminate */
+				ASN__NUL_TERMINATE(dstwc, wcs_len);	/* nul-terminate */
 				wcs = (uint32_t *)(void *)dstwc; /* Alignment OK */
 			}
 		}

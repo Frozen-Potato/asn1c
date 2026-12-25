@@ -76,7 +76,7 @@ ber_decode_primitive(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 
 	memcpy(st->buf, buf_ptr, length);
-	st->buf[length] = '\0';		/* Just in case */
+	ASN__NUL_TERMINATE(st->buf, length);		/* Just in case */
 
 	rval.code = RC_OK;
 	rval.consumed += length + 2 * (size_t)eocs;

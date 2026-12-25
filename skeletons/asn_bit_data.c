@@ -24,7 +24,7 @@ asn_bit_data_new_contiguous(const void *data, size_t size_bits) {
     }
     bytes = (void *)(((char *)pd) + sizeof(*pd));
     memcpy(bytes, data, size_bytes);
-    bytes[size_bytes] = 0;
+    ASN__NUL_TERMINATE(bytes, size_bytes);
     pd->buffer = bytes;
     pd->nboff = 0;
     pd->nbits = size_bits;
@@ -287,17 +287,18 @@ asn_put_many_bits(asn_bit_outp_t *po, const uint8_t *src, int nbits) {
 		uint32_t value;
 
 		if(nbits >= 24) {
-			value = (src[0] << 16) | (src[1] << 8) | src[2];
-			src += 3;
+			value = *src++;
+			value = (value << 8) | *src++;
+			value = (value << 8) | *src++;
 			nbits -= 24;
 			if(asn_put_few_bits(po, value, 24))
 				return -1;
 		} else {
-			value = src[0];
+			value = *src++;
 			if(nbits > 8)
-				value = (value << 8) | src[1];
+				value = (value << 8) | *src++;
 			if(nbits > 16)
-				value = (value << 8) | src[2];
+				value = (value << 8) | *src;
 			if(nbits & 0x07)
 				value >>= (8 - (nbits & 0x07));
 			if(asn_put_few_bits(po, value, nbits))

@@ -159,7 +159,7 @@ oer_decode_primitive(const asn_codec_ctx_t *opt_codec_ctx,
             ASN__DECODE_FAILED;
         } else {
             memcpy(buf, ptr, expected_length);
-            buf[expected_length] = '\0';
+            ASN__NUL_TERMINATE(buf, expected_length);
         }
         FREEMEM(st->buf);
         st->buf = buf;

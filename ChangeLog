@@ -1,4 +1,10 @@
 0.9.31-go.31:
+    * Changed: runtime: array accesses that static analyzers reported as out of
+      bounds are written with pointers, or with their bound next to them. All
+      were within bounds. No encoding changes.
+    * Fixed: the UPER decoder of ANY counted the octets in an int without a
+      check: a value of 2 GB or more got a negative size. It is refused now, as
+      in APER (KNOWN-ISSUES row 709).
     * Changed: runtime: the buffers of the SEQUENCE and SET codecs, of the REAL
       conversions and of a few smaller functions are freed in one place each,
       instead of before every return. No encoding changes. Static analyzers

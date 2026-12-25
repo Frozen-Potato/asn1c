@@ -404,7 +404,7 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
 
     encoded_els =
         (struct _el_buffer *)CALLOC(list->count ? list->count : 1,
-                                    sizeof(encoded_els[0]));
+                                    sizeof(struct _el_buffer));
     if(encoded_els == NULL) {
         return NULL;
     }
@@ -818,7 +818,6 @@ SET_OF_xer_order(const void *aptr, const void *bptr) {
 static void
 SET_OF_xer_free(xer_tmp_enc_t *encs, size_t count) {
 	size_t n;
-	if(!encs) return;
 	for(n = 0; n < count; n++) {
 		FREEMEM(encs[n].buffer);
 	}
@@ -878,8 +877,8 @@ SET_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 					flags, cb, app_key);
 		}
 		if(tmper.encoded == -1) {
-			SET_OF_xer_free(encs, encs_count);
-			return tmper;
+			er = tmper;
+			goto done;
 		}
 		er.encoded += tmper.encoded;
 		if(tmper.encoded == 0 && specs->as_XMLValueList) {
@@ -911,11 +910,14 @@ SET_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 		assert(control_size == er.encoded);
 	}
 
-	SET_OF_xer_free(encs, encs_count);
-	ASN__ENCODED_OK(er);
+	goto done;
 cb_failed:
+	er.encoded = -1;
+	er.failed_type = td;
+	er.structure_ptr = sptr;
+done:
 	SET_OF_xer_free(encs, encs_count);
-	ASN__ENCODE_FAILED;
+	return er;
 }
 
 int
@@ -1584,8 +1586,8 @@ SET_OF_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
             return 1;
         }
 
-        asorted = MALLOC(a->count * sizeof(asorted[0]));
-        bsorted = MALLOC(b->count * sizeof(bsorted[0]));
+        asorted = MALLOC(a->count * sizeof(struct comparable_ptr));
+        bsorted = MALLOC(b->count * sizeof(struct comparable_ptr));
         if(!asorted || !bsorted) {
             FREEMEM(asorted);
             FREEMEM(bsorted);
@@ -1667,8 +1669,8 @@ SET_OF_default_cmp(const asn_TYPE_descriptor_t *td, const void *aptr,
         if(a->count > b->count) return 1;
         if(a->count == 0) return 0;
 
-        asorted = MALLOC(a->count * sizeof(asorted[0]));
-        bsorted = MALLOC(b->count * sizeof(bsorted[0]));
+        asorted = MALLOC(a->count * sizeof(struct comparable_ptr));
+        bsorted = MALLOC(b->count * sizeof(struct comparable_ptr));
         if(!asorted || !bsorted) {
             FREEMEM(asorted);
             FREEMEM(bsorted);

@@ -469,8 +469,8 @@ OBJECT_IDENTIFIER_set_arcs(OBJECT_IDENTIFIER_t *st, const asn_oid_arc_t *arcs,
 		return -1;
 	}
 
-    arc0 = arcs[0];
-    arc1 = arcs[1];
+    arc0 = *arcs;
+    arc1 = *(arcs + 1);
 
 	if(arc0 <= 1) {
 		if(arc1 >= 40) {
@@ -727,7 +727,7 @@ OBJECT_IDENTIFIER__text_to_arcs(const char *text, size_t len, int allow_space,
             goto broken;
         }
     }
-    plain[o] = '\0';
+    ASN__NUL_TERMINATE(plain, o);
 
     num_arcs = OBJECT_IDENTIFIER_parse_arcs(plain, o, NULL, 0, &endptr);
     if(num_arcs < 0 || endptr != plain + o) goto broken;
@@ -761,13 +761,13 @@ broken:
 static asn_oid_arc_t
 OBJECT_IDENTIFIER__biased_random_arc(asn_oid_arc_t upper_bound) {
     const asn_oid_arc_t values[] = {0, 1, 127, 128, 129, 254, 255, 256};
-    size_t idx;
+    asn_oid_arc_t value;
 
     switch(asn_random_between(0, 2)) {
     case 0:
-        idx = asn_random_between(0, sizeof(values) / sizeof(values[0]) - 1);
-        if(values[idx] < upper_bound) {
-            return values[idx];
+        value = ASN__RANDOM_OF(values);
+        if(value < upper_bound) {
+            return value;
         }
         /* Fall through */
     case 1:

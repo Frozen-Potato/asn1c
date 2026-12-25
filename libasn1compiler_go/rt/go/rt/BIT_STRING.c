@@ -473,11 +473,10 @@ BIT_STRING__named_value(const asn_TYPE_descriptor_t *td,
     memset(tmp, 0, sizeof(*tmp));
     if(bits < lb) {
         uint8_t *b = CALLOC(1, (lb + 7) >> 3);
+        size_t i;
         if(!b) return NULL;
-        if(bits) {
-            memcpy(b, st->buf, (bits + 7) >> 3);
-            if(bits & 7) b[bits >> 3] &= (uint8_t)(0xff00 >> (bits & 7));
-        }
+        for(i = 0; i < (bits + 7) >> 3; i++) b[i] = st->buf[i];
+        if(bits & 7) b[bits >> 3] &= (uint8_t)(0xff00 >> (bits & 7));
         *to_free = b;
         tmp->buf = b;
         bits = lb;
@@ -574,7 +573,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         ret = per_get_many_bits(pd, st->buf, 0, csiz->upper_bound);
 		if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		consumed_myself += csiz->upper_bound;
-		st->buf[st->size] = 0;
+		ASN__NUL_TERMINATE(st->buf, st->size);
         st->bits_unused = (8 - (csiz->upper_bound & 0x7)) & 0x7;
         RETURN(RC_OK);
 	}
@@ -608,7 +607,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		st->size += len_bytes;
 	} while(repeat);
-	st->buf[st->size] = 0;	/* nul-terminate */
+	ASN__NUL_TERMINATE(st->buf, st->size);	/* nul-terminate */
 
 	return rval;
 }
@@ -790,8 +789,7 @@ BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     }
 
     /* Figure out how far we should go */
-    rnd_bits = lengths[asn_random_between(
-        0, sizeof(lengths) / sizeof(lengths[0]) - 1)];
+    rnd_bits = ASN__RANDOM_OF(lengths);
     if(!constraints || !constraints->per_constraints)
         constraints = &td->encoding_constraints;
     if(constraints->per_constraints) {

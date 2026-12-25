@@ -189,7 +189,7 @@ NativeReal_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
         }
 
         memcpy(tmp.buf, buf_ptr, length);
-        tmp.buf[length] = '\0';
+        ASN__NUL_TERMINATE(tmp.buf, length);
 
         ret = asn_REAL2double(&tmp, &d);
         if(tmp.buf != scratch) FREEMEM(tmp.buf);
@@ -530,7 +530,7 @@ NativeReal_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         }
 
         memcpy(tmp.buf, ptr, real_body_len);
-        tmp.buf[real_body_len] = '\0';
+        ASN__NUL_TERMINATE(tmp.buf, real_body_len);
 
         ret = asn_REAL2double(&tmp, &d);
         if(tmp.buf != scratch) FREEMEM(tmp.buf);
@@ -704,8 +704,6 @@ NativeReal_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         INFINITY, -INFINITY, NAN
     };
     ssize_t float_set_size = NativeReal__float_size(td);
-    const size_t n_doubles = sizeof(double_values) / sizeof(double_values[0]);
-    const size_t n_floats = sizeof(float_values) / sizeof(float_values[0]);
     int only_floats = float_set_size != sizeof(double);
     double d;
 
@@ -725,9 +723,9 @@ NativeReal_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     if(max_length == 0) return result_skipped;
 
     if(!only_floats && asn_random_between(0, 1) == 0) {
-        d = double_values[asn_random_between(0, n_doubles - 1)];
+        d = ASN__RANDOM_OF(double_values);
     } else {
-        d = float_values[asn_random_between(0, n_floats - 1)];
+        d = ASN__RANDOM_OF(float_values);
     }
 
     if(NativeReal__set(td, sptr, d) < 0) {

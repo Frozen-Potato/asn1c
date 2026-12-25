@@ -831,7 +831,7 @@ SET_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr, int tag_mode,
 	if(!sptr) ASN__ENCODE_FAILED;
 
 	comps = (SET__der_comp_t *)CALLOC(SET__der_max_comps(td) + 1,
-		sizeof(comps[0]));
+		sizeof(SET__der_comp_t));
 	if(!comps) ASN__ENCODE_FAILED;
 	if(SET__der_collect(td, sptr, comps, &n) == 0)
 		er = SET__encode_der_comps(td, sptr, comps, n, tag_mode, tag, cb,

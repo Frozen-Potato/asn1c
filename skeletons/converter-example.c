@@ -736,6 +736,22 @@ buffer_shift_left(size_t offset, int bits) {
 }
 
 /*
+ * Copy the used part of the buffer to the start of dst, which has room for
+ * the given number of bytes.
+ */
+static void
+buffer_copy_used(uint8_t *dst, size_t room) {
+    const uint8_t *src = DynamicBuffer.data + DynamicBuffer.offset;
+    const uint8_t *end = src + DynamicBuffer.length;
+
+    if(DynamicBuffer.length > room) {
+        fprintf(stderr, "The buffer is too small\n");
+        exit(EX_SOFTWARE);
+    }
+    while(src < end) *dst++ = *src++;
+}
+
+/*
  * Ensure that the buffer contains at least this amount of free space.
  */
 static void add_bytes_to_buffer(const void *data2add, size_t bytes) {
@@ -757,25 +773,21 @@ static void add_bytes_to_buffer(const void *data2add, size_t bytes) {
         DEBUG("\tContents shifted by %" ASN_PRI_SIZE, DynamicBuffer.offset);
 
         /* Shift the buffer contents */
-        memmove(DynamicBuffer.data,
-                DynamicBuffer.data + DynamicBuffer.offset,
-            DynamicBuffer.length);
+        buffer_copy_used(DynamicBuffer.data, DynamicBuffer.allocated);
         DynamicBuffer.bytes_shifted += DynamicBuffer.offset;
         DynamicBuffer.offset = 0;
     } else {
         size_t newsize = (DynamicBuffer.allocated << 2) + bytes;
-        void *p = MALLOC(newsize);
+        uint8_t *p = (uint8_t *)MALLOC(newsize);
         if(!p) {
             perror("malloc()");
             exit(EX_OSERR);
         }
 		if (DynamicBuffer.length) {
-			memcpy(p,
-					DynamicBuffer.data + DynamicBuffer.offset,
-					DynamicBuffer.length);
+			buffer_copy_used(p, newsize);
 		}
         FREEMEM(DynamicBuffer.data);
-        DynamicBuffer.data = (uint8_t *)p;
+        DynamicBuffer.data = p;
         DynamicBuffer.offset = 0;
         DynamicBuffer.allocated = newsize;
         DynamicBuffer.nreallocs++;

@@ -202,7 +202,7 @@ integer_to_decimal(const INTEGER_t *in, size_t *len) {
         }
     }
     FREEMEM(limbs);
-    digits[n] = '\0';
+    ASN__NUL_TERMINATE(digits, n);
     *len = n;
     return digits;
 }
@@ -410,7 +410,7 @@ duration_get(struct time_wire *w, size_t *length) {
     for(i = 0; i < ASN_DURATION_PARTS; i++) {
         if(mask & (0x80u >> i)) last = i;
     }
-    for(i = 0; i <= last; i++) {
+    for(i = 0; i <= last && i < ASN_DURATION_PARTS; i++) {
         if(!(mask & (0x80u >> i))) continue;
         if(duration_get_field(w, i, &number)) goto done;
         parts[i] = integer_to_decimal(&number, &sizes[i]);
@@ -438,27 +438,27 @@ duration_get(struct time_wire *w, size_t *length) {
     if(size > PTRDIFF_MAX) goto done;
     text = (char *)MALLOC(size);
     if(text) {
-        size_t n = 0;
-        text[n++] = 'P';
-        for(i = 0; i <= last; i++) {
+        char *o = text;
+        *o++ = 'P';
+        for(i = 0; i <= last && i < ASN_DURATION_PARTS; i++) {
             if(!parts[i]) continue;
             if(i >= ASN_DURATION_HOURS && !in_time) {
-                text[n++] = 'T';
+                *o++ = 'T';
                 in_time = 1;
             }
-            memcpy(text + n, parts[i], sizes[i]);
-            n += sizes[i];
+            memcpy(o, parts[i], sizes[i]);
+            o += sizes[i];
             if(i == last && frac) {
-                text[n++] = '.';
-                memset(text + n, '0', places - frac_len);
-                n += places - frac_len;
-                memcpy(text + n, frac, frac_len);
-                n += frac_len;
+                *o++ = '.';
+                memset(o, '0', places - frac_len);
+                o += places - frac_len;
+                memcpy(o, frac, frac_len);
+                o += frac_len;
             }
-            text[n++] = units[i];
+            *o++ = units[i];
         }
-        text[n] = '\0';
-        *length = n;
+        *o = '\0';
+        *length = (size_t)(o - text);
     }
 done:
     for(i = 0; i < ASN_DURATION_PARTS; i++) FREEMEM(parts[i]);
@@ -565,12 +565,12 @@ time_get(struct time_wire *w, asn_time_kind_e kind, void **sptr) {
         if(month < 0) return -1;
         day = wire_get_bits(w, 5, 1);
         if(day < 0 || month + offset > 12 || day + offset > 31) return -1;
-        snprintf(fixed, sizeof(fixed), "%04d-%02u-%02u", year,
+        snprintf(fixed, sizeof(fixed), "%04d-%02u-%02u%s", year,
                  (unsigned)(uint8_t)(month + offset),
-                 (unsigned)(uint8_t)(day + offset));
-        n = 10;
+                 (unsigned)(uint8_t)(day + offset),
+                 kind == ASN_TIME_DATE_TIME ? "T" : "");
+        n = kind == ASN_TIME_DATE_TIME ? 11 : 10;
     }
-    if(kind == ASN_TIME_DATE_TIME) fixed[n++] = 'T';
     if(kind == ASN_TIME_TIME_OF_DAY || kind == ASN_TIME_DATE_TIME) {
         int hours = wire_get_bits(w, 5, 1);
         int minutes, seconds;
@@ -1507,7 +1507,7 @@ any_store(struct time_wire *w, struct tbuf *b, void **sptr) {
         FREEMEM(canon);
         return -1;
     }
-    canon[n] = '\0';
+    ASN__NUL_TERMINATE(canon, n);
     if(!st) {
         st = (OCTET_STRING_t *)CALLOC(1, sizeof(*st));
         if(!st) {

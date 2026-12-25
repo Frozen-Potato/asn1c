@@ -78,7 +78,7 @@ INTEGER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
          */
         st->buf[0] = '\0';
         memcpy(st->buf + msb, ptr, req_bytes);
-        st->buf[useful_size] = '\0';    /* Just in case, 0-terminate */
+        ASN__NUL_TERMINATE(st->buf, useful_size);    /* Just in case, 0-terminate */
         st->size = useful_size;
 
         rval.consumed += req_bytes;
@@ -91,7 +91,7 @@ INTEGER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         }
 
         memcpy(st->buf, ptr, req_bytes);
-        st->buf[req_bytes] = '\0'; /* Just in case, 0-terminate */
+        ASN__NUL_TERMINATE(st->buf, req_bytes); /* Just in case, 0-terminate */
         st->size = req_bytes;
 
         rval.consumed += req_bytes;

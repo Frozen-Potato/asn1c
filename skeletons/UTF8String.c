@@ -275,7 +275,7 @@ UTF8String_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     buf = CALLOC(4, rnd_len + 1);
     if(!buf) return result_failed;
 
-    bend = &buf[4 * rnd_len];
+    bend = buf + 4 * rnd_len;
 
     for(b = buf, idx = 0; idx < rnd_len; idx++) {
         if(fill.nchars) {

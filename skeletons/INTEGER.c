@@ -814,8 +814,15 @@ INTEGER__unrebase(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
  */
 static unsigned int
 INTEGER__big_byte(const uint8_t *a, size_t al, size_t i) {
-    if(i < al) return a[al - 1 - i];
-    return (a[0] & 0x80) ? 0xff : 0;
+    if(i < al) return *(a + (al - 1 - i));
+    return (*a & 0x80) ? 0xff : 0;
+}
+
+/* Whether the contents (without redundant octets) are those of 255 */
+static int
+INTEGER__big_is_255(const uint8_t *a, size_t al) {
+    static const uint8_t octets[2] = {0x00, 0xff};
+    return al == sizeof(octets) && memcmp(a, octets, sizeof(octets)) == 0;
 }
 
 /* a +/- b (sub != 0: a - b) in max(al, bl) + 1 octets; 0 on out of memory */
@@ -826,8 +833,9 @@ INTEGER__big_addsub(const uint8_t *a, size_t al, const uint8_t *b, size_t bl,
     size_t i;
     int carry = 0;
     uint8_t *r = (uint8_t *)MALLOC(n);
+    uint8_t *o;
     if(!r) return 0;
-    for(i = 0; i < n; i++) {
+    for(i = 0, o = r + n; i < n; i++) {
         int x = (int)INTEGER__big_byte(a, al, i);
         int y = (int)INTEGER__big_byte(b, bl, i);
         int d = sub ? x - y - carry : x + y + carry;
@@ -838,7 +846,7 @@ INTEGER__big_addsub(const uint8_t *a, size_t al, const uint8_t *b, size_t bl,
             carry = d > 255;
             if(d > 255) d -= 256;
         }
-        r[n - 1 - i] = (uint8_t)d;
+        *--o = (uint8_t)d;
     }
     *rl = n;
     return r;
@@ -925,7 +933,7 @@ INTEGER__big_add_lower_bound(INTEGER_t *st, const asn_INTEGER_specifics_t *specs
     nb = (uint8_t *)MALLOC(tl + 1);
     if(!nb) { FREEMEM(sum); return -1; }
     memcpy(nb, t, tl);
-    nb[tl] = 0;
+    ASN__NUL_TERMINATE(nb, tl);
     FREEMEM(sum);
     FREEMEM(st->buf);
     st->buf = nb;
@@ -985,7 +993,7 @@ INTEGER__encode_big(const INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
     (void)INTEGER__big_trim(d, dl, &o);
     /* d >= 0: strip the zero octets, keep one */
     ol = dl - (size_t)(o - d);
-    while(ol > 1 && o[0] == 0) { o++; ol--; }
+    while(ol > 1 && *o == 0) { o++; ol--; }
 
     if(semi) {
         /* X.691 12.2.3: the length and the octets of (value - lb) */
@@ -1027,7 +1035,7 @@ INTEGER__encode_big(const INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
                 int is256;
                 if(!r) goto done;
                 rrl = INTEGER__big_trim(r, rl2, &rr);
-                is256 = (rrl == 2 && rr[0] == 0 && rr[1] == 0xff);
+                is256 = INTEGER__big_is_255(rr, rrl);
                 FREEMEM(r);
                 if(is256) align_first = 1;
             } else if(rbits <= 16) {
@@ -1104,7 +1112,7 @@ INTEGER__decode_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
             size_t rrl;
             if(!r) return -2;
             rrl = INTEGER__big_trim(r, rl2, &rr);
-            if(rrl == 2 && rr[0] == 0 && rr[1] == 0xff) align_first = 1;
+            if(INTEGER__big_is_255(rr, rrl)) align_first = 1;
             FREEMEM(r);
         } else if(rbits <= 16) {
             align_first = 1;
@@ -1117,6 +1125,7 @@ INTEGER__decode_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
     if(use_length) {
         int lbits = INTEGER__aper_length_bits(rbits);
         int len = per_get_few_bits(pd, lbits);
+        uint8_t *o;
         size_t i;
         if(len < 0) return -1;
         ol = (size_t)len + 1;
@@ -1124,11 +1133,12 @@ INTEGER__decode_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
         if(aper_get_align(pd) < 0) return -1;
         off = (uint8_t *)MALLOC(ol + 1);
         if(!off) return -2;
-        off[0] = 0;
+        o = off;
+        *o++ = 0;
         for(i = 0; i < ol; i++) {
             int b = per_get_few_bits(pd, 8);
             if(b < 0) { ret = -1; goto done; }
-            off[1 + i] = (uint8_t)b;
+            *o++ = (uint8_t)b;
         }
     } else {
         int top;
@@ -1163,7 +1173,7 @@ INTEGER__decode_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
     nb = (uint8_t *)MALLOC(tl + 1);
     if(!nb) goto done;
     memcpy(nb, t, tl);
-    nb[tl] = 0;
+    ASN__NUL_TERMINATE(nb, tl);
     FREEMEM(st->buf);
     st->buf = nb;
     st->size = tl;
@@ -1292,7 +1302,7 @@ static int
 INTEGER__random_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
                     const asn_per_constraints_t *cts) {
     uint8_t lbtmp[16], ubtmp[16], *off = 0, *span = 0, *diff = 0, *sum = 0;
-    uint8_t *nb = 0;
+    uint8_t *nb = 0, *o;
     const uint8_t *lb, *ub, *t;
     size_t lbl, ubl, nbytes, i, sl = 0, dl, tl;
     int semi = (cts->value.flags & APC_SEMI_CONSTRAINED) != 0;
@@ -1310,15 +1320,16 @@ INTEGER__random_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
     }
     off = (uint8_t *)CALLOC(1, nbytes + 1);
     if(!off) return -1;
-    for(i = 0; i < nbytes; i++)
-        off[1 + i] = (uint8_t)asn_random_between(0, 255);
+    for(i = 0, o = off + 1; i < nbytes; i++)
+        *o++ = (uint8_t)asn_random_between(0, 255);
     if(!semi) {
         int bits = cts->value.range_bits;
         if(bits <= 0) {
             memset(off, 0, nbytes + 1);
         } else {
             int top = bits - (int)(8 * (nbytes - 1));
-            off[1] &= (uint8_t)(0xff >> (8 - top));
+            o = off + 1;
+            *o &= (uint8_t)(0xff >> (8 - top));
         }
         span = INTEGER__big_addsub(ub, ubl, lb, lbl, 1, &sl);
         if(!span) goto done;
@@ -1332,7 +1343,7 @@ INTEGER__random_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
     nb = (uint8_t *)MALLOC(tl + 1);
     if(!nb) goto done;
     memcpy(nb, t, tl);
-    nb[tl] = 0;
+    ASN__NUL_TERMINATE(nb, tl);
     FREEMEM(st->buf);
     st->buf = nb;
     st->size = tl;
@@ -2544,11 +2555,12 @@ INTEGER_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             32768,  32769,  65534,  65535,  65536,  65537};
         if(specs && specs->field_unsigned) {
             assert(variants[18] == 0);
-            value = variants[asn_random_between(
-                18, sizeof(variants) / sizeof(variants[0]) - 1)];
+            /* 0 and the positive ones */
+            value = *(variants
+                      + asn_random_between(
+                          18, sizeof(variants) / sizeof(*variants) - 1));
         } else {
-            value = variants[asn_random_between(
-                0, sizeof(variants) / sizeof(variants[0]) - 1)];
+            value = ASN__RANDOM_OF(variants);
         }
 
         if(!constraints) constraints = &td->encoding_constraints;

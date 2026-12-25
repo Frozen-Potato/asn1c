@@ -218,6 +218,11 @@ int asn_random_fill(const struct asn_TYPE_descriptor_s *td, void **struct_ptr,
  */
 intmax_t asn_random_between(intmax_t min, intmax_t max);
 
+/* One of the elements of an array (not of a pointer), each equally likely. */
+#define ASN__RANDOM_OF(array) \
+    (*((array)                \
+       + asn_random_between(0, sizeof(array) / sizeof(*(array)) - 1)))
+
 /*
  * Same for unsigned bounds: a value in [min, max], where max may exceed
  * INTMAX_MAX. Requires min <= max.

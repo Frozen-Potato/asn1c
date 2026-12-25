@@ -584,11 +584,12 @@ NativeInteger_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             32768,  32769,  65534,  65535,  65536,  65537};
         if(specs && specs->field_unsigned) {
             assert(variants[18] == 0);
-            value = variants[asn_random_between(
-                18, sizeof(variants) / sizeof(variants[0]) - 1)];
+            /* 0 and the positive ones */
+            value = *(variants
+                      + asn_random_between(
+                          18, sizeof(variants) / sizeof(*variants) - 1));
         } else {
-            value = variants[asn_random_between(
-                0, sizeof(variants) / sizeof(variants[0]) - 1)];
+            value = ASN__RANDOM_OF(variants);
         }
 
         if(!constraints) constraints = &td->encoding_constraints;

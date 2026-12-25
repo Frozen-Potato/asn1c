@@ -1052,7 +1052,7 @@ static ssize_t OCTET_STRING__convert_hexadecimal(void *sptr, const void *chunk_b
 
 	st->size = buf - st->buf;	/* Adjust the buffer size */
 	assert(st->size <= new_size);
-	st->buf[st->size] = 0;		/* Courtesy termination */
+	ASN__NUL_TERMINATE(st->buf, st->size);		/* Courtesy termination */
 
 	return (chunk_stop - (const char *)chunk_buf);	/* Converted size */
 }
@@ -1114,7 +1114,7 @@ static ssize_t OCTET_STRING__convert_binary(void *sptr, const void *chunk_buf, s
 	}
 
 	assert(st->size <= new_size);
-	st->buf[st->size] = 0;		/* Courtesy termination */
+	ASN__NUL_TERMINATE(st->buf, st->size);		/* Courtesy termination */
 
 	return chunk_size;	/* Converted in full */
 }
@@ -1258,13 +1258,13 @@ OCTET_STRING__convert_entrefs(void *sptr, const void *chunk_buf,
 
 	st->size = buf - st->buf;
 	assert(st->size <= new_size);
-	st->buf[st->size] = 0;		/* Courtesy termination */
+	ASN__NUL_TERMINATE(st->buf, st->size);		/* Courtesy termination */
 
 	return chunk_size;	/* Converted in full */
 
 fail:
 	st->size = buf - st->buf;
-	st->buf[st->size] = 0;		/* Courtesy termination */
+	ASN__NUL_TERMINATE(st->buf, st->size);		/* Courtesy termination */
 	return -1;
 }
 
@@ -1416,7 +1416,7 @@ OCTET_STRING__convert_latin1(void *sptr, const void *chunk_buf,
 	}
 
 	st->size = buf - st->buf;
-	st->buf[st->size] = 0;		/* Courtesy termination */
+	ASN__NUL_TERMINATE(st->buf, st->size);		/* Courtesy termination */
 
 	return p - (const char *)chunk_buf;
 }
@@ -1703,7 +1703,7 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		}
 		if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		consumed_myself += unit_bits * csiz->upper_bound;
-		st->buf[st->size] = 0;
+		ASN__NUL_TERMINATE(st->buf, st->size);
 		RETURN(RC_OK);
 	}
 
@@ -1736,7 +1736,7 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		st->size += len_bytes;
 	} while(repeat);
-	st->buf[st->size] = 0;	/* nul-terminate */
+	ASN__NUL_TERMINATE(st->buf, st->size);	/* nul-terminate */
 
 	return rval;
 }
@@ -2018,7 +2018,7 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		}
 		if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		consumed_myself += unit_bits * csiz->upper_bound;
-		st->buf[st->size] = 0;
+		ASN__NUL_TERMINATE(st->buf, st->size);
 		if(bpc == 0) {
 			int ubs = (csiz->upper_bound & 0x7);
 			st->bits_unused = ubs ? 8 - ubs : 0;
@@ -2088,7 +2088,7 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		st->size += len_bytes;
 	} while(repeat);
-	st->buf[st->size] = 0;	/* nul-terminate */
+	ASN__NUL_TERMINATE(st->buf, st->size);	/* nul-terminate */
 
 	return rval;
 }
@@ -2425,7 +2425,7 @@ OCTET_STRING_fromBuf(OCTET_STRING_t *st, const char *str, int len) {
 		return -1;
 
 	memcpy(buf, str, len);
-	((uint8_t *)buf)[len] = '\0';	/* Couldn't use memcpy(len+1)! */
+	ASN__NUL_TERMINATE((uint8_t *)buf, len);	/* Couldn't use memcpy(len+1)! */
 	FREEMEM(st->buf);
 	st->buf = (uint8_t *)buf;
 	st->size = len;
@@ -2735,7 +2735,7 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     buf = CALLOC(unit_bytes, rnd_len + 1);
     if(!buf) return result_failed;
 
-    bend = &buf[unit_bytes * rnd_len];
+    bend = buf + unit_bytes * rnd_len;
 
     switch(unit_bytes) {
     case 1:

@@ -28,6 +28,9 @@ int get_asn1c_environment_version(void);	/* Run-time version */
 #define	REALLOC(oldptr, size)	realloc(oldptr, size)
 #define	FREEMEM(ptr)		free(ptr)
 
+/* Puts a 0 after the first len elements of buf, which has room for it. */
+#define	ASN__NUL_TERMINATE(buf, len)	(*((buf) + (len)) = 0)
+
 #define	asn_debug_indent	0
 #define ASN_DEBUG_INDENT_ADD(i) do{}while(0)
 

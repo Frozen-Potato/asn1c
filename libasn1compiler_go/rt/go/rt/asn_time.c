@@ -19,7 +19,7 @@ asn_time_canonical_value(asn_time_kind_e kind, const OCTET_STRING_t *st) {
         FREEMEM(out);
         return 0;
     }
-    out[n] = '\0';
+    ASN__NUL_TERMINATE(out, n);
     return out;
 }
 
@@ -233,7 +233,7 @@ asn_time_decode_ber(asn_time_kind_e kind,
         memcpy(text + n, prim.buf, prim.size);
         n += prim.size;
     }
-    text[n] = '\0';
+    ASN__NUL_TERMINATE(text, n);
     if(asn_time_parse(kind, text, n, &parsed)) goto bad;
 
     if(!st) {
@@ -373,8 +373,7 @@ asn__time_random_text(asn_time_kind_e kind, char *out, size_t cap) {
         static const char *const values[] = {
             "P0D", "P1Y", "P2W", "P1Y2M3D", "PT0.5S", "PT36H", "P1DT0H",
             "P3M", "PT1,25M", "P1Y2M3DT4H5M6.7S", "PT0S", "P100000000000D"};
-        const char *v = values[asn_random_between(
-            0, sizeof(values) / sizeof(values[0]) - 1)];
+        const char *v = ASN__RANDOM_OF(values);
         n = strlen(v);
         memcpy(out, v, n);
     }
