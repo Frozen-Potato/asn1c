@@ -305,11 +305,15 @@ func depthWire(n int) []byte {
 	return append(w, 0x00, 0x01)
 }
 
+// TestErrDepth uses the first chain that is over ASN1CGO_MAX_DEPTH (the root
+// Node is not counted) and nothing deeper: with much deeper input the C stack
+// guard (TestDecodeStackGuard) comes first, and go test -asan makes every C
+// stack frame larger (100 levels were too many on arm64).
 func TestErrDepth(t *testing.T) {
-	_, err := chain(100).Encode()
-	wantErr(t, "Encode 100 levels", err, rt.ErrDepth)
-	_, err = deep.DecodeTree(depthWire(100))
-	wantErr(t, "Decode 100 levels", err, rt.ErrDepth)
+	_, err := chain(66).Encode()
+	wantErr(t, "Encode 66 levels", err, rt.ErrDepth)
+	_, err = deep.DecodeTree(depthWire(66))
+	wantErr(t, "Decode 66 levels", err, rt.ErrDepth)
 
 	// 64 levels is still fine in both directions.
 	b, err := chain(64).Encode()
