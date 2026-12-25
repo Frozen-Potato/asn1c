@@ -70,8 +70,8 @@ check(const asn_TYPE_descriptor_t *td, const void *st,
 #define CASE(T)                                                          \
 	do {                                                                 \
 		T##_t t;                                                         \
-		long v[8], x = 99;                                               \
-		long **member[8] = {&t.s.a0, &t.s.a1, &t.s.a2, &t.s.a3,          \
+		asn_int_t v[8], x = 99;                                          \
+		asn_int_t **member[8] = {&t.s.a0, &t.s.a1, &t.s.a2, &t.s.a3,     \
 							&t.s.a4, &t.s.a5, &t.s.a6, &t.s.a7};         \
 		int i;                                                           \
 		memset(&t, 0, sizeof(t));                                        \

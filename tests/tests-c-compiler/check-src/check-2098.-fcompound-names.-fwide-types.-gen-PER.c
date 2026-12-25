@@ -170,7 +170,7 @@ main(void) {
 			li.b = 1;
 			li.c = 1;
 			for(i = 0; i < n; i++) {
-				long *e = malloc(sizeof(*e));
+				asn_int_t *e = malloc(sizeof(*e));
 				assert(e);
 				*e = i % 8;
 				assert(ASN_SEQUENCE_ADD(&li.v.list, (void *)e) == 0);
