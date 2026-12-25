@@ -1,0 +1,99 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 732: a value name inside the braces of a DEFAULT, or
+-- after "identifier :", in the body of a parameterized object set means the
+-- value of the module which wrote the body (X.683 9.8), a name of an actual
+-- parameter that of the module of the use; an identifier of the type stays
+-- one (X.680 19.12, 22.13, 25.18, 29.11, 32.8).
+
+ModuleBracedNamesInPSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2105 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, CLV, PSet{}, VSet{} FROM ModuleBracedNamesInPSetFar;
+
+	-- every name of the other module's body has another value here
+	red INTEGER ::= 9
+	one INTEGER ::= 1
+	flag BOOLEAN ::= FALSE
+	txt UTF8String ::= "B"
+	chain UTF8String ::= "B"
+	bits BIT STRING ::= '0110'B
+	oc OCTET STRING ::= '02'H
+	rl REAL ::= 9.0
+	base OBJECT IDENTIFIER ::= { iso 9 }
+	rel RELATIVE-OID ::= { 9 }
+
+	-- the same type assigned by name, with the values written out
+	W ::= SEQUENCE {
+		a SEQUENCE OF INTEGER DEFAULT { 7, 7 },
+		b SEQUENCE OF INTEGER DEFAULT { 7, 1, 9 },
+		c SEQUENCE { x INTEGER, red INTEGER } DEFAULT { x 7, red 2 },
+		e CHOICE { red INTEGER, z NULL } DEFAULT red : 7,
+		f SEQUENCE OF CHOICE { red INTEGER, z NULL } DEFAULT { red : 7 },
+		g OBJECT IDENTIFIER DEFAULT { 1 7 3 },
+		h OBJECT IDENTIFIER DEFAULT { 1 7 7 },
+		i RELATIVE-OID DEFAULT { 7 8 7 },
+		j SEQUENCE OF UTF8String DEFAULT { "a""b" },
+		k UTF8String DEFAULT "a""bx",
+		l SEQUENCE OF BOOLEAN DEFAULT { TRUE },
+		m SEQUENCE OF BIT STRING DEFAULT { '101'B },
+		o SEQUENCE OF OCTET STRING DEFAULT { '01'H },
+		p SEQUENCE OF REAL DEFAULT { 7.0 },
+		q SEQUENCE OF INTEGER { red(2) } DEFAULT { 2 },
+		r SEQUENCE { s SEQUENCE { t SEQUENCE OF INTEGER } }
+			DEFAULT { s { t { 7 } } },
+		s SEQUENCE OF UTF8String DEFAULT { "red" }
+	}
+
+	Set CL ::= { PSet{1, red} }
+	VS CLV ::= { VSet{2} }
+
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	PDUV ::= SEQUENCE { id CLV.&id ({VS}), v CLV.&Type ({VS}{@id}) }
+END
+
+ModuleBracedNamesInPSetFar DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	-- "DEFAULT" may be a literal of a class's own syntax
+	CLV ::= CLASS { &id INTEGER UNIQUE, &val INTEGER, &Type }
+		WITH SYNTAX { ID &id DEFAULT &val TYPE &Type }
+
+	red INTEGER ::= 7
+	one INTEGER ::= 7
+	flag BOOLEAN ::= TRUE
+	chain UTF8String ::= "b"
+	txt UTF8String ::= { "a""", chain }
+	bits BIT STRING ::= '101'B
+	oc OCTET STRING ::= '01'H
+	rl REAL ::= 7.0
+	base OBJECT IDENTIFIER ::= { iso 7 }
+	rel RELATIVE-OID ::= { 7 8 }
+
+	PSet{INTEGER:n, INTEGER:d} CL ::= { { ID n TYPE SEQUENCE {
+		a SEQUENCE OF INTEGER DEFAULT { red, -- red -- one },
+		b SEQUENCE OF INTEGER DEFAULT { red, 1, d },
+		c SEQUENCE { x INTEGER, red INTEGER } DEFAULT { x red, red 2 },
+		e CHOICE { red INTEGER, z NULL } DEFAULT red : red,
+		f SEQUENCE OF CHOICE { red INTEGER, z NULL } DEFAULT { red : red },
+		g OBJECT IDENTIFIER DEFAULT { iso red 3 },
+		h OBJECT IDENTIFIER DEFAULT { base member-body(red) },
+		i RELATIVE-OID DEFAULT { rel red },
+		j SEQUENCE OF UTF8String DEFAULT { txt },
+		k UTF8String DEFAULT { txt, "x" },
+		l SEQUENCE OF BOOLEAN DEFAULT { flag },
+		m SEQUENCE OF BIT STRING DEFAULT { bits },
+		o SEQUENCE OF OCTET STRING DEFAULT { oc },
+		p SEQUENCE OF REAL DEFAULT { rl },
+		q SEQUENCE OF INTEGER { red(2) } DEFAULT { red },
+		r SEQUENCE { s SEQUENCE { t SEQUENCE OF INTEGER } }
+			DEFAULT { s { t { red } } },
+		s SEQUENCE OF UTF8String DEFAULT { "red" } } } }
+
+	VSet{INTEGER:n} CLV ::= { { ID n DEFAULT red TYPE NULL } }
+END

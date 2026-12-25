@@ -1,0 +1,29 @@
+
+-- OK: Everything is fine
+
+-- A number given for a REAL type that is constrained to base 2 is the base 2
+-- value (X.680 21.8), also where it is used through a value reference or as
+-- the actual of a dummy value; the same number written elsewhere is the base
+-- 10 value (KNOWN-ISSUES rows 590 and 593).
+
+ModuleRealBase2113
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2113 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	R2 ::= REAL (WITH COMPONENTS { ..., base (2) })
+	R2r ::= R2 (0..10)
+
+	xv R2 ::= 4.5
+	yv R2r ::= 1.25
+	zv R2 ::= yv
+
+	ByRef ::= REAL (xv)
+	ByRefRef ::= REAL (zv)
+	P { R2 : v } ::= REAL (v)
+	ByDummy ::= P { 4.5 }
+	-- not a value of a base 2 type: the base 10 value
+	Lit ::= REAL (1.25)
+	Dflt ::= SEQUENCE { m R2 DEFAULT xv }
+END

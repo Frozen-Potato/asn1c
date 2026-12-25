@@ -190,8 +190,8 @@ check_encoder(void) {
 static void
 check_visible(void) {
 	REAL_t *r = make_real(0x03, "1.5E+3");
-	/* 7.2.1 b: a visible special value (0) in a union: base 2 is there */
-	EXPECT(&asn_DEF_ZeroOr10, r, 1, "{\"base10Value\":1.5E3}");
+	/* 23.3, A.4: zero has no base and joins a base 10 only union: a number */
+	EXPECT(&asn_DEF_ZeroOr10, r, 1, "1.5E3");
 	/* 7.2.5: a union with another single value is not visible at all */
 	EXPECT(&asn_DEF_Ten1p5, r, 1, "{\"base10Value\":1.5E3}");
 	/* 7.2.2 g: an extensible base constraint is not visible */

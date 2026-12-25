@@ -9,6 +9,14 @@ int asn1constraint_resolve(
     asn1p_expr_type_e topmost_parent_expression_type,
     enum asn1p_constraint_type_e effective_constraint_type);
 
+/*
+ * Keep a number given for a REAL type that is constrained to base 2 as the
+ * base 2 value (X.680 21.8); see asn1fix_constraint.c.
+ */
+void asn1f_mark_real_base2(arg_t *arg, asn1p_module_t *mod,
+    const asn1p_constraint_t *constraints, const asn1p_ref_t *ref,
+    asn1p_value_t *value);
+
 /* A NamedBitList excludes a contents constraint (X.682 11.3). */
 int asn1constraint_check_named_bit_contents(arg_t *arg,
                                             const asn1p_constraint_t *ct);

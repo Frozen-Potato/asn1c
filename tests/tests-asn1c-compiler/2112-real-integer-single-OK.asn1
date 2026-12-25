@@ -1,0 +1,17 @@
+
+-- OK: Everything is fine
+
+-- REAL (5): a number is a realnumber (X.680 12.9) and names the base 10 value
+-- (21.8). The check of a REAL_t refuses the base 2 value of the same number
+-- (KNOWN-ISSUES row 592).
+
+ModuleRealBase2112
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2112 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Five ::= REAL (5)
+	Some ::= REAL (-3 | 5 | 7..9)
+	Two ::= REAL (WITH COMPONENTS { ..., base (2) }) (5)
+END

@@ -262,10 +262,7 @@ static const struct row {
 	    "0380ff03",
 	    "0380ff03",
 	    "0380ff03" },
-	  { "09070331352e452d31",
-	    "070331352e452d31",
-	    "070331352e452d31",
-	    "070331352e452d31" } },
+	  { 0, 0, 0, 0 } },
 	{ &asn_DEF_Serial2,
 	  "<Serial2>1.5</Serial2>",
 	  { "090380ff03",
@@ -287,10 +284,7 @@ static const struct row {
 	    "0380ff09",
 	    "0380ff09",
 	    "0380ff09" },
-	  { "09070334352e452d31",
-	    "070334352e452d31",
-	    "070334352e452d31",
-	    "070334352e452d31" } },
+	  { 0, 0, 0, 0 } },
 	{ &asn_DEF_Pg,
 	  "<Pg>5.5</Pg>",
 	  { "090380ff0b",
@@ -301,10 +295,7 @@ static const struct row {
 	    "0380ff0b",
 	    "0380ff0b",
 	    "0380ff0b" },
-	  { "09070335352e452d31",
-	    "070335352e452d31",
-	    "070335352e452d31",
-	    "070335352e452d31" } },
+	  { 0, 0, 0, 0 } },
 	{ &asn_DEF_S,
 	  "<S><a>1.5</a><b>2.5</b><c>1.5</c><d>1.5</d><e>1.5</e><l><REAL>1.5</REAL></l></S>",
 	  { "303680070331352e452d3181070332352e452d3182070331352e452d31a30909070331352e452d31840380ff03a50909070331352e452d31",
@@ -395,8 +386,6 @@ check_row(const struct row *r, int wide) {
 	char eb[256];
 	size_t el = sizeof(eb);
 
-	/* (-fwide-types reads the XER realnumber of this type as base 10) */
-	if(wide && r->td == &asn_DEF_ByTriple) return;
 	p = decode(r->td, ATS_BASIC_XER, r->xer, strlen(r->xer));
 	if(asn_check_constraints(r->td, p, eb, &el)) {
 		fprintf(stderr, "%s: %s\n", r->xer, eb);

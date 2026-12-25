@@ -2692,8 +2692,14 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         size_t len = 0;
         ssize_t len_len;
 
+        /* X.696 16.2.2 (18.1): the extension bit is bit 8 of the first
+         * octet of the preamble. Reading the presence bits after it moved
+         * ->buffer past whole octets; go back to the first one. */
         if(!has_extensions_bit
-           || !(((const uint8_t *)preamble->buffer)[0] & 0x80)) {
+           || !(preamble->buffer[-(ptrdiff_t)((has_extensions_bit
+                                               + preamble->moved
+                                               - preamble->nboff) >> 3)]
+                & 0x80)) {
             FREEMEM(ctx->ptr);
             ctx->ptr = 0;
             ctx->phase = 5;

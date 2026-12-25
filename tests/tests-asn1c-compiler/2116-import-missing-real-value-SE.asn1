@@ -1,0 +1,18 @@
+
+-- Semantic error
+
+-- A number given for a type whose import fails: the module is refused with a
+-- message (the look for REAL types constrained to base 2 runs before the
+-- imports are checked, KNOWN-ISSUES row 590).
+
+Module2116
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2116 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS T FROM Module2116Missing;
+
+	x T ::= 5
+	S ::= SEQUENCE { a INTEGER }
+
+END

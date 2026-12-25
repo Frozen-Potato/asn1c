@@ -116,6 +116,19 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
         }
     }
 
+    /* X.680 21.8: a number given for a type constrained to base 2 is the
+     * base 2 value; said before the value is copied to its uses. */
+    TQ_FOR(arg.mod, &asn->modules, mod_next) {
+        asn1p_expr_t *expr;
+        TQ_FOR(expr, &arg.mod->members, next) {
+            if(expr->meta_type == AMT_VALUE && !expr->lhs_params)
+                asn1f_mark_real_base2(&arg, arg.mod, expr->constraints,
+                    expr->expr_type == A1TC_REFERENCE
+                        ? expr->reference : NULL,
+                    expr->value);
+        }
+    }
+
     /*
      * Process each module in the list.
      * PHASE I.

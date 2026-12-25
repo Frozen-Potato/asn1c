@@ -461,6 +461,27 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	}
 
 	/*
+	 * An actual value of a dummy reference governed by a REAL type that is
+	 * constrained to base 2 is the base 2 value (X.680 21.8).
+	 */
+	{
+		asn1p_expr_t *ap = TQ_FIRST(&rhs_pspecs->members);
+		int pi;
+		for(pi = 0; ap && pi < expr->lhs_params->params_count;
+				pi++, ap = TQ_NEXT(ap, next)) {
+			const struct asn1p_param_s *pm =
+				&expr->lhs_params->params[pi];
+			if(ap->meta_type != AMT_VALUE || !ap->value)
+				continue;
+			asn1f_mark_real_base2(arg,
+				expr->module ? expr->module : arg->mod,
+				pm->governor_expr
+					? pm->governor_expr->constraints : NULL,
+				pm->governor, ap->value);
+		}
+	}
+
+	/*
 	 * Find if this exact specialization has been used already.
 	 */
 	for(npspecs = 0;

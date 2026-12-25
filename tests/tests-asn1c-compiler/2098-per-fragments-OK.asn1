@@ -1,0 +1,20 @@
+
+-- OK: Everything is fine
+
+-- PER length determinants of 16K and more (X.691 11.9.3.8): a fragment
+-- which ends the value is followed by a length of 0.
+
+ModulePerFragments
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2098 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Iu ::= SEQUENCE { b BOOLEAN, v INTEGER, c BOOLEAN }
+	Is ::= SEQUENCE { b BOOLEAN, v INTEGER (0..MAX), c BOOLEAN }
+	Ib ::= SEQUENCE { b BOOLEAN, v INTEGER (100000000000000000000..MAX), c BOOLEAN }
+	Ie ::= SEQUENCE { b BOOLEAN, v INTEGER (0..100000000000000000000, ...), c BOOLEAN }
+	Os ::= SEQUENCE { b BOOLEAN, v OCTET STRING, c BOOLEAN }
+	Li ::= SEQUENCE { b BOOLEAN, v SEQUENCE OF INTEGER (0..7), c BOOLEAN }
+
+END

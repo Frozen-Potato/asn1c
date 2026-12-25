@@ -1,0 +1,29 @@
+
+-- OK: Everything is fine
+
+-- A REAL member which its own constraint makes a type of base 2 values: XER
+-- reads its realnumber as the base 2 value (X.680 21.8, KNOWN-ISSUES row 605),
+-- as the DEFAULT of such a member is (row 604, X.680 25.12, X.690 11.5).
+
+ModuleRealBase2110
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2110 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Pl ::= REAL
+	B2 ::= REAL (WITH COMPONENTS { ..., base (2) })
+
+	Ref ::= SEQUENCE { m Pl (WITH COMPONENTS { ..., base (2) }) }
+	Own ::= SEQUENCE { m REAL (WITH COMPONENTS { ..., base (2) }) }
+	Named ::= SEQUENCE { m B2 }
+	List ::= SEQUENCE OF Pl (WITH COMPONENTS { ..., base (2) })
+	Pick ::= CHOICE { m Pl (WITH COMPONENTS { ..., base (2) }) }
+	Tagged ::= SEQUENCE {
+		m [7] EXPLICIT Pl (WITH COMPONENTS { ..., base (2) })
+	}
+	Def ::= SEQUENCE {
+		m Pl (WITH COMPONENTS { ..., base (2) }) DEFAULT 1.5
+	}
+	Both ::= SEQUENCE { m REAL }
+END

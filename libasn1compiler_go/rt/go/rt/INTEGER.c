@@ -1012,7 +1012,14 @@ INTEGER__encode_big(const INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
             if(per_put_many_bits(po, buf, 8 * mayEncode)) goto done;
             buf += mayEncode;
             left -= (size_t)mayEncode;
-            if(need_eom && uper_put_length(po, 0, 0)) goto done;
+            /* X.691 11.9.3.8.3: nothing left after a fragment (16K or
+             * more): a final length of 0 */
+            if(aligned)
+                need_eom = !left && mayEncode >= 16384;
+            if(need_eom
+               && (aligned ? aper_put_length(po, -1, 0)
+                           : uper_put_length(po, 0, 0)))
+                goto done;
         }
         ret = 0;
         goto done;
@@ -1909,6 +1916,11 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 		if(per_put_many_bits(po, buf, 8 * mayEncode))
 			ASN__ENCODE_FAILED;
 		buf += mayEncode;
+		/* X.691 11.9.3.8.3: nothing left after a fragment (16K or
+		 * more): a final length of 0 */
+		if(buf == end && mayEncode >= 16384
+		   && aper_put_length(po, -1, 0) < 0)
+			ASN__ENCODE_FAILED;
 	}
 
 	ASN__ENCODED_OK(er);

@@ -218,7 +218,7 @@ ord_register_owner(arg_t *arg, asn1p_expr_t *expr, int top_level) {
             functions = expr->expr_type == ASN_BASIC_ENUMERATED
                 || (expr->expr_type == ASN_BASIC_INTEGER
                     && asn1c_type_fits_long(&tmp, expr) == FL_FITS_UNSIGN)
-                || asn1c_inline_real_base10(&tmp, expr)
+                || asn1c_inline_real_base(&tmp, expr)
                 || asn1c_inline_named_bits_padded(&tmp, expr);
         }
         ord_fixed_type_names(mkid, tok, expr, top_level, functions,
@@ -621,12 +621,12 @@ c_name_impl2(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords,
      * asn1c_inline_named_bits_padded()) writes none of these names: its
      * members are those of the type it names.
      */
-    /* A base 10 REAL written in place (asn1c_inline_real_base10()) has a
+    /* A base 10 REAL written in place (asn1c_inline_real_base()) has a
      * descriptor of its own and writes none of them either */
     if(!register_names
        || (expr_type == A1TC_REFERENCE && expr->parent_expr)
        || (expr_type == ASN_BASIC_REAL && expr->parent_expr
-           && asn1c_inline_real_base10(arg, expr))
+           && asn1c_inline_real_base(arg, expr))
        /* nor does a REAL written in place and narrowed to a float: its
         * descriptor is static and its C type is float */
        || (expr_type == ASN_BASIC_REAL && expr->parent_expr

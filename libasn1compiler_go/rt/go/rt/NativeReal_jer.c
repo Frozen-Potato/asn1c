@@ -47,20 +47,45 @@ NativeReal_encode_jer(const asn_TYPE_descriptor_t *td,
                       enum jer_encoder_flags_e flags,
                       asn_app_consume_bytes_f *cb, void *app_key) {
     asn_enc_rval_t er = {0, 0, 0};
+    const asn_jer_constraints_t *own = td->encoding_constraints.jer_constraints;
     double d;
-
-    (void)constraints;
-    (void)ilevel;
-    (void)flags;
+    ssize_t len;
+    int object;
 
     if(!sptr) ASN__ENCODE_FAILED;
     d = NativeReal__get_double(td, sptr);
+    /*
+     * The values of a type marked ASN_JER_REAL_ENCODE_BASE10 are base 10
+     * values. Unless the base of the type is constrained to 10 only, a base
+     * 10 value that is not zero is the object of X.697 23.4 (23.1.5).
+     */
+    object = own && (own->flags & ASN_JER_REAL_ENCODE_BASE10)
+             && !(own->flags & ASN_JER_REAL_BASE10_ONLY)
+             && !(constraints
+                  && (constraints->flags & ASN_JER_REAL_BASE10_ONLY))
+             && d != 0.0 && d - d == 0.0;
+    if(object) {
+        ASN__CALLBACK("{", 1);
+        if(flags & JER_F_MINIFIED) {
+            ASN__CALLBACK("\"base10Value\":", 14);
+        } else {
+            ASN__TEXT_INDENT(1, ilevel + 1);
+            ASN__CALLBACK("\"base10Value\": ", 15);
+        }
+    }
     /* A float is written as its double, like XER: the decoder refuses a
      * text that is not exactly a float at double precision. */
-    er.encoded = REAL__jer_dump(d, 0, cb, app_key);
-    if(er.encoded < 0) ASN__ENCODE_FAILED;
+    len = REAL__jer_dump(d, 0, cb, app_key);
+    if(len < 0) ASN__ENCODE_FAILED;
+    er.encoded += len;
+    if(object) {
+        if(!(flags & JER_F_MINIFIED)) ASN__TEXT_INDENT(1, ilevel);
+        ASN__CALLBACK("}", 1);
+    }
 
     ASN__ENCODED_OK(er);
+cb_failed:
+    ASN__ENCODE_FAILED;
 }
 
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */

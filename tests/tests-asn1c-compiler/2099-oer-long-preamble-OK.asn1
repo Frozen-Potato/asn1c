@@ -1,0 +1,33 @@
+
+-- OK: Everything is fine
+
+-- OER: a SEQUENCE or SET whose preamble is longer than one octet. The
+-- extension bit is bit 8 of the first octet (X.696 16.2.2).
+
+ModuleOerLongPreamble
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2099 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Octet ::= INTEGER (0..255)
+
+	Seq9 ::= SEQUENCE {
+		a0 Octet OPTIONAL, a1 Octet OPTIONAL, a2 Octet OPTIONAL,
+		a3 Octet OPTIONAL, a4 Octet OPTIONAL, a5 Octet OPTIONAL,
+		a6 Octet OPTIONAL, a7 Octet OPTIONAL,
+		...,
+		x Octet OPTIONAL
+	}
+	Set9 ::= SET {
+		a0 [0] Octet OPTIONAL, a1 [1] Octet OPTIONAL, a2 [2] Octet OPTIONAL,
+		a3 [3] Octet OPTIONAL, a4 [4] Octet OPTIONAL, a5 [5] Octet OPTIONAL,
+		a6 [6] Octet OPTIONAL, a7 [7] Octet OPTIONAL,
+		...,
+		x [8] Octet OPTIONAL
+	}
+
+	InSeq ::= SEQUENCE { s Seq9, t Octet }
+	InSet ::= SEQUENCE { s Set9, t Octet }
+
+END

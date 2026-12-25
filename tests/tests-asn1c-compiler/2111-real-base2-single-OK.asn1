@@ -1,0 +1,19 @@
+
+-- OK: Everything is fine
+
+-- A REAL whose values are single base 2 values is constrained to base 2: XER
+-- reads 1.5 as the base 2 value (X.680 21.8, KNOWN-ISSUES row 591).
+
+ModuleRealBase2111
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2111 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	One ::= REAL ({ mantissa 3, base 2, exponent -1 })
+	Two ::= REAL ({ mantissa 3, base 2, exponent -1 } | 0
+			| { mantissa 9, base 2, exponent -1 } | PLUS-INFINITY)
+	Mem ::= SEQUENCE { m REAL ({ mantissa 3, base 2, exponent -1 }) }
+	-- the realnumber 2.5 in a type of no base is the base 10 value
+	Mix ::= REAL ({ mantissa 3, base 2, exponent -1 } | 2.5)
+END

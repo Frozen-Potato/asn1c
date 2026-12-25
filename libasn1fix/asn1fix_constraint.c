@@ -4,6 +4,7 @@
 #include "asn1fix_crange.h"
 #include "asn1fix_cws.h"
 #include "asn1fix_export.h"
+#include <math.h>	/* frexp() */
 
 static void _remove_extensions(arg_t *arg, asn1p_constraint_t *ct, int flast);
 static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
@@ -2574,4 +2575,117 @@ asn1constraint_inner(arg_t *arg, asn1p_expr_t *terminal) {
 		return -1;
 	}
 	return rvalue;
+}
+
+/*
+ * Is the type written here (`constraints`, then the type that `ref` names and
+ * its parents) constrained to base 2: WITH COMPONENTS { ..., base (2) } boxes
+ * only, at any level (X.680 21.5 NOTE 2; serial application keeps it)?
+ * Reads the constraints as parsed; what it cannot read it does not count.
+ */
+static int
+real_chain_base2(arg_t *arg, asn1p_module_t *mod,
+		const asn1p_constraint_t *constraints, const asn1p_ref_t *ref) {
+	int depth;
+
+	for(depth = 0; depth < 32; depth++) {
+		asn1p_expr_t *type;
+		const char *name;
+		int hops;
+
+		if(constraints) {
+			asn1cnst_real_set_t set;
+			int b;
+			asn1constraint_real_set(constraints, &set);
+			if(!set.universe && set.n_boxes > 0) {
+				for(b = 0; b < set.n_boxes; b++)
+					if(set.box[b].bases != ASN1CNST_REAL_BASE2)
+						break;
+				if(b == set.n_boxes)
+					return 1;
+			}
+		}
+		if(!ref || ref->comp_count != 1)
+			return 0;
+		name = ref->components[0].name;
+		for(type = NULL, hops = 0; hops < 8 && mod && !type; hops++) {
+			type = asn1f_lookup_in_module(mod, name);
+			if(!type) mod = asn1f_lookup_in_imports(arg, mod, name);
+		}
+		if(!type || (type->meta_type != AMT_TYPE
+		   && type->meta_type != AMT_TYPEREF) || type->lhs_params)
+			return 0;
+		constraints = type->constraints;
+		ref = type->expr_type == A1TC_REFERENCE ? type->reference : NULL;
+		mod = type->module;
+	}
+	return 0;
+}
+
+/*
+ * A realnumber that is value notation of a type constrained to base 2 is the
+ * base 2 value (X.680 21.8, last sentence): keep it as that, M x 2^E with M
+ * odd (to the precision of a double), so that every use of the value, also
+ * through a value reference, has its base.
+ */
+static void
+real_mark_base2(asn1p_value_t *v) {
+	char b2m[64], b2e[32];
+	double d, f;
+	long long m;
+	int e;
+
+	if(!v || v->real_b2m)
+		return;
+	if(v->type == ATV_INTEGER) {
+		asn1c_integer_t i = v->value.v_integer;
+		d = (double)i;
+		if(!i || (asn1c_integer_t)d != i)
+			return;
+		if(!v->real_text)
+			v->real_text = strdup(asn1p_itoa(i));
+		v->type = ATV_REAL;
+		v->value.v_double = d;
+	} else if(v->type == ATV_REAL) {
+		d = v->value.v_double;
+	} else {
+		return;
+	}
+	/* zero and the special values have no base; nor a number that a
+	 * double does not hold */
+	if(d == 0.0 || d - d != 0.0)
+		return;
+	f = frexp(d, &e);
+	m = (long long)ldexp(f, 53);
+	e -= 53;
+	while(!(m % 2)) {
+		m /= 2;
+		e++;
+	}
+	snprintf(b2m, sizeof(b2m), "%lld", m);
+	snprintf(b2e, sizeof(b2e), "%d", e);
+	v->real_b2m = strdup(b2m);
+	v->real_b2e = strdup(b2e);
+}
+
+void
+asn1f_mark_real_base2(arg_t *arg, asn1p_module_t *mod,
+		const asn1p_constraint_t *constraints, const asn1p_ref_t *ref,
+		asn1p_value_t *value) {
+	/*
+	 * This only looks: what is wrong with a name is said once, by the
+	 * checks which follow. A look-up says it with arg->expr, unless that is
+	 * TM_BROKEN; here arg->expr may not be set yet.
+	 */
+	arg_t quiet = *arg;
+	asn1p_expr_t none;
+
+	if(!value || (value->type != ATV_REAL && value->type != ATV_INTEGER))
+		return;
+	memset(&none, 0, sizeof(none));
+	none._mark = TM_BROKEN;
+	quiet.expr = &none;
+	quiet.eh = NULL;
+	if(real_chain_base2(&quiet, mod, constraints, ref))
+		real_mark_base2(value);
 }

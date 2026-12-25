@@ -216,12 +216,19 @@ rc_endpoint(const asn1p_value_t *v, char *out, size_t size) {
 	return 1;
 }
 
+/*
+ * With `ints`, a single value in integer form counts too: a number is a
+ * realnumber (X.680 12.9), so REAL (5) names the base 10 value only (21.8),
+ * which a REAL_t can tell from the base 2 value. Zero has no base.
+ */
 static int
-rc_tree_has_real(const asn1p_constraint_t *ct) {
+rc_tree_has_real(const asn1p_constraint_t *ct, int ints) {
 	unsigned int i;
 	switch(ct->type) {
 	case ACT_EL_VALUE:
-		return ct->value && ct->value->type == ATV_REAL;
+		return ct->value && (ct->value->type == ATV_REAL
+			|| (ints && ct->value->type == ATV_INTEGER
+			    && ct->value->value.v_integer != 0));
 	case ACT_EL_RANGE:
 	case ACT_EL_LLRANGE:
 	case ACT_EL_RLRANGE:
@@ -235,7 +242,7 @@ rc_tree_has_real(const asn1p_constraint_t *ct) {
 	case ACT_CA_EXC:
 	case ACT_CA_AEX:
 		for(i = 0; i < ct->el_count; i++)
-			if(rc_tree_has_real(ct->elements[i])) return 1;
+			if(rc_tree_has_real(ct->elements[i], ints)) return 1;
 		return 0;
 	default:
 		return 0;
@@ -1161,7 +1168,9 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	 * X.680 51.2, 51.4: a REAL single value or value range with a real
 	 * number, which the integer range above cannot hold.
 	 */
-	if(etype == ASN_BASIC_REAL && rc_tree_has_real(ct)) {
+	if(etype == ASN_BASIC_REAL
+	   && rc_tree_has_real(ct, (arg->flags & A1C_USE_WIDE_TYPES)
+			&& real_storage_fits(arg) == RL_NOTFIT)) {
 		rc_wide = (arg->flags & A1C_USE_WIDE_TYPES)
 			&& real_storage_fits(arg) == RL_NOTFIT;
 		rc_base2 = rc_wide && !real_set.universe

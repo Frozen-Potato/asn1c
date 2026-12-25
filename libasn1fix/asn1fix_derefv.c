@@ -1,3 +1,4 @@
+#include <math.h>
 #include "asn1fix_internal.h"
 
 /*
@@ -94,6 +95,22 @@ asn1f_fix_dereference_values(arg_t *arg) {
 }
 
 
+/* The first name of a marked reference becomes the module's */
+static void
+bv_set_module(asn1p_ref_t *ref) {
+	asn1p_ref_t *t = asn1p_ref_new(0, ref->module);
+	int ret;
+	assert(t);
+	/* RLT_UNKNOWN: the kind of the name, which a clone checks */
+	ret = asn1p_ref_add_component(t,
+		ref->components[0].name + strlen(ASN1F_BODY_VALUE), RLT_UNKNOWN);
+	assert(!ret);
+	free(ref->components[0].name);
+	ref->components[0] = t->components[0];
+	t->comp_count = 0;
+	asn1p_ref_free(t);
+}
+
 /*
  * Undo ASN1F_BODY_VALUE. In a value of an integer or enumerated type a name
  * which is one of the identifiers of the type is that identifier, not a
@@ -104,7 +121,6 @@ static void
 body_value_reference(arg_t *arg, asn1p_expr_t *expr, asn1p_ref_t *ref) {
 	const size_t len = strlen(ASN1F_BODY_VALUE);
 	asn1p_expr_t *type_expr, *m;
-	char *module;
 
 	if(ref->comp_count != 2
 	   || strncmp(ref->components[0].name, ASN1F_BODY_VALUE, len))
@@ -124,11 +140,608 @@ body_value_reference(arg_t *arg, asn1p_expr_t *expr, asn1p_ref_t *ref) {
 		}
 	}
 
-	module = strdup(ref->components[0].name + len);
-	if(module) {
-		free(ref->components[0].name);
-		ref->components[0].name = module;
+	bv_set_module(ref);
+}
+
+/*
+ * DEFAULT values of a parameterized object set body used from another module
+ * (row 732).  In the instance text a name written in the body which means
+ * another value in the using module is marked ASN1F_BODY_VALUE with the
+ * body's module (a name of an actual parameter is not, X.683 9.8).  Inside
+ * "{ ... }" and "identifier : Value" the type tells whether the name is an
+ * identifier of the type or a value reference; a reference is replaced by the
+ * notation of the value of the module of the body, where that differs from the
+ * value the name has in the using module.
+ */
+typedef struct {
+	char *buf;
+	size_t len;
+} bv_text_t;
+
+#define BV_MAX_DEPTH 16
+
+static int bv_walk(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term,
+		   const char *p, const char *e, asn1p_module_t *dm,
+		   int depth, bv_text_t *out);
+static int bv_render_value(arg_t *arg, const asn1p_value_t *v,
+			   asn1p_expr_t *te, asn1p_expr_t *term,
+			   asn1p_module_t *dm, int depth, bv_text_t *out);
+
+static void
+bv_put(bv_text_t *out, const char *s, size_t n) {
+	char *b = realloc(out->buf, out->len + n + 1);
+	assert(b);
+	memcpy(b + out->len, s, n);
+	out->buf = b;
+	out->len += n;
+	b[out->len] = '\0';
+}
+
+static void
+bv_puts(bv_text_t *out, const char *s) {
+	bv_put(out, s, strlen(s));
+}
+
+static int
+bv_isident(int c) {
+	return isalnum(c) || c == '-';
+}
+
+/* The end of the white space and comments at p */
+static const char *
+bv_space(const char *p, const char *e) {
+	for(;;) {
+		while(p < e && isspace((unsigned char)*p)) p++;
+		if(e - p >= 2 && p[0] == '-' && p[1] == '-') {
+			for(p += 2; p < e && *p != '\n'; p++) {
+				if(e - p >= 2 && p[0] == '-' && p[1] == '-') {
+					p += 2;
+					break;
+				}
+			}
+		} else if(e - p >= 2 && p[0] == '/' && p[1] == '*') {
+			for(p += 2; p < e; p++) {
+				if(e - p >= 2 && p[0] == '*' && p[1] == '/') {
+					p += 2;
+					break;
+				}
+			}
+		} else {
+			return p;
+		}
 	}
+}
+
+/* The first of the characters of (stop) at the top level of p .. e, or e */
+static const char *
+bv_find(const char *p, const char *e, const char *stop) {
+	int depth = 0;
+	while(p < e) {
+		const char *q = bv_space(p, e);
+		if(q != p) {
+			/* white space is a separator of its own */
+			if(!depth && strchr(stop, ' ')) return p;
+			p = q;
+			continue;
+		}
+		if(!depth && strchr(stop, *p)) return p;
+		if(*p == '"' || *p == '\'') {
+			const char quote = *p++;
+			while(p < e && *p != quote) p++;
+		} else if(*p == '{' || *p == '(') {
+			depth++;
+		} else if(*p == '}' || *p == ')') {
+			depth--;
+		}
+		if(p < e) p++;
+	}
+	return e;
+}
+
+/*
+ * A value reference at p: the name, perhaps marked.  Returns its end, or NULL;
+ * *mod is the module of the mark, else unchanged.
+ */
+static const char *
+bv_name(arg_t *arg, const char *p, const char *e, char *name, size_t size,
+	asn1p_module_t **mod) {
+	const size_t mark = strlen(ASN1F_BODY_VALUE);
+	const char *q;
+
+	if((size_t)(e - p) > mark && !memcmp(p, ASN1F_BODY_VALUE, mark)) {
+		asn1p_module_t *m;
+		const char *dot;
+		p += mark;
+		dot = memchr(p, '.', e - p);
+		if(!dot) return NULL;
+		TQ_FOR(m, &(arg->asn->modules), mod_next) {
+			if(strlen(m->ModuleName) == (size_t)(dot - p)
+			   && !memcmp(m->ModuleName, p, dot - p))
+				break;
+		}
+		if(!m) return NULL;
+		*mod = m;
+		p = dot + 1;
+	}
+	if(p >= e || !islower((unsigned char)*p)) return NULL;
+	for(q = p; q < e && bv_isident((unsigned char)*q); q++) ;
+	if((size_t)(q - p) >= size) return NULL;
+	memcpy(name, p, q - p);
+	name[q - p] = '\0';
+	return q;
+}
+
+static asn1p_expr_t *
+bv_member(asn1p_expr_t *type, const char *name) {
+	asn1p_expr_t *m, *f;
+	TQ_FOR(m, &(type->members), next) {
+		if(m->Identifier) {
+			if(!strcmp(m->Identifier, name)) return m;
+		} else if((f = bv_member(m, name))) {
+			return f;
+		}
+	}
+	return NULL;
+}
+
+static asn1p_expr_t *
+bv_terminal(arg_t *arg, asn1p_expr_t *te) {
+	if(!te) return NULL;
+	if(!te->module) return asn1f_find_terminal_type(arg, te);
+	return WITH_MODULE(te->module, asn1f_find_terminal_type(arg, te));
+}
+
+/* The value assignment that the name means in the module */
+static asn1p_expr_t *
+bv_lookup(arg_t *arg, asn1p_module_t *mod, const char *name) {
+	asn1p_module_t *from = asn1f_lookup_in_module(mod, name)
+		? mod : asn1f_lookup_in_imports(arg, mod, name);
+	asn1p_expr_t *v = from ? asn1f_lookup_in_module(from, name) : NULL;
+	return v && v->meta_type == AMT_VALUE && v->expr_type != A1TC_UNIVERVAL
+		&& !v->lhs_params && v->value ? v : NULL;
+}
+
+/* The module whose names the generator reads in the DEFAULT of the member */
+static asn1p_module_t *
+bv_user(arg_t *arg) {
+	return arg->expr->module ? arg->expr->module : arg->mod;
+}
+
+/* The notation of the value (name) of the module (mod), for the type */
+static int
+bv_render_name(arg_t *arg, asn1p_module_t *mod, const char *name,
+	       asn1p_expr_t *term, int depth, bv_text_t *out) {
+	asn1p_expr_t *v = bv_lookup(arg, mod, name);
+	asn1p_expr_t *vterm = bv_terminal(arg, v);
+
+	if(!vterm || depth > BV_MAX_DEPTH) return -1;
+	/*
+	 * A value of another type is not one the generator takes, nor one of
+	 * another constructed type, even of the same notation
+	 */
+	if(vterm->expr_type != term->expr_type
+	   || ((term->expr_type == ASN_CONSTR_SEQUENCE
+		|| term->expr_type == ASN_CONSTR_SET
+		|| term->expr_type == ASN_CONSTR_SEQUENCE_OF
+		|| term->expr_type == ASN_CONSTR_SET_OF
+		|| term->expr_type == ASN_CONSTR_CHOICE) && vterm != term))
+		return -1;
+	return bv_render_value(arg, v->value, v, term, v->module, depth + 1,
+			       out);
+}
+
+static int
+bv_render_value(arg_t *arg, const asn1p_value_t *v, asn1p_expr_t *te,
+		asn1p_expr_t *term, asn1p_module_t *dm, int depth,
+		bv_text_t *out) {
+	asn1p_expr_t *m;
+	char tmp[64];
+
+	if(!v || depth > BV_MAX_DEPTH) return -1;
+	switch(v->type) {
+	case ATV_INTEGER:
+		if(term->expr_type == ASN_BASIC_ENUMERATED) {
+			TQ_FOR(m, &(term->members), next) {
+				if(m->expr_type == A1TC_UNIVERVAL && m->value
+				   && m->value->type == ATV_INTEGER
+				   && m->value->value.v_integer == v->value.v_integer) {
+					bv_puts(out, m->Identifier);
+					return 0;
+				}
+			}
+			return -1;
+		}
+		bv_puts(out, asn1p_itoa(v->value.v_integer));
+		return 0;
+	case ATV_TRUE: bv_puts(out, "TRUE"); return 0;
+	case ATV_FALSE: bv_puts(out, "FALSE"); return 0;
+	case ATV_NULL: bv_puts(out, "NULL"); return 0;
+	case ATV_STRING: {
+		const char *s = (const char *)v->value.string.buf;
+		int i;
+		bv_puts(out, "\"");
+		for(i = 0; i < v->value.string.size; i++) {
+			if(!s[i] || strchr("\n\v\f\r", s[i])) return -1;
+			bv_put(out, s + i, 1);
+			if(s[i] == '"') bv_put(out, s + i, 1);
+		}
+		bv_puts(out, "\"");
+		return 0;
+	}
+	case ATV_BITVECTOR: {
+		int i;
+		bv_puts(out, "'");
+		for(i = 0; i < v->value.binary_vector.size_in_bits; i++)
+			bv_puts(out, (v->value.binary_vector.bits[i >> 3]
+				      & (0x80 >> (i & 7))) ? "1" : "0");
+		bv_puts(out, "'B");
+		return 0;
+	}
+	case ATV_REAL:
+		if(v->real_text) {
+			bv_puts(out, v->real_text);
+		} else if(isnan(v->value.v_double)) {
+			bv_puts(out, "NOT-A-NUMBER");
+		} else if(isinf(v->value.v_double)) {
+			bv_puts(out, v->value.v_double < 0 ? "MINUS-INFINITY"
+							   : "PLUS-INFINITY");
+		} else {
+			snprintf(tmp, sizeof(tmp), "%.17g", v->value.v_double);
+			bv_puts(out, tmp);
+		}
+		return 0;
+	case ATV_REFERENCED: {
+		const asn1p_ref_t *ref = v->value.reference;
+		const char *name = ref->components[ref->comp_count - 1].name;
+		asn1p_module_t *mod = dm;
+		if(ref->comp_count == 1
+		   && (term->expr_type == ASN_BASIC_INTEGER
+		       || term->expr_type == ASN_BASIC_ENUMERATED)
+		   && bv_member(term, name)) {
+			bv_puts(out, name);
+			return 0;
+		}
+		if(ref->comp_count == 2) {
+			TQ_FOR(mod, &(arg->asn->modules), mod_next) {
+				if(!strcmp(mod->ModuleName, ref->components[0].name))
+					break;
+			}
+		} else if(ref->comp_count != 1) {
+			return -1;
+		}
+		return mod ? bv_render_name(arg, mod, name, term, depth, out) : -1;
+	}
+	case ATV_UNPARSED: {
+		const char *s = (const char *)v->value.string.buf;
+		if(term->expr_type & ASN_STRING_MASK) {
+			/* a CharacterStringList is one string (X.680 41.8) */
+			asn1p_value_t *cs = asn1f_charlist_value(arg->asn,
+				arg->ns, v->unparsed_module ? v->unparsed_module : dm,
+				te, v, term->expr_type);
+			int ret = cs && cs->type == ATV_STRING
+				? bv_render_value(arg, cs, te, term, dm,
+						  depth + 1, out)
+				: -1;
+			asn1p_value_free(cs);
+			return ret;
+		}
+		return bv_walk(arg, te, term, s, s + strlen(s),
+			       v->unparsed_module ? v->unparsed_module : dm,
+			       depth + 1, out);
+	}
+	case ATV_CHOICE_IDENTIFIER:
+		m = bv_member(term, v->value.choice_identifier.identifier);
+		if(!m) return -1;
+		bv_puts(out, m->Identifier);
+		bv_puts(out, " : ");
+		return bv_render_value(arg, v->value.choice_identifier.value, m,
+				       bv_terminal(arg, m), dm, depth + 1, out);
+	default:
+		return -1;
+	}
+}
+
+/*
+ * A name where a value of the type is written: a value reference unless it is
+ * an identifier of the type.
+ */
+static void
+bv_reference(arg_t *arg, asn1p_expr_t *term, const char *name,
+	     asn1p_module_t *mod, asn1p_module_t *dm, int depth,
+	     bv_text_t *out) {
+	bv_text_t body = { NULL, 0 }, user = { NULL, 0 };
+
+	/*
+	 * X.680 19.12, 20.11. A value reference of an ENUMERATED type is not
+	 * taken inside a constructed DEFAULT by the generator (in one module
+	 * either): left as written.
+	 */
+	if(term->expr_type == ASN_BASIC_ENUMERATED
+	   || (term->expr_type == ASN_BASIC_INTEGER && bv_member(term, name))
+	   || !mod || bv_render_name(arg, mod, name, term, depth, &body)) {
+		bv_puts(out, name);
+	} else if(dm) {
+		/* inside a value of the body's module: all of it is written */
+		bv_put(out, body.buf, body.len);
+	} else if(!bv_render_name(arg, bv_user(arg), name, term, depth, &user)
+		  && !strcmp(user.buf, body.buf)) {
+		bv_puts(out, name);
+	} else {
+		bv_put(out, body.buf, body.len);
+	}
+	free(body.buf);
+	free(user.buf);
+}
+
+/* The arcs that a name in an OBJECT IDENTIFIER value stands for, in (mod) */
+static int
+bv_arcs(arg_t *arg, asn1p_module_t *mod, const char *name, int relative,
+	int first, int depth, bv_text_t *out) {
+	asn1p_expr_t *v = bv_lookup(arg, mod, name);
+	asn1p_expr_t *vterm = bv_terminal(arg, v);
+	bv_text_t t = { NULL, 0 };
+	char *s, *e;
+
+	if(!vterm) return -1;
+	if(vterm->expr_type == ASN_BASIC_INTEGER)
+		return bv_render_name(arg, mod, name, vterm, depth, out);
+	if(vterm->expr_type != ASN_BASIC_RELATIVE_OID
+	   && !(vterm->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
+		&& first && !relative))
+		return -1;
+	if(bv_render_name(arg, mod, name, vterm, depth, &t)) {
+		free(t.buf);
+		return -1;
+	}
+	s = t.buf ? strchr(t.buf, '{') : NULL;
+	e = t.buf ? strrchr(t.buf, '}') : NULL;
+	if(!s || !e || e < s) {
+		free(t.buf);
+		return -1;
+	}
+	for(s++; s < e && isspace((unsigned char)*s); s++) ;
+	while(e > s && isspace((unsigned char)e[-1])) e--;
+	bv_put(out, s, e - s);
+	free(t.buf);
+	return 0;
+}
+
+/* ObjIdComponents (X.680 32.3), p .. e being the inside of the braces */
+static void
+bv_oid(arg_t *arg, const char *p, const char *e, int relative,
+       asn1p_module_t *dm, int depth, bv_text_t *out) {
+	static asn1p_expr_t integer;
+	int first = 1;
+
+	integer.expr_type = ASN_BASIC_INTEGER;
+	while(p < e) {
+		asn1p_module_t *mod = dm;
+		char name[128];
+		const char *q = bv_space(p, e);
+		const char *n;
+
+		bv_put(out, p, q - p);
+		p = q;
+		if(p >= e) break;
+		n = bv_name(arg, p, e, name, sizeof(name), &mod);
+		if(!n) {	/* a number, or not understood */
+			q = bv_find(p, e, " ");
+			if(q == p) q = p + 1;
+			bv_put(out, p, q - p);
+			p = q;
+			first = 0;
+			continue;
+		}
+		q = bv_space(n, e);
+		if(q < e && *q == '(') {	/* NameAndNumberForm */
+			char inner[128];
+			asn1p_module_t *imod = dm;
+			const char *i = bv_space(q + 1, e);
+			const char *ie = bv_name(arg, i, e, inner, sizeof(inner),
+						 &imod);
+			bv_puts(out, name);
+			bv_put(out, n, i - n);
+			if(ie) {
+				bv_reference(arg, &integer, inner, imod, dm, depth,
+					     out);
+				i = ie;
+			}
+			q = bv_find(i, e, ")");
+			if(q < e) q++;
+			bv_put(out, i, q - i);
+			p = q;
+		} else {
+			bv_text_t body = { NULL, 0 }, user = { NULL, 0 };
+			int root = first && !relative
+				&& (!strcmp(name, "itu-t") || !strcmp(name, "ccitt")
+				    || !strcmp(name, "iso")
+				    || !strcmp(name, "joint-iso-itu-t")
+				    || !strcmp(name, "joint-iso-ccitt"));
+			/* X.680 32.8: the X.660 identifier wins */
+			if(root || !mod
+			   || bv_arcs(arg, mod, name, relative, first, depth, &body))
+				bv_puts(out, name);
+			else if(!dm
+				&& !bv_arcs(arg, bv_user(arg), name, relative, first,
+					    depth, &user)
+				&& !strcmp(user.buf, body.buf))
+				bv_puts(out, name);
+			else
+				bv_put(out, body.buf, body.len);
+			free(body.buf);
+			free(user.buf);
+			p = n;
+		}
+		first = 0;
+	}
+}
+
+/* The value notation p .. e of a value of the type (te) */
+static int
+bv_walk(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, const char *p,
+	const char *e, asn1p_module_t *dm, int depth, bv_text_t *out) {
+	asn1p_module_t *mod = dm;
+	char name[128];
+	const char *q, *n, *end;
+	asn1p_expr_type_e t;
+
+	(void)te;
+	if(!term || depth > BV_MAX_DEPTH) return -1;
+	t = term->expr_type;
+	q = bv_space(p, e);
+	bv_put(out, p, q - p);
+	p = q;
+	for(end = e; end > p && isspace((unsigned char)end[-1]); end--) ;
+
+	if(p < end && *p == '{') {
+		const char *close = bv_find(p + 1, end, "}");
+		const char *s = p + 1;
+		bv_put(out, p, 1);
+		if(t == ASN_BASIC_OBJECT_IDENTIFIER
+		   || t == ASN_BASIC_RELATIVE_OID) {
+			bv_oid(arg, s, close, t == ASN_BASIC_RELATIVE_OID, dm,
+			       depth, out);
+			s = close;
+		} else if(t != ASN_CONSTR_SEQUENCE && t != ASN_CONSTR_SET
+			  && t != ASN_CONSTR_SEQUENCE_OF && t != ASN_CONSTR_SET_OF
+			  && !(t & ASN_STRING_MASK)) {
+			/* named bits are identifiers; REAL takes numbers only */
+			bv_put(out, s, close - s);
+			s = close;
+		}
+		while(s < close) {
+			const char *comma = bv_find(s, close, ",");
+			const char *v = bv_space(s, comma);
+			asn1p_expr_t *m = NULL;
+			char id[128];
+			asn1p_module_t *none = NULL;
+
+			n = bv_name(arg, v, comma, id, sizeof(id), &none);
+			if(t == ASN_CONSTR_SEQUENCE || t == ASN_CONSTR_SET) {
+				/* NamedValue: the identifier is not a reference */
+				m = n ? bv_member(term, id) : NULL;
+			} else if(t == ASN_CONSTR_SEQUENCE_OF
+				  || t == ASN_CONSTR_SET_OF) {
+				m = TQ_FIRST(&term->members);
+				if(!(m && n && m->Identifier
+				     && !strcmp(m->Identifier, id)
+				     && bv_space(n, comma) > n
+				     && bv_space(n, comma) < comma))
+					n = v;
+			} else {
+				m = term;	/* CharacterStringList */
+				n = v;
+			}
+			if(m && n) {
+				bv_put(out, s, v - s);
+				if(n != v) {
+					bv_puts(out, id);
+					v = n;
+				}
+				if(bv_walk(arg, m, m == term ? term
+						: bv_terminal(arg, m),
+					   v, comma, dm, depth + 1, out))
+					return -1;
+			} else {
+				bv_put(out, s, comma - s);
+			}
+			if(comma < close) bv_put(out, comma++, 1);
+			s = comma;
+		}
+		bv_put(out, s, e - s);
+		return 0;
+	}
+
+	n = bv_name(arg, p, end, name, sizeof(name), &mod);
+	if(n && n == end) {
+		bv_reference(arg, term, name, mod, dm, depth, out);
+		bv_put(out, end, e - end);
+		return 0;
+	}
+	if(n && t == ASN_CONSTR_CHOICE) {
+		q = bv_space(n, end);
+		if(q < end && *q == ':') {
+			asn1p_expr_t *m = bv_member(term, name);
+			if(m) {
+				bv_puts(out, name);
+				bv_put(out, n, q + 1 - n);
+				return bv_walk(arg, m, bv_terminal(arg, m), q + 1, e,
+					       dm, depth + 1, out);
+			}
+		}
+	}
+	bv_put(out, p, e - p);
+	return 0;
+}
+
+/* Remove the marks that are left: the name means what it did before */
+static void
+bv_unmark(char *text) {
+	char *at;
+	while((at = strstr(text, ASN1F_BODY_VALUE))) {
+		char *dot = strchr(at, '.');
+		if(!dot) break;
+		memmove(at, dot + 1, strlen(dot + 1) + 1);
+	}
+}
+
+static void
+bv_value(arg_t *arg, asn1p_expr_t *te, asn1p_value_t *v, int depth) {
+	asn1p_expr_t *term = bv_terminal(arg, te);
+
+	if(!v || depth > BV_MAX_DEPTH) return;
+	if(v->type == ATV_CHOICE_IDENTIFIER) {
+		asn1p_value_t *inner = v->value.choice_identifier.value;
+		asn1p_expr_t *m = term
+			? bv_member(term, v->value.choice_identifier.identifier)
+			: NULL;
+		if(!inner) return;
+		if(inner->type == ATV_REFERENCED) {
+			const asn1p_ref_t *ref = inner->value.reference;
+			asn1p_expr_t *mt = m ? bv_terminal(arg, m) : NULL;
+			const size_t len = strlen(ASN1F_BODY_VALUE);
+			if(ref->comp_count == 2
+			   && !strncmp(ref->components[0].name, ASN1F_BODY_VALUE, len)) {
+				asn1p_ref_t *r = inner->value.reference;
+				if(mt && (mt->expr_type == ASN_BASIC_INTEGER
+					  || mt->expr_type == ASN_BASIC_ENUMERATED)
+				   && bv_member(mt, r->components[1].name)) {
+					/* X.680 19.12, 20.11 */
+					free(r->components[0].name);
+					r->components[0] = r->components[1];
+					r->comp_count = 1;
+				} else {
+					bv_set_module(r);
+				}
+			}
+		} else {
+			bv_value(arg, m, inner, depth + 1);
+		}
+	} else if(v->type == ATV_UNPARSED && v->value.string.buf
+		  && strstr((char *)v->value.string.buf, ASN1F_BODY_VALUE)) {
+		const char *s = (const char *)v->value.string.buf;
+		bv_text_t out = { NULL, 0 };
+		if(!term || bv_walk(arg, te, term, s, s + strlen(s), NULL, 0,
+				    &out)) {
+			free(out.buf);
+			out.buf = strdup(s);
+			assert(out.buf);
+		}
+		bv_unmark(out.buf);
+		free(v->value.string.buf);
+		v->value.string.buf = (uint8_t *)out.buf;
+		v->value.string.size = strlen(out.buf);
+		if(v->source_text) {
+			free(v->source_text);
+			v->source_text = NULL;
+		}
+	}
+}
+
+int
+asn1f_resolve_body_values(arg_t *arg) {
+	bv_value(arg, arg->expr, arg->expr->marker.default_value, 0);
+	return 0;
 }
 
 /*
@@ -142,6 +755,11 @@ asn1f_fix_dereference_defaults_ex(arg_t *arg, const char *param_of,
 
 	if(expr->marker.default_value) {
 		arg_t tmparg = *arg;
+		/*
+		 * Here too: the actual parameter of a parameterized type written
+		 * in the body is fixed with the type's specialization.
+		 */
+		bv_value(arg, expr, expr->marker.default_value, 0);
 		if(expr->marker.default_value->type == ATV_REFERENCED)
 			body_value_reference(arg, expr,
 				expr->marker.default_value->value.reference);

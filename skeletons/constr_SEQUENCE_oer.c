@@ -467,10 +467,16 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         asn_bit_data_t *preamble = ctx->ptr;
         asn_bit_data_t *extadds;
         int has_extensions_bit = (specs->first_extension >= 0);
+        /* X.696 16.2.2: the extension bit is bit 8 of the first octet of
+         * the preamble. Reading the presence bits after it moved ->buffer
+         * past whole octets; go back to the first one. */
         int extensions_present =
             has_extensions_bit
             && (preamble->buffer == NULL
-                || (((const uint8_t *)preamble->buffer)[0] & 0x80));
+                || (preamble->buffer[-(ptrdiff_t)((has_extensions_bit
+                                                   + preamble->moved
+                                                   - preamble->nboff) >> 3)]
+                    & 0x80));
         uint8_t unused_bits;
         size_t len = 0;
         ssize_t len_len;

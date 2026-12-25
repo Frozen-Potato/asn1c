@@ -3090,15 +3090,31 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 		return -1;
 	}
 
-	if(cell->field->expr_type != A1TC_CLASSFIELD_TFS
-	   && (cell->field->expr_type != A1TC_CLASSFIELD_FTVFS
-	       || _asn1f_field_has_class_type(arg, cell->field)))
-		return _asn1f_check_setting_only(arg, cell, buf, bend);
-
 	mivr = malloc(bend - buf + 1);
 	assert(mivr);
 	memcpy(mivr, buf, bend - buf);
 	mivr[bend - buf] = '\0';
+
+	/*
+	 * "DEFAULT name" may also be a literal of the class's syntax: the
+	 * setting of a value field has no type to resolve a mark with.
+	 */
+	if(cell->field->expr_type != A1TC_CLASSFIELD_TFS
+	   && strstr(mivr, ASN1F_BODY_VALUE)) {
+		_asn1f_unmark_body_values(mivr);
+		ret = _asn1f_assign_cell_value(arg, cell, (const uint8_t *)mivr,
+			(const uint8_t *)mivr + strlen(mivr), counter, dflt);
+		free(mivr);
+		return ret;
+	}
+
+	if(cell->field->expr_type != A1TC_CLASSFIELD_TFS
+	   && (cell->field->expr_type != A1TC_CLASSFIELD_FTVFS
+	       || _asn1f_field_has_class_type(arg, cell->field))) {
+		ret = _asn1f_check_setting_only(arg, cell, buf, bend);
+		free(mivr);
+		return ret;
+	}
 
 	/* remove trailing space */
 	for (i = bend - buf - 1; (i > 0) && isspace(mivr[i]); i--)
@@ -3476,7 +3492,10 @@ _cell_inner_constraints(arg_t *arg) {
 static int
 _cell_fix_default_reference(arg_t *arg) {
 	const asn1p_value_t *dv = arg->expr->marker.default_value;
-	if(!dv || dv->type != ATV_REFERENCED) return 0;
+	if(!dv) return 0;
+	/* names of a parameterized set's body inside a value (row 732) */
+	asn1f_resolve_body_values(arg);
+	if(dv->type != ATV_REFERENCED) return 0;
 	/* 1 is a warning, as for a type assigned by name */
 	int ret = asn1f_fix_dereference_defaults(arg);
 	if(ret < 0) return ret;
@@ -3760,12 +3779,71 @@ _asn1f_value_module(arg_t *arg, asn1p_module_t *mod, const char *name) {
         ? from : NULL;
 }
 
-/* Whether the word before position i of the text is DEFAULT */
-static int
-_asn1f_after_default(const char *text, size_t i) {
-    while(i && isspace((unsigned char)text[i - 1])) i--;
-    return i >= 7 && memcmp(text + i - 7, "DEFAULT", 7) == 0
-           && (i == 7 || !_asn1f_isident((unsigned char)text[i - 8]));
+/* The end of the comment (X.680 12.6) at i, or i if there is none */
+static size_t
+_asn1f_comment_end(const char *t, size_t len, size_t i) {
+    if(i + 1 >= len) return i;
+    if(t[i] == '-' && t[i + 1] == '-') {
+        for(i += 2; i < len && t[i] != '\n'; i++)
+            if(t[i] == '-' && i + 1 < len && t[i + 1] == '-') return i + 2;
+    } else if(t[i] == '/' && t[i + 1] == '*') {
+        for(i += 2; i < len; i++)
+            if(t[i] == '*' && i + 1 < len && t[i + 1] == '/') return i + 2;
+    }
+    return i;
+}
+
+/* The end of the white space and comments at i */
+static size_t
+_asn1f_space_end(const char *t, size_t len, size_t i) {
+    for(;;) {
+        size_t j;
+        while(i < len && isspace((unsigned char)t[i])) i++;
+        j = _asn1f_comment_end(t, len, i);
+        if(j == i) return i;
+        i = j;
+    }
+}
+
+/*
+ * The end of the Value written at i, after DEFAULT: "identifier :" any number
+ * of times, then "{ ... }" or one word.
+ */
+static size_t
+_asn1f_default_value_end(const char *t, size_t len, size_t i) {
+    for(;;) {
+        size_t j, c;
+        int depth = 0;
+        i = _asn1f_space_end(t, len, i);
+        if(i < len && t[i] == '{') {
+            while(i < len) {
+                c = _asn1f_comment_end(t, len, i);
+                if(c != i) {
+                    i = c;
+                    continue;
+                }
+                if(t[i] == '"' || t[i] == '\'') {
+                    const char quote = t[i];
+                    for(i++; i < len && t[i] != quote; i++) ;
+                } else if(t[i] == '{') {
+                    depth++;
+                } else if(t[i] == '}' && --depth == 0) {
+                    return i + 1;
+                }
+                i++;
+            }
+            return len;
+        }
+        for(j = i; j < len && (_asn1f_isident((unsigned char)t[j])
+                               || t[j] == '.'); j++) ;
+        c = _asn1f_space_end(t, len, j);
+        if(j > i && c < len && t[c] == ':'
+           && (c + 1 >= len || t[c + 1] != ':')) {
+            i = c + 1;
+            continue;
+        }
+        return j;
+    }
 }
 
 /* Replace the identifiers of the parameters in the body. */
@@ -3776,7 +3854,21 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
     char *out = NULL;
     size_t olen = 0;
     size_t i = 0;
+    size_t dend = 0;    /* the end of the DEFAULT value being copied */
+    size_t send = 0;    /* the end of the string or comment being copied */
     while(i < blen) {
+        /*
+         * A word of a string or of a comment is neither DEFAULT nor the name
+         * of a value.
+         */
+        if(i >= send && body[i] == '"') {
+            send = i + 1;
+            while(send < blen && body[send] != '"') send++;
+            send++;
+        } else if(i >= send && body[i] == '/' && i + 1 < blen
+                  && body[i + 1] == '*') {
+            send = _asn1f_comment_end(body, blen, i);
+        }
         if(body[i] == '-' && i + 1 < blen && body[i + 1] == '-') {
             /* a comment */
             size_t j = i + 2;
@@ -3790,6 +3882,8 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
             size_t j = i;
             int k, hit = -1;
             while(j < blen && _asn1f_isident((unsigned char)body[j])) j++;
+            if(i >= send && j - i == 7 && !memcmp(body + i, "DEFAULT", 7))
+                dend = _asn1f_default_value_end(body, blen, j);
             for(k = 0; k < pset->lhs_params->params_count; k++) {
                 const char *a = pset->lhs_params->params[k].argument;
                 if(strlen(a) == j - i && strncmp(a, body + i, j - i) == 0)
@@ -3860,11 +3954,13 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                  * marked with the module only where the using module has
                  * another value of that name: else it is found as written.
                  * "name : Value" is a CHOICE value, not a value reference.
+                 * Inside "{ ... }" the name may be an identifier of the
+                 * type: asn1f_resolve_body_values() tells.
                  */
                 char marked[256];
                 if(pmod != arg->mod
                    && islower((unsigned char)body[i])
-                   && j - i < sizeof(tok) && _asn1f_after_default(body, i)) {
+                   && j - i < sizeof(tok) && i < dend && i >= send) {
                     memcpy(tok, body + i, j - i);
                     tok[j - i] = '\0';
                     asn1p_module_t *here = _asn1f_value_module(arg, pmod, tok);

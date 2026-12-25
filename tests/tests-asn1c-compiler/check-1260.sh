@@ -10,6 +10,7 @@
 # - 1250 - 1251c: the setting of a field "&v P" is a value of P (X.681 9.6, 9.11);
 # - 1253 - 1257: a DEFAULT of a SEQUENCE or SET names its components as a
 #   value does (X.680 25.12, 25.20, 27.9).
+# - 2116: a value of a type whose import fails (one message, no crash).
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -68,5 +69,12 @@ bad 1256-default-set-missing-SE.asn1 \
 	'The DEFAULT { y 3 } of "b" at line 5 is not a value of its type: the component "x" has no value (X.680 27.9)'
 bad 1257-default-nested-unknown-SE.asn1 \
 	'The DEFAULT { i { p 1, q TRUE }, s { { p 1, r TRUE } } } of "a" at line 6 is not a value of its type: "r" is not a component of the type (X.680 25.20) in the component s.item'
+
+bad 2116-import-missing-real-value-SE.asn1 \
+	'Cannot find external module "Module2116Missing" mentioned for "T" at line 15. Obtain this module and instruct compiler to process it too.'
+# The same without the standard modules, which asn1c finds with -S
+"$asn1c" -E -F "$m/2116-import-missing-real-value-SE.asn1" >/dev/null 2>&1
+rc=$?
+[ $rc = 65 ] || { echo "FAIL: 2116 without -S: rc=$rc"; fail=1; }
 
 exit $fail

@@ -91,6 +91,40 @@
       size, or in the unused bits, when they lay in the last octet. Unused bits
       are 0 now (ENCODINGS CHANGE), and a value with a 1 bit beyond a fixed
       size is refused (KNOWN-ISSUES row 679). Test: check-2097.
+    * Fixed: C: the APER encoder left out the final length of 0 of a fragmented
+      INTEGER_t whose octets are a whole number of 16K, which no APER decoder
+      could read (X.691 11.9.3.8.3; KNOWN-ISSUES row 722). ENCODINGS CHANGE for
+      such values, see UPGRADING. Test: check-2098.
+    * Fixed: C: the OER decoder of a SEQUENCE or SET with a preamble of two
+      octets or more (an extension marker and 8 or more OPTIONAL or DEFAULT
+      root components) took the extension bit from a later octet: extension
+      additions were lost, or values without additions were refused or read
+      wrong (X.696 16.2.2; KNOWN-ISSUES row 726). No encoding changes. Test:
+      check-2099.
+    * Fixed: asn1fix: a value name inside a braced DEFAULT, or after
+      `identifier :`, in the body of a parameterized object set of another
+      module is the value of the module which wrote the body, not of the one
+      which uses the set (X.683 9.8; KNOWN-ISSUES row 732). ENCODINGS CHANGE
+      where the two modules define the name differently, see UPGRADING.
+      Test: check-2105.
+    * Fixed: asn1fix: a literal `DEFAULT name` of a class's WITH SYNTAX in such
+      a body stopped with 'Module "Asn1cBodyValue-..." is not found' (since the
+      fix of row 666; KNOWN-ISSUES row 737). Test: check-2105.
+    * Fixed: C: REAL, base 2 and base 10 (X.680 21.8). With -fwide-types: a
+      member which its own constraint limits to base 2 values, and a type
+      whose values are base 2 single values, read the XER realnumber as the
+      base 2 value (KNOWN-ISSUES rows 605 and 591); the constraint check of
+      REAL (5) refuses the base 2 value 5 (row 592); a value of a type
+      constrained to base 2 keeps its base through value references and
+      dummy values, in constraints and in a DEFAULT (row 590). Without it, a
+      number written where no type is constrained to base 2 is the base 10
+      value also when a base 2 type elsewhere has the same number (row 593).
+      ENCODINGS CHANGE, see UPGRADING. Tests: check-2110 to check-2113.
+    * Fixed: C: JER writes a base 10 value held in a C double as
+      {"base10Value": n} unless its base is constrained to 10 (X.697 23.1.5;
+      KNOWN-ISSUES row 596), and with -fwide-types a value of REAL (0 | WITH
+      COMPONENTS { ..., base (10) }) as a number (X.697 23.3, A.4; row 751).
+      ENCODINGS CHANGE (JER). Tests: check-2114, check-2115.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the
