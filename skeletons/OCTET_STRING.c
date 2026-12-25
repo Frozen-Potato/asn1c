@@ -165,7 +165,8 @@ OS__add_stack_el(struct _stack *st) {
 		nel->got = 0;
 		/* Retain the nel->cont_level, it's correct. */
 	} else {
-		nel = (struct _stack_el *)CALLOC(1, sizeof(struct _stack_el));
+		void *made;
+		nel = (struct _stack_el *)asn__struct_new(&made, sizeof(*nel));
 		if(nel == NULL)
 			return NULL;
 
@@ -181,11 +182,6 @@ OS__add_stack_el(struct _stack *st) {
 	st->cur_ptr = nel;
 
 	return nel;
-}
-
-static struct _stack *
-_new_stack(void) {
-	return (struct _stack *)CALLOC(1, sizeof(struct _stack));
 }
 
 /*
@@ -260,8 +256,7 @@ OCTET_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			/*
 			 * Complex operation, requires stack of expectations.
 			 */
-			ctx->ptr = _new_stack();
-			if(!ctx->ptr) {
+			if(!asn__struct_new(&ctx->ptr, sizeof(struct _stack))) {
 				RETURN(RC_FAIL);
 			}
 		} else {

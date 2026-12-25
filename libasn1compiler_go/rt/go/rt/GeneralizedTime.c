@@ -1245,7 +1245,8 @@ asn_time2GT_impl(GeneralizedTime_t *opt_gt, const struct tm *tm, int frac_value,
 		if(opt_gt->buf)
 			FREEMEM(opt_gt->buf);
 	} else {
-		opt_gt = (GeneralizedTime_t *)CALLOC(1, sizeof *opt_gt);
+		void *made;
+		opt_gt = (GeneralizedTime_t *)asn__struct_new(&made, sizeof *opt_gt);
 		if(!opt_gt) { FREEMEM(buf); return 0; }
 	}
 

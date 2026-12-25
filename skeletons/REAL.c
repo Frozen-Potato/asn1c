@@ -26,10 +26,10 @@
 static volatile double real_zero CC_NOTUSED = 0.0;
 #endif
 #ifndef	NAN
-#define	NAN	(0.0/0.0)
+#define	NAN	(HUGE_VAL - HUGE_VAL)
 #endif
 #ifndef	INFINITY
-#define	INFINITY	(1.0/0.0)
+#define	INFINITY	HUGE_VAL
 #endif
 
 #if defined(__clang__)
@@ -487,7 +487,7 @@ int
 asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 	char *digits, *ex;
 	uint8_t *buf, *o;
-	int nd = 0, neg = 0, ret;
+	int nd = 0, neg = 0, parsed, ret = -1;
 
 	if(!st || !text) {
 		errno = EINVAL;
@@ -495,24 +495,17 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 	}
 	digits = REAL__dec_alloc(len + 1, &ex);
 	if(!digits) return -1;
-	ret = REAL__decimal_parse((const uint8_t *)text, len, digits, &nd,
-	                          ex, &neg);
-	if(ret < 0) {
-		FREEMEM(digits);
-		errno = EINVAL;
-		return -1;
-	}
-	if(ret == 1) {
-		FREEMEM(digits);
-		return asn_double2REAL(st, neg ? -0.0 : 0.0);
+	parsed = REAL__decimal_parse((const uint8_t *)text, len, digits, &nd,
+	                             ex, &neg);
+	if(parsed < 0) goto out;
+	if(parsed == 1) {
+		ret = asn_double2REAL(st, neg ? -0.0 : 0.0);
+		goto out;
 	}
 	/* contents octet, sign, digits, ".E", the exponent, nul */
 	REAL__ex_add(ex, -((int64_t)nd - 1));	/* The exponent of the mantissa of nd digits */
 	buf = (uint8_t *)MALLOC((size_t)nd + strlen(ex) + 40);
-	if(!buf) {
-		FREEMEM(digits);
-		return -1;
-	}
+	if(!buf) goto out;
 	o = buf;
 	*o++ = 0x03;	/* X.690 8.5.8: ISO 6093 NR3 form */
 	if(neg) *o++ = '-';
@@ -528,11 +521,14 @@ asn_REAL_set_decimal(REAL_t *st, const char *text, size_t len) {
 		memcpy(o, ex, xl);
 		o += xl;
 	}
-	FREEMEM(digits);
 	if(st->buf) FREEMEM(st->buf);
 	st->buf = buf;
 	st->size = (size_t)(o - buf);
-	return 0;
+	ret = 0;
+out:
+	FREEMEM(digits);
+	if(parsed < 0) errno = EINVAL;
+	return ret;
 }
 
 /*
@@ -1050,6 +1046,7 @@ static size_t
 nat_muladd(nat_limb_t *a, size_t len, uint64_t m, uint64_t add, uint64_t R) {
 	uint64_t c = add;
 	size_t i;
+	if(R == 0) return len;	/* never: R is a radix */
 	for(i = 0; i < len; i++) {
 		uint64_t t = (uint64_t)a[i] * m + c;
 		a[i] = (nat_limb_t)(t % R);
@@ -1066,6 +1063,7 @@ static void
 nat_school(nat_limb_t *o, const nat_limb_t *a, size_t la, const nat_limb_t *b,
            size_t lb, uint64_t R) {
 	size_t i, j;
+	if(R == 0) return;	/* never: R is a radix */
 	for(i = 0; i < la; i++) {
 		uint64_t c = 0, ai = a[i];
 		if(!ai) continue;
@@ -1098,9 +1096,9 @@ nat_kmul(nat_limb_t *o, const nat_limb_t *a, size_t la, const nat_limb_t *b,
 			if(!t) return -1;
 			r = cl >= lb ? nat_kmul(t, a + pos, cl, b, lb, R)
 			             : nat_kmul(t, b, lb, a + pos, cl, R);
-			if(r) { FREEMEM(t); return -1; }
-			nat_add_at(o + pos, la + lb - pos, t, cl + lb, R);
+			if(!r) nat_add_at(o + pos, la + lb - pos, t, cl + lb, R);
 			FREEMEM(t);
+			if(r) return -1;
 		}
 		return 0;
 	}
@@ -1411,7 +1409,7 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 	size_t ns, i, nbits, nbytes, hdr, elen, tz = 0;
 	int64_t E;
 	int ret = -1;
-	uint8_t *buf, *o;
+	uint8_t *buf = NULL, *o;
 
 	d.d = t.d = NULL;
 	if(!nd) return 1;
@@ -1549,8 +1547,7 @@ REAL__set_binary_decimal(REAL_t *st, int neg, const char *dg, size_t nd,
 		elen++;
 	}
 	hdr = 1 + (elen > 3 ? 1 : 0);
-	buf = (uint8_t *)MALLOC(hdr + elen + nbytes + 1);
-	if(!buf) goto out;
+	if(asn__buf_resize(&buf, hdr + elen + nbytes + 1)) goto out;
 	o = buf;
 	*o++ = (uint8_t)(0x80 | (neg ? 0x40 : 0) | (elen <= 3 ? elen - 1 : 3));
 	if(elen > 3) *o++ = (uint8_t)elen;
@@ -1774,6 +1771,7 @@ REAL__fx_divsmall(uint32_t *a, size_t t, uint32_t d) {
 	uint64_t r = 0, cur;
 	size_t i;
 
+	if(d == 0) return;	/* never */
 	for(i = t; i > 0; i--) {
 		cur = (r << 32) | a[i - 1];
 		a[i - 1] = (uint32_t)(cur / d);
@@ -2619,15 +2617,62 @@ REAL__is_xml_numeric_real(const char *s, const char *end) {
 }
 
 /*
+ * Decode an XMLNumericRealValue with white-space around it: size octets and
+ * a nul after them. A nul is written after the number.
+ */
+static enum xer_pbd_rval
+REAL__xer_number(const asn_TYPE_descriptor_t *td, REAL_t *st, char *text,
+                 size_t size) {
+	char *vs = text, *ve = text + size, *endptr = 0;
+	double value;
+
+#define	REAL__XER_WS(c)	((c) == 0x20 || (c) == 0x09 || (c) == 0x0a || (c) == 0x0d)
+	while(vs < ve && REAL__XER_WS(*vs)) vs++;
+	while(ve > vs && REAL__XER_WS(ve[-1])) ve--;
+#undef	REAL__XER_WS
+	if(vs == ve || !REAL__is_xml_numeric_real(vs, ve))
+		return XPBD_BROKEN_ENCODING;
+	*ve = 0;
+
+	value = strtod(vs, &endptr);
+	if(endptr == vs) return XPBD_BROKEN_ENCODING;
+	/*
+	 * X.680 21.8: if the type is constrained to base 2, the realnumber is
+	 * the base 2 value of the number, or the nearest one where there is no
+	 * exact base 2 value (a "locally-defined precision"). PLUS-INFINITY,
+	 * MINUS-INFINITY and minus zero are values distinct from every number,
+	 * so a number that does not fit a double (1E400, or a nonzero one that
+	 * underflows to zero) is refused then, as it has no base 2 value.
+	 */
+	if(td && td->encoding_constraints.jer_constraints
+	   && (td->encoding_constraints.jer_constraints->flags
+	       & ASN_JER_REAL_BASE2_ONLY)) {
+		if(!asn_isfinite(value)
+		   || (value == 0.0 && REAL__text_has_nonzero_digit(vs)))
+			return XPBD_BROKEN_ENCODING;
+		return asn_double2REAL(st, value) ? XPBD_SYSTEM_FAILURE
+		                                  : XPBD_BODY_CONSUMED;
+	}
+
+	/*
+	 * X.680 21.8: a realnumber (and "-" realnumber) is the base 10 value,
+	 * or plus zero (minus zero), so it is kept as the decimal digits that
+	 * were written (X.690 8.5.8, 11.3.2), not as the nearest binary number,
+	 * also when they are beyond the range of a double.
+	 */
+	return asn_REAL_set_decimal(st, vs, strlen(vs)) ? XPBD_SYSTEM_FAILURE
+	                                                : XPBD_BODY_CONSUMED;
+}
+
+/*
  * Decode the chunk of XML text encoding REAL.
  */
 static enum xer_pbd_rval
 REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                       const void *chunk_buf, size_t chunk_size) {
     REAL_t *st = (REAL_t *)sptr;
-	double value;
 	const char *xerdata = (const char *)chunk_buf;
-	char *endptr = 0;
+	enum xer_pbd_rval ret;
 	char *b;
 
 	(void)td;
@@ -2681,64 +2726,9 @@ REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	memcpy(b, chunk_buf, chunk_size);
 	ASN__NUL_TERMINATE(b, chunk_size);	/* nul-terminate */
 
-	{
-		const char *vs = b, *ve = b + chunk_size;
-#define	REAL__XER_WS(c)	((c) == 0x20 || (c) == 0x09 || (c) == 0x0a || (c) == 0x0d)
-		while(vs < ve && REAL__XER_WS(*vs)) vs++;
-		while(ve > vs && REAL__XER_WS(ve[-1])) ve--;
-#undef	REAL__XER_WS
-		if(vs == ve) {
-			FREEMEM(b);
-			return XPBD_BROKEN_ENCODING;
-		}
-		if(!REAL__is_xml_numeric_real(vs, ve)) {
-			FREEMEM(b);
-			return XPBD_BROKEN_ENCODING;
-		}
-		memmove(b, vs, (size_t)(ve - vs));
-		b[ve - vs] = 0;
-	}
-
-	value = strtod(b, &endptr);
-	if(endptr == b) {
-		FREEMEM(b);
-		return XPBD_BROKEN_ENCODING;
-	}
-	/*
-	 * X.680 21.8: if the type is constrained to base 2, the realnumber is
-	 * the base 2 value of the number, or the nearest one where there is no
-	 * exact base 2 value (a "locally-defined precision"). PLUS-INFINITY,
-	 * MINUS-INFINITY and minus zero are values distinct from every number,
-	 * so a number that does not fit a double (1E400, or a nonzero one that
-	 * underflows to zero) is refused then, as it has no base 2 value.
-	 */
-	if(td && td->encoding_constraints.jer_constraints
-	   && (td->encoding_constraints.jer_constraints->flags
-	       & ASN_JER_REAL_BASE2_ONLY)) {
-		int ret;
-		if(!asn_isfinite(value)
-		   || (value == 0.0 && REAL__text_has_nonzero_digit(b))) {
-			FREEMEM(b);
-			return XPBD_BROKEN_ENCODING;
-		}
-		FREEMEM(b);
-		ret = asn_double2REAL(st, value);
-		return ret ? XPBD_SYSTEM_FAILURE : XPBD_BODY_CONSUMED;
-	}
-
-	/*
-	 * X.680 21.8: a realnumber (and "-" realnumber) is the base 10 value,
-	 * or plus zero (minus zero), so it is kept as the decimal digits that
-	 * were written (X.690 8.5.8, 11.3.2), not as the nearest binary number,
-	 * also when they are beyond the range of a double.
-	 */
-	{
-		int ret = asn_REAL_set_decimal(st, b, strlen(b));
-		FREEMEM(b);
-		if(ret) return XPBD_SYSTEM_FAILURE;
-	}
-
-	return XPBD_BODY_CONSUMED;
+	ret = REAL__xer_number(td, st, b, chunk_size);
+	FREEMEM(b);
+	return ret;
 }
 
 /*
@@ -2984,7 +2974,7 @@ asn_REAL_cmp_double(double d, int kind, double c) {
     if(d < c) return -1;
     if(d > c) return 1;
     if(d == 0.0) {
-        int dneg = 1.0 / d < 0, cneg = 1.0 / c < 0;
+        int dneg = copysign(1.0, d) < 0.0, cneg = copysign(1.0, c) < 0.0;
         if(dneg != cneg) return dneg ? -1 : 1;
     }
     return 0;
@@ -3467,7 +3457,7 @@ asn_double2REAL(REAL_t *st, double dbl_value) {
 
 int CC_ATTR_NO_SANITIZE("float-cast-overflow")
 asn_double2float(double d, float *outcome) {
-    float f = d;
+    float f = (float)d;
 
     *outcome = f;
 

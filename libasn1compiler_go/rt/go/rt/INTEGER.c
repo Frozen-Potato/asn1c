@@ -985,17 +985,19 @@ INTEGER__encode_big(const INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
 
     if(semi) {
         /* X.691 12.2.3: the length and the octets of (value - lb) */
-        const uint8_t *buf = o, *end = o + ol;
-        for(; buf < end;) {
+        const uint8_t *buf = o;
+        size_t left = ol;
+        while(left > 0) {
             ssize_t mayEncode;
             int need_eom = 0;
             if(aligned)
-                mayEncode = aper_put_length(po, -1, end - buf);
+                mayEncode = aper_put_length(po, -1, left);
             else
-                mayEncode = uper_put_length(po, end - buf, &need_eom);
+                mayEncode = uper_put_length(po, left, &need_eom);
             if(mayEncode < 0) goto done;
             if(per_put_many_bits(po, buf, 8 * mayEncode)) goto done;
             buf += mayEncode;
+            left -= (size_t)mayEncode;
             if(need_eom && uper_put_length(po, 0, 0)) goto done;
         }
         ret = 0;
@@ -1501,7 +1503,7 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 				uval, st->buf[0], st->size,
 				ct->lower_bound, ct->upper_bound,
 				inext ? "ext" : "fix");
-			value = uval;
+			value = (asn_int_t)uval;
 		} else {
 			/*
 			 * The number is read only to rebase it into a range of
@@ -1776,7 +1778,7 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 			          uval, st->buf[0], (unsigned long)st->size,
 			          ct->lower_bound, ct->upper_bound,
 			          inext ? "ext" : "fix");
-			value = uval;
+			value = (asn_int_t)uval;
 		} else {
 			/* as in INTEGER_encode_uper(): no number without a range */
 			if(ct->range_bits >= 0 && asn_INTEGER2int64(st, &value))
@@ -1912,7 +1914,7 @@ asn__integer_convert(const uint8_t *b, const uint8_t *end) {
 
 int
 asn_INTEGER2imax(const INTEGER_t *iptr, intmax_t *lptr) {
-	uint8_t *b, *end;
+	const uint8_t *b;
 	size_t size;
 
 	/* Sanity checking */
@@ -1924,10 +1926,8 @@ asn_INTEGER2imax(const INTEGER_t *iptr, intmax_t *lptr) {
 	/* Cache the begin/end of the buffer */
 	b = iptr->buf;	/* Start of the INTEGER buffer */
 	size = iptr->size;
-	end = b + size;	/* Where to stop */
 
 	if(size > sizeof(intmax_t)) {
-		uint8_t *end1 = end - 1;
 		/*
 		 * Slightly more advanced processing,
 		 * able to process INTEGERs with >sizeof(intmax_t) bytes
@@ -1935,7 +1935,7 @@ asn_INTEGER2imax(const INTEGER_t *iptr, intmax_t *lptr) {
 		 * (0x0000000000abcdef INTEGER would yield a fine 0x00abcdef int32_t)
 		 */
 		/* Skip out the insignificant leading bytes */
-		for(; b < end1; b++) {
+		for(; size > 1; b++, size--) {
 			switch(*b) {
 				case 0x00: if((b[1] & 0x80) == 0) continue; break;
 				case 0xff: if((b[1] & 0x80) != 0) continue; break;
@@ -1943,7 +1943,6 @@ asn_INTEGER2imax(const INTEGER_t *iptr, intmax_t *lptr) {
 			break;
 		}
 
-		size = end - b;
 		if(size > sizeof(intmax_t)) {
 			/* Still cannot fit the sizeof(intmax_t) */
 			errno = ERANGE;
@@ -1952,12 +1951,12 @@ asn_INTEGER2imax(const INTEGER_t *iptr, intmax_t *lptr) {
 	}
 
 	/* Shortcut processing of a corner case */
-	if(end == b) {
+	if(size == 0) {
 		*lptr = 0;
 		return 0;
 	}
 
-	*lptr = asn__integer_convert(b, end);
+	*lptr = asn__integer_convert(b, b + size);
 	return 0;
 }
 
@@ -2017,55 +2016,35 @@ asn_umax2INTEGER(INTEGER_t *st, uintmax_t value) {
 
 int
 asn_imax2INTEGER(INTEGER_t *st, intmax_t value) {
-	uint8_t *buf, *bp;
-	uint8_t *p;
-	uint8_t *pstart;
-	uint8_t *pend1;
-	int littleEndian = 1;	/* Run-time detection */
-	int add;
+	uint8_t octets[sizeof(value)];
+	uint8_t *p = octets + sizeof(octets);
+	uintmax_t left = (uintmax_t)value;
+	size_t size = 0;
+	int last;	/* The octet written last */
 
 	if(!st) {
 		errno = EINVAL;
 		return -1;
 	}
 
-	buf = (uint8_t *)(asn_int_t *)MALLOC(sizeof(value));
-	if(!buf) return -1;
-
-	if(*(char *)&littleEndian) {
-		pstart = (uint8_t *)&value + sizeof(value) - 1;
-		pend1 = (uint8_t *)&value;
-		add = -1;
-	} else {
-		pstart = (uint8_t *)&value;
-		pend1 = pstart + sizeof(value) - 1;
-		add = 1;
-	}
-
 	/*
-	 * If the contents octet consists of more than one octet,
-	 * then bits of the first octet and bit 8 of the second octet:
+	 * The octets from the last to the first, until the rest is the sign
+	 * only. If the contents octet consists of more than one octet, then bits
+	 * of the first octet and bit 8 of the second octet:
 	 * a) shall not all be ones; and
 	 * b) shall not all be zero.
 	 */
-	for(p = pstart; p != pend1; p += add) {
-		switch(*p) {
-		case 0x00: if((*(p+add) & 0x80) == 0)
-				continue;
-			break;
-		case 0xff: if((*(p+add) & 0x80))
-				continue;
-			break;
-		}
-		break;
-	}
-	/* Copy the integer body */
-	for(bp = buf, pend1 += add; p != pend1; p += add)
-		*bp++ = *p;
+	do {
+		last = (int)(left & 0xff);
+		*--p = (uint8_t)last;
+		left >>= 8;
+		size++;
+		if(value < 0) left |= ~(~(uintmax_t)0 >> 8);
+	} while(left != (value < 0 ? ~(uintmax_t)0 : 0)
+	        || ((last & 0x80) != 0) != (value < 0));
 
-	if(st->buf) FREEMEM(st->buf);
-	st->buf = buf;
-	st->size = bp - buf;
+	if(asn__buf_assign(&st->buf, p, size)) return -1;
+	st->size = size;
 
 	return 0;
 }
@@ -2180,57 +2159,7 @@ asn_uint642INTEGER(INTEGER_t *st, uint64_t value) {
 
 int
 asn_int642INTEGER(INTEGER_t *st, int64_t value) {
-	uint8_t *buf, *bp;
-	uint8_t *p;
-	uint8_t *pstart;
-	uint8_t *pend1;
-	int littleEndian = 1;	/* Run-time detection */
-	int add;
-
-	if(!st) {
-		errno = EINVAL;
-		return -1;
-	}
-
-	buf = (uint8_t *)MALLOC(sizeof(value));
-	if(!buf) return -1;
-
-	if(*(char *)&littleEndian) {
-		pstart = (uint8_t *)&value + sizeof(value) - 1;
-		pend1 = (uint8_t *)&value;
-		add = -1;
-	} else {
-		pstart = (uint8_t *)&value;
-		pend1 = pstart + sizeof(value) - 1;
-		add = 1;
-	}
-
-	/*
-	 * If the contents octet consists of more than one octet,
-	 * then bits of the first octet and bit 8 of the second octet:
-	 * a) shall not all be ones; and
-	 * b) shall not all be zero.
-	 */
-	for(p = pstart; p != pend1; p += add) {
-		switch(*p) {
-		case 0x00: if((*(p+add) & 0x80) == 0)
-				continue;
-			break;
-		case 0xff: if((*(p+add) & 0x80))
-				continue;
-			break;
-		}
-		break;
-	}
-	/* Copy the integer body */
-	for(pstart = p, bp = buf, pend1 += add; p != pend1; p += add)
-		*bp++ = *p;
-
-	if(st->buf) FREEMEM(st->buf);
-	st->buf = buf;
-	st->size = bp - buf;
-
-	return 0;
+	return asn_imax2INTEGER(st, value);
 }
 
 /*

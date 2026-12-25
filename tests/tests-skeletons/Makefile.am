@@ -34,7 +34,8 @@ check_PROGRAMS =            \
     check-1640-bit-string-unused \
     check-1650-empty-null-buffer \
     check-1665-no-decoder   \
-    check-1671-REAL-OER-widths
+    check-1671-REAL-OER-widths \
+    check-2061-octets-and-list-size
 
 if EXPLICIT_M32
 check_PROGRAMS +=                   \

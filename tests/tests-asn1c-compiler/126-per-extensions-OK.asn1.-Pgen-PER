@@ -156,7 +156,7 @@ static int asn_DFL_2_set(void **sptr) {
 	if(st) {
 		FREEMEM(st->buf);
 	} else {
-		st = (*sptr = CALLOC(1, sizeof(*st)));
+		st = asn__struct_new(sptr, sizeof(*st));
 		if(!st) { FREEMEM(nstr); return -1; }
 	}
 	st->buf = nstr;

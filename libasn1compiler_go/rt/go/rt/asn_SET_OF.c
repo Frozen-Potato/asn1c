@@ -22,8 +22,15 @@ asn_set_add(void *asn_set_of_x, void *ptr) {
 	 * Make sure there's enough space to insert an element.
 	 */
 	if(as->count == as->size) {
-		int _newsize = as->size ? (as->size << 1) : 4;
+		int _newsize = 4;
 		void *_new_arr;
+		if(as->size > 0) {
+			if(as->size > INT_MAX / 2) {
+				errno = ENOMEM;	/* The size is an int */
+				return -1;
+			}
+			_newsize = 2 * as->size;
+		}
 		_new_arr = REALLOC(as->array, _newsize * sizeof(as->array[0]));
 		if(_new_arr) {
 			as->array = (void **)_new_arr;

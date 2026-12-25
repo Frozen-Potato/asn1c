@@ -550,7 +550,7 @@ NativeInteger_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     if(max_length == 0) return result_skipped;
 
     if(st == NULL) {
-        st = (asn_int_t *)CALLOC(1, sizeof(*st));
+        st = (asn_int_t *)asn__struct_new(sptr, sizeof(*st));
         if(st == NULL) {
             return result_failed;
         }
@@ -632,7 +632,6 @@ NativeInteger_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         }
     }
 
-    *sptr = st;
     *st = value;
     return result_ok;
 }

@@ -75,7 +75,7 @@ static int write_out(const void *buffer, size_t size, void *key);
 static FILE *argument_to_file(char *av[], int idx);
 static char *argument_to_name(char *av[], int idx);
 
-       int opt_debug;   /* -d (or -dd) */
+       int opt_debug = 0;   /* -d (or -dd) */
 static int opt_check;   /* -c (constraints checking) */
 static int opt_stack;   /* -s (maximum stack size) */
 static int opt_nopad;   /* -per-nopad (PER input is not padded between msgs) */
@@ -780,7 +780,7 @@ static void add_bytes_to_buffer(const void *data2add, size_t bytes) {
         size_t newsize = (DynamicBuffer.allocated << 2) + bytes;
         uint8_t *p = (uint8_t *)MALLOC(newsize);
         if(!p) {
-            perror("malloc()");
+            fprintf(stderr, "Out of memory\n");
             exit(EX_OSERR);
         }
 		if (DynamicBuffer.length) {
@@ -856,9 +856,10 @@ data_decode_from_file(enum asn_transfer_syntax isyntax, asn_TYPE_descriptor_t *p
 
     /* prepare the file buffer */
     if(fbuf_size != suggested_bufsize) {
-        fbuf = (uint8_t *)REALLOC(fbuf, suggested_bufsize);
+        FREEMEM(fbuf);
+        fbuf = (uint8_t *)MALLOC(suggested_bufsize);
         if(!fbuf) {
-            perror("realloc()");
+            fprintf(stderr, "Out of memory\n");
             exit(EX_OSERR);
         }
         fbuf_size = suggested_bufsize;

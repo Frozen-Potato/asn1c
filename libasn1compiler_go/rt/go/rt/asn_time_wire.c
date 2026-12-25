@@ -413,7 +413,7 @@ duration_get(struct time_wire *w, size_t *length) {
     for(i = 0; i <= last && i < ASN_DURATION_PARTS; i++) {
         if(!(mask & (0x80u >> i))) continue;
         if(duration_get_field(w, i, &number)) goto done;
-        parts[i] = integer_to_decimal(&number, &sizes[i]);
+        *(parts + i) = integer_to_decimal(&number, sizes + i);
         FREEMEM(number.buf);
         number.buf = 0;
         number.size = 0;
@@ -546,7 +546,7 @@ time_put(struct time_wire *w, asn_time_kind_e kind, const void *sptr) {
 static int
 time_get(struct time_wire *w, asn_time_kind_e kind, void **sptr) {
     char fixed[20];
-    char *text = fixed;
+    char *text = 0;    /* allocated, becomes the value */
     size_t n = 0;
     int offset = w->codec != TIME_OER;
     asn_time_t parsed;
@@ -585,8 +585,8 @@ time_get(struct time_wire *w, asn_time_kind_e kind, void **sptr) {
         n += 8;
     }
 
-    if(asn_time_parse(kind, text, n, &parsed)) goto failed;
-    if(text == fixed) {
+    if(asn_time_parse(kind, text ? text : fixed, n, &parsed)) goto failed;
+    if(!text) {
         text = (char *)MALLOC(n + 1);
         if(!text) return -1;
         memcpy(text, fixed, n + 1);
@@ -602,7 +602,7 @@ time_get(struct time_wire *w, asn_time_kind_e kind, void **sptr) {
     return 0;
 
 failed:
-    if(text != fixed) FREEMEM(text);
+    FREEMEM(text);
     return -1;
 }
 

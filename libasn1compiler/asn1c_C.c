@@ -5616,7 +5616,7 @@ try_inline_blob_default(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_type_e etype,
 	OUT("if(st) {\n");
 	OUT("\tFREEMEM(st->buf);\n");
 	OUT("} else {\n");
-	OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+	OUT("\tst = asn__struct_new(sptr, sizeof(*st));\n");
 	OUT("\tif(!st) { FREEMEM(nstr); return -1; }\n");
 	OUT("}\n");
 	OUT("st->buf = nstr;\n");
@@ -8453,7 +8453,7 @@ try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("%s *st = *sptr;\n", asn1c_type_name(arg, expr, TNF_CTYPE));
 	OUT("\n");
 	OUT("if(!st) {\n");
-	OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+	OUT("\tst = asn__struct_new(sptr, sizeof(*st));\n");
 	OUT("\tif(!st) return -1;\n");
 	OUT("}\n");
 	OUT("\n");
@@ -8662,7 +8662,7 @@ try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	}
 	OUT("\n");
 	OUT("if(!st) {\n");
-	OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+	OUT("\tst = asn__struct_new(sptr, sizeof(*st));\n");
 	OUT("\tif(!st) return -1;\n");
 	OUT("}\n");
 	OUT("\n");
@@ -8785,7 +8785,7 @@ try_inline_namedbit_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	OUT("if(st) {\n");
 	OUT("\tFREEMEM(st->buf);\n");
 	OUT("} else {\n");
-	OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+	OUT("\tst = asn__struct_new(sptr, sizeof(*st));\n");
 	OUT("\tif(!st) { FREEMEM(nstr); return -1; }\n");
 	OUT("}\n");
 	OUT("st->buf = nstr;\n");
@@ -8854,7 +8854,7 @@ try_inline_oid_default(arg_t *arg, asn1p_expr_t *expr, int relative, int out) {
 	OUT("%s_t *st = *sptr;\n", T);
 	OUT("\n");
 	OUT("if(!st) {\n");
-	OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+	OUT("\tst = asn__struct_new(sptr, sizeof(*st));\n");
 	OUT("\tif(!st) return -1;\n");
 	OUT("}\n");
 	OUT("\n");
@@ -9213,7 +9213,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			OUT("if(st) {\n");
 			OUT("\tFREEMEM(st->buf);\n");
 			OUT("} else {\n");
-			OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+			OUT("\tst = asn__struct_new(sptr, sizeof(*st));\n");
 			OUT("\tif(!st) { FREEMEM(buf); return -1; }\n");
 			OUT("}\n");
 			OUT("\n");
@@ -9224,7 +9224,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		} else {
 			OUT("\n");
 			OUT("if(!st) {\n");
-			OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+			OUT("\tst = asn__struct_new(sptr, sizeof(*st));\n");
 			OUT("\tif(!st) return -1;\n");
 			OUT("}\n");
 			OUT("\n");
@@ -9329,7 +9329,7 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		OUT("if(st) {\n");
 		OUT("\tFREEMEM(st->buf);\n");
 		OUT("} else {\n");
-		OUT("\tst = (*sptr = CALLOC(1, sizeof(*st)));\n");
+		OUT("\tst = asn__struct_new(sptr, sizeof(*st));\n");
 		OUT("\tif(!st) { FREEMEM(nstr); return -1; }\n");
 		OUT("}\n");
 		OUT("st->buf = nstr;\n");

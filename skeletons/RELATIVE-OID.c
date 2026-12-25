@@ -294,11 +294,10 @@ RELATIVE_OID_set_arcs(RELATIVE_OID_t *st, const asn_oid_arc_t *arcs,
 	/*
 	 * Replace buffer.
 	 */
-	st->size = bp - buf;
-	bp = st->buf;
+	*bp = '\0';
+	FREEMEM(st->buf);
 	st->buf = buf;
-	st->buf[st->size] = '\0';
-	if(bp) FREEMEM(bp);
+	st->size = bp - buf;
 
 	return 0;
 }

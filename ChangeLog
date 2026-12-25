@@ -1,4 +1,12 @@
 0.9.31-go.31:
+    * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the
+      doubled size did not fit its int (KNOWN-ISSUES row 711).
+      Test: check-2061-octets-and-list-size.
+    * Changed: runtime and generated code: places that static analyzers
+      reported (divisors, a buffer freed in several branches, pointers to
+      either a local array or allocated memory) are written differently.
+      No encoding changes. A DEFAULT value is allocated by a helper function
+      of the runtime: rebuild generated code and skeletons together.
     * Fixed: C: BER decoding of an INTEGER, OBJECT IDENTIFIER or RELATIVE-OID
       into a structure that held a value already leaked the octets of the old
       value (KNOWN-ISSUES row 710). Test: check-2060.

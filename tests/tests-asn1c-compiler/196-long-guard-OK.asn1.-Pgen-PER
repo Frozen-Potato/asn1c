@@ -240,7 +240,7 @@ static int asn_DFL_4_set_5(void **sptr) {
 	asn_int_t *st = *sptr;
 	
 	if(!st) {
-		st = (*sptr = CALLOC(1, sizeof(*st)));
+		st = asn__struct_new(sptr, sizeof(*st));
 		if(!st) return -1;
 	}
 	
@@ -262,7 +262,7 @@ static int asn_DFL_5_set_4294967295(void **sptr) {
 	asn_uint_t *st = *sptr;
 	
 	if(!st) {
-		st = (*sptr = CALLOC(1, sizeof(*st)));
+		st = asn__struct_new(sptr, sizeof(*st));
 		if(!st) return -1;
 	}
 	
@@ -946,7 +946,7 @@ static int asn_DFL_2_set_5(void **sptr) {
 	asn_int_t *st = *sptr;
 	
 	if(!st) {
-		st = (*sptr = CALLOC(1, sizeof(*st)));
+		st = asn__struct_new(sptr, sizeof(*st));
 		if(!st) return -1;
 	}
 	
@@ -968,7 +968,7 @@ static int asn_DFL_3_set_5000000000(void **sptr) {
 	asn_int_t *st = *sptr;
 	
 	if(!st) {
-		st = (*sptr = CALLOC(1, sizeof(*st)));
+		st = asn__struct_new(sptr, sizeof(*st));
 		if(!st) return -1;
 	}
 	

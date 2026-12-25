@@ -475,7 +475,7 @@ static int asn_DFL_3_set_7(void **sptr) {
 	INTEGER_t *st = *sptr;
 	
 	if(!st) {
-		st = (*sptr = CALLOC(1, sizeof(*st)));
+		st = asn__struct_new(sptr, sizeof(*st));
 		if(!st) return -1;
 	}
 	

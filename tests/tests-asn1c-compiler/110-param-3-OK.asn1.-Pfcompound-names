@@ -66,7 +66,7 @@ static int asn_DFL_2_set_5(void **sptr) {
 	asn_int_t *st = *sptr;
 	
 	if(!st) {
-		st = (*sptr = CALLOC(1, sizeof(*st)));
+		st = asn__struct_new(sptr, sizeof(*st));
 		if(!st) return -1;
 	}
 	
@@ -130,7 +130,7 @@ static int asn_DFL_7_set_1(void **sptr) {
 	asn_int_t *st = *sptr;
 	
 	if(!st) {
-		st = (*sptr = CALLOC(1, sizeof(*st)));
+		st = asn__struct_new(sptr, sizeof(*st));
 		if(!st) return -1;
 	}
 	

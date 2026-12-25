@@ -633,16 +633,15 @@ SET__fill_defaults(const asn_TYPE_descriptor_t *td, void *st) {
 static int
 _SET_is_populated(const asn_TYPE_descriptor_t *td, const void *st) {
     const asn_SET_specifics_t *specs = (const asn_SET_specifics_t *)td->specifics;
-	size_t edx;
+	size_t edx, midx;
 
 	/*
 	 * Check that all mandatory elements are present.
 	 */
-	for(edx = 0; edx < td->elements_count;
-		edx += (8 * sizeof(specs->_mandatory_elements[0]))) {
-		unsigned int midx, pres, must;
+	for(edx = 0, midx = 0; edx < td->elements_count;
+		edx += (8 * sizeof(specs->_mandatory_elements[0])), midx++) {
+		unsigned int pres, must;
 
-		midx = edx/(8 * sizeof(specs->_mandatory_elements[0]));
         pres = ((const unsigned int *)((const char *)st
                                        + specs->pres_offset))[midx];
         must = sys_ntohl(specs->_mandatory_elements[midx]);
@@ -653,7 +652,7 @@ _SET_is_populated(const asn_TYPE_descriptor_t *td, const void *st) {
 			 */
 		} else {
 			ASN_DEBUG("One or more mandatory elements "
-				"of a SET %s %d (%08x.%08x)=%08x "
+				"of a SET %s %" ASN_PRI_SIZE " (%08x.%08x)=%08x "
 				"are not present",
 				td->name,
 				midx,

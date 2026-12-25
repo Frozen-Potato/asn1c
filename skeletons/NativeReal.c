@@ -674,10 +674,10 @@ NativeReal_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     asn_random_fill_result_t result_skipped = {ARFILL_SKIPPED, 0};
 #ifndef INFINITY
-#define INFINITY (1.0/0.0)
+#define INFINITY HUGE_VAL
 #endif
 #ifndef NAN
-#define NAN (0.0/0.0)
+#define NAN (HUGE_VAL - HUGE_VAL)
 #endif
     static const double double_values[] = {
         -M_E, M_E, -M_PI, M_PI, /* Better precision than with floats */

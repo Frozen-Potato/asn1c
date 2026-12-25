@@ -835,7 +835,8 @@ asn_random_offset(uintmax_t range) {
 
     /* range + 1 would wrap to zero for the full range. */
     if(range != ~(uintmax_t)0) {
-        value %= (range + 1);
+        uintmax_t count = range + 1;
+        if(count > 0) value %= count;
     }
 
     return value;

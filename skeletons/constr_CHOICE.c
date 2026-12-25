@@ -1238,7 +1238,7 @@ CHOICE_encode_uper(const asn_TYPE_descriptor_t *td,
     } else if(specs->to_canonical_order)
         present_enc = specs->to_canonical_order[present];
     else
-        present_enc = present;
+        present_enc = (int)present;
 
     if(ct && ct->range_bits >= 0) {
 		if(present_enc < ct->lower_bound
@@ -1467,7 +1467,7 @@ CHOICE_encode_aper(const asn_TYPE_descriptor_t *td,
 	} else if(specs->to_canonical_order)
 		present_enc = specs->to_canonical_order[present];
 	else
-	        present_enc = present;
+	        present_enc = (int)present;
 	
 	ASN_DEBUG("Encoding %s CHOICE element %d", td->name, present);
 
