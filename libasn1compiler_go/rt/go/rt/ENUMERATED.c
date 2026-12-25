@@ -77,7 +77,7 @@ ENUMERATED_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     void *vptr = &value;
 
     if(!st) {
-        st = (ENUMERATED_t *)(*sptr = CALLOC(1, sizeof(*st)));
+        st = (ENUMERATED_t *)asn__struct_new(sptr, sizeof(*st));
 		if(!st) ASN__DECODE_FAILED;
 	}
 
@@ -125,7 +125,7 @@ ENUMERATED_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
     void *vptr = &value;
 
     if(!st) {
-        st = (ENUMERATED_t *)(*sptr = CALLOC(1, sizeof(*st)));
+        st = (ENUMERATED_t *)asn__struct_new(sptr, sizeof(*st));
         if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -168,7 +168,7 @@ ENUMERATED_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	void *vptr = &value;
 
 	if(!st) {
-		st = (ENUMERATED_t *)(*sptr = CALLOC(1, sizeof(*st)));
+		st = (ENUMERATED_t *)asn__struct_new(sptr, sizeof(*st));
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 

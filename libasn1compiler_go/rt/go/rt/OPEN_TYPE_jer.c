@@ -51,7 +51,7 @@ open_type_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
         /* A slot: the element of a SET OF / SEQUENCE OF, the caller's pointer */
         memb_ptr2 = slot ? slot : (void **)((char *)sptr + elm->memb_offset);
         if(!*memb_ptr2) {
-            *memb_ptr2 = CALLOC(1, cspecs->struct_size);
+            asn__struct_new(memb_ptr2, cspecs->struct_size);
             if(!*memb_ptr2) ASN__DECODE_FAILED;
         }
     } else {

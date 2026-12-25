@@ -75,7 +75,7 @@ jer_decode_primitive(const asn_codec_ctx_t *opt_codec_ctx,
      * Create the structure if does not exist.
      */
     if(!*sptr) {
-        *sptr = CALLOC(1, struct_size);
+        asn__struct_new(sptr, struct_size);
         if(!*sptr) ASN__DECODE_FAILED;
     }
 

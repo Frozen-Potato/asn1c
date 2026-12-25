@@ -161,9 +161,8 @@ BIT_STRING__pad_decoded(const asn_TYPE_descriptor_t *td, BIT_STRING_t *st) {
     if(bits >= lb) return 0;
 
     sz = (lb + 7) >> 3;
-    b = (uint8_t *)REALLOC(st->buf, sz + 1);
-    if(!b) return -1;
-    st->buf = b;
+    if(asn__buf_resize(&st->buf, sz + 1)) return -1;
+    b = st->buf;
     if(st->size && st->bits_unused)
         b[st->size - 1] &= (uint8_t)(0xff00 >> (8 - st->bits_unused));
     memset(b + st->size, 0, sz + 1 - st->size);
@@ -541,7 +540,7 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Allocate the string.
 	 */
 	if(!st) {
-		st = (BIT_STRING_t *)(*sptr = CALLOC(1, specs->struct_size));
+		st = (BIT_STRING_t *)asn__struct_new(sptr, specs->struct_size);
 		if(!st) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 	}
 
@@ -558,10 +557,11 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 
 	if(csiz->effective_bits >= 0) {
-		FREEMEM(st->buf);
         st->size = (csiz->upper_bound + 7) >> 3;
-        st->buf = (uint8_t *)MALLOC(st->size + 1);
-		if(!st->buf) { st->size = 0; RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL); }
+		if(asn__buf_renew(&st->buf, st->size + 1)) {
+			st->size = 0;
+			RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
+		}
 	}
 
 	/* X.691, #16.5: zero-length encoding */
@@ -583,7 +583,6 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		ssize_t raw_len;
 		ssize_t len_bytes;
 		ssize_t len_bits;
-		void *p;
 		int ret;
 
 		/* Get the PER length */
@@ -599,9 +598,8 @@ BIT_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         len_bytes = (len_bits + 7) >> 3;
         if(len_bits & 0x7) st->bits_unused = 8 - (len_bits & 0x7);
         /* len_bits be multiple of 16K if repeat is set */
-        p = REALLOC(st->buf, st->size + len_bytes + 1);
-		if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
-		st->buf = (uint8_t *)p;
+        if(asn__buf_resize(&st->buf, st->size + len_bytes + 1))
+			RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 
         ret = per_get_many_bits(pd, &st->buf[st->size], 0, len_bits);
         if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
@@ -855,7 +853,7 @@ BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         st = *sptr;
         FREEMEM(st->buf);
     } else {
-        st = (BIT_STRING_t *)(*sptr = CALLOC(1, specs->struct_size));
+        st = (BIT_STRING_t *)asn__struct_new(sptr, specs->struct_size);
         if(!st) {
             FREEMEM(buf);
             return result_failed;

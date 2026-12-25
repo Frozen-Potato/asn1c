@@ -25,7 +25,7 @@ INTEGER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     (void)specs;
 
     if(!st) {
-        st = (INTEGER_t *)(*sptr = CALLOC(1, sizeof(*st)));
+        st = (INTEGER_t *)asn__struct_new(sptr, sizeof(*st));
         if(!st) ASN__DECODE_FAILED;
     }
 
@@ -67,8 +67,7 @@ INTEGER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         /* Check most significant bit */
         msb = *(const uint8_t *)ptr >> 7; /* yields 0 or 1 */
         useful_size = msb + req_bytes;
-        st->buf = (uint8_t *)MALLOC(useful_size + 1);
-        if(!st->buf) {
+        if(asn__buf_renew(&st->buf, useful_size + 1)) {
             ASN__DECODE_FAILED;
         }
 
@@ -85,13 +84,10 @@ INTEGER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         return rval;
     } else {
         /* X.969 08/2015 10.2(b) */
-        st->buf = (uint8_t *)MALLOC(req_bytes + 1);
-        if(!st->buf) {
+        if(asn__buf_assign(&st->buf, ptr, req_bytes)) {
             ASN__DECODE_FAILED;
         }
 
-        memcpy(st->buf, ptr, req_bytes);
-        ASN__NUL_TERMINATE(st->buf, req_bytes); /* Just in case, 0-terminate */
         st->size = req_bytes;
 
         rval.consumed += req_bytes;

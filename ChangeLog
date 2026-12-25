@@ -1,4 +1,10 @@
 0.9.31-go.31:
+    * Fixed: C: BER decoding of an INTEGER, OBJECT IDENTIFIER or RELATIVE-OID
+      into a structure that held a value already leaked the octets of the old
+      value (KNOWN-ISSUES row 710). Test: check-2060.
+    * Changed: runtime: the memory of a decoded value is allocated by four
+      helper functions, which store it in the value at once. Static analyzers
+      reported these allocations as leaks. No encoding changes.
     * Changed: runtime: array accesses that static analyzers reported as out of
       bounds are written with pointers, or with their bound next to them. All
       were within bounds. No encoding changes.

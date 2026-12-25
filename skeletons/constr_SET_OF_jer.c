@@ -152,7 +152,7 @@ SET_OF__decode_jer_object(const asn_codec_ctx_t *opt_codec_ctx,
     if(!element || !element->type->op->jer_decoder) ASN__DECODE_FAILED;
 
     if(*sptr == 0) {
-        *sptr = CALLOC(1, specs->struct_size);
+        asn__struct_new(sptr, specs->struct_size);
         if(*sptr == 0) ASN__DECODE_FAILED;
     }
     st = *sptr;
@@ -287,7 +287,7 @@ SET_OF_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
 
     if(*sptr == 0) {
-        *sptr = CALLOC(1, specs->struct_size);
+        asn__struct_new(sptr, specs->struct_size);
         if(*sptr == 0) ASN__DECODE_FAILED;
     }
     st = *sptr;

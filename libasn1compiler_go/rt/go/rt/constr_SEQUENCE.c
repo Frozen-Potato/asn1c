@@ -310,7 +310,7 @@ SEQUENCE_outer_ref_set(const asn_TYPE_member_t *elm, void **memb_ptr2,
 	if(!(elm->flags & ATF_OUTER_REF)) return 0;
 	SEQUENCE__outer_ref_layout(elm, &size, &ctx_offset);
 	if(!*memb_ptr2) {
-		*memb_ptr2 = CALLOC(1, size);
+		asn__struct_new(memb_ptr2, size);
 		if(!*memb_ptr2) return -1;
 	}
 	/* "const void *_asn_outer" is right before the asn_struct_ctx_t */
@@ -763,7 +763,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(st == 0) {
-		st = *struct_ptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(struct_ptr, specs->struct_size);
 		if(st == 0) {
 			RETURN(RC_FAIL);
 		}
@@ -1450,7 +1450,7 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(st == 0) {
-		st = *struct_ptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(struct_ptr, specs->struct_size);
 		if(st == 0) RETURN(RC_FAIL);
 	}
 
@@ -2419,7 +2419,7 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
 
 	if(!st) {
-		st = *sptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(sptr, specs->struct_size);
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -2962,7 +2962,7 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_STACK, td, pd);
 
 	if(!st) {
-		st = *sptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(sptr, specs->struct_size);
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -3804,7 +3804,7 @@ SEQUENCE_open_fill(asn_random_fill_ctx_t *ctx,
         const asn_CHOICE_specifics_t *cspecs =
             (const asn_CHOICE_specifics_t *)elm->type->specifics;
         void **slot = (void **)((char *)st + elm->memb_offset);
-        *slot = CALLOC(1, cspecs->struct_size);
+        asn__struct_new(slot, cspecs->struct_size);
         if(!*slot) return -1;
         base = *slot;
     } else {
@@ -4140,8 +4140,7 @@ SEQUENCE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         return result_skipped;
 
     if(st == NULL) {
-        st = CALLOC(1, specs->struct_size);
-        if(st == NULL) {
+        if(asn__struct_new(&st, specs->struct_size) == NULL) {
             asn_random_fill_leave(ctx);
             return result_failed;
         }

@@ -25,7 +25,7 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     (void)opt_codec_ctx;
 
     if(!st) {
-        st = (BIT_STRING_t *)(*sptr = CALLOC(1, sizeof(*st)));
+        st = (BIT_STRING_t *)asn__struct_new(sptr, sizeof(*st));
         if(!st) ASN__DECODE_FAILED;
     }
 
@@ -77,19 +77,13 @@ BIT_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     if(size < expected_length) {
         ASN__DECODE_STARVED;
     } else {
-        uint8_t *buf = MALLOC(expected_length + 1);
-        if(buf == NULL) {
+        if(asn__buf_assign(&st->buf, ptr, expected_length)) {
             ASN__DECODE_FAILED;
-        } else {
-            memcpy(buf, ptr, expected_length);
-            ASN__NUL_TERMINATE(buf, expected_length);
         }
-        FREEMEM(st->buf);
-        st->buf = buf;
         st->size = expected_length;
         st->bits_unused = unused;
         if(expected_length > 0) {
-            uint8_t *last = buf + expected_length - 1;
+            uint8_t *last = st->buf + expected_length - 1;
             *last &= (0xff << unused);
         }
 

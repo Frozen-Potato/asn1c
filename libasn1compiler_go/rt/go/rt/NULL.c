@@ -159,7 +159,7 @@ NULL_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     (void)size;
 
     if(!*sptr) {
-        *sptr = MALLOC(sizeof(NULL_t));
+        asn__struct_new(sptr, sizeof(NULL_t));
         if(*sptr) {
             *(NULL_t *)*sptr = 0;
         } else {
@@ -204,7 +204,7 @@ NULL_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	(void)pd;
 
 	if(!*sptr) {
-		*sptr = MALLOC(sizeof(NULL_t));
+		asn__struct_new(sptr, sizeof(NULL_t));
 		if(*sptr) {
 			*(NULL_t *)*sptr = 0;
 		} else {
@@ -248,7 +248,7 @@ NULL_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	(void)pd;
 
 	if(!*sptr) {
-		*sptr = MALLOC(sizeof(NULL_t));
+		asn__struct_new(sptr, sizeof(NULL_t));
 		if(*sptr) {
 			*(NULL_t *)*sptr = 0;
 		} else {
@@ -298,7 +298,7 @@ NULL_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     if(max_length == 0) return result_skipped;
 
     if(st == NULL) {
-        st = (NULL_t *)(*sptr = CALLOC(1, sizeof(*st)));
+        st = (NULL_t *)asn__struct_new(sptr, sizeof(*st));
         if(st == NULL) {
             return result_failed;
         }

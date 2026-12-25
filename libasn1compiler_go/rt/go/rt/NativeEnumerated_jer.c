@@ -25,7 +25,7 @@ NativeEnumerated_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     asn_int_t *native = (asn_int_t *)*sptr;
 
     if(!native) {
-        native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
+        native = (asn_int_t *)asn__struct_new(sptr, sizeof(*native));
         if(!native) ASN__DECODE_FAILED;
     }
 

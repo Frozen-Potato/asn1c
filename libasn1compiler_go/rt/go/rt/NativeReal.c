@@ -764,7 +764,7 @@ NativeReal__set(const asn_TYPE_descriptor_t *td, void **sptr, double d) {
     void *native;
 
     if(!(native = *sptr)) {
-        native = (*sptr = CALLOC(1, float_size));
+        native = asn__struct_new(sptr, float_size);
         if(!native) {
             return -1;
         }

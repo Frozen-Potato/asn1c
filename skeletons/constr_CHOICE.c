@@ -177,7 +177,7 @@ CHOICE_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(st == 0) {
-		st = *struct_ptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(struct_ptr, specs->struct_size);
 		if(st == 0) {
 			RETURN(RC_FAIL);
 		}
@@ -719,7 +719,7 @@ CHOICE_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(st == 0) {
-		st = *struct_ptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(struct_ptr, specs->struct_size);
 		if(st == 0) RETURN(RC_FAIL);
 	}
 
@@ -1093,7 +1093,7 @@ CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(!st) {
-		st = *sptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(sptr, specs->struct_size);
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -1315,7 +1315,7 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(!st) {
-		st = *sptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(sptr, specs->struct_size);
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -1840,8 +1840,7 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     }
 
     if(st == NULL) {
-        st = CALLOC(1, specs->struct_size);
-        if(st == NULL) {
+        if(asn__struct_new(&st, specs->struct_size) == NULL) {
             asn_random_fill_leave(ctx);
             return result_failed;
         }

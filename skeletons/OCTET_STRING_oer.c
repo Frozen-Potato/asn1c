@@ -46,7 +46,7 @@ OCTET_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     (void)opt_codec_ctx;
 
     if(!st) {
-        st = (OCTET_STRING_t *)(*sptr = CALLOC(1, specs->struct_size));
+        st = (OCTET_STRING_t *)asn__struct_new(sptr, specs->struct_size);
         if(!st) ASN__DECODE_FAILED;
     }
 
@@ -82,15 +82,9 @@ OCTET_STRING_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     if(size < expected_length) {
         ASN__DECODE_STARVED;
     } else {
-        uint8_t *buf = MALLOC(expected_length + 1);
-        if(buf == NULL) {
+        if(asn__buf_assign(&st->buf, ptr, expected_length)) {
             ASN__DECODE_FAILED;
-        } else {
-            memcpy(buf, ptr, expected_length);
-            ASN__NUL_TERMINATE(buf, expected_length);
         }
-        FREEMEM(st->buf);
-        st->buf = buf;
         st->size = expected_length;
 
         rval.consumed += expected_length;

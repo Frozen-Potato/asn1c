@@ -129,7 +129,7 @@ PDV_predefined_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
 
 	(void)constraints;
 	if(!*sptr) {
-		*sptr = CALLOC(1, specs->spec.struct_size);
+		asn__struct_new(sptr, specs->spec.struct_size);
 		if(!*sptr) ASN__DECODE_FAILED;
 	}
 	value = (char *)*sptr + td->elements[1].memb_offset;
@@ -165,7 +165,7 @@ PDV_predefined_decode_per(per_type_decoder_f *octets,
 	asn_dec_rval_t rval;
 
 	if(!*sptr) {
-		*sptr = CALLOC(1, specs->spec.struct_size);
+		asn__struct_new(sptr, specs->spec.struct_size);
 		if(!*sptr) ASN__DECODE_FAILED;
 	}
 	value = (char *)*sptr + td->elements[1].memb_offset;

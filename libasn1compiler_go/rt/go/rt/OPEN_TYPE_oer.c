@@ -57,7 +57,7 @@ open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
         if(slot && !*slot) {
             const asn_CHOICE_specifics_t *cspecs =
                 (const asn_CHOICE_specifics_t *)elm->type->specifics;
-            *slot = CALLOC(1, cspecs->struct_size);
+            asn__struct_new(slot, cspecs->struct_size);
             if(!*slot) ASN__DECODE_FAILED;
         }
         if(skipped < 0) ASN__DECODE_FAILED;
@@ -82,7 +82,7 @@ open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
         if(!*memb_ptr2) {
             const asn_CHOICE_specifics_t *cspecs =
                 (const asn_CHOICE_specifics_t *)elm->type->specifics;
-            *memb_ptr2 = CALLOC(1, cspecs->struct_size);
+            asn__struct_new(memb_ptr2, cspecs->struct_size);
             if(!*memb_ptr2) ASN__DECODE_FAILED;
         }
     } else {

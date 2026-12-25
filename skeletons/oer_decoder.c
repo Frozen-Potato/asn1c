@@ -129,8 +129,7 @@ oer_decode_primitive(const asn_codec_ctx_t *opt_codec_ctx,
     (void)constraints;
 
     if(!st) {
-        st = (ASN__PRIMITIVE_TYPE_t *)(*sptr = CALLOC(
-                                           1, sizeof(ASN__PRIMITIVE_TYPE_t)));
+        st = (ASN__PRIMITIVE_TYPE_t *)asn__struct_new(sptr, sizeof(ASN__PRIMITIVE_TYPE_t));
         if(!st) ASN__DECODE_FAILED;
     }
 
@@ -154,15 +153,9 @@ oer_decode_primitive(const asn_codec_ctx_t *opt_codec_ctx,
     if(size < expected_length) {
         ASN__DECODE_STARVED;
     } else {
-        uint8_t *buf = MALLOC(expected_length + 1);
-        if(buf == NULL) {
+        if(asn__buf_assign(&st->buf, ptr, expected_length)) {
             ASN__DECODE_FAILED;
-        } else {
-            memcpy(buf, ptr, expected_length);
-            ASN__NUL_TERMINATE(buf, expected_length);
         }
-        FREEMEM(st->buf);
-        st->buf = buf;
         st->size = expected_length;
 
         rval.consumed += expected_length;

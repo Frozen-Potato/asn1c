@@ -50,7 +50,7 @@ NativeEnumerated_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
          * X.696 (08/2015) #11.2 Short form for Enumerated.
          */
         if(!native) {
-            native = (asn_int_t *)(*nint_ptr = CALLOC(1, sizeof(*native)));
+            native = (asn_int_t *)asn__struct_new(nint_ptr, sizeof(*native));
             if(!native) ASN__DECODE_FAILED;
         }
 
@@ -83,7 +83,7 @@ NativeEnumerated_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         }
 
         if(!native) {
-            native = (asn_int_t *)(*nint_ptr = CALLOC(1, sizeof(*native)));
+            native = (asn_int_t *)asn__struct_new(nint_ptr, sizeof(*native));
             if(!native) ASN__DECODE_FAILED;
         }
 

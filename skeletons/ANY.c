@@ -251,9 +251,7 @@ static int ANY__consume_bytes(const void *buffer, size_t size, void *key) {
 
 	if((arg->offset + size) >= arg->size) {
 		size_t nsize = (arg->size ? arg->size << 2 : 16) + size;
-		void *p = REALLOC(arg->buffer, nsize);
-		if(!p) return -1;
-		arg->buffer = (uint8_t *)p;
+		if(asn__buf_resize(&arg->buffer, nsize)) return -1;
 		arg->size = nsize;
 	}
 
@@ -285,7 +283,7 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
      * Allocate the structure.
      */
     if(!st) {
-        st = (ANY_t *)(*sptr = CALLOC(1, specs->struct_size));
+        st = (ANY_t *)asn__struct_new(sptr, specs->struct_size);
         if(!st) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
     }
 
@@ -296,7 +294,6 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         ssize_t raw_len;
         ssize_t len_bytes;
         ssize_t len_bits;
-        void *p;
         int ret;
 
         /* Get the PER length */
@@ -312,9 +309,8 @@ ANY_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
         /* ANY_t holds the size in an int */
         if(len_bytes > INT_MAX - 1 - st->size)
             RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
-        p = REALLOC(st->buf, st->size + len_bytes + 1);
-        if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
-        st->buf = (uint8_t *)p;
+        if(asn__buf_resize(&st->buf, st->size + len_bytes + 1))
+            RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 
         ret = per_get_many_bits(pd, &st->buf[st->size], 0, len_bits);
         if(ret < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
@@ -388,7 +384,7 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
      * Allocate the structure.
      */
     if(!st) {
-        st = (ANY_t *)(*sptr = CALLOC(1, specs->struct_size));
+        st = (ANY_t *)asn__struct_new(sptr, specs->struct_size);
         if(!st) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
     }
 
@@ -397,7 +393,6 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
     st->size = 0;
     do {
         ssize_t len_bytes;
-        void *p;
 
         /* Get the PER length */
         len_bytes = aper_get_length(pd, -1, -1, &repeat);
@@ -409,9 +404,8 @@ ANY_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
         /* ANY_t holds the size in an int */
         if((size_t)len_bytes > (size_t)INT_MAX - 1 - size)
             RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
-        p = REALLOC(st->buf, size + len_bytes + 1);
-        if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
-        st->buf = (uint8_t *)p;
+        if(asn__buf_resize(&st->buf, size + len_bytes + 1))
+            RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 
         if(per_get_many_bits(pd, &st->buf[size], 0, (int)len_bytes * 8))
             RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);

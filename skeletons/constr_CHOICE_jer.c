@@ -277,7 +277,7 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         edx = CHOICE__jer_unwrapped_pick(td, cts, known,
                                          (const char *)buf_ptr + vs, ve - vs);
         if(*sptr == 0) {
-            *sptr = CALLOC(1, specs->struct_size);
+            asn__struct_new(sptr, specs->struct_size);
             if(*sptr == 0) ASN__DECODE_FAILED;
         }
         st = *sptr;
@@ -310,7 +310,7 @@ CHOICE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     if(jer_object_open(&cur, buf_ptr, size)) ASN__DECODE_FAILED;
 
     if(*sptr == 0) {
-        *sptr = CALLOC(1, specs->struct_size);
+        asn__struct_new(sptr, specs->struct_size);
         if(*sptr == 0) ASN__DECODE_FAILED;
     }
     st = *sptr;

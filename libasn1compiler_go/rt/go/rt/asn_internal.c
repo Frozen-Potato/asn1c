@@ -52,3 +52,34 @@ asn__format_to_callback(int (*cb)(const void *, size_t, void *key), void *key,
     return wrote;
 }
 
+void *
+asn__struct_new(void **sptr, size_t size) {
+    *sptr = CALLOC(1, size);
+    return *sptr;
+}
+
+int
+asn__buf_resize(uint8_t **buf, size_t size) {
+    uint8_t *p = (uint8_t *)REALLOC(*buf, size);
+    if(!p) return -1;
+    *buf = p;
+    return 0;
+}
+
+int
+asn__buf_renew(uint8_t **buf, size_t size) {
+    FREEMEM(*buf);
+    *buf = (uint8_t *)MALLOC(size);
+    return *buf ? 0 : -1;
+}
+
+int
+asn__buf_assign(uint8_t **buf, const void *from, size_t size) {
+    uint8_t *p = (uint8_t *)MALLOC(size + 1);
+    if(!p) return -1;
+    if(size) memcpy(p, from, size);
+    ASN__NUL_TERMINATE(p, size);
+    FREEMEM(*buf);
+    *buf = p;
+    return 0;
+}

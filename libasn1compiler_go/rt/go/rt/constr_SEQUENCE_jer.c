@@ -293,7 +293,7 @@ SEQUENCE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
     if(ret < 0 || jer_object_open(&cur, buf_ptr, size)) ASN__DECODE_FAILED;
 
     if(*sptr == 0) {
-        *sptr = CALLOC(1, specs->struct_size);
+        asn__struct_new(sptr, specs->struct_size);
         if(*sptr == 0) ASN__DECODE_FAILED;
     }
     st = *sptr;
@@ -355,7 +355,7 @@ SEQUENCE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
 
             if(!(gelm->flags & ATF_POINTER)) goto fail;
             if(!*gptr) {
-                *gptr = CALLOC(1, gspecs->struct_size);
+                asn__struct_new(gptr, gspecs->struct_size);
                 if(!*gptr) goto fail;
             }
             SEQUENCE_group_set_outer(gelm, *gptr, st);
@@ -601,7 +601,7 @@ SEQUENCE__decode_jer_array(const asn_codec_ctx_t *opt_codec_ctx,
     if(ret < 0 || jer_array_open(&cur, buf_ptr, size)) ASN__DECODE_FAILED;
 
     if(*sptr == 0) {
-        *sptr = CALLOC(1, specs->struct_size);
+        asn__struct_new(sptr, specs->struct_size);
         if(*sptr == 0) ASN__DECODE_FAILED;
     }
     st = *sptr;
@@ -650,7 +650,7 @@ SEQUENCE__decode_jer_array(const asn_codec_ctx_t *opt_codec_ctx,
 
             if(!(gelm->flags & ATF_POINTER)) goto fail;
             if(!*gptr) {
-                *gptr = CALLOC(1, gspecs->struct_size);
+                asn__struct_new(gptr, gspecs->struct_size);
                 if(!*gptr) goto fail;
             }
             SEQUENCE_group_set_outer(gelm, *gptr, st);

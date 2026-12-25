@@ -1,0 +1,18 @@
+
+-- OK: Everything is fine
+
+-- Primitive types, to be decoded into a structure that holds a value already.
+
+ModuleDecodeIntoFilledStructure
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2060 }
+	DEFINITIONS ::=
+BEGIN
+
+	Int ::= INTEGER
+
+	Oid ::= OBJECT IDENTIFIER
+
+	Rel ::= RELATIVE-OID
+
+END

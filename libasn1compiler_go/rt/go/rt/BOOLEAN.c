@@ -75,7 +75,7 @@ BOOLEAN_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	ber_tlv_len_t lidx;
 
 	if(st == NULL) {
-		st = (BOOLEAN_t *)(*bool_value = CALLOC(1, sizeof(*st)));
+		st = (BOOLEAN_t *)asn__struct_new(bool_value, sizeof(*st));
 		if(st == NULL) {
 			rval.code = RC_FAIL;
 			rval.consumed = 0;
@@ -294,7 +294,7 @@ BOOLEAN_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	(void)constraints;
 
 	if(!st) {
-		st = (BOOLEAN_t *)(*sptr = MALLOC(sizeof(*st)));
+		st = (BOOLEAN_t *)asn__struct_new(sptr, sizeof(*st));
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -343,7 +343,7 @@ BOOLEAN_decode_aper(const asn_codec_ctx_t *opt_codec_ctx, const asn_TYPE_descrip
 	(void)td;
 
 	if(!st) {
-		st = (BOOLEAN_t *)(*sptr = MALLOC(sizeof(*st)));
+		st = (BOOLEAN_t *)asn__struct_new(sptr, sizeof(*st));
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -428,7 +428,7 @@ BOOLEAN_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     if(!(st = *sptr)) {
-        st = (BOOLEAN_t *)(*sptr = CALLOC(1, sizeof(*st)));
+        st = (BOOLEAN_t *)asn__struct_new(sptr, sizeof(*st));
         if(!st) ASN__DECODE_FAILED;
     }
 
@@ -476,7 +476,7 @@ BOOLEAN_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     if(max_length == 0) return result_skipped;
 
     if(st == NULL) {
-        st = (BOOLEAN_t *)(*sptr = CALLOC(1, sizeof(*st)));
+        st = (BOOLEAN_t *)asn__struct_new(sptr, sizeof(*st));
         if(st == NULL) {
             return result_failed;
         }

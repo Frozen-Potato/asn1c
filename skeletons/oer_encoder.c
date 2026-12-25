@@ -133,7 +133,6 @@ oer__append_bytes(const void *buffer, size_t size, void *key) {
 
     if(size > ob->allocated - ob->length) {
         size_t new_size = ob->allocated ? ob->allocated : 16;
-        void *p;
 
         while(size > new_size - ob->length) {
             if(new_size > ((size_t)-1) / 2) {
@@ -142,12 +141,10 @@ oer__append_bytes(const void *buffer, size_t size, void *key) {
             }
             new_size *= 2;
         }
-        p = REALLOC(ob->buf, new_size);
-        if(!p) {
+        if(asn__buf_resize(&ob->buf, new_size)) {
             ob->failed = 1;
             return -1;
         }
-        ob->buf = (uint8_t *)p;
         ob->allocated = new_size;
     }
 

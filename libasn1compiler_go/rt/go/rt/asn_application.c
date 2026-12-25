@@ -47,7 +47,7 @@ struct overrun_encoder_key {
 };
 
 struct dynamic_encoder_key {
-    void *buffer;
+    uint8_t *buffer;
     size_t buffer_size;
     size_t computed_size;
 };
@@ -73,7 +73,7 @@ overrun_encoder_cb(const void *data, size_t size, void *keyp) {
          */
         key->buffer_size = 0;
     } else {
-        if(size) memcpy((char *)key->buffer + key->computed_size, data, size);
+        if(size) memcpy(key->buffer + key->computed_size, data, size);
     }
     key->computed_size += size;
 
@@ -90,16 +90,13 @@ dynamic_encoder_cb(const void *data, size_t size, void *keyp) {
 
     if(key->buffer) {
         if(key->computed_size + size >= key->buffer_size) {
-            void *p;
             size_t new_size = key->buffer_size;
 
             do {
                 new_size *= 2;
             } while(new_size <= key->computed_size + size);
 
-            p = REALLOC(key->buffer, new_size);
-            if(p) {
-                key->buffer = p;
+            if(asn__buf_resize(&key->buffer, new_size) == 0) {
                 key->buffer_size = new_size;
             } else {
                 FREEMEM(key->buffer);
@@ -109,7 +106,7 @@ dynamic_encoder_cb(const void *data, size_t size, void *keyp) {
                 return 0;
             }
         }
-        if(size) memcpy((char *)key->buffer + key->computed_size, data, size);
+        if(size) memcpy(key->buffer + key->computed_size, data, size);
     }
 
     key->computed_size += size;
@@ -198,7 +195,7 @@ asn_encode_to_new_buffer(const asn_codec_ctx_t *opt_codec_ctx,
     asn_encode_to_new_buffer_result_t res;
 
     buf_key.buffer_size = 16;
-    buf_key.buffer = MALLOC(buf_key.buffer_size);
+    buf_key.buffer = (uint8_t *)MALLOC(buf_key.buffer_size);
     buf_key.computed_size = 0;
 
     res.result = asn_encode_internal(opt_codec_ctx, syntax, td, sptr,

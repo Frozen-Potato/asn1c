@@ -134,7 +134,7 @@ SET_OF_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
      * Create the target structure if it is not present already.
      */
     if(st == 0) {
-        st = *struct_ptr = CALLOC(1, specs->struct_size);
+        st = asn__struct_new(struct_ptr, specs->struct_size);
         if(st == 0) {
             RETURN(RC_FAIL);
         }

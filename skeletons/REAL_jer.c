@@ -579,7 +579,7 @@ REAL_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
         if(ret == 0) ASN__DECODE_STARVED;
         if(ret < 0) ASN__DECODE_FAILED;
         if(!*sptr) {
-            *sptr = CALLOC(1, sizeof(REAL_t));
+            asn__struct_new(sptr, sizeof(REAL_t));
             if(!*sptr) ASN__DECODE_FAILED;
         }
         if(REAL__jer_object_decode((REAL_t *)*sptr, p + vs, ve - vs)

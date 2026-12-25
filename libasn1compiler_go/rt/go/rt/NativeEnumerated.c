@@ -116,7 +116,7 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	if(!specs) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 
 	if(!native) {
-		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
+		native = (asn_int_t *)asn__struct_new(sptr, sizeof(*native));
 		if(!native) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -241,7 +241,7 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	if(!specs) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 
 	if(!native) {
-		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
+		native = (asn_int_t *)asn__struct_new(sptr, sizeof(*native));
 		if(!native) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 

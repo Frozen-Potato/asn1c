@@ -83,7 +83,7 @@ uper_encode_to_buffer(const asn_TYPE_descriptor_t *td,
 }
 
 typedef struct enc_dyn_arg {
-	void *buffer;
+	uint8_t *buffer;
 	size_t length;
 	size_t allocated;
 } enc_dyn_arg;
@@ -92,22 +92,19 @@ encode_dyn_cb(const void *buffer, size_t size, void *key) {
     enc_dyn_arg *arg = key;
     if(arg->length + size >= arg->allocated) {
         size_t new_size = arg->allocated ? arg->allocated : 8;
-        void *p;
 
         do {
             new_size <<= 2;
         } while(arg->length + size >= new_size);
 
-        p = REALLOC(arg->buffer, new_size);
-        if(!p) {
+        if(asn__buf_resize(&arg->buffer, new_size)) {
             FREEMEM(arg->buffer);
             memset(arg, 0, sizeof(*arg));
             return -1;
         }
-        arg->buffer = p;
         arg->allocated = new_size;
     }
-    if(size) memcpy(((char *)arg->buffer) + arg->length, buffer, size);
+    if(size) memcpy(arg->buffer + arg->length, buffer, size);
     arg->length += size;
     return 0;
 }

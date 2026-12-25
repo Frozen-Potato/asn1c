@@ -3459,14 +3459,7 @@ asn_double2REAL(REAL_t *st, double dbl_value) {
 	ptr += buflen;
 	buflen = ptr - buf;
 
-	ptr = (uint8_t *)MALLOC(buflen + 1);
-	if(!ptr) return -1;
-
-	memcpy(ptr, buf, buflen);
-	ASN__NUL_TERMINATE(ptr, buflen);	/* JIC */
-
-	if(st->buf) FREEMEM(st->buf);
-	st->buf = ptr;
+	if(asn__buf_assign(&st->buf, buf, buflen)) return -1;
 	st->size = buflen;
 
 	return 0;
@@ -3610,7 +3603,6 @@ REAL_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 const void *ptr, size_t size) {
     asn_dec_rval_t ok = {RC_OK, 0};
     REAL_t *st;
-    uint8_t *buf;
     ssize_t len_len;
     size_t real_body_len;
 
@@ -3636,7 +3628,7 @@ REAL_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
             memcpy(&d, scratch, sizeof(d));
         }
         if(!(st = *sptr)) {
-            st = (*sptr = CALLOC(1, sizeof(REAL_t)));
+            st = asn__struct_new(sptr, sizeof(REAL_t));
             if(!st) ASN__DECODE_FAILED;
         }
         if(asn_double2REAL(st, d))
@@ -3655,17 +3647,11 @@ REAL_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
     if(real_body_len > size) ASN__DECODE_STARVED;
 
     if(!(st = *sptr)) {
-        st = (*sptr = CALLOC(1, sizeof(REAL_t)));
+        st = asn__struct_new(sptr, sizeof(REAL_t));
         if(!st) ASN__DECODE_FAILED;
     }
 
-    buf = CALLOC(1, real_body_len + 1);
-    if(!buf) ASN__DECODE_FAILED;
-    memcpy(buf, ptr, real_body_len);
-    ASN__NUL_TERMINATE(buf, real_body_len);
-
-    FREEMEM(st->buf);
-    st->buf = buf;
+    if(asn__buf_assign(&st->buf, ptr, real_body_len)) ASN__DECODE_FAILED;
     st->size = real_body_len;
 
     ok.consumed = len_len + real_body_len;
@@ -3781,7 +3767,7 @@ REAL_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     if(*sptr) {
         st = *sptr;
     } else {
-        st = (REAL_t*)(*sptr = CALLOC(1, sizeof(REAL_t)));
+        st = (REAL_t*)asn__struct_new(sptr, sizeof(REAL_t));
         if(!st) {
             return result_failed;
         }

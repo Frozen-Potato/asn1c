@@ -22,9 +22,8 @@ ber_decode_primitive(const asn_codec_ctx_t *opt_codec_ctx,
 	 * If the structure is not there, allocate it.
 	 */
 	if(st == NULL) {
-		st = (ASN__PRIMITIVE_TYPE_t *)CALLOC(1, sizeof(*st));
+		st = (ASN__PRIMITIVE_TYPE_t *)asn__struct_new(sptr, sizeof(*st));
 		if(st == NULL) ASN__DECODE_FAILED;
-		*sptr = (void *)st;
 	}
 
 	ASN_DEBUG("Decoding %s as plain primitive (tm=%d)",
@@ -69,14 +68,12 @@ ber_decode_primitive(const asn_codec_ctx_t *opt_codec_ctx,
 		ASN__DECODE_FAILED;
 	}
 
-	st->buf = (uint8_t *)MALLOC(length + 1);
-	if(!st->buf) {
+	if(asn__buf_assign(&st->buf, buf_ptr, length)) {
+		FREEMEM(st->buf);
+		st->buf = 0;
 		st->size = 0;
 		ASN__DECODE_FAILED;
 	}
-
-	memcpy(st->buf, buf_ptr, length);
-	ASN__NUL_TERMINATE(st->buf, length);		/* Just in case */
 
 	rval.code = RC_OK;
 	rval.consumed += length + 2 * (size_t)eocs;
@@ -277,7 +274,7 @@ xer_decode_primitive(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the structure if does not exist.
 	 */
 	if(!*sptr) {
-		*sptr = CALLOC(1, struct_size);
+		asn__struct_new(sptr, struct_size);
 		if(!*sptr) ASN__DECODE_FAILED;
 	}
 

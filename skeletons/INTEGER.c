@@ -427,7 +427,7 @@ INTEGER__set_decimal(INTEGER_t *st, const char *digits, size_t ndigits,
                          int negative) {
     size_t cap = ndigits / 2 + 3;  /* 10^n < 2^(3.33 n); + sign byte */
     uint8_t *mag = (uint8_t *)CALLOC(1, cap);
-    uint8_t *out;
+    int ret;
     size_t used = 0;  /* Significant low-order bytes of mag */
     size_t i, j, start;
 
@@ -463,18 +463,10 @@ INTEGER__set_decimal(INTEGER_t *st, const char *digits, size_t ndigits,
         break;
     }
 
-    out = (uint8_t *)MALLOC(cap - start + 1);
-    if(!out) {
-        FREEMEM(mag);
-        return -1;
-    }
-    memcpy(out, mag + start, cap - start);
-    out[cap - start] = 0;
+    ret = asn__buf_assign(&st->buf, mag + start, cap - start);
+    if(ret == 0) st->size = cap - start;
     FREEMEM(mag);
-    if(st->buf) FREEMEM(st->buf);
-    st->buf = out;
-    st->size = cap - start;
-    return 0;
+    return ret;
 }
 
 static int
@@ -917,7 +909,8 @@ INTEGER__ct_bound(const asn_INTEGER_specifics_t *specs,
 static int
 INTEGER__big_add_lower_bound(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
                              const asn_per_constraints_t *ct) {
-    uint8_t tmp[16], *off, *sum, *nb;
+    uint8_t tmp[16], *off, *sum;
+    int ret;
     const uint8_t *lb, *t;
     size_t lbl, sl, tl;
 
@@ -930,15 +923,10 @@ INTEGER__big_add_lower_bound(INTEGER_t *st, const asn_INTEGER_specifics_t *specs
     FREEMEM(off);
     if(!sum) return -1;
     tl = INTEGER__big_trim(sum, sl, &t);
-    nb = (uint8_t *)MALLOC(tl + 1);
-    if(!nb) { FREEMEM(sum); return -1; }
-    memcpy(nb, t, tl);
-    ASN__NUL_TERMINATE(nb, tl);
+    ret = asn__buf_assign(&st->buf, t, tl);
+    if(ret == 0) st->size = tl;
     FREEMEM(sum);
-    FREEMEM(st->buf);
-    st->buf = nb;
-    st->size = tl;
-    return 0;
+    return ret;
 }
 
 /* X.691 10.5.7.4: the octets of the length of the offset, in bits */
@@ -1094,7 +1082,7 @@ INTEGER__decode_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
     uint8_t lbtmp[16], ubtmp[16];
     const uint8_t *lb, *ub, *t;
     size_t lbl, ubl, nbytes, ol = 0, sl, tl, ul;
-    uint8_t *off = 0, *sum = 0, *u = 0, *nb;
+    uint8_t *off = 0, *sum = 0, *u = 0;
     int rbits = ct->range_bits;
     int ret = -2;
     int use_length = 0, align_first = 0, bitfield_bits = rbits;
@@ -1170,12 +1158,7 @@ INTEGER__decode_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
     if(!u) goto done;
     if(u[0] & 0x80) goto done;  /* above the upper bound */
     tl = INTEGER__big_trim(sum, sl, &t);
-    nb = (uint8_t *)MALLOC(tl + 1);
-    if(!nb) goto done;
-    memcpy(nb, t, tl);
-    ASN__NUL_TERMINATE(nb, tl);
-    FREEMEM(st->buf);
-    st->buf = nb;
+    if(asn__buf_assign(&st->buf, t, tl)) goto done;
     st->size = tl;
     ret = 0;
 done:
@@ -1302,7 +1285,7 @@ static int
 INTEGER__random_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
                     const asn_per_constraints_t *cts) {
     uint8_t lbtmp[16], ubtmp[16], *off = 0, *span = 0, *diff = 0, *sum = 0;
-    uint8_t *nb = 0, *o;
+    uint8_t *o;
     const uint8_t *lb, *ub, *t;
     size_t lbl, ubl, nbytes, i, sl = 0, dl, tl;
     int semi = (cts->value.flags & APC_SEMI_CONSTRAINED) != 0;
@@ -1340,12 +1323,7 @@ INTEGER__random_big(INTEGER_t *st, const asn_INTEGER_specifics_t *specs,
     sum = INTEGER__big_addsub(off, nbytes + 1, lb, lbl, 0, &sl);
     if(!sum) goto done;
     tl = INTEGER__big_trim(sum, sl, &t);
-    nb = (uint8_t *)MALLOC(tl + 1);
-    if(!nb) goto done;
-    memcpy(nb, t, tl);
-    ASN__NUL_TERMINATE(nb, tl);
-    FREEMEM(st->buf);
-    st->buf = nb;
+    if(asn__buf_assign(&st->buf, t, tl)) goto done;
     st->size = tl;
     ret = 0;
 done:
@@ -1371,7 +1349,7 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	(void)opt_codec_ctx;
 
 	if(!st) {
-		st = (INTEGER_t *)(*sptr = CALLOC(1, sizeof(*st)));
+		st = (INTEGER_t *)asn__struct_new(sptr, sizeof(*st));
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -1609,7 +1587,7 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	(void)opt_codec_ctx;
 
 	if(!st) {
-		st = (INTEGER_t *)(*sptr = CALLOC(1, sizeof(*st)));
+		st = (INTEGER_t *)asn__struct_new(sptr, sizeof(*st));
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -2018,8 +1996,8 @@ asn_INTEGER2umax(const INTEGER_t *iptr, uintmax_t *lptr) {
 
 int
 asn_umax2INTEGER(INTEGER_t *st, uintmax_t value) {
-    uint8_t *buf;
-    uint8_t *end;
+    uint8_t buf[1 + sizeof(value)];
+    uint8_t *end = buf + sizeof(buf);
     uint8_t *b;
     int shr;
 
@@ -2027,17 +2005,12 @@ asn_umax2INTEGER(INTEGER_t *st, uintmax_t value) {
         return asn_imax2INTEGER(st, value);
     }
 
-    buf = (uint8_t *)MALLOC(1 + sizeof(value));
-    if(!buf) return -1;
-
-    end = buf + (sizeof(value) + 1);
     buf[0] = 0; /* INTEGERs are signed. 0-byte indicates positive. */
     for(b = buf + 1, shr = (sizeof(value) - 1) * 8; b < end; shr -= 8, b++)
         *b = (uint8_t)(value >> shr);
 
-    if(st->buf) FREEMEM(st->buf);
-    st->buf = buf;
-    st->size = 1 + sizeof(value);
+    if(asn__buf_assign(&st->buf, buf, sizeof(buf))) return -1;
+    st->size = sizeof(buf);
 
 	return 0;
 }
@@ -2187,25 +2160,20 @@ asn_ulong2INTEGER(INTEGER_t *st, unsigned long value) {
 
 int
 asn_uint642INTEGER(INTEGER_t *st, uint64_t value) {
-	uint8_t *buf;
-	uint8_t *end;
+	uint8_t buf[1 + sizeof(value)];
+	uint8_t *end = buf + sizeof(buf);
 	uint8_t *b;
 	int shr;
 
 	if(value <= INT64_MAX)
 		return asn_int642INTEGER(st, value);
 
-	buf = (uint8_t *)MALLOC(1 + sizeof(value));
-	if(!buf) return -1;
-
-	end = buf + (sizeof(value) + 1);
 	buf[0] = 0;
 	for(b = buf + 1, shr = (sizeof(value)-1)*8; b < end; shr -= 8, b++)
 		*b = (uint8_t)(value >> shr);
 
-	if(st->buf) FREEMEM(st->buf);
-	st->buf = buf;
-	st->size = 1 + sizeof(value);
+	if(asn__buf_assign(&st->buf, buf, sizeof(buf))) return -1;
+	st->size = sizeof(buf);
 
 	return 0;
 }

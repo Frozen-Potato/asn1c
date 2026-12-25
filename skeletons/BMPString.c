@@ -186,6 +186,7 @@ BMPString_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 
 		wcs = (uint32_t *)MALLOC(4 * (wcs_len + 1));
 		if(wcs == 0 || UTF8String_to_wcs(st, wcs, wcs_len) != wcs_len) {
+			FREEMEM(wcs);
 			rc.code = RC_FAIL;
 			rc.consumed = 0;
 			return rc;
@@ -209,20 +210,16 @@ BMPString_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				*((uint8_t *)dstwc + 0) = wch >> 8;
 				*((uint8_t *)dstwc + 1) = wch;
 			}
-			dstwc = (uint16_t *)REALLOC(wcs, 2 * (wcs_len + 1));
-			if(!dstwc) {
+			*dstwc = 0;	/* nul-terminate: two octets of 0 */
+			if(asn__buf_assign(&st->buf, wcs, 2 * wcs_len + 1)) {
 				FREEMEM(wcs);
 				rc.code = RC_FAIL;
 				rc.consumed = 0;
 				return rc;
-			} else {
-				ASN__NUL_TERMINATE(dstwc, wcs_len);	/* nul-terminate */
-				wcs = (uint32_t *)(void *)dstwc; /* Alignment OK */
 			}
+			FREEMEM(wcs);
 		}
 
-		FREEMEM(st->buf);
-		st->buf = (uint8_t *)wcs;
 		st->size = 2 * wcs_len;
 	}
 	return rc;

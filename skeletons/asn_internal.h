@@ -31,6 +31,24 @@ int get_asn1c_environment_version(void);	/* Run-time version */
 /* Puts a 0 after the first len elements of buf, which has room for it. */
 #define	ASN__NUL_TERMINATE(buf, len)	(*((buf) + (len)) = 0)
 
+/*
+ * Memory of a value. It belongs to the value from the moment it is allocated:
+ * the owner of the value frees it (ASN_STRUCT_FREE), also when the function
+ * that allocated it fails later on.
+ */
+/* A zeroed structure of size octets in *sptr. Returns *sptr, NULL if out of
+ * memory. What *sptr pointed to is not freed. */
+void *asn__struct_new(void **sptr, size_t size);
+/* Room for size octets in *buf, keeping the contents. 0, or -1 if out of
+ * memory: *buf is as it was. */
+int asn__buf_resize(uint8_t **buf, size_t size);
+/* Frees *buf, then a new one of size octets, not set. 0, or -1 if out of
+ * memory: *buf is NULL. */
+int asn__buf_renew(uint8_t **buf, size_t size);
+/* Replaces *buf by a copy of size octets and a 0 after them. 0, or -1 if out
+ * of memory: *buf is as it was. */
+int asn__buf_assign(uint8_t **buf, const void *from, size_t size);
+
 #define	asn_debug_indent	0
 #define ASN_DEBUG_INDENT_ADD(i) do{}while(0)
 

@@ -108,7 +108,7 @@ NativeInteger_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	 * If the structure is not there, allocate it.
 	 */
 	if(native == NULL) {
-		native = (asn_int_t *)(*nint_ptr = CALLOC(1, sizeof(*native)));
+		native = (asn_int_t *)asn__struct_new(nint_ptr, sizeof(*native));
 		if(native == NULL) {
 			rval.code = RC_FAIL;
 			rval.consumed = 0;
@@ -250,7 +250,7 @@ NativeInteger_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_int_t *native = (asn_int_t *)*sptr;
 
 	if(!native) {
-		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
+		native = (asn_int_t *)asn__struct_new(sptr, sizeof(*native));
 		if(!native) ASN__DECODE_FAILED;
 	}
 
@@ -323,7 +323,7 @@ NativeInteger_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	ASN_DEBUG("Decoding NativeInteger %s (UPER)", td->name);
 
 	if(!native) {
-		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
+		native = (asn_int_t *)asn__struct_new(sptr, sizeof(*native));
 		if(!native) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 
@@ -388,7 +388,7 @@ NativeInteger_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	ASN_DEBUG("Decoding NativeInteger %s (APER)", td->name);
 
 	if(!native) {
-		native = (asn_int_t *)(*sptr = CALLOC(1, sizeof(*native)));
+		native = (asn_int_t *)asn__struct_new(sptr, sizeof(*native));
 		if(!native) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 

@@ -75,7 +75,7 @@ open_type_member(const asn_TYPE_member_t *elm, void *sptr, void **memb_ptr,
         if(!*slot) {
             const asn_CHOICE_specifics_t *specs =
                 (const asn_CHOICE_specifics_t *)elm->type->specifics;
-            *slot = CALLOC(1, specs->struct_size);
+            asn__struct_new(slot, specs->struct_size);
             if(!*slot) return NULL;
         }
         return slot;
@@ -85,7 +85,7 @@ open_type_member(const asn_TYPE_member_t *elm, void *sptr, void **memb_ptr,
         if(!*pp) {
             const asn_CHOICE_specifics_t *specs =
                 (const asn_CHOICE_specifics_t *)elm->type->specifics;
-            *pp = CALLOC(1, specs->struct_size);
+            asn__struct_new(pp, specs->struct_size);
             if(!*pp) return NULL;
         }
         return pp;

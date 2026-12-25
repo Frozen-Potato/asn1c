@@ -104,7 +104,7 @@ SET_OF_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(st == 0) {
-		st = *struct_ptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(struct_ptr, specs->struct_size);
 		if(st == 0) {
 			RETURN(RC_FAIL);
 		}
@@ -321,19 +321,13 @@ static int _el_addbytes(const void *buffer, size_t size, void *el_buf_ptr) {
 
     if(el_buf->length + size > el_buf->allocated_size) {
         size_t new_size = el_buf->allocated_size ? el_buf->allocated_size : 8;
-        void *p;
 
         do {
             new_size <<= 2;
         } while(el_buf->length + size > new_size);
 
-        p = REALLOC(el_buf->buf, new_size);
-        if(p) {
-            el_buf->buf = p;
-            el_buf->allocated_size = new_size;
-        } else {
-            return -1;
-        }
+        if(asn__buf_resize(&el_buf->buf, new_size)) return -1;
+        el_buf->allocated_size = new_size;
     }
 
     if(size) memcpy(el_buf->buf + el_buf->length, buffer, size);
@@ -639,7 +633,7 @@ SET_OF_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(st == 0) {
-		st = *struct_ptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(struct_ptr, specs->struct_size);
 		if(st == 0) RETURN(RC_FAIL);
 	}
 
@@ -778,7 +772,7 @@ SET_OF_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 
 
 typedef struct xer_tmp_enc_s {
-	void *buffer;
+	uint8_t *buffer;
 	size_t offset;
 	size_t size;
 } xer_tmp_enc_t;
@@ -787,12 +781,10 @@ SET_OF_encode_xer_callback(const void *buffer, size_t size, void *key) {
 	xer_tmp_enc_t *t = (xer_tmp_enc_t *)key;
 	if(t->offset + size >= t->size) {
 		size_t newsize = (t->size << 2) + size;
-		void *p = REALLOC(t->buffer, newsize);
-		if(!p) return -1;
-		t->buffer = p;
+		if(asn__buf_resize(&t->buffer, newsize)) return -1;
 		t->size = newsize;
 	}
-	if(size) memcpy((char *)t->buffer + t->offset, buffer, size);
+	if(size) memcpy(t->buffer + t->offset, buffer, size);
 	t->offset += size;
 	return 0;
 }
@@ -1101,7 +1093,7 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(!st) {
-		st = *sptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(sptr, specs->struct_size);
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}                                                                       
 	list = _A_SET_FROM_VOID(st);
@@ -1460,7 +1452,7 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the target structure if it is not present already.
 	 */
 	if(!st) {
-		st = *sptr = CALLOC(1, specs->struct_size);
+		st = asn__struct_new(sptr, specs->struct_size);
 		if(!st) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 	}
 	list = _A_SET_FROM_VOID(st);
@@ -1797,8 +1789,7 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         return result_skipped;
 
     if(st == NULL) {
-        st = CALLOC(1, specs->struct_size);
-        if(st == NULL) {
+        if(asn__struct_new(&st, specs->struct_size) == NULL) {
             asn_random_fill_leave(ctx);
             return result_failed;
         }

@@ -310,7 +310,7 @@ EXTERNAL_single_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         return rval;
     }
     if(!st) {
-        st = (ANY_t *)(*sptr = CALLOC(1, sizeof(*st)));
+        st = (ANY_t *)asn__struct_new(sptr, sizeof(*st));
         if(!st) {
             rval.code = RC_FAIL;
             return rval;

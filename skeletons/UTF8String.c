@@ -302,7 +302,7 @@ UTF8String_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         st = *sptr;
         FREEMEM(st->buf);
     } else {
-        st = (OCTET_STRING_t *)(*sptr = CALLOC(1, sizeof(UTF8String_t)));
+        st = (OCTET_STRING_t *)asn__struct_new(sptr, sizeof(UTF8String_t));
         if(!st) {
             FREEMEM(buf);
             return result_failed;

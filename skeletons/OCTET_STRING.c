@@ -112,19 +112,14 @@ asn_TYPE_descriptor_t asn_DEF_OCTET_STRING = {
 		/* int is really a typeof(st->size): */			\
 		if((int)_es < 0) RETURN(RC_FAIL);			\
 		if(_ns <= _es) {					\
-			void *ptr;					\
 			/* Be nice and round to the memory allocator */	\
 			do { _ns = _ns ? _ns << 1 : 16; }		\
 			    while(_ns <= _es);				\
 			/* int is really a typeof(st->size): */		\
 			if((int)_ns < 0) RETURN(RC_FAIL);		\
-			ptr = REALLOC(st->buf, _ns);			\
-			if(ptr) {					\
-				st->buf = (uint8_t *)ptr;		\
-				ctx->context = _ns;			\
-			} else {					\
+			if(asn__buf_resize(&st->buf, _ns))		\
 				RETURN(RC_FAIL);			\
-			}						\
+			ctx->context = _ns;				\
 			ASN_DEBUG("Reallocating into %ld", (long)_ns);	\
 		}							\
 		memcpy(st->buf + st->size, bufptr, _bs);		\
@@ -235,7 +230,7 @@ OCTET_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Create the string if does not exist.
 	 */
 	if(st == NULL) {
-		st = (BIT_STRING_t *)(*sptr = CALLOC(1, specs->struct_size));
+		st = (BIT_STRING_t *)asn__struct_new(sptr, specs->struct_size);
 		if(st == NULL) RETURN(RC_FAIL);
 	}
 
@@ -866,9 +861,7 @@ OCTET_STRING__handle_control_chars(void *struct_ptr, const void *chunk_buf, size
 	int control_char = OS__check_escaped_control_char(chunk_buf,chunk_size);
 	if(control_char >= 0) {
 		OCTET_STRING_t *st = (OCTET_STRING_t *)struct_ptr;
-		void *p = REALLOC(st->buf, st->size + 2);
-		if(p) {
-			st->buf = (uint8_t *)p;
+		if(asn__buf_resize(&st->buf, st->size + 2) == 0) {
 			st->buf[st->size++] = control_char;
 			st->buf[st->size] = '\0';	/* nul-termination */
 			return 0;
@@ -994,9 +987,7 @@ static ssize_t OCTET_STRING__convert_hexadecimal(void *sptr, const void *chunk_b
 
 	/* Reallocate buffer according to high cap estimation */
 	size_t new_size = st->size + (chunk_size + 1) / 2;
-	void *nptr = REALLOC(st->buf, new_size + 1);
-	if(!nptr) return -1;
-	st->buf = (uint8_t *)nptr;
+	if(asn__buf_resize(&st->buf, new_size + 1)) return -1;
 	buf = st->buf + st->size;
 
 	/*
@@ -1069,9 +1060,7 @@ static ssize_t OCTET_STRING__convert_binary(void *sptr, const void *chunk_buf, s
 
 	/* Reallocate buffer according to high cap estimation */
 	size_t new_size = st->size + (chunk_size + 7) / 8;
-	void *nptr = REALLOC(st->buf, new_size + 1);
-	if(!nptr) return -1;
-	st->buf = (uint8_t *)nptr;
+	if(asn__buf_resize(&st->buf, new_size + 1)) return -1;
 	buf = st->buf + st->size;
 
 	(void)have_more;
@@ -1203,9 +1192,7 @@ OCTET_STRING__convert_entrefs(void *sptr, const void *chunk_buf,
 
 	/* Reallocate buffer */
 	size_t new_size = st->size + chunk_size;
-	void *nptr = REALLOC(st->buf, new_size + 1);
-	if(!nptr) return -1;
-	st->buf = (uint8_t *)nptr;
+	if(asn__buf_resize(&st->buf, new_size + 1)) return -1;
 	buf = st->buf + st->size;
 
 	/*
@@ -1377,10 +1364,8 @@ OCTET_STRING__convert_latin1(void *sptr, const void *chunk_buf,
 	const char *pend = p ? p + chunk_size : p;    /* no NULL + 0 */
 	uint8_t *buf;
 	size_t new_size = st->size + chunk_size;
-	void *nptr = REALLOC(st->buf, new_size + 1);
 
-	if(!nptr) return -1;
-	st->buf = (uint8_t *)nptr;
+	if(asn__buf_resize(&st->buf, new_size + 1)) return -1;
 	buf = st->buf + st->size;
 
 	for(; p < pend; p++) {
@@ -1655,7 +1640,7 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Allocate the string.
 	 */
 	if(!st) {
-		st = (OCTET_STRING_t *)(*sptr = CALLOC(1, specs->struct_size));
+		st = (OCTET_STRING_t *)asn__struct_new(sptr, specs->struct_size);
 		if(!st) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 	}
 
@@ -1672,14 +1657,15 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 
 	if(csiz->effective_bits >= 0) {
-		FREEMEM(st->buf);
 		if(bpc) {
 			st->size = csiz->upper_bound * bpc;
 		} else {
 			st->size = (csiz->upper_bound + 7) >> 3;
 		}
-		st->buf = (uint8_t *)MALLOC(st->size + 1);
-		if(!st->buf) { st->size = 0; RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL); }
+		if(asn__buf_renew(&st->buf, st->size + 1)) {
+			st->size = 0;
+			RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
+		}
 	}
 
 	/* X.691, #16.5: zero-length encoding */
@@ -1711,7 +1697,6 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	do {
 		ssize_t raw_len;
 		ssize_t len_bytes;
-		void *p;
 		int ret;
 
 		/* Get the PER length */
@@ -1724,9 +1709,8 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			(long)csiz->effective_bits, (long)raw_len,
 			repeat ? "repeat" : "once", td->name);
         len_bytes = raw_len * bpc;
-		p = REALLOC(st->buf, st->size + len_bytes + 1);
-		if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
-		st->buf = (uint8_t *)p;
+		if(asn__buf_resize(&st->buf, st->size + len_bytes + 1))
+			RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 
         ret = OCTET_STRING_per_get_characters(pd, &st->buf[st->size], raw_len,
                                               bpc, unit_bits, cval->lower_bound,
@@ -1965,7 +1949,7 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	 * Allocate the string.
 	 */
 	if(!st) {
-		st = (BIT_STRING_t *)(*sptr = CALLOC(1, specs->struct_size));
+		st = (BIT_STRING_t *)asn__struct_new(sptr, specs->struct_size);
 		if(!st) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 	}
 
@@ -1982,14 +1966,15 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 
 	if(csiz->effective_bits >= 0) {
-		FREEMEM(st->buf);
 		if(bpc) {
 			st->size = csiz->upper_bound * bpc;
 		} else {
 			st->size = (csiz->upper_bound + 7) >> 3;
 		}
-		st->buf = (uint8_t *)MALLOC(st->size + 1);
-		if(!st->buf) { st->size = 0; RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL); }
+		if(asn__buf_renew(&st->buf, st->size + 1)) {
+			st->size = 0;
+			RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
+		}
 	}
 
 	/* X.691, #16.5: zero-length encoding */
@@ -2031,7 +2016,6 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		ssize_t raw_len;
 		ssize_t len_bytes;
 		ssize_t len_bits;
-		void *p;
 		int ret;
 
 		/* Get the PER length */
@@ -2071,9 +2055,8 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				st->bits_unused = 8 - (len_bits & 0x7);
 			/* len_bits be multiple of 16K if repeat is set */
 		}
-		p = REALLOC(st->buf, st->size + len_bytes + 1);
-		if(!p) RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
-		st->buf = (uint8_t *)p;
+		if(asn__buf_resize(&st->buf, st->size + len_bytes + 1))
+			RETURN_DIAG(ASN_DDR_ALLOC, RC_FAIL);
 
 		if(bpc) {
 			ret = OCTET_STRING_per_get_characters(pd,
@@ -2398,7 +2381,6 @@ OCTET_STRING_free(const asn_TYPE_descriptor_t *td, void *sptr,
  */
 int
 OCTET_STRING_fromBuf(OCTET_STRING_t *st, const char *str, int len) {
-	void *buf;
 
 	if(st == 0 || (str == 0 && len)) {
 		errno = EINVAL;
@@ -2420,14 +2402,8 @@ OCTET_STRING_fromBuf(OCTET_STRING_t *st, const char *str, int len) {
 		len = strlen(str);
 
 	/* Allocate and fill the memory */
-	buf = MALLOC(len + 1);
-	if(buf == NULL)
+	if(asn__buf_assign(&st->buf, str, len))
 		return -1;
-
-	memcpy(buf, str, len);
-	ASN__NUL_TERMINATE((uint8_t *)buf, len);	/* Couldn't use memcpy(len+1)! */
-	FREEMEM(st->buf);
-	st->buf = (uint8_t *)buf;
 	st->size = len;
 
 	return 0;
@@ -2774,7 +2750,7 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         st = *sptr;
         FREEMEM(st->buf);
     } else {
-        st = (OCTET_STRING_t *)(*sptr = CALLOC(1, specs->struct_size));
+        st = (OCTET_STRING_t *)asn__struct_new(sptr, specs->struct_size);
         if(!st) {
             FREEMEM(buf);
             return result_failed;
