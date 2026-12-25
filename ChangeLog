@@ -1,3 +1,56 @@
+0.9.32-go.32:
+    * Fixed: C: the BER (and so DER) decoder refused an open type member
+      without a tag of its own, for instance in a module without AUTOMATIC
+      TAGS. It takes the element at its position now, whatever the tag is
+      (X.681 14.2 b, X.680 25.6), also as an extension addition, in a [[ ]]
+      group and as the only alternative of a CHOICE (KNOWN-ISSUES row 712).
+      Test: check-2062.
+    * Fixed: C: the BER decoder refused the value of an open type whose type is
+      written with a tag in the object (TYPE [5] INTEGER), or did not compare
+      that tag (KNOWN-ISSUES row 713). Test: check-2062.
+      No encoding changes: both were refused although the encoder wrote them.
+    * Changed: asn1fix: COMPONENTS OF takes the automatic tagging and
+      EXTENSIBILITY IMPLIED of the types written inside the copied components
+      from the module which wrote them, not from the module which copies
+      (X.680 13.4, 25.4, 25.10; KNOWN-ISSUES rows 685 and 686). ENCODINGS
+      CHANGE, see UPGRADING. Test: check-2063.
+    * Changed: asn1fix: components copied with COMPONENTS OF from a type of
+      the same module keep the automatic tags of that type when the list they
+      are copied into is not tagged automatically, as they did from another
+      module (KNOWN-ISSUES row 687). ENCODINGS CHANGE (BER and DER), see
+      UPGRADING. Test: check-2063.
+    * Fixed: asn1fix, C: components of a [[ ]] group which are not OPTIONAL
+      may have equal tags (X.680 25.6.3); asn1c refused such modules. The BER
+      decoder tells the components apart by their position (KNOWN-ISSUES row
+      715). Tests: check-2064, 2064-ext-group-equal-tags-OK.
+    * Changed: asn1fix: equal tags across an extension marker which X.680
+      25.6.3, 25.7 and 52.7 forbid are refused now (KNOWN-ISSUES row 716).
+      Tests: 2065, 2066, 2067, 2069 (-SE), 2068.
+    * Fixed: C and Go: comments inside a braced DEFAULT, or inside the braces
+      of a value that a DEFAULT names, mean nothing now (X.680 12.6.1). With
+      `DEFAULT { 1 -- c --, 2 }` no default was generated, without a message;
+      `{ 1 /* c */, 2 }` gave a header that did not compile; a comma or a
+      brace in a comment could make asn1c refuse the module. -E and -E -F
+      keep the comments (KNOWN-ISSUES row 697). Tests: check-2070, check-2071.
+      Encodings change where no default was generated: a value equal to the
+      DEFAULT is left out now (X.690 11.5, X.691 19.5, X.696 31.9).
+    * Changed: asn1c says that a tag written directly before another tag
+      (`[9] [10] INTEGER`) is not supported, and what to write instead, where
+      it reported a syntax error (KNOWN-ISSUES row 714, still open).
+      Test: 2072-two-tags-NP.
+    * Fixed: C: a character string DEFAULT which holds the end of a C comment
+      gave a header that did not compile (KNOWN-ISSUES row 718).
+      Test: check-2071.
+    * Fixed: asn1c: COMPONENTS OF dropped the "..." and the extension additions
+      of the ENUMERATED, CHOICE, SEQUENCE and SET types written inside the
+      copied components. Only those of the referenced type itself are left out
+      now (X.680 25.5; KNOWN-ISSUES row 717). PER AND OER ENCODINGS CHANGE,
+      see UPGRADING. Tests: check-2080, 2081-components-of-endless-SE.
+    * Fixed: asn1c: a component of a parameterized type (p P{INTEGER}) copied
+      with COMPONENTS OF lost its actual parameters when the referenced type
+      was defined after its use or held no COMPONENTS OF of its own: the
+      generated C did not compile (KNOWN-ISSUES row 721). Test: check-2080.
+
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the
       doubled size did not fit its int (KNOWN-ISSUES row 711).

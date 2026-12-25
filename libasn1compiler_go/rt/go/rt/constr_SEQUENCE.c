@@ -180,6 +180,71 @@ SEQUENCE_group_component_by_tag(const asn_TYPE_member_t *group,
 	return t2m->el_no;
 }
 
+/*
+ * The index of the group's component that the TLV with the tag belongs to, or
+ * -1. Components which are not OPTIONAL may have equal tags (X.680 25.6): the
+ * first one with the tag which is not decoded yet after the last decoded one,
+ * else the first one not decoded yet; if all of them are decoded, one of them.
+ * st is the structure holding the group, which is not allocated here.
+ * An open type without a tag takes any TLV when it is the next component.
+ */
+static ssize_t
+SEQUENCE_group_component_next(const asn_TYPE_member_t *group, const void *st,
+							  ber_tlv_tag_t tag) {
+	const void *gptr = (const char *)st + group->memb_offset;
+	const asn_SEQUENCE_specifics_t *gspecs =
+		(const asn_SEQUENCE_specifics_t *)group->type->specifics;
+	const asn_TYPE_tag2member_t *t2m, *last;
+	asn_TYPE_tag2member_t key = {0, 0, 0, 0};
+	size_t i, after = 0;
+	ssize_t found = -1;
+	if(group->flags & ATF_POINTER) gptr = *(const void *const *)gptr;
+	for(i = 0; gptr && i < group->type->elements_count; i++)
+		if(!SEQUENCE_group_component_isdone(group, gptr, i)) break;
+	if(i < group->type->elements_count
+	   && OPEN_TYPE_takes_any_tag(&group->type->elements[i]))
+		return (ssize_t)i;
+	if(!gptr || !gspecs || !gspecs->tag2el_count)
+		return SEQUENCE_group_component_by_tag(group, tag);
+	key.el_tag = tag;
+	t2m = (const asn_TYPE_tag2member_t *)bsearch(
+		&key, gspecs->tag2el, gspecs->tag2el_count, sizeof(gspecs->tag2el[0]),
+		_t2e_cmp);
+	if(!t2m) return -1;
+	last = t2m + t2m->toff_last;
+	t2m += t2m->toff_first;    /* The first component with this tag */
+	if(t2m == last) return t2m->el_no;
+	for(i = group->type->elements_count; i > 0; i--) {
+		if(SEQUENCE_group_component_isdone(group, gptr, i - 1)) {
+			after = i;
+			break;
+		}
+	}
+	for(; t2m <= last; t2m++) {
+		if(SEQUENCE_group_component_isdone(group, gptr, t2m->el_no))
+			continue;
+		if(t2m->el_no >= after) return t2m->el_no;
+		if(found < 0) found = t2m->el_no;
+	}
+	return found >= 0 ? found : (ssize_t)last->el_no;
+}
+
+/*
+ * Whether the group takes the TLV with the tag: 1, or -1 if the component
+ * with the tag is decoded already (a later member may have the same tag), or
+ * 0 if it has none.
+ */
+static int
+SEQUENCE_group_takes(const asn_TYPE_member_t *group, const void *st,
+					 ber_tlv_tag_t tag) {
+	const void *gptr = (const char *)st + group->memb_offset;
+	ssize_t i = SEQUENCE_group_component_next(group, st, tag);
+	if(i < 0) return 0;
+	if(group->flags & ATF_POINTER) gptr = *(const void *const *)gptr;
+	return gptr && SEQUENCE_group_component_isdone(group, gptr, (size_t)i)
+		? -1 : 1;
+}
+
 ssize_t
 SEQUENCE_group_component_xer(const asn_TYPE_member_t *group,
 							 const void *tag_ptr, size_t tag_size) {
@@ -529,7 +594,7 @@ SEQUENCE_group_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			return rval;
 		}
 		if(tag_len < 0) return rval;
-		i = SEQUENCE_group_component_by_tag(group, tlv_tag);
+		i = SEQUENCE_group_component_next(group, st, tlv_tag);
 		if(i < 0 || (size_t)i >= gtd->elements_count) return rval;
 		/* A component may appear once */
 		if(SEQUENCE_group_component_isdone(group, gptr, (size_t)i))
@@ -821,6 +886,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		ssize_t tag_len;	/* Length of TLV's T */
 		size_t opt_edx_end;	/* Next non-optional element */
 		size_t n;
+		size_t done_group;  /* A group which has the tag, but decoded */
 		int use_bsearch;
 
 	next_component:    /* The same member again: more of a [[ ]] group */
@@ -894,6 +960,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		 * Find the next available type with this tag.
 		 */
 		use_bsearch = 0;
+		done_group = td->elements_count;
 		opt_edx_end = edx + elements[edx].optional + 1;
 		if(opt_edx_end > td->elements_count)
 			opt_edx_end = td->elements_count;	/* Cap */
@@ -923,12 +990,21 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				goto microphase2;
 			} else if(IS_GROUP(&elements[n])) {
 				/* A component of the [[ ]] group, or none */
-				if(SEQUENCE_group_component_by_tag(&elements[n],
-						tlv_tag) >= 0) {
+				int takes = SEQUENCE_group_takes(&elements[n], st, tlv_tag);
+				if(takes > 0) {
 					edx = n;
 					ctx->step = 1 + 2 * edx;
 					goto microphase2;
 				}
+				if(takes < 0 && done_group == td->elements_count)
+					done_group = n;
+			} else if(n == edx && OPEN_TYPE_takes_any_tag(&elements[n])) {
+				/*
+				 * An open type without a tag: its position tells it
+				 * (X.680 25.6, X.681 14.2 b), whatever the tag is.
+				 */
+				ctx->step = 1 + 2 * edx;	/* Remember! */
+				goto microphase2;
 			} else if(elements[n].tag == (ber_tlv_tag_t)-1) {
 				use_bsearch = 1;
 				break;
@@ -959,7 +1035,15 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				for(t2m = t2m_f; t2m <= t2m_l; t2m++) {
 					if(t2m->el_no > edx_max) break;
 					if(t2m->el_no < edx) continue;
+					if(IS_GROUP(&elements[t2m->el_no])
+					   && SEQUENCE_group_takes(&elements[t2m->el_no], st,
+							tlv_tag) < 0) {
+						if(done_group == td->elements_count)
+							done_group = t2m->el_no;
+						continue;
+					}
 					best = t2m;
+					break;    /* The first of them */
 				}
 				if(best) {
 					edx = best->el_no;
@@ -968,6 +1052,12 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				}
 			}
 			n = opt_edx_end;
+		}
+		if(n == opt_edx_end && done_group < td->elements_count) {
+			/* No later member has the tag: the group refuses it */
+			edx = done_group;
+			ctx->step = 1 + 2 * edx;
+			goto microphase2;
 		}
 		if(n == opt_edx_end) {
 			/*

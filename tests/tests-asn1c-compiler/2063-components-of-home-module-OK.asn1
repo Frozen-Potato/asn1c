@@ -1,0 +1,68 @@
+
+-- OK: Everything is fine
+
+-- COMPONENTS OF between modules with different defaults (KNOWN-ISSUES rows
+-- 685, 686 and 687): the module in which a type is written decides about its
+-- automatic tags (X.680 25.4 NOTE 2, 25.10 NOTE 3) and about EXTENSIBILITY
+-- IMPLIED (13.4).
+
+ModuleComponentsOfHome
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2063 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS EX FROM ModuleExplicitHome HT FROM ModuleImpliedHome;
+
+	-- 686: x is written without AUTOMATIC TAGS, m keeps its universal tag
+	S686 ::= SEQUENCE { COMPONENTS OF EX }
+	-- 685: s is written with EXTENSIBILITY IMPLIED, S685r is not
+	S685r ::= SEQUENCE { COMPONENTS OF HT }
+	-- 687: b keeps the automatic tag of the type it is copied from
+	S687 ::= SEQUENCE { a [5] NULL, COMPONENTS OF T687 }
+	T687 ::= SEQUENCE { b INTEGER (0..255) }
+	T687b ::= SEQUENCE { b INTEGER (0..255) }
+	S687b ::= SEQUENCE { a [5] NULL, COMPONENTS OF T687b }
+	-- A chain: C687 has its own COMPONENTS OF
+	S687c ::= SEQUENCE { a [5] NULL, COMPONENTS OF C687 }
+	C687 ::= SEQUENCE { c BOOLEAN, COMPONENTS OF T687 }
+	SET687 ::= SET { a [5] NULL, COMPONENTS OF ST687 }
+	ST687 ::= SET { b INTEGER (0..255) }
+	G687 ::= SEQUENCE { a [5] NULL, ..., [[ COMPONENTS OF T687 ]] }
+
+END
+
+ModuleImpliedCopy
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2063 1 }
+	DEFINITIONS AUTOMATIC TAGS EXTENSIBILITY IMPLIED ::=
+BEGIN
+IMPORTS EY, EZ FROM ModuleExplicitHome;
+
+	-- 685: S685 is extensible, the CHOICE inside c is not
+	S685 ::= SEQUENCE { COMPONENTS OF EY }
+	-- "..." written inside a copied component stays
+	S685z ::= SEQUENCE { COMPONENTS OF EZ }
+
+END
+
+ModuleImpliedHome
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2063 2 }
+	DEFINITIONS AUTOMATIC TAGS EXTENSIBILITY IMPLIED ::=
+BEGIN
+
+	HT ::= SEQUENCE { s SEQUENCE { m INTEGER (0..255) } }
+
+END
+
+ModuleExplicitHome
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2063 3 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	EX ::= SEQUENCE { x SEQUENCE { m INTEGER (0..255) } }
+	EY ::= SEQUENCE { c CHOICE { n [0] NULL, o [1] BOOLEAN } }
+	EZ ::= SEQUENCE { z SEQUENCE { m INTEGER (0..255), ... } }
+
+END

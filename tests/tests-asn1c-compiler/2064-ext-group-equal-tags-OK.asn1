@@ -1,0 +1,32 @@
+
+-- OK: Everything is fine
+
+-- Components of an extension addition group which are not OPTIONAL may have
+-- equal tags (X.680 25.6.1, 25.6.3: the brackets do not count); a BER decoder
+-- tells them apart by their position (KNOWN-ISSUES row 715).
+
+ModuleGroupEqualTags
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2064 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE INTEGER } }
+
+	G1 ::= SEQUENCE { a NULL, ..., [[ b INTEGER, c INTEGER ]] }
+	G2 ::= SEQUENCE { a NULL, ..., [[ b INTEGER ]], [[ c INTEGER ]] }
+	G3 ::= SEQUENCE { id CL.&id ({Set}), ...,
+		[[ z INTEGER, v CL.&Type ({Set}{@id}) ]] }
+	G4 ::= SEQUENCE { a NULL, ..., [[ b INTEGER ]], d INTEGER }
+	-- The equal tags are more than 8 members after the first addition
+	G5 ::= SEQUENCE { a NULL, ...,
+		q0 [0] NULL OPTIONAL, q1 [1] NULL OPTIONAL, q2 [2] NULL OPTIONAL,
+		q3 [3] NULL OPTIONAL, q4 [4] NULL OPTIONAL, q5 [5] NULL OPTIONAL,
+		q6 [6] NULL OPTIONAL, q7 [7] NULL OPTIONAL, q8 [8] NULL OPTIONAL,
+		q9 [9] NULL OPTIONAL,
+		[[ b INTEGER ]], [[ c INTEGER ]] }
+	G6 ::= SEQUENCE { a NULL, ...,
+		[[ b INTEGER, c INTEGER, d BOOLEAN OPTIONAL, e INTEGER ]] }
+
+END

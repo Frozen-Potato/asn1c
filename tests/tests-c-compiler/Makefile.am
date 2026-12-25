@@ -561,6 +561,12 @@ TESTS += check-src/check-2041.-fcompound-names.-gen-PER.-gen-OER.c
 TESTS += check-src/check-2042.-fcompound-names.-fwide-types.c
 TESTS += check-src/check-2050.-fcompound-names.-gen-OER.-gen-PER.c
 TESTS += check-src/check-2060.-fcompound-names.-fwide-types.c
+TESTS += check-src/check-2062.-fcompound-names.c
+TESTS += check-src/check-2063.-fcompound-names.-gen-OER.-gen-PER.c
+TESTS += check-src/check-2064.-fcompound-names.c
+TESTS += check-src/check-2070.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2071.-fwide-types.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2080.-fcompound-names.-gen-OER.-gen-PER.c
 TESTS += check-src/check64-136.-gen-OER.c
 endif
 

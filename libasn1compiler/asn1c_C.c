@@ -246,6 +246,19 @@ value_fits_int64(asn1c_integer_t v) {
 	    && v <= (asn1c_integer_t)9223372036854775807LL;
 }
 
+/*
+ * Text of the specification inside a C comment: a string may hold the
+ * beginning or the end of one, whose two characters are written apart.
+ */
+static void
+out_comment_text(arg_t *arg, const char *t) {
+	for(; *t; t++) {
+		OUT("%c", *t);
+		if((*t == '*' && t[1] == '/') || (*t == '/' && t[1] == '*'))
+			OUT(" ");
+	}
+}
+
 int
 asn1c_lang_C_type_common_INTEGER(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -3347,11 +3360,13 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 			OUT("%s", (expr->marker.flags&EM_INDIRECT)?"\t*":"\t ");
 			OUT("%s;", MKID_safe(expr));
 			if((expr->marker.flags & (EM_DEFAULT & ~EM_INDIRECT))
-					== (EM_DEFAULT & ~EM_INDIRECT))
-				OUT("\t/* DEFAULT %s */",
-					asn1f_printable_value(
-						expr->marker.default_value));
-			else if((expr->marker.flags & EM_OPTIONAL)
+					== (EM_DEFAULT & ~EM_INDIRECT)) {
+				const char *t = asn1f_printable_value(
+						expr->marker.default_value);
+				OUT("\t/* DEFAULT ");
+				out_comment_text(arg, t ? t : "(null)");
+				OUT(" */");
+			} else if((expr->marker.flags & EM_OPTIONAL)
 					== EM_OPTIONAL)
 				OUT("\t/* OPTIONAL */");
 			OUT("\n");
@@ -9276,13 +9291,17 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	     || etype == ASN_BASIC_GeneralizedTime || IS_USEFUL_TIME(etype)) {
 		if(!out) {
             if(C99_MODE) OUT(".default_value_cmp = ");
-			OUT("&asn_DFL_%d_cmp,\t/* Compare DEFAULT \"%s\" */\n",
-				asn1c_static_index(arg, expr, "DFL", 0),
+			OUT("&asn_DFL_%d_cmp,\t/* Compare DEFAULT \"",
+				asn1c_static_index(arg, expr, "DFL", 0));
+			out_comment_text(arg, (const char *)
 				expr->marker.default_value->value.string.buf);
+			OUT("\" */\n");
             if(C99_MODE) OUT(".default_value_set = ");
-			OUT("&asn_DFL_%d_set,\t/* Set DEFAULT \"%s\" */\n",
-				asn1c_static_index(arg, expr, "DFL", 0),
+			OUT("&asn_DFL_%d_set,\t/* Set DEFAULT \"",
+				asn1c_static_index(arg, expr, "DFL", 0));
+			out_comment_text(arg, (const char *)
 				expr->marker.default_value->value.string.buf);
+			OUT("\" */\n");
 			return 1;
 		}
 		REDIR(OT_STAT_DEFS);

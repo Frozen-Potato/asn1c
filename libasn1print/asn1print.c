@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
 #include <errno.h>
@@ -316,6 +317,27 @@ asn1print_tag(const asn1p_expr_t *tc, enum asn1print_flags flags) {
 	return 0;
 }
 
+/*
+ * The text of an ATV_UNPARSED value with its comments, unless that text has
+ * been rewritten since it was read (value.string is then the one to print).
+ */
+static const char *
+unparsed_text(const asn1p_value_t *val) {
+	static char *blanked;
+	const char *text = (const char *)val->value.string.buf;
+	size_t size = val->value.string.size;
+	int same;
+
+	if(!val->source_text || strlen(val->source_text) != size)
+		return text;
+	free(blanked);
+	blanked = strdup(val->source_text);
+	if(!blanked) return text;
+	asn1p_text_blank_comments(blanked, size);
+	same = !memcmp(blanked, text, size);
+	return same ? val->source_text : text;
+}
+
 static int
 asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 
@@ -390,7 +412,7 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 		}
 		return 0;
 	case ATV_UNPARSED:
-		safe_printf("%s", (char *)val->value.string.buf);
+		safe_printf("%s", unparsed_text(val));
 		return 0;
 	case ATV_BITVECTOR:
 		{

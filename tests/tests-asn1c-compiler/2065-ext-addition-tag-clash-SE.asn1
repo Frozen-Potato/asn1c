@@ -1,0 +1,15 @@
+
+-- Semantic error
+
+-- The complete series of the root and the extension additions, in the
+-- textual order (X.680 25.6.3, KNOWN-ISSUES row 716).
+
+Module2065
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2065 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	T ::= SEQUENCE { a NULL OPTIONAL, ..., b NULL }
+
+END

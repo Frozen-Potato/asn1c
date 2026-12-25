@@ -93,6 +93,13 @@ typedef struct asn1p_value_s {
 	char *real_b2m;
 	/* its exponent E: the text of a signed integer of any number of digits, no leading zeros */
 	char *real_b2e;
+
+	/*
+	 * ATV_UNPARSED: the text as it was written, when it had comments.
+	 * value.string has them blanked (X.680 12.6.1: a comment has no
+	 * syntactic significance); -E prints this one.
+	 */
+	char *source_text;
 } asn1p_value_t;
 
 /*
@@ -102,6 +109,18 @@ typedef struct asn1p_value_s {
  * Allocated value (where applicable) is guaranteed to be NUL-terminated.
  */
 void asn1p_value_free(asn1p_value_t *);
+
+/*
+ * Overwrite the comments of an ASN.1 text with spaces, in place (the ends of
+ * lines stay). Returns 1 if there was a comment, else 0.
+ */
+int asn1p_text_blank_comments(char *text, size_t size);
+
+/*
+ * The same for the text of an ATV_UNPARSED value, which keeps the original
+ * in source_text. Returns 0, or -1 when out of memory.
+ */
+int asn1p_value_blank_comments(asn1p_value_t *);
 asn1p_value_t *asn1p_value_fromref(asn1p_ref_t *ref, int do_copy);
 asn1p_value_t *asn1p_value_fromconstr(struct asn1p_constraint_s *ct, int dc);
 asn1p_value_t *asn1p_value_frombits(uint8_t *bits, int size_in_bits, int dc);

@@ -1,0 +1,15 @@
+
+-- Semantic error
+
+-- An extension addition and a trailing root component (X.680 25.7,
+-- KNOWN-ISSUES row 716).
+
+Module2066
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2066 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	T ::= SEQUENCE { a INTEGER, ..., b BOOLEAN, ..., c BOOLEAN }
+
+END

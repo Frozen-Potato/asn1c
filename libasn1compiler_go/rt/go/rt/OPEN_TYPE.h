@@ -45,6 +45,14 @@ extern const char OPEN_TYPE_outer_late;
  */
 int OPEN_TYPE_has_unknown(const asn_TYPE_descriptor_t *td);
 
+/*
+ * Whether the member takes a BER TLV of any tag: an open type without a tag of
+ * its own (X.681 14.2 b: its tag is indeterminate), or an untagged CHOICE that
+ * has such an open type as its only alternative. X.680 25.6 and 29.3 allow
+ * them only where the position alone tells the component.
+ */
+int OPEN_TYPE_takes_any_tag(const asn_TYPE_member_t *elm);
+
 asn_dec_rval_t OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
                                  const asn_TYPE_descriptor_t *parent_type,
                                  void *parent_structure,

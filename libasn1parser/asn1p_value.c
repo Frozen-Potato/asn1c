@@ -3,6 +3,7 @@
 #include <string.h>
 #include <errno.h>
 #include <assert.h>
+#include <ctype.h>
 
 #include "asn1parser.h"
 #include "asn1p_expr.h"
@@ -659,6 +660,116 @@ asn1p_value_frombuf(char *buffer, int size, int do_copy) {
 	}
 }
 
+static int
+is_newline_char(char c) {
+	return c == '\n' || c == '\r' || c == '\v' || c == '\f';
+}
+
+/*
+ * X.680 12.6.3: a comment beginning with "--" ends at the next "--" or at the
+ * end of the line; 12.6.4: one beginning with "/" "*" ends with the matching
+ * "*" "/", they nest, and "--" means nothing in it. Neither begins inside a
+ * character string. The same rules as _lex_opaque_scan() in asn1p_l.l.
+ */
+int
+asn1p_text_blank_comments(char *text, size_t size) {
+	size_t i = 0;
+	int found = 0;
+
+	while(i < size) {
+		char c = text[i];
+		char n = i + 1 < size ? text[i + 1] : 0;
+		if(c == '"') {	/* "" in a string is two strings here */
+			for(i++; i < size && text[i] != '"'; i++) {}
+			i++;
+		} else if(c == '-' && n == '-') {
+			found = 1;
+			text[i] = text[i + 1] = ' ';
+			for(i += 2; i < size && !is_newline_char(text[i]); i++) {
+				if(text[i] == '-' && i + 1 < size
+				   && text[i + 1] == '-') {
+					text[i] = text[i + 1] = ' ';
+					i += 2;
+					break;
+				}
+				text[i] = ' ';
+			}
+		} else if(c == '/' && n == '*') {
+			int depth = 0;
+			found = 1;
+			while(i < size) {
+				int step = 1;
+				if(i + 1 < size && text[i] == '/' && text[i + 1] == '*') {
+					depth++;
+					step = 2;
+				} else if(i + 1 < size && text[i] == '*'
+					  && text[i + 1] == '/') {
+					depth--;
+					step = 2;
+				}
+				for(; step; step--, i++)
+					if(!is_newline_char(text[i])) text[i] = ' ';
+				if(!depth) break;
+			}
+		} else {
+			i++;
+		}
+	}
+	return found;
+}
+
+/*
+ * Whether a braced text without comments holds a type, as the text of an
+ * object does: a value has none of these words outside its strings.
+ */
+static int
+text_holds_type(const char *text) {
+	static const char *const words[] = {
+		"BIT", "CHOICE", "ENUMERATED", "INTEGER", "SEQUENCE", "SET"
+	};
+	const char *p = text;
+
+	while(*p) {
+		size_t n = 0, i;
+		if(*p == '"') {
+			for(p++; *p && *p != '"'; p++) {}
+			if(*p) p++;
+			continue;
+		}
+		while(isalnum((unsigned char)p[n]) || p[n] == '-') n++;
+		if(!n) {
+			p++;
+			continue;
+		}
+		for(i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+			if(strlen(words[i]) == n && !strncmp(p, words[i], n))
+				return 1;
+		p += n;
+	}
+	return 0;
+}
+
+int
+asn1p_value_blank_comments(asn1p_value_t *v) {
+	char *text = (char *)v->value.string.buf;
+	char *original = strdup(text);
+	if(!original) return -1;
+	if(!asn1p_text_blank_comments(text, v->value.string.size)) {
+		free(original);
+	} else if(text_holds_type(text)) {
+		/*
+		 * The names of the C types of an inline type are made from
+		 * this text: it stays as it is (KNOWN-ISSUES). The type is
+		 * parsed again later, and the braces in it are blanked then.
+		 */
+		memcpy(text, original, v->value.string.size);
+		free(original);
+	} else {
+		v->source_text = original;
+	}
+	return 0;
+}
+
 /*
  * The text of the realnumber token that the lexer read last, until the
  * grammar action that makes its value takes it (the token is reduced right
@@ -787,6 +898,13 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 				clone->type = ATV_UNPARSED;
 				clone->unparsed_module = v->unparsed_module;
 				clone->unresolved_charlist = v->unresolved_charlist;
+				if(v->source_text) {
+					clone->source_text = strdup(v->source_text);
+					if(!clone->source_text) {
+						asn1p_value_free(clone);
+						return NULL;
+					}
+				}
 				clone->charlist_actuals = v->charlist_actuals;
 				if(clone->charlist_actuals)
 					clone->charlist_actuals->ref_cnt++;
@@ -903,6 +1021,7 @@ asn1p_value_free(asn1p_value_t *v) {
 			asn1p_value_free(v->value.v_value);
 			break;
 		}
+		free(v->source_text);
 		memset(v, 0, sizeof(*v));
 		free(v);
 	}

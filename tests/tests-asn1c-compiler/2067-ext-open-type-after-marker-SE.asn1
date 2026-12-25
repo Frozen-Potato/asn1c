@@ -1,0 +1,17 @@
+
+-- Semantic error
+
+-- An open type without a tag right after the second marker matches the
+-- conceptually-added element (X.680 52.7.3, KNOWN-ISSUES row 716).
+
+Module2067
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2067 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= { { ID 1 TYPE INTEGER } | { ID 2 TYPE BOOLEAN } }
+	T ::= SEQUENCE { id CL.&id ({Set}), ..., ..., v CL.&Type ({Set}{@id}) }
+
+END

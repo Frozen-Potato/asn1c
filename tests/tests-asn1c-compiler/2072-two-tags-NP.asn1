@@ -1,0 +1,16 @@
+
+-- NP: the parser says that it is not supported
+
+-- A tag written directly before another tag (X.680 31.2.1 allows it: the Type
+-- of a TaggedType may be tagged). asn1c has one tag per expression and says
+-- what to write instead (KNOWN-ISSUES row 714).
+
+ModuleTwoTags
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2072 }
+	DEFINITIONS ::=
+BEGIN
+
+	T ::= [9] [10] INTEGER
+
+END

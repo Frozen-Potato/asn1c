@@ -318,6 +318,12 @@ typedef struct asn1p_expr_s {
 				    * "..." of EXTENSIBILITY IMPLIED */
 	  , TM_FROM_COMPONENTS_OF = (1<<17) /* A component which
 				    * COMPONENTS OF has copied */
+	  , TM_COPIED_FOREIGN = (1<<18) /* A type written inside a component
+				    * which COMPONENTS OF has copied from
+				    * another module: that module (->module)
+				    * decides about its automatic tags and
+				    * EXTENSIBILITY IMPLIED (X.680 13.4,
+				    * 25.3) */
 	} _mark;
 
 	/*

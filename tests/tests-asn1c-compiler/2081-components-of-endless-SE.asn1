@@ -1,0 +1,18 @@
+
+-- Semantic error
+
+-- The types written inside a copied component are copied with their additions
+-- (X.680 25.5): here the replacement would never end, through an actual
+-- parameter (KNOWN-ISSUES row 717).
+
+Module2081
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2081 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	S ::= SEQUENCE { COMPONENTS OF T }
+	T ::= SEQUENCE { s SEQUENCE { a NULL, ..., COMPONENTS OF P{T} } OPTIONAL }
+	P{X} ::= SEQUENCE { COMPONENTS OF X }
+
+END

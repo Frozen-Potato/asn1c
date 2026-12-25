@@ -1,0 +1,40 @@
+
+-- OK: Everything is fine
+
+-- Open types without a tag of their own at every position where X.680 25.6
+-- allows them, and object types which are written with a tag.
+
+ModuleOpenTypeTags
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2062 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= { { ID 1 TYPE INTEGER }
+		| { ID 2 TYPE BOOLEAN }
+		| { ID 3 TYPE S1 }
+		| { ID 4 TYPE C1 }
+		| { ID 5 TYPE [5] INTEGER }
+		| { ID 6 TYPE [6] IMPLICIT INTEGER }
+		| { ID 7 TYPE [7] IMPLICIT S1 }
+		| { ID 8 TYPE [8] C1 }
+		| { ID 9 TYPE [9] T10 }
+		| { ID 10 TYPE OCTET STRING } }
+	T10 ::= [10] INTEGER
+	S1 ::= SEQUENCE { a INTEGER }
+	C1 ::= CHOICE { x [0] INTEGER, y [1] NULL }
+	PMand ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	POpt ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) OPTIONAL }
+	PExt ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}), ... }
+	PNext ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}), z INTEGER }
+	PFirst ::= SEQUENCE { v CL.&Type ({Set}{@id}), id CL.&id ({Set}) }
+	PTwo ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}), w CL.&Type ({Set}{@id}) }
+	PAdd ::= SEQUENCE { id CL.&id ({Set}), ..., v CL.&Type ({Set}{@id}) }
+	PAdd2 ::= SEQUENCE { id CL.&id ({Set}), ..., v CL.&Type ({Set}{@id}), z INTEGER }
+	PGrp ::= SEQUENCE { id CL.&id ({Set}), ..., [[ v CL.&Type ({Set}{@id}) ]] }
+	PCho ::= SEQUENCE { id CL.&id ({Set}), c CHOICE { v CL.&Type ({Set}{@id}) } }
+	PList ::= SEQUENCE { id CL.&id ({Set}), l SEQUENCE OF CL.&Type ({Set}{@id}) }
+	PTag ::= SEQUENCE { id CL.&id ({Set}), v [0] CL.&Type ({Set}{@id}) }
+
+END

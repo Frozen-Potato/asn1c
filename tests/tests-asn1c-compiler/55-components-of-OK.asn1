@@ -20,7 +20,7 @@ BEGIN
 			...
 		},
 		...,
-		ignored-in-SecondType	INTEGER,
+		ignored-in-SecondType	BOOLEAN,
 		...,
 		one-4	INTEGER
 	}

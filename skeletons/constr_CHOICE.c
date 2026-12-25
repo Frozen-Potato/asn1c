@@ -241,15 +241,24 @@ CHOICE_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			asn_TYPE_tag2member_t key;
 
 			key.el_tag = tlv_tag;
-			t2m = (const asn_TYPE_tag2member_t *)bsearch(&key,
+			/* No map if an open type is the only alternative */
+			t2m = specs->tag2el_count
+				? (const asn_TYPE_tag2member_t *)bsearch(&key,
 					specs->tag2el, specs->tag2el_count,
-					sizeof(specs->tag2el[0]), _search4tag);
+					sizeof(specs->tag2el[0]), _search4tag)
+				: 0;
 			if(t2m) {
 				/*
 				 * Found the element corresponding to the tag.
 				 */
 				NEXT_PHASE(ctx);
 				ctx->step = t2m->el_no;
+				break;
+			} else if(td->elements_count == 1
+			          && OPEN_TYPE_takes_any_tag(&elements[0])) {
+				/* The only alternative, an open type without a tag */
+				NEXT_PHASE(ctx);
+				ctx->step = 0;
 				break;
 			} else if(specs->ext_start == -1) {
 				ASN_DEBUG("Unexpected tag %s "

@@ -1,0 +1,53 @@
+
+-- OK: Everything is fine
+
+-- COMPONENTS OF leaves out the extension marker and the additions of the
+-- referenced type only (X.680 25.5): the types written inside the copied
+-- components keep theirs (KNOWN-ISSUES row 717).
+
+ModuleComponentsOfNested
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2080 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS ET FROM ModuleNestedExplicit;
+
+	-- The referenced type is defined after (SE) and before (SC) its use
+	SE ::= SEQUENCE { COMPONENTS OF TE }
+	TE ::= SEQUENCE { e ENUMERATED { a, ..., b }, ..., dropped NULL }
+	TC ::= SEQUENCE { c CHOICE { x NULL, ..., y BOOLEAN } }
+	SC ::= SEQUENCE { COMPONENTS OF TC }
+	-- A chain of COMPONENTS OF
+	SS ::= SEQUENCE { COMPONENTS OF Mid }
+	Mid ::= SEQUENCE { COMPONENTS OF TS }
+	TS ::= SEQUENCE { s SEQUENCE { m INTEGER (0..255), ..., n BOOLEAN } }
+	-- Root components after the second marker inside a copied component
+	TT ::= SEQUENCE { t SEQUENCE { p INTEGER (0..255), ...,
+		q BOOLEAN, ..., r BOOLEAN } }
+	ST ::= SEQUENCE { COMPONENTS OF TT }
+	-- Three levels down, a [[ ]] group in the element of a SEQUENCE OF
+	SD ::= SEQUENCE { COMPONENTS OF TD }
+	TD ::= SEQUENCE { d SEQUENCE { l SEQUENCE OF SEQUENCE { m NULL, ...,
+		[[ v INTEGER (0..255) ]] } } }
+	-- Written with EXPLICIT TAGS: no automatic tags inside s
+	SX ::= SEQUENCE { COMPONENTS OF ET }
+	-- A parameterized type named inside an addition
+	SP ::= SEQUENCE { COMPONENTS OF TP }
+	TP ::= SEQUENCE { s SEQUENCE { m NULL, ..., p P{BOOLEAN} } }
+	-- A component of a parameterized type keeps its actual parameters,
+	-- also when the referenced type is defined later (row 721)
+	SR ::= SEQUENCE { COMPONENTS OF TR }
+	TR ::= SEQUENCE { p P{BOOLEAN} }
+	P{X} ::= SEQUENCE { v X }
+
+END
+
+ModuleNestedExplicit
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2080 1 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	ET ::= SEQUENCE { s SEQUENCE { m INTEGER (0..255), ..., n BOOLEAN } }
+
+END

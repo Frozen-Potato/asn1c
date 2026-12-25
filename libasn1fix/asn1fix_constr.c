@@ -19,6 +19,28 @@ struct coft_path {
 #define COFT_MAX_NESTED	100
 
 /*
+ * Whether the replacement of a COMPONENTS OF in expr goes on for ever: expr
+ * is deep inside copies of copies, or one like that was found inside the
+ * same copy. The types written inside a copied component are copied whole,
+ * so a loop through an actual parameter goes down through them.
+ */
+static int
+_asn1f_components_of_endless(const asn1p_expr_t *expr) {
+	static int found;
+	const asn1p_expr_t *p;
+	int depth = 0;
+
+	for(p = expr; p; p = p->parent_expr)
+		if(p->_mark & TM_FROM_COMPONENTS_OF) depth++;
+	if(!depth)
+		found = 0;
+	else if(depth > COFT_MAX_NESTED)
+		found = 1;
+
+	return found;
+}
+
+/*
  * The parameterized type named by a reference, without instantiating it:
  * every instance has the COMPONENTS OF written in its body.
  */
@@ -71,11 +93,12 @@ _asn1f_components_of_target(arg_t *arg, asn1p_expr_t *coft, int in_template) {
  * Whether the replacement of the COMPONENTS OF which arg->expr holds by the
  * components of type would never end: the root of type, or of a type written
  * inside it, leads back to arg->expr, or takes components from a type which
- * is on the path. Extension additions are not taken (X.680 25.5).
+ * is on the path. The extension additions of a type taken are not (X.680
+ * 25.5); those of a type written inside it (whole) are copied with it.
  */
 static int
 _asn1f_components_of_loop(arg_t *arg, asn1p_expr_t *type,
-		const struct coft_path *path) {
+		const struct coft_path *path, int whole) {
 	struct coft_path here = { type, path,
 		type->lhs_params || (path && path->in_template) };
 	const struct coft_path *p;
@@ -89,15 +112,15 @@ _asn1f_components_of_loop(arg_t *arg, asn1p_expr_t *type,
 	TQ_FOR(memb, &(type->members), next) {
 		if(memb->expr_type == A1TC_EXTENSIBLE)
 			markers++;
-		if(markers == 1) continue;
+		if(markers == 1 && !whole) continue;
 		if(memb->expr_type == A1TC_COMPONENTS_OF) {
 			asn1p_expr_t *coft = TQ_FIRST(&memb->members);
 			asn1p_expr_t *target = _asn1f_components_of_target(arg,
 				coft, here.in_template);
 			if(target
-			&& _asn1f_components_of_loop(arg, target, &here))
+			&& _asn1f_components_of_loop(arg, target, &here, 0))
 				return 1;
-		} else if(_asn1f_components_of_loop(arg, memb, &here)) {
+		} else if(_asn1f_components_of_loop(arg, memb, &here, 1)) {
 			return 1;
 		}
 	}
@@ -153,13 +176,33 @@ _asn1f_fix_tags_at_home(arg_t *arg, asn1p_expr_t *type) {
 	return ret;
 }
 
-/* Whether a component of the list has a tag written with it (X.680 25.4). */
+/*
+ * The flags of the module which decides about the type: the one copying it
+ * with COMPONENTS OF is not it.
+ */
+static int
+_asn1f_own_module_flags(const arg_t *arg, const asn1p_expr_t *expr) {
+	return (expr->_mark & TM_COPIED_FOREIGN)
+		? expr->module->module_flags : arg->mod->module_flags;
+}
+
+static int
+_asn1f_mark_foreign(arg_t *arg) {
+	arg->expr->_mark |= TM_COPIED_FOREIGN;
+	return 0;
+}
+
+/*
+ * Whether a component of the list has a tag written with it (X.680 25.4):
+ * a tag which came through COMPONENTS OF is not written in this list.
+ */
 static int
 _asn1f_has_textual_tag(const asn1p_expr_t *list) {
 	const asn1p_expr_t *v;
 
 	TQ_FOR(v, &(list->members), next) {
-		if(v->tag.tag_class != TC_NOCLASS)
+		if(v->tag.tag_class != TC_NOCLASS
+		&& !(v->_mark & TM_FROM_COMPONENTS_OF))
 			return 1;
 	}
 
@@ -175,7 +218,8 @@ _asn1f_select_autotags(arg_t *arg) {
 	case ASN_CONSTR_SEQUENCE:
 	case ASN_CONSTR_SET:
 	case ASN_CONSTR_CHOICE:
-		if(!_asn1f_has_textual_tag(expr))
+		if((_asn1f_own_module_flags(arg, expr) & MSF_AUTOMATIC_TAGS)
+		&& !_asn1f_has_textual_tag(expr))
 			expr->auto_tags_OK = 1;
 		break;
 	default:
@@ -186,10 +230,11 @@ _asn1f_select_autotags(arg_t *arg) {
 }
 
 /*
- * The copy of a type written in another module, one with AUTOMATIC TAGS: its
- * lists are tagged because of that module (X.680 25.4 NOTE 2, 25.10 NOTE 3),
- * which may not have been tagged yet. A list without a written tag means
- * that: the referenced type has not been tagged, or has nothing to tag.
+ * The copy of a type written in a module with AUTOMATIC TAGS, which is another
+ * module or goes into a list that is not tagged automatically: its lists are
+ * tagged because of that module (X.680 25.4 NOTE 2, 25.10 NOTE 3), which may
+ * not have been tagged yet. A list without a written tag means that: the
+ * referenced type has not been tagged, or has nothing to tag.
  */
 static int
 _asn1f_autotag_at_home(arg_t *arg, asn1p_expr_t *copy) {
@@ -199,6 +244,8 @@ _asn1f_autotag_at_home(arg_t *arg, asn1p_expr_t *copy) {
 
 	/* Numbered after COMPONENTS OF of its own (X.680 25.8) */
 	arg->expr = copy;
+	/* All of it is tagged below, whatever COMPONENTS OF of its own gives */
+	copy->auto_tags_OK = top_untagged;
 	if(top_untagged && asn1f_pull_components_of(arg))
 		r_value = -1;
 
@@ -210,7 +257,6 @@ _asn1f_autotag_at_home(arg_t *arg, asn1p_expr_t *copy) {
 
 	arg->expr = copy;
 	if(top_untagged) {
-		copy->auto_tags_OK = 1;
 		if(asn1f_fix_constr_autotag(arg))
 			r_value = -1;
 	}
@@ -323,6 +369,9 @@ asn1f_pull_components_of(arg_t *arg) {
 	asn1p_expr_t *memb;
 	int r_value = 0;
 	int nested = 0;	/* Replacements made after meeting a nested one */
+	/* Whether the list is tagged automatically: a group is as its type */
+	int auto_tags = asn1f_is_ext_group(expr)
+		? expr->parent_expr->auto_tags_OK : expr->auto_tags_OK;
 
 	switch(expr->expr_type) {
 	case ASN_CONSTR_SEQUENCE:
@@ -375,7 +424,8 @@ asn1f_pull_components_of(arg_t *arg) {
 		}
 
 		if(nested > COFT_MAX_NESTED
-		|| _asn1f_components_of_loop(arg, terminal, NULL)) {
+		|| _asn1f_components_of_endless(expr)
+		|| _asn1f_components_of_loop(arg, terminal, NULL, 0)) {
 			FATAL("COMPONENTS OF at line %d references a type "
 				"which contains itself through COMPONENTS OF",
 				coft->_lineno);
@@ -404,14 +454,13 @@ asn1f_pull_components_of(arg_t *arg) {
 		 */
 
 		/*
-		 * A type not fixed yet still needs the actual parameters of
-		 * the parameterized types its components name.
+		 * The members keep the actual parameters written after the
+		 * parameterized types they name.
 		 */
-		coft = nested
-			? asn1p_expr_clone_with_actuals(terminal, 1)
-			: asn1p_expr_clone(terminal, 1 /* Skip extensions */);
+		coft = asn1p_expr_clone_with_actuals(terminal,
+			1 /* Skip extensions */);
 		if(!coft) return -1;	/* ENOMEM */
-		if(nested) _asn1f_drop_inherited_actuals(coft);
+		_asn1f_drop_inherited_actuals(coft);
 
 		/* Numbered in the module which wrote them */
 		arg->expr = coft;
@@ -420,12 +469,22 @@ asn1f_pull_components_of(arg_t *arg) {
 			r_value = -1;
 		arg->expr = expr;
 
-		if(terminal->module != arg->mod
-		&& (terminal->module->module_flags & MSF_AUTOMATIC_TAGS)) {
+		if((terminal->module->module_flags & MSF_AUTOMATIC_TAGS)
+		&& (terminal->module != arg->mod || !auto_tags)) {
 			coft->module = terminal->module;
 			if(WITH_MODULE(terminal->module,
 				_asn1f_autotag_at_home(arg, coft)))
 				r_value = -1;
+			arg->expr = expr;
+		}
+
+		if(terminal->module != arg->mod) {
+			asn1p_expr_t *v;
+			TQ_FOR(v, &(coft->members), next) {
+				arg->expr = v;
+				if(asn1f_recurse_expr(arg, _asn1f_mark_foreign))
+					r_value = -1;
+			}
 			arg->expr = expr;
 		}
 
@@ -518,9 +577,13 @@ asn1f_fix_constr_ext(arg_t *arg) {
 		 * list (the PER order, X.691 19.9 NOTE 2): remember them, the
 		 * BER, DER and XER order is the textual one (X.690 8.9.2).
 		 */
+		/*
+		 * A copy of a list fixed already has no second marker any more:
+		 * those before the "..." keep their mark.
+		 */
 		if(ext_count == 2)
 			v->_mark |= TM_TAILROOT;
-		else
+		else if(ext_count)
 			v->_mark &= ~TM_TAILROOT;
 		TQ_ADD(cur_list, v, next);
 	}
@@ -532,7 +595,11 @@ asn1f_fix_constr_ext(arg_t *arg) {
 	while((v = TQ_REMOVE(&ext_list, next)))
 		TQ_ADD(&(expr->members), v, next);
 
-	if(arg->mod->module_flags & MSF_EXTENSIBILITY_IMPLIED
+	/*
+	 * EXTENSIBILITY IMPLIED concerns the types written in the module
+	 * (X.680 13.4), also those which COMPONENTS OF has copied elsewhere.
+	 */
+	if((_asn1f_own_module_flags(arg, expr) & MSF_EXTENSIBILITY_IMPLIED)
 	&& ext_count == 0
 	/* The sequence of INSTANCE OF is not written in a module */
 	&& !(expr->_mark & TM_INSTANCE_OF)) {
@@ -626,7 +693,7 @@ asn1f_fix_constr_tag(arg_t *arg, int fix_top_level) {
 
 	}
 
-	if((arg->mod->module_flags & MSF_AUTOMATIC_TAGS)
+	if((_asn1f_own_module_flags(arg, expr) & MSF_AUTOMATIC_TAGS)
 	&& !root_tagged) {
 		if(ext_tagged) {
 			/* X.690: 28.4 */
@@ -771,6 +838,101 @@ asn1f_fix_constr_autotag(arg_t *arg) {
 }
 
 /*
+ * The tags of the components (from..) of a SEQUENCE in the order order[],
+ * up to and including the first one which is not OPTIONAL or DEFAULT, shall
+ * differ from the tag of comp[i] (X.680 25.6.1, 25.7). A pair of root
+ * components is left out if asked: it has been compared already.
+ */
+static int
+_asn1f_check_series(arg_t *arg, asn1p_expr_t **comp, const int *opt,
+		const char *root, int i, const int *order, int from, int n,
+		int skip_root) {
+	int r_value = 0;
+	int k;
+
+	for(k = from; k < n; k++) {
+		int j = order[k];
+		if(!(skip_root && root[j])) {
+			/* The conceptually-added element is named first */
+			int swap = comp[j]->expr_type == A1TC_EXTENSIBLE;
+			DEBUG("S comparing tags %s s. %s",
+				comp[i]->Identifier, comp[j]->Identifier);
+			if(_asn1f_compare_tags(arg, comp[swap ? j : i],
+					comp[swap ? i : j]))
+				r_value = -1;
+		}
+		if(!opt[j]) break;
+	}
+
+	return r_value;
+}
+
+/*
+ * The three series of a SEQUENCE (X.680 25.6.2, 25.6.3, 25.7). comp[] is in
+ * the list order: the root, those after the second marker last among them,
+ * then the first "..." and the extension additions. The "..." stands for the
+ * conceptually-added element (X.680 52.7), whose place is after the additions
+ * and before the root components which follow the second marker.
+ */
+static int
+_asn1f_check_sequence_tags(arg_t *arg, asn1p_expr_t **comp, const int *opt,
+		const char *tail, int n) {
+	int *order;	/* The textual order, then the root components */
+	int *textual, *roots;
+	char *root;
+	int n_roots, lead, ext, i, k, t = 0, r = 0;
+	int r_value = 0;
+
+	if(n < 2) return 0;
+	order = malloc(2 * (size_t)n * sizeof(*order));
+	root = malloc((size_t)n);
+	if(!order || !root) {
+		free(order);
+		free(root);
+		return -1;
+	}
+	textual = order;
+	roots = order + n;
+
+	for(ext = 0; ext < n; ext++)
+		if(comp[ext]->expr_type == A1TC_EXTENSIBLE) break;
+	for(lead = 0; lead < ext && !tail[lead]; lead++)
+		;
+	for(i = 0; i < n; i++)
+		root[i] = i < ext;
+
+	for(i = 0; i < lead; i++) textual[t++] = i;
+	for(i = ext + 1; i < n; i++) textual[t++] = i;
+	if(ext < n) textual[t++] = ext;
+	for(i = lead; i < ext; i++) textual[t++] = i;
+	for(i = 0; i < ext; i++) roots[r++] = i;
+	n_roots = r;
+
+	for(k = 0; k < n_roots; k++) {
+		if(opt[roots[k]]
+		&& _asn1f_check_series(arg, comp, opt, root, roots[k],
+				roots, k + 1, n_roots, 0))
+			r_value = -1;
+	}
+	for(k = 0; k < n; k++) {
+		i = textual[k];
+		if(opt[i]
+		&& _asn1f_check_series(arg, comp, opt, root, i,
+				textual, k + 1, n, root[i]))
+			r_value = -1;
+	}
+	for(i = ext; i < n; i++) {
+		if(_asn1f_check_series(arg, comp, opt, root, i,
+				roots, lead, n_roots, 0))
+			r_value = -1;
+	}
+
+	free(order);
+	free(root);
+	return r_value;
+}
+
+/*
  * Check that tags are distinct.
  */
 int
@@ -779,6 +941,7 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 	asn1p_expr_t *v;
 	asn1p_expr_t **comp = NULL;    /* The components, groups opened */
 	int *opt = NULL;        /* Whether each is non-mandatory */
+	char *tail = NULL;      /* Root component after the second marker */
 	int n = 0, cap = 0, i, j;
 	int r_value = 0;
 
@@ -793,8 +956,8 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 
 	/*
 	 * The components of a [[ ]] group count as components of this type
-	 * (X.680 25.3), each non-mandatory (the group may be absent); the group
-	 * itself has no tag.
+	 * (X.680 25.3), optional only if marked so: the brackets do not count
+	 * (25.6.3); the group itself has no tag.
 	 */
 	TQ_FOR(v, &(expr->members), next) {
 		asn1p_expr_t *gv;
@@ -804,16 +967,20 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 			if(n == cap) {
 				int nc = cap ? 2 * cap : 16;
 				void *p1 = realloc(comp, nc * sizeof(*comp));
-				void *p2;
-				if(!p1) { free(comp); free(opt); return -1; }
+				void *p2, *p3;
+				if(!p1) goto nomem;
 				comp = p1;
 				p2 = realloc(opt, nc * sizeof(*opt));
-				if(!p2) { free(comp); free(opt); return -1; }
+				if(!p2) goto nomem;
 				opt = p2;
+				p3 = realloc(tail, nc * sizeof(*tail));
+				if(!p3) goto nomem;
+				tail = p3;
 				cap = nc;
 			}
 			comp[n] = gv;
-			opt[n] = group || gv->marker.flags;
+			opt[n] = gv->marker.flags;
+			tail[n] = !group && (gv->_mark & TM_TAILROOT);
 			n++;
 		}
 	}
@@ -829,33 +996,35 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 		if(i == n) {
 			free(comp);
 			free(opt);
+			free(tail);
 			return 0;
 		}
 	}
 
-	for(i = 0; i < n; i++) {
-		/*
-		 * In every series of non-mandatory components,
-		 * the tags must be distinct from each other AND the
-		 * tag of the following mandatory component.
-		 * For SET and CHOICE treat everything as a big set of
-		 * non-mandatory components.
-		 */
-		if(expr->expr_type != ASN_CONSTR_SEQUENCE || opt[i]) {
+	if(expr->expr_type == ASN_CONSTR_SEQUENCE) {
+		r_value = _asn1f_check_sequence_tags(arg, comp, opt, tail, n);
+	} else {
+		/* SET and CHOICE: all against all (X.680 27.3, 29.3) */
+		for(i = 0; i < n; i++) {
 			for(j = i + 1; j < n; j++) {
 				DEBUG("S/C comparing tags %s s. %s",
 					comp[i]->Identifier, comp[j]->Identifier);
 				if(_asn1f_compare_tags(arg, comp[i], comp[j]))
 					r_value = -1;
-				if(expr->expr_type == ASN_CONSTR_SEQUENCE
-				&& !opt[j]) break;
 			}
 		}
 	}
 
 	free(comp);
 	free(opt);
+	free(tail);
 	return r_value;
+
+nomem:
+	free(comp);
+	free(opt);
+	free(tail);
+	return -1;
 }
 
 static int

@@ -1141,6 +1141,9 @@ ActualParameter:
 		$$->jer_base64 = $2.base64;
 		$$->jer_prefix = $2.jer;
 	}
+	| TagBeforeTag {
+		YYABORT;
+	}
 	| SimpleValue {
 		$$ = NEW_EXPR();
 		checkmem($$);
@@ -1181,6 +1184,7 @@ ActualParameter:
 		$$->value = asn1p_value_frombuf($3.buf, $3.len, 0);
 		checkmem($$->value);
 		$$->value->type = ATV_UNPARSED;
+		checkmem(asn1p_value_blank_comments($$->value) == 0);
 	}
 	;
 
@@ -2096,6 +2100,7 @@ NonContainingValue:
 		$$ = asn1p_value_frombuf($3.buf, $3.len, 0);
 		checkmem($$);
 		$$->type = ATV_UNPARSED;
+		checkmem(asn1p_value_blank_comments($$) == 0);
 	}
     ;
 
@@ -3124,6 +3129,10 @@ optTag:
         $$ = $2;
         $$.tag = $1;
     }
+    | TagBeforeTag {
+        memset(&$$, 0, sizeof($$));
+        YYABORT;
+    }
     | TOK_jer_base64 optTag {
         currentModule->has_jer_prefix = 1;
         $$ = $2;
@@ -3149,6 +3158,22 @@ optJerInstructions:
         asn1p_jer_set(&$$.jer, $1);
     }
     ;
+
+/*
+ * X.680 31.2.1: the Type of a TaggedType may be tagged again. An expression
+ * has one tag (asn1p_expr_t), so say what is not supported and what to write.
+ */
+TagBeforeTag:
+	Tag optJerInstructions Tag {
+		fprintf(stderr,
+			"FATAL: %s:%d: a tag written directly before another "
+			"tag (X.680 31.2.1) is not supported: give the inner "
+			"tagged type a name of its own, T ::= [1] U with "
+			"U ::= [2] INTEGER\n",
+			ASN_FILENAME, yylineno);
+		asn1p_jer_clear(&$2.jer);
+	}
+	;
 
 Tag:
 	TagTypeValue TagPlicit {

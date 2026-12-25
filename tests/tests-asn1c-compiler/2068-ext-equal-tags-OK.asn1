@@ -1,0 +1,20 @@
+
+-- OK: Everything is fine
+
+-- Equal tags on the two sides of an extension marker which X.680 25.6 and
+-- 25.7 allow (KNOWN-ISSUES row 716).
+
+ModuleExtensionEqualTags
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2068 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	T1 ::= SEQUENCE { a INTEGER, ..., b INTEGER }
+	T2 ::= SEQUENCE { a INTEGER, ..., b BOOLEAN, ..., c NULL, d BOOLEAN }
+	T3 ::= SEQUENCE { a NULL, ..., b INTEGER, c INTEGER }
+	T4 ::= SEQUENCE { a INTEGER OPTIONAL, ..., b NULL, ..., c BOOLEAN }
+	T5 ::= SEQUENCE { a INTEGER, b NULL OPTIONAL, ..., c INTEGER, ...,
+		d BOOLEAN }
+
+END

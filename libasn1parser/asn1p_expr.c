@@ -275,7 +275,8 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 		}
 		if(hit_ext == 1) continue;	/* Skip between ...'s */
 
-		cmemb = asn1p_expr_clone_impl(tcmemb, skip_extensions, copy_actuals, r, rarg);
+		/* The types written inside keep theirs (X.680 25.5) */
+		cmemb = asn1p_expr_clone_impl(tcmemb, 0, copy_actuals, r, rarg);
 		if(cmemb == NULL) {
 			asn1p_expr_free(clone);
 			return NULL;

@@ -1,0 +1,16 @@
+
+-- Semantic error
+
+-- The trailing root components up to the first one which is not OPTIONAL
+-- (X.680 25.7, KNOWN-ISSUES row 716).
+
+Module2069
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2069 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	T ::= SEQUENCE { a INTEGER, ..., b BOOLEAN, ..., c NULL OPTIONAL,
+		d BOOLEAN }
+
+END
