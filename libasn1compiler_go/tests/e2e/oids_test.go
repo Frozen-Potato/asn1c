@@ -401,9 +401,10 @@ func TestOidsEncodeErrors(t *testing.T) {
 	}
 }
 
-// Hand-made APER whose C decode succeeds (the contents are an opaque octet
-// string to the PER codec) but whose contents are not valid arcs: the Go
-// decode must return an rt.ErrDecode error, not a short or empty value.
+// Hand-made APER whose contents are not valid arcs. The C decoder refuses
+// some of them (KNOWN-ISSUES rows 673, 676 and 677), the Go conversion the
+// others (arcs over 32 bits): the Go decode must return an rt.ErrDecode error,
+// not a short or empty value.
 func TestOidsDecodeErrors(t *testing.T) {
 	oidDec := func(b []byte) error { _, e := oi.DecodeOidTop(b); return e }
 	roidDec := func(b []byte) error { _, e := oi.DecodeRoidTop(b); return e }
@@ -422,9 +423,9 @@ func TestOidsDecodeErrors(t *testing.T) {
 		{"oid-high-bits-then-end", oct(0x2B, 0x86, 0x80, 0x80), oidDec, nil},
 		{"oid-arc-over-32-bits", oct(0x2B, 0x90, 0x80, 0x80, 0x80, 0x00), oidDec, nil},
 		{"oid-arc-way-over", oct(0x2B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F), oidDec, nil},
-		// an OBJECT IDENTIFIER needs at least one sub-identifier: the C constraint
-		// check rejects it when the value is decoded
-		{"oid-empty-contents", oct(), oidDec, rt.ErrConstraint},
+		// an OBJECT IDENTIFIER needs at least one sub-identifier: the C decoder
+		// refuses it (KNOWN-ISSUES row 677)
+		{"oid-empty-contents", oct(), oidDec, nil},
 		{"roid-trailing-high-bit", oct(0x01, 0x81), roidDec, nil},
 		{"roid-arc-over-32-bits", oct(0x90, 0x80, 0x80, 0x80, 0x00), roidDec, nil},
 		{"oidlist-elem-trailing-high-bit", []byte{0x01, 0x02, 0x2B, 0x81}, listDec, nil},

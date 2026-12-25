@@ -1,0 +1,23 @@
+
+-- OK: Everything is fine
+
+-- A CHOICE alternative which is an open type without a tag has no OER
+-- encoding: the encoder fails (it called a NULL pointer).
+
+ModuleOerUntaggedOpenAlternative
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 2092 }
+DEFINITIONS ::=
+BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type }
+	WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+Set CL ::= { { INTEGER IDENTIFIED BY 1 } }
+
+P ::= SEQUENCE {
+	id CL.&id ({Set}),
+	c CHOICE { v CL.&Type ({Set}{@id}) }
+}
+
+END

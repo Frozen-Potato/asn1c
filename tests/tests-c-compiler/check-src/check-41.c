@@ -10,7 +10,7 @@
 
 uint8_t buf1[] = {
 	32 | (2 << 6),		/* [0], constructed */
-	25,	/* L */
+	24,	/* L */
 
 	/* string   [0] IMPLICIT UTF8String, */
 	(2 << 6),			/* [0] */
@@ -19,8 +19,7 @@ uint8_t buf1[] = {
 
 	/* beta    [2] IMPLICIT INTEGER OPTIONAL */
 	(2 << 6) + 2,			/* [2] */
-	5,	/* L */
-  0,
+	4,	/* L */
   75,
   0x4b,
   75,

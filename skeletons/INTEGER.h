@@ -37,6 +37,8 @@ typedef struct asn_INTEGER_specifics_s {
 
 #define INTEGER_free    ASN__PRIMITIVE_TYPE_free
 ber_type_decoder_f INTEGER_decode_ber;
+/* Nonzero when the contents have a redundant first octet (X.690 8.3.2) */
+int INTEGER__redundant_octet(const uint8_t *buf, size_t size);
 #define INTEGER_constraint	asn_generic_no_constraint
 asn_struct_print_f INTEGER_print;
 asn_struct_compare_f INTEGER_compare;

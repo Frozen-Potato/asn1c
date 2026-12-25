@@ -1,0 +1,16 @@
+
+-- OK: Everything is fine
+
+-- The last subidentifier of an OBJECT IDENTIFIER is finished (X.690 8.19.2).
+
+ModuleOidUnfinished
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2085 }
+	DEFINITIONS ::=
+BEGIN
+
+	O ::= OBJECT IDENTIFIER
+	R ::= RELATIVE-OID
+	L ::= SEQUENCE OF O
+
+END

@@ -168,5 +168,15 @@ typedef struct arg_s {
 /* __func__ is supposed to be defined */
 #endif
 
+/*
+ * A DEFAULT name in the body of a parameterized object set of another module
+ * M, where the using module has a value of the same name, is written as
+ * "Asn1cBodyValue-M.name" in the text of the instance: what it means is
+ * decided where the type of the member is known (asn1fix_derefv.c).
+ */
+#define ASN1F_BODY_VALUE "Asn1cBodyValue-"
+
+/* The DEFAULT of a member is a value of its subtype (asn1fix.c) */
+int asn1f_check_default_in_subtype(arg_t *arg);
 
 #endif	/* ASN1FIX_INTERNAL_H */

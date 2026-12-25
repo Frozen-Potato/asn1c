@@ -2580,6 +2580,7 @@ SET__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         if(st == 0) ASN__DECODE_FAILED;
     }
     ctx = (asn_struct_ctx_t *)((char *)st + specs->ctx_offset);
+    asn__oer_budget_enter(opt_codec_ctx, struct_ptr, ctx);
 
     order = SET__root_order(td, &nroots);
     if(!order) ASN__DECODE_FAILED;
@@ -2956,8 +2957,14 @@ SET_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                const asn_TYPE_descriptor_t *td,
                const asn_oer_constraints_t *constraints, void **struct_ptr,
                const void *ptr, size_t size) {
+    struct asn__oer_budget_s *budget =
+        opt_codec_ctx ? opt_codec_ctx->oer_budget : 0;
+    const size_t used = budget ? budget->used : 0;
     asn_dec_rval_t rval = SET__decode_oer(opt_codec_ctx, td, constraints,
                                           struct_ptr, ptr, size);
+    /* What a restart gives up is not counted */
+    if(rval.code == RC_WMORE && budget && SET__has_open(td))
+        budget->used = used;
     return SET__restart(td, *struct_ptr, rval);
 }
 

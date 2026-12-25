@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- As 2083, with -fwide-types.
+
+ModuleBerIntegerOctetsWide
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2087 }
+	DEFINITIONS ::=
+BEGIN
+
+	I ::= INTEGER
+	U ::= INTEGER (0..255)
+	N ::= INTEGER (0..4294967295)
+	W ::= INTEGER (0..99999999999999999999)
+	E ::= ENUMERATED { a, b, ... }
+	H ::= ENUMERATED { a(-1), b(1000) }
+	X ::= [3] EXPLICIT INTEGER
+	Q ::= SEQUENCE { a INTEGER, b INTEGER OPTIONAL,
+		c SEQUENCE OF ENUMERATED { x, y } OPTIONAL }
+
+END

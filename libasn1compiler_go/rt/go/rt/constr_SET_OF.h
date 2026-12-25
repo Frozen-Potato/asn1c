@@ -39,6 +39,12 @@ jer_type_decoder_f SET_OF_decode_jer;
 jer_type_encoder_f SET_OF_encode_jer;
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 oer_type_decoder_f SET_OF_decode_oer;
+
+/*
+ * The memory that a list element which takes no bit of a message needs, in
+ * units of ASN__ZERO_UNIT bytes (asn_internal.h).
+ */
+size_t asn__zero_elem_units(const asn_TYPE_descriptor_t *td);
 oer_type_encoder_f SET_OF_encode_oer;
 oer_type_encoder_f SEQUENCE_OF_encode_oer; /* Same without sorting; declared here as constr_SET_OF_oer.c defines it */
 #ifndef ASN_DISABLE_OER_SUPPORT

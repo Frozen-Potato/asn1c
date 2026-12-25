@@ -23,8 +23,9 @@
  * constructed type for a compression bomb (the decoders of those types report
  * 0 bits consumed). The bits that the elements take from the stream decide:
  * a list of elements that take bits is accepted at any length (also over 16K
- * and 64K, where the count is fragmented, X.691 11.9.3.8), a list of more than
- * 200 elements that take none is refused (UPER and APER).
+ * and 64K, where the count is fragmented, X.691 11.9.3.8). The memory of the
+ * elements that take none is limited for the message (row 664): 40000 are
+ * accepted, 200000 are refused (UPER and APER).
  */
 
 #define	N_CODEC	7
@@ -80,9 +81,10 @@ accepted(const char *name, const asn_TYPE_descriptor_t *td, size_t n) {
 	ASN_STRUCT_FREE(*td, src);
 }
 
-/* A list of n elements that take no bit: PER takes n <= 200 only */
+/* A list of n elements that take no bit, within the limit or not */
 static void
-bounded(const char *name, const asn_TYPE_descriptor_t *td, size_t n) {
+bounded(const char *name, const asn_TYPE_descriptor_t *td, size_t n,
+        int accept) {
 	void *src = make_list(td, n);
 	size_t c;
 	for(c = 3; c <= 4; c++) {
@@ -93,7 +95,7 @@ bounded(const char *name, const asn_TYPE_descriptor_t *td, size_t n) {
 		assert(er.buffer && er.result.encoded > 0);
 		rv = asn_decode(NULL, codecs[c], td, &dst, er.buffer,
 		                (size_t)er.result.encoded);
-		if(n <= 200 ? rv.code != RC_OK : rv.code == RC_OK) {
+		if(accept ? rv.code != RC_OK : rv.code == RC_OK) {
 			fprintf(stderr, "%s n=%lu %s: decoded with code %d\n", name,
 			        (unsigned long)n, c == 3 ? "UPER" : "APER", (int)rv.code);
 			abort();
@@ -117,11 +119,17 @@ main(void) {
 		accepted("PX", &asn_DEF_PX, n);
 		accepted("QC", &asn_DEF_QC, n);
 		if(n <= 300) accepted("PR", &asn_DEF_PR, n);
-		bounded("N", &asn_DEF_N, n);
-		bounded("E0", &asn_DEF_E0, n);
-		bounded("CN", &asn_DEF_CN, n);
-		bounded("NS", &asn_DEF_NS, n);
+		if(n <= 40000) {
+			bounded("N", &asn_DEF_N, n, 1);
+			bounded("E0", &asn_DEF_E0, n, 1);
+			bounded("CN", &asn_DEF_CN, n, 1);
+			bounded("NS", &asn_DEF_NS, n, 1);
+		}
 	}
+	bounded("N", &asn_DEF_N, 200000, 0);
+	bounded("E0", &asn_DEF_E0, 200000, 0);
+	bounded("CN", &asn_DEF_CN, 200000, 0);
+	bounded("NS", &asn_DEF_NS, 200000, 0);
 	accepted("PF", &asn_DEF_PF, 300);
 	printf("check-1351: ok\n");
 	return 0;

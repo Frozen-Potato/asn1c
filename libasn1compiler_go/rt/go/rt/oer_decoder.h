@@ -28,6 +28,33 @@ asn_dec_rval_t oer_decode(const struct asn_codec_ctx_s *opt_codec_ctx,
 	);
 
 /*
+ * Private. What one oer_decode() call knows of the message, for the limit of
+ * the elements that take no octet (see asn_internal.h). Of a message decoded
+ * in pieces, the structure at the top keeps what earlier calls have taken,
+ * less what their octets allow.
+ */
+struct asn_struct_ctx_s;    /* Forward declaration */
+struct asn__oer_budget_s {
+    const void *start;      /* The input of this call */
+    void **top;             /* The structure pointer of this call */
+    struct asn_struct_ctx_s *ctx;   /* The context of the top structure */
+    ssize_t earlier;        /* Units taken less units allowed, earlier calls */
+    size_t used;            /* Units taken by this call */
+};
+
+/* A constructed decoder tells its structure's context (NULL-safe). */
+void asn__oer_budget_enter(const struct asn_codec_ctx_s *opt_codec_ctx,
+                           void **struct_ptr, struct asn_struct_ctx_s *ctx);
+
+/*
+ * Take (units) for an element that ends at (ptr) and took no octet.
+ * Returns 0, or -1 if the message is over the limit, or 1 if the decoder was
+ * not called through oer_decode() (nothing is counted then).
+ */
+int asn__oer_zero_take(const struct asn_codec_ctx_s *opt_codec_ctx,
+                       const void *ptr, size_t units);
+
+/*
  * Type of generic function which decodes the byte stream into the structure.
  */
 typedef asn_dec_rval_t(oer_type_decoder_f)(

@@ -1,0 +1,42 @@
+
+-- OK: Everything is fine
+
+-- OER decoding in pieces of a CHOICE whose extension alternative is not all
+-- there yet after its tag.
+
+ModuleOerPieces
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 2090 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CHOICE {
+	a NULL,
+	...,
+	b INTEGER,
+	c SEQUENCE { x OCTET STRING, y NULL },
+	d CHOICE { e BOOLEAN, ..., f IA5String }
+}
+
+L ::= SEQUENCE OF C
+
+S ::= SEQUENCE { c C, t BOOLEAN }
+
+VALUE ::= CLASS { &id INTEGER UNIQUE, &Type }
+	WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+Values VALUE ::= {
+	{ INTEGER IDENTIFIED BY 1 } |
+	{ IA5String IDENTIFIED BY 2 }
+}
+
+M ::= SEQUENCE {
+	id VALUE.&id ({Values}),
+	u CHOICE {
+		p NULL,
+		...,
+		v VALUE.&Type ({Values}{@id})
+	}
+}
+
+END

@@ -48,14 +48,17 @@ typedef struct asn_per_constraints_s {
 typedef struct asn_bit_data_s asn_per_data_t;
 
 /*
- * A message of b bits may hold ASN__PER_ZERO_BITS_BASE
- * + ASN__PER_ZERO_BITS_PER_BIT * b elements that take no bit of it.
+ * The limit of the memory of elements that take no bit, see asn_internal.h:
+ * a message of b bits may take ASN__PER_ZERO_BITS_BASE
+ * + ASN__PER_ZERO_BITS_PER_BIT * b units of ASN__ZERO_UNIT bytes.
  */
-#define ASN__PER_ZERO_BITS_BASE    10000
-#define ASN__PER_ZERO_BITS_PER_BIT 200
+#define ASN__PER_ZERO_BITS_BASE \
+    (ASN_DECODE_ZERO_MEMORY_BASE / ASN__ZERO_UNIT)
+#define ASN__PER_ZERO_BITS_PER_BIT \
+    (ASN_DECODE_ZERO_MEMORY_PER_OCTET / (8 * ASN__ZERO_UNIT))
 
 /*
- * Count (n) more elements that take no bit.
+ * Count (n) more units of elements that take no bit.
  * RETURN VALUES:
  *  0: within the limit of the message; -1: over it.
  */

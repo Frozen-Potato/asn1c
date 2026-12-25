@@ -36,9 +36,9 @@ asn_TYPE_operation_t asn_OP_OBJECT_IDENTIFIER = {
 	0,
 	0,
 #else
-	OCTET_STRING_decode_uper,
+	OBJECT_IDENTIFIER_decode_uper,
 	OBJECT_IDENTIFIER_encode_uper,
-	OCTET_STRING_decode_aper,
+	OBJECT_IDENTIFIER_decode_aper,
 	OBJECT_IDENTIFIER_encode_aper,
 #endif	/* ASN_DISABLE_PER_SUPPORT */
 	OBJECT_IDENTIFIER_random_fill,
@@ -66,6 +66,27 @@ asn_TYPE_descriptor_t asn_DEF_OBJECT_IDENTIFIER = {
 	0	/* No specifics */
 };
 
+int
+OBJECT_IDENTIFIER__bad_contents(const uint8_t *buf, size_t size) {
+    (void)buf;
+    (void)size;
+
+    /* finished last subidentifier */
+    if(size && (buf[size - 1] & 0x80)) return 1;
+
+    /* fewest octets */
+    {
+        size_t i;
+        /* no subidentifier starts with 0x80 */
+        for(i = 0; i < size; i++) {
+            if(buf[i] == 0x80 && (i == 0 || !(buf[i - 1] & 0x80)))
+                return 1;
+        }
+    }
+
+    return 0;
+}
+
 #ifndef  ASN_DISABLE_OER_SUPPORT
 /*
  * An OBJECT IDENTIFIER has one or more contents octets (X.690 8.19.2,
@@ -78,8 +99,11 @@ OBJECT_IDENTIFIER_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                              void **sptr, const void *ptr, size_t size) {
     asn_dec_rval_t rval = oer_decode_primitive(opt_codec_ctx, td, constraints,
                                                sptr, ptr, size);
-    if(rval.code == RC_OK && ((const OBJECT_IDENTIFIER_t *)*sptr)->size == 0)
-        ASN__DECODE_FAILED;
+    if(rval.code == RC_OK) {
+        const OBJECT_IDENTIFIER_t *st = (const OBJECT_IDENTIFIER_t *)*sptr;
+        if(st->size == 0 || OBJECT_IDENTIFIER__bad_contents(st->buf, st->size))
+            ASN__DECODE_FAILED;
+    }
     return rval;
 }
 
@@ -98,6 +122,45 @@ OBJECT_IDENTIFIER_encode_oer(const asn_TYPE_descriptor_t *td,
 
 #ifndef ASN_DISABLE_PER_SUPPORT
 /* X.691 24: the contents octets of X.690 8.19, of which there is at least one */
+static asn_dec_rval_t
+OBJECT_IDENTIFIER__check_per(const asn_codec_ctx_t *opt_codec_ctx,
+                             const asn_TYPE_descriptor_t *td, void **sptr,
+                             asn_per_data_t *pd, asn_dec_rval_t rval) {
+    (void)opt_codec_ctx;
+    (void)pd;
+    if(rval.code == RC_OK) {
+        const OBJECT_IDENTIFIER_t *st = (const OBJECT_IDENTIFIER_t *)*sptr;
+
+        /* no contents */
+        if(st->size == 0)
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+
+        if(OBJECT_IDENTIFIER__bad_contents(st->buf, st->size))
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
+    }
+    return rval;
+}
+
+asn_dec_rval_t
+OBJECT_IDENTIFIER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
+                              const asn_TYPE_descriptor_t *td,
+                              const asn_per_constraints_t *constraints,
+                              void **sptr, asn_per_data_t *pd) {
+    asn_dec_rval_t rval = OCTET_STRING_decode_uper(opt_codec_ctx, td,
+                                                   constraints, sptr, pd);
+    return OBJECT_IDENTIFIER__check_per(opt_codec_ctx, td, sptr, pd, rval);
+}
+
+asn_dec_rval_t
+OBJECT_IDENTIFIER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
+                              const asn_TYPE_descriptor_t *td,
+                              const asn_per_constraints_t *constraints,
+                              void **sptr, asn_per_data_t *pd) {
+    asn_dec_rval_t rval = OCTET_STRING_decode_aper(opt_codec_ctx, td,
+                                                   constraints, sptr, pd);
+    return OBJECT_IDENTIFIER__check_per(opt_codec_ctx, td, sptr, pd, rval);
+}
+
 asn_enc_rval_t
 OBJECT_IDENTIFIER_encode_uper(const asn_TYPE_descriptor_t *td,
                               const asn_per_constraints_t *constraints,
@@ -131,7 +194,8 @@ OBJECT_IDENTIFIER_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
                                                buf_ptr, size, tag_mode);
     if(rval.code == RC_OK) {
         const OBJECT_IDENTIFIER_t *st = (const OBJECT_IDENTIFIER_t *)*sptr;
-        if(st->size == 0 || (st->buf[st->size - 1] & 0x80))
+        if(st->size == 0 || (st->buf[st->size - 1] & 0x80)
+           || OBJECT_IDENTIFIER__bad_contents(st->buf, st->size))
             ASN__DECODE_FAILED;
     }
     return rval;

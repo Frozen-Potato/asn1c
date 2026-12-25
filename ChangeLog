@@ -50,6 +50,47 @@
       with COMPONENTS OF lost its actual parameters when the referenced type
       was defined after its use or held no COMPONENTS OF of its own: the
       generated C did not compile (KNOWN-ISSUES row 721). Test: check-2080.
+    * Changed: C: the BER, OER, UPER and APER decoders refuse an OBJECT
+      IDENTIFIER or RELATIVE-OID with a subidentifier which starts with an 80
+      octet (X.690 8.19.2, 8.20.2; KNOWN-ISSUES row 673). Test: check-2082.
+    * Changed: C: the BER decoder refuses an INTEGER or ENUMERATED whose first
+      9 bits are equal, such as 02 02 00 01 (X.690 8.3.2, 8.4; KNOWN-ISSUES
+      row 674). OER still takes redundant octets. Tests: check-2083,
+      check-2087.
+    * Fixed: C: the BER decoder took a segment of a constructed BIT STRING
+      without bits and with unused bits, and cut these bits off the segment
+      before; it refuses it now (X.690 8.6.2.3; KNOWN-ISSUES row 675).
+      Test: check-2084.
+    * Changed: C: the OER, UPER and APER decoders refuse an OBJECT IDENTIFIER
+      or RELATIVE-OID whose last subidentifier is not finished (X.690 8.19.2,
+      8.20.2; KNOWN-ISSUES row 676). Test: check-2085.
+    * Changed: C: the UPER and APER decoders refuse an OBJECT IDENTIFIER or
+      INTEGER with length 0 (KNOWN-ISSUES row 677). Test: check-2086.
+    * Fixed: C: OER decoding in pieces never finished, or failed, for an
+      extension alternative of a CHOICE that was not all there after its tag:
+      the tag was read again as a length (KNOWN-ISSUES row 649). Test:
+      check-2090.
+    * Changed: C: the PER and OER decoders limit the elements which take no bit
+      (PER) or no octet (OER) by the memory they take in the whole message, 4 MiB
+      and 1 KiB for each octet read (ASN_DECODE_ZERO_MEMORY_BASE,
+      ASN_DECODE_ZERO_MEMORY_PER_OCTET), not by 200 in a list and 200 for each
+      bit. Longer lists such as SEQUENCE (SIZE(1000)) OF NULL are decoded now;
+      messages made of very many short ones are refused. asn_codec_ctx_t has a
+      new private member, see UPGRADING (KNOWN-ISSUES rows 663 and 664).
+      Tests: check-2091, check-1930, check-1351.
+    * Fixed: C: the OER encoder called a NULL pointer for a CHOICE alternative
+      which is an open type without a tag; it fails now (KNOWN-ISSUES row 725).
+      Test: check-2092.
+    * Fixed: C and Go: a DEFAULT given as a value reference in a type written
+      in an information object (TYPE SEQUENCE { a INTEGER DEFAULT max }) was
+      ignored; it is the member's default now, as for a type assigned by name.
+      A reference to a value which does not exist, is of another type or is
+      outside the member's subtype is an error (KNOWN-ISSUES row 666).
+      ENCODINGS CHANGE, see UPGRADING. Tests: check-2095, 2096 (-SE).
+    * Fixed: C: the OER encoder of a BIT STRING wrote 1 bits beyond a fixed
+      size, or in the unused bits, when they lay in the last octet. Unused bits
+      are 0 now (ENCODINGS CHANGE), and a value with a 1 bit beyond a fixed
+      size is refused (KNOWN-ISSUES row 679). Test: check-2097.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

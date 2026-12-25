@@ -224,6 +224,7 @@ CHOICE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
      * Restore parsing context.
      */
     ctx = (asn_struct_ctx_t *)((char *)st + specs->ctx_offset);
+    asn__oer_budget_enter(opt_codec_ctx, struct_ptr, ctx);
     switch(ctx->phase) {
     case 0: {
         /*
@@ -336,7 +337,7 @@ CHOICE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 ssize_t got = CHOICE__ext_open_get_oer(opt_codec_ctx, td, st,
                                                        elm, ptr, size);
                 if(got < 0) ASN__DECODE_FAILED;
-                if(got == 0) ASN__DECODE_STARVED;
+                if(got == 0) RETURN(RC_WMORE); /* the tag has been read */
                 rval.code = RC_OK;
                 rval.consumed = got;
             } else {
@@ -360,7 +361,7 @@ CHOICE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 }
                 ASN__DECODE_FAILED;
             }
-            if(got == 0) ASN__DECODE_STARVED;
+            if(got == 0) RETURN(RC_WMORE); /* the tag has been read */
             rval.code = RC_OK;
             rval.consumed = got;
         } else {

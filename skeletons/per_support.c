@@ -21,7 +21,7 @@ asn__per_zero_bits_take(asn_per_data_t *pd, size_t n) {
     if(position > zb->bits) zb->bits = position;
 
     if(zb->bits > (size_max - ASN__PER_ZERO_BITS_BASE)
-                      / ASN__PER_ZERO_BITS_PER_BIT) {
+                      / (ASN__PER_ZERO_BITS_PER_BIT + 1)) {
         limit = size_max;
     } else {
         limit = ASN__PER_ZERO_BITS_BASE + ASN__PER_ZERO_BITS_PER_BIT * zb->bits;

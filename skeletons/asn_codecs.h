@@ -41,9 +41,12 @@ typedef struct asn_codec_ctx_s {
 	 * disables it. When set, the PER and APER decoders record why they
 	 * failed into the pointed structure; the return values of the
 	 * decoders are not affected in any way. See asn_dec_diag_t.
-	 * This member must stay the last one of the structure.
+	 * Members that an application sets come before the private one.
 	 */
 	struct asn_dec_diag_s *diag;
+
+	/* Private: oer_decode() sets it in the copy it passes down. Zero it. */
+	struct asn__oer_budget_s *oer_budget;
 } asn_codec_ctx_t;
 
 /*

@@ -9,8 +9,8 @@ import (
 
 // KNOWN-ISSUES row 527: the UPER and APER decoders accept a list of any
 // length whose elements take bits of the stream (also over 16384 elements,
-// where the count is fragmented, X.691 11.9.3.8), and refuse a list of more
-// than 200 elements that take none.
+// where the count is fragmented, X.691 11.9.3.8). The memory of elements that
+// take none is limited for the message (row 664).
 
 func longRecs(n int) []pl.LRec {
 	l := make([]pl.LRec, n)
@@ -56,14 +56,14 @@ func TestPerLongList(t *testing.T) {
 			t.Fatalf("SIZE %d: UPER decode: %v", n, err)
 		}
 	}
-	for _, n := range []int{1, 200, 201, 1000} {
+	for _, n := range []int{1, 200, 201, 1000, 40000, 200000} {
 		z := make(pl.LNull, n)
 		b, err := z.EncodeUPER()
 		if err != nil {
 			t.Fatalf("NULL list %d: encode: %v", n, err)
 		}
 		_, err = pl.DecodeUPERLNull(b)
-		if (err == nil) != (n <= 200) {
+		if (err == nil) != (n <= 40000) {
 			t.Errorf("NULL list %d: UPER decode: %v", n, err)
 		}
 		b, err = z.Encode()
@@ -71,7 +71,7 @@ func TestPerLongList(t *testing.T) {
 			t.Fatalf("NULL list %d: APER encode: %v", n, err)
 		}
 		_, err = pl.DecodeLNull(b)
-		if (err == nil) != (n <= 200) {
+		if (err == nil) != (n <= 40000) {
 			t.Errorf("NULL list %d: APER decode: %v", n, err)
 		}
 	}

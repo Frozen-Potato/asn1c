@@ -206,6 +206,25 @@ ASN__REAL_STACK_ADDR(const void *addr) {
 #else
 #define	ASN__DEFAULT_STACK_MAX	(30000)
 #endif
+/*
+ * A list may have elements that take no bit (PER) or no octet (OER) of a
+ * message: NULL, a constant, a SEQUENCE of such. A short message can name
+ * any number of them, and nested lists multiply. This implementation limits
+ * the memory they take, in all the lists of one decoded message together:
+ * ASN_DECODE_ZERO_MEMORY_BASE bytes, and ASN_DECODE_ZERO_MEMORY_PER_OCTET
+ * bytes for each octet of the message read so far. The memory is estimated
+ * from the type of the element, in units of 32 bytes. A message over the
+ * limit is refused (RC_FAIL; PER diagnostics: ASN_DDR_LENGTH).
+ * Define the macros when compiling to change the limit.
+ */
+#ifndef	ASN_DECODE_ZERO_MEMORY_BASE
+#define	ASN_DECODE_ZERO_MEMORY_BASE	(4 * 1024 * 1024)
+#endif
+#ifndef	ASN_DECODE_ZERO_MEMORY_PER_OCTET
+#define	ASN_DECODE_ZERO_MEMORY_PER_OCTET	1024
+#endif
+#define	ASN__ZERO_UNIT	32
+
 static int CC_NOTUSED
 ASN__STACK_OVERFLOW_CHECK(const asn_codec_ctx_t *ctx) {
 	if(ctx && ctx->max_stack_size) {

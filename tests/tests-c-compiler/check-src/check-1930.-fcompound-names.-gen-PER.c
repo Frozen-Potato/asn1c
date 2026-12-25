@@ -27,9 +27,10 @@
 #include <Blocks.h>
 
 /*
- * A PER message of b bits may hold 10000 + 200 * b elements that take none
- * of them, and a list at most 200 such elements. A short message of nested
- * lists is refused before it takes memory or time to speak of.
+ * The elements that take no bit of a PER message may take 4 MiB and 1 KiB
+ * for each octet read of it (ASN_DECODE_ZERO_MEMORY_*, counted in units of
+ * 32 bytes: 131072 and 4 for each bit). A short message of nested lists is
+ * refused before it takes memory or time to speak of.
  */
 
 #define	UNALIGNED	ATS_UNALIGNED_BASIC_PER
@@ -83,7 +84,6 @@ check_rows(const Rows_t *rows, int count) {
 }
 
 static void check_300(const void *st) { check_rows(st, 300); }
-static void check_2000(const void *st) { check_rows(st, 2000); }
 
 static void
 check_message(const void *st) {
@@ -97,8 +97,8 @@ check_message(const void *st) {
 static void
 check_frames(const void *st) {
 	const Frames_t *frames = st;
-	assert(frames->list.count == 100);
-	assert(frames->list.array[99]->value.choice.Mid.list.count == 25);
+	assert(frames->list.count == 20);
+	assert(frames->list.array[19]->value.choice.Mid.list.count == 25);
 }
 
 /* (count) frames of the identifier (id), each with a value of one octet */
@@ -139,12 +139,12 @@ main(void) {
 	int i;
 
 	/* Nested lists from one octet */
-	both("Nest2", &asn_DEF_Nest2, zero, 1, 0);
+	both("Nest2", &asn_DEF_Nest2, zero, 1, 1);
 	both("Nest3", &asn_DEF_Nest3, zero, 1, 0);
 	both("Nest4", &asn_DEF_Nest4, zero, 1, 0);
-	both("Integers", &asn_DEF_Integers, zero, 1, 0);
-	both("Constants", &asn_DEF_Constants, zero, 1, 0);
-	both("EmptyLists", &asn_DEF_EmptyLists, zero, 1, 0);
+	both("Integers", &asn_DEF_Integers, zero, 1, 1);
+	both("Constants", &asn_DEF_Constants, zero, 1, 1);
+	both("EmptyLists", &asn_DEF_EmptyLists, zero, 1, 1);
 	both("OneChoice", &asn_DEF_OneChoice, zero, 1, 0);
 
 	/* Through an open type */
@@ -155,16 +155,16 @@ main(void) {
 	decode("Group", &asn_DEF_Group, ALIGNED, addition_aper, 4, 0, NULL);
 
 	/* The open types of one message share its limit: one frame of 10100
-	 * elements is within it, ten are not */
+	 * elements is within it, twenty are not */
 	size = frames(buf, 1, 1);
 	both("one Wide frame", &asn_DEF_Frames, buf, size, 1);
-	size = frames(buf, 10, 1);
-	both("ten Wide frames", &asn_DEF_Frames, buf, size, 0);
+	size = frames(buf, 20, 1);
+	both("twenty Wide frames", &asn_DEF_Frames, buf, size, 0);
 	size = frames(buf, 1, 2);
 	both("Nest3 frame", &asn_DEF_Frames, buf, size, 0);
 
 	/* The bits before an open type count for what it holds */
-	size = frames(buf, 100, 3);
+	size = frames(buf, 20, 3);
 	decode("Mid frames", &asn_DEF_Frames, UNALIGNED, buf, size, 1,
 	       check_frames);
 	decode("Mid frames", &asn_DEF_Frames, ALIGNED, buf, size, 1, check_frames);
@@ -174,8 +174,8 @@ main(void) {
 	decode("300 rows", &asn_DEF_Rows, UNALIGNED, buf, size, 1, check_300);
 	decode("300 rows", &asn_DEF_Rows, ALIGNED, buf, size, 1, check_300);
 	size = rows(buf, 2000);
-	decode("2000 rows", &asn_DEF_Rows, UNALIGNED, buf, size, 1, check_2000);
-	decode("2000 rows", &asn_DEF_Rows, ALIGNED, buf, size, 1, check_2000);
+	/* 200 elements for each bit of the message are too many */
+	both("2000 rows", &asn_DEF_Rows, buf, size, 0);
 
 	/* An open type decoded after the rows that follow it */
 	buf[0] = 1;	/* Length of id */
@@ -187,9 +187,9 @@ main(void) {
 	       check_message);
 	decode("Message", &asn_DEF_Message, ALIGNED, buf, size, 1, check_message);
 
-	/* One list: 200 elements that take no bit, as before */
+	/* One list may have more than 200 elements that take no bit */
 	both("Single", &asn_DEF_Single, zero, 1, 1);
-	both("TooLong", &asn_DEF_TooLong, zero, 1, 0);
+	both("TooLong", &asn_DEF_TooLong, zero, 1, 1);
 
 	/* Characters that take no bit (UNALIGNED only): fragments of 64K */
 	memset(buf, 0xc4, 4);

@@ -517,6 +517,13 @@ OCTET_STRING_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			&& sel->bits_chopped == 0) {
 				/* Put the unused-bits-octet away */
 				st->bits_unused = *(const uint8_t *)buf_ptr;
+				/*
+				 * X.690 8.6.2.3: a segment without bits has no
+				 * unused ones. (They would be cut off the
+				 * segment before.)
+				 */
+				if(st->bits_unused && sel->left == 1)
+					RETURN(RC_FAIL);
 				if(st->bits_unused) stck->partial = 1;
 				APPEND(((const char *)buf_ptr+1), (len - 1));
 				sel->bits_chopped = 1;

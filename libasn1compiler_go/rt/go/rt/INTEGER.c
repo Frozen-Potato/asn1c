@@ -64,6 +64,17 @@ asn_TYPE_descriptor_t asn_DEF_INTEGER = {
 };
 
 /*
+ * X.690 8.3.2: the first octet and bit 8 of the second one are not all
+ * ones and not all zero.
+ */
+int
+INTEGER__redundant_octet(const uint8_t *buf, size_t size) {
+    return size > 1
+           && ((buf[0] == 0x00 && !(buf[1] & 0x80))
+               || (buf[0] == 0xff && (buf[1] & 0x80)));
+}
+
+/*
  * X.690 8.3.1: the contents are one or more octets.
  */
 asn_dec_rval_t
@@ -72,8 +83,11 @@ INTEGER_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
                    const void *buf_ptr, size_t size, int tag_mode) {
     asn_dec_rval_t rval = ber_decode_primitive(opt_codec_ctx, td, sptr,
                                                buf_ptr, size, tag_mode);
-    if(rval.code == RC_OK && ((const INTEGER_t *)*sptr)->size == 0)
-        ASN__DECODE_FAILED;
+    if(rval.code == RC_OK) {
+        const INTEGER_t *st = (const INTEGER_t *)*sptr;
+        if(st->size == 0 || INTEGER__redundant_octet(st->buf, st->size))
+            ASN__DECODE_FAILED;
+    }
     return rval;
 }
 
@@ -1347,6 +1361,7 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	INTEGER_t *st = (INTEGER_t *)*sptr;
 	const asn_per_constraint_t *ct;
 	int repeat;
+	size_t prefix;
 
 	(void)opt_codec_ctx;
 
@@ -1412,6 +1427,7 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 
 	/* X.691, #12.2.3, #12.2.4 */
+	prefix = st->size;	/* octets there before the number's own */
 	do {
 		ssize_t len = 0;
 		void *p = NULL;
@@ -1429,6 +1445,9 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(ret < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		st->size += len;
 	} while(repeat);
+	/* X.691 11.3, 11.4: a number is encoded in one or more octets */
+	if(st->size == prefix)
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 	st->buf[st->size] = 0;	/* JIC */
 
 	/* #12.2.3 */
@@ -1585,6 +1604,7 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	INTEGER_t *st = (INTEGER_t *)*sptr;
 	const asn_per_constraint_t *ct;
 	int repeat;
+	size_t prefix;
 
 	(void)opt_codec_ctx;
 
@@ -1688,6 +1708,7 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	}
 
 	/* X.691, #12.2.3, #12.2.4 */
+	prefix = st->size;	/* octets there before the number's own */
 	do {
 		ssize_t len;
 		void *p;
@@ -1705,6 +1726,9 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(ret < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		st->size += len;
 	} while(repeat);
+	/* X.691 11.3, 11.4: a number is encoded in one or more octets */
+	if(st->size == prefix)
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 	st->buf[st->size] = 0;	/* JIC */
 
 	/* #12.2.3 */

@@ -315,6 +315,7 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
      * Restore parsing context.
      */
     ctx = (asn_struct_ctx_t *)((char *)st + specs->ctx_offset);
+    asn__oer_budget_enter(opt_codec_ctx, struct_ptr, ctx);
 
     /*
      * Start to parse where left previously.
@@ -721,11 +722,16 @@ SEQUENCE_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     const asn_TYPE_descriptor_t *td,
                     const asn_oer_constraints_t *constraints, void **struct_ptr,
                     const void *ptr, size_t size) {
+    struct asn__oer_budget_s *budget =
+        opt_codec_ctx ? opt_codec_ctx->oer_budget : 0;
+    const size_t used = budget ? budget->used : 0;
     asn_dec_rval_t rval = SEQUENCE__decode_oer(opt_codec_ctx, td, constraints,
                                                struct_ptr, ptr, size);
     if(rval.code == RC_WMORE && *struct_ptr && SEQUENCE__has_open(td)) {
         SEQUENCE_free(td, *struct_ptr, ASFM_FREE_UNDERLYING_AND_RESET);
         rval.consumed = 0;
+        /* What has been given up is not counted */
+        if(budget) budget->used = used;
     }
     return rval;
 }

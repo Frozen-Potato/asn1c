@@ -1,0 +1,99 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 666: a DEFAULT given as a value reference in a type
+-- written in an object is the same default as in a type assigned by name.
+
+ModuleDefaultRefInObject
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2095 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS imax, Col, PFar{} FROM ModuleDefaultRefInObjectFar;
+
+	max INTEGER ::= 5
+	max2 INTEGER ::= max
+	yes BOOLEAN ::= TRUE
+	Color ::= ENUMERATED { red, green, blue }
+	gcol Color ::= green
+	str IA5String ::= "ab"
+	bs BIT STRING ::= '101'B
+	os OCTET STRING ::= '0A'H
+	oid OBJECT IDENTIFIER ::= { 1 2 3 }
+	rl REAL ::= 1.5
+	nl NULL ::= NULL
+	Sq ::= SEQUENCE { x INTEGER }
+	sq Sq ::= { x 1 }
+	So ::= SEQUENCE OF INTEGER
+	so So ::= { 1, 2 }
+	Ch ::= CHOICE { p INTEGER, q BOOLEAN }
+	ch Ch ::= p : 3
+	far INTEGER ::= 9
+
+	T ::= SEQUENCE {
+		a INTEGER DEFAULT max, b INTEGER DEFAULT max2,
+		c BOOLEAN DEFAULT yes, d Color DEFAULT blue, e Color DEFAULT gcol,
+		f IA5String DEFAULT str, g BIT STRING DEFAULT bs,
+		h OCTET STRING DEFAULT os, i OBJECT IDENTIFIER DEFAULT oid,
+		j REAL DEFAULT rl, k NULL DEFAULT nl,
+		l Sq DEFAULT sq, m So DEFAULT so, n Ch DEFAULT ch,
+		o INTEGER DEFAULT imax,
+		p INTEGER DEFAULT ModuleDefaultRefInObjectFar.imax,
+		q Col DEFAULT y,
+		r SEQUENCE { s INTEGER DEFAULT max },
+		...,
+		[[ t INTEGER DEFAULT max ]]
+	}
+	S ::= SET { a INTEGER DEFAULT max, b BOOLEAN DEFAULT yes }
+	D ::= SEQUENCE { a INTEGER DEFAULT max }
+	-- the body of PFar is in the other module, its actual is written here
+	red INTEGER ::= 9
+	F ::= SEQUENCE { a INTEGER DEFAULT imax, b INTEGER DEFAULT far,
+		e ENUMERATED { red, blue } DEFAULT red,
+		n INTEGER { red(3) } DEFAULT red,
+		v INTEGER DEFAULT ModuleDefaultRefInObjectFar.red,
+		w INTEGER DEFAULT ModuleDefaultRefInObjectFar.red,
+		c CHOICE { red INTEGER, b BOOLEAN } DEFAULT red : 1 }
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	obj CL ::= { ID 1 TYPE SEQUENCE {
+		a INTEGER DEFAULT max, b INTEGER DEFAULT max2,
+		c BOOLEAN DEFAULT yes, d Color DEFAULT blue, e Color DEFAULT gcol,
+		f IA5String DEFAULT str, g BIT STRING DEFAULT bs,
+		h OCTET STRING DEFAULT os, i OBJECT IDENTIFIER DEFAULT oid,
+		j REAL DEFAULT rl, k NULL DEFAULT nl,
+		l Sq DEFAULT sq, m So DEFAULT so, n Ch DEFAULT ch,
+		o INTEGER DEFAULT imax,
+		p INTEGER DEFAULT ModuleDefaultRefInObjectFar.imax,
+		q Col DEFAULT y,
+		r SEQUENCE { s INTEGER DEFAULT max },
+		...,
+		[[ t INTEGER DEFAULT max ]] } }
+	PSet{INTEGER:dv} CL ::= { { ID 3 TYPE SEQUENCE { a INTEGER DEFAULT dv } } }
+	Set CL ::= { obj
+		| { ID 2 TYPE SET { a INTEGER DEFAULT max, b BOOLEAN DEFAULT yes } }
+		| PSet{max}
+		| PFar{far} }
+
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+END
+
+ModuleDefaultRefInObjectFar DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS CL FROM ModuleDefaultRefInObject;
+	imax INTEGER ::= 7
+	Col ::= ENUMERATED { x, y, z }
+	-- this module's own "far" is not the actual which the other one writes
+	far INTEGER ::= 100
+	-- and the other one has a "red" too: an identifier of the member's type
+	-- comes before a value of that name (X.680 19.12, 20.11)
+	red INTEGER ::= 7
+	PFar{INTEGER:dv} CL ::= { { ID 4 TYPE SEQUENCE {
+		a INTEGER DEFAULT imax, b INTEGER DEFAULT dv,
+		e ENUMERATED { red, blue } DEFAULT red,
+		n INTEGER { red(3) } DEFAULT red,
+		v INTEGER DEFAULT red,
+		w INTEGER DEFAULT ModuleDefaultRefInObjectFar.red,
+		c CHOICE { red INTEGER, b BOOLEAN } DEFAULT red : 1 } } }
+END

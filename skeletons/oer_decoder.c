@@ -4,6 +4,50 @@
  */
 #include <asn_internal.h>
 #include <asn_codecs_prim.h>
+#include <constr_TYPE.h>
+#include <limits.h>
+
+/* Units that each octet of a message allows */
+#define OER_UNITS_PER_OCTET \
+    (ASN_DECODE_ZERO_MEMORY_PER_OCTET / ASN__ZERO_UNIT)
+
+/* The units that (octets) allow, without overflow */
+static ssize_t
+oer_units_of(size_t octets) {
+    const size_t max = (size_t)INT_MAX / 2;
+    if(octets > max / (OER_UNITS_PER_OCTET + 1)) return (ssize_t)max;
+    return (ssize_t)(octets * OER_UNITS_PER_OCTET);
+}
+
+void
+asn__oer_budget_enter(const asn_codec_ctx_t *opt_codec_ctx, void **struct_ptr,
+                      asn_struct_ctx_t *ctx) {
+    struct asn__oer_budget_s *b =
+        opt_codec_ctx ? opt_codec_ctx->oer_budget : 0;
+    if(b && !b->ctx && struct_ptr == b->top) {
+        b->ctx = ctx;
+        /* A structure not begun holds nothing */
+        b->earlier = ctx->phase ? ctx->context : 0;
+    }
+}
+
+int
+asn__oer_zero_take(const asn_codec_ctx_t *opt_codec_ctx, const void *ptr,
+                   size_t units) {
+    struct asn__oer_budget_s *b =
+        opt_codec_ctx ? opt_codec_ctx->oer_budget : 0;
+    ssize_t limit;
+    ssize_t taken;
+
+    if(!b) return 1;
+    limit = (ssize_t)(ASN_DECODE_ZERO_MEMORY_BASE / ASN__ZERO_UNIT)
+            + oer_units_of((size_t)((const char *)ptr
+                                    - (const char *)b->start));
+    taken = b->earlier + (ssize_t)b->used;
+    if(taken > limit || units > (size_t)(limit - taken)) return -1;
+    b->used += units;
+    return 0;
+}
 
 /*
  * The OER decoder of any type.
@@ -13,37 +57,50 @@ oer_decode(const asn_codec_ctx_t *opt_codec_ctx,
            const asn_TYPE_descriptor_t *type_descriptor, void **struct_ptr,
            const void *ptr, size_t size) {
     asn_codec_ctx_t s_codec_ctx;
+    struct asn__oer_budget_s budget;
+    asn_dec_rval_t rval;
 
 	/*
 	 * Stack checker requires that the codec context
 	 * must be allocated on the stack.
 	 */
 	if(opt_codec_ctx) {
-		if(opt_codec_ctx->max_stack_size) {
-			s_codec_ctx = *opt_codec_ctx;
-			opt_codec_ctx = &s_codec_ctx;
-		}
+		s_codec_ctx = *opt_codec_ctx;
 	} else {
 		/* If context is not given, be security-conscious anyway */
 		memset(&s_codec_ctx, 0, sizeof(s_codec_ctx));
 		s_codec_ctx.max_stack_size = ASN__DEFAULT_STACK_MAX;
-		opt_codec_ctx = &s_codec_ctx;
 	}
+	memset(&budget, 0, sizeof(budget));
+	budget.start = ptr;
+	budget.top = struct_ptr;
+	s_codec_ctx.oer_budget = &budget;
+	opt_codec_ctx = &s_codec_ctx;
 
 	/*
 	 * Invoke type-specific decoder.
 	 */
 	if(!type_descriptor->op->oer_decoder) {
-		asn_dec_rval_t rval = {RC_FAIL, 0};
+		rval.code = RC_FAIL;
+		rval.consumed = 0;
 		ASN_DEBUG("OER decoder is not defined for %s",
 			type_descriptor->name);	/* OER is not compiled in */
 		return rval;
 	}
 
-	return type_descriptor->op->oer_decoder(opt_codec_ctx, type_descriptor, 0,
+	rval = type_descriptor->op->oer_decoder(opt_codec_ctx, type_descriptor, 0,
 		struct_ptr,	/* Pointer to the destination structure */
 		ptr, size	/* Buffer and its size */
 		);
+	if(budget.ctx && rval.code == RC_WMORE) {
+		/* Keep what the next call has to know */
+		ssize_t left = budget.earlier + (ssize_t)budget.used
+			       - oer_units_of(rval.consumed);
+		if(left < -(ssize_t)(INT_MAX / 2)) left = -(INT_MAX / 2);
+		if(left > INT_MAX / 2) left = INT_MAX / 2;
+		budget.ctx->context = (int)left;
+	}
+	return rval;
 }
 
 /*

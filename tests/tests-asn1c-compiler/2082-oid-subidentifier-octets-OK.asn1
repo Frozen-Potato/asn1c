@@ -1,0 +1,16 @@
+
+-- OK: Everything is fine
+
+-- No subidentifier of an OBJECT IDENTIFIER or RELATIVE-OID starts with 80.
+
+ModuleOidSubidentifierOctets
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2082 }
+	DEFINITIONS ::=
+BEGIN
+
+	O ::= OBJECT IDENTIFIER
+	R ::= RELATIVE-OID
+	L ::= SEQUENCE OF O
+
+END

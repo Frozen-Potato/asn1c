@@ -37,9 +37,9 @@ asn_TYPE_operation_t asn_OP_RELATIVE_OID = {
 	0,
 	0,
 #else
-	OCTET_STRING_decode_uper,
+	RELATIVE_OID_decode_uper,
 	OCTET_STRING_encode_uper,
-	OCTET_STRING_decode_aper,
+	RELATIVE_OID_decode_aper,
 	OCTET_STRING_encode_aper,
 #endif	/* ASN_DISABLE_PER_SUPPORT */
 	RELATIVE_OID_random_fill,
@@ -98,11 +98,66 @@ RELATIVE_OID_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
                                                buf_ptr, size, tag_mode);
     if(rval.code == RC_OK) {
         const RELATIVE_OID_t *st = (const RELATIVE_OID_t *)*sptr;
-        if(st->size && (st->buf[st->size - 1] & 0x80))
+        if((st->size && (st->buf[st->size - 1] & 0x80))
+           || OBJECT_IDENTIFIER__bad_contents(st->buf, st->size))
             ASN__DECODE_FAILED;
     }
     return rval;
 }
+
+/* X.696 22, X.691 25: the contents octets of X.690 8.20 */
+#ifndef ASN_DISABLE_OER_SUPPORT
+asn_dec_rval_t
+RELATIVE_OID_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                        const asn_TYPE_descriptor_t *td,
+                        const asn_oer_constraints_t *constraints,
+                        void **sptr, const void *ptr, size_t size) {
+    asn_dec_rval_t rval = oer_decode_primitive(opt_codec_ctx, td, constraints,
+                                               sptr, ptr, size);
+    if(rval.code == RC_OK) {
+        const RELATIVE_OID_t *st = (const RELATIVE_OID_t *)*sptr;
+        if(OBJECT_IDENTIFIER__bad_contents(st->buf, st->size))
+            ASN__DECODE_FAILED;
+    }
+    return rval;
+}
+#endif  /* ASN_DISABLE_OER_SUPPORT */
+
+#ifndef ASN_DISABLE_PER_SUPPORT
+static asn_dec_rval_t
+RELATIVE_OID__check_per(const asn_codec_ctx_t *opt_codec_ctx,
+                        const asn_TYPE_descriptor_t *td, void **sptr,
+                        asn_per_data_t *pd, asn_dec_rval_t rval) {
+    (void)opt_codec_ctx;
+    (void)pd;
+    if(rval.code == RC_OK) {
+        const RELATIVE_OID_t *st = (const RELATIVE_OID_t *)*sptr;
+        if(OBJECT_IDENTIFIER__bad_contents(st->buf, st->size))
+            ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
+    }
+    return rval;
+}
+
+asn_dec_rval_t
+RELATIVE_OID_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
+                         const asn_TYPE_descriptor_t *td,
+                         const asn_per_constraints_t *constraints,
+                         void **sptr, asn_per_data_t *pd) {
+    asn_dec_rval_t rval = OCTET_STRING_decode_uper(opt_codec_ctx, td,
+                                                   constraints, sptr, pd);
+    return RELATIVE_OID__check_per(opt_codec_ctx, td, sptr, pd, rval);
+}
+
+asn_dec_rval_t
+RELATIVE_OID_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
+                         const asn_TYPE_descriptor_t *td,
+                         const asn_per_constraints_t *constraints,
+                         void **sptr, asn_per_data_t *pd) {
+    asn_dec_rval_t rval = OCTET_STRING_decode_aper(opt_codec_ctx, td,
+                                                   constraints, sptr, pd);
+    return RELATIVE_OID__check_per(opt_codec_ctx, td, sptr, pd, rval);
+}
+#endif  /* ASN_DISABLE_PER_SUPPORT */
 
 ssize_t
 RELATIVE_OID__dump_body(const RELATIVE_OID_t *st, asn_app_consume_bytes_f *cb, void *app_key) {

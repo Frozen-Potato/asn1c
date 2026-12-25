@@ -31,11 +31,11 @@ asn_random_fill_f  RELATIVE_OID_random_fill;
 #define RELATIVE_OID_compare      OCTET_STRING_compare
 ber_type_decoder_f RELATIVE_OID_decode_ber;
 #define RELATIVE_OID_encode_der   der_encode_primitive
-#define RELATIVE_OID_decode_oer   oer_decode_primitive
+oer_type_decoder_f RELATIVE_OID_decode_oer;
 #define RELATIVE_OID_encode_oer   oer_encode_primitive
-#define RELATIVE_OID_decode_uper  OCTET_STRING_decode_uper
+per_type_decoder_f RELATIVE_OID_decode_uper;
 #define RELATIVE_OID_encode_uper  OCTET_STRING_encode_uper
-#define RELATIVE_OID_decode_aper  OCTET_STRING_decode_aper
+per_type_decoder_f RELATIVE_OID_decode_aper;
 #define RELATIVE_OID_encode_aper  OCTET_STRING_encode_aper
 
 /**********************************

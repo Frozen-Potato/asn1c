@@ -95,6 +95,43 @@ asn1f_fix_dereference_values(arg_t *arg) {
 
 
 /*
+ * Undo ASN1F_BODY_VALUE. In a value of an integer or enumerated type a name
+ * which is one of the identifiers of the type is that identifier, not a
+ * value reference (X.680 19.12, 20.11); else it is the value of that name of
+ * the module of the body.
+ */
+static void
+body_value_reference(arg_t *arg, asn1p_expr_t *expr, asn1p_ref_t *ref) {
+	const size_t len = strlen(ASN1F_BODY_VALUE);
+	asn1p_expr_t *type_expr, *m;
+	char *module;
+
+	if(ref->comp_count != 2
+	   || strncmp(ref->components[0].name, ASN1F_BODY_VALUE, len))
+		return;
+
+	type_expr = asn1f_find_terminal_type(arg, expr);
+	if(type_expr && (type_expr->expr_type == ASN_BASIC_INTEGER
+			 || type_expr->expr_type == ASN_BASIC_ENUMERATED)) {
+		TQ_FOR(m, &(type_expr->members), next) {
+			if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+			   && !strcmp(m->Identifier, ref->components[1].name)) {
+				free(ref->components[0].name);
+				ref->components[0] = ref->components[1];
+				ref->comp_count = 1;
+				return;
+			}
+		}
+	}
+
+	module = strdup(ref->components[0].name + len);
+	if(module) {
+		free(ref->components[0].name);
+		ref->components[0].name = module;
+	}
+}
+
+/*
  * Dereference DEFAULT values
  */
 int
@@ -105,6 +142,9 @@ asn1f_fix_dereference_defaults_ex(arg_t *arg, const char *param_of,
 
 	if(expr->marker.default_value) {
 		arg_t tmparg = *arg;
+		if(expr->marker.default_value->type == ATV_REFERENCED)
+			body_value_reference(arg, expr,
+				expr->marker.default_value->value.reference);
 		if(real_literal_for_other_type(arg, expr, expr->marker.default_value))
 			return -1;
 		if(expr->marker.default_value->type == ATV_UNPARSED

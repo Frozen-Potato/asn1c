@@ -26,6 +26,10 @@ asn_TYPE_outmost_tag(const asn_TYPE_descriptor_t *type_descriptor,
 	if(type_descriptor->tags_count)
 		return type_descriptor->tags[0];
 
+	/* An open type has no tag of its own */
+	if(!type_descriptor->op->outmost_tag)
+		return 0;
+
 	return type_descriptor->op->outmost_tag(type_descriptor, struct_ptr, 0, 0);
 }
 

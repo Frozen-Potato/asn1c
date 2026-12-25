@@ -24,7 +24,6 @@ static int asn1f_fix_simple(arg_t *arg);	/* For INTEGER/ENUMERATED */
 static int asn1f_fix_constructed(arg_t *arg);	/* For SEQUENCE/SET/CHOICE */
 static int asn1f_resolve_constraints(arg_t *arg); /* For subtype constraints */
 static int asn1f_check_constraints(arg_t *arg);	/* For subtype constraints */
-static int asn1f_check_default_in_subtype(arg_t *arg);
 static int asn1f_check_contents_inline_types(arg_t *arg);
 static int asn1f_check_param_governors(arg_t *arg);
 static int asn1f_check_duplicate(arg_t *arg);
@@ -3301,7 +3300,7 @@ asn1f_name_is_imported(asn1p_module_t *mod, const asn1p_ref_t *ref) {
 	return 0;
 }
 
-static int
+int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	int ret = 0;
 	if(arg->expr->meta_type == AMT_OBJECTFIELD

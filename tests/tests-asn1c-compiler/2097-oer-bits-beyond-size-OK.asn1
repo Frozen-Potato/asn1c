@@ -1,0 +1,19 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 679: the OER encoder and 1 bits beyond the size of a
+-- BIT STRING (X.696 13.2.2, 13.2.4, 13.3.3).
+
+ModuleOERBitsBeyondSize
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2097 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	N12 ::= BIT STRING { a(0), l(11) } (SIZE(12))
+	U12 ::= BIT STRING (SIZE(12))
+	UX ::= BIT STRING (SIZE(12, ...))
+	UV ::= BIT STRING (SIZE(1..12))
+	S ::= SEQUENCE { n N12, u U12 }
+
+END

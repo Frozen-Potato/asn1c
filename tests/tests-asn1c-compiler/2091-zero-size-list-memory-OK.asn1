@@ -1,0 +1,42 @@
+
+-- OK: Everything is fine
+
+-- Lists of elements that take no bit (PER) or no octet (OER) of a message:
+-- the decoders limit the memory they take, for the message as a whole.
+
+ModuleZeroSizeListMemory
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	  spelio(9363) software(1) asn1c(5) test(1) 2091 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Big ::= SEQUENCE (SIZE(65535)) OF NULL
+Thousand ::= SEQUENCE (SIZE(1000)) OF NULL
+Lists ::= SEQUENCE OF SEQUENCE OF NULL
+
+-- A list of records of 1000 members
+Ten ::= SEQUENCE { a NULL, b NULL, c NULL, d NULL, e NULL,
+	f NULL, g NULL, h NULL, i NULL, j NULL }
+Hundred ::= SEQUENCE { a Ten, b Ten, c Ten, d Ten, e Ten,
+	f Ten, g Ten, h Ten, i Ten, j Ten }
+Thousands ::= SEQUENCE { a Hundred, b Hundred, c Hundred, d Hundred,
+	e Hundred, f Hundred, g Hundred, h Hundred, i Hundred, j Hundred }
+Records ::= SEQUENCE OF SEQUENCE OF Thousands
+
+VALUE ::= CLASS { &id INTEGER UNIQUE, &Type }
+	WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+Values VALUE ::= {
+	{ INTEGER IDENTIFIED BY 1 }
+}
+
+-- Decoded from its beginning whenever more data is needed (OER)
+Restarted ::= SEQUENCE {
+	list SEQUENCE OF NULL,
+	id VALUE.&id ({Values}),
+	value VALUE.&Type ({Values}{@id}),
+	tail OCTET STRING
+}
+Held ::= SEQUENCE { r Restarted, more SEQUENCE OF NULL }
+
+END

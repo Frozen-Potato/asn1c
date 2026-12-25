@@ -144,6 +144,7 @@ SET_OF_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
      * Restore parsing context.
      */
     ctx = (asn_struct_ctx_t *)((char *)st + specs->ctx_offset);
+    asn__oer_budget_enter(opt_codec_ctx, struct_ptr, ctx);
 
     /*
      * Start to parse where left previously.
@@ -171,8 +172,8 @@ SET_OF_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
         /* Decode components of the extension root */
         asn_TYPE_member_t *elm = td->elements;
         asn_anonymous_set_ *list = _A_SET_FROM_VOID(st);
-        const void *base_ptr = ptr;
-        ber_tlv_len_t base_ctx_left = ctx->left;
+        size_t zero_elems = 0;  /* In this call, not counted elsewhere */
+        size_t zero_units = 0;  /* Of one element, once known */
 
         assert(td->elements_count == 1);
 
@@ -180,6 +181,7 @@ SET_OF_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
 
         for(; ctx->left > 0; ctx->left--) {
             asn_dec_rval_t rv;
+            const int resumed = ctx->ptr != 0;
             if(elm->flags & ATF_OPEN_TYPE) {
                 /* Selected by a component of the enclosing SEQUENCE */
                 const void *outer = SET_OF_outer(td, st);
@@ -205,11 +207,22 @@ SET_OF_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     /*
                      * This check is to avoid compression bomb with
                      * specs like SEQUENCE/SET OF NULL which don't
-                     * consume data at all.
+                     * consume data at all: the memory of such elements
+                     * is limited for the whole message (asn_internal.h).
+                     * A caller that does not count has a limit of 200 in
+                     * one list.
                      */
-                    if(rv.consumed == 0 && base_ptr == ptr
-                       && (base_ctx_left - ctx->left) > 200) {
-                        ASN__DECODE_FAILED;
+                    if(rv.consumed == 0 && !resumed) {
+                        int over;
+                        if(!zero_units)
+                            zero_units = asn__zero_elem_units(elm->type);
+                        over = asn__oer_zero_take(opt_codec_ctx, ptr,
+                                                  zero_units);
+                        if(over > 0) over = ++zero_elems > 200 ? -1 : 0;
+                        if(over) {
+                            SET_PHASE(ctx, 3);
+                            RETURN(RC_FAIL);
+                        }
                     }
                     break;
                 }

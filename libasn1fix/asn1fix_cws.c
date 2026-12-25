@@ -10,6 +10,7 @@ static int _asn1f_parse_class_object_data(arg_t *, asn1p_expr_t *eclass,
 		struct asn1p_ioc_row_s *row, asn1p_wsyntx_t *syntax,
 		const uint8_t *buf, const uint8_t *bend,
 		int optional_mode, const uint8_t **newpos, int counter);
+static void _asn1f_unmark_body_values(char *text);
 static int _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, const uint8_t *buf, const uint8_t *bend, int counter, const asn1p_value_t *dflt);
 
 /* A type whose keyword alone is no type: it takes a body (X.680 25, 26, 27, 28, 29). */
@@ -3193,6 +3194,8 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 			expr->Identifier = mivr;
 		}
 		asn1p_delete(asn);
+		/* names are made of the text as written (ASN1F_BODY_VALUE) */
+		_asn1f_unmark_body_values(mivr);
 		/*
 		 * The field is typed by an instance of a parameterized type
 		 * (&v PT{INTEGER}): the helper above names the type without its
@@ -3464,6 +3467,23 @@ _cell_inner_constraints(arg_t *arg) {
 	return asn1constraint_inner(arg, top);
 }
 
+/*
+ * A DEFAULT written as a reference to a value (X.680 25.1: "DEFAULT" Value,
+ * and 16.7 DefinedValue) is replaced by the value, as the module pipeline
+ * does for a type assigned by name; without this the member has no default
+ * value (X.690 11.5). The value must be one of the member's subtype.
+ */
+static int
+_cell_fix_default_reference(arg_t *arg) {
+	const asn1p_value_t *dv = arg->expr->marker.default_value;
+	if(!dv || dv->type != ATV_REFERENCED) return 0;
+	/* 1 is a warning, as for a type assigned by name */
+	int ret = asn1f_fix_dereference_defaults(arg);
+	if(ret < 0) return ret;
+	int sub = asn1f_check_default_in_subtype(arg);
+	return sub ? sub : ret;
+}
+
 static int
 _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr) {
 	asn1p_expr_t *saved = arg->expr;
@@ -3488,6 +3508,8 @@ _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr) {
 	ret = asn1f_recurse_expr(arg, _cell_pullup_constraints);
 	RET2RVAL(ret, rvalue);
 	ret = asn1f_recurse_expr(arg, _cell_inner_constraints);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(arg, _cell_fix_default_reference);
 	RET2RVAL(ret, rvalue);
 	arg->expr = saved;
 
@@ -3717,6 +3739,35 @@ _asn1f_text_has_ext(arg_t *arg, asn1p_module_t *ctx, const char *t, size_t len,
 }
 
 
+/* Remove each "Asn1cBodyValue-M." from the text */
+static void
+_asn1f_unmark_body_values(char *text) {
+    char *at;
+    while((at = strstr(text, ASN1F_BODY_VALUE))) {
+        char *dot = strchr(at, '.');
+        if(!dot) break;
+        memmove(at, dot + 1, strlen(dot + 1) + 1);
+    }
+}
+
+/* The module of the value assignment which name means in mod, if any */
+static asn1p_module_t *
+_asn1f_value_module(arg_t *arg, asn1p_module_t *mod, const char *name) {
+    asn1p_module_t *from = asn1f_lookup_in_module(mod, name)
+        ? mod : asn1f_lookup_in_imports(arg, mod, name);
+    asn1p_expr_t *v = from ? asn1f_lookup_in_module(from, name) : NULL;
+    return v && v->meta_type == AMT_VALUE && v->expr_type != A1TC_UNIVERVAL
+        ? from : NULL;
+}
+
+/* Whether the word before position i of the text is DEFAULT */
+static int
+_asn1f_after_default(const char *text, size_t i) {
+    while(i && isspace((unsigned char)text[i - 1])) i--;
+    return i >= 7 && memcmp(text + i - 7, "DEFAULT", 7) == 0
+           && (i == 7 || !_asn1f_isident((unsigned char)text[i - 8]));
+}
+
 /* Replace the identifiers of the parameters in the body. */
 static char *
 _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
@@ -3803,6 +3854,30 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                             asn1f_lookup_in_imports(arg, pmod, tok);
                         if(im) qual = im->ModuleName;
                     }
+                }
+                /*
+                 * So does the name of a value written as a DEFAULT. It is
+                 * marked with the module only where the using module has
+                 * another value of that name: else it is found as written.
+                 * "name : Value" is a CHOICE value, not a value reference.
+                 */
+                char marked[256];
+                if(pmod != arg->mod
+                   && islower((unsigned char)body[i])
+                   && j - i < sizeof(tok) && _asn1f_after_default(body, i)) {
+                    memcpy(tok, body + i, j - i);
+                    tok[j - i] = '\0';
+                    asn1p_module_t *here = _asn1f_value_module(arg, pmod, tok);
+                    asn1p_module_t *there =
+                        _asn1f_value_module(arg, arg->mod, tok);
+                    size_t c = j;
+                    while(c < blen && isspace((unsigned char)body[c])) c++;
+                    if(here && there && here != there
+                       && (c >= blen || body[c] != ':')
+                       && (size_t)snprintf(marked, sizeof(marked), "%s%s",
+                                           ASN1F_BODY_VALUE, here->ModuleName)
+                          < sizeof(marked))
+                        qual = marked;
                 }
                 if(qual) {
                     size_t ql = strlen(qual);

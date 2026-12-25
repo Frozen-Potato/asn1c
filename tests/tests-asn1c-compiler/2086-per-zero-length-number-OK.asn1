@@ -1,0 +1,21 @@
+
+-- OK: Everything is fine
+
+-- An INTEGER or OBJECT IDENTIFIER has one or more octets in PER.
+
+ModulePerZeroLength
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2086 }
+	DEFINITIONS ::=
+BEGIN
+
+	O ::= OBJECT IDENTIFIER
+	R ::= RELATIVE-OID
+	I ::= INTEGER
+	S ::= INTEGER (0..MAX)
+	L ::= INTEGER (1..MAX)
+	A ::= INTEGER (-5..MAX)
+	W ::= INTEGER (-5..5,...)
+	G ::= INTEGER (0..MAX,...)
+
+END

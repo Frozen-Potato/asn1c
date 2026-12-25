@@ -988,6 +988,32 @@ SET_OF_free(const asn_TYPE_descriptor_t *td, void *ptr,
 }
 
 /*
+ * The size of a value of (td), about: the members held in the structure are
+ * counted, pointers are not followed.
+ */
+static size_t
+SET_OF__value_size(const asn_TYPE_descriptor_t *td, int depth) {
+    size_t size = 24;
+    size_t i;
+
+    if(!td->elements_count) return 8;
+    for(i = 0; i < td->elements_count; i++) {
+        const asn_TYPE_member_t *elm = &td->elements[i];
+        size += (elm->flags & ATF_POINTER) || depth >= 8
+                    ? 8
+                    : SET_OF__value_size(elm->type, depth + 1);
+    }
+    return size;
+}
+
+size_t
+asn__zero_elem_units(const asn_TYPE_descriptor_t *td) {
+    /* 16 octets for the allocation and the pointer in the list */
+    return (16 + SET_OF__value_size(td, 0) + ASN__ZERO_UNIT - 1)
+           / ASN__ZERO_UNIT;
+}
+
+/*
  * Whether a count of elements is above the upper bound of a fully
  * constrained SIZE (the bounds of a size above INT64_MAX are not compared).
  */
@@ -1084,6 +1110,7 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	const asn_per_constraint_t *ct;
 	int repeat = 0;
 	size_t zero_bit_elems = 0;
+	size_t zero_units = 0;	/* Of one element, once known */
 	ssize_t nelems;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
@@ -1153,16 +1180,22 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 				td->name, elm->type->name, rv.code, ptr);
 			if(rv.code == RC_OK) {
 				if(ASN_SET_ADD(list, ptr) == 0) {
-					if(pd->moved == moved0
-					   && (++zero_bit_elems > 200
-					       || asn__per_zero_bits_take(pd, 1))) {
+					if(pd->moved == moved0) {
 						/* Protect from SET OF NULL compression bombs:
-						 * the number of elements that take no bit of the
-						 * stream is limited, in one list and in the whole
-						 * message (nested lists multiply). The bit position
-						 * of the stream tells it, not rv.consumed, which
-						 * the decoders of the constructed types leave 0. */
-						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+						 * the memory of the elements that take no bit of
+						 * the stream is limited for the whole message
+						 * (asn_internal.h). The bit position of the stream
+						 * tells it, not rv.consumed, which the decoders of
+						 * the constructed types leave 0. A caller that does
+						 * not count has a limit of 200 in one list. */
+						if(!zero_units)
+							zero_units = asn__zero_elem_units(elm->type);
+						if(pd->zero_bits
+							   ? asn__per_zero_bits_take(pd, zero_units)
+							   : ++zero_bit_elems > 200) {
+							ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH,
+								td, pd);
+						}
 					}
 					continue;
                 }
@@ -1443,6 +1476,7 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	const asn_per_constraint_t *ct;
 	int repeat = 0;
 	size_t zero_bit_elems = 0;
+	size_t zero_units = 0;	/* Of one element, once known */
 	ssize_t nelems;
 
 	if(ASN__STACK_OVERFLOW_CHECK(opt_codec_ctx))
@@ -1513,11 +1547,16 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			          td->name, elm->type->name, rv.code, ptr);
 			if(rv.code == RC_OK) {
 				if(ASN_SET_ADD(list, ptr) == 0) {
-					if(pd->moved == moved0
-					   && (++zero_bit_elems > 200
-					       || asn__per_zero_bits_take(pd, 1))) {
+					if(pd->moved == moved0) {
 						/* as in SET_OF_decode_uper() */
-						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+						if(!zero_units)
+							zero_units = asn__zero_elem_units(elm->type);
+						if(pd->zero_bits
+						       ? asn__per_zero_bits_take(pd, zero_units)
+						       : ++zero_bit_elems > 200) {
+							ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH,
+							                td, pd);
+						}
 					}
 					continue;
 				}

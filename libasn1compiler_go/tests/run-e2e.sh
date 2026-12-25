@@ -106,7 +106,8 @@ run_one() {
             1351-per-long-list.asn \
             1385-open-cycle.asn \
             ../../../tests/tests-asn1c-compiler/1010-class-OK.asn1 \
-            ../../../tests/tests-asn1c-compiler/1011-import-OK.asn1
+            ../../../tests/tests-asn1c-compiler/1011-import-OK.asn1 \
+            2095-default-ref-in-object.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 

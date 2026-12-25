@@ -172,11 +172,20 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, int64_t ct_size,
         /* more octets than any result can count */
         if(ct_bytes > SIZE_MAX / 2) ASN__ENCODE_FAILED;
         /*
-         * X.696 13.2.4: with a NamedBitList, 0 bits are removed to satisfy
-         * the size; a 1 bit beyond it is not a value of the type.
+         * X.696 13.2.2, 13.2.4: a 1 bit beyond the size is not a value of
+         * the type, also where it lies in the last octet; it is neither
+         * written (the unused bits are 0) nor silently dropped.
          */
-        if(st->size > ct_bytes && BIT_STRING__is_named(td)
-           && !BIT_STRING__has_one_from(st, (uint64_t)ct_size)) {
+        if(BIT_STRING__has_one_from(st, (uint64_t)ct_size)) {
+            ASN_DEBUG("BIT STRING %s has a 1 bit beyond its size %" PRId64,
+                      td->name, ct_size);
+            ASN__ENCODE_FAILED;
+        }
+        /*
+         * X.696 13.2.4: with a NamedBitList, 0 bits are removed to satisfy
+         * the size.
+         */
+        if(st->size > ct_bytes && BIT_STRING__is_named(td)) {
             cut = *st;
             cut.size = (size_t)ct_bytes;
             cut.bits_unused = 0;
@@ -211,8 +220,9 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, int64_t ct_size,
         erval.encoded += len_len + 1;
     }
 
+    /* X.696 13.2.2, 13.3.3: the unused bits are written as 0 */
     if(st->bits_unused) {
-        if(st->buf[st->size - 1] & (0xff << st->bits_unused)) {
+        if(st->buf[st->size - 1] & ((1 << st->bits_unused) - 1)) {
             fix_last_byte = 1;
         }
     }

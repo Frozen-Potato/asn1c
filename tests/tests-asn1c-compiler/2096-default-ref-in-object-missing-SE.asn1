@@ -1,0 +1,17 @@
+
+-- SE: Semantic error
+
+-- KNOWN-ISSUES row 666: a DEFAULT in a type written in an object names a
+-- value which does not exist; it was ignored.
+
+ModuleDefaultRefInObjectMissing
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2096 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= { { ID 1 TYPE SEQUENCE { a INTEGER DEFAULT nosuchvalue } } }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+
+END

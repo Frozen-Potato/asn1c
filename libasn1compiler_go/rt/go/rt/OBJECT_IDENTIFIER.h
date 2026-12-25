@@ -35,11 +35,14 @@ asn_random_fill_f  OBJECT_IDENTIFIER_random_fill;
 #define OBJECT_IDENTIFIER_free           ASN__PRIMITIVE_TYPE_free
 #define OBJECT_IDENTIFIER_compare        OCTET_STRING_compare
 ber_type_decoder_f OBJECT_IDENTIFIER_decode_ber;
+/* Nonzero when the octets cannot be the contents of an OBJECT IDENTIFIER or
+ * RELATIVE-OID value (X.690 8.19.2, 8.20.2) */
+int OBJECT_IDENTIFIER__bad_contents(const uint8_t *buf, size_t size);
 oer_type_decoder_f OBJECT_IDENTIFIER_decode_oer;
 oer_type_encoder_f OBJECT_IDENTIFIER_encode_oer;
-#define OBJECT_IDENTIFIER_decode_uper    OCTET_STRING_decode_uper
+per_type_decoder_f OBJECT_IDENTIFIER_decode_uper;
 per_type_encoder_f OBJECT_IDENTIFIER_encode_uper;
-#define OBJECT_IDENTIFIER_decode_aper    OCTET_STRING_decode_aper
+per_type_decoder_f OBJECT_IDENTIFIER_decode_aper;
 per_type_encoder_f OBJECT_IDENTIFIER_encode_aper;
 
 /**********************************

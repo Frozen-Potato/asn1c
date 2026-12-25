@@ -1,0 +1,16 @@
+
+-- OK: Everything is fine
+
+-- A segment without bits has no unused bits (X.690 8.6.2.3).
+
+ModuleBerBitStringSegment
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2084 }
+	DEFINITIONS ::=
+BEGIN
+
+	B ::= BIT STRING
+	S ::= SEQUENCE { b BIT STRING, n INTEGER }
+	T ::= [2] EXPLICIT BIT STRING
+
+END

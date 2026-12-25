@@ -62,10 +62,10 @@ func diagCases() []diagCase {
 			// ENUMERATED { x, y, z } has a 2 bit index: 3 is invalid.
 			diagCase{v.kind + "/enum-index", v.en, []byte{0xc0}, rt.ReasonEnumIndex, "DgEn"})
 	}
-	// SEQUENCE OF NULL with 201 elements: UPER refuses such a count of elements
-	// that take no bits; the APER decoder has no such guard and accepts it.
+	// SEQUENCE OF NULL with three fragments of 64K elements: more elements
+	// that take no bits than a message of four octets may hold.
 	cs = append(cs, diagCase{"uper/length", func(b []byte) error { _, e := dg.DecodeUPERDgNulls(b); return e },
-		[]byte{0x80, 0xc9}, rt.ReasonLength, "DgNulls"})
+		[]byte{0xc4, 0xc4, 0xc4, 0x00}, rt.ReasonLength, "DgNulls"})
 	return cs
 }
 

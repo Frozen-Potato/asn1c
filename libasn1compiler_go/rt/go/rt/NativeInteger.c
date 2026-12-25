@@ -174,6 +174,13 @@ NativeInteger_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		tmp.buf = (uint8_t *)unconst_buf.nonconstbuf;
 		tmp.size = length;
 
+		/* X.690 8.3.2, 8.4 */
+		if(INTEGER__redundant_octet(tmp.buf, tmp.size)) {
+			rval.code = RC_FAIL;
+			rval.consumed = 0;
+			return rval;
+		}
+
 		if((specs&&specs->field_unsigned)
 			? asn_INTEGER2uint64(&tmp, (asn_uint_t *)&l) /* sic; rejects < 0 */
 			: asn_INTEGER2int64(&tmp, &l)) {
