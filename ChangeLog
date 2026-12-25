@@ -479,6 +479,119 @@
     * Fixed: asn1p: a message about an assignment, a member or a class field
       gives the line of its name; it often gave the line of a later token
       (KNOWN-ISSUES row 567). Test: check-1592.
+    * UPGRADING: regenerate and recompile everything with the skeletons of this
+      release; the C runtime and its copy in the Go runtime module changed.
+      WIRE CHANGES. All of them correct an encoding that the standard does not
+      allow or did not intend. "Old" is 0.9.30-go.30, "new" this release;
+      "both ways" means that each reads the other's bytes as the same value.
+
+    row  types and codecs                       old -> new, example; reading
+    572  REAL constrained to base 10            1.5: DER 090380ff03 ->
+    576  REAL with only realnumber values,        09070331352e452d31; OER and
+         REAL (1.5); no -fwide-types;             PER 0380ff03 ->
+         DER, OER, UPER, APER                     070331352e452d31. Both ways
+    573  REAL held in a float, written in       p [7] EXPLICIT, 1.5: DER
+         place with an EXPLICIT tag; BER, DER     3009a707a705090380ff03 ->
+                                                  3007a705090380ff03. Neither
+                                                  reads the other (refused)
+    579  ANY; APER, where the length is not     TRUE, ANY AB CD EF, TRUE:
+         at an octet boundary                     81d5e6f7c0 -> 8003abcdef80.
+                                                  Neither way; the old decoder
+                                                  gives an empty ANY, no error
+         an ANY of no octets; UPER, APER        00 -> refused, both to encode
+                                                  and to decode
+    601  type written in an object of           max 7 and 1000, id 2, value 5:
+         another module than the set's, with      UPER 010201a0 -> 0102020140,
+         a name of other meaning there;           APER 010201a0 -> 0102020005,
+         OER, UPER, APER (DER if the tags         OER 01020105 -> 0102020005.
+         differ)                                  Neither way; the old OER
+                                                  decoder reads 0, no error
+    603  type that names a REAL type and        1.5: DER 0900 -> 090380ff03,
+         narrows it to a float; all codecs        OER 00000000 -> 3fc00000, PER
+                                                  00 -> 0380ff03. Old bytes hold
+                                                  0: the value is lost
+    617  SET with extension additions;          <a/><b/> -> <b/><a/> (b root, a
+         canonical XER                            addition). Both ways
+    623  NumericString with a FROM of           "0", FROM ("0".."7"), SIZE
+         consecutive characters; UPER, APER       (1..70000): UPER 0120 -> 0100,
+                                                  APER 0110 -> 0100. Neither way
+                                                  (other characters, no error)
+    624  extensible SIZE whose root has no      SIZE (3..MAX, ...), octet 3C:
+         upper bound below 64K: the               UPER 009e00 -> 809e00, APER
+         extension bit; UPER, APER                00013c -> 80013c; list of five
+                                                  BOOLEANs, SIZE (0..MAX, ...):
+                                                  UPER 82fc -> 02fc, APER 8005f8
+                                                  -> 0005f8. Both ways
+    625  empty OCTET STRING, BIT STRING or      TRUE, SIZE (0..10) empty, TRUE:
+         string with a constrained length;        8080 -> 84. Neither way: the
+         APER                                     new decoder reads wrong values in
+                                                  what follows, no error
+    627  OCTET STRING (SIZE (0..1)), not        TRUE, 3C, TRUE: cf20 -> c03c80.
+         empty; APER                              Neither way; the old decoder
+                                                  reads 00 for 3C, no error
+    628  BIT STRING without named bits,         SIZE (2..5, ...) empty: 00 ->
+         shorter than its SIZE; UPER              8000; old reads new, new reads
+                                                  old as 2 bits. Without "...":
+                                                  00 -> refused to encode
+    629  named-bit BIT STRING with SIZE         {a}, a(0), SIZE (3..MAX): 0180
+         (lb..MAX); UPER, APER                    -> 0380. Both ways
+    641  the same types; OER                    020780 -> 020580. Both ways
+    637  SEQUENCE OF, SET OF of a fixed size    SIZE (2) TRUE FALSE, then TRUE:
+         below 64K; APER                          50 -> a0. Neither way, often
+                                                  other values without an error
+    652  BOOLEAN DEFAULT TRUE that holds a      c DEFAULT TRUE, c = 0xff, b
+         TRUE other than 1 (as decoded from       TRUE: DER 30068001ff8101ff ->
+         BER or OER); DER, OER, UPER, APER        30038101ff, OER 80ffff -> 00ff,
+                                                  PER e0 -> 40. Both ways
+    661  empty elements; canonical XER          <z></z> -> <z/>. Both ways
+    681  COMPONENTS OF a type written later,    T { x [0] INTEGER } in an
+         with a tag without IMPLICIT or           IMPLICIT TAGS module, 5: DER
+         EXPLICIT; BER, DER                       3005a003020105 -> 3003800105.
+                                                  Neither way (refused)
+    684  COMPONENTS OF a type of a module       c CHOICE { n INTEGER, b BOOLEAN }
+         with AUTOMATIC TAGS that is given        n:5, i 1: DER 3006020105020101
+         later, copied into a module without      -> 3008a003800105810101, UPER
+         them; all but XER and JER                8082808080 -> 0082808080, APER
+                                                  8001050101 -> 0001050101, OER
+                                                  0201050101 -> 8001050101.
+                                                  Neither way; PER reads other
+                                                  values without an error
+
+      Update both ends together where it says "neither way", and re-encode
+      stored data of those types: decode it with the old version. For rows 681
+      and 684, run the OLD asn1c -E -F with all the modules: a copied component
+      printed as "[n] Type" with neither IMPLICIT nor EXPLICIT (681), or
+      without any "[n]" (684), is a case. Where both ways work, only
+      comparisons, hashes and signatures over the bytes are concerned.
+      NOW REFUSED. BER decoder: 03 00 (BIT STRING without the initial octet),
+      unused bits before the last segment, INTEGER, ENUMERATED and OBJECT
+      IDENTIFIER without contents, an unfinished last subidentifier (rows 586,
+      587, 607). BER, DER and XER decoders: a component of a [[ ]] group that
+      comes twice (631). OER decoder: numbers, quantities and OBJECT IDENTIFIERs
+      of no octet, the length octet 80, an empty BIT STRING with unused bits
+      (633, 580). XER decoders and the OER CHOICE decoder: nesting deeper than
+      asn_codec_ctx_t.max_stack_size (635). UPER and APER decoders: more than
+      10000 + 200 * b elements that take no bit in a message of b bits (653).
+      Encoders: a length outside a SIZE that is not extensible in UPER and APER,
+      also where the SIZE has no upper bound below 64K (642); a zeroed
+      INTEGER_t, ENUMERATED_t or OBJECT_IDENTIFIER_t in DER and OER (589), the
+      last two in UPER and APER (678). asn1c: COMPONENTS OF of the type itself
+      (656), identifiers that COMPONENTS OF (682) or a [[ ]] group (688) makes
+      occur twice, a stray comma in a braced value (571), an INTEGER DEFAULT
+      that the native member cannot hold, WITH COMPONENTS that does not fit
+      EXTERNAL, EMBEDDED PDV or CHARACTER STRING (581). asn1c -P exits 70 when
+      it prints name clashes, as without -P (562).
+      API. Rebuild the generated code and all skeletons together: asn_bit_outp_t
+      has a new member aligned_at (650), asn_oer_constraints_t.size is int64_t
+      (622; not tested on a system of 32 bits), and generated DEFAULT setters
+      call asn__struct_new(). New skeletons: EXTERNAL_type, EMBEDDED_PDV,
+      CHARACTER_STRING and PDV_predefined. An object of another module can have
+      an open type alternative of its own, named with _2, _3 (601): the PR
+      numbers of later alternatives change. The value "t" or "constraint" of a
+      type T is the macro T_t_ or T_constraint_ (693, 699); such code did not
+      compile before. API (Go): rt v0.8.0 (the generated go.mod requires it:
+      regenerate or bump the pin and run go mod tidy); EXTERNAL, EMBEDDED PDV,
+      CHARACTER STRING and INSTANCE OF use a new package asn1builtin.
 
 0.9.30-go.30:
     * Fixed: asn1fix: a defined INTEGER value as the number of an ENUMERATED

@@ -1,4 +1,4 @@
-AC_INIT([asn1c],[0.9.30-go.30],[https://github.com/Frozen-Potato/asn1c/issues])
+AC_INIT([asn1c],[0.9.31-go.31],[https://github.com/Frozen-Potato/asn1c/issues])
 
 AC_CONFIG_AUX_DIR(config)
 AC_CONFIG_HEADER([config.h])
