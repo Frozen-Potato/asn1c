@@ -240,7 +240,9 @@ static const struct enc_row enc_rows[] = {
 	{ T(XS64), "70000", "40000000000088b800", "708000000000011170" },
 	{ T(XS64), "9223372036854775806", "7fffffffffffffff00", "70fffffffffffffffe" },
 	{ T(XS64), "9223372036854775807", "7fffffffffffffff80", "70ffffffffffffffff" },
-	{ T(XS64), "9223372036854775808", 0, 0 },
+	/* outside an extensible root: unconstrained (X.691 13.1), 9 octets */
+	{ T(XS64), "9223372036854775808",
+	  "8480400000000000000000", "8009008000000000000000" },
 	{ T(N32), "0", "00000000", "0000" },
 	{ T(N32), "1", "00000001", "0001" },
 	{ T(N32), "2147483647", "7fffffff", "c07fffffff" },

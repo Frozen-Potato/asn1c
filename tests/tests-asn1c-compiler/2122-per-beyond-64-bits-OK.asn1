@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- A value beyond 64 bits of an INTEGER held as INTEGER_t, outside an
+-- extensible constraint whose bounds fit in 64 bits, is encoded as an
+-- unconstrained integer in UPER and APER (X.691 13.1; KNOWN-ISSUES row 733).
+
+ModuleBeyond2122
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2122 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Small ::= INTEGER (0..7, ...)
+	Signed ::= INTEGER (-5..5, ...)
+	Wide ::= INTEGER (0..18446744073709551615, ...)
+	Semi ::= INTEGER (0..MAX, ...)
+	Above ::= INTEGER (-5..MAX, ...)
+	One ::= INTEGER (3, ...)
+	Closed ::= INTEGER (0..7)
+
+END

@@ -1,0 +1,59 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 740: a value written in the body of a parameterized object
+-- set as an actual parameter of a nested set means the value of the module
+-- which wrote it (X.683 9.8); a dummy passed on keeps the value of the module
+-- of the use.
+ModuleNestedActualInPSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2119 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL FROM ModuleNestedActualInPSetLeaf
+		PSet{}, DSet{} FROM ModuleNestedActualInPSetMid;
+
+	red INTEGER ::= 9
+
+	-- the types with the values written out
+	W ::= SEQUENCE {
+		a INTEGER DEFAULT 7,
+		b SEQUENCE OF INTEGER DEFAULT { 7 },
+		c INTEGER (7..100) OPTIONAL
+	}
+	V ::= SEQUENCE {
+		a INTEGER DEFAULT 9,
+		b SEQUENCE OF INTEGER DEFAULT { 9 },
+		c INTEGER (9..100) OPTIONAL
+	}
+
+	Set CL ::= { PSet{1} | DSet{2, red} }
+
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+END
+
+ModuleNestedActualInPSetMid DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, QSet{} FROM ModuleNestedActualInPSetLeaf;
+
+	red INTEGER ::= 7
+
+	PSet{INTEGER:n} CL ::= { QSet{n, red} }
+	DSet{INTEGER:n, INTEGER:d} CL ::= { QSet{n, d} }
+END
+
+ModuleNestedActualInPSetLeaf DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	red INTEGER ::= 5
+
+	QSet{INTEGER:n, INTEGER:q} CL ::= { RSet{n, q} }
+	RSet{INTEGER:n, INTEGER:r} CL ::= { { ID n TYPE SEQUENCE {
+		a INTEGER DEFAULT r,
+		b SEQUENCE OF INTEGER DEFAULT { r },
+		c INTEGER (r..100) OPTIONAL } } }
+END

@@ -125,6 +125,43 @@
       KNOWN-ISSUES row 596), and with -fwide-types a value of REAL (0 | WITH
       COMPONENTS { ..., base (10) }) as a number (X.697 23.3, A.4; row 751).
       ENCODINGS CHANGE (JER). Tests: check-2114, check-2115.
+    * Fixed: asn1fix: names in the body of a parameterized information object
+      set of another module mean the value of the module which wrote the body,
+      not of the one which uses the set (X.683 9.8), also as the number of a
+      named number, named bit or enumerator (KNOWN-ISSUES row 738), in the
+      setting of a value field, which selects the object of a table constraint
+      (row 739), and as an actual parameter of a nested parameterized set (row
+      740). ENCODINGS CHANGE where the modules define the name differently, see
+      UPGRADING. Tests: check-2117, check-2118, check-2119.
+    * Fixed: C: the UPER and APER decoders answered RC_WMORE to a length of 0 of
+      an ENUMERATED or CHOICE extension index or of an extension bitmap, and
+      to a fragment count outside 1..4 in any length determinant; they answer
+      RC_FAIL (X.691 11.3.6, 11.6.2, 11.9.3; KNOWN-ISSUES row 723). uper_get_length(),
+      aper_get_length(), the normally small readers and uper_open_type_skip(),
+      aper_open_type_skip() return ASN__PER_BAD_NUMBER (-2) for such octets,
+      -1 still for input that ends. Test: check-2125.
+    * Fixed: C: the UPER and APER encoders refused an INTEGER_t beyond 64 bits
+      outside an extensible constraint whose bounds fit 64 bits; it is encoded
+      as an unconstrained integer (X.691 13.1; KNOWN-ISSUES row 733). Test:
+      check-2122.
+    * Fixed: C: the DER encoder refused a type with four tags or more; there is
+      no limit now (X.690 8.14; KNOWN-ISSUES row 734). Test: check-2123.
+    * Changed: C: the OER decoder refuses an open type which has octets left
+      after the value of the contained type (X.696 30; KNOWN-ISSUES row 736).
+      Extension additions of a later version are skipped as before. Test:
+      check-2124.
+    * Fixed: C: the UPER and APER encoders wrote an unconstrained INTEGER_t with
+      the redundant leading octets of its buffer (00 01 as 02 00 01); they
+      write the minimum number of octets (X.691 11.4.6, 11.8.3; KNOWN-ISSUES
+      row 757). ENCODINGS CHANGE for such values, see UPGRADING. Test:
+      check-2126.
+    * Fixed: C: a REAL component which a WITH COMPONENTS or WITH COMPONENT
+      constraint of the type holding it (written in place) leaves values of one
+      base only is encoded and read in that base: base 10 by DER, PER and OER
+      for a C float or double (X.690 8.5.4), base 2 for the XER and JER input
+      of a REAL_t (X.680 21.8). ENCODINGS CHANGE, see UPGRADING. Constraints on
+      a reference to a named type are still not followed (KNOWN-ISSUES row 575,
+      partly fixed). Tests: check-2130 to check-2134.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

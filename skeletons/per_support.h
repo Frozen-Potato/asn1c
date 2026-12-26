@@ -69,6 +69,14 @@ int asn__per_zero_bits_take(asn_per_data_t *pd, size_t n);
     asn_get_many_bits(data, dst, align, bits)
 
 /*
+ * The uper_get_*() and aper_get_*() readers of numbers below return -1 when
+ * the input ends, and ASN__PER_BAD_NUMBER for octets which are no number
+ * whatever follows them (a length of 0, a fragment count outside 1..4), or a
+ * number beyond what they can return.
+ */
+#define ASN__PER_BAD_NUMBER (-2)
+
+/*
  * X.691 (08/2015) #11.9 "General rules for encoding a length determinant"
  * Get the length "n" from the Unaligned PER stream.
  */

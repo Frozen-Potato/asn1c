@@ -1,0 +1,17 @@
+
+-- OK: Everything is fine
+
+-- UPER and APER write an unconstrained INTEGER in the minimum number of
+-- octets (X.691 11.4.6, 11.8.3), whatever the octets of the INTEGER_t
+-- (KNOWN-ISSUES row 757).
+
+ModuleMinimumOctets2126
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2126 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	I ::= INTEGER
+	X ::= INTEGER (0..7, ...)
+
+END

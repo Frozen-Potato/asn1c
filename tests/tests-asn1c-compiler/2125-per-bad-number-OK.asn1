@@ -1,0 +1,25 @@
+
+-- OK: Everything is fine
+
+-- UPER and APER: a length of 0, or a fragment count outside 1..4, where a
+-- number is expected is an error, not the end of the input (X.691 11.3.6,
+-- 11.6.2, 11.9.3.8; KNOWN-ISSUES row 723).
+
+ModuleBadNumber2125
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2125 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	E ::= ENUMERATED { a, b, ... }
+	C ::= CHOICE { a NULL, b BOOLEAN, ..., c INTEGER }
+	S ::= SEQUENCE { a BOOLEAN, ... }
+	T ::= SET { a [0] BOOLEAN, ... }
+	I ::= INTEGER
+	M ::= INTEGER (0..MAX)
+	O ::= OCTET STRING
+	B ::= BIT STRING
+	L ::= SEQUENCE OF BOOLEAN
+	N ::= SEQUENCE (SIZE (0..100000)) OF BOOLEAN
+
+END

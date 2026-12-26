@@ -272,6 +272,7 @@ wire_get_integer(struct time_wire *w, INTEGER_t *out, int positive) {
         do {
             ssize_t n = uper_get_length(w->pd, -1, 0, &repeat);
             uint8_t *buf;
+            if(n == ASN__PER_BAD_NUMBER) return wire_failed(w, RC_FAIL);
             if(n < 0) return wire_failed(w, RC_WMORE);
             if(n == 0) break;
             if((size_t)n > SIZE_MAX - out->size) return -1;

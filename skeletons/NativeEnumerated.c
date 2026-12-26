@@ -141,6 +141,8 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		 * X.691, #10.6: normally small non-negative whole number;
 		 */
 		value = uper_get_nsnnwn(pd);
+		if(value == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		value += specs->extension - 1;
 		if(value >= specs->map_count)
@@ -278,6 +280,8 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		 * X.691, #10.6: normally small non-negative whole number;
 		 */
 		value = aper_get_nsnnwn_ext(pd);
+		if(value == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		value += specs->extension - 1;
 		if(value >= specs->map_count)

@@ -631,9 +631,7 @@ open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         if(slot && !open_type_member(elm, sptr, &memb_ptr, slot)) {
             ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
         }
-        if(uper_open_type_skip(opt_codec_ctx, pd)) {
-            ASN__PER_STARVED(opt_codec_ctx, td, pd);
-        }
+        ASN__PER_SKIP_CHECK(uper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
         rv.code = RC_OK;
         rv.consumed = 0;
         return rv;
@@ -753,9 +751,7 @@ open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         if(slot && !open_type_member(elm, sptr, &memb_ptr, slot)) {
             ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_OTHER, td, pd);
         }
-        if(aper_open_type_skip(opt_codec_ctx, pd)) {
-            ASN__PER_STARVED(opt_codec_ctx, td, pd);
-        }
+        ASN__PER_SKIP_CHECK(aper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
         rv.code = RC_OK;
         rv.consumed = 0;
         return rv;

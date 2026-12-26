@@ -118,15 +118,14 @@ bv_set_module(asn1p_ref_t *ref) {
  * the module of the body.
  */
 static void
-body_value_reference(arg_t *arg, asn1p_expr_t *expr, asn1p_ref_t *ref) {
+bv_typed_reference(asn1p_expr_t *type_expr, asn1p_ref_t *ref) {
 	const size_t len = strlen(ASN1F_BODY_VALUE);
-	asn1p_expr_t *type_expr, *m;
+	asn1p_expr_t *m;
 
 	if(ref->comp_count != 2
 	   || strncmp(ref->components[0].name, ASN1F_BODY_VALUE, len))
 		return;
 
-	type_expr = asn1f_find_terminal_type(arg, expr);
 	if(type_expr && (type_expr->expr_type == ASN_BASIC_INTEGER
 			 || type_expr->expr_type == ASN_BASIC_ENUMERATED)) {
 		TQ_FOR(m, &(type_expr->members), next) {
@@ -141,6 +140,14 @@ body_value_reference(arg_t *arg, asn1p_expr_t *expr, asn1p_ref_t *ref) {
 	}
 
 	bv_set_module(ref);
+}
+
+static void
+body_value_reference(arg_t *arg, asn1p_expr_t *expr, asn1p_ref_t *ref) {
+	if(ref->comp_count == 2
+	   && !strncmp(ref->components[0].name, ASN1F_BODY_VALUE,
+		       strlen(ASN1F_BODY_VALUE)))
+		bv_typed_reference(asn1f_find_terminal_type(arg, expr), ref);
 }
 
 /*
@@ -736,6 +743,61 @@ bv_value(arg_t *arg, asn1p_expr_t *te, asn1p_value_t *v, int depth) {
 			v->source_text = NULL;
 		}
 	}
+}
+
+/*
+ * In a type: the value of a named number or named bit and a value name in a
+ * constraint are references, so a mark is just the module of the name.
+ * DEFAULT values are resolved with their types (asn1f_resolve_body_values()).
+ */
+static void
+bv_set_value(asn1p_value_t *v) {
+	if(!v) return;
+	if(v->type == ATV_REFERENCED) {
+		asn1p_ref_t *ref = v->value.reference;
+		if(ref->comp_count == 2
+		   && !strncmp(ref->components[0].name, ASN1F_BODY_VALUE,
+			       strlen(ASN1F_BODY_VALUE)))
+			bv_set_module(ref);
+	} else if(v->type == ATV_TYPE) {
+		asn1f_set_body_modules(v->value.v_type);
+	} else if(v->type == ATV_UNPARSED && v->value.string.buf
+		  && strstr((char *)v->value.string.buf, ASN1F_BODY_VALUE)) {
+		bv_unmark((char *)v->value.string.buf);
+		v->value.string.size = strlen((char *)v->value.string.buf);
+	}
+}
+
+static void
+bv_set_constraint(asn1p_constraint_t *ct) {
+	size_t i;
+	if(!ct) return;
+	bv_set_value(ct->containedSubtype);
+	bv_set_value(ct->value);
+	bv_set_value(ct->range_start);
+	bv_set_value(ct->range_stop);
+	for(i = 0; i < ct->el_count; i++)
+		bv_set_constraint(ct->elements[i]);
+}
+
+void
+asn1f_set_body_modules(asn1p_expr_t *expr) {
+	asn1p_expr_t *m;
+	if(expr->expr_type == A1TC_UNIVERVAL)
+		bv_set_value(expr->value);
+	bv_set_constraint(expr->constraints);
+	TQ_FOR(m, &(expr->members), next)
+		asn1f_set_body_modules(m);
+}
+
+int
+asn1f_resolve_body_setting(arg_t *arg, asn1p_expr_t *type, asn1p_value_t *v) {
+	if(!v) return 0;
+	if(v->type == ATV_REFERENCED)
+		bv_typed_reference(bv_terminal(arg, type), v->value.reference);
+	else
+		bv_value(arg, type, v, 0);
+	return 0;
 }
 
 int

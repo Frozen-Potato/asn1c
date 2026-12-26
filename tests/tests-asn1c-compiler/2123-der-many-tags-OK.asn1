@@ -1,0 +1,64 @@
+
+-- OK: Everything is fine
+
+-- DER and BER of types with four tags and more: X.690 8.14 has no limit
+-- (KNOWN-ISSUES row 734).
+
+ModuleManyTags2123
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2123 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	Int2 ::= [4] INTEGER
+	Int1 ::= [3] Int2
+	Three ::= [2] Int1
+
+	Four3 ::= [5] INTEGER
+	Four2 ::= [4] Four3
+	Four1 ::= [3] Four2
+	Four ::= [2] Four1
+
+	N9 ::= [9] INTEGER
+	N8 ::= [8] N9
+	N7 ::= [7] N8
+	N6 ::= [6] N7
+	N5 ::= [5] N6
+	N4 ::= [4] N5
+	N3 ::= [3] N4
+	N2 ::= [2] N3
+	Nine ::= [1] N2
+	Imp ::= [20] IMPLICIT Nine
+	Over ::= [21] Four
+
+	R3 ::= [5] REAL
+	R2 ::= [4] R3
+	R1 ::= [3] R2
+	Real ::= [2] R1
+	O3 ::= [5] OCTET STRING
+	O2 ::= [4] O3
+	O1 ::= [3] O2
+	Octets ::= [2] O1
+	B3 ::= [5] BIT STRING
+	B2 ::= [4] B3
+	B1 ::= [3] B2
+	Bits ::= [2] B1
+	Q3 ::= [5] SEQUENCE { a [10] Four, b [11] IMPLICIT Four }
+	Q2 ::= [4] Q3
+	Q1 ::= [3] Q2
+	Seq ::= [2] Q1
+	U3 ::= [5] SET { a [10] BOOLEAN }
+	U2 ::= [4] U3
+	U1 ::= [3] U2
+	Set ::= [2] U1
+	L3 ::= [5] SEQUENCE OF Four
+	L2 ::= [4] L3
+	L1 ::= [3] L2
+	List ::= [2] L1
+	P4 ::= [6] CHOICE { x [0] Four, y [1] BOOLEAN }
+	P3 ::= [5] P4
+	P2 ::= [4] P3
+	P1 ::= [3] P2
+	Pick ::= [2] P1
+
+END

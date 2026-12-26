@@ -1442,6 +1442,8 @@ INTEGER_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 		/* Get the PER length */
 		len = uper_get_length(pd, -1, 0, &repeat);
+		if(len == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(len < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 
 		p = REALLOC(st->buf, st->size + len + 1);
@@ -1517,10 +1519,14 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 				inext = 1;
 			} else if(ct->range_bits >= 0
 			          && asn_INTEGER2uint64(st, &uval)) {
-				ASN__ENCODE_FAILED;
+				/* Beyond 64 bits: outside the root (X.691 13.1) */
+				if(!(ct->flags & APC_EXTENSIBLE))
+					ASN__ENCODE_FAILED;
+				uval = 0;
+				inext = 1;
 			}
 			/* Check proper range */
-			if(ct->range_bits >= 0) {
+			if(ct->range_bits >= 0 && !inext) {
 				if(uval < (asn_uint_t)ct->lower_bound
 				|| uval > (asn_uint_t)ct->upper_bound)
 					inext = 1;
@@ -1538,10 +1544,14 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 			 * which is not PER-visible, X.691 10.3.4) the octets
 			 * are written as they are, of any length.
 			 */
-			if(ct->range_bits >= 0 && asn_INTEGER2int64(st, &value))
-				ASN__ENCODE_FAILED;
+			if(ct->range_bits >= 0 && asn_INTEGER2int64(st, &value)) {
+				/* Beyond 64 bits: outside the root (X.691 13.1) */
+				if(!(ct->flags & APC_EXTENSIBLE))
+					ASN__ENCODE_FAILED;
+				inext = 1;
+			}
 			/* Check proper range */
-			if(ct->range_bits >= 0) {
+			if(ct->range_bits >= 0 && !inext) {
 				if(value < ct->lower_bound
 				|| value > ct->upper_bound)
 					inext = 1;
@@ -1587,6 +1597,9 @@ INTEGER_encode_uper(const asn_TYPE_descriptor_t *td,
 	} else {
 		buf = st->buf;
 		end = st->buf + st->size;
+		/* X.691 11.8.3, 11.4.6: the minimum number of octets */
+		while(INTEGER__redundant_octet(buf, (size_t)(end - buf)))
+			buf++;
 	}
 	for(; buf < end;) {
         int need_eom = 0;
@@ -1723,6 +1736,8 @@ INTEGER_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 
 		/* Get the PER length */
 		len = aper_get_length(pd, -1, -1, &repeat);
+		if(len == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(len < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 
 		p = REALLOC(st->buf, st->size + len + 1);
@@ -1797,10 +1812,14 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 				inext = 1;
 			} else if(ct->range_bits >= 0
 			          && asn_INTEGER2uint64(st, &uval)) {
-				ASN__ENCODE_FAILED;
+				/* Beyond 64 bits: outside the root (X.691 13.1) */
+				if(!(ct->flags & APC_EXTENSIBLE))
+					ASN__ENCODE_FAILED;
+				uval = 0;
+				inext = 1;
 			}
 			/* Check proper range */
-			if(ct->range_bits >= 0) {
+			if(ct->range_bits >= 0 && !inext) {
 				if(uval < (asn_uint_t)ct->lower_bound
 				        || uval > (asn_uint_t)ct->upper_bound)
 					inext = 1;
@@ -1812,10 +1831,14 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 			value = (asn_int_t)uval;
 		} else {
 			/* as in INTEGER_encode_uper(): no number without a range */
-			if(ct->range_bits >= 0 && asn_INTEGER2int64(st, &value))
-				ASN__ENCODE_FAILED;
+			if(ct->range_bits >= 0 && asn_INTEGER2int64(st, &value)) {
+				/* Beyond 64 bits: outside the root (X.691 13.1) */
+				if(!(ct->flags & APC_EXTENSIBLE))
+					ASN__ENCODE_FAILED;
+				inext = 1;
+			}
 			/* Check proper range */
-			if(ct->range_bits >= 0) {
+			if(ct->range_bits >= 0 && !inext) {
 				if(value < ct->lower_bound
 				        || value > ct->upper_bound)
 					inext = 1;
@@ -1908,6 +1931,9 @@ INTEGER_encode_aper(const asn_TYPE_descriptor_t *td,
 	} else {
 		buf = st->buf;
 		end = st->buf + st->size;
+		/* X.691 11.8.3, 11.4.6: the minimum number of octets */
+		while(INTEGER__redundant_octet(buf, (size_t)(end - buf)))
+			buf++;
 	}
 	for(; buf < end;) {
 		ssize_t mayEncode = aper_put_length(po, -1, end - buf);

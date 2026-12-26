@@ -1127,6 +1127,8 @@ CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(specs->ext_start == -1)
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		value = uper_get_nsnnwn(pd);
+		if(value == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(_known_count(td) < (unsigned)specs->ext_start
 		   || (unsigned)value >= _known_count(td) - (unsigned)specs->ext_start) {
@@ -1148,8 +1150,7 @@ CHOICE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 					_set_unknown_index(td, st, value);
 				return rv;
 			}
-			if(uper_open_type_skip(opt_codec_ctx, pd))
-				ASN__PER_STARVED(opt_codec_ctx, td, pd);
+			ASN__PER_SKIP_CHECK(uper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
 			rv.code = RC_OK;
 			rv.consumed = 0;
 			return rv;
@@ -1365,6 +1366,8 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		if(specs->ext_start == -1)
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_UNSUPPORTED, td, pd);
 		value = aper_get_nsnnwn_ext(pd);
+		if(value == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(_known_count(td) < (unsigned)specs->ext_start
 		   || (unsigned)value >= _known_count(td) - (unsigned)specs->ext_start) {
@@ -1383,8 +1386,7 @@ CHOICE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 					_set_unknown_index(td, st, value);
 				return rv;
 			}
-			if(aper_open_type_skip(opt_codec_ctx, pd))
-				ASN__PER_STARVED(opt_codec_ctx, td, pd);
+			ASN__PER_SKIP_CHECK(aper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
 			rv.code = RC_OK;
 			rv.consumed = 0;
 			return rv;

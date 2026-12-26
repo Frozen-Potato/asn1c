@@ -131,4 +131,7 @@ int asn1f_time_in_subtype(const asn1p_constraint_t *ct, asn_time_kind_e kind,
 int asn1f_standard_type_unused(asn1p_t *asn, asn1p_module_t *mod,
                                const asn1p_expr_t *expr);
 void asn1f_mark_unused_standard_types(asn1p_t *asn);
+/* A [[ ]] extension addition group, before and after the compiler names it */
+int asn1f_is_ext_group(const asn1p_expr_t *v);
+
 #endif	/* ASN1FIX_EXPORT_H */

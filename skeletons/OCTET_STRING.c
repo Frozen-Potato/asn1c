@@ -1704,6 +1704,8 @@ OCTET_STRING_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		/* Get the PER length */
 		raw_len = uper_get_length(pd, csiz->effective_bits, csiz->lower_bound,
 		                          &repeat);
+		if(raw_len == ASN__PER_BAD_NUMBER)
+		    RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 		if(raw_len < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 		if(raw_len == 0 && st->buf) break;
 
@@ -2031,6 +2033,8 @@ OCTET_STRING_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			/* X.691 11.9.3.5: "n" itself, whatever "lb" is */
 			raw_len = aper_get_length(pd, -1, -1, &repeat);
 		}
+		if(raw_len == ASN__PER_BAD_NUMBER)
+		    RETURN_DIAG(ASN_DDR_LENGTH, RC_FAIL);
 		if(raw_len < 0) RETURN_DIAG(ASN_DDR_TRUNCATED, RC_WMORE);
 
 		ASN_DEBUG("Got PER length eb %ld, len %ld, %s (%s)",

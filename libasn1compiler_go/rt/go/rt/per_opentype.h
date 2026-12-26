@@ -37,6 +37,18 @@ int aper_open_type_put(const asn_TYPE_descriptor_t *td,
                        const asn_per_constraints_t *constraints,
                        const void *sptr, asn_per_outp_t *po);
 
+/*
+ * The open type skippers return 0, -1 when the input ends, and
+ * ASN__PER_BAD_NUMBER for a length which no input can complete.
+ */
+#define ASN__PER_SKIP_CHECK(skip, ctx, td, pd)                  \
+    do {                                                        \
+        int skipped_ = (skip);                                  \
+        if(skipped_ == ASN__PER_BAD_NUMBER)                     \
+            ASN__PER_FAILED(ctx, ASN_DDR_LENGTH, td, pd);       \
+        if(skipped_) ASN__PER_STARVED(ctx, td, pd);             \
+    } while(0)
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,0 +1,52 @@
+
+-- OK: Everything is fine
+
+-- OER: the octets of an open type are the encoding of the contained value
+-- (X.696 30), so none may be left after it (KNOWN-ISSUES row 736), and a
+-- later version of an extensible type is still read, as an earlier one is.
+-- Types ending in 1 are the earlier version of those ending in 2.
+
+ModuleOpenTypeEnd2124
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2124 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	E1 ::= ENUMERATED { a, ... }
+	E2 ::= ENUMERATED { a, ..., b, c(200), d(70000) }
+
+	C1 ::= CHOICE { x BOOLEAN, ... }
+	C2 ::= CHOICE { x BOOLEAN, ..., y INTEGER, z S2 }
+
+	I1 ::= SEQUENCE { a INTEGER (0..7, ...), s OCTET STRING (SIZE (1, ...)) }
+	I2 ::= SEQUENCE { a INTEGER (0..7, ..., 8..100000),
+		s OCTET STRING (SIZE (1, ..., 2..300)) }
+
+	S1 ::= SEQUENCE { a BOOLEAN, ... }
+	S2 ::= SEQUENCE { a BOOLEAN, ..., b INTEGER, [[ c BOOLEAN,
+		d OCTET STRING OPTIONAL ]], e S2 OPTIONAL, f NULL OPTIONAL,
+		g BOOLEAN OPTIONAL, h BOOLEAN OPTIONAL, i BOOLEAN OPTIONAL,
+		j BOOLEAN OPTIONAL, k BOOLEAN OPTIONAL, l INTEGER OPTIONAL }
+
+	T1 ::= SET { a [0] BOOLEAN, ... }
+	T2 ::= SET { a [0] BOOLEAN, ..., b [1] INTEGER, c [2] S2 OPTIONAL }
+
+	K1 ::= CHOICE { n NULL, ..., s S1, e E1, c C1, i I1, t T1,
+		l SEQUENCE OF S1 }
+	K2 ::= CHOICE { n NULL, ..., s S2, e E2, c C2, i I2, t T2,
+		l SEQUENCE OF S2 }
+
+	H1 ::= SEQUENCE { h BOOLEAN, ..., s S1, e E1, c C1, i I1, t T1,
+		[[ g S1, l SEQUENCE OF C1 ]] }
+	H2 ::= SEQUENCE { h BOOLEAN, ..., s S2, e E2, c C2, i I2, t T2,
+		[[ g S2, l SEQUENCE OF C2 ]], m BOOLEAN OPTIONAL,
+		z S2 OPTIONAL }
+
+	OB ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &Type BY &id }
+	Set1 OB ::= { { S1 BY 1 } | { C1 BY 2 }, ... }
+	Set2 OB ::= { { S2 BY 1 } | { C2 BY 2 }, ... }
+	P1 ::= SEQUENCE { id OB.&id ({Set1}), v OB.&Type ({Set1}{@id}), ... }
+	P2 ::= SEQUENCE { id OB.&id ({Set2}), v OB.&Type ({Set2}{@id}), ...,
+		w BOOLEAN }
+
+END

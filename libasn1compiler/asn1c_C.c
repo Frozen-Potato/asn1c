@@ -87,6 +87,9 @@ static int emit_member_PER_constraints(arg_t *arg, asn1p_expr_t *expr, const cha
 static int emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const char *pfx);
 static int jer_fixed_bit_string_size(arg_t *arg, asn1p_expr_t *expr, long long *size);
 static int jer_real_base_flag(arg_t *arg, asn1p_expr_t *expr);
+static const asn1p_constraint_t *real_base_ct(const asn1p_expr_t *expr);
+static int real_constraint_base2_only(arg_t *arg, asn1p_expr_t *expr,
+		const asn1p_constraint_t *ct);
 static int is_object_cell_type(const asn1p_expr_t *expr);
 static int emit_member_table(arg_t *arg, asn1p_expr_t *expr,
                              asn1c_ioc_table_and_objset_t *);
@@ -1542,10 +1545,12 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		    && asn1c_REAL_storage(arg, fe) == RL_FITS_FLOAT32)
 		|| asn1c_inline_real_base(arg, fe)
 		/* the member's own constraint (CL.&real (...)) */
-		|| (fe->expr_type == ASN_BASIC_REAL && memb->constraints
+		|| (fe->expr_type == ASN_BASIC_REAL
+		    && (memb->constraints || memb->outer_real_constraints)
 		    && (asn1c_real_base10(arg, memb)
 			|| ((arg->flags & A1C_USE_WIDE_TYPES)
-			    && real_type_base2_only(arg, memb))))
+			    && real_constraint_base2_only(arg, memb,
+				real_base_ct(memb)))))
 		|| asn1c_inline_named_bits_padded(arg, fe)
 		/* predefined in PER and OER, by the class or by the member */
 		|| asn1c_inline_predefined(arg, fe)
@@ -3140,6 +3145,15 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		 */
 		/* A member or element CL.&real with a constraint of its own that
 		 * leaves base 10 only: its copy of the type has that too */
+		if(extract->expr_type == ASN_BASIC_REAL
+		   && arg->expr->outer_real_constraints) {
+			extract->outer_real_constraints = asn1p_constraint_clone(
+				arg->expr->outer_real_constraints);
+			if(!extract->outer_real_constraints) {
+				asn1p_expr_free(extract);
+				return -1;
+			}
+		}
 		if((!arg->embed || (extract->expr_type == ASN_BASIC_REAL
 				    && arg->expr->constraints
 				    && (asn1c_real_base10(arg, arg->expr)
@@ -4575,7 +4589,8 @@ real_constraint_extensible(const asn1p_constraint_t *ct) {
  * values is not judged.
  */
 static int
-real_base2_only(arg_t *arg, asn1p_expr_t *expr, const asn1cnst_real_set_t *rs) {
+real_base2_only(arg_t *arg, asn1p_expr_t *expr, const asn1p_constraint_t *ct,
+		const asn1cnst_real_set_t *rs) {
 	int b;
 
 	if(!(arg->flags & A1C_USE_WIDE_TYPES))
@@ -4590,20 +4605,36 @@ real_base2_only(arg_t *arg, asn1p_expr_t *expr, const asn1cnst_real_set_t *rs) {
 		if(b == rs->n_boxes)
 			return 1;
 	}
-	return !real_constraint_extensible(expr->combined_constraints)
-		&& real_part_base(arg, expr->combined_constraints,
-			ASN1CNST_REAL_BASE2, 0) == 2;
+	return !real_constraint_extensible(ct)
+		&& real_part_base(arg, ct, ASN1CNST_REAL_BASE2, 0) == 2;
 }
 
-int
-real_type_base2_only(arg_t *arg, asn1p_expr_t *expr) {
+/*
+ * The constraint that fixes the base of a REAL: its own, or with those of the
+ * types that hold it.
+ */
+static const asn1p_constraint_t *
+real_base_ct(const asn1p_expr_t *expr) {
+	return expr->outer_real_constraints
+		? expr->outer_real_constraints : expr->combined_constraints;
+}
+
+static int
+real_constraint_base2_only(arg_t *arg, asn1p_expr_t *expr,
+		const asn1p_constraint_t *ct) {
 	asn1cnst_real_set_t real_set;
 
-	if(!expr->combined_constraints
-	   || expr_get_type(arg, expr) != ASN_BASIC_REAL)
+	if(!ct || expr_get_type(arg, expr) != ASN_BASIC_REAL)
 		return 0;
-	asn1constraint_real_set(expr->combined_constraints, &real_set);
-	return real_base2_only(arg, expr, &real_set);
+	asn1constraint_real_set(ct, &real_set);
+	return real_base2_only(arg, expr, ct, &real_set);
+}
+
+/* By its own constraint: what its value notation (a DEFAULT) goes by */
+int
+real_type_base2_only(arg_t *arg, asn1p_expr_t *expr) {
+	return real_constraint_base2_only(arg, expr,
+		expr->combined_constraints);
 }
 
 /* Whether a part of a REAL's constraint has all the values of one base. */
@@ -4825,7 +4856,7 @@ real_value_in_base2(arg_t *arg, double d) {
  */
 int
 asn1c_real_base10(arg_t *arg, asn1p_expr_t *expr) {
-	if(!expr->combined_constraints
+	if(!real_base_ct(expr)
 	   || expr_get_type(arg, expr) != ASN_BASIC_REAL)
 		return 0;
 	/* (a float is chosen for base 2 values only) */
@@ -4839,7 +4870,7 @@ asn1c_real_base10(arg_t *arg, asn1p_expr_t *expr) {
 	default:
 		break;
 	}
-	return real_part_base(arg, expr->combined_constraints,
+	return real_part_base(arg, real_base_ct(expr),
 			ASN1CNST_REAL_BASE10, 1) == 2;
 }
 
@@ -4856,9 +4887,10 @@ asn1c_inline_real_base(arg_t *arg, asn1p_expr_t *expr) {
 	int base2 = 0;
 
 	if(!asn1c_real_base10(arg, expr)) {
-		if(!(arg->flags & A1C_USE_WIDE_TYPES) || !expr->constraints
+		if(!(arg->flags & A1C_USE_WIDE_TYPES)
+		   || (!expr->constraints && !expr->outer_real_constraints)
 		   || expr_get_type(arg, expr) != ASN_BASIC_REAL
-		   || !real_type_base2_only(arg, expr))
+		   || !real_constraint_base2_only(arg, expr, real_base_ct(expr)))
 			return 0;
 		base2 = 1;
 	}
@@ -4866,7 +4898,8 @@ asn1c_inline_real_base(arg_t *arg, asn1p_expr_t *expr) {
 		asn1p_expr_t *term;
 		asn1p_ref_t *ref = expr->reference;
 		/* (C.&Type members are copies of the field's type) */
-		if(!expr->constraints || !ref || !ref->comp_count
+		if((!expr->constraints && !expr->outer_real_constraints)
+		   || !ref || !ref->comp_count
 		   || ref->components[ref->comp_count - 1].name[0] == '&')
 			return 0;
 		if(base2) {
@@ -4881,6 +4914,373 @@ asn1c_inline_real_base(arg_t *arg, asn1p_expr_t *expr) {
 		return term && term->expr_type == ASN_BASIC_REAL;
 	}
 	return expr->expr_type == ASN_BASIC_REAL;
+}
+
+/*
+ * X.680 51.8: an inner type constraint of a SEQUENCE, SET or CHOICE, or of a
+ * list, may leave a REAL component values of one base only, which its encoding
+ * then has (X.690 8.5.4, X.691 15.1). The constraints are followed down
+ * through the types written in place, and such a component gets them
+ * (outer_real_constraints). A type that is referred to by name has its member
+ * table and descriptor shared by all who name it, and is left as it is.
+ */
+
+/* Constraints that all hold */
+typedef struct {
+	const asn1p_constraint_t **ct;
+	size_t n, size;
+} real_parts_t;
+
+/* The nodes made while following the constraints down */
+typedef struct {
+	asn1p_constraint_t **ct;
+	size_t n, size;
+} real_pool_t;
+
+static void
+real_parts_add(real_parts_t *p, const asn1p_constraint_t *ct) {
+	if(p->n == p->size) {
+		p->size = p->size ? 2 * p->size : 4;
+		p->ct = realloc(p->ct, p->size * sizeof(*p->ct));
+		if(!p->ct) abort();
+	}
+	p->ct[p->n++] = ct;
+}
+
+/* The parts of a serial application or an intersection */
+static void
+real_parts_flatten(real_parts_t *p, const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct || ct->type == ACT_EL_EXT)
+		return;
+	if(ct->type == ACT_CA_SET || ct->type == ACT_CA_INT
+	   || ((ct->type == ACT_CA_CSV || ct->type == ACT_CA_UNI)
+	       && ct->el_count == 1)) {
+		for(i = 0; i < ct->el_count; i++)
+			real_parts_flatten(p, ct->elements[i]);
+		return;
+	}
+	real_parts_add(p, ct);
+}
+
+static asn1p_constraint_t *
+real_node(const asn1p_constraint_t *origin, enum asn1p_constraint_type_e type,
+		const real_parts_t *parts) {
+	asn1p_constraint_t *node = asn1p_constraint_new(origin->_lineno,
+		origin->module);
+	size_t i;
+
+	if(!node) abort();
+	node->type = type;
+	for(i = 0; parts && i < parts->n; i++) {
+		asn1p_constraint_t *c = asn1p_constraint_clone(
+			(asn1p_constraint_t *)(uintptr_t)parts->ct[i]);
+		if(!c || asn1p_constraint_insert(node, c)) abort();
+	}
+	return node;
+}
+
+/* The component whose values are followed down */
+typedef struct {
+	const char *name;	/* NULL: the elements of a list */
+	int choice;		/* an alternative of a CHOICE */
+	int omissible;		/* it can be constrained to be ABSENT */
+} real_comp_t;
+
+static int
+real_named(const asn1p_constraint_t *nc, const char *name) {
+	return nc->type == ACT_EL_VALUE && nc->el_count == 1 && nc->value
+		&& nc->value->type == ATV_REFERENCED
+		&& nc->value->value.reference->comp_count == 1
+		&& !strcmp(nc->value->value.reference->components[0].name,
+			name);
+}
+
+/*
+ * Whether no value the constraint `ct` permits has the component: it is made
+ * ABSENT, by the keyword, by a FullSpecification which does not list it
+ * (X.680 51.8.7), or, in a CHOICE, by another alternative being PRESENT
+ * (51.8.10.2). Such an alternative of a union says nothing against the base.
+ */
+static int
+real_comp_absent(const asn1p_constraint_t *ct, const real_comp_t *comp) {
+	unsigned int i;
+	int full, listed = 0, other = 0, n = 0;
+
+	if(!comp->name)
+		return 0;
+	switch(ct->type) {
+	case ACT_CT_WCOMPS:
+		full = !(ct->el_count && ct->elements[0]->type == ACT_EL_EXT);
+		for(i = 0; i < ct->el_count; i++) {
+			const asn1p_constraint_t *nc = ct->elements[i];
+			if(nc->type == ACT_EL_EXT)
+				continue;
+			if(real_named(nc, comp->name)) {
+				if(nc->presence == ACPRES_ABSENT)
+					return 1;
+				listed = 1;
+			} else if(nc->presence == ACPRES_PRESENT) {
+				other = 1;
+			}
+		}
+		return (comp->choice && other)
+			|| (full && comp->omissible && !listed);
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		for(i = 0; i < ct->el_count; i++)
+			if(real_comp_absent(ct->elements[i], comp))
+				return 1;
+		return 0;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT)
+				continue;
+			if(!real_comp_absent(ct->elements[i], comp))
+				return 0;
+			n++;
+		}
+		return n > 0;
+	case ACT_CA_EXC:
+		return ct->el_count
+			&& real_comp_absent(ct->elements[0], comp);
+	default:
+		return 0;
+	}
+}
+
+/*
+ * What the constraints `in` of a type say of the values of its component
+ * `comp` (WITH COMPONENTS), or of the elements of a list (WITH COMPONENT).
+ * An extension marker of a constraint of the type is kept: the result is as
+ * extensible as the constraint it is taken from.
+ */
+static void
+real_parts_project(const real_parts_t *in, const real_comp_t *comp,
+		real_parts_t *out, real_pool_t *pool) {
+	const char *name = comp->name;
+	size_t k;
+
+	for(k = 0; k < in->n; k++) {
+		const asn1p_constraint_t *ct = in->ct[k];
+		unsigned int i;
+
+		switch(ct->type) {
+		case ACT_CT_WCOMP:
+			if(!name && ct->el_count == 1)
+				real_parts_flatten(out, ct->elements[0]);
+			break;
+		case ACT_CT_WCOMPS:
+			for(i = 0; name && i < ct->el_count; i++) {
+				const asn1p_constraint_t *nc = ct->elements[i];
+				if(real_named(nc, name))
+					real_parts_flatten(out, nc->elements[0]);
+			}
+			break;
+		case ACT_CA_EXC:	/* what follows only removes values */
+			if(ct->el_count) {
+				real_parts_t first = { 0, 0, 0 };
+				real_parts_flatten(&first, ct->elements[0]);
+				real_parts_project(&first, comp, out, pool);
+				free(first.ct);
+			}
+			break;
+		case ACT_CA_UNI:
+		case ACT_CA_CSV: {
+			/* every alternative which has the component must say
+			 * something */
+			asn1p_constraint_t *uni = real_node(ct, ct->type, 0);
+			int alternatives = 0;
+			for(i = 0; i < ct->el_count; i++) {
+				real_parts_t alt = { 0, 0, 0 };
+				real_parts_t got = { 0, 0, 0 };
+				asn1p_constraint_t *node = 0;
+
+				if(ct->elements[i]->type == ACT_EL_EXT) {
+					node = asn1p_constraint_clone(
+						ct->elements[i]);
+					if(!node) abort();
+				} else if(real_comp_absent(ct->elements[i],
+						comp)) {
+					continue;
+				} else {
+					real_parts_flatten(&alt,
+						ct->elements[i]);
+					real_parts_project(&alt, comp, &got,
+						pool);
+					if(got.n) {
+						node = real_node(ct,
+							ACT_CA_SET, &got);
+						alternatives++;
+					}
+					free(alt.ct);
+					free(got.ct);
+					if(!node) break;
+				}
+				if(asn1p_constraint_insert(uni, node))
+					abort();
+			}
+			if(i < ct->el_count || !alternatives) {
+				asn1p_constraint_free(uni);
+				break;
+			}
+			if(pool->n == pool->size) {
+				pool->size = pool->size ? 2 * pool->size : 4;
+				pool->ct = realloc(pool->ct,
+					pool->size * sizeof(*pool->ct));
+				if(!pool->ct) abort();
+			}
+			pool->ct[pool->n++] = uni;
+			real_parts_add(out, uni);
+			break;
+		}
+		default:
+			break;
+		}
+	}
+}
+
+/*
+ * A serial application drops the extension markers and additions of the type
+ * it is applied to (X.680 50.11): remove them from `ct`. Says whether there
+ * were any. The "..." of a PartialSpecification is not one.
+ */
+static int
+real_strip_extensions(asn1p_constraint_t *ct) {
+	unsigned int i;
+	int stripped = 0;
+
+	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS)
+		return 0;
+	for(i = 0; i < ct->el_count; i++) {
+		if(ct->elements[i]->type == ACT_EL_EXT)
+			break;
+		stripped |= real_strip_extensions(ct->elements[i]);
+	}
+	while(i < ct->el_count) {
+		asn1p_constraint_free(ct->elements[--ct->el_count]);
+		ct->elements[ct->el_count] = 0;
+		stripped = 1;
+	}
+	return stripped;
+}
+
+/* Give a REAL component the constraints `in` if they fix its base */
+static void
+real_mark_component(arg_t *arg, asn1p_expr_t *expr, const real_parts_t *in) {
+	const asn1p_constraint_t *own = expr->combined_constraints;
+	asn1p_constraint_t *all;
+
+	if(!in->n || expr->outer_real_constraints
+	   || expr_get_type(arg, expr) != ASN_BASIC_REAL)
+		return;
+	all = real_node(in->ct[0], ACT_CA_SET, in);
+	if(own) {
+		asn1p_constraint_t *c = asn1p_constraint_clone(
+			(asn1p_constraint_t *)(uintptr_t)own);
+		int extensible;
+
+		if(!c) abort();
+		/* the constraints `in` are applied to the component's type */
+		extensible = real_strip_extensions(c);
+		/* one whose own constraint fixes the base already is left
+		 * alone; an extensible one does not fix base 2 */
+		if(real_part_base(arg, own, ASN1CNST_REAL_BASE10, 1) == 2
+		   || (!extensible && real_part_base(arg, own,
+				ASN1CNST_REAL_BASE2, 0) == 2)) {
+			asn1p_constraint_free(c);
+			asn1p_constraint_free(all);
+			return;
+		}
+		if(asn1p_constraint_insert(all, c)) abort();
+	}
+	if(real_part_base(arg, all, ASN1CNST_REAL_BASE10, 1) == 2
+	   || real_part_base(arg, all, ASN1CNST_REAL_BASE2, 0) == 2)
+		expr->outer_real_constraints = all;
+	else
+		asn1p_constraint_free(all);
+}
+
+static void real_mark_type(arg_t *arg, asn1p_expr_t *expr,
+		const real_parts_t *inherited);
+
+/* The components of `expr`, a type written in place with constraints `all` */
+static void
+real_mark_members(arg_t *arg, asn1p_expr_t *expr, const real_parts_t *all) {
+	asn1p_expr_t *m;
+
+	TQ_FOR(m, &(expr->members), next) {
+		real_parts_t part = { 0, 0, 0 };
+		real_pool_t pool = { 0, 0, 0 };
+		size_t i;
+
+		if(m->expr_type == A1TC_EXTENSIBLE)
+			continue;
+		/* the components of a [[ ]] group are those of the holder */
+		if(asn1f_is_ext_group(m)) {
+			real_mark_members(arg, m, all);
+			continue;
+		}
+		{
+			real_comp_t comp = { 0, 0, 0 };
+			int list = expr->expr_type == ASN_CONSTR_SEQUENCE_OF
+				|| expr->expr_type == ASN_CONSTR_SET_OF;
+
+			if(!list) {
+				comp.name = m->Identifier;
+				comp.choice =
+					expr->expr_type == ASN_CONSTR_CHOICE;
+				/* X.680 51.8.10.1, 51.8.10.2 */
+				comp.omissible = comp.choice
+					|| (m->marker.flags & EM_DEFAULT)
+						== EM_OPTIONAL;
+			}
+			if(list || comp.name)
+				real_parts_project(all, &comp, &part, &pool);
+		}
+		real_mark_component(arg, m, &part);
+		real_mark_type(arg, m, &part);
+		free(part.ct);
+		for(i = 0; i < pool.n; i++)
+			asn1p_constraint_free(pool.ct[i]);
+		free(pool.ct);
+	}
+}
+
+static void
+real_mark_type(arg_t *arg, asn1p_expr_t *expr, const real_parts_t *inherited) {
+	real_parts_t all = { 0, 0, 0 };
+	size_t i;
+
+	if(expr->expr_type != ASN_CONSTR_SEQUENCE
+	   && expr->expr_type != ASN_CONSTR_SET
+	   && expr->expr_type != ASN_CONSTR_CHOICE
+	   && expr->expr_type != ASN_CONSTR_SEQUENCE_OF
+	   && expr->expr_type != ASN_CONSTR_SET_OF)
+		return;
+	real_parts_flatten(&all, expr->combined_constraints);
+	for(i = 0; inherited && i < inherited->n; i++)
+		real_parts_add(&all, inherited->ct[i]);
+	real_mark_members(arg, expr, &all);
+	free(all.ct);
+}
+
+/* One type assignment, or the instances of a parameterized one */
+void
+asn1c_mark_outer_real_base(arg_t *arg, asn1p_expr_t *expr) {
+	int i;
+
+	if(expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF)
+		return;
+	if(expr->lhs_params && expr->spec_index == -1) {
+		for(i = 0; i < expr->specializations.pspecs_count; i++)
+			asn1c_mark_outer_real_base(arg,
+				expr->specializations.pspec[i].my_clone);
+		return;
+	}
+	real_mark_type(arg, expr, 0);
 }
 
 /*
@@ -5008,7 +5408,7 @@ jer_native_base10_boxes(const asn1p_expr_t *expr) {
 	asn1cnst_real_set_t set;
 	int b;
 
-	asn1constraint_real_set(expr->combined_constraints, &set);
+	asn1constraint_real_set(real_base_ct(expr), &set);
 	if(set.universe || set.n_boxes <= 0 || !set.special)
 		return 0;
 	for(b = 0; b < set.n_boxes; b++)
@@ -5022,14 +5422,14 @@ jer_real_base_flag(arg_t *arg, asn1p_expr_t *expr) {
 	asn1cnst_real_set_t real_set;
 	int b, only10 = 1;
 
-	if(!expr->combined_constraints)
+	if(!real_base_ct(expr))
 		return 0;
 	if(expr_get_type(arg, expr) != ASN_BASIC_REAL)
 		return 0;
-	asn1constraint_real_set(expr->combined_constraints, &real_set);
+	asn1constraint_real_set(real_base_ct(expr), &real_set);
 	/* X.680 21.8: a type constrained to base 2 reads a realnumber as the
 	 * base 2 value, which XER decoding of a REAL_t must know */
-	if(real_base2_only(arg, expr, &real_set))
+	if(real_base2_only(arg, expr, real_base_ct(expr), &real_set))
 		return 2;
 	if(real_set.universe || real_set.n_boxes <= 0)
 		return 0;
@@ -11623,7 +12023,8 @@ selector:
     OUT(", ");
 	if(C99_MODE) OUT(".jer_constraints = ");
 	if(jer_has_member_override(arg, expr)
-       || (member_has_constraints(arg, expr) && (jer_fixed_bit_string_size(arg, expr, 0)
+       || ((member_has_constraints(arg, expr) || expr->outer_real_constraints)
+	   && (jer_fixed_bit_string_size(arg, expr, 0)
 				 || jer_real_base_flag(arg, expr)
 				 || jer_has_contents(arg, expr)))) {
 		OUT("&asn_JER_memb_%s_constr_%d",
@@ -11699,6 +12100,7 @@ selector:
 
 	if(!member_has_constraints(arg, expr)) {
         return jer_has_member_override(arg, expr)
+	       || expr->outer_real_constraints
             ? emit_member_JER_constraints(arg, expr, "memb") : 0;
     }
 

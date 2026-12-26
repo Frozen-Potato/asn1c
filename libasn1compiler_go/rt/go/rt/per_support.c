@@ -65,7 +65,7 @@ uper_get_length(asn_per_data_t *pd, int ebits, size_t lower_bound,
     }
     value &= 0x3f; /* this is "m" from X.691, #11.9.3.8 */
     if(value < 1 || value > 4) {
-        return -1; /* Prohibited by #11.9.3.8 */
+        return ASN__PER_BAD_NUMBER; /* Prohibited by #11.9.3.8 */
     }
     *repeat = 1;
     return (16384 * value);
@@ -91,7 +91,9 @@ uper_get_nslength(asn_per_data_t *pd) {
 		int repeat;
 		length = uper_get_length(pd, -1, 0, &repeat);
 		if(length > 0 && !repeat) return length;
-		return -1; /* Error, or do not support >16K extensions */
+		if(length == -1) return -1;
+		/* 0, or we do not support >16K extensions */
+		return ASN__PER_BAD_NUMBER;
 	}
 }
 
@@ -115,7 +117,7 @@ uper_get_nsnnwn(asn_per_data_t *pd) {
 		value |= extra;
 		/* Same octet-count range as uper_put_nsnnwn(): 1..3 */
 		if(value < 1 || value > 3)
-			return -1;
+			return ASN__PER_BAD_NUMBER;
 		return per_get_few_bits(pd, 8 * value);
 	}
 
@@ -366,7 +368,7 @@ aper_get_length(asn_per_data_t *pd, int range, int ebits, int *repeat) {
 	}
 	value &= 63;	/* this is "m" from X.691, #10.9.3.8 */
 	if(value < 1 || value > 4)
-		return -1;
+		return ASN__PER_BAD_NUMBER;
 	*repeat = 1;
 	return (16384 * value);
 }
@@ -386,7 +388,9 @@ aper_get_nslength(asn_per_data_t *pd) {
 		int repeat;
 		length = aper_get_length(pd, -1, -1, &repeat);
 		if(length > 0 && !repeat) return length;
-		return -1; /* Error, or do not support >16K extensions */
+		if(length == -1) return -1;
+		/* 0, or we do not support >16K extensions */
+		return ASN__PER_BAD_NUMBER;
 	}
 }
 
@@ -570,6 +574,7 @@ aper_get_nsnnwn_ext(asn_per_data_t *pd) {
     int repeat = 0;
     /* ebits = -1: unconstrained length determinant (aligns itself) */
     ssize_t len = aper_get_length(pd, -1, -1, &repeat);
-    if(len < 1 || len > 3 || repeat) return -1;
+    if(len == -1) return -1;
+    if(len < 1 || len > 3 || repeat) return ASN__PER_BAD_NUMBER;
     return per_get_few_bits(pd, 8 * (int)len);
 }

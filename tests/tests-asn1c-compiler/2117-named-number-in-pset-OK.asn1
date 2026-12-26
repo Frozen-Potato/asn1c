@@ -1,0 +1,44 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 738: the value of a named number or named bit written as a
+-- reference in the body of a parameterized object set is the value of the
+-- module which wrote the body (X.683 9.8, X.680 19.4, 22.3).
+ModuleNamedNumberInPSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2117 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSet{} FROM ModuleNamedNumberInPSetFar;
+
+	red INTEGER ::= 9
+
+	-- the same type with the numbers written out
+	W ::= SEQUENCE {
+		a INTEGER DEFAULT 7,
+		b BIT STRING { x(7) } DEFAULT { x },
+		c ENUMERATED { y, x(7) } DEFAULT x,
+		d SEQUENCE OF INTEGER DEFAULT { 7 },
+		e INTEGER (0..7) OPTIONAL
+	}
+
+	Set CL ::= { PSet{1} }
+
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+END
+
+ModuleNamedNumberInPSetFar DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	red INTEGER ::= 7
+
+	PSet{INTEGER:n} CL ::= { { ID n TYPE SEQUENCE {
+		a INTEGER { x(red) } DEFAULT x,
+		b BIT STRING { x(red) } DEFAULT { x },
+		c ENUMERATED { y, x(red) } DEFAULT x,
+		d SEQUENCE OF INTEGER { x(red) } DEFAULT { x },
+		e INTEGER { x(red) } (0..x) OPTIONAL } } }
+END

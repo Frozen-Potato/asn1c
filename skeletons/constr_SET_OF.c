@@ -1154,6 +1154,8 @@ SET_OF_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			nelems = uper_get_length(pd, -1, 0, &repeat);
             ASN_DEBUG("Got to decode %" ASN_PRI_SSIZE " elements (eff %d)",
                       nelems, (int)(ct ? ct->effective_bits : -1));
+            if(nelems == ASN__PER_BAD_NUMBER)
+                ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
             if(nelems < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
@@ -1521,6 +1523,8 @@ SET_OF_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			                         ct ? ct->effective_bits : -1, &repeat);
 			ASN_DEBUG("Got to decode %d elements (eff %d)",
 			          (int)nelems, (int)(ct ? ct->effective_bits : -1));
+			if(nelems == ASN__PER_BAD_NUMBER)
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 			if(nelems < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 

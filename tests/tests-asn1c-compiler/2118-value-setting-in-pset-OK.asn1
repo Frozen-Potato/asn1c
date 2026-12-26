@@ -1,0 +1,45 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 739: a value name in the setting of a value field of an
+-- object in the body of a parameterized object set means the value of the
+-- module which wrote the body (X.683 9.8, X.681 11.7). The identifier field
+-- selects the object of the table constraint.
+ModuleValueSettingInPSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2118 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, CLO, PSet{}, OSet{} FROM ModuleValueSettingInPSetFar;
+
+	red INTEGER ::= 9
+	blue INTEGER ::= 8
+	arc INTEGER ::= 9
+
+	Set CL ::= { PSet{1} }
+	OidSet CLO ::= { OSet{1} }
+
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	PDUO ::= SEQUENCE { id CLO.&id ({OidSet}), v CLO.&Type ({OidSet}{@id}) }
+END
+
+ModuleValueSettingInPSetFar DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &val INTEGER OPTIONAL, &Type }
+		WITH SYNTAX { ID &id [VAL &val] TYPE &Type }
+	CLO ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+
+	red INTEGER ::= 7
+	blue INTEGER ::= 3
+	arc INTEGER ::= 7
+
+	Any{CL:Objects} CL ::= { Objects }
+
+	PSet{INTEGER:n} CL ::= { { ID red VAL red TYPE BOOLEAN }
+		| { ID n TYPE SEQUENCE { red INTEGER OPTIONAL } }
+		| Any{{ { ID blue TYPE NULL } }} }
+	OSet{INTEGER:n} CLO ::= { { ID { iso member-body(arc) n } TYPE BOOLEAN } }
+END

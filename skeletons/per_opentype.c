@@ -84,6 +84,10 @@ uper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 
 	do {
 		chunk_bytes = uper_get_length(pd, -1, 0, &repeat);
+		if(chunk_bytes == ASN__PER_BAD_NUMBER) {
+			FREEMEM(buf);
+			ASN__PER_FAILED(ctx, ASN_DDR_LENGTH, td, pd);
+		}
 		if(chunk_bytes < 0) {
 			FREEMEM(buf);
 			ASN__PER_STARVED(ctx, td, pd);
@@ -280,10 +284,11 @@ uper_open_type_skip(const asn_codec_ctx_t *ctx, asn_per_data_t *pd) {
     s_op.uper_decoder = uper_sot_suck;
 
 	rv = uper_open_type_get(ctx, &s_td, 0, 0, pd);
-	if(rv.code != RC_OK)
-		return -1;
-	else
-		return 0;
+	switch(rv.code) {
+	case RC_OK: return 0;
+	case RC_WMORE: return -1;
+	default: return ASN__PER_BAD_NUMBER;
+	}
 }
 
 /*
@@ -420,6 +425,10 @@ aper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 
 	do {
 	        chunk_bytes = aper_get_length(pd, -1, -1, &repeat);
+		if(chunk_bytes == ASN__PER_BAD_NUMBER) {
+			FREEMEM(buf);
+			ASN__PER_FAILED(ctx, ASN_DDR_LENGTH, td, pd);
+		}
 		if(chunk_bytes < 0) {
 			FREEMEM(buf);
 			ASN__PER_STARVED(ctx, td, pd);
@@ -542,10 +551,11 @@ aper_open_type_skip(const asn_codec_ctx_t *ctx, asn_per_data_t *pd) {
 	s_td.op->aper_decoder = uper_sot_suck;
 
 	rv = aper_open_type_get(ctx, &s_td, 0, 0, pd);
-	if(rv.code != RC_OK)
-		return -1;
-	else
-		return 0;
+	switch(rv.code) {
+	case RC_OK: return 0;
+	case RC_WMORE: return -1;
+	default: return ASN__PER_BAD_NUMBER;
+	}
 }
 
 

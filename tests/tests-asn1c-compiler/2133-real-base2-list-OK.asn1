@@ -1,0 +1,24 @@
+
+-- OK: Everything is fine
+
+-- With -fwide-types, the elements of a list which WITH COMPONENT leaves base 2
+-- values only read a realnumber as the base 2 value (X.680 21.8),
+-- KNOWN-ISSUES row 575.
+
+Module2133
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2133 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	B2l ::= SEQUENCE (WITH COMPONENT (WITH COMPONENTS { ..., base (2) })) OF REAL
+	Lm ::= SEQUENCE { l SEQUENCE OF REAL }
+		(WITH COMPONENTS { l (WITH COMPONENT (WITH COMPONENTS { ..., base (2) })) })
+	Lb ::= SEQUENCE (WITH COMPONENT (WITH COMPONENTS { ..., base (10) })) OF REAL
+	-- An extensible constraint of the enclosing type leaves the base as an
+	-- extensible constraint of the component does
+	ListX ::= SEQUENCE { l SEQUENCE OF REAL }
+		(WITH COMPONENTS { l (WITH COMPONENT (WITH COMPONENTS { ..., base (2) })) }, ...)
+	LdX ::= SEQUENCE (WITH COMPONENT (WITH COMPONENTS { ..., base (2) }), ...) OF REAL
+
+END

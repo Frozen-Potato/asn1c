@@ -1,0 +1,65 @@
+
+-- OK: Everything is fine
+
+-- A REAL component of a type written in place which an inner type constraint of
+-- the type leaves base 10 values only (X.680 51.8) is encoded in base 10
+-- (X.690 8.5.4, X.691 15.1), KNOWN-ISSUES row 575.
+
+Module2130
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2130 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	R ::= REAL
+
+	D ::= SEQUENCE { r REAL }
+		(WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	Nest ::= SEQUENCE { s SEQUENCE { r REAL } }
+		(WITH COMPONENTS { s (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }) })
+	Refm ::= SEQUENCE { r R } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	Tagm ::= SEQUENCE { r [7] EXPLICIT REAL } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	Sett ::= SET { r REAL } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	Ch ::= CHOICE { r REAL, i INTEGER } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	Uni ::= SEQUENCE { r REAL } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }
+		| WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10), exponent (-5..5) }) })
+	Ext ::= SEQUENCE { r REAL } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }, ...)
+	Exc ::= SEQUENCE { r REAL, b BOOLEAN }
+		(WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) } EXCEPT WITH COMPONENTS { ..., b (FALSE) })
+	Grp ::= SEQUENCE { a BOOLEAN, ..., [[ r REAL ]] }
+		(WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) })
+	Def ::= SEQUENCE { r REAL DEFAULT 4.5 } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	P{T} ::= SEQUENCE { r T } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	Par ::= P{REAL}
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &v REAL OPTIONAL }
+		WITH SYNTAX { ID &id [V &v] }
+	Fld ::= SEQUENCE { r CL.&v } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+
+	-- Not restricted: each alternative of the union must restrict it
+	Umix ::= SEQUENCE { r REAL } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }
+		| WITH COMPONENTS { r (WITH COMPONENTS { ..., base (2) }) })
+	Uone ::= SEQUENCE { r REAL, b BOOLEAN }
+		(WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) } | WITH COMPONENTS { ..., b (TRUE) })
+	-- COMPONENTS OF ignores the constraint (X.680 25.5)
+	Co ::= SEQUENCE { COMPONENTS OF D }
+	Plain ::= SEQUENCE { r REAL }
+
+	-- An alternative which leaves the component ABSENT has no value of it
+	-- (X.680 51.8.10.1, 51.8.10.2), written or implied (51.8.7)
+	Opt ::= SEQUENCE { r REAL OPTIONAL, b BOOLEAN }
+		((WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }) | (WITH COMPONENTS { r ABSENT }))
+	Imp ::= SEQUENCE { r REAL OPTIONAL, b BOOLEAN }
+		((WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }), b }) | (WITH COMPONENTS { b (TRUE) }))
+	ChA ::= CHOICE { r REAL, a BOOLEAN }
+		((WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }) | (WITH COMPONENTS { a }))
+	ChP ::= CHOICE { r REAL, a BOOLEAN }
+		((WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) | (WITH COMPONENTS { ..., a PRESENT }))
+	-- A PartialSpecification implies nothing, and a component which is not
+	-- OPTIONAL cannot be absent
+	Part ::= SEQUENCE { r REAL OPTIONAL, b BOOLEAN }
+		((WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) | (WITH COMPONENTS { ..., b (TRUE) }))
+	Mand ::= SEQUENCE { r REAL, b BOOLEAN }
+		((WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }), b }) | (WITH COMPONENTS { b (TRUE) }))
+
+END

@@ -164,6 +164,13 @@ typedef struct asn1p_expr_s {
 	asn1p_constraint_t *combined_constraints;
 
 	/*
+	 * A REAL component whose base is fixed by an inner type constraint of
+	 * a type that holds it (X.680 51.8): its own constraints and those,
+	 * for the choice of the base only (asn1c_mark_outer_real_base()).
+	 */
+	asn1p_constraint_t *outer_real_constraints;
+
+	/*
 	 * Left hand side parameters for parametrized type declaration
 	 * Type{Param1, Param2} ::= SEQUENCE { a Param1, b Param2 }
 	 */

@@ -1,0 +1,25 @@
+
+-- OK: Everything is fine
+
+-- WITH COMPONENT of a list written in place leaves its REAL elements base 10
+-- values only: they are encoded in base 10 (X.680 51.8.4, X.690 8.5.4),
+-- KNOWN-ISSUES row 575.
+
+Module2132
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2132 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	R ::= REAL
+	L ::= SEQUENCE (WITH COMPONENT (WITH COMPONENTS { ..., base (10) })) OF REAL
+	Lref ::= SEQUENCE (WITH COMPONENT (WITH COMPONENTS { ..., base (10) })) OF R
+	Lo ::= SET (WITH COMPONENT (WITH COMPONENTS { ..., base (10) })) OF REAL
+	Lm ::= SEQUENCE { l SEQUENCE OF REAL }
+		(WITH COMPONENTS { l (WITH COMPONENT (WITH COMPONENTS { ..., base (10) })) })
+	Ls ::= SEQUENCE (WITH COMPONENT (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }))
+		OF SEQUENCE { r REAL }
+	Ll ::= SEQUENCE (WITH COMPONENT (WITH COMPONENT (WITH COMPONENTS { ..., base (10) }))) OF SEQUENCE OF REAL
+	Lt ::= SEQUENCE (WITH COMPONENT (WITH COMPONENTS { ..., base (10) })) OF x [3] EXPLICIT REAL
+
+END

@@ -459,6 +459,7 @@ asn1p_expr_free(asn1p_expr_t *expr) {
 		asn1p_ref_free(expr->reference);
 		asn1p_constraint_free(expr->constraints);
 		asn1p_constraint_free(expr->combined_constraints);
+		asn1p_constraint_free(expr->outer_real_constraints);
 		asn1p_paramlist_free(expr->lhs_params);
 		asn1p_expr_free(expr->rhs_pspecs);
 		asn1p_value_free(expr->value);

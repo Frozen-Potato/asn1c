@@ -2594,9 +2594,7 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			w->pend[npend].ext = 0;
 			w->pend[npend].pd = *pd;
 			npend++;
-			if(uper_open_type_skip(opt_codec_ctx, pd)) {
-				ASN__PER_STARVED(opt_codec_ctx, td, pd);
-			}
+			ASN__PER_SKIP_CHECK(uper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
 			continue;
 		}
 		if(elm->flags & ATF_OPEN_TYPE) {
@@ -2640,6 +2638,8 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		asn_per_data_t epmd;
 
 		bmlength = uper_get_nslength(pd);
+		if(bmlength == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(bmlength < 0) {
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
@@ -2704,9 +2704,7 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                     w->pend[npend].ext = 2;
                     w->pend[npend].pd = *pd;
                     npend++;
-                    if(uper_open_type_skip(opt_codec_ctx, pd)) {
-                        ASN__PER_STARVED(opt_codec_ctx, td, pd);
-                    }
+                    ASN__PER_SKIP_CHECK(uper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
                     continue;
                 }
             }
@@ -2730,9 +2728,7 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
                 w->pend[npend].ext = 1;
                 w->pend[npend].pd = *pd;
                 npend++;
-                if(uper_open_type_skip(opt_codec_ctx, pd)) {
-                    ASN__PER_STARVED(opt_codec_ctx, td, pd);
-                }
+                ASN__PER_SKIP_CHECK(uper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
                 continue;
             }
             late_pd = *pd;
@@ -2771,9 +2767,7 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			case -1: break;
 			case 0: continue;
 			default:
-				if(uper_open_type_skip(opt_codec_ctx, pd)) {
-					ASN__PER_STARVED(opt_codec_ctx, td, pd);
-				}
+				ASN__PER_SKIP_CHECK(uper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
                 ASN_DEBUG("Skipped overflow extension");
                 continue;
 			}
@@ -3155,9 +3149,7 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			w->pend[npend].ext = 0;
 			w->pend[npend].pd = *pd;
 			npend++;
-			if(aper_open_type_skip(opt_codec_ctx, pd)) {
-				ASN__PER_STARVED(opt_codec_ctx, td, pd);
-			}
+			ASN__PER_SKIP_CHECK(aper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
 			continue;
 		}
 		if(elm->flags & ATF_OPEN_TYPE) {
@@ -3201,6 +3193,8 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		asn_per_data_t epmd;
 
 		bmlength = aper_get_nslength(pd);
+		if(bmlength == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(bmlength < 0) {
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
@@ -3269,9 +3263,7 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 					w->pend[npend].ext = 2;
 					w->pend[npend].pd = *pd;
 					npend++;
-					if(aper_open_type_skip(opt_codec_ctx, pd)) {
-						ASN__PER_STARVED(opt_codec_ctx, td, pd);
-					}
+					ASN__PER_SKIP_CHECK(aper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
 					continue;
 				}
 			}
@@ -3295,9 +3287,7 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 				w->pend[npend].ext = 1;
 				w->pend[npend].pd = *pd;
 				npend++;
-				if(aper_open_type_skip(opt_codec_ctx, pd)) {
-					ASN__PER_STARVED(opt_codec_ctx, td, pd);
-				}
+				ASN__PER_SKIP_CHECK(aper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
 				continue;
 			}
 			late_pd = *pd;
@@ -3337,9 +3327,7 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			case 0:
 				continue;
 			default:
-				if(aper_open_type_skip(opt_codec_ctx, pd)) {
-					ASN__PER_STARVED(opt_codec_ctx, td, pd);
-				}
+				ASN__PER_SKIP_CHECK(aper_open_type_skip(opt_codec_ctx, pd), opt_codec_ctx, td, pd);
 				ASN_DEBUG("Skipped overflow extension");
 				/* Every unknown addition is skipped (X.691 19.9). */
 				continue;

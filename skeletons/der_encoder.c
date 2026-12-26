@@ -69,6 +69,19 @@ der_encode_to_buffer(const asn_TYPE_descriptor_t *type_descriptor,
 
 
 /*
+ * The i-th tag of the chain der_write_tags() writes. With tag_mode the first
+ * one is the given EXPLICIT or IMPLICIT tag; an IMPLICIT one replaces the
+ * outmost tag of the type.
+ */
+static ber_tlv_tag_t
+der_chain_tag(const asn_TYPE_descriptor_t *sd, int tag_mode, ber_tlv_tag_t tag,
+              size_t i) {
+    if(!tag_mode) return sd->tags[i];
+    if(i == 0) return tag;
+    return sd->tags[i - (tag_mode == -1 ? 0 : 1)];
+}
+
+/*
  * Write out leading TL[v] sequence according to the type definition.
  */
 ssize_t
@@ -76,87 +89,66 @@ der_write_tags(const asn_TYPE_descriptor_t *sd, size_t struct_length,
                int tag_mode, int last_tag_form,
                ber_tlv_tag_t tag, /* EXPLICIT or IMPLICIT tag */
                asn_app_consume_bytes_f *cb, void *app_key) {
-#define ASN1_DER_MAX_TAGS_COUNT 4
-    ber_tlv_tag_t
-        tags_buf_scratch[ASN1_DER_MAX_TAGS_COUNT * sizeof(ber_tlv_tag_t)];
-    ssize_t lens[ASN1_DER_MAX_TAGS_COUNT * sizeof(ssize_t)];
-    const ber_tlv_tag_t *tags; /* Copy of tags stream */
-    int tags_count;            /* Number of tags */
+    /* X.690 8.14 has no limit: a longer chain takes memory from the heap */
+    ssize_t lens_scratch[4];
+    ssize_t *lens = lens_scratch;
+    size_t tags_count; /* Number of tags */
     size_t overall_length;
-    int i;
+    ssize_t result = -1;
+    size_t i;
+
+    tags_count = tag_mode
+        ? (size_t)sd->tags_count
+            + 1 /* EXPLICIT or IMPLICIT tag is given */
+            - ((tag_mode == -1) && sd->tags_count)
+        : (size_t)sd->tags_count;
 
     ASN_DEBUG("Writing tags (%s, tm=%d, tc=%d, tag=%s, mtc=%d)",
-		sd->name, tag_mode, sd->tags_count,
-		ber_tlv_tag_string(tag),
-		tag_mode
-			?(sd->tags_count+1
-				-((tag_mode == -1) && sd->tags_count))
-			:sd->tags_count
-	);
+        sd->name, tag_mode, sd->tags_count, ber_tlv_tag_string(tag),
+        (int)tags_count);
 
-    if(sd->tags_count + 1 > ASN1_DER_MAX_TAGS_COUNT) {
-        ASN_DEBUG("System limit %d on tags count", ASN1_DER_MAX_TAGS_COUNT);
-        return -1;
+    /* No tags to write */
+    if(tags_count == 0)
+        return 0;
+
+    if(tags_count > sizeof(lens_scratch) / sizeof(lens_scratch[0])) {
+        lens = (ssize_t *)MALLOC(tags_count * sizeof(lens[0]));
+        if(!lens) return -1;
     }
 
-	if(tag_mode) {
-		/*
-		 * Instead of doing shaman dance like we do in ber_check_tags(),
-		 * allocate a small array on the stack
-		 * and initialize it appropriately.
-		 */
-		int stag_offset;
-		ber_tlv_tag_t *tags_buf = tags_buf_scratch;
-		tags_count = sd->tags_count
-			+ 1	/* EXPLICIT or IMPLICIT tag is given */
-			- ((tag_mode == -1) && sd->tags_count);
-		/* Copy tags over */
-		tags_buf[0] = tag;
-		stag_offset = -1 + ((tag_mode == -1) && sd->tags_count);
-		for(i = 1; i < tags_count; i++)
-			tags_buf[i] = sd->tags[i + stag_offset];
-		tags = tags_buf;
-	} else {
-		tags = sd->tags;
-		tags_count = sd->tags_count;
-	}
+    /*
+     * Compute the size of the TLV pairs, from right to left.
+     */
+    overall_length = struct_length;
+    for(i = tags_count; i > 0; i--) {
+        ssize_t tl = der_write_TL(der_chain_tag(sd, tag_mode, tag, i - 1),
+                                  overall_length, 0, 0, 0);
+        if(tl == -1) goto done;
+        lens[i - 1] = overall_length;
+        overall_length += tl;
+    }
 
-	/* No tags to write */
-	if(tags_count == 0)
-		return 0;
+    if(cb) {
+        ASN_DEBUG("Encoding %s TL sequence (%d elements)", sd->name,
+                  (int)tags_count);
 
-	/*
-	 * Array of tags is initialized.
-	 * Now, compute the size of the TLV pairs, from right to left.
-	 */
-	overall_length = struct_length;
-	for(i = tags_count - 1; i >= 0; --i) {
-		lens[i] = der_write_TL(tags[i], overall_length, 0, 0, 0);
-		if(lens[i] == -1) return -1;
-		overall_length += lens[i];
-		lens[i] = overall_length - lens[i];
-	}
+        /*
+         * Encode the TL sequence for real.
+         */
+        for(i = 0; i < tags_count; i++) {
+            /* Check if this tag happens to be constructed */
+            int _constr = (last_tag_form || i < (tags_count - 1));
 
-	if(!cb) return overall_length - struct_length;
+            if(der_write_TL(der_chain_tag(sd, tag_mode, tag, i), lens[i], cb,
+                            app_key, _constr) == -1)
+                goto done;
+        }
+    }
+    result = overall_length - struct_length;
 
-	ASN_DEBUG("Encoding %s TL sequence (%d elements)", sd->name,
-                  tags_count);
-
-	/*
-	 * Encode the TL sequence for real.
-	 */
-	for(i = 0; i < tags_count; i++) {
-		ssize_t len;
-		int _constr;
-
-		/* Check if this tag happens to be constructed */
-		_constr = (last_tag_form || i < (tags_count - 1));
-
-		len = der_write_TL(tags[i], lens[i], cb, app_key, _constr);
-		if(len == -1) return -1;
-	}
-
-	return overall_length - struct_length;
+done:
+    if(lens != lens_scratch) FREEMEM(lens);
+    return result;
 }
 
 static ssize_t
