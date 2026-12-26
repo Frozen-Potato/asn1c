@@ -14,7 +14,7 @@
 #include <Nine.h>
 #include <Imp.h>
 #include <Over.h>
-#include <Real.h>
+#include <RealN.h>
 #include <Octets.h>
 #include <Bits.h>
 #include <Seq.h>
@@ -87,7 +87,7 @@ main(void) {
 		"\xa8\x05\xa9\x03\x02\x01\x05");
 	CHECK(Over, "<Over>5</Over>",
 		"\xb5\x0b\xa2\x09\xa3\x07\xa4\x05\xa5\x03\x02\x01\x05");
-	CHECK(Real, "<Real>0</Real>",
+	CHECK(RealN, "<RealN>0</RealN>",
 		"\xa2\x08\xa3\x06\xa4\x04\xa5\x02\x09\x00");
 	CHECK(Octets, "<Octets>AB</Octets>",
 		"\xa2\x09\xa3\x07\xa4\x05\xa5\x03\x04\x01\xab");
