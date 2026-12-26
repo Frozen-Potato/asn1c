@@ -596,7 +596,7 @@ static asn_TYPE_member_t asn_MBR_T_view_1[] = {
 		0, 0, /* No default value */
 		.name = "signed33ext"
 		},
-	{ ATF_POINTER, 1, offsetof(struct T, minmax),
+	{ ATF_OPTIONAL_ADDITION | ATF_POINTER, 1, offsetof(struct T, minmax),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (6 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_NativeInteger,

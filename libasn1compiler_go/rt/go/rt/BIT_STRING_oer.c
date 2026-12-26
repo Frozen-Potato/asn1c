@@ -200,13 +200,14 @@ BIT_STRING__encode_oer_value(const asn_TYPE_descriptor_t *td, int64_t ct_size,
         /*
          * X.696 13.2.4: with a NamedBitList, 0 bits are added to satisfy
          * the size. Without one (13.2.2) the series of octets holds the
-         * bits of the value, and a shorter value, by octets or by bits, is
-         * not a value of the type: fail, do not invent bits.
+         * bits of the value, and a value of another number of bits, by
+         * octets or by bits, also a longer one with 0 bits only, is not a
+         * value of the type (X.680 22.6): fail, do not invent or drop bits.
          */
         if((trailing_zeros
-            || st->bits_unused > (int)((8 - (ct_size & 7)) & 7))
+            || st->bits_unused != (int)((8 - (ct_size & 7)) & 7))
            && !BIT_STRING__is_named(td)) {
-            ASN_DEBUG("BIT STRING %s is shorter than its fixed size", td->name);
+            ASN_DEBUG("BIT STRING %s does not have its fixed size", td->name);
             ASN__ENCODE_FAILED;
         }
     } else {

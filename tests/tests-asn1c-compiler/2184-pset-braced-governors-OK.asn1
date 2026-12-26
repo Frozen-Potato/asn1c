@@ -1,0 +1,50 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 756: parameters of a parameterized object set whose
+-- governors have identifier lists (X.683 8.3 b); an identifier of the
+-- governor written as actual parameter is that identifier (X.680 19.12,
+-- 20.11), also where the using module has a value of the same name.
+ModulePSetBracedGovernors
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2184 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSet, Named FROM ModulePSetBracedGovernorsSet;
+
+	green INTEGER ::= 50
+	b INTEGER ::= 1
+	red INTEGER ::= 40
+	other INTEGER ::= 8
+
+	Set CL ::= { PSet{green, b, {y}, {red|7}, red, other} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+END
+
+ModulePSetBracedGovernorsSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2184 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	green INTEGER ::= 60
+	Named ::= INTEGER { red(2) }
+
+	PSet{INTEGER { red(2), green(3) }:q,
+		ENUMERATED { a, b, c, d, e, f, g, h, i, j, k, l }:n,
+		BIT STRING { x(0), y(1) }:bs,
+		INTEGER { red(2) }:Vs, Named:t, INTEGER { red(2) }:o} CL ::= {
+		{ ID 1 TYPE SEQUENCE { m1 INTEGER (q..100) } } |
+		{ ID 2 TYPE SEQUENCE { m2 ENUMERATED { a, b, c, d, e, f, g, h, i, j,
+			k, l } DEFAULT n } } |
+		{ ID 3 TYPE SEQUENCE { m3 BIT STRING { x(0), y(1) } DEFAULT bs } } |
+		{ ID 4 TYPE SEQUENCE { m4 INTEGER (Vs) } } |
+		{ ID 5 TYPE SEQUENCE { m5 INTEGER (t..100) } } |
+		{ ID 6 TYPE SEQUENCE { m6 INTEGER (o..100) } } |
+		QSet{q} |
+		{ ID 8 TYPE SEQUENCE { m8 INTEGER { red(2), green(3) } (q..100) } } }
+	QSet{INTEGER:r} CL ::= { { ID 7 TYPE SEQUENCE { m7 INTEGER (r..100) } } }
+END

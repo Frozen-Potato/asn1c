@@ -1,0 +1,47 @@
+-- KNOWN-ISSUES rows 745 and 774: the whole DEFAULT of a constructed type may
+-- name a value of another type with an identical definition (X.680 C.4.1,
+-- C.6.1), also an imported one; the names inside a value mean the module that
+-- wrote it (X.680 14.4).
+
+ModuleDefaultIdenticalTypes
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS DfRec, DfList, recValue, listValue
+		FROM ModuleDefaultIdenticalValues;
+
+	x INTEGER ::= 9
+	y INTEGER ::= 8
+
+	OwnRec ::= SEQUENCE { a INTEGER, b INTEGER OPTIONAL,
+		..., [[ g BOOLEAN ]] }
+	OwnList ::= SEQUENCE OF INTEGER
+	ownSet SET OF INTEGER ::= { x, y }
+	copied OwnRec ::= recValue
+	sameType DfRec ::= recValue
+
+	T ::= SEQUENCE {
+		m	OwnRec DEFAULT recValue,
+		n	OwnList DEFAULT listValue,
+		o	SET OF INTEGER DEFAULT ownSet,
+		p	OwnRec DEFAULT copied,
+		q	DfRec DEFAULT sameType,
+		r	DfList DEFAULT listValue,
+		s	NULL
+	}
+
+END
+
+ModuleDefaultIdenticalValues
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	x INTEGER ::= 5
+	y INTEGER ::= 6
+
+	DfRec ::= SEQUENCE { a INTEGER, b INTEGER OPTIONAL,
+		..., [[ g BOOLEAN ]] }
+	DfList ::= SEQUENCE OF INTEGER
+
+	recValue DfRec ::= { a x, b y, g TRUE }
+	listValue DfList ::= { x, y }
+
+END

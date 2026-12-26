@@ -2514,7 +2514,8 @@ OCTET_STRING_random_length_constrained(
         constraints = &td->encoding_constraints;
     if(constraints->per_constraints) {
         const asn_per_constraint_t *pc = &constraints->per_constraints->size;
-        if(pc->flags & APC_CONSTRAINED) {
+        /* A root that no length reaches does not bound the values */
+        if((pc->flags & APC_CONSTRAINED) && !ASN__SIZE_UNREACHABLE(pc)) {
             long suggested_upper_bound = pc->upper_bound < (ssize_t)max_length
                                              ? pc->upper_bound
                                              : (ssize_t)max_length;
@@ -2665,6 +2666,16 @@ OCTET_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     OCTET_STRING_t *st;
 
     if(max_length == 0 && !*sptr) return result_skipped;
+    {
+        const asn_per_constraints_t *pcs =
+            constraints && constraints->per_constraints
+                ? constraints->per_constraints
+                : td->encoding_constraints.per_constraints;
+        /* No value of this type can be made */
+        if(pcs && ASN__SIZE_UNREACHABLE(&pcs->size)
+           && !(pcs->size.flags & APC_EXTENSIBLE))
+            return result_skipped;
+    }
 
     switch(specs->subvariant) {
     default:

@@ -1,0 +1,45 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 761: a value reference written as an actual parameter of a
+-- parameterized object set means the value of the using module (X.683 9.8),
+-- also where the constrained type of the body has an identifier of the same
+-- name (X.680 19.12 is about the notation in which the name is written).
+ModulePSetActualNotIdentifier
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2180 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSet FROM ModulePSetActualNotIdentifierSet;
+
+	red INTEGER ::= 9
+
+	Set CL ::= { PSet{red, { red..20 }} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+END
+
+ModulePSetActualNotIdentifierSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2180 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	red INTEGER ::= 7
+
+
+	PT{INTEGER:x} ::= INTEGER { red(3) } (x..100)
+
+	PSet{INTEGER:d, INTEGER:Vs} CL ::= {
+		{ ID 1 TYPE SEQUENCE { m INTEGER { red(3) } (d..100) } } |
+		{ ID 2 TYPE SEQUENCE { m INTEGER { red(3) } (red..100) } } |
+		{ ID 3 TYPE SEQUENCE { m INTEGER { red(3) } DEFAULT d } } |
+		QSet{4, d} |
+		{ ID 5 TYPE SEQUENCE { m PT{d} } } |
+		{ ID 6 TYPE SEQUENCE { m INTEGER { red(3) } (Vs) } } |
+		QSet{7, red} }
+	QSet{INTEGER:n, INTEGER:q} CL ::= {
+		{ ID n TYPE SEQUENCE { m INTEGER { red(3) } (q..100) } } }
+END

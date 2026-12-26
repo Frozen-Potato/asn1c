@@ -202,6 +202,66 @@
       name of a REAL type, with a constraint fixing the base, is encoded and
       read in that base (KNOWN-ISSUES row 750). ENCODINGS CHANGE. Tests:
       check-2160, check-2161.
+    * Fixed: C: constructed DEFAULT values which gave no default value, without
+      a message, or were refused: a SEQUENCE OF or SET OF value with named
+      elements ({ y 7 }; KNOWN-ISSUES row 744), a reference inside braces to a
+      value of another, identical type, of another module (M.value) or of
+      another character string type (row 745), to an ENUMERATED value, and
+      names as mantissa, base or exponent of a REAL (row 743), members of a
+      [[ ]] group (row 748), and a named scalar element of a type written out
+      before its use (row 768) (X.680 25.12, X.690 11.5). ENCODINGS CHANGE,
+      see UPGRADING. Test: check-2170.
+    * Fixed: asn1fix: the whole DEFAULT, and a value assignment, may name a
+      value of another SEQUENCE, SET, SEQUENCE OF or SET OF type with an
+      identical definition (X.680 C.4.1; row 745). Test: check-2173.
+    * Changed: C: a constructed DEFAULT which is no value of its type (a wrong
+      element identifier, a referenced value of another kind or type, or one
+      outside the subtype) is refused; it gave no default value (X.680 14.9,
+      25.12, 26.12). Tests: check-2171, check-2174.
+    * Changed: C: asn1c prints a WARNING for a constructed DEFAULT which it does
+      not generate (row 769; rows 770 to 773 are open).
+    * Fixed: asn1fix: the trailing 0 bits of a BIT STRING value are kept when
+      its type has no NamedBitList; '0'B was the empty value (X.680 22.6, 22.7;
+      row 746). ENCODINGS CHANGE where such a value is a DEFAULT, and a SIZE
+      counts these bits, see UPGRADING. Test: check-2172.
+    * Fixed: C: the names inside an imported braced DEFAULT value mean the
+      values of the module which wrote it (X.680 14.4; row 774). ENCODINGS
+      CHANGE, see UPGRADING. Test: check-2173.
+    * Fixed: asn1fix: a value name written as an actual parameter of a
+      parameterized object set means the value of the module which writes it,
+      also where the constrained type at the place of the dummy reference has
+      an identifier of that name (X.683 9.7, 9.8; X.680 19.12). ENCODINGS CHANGE,
+      see UPGRADING (KNOWN-ISSUES row 761). Test: check-2180.
+    * Fixed: asn1fix: in a parameterized object set assigned by name the type
+      names of the body are those of the module of the set
+      (X.683 9.8): an imported type was not found, and one the using module
+      defines differently was taken from there. A type which the set's module
+      does not export is found. ENCODINGS CHANGE, see UPGRADING (row 760).
+      Test: check-2181.
+    * Fixed: asn1p: several objects of a parameterized object set, or of a
+      union of sets, may have types which are references to a parameterized
+      type; "Cannot dereference" (row 759). Test: check-2182.
+    * Fixed: asn1fix: a comment written directly against a name or a word in a
+      parameterized object set, and a comment before the actual parameters of
+      a set (X.680 12.3, 12.6.1; row 762). Test: check-2183.
+    * Fixed: asn1p, asn1fix: a parameter of a parameterized object set whose
+      governor is INTEGER, ENUMERATED or BIT STRING with an identifier list;
+      an actual parameter which is an identifier of an INTEGER governor is that
+      identifier (X.683 8.3, X.680 19.12). ENCODINGS CHANGE where the governor is a
+      type name, see UPGRADING (row 756). Test: check-2184.
+    * Changed: C: the OER encoder refuses a fixed-size BIT STRING without a
+      NamedBitList which is longer than its size by 0 bits, as UPER and APER
+      do (X.696 13.2.2, X.680 22.6; KNOWN-ISSUES row 763). Test: check-2190.
+    * Fixed: C: UPER and APER encoded values of a type whose SIZE lower bound
+      is above 9223372036854775807 (the bound was emitted as 0); they refuse
+      every value now, and asn_random_fill() makes none (X.691 17.4; row 670).
+      Test: check-2191.
+    * Changed: C: with an extension marker behind such a bound, UPER and APER
+      encode every value outside the extension root (X.691 16.6, 17.3, 20.4;
+      row 670). Test: check-2192.
+    * Fixed: C: asn_random_fill() leaves out an OPTIONAL extension addition
+      also in front of a present one (X.680 25.15). The member tables mark it
+      with the new flag ATF_OPTIONAL_ADDITION (row 764). Test: check-2193.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

@@ -1,0 +1,26 @@
+-- KNOWN-ISSUES row 746 (X.680 22.6, 22.7): trailing 0 bits are part of a
+-- value of a BIT STRING type without a NamedBitList, also of one that a
+-- DEFAULT takes by a name; with a NamedBitList they are not.
+
+ModuleDefaultBitStringBits
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	Flags ::= BIT STRING { first(0) }
+
+	two BIT STRING ::= '00'B
+	chain1 BIT STRING ::= '100'B
+	chain2 BIT STRING ::= chain1
+	none BIT STRING ::= ''B
+	flags Flags ::= '1000'B
+
+	T ::= SEQUENCE {
+		a	BIT STRING DEFAULT two,
+		b	BIT STRING DEFAULT chain2,
+		c	BIT STRING DEFAULT none,
+		d	Flags DEFAULT chain1,
+		e	SEQUENCE { p BIT STRING, q Flags, r Flags }
+				DEFAULT { p chain2, q chain1, r flags },
+		f	NULL
+	}
+
+END

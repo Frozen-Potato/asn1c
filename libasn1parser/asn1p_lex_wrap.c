@@ -111,12 +111,17 @@ lex_raw_noted(void) {
 #define	asn1p_lex_raw	lex_raw_noted
 
 #define	WRAP_QUEUE	64
+/*
+ * The queue holds more: the tokens of a parameter list with an identifier
+ * list in a governor are read ahead too (pset_assignment()).
+ */
+#define	QUEUE_SIZE	1024
 
 static struct {
 	int token;
 	YYSTYPE lval;
 	char *rtext;	/* the text of a realnumber token, see asn1p_value_note_real_text */
-} queue[WRAP_QUEUE];
+} queue[QUEUE_SIZE];
 static int q_head, q_count;
 static int prev_tok, prev_prev;	/* the tokens returned before this one */
 static int from_queue;		/* the current token came from the queue */
@@ -153,8 +158,8 @@ asn1p_lex_wrap_after_settings(void) {
 static void
 q_push(int token, const YYSTYPE *lval) {
 	int at;
-	if(q_count >= WRAP_QUEUE) return;	/* cannot happen */
-	at = (q_head + q_count++) % WRAP_QUEUE;
+	if(q_count >= QUEUE_SIZE) return;	/* cannot happen */
+	at = (q_head + q_count++) % QUEUE_SIZE;
 	queue[at].token = token;
 	queue[at].lval = *lval;
 	queue[at].rtext = NULL;
@@ -165,7 +170,7 @@ static void
 q_push_rt(int token, const YYSTYPE *lval, char *rtext) {
 	q_push(token, lval);
 	if(q_count > 0)
-		queue[(q_head + q_count - 1) % WRAP_QUEUE].rtext = rtext;
+		queue[(q_head + q_count - 1) % QUEUE_SIZE].rtext = rtext;
 	else
 		free(rtext);
 }
@@ -479,16 +484,18 @@ table_object_set(void) {
  */
 static int
 pset_assignment(int t0, const YYSTYPE *lv0) {
-	int tk[40], n = 0, i, ok = 0, colon = 0;
-	YYSTYPE lvs[40];
-	char *rts[40];
+	int tk[QUEUE_SIZE - 16], n = 0, i, ok = 0, colon = 0;
+	YYSTYPE lvs[QUEUE_SIZE - 16];
+	char *rts[QUEUE_SIZE - 16];
+	const int max = QUEUE_SIZE - 18;
+	int depth = 0, braced = 0, closed = 0;	/* braces in a governor */
 	int t;
 	char *text = NULL;
 	size_t len = 0;
 	const char *s1;
 	int cls, ppeq, brace;
 
-#define NEXT() do { if(n >= 38) goto fail; t = asn1p_lex_raw(); \
+#define NEXT() do { if(n >= max) goto fail; t = asn1p_lex_raw(); \
 	tk[n] = t; lvs[n] = asn1p_lval; \
 	rts[n] = (t == TOK_realnumber) ? asn1p_value_take_real_text() : NULL; \
 	n++; } while(0)
@@ -497,19 +504,45 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 	/*
 	 * The governor of a parameter is a class, or a type for a value or a
 	 * value set (X.683 8.3): any tokens up to the closing brace, one
-	 * governed parameter at least. The fixer turns a set of a type back
+	 * governed parameter at least.  A type may have braces of its own
+	 * ("INTEGER { a(1) }"). The fixer turns a set of a type back
 	 * into a value set (asn1f_resolve_parameterized_sets).
+	 */
+	/*
+	 * A brace is taken only for the identifier list of INTEGER, ENUMERATED
+	 * or BIT STRING, and a ":" or a constraint follows it: what is read
+	 * ahead here is not looked at again, so the actual parameters of a
+	 * reference are left as early as before.
 	 */
 	for(;;) {
 		NEXT();
-		if(t == '}') break;
-		if(t == ':') colon = 1;
-		if(t == '{' || t == TOK_PPEQ || t == ';' || t <= 0)
+		if(closed && t != ':' && t != '(')
+			goto fail;
+		closed = 0;
+		if(t == '}') {
+			if(!depth) break;
+			closed = !--depth;
+		} else if(t == '{') {
+			if(!depth && (n < 2 || (tk[n - 2] != TOK_INTEGER
+					&& tk[n - 2] != TOK_ENUMERATED
+					&& tk[n - 2] != TOK_STRING)))
+				goto fail;
+			depth++;
+			braced = 1;
+		} else if(t == ':' && !depth) {
+			colon = 1;
+		}
+		if(t == TOK_PPEQ || t == ';' || t <= 0)
 			goto fail;
 	}
 	if(!colon) goto fail;
 	NEXT(); cls = n - 1;
 	if(!is_refname(t)) goto fail;
+	/*
+	 * With such a governor only a class name (X.681 7.1: no lower-case
+	 * letter) is taken for an object set: the grammar reads a value set.
+	 */
+	if(braced && t != TOK_capitalreference) goto fail;
 	NEXT(); ppeq = n - 1;
 	if(t != TOK_PPEQ) goto fail;
 	NEXT(); brace = n - 1;
@@ -523,7 +556,7 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 		s1 = token_text(tb, &b);
 		if(!s1 || (tb != '(' && tb != '{' && tb != TOK_ThreeDots
 		   && !is_refname(tb))) {
-			if(n < 38) { tk[n] = tb; lvs[n] = b; rts[n] = NULL; n++; }
+			if(n < max) { tk[n] = tb; lvs[n] = b; rts[n] = NULL; n++; }
 			goto fail;
 		}
 		append(&text, &len, " --PSET-- ");
@@ -1359,7 +1392,7 @@ lex_merged(void) {
 			free(queue[q_head].rtext);
 			queue[q_head].rtext = NULL;
 		}
-		q_head = (q_head + 1) % WRAP_QUEUE;
+		q_head = (q_head + 1) % QUEUE_SIZE;
 		q_count--;
 		return t;
 	}

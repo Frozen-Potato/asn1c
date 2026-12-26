@@ -118,7 +118,12 @@ asn1f_fix_bit_string_value(arg_t *arg, asn1p_expr_t *ttype) {
 		/* Fall through: remove trailing zero bits */
         /* Fall through */
 	case ATV_BITVECTOR:
-		asn1f_BS_remove_trailing_zero_bits(expr->value);
+		/*
+		 * Only with a NamedBitList are trailing 0 bits no part of
+		 * the value (X.680 22.6, 22.7).
+		 */
+		if(TQ_FIRST(&(ttype->members)))
+			asn1f_BS_remove_trailing_zero_bits(expr->value);
 		break;
 	default:
 		break;

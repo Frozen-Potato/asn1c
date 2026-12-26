@@ -11,6 +11,14 @@ static int _asn1f_parse_class_object_data(arg_t *, asn1p_expr_t *eclass,
 		const uint8_t *buf, const uint8_t *bend,
 		int optional_mode, const uint8_t **newpos, int counter);
 static void _asn1f_unmark_body_values(char *text);
+static char *_asn1f_unglue_comments(const char *t, size_t len);
+static char *_asn1f_unglue_names(arg_t *arg, asn1p_expr_t *pset,
+                                asn1p_module_t *pmod, const char *t,
+                                size_t len);
+static int _asn1f_class_literal(arg_t *arg, asn1p_module_t *mod,
+                                const asn1p_expr_t *pset, const char *word);
+static void _asn1f_unmark_body_types(char *text, int all);
+static void _asn1f_type_marks(arg_t *arg, asn1p_expr_t *expr);
 static int _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, const uint8_t *buf, const uint8_t *bend, int counter, const asn1p_value_t *dflt);
 
 /* A type whose keyword alone is no type: it takes a body (X.680 25, 26, 27, 28, 29). */
@@ -3120,6 +3128,18 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	memcpy(mivr, buf, bend - buf);
 	mivr[bend - buf] = '\0';
 
+	/* the settings of other fields are read as "M.name" */
+	if(cell->field->expr_type != A1TC_CLASSFIELD_TFS
+	   && strstr(mivr, ASN1F_BODY_TYPE)
+	   && (cell->field->expr_type != A1TC_CLASSFIELD_FTVFS
+	       || _asn1f_field_has_class_type(arg, cell->field))) {
+		_asn1f_unmark_body_types(mivr, 0);
+		ret = _asn1f_assign_cell_value(arg, cell, (const uint8_t *)mivr,
+			(const uint8_t *)mivr + strlen(mivr), counter, dflt);
+		free(mivr);
+		return ret;
+	}
+
 	/*
 	 * A value name of the body of a parameterized object set is marked in
 	 * the setting of a value field too.  The setting of a fixed-type value
@@ -3226,6 +3246,7 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 
         expr->parent_expr = NULL;
         asn1p_expr_set_source(expr, arg->expr->module, arg->expr->_lineno);
+        _asn1f_type_marks(arg, expr);
         expr->_type_unique_index = counter;
         DEBUG("Parsed identifier %s, mivr [%s], reference [%s] value [%s]",
               expr->Identifier, mivr, asn1p_ref_string(expr->reference),
@@ -3243,6 +3264,7 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 		asn1p_delete(asn);
 		/* names are made of the text as written (ASN1F_BODY_VALUE) */
 		_asn1f_unmark_body_values(mivr);
+		_asn1f_unmark_body_types(mivr, 1);
 		/* the value of the module of the body (X.683 9.8), by its type */
 		if(cell->field->expr_type == A1TC_CLASSFIELD_FTVFS)
 			asn1f_resolve_body_setting(arg, type_expr, expr->value);
@@ -3814,9 +3836,14 @@ _asn1f_text_has_ext(arg_t *arg, asn1p_module_t *ctx, const char *t, size_t len,
             while(j < len && _asn1f_isident((unsigned char)t[j])) j++;
             ps = _asn1f_find_pset(arg, ctx, t + i, j - i, &pm);
             if(ps) {
+                char *body;
+                int has;
                 _asn1f_pset_body(ps, &bt, &bl);
-                if(_asn1f_text_has_ext(arg, pm ? pm : ctx, bt, bl, depth + 1))
-                    return 1;
+                body = _asn1f_unglue_comments(bt, bl);
+                has = _asn1f_text_has_ext(arg, pm ? pm : ctx, body,
+                                          strlen(body), depth + 1);
+                free(body);
+                if(has) return 1;
             }
             i = j - 1;
         }
@@ -3834,6 +3861,83 @@ _asn1f_unmark_body_values(char *text) {
         if(!dot) break;
         memmove(at, dot + 1, strlen(dot + 1) + 1);
     }
+}
+
+/* Remove each "Asn1cBodyType-" of the text, or with (all) the module too */
+static void
+_asn1f_unmark_body_types(char *text, int all) {
+    char *at;
+    while((at = strstr(text, ASN1F_BODY_TYPE))) {
+        char *end = at + strlen(ASN1F_BODY_TYPE);
+        if(all && strchr(end, '.')) end = strchr(end, '.') + 1;
+        memmove(at, end, strlen(end) + 1);
+    }
+}
+
+/*
+ * A marked type reference is one of the module of the mark: the name is
+ * looked up there, whatever that module exports.
+ */
+static void
+_asn1f_type_mark_ref(arg_t *arg, asn1p_ref_t *ref) {
+    const size_t skip = strlen(ASN1F_BODY_TYPE);
+    asn1p_module_t *m;
+
+    if(!ref || ref->comp_count < 2
+       || strncmp(ref->components[0].name, ASN1F_BODY_TYPE, skip))
+        return;
+    TQ_FOR(m, &(arg->asn->modules), mod_next)
+        if(!strcmp(m->ModuleName, ref->components[0].name + skip)) break;
+    if(!m) return;
+    free(ref->components[0].name);
+    memmove(ref->components, ref->components + 1,
+            (ref->comp_count - 1) * sizeof(ref->components[0]));
+    ref->comp_count--;
+    ref->module = m;
+}
+
+static void
+_asn1f_type_marks_value(arg_t *arg, asn1p_value_t *v) {
+    if(!v) return;
+    if(v->type == ATV_REFERENCED) {
+        _asn1f_type_mark_ref(arg, v->value.reference);
+    } else if(v->type == ATV_TYPE) {
+        _asn1f_type_marks(arg, v->value.v_type);
+    } else if(v->type == ATV_UNPARSED && v->value.string.buf
+              && strstr((char *)v->value.string.buf, ASN1F_BODY_TYPE)) {
+        _asn1f_unmark_body_types((char *)v->value.string.buf, 0);
+        v->value.string.size = strlen((char *)v->value.string.buf);
+    } else if(v->type == ATV_CHOICE_IDENTIFIER) {
+        _asn1f_type_marks_value(arg, v->value.choice_identifier.value);
+    }
+}
+
+static void
+_asn1f_type_marks_constraint(arg_t *arg, asn1p_constraint_t *ct) {
+    if(!ct) return;
+    _asn1f_type_marks_value(arg, ct->containedSubtype);
+    _asn1f_type_marks_value(arg, ct->value);
+    _asn1f_type_marks_value(arg, ct->range_start);
+    _asn1f_type_marks_value(arg, ct->range_stop);
+    for(unsigned int i = 0; i < ct->el_count; i++)
+        _asn1f_type_marks_constraint(arg, ct->elements[i]);
+}
+
+/* The marks of a parsed setting */
+static void
+_asn1f_type_marks(arg_t *arg, asn1p_expr_t *expr) {
+    asn1p_expr_t *m;
+    _asn1f_type_mark_ref(arg, expr->reference);
+    if(expr->Identifier && strstr(expr->Identifier, ASN1F_BODY_TYPE))
+        _asn1f_unmark_body_types(expr->Identifier, 1);
+    _asn1f_type_marks_value(arg, expr->value);
+    _asn1f_type_marks_value(arg, expr->marker.default_value);
+    _asn1f_type_marks_constraint(arg, expr->constraints);
+    TQ_FOR(m, &(expr->members), next)
+        _asn1f_type_marks(arg, m);
+    if(expr->rhs_pspecs)
+        TQ_FOR(m, &(expr->rhs_pspecs->members), next)
+            _asn1f_type_marks(arg, m);
 }
 
 /* The module of the value assignment which name means in mod, if any */
@@ -4115,6 +4219,120 @@ _asn1f_lex_end(const char *t, size_t len, size_t i) {
     return _asn1f_comment_end(t, len, i);
 }
 
+/* Whether the module defines or imports the name */
+static int
+_asn1f_module_knows(const asn1p_module_t *m, const char *s, size_t n) {
+    const asn1p_expr_t *e;
+    const asn1p_xports_t *x;
+    TQ_FOR(e, &m->members, next)
+        if(e->Identifier && strlen(e->Identifier) == n
+           && !memcmp(e->Identifier, s, n))
+            return 1;
+    TQ_FOR(x, &m->imports, xp_next)
+        TQ_FOR(e, &x->xp_members, next)
+            if(e->Identifier && strlen(e->Identifier) == n
+               && !memcmp(e->Identifier, s, n))
+                return 1;
+    return 0;
+}
+
+/*
+ * Whether a scanner of this file has to find a name next to the comment at
+ * [i, j): a parameter of the set (pset), a parameterized set, a word of its
+ * class syntax, or, where the set is of another module (pmod), a reference
+ * which may get a mark.
+ */
+static int
+_asn1f_comment_matters(arg_t *arg, asn1p_expr_t *pset, asn1p_module_t *pmod,
+                       const char *t, size_t len, size_t i, size_t j) {
+    size_t from[2], to[2];
+    from[0] = to[0] = i;
+    while(from[0]
+          && (isalnum((unsigned char)t[from[0] - 1])
+              || (t[from[0] - 1] == '-' && from[0] > 1
+                  && isalnum((unsigned char)t[from[0] - 2]))))
+        from[0]--;
+    from[1] = to[1] = j;
+    while(to[1] < len
+          && (isalnum((unsigned char)t[to[1]])
+              || (t[to[1]] == '-' && to[1] + 1 < len
+                  && isalnum((unsigned char)t[to[1] + 1]))))
+        to[1]++;
+    for(int w = 0; w < 2; w++) {
+        const char *s = t + from[w];
+        const size_t n = to[w] - from[w];
+        asn1p_module_t *m = NULL;
+        if(!n) continue;
+        for(int k = 0; pset && k < pset->lhs_params->params_count; k++) {
+            const char *a = pset->lhs_params->params[k].argument;
+            if(a && strlen(a) == n && !memcmp(a, s, n)) return 1;
+        }
+        if(_asn1f_find_pset(arg, pmod ? pmod : arg->mod, s, n, &m)) return 1;
+        /* a word of the class syntax: ID--c--6 */
+        if(pset && n < 64) {
+            char word[64];
+            memcpy(word, s, n);
+            word[n] = '\0';
+            if(_asn1f_class_literal(arg, pmod, pset, word)) return 1;
+        }
+        if(pmod && pmod != arg->mod
+           && (_asn1f_module_knows(pmod, s, n)
+               || _asn1f_module_knows(arg->mod, s, n)))
+            return 1;
+    }
+    return 0;
+}
+
+/*
+ * A copy of the text without the comments written against a word, with a
+ * space only between two words.  A comment has no syntactic significance
+ * (X.680 12.6.1) and a name ends before two hyphens (12.3), but the scanners
+ * of this file take a hyphen for a part of a name.  Line numbers stay.  An
+ * inline type is named after its text, so no other white space is added.
+ */
+static char *
+_asn1f_unglue(arg_t *arg, asn1p_expr_t *pset, asn1p_module_t *pmod,
+              const char *t, size_t len) {
+    char *out = malloc(len + 1);
+    size_t o = 0, i = 0;
+    assert(out);
+    while(i < len) {
+        const size_t j = _asn1f_lex_end(t, len, i);
+        if(j != i && t[i] != '"' && t[i] != '\''
+           && ((i && isalnum((unsigned char)t[i - 1]))
+               || (j < len && isalnum((unsigned char)t[j])))
+           && (!arg || _asn1f_comment_matters(arg, pset, pmod, t, len, i, j))) {
+            const size_t at = o;
+            const int left = i && (isalnum((unsigned char)t[i - 1])
+                                   || t[i - 1] == '-');
+            const int right = j < len && (isalnum((unsigned char)t[j])
+                                          || t[j] == '-' || t[j] == '&');
+            for(; i < j; i++)
+                if(t[i] == '\n') out[o++] = '\n';
+            if(left && right && o == at) out[o++] = ' ';
+        } else if(j != i) {
+            memcpy(out + o, t + i, j - i);
+            o += j - i;
+            i = j;
+        } else {
+            out[o++] = t[i++];
+        }
+    }
+    out[o] = '\0';
+    return out;
+}
+
+static char *
+_asn1f_unglue_comments(const char *t, size_t len) {
+    return _asn1f_unglue(NULL, NULL, NULL, t, len);
+}
+
+static char *
+_asn1f_unglue_names(arg_t *arg, asn1p_expr_t *pset, asn1p_module_t *pmod,
+                    const char *t, size_t len) {
+    return _asn1f_unglue(arg, pset, pmod, t, len);
+}
+
 /* The braces after this word list identifiers (X.680 19, 20, 22, 25, 29) */
 static int
 _asn1f_identifier_list(const char *w, size_t wl) {
@@ -4305,11 +4523,318 @@ _asn1f_type_declares(arg_t *arg, asn1p_module_t *pmod, const char *body,
     return 0;
 }
 
+/*
+ * Whether the type that name means in mod has the identifier among its named
+ * numbers, here or in a component written in it.
+ */
+static int
+_asn1f_type_has_name(arg_t *arg, const asn1p_expr_t *t, asn1p_module_t *mod,
+                     const char *name, int depth) {
+    const asn1p_expr_t *m;
+    if(!t || depth > 8) return 0;
+    if(t->expr_type == A1TC_REFERENCE && t->reference) {
+        const asn1p_ref_t *ref = t->reference;
+        const asn1p_expr_t *to = _asn1f_quiet_lookup(arg, mod,
+            ref->components[ref->comp_count - 1].name, 0);
+        if(to && to != t
+           && _asn1f_type_has_name(arg, to, to->module ? to->module : mod,
+                                   name, depth + 1))
+            return 1;
+    }
+    TQ_FOR(m, &(t->members), next) {
+        if(m->expr_type == A1TC_UNIVERVAL) {
+            if(m->Identifier && !strcmp(m->Identifier, name)) return 1;
+        } else if(_asn1f_type_has_name(arg, m, mod, name, depth + 1)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The place in a body where the actual parameter of a dummy is written */
+struct pset_place {
+    asn1p_module_t *pmod;
+    const char *body;
+    size_t blen;
+    size_t at;          /* where the dummy is */
+    size_t dend, dpos;  /* the last DEFAULT */
+    /* the parameterized reference whose actual parameters it is in */
+    size_t ts, te;
+};
+
+/*
+ * Whether the name, written at that place, would be read as an identifier of
+ * the type there (X.680 19.12) and not as a value reference.
+ */
+static int
+_asn1f_identifier_at(arg_t *arg, const struct pset_place *pl,
+                     const char *name) {
+    const size_t n = strlen(name);
+    const char *body = pl->body;
+    size_t i;
+    int depth = 0;
+
+    if(pl->at < pl->dend
+       && _asn1f_type_declares(arg, pl->pmod, body, pl->dpos, name, n))
+        return 1;
+    /* the constraints the place is in */
+    for(i = pl->at; i; i--) {
+        if(body[i - 1] == ')') {
+            depth++;
+        } else if(body[i - 1] == '(') {
+            size_t w;
+            if(depth) { depth--; continue; }
+            if(_asn1f_type_declares(arg, pl->pmod, body, i - 1, name, n))
+                return 1;
+            /* the values of SIZE are not of the type */
+            for(w = i - 1; w && isspace((unsigned char)body[w - 1]); w--) ;
+            if(w >= 4 && !memcmp(body + w - 4, "SIZE", 4)) break;
+        }
+    }
+    /* an actual parameter of a parameterized type: the type it goes into */
+    if(pl->te > pl->ts) {
+        char tname[128];
+        if(pl->te - pl->ts < sizeof(tname)) {
+            const asn1p_expr_t *t;
+            memcpy(tname, body + pl->ts, pl->te - pl->ts);
+            tname[pl->te - pl->ts] = '\0';
+            t = _asn1f_quiet_lookup(arg, pl->pmod, tname, 1);
+            if(t && _asn1f_type_has_name(arg, t,
+                    t->module ? t->module : pl->pmod, name, 0))
+                return 1;
+        }
+    }
+    return 0;
+}
+
+/* The number of the integer value that name means in mod, if it can be told */
+static int
+_asn1f_integer_of(arg_t *arg, asn1p_module_t *mod, const char *name,
+                  asn1c_integer_t *num, int depth) {
+    const asn1p_expr_t *v;
+    const asn1p_ref_t *ref;
+    const char *to;
+
+    if(!mod || depth > 8) return 0;
+    v = _asn1f_quiet_lookup(arg, mod, name, 0);
+    if(!v || v->meta_type != AMT_VALUE || v->expr_type == A1TC_UNIVERVAL
+       || v->lhs_params || !v->value)
+        return 0;
+    if(v->value->type == ATV_INTEGER) {
+        *num = v->value->value.v_integer;
+        return 1;
+    }
+    if(v->value->type != ATV_REFERENCED) return 0;
+    ref = v->value->value.reference;
+    to = ref->components[ref->comp_count - 1].name;
+    mod = v->module;
+    if(ref->comp_count == 1) {
+        /* an identifier of the type of the value (X.680 19.12) */
+        const asn1p_expr_t *t = v;
+        for(int hops = 0; t && hops < 8; hops++) {
+            const asn1p_expr_t *m;
+            const asn1p_ref_t *tr;
+            TQ_FOR(m, &(t->members), next) {
+                if(m->expr_type != A1TC_UNIVERVAL || !m->Identifier
+                   || strcmp(m->Identifier, to) || !m->value)
+                    continue;
+                if(m->value->type == ATV_INTEGER) {
+                    *num = m->value->value.v_integer;
+                    return 1;
+                }
+                if(m->value->type != ATV_REFERENCED) return 0;
+                tr = m->value->value.reference;
+                return _asn1f_integer_of(arg, t->module,
+                    tr->components[tr->comp_count - 1].name, num, depth + 1);
+            }
+            if(t->expr_type != A1TC_REFERENCE || !t->reference) break;
+            tr = t->reference;
+            t = _asn1f_quiet_lookup(arg, t->module,
+                    tr->components[tr->comp_count - 1].name, 0);
+        }
+    } else if(ref->comp_count == 2) {
+        TQ_FOR(mod, &(arg->asn->modules), mod_next)
+            if(!strcmp(mod->ModuleName, ref->components[0].name)) break;
+    }
+    return _asn1f_integer_of(arg, mod, to, num, depth + 1);
+}
+
+/*
+ * The named number, bit or enumerator of that name of the governor of a
+ * parameter, the governor being written in mod: NULL when it has none.
+ */
+static const asn1p_expr_t *
+_asn1f_governor_item(arg_t *arg, asn1p_module_t *mod,
+                     const struct asn1p_param_s *p, const char *name,
+                     const asn1p_expr_t **type, asn1p_module_t **tmod) {
+    const asn1p_expr_t *t = p->governor_expr;
+    const asn1p_ref_t *ref = p->governor;
+    *type = NULL;
+    for(int hops = 0; hops < 8; hops++) {
+        const asn1p_expr_t *m;
+        if(t) {
+            if(t->expr_type != A1TC_REFERENCE) {
+                *type = t;
+                *tmod = mod;
+                TQ_FOR(m, &(t->members), next)
+                    if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+                       && !strcmp(m->Identifier, name))
+                        return m;
+                return NULL;
+            }
+            ref = t->reference;
+            if(t->module) mod = t->module;
+        }
+        if(!ref) return NULL;
+        t = _asn1f_quiet_lookup(arg, mod,
+                ref->components[ref->comp_count - 1].name, 0);
+        if(!t) return NULL;
+        if(t->module) mod = t->module;
+    }
+    return NULL;
+}
+
+/*
+ * The actual parameter is value notation of the governor of its dummy
+ * reference, and its value takes the place of the dummy (X.683 9.7, 9.8).
+ * Where a value name of its text would be read at that place as an identifier
+ * of the type there (X.680 19.12), the number is written instead.  NULL when
+ * the text can stay.
+ */
+static char *
+_asn1f_number_actual(arg_t *arg, asn1p_module_t *writer,
+                     const struct pset_place *pl,
+                     const struct asn1p_param_s *p, const char *t) {
+    const size_t len = strlen(t), skip = strlen(ASN1F_BODY_VALUE);
+    char *out = NULL;
+    size_t olen = 0, i = 0;
+    int changed = 0;
+
+    if(_asn1f_text_add(&out, &olen, "", 0)) return NULL;
+    while(i < len) {
+        size_t j = _asn1f_lex_end(t, len, i);
+        if(j != i) {
+            ;
+        } else if(isalpha((unsigned char)t[i])) {
+            asn1p_module_t *mod = writer;
+            char mname[128], name[128];
+            size_t ns = i, c;
+            for(j = i; j < len && _asn1f_isident((unsigned char)t[j]); j++) ;
+            /* "M.name", perhaps marked with the module of a body */
+            if(isupper((unsigned char)t[i]) && j + 1 < len && t[j] == '.'
+               && islower((unsigned char)t[j + 1])) {
+                const size_t ms =
+                    !strncmp(t + i, ASN1F_BODY_VALUE, skip) ? i + skip : i;
+                if(j - ms < sizeof(mname)) {
+                    memcpy(mname, t + ms, j - ms);
+                    mname[j - ms] = '\0';
+                    TQ_FOR(mod, &(arg->asn->modules), mod_next)
+                        if(!strcmp(mod->ModuleName, mname)) break;
+                    ns = j + 1;
+                    for(j = ns; j < len
+                                && _asn1f_isident((unsigned char)t[j]); j++) ;
+                }
+            }
+            c = _asn1f_space_end(t, len, j);
+            if(mod && islower((unsigned char)t[ns]) && j - ns < sizeof(name)
+               && (ns != i || !_asn1f_after_dot(t, i))
+               && (c >= len || (t[c] != ':' && t[c] != '('
+                                && (t[c] != '<' || t[c + 1] == '.')))
+               && !_asn1f_declares(t, len, t + ns, j - ns, 0)) {
+                asn1c_integer_t num;
+                const asn1p_expr_t *gov, *item;
+                asn1p_module_t *gmod = pl->pmod;
+                int number = 0;
+                memcpy(name, t + ns, j - ns);
+                name[j - ns] = '\0';
+                /*
+                 * An identifier of the INTEGER governor is that (19.12):
+                 * its number, where the name would not be read as the
+                 * identifier.  An enumerator and the names of a bit
+                 * string value stay (20.11, 22.9).  Any other name is a
+                 * value reference, also where it is an identifier at the
+                 * place of the dummy reference.
+                 */
+                item = _asn1f_governor_item(arg, pl->pmod, p, name, &gov,
+                                            &gmod);
+                if(gov && (gov->expr_type == ASN_BASIC_BIT_STRING
+                           || gov->expr_type == ASN_BASIC_ENUMERATED)) {
+                    ;
+                } else if(item) {
+                    if(!_asn1f_identifier_at(arg, pl, name)
+                       && item->value) {
+                        if(item->value->type == ATV_INTEGER) {
+                            num = item->value->value.v_integer;
+                            number = 1;
+                        } else if(item->value->type == ATV_REFERENCED) {
+                            const asn1p_ref_t *r =
+                                item->value->value.reference;
+                            number = _asn1f_integer_of(arg, gmod,
+                                r->components[r->comp_count - 1].name,
+                                &num, 0);
+                        }
+                    }
+                } else if(_asn1f_identifier_at(arg, pl, name)) {
+                    number = _asn1f_integer_of(arg, mod, name, &num, 0);
+                }
+                if(number) {
+                    const char *s = asn1p_itoa(num);
+                    if(_asn1f_text_add(&out, &olen, " ", 1)
+                       || _asn1f_text_add(&out, &olen, s, strlen(s))
+                       || _asn1f_text_add(&out, &olen, " ", 1))
+                        break;
+                    changed = 1;
+                    i = j;
+                    continue;
+                }
+            }
+        } else {
+            j = i + 1;
+        }
+        if(_asn1f_text_add(&out, &olen, t + i, j - i)) break;
+        i = j;
+    }
+    if(changed && i >= len) return out;
+    free(out);
+    return NULL;
+}
+
+/* Whether the word is one of the literals of the defined syntax */
+static int
+_asn1f_syntax_has(const asn1p_wsyntx_t *syntax, const char *word) {
+    const asn1p_wsyntx_chunk_t *c;
+    if(!syntax) return 0;
+    TQ_FOR(c, &(syntax->chunks), next) {
+        if(c->type == WC_LITERAL && !strcmp(c->content.token, word)) return 1;
+        if(c->type == WC_OPTIONALGROUP
+           && _asn1f_syntax_has(c->content.syntax, word))
+            return 1;
+    }
+    return 0;
+}
+
+/* The same for the class of a parameterized object set (X.681 10) */
+static int
+_asn1f_class_literal(arg_t *arg, asn1p_module_t *mod,
+                     const asn1p_expr_t *pset, const char *word) {
+    const asn1p_ref_t *ref = pset->reference;
+    for(int hops = 0; ref && hops < 8; hops++) {
+        const asn1p_expr_t *cls = _asn1f_quiet_lookup(arg, mod,
+            ref->components[ref->comp_count - 1].name, 0);
+        if(!cls) return 0;
+        if(cls->with_syntax)
+            return _asn1f_syntax_has(cls->with_syntax, word);
+        if(cls->module) mod = cls->module;
+        ref = cls->reference;
+    }
+    return 0;
+}
+
 /* Replace the identifiers of the parameters in the body. */
 static char *
-_asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
-                        asn1p_module_t *pmod, char **actual,
-                        const char *body, size_t blen, int qualify) {
+_asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
+                          asn1p_module_t *pmod, char **actual,
+                          const char *body, size_t blen, int qualify) {
     char *out = NULL;
     size_t olen = 0;
     size_t i = 0;
@@ -4322,6 +4847,7 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
     int args = 0;       /* the open braces of actual parameters */
     /* and those of parameterized references which are not object sets */
     int targs[PB_MAX], targ = 0;
+    size_t tws[PB_MAX], twe[PB_MAX];    /* and their names */
     int lastc = 0;      /* the token before: a character, 'w' for a word */
     size_t ws = 0, we = 0;     /* the last word */
     int named = 0;      /* "identifier (" was the last */
@@ -4330,6 +4856,7 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
         arg->expr && arg->expr->module ? arg->expr->module : arg->mod;
     kind[0] = PB_SET;
     parens[0] = actuals[0] = targs[0] = idlist[0] = 0;
+    tws[0] = twe[0] = 0;
     while(i < blen) {
         /* a comment or a string: no name is in it */
         const size_t lex = _asn1f_lex_end(body, blen, i);
@@ -4395,11 +4922,19 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                  * the body: the names of the actual keep theirs (9.8).  The
                  * one made in the module of the use (qualify) has them.
                  */
+                const struct pset_place pl = { pmod, body, blen, i, dend,
+                    dpos, tws[depth], twe[depth] };
+                char *numbered = pset->lhs_params->params[hit].governor_expr
+                        || pset->lhs_params->params[hit].governor
+                    ? _asn1f_number_actual(arg, arg->mod, &pl,
+                        &pset->lhs_params->params[hit], actual[hit])
+                    : NULL;
+                const char *written = numbered ? numbered : actual[hit];
                 char *marked_actual = !qualify
                     ? _asn1f_mark_actual(arg, arg->mod, pmod, there_mod,
-                                         actual[hit])
+                                         written)
                     : NULL;
-                const char *at = marked_actual ? marked_actual : actual[hit];
+                const char *at = marked_actual ? marked_actual : written;
                 size_t al = strlen(at);
                 out = realloc(out, olen + al + 4);
                 out[olen++] = ' ';
@@ -4407,6 +4942,7 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                 olen += al;
                 out[olen++] = ' ';
                 free(marked_actual);
+                free(numbered);
             } else if(hit >= 0) {
                 /*
                  * The actual of an object set parameter is the set with its
@@ -4415,11 +4951,18 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                  */
                 const int vs = _asn1f_pset_param_valueset(arg, pmod,
                     &pset->lhs_params->params[hit]);
+                const struct pset_place pl = { pmod, body, blen, i, dend,
+                    dpos, tws[depth], twe[depth] };
+                char *numbered = vs
+                    ? _asn1f_number_actual(arg, arg->mod, &pl,
+                        &pset->lhs_params->params[hit], actual[hit])
+                    : NULL;
+                const char *written = numbered ? numbered : actual[hit];
                 char *marked_actual = vs && !qualify
                     ? _asn1f_mark_actual(arg, arg->mod, pmod, there_mod,
-                                         actual[hit])
+                                         written)
                     : NULL;
-                const char *at = marked_actual ? marked_actual : actual[hit];
+                const char *at = marked_actual ? marked_actual : written;
                 size_t al = strlen(at);
                 int dd = 0;
                 /* a value set passed on whole stays one, in its braces */
@@ -4443,6 +4986,7 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                 memcpy(out + olen + 3 + al, passed ? " } " : " ) ", 3);
                 olen += al + 6;
                 free(marked_actual);
+                free(numbered);
             } else {
                 /*
                  * A name of the body means what it means in the module of
@@ -4451,6 +4995,31 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                  */
                 const char *qual = NULL;
                 char tok[128];
+                /*
+                 * An instance evaluated as part of the set which uses it
+                 * reads the types of its objects in the module of that set:
+                 * a type name of the body which means something else there,
+                 * or nothing, is marked with its module (X.683 9.8).  The
+                 * module need not export it.
+                 */
+                char typed[256];
+                if(!qualify && pmod != there_mod
+                   && isupper((unsigned char)body[i]) && j - i < sizeof(tok)) {
+                    const asn1p_expr_t *here, *there;
+                    memcpy(tok, body + i, j - i);
+                    tok[j - i] = '\0';
+                    here = _asn1f_quiet_lookup(arg, pmod, tok, 0);
+                    there = _asn1f_quiet_lookup(arg, there_mod, tok, 0);
+                    if(here && here != there && here->module
+                       && (here->meta_type == AMT_TYPE
+                           || here->meta_type == AMT_TYPEREF)
+                       && !_asn1f_is_pset(here)
+                       && !_asn1f_class_literal(arg, pmod, pset, tok)
+                       && (size_t)snprintf(typed, sizeof(typed), "%s%s",
+                              ASN1F_BODY_TYPE, here->module->ModuleName)
+                              < sizeof(typed))
+                        qual = typed;
+                }
                 if(qualify && pmod != arg->mod && isupper((unsigned char)body[i])
                    && j - i < sizeof(tok)) {
                     memcpy(tok, body + i, j - i);
@@ -4463,6 +5032,22 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                         asn1p_module_t *im =
                             asn1f_lookup_in_imports(arg, pmod, tok);
                         if(im) qual = im->ModuleName;
+                    }
+                    /*
+                     * "M.T" is not found where M does not export T: the
+                     * name of a type is marked with the module then.
+                     */
+                    if(qual) {
+                        const asn1p_expr_t *t =
+                            _asn1f_quiet_lookup(arg, pmod, tok, 0);
+                        if(t && t->module
+                           && (t->meta_type == AMT_TYPE
+                               || t->meta_type == AMT_TYPEREF)
+                           && !strcmp(t->module->ModuleName, qual)
+                           && !_asn1f_quiet_exports(t->module, tok)
+                           && (size_t)snprintf(typed, sizeof(typed), "%s%s",
+                                  ASN1F_BODY_TYPE, qual) < sizeof(typed))
+                            qual = typed;
                     }
                 }
                 /*
@@ -4556,6 +5141,8 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                     targs[depth] = lastc == 'w'
                         && _asn1f_has_actuals(arg, pmod, body, ws, we);
                     targ += targs[depth];
+                    tws[depth] = targs[depth] ? ws : tws[depth - 1];
+                    twe[depth] = targs[depth] ? we : twe[depth - 1];
                 } else if(c == '{') {
                     deeper++;
                 } else if(c == '}' && deeper) {
@@ -4584,10 +5171,47 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
     return out;
 }
 
+/* The body with each parameter replaced, the comments not in the way */
+static char *
+_asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
+                        asn1p_module_t *pmod, char **actual,
+                        const char *body, size_t blen, int qualify) {
+    const int n = pset->lhs_params->params_count;
+    char **act = calloc(n + 1, sizeof(*act));
+    char *text = _asn1f_unglue_names(arg, pset, pmod, body, blen);
+    char *out;
+    assert(act);
+    for(int k = 0; k < n; k++)
+        if(actual[k])
+            act[k] = _asn1f_unglue_names(arg, pset, pmod, actual[k],
+                                        strlen(actual[k]));
+    out = _asn1f_pset_instance_text(arg, pset, pmod, act, text, strlen(text),
+                                    qualify);
+    for(int k = 0; k < n; k++) free(act[k]);
+    free(act);
+    free(text);
+    return out;
+}
+
+static char *
+_asn1f_expand_text(arg_t *arg, asn1p_module_t *ctx, const char *in,
+                   size_t len, int depth,
+                   int line);
+
 static char *
 _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
                     size_t len, int depth,
                     int line) {
+    char *text = _asn1f_unglue_names(arg, NULL, ctx, in, len);
+    char *out = _asn1f_expand_text(arg, ctx, text, strlen(text), depth, line);
+    free(text);
+    return out;
+}
+
+static char *
+_asn1f_expand_text(arg_t *arg, asn1p_module_t *ctx, const char *in,
+                   size_t len, int depth,
+                   int line) {
     char *out = NULL;
     size_t olen = 0, i = 0;
 
@@ -4648,7 +5272,8 @@ _asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx, const char *in,
             size_t blen;
             char *inst, *exp;
 
-            while(k < len && isspace((unsigned char)in[k])) k++;
+            /* a comment may be there (X.680 12.6.1) */
+            k = _asn1f_space_end(in, len, k);
             if(k >= len || in[k] != '{') {
                 FATAL("The parameterized information object set %s needs "
                       "%d actual parameter(s) at line %d (X.683 9.2)",
@@ -4793,7 +5418,8 @@ _asn1f_hoist_text(arg_t *arg, asn1p_expr_t *expr, const char *intext,
      * parameterized set's body: the expanded text cannot be written in this
      * module, the notation as written can (X.683 9.8).
      */
-    if(len > skip && strstr(expanded, ASN1F_BODY_VALUE))
+    if(len > skip && (strstr(expanded, ASN1F_BODY_VALUE)
+                      || strstr(expanded, ASN1F_BODY_TYPE)))
         notation = strndup(intext + skip, len - skip - 1);
     len = strlen(expanded);
     text = malloc(len + 128);
@@ -4875,10 +5501,17 @@ _asn1f_hoist_one(arg_t *arg, asn1p_expr_t *expr, asn1p_constraint_t *ct,
      */
     if(!in_spec) {
     for(const asn1p_expr_t *pe = expr; pe; pe = pe->parent_expr) {
-        const char *buf = (const char *)el->value->value.string.buf;
+        char *glued;
+        const char *buf;
+        size_t blen;
+        int named = 0;
         if(!pe->lhs_params) continue;
-        for(size_t i = 0; i < len; i++) {
-            size_t j = _asn1f_lex_end(buf, len, i);
+        glued = _asn1f_unglue_comments(
+            (const char *)el->value->value.string.buf, len);
+        buf = glued;
+        blen = strlen(buf);
+        for(size_t i = 0; i < blen && !named; i++) {
+            size_t j = _asn1f_lex_end(buf, blen, i);
             if(j != i) {
                 i = j - 1;
                 continue;
@@ -4888,14 +5521,16 @@ _asn1f_hoist_one(arg_t *arg, asn1p_expr_t *expr, asn1p_constraint_t *ct,
                          || buf[i - 1] == '&'
                          || _asn1f_after_dot(buf, i))))
                 continue;
-            while(j < len && _asn1f_isident((unsigned char)buf[j])) j++;
+            while(j < blen && _asn1f_isident((unsigned char)buf[j])) j++;
             for(int k = 0; k < pe->lhs_params->params_count; k++) {
                 const char *a = pe->lhs_params->params[k].argument;
                 if(a && strlen(a) == j - i && strncmp(a, buf + i, j - i) == 0)
-                    return 1;
+                    named = 1;
             }
             i = j;
         }
+        free(glued);
+        if(named) return 1;
     }
     }
     name = _asn1f_hoist_text(arg, expr,

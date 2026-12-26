@@ -1,0 +1,43 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES rows 744, 745, 743, 748: a constructed DEFAULT written with
+-- named elements (X.680 26.12), with references to values of other but
+-- identical types (C.4.1), imported or not, of ENUMERATED type, as the
+-- numbers of a REAL, and for the components of a [[ ]] group, has its default
+-- value: a member equal to it is not encoded (X.690 11.5, X.691 19.5,
+-- X.696 31.9) and an absent one is filled in on decoding (X.680 25.12).
+
+ModuleDefaultConstructedValues
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2170 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Named ::= SEQUENCE OF y INTEGER
+Enum ::= ENUMERATED { red, green }
+Src ::= SEQUENCE OF INTEGER
+
+src Src ::= { 4 }
+srcAgain Src ::= src
+colour Enum ::= green
+two INTEGER ::= 2
+ten INTEGER ::= 10
+word IA5String ::= "ab"
+
+T ::= SEQUENCE {
+	a Named DEFAULT { y 7 },
+	b SEQUENCE OF y INTEGER DEFAULT { y 1, y two },
+	c Named DEFAULT { 9 },
+	d SEQUENCE OF SEQUENCE OF INTEGER DEFAULT { srcAgain },
+	e SEQUENCE { x Enum, l SEQUENCE OF Enum }
+		DEFAULT { x colour, l { colour } },
+	f SEQUENCE { r REAL }
+		DEFAULT { r { mantissa two, base ten, exponent two } },
+	g SEQUENCE { s UTF8String } DEFAULT { s word },
+	h SEQUENCE { a INTEGER, ..., [[ b INTEGER, c BOOLEAN ]] }
+		DEFAULT { a 1, b 2, c TRUE },
+	z NULL
+}
+
+END

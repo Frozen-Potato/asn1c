@@ -6,8 +6,9 @@
 # assignment is (exit 65, one message, nothing is written).
 # A DEFAULT that the generator cannot convert but that X.680 allows (a
 # recursive or mutual default, which leaves out only the components that have
-# a DEFAULT, ...) is not an error: asn1c exits 0, prints nothing
-# on stderr besides the names of the files it writes, and the member keeps "0, 0, /* No default value */" like before.
+# a DEFAULT, ...) is not an error: asn1c exits 0, prints a WARNING for each
+# such member and nothing else on stderr besides the names of the files it
+# writes, and the member keeps "0, 0, /* No default value */" like before.
 # The accepted forms are in 175-default-constructed-OK.asn1. A value that
 # X.680 does not allow (an unknown member or alternative, a value of another
 # type, one outside the subtype) is refused: see check-default-wrong.sh.
@@ -35,7 +36,10 @@ EOT
 	rc=$?
 	[ $rc = 0 ] || { echo "FAIL: $label: rc=$rc"; cat "$tmp/$label/err"; fail=1; }
 	# asn1c reports the files it writes on stderr; anything else is new
-	extra=$(grep -v -E '^(Compiled|Copied|Generated) ' "$tmp/$label/err")
+	warn='^WARNING: The DEFAULT of member [a-z]+ at line [0-9]+ of module M is not generated '
+	grep -q -E "$warn" "$tmp/$label/err" || {
+		echo "FAIL: $label: no WARNING"; cat "$tmp/$label/err"; fail=1; }
+	extra=$(grep -v -E "^(Compiled|Copied|Generated) |$warn" "$tmp/$label/err")
 	[ -z "$extra" ] || {
 		echo "FAIL: $label: unexpected stderr"; echo "$extra"; fail=1; }
 	grep -q "0, 0, /\* No default value \*/" "$tmp/$label/c/$file" || {

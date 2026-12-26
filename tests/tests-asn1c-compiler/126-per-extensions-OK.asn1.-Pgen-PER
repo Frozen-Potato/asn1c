@@ -37,7 +37,7 @@ extern asn_TYPE_descriptor_t asn_DEF_PDU;
 /*** <<< STAT-DEFS [PDU] >>> ***/
 
 static asn_TYPE_member_t asn_MBR_PDU_1[] = {
-	{ ATF_POINTER, 4, offsetof(struct PDU, str_o),
+	{ ATF_OPTIONAL_ADDITION | ATF_POINTER, 4, offsetof(struct PDU, str_o),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_IA5String,
@@ -64,7 +64,7 @@ static asn_TYPE_member_t asn_MBR_PDU_1[] = {
 		0, 0, /* No default value */
 		.name = "singl"
 		},
-	{ ATF_POINTER, 1, offsetof(struct PDU, pdu_2),
+	{ ATF_OPTIONAL_ADDITION | ATF_POINTER, 1, offsetof(struct PDU, pdu_2),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (3 << 2)),
 		.tag_mode = +1,	/* EXPLICIT tag at current level */
 		.type = &asn_DEF_PDU_2,

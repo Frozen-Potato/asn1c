@@ -4,7 +4,7 @@
  * compare a length or a value with a constant that does not fit (no value
  * passes a bound above the largest length from below, every value passes it
  * from above), and the values must encode and decode (PER refuses a length
- * below a lower bound that fits).
+ * below a lower bound).
  * See 1710-size-big-bound-OK.asn1.
  */
 #undef	NDEBUG
@@ -76,7 +76,8 @@ check(const asn_TYPE_descriptor_t *td, const char *xer, int ok, int ncodecs) {
 
 /*
  * A length below a PER-visible "lb" of a SIZE without "..." has no PER
- * encoding (X.691 30.4), whatever the size of "ub"; DER and OER write it.
+ * encoding (X.691 30.4, 17.4), whatever the size of "lb" and "ub"; DER and
+ * OER write it.
  */
 static void
 refused_by_per(const asn_TYPE_descriptor_t *td, const char *xer) {
@@ -103,13 +104,13 @@ main() {
 	check(&asn_DEF_S2, "<S2>41</S2>", 1, 4);
 	check(&asn_DEF_S2, "<S2></S2>", 1, 4);
 	check(&asn_DEF_S3, "<S3>41</S3>", 1, 4);
-	check(&asn_DEF_S4, "<S4>41</S4>", 0, 4);
-	check(&asn_DEF_S5, "<S5>41</S5>", 0, 4);
+	refused_by_per(&asn_DEF_S4, "<S4>41</S4>");
+	refused_by_per(&asn_DEF_S5, "<S5>41</S5>");
 	check(&asn_DEF_S6, "<S6><true/><false/></S6>", 1, 4);
 	check(&asn_DEF_S7, "<S7>41</S7>", 1, 3);
 	check(&asn_DEF_S7, "<S7>414243</S7>", 0, 3);
 	check(&asn_DEF_S7, "<S7>4142434445</S7>", 1, 3);
-	check(&asn_DEF_S8, "<S8>41</S8>", 0, 4);
+	refused_by_per(&asn_DEF_S8, "<S8>41</S8>");
 
 	check(&asn_DEF_E1, "<E1>0</E1>", 1, 4);
 	check(&asn_DEF_E1, "<E1>-9223372036854775808</E1>", 1, 4);

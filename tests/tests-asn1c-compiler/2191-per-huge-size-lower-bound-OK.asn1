@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- A SIZE lower bound above 9223372036854775807: no length reaches it.
+
+ModuleHugeSize2191
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2191 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Fix ::= OCTET STRING (SIZE (9223372036854775808))
+	Semi ::= OCTET STRING (SIZE (9223372036854775808..MAX))
+	Rng ::= OCTET STRING (SIZE (9223372036854775808..9223372036854775810))
+	Bits ::= BIT STRING (SIZE (9223372036854775808))
+	Named ::= BIT STRING { first(0) } (SIZE (9223372036854775808..MAX))
+	List ::= SEQUENCE (SIZE (9223372036854775808..MAX)) OF BOOLEAN
+	Ia5 ::= IA5String (SIZE (18446744073709551615))
+	Holder ::= SEQUENCE { a Fix OPTIONAL, b BOOLEAN }
+	Pick ::= CHOICE { a List, b BOOLEAN }
+
+END

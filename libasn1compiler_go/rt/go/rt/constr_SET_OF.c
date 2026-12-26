@@ -1828,6 +1828,16 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_random_fill_ctx_t *ctx = asn_random_fill_ctx(constraints);
 
     if(!ctx) return asn_random_fill_start(td, sptr, constraints, max_length);
+    {
+        const asn_per_constraints_t *pcs =
+            constraints && constraints->per_constraints
+                ? constraints->per_constraints
+                : td->encoding_constraints.per_constraints;
+        /* No value of this type can be made */
+        if(pcs && ASN__SIZE_UNREACHABLE(&pcs->size)
+           && !(pcs->size.flags & APC_EXTENSIBLE))
+            return result_skipped;
+    }
     if(asn_random_fill_enter(ctx, td, ASN_RFILL_LIST, max_length))
         return result_skipped;
 
@@ -1851,7 +1861,8 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
 
     if(!constraints || !constraints->per_constraints)
         constraints = &td->encoding_constraints;
-    if(constraints->per_constraints) {
+    if(constraints->per_constraints
+       && !ASN__SIZE_UNREACHABLE(&constraints->per_constraints->size)) {
         const asn_per_constraint_t *pc = &constraints->per_constraints->size;
         if(pc->flags & APC_SEMI_CONSTRAINED) {
             slb = pc->lower_bound;

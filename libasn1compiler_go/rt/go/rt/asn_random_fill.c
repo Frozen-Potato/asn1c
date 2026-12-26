@@ -476,7 +476,9 @@ asn__rfill_least_node(asn_random_fill_ctx_t *ctx, size_t idx, int *err) {
     case ASN_RFILL_LIST:
         if(node.per
            && (node.per->size.flags & (APC_CONSTRAINED | APC_SEMI_CONSTRAINED))
-           && node.per->size.lower_bound > 0)
+           && node.per->size.lower_bound > 0
+           && !((node.per->size.flags & APC_EXTENSIBLE)
+                && ASN__SIZE_UNREACHABLE(&node.per->size)))
             return asn__rfill_sum(
                 1, (size_t)node.per->size.lower_bound,
                 asn__rfill_sum(1, 1,

@@ -1,0 +1,40 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 759: several objects of a parameterized object set whose
+-- types are references to one parameterized type, with equal and with
+-- different actual parameters, also in a union with other sets (X.683 9.2).
+ModulePSetParameterizedTypes
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2182 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSet FROM ModulePSetParameterizedTypesSet;
+
+	Other CL ::= { { ID 7 TYPE SEQUENCE { m PT{7} } } }
+	PT{INTEGER:k} ::= INTEGER (k..100)
+
+	Set CL ::= { PSet{5} | { ID 8 TYPE SEQUENCE { m PT{7} } } | Other }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+END
+
+ModulePSetParameterizedTypesSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2182 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	Low{INTEGER:k} ::= INTEGER (k..100)
+
+	PSet{INTEGER:d} CL ::= {
+		{ ID 1 TYPE SEQUENCE { m Low{d} } } |
+		{ ID 2 TYPE SEQUENCE { m Low{d} } } |
+		{ ID 3 TYPE SEQUENCE { m Low{9} } } |
+		QSet{d} }
+	QSet{INTEGER:q} CL ::= {
+		{ ID 4 TYPE SEQUENCE { m Low{q} } } |
+		{ ID 6 TYPE SEQUENCE { m Low{8} } } }
+END

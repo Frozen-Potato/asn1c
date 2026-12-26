@@ -4040,14 +4040,16 @@ SEQUENCE__fill_leave_out(asn_random_fill_ctx_t *ctx, size_t room) {
 /*
  * Whether the absence of the extension addition elm ends the version of the
  * value, so that no later addition may be present (X.680 25). One without a
- * DEFAULT may be mandatory: the descriptor does not tell it from OPTIONAL. A
- * [[ ]] group ends none when all its components are OPTIONAL or DEFAULT.
+ * DEFAULT and without ATF_OPTIONAL_ADDITION may be mandatory (the code of an
+ * older asn1c does not tell it from OPTIONAL). A [[ ]] group ends none when
+ * all its components are OPTIONAL or DEFAULT.
  */
 static int
 SEQUENCE__fill_ends_version(const asn_TYPE_member_t *elm) {
     size_t i;
 
     if(elm->default_value_set) return 0;
+    if(elm->flags & ATF_OPTIONAL_ADDITION) return 0;
     if(!(elm->flags & ATF_EXTENSION_GROUP)) return 1;
     for(i = 0; i < elm->type->elements_count; i++) {
         const asn_TYPE_member_t *gelm = &elm->type->elements[i];

@@ -2,6 +2,19 @@
 
 static int asn1f_check_same_children(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b);
 
+/* The answers of the fixer to asn1f_same_type() */
+static asn1p_expr_t *
+compat_terminal(void *key, asn1p_expr_t *te) {
+	arg_t *arg = key;
+	return WITH_MODULE_NAMESPACE(te->module, ns,
+		asn1f_find_terminal_type_ex(arg->asn, ns, te));
+}
+
+static const char *
+compat_element_name(const asn1p_expr_t *el) {
+	return el->Identifier;
+}
+
 /*
  * Check that the expressions given are compatible in their type.
  * ORDER DOES MATTER! (See .h).
@@ -85,6 +98,28 @@ asn1f_check_type_compatibility(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 		 * value is copied from the referenced one.
 		 */
 		return 0;
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SET:
+	case ASN_CONSTR_SEQUENCE_OF:
+	case ASN_CONSTR_SET_OF: {
+		/*
+		 * Identical type definitions (X.680 C.4.1, C.6.1). A CHOICE is
+		 * not taken here: its copied value does not say which module's
+		 * names it holds (see asn1f_value_resolve()).
+		 */
+		asn1f_type_view_t view = { compat_terminal,
+			compat_element_name, arg };
+		/*
+		 * A type with no member at all may be what is left of a
+		 * COMPONENTS OF that was refused: not taken either.
+		 */
+		if(TQ_FIRST(&(a->members)) && TQ_FIRST(&(b->members))
+		&& asn1f_same_type(&view, a, b) == 1)
+			return 0;
+		DEBUG("\t%s and %s are not identical",
+			a->Identifier, b->Identifier);
+		return -1;
+	}
 	default:
 		if((atype & ASN_STRING_MASK)
 		&& (btype & ASN_STRING_MASK)) {
@@ -165,4 +200,151 @@ asn1f_check_same_children(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 	return 0;
 }
 
+/*
+ * asn1f_same_type(): the one comparison of two type definitions, used above
+ * and by the compiler for a value inside braces.
+ */
+#define	SAME_TYPE_DEPTH	32
 
+typedef struct { const asn1p_expr_t *a, *b; } same_pair_t;
+
+/* The named numbers, named bits or enumerations of a and b are the same */
+static int
+same_names(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+	const asn1p_expr_t *m, *o;
+	int na = 0, nb = 0;
+	TQ_FOR(o, &(b->members), next)
+		if(o->expr_type == A1TC_UNIVERVAL) nb++;
+	TQ_FOR(m, &(a->members), next) {
+		if(m->expr_type != A1TC_UNIVERVAL) continue;
+		na++;
+		TQ_FOR(o, &(b->members), next) {
+			if(o->expr_type == A1TC_UNIVERVAL && m->Identifier
+			   && o->Identifier && !strcmp(m->Identifier, o->Identifier)
+			   && m->value && o->value
+			   && !asn1p_value_compare(m->value, o->value))
+				break;
+		}
+		if(!o) return 0;
+	}
+	return na == nb;
+}
+
+/*
+ * The members of a SEQUENCE, SET or CHOICE without the "..." markers, those of
+ * a [[ ]] group in the place of the group. NULL when memory is out.
+ */
+static asn1p_expr_t **
+same_members(const asn1p_expr_t *type, int *n) {
+	asn1p_expr_t **a = NULL, **t;
+	asn1p_expr_t *m, *gm;
+	int cnt = 0, cap = 0;
+	TQ_FOR(m, &(type->members), next) {
+		int group = asn1f_is_ext_group(m);
+		for(gm = group ? TQ_FIRST(&(m->members)) : m; gm;
+		    gm = group ? TQ_NEXT(gm, next) : NULL) {
+			if(gm->expr_type == A1TC_EXTENSIBLE) continue;
+			if(cnt == cap) {
+				cap = cap ? cap * 2 : 16;
+				t = realloc(a, cap * sizeof(*a));
+				if(!t) { free(a); return NULL; }
+				a = t;
+			}
+			a[cnt++] = gm;
+		}
+	}
+	*n = cnt;
+	if(!a) a = malloc(sizeof(*a));
+	return a;
+}
+
+static int
+same_type(const asn1f_type_view_t *view, asn1p_expr_t *a, asn1p_expr_t *b,
+		same_pair_t *seen, int n) {
+	asn1p_expr_t *ta = view->terminal(view->key, a);
+	asn1p_expr_t *tb = view->terminal(view->key, b);
+	asn1p_expr_t **ma, **mb, *el;
+	asn1p_expr_type_e t;
+	int i, k, na = 0, nb = 0, r, res = 1;
+
+	if(!ta || !tb) return -1;
+	if(ta == tb) return 1;
+	t = ta->expr_type;
+	/* an open type, a class field or the like: not a built-in type */
+	if(t == ASN_TYPE_ANY || tb->expr_type == ASN_TYPE_ANY
+	   || !((t & (ASN_BASIC_MASK | ASN_STRING_MASK)) || (t & ASN_CONSTR_MASK))
+	   || !((tb->expr_type & (ASN_BASIC_MASK | ASN_STRING_MASK))
+		|| (tb->expr_type & ASN_CONSTR_MASK)))
+		return -1;
+	if(t != tb->expr_type) return 0;
+	if(t == ASN_BASIC_INTEGER || t == ASN_BASIC_BIT_STRING
+	   || t == ASN_BASIC_ENUMERATED)
+		/* inside another type the names are part of its definition; on
+		 * their own integers and bit strings map anyway (C.4.5, C.4.6) */
+		return same_names(ta, tb)
+			|| (n == 0 && t != ASN_BASIC_ENUMERATED);
+	if(t != ASN_CONSTR_SEQUENCE && t != ASN_CONSTR_SET
+	   && t != ASN_CONSTR_SEQUENCE_OF && t != ASN_CONSTR_SET_OF
+	   && t != ASN_CONSTR_CHOICE)
+		return 1;
+	for(i = 0; i < n; i++)
+		if(seen[i].a == ta && seen[i].b == tb) return 1;
+	if(n >= SAME_TYPE_DEPTH) return -1;
+	seen[n].a = ta;
+	seen[n].b = tb;
+	if(t == ASN_CONSTR_SEQUENCE_OF || t == ASN_CONSTR_SET_OF) {
+		asn1p_expr_t *ea = TQ_FIRST(&(ta->members));
+		asn1p_expr_t *eb = TQ_FIRST(&(tb->members));
+		const char *ia, *ib;
+		if(!ea || !eb) return -1;
+		ia = view->element_name(ea);
+		ib = view->element_name(eb);
+		if(!ia != !ib || (ia && strcmp(ia, ib))) return 0;
+		return same_type(view, ea, eb, seen, n + 1);
+	}
+	ma = same_members(ta, &na);
+	mb = same_members(tb, &nb);
+	if(!ma || !mb) { free(ma); free(mb); return -1; }
+	if(na != nb) res = 0;
+	for(i = 0; i < na && res; i++) {
+		asn1p_expr_t *m = ma[i];
+		int oa, ob;
+		if(!m->Identifier) { res = -1; break; }
+		el = NULL;
+		/* SEQUENCE components in order, SET and CHOICE by name */
+		if(t == ASN_CONSTR_SEQUENCE)
+			el = mb[i];
+		else for(k = 0; k < nb; k++)
+			if(mb[k]->Identifier && !strcmp(mb[k]->Identifier, m->Identifier))
+				el = mb[k];
+		if(!el || !el->Identifier || strcmp(el->Identifier, m->Identifier)) {
+			res = 0;
+			break;
+		}
+		if(!m->marker.default_value != !el->marker.default_value) {
+			res = 0;
+			break;
+		}
+		oa = (m->marker.flags & EM_OPTIONAL) == EM_OPTIONAL;
+		ob = (el->marker.flags & EM_OPTIONAL) == EM_OPTIONAL;
+		if(!m->marker.default_value) {
+			if(oa != ob) { res = 0; break; }
+		} else if(asn1p_value_compare(m->marker.default_value,
+				el->marker.default_value)) {
+			res = -1;	/* two notations may be one value */
+			break;
+		}
+		r = same_type(view, m, el, seen, n + 1);
+		if(r != 1) res = r;
+	}
+	free(ma);
+	free(mb);
+	return res;
+}
+
+int
+asn1f_same_type(const asn1f_type_view_t *view, asn1p_expr_t *a,
+		asn1p_expr_t *b) {
+	same_pair_t seen[SAME_TYPE_DEPTH];
+	return same_type(view, a, b, seen, 0);
+}

@@ -654,7 +654,7 @@ asn_TYPE_member_t asn_MBR_ExtensibleSequence_1[] = {
 		0, 0, /* No default value */
 		.name = "string"
 		},
-	{ ATF_POINTER, 2, offsetof(struct ExtensibleSequence, integer),
+	{ ATF_OPTIONAL_ADDITION | ATF_POINTER, 2, offsetof(struct ExtensibleSequence, integer),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (1 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_INTEGER,
@@ -744,7 +744,7 @@ asn_TYPE_member_t asn_MBR_ExtensibleSequence2_1[] = {
 		0, 0, /* No default value */
 		.name = "string"
 		},
-	{ ATF_POINTER, 1, offsetof(struct ExtensibleSequence2, integer),
+	{ ATF_OPTIONAL_ADDITION | ATF_POINTER, 1, offsetof(struct ExtensibleSequence2, integer),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (1 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_INTEGER,

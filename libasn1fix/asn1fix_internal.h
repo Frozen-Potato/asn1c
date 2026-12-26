@@ -175,6 +175,8 @@ typedef struct arg_s {
  * decided where the type of the member is known (asn1fix_derefv.c).
  */
 #define ASN1F_BODY_VALUE "Asn1cBodyValue-"
+/* "Asn1cBodyType-M.Name": a type name of the body of a parameterized set */
+#define ASN1F_BODY_TYPE "Asn1cBodyType-"
 
 /* The DEFAULT of a member is a value of its subtype (asn1fix.c) */
 int asn1f_check_default_in_subtype(arg_t *arg);

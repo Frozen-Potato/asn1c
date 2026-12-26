@@ -805,7 +805,7 @@ asn_TYPE_member_t asn_MBR_Sequence_1[] = {
 		0, 0, /* No default value */
 		.name = "b"
 		},
-	{ ATF_POINTER, 1, offsetof(struct Sequence, set),
+	{ ATF_OPTIONAL_ADDITION | ATF_POINTER, 1, offsetof(struct Sequence, set),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (3 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
 		.type = &asn_DEF_Set,

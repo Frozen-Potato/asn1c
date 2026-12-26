@@ -153,6 +153,7 @@ BIT_STRING__pad_decoded(const asn_TYPE_descriptor_t *td, BIT_STRING_t *st) {
 
     if(!st || !specs->has_named_bits || !pc
        || !(pc->size.flags & APC_CONSTRAINED) || pc->size.lower_bound <= 0
+       || ASN__SIZE_UNREACHABLE(&pc->size)
        || st->bits_unused < 0 || st->bits_unused > 7
        || (st->size && !st->buf) || (st->size == 0 && st->bits_unused))
         return 0;
@@ -466,7 +467,7 @@ BIT_STRING__named_value(const asn_TYPE_descriptor_t *td,
      * constraint, with or without an upper bound */
     if(pad_to_lb && pc
        && (pc->size.flags & (APC_CONSTRAINED | APC_SEMI_CONSTRAINED))
-       && pc->size.lower_bound > 0)
+       && pc->size.lower_bound > 0 && !ASN__SIZE_UNREACHABLE(&pc->size))
         lb = (size_t)pc->size.lower_bound;
 
     memset(tmp, 0, sizeof(*tmp));
@@ -794,7 +795,11 @@ BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         constraints = &td->encoding_constraints;
     if(constraints->per_constraints) {
         const asn_per_constraint_t *pc = &constraints->per_constraints->size;
-        if(pc->flags & APC_CONSTRAINED) {
+        /* No value of this type can be made */
+        if(ASN__SIZE_UNREACHABLE(pc) && !(pc->flags & APC_EXTENSIBLE))
+            return result_skipped;
+        /* A root that no length reaches does not bound the values */
+        if((pc->flags & APC_CONSTRAINED) && !ASN__SIZE_UNREACHABLE(pc)) {
             long suggested_upper_bound = pc->upper_bound < (ssize_t)max_length
                                              ? pc->upper_bound
                                              : (ssize_t)max_length;

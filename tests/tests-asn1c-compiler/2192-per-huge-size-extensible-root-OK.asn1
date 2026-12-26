@@ -1,0 +1,19 @@
+
+-- OK: Everything is fine
+
+-- A SIZE root that no length reaches, with an extension marker: every length
+-- is outside the root (X.691 16.6, 17.3, 20.4).
+
+ModuleHugeRoot2192
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2192 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Semi ::= OCTET STRING (SIZE (9223372036854775808..MAX, ...))
+	Rng ::= OCTET STRING (SIZE (9223372036854775808..9223372036854775810, ...))
+	Bits ::= BIT STRING (SIZE (9223372036854775808, ...))
+	List ::= SEQUENCE (SIZE (9223372036854775808..MAX, ...)) OF BOOLEAN
+	Fix ::= SEQUENCE (SIZE (9223372036854775808, ...)) OF BOOLEAN
+
+END

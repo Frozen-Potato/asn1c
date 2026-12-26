@@ -344,7 +344,7 @@ typedef struct asn_TYPE_descriptor_s {
                               before its asn_struct_ctx_t, set by the decoder
                               of the type that holds it before it decodes this
                               member, see SEQUENCE_outer_ref_set() */
-    ATF_OUTER_LATE = 0x40 /* With ATF_OUTER_REF: the type selected by a
+    ATF_OUTER_LATE = 0x40, /* With ATF_OUTER_REF: the type selected by a
                               component of the holder that may follow this
                               member (declared after it, or a SET) holds an
                               open type below this member. The decoder of the
@@ -352,6 +352,11 @@ typedef struct asn_TYPE_descriptor_s {
                               _asn_outer = OPEN_TYPE_outer_late (the open
                               types below are skipped), and again, from the
                               same encoding, when all the members are in */
+    ATF_OPTIONAL_ADDITION = 0x80 /* A single extension addition marked
+                              OPTIONAL: it may be absent while a later one is
+                              present (X.680 25.15). Without the flag (also
+                              in the code of an older asn1c) the random fill
+                              takes it to be possibly mandatory */
   };
 typedef struct asn_TYPE_member_s {
     enum asn_TYPE_flags_e flags; /* Element's presentation flags */

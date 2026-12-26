@@ -1,0 +1,18 @@
+
+-- OK: Everything is fine
+
+-- asn_random_fill() may leave out an OPTIONAL extension addition in front of
+-- a present one, a mandatory one only where the version ends (X.680 25.15).
+
+ModuleOptAdditions2193
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2193 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Seq ::= SEQUENCE { a NULL, ..., b INTEGER OPTIONAL, c INTEGER,
+		d BOOLEAN DEFAULT TRUE, [[ e NULL OPTIONAL, f NULL ]],
+		g INTEGER OPTIONAL }
+	Unordered ::= SET { a NULL, ..., b INTEGER OPTIONAL, c INTEGER }
+
+END

@@ -16,6 +16,7 @@
 #include <asn1print.h>
 #include <asn1fix_crange.h>	/* constraint groker from libasn1fix */
 #include <asn1fix_export.h>	/* other exportables from libasn1fix */
+#include <asn1fix_compat.h>	/* asn1f_same_type() */
 #include <asn1parser.h>
 
 typedef struct tag2el_s {
@@ -123,6 +124,36 @@ static int emit_include_dependencies(arg_t *arg);
 static asn1p_expr_t *terminal_structable(arg_t *arg, asn1p_expr_t *expr);
 static int expr_defined_recursively(arg_t *arg, asn1p_expr_t *expr);
 static asn1p_expr_type_e expr_get_type(arg_t *arg, asn1p_expr_t *expr);
+/*
+ * The identifier of a scalar element of SEQUENCE OF / SET OF is taken off the
+ * expression when its type is written out. A DEFAULT converted after that
+ * needs it (X.680 26.12, and it is the element's XML tag).
+ */
+static struct element_name { const asn1p_expr_t *el; char *name; } *element_names;
+static size_t element_names_n;
+
+static void
+remember_element_name(const asn1p_expr_t *el, const char *name) {
+	struct element_name *a = realloc(element_names,
+		(element_names_n + 1) * sizeof(*a));
+	if(!a) return;
+	element_names = a;
+	a[element_names_n].el = el;
+	if((a[element_names_n].name = strdup(name))) element_names_n++;
+}
+
+/* The identifier the specification gives the element, or NULL */
+static const char *
+element_identifier(const asn1p_expr_t *el) {
+	size_t i;
+	if(el->Identifier && !(el->_anonymous_type
+			&& !strcmp(el->Identifier, "Member")))
+		return el->Identifier;
+	for(i = 0; i < element_names_n; i++)
+		if(element_names[i].el == el) return element_names[i].name;
+	return NULL;
+}
+
 static int try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out);
 static int try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out);
 static int try_inline_real_default(arg_t *arg, asn1p_expr_t *expr, int out);
@@ -1869,6 +1900,8 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 		}
 		arg->embed--;
 		if(!keep_name) {
+			if(strcmp(v->Identifier, "Member"))
+				remember_element_name(v, v->Identifier);
 			free(v->Identifier);
 			v->Identifier = (char *)NULL;
 		}
@@ -4474,12 +4507,15 @@ emit_single_member_PER_constraint(arg_t *arg, asn1cnst_range_t *range, int alpha
 			 * No length is above INT64_MAX-1, so a larger upper bound
 			 * is emitted as that (and ub - lb + 1 does not overflow
 			 * in APER). A lower bound above INT64_MAX is one no
-			 * length reaches: the constraint check rejects the value,
-			 * and X.691 11.9 does not code an unconstrained length
-			 * from it.
+			 * length reaches; it is emitted as INT64_MAX, which no
+			 * length reaches either, so that the PER encoders refuse
+			 * every length (X.691 17.4: there is no encoding below
+			 * "lb") and the random fill makes none. With an extension
+			 * marker every length is outside the root (X.691 17.3).
 			 */
 			if(type && !alphabetsize) {
-				if(lb > (asn1c_integer_t)INT64_MAX) lb = 0;
+				if(lb > (asn1c_integer_t)INT64_MAX)
+					lb = (asn1c_integer_t)INT64_MAX;
 				if(ub > (asn1c_integer_t)INT64_MAX - 1)
 					ub = (asn1c_integer_t)INT64_MAX - 1;
 			}
@@ -7311,8 +7347,15 @@ oid_lookup(arg_t *arg, asn1p_expr_t *ctx, const char *name,
 		return found;
 	}
 	if(!ref0) {
+		const char *dot = strchr(name, '.');
 		ref = asn1p_ref_new(0, ctx->module);
 		if(!ref) return NULL;
+		if(dot) {	/* "Module.name" (X.680 14.4) */
+			char mod[128];
+			snprintf(mod, sizeof(mod), "%.*s", (int)(dot - name), name);
+			asn1p_ref_add_component(ref, mod, RLT_UNKNOWN);
+			name = dot + 1;
+		}
 		asn1p_ref_add_component(ref, name, RLT_lowercase);
 		ref0 = ref;
 	}
@@ -7974,6 +8017,18 @@ xv_from_text(const char *p, const char *e, xv_t *v, const char *path) {
 				return 1;
 			}
 		}
+		/* ExternalValueReference "Module.name" */
+		if(*p >= 'A' && *p <= 'Z' && q + 1 < e && *q == '.'
+		   && q[1] >= 'a' && q[1] <= 'z') {
+			const char *r = q + 1;
+			while(r < e && xd_is_idc(*r)) r++;
+			if(r == e) {
+				v->k = XV_IDENT;
+				v->p = p;
+				v->e = e;
+				return 1;
+			}
+		}
 		if(q != e)
 			return xd_fail(path, "`%.*s` is a notation the generator does "
 				"not convert", (int)(e - p), p);
@@ -8184,16 +8239,89 @@ xd_size_in_range(asn1p_expr_t *te, asn1c_integer_t size, const uint8_t *s,
 }
 static int xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x);
 
+/* A built-in type other than a class field, open type or reference */
+static int
+xd_is_builtin(asn1p_expr_type_e t) {
+	return t != ASN_TYPE_ANY
+	    && ((t & (ASN_BASIC_MASK | ASN_STRING_MASK)) || (t & ASN_CONSTR_MASK));
+}
+
+static int
+xd_is_textual(asn1p_expr_type_e t) {
+	return (t & ASN_STRING_MASK) || t == ASN_BASIC_UTCTime
+	    || t == ASN_BASIC_GeneralizedTime || IS_USEFUL_TIME(t);
+}
+
+/* The group A character string types of X.680 C.5.2 */
+static int
+xd_is_group_a(asn1p_expr_type_e t) {
+	return t == ASN_STRING_UTF8String || t == ASN_STRING_NumericString
+	    || t == ASN_STRING_PrintableString || t == ASN_STRING_IA5String
+	    || t == ASN_STRING_VisibleString || t == ASN_STRING_ISO646String
+	    || t == ASN_STRING_UniversalString || t == ASN_STRING_BMPString;
+}
+
+/* The answers of the compiler to asn1f_same_type() */
+static asn1p_expr_t *
+xd_view_terminal(void *arg, asn1p_expr_t *te) {
+	return xd_terminal(arg, te);
+}
+
+static int
+xd_same_type(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
+	asn1f_type_view_t view = { xd_view_terminal, element_identifier, arg };
+	return asn1f_same_type(&view, a, b);
+}
+
+/* The characters of a value of another group A type, used for `t` */
+static int
+xd_group_a_chars(asn1p_expr_type_e t, const xv_t *v, const char *path) {
+	size_t i;
+	for(i = 0; i < v->sl; i++) {
+		uint8_t c = v->s[i];
+		int ok = 1;
+		if(t == ASN_STRING_NumericString)
+			ok = c == ' ' || (c >= '0' && c <= '9');
+		else if(t == ASN_STRING_PrintableString)
+			ok = c && (isalnum(c) || strchr(" '()+,-./:=?", c)) && c < 0x80;
+		else if(t == ASN_STRING_IA5String)
+			ok = c < 0x80;
+		else if(t == ASN_STRING_VisibleString || t == ASN_STRING_ISO646String)
+			ok = c >= 0x20 && c < 0x7f;
+		if(!ok)
+			return xd_fail_fatal(path, "the string holds a character which "
+				"is not one of %s (X.680 C.5, C.6.1)", ASN_EXPR_TYPE2STR(t));
+	}
+	return 1;
+}
+
+/*
+ * The names inside a braced value mean the module that wrote it (X.680 14.4),
+ * which is not the module of `ctx` when the fixer copied the value here from
+ * an imported one. Returns `ctx`, or `tmp` made to stand for that module.
+ */
+static asn1p_expr_t *
+xd_value_ctx(asn1p_expr_t *ctx, const asn1p_value_t *dv, asn1p_expr_t *tmp) {
+	if(!dv || dv->type != ATV_UNPARSED || !dv->unparsed_module
+	   || dv->unparsed_module == ctx->module)
+		return ctx;
+	*tmp = *ctx;
+	tmp->module = dv->unparsed_module;
+	return tmp;
+}
+
 /* A value reference (a name or a reference) stands for the value it names. */
 static int
-xd_deref(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, const char *name,
+xd_deref(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, asn1p_expr_t *term,
+		const char *name,
 		size_t namelen, const asn1p_ref_t *ref, xd_buf_t *x,
 		const char *path, int depth) {
 	char nm[128];
 	asn1p_expr_type_e tt;
-	asn1p_expr_t *f, *fterm;
+	asn1p_expr_t *f, *fterm, *as;
+	asn1p_expr_t vctx;
 	xv_t nv;
-	int r;
+	int r, group_a = 0;
 	const char *shown;
 
 	if(depth >= XD_MAX_DEPTH)
@@ -8235,14 +8363,74 @@ xd_deref(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, const char *name,
 	if(!f)
 		return xd_fail(path, "`%s` is not the name of a value that can be found", shown);
 	fterm = xd_terminal(arg, f);
-	if(!fterm || fterm->expr_type != term->expr_type
-	   || ((xd_is_constructed4(term->expr_type)
-		|| term->expr_type == ASN_CONSTR_CHOICE) && fterm != term))
-		return xd_fail(path, "the value `%s` is not of the type it is used for", shown);
+	if(!fterm)
+		return xd_fail(path, "the type of the value `%s` cannot be resolved", shown);
+	/*
+	 * The value must have a value mapping into the type it is used for
+	 * (X.680 C.6.1). A scalar is converted as its own type, whose checks
+	 * the fixer has made; a constructed one against the type here.
+	 */
+	as = f;
+	if(fterm->expr_type != term->expr_type) {
+		if(xd_is_group_a(term->expr_type) && xd_is_group_a(fterm->expr_type)) {
+			group_a = 1;
+			as = te;
+		} else if(!xd_is_builtin(fterm->expr_type)
+			|| !xd_is_builtin(term->expr_type)
+			|| (xd_is_textual(fterm->expr_type)
+				&& xd_is_textual(term->expr_type))) {
+			/* some of these are one another with a tag (C.4.2) */
+			return xd_fail(path, "the value `%s` is not of the type it "
+				"is used for", shown);
+		} else {
+			return xd_fail_fatal(path, "`%s` is a value of %s, not of %s "
+				"(X.680 14.9, C.6.1)", shown,
+				ASN_EXPR_TYPE2STR(fterm->expr_type),
+				ASN_EXPR_TYPE2STR(term->expr_type));
+		}
+	} else if(fterm != term && (xd_is_constructed4(term->expr_type)
+			|| term->expr_type == ASN_CONSTR_CHOICE
+			|| term->expr_type == ASN_BASIC_ENUMERATED)) {
+		r = xd_same_type(arg, term, fterm);
+		if(r == 0)
+			return xd_fail_fatal(path, "the type of the value `%s` is not "
+				"identical to the %s it is used for (X.680 C.4.1, C.6.1)",
+				shown, ASN_EXPR_TYPE2STR(term->expr_type));
+		if(r < 0)
+			return xd_fail(path, "the value `%s` is not of the type it is "
+				"used for", shown);
+		if(term->expr_type != ASN_BASIC_ENUMERATED) as = te;
+	} else if(xd_is_constructed4(term->expr_type)
+			|| term->expr_type == ASN_CONSTR_CHOICE
+			|| (term->expr_type & ASN_STRING_MASK)) {
+		as = te;
+	}
 	if(!f->value)
 		return xd_fail(path, "the value `%s` has no value", shown);
 	if(!xv_from_dv(f->value, &nv, path)) return 0;
-	r = xd_conv(arg, f, f, &nv, x, path, depth + 1);
+	if(group_a && nv.k == XV_STR
+	   && !xd_group_a_chars(term->expr_type, &nv, path)) {
+		xv_free(&nv);
+		return 0;
+	}
+	/* the fixer does not look at every reference inside braces */
+	if(term->expr_type == ASN_BASIC_INTEGER && nv.k == XV_INT
+	   && !xd_int_in_range(te, nv.p, nv.e, 0, path)) {
+		xv_free(&nv);
+		return 0;
+	}
+	/*
+	 * A value used for a type with a NamedBitList is written without its
+	 * trailing 0 bits (X.680 22.7), whatever its own type keeps.
+	 */
+	if(term->expr_type == ASN_BASIC_BIT_STRING && nv.k == XV_BITS
+	   && expr_elements_count(arg, term) > 0) {
+		while(nv.nbits > 0 && !(nv.s[(nv.nbits - 1) >> 3]
+				& (0x80 >> ((nv.nbits - 1) & 7))))
+			nv.nbits--;
+	}
+	r = xd_conv(arg, xd_value_ctx(f, f->value, &vctx), as, &nv, x, path,
+		depth + 1);
 	xv_free(&nv);
 	return r;
 }
@@ -8250,9 +8438,8 @@ xd_deref(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, const char *name,
 /* The XML element name SET OF / SEQUENCE OF gives an element. */
 static int
 xd_elem_tag(arg_t *arg, asn1p_expr_t *el, char *buf, size_t sz) {
-	if(!(el->_anonymous_type && el->Identifier && !strcmp(el->Identifier, "Member"))
-	   && el->Identifier) {
-		snprintf(buf, sz, "%s", el->Identifier);
+	if(element_identifier(el)) {
+		snprintf(buf, sz, "%s", element_identifier(el));
 		return 1;
 	}
 	if(el->expr_type == A1TC_REFERENCE) {
@@ -8337,8 +8524,8 @@ xd_flat_members(const asn1p_expr_t *term, int *n) {
 	asn1p_expr_t *m, *gm;
 	*n = 0;
 	TQ_FOR(m, &(term->members), next) {
-		int group = m->expr_type == ASN_CONSTR_SEQUENCE
-		            && (m->marker.flags & EM_EXTENSION_GROUP);
+		/* the compiler may not have named the group yet */
+		int group = asn1f_is_ext_group(m);
 		for(gm = group ? TQ_FIRST(&(m->members)) : m; gm;
 		    gm = group ? TQ_NEXT(gm, next) : NULL) {
 			if(cnt == cap) {
@@ -8458,8 +8645,7 @@ xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 					}
 			}
 			/* a [[ ]] group is all there or all absent (X.680 25.9.1) */
-			if(m->parent_expr && (m->parent_expr->marker.flags & EM_EXTENSION_GROUP)
-			   && m->parent_expr->expr_type == ASN_CONSTR_SEQUENCE
+			if(m->parent_expr && asn1f_is_ext_group(m->parent_expr)
 			   && (m->marker.flags & EM_OPTIONAL) != EM_OPTIONAL
 			   && !m->marker.default_value) {
 				asn1p_expr_t *gm;
@@ -8551,6 +8737,55 @@ xd_cmp_buf(const void *pa, const void *pb) {
 	return a->n < b->n ? -1 : a->n > b->n;
 }
 
+/*
+ * The text of an element of "{ ... }" as a NamedValue "identifier Value"
+ * (X.680 26.3): the start of the Value and the end of the identifier in *ne,
+ * else NULL. "identifier : value" is a CHOICE value.
+ */
+static const char *
+xd_named_value(const xd_range_t *r, const char **ne) {
+	const char *q = r->p, *w;
+	if(!(q < r->e && *q >= 'a' && *q <= 'z')) return NULL;
+	while(q < r->e && xd_is_idc(*q)) q++;
+	for(w = q; w < r->e && xd_is_ws(*w); w++);
+	if(w == r->e || *w == ':') return NULL;
+	if(w == q && *w != '{' && *w != '"' && *w != '\'') return NULL;
+	*ne = q;
+	return w;
+}
+
+/*
+ * The elements of a SequenceOfValue or SetOfValue are all Values or all
+ * NamedValues of the element's identifier (X.680 26.3, 26.11, 26.12, 28).
+ * The NamedValues are cut to their Values.
+ */
+static int
+xd_seqof_names(const asn1p_expr_t *el, xd_range_t *rg, int n,
+		const char *path) {
+	const char *id = element_identifier(el);
+	int i, named = 0;
+	for(i = 0; i < n; i++) {
+		const char *ne, *w = xd_named_value(&rg[i], &ne);
+		xd_range_t nm;
+		if(!w) continue;
+		nm.p = rg[i].p;
+		nm.e = ne;
+		if(!id || !xd_name_eq(&nm, id)) {
+			/* "name { .. }" may be a reference with parameters */
+			if(*w == '{') continue;
+			return xd_fail_fatal(path, "`%.*s` is not the identifier of the "
+				"element type (X.680 26.11, 26.12)",
+				(int)(nm.e - nm.p), nm.p);
+		}
+		rg[i].p = w;
+		named++;
+	}
+	if(named && named != n)
+		return xd_fail_fatal(path, "the elements are all values or all "
+			"named values (X.680 26.3)");
+	return 1;
+}
+
 static int
 xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, asn1p_expr_t *te,
 		xv_t *v, xd_buf_t *x, const char *path, int depth) {
@@ -8575,6 +8810,10 @@ xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, asn1p_expr_t *te,
 	}
 	if(v->k == XV_NUMS) n = v->nnums;
 	else if(!xd_split(v->p, v->e, &rg, &n, path)) return 0;
+	if(rg && !xd_seqof_names(el, rg, n, path)) {
+		free(rg);
+		return 0;
+	}
 	/* the unit of the SIZE is the component value (X.680 51.5.4) */
 	if(!xd_size_in_range(te, (asn1c_integer_t)n, NULL, 0, 0, path)) {
 		free(rg);
@@ -8589,9 +8828,8 @@ xd_seqof(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, asn1p_expr_t *te,
 		xd_buf_t *ox = canon ? &eb[i] : x;
 		size_t before = x->n;
 		int r;
-		const char *name = (!(el->_anonymous_type && el->Identifier
-				&& !strcmp(el->Identifier, "Member")) && el->Identifier)
-			? el->Identifier : tag;
+		const char *name = element_identifier(el)
+			? element_identifier(el) : tag;
 		snprintf(sub, sizeof(sub), "%s[%d]", path, i);
 		if(v->k == XV_NUMS) {
 			memset(&ev, 0, sizeof(ev));
@@ -8649,13 +8887,70 @@ xd_text(xd_buf_t *x, const uint8_t *s, size_t n, int allow8, const char *path) {
 	return 1;
 }
 
+/* Whether p..e is the name of a value which can be found from ctx */
+static int
+xd_names_value(arg_t *arg, asn1p_expr_t *ctx, const char *p, const char *e) {
+	char nm[128];
+	asn1p_expr_type_e tt;
+	if((size_t)(e - p) >= sizeof(nm)) return 0;
+	memcpy(nm, p, e - p);
+	nm[e - p] = '\0';
+	return oid_lookup(arg, ctx, nm, NULL, &tt) != NULL;
+}
+
+/*
+ * The mantissa, base or exponent of a REAL value may be a reference to an
+ * INTEGER value (X.680 21.5, 21.6). Returns the number's text, malloc()ed:
+ * a copy of p..e if that is no name. NULL with a message on failure.
+ */
+static char *
+xd_real_part(arg_t *arg, asn1p_expr_t *ctx, const char *p, const char *e,
+		const char *path) {
+	asn1p_expr_t *f;
+	asn1p_expr_type_e tt;
+	char nm[128];
+	const char *q = p;
+	int depth;
+	char *r;
+
+	if(p < e && *p >= 'a' && *p <= 'z')
+		while(q < e && xd_is_idc(*q)) q++;
+	if(p == e || q != e) {
+		r = malloc((size_t)(e - p) + 1);
+		if(!r) { xd_fail(path, "out of memory"); return NULL; }
+		memcpy(r, p, e - p);
+		r[e - p] = '\0';
+		return r;
+	}
+	if((size_t)(e - p) >= sizeof(nm)) {
+		xd_fail(path, "a name in the value is too long");
+		return NULL;
+	}
+	memcpy(nm, p, e - p);
+	nm[e - p] = '\0';
+	f = oid_lookup(arg, ctx, nm, NULL, &tt);
+	for(depth = 0; f && tt == ASN_BASIC_INTEGER && f->value
+			&& f->value->type == ATV_REFERENCED && depth < XD_MAX_DEPTH;
+			depth++)
+		f = oid_lookup(arg, f, NULL, f->value->value.reference, &tt);
+	if(!f || tt != ASN_BASIC_INTEGER || !f->value
+	   || f->value->type != ATV_INTEGER) {
+		xd_fail_fatal(path, "`%s` in the REAL value is not the name of an "
+			"INTEGER value (X.680 21.5, 21.6)", nm);
+		return NULL;
+	}
+	r = strdup(asn1p_itoa(f->value->value.v_integer));
+	if(!r) xd_fail(path, "out of memory");
+	return r;
+}
+
 /*
  * The value { mantissa M, base B, exponent E } of a REAL (X.680 21.7), written
  * into x. The texts of M and E and the text written have any length.
  */
 static int
-xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
-		xd_buf_t *x, const char *path) {
+xd_real_braces(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
+		asn1p_expr_t *term, xv_t *v, xd_buf_t *x, const char *path) {
 	xd_range_t *el = NULL;
 	int cnt = 0, i, have_m = 0, have_b = 0, have_e = 0, rc = 0;
 	char *mt = NULL, *ex = NULL, *exn = NULL, *dtext = NULL, *tmp = NULL;
@@ -8675,32 +8970,32 @@ xd_real_braces(arg_t *arg, asn1p_expr_t *te, asn1p_expr_t *term, xv_t *v,
 		nm.p = p; nm.e = q;
 		while(q < e && xd_is_ws(*q)) q++;
 		if(xd_name_eq(&nm, "mantissa") && !mt) {
-			mt = malloc((size_t)(e - q) + 1);
-			if(mt) { memcpy(mt, q, (size_t)(e - q)); mt[e - q] = '\0'; }
+			mt = xd_real_part(arg, ctx, q, e, path);
+			if(!mt) goto out;
 			have_m++;
 		} else if(xd_name_eq(&nm, "exponent") && !ex) {
-			ex = malloc((size_t)(e - q) + 1);
-			if(ex) { memcpy(ex, q, (size_t)(e - q)); ex[e - q] = '\0'; }
+			ex = xd_real_part(arg, ctx, q, e, path);
+			if(!ex) goto out;
 			have_e++;
-		} else if(xd_name_eq(&nm, "base") && e - q == 1
-		          && *q == '2') {
-			base = 2; have_b++;
-		} else if(xd_name_eq(&nm, "base") && e - q == 2
-		          && q[0] == '1' && q[1] == '0') {
-			base = 10; have_b++;
 		} else {
-			xd_fail(path, "a REAL value in braces is "
-				"{ mantissa M, base 2 or 10, exponent E }");
-			goto out;
+			char *bs = xd_name_eq(&nm, "base")
+				? xd_real_part(arg, ctx, q, e, path) : NULL;
+			if(bs && !strcmp(bs, "2")) {
+				base = 2; have_b++;
+			} else if(bs && !strcmp(bs, "10")) {
+				base = 10; have_b++;
+			} else {
+				free(bs);
+				xd_fail(path, "a REAL value in braces is "
+					"{ mantissa M, base 2 or 10, exponent E }");
+				goto out;
+			}
+			free(bs);
 		}
 	}
 	if(have_m != 1 || have_b != 1 || have_e != 1) {
 		xd_fail(path, "a REAL value in braces is "
 			"{ mantissa M, base 2 or 10, exponent E }");
-		goto out;
-	}
-	if(!mt || !ex) {
-		xd_fail(path, "out of memory");
 		goto out;
 	}
 	wide = (arg->flags & A1C_USE_WIDE_TYPES)
@@ -8859,8 +9154,23 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 	if(!term) return xd_fail(path, "the type cannot be resolved");
 	t = term->expr_type;
 
+	if(v->k == XV_REF && v->ref->comp_count == 1
+	   && (t == ASN_BASIC_ENUMERATED || t == ASN_BASIC_INTEGER)) {
+		/* an enumerator or a named number of the type, as the value of
+		 * a CHOICE alternative is parsed (X.680 19.9, 20.8) */
+		TQ_FOR(m, &(term->members), next) {
+			if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+			   && !strcmp(m->Identifier, v->ref->components[0].name)) {
+				v->k = XV_IDENT;
+				v->p = m->Identifier;
+				v->e = v->p + strlen(v->p);
+				break;
+			}
+		}
+	}
+
 	if(v->k == XV_REF)
-		return xd_deref(arg, ctx, term, NULL, 0, v->ref, x, path, depth);
+		return xd_deref(arg, ctx, te, term, NULL, 0, v->ref, x, path, depth);
 
 	if(v->k == XV_REAL && t != ASN_BASIC_REAL) {
 		/* X.680 21.6: a realnumber is a value of the REAL type only */
@@ -8874,13 +9184,13 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		if(v->k == XV_TRUE) return xd_puts(x, "<true/>");
 		if(v->k == XV_FALSE) return xd_puts(x, "<false/>");
 		if(v->k == XV_IDENT)
-			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+			return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x, path, depth);
 		return xd_fail_fatal(path, "a BOOLEAN value must be TRUE or FALSE "
 			"(X.680 18.2)");
 	case ASN_BASIC_NULL:
 		if(v->k == XV_NULL) return 1;
 		if(v->k == XV_IDENT)
-			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+			return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x, path, depth);
 		return xd_fail_fatal(path, "a NULL value must be NULL (X.680 24.3)");
 	case ASN_BASIC_INTEGER:
 		if(v->k == XV_INT) {
@@ -8898,7 +9208,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 					return xd_puts(x, asn1p_itoa(m->value->value.v_integer));
 				}
 			}
-			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+			return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x, path, depth);
 		}
 		return xd_fail_fatal(path, "an INTEGER value must be a number or a name "
 			"(X.680 19.9)");
@@ -8931,8 +9241,9 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 						&& xd_puts(x, "/>");
 				}
 			}
-			if(xd_actuals)
-				return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x,
+			/* else a reference to a value (X.680 14.9) */
+			if(xd_actuals || xd_names_value(arg, ctx, v->p, v->e))
+				return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x,
 						path, depth);
 			return xd_fail_fatal(path, "`%.*s` is not an enumerator of the type",
 				(int)(v->e - v->p), v->p);
@@ -8943,7 +9254,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		/* X.693 8.3.? / REAL_decode_xer(): a number's text, or an element */
 		size_t n = v->e - v->p;
 		if(v->k == XV_IDENT)
-			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+			return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x, path, depth);
 		if(v->k == XV_INT || v->k == XV_REAL) {
 			char *tmp;
 			if(v->k == XV_REAL && n == 13 && !memcmp(v->p, "PLUS-INFINITY", 13)) {
@@ -8987,7 +9298,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			return xd_put(x, v->p, n);
 		}
 		if(v->k == XV_BRACE)
-			return xd_real_braces(arg, te, term, v, x, path);
+			return xd_real_braces(arg, ctx, te, term, v, x, path);
 		return xd_fail(path, "a REAL value must be a number, "
 			"PLUS-INFINITY, MINUS-INFINITY or NOT-A-NUMBER");
 	}
@@ -8995,7 +9306,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 	case ASN_BASIC_BIT_STRING: {
 		int i;
 		if(v->k == XV_IDENT)
-			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+			return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x, path, depth);
 		if(v->k != XV_BITS)
 			return xd_fail(path, "only an hstring/bstring value is converted here");
 		if(t == ASN_BASIC_OCTET_STRING) {
@@ -9029,7 +9340,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			memcpy(nm, v->p, v->e - v->p);
 			nm[v->e - v->p] = '\0';
 			if(xd_binding(nm))
-				return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x,
+				return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x,
 						path, depth);
 		}
 		if(v->k == XV_BRACE) {
@@ -9070,14 +9381,14 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 	case ASN_CONSTR_SEQUENCE:
 	case ASN_CONSTR_SET:
 		if(v->k == XV_IDENT)
-			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+			return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x, path, depth);
 		if(v->k != XV_BRACE)
 			return xd_fail(path, "a SEQUENCE / SET value must be written in braces");
 		return xd_seq(arg, ctx, term, v, x, path, depth, t == ASN_CONSTR_SET);
 	case ASN_CONSTR_SEQUENCE_OF:
 	case ASN_CONSTR_SET_OF:
 		if(v->k == XV_IDENT)
-			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+			return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x, path, depth);
 		if(v->k != XV_BRACE && v->k != XV_NUMS)
 			return xd_fail(path, "a SEQUENCE OF / SET OF value must be written "
 				"in braces");
@@ -9087,7 +9398,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		char sub[320];
 		int r;
 		if(v->k == XV_IDENT)
-			return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x, path, depth);
+			return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x, path, depth);
 		if(v->k != XV_CHOICE)
 			return xd_fail_fatal(path, "a CHOICE value must be written "
 				"identifier : value (X.680 29.11)");
@@ -9120,7 +9431,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		if((t & ASN_STRING_MASK) || t == ASN_BASIC_UTCTime
 		   || t == ASN_BASIC_GeneralizedTime || IS_USEFUL_TIME(t)) {
 			if(v->k == XV_IDENT)
-				return xd_deref(arg, ctx, term, v->p, v->e - v->p, NULL, x,
+				return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x,
 					path, depth);
 			if(default_string_width(t) > 1)
 				return xd_fail(path, "BMPString / UniversalString values are not "
@@ -9185,6 +9496,7 @@ xd_conv(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 
 static int
 xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x) {
+	asn1p_expr_t tmp, *vctx;
 	xv_t v;
 	char path[160];
 	int k, r, save_mark, save_soft;
@@ -9207,6 +9519,7 @@ xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x) {
 	}
 	if(!xv_from_dv(expr->marker.default_value, &v, path)) return 0;
 	xd_active[xd_nactive++] = expr;
+	vctx = xd_value_ctx(expr, expr->marker.default_value, &tmp);
 	/*
 	 * A base 2 REAL of a REAL_t keeps its base (X.680 21.3 NOTE): its text
 	 * carries the mark that the decoder of the DEFAULT reads (REAL.c)
@@ -9214,7 +9527,7 @@ xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x) {
 	save_mark = xd_mark;
 	save_soft = xd_mark_soft;
 	if(!xd_mark) { xd_mark = 1; xd_mark_soft = 1; }
-	r = xd_conv(arg, expr, expr, &v, x, path, 0);
+	r = xd_conv(arg, vctx, expr, &v, x, path, 0);
 	xd_mark = save_mark;
 	xd_mark_soft = save_soft;
 	xd_nactive--;
@@ -9233,6 +9546,7 @@ xd_default_xml(arg_t *arg, asn1p_expr_t *expr, xd_buf_t *x) {
 char *
 asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
 		const asn1p_value_t *dv, int canonical, const char **why) {
+	asn1p_expr_t tmp;
 	xd_buf_t x = { NULL, 0, 0 };
 	xv_t v;
 	char path[160];
@@ -9248,7 +9562,7 @@ asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
 	}
 	xd_canonical = canonical & ASN1C_XT_CANONICAL;
 	xd_mark = canonical & ASN1C_XT_MARK_BASE2;
-	ok = xd_conv(arg, ctx, te, &v, &x, path, 0);
+	ok = xd_conv(arg, xd_value_ctx(ctx, dv, &tmp), te, &v, &x, path, 0);
 	xd_canonical = 0;
 	xd_mark = 0;
 	xv_free(&v);
@@ -9262,6 +9576,54 @@ asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
 		return NULL;
 	}
 	return x.b;
+}
+
+/*
+ * A REAL DEFAULT "{ mantissa two, base 10, exponent two }" whose names the
+ * fixer has not replaced (a type written in an information object): put the
+ * numbers in their place (X.680 21.5). Left as it is if that fails.
+ */
+static void
+xd_real_default_names(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_value_t *dv = expr->marker.default_value;
+	asn1p_expr_t *saved = xd_actuals;
+	xd_range_t *el = NULL;
+	xd_buf_t x = { NULL, 0, 0 };
+	const char *p, *e;
+	int n = 0, i, names = 0;
+	char msg[sizeof(xd_msg)];
+	int fatal = xd_fatal;
+
+	if(!dv || dv->type != ATV_UNPARSED || !default_unbrace(dv, &p, &e)) return;
+	memcpy(msg, xd_msg, sizeof(msg));
+	xd_actuals = dv->charlist_actuals;
+	if(!xd_split(p, e, &el, &n, "") || n != 3 || !xd_puts(&x, "{ ")) goto out;
+	for(i = 0; i < n; i++) {
+		const char *q = el[i].p, *w;
+		char *num;
+		while(q < el[i].e && xd_is_idc(*q)) q++;
+		for(w = q; w < el[i].e && xd_is_ws(*w); w++);
+		if(w < el[i].e && *w >= 'a' && *w <= 'z') names = 1;
+		num = xd_real_part(arg, expr, w, el[i].e, "");
+		if(!num || !xd_put(&x, el[i].p, q - el[i].p) || !xd_puts(&x, " ")
+		   || !xd_puts(&x, num) || !xd_puts(&x, i + 1 < n ? ", " : " }")) {
+			free(num);
+			goto out;
+		}
+		free(num);
+	}
+	if(names) {
+		free(dv->value.string.buf);
+		dv->value.string.buf = (uint8_t *)x.b;
+		dv->value.string.size = (int)x.n;
+		x.b = NULL;
+	}
+out:
+	free(x.b);
+	free(el);
+	xd_actuals = saved;
+	memcpy(xd_msg, msg, sizeof(msg));
+	xd_fatal = fatal;
 }
 
 /*
@@ -9287,6 +9649,8 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 	   && (etype & ASN_STRING_MASK))
 		asn1f_default_charlist_to_string(arg->asn, arg->ns,
 			expr->module, expr);
+	if(etype == ASN_BASIC_REAL)
+		xd_real_default_names(arg, expr);
 	dv = expr->marker.default_value;
 
 	switch(etype) {
@@ -10134,6 +10498,34 @@ emit_default_integer_bytes(arg_t *arg, asn1c_integer_t v) {
 	OUT(" };\n");
 }
 
+/*
+ * A DEFAULT of a constructed type which the generator does not convert is
+ * left out: a value equal to it is then encoded (X.690 11.5, X.691 19.5,
+ * X.696 31.9) and an absent member is not filled in. Say so, once.
+ */
+static void
+warn_default_not_generated(arg_t *arg, asn1p_expr_t *expr, const char *why) {
+	static char **warned;
+	static size_t nwarned;
+	const char *mod = expr->module ? expr->module->ModuleName : "?";
+	char key[512], **w;
+	size_t i;
+
+	snprintf(key, sizeof(key), "%s:%d:%s", mod, expr->_lineno,
+		expr->Identifier ? expr->Identifier : "?");
+	for(i = 0; i < nwarned; i++)
+		if(!strcmp(warned[i], key)) return;
+	w = realloc(warned, (nwarned + 1) * sizeof(*warned));
+	if(w) {
+		warned = w;
+		if((warned[nwarned] = strdup(key))) nwarned++;
+	}
+	WARNING("The DEFAULT of member %s at line %d of module %s is not "
+		"generated (%s): a value equal to it is encoded and an absent "
+		"member is not filled in",
+		expr->Identifier ? expr->Identifier : "?", expr->_lineno, mod, why);
+}
+
 static int
 try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	int save_target = arg->target->target;
@@ -10155,6 +10547,9 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 			FATAL("DEFAULT of member %s: %s", expr->Identifier, why);
 			return -1;
 		}
+		if(out && why && expr->marker.default_value
+		   && (xd_is_constructed4(etype) || etype == ASN_CONSTR_CHOICE))
+			warn_default_not_generated(arg, expr, why);
 		return 0;
 	}
 
@@ -12381,6 +12776,25 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
         /* its holder decodes it twice (the id may follow it) */
         if(expr_is_late_link(arg, expr)) OUT("ATF_OUTER_LATE | ");
     }
+	/*
+	 * A single extension addition marked OPTIONAL (not DEFAULT, not a
+	 * [[ ]] group), for the random fill (X.680 25.15). The compiler makes
+	 * every addition omitable and a pointer; only the parser's mark has
+	 * the other bits of EM_OPTIONAL.
+	 */
+	if((arg->expr->expr_type == ASN_CONSTR_SEQUENCE
+	    || arg->expr->expr_type == ASN_CONSTR_SET)
+	   && (expr->marker.flags & (EM_DEFAULT & ~EM_INDIRECT))
+		      == (EM_OPTIONAL & ~EM_INDIRECT)
+	   && !(expr->marker.flags & EM_EXTENSION_GROUP)) {
+		const asn1p_expr_t *m;
+		int extensions = 0;
+		TQ_FOR(m, &(arg->expr->members), next) {
+			if(m == expr) break;
+			if(m->expr_type == A1TC_EXTENSIBLE) extensions++;
+		}
+		if(m && extensions == 1) OUT("ATF_OPTIONAL_ADDITION | ");
+	}
     OUT("%s, ",
 		(expr->marker.flags & EM_INDIRECT)?"ATF_POINTER":"ATF_NOFLAGS");
 	if((expr->marker.flags & EM_OMITABLE) == EM_OMITABLE) {

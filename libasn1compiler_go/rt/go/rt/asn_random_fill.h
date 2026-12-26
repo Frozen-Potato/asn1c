@@ -75,6 +75,13 @@ int asn_random_fill_cell(const struct asn_TYPE_descriptor_s *td,
                          const void *value_sptr);
 
 /*
+ * A SIZE lower bound that no C value reaches (the compiler emits INT64_MAX for
+ * a bound above it): no memory holds that many units.
+ */
+#define ASN__SIZE_UNREACHABLE(pc) \
+    ((pc)->lower_bound > 0 && (uintmax_t)(pc)->lower_bound >= SIZE_MAX / 2)
+
+/*
  * Maximum redraws of a member whose WITH COMPONENT(S) constraint is broken.
  */
 #define ASN__INNER_REDRAWS 1000

@@ -121,7 +121,9 @@ asn1p_ioc_row_clone(asn1p_ioc_row_t *src) {
 		row->column[i].field = src->column[i].field;
 		row->column[i].value = 0;
 		if(src->column[i].value) {
-			row->column[i].value = asn1p_expr_clone(src->column[i].value, 0);
+			/* "PT{7}" keeps its actual parameters (X.683 9.2) */
+			row->column[i].value =
+				asn1p_expr_clone_with_actuals(src->column[i].value, 0);
 		}
 		row->column[i].new_ref = 1;
 		row->column[i].given = src->column[i].given;

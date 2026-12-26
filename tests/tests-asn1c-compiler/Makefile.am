@@ -98,3 +98,5 @@ dist_check_SCRIPTS += check-2011.sh
 dist_check_SCRIPTS += check-2030.sh
 dist_check_SCRIPTS += check-2040.sh
 dist_check_SCRIPTS += check-2134.sh
+dist_check_SCRIPTS += check-2171.sh
+dist_check_SCRIPTS += check-2174.sh

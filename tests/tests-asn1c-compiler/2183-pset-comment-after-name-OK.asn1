@@ -1,0 +1,48 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 762: a comment written directly against a name or a word
+-- in a parameterized object set (X.680 12.3, 12.6.1).
+ModulePSetCommentAfterName
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2183 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSet FROM ModulePSetCommentAfterNameSet;
+
+	red INTEGER ::= 5
+	x INTEGER ::= 50
+
+	Set CL ::= { PSet--c--{red--c--} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	Inline ::= SEQUENCE { id CL.&id ({PSet {red--c--}}),
+		v CL.&Type ({PSet {red--c--}}) }
+END
+
+ModulePSetCommentAfterNameSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2183 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	x INTEGER ::= 2
+	N ::= INTEGER (1..3)
+	PT{INTEGER:k} ::= INTEGER (k..100)
+
+	PSet{INTEGER:d} CL ::= {
+		{ ID 1 TYPE SEQUENCE { m2 INTEGER (d--c--..100) } } |
+		{ ID 2 TYPE SEQUENCE { m3 INTEGER (0..d--c--) } } |
+		{ ID 3 TYPE SEQUENCE { m4 INTEGER (--c--d..100) } } |
+		{ ID 4 TYPE SEQUENCE { m5 INTEGER (d--c
+			..100) } } |
+		{ ID--c--d--c-- TYPE SEQUENCE--c--{ m1 N--c-- } } |
+		{ ID--c--6 TYPE--c--SEQUENCE { m6 PT{d--c--} } } |
+		QS--c--{d--c--} |
+		{ ID 8 TYPE SEQUENCE { m7 INTEGER (x--c--..100) } } |
+		{ ID 9 TYPE SEQUENCE { m8 INTEGER--c--(d/*c*/..100) OPTIONAL--c--
+			} } }
+	QS{INTEGER:q} CL ::= { { ID 7 TYPE SEQUENCE { m9 INTEGER (q--c--..100) } } }
+END

@@ -30,8 +30,8 @@ static const struct {
 	/* 0 bits beyond the size are removed (named bits) */
 	{&asn_DEF_N12, {0xe0, 0x00}, 2, 0, "e000"},
 	{&asn_DEF_N12, {0xe0, 0x00, 0}, 3, 0, "e000"},
-	/* without named bits, as before */
-	{&asn_DEF_U12, {0xe0, 0x00}, 2, 0, "e000"},
+	/* without named bits they are bits of the value (X.680 22.6, row 763) */
+	{&asn_DEF_U12, {0xe0, 0x00}, 2, 0, 0},
 	{&asn_DEF_U12, {0xe0, 0x00, 0}, 3, 0, 0},
 	/* 12 bits with 1s in the unused bits */
 	{&asn_DEF_N12, {0xe0, 0x0f}, 2, 4, "e000"},

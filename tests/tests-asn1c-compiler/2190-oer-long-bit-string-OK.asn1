@@ -1,0 +1,17 @@
+
+-- OK: Everything is fine
+
+-- A BIT STRING without a NamedBitList with more bits than its fixed size is
+-- not a value of the type, also when they are 0 (X.696 13.2.2, X.680 22.6).
+
+ModuleLongBits2190
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2190 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	B12 ::= BIT STRING (SIZE (12))
+	N12 ::= BIT STRING { first(0), fourth(3) } (SIZE (12))
+	Holder ::= SEQUENCE { f BIT STRING (SIZE (3)) }
+
+END
