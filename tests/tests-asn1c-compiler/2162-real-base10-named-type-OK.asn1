@@ -1,0 +1,90 @@
+
+-- OK: Everything is fine
+
+-- A constraint on a reference to a named type which leaves a REAL component
+-- base 10 values only (X.680 51.8) holds for the values of the reference, not
+-- for those of the named type (X.690 8.5.4, X.691 15.1), KNOWN-ISSUES row 575.
+
+Module2162
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2162 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS Far FROM Module2162b
+		{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+			spelio(9363) software(1) asn1c(5) test(1) 2162 2 };
+
+	S ::= SEQUENCE { r REAL }
+	T ::= S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	U ::= T
+	-- members: constraint of the holder, of the member, of a named type
+	H ::= SEQUENCE { s S } (WITH COMPONENTS {
+		s (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }) })
+	M ::= SEQUENCE {
+		a S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }),
+		p S,
+		q U,
+		e [7] EXPLICIT S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	}
+	L ::= SEQUENCE OF S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	-- a list named and then constrained
+	Ls ::= SEQUENCE OF S
+	Lt ::= Ls (WITH COMPONENT (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }))
+	Ss ::= SET OF REAL
+	St ::= Ss (WITH COMPONENT (WITH COMPONENTS { ..., base (10) }))
+	-- a named type inside a named type, and a type written in place
+	Out ::= SEQUENCE { s S, w SEQUENCE { r REAL }, n REAL }
+	Deep ::= Out (WITH COMPONENTS { ...,
+		s (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }),
+		w (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }) })
+	-- CHOICE and SET
+	C ::= CHOICE { r REAL, i INTEGER }
+	Ct ::= C (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	Se ::= SET { r REAL }
+	Sc ::= SEQUENCE { c Se (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }),
+		d C (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }) }
+	-- a parameterized type
+	Par {INTEGER: n} ::= SEQUENCE { r REAL, i INTEGER (0..n) }
+	Pt ::= Par {7} (WITH COMPONENTS { ...,
+		r (WITH COMPONENTS { ..., base (10) }) })
+	-- imported from another module
+	Imp ::= Far (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	-- a type which refers to itself
+	Rec ::= SEQUENCE { r REAL, next Rec OPTIONAL }
+	Rt ::= Rec (WITH COMPONENTS { ...,
+		r (WITH COMPONENTS { ..., base (10) }) })
+	-- the named type has a size: the reference keeps it
+	Sz ::= SEQUENCE (SIZE (1..2)) OF S
+	Szm ::= SEQUENCE { l Sz } (WITH COMPONENTS {
+		l (WITH COMPONENT (WITH COMPONENTS {
+			r (WITH COMPONENTS { ..., base (10) }) })) })
+	-- types written in place in a named type: each has its own tables
+	P ::= SEQUENCE OF SEQUENCE { r REAL }
+	Pc ::= P (WITH COMPONENT (WITH COMPONENTS {
+		r (WITH COMPONENTS { ..., base (10) }) }))
+	Q ::= SEQUENCE OF SEQUENCE { r REAL }
+	Qc ::= Q (WITH COMPONENT (WITH COMPONENTS {
+		r (WITH COMPONENTS { ..., base (10) }) }))
+	-- the constraint reaches a level of the recursion only
+	Rn ::= SEQUENCE { n Rn OPTIONAL, r REAL } (WITH COMPONENTS { ...,
+		n (WITH COMPONENTS { ...,
+			r (WITH COMPONENTS { ..., base (10) }) }) })
+	-- DEFAULT and OPTIONAL beside the component
+	D ::= SEQUENCE { i INTEGER (0..5) DEFAULT 2, d REAL DEFAULT 1.5,
+		x REAL OPTIONAL }
+	Dt ::= D (WITH COMPONENTS { ...,
+		d (WITH COMPONENTS { ..., base (10) }),
+		x (WITH COMPONENTS { ..., base (10) }) })
+
+END
+
+Module2162b
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2162 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Far ::= SEQUENCE { r REAL }
+
+END

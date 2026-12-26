@@ -162,6 +162,46 @@
       of a REAL_t (X.680 21.8). ENCODINGS CHANGE, see UPGRADING. Constraints on
       a reference to a named type are still not followed (KNOWN-ISSUES row 575,
       partly fixed). Tests: check-2130 to check-2134.
+    * Fixed: asn1fix, asn1print: parameterized information object sets
+      (X.683). ENCODINGS CHANGE, see UPGRADING.
+      - A value name which the using module writes as an actual parameter
+        means that module's value also in a constraint of the body, through
+        nested sets too; a value name in a constraint of the body of a set
+        written in a table constraint means the value of the module of the
+        body (X.683 9.8; KNOWN-ISSUES row 753). Test: check-2140.
+      - A value name written in the body as an actual parameter of a
+        parameterized type means the value of the module of the body (row
+        754). Test: check-2141.
+      - A parameter written as the upper bound of a range is replaced; it was
+        refused (row 752). Test: check-2142.
+      - The name of a parameter is no longer replaced inside a cstring,
+        bstring, hstring or comment, nor where it is an identifier (a member,
+        a named number or bit, an enumerator) (X.683 8.4, X.680 12.14; row
+        747). Test: check-2143.
+      - A value set as actual parameter is accepted; {1|2} stopped the
+        compiler with a segmentation fault (row 756, partly fixed). Test:
+        check-2144.
+      - -E -F no longer prints the internal mark "Asn1cBodyValue-" (row 755).
+        Test: 2145-inline-pset-printed-OK.
+    * Changed: C: the OER encoder refuses a fixed-size BIT STRING without a
+      NamedBitList which is shorter than its size by some bits; it was padded
+      (X.696 13.2.2; KNOWN-ISSUES row 730). Test: check-2151.
+    * Fixed: C: asn_random_fill() left out an extension addition which is not
+      OPTIONAL and filled a later one; it fills the additions of one version of
+      the type (X.680 25.15; KNOWN-ISSUES row 735). An OPTIONAL addition without
+      a DEFAULT is now left out only together with all later ones. Test:
+      check-2152.
+    * Fixed: C: a WITH COMPONENTS or WITH COMPONENT constraint on a reference to
+      a named type which leaves a REAL component values of one base only is
+      followed: the reference (a type, member, element or alternative) has a
+      member table of its own, and the component is encoded and read in that
+      base (X.690 8.5.4, X.680 21.8; KNOWN-ISSUES row 575). The named type
+      itself is unchanged. ENCODINGS CHANGE, see UPGRADING. Tests: check-2162,
+      check-2163.
+    * Fixed: C: a member or element typed by a class field whose type is the
+      name of a REAL type, with a constraint fixing the base, is encoded and
+      read in that base (KNOWN-ISSUES row 750). ENCODINGS CHANGE. Tests:
+      check-2160, check-2161.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

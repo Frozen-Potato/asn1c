@@ -42,7 +42,7 @@ int asn1c_inline_named_bits_padded(arg_t *arg, asn1p_expr_t *expr);
 int asn1c_real_base10(arg_t *arg, asn1p_expr_t *expr);
 int asn1c_inline_real_base(arg_t *arg, asn1p_expr_t *expr);
 /* Mark the REAL components whose base a type that holds them fixes. */
-void asn1c_mark_outer_real_base(arg_t *arg, asn1p_expr_t *expr);
+void asn1c_mark_outer_real_base(arg_t *arg, asn1p_expr_t *expr, int pass);
 /* Does this type, written in place, get a type descriptor of its own? */
 int asn1c_type_has_inline_desc(arg_t *arg, asn1p_expr_t *expr);
 

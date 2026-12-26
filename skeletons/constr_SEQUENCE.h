@@ -237,6 +237,10 @@ int SEQUENCE_member_is_default(const asn_TYPE_member_t *elm,
 asn_random_fill_result_t SEQUENCE_random_fill_members(
     asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td, void *st,
     size_t max_length);
+/* The same when the extension additions are the members [first, end). */
+asn_random_fill_result_t SEQUENCE_random_fill_versions(
+    asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td, void *st,
+    size_t max_length, size_t first, size_t end);
 /* Record that component i of the group's structure gptr was decoded. */
 void SEQUENCE_group_component_done(const asn_TYPE_member_t *group,
                                    void *gptr, size_t i);

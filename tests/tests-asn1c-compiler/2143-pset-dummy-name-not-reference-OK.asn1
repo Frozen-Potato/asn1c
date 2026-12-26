@@ -1,0 +1,38 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 747: the name of a parameter of a parameterized object set
+-- is not replaced in a cstring, bstring, hstring or comment (X.680 12), nor
+-- where it is an identifier: the parameter does not hide one (X.683 8.4 NOTE,
+-- X.680 19.12, 20.11).
+ModulePSetNameNotReference
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2143 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	T ::= INTEGER { n(3) }
+	U ::= T
+
+	PSet{INTEGER:n} CL ::= { { ID 1 TYPE SEQUENCE { -- n " '
+		a IA5String DEFAULT "n",
+		b IA5String DEFAULT "x ""n"" -- n /* y",
+		c BIT STRING DEFAULT '1'B, /* n /* n */ n */
+		d OCTET STRING DEFAULT 'AA'H,
+		n INTEGER DEFAULT 5,
+		nn INTEGER (0..n) DEFAULT n,
+		e INTEGER { n(4) } DEFAULT n,
+		f ENUMERATED { g, n } DEFAULT n,
+		h T DEFAULT n,
+		i U (n) DEFAULT n,
+		k BIT STRING { n(2) } DEFAULT { n },
+		o INTEGER { x(n) } DEFAULT x,
+		q IA5String (FROM("n")) OPTIONAL
+	} } }
+
+	Set CL ::= { PSet{9} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	Inline ::= SEQUENCE { id CL.&id ({PSet{9}}), v CL.&Type ({PSet{9}}) }
+END

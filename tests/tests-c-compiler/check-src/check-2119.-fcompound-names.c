@@ -121,6 +121,7 @@ main(void) {
 	check(2, &asn_DEF_V, empty, sizeof(empty), full9, sizeof(full9));
 	/* the PER offset depends on the lower bound, (7..100) */
 	check(1, &asn_DEF_W, c, sizeof(c), 0, 0);
-	/* not for V: a constraint takes the user's actual as another row says */
+	/* row 753: V's lower bound is the user's actual, 9 */
+	check(2, &asn_DEF_V, c, sizeof(c), 0, 0);
 	return 0;
 }

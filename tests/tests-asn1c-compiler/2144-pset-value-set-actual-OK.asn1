@@ -1,0 +1,25 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 756: a value set as an actual parameter of a parameterized
+-- object set, and of a nested one (X.683 8.3 b, 9.5).
+ModulePSetValueSetActual
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2144 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	Small INTEGER ::= { 7 | 8 }
+	red INTEGER ::= 5
+
+	PSet{INTEGER:Vs} CL ::= { { ID 1 TYPE SEQUENCE { m INTEGER (Vs) } } | QSet{2, Vs} }
+	NSet{INTEGER:q} CL ::= { QSet{3, { 1 | 2 }} | QSet{4, { 1..q }} |
+		QSet{5, { q | red }} }
+	QSet{INTEGER:n, INTEGER:Ws} CL ::= { { ID n TYPE SEQUENCE {
+		m INTEGER (Ws), z NULL OPTIONAL } } }
+
+	Set CL ::= { PSet{ { 2..4 } } | NSet{3} | QSet{6, Small} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+END

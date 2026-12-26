@@ -169,6 +169,17 @@ typedef struct asn1p_expr_s {
 	 * for the choice of the base only (asn1c_mark_outer_real_base()).
 	 */
 	asn1p_constraint_t *outer_real_constraints;
+	/*
+	 * A constraint on a reference to a constructed type may fix the base of
+	 * REAL components which the type's own tables do not have: the type
+	 * then has another member table (asn1c_mark_outer_real_base()).
+	 * real_variant: the table this expression uses (0: the type's own);
+	 * real_variants: the tables made for this type; real_desc_index: the
+	 * index of this member's descriptor in such a table.
+	 */
+	int real_variant;
+	int real_desc_index;
+	void *real_variants;
 
 	/*
 	 * Left hand side parameters for parametrized type declaration

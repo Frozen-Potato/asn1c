@@ -1,0 +1,36 @@
+
+-- OK: Everything is fine
+
+-- A constraint on a reference to a named type which fixes the base of a REAL
+-- component (X.680 51.8) with -fwide-types: a realnumber is then the value of
+-- that base (21.8), KNOWN-ISSUES row 575.
+
+Module2163
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2163 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	S ::= SEQUENCE { r REAL }
+	T ::= S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (2) }) })
+	Ten ::= S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	H ::= SEQUENCE { s S } (WITH COMPONENTS {
+		s (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (2) }) }) })
+	L ::= SEQUENCE OF S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (2) }) })
+	M ::= SEQUENCE {
+		a S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (2) }) }),
+		p S,
+		b S (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) })
+	}
+	-- a REAL named by the component
+	R ::= REAL
+	N ::= SEQUENCE { r R }
+	Nt ::= N (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (2) }) })
+	-- a class field member of a named type
+	CL ::= CLASS { &f Amount } WITH SYNTAX { TYPE &f }
+	Amount ::= REAL
+	F ::= SEQUENCE { s SEQUENCE { a CL.&f } }
+		(WITH COMPONENTS { s (WITH COMPONENTS {
+			a (WITH COMPONENTS { ..., base (2) }) }) })
+
+END

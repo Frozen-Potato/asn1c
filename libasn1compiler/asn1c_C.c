@@ -88,6 +88,31 @@ static int emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const cha
 static int jer_fixed_bit_string_size(arg_t *arg, asn1p_expr_t *expr, long long *size);
 static int jer_real_base_flag(arg_t *arg, asn1p_expr_t *expr);
 static const asn1p_constraint_t *real_base_ct(const asn1p_expr_t *expr);
+
+/*
+ * The member tables of a constructed type which constraints on references to it
+ * need (asn1c_mark_outer_real_base()).
+ */
+typedef struct {
+	asn1p_expr_t *member;
+	asn1p_constraint_t *outer;	/* of a REAL member, or NULL */
+	int child;		/* the table of a member of constructed type */
+	int desc_index;		/* of its second descriptor */
+} real_override_t;
+typedef struct {
+	real_override_t *ovr;
+	size_t n;
+} real_table_t;
+typedef struct {
+	real_table_t *table;	/* variant k is table[k - 1] */
+	int count;
+} real_tables_t;
+
+/* The object set table of the members, for the tables made in emit_type_DEF() */
+static asn1c_ioc_table_and_objset_t *real_tables_ioc;
+static int emit_real_tables(arg_t *arg, asn1p_expr_t *expr);
+/* Set while they are made: what their entries name is written already */
+static int real_table_emitting;
 static int real_constraint_base2_only(arg_t *arg, asn1p_expr_t *expr,
 		const asn1p_constraint_t *ct);
 static int is_object_cell_type(const asn1p_expr_t *expr);
@@ -1136,6 +1161,7 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 	 * Emit asn_DEF_xxx table.
 	 */
 	sequence_with_tail_roots = has_view;
+	real_tables_ioc = opt_ioc;
 	def_failed = emit_type_DEF(arg, expr, tv_mode, tags_count,
 			all_tags_count, elements, ETD_HAS_SPECIFICS);
 	sequence_with_tail_roots = 0;
@@ -1489,6 +1515,7 @@ asn1c_lang_C_type_SET_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	/*
 	 * Emit asn_DEF_xxx table.
 	 */
+	real_tables_ioc = opt_ioc;
 	def_failed = emit_type_DEF(arg, expr, tv_mode, tags_count,
 			all_tags_count, elements, ETD_HAS_SPECIFICS);
 
@@ -1515,6 +1542,38 @@ asn1c_inline_field_type(arg_t *arg, asn1p_expr_t *ft) {
 }
 
 /*
+ * A member or element CL.&f whose field's type is the name of a REAL type and
+ * whose constraints (its own, or those of a holder) fix a base which the
+ * named type does not: it has a descriptor of its own, as `f Amount (...)`
+ * has (X.690 8.5.4, X.680 21.8).
+ */
+static int
+class_field_ref_real_base(arg_t *arg, asn1p_expr_t *memb, asn1p_expr_t *fe) {
+	asn1p_expr_t tmp;
+	asn1p_expr_t *named;
+	const asn1p_constraint_t *ct = real_base_ct(memb);
+	asn1p_ref_t *ref = fe->reference;
+	int base10;
+
+	if(!ct || (!memb->constraints && !memb->outer_real_constraints)
+	   || !ref || !ref->comp_count
+	   || ref->components[ref->comp_count - 1].name[0] == '&'
+	   || expr_get_type(arg, memb) != ASN_BASIC_REAL)
+		return 0;
+	tmp = *fe;
+	tmp.outer_real_constraints = (asn1p_constraint_t *)(uintptr_t)ct;
+	if(!asn1c_inline_real_base(arg, &tmp))
+		return 0;
+	named = WITH_MODULE_NAMESPACE(fe->module, expr_ns,
+		asn1f_lookup_symbol_ex(arg->asn, expr_ns, fe, ref));
+	if(!named)
+		return 0;
+	base10 = asn1c_real_base10(arg, &tmp);
+	return base10 ? !asn1c_real_base10(arg, named)
+		      : !real_type_base2_only(arg, named);
+}
+
+/*
  * The class field's type when a member (or the element of a SEQUENCE OF /
  * SET OF) typed by a class field (CL.&f) has a type of its own that is
  * written in the class (an ENUMERATED with its values, a constructed type,
@@ -1533,6 +1592,9 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		memb->module, expr_ns,
 		asn1f_class_access_ex(arg->asn, memb->module, expr_ns, memb,
 				      memb->rhs_pspecs, ref));
+	if(fe && fe->meta_type == AMT_TYPEREF
+	   && class_field_ref_real_base(arg, memb, fe))
+		return fe;
 	fe = asn1c_inline_field_type(arg, fe);
 	if(!fe || fe->meta_type != AMT_TYPE)
 		return NULL;
@@ -1665,7 +1727,9 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	|| asn1c_inline_named_bits_padded(arg, memb)
 	/* and one which its own constraint makes predefined */
 	|| asn1c_inline_predefined(arg, memb)
-	|| class_field_own_type(arg, memb)) {
+	|| class_field_own_type(arg, memb)
+	/* and one with a member table of its own */
+	|| (memb->expr_type == A1TC_REFERENCE && memb->real_variant)) {
 		arg_t tmp;
 		asn1p_expr_t *tmp_memb = memb;
 		enum asn1p_expr_marker_e flags = memb->marker.flags;
@@ -1834,6 +1898,7 @@ asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of) {
 	/*
 	 * Emit asn_DEF_xxx table.
 	 */
+	real_tables_ioc = 0;
 	if(emit_type_DEF(arg, expr, tv_mode, tags_count, all_tags_count, 1,
 			ETD_HAS_SPECIFICS)) {
 		REDIR(saved_target);
@@ -2669,6 +2734,7 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 	/*
 	 * Emit asn_DEF_xxx table.
 	 */
+	real_tables_ioc = ioc_tao.ioct ? &ioc_tao : 0;
 	def_failed = emit_type_DEF(arg, expr, tv_mode, tags_count,
 			all_tags_count, elements, ETD_HAS_SPECIFICS);
 
@@ -3145,6 +3211,15 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		 */
 		/* A member or element CL.&real with a constraint of its own that
 		 * leaves base 10 only: its copy of the type has that too */
+		if(arg->embed && extract->meta_type == AMT_TYPEREF) {
+			asn1p_expr_t *fe = class_field_own_type(arg, arg->expr);
+			if(fe && fe->meta_type == AMT_TYPEREF
+			   && constraint_clone_without_crc(real_base_ct(arg->expr),
+				&extract->outer_real_constraints)) {
+				asn1p_expr_free(extract);
+				return -1;
+			}
+		}
 		if(extract->expr_type == ASN_BASIC_REAL
 		   && arg->expr->outer_real_constraints) {
 			extract->outer_real_constraints = asn1p_constraint_clone(
@@ -5167,15 +5242,19 @@ real_strip_extensions(asn1p_constraint_t *ct) {
 	return stripped;
 }
 
-/* Give a REAL component the constraints `in` if they fix its base */
-static void
-real_mark_component(arg_t *arg, asn1p_expr_t *expr, const real_parts_t *in) {
+/*
+ * The constraints a REAL component has with `in` of its holders, if they fix
+ * its base where its own do not; NULL otherwise.
+ */
+static asn1p_constraint_t *
+real_component_constraint(arg_t *arg, asn1p_expr_t *expr,
+		const real_parts_t *in) {
 	const asn1p_constraint_t *own = expr->combined_constraints;
 	asn1p_constraint_t *all;
 
 	if(!in->n || expr->outer_real_constraints
 	   || expr_get_type(arg, expr) != ASN_BASIC_REAL)
-		return;
+		return 0;
 	all = real_node(in->ct[0], ACT_CA_SET, in);
 	if(own) {
 		asn1p_constraint_t *c = asn1p_constraint_clone(
@@ -5192,15 +5271,15 @@ real_mark_component(arg_t *arg, asn1p_expr_t *expr, const real_parts_t *in) {
 				ASN1CNST_REAL_BASE2, 0) == 2)) {
 			asn1p_constraint_free(c);
 			asn1p_constraint_free(all);
-			return;
+			return 0;
 		}
 		if(asn1p_constraint_insert(all, c)) abort();
 	}
 	if(real_part_base(arg, all, ASN1CNST_REAL_BASE10, 1) == 2
 	   || real_part_base(arg, all, ASN1CNST_REAL_BASE2, 0) == 2)
-		expr->outer_real_constraints = all;
-	else
-		asn1p_constraint_free(all);
+		return all;
+	asn1p_constraint_free(all);
+	return 0;
 }
 
 static void real_mark_type(arg_t *arg, asn1p_expr_t *expr,
@@ -5240,7 +5319,11 @@ real_mark_members(arg_t *arg, asn1p_expr_t *expr, const real_parts_t *all) {
 			if(list || comp.name)
 				real_parts_project(all, &comp, &part, &pool);
 		}
-		real_mark_component(arg, m, &part);
+		if(part.n) {
+			asn1p_constraint_t *ct =
+				real_component_constraint(arg, m, &part);
+			if(ct) m->outer_real_constraints = ct;
+		}
 		real_mark_type(arg, m, &part);
 		free(part.ct);
 		for(i = 0; i < pool.n; i++)
@@ -5267,9 +5350,361 @@ real_mark_type(arg_t *arg, asn1p_expr_t *expr, const real_parts_t *inherited) {
 	free(all.ct);
 }
 
-/* One type assignment, or the instances of a parameterized one */
+/*
+ * The second pass, over the references: a constraint on a reference to a
+ * constructed type does not reach the type's own member table, which all who
+ * name the type share. Where it fixes the base of a REAL component, the type
+ * gets another table (a "variant"), and the reference a descriptor with it.
+ */
+
+static void
+real_parts_add_new(real_parts_t *p, const asn1p_constraint_t *ct) {
+	size_t i;
+
+	for(i = 0; i < p->n; i++)
+		if(p->ct[i] == ct)
+			return;
+	real_parts_add(p, ct);
+}
+
+/* The name of a type, not of a class field */
+static int
+real_type_reference(const asn1p_expr_t *expr) {
+	const asn1p_ref_t *ref = expr->reference;
+	return expr->expr_type == A1TC_REFERENCE && ref && ref->comp_count
+		&& ref->components[ref->comp_count - 1].name[0] != '&';
+}
+
+/*
+ * The constructed type which the reference `expr` names, and the constraints
+ * of the names on the way to it, the reference's own included.
+ */
+static asn1p_expr_t *
+real_referred(arg_t *arg, asn1p_expr_t *expr, real_parts_t *chain) {
+	int depth;
+
+	for(depth = 0; depth < 32 && expr && real_type_reference(expr);
+			depth++) {
+		real_parts_t own = { 0, 0, 0 };
+		asn1p_expr_t *next;
+		size_t i;
+
+		real_parts_flatten(&own, expr->combined_constraints);
+		for(i = 0; i < own.n; i++)
+			real_parts_add_new(chain, own.ct[i]);
+		free(own.ct);
+		next = WITH_MODULE_NAMESPACE(expr->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr,
+				expr->reference));
+		/* an instance of a parameterized type */
+		if(next && next->lhs_params && next->spec_index == -1)
+			next = WITH_MODULE_NAMESPACE(expr->module, expr_ns,
+				asn1f_find_terminal_type_ex(arg->asn, expr_ns,
+					expr));
+		expr = next;
+	}
+	if(!expr || !(expr->expr_type & ASN_CONSTR_MASK))
+		return 0;
+	return expr;
+}
+
+/* How the base of a REAL component is told to the codecs */
+static void
+real_component_form(arg_t *arg, asn1p_expr_t *m, asn1p_constraint_t *outer,
+		int *desc, int *jer10) {
+	asn1p_constraint_t *saved = m->outer_real_constraints;
+
+	if(outer) m->outer_real_constraints = outer;
+	*desc = asn1c_inline_real_base(arg, m)
+		? (asn1c_real_base10(arg, m) ? 10 : 2) : 0;
+	*jer10 = jer_real_base_flag(arg, m) == 1;
+	m->outer_real_constraints = saved;
+}
+
+static int real_variant_of(arg_t *arg, asn1p_expr_t *type,
+		const real_parts_t *inherited, int depth);
+
+/* The overrides of the members of `holder` under the constraints `all` */
+static void
+real_variant_members(arg_t *arg, asn1p_expr_t *holder, const real_parts_t *all,
+		real_table_t *table, int depth) {
+	asn1p_expr_t *m;
+
+	TQ_FOR(m, &(holder->members), next) {
+		real_parts_t part = { 0, 0, 0 };
+		real_pool_t pool = { 0, 0, 0 };
+		real_override_t o = { m, 0, 0, 0 };
+		real_comp_t comp = { 0, 0, 0 };
+		int list = holder->expr_type == ASN_CONSTR_SEQUENCE_OF
+			|| holder->expr_type == ASN_CONSTR_SET_OF;
+
+		if(m->expr_type == A1TC_EXTENSIBLE)
+			continue;
+		if(asn1f_is_ext_group(m)) {
+			o.child = real_variant_of(arg, m, all, depth + 1);
+		} else {
+			if(!list) {
+				if(!m->Identifier)
+					continue;
+				comp.name = m->Identifier;
+				comp.choice =
+					holder->expr_type == ASN_CONSTR_CHOICE;
+				comp.omissible = comp.choice
+					|| (m->marker.flags & EM_DEFAULT)
+						== EM_OPTIONAL;
+			}
+			real_parts_project(all, &comp, &part, &pool);
+			if(!part.n) {
+				;
+			} else if(m->reference && m->expr_type == A1TC_REFERENCE
+				  && !real_type_reference(m)) {
+				;	/* a class field: not followed */
+			} else if(expr_get_type(arg, m) == ASN_BASIC_REAL) {
+				asn1p_constraint_t *ct =
+					real_component_constraint(arg, m, &part);
+				int desc, jer10, desc0, jer100;
+				if(ct) {
+					real_component_form(arg, m, 0,
+						&desc0, &jer100);
+					real_component_form(arg, m, ct,
+						&desc, &jer10);
+					if((desc && desc != desc0)
+					   || jer10 != jer100)
+						o.outer = ct;
+					else
+						asn1p_constraint_free(ct);
+				}
+			} else if(m->expr_type & ASN_CONSTR_MASK) {
+				o.child = real_variant_of(arg, m, &part,
+					depth + 1);
+			} else if(real_type_reference(m)) {
+				real_parts_t chain = { 0, 0, 0 };
+				asn1p_expr_t *type =
+					real_referred(arg, m, &chain);
+				if(type) {
+					/* what the member has by itself */
+					int base = real_variant_of(arg, type,
+						&chain, depth + 1);
+					size_t i;
+					for(i = 0; i < part.n; i++)
+						real_parts_add_new(&chain,
+							part.ct[i]);
+					o.child = real_variant_of(arg, type,
+						&chain, depth + 1);
+					if(o.child == base)
+						o.child = 0;
+				}
+				free(chain.ct);
+			}
+		}
+		free(part.ct);
+		/* (the pool's constraints are referred to by the overrides) */
+		free(pool.ct);
+		if(o.outer || o.child) {
+			table->ovr = realloc(table->ovr,
+				(table->n + 1) * sizeof(*table->ovr));
+			if(!table->ovr) abort();
+			table->ovr[table->n++] = o;
+		}
+	}
+}
+
+static int
+real_same_table(arg_t *arg, const real_table_t *a, const real_table_t *b) {
+	size_t i;
+
+	if(a->n != b->n)
+		return 0;
+	for(i = 0; i < a->n; i++) {
+		const real_override_t *x = &a->ovr[i], *y = &b->ovr[i];
+		int xd, xj, yd, yj;
+		if(x->member != y->member || x->child != y->child
+		   || !x->outer != !y->outer)
+			return 0;
+		if(!x->outer)
+			continue;
+		real_component_form(arg, x->member, x->outer, &xd, &xj);
+		real_component_form(arg, y->member, y->outer, &yd, &yj);
+		if(xd != yd || xj != yj)
+			return 0;
+	}
+	return 1;
+}
+
+/*
+ * The variants found so far, by the type and the constraints on it: the
+ * references of a type that refers to itself ask for the same ones again and
+ * again. The constraints live as long as the compiler, so they are compared by
+ * address. A question which is being answered has the answer 0.
+ */
+static struct real_memo {
+	const asn1p_expr_t *type;
+	const asn1p_constraint_t **ct;
+	size_t n;
+	int variant;
+} *real_memo;
+static size_t real_memo_count, real_memo_size;
+
+static int
+real_memo_find(const asn1p_expr_t *type, const real_parts_t *all) {
+	size_t m, i, j;
+
+	for(m = 0; m < real_memo_count; m++) {
+		if(real_memo[m].type != type || real_memo[m].n != all->n)
+			continue;
+		for(i = 0; i < all->n; i++) {
+			for(j = 0; j < all->n; j++)
+				if(real_memo[m].ct[j] == all->ct[i])
+					break;
+			if(j == all->n)
+				break;
+		}
+		if(i == all->n)
+			return (int)m;
+	}
+	return -1;
+}
+
+/*
+ * The variant of the member table of `type` under the constraints of the names
+ * and holders that refer to it, 0 if its own table says the same.
+ */
+static int
+real_variant_of(arg_t *arg, asn1p_expr_t *type, const real_parts_t *inherited,
+		int depth) {
+	static int desc_index = 900000;
+	real_parts_t all = { 0, 0, 0 };
+	real_table_t table = { 0, 0 };
+	real_tables_t *tables;
+	asn1_namespace_t *saved_ns;
+	size_t i, slot;
+	int k;
+
+	/* A SEQUENCE with trailing root components has a second table: not
+	 * handled. A type which refers to itself ends here. */
+	if(!inherited->n || depth > 16
+	   || !(type->expr_type & ASN_CONSTR_MASK)
+	   || (type->lhs_params && type->spec_index == -1)
+	   || seq_has_tail_roots(type))
+		return 0;
+	real_parts_flatten(&all, type->combined_constraints);
+	for(i = 0; i < inherited->n; i++)
+		real_parts_add_new(&all, inherited->ct[i]);
+
+	k = real_memo_find(type, &all);
+	if(k >= 0) {
+		free(all.ct);
+		return real_memo[k].variant;
+	}
+	if(real_memo_count == real_memo_size) {
+		real_memo_size = real_memo_size ? 2 * real_memo_size : 64;
+		real_memo = realloc(real_memo,
+			real_memo_size * sizeof(*real_memo));
+		if(!real_memo) abort();
+	}
+	slot = real_memo_count++;
+	real_memo[slot].type = type;
+	real_memo[slot].ct = all.ct;	/* kept */
+	real_memo[slot].n = all.n;
+	real_memo[slot].variant = 0;
+
+	saved_ns = arg->ns;
+	arg->ns = asn1_namespace_new_from_module(type->module, 0);
+	real_variant_members(arg, type, &all, &table, depth);
+
+	k = 0;
+	if(table.n) {
+		if(!type->real_variants) {
+			type->real_variants = calloc(1, sizeof(real_tables_t));
+			if(!type->real_variants) abort();
+		}
+		tables = type->real_variants;
+		for(k = 0; k < tables->count; k++)
+			if(real_same_table(arg, &tables->table[k], &table))
+				break;
+		if(k < tables->count) {
+			free(table.ovr);
+		} else {
+			for(i = 0; i < table.n; i++)
+				table.ovr[i].desc_index = ++desc_index;
+			tables->table = realloc(tables->table,
+				(tables->count + 1) * sizeof(*tables->table));
+			if(!tables->table) abort();
+			tables->table[tables->count++] = table;
+		}
+		k++;
+	}
+	asn1_namespace_free(arg->ns);
+	arg->ns = saved_ns;
+	real_memo[slot].variant = k;
+	return k;
+}
+
+/* The references written in the type `expr`, constraints `in` of holders */
+static void
+real_variant_uses(arg_t *arg, asn1p_expr_t *expr, const real_parts_t *in,
+		int member) {
+	if(real_type_reference(expr)) {
+		real_parts_t chain = { 0, 0, 0 };
+		asn1p_expr_t *type;
+		size_t i;
+
+		/* a member with no constraint of its own or of a holder has
+		 * the descriptor of the type it names */
+		if(member && !expr->constraints && !in->n)
+			return;
+		type = real_referred(arg, expr, &chain);
+		for(i = 0; type && i < in->n; i++)
+			real_parts_add_new(&chain, in->ct[i]);
+		if(type)
+			expr->real_variant = real_variant_of(arg, type,
+				&chain, 0);
+		free(chain.ct);
+	} else if(expr->expr_type & ASN_CONSTR_MASK) {
+		real_parts_t all = { 0, 0, 0 };
+		asn1p_expr_t *m;
+		size_t i;
+		int list = expr->expr_type == ASN_CONSTR_SEQUENCE_OF
+			|| expr->expr_type == ASN_CONSTR_SET_OF;
+
+		real_parts_flatten(&all, expr->combined_constraints);
+		for(i = 0; i < in->n; i++)
+			real_parts_add_new(&all, in->ct[i]);
+		TQ_FOR(m, &(expr->members), next) {
+			real_parts_t part = { 0, 0, 0 };
+			real_pool_t pool = { 0, 0, 0 };
+			real_comp_t comp = { 0, 0, 0 };
+
+			if(m->expr_type == A1TC_EXTENSIBLE)
+				continue;
+			if(asn1f_is_ext_group(m)) {
+				real_variant_uses(arg, m, &all, 1);
+				continue;
+			}
+			if(!list) {
+				comp.name = m->Identifier;
+				comp.choice =
+					expr->expr_type == ASN_CONSTR_CHOICE;
+				comp.omissible = comp.choice
+					|| (m->marker.flags & EM_DEFAULT)
+						== EM_OPTIONAL;
+			}
+			if(list || comp.name)
+				real_parts_project(&all, &comp, &part, &pool);
+			real_variant_uses(arg, m, &part, 1);
+			free(part.ct);
+			free(pool.ct);
+		}
+		free(all.ct);
+	}
+}
+
+/*
+ * One type assignment, or the instances of a parameterized one: the marks of
+ * its components (pass 0), then the variants its references need (pass 1).
+ */
 void
-asn1c_mark_outer_real_base(arg_t *arg, asn1p_expr_t *expr) {
+asn1c_mark_outer_real_base(arg_t *arg, asn1p_expr_t *expr, int pass) {
 	int i;
 
 	if(expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF)
@@ -5277,10 +5712,128 @@ asn1c_mark_outer_real_base(arg_t *arg, asn1p_expr_t *expr) {
 	if(expr->lhs_params && expr->spec_index == -1) {
 		for(i = 0; i < expr->specializations.pspecs_count; i++)
 			asn1c_mark_outer_real_base(arg,
-				expr->specializations.pspec[i].my_clone);
+				expr->specializations.pspec[i].my_clone, pass);
 		return;
 	}
-	real_mark_type(arg, expr, 0);
+	if(pass == 0) {
+		real_mark_type(arg, expr, 0);
+	} else {
+		real_parts_t none = { 0, 0, 0 };
+		real_variant_uses(arg, expr, &none, 0);
+	}
+}
+
+/* The other member tables of the type `expr`, after its own */
+static int
+emit_real_tables(arg_t *arg, asn1p_expr_t *expr) {
+	real_tables_t *tables = expr->real_variants;
+	asn1c_ioc_table_and_objset_t *ioc = real_tables_ioc;
+	int list = expr->expr_type == ASN_CONSTR_SEQUENCE_OF
+		|| expr->expr_type == ASN_CONSTR_SET_OF;
+	int saved_target = arg->target->target;
+	int k;
+
+	for(k = 0; k < tables->count; k++) {
+		const real_table_t *t = &tables->table[k];
+		asn1p_expr_t *m;
+		size_t i;
+		int failed = 0;
+
+		/* the second descriptors of the members */
+		for(i = 0; i < t->n && !failed; i++) {
+			const real_override_t *o = &t->ovr[i];
+			asn1p_expr_t saved;
+			char *name = 0;
+
+			m = o->member;
+			saved = *m;
+			if(o->outer) m->outer_real_constraints = o->outer;
+			m->real_variant = o->child;
+			m->_type_unique_index = o->desc_index;
+			m->_anonymous_type = list;
+			if(list && !m->Identifier)
+				m->Identifier = name = strdup("Member");
+			arg->embed++;
+			if(!(m->expr_type & ASN_CONSTR_MASK)
+			   && asn1c_type_has_inline_desc(arg, m)) {
+				arg_t tmp = *arg;
+				tmp.expr = m;
+				m->marker.flags &= ~EM_INDIRECT;
+				/* its C declaration is written already */
+				REDIR(OT_IGNORE);
+				failed = asn1c_lang_C_type_SIMPLE_TYPE(&tmp);
+				REDIR(saved_target);
+				m->marker.flags = saved.marker.flags;
+			}
+			if(!failed && o->outer
+			   && jer_real_base_flag(arg, m)) {
+				m->real_desc_index = 0;
+				failed = emit_member_JER_constraints(arg, m,
+					"memb");
+			}
+			arg->embed--;
+			m->outer_real_constraints = saved.outer_real_constraints;
+			m->real_variant = saved.real_variant;
+			m->_type_unique_index = saved._type_unique_index;
+			m->_anonymous_type = saved._anonymous_type;
+			m->Identifier = saved.Identifier;
+			free(name);
+		}
+		if(failed) return -1;
+
+		/* other files name those of a type which has a name */
+		if(arg->embed) OUT("static ");
+		OUT("asn_TYPE_member_t asn_MBR_%s_%d_v%d[] = {\n",
+			c_name(arg).part_name, expr->_type_unique_index, k + 1);
+		INDENT(+1);
+		member_table_again = 1;
+		real_table_emitting = 1;
+		TQ_FOR(m, &(expr->members), next) {
+			const real_override_t *o = 0;
+			asn1c_ioc_table_and_objset_t mtao;
+			asn1p_expr_t saved;
+			char *name = 0;
+
+			if(m->expr_type == A1TC_EXTENSIBLE)
+				continue;
+			for(i = 0; i < t->n; i++)
+				if(t->ovr[i].member == m)
+					o = &t->ovr[i];
+			saved = *m;
+			if(o) {
+				if(o->outer) {
+					m->outer_real_constraints = o->outer;
+					m->real_desc_index = o->desc_index;
+				}
+				m->real_variant = o->child;
+				if(!(m->expr_type & ASN_CONSTR_MASK))
+					m->real_desc_index = o->desc_index;
+			}
+			if(list) {
+				m->_anonymous_type = 1;
+				if(!m->Identifier)
+					m->Identifier = name = strdup("Member");
+				arg->embed++;
+			}
+			mtao = ioc ? *ioc : member_own_table(arg, m);
+			if(!failed && emit_member_table(arg, m,
+					mtao.ioct ? &mtao : NULL) < 0)
+				failed = 1;
+			if(list) arg->embed--;
+			m->outer_real_constraints = saved.outer_real_constraints;
+			m->real_variant = saved.real_variant;
+			m->real_desc_index = saved.real_desc_index;
+			m->_anonymous_type = saved._anonymous_type;
+			m->Identifier = saved.Identifier;
+			free(name);
+		}
+		member_table_again = 0;
+		real_table_emitting = 0;
+		INDENT(-1);
+		OUT("};\n");
+		if(failed) return -1;
+	}
+	return 0;
 }
 
 /*
@@ -5300,6 +5853,8 @@ asn1c_type_has_inline_desc(arg_t *arg, asn1p_expr_t *expr) {
 		   && asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
 	       /* its encoders need to know that the base is 10 (row 572) */
 	       || asn1c_inline_real_base(arg, expr)
+	       /* it names another member table of its type */
+	       || (expr->expr_type == A1TC_REFERENCE && expr->real_variant)
 	       /* its decoders need the size lower bound (row 545) */
 	       || asn1c_inline_named_bits_padded(arg, expr)
 	       /* EMBEDDED PDV, CHARACTER STRING with the predefined case */
@@ -11024,7 +11579,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     if(constraining_column < 0) {
         if(opt_ioc->ioct->rows == 0 && ot_unknown) {
             /* an empty extensible set, { ... }: every id is unknown */
-            REDIR(OT_CODE);
+            /* a second table of the members names the selector made */
+            REDIR(real_table_emitting ? OT_IGNORE : OT_CODE);
             OUT("static asn_type_selector_result_t\n");
             OUT("select_%s_", c_name(arg).compound_name);
             OUT("%s_type(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr) {\n", sel_id);
@@ -11203,7 +11759,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 	row_alts[row] = m;
       }
 	
-      REDIR(OT_CODE);
+      /* a second table of the members names the selector made */
+      REDIR(real_table_emitting ? OT_IGNORE : OT_CODE);
       emit_selector_default_decls(arg, constraining_memb);
       OUT("static asn_type_selector_result_t\n");
       OUT("select_%s_", c_name(arg).compound_name);
@@ -11337,7 +11894,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("%s_type", sel_id);
     } else {
       // Either it is not a variable, or there is no duplicate types.
-      REDIR(OT_CODE);
+      REDIR(real_table_emitting ? OT_IGNORE : OT_CODE);
       emit_selector_default_decls(arg, constraining_memb);
       OUT("static asn_type_selector_result_t\n");
       OUT("select_%s_", c_name(arg).compound_name);
@@ -11891,6 +12448,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 		|| (expr->expr_type == ASN_BASIC_REAL
 			&& asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
 		|| asn1c_inline_real_base(arg, expr)
+		|| expr->real_variant
 		|| asn1c_inline_named_bits_padded(arg, expr)
 		/* (a member typed by a class field is judged below) */
 		|| (!(expr->expr_type == A1TC_REFERENCE && expr->reference
@@ -11910,6 +12468,9 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	 * (also when the member is a reference with a constraint) */
 	&& !(expr->tag.tag_mode == TM_EXPLICIT
 	     && asn1c_inline_real_base(arg, expr))
+	/* nor that of a reference with a member table of its own */
+	&& !(expr->tag.tag_mode == TM_EXPLICIT && expr->real_variant
+	     && expr->expr_type == A1TC_REFERENCE)
 	/* nor that of a predefined EMBEDDED PDV or CHARACTER STRING */
 	&& !(expr->tag.tag_mode == TM_EXPLICIT
 	     && asn1c_inline_predefined(arg, expr))
@@ -11960,7 +12521,11 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
     if(complex_contents) {
         /* An inline type's descriptor is asn_DEF_<name>_<index>, with or
          * without -fall-defs-global (which only drops its "static") */
-        OUT("%s_%d", MKID(expr), expr->_type_unique_index);
+        OUT("%s_%d", MKID(expr), expr->real_desc_index
+            ? expr->real_desc_index : expr->_type_unique_index);
+        /* the other descriptor of a type written in place */
+        if(expr->real_variant && (expr->expr_type & ASN_CONSTR_MASK))
+            OUT("_v%d", expr->real_variant);
     } else {
         OUT("%s", asn1c_type_name_def(arg, expr));
     }
@@ -12028,7 +12593,8 @@ selector:
 				 || jer_real_base_flag(arg, expr)
 				 || jer_has_contents(arg, expr)))) {
 		OUT("&asn_JER_memb_%s_constr_%d",
-			MKID(expr), expr->_type_unique_index);
+			MKID(expr), expr->real_desc_index
+			? expr->real_desc_index : expr->_type_unique_index);
 	} else {
 		OUT("0");
 	}
@@ -12327,11 +12893,40 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		emit_predefined_specifics(arg, &predefined, skel, expr_id,
 			expr->_type_unique_index);
 
+	/*
+	 * A type written in place which has other member tables has a
+	 * descriptor for each of them.
+	 */
+	int variants = 0;
+	if((expr->expr_type & ASN_CONSTR_MASK) && expr->real_variants) {
+		if(emit_real_tables(arg, expr)) {
+			free(expr_id);
+			return -1;
+		}
+		if(arg->embed)
+			variants = ((real_tables_t *)expr->real_variants)->count;
+	}
+	/* The table of another type which this reference uses */
+	if(expr->expr_type == A1TC_REFERENCE && expr->real_variant)
+		OUT("extern asn_TYPE_member_t asn_MBR_%s_%d_v%d[];\n",
+			MKID(terminal), terminal->_type_unique_index,
+			expr->real_variant);
+
+	char *expr_name = p;
+	char *expr_id_name = expr_id;
+	for(int variant = 0; variant <= variants; variant++) {
+	p = expr_name;
+	p2 = 0;
+	expr_id = expr_id_name;
+	using_type_name = 0;
+
 	if(HIDE_INNER_DEFS)
 		OUT("static /* Use -fall-defs-global to expose */\n");
 	OUT("asn_TYPE_descriptor_t asn_DEF_%s", p);
     if(arg->embed)
         OUT("_%d", expr->_type_unique_index);
+    if(variant)
+        OUT("_v%d", variant);
     OUT(" = {\n");
 	INDENT(+1);
 
@@ -12508,11 +13103,11 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
         }
         OUT(" },\n");
 
-        free(p);
+        if(p != expr_name)
+            free(p);
         p = NULL;
         free(p2);
         p2 = NULL;
-        free(expr_id);
         expr_id = NULL;
 
 		if(skel) {
@@ -12524,7 +13119,10 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				expr_elements_count(arg, terminal))) {
 
 			if (expr->expr_type == A1TC_REFERENCE) {
-				OUT("asn_MBR_%s_%d,\n", MKID(terminal), terminal->_type_unique_index);
+				OUT("asn_MBR_%s_%d", MKID(terminal), terminal->_type_unique_index);
+				if(expr->real_variant)
+					OUT("_v%d", expr->real_variant);
+				OUT(",\n");
 
 				if(terminal->expr_type == ASN_CONSTR_SEQUENCE_OF
 				|| terminal->expr_type == ASN_CONSTR_SET_OF) {
@@ -12536,8 +13134,11 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 						expr_elements_count(arg, terminal));
 				}
 			} else {
-                OUT("asn_MBR_%s_%d,\n", c_name(arg).part_name,
+                OUT("asn_MBR_%s_%d", c_name(arg).part_name,
                     expr->_type_unique_index);
+                if(variant)
+                    OUT("_v%d", variant);
+                OUT(",\n");
 
                 if(expr->expr_type == ASN_CONSTR_SEQUENCE_OF
 				|| expr->expr_type == ASN_CONSTR_SET_OF) {
@@ -12604,6 +13205,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	INDENT(-1);
 	OUT("};\n");
 	OUT("\n");
+	}
+	free(expr_id_name);
 
 	return 0;
 }

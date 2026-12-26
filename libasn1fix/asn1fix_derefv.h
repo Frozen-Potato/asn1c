@@ -15,6 +15,6 @@ int asn1f_resolve_body_values(arg_t *);
 /* The same in the setting (v) of a value field of the type (type) */
 int asn1f_resolve_body_setting(arg_t *, asn1p_expr_t *type, asn1p_value_t *v);
 /* The marks in the named numbers and constraints of a type */
-void asn1f_set_body_modules(asn1p_expr_t *type);
+void asn1f_set_body_modules(arg_t *arg, asn1p_expr_t *type);
 
 #endif	/* ASN1FIX_DEREFV_H */

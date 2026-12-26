@@ -1,0 +1,60 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 753: a value name written by the module which uses a
+-- parameterized object set, as an actual parameter, means that module's value
+-- also in a constraint of the body (X.683 9.8).  A value name of the body, in
+-- a constraint of a set written in a table constraint, means the value of the
+-- module of the body.  red is 7 in the module of the body, 9 in the user's and
+-- 5 in that of the nested set.
+ModuleActualInPSetConstraint
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2140 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSet{}, BSet{}, ASet{} FROM ModuleActualInPSetConstraintMid
+		far FROM ModuleActualInPSetConstraintFar;
+
+	red INTEGER ::= 9
+	sred IA5String ::= "xy"
+	only INTEGER ::= 11
+
+	Set CL ::= { PSet{1, 4, red} | PSet{2, 5, only} | PSet{3, 6, far} | ASet{9, sred} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	Inline ::= SEQUENCE { id CL.&id ({BSet{1}}), v CL.&Type ({BSet{1}}) }
+END
+
+ModuleActualInPSetConstraintMid DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS QSet{} FROM ModuleActualInPSetConstraintLeaf;
+
+	red INTEGER ::= 7
+	sred IA5String ::= "ab"
+	only INTEGER ::= 70
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	PSet{INTEGER:n, INTEGER:m, INTEGER:d} CL ::= {
+		{ ID n TYPE SEQUENCE { m INTEGER (d..100) } } | QSet{m, d} }
+	ASet{INTEGER:n, IA5String:a} CL ::= { { ID n TYPE SEQUENCE { m IA5String (FROM(a)) } } }
+	BSet{INTEGER:n} CL ::= { { ID n TYPE SEQUENCE { m INTEGER (red..100) } } }
+END
+
+ModuleActualInPSetConstraintLeaf DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL FROM ModuleActualInPSetConstraintMid;
+
+	red INTEGER ::= 5
+
+	QSet{INTEGER:n, INTEGER:q} CL ::= { RSet{n, q} }
+	RSet{INTEGER:n, INTEGER:r} CL ::= { { ID n TYPE SEQUENCE {
+		m INTEGER (r..100), z NULL OPTIONAL } } }
+END
+
+ModuleActualInPSetConstraintFar DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	far INTEGER ::= 13
+END

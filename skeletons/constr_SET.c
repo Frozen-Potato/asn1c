@@ -3036,7 +3036,12 @@ SET_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         }
     }
 
-    result_ok = SEQUENCE_random_fill_members(ctx, td, st, max_length);
+    result_ok = SEQUENCE_random_fill_versions(
+        ctx, td, st, max_length,
+        specs->first_extension < 0 ? 0 : (size_t)specs->first_extension,
+        specs->first_extension < 0 ? 0
+        : specs->ext_end < td->elements_count ? specs->ext_end
+                                              : td->elements_count);
     asn_random_fill_leave(ctx);
     if(result_ok.code != ARFILL_OK) {
         if(st == *sptr) {

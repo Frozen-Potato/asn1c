@@ -1,0 +1,24 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 752: a parameter of a parameterized object set written as
+-- the upper bound of a range is replaced too (X.683 8.4).
+ModulePSetUpperBound
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2142 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	PSet{INTEGER:n} CL ::= {
+		{ ID 1 TYPE SEQUENCE { m INTEGER (0..n) } } | { ID 2 TYPE SEQUENCE { m INTEGER (MIN..n) } } |
+		{ ID 3 TYPE SEQUENCE { m INTEGER (n<..100) } } | { ID 4 TYPE SEQUENCE { m INTEGER (1..<n) } } |
+		{ ID 5 TYPE SEQUENCE { m INTEGER (3 .. n) } } | { ID 6 TYPE SEQUENCE { m INTEGER (0..n|20..30) } } |
+		{ ID 7 TYPE SEQUENCE { m OCTET STRING (SIZE(1..n)) } } | QSet{n} }
+	QSet{INTEGER:m} CL ::= { { ID 8 TYPE SEQUENCE { m INTEGER (2..m) } } }
+
+	Set CL ::= { PSet{9} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	Inline ::= SEQUENCE { id CL.&id ({PSet{8}}), v CL.&Type ({PSet{8}}) }
+END

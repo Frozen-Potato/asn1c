@@ -4037,10 +4037,31 @@ SEQUENCE__fill_leave_out(asn_random_fill_ctx_t *ctx, size_t room) {
     return !asn_random_fill_spare(ctx);
 }
 
+/*
+ * Whether the absence of the extension addition elm ends the version of the
+ * value, so that no later addition may be present (X.680 25). One without a
+ * DEFAULT may be mandatory: the descriptor does not tell it from OPTIONAL. A
+ * [[ ]] group ends none when all its components are OPTIONAL or DEFAULT.
+ */
+static int
+SEQUENCE__fill_ends_version(const asn_TYPE_member_t *elm) {
+    size_t i;
+
+    if(elm->default_value_set) return 0;
+    if(!(elm->flags & ATF_EXTENSION_GROUP)) return 1;
+    for(i = 0; i < elm->type->elements_count; i++) {
+        const asn_TYPE_member_t *gelm = &elm->type->elements[i];
+        if(!gelm->optional && !gelm->default_value_set) return 1;
+    }
+    return 0;
+}
+
+/* The extension additions are the members [first, end). */
 static asn_random_fill_result_t
 SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                        const asn_TYPE_descriptor_t *td, void *st,
-                       size_t max_length, unsigned char *done) {
+                       size_t max_length, unsigned char *done, size_t first,
+                       size_t end) {
     asn_random_fill_result_t result_ok = {ARFILL_OK, 0};
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     size_t edx;
@@ -4064,6 +4085,11 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
         int complete = 1;
         size_t ndone = 0;
         size_t round;
+        size_t cut = end;    /* The additions before it may be filled */
+
+        /* The value of an earlier version: half of the time */
+        if(end > first && asn_random_between(0, 1))
+            cut = first + (size_t)asn_random_between(0, end - first - 1);
 
         if(has_open) memset(done, 0, td->elements_count);
         result_ok.length = 0;
@@ -4074,12 +4100,16 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
             asn_random_fill_result_t tmpres;
 
             size_t room;
+            int addition = edx >= first && edx < end;
 
             if(SEQUENCE__fill_deferred(elm)) continue;    /* After the ids */
             /* What an earlier attempt made (a list would get longer) */
             if(attempt) SEQUENCE__open_clear(elm, st);
 
-            if(elm->optional && asn_random_between(0, 4) == 2) {
+            if(addition && edx >= cut) continue;
+            if(elm->optional
+               && !(addition && SEQUENCE__fill_ends_version(elm))
+               && asn_random_between(0, 4) == 2) {
                 /* Sometimes decide not to fill the optional value */
                 continue;
             }
@@ -4112,7 +4142,7 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                 return tmpres;
             }
         }
-        if(!has_open) return result_ok;
+        if(!has_open) break;
 
         /*
          * The deferred members, in rounds: one that needs an id (its own
@@ -4128,6 +4158,7 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                 const asn_TYPE_member_t *elm = &td->elements[edx];
                 int r;
                 size_t room;
+                int addition = edx >= first && edx < end;
 
                 if(!SEQUENCE__fill_deferred(elm) || done[edx]) continue;
                 room = max_length > result_ok.length
@@ -4136,10 +4167,12 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                     SEQUENCE__open_clear(elm, st);    /* Earlier attempt */
                     /* An absent member with a DEFAULT is the DEFAULT, which
                      * the row of the id may not have */
-                    if(elm->optional
-                       && !(SEQUENCE__fill_rel_value(elm)
-                            && elm->default_value_set)
-                       && asn_random_between(0, 4) == 2) {
+                    if((addition && edx >= cut)
+                       || (elm->optional
+                           && !(SEQUENCE__fill_rel_value(elm)
+                                && elm->default_value_set)
+                           && !(addition && SEQUENCE__fill_ends_version(elm))
+                           && asn_random_between(0, 4) == 2)) {
                         done[edx] = 1;
                         ndone++;
                         progress = 1;
@@ -4181,24 +4214,54 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                     complete = 0;
             }
         }
-        if(complete) return result_ok;
+        if(complete) break;
     }
-    return result_failed;
+    if(attempt == attempts) return result_failed;
+
+    /* No room, or no row for an id, may have left an addition out: then
+     * the later ones are not filled either */
+    for(edx = first; edx < end; edx++) {
+        const asn_TYPE_member_t *elm = &td->elements[edx];
+        if((elm->flags & ATF_POINTER)
+           && !*(void *const *)((const char *)st + elm->memb_offset)
+           && SEQUENCE__fill_ends_version(elm))
+            break;
+    }
+    for(edx++; edx < end; edx++)
+        SEQUENCE__open_clear(&td->elements[edx], st);
+    return result_ok;
 }
 
-/* Fill the members of the structure st of td (SEQUENCE or SET). */
+/*
+ * Fill the members of the structure st of td (SEQUENCE or SET); its extension
+ * additions are the members [first, end).
+ */
 asn_random_fill_result_t
-SEQUENCE_random_fill_members(asn_random_fill_ctx_t *ctx,
-                             const asn_TYPE_descriptor_t *td, void *st,
-                             size_t max_length) {
+SEQUENCE_random_fill_versions(asn_random_fill_ctx_t *ctx,
+                              const asn_TYPE_descriptor_t *td, void *st,
+                              size_t max_length, size_t first, size_t end) {
     asn_random_fill_result_t res;
     unsigned char *done = (unsigned char *)CALLOC(
         td->elements_count ? td->elements_count : 1, 1);
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     if(!done) return result_failed;
-    res = SEQUENCE__fill_members(ctx, td, st, max_length, done);
+    res = SEQUENCE__fill_members(ctx, td, st, max_length, done, first, end);
     FREEMEM(done);
     return res;
+}
+
+/* The same for a SEQUENCE: all from its first addition on are additions. */
+asn_random_fill_result_t
+SEQUENCE_random_fill_members(asn_random_fill_ctx_t *ctx,
+                             const asn_TYPE_descriptor_t *td, void *st,
+                             size_t max_length) {
+    const asn_SEQUENCE_specifics_t *specs =
+        (const asn_SEQUENCE_specifics_t *)td->specifics;
+    size_t first = specs->first_extension < 0 ? td->elements_count
+                                              : (size_t)specs->first_extension;
+
+    return SEQUENCE_random_fill_versions(ctx, td, st, max_length, first,
+                                         td->elements_count);
 }
 
 asn_random_fill_result_t

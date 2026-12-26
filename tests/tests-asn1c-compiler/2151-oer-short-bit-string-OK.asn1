@@ -1,0 +1,20 @@
+
+-- OK: Everything is fine
+
+-- A BIT STRING without a NamedBitList shorter than its fixed size is not a
+-- value of the type (X.696 13.2.2; KNOWN-ISSUES row 730).
+
+ModuleShortBits2151
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2151 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	B12 ::= BIT STRING (SIZE (12))
+	B16 ::= BIT STRING (SIZE (16))
+	N12 ::= BIT STRING { first(0), fourth(3) } (SIZE (12))
+	E12 ::= BIT STRING (SIZE (12, ...))
+	V20 ::= BIT STRING (SIZE (1..20))
+	Holder ::= SEQUENCE { f BIT STRING (SIZE (3)) }
+
+END

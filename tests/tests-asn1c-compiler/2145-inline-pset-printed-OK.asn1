@@ -1,0 +1,33 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 755: -E -F prints a parameterized object set written in a
+-- table constraint with that notation where the text made of its body cannot
+-- be written in the module of the use (the modules define red differently).
+ModuleInlinePSetPrinted
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2145 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSet{} FROM ModuleInlinePSetPrintedLib;
+
+	red INTEGER ::= 9
+
+	Set CL ::= { PSet{2} }
+	Named ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	Inline ::= SEQUENCE { id CL.&id ({PSet{1}}), v CL.&Type ({PSet{1}}) }
+END
+
+ModuleInlinePSetPrintedLib DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	red INTEGER ::= 7
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	PSet{INTEGER:n} CL ::= { { ID n TYPE SEQUENCE {
+		m INTEGER { x(red) } DEFAULT x,
+		k INTEGER (0..red) DEFAULT red
+	} } }
+END

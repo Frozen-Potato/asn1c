@@ -1,0 +1,32 @@
+
+-- OK: Everything is fine
+
+-- A member or element typed by a class field whose type is the name of a REAL
+-- type, with a constraint of its own which fixes the base 10 (X.680 51.8),
+-- KNOWN-ISSUES row 750.
+
+Module2161
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2161 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &f Amount } WITH SYNTAX { TYPE &f }
+	Amount ::= REAL
+	Fixed ::= REAL (WITH COMPONENTS { ..., base (10) })
+	CF ::= CLASS { &f Fixed } WITH SYNTAX { TYPE &f }
+
+	H ::= SEQUENCE {
+		a CL.&f (WITH COMPONENTS { ..., base (10) }),
+		c CL.&f,
+		t [7] EXPLICIT CL.&f (WITH COMPONENTS { ..., base (10) }),
+		n CF.&f (WITH COMPONENTS { ..., base (10) }),
+		o CL.&f (WITH COMPONENTS { ..., base (10) }) OPTIONAL
+	}
+	L ::= SEQUENCE OF CL.&f (WITH COMPONENTS { ..., base (10) })
+	D ::= CL.&f (WITH COMPONENTS { ..., base (10) })
+	K ::= CHOICE { a CL.&f (WITH COMPONENTS { ..., base (10) }), b BOOLEAN }
+	S ::= SEQUENCE { s SEQUENCE { a CL.&f } }
+		(WITH COMPONENTS { s (WITH COMPONENTS { a (WITH COMPONENTS { ..., base (10) }) }) })
+
+END

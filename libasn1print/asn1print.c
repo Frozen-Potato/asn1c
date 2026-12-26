@@ -65,6 +65,45 @@ static size_t safe_fwrite(const void *ptr, size_t size) {
     return size;
 }
 
+/* The notations of asn1print_set_notation() */
+static struct set_notation {
+	const asn1p_expr_t *set;
+	unsigned long serial;	/* not of one freed before at this address */
+	char *text;
+	struct set_notation *next;
+} *set_notations;
+
+void
+asn1print_set_notation(const asn1p_expr_t *set, const char *notation) {
+	struct set_notation **n = &set_notations;
+	while(*n) {
+		if((*n)->set == set) {
+			struct set_notation *gone = *n;
+			*n = gone->next;
+			free(gone->text);
+			free(gone);
+		} else {
+			n = &(*n)->next;
+		}
+	}
+	if(!notation) return;
+	*n = calloc(1, sizeof(**n));
+	assert(*n);
+	(*n)->set = set;
+	(*n)->serial = set->serial;
+	(*n)->text = strdup(notation);
+	assert((*n)->text);
+}
+
+static const char *
+set_notation(const asn1p_expr_t *set) {
+	const struct set_notation *n;
+	for(n = set_notations; n; n = n->next)
+		if(n->set == set && n->serial == set->serial)
+			return n->text;
+	return NULL;
+}
+
 /*
  * Print the contents of the parsed ASN tree.
  */
@@ -1031,7 +1070,9 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 		safe_printf("}");
 	}
 
-	if(!SEQ_OF && tc->constraints) {
+	if(set_notation(tc)) {
+		safe_printf(" {%s}", set_notation(tc));
+	} else if(!SEQ_OF && tc->constraints) {
 		safe_printf(" ");
 		if(tc->meta_type == AMT_VALUESET)
 			safe_printf("{");

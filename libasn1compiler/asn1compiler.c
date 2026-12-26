@@ -312,12 +312,13 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	}
 
 	/* The bases that inner type constraints give REAL components */
+	for(int pass = 0; pass < 2; pass++)
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		TQ_FOR(arg->expr, &(mod->members), next) {
 			if(arg->expr->_mark & TM_STD_UNUSED) continue;
 			if(asn1f_is_class_assignment(arg->expr)) continue;
 			arg->ns = asn1_namespace_new_from_module(mod, 0);
-			asn1c_mark_outer_real_base(arg, arg->expr);
+			asn1c_mark_outer_real_base(arg, arg->expr, pass);
 			asn1_namespace_free(arg->ns);
 			arg->ns = 0;
 		}

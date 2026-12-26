@@ -751,16 +751,21 @@ bv_value(arg_t *arg, asn1p_expr_t *te, asn1p_value_t *v, int depth) {
  * DEFAULT values are resolved with their types (asn1f_resolve_body_values()).
  */
 static void
-bv_set_value(asn1p_value_t *v) {
+bv_set_value(arg_t *arg, asn1p_expr_t *type, asn1p_value_t *v) {
 	if(!v) return;
 	if(v->type == ATV_REFERENCED) {
 		asn1p_ref_t *ref = v->value.reference;
 		if(ref->comp_count == 2
 		   && !strncmp(ref->components[0].name, ASN1F_BODY_VALUE,
-			       strlen(ASN1F_BODY_VALUE)))
-			bv_set_module(ref);
+			       strlen(ASN1F_BODY_VALUE))) {
+			/* an identifier of the constrained type (X.680 19.12) */
+			if(type)
+				bv_typed_reference(bv_terminal(arg, type), ref);
+			else
+				bv_set_module(ref);
+		}
 	} else if(v->type == ATV_TYPE) {
-		asn1f_set_body_modules(v->value.v_type);
+		asn1f_set_body_modules(arg, v->value.v_type);
 	} else if(v->type == ATV_UNPARSED && v->value.string.buf
 		  && strstr((char *)v->value.string.buf, ASN1F_BODY_VALUE)) {
 		bv_unmark((char *)v->value.string.buf);
@@ -769,25 +774,35 @@ bv_set_value(asn1p_value_t *v) {
 }
 
 static void
-bv_set_constraint(asn1p_constraint_t *ct) {
+bv_set_constraint(arg_t *arg, asn1p_expr_t *type, asn1p_constraint_t *ct) {
 	size_t i;
 	if(!ct) return;
-	bv_set_value(ct->containedSubtype);
-	bv_set_value(ct->value);
-	bv_set_value(ct->range_start);
-	bv_set_value(ct->range_stop);
+	/* the values of an inner constraint are not of the type itself */
+	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_WCOMP
+	   || ct->type == ACT_CT_WCOMPS)
+		type = NULL;
+	bv_set_value(arg, NULL, ct->containedSubtype);
+	bv_set_value(arg, type, ct->value);
+	bv_set_value(arg, type, ct->range_start);
+	bv_set_value(arg, type, ct->range_stop);
 	for(i = 0; i < ct->el_count; i++)
-		bv_set_constraint(ct->elements[i]);
+		bv_set_constraint(arg, type, ct->elements[i]);
 }
 
 void
-asn1f_set_body_modules(asn1p_expr_t *expr) {
+asn1f_set_body_modules(arg_t *arg, asn1p_expr_t *expr) {
 	asn1p_expr_t *m;
-	if(expr->expr_type == A1TC_UNIVERVAL)
-		bv_set_value(expr->value);
-	bv_set_constraint(expr->constraints);
+	if(expr->expr_type == A1TC_UNIVERVAL
+	   || (expr->meta_type == AMT_VALUE && expr->value))
+		bv_set_value(arg, NULL, expr->value);
+	bv_set_constraint(arg, expr, expr->constraints);
 	TQ_FOR(m, &(expr->members), next)
-		asn1f_set_body_modules(m);
+		asn1f_set_body_modules(arg, m);
+	/* the actual parameters of a parameterized reference */
+	if(expr->rhs_pspecs && !(expr->_mark & TM_PSPECS_INHERITED)) {
+		TQ_FOR(m, &(expr->rhs_pspecs->members), next)
+			asn1f_set_body_modules(arg, m);
+	}
 }
 
 int

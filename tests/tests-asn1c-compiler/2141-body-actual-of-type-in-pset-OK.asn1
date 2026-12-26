@@ -1,0 +1,41 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 754: a value name written in the body of a parameterized
+-- object set as an actual parameter of a parameterized type means the value of
+-- the module of the body (X.683 9.8).  red is 7 there, 9 in the user's.
+ModuleBodyActualOfType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2141 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, P1{}, P2{}, P3{}, P4{} FROM ModuleBodyActualOfTypeLib;
+
+	red INTEGER ::= 9
+
+	Set1 CL ::= { P1{1} }
+	Set2 CL ::= { P2{2} }
+	Set3 CL ::= { P3{3} }
+	Set4 CL ::= { P4{4, red} }
+	PDU1 ::= SEQUENCE { id CL.&id ({Set1}), v CL.&Type ({Set1}{@id}) }
+	PDU2 ::= SEQUENCE { id CL.&id ({Set2}), v CL.&Type ({Set2}{@id}) }
+	PDU3 ::= SEQUENCE { id CL.&id ({Set3}), v CL.&Type ({Set3}{@id}) }
+	PDU4 ::= SEQUENCE { id CL.&id ({Set4}), v CL.&Type ({Set4}{@id}) }
+END
+
+ModuleBodyActualOfTypeLib DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	red INTEGER ::= 7
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	PT{INTEGER:k} ::= SEQUENCE { m INTEGER (k..100) }
+	PT2{T, INTEGER:k} ::= SEQUENCE { m INTEGER (k..100), a T }
+
+	P1{INTEGER:n} CL ::= { { ID n TYPE PT{red} } }
+	P2{INTEGER:n} CL ::= { { ID n TYPE SEQUENCE { s PT{red} } } }
+	P3{INTEGER:n} CL ::= { { ID n TYPE PT2{INTEGER (red..100), red} } }
+	P4{INTEGER:n, INTEGER:d} CL ::= { { ID n TYPE PT{d} } }
+END
