@@ -571,8 +571,57 @@ further_constraint(const asn1p_constraint_t *parent,
 	return NULL;
 }
 
+/* The name of the type or member a constraint is written for. */
+static const char *
+owner_name(const asn1p_expr_t *expr) {
+    while(expr && !expr->Identifier) expr = expr->parent_expr;
+    return expr ? expr->Identifier : "the type";
+}
+
+/* The types and value sets whose constraints are being pulled up */
+static const struct pulling {
+	asn1p_expr_t *expr;
+	const struct pulling *up;
+} *pulling;
+
+static int constraint_pullup(arg_t *arg);
+
 int
 asn1constraint_pullup(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	struct pulling me;
+	const struct pulling *p;
+	int ret;
+
+	for(p = pulling; p; p = p->up)
+		if(p->expr == expr) break;
+	if(p) {
+		/*
+		 * The values of a type or value set which is defined by its
+		 * own values are not determined, and following it has no end.
+		 * Said once for the names in the cycle.
+		 */
+		if(!(expr->_mark & TM_BROKEN))
+			FATAL("\"%s\" at line %d is defined in terms of itself: "
+			      "its constraint includes its own values, directly "
+			      "or through others (X.680 3.8.61, 51.3)",
+			      owner_name(expr), expr->_lineno);
+		for(p = pulling; p; p = p->up) {
+			p->expr->_mark |= TM_BROKEN;
+			if(p->expr == expr) break;
+		}
+		return -1;
+	}
+	me.expr = expr;
+	me.up = pulling;
+	pulling = &me;
+	ret = constraint_pullup(arg);
+	pulling = me.up;
+	return ret;
+}
+
+static int
+constraint_pullup(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	asn1p_expr_t *top_parent;
 	asn1p_constraint_t *ct_parent;
@@ -951,13 +1000,6 @@ get_reference_from(asn1p_constraint_t *ct) {
         }
     }
     return NULL;
-}
-
-/* The name of the type or member a constraint is written for. */
-static const char *
-owner_name(const asn1p_expr_t *expr) {
-    while(expr && !expr->Identifier) expr = expr->parent_expr;
-    return expr ? expr->Identifier : "the type";
 }
 
 /*
@@ -1519,11 +1561,124 @@ is_assoc_type(const asn1p_expr_t *terminal) {
 	return 0;
 }
 
+static int inner_child_walk(arg_t *arg, asn1p_expr_t *comp,
+			    asn1p_constraint_t *child, int report);
+
+/* A type whose inner constraints are being followed */
+struct inner_seen {
+	const asn1p_module_t *module;
+	const char *name;
+	const struct inner_seen *up;
+};
+
+/*
+ * Whether a contained subtype written in the constraint itself, not in an
+ * inner constraint of it, names one of those types.
+ */
+static const char *
+inner_names_one(const asn1p_constraint_t *ct, const struct inner_seen *seen) {
+	unsigned int i;
+
+	if(!ct || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS)
+		return NULL;
+	if(ct->containedSubtype) {
+		const asn1p_ref_t *ref =
+			get_reference_from((asn1p_constraint_t *)(uintptr_t)ct);
+		const struct inner_seen *p;
+		if(ref && ref->comp_count == 1)
+			for(p = seen; p; p = p->up)
+				if(p->module == ct->module && !strcmp(p->name,
+						ref->components[0].name))
+					return p->name;
+	}
+	for(i = 0; i < ct->el_count; i++) {
+		const char *name = inner_names_one(ct->elements[i], seen);
+		if(name) return name;
+	}
+	return NULL;
+}
+
+/* The first contained subtype of the constraint itself which is a name */
+static const asn1p_constraint_t *
+inner_first_contained(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS)
+		return NULL;
+	if(ct->containedSubtype) {
+		const asn1p_ref_t *ref =
+			get_reference_from((asn1p_constraint_t *)(uintptr_t)ct);
+		if(ref && ref->comp_count == 1) return ct;
+	}
+	for(i = 0; i < ct->el_count; i++) {
+		const asn1p_constraint_t *found =
+			inner_first_contained(ct->elements[i]);
+		if(found) return found;
+	}
+	return NULL;
+}
+
+/*
+ * A type may be constrained by itself in WITH COMPONENTS (a recursive
+ * definition, X.680 3.8.61): T ::= SEQUENCE { n T OPTIONAL }
+ * (WITH COMPONENTS { ..., n (T) }).  Its inner constraints have no end then,
+ * and following them copies the constraint into itself.  So a contained
+ * subtype naming the type whose constraint this is, or one already being
+ * followed, is not looked into: what it says is accepted.
+ */
+static int
+inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
+	    int report) {
+	static const struct inner_seen *seen;
+	static int depth;
+	struct inner_seen top, me;
+	const struct inner_seen *outer = seen;
+	const asn1p_expr_t *owner = arg->expr;
+	int ret;
+
+	if(!depth) {
+		while(owner->parent_expr) owner = owner->parent_expr;
+		if(owner->Identifier) {
+			top.name = owner->Identifier;
+			top.module = owner->module;
+			top.up = NULL;
+			seen = &top;
+		}
+	}
+	if(depth >= 64 || inner_names_one(child, seen)) {
+		ret = 0;
+	} else {
+		/* the type it names is followed once; the name is copied, as
+		 * resolving replaces the reference */
+		char *name = NULL;
+		const asn1p_constraint_t *cs = inner_first_contained(child);
+		if(cs) {
+			const asn1p_ref_t *ref = get_reference_from(
+				(asn1p_constraint_t *)(uintptr_t)cs);
+			name = strdup(ref->components[0].name);
+			if(!name) {
+				seen = outer;
+				return -1;
+			}
+			me.name = name;
+			me.module = cs->module;
+			me.up = seen;
+			seen = &me;
+		}
+		depth++;
+		ret = inner_child_walk(arg, comp, child, report);
+		depth--;
+		free(name);
+	}
+	seen = outer;
+	return ret;
+}
+
 /*
  * Resolve and validate the constraint `child` of the inner type `comp`.
  */
 static int
-inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
+inner_child_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	    int report) {
 	asn1p_expr_t *cterm;
 	arg_t carg;
@@ -1582,7 +1737,7 @@ inner_apply(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 	int rvalue = 0;
 	int full = 0;
 	int npresent = 0;
-	int last_idx = -1;
+	long last_idx = -1;
 	int ready;
 	int is_seq;
 
@@ -1621,6 +1776,7 @@ inner_apply(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 		asn1p_expr_t *m;
 		const char *name = inner_name(nc);
 		int flags = 0, idx = -1;
+		long at;
 		unsigned int j;
 		int ret;
 
@@ -1654,14 +1810,20 @@ inner_apply(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 					break;
 				}
 			}
-			if(is_seq && idx < last_idx) {
+			/*
+			 * The order is that of the type as written: the fixer
+			 * has moved the root components after the second
+			 * marker before the additions (the PER order).
+			 */
+			at = idx + ((m->_mark & TM_TAILROOT) ? 1L << 24 : 0);
+			if(is_seq && at < last_idx) {
 				FATAL("%s at line %d: WITH COMPONENTS: the "
 				      "constraint of \"%s\" is not in the order "
 				      "of the components of the SEQUENCE "
 				      "(X.680 51.8.6)", who, nc->_lineno, name);
 				rvalue = -1;
 			}
-			if(idx > last_idx) last_idx = idx;
+			if(at > last_idx) last_idx = at;
 			if(nc->presence != ACPRES_DEFAULT
 			   && t != ASN_CONSTR_CHOICE
 			   && !(flags & ASN1F_INNER_OPTIONAL)) {

@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 771: BMPString and UniversalString values inside a
+-- constructed DEFAULT: cstring, Tuple and Quadruple, CharacterStringList,
+-- value references (X.680 41.8).
+
+ModuleDefaultWideStrings
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	alpha BMPString ::= {0,0,3,145}
+	xy BMPString ::= "xy"
+
+	T ::= SEQUENCE {
+		a SEQUENCE OF BMPString DEFAULT { "a<é", { "b", alpha }, {0,0,6,1}, xy },
+		b SEQUENCE OF UniversalString DEFAULT { "a", {0,1,0,1} },
+		c SEQUENCE OF BMPString (SIZE(2)) DEFAULT { "éé" },
+		d SEQUENCE { e BMPString, f UniversalString } DEFAULT { e alpha, f "z" },
+		g SEQUENCE OF BMPString DEFAULT { alpha }
+	}
+
+END

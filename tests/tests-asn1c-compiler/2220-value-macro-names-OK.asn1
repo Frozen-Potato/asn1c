@@ -1,0 +1,43 @@
+
+-- OK: Everything is fine
+
+-- Values whose macro would have the name of something else in the C code
+-- (KNOWN-ISSUES 703 and 704): a named number or enumerator, a type, or the
+-- macro of another value. X.680 12.4, 19.12 and 20.11 allow all of them.
+
+ModuleValueMacroNames
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2220 }
+	DEFINITIONS ::=
+BEGIN
+
+	-- a named number with another number, and one with the same
+	Num ::= INTEGER { a(1), c(3) }
+	a Num ::= 128
+	c Num ::= 3
+
+	-- an enumerator, and one which has a '_' already (t is the typedef)
+	Enu ::= ENUMERATED { s, t, u }
+	s Enu ::= u
+	t Enu ::= s
+	u Enu ::= u
+
+	-- an enumerator of another type
+	Oth ::= INTEGER
+	Oth-y ::= ENUMERATED { z }
+	y-z Oth ::= 0
+
+	-- the tag, the typedef and a function of another type
+	Val ::= INTEGER
+	Val-x ::= SEQUENCE { m INTEGER }
+	x Val ::= 1
+	x-t Val ::= 2
+	x-free Val ::= 3
+
+	-- the macro of another value
+	Mac ::= INTEGER
+	Mac-l ::= INTEGER
+	m Mac-l ::= 4
+	l-m Mac ::= 6
+
+END

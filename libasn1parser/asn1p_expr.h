@@ -180,6 +180,11 @@ typedef struct asn1p_expr_s {
 	int real_variant;
 	int real_desc_index;
 	void *real_variants;
+	/*
+	 * A member CL.&f of a constructed type written in the class: the
+	 * constraints of its holders which apply to the copy of that type.
+	 */
+	void *real_field_parts;
 
 	/*
 	 * Left hand side parameters for parametrized type declaration
@@ -350,6 +355,8 @@ typedef struct asn1p_expr_s {
 	int _anonymous_type;	/* This type is unnamed */
 	int _type_unique_index;	/* A per top-level-type unique index */
 	int _type_referenced;	/* This type is referenced from another place */
+	/* Set by the generator before it emits a member table */
+	char optional_addition;
 
 	/*
 	 * Opaque data may be attached to this structure,

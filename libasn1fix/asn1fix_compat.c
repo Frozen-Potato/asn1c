@@ -15,6 +15,13 @@ compat_element_name(const asn1p_expr_t *el) {
 	return el->Identifier;
 }
 
+/* Whether a and b are identical type definitions (X.680 C.3) */
+int
+asn1f_identical_types(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
+	asn1f_type_view_t view = { compat_terminal, compat_element_name, arg };
+	return asn1f_same_type(&view, a, b) == 1;
+}
+
 /*
  * Check that the expressions given are compatible in their type.
  * ORDER DOES MATTER! (See .h).
@@ -101,11 +108,10 @@ asn1f_check_type_compatibility(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 	case ASN_CONSTR_SEQUENCE:
 	case ASN_CONSTR_SET:
 	case ASN_CONSTR_SEQUENCE_OF:
-	case ASN_CONSTR_SET_OF: {
+	case ASN_CONSTR_SET_OF:
+	case ASN_CONSTR_CHOICE: {
 		/*
-		 * Identical type definitions (X.680 C.4.1, C.6.1). A CHOICE is
-		 * not taken here: its copied value does not say which module's
-		 * names it holds (see asn1f_value_resolve()).
+		 * Identical type definitions (X.680 C.4.1, C.6.1).
 		 */
 		asn1f_type_view_t view = { compat_terminal,
 			compat_element_name, arg };
@@ -208,10 +214,56 @@ asn1f_check_same_children(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 
 typedef struct { const asn1p_expr_t *a, *b; } same_pair_t;
 
+/*
+ * The number of an enumeration item of e, which the fixer may not have
+ * assigned yet: those of X.680 20.3 in the root and 20.6 after it.  Returns
+ * 0 when it cannot be told (a named number not yet replaced by its value).
+ */
+static int
+enum_number(const asn1p_expr_t *e, const asn1p_expr_t *item,
+		asn1c_integer_t *num) {
+	const asn1p_expr_t *m, *o;
+	asn1c_integer_t next = 0, last = -1;
+	int ext = 0;
+
+	if(item->value) {
+		if(item->value->type != ATV_INTEGER) return 0;
+		*num = item->value->value.v_integer;
+		return 1;
+	}
+	TQ_FOR(m, &(e->members), next) {
+		asn1c_integer_t v;
+		if(m->expr_type == A1TC_EXTENSIBLE) { ext = 1; continue; }
+		if(m->expr_type != A1TC_UNIVERVAL) continue;
+		if(m->value) {
+			if(m->value->type != ATV_INTEGER) return 0;
+			v = m->value->value.v_integer;
+		} else {
+			/* the next number no item of the root is named with */
+			v = ext ? (last < 0 ? 0 : last + 1) : next;
+			for(o = TQ_FIRST(&(e->members));
+					o && o->expr_type != A1TC_EXTENSIBLE;) {
+				if(o->value && o->value->type == ATV_INTEGER
+				   && o->value->value.v_integer == v) {
+					v++;
+					o = TQ_FIRST(&(e->members));
+				} else {
+					o = TQ_NEXT(o, next);
+				}
+			}
+			if(!ext) next = v + 1;
+		}
+		if(ext) last = v;
+		if(m == item) { *num = v; return 1; }
+	}
+	return 0;
+}
+
 /* The named numbers, named bits or enumerations of a and b are the same */
 static int
 same_names(const asn1p_expr_t *a, const asn1p_expr_t *b) {
 	const asn1p_expr_t *m, *o;
+	const int enums = a->expr_type == ASN_BASIC_ENUMERATED;
 	int na = 0, nb = 0;
 	TQ_FOR(o, &(b->members), next)
 		if(o->expr_type == A1TC_UNIVERVAL) nb++;
@@ -219,10 +271,14 @@ same_names(const asn1p_expr_t *a, const asn1p_expr_t *b) {
 		if(m->expr_type != A1TC_UNIVERVAL) continue;
 		na++;
 		TQ_FOR(o, &(b->members), next) {
-			if(o->expr_type == A1TC_UNIVERVAL && m->Identifier
-			   && o->Identifier && !strcmp(m->Identifier, o->Identifier)
-			   && m->value && o->value
-			   && !asn1p_value_compare(m->value, o->value))
+			asn1c_integer_t x, y;
+			if(o->expr_type != A1TC_UNIVERVAL || !m->Identifier
+			   || !o->Identifier || strcmp(m->Identifier, o->Identifier))
+				continue;
+			if(enums && enum_number(a, m, &x) && enum_number(b, o, &y)
+					? x == y
+					: m->value && o->value
+					  && !asn1p_value_compare(m->value, o->value))
 				break;
 		}
 		if(!o) return 0;

@@ -1,0 +1,28 @@
+
+-- OK: Everything is fine
+
+-- A constraint on a class field member (CL.&f) whose field type is constructed,
+-- which leaves a REAL component base 10 values only: it is encoded in base 10
+-- (X.681 14.3, X.680 51.8.9, X.690 8.5.4), KNOWN-ISSUES row 767; C double.
+
+Module2212
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+FCL ::= CLASS { &f Fshp, &q Fq, &a Famt, &i SEQUENCE { r REAL }, &k Fshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }), &m SEQUENCE { r REAL } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }) }
+Fshp ::= SEQUENCE { r REAL }
+Famt ::= REAL
+Fq ::= SEQUENCE { a REAL, ..., x INTEGER OPTIONAL, ..., c REAL }
+Ftwo ::= SEQUENCE { f FCL.&f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }), g FCL.&f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (2) }) }), h FCL.&f, i FCL.&i (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }), j FCL.&i (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (2) }) }), k FCL.&k, m FCL.&m }
+Fqf ::= SEQUENCE { q FCL.&q (WITH COMPONENTS { ..., a (WITH COMPONENTS { ..., base (10) }), c (WITH COMPONENTS { ..., base (10) }) }) }
+Fqe ::= SEQUENCE OF FCL.&q (WITH COMPONENTS { ..., c (WITH COMPONENTS { ..., base (10) }) })
+Fsq ::= SEQUENCE OF FCL.&f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) })
+Ftop ::= FCL.&f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) })
+Fcon ::= FCL.&i (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) })
+Fhold ::= SEQUENCE { f FCL.&f } (WITH COMPONENTS { f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) })
+Fch ::= CHOICE { f FCL.&f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }), n NULL }
+Fop ::= SEQUENCE { f FCL.&f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) OPTIONAL, ..., i FCL.&i (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) OPTIONAL }
+Fhd ::= SEQUENCE { f FCL.&f, a FCL.&a, s Fshp }
+Fhdt ::= Fhd (WITH COMPONENTS { ..., f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }), a (WITH COMPONENTS { ..., base (10) }) })
+Fnode ::= SEQUENCE { f FCL.&f OPTIONAL, next Fnode (WITH COMPONENTS { ..., f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) }) OPTIONAL }
+
+END

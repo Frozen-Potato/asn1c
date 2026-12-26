@@ -1,0 +1,61 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES rows 775 and 745: the names inside a CHOICE value mean the
+-- module which wrote it (X.680 14.4), also when they are inside braces which
+-- are the value of an alternative (X.680 29.11); a DEFAULT may name a value
+-- of another CHOICE type with an identical definition (X.680 C.4.1, C.6.1).
+
+ModuleChoiceValueNames
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS C, D, E, S, d1, d2, d5, d6 FROM ModuleChoiceValueNamesOrigin;
+
+	x INTEGER ::= 9
+
+	Own ::= CHOICE { t S, k INTEGER, e ENUMERATED { x, y },
+		n INTEGER { x(3) } }
+	own1 Own ::= d1
+
+	T ::= SEQUENCE {
+		m1	C DEFAULT d1,
+		m2	D DEFAULT d2,
+		m3	C DEFAULT d5,
+		m4	E DEFAULT d6,
+		m5	Own DEFAULT d1,
+		m6	Own DEFAULT own1,
+		z	NULL
+	}
+
+END
+
+ModuleChoiceValueNamesOrigin
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS g FROM ModuleChoiceValueNamesFar;
+
+	x INTEGER ::= 5
+
+	S ::= SEQUENCE { a INTEGER }
+	C ::= CHOICE { t S, k INTEGER, e ENUMERATED { x, y },
+		n INTEGER { x(3) } }
+	D ::= CHOICE { u C, v NULL }
+	E ::= CHOICE { l SEQUENCE OF INTEGER, w INTEGER }
+
+	d1 C ::= t : { a x }
+	d2 D ::= u : t : { a x }
+	d5 C ::= g
+	d6 E ::= l : { x, x }
+
+END
+
+ModuleChoiceValueNamesFar
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS C FROM ModuleChoiceValueNamesOrigin;
+
+	x INTEGER ::= 7
+
+	g C ::= t : { a x }
+
+END

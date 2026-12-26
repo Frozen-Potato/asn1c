@@ -6,6 +6,8 @@
  * Part of the Go-name generator pass; go_names.c has the overview.
  */
 #include "go_names_internal.h"
+#include "go_strmap.h"
+#include <asn1c_naming.h>
 
 unsigned go_names_compiler_flags(void);
 
@@ -777,6 +779,55 @@ content_octets_literal(asn1c_integer_t v) {
     return strdup(text);
 }
 
+static asn1p_expr_t *
+enumerator_of_the_same_name(asn1p_expr_t *type,
+                            const asn1p_expr_t *value) {
+    /* The enumerators of the types already asked for, by "<type> <name>",
+     * "<type> " marking a type as read: a search of the list for each value
+     * grows with the square. Kept until the process ends. */
+    static gsmap index;
+    static asn1p_expr_t **found;
+    static int count, size;
+    asn1p_expr_t *m;
+    char *key;
+    size_t len;
+    int i;
+
+    if(type->expr_type != ASN_BASIC_ENUMERATED || type->module != value->module
+       || !value->Identifier)
+        return NULL;
+    len = strlen(value->Identifier) + 32;
+    key = malloc(len);
+    assert(key);
+    snprintf(key, len, "%p ", (void *)type);
+    if(!gsmap_get(&index, key, &i)) {
+        if(!gsmap_put_first(&index, key, -1)) assert(0);
+        TQ_FOR(m, &type->members, next) {
+            char *member;
+            size_t member_len;
+            if(m->expr_type != A1TC_UNIVERVAL || !m->Identifier || !m->value)
+                continue;
+            if(count == size) {
+                size = size ? 2 * size : 64;
+                found = realloc(found, (size_t)size * sizeof(*found));
+                assert(found);
+            }
+            found[count] = m;
+            member_len = strlen(m->Identifier) + 32;
+            member = malloc(member_len);
+            assert(member);
+            snprintf(member, member_len, "%p %s", (void *)type, m->Identifier);
+            if(!gsmap_put_first(&index, member, count)) assert(0);
+            free(member);
+            count++;
+        }
+    }
+    snprintf(key, len, "%p %s", (void *)type, value->Identifier);
+    m = gsmap_get(&index, key, &i) ? found[i] : NULL;
+    free(key);
+    return m;
+}
+
 /* Walk one top-level assignment (mirror go_walk.c walk_expr). */
 int
 go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
@@ -827,8 +878,13 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
             /* as asn1c_C.c names it (V_t is the type itself,
              * V_constraint its constraint function) */
             char *raw = go_cid_compound(gov_cid, "_", val_cid);
-            if(*asn1c_value_name_tail(val_cid, governing,
-                                      go_names_compiler_flags())) {
+            /* more '_' where the name hides another one */
+            const char *macro = c_value_macro_name_of(expr);
+            if(macro) {
+                free(raw);
+                raw = go_own(macro);
+            } else if(*asn1c_value_name_tail(val_cid, governing,
+                                             go_names_compiler_flags())) {
                 char *tmp = go_cid_compound(raw, "", "_");
                 free(raw);
                 raw = tmp;
@@ -837,6 +893,25 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
             char *go = go_value_go(governing, expr);
             char *path = go_make_path("", expr->Identifier
                                        ? expr->Identifier : "?");
+            /* A value named as an enumerator of its type, in the package of
+             * that type, has the Go name of the enumerator constant. With
+             * the same number that constant is the value; else
+             * go_names_rename_values() gives it a name of its own. */
+            asn1p_expr_t *same =
+                enumerator_of_the_same_name(governing, expr);
+            if(same) {
+                char *suffix = go_list_suffix(governing, same);
+                char *constant = go_str_append(go_type_go(governing), suffix);
+                if(strcmp(constant, go) != 0) same = NULL;
+                free(constant);
+                free(suffix);
+            }
+            if(same && expr->value
+               && same->value->value.v_integer
+                  == expr->value->value.v_integer) {
+                free(go); free(path); free(raw);
+                return 0;
+            }
             go_emit_name(ctx->bag, ctx->module, path, GK_VALUE_CONST, raw, go);
             /* leaf-stage body data: const value = the value assignment's own
              * integer (expr->value->value.v_integer — the exact field

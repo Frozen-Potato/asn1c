@@ -5,6 +5,7 @@
 #include "asn1c_misc.h"
 #include "asn1c_save.h"
 #include <asn1fix_export.h>
+#include <genhash.h>
 #include "asn1c_out.h"
 #include "asn1c_ioc.h"
 #include <asn1_portable.h>	/* Windows: rename() that replaces */
@@ -57,7 +58,8 @@ static int pdu_collection_has_unused_types(arg_t *arg);
 static const char *generate_pdu_C_definition(void);
 static void asn1c__cleanup_pdu_type(void);
 static int asn1c__pdu_type_lookup(const char *typename);
-static int generate_constant_file(arg_t *arg, const char *destdir);
+static int generate_constant_file(arg_t *arg, const asn1c_dep_chainset *deps,
+                                  const char *datadir, const char *destdir);
 static void hdr_graph_build(arg_t *arg);
 static void hdr_graph_free(void);
 
@@ -419,6 +421,7 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
     }
 
     asn1c_dep_chainset *deps;
+    int constants_failed;
     do {
         asn1p_module_t *mod;
 
@@ -482,10 +485,12 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
     } while(0);
 
     hdr_graph_free();
-    asn1c_dep_chainset_free(deps);
     asn1c__cleanup_pdu_type();
 
-    if(generate_constant_file(arg, destdir) && !have_types && !ret)
+    constants_failed = generate_constant_file(arg, have_types ? deps : NULL,
+                                              datadir, destdir);
+    asn1c_dep_chainset_free(deps);
+    if(constants_failed && !have_types && !ret)
         ret = -1;
 
     return ret;
@@ -1347,8 +1352,452 @@ include_type_to_pdu_collection(arg_t *arg) {
     return 0;
 }
 
+/*
+ * asn_constant.h makes a macro of the name of every INTEGER value. A macro
+ * takes the place of every identifier of that spelling in the headers which
+ * a file includes after it (a member `m`, a parameter `n` of a function of
+ * the runtime). A value of such a name is an enumeration constant, which
+ * leaves members, tags and labels alone and is shadowed by a parameter or a
+ * local; `static const` if it does not fit an int. Only where a declaration
+ * cannot have the name it gets another one.
+ */
+
+/* What a name is in the headers */
+#define NAME_INNER 1    /* a member, parameter, local, tag or label only */
+#define NAME_TAKEN 2    /* a keyword, a macro or a name of file scope */
+
+/* C and C++ keywords; macros of the standard headers the runtime includes */
+static const char *const taken_names[] = {
+    "auto", "break", "case", "char", "const", "continue", "default",
+    "defined", "do", "double", "else", "enum", "extern", "float", "for",
+    "goto", "if", "inline", "int", "long", "register", "restrict", "return",
+    "short", "signed", "sizeof", "static", "struct", "switch", "typedef",
+    "union", "unsigned", "void", "volatile", "while",
+    "alloca", "assert", "errno", "fpclassify", "htonl", "htons", "isfinite",
+    "isgreater", "isgreaterequal", "isinf", "isless", "islessequal",
+    "islessgreater", "isnan", "isnormal", "isunordered", "math_errhandling",
+    "ntohl", "ntohs", "offsetof", "setjmp", "signbit", "stderr", "stdin",
+    "stdout", "va_arg", "va_copy", "va_end", "va_start",
+    /* predefined by GNU compilers */
+    "i386", "linux", "unix",
+    /* C++ keywords which C does not have */
+    "alignas", "alignof", "and", "and_eq", "asm", "bitand", "bitor", "bool",
+    "catch", "char16_t", "char32_t", "char8_t", "class", "co_await",
+    "co_return", "co_yield", "compl", "concept", "const_cast", "consteval",
+    "constexpr", "constinit", "decltype", "delete", "dynamic_cast",
+    "explicit", "export", "false", "friend", "mutable", "namespace", "new",
+    "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq",
+    "private", "protected", "public", "reinterpret_cast", "requires",
+    "static_assert", "static_cast", "template", "this", "thread_local",
+    "throw", "true", "try", "typeid", "typename", "using", "virtual",
+    "wchar_t", "xor", "xor_eq", 0
+};
+
+/*
+ * Functions and objects of the C library which those headers declare: no
+ * constant can be declared under such a name, a macro can have it.
+ */
+static const char *const library_names =
+    " abort abs acos acosh asctime asin asinh atan atan2 atanh atexit atof"
+    " atoi atol atoll bsearch bcmp bcopy bzero calloc cbrt ceil clearerr"
+    " clock copysign cos cosh ctermid ctime daylight difftime div dprintf"
+    " erf erfc exit exp exp2 expm1 fabs fclose fdim fdopen feof ferror"
+    " fflush ffs fgetc fgetpos fgets fileno finite floor fma fmax fmemopen"
+    " fmin fmod fopen fprintf fputc fputs fread free freopen frexp fscanf"
+    " fseek fseeko fsetpos ftell ftello fwrite gamma getc getchar getdelim"
+    " getenv getline getsubopt gets gmtime hypot ilogb imaxabs imaxdiv"
+    " index isinff j0 j1 jn labs ldexp ldiv lgamma llabs lldiv llrint"
+    " llround localeconv localtime log log10 log1p log2 logb longjmp lrint"
+    " lround malloc mblen mbstowcs mbtowc memccpy memchr memcmp memcpy"
+    " memmove memset mkdtemp mkstemp mktemp mktime modf nan nanosleep"
+    " nearbyint nextafter nexttoward open_memstream pclose perror popen pow"
+    " printf putc putchar putenv puts qsort raise rand random realloc"
+    " realpath remainder remove remquo rename rewind rindex rint round"
+    " scalbln scalbn scanf select setbuf setenv setvbuf signal signgam sin"
+    " sinh snprintf sprintf sqrt srand srandom sscanf stpcpy stpncpy"
+    " strcasecmp strcat strchr strcmp strcoll strcpy strcspn strdup"
+    " strerror strftime strlen strncasecmp strncat strncmp strncpy strndup"
+    " strnlen strpbrk strrchr strsep strsignal strspn strstr strtod strtof"
+    " strtoimax strtok strtol strtold strtoll strtoul strtoull strtoumax"
+    " strxfrm swab system tan tanh tempnam tgamma time timegm timelocal"
+    " timezone tmpfile tmpnam trunc tzname tzset ungetc unsetenv valloc"
+    " vdprintf vfprintf vfscanf vprintf vscanf vsnprintf vsprintf vsscanf"
+    " wcstombs wctomb y0 y1 yn ";
+
+static void
+name_add(genhash_t *names, const char *p, size_t len, int what) {
+    char *name = malloc(len + 1);
+    int *flags;
+    assert(name);
+    memcpy(name, p, len);
+    name[len] = '\0';
+    flags = genhash_get(names, name);
+    if(flags) {
+        *flags |= what;
+        free(name);
+        return;
+    }
+    flags = malloc(sizeof(*flags));
+    assert(flags);
+    *flags = what;
+    if(genhash_add(names, name, flags) != 0) assert(0);
+}
+
+#define IS_WORD(c) ((c) == '_' || isalnum((unsigned char)(c)))
+
+/* The next character which is not of white space or of a comment */
+static const char *
+skip_space(const char *p) {
+    for(;;) {
+        if(isspace((unsigned char)*p) || (p[0] == '\\' && p[1] == '\n')) {
+            p++;
+        } else if(p[0] == '/' && p[1] == '*') {
+            const char *end = strstr(p + 2, "*/");
+            if(!end) return p + strlen(p);
+            p = end + 2;
+        } else if(p[0] == '/' && p[1] == '/') {
+            p += strcspn(p, "\n");
+        } else {
+            return p;
+        }
+    }
+}
+
+/* The end of the literal which starts at p */
+static const char *
+skip_literal(const char *p) {
+    char quote = *p++;
+    while(*p && *p != quote && *p != '\n')
+        p += (*p == '\\' && p[1]) ? 2 : 1;
+    return *p == quote ? p + 1 : p;
+}
+
+static int
+word_is(const char *word, size_t len, const char *what) {
+    return strlen(what) == len && !strncmp(word, what, len);
+}
+
+/*
+ * The names of one preprocessor line (continuation lines are joined, the
+ * comments are gone): macros and what conditions ask for are taken; the
+ * parameters of a macro are not names; what a body calls is taken.
+ */
+static void
+names_of_directive(genhash_t *names, const char *p) {
+    const char *word, *params = NULL, *params_end = NULL;
+    size_t len;
+    int define, condition;
+
+    while(*p == ' ' || *p == '\t') p++;
+    for(word = p; IS_WORD(*p); p++);
+    len = p - word;
+    define = word_is(word, len, "define");
+    condition = word_is(word, len, "if") || word_is(word, len, "ifdef")
+                || word_is(word, len, "ifndef") || word_is(word, len, "elif")
+                || word_is(word, len, "undef");
+    if(!define && !condition) return;
+    if(define) {
+        while(*p == ' ' || *p == '\t') p++;
+        for(word = p; IS_WORD(*p); p++);
+        name_add(names, word, p - word, NAME_TAKEN);
+        if(*p == '(') {
+            params = p;
+            p += strcspn(p, ")");
+            params_end = p;
+        }
+    }
+    while(*p) {
+        if(*p == '"' || *p == '\'') {
+            p = skip_literal(p);
+        } else if(IS_WORD(*p)) {
+            for(word = p; IS_WORD(*p); p++);
+            len = p - word;
+            if(isdigit((unsigned char)*word)) continue;
+            if(params) {
+                const char *q;
+                for(q = params; q < params_end; q++)
+                    if(!IS_WORD(q[0]) && !strncmp(q + 1, word, len)
+                       && !IS_WORD(q[1 + len]))
+                        break;
+                if(q < params_end) continue;
+            }
+            name_add(names, word, len,
+                     (condition || *skip_space(p) == '(')
+                         ? NAME_TAKEN : NAME_INNER);
+        } else {
+            p++;
+        }
+    }
+}
+
+/* The preprocessor line at p as one line without comments; returns its end */
+static const char *
+directive(genhash_t *names, const char *p) {
+    abuf *line = abuf_new();
+
+    while(*p && *p != '\n') {
+        if(p[0] == '\\' && p[1] == '\n') {
+            p += 2;
+            abuf_add_bytes(line, " ", 1);
+        } else if(p[0] == '/' && p[1] == '*') {
+            const char *end = strstr(p + 2, "*/");
+            p = end ? end + 2 : p + strlen(p);
+            abuf_add_bytes(line, " ", 1);
+        } else if(p[0] == '/' && p[1] == '/') {
+            p += strcspn(p, "\n");
+        } else if(*p == '"' || *p == '\'') {
+            const char *end = skip_literal(p);
+            abuf_add_bytes(line, p, end - p);
+            p = end;
+        } else {
+            abuf_add_bytes(line, p++, 1);
+        }
+    }
+    if(line->length) names_of_directive(names, line->buffer);
+    abuf_free(line);
+    return p;
+}
+
+/*
+ * The identifiers of C text, each with what it is. File scope is where no
+ * brace but those of `enum` and of extern "C", and no parenthesis, is open.
+ */
+static void
+names_of_text(genhash_t *names, const char *p) {
+    char stack[256];        /* 'e' enum, 'x' extern "C", 'b' any other */
+    size_t open = 0;
+    int braces = 0, parens = 0;
+    int line_start = 1;
+    int enum_head = 0, tag_next = 0, linkage = 0;
+    char last = 0, before_last = 0;     /* the punctuation before a word */
+
+    for(;;) {
+        if(*p == '\n') {
+            line_start = 1;
+            p++;
+        } else if(isspace((unsigned char)*p)) {
+            p++;
+        } else if(p[0] == '/' && (p[1] == '*' || p[1] == '/')) {
+            p = skip_space(p);
+        } else if(!*p) {
+            return;
+        } else if(*p == '#' && line_start) {
+            p = directive(names, p + 1);
+        } else if(*p == '"' || *p == '\'') {
+            p = skip_literal(p);
+            linkage = (linkage == 1) ? 2 : 0;
+            line_start = 0;
+        } else if(IS_WORD(*p)) {
+            const char *word = p;
+            size_t len;
+            int what = NAME_INNER;
+            char next;
+            while(IS_WORD(*p)) p++;
+            len = p - word;
+            line_start = 0;
+            if(isdigit((unsigned char)*word)) {
+                before_last = last;
+                last = '0';
+                continue;
+            }
+            next = *skip_space(p);
+            if(next == '('
+               || (open && stack[open - 1] == 'e')
+               || (!braces && !parens && !tag_next)
+               || (!braces && parens == 1 && next == ')'
+                   && (last == '(' || (last == '*' && before_last == '('))))
+                what = NAME_TAKEN;
+            /* a type, also of a header of the C library */
+            if(len > 2 && !strncmp(word + len - 2, "_t", 2))
+                what = NAME_TAKEN;
+            name_add(names, word, len, what);
+            tag_next = word_is(word, len, "struct")
+                       || word_is(word, len, "union")
+                       || word_is(word, len, "enum");
+            if(word_is(word, len, "enum")) enum_head = 1;
+            linkage = word_is(word, len, "extern") ? 1 : 0;
+            before_last = last;
+            last = 'a';
+        } else {
+            if(*p == '{') {
+                char kind = linkage == 2 ? 'x' : enum_head ? 'e' : 'b';
+                if(open < sizeof(stack)) stack[open++] = kind;
+                if(kind == 'b') braces++;
+                enum_head = 0;
+            } else if(*p == '}') {
+                if(open && stack[--open] == 'b') braces--;
+            } else if(*p == '(') {
+                parens++;
+                enum_head = 0;
+            } else if(*p == ')') {
+                if(parens) parens--;
+                enum_head = 0;
+            } else if(*p == ';' || *p == '*' || *p == '=' || *p == ',') {
+                enum_head = 0;
+            }
+            tag_next = 0;
+            linkage = 0;
+            before_last = last;
+            last = *p++;
+            line_start = 0;
+        }
+    }
+}
+
+static void
+names_of_file(genhash_t *names, const char *datadir, const char *file) {
+    size_t size = strlen(datadir) + strlen(file) + 2;
+    char *path = malloc(size);
+    abuf *text = abuf_new();
+    char chunk[4096];
+    size_t n;
+    FILE *fp;
+
+    assert(path);
+    snprintf(path, size, "%s/%s", datadir, file);
+    fp = fopen(path, "rb");
+    if(fp) {
+        while((n = fread(chunk, 1, sizeof(chunk), fp)) > 0)
+            abuf_add_bytes(text, chunk, n);
+        fclose(fp);
+        names_of_text(names, text->buffer);
+    }
+    abuf_free(text);
+    free(path);
+}
+
+/*
+ * The identifiers of the generated headers and of the headers of the runtime
+ * which they use. `deps` is NULL when no code is generated.
+ */
+static genhash_t *
+names_of_headers(arg_t *arg, const asn1c_dep_chainset *deps,
+                 const char *datadir) {
+    static const int streams[] = {OT_INCLUDES, OT_DEPS, OT_FWD_DECLS,
+                                  OT_FWD_DEFS, OT_TYPE_DECLS,
+                                  OT_FUNC_DECLS, OT_POST_INCLUDE};
+    genhash_t *names = genhash_new(cmpf_string, hashf_string, free, free);
+    asn1p_module_t *mod;
+    asn1p_expr_t *expr;
+    size_t i;
+
+    assert(names);
+    for(i = 0; taken_names[i]; i++)
+        name_add(names, taken_names[i], strlen(taken_names[i]), NAME_TAKEN);
+    if(!deps) return names;
+
+    TQ_FOR(mod, &(arg->asn->modules), mod_next)
+    TQ_FOR(expr, &(mod->members), next) {
+        compiler_streams_t *cs = expr->data;
+        if(!has_type_output(expr) || !cs) continue;
+        for(i = 0; i < sizeof(streams) / sizeof(streams[0]); i++) {
+            out_chunk_t *ot;
+            /* a comment or a declaration may be split between chunks */
+            abuf *text = abuf_new();
+            TQ_FOR(ot, &(cs->destination[streams[i]].chunks), next) {
+                if(streams[i] == OT_INCLUDES || streams[i] == OT_POST_INCLUDE)
+                    asn1c_activate_dependency(
+                        (asn1c_dep_chainset *)(uintptr_t)deps, ot->buf,
+                        "asn_constant");
+                abuf_add_bytes(text, ot->buf, ot->len);
+            }
+            if(text->length) names_of_text(names, text->buffer);
+            abuf_free(text);
+        }
+    }
+
+    {
+        asn1c_dep_chain *list = asn1c_deps_flatten(deps, ~FDEP_CONVERTER);
+        if(list && datadir) {
+            for(i = 0; i < list->deps_count; i++) {
+                const char *file = list->deps[i]->filename;
+                size_t len = strlen(file);
+                if(len > 2 && !strcmp(file + len - 2, ".h"))
+                    names_of_file(names, datadir, file);
+            }
+        }
+        if(list) asn1c_dep_chain_free(list);
+    }
+
+    return names;
+}
+
+/* How the constant of a value is written */
+enum constant_kind { CK_MACRO, CK_ENUM, CK_SIGNED, CK_UNSIGNED };
+
+static int
+is_library_name(const char *name) {
+    size_t size = strlen(name) + 3;
+    char *word = malloc(size);
+    int found;
+    assert(word);
+    snprintf(word, size, " %s ", name);
+    found = strstr(library_names, word) != NULL;
+    free(word);
+    return found;
+}
+
+/*
+ * The name (to be freed) and the kind of the constant of the value
+ * arg->expr. A name which the headers do not use stays a macro.
+ */
+static char *
+constant_name_quiet(arg_t *arg, genhash_t *names, enum constant_kind *kind) {
+    asn1c_integer_t v = arg->expr->value->value.v_integer;
+    char *name = strdup(asn1c_make_identifier(AMI_USE_PREFIX, arg->expr, 0));
+    size_t len;
+    int *flags;
+
+    assert(name);
+    len = strlen(name);
+    *kind = CK_MACRO;
+    flags = genhash_get(names, name);
+    if(!flags) return name;
+
+    if(!(*flags & NAME_TAKEN) && !is_library_name(name)) {
+        if(v >= -2147483647 - 1 && v <= 2147483647) {
+            *kind = CK_ENUM;
+            return name;
+        }
+        if(v >= (asn1c_integer_t)(-9223372036854775807LL - 1)
+           && v <= (asn1c_integer_t)9223372036854775807LL) {
+            *kind = CK_SIGNED;
+            return name;
+        }
+        if(v >= 0 && v <= (asn1c_integer_t)18446744073709551615ULL) {
+            *kind = CK_UNSIGNED;
+            return name;
+        }
+    }
+
+    do {
+        char *longer = realloc(name, len + 2);
+        assert(longer);
+        name = longer;
+        name[len++] = '_';
+        name[len] = '\0';
+    } while(genhash_get(names, name));
+    return name;
+}
+
+/* The same, with a WARNING where the value gets another name */
+static char *
+constant_name(arg_t *arg, genhash_t *names, enum constant_kind *kind) {
+    char *name = constant_name_quiet(arg, names, kind);
+
+    if(strcmp(name, asn1c_make_identifier(AMI_USE_PREFIX, arg->expr, 0)))
+        WARNING("Value \"%s\" at line %d of module %s: its constant in "
+                "asn_constant.h is %s, no constant can have the name it had "
+                "(a keyword, a macro or a name declared at file scope)",
+                arg->expr->Identifier, arg->expr->_lineno,
+                arg->expr->module->ModuleName, name);
+    return name;
+}
+
 static abuf *
-generate_constant_collection(arg_t *arg) {
+generate_constant_collection(arg_t *arg, const asn1c_dep_chainset *deps,
+                             const char *datadir) {
+    genhash_t *names = NULL;
     asn1p_module_t *mod;
     abuf *buf = abuf_new();
     int empty_file = 1;
@@ -1366,8 +1815,20 @@ generate_constant_collection(arg_t *arg) {
                    && arg->expr->expr_type == ASN_BASIC_INTEGER) {
                     const char *lit = asn1p_c_literal(
                         arg->expr->value->value.v_integer);
+                    asn1c_integer_t v = arg->expr->value->value.v_integer;
                     if(lit && strstr(lit, "INT64_C("))
                         need_stdint = 1;
+                    /* int64_t and uint64_t of a `static const` */
+                    if(v < -2147483647 - 1 || v > 2147483647) {
+                        enum constant_kind kind;
+                        char *name;
+                        if(!names)
+                            names = names_of_headers(arg, deps, datadir);
+                        name = constant_name_quiet(arg, names, &kind);
+                        if(kind == CK_SIGNED || kind == CK_UNSIGNED)
+                            need_stdint = 1;
+                        free(name);
+                    }
                 }
             }
         }
@@ -1383,15 +1844,36 @@ generate_constant_collection(arg_t *arg) {
                 continue;
 
             if(arg->expr->expr_type == ASN_BASIC_INTEGER) {
-                abuf_printf(buf, "#define %s (%s)\n",
-                            asn1c_make_identifier(AMI_USE_PREFIX, arg->expr, 0),
-                            asn1p_c_literal(arg->expr->value->value.v_integer));
+                char *name;
+                enum constant_kind kind;
+                asn1c_integer_t v = arg->expr->value->value.v_integer;
+                const char *lit = asn1p_c_literal(v);
+                if(!names) names = names_of_headers(arg, deps, datadir);
+                name = constant_name(arg, names, &kind);
+                switch(kind) {
+                case CK_MACRO:
+                    abuf_printf(buf, "#define %s (%s)\n", name, lit);
+                    break;
+                case CK_ENUM:
+                    if(v == -2147483647 - 1)
+                        lit = "-2147483647 - 1";
+                    abuf_printf(buf, "enum { %s = %s };\n", name, lit);
+                    break;
+                case CK_SIGNED:
+                case CK_UNSIGNED:
+                    abuf_printf(buf, "static const %s %s = %s;\n",
+                                kind == CK_SIGNED ? "int64_t" : "uint64_t",
+                                name, lit);
+                    break;
+                }
+                free(name);
                 empty_file = 0;
             }
         }
     }
 
     abuf_printf(buf, "\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* _%sASN_CONSTANT_H */\n", asn1c_prefix());
+    if(names) genhash_destroy(names);
 
     if(empty_file) {
         abuf_free(buf);
@@ -1401,8 +1883,9 @@ generate_constant_collection(arg_t *arg) {
 }
 
 static int
-generate_constant_file(arg_t *arg, const char *destdir) {
-    abuf *buf = generate_constant_collection(arg);
+generate_constant_file(arg_t *arg, const asn1c_dep_chainset *deps,
+                       const char *datadir, const char *destdir) {
+    abuf *buf = generate_constant_collection(arg, deps, datadir);
     char *filename;
     int filename_len;
 

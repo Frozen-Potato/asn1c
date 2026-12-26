@@ -985,13 +985,18 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 		}
 	}
 
-	/* Direct tags in increasing order prove global distinctness. */
+	/* Direct tags in increasing order prove global distinctness. The
+	 * conceptually-added element of an extension marker differs from all
+	 * of them (X.680 52.7). */
 	if(!arg->debug) {
+		int last = -1;
 		for(i = 0; i < n; i++) {
+			if(comp[i]->expr_type == A1TC_EXTENSIBLE)
+				continue;
 			if(comp[i]->tag.tag_class == TC_NOCLASS
-			   || comp[i]->tag.tag_value < 0
-			   || (i && comp[i-1]->tag.tag_value >= comp[i]->tag.tag_value))
+			   || comp[i]->tag.tag_value <= last)
 				break;
+			last = comp[i]->tag.tag_value;
 		}
 		if(i == n) {
 			free(comp);

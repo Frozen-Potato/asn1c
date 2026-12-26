@@ -308,6 +308,10 @@ const char *go_int_literal(asn1c_integer_t v);
 int go_kind_is_package_scoped(go_kind_e k);
 char *go_cid_to_go_name(const char *cid);
 char *go_str_append(char *a, const char *b);
+/* give the constants of values names of their own in their packages */
+void go_names_rename_values(struct name_bag *b);
+/* the Go suffix of the constant of an enumerator `e` of `list` */
+char *go_list_suffix(asn1p_expr_t *list, asn1p_expr_t *e);
 char *go_own(const char *s);
 char *go_own_mkid(asn1p_expr_t *e);
 char *go_mk_member(asn1p_expr_t *e);

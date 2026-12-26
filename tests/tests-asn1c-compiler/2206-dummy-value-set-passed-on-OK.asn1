@@ -1,0 +1,47 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 787: a dummy reference passed on as, or in, the actual
+-- parameter of another parameterized type means the actual parameter of the
+-- enclosing one (X.683 9.8).  The compiler crashed, or refused a union.
+
+ModuleDummyValueSetPassedOn
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS PP FROM ModuleDummyValueSetPassedOnOrigin;
+
+	PI ::= PP{{ 1 | 2 }}
+
+	-- three levels, a union at each
+	T3 ::= T{{ 1 | 2 }}
+	T{INTEGER:Ts} ::= SEQUENCE { t U{{Ts | 9}} }
+	U{INTEGER:Us} ::= SEQUENCE { u V{{Us | 5}} }
+	V{INTEGER:Vs} ::= SEQUENCE { v INTEGER (Vs) }
+
+	-- a dummy value named inside a braced actual value set
+	M4 ::= R{7}
+	R{INTEGER:w} ::= SEQUENCE { s V{{0..w}}, t V{{w | 1}} }
+
+	-- with value and type parameters
+	M3 ::= Mix{7, { 1 | 2 }, BOOLEAN}
+	Mix{INTEGER:w, INTEGER:Ws, X} ::= SEQUENCE { s Q{w, {Ws | w}, X} }
+	Q{INTEGER:v, INTEGER:Vs, Y} ::= SEQUENCE {
+		a INTEGER (Vs), b INTEGER (0..v), c Y }
+
+END
+
+ModuleDummyValueSetPassedOnOrigin
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS P FROM ModuleDummyValueSetPassedOnFar;
+
+	PP{INTEGER:Ws} ::= SEQUENCE { s P{{Ws}} }
+
+END
+
+ModuleDummyValueSetPassedOnFar
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	P{INTEGER:Vs} ::= SEQUENCE { a INTEGER (Vs) }
+
+END

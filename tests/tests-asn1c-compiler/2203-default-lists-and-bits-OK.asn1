@@ -1,0 +1,49 @@
+
+-- OK: Everything is fine
+
+-- Found with KNOWN-ISSUES rows 775 to 742: the names of an imported
+-- CharacterStringList mean the module which wrote it (X.680 14.4, 41.8); a
+-- ParameterizedValue may be named by an external reference (X.683 9.2); one
+-- of a later module may be the DEFAULT in an object; named bits in braces
+-- are a value inside a constructed DEFAULT (X.680 22.9), and so is a Tuple
+-- or a Quadruple (X.680 41.8).
+
+ModuleDefaultListsAndBits
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS CL, olist, pv, plist, Lst, B FROM ModuleDefaultListsAndBitsOrigin;
+
+	red INTEGER ::= 9
+	st UTF8String ::= "v9"
+
+	Set CL ::= {
+		{ ID 1 TYPE SEQUENCE { m Lst DEFAULT plist } }
+	}
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+
+	T ::= SEQUENCE {
+		a SEQUENCE OF UTF8String DEFAULT { olist },
+		b Lst DEFAULT ModuleDefaultListsAndBitsOrigin.pv{red},
+		c SEQUENCE OF B (SIZE(8)) DEFAULT { { b } },
+		d SEQUENCE OF B DEFAULT { {}, { j, a } },
+		e SEQUENCE OF IA5String DEFAULT { {4,1} },
+		f SEQUENCE OF UTF8String DEFAULT { {0,0,6,1} },
+		z NULL
+	}
+
+END
+
+ModuleDefaultListsAndBitsOrigin
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	red INTEGER ::= 7
+	st UTF8String ::= "v7"
+	olist UTF8String ::= { "a", st }
+	Lst ::= SEQUENCE OF INTEGER
+	pv{INTEGER:n} Lst ::= { n }
+	plist Lst ::= pv{red}
+	B ::= BIT STRING { a(0), b(1), j(9) }
+
+END

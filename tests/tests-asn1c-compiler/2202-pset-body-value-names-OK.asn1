@@ -1,0 +1,75 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 742: the names a value written in the body of a
+-- parameterized object set stands for mean the module of the body (X.683 9.8
+-- NOTE, X.680 14.4), also through values of separately declared identical
+-- types, character string lists, named bits and parameterized values.
+
+ModuleSetBodyValues
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS CL, PSet, E, B, plist FROM ModuleSetBodyValuesOrigin;
+
+	red INTEGER ::= 9
+	Rec2 ::= SEQUENCE { a INTEGER, b INTEGER }
+	rec Rec2 ::= { a red, b 9 }
+	Lst2 ::= SEQUENCE OF INTEGER
+	lst Lst2 ::= { red }
+	Cho2 ::= CHOICE { p INTEGER, q BOOLEAN }
+	cho Cho2 ::= p : red
+	en E ::= y
+	st UTF8String ::= "v9"
+	lst3 UTF8String ::= { "a", st }
+	nb BIT STRING { a(0), b(1) } ::= { b }
+	pv{INTEGER:n} Lst2 ::= { n }
+	pref Lst2 ::= pv{red}
+
+	Set CL ::= { PSet{1} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	T ::= SEQUENCE {
+		m SEQUENCE OF B (SIZE(8)) DEFAULT { { b } },
+		n SEQUENCE OF INTEGER DEFAULT plist,
+		z NULL
+	}
+
+END
+
+ModuleSetBodyValuesOrigin
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	E ::= ENUMERATED { x, y }
+	B ::= BIT STRING { a(0), b(1) }
+	Rec ::= SEQUENCE { a INTEGER, b INTEGER }
+	Cho ::= CHOICE { p INTEGER, q BOOLEAN }
+	plist Lst2 ::= pv{red}
+
+	red INTEGER ::= 7
+	Rec2 ::= SEQUENCE { a INTEGER, b INTEGER }
+	rec Rec2 ::= { a red, b 7 }
+	Lst2 ::= SEQUENCE OF INTEGER
+	lst Lst2 ::= { red }
+	Cho2 ::= CHOICE { p INTEGER, q BOOLEAN }
+	cho Cho2 ::= p : red
+	en E ::= x
+	st UTF8String ::= "v7"
+	lst3 UTF8String ::= { "a", st }
+	nb BIT STRING { a(0), b(1) } ::= { a }
+	pv{INTEGER:n} Lst2 ::= { n }
+	pref Lst2 ::= pv{red}
+
+	PSet{INTEGER:d} CL ::= {
+		{ ID 1 TYPE SEQUENCE { m SEQUENCE OF Rec DEFAULT { rec } } } |
+		{ ID 2 TYPE SEQUENCE { m SEQUENCE { s SEQUENCE OF INTEGER }
+			DEFAULT { s lst } } } |
+		{ ID 3 TYPE SEQUENCE { m SEQUENCE OF E DEFAULT { en } } } |
+		{ ID 4 TYPE SEQUENCE { m SEQUENCE OF INTEGER DEFAULT pref } } |
+		{ ID 5 TYPE SEQUENCE { m SEQUENCE OF INTEGER DEFAULT pv{red} } } |
+		{ ID 6 TYPE SEQUENCE { m SEQUENCE OF UTF8String DEFAULT { lst3 } } } |
+		{ ID 7 TYPE SEQUENCE { m SEQUENCE { c Cho } DEFAULT { c cho } } } |
+		{ ID 8 TYPE INTEGER (0..d) }
+	}
+
+END

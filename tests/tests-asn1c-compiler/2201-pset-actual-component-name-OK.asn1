@@ -1,0 +1,52 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 779: a value name written as an actual parameter means the
+-- value of the using module (X.683 9.8), also inside a braced DEFAULT for a
+-- component with an identifier of that name; an identifier of the governor of
+-- the parameter is that identifier (X.680 19.12).
+
+ModuleActualComponentName
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS CL, PSet, PSetG, P, G FROM ModuleActualComponentNameSet;
+
+	red INTEGER ::= 9
+
+	Set CL ::= { PSet{red} | PSetG{red} }
+	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+	T ::= P{red}
+	U ::= G{red}
+
+END
+
+ModuleActualComponentNameSet
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+	red INTEGER ::= 7
+	Low ::= INTEGER { red(3) }
+
+	PSet{INTEGER:d} CL ::= {
+		{ ID 1 TYPE SEQUENCE { m SEQUENCE { m INTEGER { red(3) } }
+			DEFAULT { m d } } } |
+		{ ID 4 TYPE SEQUENCE { m SEQUENCE { s CHOICE { m Low } }
+			DEFAULT { s m : d } } } |
+		{ ID 6 TYPE SEQUENCE { m SEQUENCE { s SEQUENCE { m Low } }
+			DEFAULT { s { m d } } } }
+	}
+	PSetG{Low:d} CL ::= {
+		{ ID 11 TYPE SEQUENCE { m SEQUENCE { m INTEGER { red(8) } }
+			DEFAULT { m d } } }
+	}
+
+	P{INTEGER:d} ::= SEQUENCE {
+		m SEQUENCE { s CHOICE { m Low } } DEFAULT { s m : d },
+		n Low DEFAULT d
+	}
+	G{Low:d} ::= SEQUENCE {
+		m SEQUENCE { m INTEGER { red(8) } } DEFAULT { m d }
+	}
+
+END

@@ -49,6 +49,44 @@ static int a1f_unique_index;
 arg_t a1f_replace_me_with_proper_interface_arg;
 
 /*
+ * Expand the ParameterizedValue of arg->expr without a message: what fails
+ * here is reported by the phases, as if it had not been tried.  So the marks
+ * which say "already reported" are put back.
+ */
+static void
+_asn1f_expand_quietly(arg_t *arg) {
+    error_logger_f eh = arg->eh;
+    asn1p_expr_t *expr = arg->expr, *t;
+    asn1p_expr_t *ps = expr->value->pspecs;
+    const int mark = expr->_mark;
+    const int psmark = ps->_mark;
+    asn1p_module_t *m;
+    int n = 0, i = 0;
+    char *broken;
+
+    TQ_FOR(m, &(arg->asn->modules), mod_next)
+        TQ_FOR(t, &(m->members), next)
+            if(t->lhs_params) n++;
+    broken = calloc(n + 1, 1);
+    if(!broken) return;
+    TQ_FOR(m, &(arg->asn->modules), mod_next)
+        TQ_FOR(t, &(m->members), next)
+            if(t->lhs_params) broken[i++] = !!(t->_mark & TM_BROKEN);
+
+    arg->eh = NULL;
+    (void)asn1f_expand_value_instances(arg);
+    arg->eh = eh;
+
+    i = 0;
+    TQ_FOR(m, &(arg->asn->modules), mod_next)
+        TQ_FOR(t, &(m->members), next)
+            if(t->lhs_params && !broken[i++]) t->_mark &= ~TM_BROKEN;
+    if(!(mark & TM_BROKEN)) expr->_mark &= ~TM_BROKEN;
+    if(!(psmark & TM_BROKEN)) ps->_mark &= ~TM_BROKEN;
+    free(broken);
+}
+
+/*
  * Scan every module defined here in search for inconsistences.
  */
 int
@@ -127,6 +165,26 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
                         ? expr->reference : NULL,
                     expr->value);
         }
+    }
+
+    /*
+     * A value assignment which is a ParameterizedValue (X.683 9.2) may be
+     * used by an earlier module, also in an object of it: it is put in
+     * place before any module is processed.
+     */
+    TQ_FOR(arg.mod, &asn->modules, mod_next) {
+        asn1p_expr_t *expr;
+        arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
+        TQ_FOR(expr, &arg.mod->members, next) {
+            if(expr->meta_type != AMT_VALUE || expr->lhs_params
+               || !expr->value || expr->value->type != ATV_REFERENCED
+               || !expr->value->pspecs)
+                continue;
+            arg.expr = expr;
+            _asn1f_expand_quietly(&arg);
+        }
+        asn1_namespace_free(arg.ns);
+        arg.ns = NULL;
     }
 
     /*
@@ -2413,7 +2471,21 @@ asn1f_charlist_value(asn1p_t *asn, struct asn1_namespace_s *ns,
 	arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
 	arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
 	memset(&string, 0, sizeof(string));
-	if(asn1f_charlist_string(&arg, v, etype, &string) <= 0)
+	/*
+	 * A list written in another module than the one of the namespace: its
+	 * names are looked up there (X.680 14.4).
+	 */
+	asn1_namespace_t *own = NULL;
+	asn1p_module_t *writer = v->unparsed_module ? v->unparsed_module : mod;
+	if(ns && writer
+	   && ns->elements[ns->elements_count - 1].u.space.module != writer) {
+		own = asn1_namespace_new_from_module(writer, 1);
+		if(own) arg.ns = own;
+		arg.mod = writer;
+	}
+	int got = asn1f_charlist_string(&arg, v, etype, &string);
+	if(own) asn1_namespace_free(own);
+	if(got <= 0)
 		return NULL;
 	nv = asn1p_value_frombuf((char *)string.value.string.buf,
 				 string.value.string.size, 1);

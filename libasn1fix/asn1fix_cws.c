@@ -3570,6 +3570,14 @@ _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr) {
 	int ret;
 
 	arg->expr = expr;
+	/* a ParameterizedValue p{ actuals } (X.683 9.2) written in it */
+	{
+		/* quietly: what cannot be expanded is reported where it is used */
+		error_logger_f eh = arg->eh;
+		arg->eh = NULL;
+		(void)asn1f_recurse_expr(arg, asn1f_expand_value_instances);
+		arg->eh = eh;
+	}
 	ret = asn1f_recurse_expr(arg, _cell_fix_simple);
 	RET2RVAL(ret, rvalue);
 	ret = asn1f_recurse_expr(arg, asn1f_fix_dereference_types);
@@ -4563,6 +4571,96 @@ struct pset_place {
 };
 
 /*
+ * Whether the type of the member whose DEFAULT is at (at) in the body has the
+ * name among its identifiers, at any depth: written in place, or in a type
+ * named there.  Any part of the DEFAULT value may be of such a type.
+ */
+static int
+_asn1f_member_has_name(arg_t *arg, asn1p_module_t *pmod, const char *body,
+                       size_t at, const char *name) {
+    const size_t n = strlen(name);
+    size_t b, i;
+    int depth = 0;
+
+    for(b = at; b; b--) {
+        const char c = body[b - 1];
+        if(c == '}' || c == ')') {
+            depth++;
+        } else if(c == '{' || c == '(') {
+            if(!depth) break;
+            depth--;
+        } else if(c == ',' && !depth) {
+            break;
+        }
+    }
+    if(_asn1f_declares(body + b, at - b, name, n, 0)) return 1;
+    for(i = b; i < at;) {
+        size_t j = _asn1f_lex_end(body, at, i);
+        if(j != i) {
+            i = j;
+            continue;
+        }
+        for(j = i; j < at && _asn1f_isident((unsigned char)body[j]); j++) ;
+        if(j == i) {
+            i++;
+            continue;
+        }
+        if(isupper((unsigned char)body[i])) {
+            char tname[128];
+            if(j - i < sizeof(tname)) {
+                const asn1p_expr_t *t;
+                memcpy(tname, body + i, j - i);
+                tname[j - i] = '\0';
+                t = _asn1f_quiet_lookup(arg, pmod, tname, 1);
+                if(t && _asn1f_type_has_name(arg, t,
+                        t->module ? t->module : pmod, name, 0))
+                    return 1;
+            }
+        }
+        i = j;
+    }
+    return 0;
+}
+
+/*
+ * Whether the body declares the name, and each time as that number.
+ */
+static int
+_asn1f_numbered_as(const char *body, const char *name, asn1c_integer_t num) {
+    const size_t len = strlen(body), n = strlen(name);
+    size_t i = 0;
+    int found = 0;
+
+    while(i < len) {
+        size_t j = _asn1f_lex_end(body, len, i);
+        if(j != i) {
+            i = j;
+            continue;
+        }
+        for(j = i; j < len && _asn1f_isident((unsigned char)body[j]); j++) ;
+        if(j == i) {
+            i++;
+            continue;
+        }
+        if(j - i == n && !memcmp(body + i, name, n)) {
+            size_t c = _asn1f_space_end(body, len, j);
+            if(c < len && body[c] == '(') {
+                char *end;
+                const char *digits =
+                    body + _asn1f_space_end(body, len, c + 1);
+                long long v = strtoll(digits, &end, 10);
+                if(end == digits || (asn1c_integer_t)v != num) return 0;
+                c = _asn1f_space_end(body, len, end - body);
+                if(c >= len || body[c] != ')') return 0;
+                found = 1;
+            }
+        }
+        i = j;
+    }
+    return found;
+}
+
+/*
  * Whether the name, written at that place, would be read as an identifier of
  * the type there (X.680 19.12) and not as a value reference.
  */
@@ -4575,7 +4673,8 @@ _asn1f_identifier_at(arg_t *arg, const struct pset_place *pl,
     int depth = 0;
 
     if(pl->at < pl->dend
-       && _asn1f_type_declares(arg, pl->pmod, body, pl->dpos, name, n))
+       && (_asn1f_type_declares(arg, pl->pmod, body, pl->dpos, name, n)
+           || _asn1f_member_has_name(arg, pl->pmod, body, pl->dpos, name)))
         return 1;
     /* the constraints the place is in */
     for(i = pl->at; i; i--) {
@@ -4695,6 +4794,55 @@ _asn1f_governor_item(arg_t *arg, asn1p_module_t *mod,
 }
 
 /*
+ * The same for a parameterized type, whose body is not instantiated as text:
+ * the number that the actual value reference v of parameter p of tmpl stands
+ * for, when the body has a type with the name among its identifiers, which the
+ * generator would otherwise read (X.680 19.12, X.683 9.8).  NULL when the
+ * name can stay.
+ */
+asn1p_value_t *
+asn1f_actual_number(arg_t *arg, asn1p_expr_t *tmpl,
+                    const struct asn1p_param_s *p, const asn1p_value_t *v,
+                    asn1p_module_t *writer) {
+    const asn1p_expr_t *gov, *item;
+    asn1p_module_t *gmod = tmpl->module;
+    const char *name;
+    asn1c_integer_t num;
+    int i;
+
+    if(!v || v->type != ATV_REFERENCED
+       || v->value.reference->comp_count != 1)
+        return NULL;
+    name = v->value.reference->components[0].name;
+    if(v->value.reference->module) writer = v->value.reference->module;
+    if(!_asn1f_type_has_name(arg, tmpl, tmpl->module, name, 0)) return NULL;
+    /* a governor which is itself a dummy reference is not looked into */
+    if(p->governor && p->governor->comp_count == 1)
+        for(i = 0; i < tmpl->lhs_params->params_count; i++) {
+            const char *a = tmpl->lhs_params->params[i].argument;
+            if(a && !strcmp(a, p->governor->components[0].name)) return NULL;
+        }
+    item = _asn1f_governor_item(arg, tmpl->module, p, name, &gov, &gmod);
+    if(gov && (gov->expr_type == ASN_BASIC_BIT_STRING
+               || gov->expr_type == ASN_BASIC_ENUMERATED))
+        return NULL;
+    if(item) {
+        if(!item->value) return NULL;
+        if(item->value->type == ATV_INTEGER)
+            num = item->value->value.v_integer;
+        else if(item->value->type != ATV_REFERENCED
+                || !_asn1f_integer_of(arg, gmod,
+                       item->value->value.reference->components[
+                           item->value->value.reference->comp_count - 1].name,
+                       &num, 0))
+            return NULL;
+    } else if(!_asn1f_integer_of(arg, writer, name, &num, 0)) {
+        return NULL;
+    }
+    return asn1p_value_fromint(num);
+}
+
+/*
  * The actual parameter is value notation of the governor of its dummy
  * reference, and its value takes the place of the dummy (X.683 9.7, 9.8).
  * Where a value name of its text would be read at that place as an identifier
@@ -4749,8 +4897,7 @@ _asn1f_number_actual(arg_t *arg, asn1p_module_t *writer,
                 name[j - ns] = '\0';
                 /*
                  * An identifier of the INTEGER governor is that (19.12):
-                 * its number, where the name would not be read as the
-                 * identifier.  An enumerator and the names of a bit
+                 * its number is written.  An enumerator and the names of a bit
                  * string value stay (20.11, 22.9).  Any other name is a
                  * value reference, also where it is an identifier at the
                  * place of the dummy reference.
@@ -4761,8 +4908,11 @@ _asn1f_number_actual(arg_t *arg, asn1p_module_t *writer,
                            || gov->expr_type == ASN_BASIC_ENUMERATED)) {
                     ;
                 } else if(item) {
-                    if(!_asn1f_identifier_at(arg, pl, name)
-                       && item->value) {
+                    /*
+                     * The number of the governor, also where the type at
+                     * the place has the name with another one.
+                     */
+                    if(item->value) {
                         if(item->value->type == ATV_INTEGER) {
                             num = item->value->value.v_integer;
                             number = 1;
@@ -4774,6 +4924,13 @@ _asn1f_number_actual(arg_t *arg, asn1p_module_t *writer,
                                 &num, 0);
                         }
                     }
+                    /*
+                     * Unless the type at the place numbers the name the
+                     * same: then it stays, as C names are made of this text.
+                     */
+                    if(number && _asn1f_identifier_at(arg, pl, name)
+                       && _asn1f_numbered_as(pl->body, name, num))
+                        number = 0;
                 } else if(_asn1f_identifier_at(arg, pl, name)) {
                     number = _asn1f_integer_of(arg, mod, name, &num, 0);
                 }

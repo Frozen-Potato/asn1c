@@ -47,6 +47,15 @@ void asn1c_mark_outer_real_base(arg_t *arg, asn1p_expr_t *expr, int pass);
 int asn1c_type_has_inline_desc(arg_t *arg, asn1p_expr_t *expr);
 
 /*
+ * The C name of the macro of the value arg->expr of the type `type`.
+ */
+const char *c_value_macro_name(arg_t *arg, asn1p_expr_t *type);
+/* The name given to the macro of `value`, NULL if none was: for the Go
+ * backend, which runs after the C code is written. */
+const char *c_value_macro_name_of(const asn1p_expr_t *value);
+int c_value_macro_is_bare(arg_t *arg, asn1p_expr_t *type);
+
+/*
  * Returns 0 if no C name clashes have been encountered.
  * Returns 1 if C name clashes have been encountered.
  * Prints out the clashing items and suggests -fcompound-names.

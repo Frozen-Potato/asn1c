@@ -29,6 +29,13 @@ constraint_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
 	return asn1p_value_compare(a, b) ? -1 : 0;
 }
 
+static int
+is_type_name(const asn1p_value_t *v) {
+	return v && v->type == ATV_TYPE && v->value.v_type
+	       && v->value.v_type->reference
+	       && v->value.v_type->reference->comp_count;
+}
+
 int asn1p_constraint_compare(const asn1p_constraint_t *a,
                              const asn1p_constraint_t *b) {
     assert((a && b));
@@ -36,8 +43,10 @@ int asn1p_constraint_compare(const asn1p_constraint_t *a,
     if(a->type != b->type)
         return -1;
 
-    /* Currently we only check VALUESET as a reference */
-    if(a->type == ACT_EL_TYPE) {
+    /* A contained subtype which is a name is told by the name */
+    if(a->type == ACT_EL_TYPE
+       && is_type_name(a->containedSubtype)
+       && is_type_name(b->containedSubtype)) {
         return strcmp(a->containedSubtype->value.v_type->reference->components[0].name,
                       b->containedSubtype->value.v_type->reference->components[0].name);
     }

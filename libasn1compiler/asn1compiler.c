@@ -262,6 +262,59 @@ unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 	return 0;
 }
 
+/*
+ * A specialization is named after the actual parameter which has a governor
+ * (ItemIEs). When another one has that name already - one set given to two
+ * parameterized types - both cannot be C types: the later one keeps the name
+ * made from its parameterized type, as for a type parameter.
+ */
+static int
+unique_specialization_names(asn1p_t *asn) {
+	asn1p_module_t *mod;
+	asn1p_expr_t *expr;
+	const asn1p_expr_t **named = 0;
+	size_t count = 0, size = 0, k;
+	int i;
+
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		TQ_FOR(expr, &(mod->members), next) {
+			if(!expr->lhs_params || (expr->_mark & TM_STD_UNUSED))
+				continue;
+			for(i = 0; i < expr->specializations.pspecs_count; i++) {
+				asn1p_expr_t *c =
+					expr->specializations.pspec[i].my_clone;
+				if(!(c->expr_type & ASN_CONSTR_MASK)
+				   || !strcmp(c->Identifier, expr->Identifier))
+					continue;
+				for(k = 0; k < count; k++)
+					if(!strcmp(named[k]->Identifier,
+						   c->Identifier))
+						break;
+				if(k < count) {
+					free(c->Identifier);
+					c->Identifier = strdup(expr->Identifier);
+					if(!c->Identifier) goto failed;
+					c->_lineno = expr->_lineno;
+					continue;
+				}
+				if(count == size) {
+					const asn1p_expr_t **n;
+					size = size ? 2 * size : 16;
+					n = realloc(named, size * sizeof(*named));
+					if(!n) goto failed;
+					named = n;
+				}
+				named[count++] = c;
+			}
+		}
+	}
+	free(named);
+	return 0;
+failed:
+	free(named);
+	return -1;
+}
+
 int
 asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_flags flags,
 		int argc, int optc, char **argv) {
@@ -286,6 +339,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	arg->asn = asn;
 
 	asn1f_mark_unused_standard_types(asn);
+	if(unique_specialization_names(asn)) return -1;
 
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		asn1p_expr_t *expr;

@@ -1,0 +1,16 @@
+
+-- OK: Everything is fine
+
+-- The XML element of an open type value is named after its type, whatever
+-- constraint the object has (X.681 14.12, X.680 26.10.2), not after the name
+-- made unique for C (S_2), which is still read.
+
+Module2215
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+S ::= SEQUENCE { r REAL }
+Set CL ::= { { 1 S } | { 2 S (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } | { 3 S (WITH COMPONENTS { ..., r (0..5) }) } }
+P ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+
+END

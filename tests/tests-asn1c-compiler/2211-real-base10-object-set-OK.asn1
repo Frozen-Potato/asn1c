@@ -1,0 +1,44 @@
+
+-- OK: Everything is fine
+
+-- A constraint on the type written in an object of an object set which leaves a
+-- REAL component base 10 values only: the open type value is encoded in base
+-- 10 (X.680 51.8.9, X.690 8.5.4), the type named is encoded as before,
+-- KNOWN-ISSUES row 765; C double.
+
+Module2211
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Os, Ot FROM Module2211b;
+
+OCL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+Oshp ::= SEQUENCE { r REAL }
+Oq ::= SEQUENCE { a REAL, ..., x INTEGER OPTIONAL, ..., c REAL }
+onamed OCL ::= { 4 Oshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) }
+Oset OCL ::= {
+  { 1 Oshp } |
+  { 2 Oshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } |
+  { 3 SEQUENCE { r REAL } (WITH COMPONENTS { r (WITH COMPONENTS { ..., base (10) }) }) } |
+  onamed |
+  { 5 Oshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (2) }) }) } |
+  { 6 Oq (WITH COMPONENTS { ..., c (WITH COMPONENTS { ..., base (10) }) }) } |
+  { 7 SEQUENCE OF Oshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } |
+  { 8 Oshp (Opset) } |
+  { 9 REAL (WITH COMPONENTS { ..., base (10) }) }
+}
+Opset Oshp ::= { WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) } }
+Om ::= SEQUENCE { id OCL.&id ({Oset}), v OCL.&Type ({Oset}{@id}) }
+Om2 ::= SEQUENCE { id OCL.&id ({Os}), v OCL.&Type ({Os}{@id}) }
+Opt{OCL:S} ::= SEQUENCE { id OCL.&id ({S}), v OCL.&Type ({S}{@id}) }
+Om3 ::= Opt{{ { 1 Oshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } | { 2 Oshp } }}
+Om4 ::= SEQUENCE OF Ot
+
+END
+
+Module2211b
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS OCL, Oshp FROM Module2211;
+
+Os OCL ::= { { 1 Oshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } | { 2 Oshp }, ... }
+Ot ::= SEQUENCE { id OCL.&id ({Os}), v OCL.&Type ({Os}{@id}) }
+
+END

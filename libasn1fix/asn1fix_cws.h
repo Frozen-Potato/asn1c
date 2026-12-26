@@ -28,4 +28,9 @@ int asn1f_resolve_parameterized_sets(arg_t *arg);
 int asn1f_hoist_pspec(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
                       asn1p_expr_t *rhs_pspecs);
 
+/* The number an actual value reference of a parameterized type stands for. */
+asn1p_value_t *asn1f_actual_number(arg_t *arg, asn1p_expr_t *tmpl,
+		const struct asn1p_param_s *p, const asn1p_value_t *v,
+		asn1p_module_t *writer);
+
 #endif	/* ASN1FIX_CLASS_WITH_SYNTAX_H */

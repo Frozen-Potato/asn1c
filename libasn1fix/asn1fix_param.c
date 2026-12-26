@@ -21,6 +21,7 @@ typedef struct resolver_arg {
 } resolver_arg_t;
 
 static asn1p_expr_t *resolve_expr(asn1p_expr_t *, void *resolver_arg);
+static int bind_set_values(asn1p_constraint_t *ct, asn1p_expr_t *bindings);
 static int compare_specializations(const asn1p_expr_t *a, const asn1p_expr_t *b);
 static asn1p_expr_t *find_target_specialization_byvalueset(resolver_arg_t *rarg, asn1p_constraint_t *ct);
 static asn1p_expr_t *find_target_specialization_byref(resolver_arg_t *rarg, asn1p_ref_t *ref);
@@ -39,6 +40,43 @@ ident_in_text(const char *text, size_t len, const char *ident) {
 			continue;
 		return 1;
 	}
+	return 0;
+}
+
+/*
+ * Put the bound values in the place of their names in the element sets of ct,
+ * the braced value set or object set read from text.  -1 on no memory.
+ */
+static int
+bind_set_values(asn1p_constraint_t *ct, asn1p_expr_t *bindings) {
+	asn1p_value_t **values[3];
+	unsigned int i;
+
+	if(!ct) return 0;
+	values[0] = &ct->value;
+	values[1] = &ct->range_start;
+	values[2] = &ct->range_stop;
+	for(i = 0; i < 3; i++) {
+		asn1p_value_t *v = *values[i], *copy;
+		const asn1p_ref_t *ref;
+		asn1p_expr_t *b;
+
+		if(!v || v->type != ATV_REFERENCED) continue;
+		ref = v->value.reference;
+		if(ref->comp_count != 1) continue;
+		TQ_FOR(b, &(bindings->members), next) {
+			if(b->Identifier && b->value
+			   && !strcmp(b->Identifier, ref->components[0].name))
+				break;
+		}
+		if(!b) continue;
+		copy = asn1p_value_clone(b->value);
+		if(!copy) return -1;
+		asn1p_value_free(v);
+		*values[i] = copy;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		if(bind_set_values(ct->elements[i], bindings)) return -1;
 	return 0;
 }
 
@@ -380,6 +418,18 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 				   && ap->value->type == ATV_UNPARSED
 				   && !ap->value->unparsed_module)
 					ap->value->unparsed_module = ap->module;
+				/* a name which the body would read as an
+				 * identifier of its own is written as a number */
+				if(ap->meta_type == AMT_VALUE) {
+					asn1p_value_t *num = asn1f_actual_number(
+						arg, expr, param, ap->value,
+						ap->module ? ap->module
+							: arg->mod);
+					if(num) {
+						asn1p_value_free(ap->value);
+						ap->value = num;
+					}
+				}
 				continue;
 			}
 
@@ -405,6 +455,13 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 					lineno);
 				rhs_pspecs->_mark |= TM_BROKEN;
 				errno = EPERM;
+				return NULL;
+			}
+			/* the dummy values of the enclosing template which
+			 * the braces name (bind_braced()) */
+			if(ap->value->charlist_actuals
+			   && bind_set_values(ct, ap->value->charlist_actuals)) {
+				asn1p_constraint_free(ct);
 				return NULL;
 			}
 			asn1p_value_free(ap->value);
@@ -715,6 +772,84 @@ reference_actual(asn1p_expr_t *actual, int lineno) {
 	return ref;
 }
 
+/* The same for a dummy value reference written as *v.  -1 on no memory. */
+static int
+substitute_value(resolver_arg_t *rarg, asn1p_value_t **v) {
+	asn1p_expr_t *target;
+	asn1p_value_t *copy;
+
+	if(!*v || (*v)->type != ATV_REFERENCED) return 0;
+	target = find_target_specialization_byref(rarg, (*v)->value.reference);
+	if(!target || target->meta_type != AMT_VALUE || !target->value)
+		return 0;
+	copy = asn1p_value_clone(target->value);
+	if(!copy) return -1;
+	asn1p_value_free(*v);
+	*v = copy;
+	return 1;
+}
+
+/*
+ * Put the actual parameters of the enclosing template in the place of its
+ * dummy references named in the element sets of *ctp (X.683 9.8).  How many,
+ * -1 on no memory.
+ */
+static int
+substitute_elements(resolver_arg_t *rarg, asn1p_constraint_t **ctp) {
+	asn1p_constraint_t *ct = *ctp;
+	asn1p_value_t **values[3];
+	unsigned int i;
+	int n = 0, in;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_EL_TYPE) {
+		asn1p_expr_t *target;
+		asn1p_constraint_t *copy;
+
+		if(!ct->containedSubtype || ct->containedSubtype->type != ATV_TYPE
+		   || !ct->containedSubtype->value.v_type->reference)
+			return 0;
+		target = find_target_specialization_byvalueset(rarg, ct);
+		if(!target || target->meta_type != AMT_VALUESET
+		   || !target->constraints)
+			return 0;
+		copy = asn1p_constraint_clone(target->constraints);
+		if(!copy) return -1;
+		asn1p_constraint_free(ct);
+		*ctp = copy;
+		return 1;
+	}
+	values[0] = &ct->value;
+	values[1] = &ct->range_start;
+	values[2] = &ct->range_stop;
+	for(i = 0; i < 3; i++) {
+		in = substitute_value(rarg, values[i]);
+		if(in < 0) return -1;
+		n += in;
+	}
+	for(i = 0; i < ct->el_count; i++) {
+		in = substitute_elements(rarg, &ct->elements[i]);
+		if(in < 0) return -1;
+		n += in;
+	}
+	return n;
+}
+
+/*
+ * A value set actual parameter which is made of others and a dummy reference
+ * of the enclosing template ({ Ws | 5 }).  NULL: nothing to replace.
+ */
+static asn1p_expr_t *
+substitute_in_union(resolver_arg_t *rarg, asn1p_expr_t *expr) {
+	asn1p_expr_t *copy = asn1p_expr_clone(expr, 0);
+
+	if(copy && substitute_elements(rarg, &copy->constraints) > 0)
+		return copy;
+	asn1p_expr_free(copy);
+	errno = ESRCH;
+	return NULL;
+}
+
 static asn1p_expr_t *
 resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 	resolver_arg_t *rarg = resolver_arg;
@@ -739,6 +874,8 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 		if(!expr) return NULL;
 	} else if(expr_to_resolve->meta_type == AMT_VALUESET) {
 		assert(expr_to_resolve->constraints);
+		if(expr_to_resolve->constraints->type != ACT_EL_TYPE)
+			return substitute_in_union(rarg, expr_to_resolve);
 		expr = find_target_specialization_byvalueset(rarg,
 				expr_to_resolve->constraints);
 		if(!expr) return NULL;
@@ -1333,6 +1470,9 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 		asn1p_expr_t *ve;
 		int rc;
 		char c = b[i];
+		/* "Asn1cBodyValue-M.p{" (ASN1F_BODY_VALUE): "M.p{" is read */
+		const size_t mark = strlen(ASN1F_BODY_VALUE);
+		size_t from;
 
 		if(c == '"' || c == '\'') {
 			i++;
@@ -1346,6 +1486,25 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			      && !(b[i] == '-' && i + 1 < n && b[i + 1] == '-'))
 				i++;
 			if(i < n && b[i] == '-') i += 2;
+			continue;
+		}
+		if(n - i > mark && !strncmp(b + i, ASN1F_BODY_VALUE, mark)) {
+			for(j = i + mark; j < n && (isalnum((unsigned char)b[j])
+			    || b[j] == '-'); j++)
+				;
+			if(j + 1 < n && b[j] == '.'
+			   && islower((unsigned char)b[j + 1])) {
+				for(j++; j < n && (isalnum((unsigned char)b[j])
+				    || b[j] == '-'); j++)
+					;
+				for(k = j; k < n && isspace((unsigned char)b[k]); k++)
+					;
+				if(k < n && b[k] == '{') {
+					from = i + mark;
+					goto braces;
+				}
+			}
+			i = j;
 			continue;
 		}
 		if(!islower((unsigned char)c)
@@ -1371,6 +1530,8 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			continue;
 		}
 		free(name);
+		from = i;
+	braces:
 		/* the end of the braces */
 		d = 0;
 		for(j = k; j < n; j++) {
@@ -1389,7 +1550,7 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			i = k;	/* a component with a braced value */
 			continue;
 		}
-		cand = strndup(b + i, j - i);
+		cand = strndup(b + from, j - from);
 		if(!cand) goto fail;
 		pp = malloc(strlen(cand) + 64);
 		if(!pp) { free(cand); goto fail; }
@@ -2064,6 +2225,16 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 		return 0;
 	}
 
+	/* written in the body of a parameterized object set: "M.p{...}" */
+	{
+		asn1p_ref_t *r = v->value.reference;
+		const size_t n = strlen(ASN1F_BODY_VALUE);
+		if(r->comp_count == 2
+		   && !strncmp(r->components[0].name, ASN1F_BODY_VALUE, n))
+			memmove(r->components[0].name,
+				r->components[0].name + n,
+				strlen(r->components[0].name + n) + 1);
+	}
 	line = v->value.reference->_lineno;
 	if(depth > ASN1F_MAX_SPEC_NESTING) {
 		FATAL("The parameterized value %s at line %d is used within "

@@ -262,6 +262,76 @@
     * Fixed: C: asn_random_fill() leaves out an OPTIONAL extension addition
       also in front of a present one (X.680 25.15). The member tables mark it
       with the new flag ATF_OPTIONAL_ADDITION (row 764). Test: check-2193.
+    * Fixed: asn1fix, C: the names inside a value which was copied from another
+      module, or written in the body of a parameterized object set, mean the
+      values of the module which wrote them: also in CHOICE values, imported
+      character string lists, values of identical structured and ENUMERATED
+      types and parameterized values (X.680 14.4, X.683 9.8; KNOWN-ISSUES rows
+      742 and 775). ENCODINGS CHANGE, see UPGRADING. Tests: check-2200,
+      check-2202, check-2203, check-2208.
+    * Fixed: asn1fix: a value name given as an actual parameter is that value
+      inside a braced DEFAULT, also where the component has an identifier of
+      that name (X.683 9.8; row 779). ENCODINGS CHANGE, see UPGRADING.
+      Test: check-2201.
+    * Fixed: C: named bits, tuples, quadruples and values of BMPString and
+      UniversalString inside a constructed DEFAULT are generated (rows 770 and
+      771); a character which a BMPString cannot hold is refused there.
+      ENCODINGS CHANGE, see UPGRADING. Tests: check-2202, check-2203,
+      check-2207.
+    * Fixed: asn1fix: the whole DEFAULT, and a value assignment, may name a
+      value of another CHOICE type with an identical definition (X.680 C.4.1;
+      row 775). Test: check-2200.
+    * Fixed: asn1p: M.pv{...}, a parameterized value named by an external
+      reference, is read (X.683 9.2; row 783). Test: check-2203.
+    * Changed: asn1fix: the constraints of WITH COMPONENTS on a SEQUENCE are in
+      the order of the type as written, also where root components follow the
+      second extension marker; the order of the PER encoding was asked for
+      there (X.680 51.8.6; row 785). Test: check-2204.
+    * Fixed: asn1fix: a type or value set whose constraint includes its own
+      values is refused; it crashed the compiler (row 786). Test: check-2205.
+    * Fixed: asn1fix: a dummy value set or value passed on to another
+      parameterized type, also in a union or in braces, crashed the compiler
+      or was refused (row 787; row 784 is open). Test: check-2206.
+    * Fixed: C: a constraint which leaves a REAL component values of one base
+      only is followed on a reference to a SEQUENCE with root components after
+      its second extension marker, on the types written in the objects of an
+      object set, through value sets, and on class field members of a
+      constructed type (X.690 8.5.4, X.691 15.1; rows 765 to 767). ENCODINGS
+      CHANGE, see UPGRADING. Tests: check-2210 to check-2214, check-2218.
+    * Fixed: C: XER writes the element of an open type value under the name of
+      its type, also where two objects of the set give the same type; it was
+      <S_2> (X.681 14.12; row 791). Both names are read. XER CHANGES, see
+      UPGRADING. Tests: check-2215, check-2216.
+    * Fixed: C: one value set given to two parameterized types was refused with
+      "Name clashes" (row 788). Test: check-2217.
+    * Fixed: C, asn1fix: the time to compile a SEQUENCE with very many OPTIONAL
+      components grew with the square of their number since the change of row
+      764; many extension additions were slow before that (row 790).
+    * Fixed: C: the macro of a value could take the place of another name in
+      the generated C: `V ::= INTEGER { a(1) }  a V ::= 128` made `V_a` mean
+      128, and a value `x V` beside a type `V-x` (or `x-t`, `x-free`) gave
+      headers which did not compile together. Such a macro gets a trailing
+      '_' now (`V_a_`); the enumerator, type or function keeps its name, and a
+      value with the number of the enumerator it hides is written as before.
+      A WARNING names each macro which was renamed because it hid a number
+      (KNOWN-ISSUES rows 703 and 704). No encoding changes.
+      Tests: check-2220, check-2222, check-2225.
+    * Fixed: C: an INTEGER value named as an identifier of the generated
+      headers or of the runtime headers (a member `m`, a parameter `n`, `int`,
+      `errno`) was `#define m (5)` in asn_constant.h, and code which included
+      it before those headers did not compile. Such a constant is
+      `enum { m = 5 };` now (`static const` if it does not fit an int); a C or
+      C++ keyword, a macro or a name of file scope gets a trailing '_', with a
+      WARNING (KNOWN-ISSUES rows 793 and 794). Test: check-2223.
+    * Fixed: C: the macro of a value of a type held in INTEGER_t without
+      -fwide-types was `((W_t)...)`, which no C compiler accepts where it is
+      used. The cast is left out, as with -fwide-types (KNOWN-ISSUES row 795).
+      Test: check-2226.
+    * Fixed: Go: values whose Go names were taken were refused ("collision in
+      module"). A value of an ENUMERATED type named as its enumerator with the
+      same number is that constant; any other value whose name is that of a
+      type, an enumerator or an earlier value is <Name>Value (KNOWN-ISSUES rows
+      704 and 792). Tests: check-2221, check-2224.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

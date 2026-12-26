@@ -1,0 +1,24 @@
+
+-- OK: Everything is fine
+
+-- -fwide-types: where a constraint in an object, on a class field member, on a
+-- SEQUENCE with trailing roots or through a value set parameter leaves base 2
+-- only, XML text is read as the base 2 value (X.680 21.8), KNOWN-ISSUES rows
+-- 765 to 767.
+
+Module2214
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+WCL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+WFC ::= CLASS { &f Wshp }
+Wshp ::= SEQUENCE { r REAL }
+Wq ::= SEQUENCE { a REAL, ..., x INTEGER OPTIONAL, ..., c REAL }
+Wqt ::= Wq (WITH COMPONENTS { ..., a (WITH COMPONENTS { ..., base (2) }), c (WITH COMPONENTS { ..., base (2) }) })
+Wset WCL ::= { { 1 Wshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (2) }) }) } | { 2 Wshp (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } }
+Wm ::= SEQUENCE { id WCL.&id ({Wset}), v WCL.&Type ({Wset}{@id}) }
+Wf ::= SEQUENCE { f WFC.&f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (2) }) }), g WFC.&f (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }), h WFC.&f }
+Wr2 REAL ::= { WITH COMPONENTS { ..., base (2) } }
+Wp{REAL:Set} ::= Wshp (WITH COMPONENTS { ..., r (Set) })
+Wv ::= Wp{{Wr2}}
+
+END

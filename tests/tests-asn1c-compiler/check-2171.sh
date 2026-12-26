@@ -49,7 +49,8 @@ refused 'big INTEGER ::= 9
 C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
 O C ::= { {1 SEQUENCE { d SEQUENCE OF INTEGER (0..3) DEFAULT { big } }} }
 P ::= SEQUENCE { id C.&id({O}), v C.&T({O}{@id}) }' 'INTEGER' '0' 'is outside the subtype'
-warned '' 'SEQUENCE OF BMPString' '{ "a" }'
+# a CONTAINING value is not converted (row 772)
+warned '' 'SEQUENCE OF OCTET STRING (CONTAINING INTEGER)' '{ CONTAINING 1 }'
 
 cd ..
 rm -rf .check-2171.tmp

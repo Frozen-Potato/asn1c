@@ -420,6 +420,16 @@ record_package(struct name_bag *b, const char *module,
             /* Same (path, kind) row meaning a re-visit: idempotent, no row. */
             if(strcmp(o->path, path) == 0 && o->kind == kind)
                 return;
+            /* A value gives way (go_names_rename_values(), when all names
+             * are known); the other name stays recorded, so that two other
+             * names of one spelling are still refused. */
+            if(kind == GK_VALUE_CONST)
+                return;
+            if(o->kind == GK_VALUE_CONST) {
+                o->kind = kind;
+                o->path = strdup(path);
+                return;
+            }
             fprintf(stderr,
                     "asn1cgo: collision in module %s: %s <- %s (%s) and %s (%s)\n",
                     module ? module : "?", goName,
@@ -758,6 +768,69 @@ go_row_set_slice_elem_at(struct name_bag *b, int ix, const char *elem) {
  * leaf-stage body data (leaf_kind/intval/goType) attaches AFTER this call via
  * go_row_set_leaf/go_row_set_const (rows are address-stable between add_row calls:
  * the walker sets the fields immediately, before the next go_emit_name). */
+static char *
+package_name_key(const char *module, const char *goName) {
+    size_t size = strlen(goName) + 32;
+    char *key = malloc(size);
+    if(key) snprintf(key, size, "%p %s", (const void *)module, goName);
+    return key;
+}
+
+/* Is the Go name of the value row `i` that of another row of its package? Of
+ * two values the later one gives way. */
+static int
+value_name_taken(const struct name_bag *b, const gsmulti *names, int i,
+                 const char *goName) {
+    char *key = package_name_key(b->rows[i].module, goName);
+    int n = 0;
+    const int *rows = key ? gsmulti_get(names, key, &n) : NULL;
+    free(key);
+    for(int k = 0; k < n; k++) {
+        const struct name_row *q = &b->rows[rows[k]];
+        if(rows[k] == i || strcmp(q->goName, goName) != 0) continue;
+        if(q->kind != GK_VALUE_CONST) return 1;
+        if(rows[k] < i && strcmp(q->path, b->rows[i].path) != 0) return 1;
+    }
+    return 0;
+}
+
+/*
+ * The constant of a value whose Go name is that of a type, of an enumerator
+ * or of an earlier value of its package gets "Value" appended, until the name
+ * is free. Called when all rows are there.
+ */
+void
+go_names_rename_values(struct name_bag *b) {
+    gsmulti names;
+    memset(&names, 0, sizeof names);
+    for(int i = 0; i < b->n_rows; i++) {
+        const struct name_row *r = &b->rows[i];
+        char *key;
+        if(!go_kind_is_package_scoped(r->kind)) continue;
+        key = package_name_key(r->module, r->goName);
+        if(!key || !gsmulti_add(&names, key, i)) b->failed = 1;
+        free(key);
+    }
+    for(int i = 0; i < b->n_rows; i++) {
+        struct name_row *r = &b->rows[i];
+        char *name;
+        char *key;
+        if(r->kind != GK_VALUE_CONST
+           || !value_name_taken(b, &names, i, r->goName))
+            continue;
+        name = strdup(r->goName);
+        do {
+            name = go_str_append(name, "Value");
+        } while(value_name_taken(b, &names, i, name));
+        free(r->goName);
+        r->goName = name;
+        key = package_name_key(r->module, name);
+        if(!key || !gsmulti_add(&names, key, i)) b->failed = 1;
+        free(key);
+    }
+    gsmulti_free(&names);
+}
+
 void
 go_emit_name(struct name_bag *b, const char *module,
           char *path, go_kind_e kind, char *rawCid, char *goName) {

@@ -1,0 +1,18 @@
+
+-- OK: Everything is fine
+
+-- Several objects whose types differ only in a constraint, in one object set
+-- and in two: each has descriptors and tables of its own.
+
+Module2218
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+S ::= SEQUENCE { r REAL, t REAL OPTIONAL }
+A CL ::= { { 1 S } | { 2 S (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } | { 3 S (WITH COMPONENTS { ..., t (WITH COMPONENTS { ..., base (10) }) }) } | { 4 S (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (2) }) }) } |
+  { 5 SEQUENCE OF S (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } | { 6 SEQUENCE OF S (WITH COMPONENTS { ..., t (WITH COMPONENTS { ..., base (10) }) }) } | { 7 SEQUENCE OF S } }
+B CL ::= { { 1 S (WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }) } | { 2 S } | { 3 S (WITH COMPONENTS { ..., t (WITH COMPONENTS { ..., base (10) }) }) } }
+Ma ::= SEQUENCE { id CL.&id ({A}), v CL.&Type ({A}{@id}) }
+Mb ::= SEQUENCE { id CL.&id ({B}), v CL.&Type ({B}{@id}) }
+
+END

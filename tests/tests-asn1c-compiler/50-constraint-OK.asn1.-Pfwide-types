@@ -2447,7 +2447,7 @@ static asn_TYPE_member_t asn_MBR_Sequence_view_1[] = {
 		0, 0, /* No default value */
 		.name = "int5-c"
 		},
-	{ ATF_OPTIONAL_ADDITION | ATF_POINTER, 1, offsetof(struct Sequence, null),
+	{ ATF_POINTER, 1, offsetof(struct Sequence, null),
 		.tag = (ASN_TAG_CLASS_UNIVERSAL | (5 << 2)),
 		.tag_mode = 0,
 		.type = &asn_DEF_NULL,

@@ -1,0 +1,26 @@
+
+-- OK: Everything is fine
+
+-- INTEGER values named as identifiers of the generated C code and of the
+-- headers of the runtime and of the C library (KNOWN-ISSUES rows 793, 794).
+
+ModuleConstantNames
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2223 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	m INTEGER ::= 5		-- a member
+	int INTEGER ::= 7	-- a keyword
+	size INTEGER ::= 9	-- a member and a parameter of the runtime
+	maxThings INTEGER ::= 10 -- no identifier of the C code
+	n INTEGER ::= -2147483648 -- a parameter of the runtime, INT_MIN
+	i INTEGER ::= 5000000000  -- the same kind, beyond an int
+	errno INTEGER ::= 3	-- a macro of the C library
+	stdin INTEGER ::= 4	-- the same
+	new INTEGER ::= 6	-- a C++ keyword
+	ber-decode INTEGER ::= 8 -- a function of the runtime
+
+	Consts ::= SEQUENCE { m INTEGER, other INTEGER (0..maxThings) }
+
+END

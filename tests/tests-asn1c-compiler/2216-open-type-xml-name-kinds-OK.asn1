@@ -1,0 +1,32 @@
+
+-- OK: Everything is fine
+
+-- The XML element of an open type value for the kinds of types an object may
+-- give (X.681 14.12, X.680 14.2); the names written before are still read.
+
+Module2216
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Far FROM Module2216b;
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+S ::= SEQUENCE { k INTEGER }
+I ::= INTEGER (0..100)
+XMLthing ::= INTEGER
+Par{INTEGER:n} ::= SEQUENCE { p INTEGER (0..n) }
+My-Type ::= SEQUENCE { k INTEGER }
+Set CL ::= {
+  { 1 S } | { 2 S (WITH COMPONENTS { k (0..5) }) } | { 3 [1] S } | { 4 I (0..5) } | { 5 I } |
+  { 6 XMLthing } | { 7 Far } | { 8 Module2216b.Far (WITH COMPONENTS { k (0..5) }) } |
+  { 9 Par{3} } | { 10 Par{4} } | { 11 INTEGER (0..3) } | { 12 INTEGER (0..4) } |
+  { 13 SEQUENCE OF INTEGER (0..3) } | { 14 SEQUENCE OF INTEGER (0..4) } |
+  { 15 My-Type } | { 16 My-Type (WITH COMPONENTS { k (1) }) },
+  ... }
+M ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+L ::= SEQUENCE OF M
+
+END
+
+Module2216b
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Far ::= SEQUENCE { k INTEGER }
+END

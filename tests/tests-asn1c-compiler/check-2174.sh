@@ -69,8 +69,11 @@ done
 refused "P{X} ::= SEQUENCE OF X
 r P{INTEGER} ::= { 1 }
 T ::= SEQUENCE { m P{BOOLEAN} DEFAULT r }" "$same"
+# identical CHOICE types have value mappings (X.680 C.4.1; row 775)
+accepted "r CHOICE { a INTEGER } ::= a : 1
+T ::= SEQUENCE { m CHOICE { a INTEGER } DEFAULT r }"
 refused "r CHOICE { a INTEGER } ::= a : 1
-T ::= SEQUENCE { m CHOICE { a INTEGER } DEFAULT r }" "$same"
+T ::= SEQUENCE { m CHOICE { a BOOLEAN } DEFAULT r }" "$same"
 refused "r SEQUENCE OF INTEGER (0..9) ::= { 7 }
 T ::= SEQUENCE { m SEQUENCE OF INTEGER (0..5) DEFAULT r }" 'is outside the subtype'
 

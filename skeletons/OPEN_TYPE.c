@@ -525,6 +525,50 @@ open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
 }
 
 
+asn_enc_rval_t
+OPEN_TYPE_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
+                     int ilevel, enum xer_encoder_flags_e flags,
+                     asn_app_consume_bytes_f *cb, void *app_key) {
+    asn_enc_rval_t er = {0, 0, 0};
+    asn_enc_rval_t tmper;
+    const asn_TYPE_member_t *elm;
+    const void *memb_ptr;
+    const char *name;
+    unsigned present;
+
+    if(!sptr) ASN__ENCODE_FAILED;
+    present = CHOICE_variant_get_presence(td, sptr);
+    if(present == 0 || present > td->elements_count) ASN__ENCODE_FAILED;
+    elm = &td->elements[present - 1];
+    /* The element of an unknown value is written as it was received */
+    if(present == td->elements_count
+       && strcmp(elm->type->name, "OPEN_TYPE_raw") == 0)
+        return CHOICE_encode_xer(td, sptr, ilevel, flags, cb, app_key);
+    if(elm->flags & ATF_POINTER) {
+        memb_ptr =
+            *(const void *const *)((const char *)sptr + elm->memb_offset);
+        if(!memb_ptr) ASN__ENCODE_FAILED;
+    } else {
+        memb_ptr = (const void *)((const char *)sptr + elm->memb_offset);
+    }
+
+    /* The XML element of an open type value is named after its type (X.681
+     * 14.12), which is the XML tag of its descriptor: the member's name may
+     * have been made unique for C (S_2) */
+    name = elm->type->xml_tag && *elm->type->xml_tag ? elm->type->xml_tag
+                                                     : elm->name;
+    if(!(flags & XER_F_CANONICAL)) ASN__TEXT_INDENT(1, ilevel);
+    tmper = xer_encode_element(td, sptr, name, elm->type, memb_ptr,
+                               ilevel + 1, flags, cb, app_key);
+    if(tmper.encoded == -1) return tmper;
+    er.encoded += tmper.encoded;
+    if(!(flags & XER_F_CANONICAL)) ASN__TEXT_INDENT(1, ilevel - 1);
+
+    ASN__ENCODED_OK(er);
+cb_failed:
+    ASN__ENCODE_FAILED;
+}
+
 asn_dec_rval_t
 OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,

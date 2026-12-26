@@ -161,14 +161,33 @@ asn1f_value_resolve(arg_t *arg, asn1p_expr_t *expr, const enum asn1p_constraint_
 	return 0;
 }
 
+/*
+ * The names of a braced value mean the module which wrote it (X.680 14.4),
+ * also when the braces are the value of a CHOICE alternative (X.680 29.11).
+ * The module noted by an earlier copy stays.  Inside a CHOICE value it is
+ * noted only when the value leaves that module, so that two values of one
+ * module still compare equal.
+ */
+static void
+_asn1f_note_writer(asn1p_value_t *v, asn1p_module_t *mod,
+		asn1p_module_t *to) {
+	int chosen = 0;
+	while(v && v->type == ATV_CHOICE_IDENTIFIER) {
+		v = v->value.choice_identifier.value;
+		chosen = 1;
+	}
+	if(v && v->type == ATV_UNPARSED && !v->unparsed_module
+	   && (!chosen || mod != to))
+		v->unparsed_module = mod;
+}
+
 static int
 _asn1f_copy_value(arg_t *arg, asn1p_expr_t *to, asn1p_expr_t *from) {
 	asn1p_value_t *v;
 
 	v = asn1p_value_clone(from->value);
 	if(v) {
-		if(v->type == ATV_UNPARSED && !v->unparsed_module)
-			v->unparsed_module = from->module;
+		_asn1f_note_writer(v, from->module, to->module);
 		asn1p_value_free(to->value);
 		to->value = v;
 		DEBUG("Copied value %s from \"%s\" on line %d "

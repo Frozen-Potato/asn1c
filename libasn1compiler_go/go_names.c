@@ -706,6 +706,8 @@ again:
             }
     }
 
+    go_names_rename_values(&bag);
+
     /* pkg-dir collisions were detected during the walk (record_pkg_dir). The
      * rows are already in the bag; nothing more to do here but emit. */
 

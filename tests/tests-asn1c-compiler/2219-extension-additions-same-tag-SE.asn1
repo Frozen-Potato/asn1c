@@ -1,0 +1,12 @@
+
+-- SE: Semantic error expected
+
+-- Two extension additions with one tag (X.680 25.6): the shortcut of the
+-- check for tags in increasing order must not pass this.
+
+Module2219
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+T ::= SEQUENCE { a [0] INTEGER, ..., b [1] INTEGER OPTIONAL, c [1] INTEGER OPTIONAL }
+
+END

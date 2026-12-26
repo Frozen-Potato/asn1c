@@ -7,8 +7,6 @@
  */
 #include "go_names_internal.h"
 
-static char *go_list_suffix(asn1p_expr_t *list, asn1p_expr_t *e);
-
 /* The terminal type of a CHOICE alternative. A reference chases to its
  * terminal assignment. An alternative that refers to a fixed-type class
  * field (`code C.&id ({S})`) has the declared type of the field as its type;
@@ -642,7 +640,7 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
  *   4. if the alternative names still collide, the usual collision error
  *      stays.
  * The result does not depend on member order. Malloc'd. */
-static char *
+char *
 go_list_suffix(asn1p_expr_t *list, asn1p_expr_t *e) {
     char *cid = go_mk_suffix(e);
     char *norm = go_cid_to_go_name(cid);

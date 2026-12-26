@@ -1,0 +1,17 @@
+
+-- OK: Everything is fine
+
+-- One value set given to two parameterized types: the two specializations
+-- have names of their own (refused before with "Name clashes").
+
+Module2217
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Shp ::= SEQUENCE { r INTEGER }
+PSet Shp ::= { WITH COMPONENTS { ..., r (0 | 1) } }
+P{Shp:Vs} ::= SEQUENCE OF Shp (Vs)
+Q{Shp:Vs} ::= SEQUENCE OF Shp (Vs)
+W ::= P{{PSet}}
+X ::= Q{{PSet}}
+
+END

@@ -1,0 +1,24 @@
+
+-- OK: Everything is fine
+
+-- A constraint on a reference to a SEQUENCE with root components after its
+-- second extension marker leaves a REAL component base 10 values only: it is
+-- encoded in base 10 in every syntax (X.680 51.8.9, X.690 8.5.4, X.691 15.1),
+-- KNOWN-ISSUES row 766; C double.
+
+Module2210
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Tq ::= SEQUENCE { a REAL, ..., x INTEGER OPTIONAL, ..., c REAL }
+Tqt ::= Tq (WITH COMPONENTS { ..., a (WITH COMPONENTS { ..., base (10) }), c (WITH COMPONENTS { ..., base (10) }) })
+Tqc ::= Tq (WITH COMPONENTS { ..., c (WITH COMPONENTS { ..., base (10) }) })
+Tqm ::= SEQUENCE { p Tqt, q Tq, r Tq (WITH COMPONENTS { ..., a (WITH COMPONENTS { ..., base (10) }) }) }
+Tqg ::= SEQUENCE { a REAL, ..., [[ g REAL, y INTEGER OPTIONAL ]], ..., c REAL }
+Tqgt ::= Tqg (WITH COMPONENTS { ..., a (WITH COMPONENTS { ..., base (10) }), g (WITH COMPONENTS { ..., base (10) }) })
+Tset ::= SET { a REAL, ..., x INTEGER OPTIONAL, ..., c REAL }
+Tsett ::= Tset (WITH COMPONENTS { ..., a (WITH COMPONENTS { ..., base (10) }), c (WITH COMPONENTS { ..., base (10) }) })
+Tpar{T} ::= SEQUENCE { a T, ..., x INTEGER OPTIONAL, ..., c T }
+Tpt ::= Tpar{REAL} (WITH COMPONENTS { ..., c (WITH COMPONENTS { ..., base (10) }) })
+Tqs ::= SEQUENCE OF Tq (WITH COMPONENTS { ..., a (WITH COMPONENTS { ..., base (10) }) })
+
+END

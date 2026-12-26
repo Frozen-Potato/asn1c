@@ -1,0 +1,26 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 742: "pv{...}" inside braces in the body of a
+-- parameterized object set means the parameterized value of the module of
+-- the body, where the using module defines one of the name too (X.683 9.8
+-- NOTE, X.680 14.4).
+
+ModuleBracedPValue DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS CL, PSet, Lst, Lst2 FROM ModuleBracedPValueOrigin;
+red INTEGER ::= 9
+pv{INTEGER:n} Lst ::= { n, 5 }
+Set CL ::= { PSet{1} }
+PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
+END
+ModuleBracedPValueOrigin DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+Lst ::= SEQUENCE OF INTEGER
+Lst2 ::= SEQUENCE OF Lst
+red INTEGER ::= 7
+pv{INTEGER:n} Lst ::= { n }
+PSet{INTEGER:d} CL ::= {
+ { ID 1 TYPE SEQUENCE { m Lst2 DEFAULT { pv{red} } } } |
+ { ID 2 TYPE SEQUENCE { m SEQUENCE OF Lst DEFAULT { pv{d}, pv { 3 } } } } |
+ { ID 3 TYPE SEQUENCE { m SEQUENCE { a Lst } DEFAULT { a pv{red} } } } }
+END

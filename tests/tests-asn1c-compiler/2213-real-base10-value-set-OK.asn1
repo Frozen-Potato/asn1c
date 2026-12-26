@@ -1,0 +1,36 @@
+
+-- OK: Everything is fine
+
+-- A REAL component limited to base 10 by a value set inside an inner type
+-- constraint, given as a value set parameter (X.683 9.7) or by name (a
+-- contained subtype, X.680 51.3): it is encoded in base 10 (X.690 8.5.4),
+-- KNOWN-ISSUES row 767; C double.
+
+Module2213
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Vshp ::= SEQUENCE { r REAL }
+Vr10 REAL ::= { WITH COMPONENTS { ..., base (10) } }
+Vr2 REAL ::= { WITH COMPONENTS { ..., base (2) } }
+Vpset Vshp ::= { WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) } }
+Va ::= Vshp (WITH COMPONENTS { ..., r (Vr10) })
+Vc ::= SEQUENCE OF Vshp (WITH COMPONENTS { ..., r (Vr10) })
+Vu ::= Vshp (WITH COMPONENTS { ..., r (Vr10 | 0) })
+Vi ::= Vshp (WITH COMPONENTS { ..., r (Vr10 ^ (0..100)) })
+Vinc ::= Vshp (WITH COMPONENTS { ..., r (INCLUDES Vr10) })
+Vn ::= Vshp (WITH COMPONENTS { ..., r (Vr2) })
+P1{REAL:Set} ::= Vshp (WITH COMPONENTS { ..., r (Set) })
+P2{REAL:Set} ::= SEQUENCE { s Vshp (WITH COMPONENTS { ..., r (Set) }) }
+P3{REAL:Set} ::= SEQUENCE { r REAL } (WITH COMPONENTS { r (Set) })
+P4{REAL:Set} ::= SEQUENCE { s SEQUENCE { r REAL } } (WITH COMPONENTS { s (WITH COMPONENTS { r (Set) }) })
+P5{Vshp:Set} ::= SEQUENCE { s SEQUENCE { t Vshp } (WITH COMPONENTS { t (Set) }) }
+P6{Vshp:Set} ::= SEQUENCE OF Vshp (Set)
+W1 ::= P1{{WITH COMPONENTS { ..., base (10) }}}
+W2 ::= P2{{WITH COMPONENTS { ..., base (10) }}}
+W3 ::= P3{{WITH COMPONENTS { ..., base (10) }}}
+W4 ::= P4{{WITH COMPONENTS { ..., base (10) }}}
+W5 ::= P5{{WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }}}
+W6 ::= P6{{WITH COMPONENTS { ..., r (WITH COMPONENTS { ..., base (10) }) }}}
+W7 ::= P1{{Vr10}}
+
+END

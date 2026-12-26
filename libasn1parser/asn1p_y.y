@@ -70,6 +70,8 @@ static int wsyntx_reserved_word(const char *word);
 
 static asn1p_module_t *currentModule;
 static asn1p_ref_t *qualified_class_field(char *mod, char *cls, asn1p_ref_t *fields);
+static asn1p_value_t *external_pvalue(int line, asn1p_module_t *module,
+		char *mod, char *name, asn1p_expr_t *actuals);
 #define	NEW_EXPR()	(asn1p_expr_new(yylineno, currentModule))
 
 extern int asn1p_name_line(const char *);
@@ -2205,6 +2207,18 @@ DefinedValue:
 		free($1);
 		free($3);
 	}
+	/*
+	 * ParameterizedValue (X.683 9.2) named by an ExternalValueReference:
+	 * M.p{ ActualParameterList }
+	 */
+	| TOK_typereference '.' Identifier '{' ActualParameterList '}' {
+		$$ = external_pvalue(yylineno, currentModule, $1, $3, $5);
+		checkmem($$);
+	}
+	| TOK_capitalreference '.' Identifier '{' ActualParameterList '}' {
+		$$ = external_pvalue(yylineno, currentModule, $1, $3, $5);
+		checkmem($$);
+	}
 	;
 
 
@@ -3241,6 +3255,23 @@ IdentifierAsValue:
 
 %%
 
+
+/* M.p{ actuals }: takes over mod, name and the list */
+static asn1p_value_t *
+external_pvalue(int line, asn1p_module_t *module, char *mod, char *name,
+		asn1p_expr_t *actuals) {
+	asn1p_ref_t *ref = asn1p_ref_new(line, module);
+	asn1p_value_t *v;
+	if(!ref || asn1p_ref_add_component(ref, mod, RLT_UNKNOWN)
+	   || asn1p_ref_add_component(ref, name, RLT_lowercase))
+		return NULL;
+	v = asn1p_value_fromref(ref, 0);
+	if(!v) return NULL;
+	v->pspecs = actuals;
+	free(mod);
+	free(name);
+	return v;
+}
 
 /*
  * M.CL.&f1.&f2: the reference CL.&f1.&f2 of the class of the module M.

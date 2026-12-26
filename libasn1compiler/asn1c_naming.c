@@ -3,6 +3,8 @@
 #include "asn1c_misc.h"
 #include <asn1_buffer.h>
 #include <genhash.h>
+#include <stdarg.h>
+#include <asn1fix_export.h>
 
 struct intl_name {
     asn1p_expr_t *expr;
@@ -15,6 +17,7 @@ genhash_t *used_names_hash;
 
 static struct c_names c_name_impl2(arg_t *arg, asn1p_expr_t *expr,
                                    int avoid_keywords, int register_names);
+static void val_destroy(void);
 
 static void
 name_entry_destroy(void *np) {
@@ -113,6 +116,7 @@ c_name_clash_finder_destroy() {
     genhash_destroy(used_names_hash);
     used_names_hash = NULL;
     ord_destroy();
+    val_destroy();
 }
 
 static char *
@@ -122,14 +126,31 @@ ord_xstrdup(const char *s) {
     return r;
 }
 
+/* An allocated string of any length */
+static char *
+ord_format(const char *fmt, ...) {
+    va_list ap;
+    int n;
+    char *s;
+
+    va_start(ap, fmt);
+    n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    assert(n >= 0);
+    s = malloc((size_t)n + 1);
+    assert(s);
+    va_start(ap, fmt);
+    vsnprintf(s, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    return s;
+}
+
 static char *
 ord_owner_token(const asn1p_expr_t *e) {
-    char buf[600];
-    snprintf(buf, sizeof(buf), "%s.%s.%d.%d",
-             e->module ? e->module->ModuleName : "",
-             e->Identifier ? e->Identifier : "",
-             e->spec_index, e->_lineno);
-    return ord_xstrdup(buf);
+    return ord_format("%s.%s.%d.%d",
+                      e->module ? e->module->ModuleName : "",
+                      e->Identifier ? e->Identifier : "",
+                      e->spec_index, e->_lineno);
 }
 
 /* The suffixes of the names that the generator writes for a type X */
@@ -171,7 +192,6 @@ ord_fixed(const char *name, const char *owner, asn1p_expr_t *expr) {
 static void
 ord_fixed_type_names(const char *id, const char *owner, asn1p_expr_t *expr,
                      int typedef_too, int functions, int oer, int per) {
-    char buf[600];
     int i;
     for(i = 0; ord_type_suffixes[i]; i++) {
         const char *sfx = ord_type_suffixes[i];
@@ -183,8 +203,11 @@ ord_fixed_type_names(const char *id, const char *owner, asn1p_expr_t *expr,
             if((strstr(sfx, "_uper") || strstr(sfx, "_aper")) && !per)
                 continue;
         }
-        snprintf(buf, sizeof(buf), "%s_%s", id, sfx);
-        ord_fixed(buf, owner, expr);
+        {
+            char *name = ord_format("%s_%s", id, sfx);
+            ord_fixed(name, owner, expr);
+            free(name);
+        }
     }
 }
 
@@ -197,7 +220,7 @@ ord_fixed_type_names(const char *id, const char *owner, asn1p_expr_t *expr,
 static void
 ord_register_owner(arg_t *arg, asn1p_expr_t *expr, int top_level) {
     char *tok = ord_owner_token(expr);
-    char buf[600];
+    char *name;
     struct c_names ns;
     arg_t tmp = *arg;
 
@@ -232,12 +255,14 @@ ord_register_owner(arg_t *arg, asn1p_expr_t *expr, int top_level) {
     tmp.expr = expr;
     tmp.embed = !top_level;
     ns = c_name_impl2(&tmp, expr, 0, 0);
-    snprintf(buf, sizeof(buf), "%s%s", asn1c_prefix(), ns.members_name);
-    ord_fixed(buf, tok, expr);
+    name = ord_format("%s%s", asn1c_prefix(), ns.members_name);
+    ord_fixed(name, tok, expr);
+    free(name);
     if(expr->expr_type == ASN_CONSTR_CHOICE) {
         /* typedef enum X_PR { X_PR_NOTHING, ... } X_PR; */
-        snprintf(buf, sizeof(buf), "%s", ns.presence_name);
-        ord_fixed(buf, tok, expr);
+        name = ord_format("%s", ns.presence_name);
+        ord_fixed(name, tok, expr);
+        free(name);
     }
     free(tok);
 }
@@ -278,17 +303,18 @@ ord_prepass(arg_t *arg) {
         base = c_name_impl2(&tmp, e, 0, 0).base_name;
         basecopy = ord_xstrdup(base);
         TQ_FOR(v, &(e->members), next) {
-            char raw[600];
+            char *raw;
             if(e->expr_type == ASN_CONSTR_CHOICE) {
                 if(v->expr_type == A1TC_EXTENSIBLE || !v->Identifier) continue;
-                snprintf(raw, sizeof(raw), "%s%s_PR_%s", asn1c_prefix(),
-                         basecopy, asn1c_make_identifier(0, v, 0));
+                raw = ord_format("%s%s_PR_%s", asn1c_prefix(),
+                                 basecopy, asn1c_make_identifier(0, v, 0));
             } else {
                 if(v->expr_type != A1TC_UNIVERVAL || !v->Identifier) continue;
-                snprintf(raw, sizeof(raw), "%s%s_%s", asn1c_prefix(),
-                         basecopy, asn1c_make_identifier(0, v, 0));
+                raw = ord_format("%s%s_%s", asn1c_prefix(),
+                                 basecopy, asn1c_make_identifier(0, v, 0));
             }
             (void)ord_final_name(&tmp, e, basecopy, raw, 1);
+            free(raw);
         }
         free(basecopy);
     }
@@ -379,6 +405,301 @@ ord_name(arg_t *arg, const char *base, const char *raw) {
     }
     r = ord_final_name(arg, owner, base, raw, top_level);
     return r;
+}
+
+/*
+ * The macro of a value x of a type T is T_x, and a macro takes the place of
+ * every other identifier of its spelling: an enumerator, a struct or enum
+ * tag, a typedef, a function, the macro of another value. Where that would
+ * break or change the meaning of one of them the macro gets trailing '_';
+ * the other name stays. A macro which stands for the number of the
+ * enumerator of its own type that it hides is left alone, and so is one
+ * named like a function of its own type (declared before the macro).
+ */
+struct val_use {
+    const asn1p_expr_t *type;   /* values of this type only may be named so */
+    int any_value;              /* a function of the type: any number */
+    int bare;                   /* a macro without a cast */
+    asn1c_integer_t value;
+    /* for the message about a renamed macro */
+    int what;                   /* VAL_ENUMERATOR, VAL_DECLARATION */
+    asn1c_integer_t enumerator;
+};
+
+/* the name is an enumerator, named number or named bit; or one whose
+ * declaration the macro would break */
+#define VAL_ENUMERATOR  1
+#define VAL_DECLARATION 2
+
+static genhash_t *val_taken;  /* name -> struct val_use */
+static genhash_t *val_bare;   /* type -> (void *)1 cast, (void *)2 bare */
+static genhash_t *val_names;  /* value expression -> its macro name;
+                                 outlives the finder */
+
+static void
+val_destroy(void) {
+    if(val_taken) genhash_destroy(val_taken);
+    val_taken = NULL;
+}
+
+/* `type` is NULL for a name which no macro may have */
+static void
+val_take(const char *name, const asn1p_expr_t *type, int any_value,
+         asn1c_integer_t value, int bare, int what) {
+    struct val_use *u = genhash_get(val_taken, name);
+    if(u) {
+        u->what |= what;
+        if(what == VAL_ENUMERATOR) u->enumerator = value;
+        if(u->type != type || u->any_value || any_value || u->value != value)
+            u->type = NULL;
+        return;
+    }
+    u = calloc(1, sizeof(*u));
+    assert(u);
+    u->type = type;
+    u->any_value = any_value;
+    u->value = value;
+    u->bare = bare;
+    u->what = what;
+    u->enumerator = value;
+    if(genhash_add(val_taken, ord_xstrdup(name), u) != 0) assert(0);
+}
+
+/*
+ * Is the macro of a value of `type` without a cast, the C type being
+ * INTEGER_t or ENUMERATED_t? Kept by type: asn1c_type_fits_long() reads all
+ * the named numbers, which is too slow to do for each of their values.
+ */
+int
+c_value_macro_is_bare(arg_t *arg, asn1p_expr_t *type) {
+    void *known;
+    arg_t tmp = *arg;
+    int bare;
+
+    if(!val_bare) {
+        val_bare = genhash_new(cmpf_void, hashf_void, NULL, NULL);
+        assert(val_bare);
+    }
+    known = genhash_get(val_bare, type);
+    if(known) return known == (void *)2;
+    tmp.expr = type;
+    bare = asn1c_type_fits_long(&tmp, type) == FL_NOTFIT;
+    if(genhash_add(val_bare, type, (void *)(bare ? (size_t)2 : (size_t)1)) != 0)
+        assert(0);
+    return bare;
+}
+
+/* The names that the types of the modules give to the C code */
+static void
+val_take_type_names(arg_t *arg, asn1p_expr_t *e) {
+    char *tok = ord_owner_token(e);
+    char *id = ord_xstrdup(asn1c_make_identifier(AMI_USE_PREFIX, e, 0));
+    char *base;
+    char *name;
+    struct c_names ns;
+    arg_t tmp = *arg;
+    asn1p_expr_t *v;
+    int i;
+    int has_named = 0;
+
+    tmp.expr = e;
+    tmp.embed = 0;
+    tmp.ns = asn1_namespace_new_from_module(e->module, 1);
+    ns = c_name_impl2(&tmp, e, 0, 0);
+    base = ord_xstrdup(ns.base_name);
+    name = ord_format("%s%s", asn1c_prefix(), ns.members_name);
+    val_take(name, NULL, 0, 0, 0, VAL_DECLARATION);
+    free(name);
+    if(e->expr_type == ASN_CONSTR_CHOICE) {
+        val_take(ns.presence_name, NULL, 0, 0, 0, VAL_DECLARATION);
+        name = ord_format("%s_PR_NOTHING", ns.base_name);
+        val_take(name, NULL, 0, 0, 0, VAL_DECLARATION);
+        free(name);
+    }
+
+    for(i = 0; ord_type_suffixes[i]; i++) {
+        const char *sfx = ord_type_suffixes[i];
+        if(strstr(sfx, "_oer") && !(arg->flags & A1C_GEN_OER)) continue;
+        if((strstr(sfx, "_uper") || strstr(sfx, "_aper"))
+           && !(arg->flags & A1C_GEN_PER)) continue;
+        name = ord_format("%s_%s", id, sfx);
+        if(strcmp(sfx, "t") == 0)
+            val_take(name, NULL, 0, 0, 0, VAL_DECLARATION);
+        else
+            val_take(name, e, 1, 0, 0, VAL_DECLARATION);
+        free(name);
+    }
+
+    if(e->expr_type == ASN_BASIC_ENUMERATED
+       || e->expr_type == ASN_BASIC_INTEGER
+       || e->expr_type == ASN_BASIC_BIT_STRING
+       || e->expr_type == ASN_CONSTR_CHOICE) {
+        TQ_FOR(v, &(e->members), next) {
+            char *raw;
+            const char *final;
+            char *key;
+            if(!v->Identifier) continue;
+            if(e->expr_type == ASN_CONSTR_CHOICE) {
+                if(v->expr_type == A1TC_EXTENSIBLE) continue;
+                raw = ord_format("%s%s_PR_%s", asn1c_prefix(),
+                                 base, asn1c_make_identifier(0, v, 0));
+            } else {
+                if(v->expr_type != A1TC_UNIVERVAL) continue;
+                has_named = 1;
+                /* a number beyond the C constants has no enumerator
+                 * (value_fits_c_enum() of asn1c_C.c) */
+                if(e->expr_type != ASN_BASIC_ENUMERATED
+                   && sizeof(v->value->value.v_integer) > 8
+                   && (v->value->value.v_integer < 0
+                       ? v->value->value.v_integer
+                             < (asn1c_integer_t)(-9223372036854775807LL - 1)
+                       : v->value->value.v_integer
+                             > (asn1c_integer_t)18446744073709551615ULL))
+                    continue;
+                raw = ord_format("%s%s_%s", asn1c_prefix(),
+                                 base, asn1c_make_identifier(0, v, 0));
+            }
+            key = ord_format("%s|%s", tok, raw);
+            final = genhash_get(ord_decided, key);
+            free(key);
+            if(!final) final = raw;
+            if(e->expr_type == ASN_CONSTR_CHOICE)
+                val_take(final, NULL, 0, 0, 0, 0);
+            else
+                val_take(final, e, 0, v->value->value.v_integer, 0,
+                         VAL_ENUMERATOR);
+            free(raw);
+        }
+    }
+
+    /* the tag: struct X { } and enum X { } */
+    if((e->expr_type & ASN_CONSTR_MASK) || has_named) {
+        name = ord_format("%s%s", asn1c_prefix(), base);
+        val_take(name, NULL, 0, 0, 0, VAL_DECLARATION);
+        free(name);
+    }
+
+    asn1_namespace_free(tmp.ns);
+    free(base);
+    free(id);
+    free(tok);
+}
+
+/* The type of the macro of `v`, NULL if `v` has none */
+static asn1p_expr_t *
+val_type_of(arg_t *arg, asn1p_expr_t *v) {
+    asn1p_expr_t *type;
+
+    if(v->meta_type != AMT_VALUE || v->expr_type != A1TC_REFERENCE
+       || v->lhs_params || !v->Identifier || !v->value
+       || (v->_mark & TM_STD_UNUSED))
+        return NULL;
+    type = WITH_MODULE_NAMESPACE(v->module, ns,
+            asn1f_lookup_symbol_ex(arg->asn, ns, v, v->reference));
+    if(!type || (type->expr_type != ASN_BASIC_INTEGER
+                 && type->expr_type != ASN_BASIC_ENUMERATED))
+        return NULL;
+    return type;
+}
+
+static const char *
+val_decide(arg_t *arg, asn1p_expr_t *v, asn1p_expr_t *type) {
+    char *tid = ord_xstrdup(asn1c_make_identifier(AMI_USE_PREFIX, type, 0));
+    const char *vid = asn1c_make_identifier(AMI_CHECK_RESERVED, v, 0);
+    const char *tail = asn1c_value_name_tail(vid, type, arg->flags);
+    size_t size = strlen(tid) + strlen(vid) + strlen(tail) + 2;
+    char *name = malloc(size);
+    asn1c_integer_t number = v->value->value.v_integer;
+    int bare;
+    /* The name as it was before: did it take the place of a number? */
+    char *old_name;
+    int other_number;
+
+    assert(name);
+    snprintf(name, size, "%s_%s%s", tid, vid, tail);
+    free(tid);
+
+    bare = c_value_macro_is_bare(arg, type);
+
+    old_name = ord_xstrdup(name);
+    {
+        const struct val_use *u = genhash_get(val_taken, name);
+        other_number = u && u->what == VAL_ENUMERATOR
+                       && u->enumerator != number;
+    }
+
+    for(;;) {
+        struct val_use *u = genhash_get(val_taken, name);
+        size_t len;
+        char *bigger;
+        if(!u) break;
+        if(u->value == number || u->any_value) {
+            if(u->type == type) break;
+            /* two macros with one body are no redefinition */
+            if(u->type && u->bare && bare) break;
+        }
+        len = strlen(name);
+        bigger = malloc(len + 2);
+        assert(bigger);
+        memcpy(bigger, name, len);
+        strcpy(bigger + len, "_");
+        free(name);
+        name = bigger;
+    }
+    val_take(name, type, 0, number, bare, 0);
+    if(other_number && strcmp(name, old_name) != 0)
+        WARNING("Value \"%s\" at line %d of module %s: its macro is %s, "
+                "no longer %s, which is an enumerator, named number or "
+                "named bit with another number",
+                v->Identifier, v->_lineno, v->module->ModuleName,
+                name, old_name);
+    free(old_name);
+
+    if(!val_names) {
+        val_names = genhash_new(cmpf_void, hashf_void, NULL, NULL);
+        assert(val_names);
+    }
+    if(genhash_add(val_names, v, name) != 0) assert(0);
+    return name;
+}
+
+/* Name the macros of all values, in the order of the modules */
+static void
+val_prepass(arg_t *arg) {
+    asn1p_module_t *mod;
+    asn1p_expr_t *e, *type;
+
+    val_taken = genhash_new(cmpf_string, hashf_string, free,
+                            ord_ent_free_value);
+    assert(val_taken);
+    if(!ord_prepass_done) ord_prepass(arg);
+    if(!arg->asn) return;
+    TQ_FOR(mod, &arg->asn->modules, mod_next)
+    TQ_FOR(e, &mod->members, next) {
+        if(e->meta_type != AMT_TYPE || e->lhs_params || !e->Identifier
+           || (e->_mark & TM_STD_UNUSED))
+            continue;
+        val_take_type_names(arg, e);
+    }
+    TQ_FOR(mod, &arg->asn->modules, mod_next)
+    TQ_FOR(e, &mod->members, next) {
+        type = val_type_of(arg, e);
+        if(type) (void)val_decide(arg, e, type);
+    }
+}
+
+const char *
+c_value_macro_name_of(const asn1p_expr_t *value) {
+    return val_names ? genhash_get(val_names, value) : NULL;
+}
+
+const char *
+c_value_macro_name(arg_t *arg, asn1p_expr_t *type) {
+    const char *name;
+
+    if(!val_taken) val_prepass(arg);
+    name = c_value_macro_name_of(arg->expr);
+    return name ? name : val_decide(arg, arg->expr, type);
 }
 
 /*

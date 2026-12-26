@@ -314,6 +314,14 @@ bv_user(arg_t *arg) {
 	return arg->expr->module ? arg->expr->module : arg->mod;
 }
 
+static int
+bv_group_a(asn1p_expr_type_e t) {
+	return t == ASN_STRING_UTF8String || t == ASN_STRING_NumericString
+	    || t == ASN_STRING_PrintableString || t == ASN_STRING_IA5String
+	    || t == ASN_STRING_VisibleString || t == ASN_STRING_ISO646String
+	    || t == ASN_STRING_UniversalString || t == ASN_STRING_BMPString;
+}
+
 /* The notation of the value (name) of the module (mod), for the type */
 static int
 bv_render_name(arg_t *arg, asn1p_module_t *mod, const char *name,
@@ -324,14 +332,19 @@ bv_render_name(arg_t *arg, asn1p_module_t *mod, const char *name,
 	if(!vterm || depth > BV_MAX_DEPTH) return -1;
 	/*
 	 * A value of another type is not one the generator takes, nor one of
-	 * another constructed type, even of the same notation
+	 * a constructed or ENUMERATED type which is not identical (X.680
+	 * C.4.1).  Character strings of group A map to one another (C.5).
 	 */
 	if(vterm->expr_type != term->expr_type
-	   || ((term->expr_type == ASN_CONSTR_SEQUENCE
-		|| term->expr_type == ASN_CONSTR_SET
-		|| term->expr_type == ASN_CONSTR_SEQUENCE_OF
-		|| term->expr_type == ASN_CONSTR_SET_OF
-		|| term->expr_type == ASN_CONSTR_CHOICE) && vterm != term))
+	   && !(bv_group_a(vterm->expr_type) && bv_group_a(term->expr_type)))
+		return -1;
+	if((term->expr_type == ASN_CONSTR_SEQUENCE
+	    || term->expr_type == ASN_CONSTR_SET
+	    || term->expr_type == ASN_CONSTR_SEQUENCE_OF
+	    || term->expr_type == ASN_CONSTR_SET_OF
+	    || term->expr_type == ASN_CONSTR_CHOICE
+	    || term->expr_type == ASN_BASIC_ENUMERATED)
+	   && vterm != term && !asn1f_identical_types(arg, term, vterm))
 		return -1;
 	return bv_render_value(arg, v->value, v, term, v->module, depth + 1,
 			       out);
@@ -458,13 +471,10 @@ bv_reference(arg_t *arg, asn1p_expr_t *term, const char *name,
 	     bv_text_t *out) {
 	bv_text_t body = { NULL, 0 }, user = { NULL, 0 };
 
-	/*
-	 * X.680 19.12, 20.11. A value reference of an ENUMERATED type is not
-	 * taken inside a constructed DEFAULT by the generator (in one module
-	 * either): left as written.
-	 */
-	if(term->expr_type == ASN_BASIC_ENUMERATED
-	   || (term->expr_type == ASN_BASIC_INTEGER && bv_member(term, name))
+	/* X.680 19.12, 20.11: an identifier of the type stays one */
+	if(((term->expr_type == ASN_BASIC_INTEGER
+	     || term->expr_type == ASN_BASIC_ENUMERATED)
+	    && bv_member(term, name))
 	   || !mod || bv_render_name(arg, mod, name, term, depth, &body)) {
 		bv_puts(out, name);
 	} else if(dm) {
