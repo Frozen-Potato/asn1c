@@ -593,7 +593,7 @@ Levels ::= SEQUENCE {
 
 C1320 ::= CLASS {
     &id	 INTEGER (0..255) UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { ID &id TYPE &Type }
 
 

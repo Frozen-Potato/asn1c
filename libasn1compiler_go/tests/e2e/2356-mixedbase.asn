@@ -1,0 +1,48 @@
+
+-- OK: Everything is fine
+
+-- isoIdentifiedOrganization.org.dod.internet.private.enterprise
+-- .spelio.software.asn1c.test
+-- (1.3.6.1.4.1.9363.1.5.1.2356)
+
+-- A REAL whose single values are base 10 and base 2 values, `(1.5 | z)`,
+-- is held as a double: the values which only a base 10 value of the set has
+-- are written in base 10 (KNOWN-ISSUES row 594).
+
+ModuleMixedBase DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+z REAL ::= { mantissa 5, base 2, exponent -3 }		-- 0.625
+nz REAL ::= { mantissa -5, base 2, exponent -3 }
+w REAL ::= { mantissa 3, base 2, exponent -1 }		-- 1.5 in base 2
+
+MixA ::= REAL (1.5 | z)
+MixAlias ::= MixA
+MixSerial ::= MixA (1.5 | z)
+MixList ::= REAL (1.5 | 0.1 | -2.5 | 0 | PLUS-INFINITY | nz)
+-- 1.5 in both bases: left in base 2
+MixSame ::= REAL (1.5 | w)
+
+MixPlain ::= REAL
+MixMembers ::= SEQUENCE {
+	a MixA,
+	b MixA (1.5 | z),
+	c MixPlain (1.5 | z),
+	d REAL (1.5 | z) DEFAULT 1.5
+}
+MixOf ::= SEQUENCE OF REAL (1.5 | z)
+MixParam{REAL:x} ::= SEQUENCE { v REAL (1.5 | x) }
+MixActual ::= MixParam{z}
+
+MixPair ::= SEQUENCE { r REAL, s REAL }
+MixInner ::= SEQUENCE { w MixPair (WITH COMPONENTS { ..., r (MixA) }) }
+
+MIXCL ::= CLASS { &id INTEGER UNIQUE, &r REAL (1.5 | z), &Type }
+	WITH SYNTAX { &id &r &Type }
+MixSet MIXCL ::= { {1 1.5 REAL (1.5 | z)} | {2 z MixA} }
+MixOpen ::= SEQUENCE {
+	id MIXCL.&id ({MixSet}),
+	v MIXCL.&Type ({MixSet}{@id})
+}
+MixField ::= SEQUENCE { r MIXCL.&r }
+
+END

@@ -1,0 +1,17 @@
+-- OK: Everything is fine
+
+-- EXTENSIBILITY IMPLIED inserts "..." in every type of the module which may
+-- have one (X.680 13.4), an ENUMERATED too: PER sends it as an
+-- extensible type, OER octets do not change (X.696 11.5).
+
+ModuleImpliedEnum2373 DEFINITIONS AUTOMATIC TAGS EXTENSIBILITY IMPLIED ::=
+BEGIN
+
+	E ::= ENUMERATED { r, s }
+	T ::= SEQUENCE {
+		e E,
+		i ENUMERATED { m, n },
+		l SEQUENCE OF ENUMERATED { t, u }
+	}
+
+END

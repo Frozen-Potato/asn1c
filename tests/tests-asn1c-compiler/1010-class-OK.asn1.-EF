@@ -19,7 +19,7 @@ CP1010 ::= CQ1010
 
 CE1010 ::= CLASS {
     &v	 Color1010 UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 CA1010 ::= CE1010

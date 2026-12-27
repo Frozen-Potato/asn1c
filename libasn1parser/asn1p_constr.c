@@ -56,6 +56,7 @@ int asn1p_constraint_compare(const asn1p_constraint_t *a,
 	 * T{INTEGER (0..3)} of a parameterized type are not the same one.
 	 */
 	if(a->presence != b->presence
+	   || a->_table_values != b->_table_values
 	   || constraint_value_compare(a->containedSubtype, b->containedSubtype)
 	   || constraint_value_compare(a->value, b->value)
 	   || constraint_value_compare(a->encoding, b->encoding)
@@ -97,6 +98,7 @@ asn1p_constraint_free(asn1p_constraint_t *ct) {
 		asn1p_value_free(ct->encoding);
 		asn1p_value_free(ct->range_start);
 		asn1p_value_free(ct->range_stop);
+		asn1p_value_free(ct->written);
 
 		if(ct->elements) {
 			while(ct->el_count--) {
@@ -135,6 +137,8 @@ asn1p_constraint_clone_with_resolver(asn1p_constraint_t *src,
 		clone->type = src->type;
 		clone->presence = src->presence;
 		clone->_contained_subtype = src->_contained_subtype;
+		clone->_table_values = src->_table_values;
+		CLONE(written,		asn1p_value_clone_with_resolver);
 		CLONE(containedSubtype,	asn1p_value_clone_with_resolver);
 		CLONE(value,		asn1p_value_clone_with_resolver);
 		CLONE(encoding,		asn1p_value_clone_with_resolver);

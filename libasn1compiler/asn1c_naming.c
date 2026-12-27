@@ -822,6 +822,34 @@ construct_base_name(abuf *buf, asn1p_expr_t *expr, int compound_names,
     return buf;
 }
 
+/*
+ * The alternatives of open types which are named as with -fcompound-names,
+ * with all that is written in them; see asn1c_name_as_compound().
+ */
+static const asn1p_expr_t **compound_alts;
+static size_t compound_alt_count;
+static size_t compound_alt_size;
+
+size_t
+asn1c_compound_alts(void) {
+    return compound_alt_count;
+}
+
+void
+asn1c_compound_alts_drop(size_t count) {
+    compound_alt_count = count;
+}
+
+static int
+in_compound_alt(const asn1p_expr_t *expr) {
+    size_t i;
+    if(!compound_alt_count) return 0;
+    for(; expr; expr = expr->parent_expr)
+        for(i = 0; i < compound_alt_count; i++)
+            if(compound_alts[i] == expr) return 1;
+    return 0;
+}
+
 static struct c_names
 c_name_impl2(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords,
              int register_names) {
@@ -869,7 +897,7 @@ c_name_impl2(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords,
              asn1c_type_name(arg, expr, TNF_CONSTYPE));
 
 
-    if((arg->flags & A1C_COMPOUND_NAMES)) {
+    if((arg->flags & A1C_COMPOUND_NAMES) || in_compound_alt(expr)) {
         if((expr_type & ASN_CONSTR_MASK)
            || expr_type == ASN_BASIC_ENUMERATED
            || ((expr_type == ASN_BASIC_INTEGER
@@ -986,6 +1014,39 @@ c_name_impl(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords) {
 struct c_names
 c_type_names(arg_t *arg) {
     return c_name_impl2(arg, arg->expr, 1, 0);
+}
+
+/*
+ * The type written in an object is an alternative of every open type which
+ * is selected through the set, and without -fcompound-names all of them
+ * would declare one C type name (the module was refused). `alt` is one
+ * which is about to be written: if its name is declared already, it is
+ * named as with -fcompound-names. The first keeps its names.
+ */
+void
+asn1c_name_as_compound(arg_t *arg, asn1p_expr_t *alt) {
+    arg_t tmp = *arg;
+    struct intl_name *n;
+
+    if((arg->flags & A1C_COMPOUND_NAMES) || (alt->_mark & TM_NAMEGIVEN)
+       || alt->meta_type != AMT_TYPE
+       || !((alt->expr_type & ASN_CONSTR_MASK)
+            || alt->expr_type == ASN_BASIC_ENUMERATED
+            || TQ_FIRST(&alt->members)))
+        return;
+    tmp.expr = alt;
+    n = genhash_get(used_names_hash,
+                    c_name_impl2(&tmp, alt, 1, 0).full_name);
+    if(!n || n->expr == alt) return;
+    if(compound_alt_count == compound_alt_size) {
+        size_t size = compound_alt_size ? compound_alt_size * 2 : 8;
+        const asn1p_expr_t **p =
+            realloc(compound_alts, size * sizeof(*p));
+        if(!p) return;
+        compound_alts = p;
+        compound_alt_size = size;
+    }
+    compound_alts[compound_alt_count++] = alt;
 }
 
 struct c_names

@@ -13,6 +13,37 @@ enum_val_in(const asn1c_integer_t *arr, int n, asn1c_integer_t v) {
 }
 
 /*
+ * EXTENSIBILITY IMPLIED is the insertion of "..." in every type of the module
+ * for which one is permitted, at the last position where it may be written
+ * (X.680 13.4): for an ENUMERATED without one, after its last item (20.1).
+ */
+static int
+add_implied_marker(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *v;
+
+	if(!(asn1p_expr_module_flags(expr,
+			expr->module ? expr->module : arg->mod)
+		& MSF_EXTENSIBILITY_IMPLIED))
+		return 0;
+	if(!TQ_FIRST(&(expr->members)))
+		return 0;
+	TQ_FOR(v, &(expr->members), next)
+		if(v->expr_type == A1TC_EXTENSIBLE)
+			return 0;
+	v = asn1p_expr_new(expr->_lineno, expr->module);
+	if(!v) return -1;
+	v->Identifier = strdup("...");
+	v->expr_type = A1TC_EXTENSIBLE;
+	v->meta_type = AMT_TYPE;
+	if(!v->Identifier) {
+		asn1p_expr_free(v);
+		return -1;
+	}
+	asn1p_expr_add(expr, v);
+	return 0;
+}
+
+/*
  * Check the validity of an enumeration.
  */
 int
@@ -40,6 +71,9 @@ asn1f_fix_enum(arg_t *arg) {
 		return 0;	/* Just ignore it */
 
 	DEBUG("(%s)", expr->Identifier);
+
+	if(add_implied_marker(arg, expr))
+		return -1;
 
 	used_vals = (asn1c_integer_t *) malloc(sizeof(asn1c_integer_t) * used_vals_sz);
 	if (!used_vals) {

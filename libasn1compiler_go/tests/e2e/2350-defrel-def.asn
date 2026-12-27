@@ -1,0 +1,11 @@
+-- The class, the set and the defined types of 2350-defrel.asn
+ModuleDefRelDef DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+DREL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+DRelSet DREL ::= { {1 BOOLEAN} | {2 IA5String} | {3 DRelSeq}, ... }
+DRelSeq ::= SEQUENCE { a INTEGER }
+DRelVal ::= DREL.&Type ({DRelSet})
+DRelChain ::= DRelMid ({DRelSet})
+DRelMid ::= DRelVal
+DRelIdt ::= DREL.&id
+END

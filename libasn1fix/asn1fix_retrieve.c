@@ -360,7 +360,10 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
              * Do a direct symbol search in the given module.
              */
             ref_tc = asn1f_lookup_in_module(ns_el->u.space.module, identifier);
-            if(ref_tc) {
+            /* An identifier of an ENUMERATED is no reference (X.680 12.3,
+             * 20): it does not hide an imported object */
+            if(ref_tc && !(asn1f_looking_for_object
+                           && ref_tc->expr_type == A1TC_UNIVERVAL)) {
                 /* "obj.&Type", not yet replaced */
                 if(asn1f_resolve_object_field_of(arg, ns_el->u.space.module,
                                                  ref_tc)) {
@@ -480,6 +483,8 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
 	return NULL;
 }
 
+
+int asn1f_looking_for_object;
 
 asn1p_expr_t *
 asn1f_lookup_symbol(arg_t *arg, asn1p_expr_t *rhs_pspecs,

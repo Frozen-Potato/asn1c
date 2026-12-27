@@ -100,7 +100,23 @@ asn1f_printable_value(asn1p_value_t *v) {
 	case ATV_UNPARSED:
 		/* Buffer is guaranteed to be null-terminated */
 		assert(v->value.string.buf[v->value.string.size] == '\0');
-		return (char *)v->value.string.buf;
+		{
+			/* an object's text, without its ASN1F_DEFAULTS */
+			const char *t = (const char *)v->value.string.buf;
+			const char *end;
+			if(t[0] == '{' && !strncmp(t + 1, ASN1F_DEFAULTS,
+						   strlen(ASN1F_DEFAULTS))
+			   && (end = strstr(t, "*/"))) {
+				static char *shown;
+				free(shown);
+				shown = malloc(strlen(end + 2) + 2);
+				if(shown) {
+					sprintf(shown, "{%s", end + 2);
+					return shown;
+				}
+			}
+			return t;
+		}
 	case ATV_TYPE:
 		return "<Type>";
 	case ATV_BITVECTOR:

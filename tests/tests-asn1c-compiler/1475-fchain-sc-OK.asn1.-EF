@@ -14,12 +14,12 @@ A2S ::= CLASS {
 
 A3S ::= CLASS {
     &z	 A2S.&y UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 C3S ::= CLASS {
     &id	 A3S.&z UNIQUE,
-    &T2	 ANY
+    &T2	
 }
 
 S3S A3S ::= {{ &z { a 1, b TRUE }, &T INTEGER }}
@@ -68,12 +68,12 @@ A2C ::= CLASS {
 
 A3C ::= CLASS {
     &z	 A2C.&y UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 C3C ::= CLASS {
     &id	 A3C.&z UNIQUE,
-    &T2	 ANY
+    &T2	
 }
 
 S3C A3C ::= {{ &z a : 2, &T INTEGER }}

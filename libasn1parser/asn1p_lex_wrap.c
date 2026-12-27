@@ -504,6 +504,8 @@ table_object_set(void) {
  * t0 is the first token (a type reference) of a possible assignment; its
  * value is in lv0.
  */
+int asn1p_lexer_body_is_objects(void);	/* asn1p_l.l */
+
 static int
 pset_assignment(int t0, const YYSTYPE *lv0) {
 	int tk[QUEUE_SIZE - 16], n = 0, i, ok = 0, colon = 0;
@@ -585,7 +587,13 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 		if(t != TOK_capitalreference) goto fail;
 		for(i = 0; i < cls; i++)
 			if(tk[i] == TOK_capitalreference
-			   && !strcmp(lvs[i].tv_str, lvs[cls].tv_str))
+			   && !strcmp(lvs[i].tv_str, lvs[cls].tv_str)
+			   /*
+			    * "PS{C, T} C": the governor is a parameter. An
+			    * object set where the body starts like an object
+			    * (X.683 8.3 a), else the value set "V{T} T".
+			    */
+			   && !asn1p_lexer_body_is_objects())
 				goto fail;
 	}
 	/*
@@ -603,9 +611,15 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 		YYSTYPE b;
 		int tb = asn1p_lex_raw();
 		b = asn1p_lval;
-		s1 = token_text(tb, &b);
+		/*
+		 * "{ pn{n} | ... }", "{ o1 | X }": objects are named in
+		 * lower case.  Only with a class name as governor; a value
+		 * set of a type of such a name is turned back by the fixer.
+		 */
+		s1 = (tb == TOK_identifier && tk[cls] == TOK_capitalreference)
+			? b.tv_str : token_text(tb, &b);
 		if(!s1 || (tb != '(' && tb != '{' && tb != TOK_ThreeDots
-		   && !is_refname(tb))) {
+		   && tb != TOK_identifier && !is_refname(tb))) {
 			if(n < max) {
 				tk[n] = tb; lvs[n] = b; rts[n] = NULL;
 				lns[n] = asn1p_lineno;
@@ -621,7 +635,7 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 			asn1p_lexer_hack_push_opaque_state();
 			pset_depth++;
 		}
-		if(is_refname(tb)) free(b.tv_str);
+		if(is_refname(tb) || tb == TOK_identifier) free(b.tv_str);
 	}
 	if(!text) goto fail;
 	ok = 1;

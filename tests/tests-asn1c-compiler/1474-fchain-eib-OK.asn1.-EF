@@ -15,12 +15,12 @@ A2E ::= CLASS {
 
 A3E ::= CLASS {
     &z	 A2E.&y UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 C3E ::= CLASS {
     &id	 A3E.&z UNIQUE,
-    &T2	 ANY
+    &T2	
 }
 
 S3E A3E ::= {{ &z red, &T INTEGER }}
@@ -69,12 +69,12 @@ A2I ::= CLASS {
 
 A3I ::= CLASS {
     &z	 A2I.&y UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 C3I ::= CLASS {
     &id	 A3I.&z UNIQUE,
-    &T2	 ANY
+    &T2	
 }
 
 S3I A3I ::= {{ &z hi, &T INTEGER }}
@@ -123,12 +123,12 @@ A2B ::= CLASS {
 
 A3B ::= CLASS {
     &z	 A2B.&y UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 C3B ::= CLASS {
     &id	 A3B.&z UNIQUE,
-    &T2	 ANY
+    &T2	
 }
 
 S3B A3B ::= {{ &z '101'B, &T INTEGER }}

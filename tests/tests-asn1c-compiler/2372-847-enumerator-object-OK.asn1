@@ -1,0 +1,31 @@
+-- OK: Everything is fine
+
+-- An identifier of an ENUMERATED is no reference (X.680 20): it does not hide
+-- an imported object of the same name.
+
+ModuleEnumeratorObject2372 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS CL, p, Sx FROM ModuleEnumeratorObjectN2372;
+
+	En ::= ENUMERATED { p, q, sx }
+	S CL ::= { p | Sx }
+	obj CL ::= p
+	Os CL ::= { obj }
+
+	T ::= SEQUENCE {
+		id CL.&id({S}),
+		v CL.&Type({S}{@id}),
+		e En DEFAULT p
+	}
+	U ::= SEQUENCE { id CL.&id({Os}), v CL.&Type({Os}{@id}) }
+
+END
+
+ModuleEnumeratorObjectN2372 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	p CL ::= { ID 5 TYPE BOOLEAN }
+	Sx CL ::= { {ID 7 TYPE NULL} }
+
+END

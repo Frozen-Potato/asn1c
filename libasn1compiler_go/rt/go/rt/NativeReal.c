@@ -91,10 +91,27 @@ asn_TYPE_descriptor_t asn_DEF_NativeReal = {
 };
 
 size_t NativeReal__float_size(const asn_TYPE_descriptor_t *td);
+int NativeReal__listed_base10(const asn_TYPE_descriptor_t *td, double d);
 double NativeReal__get_double(const asn_TYPE_descriptor_t *td,
                                      const void *ptr);
 ssize_t NativeReal__set(const asn_TYPE_descriptor_t *td, void **sptr,
                                double d);
+
+/* Whether d is one of the base 10 values which a mixed type lists */
+int
+NativeReal__listed_base10(const asn_TYPE_descriptor_t *td, double d) {
+    const asn_NativeReal_specifics_t *specs =
+        (const asn_NativeReal_specifics_t *)td->specifics;
+    const double *v;
+
+    if(!specs || specs->float_size) return 0;
+    v = ((const asn_NativeReal_mixed_specifics_t *)td->specifics)
+            ->base10_values;
+    for(; *v != 0.0; v++)
+        if(*v == d)
+            return 1;
+    return 0;
+}
 
 /*
  * The contents octets of the value d of the type td: base 2 (X.690 8.5.7),
@@ -106,8 +123,9 @@ static int
 NativeReal__to_REAL(const asn_TYPE_descriptor_t *td, REAL_t *st, double d) {
     const asn_jer_constraints_t *cts = td->encoding_constraints.jer_constraints;
 
-    if(cts && (cts->flags & ASN_JER_REAL_ENCODE_BASE10) && d != 0.0
-       && d - d == 0.0) {
+    if(((cts && (cts->flags & ASN_JER_REAL_ENCODE_BASE10))
+        || NativeReal__listed_base10(td, d))
+       && d != 0.0 && d - d == 0.0) {
         char text[64];    /* 17 digits need 49 */
         /* The digits of the double also for a float, which is decoded only
          * from text that reads back as the very double of it */
@@ -657,11 +675,7 @@ NativeReal_free(const asn_TYPE_descriptor_t *td, void *ptr,
     case ASFM_FREE_UNDERLYING:
         break;
     case ASFM_FREE_UNDERLYING_AND_RESET: {
-        const asn_NativeReal_specifics_t *specs;
-        size_t float_size;
-        specs = (const asn_NativeReal_specifics_t *)td->specifics;
-        float_size = specs ? specs->float_size : sizeof(double);
-        memset(ptr, 0, float_size);
+        memset(ptr, 0, NativeReal__float_size(td));
     } break;
     }
 }
@@ -745,7 +759,8 @@ size_t
 NativeReal__float_size(const asn_TYPE_descriptor_t *td) {
     const asn_NativeReal_specifics_t *specs =
         (const asn_NativeReal_specifics_t *)td->specifics;
-    return specs ? specs->float_size : sizeof(double);
+    /* 0: the specifics of a double which list its base 10 values */
+    return specs && specs->float_size ? specs->float_size : sizeof(double);
 }
 
 double

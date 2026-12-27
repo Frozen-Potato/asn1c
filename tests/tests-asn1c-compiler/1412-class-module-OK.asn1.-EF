@@ -3,7 +3,7 @@ BEGIN
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 o1 CL ::= { &id 1, &T BOOLEAN }
@@ -17,7 +17,7 @@ BEGIN
 
 CL ::= CLASS {
     &id	 UTF8String UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 SS CL ::= {{ &id "a", &T BOOLEAN } | { &id "b", &T OCTET STRING }}

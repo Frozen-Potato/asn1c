@@ -3,7 +3,7 @@ BEGIN
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 Tbl CL ::= {{ &id 1, &Type INTEGER } | { &id 2, &Type UTF8String } | { &id 3, &Type BOOLEAN }}

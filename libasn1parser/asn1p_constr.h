@@ -69,6 +69,14 @@ typedef struct asn1p_constraint_s {
 	struct asn1p_module_s *module;	/* Defined in module */
 	int _lineno;	/* Position in a source file */
 	int _contained_subtype;	/* Expanded from a ContainedSubtype */
+	/*
+	 * What a ValueSetFromObjects, "S.&v", stands for (X.681 15.7, 15.8):
+	 * the values of the objects. It is a type with a table constraint,
+	 * so no constraint which depends on it is visible to PER and OER
+	 * (X.691 3.7.26, 10.3.6); written is the notation, for printing.
+	 */
+	int _table_values;
+	asn1p_value_t *written;
 } asn1p_constraint_t;
 
 /* Human-readable constraint type description */

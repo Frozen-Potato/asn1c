@@ -76,7 +76,7 @@ Wrapped ::= Wrap{ Dates}
 
 KEY ::= CLASS {
     &id	 TIME UNIQUE,
-    &Val	 ANY
+    &Val	
 } WITH SYNTAX { ID &id VAL &Val }
 
 

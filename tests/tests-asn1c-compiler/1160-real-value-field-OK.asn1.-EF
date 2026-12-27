@@ -5,7 +5,7 @@ Rf ::= REAL (0..10)
 
 C ::= CLASS {
     &v	 Rf UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 S C ::= {{ &v 1.5, &Type BOOLEAN } | { &v 2.5, &Type INTEGER }}
@@ -31,7 +31,7 @@ PD ::= SEQUENCE {
 
 CN ::= CLASS {
     &v	 REAL UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 SN CN ::= {{ &v 1.5, &Type BOOLEAN } | { &v 2.5, &Type INTEGER }}

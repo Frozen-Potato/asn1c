@@ -66,4 +66,13 @@ void c_name_clash_finder_init(void);
 
 void c_name_clash_finder_destroy(void);
 
+/*
+ * Name an alternative of an open type as with -fcompound-names if its C type
+ * name is taken; asn1c_compound_alts() and _drop() end that for those added
+ * since a point, before they are freed.
+ */
+void asn1c_name_as_compound(arg_t *arg, asn1p_expr_t *alt);
+size_t asn1c_compound_alts(void);
+void asn1c_compound_alts_drop(size_t count);
+
 #endif	/* ASN1_COMPILER_NAMING_H */

@@ -182,7 +182,7 @@ Uq ::= UTF8String (FROM("a".."z"))
 Un ::= UTF8String (FROM((FROM("a".."z"))))
 
 CL ::= CLASS {
-    &T	 ANY,
+    &T	,
     &i	 INTEGER,
     &Fx	 INTEGER ((1..9))
 }

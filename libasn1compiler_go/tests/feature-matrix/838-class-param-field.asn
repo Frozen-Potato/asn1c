@@ -1,0 +1,10 @@
+-- KNOWN-ISSUES row 838: a parameterized type of a type field, its class the
+-- actual parameter.
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &Type }
+     WITH SYNTAX { ID &id TYPE &Type }
+S CL ::= { {ID 1 TYPE BOOLEAN} | {ID 2 TYPE INTEGER (0..7)} }
+Val{C} ::= C.&Type
+Id{C} ::= C.&id
+T ::= SEQUENCE { id Id{CL} ({S}), v Val{CL} ({S}{@id}) }
+END

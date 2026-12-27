@@ -182,8 +182,8 @@ _asn1f_fix_tags_at_home(arg_t *arg, asn1p_expr_t *type) {
  */
 static int
 _asn1f_own_module_flags(const arg_t *arg, const asn1p_expr_t *expr) {
-	return (expr->_mark & TM_COPIED_FOREIGN)
-		? expr->module->module_flags : arg->mod->module_flags;
+	return asn1p_expr_module_flags(expr,
+		(expr->_mark & TM_COPIED_FOREIGN) ? expr->module : arg->mod);
 }
 
 static int
@@ -469,7 +469,8 @@ asn1f_pull_components_of(arg_t *arg) {
 			r_value = -1;
 		arg->expr = expr;
 
-		if((terminal->module->module_flags & MSF_AUTOMATIC_TAGS)
+		if((asn1p_expr_module_flags(terminal, terminal->module)
+			& MSF_AUTOMATIC_TAGS)
 		&& (terminal->module != arg->mod || !auto_tags)) {
 			coft->module = terminal->module;
 			if(WITH_MODULE(terminal->module,
@@ -714,7 +715,7 @@ asn1f_fix_constr_tag(arg_t *arg, int fix_top_level) {
 static int
 _asn1f_fix_type_tag(arg_t *arg, asn1p_expr_t *expr) {
 	int must_explicit = _asn1f_check_if_tag_must_be_explicit(arg, expr);
-	int module_impl_tags = (arg->mod->module_flags
+	int module_impl_tags = (asn1p_expr_module_flags(expr, arg->mod)
 				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS));
 	int r_value = 0;
 
@@ -763,6 +764,7 @@ asn1f_is_ext_group(const asn1p_expr_t *v) {
 static int
 _asn1f_autotag_one(arg_t *arg, asn1p_expr_t *v, asn1c_integer_t *tag_value) {
 	int must_explicit;
+	int written_explicit = 0;
 
 	/*
 	 * A COMPONENTS OF can be left here: the referenced type had one of its
@@ -776,10 +778,29 @@ _asn1f_autotag_one(arg_t *arg, asn1p_expr_t *v, asn1c_integer_t *tag_value) {
 		return -1;
 	}
 
+	/*
+	 * The tag replaces "Type" by "[n] IMPLICIT Type", where Type is what
+	 * was written (X.680 25.10 e): an EXPLICIT tag which came here with
+	 * COMPONENTS OF stays inside, so the new one is encoded as EXPLICIT.
+	 * The tags set here are not written ones.
+	 */
+	if(v->tag.tag_class != TC_NOCLASS
+	&& !(v->_mark & TM_AUTOTAG_EXPLICIT)) {
+		if(v->tag.tag_mode == TM_DEFAULT)
+			written_explicit = !(asn1p_expr_module_flags(v,
+					v->module ? v->module : arg->mod)
+				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS));
+		else
+			written_explicit = v->tag.tag_mode == TM_EXPLICIT;
+	}
+
 	must_explicit = _asn1f_check_if_tag_must_be_explicit(arg, v);
 	v->tag.tag_class = TC_CONTEXT_SPECIFIC;
-	v->tag.tag_mode = must_explicit ? TM_EXPLICIT : TM_IMPLICIT;
+	v->tag.tag_mode = (must_explicit || written_explicit)
+			? TM_EXPLICIT : TM_IMPLICIT;
 	v->tag.tag_value = (*tag_value)++;
+	if(must_explicit && !written_explicit)
+		v->_mark |= TM_AUTOTAG_EXPLICIT;
 	return 0;
 }
 

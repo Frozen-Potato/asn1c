@@ -1,0 +1,29 @@
+
+-- OK: Everything is fine
+
+-- isoIdentifiedOrganization.org.dod.internet.private.enterprise
+-- .spelio.software.asn1c.test
+-- (1.3.6.1.4.1.9363.1.5.1.2354)
+
+-- Several open types over one object set whose objects have types written in
+-- place, without -fcompound-names (KNOWN-ISSUES row 702).
+
+ModuleSharedAlt DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+SHALT ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+ShAltSet SHALT ::= {
+	{1 SEQUENCE { d INTEGER, g ENUMERATED { x, y } }} |
+	{2 CHOICE { r BOOLEAN }} }
+
+ShAltTwo ::= SEQUENCE {
+	id	SHALT.&id ({ShAltSet}),
+	a	SHALT.&Type ({ShAltSet}{@id}),
+	b	SHALT.&Type ({ShAltSet}{@id})
+}
+
+ShAltOne ::= SEQUENCE {
+	id	SHALT.&id ({ShAltSet}),
+	c	SHALT.&Type ({ShAltSet}{@id})
+}
+
+END

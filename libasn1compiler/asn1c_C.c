@@ -91,6 +91,10 @@ static int emit_member_JER_constraints(arg_t *arg, asn1p_expr_t *expr, const cha
 static int jer_fixed_bit_string_size(arg_t *arg, asn1p_expr_t *expr, long long *size);
 static int jer_real_base_flag(arg_t *arg, asn1p_expr_t *expr);
 static const asn1p_constraint_t *real_base_ct(const asn1p_expr_t *expr);
+static int real_mixed(arg_t *arg, asn1p_expr_t *expr);
+static void emit_real_base10_values(arg_t *arg, asn1p_expr_t *expr);
+static const asn1p_constraint_t *real_expanded_ct(arg_t *arg,
+	asn1p_expr_t *ctx, const asn1p_constraint_t *ct);
 
 /*
  * The member tables of a constructed type which constraints on references to it
@@ -238,6 +242,8 @@ enum etd_spec {
 };
 static const char *named_type_skeleton(arg_t *arg, asn1p_expr_t *expr,
 				       asn1p_expr_t *terminal);
+static char *name_copy(const char *name);
+static void name_set(char **place, const char *name);
 static int emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec);
 static int expr_is_ext_group(const asn1p_expr_t *e);
 static asn1p_expr_t *class_field_own_type(arg_t *arg, asn1p_expr_t *memb);
@@ -1623,6 +1629,8 @@ class_field_ref_real_base(arg_t *arg, asn1p_expr_t *memb, asn1p_expr_t *fe) {
 		asn1f_lookup_symbol_ex(arg->asn, expr_ns, fe, ref));
 	if(!named)
 		return 0;
+	if(real_mixed(arg, &tmp))
+		return real_mixed(arg, &tmp) != real_mixed(arg, named);
 	base10 = asn1c_real_base10(arg, &tmp);
 	return base10 ? !asn1c_real_base10(arg, named)
 		      : !real_type_base2_only(arg, named);
@@ -1665,7 +1673,7 @@ class_field_own_type(arg_t *arg, asn1p_expr_t *memb) {
 		/* the member's own constraint (CL.&real (...)) */
 		|| (fe->expr_type == ASN_BASIC_REAL
 		    && (memb->constraints || memb->outer_real_constraints)
-		    && (asn1c_real_base10(arg, memb)
+		    && (asn1c_real_base10(arg, memb) || real_mixed(arg, memb)
 			|| ((arg->flags & A1C_USE_WIDE_TYPES)
 			    && real_constraint_base2_only(arg, memb,
 				real_base_ct(memb)))))
@@ -2648,6 +2656,8 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
                sizeof(*row_memb));
     if(!row_memb) return -1;
 
+    size_t compound_alts = asn1c_compound_alts();
+
     for(size_t row = 0; row < opt_ioc->ioct->rows; row++) {
         struct asn1p_ioc_cell_s *cell =
             &opt_ioc->ioct->row[row]->column[column_index];
@@ -2677,6 +2687,7 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
         gdef_object_types(arg, opt_ioc->ioct);
         open_type_alt_make_unique(arg, m);
         asn1p_expr_add(open_type_choice, m);
+        asn1c_name_as_compound(arg, m);
         if(arg->flags & A1C_ALL_DEFS_GLOBAL) {
             /* the names inside the alternative, among all the types */
             const asn1p_expr_t *groot = arg->expr;
@@ -2701,6 +2712,7 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
                                          column_index, row, row_memb[row]);
     }
     free(row_memb);
+    asn1c_compound_alts_drop(compound_alts);
     asn1p_expr_free(tmp_arg.expr);
     return ret;
 }
@@ -3020,6 +3032,88 @@ constraint_clone_without_crc(const asn1p_constraint_t *src,
 	}
 	*out = c;
 	return 0;
+}
+
+/*
+ * The names of the static functions and tables of a member are made of its
+ * identifier and the index of its container. A component of a type written
+ * in an object set and a component of a type which uses the set can have
+ * both alike, in one file: the second takes an index of its own. Names
+ * which are defined once stay.
+ *
+ * The names of a file are kept with its output (cs->memb_names): "f:name:
+ * index" for the constraint functions, "k:name:index" for the key table,
+ * and for the member which took them "m:name:index:expression" with the index
+ * that it uses.
+ */
+static void
+memb_name_add(compiler_streams_t *cs, const char *key, int value) {
+	char *k = strdup(key);
+	int *v = malloc(sizeof(*v));
+	if(v) *v = value;
+	if(!k || !v || genhash_add(cs->memb_names, k, v)) {
+		free(k);
+		free(v);
+	}
+}
+
+/*
+ * A key of memb_names, of any length: the name of a member may be long
+ * (an alternative of an open type is named after its constraints).
+ */
+static char *
+memb_key(const char *kind, const char *name, int index, const void *expr) {
+	size_t size = strlen(kind) + strlen(name) + 64;
+	char *key = malloc(size);
+	if(!key) abort();
+	snprintf(key, size, "%s:%s:%d:%p", kind, name, index, expr);
+	return key;
+}
+
+/*
+ * The index for the names which `expr` defines, `index` unless another
+ * component of the file has them. The second table of a member (`again`)
+ * defines nothing and takes what its first one did; `expr` is alive from
+ * one to the other, and every first table replaces what an expression
+ * freed since then may have left at its address.
+ */
+static int
+memb_claim(arg_t *arg, const asn1p_expr_t *expr, const char *name,
+	   int functions, int key_table, int index, int again) {
+	compiler_streams_t *cs = arg->target;
+	char *member, *function, *key;
+	const int *v;
+	int used = index;
+
+	if(!cs->memb_names) {
+		cs->memb_names = genhash_new(cmpf_string, hashf_string, free,
+					     free);
+		if(!cs->memb_names) return index;
+	}
+	member = memb_key("m", name, index, expr);
+	if(again) {
+		v = genhash_get(cs->memb_names, member);
+		if(v) used = *v;
+		free(member);
+		return used;
+	}
+	genhash_del(cs->memb_names, member);
+	if(functions || key_table) {
+		function = memb_key("f", name, index, 0);
+		key = memb_key("k", name, index, 0);
+		if((functions && genhash_get(cs->memb_names, function))
+		   || (key_table && genhash_get(cs->memb_names, key))) {
+			used = ot_alt_next_index++;
+		} else {
+			if(functions) memb_name_add(cs, function, used);
+			if(key_table) memb_name_add(cs, key, used);
+		}
+		memb_name_add(cs, member, used);
+		free(function);
+		free(key);
+	}
+	free(member);
+	return used;
 }
 
 /*
@@ -3455,6 +3549,7 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		if((!arg->embed || (extract->expr_type == ASN_BASIC_REAL
 				    && arg->expr->constraints
 				    && (asn1c_real_base10(arg, arg->expr)
+					|| real_mixed(arg, arg->expr)
 					|| ((arg->flags & A1C_USE_WIDE_TYPES)
 					    && real_type_base2_only(arg,
 						arg->expr)))))
@@ -3723,6 +3818,10 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	 */
 	|| ((!arg->embed || expr->expr_type == ASN_BASIC_REAL)
 		&& asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
+	/* the list of its base 10 values; a member which merely references
+	 * the type uses the type's descriptor */
+	|| ((!arg->embed || expr->constraints || expr->expr_type == ASN_BASIC_REAL)
+		&& real_mixed(arg, expr))
 	)
 		etd_spec = ETD_HAS_SPECIFICS;
 	else
@@ -3856,6 +3955,18 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		OUT("4\t/* Use 'float' type. */\n");
 		INDENT(-1);
 		OUT("};\n");
+	} else if(etd_spec == ETD_HAS_SPECIFICS && real_mixed(arg, expr)) {
+		emit_real_base10_values(arg, expr);
+		if(!(expr->_type_referenced)) OUT("static ");
+		OUT("const asn_NativeReal_mixed_specifics_t "
+			"asn_SPC_%s_specs_%d = {\n",
+			MKID(expr), expr->_type_unique_index);
+		INDENT(+1);
+		OUT("{ 0 },\t/* a double */\n");
+		OUT("asn_SPC_%s_base10_%d\n", MKID(expr),
+			expr->_type_unique_index);
+		INDENT(-1);
+		OUT("};\n");
 	}
 
 	/*
@@ -3912,7 +4023,8 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
                     expr->module, expr_ns,
                     asn1f_find_terminal_type_ex(arg->asn, expr_ns, expr));
                 OUT("extern const asn_%s%s_specifics_t ",
-                    named_type_skeleton(arg, expr, terminal),
+                    real_mixed(arg, expr) ? "NativeReal_mixed"
+                        : named_type_skeleton(arg, expr, terminal),
                     seq_has_tail_roots(terminal) ? "_tail" : "");
                 OUT("asn_SPC_%s_specs_%d;\n", MKID(expr),
                     expr->_type_unique_index);
@@ -5302,6 +5414,169 @@ real_value_in_base2(arg_t *arg, double d) {
 }
 
 /*
+ * A union of single values which has base 10 and base 2 values, `(1.5 | z)`
+ * with z a base 2 value: its base is not one for all (X.680 21.3 NOTE, 21.8).
+ * A double which only a base 10 value of the set equals is that value, and
+ * DER, OER and PER write it in base 10 (X.690 8.5.4). The descriptor lists
+ * those doubles. A number which the set has in both bases, and a set with
+ * anything else (a range, WITH COMPONENTS), are left as they are.
+ */
+typedef struct real_doubles_s {
+	double *d;
+	size_t n, size;
+} real_doubles_t;
+
+static void
+real_doubles_add(real_doubles_t *list, double d) {
+	size_t i;
+
+	for(i = 0; i < list->n; i++)
+		if(list->d[i] == d)
+			return;
+	if(list->n == list->size) {
+		list->size = list->size ? 2 * list->size : 8;
+		list->d = realloc(list->d, list->size * sizeof(*list->d));
+		if(!list->d) abort();
+	}
+	list->d[list->n++] = d;
+}
+
+/*
+ * The base 10 and base 2 doubles of a constraint (one of unknown base is in
+ * both). Returns 0 if the constraint is not known to be single values only.
+ * Of the parts of a serial application or an intersection, any part which is
+ * known says the base of its values.
+ */
+static int
+real_single_bases(arg_t *arg, const asn1p_constraint_t *ct,
+		real_doubles_t *b10, real_doubles_t *b2) {
+	const asn1p_value_t *v;
+	unsigned int i;
+	int known = 0;
+	double d;
+
+	switch(ct->type) {
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		for(i = 0; i < ct->el_count; i++) {
+			real_doubles_t p10 = { 0, 0, 0 }, p2 = { 0, 0, 0 };
+			size_t k;
+
+			if(real_single_bases(arg, ct->elements[i],
+					&p10, &p2)) {
+				known = 1;
+				for(k = 0; k < p10.n; k++)
+					real_doubles_add(b10, p10.d[k]);
+				for(k = 0; k < p2.n; k++)
+					real_doubles_add(b2, p2.d[k]);
+			}
+			free(p10.d);
+			free(p2.d);
+		}
+		return known;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT)
+				continue;
+			if(!real_single_bases(arg, ct->elements[i], b10, b2))
+				return 0;
+		}
+		return 1;
+	case ACT_CA_EXC:
+		return ct->el_count
+			&& real_single_bases(arg, ct->elements[0], b10, b2);
+	case ACT_EL_VALUE:
+		v = ct->value;
+		if(!v || (v->type != ATV_REAL && v->type != ATV_INTEGER))
+			return 0;
+		d = v->type == ATV_INTEGER
+			? (double)v->value.v_integer : v->value.v_double;
+		/* zeros and special values have no base */
+		if(d == 0.0 || d - d != 0.0)
+			return 1;
+		if(v->real_b2m) {
+			real_doubles_add(b2, d);
+		} else {
+			real_doubles_add(b10, d);
+			if(real_value_in_base2(arg, d))
+				real_doubles_add(b2, d);
+		}
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/*
+ * The doubles which the type writes in base 10 while other values of it are
+ * base 2 values. Returns 0 if there are none, else the number (from 1) of the
+ * list, equal for equal lists.
+ */
+static int
+real_mixed(arg_t *arg, asn1p_expr_t *expr) {
+	static real_doubles_t *lists;
+	static size_t count;
+	real_doubles_t b10 = { 0, 0, 0 }, b2 = { 0, 0, 0 }, list = { 0, 0, 0 };
+	/* (with what its contained subtypes name) */
+	const asn1p_constraint_t *ct =
+		real_expanded_ct(arg, expr, real_base_ct(expr));
+	size_t i, k;
+
+	if(!ct || expr_get_type(arg, expr) != ASN_BASIC_REAL
+	   || asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32
+	   || (asn1c_REAL_storage(arg, expr) == RL_NOTFIT
+	       && (arg->flags & A1C_USE_WIDE_TYPES)))
+		return 0;
+	if(real_single_bases(arg, ct, &b10, &b2) && b2.n) {
+		for(i = 0; i < b10.n; i++) {
+			for(k = 0; k < b2.n; k++)
+				if(b2.d[k] == b10.d[i])
+					break;
+			if(k == b2.n)
+				real_doubles_add(&list, b10.d[i]);
+		}
+	}
+	free(b10.d);
+	free(b2.d);
+	if(!list.n)
+		return 0;
+	for(i = 0; i < count; i++) {
+		if(lists[i].n == list.n
+		   && !memcmp(lists[i].d, list.d, list.n * sizeof(*list.d))) {
+			free(list.d);
+			return (int)i + 1;
+		}
+	}
+	lists = realloc(lists, (count + 1) * sizeof(*lists));
+	if(!lists) abort();
+	lists[count++] = list;
+	return (int)count;
+}
+
+/* The doubles of real_mixed() as a C array ended by 0 (no value of a list) */
+static void
+emit_real_base10_values(arg_t *arg, asn1p_expr_t *expr) {
+	real_doubles_t b10 = { 0, 0, 0 }, b2 = { 0, 0, 0 };
+	size_t i, k;
+
+	real_single_bases(arg,
+		real_expanded_ct(arg, expr, real_base_ct(expr)), &b10, &b2);
+	OUT("static const double asn_SPC_%s_base10_%d[] = {",
+		MKID(expr), expr->_type_unique_index);
+	for(i = 0; i < b10.n; i++) {
+		for(k = 0; k < b2.n; k++)
+			if(b2.d[k] == b10.d[i])
+				break;
+		if(k == b2.n)
+			OUT(" %.17g,", b10.d[i]);
+	}
+	OUT(" 0 };\t/* base 10, X.690 8.5.4 */\n");
+	free(b10.d);
+	free(b2.d);
+}
+
+/*
  * A REAL held as a C float or double (NativeReal) whose values, but for the
  * zeros, the infinities and NOT-A-NUMBER (which have no base), are base 10
  * values: DER, OER and PER write them in base 10 (X.690 8.5.4, X.691 15.1).
@@ -5339,7 +5614,7 @@ int
 asn1c_inline_real_base(arg_t *arg, asn1p_expr_t *expr) {
 	int base2 = 0;
 
-	if(!asn1c_real_base10(arg, expr)) {
+	if(!asn1c_real_base10(arg, expr) && !real_mixed(arg, expr)) {
 		if(!(arg->flags & A1C_USE_WIDE_TYPES)
 		   || (!expr->constraints && !expr->outer_real_constraints)
 		   || expr_get_type(arg, expr) != ASN_BASIC_REAL
@@ -5790,6 +6065,7 @@ real_component_constraint(arg_t *arg, asn1p_expr_t *expr,
 	const asn1p_constraint_t *own =
 		real_expanded_ct(arg, expr, expr->combined_constraints);
 	asn1p_constraint_t *all;
+	int mixed;
 
 	if(!in->n || expr->outer_real_constraints
 	   || expr_get_type(arg, expr) != ASN_BASIC_REAL)
@@ -5816,6 +6092,12 @@ real_component_constraint(arg_t *arg, asn1p_expr_t *expr,
 	}
 	if(real_part_base(arg, all, ASN1CNST_REAL_BASE10, 1) == 2
 	   || real_part_base(arg, all, ASN1CNST_REAL_BASE2, 0) == 2)
+		return all;
+	/* or list values which are base 10 among others which are base 2 */
+	expr->outer_real_constraints = all;
+	mixed = real_mixed(arg, expr);
+	expr->outer_real_constraints = 0;
+	if(mixed)
 		return all;
 	asn1p_constraint_free(all);
 	return 0;
@@ -5955,7 +6237,8 @@ real_component_form(arg_t *arg, asn1p_expr_t *m, asn1p_constraint_t *outer,
 
 	if(outer) m->outer_real_constraints = outer;
 	*desc = asn1c_inline_real_base(arg, m)
-		? (asn1c_real_base10(arg, m) ? 10 : 2) : 0;
+		? (asn1c_real_base10(arg, m) ? 10
+		   : real_mixed(arg, m) ? 10 + real_mixed(arg, m) : 2) : 0;
 	*jer10 = jer_real_base_flag(arg, m) == 1;
 	m->outer_real_constraints = saved;
 }
@@ -12456,6 +12739,24 @@ expr_is_late_link(arg_t *arg, const asn1p_expr_t *expr) {
 }
 
 /*
+ * Copies of names, which may be long (a member of a member path, the name
+ * of a type written in place): no fixed buffer is enough for them.
+ */
+static char *
+name_copy(const char *name) {
+	char *copy = strdup(name);
+	if(!copy) abort();
+	return copy;
+}
+
+static void
+name_set(char **place, const char *name) {
+	char *copy = name_copy(name);
+	free(*place);
+	*place = copy;
+}
+
+/*
  * Emit the pointer, in a selector function, from which the component that
  * holds the identifier is reached (the selector gets the structure of the
  * type holding the open type as parent_sptr). Returns the name of the
@@ -12463,18 +12764,17 @@ expr_is_late_link(arg_t *arg, const asn1p_expr_t *expr) {
  */
 static const char *
 emit_selector_base(arg_t *arg, const asn1c_at_res_t *res, asn1p_expr_t *group,
-                   char *cont, size_t cont_size) {
+                   char **cont) {
     const char *cur = "parent_sptr";
     size_t j;
     asn1p_expr_t *start =
         res->nlinks > res->first ? res->links[res->first] : res->target;
 
     if(!res->target) {
-        snprintf(cont, cont_size, "%s", c_name(arg).full_name);
+        name_set(cont, c_name(arg).full_name);
         return cur;
     }
-    snprintf(cont, cont_size, "%s",
-             c_expr_name(arg, start).full_name);
+    name_set(cont, c_expr_name(arg, start).full_name);
     /* up through the types between the open type and the one with the id:
      * each has the member _asn_outer, set by the decoders (or by the copy
      * that the constraint check and the JER encoder make) */
@@ -12483,7 +12783,7 @@ emit_selector_base(arg_t *arg, const asn1c_at_res_t *res, asn1p_expr_t *group,
             (j + 1 < res->nlinks) ? res->links[j + 1] : res->target;
         OUT("%s = *(const void *const *)"
             "((const char *)%s + offsetof(%s, _asn_outer));\n",
-            j == res->first ? "const void *cbase" : "cbase", cur, cont);
+            j == res->first ? "const void *cbase" : "cbase", cur, *cont);
         OUT("if(!cbase) return result;\n");
         if(expr_is_late_link(arg, res->links[j])) {
             /* its holder is decoding it for the first time: the id may
@@ -12492,20 +12792,19 @@ emit_selector_base(arg_t *arg, const asn1c_at_res_t *res, asn1p_expr_t *group,
                 "{ result.late = 1; return result; }\n");
         }
         cur = "cbase";
-        snprintf(cont, cont_size, "%s",
-                 c_expr_name(arg, next).full_name);
+        name_set(cont, c_expr_name(arg, next).full_name);
     }
     if(group) {
         if(res->nlinks <= res->first) OUT("const void *cbase = parent_sptr;\n");
         if(group->marker.flags & EM_INDIRECT) {
             OUT("cbase = *(const void *const *)((const char *)cbase "
-                "+ offsetof(%s, %s));\n", cont, MKID_safe(group));
+                "+ offsetof(%s, %s));\n", *cont, MKID_safe(group));
             OUT("if(!cbase) { result.id_absent = 1; return result; }\n");
         } else {
-            OUT("cbase = (const char *)cbase + offsetof(%s, %s);\n", cont,
+            OUT("cbase = (const char *)cbase + offsetof(%s, %s);\n", *cont,
                 MKID_safe(group));
         }
-        snprintf(cont, cont_size, "%s", c_expr_name(arg, group).full_name);
+        name_set(cont, c_expr_name(arg, group).full_name);
         cur = "cbase";
     }
     return cur;
@@ -12553,12 +12852,12 @@ selector_settle_member(arg_t *arg, asn1p_expr_t *m) {
  */
 static const char *
 emit_selector_path(arg_t *arg, asn1p_expr_t **path, size_t n,
-                   const char *base, char *cont, size_t cont_size,
+                   const char *base, char **cont,
                    const char **pre, asn1p_expr_t *start_choice) {
     size_t i;
     int in_choice = start_choice != NULL; /* the structure of cont is a CHOICE */
     asn1p_expr_t *cexpr = start_choice;   /* the type of that CHOICE */
-    char desig[300];
+    char *desig = NULL;
 
     *pre = "";
     if(n <= 1 && !in_choice) return base;
@@ -12574,10 +12873,14 @@ emit_selector_path(arg_t *arg, asn1p_expr_t **path, size_t n,
             sub.expr = cexpr;
             OUT("if(((const %s *)cbase)->present != %s) "
                 "{ result.id_absent = 1; return result; }\n",
-                cont, c_presence_name(&sub, m));
-            snprintf(desig, sizeof(desig), "choice.%s", MKID_safe(m));
+                *cont, c_presence_name(&sub, m));
+            const char *id = MKID_safe(m);
+            free(desig);
+            desig = malloc(strlen(id) + sizeof("choice."));
+            if(!desig) abort();
+            sprintf(desig, "choice.%s", id);
         } else {
-            snprintf(desig, sizeof(desig), "%s", MKID_safe(m));
+            name_set(&desig, MKID_safe(m));
         }
         if(i + 1 == n) {
             if(in_choice) *pre = "choice.";
@@ -12589,17 +12892,18 @@ emit_selector_path(arg_t *arg, asn1p_expr_t **path, size_t n,
             GEN_POS_INCLUDE_BASE(OT_POST_INCLUDE, m);
         if(m->marker.flags & EM_INDIRECT) {
             OUT("cbase = *(const void *const *)((const char *)cbase "
-                "+ offsetof(%s, %s));\n", cont, desig);
+                "+ offsetof(%s, %s));\n", *cont, desig);
             OUT("if(!cbase) { result.id_absent = 1; return result; }\n");
         } else {
-            OUT("cbase = (const char *)cbase + offsetof(%s, %s);\n", cont,
+            OUT("cbase = (const char *)cbase + offsetof(%s, %s);\n", *cont,
                 desig);
         }
         t = asn1c_selector_container(arg, m);
-        snprintf(cont, cont_size, "%s", c_expr_name(arg, t).full_name);
+        name_set(cont, c_expr_name(arg, t).full_name);
         in_choice = (t->expr_type == ASN_CONSTR_CHOICE);
         cexpr = t;
     }
+    free(desig);
     return base;
 }
 
@@ -12693,7 +12997,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 	int save_target = arg->target->target;
     asn1p_expr_t *parent_expr = arg->expr;
     arg_t holder_arg;
-    char sel_id[300];
+    char *sel_id = NULL;
     char real_ctype[64];
 
     const asn1p_constraint_t *crc =
@@ -12710,10 +13014,10 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
      * decoders hand that structure to the selector, which is named after the
      * SET OF.
      */
-    snprintf(sel_id, sizeof(sel_id), "%s", MKID(expr));
+    name_set(&sel_id, MKID(expr));
     if(parent_expr->expr_type == ASN_CONSTR_SET_OF
        || parent_expr->expr_type == ASN_CONSTR_SEQUENCE_OF) {
-        snprintf(sel_id, sizeof(sel_id), "%s", MKID(parent_expr));
+        name_set(&sel_id, MKID(parent_expr));
         holder_arg = *arg;
         parent_expr = parent_expr->parent_expr;
         holder_arg.expr = parent_expr;
@@ -12983,13 +13287,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             OUT("(void)parent_sptr;\n");
             {
               /* an id that is absent is not an unknown id (X.682 10.18) */
-              char sel_cont[300];
+              char *sel_cont = NULL;
               const char *sel_pre = "";
               const char *sel_base = emit_selector_base(arg, &at_res,
-                  sel_group, sel_cont, sizeof(sel_cont));
+                  sel_group, &sel_cont);
               if(!sel_base) return -1;
               sel_base = emit_selector_path(arg, sel_path, sel_path_len,
-                  sel_base, sel_cont, sizeof(sel_cont), &sel_pre,
+                  sel_base, &sel_cont, &sel_pre,
                   at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
                       && !sel_group ? at_res.target : NULL);
               if(!sel_base) return -1;
@@ -13175,14 +13479,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("size_t for_column = %zu; /* %s */\n", for_column, for_field);
       OUT("size_t row, presence_index = 0;\n");
 
-      char sel_cont[300];
+      char *sel_cont = NULL;
       const char *sel_base = emit_selector_base(arg, &at_res, sel_group,
-                                                sel_cont,
-                                                sizeof(sel_cont));
+                                                &sel_cont);
       if(!sel_base) return -1;
       const char *sel_pre = "";
       sel_base = emit_selector_path(arg, sel_path, sel_path_len, sel_base,
-                                    sel_cont, sizeof(sel_cont), &sel_pre,
+                                    &sel_cont, &sel_pre,
                   at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
                       && !sel_group ? at_res.target : NULL);
       if(!sel_base) return -1;
@@ -13190,9 +13493,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
        * asn1c_type_name() returns a pointer into a buffer that every later
        * MKID() / MKID_safe() overwrites: keep a copy.
        */
-      char tname[300];
-      snprintf(tname, sizeof(tname), "%s",
-               asn1c_type_name(arg, constraining_memb, TNF_SAFE));
+      char *tname = name_copy(
+          asn1c_type_name(arg, constraining_memb, TNF_SAFE));
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("const void *memb_ptr = *(const void *const *)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
@@ -13309,14 +13611,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("size_t for_column = %zu; /* %s */\n", for_column, for_field);
       OUT("size_t row, presence_index = 0;\n");
 
-      char sel_cont[300];
+      char *sel_cont = NULL;
       const char *sel_base = emit_selector_base(arg, &at_res, sel_group,
-                                                sel_cont,
-                                                sizeof(sel_cont));
+                                                &sel_cont);
       if(!sel_base) return -1;
       const char *sel_pre = "";
       sel_base = emit_selector_path(arg, sel_path, sel_path_len, sel_base,
-                                    sel_cont, sizeof(sel_cont), &sel_pre,
+                                    &sel_cont, &sel_pre,
                   at_res.target && at_res.target->expr_type == ASN_CONSTR_CHOICE
                       && !sel_group ? at_res.target : NULL);
       if(!sel_base) return -1;
@@ -13324,9 +13625,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
        * asn1c_type_name() returns a pointer into a buffer that every later
        * MKID() / MKID_safe() overwrites: keep a copy.
        */
-      char tname[300];
-      snprintf(tname, sizeof(tname), "%s",
-               asn1c_type_name(arg, constraining_memb, TNF_SAFE));
+      char *tname = name_copy(
+          asn1c_type_name(arg, constraining_memb, TNF_SAFE));
       if(constraining_memb->marker.flags & EM_INDIRECT) {
         OUT("const void *memb_ptr = *(const void *const *)");
         OUT("((const char *)%s + offsetof(%s", sel_base, sel_cont);
@@ -13664,15 +13964,14 @@ emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
                         int member_index, const char *base_fn,
                         asn1p_expr_t *objset, ssize_t key_column,
                         asn1p_expr_t *memb) {
-	char setid[256];
-	char nm[300];
+	char *setid;
+	char *nm;
 	const char *tsfx =
 		asn1c_ioc_table_suffix(arg, objset, key_column, memb);
 	/* name may point into the buffer that MKID() reuses */
-	snprintf(nm, sizeof(nm), "%s", name);
+	nm = name_copy(name);
 	name = nm;
-	strncpy(setid, MKID(objset), sizeof(setid) - 1);
-	setid[sizeof(setid) - 1] = '\0';
+	setid = name_copy(MKID(objset));
 	if(member_index >= 0) {
 		OUT("static int\n");
 		OUT("memb_%s%s_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
@@ -13780,6 +14079,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	int inner_done = 0;
 	char inner_buf[120];
 	int ret_cc;
+	int name_index;
 
 	/*
 	 * An open type is selected through the table of the set its own
@@ -13813,6 +14113,15 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	if(own_tao.ioct && (!opt_ioc || !opt_ioc->ioct
 			    || own_tao.objset != opt_ioc->objset))
 		key_ioc = &own_tao;
+
+	/* The index in the names which this member defines */
+	name_index = memb_claim(arg, expr, member_name_again(arg, expr),
+		member_has_constraints(arg, expr)
+			&& !(arg->flags & A1C_NO_CONSTRAINTS),
+		member_has_constraints(arg, expr)
+			&& (member_draw_column(arg, expr, key_ioc) >= 0
+			    || member_rel_column(arg, expr, key_ioc) >= 0),
+		memb_name_index(arg, expr), member_table_again);
 
 	OUT("{ ");
 
@@ -14054,7 +14363,7 @@ selector:
 			OUT(" memb_%s_%s_%d", id,
 				member_key_column(arg, expr, key_ioc) >= 0
 					? "key" : "constraint",
-				memb_name_index(arg, expr));
+				name_index);
 		}
 	} else {
 		OUT("0");
@@ -14078,7 +14387,7 @@ selector:
 		OUT(", ");
 		if(C99_MODE) OUT(".ioc_key = ");
 		OUT("&asn_IOK_%s_%d", member_name_again(arg, expr),
-			memb_name_index(arg, expr));
+			name_index);
 	} else if(!C99_MODE) {
 		OUT(", 0");
 	}
@@ -14153,13 +14462,12 @@ selector:
 		if(draw_column < 0)
 			draw_column = member_rel_column(arg, expr, key_ioc);
 		if(draw_column >= 0) {
-			char kname[300];
-			snprintf(kname, sizeof(kname), "%s", member_name_again(arg, expr));
+			char *kname = name_copy(member_name_again(arg, expr));
 			REDIR(OT_CODE);
 			const char *tsfx = asn1c_ioc_table_suffix(
 				arg, key_ioc->objset, draw_column, expr);
 			OUT("static const asn_ioc_key_t asn_IOK_%s_%d = { asn_IOS_%s_%d%s, %zd };\n",
-				kname, memb_name_index(arg, expr),
+				kname, name_index,
 				MKID(key_ioc->objset), key_ioc->objset->_type_unique_index,
 				tsfx, draw_column);
 			OUT("\n");
@@ -14183,7 +14491,7 @@ selector:
 	 * is made after the constraints of the component */
 	mchain = table_check_holder(arg, expr) != NULL;
 	OUT("static int\n");
-	OUT("memb_%s_%sconstraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, mchain ? "value_" : "", memb_name_index(arg, expr));
+	OUT("memb_%s_%sconstraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, mchain ? "value_" : "", name_index);
 	INDENT(+1);
 	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
 	tmp_arg = *arg;
@@ -14203,10 +14511,10 @@ selector:
 	if(mchain) {
 		const char *mp = member_name_again(arg, expr);
 		OUT("static int\n");
-		OUT("memb_%s_constraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", mp, memb_name_index(arg, expr));
+		OUT("memb_%s_constraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", mp, name_index);
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
 		INDENT(+1);
-		OUT("if(memb_%s_value_constraint_%d(td, sptr, ctfailcb, app_key))\n", mp, memb_name_index(arg, expr));
+		OUT("if(memb_%s_value_constraint_%d(td, sptr, ctfailcb, app_key))\n", mp, name_index);
 		OUT("\treturn -1;\n");
 		OUT("return td->encoding_constraints.general_constraints"
 			"(td, sptr, ctfailcb, app_key);\n");
@@ -14219,11 +14527,13 @@ selector:
 	if(key_column >= 0) {
 		/* The key of the table constraint must be one of the set's.
 		 * p points into a buffer that the code above reused. */
-		char vname[300];
 		const char *mp = member_name_again(arg, expr);
-		snprintf(vname, sizeof(vname), "memb_%s_constraint_%d", mp,
-			memb_name_index(arg, expr));
-		emit_table_key_function(arg, mp, "_key", memb_name_index(arg, expr),
+		size_t vsize = strlen(mp) + 64;
+		char *vname = malloc(vsize);
+		if(!vname) abort();
+		snprintf(vname, vsize, "memb_%s_constraint_%d", mp,
+			name_index);
+		emit_table_key_function(arg, mp, "_key", name_index,
 			vname, key_ioc->objset, key_column, expr);
 	}
 
@@ -14388,10 +14698,9 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		draw_key = 1;
 	}
 	if(draw_key) {
-		char tname[300], sname[300];
 		/* MKID() returns the same buffer each time */
-		snprintf(tname, sizeof(tname), "%s", MKID(expr));
-		snprintf(sname, sizeof(sname), "%s", MKID(draw_tao.objset));
+		char *tname = name_copy(MKID(expr));
+		char *sname = name_copy(MKID(draw_tao.objset));
 		const char *tsfx = asn1c_ioc_table_suffix(
 			arg, draw_tao.objset, draw_column, expr);
 		OUT("static const asn_ioc_key_t asn_IOK_type_%s_%d = { asn_IOS_%s_%d%s, %zd };\n",

@@ -19,7 +19,7 @@ G9 ::= OBJECT IDENTIFIER ({1 2 3} | {1 2 4},...,{1 2 5})
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &T	 ANY
+    &T	
 } WITH SYNTAX { ID &id T &T }
 
 

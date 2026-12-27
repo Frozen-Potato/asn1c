@@ -32,6 +32,7 @@ file-case-skeleton	REFUSED	asn1cgo: the C files
 file-case-types	REFUSED	asn1cgo: the C files
 int-wide-refused	OK
 int-wide-refused-alt	OK
+838-class-param-field	OK
 ioc-hyphen	OK
 ioc-type-null	OK
 ioc-optional-open	OK

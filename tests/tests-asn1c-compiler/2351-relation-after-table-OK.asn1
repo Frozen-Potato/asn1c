@@ -1,0 +1,21 @@
+
+-- OK: Everything is fine
+
+-- isoIdentifiedOrganization.org.dod.internet.private.enterprise
+-- .spelio.software.asn1c.test
+-- (1.3.6.1.4.1.9363.1.5.1.2351)
+
+-- A table constraint and then a component relation on one component, written
+-- in place (KNOWN-ISSUES row 836): the type had no selector, nothing decoded.
+
+ModuleTwoCt DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+TWOCT ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+TwoCtSet TWOCT ::= { {1 BOOLEAN} | {2 INTEGER} }
+
+TwoCtOne ::= SEQUENCE {
+	id	TWOCT.&id ({TwoCtSet}),
+	v	TWOCT.&Type ({TwoCtSet}) ({TwoCtSet}{@id})
+}
+
+END

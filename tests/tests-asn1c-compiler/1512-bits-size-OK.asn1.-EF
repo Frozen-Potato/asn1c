@@ -148,7 +148,7 @@ CL ::= CLASS {
             a(0),        
             b(2)
         } (SIZE(3..8)),
-    &T	 ANY
+    &T	
 } WITH SYNTAX { ID &id B &b T &T }
 
 

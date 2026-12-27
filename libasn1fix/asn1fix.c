@@ -273,6 +273,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
             arg.ns = NULL;
         }
     }
+    asn1f_strip_body_marks(asn);
     asn1f_clear_spec_marks(asn);
     asn1f_mark_instance_name_clashes(asn);
 
@@ -1762,10 +1763,17 @@ phase_1_1(arg_t *arg, int first_name) {
 	RET2RVAL(ret, rvalue);
 
 	/*
-	 * Parse class information object sets.
+	 * Parse class information object sets.  Not the specialization of a
+	 * parameterized object, whose text still names the dummy references:
+	 * the object which is used has the actual parameters written in
+	 * (X.683 9.8), and is read where it is.
 	 */
-	ret = asn1f_parse_class_object(arg);
-	RET2RVAL(ret, rvalue);
+	if(!(expr->spec_index >= 0 && expr->meta_type == AMT_VALUE
+	     && expr->value && expr->value->type == ATV_UNPARSED
+	     && expr->value->charlist_actuals)) {
+		ret = asn1f_parse_class_object(arg);
+		RET2RVAL(ret, rvalue);
+	}
 
 	/*
 	 * 6. INTEGER value processed at 2.5.4.

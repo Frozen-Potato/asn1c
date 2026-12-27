@@ -40,6 +40,9 @@ asn1p_module_t *asn1f_lookup_module(arg_t *arg,
  * Return the reference to a destination of the given reference,
  * symbol lookup. Not a recursive function.
  */
+/* Set while the name looked up is one of an object or an object set */
+extern int asn1f_looking_for_object;
+
 asn1p_expr_t *asn1f_lookup_symbol(arg_t *arg, asn1p_expr_t *rhs_pspecs,
                                   const asn1p_ref_t *ref);
 

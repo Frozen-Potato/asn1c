@@ -251,6 +251,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLCOPY(_mark);
 	CLCOPY(parent_expr);
 	CLCOPY(name_module);
+	CLCOPY(defaults_of);
 	CLCOPY(_type_unique_index);
 	CLCOPY(ext_version);
 
@@ -542,4 +543,10 @@ asn1p_get_namespace(asn1p_expr_t *expr) {
     if(!expr) return NULL;
     if(expr->lhs_params) return expr->lhs_params;
     return asn1p_get_namespace(expr->parent_expr);
+}
+
+int
+asn1p_expr_module_flags(const asn1p_expr_t *expr,
+		const struct asn1p_module_s *fallback) {
+	return (expr->defaults_of ? expr->defaults_of : fallback)->module_flags;
 }

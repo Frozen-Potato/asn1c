@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+
+-- "Val{C} ::= C.&Type": the parameter without a governor is a class (X.683
+-- 8.3 a), and C.&Type of the actual class is an open type which a component
+-- relation constrains (X.681 14.2, X.682 10.7).
+
+ModuleClassParameterField2370 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	CL3 ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	S CL ::= { {ID 1 TYPE BOOLEAN} | {ID 2 TYPE INTEGER} }
+	S3 CL3 ::= { {ID 1 TYPE OCTET STRING} | {ID 2 TYPE NULL} }
+
+	Val{C} ::= C.&Type
+	W{K} ::= Val{K}
+	Id{C} ::= C.&id
+	Num{INTEGER:n} ::= CL.&Type
+
+	T ::= SEQUENCE {
+		id Id{CL}({S}),
+		v Val{CL}({S}{@id}),
+		id3 CL3.&id({S3}),
+		w W{CL3}({S3}{@id3})
+	}
+	U ::= SEQUENCE { id CL.&id({S}), u Num{3}({S}{@id}) }
+
+END

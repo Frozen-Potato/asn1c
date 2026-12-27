@@ -48,7 +48,12 @@ asn1f_value_resolve(arg_t *arg, asn1p_expr_t *expr, const enum asn1p_constraint_
 	/*
 	 * 2. Find the terminal value also.
 	 */
-	value_expr = asn1f_find_terminal_value(arg, expr);
+	{
+		const int object = type_expr->meta_type == AMT_OBJECTCLASS;
+		asn1f_looking_for_object += object;
+		value_expr = asn1f_find_terminal_value(arg, expr);
+		asn1f_looking_for_object -= object;
+	}
 	if(value_expr) {
 		DEBUG("Terminal value for %s->%s is %s at line %d",
 			expr->Identifier, asn1f_printable_value(expr->value),

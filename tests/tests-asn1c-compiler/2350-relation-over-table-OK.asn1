@@ -1,0 +1,41 @@
+
+-- OK: Everything is fine
+
+-- isoIdentifiedOrganization.org.dod.internet.private.enterprise
+-- .spelio.software.asn1c.test
+-- (1.3.6.1.4.1.9363.1.5.1.2350)
+
+-- A component relation on a component of a defined type of a type field which
+-- has a table constraint of its own (KNOWN-ISSUES row 836).
+
+ModuleDefRel DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS DRelSet, DRelVal, DRelChain, DRelIdt FROM ModuleDefRelDef;
+
+DRelOne ::= SEQUENCE {
+	id	DRelIdt ({DRelSet}),
+	v	DRelVal ({DRelSet}{@id}) OPTIONAL
+}
+
+DRelTag ::= SEQUENCE {
+	v	[5] DRelChain ({DRelSet}{@id}),
+	id	DRelIdt ({DRelSet})
+}
+
+DRelList ::= SEQUENCE {
+	id	DRelIdt ({DRelSet}),
+	l	SEQUENCE OF DRelVal ({DRelSet}) ({DRelSet}{@id})
+}
+
+END
+
+ModuleDefRelDef DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+DREL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+DRelSet DREL ::= { {1 BOOLEAN} | {2 IA5String} | {3 DRelSeq}, ... }
+DRelSeq ::= SEQUENCE { a INTEGER }
+DRelVal ::= DREL.&Type ({DRelSet})
+DRelChain ::= DRelMid ({DRelSet})
+DRelMid ::= DRelVal
+DRelIdt ::= DREL.&id
+END

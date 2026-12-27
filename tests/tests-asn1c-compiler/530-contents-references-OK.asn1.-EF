@@ -30,7 +30,7 @@ UseNested ::= Nested{ INTEGER}
 Deep ::= OCTET STRING (CONTAINING  Payload{ Payload{ INTEGER}})
 
 C ::= CLASS {
-    &Type	 ANY
+    &Type	
 }
 
 Field ::= OCTET STRING (CONTAINING  C.&Type)

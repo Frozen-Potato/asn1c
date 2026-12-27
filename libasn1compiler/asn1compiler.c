@@ -8,6 +8,7 @@
 #include "asn1c_predefined.h"
 #include "asn1c_naming.h"
 #include "asn1c_misc.h"
+#include <genhash.h>
 #include <asn1fix_export.h>
 
 static void default_logger_cb(int, const char *fmt, ...);
@@ -306,6 +307,204 @@ open_type_two_tags(arg_t *arg, const asn1p_expr_t *m,
 		asn1p_tag2string(inner, NULL));
 }
 
+static int
+is_simple_table(const asn1p_constraint_t *c) {
+	return c && c->type == ACT_CA_CRC && c->el_count == 1;
+}
+
+/* Drops the simple table constraints in a set of serially applied ones */
+static void
+drop_simple_tables(asn1p_constraint_t *ct) {
+	unsigned int i, n = 0;
+	if(!ct || ct->type != ACT_CA_SET) return;
+	for(i = 0; i < ct->el_count; i++) {
+		if(is_simple_table(ct->elements[i]))
+			asn1p_constraint_free(ct->elements[i]);
+		else
+			ct->elements[n++] = ct->elements[i];
+	}
+	ct->el_count = n;
+}
+
+/*
+ * An open type which has a simple table constraint and then a component
+ * relation (X.682 10.21: "one or more"), as `Val ({S}{@id})` where
+ * Val ::= CL.&Type ({S}), has to satisfy both: the relation selects its type.
+ * The generators take the first table constraint of a component, so the
+ * simple ones are dropped (they give no check for an open type). `saved`
+ * gets the constraints as they were, for restore_constraints().
+ */
+static void
+relation_alone(asn1p_expr_t *m, asn1p_constraint_t *saved[2]) {
+	const asn1p_constraint_t *rel =
+		asn1p_get_component_relation_constraint(m->constraints);
+	asn1p_constraint_t **ct[2];
+	int i;
+
+	saved[0] = saved[1] = 0;
+	ct[0] = &m->constraints;
+	ct[1] = &m->combined_constraints;
+	/* the relation is written here, not only in a type which is named */
+	if(rel && rel->el_count == 1 && m->constraints->type == ACT_CA_SET) {
+		unsigned int j;
+		for(rel = 0, j = 0; j < m->constraints->el_count; j++) {
+			const asn1p_constraint_t *c = m->constraints->elements[j];
+			if(c->type == ACT_CA_CRC && c->el_count > 1) rel = c;
+		}
+	}
+	if(!rel || rel->el_count <= 1) return;
+	for(i = 0; i < 2; i++) {
+		asn1p_constraint_t *copy;
+		if(!*ct[i] || (*ct[i])->type != ACT_CA_SET) continue;
+		copy = asn1p_constraint_clone(*ct[i]);
+		if(!copy) continue;
+		saved[i] = *ct[i];
+		*ct[i] = copy;
+		drop_simple_tables(copy);
+	}
+}
+
+/* The name of the set of a simple table constraint, NULL if it has none */
+static const asn1p_ref_t *
+simple_table_set(const asn1p_constraint_t *c) {
+	const asn1p_value_t *v = c->elements[0]->value;
+	if(v->type == ATV_VALUESET && v->value.constraint->type == ACT_EL_TYPE
+	   && v->value.constraint->containedSubtype) {
+		v = v->value.constraint->containedSubtype;
+		if(v->type == ATV_TYPE)
+			return v->value.v_type->expr_type == A1TC_REFERENCE
+				       ? v->value.v_type->reference : NULL;
+	}
+	return v->type == ATV_REFERENCED ? v->value.reference : NULL;
+}
+
+/* The type which a name of a type without tag or constraint means */
+static const asn1p_expr_t *
+plain_type_of(arg_t *arg, const asn1p_expr_t *t) {
+	int depth;
+	for(depth = 0; depth < 32 && t && t->expr_type == A1TC_REFERENCE
+		       && t->meta_type == AMT_TYPEREF && t->reference
+		       && !t->constraints && !t->tag.tag_class; depth++) {
+		const asn1p_expr_t *next = WITH_MODULE_NAMESPACE(t->module,
+			expr_ns, asn1f_lookup_symbol_ex(arg->asn, expr_ns,
+				(asn1p_expr_t *)(uintptr_t)t, t->reference));
+		if(!next || next->lhs_params) break;
+		t = next;
+	}
+	return t;
+}
+
+/* Whether the two types of objects are surely one type. No is safe. */
+static int
+surely_one_type(arg_t *arg, const asn1p_expr_t *a, const asn1p_expr_t *b) {
+	a = plain_type_of(arg, a);
+	b = plain_type_of(arg, b);
+	if(a == b) return 1;
+	return a && b && a->expr_type == b->expr_type
+		&& (a->expr_type & (ASN_BASIC_MASK | ASN_STRING_MASK))
+		&& a->expr_type != ASN_BASIC_ENUMERATED
+		&& !a->constraints && !b->constraints
+		&& !a->tag.tag_class && !b->tag.tag_class;
+}
+
+static ssize_t
+type_column(const asn1p_ioc_table_t *t, const char *field) {
+	size_t c;
+	for(c = 0; t->rows && c < t->row[0]->columns; c++)
+		if(!strcmp(t->row[0]->column[c].field->Identifier, field))
+			return (ssize_t)c;
+	return -1;
+}
+
+/*
+ * The simple table constraints which relation_alone() dropped from `ct`
+ * say that the type of the open type is one of their set (X.682 10.6 a).
+ * That is so by the relation too when every type of the set which it selects
+ * from is one of theirs; if not, it is not checked: say so.
+ * `context` is an expression of the module which wrote `ct`.
+ */
+static void
+unchecked_tables(arg_t *arg, const asn1p_expr_t *m,
+		 const asn1p_constraint_t *ct, asn1p_expr_t *context,
+		 asn1c_ioc_table_and_objset_t *used, const char *field) {
+	unsigned int i;
+
+	if(!ct || ct->type != ACT_CA_SET || !used->ioct) return;
+	for(i = 0; i < ct->el_count; i++) {
+		const asn1p_constraint_t *c = ct->elements[i];
+		const asn1p_ref_t *ref;
+		asn1p_expr_t *set;
+		size_t r, q;
+		ssize_t uc, sc;
+
+		if(!is_simple_table(c) || !c->elements[0]
+		   || c->elements[0]->type != ACT_EL_VALUE
+		   || !c->elements[0]->value)
+			continue;
+		ref = simple_table_set(c);
+		set = ref ? WITH_MODULE_NAMESPACE(context->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, context, ref))
+			  : NULL;
+		/* an extensible set does not limit the types */
+		if(set && (set == used->objset || !set->ioc_table
+			   || set->ioc_table->extensible))
+			continue;
+		/* (the name which a set written in place is given) */
+		if(set && !strncmp(set->Identifier, "ObjectSet-", 10))
+			set = NULL;
+		uc = type_column(used->ioct, field);
+		sc = set ? type_column(set->ioc_table, field) : -1;
+		/* a set written in place is not compared */
+		for(r = 0; uc >= 0 && r < used->ioct->rows; r++) {
+			const asn1p_expr_t *t =
+				used->ioct->row[r]->column[uc].value;
+			if(!t) continue;
+			for(q = 0; sc >= 0 && q < set->ioc_table->rows; q++) {
+				const asn1p_expr_t *u =
+					set->ioc_table->row[q]->column[sc].value;
+				if(u && surely_one_type(arg, t, u)) break;
+			}
+			if(sc >= 0 && q < set->ioc_table->rows) continue;
+			if(!set) {
+				WARNING("%s at line %d in %s: the object set "
+					"written in place at line %d also "
+					"limits the types of this open type "
+					"(X.682 10.6 a). It is not compared "
+					"with the set %s of its component "
+					"relation, and only that relation is "
+					"applied",
+					m->Identifier ? m->Identifier : "?",
+					m->_lineno, m->module->source_file_name,
+					c->_lineno, used->objset->Identifier);
+				break;
+			}
+			WARNING("%s at line %d in %s: the object set %s at "
+				"line %d also limits the types of this open "
+				"type (X.682 10.6 a), and the set %s of its "
+				"component relation may have other types. Only "
+				"the component relation is applied: a value of "
+				"such a type is not refused",
+				m->Identifier ? m->Identifier : "?",
+				m->_lineno, m->module->source_file_name,
+				set->Identifier, c->_lineno,
+				used->objset->Identifier);
+			break;
+		}
+	}
+}
+
+static void
+restore_constraints(asn1p_expr_t *m, asn1p_constraint_t *saved[2]) {
+	if(saved[0]) {
+		asn1p_constraint_free(m->constraints);
+		m->constraints = saved[0];
+	}
+	if(saved[1]) {
+		asn1p_constraint_free(m->combined_constraints);
+		m->combined_constraints = saved[1];
+	}
+}
+
 /*
  * A component which is selected by a component relation may name its open
  * type through defined types: Val ::= CL.&Type, `v Val ({S}{@id})`. The type
@@ -321,33 +520,53 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 	asn1p_expr_t *cur = m;
 	asn1p_expr_t *chain[32];
 	asn1p_ref_t *ref;
+	asn1p_constraint_t *saved[2];
 	int depth, i;
 
 	if(m->meta_type != AMT_TYPEREF || m->expr_type != A1TC_REFERENCE
-	   || !m->reference || !m->reference->comp_count
-	   || m->reference->components[m->reference->comp_count - 1].name[0]
-		      == '&')
+	   || !m->reference || !m->reference->comp_count)
 		return;
+	if(m->reference->components[m->reference->comp_count - 1].name[0]
+	   == '&') {
+		/* the open type written in place */
+		if(m->reference->comp_count == 2
+		   && m->reference->components[1].lex_type
+			      == RLT_AmpUppercase) {
+			relation_alone(m, saved);
+			if(saved[0]) {
+				arg->expr = holder;
+				tao = asn1c_get_ioc_table_open_quiet(arg, m);
+				unchecked_tables(arg, m, saved[0], holder,
+					&tao,
+					m->reference->components[1].name);
+			}
+			for(i = 0; i < 2; i++)
+				if(saved[i]) asn1p_constraint_free(saved[i]);
+		}
+		return;
+	}
 	/* (with no component relation the table is empty) */
 	arg->expr = holder;
+	relation_alone(m, saved);
 	tao = asn1c_get_ioc_table_open_quiet(arg, m);
 	/* An empty set: the component stays the ANY which it was, unless its
 	 * values are to be kept as received */
 	if(!tao.ioct
 	   || (!tao.ioct->rows && !(tao.ioct->extensible
 				    && (arg->flags & A1C_OPEN_TYPE_UNKNOWN))))
-		return;
+		goto unchanged;
 
 	for(depth = 0;; depth++) {
 		const asn1p_ref_t *r = cur->reference;
 		asn1p_expr_t *next;
-		if(depth >= 32) return;
+		if(depth >= 32) goto unchanged;
 		next = WITH_MODULE_NAMESPACE(cur->module, expr_ns,
 			asn1f_lookup_symbol_ex(arg->asn, expr_ns, cur, r));
-		if(!next || next->lhs_params || next->meta_type != AMT_TYPEREF
+		if(!next || (next->lhs_params && next->spec_index == -1)
+		   || next->meta_type != AMT_TYPEREF
 		   || next->expr_type != A1TC_REFERENCE || !next->reference
 		   || !next->reference->comp_count)
-			return;
+			goto unchanged;
 		cur = next;
 		chain[depth] = cur;
 		if(cur->tag.tag_class) {
@@ -358,7 +577,7 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 				tag = &cur->tag;
 			} else if(last_mode != TM_IMPLICIT) {
 				open_type_two_tags(arg, m, tag, &cur->tag);
-				return;
+				goto unchanged;
 			}
 			last_mode = cur->tag.tag_mode;
 		}
@@ -366,7 +585,7 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 		if(r->components[r->comp_count - 1].name[0] == '&') {
 			if(r->comp_count != 2
 			   || r->components[1].lex_type != RLT_AmpUppercase)
-				return;
+				goto unchanged;
 			break;
 		}
 	}
@@ -375,21 +594,24 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 	if(tag && m->tag.tag_class && m->tag.tag_mode == TM_EXPLICIT
 	   && !auto_tagged) {
 		open_type_two_tags(arg, m, &m->tag, tag);
-		return;
+		goto unchanged;
 	}
 
 	ref = asn1p_ref_clone(cur->reference);
-	if(!ref) return;
+	if(!ref) goto unchanged;
 	/* CL means what it means in the module which wrote the type */
 	if(!ref->via_module && cur->module != m->module) {
 		ref->via_module = strdup(cur->module->ModuleName);
 		if(!ref->via_module) {
 			asn1p_ref_free(ref);
-			return;
+			goto unchanged;
 		}
 	}
 	asn1p_ref_free(m->reference);
 	m->reference = ref;
+	/* and no longer the instance of Val{C}, if it was one */
+	asn1p_expr_free(m->rhs_pspecs);
+	m->rhs_pspecs = NULL;
 	if(tag) {
 		if(!m->tag.tag_class) m->tag = *tag;
 		/* an open type is not implicitly tagged (X.681 14.2 c) */
@@ -397,6 +619,19 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 	}
 	for(i = 0; i <= depth; i++)
 		open_type_alias_add(chain[i]);
+	{
+		const char *field = ref->components[1].name;
+		arg->expr = holder;
+		unchecked_tables(arg, m, saved[0], holder, &tao, field);
+		for(i = 0; i <= depth; i++)
+			unchecked_tables(arg, m, chain[i]->constraints,
+					 chain[i], &tao, field);
+	}
+	for(i = 0; i < 2; i++)
+		if(saved[i]) asn1p_constraint_free(saved[i]);
+	return;
+unchanged:
+	restore_constraints(m, saved);
 }
 
 static void
@@ -1005,6 +1240,7 @@ asn1c_detach_streams(asn1p_expr_t *expr) {
 
 	cs = expr->data;
 	asn1c_ioc_free(cs);
+	if(cs->memb_names) genhash_destroy(cs->memb_names);
 	for(i = 0; i < OT_MAX; i++) {
 		while((m = TQ_REMOVE(&(cs->destination[i].chunks), next))) {
 			free(m->buf);

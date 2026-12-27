@@ -1,5 +1,5 @@
 
--- NP: the parser refuses it
+-- SE: Semantic error
 -- .spec: X.681 15.5
 -- The types of the objects of a set are not a type.
 

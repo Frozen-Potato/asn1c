@@ -3,7 +3,7 @@ BEGIN
 
 C1270 ::= CLASS {
     &id	 INTEGER (0..255) UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { ID &id TYPE &Type }
 
 
@@ -88,7 +88,7 @@ BEGIN
 
 C1270B ::= CLASS {
     &id	 INTEGER (0..255) UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { ID &id TYPE &Type }
 
 

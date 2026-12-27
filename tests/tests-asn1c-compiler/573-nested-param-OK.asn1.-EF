@@ -71,7 +71,7 @@ HClash ::= QClash{ INTEGER}
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &T	 ANY
+    &T	
 } WITH SYNTAX { ID &id T &T }
 
 

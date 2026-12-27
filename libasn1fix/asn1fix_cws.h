@@ -42,4 +42,10 @@ void asn1f_number_valueset(arg_t *arg, asn1p_expr_t *tmpl,
         const struct asn1p_param_s *p, const asn1p_expr_t *pspecs,
         asn1p_constraint_t *ct);
 
+void asn1f_strip_body_marks(asn1p_t *asn);
+
+/* Where names in a parameterized object or value are no dummy references. */
+uint8_t *asn1f_template_identifiers(arg_t *arg, asn1p_expr_t *tmpl,
+        const char *text, size_t len, asn1p_module_t *there, char **marks);
+
 #endif	/* ASN1FIX_CLASS_WITH_SYNTAX_H */

@@ -30,13 +30,13 @@ red INTEGER ::= 7
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { ID &id TYPE &Type }
 
 
-PSet{INTEGER:n} ::= CL (CONSTRAINED BY { --PSET-- {  ID n TYPE SEQUENCE {
+PSet{INTEGER:n} CL ::= { { ID n TYPE SEQUENCE {
 		m INTEGER { x(red) } DEFAULT x,
 		k INTEGER (0..red) DEFAULT red
-	} } })
+	} } }
 
 END

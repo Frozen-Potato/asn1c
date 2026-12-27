@@ -31,7 +31,7 @@ Pick{T} ::= CHOICE {
 
 CL ::= CLASS {
     &id	 Pair{ INTEGER} UNIQUE,
-    &Type	 ANY,
+    &Type	,
     &w	 Pair{ BOOLEAN}
 }
 
@@ -48,7 +48,7 @@ BE ::= CLASS {
 CE ::= CLASS {
     &v	 BE.&x UNIQUE,
     &o	 BE.&y,
-    &Type	 ANY
+    &Type	
 }
 
 S CL ::= {{ &id { p 1, q TRUE }, &Type INTEGER, &w { p TRUE, q FALSE } } | { &id { p 2, q FALSE }, &Type BOOLEAN, &w { p FALSE, q FALSE } }}

@@ -173,4 +173,7 @@ int asn1constraint_compatible(asn1p_expr_type_e expr_type,
  */
 asn1cnst_range_t *asn1constraint_default_alphabet(asn1p_expr_type_e expr_type);
 
+/* set once a constraint holds values taken from a table (_table_values) */
+extern int asn1constraint_table_values_used;
+
 #endif	/* ASN1FIX_CRANGE_H */

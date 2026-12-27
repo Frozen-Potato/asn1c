@@ -1,0 +1,56 @@
+-- OK: Everything is fine
+
+-- Automatic tagging of a component which COMPONENTS OF brings with an
+-- EXPLICIT tag keeps that tag (X.680 25.8, 25.10 e, 31.2.7).
+-- The module with the written tags comes last.
+
+ModuleCotagM2376 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS D, DS, St, PI, PC, o1, Tg, PD{} FROM ModuleCotagN2376;
+
+	E ::= SEQUENCE { COMPONENTS OF D }
+	D2 ::= SEQUENCE { c [0] EXPLICIT INTEGER, g [7] INTEGER,
+		f INTEGER (0..3) }
+	E2 ::= SEQUENCE { COMPONENTS OF D2 }
+	E3 ::= SEQUENCE { COMPONENTS OF E }
+	E4 ::= SET { COMPONENTS OF St }
+	ES ::= SEQUENCE { COMPONENTS OF DS }
+	EP ::= SEQUENCE { COMPONENTS OF PI }
+	EC ::= SEQUENCE { COMPONENTS OF PC }
+	Obj ::= o1.&Type
+	EO ::= SEQUENCE { COMPONENTS OF Obj }
+	C1 ::= SEQUENCE { c Tg }
+	C2 ::= SEQUENCE { COMPONENTS OF C1 }
+	EG ::= SEQUENCE { m BOOLEAN, ..., [[ n INTEGER ]] }
+	Q{T} ::= SEQUENCE { a T, b INTEGER }
+	QI ::= Q{INTEGER}
+
+END
+
+ModuleCotagN2376 DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	Tg ::= [5] INTEGER
+	Ti ::= [6] IMPLICIT INTEGER
+	Ch ::= CHOICE { x BOOLEAN, y NULL }
+	In ::= SEQUENCE { z [1] INTEGER }
+	D ::= SEQUENCE { c [0] INTEGER, f INTEGER (0..3) }
+	DS ::= SEQUENCE {
+		a [0] SEQUENCE { p INTEGER },
+		b [1] SET { q INTEGER },
+		c [2] CHOICE { r INTEGER },
+		d [3] Ch,
+		e [4] Tg,
+		f Tg,
+		g [8] IMPLICIT INTEGER,
+		h Ti,
+		i [9] In
+	}
+	St ::= SET { s [3] INTEGER, t [4] IMPLICIT BOOLEAN }
+	PD{T} ::= SEQUENCE { u [0] T, w [1] INTEGER }
+	PI ::= PD{BOOLEAN}
+	PC ::= PD{Ch}
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	o1 CL ::= { ID 1 TYPE SEQUENCE { c [0] INTEGER, f BOOLEAN } }
+
+END

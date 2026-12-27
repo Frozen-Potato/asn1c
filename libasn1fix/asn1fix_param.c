@@ -695,6 +695,12 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	rarg.bind_braced_values = 0;
 	if(!exc) return NULL;
 	/*
+	 * "V{T} T ::= {...}": the whole definition is the dummy, and the copy
+	 * of the actual which takes its place is still a child of the list of
+	 * actual parameters; the instance stands on its own.
+	 */
+	exc->parent_expr = NULL;
+	/*
 	 * An instance which only the actual parameters of "Vs { 4 }" tell from
 	 * one that has the name already is named as other specializations are.
 	 */
@@ -1262,7 +1268,8 @@ dummy_gets_automatic_tag(const asn1p_expr_t *expr) {
 	const asn1p_expr_t *member;
 	int extension = 0;
 
-	if(!parent || !(parent->module->module_flags & MSF_AUTOMATIC_TAGS))
+	if(!parent || !(asn1p_expr_module_flags(parent, parent->module)
+			& MSF_AUTOMATIC_TAGS))
 		return 0;
 	if(asn1f_is_ext_group(parent)) parent = parent->parent_expr;
 	if(parent->expr_type != ASN_CONSTR_SEQUENCE
@@ -1792,6 +1799,75 @@ note_identifiers(resolver_arg_t *rarg, asn1p_expr_t *expr) {
 	return note_expr(rarg, expr, &root);
 }
 
+/*
+ * "C.&Field" where C is a dummy reference for a class (no governor, X.683
+ * 8.3 a): the class which is given takes its place.  NULL with ESRCH when
+ * expr is not such a reference.
+ */
+static asn1p_expr_t *
+substitute_dummy_class(resolver_arg_t *rarg, asn1p_expr_t *expr) {
+	const asn1p_ref_t *ref = expr->reference;
+	asn1p_expr_t *actual = TQ_FIRST(&rarg->rhs_pspecs->members);
+	asn1p_expr_t *cls, *copy;
+	const asn1p_ref_t *cref;
+	char *name;
+	int i;
+
+	errno = ESRCH;
+	if(!ref || ref->comp_count != 2 || ref->components[1].name[0] != '&')
+		return NULL;
+	for(i = 0; actual && i < rarg->lhs_params->params_count;
+	    i++, actual = TQ_NEXT(actual, next)) {
+		const struct asn1p_param_s *p = &rarg->lhs_params->params[i];
+		if(!p->governor && !p->governor_expr
+		   && !strcmp(p->argument, ref->components[0].name))
+			break;
+	}
+	if(!actual || i >= rarg->lhs_params->params_count
+	   || actual->meta_type != AMT_TYPEREF
+	   || actual->expr_type != A1TC_REFERENCE || actual->constraints
+	   || !(cref = actual->reference) || cref->comp_count != 1)
+		return NULL;
+	/* only a class: a type has no fields */
+	cls = note_lookup(rarg, actual->module, cref);
+	/* "CL2 ::= CL" */
+	for(i = 0; cls && i < 16 && cls->meta_type != AMT_OBJECTCLASS
+	    && cls->expr_type == A1TC_REFERENCE && cls->reference
+	    && !cls->lhs_params; i++)
+		cls = note_lookup(rarg, cls->module, cls->reference);
+	errno = ESRCH;
+	if(!cls || cls->meta_type != AMT_OBJECTCLASS) return NULL;
+	copy = asn1p_expr_clone(expr, 0);
+	name = strdup(cref->components[0].name);
+	if(!copy || !name) {
+		asn1p_expr_free(copy);
+		free(name);
+		errno = ENOMEM;
+		return NULL;
+	}
+	free(copy->reference->components[0].name);
+	copy->reference->components[0].name = name;
+	copy->reference->components[0].lex_type = cref->components[0].lex_type;
+	copy->reference->module = actual->module;
+	/* CL means what it means where the actual is written */
+	if(actual->module != expr->module && !copy->reference->via_module) {
+		copy->reference->via_module =
+			strdup(actual->module->ModuleName);
+		if(!copy->reference->via_module) {
+			asn1p_expr_free(copy);
+			errno = ENOMEM;
+			return NULL;
+		}
+	}
+	/* what expr has besides the reference is merged in by the caller */
+	asn1p_constraint_free(copy->constraints);
+	copy->constraints = NULL;
+	asn1p_value_free(copy->marker.default_value);
+	copy->marker.default_value = NULL;
+	copy->tag.tag_class = TC_NOCLASS;
+	return copy;
+}
+
 static asn1p_expr_t *
 resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 	resolver_arg_t *rarg = resolver_arg;
@@ -1818,6 +1894,11 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 		errno = ESRCH;
 		return NULL;
 	}
+
+	if(expr_to_resolve->meta_type == AMT_TYPEREF
+	   && expr_to_resolve->reference
+	   && expr_to_resolve->reference->comp_count == 2)
+		return substitute_dummy_class(rarg, expr_to_resolve);
 
 	if(expr_to_resolve->meta_type == AMT_TYPEREF) {
 		expr = find_target_specialization_byref(rarg,
@@ -2768,13 +2849,83 @@ lt_token_end(const char *t, size_t i, size_t e) {
 	return j;
 }
 
+static int lt_range(struct lt_ctx *c, size_t s, size_t e,
+	enum lt_mode mode, asn1p_expr_t *type);
+static int lt_value_token(struct lt_ctx *c, size_t s, size_t e,
+	enum lt_mode mode, asn1p_expr_t *type);
+
+/* Whether the group t[s..e) is a value set: a union, intersection or range */
+static int
+lt_is_set(const char *t, size_t s, size_t e) {
+	size_t i;
+	int d = 0;
+	for(i = s; i < e; i++) {
+		if(t[i] == '"' || t[i] == '\'') {
+			char q = t[i++];
+			while(i < e && t[i] != q) i++;
+		} else if(t[i] == '{') {
+			d++;
+		} else if(t[i] == '}') {
+			d--;
+		} else if(d == 1 && (t[i] == '|' || t[i] == '^'
+			  || (t[i] == '.' && i + 1 < e && t[i + 1] == '.'))) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/*
+ * The names in a value set: each lowercase word is a value reference, but the
+ * identifier of a CHOICE value and what follows the "." of "M.x".
+ */
+static int
+lt_set(struct lt_ctx *c, size_t s, size_t e) {
+	const char *t = c->text;
+	size_t i = s, j, k;
+
+	while(i < e) {
+		if(t[i] == '"' || t[i] == '\'') {
+			i = lt_token_end(t, i, e);
+		} else if(t[i] == '-' && i + 1 < e && t[i + 1] == '-') {
+			for(i += 2; i < e && t[i] != '\n'; i++)
+				if(t[i] == '-' && i + 1 < e && t[i + 1] == '-') {
+					i += 2;
+					break;
+				}
+		} else if(t[i] == '{') {
+			j = lt_token_end(t, i, e);
+			if(lt_range(c, i + 1, j - 1, LT_PLAIN, NULL)) return -1;
+			i = j;
+		} else if(lt_is_ident_start(t[i])) {
+			for(j = i; j < e && (isalnum((unsigned char)t[j])
+			    || t[j] == '-'); j++)
+				;
+			for(k = j; k < e && isspace((unsigned char)t[k]); k++)
+				;
+			if(islower((unsigned char)t[i])
+			   && !(k < e && (t[k] == ':' || t[k] == '{'))
+			   && !(i >= s + 2 && t[i - 1] == '.' && t[i - 2] != '.')
+			   && lt_value_token(c, i, j, LT_PLAIN, NULL))
+				return -1;
+			i = j;
+		} else {
+			i++;
+		}
+	}
+	return 0;
+}
+
 /* a token of the value that stands for a value: an identifier or a group */
 static int
 lt_value_token(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
                asn1p_expr_t *type) {
 	const char *t = c->text;
 	size_t j;
-	if(t[s] == '{') return lt_range(c, s + 1, e - 1, LT_PLAIN, type);
+	if(t[s] == '{') {
+		if(lt_is_set(t, s, e)) return lt_set(c, s + 1, e - 1);
+		return lt_range(c, s + 1, e - 1, LT_PLAIN, type);
+	}
 	if(t[s] == '"' || t[s] == '\'' || !lt_is_ident_start(t[s])) return 0;
 	for(j = s; j < e && (isalnum((unsigned char)t[j]) || t[j] == '-'); j++)
 		;
@@ -3063,12 +3214,21 @@ actual_text(arg_t *arg, int cross, const asn1p_value_t *bv, char **out,
 }
 
 static void
-bake_actuals(arg_t *arg, int cross, asn1p_value_t *v) {
+free_marks(char **marks, size_t n) {
+	size_t i;
+	for(i = 0; marks && i < n; i++) free(marks[i]);
+	free(marks);
+}
+
+static void
+bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 	const char *b = (const char *)v->value.string.buf;
 	size_t n = (size_t)v->value.string.size;
 	char *out = malloc(n * 2 + 64);
 	size_t len = 0, cap = n * 2 + 64, i = 0;
 	asn1p_expr_t *bind;
+	uint8_t *kept;
+	char **marks;
 
 	if(!out) return;
 	/* every actual must be writable as text, or the bindings stay */
@@ -3083,6 +3243,15 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v) {
 		}
 		free(probe);
 	}
+	/*
+	 * Identifiers of the body are not the dummies (X.683 8.4), and the
+	 * references of a body of another module mean what they mean there
+	 * (X.683 9.8): those which read otherwise here are marked with it.
+	 */
+	marks = tmpl && tmpl->module != g_dest_mod
+		? calloc(n + 1, sizeof(*marks)) : NULL;
+	kept = tmpl ? asn1f_template_identifiers(arg, tmpl, b, n,
+			marks ? g_dest_mod : NULL, marks) : NULL;
 	while(i < n) {
 		char c = b[i];
 		size_t j;
@@ -3092,7 +3261,7 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v) {
 			if(j < n) j++;
 			if(len + (j - i) + 2 > cap) {
 				char *p = realloc(out, cap = (len + n) * 2 + 64);
-				if(!p) { free(out); return; }
+				if(!p) goto failed;
 				out = p;
 			}
 			memcpy(out + len, b + i, j - i);
@@ -3102,7 +3271,10 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v) {
 		}
 		if(isalpha((unsigned char)c)
 		   && (i == 0 || !(isalnum((unsigned char)b[i - 1])
-				   || strchr("-_&@.", b[i - 1])))) {
+				   || strchr("-_&@", b[i - 1])
+				   /* "M.n"; after ".." of a range a bound */
+				   || (b[i - 1] == '.'
+				       && (i < 2 || b[i - 2] != '.'))))) {
 			for(j = i; j < n && (isalnum((unsigned char)b[j])
 					     || b[j] == '-'); j++)
 				;
@@ -3112,7 +3284,7 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v) {
 				   && !memcmp(bind->Identifier, b + i, j - i))
 					break;
 			}
-			if(bind) {
+			if(bind && !(kept && kept[i])) {
 				/* an element of a list: after "{" or "," and
 				 * before "," or "}" */
 				size_t p = len, q = j;
@@ -3123,8 +3295,7 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v) {
 					&& q < n && (b[q] == ',' || b[q] == '}');
 				if(actual_text(arg, cross, bind->value, &out, &len,
 				               &cap, in_list)) {
-					free(out);
-					return;
+					goto failed;
 				}
 				i = j;
 				continue;
@@ -3133,28 +3304,60 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v) {
 			j = i + 1;
 			if(len + 2 > cap) {
 				char *p = realloc(out, cap = (len + n) * 2 + 64);
-				if(!p) { free(out); return; }
+				if(!p) goto failed;
 				out = p;
 			}
 			out[len++] = c;
 			i = j;
 			continue;
 		}
-		if(len + (j - i) + 2 > cap) {
-			char *p = realloc(out, cap = (len + n) * 2 + 64);
-			if(!p) { free(out); return; }
+		const char *mark = marks ? marks[i] : NULL;
+		size_t ml = mark ? strlen(mark) + 2 : 0;
+		if(len + ml + (j - i) + 2 > cap) {
+			char *p = realloc(out, cap = (len + ml + n) * 2 + 64);
+			if(!p) goto failed;
 			out = p;
+		}
+		if(mark) {
+			/* "0.. Asn1cBodyValue-M.name" */
+			if(len && out[len - 1] == '.') out[len++] = ' ';
+			memcpy(out + len, mark, ml - 2);
+			len += ml - 2;
+			out[len++] = '.';
 		}
 		memcpy(out + len, b + i, j - i);
 		len += j - i;
 		i = j;
 	}
 	out[len] = '\0';
+	/* an object: the types of its text belong to the template's module */
+	if(marks && tmpl->meta_type == AMT_VALUE && out[0] == '{') {
+		asn1p_expr_t *cls = WITH_MODULE_NAMESPACE(tmpl->module, ns,
+			asn1f_find_terminal_type_ex(arg->asn, ns, tmpl));
+		const char *m = tmpl->module->ModuleName;
+		size_t ml = strlen(ASN1F_DEFAULTS) + strlen(m) + 2 /* end */;
+		if(cls && cls->meta_type == AMT_OBJECTCLASS) {
+			char *p = malloc(len + ml + 1);
+			if(!p) goto failed;
+			snprintf(p, len + ml + 1, "{%s%s*/%s",
+				ASN1F_DEFAULTS, m, out + 1);
+			free(out);
+			out = p;
+			len += ml;
+		}
+	}
 	free(v->value.string.buf);
 	v->value.string.buf = (uint8_t *)out;
 	v->value.string.size = (int)len;
 	asn1p_expr_free(v->charlist_actuals);
 	v->charlist_actuals = NULL;
+	free(kept);
+	free_marks(marks, n);
+	return;
+failed:
+	free(out);
+	free(kept);
+	free_marks(marks, n);
 }
 
 static int
@@ -3228,6 +3431,7 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 		return -1;
 	}
 	if(!inst->value) return -1;
+	asn1p_expr_t *tmpl = template_of_instance(arg, inst);
 	/*
 	 * A reference in the body names something that is seen from the module
 	 * of the assignment: it is followed there, as the value is put into
@@ -3284,7 +3488,8 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			copy->value.string.size = (int)nn;
 		}
 		if(copy->type == ATV_UNPARSED && copy->charlist_actuals)
-			bake_actuals(arg, mt != arg->mod || arg->mod != g_dest_mod, copy);
+			bake_actuals(arg, mt != arg->mod || arg->mod != g_dest_mod, copy,
+				tmpl);
 		r = cross ? WITH_MODULE(mt,
 				expand_value_instances(arg, copy, depth + 1))
 			  : expand_value_instances(arg, copy, depth + 1);

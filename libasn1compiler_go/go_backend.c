@@ -93,7 +93,15 @@ asn1cgo_generate(asn1p_t *asn, const char *go_outdir, enum asn1c_flags flags,
         asn1p_expr_t *expr;
         TQ_FOR(mod, &(asn->modules), mod_next) {
             TQ_FOR(expr, &(mod->members), next) {
+                int i;
                 if(asn1c_is_open_type_alias(expr)) expr->_mark |= TM_STD_UNUSED;
+                /* "Val{C} ::= C.&Type": the alias is an instance */
+                for(i = 0; expr->lhs_params && expr->spec_index == -1
+                    && i < expr->specializations.pspecs_count; i++) {
+                    asn1p_expr_t *c = expr->specializations.pspec[i].my_clone;
+                    if(c && asn1c_is_open_type_alias(c))
+                        c->_mark |= TM_STD_UNUSED;
+                }
             }
         }
     }

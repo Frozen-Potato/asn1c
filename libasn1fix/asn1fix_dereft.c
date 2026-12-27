@@ -40,6 +40,30 @@ check_contents_references(arg_t *arg, const asn1p_constraint_t *ct) {
 	return result;
 }
 
+/*
+ * "C.&Type" where C is a parameter whose governor is a class, and so an
+ * object set, not a class.
+ */
+static int
+is_field_of_object_set(const asn1p_expr_t *expr) {
+	const asn1p_ref_t *ref = expr->reference;
+	const asn1p_expr_t *top = expr;
+	int i;
+
+	if(ref->comp_count != 2 || ref->components[1].name[0] != '&'
+	   || !isupper((unsigned char)ref->components[1].name[1])
+	   || !isupper((unsigned char)ref->components[0].name[0]))
+		return 0;
+	while(top->parent_expr) top = top->parent_expr;
+	for(i = 0; top->lhs_params && i < top->lhs_params->params_count; i++) {
+		const struct asn1p_param_s *p = &top->lhs_params->params[i];
+		if(p->governor
+		   && !strcmp(p->argument, ref->components[0].name))
+			return 1;
+	}
+	return 0;
+}
+
 int
 asn1f_fix_dereference_types(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -99,8 +123,17 @@ asn1f_fix_dereference_types(arg_t *arg) {
 		/* Avoid NULL in case of unnamed T ::= SEQUENCE OF ... */
 		for(idexpr = expr; !idexpr->Identifier && idexpr->parent_expr;
 			idexpr = idexpr->parent_expr);
-		FATAL("Unknown type \"%s\" referenced by \"%s\" at line %d",
-			type_name, idexpr->Identifier, expr->_lineno);
+		if(is_field_of_object_set(expr))
+			FATAL("\"%s\" referenced by \"%s\" at line %d is not "
+				"permitted: %s is a dummy reference with a "
+				"class as its governor (X.683 8.3 c), and a "
+				"type field of an object set is not a type "
+				"(X.681 15.11, Table 1)", type_name,
+				idexpr->Identifier, expr->_lineno,
+				expr->reference->components[0].name);
+		else
+			FATAL("Unknown type \"%s\" referenced by \"%s\" at line %d",
+				type_name, idexpr->Identifier, expr->_lineno);
 		return -1;
 	}
 

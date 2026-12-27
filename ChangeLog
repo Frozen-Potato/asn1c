@@ -516,6 +516,72 @@
     * Fixed: asn1p, asn1fix: a type field of an object as a type, `obj.&T`,
       and a value field as a value, `obj.&v` (X.681 15; row 835).
       Tests: check-2322, 2323.
+    * Fixed: asn1c, Go: a component relation constraint on the use of a
+      defined type which has a table constraint (Val ::= CL.&Type ({S}),
+      v Val ({S}{@id})) is applied, and so is one which follows a table
+      constraint in place (KNOWN-ISSUES row 836). The C API and JER of the
+      first shape change. asn1c warns when the set of the table constraint
+      is not covered. Tests: check-2350, check-2351, check-2352.
+    * Fixed: asn1c: types written in object sets no longer get the static
+      function names of members of the using type (row 644). Test:
+      check-2353.
+    * Fixed: asn1c: without -fcompound-names, two open types over a set with
+      an inline type compile (row 702). Test: check-2354.
+    * Fixed: asn1c: long component names are not cut in the open type
+      selector (row 853). Test: check-2355.
+    * Fixed: asn1c, Go: without -fwide-types, the base 10 values of a REAL
+      which has base 2 values too (REAL (1.5 | z)) are written in base 10
+      (row 594). Encodings change. Test: check-2356.
+    * Fixed: asn1c: -E -F prints a type field of a class as "&Type", not
+      "&Type ANY", so that the output can be read back (KNOWN-ISSUES row 843).
+      Test: 2380.
+    * Added: asn1parser, asn1fix: ValueSetFromObjects, "{S.&v}", "(S.&v)",
+      "obj.&Set", for fixed-type value and value set fields (X.681 15). The
+      values are checked; a constraint which depends on them is not visible
+      to PER and OER (X.691 10.3.6, X.696 8.2.2). Shapes which are not
+      supported are refused with a message (KNOWN-ISSUES row 839).
+      Tests: 2382, 2385, 2388, check-2382, e2e 2382-fromobjects.
+    * Fixed: asn1fix: "obj.&T" of a type written in an object of a module with
+      other tagging or extensibility defaults keeps the defaults of that
+      module (row 840). Test: 2381, check-2381.
+    * Fixed: asn1parser, asn1fix: a parameterized object set whose governor is
+      its own class parameter, "PS{C, T} C ::= {...}", compiles (row 808).
+      Test: 2383, check-2383.
+    * Fixed: asn1fix: "V{T} T ::= {...}", a value set whose governor is its own
+      parameter, no longer crashes the compiler. Test: 2384, check-2384.
+    * Fixed: asn1fix: "v ENUMERATED {a, b} ::= obj.&e" no longer crashes the
+      compiler (row 866). Test: 2386.
+    * Fixed: asn1fix: a parameterized object set which leads back to itself is
+      refused instead of crashing the compiler (row 870). Test: check-2205.
+    * Fixed: asn1fix: in the body of a parameterized object an identifier of a
+      NamedNumberList, Enumeration or NamedBitList is not replaced by the
+      dummy reference of the same name (X.683 8.4, X.680 19.12; KNOWN-ISSUES
+      row 846). Changes encodings of modules which have this. Test: check-2365.
+    * Fixed: asn1fix: a dummy reference after ".." in a parameterized object
+      is replaced; "INTEGER (0..n)" was refused (row 842). Test: check-2366.
+    * Changed: asn1fix: the references, tagging defaults and EXTENSIBILITY
+      IMPLIED in the body of a parameterized object which is used from another
+      module are those of the module of the object, not of the using module
+      (X.683 9.7, 9.8; rows 857, 858). Changes encodings of modules which
+      have this. Tests: check-2367, check-2368, check-2369.
+    * Fixed: asn1fix, C, Go: "Val{C} ::= C.&Type" with a class as the actual
+      parameter (row 838). Test: check-2370.
+    * Fixed: asn1fix: a value name in an actual parameter which templates of
+      another module hand on was refused (row 845). Tests: check-2371, check-2374.sh.
+    * Fixed: asn1fix: an enumerator of a module hid an imported object of the
+      same name (row 847). Test: check-2372.
+    * Fixed: asn1fix: automatic tagging keeps the EXPLICIT tag of a component
+      which COMPONENTS OF brings (X.680 25.8, 25.10 e, 31.2.7; row 865).
+      Changes BER and DER encodings of such modules. Tests: check-2375,
+      check-2376.
+    * Changed: asn1fix: under EXTENSIBILITY IMPLIED an ENUMERATED without
+      "..." is extensible, as the other types are (X.680 13.4; row 859).
+      Changes PER encodings of such modules. Test: check-2373.
+    * Changed: asn1parser, asn1fix: "S.&v" of an object set whose name is in
+      capitals only holds the values of the set too; it was compiled as a
+      field of the class (X.681 15.8). Such a constraint is
+      not visible to PER and OER, so INTEGER (S.&v) has other octets. It is
+      refused when no object of the set has a value (X.681 15.13; row 839).
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

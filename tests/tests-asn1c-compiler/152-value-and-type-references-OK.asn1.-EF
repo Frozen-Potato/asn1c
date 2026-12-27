@@ -17,7 +17,7 @@ Extension{Foo} ::= SEQUENCE { }
 
 MTYPE ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX {&Type IDENTIFIED BY &id}
 
 

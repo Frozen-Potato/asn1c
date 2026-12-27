@@ -32,7 +32,7 @@ PT{INTEGER:n} ::= INTEGER (1..n)
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &T	 ANY
+    &T	
 } WITH SYNTAX { ID &id T &T }
 
 

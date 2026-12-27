@@ -4,7 +4,7 @@ BEGIN
 C ::= CLASS {
     &id	 INTEGER UNIQUE,
     &n	 INTEGER,
-    &Type	 ANY
+    &Type	
 }
 
 S C ::= {{ &id 1, &n 5, &Type BOOLEAN } | { &id 2, &n 6, &Type INTEGER }}

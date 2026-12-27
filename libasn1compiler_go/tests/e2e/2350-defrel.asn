@@ -1,0 +1,23 @@
+-- A component relation on a component of a defined type of a type field which
+-- has a table constraint (KNOWN-ISSUES row 836), for 2350_defrel_test.go.
+ModuleDefRel DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS DRelSet, DRelVal, DRelChain, DRelIdt FROM ModuleDefRelDef;
+
+DRelOne ::= SEQUENCE {
+	id	DRelIdt ({DRelSet}),
+	v	DRelVal ({DRelSet}{@id}) OPTIONAL
+}
+
+DRelTag ::= SEQUENCE {
+	v	[5] DRelChain ({DRelSet}{@id}),
+	id	DRelIdt ({DRelSet})
+}
+
+DRelList ::= SEQUENCE {
+	id	DRelIdt ({DRelSet}),
+	l	SEQUENCE OF DRelVal ({DRelSet}) ({DRelSet}{@id})
+}
+
+END
+

@@ -177,6 +177,14 @@ typedef struct arg_s {
 #define ASN1F_BODY_VALUE "Asn1cBodyValue-"
 /* "Asn1cBodyType-M.Name": a type name of the body of a parameterized set */
 #define ASN1F_BODY_TYPE "Asn1cBodyType-"
+/*
+ * A comment at the start of the text of an object of a parameterized object
+ * of module M, made of this, the name of M and the end of the comment: the
+ * types written in the text have the tagging and extensibility defaults of
+ * M.  It is a comment (X.680 12.6) for all who read the text, and the
+ * control character keeps it apart from a comment of the specification.
+ */
+#define ASN1F_DEFAULTS "/*\001"
 
 /* The DEFAULT of a member is a value of its subtype (asn1fix.c) */
 int asn1f_check_default_in_subtype(arg_t *arg);

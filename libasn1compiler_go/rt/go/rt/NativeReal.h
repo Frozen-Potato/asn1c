@@ -66,6 +66,16 @@ typedef struct asn_NativeReal_specifics_s {
     unsigned float_size; /* sizeof(float) or sizeof(double) */
 } asn_NativeReal_specifics_t;
 
+/*
+ * The specifics of a double with base 10 and base 2 values: real.float_size
+ * is 0, and base10_values lists the values which are written in base 10
+ * (X.690 8.5.4), ended by 0.
+ */
+typedef struct asn_NativeReal_mixed_specifics_s {
+    asn_NativeReal_specifics_t real;
+    const double *base10_values;
+} asn_NativeReal_mixed_specifics_t;
+
 extern asn_TYPE_descriptor_t asn_DEF_NativeReal;
 extern asn_TYPE_operation_t asn_OP_NativeReal;
 

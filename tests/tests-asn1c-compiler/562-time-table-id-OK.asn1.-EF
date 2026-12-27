@@ -3,13 +3,13 @@ BEGIN
 
 GCLASS ::= CLASS {
     &id	 GeneralizedTime,
-    &Value	 ANY
+    &Value	
 } WITH SYNTAX { ID &id VALUE &Value }
 
 
 UCLASS ::= CLASS {
     &id	 UTCTime,
-    &Value	 ANY
+    &Value	
 } WITH SYNTAX { ID &id VALUE &Value }
 
 

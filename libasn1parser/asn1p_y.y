@@ -71,6 +71,8 @@ static int wsyntx_reserved_word(const char *word);
 
 static asn1p_module_t *currentModule;
 static asn1p_ref_t *qualified_class_field(char *mod, char *cls, asn1p_ref_t *fields);
+static asn1p_ref_t *named_field_ref(char *name, enum asn1p_ref_lex_type_e lex,
+	asn1p_ref_t *fields);
 static int parameterized_set_text(const asn1p_constraint_t *ct);
 extern const char *asn1p_lex_wrap_peeked(int *line);
 static asn1p_ref_t *object_field_ref(int line, asn1p_module_t *module,
@@ -1954,6 +1956,24 @@ ComplexTypeReference:
 		free($1);
 		free($3);
 	}
+	/*
+	 * "Set.&v": ValueSetFromObjects (X.681 15.1),
+	 * told apart by the fixer. The name goes in front of the fields.
+	 */
+	| TOK_typereference '.' ComplexTypeReferenceAmpList {
+		$$ = named_field_ref($1, RLT_UNKNOWN, $3);
+		checkmem($$);
+	}
+	| TOK_capitalreference '.' TOK_typereference '.' ComplexTypeReferenceAmpList {
+		$$ = named_field_ref($1, RLT_UNKNOWN,
+			named_field_ref($3, RLT_UNKNOWN, $5));
+		checkmem($$);
+	}
+	| TOK_typereference '.' TOK_typereference '.' ComplexTypeReferenceAmpList {
+		$$ = named_field_ref($1, RLT_UNKNOWN,
+			named_field_ref($3, RLT_UNKNOWN, $5));
+		checkmem($$);
+	}
 	| TOK_capitalreference '.' ComplexTypeReferenceAmpList {
 		int ret;
 		$$ = $3;
@@ -2002,17 +2022,6 @@ ComplexTypeReference:
 	| TOK_capitalreference '.' TOK_typefromobject {
 		$$ = object_field_ref(yylineno, currentModule, $1, $3);
 		checkmem($$);
-	}
-	/* "Set.&Type": not permitted for an object set (X.681 15.5) */
-	| TOK_typereference '.' TOK_typefieldreference {
-		fprintf(stderr,
-			"FATAL: %s:%d: %s.%s: the types of the objects of a set "
-			"are not a type, a type field is taken from one object "
-			"only (X.681 15.5)\n",
-			ASN_FILENAME, yylineno, $1, $3);
-		free($1);
-		free($3);
-		YYABORT;
 	}
 	;
 
@@ -2545,6 +2554,24 @@ SubtypeElements:
     | PermittedAlphabet /* FROM ... */
     | SizeConstraint    /* SIZE ... */
     /* | TypeConstraint is via ContainedSubtype */
+	/*
+	 * "obj.&Set" right after "{", where the scanner does not join it to
+	 * one token (asn1p_lex_wrap.c, object_field_token()).
+	 */
+	| TOK_identifier '.' ComplexTypeReferenceAmpList {
+		asn1p_expr_t *t = NEW_EXPR();
+		checkmem(t);
+		t->reference = named_field_ref($1, RLT_lowercase, $3);
+		checkmem(t->reference);
+		t->expr_type = A1TC_REFERENCE;
+		t->meta_type = AMT_TYPEREF;
+		$$ = asn1p_constraint_new(yylineno, currentModule);
+		checkmem($$);
+		$$->type = ACT_EL_TYPE;
+		$$->containedSubtype = asn1p_value_fromtype(t);
+		checkmem($$->containedSubtype);
+		asn1p_expr_free(t);
+	}
 	| InnerTypeConstraints  /* WITH COMPONENT[S] ... */
 	| PatternConstraint     /* PATTERN ... */
 	| ValueRange
@@ -3366,6 +3393,22 @@ qualified_class_field(char *mod, char *cls, asn1p_ref_t *ref) {
 	ref->components[0] = tmp_comp;
 	ref->via_module = mod;
 	free(cls);
+	return ref;
+}
+
+/*
+ * The reference "name.&field...": name is put in front of the fields.
+ * Takes over name and fields.
+ */
+static asn1p_ref_t *
+named_field_ref(char *name, enum asn1p_ref_lex_type_e lex, asn1p_ref_t *ref) {
+	struct asn1p_ref_component_s tmp_comp;
+	if(!ref || asn1p_ref_add_component(ref, name, lex)) return NULL;
+	tmp_comp = ref->components[ref->comp_count-1];
+	memmove(&ref->components[1], &ref->components[0],
+		sizeof(ref->components[0]) * (ref->comp_count - 1));
+	ref->components[0] = tmp_comp;
+	free(name);
 	return ref;
 }
 

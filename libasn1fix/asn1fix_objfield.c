@@ -7,6 +7,10 @@
 #include "asn1fix_internal.h"
 #include "asn1fix_objfield.h"
 #include "asn1fix_cws.h"
+#include "asn1fix_constraint.h"
+#include "asn1fix_tags.h"
+#include "asn1fix_crange.h"
+#include "asn1fix_param.h"
 
 /* Recursive settings, "obj {TYPE T}" with "T ::= obj.&Type", end here. */
 #define	OBJFIELD_DEPTH	32
@@ -35,12 +39,116 @@ is_object_field_type(const asn1p_expr_t *expr) {
 		&& !asn1f_is_object_field_value(expr->reference);
 }
 
+/* The expressions seen while answering one question */
+struct visited {
+	const asn1p_expr_t **list;
+	size_t count;
+	size_t size;
+};
+
+/* Records expr. Returns 1 if it was recorded before, or cannot be. */
+static int
+visit(struct visited *seen, const asn1p_expr_t *expr) {
+	size_t i;
+	for(i = 0; i < seen->count; i++)
+		if(seen->list[i] == expr) return 1;
+	if(seen->count == seen->size) {
+		size_t size = seen->size ? 2 * seen->size : 16;
+		const asn1p_expr_t **list = realloc(seen->list,
+			size * sizeof(list[0]));
+		if(!list) return 1;
+		seen->list = list;
+		seen->size = size;
+	}
+	seen->list[seen->count++] = expr;
+	return 0;
+}
+
+/*
+ * The instances of parameterized values and objects, "po{9}" (X.683 9), in
+ * the text of an object or an object set which is read here, which may be
+ * before the fixer comes to it: they are made as it would make them, in its
+ * own module, together with those of the objects and sets it names.
+ */
+static int
+make_instances_in(arg_t *arg, asn1p_expr_t *expr, struct visited *seen);
+
+static int
+make_named_instances(arg_t *arg, const asn1p_constraint_t *ct,
+		struct visited *seen) {
+	const asn1p_ref_t *ref = NULL;
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_EL_VALUE && ct->value
+	   && ct->value->type == ATV_REFERENCED && !ct->value->pspecs) {
+		ref = ct->value->value.reference;
+	} else if(ct->type == ACT_EL_TYPE && ct->containedSubtype) {
+		const asn1p_value_t *cs = ct->containedSubtype;
+		if(cs->type == ATV_REFERENCED && !cs->pspecs)
+			ref = cs->value.reference;
+		else if(cs->type == ATV_TYPE
+		   && cs->value.v_type->expr_type == A1TC_REFERENCE
+		   && !cs->value.v_type->rhs_pspecs)
+			ref = cs->value.v_type->reference;
+		else if(cs->type == ATV_VALUESET
+		   && make_named_instances(arg, cs->value.constraint, seen))
+			return -1;
+	}
+	if(ref && ref->comp_count == 1) {
+		asn1p_expr_t *named;
+		/* what is not found is reported where the set is read */
+		arg_t quiet = *arg;
+		quiet.eh = NULL;
+		asn1f_looking_for_object++;
+		named = asn1f_lookup_symbol(&quiet, NULL, ref);
+		asn1f_looking_for_object--;
+		if(named && make_instances_in(arg, named, seen))
+			return -1;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		if(make_named_instances(arg, ct->elements[i], seen))
+			return -1;
+	return 0;
+}
+
+static int
+make_instances_in(arg_t *arg, asn1p_expr_t *expr, struct visited *seen) {
+	arg_t a = *arg;
+	int ret;
+
+	if(!expr->module
+	   || (expr->lhs_params && expr->spec_index < 0)
+	   || (expr->meta_type != AMT_VALUE && expr->meta_type != AMT_VALUESET)
+	   || (expr->ioc_table && expr->ioc_table->state == 2)
+	   || visit(seen, expr))
+		return 0;
+	a.mod = expr->module;
+	a.expr = expr;
+	a.ns = asn1_namespace_new_from_module(expr->module, 0);
+	ret = asn1f_expand_value_instances(&a);
+	if(!ret)
+		ret = make_named_instances(&a, expr->constraints, seen);
+	asn1_namespace_free(a.ns);
+	return ret;
+}
+
+static int
+make_instances(arg_t *arg, asn1p_expr_t *expr) {
+	struct visited seen = { 0, 0, 0 };
+	int ret = make_instances_in(arg, expr, &seen);
+	free(seen.list);
+	return ret;
+}
+
 /* The one row of the table of an object, or NULL after a message. */
 static asn1p_ioc_row_t *
 object_row(arg_t *arg, asn1p_expr_t *obj, const asn1p_expr_t *user) {
 	arg_t objarg = *arg;
 	asn1p_ioc_table_t *used, *fresh;
 	int ret;
+
+	if(make_instances(arg, obj)) return NULL;
 
 	objarg.mod = obj->module;
 	objarg.expr = obj;
@@ -133,10 +241,14 @@ find_object(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *name,
 		look.mod = mod;
 		look.ns = asn1_namespace_new_from_module(mod, 0);
 		/* a dummy object of the specialization being fixed */
+		/* an enumerator of the name is not the object (X.680 20) */
+		asn1f_looking_for_object++;
 		obj = asn1f_lookup_symbol(
 			(!obj && mod == arg->mod) ? arg : &look, actuals, ref);
+		asn1f_looking_for_object--;
 		asn1_namespace_free(look.ns);
 		if(!obj) break;
+		if(make_instances(arg, obj)) return NULL;
 		v = obj->value;
 		if((obj->lhs_params && obj->spec_index < 0) || !v
 		   || v->type != ATV_REFERENCED)
@@ -428,6 +540,64 @@ resolve_in_module(const arg_t *arg, asn1p_module_t *mod, asn1p_expr_t *copy) {
 	return ret;
 }
 
+/*
+ * Writes out the mode of a tag written in module "from" without IMPLICIT or
+ * EXPLICIT: explicit on an untagged CHOICE, open type or dummy reference
+ * also where the default is IMPLICIT (X.680 31.2.7).
+ */
+static void
+write_tag_mode(arg_t *arg, asn1p_expr_t *expr, asn1p_module_t *from) {
+	if(expr->tag.tag_class != TC_NOCLASS
+	   && expr->tag.tag_mode == TM_DEFAULT) {
+		int explicit_tag = (expr->_mark & TM_TYPE_DUMMY)
+			|| !(from->module_flags
+				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS));
+		if(!explicit_tag) {
+			/* an untagged choice or open type (X.680 31.2.7) */
+			struct asn1p_type_tag_s tag, save = expr->tag;
+			asn1_namespace_t *ns
+				= asn1_namespace_new_from_module(from, 0);
+			memset(&expr->tag, 0, sizeof(expr->tag));
+			if(asn1f_fetch_outmost_tag(arg->asn, ns, from, expr,
+					&tag, 0)) {
+				arg_t other = *arg;
+				asn1p_expr_t *t;
+				other.mod = from;
+				other.ns = ns;
+				t = asn1f_find_terminal_type(&other, expr);
+				explicit_tag = t
+					&& (t->expr_type == ASN_TYPE_ANY
+					|| t->expr_type == ASN_CONSTR_OPEN_TYPE
+					|| t->expr_type == ASN_CONSTR_CHOICE);
+			}
+			expr->tag = save;
+			asn1_namespace_free(ns);
+		}
+		expr->tag.tag_mode = explicit_tag ? TM_EXPLICIT : TM_IMPLICIT;
+	}
+}
+
+/*
+ * "expr", a copy of a type written out in module "from", keeps the meaning
+ * it has there (X.680 13.2, 13.3, 13.4, 31.2.7): the mode of each tag
+ * written without one, and for the fixer which module's AUTOMATIC TAGS and
+ * EXTENSIBILITY IMPLIED speak for it.
+ */
+static void
+keep_defaults(arg_t *arg, asn1p_expr_t *expr, asn1p_module_t *from) {
+	asn1p_expr_t *m;
+
+	/* what a parameter brought in stays its own module's (X.683 9.8) */
+	if(expr->module) from = expr->module;
+	expr->defaults_of = from;
+	write_tag_mode(arg, expr, from);
+	TQ_FOR(m, &(expr->members), next)
+		keep_defaults(arg, m, from);
+	if(expr->rhs_pspecs)
+		TQ_FOR(m, &(expr->rhs_pspecs->members), next)
+			keep_defaults(arg, m, from);
+}
+
 /* "expr" takes the place of "obj.&Type" in user. */
 static int
 put_type(arg_t *arg, asn1p_expr_t *user, const asn1p_expr_t *setting,
@@ -466,16 +636,6 @@ put_type(arg_t *arg, asn1p_expr_t *user, const asn1p_expr_t *setting,
 		return 0;
 	}
 
-	if(smod != arg->mod && needs_environment(setting, smod, arg->mod)) {
-		FATAL("%s at line %d in %s: the object's type is written out "
-			"in module %s, whose tagging or extensibility "
-			"defaults differ from those here: not supported; "
-			"give the type a name in that module",
-			asn1f_printable_reference(user->reference),
-			user->_lineno, arg->mod->source_file_name,
-			smod->ModuleName);
-		return -1;
-	}
 	if(user->tag.tag_class != TC_NOCLASS
 	   && setting->tag.tag_class != TC_NOCLASS) {
 		FATAL("%s at line %d in %s: a tag on a type which the object "
@@ -488,6 +648,10 @@ put_type(arg_t *arg, asn1p_expr_t *user, const asn1p_expr_t *setting,
 	copy = asn1p_expr_clone_with_actuals(
 		(asn1p_expr_t *)(uintptr_t)setting, 0);
 	if(!copy) return -1;
+	if(needs_environment(setting, smod, arg->mod)) {
+		keep_defaults(arg, copy, smod);
+		user->defaults_of = copy->defaults_of;
+	}
 	if(copy->reference && !copy->reference->module)
 		copy->reference->module = smod;
 	if(resolve_in_module(arg, smod, copy)) return -1;
@@ -521,7 +685,901 @@ put_type(arg_t *arg, asn1p_expr_t *user, const asn1p_expr_t *setting,
 		copy->constraints = NULL;
 	}
 	asn1p_expr_free(copy);
+	/* a tag written with "obj.&Type" is its module's, not the object's */
+	if(user->defaults_of)
+		write_tag_mode(arg, user, arg->mod);
 	return 0;
+}
+
+
+/*
+ * ValueSetFromObjects (X.681 15.1, 15.7, 15.8): "S.&v", "obj.&Set",
+ * "S.&Set".  It is a type "CLASS.&field" with a table constraint over the
+ * objects (12.6: not extensible).  In a constraint it becomes a node which
+ * holds the union of the values for the value check, and which no
+ * encoding rule sees (_table_values); as a type it becomes CLASS.&field
+ * followed by that node.
+ */
+
+/* The position of the first "&field" of a reference "name.&..." */
+static int
+first_field(const asn1p_ref_t *ref) {
+	size_t i;
+	if(!ref) return -1;
+	for(i = 0; i < ref->comp_count; i++)
+		if(ref->components[i].name[0] == '&')
+			return (i == 1 || i == 2) ? (int)i : -1;
+	return -1;
+}
+
+static const asn1p_ref_t *
+sov_reference(const asn1p_value_t *v) {
+	const asn1p_ref_t *ref = NULL;
+	if(!v) return NULL;
+	if(v->type == ATV_REFERENCED) {
+		ref = v->value.reference;
+	} else if(v->type == ATV_TYPE && v->value.v_type
+		  && v->value.v_type->expr_type == A1TC_REFERENCE
+		  && !v->value.v_type->rhs_pspecs) {
+		ref = v->value.v_type->reference;
+	}
+	return first_field(ref) > 0 ? ref : NULL;
+}
+
+/* What the reference takes the values from. */
+struct sov {
+	asn1p_expr_t *obj;	/* one object, or */
+	asn1p_expr_t *set;	/* an object set */
+	int at;			/* the first "&field" component */
+};
+
+/*
+ * The object set "name" of module mod stands for in the type arg->expr is
+ * in: also a dummy set of a parameterized type (X.683 8.4).
+ */
+static asn1p_expr_t *
+find_set(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *name) {
+	const asn1p_expr_t *top = arg->expr;
+	asn1p_expr_t *s;
+	arg_t look = *arg;
+
+	while(top && top->parent_expr) top = top->parent_expr;
+	if(top && top->lhs_params && top->spec_index >= 0
+	   && name->comp_count == 1) {
+		const asn1p_paramlist_t *params = top->lhs_params;
+		asn1p_expr_t *tmpl, *actual;
+		int i;
+		for(i = 0; i < params->params_count; i++)
+			if(!strcmp(params->params[i].argument,
+					name->components[0].name))
+				break;
+		if(i < params->params_count) {
+			TQ_FOR(tmpl, &(top->module->members), next) {
+				if(tmpl->lhs_params && tmpl->spec_index == -1
+				   && top->spec_index
+					< tmpl->specializations.pspecs_count
+				   && tmpl->specializations
+					.pspec[top->spec_index].my_clone == top)
+					break;
+			}
+			if(!tmpl || !params->params[i].governor) return NULL;
+			actual = TQ_FIRST(&(tmpl->specializations
+				.pspec[top->spec_index].rhs_pspecs->members));
+			while(i-- && actual) actual = TQ_NEXT(actual, next);
+			if(!actual) return NULL;
+			if(actual->constraints || (actual->value
+			   && actual->value->type == ATV_VALUESET)) {
+				/* "{ {V 1} | obj }" given in braces */
+				for(i = 0; i < params->params_count; i++)
+					if(!strcmp(params->params[i].argument,
+						name->components[0].name))
+						break;
+				s = asn1p_expr_new(actual->_lineno,
+					actual->module ? actual->module : mod);
+				if(!s) return NULL;
+				s->Identifier = strdup(
+					name->components[0].name);
+				s->meta_type = AMT_VALUESET;
+				s->expr_type = A1TC_REFERENCE;
+				s->reference = asn1p_ref_clone(
+					params->params[i].governor);
+				s->constraints = asn1p_constraint_clone(
+					actual->constraints ? actual->constraints
+					: actual->value->value.constraint);
+				return s;	/* lives as long as the process */
+			}
+			if(!actual->value
+			   || actual->value->type != ATV_REFERENCED) {
+				if(!actual->reference) return NULL;
+				name = actual->reference;
+			} else {
+				name = actual->value->value.reference;
+			}
+			mod = name->module ? name->module
+				: actual->module ? actual->module : mod;
+		}
+	}
+	look.mod = mod;
+	look.ns = asn1_namespace_new_from_module(mod, 0);
+	s = asn1f_lookup_symbol(&look, NULL, name);
+	asn1_namespace_free(look.ns);
+	return s;
+}
+
+static int
+in_capitals(const char *name) {
+	for(; *name; name++)
+		if(islower((unsigned char)*name)) return 0;
+	return 1;
+}
+
+/*
+ * 1: the reference takes something from an object or an object set, 0: it
+ * names a class (CL.&v, X.681 14.1) or something else, -1: said.
+ */
+static int
+sov_source(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref,
+		struct sov *src) {
+	asn1p_ref_t name = *ref;
+	asn1p_expr_t *s, *cls;
+	arg_t other;
+	int at = first_field(ref);
+
+	memset(src, 0, sizeof(*src));
+	if(at < 0) return 0;
+	src->at = at;
+	name.comp_count = at;
+	name.module = mod;
+	if(islower((unsigned char)ref->components[at - 1].name[0])) {
+		src->obj = find_object(arg, mod, &name, arg->expr);
+		return src->obj ? 1 : -1;
+	}
+	if(ref->via_module) {
+		/* "M.CL.&id", or "M.SET.&v" of a set in capitals */
+		struct asn1p_ref_component_s two[2];
+		if(at != 1) return 0;
+		memset(two, 0, sizeof(two));
+		two[0].name = ref->via_module;
+		two[1] = ref->components[0];
+		name.components = two;
+		name.comp_count = 2;
+		s = find_set(arg, mod, &name);
+	} else {
+		s = find_set(arg, mod, &name);
+	}
+	if(!s && !ref->via_module && at == 1
+	   && !in_capitals(ref->components[0].name)) {
+		/* a class is written in capitals (X.681 7.1) */
+		FATAL("%s at line %d in %s: the object set \"%s\" is not "
+			"found", asn1f_printable_reference(ref),
+			arg->expr->_lineno, arg->mod->source_file_name,
+			ref->components[0].name);
+		return -1;
+	}
+	if(!s || s->meta_type != AMT_VALUESET) return 0;
+	other = *arg;
+	other.mod = s->module;
+	other.ns = asn1_namespace_new_from_module(s->module, 0);
+	cls = asn1f_find_terminal_type(&other, s);
+	asn1_namespace_free(other.ns);
+	if(!cls || cls->expr_type != A1TC_CLASSDEF) return 0;
+	src->set = s;
+	return 1;
+}
+
+/* The values collected for one "S.&v". */
+struct sov_values {
+	asn1p_constraint_t *list;	/* ACT_CA_UNI */
+	asn1p_expr_t *cls;		/* the class */
+	asn1p_expr_t *field;		/* its field */
+	int extensible;
+	int empty;			/* no object has the field */
+};
+
+/* The terminal type of a fixed type value or value set field, or 0. */
+static asn1p_expr_type_e
+field_type(arg_t *arg, const asn1p_expr_t *cls, asn1p_expr_t *field) {
+	asn1p_expr_t *type = TQ_FIRST(&field->members);
+	asn1p_expr_t *term;
+	arg_t other = *arg;
+
+	if(!type) return A1TC_INVALID;
+	other.mod = cls->module;
+	other.ns = asn1_namespace_new_from_module(cls->module, 0);
+	other.expr = type;
+	term = type->expr_type == A1TC_REFERENCE
+		? asn1f_find_terminal_type(&other, type) : type;
+	asn1_namespace_free(other.ns);
+	return term ? term->expr_type : A1TC_INVALID;
+}
+
+/* The generated code checks single values of these types. */
+static int
+checked_type(asn1p_expr_type_e t) {
+	return t == ASN_BASIC_INTEGER || t == ASN_BASIC_ENUMERATED
+		|| t == ASN_BASIC_BOOLEAN || t == ASN_BASIC_REAL
+		|| (t & ASN_STRING_MASK);
+}
+
+/*
+ * The elements of the value set written as text, "{ 2 | 3 }", in module
+ * mod.  The fixer keeps no tree for it.  Extension additions are left out
+ * (X.680 51.3.3), the values are those of the root.
+ */
+static asn1p_constraint_t *
+value_set_text(const arg_t *arg, asn1p_module_t *mod, const char *text,
+		int len, int line) {
+	static const char fmt[] = "M DEFINITIONS ::=\nBEGIN\n"
+		"V INTEGER ::= %.*s\nEND\n";
+	asn1p_constraint_t *ct = NULL;
+	asn1p_t *parsed;
+	asn1p_module_t *pm;
+	asn1p_expr_t *v;
+	size_t size = sizeof(fmt) + len;
+	char *buf = malloc(size);
+	int n;
+
+	if(!buf) return NULL;
+	n = snprintf(buf, size, fmt, len, text);
+	parsed = asn1p_parse_buffer(buf, n, arg->mod->source_file_name, line,
+		A1P_NOFLAGS);
+	free(buf);
+	if(!parsed) return NULL;
+	pm = TQ_FIRST(&(parsed->modules));
+	v = pm ? TQ_FIRST(&(pm->members)) : NULL;
+	if(v && v->constraints) {
+		asn1p_constraint_t *root = v->constraints;
+		if(root->type == ACT_CA_CSV && root->el_count > 1
+		   && root->elements[1]->type == ACT_EL_EXT)
+			root = root->elements[0];
+		ct = asn1p_constraint_clone(root);
+		if(ct) asn1p_constraint_set_source(ct, mod, line);
+	}
+	asn1p_delete(parsed);
+	return ct;
+}
+
+static int expand_constraint(arg_t *, asn1p_constraint_t *,
+		asn1p_expr_type_e);
+
+/* One element of the union, its names those of module mod. */
+static int
+add_element(arg_t *arg, struct sov_values *v, asn1p_constraint_t *node,
+		asn1p_module_t *mod, int line, asn1p_expr_type_e etype) {
+	arg_t other = *arg;
+	int ret;
+
+	if(asn1p_constraint_insert(v->list, node)) return -1;
+	other.mod = mod;
+	other.ns = asn1_namespace_new_from_module(mod, 1);
+	other.expr = asn1p_expr_new(line, mod);
+	if(!other.expr) return -1;
+	other.expr->Identifier = strdup(v->field->Identifier);
+	other.expr->meta_type = AMT_TYPE;
+	other.expr->expr_type = etype;
+	/* "{ S2.&v }" as a setting */
+	ret = expand_constraint(&other, node, etype);
+	if(!ret) ret = asn1constraint_resolve(&other, node, etype, 0);
+	asn1_namespace_free(other.ns);
+	return ret;
+}
+
+/* One object's setting (a value or a value set) joins the union. */
+static int
+add_setting(arg_t *arg, struct sov_values *v,
+		const struct asn1p_ioc_cell_s *cell,
+		asn1p_module_t *omod, asn1p_expr_type_e etype) {
+	asn1p_expr_t *value = cell->value;
+	asn1p_module_t *mod = value && value->module ? value->module : omod;
+	int line = value ? value->_lineno : arg->expr->_lineno;
+	asn1p_constraint_t *node;
+
+	if(cell->field->expr_type == A1TC_CLASSFIELD_FTVFS) {
+		if(value->meta_type != AMT_VALUE || !value->value) goto bad;
+		node = asn1p_constraint_new(line, mod);
+		if(!node) return -1;
+		node->type = ACT_EL_VALUE;
+		node->value = asn1p_value_clone(value->value);
+		if(!node->value) return -1;
+		return add_element(arg, v, node, mod, line, etype);
+	} else {
+		/* "\1" joins the texts of rows taken as one */
+		const char *p = cell->setting;
+		if(!p) goto bad;
+		while(p) {
+			const char *end = strchr(p, '\1');
+			/* (not one inside the mark of an object's text) */
+			while(end && end >= cell->setting + 2
+			      && !memcmp(end - 2, "/""*", 2))
+				end = strchr(end + 1, '\1');
+			node = value_set_text(arg, mod, p,
+				end ? (int)(end - p) : (int)strlen(p), line);
+			if(!node) goto bad;
+			if(add_element(arg, v, node, mod, line, etype))
+				return -1;
+			p = end ? end + 1 : NULL;
+		}
+		return 0;
+	}
+bad:
+	FATAL("%s.%s at line %d in %s: the setting at line %d is not a value "
+		"or value set which is supported here", v->cls->Identifier,
+		v->field->Identifier, arg->expr->_lineno,
+		arg->mod->source_file_name, line);
+	return -1;
+}
+
+static int
+collect_values(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref,
+		const struct sov *src, struct sov_values *v) {
+	asn1p_expr_t *obj = src->obj;
+	const char *fname;
+	asn1p_ioc_table_t *table = NULL;
+	asn1p_ioc_row_t *onerow = NULL;
+	asn1p_module_t *omod;
+	asn1p_expr_type_e etype = A1TC_INVALID;
+	size_t i, rows, last = src->at;
+
+	memset(v, 0, sizeof(*v));
+	/* "obj.&o.&Set": the object fields lead on (X.681 15.4) */
+	while(obj && last + 1 < ref->comp_count) {
+		asn1p_ioc_row_t *row = object_row(arg, obj, arg->expr);
+		struct asn1p_ioc_cell_s *cell;
+		if(!row) return -1;
+		cell = asn1p_ioc_row_cell_fetch(row, ref->components[last].name);
+		if(!cell || cell->field->expr_type != A1TC_CLASSFIELD_OFS
+		   || !cell->setting) {
+			FATAL("%s at line %d in %s: %s is not an object field "
+				"with a setting (X.681 15.4)",
+				asn1f_printable_reference(ref),
+				arg->expr->_lineno, arg->mod->source_file_name,
+				ref->components[last].name);
+			return -1;
+		}
+		obj = object_of_field(arg, obj, cell, last, arg->expr);
+		if(!obj) return -1;
+		last++;
+	}
+	if(last + 1 != ref->comp_count) {
+		FATAL("%s at line %d in %s: a field of the objects in an "
+			"object set field of a set is not supported",
+			asn1f_printable_reference(ref), arg->expr->_lineno,
+			arg->mod->source_file_name);
+		return -1;
+	}
+	fname = ref->components[last].name;
+
+	if(obj) {
+		onerow = object_row(arg, obj, arg->expr);
+		if(!onerow) return -1;
+		rows = 1;
+		omod = obj->module;
+	} else {
+		asn1p_expr_t *set = src->set;
+		asn1p_ioc_table_t *used = set->ioc_table;
+		arg_t setarg = *arg;
+		int ret;
+		setarg.mod = set->module;
+		setarg.expr = set;
+		setarg.ns = asn1_namespace_new_from_module(set->module, 0);
+		set->ioc_table = NULL;
+		ret = make_instances(arg, set);
+		if(!ret) ret = asn1f_parse_class_object(&setarg);
+		asn1_namespace_free(setarg.ns);
+		table = set->ioc_table;
+		set->ioc_table = used;
+		if(ret) return -1;
+		rows = table ? table->rows : 0;
+		v->extensible = table ? table->extensible : 0;
+		omod = set->module;
+	}
+
+	{
+		arg_t other = *arg;
+		asn1p_expr_t *of = src->set ? src->set : obj;
+		other.mod = of->module;
+		other.ns = asn1_namespace_new_from_module(of->module, 0);
+		v->cls = asn1f_find_terminal_type(&other, of);
+		asn1_namespace_free(other.ns);
+	}
+	if(v->cls && v->cls->expr_type == A1TC_CLASSDEF) {
+		asn1p_expr_t *f;
+		TQ_FOR(f, &(v->cls->members), next)
+			if(!strcmp(f->Identifier, fname)) v->field = f;
+	}
+	if(!v->field) {
+		FATAL("%s at line %d in %s: the class has no field %s "
+			"(X.681 15.1)", asn1f_printable_reference(ref),
+			arg->expr->_lineno, arg->mod->source_file_name, fname);
+		return -1;
+	}
+	if(v->field->expr_type != A1TC_CLASSFIELD_FTVFS
+	   && v->field->expr_type != A1TC_CLASSFIELD_FTVSFS) {
+		if(src->set && v->field->expr_type == A1TC_CLASSFIELD_TFS)
+			FATAL("%s at line %d in %s: %s: the types of the "
+				"objects of a set are not a type, a type "
+				"field is taken from one object only (X.681 "
+				"15.5)", asn1f_printable_reference(ref),
+				arg->expr->_lineno, arg->mod->source_file_name,
+				fname);
+		else if(v->field->expr_type == A1TC_CLASSFIELD_OFS
+		    || v->field->expr_type == A1TC_CLASSFIELD_OSFS)
+			FATAL("%s at line %d in %s: objects taken from %s by "
+				"way of its field %s are not supported (X.681 "
+				"15)", asn1f_printable_reference(ref),
+				arg->expr->_lineno, arg->mod->source_file_name,
+				src->set ? "an object set" : "an object", fname);
+		else
+			FATAL("%s at line %d in %s: the values of %s cannot "
+				"be taken from %s (X.681 15.5, 15.11, Table 1)",
+				asn1f_printable_reference(ref),
+				arg->expr->_lineno, arg->mod->source_file_name,
+				fname, src->set ? "an object set" : "an object");
+		return -1;
+	}
+
+	etype = field_type(arg, v->cls, v->field);
+	v->list = asn1p_constraint_new(arg->expr->_lineno, arg->mod);
+	if(!v->list) return -1;
+	v->list->type = ACT_CA_UNI;
+	v->empty = 1;
+	for(i = 0; i < rows; i++) {
+		asn1p_ioc_row_t *row = onerow ? onerow : table->row[i];
+		struct asn1p_ioc_cell_s *cell
+			= asn1p_ioc_row_cell_fetch(row, fname);
+		/* (an OPTIONAL field left out gives nothing) */
+		if(!cell || (!cell->value && !cell->setting)) {
+			/* a DEFAULT value set of the class (X.681 9.9) */
+			const asn1p_value_t *d = v->field->marker.default_value;
+			if(v->field->expr_type != A1TC_CLASSFIELD_FTVSFS
+			   || (v->field->marker.flags & EM_DEFAULT)
+				!= EM_DEFAULT || !d
+			   || d->type != ATV_UNPARSED)
+				continue;
+			v->empty = 0;
+			if(!v->extensible && checked_type(etype)) {
+				asn1p_constraint_t *node = value_set_text(arg,
+					v->cls->module,
+					(const char *)d->value.string.buf,
+					d->value.string.size,
+					arg->expr->_lineno);
+				if(!node || add_element(arg, v, node,
+						v->cls->module,
+						arg->expr->_lineno, etype))
+					return -1;
+			}
+			continue;
+		}
+
+		v->empty = 0;
+		if(!v->extensible && checked_type(etype)
+		   && add_setting(arg, v, cell, omod, etype))
+			return -1;
+	}
+	if(v->empty && !v->extensible) {
+		FATAL("%s at line %d in %s: no object gives a setting for %s "
+			"(X.681 15.13)", asn1f_printable_reference(ref),
+			arg->expr->_lineno, arg->mod->source_file_name, fname);
+		return -1;
+	}
+	/*
+	 * Other values than those of an extensible set are no error (12.9),
+	 * but they are values of CLASS.&field: what that type says is checked.
+	 */
+	if(v->extensible && checked_type(etype)) {
+		asn1p_expr_t *type = TQ_FIRST(&v->field->members);
+		if(type && (type->constraints
+		   || type->expr_type == A1TC_REFERENCE)) {
+			asn1p_constraint_t *node = asn1p_constraint_new(
+				arg->expr->_lineno, v->cls->module);
+			asn1p_expr_t *t = asn1p_expr_new(arg->expr->_lineno,
+				v->cls->module);
+			asn1p_ref_t *r = asn1p_ref_new(arg->expr->_lineno,
+				v->cls->module);
+			if(!node || !t || !r
+			   || asn1p_ref_add_component(r, v->cls->Identifier,
+				RLT_CAPITALS)
+			   || asn1p_ref_add_component(r, fname, RLT_UNKNOWN))
+				return -1;
+			t->meta_type = AMT_TYPEREF;
+			t->expr_type = A1TC_REFERENCE;
+			t->reference = r;
+			node->type = ACT_EL_TYPE;
+			node->containedSubtype = asn1p_value_fromtype(t);
+			asn1p_expr_free(t);
+			if(!node->containedSubtype
+			   || add_element(arg, v, node, v->cls->module,
+				arg->expr->_lineno, etype))
+				return -1;
+		}
+	}
+	if(!v->extensible && !checked_type(etype))
+		WARNING("%s at line %d in %s: the generated code does not "
+			"check single values of this type, so also not these",
+			asn1f_printable_reference(ref), arg->expr->_lineno,
+			arg->mod->source_file_name);
+	return 0;
+}
+
+/*
+ * The node which stands for the values: its element is their union, none
+ * for an extensible set, which other values do not violate (12.9).
+ */
+static int
+fill_node(asn1p_constraint_t *node, struct sov_values *v) {
+	node->type = ACT_CA_SET;
+	node->_contained_subtype = 1;
+	/* 2: of an extensible set, other values are no error (12.9) */
+	node->_table_values = v->extensible ? 2 : 1;
+	asn1constraint_table_values_used = 1;
+	if(!v->list->el_count) {
+		asn1p_constraint_free(v->list);
+	} else if(v->list->el_count == 1) {
+		asn1p_constraint_t *one = v->list->elements[0];
+		v->list->el_count = 0;
+		asn1p_constraint_free(v->list);
+		if(asn1p_constraint_insert(node, one)) return -1;
+	} else {
+		if(asn1p_constraint_insert(node, v->list)) return -1;
+	}
+	v->list = NULL;
+	return 0;
+}
+
+/*
+ * Is a constraint of the type which the contained subtype "(T)" names, or
+ * of a type it is derived from, textually dependent on a table constraint
+ * through an "S.&v" (X.691 3.7.26)?  Then "(T)" is, too.
+ */
+/*
+ * What is taken away with EXCEPT must be known: of an extensible set there
+ * may be more (X.681 12.9), so nothing is taken away then.  "written" keeps
+ * the constraint as it was for printing.
+ */
+static int
+take_nothing_away(asn1p_constraint_t *ct) {
+	asn1p_constraint_t *as_written = asn1p_constraint_clone(ct);
+	unsigned int left = ct->type == ACT_CA_EXC ? 1 : 0;
+
+	if(!as_written) return -1;
+	ct->written = asn1p_value_fromconstr(as_written, 0);
+	if(!ct->written) return -1;
+	while(ct->el_count > left)
+		asn1p_constraint_free(ct->elements[--ct->el_count]);
+	ct->type = ACT_CA_SET;
+	ct->_table_values = 2;
+	asn1constraint_table_values_used = 1;
+	return 0;
+}
+
+static int
+depends_on_values_in(arg_t *arg, asn1p_module_t *mod,
+		const asn1p_constraint_t *ct, struct visited *seen) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	/* 2: an extensible set, or an EXCEPT which left one out */
+	if(ct->_table_values == 2
+	   || (ct->written && ct->written->type == ATV_VALUESET))
+		return 3;
+	if(ct->module) mod = ct->module;
+	if(ct->type == ACT_EL_TYPE && ct->containedSubtype) {
+		const asn1p_value_t *cs = ct->containedSubtype;
+		const asn1p_ref_t *ref = NULL;
+		asn1p_expr_t *type;
+		struct sov src;
+
+		if(cs->type == ATV_VALUESET)
+			return depends_on_values_in(arg, mod,
+				cs->value.constraint, seen);
+		if(cs->type == ATV_REFERENCED) ref = cs->value.reference;
+		else if(cs->type == ATV_TYPE && cs->value.v_type
+			&& cs->value.v_type->expr_type == A1TC_REFERENCE
+			&& !cs->value.v_type->rhs_pspecs)
+			ref = cs->value.v_type->reference;
+		if(!ref) return 0;
+		if(first_field(ref) > 0) {
+			struct sov_values v;
+			if(sov_source(arg, mod, ref, &src) <= 0) return 0;
+			if(!src.set) return 1;
+			if(collect_values(arg, mod, ref, &src, &v)) return 1;
+			asn1p_constraint_free(v.list);
+			return v.extensible ? 3 : 1;
+		}
+		{
+			/* only a look: what is not there is reported where
+			 * the reference is used */
+			arg_t quiet = *arg;
+			quiet.eh = NULL;
+			type = find_set(&quiet, mod, ref);
+		}
+		/*
+		 * Each type once: what was looked at, or is being looked
+		 * at, adds nothing. Types may name themselves and each
+		 * other any number of times.
+		 */
+		while(type && !visit(seen, type)) {
+			arg_t other = *arg;
+			asn1p_expr_t *parent;
+			other.mod = type->module;
+			other.expr = type;
+			int found = depends_on_values_in(&other, type->module,
+					type->constraints, seen);
+			if(found) return found;
+			if(type->expr_type != A1TC_REFERENCE
+			   || !type->reference || type->rhs_pspecs)
+				break;
+			other.eh = NULL;
+			parent = find_set(&other, type->module,
+					type->reference);
+			type = parent;
+		}
+		return ct->_table_values ? 1 : 0;
+	}
+	{
+		int found = ct->_table_values ? 1 : 0;
+		for(i = 0; i < ct->el_count; i++)
+			found |= depends_on_values_in(arg, mod,
+					ct->elements[i], seen);
+		return found;
+	}
+}
+
+/* depends_on_values_in() as one question */
+static int
+depends_on_values(arg_t *arg, asn1p_module_t *mod,
+		const asn1p_constraint_t *ct) {
+	struct visited seen = { 0, 0, 0 };
+	int found = depends_on_values_in(arg, mod, ct, &seen);
+	free(seen.list);
+	return found;
+}
+
+/* The constraints of arg->expr, parent is the type they constrain, or 0. */
+static int
+expand_constraint(arg_t *arg, asn1p_constraint_t *ct,
+		asn1p_expr_type_e parent) {
+	const asn1p_ref_t *ref;
+	asn1p_module_t *mod;
+	unsigned int i;
+	int ret = 0;
+
+	if(!ct || ct->_table_values) return 0;
+	mod = ct->module ? ct->module : arg->mod;
+	ref = ct->type == ACT_EL_TYPE
+		? sov_reference(ct->containedSubtype) : NULL;
+	if(ref) {
+		struct sov src;
+		struct sov_values v;
+		asn1p_expr_type_e etype;
+
+		if(ref->module) mod = ref->module;
+		ret = sov_source(arg, mod, ref, &src);
+		if(ret <= 0) return ret;
+		if(src.obj && islower((unsigned char)ref
+				->components[ref->comp_count - 1].name[1])) {
+			/* "{obj.&v}" may be one value (X.681 15.3) */
+			asn1p_ioc_row_t *row;
+			struct asn1p_ioc_cell_s *cell;
+			if(ref->comp_count == (size_t)src.at + 1
+			   && (row = object_row(arg, src.obj, arg->expr))
+			   && (cell = asn1p_ioc_row_cell_fetch(row,
+					ref->components[src.at].name))
+			   && cell->field->expr_type == A1TC_CLASSFIELD_FTVFS) {
+				asn1p_ref_t *r = asn1p_ref_clone(
+					(asn1p_ref_t *)(uintptr_t)ref);
+				if(!r) return -1;
+				asn1p_value_free(ct->containedSubtype);
+				ct->containedSubtype = NULL;
+				ct->type = ACT_EL_VALUE;
+				ct->value = asn1p_value_fromref(r, 0);
+				return ct->value ? 0 : -1;
+			}
+		}
+		if(collect_values(arg, mod, ref, &src, &v)) return -1;
+		etype = field_type(arg, v.cls, v.field);
+		if(parent != A1TC_INVALID && etype != A1TC_INVALID
+		   && etype != parent) {
+			FATAL("%s at line %d in %s: the values of %s are not "
+				"of the type which is constrained (X.680 "
+				"51.3.2)", asn1f_printable_reference(ref),
+				ct->_lineno, arg->mod->source_file_name,
+				v.field->Identifier);
+			return -1;
+		}
+		ct->written = ct->containedSubtype;
+		ct->containedSubtype = NULL;
+		return fill_node(ct, &v);
+	}
+	if(ct->type == ACT_EL_TYPE && ct->containedSubtype
+	   && ct->containedSubtype->type != ATV_VALUESET
+	   && depends_on_values(arg, mod, ct)) {
+		ct->written = asn1p_value_clone(ct->containedSubtype);
+		if(!ct->written) return -1;
+		ct->_table_values = 1;
+		asn1constraint_table_values_used = 1;
+	}
+	if(ct->type == ACT_EL_TYPE && ct->containedSubtype
+	   && ct->containedSubtype->type == ATV_VALUESET) {
+		asn1p_constraint_t *inner
+			= ct->containedSubtype->value.constraint;
+		/* "{S.&v}" as an actual parameter: the constraint which is
+		 * made of this element depends on the set as well */
+		ret = expand_constraint(arg, inner, parent);
+		if(!ret && depends_on_values(arg, mod, inner)) {
+			ct->_table_values = 1;
+			asn1constraint_table_values_used = 1;
+		}
+		return ret;
+	}
+	if(ct->type == ACT_CT_SIZE)
+		parent = ASN_BASIC_INTEGER;
+	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS)
+		parent = A1TC_INVALID;
+	{
+		/* looked at before the names in it are replaced */
+		int open_taken = 0;
+		if((ct->type == ACT_CA_EXC && ct->el_count == 2)
+		   || (ct->type == ACT_CA_AEX && ct->el_count == 1))
+			open_taken = depends_on_values(arg, mod,
+				ct->elements[ct->el_count - 1]) & 2;
+		for(i = 0; i < ct->el_count; i++)
+			if(expand_constraint(arg, ct->elements[i], parent))
+				ret = -1;
+		if(!ret && open_taken)
+			ret = take_nothing_away(ct);
+	}
+	return ret;
+}
+
+/* "T ::= obj.&Set", "a S.&v": CLASS.&field followed by the node. */
+static int
+expand_type(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_module_t *mod;
+	struct sov src;
+	struct sov_values v;
+	asn1p_constraint_t *node;
+	asn1p_ref_t *ref;
+	asn1p_value_t *written;
+	asn1p_expr_t *t;
+	int ret;
+
+	if(expr->expr_type != A1TC_REFERENCE || expr->rhs_pspecs
+	   || (expr->meta_type != AMT_TYPEREF && expr->meta_type != AMT_TYPE)
+	   || first_field(expr->reference) < 0)
+		return 0;
+	mod = expr->reference->module ? expr->reference->module : arg->mod;
+	ret = sov_source(arg, mod, expr->reference, &src);
+	if(ret <= 0) return ret;
+	/*
+	 * "SET.&Type" of a set in capitals was taken for a field of a class
+	 * and compiled (asn1f_warn_object_set_type()).
+	 */
+	if(src.set && expr->reference->comp_count == 2
+	   && in_capitals(expr->reference->components[0].name)
+	   && isupper((unsigned char)expr->reference->components[1].name[1])) {
+		arg_t look = *arg;
+		asn1p_expr_t *cls, *f;
+		look.mod = src.set->module;
+		cls = asn1f_find_terminal_type(&look, src.set);
+		if(cls && cls->expr_type == A1TC_CLASSDEF)
+			TQ_FOR(f, &(cls->members), next)
+				if(!strcmp(f->Identifier, expr->reference
+						->components[1].name)
+				   && f->expr_type == A1TC_CLASSFIELD_TFS)
+					return 0;
+	}
+	/*
+	 * TypeFromObject and ValueFromObject are handled elsewhere.  The class
+	 * tells them from a value set, without reading the object, which may
+	 * instantiate and so renumber what is generated.
+	 */
+	if(src.obj) {
+		const char *last = expr->reference
+			->components[expr->reference->comp_count - 1].name;
+		arg_t look = *arg;
+		asn1p_expr_t *cls, *f;
+		if(expr->reference->comp_count != (size_t)src.at + 1) return 0;
+		look.mod = src.obj->module;
+		cls = asn1f_find_terminal_type(&look, src.obj);
+		if(!cls || cls->expr_type != A1TC_CLASSDEF) return 0;
+		TQ_FOR(f, &(cls->members), next)
+			if(!strcmp(f->Identifier, last)) break;
+		if(!f || (f->expr_type != A1TC_CLASSFIELD_FTVSFS
+		   && f->expr_type != A1TC_CLASSFIELD_VTVSFS))
+			return 0;
+	}
+	if(collect_values(arg, mod, expr->reference, &src, &v)) return -1;
+
+	t = asn1p_expr_new(expr->_lineno, mod);
+	node = asn1p_constraint_new(expr->_lineno, arg->mod);
+	ref = asn1p_ref_new(expr->_lineno, v.cls->module);
+	if(!t || !node || !ref
+	   || asn1p_ref_add_component(ref, v.cls->Identifier, RLT_CAPITALS)
+	   || asn1p_ref_add_component(ref, v.field->Identifier,
+		islower((unsigned char)v.field->Identifier[1])
+			? RLT_Amplowercase : RLT_AmpUppercase))
+		return -1;
+	t->meta_type = AMT_TYPEREF;
+	t->expr_type = A1TC_REFERENCE;
+	t->reference = expr->reference;
+	expr->reference = ref;
+	written = asn1p_value_fromtype(t);
+	asn1p_expr_free(t);	/* "written" holds it */
+	if(!written || fill_node(node, &v)) return -1;
+	node->written = written;
+	{
+		asn1p_constraint_t *set
+			= asn1p_constraint_new(expr->_lineno, arg->mod);
+		if(!set) return -1;
+		set->type = ACT_CA_SET;
+		if(asn1p_constraint_insert(set, node)
+		   || (expr->constraints
+		       && asn1p_constraint_insert(set, expr->constraints)))
+			return -1;
+		expr->constraints = set;
+	}
+	return 0;
+}
+
+/* Whether "S.&v" or "obj.&Set" is written somewhere in the constraint */
+static int
+holds_sov_reference(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_EL_TYPE && ct->containedSubtype) {
+		if(sov_reference(ct->containedSubtype)) return 1;
+		if(ct->containedSubtype->type == ATV_VALUESET
+		   && holds_sov_reference(
+			ct->containedSubtype->value.constraint))
+			return 1;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		if(holds_sov_reference(ct->elements[i]))
+			return 1;
+	return 0;
+}
+
+static int
+expand_value_sets(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	asn1p_expr_type_e parent = A1TC_INVALID;
+	int ret = 0;
+
+	if(expr->meta_type == AMT_OBJECTCLASS) return 0;
+	if(expand_type(arg, expr)) return -1;
+	if(expr->constraints) {
+		/* looked for only when needed: the lookup may instantiate */
+		asn1p_expr_t *term = holds_sov_reference(expr->constraints)
+			? asn1f_find_terminal_type(arg, expr) : NULL;
+		if(term && term->meta_type != AMT_OBJECTCLASS
+		   && (expr->meta_type == AMT_TYPE
+		       || expr->meta_type == AMT_TYPEREF
+		       || expr->meta_type == AMT_VALUESET)
+		   && ((term->expr_type & ASN_BASIC_MASK)
+		       || (term->expr_type & ASN_STRING_MASK)))
+			parent = term->expr_type;
+		ret = expand_constraint(arg, expr->constraints, parent);
+		/*
+		 * The elements of an ACT_CA_SET join those of the parent
+		 * type (asn1constraint_pullup()): the node stays one of them.
+		 */
+		if(expr->constraints->_table_values) {
+			asn1p_constraint_t *set = asn1p_constraint_new(
+				expr->_lineno, arg->mod);
+			if(!set) return -1;
+			set->type = ACT_CA_SET;
+			if(asn1p_constraint_insert(set, expr->constraints))
+				return -1;
+			expr->constraints = set;
+		}
+	}
+	if(expr->value && expr->value->type == ATV_VALUESET
+	   && expand_constraint(arg, expr->value->value.constraint,
+			A1TC_INVALID))
+		ret = -1;
+	return ret;
 }
 
 static int resolve_one(arg_t *arg, asn1p_expr_t *user);
@@ -586,6 +1644,7 @@ asn1f_fix_object_field_type(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
 	int ret = 0;
 
+	if(expand_value_sets(arg)) return -1;
 	if(is_object_field_type(expr)) {
 		ret = asn1f_resolve_object_field_of(arg, arg->mod, expr);
 		/* a copy brought members of its own along */

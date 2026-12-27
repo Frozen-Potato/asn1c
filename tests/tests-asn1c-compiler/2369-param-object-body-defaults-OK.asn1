@@ -1,0 +1,23 @@
+-- OK: Everything is fine
+
+-- The tagging default and EXTENSIBILITY IMPLIED of the module of a
+-- parameterized object apply to the types written in its body, not those of
+-- the module which uses it (X.680 13.2, 13.4; X.683 9.7).
+
+ModuleParamDefaultsM2369 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS CL, po FROM ModuleParamDefaultsN2369;
+
+	S CL ::= { po{1} }
+	T ::= SEQUENCE { id CL.&id({S}), v CL.&Type({S}{@id}) }
+
+END
+
+ModuleParamDefaultsN2369 DEFINITIONS EXPLICIT TAGS EXTENSIBILITY IMPLIED ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	po{INTEGER:n} CL ::= { ID n TYPE SEQUENCE {
+		c [0] INTEGER, h CHOICE { x [1] BOOLEAN, y [2] NULL } } }
+
+END

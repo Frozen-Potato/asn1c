@@ -1,0 +1,25 @@
+-- OK: Everything is fine
+
+-- In the body of a parameterized object, an identifier of the type of a field
+-- is not hidden by a dummy reference of the same name (X.683 8.4 NOTE, X.680
+-- 19.12): ob{7} has I n, the named number 3, and ID n, the actual 7.
+
+ModuleParamIdentifiers2365 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	I ::= INTEGER { n(3) }
+	CL ::= CLASS { &id INTEGER UNIQUE, &i I DEFAULT n, &p INTEGER OPTIONAL }
+		WITH SYNTAX { ID &id [I &i] [P &p] }
+	ob{INTEGER:n} CL ::= { ID n I n P n }
+	obd{INTEGER:n} CL ::= { ID n P n }
+	o1 CL ::= ob{7}
+	o2 CL ::= obd{8}
+
+	S ::= SEQUENCE {
+		a INTEGER DEFAULT o1.&i,
+		b INTEGER (0..o1.&i),
+		c INTEGER DEFAULT o2.&i,
+		d INTEGER (0..o1.&p)
+	}
+
+END

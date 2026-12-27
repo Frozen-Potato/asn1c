@@ -2,8 +2,8 @@
 -- OK: Everything is fine
 
 -- Inside WITH COMPONENT and WITH COMPONENTS the type of the component
--- governs, with the identifiers which its own module gives it (X.680 9.1,
--- 19.12, 51.8).  A value reference is one of the module which wrote the
+-- governs, with the identifiers which its own module gives it (X.680 13.18,
+-- 19.12, 51.8.6).  A value reference is one of the module which wrote the
 -- constraint.
 
 ModuleInnerIdentifierUser2345 DEFINITIONS AUTOMATIC TAGS ::=

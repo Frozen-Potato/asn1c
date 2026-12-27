@@ -110,7 +110,7 @@ v19 SEQUENCE {
 
 CL1191 ::= CLASS {
     &id	 P1191 UNIQUE,
-    &T	 ANY
+    &T	
 } WITH SYNTAX { ID &id T &T }
 
 

@@ -874,7 +874,8 @@ walk_expr(struct walk_ctx *ctx, asn1p_expr_t *expr,
         int i;
         for(i = 0; i < expr->specializations.pspecs_count; i++) {
             asn1p_expr_t *clone = expr->specializations.pspec[i].my_clone;
-            if(clone && walk_expr(ctx, clone, ns, asn) < 0)
+            if(clone && !asn1c_is_open_type_alias(clone)
+               && walk_expr(ctx, clone, ns, asn) < 0)
                 return -1;
         }
         return 0;
@@ -1161,7 +1162,8 @@ go_walk_recursion(asn1p_module_t *mod, asn1_namespace_t *ns, asn1p_t *asn) {
             int i;
             for(i = 0; i < expr->specializations.pspecs_count; i++) {
                 asn1p_expr_t *clone = expr->specializations.pspec[i].my_clone;
-                if(!clone || !clone->Identifier) continue;
+                if(!clone || !clone->Identifier
+                   || asn1c_is_open_type_alias(clone)) continue;
                 if(n == cap) {
                     cap = cap ? cap * 2 : 32;
                     vtab = realloc(vtab, (size_t)cap * sizeof(struct vertex));

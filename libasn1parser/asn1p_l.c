@@ -2053,6 +2053,7 @@ char *asn1p_text;
 #include <string.h>
 #include <errno.h>
 #include <assert.h>
+#include <ctype.h>
 
 #include "asn1parser.h"
 #include "asn1p_y.h"
@@ -2087,6 +2088,7 @@ static int _lex_time_word(const char *s);
 static asn1c_integer_t _lex_atoi(const char *ptr), _lex_digits(const char *ptr);
 static double          _lex_atod(const char *ptr);
 static int           _lex_numtok(int tok, int allow_dot), _lex_minus_zero(void), _lex_empty_bithex(void);
+int		asn1p_lexer_body_is_objects(void);	/* asn1p_lex_wrap.c */
 static int           ec_in_str, ec_in_dash, ec_in_blk;
 static void          _lex_ec_scan(const char *s, int len);
 /* A comment or a string in the text of braces, see _lex_opaque_scan() */
@@ -4956,6 +4958,81 @@ _lex_real_tail(int start, int allow_dot) {
 		}
 	}
 	return dot ? 0 : p - start;
+}
+
+/* The offset of the next lexical item at or after p: past spaces, comments. */
+static int
+_lex_skip_blank(int p) {
+	for(;;) {
+		int c = LEX_AHEAD(p);
+		if(c == ' ' || c == '\t' || c == '\r' || c == '\n'
+		   || c == '\f' || c == '\v') {
+			p++;
+		} else if(c == '-' && LEX_AHEAD(p + 1) == '-') {
+			for(p += 2; (c = LEX_AHEAD(p)) && c != '\n'; p++)
+				if(c == '-' && LEX_AHEAD(p + 1) == '-') {
+					p += 2;
+					break;
+				}
+		} else if(c == '/' && LEX_AHEAD(p + 1) == '*') {
+			int depth = 1;
+			for(p += 2; depth && LEX_AHEAD(p); p++) {
+				if(LEX_AHEAD(p) == '*' && LEX_AHEAD(p + 1) == '/') {
+					depth--;
+					p++;
+				} else if(LEX_AHEAD(p) == '/'
+					  && LEX_AHEAD(p + 1) == '*') {
+					depth++;
+					p++;
+				}
+			}
+		} else {
+			return p;
+		}
+	}
+}
+
+/*
+ * Whether what follows the token just read is "::= { {" and a word of a
+ * class syntax or a field name (X.681 10.7, 11.5), or "::= { Name {": the
+ * start of an object set and not of a value set.  Nothing is consumed.
+ */
+int
+asn1p_lexer_body_is_objects(void) {
+	static const char *const reserved[] = { "TRUE", "FALSE", "NULL",
+		"CONTAINING", "PLUS-INFINITY", "MINUS-INFINITY",
+		"NOT-A-NUMBER", "MIN", "MAX" };
+	char word[32];
+	int p = _lex_skip_blank(0);
+	int c, lower = 0;
+	size_t n = 0, i;
+
+	if(LEX_AHEAD(p) != ':' || LEX_AHEAD(p + 1) != ':'
+	   || LEX_AHEAD(p + 2) != '=')
+		return 0;
+	p = _lex_skip_blank(p + 3);
+	if(LEX_AHEAD(p) != '{') return 0;
+	p = _lex_skip_blank(p + 1);
+	c = LEX_AHEAD(p);
+	if(c >= 'A' && c <= 'Z') {	/* "Name {" */
+		int q = p;
+		while((c = LEX_AHEAD(q)) && (isalnum(c) || c == '-')) q++;
+		return LEX_AHEAD(_lex_skip_blank(q)) == '{';
+	}
+	if(c != '{') return 0;
+	p = _lex_skip_blank(p + 1);
+	c = LEX_AHEAD(p);
+	if(c == '&') return 1;
+	if(c < 'A' || c > 'Z') return 0;
+	for(; (c = LEX_AHEAD(p)) && (isalnum(c) || c == '-'); p++) {
+		if(islower(c)) lower = 1;
+		if(n + 1 < sizeof(word)) word[n++] = c;
+	}
+	word[n] = '\0';
+	if(lower || LEX_AHEAD(_lex_skip_blank(p)) == '.') return 0;
+	for(i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++)
+		if(!strcmp(word, reserved[i])) return 0;
+	return 1;
 }
 
 /* A number token `tok` that a realnumber continues (1.5E0, 15e-1, -2e3). */

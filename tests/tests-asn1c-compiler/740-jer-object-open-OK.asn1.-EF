@@ -3,7 +3,7 @@ BEGIN
 
 KIND ::= CLASS {
     &id	 UTF8String UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { ID &id TYPE &Type }
 
 
@@ -44,7 +44,7 @@ Color ::= ENUMERATED {
 
 COLOR-KIND ::= CLASS {
     &id	 Color UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { ID &id TYPE &Type }
 
 

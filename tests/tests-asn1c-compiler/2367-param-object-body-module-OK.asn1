@@ -1,0 +1,53 @@
+-- OK: Everything is fine
+
+-- The references written in the body of a parameterized object mean what
+-- they mean in the module of the template, those of an actual parameter what
+-- they mean in the module of the actual (X.683 9.8 says so for the actual;
+-- for the body this follows from 9.7, the NOTE of 9.8 and X.680 13.19). The
+-- types of the body have the tagging of the template's module.
+
+ModuleParamBodyN2367 DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+	CL ::= CLASS { &id INTEGER UNIQUE, &v INTEGER OPTIONAL, &Type }
+		WITH SYNTAX { ID &id [V &v] TYPE &Type }
+	OBJ ::= CLASS { &x INTEGER UNIQUE } WITH SYNTAX { X &x }
+	Foo ::= INTEGER (0..3)
+	m INTEGER ::= 1
+	k INTEGER ::= 2
+	Nn ::= INTEGER { q(4) }
+	po{INTEGER:n, INTEGER:hi} CL ::= { ID n V k TYPE SEQUENCE {
+		a Foo, b INTEGER (m..hi), c [0] INTEGER (0..k), d Nn DEFAULT q } }
+
+END
+
+ModuleParamBodyP2367 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	EXPORTS v;
+	Foo ::= OCTET STRING
+	m INTEGER ::= 90
+	k INTEGER ::= 91
+	v INTEGER ::= 6
+
+END
+
+ModuleParamBodyM2367 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS CL, OBJ, po FROM ModuleParamBodyN2367
+		v FROM ModuleParamBodyP2367;
+
+	Foo ::= BOOLEAN
+	m INTEGER ::= 5
+	k INTEGER ::= 40
+	ob OBJ ::= { X 77 }
+	Nn ::= INTEGER { q(9) }
+	S CL ::= { po{8, v} }
+
+	T ::= SEQUENCE {
+		id CL.&id({S}),
+		o CL.&Type({S}{@id}),
+		x OBJ.&x({Os}),
+		y CL.&v({S}{@id}) OPTIONAL
+	}
+	Os OBJ ::= { ob }
+
+END

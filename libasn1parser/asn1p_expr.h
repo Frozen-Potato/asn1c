@@ -305,6 +305,11 @@ typedef struct asn1p_expr_s {
 	 * if not (module): a type written CL.&f is generated from a copy of
 	 * the field, which belongs to the module of the class */
 	struct asn1p_module_s *name_module;
+	/* The module whose tagging mode, AUTOMATIC TAGS and EXTENSIBILITY
+	 * IMPLIED govern this expression, when it was copied to where other
+	 * defaults hold. NULL for all others; (module) keeps its meaning for
+	 * names and messages. */
+	struct asn1p_module_s *defaults_of;
 
 	/*
 	 * Line number where this structure is defined in the original
@@ -351,6 +356,9 @@ typedef struct asn1p_expr_s {
 				    * decides about its automatic tags and
 				    * EXTENSIBILITY IMPLIED (X.680 13.4,
 				    * 25.3) */
+	  , TM_AUTOTAG_EXPLICIT = (1<<19) /* An EXPLICIT tag which automatic
+				    * tagging itself chose (X.680 31.2.7):
+				    * not one of a written tag */
 	} _mark;
 
 	/*
@@ -399,5 +407,9 @@ const char *asn1p_tag2string(const struct asn1p_type_tag_s *tag, char *opt_buf);
 				 !expr->module ? "" : expr->module->ModuleName))), \
 		((!expr) ? "" : \
 			(!(expr->_mark & TM_NAMECLASH) ? "" : "_"))
+
+/* The module flags which govern expr: of (defaults_of), else of fallback. */
+int asn1p_expr_module_flags(const asn1p_expr_t *expr,
+		const struct asn1p_module_s *fallback);
 
 #endif	/* ASN1_PARSER_EXPR_H */

@@ -10,11 +10,16 @@ rm -rf .check-2205.tmp
 mkdir .check-2205.tmp
 cd .check-2205.tmp
 
+# Each type and set is followed once: these take no time (where there is no
+# timeout(1), a regression hangs instead of failing).
+limit=
+if command -v timeout >/dev/null 2>&1; then limit="timeout 60"; fi
+
 # run <definitions of M> [definitions after M]
 run() {
     printf 'M DEFINITIONS AUTOMATIC TAGS ::= BEGIN\n%b\nEND\n%b' "$1" "${2:-}" >m.asn1
     status=0
-    out=$("$compiler" -S "$skeletons" -E -F m.asn1 2>&1 >/dev/null) || status=$?
+    out=$($limit "$compiler" -S "$skeletons" -E -F m.asn1 2>&1 >/dev/null) || status=$?
 }
 refused() {
     run "$@"
@@ -55,6 +60,16 @@ accepted 'R ::= SEQUENCE { x T, y T } (WITH COMPONENTS { ..., x (T), y (T) })
 T ::= SEQUENCE { n T OPTIONAL, v INTEGER } (WITH COMPONENTS { ..., n (T), v (1..5) })'
 accepted 'T ::= SEQUENCE { a U OPTIONAL, b U OPTIONAL } (WITH COMPONENTS { ..., a (U), b (U) })
 U ::= SEQUENCE { a T OPTIONAL, b T OPTIONAL } (WITH COMPONENTS { ..., a (T), b (T) })'
+
+# eight ways into itself at every step of the depth
+refused 'CL ::= CLASS { &id INTEGER UNIQUE, &v INTEGER } WITH SYNTAX { ID &id V &v }
+Sa CL ::= { Sa | Sa | Sa | Sa | Sa | Sa | Sa | Sa }
+A ::= INTEGER (Sa.&v)'
+# a parameterized set whose body leads back to it
+refused 'CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+PS{C, T} C ::= { QS{C, T} | QS{C, T} }
+QS{C, T} C ::= { PS{C, T} | {ID 1 TYPE T} }
+S CL ::= { PS{CL, BOOLEAN} }'
 
 cd ..
 rm -rf .check-2205.tmp

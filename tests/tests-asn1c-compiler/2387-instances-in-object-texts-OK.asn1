@@ -1,0 +1,52 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2387
+
+-- "po{9}" is an object (X.683 9.2): in the object set of "S.&v", and behind
+-- "o.&Set", "o.&Type" and "o.&v", also from another module, where the names
+-- and the tag default of the body are those of the module of po (X.683 9.8).
+
+ModuleInstancesUse
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2387 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, po, o1, Sn FROM ModuleInstances;
+
+	Foo ::= BOOLEAN
+	m INTEGER ::= 100
+
+	A ::= INTEGER (Sn.&v)
+	Sb CL ::= { Sn | po{m} }
+	A2 ::= INTEGER (Sb.&v)
+	B ::= INTEGER (o1.&Set)
+	o2 CL ::= po{m}
+	B2 ::= INTEGER (o2.&Set)
+	D ::= o1.&Type
+	E ::= SEQUENCE { COMPONENTS OF D }
+
+END
+
+ModuleInstances
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2387 1 }
+	DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &v INTEGER (0..255),
+		&Set INTEGER OPTIONAL, &Type }
+		WITH SYNTAX { ID &id V &v [VSET &Set] TYPE &Type }
+
+	Foo ::= INTEGER (0..3)
+	m INTEGER ::= 1
+
+	po{INTEGER:n} CL ::= { ID n V m VSET {m..3 | n}
+		TYPE SEQUENCE { c [0] INTEGER, f Foo } }
+	o1 CL ::= po{9}
+	Sn CL ::= { po{9} | {ID 2 V 5 TYPE NULL} }
+
+END

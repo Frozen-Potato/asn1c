@@ -84,7 +84,7 @@ VS1073o U1073o ::= {{ a 1, b TRUE, s "x", n NULL, r 1.5,
 pi1073o PT1073o{ INTEGER} ::= { x 4 }
 
 OP1073 ::= CLASS {
-    &T	 ANY,
+    &T	,
     &id	 INTEGER UNIQUE
 } WITH SYNTAX { T &T ID &id }
 

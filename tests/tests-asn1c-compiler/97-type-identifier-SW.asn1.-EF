@@ -10,7 +10,7 @@ T1 ::= SEQUENCE {
 
 TYPE-IDENTIFIER ::= CLASS {
     &id2	 OBJECT IDENTIFIER UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { [ &Type ] IDENTIFIED BY &id2 }
 
 

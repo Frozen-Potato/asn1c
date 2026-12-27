@@ -1,6 +1,7 @@
 #include "asn1fix_internal.h"
 
 static int asn1f_check_same_children(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b);
+static int asn1f_check_field_list(arg_t *arg, const asn1p_expr_t *a);
 
 /* The answers of the fixer to asn1f_same_type() */
 static asn1p_expr_t *
@@ -152,6 +153,18 @@ asn1f_check_same_children(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 	achild = TQ_FIRST(&(a->members));
 	bchild = TQ_FIRST(&(b->members));
 
+	/*
+	 * A value taken from an object, "o.&e", of a field whose type is
+	 * written in place: it has the type ENUMERATED and no list of its
+	 * own, so the governor's list is compared with that of the field.
+	 */
+	if(!achild || !bchild) {
+		if(!achild && !bchild) return 0;
+		if(!achild) return b->meta_type == AMT_VALUE ? 0 : -1;
+		if(b->meta_type != AMT_VALUE) return -1;
+		return asn1f_check_field_list(arg, a);
+	}
+
 	while(1) {
 		if(achild->expr_type != bchild->expr_type)
 			return -1;
@@ -284,6 +297,40 @@ same_names(const asn1p_expr_t *a, const asn1p_expr_t *b) {
 		if(!o) return 0;
 	}
 	return na == nb;
+}
+
+/*
+ * "a" is "v ENUMERATED {...} ::= obj.&field": whether its list is that of
+ * the type of the class field. 0 also where that cannot be told here (the
+ * value is still looked up in the list of "a" where it is read).
+ */
+static int
+asn1f_check_field_list(arg_t *arg, const asn1p_expr_t *a) {
+	const asn1p_ref_t *ref;
+	asn1p_ref_t object;
+	asn1p_expr_t *obj, *cls, *field, *type;
+
+	if(!a->value || a->value->type != ATV_REFERENCED) return 0;
+	ref = a->value->value.reference;
+	if(ref->comp_count < 2
+	   || ref->components[ref->comp_count - 1].name[0] != '&')
+		return 0;
+	object = *ref;
+	object.comp_count--;
+	if(object.components[object.comp_count - 1].name[0] == '&') return 0;
+	obj = asn1f_lookup_symbol(arg, NULL, &object);
+	if(!obj) return 0;
+	cls = WITH_MODULE(obj->module, asn1f_find_terminal_type(arg, obj));
+	if(!cls || cls->expr_type != A1TC_CLASSDEF) return 0;
+	TQ_FOR(field, &(cls->members), next)
+		if(!strcmp(field->Identifier,
+			ref->components[ref->comp_count - 1].name))
+			break;
+	if(!field || !(type = TQ_FIRST(&(field->members)))
+	   || type->expr_type != ASN_BASIC_ENUMERATED
+	   || !TQ_FIRST(&(type->members)))
+		return 0;
+	return same_names(a, type) ? 0 : -1;
 }
 
 /*

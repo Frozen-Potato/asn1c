@@ -49,7 +49,7 @@ BoxedCalendar ::= Box{ Calendar}
 
 EVENT ::= CLASS {
     &id	 DATE UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { &Type ID &id }
 
 

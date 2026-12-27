@@ -1,0 +1,77 @@
+
+-- OK: Everything is fine
+
+-- isoIdentifiedOrganization.org.dod.internet.private.enterprise
+-- .spelio.software.asn1c.test
+-- (1.3.6.1.4.1.9363.1.5.1.2353)
+
+-- A type written in an object set and a component of a type which uses the
+-- set have static functions and tables of one name (KNOWN-ISSUES row 644).
+
+ModuleStatNames DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+STATCL ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &Type }
+	WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+StatLimit STATCL ::= {
+	{OCTET STRING IDENTIFIED BY {1 3 1}} |
+	{SEQUENCE { type-id STATCL.&id ({StatOther}),
+		value [0] STATCL.&Type ({StatOther}{@.type-id}),
+		n [1] INTEGER (0..10)
+	} IDENTIFIED BY {1 3 2}} }
+
+StatFlag STATCL ::= { {BOOLEAN IDENTIFIED BY {1 3 0}} }
+StatInstanceFlag TYPE-IDENTIFIER ::= { {BOOLEAN IDENTIFIED BY {1 3 0}} }
+
+StatPlain STATCL ::= {
+	{OCTET STRING IDENTIFIED BY {1 3 1}} |
+	{SEQUENCE { type-id STATCL.&id ({StatFlag}),
+		value [0] STATCL.&Type ({StatFlag}{@.type-id})
+	} IDENTIFIED BY {1 3 2}} }
+
+StatInstance STATCL ::= {
+	{OCTET STRING IDENTIFIED BY {1 3 1}} |
+	{INSTANCE OF TYPE-IDENTIFIER ({StatInstanceFlag})
+		IDENTIFIED BY {1 3 2}} }
+
+StatOther STATCL ::= { {BOOLEAN IDENTIFIED BY {1 3 7}} }
+
+-- the two type-id and the two n are checked differently
+StatThree ::= SEQUENCE {
+	a SEQUENCE { type-id STATCL.&id ({StatFlag}),
+		value [0] STATCL.&Type ({StatFlag}{@.type-id}),
+		n [1] INTEGER (0..5) },
+	b SEQUENCE { type-id STATCL.&id ({StatLimit}),
+		value [0] STATCL.&Type ({StatLimit}{@.type-id}) }
+}
+
+StatOne ::= SEQUENCE {
+	a SEQUENCE { type-id STATCL.&id ({StatFlag}),
+		value [0] STATCL.&Type ({StatFlag}{@.type-id}) },
+	b SEQUENCE { type-id STATCL.&id ({StatPlain}),
+		value [0] STATCL.&Type ({StatPlain}{@.type-id}) }
+}
+
+StatTwo ::= SEQUENCE {
+	a SEQUENCE { type-id STATCL.&id ({StatFlag}),
+		value [0] STATCL.&Type ({StatFlag}{@.type-id}) },
+	b SEQUENCE { type-id STATCL.&id ({StatInstance}),
+		value [0] STATCL.&Type ({StatInstance}{@.type-id}) }
+}
+
+-- names of 422 characters which differ in the last one only
+StatLongSet STATCL ::= {
+	{SEQUENCE { nabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghija [0] INTEGER (0..10),
+		nabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijb [1] INTEGER (0..10)
+	} IDENTIFIED BY {1 3 2}} }
+
+StatLong ::= SEQUENCE {
+	a SEQUENCE { type-id STATCL.&id ({StatFlag}),
+		value [0] STATCL.&Type ({StatFlag}{@.type-id}),
+		nabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghija [1] INTEGER (0..5),
+		nabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijb [2] INTEGER (0..6) },
+	b SEQUENCE { type-id STATCL.&id ({StatLongSet}),
+		value [0] STATCL.&Type ({StatLongSet}{@.type-id}) }
+}
+
+END

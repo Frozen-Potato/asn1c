@@ -2,7 +2,7 @@
 -- SE: Semantic error
 
 -- The DEFAULT of a type written in an object is judged with the names of
--- the module which wrote it (X.680 9.1): 8 is above its max (7), whatever
+-- the module which wrote it (X.680 13.19): 8 is above its max (7), whatever
 -- max is in the module which uses the object.
 
 ModuleCellDefaultUser2344 DEFINITIONS AUTOMATIC TAGS ::=

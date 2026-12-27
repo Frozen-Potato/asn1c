@@ -12,6 +12,8 @@
 #include <jer_decoder.h>
 #include <jer_encoder.h>
 
+int NativeReal__listed_base10(const asn_TYPE_descriptor_t *td, double d);
+
 /*
  * Decode the chunk of JSON text encoding REAL.
  */
@@ -59,8 +61,9 @@ NativeReal_encode_jer(const asn_TYPE_descriptor_t *td,
      * values. Unless the base of the type is constrained to 10 only, a base
      * 10 value that is not zero is the object of X.697 23.4 (23.1.5).
      */
-    object = own && (own->flags & ASN_JER_REAL_ENCODE_BASE10)
-             && !(own->flags & ASN_JER_REAL_BASE10_ONLY)
+    object = ((own && (own->flags & ASN_JER_REAL_ENCODE_BASE10)
+               && !(own->flags & ASN_JER_REAL_BASE10_ONLY))
+              || NativeReal__listed_base10(td, d))
              && !(constraints
                   && (constraints->flags & ASN_JER_REAL_BASE10_ONLY))
              && d != 0.0 && d - d == 0.0;

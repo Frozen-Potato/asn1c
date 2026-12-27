@@ -1,0 +1,18 @@
+-- OK: Everything is fine
+
+-- A dummy reference is replaced where it stands after "..": in a range
+-- written in a parameterized object (X.683 9.7).
+
+ModuleParamObjectRange2366 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	po{INTEGER:n} CL ::= { ID n TYPE INTEGER (0..n) }
+	pr{INTEGER:lo, INTEGER:hi} CL ::= { ID lo TYPE INTEGER (lo..hi) }
+	in{INTEGER:k} CL ::= po{k}
+	obj CL ::= po{5}
+	Os CL ::= { obj | pr{6, 8} | in{9} }
+
+	S ::= SEQUENCE { a CL.&id({Os}), e CL.&T({Os}{@a}) }
+
+END

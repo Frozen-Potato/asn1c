@@ -14,7 +14,7 @@ A2 ::= CLASS {
 
 A3 ::= CLASS {
     &z	 A2.&y UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 S3 A3 ::= {{ &z red, &T INTEGER } | { &z blue, &T BOOLEAN }}

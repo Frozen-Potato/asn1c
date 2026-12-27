@@ -1,0 +1,38 @@
+-- OK: Everything is fine
+
+-- A value name in an object of an actual parameter means what it means in the
+-- module which wrote the actual, also when templates of another module hand it
+-- on (X.683 9.8).
+
+ModuleActualValueA2371 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS PP{}, CL FROM ModuleActualValueC2371
+		v FROM ModuleActualValueV2371;
+
+	w INTEGER ::= 3
+	T ::= PP{{ {ID v TYPE BOOLEAN} |
+		{ID w TYPE SEQUENCE { a INTEGER (0..v) DEFAULT v }} }}
+
+END
+
+ModuleActualValueC2371 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	P{CL:R} ::= SEQUENCE { id CL.&id({R}), v CL.&T({R}{@id}) }
+	PP{CL:R} ::= SEQUENCE { s P{{R}} }
+
+	-- a set in braces as the actual, combined in the body
+	S0 CL ::= { {ID 1 TYPE BOOLEAN} | {ID 2 TYPE NULL} }
+	S1 CL ::= { {ID 2 TYPE NULL} }
+	W{CL:Set} ::= SEQUENCE { id CL.&id({Set EXCEPT S1}) }
+	E ::= W{ {S0} }
+
+END
+
+ModuleActualValueV2371 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	v INTEGER ::= 2
+
+END

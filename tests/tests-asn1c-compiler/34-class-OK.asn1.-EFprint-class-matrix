@@ -19,7 +19,7 @@ Ext1 ::= SEQUENCE {
 
 EXTENSION-ATTRIBUTE ::= CLASS {
     &id	 INTEGER (0..256) UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX {&Type IDENTIFIED BY &id}
 
 -- Information Object Set has 1 entry:

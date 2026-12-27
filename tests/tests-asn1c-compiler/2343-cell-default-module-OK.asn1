@@ -2,7 +2,7 @@
 -- OK: Everything is fine
 
 -- The DEFAULT of a type written in an object is judged with the names of
--- the module which wrote it (X.680 9.1), not with those of the module which
+-- the module which wrote it (X.680 13.19), not with those of the module which
 -- uses the object: the DEFAULTs below are values.
 
 ModuleCellDefaultUser2343 DEFINITIONS AUTOMATIC TAGS ::=

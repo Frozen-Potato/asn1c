@@ -3,7 +3,7 @@ BEGIN
 
 ITEM-CLASS ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { &Type IDENTIFIED BY &id }
 
 

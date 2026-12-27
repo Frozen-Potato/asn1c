@@ -10,9 +10,9 @@ o1 CL ::= { &id 1, &T BOOLEAN }
 
 OA CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
 
-P{CL:S} ::= CL (CONSTRAINED BY { --PSET-- S  })
+P{CL:S} CL ::= { S }
 
-Q{CL:S} ::= CL (CONSTRAINED BY { --PSET-- S , ... })
+Q{CL:S} CL ::= { S , ... }
 
 S1 CL ::= { P{{OA}}}
 

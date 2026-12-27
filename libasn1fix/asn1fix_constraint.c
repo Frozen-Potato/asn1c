@@ -1677,7 +1677,7 @@ inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 /*
  * The component `comp` is read in the module which defines it, with that
  * module's namespace: its type, and so the identifiers of the type, are what
- * that module means (X.680 9.1, 19.12, 51.8).  A value reference of the
+ * that module means (X.680 13.18, 19.12, 51.8.6).  A value reference of the
  * constraint keeps the module which wrote it.  The namespace of the caller
  * may be that of another module, also where arg->mod is not.
  */

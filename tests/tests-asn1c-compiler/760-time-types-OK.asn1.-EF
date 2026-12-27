@@ -55,7 +55,7 @@ Holiday2 ::= Holidays ("2000-01-01".."2030-12-31")
 
 CODE ::= CLASS {
     &id	 DATE UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX { &Type IDENTIFIED BY &id }
 
 

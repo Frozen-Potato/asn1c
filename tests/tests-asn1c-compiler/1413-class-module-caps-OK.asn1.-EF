@@ -3,7 +3,7 @@ BEGIN
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 SS CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}

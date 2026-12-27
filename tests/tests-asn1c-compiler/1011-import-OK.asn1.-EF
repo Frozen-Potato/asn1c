@@ -3,7 +3,7 @@ BEGIN
 
 CE1011 ::= CLASS {
     &v	 INTEGER UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 CQ1011 ::= CE1011

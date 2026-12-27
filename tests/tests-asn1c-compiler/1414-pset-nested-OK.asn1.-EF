@@ -3,12 +3,12 @@ BEGIN
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 OX CL ::= {{ &id 9, &T OCTET STRING }}
 
-PX{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  })
+PX{CL:Set} CL ::= { Set }
 
 END
 
@@ -19,13 +19,13 @@ OA CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
 
 OB CL ::= {{ &id 3, &T NULL }}
 
-PS{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set , ... })
+PS{CL:Set} CL ::= { Set , ... }
 
-PU{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  })
+PU{CL:Set} CL ::= { Set }
 
-PT{CL:Set1, CL:Set2} ::= CL (CONSTRAINED BY { --PSET-- Set1  | Set2 })
+PT{CL:Set1, CL:Set2} CL ::= { Set1 | Set2 }
 
-PV{INTEGER:n, CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  | { &id n, &T REAL } })
+PV{INTEGER:n, CL:Set} CL ::= { Set | { &id n, &T REAL } }
 
 S1 CL ::= { PS{ PU{ OA}}}
 

@@ -315,11 +315,11 @@ type_same_tag(const asn1p_expr_t *a, const asn1p_expr_t *b) {
     if(a->tag.tag_value != b->tag.tag_value) return 0;
     explicit_a = a->tag.tag_mode == TM_EXPLICIT
                  || (a->tag.tag_mode == TM_DEFAULT
-                     && !(a->module->module_flags
+                     && !(asn1p_expr_module_flags(a, a->module)
                           & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)));
     explicit_b = b->tag.tag_mode == TM_EXPLICIT
                  || (b->tag.tag_mode == TM_DEFAULT
-                     && !(b->module->module_flags
+                     && !(asn1p_expr_module_flags(b, b->module)
                           & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)));
     return explicit_a == explicit_b;
 }
@@ -339,9 +339,9 @@ type_same_defaults(const asn1p_expr_t *e) {
         if(m->expr_type == A1TC_EXTENSIBLE) extensible = 1;
         else if(m->tag.tag_class != TC_NOCLASS) tagged = 1;
     }
-    if(list && !tagged && (e->module->module_flags & MSF_AUTOMATIC_TAGS))
+    if(list && !tagged && (asn1p_expr_module_flags(e, e->module) & MSF_AUTOMATIC_TAGS))
         result |= 1;
-    if(!extensible && (e->module->module_flags & MSF_EXTENSIBILITY_IMPLIED))
+    if(!extensible && (asn1p_expr_module_flags(e, e->module) & MSF_EXTENSIBILITY_IMPLIED))
         result |= 2;
     return result;
 }

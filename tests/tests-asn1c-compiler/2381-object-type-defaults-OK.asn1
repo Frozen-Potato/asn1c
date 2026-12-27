@@ -1,0 +1,70 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2381
+
+-- "obj.&Type" of a type written in place in a module with other defaults
+-- means what it means there (X.680 13.2, 13.3, 13.4, 31.2.7).
+
+ModuleObjectTypeDefaults
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2381 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS p, q, r FROM ModuleExplicit2381
+		o FROM ModuleImplicit2381;
+
+	A ::= o.&Type
+	B ::= p.&Type
+	C ::= r.&Type
+	E ::= [5] p.&Type
+	F ::= [5] q.&Type
+
+END
+
+ModuleImplicit2381 DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+
+	o CL ::= { ID 1 TYPE SEQUENCE {
+		a [0] INTEGER,
+		b [1] CHOICE { x BOOLEAN, y NULL } } }
+
+END
+
+ModuleExplicit2381 DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	IMPORTS CL FROM ModuleImplicit2381;
+
+	p CL ::= { ID 2 TYPE SEQUENCE { a INTEGER, b BOOLEAN } }
+	q CL ::= { ID 3 TYPE CHOICE { a BOOLEAN, b NULL } }
+	r CL ::= { ID 4 TYPE SEQUENCE { a INTEGER (0..7) } }
+
+END
+
+ModuleImplied2381 DEFINITIONS AUTOMATIC TAGS EXTENSIBILITY IMPLIED ::=
+BEGIN
+
+	IMPORTS CL FROM ModuleImplicit2381
+		r FROM ModuleExplicit2381;
+
+	s CL ::= { ID 5 TYPE SEQUENCE { a INTEGER (0..7) } }
+
+	Plain ::= r.&Type
+
+END
+
+ModuleTaker2381 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS s FROM ModuleImplied2381;
+
+	D ::= s.&Type
+
+END

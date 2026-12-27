@@ -5,7 +5,7 @@ CQ ::= CLASS {
     &v	 SEQUENCE {
             a	 [0] IMPLICIT INTEGER
         } UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 SQ CQ ::= {{ &v { a 1 }, &Type BOOLEAN } | { &v { a 2 }, &Type INTEGER }}
@@ -14,7 +14,7 @@ CE ::= CLASS {
     &v	 SEQUENCE {
             a	 [0] IMPLICIT INTEGER
         } UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 SE CE ::= {{ &v { a 1 }, &Type BOOLEAN },...}
@@ -24,7 +24,7 @@ CT ::= CLASS {
             a	 [0] IMPLICIT INTEGER,        
             b	 [1] IMPLICIT BOOLEAN
         } UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 ST CT ::= {{ &v { a 1, b TRUE }, &Type BOOLEAN } | { &v { a 2, b FALSE }, &Type INTEGER }}
@@ -51,7 +51,7 @@ T4 ::= SEQUENCE {
 
 CI ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 SI CI ::= {{ &id 1, &Type BOOLEAN } | { &id 2, &Type INTEGER }}
@@ -96,7 +96,7 @@ CN ::= CLASS {
                 q(1)
             }
         } UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 SN CN ::= {{ &v { a { x 1 }, b p }, &Type BOOLEAN } | { &v { a { x 2 }, b q }, &Type INTEGER }}
@@ -111,7 +111,7 @@ CM ::= CLASS {
                 q(1)
             }
         } UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 SM CM ::= {{ &v { a { x 1 }, b p }, &Type BOOLEAN },...}
@@ -140,7 +140,7 @@ CB ::= CLASS {
     &v	 SEQUENCE {
             a	 [0] IMPLICIT INTEGER
         } UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 SB CB ::= {{ &v { a 1 }, &Type BOOLEAN } | { &v { a 2 }, &Type INTEGER }}

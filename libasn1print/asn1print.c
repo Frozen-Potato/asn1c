@@ -4,6 +4,7 @@
 #include <string.h>
 #include <errno.h>
 #include <assert.h>
+#include <ctype.h>
 #include <math.h>
 
 #include <asn1_buffer.h>
@@ -551,6 +552,15 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 	int perhaps_subconstraints = 0;
 
 	if(ct == 0) return 0;
+	/* "S.&v" as it was written: its values would read back as others */
+	if(ct->written) {
+		/* (an EXCEPT which was left out: the whole of it) */
+		if(ct->written->type == ATV_VALUESET)
+			return asn1print_constraint(
+				ct->written->value.constraint, flags);
+		asn1print_value(ct->written, flags);
+		return 0;
+	}
 	switch(ct->type) {
 	case ACT_EL_TYPE:
         if(ct->containedSubtype && ct->containedSubtype->type == ATV_TYPE
@@ -935,6 +945,45 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 		asn1print_params(tc->lhs_params, flags);
 	}
 
+	/*
+	 * "PS{...} Governor ::= { set }" is kept as the text of its set
+	 * (asn1p_lex_wrap.c): print it as it was written.
+	 */
+	if(tc->lhs_params && level == 0 && tc->reference && tc->constraints) {
+		const asn1p_constraint_t *ct = tc->constraints;
+		if(ct->type == ACT_CA_SET && ct->el_count == 1)
+			ct = ct->elements[0];
+		if(ct->type == ACT_CT_CTDBY && ct->value
+		   && ct->value->type == ATV_UNPARSED
+		   && ct->value->value.string.size > 12
+		   && !strncmp((const char *)ct->value->value.string.buf + 1,
+			       " --PSET-- ", 10)) {
+			ENSURE_SPACE();
+			asn1print_ref(tc->reference, flags);
+			safe_printf(" ::= { ");
+			/* (the text ends with the closing brace; the space
+			 * after its first word was put there when it was
+			 * read, so only one is printed, to read it again) */
+			{
+				const char *p = (const char *)
+					ct->value->value.string.buf + 11;
+				const char *end = (const char *)
+					ct->value->value.string.buf
+					+ ct->value->value.string.size;
+				const char *w;
+				while(p < end && isspace((unsigned char)*p)) p++;
+				for(w = p; w < end && !isspace((unsigned char)*w);
+				    w++) ;
+				safe_printf("%.*s", (int)(w - p), p);
+				for(p = w; p < end && isspace((unsigned char)*p);
+				    p++) ;
+				if(p > w) safe_printf(" ");
+				safe_printf("%.*s", (int)(end - p), p);
+			}
+			return 0;
+		}
+	}
+
 	if(tc->meta_type != AMT_VALUE
 	&& tc->meta_type != AMT_VALUESET
 	&& tc->expr_type != A1TC_EXTENSIBLE) {
@@ -1062,6 +1111,12 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 		}
 
 		TQ_FOR(se, &(tc->members), next) {
+			/*
+			 * A type field names no type (X.681 9.3): the ANY
+			 * under it was put there by the fixer.
+			 */
+			if(tc->expr_type == A1TC_CLASSFIELD_TFS)
+				break;
 			if(se->ext_version > 0 && !se->Identifier
 			   && se->expr_type == ASN_CONSTR_SEQUENCE
 			   && (tc->expr_type == ASN_CONSTR_SEQUENCE

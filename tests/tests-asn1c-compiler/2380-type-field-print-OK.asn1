@@ -1,0 +1,35 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2380
+
+-- A type field of an information object class names no type (X.681 9.3):
+-- it is printed as written, also with OPTIONAL and DEFAULT.
+
+ModuleTypeFieldPrint
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2380 }
+	DEFINITIONS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&id INTEGER UNIQUE,
+		&Type OPTIONAL,
+		&Def DEFAULT BOOLEAN,
+		&Plain
+	} WITH SYNTAX { ID &id [TYPE &Type] [DEF &Def] PLAIN &Plain }
+
+	o CL ::= { ID 1 PLAIN NULL }
+	p CL ::= { ID 2 TYPE INTEGER DEF NULL PLAIN BOOLEAN }
+
+	Set CL ::= { o | p }
+
+	T ::= SEQUENCE {
+		a ANY,
+		id CL.&id({Set}),
+		v CL.&Plain({Set}{@id})
+	}
+
+END

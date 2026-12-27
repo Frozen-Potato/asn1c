@@ -2025,6 +2025,26 @@ asn1constraint_alphabet_intervals(const asn1p_constraint_t *ct, int wide,
 	return 1;
 }
 
+/*
+ * Does a ValueSetFromObjects, "S.&v", take part in the constraint?  It is a
+ * type with a table constraint (X.681 15.7, 15.8), and a constraint which is
+ * textually dependent on one is not PER-visible (X.691 3.7.26, 10.3.6) and
+ * not OER-visible (X.696 8.2.2 f), whatever the set arithmetic gives.  A
+ * serial application is judged constraint by constraint (10.3.20).
+ */
+int asn1constraint_table_values_used;
+
+static int
+table_dependent(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	/* no walk at all for the modules which take no values from a table */
+	if(!asn1constraint_table_values_used) return 0;
+	if(ct->_table_values) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(table_dependent(ct->elements[i])) return 1;
+	return 0;
+}
+
 asn1cnst_range_t *
 asn1constraint_compute_constraint_range(
     const char *dbg_name, asn1p_expr_type_e expr_type,
@@ -2121,6 +2141,17 @@ asn1constraint_compute_constraint_range(
        || (range->not_OER_visible && (cpr_flags & CPR_strict_OER_visibility))) {
         return range;
     }
+
+	if((cpr_flags & (CPR_per_range | CPR_strict_PER_visibility
+			| CPR_strict_OER_visibility))
+	   && (ct->type != ACT_CA_SET || ct->_contained_subtype
+	       || ct->_table_values)
+	   && table_dependent(ct)) {
+		range->not_PER_visible = 1;
+		range->not_OER_visible = 1;
+		range->incompatible = 1;
+		return range;
+	}
 
 	switch(ct->type) {
 	case ACT_EL_VALUE:

@@ -3,18 +3,18 @@ BEGIN
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &T	 ANY
+    &T	
 }
 
 OA CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
 
 OB CL ::= {{ &id 3, &T OCTET STRING }}
 
-PS{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set , ... })
+PS{CL:Set} CL ::= { Set , ... }
 
-PX{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- ... , Set })
+PX{CL:Set} CL ::= { ... , Set }
 
-PU{CL:Set} ::= CL (CONSTRAINED BY { --PSET-- Set  })
+PU{CL:Set} CL ::= { Set }
 
 S CL ::= { PS{ OA}}
 

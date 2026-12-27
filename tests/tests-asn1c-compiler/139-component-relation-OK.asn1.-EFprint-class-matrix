@@ -11,7 +11,7 @@ Frame ::= SEQUENCE {
 
 FRAME-STRUCTURE ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &Type	 ANY
+    &Type	
 } WITH SYNTAX {&Type IDENTIFIED BY &id}
 
 -- Information Object Set has 2 entries:

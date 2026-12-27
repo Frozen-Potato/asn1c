@@ -38,7 +38,7 @@ N ::= OCTET STRING (CONTAINING  OCTET STRING (CONTAINING  INTEGER (1..5)))
 
 C ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &Type	 ANY
+    &Type	
 }
 
 Set C ::= {{ &id 1, &Type INTEGER }}

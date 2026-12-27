@@ -836,7 +836,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
     if(expr->lhs_params && expr->spec_index == -1) {
         for(int i = 0; i < expr->specializations.pspecs_count; i++) {
             asn1p_expr_t *clone = expr->specializations.pspec[i].my_clone;
-            if(!clone) continue;
+            if(!clone || asn1c_is_open_type_alias(clone)) continue;
             /* an instance is made in its home module (usually the
              * template's own: go_home_module) */
             const char *save_module = ctx->module;
