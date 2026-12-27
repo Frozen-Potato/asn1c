@@ -458,6 +458,147 @@ spec_type_has_real(struct walk_ctx *ctx, asn1p_expr_t *t, int depth) {
 static void emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                  const char *x_cid, const char *parent_path,
                                  asn1p_expr_t *seq_terminal);
+/* The C generator compiles a copy of a type written in an object and marks
+ * the members of the copy. The Go walk reads the written type, so the same
+ * marks are made on it: the name of an extension addition group, the
+ * pointers of the extension additions, and no pointer for a DEFAULT 0 of a
+ * member held by value (asn1c_C.c: asn1c_lang_C_type_SEQUENCE and
+ * try_inline_default). With sv the marks are taken back afterwards: the
+ * rows of an object set are compared as they are written. */
+struct written_marks {
+    struct written_mark {
+        asn1p_expr_t *e;
+        char *identifier;
+        enum asn1p_expr_marker_e flags;
+    } *v;
+    size_t n, cap;
+};
+
+static void
+written_save(struct written_marks *sv, asn1p_expr_t *e) {
+    if(!sv) return;
+    if(sv->n == sv->cap) {
+        size_t nc = sv->cap ? sv->cap * 2 : 16;
+        void *np = realloc(sv->v, nc * sizeof(*sv->v));
+        if(!np) abort();
+        sv->v = np;
+        sv->cap = nc;
+    }
+    sv->v[sv->n].e = e;
+    sv->v[sv->n].identifier = e->Identifier;
+    sv->v[sv->n].flags = e->marker.flags;
+    sv->n++;
+}
+
+static int
+written_default_by_value(asn1p_t *asn, asn1_namespace_t *ns,
+                         asn1p_expr_t *m) {
+    const asn1p_value_t *dv = m->marker.default_value;
+    asn1p_expr_t *t = m;
+    const char *why = NULL;
+    arg_t arg;
+    if(!go_member_is_default(m) || !dv) return 0;
+    if(!(dv->type == ATV_FALSE
+         || (dv->type == ATV_INTEGER && dv->value.v_integer == 0)))
+        return 0;
+    if(m->expr_type == A1TC_REFERENCE || m->meta_type == AMT_TYPEREF) {
+        t = asn1f_find_terminal_type_ex(asn, ns, m);
+        if(!t) return 0;
+    }
+    if(t->expr_type != ASN_BASIC_BOOLEAN && t->expr_type != ASN_BASIC_INTEGER
+       && t->expr_type != ASN_BASIC_ENUMERATED)
+        return 0;
+    memset(&arg, 0, sizeof arg);
+    arg.asn = asn;
+    arg.ns = ns;
+    arg.expr = m;
+    arg.flags = (enum asn1c_flags)go_names_compiler_flags();
+    return asn1c_default_callbacks_supported(&arg, m, &why)
+           && (t->expr_type == ASN_BASIC_BOOLEAN
+               || asn1c_type_fits_long(&arg, m) != FL_NOTFIT);
+}
+
+static void
+written_mark(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *e,
+             struct written_marks *sv) {
+    asn1p_expr_t *m;
+    if(e->expr_type == ASN_CONSTR_SEQUENCE || e->expr_type == ASN_CONSTR_SET) {
+        int ext_num = 1, ext_mode = 0;
+        TQ_FOR(m, &(e->members), next) {
+            written_save(sv, m);
+            if(m->expr_type == A1TC_EXTENSIBLE) {
+                if(ext_mode < 3) ext_mode++;
+            } else if(m->expr_type == ASN_CONSTR_SEQUENCE
+                      && (m->marker.flags & EM_OPTIONAL) && !m->Identifier) {
+                char name[20];
+                snprintf(name, sizeof name, "ext%d", ext_num++);
+                m->Identifier = strdup(name);
+                m->marker.flags |= EM_EXTENSION_GROUP;
+            }
+            if(ext_mode == 1)
+                m->marker.flags |= EM_OMITABLE | EM_INDIRECT;
+            if(written_default_by_value(asn, ns, m))
+                m->marker.flags &= ~EM_INDIRECT;
+        }
+    }
+    TQ_FOR(m, &(e->members), next) {
+        if(go_is_struct_kind(m->expr_type) || go_is_list_kind(m->expr_type)
+           || m->expr_type == ASN_CONSTR_CHOICE)
+            written_mark(asn, ns, m, sv);
+    }
+}
+
+static void
+written_unmark(struct written_marks *sv) {
+    size_t i;
+    /* the Identifier made here is not freed: the walk may still name it */
+    for(i = sv->n; i-- > 0;) {
+        sv->v[i].e->Identifier = sv->v[i].identifier;
+        sv->v[i].e->marker.flags = sv->v[i].flags;
+    }
+    free(sv->v);
+}
+
+/* The way to the alternative n of the open type member vm of holder, for
+ * the Default funcs of the type alt written there (struct go_written). */
+static void
+written_path(struct go_written *w, const struct go_written *outer,
+             const asn1p_expr_t *holder, const char *holder_cid,
+             const asn1p_expr_t *vm, int n) {
+    const asn1p_expr_t *anc[64], *e = holder;
+    int na = 0, i;
+    char step[24];
+    for(; e->parent_expr && !(outer && e == outer->alt) && na < 64;
+        e = e->parent_expr)
+        anc[na++] = e;
+    w->desc = calloc((size_t)na + (outer ? (size_t)outer->ndesc : 0) + 2,
+                     sizeof(*w->desc));
+    if(!w->desc) abort();
+    w->ndesc = 0;
+    if(outer && e == outer->alt) {
+        w->start_cid = strdup(outer->start_cid);
+        for(i = 0; i < outer->ndesc; i++)
+            w->desc[w->ndesc++] = strdup(outer->desc[i]);
+    } else {
+        w->start_cid = na ? go_own_mkid((asn1p_expr_t *)(uintptr_t)e)
+                          : strdup(holder_cid);
+    }
+    for(i = na - 1; i >= 0; i--) {
+        w->desc[w->ndesc++] = go_dflt_step(anc[i]->parent_expr, anc[i]);
+    }
+    w->desc[w->ndesc++] = strdup(vm->Identifier ? vm->Identifier : "");
+    snprintf(step, sizeof step, "#%d", n);
+    w->desc[w->ndesc++] = strdup(step);
+}
+
+static void
+written_path_free(struct go_written *w) {
+    int i;
+    for(i = 0; i < w->ndesc; i++) free(w->desc[i]);
+    free(w->desc);
+    free((char *)(uintptr_t)w->start_cid);
+}
+
 static void emit_value_inline_alt(struct walk_ctx *ctx, asn1p_expr_t *alt,
                                   const char *inline_go,
                                   const char *inline_cid,
@@ -764,7 +905,7 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
             open_member = mem;
             /* the single `Value` field, here, at the member's place */
             {
-                char *vt_ = go_mk_member(open_member);
+                char *vt_ = go_mk_suffix(open_member);
                 snprintf(g_vseg, sizeof g_vseg, "__%s", vt_ ? vt_ : "value");
                 free(vt_);
             }
@@ -1548,10 +1689,22 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
         }
         if(alt_inline) {
             struct open_ptr_list sv = { NULL, 0, 0 };
+            struct written_marks marks = { NULL, 0, 0 };
+            const struct go_written *outer = ctx->written;
+            struct go_written w;
+            written_path(&w, outer, seq_terminal, x_cid, valmember,
+                         present_val - 1);
+            w.alt = alt_inline;
+            w.root_cid = inl_cid;
+            ctx->written = &w;
+            written_mark(ctx->asn, ctx->ns, alt_inline, &marks);
             open_ptr_members(ctx, seq_terminal, alt_inline, &sv);
             emit_value_inline_alt(ctx, alt_inline, inl_go, inl_cid,
                                   parent_path, altcid);
             open_ptr_members_restore(&sv);
+            written_unmark(&marks);
+            ctx->written = outer;
+            written_path_free(&w);
         }
 alt_done:
         free(inl_go); free(inl_cid);
@@ -1644,9 +1797,14 @@ done_seen:
  * (cached for the run, freed by go_open_elem_reset()).
  * ------------------------------------------------------------------------- */
 
+struct written_marks;
+static void written_mark(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *e,
+                         struct written_marks *sv);
+
 static asn1p_expr_t *open_choice_build(asn1c_ioc_table_and_objset_t *ioc,
                                        ssize_t col, asn1p_expr_t *src,
-                                       asn1p_expr_t *parent, asn1p_t *asn);
+                                       asn1p_expr_t *parent, asn1p_t *asn,
+                                       asn1_namespace_t *ns);
 
 static struct { asn1p_expr_t *list, *choice; } *g_oe;
 static size_t g_oe_n, g_oe_cap;
@@ -1713,7 +1871,7 @@ go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
         ctx->bag->failed = 1;
         return NULL;
     }
-    ch = open_choice_build(&ioc, col, list, list, ctx->asn);
+    ch = open_choice_build(&ioc, col, list, list, ctx->asn, ctx->ns);
     {
         asn1p_expr_t *oa;
         TQ_FOR(oa, &(ch->members), next)
@@ -1736,7 +1894,8 @@ go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list) {
  * (a value union, as asn1c_lang_C_OpenType builds it), a child of parent. */
 static asn1p_expr_t *
 open_choice_build(asn1c_ioc_table_and_objset_t *ioc, ssize_t col,
-                  asn1p_expr_t *src, asn1p_expr_t *parent, asn1p_t *asn) {
+                  asn1p_expr_t *src, asn1p_expr_t *parent, asn1p_t *asn,
+                  asn1_namespace_t *ns) {
     asn1p_expr_t *ch;
     size_t r;
     ch = asn1p_expr_new(src->_lineno, src->module);
@@ -1772,6 +1931,7 @@ open_choice_build(asn1c_ioc_table_and_objset_t *ioc, ssize_t col,
             }
         }
         asn1p_expr_add(ch, m);
+        written_mark(asn, ns, m, NULL);
     }
     /* X.681 14.10: an extensible set may carry ids this module does not
      * know; with -fopen-type-unknown C keeps such a value as received */
@@ -1850,7 +2010,8 @@ build_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt) {
         ctx->bag->failed = 1;
         return NULL;
     }
-    ch = open_choice_build(&ioc, col, alt, alt->parent_expr, ctx->asn);
+    ch = open_choice_build(&ioc, col, alt, alt->parent_expr, ctx->asn,
+                           ctx->ns);
     ch->Identifier = alt->Identifier ? strdup(alt->Identifier) : NULL;
     {
         asn1p_expr_t *oa;
@@ -2471,7 +2632,7 @@ dotted_holder(struct walk_ctx *ctx, asn1p_expr_t *top, const char *top_cid,
             continue;
         if(m->marker.flags & EM_EXTENSION_GROUP) continue;
         /* an inline SEQUENCE or SET member */
-        t = go_mk_member(m);
+        t = go_mk_suffix(m);
         sub = dfmt("%s__%s", cid_h, t);
         free(t);
         dotted_holder(ctx, top, top_cid, m, sub, 0, NULL);
@@ -2497,7 +2658,7 @@ go_record_dotted_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
         if(!go_is_struct_kind(g->expr_type)
            || !(g->marker.flags & EM_EXTENSION_GROUP))
             continue;
-        t = go_mk_member(g);
+        t = go_mk_suffix(g);
         sub = dfmt("%s__%s", top_cid, t);
         free(t);
         dotted_holder(ctx, top, top_cid, g, sub, 1, g);

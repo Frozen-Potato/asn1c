@@ -10,6 +10,8 @@
 int go_names_rows_n(void);
 const char *go_names_row_module(int i);
 const char *go_names_row_goname(int i);
+/* the rows with this goname, in row order (*n of them) */
+const int *go_names_rows_named(const char *goname, int *n);
 const char *go_names_row_rawcid(int i);
 const char *go_names_row_kind(int i);
 const char *go_names_row_field_type(int i);

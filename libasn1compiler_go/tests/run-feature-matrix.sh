@@ -53,10 +53,13 @@ run_case() {
     rc=0
     # a case may add asn1c options with a line "-- flags: <options>"
     xflags=$(sed -n 's/^-- flags: *//p' "$fm/$n.asn" | head -1 | tr -d '\r')
+    # and a line "-- no-compound-names" runs it without -fcompound-names
+    cn=-fcompound-names
+    if grep -q '^-- no-compound-names' "$fm/$n.asn"; then cn=; fi
     # shellcheck disable=SC2086
     ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test \
     ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
-    "$asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+    "$asn1c" -S "$repo/skeletons" -fincludes-quoted $cn \
         -findirect-choice -fno-include-deps -gen-PER -no-gen-OER -pdu=auto \
         $xflags -D "$w/c" -Fgo="$w/go" "$fm/$n.asn" >"$w/asn1c.log" 2>&1 || rc=$?
     # asn1c.exe writes CRLF diagnostics on Windows: strip the CR.

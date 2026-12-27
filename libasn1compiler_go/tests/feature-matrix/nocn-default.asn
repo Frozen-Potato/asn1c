@@ -1,0 +1,12 @@
+-- nocn-default
+-- DEFAULT values of types written in place.
+-- no-compound-names
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+S ::= SEQUENCE {
+    s SEQUENCE { a INTEGER } DEFAULT { a 5 },
+    f SEQUENCE OF INTEGER DEFAULT { 1, 2 },
+    k ENUMERATED { k1, k2 } DEFAULT k2
+}
+
+END

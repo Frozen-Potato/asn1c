@@ -1,0 +1,13 @@
+-- nocn-builtin
+-- The types of EXTERNAL, EMBEDDED PDV and CHARACTER STRING keep their compound names.
+-- no-compound-names
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+S ::= SEQUENCE {
+    e EXTERNAL OPTIONAL,
+    p EMBEDDED PDV OPTIONAL,
+    c CHARACTER STRING OPTIONAL,
+    m SEQUENCE { x INTEGER } OPTIONAL
+}
+
+END

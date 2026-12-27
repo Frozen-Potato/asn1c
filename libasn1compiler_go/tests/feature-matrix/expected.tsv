@@ -222,3 +222,19 @@ ioc-enum-key	OK
 1510-enum-names	OK
 1556-dopen-seq	OK
 1556-dopen-enum	OK
+727-object-ext-group	OK
+728-object-default-constructed	OK
+731-object-default-zero	OK
+nocn-struct	OK	
+nocn-open	OK	
+nocn-open-written	OK	
+nocn-element	OK	
+nocn-element-open	OK	
+nocn-all	OK	
+nocn-default	OK	
+nocn-builtin	OK	
+nocn-unknown	OK	
+797-flat-member-refused	REFUSED	cannot both be generated
+797-flat-type-refused	REFUSED	cannot both be generated
+797-flat-leaf	OK
+797-flat-type-leaf	OK

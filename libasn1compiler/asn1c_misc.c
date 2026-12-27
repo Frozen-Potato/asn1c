@@ -570,6 +570,50 @@ REAL_constraint_width(arg_t *arg, asn1p_expr_t *expr) {
 }
 
 /*
+ * A defined type which names a class field (Top ::= CL.&id (1..5)) is made
+ * from the field's type and its own constraints together (X.681 14.3,
+ * X.680 50.1). When the field's type is written in the class (not the name of
+ * a type, whose C type it then has), this is the first definition of the C
+ * type: the storage is chosen by its constraints, and whatever names it has
+ * that storage and uses its descriptor's specifics. Returns that defined type
+ * when expr is or names it, else NULL.
+ */
+asn1p_expr_t *
+asn1c_class_field_type(arg_t *arg, asn1p_expr_t *expr) {
+    asn1p_expr_t *own = NULL; /* the defined type which names a class field */
+    int depth;
+    for(depth = 0; expr && depth < 1000; depth++) {
+        const asn1p_ref_t *ref = expr->reference;
+        if(expr->meta_type != AMT_TYPEREF || expr->expr_type != A1TC_REFERENCE
+           || !ref || !ref->comp_count)
+            return NULL;
+        if(ref->components[ref->comp_count - 1].name[0] == '&') {
+            asn1p_expr_t *field;
+            if(!own) {
+                if(expr->parent_expr) return NULL; /* a member */
+                own = expr;
+            }
+            field = WITH_MODULE_NAMESPACE(
+                expr->module, expr_ns,
+                asn1f_class_access_ex(arg->asn, expr->module, expr_ns, expr,
+                                      expr->rhs_pspecs, ref));
+            if(!field) return NULL;
+            if(field->meta_type != AMT_TYPEREF
+               || field->expr_type != A1TC_REFERENCE)
+                return own; /* the type is written in the class */
+            expr = field;
+            continue;
+        }
+        /* the class field has the name of a type: its C type */
+        if(own) return NULL;
+        expr = WITH_MODULE_NAMESPACE(
+            expr->module, expr_ns,
+            asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr, ref));
+    }
+    return NULL;
+}
+
+/*
  * Which C storage the REAL has: the C type, the specifics of the descriptor
  * and the code that reads and writes the value all follow the FIRST definition
  * of the REAL, the one that is no reference: a type that names a REAL type
@@ -581,6 +625,8 @@ REAL_constraint_width(arg_t *arg, asn1p_expr_t *expr) {
  */
 enum asn1c_fitsfloat_e
 asn1c_REAL_storage(arg_t *arg, asn1p_expr_t *expr) {
+    asn1p_expr_t *own = asn1c_class_field_type(arg, expr);
+    if(own) return REAL_constraint_width(arg, own);
     asn1p_expr_t *terminal =
         asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
     if(terminal && terminal->expr_type == ASN_BASIC_REAL)
@@ -601,6 +647,8 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 	asn1cnst_edge_t left;
 	asn1cnst_edge_t right;
 	asn1p_expr_t *v;
+	asn1p_expr_t *own;
+	asn1p_constraint_t *constraints;
 
 /*
  * Since we don't know the sizeof(long) on the possible target platform
@@ -614,6 +662,7 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 #define	LEFTMIN		(-RIGHTMAX-1)	/* of 32-bit integer type */
 
 	/* Descend to the terminal type */
+    own = asn1c_class_field_type(arg, expr);
     expr = WITH_MODULE_NAMESPACE(
         expr->module, expr_ns,
         asn1f_find_terminal_type_ex(arg->asn, expr_ns, expr));
@@ -643,7 +692,9 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 			return FL_NOTFIT;
 	}
 
-	if(!expr->combined_constraints) 
+	constraints = own && own->combined_constraints
+		? own->combined_constraints : expr->combined_constraints;
+	if(!constraints)
 		return (arg->flags & A1C_USE_WIDE_TYPES)
 			? FL_NOTFIT : FL_PRESUMED;
 
@@ -654,7 +705,7 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 	 */
 	range = asn1constraint_compute_constraint_range(expr->Identifier,
 		expr->expr_type,
-		expr->combined_constraints, ACT_CT_SIZE, 0, 0,
+		constraints, ACT_CT_SIZE, 0, 0,
 		CPR_simulate_fbless_SIZE);
 	if(range) {
 		if(!range->incompatible) {
@@ -670,7 +721,7 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 	 * Third, pull up the PER visible range of the INTEGER.
 	 */
 	range = asn1constraint_compute_PER_range(expr->Identifier, expr->expr_type,
-		expr->combined_constraints, ACT_EL_RANGE, 0, 0, 0);
+		constraints, ACT_EL_RANGE, 0, 0, 0);
 
 	if(!range
 	/* Commenting out

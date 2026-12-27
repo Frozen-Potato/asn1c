@@ -1,0 +1,94 @@
+-- KNOWN-ISSUES rows 727, 728 and 731: a type written in an information
+-- object with extension additions, DEFAULTs of constructed types and
+-- DEFAULTs of the value 0. WoT1 and WoT3 are the same types assigned by
+-- name. The type names are used by no other module of the bundle.
+
+ModuleWrittenInObject DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS WoFar, WoFarSet, farzero, farno FROM ModuleWrittenInObjectFar;
+
+	WOCL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+	WoCol ::= ENUMERATED { red, green, ..., blue }
+	WoSq ::= SEQUENCE { x INTEGER }
+	WoSo ::= SEQUENCE OF INTEGER
+	WoCh ::= CHOICE { p INTEGER, q BOOLEAN }
+
+	-- row 731: a DEFAULT of the value 0
+	wo1 WOCL ::= { ID 1 TYPE SEQUENCE {
+		a INTEGER DEFAULT 0, b WoCol DEFAULT red, c BOOLEAN DEFAULT FALSE, d NULL DEFAULT NULL,
+		e REAL DEFAULT 0, f IA5String DEFAULT "", g OCTET STRING DEFAULT ''H,
+		h BIT STRING DEFAULT ''B, i OBJECT IDENTIFIER DEFAULT { 1 2 3 },
+		j INTEGER (0..7) DEFAULT 0, type ENUMERATED { zero, one } DEFAULT zero,
+		func INTEGER { none(0) } DEFAULT none,
+		m WoCol DEFAULT blue, n INTEGER DEFAULT farzero,
+		o INTEGER (0..4294967295) DEFAULT 0, p BOOLEAN DEFAULT farno,
+		..., k INTEGER DEFAULT 0, l BOOLEAN DEFAULT FALSE } }
+	-- row 728: a DEFAULT of a constructed type
+	wo2 WOCL ::= { ID 2 TYPE SEQUENCE {
+		a WoSq DEFAULT { x 1 }, b WoSo DEFAULT { 1, 2 }, c WoCh DEFAULT p : 3,
+		d SEQUENCE { y INTEGER DEFAULT 0, s WoSq DEFAULT { x 2 } } DEFAULT { y 2 },
+		range SEQUENCE { map SEQUENCE { s WoSq DEFAULT { x 4 }, z INTEGER DEFAULT 0 } },
+		e SEQUENCE OF SEQUENCE { s WoSo DEFAULT { 7 } },
+		g CHOICE { h SEQUENCE { s WoSq DEFAULT { x 5 } }, i INTEGER },
+		o SEQUENCE { s WoSq DEFAULT { x 6 } } OPTIONAL } }
+	-- row 727: extension additions
+	wo3 WOCL ::= { ID 3 TYPE SEQUENCE {
+		a INTEGER, ...,
+		[[ t INTEGER, u BOOLEAN OPTIONAL, v INTEGER DEFAULT 0, w WoSq DEFAULT { x 1 } ]],
+		y INTEGER, z SEQUENCE OF INTEGER,
+		[[ chan SEQUENCE { a INTEGER DEFAULT 0, ..., [[ b INTEGER ]] } ]],
+		c CHOICE { p INTEGER, q BOOLEAN } } }
+	wo4 WOCL ::= { ID 4 TYPE SET {
+		a INTEGER DEFAULT 0, b WoSq DEFAULT { x 1 }, ..., [[ t INTEGER ]], s INTEGER } }
+	wo5 WOCL ::= { ID 5 TYPE SEQUENCE OF SEQUENCE {
+		a INTEGER DEFAULT 0, s WoSq DEFAULT { x 1 }, ..., [[ t INTEGER ]] } }
+	wo6 WOCL ::= { ID 6 TYPE CHOICE {
+		s SEQUENCE { a WoSq DEFAULT { x 1 }, b INTEGER DEFAULT 0, ..., [[ t INTEGER ]] },
+		l SEQUENCE OF SEQUENCE { c WoSo DEFAULT { 1 } },
+		n INTEGER } }
+	wo7 WOCL ::= { ID 7 TYPE SET OF SEQUENCE { a INTEGER DEFAULT 0, s WoCh DEFAULT q : TRUE } }
+	-- an open type in a type written in an object
+	wo8 WOCL ::= { ID 8 TYPE SEQUENCE {
+		id WOCL.&id ({WoInner}), v WOCL.&Type ({WoInner}{@.id}),
+		s WoSq DEFAULT { x 8 } } }
+	WoInner WOCL ::= { { ID 1 TYPE SEQUENCE { a WoSq DEFAULT { x 9 }, b INTEGER DEFAULT 0, ..., [[ t INTEGER ]] } } }
+
+	WoSet WOCL ::= { wo1 | wo2 | wo3 | wo4 | wo5 | wo6 | wo7 | wo8 | WoFarSet }
+
+	WoPDU ::= SEQUENCE { id WOCL.&id ({WoSet}), v WOCL.&Type ({WoSet}{@id}) }
+	-- the same object set in other places: inside a SEQUENCE, a list, a
+	-- CHOICE and a parameterized type
+	WoDeep ::= SEQUENCE { in SEQUENCE { id WOCL.&id ({WoSet}), v WOCL.&Type ({WoSet}{@.id}) } }
+	WoList ::= SEQUENCE { id WOCL.&id ({WoSet}), v SEQUENCE OF WOCL.&Type ({WoSet}{@id}) }
+	WoAlt ::= SEQUENCE { id WOCL.&id ({WoSet}), c CHOICE { v WOCL.&Type ({WoSet}{@id}), n NULL } }
+	WoP{WOCL:S} ::= SEQUENCE { id WOCL.&id ({S}), v WOCL.&Type ({S}{@id}) }
+	WoPar ::= WoP{{WoSet}}
+
+	-- the control: the same types assigned by name
+	WoT1 ::= SEQUENCE {
+		a INTEGER DEFAULT 0, b WoCol DEFAULT red, c BOOLEAN DEFAULT FALSE, d NULL DEFAULT NULL,
+		e REAL DEFAULT 0, f IA5String DEFAULT "", g OCTET STRING DEFAULT ''H,
+		h BIT STRING DEFAULT ''B, i OBJECT IDENTIFIER DEFAULT { 1 2 3 },
+		j INTEGER (0..7) DEFAULT 0, type ENUMERATED { zero, one } DEFAULT zero,
+		func INTEGER { none(0) } DEFAULT none,
+		m WoCol DEFAULT blue, n INTEGER DEFAULT farzero,
+		o INTEGER (0..4294967295) DEFAULT 0, p BOOLEAN DEFAULT farno,
+		..., k INTEGER DEFAULT 0, l BOOLEAN DEFAULT FALSE }
+	WoT3 ::= SEQUENCE {
+		a INTEGER, ...,
+		[[ t INTEGER, u BOOLEAN OPTIONAL, v INTEGER DEFAULT 0, w WoSq DEFAULT { x 1 } ]],
+		y INTEGER, z SEQUENCE OF INTEGER,
+		[[ chan SEQUENCE { a INTEGER DEFAULT 0, ..., [[ b INTEGER ]] } ]],
+		c CHOICE { p INTEGER, q BOOLEAN } }
+END
+
+ModuleWrittenInObjectFar DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+	IMPORTS WOCL, WoSq FROM ModuleWrittenInObject;
+	WoFar ::= INTEGER
+	farzero INTEGER ::= 0
+	farno BOOLEAN ::= FALSE
+	WoFarSet WOCL ::= { { ID 20 TYPE SEQUENCE {
+		a [0] INTEGER DEFAULT 0, b [1] WoSq DEFAULT { x 3 }, ...,
+		[[ t [2] INTEGER ]] } } }
+END

@@ -645,6 +645,9 @@ TESTS += check-src/check-2218.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.-fall-
 TESTS += check-src/check-2220.c
 TESTS += check-src/check-2223.c
 TESTS += check-src/check-2226.c
+TESTS += check-src/check-2235.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2236.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2236.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
 endif
 
 EXTRA_DIST =    \

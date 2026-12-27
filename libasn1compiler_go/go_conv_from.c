@@ -1036,7 +1036,9 @@ ioc_node_from_body(void *t) {
                                                    * a criticality member
                                                    * has none on either side */
     char *tb_ = go_conv_c_base(t);   /* prefixed base for the PR enum */
-    char *prbase = go_cfmt("%s__%s", tb_, rows[0]->value_member);   /* the __value PR enum base */
+    char *vpart = go_conv_cid_part(rows[0]->value_member);
+    char *prbase = go_cfmt("%s__%s", tb_, vpart);   /* the __value PR enum base */
+    free(vpart);
     void *unk_un = NULL;
     void *unk_pm = go_conv_ioc_unknown_prim(t, &unk_un);
     /* copy id (criticality iff the class carries the column); look the

@@ -1,0 +1,61 @@
+-- Rows 660 and 701: generated WITHOUT -fcompound-names (run_no_compound in
+-- run-e2e.sh), and with it, for the same octets. Without the option the C code
+-- calls a type written in place by the member's name alone, so no two members
+-- of such types have one name here. The open type members are named as C
+-- keywords: such a name is upper-cased in "struct Union", not in "union_PR"
+-- nor in a compound name.
+NoCn DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS NcFar FROM NoCnB;
+
+NC-CLASS ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+NcSet NC-CLASS ::= { { ID 1 TYPE INTEGER } | { ID 2 TYPE SEQUENCE { oa BOOLEAN } }, ... }
+NcSetTwo NC-CLASS ::= { { ID 1 TYPE BOOLEAN } | { ID 2 TYPE NcFar }, ... }
+
+NcS ::= SEQUENCE {
+    inner SEQUENCE {
+        x INTEGER,
+        deeper SEQUENCE { y BOOLEAN } OPTIONAL
+    } OPTIONAL,
+    int SEQUENCE { z INTEGER (0..7) },
+    switch CHOICE { sa INTEGER, sb SEQUENCE { sc BOOLEAN } } OPTIONAL,
+    kind ENUMERATED { k1, k2 } DEFAULT k1,
+    flags BIT STRING { f0(0), f1(1) } OPTIONAL,
+    func SEQUENCE { fx INTEGER } DEFAULT { fx 5 },
+    for NcFar OPTIONAL,
+    ...,
+    ext SEQUENCE { ex INTEGER } OPTIONAL,
+    [[ grouped SEQUENCE { gx INTEGER } ]]
+}
+
+NcP ::= SEQUENCE {
+    id NC-CLASS.&id({NcSet}),
+    union NC-CLASS.&Type({NcSet}{@id})
+}
+
+NcL ::= SEQUENCE {
+    items SEQUENCE OF SEQUENCE {
+        iid NC-CLASS.&id({NcSetTwo}),
+        void NC-CLASS.&Type({NcSetTwo}{@.iid})
+    }
+}
+
+NcC ::= CHOICE {
+    alt1 SEQUENCE { a1 INTEGER },
+    alt2 SEQUENCE OF INTEGER,
+    alt3 SET {
+        s1 BOOLEAN,
+        s2 SEQUENCE { s3 INTEGER } OPTIONAL
+    },
+    alt4 SET OF BOOLEAN,
+    alt5 CHOICE { c1 NULL, c2 SEQUENCE { c3 BOOLEAN } }
+}
+
+END
+
+NoCnB DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+NcFar ::= SEQUENCE { far SEQUENCE { fa INTEGER } OPTIONAL }
+
+END

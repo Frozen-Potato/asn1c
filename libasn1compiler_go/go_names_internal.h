@@ -253,7 +253,20 @@ struct name_bag {
  * parent_cid (for inline RAW-symbol compound: parent_cid + "__" + member cid,
  * the verbatim asn1c nested-tag form). Both are threaded everywhere the walker
  * recurses into an inline construct. */
+/* A type written in an object (TYPE SEQUENCE {...}), while its inline
+ * members are walked: it has no C descriptor of its own, so a Default func
+ * reaches it from the type holding the open type. */
+struct go_written {
+    const asn1p_expr_t *alt;    /* the written type */
+    const char *root_cid;       /* its Flat node */
+    const char *start_cid;      /* the type with an asn_DEF_ */
+    char **desc;                /* member names from there to alt; "#<n>":
+                                 * the element n */
+    int ndesc;
+};
+
 struct walk_ctx {
+    const struct go_written *written;
     const char *module;     /* active module->ModuleName          */
     const char *parent_go;  /* enclosing goName (empty = top level) */
     const char *parent_cid; /* enclosing real asn1c C-id prefix ("" top level) */
@@ -387,6 +400,14 @@ void go_record_outer_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
 asn1p_expr_t *go_open_elem_choice(struct walk_ctx *ctx, asn1p_expr_t *list);
 asn1p_expr_t *go_open_alt_choice(struct walk_ctx *ctx, asn1p_expr_t *alt);
 int go_is_open_union(const asn1p_expr_t *ch);
+/* go_names_dflt.c */
+char *go_dflt_step(const asn1p_expr_t *p, const asn1p_expr_t *a);
+/* go_names_check.c: Go names for assignments which rename a type with an
+ * open type member */
+void go_spec_alias_note(const asn1p_expr_t *expr, const char *module,
+                        const char *path, const char *cid, const char *go,
+                        const char *target_cid);
+void go_spec_alias_add(struct name_bag *b);
 void go_open_elem_reset(void);
 int go_member_is_default(const asn1p_expr_t *child);
 int go_member_names_instance(struct walk_ctx *ctx, asn1p_expr_t *child,

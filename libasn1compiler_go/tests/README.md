@@ -51,6 +51,13 @@ file: `OK`, `REFUSED <message substring>` or `KNOWN-BROKEN <note>`):
   `KNOWN-BROKEN` case (a refusal stops the whole module, so it cannot share a
   file), and the `OK` cases whose point is how names interact across the
   module (`type-hyphen`, `value-hyphen`, `ioc-hyphen`, `type-bitstr-name`).
+- **`nocn-*.asn`**: one case per cause of rows 660 and 701, generated without
+  `-fcompound-names` (the line `-- no-compound-names`); every other case has
+  the option. Without it no two members of types written in place may have one
+  name in a case. `run_no_compound` (e2e) compares the octets.
+- **`797-flat-*.asn`**: a type or member `X-flat` beside `X`: refused where their
+  C structs have one name, generated otherwise. `run_flat_names` (e2e) checks
+  the values and octets of generated pairs.
 
 A family row is as strong as its weakest case: if any case in the family stops
 generating or vetting, the whole row fails, and the failing construct is in the

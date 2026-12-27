@@ -1,0 +1,14 @@
+-- nocn-struct
+-- Row 660: inline SEQUENCE and SET, OPTIONAL, nested twice, keyword names.
+-- no-compound-names
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+S ::= SEQUENCE {
+    i SEQUENCE { x INTEGER, j SEQUENCE { y BOOLEAN } OPTIONAL } OPTIONAL,
+    int SET { z INTEGER } OPTIONAL,
+    for CHOICE { a INTEGER, range SEQUENCE { b BOOLEAN } },
+    ...,
+    func SEQUENCE { c INTEGER } OPTIONAL
+}
+
+END

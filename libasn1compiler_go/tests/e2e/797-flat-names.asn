@@ -1,0 +1,31 @@
+-- Row 797: beside a type X a type X-flat (run_flat_names in run-e2e.sh). The
+-- Go backend names the struct of X "X_flat" too: a reference to X-flat must
+-- not be taken for X. The last pair is in two modules.
+FlatNames DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+FnEnu ::= ENUMERATED { r, s }
+FnEnu-flat ::= INTEGER
+
+FnBig ::= INTEGER (0..18446744073709551615)
+FnBig-flat ::= INTEGER
+
+FnWide ::= INTEGER (0..18446744073709551615)
+FnWide-flat ::= ENUMERATED { p, q }
+
+FnFar ::= ENUMERATED { t, u }
+
+FnOne ::= SEQUENCE { a FnEnu, b FnEnu-flat }
+FnTwo ::= SEQUENCE { a FnBig, b FnBig-flat }
+FnThree ::= SEQUENCE { a FnWide, b FnWide-flat }
+
+END
+
+FlatNamesB DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS FnFar FROM FlatNames;
+
+FnFar-flat ::= INTEGER
+
+FnFour ::= SEQUENCE { a FnFar, b FnFar-flat }
+
+END

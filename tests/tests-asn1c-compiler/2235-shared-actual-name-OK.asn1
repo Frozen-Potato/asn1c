@@ -1,0 +1,152 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES row 668: asn1c names the type of an actual parameter after
+-- the line of the dummy reference, so the modules here, which instantiate
+-- the templates of the first one, give their actuals the same names. The
+-- descriptor of each instance is the one of the actual written in its own
+-- module (X.683 9.7, 9.8). QcRef writes the same types without parameters.
+
+ModuleSharedActualC { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2235 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	QcW{Y} ::= [3] Y
+	QcV{Y} ::= Y (CONSTRAINED BY { -- any -- })
+	P{Z} ::= SEQUENCE { z Z }
+	QcA ::= SEQUENCE {
+		wseq QcW{SEQUENCE { x INTEGER (0..3) }},
+		wset QcW{SET { x INTEGER (0..3) }},
+		wcho QcW{CHOICE { x INTEGER (0..3), y BOOLEAN }},
+		wenu QcW{ENUMERATED { a, b }},
+		wlst QcW{SEQUENCE OF INTEGER (0..3)},
+		wpar QcW{P{INTEGER (0..3)}},
+		vseq QcV{SEQUENCE { x INTEGER (0..3) }},
+		vset QcV{SET { x INTEGER (0..3) }},
+		vcho QcV{CHOICE { x INTEGER (0..3), y BOOLEAN }},
+		venu QcV{ENUMERATED { a, b }},
+		vlst QcV{SEQUENCE OF INTEGER (0..3)},
+		vpar QcV{P{INTEGER (0..3)}}
+	}
+END
+
+ModuleSharedActualCB DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS QcW, QcV, P FROM ModuleSharedActualC;
+	QcB ::= SEQUENCE {
+		wseq QcW{SEQUENCE { x INTEGER (0..255) }},
+		wset QcW{SET { x INTEGER (0..255) }},
+		wcho QcW{CHOICE { x INTEGER (0..255), y BOOLEAN }},
+		wenu QcW{ENUMERATED { a, b, c, d, e }},
+		wlst QcW{SEQUENCE OF INTEGER (0..255)},
+		wpar QcW{P{INTEGER (0..255)}},
+		vseq QcV{SEQUENCE { x INTEGER (0..255) }},
+		vset QcV{SET { x INTEGER (0..255) }},
+		vcho QcV{CHOICE { x INTEGER (0..255), y BOOLEAN }},
+		venu QcV{ENUMERATED { a, b, c, d, e }},
+		vlst QcV{SEQUENCE OF INTEGER (0..255)},
+		vpar QcV{P{INTEGER (0..255)}}
+	}
+END
+
+ModuleSharedActualCC DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS QcW, QcV, P FROM ModuleSharedActualC;
+	QcC ::= SEQUENCE {
+		wseq QcW{SEQUENCE { x BOOLEAN }},
+		wset QcW{SET { x BOOLEAN }},
+		wcho QcW{CHOICE { x BOOLEAN, y INTEGER (0..255) }},
+		wenu QcW{ENUMERATED { p, q, r }},
+		wlst QcW{SEQUENCE OF BOOLEAN},
+		wpar QcW{P{BOOLEAN}},
+		vseq QcV{SEQUENCE { x BOOLEAN }},
+		vset QcV{SET { x BOOLEAN }},
+		vcho QcV{CHOICE { x BOOLEAN, y INTEGER (0..255) }},
+		venu QcV{ENUMERATED { p, q, r }},
+		vlst QcV{SEQUENCE OF BOOLEAN},
+		vpar QcV{P{BOOLEAN}}
+	}
+END
+
+ModuleSharedActualCRef DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS P FROM ModuleSharedActualC;
+	QcWAseq ::= [3] EXPLICIT SEQUENCE { x INTEGER (0..3) }
+	QcWAset ::= [3] EXPLICIT SET { x INTEGER (0..3) }
+	QcWAcho ::= [3] EXPLICIT CHOICE { x INTEGER (0..3), y BOOLEAN }
+	QcWAenu ::= [3] EXPLICIT ENUMERATED { a, b }
+	QcWAlst ::= [3] EXPLICIT SEQUENCE OF INTEGER (0..3)
+	QcWApar ::= [3] EXPLICIT P{INTEGER (0..3)}
+	QcVAseq ::= SEQUENCE { x INTEGER (0..3) }
+	QcVAset ::= SET { x INTEGER (0..3) }
+	QcVAcho ::= CHOICE { x INTEGER (0..3), y BOOLEAN }
+	QcVAenu ::= ENUMERATED { a, b }
+	QcVAlst ::= SEQUENCE OF INTEGER (0..3)
+	QcVApar ::= P{INTEGER (0..3)}
+	QcRefA ::= SEQUENCE {
+		wseq QcWAseq,
+		wset QcWAset,
+		wcho QcWAcho,
+		wenu QcWAenu,
+		wlst QcWAlst,
+		wpar QcWApar,
+		vseq QcVAseq,
+		vset QcVAset,
+		vcho QcVAcho,
+		venu QcVAenu,
+		vlst QcVAlst,
+		vpar QcVApar
+	}
+	QcWBseq ::= [3] EXPLICIT SEQUENCE { x INTEGER (0..255) }
+	QcWBset ::= [3] EXPLICIT SET { x INTEGER (0..255) }
+	QcWBcho ::= [3] EXPLICIT CHOICE { x INTEGER (0..255), y BOOLEAN }
+	QcWBenu ::= [3] EXPLICIT ENUMERATED { a, b, c, d, e }
+	QcWBlst ::= [3] EXPLICIT SEQUENCE OF INTEGER (0..255)
+	QcWBpar ::= [3] EXPLICIT P{INTEGER (0..255)}
+	QcVBseq ::= SEQUENCE { x INTEGER (0..255) }
+	QcVBset ::= SET { x INTEGER (0..255) }
+	QcVBcho ::= CHOICE { x INTEGER (0..255), y BOOLEAN }
+	QcVBenu ::= ENUMERATED { a, b, c, d, e }
+	QcVBlst ::= SEQUENCE OF INTEGER (0..255)
+	QcVBpar ::= P{INTEGER (0..255)}
+	QcRefB ::= SEQUENCE {
+		wseq QcWBseq,
+		wset QcWBset,
+		wcho QcWBcho,
+		wenu QcWBenu,
+		wlst QcWBlst,
+		wpar QcWBpar,
+		vseq QcVBseq,
+		vset QcVBset,
+		vcho QcVBcho,
+		venu QcVBenu,
+		vlst QcVBlst,
+		vpar QcVBpar
+	}
+	QcWCseq ::= [3] EXPLICIT SEQUENCE { x BOOLEAN }
+	QcWCset ::= [3] EXPLICIT SET { x BOOLEAN }
+	QcWCcho ::= [3] EXPLICIT CHOICE { x BOOLEAN, y INTEGER (0..255) }
+	QcWCenu ::= [3] EXPLICIT ENUMERATED { p, q, r }
+	QcWClst ::= [3] EXPLICIT SEQUENCE OF BOOLEAN
+	QcWCpar ::= [3] EXPLICIT P{BOOLEAN}
+	QcVCseq ::= SEQUENCE { x BOOLEAN }
+	QcVCset ::= SET { x BOOLEAN }
+	QcVCcho ::= CHOICE { x BOOLEAN, y INTEGER (0..255) }
+	QcVCenu ::= ENUMERATED { p, q, r }
+	QcVClst ::= SEQUENCE OF BOOLEAN
+	QcVCpar ::= P{BOOLEAN}
+	QcRefC ::= SEQUENCE {
+		wseq QcWCseq,
+		wset QcWCset,
+		wcho QcWCcho,
+		wenu QcWCenu,
+		wlst QcWClst,
+		wpar QcWCpar,
+		vseq QcVCseq,
+		vset QcVCset,
+		vcho QcVCcho,
+		venu QcVCenu,
+		vlst QcVClst,
+		vpar QcVCpar
+	}
+END

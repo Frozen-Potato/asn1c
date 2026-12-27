@@ -1,0 +1,16 @@
+-- nocn-all
+-- Inline SEQUENCE, inline element and open type together.
+-- no-compound-names
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+Set CL ::= { { ID 1 TYPE INTEGER } | { ID 2 TYPE SEQUENCE { a BOOLEAN } } }
+S ::= SEQUENCE {
+    w SEQUENCE {
+        id CL.&id({Set}),
+        v CL.&Type({Set}{@.id})
+    } OPTIONAL,
+    l SEQUENCE OF CHOICE { c NULL, d SEQUENCE { e INTEGER } }
+}
+
+END

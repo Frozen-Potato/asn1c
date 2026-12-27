@@ -1034,6 +1034,10 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
             if(resolved_cid) {
                 (void)go_flat_alias_bare(type_cid, resolved_cid,
                                          resolved_module);
+                /* an assignment of the user's own gets a Go name too */
+                if(expr->spec_index < 0 && !expr->lhs_params)
+                    go_spec_alias_note(expr, ctx->module, type_path, type_cid,
+                                       type_go, resolved_cid);
                 free(resolved_cid);
             }
             free(type_cid);
@@ -1100,11 +1104,16 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
                        || k == GO_CONSTR_ENUMERATED);
         if(lang_cb && !expr->lhs_params && expr->spec_index < 0
            && go_pdu_selected(expr)) {
-            if(terminal != expr)    /* NumA ::= Num: its own descriptor */
+            /* a list of an instance which has no name of its own (TL ::=
+             * Param{{Set}}) is a PDU as a written SEQUENCE OF is */
+            int unnamed = k == GO_CONSTR_SEQUENCE_OF && terminal != expr
+                          && terminal->spec_index >= 0
+                          && !plain_clone(ctx, terminal);
+            if(terminal != expr && !unnamed)  /* NumA ::= Num: own descriptor */
                 go_pdu_record_alias(expr, type_cid, GO_MKID(terminal),
                                     type_go, ctx->module);
             else
-                go_pdu_record(expr, GO_MKID(terminal));
+                go_pdu_record(expr, unnamed ? type_cid : GO_MKID(terminal));
         }
     }
     /* leaf-stage body data: a LEAF type assignment's declaration is

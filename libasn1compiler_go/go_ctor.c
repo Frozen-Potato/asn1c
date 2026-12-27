@@ -378,8 +378,10 @@ go_ctor_emit(const char *go_outdir) {
         const char *null_pr = NULL;
         if(!alt_go) {
             char *node = cfmt2("%s__value", row->spec_cid);
+            char *part = go_conv_cid_part(row->value_member);
             char *pr_raw = cfmt2("%s__%s_PR_%s", row->spec_cid,
-                                 row->value_member, row->alt_token);
+                                 part ? part : "", row->alt_token);
+            free(part);
             if(node && pr_raw && go_conv_is_null_alt(node, row->alt_token)) {
                 for(int j = 0; j < go_names_rows_n(); j++) {
                     if(strcmp(go_names_row_kind(j) ? go_names_row_kind(j)

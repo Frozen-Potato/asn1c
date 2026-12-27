@@ -1,0 +1,10 @@
+-- nocn-open
+-- Row 701: an open type with INTEGER and BOOLEAN, the names of its CHOICE only.
+-- no-compound-names
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+Set CL ::= { { ID 1 TYPE INTEGER } | { ID 2 TYPE BOOLEAN }, ... }
+P ::= SEQUENCE { id CL.&id({Set}), v CL.&Type({Set}{@id}) }
+
+END

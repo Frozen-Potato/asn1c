@@ -1,0 +1,38 @@
+-- KNOWN-ISSUES row 799: an assignment of an instance with an open type member
+-- directly in it (the parameters object sets) got no Go name of its own.
+
+ModuleNamedOpenInstance DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	NC ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+	NiSet NC ::= { {1 INTEGER} | {2 BOOLEAN} }
+
+	NiPS{NC:S} ::= SEQUENCE { id NC.&id({S}), v NC.&T({S}{@id}) }
+	NiPB{NC:S, Y} ::= SEQUENCE { id NC.&id({S}), v NC.&T({S}{@id}), y Y }
+	NiPT{NC:S} ::= SET { id NC.&id({S}), v NC.&T({S}{@id}) }
+
+	NiPL{NC:S} ::= SEQUENCE (SIZE (1..4)) OF NiPS{{S}}
+	NiPU{NC:S} ::= SET OF NiPS{{S}}
+	NiPI{NC:S} ::= SEQUENCE OF SEQUENCE { id NC.&id({S}), v NC.&T({S}{@.id}) }
+
+	NiTS ::= NiPS{{NiSet}}
+	NiTS2 ::= NiPS{{NiSet}}
+	NiTB ::= NiPB{{NiSet}, INTEGER}
+	NiTB2 ::= NiPB{{NiSet}, INTEGER}
+	NiTA ::= NiTS
+	NiTT ::= NiPT{{NiSet}}
+	NiTG ::= [3] NiPS{{NiSet}}
+	NiTL ::= NiPL{{NiSet}}
+	NiTL2 ::= NiTL
+	NiTU ::= [4] NiPU{{NiSet}}
+	NiTI ::= NiPI{{NiSet}}
+	NiMsg ::= SEQUENCE { id NC.&id({NiSet}), v NC.&T({NiSet}{@id}) }
+	NiMsg2 ::= NiMsg
+	NiHolder ::= SEQUENCE { m NiTS, n NiTS2, p NiTB, q SEQUENCE OF NiTS }
+END
+
+ModuleNamedOpenInstanceUse DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS NiSet, NiPS, NiPL FROM ModuleNamedOpenInstance;
+	NiUX ::= NiPS{{NiSet}}
+	NiUL ::= NiPL{{NiSet}}
+END

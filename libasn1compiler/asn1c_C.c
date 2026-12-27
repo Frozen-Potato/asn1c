@@ -234,6 +234,8 @@ enum etd_spec {
 	ETD_NO_SPECIFICS,
 	ETD_HAS_SPECIFICS
 };
+static const char *named_type_skeleton(arg_t *arg, asn1p_expr_t *expr,
+				       asn1p_expr_t *terminal);
 static int emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec);
 static int expr_is_ext_group(const asn1p_expr_t *e);
 static asn1p_expr_t *class_field_own_type(arg_t *arg, asn1p_expr_t *memb);
@@ -3279,6 +3281,16 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 			if(arg->expr->_anonymous_type && !real_desc_copy)
 				extract->_type_unique_index =
 					arg->expr->_type_unique_index;
+			/* a defined type whose specifics or members' table
+			 * another type uses: not static when one names it */
+			if(!arg->embed
+			   && ((extract->expr_type & ASN_CONSTR_MASK)
+			       || extract->expr_type == ASN_BASIC_ENUMERATED
+			       || (extract->expr_type == ASN_BASIC_INTEGER
+				   && asn1c_type_fits_long(arg, arg->expr)
+					      == FL_FITS_UNSIGN)))
+				extract->_type_referenced =
+					arg->expr->_type_referenced;
 			free(extract->Identifier);
 			extract->Identifier = strdup(arg->expr->Identifier);
 			if(extract->Identifier == NULL) {
@@ -3766,7 +3778,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
                     expr->module, expr_ns,
                     asn1f_find_terminal_type_ex(arg->asn, expr_ns, expr));
                 OUT("extern const asn_%s%s_specifics_t ",
-                    asn1c_type_name(arg, terminal, TNF_SAFE),
+                    named_type_skeleton(arg, expr, terminal),
                     seq_has_tail_roots(terminal) ? "_tail" : "");
                 OUT("asn_SPC_%s_specs_%d;\n", MKID(expr),
                     expr->_type_unique_index);
@@ -10397,19 +10409,18 @@ try_inline_null_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 
 /*
  * Which C type a REAL member has: float, or (is_wide) REAL_t; else double.
- * The C type name may be a typedef (Rf_t) that stands for one of them -- the
- * terminal REAL type says which.
+ * The C type name may be a typedef (Rf_t) that stands for one of them.
  */
 static void
 real_member_rep(arg_t *arg, asn1p_expr_t *expr, int *is_float, int *is_wide) {
-	arg_t marg = *arg;
 	const char *rep = asn1c_type_name(arg, expr, TNF_CTYPE);
 	if(strcmp(rep, "double") && strcmp(rep, "float")
 	   && strcmp(rep, "REAL_t")) {
-		asn1p_expr_t *term = asn1f_find_terminal_type_ex(
-			arg->asn, arg->ns, expr);
-		marg.expr = term ? term : expr;
-		rep = asn1c_type_name(&marg, marg.expr, TNF_CTYPE);
+		/* a typedef: the storage of the type it names */
+		enum asn1c_fitsfloat_e fits = asn1c_REAL_storage(arg, expr);
+		rep = fits == RL_FITS_FLOAT32 ? "float"
+		      : fits == RL_NOTFIT && (arg->flags & A1C_USE_WIDE_TYPES)
+			      ? "REAL_t" : "double";
 	}
 	*is_float = !strcmp(rep, "float");
 	*is_wide = strcmp(rep, "float") && strcmp(rep, "double");
@@ -13746,6 +13757,30 @@ skeleton_sequence(asn1p_expr_type_e etype, int *elements) {
 	}
 }
 
+/*
+ * The skeleton of the type which expr names, whose first definition is
+ * terminal. The storage of a number is that of expr: it is not that of
+ * terminal when terminal is written in a class (asn1c_class_field_type()).
+ */
+static const char *
+named_type_skeleton(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
+	switch(terminal->expr_type) {
+	case ASN_BASIC_INTEGER:
+		return asn1c_type_fits_long(arg, expr) ? "NativeInteger"
+						       : "INTEGER";
+	case ASN_BASIC_ENUMERATED:
+		return asn1c_type_fits_long(arg, expr) ? "NativeEnumerated"
+						       : "ENUMERATED";
+	case ASN_BASIC_REAL:
+		return !(arg->flags & A1C_USE_WIDE_TYPES)
+				       || asn1c_REAL_storage(arg, expr) != RL_NOTFIT
+			       ? "NativeReal"
+			       : "REAL";
+	default:
+		return asn1c_type_name(arg, terminal, TNF_SAFE);
+	}
+}
+
 static int
 emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec spec) {
 	asn1p_expr_t *terminal;
@@ -13915,7 +13950,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 			p = strdup(asn1c_type_name(arg, arg->expr, TNF_SAFE));
 		} else {
 			if (expr->expr_type == A1TC_REFERENCE) {
-				p2 = strdup(asn1c_type_name(arg, terminal, TNF_SAFE));
+				p2 = strdup(named_type_skeleton(arg, expr, terminal));
 			} else {
 				p2 = strdup(asn1c_type_name(arg, expr, TNF_SAFE));
 			}
@@ -14073,7 +14108,13 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				expr_elements_count(arg, terminal))) {
 
 			if (expr->expr_type == A1TC_REFERENCE) {
-				OUT("asn_MBR_%s_%d", MKID(terminal), terminal->_type_unique_index);
+				/* the tables of a type written in a class are
+				 * those of the defined type made from it */
+				asn1p_expr_t *named =
+					asn1c_class_field_type(arg, expr);
+				OUT("asn_MBR_%s_%d",
+				    MKID(named ? named : terminal),
+				    terminal->_type_unique_index);
 				if(expr->real_variant)
 					OUT("_v%d", expr->real_variant);
 				OUT(",\n");
@@ -14124,9 +14165,13 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				((terminal->expr_type & ASN_CONSTR_MASK) ||
 				(terminal->expr_type == ASN_BASIC_ENUMERATED) ||
 				((terminal->expr_type == ASN_BASIC_INTEGER) &&
-				(asn1c_type_fits_long(arg, terminal) == FL_FITS_UNSIGN)))) {
+				(asn1c_type_fits_long(arg, expr) == FL_FITS_UNSIGN)))) {
+                /* a type written in a class has the specifics of the
+                 * defined type made from it */
+                asn1p_expr_t *named = asn1c_class_field_type(arg, expr);
                 OUT("&asn_SPC_%s_specs_%d",
-                    c_expr_name(arg, terminal).part_name,
+                    named ? MKID(named)
+                          : c_expr_name(arg, terminal).part_name,
                     terminal->_type_unique_index);
                 if(expr->real_variant && seq_has_tail_roots(terminal))
                     OUT("_v%d.spec", expr->real_variant);

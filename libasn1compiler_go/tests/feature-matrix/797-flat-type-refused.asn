@@ -1,0 +1,7 @@
+FlatNameT DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= SEQUENCE OF INTEGER
+A-flat ::= SEQUENCE { y BOOLEAN }
+S ::= SEQUENCE { a A, b A-flat }
+
+END

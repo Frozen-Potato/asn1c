@@ -83,6 +83,10 @@ void go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
 void go_conv_record_null_alt(const char *node_cid, const char *alt_token,
                              int tree_ptr, const char *tree_member);
 
+/* The part of a compound C name that stands for the member `member`
+ * (malloc'd). */
+char *go_conv_cid_part(const char *member);
+
 /* Record that the open type member of struct node spec_cid has its id in
  * another struct: the node has no id dispatch, and the C names of its value
  * union carry the open type member's own name. */
@@ -258,5 +262,11 @@ struct go_dflt_fn {
 void go_dflt_fn_free(struct go_dflt_fn *f);
 int go_names_dflt_n(void);
 const struct go_dflt_fn *go_names_dflt_at(int k);
+
+/* 1 if a header of the C output defines `struct tag` or `enum tag`. */
+int go_conv_c_declares_tag(const char *tag);
+/* 1 if the conv files define a macro of that name (without
+ * -fcompound-names, for a type written in place). */
+int go_conv_c_name_aliased(const char *name);
 
 #endif /* GO_CONV_H */

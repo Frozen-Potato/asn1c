@@ -123,6 +123,15 @@ ord_cmp(const void *pa, const void *pb) {
 int go_emit_module_imports(FILE *out, const char *module);
 int go_emit_module_decls(FILE *out, const char *module);
 
+/* goName -> the first GK_TYPE row of it, for go_emit_module_decls */
+static gsmap type_rows;
+
+static const struct name_row *
+type_row(const struct name_bag *b, const char *go_name) {
+    int i;
+    return go_name && gsmap_get(&type_rows, go_name, &i) ? &b->rows[i] : NULL;
+}
+
 /* Is the value of a value assignment one that the governing type's Go type
  * holds? A []byte has no constants, int64 and uint64 have a range. */
 static int
@@ -130,9 +139,8 @@ const_is_held(const struct name_bag *b, const struct name_row *c) {
     const char *dot = c->goType ? strchr(c->goType, '.') : NULL;
     const char *type = dot ? dot + 1 : c->goType;
     const char *lit = c->intval ? c->intval : "0";
-    for(int i = 0; type && i < b->n_rows; i++) {
-        const struct name_row *t = &b->rows[i];
-        if(t->kind != GK_TYPE || strcmp(t->goName, type) != 0) continue;
+    const struct name_row *t = type_row(b, type);
+    if(t) {
         errno = 0;
         if(t->leaf_kind == GLEAF_BIGINT) return 0;
         if(t->leaf_kind == GLEAF_INT64) (void)strtoll(lit, NULL, 10);
@@ -151,10 +159,8 @@ emit_unheld_const(FILE *out, const struct name_bag *b,
                   const struct name_row *c) {
     const char *dot = c->goType ? strchr(c->goType, '.') : NULL;
     const char *type = dot ? dot + 1 : c->goType;
-    for(int i = 0; type && i < b->n_rows; i++) {
-        const struct name_row *t = &b->rows[i];
-        if(t->kind != GK_TYPE || strcmp(t->goName, type) != 0) continue;
-        if(t->leaf_kind != GLEAF_BIGINT || !c->dflt_lit) break;
+    const struct name_row *t = type_row(b, type);
+    if(t && t->leaf_kind == GLEAF_BIGINT && c->dflt_lit) {
         return fprintf(out,
                        "\n// %s is %s, as the content octets of the INTEGER.\n"
                        "var %s = %s{%s}\n", c->goName, c->intval,
@@ -411,12 +417,11 @@ gfmt_names(const char *fmt, ...) {
  * keys are aligned the way gofmt aligns them. */
 static int
 emit_ctor(FILE *out, struct name_bag *b, const struct name_row *r,
-          const char *module, const int *ordx) {
+          const char *module, const int *ordx, const int *own, int n_own) {
     int key_w = 0;
-    for(int s = 0; s < b->n_rows; s++) {
-        const struct name_row *f = &b->rows[ordx[s]];
-        if(f->kind != GK_FIELD || f->module != module || !f->sf_owner
-           || strcmp(f->sf_owner, r->goName) != 0
+    for(int s = 0; s < n_own; s++) {
+        const struct name_row *f = &b->rows[ordx[own[s]]];
+        if(f->kind != GK_FIELD || f->module != module
            || (f->ctor_dflt < 0 && f->ctor_type < 0))
             continue;
         int w = (int)strlen(f->goName) + 1;
@@ -428,10 +433,9 @@ emit_ctor(FILE *out, struct name_bag *b, const struct name_row *r,
                "func New%s() *%s {\n\treturn &%s{\n",
                r->goName, r->goName, r->goName, r->goName, r->goName) < 0)
         return -1;
-    for(int s = 0; s < b->n_rows; s++) {
-        const struct name_row *f = &b->rows[ordx[s]];
-        if(f->kind != GK_FIELD || f->module != module || !f->sf_owner
-           || strcmp(f->sf_owner, r->goName) != 0)
+    for(int s = 0; s < n_own; s++) {
+        const struct name_row *f = &b->rows[ordx[own[s]]];
+        if(f->kind != GK_FIELD || f->module != module)
             continue;
         char *val = NULL;
         if(f->ctor_dflt >= 0) {
@@ -497,6 +501,19 @@ go_emit_module_decls(FILE *out, const char *module) {
         const char *dot = strrchr(c->goType, '.');
         gsmulti_add(&cidx, dot ? dot + 1 : c->goType, y);
     }
+    /* likewise the rows of a struct (by sf_owner, positions in walk order),
+     * the DEFAULT values of one (by dflt_owner) and the type rows */
+    gsmulti fidx = {0}, didx = {0};
+    gsmap_free(&type_rows);
+    for(int y = 0; y < b->n_rows; y++) {
+        const struct name_row *f = &b->rows[ordx[y]];
+        if(f->sf_owner) gsmulti_add(&fidx, f->sf_owner, y);
+        if(f->kind == GK_DEFAULT_VALUE && f->dflt_owner)
+            gsmulti_add(&didx, f->dflt_owner, y);
+    }
+    for(int i = 0; i < b->n_rows; i++)
+        if(b->rows[i].kind == GK_TYPE && b->rows[i].goName)
+            gsmap_put_first(&type_rows, b->rows[i].goName, i);
 
     for(int x = 0; x < b->n_rows && rc == 0; x++) {
         struct name_row *r = &b->rows[ordx[x]];
@@ -523,11 +540,10 @@ go_emit_module_decls(FILE *out, const char *module) {
              * inline names; pointer-star per the marker rule). Two passes:
              * widths first (gofmt alignment), then the lines. */
             if(r->is_struct) {
-                int name_w = 0, type_w = 0;
-                for(int s = 0; s < b->n_rows; s++) {
-                    struct name_row *f = &b->rows[ordx[s]];
-                    if(!f->sf_owner || strcmp(f->sf_owner, r->goName) != 0)
-                        continue;
+                int name_w = 0, type_w = 0, n_own;
+                const int *own = gsmulti_get(&fidx, r->goName, &n_own);
+                for(int s = 0; s < n_own; s++) {
+                    struct name_row *f = &b->rows[ordx[own[s]]];
                     if(!f->field_type || !*f->field_type) continue;
                     int nw = (int)strlen(f->goName) + 1;
                     int tw = (int)strlen(f->field_type) + 1;
@@ -540,10 +556,8 @@ go_emit_module_decls(FILE *out, const char *module) {
                 }
                 rc = go_types_emit_struct_open(out, r->goName);
                 if(rc == 0) {
-                    for(int s = 0; s < b->n_rows && rc == 0; s++) {
-                        struct name_row *f = &b->rows[ordx[s]];
-                        if(!f->sf_owner || strcmp(f->sf_owner, r->goName) != 0)
-                            continue;
+                    for(int s = 0; s < n_own && rc == 0; s++) {
+                        struct name_row *f = &b->rows[ordx[own[s]]];
                         if(!f->field_type || !*f->field_type) continue;
                         rc = go_types_emit_struct_field(
                             out, f->goName, f->field_type, name_w, type_w);
@@ -554,21 +568,21 @@ go_emit_module_decls(FILE *out, const char *module) {
                 /* The DEFAULT values of this struct's DEFAULT members,
                  * exported next to the type. */
                 int emitted_default = 0;
-                for(int d = 0; d < b->n_rows && rc == 0; d++) {
-                    struct name_row *dr = &b->rows[ordx[d]];
-                    if(dr->kind != GK_DEFAULT_VALUE || dr->module != module
-                       || !dr->dflt_owner
-                       || strcmp(dr->dflt_owner, r->goName) != 0)
-                        continue;
+                int n_dv;
+                const int *dv = gsmulti_get(&didx, r->goName, &n_dv);
+                for(int d = 0; d < n_dv && rc == 0; d++) {
+                    struct name_row *dr = &b->rows[ordx[dv[d]]];
+                    if(dr->module != module) continue;
                     const char *ft = NULL;
-                    for(int s2 = 0; s2 < b->n_rows; s2++) {
-                        struct name_row *f = &b->rows[s2];
-                        if(f->kind == GK_FIELD && f->sf_owner
+                    int first = b->n_rows;   /* first in row order */
+                    for(int s2 = 0; s2 < n_own; s2++) {
+                        int at = ordx[own[s2]];
+                        struct name_row *f = &b->rows[at];
+                        if(at < first && f->kind == GK_FIELD
                            && f->module == module
-                           && strcmp(f->sf_owner, dr->dflt_owner) == 0
                            && strcmp(f->goName, dr->dflt_field) == 0) {
                             ft = f->field_type;
-                            break;
+                            first = at;
                         }
                     }
                     if(dr->dflt_form >= 4) continue;   /* a func in glue.go */
@@ -595,7 +609,7 @@ go_emit_module_decls(FILE *out, const char *module) {
                                      dr->dflt_lit) < 0 ? -1 : 0;
                 }
                 if(rc == 0 && r->has_ctor) {
-                    rc = emit_ctor(out, b, r, module, ordx);
+                    rc = emit_ctor(out, b, r, module, ordx, own, n_own);
                     emitted_default = 1;
                 }
                 prev_block = emitted_default;
@@ -783,6 +797,9 @@ go_emit_module_decls(FILE *out, const char *module) {
     }
 
     gsmulti_free(&cidx);
+    gsmulti_free(&fidx);
+    gsmulti_free(&didx);
+    gsmap_free(&type_rows);
     free(ordx);
     return rc;
 }

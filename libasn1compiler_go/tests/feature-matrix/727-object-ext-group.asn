@@ -1,0 +1,8 @@
+-- KNOWN-ISSUES row 727: extension additions in a type written in an object
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+PDU ::= SEQUENCE { id C.&id({Set}), v C.&T({Set}{@id}) }
+Set C ::= { {1 SEQUENCE { a INTEGER, ..., [[ t INTEGER, u SEQUENCE OF INTEGER OPTIONAL ]] }} |
+	{2 SEQUENCE { a INTEGER, ..., t INTEGER, u SEQUENCE OF INTEGER, [[ v INTEGER DEFAULT 0 ]] }} |
+	{3 SEQUENCE OF SEQUENCE { a INTEGER, ..., [[ b SEQUENCE { c BOOLEAN, ..., [[ d NULL ]] } ]] }} }
+END

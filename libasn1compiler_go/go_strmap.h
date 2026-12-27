@@ -139,6 +139,13 @@ gsb_add(gsb *b, const char *s, size_t n) {
 
 static inline int gsb_adds(gsb *b, const char *s) { return gsb_add(b, s, strlen(s)); }
 
+/* Move the text of s to the end of b, s becomes "": for a string built by
+ * appends which copy all of it, emptied after each step of a long loop. */
+static inline void
+gsb_drain(gsb *b, char *s) {
+    if(s && *s) { gsb_adds(b, s); *s = '\0'; }
+}
+
 /* The contents as an owned string (never NULL); the buffer is emptied. */
 static inline char *
 gsb_take(gsb *b) {

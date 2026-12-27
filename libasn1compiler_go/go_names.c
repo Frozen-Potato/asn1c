@@ -80,6 +80,7 @@
  *   go_names_walk.c    the recursive walkers
  */
 #include "go_names_internal.h"
+#include "go_strmap.h"
 
 
 /* Build a dotted ASN.1 path. parent may be NULL/empty. malloc'd, never NULL. */
@@ -729,6 +730,8 @@ again:
         memset(&bag, 0, sizeof bag);   /* the first bag is dropped */
         goto again;
     }
+    if(!bag.failed)
+        go_spec_alias_add(&bag);
     /* by-value-cycle check: a type cycle in which every edge is by
      * value (no OPTIONAL *T, no CHOICE/value-union alt *T, no slice) has no
      * finite Go representation — as flat types the SCC would expand forever.
@@ -854,7 +857,9 @@ done:
              * (basename still live here; NULLed below). */
             if(rc == 0) {
                 go_flat_layout_all();
+                g_go_emit_bag = &bag;   /* go_flat_emit's name clash check */
                 rc = go_flat_emit(stage, g_go_module_path);
+                g_go_emit_bag = NULL;
             }
             /* Conv/entry (the conv/entry stages): emit the per-type conversion
              * functions + the PDU entry points into <stage>/internal/
@@ -999,6 +1004,22 @@ const char *go_names_row_module(int i) {
 const char *go_names_row_goname(int i) {
     return (g_go_emit_bag && i >= 0 && i < g_go_emit_bag->n_rows)
                ? g_go_emit_bag->rows[i].goName : NULL;
+}
+const int *go_names_rows_named(const char *goname, int *n) {
+    /* indexed once per table: the goNames stay after the walk */
+    static gsmulti ix;
+    static struct name_bag *ix_bag;
+    static int ix_rows;
+    if(!g_go_emit_bag || !goname) { *n = 0; return NULL; }
+    if(ix_bag != g_go_emit_bag || ix_rows != g_go_emit_bag->n_rows) {
+        gsmulti_free(&ix);
+        for(int i = 0; i < g_go_emit_bag->n_rows; i++)
+            if(g_go_emit_bag->rows[i].goName)
+                gsmulti_add(&ix, g_go_emit_bag->rows[i].goName, i);
+        ix_bag = g_go_emit_bag;
+        ix_rows = g_go_emit_bag->n_rows;
+    }
+    return gsmulti_get(&ix, goname, n);
 }
 const char *go_names_row_rawcid(int i) {
     return (g_go_emit_bag && i >= 0 && i < g_go_emit_bag->n_rows)

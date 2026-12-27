@@ -1,0 +1,13 @@
+-- nocn-element
+-- Inline element of a SEQUENCE OF, in a second module too.
+-- no-compound-names
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS Far FROM ProbeB;
+S ::= SEQUENCE { l SEQUENCE OF SEQUENCE { x INTEGER }, f Far OPTIONAL }
+END
+
+ProbeB DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Far ::= SEQUENCE { far SEQUENCE { y BOOLEAN } OPTIONAL }
+
+END

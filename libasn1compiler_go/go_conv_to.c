@@ -1856,7 +1856,9 @@ ioc_node_to_body(void *t) {
         free(acc_); free(tacc_); free(td_);
     }
     char *tb_ = go_conv_tree_base(t);   /* prefixed base for the PR enum */
-    char *prbase = go_cfmt("%s__%s", tb_, rows[0]->value_member);   /* the __value PR enum base */
+    char *vpart = go_conv_cid_part(rows[0]->value_member);
+    char *prbase = go_cfmt("%s__%s", tb_, vpart);   /* the __value PR enum base */
+    free(vpart);
     void *unk_un = NULL;
     void *unk_pm = go_conv_ioc_unknown_prim(t, &unk_un);
     const int vopt = go_conv_ioc_value_opt(cid);

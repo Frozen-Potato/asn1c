@@ -994,6 +994,12 @@ flat_ref_resolve_scan(const char *ref) {
     const char *orig = ref;
     int was_stripped = (cid_strip_static(ref) != ref);
     ref = cid_strip_static(ref);
+    /* the node of this very cid first: the type "A-flat" is not the Flat
+     * name of the type "A" */
+    for(int i = 0; i < g_flat.n_types; i++)
+        if(g_flat.types[i].cid
+           && strcmp(g_flat.types[i].cid, ref) == 0)
+            return &g_flat.types[i];
     /* strip a _flat suffix if present (name-keyed call sites) */
     {
         size_t n = strlen(ref);
@@ -1011,10 +1017,6 @@ flat_ref_resolve_scan(const char *ref) {
             }
         }
     }
-    for(int i = 0; i < g_flat.n_types; i++)
-        if(g_flat.types[i].cid
-           && strcmp(g_flat.types[i].cid, ref) == 0)
-            return &g_flat.types[i];
     if(was_stripped) {
         for(int i = 0; i < g_flat.n_types; i++)
             if(g_flat.types[i].cid
@@ -1973,11 +1975,79 @@ go_off_const2(const char *node_name, const char *tok1, const char *tok2) {
     return out;
 }
 
+/* "M.S.m-flat" from the module and the compound C name (malloc'd). */
+static char *
+asn1_path(const flat_type *t) {
+    char *r = malloc(strlen(t->module ? t->module : "") + strlen(t->cid) + 2);
+    if(!r) return NULL;
+    char *w = r + sprintf(r, "%s.", t->module ? t->module : "");
+    for(const char *c = t->cid; *c; c++) {
+        if(c[0] == '_' && c[1] == '_') { *w++ = '.'; c++; }
+        else *w++ = *c == '_' ? '-' : *c;
+    }
+    *w = '\0';
+    return r;
+}
+
+/* The Flat struct of a node is <cid>_flat. Where the C headers define a
+ * struct or enum tag of that name (for a type or member "x-flat" beside "x")
+ * the files do not build (the converters of a package include their own C
+ * headers and every Flat header): say so instead. A leaf or alias node is a
+ * plain typedef, no tag.
+ * Returns the number of such nodes. */
+static int
+flat_name_clashes(void) {
+    gsmap ix = {0};
+    int bad = 0;
+    for(int i = 0; i < g_flat.n_types; i++) {
+        const flat_type *t = &g_flat.types[i];
+        if(!t->nested_only && t->cid && *t->cid)
+            gsmap_put_first(&ix, t->cid, i);
+    }
+    for(int i = 0; i < g_flat.n_types; i++) {
+        const flat_type *t = &g_flat.types[i];
+        if(t->nested_only || !t->cid || !*t->cid
+           || (t->kind != FLT_STRUCT && t->kind != FLT_SEQOF)) continue;
+        /* the other node of that C name; a member written in place has
+         * none where it is an ENUMERATED: then the type which holds it */
+        char *fl = malloc(strlen(t->cid) + 6);
+        if(!fl) break;
+        sprintf(fl, "%s_flat", t->cid);
+        int k = -1;
+        const char *u = strstr(t->cid, "__");
+        if(!gsmap_get(&ix, fl, &k) && u) {
+            char *top = fstrdup(t->cid);
+            int dummy;
+            top[u - t->cid] = '\0';
+            if(gsmap_get(&ix, top, &dummy)) k = i;
+            free(top);
+        }
+        /* a tag only from a header of this run: one which an earlier run
+         * left in the directory has no node */
+        if(k >= 0 && (go_conv_c_declares_tag(t->name)
+                      || go_conv_c_name_aliased(t->name))) {
+            flat_type other = g_flat.types[k];
+            other.cid = fl;
+            char *x = asn1_path(t), *y = asn1_path(&other);
+            fprintf(stderr, "asn1cgo: %s and %s cannot both be generated: "
+                    "the Go backend's C struct for the first is named %s, "
+                    "the C name of the second. Rename one of them.\n",
+                    x ? x : t->cid, y ? y : fl, fl);
+            free(x); free(y);
+            bad++;
+        }
+        free(fl);
+    }
+    gsmap_free(&ix);
+    return bad;
+}
+
 int
 go_flat_emit(const char *go_outdir, const char *go_module_basename) {
     (void)go_module_basename;
     if(!go_outdir || !*go_outdir) return 0;
     if(g_flat_failed_) return -1;
+    if(flat_name_clashes()) return -1;
 
     const char *prefix = asn1c_prefix();
     if(!prefix) prefix = "";
@@ -2117,15 +2187,21 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
             hdr = fa(hdr, "\n");
             free(line); free(guard); free(fwd); fwd = NULL;
         }
-        for(int oi = 0; oi < pu->n_order; oi++) {
-            char *body = render_node(&g_flat.types[pu->order[oi]]);
-            if(body) {
-                hdr = fa(hdr, body);
-                hdr = fa(hdr, "\n");
-                free(body);
+        {
+            gsb h = {0};
+            gsb_drain(&h, hdr);
+            for(int oi = 0; oi < pu->n_order; oi++) {
+                char *body = render_node(&g_flat.types[pu->order[oi]]);
+                if(body) {
+                    gsb_adds(&h, body);
+                    gsb_adds(&h, "\n");
+                    free(body);
+                }
             }
+            gsb_adds(&h, "#endif\n");
+            free(hdr);
+            hdr = h.p;
         }
-        hdr = fa(hdr, "#endif\n");
         if(getenv("ASN1CGO_FLATDBG"))
             fprintf(stderr, "asn1cgo: flatdbg: pkg=%s n_order=%d writing hdr len=%zu\n",
                     pu->pkg, pu->n_order, strlen(hdr));
@@ -2146,8 +2222,16 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
             free(line); free(hname);
         }
         lc = fa(lc, "\n");
-        for(int oi = 0; oi < pu->n_order; oi++)
-            render_node_asserts(&g_flat.types[pu->order[oi]], &lc);
+        {
+            gsb l = {0};
+            for(int oi = 0; oi < pu->n_order; oi++) {
+                gsb_drain(&l, lc);
+                render_node_asserts(&g_flat.types[pu->order[oi]], &lc);
+            }
+            gsb_drain(&l, lc);
+            free(lc);
+            lc = l.p;
+        }
         rtrim(lc);
         lc = fa(lc, "\n");
         {
@@ -2174,6 +2258,7 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
             char *probe_c = strdup("");   /* static inline accessor bodies */
             char *probe_go = strdup("");  /* must() lines */
             size_t probe_n = 0;
+            gsb all_consts = {0}, all_probe_c = {0}, all_probe_go = {0};
             for(int oi = 0; oi < pu->n_order; oi++) {
                 flat_type *t = &g_flat.types[pu->order[oi]];
                 if(t->nested_only) continue;
@@ -2253,7 +2338,13 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
                     free(chain0);
                 }
                 lconsts = fa(lconsts, "\n");
+                gsb_drain(&all_consts, lconsts);
+                gsb_drain(&all_probe_c, probe_c);
+                gsb_drain(&all_probe_go, probe_go);
             }
+            free(lconsts); lconsts = gsb_take(&all_consts);
+            free(probe_c); probe_c = gsb_take(&all_probe_c);
+            free(probe_go); probe_go = gsb_take(&all_probe_go);
             /* assemble: banner + build tag + doc + package, cgo preamble
              * (import C MUST precede the const declarations), consts,
              * init, helpers */

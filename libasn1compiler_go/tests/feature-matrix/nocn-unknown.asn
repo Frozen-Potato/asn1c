@@ -1,0 +1,12 @@
+-- nocn-unknown
+-- With -fopen-type-unknown: the PR_unknown names of an open type and a CHOICE.
+-- no-compound-names
+-- flags: -fopen-type-unknown
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+Set CL ::= { { ID 1 TYPE INTEGER }, ... }
+P ::= SEQUENCE { id CL.&id({Set}), v CL.&Type({Set}{@id}) }
+S ::= SEQUENCE { c CHOICE { a INTEGER, ... } }
+
+END

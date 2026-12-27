@@ -1,0 +1,142 @@
+
+-- OK: Everything is fine
+
+-- KNOWN-ISSUES rows 811 and 801: defined types which name a class field
+-- (X.681 14.3, X.680 50.1), and types which name them. ModuleClassStorage is
+-- compared by check-2236 with ModuleClassStoragePlain, the same types
+-- written without the class.
+
+ModuleClassStorage
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2236 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+	&id  INTEGER UNIQUE,
+	&u   INTEGER (0..4294967295),
+	&e   ENUMERATED { p(0), q(1), r(5) },
+	&f   REAL,
+	&v   SEQUENCE { a INTEGER },
+	&w   SEQUENCE OF INTEGER (0..7),
+	&c   CHOICE { g INTEGER, h BOOLEAN }
+}
+CL2 ::= CLASS { &k NM UNIQUE, &Val }
+
+N2  ::= CL.&id (1..5)
+N3  ::= N2 (2..4)
+NU  ::= CL.&id (0..4294967295)
+NUu ::= CL.&u
+NUc ::= NU
+NM  ::= CL.&id (0..MAX)
+NMx ::= NM (0..3000000000)
+NMc ::= NM
+NB  ::= CL.&id (0..18446744073709551615)
+NBc ::= NB
+E1  ::= CL.&e
+E2  ::= E1
+E3  ::= E1 (p | r)
+R1  ::= CL.&f (WITH COMPONENTS { mantissa (-16777215..16777215),
+		base (2), exponent (-149..104) })
+R2  ::= R1
+R3  ::= R1 (0..10)
+V1  ::= CL.&v
+V2  ::= V1
+W1  ::= CL.&w
+W2  ::= W1
+C1  ::= CL.&c
+C2  ::= C1
+
+S ::= SEQUENCE {
+	a N3  DEFAULT 3,
+	b NUc DEFAULT 3000000000,
+	c NMc DEFAULT 5,
+	d E2  DEFAULT r,
+	e R2  DEFAULT 1,
+	f NBc DEFAULT 4
+}
+T ::= SEQUENCE {
+	a N3,
+	b NUc,
+	c NMc,
+	d E3,
+	e R3,
+	f NUc (1..9),
+	l SEQUENCE OF NMc,
+	h CHOICE { p NMc, q R2, r E2, s NUc },
+	i V2,
+	j W2,
+	k C2,
+	m NBc,
+	n NMx
+}
+Set CL2 ::= { { &k 1, &Val BOOLEAN } | { &k 4000000000, &Val NUc } }
+Msg ::= SEQUENCE {
+	id  CL2.&k   ({Set}),
+	val CL2.&Val ({Set}{@id})
+}
+
+END
+
+ModuleClassStoragePlain
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2236 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL2 ::= CLASS { &k ZNM UNIQUE, &Val }
+
+ZN2  ::= INTEGER (1..5)
+ZN3  ::= ZN2 (2..4)
+ZNU  ::= INTEGER (0..4294967295)
+ZNUu ::= INTEGER (0..4294967295)
+ZNUc ::= ZNU
+ZNM  ::= INTEGER (0..MAX)
+ZNMx ::= ZNM (0..3000000000)
+ZNMc ::= ZNM
+ZNB  ::= INTEGER (0..18446744073709551615)
+ZNBc ::= ZNB
+ZE1  ::= ENUMERATED { p(0), q(1), r(5) }
+ZE2  ::= ZE1
+ZE3  ::= ZE1 (p | r)
+ZR1  ::= REAL (WITH COMPONENTS { mantissa (-16777215..16777215),
+		base (2), exponent (-149..104) })
+ZR2  ::= ZR1
+ZR3  ::= ZR1 (0..10)
+ZV1  ::= SEQUENCE { a INTEGER }
+ZV2  ::= ZV1
+ZW1  ::= SEQUENCE OF INTEGER (0..7)
+ZW2  ::= ZW1
+ZC1  ::= CHOICE { g INTEGER, h BOOLEAN }
+ZC2  ::= ZC1
+
+ZS ::= SEQUENCE {
+	a ZN3  DEFAULT 3,
+	b ZNUc DEFAULT 3000000000,
+	c ZNMc DEFAULT 5,
+	d ZE2  DEFAULT r,
+	e ZR2  DEFAULT 1,
+	f ZNBc DEFAULT 4
+}
+ZT ::= SEQUENCE {
+	a ZN3,
+	b ZNUc,
+	c ZNMc,
+	d ZE3,
+	e ZR3,
+	f ZNUc (1..9),
+	l SEQUENCE OF ZNMc,
+	h CHOICE { p ZNMc, q ZR2, r ZE2, s ZNUc },
+	i ZV2,
+	j ZW2,
+	k ZC2,
+	m ZNBc,
+	n ZNMx
+}
+ZSet CL2 ::= { { &k 1, &Val BOOLEAN } | { &k 4000000000, &Val ZNUc } }
+ZMsg ::= SEQUENCE {
+	id  CL2.&k   ({ZSet}),
+	val CL2.&Val ({ZSet}{@id})
+}
+
+END

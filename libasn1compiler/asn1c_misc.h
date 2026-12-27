@@ -60,6 +60,7 @@ enum asn1c_fitslong_e {
 	FL_PRESUMED,
 };
 enum asn1c_fitslong_e asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr);
+asn1p_expr_t *asn1c_class_field_type(arg_t *arg, asn1p_expr_t *expr);
 
 /*
  * 1 iff the C generator emits default_value_cmp/default_value_set for the

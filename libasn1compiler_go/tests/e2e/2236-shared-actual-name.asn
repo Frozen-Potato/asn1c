@@ -1,0 +1,42 @@
+-- KNOWN-ISSUES row 668: the type which asn1c gives an actual parameter is
+-- named after the line of the dummy reference in the template, so the three
+-- modules here, which instantiate the templates, give their actuals the same
+-- names. Each component has the actual written in its own module
+-- (X.683 9.7, 9.8). The type names are used by no other module of the bundle.
+
+ModuleSharedActual DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	SaT{Y} ::= SEQUENCE { a INTEGER, b Y } SaW{Y} ::= [3] Y SaF{Y} ::= SEQUENCE { i SaT{Y} }
+	SaA ::= SaT{[APPLICATION 1] INTEGER (0..3)}
+	SaH ::= SaT{[APPLICATION 3] BOOLEAN}
+	SaWA ::= SaW{SEQUENCE { x INTEGER (0..3) }}
+	SaNA ::= SaT{[5] SaT{[6] INTEGER (0..7)}}
+	SaFA ::= SaF{[7] IA5String (SIZE (1..4))}
+END
+
+ModuleSharedActualUse DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+	IMPORTS SaT, SaW, SaF FROM ModuleSharedActual;
+	SaB ::= SaT{[APPLICATION 1] INTEGER (0..255)}
+	SaI ::= SaT{[APPLICATION 5] INTEGER}
+	SaWB ::= SaW{SEQUENCE { x INTEGER (0..255) }}
+	SaNB ::= SaT{[5] SaT{[6] INTEGER (0..1000)}}
+	SaFB ::= SaF{[7] IA5String (SIZE (1..200))}
+END
+
+ModuleSharedActualThird DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+	IMPORTS SaT, SaW FROM ModuleSharedActual;
+	SaC ::= SaT{[APPLICATION 1] INTEGER (-5..5)}
+	SaWC ::= SaW{SEQUENCE { x BOOLEAN }}
+END
+
+ModuleSharedActualFar DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS SaT FROM ModuleSharedActual
+		SaB, SaWB, SaNB FROM ModuleSharedActualUse
+		SaC, SaWC FROM ModuleSharedActualThird;
+	SaX ::= SEQUENCE { m SaB, n SaWB, o SaNB, p SaC OPTIONAL, q SaWC,
+		r SEQUENCE OF SaWB, s [APPLICATION 9] SaWB,
+		t SaT{[APPLICATION 1] INTEGER (7..9)} }
+END

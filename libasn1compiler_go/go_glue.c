@@ -169,17 +169,27 @@ static int pdu_api_clashes(const pdu_ent *pdus, int n_pdu) {
      * "UPER", "JER" (the last only with -gen-JER) */
     static const char *const codec[] = { "", "UPER", "JER" };
     int bad = 0, ncodec = go_jer_enabled() ? 3 : 2;
-    int nrows = go_names_rows_n();
     char **go = calloc((size_t)(n_pdu ? n_pdu : 1), sizeof *go);
     if(!go) return 0;
     for(int i = 0; i < n_pdu; i++)
         go[i] = pdus[i].alias ? strdup(pdus[i].alias->alias_go)
                               : go_gcamel_flat(go_flat_ir_name(pdus[i].root));
+    /* "<module>\001<func>" -> j * ncodec + w, in that order */
+    gsmulti funcs = {0};
+    for(int j = 0; j < n_pdu; j++)
+        for(int w = 0; w < ncodec; w++) {
+            char *k = go_gfmt("%s\001Decode%s%s", pdus[j].module, codec[w], go[j]);
+            gsmulti_add(&funcs, k, j * ncodec + w);
+            free(k);
+        }
     for(int i = 0; i < n_pdu; i++) {
         const char *mod = pdus[i].module;
         for(int v = 0; v < ncodec; v++) {
             char *fn = go_gfmt("Decode%s%s", codec[v], go[i]);
-            for(int r = 0; r < nrows; r++) {
+            int nr;
+            const int *rs = go_names_rows_named(fn, &nr);
+            for(int q = 0; q < nr; q++) {
+                int r = rs[q];
                 const char *rm = go_names_row_module(r), *rn = go_names_row_goname(r);
                 const char *rk = go_names_row_kind(r);
                 if(!rm || !rn || strcmp(rm, mod) != 0 || strcmp(rn, fn) != 0
@@ -188,23 +198,25 @@ static int pdu_api_clashes(const pdu_ent *pdus, int n_pdu) {
                         mod, fn, go[i], rn, rk);
                 bad++;
             }
-            for(int j = i + 1; j < n_pdu; j++) {
-                if(strcmp(pdus[j].module, mod) != 0) continue;
-                for(int w = 0; w < ncodec; w++) {
-                    char *f2 = go_gfmt("Decode%s%s", codec[w], go[j]);
-                    if(strcmp(fn, f2) == 0) {
-                        fprintf(stderr, "asn1cgo: collision in module %s: %s <- %s (pdu-func) and %s (pdu-func)\n",
-                                mod, fn, go[i], go[j]);
-                        bad++;
-                    }
-                    free(f2);
-                }
+            char *key = go_gfmt("%s\001%s", mod, fn);
+            int nf;
+            const int *fs = gsmulti_get(&funcs, key, &nf);
+            for(int q = 0; q < nf; q++) {
+                int j = fs[q] / ncodec;
+                if(j <= i) continue;
+                fprintf(stderr, "asn1cgo: collision in module %s: %s <- %s (pdu-func) and %s (pdu-func)\n",
+                        mod, fn, go[i], go[j]);
+                bad++;
             }
+            free(key);
             free(fn);
         }
         for(int v = 0; v < ncodec; v++) {
             char *m = go_gfmt("Encode%s", codec[v]);
-            for(int r = 0; r < nrows; r++) {
+            int nr;
+            const int *rs = go_names_rows_named(m, &nr);
+            for(int q = 0; q < nr; q++) {
+                int r = rs[q];
                 const char *rm = go_names_row_module(r), *rn = go_names_row_goname(r);
                 const char *rk = go_names_row_kind(r), *ro = go_names_row_sf_owner(r);
                 if(!rm || !rn || !rk || !ro || strcmp(rk, "field") != 0
@@ -217,6 +229,7 @@ static int pdu_api_clashes(const pdu_ent *pdus, int n_pdu) {
             free(m);
         }
     }
+    gsmulti_free(&funcs);
     for(int i = 0; i < n_pdu; i++) free(go[i]);
     free(go);
     return bad;

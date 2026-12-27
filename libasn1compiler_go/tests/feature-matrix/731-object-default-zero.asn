@@ -1,0 +1,9 @@
+-- KNOWN-ISSUES row 731: a DEFAULT of the value 0 in a type written in an object
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+PDU ::= SEQUENCE { id C.&id({Set}), v C.&T({Set}{@id}) }
+Color ::= ENUMERATED { red, green }
+zero INTEGER ::= 0
+Set C ::= { {1 SEQUENCE { a INTEGER DEFAULT 0, b Color DEFAULT red, c BOOLEAN DEFAULT FALSE, d INTEGER (0..7) DEFAULT zero }} |
+	{2 SEQUENCE { s SEQUENCE OF SEQUENCE { a INTEGER DEFAULT 0 }, t CHOICE { u SEQUENCE { e Color DEFAULT red } } OPTIONAL }} }
+END

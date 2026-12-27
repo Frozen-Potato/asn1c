@@ -64,6 +64,8 @@
 #include "go_conv_internal.h"
 #include <ctype.h>
 #include "go_strmap.h"
+#include "go_rows.h"
+unsigned go_names_compiler_flags(void);
 
 /* The IR surface (go_flat.c). */
 
@@ -801,6 +803,46 @@ rt_local_paths(const char *go_outdir, char **gomod_rel, char **work_entry) {
  * PFX_Info_Action_List_t). Scans ASN1C_DESTDIR for the .h whose
  * text contains "} <base>_t;". Returns a malloc'd file name or NULL. */
 static gsmap g_hdr_ix;           /* base -> index into g_hdr_names */
+/* The struct and enum tags the headers define: "struct X {" and
+ * "enum X {", with or without "typedef" (asn1c_C.c writes no other form). */
+int
+go_conv_c_declares_tag(const char *tag) {
+    static gsmap tags;
+    static int read_done;
+    int dummy;
+    if(!read_done) {
+        read_done = 1;
+        const char *dd = go_dest_dir();
+        DIR *d = (dd && *dd) ? opendir(dd) : NULL;
+        struct dirent *e;
+        while(d && (e = readdir(d)) != NULL) {
+            size_t nl = strlen(e->d_name);
+            if(nl < 3 || strcmp(e->d_name + nl - 2, ".h") != 0) continue;
+            char *p = conv_path(dd, e->d_name);
+            FILE *f = fopen(p, "r");
+            free(p);
+            if(!f) continue;
+            char line[1024];
+            while(fgets(line, sizeof line, f)) {
+                const char *c = line + strspn(line, " \t");
+                if(strncmp(c, "typedef ", 8) == 0) c += 8;
+                if(strncmp(c, "struct ", 7) == 0) c += 7;
+                else if(strncmp(c, "enum ", 5) == 0) c += 5;
+                else continue;
+                size_t n = 0;
+                while(isalnum((unsigned char)c[n]) || c[n] == '_') n++;
+                if(!n || strncmp(c + n, " {", 2) != 0) continue;
+                char *k = go_cfmt("%.*s", (int)n, c);
+                gsmap_put_first(&tags, k, 0);
+                free(k);
+            }
+            fclose(f);
+        }
+        if(d) closedir(d);
+    }
+    return gsmap_get(&tags, tag, &dummy);
+}
+
 static char **g_hdr_names;
 static int g_hdr_n, g_hdr_built;
 
@@ -1031,6 +1073,116 @@ static const char GO_IDEQ_XER[] =
     "    return eq;\n"
     "}\n"
     "\n";
+
+/*
+ * Without -fcompound-names the C code calls a type written in place by the
+ * name of its member alone ("struct m", "m_PR_x"), while the converters and
+ * the Flat types spell the compound name ("T__m"), which also keeps them apart
+ * from each other. Map each compound name the walk recorded to the C one, in
+ * the conv files only. No ASN.1 name holds "__" (X.680 12.2.1, 12.3: no two
+ * hyphens in a row), so the last "__" starts the member's own name. With the
+ * option the two names are the same and nothing is written.
+ */
+static char *
+conv_c_name(const char *cid, int stem_len, int check_reserved) {
+    const char *pfx = asn1c_prefix();
+    int pl = (int)strlen(pfx);
+    int from = (pl && strncmp(cid, pfx, (size_t)pl) == 0) ? pl : 0;
+    for(int i = from; i + 1 < stem_len; i++)
+        if(cid[i] == '_' && cid[i + 1] == '_') from = i + 2;
+    char *last = go_cfmt("%.*s", stem_len - from, cid + from);
+    /* the rule of construct_base_name() (asn1c_naming.c) */
+    char *r = go_cfmt("%s%s%s", pfx,
+                      check_reserved
+                          ? asn1c_make_identifier(AMI_CHECK_RESERVED, 0, last, 0)
+                          : last,
+                      cid + stem_len);
+    free(last);
+    return r;
+}
+
+static char *
+conv_c_name_aliases(char *s) {
+    if(go_names_compiler_flags() & A1C_COMPOUND_NAMES) return s;
+    const asn1p_module_t *builtin = go_builtin_module();
+    int n = go_names_rows_n();
+    gsmap prs = {0}, done = {0};    /* the <stem>_PR enums; written lines */
+    gsb add = {0};
+    for(int j = 0; j < n; j++) {
+        const char *pr = go_names_row_rawcid(j);
+        const char *k = go_names_row_kind(j);
+        if(pr && k && (!strcmp(k, "choice-pr") || !strcmp(k, "spec-pr")))
+            gsmap_put_first(&prs, pr, 0);
+    }
+    for(int i = 0; i < n; i++) {
+        const char *cid = go_names_row_rawcid(i);
+        const char *kind = go_names_row_kind(i);
+        const char *mod = go_names_row_module(i);
+        int stem = 0, reserved = 1;
+        if(!cid || !kind || !strstr(cid, "__")) continue;
+        /* the types of the skeletons (EXTERNAL.h and the other two) have
+         * compound names whatever the options */
+        if(builtin && mod && strcmp(mod, builtin->ModuleName) == 0) continue;
+        if(!strcmp(kind, "inline") || !strcmp(kind, "spec-value")) {
+            stem = (int)strlen(cid);
+        } else if(!strcmp(kind, "choice-pr") || !strcmp(kind, "spec-pr")) {
+            /* the enum and its values are not upper-cased where the
+             * name is a C keyword, the struct is ("switch_PR" of
+             * "struct Switch": c_name_impl2, c_presence_name) */
+            stem = (int)strlen(cid) - 3;
+            reserved = 0;
+        } else if(!strcmp(kind, "choice-const")) {
+            reserved = 0;
+            /* <stem>_PR_<alt>: the longest <stem>_PR among the enums */
+            char *pr = go_cstrdup(cid);
+            for(char *u = strrchr(pr, '_'); u && stem <= 0;
+                u = strrchr(pr, '_')) {
+                int v;
+                *u = '\0';
+                if(u - pr > 3 && gsmap_get(&prs, pr, &v))
+                    stem = (int)(u - pr) - 3;
+            }
+            free(pr);
+        }
+        if(stem <= 0) continue;
+        char *c = conv_c_name(cid, stem, reserved);
+        if(strcmp(c, cid) != 0) {
+            char *line = go_cfmt("#define %s %s\n", cid, c);
+            int v;
+            if(!gsmap_get(&done, line, &v)) {
+                gsmap_put_first(&done, line, 0);
+                gsb_adds(&add, line);
+            }
+            free(line);
+        }
+        free(c);
+    }
+    if(add.p) s = go_ca(s, add.p);
+    free(add.p);
+    gsmap_free(&prs);
+    gsmap_free(&done);
+    return s;
+}
+
+int
+go_conv_c_name_aliased(const char *name) {
+    static gsmap ix;
+    static int indexed;
+    int dummy;
+    if(go_names_compiler_flags() & A1C_COMPOUND_NAMES) return 0;
+    if(!indexed) {
+        indexed = 1;
+        for(int i = 0; i < go_names_rows_n(); i++) {
+            const char *cid = go_names_row_rawcid(i);
+            const char *kind = go_names_row_kind(i);
+            /* the rows of conv_c_name_aliases() which are types */
+            if(cid && kind && strstr(cid, "__")
+               && (!strcmp(kind, "inline") || !strcmp(kind, "spec-value")))
+                gsmap_put_first(&ix, cid, 0);
+        }
+    }
+    return gsmap_get(&ix, name, &dummy);
+}
 
 /* Append h to the growing list *list (*n used, *cap allocated); on failure
  * frees h and returns -1. */
@@ -1323,6 +1475,8 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             free(fh); free(inc);
         }
         s = go_ca(s, "#include \"asn_application.h\"\n#include \"asn_internal.h\"\n\n");
+        /* after the last #include: no header may see these macros */
+        s = conv_c_name_aliases(s);
         /* the per-spec file carries the asn1cgo_buf TYPEDEF only
          * (the shared asn1cgo_buf_free definition lives in asn1cgo-rt). */
         s = go_ca(s, "typedef struct { uint8_t *buf; size_t len; } asn1cgo_buf;\n\n");
@@ -1365,6 +1519,11 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             if(any) s = go_ca(s, "\n");
         }
         s = go_ca(s, "/* ---- converter forward decls ---- */\n");
+        /* what follows grows with the number of types: each step's text goes
+         * from s to a buffer which knows its length, s stays short */
+        char *head = s;
+        gsb rest = {0};
+        s = go_cstrdup("");
         for(int i = 0; i < n; i++) {
             void *t = go_flat_ir_type(i);
             const char *mod = go_flat_ir_module(t);
@@ -1376,6 +1535,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             { char *_cf = go_cfmt("int %s_to_tree(const %s *, %s_t *, asn1cgo_err *);\n", base, fname, base); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("int %s_from_tree(asn1cgo_arena *, const %s_t *, %s *, asn1cgo_err *);\n", base, base, fname); s = go_ca(s, _cf); free(_cf); }
             free(base); free(fname);
+            gsb_drain(&rest, s);
         }
         /* foreign-package converter pairs this package's bodies call (their
          * headers are included above; a cross-package call without a decl
@@ -1400,12 +1560,13 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
              * then typed here; a decl without the include references
              * unknown types). */
             char *inc_line = go_cfmt("#include \"%s\"\n", h);
-            if(strstr(s, inc_line)) {
+            if(strstr(head, inc_line)) {
                 { char *_cf = go_cfmt("int %s_to_tree(const %s_flat *, %s_t *, asn1cgo_err *);\n", base, base, base); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("int %s_from_tree(asn1cgo_arena *, const %s_t *, %s_flat *, asn1cgo_err *);\n", base, base, base); s = go_ca(s, _cf); free(_cf); }
             }
             free(inc_line);
             free(h); free(base);
+            gsb_drain(&rest, s);
         }
         s = go_ca(s, "\n");
 
@@ -1431,6 +1592,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             s = go_ca(s, frombody);
             s = go_ca(s, "    return 0;\n}\n\n");
             free(base); free(fname); free(label); free(tobody); free(frombody);
+            gsb_drain(&rest, s);
         }
 
         /* the Default helpers of this package's SEQUENCE / SET / SEQUENCE OF
@@ -1532,15 +1694,22 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                 {
                     char *steps = go_cstrdup("");
                     for(int q = 0; q < df->ndesc; q++) {
+                        /* "#<n>": the element n (an alternative of the
+                         * value union of an open type) */
                         char *qn = *df->desc[q] ? go_cfmt("\"%s\"", df->desc[q])
                                                 : go_cstrdup("NULL");
+                        char *find = *df->desc[q] == '#'
+                            ? go_cfmt("td->elements_count > %s ? &td->elements[%s] : NULL",
+                                      df->desc[q] + 1, df->desc[q] + 1)
+                            : go_cfmt("asn1cgo_dflt_find(td, %s)", qn);
                         char *_cf = go_cfmt(
-                            "    mem = asn1cgo_dflt_find(td, %s);\n"
+                            "    mem = %s;\n"
                             "    if (!mem) return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", NULL, \"DEFAULT: no member %s in the descriptor\");\n"
                             "%s",
-                            qn, df->label, *df->desc[q] ? df->desc[q] : "(element)",
+                            find, df->label, *df->desc[q] ? df->desc[q] : "(element)",
                             q + 1 < df->ndesc ? "    td = mem->type;\n" : "");
                         steps = go_ca(steps, _cf); free(_cf); free(qn);
+                        free(find);
                     }
                     char *_cf = go_cfmt(
                         "int\n"
@@ -1570,6 +1739,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                     s = go_ca(s, _cf); free(_cf); free(steps);
                 }
                 free(ctype); free(rootb); free(rootf); free(label); free(prefix_acc);
+                gsb_drain(&rest, s);
             }
         }
 
@@ -1612,8 +1782,14 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             free(eb_); free(lb_);
             free(tb); free(fb);
             any_pdu = 1;
+            gsb_drain(&rest, s);
         }
         (void)any_pdu;
+
+        gsb_drain(&rest, s);
+        free(s);
+        s = go_ca(head, rest.p);
+        free(rest.p);
 
         /* the OID helpers go into this file only when a converter in it
          * calls them (they are static: an unused one warns) */

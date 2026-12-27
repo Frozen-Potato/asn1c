@@ -333,6 +333,27 @@ dflt_push(char ***v, int *n, char *s) {
     *v = nv;
 }
 
+/* The step of struct go_written desc from p to its member a: "" the element
+ * of a list; "#<n>" an alternative of the value union of an open type, the
+ * name of one written in an object being its text; else the member name.
+ * Malloc'd. */
+char *
+go_dflt_step(const asn1p_expr_t *p, const asn1p_expr_t *a) {
+    if(go_is_list_kind(p->expr_type)) return strdup("");
+    if(go_is_open_union(p)) {
+        const asn1p_expr_t *m;
+        char step[24];
+        int k = 0;
+        TQ_FOR(m, &(p->members), next) {
+            if(m == a) break;
+            k++;
+        }
+        snprintf(step, sizeof step, "#%d", k);
+        return strdup(step);
+    }
+    return strdup(a->Identifier ? a->Identifier : "");
+}
+
 /* dflt_fn_build: how the C helper reaches the member's default_value_set.
  * Inline owner types are static in C, so the helper starts at the descriptor
  * of the nearest top-level type (start_cid) and follows member names (the
@@ -358,7 +379,8 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
     asn1p_expr_t *anc[64];
     int na = 0;
     asn1p_expr_t *e = child->parent_expr;
-    for(; e && e->parent_expr; e = e->parent_expr) {
+    const struct go_written *w = ctx->written;
+    for(; e && e->parent_expr && !(w && e == w->alt); e = e->parent_expr) {
         if(na == 64) return NULL;
         anc[na++] = e;
     }
@@ -369,9 +391,16 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
         return NULL;
     struct go_dflt_fn *f = calloc(1, sizeof *f);
     if(!f) return NULL;
-    f->start_cid = go_own_mkid(top);
-    f->root_cid = strdup(f->start_cid);
-    char *cid = strdup(f->start_cid);
+    if(w && top == w->alt) {
+        f->start_cid = strdup(w->start_cid);
+        f->root_cid = strdup(w->root_cid);
+        for(int i = 0; i < w->ndesc; i++)
+            dflt_push(&f->desc, &f->ndesc, strdup(w->desc[i]));
+    } else {
+        f->start_cid = go_own_mkid(top);
+        f->root_cid = strdup(f->start_cid);
+    }
+    char *cid = strdup(f->root_cid);
     asn1p_expr_t *prev = top;
     for(int i = na - 1; i >= 0; i--) {
         asn1p_expr_t *a = anc[i];
@@ -390,13 +419,12 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
             mc = seqof_elem_name(a) ? go_own_mkid(a) : go_own("Member");
             nc = go_cid_compound(cid, "__", mc);
             free(mc);
-            dflt_push(&f->desc, &f->ndesc, strdup(""));
+            dflt_push(&f->desc, &f->ndesc, go_dflt_step(prev, a));
         } else {
             mc = go_own_mkid(a);
             nc = go_cid_compound(cid, "__", mc);
             free(mc);
-            dflt_push(&f->desc, &f->ndesc,
-                      strdup(a->Identifier ? a->Identifier : ""));
+            dflt_push(&f->desc, &f->ndesc, go_dflt_step(prev, a));
         }
         if(is_s && (go_is_list_kind(prev->expr_type)
                     || prev->expr_type == ASN_CONSTR_CHOICE)) {
@@ -455,7 +483,6 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
         f->cname = go_str_append(go_str_append(f->cname, "_"), f->toks[i]);
     f->cname = go_str_append(go_str_append(f->cname, "_"), f->member_tok);
     free(cid);
-    (void)ctx;
     return f;
 }
 

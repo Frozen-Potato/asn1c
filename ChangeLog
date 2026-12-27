@@ -332,6 +332,50 @@
       same number is that constant; any other value whose name is that of a
       type, an enumerator or an earlier value is <Name>Value (KNOWN-ISSUES rows
       704 and 792). Tests: check-2221, check-2224.
+    * Fixed: Go: without -fcompound-names the package did not build when a
+      module had a SEQUENCE, SET, CHOICE or SEQUENCE OF element written in
+      place, an inline DEFAULT of one, or an open type over an object set: the
+      converters called these C types by the compound name (KNOWN-ISSUES rows
+      660 and 701). The Go declarations and the octets are the same with and
+      without the option; the C output is unchanged. A module whose names
+      clash without the option is still refused by the C compiler.
+      Tests: e2e 660-nocompound, feature-matrix nocn-*.
+    * Fixed: Go: an open type member named as a C keyword (`union CL.&Type(..)`)
+      gave a package which did not build, with or without -fcompound-names
+      (KNOWN-ISSUES row 798). Tests: e2e 660-nocompound.
+    * Changed: Go: the time the compiler takes for a module with many types
+      grew with the square of their number (800 types: about 12 s of CPU, now
+      under 1 s). The generated files are unchanged.
+    * Fixed: Go: with two types named X and X-flat the converters used the
+      type X for a reference to X-flat. Where the package built all the same
+      (an ENUMERATED or INTEGER (0..MAX) beside an INTEGER), values were cut
+      off or changed without an error (KNOWN-ISSUES row 797).
+      Tests: e2e 797-flat-names, feature-matrix 797-flat-type-leaf.
+    * Changed: Go: where the C struct of X-flat has the name which the Go
+      backend's struct of X needs, so that the package did not build, the
+      module is now refused with a message naming both.
+      Tests: feature-matrix 797-flat-*.
+    * Fixed: Go: a type written in an information object with a DEFAULT of the
+      value 0 (`INTEGER DEFAULT 0`, the first enumerator), with a DEFAULT of a
+      constructed type, or with extension additions generated code which did
+      not compile (KNOWN-ISSUES rows 731, 728 and 727). Test: e2e 2235.
+    * Fixed: C and Go: instances of one template in several modules, whose
+      actual parameters have the same generated name, took the actual of
+      another module (KNOWN-ISSUES row 668). ENCODINGS CHANGE, see UPGRADING.
+      Tests: check-2235, e2e 2236.
+    * Fixed: Go tests: run-e2e.sh did not run 2095_default_ref_object_test.go.
+    * Fixed: Go: an assignment of an instance named by object sets alone
+      (`T ::= P{{Set}}`), an alias of a type with an open type member, and a
+      list of such an instance got no Go name or no Encode/Decode functions
+      (KNOWN-ISSUES row 799). Names are added only; a module in which the new
+      name would clash, or make an import cycle, keeps the Go code it had.
+      Test: e2e 2237.
+    * Fixed: C: a defined type which names a class field (`T ::= CL.&id (1..5)`)
+      and types which name it could disagree on the C type: build errors, or a
+      native value handled as INTEGER_t (-fwide-types) and a double written into
+      a float REAL (KNOWN-ISSUES row 800). Such references to constructed field
+      types now compile as well (row 801). ENCODINGS CHANGE, see UPGRADING.
+      Test: check-2236.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

@@ -54,23 +54,26 @@ asn1f_lookup_module_ex(asn1p_t *asn, const char *module_name,
  */
 static asn1_namespace_t *
 other_module_namespace(const asn1_namespace_t *ns, const asn1p_expr_t *expr) {
-    if(!ns || !ns->elements_count || !expr->module) return NULL;
+    asn1p_module_t *mod = expr->module;
+    if(!ns || !ns->elements_count || !mod) return NULL;
     /* The names that parameterization gives to actual parameters are
-     * numbered in each module: left as they are (KNOWN-ISSUES) */
-    if(expr->reference && expr->reference->comp_count) {
+     * numbered in each module: such a name means the actual of the module
+     * of its reference, which is where the actual is written (X.683 9.8) */
+    if(expr->reference && expr->reference->comp_count
+       && expr->reference->module) {
         const char *name = expr->reference->components[0].name;
         if(strncmp(name, "Actual-", 7) == 0
            || strncmp(name, "TaggedActual-", 13) == 0)
-            return NULL;
+            mod = expr->reference->module;
     }
     /* Only a namespace of modules alone: not one that binds parameters */
     for(size_t i = 0; i < ns->elements_count; i++) {
         if(ns->elements[i].selector != NAM_SPACE) return NULL;
     }
     /* the module of the namespace comes after the standard ones */
-    if(ns->elements[ns->elements_count - 1].u.space.module == expr->module)
+    if(ns->elements[ns->elements_count - 1].u.space.module == mod)
         return NULL;
-    return asn1_namespace_new_from_module(expr->module, 1);
+    return asn1_namespace_new_from_module(mod, 1);
 }
 
 asn1p_expr_t *

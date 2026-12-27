@@ -107,7 +107,8 @@ run_one() {
             1385-open-cycle.asn \
             ../../../tests/tests-asn1c-compiler/1010-class-OK.asn1 \
             ../../../tests/tests-asn1c-compiler/1011-import-OK.asn1 \
-            2095-default-ref-in-object.asn
+            2095-default-ref-in-object.asn \
+            2235-written-in-object.asn 2236-shared-actual-name.asn 2237-named-open-instance.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -179,6 +180,10 @@ run_one() {
        "$here/e2e/1330_contained_test.go" \
        "$here/e2e/1351_per_long_list_test.go" \
        "$here/e2e/1385_open_cycle_test.go" \
+       "$here/e2e/2095_default_ref_object_test.go" \
+       "$here/e2e/2235_written_in_object_test.go" \
+       "$here/e2e/2236_shared_actual_name_test.go" \
+       "$here/e2e/2237_named_open_instance_test.go" \
        "$work/go/"
     # The BMPString / UniversalString helpers are unexported: their test lives
     # in the generated strs package.
@@ -1607,6 +1612,76 @@ run_builtin_types() {
     done
 }
 
+# Rows 660 and 701: types written in place and open types in a package made
+# without -fcompound-names build and write the same octets as with the option;
+# the C code of the same module reads them and writes them back unchanged.
+run_no_compound() {
+    echo "== run-e2e: without -fcompound-names =="
+    for label in plain compound; do
+        opts=
+        if [ "$label" = compound ]; then opts=-fcompound-names; fi
+        work="$tmp/nocompound/$label"
+        mkdir -p "$work/c"
+        (
+            cd "$here/e2e"
+            # shellcheck disable=SC2086
+            env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+            "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted \
+                $opts -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+                -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" 660-nocompound.asn
+        ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: without -fcompound-names [$label]: asn1c failed" >&2; return 1; }
+        cp "$here/e2e/660_nocompound_test.go" "$work/go/"
+        (
+            cd "$work/c"
+            # shellcheck disable=SC2046
+            ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_DISABLE_OER_SUPPORT -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+                $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+        ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: without -fcompound-names [$label]: converter build failed" >&2; return 1; }
+        (
+            cd "$work/go"
+            export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")"
+            export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+            go vet ./...
+            go test -count=1 ./...
+            if [ "$asan" = 1 ]; then
+                go test -asan -count=1 .
+            fi
+        ) || { echo "run-e2e: without -fcompound-names [$label]: go test failed" >&2; return 1; }
+    done
+}
+
+# Row 797: a type X-flat beside a type X, also from another module: the
+# converters of X-flat are its own, so no value is cut or changed.
+run_flat_names() {
+    echo "== run-e2e: 797-flat-names (types X and X-flat) =="
+    work="$tmp/flatnames"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" 797-flat-names.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 797-flat-names: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/797_flat_names_test.go" "$work/go/"
+    (
+        cd "$work/c"
+        # shellcheck disable=SC2046
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_DISABLE_OER_SUPPORT -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+            $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+    ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: 797-flat-names: converter build failed" >&2; return 1; }
+    (
+        cd "$work/go"
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 .
+        fi
+    ) || { echo "run-e2e: 797-flat-names: go test failed" >&2; return 1; }
+}
+
 run_cycle
 run_cycle3
 run_wide_real_id
@@ -1620,6 +1695,8 @@ run_builtin_types
 run_zc_names_bits
 run_xsize
 run_dopen
+run_no_compound
+run_flat_names
 run_pcycle
 run_open_type_modules
 run_go_small_shapes

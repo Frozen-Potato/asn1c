@@ -1,0 +1,8 @@
+-- KNOWN-ISSUES row 728: a DEFAULT of a constructed type in a type written in an object
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+PDU ::= SEQUENCE { id C.&id({Set}), v C.&T({Set}{@id}) }
+Set C ::= { {1 SEQUENCE { a SEQUENCE { x INTEGER } DEFAULT { x 1 }, b SEQUENCE OF INTEGER DEFAULT { 1, 2 }, c CHOICE { p INTEGER, q BOOLEAN } DEFAULT p : 3 }} |
+	{2 SEQUENCE { map SEQUENCE { range SEQUENCE OF INTEGER DEFAULT { 4 } } }} |
+	{3 SEQUENCE OF SEQUENCE { s SEQUENCE { x INTEGER } DEFAULT { x 5 } }} }
+END

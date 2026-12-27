@@ -1,0 +1,10 @@
+-- nocn-element-open
+-- Inline element which holds an open type.
+-- no-compound-names
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+Set CL ::= { { ID 1 TYPE INTEGER } | { ID 2 TYPE BOOLEAN } }
+S ::= SEQUENCE { l SEQUENCE OF SEQUENCE { id CL.&id({Set}), v CL.&Type({Set}{@.id}) } }
+
+END

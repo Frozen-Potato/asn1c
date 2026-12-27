@@ -1,0 +1,9 @@
+FlatNameP DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= INTEGER
+A-flat ::= INTEGER
+B ::= ENUMERATED { r, s }
+B-flat ::= SEQUENCE { y BOOLEAN }
+S ::= SEQUENCE { a A, b A-flat, c B, d B-flat }
+
+END

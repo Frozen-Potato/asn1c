@@ -225,13 +225,15 @@ go_gowner(flat_type *t, char **owned_out) {
  * qualifier). */
 static char *qcconst(const char *cbase, const char *suffix) {
     char *want = go_gfmt("%s%s", cbase, suffix);
-    for(int i = 0; i < go_names_rows_n(); i++) {
+    int nj;
+    const int *js = go_names_rows_named(want, &nj);
+    for(int j = 0; j < nj; j++) {
+        int i = js[j];
         const char *k = go_names_row_kind(i);
         if(!k || (strcmp(k, "choice-const") != 0
                   && strcmp(k, "enum-const") != 0
                   && strcmp(k, "value-const") != 0)) continue;
-        const char *gn = go_names_row_goname(i);
-        if(gn && strcmp(gn, want) == 0) {
+        {
             const char *mod = go_names_row_module(i);
             if(mod && g_go_emit_mod && strcmp(mod, g_go_emit_mod) == 0)
                 { free(want); return go_gfmt("%s%s", cbase, suffix); }
@@ -305,13 +307,14 @@ go_emit_choice_at(ectx *E, flat_type *ch, const char *body_base,
     char *prtype_own = NULL;
     {
         const char *pb = go_unqual(prtype_q);
-        for(int i = 0; i < go_names_rows_n(); i++) {
+        int nj;
+        const int *js = go_names_rows_named(pb, &nj);
+        for(int j = 0; j < nj; j++) {
+            int i = js[j];
             const char *k = go_names_row_kind(i);
             if(!k || (strcmp(k, "type") != 0 && strcmp(k, "choice-pr") != 0
                       && strcmp(k, "choice-const") != 0
                       && strcmp(k, "spec-pr") != 0)) continue;
-            const char *gn = go_names_row_goname(i);
-            if(!gn || strcmp(gn, pb) != 0) continue;
             const char *mrow = go_names_row_module(i);
             if(mrow && g_go_emit_mod && strcmp(mrow, g_go_emit_mod) != 0) {
                 char *pk = go_gmodule_pkg(mrow);
@@ -576,11 +579,13 @@ static const char *gf_pr_nothing(const char *prtype_q) {
     sprintf(buf, "%sNothing", base);
     /* the PR type itself may be foreign-qualified: find its row & requalify */
     char *want = buf;
-    for(int i = 0; i < go_names_rows_n(); i++) {
+    int nj;
+    const int *js = go_names_rows_named(want, &nj);
+    for(int j = 0; j < nj; j++) {
+        int i = js[j];
         const char *k = go_names_row_kind(i);
         if(!k || strcmp(k, "choice-const") != 0) continue;
-        const char *gn = go_names_row_goname(i);
-        if(gn && strcmp(gn, want) == 0) {
+        {
             const char *mod = go_names_row_module(i);
             const char *emit_mod = g_go_emit_mod;
             if(mod && emit_mod && strcmp(mod, emit_mod) == 0)

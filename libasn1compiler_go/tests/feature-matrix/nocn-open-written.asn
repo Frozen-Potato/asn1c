@@ -1,0 +1,10 @@
+-- nocn-open-written
+-- Row 701: a type written in the object, in a member named as a C keyword.
+-- no-compound-names
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+Set CL ::= { { ID 1 TYPE INTEGER } | { ID 2 TYPE SEQUENCE { a BOOLEAN } } }
+P ::= SEQUENCE { id CL.&id({Set}), struct CL.&Type({Set}{@id}) OPTIONAL }
+
+END

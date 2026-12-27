@@ -6,6 +6,7 @@
  * Part of the Go-name generator pass; go_names.c has the overview.
  */
 #include "go_names_internal.h"
+#include "go_strmap.h"
 #include <asn1_portable.h>     /* Windows: strndup */
 #include <limits.h>
 
@@ -360,15 +361,17 @@ strip_ref(const char *ref, int *indirect) {
     return *base ? base : NULL;
 }
 
+static gsmulti vtx_ix;   /* goName -> vertices, ascending */
+
 /* vtx_lookup: resolve a base name to a vertex under (module, goName) keys.
  * Same-module rows win; a same-module miss falls
  * back to the FIRST cross-module hit. -1 when the name is not a vertex. */
 static int
-vtx_lookup(const char *const *vmod, char *const *vname, int n,
-           const char *module, const char *base) {
-    int fallback = -1;
-    for(int j = 0; j < n; j++) {
-        if(strcmp(vname[j], base) != 0) continue;
+vtx_lookup(const char *const *vmod, const char *module, const char *base) {
+    int fallback = -1, nj;
+    const int *js = gsmulti_get(&vtx_ix, base, &nj);
+    for(int q = 0; q < nj; q++) {
+        int j = js[q];
         if(vmod[j] == module) return j;
         if(fallback < 0) fallback = j;
     }
@@ -545,13 +548,14 @@ go_check_cycles(struct name_bag *b) {
     int *vrow = NULL;
     const char **vmod = NULL;
     char **vname = NULL;
+    gsmulti_free(&vtx_ix);
     for(int i = 0; i < b->n_rows; i++) {
         struct name_row *r = &b->rows[i];
         if(r->kind != GK_TYPE && r->kind != GK_INLINE
            && r->kind != GK_SPEC_KEY && r->kind != GK_SPEC_VALUE)
             continue;
         if(!r->goName || !*r->goName || !r->module) continue;
-        if(vtx_lookup(vmod, vname, n, r->module, r->goName) >= 0) continue;
+        if(vtx_lookup(vmod, r->module, r->goName) >= 0) continue;
         if(n == cap) {
             int nc = cap ? cap * 2 : 64;
             int *nr = go_xrealloc(vrow, (size_t)nc * sizeof(int));
@@ -565,7 +569,9 @@ go_check_cycles(struct name_bag *b) {
             vname = nn2;
             cap = nc;
         }
-        vrow[n] = i; vmod[n] = r->module; vname[n] = r->goName; n++;
+        vrow[n] = i; vmod[n] = r->module; vname[n] = r->goName;
+        gsmulti_add(&vtx_ix, r->goName, n);
+        n++;
     }
     if(n == 0) { free(vrow); free(vmod); free(vname); return 0; }
 
@@ -591,7 +597,7 @@ go_check_cycles(struct name_bag *b) {
         owner_vtx[i] = -1;
         if(r->kind != GK_FIELD || !r->field_type || !*r->field_type) continue;
         if(!r->sf_owner || !*r->sf_owner) continue;
-        owner_vtx[i] = vtx_lookup(vmod, vname, n, r->module, r->sf_owner);
+        owner_vtx[i] = vtx_lookup(vmod, r->module, r->sf_owner);
     }
 #define GOEDGE_PUSH(s, d, ind) do {                                     \
         int _dup = 0;                                                   \
@@ -615,7 +621,7 @@ go_check_cycles(struct name_bag *b) {
         int indirect = 0;
         const char *base = strip_ref(b->rows[i].field_type, &indirect);
         if(!base) continue;
-        int dst = vtx_lookup(vmod, vname, n, b->rows[i].module, base);
+        int dst = vtx_lookup(vmod, b->rows[i].module, base);
         if(dst < 0) continue;
         GOEDGE_PUSH(owner_vtx[i], dst, indirect);
     }
@@ -634,7 +640,7 @@ go_check_cycles(struct name_bag *b) {
         int indirect = 0;
         const char *base = strip_ref(r->slice_elem, &indirect);
         if(!base) continue;
-        int dst = vtx_lookup(vmod, vname, n, r->module, base);
+        int dst = vtx_lookup(vmod, r->module, base);
         if(dst < 0) continue;
         GOEDGE_PUSH(src, dst, 1 /* the slice itself is the break */);
     }
@@ -802,9 +808,163 @@ go_home_note_instance(struct name_bag *b, asn1p_expr_t *clone,
     b->n_insts++;
 }
 
+/* -------------------------------------------------------------------------
+ * An assignment which only renames a type with an open type member directly
+ * in it (TS ::= Param{{Set}}, Msg2 ::= Msg): the walk names the type itself
+ * after the object set, and C has `typedef Set_t TS_t;` and asn_DEF_TS. Go
+ * declares `type TS Set`, with entry points where TS is a PDU, as it does
+ * for TT ::= Param{INTEGER}. The name is added after all others are fixed,
+ * and only where it takes nothing away: a module which generates a package
+ * without it still does.
+ * ------------------------------------------------------------------------- */
+static struct spec_alias {
+    const asn1p_expr_t *expr;
+    const char *module;
+    char *path, *cid, *go, *target_cid;
+} *g_sa;
+static int g_sa_n, g_sa_cap;
+
+void
+go_spec_alias_note(const asn1p_expr_t *expr, const char *module,
+                   const char *path, const char *cid, const char *go,
+                   const char *target_cid) {
+    if(g_sa_n == g_sa_cap) {
+        int nc = g_sa_cap ? g_sa_cap * 2 : 16;
+        void *np = realloc(g_sa, (size_t)nc * sizeof *g_sa);
+        if(!np) abort();
+        g_sa = np; g_sa_cap = nc;
+    }
+    struct spec_alias *a = &g_sa[g_sa_n++];
+    a->expr = expr;
+    a->module = module;
+    a->path = strdup(path);
+    a->cid = strdup(cid);
+    a->go = strdup(go);
+    a->target_cid = strdup(target_cid);
+}
+
+/* The package-level name a + b + c of the module is taken */
+static int
+sa_taken(const struct name_bag *b, const char *module,
+         const char *a, const char *b2, const char *c) {
+    size_t la = strlen(a), lb = strlen(b2);
+    for(int i = 0; i < b->n_rows; i++) {
+        const struct name_row *r = &b->rows[i];
+        if(go_kind_is_package_scoped(r->kind) && r->goName && r->module
+           && !strcmp(r->module, module) && !strncmp(r->goName, a, la)
+           && !strncmp(r->goName + la, b2, lb)
+           && !strcmp(r->goName + la + lb, c))
+            return 1;
+    }
+    return 0;
+}
+
+/* The package of module `from` imports, or imports through others, that of
+ * module `to`: by the qualified type names of the rows */
+static int
+sa_reaches(const struct name_bag *b, const char *from, const char *to) {
+    const char **seen = malloc(((size_t)b->n_rows + 1) * sizeof *seen);
+    int n = 0, found = 0;
+    char *topkg = go_module_pkg_name(to);
+    size_t len = strlen(topkg);
+    if(!seen) abort();
+    seen[n++] = from;
+    for(int q = 0; q < n && !found; q++) {
+        for(int i = 0; i < b->n_rows && !found; i++) {
+            const struct name_row *r = &b->rows[i];
+            const char *t[3] = { r->field_type, r->alias_of, r->slice_elem };
+            if(!r->module || strcmp(r->module, seen[q])) continue;
+            for(int k = 0; k < 3; k++) {
+                const char *p = t[k], *dot;
+                if(!p || !(dot = strchr(p, '.'))) continue;
+                while(*p == '*' || *p == '[' || *p == ']') p++;
+                if((size_t)(dot - p) == len && !strncmp(p, topkg, len)) {
+                    found = 1;
+                    break;
+                }
+                for(int j = 0; j < b->n_rows; j++) {
+                    const char *m = b->rows[j].module;
+                    int s, known = 0;
+                    if(!m) continue;
+                    for(s = 0; s < n && !known; s++)
+                        known = !strcmp(seen[s], m);
+                    if(known) continue;
+                    char *pkg = go_module_pkg_name(m);
+                    if(strlen(pkg) == (size_t)(dot - p)
+                       && !strncmp(p, pkg, (size_t)(dot - p)))
+                        seen[n++] = m;
+                    free(pkg);
+                }
+            }
+        }
+    }
+    free(topkg);
+    free(seen);
+    return found;
+}
+
+void
+go_spec_alias_add(struct name_bag *b) {
+    static const char *const codec[] = { "", "UPER", "JER" };
+    for(int n = 0; n < g_sa_n; n++) {
+        struct spec_alias *a = &g_sa[n];
+        const struct name_row *t = NULL;
+        for(int i = 0; i < b->n_rows && !t; i++)
+            if(b->rows[i].kind == GK_SPEC_KEY && b->rows[i].rawCid
+               && !strcmp(b->rows[i].rawCid, a->target_cid))
+                t = &b->rows[i];
+        if(!t) continue;
+        int pdu = go_pdu_selected(a->expr);
+        int taken = sa_taken(b, a->module, "", "", a->go);
+        /* New<T> of another type; a field of the struct against a method;
+         * Decode<T> and Decode<Codec><T> against the other names */
+        if(!strncmp(a->go, "New", 3))
+            taken |= sa_taken(b, a->module, "", "", a->go + 3);
+        for(int v = 0; pdu && v < 3; v++) {
+            size_t l = strlen(codec[v]);
+            taken |= sa_taken(b, a->module, "Decode", codec[v], a->go);
+            if(l) {
+                taken |= sa_taken(b, a->module, "", codec[v], a->go);
+                if(!strncmp(a->go, codec[v], l))
+                    taken |= sa_taken(b, a->module, "", "", a->go + l);
+            }
+            for(int i = 0; i < b->n_rows; i++) {
+                const struct name_row *f = &b->rows[i];
+                if(f->kind == GK_FIELD && f->sf_owner && f->goName && f->module
+                   && !strcmp(f->module, t->module)
+                   && !strcmp(f->sf_owner, t->goName)
+                   && !strncmp(f->goName, "Encode", 6)
+                   && !strcmp(f->goName + 6, codec[v]))
+                    taken = 1;
+            }
+        }
+        if(taken) continue;
+        char *under;
+        if(strcmp(t->module, a->module)) {
+            if(sa_reaches(b, t->module, a->module)) continue;
+            under = go_module_pkg_name(t->module);
+            under = go_str_append(under, ".");
+            under = go_str_append(under, t->goName);
+        } else {
+            under = strdup(t->goName);
+        }
+        go_emit_name(b, a->module, strdup(a->path), GK_TYPE, strdup(a->cid),
+                     strdup(a->go));
+        b->rows[b->n_rows - 1].alias_of = under;
+        if(pdu)
+            go_pdu_record_alias(a->expr, a->cid, a->target_cid, a->go,
+                                a->module);
+    }
+}
+
 /* Forget what the first walk left (statics of the name pass). */
 void
 go_home_pass_reset(void) {
+    for(int i = 0; i < g_sa_n; i++) {
+        free(g_sa[i].path); free(g_sa[i].cid);
+        free(g_sa[i].go); free(g_sa[i].target_cid);
+    }
+    g_sa_n = 0;
     byname_rows = -1;
     byname_bag = NULL;
     go_clash_reset();

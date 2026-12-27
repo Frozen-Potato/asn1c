@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <stdarg.h>
 
 #include "asn1c_internal.h"     /* arg_t (required before asn1c_misc.h) */
@@ -28,6 +29,7 @@
 
 #include "go_conv.h"
 #include "go_conv_internal.h"
+#include "go_strmap.h"
 
 /* The IR label/token accessors (go_flat.c; the same void* surface the other
  * conv TUs use). */
@@ -95,9 +97,15 @@ go_cstrdup(const char *s) {
 /* Strip the run prefix off cid (returns a pointer INTO the argument). */
 static const char *
 cid_strip(const char *cid) {
-    const char *pfx = asn1c_prefix();
-    if(pfx && *pfx && cid && strncmp(cid, pfx, strlen(pfx)) == 0)
-        return cid + strlen(pfx);
+    /* asked for once: asn1c_prefix() reads the environment each time */
+    static const char *pfx;
+    static size_t pl;
+    if(!pfx) {
+        pfx = asn1c_prefix();
+        pl = strlen(pfx);
+    }
+    if(pl && cid && strncmp(cid, pfx, pl) == 0)
+        return cid + pl;
     return cid;
 }
 
@@ -194,14 +202,36 @@ go_conv_wide_unsigned(void *t) {
                       || strcmp(prim, "int32_t") == 0));
 }
 
+/* "<node>\001<alt>" of the first g_nullalts_indexed NULL alternatives */
+static gsmap g_nullalt_ix;
+static int g_nullalts_indexed;
+
 int
 go_conv_is_null_alt(const char *node_cid, const char *alt_token) {
     if(!node_cid || !alt_token) return 0;
-    for(int i = 0; i < g_go_conv_n_nullalts; i++)
-        if(go_conv_cid_eq(g_go_conv_nullalts[i].node_cid, node_cid)
-           && strcmp(g_go_conv_nullalts[i].alt_token, alt_token) == 0)
-            return 1;
-    return 0;
+    while(g_nullalts_indexed < g_go_conv_n_nullalts) {
+        const conv_null_alt *a = &g_go_conv_nullalts[g_nullalts_indexed];
+        char *k = go_cfmt("%s\001%s", cid_strip(a->node_cid), a->alt_token);
+        int ok = gsmap_put_first(&g_nullalt_ix, k, 0);
+        free(k);
+        if(!ok) { conv_failed_set(); return 0; }
+        g_nullalts_indexed++;
+    }
+    char *k = go_cfmt("%s\001%s", cid_strip(node_cid), alt_token);
+    int v, found = gsmap_get(&g_nullalt_ix, k, &v);
+    free(k);
+    return found;
+}
+
+/* The part of a compound C name ("T__m") that stands for the member whose
+ * C token is `member`: a member named as a C keyword is upper-cased where it
+ * is declared ("Struct"), not inside a compound name ("T__struct"). No ASN.1
+ * identifier starts with an upper-case letter. */
+char *
+go_conv_cid_part(const char *member) {
+    char *r = go_cstrdup(member);
+    if(r) r[0] = (char)tolower((unsigned char)r[0]);
+    return r;
 }
 
 int
@@ -326,7 +356,9 @@ go_conv_cross_rename(char *s, const char *spec_cid, const char *tb) {
     for(int i = 0; i < g_conv_n_cross; i++) {
         if(!go_conv_cid_eq(g_conv_cross[i].spec_cid, spec_cid)) continue;
         char *from = go_cfmt("%s__value", tb);
-        char *to = go_cfmt("%s__%s", tb, g_conv_cross[i].member);
+        char *part = go_conv_cid_part(g_conv_cross[i].member);
+        char *to = go_cfmt("%s__%s", tb, part);
+        free(part);
         s = go_conv_replace_all(s, from, to);
         free(from); free(to);
         break;
@@ -581,6 +613,8 @@ void
 go_conv_reset(void) {
     g_go_conv_n_iocs = 0;
     g_go_conv_n_nullalts = 0;
+    gsmap_free(&g_nullalt_ix);
+    g_nullalts_indexed = 0;
     g_go_conv_n_pdus = 0;
     g_conv_n_wides = 0;
     g_conv_n_cross = 0;
