@@ -63,6 +63,25 @@ typedef struct asn_ioc_key_s {
     size_t column;
 } asn_ioc_key_t;
 
+/*
+ * A component or type with several table constraints (X.682 10.21) has as its
+ * ioc_key the `none` of this: a key without a set.
+ */
+typedef struct asn_table_key_s {
+    asn_ioc_key_t none;                          /* { 0, 0 } */
+    const asn_ioc_key_t *draw;                   /* The key to draw from, or 0 */
+    const struct asn_table_check_s *checks;      /* What else has to hold */
+    const asn_ioc_key_t *first; /* Of the first set, when draw is not */
+} asn_table_key_t;
+
+/* The key to draw a value from, and the further checks, of an ioc_key */
+#define asn_draw_key(k)                                              \
+    ((k) && !(k)->set ? ((const asn_table_key_t *)(const void *)(k))->draw \
+                      : (k))
+#define asn_table_checks(k)                                            \
+    ((k) && !(k)->set ? ((const asn_table_key_t *)(const void *)(k))->checks \
+                      : 0)
+
 
 #ifdef __cplusplus
 }

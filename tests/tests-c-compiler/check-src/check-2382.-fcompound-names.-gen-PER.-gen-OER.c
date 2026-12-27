@@ -18,10 +18,10 @@
 #include <C.h>
 
 static void
-is(const asn_TYPE_descriptor_t *td, long value,
+is(const asn_TYPE_descriptor_t *td, asn_int_t value,
    enum asn_transfer_syntax ats, const uint8_t *want, size_t size) {
 	uint8_t buf[16];
-	long *back = 0;
+	asn_int_t *back = 0;
 	INTEGER_t wide;
 	const void *st = &value;
 	asn_enc_rval_t er;
@@ -30,7 +30,7 @@ is(const asn_TYPE_descriptor_t *td, long value,
 	er = asn_encode_to_buffer(0, ats, td, st, buf, sizeof(buf));
 	if(er.encoded != (ssize_t)size || memcmp(buf, want, size)) {
 		ssize_t i;
-		fprintf(stderr, "%s %ld:", td->name, value);
+		fprintf(stderr, "%s %ld:", td->name, (long)value);
 		for(i = 0; i < er.encoded; i++)
 			fprintf(stderr, " %02x", buf[i]);
 		fprintf(stderr, "\n");
@@ -43,7 +43,7 @@ is(const asn_TYPE_descriptor_t *td, long value,
 }
 
 static int
-valid(const asn_TYPE_descriptor_t *td, long value) {
+valid(const asn_TYPE_descriptor_t *td, asn_int_t value) {
 	return asn_check_constraints(td, &value, 0, 0) == 0;
 }
 

@@ -607,11 +607,11 @@ asn_random_fill_open_ok(asn_random_fill_ctx_t *ctx,
 }
 
 static asn_random_fill_result_t
-asn__rfill_once(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
+asn__rfill_keyed(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
                 void **sptr, const asn_encoding_constraints_t *constr,
                 size_t max_length) {
     asn_encoding_constraints_t merged;
-    const asn_ioc_key_t *key = constr ? constr->ioc_key : 0;
+    const asn_ioc_key_t *key = constr ? asn_draw_key(constr->ioc_key) : 0;
     asn_random_fill_result_t res;
     size_t row, nrows = 0, pick;
     const asn_ioc_cell_t *chosen = 0;
@@ -621,7 +621,7 @@ asn__rfill_once(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         res.length = 0;
         return res;
     }
-    if(!key) key = td->encoding_constraints.ioc_key;
+    if(!key) key = asn_draw_key(td->encoding_constraints.ioc_key);
     constr = asn_random_fill_constraints(td, constr, &merged);
     res = asn__rfill_call(ctx, td, sptr, constr, max_length);
     if(!key || !key->set || res.code != ARFILL_OK || !*sptr) return res;
@@ -651,6 +651,33 @@ asn__rfill_once(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
     /* Not a value this can set: a plain random value again */
     ASN_STRUCT_RESET(*td, *sptr);
     return asn__rfill_call(ctx, td, sptr, constr, max_length);
+}
+
+/*
+ * A value field with several table constraints (X.682 10.21) is drawn from
+ * the object set of one of them: again, when it is not in the others. The
+ * last one stays when no draw is in all.
+ */
+static asn_random_fill_result_t
+asn__rfill_once(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
+                void **sptr, const asn_encoding_constraints_t *constr,
+                size_t max_length) {
+    asn_constr_check_f *check =
+        (constr && constr->general_constraints)
+            ? constr->general_constraints
+            : td->encoding_constraints.general_constraints;
+    int several = (constr && asn_table_checks(constr->ioc_key))
+                  || asn_table_checks(td->encoding_constraints.ioc_key);
+    asn_random_fill_result_t res =
+        asn__rfill_keyed(ctx, td, sptr, constr, max_length);
+    int tries;
+
+    for(tries = 0; several && check && tries < 64 && res.code == ARFILL_OK
+                   && *sptr && check(td, *sptr, 0, 0); tries++) {
+        ASN_STRUCT_RESET(*td, *sptr);
+        res = asn__rfill_keyed(ctx, td, sptr, constr, max_length);
+    }
+    return res;
 }
 
 /*

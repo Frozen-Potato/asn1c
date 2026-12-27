@@ -1,0 +1,45 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2390
+
+-- A component relation on a defined type of a fixed type value field, which
+-- has a simple table constraint of its own: the value must satisfy both
+-- (X.680 49.1, X.682 10.13 to 10.21; KNOWN-ISSUES row 850).
+
+ModuleRelationOnValueType
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2390 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &n INTEGER, &s IA5String }
+		WITH SYNTAX { ID &id N &n S &s }
+
+	Set CL ::= { {ID 1 N 10 S "a"} | {ID 2 N 20 S "b"} }
+	SetExt CL ::= { {ID 1 N 10 S "a"} | {ID 2 N 20 S "b"}, ... }
+
+	Nv ::= CL.&n ({Set})
+	Chain ::= Nv
+	Str ::= CL.&s ({Set})
+	Nx ::= CL.&n ({SetExt})
+
+	A ::= SEQUENCE { id CL.&id ({Set}), n Nv ({Set}{@id}) }
+	-- both constraints written at the component
+	B ::= SEQUENCE { id CL.&id ({Set}), n CL.&n ({Set})({Set}{@id}) }
+	-- the identifier follows, two names deep, OPTIONAL
+	C ::= SEQUENCE { n Chain ({Set}{@id}) OPTIONAL, id CL.&id ({Set}) }
+	D ::= SEQUENCE { id CL.&id ({Set}), s Str ({Set}{@id}) }
+	-- an identifier unknown to an extensible set is no error (X.681 12.9)
+	E ::= SEQUENCE { id CL.&id ({SetExt}), n Nx ({SetExt}{@id}) }
+	F ::= SEQUENCE { id CL.&id ({Set}), ..., [[ n Nv ({Set}{@id}) ]] }
+	G ::= SET { id CL.&id ({Set}), n [5] Nv ({Set}{@id}) }
+	-- an absent referenced component (X.682 10.17, 10.18)
+	H ::= SEQUENCE {
+		id CL.&id ({Set}) OPTIONAL,
+		n Nv ({Set}{@id}) OPTIONAL
+	}
+
+END

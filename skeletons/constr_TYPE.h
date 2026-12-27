@@ -233,6 +233,25 @@ typedef asn_type_selector_result_t(asn_type_selector_f)(
     const void *parent_structure_ptr);
 
 /*
+ * A further table constraint of a component: the list of a component ends
+ * with an entry of zeros. It has a component relation constraint (selector),
+ * and for an open type `allowed`: a table of `alternatives` lines, one for each
+ * alternative of the open type, of `rows` entries, one for each row of the
+ * object set which has a type and which the selector can select (one entry
+ * without a selector: a simple table constraint). 0: a value of this
+ * alternative is refused. `key`: of a relation of a value field, the column of
+ * the values which it selects from, for random filling. A further simple table
+ * constraint of a value field is part of general_constraints.
+ */
+typedef struct asn_table_check_s {
+    asn_type_selector_f *selector;
+    const unsigned char *allowed;
+    unsigned alternatives;
+    unsigned rows;
+    const struct asn_ioc_key_s *key;
+} asn_table_check_t;
+
+/*
  * Generalized functions for dealing with the speciic type.
  * May be directly invoked by applications.
  */

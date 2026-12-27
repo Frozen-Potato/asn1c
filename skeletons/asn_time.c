@@ -2,6 +2,7 @@
  * See asn_time.h.
  * Redistribution and modifications are permitted subject to BSD license.
  */
+#include <asn_ioc.h>
 #include <asn_internal.h>
 #include <asn_codecs_prim.h>
 #include <asn_time.h>
@@ -399,7 +400,9 @@ asn_time_random_fill(asn_time_kind_e kind, const asn_TYPE_descriptor_t *td,
         constraints = &td->encoding_constraints;
     check = constraints->general_constraints;
     /* An identifier of an object set: the column is drawn from next */
-    if(constraints->ioc_key || td->encoding_constraints.ioc_key) check = 0;
+    if(asn_draw_key(constraints->ioc_key)
+       || asn_draw_key(td->encoding_constraints.ioc_key))
+        check = 0;
 
     memset(&st, 0, sizeof(st));
     st.buf = (uint8_t *)text;

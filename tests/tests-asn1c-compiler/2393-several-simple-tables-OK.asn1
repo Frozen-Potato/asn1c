@@ -1,0 +1,39 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2393
+
+-- Several simple table constraints written one after another: the value
+-- must satisfy all of them (X.680 49.1, X.682 10.6, 10.21 "one or more",
+-- A.3 for INSTANCE OF).
+
+ModuleSeveralTables
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2393 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &n INTEGER }
+		WITH SYNTAX { ID &id N &n }
+
+	S1 CL ::= { {ID 1 N 10} | {ID 2 N 20} }
+	S2 CL ::= { {ID 2 N 20} | {ID 3 N 30} }
+	S3Ext CL ::= { {ID 9 N 90}, ... }
+
+	A ::= SEQUENCE { n CL.&n ({S1})({S2}) }
+	B ::= SEQUENCE { id CL.&id ({S1})({S2}) }
+	F ::= CL.&n ({S1})({S2})
+	G ::= SEQUENCE OF CL.&n ({S1})({S2})
+	H ::= CHOICE { a CL.&n ({S1})({S2}), b BOOLEAN }
+	-- an extensible set does not limit the values (X.681 12.9)
+	X ::= SEQUENCE { n CL.&n ({S3Ext})({S2}) }
+
+	T1 TYPE-IDENTIFIER ::= { {BOOLEAN IDENTIFIED BY {1 2 1}}
+		| {INTEGER IDENTIFIED BY {1 2 2}} }
+	T2 TYPE-IDENTIFIER ::= { {INTEGER IDENTIFIED BY {1 2 2}}
+		| {NULL IDENTIFIED BY {1 2 3}} }
+	I ::= SEQUENCE { x INSTANCE OF TYPE-IDENTIFIER ({T1})({T2}) }
+
+END

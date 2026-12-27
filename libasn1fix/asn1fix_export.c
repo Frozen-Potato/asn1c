@@ -159,6 +159,28 @@ asn1f_find_ancestor_type_with_PER_constraint_ex(asn1p_t *asn, asn1p_expr_t *expr
 }
 
 int
+asn1f_ioc_values_same_ex(asn1p_t *asn, asn1p_module_t *mod,
+        asn1p_expr_t *field, asn1p_expr_t *a, asn1p_expr_t *b) {
+	arg_t arg;
+	int same;
+
+	memset(&arg, 0, sizeof(arg));
+
+	arg.asn = asn;
+	arg.mod = mod;
+	arg.expr = field;
+	arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
+	arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
+
+	arg.ns = asn1_namespace_new_from_module(mod, 1);
+	if(!arg.ns) return 0;
+
+	same = asn1f_unique_values_same(&arg, field, a, b);
+	asn1_namespace_free(arg.ns);
+	return same;
+}
+
+int
 asn1f_fix_dereference_values_ex(asn1p_t *asn, asn1p_module_t *mod,
         asn1p_expr_t *expr) {
 	arg_t arg;

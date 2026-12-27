@@ -4,6 +4,7 @@
  */
 #include <asn_internal.h>
 #include <OPEN_TYPE.h>
+#include <asn_ioc.h>
 #include <constr_CHOICE.h>
 #include <constr_SEQUENCE.h>
 #include <per_opentype.h>
@@ -608,11 +609,71 @@ OPEN_TYPE_xer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
 }
 
 int
+OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
+                       const asn_TYPE_member_t *elm, const void *memb_ptr,
+                       asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+    const asn_table_check_t *tc =
+        asn_table_checks(elm->encoding_constraints.ioc_key);
+
+    if(!tc) return 0;
+    for(; tc->selector || tc->allowed; tc++) {
+        asn_type_selector_result_t selected;
+        const asn_TYPE_descriptor_t *vtd;
+        unsigned alt = tc->allowed
+                           ? CHOICE_variant_get_presence(elm->type, memb_ptr)
+                           : 0;
+        unsigned row = 0;
+
+        if(tc->selector) {
+            if(!holder) continue;
+            selected = tc->selector(td, holder);
+            if(selected.id_absent) {
+                /* X.682 10.18 */
+                ASN__CTFAIL(app_key, td, memb_ptr,
+                    "%s: component relation constraint failed, %s is present "
+                    "and the component it refers to is absent (%s:%d)",
+                    td->name, elm->name, __FILE__, __LINE__);
+                return -1;
+            }
+            row = selected.presence_index;
+        }
+        if(tc->allowed) {
+            /* what is not known (no row, the unknown alternative) cannot
+             * be compared */
+            if(!tc->selector) row = 1;
+            if(!alt || alt > tc->alternatives || !row || row > tc->rows
+               || tc->allowed[(alt - 1) * tc->rows + row - 1])
+                continue;
+        } else {
+            vtd = selected.type_descriptor;
+            if(!vtd || !selected.value_sptr)
+                continue;
+            if(selected.value_cmp) {
+                if(selected.value_cmp(vtd, memb_ptr, selected.value_sptr) == 0)
+                    continue;
+            } else if(!vtd->op->compare_struct
+                      || vtd->op->compare_struct(vtd, memb_ptr,
+                                                 selected.value_sptr) == 0) {
+                continue;
+            }
+        }
+        ASN__CTFAIL(app_key, td, memb_ptr,
+            "%s: table constraint failed, %s does not satisfy all the table "
+            "constraints of the component (%s:%d)",
+            td->name, elm->name, __FILE__, __LINE__);
+        return -1;
+    }
+    return 0;
+}
+
+int
 OPEN_TYPE_check_elem(const asn_TYPE_descriptor_t *td, const void *outer,
                      const asn_TYPE_member_t *elm, const void *elem,
                      asn_app_constraint_failed_f *ctfailcb, void *app_key) {
     asn_type_selector_result_t selected;
 
+    if(OPEN_TYPE_check_tables(td, outer, elm, elem, ctfailcb, app_key))
+        return -1;
     if(!outer || !elm->type_selector || !(elm->flags & ATF_OPEN_TYPE))
         return 0;
     selected = elm->type_selector(td, outer);

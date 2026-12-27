@@ -5,6 +5,7 @@
  */
 #include <asn_internal.h>
 #include <constr_SEQUENCE.h>
+#include <asn_ioc.h>
 #include <OPEN_TYPE.h>
 #include <constr_CHOICE.h>
 #include <per_opentype.h>
@@ -2183,6 +2184,8 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
     asn_type_selector_result_t selected;
     const asn_TYPE_descriptor_t *vtd;
 
+    if(OPEN_TYPE_check_tables(td, sptr, elm, memb_ptr, ctfailcb, app_key))
+        return -1;
     if(!elm->type_selector)
         return 0;
     selected = elm->type_selector(td, sptr);
@@ -2192,7 +2195,8 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
         ASN__CTFAIL(app_key, td, sptr,
             "%s: component relation constraint failed, %s is present and "
             "the component it refers to is absent (%s:%d)",
-            td->name, elm->name, __FILE__, __LINE__);
+            td->name, *elm->name ? elm->name : "an element", __FILE__,
+            __LINE__);
         return -1;
     }
     if(elm->flags & ATF_OPEN_TYPE) {
@@ -2238,7 +2242,7 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
     ASN__CTFAIL(app_key, td, sptr,
         "%s: component relation constraint failed, %s is not the value of the "
         "object selected by the referenced component (%s:%d)",
-        td->name, elm->name, __FILE__, __LINE__);
+        td->name, *elm->name ? elm->name : "an element", __FILE__, __LINE__);
     return -1;
 }
 
@@ -3902,7 +3906,7 @@ SEQUENCE_open_fill(asn_random_fill_ctx_t *ctx,
 static int
 SEQUENCE__fill_rel_value(const asn_TYPE_member_t *elm) {
     return elm->type_selector && !(elm->flags & ATF_OPEN_TYPE)
-           && elm->encoding_constraints.ioc_key;
+           && asn_draw_key(elm->encoding_constraints.ioc_key);
 }
 
 /*
@@ -4015,7 +4019,7 @@ SEQUENCE__rel_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
     if(res.code != ARFILL_OK) return 0;
     if(sel.type_descriptor && sel.value_sptr && *memb_ptr2) {
         if(asn_random_fill_cell(elm->type, *memb_ptr2,
-                                elm->encoding_constraints.ioc_key,
+                                asn_draw_key(elm->encoding_constraints.ioc_key),
                                 sel.value_sptr)) {
             /* Not a value that can be set: a plain random value again */
             ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
@@ -4026,6 +4030,51 @@ SEQUENCE__rel_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         }
     }
     return 1;
+}
+
+/*
+ * Whether a component relation selects what the member may be: its own, or
+ * one of its further table constraints. Its holder is then known to it.
+ */
+int
+SEQUENCE_has_selector(const asn_TYPE_member_t *elm) {
+    const asn_table_check_t *tc =
+        asn_table_checks(elm->encoding_constraints.ioc_key);
+
+    if(elm->type_selector) return 1;
+    for(; tc && (tc->selector || tc->allowed); tc++)
+        if(tc->selector) return 1;
+    return 0;
+}
+
+/*
+ * Give value, a random value of the alternative or element elm which is a
+ * value field with a component relation, the value of the row selected in
+ * holder. Returns -1 when the component it refers to is absent, else 0.
+ */
+int
+SEQUENCE_rel_value_set(const asn_TYPE_descriptor_t *td, const void *holder,
+                       const asn_TYPE_member_t *elm, void *value) {
+    const asn_table_check_t *tc =
+        asn_table_checks(elm->encoding_constraints.ioc_key);
+    /* a defined type of the field keeps its own column to draw from */
+    const asn_ioc_key_t *key = asn_draw_key(elm->encoding_constraints.ioc_key);
+    asn_type_selector_f *selector = elm->type_selector;
+    asn_type_selector_result_t sel;
+
+    if(!key) key = asn_draw_key(elm->type->encoding_constraints.ioc_key);
+    /* the relation may be one of the further constraints */
+    for(; !selector && tc && (tc->selector || tc->allowed); tc++) {
+        if(tc->allowed) continue;
+        selector = tc->selector;
+        if(tc->key) key = tc->key;
+    }
+    if(!selector) return 0;
+    sel = selector(td, holder);
+    if(sel.id_absent) return -1;
+    if(sel.value_sptr && value && key)
+        (void)asn_random_fill_cell(elm->type, value, key, sel.value_sptr);
+    return 0;
 }
 
 /*
@@ -4058,6 +4107,51 @@ SEQUENCE__fill_ends_version(const asn_TYPE_member_t *elm) {
     return 0;
 }
 
+/*
+ * Whether a component of td, or of a type inside it which looks outside of
+ * itself, has several table constraints.
+ */
+static int
+SEQUENCE__has_table_checks(const asn_TYPE_descriptor_t *td, int depth) {
+    size_t i;
+    for(i = 0; i < td->elements_count; i++) {
+        const asn_TYPE_member_t *elm = &td->elements[i];
+        if(asn_table_checks(elm->encoding_constraints.ioc_key)) return 1;
+        if((elm->flags & (ATF_OUTER_REF | ATF_GROUP_OUTER)) && depth < 8
+           && SEQUENCE__has_table_checks(elm->type, depth + 1))
+            return 1;
+    }
+    return 0;
+}
+
+/*
+ * The value of a component whose further component relation selects one
+ * value (X.682 10.19) is that value.
+ */
+static void
+SEQUENCE__fill_further_values(const asn_TYPE_descriptor_t *td, void *st) {
+    size_t i;
+    for(i = 0; i < td->elements_count; i++) {
+        const asn_TYPE_member_t *elm = &td->elements[i];
+        const asn_table_check_t *tc =
+            asn_table_checks(elm->encoding_constraints.ioc_key);
+        void *memb_ptr;
+
+        if(!tc) continue;
+        memb_ptr = (char *)st + elm->memb_offset;
+        if(elm->flags & ATF_POINTER) memb_ptr = *(void **)memb_ptr;
+        if(!memb_ptr) continue;
+        for(; tc->selector || tc->allowed; tc++) {
+            asn_type_selector_result_t sel;
+            if(!tc->selector || tc->allowed) continue;
+            sel = tc->selector(td, st);
+            if(sel.value_sptr)
+                (void)asn_random_fill_cell(elm->type, memb_ptr, tc->key,
+                                           sel.value_sptr);
+        }
+    }
+}
+
 /* The extension additions are the members [first, end). */
 static asn_random_fill_result_t
 SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
@@ -4071,6 +4165,8 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
     int attempt;
     int attempts = 1;
     size_t ndeferred = 0;
+    int checked = SEQUENCE__has_table_checks(td, 0);
+    int had_value = 0;
 
     for(edx = 0; edx < td->elements_count; edx++)
         if(SEQUENCE__fill_deferred(&td->elements[edx])) {
@@ -4083,6 +4179,9 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
     if(has_open)
         attempts = (max_length == 0 || asn_random_fill_finishing(ctx)) ? 64
                                                                        : 16;
+    /* With several table constraints on a component, the values are drawn
+     * until all hold; the last one stays when none does */
+    if(checked) attempts = 64;
     for(attempt = 0; attempt < attempts; attempt++) {
         int complete = 1;
         size_t ndone = 0;
@@ -4144,7 +4243,7 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                 return tmpres;
             }
         }
-        if(!has_open) break;
+        if(!has_open) goto check;
 
         /*
          * The deferred members, in rounds: one that needs an id (its own
@@ -4216,7 +4315,17 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                     complete = 0;
             }
         }
-        if(complete) break;
+    check:
+        if(complete) {
+            if(!checked) break;
+            SEQUENCE__fill_further_values(td, st);
+            had_value = 1;
+            if(attempt == attempts - 1
+               || !td->encoding_constraints.general_constraints(td, st, 0, 0))
+                break;
+        } else if(had_value && attempt == attempts - 1 && attempts < 192) {
+            attempts += 16;    /* not to fail where a value was made */
+        }
     }
     if(attempt == attempts) return result_failed;
 

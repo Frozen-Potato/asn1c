@@ -663,11 +663,12 @@ CHOICE_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 				memb_ptr = ccopy;
 			}
 			ret = constr ? constr(elm->type, memb_ptr, ctfailcb, app_key) : 0;
-			if(!ret && (elm->flags & ATF_OPEN_TYPE)) {
-				/* An open type: it must be the type the component that
-				 * selects it holds (X.682 10.9, 10.18), found through the
-				 * structure that holds this CHOICE (sptr, or the copy of it
-				 * that has it) */
+			if(!ret) {
+				/* The table constraints: an open type or a value field
+				 * with a component relation must be what the component that
+				 * selects it holds (X.682 10.9, 10.18, 10.19), found
+				 * through the structure that holds this CHOICE (sptr, or
+				 * the copy of it that has it) */
 				ret = SEQUENCE_check_relation(td, sptr, elm, memb_ptr,
 						ctfailcb, app_key);
 			}
@@ -1896,6 +1897,14 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         } else {
             res = SEQUENCE_random_fill_component(
                 ctx, elm, memb_ptr2, st, finish ? 0 : max_length, finish);
+            /* A value field with a component relation: the value of the
+             * row selected (X.682 10.19), no value when the component it
+             * refers to is absent (10.18) */
+            if(res.code == ARFILL_OK
+               && SEQUENCE_rel_value_set(td, st, elm, *memb_ptr2)) {
+                ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
+                res = result_skipped;
+            }
         }
         if(res.code == ARFILL_OK)
             _set_present_idx(st, specs->pres_offset, specs->pres_size,

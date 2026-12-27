@@ -145,6 +145,12 @@ ssize_t SEQUENCE_xer_span(const void *buf, size_t size, int *state);
  * the tag of tag_size bytes at tag_ptr, or -1. */
 ssize_t SEQUENCE_group_component_xer(const asn_TYPE_member_t *group,
                                      const void *tag_ptr, size_t tag_size);
+/* Random filling of a value field with a component relation which is an
+ * alternative of a CHOICE or an element of a list (constr_SEQUENCE.c). */
+int SEQUENCE_rel_value_set(const asn_TYPE_descriptor_t *td, const void *holder,
+                           const asn_TYPE_member_t *elm, void *value);
+/* Whether a component relation of the member elm needs its holder. */
+int SEQUENCE_has_selector(const asn_TYPE_member_t *elm);
 /* The component relation check of member elm (X.682 10.19, 10.20), shared
  * with SET_constraint(). 0 if it holds or cannot be checked. */
 int SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,

@@ -2165,6 +2165,12 @@ _asn1f_unique_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
     return asn1p_expr_compare(a, b) == 0;
 }
 
+int
+asn1f_unique_values_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
+                         asn1p_expr_t *b) {
+    return _asn1f_unique_same(arg, field, a, b);
+}
+
 /*
  * The value of an identifier field in an object: the setting or, when the
  * object omits it, the DEFAULT of the field (X.681 9.7: the value an object

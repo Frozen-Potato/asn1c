@@ -1,0 +1,43 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2396
+
+-- A component relation which names a value field that is not UNIQUE selects
+-- every row with that value, and the constrained value may be that of any of
+-- them (X.682 10.19, 10.20; KNOWN-ISSUES row 876).
+
+ModuleRelationOnNonUniqueField
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2396 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &k INTEGER, &n INTEGER }
+		WITH SYNTAX { ID &id K &k N &n }
+
+	-- two values for K 5, one of them twice
+	Set CL ::= { {ID 1 K 5 N 10} | {ID 2 K 5 N 11} | {ID 3 K 6 N 12}
+		| {ID 4 K 5 N 10} }
+
+
+	P ::= SEQUENCE { k CL.&k ({Set}), n CL.&n ({Set}{@k}) }
+	-- the relation on the identifier and this one: both hold
+	T ::= SEQUENCE {
+		id CL.&id ({Set}), k CL.&k ({Set}),
+		n CL.&n ({Set}{@id})({Set}{@k})
+	}
+	U ::= SEQUENCE {
+		id CL.&id ({Set}), k CL.&k ({Set}),
+		n CL.&n ({Set}{@k})({Set}{@id})
+	}
+	L ::= SEQUENCE {
+		k CL.&k ({Set}), l SEQUENCE OF CL.&n ({Set}{@k}) }
+	C ::= SEQUENCE {
+		k CL.&k ({Set}),
+		c CHOICE { a CL.&n ({Set}{@k}), b BOOLEAN }
+	}
+
+END

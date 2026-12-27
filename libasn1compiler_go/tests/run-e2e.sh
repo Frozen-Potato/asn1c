@@ -1595,6 +1595,30 @@ run_defrel() {
     ) || { echo "run-e2e: defrel: go test failed" >&2; return 1; }
 }
 
+run_tables() {
+    work="$tmp/tb-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 2390-tables (several table constraints on one component) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2390-tables.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: tables: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2390_tables_test.go" "$work/go/moduletables/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: tables: go test failed" >&2; return 1; }
+}
+
 run_mixedbase() {
     work="$tmp/mb-go"
     mkdir -p "$work/c"
@@ -1833,6 +1857,7 @@ run_go_small_shapes
 run_xml_names
 run_defopen
 run_defrel
+run_tables
 run_mixedbase
 run_many_refs_rec
 run_jer_clash

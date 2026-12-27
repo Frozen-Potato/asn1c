@@ -119,4 +119,7 @@ int default_string_width(asn1p_expr_type_e etype);
 uint8_t *default_ucs_convert(asn1p_expr_type_e etype, const asn1p_value_t *v,
                              size_t *outlen, const char **why);
 
+/* Can every value of the table be written? */
+int asn1c_ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct);
+
 #endif	/* ASN1_IOC_H */

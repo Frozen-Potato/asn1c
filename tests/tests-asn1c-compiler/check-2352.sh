@@ -1,8 +1,9 @@
 #!/bin/sh
 
-# Row 836: a table constraint of a set which may not have every type of the set
-# of the component relation is not checked. One warning; none when the sets
-# cannot differ or the first set is extensible.
+# Rows 836, 852: the table constraint of a defined type holds as well as the
+# component relation (X.682 10.21). A list of the types which it allows is made
+# only when it excludes a type of the set of the relation: not when the sets
+# cannot differ or the first set is extensible. No warning.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -29,7 +30,7 @@ END
 EOT
 }
 
-# first set, set of the relation, number of warnings
+# first set, set of the relation, number of lists of allowed types
 n=0
 while read first second want; do
 	n=$((n + 1))
@@ -38,9 +39,10 @@ while read first second want; do
 	(cd "$tmp/$n" && "$asn1c" -S "$skel" -fcompound-names m.asn1) \
 		> "$tmp/$n/log" 2>&1 || {
 		echo "FAIL: $first $second refused"; cat "$tmp/$n/log"; exit 1; }
-	got=$(grep -c 'also limits the types of this open type' "$tmp/$n/log")
+	got=$(grep -c '^static const unsigned char asn_TC_' "$tmp/$n/T.c")
 	[ "$got" = "$want" ] || {
-		echo "FAIL: $first $second: $got warnings, not $want"; fail=1; }
+		echo "FAIL: $first $second: $got lists, not $want"; fail=1; }
+	! grep 'table constraint' "$tmp/$n/log" || fail=1
 done <<EOT
 Narrow Narrow 0
 Wide Narrow 0

@@ -66,6 +66,12 @@ int asn1f_default_charlist_to_string(asn1p_t *asn, struct asn1_namespace_s *ns,
                                      asn1p_module_t *mod, asn1p_expr_t *expr);
 
 /*
+ * Whether two objects give the field the same value.
+ */
+int asn1f_ioc_values_same_ex(asn1p_t *asn, asn1p_module_t *mod,
+	asn1p_expr_t *field, asn1p_expr_t *a, asn1p_expr_t *b);
+
+/*
  * Exportable version of asn1f_fix_dereference_values();
  */
 int asn1f_fix_dereference_values_ex(asn1p_t *asn, asn1p_module_t *mod,

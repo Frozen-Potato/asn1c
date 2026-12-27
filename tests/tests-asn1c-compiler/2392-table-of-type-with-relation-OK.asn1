@@ -1,0 +1,42 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2392
+
+-- A simple table constraint of a defined type and a component relation on
+-- its use, over another set: both hold (X.680 49.1, X.682 10.6, 10.21;
+-- KNOWN-ISSUES row 852).
+
+ModuleTableOfTypeWithRelation
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2392 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &n INTEGER, &Type }
+		WITH SYNTAX { ID &id N &n T &Type }
+
+	S1 CL ::= { {ID 1 N 10 T BOOLEAN} | {ID 2 N 20 T INTEGER (0..10)} }
+	S1Ext CL ::= { {ID 1 N 10 T BOOLEAN}, ... }
+	S2 CL ::= { {ID 2 N 20 T [3] INTEGER (0..100)}
+		| {ID 3 N 30 T UTF8String} | {ID 1 N 10 T BOOLEAN} }
+
+	Val ::= CL.&Type ({S1})
+	Chain ::= Val
+	ValExt ::= CL.&Type ({S1Ext})
+	Nv ::= CL.&n ({S1})
+
+	A ::= SEQUENCE { id CL.&id ({S2}), v Val ({S2}{@id}) }
+	B ::= SEQUENCE { id CL.&id ({S2}), v CL.&Type ({S1})({S2}{@id}) }
+	C ::= SEQUENCE { v Chain ({S2}{@id}) OPTIONAL, id CL.&id ({S2}) }
+	-- an extensible set does not limit the types (X.681 12.9)
+	E ::= SEQUENCE { id CL.&id ({S2}), v ValExt ({S2}{@id}) }
+	L ::= SEQUENCE {
+		id	CL.&id ({S2}),
+		l	SEQUENCE OF Val ({S2}{@id})
+	}
+	N ::= SEQUENCE { id CL.&id ({S2}), n Nv ({S2}{@id}) }
+
+END

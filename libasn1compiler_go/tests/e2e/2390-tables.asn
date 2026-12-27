@@ -1,0 +1,25 @@
+-- Several table constraints on one component: all of them are checked
+-- (X.680 49.1, X.682 10.6, 10.19 to 10.21; KNOWN-ISSUES rows 850 to 852).
+ModuleTables DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &n INTEGER, &Type }
+	WITH SYNTAX { ID &id N &n T &Type }
+S1 CL ::= { {ID 1 N 10 T BOOLEAN} | {ID 2 N 20 T INTEGER} }
+S2 CL ::= { {ID 2 N 20 T INTEGER} | {ID 3 N 30 T IA5String}
+	| {ID 1 N 10 T BOOLEAN} }
+S3 CL ::= { {ID 2 N 20 T INTEGER} | {ID 3 N 30 T IA5String} }
+
+Nv ::= CL.&n ({S1})
+Val ::= CL.&Type ({S1})
+
+TValue ::= SEQUENCE { id CL.&id ({S1}), n Nv ({S1}{@id}) }
+TTwo ::= SEQUENCE {
+	id	CL.&id ({S1}),
+	id2	CL.&id ({S2}),
+	v	CL.&Type ({S1}{@id})({S2}{@id2})
+}
+TDefined ::= SEQUENCE { id CL.&id ({S2}), v Val ({S2}{@id}) }
+TSimple ::= SEQUENCE { n CL.&n ({S1})({S3}) }
+
+END

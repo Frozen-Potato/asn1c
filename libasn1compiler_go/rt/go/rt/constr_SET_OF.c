@@ -1089,6 +1089,14 @@ SET_OF_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			ret = OPEN_TYPE_check_elem(td, SET_OF_outer(td, sptr), elm,
 			                           memb_ptr, ctfailcb, app_key);
 			if(ret) return ret;
+		} else if(SEQUENCE_has_selector(elm)) {
+			/* A value field with a component relation (X.682 10.19) */
+			const void *outer = SET_OF_outer(td, sptr);
+			if(outer) {
+				ret = SEQUENCE_check_relation(td, outer, elm, memb_ptr,
+				                              ctfailcb, app_key);
+				if(ret) return ret;
+			}
 		}
 	}
 
@@ -2005,6 +2013,18 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             if(tmpres.code == ARFILL_SKIPPED && !least) {
                 asn_random_fill_absent(ctx);
                 continue;
+            }
+            /* A value field with a component relation: the value of the row
+             * selected (X.682 10.19), no element when the component it
+             * refers to is absent (10.18) */
+            if(tmpres.code == ARFILL_OK && SEQUENCE_has_selector(elm)) {
+                const void *outer = SET_OF_outer(td, st);
+                if(outer && SEQUENCE_rel_value_set(td, outer, elm, ptr)) {
+                    ASN_STRUCT_FREE(*elm->type, ptr);
+                    ptr = 0;
+                    if(!least) continue;
+                    tmpres = result_failed;
+                }
             }
         }
         if(tmpres.code == ARFILL_OK && ASN_SET_ADD(list, ptr) != 0) {

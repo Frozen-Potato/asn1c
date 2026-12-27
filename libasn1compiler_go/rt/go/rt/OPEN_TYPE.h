@@ -85,6 +85,16 @@ asn_dec_rval_t OPEN_TYPE_xer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
                                       const asn_TYPE_member_t *element,
                                       void **elem, const char *wrapper,
                                       const void *ptr, size_t size);
+/*
+ * The further table constraints of the component elm (memb_ptr), if it has
+ * any (X.682 10.21). `holder` is what the selectors of its component relations
+ * take, NULL when that is not known (they are then not checked).
+ */
+int OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
+                           const asn_TYPE_member_t *elm, const void *memb_ptr,
+                           asn_app_constraint_failed_f *ctfailcb,
+                           void *app_key);
+
 /* The relation check of one element: 0 when it holds or cannot be checked
  * (no outer, an id that selects nothing); -1 when the id is absent
  * (X.682 10.18) or selects another alternative. */

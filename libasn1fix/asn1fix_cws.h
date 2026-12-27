@@ -48,4 +48,8 @@ void asn1f_strip_body_marks(asn1p_t *asn);
 uint8_t *asn1f_template_identifiers(arg_t *arg, asn1p_expr_t *tmpl,
         const char *text, size_t len, asn1p_module_t *there, char **marks);
 
+/* Whether two objects give the field the same value. */
+int asn1f_unique_values_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
+                             asn1p_expr_t *b);
+
 #endif	/* ASN1FIX_CLASS_WITH_SYNTAX_H */

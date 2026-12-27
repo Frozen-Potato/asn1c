@@ -582,6 +582,31 @@
       field of the class (X.681 15.8). Such a constraint is
       not visible to PER and OER, so INTEGER (S.&v) has other octets. It is
       refused when no object of the set has a value (X.681 15.13; row 839).
+    * Fixed: C: a component or type with several table constraints has all of
+      them checked, not only the first one (X.682 10.21, X.680 49.1):
+      two component relations on one member, a component relation on a
+      defined type of a value field, a table constraint of a defined type
+      beside the relation of its use, two simple table constraints
+      (KNOWN-ISSUES rows 850, 851, 852, 872). asn_check_constraints refuses
+      values which it accepted before; asn_random_fill makes values which
+      pass. No encoding changes. Code of modules with one table constraint
+      per component is as before.
+    * Fixed: C: a component relation on a value field is checked in the
+      elements of SEQUENCE OF and SET OF and in CHOICE alternatives too
+      (X.682 10.19, 10.20). asn_check_constraints refuses values which it
+      accepted before. The list structure of SEQUENCE OF Np ({S}{@id}), Np a
+      defined type of the field, has a new member _asn_outer: rebuild with
+      the new header.
+    * Fixed: asn1c, C: with a component relation which names a field that is
+      not UNIQUE, a value field may have the value of any selected object,
+      not only of the first (X.682 10.19). asn1c warns when the selected
+      objects of an open type have different types (KNOWN-ISSUES row 876).
+    * Fixed: asn1c: the C of a CHOICE alternative with a component relation on
+      a defined type of a value field, and of an element or alternative
+      CL.&Type with a table constraint only, did not compile (KNOWN-ISSUES
+      rows 877 and 878).
+      Tests: check-2390 to check-2396, Go e2e 2390.
+    * Tests: check-2382 and check-2384 failed where a long has 32 bits.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

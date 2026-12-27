@@ -249,6 +249,17 @@ static int expr_is_ext_group(const asn1p_expr_t *e);
 static asn1p_expr_t *class_field_own_type(arg_t *arg, asn1p_expr_t *memb);
 static int open_type_alt_defines_names(const asn1p_expr_t *e);
 static int expr_is_link(const asn1p_expr_t *expr);
+/* The selector of a further component relation is being made: its number
+ * (from 1), else 0, and the name it got */
+static int further_selector;
+static char *further_selector_name;
+/* A type is generated from a copy of it, which has no lists of its own */
+static const asn1p_expr_t *tables_clone, *tables_origin;
+#define	FURTHER_MAX	32
+static size_t further_value_sets(arg_t *arg, asn1p_expr_t *expr,
+    asn1p_expr_t **sets, ssize_t *cols);
+static void draw_from_closed_set(arg_t *arg, asn1p_expr_t *expr,
+    asn1c_ioc_table_and_objset_t *tao, ssize_t *column);
 
 #define	C99_MODE	(!(arg->flags & A1C_NO_C99))
 #define	UNNAMED_UNIONS	(arg->flags & A1C_UNNAMED_UNIONS)
@@ -3588,12 +3599,23 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		 */
 		table_check_expr = NULL;
 		table_draw_expr = NULL;
+		tables_clone = NULL;
+		if(!arg->embed && asn1c_further_tables(arg->expr)) {
+			tables_clone = extract;
+			tables_origin = arg->expr;
+		}
 		if(!arg->embed) {
 			asn1c_ioc_table_and_objset_t ttao =
 				member_own_table(arg, arg->expr);
 			ssize_t col = ttao.ioct
 				? member_key_column(arg, arg->expr, &ttao) : -1;
-			const asn1p_constraint_t *crc = col < 0 ? NULL
+			asn1p_expr_t *fsets[FURTHER_MAX];
+			ssize_t fcols[FURTHER_MAX];
+			const asn1p_constraint_t *crc =
+				col < 0 && !(tables_clone
+					&& further_value_sets(arg, extract,
+						fsets, fcols))
+				? NULL
 				: asn1p_get_component_relation_constraint(
 					arg->expr->combined_constraints);
 			ssize_t dcol = ttao.ioct
@@ -3683,6 +3705,7 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		if(pushed) cfc_origin_depth--;
 		table_check_expr = NULL;
 		table_draw_expr = NULL;
+		tables_clone = NULL;
 
 		asn1p_expr_free(extract);
 
@@ -3863,13 +3886,19 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	if(!(arg->flags & A1C_NO_CONSTRAINTS) && expr->combined_constraints) {
 		/* the table check function is the constraint function of the
 		 * descriptor, which calls this one first */
-		int tcheck = (expr == table_check_expr || named_check)
+		/* (no column: an extensible first set, further ones only) */
+		int tcheck = ((expr == table_check_expr
+			       && table_check_column >= 0) || named_check)
 			&& !arg->embed;
 		/* a type defined as the type with the table check (Alias ::=
 		 * Top, maybe with more constraints) is checked against the
 		 * table too: after its own constraints it calls its parent's */
 		int tchain = !tcheck && !arg->embed
 			&& table_check_holder(arg, expr) != NULL;
+		asn1p_expr_t *fsets[FURTHER_MAX];
+		ssize_t fcols[FURTHER_MAX];
+		size_t nfurther = arg->embed ? 0
+			: further_value_sets(arg, expr, fsets, fcols);
 		char *pname;
 		const char *inner_name;
 		int ret_cc;
@@ -3881,12 +3910,14 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		p = pname;
 		/* WITH COMPONENT(S) of this type (X.680 51.8) */
 		inner_name = asn1c_inner_emit(arg, expr, NULL);
-		if(HIDE_INNER_DEFS || tcheck || tchain) OUT("static ");
+		if(HIDE_INNER_DEFS || tcheck || tchain || nfurther)
+			OUT("static ");
 		OUT("int\n");
 		OUT("%s", p);
         /* an inline type's names carry _<index>, -fall-defs-global or not */
         if(arg->embed) OUT("_%d", expr->_type_unique_index);
-		OUT(tcheck || tchain ? "_value_constraint" : "_constraint");
+		OUT(tcheck || tchain || nfurther ? "_value_constraint"
+						 : "_constraint");
 		OUT("(const asn_TYPE_descriptor_t *td, const void *sptr,\n");
 		INDENT(+1);
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {");
@@ -3921,12 +3952,15 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 				free(pname);
 				return -1;
 			}
-			emit_table_key_function(arg, p, "_constraint", -1, vname,
+			emit_table_key_function(arg, p,
+				nfurther ? "_key1_constraint" : "_constraint",
+				nfurther ? -2 : -1, vname,
 				table_check_tao.objset, table_check_column, expr);
 			free(vname);
 		} else if(tchain) {
-			OUT("int\n");
-			OUT("%s_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p);
+			OUT(nfurther ? "static int\n" : "int\n");
+			OUT("%s%s_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
+				p, nfurther ? "_key1" : "");
 			OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
 			INDENT(+1);
 			OUT("if(%s_value_constraint(td, sptr, ctfailcb, app_key))\n", p);
@@ -3937,6 +3971,36 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 			INDENT(-1);
 			OUT("}\n");
 			OUT("\n");
+		}
+		if(nfurther) {
+			/* the further simple table constraints, one after
+			 * the other; the last has the public name */
+			char *base = asn1c_strprintf("%s%s_constraint", p,
+				tcheck || tchain ? "_key1" : "_value");
+			size_t i;
+			for(i = 0; base && i < nfurther; i++) {
+				asn1c_ioc_table_and_objset_t tao = { 0, 0, 0 };
+				char suffix[48];
+				tao.objset = fsets[i];
+				tao.ioct = fsets[i]->ioc_table;
+				if(emit_ioc_table(arg, expr, tao)) {
+					free(base);
+					free(pname);
+					return -1;
+				}
+				REDIR(OT_CODE);
+				if(i + 1 < nfurther)
+					snprintf(suffix, sizeof(suffix),
+						"_key%zu_constraint", i + 2);
+				else
+					strcpy(suffix, "_constraint");
+				emit_table_key_function(arg, p, suffix,
+					i + 1 < nfurther ? -2 : -1, base,
+					fsets[i], fcols[i], expr);
+				free(base);
+				base = asn1c_strprintf("%s%s", p, suffix);
+			}
+			free(base);
 		}
 		free(pname);
 	}
@@ -12486,17 +12550,22 @@ find_component_or_group(asn1p_expr_t *e, const char *name,
  * with a single-column component relation).
  */
 static const char *
-component_relation_at(const asn1p_expr_t *memb) {
-    const asn1p_constraint_t *crc =
-        asn1p_get_component_relation_constraint(memb->combined_constraints);
+relation_at(const asn1p_constraint_t *crc) {
     const asn1p_ref_t *cref;
-    if(!crc) crc = asn1p_get_component_relation_constraint(memb->constraints);
     if(!crc || crc->el_count != 2 || crc->elements[1]->type != ACT_EL_VALUE
        || crc->elements[1]->value->type != ATV_REFERENCED
        || crc->elements[1]->value->value.reference->comp_count != 1)
         return NULL;
     cref = crc->elements[1]->value->value.reference;
     return cref->components[0].name[0] == '@' ? cref->components[0].name : NULL;
+}
+
+static const char *
+component_relation_at(const asn1p_expr_t *memb) {
+    const asn1p_constraint_t *crc =
+        asn1p_get_component_relation_constraint(memb->combined_constraints);
+    if(!crc) crc = asn1p_get_component_relation_constraint(memb->constraints);
+    return relation_at(crc);
 }
 
 static int
@@ -12516,20 +12585,21 @@ open_member_test(const asn1p_expr_t *m) {
            && m->reference->components[1].lex_type == RLT_AmpUppercase;
 }
 
-/*
- * A member typed by a value field (n C.&n({S}{@..id})): its check needs the
- * component of the enclosing type just as an open type does (X.682 10.19).
- */
-static int
-value_member_test(const asn1p_expr_t *m) {
-    return m->meta_type == AMT_TYPEREF && m->expr_type == A1TC_REFERENCE
-           && m->reference && m->reference->comp_count == 2
-           && m->reference->components[1].lex_type == RLT_Amplowercase;
-}
-
 /* Whether some open type or value field member below `e` (through inline
  * types) has `q` among the types between it and the type with its
  * identifier. */
+static int
+relation_links(const asn1p_expr_t *m, const char *at, const asn1p_expr_t *q) {
+    asn1c_at_res_t r;
+    char msg[300];
+    if(at && asn1c_at_resolve(m, at, &r, msg, sizeof(msg)) >= 0 && r.target) {
+        size_t i;
+        for(i = 0; i < r.nlinks; i++)
+            if(r.links[i] == q) return 1;
+    }
+    return 0;
+}
+
 static int
 link_walk(const asn1p_expr_t *e, const asn1p_expr_t *q) {
     const asn1p_expr_t *m;
@@ -12537,16 +12607,17 @@ link_walk(const asn1p_expr_t *e, const asn1p_expr_t *q) {
     if(!TQ_FIRST(&q->members)) return 0;
     TQ_FOR(m, &(e->members), next) {
         if(m->expr_type == A1TC_EXTENSIBLE) continue;
-        if(open_member_test(m) || value_member_test(m)) {
-            const char *at = component_relation_at(m);
-            asn1c_at_res_t r;
-            char msg[300];
-            if(at && asn1c_at_resolve(m, at, &r, msg, sizeof(msg)) >= 0
-               && r.target) {
-                size_t i;
-                for(i = 0; i < r.nlinks; i++)
-                    if(r.links[i] == q) return 1;
-            }
+        const asn1c_tables_t *further = asn1c_further_tables(m);
+        size_t fi;
+        for(fi = 0; further && fi < further->count; fi++)
+            if(relation_links(m, relation_at(further->item[fi].relation), q))
+                return 1;
+        /* (a component relation is on a class field, X.682 10.15, which a
+         * defined type may name) */
+        if(m->meta_type == AMT_TYPEREF && m->expr_type == A1TC_REFERENCE
+           && m->reference) {
+            if(relation_links(m, component_relation_at(m), q))
+                return 1;
         } else if(inline_constructed(m) && link_walk(m, q)) {
             return 1;
         }
@@ -12992,6 +13063,94 @@ objsets_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
     return 1;
 }
 
+/*
+ * The type of a component with a relation is taken from the first row the
+ * referenced value selects. With a field which is not UNIQUE several rows may
+ * be selected and any of their types is permitted (X.682 10.19, 10.20): warn
+ * when two of them differ, the other one is not decoded.
+ */
+static void
+warn_rows_of_other_types(arg_t *arg, const asn1p_expr_t *expr,
+                         const asn1c_ioc_table_and_objset_t *ioc,
+                         ssize_t constraining_column, ssize_t for_column,
+                         int key_is_time) {
+    const asn1p_ioc_table_t *it = ioc->ioct;
+    for(size_t i = 0; i < it->rows; i++) {
+        const struct asn1p_ioc_cell_s *ka =
+            &it->row[i]->column[constraining_column];
+        const struct asn1p_ioc_cell_s *ta = &it->row[i]->column[for_column];
+        if(ka->field->unique) return;
+        if(!ka->value || !ta->value) continue;
+        for(size_t j = i + 1; j < it->rows; j++) {
+            const struct asn1p_ioc_cell_s *kb =
+                &it->row[j]->column[constraining_column];
+            const struct asn1p_ioc_cell_s *tb =
+                &it->row[j]->column[for_column];
+            if(!kb->value || !tb->value
+               /* a time is selected by its text first */
+               || (key_is_time && asn1p_expr_compare(ka->value, kb->value))
+               || !asn1f_ioc_values_same_ex(arg->asn, ioc->objset->module,
+                                            ka->field, ka->value, kb->value)
+               || asn1c_open_type_same(arg->asn, ta->value, tb->value))
+                continue;
+            WARNING("%s at line %d of module %s: %s is not UNIQUE and the "
+                    "object set %s has objects with one value of it and "
+                    "different types; only the type of the first is used "
+                    "(X.682 10.19)",
+                    *expr->Identifier ? expr->Identifier : "A component",
+                    expr->_lineno, ioc->objset->module->ModuleName,
+                    ka->field->Identifier, ioc->objset->Identifier);
+            return;
+        }
+    }
+}
+
+/*
+ * The comparison of the value field member of a component relation whose
+ * referenced field is not UNIQUE (X.682 10.19, 10.20): b is the value of the
+ * first row selected, and the member a may be that of any row with the same
+ * value of the referenced field. 0 when it is.
+ */
+static void
+emit_selector_rows_cmp(arg_t *arg, const char *name,
+                       const asn1c_ioc_table_and_objset_t *ioc,
+                       const char *tsfx, ssize_t constraining_column,
+                       ssize_t for_column, const char *key_cmp,
+                       const char *value_cmp) {
+    OUT("static int\n");
+    OUT("%s(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
+        name);
+    INDENT(+1);
+    OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d%s;\n",
+        MKID(ioc->objset), ioc->objset->_type_unique_index, tsfx);
+    OUT("const asn_ioc_cell_t *first = 0, *cell;\n");
+    OUT("size_t row;\n");
+    OUT("\n");
+    OUT("for(row=0; row < itable->rows_count && !first; row++) {\n");
+    OUT("    cell = &itable->rows[row * itable->columns_count];\n");
+    OUT("    if(cell[%zd].value_sptr == b)\n", for_column);
+    OUT("        first = cell;\n");
+    OUT("}\n");
+    OUT("if(!first) return 1;\n");
+    OUT("for(row=0; row < itable->rows_count; row++) {\n");
+    OUT("    const asn_ioc_cell_t *constraining_cell;\n");
+    OUT("    const asn_ioc_cell_t *type_cell;\n");
+    OUT("    cell = &itable->rows[row * itable->columns_count];\n");
+    OUT("    constraining_cell = &cell[%zd];\n", constraining_column);
+    OUT("    type_cell = &cell[%zd];\n", for_column);
+    OUT("    if(constraining_cell->value_sptr && type_cell->value_sptr\n");
+    OUT("       && %s(constraining_cell->type_descriptor, first[%zd].value_sptr, constraining_cell->value_sptr) == 0\n",
+        key_cmp, constraining_column);
+    OUT("       && %s(td, a, type_cell->value_sptr) == 0)\n",
+        value_cmp ? value_cmp : "td->op->compare_struct");
+    OUT("        return 0;\n");
+    OUT("}\n");
+    OUT("return 1;\n");
+    INDENT(-1);
+    OUT("}\n");
+    OUT("\n");
+}
+
 static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target = arg->target->target;
@@ -13027,6 +13186,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                   "SEQUENCE", expr->_lineno);
             return -1;
         }
+    }
+
+    if(further_selector) {
+        char *n = asn1c_strprintf("%s_c%d", sel_id, further_selector);
+        if(!n) return -1;
+        free(sel_id);
+        sel_id = n;
     }
 
     const asn1p_ref_t *objset_ref =
@@ -13207,7 +13373,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         int has_set = 0;
         const asn1p_expr_t *idset =
             member_table_objset(arg, constraining_memb, &has_set);
-        if(!has_set) {
+        /* (a further relation: judged by further_relation_set()) */
+        if(!has_set && !further_selector) {
             FATAL("The component %s at line %d, referenced by the constraint "
                   "\"@%s\" of %s at line %d, has no table constraint: the "
                   "referenced components shall be constrained by the same "
@@ -13217,7 +13384,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
                   expr->Identifier ? expr->Identifier : "?", expr->_lineno);
             return -1;
         }
-        if(idset && !objsets_same(idset, opt_ioc->objset)) {
+        if(idset && !objsets_same(idset, opt_ioc->objset)
+           && !further_selector) {
             FATAL("The component %s at line %d, referenced by the constraint "
                   "\"@%s\" of %s at line %d, is constrained by the object "
                   "set %s, not by %s: the referenced components shall be "
@@ -13267,7 +13435,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         if(fn) sel_cmp = fn;
     }
     int ot_unknown = (arg->flags & A1C_OPEN_TYPE_UNKNOWN)
-                     && opt_ioc->ioct->extensible;
+                     && opt_ioc->ioct->extensible && !further_selector;
     asn1p_expr_t *cm_term = asn1f_find_terminal_type_ex(arg->asn, arg->ns,
                                                         constraining_memb);
     int cm_is_time = cm_term && (cm_term->expr_type == ASN_BASIC_UTCTime
@@ -13362,6 +13530,10 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             break;
         }
     }
+    if(!value_field && constraining_column >= 0 && for_column >= 0
+       && !real_table_emitting && !further_selector)
+        warn_rows_of_other_types(arg, expr, opt_ioc, constraining_column,
+                                 for_column, cm_is_time);
     if(for_column < 0) {
         FATAL("Can not find referenced object class column %s\n", for_field);
         return -1;
@@ -13380,7 +13552,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     // First check that this is a type.
     // A CHOICE of type is a set of all alternatives type.
     // There is no duplicate.
-    if (!value_field) {
+    if (!value_field && !further_selector) {
       asn1p_ioc_table_t *iocTable = opt_ioc->ioct;
       
       for (int i = 0; i < (iocTable->rows - 1); i++) {
@@ -13598,6 +13770,21 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     } else {
       // Either it is not a variable, or there is no duplicate types.
       REDIR(real_table_emitting ? OT_IGNORE : OT_CODE);
+      /*
+       * A value field selected by a field which is not UNIQUE: several rows
+       * may be selected (X.682 10.19), the member may hold the value of any
+       * of them. The selector gives the first one, with a comparison which
+       * looks at all of them.
+       */
+      char *rows_cmp = NULL;
+      if(value_field && opt_ioc->ioct->rows
+         && !opt_ioc->ioct->row[0]->column[constraining_column].field->unique) {
+        rows_cmp = asn1c_strprintf("select_%s_%s_rows_cmp",
+            c_name(arg).compound_name, sel_id);
+        if(!rows_cmp) return -1;
+        emit_selector_rows_cmp(arg, rows_cmp, opt_ioc, tsfx,
+            constraining_column, for_column, sel_cmp, for_cmp);
+      }
       emit_selector_default_decls(arg, constraining_memb);
       OUT("static asn_type_selector_result_t\n");
       OUT("select_%s_", c_name(arg).compound_name);
@@ -13677,8 +13864,9 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("        result.presence_index = presence_index;\n");
         if(value_field) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
-          if(for_cmp)
-            OUT("        result.value_cmp = %s;\n", for_cmp);
+          if(rows_cmp || for_cmp)
+            OUT("        result.value_cmp = %s;\n",
+                rows_cmp ? rows_cmp : for_cmp);
         }
         OUT("        break;\n");
         OUT("    }\n");
@@ -13688,8 +13876,9 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("        result.presence_index = presence_index;\n");
         if(value_field) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
-          if(for_cmp)
-            OUT("        result.value_cmp = %s;\n", for_cmp);
+          if(rows_cmp || for_cmp)
+            OUT("        result.value_cmp = %s;\n",
+                rows_cmp ? rows_cmp : for_cmp);
         }
         OUT("    }\n");
       } else {
@@ -13698,8 +13887,9 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("        result.presence_index = presence_index;\n");
         if(value_field) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
-          if(for_cmp)
-            OUT("        result.value_cmp = %s;\n", for_cmp);
+          if(rows_cmp || for_cmp)
+            OUT("        result.value_cmp = %s;\n",
+                rows_cmp ? rows_cmp : for_cmp);
         }
         OUT("        break;\n");
         OUT("    }\n");
@@ -13718,10 +13908,17 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       INDENT(-1);
       OUT("}\n");
       OUT("\n");
+      free(rows_cmp);
 
       REDIR(save_target);
       OUT("select_%s_", c_name(arg).compound_name);
       OUT("%s_type", sel_id);
+      if(further_selector) {
+        free(further_selector_name);
+        further_selector_name = asn1c_strprintf("select_%s_%s_type",
+            c_name(arg).compound_name, sel_id);
+        if(!further_selector_name) return -1;
+      }
     }
     
     return 0;
@@ -13848,6 +14045,10 @@ member_own_table(arg_t *arg, asn1p_expr_t *v) {
 	if(!v || v->expr_type == A1TC_EXTENSIBLE || !v->constraints
 	   || v->meta_type != AMT_TYPEREF || v->expr_type != A1TC_REFERENCE)
 		return mtao;
+	/* An open type (CL.&Type ({S})): its type is selected by the holder of
+	 * a component relation; here, without one, it is an ANY */
+	if(open_member_test(v))
+		return mtao;
 	return asn1c_get_ioc_table_for_member(arg, v);
 }
 
@@ -13860,7 +14061,16 @@ emit_member_own_table(arg_t *arg, asn1p_expr_t *v) {
 	asn1c_ioc_table_and_objset_t mtao = member_own_table(arg, v);
 	if(mtao.ioct && (member_draw_column(arg, v, &mtao) >= 0
 			 || member_key_column(arg, v, &mtao) >= 0))
-		return emit_ioc_table(arg, arg->expr, mtao);
+	{
+		/* not the table of a set which random filling does not draw
+		 * from (draw_from_closed_set()) */
+		asn1c_ioc_table_and_objset_t draw = mtao;
+		ssize_t column = member_draw_column(arg, v, &mtao);
+		if(column >= 0 && member_key_column(arg, v, &mtao) < 0)
+			draw_from_closed_set(arg, v, &draw, &column);
+		if(draw.objset == mtao.objset)
+			return emit_ioc_table(arg, arg->expr, mtao);
+	}
 	return 0;
 }
 
@@ -13900,6 +14110,12 @@ table_check_holder(arg_t *arg, asn1p_expr_t *expr) {
 		ttao = member_own_table(&parg, parent);
 		if(ttao.ioct && member_key_column(&parg, parent, &ttao) >= 0)
 			return parent;
+		{
+			asn1p_expr_t *sets[FURTHER_MAX];
+			ssize_t cols[FURTHER_MAX];
+			if(further_value_sets(&parg, parent, sets, cols))
+				return parent;
+		}
 		if(ref->components[ref->comp_count - 1].name[0] == '&')
 			return NULL;
 		expr = parent;
@@ -13977,7 +14193,8 @@ emit_table_key_function(arg_t *arg, const char *name, const char *suffix,
 		OUT("memb_%s%s_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
 			name, suffix, member_index);
 	} else {
-		OUT("int\n");
+		/* -2: one of several of a type */
+		OUT(member_index == -2 ? "static int\n" : "int\n");
 		OUT("%s%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
 			name, suffix);
 	}
@@ -14044,6 +14261,382 @@ member_has_constraints(arg_t *arg, asn1p_expr_t *expr) {
 	return fe && fe->constraints ? 1 : 0;
 }
 
+/* The further table constraints of the component, element or type */
+static const asn1c_tables_t *
+further_tables_of(const asn1p_expr_t *expr) {
+	return asn1c_further_tables(expr == tables_clone ? tables_origin
+							 : expr);
+}
+
+/* The class field which is the type of expr, maybe through defined types */
+static const char *
+table_field_name(arg_t *arg, asn1p_expr_t *expr) {
+	const asn1p_ref_t *ref = expr->reference;
+	if(expr->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count)
+		return NULL;
+	if(ref->comp_count == 2 && ref->components[1].name[0] == '&')
+		return ref->components[1].name;
+	return component_class_value_field(arg, expr);
+}
+
+/*
+ * The object sets of the further simple table constraints of a value field,
+ * each with its column: their checks are part of general_constraints.
+ */
+static size_t
+further_value_sets(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t **sets,
+		   ssize_t *cols) {
+	const asn1c_tables_t *list = further_tables_of(expr);
+	const char *field;
+	size_t i, n = 0;
+
+	if(!list || (arg->flags & A1C_NO_CONSTRAINTS)) return 0;
+	/* (a copy of a type has lost the reference to the field) */
+	field = table_field_name(arg, expr == tables_clone
+		? (asn1p_expr_t *)(uintptr_t)tables_origin : expr);
+	if(!field || field[1] < 'a' || field[1] > 'z') return 0;
+	for(i = 0; i < list->count && n < FURTHER_MAX; i++) {
+		asn1c_ioc_table_and_objset_t tao = { 0, 0, 0 };
+		tao.objset = list->item[i].set;
+		if(!tao.objset) continue;
+		tao.ioct = tao.objset->ioc_table;
+		if(!tao.ioct->rows
+		   || !asn1c_ioc_table_values_supported(arg, tao.ioct)) {
+			static const asn1p_expr_t *warned;
+			if(warned != expr)
+				WARNING("%s at line %d: the object set %s also "
+					"limits its values (X.682 10.21) and "
+					"cannot be checked: a value outside it "
+					"is not refused",
+					expr->Identifier ? expr->Identifier
+							 : "?",
+					expr->_lineno, tao.objset->Identifier);
+			warned = expr;
+			continue;
+		}
+		cols[n] = find_column_index(arg, &tao, field);
+		if(cols[n] < 0) continue;
+		sets[n++] = tao.objset;
+	}
+	return n;
+}
+
+/* Whether one of the table constraints of the component is of the set */
+static int
+has_table_of(arg_t *arg, asn1p_expr_t *memb, const asn1p_expr_t *set) {
+	const asn1c_tables_t *list = further_tables_of(memb);
+	int has_set = 0;
+	const asn1p_expr_t *first = member_table_objset(arg, memb, &has_set);
+	size_t i;
+
+	if(!has_set) return 0;
+	if(!first || objsets_same(first, set)) return 1;
+	for(i = 0; list && i < list->count; i++) {
+		const asn1p_expr_t *s = list->item[i].set;
+		if(s && objsets_same(s, set)) return 1;
+	}
+	return 0;
+}
+
+/*
+ * The object set of a further component relation constraint, NULL when the
+ * relation cannot be checked: it is not one which the first could be
+ * (X.682 10.10, 10.15).
+ */
+static asn1p_expr_t *
+further_relation_set(arg_t *arg, asn1p_expr_t *expr,
+		     const asn1p_constraint_t *crc) {
+	asn1p_expr_t *holder = expr->parent_expr, *set, *m = NULL, *g;
+	const asn1p_ref_t *ref;
+	const char *at = relation_at(crc), *name, *dot, *cfield;
+	asn1c_ioc_table_and_objset_t tao = { 0, 0, 0 };
+	asn1c_at_res_t res;
+	char msg[600];
+	if(holder && (holder->expr_type == ASN_CONSTR_SEQUENCE_OF
+		      || holder->expr_type == ASN_CONSTR_SET_OF))
+		holder = holder->parent_expr;
+	if(!at || !holder) return NULL;
+	ref = asn1c_get_information_object_set_reference_from_constraint(arg,
+									 crc);
+	if(!ref) return NULL;
+	set = WITH_MODULE_NAMESPACE(
+		expr->module, expr_ns,
+		asn1f_lookup_symbol_ex(arg->asn, expr_ns, holder, ref));
+	if(!set || !set->ioc_table || !set->ioc_table->rows
+	   || !asn1c_ioc_table_values_supported(arg, set->ioc_table))
+		return NULL;
+	if(asn1c_at_resolve(expr, at, &res, msg, sizeof(msg)) < 0) return NULL;
+	if(res.target) holder = res.target;
+	name = at_name(at);
+	m = find_component_named(holder, name);
+	TQ_FOR(g, &(holder->members), next) {
+		if(m) break;
+		if(expr_is_ext_group(g)) m = find_component_named(g, name);
+	}
+	for(dot = strchr(name, '.'); m && dot; dot = strchr(dot + 1, '.')) {
+		asn1p_expr_t *cont = asn1c_selector_container(arg, m);
+		asn1p_expr_t *hop;
+		m = cont ? find_component_or_group(cont, dot + 1, &hop) : NULL;
+	}
+	if(!m) return NULL;
+	if(!has_table_of(arg, m, set)) return NULL;
+	cfield = component_class_value_field(arg, m);
+	tao.objset = set;
+	tao.ioct = set->ioc_table;
+	if(!cfield || find_column_index(arg, &tao, cfield) < 0
+	   || !table_field_name(arg, expr)
+	   || find_column_index(arg, &tao, table_field_name(arg, expr)) < 0)
+		return NULL;
+	return set;
+}
+
+/*
+ * Whether a value of the type `a` in one row is one of the type `b` of
+ * another: their values map (X.680 Annex C; tags and constraints do not make
+ * them differ, C.4.2, C.4.3). What cannot be told counts as yes.
+ */
+static int
+table_types_agree(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
+	asn1p_expr_t *ta, *tb;
+	if(asn1c_open_type_same(arg->asn, a, b)) return 1;
+	ta = xd_terminal(arg, a);
+	tb = xd_terminal(arg, b);
+	if(ta && tb && xd_is_group_a(ta->expr_type)
+	   && xd_is_group_a(tb->expr_type))
+		return 1;	/* C.5.2 */
+	return xd_same_type(arg, a, b) != 0;
+}
+
+/*
+ * The table `name` of which types of the column `col` of `set` each
+ * alternative of the open type of `opt_ioc` may be: with one entry per row
+ * which has a type (a further component relation selects one of them), or one
+ * for all of them (a simple table constraint). Returns 0 when nothing is
+ * excluded and `always` is 0, else 1 with the two sizes.
+ */
+static int
+emit_allowed_types(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
+		   size_t own_col, asn1p_expr_t *set, size_t col, int simple,
+		   const char *name, int name_index, size_t number,
+		   size_t *alternatives, size_t *rows) {
+	const asn1p_ioc_table_t *own = opt_ioc->ioct, *t = set->ioc_table;
+	size_t r, q, prev, alts = 0, width = 0;
+	unsigned char *a;
+	int excluded = 0;
+
+	for(q = 0; q < t->rows; q++) {
+		if(t->row[q]->column[col].value)
+			width++;
+		else if(simple)
+			return 0;	/* an object which may have any type */
+	}
+	if(simple) width = 1;
+	if(!own->rows || !width) return 0;
+	a = calloc(own->rows, width);
+	if(!a) return 0;
+	for(r = 0; r < own->rows; r++) {
+		asn1p_expr_t *v = own->row[r]->column[own_col].value;
+		size_t w = 0;
+		if(!v) continue;
+		for(prev = 0; prev < r; prev++) {
+			asn1p_expr_t *p = own->row[prev]->column[own_col].value;
+			if(p && asn1c_open_type_same(arg->asn, p, v)) break;
+		}
+		if(prev < r) continue;	/* one alternative */
+		for(q = 0; q < t->rows; q++) {
+			asn1p_expr_t *u = t->row[q]->column[col].value;
+			int same;
+			if(!u) continue;
+			same = table_types_agree(arg, v, u);
+			if(simple)
+				a[alts * width] |= same;
+			else
+				a[alts * width + w++] = same;
+		}
+		for(q = 0; q < width; q++)
+			if(!a[alts * width + q]) excluded = 1;
+		alts++;
+	}
+	if(!excluded && simple) {
+		free(a);
+		return 0;
+	}
+	OUT("static const unsigned char asn_TC_%s_%d_%zu[] = {\n", name,
+		name_index, number);
+	for(r = 0; r < alts * width; r++) {
+		if(r % width == 0) OUT("\t");
+		OUT("%d%s", a[r], r + 1 < alts * width ? "," : "");
+		if(r % width == width - 1) OUT("\n");
+	}
+	OUT("};\n");
+	free(a);
+	*alternatives = alts;
+	*rows = width;
+	return 1;
+}
+
+/*
+ * The list asn_TC_<name>_<index> of the further table constraints of a
+ * component or element (see asn_table_check_t), which also tells random
+ * filling that it has some. *listed: there is one.
+ */
+static int
+emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
+		  asn1c_ioc_table_and_objset_t *opt_ioc, const char *name,
+		  int name_index, int *listed) {
+	const asn1c_tables_t *list = further_tables_of(expr);
+	asn1p_expr_t *sets[FURTHER_MAX];
+	ssize_t cols[FURTHER_MAX];
+	struct {
+		char *selector;
+		int key;
+		int allowed;
+		size_t number, alternatives, rows;
+	} entry[FURTHER_MAX];
+	int save_target = arg->target->target;
+	int saved_emitting = real_table_emitting;
+	int is_open = is_open_type(arg, expr, opt_ioc);
+	const char *field;
+	ssize_t own_col = -1;
+	size_t i, n = 0;
+	arg_t holder_arg = *arg;
+	int ret = -1;
+
+	*listed = 0;
+	if(arg->flags & A1C_NO_CONSTRAINTS) return 0;
+	if(!list) {
+		/* a set of its own besides that of its type, which both
+		 * their checks know: random filling has to */
+		asn1c_ioc_table_and_objset_t tao = member_own_table(arg, expr);
+		if(!tao.ioct || member_key_column(arg, expr, &tao) < 0
+		   || !named_value_field(arg, expr)
+		   || !table_check_holder(arg, expr))
+			return 0;
+		REDIR(member_table_again ? OT_IGNORE : OT_CODE);
+		OUT("static const asn_table_check_t asn_TC_%s_%d[] = {\n",
+			name, name_index);
+		OUT("\t{ 0, 0, 0, 0, 0 }\n");
+		OUT("};\n");
+		REDIR(save_target);
+		*listed = 1;
+		return 0;
+	}
+	field = table_field_name(arg, expr);
+	if(!field) return 0;
+	if(is_open) {
+		own_col = find_column_index(arg, opt_ioc, field);
+		if(own_col < 0) return 0;
+	} else if(field[1] < 'a' || field[1] > 'z') {
+		return 0;
+	}
+	/* the component which holds the list of an element */
+	if(arg->expr->expr_type == ASN_CONSTR_SEQUENCE_OF
+	   || arg->expr->expr_type == ASN_CONSTR_SET_OF)
+		holder_arg.expr = arg->expr->parent_expr;
+
+	REDIR(member_table_again ? OT_IGNORE : OT_CODE);
+	for(i = 0; i < list->count && n < FURTHER_MAX; i++) {
+		const asn1p_constraint_t *crc = list->item[i].relation;
+		asn1p_expr_t *set = list->item[i].set;
+		asn1c_ioc_table_and_objset_t tao = { 0, 0, 0 };
+		ssize_t col;
+
+		memset(&entry[n], 0, sizeof(entry[n]));
+		entry[n].number = i + 1;
+		if(crc) {
+			if(!holder_arg.expr) continue;
+			set = further_relation_set(&holder_arg, expr, crc);
+			if(!set) {
+				if(!member_table_again)
+					WARNING("%s at line %d: the component "
+						"relation constraint at line "
+						"%d, one more, cannot be "
+						"checked",
+						expr->Identifier
+							? expr->Identifier : "?",
+						expr->_lineno, crc->_lineno);
+				continue;
+			}
+		} else if(!is_open) {
+			continue;
+		}
+		tao.objset = set;
+		tao.ioct = set->ioc_table;
+		col = find_column_index(arg, &tao, field);
+		if(col < 0) continue;
+		if(is_open) {
+			REDIR(member_table_again ? OT_IGNORE : OT_CODE);
+			entry[n].allowed = emit_allowed_types(arg, opt_ioc,
+				own_col, set, col, !crc, name, name_index,
+				i + 1, &entry[n].alternatives, &entry[n].rows);
+			if(!entry[n].allowed && !crc) continue;
+		}
+		/* the column of the values which random filling takes the
+		 * selected one from */
+		if(crc && !is_open) {
+			REDIR(OT_IGNORE);
+			if(emit_ioc_table(arg, holder_arg.expr, tao))
+				goto out;
+			REDIR(member_table_again ? OT_IGNORE : OT_CODE);
+			OUT("static const asn_ioc_key_t asn_TC_%s_%d_%zu_key"
+				" = { asn_IOS_%s_%d%s, %zd };\n",
+				name, name_index, i + 1, MKID(set),
+				set->_type_unique_index,
+				asn1c_ioc_table_suffix(arg, set, col, expr),
+				col);
+			entry[n].key = 1;
+		}
+		if(crc) {
+			asn1p_constraint_t *saved = expr->combined_constraints;
+			int r;
+
+			if(emit_ioc_table(arg, holder_arg.expr, tao)) goto out;
+			REDIR(OT_IGNORE);	/* the name it gives there */
+			expr->combined_constraints =
+				(asn1p_constraint_t *)(uintptr_t)crc;
+			further_selector = (int)i + 1;
+			if(member_table_again) real_table_emitting = 1;
+			r = emit_member_type_selector(arg, expr, &tao);
+			real_table_emitting = saved_emitting;
+			further_selector = 0;
+			expr->combined_constraints = saved;
+			if(r < 0 || !further_selector_name) goto out;
+			entry[n].selector = further_selector_name;
+			further_selector_name = NULL;
+		}
+		n++;
+	}
+	if(n || (!is_open && further_value_sets(arg, expr, sets, cols))) {
+		REDIR(member_table_again ? OT_IGNORE : OT_CODE);
+		OUT("static const asn_table_check_t asn_TC_%s_%d[] = {\n",
+			name, name_index);
+		for(i = 0; i < n; i++) {
+			OUT("\t{ %s, ", entry[i].selector ? entry[i].selector
+							 : "0");
+			if(entry[i].allowed)
+				OUT("asn_TC_%s_%d_%zu, %zu, %zu, ", name,
+					name_index, entry[i].number,
+					entry[i].alternatives, entry[i].rows);
+			else
+				OUT("0, 0, 0, ");
+			if(entry[i].key)
+				OUT("&asn_TC_%s_%d_%zu_key },\n", name,
+					name_index, entry[i].number);
+			else
+				OUT("0 },\n");
+		}
+		OUT("\t{ 0, 0, 0, 0, 0 }\n");
+		OUT("};\n");
+		OUT("\n");
+		*listed = 1;
+	}
+	ret = 0;
+out:
+	for(i = 0; i < n; i++) free(entry[i].selector);
+	REDIR(save_target);
+	return ret;
+}
+
 /*
  * Mark the members of `type` which follow exactly one extension marker, in the
  * order the list has now, and are no root components after the additions (the
@@ -14080,6 +14673,8 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	char inner_buf[120];
 	int ret_cc;
 	int name_index;
+	int listed = 0;
+	size_t nfurther = 0;
 
 	/*
 	 * An open type is selected through the table of the set its own
@@ -14122,6 +14717,19 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 			&& (member_draw_column(arg, expr, key_ioc) >= 0
 			    || member_rel_column(arg, expr, key_ioc) >= 0),
 		memb_name_index(arg, expr), member_table_again);
+
+	{
+		char *tcname = name_copy(member_name_again(arg, expr));
+		asn1p_expr_t *sets[FURTHER_MAX];
+		ssize_t cols[FURTHER_MAX];
+		if(emit_table_checks(arg, expr, opt_ioc, tcname, name_index,
+				     &listed)) {
+			free(tcname);
+			return -1;
+		}
+		free(tcname);
+		nfurther = further_value_sets(arg, expr, sets, cols);
+	}
 
 	OUT("{ ");
 
@@ -14360,10 +14968,14 @@ selector:
 			if(expr->_anonymous_type
 					&& !strcmp(expr->Identifier, "Member"))
 				id = asn1c_type_name(arg, expr, TNF_SAFE);
-			OUT(" memb_%s_%s_%d", id,
-				member_key_column(arg, expr, key_ioc) >= 0
-					? "key" : "constraint",
-				name_index);
+			if(nfurther)
+				OUT(" memb_%s_key%zu_%d", id, nfurther + 1,
+					name_index);
+			else
+				OUT(" memb_%s_%s_%d", id,
+					member_key_column(arg, expr, key_ioc) >= 0
+						? "key" : "constraint",
+					name_index);
 		}
 	} else {
 		OUT("0");
@@ -14381,8 +14993,14 @@ selector:
 	} else {
 		OUT("0");
 	}
-	/* The column random filling draws the value from, when it is a table */
-	if(member_draw_column(arg, expr, key_ioc) >= 0
+	/* The column random filling draws the value from, when it is a table;
+	 * with several table constraints a wrapper of it (asn_table_key_t) */
+	if(listed) {
+		OUT(", ");
+		if(C99_MODE) OUT(".ioc_key = ");
+		OUT("&asn_TK_%s_%d.none", member_name_again(arg, expr),
+			name_index);
+	} else if(member_draw_column(arg, expr, key_ioc) >= 0
 	   || member_rel_column(arg, expr, key_ioc) >= 0) {
 		OUT(", ");
 		if(C99_MODE) OUT(".ioc_key = ");
@@ -14458,20 +15076,60 @@ selector:
 	 * constraints), but the constraint functions are not with
 	 * -fno-constraints */
 	{
+		int first_key = 0;
 		ssize_t draw_column = member_draw_column(arg, expr, key_ioc);
 		if(draw_column < 0)
 			draw_column = member_rel_column(arg, expr, key_ioc);
 		if(draw_column >= 0) {
 			char *kname = name_copy(member_name_again(arg, expr));
+			asn1c_ioc_table_and_objset_t draw_tao = *key_ioc;
+			if(member_rel_column(arg, expr, key_ioc) < 0)
+				draw_from_closed_set(arg, expr, &draw_tao,
+						     &draw_column);
+			if(draw_tao.objset != key_ioc->objset
+			   && emit_ioc_table(arg, arg->expr, draw_tao)) {
+				free(kname);
+				return -1;
+			}
 			REDIR(OT_CODE);
 			const char *tsfx = asn1c_ioc_table_suffix(
-				arg, key_ioc->objset, draw_column, expr);
+				arg, draw_tao.objset, draw_column, expr);
 			OUT("static const asn_ioc_key_t asn_IOK_%s_%d = { asn_IOS_%s_%d%s, %zd };\n",
 				kname, name_index,
-				MKID(key_ioc->objset), key_ioc->objset->_type_unique_index,
+				MKID(draw_tao.objset),
+				draw_tao.objset->_type_unique_index,
 				tsfx, draw_column);
 			OUT("\n");
+			if(draw_tao.objset != key_ioc->objset) {
+				OUT("static const asn_ioc_key_t asn_IOK_%s_%d_first"
+					" = { asn_IOS_%s_%d, %zd };\n",
+					kname, name_index,
+					MKID(key_ioc->objset),
+					key_ioc->objset->_type_unique_index,
+					member_draw_column(arg, expr, key_ioc));
+				OUT("\n");
+				first_key = 1;
+			}
 			REDIR(save_target);
+		}
+		if(listed) {
+			char *kname = name_copy(member_name_again(arg, expr));
+			REDIR(OT_CODE);
+			OUT("static const asn_table_key_t asn_TK_%s_%d = "
+				"{ { 0, 0 }, ", kname, name_index);
+			if(draw_column >= 0)
+				OUT("&asn_IOK_%s_%d", kname, name_index);
+			else
+				OUT("0");
+			OUT(", asn_TC_%s_%d, ", kname, name_index);
+			if(first_key)
+				OUT("&asn_IOK_%s_%d_first };\n", kname,
+					name_index);
+			else
+				OUT("0 };\n");
+			OUT("\n");
+			REDIR(save_target);
+			free(kname);
 		}
 	}
 	if(arg->flags & A1C_NO_CONSTRAINTS)
@@ -14535,6 +15193,32 @@ selector:
 			name_index);
 		emit_table_key_function(arg, mp, "_key", name_index,
 			vname, key_ioc->objset, key_column, expr);
+	}
+
+	if(nfurther) {
+		asn1p_expr_t *sets[FURTHER_MAX];
+		ssize_t cols[FURTHER_MAX];
+		char *mp = name_copy(member_name_again(arg, expr));
+		char *base = asn1c_strprintf("memb_%s_%s_%d", mp,
+			key_column >= 0 ? "key" : "constraint", name_index);
+		size_t i, n = further_value_sets(arg, expr, sets, cols);
+
+		for(i = 0; base && i < n; i++) {
+			asn1c_ioc_table_and_objset_t tao = { 0, 0, 0 };
+			char suffix[32];
+			tao.objset = sets[i];
+			tao.ioct = sets[i]->ioc_table;
+			if(emit_ioc_table(arg, arg->expr, tao)) return -1;
+			REDIR(OT_CODE);
+			snprintf(suffix, sizeof(suffix), "_key%zu", i + 2);
+			emit_table_key_function(arg, mp, suffix, name_index,
+				base, sets[i], cols[i], expr);
+			free(base);
+			base = asn1c_strprintf("memb_%s%s_%d", mp, suffix,
+				name_index);
+		}
+		free(base);
+		free(mp);
 	}
 
 tables:
@@ -14621,6 +15305,70 @@ xml_name_prefix(const char *name) {
 	return name && strncmp(name, "XML", 3) == 0 ? "_" : "";
 }
 
+/*
+ * Whether the values of the type `expr` have to be in more than one object
+ * set, by its own constraints or those of the types which it names: random
+ * filling then draws again (asn_table_check_t).
+ */
+static int
+type_has_several_sets(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *sets[FURTHER_MAX];
+	ssize_t cols[FURTHER_MAX];
+	int depth;
+
+	if(arg->flags & A1C_NO_CONSTRAINTS) return 0;
+	for(depth = 0; expr && depth < 32; depth++) {
+		const asn1p_ref_t *ref = expr->reference;
+		arg_t targ = *arg;
+		targ.expr = expr;
+		if(further_value_sets(&targ, expr, sets, cols)) return 1;
+		if(expr->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count
+		   || ref->components[ref->comp_count - 1].name[0] == '&')
+			return 0;
+		if(named_value_field(arg, expr)) {
+			asn1c_ioc_table_and_objset_t tao =
+				member_own_table(&targ, expr);
+			if(tao.ioct && member_key_column(&targ, expr, &tao) >= 0
+			   && table_check_holder(&targ, expr))
+				return 1;
+		}
+		expr = WITH_MODULE_NAMESPACE(expr->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr, ref));
+	}
+	return 0;
+}
+
+/*
+ * Random filling draws a value from the object set of its table constraint.
+ * An extensible set limits nothing: when the type or one which it names has a
+ * further set, which is not extensible, *tao and *column become its.
+ */
+static void
+draw_from_closed_set(arg_t *arg, asn1p_expr_t *expr,
+		     asn1c_ioc_table_and_objset_t *tao, ssize_t *column) {
+	int depth;
+
+	if(!tao->ioct || !tao->ioct->extensible) return;
+	for(depth = 0; expr && depth < 32; depth++) {
+		asn1p_expr_t *sets[FURTHER_MAX];
+		ssize_t cols[FURTHER_MAX];
+		const asn1p_ref_t *ref = expr->reference;
+		arg_t targ = *arg;
+		targ.expr = expr;
+		if(further_value_sets(&targ, expr, sets, cols)) {
+			tao->objset = sets[0];
+			tao->ioct = sets[0]->ioc_table;
+			*column = cols[0];
+			return;
+		}
+		if(expr->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count
+		   || ref->components[ref->comp_count - 1].name[0] == '&')
+			return;
+		expr = WITH_MODULE_NAMESPACE(expr->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr, ref));
+	}
+}
+
 static int
 emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec spec) {
 	asn1p_expr_t *terminal;
@@ -14672,6 +15420,20 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		if(nm) snprintf(inner_desc, sizeof(inner_desc), "%s", nm);
 	}
 
+	/* (a copy of a type: the lists are those of the type) */
+	int several = !arg->embed && type_has_several_sets(arg,
+		expr == tables_clone ? (asn1p_expr_t *)(uintptr_t)tables_origin
+				     : expr);
+	if(several) {
+		int saved_target = arg->target->target;
+		REDIR(OT_CODE);
+		OUT("static const asn_table_check_t asn_TC_type_%s_%d[] = {\n",
+			expr_id, expr->_type_unique_index);
+		OUT("\t{ 0, 0, 0, 0, 0 }\n");
+		OUT("};\n");
+		REDIR(saved_target);
+	}
+
 	if(emit_member_OER_constraints(arg, expr, "type"))
 		return -1;
 
@@ -14697,6 +15459,26 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		REDIR(saved_target);
 		draw_key = 1;
 	}
+	asn1p_expr_t *first_set = 0;
+	ssize_t first_column = 0;
+	if(draw_key && draw_tao.ioct && draw_tao.ioct->extensible) {
+		int saved_target = arg->target->target;
+		asn1p_expr_t *was = draw_tao.objset;
+		ssize_t was_column = draw_column;
+		draw_from_closed_set(arg,
+			expr == tables_clone
+				? (asn1p_expr_t *)(uintptr_t)tables_origin : expr,
+			&draw_tao, &draw_column);
+		if(draw_tao.objset != was) {
+			first_set = was;
+			first_column = was_column;
+		}
+		if(emit_ioc_table(arg, expr, draw_tao)) {
+			free(expr_id);
+			return -1;
+		}
+		REDIR(saved_target);
+	}
 	if(draw_key) {
 		/* MKID() returns the same buffer each time */
 		char *tname = name_copy(MKID(expr));
@@ -14708,6 +15490,32 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 			draw_tao.objset->_type_unique_index, tsfx,
 			draw_column);
 		OUT("\n");
+		if(several && first_set) {
+			OUT("static const asn_ioc_key_t asn_IOK_type_%s_%d_first"
+				" = { asn_IOS_%s_%d, %zd };\n", tname,
+				expr->_type_unique_index, MKID(first_set),
+				first_set->_type_unique_index, first_column);
+			OUT("\n");
+		}
+	}
+
+	if(several) {
+		char *tname = name_copy(MKID(expr));
+		OUT("static const asn_table_key_t asn_TK_type_%s_%d = "
+			"{ { 0, 0 }, ", tname, expr->_type_unique_index);
+		if(draw_key)
+			OUT("&asn_IOK_type_%s_%d", tname,
+				expr->_type_unique_index);
+		else
+			OUT("0");
+		OUT(", asn_TC_type_%s_%d, ", tname, expr->_type_unique_index);
+		if(first_set)
+			OUT("&asn_IOK_type_%s_%d_first };\n", tname,
+				expr->_type_unique_index);
+		else
+			OUT("0 };\n");
+		OUT("\n");
+		free(tname);
 	}
 
 	if(is_predefined)
@@ -14917,7 +15725,11 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
         } else {
             OUT("0");
         }
-        if(draw_key) {
+        if(several) {
+            OUT(", ");
+            if(C99_MODE) OUT(".ioc_key = ");
+            OUT("&asn_TK_type_%s_%d.none", expr_id, expr->_type_unique_index);
+        } else if(draw_key) {
             OUT(", ");
             if(C99_MODE) OUT(".ioc_key = ");
             OUT("&asn_IOK_type_%s_%d", expr_id, expr->_type_unique_index);

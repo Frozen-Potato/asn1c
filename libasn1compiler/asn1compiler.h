@@ -142,4 +142,20 @@ int asn1c_attach_streams(asn1p_expr_t *expr);
 void asn1c_open_types_of_defined_types(asn1p_t *asn, enum asn1c_flags flags);
 int asn1c_is_open_type_alias(const asn1p_expr_t *expr);
 
+/*
+ * A table constraint of a component in addition to the one it is generated
+ * with: a component relation constraint, or the object set of a simple one.
+ */
+typedef struct asn1c_further_table_s {
+	asn1p_constraint_t *relation;
+	asn1p_expr_t *set;
+} asn1c_further_table_t;
+typedef struct asn1c_tables_s {
+	const asn1p_expr_t *expr;
+	asn1c_further_table_t *item;
+	size_t count;
+} asn1c_tables_t;
+/* NULL when there is none */
+const asn1c_tables_t *asn1c_further_tables(const asn1p_expr_t *expr);
+
 #endif	/* ASN1_COMPILER_H */

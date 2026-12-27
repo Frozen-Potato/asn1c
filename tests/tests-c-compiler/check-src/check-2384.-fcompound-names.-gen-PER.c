@@ -16,19 +16,19 @@
 #include <W7.h>
 
 static void
-is(const asn_TYPE_descriptor_t *td, long value, uint8_t want) {
+is(const asn_TYPE_descriptor_t *td, asn_int_t value, uint8_t want) {
 	uint8_t buf[16];
 	asn_enc_rval_t er = asn_encode_to_buffer(0, ATS_UNALIGNED_BASIC_PER,
 		td, &value, buf, sizeof(buf));
 	assert(er.encoded == 1);
 	if(buf[0] != want) {
-		fprintf(stderr, "%s %ld: %02x\n", td->name, value, buf[0]);
+		fprintf(stderr, "%s %ld: %02x\n", td->name, (long)value, buf[0]);
 		assert(!"octets");
 	}
 }
 
 static int
-valid(const asn_TYPE_descriptor_t *td, long value) {
+valid(const asn_TYPE_descriptor_t *td, asn_int_t value) {
 	return asn_check_constraints(td, &value, 0, 0) == 0;
 }
 

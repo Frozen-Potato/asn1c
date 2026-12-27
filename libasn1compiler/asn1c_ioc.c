@@ -850,8 +850,8 @@ ioc_value_type_supported(asn1p_expr_type_e t) {
  * value field of another type (an OCTET STRING, a SEQUENCE) cannot be
  * emitted: a component that is only constrained by it gets no table check.
  */
-static int
-ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
+int
+asn1c_ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
     for(size_t rn = 0; rn < ioct->rows; rn++) {
         const asn1p_ioc_row_t *row = ioct->row[rn];
         for(size_t cn = 0; cn < row->columns; cn++) {
@@ -892,7 +892,7 @@ asn1c_get_ioc_table_for_member(arg_t *arg, asn1p_expr_t *memb) {
         arg->expr->module, expr_ns,
         asn1f_lookup_symbol_ex(arg->asn, expr_ns, arg->expr, ref));
     if(!objset || !objset->ioc_table) return safe_ioc_tao;
-    if(!ioc_table_values_supported(arg, objset->ioc_table))
+    if(!asn1c_ioc_table_values_supported(arg, objset->ioc_table))
         return safe_ioc_tao;
     safe_ioc_tao.ioct = objset->ioc_table;
     safe_ioc_tao.objset = objset;
