@@ -1,0 +1,53 @@
+-- KNOWN-ISSUES row 821: the id of a table is a member of a defined type
+-- which names the class field, also through other defined types.
+Mod2295a DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Key2295, Far2295 FROM Mod2295b;
+
+CL2295 ::= CLASS { &id Pid2295 UNIQUE, &crit Crit2295, &Type }
+    WITH SYNTAX { &id &crit &Type }
+Pid2295 ::= INTEGER (0..255)
+Crit2295 ::= ENUMERATED { reject, ignore }
+S2295 CL2295 ::= { { 1 reject INTEGER (0..100) } | { 2 ignore BOOLEAN }
+    | { 40 reject INTEGER (0..7) } }
+
+X2295 ::= CLASS { &code INTEGER (0..65535) UNIQUE, &Type }
+    WITH SYNTAX { &code &Type }
+XS2295 X2295 ::= { { 300 INTEGER (0..100) } | { 400 BOOLEAN }, ... }
+
+Top2295 ::= X2295.&code (0..1000)
+Mid2295 ::= Top2295
+Low2295 ::= Mid2295
+
+-- the id of an imported defined type, a criticality of the class field
+Ta2295 ::= SEQUENCE { id Key2295 ({S2295}),
+    crit CL2295.&crit ({S2295}{@id}), v CL2295.&Type ({S2295}{@id}) }
+-- an imported chain of two, the open type OPTIONAL
+Tb2295 ::= SEQUENCE { type Far2295 ({S2295}),
+    func CL2295.&Type ({S2295}{@type}) OPTIONAL }
+-- a chain of three, @.id, an ordinary member of a defined type
+Tc2295 ::= SEQUENCE { id Low2295 ({XS2295}),
+    range X2295.&Type ({XS2295}{@.id}) OPTIONAL, c Mid2295 OPTIONAL, ... }
+-- the id in another struct
+Td2295 ::= SEQUENCE { n SEQUENCE { id Low2295 ({XS2295}) },
+    v X2295.&Type ({XS2295}{@n.id}) }
+Te2295 ::= SEQUENCE { id Mid2295 ({XS2295}),
+    in SEQUENCE { v X2295.&Type ({XS2295}{@id}) } }
+Tf2295 ::= SEQUENCE OF SEQUENCE { id Top2295 ({XS2295}),
+    v X2295.&Type ({XS2295}{@id}) }
+Tg2295{CL2295:Set} ::= SEQUENCE { id Key2295 ({Set}) (0..9),
+    v CL2295.&Type ({Set}{@id}) }
+Th2295 ::= Tg2295{{S2295}}
+Ti2295 ::= CHOICE { a SEQUENCE { id Top2295 ({XS2295}),
+    v X2295.&Type ({XS2295}{@.id}) }, b BOOLEAN }
+-- an unsigned defined type: the object with the id -1 is never selected
+CI2295 ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+Uns2295 ::= CI2295.&id (0..MAX)
+NS2295 CI2295 ::= { { ID -1 TYPE BOOLEAN } | { ID 5 TYPE INTEGER (0..7) } }
+Tj2295 ::= SEQUENCE { a Uns2295 ({NS2295}), x CI2295.&T ({NS2295}{@a}) }
+END
+
+Mod2295b DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS CL2295 FROM Mod2295a;
+Key2295 ::= CL2295.&id (0..50)
+Far2295 ::= Key2295
+END

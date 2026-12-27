@@ -1,4 +1,6 @@
 #include "asn1fix_internal.h"
+#include <asn1print.h>
+#include "asn1fix_crange.h"
 
 /*
  * How deep the specializations of one parameterized type may nest: one made
@@ -22,7 +24,9 @@ typedef struct resolver_arg {
 
 static asn1p_expr_t *resolve_expr(asn1p_expr_t *, void *resolver_arg);
 static int bind_set_values(asn1p_constraint_t *ct, asn1p_expr_t *bindings);
-static int compare_specializations(const asn1p_expr_t *a, const asn1p_expr_t *b);
+static asn1p_expr_t *find_param_template(arg_t *arg, const char *name);
+static int compare_specializations(arg_t *arg, const asn1p_expr_t *a,
+                                   const asn1p_expr_t *b);
 static asn1p_expr_t *find_target_specialization_byvalueset(resolver_arg_t *rarg, asn1p_constraint_t *ct);
 static asn1p_expr_t *find_target_specialization_byref(resolver_arg_t *rarg, asn1p_ref_t *ref);
 static asn1p_expr_t *find_target_specialization_bystr(resolver_arg_t *rarg, char *str);
@@ -47,30 +51,66 @@ ident_in_text(const char *text, size_t len, const char *ident) {
  * Put the bound values in the place of their names in the element sets of ct,
  * the braced value set or object set read from text.  -1 on no memory.
  */
+static int bind_set_values(asn1p_constraint_t *ct, asn1p_expr_t *bindings);
+
+/* The bound value that the reference names, or NULL */
+static const asn1p_value_t *
+bound_value(const asn1p_value_t *v, asn1p_expr_t *bindings) {
+	asn1p_expr_t *b;
+	if(!v || v->type != ATV_REFERENCED || v->value.reference->comp_count != 1)
+		return NULL;
+	TQ_FOR(b, &(bindings->members), next) {
+		if(b->Identifier && b->value
+		   && !strcmp(b->Identifier,
+			      v->value.reference->components[0].name))
+			return b->value;
+	}
+	return NULL;
+}
+
+/* The same in the actual parameters of an instance "PS { a }" */
+static int
+bind_pspec_values(asn1p_expr_t *pspecs, asn1p_expr_t *bindings) {
+	asn1p_expr_t *ap;
+	TQ_FOR(ap, &(pspecs->members), next) {
+		const asn1p_value_t *bv = ap->meta_type == AMT_VALUE
+			? bound_value(ap->value, bindings) : NULL;
+		if(bv) {
+			asn1p_value_t *copy = asn1p_value_clone(
+				(asn1p_value_t *)(uintptr_t)bv);
+			if(!copy) return -1;
+			asn1p_value_free(ap->value);
+			ap->value = copy;
+		}
+		if(ap->rhs_pspecs && bind_pspec_values(ap->rhs_pspecs, bindings))
+			return -1;
+		if(ap->constraints && bind_set_values(ap->constraints, bindings))
+			return -1;
+	}
+	return 0;
+}
+
 static int
 bind_set_values(asn1p_constraint_t *ct, asn1p_expr_t *bindings) {
 	asn1p_value_t **values[3];
 	unsigned int i;
 
 	if(!ct) return 0;
+	if(ct->type == ACT_EL_TYPE && ct->containedSubtype
+	   && ct->containedSubtype->type == ATV_TYPE
+	   && ct->containedSubtype->value.v_type->rhs_pspecs
+	   && bind_pspec_values(ct->containedSubtype->value.v_type->rhs_pspecs,
+				bindings))
+		return -1;
 	values[0] = &ct->value;
 	values[1] = &ct->range_start;
 	values[2] = &ct->range_stop;
 	for(i = 0; i < 3; i++) {
 		asn1p_value_t *v = *values[i], *copy;
-		const asn1p_ref_t *ref;
-		asn1p_expr_t *b;
+		const asn1p_value_t *bv = bound_value(v, bindings);
 
-		if(!v || v->type != ATV_REFERENCED) continue;
-		ref = v->value.reference;
-		if(ref->comp_count != 1) continue;
-		TQ_FOR(b, &(bindings->members), next) {
-			if(b->Identifier && b->value
-			   && !strcmp(b->Identifier, ref->components[0].name))
-				break;
-		}
-		if(!b) continue;
-		copy = asn1p_value_clone(b->value);
+		if(!bv) continue;
+		copy = asn1p_value_clone((asn1p_value_t *)(uintptr_t)bv);
 		if(!copy) return -1;
 		asn1p_value_free(v);
 		*values[i] = copy;
@@ -549,7 +589,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	for(npspecs = 0;
 		npspecs < expr->specializations.pspecs_count;
 			npspecs++) {
-		if(compare_specializations(rhs_pspecs,
+		if(compare_specializations(arg, rhs_pspecs,
 			expr->specializations.pspec[npspecs].rhs_pspecs) == 0) {
 			DEBUG("Reused parameterization for %s",
 				expr->Identifier);
@@ -561,7 +601,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		asn1f_opaque_instance_t *entry;
 		for(entry = *arg->opaque_instances; entry; entry = entry->next)
 			if(entry->definition == expr
-			   && compare_specializations(rhs_pspecs, entry->actuals) == 0) {
+			   && compare_specializations(arg, rhs_pspecs, entry->actuals) == 0) {
 				if(entry->failed) {
 					errno = EPERM;
 					return NULL;
@@ -607,6 +647,19 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	exc = asn1p_expr_clone_with_resolver(expr, resolve_expr, &rarg);
 	rarg.bind_braced_values = 0;
 	if(!exc) return NULL;
+	/*
+	 * An instance which only the actual parameters of "Vs { 4 }" tell from
+	 * one that has the name already is named as other specializations are.
+	 */
+	for(npspecs = 0; rarg.resolved_name
+			&& npspecs < expr->specializations.pspecs_count;
+			npspecs++) {
+		const struct asn1p_pspec_s *o =
+			&expr->specializations.pspec[npspecs];
+		if(!strcmp(o->my_clone->Identifier, rarg.resolved_name)
+		   && !asn1p_expr_compare(rhs_pspecs, o->rhs_pspecs))
+			rarg.resolved_name = NULL;
+	}
 	if(rarg.resolved_name) {
 		free(exc->Identifier);
 		exc->Identifier = strdup(rarg.resolved_name);
@@ -708,11 +761,449 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	return exc;
 }
 
+/*
+ * A lookup which only decides how instances are told apart says nothing:
+ * what is wrong with a name is reported where the name is used.
+ */
+static void
+unheard(int severity, const char *fmt, ...) {
+    (void)severity;
+    (void)fmt;
+}
+
+/* "PS { A }", PS a parameterized object set (X.683 9.2) */
 static int
-compare_specializations(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+is_pset_instance(arg_t *arg, const asn1p_constraint_t *ct) {
+    const asn1p_value_t *cs = ct->containedSubtype;
+    asn1p_module_t *saved = arg->mod;
+    void (*eh)(int, const char *, ...) = arg->eh;
+    int ret;
+    if(ct->type != ACT_EL_TYPE || !cs || cs->type != ATV_TYPE
+       || !cs->value.v_type->rhs_pspecs || !cs->value.v_type->reference)
+        return 0;
+    if(ct->module) arg->mod = ct->module;
+    arg->eh = unheard;
+    ret = asn1f_ref_names_object_or_set(arg, cs->value.v_type->reference) == 1;
+    arg->eh = eh;
+    arg->mod = saved;
+    return ret;
+}
+
+/*
+ * The number that a value reference written as actual parameter of "Vs { n }"
+ * stands for, so that "Vs { n }" and "Vs { 3 }" stay one instance.  Only where
+ * the type which governs the parameter has no identifiers of its own which a
+ * name could mean instead (X.680 19.12).
+ */
+/* The template of an instance, without a message where there is none */
+static asn1p_expr_t *
+quiet_template(arg_t *arg, const asn1p_expr_t *vt) {
+    void (*eh)(int, const char *, ...) = arg->eh;
+    asn1p_expr_t *tmpl;
+    arg->eh = unheard;
+    tmpl = WITH_MODULE(vt->module ? vt->module : arg->mod,
+        find_param_template(arg,
+            vt->reference->components[vt->reference->comp_count - 1].name));
+    arg->eh = eh;
+    return tmpl;
+}
+
+/* The same for the name of a set: two sets with the same contents are one */
+static void
+literal_set_actual(arg_t *arg, asn1p_expr_t *ap) {
+    const asn1p_expr_t *set;
+    void (*eh)(int, const char *, ...) = arg->eh;
+    int saved = errno;
+    if(ap->meta_type != AMT_TYPEREF || !ap->reference || ap->rhs_pspecs
+       || ap->constraints || ap->reference->comp_count != 1)
+        return;
+    arg->eh = unheard;
+    set = WITH_MODULE(ap->module ? ap->module : arg->mod,
+        asn1f_lookup_symbol(arg, NULL, ap->reference));
+    arg->eh = eh;
+    errno = saved;
+    if(set && set->meta_type == AMT_VALUESET && !set->lhs_params
+       && set->constraints && set->module == ap->module) {
+        ap->constraints = asn1p_constraint_clone(set->constraints);
+        if(!ap->constraints) return;
+        ap->meta_type = AMT_VALUESET;
+        ap->expr_type = A1TC_VALUESET;
+        asn1p_ref_free(ap->reference);
+        ap->reference = NULL;
+        free(ap->Identifier);
+        ap->Identifier = NULL;
+    }
+}
+
+/*
+ * Whether the assignment has a use for its k-th parameter: "Vs { 3 }" and
+ * "Vs { 4 }" are the same set where the body does not name the dummy.
+ */
+static int
+parameter_used(const asn1p_expr_t *tmpl, int k) {
+    abuf *body;
+    int used;
+    if(!tmpl || !tmpl->lhs_params || k >= tmpl->lhs_params->params_count
+       || !tmpl->constraints)
+        return 1;
+    body = abuf_new();
+    asn1print_constraint_append(body, tmpl->constraints);
+    used = !body->buffer || ident_in_text(body->buffer, body->length,
+                                tmpl->lhs_params->params[k].argument);
+    abuf_free(body);
+    return used;
+}
+
+static void
+literal_actual(arg_t *arg, const asn1p_expr_t *tmpl, int k,
+               asn1p_expr_t *ap) {
+    const asn1p_expr_t *gt;
+    asn1p_value_t *v;
+    int hops, saved = errno;
+    if(ap->meta_type != AMT_VALUE || !ap->value
+       || ap->value->type != ATV_REFERENCED || !tmpl || !tmpl->lhs_params
+       || k >= tmpl->lhs_params->params_count)
+        return;
+    gt = tmpl->lhs_params->params[k].governor_expr;
+    if(!gt || gt->expr_type == A1TC_REFERENCE || TQ_FIRST(&gt->members))
+        return;
+    v = ap->value;
+    for(hops = 0; v && v->type == ATV_REFERENCED && hops < 8; hops++) {
+        asn1p_module_t *mod = v->value.reference->module
+            ? v->value.reference->module : ap->module;
+        asn1p_expr_t *sym;
+        void (*eh)(int, const char *, ...) = arg->eh;
+        arg->eh = unheard;
+        sym = WITH_MODULE(mod ? mod : arg->mod,
+            asn1f_lookup_symbol(arg, NULL, v->value.reference));
+        arg->eh = eh;
+        if(!sym || sym->meta_type != AMT_VALUE || sym->lhs_params) break;
+        v = sym->value;
+    }
+    errno = saved;
+    if(v && v->type == ATV_INTEGER) {
+        asn1p_value_t *copy = asn1p_value_clone(v);
+        if(copy) {
+            asn1p_value_free(ap->value);
+            ap->value = copy;
+        }
+    }
+}
+
+/* The reference "Vs { n }" with its value references written as numbers */
+static asn1p_expr_t *
+literal_instance(arg_t *arg, const asn1p_expr_t *vt) {
+    asn1p_expr_t *copy = asn1p_expr_clone_with_actuals(
+        (asn1p_expr_t *)(uintptr_t)vt, 0);
+    asn1p_expr_t *ap, *tmpl = NULL;
+    int k = 0, saved = errno;
+    if(!copy || !copy->rhs_pspecs || !vt->reference) return copy;
+    tmpl = quiet_template(arg, vt);
+    errno = saved;
+    TQ_FOR(ap, &copy->rhs_pspecs->members, next) {
+        if(!parameter_used(tmpl, k)) {
+            asn1p_value_free(ap->value);
+            ap->value = NULL;
+            asn1p_ref_free(ap->reference);
+            ap->reference = NULL;
+            asn1p_constraint_free(ap->constraints);
+            ap->constraints = NULL;
+            asn1p_expr_free(ap->rhs_pspecs);
+            ap->rhs_pspecs = NULL;
+            free(ap->Identifier);
+            ap->Identifier = NULL;
+            ap->meta_type = AMT_VALUE;
+            ap->expr_type = A1TC_INVALID;
+        } else {
+            literal_actual(arg, tmpl, k, ap);
+            literal_set_actual(arg, ap);
+        }
+        k++;
+    }
+    return copy;
+}
+
+/* An actual parameter which is a value or a type */
+static int
+has_value_actual(const asn1p_expr_t *pspecs) {
+    const asn1p_expr_t *ap;
+    if(!pspecs) return 0;
+    TQ_FOR(ap, &pspecs->members, next)
+        if(ap->meta_type == AMT_TYPE
+           || (ap->meta_type == AMT_VALUE && ap->value
+               && ap->value->type != ATV_UNPARSED)
+           || has_value_actual(ap->rhs_pspecs))
+            return 1;
+    return 0;
+}
+
+/*
+ * Whether two actual parameters which asn1p_expr_compare() takes for one,
+ * as it tells "Vs { 3 }" and "Vs { 4 }" by the name "Vs" alone, are one
+ * (X.683 9.7).
+ */
+enum instance_verdict {
+    IV_SAME,
+    IV_DIFFERENT,
+    IV_UNKNOWN      /* not decided without the generated result */
+};
+
+/* The first "Vs { ... }" or "PS { ... }" in the constraint, or NULL */
+static const asn1p_constraint_t *
+first_instance(const asn1p_constraint_t *ct) {
+    const asn1p_constraint_t *r;
+    unsigned i;
+    if(!ct) return NULL;
+    if(ct->type == ACT_EL_TYPE && ct->containedSubtype
+       && ct->containedSubtype->type == ATV_TYPE
+       && ct->containedSubtype->value.v_type->rhs_pspecs
+       && ct->containedSubtype->value.v_type->reference)
+        return ct;
+    for(i = 0; i < ct->el_count; i++)
+        if((r = first_instance(ct->elements[i])))
+            return r;
+    return NULL;
+}
+
+/* The assignment that "Vs { ... }" instantiates, or NULL */
+static const asn1p_expr_t *
+instance_template(arg_t *arg, const asn1p_expr_t *vt) {
+    const asn1p_expr_t *tmpl;
+    int saved = errno;
+    tmpl = quiet_template(arg, vt);
+    errno = saved;
+    return tmpl;
+}
+
+static int expand_value_set(arg_t *arg, asn1p_constraint_t **ctp, int depth);
+
+/* The set of values that "Vs { a }" stands for, or NULL */
+static asn1p_constraint_t *
+instance_values(arg_t *arg, const asn1p_expr_t *vt, int depth) {
+    const asn1p_expr_t *tmpl = instance_template(arg, vt);
+    asn1p_expr_t *copy, *bindings, *ap;
+    asn1p_constraint_t *ct = NULL;
+    int k = 0, ok = 1;
+
+    /* a value set of INTEGER; other forms are not evaluated here */
+    if(depth > 8 || !tmpl || tmpl->expr_type != ASN_BASIC_INTEGER
+       || !tmpl->constraints)
+        return NULL;
+    copy = literal_instance(arg, vt);
+    bindings = asn1p_expr_new(vt->_lineno, vt->module);
+    if(!copy || !copy->rhs_pspecs || !bindings) ok = 0;
+    if(ok) TQ_FOR(ap, &copy->rhs_pspecs->members, next) {
+        asn1p_expr_t *b;
+        if(k >= tmpl->lhs_params->params_count) { ok = 0; break; }
+        if(!parameter_used(tmpl, k)) { k++; continue; }
+        if(ap->meta_type != AMT_VALUE || !ap->value
+           || ap->value->type != ATV_INTEGER
+           || !(b = asn1p_expr_new(ap->_lineno, ap->module))) {
+            ok = 0;
+            break;
+        }
+        b->Identifier = strdup(tmpl->lhs_params->params[k++].argument);
+        b->value = asn1p_value_clone(ap->value);
+        asn1p_expr_add(bindings, b);
+    }
+    if(ok) {
+        ct = asn1p_constraint_clone(tmpl->constraints);
+        if(ct && (bind_set_values(ct, bindings)
+                  || expand_value_set(arg, &ct, depth + 1))) {
+            asn1p_constraint_free(ct);
+            ct = NULL;
+        }
+    }
+    asn1p_expr_free(copy);
+    asn1p_expr_free(bindings);
+    return ct;
+}
+
+/*
+ * Put the values of each instance in its place and check that only numbers,
+ * ranges and set arithmetic are left.  -1 where the set is not evaluated.
+ */
+static int
+expand_value_set(arg_t *arg, asn1p_constraint_t **ctp, int depth) {
+    asn1p_constraint_t *ct = *ctp;
+    const asn1p_value_t *v[3];
+    unsigned i;
+    if(!ct) return -1;
+    switch(ct->type) {
+    case ACT_EL_TYPE: {
+        asn1p_constraint_t *values;
+        if(first_instance(ct) != ct) return -1;
+        values = instance_values(arg, ct->containedSubtype->value.v_type,
+                                 depth);
+        if(!values) return -1;
+        asn1p_constraint_free(ct);
+        *ctp = values;
+        return 0;
+    }
+    case ACT_EL_VALUE:
+    case ACT_EL_RANGE:
+    case ACT_EL_LLRANGE:
+    case ACT_EL_RLRANGE:
+    case ACT_EL_ULRANGE:
+    case ACT_CA_SET:
+    case ACT_CA_CSV:
+    case ACT_CA_UNI:
+    case ACT_CA_INT:
+    case ACT_CA_EXC:
+        break;
+    default:        /* "...", SIZE, FROM and the like */
+        return -1;
+    }
+    v[0] = ct->value;
+    v[1] = ct->range_start;
+    v[2] = ct->range_stop;
+    for(i = 0; i < 3; i++)
+        if(v[i] && v[i]->type != ATV_INTEGER && v[i]->type != ATV_MIN
+           && v[i]->type != ATV_MAX)
+            return -1;
+    for(i = 0; i < ct->el_count; i++)
+        if(expand_value_set(arg, &ct->elements[i], depth))
+            return -1;
+    return 0;
+}
+
+static int
+same_edge(const asn1cnst_edge_t *a, const asn1cnst_edge_t *b) {
+    return a->type == b->type
+           && (a->type != ARE_VALUE || a->value == b->value);
+}
+
+static int
+same_range(const asn1cnst_range_t *a, const asn1cnst_range_t *b) {
+    int i;
+    if(!same_edge(&a->left, &b->left) || !same_edge(&a->right, &b->right)
+       || a->el_count != b->el_count || a->extensible != b->extensible
+       || a->empty_constraint != b->empty_constraint)
+        return 0;
+    for(i = 0; i < a->el_count; i++)
+        if(!same_range(a->elements[i], b->elements[i]))
+            return 0;
+    return 1;
+}
+
+/* The two value sets, evaluated */
+static enum instance_verdict
+compare_value_sets(arg_t *arg, const asn1p_constraint_t *a,
+                   const asn1p_constraint_t *b) {
+    asn1p_constraint_t *ct[2];
+    asn1cnst_range_t *r[2] = { NULL, NULL };
+    enum instance_verdict ret = IV_UNKNOWN;
+    int i;
+    ct[0] = asn1p_constraint_clone((asn1p_constraint_t *)(uintptr_t)a);
+    ct[1] = asn1p_constraint_clone((asn1p_constraint_t *)(uintptr_t)b);
+    for(i = 0; i < 2; i++)
+        if(ct[i] && !expand_value_set(arg, &ct[i], 0))
+            r[i] = asn1constraint_compute_constraint_range("value set",
+                ASN_BASIC_INTEGER, ct[i], ACT_EL_RANGE, 0, 0, CPR_noflags);
+    if(r[0] && r[1] && !r[0]->incompatible && !r[1]->incompatible)
+        ret = same_range(r[0], r[1]) ? IV_SAME : IV_DIFFERENT;
+    for(i = 0; i < 2; i++) {
+        asn1constraint_range_free(r[i]);
+        asn1p_constraint_free(ct[i]);
+    }
+    return ret;
+}
+
+/*
+ * The instances of parameterized object sets in two actual parameters. A form
+ * which names one instance only, or gives it values or types, was not taken
+ * before: those with other actual parameters are other sets.  Of the other
+ * forms only equal ones are decided here.
+ */
+static enum instance_verdict
+compare_object_sets(arg_t *arg, const asn1p_constraint_t *a,
+                    const asn1p_constraint_t *b, int lone) {
+    enum instance_verdict ret = IV_SAME;
+    unsigned i;
+    if(!a || !b) return IV_SAME;
+    if(first_instance(a) == a && first_instance(b) == b) {
+        const asn1p_expr_t *at = a->containedSubtype->value.v_type;
+        const asn1p_expr_t *bt = b->containedSubtype->value.v_type;
+        asn1p_expr_t *al = literal_instance(arg, at);
+        asn1p_expr_t *bl = literal_instance(arg, bt);
+        if(!al || !bl || asn1p_expr_compare(al, bl))
+            ret = lone || has_value_actual(at->rhs_pspecs)
+                       || has_value_actual(bt->rhs_pspecs)
+                  ? IV_DIFFERENT : IV_UNKNOWN;
+        asn1p_expr_free(al);
+        asn1p_expr_free(bl);
+        return ret;
+    }
+    for(i = 0; i < a->el_count && i < b->el_count; i++) {
+        enum instance_verdict v = compare_object_sets(arg, a->elements[i],
+            b->elements[i], lone && a->el_count == 1);
+        if(v == IV_DIFFERENT) return v;
+        if(v == IV_UNKNOWN) ret = v;
+    }
+    return ret;
+}
+
+static enum instance_verdict
+compare_instances(arg_t *arg, const asn1p_constraint_t *a,
+                  const asn1p_constraint_t *b) {
+    const asn1p_constraint_t *ai = first_instance(a);
+    const asn1p_constraint_t *bi = first_instance(b);
+    const asn1p_expr_t *tmpl;
+    if(!ai || !bi) return IV_SAME;
+    tmpl = instance_template(arg, ai->containedSubtype->value.v_type);
+    /* a parameterized value set type, not an object set */
+    if(tmpl && tmpl->expr_type != A1TC_REFERENCE) {
+        /* one text for both: one set, whatever it holds */
+        if(!compare_object_sets(arg, a, b, 0))
+            return IV_SAME;
+        return compare_value_sets(arg, a, b);
+    }
+    return compare_object_sets(arg, a, b, 1);
+}
+
+static int compound_names;
+
+void
+asn1f_set_compound_names(int on) {
+    compound_names = on;
+}
+
+static int
+compare_specializations(arg_t *arg, const asn1p_expr_t *a,
+                        const asn1p_expr_t *b) {
     /* NOT-A-NUMBER written twice is one value, so one instance */
     int prev = asn1p_value_set_nan_same(1);
     int ret = asn1p_expr_compare(a, b);
+    if(ret == 0) {
+        const asn1p_expr_t *am = TQ_FIRST(&a->members);
+        const asn1p_expr_t *bm = TQ_FIRST(&b->members);
+        static int said[2];
+        int unknown = 0;
+        for(; am && bm; am = TQ_NEXT(am, next), bm = TQ_NEXT(bm, next)) {
+            switch(compare_instances(arg, am->constraints, bm->constraints)) {
+            case IV_DIFFERENT: ret = -1; break;
+            case IV_UNKNOWN: unknown = 1; break;
+            case IV_SAME: break;
+            }
+        }
+        /*
+         * Not decided: with compound names each instance has its own type.
+         * Without, two types could be refused for a clash of their C names,
+         * so they stay one, and that is said.
+         */
+        if(ret == 0 && unknown) {
+            if(compound_names)
+                ret = -1;
+            else if(a->_lineno != said[0] || b->_lineno != said[1]) {
+                said[0] = a->_lineno;
+                said[1] = b->_lineno;
+                WARNING("The actual parameters at line %d and line %d may "
+                        "give two different instances, which share one type "
+                        "here: -fcompound-names tells them apart",
+                        b->_lineno, a->_lineno);
+            }
+        }
+    }
     asn1p_value_set_nan_same(prev);
     return ret;
 }
@@ -940,7 +1431,9 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 			rarg->resolved_name = ref->components[ref->comp_count - 1].name;
 		} else if(expr->meta_type == AMT_VALUESET) {
 			asn1p_constraint_t *ct = expr->constraints;
-			if(ct->type == ACT_EL_TYPE
+			/* an instance "PS { A }" is not the set PS: it gives the
+			 * specialization no name, as a union does not */
+			if(ct->type == ACT_EL_TYPE && !is_pset_instance(arg, ct)
 			   && ct->containedSubtype->value.v_type->reference) {
 				asn1p_ref_t *ref = ct->containedSubtype->value.v_type->reference;
 				rarg->resolved_name = ref->components[ref->comp_count - 1].name;

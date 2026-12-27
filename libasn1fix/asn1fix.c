@@ -131,6 +131,9 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 				"Extended SizeConstraint support enabled");
 		}
 	}
+	/* kept apart from arg.flags: the compiler asks the fixer with others */
+	asn1f_set_compound_names((flags & A1F_COMPOUND_NAMES) != 0);
+	flags &= ~A1F_COMPOUND_NAMES;
 
 	a1f_replace_me_with_proper_interface_arg = arg;
 

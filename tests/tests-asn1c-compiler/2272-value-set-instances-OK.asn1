@@ -1,0 +1,25 @@
+
+-- OK: Everything is fine
+
+-- Two instances of a parameterized type which differ only in the actual
+-- parameters of a parameterized value set in braces are two types (X.683 9.7).
+
+ModuleValueSetInstances
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2272 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	P{INTEGER:Vs} ::= SEQUENCE { a INTEGER (Vs) }
+	VS{INTEGER:x} INTEGER ::= { 0..x }
+	W{INTEGER:k} ::= SEQUENCE { s P{{VS{k}}} }
+
+	T ::= SEQUENCE {
+		a P{{VS{255}}},
+		b P{{VS{1000}}},
+		c P{{VS{255}}},
+		d W{300},
+		e W{7}
+	}
+
+END

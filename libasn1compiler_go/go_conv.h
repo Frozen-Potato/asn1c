@@ -68,6 +68,7 @@
  * members (the constructors fill them). value_opt: the open type member is
  * OPTIONAL (or an extension addition): a pointer in the C structure and in
  * the Flat structure, a pointer in the Go structure, NULL/nil = absent. */
+void go_conv_record_ioc_id_type(const char *type, const char *module);
 void go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
                             int64_t id, int64_t criticality, int present,
                             const char *alt_token, const char *alt_msg,

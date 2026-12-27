@@ -657,8 +657,46 @@ spec_member_refused_env(const asn1p_expr_t *seq, const asn1p_expr_t *m) {
  * constraint names no member of the SEQUENCE or SET (a dotted `@a.b` path
  * included); *critm is NULL when there is no such member; *many is set
  * when more than one member could be the criticality. */
+/* The id member of a defined type that names the class field (Top ::=
+ * CL.&id): its Go type is Top, not that of the class field */
 static void
-spec_envelope_members(asn1p_expr_t *seq, asn1p_expr_t *open_member,
+record_id_type(struct walk_ctx *ctx, asn1p_expr_t *id_mem) {
+    asn1p_expr_t *t;
+    if(!id_mem || go_construct_is_classfield_ref(id_mem)
+       || go_construct_is_classfield_inl(id_mem) || !id_mem->reference)
+        return;
+    /* the type the walk of the member names its field by */
+    t = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, id_mem);
+    if(!t || !t->Identifier || !t->module) return;
+    char *tgo = go_type_go(t);
+    go_conv_record_ioc_id_type(tgo, t->module->ModuleName);
+    free(tgo);
+}
+
+/* Whether no value of the id member is the id of the row: an id below 0 and a
+ * member of a defined type which is unsigned (Top ::= CL.&id (0..MAX)). As in
+ * C, such a row is never selected. */
+static int
+row_id_unheld(struct walk_ctx *ctx, asn1p_expr_t *id_mem, int64_t id) {
+    asn1p_expr_t *t;
+    const char *under;
+    int save_nr, save_hit;
+    if(id >= 0 || !id_mem || go_construct_is_classfield_ref(id_mem))
+        return 0;
+    t = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, id_mem);
+    if(!t || t->expr_type != ASN_BASIC_INTEGER) return 0;
+    save_nr = ctx->wide_nr;
+    save_hit = ctx->wide_hit;
+    ctx->wide_nr = 1;
+    under = go_types_leaf_underlying(go_classify_leaf(ctx, t, NULL));
+    ctx->wide_nr = save_nr;
+    ctx->wide_hit = save_hit;
+    return under && strcmp(under, "uint64") == 0;
+}
+
+static void
+spec_envelope_members(struct walk_ctx *ctx, asn1p_expr_t *seq,
+                      asn1p_expr_t *open_member,
                       asn1p_expr_t **idm, asn1p_expr_t **critm, int *many) {
     *idm = NULL; *critm = NULL; *many = 0;
     const asn1p_constraint_t *cr =
@@ -689,6 +727,22 @@ spec_envelope_members(asn1p_expr_t *seq, asn1p_expr_t *open_member,
             continue;
         if(*critm) *many = 1;
         else *critm = m;
+    }
+    if(*critm || !*idm) return;
+    /* a criticality of a defined type (TopC ::= CL.&crit) whose class field
+     * names its type: with one such member, the constructors set it too */
+    TQ_FOR(m, &(seq->members), next) {
+        asn1p_expr_t *t;
+        if(m == open_member || m == *idm
+           || m->expr_type != A1TC_REFERENCE
+           || !asn1p_get_component_relation_constraint(m->constraints)
+           || spec_member_refused_env(seq, m)
+           || !go_member_class_field(ctx->asn, m))
+            continue;
+        t = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, m);
+        if(!t || go_member_class_field(ctx->asn, t)) continue;
+        if(*critm) { *critm = NULL; return; }
+        *critm = m;
     }
 }
 
@@ -885,7 +939,7 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         TQ_FOR(om, &(seq_terminal->members), next)
             if(go_construct_is_open_type(om)) break;
         if(om)
-            spec_envelope_members(seq_terminal, om, &env_id, &env_crit,
+            spec_envelope_members(ctx, seq_terminal, om, &env_id, &env_crit,
                                   &env_many);
     }
     TQ_FOR(mem, &(seq_terminal->members), next) {
@@ -1194,7 +1248,13 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
      * alt). Without this, extensible object sets with repeated Value members
      * produce spurious per-name collisions. */
     const asn1p_expr_t **seen = NULL;
+    char **seen_id = NULL;
     size_t n_seen = 0, cap_seen = 0;
+    asn1p_expr_t *named_alts = asn1p_expr_new(seq_terminal->_lineno,
+                                              seq_terminal->module);
+    if(!named_alts) abort();
+    named_alts->meta_type = AMT_TYPE;
+    named_alts->expr_type = ASN_CONSTR_CHOICE;
     /* leaf-stage body data: the __value_PR value is the alt's DEDUPED SEQUENCE
      * position (PrNothing=0 above, then 1,2,...), mirroring asn1c's own
      * numbering (asn1c_C.c:2842-2852 indexToPresence: NOTHING first, then one
@@ -1218,7 +1278,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
     int env_refused = 0;
     int cross = 0;   /* the id is a member of another struct */
     if(!no_rows && valmember) {
-        spec_envelope_members(seq_terminal, valmember, &id_mem, &crit_mem,
+        spec_envelope_members(ctx, seq_terminal, valmember, &id_mem, &crit_mem,
                               &crit_many);
         /* the constraint names a component of an enclosing type: a member of
          * this struct with the same name is not the id (X.682 10.10 a)) */
@@ -1233,8 +1293,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             /* the generic conversion of the struct names the value union
              * node <cid>__value: its C name is <cid>__<member> */
             go_conv_record_cross(x_cid, val_tok);
-        } else if(!id_mem || !(go_construct_is_classfield_ref(id_mem)
-                               || go_construct_is_classfield_inl(id_mem)))
+        } else if(!go_member_class_field(ctx->asn, id_mem))
             what = "the member named by the component relation constraint "
                    "is not a member of the SEQUENCE or SET that refers to "
                    "a class field";
@@ -1257,12 +1316,12 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             ctx->bag->failed = 1;
             env_refused = 1;
         } else {
-            id_field = strdup(id_mem->reference->components[1].name);
+            id_field = strdup(go_member_class_field(ctx->asn, id_mem));
             id_tok = go_mk_member(id_mem);
             id_gonm = go_cid_to_go_name(GO_MKID(id_mem));
             val_tok = go_mk_member(valmember);
             if(crit_mem) {
-                crit_field = strdup(crit_mem->reference->components[1].name);
+                crit_field = strdup(go_member_class_field(ctx->asn, crit_mem));
                 crit_tok = go_mk_member(crit_mem);
                 crit_gonm = go_cid_to_go_name(GO_MKID(crit_mem));
             }
@@ -1285,23 +1344,24 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             if(n_seen + 1 > cap_seen) {
                 size_t nc = cap_seen ? cap_seen * 2 : 8;
                 const asn1p_expr_t **np = realloc(seen, nc * sizeof(*seen));
-                if(np) { seen = np; cap_seen = nc; } else { goto done_seen; }
+                char **ni = realloc(seen_id, nc * sizeof(*seen_id));
+                if(!np || !ni) abort();
+                seen = np;
+                seen_id = ni;
+                cap_seen = nc;
             }
             seen[n_seen++] = cell->value;
         }
-        unsigned int id_occ = 0;
-        for(size_t k = 0; k < (dedup_alt ? s : n_seen - 1); k++) {
-            if(seen[k]->Identifier
-               && strcmp(seen[k]->Identifier, cell->value->Identifier) == 0)
-                id_occ++;
+        /* the name of the alternative, as C gives it (a second one of a
+         * name has the _N suffix) */
+        if(!dedup_alt) {
+            asn1p_expr_t *m = asn1p_expr_clone(cell->value, 0);
+            if(!m) abort();
+            asn1c_open_type_name_alternative(ctx->asn, named_alts, m);
+            asn1p_expr_add(named_alts, m);
+            seen_id[n_seen - 1] = m->Identifier;
         }
-        char alt_id_buf[256];
-        char *alt_id = cell->value->Identifier;
-        if(id_occ > 0) {
-            snprintf(alt_id_buf, sizeof(alt_id_buf), "%s_%u",
-                     cell->value->Identifier, id_occ + 1);
-            alt_id = alt_id_buf;
-        }
+        char *alt_id = seen_id[s];
         /* Conv (the IOC rule): record this IOC dispatch row — id/criticality off
          * the row's earlier columns (INTEGER cells: the value via
          * value->value.v_integer; criticality's Criticality numbering
@@ -1498,6 +1558,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
               asn1p_expr_t alt_row_tmp = *cell->value;
               alt_row_tmp.Identifier = alt_id;
               char *alt_tok = go_mk_suffix(&alt_row_tmp);
+              if(!row_id_unheld(ctx, id_mem, row_id)) {
               go_conv_record_ioc_row(x_cid, row_id_member, row_id, row_crit,
                                      present_val, alt_tok, amsg, is_env,
                                      id_gov ? id_gov : "", crit_gov,
@@ -1505,6 +1566,8 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                      crit_gonm, val_tok,
                                      (valmember->marker.flags & EM_OMITABLE)
                                          == EM_OMITABLE, row_id_pred);
+              record_id_type(ctx, id_mem);
+              }
               free(alt_tok); }   /* record copies (go_cstrdup) — owned transcient */
             free(id_gov);
             free(crit_gov);
@@ -1719,7 +1782,6 @@ alt_done:
         free(altgo);
         free(altcid);
     }
-done_seen:
     free(id_field); free(crit_field); free(id_tok); free(crit_tok);
     free(val_tok); free(id_gonm); free(crit_gonm);
     /* -fopen-type-unknown over an extensible set: the C union's last member
@@ -1791,6 +1853,8 @@ done_seen:
     for(size_t s = 0; s < n_alt_gos; s++) free(alt_gos[s]);
     free(alt_gos);
     free(seen);
+    free(seen_id);
+    asn1p_expr_free(named_alts);
     go_struct_scope_reset(ctx->bag);
 }
 
@@ -1924,20 +1988,7 @@ open_choice_build(asn1c_ioc_table_and_objset_t *ioc, ssize_t col,
         if(prev < r) continue;
         m = asn1p_expr_clone(cell->value, 0);
         if(!m) abort();
-        if(m->Identifier && asn1p_lookup_child(ch, m->Identifier)) {
-            size_t len = strlen(m->Identifier) + 16;
-            char *buf = malloc(len);
-            if(buf) {
-                for(unsigned int k = 2; ; k++) {
-                    snprintf(buf, len, "%s_%u", m->Identifier, k);
-                    if(!asn1p_lookup_child(ch, buf)) {
-                        free(m->Identifier);
-                        m->Identifier = buf;
-                        break;
-                    }
-                }
-            }
-        }
+        asn1c_open_type_name_alternative(asn, ch, m);
         asn1p_expr_add(ch, m);
         written_mark(asn, ns, m, NULL);
     }
@@ -2372,7 +2423,6 @@ cell_id_is_literal(asn1p_expr_t *cv) {
 void
 go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
                        const char *top_cid) {
-    (void)ctx;
     asn1p_expr_t *s, *t;
     TQ_FOR(s, &(top->members), next) {
         asn1p_expr_t *sv = go_is_struct_kind(s->expr_type) && !s->Identifier
@@ -2387,13 +2437,13 @@ go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
         if(!o) continue;
         asn1p_expr_t *idm = NULL, *crm, *igrp = NULL;
         int many;
-        spec_envelope_members(top, o, &idm, &crm, &many);
+        spec_envelope_members(ctx, top, o, &idm, &crm, &many);
         if(!idm)
             TQ_FOR(t, &(top->members), next) {
                 if(t == sv || !go_is_struct_kind(t->expr_type)
                    || (t->Identifier && !(t->marker.flags & EM_EXTENSION_GROUP)))
                     continue;
-                spec_envelope_members(t, o, &idm, &crm, &many);
+                spec_envelope_members(ctx, t, o, &idm, &crm, &many);
                 if(idm) { igrp = t; break; }
             }
         if(!idm) continue;   /* the id is in the group itself */
@@ -2409,13 +2459,13 @@ go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
         if(!o) return;
         asn1p_expr_t *idm = NULL, *crm, *igrp = NULL;
         int many;
-        spec_envelope_members(top, o, &idm, &crm, &many);
+        spec_envelope_members(ctx, top, o, &idm, &crm, &many);
         if(idm) return;
         TQ_FOR(t, &(top->members), next) {
             if(!go_is_struct_kind(t->expr_type)
                || (t->Identifier && !(t->marker.flags & EM_EXTENSION_GROUP)))
                 continue;
-            spec_envelope_members(t, o, &idm, &crm, &many);
+            spec_envelope_members(ctx, t, o, &idm, &crm, &many);
             if(idm) { igrp = t; break; }
         }
         if(!idm) return;

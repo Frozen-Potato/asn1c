@@ -1,0 +1,41 @@
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2296
+
+-- KNOWN-ISSUES row 815: WITH COMPONENT(S) of a defined type of a class
+-- field of a constructed type is checked, as on a type reference (X.680
+-- 51.8).
+
+Mod2296
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2296 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Rec ::= SEQUENCE { x INTEGER (0..255), y BOOLEAN OPTIONAL }
+Deep ::= SEQUENCE { a Rec, l SEQUENCE OF INTEGER (0..255) }
+Alt ::= CHOICE { a INTEGER (0..255), b BOOLEAN }
+Nums ::= SEQUENCE OF INTEGER (0..255)
+Recs ::= SEQUENCE OF Rec
+
+CL ::= CLASS { &s Rec, &d Deep, &c Alt, &l Nums, &r Recs,
+    &T }
+    WITH SYNTAX { &s &d &c &l &r &T }
+
+Plain ::= CL.&s
+Small ::= CL.&s (WITH COMPONENTS { x (0..7) })
+Again ::= CL.&s (WITH COMPONENTS { x (0..7) })
+NoY ::= CL.&s (WITH COMPONENTS { ..., y ABSENT })
+Full ::= CL.&s (WITH COMPONENTS { x, y PRESENT })
+Chain ::= Small (WITH COMPONENTS { ..., y ABSENT })
+Chain2 ::= Chain
+Nested ::= CL.&d (WITH COMPONENTS { ...,
+    a (WITH COMPONENTS { x (1..2) }), l (SIZE (1..2) ^ WITH COMPONENT (0..3)) })
+Pick ::= CL.&c (WITH COMPONENTS { ..., b ABSENT })
+Low ::= CL.&l (WITH COMPONENT (0..3))
+Rows ::= CL.&r (WITH COMPONENT (WITH COMPONENTS { ..., y PRESENT }))
+Uses ::= SEQUENCE { m Small, o Plain OPTIONAL }
+List ::= SEQUENCE OF Small
+Sel ::= CHOICE { s Small, p Plain }
+END

@@ -1,0 +1,23 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2286
+
+-- The same with constructed types: each has its own struct tag,
+-- descriptor and constraints.
+Mcons DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S C ::= { { ID 1 TYPE SEQUENCE { m INTEGER (-5..0) } } |
+  { ID 2 TYPE SEQUENCE { m INTEGER (5 | 0) } } |
+  { ID 3 TYPE SEQUENCE { m INTEGER (0..5, ...) } } |
+  { ID 4 TYPE SEQUENCE { e ENUMERATED {a, b} } } |
+  { ID 5 TYPE SEQUENCE { e ENUMERATED {a, b, ...} } } |
+  { ID 6 TYPE SEQUENCE OF INTEGER (-5..0) } |
+  { ID 7 TYPE SEQUENCE OF INTEGER (5 | 0) } |
+  { ID 8 TYPE CHOICE { c INTEGER (-5..0) } } |
+  { ID 9 TYPE CHOICE { c INTEGER (5 | 0) } } }
+T ::= SEQUENCE { id C.&id({S}), v C.&Type({S}{@id}) }
+END
+

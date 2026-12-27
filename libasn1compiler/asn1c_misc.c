@@ -324,6 +324,12 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
                     if(tmpl && (tmpl->_mark & TM_NAMECLASH))
                         terminal = tmpl;
                 }
+            } else if(inst && inst->spec_index != -1 && !inst->_lineno) {
+                /* an instance which is a class field reference
+                 * (class_field_instance_names()): the same */
+                asn1p_expr_t *tmpl = asn1c_instance_template(arg, inst);
+                if(tmpl && (tmpl->_mark & TM_NAMECLASH))
+                    terminal = tmpl;
             }
         }
 
@@ -341,6 +347,25 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
             for(hops = 0; hops < 64 && cur; hops++) {
                 asn1p_expr_t *next;
                 if(cur->expr_type & ASN_CONSTR_MASK) break;
+                /* CL.&f of a field whose type is a type reference is that
+                 * type: C.h has no "struct Plain" for Plain ::= CL.&f */
+                if(cur->expr_type == A1TC_REFERENCE
+                   && cur->meta_type == AMT_TYPEREF && cur->reference
+                   && cur->reference->comp_count == 2
+                   && cur->reference->components[1].lex_type
+                          == RLT_Amplowercase) {
+                    next = WITH_MODULE_NAMESPACE(
+                        cur->module, ref_ns,
+                        asn1f_class_access_ex(arg->asn, cur->module, ref_ns,
+                                              cur, cur->rhs_pspecs,
+                                              cur->reference));
+                    if(!next || next->expr_type != A1TC_REFERENCE) {
+                        cur = 0;
+                        break;
+                    }
+                    cur = next;
+                    continue;
+                }
                 if(cur->expr_type != A1TC_REFERENCE
                    || cur->meta_type != AMT_TYPEREF
                    || cur->lhs_params || cur->rhs_pspecs

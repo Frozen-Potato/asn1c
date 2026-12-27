@@ -172,6 +172,11 @@ real-wide-ids	OK
 class-field-seq-copies	OK
 real-base2-huge	OK
 ioc-enum-key	OK
+ioc-defined-id	OK
+ioc-field-type-member	OK
+ioc-alt-names	OK
+ioc-id-instance	OK
+ioc-defined-crit	OK
 800-time-wire	OK
 803-time-rows	OK
 804-defined-time	OK

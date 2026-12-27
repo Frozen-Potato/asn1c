@@ -1,0 +1,35 @@
+
+-- OK: Everything is fine
+
+-- A dummy reference of a parameterized type in an object set of a table
+-- constraint, written in place or handed on to a parameterized object set.
+-- It hides the value or type of the same name (X.683 8.4), and the actual
+-- parameter takes its place (9.7).
+
+ModulePsetDummyInSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2271 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+	x INTEGER ::= 999
+	D ::= INTEGER (0..999)
+
+	P{INTEGER:x} ::= SEQUENCE { v CL.&T({{&id 1, &T INTEGER (0..x)}}) }
+	Q ::= P{7}
+	R{D} ::= SEQUENCE { v CL.&T({{&id 1, &T D}}) }
+	S ::= R{INTEGER (0..7)}
+
+	PI{INTEGER:x} ::= SEQUENCE { id CL.&id({{&id x, &T BOOLEAN}}) }
+	I7 ::= PI{7}
+	I8 ::= PI{8}
+
+	PS{INTEGER:x} CL ::= { {&id x, &T BOOLEAN} }
+	PP{INTEGER:x} ::= SEQUENCE { id CL.&id({PS{x}}) }
+	PQ{INTEGER:y} ::= SEQUENCE { s PP{y} }
+	J5 ::= PP{5}
+	J6 ::= PQ{6}
+	Jx ::= PP{x}
+
+END

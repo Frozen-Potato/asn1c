@@ -182,7 +182,16 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 		clone = r(expr, rarg);
 		if(clone) {
 			/* Merge constraints */
-			if(expr->constraints) {
+			/* a dummy set which is all there was of expr has no
+			 * constraint of its own to add to an object written
+			 * in braces (it would put elements under that object) */
+			if(expr->constraints
+			   && !(expr->meta_type == AMT_VALUESET
+				&& expr->constraints->type == ACT_EL_TYPE
+				&& clone->constraints
+				&& clone->constraints->type == ACT_EL_VALUE
+				&& clone->constraints->value
+				&& clone->constraints->value->type == ATV_UNPARSED)) {
 				asn1p_constraint_t *tmpct = asn1p_constraint_clone_with_resolver(expr->constraints, vr, rarg);
 				if(clone->constraints) {
 					if(asn1p_constraint_insert(clone->constraints, tmpct)) {

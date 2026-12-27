@@ -533,7 +533,17 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
     r->id_gov = go_cstrdup(id_gov ? id_gov : "");
     r->crit_gov = crit_gov ? go_cstrdup(crit_gov) : NULL;
     r->id_literal = id_literal;
+    r->id_type = r->id_type_module = NULL;
     r->id_pred = id_pred ? go_cstrdup(id_pred) : NULL;
+}
+
+/* The id member of the row recorded last is of a defined type: a value of the
+ * class field is converted to it */
+void
+go_conv_record_ioc_id_type(const char *type, const char *module) {
+    if(!g_go_conv_n_iocs) return;
+    g_go_conv_iocs[g_go_conv_n_iocs - 1].id_type = go_cstrdup(type);
+    g_go_conv_iocs[g_go_conv_n_iocs - 1].id_type_module = go_cstrdup(module);
 }
 
 void

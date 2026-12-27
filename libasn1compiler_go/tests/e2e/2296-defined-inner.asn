@@ -1,0 +1,16 @@
+-- KNOWN-ISSUES row 815: WITH COMPONENTS of a type taken from a class field is
+-- checked as on a type reference; valid values stay accepted.
+Mod2296v DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Rec2296 ::= SEQUENCE { x INTEGER (0..255), y BOOLEAN OPTIONAL, ..., z INTEGER (0..255) OPTIONAL }
+CL2296 ::= CLASS { &s Rec2296 } WITH SYNTAX { &s }
+DP2296 ::= CL2296.&s (WITH COMPONENTS { ..., x (0..7) })
+RP2296 ::= Rec2296 (WITH COMPONENTS { ..., x (0..7) })
+DF2296 ::= CL2296.&s (WITH COMPONENTS { x (0..7), z })
+RF2296 ::= Rec2296 (WITH COMPONENTS { x (0..7), z })
+DE2296 ::= CL2296.&s (WITH COMPONENTS { ..., x (0..7, ...) })
+RE2296 ::= Rec2296 (WITH COMPONENTS { ..., x (0..7, ...) })
+DS2296 ::= CL2296.&s (WITH COMPONENTS { ..., x (0..7) }, ...)
+RS2296 ::= Rec2296 (WITH COMPONENTS { ..., x (0..7) }, ...)
+DA2296 ::= CL2296.&s (WITH COMPONENTS { ..., x (0..7) }, ..., WITH COMPONENTS { ..., x (20..30) })
+RA2296 ::= Rec2296 (WITH COMPONENTS { ..., x (0..7) }, ..., WITH COMPONENTS { ..., x (20..30) })
+END

@@ -6,6 +6,7 @@
 #include "asn1c_constraint.h"
 #include "asn1c_predefined.h"
 #include "asn1c_naming.h"
+#include "asn1c_misc.h"
 #include <asn1fix_export.h>
 
 static void default_logger_cb(int, const char *fmt, ...);
@@ -376,13 +377,31 @@ warn_default_left_out(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *type,
  * A specialization is named after the actual parameter which has a governor
  * (ItemIEs). When another one has that name already - one set given to two
  * parameterized types - both cannot be C types: the later one keeps the name
- * made from its parameterized type, as for a type parameter.
+ * made from its parameterized type, as for a type parameter. So also when
+ * one of two parameterized types with that set is no constructed type
+ * (KeyG{CL:Set} ::= CL.&id({Set}) beside a parameterized SEQUENCE): its
+ * instance is a C type of that name too.
  */
+struct specialization_name {
+	const asn1p_expr_t *clone;
+	const asn1p_expr_t *type;   /* the parameterized type */
+};
+
+static int
+same_c_name(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+	char *name = strdup(asn1c_make_identifier(AMI_USE_PREFIX,
+		(asn1p_expr_t *)(uintptr_t)a, (char *)0));
+	int same = name && !strcmp(name, asn1c_make_identifier(AMI_USE_PREFIX,
+		(asn1p_expr_t *)(uintptr_t)b, (char *)0));
+	free(name);
+	return same;
+}
+
 static int
 unique_specialization_names(asn1p_t *asn) {
 	asn1p_module_t *mod;
 	asn1p_expr_t *expr;
-	const asn1p_expr_t **named = 0;
+	struct specialization_name *named = 0;
 	size_t count = 0, size = 0, k;
 	int i;
 
@@ -393,13 +412,28 @@ unique_specialization_names(asn1p_t *asn) {
 			for(i = 0; i < expr->specializations.pspecs_count; i++) {
 				asn1p_expr_t *c =
 					expr->specializations.pspec[i].my_clone;
-				if(!(c->expr_type & ASN_CONSTR_MASK)
+				int constr = !!(c->expr_type & ASN_CONSTR_MASK);
+				/* a parameterized object, set or value
+				 * makes no C type */
+				if((!constr && expr->meta_type != AMT_TYPE
+				    && expr->meta_type != AMT_TYPEREF)
 				   || !strcmp(c->Identifier, expr->Identifier))
 					continue;
-				for(k = 0; k < count; k++)
-					if(!strcmp(named[k]->Identifier,
-						   c->Identifier))
+				for(k = 0; k < count; k++) {
+					const struct specialization_name *n =
+						&named[k];
+					if(strcmp(n->clone->Identifier,
+						  c->Identifier))
+						continue;
+					if(constr && (n->clone->expr_type
+						      & ASN_CONSTR_MASK))
 						break;
+					/* with another module name in front, or
+					 * a number after it, the names differ */
+					if(n->type != expr
+					   && same_c_name(n->clone, c))
+						break;
+				}
 				if(k < count) {
 					free(c->Identifier);
 					c->Identifier = strdup(expr->Identifier);
@@ -408,13 +442,15 @@ unique_specialization_names(asn1p_t *asn) {
 					continue;
 				}
 				if(count == size) {
-					const asn1p_expr_t **n;
+					struct specialization_name *n;
 					size = size ? 2 * size : 16;
 					n = realloc(named, size * sizeof(*named));
 					if(!n) goto failed;
 					named = n;
 				}
-				named[count++] = c;
+				named[count].clone = c;
+				named[count].type = expr;
+				count++;
 			}
 		}
 	}

@@ -1336,6 +1336,59 @@ go_walk_asts(asn1p_t *asn) {
  * on the node, so it is the same INTEGER (1..5), and the Go passes see
  * `Top2 ::= INTEGER (1..5)`, which they already handle.
  */
+/* The defined types that resolve_classfield_in_place() has turned into the
+ * declared type, with the class field each of them named: Top ::= CL.&id is
+ * a component of that field still (go_member_class_field) */
+static struct resolved_field {
+    const asn1p_expr_t *expr;
+    const char *field;
+} *resolved_fields;
+static size_t n_resolved_fields, cap_resolved_fields;
+
+static void
+forget_reference(asn1p_expr_t *e) {
+    if(e->reference && e->reference->comp_count == 2) {
+        if(n_resolved_fields == cap_resolved_fields) {
+            cap_resolved_fields =
+                cap_resolved_fields ? 2 * cap_resolved_fields : 16;
+            resolved_fields = realloc(resolved_fields,
+                cap_resolved_fields * sizeof(*resolved_fields));
+            if(!resolved_fields) abort();
+        }
+        resolved_fields[n_resolved_fields].expr = e;
+        resolved_fields[n_resolved_fields].field =
+            strdup(e->reference->components[1].name);
+        n_resolved_fields++;
+    }
+    e->reference = NULL;
+}
+
+/* The class field ("&id") whose values the member `m` holds: `m` is CL.&id,
+ * or a defined type that is one (Top ::= CL.&id (0..5)), also through other
+ * defined types, as component_class_value_field() of asn1c_C.c finds it.
+ * NULL when it is not. */
+const char *
+go_member_class_field(asn1p_t *asn, asn1p_expr_t *m) {
+    int depth;
+    for(depth = 0; m && depth < 32; depth++) {
+        const asn1p_ref_t *ref = m->reference;
+        size_t i;
+        if((go_construct_is_classfield_fixedtype(m)
+            || go_construct_is_classfield_inl(m)))
+            return ref->components[1].name;
+        for(i = 0; i < n_resolved_fields; i++)
+            if(resolved_fields[i].expr == m) return resolved_fields[i].field;
+        if(m->meta_type != AMT_TYPEREF || m->expr_type != A1TC_REFERENCE
+           || !ref || ref->comp_count < 1
+           || ref->components[ref->comp_count - 1].name[0] == '&')
+            return NULL;
+        m = WITH_MODULE_NAMESPACE(
+            m->module, expr_ns,
+            asn1f_lookup_symbol_ex(asn, expr_ns, m, ref));
+    }
+    return NULL;
+}
+
 static void
 resolve_classfield_in_place(asn1p_t *asn, asn1_namespace_t *ns,
                             asn1p_expr_t *e, int member) {
@@ -1368,7 +1421,7 @@ resolve_classfield_in_place(asn1p_t *asn, asn1_namespace_t *ns,
         e->meta_type = AMT_TYPE;
         /* a member keeps its reference: the id of a table is found by it
          * (go_construct_is_classfield_inl) */
-        if(!member) e->reference = NULL;
+        if(!member) forget_reference(e);
         return;
     }
     if(member) return;   /* a member of another kind: go_emit_classfield_member */
@@ -1383,7 +1436,7 @@ resolve_classfield_in_place(asn1p_t *asn, asn1_namespace_t *ns,
     }
     e->expr_type = d->expr_type;
     e->meta_type = AMT_TYPE;
-    e->reference = NULL;
+    forget_reference(e);
 }
 
 static void

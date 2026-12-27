@@ -19,6 +19,8 @@ static int _asn1f_class_literal(arg_t *arg, asn1p_module_t *mod,
                                 const asn1p_expr_t *pset, const char *word);
 static void _asn1f_unmark_body_types(char *text, int all);
 static void _asn1f_type_marks(arg_t *arg, asn1p_expr_t *expr);
+/* before an actual parameter written as "M.name" (_asn1f_tell_actual) */
+#define ASN1F_ACTUAL_VALUE "Asn1cActualValue-"
 static int _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, const uint8_t *buf, const uint8_t *bend, int counter, const asn1p_value_t *dflt);
 
 /* A type whose keyword alone is no type: it takes a body (X.680 25, 26, 27, 28, 29). */
@@ -816,6 +818,52 @@ _pset_env_table(const asn1p_constraint_t *ct) {
 static int _asn1f_pset_param_valueset(arg_t *, asn1p_module_t *,
                                       const struct asn1p_param_s *);
 
+/*
+ * The text of an actual parameter which is a value or a type, as it is
+ * written in the place of a dummy reference (X.683 9.5, 9.6): a malloc()ed
+ * string, NULL for another form.
+ */
+static char *
+_asn1f_raw_actual_text(const asn1p_expr_t *a) {
+    int plain = !a->constraints && !TQ_FIRST(&a->members)
+                && !a->rhs_pspecs && !a->tag.tag_class;
+    if(a->meta_type == AMT_VALUE && a->value) {
+        if(a->value->type == ATV_STRING) {
+            /* a cstring: its quotes, a quote inside twice (X.680 12.14) */
+            const char *v = (const char *)a->value->value.string.buf;
+            char *t = malloc(2 * a->value->value.string.size + 3);
+            char *o = t;
+            assert(t);
+            *o++ = '"';
+            for(int i = 0; i < a->value->value.string.size; i++) {
+                if(v[i] == '"') *o++ = '"';
+                *o++ = v[i];
+            }
+            *o++ = '"';
+            *o = '\0';
+            return t;
+        }
+        return strdup(asn1f_printable_value(a->value));
+    } else if(a->meta_type == AMT_TYPEREF && a->reference && plain) {
+        return strdup(asn1f_printable_reference(a->reference));
+    } else if(a->meta_type == AMT_TYPE && plain) {
+        return strdup(ASN_EXPR_TYPE2STR(a->expr_type));
+    } else if(a->meta_type == AMT_TYPE || a->meta_type == AMT_TYPEREF) {
+        /*
+         * A Type with members, constraints or a tag (X.683 9.5
+         * ActualParameter ::= Type): its text takes the place of
+         * the dummy reference (9.6, 9.7).
+         */
+        abuf *tb = abuf_new();
+        char *t;
+        asn1print_type_append(tb, (asn1p_expr_t *)(uintptr_t)a);
+        t = strdup(tb->buffer ? tb->buffer : "");
+        abuf_free(tb);
+        return t;
+    }
+    return NULL;
+}
+
 /* The instance "P { A, ... }" that the type vt is, written at the given line. */
 static asn1p_ioc_table_t *
 _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
@@ -867,25 +915,8 @@ _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
         const asn1p_ioc_table_t *opt = NULL;
         if(_asn1f_pset_param_raw(arg, pmod, &pset->lhs_params->params[k])) {
             /* a value or a type: written into the body (X.683 9.6) */
-            int plain = !a->constraints && !TQ_FIRST(&a->members)
-                        && !a->rhs_pspecs && !a->tag.tag_class;
-            if(a->meta_type == AMT_VALUE && a->value) {
-                vals[k] = strdup(asn1f_printable_value(a->value));
-            } else if(a->meta_type == AMT_TYPEREF && a->reference && plain) {
-                vals[k] = strdup(asn1f_printable_reference(a->reference));
-            } else if(a->meta_type == AMT_TYPE && plain) {
-                vals[k] = strdup(ASN_EXPR_TYPE2STR(a->expr_type));
-            } else if(a->meta_type == AMT_TYPE || a->meta_type == AMT_TYPEREF) {
-                /*
-                 * A Type with members, constraints or a tag (X.683 9.5
-                 * ActualParameter ::= Type): its text takes the place of
-                 * the dummy reference (9.6, 9.7).
-                 */
-                abuf *tb = abuf_new();
-                asn1print_type_append(tb, a);
-                vals[k] = strdup(tb->buffer ? tb->buffer : "");
-                abuf_free(tb);
-            } else {
+            vals[k] = _asn1f_raw_actual_text(a);
+            if(!vals[k]) {
                 FATAL("The actual parameter %d of %s at line %d cannot be "
                       "written into the body of the parameterized "
                       "information object set (X.683 9.6)",
@@ -3125,47 +3156,6 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 }
 
 /*
- * The value names which actual parameters have brought into the text of a
- * parameterized object set: such a name means what it meant where it was
- * written (X.683 9.8), not what the type of the field would make of it.
- */
-static struct handed_name {
-    struct handed_name *next;
-    char name[1];
-} *_asn1f_handed;
-
-static int
-_asn1f_was_handed(const char *name, size_t len) {
-    const struct handed_name *h;
-    for(h = _asn1f_handed; h; h = h->next)
-        if(strlen(h->name) == len && !memcmp(h->name, name, len)) return 1;
-    return 0;
-}
-
-static void
-_asn1f_note_handed(const char *t) {
-    const size_t len = strlen(t);
-    size_t i = 0, j;
-    while(i < len) {
-        if(!islower((unsigned char)t[i])
-           || (i && (isalnum((unsigned char)t[i - 1]) || t[i - 1] == '-'))) {
-            i++;
-            continue;
-        }
-        for(j = i; j < len && (isalnum((unsigned char)t[j]) || t[j] == '-');
-            j++) ;
-        if(!_asn1f_was_handed(t + i, j - i)) {
-            struct handed_name *h = calloc(1, sizeof(*h) + j - i);
-            assert(h);
-            memcpy(h->name, t + i, j - i);
-            h->next = _asn1f_handed;
-            _asn1f_handed = h;
-        }
-        i = j;
-    }
-}
-
-/*
  * The number of the identifier id in the list of the type, in place of the
  * value reference of expr.  Nothing is changed when the list has no such name.
  */
@@ -3208,10 +3198,11 @@ _asn1f_value_from_list(arg_t *arg, asn1p_expr_t *expr,
     if(numbered) asn1p_expr_free(numbered);
 }
 
+/* (told): the setting is one actual parameter marked ASN1F_ACTUAL_VALUE */
 static int
-_asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
-                         const uint8_t *buf, const uint8_t *bend, int counter,
-                         const asn1p_value_t *dflt) {
+_asn1f_assign_unmarked(arg_t *arg, struct asn1p_ioc_cell_s *cell,
+                       const uint8_t *buf, const uint8_t *bend, int counter,
+                       const asn1p_value_t *dflt, int told) {
     asn1p_expr_t *expr = (asn1p_expr_t *)NULL;
 	char *mivr; /* Most Immediate Value Representation */
 	int new_ref = 1;
@@ -3238,8 +3229,8 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	   && (cell->field->expr_type != A1TC_CLASSFIELD_FTVFS
 	       || _asn1f_field_has_class_type(arg, cell->field))) {
 		_asn1f_unmark_body_types(mivr, 0);
-		ret = _asn1f_assign_cell_value(arg, cell, (const uint8_t *)mivr,
-			(const uint8_t *)mivr + strlen(mivr), counter, dflt);
+		ret = _asn1f_assign_unmarked(arg, cell, (const uint8_t *)mivr,
+			(const uint8_t *)mivr + strlen(mivr), counter, dflt, told);
 		free(mivr);
 		return ret;
 	}
@@ -3255,8 +3246,8 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	       || _asn1f_field_has_class_type(arg, cell->field))
 	   && strstr(mivr, ASN1F_BODY_VALUE)) {
 		_asn1f_unmark_body_values(mivr);
-		ret = _asn1f_assign_cell_value(arg, cell, (const uint8_t *)mivr,
-			(const uint8_t *)mivr + strlen(mivr), counter, dflt);
+		ret = _asn1f_assign_unmarked(arg, cell, (const uint8_t *)mivr,
+			(const uint8_t *)mivr + strlen(mivr), counter, dflt, told);
 		free(mivr);
 		return ret;
 	}
@@ -3270,7 +3261,7 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	}
 
 	/* remove trailing space */
-	for (i = bend - buf - 1; (i > 0) && isspace(mivr[i]); i--)
+	for (i = (int)strlen(mivr) - 1; (i > 0) && isspace(mivr[i]); i--)
 		mivr[i] = '\0';
 
 	/* This value 100 should be larger than following formatting string */
@@ -3360,6 +3351,11 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 			expr->Identifier = strdup(asn1f_printable_value(expr->value));
 			/* names are made of the value as written */
 			_asn1f_unmark_body_values(expr->Identifier);
+			if(told && strrchr(expr->Identifier, '.')) {
+				/* C names are made of the name alone */
+				char *dot = strrchr(expr->Identifier, '.');
+				memmove(expr->Identifier, dot + 1, strlen(dot + 1) + 1);
+			}
         } else if (expr->reference) {
 			expr->Identifier = strdup(expr->reference->components[expr->reference->comp_count - 1].name);
 		} else {
@@ -3407,12 +3403,23 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	 */
 	if(type_expr && !type_expr->reference && expr->value
 	   && expr->value->type == ATV_REFERENCED
-	   && expr->value->value.reference->comp_count == 1
+	   && (expr->value->value.reference->comp_count == 1
+	       /* an INTEGER actual is no enumerator, but the module is read */
+	       || (type_expr->expr_type == ASN_BASIC_ENUMERATED
+		   && told))
 	   && (type_expr->expr_type == ASN_BASIC_ENUMERATED
 	       || type_expr->expr_type == ASN_BASIC_INTEGER
 	       || type_expr->expr_type == ASN_BASIC_BIT_STRING)) {
+		if(expr->value->value.reference->comp_count == 2)
+			WARNING("The actual parameter \"%s\" of \"%s\" at line %d "
+				"is a value where \"%s\" takes an enumerator: it "
+				"is read as the enumerator of that name",
+				expr->value->value.reference->components[1].name,
+				arg->expr->Identifier, arg->expr->_lineno,
+				cell->field->Identifier);
 		_asn1f_value_from_list(arg, expr, type_expr,
-			expr->value->value.reference->components[0].name);
+			expr->value->value.reference->components[
+			expr->value->value.reference->comp_count - 1].name);
 	}
 
 	/*
@@ -3429,10 +3436,7 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 			cell->field->module ? cell->field->module : arg->mod,
 			asn1f_find_terminal_type_ex(arg->asn, arg->ns, type_expr));
 		if(tt && (tt->expr_type == ASN_BASIC_INTEGER
-			  || tt->expr_type == ASN_BASIC_ENUMERATED)
-		   && (!_asn1f_was_handed(id, strlen(id))
-		       || !asn1f_lookup_symbol(arg, expr->rhs_pspecs,
-				expr->value->value.reference)))
+			  || tt->expr_type == ASN_BASIC_ENUMERATED))
 			_asn1f_value_from_list(arg, expr, tt, id);
 	}
 
@@ -3544,6 +3548,45 @@ _asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
     }
 
 	return 0;
+}
+
+static int
+_asn1f_assign_cell_value(arg_t *arg, struct asn1p_ioc_cell_s *cell,
+                         const uint8_t *buf, const uint8_t *bend, int counter,
+                         const asn1p_value_t *dflt) {
+    const size_t skip = strlen(ASN1F_ACTUAL_VALUE);
+    char *text, *at;
+    int told = 0, ret;
+
+    if(bend - buf <= 0)
+        return _asn1f_assign_unmarked(arg, cell, buf, bend, counter, dflt, 0);
+    text = strndup((const char *)buf, bend - buf);
+    assert(text);
+    if(!strstr(text, ASN1F_ACTUAL_VALUE)) {
+        free(text);
+        return _asn1f_assign_unmarked(arg, cell, buf, bend, counter, dflt, 0);
+    }
+    for(at = text; isspace((unsigned char)*at); at++) ;
+    if(!strncmp(at, ASN1F_ACTUAL_VALUE, skip)) {
+        for(at += skip; _asn1f_isident((unsigned char)*at) || *at == '.'; at++) ;
+        while(isspace((unsigned char)*at)) at++;
+        told = !*at;
+    }
+    /*
+     * The mark goes, and "M.name" stays: what was told apart is a value.  In
+     * the setting of a type field the actual stays as it was written: inline
+     * types are named after their text.
+     */
+    while((at = strstr(text, ASN1F_ACTUAL_VALUE))) {
+        char *end = at + skip;
+        if(cell->field->expr_type == A1TC_CLASSFIELD_TFS && strchr(end, '.'))
+            end = strchr(end, '.') + 1;
+        memmove(at, end, strlen(end) + 1);
+    }
+    ret = _asn1f_assign_unmarked(arg, cell, (const uint8_t *)text,
+        (const uint8_t *)text + strlen(text), counter, dflt, told);
+    free(text);
+    return ret;
 }
 
 static asn1p_wsyntx_chunk_t *
@@ -3903,6 +3946,8 @@ _asn1f_after_dot(const char *s, size_t i) {
 static char *_asn1f_expand_psets(arg_t *arg, asn1p_module_t *ctx,
                                  const char *in, size_t len,
                                  int depth, int line);
+static int _asn1f_actual_text(const asn1p_constraint_t *ct, char **out,
+                              size_t *len);
 static size_t _asn1f_lex_end(const char *t, size_t len, size_t i);
 static int _asn1f_text_add(char **out, size_t *len, const char *t, size_t n);
 
@@ -4504,7 +4549,6 @@ _asn1f_mark_actual(arg_t *arg, asn1p_module_t *writer, asn1p_module_t *body,
     char *out = NULL;
     size_t olen = 0, i = 0;
 
-    _asn1f_note_handed(t);
     if(_asn1f_text_add(&out, &olen, "", 0)) return NULL;
     while(i < len) {
         size_t j = _asn1f_lex_end(t, len, i);
@@ -5039,11 +5083,14 @@ _asn1f_number_actual(arg_t *arg, asn1p_module_t *writer,
             char mname[128], name[128];
             size_t ns = i, c;
             for(j = i; j < len && _asn1f_isident((unsigned char)t[j]); j++) ;
-            /* "M.name", perhaps marked with the module of a body */
+            /* "M.name", perhaps marked: of a body, or an actual told apart */
             if(isupper((unsigned char)t[i]) && j + 1 < len && t[j] == '.'
                && islower((unsigned char)t[j + 1])) {
                 const size_t ms =
-                    !strncmp(t + i, ASN1F_BODY_VALUE, skip) ? i + skip : i;
+                    !strncmp(t + i, ASN1F_BODY_VALUE, skip) ? i + skip
+                    : !strncmp(t + i, ASN1F_ACTUAL_VALUE,
+                               strlen(ASN1F_ACTUAL_VALUE))
+                        ? i + strlen(ASN1F_ACTUAL_VALUE) : i;
                 if(j - ms < sizeof(mname)) {
                     memcpy(mname, t + ms, j - ms);
                     mname[j - ms] = '\0';
@@ -5158,6 +5205,67 @@ _asn1f_class_literal(arg_t *arg, asn1p_module_t *mod,
     return 0;
 }
 
+/* Whether some NamedNumberList or Enumeration under (e) has (name) */
+static int
+_asn1f_declared_identifier(const asn1p_expr_t *e, const char *name) {
+    const asn1p_expr_t *m;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+           && !strcmp(m->Identifier, name)
+           && (e->expr_type == ASN_BASIC_INTEGER
+               || e->expr_type == ASN_BASIC_ENUMERATED))
+            return 1;
+        if(_asn1f_declared_identifier(m, name)) return 1;
+    }
+    return 0;
+}
+
+/*
+ * A value name given as actual parameter which is also an identifier of some
+ * type: at a place of that type the plain name would be read as the
+ * identifier (X.680 19.12, 20.11), while the actual keeps the meaning it has
+ * where it was written (X.683 9.8).  It takes the place of the dummy as
+ * "M.name", which leaves the plain names of the body their own.  NULL where
+ * there is nothing to tell apart.
+ */
+static char *
+_asn1f_tell_actual(arg_t *arg, const char *actual) {
+    const asn1p_expr_t *v, *e;
+    asn1p_module_t *m;
+    const char *p = actual;
+    char *name, *out = NULL;
+    size_t n = 0, olen = 0;
+    int found = 0;
+
+    while(isspace((unsigned char)*p)) p++;
+    while(_asn1f_isident((unsigned char)p[n])) n++;
+    if(!n || !islower((unsigned char)*p)) return NULL;
+    for(size_t i = n; p[i]; i++)
+        if(!isspace((unsigned char)p[i])) return NULL;
+    name = strndup(p, n);
+    assert(name);
+    TQ_FOR(m, &(arg->asn->modules), mod_next) {
+        TQ_FOR(e, &(m->members), next)
+            if((found = _asn1f_declared_identifier(e, name))) break;
+        if(found) break;
+    }
+    v = found ? _asn1f_quiet_lookup(arg, arg->mod, name, 0) : NULL;
+    free(name);
+    if(!v || v->meta_type != AMT_VALUE || !v->module) return NULL;
+    /* "M.name": an ExternalValueReference is no identifier.  The mark tells
+     * it from one which the module wrote. */
+    if(_asn1f_text_add(&out, &olen, ASN1F_ACTUAL_VALUE,
+                       strlen(ASN1F_ACTUAL_VALUE))
+       || _asn1f_text_add(&out, &olen, v->module->ModuleName,
+                          strlen(v->module->ModuleName))
+       || _asn1f_text_add(&out, &olen, ".", 1)
+       || _asn1f_text_add(&out, &olen, p, n)) {
+        free(out);
+        return NULL;
+    }
+    return out;
+}
+
 /* Replace the identifiers of the parameters in the body. */
 static char *
 _asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
@@ -5258,12 +5366,14 @@ _asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
                         &pset->lhs_params->params[hit], actual[hit])
                     : NULL;
                 const char *written = numbered ? numbered : actual[hit];
-                if(!numbered) _asn1f_note_handed(written);
-                char *marked_actual = !qualify
+                char *told = numbered ? NULL
+                    : _asn1f_tell_actual(arg, written);
+                char *marked_actual = !qualify && !told
                     ? _asn1f_mark_actual(arg, arg->mod, pmod, there_mod,
                                          written)
                     : NULL;
-                const char *at = marked_actual ? marked_actual : written;
+                const char *at = told ? told
+                                 : marked_actual ? marked_actual : written;
                 size_t al = strlen(at);
                 out = realloc(out, olen + al + 4);
                 out[olen++] = ' ';
@@ -5271,6 +5381,7 @@ _asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
                 olen += al;
                 out[olen++] = ' ';
                 free(marked_actual);
+                free(told);
                 free(numbered);
             } else if(hit >= 0) {
                 /*
@@ -5287,7 +5398,6 @@ _asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
                         &pset->lhs_params->params[hit], actual[hit])
                     : NULL;
                 const char *written = numbered ? numbered : actual[hit];
-                if(!numbered) _asn1f_note_handed(written);
                 char *marked_actual = vs && !qualify
                     ? _asn1f_mark_actual(arg, arg->mod, pmod, there_mod,
                                          written)
@@ -5512,7 +5622,7 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
     char *out;
     assert(act);
     for(int k = 0; k < n; k++)
-        if(actual[k])
+        if(actual && actual[k])
             act[k] = _asn1f_unglue_names(arg, pset, pmod, actual[k],
                                         strlen(actual[k]));
     out = _asn1f_pset_instance_text(arg, pset, pmod, act, text, strlen(text),
@@ -5962,6 +6072,10 @@ _asn1f_text_add(char **out, size_t *len, const char *t, size_t n) {
  */
 static const asn1p_module_t *_asn1f_text_module;
 
+/* What an object written in braces by another module is read with */
+static arg_t *_asn1f_text_arg;
+static const asn1p_ref_t *_asn1f_text_field;    /* "CLASS.&field" */
+
 static int
 _asn1f_written_elsewhere(const asn1p_constraint_t *ct) {
     return _asn1f_text_module && ct->module && ct->module != _asn1f_text_module;
@@ -5976,6 +6090,148 @@ _asn1f_add_name_module(const asn1p_constraint_t *ct, const asn1p_ref_t *ref,
     m = ct->module->ModuleName;
     return _asn1f_text_add(out, len, m, strlen(m))
            || _asn1f_text_add(out, len, ".", 1);
+}
+
+/*
+ * A word of the class syntax is not marked, so a type of the writing module
+ * which is spelled like one ("TYPE ID", with "ID" a literal) would be read in
+ * the other module.
+ */
+static int
+_asn1f_literal_is_type(arg_t *arg, asn1p_module_t *writer,
+                       const asn1p_expr_t *object_set, const char *t,
+                       size_t len) {
+    size_t i, j;
+    for(i = 0; i < len; i = j) {
+        char tok[128];
+        const asn1p_expr_t *here, *there;
+        j = _asn1f_lex_end(t, len, i);
+        if(j != i) continue;
+        j = i + 1;
+        if(!isupper((unsigned char)t[i])
+           || (i && _asn1f_isident((unsigned char)t[i - 1])))
+            continue;
+        while(j < len && _asn1f_isident((unsigned char)t[j])) j++;
+        if(j - i >= sizeof(tok)) continue;
+        memcpy(tok, t + i, j - i);
+        tok[j - i] = '\0';
+        if(!_asn1f_class_literal(arg, writer, object_set, tok)) continue;
+        here = _asn1f_quiet_lookup(arg, writer, tok, 0);
+        there = _asn1f_quiet_lookup(arg, arg->mod, tok, 0);
+        if(here && here != there) return 1;
+    }
+    return 0;
+}
+
+/*
+ * An object written in braces by another module than the one the text is made
+ * in: the names of its settings mean that module (X.683 9.8).  They are marked
+ * as those of the body of a parameterized object set of that module are; the
+ * words of the class syntax and the identifiers are not names to mark.
+ */
+static int
+_asn1f_add_foreign_object(const asn1p_constraint_t *ct, char **out,
+                          size_t *len) {
+    arg_t *arg = _asn1f_text_arg;
+    asn1p_paramlist_t params;
+    asn1p_expr_t object_set, *saved;
+    asn1p_ref_t *cls;
+    char *marked;
+    int ret;
+
+    if(!arg || !_asn1f_text_field || _asn1f_text_field->comp_count < 2
+       || ct->module == arg->mod)
+        return -1;
+    cls = asn1p_ref_clone(
+        (asn1p_ref_t *)(uintptr_t)_asn1f_text_field);
+    if(!cls) return -1;
+    free(cls->components[cls->comp_count - 1].name);
+    cls->comp_count--;
+    memset(&params, 0, sizeof(params));
+    memset(&object_set, 0, sizeof(object_set));
+    object_set.lhs_params = &params;
+    object_set.reference = cls;
+    if(_asn1f_literal_is_type(arg, ct->module, &object_set,
+            (const char *)ct->value->value.string.buf,
+            (size_t)ct->value->value.string.size)) {
+        asn1p_ref_free(cls);
+        return -1;
+    }
+    saved = arg->expr;
+    arg->expr = NULL;
+    marked = _asn1f_pset_instantiate(arg, &object_set, ct->module, NULL,
+        (const char *)ct->value->value.string.buf,
+        (size_t)ct->value->value.string.size, 0);
+    arg->expr = saved;
+    asn1p_ref_free(cls);
+    ret = !marked || _asn1f_text_add(out, len, marked, strlen(marked));
+    free(marked);
+    return ret ? -1 : 0;
+}
+
+/*
+ * " { A, ... }": the actual parameters of a reference in an object set which
+ * is written back as text (X.683 9.2).  A name which another module wrote
+ * than the one the text is made in is written with it (X.683 9.8).
+ */
+static int
+_asn1f_actual_pspecs_text(const asn1p_constraint_t *ct,
+                          const asn1p_expr_t *vt, char **out, size_t *len) {
+    const asn1p_expr_t *ap;
+    int first = 1;
+    if(_asn1f_text_add(out, len, " {", 2)) return -1;
+    TQ_FOR(ap, &vt->rhs_pspecs->members, next) {
+        const asn1p_ref_t *ref = NULL;
+        if(_asn1f_text_add(out, len, first ? " " : ", ", first ? 1 : 2))
+            return -1;
+        first = 0;
+        if(ap->meta_type == AMT_VALUESET && ap->constraints) {
+            const size_t mark = *len;
+            if(_asn1f_text_add(out, len, "{ ", 2)) return -1;
+            if(!_asn1f_actual_text(ap->constraints, out, len)) {
+                if(_asn1f_text_add(out, len, " }", 2)) return -1;
+            } else {
+                /* a value set of a type, with ranges and the like */
+                abuf *tb = abuf_new();
+                int ret;
+                *len = mark;
+                asn1print_constraint_append(tb, ap->constraints);
+                ret = !tb->buffer || _asn1f_text_add(out, len, tb->buffer,
+                                                     strlen(tb->buffer));
+                abuf_free(tb);
+                if(ret) return -1;
+            }
+            continue;
+        }
+        if(ap->meta_type == AMT_VALUE && ap->value
+           && ap->value->type == ATV_UNPARSED) {
+            if(!ap->value->value.string.buf
+               || _asn1f_text_add(out, len,
+                      (const char *)ap->value->value.string.buf,
+                      (size_t)ap->value->value.string.size))
+                return -1;
+            continue;
+        }
+        if(ap->meta_type == AMT_VALUE && ap->value
+           && ap->value->type == ATV_REFERENCED)
+            ref = ap->value->value.reference;
+        else if(ap->meta_type == AMT_TYPEREF)
+            ref = ap->reference;
+        if(ref && _asn1f_add_name_module(ct, ref, out, len)) return -1;
+        if(ap->meta_type == AMT_TYPEREF && ref && ap->rhs_pspecs
+           && !ap->constraints) {
+            const char *r = asn1f_printable_reference(ref);
+            if(_asn1f_text_add(out, len, r, strlen(r))
+               || _asn1f_actual_pspecs_text(ct, ap, out, len))
+                return -1;
+        } else {
+            char *t = _asn1f_raw_actual_text(ap);
+            int ret = !t || _asn1f_text_add(out, len, t, strlen(t));
+            free(t);
+            if(ret) return -1;
+        }
+    }
+    return _asn1f_text_add(out, len, " }", 2);
 }
 
 /*
@@ -6007,35 +6263,9 @@ _asn1f_actual_text(const asn1p_constraint_t *ct, char **out, size_t *len) {
         if(_asn1f_add_name_module(ct, ref, out, len)
            || _asn1f_text_add(out, len, r, strlen(r)))
             return -1;
-        if(cs->type == ATV_TYPE && cs->value.v_type->rhs_pspecs) {
+        if(cs->type == ATV_TYPE && cs->value.v_type->rhs_pspecs)
             /* a parameterized set with its actual parameters: P { S0 } */
-            const asn1p_expr_t *ap;
-            int first = 1;
-            if(_asn1f_text_add(out, len, " {", 2)) return -1;
-            TQ_FOR(ap, &cs->value.v_type->rhs_pspecs->members, next) {
-                if(_asn1f_text_add(out, len, first ? " " : ", ",
-                                   first ? 1 : 2))
-                    return -1;
-                first = 0;
-                if(ap->meta_type == AMT_TYPEREF && ap->reference) {
-                    const char *ar = asn1f_printable_reference(ap->reference);
-                    if(_asn1f_text_add(out, len, ar, strlen(ar))) return -1;
-                } else if(ap->meta_type == AMT_VALUESET && ap->constraints) {
-                    if(_asn1f_actual_text(ap->constraints, out, len))
-                        return -1;
-                } else if(ap->meta_type == AMT_VALUE && ap->value
-                          && ap->value->type == ATV_UNPARSED
-                          && ap->value->value.string.buf) {
-                    if(_asn1f_text_add(out, len,
-                                       (const char *)ap->value->value.string.buf,
-                                       (size_t)ap->value->value.string.size))
-                        return -1;
-                } else {
-                    return -1;
-                }
-            }
-            return _asn1f_text_add(out, len, " }", 2);
-        }
+            return _asn1f_actual_pspecs_text(ct, cs->value.v_type, out, len);
         return 0;
     }
     case ACT_EL_VALUE:
@@ -6046,13 +6276,13 @@ _asn1f_actual_text(const asn1p_constraint_t *ct, char **out, size_t *len) {
                 return -1;
             return _asn1f_text_add(out, len, r, strlen(r));
         }
-        /* the names inside an object written in braces cannot be marked
-         * with their module: such an object stays where it was written */
-        if(ct->value && ct->value->type == ATV_UNPARSED
-           && !_asn1f_written_elsewhere(ct))
+        if(ct->value && ct->value->type == ATV_UNPARSED) {
+            if(_asn1f_written_elsewhere(ct))
+                return _asn1f_add_foreign_object(ct, out, len);
             return _asn1f_text_add(out, len,
                                    (const char *)ct->value->value.string.buf,
                                    ct->value->value.string.size);
+        }
         return -1;
     case ACT_EL_EXT:
         return _asn1f_text_add(out, len, "...", 3);
@@ -6242,20 +6472,84 @@ _asn1f_qualify_expr(arg_t *arg, asn1p_module_t *home, asn1p_expr_t *e,
     return 0;
 }
 
+/* Whether the text names the parameter as a reference could */
 static int
-_asn1f_pspec_subst_ct(asn1p_constraint_t *ct, const asn1p_paramlist_t *pl,
-                      char **actual) {
+_asn1f_text_names(const char *in, const char *name) {
+    const size_t len = strlen(in), n = strlen(name);
+    size_t i;
+    for(i = 0; i + n <= len; i++) {
+        const size_t j = _asn1f_lex_end(in, len, i);
+        if(j != i) {
+            i = j - 1;
+        } else if(!strncmp(in + i, name, n)
+                  && !_asn1f_isident((unsigned char)in[i + n])
+                  && (!i || (!_asn1f_isident((unsigned char)in[i - 1])
+                             && in[i - 1] != '&'
+                             && !_asn1f_after_dot(in, i)))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * "{ --OBJSET-- body }" of a parameterized type with the actual parameters in
+ * the place of the dummy references.  values[] marks those which are values,
+ * types or value sets: with one of them the body is written as the body of a
+ * parameterized object set is, all parameters at once, so that identifiers,
+ * field names and strings spelled like a dummy reference stay (X.683 8.4).
+ */
+static char *
+_asn1f_subst_objset(arg_t *arg, asn1p_expr_t *orig, const char *in,
+                    size_t len, char **actual, const char *values) {
+    const asn1p_paramlist_t *pl = orig->lhs_params;
+    char *out = NULL, *body, *inst;
+    size_t olen = 0;
+    int k;
+
+    for(k = 0; k < pl->params_count; k++)
+        if(values[k] && actual[k]
+           && _asn1f_text_names(in, pl->params[k].argument))
+            break;
+    if(k == pl->params_count || len <= 14)
+        return _asn1f_subst_params(in, len, pl, actual);
+
+    /* the text between "{ --OBJSET-- " and "}" */
+    body = strndup(in + 13, len - 14);
+    assert(body);
+    {
+        asn1p_expr_t *saved = arg->expr;
+        arg->expr = NULL;
+        inst = _asn1f_pset_instantiate(arg, orig, arg->mod, actual, body,
+                                       strlen(body), 0);
+        arg->expr = saved;
+    }
+    free(body);
+    if(!inst
+       || _asn1f_text_add(&out, &olen, in, 13)
+       || _asn1f_text_add(&out, &olen, inst, strlen(inst))
+       || _asn1f_text_add(&out, &olen, "}", 1)) {
+        free(out);
+        out = NULL;
+    }
+    free(inst);
+    return out;
+}
+
+static int
+_asn1f_pspec_subst_ct(arg_t *arg, asn1p_expr_t *orig, asn1p_constraint_t *ct,
+                      char **actual, const char *values) {
     for(size_t i = 0; ct && i < ct->el_count; i++) {
         asn1p_constraint_t *el = ct->elements[i];
         if(_asn1f_is_objset_expr(el)) {
-            char *t = _asn1f_subst_params(
+            char *t = _asn1f_subst_objset(arg, orig,
                 (const char *)el->value->value.string.buf,
-                el->value->value.string.size, pl, actual);
+                el->value->value.string.size, actual, values);
             if(!t) return -1;
             free(el->value->value.string.buf);
             el->value->value.string.buf = (uint8_t *)t;
             el->value->value.string.size = (int)strlen(t);
-        } else if(_asn1f_pspec_subst_ct(el, pl, actual)) {
+        } else if(_asn1f_pspec_subst_ct(arg, orig, el, actual, values)) {
             return -1;
         }
     }
@@ -6263,12 +6557,13 @@ _asn1f_pspec_subst_ct(asn1p_constraint_t *ct, const asn1p_paramlist_t *pl,
 }
 
 static int
-_asn1f_pspec_subst_expr(asn1p_expr_t *e, const asn1p_paramlist_t *pl,
-                        char **actual) {
+_asn1f_pspec_subst_expr(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *e,
+                        char **actual, const char *values) {
     asn1p_expr_t *m;
-    if(_asn1f_pspec_subst_ct(e->constraints, pl, actual)) return -1;
+    if(_asn1f_pspec_subst_ct(arg, orig, e->constraints, actual, values))
+        return -1;
     TQ_FOR(m, &(e->members), next)
-        if(_asn1f_pspec_subst_expr(m, pl, actual)) return -1;
+        if(_asn1f_pspec_subst_expr(arg, orig, m, actual, values)) return -1;
     return 0;
 }
 
@@ -6306,8 +6601,40 @@ _asn1f_is_field_type(const asn1p_expr_t *e) {
                   == '&';
 }
 
+/*
+ * The actual parameter is one set which is not written by its name: an
+ * instance "PS { A }" of a parameterized object set, which becomes a set of
+ * the module like a union does.
+ */
 static int
-_asn1f_has_valueset_crc(const asn1p_expr_t *e, const asn1p_constraint_t *ct) {
+_asn1f_is_pset_instance(arg_t *arg, const asn1p_constraint_t *ct) {
+    const asn1p_value_t *cs = ct->containedSubtype;
+    const asn1p_ref_t *ref;
+    asn1p_module_t *saved = arg->mod;
+    int ret = 0;
+    if(ct->type != ACT_EL_TYPE || !cs || cs->type != ATV_TYPE
+       || !cs->value.v_type->rhs_pspecs)
+        return 0;
+    ref = cs->value.v_type->reference;
+    if(!ref) return 0;
+    if(ct->module) arg->mod = ct->module;
+    if(ref->comp_count == 1) {
+        ret = _asn1f_find_pset(arg, arg->mod, ref->components[0].name,
+                               strlen(ref->components[0].name), NULL) != NULL;
+    } else if(ref->comp_count == 2) {
+        asn1p_module_t *xm;
+        TQ_FOR(xm, &arg->asn->modules, mod_next)
+            if(!strcmp(xm->ModuleName, ref->components[0].name)) break;
+        ret = xm && _asn1f_find_pset(arg, xm, ref->components[1].name,
+                          strlen(ref->components[1].name), NULL) != NULL;
+    }
+    arg->mod = saved;
+    return ret;
+}
+
+static int
+_asn1f_has_valueset_crc(arg_t *arg, const asn1p_expr_t *e,
+                        const asn1p_constraint_t *ct) {
     if(!_asn1f_is_field_type(e)) return 0;
     for(size_t i = 0; ct && i < ct->el_count; i++) {
         const asn1p_constraint_t *el = ct->elements[i];
@@ -6316,19 +6643,21 @@ _asn1f_has_valueset_crc(const asn1p_expr_t *e, const asn1p_constraint_t *ct) {
            && el->elements[0]->value
            && el->elements[0]->value->type == ATV_VALUESET
            && el->elements[0]->value->value.constraint
-           && el->elements[0]->value->value.constraint->type != ACT_EL_TYPE)
+           && (el->elements[0]->value->value.constraint->type != ACT_EL_TYPE
+               || _asn1f_is_pset_instance(
+                      arg, el->elements[0]->value->value.constraint)))
             return 1;
-        if(_asn1f_has_valueset_crc(e, el)) return 1;
+        if(_asn1f_has_valueset_crc(arg, e, el)) return 1;
     }
     return 0;
 }
 
 static int
-_asn1f_has_valueset_crc_expr(const asn1p_expr_t *e) {
+_asn1f_has_valueset_crc_expr(arg_t *arg, const asn1p_expr_t *e) {
     const asn1p_expr_t *m;
-    if(_asn1f_has_valueset_crc(e, e->constraints)) return 1;
+    if(_asn1f_has_valueset_crc(arg, e, e->constraints)) return 1;
     TQ_FOR(m, &(e->members), next)
-        if(_asn1f_has_valueset_crc_expr(m)) return 1;
+        if(_asn1f_has_valueset_crc_expr(arg, m)) return 1;
     return 0;
 }
 
@@ -6354,15 +6683,19 @@ _asn1f_hoist_valueset_crc(arg_t *arg, asn1p_expr_t *expr,
            && (v0 = el->elements[0])->type == ACT_EL_VALUE
            && v0->value && v0->value->type == ATV_VALUESET
            && v0->value->value.constraint
-           && v0->value->value.constraint->type != ACT_EL_TYPE) {
+           && (v0->value->value.constraint->type != ACT_EL_TYPE
+               || _asn1f_is_pset_instance(arg, v0->value->value.constraint))) {
             char *t = NULL, *name;
             size_t tl = 0;
             asn1p_ref_t *sref;
             _asn1f_text_module = arg->mod;
+            _asn1f_text_arg = arg;
+            _asn1f_text_field = expr->reference;
             if(_asn1f_text_add(&t, &tl, "{ ", 2)
                || _asn1f_actual_text(v0->value->value.constraint, &t, &tl)
                || _asn1f_text_add(&t, &tl, " }", 2)) {
                 _asn1f_text_module = NULL;
+                _asn1f_text_arg = NULL;
                 free(t);
                 FATAL("The actual parameter of the table constraint at line "
                       "%d is an object set that is not understood (X.683 "
@@ -6371,6 +6704,7 @@ _asn1f_hoist_valueset_crc(arg_t *arg, asn1p_expr_t *expr,
                 continue;
             }
             _asn1f_text_module = NULL;
+            _asn1f_text_arg = NULL;
             name = NULL;
             for(int k = 0; k < hc->n; k++)
                 if(strcmp(hc->text[k], t) == 0)
@@ -6428,6 +6762,7 @@ _asn1f_hoist_pspec_exprs(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
                          asn1p_expr_t *rhs, int *counterp) {
     asn1p_paramlist_t *pl = orig->lhs_params;
     char **actual;
+    char *values;
     asn1p_expr_t *a;
     int i = 0, rvalue = 0;
 
@@ -6443,22 +6778,38 @@ _asn1f_hoist_pspec_exprs(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
     }
     actual = calloc(pl->params_count + 1, sizeof(char *));
     assert(actual);
+    values = calloc(pl->params_count + 1, 1);
+    assert(values);
     TQ_FOR(a, &rhs->members, next) {
         size_t l = 0;
         if(i >= pl->params_count) break;
-        if(a->meta_type == AMT_VALUESET && a->constraints) {
+        if(_asn1f_pset_param_raw(arg, orig->module, &pl->params[i])) {
+            /* a value or a type (X.683 9.5) */
+            actual[i] = _asn1f_raw_actual_text(a);
+            values[i] = 1;
+        } else if(a->meta_type == AMT_VALUESET && a->constraints) {
+            values[i] = _asn1f_pset_param_valueset(arg, orig->module,
+                                                   &pl->params[i]);
             _asn1f_text_module = arg->mod;
             if(_asn1f_actual_text(a->constraints, &actual[i], &l)) {
                 free(actual[i]);
                 actual[i] = NULL;
+                if(values[i]) {
+                    /* a value set of a type, with ranges and the like */
+                    abuf *tb = abuf_new();
+                    asn1print_constraint_append(tb, a->constraints);
+                    if(tb->buffer) actual[i] = strdup(tb->buffer);
+                    abuf_free(tb);
+                }
             }
             _asn1f_text_module = NULL;
         }
         i++;
     }
-    if(_asn1f_pspec_subst_expr(clone, pl, actual)) rvalue = -1;
+    if(_asn1f_pspec_subst_expr(arg, orig, clone, actual, values)) rvalue = -1;
     for(i = 0; i < pl->params_count; i++) free(actual[i]);
     free(actual);
+    free(values);
     if(rvalue) return -1;
     {
         asn1p_expr_t *saved = arg->expr;
@@ -6478,7 +6829,7 @@ asn1f_hoist_pspec(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
     static int counter = 100000;
     int rvalue = _asn1f_hoist_pspec_exprs(arg, orig, clone, rhs, &counter);
     if(rvalue == 0 && orig->lhs_params
-       && _asn1f_has_valueset_crc_expr(clone)) {
+       && _asn1f_has_valueset_crc_expr(arg, clone)) {
         struct hv_cache hc;
         memset(&hc, 0, sizeof(hc));
         rvalue = _asn1f_hoist_valueset_walk(arg, clone, &counter, &hc);

@@ -1,0 +1,13 @@
+-- KNOWN-ISSUES row 833 (Go): a member of a defined type which names a class
+-- field, constrained by the id of the table
+Mod2301 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL2301 ::= CLASS { &id INTEGER (0..255) UNIQUE, &crit Crit2301, &Type }
+    WITH SYNTAX { &id &crit &Type }
+Crit2301 ::= ENUMERATED { reject, ignore, notify }
+S2301 CL2301 ::= { { 1 ignore INTEGER (0..100) } | { 2 reject BOOLEAN } }
+TopC2301 ::= CL2301.&crit
+TopI2301 ::= CL2301.&id (0..5)
+T2301 ::= SEQUENCE { id TopI2301 ({S2301}), c TopC2301 ({S2301}{@id}), v CL2301.&Type ({S2301}{@id}) }
+U2301 ::= SEQUENCE { id CL2301.&id ({S2301}), c TopC2301 ({S2301}{@id}) OPTIONAL,
+    v CL2301.&Type ({S2301}{@id}) }
+END

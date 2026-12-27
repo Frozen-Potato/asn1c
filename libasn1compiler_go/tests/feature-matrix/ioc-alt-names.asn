@@ -1,0 +1,32 @@
+-- KNOWN-ISSUES rows 813, 814 (Go): alternatives of one Go name
+Mod2299p DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C2299P ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S2299p C2299P ::= { { ID 1 TYPE INTEGER (0..5) } |
+  { ID 2 TYPE INTEGER (0 | 5) } |
+  { ID 3 TYPE INTEGER (0..5, ...) } |
+  { ID 4 TYPE INTEGER (-5..0) } |
+  { ID 5 TYPE INTEGER (5 | 0) } |
+  { ID 6 TYPE INTEGER (0..5) } |
+  { ID 7 TYPE ENUMERATED {a, b} } |
+  { ID 8 TYPE ENUMERATED {a, b, ...} } |
+  { ID 9 TYPE OCTET STRING (SIZE(1..2)) } |
+  { ID 10 TYPE OCTET STRING (SIZE(1..2, ...)) } |
+  { ID 11 TYPE BIT STRING (SIZE(3)) } |
+  { ID 12 TYPE BIT STRING (SIZE(3, ...)) } |
+  { ID 13 TYPE IA5String (FROM("a".."b")) } |
+  { ID 14 TYPE IA5String (FROM("a" | "b")) } }
+T2299p ::= SEQUENCE { id C2299P.&id({S2299p}), v C2299P.&Type({S2299p}{@id}) }
+END
+Mod2299c DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C2299C ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+S2299c C2299C ::= { { ID 1 TYPE SEQUENCE { m INTEGER (-5..0) } } |
+  { ID 2 TYPE SEQUENCE { m INTEGER (5 | 0) } } |
+  { ID 3 TYPE SEQUENCE { m INTEGER (0..5, ...) } } |
+  { ID 4 TYPE SEQUENCE { e ENUMERATED {a, b} } } |
+  { ID 5 TYPE SEQUENCE { e ENUMERATED {a, b, ...} } } |
+  { ID 6 TYPE SEQUENCE OF INTEGER (-5..0) } |
+  { ID 7 TYPE SEQUENCE OF INTEGER (5 | 0) } |
+  { ID 8 TYPE CHOICE { c INTEGER (-5..0) } } |
+  { ID 9 TYPE CHOICE { c INTEGER (5 | 0) } } }
+T2299c ::= SEQUENCE { id C2299C.&id({S2299c}), v C2299C.&Type({S2299c}{@id}) }
+END

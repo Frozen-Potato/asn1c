@@ -670,6 +670,25 @@ TESTS += check-src/check-2264.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2265.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2266.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2266.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2270.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2271.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2272.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2273.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2274.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2275.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2285.-fcompound-names.-fwide-types.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2285.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2285.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2286.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2287.-fall-defs-global.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2287.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2288.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2288.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2289.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2295.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2296.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2297.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2298.-fcompound-names.-findirect-choice.-gen-PER.-gen-OER.c
 endif
 
 EXTRA_DIST =    \

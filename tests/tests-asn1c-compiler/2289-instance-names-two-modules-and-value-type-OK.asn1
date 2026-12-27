@@ -1,0 +1,30 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2289
+
+-- The same in two modules (the file of the instance had no module name),
+-- and a component relation constraint on a defined type of a value field
+-- (c TopC ({S}{@id}), X.682 10.20).
+M862D DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS CL FROM M862;
+KeyG{CL:Set} ::= CL.&id ({Set})
+END
+
+M862 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS KeyG FROM M862D;
+CL ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type } WITH SYNTAX { &id &Type }
+CL2 ::= CLASS { &id INTEGER (0..255) UNIQUE, &crit ENUMERATED { reject, ignore }, &Type } WITH SYNTAX { &id &crit &Type }
+S2 CL2 ::= { { 1 reject INTEGER (0..100) } | { 2 ignore BOOLEAN } }
+S CL ::= { { 1 INTEGER (0..100) } | { 2 BOOLEAN } }
+TopC ::= CL2.&crit
+TopD ::= TopC
+A ::= SEQUENCE { type KeyG{{S}}, func CL.&Type ({S}{@type}) }
+TG{CL:Set} ::= SEQUENCE { id CL.&id ({Set}) }
+TG1 ::= TG{{S}}
+P ::= SEQUENCE { id CL2.&id ({S2}), c TopC ({S2}{@id}), v CL2.&Type ({S2}{@id}) }
+Q ::= SEQUENCE { id CL2.&id ({S2}), c TopD ({S2}{@id}) OPTIONAL }
+END
+

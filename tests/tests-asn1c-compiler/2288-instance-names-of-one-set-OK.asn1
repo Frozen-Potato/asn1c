@@ -1,0 +1,18 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2288
+
+-- A constructed and a non-constructed parameterized type given one object
+-- set: both instances were named after the set (X.683, X.682 10).
+M1 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type } WITH SYNTAX { &id &Type }
+S CL ::= { { 1 INTEGER (0..100) } | { 2 BOOLEAN } }
+KeyG{CL:Set} ::= CL.&id ({Set})
+A ::= SEQUENCE { type KeyG{{S}}, func CL.&Type ({S}{@type}) }
+TG{CL:Set} ::= SEQUENCE { id CL.&id ({Set}) }
+TG1 ::= TG{{S}}
+END
+

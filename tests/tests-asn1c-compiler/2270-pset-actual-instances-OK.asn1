@@ -1,0 +1,45 @@
+
+-- OK: Everything is fine
+
+-- Instances of parameterized object sets inside the braces of an actual
+-- parameter (X.683 9.2), each with its own actual parameters (9.7).  The
+-- names of the actual parameters mean the module which wrote them (9.8).
+
+ModulePsetActualInstances
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2270 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSn{} FROM ModulePsetActualInstancesBase;
+
+	P{CL:R} ::= SEQUENCE { id CL.&id({R}), v CL.&T({R}{@id}) }
+	PS{INTEGER:x} CL ::= { {ID x TYPE BOOLEAN} }
+	PT{T} CL ::= { {ID 1 TYPE T} }
+	PO{CL:S} CL ::= { S | {ID 9 TYPE NULL} }
+	S0 CL ::= { {ID 2 TYPE NULL} }
+	n INTEGER ::= 3
+
+	A ::= P{{ PS{3} }}
+	B ::= P{{ PS{4} }}
+	C ::= P{{ PS{n} | S0 }}
+	D ::= P{{ PO{{PS{5}}} }}
+	E ::= P{{ PT{INTEGER (0..7)} }}
+	F ::= P{{ PS{-3}, ... }}
+	G ::= P{{ PSn{n} }}
+	W{INTEGER:k} ::= SEQUENCE { s P{{ PS{k} }} }
+	H ::= W{7}
+
+END
+
+ModulePsetActualInstancesBase
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2270 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	n INTEGER ::= 8
+	PSn{INTEGER:x} CL ::= { {ID x TYPE BOOLEAN} }
+
+END

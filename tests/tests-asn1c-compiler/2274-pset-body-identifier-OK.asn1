@@ -1,0 +1,49 @@
+
+-- OK: Everything is fine
+
+-- A name which the body of a parameterized object set writes where it is an
+-- identifier of the type (X.680 19.12, 20.11) stays one also where a value
+-- of that name is given as actual parameter (X.683 9.8).
+
+ModulePsetBodyIdentifier
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2274 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	C ::= INTEGER { red(2) }
+	E ::= ENUMERATED { green, red }
+	red INTEGER ::= 50
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &d C, &T }
+	PS{INTEGER:x} CL ::= { {&id 1, &d red, &T BOOLEAN} | {&id x, &d 1, &T NULL} }
+	O CL ::= { PS{red} }
+	T ::= SEQUENCE { d CL.&d({O}), v CL.&T({O}{@d}) }
+
+	CE ::= CLASS { &id INTEGER UNIQUE, &d E, &T }
+	PE{INTEGER:x} CE ::= { {&id 1, &d red, &T BOOLEAN} | {&id x, &d green, &T NULL} }
+	OE CE ::= { PE{red} }
+	U ::= SEQUENCE { d CE.&d({OE}), v CE.&T({OE}{@d}) }
+
+	-- and also after another expansion was given a value of that name
+	PT{INTEGER:y} CL ::= { {&id y, &d 0, &T NULL} }
+	O0 CL ::= { PT{red} }
+	O9 CL ::= { {&id 9, &d red, &T BOOLEAN} }
+	V ::= SEQUENCE { d CL.&d({O9}), v CL.&T({O9}{@d}) }
+
+	-- an ExternalValueReference which the module writes is no identifier,
+	-- also where an actual of that name has been used
+	CT ::= CLASS { &id INTEGER UNIQUE, &T }
+	OT CT ::= { {&id 9, &T SEQUENCE {
+		a C DEFAULT ModulePsetBodyIdentifier.red }} }
+	UserRef ::= SEQUENCE { d CT.&id({OT}), v CT.&T({OT}{@d}) }
+
+	-- an actual handed on to another set stays a value where the type at
+	-- the place numbers the name itself
+	QQ{INTEGER:q} CT ::= { {&id 9, &T SEQUENCE {
+		a INTEGER { red(3) } (q..100) }} }
+	PQ{INTEGER:x} CT ::= { QQ{x} }
+	OQ CT ::= { PQ{red} }
+	HandedOn ::= SEQUENCE { d CT.&id({OQ}), v CT.&T({OQ}{@d}) }
+
+END

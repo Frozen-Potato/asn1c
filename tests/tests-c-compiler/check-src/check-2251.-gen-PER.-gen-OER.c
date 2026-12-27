@@ -92,12 +92,14 @@ main(void) {
 	assert(!valid(&asn_DEF_E2, &e1));
 	memset(&s7, 0, sizeof(s7));
 	memset(&s50, 0, sizeof(s50));
-	/* the members keep the range of the field's type */
-	s7.x = 100;
-	s50.x = 100;
+	/* the inner constraint of each instance (X.680 51.8.2) */
+	s7.x = 7;
+	s50.x = 50;
 	assert(valid(&asn_DEF_S7, &s7));
 	assert(valid(&asn_DEF_S50, &s50));
-	s50.x = 101;
+	s7.x = 8;
+	s50.x = 51;
+	assert(!valid(&asn_DEF_S7, &s7));
 	assert(!valid(&asn_DEF_S50, &s50));
 	return 0;
 }

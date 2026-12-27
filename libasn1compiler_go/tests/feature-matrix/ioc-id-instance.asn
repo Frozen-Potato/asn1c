@@ -1,0 +1,22 @@
+-- KNOWN-ISSUES rows 832, 833 (Go): the id of a table is typed by an instance
+-- of a parameterized type
+Mod2300 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL2300 ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type } WITH SYNTAX { &id &Type }
+S2300 CL2300 ::= { { 1 INTEGER (0..100) } | { 2 BOOLEAN } }
+KeyG2300{CL2300:Set} ::= CL2300.&id ({Set})
+A2300 ::= SEQUENCE { type KeyG2300{{S2300}}, func CL2300.&Type ({S2300}{@type}) }
+TG2300{CL2300:Set} ::= SEQUENCE { id CL2300.&id ({Set}) }
+TG12300 ::= TG2300{{S2300}}
+END
+Mod2300d DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS CL2300 FROM Mod2300e;
+KeyH2300{CL2300:Set} ::= CL2300.&id ({Set})
+END
+Mod2300e DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS KeyH2300 FROM Mod2300d;
+CL2300 ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type } WITH SYNTAX { &id &Type }
+S2300 CL2300 ::= { { 1 INTEGER (0..100) } | { 2 BOOLEAN } }
+B2300 ::= SEQUENCE { type KeyH2300{{S2300}}, func CL2300.&Type ({S2300}{@type}) }
+TH2300{CL2300:Set} ::= SEQUENCE { id CL2300.&id ({Set}) }
+TH12300 ::= TH2300{{S2300}}
+END

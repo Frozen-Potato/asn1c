@@ -430,6 +430,52 @@
       CL.&field are no longer refused (row 802). Tests: check-2262, e2e 2262.
     * Fixed: Go: -fwide-types: ENUMERATED in object sets and CHOICE
       identifiers did not build (row 805). Tests: feature-matrix 805-wide-*.
+    * Fixed: asn1fix: parameterized object sets inside braces as actual
+      parameters, with value, type and nested actuals, and value dummies handed
+      on to them (KNOWN-ISSUES rows 806, 810). Test: check-2270, check-2271.
+    * Fixed: asn1fix: dummy references inside an object set written in a
+      parameterized type are replaced by the actual parameters, also
+      where the module has a value or type of that name (row 816); encodings
+      change.
+      Test: check-2271.
+    * Fixed: asn1fix: instances over different parameterized value sets are
+      different types; where the difference cannot be decided they stay one
+      type with a warning, or two with -fcompound-names. Encodings change, also
+      the XER name of an open type value. Test: check-2272.
+    * Fixed: asn1fix: an object written in braces handed to a parameterized
+      type of another module (row 807); no abort when such an object is handed
+      on twice. Test: check-2273.
+    * Fixed: asn1fix: an identifier written in the body of an object set stays
+      one where an actual parameter has the same name, and the actual stays the
+      value (row 811); encodings change.
+      Test: check-2274, check-2275.
+    * Fixed: C: two types written in the objects of one set which have one C
+      name (`INTEGER (0..5)` and `INTEGER (0 | 5)`) did not compile, and
+      constructed ones stopped with a FATAL name clash. The later one is
+      `..._2` (KNOWN-ISSUES rows 813, 814). Tests: check-2285 to check-2287.
+    * Fixed: C: a constructed and a non-constructed parameterized type given
+      one object set stopped with a FATAL name clash, and in two modules the
+      C did not compile (row 832). Test: check-2288, check-2289.
+    * Fixed: C: a component relation constraint on a member of a defined type
+      over a value field (`c TopC ({S}{@id})`) was a FATAL error (row 833).
+      Test: check-2289.
+    * Fixed: C: with -fall-defs-global, a type with only the identifier of a
+      set whose alternatives have two equal texts or C names did not link
+      (row 830). Test: check-2287.
+  * Go: the id member of an open type may be of a defined type which names the
+    class field (Top ::= CLASS.&id (0..5), id Top ({S})), as in C.
+  * A member or alternative of a defined type of a class field is declared with
+    the struct tag which exists (struct Rec *, not struct Plain *), so that a
+    Plain_t * is assigned to it without a cast; C and Go output which did not
+    compile now does.
+  * asn_check_constraints(), and so Encode and Decode of the Go backend, now
+    check WITH COMPONENTS / WITH COMPONENT of a type which is taken from a
+    class field of a SEQUENCE, CHOICE or SEQUENCE OF type
+    (T ::= CLASS.&field (WITH COMPONENTS {...})), as they do on a type
+    reference. Such values were accepted before. No encoding changes.
+  * Go: two types of an object set which give one name (INTEGER (0..5) and
+    INTEGER (0 | 5)) are two alternatives, the later one with _2, as in C;
+    such modules were refused.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

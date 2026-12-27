@@ -5,6 +5,7 @@
 #include <stdarg.h>
 #include <genhash.h>
 #include <math.h>	/* HUGE_VAL */
+#include <ctype.h>
 #include "asn1c_internal.h"
 #include "asn1c_C.h"
 #include "asn1c_constraint.h"
@@ -2522,21 +2523,97 @@ open_type_alt_type_name(const asn1p_expr_t *expr) {
 	return expr->Identifier;
 }
 
+/* 0 if the two names differ in the case of letters at most */
+static int
+open_type_nocase_cmp(const char *a, const char *b) {
+    while(*a && tolower((unsigned char)*a) == tolower((unsigned char)*b))
+        a++, b++;
+    return tolower((unsigned char)*a) - tolower((unsigned char)*b);
+}
+
+/*
+ * The C names of an alternative: its member in the union (with the check for
+ * C keywords) and the name in the presence enum (without).
+ */
+static int
+open_type_same_c_names(asn1p_expr_t *a, asn1p_expr_t *b,
+                       int (*cmp)(const char *, const char *)) {
+    static const enum ami_flags_e flags[] = { AMI_CHECK_RESERVED, 0 };
+    for(size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); i++) {
+        char *id = strdup(asn1c_make_identifier(flags[i], a, (char *)0));
+        int same = id && !cmp(id, asn1c_make_identifier(flags[i], b, (char *)0));
+        free(id);
+        if(same) return 1;
+    }
+    return 0;
+}
+
+static int
+open_type_c_name_taken(asn1p_expr_t *choice, asn1p_expr_t *m,
+                       int (*cmp)(const char *, const char *)) {
+    asn1p_expr_t *v;
+    TQ_FOR(v, &(choice->members), next) {
+        if(v->Identifier && open_type_same_c_names(v, m, cmp)) return 1;
+    }
+    return 0;
+}
+
+/* Is the C name of `m` that of a type or value of one of the modules? */
+static int
+open_type_module_name_taken(asn1p_t *asn, asn1p_expr_t *m) {
+    asn1p_module_t *mod;
+    asn1p_expr_t *e;
+    TQ_FOR(mod, &(asn->modules), mod_next) {
+        TQ_FOR(e, &(mod->members), next) {
+            if(e->Identifier && open_type_same_c_names(e, m, open_type_nocase_cmp))
+                return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * Give the alternative `m` a name that no earlier alternative of the open
+ * type has, as ASN.1 text and as C name: _2, _3, ... in the order of the
+ * objects. Two different types can have one C name: (0..5) and (0 | 5).
+ * A name made only because of the C name also differs from the others and
+ * from the names of the modules when the case of the letters is ignored.
+ * The XML and JSON names of the value are those of its type and do not use
+ * this identifier.
+ */
 static void
-open_type_disambiguate_id(asn1p_expr_t *choice, asn1p_expr_t *m) {
-    if(!m->Identifier || !asn1p_lookup_child(choice, m->Identifier))
+open_type_disambiguate_id(asn1p_t *asn, asn1p_expr_t *choice,
+                          asn1p_expr_t *m) {
+    int same_text, same_c_name;
+    if(!m->Identifier)
         return;
-    size_t len = strlen(m->Identifier) + 16;
+    same_text = asn1p_lookup_child(choice, m->Identifier) != NULL;
+    same_c_name = open_type_c_name_taken(choice, m, strcmp);
+    if(!same_text && !same_c_name)
+        return;
+    char *id = m->Identifier;
+    size_t len = strlen(id) + 16;
     char *buf = malloc(len);
     if(!buf) return;
     for(unsigned int k = 2; ; k++) {
-        snprintf(buf, len, "%s_%u", m->Identifier, k);
-        if(!asn1p_lookup_child(choice, buf)) {
-            free(m->Identifier);
-            m->Identifier = buf;
-            return;
-        }
+        snprintf(buf, len, "%s_%u", id, k);
+        if(asn1p_lookup_child(choice, buf)) continue;
+        m->Identifier = buf;
+        if(!open_type_c_name_taken(choice, m, strcmp)
+           && (same_text
+               || (!open_type_c_name_taken(choice, m, open_type_nocase_cmp)
+                   && !open_type_module_name_taken(asn, m))))
+            break;
     }
+    free(id);
+}
+
+/* The name of the alternative `m` which is added to the CHOICE `choice` of an
+ * open type: the Go backend names its alternatives by the same rule */
+void
+asn1c_open_type_name_alternative(asn1p_t *asn, asn1p_expr_t *choice,
+                                 asn1p_expr_t *m) {
+    open_type_disambiguate_id(asn, choice, m);
 }
 
 static int
@@ -2596,7 +2673,7 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
         if(m && ((m->expr_type & ASN_CONSTR_MASK)
                  || m->expr_type == A1TC_REFERENCE))
             real_mark_copy(arg, m, 0);
-        open_type_disambiguate_id(open_type_choice, m);
+        open_type_disambiguate_id(arg->asn, open_type_choice, m);
         gdef_object_types(arg, opt_ioc->ioct);
         open_type_alt_make_unique(arg, m);
         asn1p_expr_add(open_type_choice, m);
@@ -2887,6 +2964,17 @@ asn1c_lang_C_type_REFERENCE_Value(arg_t *arg) {
 
 	REDIR(saved_target);
 	arg->target = tmp.target;
+	return 0;
+}
+
+/* Is there a WITH COMPONENT(S) in the constraint? */
+static int
+writes_inner(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(writes_inner(ct->elements[i])) return 1;
 	return 0;
 }
 
@@ -3380,6 +3468,15 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 			if(extract->combined_constraints)
 				asn1p_constraint_free(extract->combined_constraints);
 			extract->combined_constraints = own;
+			/* WITH COMPONENT(S) is checked for a type which writes a
+			 * constraint (inner_emit()): the defined type does */
+			if(!arg->embed && writes_inner(arg->expr->constraints)
+			   && !extract->constraints
+			   && constraint_clone_without_crc(arg->expr->constraints,
+				&extract->constraints)) {
+				asn1p_expr_free(extract);
+				return -1;
+			}
 		}
 
 		tmp = *arg;
@@ -12802,13 +12899,19 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         }
     }
 
-    if(expr->meta_type != AMT_TYPEREF
-       || expr->expr_type != A1TC_REFERENCE
-       || expr->reference->comp_count != 2
-       || ((expr->reference->components[1].lex_type
-              != RLT_AmpUppercase)
-            && (expr->reference->components[1].lex_type
-                   != RLT_Amplowercase))) {
+    /* the field of the open type, or of a value field, which the member may
+     * name through a defined type (TopC ::= CL.&crit, `c TopC ({S}{@id})`) */
+    const char *for_field = NULL;
+    if(expr->meta_type == AMT_TYPEREF && expr->expr_type == A1TC_REFERENCE) {
+        if(expr->reference->comp_count == 2
+           && (expr->reference->components[1].lex_type == RLT_AmpUppercase
+               || expr->reference->components[1].lex_type
+                      == RLT_Amplowercase))
+            for_field = expr->reference->components[1].name;
+        else
+            for_field = component_class_value_field(arg, expr);
+    }
+    if(!for_field) {
         FATAL(
             "Does not look like %s is a CLASS field reference (%s) denoting a type on line "
             "%d",
@@ -12819,7 +12922,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             expr->_lineno);
         return -1;
     }
-    const char *for_field = expr->reference->components[1].name;
+    /* &name: a value field (the value of the row), &Name: not */
+    int value_field = for_field[1] >= 'a' && for_field[1] <= 'z';
 
     ssize_t for_column = -1;
     for(size_t cn = 0; cn < (opt_ioc->ioct->rows ? opt_ioc->ioct->row[0]->columns : 0);
@@ -12837,7 +12941,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     }
     char for_cmp_buf[300];
     const char *for_cmp = NULL;
-    if(expr->reference->components[1].lex_type == RLT_Amplowercase) {
+    if(value_field) {
         for_cmp = asn1c_ioc_strict_compare_fn(arg, opt_ioc->objset,
             opt_ioc->ioct, (size_t)for_column,
             asn1c_ioc_table_suffix(arg, opt_ioc->objset, for_column, expr),
@@ -12849,7 +12953,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     // First check that this is a type.
     // A CHOICE of type is a set of all alternatives type.
     // There is no duplicate.
-    if (expr->reference->components[1].lex_type == RLT_AmpUppercase) {
+    if (!value_field) {
       asn1p_ioc_table_t *iocTable = opt_ioc->ioct;
       
       for (int i = 0; i < (iocTable->rows - 1); i++) {
@@ -12928,7 +13032,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
 	  continue;
 
 	asn1p_expr_t *m = asn1p_expr_clone_with_actuals(cell->value, 0);
-	open_type_disambiguate_id(open_type_choice, m);
+	open_type_disambiguate_id(arg->asn, open_type_choice, m);
 	asn1p_expr_add(open_type_choice, m);
 	row_alts[row] = m;
       }
@@ -13148,7 +13252,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("       && OCTET_STRING_compare(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
         OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
         OUT("        result.presence_index = presence_index;\n");
-        if(expr->reference->components[1].lex_type == RLT_Amplowercase) {
+        if(value_field) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
           if(for_cmp)
             OUT("        result.value_cmp = %s;\n", for_cmp);
@@ -13159,7 +13263,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("       && %s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
         OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
         OUT("        result.presence_index = presence_index;\n");
-        if(expr->reference->components[1].lex_type == RLT_Amplowercase) {
+        if(value_field) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
           if(for_cmp)
             OUT("        result.value_cmp = %s;\n", for_cmp);
@@ -13169,7 +13273,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n", sel_cmp);
         OUT("        result.type_descriptor = type_cell->type_descriptor;\n");
         OUT("        result.presence_index = presence_index;\n");
-        if(expr->reference->components[1].lex_type == RLT_Amplowercase) {
+        if(value_field) {
           OUT("        result.value_sptr = type_cell->value_sptr;\n");
           if(for_cmp)
             OUT("        result.value_cmp = %s;\n", for_cmp);
@@ -13296,18 +13400,16 @@ static ssize_t
 member_rel_column(arg_t *arg, asn1p_expr_t *expr,
                   asn1c_ioc_table_and_objset_t *opt_ioc) {
     const asn1p_constraint_t *crc;
+    const char *field;
 
     if(!opt_ioc || !opt_ioc->ioct || opt_ioc->ioct->rows == 0
        || !expr->combined_constraints)
         return -1;
-    if(expr->meta_type != AMT_TYPEREF || expr->expr_type != A1TC_REFERENCE
-       || !expr->reference || expr->reference->comp_count != 2
-       || expr->reference->components[1].lex_type != RLT_Amplowercase)
-        return -1;
     crc = asn1p_get_component_relation_constraint(expr->combined_constraints);
     if(!crc || crc->el_count <= 1)
         return -1;
-    return find_column_index(arg, opt_ioc, expr->reference->components[1].name);
+    field = component_class_value_field(arg, expr);
+    return field ? find_column_index(arg, opt_ioc, field) : -1;
 }
 
 /*
@@ -14788,6 +14890,22 @@ terminal_structable(arg_t *arg, asn1p_expr_t *expr) {
 	&& !terminal->parent_expr
 	&& (terminal->expr_type & ASN_CONSTR_MASK)) {
 		return terminal;
+	}
+	/* Plain ::= CL.&f of a field type written in place has a struct of
+	 * its own; a header included after its use must declare it */
+	if(expr->marker.flags & EM_UNRECURSE
+	   && expr->expr_type == A1TC_REFERENCE && terminal
+	   && terminal->parent_expr && (terminal->expr_type & ASN_CONSTR_MASK)) {
+		asn1p_expr_t *named = WITH_MODULE_NAMESPACE(
+			expr->module, ref_ns,
+			asn1f_lookup_symbol_ex(arg->asn, ref_ns, expr,
+					       expr->reference));
+		if(named && !named->parent_expr && named->reference
+		   && named->expr_type == A1TC_REFERENCE
+		   && named->reference->comp_count == 2
+		   && named->reference->components[1].lex_type
+			      == RLT_Amplowercase)
+			return named;
 	}
 	return 0;
 }

@@ -52,6 +52,11 @@ void asn1c_gdef_object_types(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao);
 int asn1c_open_alt_is_pointer(arg_t *arg, asn1p_expr_t *holder,
     asn1p_expr_t *alt);
 
+/* Give the alternative `m` which is added to `choice` a name of its own,
+ * as in the CHOICE of an open type (asn1c_C.c) */
+void asn1c_open_type_name_alternative(asn1p_t *asn, asn1p_expr_t *choice,
+                                      asn1p_expr_t *m);
+
 /* Do the types `a` and `b` of two objects of a set mean the same? Only then
  * do they share one alternative of the open type. */
 int asn1c_open_type_same(asn1p_t *asn, const asn1p_expr_t *a,

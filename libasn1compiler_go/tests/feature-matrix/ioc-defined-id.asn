@@ -1,0 +1,9 @@
+Probe DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+CL ::= CLASS { &id INTEGER (0..255) UNIQUE, &Type } WITH SYNTAX { &id &Type }
+S CL ::= { { 1 INTEGER (0..100) } | { 2 BOOLEAN }, ... }
+Key ::= CL.&id (0..50)
+Low ::= Key
+T ::= SEQUENCE { id Key ({S}), v CL.&Type ({S}{@id}) }
+L ::= SEQUENCE OF SEQUENCE { id Low ({S}), v CL.&Type ({S}{@id}) OPTIONAL }
+END

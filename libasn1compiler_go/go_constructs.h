@@ -23,6 +23,9 @@ int go_walk_asts(asn1p_t *asn);
 /* replace a class field type written inline in its class by that type, after
  * the C pass (see go_walk.c) */
 void go_resolve_classfield_types(asn1p_t *asn);
+/* The class field a component holds values of (CL.&id itself or a defined
+ * type that is it), NULL for none */
+const char *go_member_class_field(asn1p_t *asn, asn1p_expr_t *m);
 
 /* The struct or CHOICE type of a member (inline or by a reference), or NULL:
  * a step of a dotted id path (`@n.id`, X.682 10.8, 10.9). */

@@ -2052,10 +2052,84 @@ ioc_table_name(asn1p_expr_t *objset) {
     return asn1c_strprintf("%s_%d", MKID(objset), objset->_type_unique_index);
 }
 
+/*
+ * -fall-defs-global: the open type alternatives which got another name than
+ * the type written in their object (open_type_disambiguate_id()). The table
+ * of a file without that open type ({S} of an id alone) refers to the
+ * descriptor which another file defines, and must use this name.
+ */
+struct ioc_renamed {
+    struct ioc_renamed *next;
+    char *table;
+    size_t column;
+    size_t row;
+    char *from;     /* "asn_DEF_<name of the object's type>_" */
+    char *to;       /* "asn_DEF_<name of the alternative>_" */
+};
+static struct ioc_renamed *ioc_renamed_list;
+
+static void
+ioc_record_renamed(arg_t *arg, asn1p_expr_t *objset, size_t column,
+                   size_t row, asn1p_expr_t *memb) {
+    asn1p_expr_t *value = objset->ioc_table->row[row]->column[column].value;
+    struct ioc_renamed *r;
+    char *from, *to;
+
+    if(!(arg->flags & A1C_ALL_DEFS_GLOBAL) || !value
+       || value->meta_type != AMT_TYPE)
+        return;
+    from = asn1c_strprintf("asn_DEF_%s_", MKID(value));
+    to = asn1c_strprintf("asn_DEF_%s_", MKID(memb));
+    r = calloc(1, sizeof(*r));
+    if(r) r->table = ioc_table_name(objset);
+    if(!from || !to || !r || !r->table) {
+        arg->target->ioc_nomem = 1;
+    } else if(strcmp(from, to)) {
+        r->column = column;
+        r->row = row;
+        r->from = from;
+        r->to = to;
+        r->next = ioc_renamed_list;
+        ioc_renamed_list = r;
+        return;
+    }
+    if(r) free(r->table);
+    free(r);
+    free(from);
+    free(to);
+}
+
+/* Give the piece of table text the name of the alternative */
+static int
+ioc_apply_renamed(out_chunk_t *chunk) {
+    const struct asn1c_ioc_ref *ref = chunk->ioc_ref;
+    const struct ioc_renamed *r;
+
+    for(r = ioc_renamed_list; r; r = r->next) {
+        const char *at;
+        char *text;
+        if(r->column != ref->column || r->row != ref->row
+           || strcmp(r->table, ref->table))
+            continue;
+        at = strstr(chunk->buf, r->from);
+        /* the name, then the index of the type */
+        if(!at || !isdigit((unsigned char)at[strlen(r->from)])) continue;
+        text = asn1c_strprintf("%.*s%s%s", (int)(at - chunk->buf), chunk->buf,
+                               r->to, at + strlen(r->from));
+        if(!text) return -1;
+        free(chunk->buf);
+        chunk->buf = text;
+        chunk->len = strlen(text);
+        break;
+    }
+    return 0;
+}
+
 void
 asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset, size_t column,
                              size_t row, asn1p_expr_t *memb) {
     struct asn1c_ioc_alt *alt = calloc(1, sizeof(*alt));
+    ioc_record_renamed(arg, objset, column, row, memb);
     if(alt) {
         alt->table = ioc_table_name(objset);
         alt->column = column;
@@ -2121,6 +2195,7 @@ asn1c_ioc_resolve_tables(compiler_streams_t *cs) {
         }
         if(!alt) {
             if(ref->is_decl && !ref->flag) chunk->len = 0;
+            else if(ioc_apply_renamed(chunk)) return -1;
             continue;
         }
         if(ref->is_decl) {

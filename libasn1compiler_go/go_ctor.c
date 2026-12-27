@@ -529,6 +529,21 @@ go_ctor_emit(const char *go_outdir) {
                 goto out;
             }
         }
+        if(row->id_type) {
+            char *pkg = strcmp(row->id_type_module, sk_module)
+                ? go_ctor_pkg_of(row->id_type_module) : NULL;
+            char *conv = cfmt2("%s%s%s(%s)", pkg ? pkg : "", pkg ? "." : "",
+                               row->id_type, id_ref);
+            free(pkg);
+            free(id_ref);
+            id_ref = conv;
+            if(!id_ref) {
+                free(crit_ref); free(idc); free(critc);
+                free(id_mod); free(crit_mod); free(present);
+                rc = -1;
+                goto out;
+            }
+        }
         free(id_mod);
         free(crit_mod);
 
