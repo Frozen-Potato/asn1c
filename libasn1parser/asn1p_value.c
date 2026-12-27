@@ -920,6 +920,7 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 				else if(errno != ESRCH) return NULL;
 			}
 			clone = asn1p_value_fromref(v->value.reference, 1);
+			if(clone) clone->outer_meaning = v->outer_meaning;
 			if(clone && v->pspecs) {
 				/* the dummies of an enclosing template are replaced in them too */
 				clone->pspecs = resolver

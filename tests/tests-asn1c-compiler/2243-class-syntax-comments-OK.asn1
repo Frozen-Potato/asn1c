@@ -1,0 +1,25 @@
+
+-- OK: Everything is fine
+
+-- Comments directly against the words of the class syntax (X.680 12.6).
+
+ModuleClassSyntaxComments
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2243 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T, &n INTEGER OPTIONAL,
+		&c IA5String OPTIONAL }
+		WITH SYNTAX { ID &id TYPE &T [MAX COUNT &n] [, NAME &c] }
+
+	o1 CL ::= {ID--c--1 TYPE BOOLEAN}
+	Set CL ::= { o1
+		| {--c--ID 2 TYPE--c--INTEGER}
+		| {/*c*/ID 3--c--TYPE/* a /* b */ c */NULL}
+		| {ID 4 TYPE INTEGER MAX--c--COUNT 3/*,*/, NAME--c--"a--b"}
+		| {ID/*TYPE*/5/*x*/TYPE/*x*/INTEGER/*x*/}
+		| {ID 6 TYPE SEQUENCE { a--c--INTEGER }--d--MAX COUNT 1} }
+	Frame ::= SEQUENCE { id CL.&id ({Set}), v CL.&T ({Set}{@id}) }
+
+END

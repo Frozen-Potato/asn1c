@@ -1,0 +1,16 @@
+-- OK: Everything is fine
+
+-- .2265
+
+-- -fwide-types: the object set has an identifier which the C type of a member
+-- of a defined type cannot hold: that row is never its value, the others
+-- are (X.682 10.6 b).
+
+ModuleTableValueBeyondMember DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CI ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+Small ::= CI.&id (0..5)
+HS CI ::= { {ID 1 TYPE BOOLEAN} | {ID 99999999999999999999999 TYPE INTEGER} | {ID 3 TYPE NULL} }
+Holder ::= SEQUENCE { a Small ({HS}), x CI.&T ({HS}{@a}) }
+
+END

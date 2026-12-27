@@ -1,0 +1,34 @@
+
+-- OK: Everything is fine
+
+-- A value of an open type under a table constraint inside a DEFAULT
+-- (X.681 14.8): the row is found by the identifier in the DEFAULT.
+
+ModuleOpenTypeDefaults
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2254 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	CO ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	MyT ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+	Set CL ::= { {ID 1 TYPE INTEGER} | {ID 2 TYPE BOOLEAN} | {ID 3 TYPE MyT} | {ID 4 TYPE OCTET STRING} | {ID 5 TYPE INTEGER} | {ID 6 TYPE NULL} | {ID 7 TYPE INTEGER (0..7)} }
+	OSet CO ::= { {ID {1 2 3} TYPE OCTET STRING} | {ID {1 2 4} TYPE UTF8String} }
+	two INTEGER ::= 2
+	five INTEGER ::= 5
+	I ::= SEQUENCE { id CL.&id ({Set}), v CL.&T ({Set}{@id}) }
+	J ::= SEQUENCE { id CL.&id ({Set}) DEFAULT 1, v CL.&T ({Set}{@.id}) }
+	O ::= SEQUENCE { id CO.&id ({OSet}), v CO.&T ({OSet}{@id}) }
+	d I ::= { id 5, v INTEGER : 9 }
+	T1 ::= SEQUENCE { s I DEFAULT { id 1, v INTEGER : 5 } }
+	T2 ::= SEQUENCE { s I DEFAULT { id 3, v MyT : { a five } } }
+	T3 ::= SEQUENCE { s I DEFAULT { id two, v BOOLEAN : TRUE } }
+	T4 ::= SEQUENCE { s J DEFAULT { v INTEGER : 7 } }
+	T5 ::= SEQUENCE { s O DEFAULT { id { 1 2 3 }, v OCTET STRING : 'AB'H } }
+	T6 ::= SEQUENCE { s I DEFAULT d }
+	T7 ::= SEQUENCE { s I DEFAULT { id 4, v OCTET STRING : '0102'H } }
+	T8 ::= SEQUENCE { s I DEFAULT { id 6, v NULL : NULL } }
+	T9 ::= SEQUENCE { s I DEFAULT { id 7, v INTEGER : five } }
+	T10 ::= SEQUENCE { s O DEFAULT { id { 1 2 4 }, v UTF8String : "a:b{" } }
+	
+END

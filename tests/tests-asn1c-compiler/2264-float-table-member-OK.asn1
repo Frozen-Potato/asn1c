@@ -1,0 +1,18 @@
+-- OK: Everything is fine
+
+-- .2264
+
+-- A member of a defined REAL type which is held as a float is compared with
+-- a table of floats (X.682 10.6 b); a value of the set which a float does
+-- not hold is no value of it. A plain member of the field in the same type
+-- keeps its table of doubles.
+
+ModuleFloatTableMember DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+RC ::= CLASS { &id REAL UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+Single ::= RC.&id (WITH COMPONENTS { mantissa (-16777215..16777215), base (2), exponent (-149..104) })
+RS RC ::= { {ID 1 TYPE BOOLEAN} | {ID 2 TYPE INTEGER} | {ID 0.1 TYPE NULL} }
+Narrow ::= SEQUENCE { a Single ({RS}), x RC.&T ({RS}{@a}) }
+Both ::= SEQUENCE { p RC.&id ({RS}), y RC.&T ({RS}{@p}), a Single ({RS}), x RC.&T ({RS}{@a}) }
+
+END

@@ -429,6 +429,24 @@ type_same_expr(struct type_same *ts, const asn1p_expr_t *a,
     return type_same_members(ts, a, b);
 }
 
+/*
+ * Do the two identifiers give the same C name? The identifier of a type
+ * written in place is its text, so (0..5) and ( 0..5) differ there only.
+ */
+static int
+type_same_c_name(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+    char *name;
+    int same;
+
+    name = strdup(asn1c_make_identifier(AMI_USE_PREFIX, (asn1p_expr_t *)(uintptr_t)a, NULL));
+    if(!name) return 0;
+    same = !strcmp(name, asn1c_make_identifier(AMI_USE_PREFIX,
+                                               (asn1p_expr_t *)(uintptr_t)b,
+                                               NULL));
+    free(name);
+    return same;
+}
+
 int
 asn1c_open_type_same(asn1p_t *asn, const asn1p_expr_t *a,
                      const asn1p_expr_t *b) {
@@ -438,8 +456,9 @@ asn1c_open_type_same(asn1p_t *asn, const asn1p_expr_t *a,
 
     if(!a || !b || !a->Identifier || !b->Identifier)
         return 0;
-    /* What is written differently stays apart */
-    if(strcmp(a->Identifier, b->Identifier) != 0)
+    /* What has another name stays apart. With one C name the two cannot be
+     * apart: they are one type if their structure is the same. */
+    if(strcmp(a->Identifier, b->Identifier) != 0 && !type_same_c_name(a, b))
         return 0;
     /* The identifier alone names the template, not its instance. */
     if(a->rhs_pspecs || b->rhs_pspecs) {
@@ -1140,8 +1159,377 @@ ioc_composite_text(arg_t *arg, const struct asn1p_ioc_cell_s *cell,
     return t;
 }
 
+/*
+ * Is the INTEGER, ENUMERATED or REAL value of a cell a struct in C
+ * (INTEGER_t, REAL_t) rather than a native number, as the class field says?
+ * -1: a value of another type.
+ */
 static int
-emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
+ioc_field_is_struct(arg_t *arg, const struct asn1p_ioc_cell_s *cell) {
+    asn1p_expr_t *t;
+    if(!cell->value || cell->value->meta_type != AMT_VALUE) return -1;
+    t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, cell->value);
+    if(!t) return -1;
+    switch(t->expr_type) {
+    case ASN_BASIC_INTEGER:
+    case ASN_BASIC_ENUMERATED:
+        return asn1c_type_fits_long(arg, ioc_cell_repr_type(cell)) == FL_NOTFIT
+               || ioc_integer_overflow(arg, cell) == 1;
+    case ASN_BASIC_REAL:
+        return ioc_real_kind(arg, cell) == IOC_REAL_STRUCT;
+    default:
+        return -1;
+    }
+}
+
+/*
+ * The generated code passes a component and the value of a cell to one
+ * compare_struct(), so both are held alike: as the class field says, or, for
+ * a component of a defined type (Top ::= CL.&id (0..5)), which has a C type
+ * of its own, as that component is. The ways to hold a value:
+ */
+enum ioc_repr {
+    IOC_AS_STRUCT,      /* INTEGER_t, ENUMERATED_t, REAL_t */
+    IOC_AS_SIGNED,      /* asn_int_t; double */
+    IOC_AS_UNSIGNED,    /* asn_uint_t */
+    IOC_AS_FLOAT,       /* float */
+    IOC_REPRS
+};
+
+/* The number of a REAL or INTEGER cell value. Returns 0 if there is none. */
+static int
+ioc_cell_number(arg_t *arg, const struct asn1p_ioc_cell_s *cell,
+                asn1c_integer_t *n, double *d) {
+    asn1p_expr_t *v = cell->value;
+    const char *why = "";
+    while(v && v->value && v->value->type == ATV_REFERENCED)
+        v = WITH_MODULE_NAMESPACE(
+            v->module, expr_ns,
+            asn1f_lookup_symbol_ex(arg->asn, expr_ns, v,
+                                   v->value->value.reference));
+    if(!v || !v->value) return 0;
+    if(d) return default_real_value(v->value, d, &why);
+    if(v->value->type != ATV_INTEGER) return 0;
+    *n = v->value->value.v_integer;
+    return 1;
+}
+
+/*
+ * Whether no component held as (repr) can have the value of the cell. Such a
+ * row is never selected by it; a conversion would make it another number.
+ */
+static int
+ioc_cell_unmatched(arg_t *arg, const struct asn1p_ioc_cell_s *cell, int repr) {
+    asn1c_integer_t n;
+    double d;
+    switch(repr) {
+    case IOC_AS_SIGNED:
+    case IOC_AS_UNSIGNED:
+        if(asn1f_find_terminal_type_ex(arg->asn, arg->ns, cell->value)
+               ->expr_type == ASN_BASIC_REAL
+           || !ioc_cell_number(arg, cell, &n, NULL))
+            return 0;
+        if(repr == IOC_AS_SIGNED)
+            return n < (asn1c_integer_t)INT64_MIN
+                   || n > (asn1c_integer_t)INT64_MAX;
+        return n < 0 || n > (asn1c_integer_t)UINT64_MAX;
+    case IOC_AS_FLOAT:
+        return ioc_cell_number(arg, cell, NULL, &d) && d == d
+               && (double)(float)d != d;
+    default:
+        return 0;
+    }
+}
+
+/* How the class field says the value is held, -1 for other than numbers */
+static int
+ioc_field_repr(arg_t *arg, const struct asn1p_ioc_cell_s *cell) {
+    int is_struct = ioc_field_is_struct(arg, cell);
+    if(is_struct < 0) return -1;
+    if(is_struct) return IOC_AS_STRUCT;
+    if(asn1f_find_terminal_type_ex(arg->asn, arg->ns, cell->value)->expr_type
+           != ASN_BASIC_REAL
+       && asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))
+              == FL_FITS_UNSIGN)
+        return IOC_AS_UNSIGNED;
+    return IOC_AS_SIGNED;
+}
+
+/* How the component e holds the values of the column of the cell, -1 if it
+ * is not constrained by a table with the cell */
+static int
+ioc_member_repr(arg_t *arg, asn1p_expr_t *e,
+                const struct asn1p_ioc_cell_s *cell, int field_repr) {
+    const char *field = cell->field->Identifier;
+    const asn1p_constraint_t *cr =
+        asn1p_get_component_relation_constraint(e->constraints);
+    if(!cr)
+        cr = asn1p_get_component_relation_constraint(e->combined_constraints);
+    if(!cr || !e->reference) return -1;
+
+    /* Is the type of e the field of the cell, and through which types? */
+    asn1p_expr_t *t = e;
+    int through = 0;
+    for(; through < 100; through++) {
+        const asn1p_ref_t *r = t->reference;
+        if(!r) return -1;
+        if(r->comp_count > 1
+           && !strcmp(r->components[r->comp_count - 1].name, field))
+            break;
+        t = WITH_MODULE_NAMESPACE(
+            t->module, expr_ns,
+            asn1f_lookup_symbol_ex(arg->asn, expr_ns, t, r));
+        if(!t) return -1;
+    }
+
+    const asn1p_ref_t *ref =
+        asn1c_get_information_object_set_reference_from_constraint(arg, cr);
+    if(!ref) return -1;
+    asn1p_expr_t *set = WITH_MODULE_NAMESPACE(
+        e->module, expr_ns,
+        asn1f_lookup_symbol_ex(arg->asn, expr_ns, e, ref));
+    if(!set || !set->ioc_table) return -1;
+    for(size_t rn = 0; rn < set->ioc_table->rows; rn++) {
+        for(size_t cn = 0; cn < set->ioc_table->row[rn]->columns; cn++) {
+            const struct asn1p_ioc_cell_s *c =
+                &set->ioc_table->row[rn]->column[cn];
+            if(c->value != cell->value || c->field != cell->field) continue;
+            if(!through) return field_repr;
+            if(asn1f_find_terminal_type_ex(arg->asn, arg->ns, cell->value)
+                   ->expr_type == ASN_BASIC_REAL) {
+                enum asn1c_fitsfloat_e fits = asn1c_REAL_storage(arg, e);
+                if(fits == RL_FITS_FLOAT32) return IOC_AS_FLOAT;
+                if((arg->flags & A1C_USE_WIDE_TYPES) && fits == RL_NOTFIT)
+                    return IOC_AS_STRUCT;
+                return IOC_AS_SIGNED;
+            }
+            enum asn1c_fitslong_e fits = asn1c_type_fits_long(arg, e);
+            if(fits == FL_NOTFIT) return IOC_AS_STRUCT;
+            int repr = fits == FL_FITS_UNSIGN ? IOC_AS_UNSIGNED
+                                              : IOC_AS_SIGNED;
+            if(repr == field_repr || field_repr == IOC_AS_STRUCT) return repr;
+            /* signed and unsigned read alike what both can hold */
+            for(size_t i = 0; i < set->ioc_table->rows; i++) {
+                const struct asn1p_ioc_cell_s *o;
+                if(cn >= set->ioc_table->row[i]->columns) continue;
+                o = &set->ioc_table->row[i]->column[cn];
+                if(o->value
+                   && (ioc_cell_unmatched(arg, o, IOC_AS_SIGNED)
+                       || ioc_cell_unmatched(arg, o, IOC_AS_UNSIGNED)))
+                    return repr;
+            }
+            return field_repr;
+        }
+    }
+    return -1;
+}
+
+/* Which representations the components e, and those written in it, need:
+ * a bit for each */
+static unsigned
+ioc_members_need(arg_t *arg, asn1p_expr_t *e,
+                 const struct asn1p_ioc_cell_s *cell, int field_repr) {
+    asn1p_expr_t *m;
+    int repr = ioc_member_repr(arg, e, cell, field_repr);
+    unsigned need = repr < 0 ? 0 : 1u << repr;
+    TQ_FOR(m, &(e->members), next) {
+        need |= ioc_members_need(arg, m, cell, field_repr);
+    }
+    return need;
+}
+
+/*
+ * The representations of a cell among the components of the type of the
+ * file, in the order of its tables: that of the class field first, if a
+ * component needs it (or none is compared). Returns how many.
+ */
+static int
+ioc_cell_reprs(arg_t *arg, const struct asn1p_ioc_cell_s *cell,
+               int field_repr, int reprs[IOC_REPRS]) {
+    asn1p_expr_t *root = arg->expr;
+    while(root->parent_expr) root = root->parent_expr;
+    unsigned need = ioc_members_need(arg, root, cell, field_repr);
+    int n = 0;
+    if(!need || (need & (1u << field_repr))) reprs[n++] = field_repr;
+    for(int r = 0; r < IOC_REPRS; r++)
+        if(r != field_repr && (need & (1u << r))) reprs[n++] = r;
+    return n;
+}
+
+/*
+ * Components of one type which need different representations have a table of
+ * the set each: asn_IOS_<set>_<n>, then asn_IOS_<set>_<n>__m and __m2.
+ * ioc_variant says which one is being written; a column with fewer
+ * representations keeps its last one.
+ */
+static int ioc_variant;
+static const char *const ioc_suffixes[IOC_REPRS] = {"", "__m", "__m2", "__m3"};
+
+/* How the value of the cell is held in the table being written, or -1 */
+static int
+ioc_value_repr(arg_t *arg, const struct asn1p_ioc_cell_s *cell) {
+    int reprs[IOC_REPRS];
+    int field_repr = ioc_field_repr(arg, cell);
+    if(field_repr < 0) return -1;
+    int n = ioc_cell_reprs(arg, cell, field_repr, reprs);
+    return reprs[ioc_variant < n ? ioc_variant : n - 1];
+}
+
+/* The suffix of the table with which the component memb is compared */
+const char *
+asn1c_ioc_table_suffix(arg_t *arg, asn1p_expr_t *objset, ssize_t column,
+                       asn1p_expr_t *memb) {
+    const asn1p_ioc_table_t *ioct = objset ? objset->ioc_table : NULL;
+    if(!ioct || column < 0 || !memb) return "";
+    for(size_t rn = 0; rn < ioct->rows; rn++) {
+        if((size_t)column >= ioct->row[rn]->columns) break;
+        const struct asn1p_ioc_cell_s *cell = &ioct->row[rn]->column[column];
+        int reprs[IOC_REPRS];
+        int field_repr = ioc_field_repr(arg, cell);
+        if(field_repr < 0) continue;
+        int repr = ioc_member_repr(arg, memb, cell, field_repr);
+        if(repr < 0) return "";
+        int n = ioc_cell_reprs(arg, cell, field_repr, reprs);
+        for(int i = 0; i < n; i++)
+            if(reprs[i] == repr) return ioc_suffixes[i];
+        return "";
+    }
+    return "";
+}
+
+/* How many tables the set needs */
+static int
+ioc_table_variants(arg_t *arg, const asn1p_ioc_table_t *ioct) {
+    int variants = 1;
+    for(size_t rn = 0; rn < ioct->rows; rn++) {
+        for(size_t cn = 0; cn < ioct->row[rn]->columns; cn++) {
+            const struct asn1p_ioc_cell_s *cell = &ioct->row[rn]->column[cn];
+            int reprs[IOC_REPRS];
+            int field_repr = ioc_field_repr(arg, cell);
+            if(field_repr < 0) continue;
+            int n = ioc_cell_reprs(arg, cell, field_repr, reprs);
+            if(n > variants) variants = n;
+        }
+    }
+    return variants;
+}
+
+/* The text of the definition that starts at (c): to the chunk with its LF */
+static char *
+ioc_value_definition(const out_chunk_t *c) {
+    char *text = NULL;
+    size_t len = 0;
+    for(; c; c = TQ_NEXT(c, next)) {
+        size_t n = strlen(c->buf);
+        char *tmp = realloc(text, len + n + 1);
+        if(!tmp) break;
+        text = tmp;
+        memcpy(text + len, c->buf, n + 1);
+        len += n;
+        if(n && c->buf[n - 1] == '\n') break;
+    }
+    return text;
+}
+
+static int emit_ioc_value_text(arg_t *arg, struct asn1p_ioc_cell_s *cell);
+
+/*
+ * Write the static value of a cell, once for all the cells whose definition
+ * is the same, and give its name. The name is asn_VAL_<n>_<value>. Values
+ * written alike need not be the same object: {2 2} in a REAL and an INTEGER
+ * column, '00'H as OCTET STRING and BIT STRING, "a" as IA5String and
+ * BMPString. An object of another C type or other contents gets the C type
+ * behind the name.
+ */
+static int
+emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, char *name,
+               size_t size) {
+    int target = arg->target->target;
+    out_chunk_t **tail, *first, *c;
+    char *text, *type, *p;
+    char base[320], head[400];
+    int ret, indented;
+
+    arg->target->target = OT_IOC_TABLES;
+    indented = arg->target->destination[OT_IOC_TABLES].indented;
+    tail = arg->target->destination[OT_IOC_TABLES].chunks.tq_tail;
+    ret = emit_ioc_value_text(arg, cell);
+    arg->target->target = target;
+    if(ret) return ret;
+
+    /* indentation, if any, is in chunks of its own */
+    for(first = *tail; first; first = TQ_NEXT(first, next))
+        if(!strncmp(first->buf, "static const ", 13)) break;
+    if(!first) return 0;    /* the table holds no C value for this cell */
+
+    snprintf(base, sizeof(base), "asn_VAL_%d_%s",
+             cell->value->_type_unique_index, MKID(cell->value));
+    text = ioc_value_definition(first);
+    type = strdup(first->buf + 13);
+    assert(text && type);
+    p = strchr(type, ' ');
+    assert(p);
+    *p = '\0';
+
+    for(int k = 0;; k++) {
+        char mark[420];
+        out_chunk_t *old = NULL;
+        char *other;
+        int same;
+
+        if(k == 0)
+            snprintf(name, size, "%s", base);
+        else if(k == 1)
+            snprintf(name, size, "%s__%s", base, type);
+        else
+            snprintf(name, size, "%s__%s%d", base, type, k);
+        snprintf(mark, sizeof(mark), " %s = ", name);
+        for(c = TQ_FIRST(&(arg->target->destination[OT_IOC_TABLES].chunks));
+            c && c != first; c = TQ_NEXT(c, next)) {
+            if(!strncmp(c->buf, "static const ", 13) && strstr(c->buf, mark)) {
+                old = c;
+                break;
+            }
+        }
+        snprintf(head, sizeof(head), "static const %s %s = ", type, name);
+        if(!old) {
+            if(k) {
+                /* the new definition takes this name */
+                free(first->buf);
+                first->buf = strdup(head);
+                assert(first->buf);
+                first->len = strlen(head);
+            }
+            break;
+        }
+        other = ioc_value_definition(old);
+        assert(other);
+        same = !strncmp(other, head, strlen(head))
+               && !strcmp(other + strlen(head), text + strlen(first->buf));
+        free(other);
+        if(same) {
+            /* written already: take back the new definition, which may
+             * have been asked for in the middle of a line */
+            arg->target->destination[OT_IOC_TABLES].indented = indented;
+            c = *tail;
+            *tail = NULL;
+            arg->target->destination[OT_IOC_TABLES].chunks.tq_tail = tail;
+            while(c) {
+                out_chunk_t *n = TQ_NEXT(c, next);
+                free(c->buf);
+                free(c);
+                c = n;
+            }
+            break;
+        }
+    }
+    free(type);
+    free(text);
+    return 0;
+}
+
+static int
+emit_ioc_value_text(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
 
     if(cell->value && cell->value->meta_type == AMT_VALUE
        && ioc_cell_composite(arg, cell)) {
@@ -1254,20 +1642,39 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             return -1;
         }
         }
-        /*
-         * An object that two sets of the file have in common (two tables of
-         * one type, X.681 12.1) has its value written once.
-         */
-        {
-            char mark[300];
-            out_chunk_t *chunk;
-            snprintf(mark, sizeof(mark), " asn_VAL_%d_%s = ",
-                     cell->value->_type_unique_index, MKID(cell->value));
-            TQ_FOR(chunk, &(arg->target->destination[OT_IOC_TABLES].chunks),
-                   next) {
-                if(chunk->buf && strstr(chunk->buf, mark)) return 0;
+        /* held as the components which are compared with it */
+        if(cv_type->expr_type == ASN_BASIC_INTEGER
+           || cv_type->expr_type == ASN_BASIC_ENUMERATED
+           || cv_type->expr_type == ASN_BASIC_REAL) {
+            int repr = ioc_value_repr(arg, cell);
+            int real = cv_type->expr_type == ASN_BASIC_REAL;
+            if(repr >= 0 && ioc_cell_unmatched(arg, cell, repr)) {
+                /* an object that only stands for the row, see
+                 * asn1c_ioc_strict_compare_fn() */
+                OUT("static const char asn_VAL_%d_%s = ",
+                    cell->value->_type_unique_index, MKID(cell->value));
+                OUT("0;\n");
+                return 0;
+            }
+            if(repr == IOC_AS_STRUCT && primitive_representation) {
+                primitive_representation = 0;
+                if(real) {
+                    GEN_INCLUDE_STD("REAL");
+                    prim_type = "REAL_t";
+                } else {
+                    GEN_INCLUDE_STD("INTEGER");
+                    prim_type = "INTEGER_t";
+                }
+            } else if(repr >= 0 && repr != IOC_AS_STRUCT) {
+                primitive_representation = 1;
+                if(real)
+                    prim_type = repr == IOC_AS_FLOAT ? "float" : "double";
+                else if(repr != ioc_field_repr(arg, cell))
+                    prim_type = repr == IOC_AS_UNSIGNED ? "asn_uint_t"
+                                                        : "asn_int_t";
             }
         }
+        /* emit_ioc_value() settles the name and drops a repetition */
         OUT("static const %s asn_VAL_%d_%s = ", prim_type,
             cell->value->_type_unique_index, MKID(cell->value));
 
@@ -1295,7 +1702,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             OUT("0;\n");
             return 0;
         }
-        if(!strcmp(prim_type, "double")) {
+        if(!strcmp(prim_type, "double") || !strcmp(prim_type, "float")) {
             char lit[64];
             const char *why = "";
             double d;
@@ -1317,7 +1724,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
             }
             snprintf(lit, sizeof(lit), "%.17g", d);
             if(!strpbrk(lit, ".eE")) strcat(lit, ".0");
-            OUT("%s;\n", lit);
+            OUT("%s%s;\n", lit, prim_type[0] == 'f' ? "f" : "");
             return 0;
         }
         if(!strcmp(prim_type, "REAL_t")) {
@@ -1841,7 +2248,14 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         free(t);
     } else if(cell->value->meta_type == AMT_VALUE) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
-        OUT("aioc__value, ");
+        int repr = ioc_value_repr(arg, cell);
+        /*
+         * A value no component of this table can have: not aioc__value, so
+         * that random filling finds no value to draw in it, and the compare
+         * function of the column never takes it for the component
+         */
+        OUT(repr >= 0 && ioc_cell_unmatched(arg, cell, repr)
+                ? "aioc__xer_value, " : "aioc__value, ");
         {
             /*
              * A BIT STRING field with named bits written inline has the
@@ -1911,10 +2325,52 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                 GEN_INCLUDE_STD("INTEGER");
                 tn = "INTEGER";
             }
+            /* the descriptor reads what the value is held in */
+            int switched = 0;
+            if(repr >= 0) {
+                int field_repr = ioc_field_repr(arg, cell);
+                int is_struct = repr == IOC_AS_STRUCT;
+                switched = is_struct != (field_repr == IOC_AS_STRUCT)
+                           || repr == IOC_AS_FLOAT;
+                if(switched || (!is_struct && !strcmp(tn, "ENUMERATED"))) {
+                    if(cvt->expr_type == ASN_BASIC_INTEGER)
+                        tn = is_struct ? "INTEGER" : "NativeInteger";
+                    else if(cvt->expr_type == ASN_BASIC_ENUMERATED)
+                        tn = is_struct ? "ENUMERATED" : "NativeEnumerated";
+                    else if(repr == IOC_AS_FLOAT)
+                        tn = "IOS_float";
+                    else
+                        tn = is_struct ? "REAL" : "NativeReal";
+                    if(!strcmp(tn, "INTEGER")) {
+                        GEN_INCLUDE_STD("INTEGER");
+                    } else if(!strcmp(tn, "ENUMERATED")) {
+                        GEN_INCLUDE_STD("ENUMERATED");
+                    }
+                }
+            }
+            /*
+             * A descriptor other than the value's own type: include it.
+             * Without -fwide-types another header of the file brings it, and
+             * the output stays as it was.
+             */
+            if(!strcmp(tn, "IOS_float")) {
+                GEN_INCLUDE_STD("NativeReal");
+            } else if(!(arg->flags & A1C_USE_WIDE_TYPES) && !switched) {
+                /* nothing to add */
+            } else if(!strcmp(tn, "NativeInteger")) {
+                GEN_INCLUDE_STD("NativeInteger");
+            } else if(!strcmp(tn, "NativeEnumerated")) {
+                GEN_INCLUDE_STD("NativeEnumerated");
+            } else if(!strcmp(tn, "NativeReal")) {
+                GEN_INCLUDE_STD("NativeReal");
+            } else if(!strcmp(tn, "REAL")) {
+                GEN_INCLUDE_STD("REAL");
+            }
             OUT("&asn_DEF_%s, ", tn);
         }
-        OUT("&asn_VAL_%d_%s", cell->value->_type_unique_index,
-            MKID(cell->value));
+        char vname[400];
+        if(emit_ioc_value(arg, cell, vname, sizeof(vname))) return -1;
+        OUT("&%s", vname);
 
     } else if(cell->value->meta_type == AMT_TYPEREF) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
@@ -1981,7 +2437,12 @@ ioc_column_real(arg_t *arg, const asn1p_ioc_table_t *ioct, size_t column) {
         if(!c->value || c->value->meta_type != AMT_VALUE) continue;
         t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, c->value);
         if(t && t->expr_type == ASN_BASIC_REAL)
-            return (int)ioc_real_kind(arg, c);
+        {
+            int repr = ioc_value_repr(arg, c);
+            if(repr == IOC_AS_STRUCT) return IOC_REAL_STRUCT;
+            if(repr == IOC_AS_FLOAT) return IOC_REAL_FLOAT;
+            return IOC_REAL_DOUBLE;
+        }
     }
     return -1;
 }
@@ -1999,16 +2460,35 @@ asn1c_ioc_column_composite(arg_t *arg, const asn1p_ioc_table_t *ioct,
     return 0;
 }
 
+/* Does the column of the table being written have a value no component
+ * compared with it can have? */
+static int
+ioc_column_unmatched(arg_t *arg, const asn1p_ioc_table_t *ioct,
+                     size_t column) {
+    for(size_t rn = 0; rn < ioct->rows; rn++) {
+        const struct asn1p_ioc_cell_s *c = &ioct->row[rn]->column[column];
+        int repr = ioc_value_repr(arg, c);
+        if(repr >= 0 && ioc_cell_unmatched(arg, c, repr)) return 1;
+    }
+    return 0;
+}
+
 const char *
 asn1c_ioc_strict_compare_fn(arg_t *arg, asn1p_expr_t *objset,
                             const asn1p_ioc_table_t *ioct, size_t column,
-                            char *buf, size_t size) {
-    if(!ioct || ioct->rows == 0 || column >= ioct->row[0]->columns
-       || (ioc_column_real(arg, ioct, column) < 0
-           && !asn1c_ioc_column_composite(arg, ioct, column)))
+                            const char *suffix, char *buf, size_t size) {
+    int variant = ioc_variant, needed;
+    if(!ioct || ioct->rows == 0 || column >= ioct->row[0]->columns)
         return NULL;
-    snprintf(buf, size, "asn_IOS_%s_%d_same_%zu", MKID(objset),
-             objset->_type_unique_index, column);
+    for(ioc_variant = 0; ioc_variant + 1 < IOC_REPRS
+        && strcmp(ioc_suffixes[ioc_variant], suffix); ioc_variant++) {}
+    needed = ioc_column_real(arg, ioct, column) >= 0
+             || asn1c_ioc_column_composite(arg, ioct, column)
+             || ioc_column_unmatched(arg, ioct, column);
+    ioc_variant = variant;
+    if(!needed) return NULL;
+    snprintf(buf, size, "asn_IOS_%s_%d_same_%zu%s", MKID(objset),
+             objset->_type_unique_index, column, suffix);
     return buf;
 }
 
@@ -2058,6 +2538,7 @@ ioc_column_composite_real(arg_t *arg, const asn1p_ioc_table_t *ioct,
 static void
 emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
                          size_t columns) {
+    const char *suffix = ioc_suffixes[ioc_variant];
     for(size_t cn = 0; cn < columns; cn++) {
         int kind = ioc_column_real(arg, ioc_tao.ioct, cn);
         if(kind < 0 && asn1c_ioc_column_composite(arg, ioc_tao.ioct, cn)) {
@@ -2067,8 +2548,9 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
              * 10.19 a), as compare_struct() sees it
              */
             OUT("static int CC_NOTUSED\n");
-            OUT("asn_IOS_%s_%d_same_%zu(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
-                MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, cn);
+            OUT("asn_IOS_%s_%d_same_%zu%s(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
+                MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, cn,
+                suffix);
             INDENT(+1);
             OUT("asn_codec_ctx_t ctx;\n");
             OUT("asn_dec_rval_t rv;\n");
@@ -2119,16 +2601,42 @@ emit_real_same_functions(arg_t *arg, asn1c_ioc_table_and_objset_t ioc_tao,
             OUT("}\n");
             continue;
         }
-        if(kind < 0) continue;
+        int unmatched = ioc_column_unmatched(arg, ioc_tao.ioct, cn);
+        if(kind < 0 && !unmatched) continue;
         OUT("static int CC_NOTUSED\n");
-        OUT("asn_IOS_%s_%d_same_%zu(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
-            MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, cn);
+        OUT("asn_IOS_%s_%d_same_%zu%s(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
+            MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, cn,
+            suffix);
         INDENT(+1);
+        for(size_t rn = 0; rn < ioc_tao.ioct->rows; rn++) {
+            struct asn1p_ioc_cell_s *c = &ioc_tao.ioct->row[rn]->column[cn];
+            int repr = ioc_value_repr(arg, c);
+            char vname[400];
+            if(repr < 0 || !ioc_cell_unmatched(arg, c, repr)) continue;
+            if(emit_ioc_value(arg, c, vname, sizeof(vname))) return;
+            OUT("if(b == (const void *)&%s)\t/* no value of this component */\n",
+                vname);
+            OUT("\treturn 1;\n");
+        }
+        if(kind < 0) {
+            OUT("return td->op->compare_struct(td, a, b) != 0;\n");
+            INDENT(-1);
+            OUT("}\n");
+            continue;
+        }
         OUT("if(td->op->compare_struct(td, a, b))\n");
         OUT("\treturn 1;\n");
         if(kind == IOC_REAL_DOUBLE) {
             OUT("{\n");
             OUT("\tdouble x = *(const double *)a, y = *(const double *)b;\n");
+            OUT("\t/* plus and minus zero are two values (X.680 21.3) */\n");
+            OUT("\tif(x == 0.0 && y == 0.0)\n");
+            OUT("\t\treturn memcmp(&x, &y, sizeof(x)) != 0;\n");
+            OUT("}\n");
+            OUT("return 0;\n");
+        } else if(kind == IOC_REAL_FLOAT) {
+            OUT("{\n");
+            OUT("\tfloat x = *(const float *)a, y = *(const float *)b;\n");
             OUT("\t/* plus and minus zero are two values (X.680 21.3) */\n");
             OUT("\tif(x == 0.0 && y == 0.0)\n");
             OUT("\t\treturn memcmp(&x, &y, sizeof(x)) != 0;\n");
@@ -2310,6 +2818,30 @@ asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset) {
     return 0;
 }
 
+/*
+ * The descriptor with which a float of a table is compared, once in a file: the
+ * component may be of a type written in place, whose descriptor is not yet
+ * declared.
+ */
+static void
+ioc_emit_float_desc(arg_t *arg, const asn1p_ioc_table_t *ioct) {
+    out_chunk_t *chunk;
+    int used = 0;
+    for(size_t rn = 0; rn < ioct->rows && !used; rn++)
+        for(size_t cn = 0; cn < ioct->row[rn]->columns; cn++)
+            used |= ioc_value_repr(arg, &ioct->row[rn]->column[cn])
+                    == IOC_AS_FLOAT;
+    if(!used) return;
+    TQ_FOR(chunk, &(arg->target->destination[OT_IOC_TABLES].chunks), next) {
+        if(chunk->buf && strstr(chunk->buf, " asn_DEF_IOS_float = {")) return;
+    }
+    OUT("static const asn_NativeReal_specifics_t asn_SPC_IOS_float = { sizeof(float) };\n");
+    OUT("static asn_TYPE_descriptor_t asn_DEF_IOS_float = {\n");
+    OUT("\t\"REAL\", \"REAL\", &asn_OP_NativeReal,\n");
+    OUT("\t0, 0, 0, 0, { 0, 0, 0, 0, 0, 0 }, 0, 0, &asn_SPC_IOS_float\n");
+    OUT("};\n");
+}
+
 int
 emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t ioc_tao) {
     size_t columns = 0;
@@ -2330,7 +2862,8 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
     for(size_t rn = 0; rn < ioc_tao.ioct->rows; rn++) {
         asn1p_ioc_row_t *row = ioc_tao.ioct->row[rn];
         for(size_t cn = 0; cn < row->columns; cn++) {
-            if(emit_ioc_value(arg, &row->column[cn])) {
+            char vname[400];
+            if(emit_ioc_value(arg, &row->column[cn], vname, sizeof(vname))) {
                 return -1;
             }
         }
@@ -2388,40 +2921,61 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
                 mdesc);
     }
 
-    /* Emit the Information Object Set */
-    OUT("static const asn_ioc_cell_t asn_IOS_%s_%d_rows[] = {\n",
-        MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index);
-    INDENT(+1);
+    int variants = ioc_table_variants(arg, ioc_tao.ioct);
+    for(int variant = 0; variant < variants; variant++) {
+        const char *suffix = ioc_suffixes[variant];
+        columns = 0;
+        ioc_variant = variant;
+        /* Emit values that are used in the Information Object Set table first */
+        for(size_t rn = 0; variant && rn < ioc_tao.ioct->rows; rn++) {
+            asn1p_ioc_row_t *row = ioc_tao.ioct->row[rn];
+            for(size_t cn = 0; cn < row->columns; cn++) {
+                char vname[400];
+                if(emit_ioc_value(arg, &row->column[cn], vname, sizeof(vname))) {
+                    ioc_variant = 0;
+                    return -1;
+                }
+            }
+        }
+        ioc_emit_float_desc(arg, ioc_tao.ioct);
 
-    for(size_t rn = 0; rn < ioc_tao.ioct->rows; rn++) {
-        asn1p_ioc_row_t *row = ioc_tao.ioct->row[rn];
-        columns = columns ? columns : row->columns;
-        if(columns != row->columns) {
-            FATAL("Information Object Set %s row column mismatch on line %d",
-                  ioc_tao.objset->Identifier, ioc_tao.objset->_lineno);
-            return -1;
+        /* Emit the Information Object Set */
+        OUT("static const asn_ioc_cell_t asn_IOS_%s_%d%s_rows[] = {\n",
+            MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, suffix);
+        INDENT(+1);
+
+        for(size_t rn = 0; rn < ioc_tao.ioct->rows; rn++) {
+            asn1p_ioc_row_t *row = ioc_tao.ioct->row[rn];
+            columns = columns ? columns : row->columns;
+            if(columns != row->columns) {
+                FATAL("Information Object Set %s row column mismatch on line %d",
+                      ioc_tao.objset->Identifier, ioc_tao.objset->_lineno);
+                ioc_variant = 0;
+                return -1;
+            }
+            for(size_t cn = 0; cn < row->columns; cn++) {
+                if(rn || cn) OUT(",\n");
+                emit_ioc_cell(arg, &row->column[cn],
+                              ioc_inline_type_owner(arg->asn, ioc_tao.ioct, cn,
+                                                    &row->column[cn]),
+                              table, cn, rn);
+            }
         }
-        for(size_t cn = 0; cn < row->columns; cn++) {
-            if(rn || cn) OUT(",\n");
-            emit_ioc_cell(arg, &row->column[cn],
-                          ioc_inline_type_owner(arg->asn, ioc_tao.ioct, cn,
-                                                &row->column[cn]),
-                          table, cn, rn);
-        }
+        OUT("\n");
+
+        INDENT(-1);
+        OUT("};\n");
+
+        OUT("static const asn_ioc_set_t asn_IOS_%s_%d%s[] = {\n",
+            MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, suffix);
+        INDENT(+1);
+        OUT("{ %zu, %zu, asn_IOS_%s_%d%s_rows }\n", ioc_tao.ioct->rows, columns,
+            MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index, suffix);
+        INDENT(-1);
+        OUT("};\n");
+        emit_real_same_functions(arg, ioc_tao, columns);
     }
-    OUT("\n");
-
-    INDENT(-1);
-    OUT("};\n");
-
-    OUT("static const asn_ioc_set_t asn_IOS_%s_%d[] = {\n",
-        MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index);
-    INDENT(+1);
-    OUT("{ %zu, %zu, asn_IOS_%s_%d_rows }\n", ioc_tao.ioct->rows, columns,
-        MKID(ioc_tao.objset), ioc_tao.objset->_type_unique_index);
-    INDENT(-1);
-    OUT("};\n");
-    emit_real_same_functions(arg, ioc_tao, columns);
+    ioc_variant = 0;
 
     free(table);
     return 0;

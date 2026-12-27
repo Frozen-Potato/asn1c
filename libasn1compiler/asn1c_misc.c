@@ -81,8 +81,10 @@ asn1c_make_identifier(enum ami_flags_e flags, asn1p_expr_t *expr, ...) {
 		 * Add MODULE name to resolve clash
 		 */
 		if(expr->_mark & TM_NAMECLASH) {
-			size += strlen(expr->module->ModuleName) + 2;
-			sptr[sptr_cnt++] = expr->module->ModuleName;
+			char *mn = (expr->name_module ? expr->name_module
+						      : expr->module)->ModuleName;
+			size += strlen(mn) + 2;
+			sptr[sptr_cnt++] = mn;
 		}
 		sptr[sptr_cnt++] = expr->Identifier;
 

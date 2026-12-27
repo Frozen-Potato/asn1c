@@ -1,0 +1,61 @@
+
+-- OK: Everything is fine
+
+-- Instances of a parameterized type which names a class field (X.683,
+-- X.681 14): each instance has a C type of its own, with its own range.
+
+ModuleClassFieldInstances
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2251 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS {
+		&id INTEGER,
+		&e ENUMERATED { red, green, blue },
+		&s SEQUENCE { x INTEGER (0..100) }
+	}
+
+	Q{INTEGER:n} ::= CL.&id (0..n)
+	E{CL.&e:v} ::= CL.&e (red | v)
+	S{INTEGER:n} ::= CL.&s (WITH COMPONENTS { ..., x (0..n) })
+
+	-- one instance: the type is named after the parameterized type
+	R{INTEGER:n} ::= CL.&id (0..n)
+
+	Q7 ::= Q{7}
+	Q300 ::= Q{300}
+	Q7b ::= Q7
+	E1 ::= E{green}
+	E2 ::= E{blue}
+	S7 ::= S{7}
+	S50 ::= S{50}
+	R1 ::= R{9}
+
+	-- two defined types of a class field of type BIT STRING and OCTET STRING
+	CB ::= CLASS { &b BIT STRING, &o OCTET STRING }
+	B1 ::= CB.&b
+	B2 ::= B1
+	O1 ::= CB.&o
+	O2 ::= O1
+
+	T ::= SEQUENCE {
+		a Q7,
+		b Q300,
+		c Q{7} OPTIONAL,
+		d Q{300} DEFAULT 2,
+		e S7,
+		f S50
+	}
+
+	U ::= SEQUENCE {
+		a E1,
+		b E2,
+		c R1,
+		d R{9},
+		e SEQUENCE OF Q{7},
+		f B2,
+		g O2
+	}
+
+END

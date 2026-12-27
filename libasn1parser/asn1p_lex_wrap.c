@@ -95,9 +95,20 @@ asn1p_name_line(const char *ptr) {
 	return name_slot(name_lines, name_lines_size, ptr)->line;
 }
 
+/*
+ * The line of the lexer, kept while a token which was read ahead is given out
+ * with its own line (pset_assignment()).
+ */
+static int lexer_line;
+
 static int
 lex_raw_noted(void) {
-	int t = (asn1p_lex_raw)();
+	int t;
+	if(lexer_line) {
+		asn1p_lineno = lexer_line;
+		lexer_line = 0;
+	}
+	t = (asn1p_lex_raw)();
 	if((t == TOK_typereference || t == TOK_capitalreference
 	    || t == TOK_identifier || t == TOK_typefieldreference
 	    || t == TOK_valuefieldreference)
@@ -121,6 +132,7 @@ static struct {
 	int token;
 	YYSTYPE lval;
 	char *rtext;	/* the text of a realnumber token, see asn1p_value_note_real_text */
+	int line;	/* its line, when the lexer is past it; else 0 */
 } queue[QUEUE_SIZE];
 static int q_head, q_count;
 static int prev_tok, prev_prev;	/* the tokens returned before this one */
@@ -143,6 +155,7 @@ asn1p_lex_wrap_reset(void) {
 	prev_tok = prev_prev = objset_open = pop_opaque = 0;
 	pset_depth = pset_first = 0;
 	mod_enc_ref = ENC_TAG;
+	lexer_line = 0;
 	in_mod_hdr = hdr_enc_kind = ws_depth = ec_pending = 0;
 	free(name_lines);
 	name_lines = NULL;
@@ -163,6 +176,7 @@ q_push(int token, const YYSTYPE *lval) {
 	queue[at].token = token;
 	queue[at].lval = *lval;
 	queue[at].rtext = NULL;
+	queue[at].line = 0;
 }
 
 /* q_push() of a token that was read ahead: a realnumber keeps its text. */
@@ -487,6 +501,9 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 	int tk[QUEUE_SIZE - 16], n = 0, i, ok = 0, colon = 0;
 	YYSTYPE lvs[QUEUE_SIZE - 16];
 	char *rts[QUEUE_SIZE - 16];
+	int lns[QUEUE_SIZE - 16];
+	const int line0 = asn1p_lineno;
+	int peeked = 0;	/* read further than a list of governed parameters */
 	const int max = QUEUE_SIZE - 18;
 	int depth = 0, braced = 0, closed = 0;	/* braces in a governor */
 	int t;
@@ -498,21 +515,22 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 #define NEXT() do { if(n >= max) goto fail; t = asn1p_lex_raw(); \
 	tk[n] = t; lvs[n] = asn1p_lval; \
 	rts[n] = (t == TOK_realnumber) ? asn1p_value_take_real_text() : NULL; \
+	lns[n] = asn1p_lineno; \
 	n++; } while(0)
 	NEXT();
 	if(t != '{') goto fail;
 	/*
 	 * The governor of a parameter is a class, or a type for a value or a
-	 * value set (X.683 8.3): any tokens up to the closing brace, one
-	 * governed parameter at least.  A type may have braces of its own
+	 * value set (X.683 8.3): any tokens up to the closing brace.  A type may have braces of its own
 	 * ("INTEGER { a(1) }"). The fixer turns a set of a type back
 	 * into a value set (asn1f_resolve_parameterized_sets).
 	 */
 	/*
 	 * A brace is taken only for the identifier list of INTEGER, ENUMERATED
-	 * or BIT STRING, and a ":" or a constraint follows it: what is read
-	 * ahead here is not looked at again, so the actual parameters of a
-	 * reference are left as early as before.
+	 * or BIT STRING and for the body of SEQUENCE, SET or CHOICE, and a ":"
+	 * or a constraint follows the outermost one: what is read ahead here is
+	 * not looked at again, so the actual parameters of a reference are left
+	 * as early as before, also at a constraint or a value inside a body.
 	 */
 	for(;;) {
 		NEXT();
@@ -523,21 +541,45 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 			if(!depth) break;
 			closed = !--depth;
 		} else if(t == '{') {
-			if(!depth && (n < 2 || (tk[n - 2] != TOK_INTEGER
+			if(n < 2 || (tk[n - 2] != TOK_INTEGER
 					&& tk[n - 2] != TOK_ENUMERATED
-					&& tk[n - 2] != TOK_STRING)))
+					&& tk[n - 2] != TOK_STRING
+					&& tk[n - 2] != TOK_SEQUENCE
+					&& tk[n - 2] != TOK_SET
+					&& tk[n - 2] != TOK_CHOICE))
 				goto fail;
 			depth++;
 			braced = 1;
+			if(tk[n - 2] == TOK_SEQUENCE || tk[n - 2] == TOK_SET
+			   || tk[n - 2] == TOK_CHOICE)
+				peeked = 1;
 		} else if(t == ':' && !depth) {
 			colon = 1;
 		}
 		if(t == TOK_PPEQ || t == ';' || t <= 0)
 			goto fail;
 	}
-	if(!colon) goto fail;
+	/* without a ":" the list is one of names alone */
+	if(!colon)
+		for(i = 1; i < n - 1; i++)
+			if(!is_refname(tk[i]) && tk[i] != ',') goto fail;
 	NEXT(); cls = n - 1;
+	if(!colon) peeked = 1;
 	if(!is_refname(t)) goto fail;
+	/*
+	 * Parameters without a governor are types and classes (X.683 8.3 a).
+	 * A class name then makes an object set; a value set of a type of
+	 * such a name, or of a dummy reference ("V{T} T"), stays with the
+	 * grammar.
+	 */
+	if(!colon) {
+		peeked = 1;
+		if(t != TOK_capitalreference) goto fail;
+		for(i = 0; i < cls; i++)
+			if(tk[i] == TOK_capitalreference
+			   && !strcmp(lvs[i].tv_str, lvs[cls].tv_str))
+				goto fail;
+	}
 	/*
 	 * With such a governor only a class name (X.681 7.1: no lower-case
 	 * letter) is taken for an object set: the grammar reads a value set.
@@ -547,7 +589,7 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 	if(t != TOK_PPEQ) goto fail;
 	NEXT(); brace = n - 1;
 	if(t != '{') goto fail;
-	(void)colon; (void)cls; (void)ppeq; (void)brace;
+	(void)cls; (void)ppeq; (void)brace;
 	/* the first token of the set specification */
 	{
 		YYSTYPE b;
@@ -556,7 +598,11 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 		s1 = token_text(tb, &b);
 		if(!s1 || (tb != '(' && tb != '{' && tb != TOK_ThreeDots
 		   && !is_refname(tb))) {
-			if(n < max) { tk[n] = tb; lvs[n] = b; rts[n] = NULL; n++; }
+			if(n < max) {
+				tk[n] = tb; lvs[n] = b; rts[n] = NULL;
+				lns[n] = asn1p_lineno;
+				n++;
+			}
 			goto fail;
 		}
 		append(&text, &len, " --PSET-- ");
@@ -573,7 +619,17 @@ pset_assignment(int t0, const YYSTYPE *lv0) {
 	ok = 1;
 fail:
 	if(!ok) {
-		for(i = 0; i < n; i++) q_push_rt(tk[i], &lvs[i], rts[i]);
+		for(i = 0; i < n; i++) {
+			q_push_rt(tk[i], &lvs[i], rts[i]);
+			if(peeked && q_count)
+				queue[(q_head + q_count - 1) % QUEUE_SIZE].line
+					= lns[i];
+		}
+		if(peeked) {
+			/* the lines in messages stay those of the tokens */
+			lexer_line = asn1p_lineno;
+			asn1p_lineno = line0;
+		}
 		asn1p_lval = *lv0;
 		return t0;
 	}
@@ -1387,6 +1443,10 @@ lex_merged(void) {
 		from_queue = 1;
 		t = queue[q_head].token;
 		asn1p_lval = queue[q_head].lval;
+		if(queue[q_head].line) {
+			if(!lexer_line) lexer_line = asn1p_lineno;
+			asn1p_lineno = queue[q_head].line;
+		}
 		if(queue[q_head].rtext) {
 			asn1p_value_note_real_text(queue[q_head].rtext);
 			free(queue[q_head].rtext);

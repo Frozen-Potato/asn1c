@@ -301,6 +301,10 @@ typedef struct asn1p_expr_s {
 	struct asn1p_expr_s *parent_expr;	/* optional */
 
 	struct asn1p_module_s *module;	/* Defined in module */
+	/* The module whose name TM_NAMECLASH puts in front of the C name,
+	 * if not (module): a type written CL.&f is generated from a copy of
+	 * the field, which belongs to the module of the class */
+	struct asn1p_module_s *name_module;
 
 	/*
 	 * Line number where this structure is defined in the original
@@ -391,7 +395,8 @@ const char *asn1p_tag2string(const struct asn1p_type_tag_s *tag, char *opt_buf);
 #define MODULE_NAME_OF(expr) \
 		((!expr) ? "" : \
 			(!(expr->_mark & TM_NAMECLASH) ? "" : \
-				(!expr->module ? "" : expr->module->ModuleName))), \
+				(expr->name_module ? expr->name_module->ModuleName : \
+				 !expr->module ? "" : expr->module->ModuleName))), \
 		((!expr) ? "" : \
 			(!(expr->_mark & TM_NAMECLASH) ? "" : "_"))
 

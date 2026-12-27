@@ -1,0 +1,41 @@
+
+-- OK: Everything is fine
+
+-- A dummy object set in a set expression, or alone, as actual parameter of
+-- another parameterized type, given in braces or by name (X.683 9); the names
+-- mean the module which wrote them (X.683 9.8).
+
+ModuleDummySetActuals
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2244 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS Twice{}, CL FROM ModuleDummySetActualsBase;
+
+	A CL ::= { {ID 1 TYPE INTEGER} }
+	More CL ::= { {ID 9 TYPE NULL} }
+	Frame ::= Twice{{A}}
+
+END
+
+ModuleDummySetActualsBase
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2244 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	A CL ::= { {ID 8 TYPE NULL} }
+	More CL ::= { {ID 2 TYPE BOOLEAN} }
+	Base CL ::= { {ID 1 TYPE INTEGER} | {ID 2 TYPE BOOLEAN} }
+
+	Msg{CL:Set} ::= SEQUENCE { id CL.&id ({Set}), v CL.&T ({Set}{@id}) }
+	Twice{CL:Q} ::= SEQUENCE { s Msg{{Q | More}} }
+
+	Nest{CL:R} ::= SEQUENCE { s Twice{{R | {ID 5 TYPE BOOLEAN}}} }
+	Named ::= Nest{{Base}}
+	Alone{CL:R} ::= SEQUENCE { s Msg{{R}} }
+	Braced ::= Alone{{ {ID 3 TYPE NULL} }}
+
+END

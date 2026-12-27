@@ -1,0 +1,84 @@
+
+-- OK: Everything is fine
+
+-- A named number of the governor of a dummy reference as actual parameter
+-- (X.680 19.12, X.683 9).
+
+ModuleNamedNumberActuals
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2240 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	C ::= INTEGER { red(2), green(5) }
+	D ::= C (0..100)
+	P{INTEGER { red(2) }:q} ::= SEQUENCE { a INTEGER (q..100) }
+	PC{C:q} ::= SEQUENCE { a INTEGER (q..100) }
+	PD{D:q} ::= SEQUENCE { a INTEGER (q..100), b C DEFAULT q }
+	PT{T, T:q} ::= SEQUENCE { a T DEFAULT q }
+	PS{INTEGER { red(2) }:Set} ::= SEQUENCE { a INTEGER (Set) }
+	PV{INTEGER { red(2) }:q} INTEGER ::= { q..100 }
+	Wrap{INTEGER { red(2) }:x} ::= SEQUENCE { s PC{x} }
+
+	T1 ::= P{red}
+	T2 ::= PC{green}
+	T3 ::= PD{red}
+	T4 ::= PT{C, green}
+	T5 ::= PS{{red..100}}
+	T6 ::= SEQUENCE { a PV{red} }
+	T7 ::= Wrap{red}
+
+	PH{INTEGER { red(2) }:Set} ::= SEQUENCE { a INTEGER (Set) }
+	Seven{INTEGER { red(7) }:x} ::= SEQUENCE { s PH{{x..100}} }
+	T8 ::= Seven{red}
+
+END
+
+-- A value which a dummy reference hands on stays a value, also where the
+-- governor which gets it has a named number of that name (X.683 9.8).
+
+ModuleHandedOn
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2240 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS PPB{} FROM ModuleHandedOnBase;
+
+	red INTEGER ::= 50
+	PN{INTEGER { red(2) }:Set} ::= SEQUENCE { a INTEGER (Set) }
+	PPH{INTEGER:x} ::= SEQUENCE { s PN{{x..100}} }
+	PPU{INTEGER:x} ::= SEQUENCE { s PN{{x..100 | 7}} }
+
+	H1 ::= PPH{red}
+	H2 ::= PPU{red}
+	H3 ::= PPB{red}
+
+END
+
+ModuleHandedOnBase
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2240 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	red INTEGER ::= 60
+	PB{INTEGER { red(2) }:Set} ::= SEQUENCE { a INTEGER (Set) }
+	PPB{INTEGER:x} ::= SEQUENCE { s PB{{x..100}} }
+
+END
+
+-- A named number of the type of a field is its setting (X.680 19.12).
+
+ModuleNamedNumberFields
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2240 3 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IdA ::= INTEGER { red(2) }
+	CLA ::= CLASS { &id IdA UNIQUE, &T }
+	SetA CLA ::= { {&id red, &T BOOLEAN} | {&id 7, &T NULL} }
+	U ::= SEQUENCE { id CLA.&id({SetA}), v CLA.&T({SetA}{@id}) }
+
+END

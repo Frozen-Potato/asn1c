@@ -1,0 +1,12 @@
+-- Row 805: INTEGER and ENUMERATED kept as octets with -fwide-types.
+-- flags: -fwide-types
+Probe DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Plain ::= INTEGER
+Big ::= INTEGER (0..18446744073709551615)
+Huge ::= INTEGER (0..MAX)
+Col ::= ENUMERATED { a, b, big(5000000000) }
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+Os CL ::= { {1 Plain} | {2 Col} | {3 Big} }
+Frame ::= SEQUENCE { id CL.&id({Os}), v CL.&Type({Os}{@id}) }
+S ::= SEQUENCE { p Plain, b Big, h Huge, c Col, l SEQUENCE OF Plain, o Plain OPTIONAL, d Plain DEFAULT 7 }
+END

@@ -1,0 +1,49 @@
+
+-- OK: Everything is fine
+
+-- A value of the module which has the name of a named number of the governor:
+-- the identifier is meant (X.680 19.12). Without a NamedNumberList, and in an
+-- actual parameter which is handed on, the value is meant.
+
+ModuleNamedNumberOverValue
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2241 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	red INTEGER ::= 50
+	green INTEGER ::= 60
+	C ::= INTEGER { red(2), green(5) }
+	P{INTEGER { red(2) }:q} ::= SEQUENCE { a INTEGER (q..100) }
+	PC{C:q} ::= SEQUENCE { a INTEGER (q..100) }
+	PS{INTEGER { red(2) }:Set} ::= SEQUENCE { a INTEGER (Set) }
+	PN{INTEGER:q} ::= SEQUENCE { a INTEGER (q..100) }
+	Outer{INTEGER:x} ::= SEQUENCE { s Inner{x} }
+	Inner{C:y} ::= SEQUENCE { a INTEGER (y..100) }
+	S ::= SEQUENCE { a C }
+	PM{S:v} ::= SEQUENCE { b S DEFAULT v }
+
+	T1 ::= P{red}
+	T2 ::= PC{green}
+	T3 ::= PS{{red..100}}
+	T4 ::= PN{red}
+	T5 ::= Outer{red}
+	T6 ::= PM{{ a red }}
+
+END
+
+-- So it is where a value of the module has the name.
+
+ModuleNamedNumberFieldOverValue
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2241 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	red INTEGER ::= 50
+	IdB ::= INTEGER { red(2) }
+	CLB ::= CLASS { &id IdB UNIQUE, &T }
+	SetB CLB ::= { {&id red, &T BOOLEAN} | {&id 7, &T NULL} }
+	W ::= SEQUENCE { id CLB.&id({SetB}), v CLB.&T({SetB}{@id}) }
+
+END

@@ -263,6 +263,116 @@ unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 }
 
 /*
+ * A parameterized type which names a class field (Q{INTEGER:n} ::= CL.&id
+ * (0..n)) and has one instance: that instance is made from a copy of the
+ * field's type, which is named Q, so whatever names the instance says Q too
+ * (no line number: no _P<index> in its name). Several instances are Q_P0,
+ * Q_P1 and so on.
+ */
+static void
+class_field_instance_names(asn1p_t *asn) {
+	asn1p_module_t *mod;
+	asn1p_expr_t *expr;
+
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		TQ_FOR(expr, &(mod->members), next) {
+			asn1p_expr_t *c;
+			const asn1p_ref_t *ref;
+			if(!expr->lhs_params
+			   || expr->specializations.pspecs_count != 1)
+				continue;
+			c = expr->specializations.pspec[0].my_clone;
+			ref = c->reference;
+			if(c->meta_type == AMT_TYPEREF
+			   && c->expr_type == A1TC_REFERENCE
+			   && ref && ref->comp_count
+			   && ref->components[ref->comp_count - 1].name[0] == '&')
+				c->_lineno = 0;
+		}
+	}
+}
+
+/*
+ * In a class field and in a type written in an object, a DEFAULT of EXTERNAL,
+ * EMBEDDED PDV or CHARACTER STRING is not refused, as it is in a type of a
+ * module (unsupported_types_scan): it is left out. Say so, once. {} is no
+ * value of these types (their associated types have components that are not
+ * OPTIONAL, X.680 36.5, 37.5, 44.5).
+ */
+static void
+warn_default_left_out(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *type,
+		      int defaulted) {
+	static const asn1p_expr_t **warned;
+	static size_t count, size;
+	asn1p_expr_t *term = type, *member;
+	size_t i;
+
+	if(!expr) return;
+	if(defaulted && type) {
+		if(type->expr_type == A1TC_REFERENCE)
+			term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, type);
+		if(term && (term->expr_type == ASN_BASIC_EXTERNAL
+			    || term->expr_type == ASN_BASIC_EMBEDDED_PDV
+			    || term->expr_type == ASN_BASIC_CHARACTER_STRING)) {
+			/* the objects of a set have copies of one type */
+			for(i = 0; i < count; i++)
+				if(warned[i]->module == expr->module
+				   && warned[i]->_lineno == expr->_lineno
+				   && !strcmp(warned[i]->Identifier
+						? warned[i]->Identifier : "",
+					      expr->Identifier
+						? expr->Identifier : ""))
+					break;
+			if(i == count) {
+				if(count == size) {
+					size_t n = size ? size * 2 : 8;
+					const asn1p_expr_t **w = realloc(warned,
+							n * sizeof(*w));
+					if(!w) return;
+					warned = w;
+					size = n;
+				}
+				warned[count++] = expr;
+				WARNING("The DEFAULT of %s at line %d of module %s "
+					"is not generated: there is no comparison "
+					"for %s",
+					expr->Identifier ? expr->Identifier
+							 : "a type",
+					expr->_lineno, expr->module->ModuleName,
+					ASN_EXPR_TYPE2STR(term->expr_type));
+			}
+		}
+	}
+	TQ_FOR(member, &expr->members, next) {
+		int dflt = (member->marker.flags & EM_DEFAULT) == EM_DEFAULT;
+		/* a value field: its DEFAULT, with its type below it */
+		if(member->meta_type == AMT_OBJECTFIELD && dflt)
+			warn_default_left_out(arg, member,
+				TQ_FIRST(&member->members), 1);
+		/* a type field: DEFAULT Type */
+		if(member->expr_type == A1TC_CLASSFIELD_TFS && dflt
+		   && member->marker.default_value
+		   && member->marker.default_value->type == ATV_TYPE) {
+			asn1p_expr_t *t = member->marker.default_value->value.v_type;
+			warn_default_left_out(arg, t, t, 0);
+		}
+		warn_default_left_out(arg, member, member,
+			dflt && member->meta_type != AMT_OBJECTFIELD);
+	}
+	if(expr->meta_type == AMT_VALUESET && expr->ioc_table) {
+		size_t r, c;
+		for(r = 0; r < expr->ioc_table->rows; r++) {
+			struct asn1p_ioc_row_s *row = expr->ioc_table->row[r];
+			for(c = 0; c < row->columns; c++) {
+				asn1p_expr_t *v = row->column[c].value;
+				if(v && v->meta_type == AMT_TYPE)
+					warn_default_left_out(arg, v, v, 0);
+			}
+		}
+	}
+}
+
+/*
  * A specialization is named after the actual parameter which has a governor
  * (ItemIEs). When another one has that name already - one set given to two
  * parameterized types - both cannot be C types: the later one keeps the name
@@ -339,6 +449,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	arg->asn = asn;
 
 	asn1f_mark_unused_standard_types(asn);
+	class_field_instance_names(asn);
 	if(unique_specialization_names(asn)) return -1;
 
 	TQ_FOR(mod, &(asn->modules), mod_next) {
@@ -363,6 +474,22 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 			arg->ns = 0;
 			if(ret) return ret;
 		}
+	}
+
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		asn1p_expr_t *expr;
+		arg->ns = asn1_namespace_new_from_module(mod, 0);
+		TQ_FOR(expr, &(mod->members), next) {
+			if((expr->_mark & TM_STD_UNUSED) || expr->lhs_params)
+				continue;
+			if(expr->meta_type == AMT_OBJECTCLASS
+			   || expr->meta_type == AMT_VALUESET) {
+				arg->expr = expr;
+				warn_default_left_out(arg, expr, expr, 0);
+			}
+		}
+		asn1_namespace_free(arg->ns);
+		arg->ns = 0;
 	}
 
 	/* The bases that inner type constraints give REAL components */

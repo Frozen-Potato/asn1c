@@ -1,3 +1,6 @@
+805-wide-choiceid	OK
+805-wide-objset	OK
+805-wide-types	OK
 any	REFUSED	asn1cgo: ANY in module Probe
 charstring	OK
 dflt-owner-shapes	OK

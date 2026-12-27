@@ -1,0 +1,27 @@
+
+-- OK: Everything is fine
+
+-- Parameterized object sets whose parameters have no governor (X.683 8.3 a),
+-- and governors written out as SEQUENCE, SET or CHOICE (X.683 8.3).
+
+ModulePsetParameters
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2242 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+
+	PsTwo{T, U} CL ::= { {ID 1 TYPE T} | {ID 2 TYPE U} }
+	PsSeq{SEQUENCE { a INTEGER }:v} CL ::= {
+		{ID 3 TYPE SEQUENCE { f SEQUENCE { a INTEGER } DEFAULT v }} }
+	PsSet{SET { a INTEGER }:v} CL ::= {
+		{ID 4 TYPE SEQUENCE { g SET { a INTEGER } DEFAULT v }} }
+	PsCho{CHOICE { a INTEGER, b BOOLEAN }:v} CL ::= {
+		{ID 5 TYPE SEQUENCE { h CHOICE { a INTEGER, b BOOLEAN } DEFAULT v }} }
+
+	Set CL ::= { PsTwo{BOOLEAN, INTEGER (0..7)} | PsSeq{{a 5}}
+		| PsSet{{a 6}} | PsCho{a:7} }
+	Frame ::= SEQUENCE { id CL.&id ({Set}), v CL.&T ({Set}{@id}) }
+
+END

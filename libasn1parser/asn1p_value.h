@@ -71,6 +71,12 @@ typedef struct asn1p_value_s {
 	struct asn1p_expr_s *pspecs;
 	int unresolved_charlist;
 	/*
+	 * ATV_REFERENCED given as an actual parameter and read there: a
+	 * template which gets it through a dummy reference does not take it
+	 * for a named number of its own governor (X.683 9.8).
+	 */
+	int outer_meaning;
+	/*
 	 * ATV_STRING read as a "cstring" which had an end of line (X.680
 	 * 12.14.1): the text is folded, but it was not written as a "tstring"
 	 * of a time type (X.680 12.18), which has none.

@@ -1,0 +1,15 @@
+-- OK: Everything is fine
+
+-- .2266
+
+-- A negative identifier is no value of an unsigned member, although it has
+-- the bits of 18446744073709551615.
+
+ModuleTableValueSignedness DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CI ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+Unsigned ::= CI.&id (0..MAX)
+NS CI ::= { {ID -1 TYPE BOOLEAN} | {ID 5 TYPE NULL} }
+Holder ::= SEQUENCE { a Unsigned ({NS}), x CI.&T ({NS}{@a}) }
+
+END

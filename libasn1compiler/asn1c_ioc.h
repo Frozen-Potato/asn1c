@@ -25,7 +25,11 @@ asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_for_member(arg_t *arg,
     asn1p_expr_t *memb);
 
 const char *asn1c_ioc_strict_compare_fn(arg_t *arg, asn1p_expr_t *objset,
-    const asn1p_ioc_table_t *ioct, size_t column, char *buf, size_t size);
+    const asn1p_ioc_table_t *ioct, size_t column, const char *suffix, char *buf, size_t size);
+
+/* "" or the suffix of the second table of the set, for the component memb */
+const char *asn1c_ioc_table_suffix(arg_t *arg, asn1p_expr_t *objset,
+                                   ssize_t column, asn1p_expr_t *memb);
 
 /* Does the column hold values of a SEQUENCE, SET, CHOICE, SEQUENCE OF or SET OF? */
 int asn1c_ioc_column_composite(arg_t *arg, const asn1p_ioc_table_t *ioct,

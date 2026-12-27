@@ -1,0 +1,27 @@
+
+-- OK: Everything is fine
+
+-- The types written in the objects of a set which differ only in white space
+-- inside a constraint have one C name and one structure: they are one
+-- alternative of the open type.
+
+ModuleObjectTypesWhiteSpace
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2252 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+
+	Set CL ::= {
+		  { ID 1 TYPE SEQUENCE { m INTEGER (0..5), n BOOLEAN OPTIONAL } }
+		| { ID 2 TYPE SEQUENCE { m INTEGER ( 0 .. 5 ),  n BOOLEAN   OPTIONAL } }
+		| { ID 3 TYPE BOOLEAN }
+	}
+
+	S ::= SEQUENCE {
+		id CL.&id ({Set}),
+		v CL.&T ({Set}{@id})
+	}
+
+END

@@ -1,0 +1,67 @@
+
+-- OK: Everything is fine
+
+-- A component of a defined type which names a class field has the C type
+-- chosen by the constraint of that type; the table of the object set holds its
+-- values alike, and a second table does when a component which names the
+-- field itself is held in another way (KNOWN-ISSUES 832; X.681 14.3,
+-- X.682 10.19).
+
+ModuleDefinedTypeKey
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2261 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &Type ID &id }
+	S CL ::= { { BOOLEAN ID 1 } | { INTEGER ID 2 } }
+
+	CW ::= CLASS { &id INTEGER (0..18446744073709551615) UNIQUE, &Type }
+		WITH SYNTAX { &Type ID &id }
+	SW CW ::= { { BOOLEAN ID 1 } | { INTEGER ID 2 } }
+
+	Colour ::= ENUMERATED { red, green, blue }
+	CC ::= CLASS { &id Colour UNIQUE, &Type } WITH SYNTAX { &Type ID &id }
+	SC CC ::= { { BOOLEAN ID red } | { INTEGER ID green } }
+
+	Small ::= CL.&id (0..5)
+	Small2 ::= Small
+	Small3 ::= Small2
+	WideSmall ::= CW.&id (0..5)
+	Warm ::= CC.&id (red | green)
+
+	Defined ::= SEQUENCE {
+		id	Small ({S}),
+		v	CL.&Type ({S}{@id})
+	}
+
+	Chain ::= SEQUENCE {
+		id	Small3 ({S}),
+		v	CL.&Type ({S}{@id})
+	}
+
+	Unsigned ::= SEQUENCE {
+		id	WideSmall ({SW}),
+		v	CW.&Type ({SW}{@id})
+	}
+
+	Tinted ::= SEQUENCE {
+		id	Warm ({SC}),
+		v	CC.&Type ({SC}{@id})
+	}
+
+	Both ::= SEQUENCE {
+		id	Small ({S}),
+		v	CL.&Type ({S}{@id}),
+		j	CL.&id ({S}),
+		w	CL.&Type ({S}{@j})
+	}
+
+	Reversed ::= SEQUENCE {
+		j	CL.&id ({S}),
+		w	CL.&Type ({S}{@j}),
+		id	Small ({S}),
+		v	CL.&Type ({S}{@id})
+	}
+
+END

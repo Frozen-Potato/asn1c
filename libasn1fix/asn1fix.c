@@ -583,8 +583,20 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 	/* Fixing a specialization can instantiate an earlier template in
 	 * this module. Decide automatic tagging for those clones too, before
 	 * the module-wide tag and distinctness passes visit them. */
+	asn1p_expr_t *visited = NULL;
+	TQ_FOR(expr, &(arg->mod->members), next) visited = expr;
 	for(;;) {
 		int progress = 0;
+		/* an object set made of the actual parameter of a
+		 * specialization is appended to the module (asn1f_hoist_pspec()):
+		 * its table is built like that of any other set */
+		while(visited && TQ_NEXT(visited, next)) {
+			visited = TQ_NEXT(visited, next);
+			if(visited->meta_type != AMT_VALUESET) continue;
+			arg->expr = visited;
+			ret = phase_1_1(arg, 0);
+			RET2RVAL(ret, rvalue);
+		}
 		TQ_FOR(expr, &(arg->mod->members), next) {
 			int i;
 			if(!expr->lhs_params || expr->spec_index != -1) continue;
@@ -597,7 +609,7 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 			}
 			arg->expr = expr;
 		}
-		if(!progress) break;
+		if(!progress && !(visited && TQ_NEXT(visited, next))) break;
 	}
 
 	/*
@@ -5155,7 +5167,36 @@ asn1f_check_param_governors(arg_t *arg) {
 				continue;
 		}
 
-		if(param->governor_expr) {
+		/* a governor which is an earlier dummy reference is the type
+		 * given for it (X.683 8.3) */
+		const asn1p_expr_t *given = NULL;
+		if(is_value && ap->value->type == ATV_REFERENCED
+		   && param->governor && param->governor->comp_count == 1
+		   && (!param->governor_expr
+		       || param->governor_expr->expr_type == A1TC_REFERENCE)) {
+			int gi;
+			for(gi = 0; gi < pi; gi++) {
+				const char *a = expr->lhs_params->params[gi].argument;
+				int gj;
+				if(!a || strcmp(a, param->governor->components[0].name))
+					continue;
+				given = TQ_FIRST(&expr->rhs_pspecs->members);
+				for(gj = 0; given && gj < gi; gj++)
+					given = TQ_NEXT(given, next);
+				if(given && given->meta_type != AMT_TYPE
+				   && given->meta_type != AMT_TYPEREF)
+					given = NULL;
+				break;
+			}
+		}
+
+		if(given) {
+			gov_expr = asn1p_expr_clone((asn1p_expr_t *)(uintptr_t)given, 0);
+			if(gov_expr) {
+				gov_expr->module = given->module;
+				gov_expr->marker.flags = 0;
+			}
+		} else if(param->governor_expr) {
 			gov_expr = asn1p_expr_clone(param->governor_expr, 0);
 		} else {
 			gov_expr = asn1p_expr_new(expr->lhs_params->_lineno, expr->module);

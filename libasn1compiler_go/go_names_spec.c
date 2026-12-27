@@ -1532,6 +1532,14 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                || go_is_list_kind(cell->value->expr_type)
                || cell->value->expr_type == ASN_BASIC_ENUMERATED))
             alt_inline = cell->value;
+        if(alt_inline && alt_inline->expr_type == ASN_BASIC_ENUMERATED) {
+            /* under -fwide-types the C union member is an ENUMERATED_t */
+            int save_nr = ctx->wide_nr, save_hit = ctx->wide_hit;
+            ctx->wide_nr = 1; ctx->wide_hit = 0;
+            go_classify_leaf(ctx, alt_inline, parent_path);
+            alt_wide = ctx->wide_hit;
+            ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
+        }
         if(!alt_inline && cell->value->expr_type != A1TC_REFERENCE
            && cell->value->meta_type != AMT_TYPEREF) {
             asn1p_expr_t *bv = cell->value;

@@ -236,6 +236,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLCOPY(marker.flags);		/* OPTIONAL/DEFAULT */
 	CLCOPY(_mark);
 	CLCOPY(parent_expr);
+	CLCOPY(name_module);
 	CLCOPY(_type_unique_index);
 	CLCOPY(ext_version);
 

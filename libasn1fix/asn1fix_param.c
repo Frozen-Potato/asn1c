@@ -424,10 +424,14 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 					asn1p_value_t *num = asn1f_actual_number(
 						arg, expr, param, ap->value,
 						ap->module ? ap->module
-							: arg->mod);
+							: arg->mod, rhs_pspecs);
 					if(num) {
 						asn1p_value_free(ap->value);
 						ap->value = num;
+					} else if(ap->value
+						  && ap->value->type
+							== ATV_REFERENCED) {
+						ap->value->outer_meaning = 1;
 					}
 				}
 				continue;
@@ -464,6 +468,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 				asn1p_constraint_free(ct);
 				return NULL;
 			}
+			asn1f_number_valueset(arg, expr, param, rhs_pspecs, ct);
 			asn1p_value_free(ap->value);
 			ap->value = NULL;
 			free(ap->Identifier);

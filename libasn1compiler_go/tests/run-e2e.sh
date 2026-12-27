@@ -108,7 +108,8 @@ run_one() {
             ../../../tests/tests-asn1c-compiler/1010-class-OK.asn1 \
             ../../../tests/tests-asn1c-compiler/1011-import-OK.asn1 \
             2095-default-ref-in-object.asn \
-            2235-written-in-object.asn 2236-shared-actual-name.asn 2237-named-open-instance.asn
+            2235-written-in-object.asn 2236-shared-actual-name.asn 2237-named-open-instance.asn \
+            2262-class-field-two-modules.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -184,6 +185,7 @@ run_one() {
        "$here/e2e/2235_written_in_object_test.go" \
        "$here/e2e/2236_shared_actual_name_test.go" \
        "$here/e2e/2237_named_open_instance_test.go" \
+       "$here/e2e/2262_class_field_two_modules_test.go" \
        "$work/go/"
     # The BMPString / UniversalString helpers are unexported: their test lives
     # in the generated strs package.

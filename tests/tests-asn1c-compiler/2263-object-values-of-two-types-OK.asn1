@@ -1,0 +1,24 @@
+-- OK: Everything is fine
+
+-- .2263
+
+-- Values of an object set table which are written alike but are not the same
+-- C object: a REAL and an INTEGER, strings of different types (X.681 13,
+-- X.682 10.6 b).
+
+ModuleTableValueObjects DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+RI ::= CLASS { &r REAL, &n INTEGER UNIQUE, &T } WITH SYNTAX { &r &n &T }
+IR ::= CLASS { &n INTEGER UNIQUE, &r REAL, &T } WITH SYNTAX { &n &r &T }
+SR1 RI ::= { { 2 2 BOOLEAN } }
+SI1 IR ::= { { 3 3 BOOLEAN } }
+SR2 RI ::= { { 4 5 BOOLEAN } | { 5 4 NULL } }
+SI2 IR ::= { { 6 7 BOOLEAN } | { 7 6 NULL } }
+TR1 ::= SEQUENCE { r RI.&r ({SR1}), n RI.&n ({SR1}), v RI.&T ({SR1}{@n}) }
+TI1 ::= SEQUENCE { n IR.&n ({SI1}), r IR.&r ({SI1}), v IR.&T ({SI1}{@n}) }
+TR2 ::= SEQUENCE { r RI.&r ({SR2}), n RI.&n ({SR2}), v RI.&T ({SR2}{@n}) }
+TI2 ::= SEQUENCE { n IR.&n ({SI2}), r IR.&r ({SI2}), v IR.&T ({SI2}{@n}) }
+SX ::= CLASS { &n INTEGER UNIQUE, &o OCTET STRING, &b BIT STRING, &i IA5String, &u UTF8String, &m BMPString, &d OBJECT IDENTIFIER, &e RELATIVE-OID }
+    WITH SYNTAX { &n &o &b &i &u &m &d &e }
+SS SX ::= { { 1 '00'H '00'H "a" "a" "a" { 1 2 3 } { 1 2 3 } } }
+TS ::= SEQUENCE { n SX.&n ({SS}), o SX.&o ({SS}), b SX.&b ({SS}), i SX.&i ({SS}), u SX.&u ({SS}), m SX.&m ({SS}), d SX.&d ({SS}), e SX.&e ({SS}) }
+END

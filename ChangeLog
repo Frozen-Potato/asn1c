@@ -376,6 +376,60 @@
       a float REAL (KNOWN-ISSUES row 800). Such references to constructed field
       types now compile as well (row 801). ENCODINGS CHANGE, see UPGRADING.
       Test: check-2236.
+    * Fixed: asn1fix: a named number of the governor of a dummy reference
+      (p{red}, also inside a value set actual, with a governor by reference,
+      derived or itself a dummy reference) is taken as actual parameter
+      (X.680 19.12; KNOWN-ISSUES row 776). A value reference as actual
+      parameter of a dummy reference governed by an earlier dummy reference
+      ({T, T:q}) is found. Test: check-2240.
+    * Fixed: asn1fix: a named number of the type of a value field, as the
+      setting of an object or the DEFAULT of the field, no longer refuses the
+      module where no value has that name (X.680 19.12; row 809).
+      Test: check-2240.
+    * Changed: asn1fix: where a value of the module has the name of a named
+      number of the governor, the named number is meant (X.680 19.12; row 776).
+      The same for a value field of an object and the DEFAULT of such a field,
+      typed by a type with named numbers or by an ENUMERATED (19.12, 20.11;
+      row 809). ENCODINGS CHANGE, see UPGRADING. Test: check-2241.
+    * Fixed: asn1p: a parameterized object set whose parameters have no
+      governor, and a governor SEQUENCE { }, SET { } or CHOICE { } written out
+      in its parameter list, are accepted (X.683 8.3; rows 777, 778).
+      Test: check-2242.
+    * Fixed: asn1fix: comments may stand directly against the words of the
+      class syntax of an object (X.680 12.6; row 781). Test: check-2243.
+    * Fixed: asn1fix: a dummy object set in a set expression, or a set written
+      in braces which is handed on through a parameterized type, is accepted as
+      actual parameter; the object set made for it has its objects (X.683 9;
+      row 784). Test: check-2244.
+    * Fixed: C: names of an instance of a parameterized type over a class field,
+      of two names for one constructed class field type and of two aliases of a
+      BIT STRING or OCTET STRING class field did not compile (KNOWN-ISSUES row
+      803). Test: check-2251.
+    * Fixed: asn1c: types written in the objects of a set which differ only in
+      white space are one C type, not a name clash (row 780). Test: check-2252.
+    * Changed: a DEFAULT of EXTERNAL, EMBEDDED PDV or CHARACTER STRING in a
+      class field or an object, which was dropped without a message, gives a
+      warning (row 773). Test: check-2253.
+    * Fixed: C: a DEFAULT with a value of an open type under a table constraint
+      is generated (row 772). ENCODINGS CHANGE, see UPGRADING. The Go backend,
+      which refused such a module, generates it. Tests: check-2254, check-2255.
+    * Changed: C: a table constraint on a defined type of a class value field
+      (`id Top2 ({S})`, `Top2 ::= CL.&id`) is checked, as on `CL.&id` itself
+      (row 812). More values are refused, see UPGRADING. Test: check-2256.
+    * Fixed: C: object set tables hold a value as the component compared with
+      it does: a member of a defined type which names a class field
+      (`Top ::= CL.&id (0..5)`), of a float type, or with a narrower C type
+      than the set's values, decodes (KNOWN-ISSUES rows 819, 822 and 823).
+      Tests: check-2261, 2264, 2265, 2266.
+    * Fixed: C: -fwide-types: object set tables: missing #include, and one
+      value used by two representations (rows 804, 817, 818).
+      Tests: check-2260.
+    * Fixed: C: values of an object set written alike but of different C
+      types or contents shared one C object (row 820). Test: check-2263.
+    * Fixed: C: two modules which each define a type of one name written
+      CL.&field are no longer refused (row 802). Tests: check-2262, e2e 2262.
+    * Fixed: Go: -fwide-types: ENUMERATED in object sets and CHOICE
+      identifiers did not build (row 805). Tests: feature-matrix 805-wide-*.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

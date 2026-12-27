@@ -1,0 +1,36 @@
+
+-- OK: Everything is fine
+
+-- A table constraint written on a defined type of a class value field
+-- (X.680 17.3, X.682 10.1, 10.6 b): checked as on CL.&id itself.
+
+ModuleDefinedTypeTable
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2256 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS TopI FROM ModuleDefinedTypeTableOther;
+CL ::= CLASS { &id INTEGER UNIQUE, &Type OPTIONAL } WITH SYNTAX { [&Type] ID &id }
+S CL ::= { { BOOLEAN ID 1 } | { INTEGER ID 2 } }
+X CL ::= { { ID 1 } | { ID 2 }, ... }
+Top2 ::= CL.&id (0..5)
+Top3 ::= Top2
+P ::= SEQUENCE { id CL.&id ({S}) }
+T ::= SEQUENCE { id Top2 ({S}) }
+L ::= SEQUENCE OF Top2 ({S})
+A ::= Top2 ({S})
+AA ::= A
+C ::= CHOICE { a Top2 ({S}), b BOOLEAN }
+T3 ::= SEQUENCE { id Top3 ({S}), o Top2 ({S}) OPTIONAL, d Top2 ({S}) DEFAULT 1 }
+I ::= SEQUENCE { id TopI ({S}) }
+E ::= SEQUENCE { id Top2 ({X}) }
+EP ::= SEQUENCE { id CL.&id ({X}) }
+N ::= SEQUENCE { id Top2 ({S}) (1..1) }
+V ::= SEQUENCE { id Top2 ({S}), v CL.&Type ({S}{@id}) }
+END
+ModuleDefinedTypeTableOther
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(2) 2256 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS CL FROM ModuleDefinedTypeTable;
+TopI ::= CL.&id (0..5)
+END

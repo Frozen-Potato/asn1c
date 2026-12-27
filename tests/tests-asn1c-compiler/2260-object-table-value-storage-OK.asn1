@@ -1,0 +1,45 @@
+
+-- OK: Everything is fine
+
+-- The values of an object set in C (X.682 10.3): one value in fields which are
+-- held in different ways (KNOWN-ISSUES 830), a field of an ENUMERATED with a
+-- constraint (831), and a table which needs a header no component needs (804).
+
+ModuleObjectTableStorage
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2260 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CP ::= CLASS {
+		&k	INTEGER (0..255) UNIQUE,
+		&n	INTEGER UNIQUE,
+		&f	ENUMERATED { x, y, z } (x | y | z) UNIQUE,
+		&num	INTEGER (1..5),
+		&Type
+	} WITH SYNTAX { &Type K &k N &n F &f NUM &num }
+
+	one INTEGER ::= 1
+	two INTEGER ::= 2
+
+	SP CP ::= {
+		{ BOOLEAN K one N one F x NUM one }
+		| { INTEGER K two N two F y NUM two }
+	}
+
+	KeyK ::= SEQUENCE {
+		id	CP.&k ({SP}),
+		v	CP.&Type ({SP}{@id})
+	}
+
+	KeyN ::= SEQUENCE {
+		id	CP.&n ({SP}),
+		v	CP.&Type ({SP}{@id})
+	}
+
+	KeyF ::= SEQUENCE {
+		id	CP.&f ({SP}),
+		v	CP.&Type ({SP}{@id})
+	}
+
+END

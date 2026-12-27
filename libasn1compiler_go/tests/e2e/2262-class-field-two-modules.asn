@@ -1,0 +1,72 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2262
+
+-- Types of one name in two modules, written CL.&field, have the module name
+-- in their C names, as the ordinary types of one name have (X.680 13.8,
+-- X.681 14.2).
+
+Mod2262A
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2262 1 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+EXPORTS ALL;
+
+CL2262 ::= CLASS {
+	&i INTEGER (0..3),
+	&j INTEGER (0..1000),
+	&e ENUMERATED { a, b },
+	&f ENUMERATED { c, d, x },
+	&s SEQUENCE { m ENUMERATED { p, q }, l SEQUENCE OF INTEGER (0..7) },
+	&t SEQUENCE { m INTEGER (0..100), n BOOLEAN }
+}
+
+Key2262 ::= CL2262.&i
+Hue2262 ::= CL2262.&e
+Load2262 ::= CL2262.&s
+Blend2262 ::= INTEGER (0..15)
+
+END
+
+Mod2262B
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2262 2 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+EXPORTS ALL;
+IMPORTS CL2262 FROM Mod2262A;
+
+Key2262 ::= CL2262.&j
+Hue2262 ::= CL2262.&f
+Load2262 ::= CL2262.&t
+Blend2262 ::= CL2262.&j
+
+END
+
+Mod2262C
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2262 3 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS Key2262, Hue2262, Load2262, Blend2262 FROM Mod2262A
+	Key2262, Hue2262, Load2262, Blend2262 FROM Mod2262B;
+
+Pairs2262 ::= SEQUENCE {
+	a Mod2262A.Key2262,
+	b Mod2262B.Key2262,
+	x Mod2262A.Hue2262,
+	y Mod2262B.Hue2262,
+	m Mod2262A.Blend2262,
+	n Mod2262B.Blend2262
+}
+
+Loads2262 ::= SEQUENCE {
+	s Mod2262A.Load2262,
+	t Mod2262B.Load2262
+}
+
+END

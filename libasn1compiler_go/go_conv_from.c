@@ -546,7 +546,7 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
                 const char *ft = (rprim && strcmp(rprim, "int32_t") == 0) ? "int32_t"
                                : (u ? "uint64_t" : "int64_t");
                 { char *_cf = go_cfmt("        {\n            %s v = 0;\n", u ? "uintmax_t" : "intmax_t"); s = go_ca(s, _cf); free(_cf); }
-                { char *_cf = go_cfmt("            if (%s((const INTEGER_t *)&in%schoice.%s, &v) != 0)\n", fn, deref, utok); s = go_ca(s, _cf); free(_cf); }
+                { char *_cf = go_cfmt("            if (%s((const INTEGER_t *)&%s%schoice.%s, &v) != 0)\n", fn, in_sel, deref, utok); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("                return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"%s failed\");\n", label, mlab, fn); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("            %s%s%s = (%s)v;\n        }\n", out_sel, deref, tok, ft); s = go_ca(s, _cf); free(_cf); }
             } else if(go_flat_ir_is_leaf(r)) {
