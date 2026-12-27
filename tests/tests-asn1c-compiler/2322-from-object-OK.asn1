@@ -1,0 +1,39 @@
+
+-- .spec: X.680 17.3; X.681 15.1
+-- TypeFromObject and ValueFromObject.
+
+ModuleCheck2322
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2322 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &v INTEGER DEFAULT 3,
+		&o CL OPTIONAL, &Type DEFAULT BOOLEAN }
+		WITH SYNTAX { ID &id [V &v] [O &o] [TYPE &Type] }
+
+	Foo ::= INTEGER (0..100)
+	inner CL ::= { ID 2 TYPE INTEGER (0..3) }
+	obj CL ::= { ID 1 V 5 O inner TYPE INTEGER (0..7) }
+	o2 CL ::= obj
+	br CL ::= { ID 6 O { ID 7 TYPE Foo } }
+	dflt CL ::= { ID 3 }
+	sobj CL ::= { ID 4 TYPE SEQUENCE { x INTEGER (0..9),
+		y [3] BOOLEAN OPTIONAL } }
+	fobj CL ::= { ID 5 TYPE Foo }
+
+	A ::= obj.&Type
+	B ::= o2.&Type
+	C ::= obj.&o.&Type
+	D ::= br.&o.&Type
+	E ::= dflt.&Type
+	L ::= SEQUENCE OF obj.&Type
+	LF ::= SEQUENCE OF fobj.&Type
+	N ::= SEQUENCE { a obj.&Type, c sobj.&Type }
+	G ::= SEQUENCE { a INTEGER DEFAULT obj.&v,
+		b INTEGER (0..obj.&v) }
+	H{CL:o} ::= SEQUENCE { a o.&Type, n INTEGER (0..o.&v) }
+	I ::= H{obj}
+	J{T} ::= SEQUENCE { a T }
+	K ::= J{obj.&Type}
+
+END

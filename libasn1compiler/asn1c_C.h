@@ -3,6 +3,9 @@
 
 #include "asn1c_lang.h"
 
+/* After the output is written: a line for each tag which does not fit it */
+void asn1c_warn_wide_tags(arg_t *);
+
 int asn1c_lang_C_type_REFERENCE(arg_t *);
 int asn1c_lang_C_type_EXTENSIBLE(arg_t *);
 

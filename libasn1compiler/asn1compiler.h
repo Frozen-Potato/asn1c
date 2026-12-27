@@ -134,4 +134,12 @@ void asn1c__add_pdu_type(const char *typename);
 
 int asn1c_attach_streams(asn1p_expr_t *expr);
 
+/*
+ * Components selected by a component relation whose open type is named
+ * through defined types are given the type of the class field. asn1_compile()
+ * does it; the Go backend also before its checks.
+ */
+void asn1c_open_types_of_defined_types(asn1p_t *asn, enum asn1c_flags flags);
+int asn1c_is_open_type_alias(const asn1p_expr_t *expr);
+
 #endif	/* ASN1_COMPILER_H */

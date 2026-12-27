@@ -476,6 +476,46 @@
   * Go: two types of an object set which give one name (INTEGER (0..5) and
     INTEGER (0 | 5)) are two alternatives, the later one with _2, as in C;
     such modules were refused.
+    * Fixed: XER: the XML name of a type whose name begins with "XML" has a
+      LOW LINE before it (X.680 14.2), in C and Go; the old form is still
+      read (KNOWN-ISSUES row 789). Encodings change. Test: check-2305.
+    * Fixed: asn1c, Go: a component relation constraint on a component of a
+      defined type of a type field (Val ::= CL.&Type, v Val ({S}{@id})) is
+      compiled (row 831). Test: check-2306.
+    * asn1c warns about a tag number above 2^30-1, which ber_tlv_tag_t does
+      not hold (row 618). Test: check-2307.
+    * Fixed: asn1fix: a dummy reference does not hide an identifier of a
+      NamedNumberList, Enumeration or NamedBitList in a DEFAULT, a constraint
+      or a value of a parameterized type (X.683 8.4; KNOWN-ISSUES row 825).
+      Test: check-2335.
+    * Fixed: asn1fix: the same inside WITH COMPONENT and WITH COMPONENTS and in
+      actual parameters, where the governor of the parameter decides
+      (row 825). Test: check-2341.
+    * Fixed: asn1fix: the same in the objects of a parameterized object set
+      (row 844). Test: check-2342.
+    * Fixed: asn1fix: a word of the class syntax is a literal at its place in
+      an object only; as a setting it is the type of the module which wrote
+      the object (row 827). Test: check-2336.
+    * Fixed: asn1fix: a literal DEFAULT in a type written in an object is
+      checked as in a type assigned by name (row 729). Tests: 2337-2339.
+    * Fixed: asn1fix: an object set handed to templates of a module which
+      stands before the using module lost its table ("contains no objects").
+      Test: check-2340.
+    * The DEFAULT of a type in an object is judged with the names of the module
+      which wrote it (row 729). Tests: 2343, 2344.
+    * Fixed: asn1fix: identifiers inside WITH COMPONENTS are those of the
+      component's type in its own module (row 848). Tests: 2345, 2347.
+    * Fixed: asn1fix: the type of a class value field is that of the class's
+      module in a table of another module (row 849). Test: check-2346.
+    * Fixed: asn1p: a parameterized object set in a component relation
+      constraint written in place, `CL.&T({PS{k}}{@id})` (X.682 10.7,
+      X.683 9.2; KNOWN-ISSUES row 824). Test: check-2320.
+    * Fixed: asn1p: an extensible object set written in braces as actual
+      parameter and passed on to another parameterized type was put in twice
+      (row 826). Test: check-2321.
+    * Fixed: asn1p, asn1fix: a type field of an object as a type, `obj.&T`,
+      and a value field as a value, `obj.&v` (X.681 15; row 835).
+      Tests: check-2322, 2323.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

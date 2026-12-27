@@ -1,0 +1,22 @@
+-- A component relation on a component of a defined type of a type field
+-- (KNOWN-ISSUES row 831), for 2306_defopen_test.go. DOPEN is not imported.
+ModuleDefOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS DOpenSet, DOpenVal, DOpenIdt FROM ModuleDefOpenDef;
+
+DOpenOne ::= SEQUENCE {
+	id	DOpenIdt ({DOpenSet}),
+	v	DOpenVal ({DOpenSet}{@id}) OPTIONAL
+}
+
+DOpenTag ::= SEQUENCE {
+	v	[5] DOpenVal ({DOpenSet}{@id}),
+	id	DOpenIdt ({DOpenSet})
+}
+
+DOpenList ::= SEQUENCE {
+	id	DOpenIdt ({DOpenSet}),
+	l	SEQUENCE OF DOpenVal ({DOpenSet}{@id})
+}
+
+END

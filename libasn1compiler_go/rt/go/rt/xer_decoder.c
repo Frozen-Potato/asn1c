@@ -151,6 +151,10 @@ xer_check_tag(const void *buf_ptr, int size, const char *need_tag) {
 	/*
 	 * Determine the tag name.
 	 */
+	/* <XMLname> for <_XMLname>: written so before X.680 14.2 was
+	 * applied; no other type or identifier can have this name */
+	if(strncmp(need_tag, "_XML", 4) == 0 && size > 0 && *buf == 'X')
+		need_tag++;
 	for(end = buf + size; buf < end; buf++, need_tag++) {
 		int b = *buf, n = *need_tag;
 		if(b != n) {

@@ -71,6 +71,7 @@ asn1cgo_preflight(asn1p_t *asn, const char *go_outdir,
     go_names_set_flags(flags);
     if(go_check_outdir(go_outdir) != 0) return -1;
     if(go_check_file_case(asn, skeletons_dir) != 0) return -1;
+    asn1c_open_types_of_defined_types(asn, flags);
     if(go_walk_asts(asn)) return -1;
     if(go_outdir && *go_outdir && go_outdir_probe(go_outdir) != 0) return -1;
     g_walk_done = 1;
@@ -81,10 +82,21 @@ int
 asn1cgo_generate(asn1p_t *asn, const char *go_outdir, enum asn1c_flags flags,
                  const char *skeletons_dir, const char *destdir) {
     if(go_entry_set_dirs(skeletons_dir, destdir) != 0) return -1;
+    asn1c_open_types_of_defined_types(asn, flags);
     /* Support gate first: any off-table construct is a hard error before the
      * Go side touches the disk. */
     if(!g_walk_done && go_walk_asts(asn)) return -1;
     if(go_builtin_types(asn) != 0) return -1;
+    /* the C output, which has these types, is written */
+    {
+        asn1p_module_t *mod;
+        asn1p_expr_t *expr;
+        TQ_FOR(mod, &(asn->modules), mod_next) {
+            TQ_FOR(expr, &(mod->members), next) {
+                if(asn1c_is_open_type_alias(expr)) expr->_mark |= TM_STD_UNUSED;
+            }
+        }
+    }
     go_resolve_classfield_types(asn);
     /* go_generate is the name pass: it resolves every Go name, writes the name
      * dump when ASN1CGO_DUMP_NAMES names a file, and writes the package skeleton

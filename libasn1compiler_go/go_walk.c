@@ -1307,6 +1307,9 @@ go_walk_asts(asn1p_t *asn) {
         asn1p_expr_t *expr;
         int rc = 0;
         TQ_FOR(expr, &(mod->members), next) {
+            /* named only by components which now have the type of the class
+             * field: no Go type (asn1cgo has none for an open type alone) */
+            if(asn1c_is_open_type_alias(expr)) continue;
             if(walk_expr(&ctx, expr, ns, asn) < 0) { rc = -1; break; }
         }
         /* Recursion coverage runs after a clean inline walk (a failing walk

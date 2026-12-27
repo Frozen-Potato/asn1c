@@ -8,6 +8,12 @@ int asn1f_check_class_object(arg_t *arg);
 int asn1f_parse_class_object(arg_t *arg);
 
 /*
+ * While above 0, a type written in an object is left as written by
+ * asn1f_parse_class_object(), without the fixing steps (asn1fix_objfield.c).
+ */
+extern int asn1f_cells_as_written;
+
+/*
  * Is the constraint ct of arg->expr the ObjectSetSpec of an information
  * object set that uses set arithmetic, parentheses or references (it is then
  * evaluated by asn1f_parse_class_object() on the unresolved tree).

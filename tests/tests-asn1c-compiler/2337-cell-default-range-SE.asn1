@@ -1,0 +1,17 @@
+
+-- SE: Semantic error
+
+-- A DEFAULT written in a type in an object is a value of the type with its
+-- constraints, as in a type assigned by name (X.680 25.12).
+
+ModuleCellDefaultRange
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2337 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	S ::= SEQUENCE { a CL.&id({Os}), b CL.&T({Os}{@a}) }
+	Os CL ::= { {ID 1 TYPE SEQUENCE { m INTEGER (0..3) DEFAULT 9 }} }
+
+END

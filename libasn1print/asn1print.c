@@ -656,6 +656,36 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
             if(ct->type == ACT_CA_SET) safe_printf("(");
 			for(i = 0; i < ct->el_count; i++) {
 				if(i) safe_printf("%s", symtable[symno]);
+				if(ct->type == ACT_CA_CRC && !i
+				   && ct->elements[i]->type == ACT_CT_CTDBY) {
+					/* "{P{a}}" as the scanner handed it
+					 * over: "{ --OBJSET-- P{a}}" */
+					const asn1p_value_t *v
+						= ct->elements[i]->value;
+					const char *t = (const char *)
+						v->value.string.buf + 13;
+					size_t len = v->value.string.size - 13;
+					const char *b = memchr(t, '{', len);
+					/* the scanner puts a space after
+					 * this "{", not to be added again */
+					size_t head = b ? (size_t)(b - t) + 1
+						: 0;
+					safe_printf("{");
+					safe_fwrite(t, head);
+					if(head < len && t[head] == ' ')
+						head++;
+					if(len > head && t[len - 1] == '}') {
+						size_t end = len - 1;
+						while(end > head
+						      && t[end - 1] == ' ')
+							end--;
+						safe_fwrite(t + head, end - head);
+						safe_printf("}");
+					} else {
+						safe_fwrite(t + head, len - head);
+					}
+					continue;
+				}
 				if(ct->type == ACT_CA_CRC) safe_printf("{");
 				asn1print_constraint(ct->elements[i], flags);
 				if(ct->type == ACT_CA_CRC) safe_printf("}");

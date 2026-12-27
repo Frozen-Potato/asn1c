@@ -1,0 +1,51 @@
+
+-- OK: Everything is fine
+
+-- Inside WITH COMPONENT and WITH COMPONENTS the type of the component
+-- governs, with the identifiers which its own module gives it (X.680 9.1,
+-- 19.12, 51.8).  A value reference is one of the module which wrote the
+-- constraint.
+
+ModuleInnerIdentifierUser2345 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS B, B2, CH, L, EB, o, CL FROM ModuleInnerIdentifierOwner2345;
+
+	I ::= INTEGER { n(5) }
+	En ::= ENUMERATED { n, q, m }
+	v INTEGER ::= 8
+
+	A ::= B (WITH COMPONENTS { ..., e (n), x (v) })
+	N ::= B2 (WITH COMPONENTS { ...,
+		c (WITH COMPONENTS { ..., e (n) }),
+		l (WITH COMPONENT (WITH COMPONENTS { ..., e (n | v) })) })
+	C ::= CH (WITH COMPONENTS { a (n), b (v) })
+	E ::= L (WITH COMPONENT (n | v))
+	F ::= EB (WITH COMPONENTS { ..., f (n), g (v) })
+
+	P{INTEGER:n} ::= SEQUENCE {
+		a B (WITH COMPONENTS { ..., e (n), x (n) })
+	}
+	T ::= P{7}
+
+	Os CL ::= { o | { ID 2 TYPE B (WITH COMPONENTS { ..., e (n), x (v) }) } }
+	S ::= SEQUENCE { a CL.&id({Os}), b CL.&T({Os}{@a}) }
+
+END
+
+ModuleInnerIdentifierOwner2345 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	I ::= INTEGER { n(3) }
+	En ::= ENUMERATED { m, n }
+	v INTEGER ::= 2
+	B ::= SEQUENCE { e I, x INTEGER }
+	B2 ::= SEQUENCE { c B, l SEQUENCE OF B }
+	CH ::= CHOICE { a I, b INTEGER }
+	L ::= SEQUENCE OF I
+	EB ::= SEQUENCE { f En, g INTEGER (0..20) }
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+	o CL ::= { ID 1 TYPE B (WITH COMPONENTS { ..., e (n), x (v) }) }
+
+END

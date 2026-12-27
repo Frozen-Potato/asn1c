@@ -1,0 +1,21 @@
+#ifndef	ASN1FIX_OBJFIELD_H
+#define	ASN1FIX_OBJFIELD_H
+
+/* "obj.&Type" (X.681 15.1) in arg->expr; see asn1fix_objfield.c. */
+int asn1f_fix_object_field_type(arg_t *arg);
+
+/*
+ * The same for one type which a lookup in mod has found, which may not have
+ * been visited yet. 0 also for any other type.
+ */
+int asn1f_resolve_object_field_of(const arg_t *arg, asn1p_module_t *mod,
+		asn1p_expr_t *type);
+
+/* ValueFromObject (X.681 15.1), "obj.&value". */
+int asn1f_is_object_field_value(const asn1p_ref_t *ref);
+asn1p_expr_t *asn1f_object_field_value(arg_t *arg, const asn1p_ref_t *ref);
+
+/* A warning for "S.&Type" of an object set S. */
+int asn1f_warn_object_set_type(arg_t *arg);
+
+#endif	/* ASN1FIX_OBJFIELD_H */

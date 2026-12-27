@@ -1,0 +1,49 @@
+
+-- OK: Everything is fine
+
+-- A name which is an identifier of the type written there is not the dummy
+-- of that name (X.680 19.12; X.683 8.4 NOTE): inside WITH COMPONENT and
+-- WITH COMPONENTS the type is that of the component, in an actual parameter
+-- it is the governor of the parameter which takes it.
+
+ModuleParamActualIdentifier
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2341 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	I ::= INTEGER { n(3) }
+	B ::= SEQUENCE { e I, x INTEGER }
+	B2 ::= SEQUENCE { c B, l SEQUENCE OF B }
+	B3 ::= SEQUENCE { n INTEGER }
+	C ::= SEQUENCE { COMPONENTS OF B, z BOOLEAN }
+
+	O{I:x} ::= SEQUENCE { v I DEFAULT x }
+	OT{T, T:y} ::= SEQUENCE { v T DEFAULT y }
+	M2{INTEGER:m} ::= SEQUENCE { e O{n}, g O{m} }
+	Vs{I:Set} ::= SEQUENCE { v I (Set) }
+
+	P{INTEGER:n} ::= SEQUENCE {
+		a	B (WITH COMPONENTS { ..., e (n), x (n) }),
+		b	B2 (WITH COMPONENTS { ...,
+				c (WITH COMPONENTS { ..., e (n), x (n) }),
+				l (WITH COMPONENT (WITH COMPONENTS
+					{ ..., e (n | 1) })) }),
+		c	C (WITH COMPONENTS { ..., e (n), x (n) }),
+		d	B3 (WITH COMPONENTS { ..., n (n) }),
+		g	Vs{{n | 5}},
+		i	INTEGER (n)
+	}
+
+	P2{INTEGER:n} ::= SEQUENCE {
+		d	O{n},
+		f	M2{n},
+		h	OT{I, n},
+		j	OT{INTEGER, n},
+		k	INTEGER DEFAULT n
+	}
+
+	S ::= P{7}
+	T ::= P2{7}
+
+END

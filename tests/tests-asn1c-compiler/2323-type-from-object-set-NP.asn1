@@ -1,0 +1,16 @@
+
+-- NP: the parser refuses it
+-- .spec: X.681 15.5
+-- The types of the objects of a set are not a type.
+
+ModuleCheck2323
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2323 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+	Set CL ::= { { ID 1 TYPE BOOLEAN } }
+	T ::= Set.&Type
+
+END

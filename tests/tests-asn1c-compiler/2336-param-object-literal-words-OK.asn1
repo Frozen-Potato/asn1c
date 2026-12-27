@@ -1,0 +1,67 @@
+
+-- OK: Everything is fine
+
+-- A word of the class syntax is a literal at its place in an object (X.681
+-- 10.12, 11.6).  As a setting the same word is a reference, which means the
+-- type of the module which wrote the object (X.683 9.8).
+
+ModuleLiteralWords
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2336 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS PP{}, PQ{}, PN{}, PSX{}, PSP{}, CL, CO, CN
+		FROM ModuleLiteralWordsBase;
+
+	ID ::= INTEGER (0..7)
+	TYPE ::= BOOLEAN
+	FLAG ::= INTEGER (0..3)
+	KIND ::= BOOLEAN
+
+	-- both words of the syntax are types of this module
+	T1 ::= PP{{ {ID 1 TYPE ID} | {ID 2 TYPE TYPE} }}
+	-- optional groups; the setting spelled like the literal after it
+	T2 ::= PQ{{ {ID 1 WITH TYPE ID} | {ID 2 WITH TYPE FLAG FLAG TRUE}
+		| {ID 3 FLAG FALSE} | {ID 4 WITH TYPE FLAG} }}
+	-- an object and an object set written inside an object
+	T3 ::= PN{{ {ID 1 TYPE ID SUB {KIND KIND} EXTRA {{KIND ID}}} }}
+	-- words inside a type written in place
+	T4 ::= PP{{ {ID 1 TYPE SEQUENCE { a ID, b TYPE }} }}
+	-- the words of a parameterized object set mean its own module
+	Os CL ::= { PSX{1} }
+	T5 ::= PP{{Os}}
+	-- its parameter is spelled like a word of the syntax
+	T6 ::= PP{{PSP{BOOLEAN}}}
+
+END
+
+ModuleLiteralWordsBase
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2336 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	CO ::= CLASS { &id INTEGER UNIQUE, &T OPTIONAL, &f BOOLEAN OPTIONAL }
+		WITH SYNTAX { ID &id [WITH TYPE &T] [FLAG &f] }
+	SUB ::= CLASS { &K } WITH SYNTAX { KIND &K }
+	CN ::= CLASS { &id INTEGER UNIQUE, &T, &s SUB OPTIONAL, &S SUB OPTIONAL }
+		WITH SYNTAX { ID &id TYPE &T [SUB &s] [EXTRA &S] }
+
+	ID ::= NULL
+	TYPE ::= NULL
+	FLAG ::= NULL
+	Wide ::= INTEGER (0..100)
+
+	PSX{INTEGER:x} CL ::= { {ID x TYPE Wide} }
+	PSP{ID} CL ::= { {ID 1 TYPE ID} }
+
+	P{CL:R} ::= SEQUENCE { id CL.&id({R}), v CL.&T({R}{@id}) }
+	PP{CL:R} ::= SEQUENCE { s P{{R}} }
+	Q{CO:R} ::= SEQUENCE { id CO.&id({R}), v CO.&T({R}{@id}) }
+	PQ{CO:R} ::= SEQUENCE { s Q{{R}} }
+	N{CN:R} ::= SEQUENCE { id CN.&id({R}), v CN.&T({R}{@id}) }
+	PN{CN:R} ::= SEQUENCE { s N{{R}} }
+
+END

@@ -11,6 +11,15 @@
  */
 #define	ASN1F_MAX_SPEC_NESTING	64
 
+/* The dummies which a type written there may name, and what was handed */
+struct note_scope {
+	const asn1p_paramlist_t *params;
+	const asn1p_expr_t *actuals;        /* the ActualParameterList */
+	const struct note_scope *outer;     /* where the actuals are written */
+};
+
+#define	ASN1F_NOTE_SCOPES	64	/* instances followed at one time */
+
 typedef struct resolver_arg {
 	asn1p_expr_t	  *(*resolver)(asn1p_expr_t *, void *arg);
 	arg_t		  *arg;
@@ -20,9 +29,24 @@ typedef struct resolver_arg {
 	char		  *resolved_name;
 	int           target_governed;    /* the last target's parameter has a governor */
 	int           bind_braced_values;
+	/* References of the template which are identifiers (X.683 8.4) */
+	const asn1p_ref_t **identifiers;
+	size_t        identifiers_count;
+	/* the same for names in braced actual parameters */
+	struct note_braced {
+		const asn1p_value_t *value;
+		const char *name;
+	}            *braced_identifiers;
+	size_t        braced_identifiers_count;
+	struct note_scope scopes[ASN1F_NOTE_SCOPES];
+	size_t        scopes_count;
 } resolver_arg_t;
 
 static asn1p_expr_t *resolve_expr(asn1p_expr_t *, void *resolver_arg);
+static int note_identifiers(resolver_arg_t *rarg, asn1p_expr_t *expr);
+static int is_identifier_reference(const resolver_arg_t *rarg,
+                                   const asn1p_ref_t *ref);
+static void unheard(int severity, const char *fmt, ...);
 static int bind_set_values(asn1p_constraint_t *ct, asn1p_expr_t *bindings);
 static asn1p_expr_t *find_param_template(arg_t *arg, const char *name);
 static int compare_specializations(arg_t *arg, const asn1p_expr_t *a,
@@ -120,6 +144,17 @@ bind_set_values(asn1p_constraint_t *ct, asn1p_expr_t *bindings) {
 	return 0;
 }
 
+static int
+is_braced_identifier(const resolver_arg_t *rarg, const asn1p_value_t *v,
+		const char *name) {
+	size_t k;
+	for(k = 0; k < rarg->braced_identifiers_count; k++)
+		if(rarg->braced_identifiers[k].value == v
+		   && !strcmp(rarg->braced_identifiers[k].name, name))
+			return 1;
+	return 0;
+}
+
 /* Keep the text of a braced value and capture the actual parameters it
  * names, in their source modules. */
 static asn1p_expr_t *
@@ -133,7 +168,8 @@ bind_braced(resolver_arg_t *rarg, asn1p_value_t *v) {
 		const char *name = rarg->lhs_params->params[i].argument;
 		asn1p_expr_t *binding;
 		if(!name || !islower((unsigned char)name[0])
-		   || !asn1f_braced_mentions(v, name))
+		   || !asn1f_braced_mentions(v, name)
+		   || is_braced_identifier(rarg, v, name))
 			goto next;
 		if(!result) {
 			result = asn1p_expr_new(rarg->original_expr->_lineno, module);
@@ -644,7 +680,18 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	rarg.resolved_name = NULL;
 	rarg.target_governed = 0;
 	rarg.bind_braced_values = 1;
-	exc = asn1p_expr_clone_with_resolver(expr, resolve_expr, &rarg);
+	rarg.identifiers = NULL;
+	rarg.identifiers_count = 0;
+	rarg.braced_identifiers = NULL;
+	rarg.braced_identifiers_count = 0;
+	exc = note_identifiers(&rarg, expr) ? NULL
+		: asn1p_expr_clone_with_resolver(expr, resolve_expr, &rarg);
+	free(rarg.identifiers);
+	rarg.identifiers = NULL;
+	rarg.identifiers_count = 0;
+	free(rarg.braced_identifiers);
+	rarg.braced_identifiers = NULL;
+	rarg.braced_identifiers_count = 0;
 	rarg.bind_braced_values = 0;
 	if(!exc) return NULL;
 	/*
@@ -1346,6 +1393,405 @@ substitute_in_union(resolver_arg_t *rarg, asn1p_expr_t *expr) {
 	return NULL;
 }
 
+/* A lookup which only asks what a written name means */
+static asn1p_expr_t *
+note_lookup(resolver_arg_t *rarg, asn1p_module_t *mod, const asn1p_ref_t *ref) {
+	arg_t *arg = rarg->arg;
+	void (*eh)(int, const char *, ...) = arg->eh;
+	int saved = errno;
+	asn1p_expr_t *found;
+
+	arg->eh = unheard;
+	found = WITH_MODULE(mod ? mod : arg->mod,
+		asn1f_lookup_symbol(arg, NULL, ref));
+	arg->eh = eh;
+	errno = saved;
+	return found;
+}
+
+/* The parameterized assignment which a name with actual parameters means */
+static asn1p_expr_t *
+note_template(resolver_arg_t *rarg, asn1p_module_t *mod,
+		const asn1p_ref_t *ref) {
+	arg_t *arg = rarg->arg;
+	const char *name = ref->components[ref->comp_count - 1].name;
+	asn1p_expr_t *found = NULL;
+	int saved = errno;
+	int hops;
+
+	if(!mod) mod = arg->mod;
+	if(ref->comp_count == 2)
+		mod = asn1f_lookup_module(arg, ref->components[0].name, NULL);
+	else if(ref->comp_count != 1)
+		mod = NULL;
+	for(hops = 0; mod && !found && hops < 10; hops++) {
+		found = asn1f_lookup_in_module(mod, name);
+		if(!found) mod = asn1f_lookup_in_imports(arg, mod, name);
+	}
+	errno = saved;
+	return found && found->lhs_params ? found : NULL;
+}
+
+static const struct note_scope *
+new_note_scope(resolver_arg_t *rarg, const asn1p_paramlist_t *params,
+		const asn1p_expr_t *actuals, const struct note_scope *outer) {
+	struct note_scope *s;
+
+	if(rarg->scopes_count >= ASN1F_NOTE_SCOPES) return NULL;
+	s = &rarg->scopes[rarg->scopes_count++];
+	s->params = params;
+	s->actuals = actuals;
+	s->outer = outer;
+	return s;
+}
+
+/*
+ * The type which the notation written for "type" means: through references,
+ * with the actual parameter in the place of a type dummy.  *scope tells the
+ * dummies which type may name, and then those for the type returned.
+ * NULL: not known.  The caller takes back rarg->scopes_count when done.
+ */
+static asn1p_expr_t *
+notation_type(resolver_arg_t *rarg, asn1p_expr_t *type,
+		const struct note_scope **scope) {
+	int hops;
+
+	for(hops = 0; type && hops < 32; hops++) {
+		const asn1p_ref_t *ref = type->reference;
+		asn1p_expr_t *next = NULL;
+
+		if(type->expr_type != A1TC_REFERENCE || !ref) return type;
+		if(*scope && ref->comp_count == 1) {
+			asn1p_expr_t *actual =
+				TQ_FIRST(&(*scope)->actuals->members);
+			int i;
+			for(i = 0; actual && i < (*scope)->params->params_count;
+			    i++, actual = TQ_NEXT(actual, next)) {
+				if(strcmp((*scope)->params->params[i].argument,
+					  ref->components[0].name))
+					continue;
+				next = actual;
+				*scope = (*scope)->outer;
+				break;
+			}
+		}
+		if(!next && type->rhs_pspecs) {
+			next = note_template(rarg, type->module, ref);
+			/* the members of an instance name its dummies */
+			*scope = next ? new_note_scope(rarg, next->lhs_params,
+						type->rhs_pspecs, *scope)
+				: NULL;
+		} else if(!next) {
+			next = note_lookup(rarg, type->module, ref);
+			*scope = NULL;
+			if(next && next->meta_type == AMT_OBJECTFIELD)
+				next = TQ_FIRST(&next->members);
+		}
+		type = next;
+	}
+	return NULL;
+}
+
+static int
+has_identifier(const asn1p_expr_t *t, const char *name) {
+	const asn1p_expr_t *m;
+
+	if(t->expr_type != ASN_BASIC_ENUMERATED
+	   && t->expr_type != ASN_BASIC_INTEGER
+	   && t->expr_type != ASN_BASIC_BIT_STRING)
+		return 0;
+	TQ_FOR(m, &t->members, next)
+		if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+		   && !strcmp(m->Identifier, name))
+			return 1;
+	return 0;
+}
+
+static int
+add_identifier(resolver_arg_t *rarg, const asn1p_ref_t *ref) {
+	const asn1p_ref_t **list = realloc(rarg->identifiers,
+		(rarg->identifiers_count + 1) * sizeof(*list));
+
+	if(!list) return -1;
+	rarg->identifiers = list;
+	list[rarg->identifiers_count++] = ref;
+	return 0;
+}
+
+static int
+is_identifier_reference(const resolver_arg_t *rarg, const asn1p_ref_t *ref) {
+	size_t k;
+
+	for(k = 0; ref && k < rarg->identifiers_count; k++)
+		if(rarg->identifiers[k] == ref) return 1;
+	return 0;
+}
+
+/*
+ * Note the references in a value written for "type" which are identifiers of
+ * its NamedNumberList, Enumeration or NamedBitList: they are not the dummy of
+ * that name (X.680 19.12, 20.11; X.683 8.4 NOTE).  -1 on no memory.
+ */
+static int
+note_identifier(resolver_arg_t *rarg, asn1p_expr_t *type,
+		const asn1p_value_t *v, const struct note_scope *scope) {
+	size_t scopes = rarg->scopes_count;
+	asn1p_expr_t *t, *m;
+	int ret = 0;
+
+	if(!v) return 0;
+	t = notation_type(rarg, type, &scope);
+	if(!t) {
+		;
+	} else if(v->type == ATV_CHOICE_IDENTIFIER) {
+		TQ_FOR(m, &t->members, next) {
+			if(m->Identifier && !strcmp(m->Identifier,
+					v->value.choice_identifier.identifier)) {
+				ret = note_identifier(rarg, m,
+					v->value.choice_identifier.value, scope);
+				break;
+			}
+		}
+	} else if(v->type == ATV_REFERENCED
+		  && v->value.reference->comp_count == 1
+		  && has_identifier(t, v->value.reference->components[0].name)) {
+		ret = add_identifier(rarg, v->value.reference);
+	}
+	rarg->scopes_count = scopes;
+	return ret;
+}
+
+/*
+ * The names which a braced actual parameter has of the identifiers of its
+ * governing type ({ n | 5 }) are not bound to the dummies of those names.
+ */
+static int
+note_braced(resolver_arg_t *rarg, asn1p_expr_t *type, const asn1p_value_t *v,
+		const struct note_scope *scope) {
+	size_t scopes = rarg->scopes_count;
+	asn1p_expr_t *t = notation_type(rarg, type, &scope);
+	int i, ret = 0;
+
+	for(i = 0; t && i < rarg->lhs_params->params_count; i++) {
+		const char *name = rarg->lhs_params->params[i].argument;
+		struct note_braced *list;
+
+		if(!name || !has_identifier(t, name)
+		   || !asn1f_braced_mentions(v, name))
+			continue;
+		list = realloc(rarg->braced_identifiers,
+			(rarg->braced_identifiers_count + 1) * sizeof(*list));
+		if(!list) {
+			ret = -1;
+			break;
+		}
+		rarg->braced_identifiers = list;
+		list[rarg->braced_identifiers_count].value = v;
+		list[rarg->braced_identifiers_count].name = name;
+		rarg->braced_identifiers_count++;
+	}
+	rarg->scopes_count = scopes;
+	return ret;
+}
+
+/* The component of that name, those of COMPONENTS OF among them */
+static asn1p_expr_t *
+note_component(resolver_arg_t *rarg, asn1p_expr_t *type, const char *name,
+		const struct note_scope **scope, int depth) {
+	asn1p_expr_t *m, *found;
+
+	if(depth > 16) return NULL;
+	TQ_FOR(m, &type->members, next) {
+		if(m->expr_type == A1TC_COMPONENTS_OF) {
+			const struct note_scope *s = *scope;
+			asn1p_expr_t *of = TQ_FIRST(&m->members);
+			of = of ? notation_type(rarg, of, &s) : NULL;
+			found = of ? note_component(rarg, of, name, &s,
+						depth + 1) : NULL;
+			if(found) {
+				*scope = s;
+				return found;
+			}
+		} else if(asn1f_is_ext_group(m)) {
+			found = note_component(rarg, m, name, scope, depth + 1);
+			if(found) return found;
+		} else if(m->Identifier && !strcmp(m->Identifier, name)) {
+			return m;
+		}
+	}
+	return NULL;
+}
+
+static int note_actuals(resolver_arg_t *rarg, asn1p_expr_t *use,
+		const struct note_scope *scope);
+
+static int
+note_constraint_identifiers(resolver_arg_t *rarg, asn1p_expr_t *type,
+		const asn1p_constraint_t *ct, const struct note_scope *scope) {
+	size_t scopes = rarg->scopes_count;
+	asn1p_expr_t *t;
+	unsigned int i, j;
+	int ret = 0;
+
+	if(!ct) return 0;
+	/* A size is an INTEGER, an alphabet is of the characters, and what
+	 * CONTAINING names is another type. */
+	switch(ct->type) {
+	case ACT_CT_SIZE:
+	case ACT_CT_FROM:
+	case ACT_CT_CTNG:
+	case ACT_CT_PATTERN:
+		/* the bounds there are not of this type */
+		return 0;
+	case ACT_CT_WCOMP:
+		/* the constraint is of the element type */
+		t = notation_type(rarg, type, &scope);
+		if(t && (t->expr_type == ASN_CONSTR_SEQUENCE_OF
+			 || t->expr_type == ASN_CONSTR_SET_OF)
+		   && TQ_FIRST(&t->members))
+			for(i = 0; !ret && i < ct->el_count; i++)
+				ret = note_constraint_identifiers(rarg,
+					TQ_FIRST(&t->members), ct->elements[i],
+					scope);
+		break;
+	case ACT_CT_WCOMPS:
+		/* each constraint is of the type of its component */
+		t = notation_type(rarg, type, &scope);
+		for(i = 0; !ret && i < ct->el_count; i++) {
+			const asn1p_constraint_t *nc = ct->elements[i];
+			const struct note_scope *s = scope;
+			const asn1p_ref_t *name;
+			asn1p_expr_t *m;
+
+			if(nc->type != ACT_EL_VALUE || !nc->value
+			   || nc->value->type != ATV_REFERENCED
+			   || nc->value->value.reference->comp_count != 1)
+				continue;
+			name = nc->value->value.reference;
+			/* the name of a component is no reference */
+			ret = add_identifier(rarg, name);
+			m = t ? note_component(rarg, t, name->components[0].name,
+						&s, 0) : NULL;
+			for(j = 0; !ret && m && j < nc->el_count; j++)
+				ret = note_constraint_identifiers(rarg, m,
+							nc->elements[j], s);
+		}
+		break;
+	default:
+		/* the actual parameters of a set "Vs { n }" */
+		if(ct->type == ACT_EL_TYPE && ct->containedSubtype
+		   && ct->containedSubtype->type == ATV_TYPE
+		   && ct->containedSubtype->value.v_type->rhs_pspecs
+		   && note_actuals(rarg, ct->containedSubtype->value.v_type,
+				scope))
+			return -1;
+		if(note_identifier(rarg, type, ct->value, scope)
+		   || note_identifier(rarg, type, ct->range_start, scope)
+		   || note_identifier(rarg, type, ct->range_stop, scope))
+			return -1;
+		for(i = 0; !ret && i < ct->el_count; i++)
+			ret = note_constraint_identifiers(rarg, type,
+						ct->elements[i], scope);
+		break;
+	}
+	rarg->scopes_count = scopes;
+	return ret;
+}
+
+static int note_expr(resolver_arg_t *rarg, asn1p_expr_t *expr,
+		const struct note_scope *scope);
+
+/*
+ * The ActualParameterList of "use": a value or a set there is written for the
+ * governor of the parameter which takes it (X.683 9.6, 9.8).
+ */
+static int
+note_actuals(resolver_arg_t *rarg, asn1p_expr_t *use,
+		const struct note_scope *scope) {
+	size_t scopes = rarg->scopes_count;
+	const struct note_scope *inner;
+	asn1p_expr_t *tmpl, *ap;
+	int k, ret = 0;
+
+	if(!use->reference) return 0;
+	tmpl = note_template(rarg, use->module, use->reference);
+	inner = tmpl ? new_note_scope(rarg, tmpl->lhs_params, use->rhs_pspecs,
+					scope) : NULL;
+	ap = TQ_FIRST(&use->rhs_pspecs->members);
+	for(k = 0; !ret && ap; k++, ap = TQ_NEXT(ap, next)) {
+		const struct asn1p_param_s *pm;
+		const struct note_scope *gs = NULL;
+		asn1p_expr_t *gt = NULL;
+		int j;
+
+		/* a type actual has notation of its own */
+		if(ap->meta_type == AMT_TYPE || ap->meta_type == AMT_TYPEREF)
+			ret = note_expr(rarg, ap, scope);
+		if(ret || !tmpl || k >= tmpl->lhs_params->params_count)
+			continue;
+		pm = &tmpl->lhs_params->params[k];
+		if(pm->governor_expr
+		   && pm->governor_expr->expr_type != A1TC_REFERENCE) {
+			gt = pm->governor_expr;
+			gs = inner;
+		} else if(pm->governor) {
+			asn1p_expr_t *a = TQ_FIRST(&use->rhs_pspecs->members);
+			/* an earlier dummy of the template (X.683 8.3) */
+			for(j = 0; a && j < k;
+			    j++, a = TQ_NEXT(a, next)) {
+				if(pm->governor->comp_count == 1
+				   && !strcmp(tmpl->lhs_params->params[j].argument,
+						pm->governor->components[0].name))
+					break;
+			}
+			if(a && j < k) {
+				gt = a;
+				gs = scope;
+			} else {
+				gt = note_lookup(rarg, tmpl->module,
+						pm->governor);
+			}
+		}
+		if(!gt) continue;
+		if(ap->meta_type == AMT_VALUE && ap->value) {
+			ret = ap->value->type == ATV_UNPARSED
+				? note_braced(rarg, gt, ap->value, gs)
+				: note_identifier(rarg, gt, ap->value, gs);
+		} else if(ap->meta_type == AMT_VALUESET) {
+			ret = note_constraint_identifiers(rarg, gt,
+						ap->constraints, gs);
+		}
+	}
+	rarg->scopes_count = scopes;
+	return ret;
+}
+
+/* Every DEFAULT, constraint, value and actual parameter of expr */
+static int
+note_expr(resolver_arg_t *rarg, asn1p_expr_t *expr,
+		const struct note_scope *scope) {
+	asn1p_expr_t *m;
+
+	if(note_identifier(rarg, expr, expr->marker.default_value, scope)
+	   || (expr->meta_type == AMT_VALUE
+	       && expr->expr_type != A1TC_UNIVERVAL
+	       && note_identifier(rarg, expr, expr->value, scope))
+	   || note_constraint_identifiers(rarg, expr, expr->constraints, scope)
+	   || (expr->rhs_pspecs && note_actuals(rarg, expr, scope)))
+		return -1;
+	TQ_FOR(m, &expr->members, next)
+		if(note_expr(rarg, m, scope)) return -1;
+	return 0;
+}
+
+static int
+note_identifiers(resolver_arg_t *rarg, asn1p_expr_t *expr) {
+	struct note_scope root = { rarg->lhs_params, rarg->rhs_pspecs, NULL };
+
+	rarg->scopes_count = 0;
+	return note_expr(rarg, expr, &root);
+}
+
 static asn1p_expr_t *
 resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 	resolver_arg_t *rarg = resolver_arg;
@@ -1355,6 +1801,23 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 
 	DEBUG("Resolving %s (meta %d)",
 		expr_to_resolve->Identifier, expr_to_resolve->meta_type);
+
+	/*
+	 * An identifier of a NamedNumberList, Enumeration or NamedBitList is
+	 * no reference: a dummy does not hide it (X.683 8.4 NOTE).
+	 */
+	if(expr_to_resolve->expr_type == A1TC_UNIVERVAL) {
+		errno = ESRCH;
+		return NULL;
+	}
+	if(is_identifier_reference(rarg, expr_to_resolve->reference)
+	   || (expr_to_resolve->meta_type == AMT_VALUE && expr_to_resolve->value
+	       && expr_to_resolve->value->type == ATV_REFERENCED
+	       && is_identifier_reference(rarg,
+			expr_to_resolve->value->value.reference))) {
+		errno = ESRCH;
+		return NULL;
+	}
 
 	if(expr_to_resolve->meta_type == AMT_TYPEREF) {
 		expr = find_target_specialization_byref(rarg,

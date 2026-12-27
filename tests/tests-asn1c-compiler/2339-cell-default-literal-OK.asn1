@@ -1,0 +1,42 @@
+
+-- OK: Everything is fine
+
+-- DEFAULT values written out in types of objects, which are values of
+-- their types (X.680 25.12).
+
+ModuleCellDefaultLiteral
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2339 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	S ::= SEQUENCE { a CL.&id({Os}), b CL.&T({Os}{@a}) }
+	Color ::= ENUMERATED { red, green }
+	Seq ::= SEQUENCE { x INTEGER, y BOOLEAN OPTIONAL }
+
+	Os CL ::= {
+		{ID 1 TYPE SEQUENCE {
+			a INTEGER (0..3) DEFAULT 2,
+			b INTEGER DEFAULT -5,
+			c BOOLEAN DEFAULT TRUE,
+			d IA5String (SIZE(1..2)) DEFAULT "xy",
+			e IA5String (FROM("ab")) DEFAULT "ab",
+			f NumericString DEFAULT "1",
+			g OCTET STRING DEFAULT '101'B,
+			h BIT STRING { z(0) } DEFAULT {z},
+			i Color (red) DEFAULT red,
+			j REAL DEFAULT PLUS-INFINITY,
+			k OBJECT IDENTIFIER DEFAULT {1 2 3},
+			l SEQUENCE OF INTEGER DEFAULT {1,2},
+			m Seq DEFAULT {x 1},
+			n CHOICE { i INTEGER (0..3), b BOOLEAN } DEFAULT i : 1,
+			o INTEGER (0..3, ...) DEFAULT 3,
+			p DATE DEFAULT "2024-12-01",
+			q NULL DEFAULT NULL }}
+		| {ID 2 TYPE SEQUENCE OF SEQUENCE { m INTEGER (0..3) DEFAULT 3 }}
+		| {ID 3 TYPE CHOICE { c SET { x BOOLEAN, ...,
+			[[ m INTEGER (0..3) DEFAULT 0 ]] } }}
+	}
+
+END

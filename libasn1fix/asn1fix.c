@@ -1,4 +1,5 @@
 #include "asn1fix_internal.h"
+#include "asn1fix_objfield.h"
 #include "asn1fix.h"
 #include <asn1print.h>
 #include <asn1_buffer.h>
@@ -149,6 +150,29 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
         arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
         ret = asn1f_resolve_parameterized_sets(&arg);
         if(ret >= 0) ret = asn1f_resolve_class_field_types(&arg);
+        asn1_namespace_free(arg.ns);
+        arg.ns = NULL;
+        if(ret < 0) {
+            memset(&a1f_replace_me_with_proper_interface_arg, 0, sizeof(arg_t));
+            return -1;
+        }
+    }
+
+    /* "obj.&Type" of the types of all modules, before one of them looks
+     * at another's; those of specializations follow in phase_1_1(). */
+    TQ_FOR(arg.mod, &asn->modules, mod_next) {
+        asn1p_expr_t *expr;
+        arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
+        ret = 0;
+        TQ_FOR(expr, &arg.mod->members, next) {
+            if(expr->lhs_params || expr->meta_type == AMT_OBJECTCLASS)
+                continue;
+            arg.expr = expr;
+            if(asn1f_recurse_expr(&arg, asn1f_warn_object_set_type)
+               || asn1f_recurse_expr(&arg, asn1f_fix_object_field_type))
+                ret = -1;
+            arg.expr = expr;
+        }
         asn1_namespace_free(arg.ns);
         arg.ns = NULL;
         if(ret < 0) {
@@ -1658,6 +1682,14 @@ asn1f_check_dummy_only_rhs(arg_t *arg, asn1p_expr_t *expr) {
 	return 0;
 }
 
+/* A set made of an actual parameter or of an expression (X.682 10.3) */
+static int
+is_hoisted_set(const asn1p_expr_t *expr) {
+	return expr->meta_type == AMT_VALUESET && !expr->lhs_params
+		&& expr->Identifier
+		&& !strncmp(expr->Identifier, "ObjectSet-", 10);
+}
+
 static int
 phase_1_1(arg_t *arg, int first_name) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1669,7 +1701,7 @@ phase_1_1(arg_t *arg, int first_name) {
 			return -1;
 		return asn1f_check_dummy_tags(arg, expr, expr->lhs_params);
 	}
-	if(A1F_IS_SPEC_ROOT(expr))
+	if(A1F_IS_SPEC_ROOT(expr) || is_hoisted_set(expr))
 		expr->_mark |= A1F_SPEC_PHASE1;
 
 	/* ParameterizedValue p{ actuals } (X.683 9.2) written in the tree */
@@ -1686,6 +1718,10 @@ phase_1_1(arg_t *arg, int first_name) {
 		expr->Identifier, expr->meta_type, expr->expr_type,
 		expr->_lineno);
 	assert(expr->meta_type != AMT_INVALID);
+
+	ret = asn1f_recurse_expr(arg, asn1f_fix_object_field_type);
+	RET2RVAL(ret, rvalue);
+	if(ret < 0) return rvalue;
 
 	/*
 	 * 2.1 Pre-process simple types (ENUMERATED, INTEGER, etc).
@@ -6751,6 +6787,19 @@ asn1f_fix_late_specializations(arg_t *arg, int with_phase_2) {
             arg->mod = mod;
             arg->ns = asn1_namespace_new_from_module(mod, 0);
             TQ_FOR(expr, &(mod->members), next) {
+                /*
+                 * An object set made of an actual parameter is appended to
+                 * the module of the template (asn1f_hoist_pspec()). Where
+                 * that module was processed before the one which uses the
+                 * template, nothing has built the table of the set.
+                 */
+                if(is_hoisted_set(expr) && !expr->ioc_table
+                   && !(expr->_mark & A1F_SPEC_PHASE1)) {
+                    progress = 1;
+                    arg->expr = expr;
+                    ret = phase_1_1(arg, 0);
+                    RET2RVAL(ret, rvalue);
+                }
                 if(!expr->lhs_params || expr->spec_index != -1)
                     continue;
                 for(i = 0; i < expr->specializations.pspecs_count; i++) {
@@ -6808,6 +6857,8 @@ asn1f_clear_spec_marks(asn1p_t *asn) {
     int i;
     TQ_FOR(mod, &(asn->modules), mod_next) {
         TQ_FOR(expr, &(mod->members), next) {
+            if(is_hoisted_set(expr))
+                expr->_mark &= ~A1F_SPEC_PHASE1;
             for(i = 0; i < expr->specializations.pspecs_count; i++)
                 expr->specializations.pspec[i].my_clone->_mark &=
                     ~(A1F_SPEC_PHASE1 | A1F_SPEC_PHASE2);

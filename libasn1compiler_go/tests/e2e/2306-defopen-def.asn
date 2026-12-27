@@ -1,0 +1,10 @@
+-- The class, the set and the defined types of 2306-defopen.asn
+ModuleDefOpenDef DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+DOPEN ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+DOpenSet DOPEN ::= { {1 BOOLEAN} | {2 IA5String} | {3 DOpenSeq}, ... }
+DOpenSeq ::= SEQUENCE { a INTEGER }
+DOpenVal ::= DOpenVal2
+DOpenVal2 ::= DOPEN.&Type
+DOpenIdt ::= DOPEN.&id
+END

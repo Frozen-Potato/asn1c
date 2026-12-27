@@ -36,6 +36,7 @@ void asn1p_lexer_hack_reset(void);
 const char *asn1p_lexer_yytext(void);
 void asn1p_lexer_hack_push_encoding_control(void);
 void asn1p_lex_wrap_reset(void);
+const char *asn1p_lex_wrap_peeked(int *line);
 extern int asn1p_lineno;
 
 /*
@@ -133,6 +134,7 @@ static struct {
 	YYSTYPE lval;
 	char *rtext;	/* the text of a realnumber token, see asn1p_value_note_real_text */
 	int line;	/* its line, when the lexer is past it; else 0 */
+	int fresh;	/* read ahead, not looked at: not "from the queue" */
 } queue[QUEUE_SIZE];
 static int q_head, q_count;
 static int prev_tok, prev_prev;	/* the tokens returned before this one */
@@ -148,6 +150,10 @@ static int hdr_enc_kind;	/* candidate encoding reference before INSTRUCTIONS */
 static int ws_depth;		/* brace depth inside WITH SYNTAX { ... } */
 static int ec_pending;		/* push encoding_control before next raw lex */
 
+/* The identifier returned after reading behind it, for yyerror(). */
+static char peeked_name[128];
+static int peeked_line;
+
 void
 asn1p_lex_wrap_reset(void) {
 	asn1p_lexer_hack_reset();
@@ -156,6 +162,7 @@ asn1p_lex_wrap_reset(void) {
 	pset_depth = pset_first = 0;
 	mod_enc_ref = ENC_TAG;
 	lexer_line = 0;
+	peeked_name[0] = '\0';
 	in_mod_hdr = hdr_enc_kind = ws_depth = ec_pending = 0;
 	free(name_lines);
 	name_lines = NULL;
@@ -177,6 +184,7 @@ q_push(int token, const YYSTYPE *lval) {
 	queue[at].lval = *lval;
 	queue[at].rtext = NULL;
 	queue[at].line = 0;
+	queue[at].fresh = 0;
 }
 
 /* q_push() of a token that was read ahead: a realnumber keeps its text. */
@@ -1297,11 +1305,116 @@ handle_bracket_prefix(void) {
 	}
 }
 
+/* Put a token back, before those which are queued. */
+static void
+q_unshift(int token, const YYSTYPE *lval, char *rtext, int line, int fresh) {
+	if(q_count >= QUEUE_SIZE) {	/* cannot happen */
+		free(rtext);
+		return;
+	}
+	q_head = (q_head + QUEUE_SIZE - 1) % QUEUE_SIZE;
+	q_count++;
+	queue[q_head].token = token;
+	queue[q_head].lval = *lval;
+	queue[q_head].rtext = rtext;
+	queue[q_head].line = line;
+	queue[q_head].fresh = fresh;
+}
+
+const char *
+asn1p_lex_wrap_peeked(int *line) {
+	if(!peeked_name[0]) return NULL;
+	*line = peeked_line;
+	return peeked_name;
+}
+
+#define	FIELD_CHAIN	32
+/*
+ * "obj.&object.&Type", TypeFromObject (X.681 15.1), and "obj.&value",
+ * ValueFromObject, are handed to the grammar each as one token: an identifier alone may stand before a Type, so the grammar
+ * could not tell the two apart with one token of lookahead.  The current
+ * token is an identifier; it is returned as it is, and what was read ahead
+ * with it put back, unless ". &field" pairs follow.
+ */
+static int
+object_field_token(void) {
+	struct {
+		int token, line, fresh;
+		YYSTYPE lval;
+		char *rtext;
+	} ahead[FIELD_CHAIN];
+	const YYSTYPE id = asn1p_lval;
+	const int id_from_queue = from_queue;
+	const int id_line = asn1p_lineno;
+	int n = 0, used = 0, i;
+
+	while(n + 2 <= FIELD_CHAIN) {
+		for(i = 0; i < 2; i++, n++) {
+			ahead[n].token = lex_merged();
+			ahead[n].lval = asn1p_lval;
+			ahead[n].rtext = ahead[n].token == TOK_realnumber
+				? asn1p_value_take_real_text() : NULL;
+			ahead[n].line = asn1p_lineno;
+			ahead[n].fresh = !from_queue;
+			if(i == 0 && ahead[n].token != '.') {
+				n++;
+				goto done;
+			}
+		}
+		if(ahead[n - 1].token == TOK_typefieldreference
+		   || ahead[n - 1].token == TOK_valuefieldreference)
+			used = n;
+		else
+			break;
+	}
+done:
+	from_queue = id_from_queue;
+	asn1p_lval = id;
+	if(asn1p_lineno != id_line) {
+		if(!lexer_line) lexer_line = asn1p_lineno;
+		asn1p_lineno = id_line;
+	}
+	for(i = n; i-- > used;)
+		q_unshift(ahead[i].token, &ahead[i].lval, ahead[i].rtext,
+			ahead[i].line, ahead[i].fresh);
+	if(!used) {
+		snprintf(peeked_name, sizeof(peeked_name), "%s", id.tv_str);
+		peeked_line = id_line;
+		return TOK_identifier;
+	}
+
+	{
+		char *text = NULL;
+		size_t len = 0;
+		const int type = ahead[used - 1].token
+			== TOK_typefieldreference;
+		append(&text, &len, id.tv_str);
+		for(i = 0; i < used; i += 2) {
+			append(&text, &len, ".");
+			append(&text, &len, ahead[i + 1].lval.tv_str);
+			free(ahead[i + 1].lval.tv_str);
+		}
+		free(id.tv_str);
+		asn1p_lval.tv_str = text;
+		return type ? TOK_typefromobject : TOK_valuefromobject;
+	}
+}
+
 int
 asn1p_lex(void) {
 	int t;
 again:
+	peeked_name[0] = '\0';
 	t = lex_merged();
+
+	/*
+	 * Not right after "{", unless it follows a name (actual parameters):
+	 * the grammar may look at this token before it switches the scanner
+	 * to the opaque state, so nothing may be read behind it.
+	 */
+	if(t == TOK_identifier && ws_depth == 0
+	   && (prev_tok != '{' || is_refname(prev_prev)))
+		t = object_field_token();
 
 	if(!from_queue && t == '[' && ws_depth == 0) {
 		int r = handle_bracket_prefix();
@@ -1399,14 +1512,6 @@ again:
 	   && prev_prev != TOK_ALL
 	   && prev_prev != TOK_SIZE) {
 		t = table_object_set();
-	} else if(t == '{' && objset_open && prev_tok == TOK_opaque) {
-		fprintf(stderr,
-			"ASN.1 grammar error: a component relation constraint "
-			"takes a defined object set, not an object set "
-			"expression: ComponentRelationConstraint ::= "
-			"\"{\" DefinedObjectSet \"}\" \"{\" AtNotation "
-			"\",\" + \"}\" (X.682 10.3)\n");
-		return -1;
 	} else if(t == ')') {
 		objset_open = 0;
 	} else if(!from_queue && is_refname(t) && prev_tok != TOK_PPEQ
@@ -1440,7 +1545,7 @@ lex_merged(void) {
 
 	from_queue = 0;
 	if(q_count) {
-		from_queue = 1;
+		from_queue = !queue[q_head].fresh;
 		t = queue[q_head].token;
 		asn1p_lval = queue[q_head].lval;
 		if(queue[q_head].line) {

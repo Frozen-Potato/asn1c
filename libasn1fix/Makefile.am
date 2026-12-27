@@ -30,6 +30,7 @@ libasn1fix_la_SOURCES =                         \
     asn1fix_tags.c asn1fix_tags.h               \
     asn1fix_enum.c asn1fix_enum.h               \
     asn1fix_cws.c asn1fix_cws.h                 \
+    asn1fix_objfield.c asn1fix_objfield.h       \
     asn1fix_constraint_compat.c                 \
     asn1fix_pattern.c asn1fix_pattern.h
 

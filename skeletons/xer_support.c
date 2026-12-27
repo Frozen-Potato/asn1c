@@ -41,6 +41,7 @@ _charclass[256] = {
 #define	EXCLAM	0x21	/* '!' */
 #define	CQUOTE	0x22	/* '"' */
 #define	CDASH	0x2d	/* '-' */
+#define	LOWLINE	0x5f	/* '_' */
 #define	CSLASH	0x2f	/* '/' */
 #define	LANGLE	0x3c	/* '<' */
 #define	CEQUAL	0x3d	/* '=' */
@@ -98,7 +99,8 @@ ssize_t pxml_parse(int *stateContext, const void *xmlbuf, size_t size, pxml_call
 			TOKEN_CB(PXML_TEXT, ST_TAG_START, 0);
 		break;
 	  case ST_TAG_START:
-		if (ALPHA(C) || (C == CSLASH))
+		/* '_': the XML name of a type "XML..." (X.680 14.2) */
+		if (ALPHA(C) || (C == CSLASH) || (C == LOWLINE))
 			state = ST_TAG_BODY;
 		else if (C == EXCLAM)
 			state = ST_COMMENT_WAIT_DASH1;

@@ -1,0 +1,29 @@
+
+-- SE: Semantic error
+
+-- The DEFAULT of a type written in an object is judged with the names of
+-- the module which wrote it (X.680 9.1): 8 is above its max (7), whatever
+-- max is in the module which uses the object.
+
+ModuleCellDefaultUser2344 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS o, CL FROM ModuleCellDefaultWriter2344;
+
+	max INTEGER ::= 100
+
+	S CL ::= { o | {ID 3 TYPE BOOLEAN} }
+	T ::= SEQUENCE { a CL.&id({S}), b CL.&T({S}{@a}) }
+
+END
+
+ModuleCellDefaultWriter2344 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+
+	max INTEGER ::= 7
+
+	o CL ::= { ID 1 TYPE SEQUENCE { i INTEGER (0..max) DEFAULT 8 } }
+
+END

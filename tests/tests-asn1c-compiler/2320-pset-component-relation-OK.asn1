@@ -1,0 +1,28 @@
+
+-- .spec: X.682 10.3, 10.7; X.683 9.2
+-- A parameterized object set written in place in a table constraint and
+-- in a component relation constraint.
+
+ModuleCheck2320
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2320 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type }
+		WITH SYNTAX { ID &id TYPE &Type }
+
+	PS{INTEGER:k} CL ::= { {ID k TYPE BOOLEAN}
+		| {ID 2 TYPE INTEGER (0..255)} }
+	PT{INTEGER:a, INTEGER:b} CL ::= { {ID a TYPE BOOLEAN}
+		| {ID b TYPE INTEGER (0..255)} }
+
+	T ::= SEQUENCE { id CL.&id({PS{1}}), v CL.&Type({PS{1}}{@id}) }
+	U ::= SEQUENCE { id CL.&id({ModuleCheck2320.PS{4}}),
+		v CL.&Type({ModuleCheck2320.PS{4}}{@id}) }
+	W{INTEGER:n} ::= SEQUENCE { id CL.&id({PS{n}}),
+		v CL.&Type({PS{n}}{@id}) }
+	X ::= W{6}
+	Y ::= SEQUENCE OF SEQUENCE { id CL.&id({PT{7,8}}),
+		v CL.&Type({PT{7,8}}{@id}) }
+
+END

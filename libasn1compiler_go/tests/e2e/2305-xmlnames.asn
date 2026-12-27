@@ -1,0 +1,30 @@
+-- XER names of types named XML... (X.680 14.2), for 2305_xml_names_test.go
+ModuleXmlTagNames DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- X.680 14.2: the XML name of a type whose name begins with "XML"
+-- has a LOW LINE before it
+XMLitem ::= SEQUENCE { a INTEGER }
+XMLnum ::= INTEGER
+XMLalias ::= XMLnum
+Xmlplain ::= INTEGER
+
+XKIND ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+XKinds XKIND ::= { {1 XMLitem} | {2 XMLnum} }
+
+XMLtop ::= SEQUENCE {
+	one	XMLitem,
+	list	SEQUENCE OF XMLnum,
+	bound	SET OF XMLnum (0..255),
+	named	SEQUENCE OF elem XMLnum,
+	plain	SEQUENCE OF Xmlplain,
+	id	XKIND.&id({XKinds}),
+	value	XKIND.&Type({XKinds}{@id}),
+	...
+}
+
+XMLlist ::= SEQUENCE OF XMLitem
+
+XMLpick ::= CHOICE { alt XMLalias }
+
+END

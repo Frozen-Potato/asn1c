@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <stddef.h>
 #include <assert.h>
+#include <ctype.h>
 
 #include "asn1parser.h"
 
@@ -70,6 +71,10 @@ static int wsyntx_reserved_word(const char *word);
 
 static asn1p_module_t *currentModule;
 static asn1p_ref_t *qualified_class_field(char *mod, char *cls, asn1p_ref_t *fields);
+static int parameterized_set_text(const asn1p_constraint_t *ct);
+extern const char *asn1p_lex_wrap_peeked(int *line);
+static asn1p_ref_t *object_field_ref(int line, asn1p_module_t *module,
+	char *modname, char *text);
 static asn1p_value_t *external_pvalue(int line, asn1p_module_t *module,
 		char *mod, char *name, asn1p_expr_t *actuals);
 #define	NEW_EXPR()	(asn1p_expr_new(yylineno, currentModule))
@@ -212,6 +217,8 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %token	<tv_opaque>	TOK_cstring
 %token	<tv_str>	TOK_hstring
 %token	<tv_str>	TOK_identifier "identifier"
+%token	<tv_str>	TOK_typefromobject	/* "obj.&Type" */
+%token	<tv_str>	TOK_valuefromobject	/* "obj.&value" */
 %token	<a_int>		TOK_number "number"
 %token	<a_int>		TOK_number_negative "negative number"
 %token	<a_dbl>		TOK_realnumber
@@ -1980,6 +1987,33 @@ ComplexTypeReference:
 		$$ = qualified_class_field($1, $3, $5);
 		checkmem($$);
 	}
+	/*
+	 * TypeFromObject (X.680 17.3, X.681 15.1), also of an object of
+	 * another module: "M.obj.&Type".
+	 */
+	| TOK_typefromobject {
+		$$ = object_field_ref(yylineno, currentModule, NULL, $1);
+		checkmem($$);
+	}
+	| TOK_typereference '.' TOK_typefromobject {
+		$$ = object_field_ref(yylineno, currentModule, $1, $3);
+		checkmem($$);
+	}
+	| TOK_capitalreference '.' TOK_typefromobject {
+		$$ = object_field_ref(yylineno, currentModule, $1, $3);
+		checkmem($$);
+	}
+	/* "Set.&Type": not permitted for an object set (X.681 15.5) */
+	| TOK_typereference '.' TOK_typefieldreference {
+		fprintf(stderr,
+			"FATAL: %s:%d: %s.%s: the types of the objects of a set "
+			"are not a type, a type field is taken from one object "
+			"only (X.681 15.5)\n",
+			ASN_FILENAME, yylineno, $1, $3);
+		free($1);
+		free($3);
+		YYABORT;
+	}
 	;
 
 ComplexTypeReferenceAmpList:
@@ -2130,6 +2164,21 @@ SimpleValue:
 
 DefinedValue:
 	IdentifierAsValue
+	/* ValueFromObject (X.681 15.1): "obj.&value", "M.obj.&value" */
+	| TOK_valuefromobject {
+		asn1p_ref_t *ref = object_field_ref(yylineno, currentModule,
+			NULL, $1);
+		checkmem(ref);
+		$$ = asn1p_value_fromref(ref, 0);
+		checkmem($$);
+	}
+	| TOK_typereference '.' TOK_valuefromobject {
+		asn1p_ref_t *ref = object_field_ref(yylineno, currentModule,
+			$1, $3);
+		checkmem(ref);
+		$$ = asn1p_value_fromref(ref, 0);
+		checkmem($$);
+	}
 	/* ParameterizedValue (X.683 9.2): p{ ActualParameterList } */
 	| IdentifierAsReference '{' ActualParameterList '}' {
 		$$ = asn1p_value_fromref($1, 0);
@@ -2856,6 +2905,33 @@ ComponentRelationConstraint:
 	SimpleTableConstraint '{' AtNotationList '}' {
 		CONSTRAINT_INSERT($$, ACT_CA_CRC, $1, $3);
 	}
+	/*
+	 * "{P{a}}{@id}": a parameterized object set is a DefinedObjectSet
+	 * too (X.683 9.2, X.682 10.7). The scanner hands "{P{a}}" over as
+	 * it does an object set expression (asn1p_lex_wrap.c).
+	 */
+	| UserDefinedConstraint '{' AtNotationList '}' {
+		if(!parameterized_set_text($1)) {
+			fprintf(stderr,
+				"ASN.1 grammar error: a component relation "
+				"constraint takes a defined object set, not "
+				"an object set expression: "
+				"ComponentRelationConstraint ::= \"{\" "
+				"DefinedObjectSet \"}\" \"{\" AtNotation "
+				"\",\" + \"}\" (X.682 10.3)\n");
+			asn1p_constraint_free($1);
+			asn1p_constraint_free($3);
+			YYABORT;
+		}
+		{
+			asn1p_constraint_t *ct;
+			ct = asn1p_constraint_new(yylineno, currentModule);
+			checkmem(ct);
+			ct->type = ACT_CA_CRC;
+			checkmem(!asn1p_constraint_insert(ct, $1));
+			CONSTRAINT_INSERT($$, ACT_CA_CRC, ct, $3);
+		}
+	}
 	;
 
 AtNotationList:
@@ -3520,10 +3596,92 @@ wsyntx_reserved_word(const char *word) {
 static int
 asn1p_report(const char *msg) {
 	extern char *asn1p_text;
+	const char *text = asn1p_text;
+	int line = yylineno;
+	/* the scanner may be one token past the one in error */
+	const char *peeked = asn1p_lex_wrap_peeked(&line);
+	if(peeked) text = peeked;
 	fprintf(stderr,
 		"ASN.1 grammar parse error "
 		"near %s:%d (token \"%s\"): %s\n",
-		ASN_FILENAME, yylineno, asn1p_text, msg);
+		ASN_FILENAME, line, text, msg);
 	return -1;
 }
 
+/*
+ * The reference of "obj.&object.&Type" (X.681 15.1), "M.obj.&Type" with
+ * modname: the object, then the field names. text and modname are freed.
+ */
+static asn1p_ref_t *
+object_field_ref(int line, asn1p_module_t *module, char *modname,
+		char *text) {
+	asn1p_ref_t *ref = asn1p_ref_new(line, module);
+	const char *p = text;
+	int first = 1;
+	int ret = 0;
+
+	if(!ref) goto done;
+	if(modname)
+		ret = asn1p_ref_add_component(ref, modname, RLT_UNKNOWN);
+	while(!ret && *p) {
+		size_t len = strcspn(p, ". \t\r\v\f\n");
+		if(len) {
+			char *name = strndup(p, len);
+			ret = !name || asn1p_ref_add_component(ref, name,
+				first ? RLT_lowercase
+				: isupper((unsigned char)name[1])
+					? RLT_AmpUppercase : RLT_Amplowercase);
+			free(name);
+			first = 0;
+			p += len;
+		} else {
+			p++;
+		}
+	}
+	if(ret) {
+		asn1p_ref_free(ref);
+		ref = NULL;
+	}
+done:
+	free(modname);
+	free(text);
+	return ref;
+}
+
+/*
+ * Is this the hand-over of "{Name{...}}" or "{M.Name{...}}", one
+ * parameterized object set and nothing else (asn1p_lex_wrap.c)?
+ */
+static int
+parameterized_set_text(const asn1p_constraint_t *ct) {
+	const char *p, *end;
+	int depth = 0;
+
+	if(!ct->value || !ct->value->value.string.buf
+	   || ct->value->value.string.size <= 14
+	   || strncmp((const char *)ct->value->value.string.buf + 1,
+			" --OBJSET-- ", 12) != 0)
+		return 0;
+	p = (const char *)ct->value->value.string.buf + 13;
+	end = (const char *)ct->value->value.string.buf
+		+ ct->value->value.string.size - 1;	/* the last "}" */
+	while(p < end && isspace((unsigned char)*p)) p++;
+	if(p == end || !isupper((unsigned char)*p)) return 0;
+	while(p < end && (isalnum((unsigned char)*p) || *p == '-' || *p == '.'
+			|| isspace((unsigned char)*p)))
+		p++;
+	if(p == end || *p != '{') return 0;
+	for(; p < end; p++) {
+		if(*p == '"') {
+			for(p++; p < end && *p != '"'; p++);
+		} else if(*p == '{') {
+			depth++;
+		} else if(*p == '}' && !--depth) {
+			break;
+		}
+	}
+	if(p >= end) return 0;
+	for(p++; p < end; p++)
+		if(!isspace((unsigned char)*p)) return 0;
+	return 1;
+}

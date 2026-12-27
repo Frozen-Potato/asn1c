@@ -1675,17 +1675,30 @@ inner_child(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 }
 
 /*
+ * The component `comp` is read in the module which defines it, with that
+ * module's namespace: its type, and so the identifiers of the type, are what
+ * that module means (X.680 9.1, 19.12, 51.8).  A value reference of the
+ * constraint keeps the module which wrote it.  The namespace of the caller
+ * may be that of another module, also where arg->mod is not.
+ */
+static void
+inner_enter(arg_t *carg, const arg_t *arg, asn1p_expr_t *comp) {
+	*carg = *arg;
+	carg->mod = comp->module ? comp->module : arg->mod;
+	carg->ns = asn1_namespace_new_from_module(carg->mod, 1);
+}
+
+/*
  * Resolve and validate the constraint `child` of the inner type `comp`.
  */
 static int
-inner_child_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
+inner_child_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	    int report) {
 	asn1p_expr_t *cterm;
-	arg_t carg;
 	int rvalue = 0;
 	int ret;
 
-	cterm = asn1f_find_terminal_type(arg, comp);
+	cterm = asn1f_find_terminal_type(carg, comp);
 	if(!cterm || cterm->expr_type == A1TC_INVALID
 	   || cterm->expr_type == A1TC_REFERENCE
 	   || (cterm->expr_type & ASN_CLASSFIELD_MASK)
@@ -1694,29 +1707,39 @@ inner_child_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	if(inner_is_skipped_type(cterm->expr_type))
 		return 0;
 
-	carg = *arg;
-	carg.expr = comp;
-	carg.mod = comp->module ? comp->module : arg->mod;
+	carg->expr = comp;
 	if(cterm->expr_type == ASN_BASIC_BIT_STRING && TQ_FIRST(&cterm->members)
-	   && asn1constraint_check_named_bit_contents(&carg, child))
+	   && asn1constraint_check_named_bit_contents(carg, child))
 		return -1;
 	if(report && cterm->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
-	   && asn1f_check_oid_constraints(&carg, child))
+	   && asn1f_check_oid_constraints(carg, child))
 		return -1;
 	if(report && cterm->expr_type == ASN_BASIC_RELATIVE_OID
-	   && asn1f_check_roid_constraints(&carg, child))
+	   && asn1f_check_roid_constraints(carg, child))
 		return -1;
-	ret = asn1constraint_resolve(&carg, child, cterm->expr_type, 0);
+	ret = asn1constraint_resolve(carg, child, cterm->expr_type, 0);
 	RET2RVAL(ret, rvalue);
 	if(rvalue) return rvalue;
 
 	/* The notations of the values of a time type (X.680 38, 51.11, 51.12) */
 	if(report && asn1f_time_kind(cterm->expr_type) >= 0
-	   && asn1f_time_check_constraint(&carg, child, cterm->expr_type))
+	   && asn1f_time_check_constraint(carg, child, cterm->expr_type))
 		return -1;
 
 	/* Nested WITH COMPONENT(S) */
-	return inner_walk(&carg, comp, cterm, child, report);
+	return inner_walk(carg, comp, cterm, child, report);
+}
+
+static int
+inner_child_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
+	    int report) {
+	arg_t carg;
+	int ret;
+
+	inner_enter(&carg, arg, comp);
+	ret = inner_child_there(&carg, comp, child, report);
+	asn1_namespace_free(carg.ns);
+	return ret;
 }
 
 static const char *
@@ -1940,12 +1963,11 @@ range_is_empty(asn1p_expr_t *comp, asn1p_expr_type_e etype,
 }
 
 static int
-child_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
+child_is_empty_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	       const char **empty_comp) {
 	asn1p_expr_t *cterm;
-	arg_t carg;
 
-	cterm = asn1f_find_terminal_type(arg, comp);
+	cterm = asn1f_find_terminal_type(carg, comp);
 	if(!cterm || cterm->expr_type == A1TC_INVALID
 	   || cterm->expr_type == A1TC_REFERENCE
 	   || (cterm->expr_type & ASN_CLASSFIELD_MASK)
@@ -1975,10 +1997,20 @@ child_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 		}
 	}
 
-	carg = *arg;
-	carg.expr = comp;
-	carg.mod = comp->module ? comp->module : arg->mod;
-	return inner_is_empty(&carg, comp, cterm, child, empty_comp);
+	carg->expr = comp;
+	return inner_is_empty(carg, comp, cterm, child, empty_comp);
+}
+
+static int
+child_is_empty(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
+	       const char **empty_comp) {
+	arg_t carg;
+	int ret;
+
+	inner_enter(&carg, arg, comp);
+	ret = child_is_empty_there(&carg, comp, child, empty_comp);
+	asn1_namespace_free(carg.ns);
+	return ret;
 }
 
 static int

@@ -3965,6 +3965,128 @@ compute_extensions_start(asn1p_expr_t *expr) {
 	return -1;
 }
 
+/*
+ * A tag number above 2^30-1 does not fit ber_tlv_tag_t (32 bits, two of them
+ * the class): the tag which the C compiler makes of it is another one. Those
+ * which are written into the output are kept, with the type which was being
+ * written, for asn1c_warn_wide_tags().
+ */
+#define	WIDE_TAG_LIMIT	0x3FFFFFFF
+
+static struct wide_tag {
+	struct asn1p_type_tag_s tag;
+	const asn1p_expr_t *context;
+	int reported;
+} *wide_tags;
+static size_t wide_tags_count;
+
+static void
+wide_tag_written(arg_t *arg, const struct asn1p_type_tag_s *tag) {
+	struct wide_tag *w;
+	size_t i;
+
+	for(i = 0; i < wide_tags_count; i++)
+		if(wide_tags[i].tag.tag_class == tag->tag_class
+		   && wide_tags[i].tag.tag_value == tag->tag_value)
+			return;
+	w = realloc(wide_tags, (wide_tags_count + 1) * sizeof(*w));
+	if(!w) return;
+	wide_tags = w;
+	w[wide_tags_count].tag = *tag;
+	w[wide_tags_count].context = arg->expr;
+	w[wide_tags_count].reported = 0;
+	wide_tags_count++;
+}
+
+static void
+wide_tag_warning(arg_t *arg, const struct asn1p_type_tag_s *tag,
+		 const asn1p_expr_t *expr) {
+	static const char *const classes[] = { "", "UNIVERSAL ",
+		"APPLICATION ", "", "PRIVATE " };
+	const char *name = expr->Identifier;
+
+	/* (the names which the compiler gives) */
+	if(!name || (expr->_anonymous_type && !strcmp(name, "Member")))
+		name = "an element";
+	else if(!strncmp(name, "Actual-", 7)
+		|| !strncmp(name, "TaggedActual-", 13))
+		name = "an actual parameter";
+
+	WARNING("The tag [%s%s] of %s at line %d in module %s is above "
+		"%d and does not fit ber_tlv_tag_t: BER, DER, CER and the "
+		"OER of a CHOICE with it are wrong (PER, XER and JER are not "
+		"affected)",
+		classes[tag->tag_class], asn1p_itoa(tag->tag_value),
+		name, expr->_lineno,
+		expr->module ? expr->module->ModuleName : "?",
+		WIDE_TAG_LIMIT);
+}
+
+/* A line for each type or component which has one of the written tags */
+static void
+wide_tags_walk(arg_t *arg, const asn1p_expr_t *expr,
+	       const asn1p_expr_t ***seen, size_t *count, int depth) {
+	const asn1p_expr_t *m;
+	size_t i, before;
+
+	if(!expr || depth >= 64) return;
+	for(i = 0; i < wide_tags_count; i++) {
+		const asn1p_expr_t **s;
+		size_t k;
+		if(!expr->tag.tag_class
+		   || wide_tags[i].tag.tag_class != expr->tag.tag_class
+		   || wide_tags[i].tag.tag_value != expr->tag.tag_value)
+			continue;
+		wide_tags[i].reported = 1;
+		/* copies of a type */
+		for(k = 0; k < *count; k++)
+			if((*seen)[k]->module == expr->module
+			   && (*seen)[k]->_lineno == expr->_lineno
+			   && (*seen)[k]->tag.tag_value == expr->tag.tag_value
+			   && (*seen)[k]->tag.tag_class == expr->tag.tag_class)
+				return;
+		s = realloc(*seen, (*count + 1) * sizeof(*s));
+		if(!s) return;
+		*seen = s;
+		s[(*count)++] = expr;
+		wide_tag_warning(arg, &expr->tag, expr);
+	}
+	before = *count;
+	TQ_FOR(m, &(expr->members), next)
+		wide_tags_walk(arg, m, seen, count, depth + 1);
+	/* The instances of a parameterized type, for a tag which is not
+	 * written in it (its lines stand for theirs) */
+	if(*count == before && expr->lhs_params && expr->spec_index == -1)
+		for(i = 0; i < (size_t)expr->specializations.pspecs_count; i++)
+			wide_tags_walk(arg,
+				expr->specializations.pspec[i].my_clone,
+				seen, count, depth + 1);
+}
+
+void
+asn1c_warn_wide_tags(arg_t *arg) {
+	const asn1p_expr_t **seen = NULL;
+	asn1p_module_t *mod;
+	asn1p_expr_t *expr;
+	size_t count = 0, i;
+
+	/* the Go API has no BER, DER or OER: nothing of it is wrong */
+	if(!wide_tags_count || (arg->flags & A1C_GO_BACKEND)) return;
+	TQ_FOR(mod, &(arg->asn->modules), mod_next) {
+		TQ_FOR(expr, &(mod->members), next)
+			wide_tags_walk(arg, expr, &seen, &count, 0);
+	}
+	/* a type written where the walk does not go (in an object) */
+	for(i = 0; i < wide_tags_count; i++)
+		if(!wide_tags[i].reported && wide_tags[i].context)
+			wide_tag_warning(arg, &wide_tags[i].tag,
+					 wide_tags[i].context);
+	free(seen);
+	free(wide_tags);
+	wide_tags = NULL;
+	wide_tags_count = 0;
+}
+
 static int
 _print_tag(arg_t *arg, struct asn1p_type_tag_s *tag) {
 
@@ -3978,6 +4100,7 @@ _print_tag(arg_t *arg, struct asn1p_type_tag_s *tag) {
 		break;
 	}
 	OUT(" | (%s << 2))", asn1p_itoa(tag->tag_value));
+	if(tag->tag_value > WIDE_TAG_LIMIT) wide_tag_written(arg, tag);
 
 	return 0;
 }
@@ -14178,6 +14301,16 @@ named_type_skeleton(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *terminal) {
 	}
 }
 
+/*
+ * X.680 14.2: an XML tag name made of a type's name which begins with the
+ * letters "XML" has a LOW LINE before it. Only typereferences can: an
+ * identifier begins with a lower case letter.
+ */
+static const char *
+xml_name_prefix(const char *name) {
+	return name && strncmp(name, "XML", 3) == 0 ? "_" : "";
+}
+
 static int
 emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_count, int all_tags_count, int elements_count, enum etd_spec spec) {
 	asn1p_expr_t *terminal;
@@ -14326,7 +14459,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				p = strdup(expr->reference->components[
 					expr->reference->comp_count - 1].name);
 				OUT("\"%s\",\n", p?p:"");
-				OUT("\"%s\",\n", p ? p : "");
+				OUT("\"%s%s\",\n", xml_name_prefix(p), p ? p : "");
 			} else {
 				p = strdup(ASN_EXPR_TYPE2STR(expr->expr_type));
 				OUT("\"%s\",\n", p?p:"");
@@ -14341,7 +14474,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		} else {
 			const char *tn = open_type_alt_type_name(expr);
 			OUT("\"%s\",\n", tn);
-			OUT("\"%s\",\n", tn);
+			OUT("\"%s%s\",\n", xml_name_prefix(tn), tn);
 		}
 
 		if(expr->expr_type & ASN_CONSTR_MASK) {

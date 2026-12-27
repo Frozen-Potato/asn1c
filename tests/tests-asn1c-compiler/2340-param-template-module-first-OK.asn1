@@ -1,0 +1,46 @@
+
+-- OK: Everything is fine
+
+-- The modules of the templates stand before the module which uses them.  The
+-- object set made of an actual parameter is put in the module of the
+-- template, which was processed already; its table is built as well.
+
+ModuleTemplateFirstBase
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2340 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS PP{} FROM ModuleTemplateFirstInner;
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+	PPP{CL:R} ::= SEQUENCE { r PP{{R}} }
+
+END
+
+ModuleTemplateFirstInner
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2340 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL FROM ModuleTemplateFirstBase;
+
+	P{CL:R} ::= SEQUENCE { id CL.&id({R}), v CL.&T({R}{@id}) }
+	PP{CL:R} ::= SEQUENCE { s P{{R}} }
+
+END
+
+ModuleTemplateFirst
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2340 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS PPP{}, CL FROM ModuleTemplateFirstBase;
+
+	Mine ::= INTEGER (0..7)
+
+	T ::= PPP{{ {ID 1 TYPE Mine} | {ID 2 TYPE BOOLEAN} }}
+
+END

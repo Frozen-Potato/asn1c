@@ -1,0 +1,48 @@
+
+-- OK: Everything is fine
+
+-- The DEFAULT of a type written in an object is judged with the names of
+-- the module which wrote it (X.680 9.1), not with those of the module which
+-- uses the object: the DEFAULTs below are values.
+
+ModuleCellDefaultUser2343 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS o, PS{}, PA{}, CL FROM ModuleCellDefaultWriter2343;
+
+	max INTEGER ::= 1
+	min INTEGER ::= 9
+	n2 INTEGER ::= 9
+	En ::= ENUMERATED { zz, q, p }
+	I ::= INTEGER { one(7), three(1) } (5..9)
+
+	S CL ::= { o | PS{1} | {ID 3 TYPE BOOLEAN} }
+	U ::= SEQUENCE { a CL.&id({R}), b CL.&T({R}{@a}) }
+	R CL ::= { PA{{ {ID 4 TYPE SEQUENCE { m INTEGER (0..min) DEFAULT 8 }} }} }
+	T ::= SEQUENCE { a CL.&id({S}), b CL.&T({S}{@a}) }
+
+END
+
+ModuleCellDefaultWriter2343 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+
+	max INTEGER ::= 7
+	min INTEGER ::= 1
+	n2 INTEGER ::= 2
+	En ::= ENUMERATED { p, q }
+	I ::= INTEGER { one(1), three(3) } (0..3)
+
+	o CL ::= { ID 1 TYPE SEQUENCE { i INTEGER (0..max) DEFAULT 3,
+		j INTEGER (0..max) DEFAULT n2,
+		k OCTET STRING (SIZE(0..max)) DEFAULT 'AABB'H,
+		e En DEFAULT p,
+		f I (one..three) DEFAULT three,
+		g SEQUENCE { a INTEGER (0..max) } DEFAULT {a max},
+		h SEQUENCE OF INTEGER (0..max) DEFAULT {3, max} } }
+	PS{INTEGER:k} CL ::= { {ID 2 TYPE SEQUENCE {
+		i INTEGER (0..max) DEFAULT 3, s INTEGER (0..max) DEFAULT n2 }} }
+	PA{CL:Extra} CL ::= { Extra }
+
+END

@@ -1,0 +1,25 @@
+
+-- .spec: X.681 12.3, 12.9; X.683 9.5
+-- An extensible object set as actual parameter, passed on to a second
+-- parameterized type.
+
+ModuleCheck2321
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2321 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+
+	Mine ::= INTEGER (0..7)
+	S CL ::= { {ID 5 TYPE NULL} }
+	S2 CL ::= { {ID 6 TYPE BOOLEAN} }
+
+	P{CL:R} ::= SEQUENCE { id CL.&id({R}), v CL.&T({R}{@id}) }
+	PP{CL:R} ::= SEQUENCE { s P{{R}} }
+	QQ{CL:R} ::= SEQUENCE { t PP{{R}} }
+
+	T ::= PP{{ {ID 1 TYPE Mine} | S, ... }}
+	U ::= QQ{{ S, ..., S2 }}
+
+END

@@ -1,0 +1,43 @@
+
+-- .spec: X.681 15.1; X.680 25.1, 31.2.7
+-- A type written in an object, with DEFAULT values, used by TypeFromObject
+-- twice and by an object set.
+
+ModuleCheck2324
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2324 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	IMPORTS pp FROM ModuleCheck2324n;
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+	En ::= ENUMERATED { p, q }
+
+	o CL ::= { ID 1 TYPE SEQUENCE { h En DEFAULT q,
+		k ENUMERATED {r, s} DEFAULT s,
+		i INTEGER {n(3)} DEFAULT n, cf BOOLEAN } }
+	S CL ::= { o }
+
+	T ::= o.&T
+	U ::= o.&T
+	V ::= SEQUENCE { id CL.&id({S}), v CL.&T({S}{@id}) }
+
+	-- the value names are those of the module which wrote the object
+	max INTEGER ::= 1
+	W ::= pp.&T
+
+END
+
+ModuleCheck2324n
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2324 1 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+	max INTEGER ::= 7
+	pp CL ::= { ID 2 TYPE SEQUENCE {
+		g INTEGER (0..max) DEFAULT max } }
+
+END

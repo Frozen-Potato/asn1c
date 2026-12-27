@@ -1,0 +1,21 @@
+
+-- .spec: X.682 10.7; X.683 9.2
+-- A parameterized object set written in place in the constraint of a type
+-- which is defined as a class field type.
+
+ModuleCheck2325
+{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2325 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+	PS{INTEGER:n} CL ::= { {ID n TYPE BOOLEAN}
+		| {ID 9 TYPE INTEGER (0..7)} }
+	Val ::= CL.&T
+	Val2 ::= Val
+
+	W ::= SEQUENCE { id CL.&id({PS{3}}), v Val ({PS{3}}{@id}) }
+	X ::= SEQUENCE { id CL.&id({PS{4}}), v Val2 ({PS{4}}{@id}) }
+
+END

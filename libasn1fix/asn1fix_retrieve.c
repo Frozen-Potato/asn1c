@@ -1,4 +1,5 @@
 #include "asn1fix_internal.h"
+#include "asn1fix_objfield.h"
 
 enum ftt_what {
     FTT_CHECK,  /* Type dereference with cycle diagnostics */
@@ -242,6 +243,9 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
 		return NULL;
 	}
 
+	if(asn1f_is_object_field_value(ref))
+		return asn1f_object_field_value(arg, ref);
+
 	if(ref->comp_count == 1) {
 		/* "M.CL.&f": the class CL of module M (X.681 14.1) */
 		modulename = ref->via_module;
@@ -357,6 +361,13 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
              */
             ref_tc = asn1f_lookup_in_module(ns_el->u.space.module, identifier);
             if(ref_tc) {
+                /* "obj.&Type", not yet replaced */
+                if(asn1f_resolve_object_field_of(arg, ns_el->u.space.module,
+                                                 ref_tc)) {
+                    DISPOSE_OF_MY_NAMESPACE();
+                    errno = EPERM;
+                    return NULL;
+                }
                 /* It is acceptable that we don't use input parameters */
                 if(rhs_pspecs && !ref_tc->lhs_params
                    && !(rhs_pspecs->_mark & TM_PSPECS_INHERITED)) {

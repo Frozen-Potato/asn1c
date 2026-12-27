@@ -1,5 +1,6 @@
 #include "asn1c_internal.h"
 #include "asn1c_lang.h"
+#include "asn1c_C.h"
 #include "asn1c_out.h"
 #include "asn1c_save.h"
 #include "asn1c_ioc.h"
@@ -264,6 +265,199 @@ unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 }
 
 /*
+ * The defined types which components were taken through by
+ * open_type_of_defined_type().
+ */
+static const asn1p_expr_t **open_type_aliases;
+static size_t open_type_alias_count;
+
+int
+asn1c_is_open_type_alias(const asn1p_expr_t *expr) {
+	size_t i;
+	for(i = 0; i < open_type_alias_count; i++)
+		if(open_type_aliases[i] == expr) return 1;
+	return 0;
+}
+
+static void
+open_type_alias_add(asn1p_expr_t *expr) {
+	const asn1p_expr_t **a;
+	if(asn1c_is_open_type_alias(expr)) return;
+	a = realloc(open_type_aliases,
+		    (open_type_alias_count + 1) * sizeof(*a));
+	if(!a) return;
+	open_type_aliases = a;
+	open_type_aliases[open_type_alias_count++] = expr;
+}
+
+/* The reason why the component stays as it was, before it is refused */
+static void
+open_type_two_tags(arg_t *arg, const asn1p_expr_t *m,
+		   const struct asn1p_type_tag_s *outer,
+		   const struct asn1p_type_tag_s *inner) {
+	char first[64];
+
+	/* (asn1p_tag2string() returns the same buffer each time) */
+	asn1p_tag2string(outer, first);
+	WARNING("%s at line %d in %s has two tags around its open type, "
+		"%s and %s (X.680 31.2.7): only one tag is supported",
+		m->Identifier ? m->Identifier : "?", m->_lineno,
+		m->module->source_file_name, first,
+		asn1p_tag2string(inner, NULL));
+}
+
+/*
+ * A component which is selected by a component relation may name its open
+ * type through defined types: Val ::= CL.&Type, `v Val ({S}{@id})`. The type
+ * of Val is the ObjectClassFieldType (X.681 14.2, X.682 10.1), so the
+ * component is generated as `v CL.&Type ({S}{@id})`, with the tag of Val.
+ */
+static void
+open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
+			  int auto_tagged) {
+	asn1c_ioc_table_and_objset_t tao;
+	const struct asn1p_type_tag_s *tag = NULL;
+	int last_mode = 0;	/* of the innermost tag met */
+	asn1p_expr_t *cur = m;
+	asn1p_expr_t *chain[32];
+	asn1p_ref_t *ref;
+	int depth, i;
+
+	if(m->meta_type != AMT_TYPEREF || m->expr_type != A1TC_REFERENCE
+	   || !m->reference || !m->reference->comp_count
+	   || m->reference->components[m->reference->comp_count - 1].name[0]
+		      == '&')
+		return;
+	/* (with no component relation the table is empty) */
+	arg->expr = holder;
+	tao = asn1c_get_ioc_table_open_quiet(arg, m);
+	/* An empty set: the component stays the ANY which it was, unless its
+	 * values are to be kept as received */
+	if(!tao.ioct
+	   || (!tao.ioct->rows && !(tao.ioct->extensible
+				    && (arg->flags & A1C_OPEN_TYPE_UNKNOWN))))
+		return;
+
+	for(depth = 0;; depth++) {
+		const asn1p_ref_t *r = cur->reference;
+		asn1p_expr_t *next;
+		if(depth >= 32) return;
+		next = WITH_MODULE_NAMESPACE(cur->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, cur, r));
+		if(!next || next->lhs_params || next->meta_type != AMT_TYPEREF
+		   || next->expr_type != A1TC_REFERENCE || !next->reference
+		   || !next->reference->comp_count)
+			return;
+		cur = next;
+		chain[depth] = cur;
+		if(cur->tag.tag_class) {
+			/* An IMPLICIT tag replaces the next one (X.680
+			 * 31.2.7). Two which both remain are two wrappers of
+			 * the open type: a component has one tag. */
+			if(!tag) {
+				tag = &cur->tag;
+			} else if(last_mode != TM_IMPLICIT) {
+				open_type_two_tags(arg, m, tag, &cur->tag);
+				return;
+			}
+			last_mode = cur->tag.tag_mode;
+		}
+		r = cur->reference;
+		if(r->components[r->comp_count - 1].name[0] == '&') {
+			if(r->comp_count != 2
+			   || r->components[1].lex_type != RLT_AmpUppercase)
+				return;
+			break;
+		}
+	}
+	/* A written EXPLICIT tag over one of the type would be two. (An
+	 * automatic tag replaces it, X.680 31.2.7.) */
+	if(tag && m->tag.tag_class && m->tag.tag_mode == TM_EXPLICIT
+	   && !auto_tagged) {
+		open_type_two_tags(arg, m, &m->tag, tag);
+		return;
+	}
+
+	ref = asn1p_ref_clone(cur->reference);
+	if(!ref) return;
+	/* CL means what it means in the module which wrote the type */
+	if(!ref->via_module && cur->module != m->module) {
+		ref->via_module = strdup(cur->module->ModuleName);
+		if(!ref->via_module) {
+			asn1p_ref_free(ref);
+			return;
+		}
+	}
+	asn1p_ref_free(m->reference);
+	m->reference = ref;
+	if(tag) {
+		if(!m->tag.tag_class) m->tag = *tag;
+		/* an open type is not implicitly tagged (X.681 14.2 c) */
+		m->tag.tag_mode = TM_EXPLICIT;
+	}
+	for(i = 0; i <= depth; i++)
+		open_type_alias_add(chain[i]);
+}
+
+static void
+open_types_of_defined_types(arg_t *arg, asn1p_expr_t *expr, int depth) {
+	asn1p_expr_t *m;
+	size_t i;
+
+	if(depth >= 64) return;
+	/* a parameterized type: its instances */
+	if(expr->lhs_params && expr->spec_index == -1) {
+		for(i = 0; i < (size_t)expr->specializations.pspecs_count; i++)
+			open_types_of_defined_types(arg,
+				expr->specializations.pspec[i].my_clone,
+				depth + 1);
+		return;
+	}
+	if(expr->expr_type == ASN_CONSTR_SEQUENCE
+	   || expr->expr_type == ASN_CONSTR_SET
+	   || expr->expr_type == ASN_CONSTR_CHOICE) {
+		/* a [[ ]] group is tagged as the type which holds it */
+		int auto_tags = (expr->marker.flags & EM_EXTENSION_GROUP)
+				&& expr->parent_expr
+					? expr->parent_expr->auto_tags_OK
+					: expr->auto_tags_OK;
+		TQ_FOR(m, &(expr->members), next) {
+			asn1p_expr_t *e = m;
+			/* the element of a list in it (X.682 10.10) */
+			if(m->expr_type == ASN_CONSTR_SEQUENCE_OF
+			   || m->expr_type == ASN_CONSTR_SET_OF)
+				e = TQ_FIRST(&m->members);
+			if(e)
+				open_type_of_defined_type(arg, expr, e,
+							  e == m && auto_tags);
+		}
+	}
+	TQ_FOR(m, &(expr->members), next)
+		open_types_of_defined_types(arg, m, depth + 1);
+}
+
+void
+asn1c_open_types_of_defined_types(asn1p_t *asn, enum asn1c_flags flags) {
+	asn1p_module_t *mod;
+	arg_t arg;
+
+	memset(&arg, 0, sizeof(arg));
+	arg.logger_cb = default_logger_cb;
+	arg.flags = flags;
+	arg.asn = asn;
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		asn1p_expr_t *expr;
+		TQ_FOR(expr, &(mod->members), next) {
+			if(asn1f_is_class_assignment(expr)) continue;
+			arg.ns = asn1_namespace_new_from_module(mod, 0);
+			open_types_of_defined_types(&arg, expr, 0);
+			asn1_namespace_free(arg.ns);
+			arg.ns = 0;
+		}
+	}
+}
+
+/*
  * A parameterized type which names a class field (Q{INTEGER:n} ::= CL.&id
  * (0..n)) and has one instance: that instance is made from a copy of the
  * field's type, which is named Q, so whatever names the instance says Q too
@@ -487,6 +681,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	asn1f_mark_unused_standard_types(asn);
 	class_field_instance_names(asn);
 	if(unique_specialization_names(asn)) return -1;
+	asn1c_open_types_of_defined_types(asn, flags);
 
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		asn1p_expr_t *expr;
@@ -591,6 +786,8 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 		 */
 		clashed = 1;
 	}
+
+	asn1c_warn_wide_tags(arg);
 
 	DEBUG("Saving compiled data");
 

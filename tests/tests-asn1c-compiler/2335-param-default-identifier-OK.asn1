@@ -1,0 +1,57 @@
+
+-- OK: Everything is fine
+
+-- A dummy reference does not hide an identifier of a NamedNumberList,
+-- Enumeration or NamedBitList (X.683 8.4 NOTE): where the type written for
+-- a DEFAULT has that identifier, the name means it (X.680 19.12, 20.11).
+-- Elsewhere it means the actual parameter.
+
+ModuleParamDefaultIdentifier
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2335 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	En ::= ENUMERATED { m, n }
+	En2 ::= En
+	I ::= INTEGER { n(3) }
+	J ::= I (0..10)
+	CL ::= CLASS { &en ENUMERATED { m, n } } WITH SYNTAX { E &en }
+
+	P{T, INTEGER:n} ::= SEQUENCE {
+		a	ENUMERATED { n, m } DEFAULT n,
+		b	INTEGER { n(3), m(4) } DEFAULT n,
+		c	BIT STRING { x(0), n(2) } DEFAULT { n },
+		d	En2 DEFAULT n,
+		e	INTEGER DEFAULT n,
+		f	INTEGER { x(1) } DEFAULT n,
+		g	SEQUENCE { e En, i INTEGER } DEFAULT { e n, i n },
+		h	CHOICE { x En, y INTEGER } DEFAULT x : n,
+		i	CHOICE { x En, y INTEGER } DEFAULT y : n,
+		j	CL.&en DEFAULT n,
+		-- the identifier of a type named through a subtype
+		k	J DEFAULT n,
+		-- the constraint of a type with the identifier: n is 3;
+		-- a size is a plain INTEGER: n is the actual, 7
+		l	INTEGER { n(3) } (0..n) OPTIONAL,
+		o	BIT STRING (SIZE(n)) OPTIONAL
+	}
+
+	-- the governor of the DEFAULT is the actual parameter of T
+	Q{T, INTEGER:n} ::= SEQUENCE {
+		e	T DEFAULT n
+	}
+
+	-- a named number which takes its value from the dummy of its own name
+	R{INTEGER:n} ::= SEQUENCE {
+		a	INTEGER { n(n) } DEFAULT n
+	}
+
+	S ::= P{BOOLEAN, 7}
+	Q1 ::= Q{En, 7}
+	Q2 ::= Q{ENUMERATED { p, n }, 7}
+	Q3 ::= Q{INTEGER { n(4) }, 9}
+	Q4 ::= Q{INTEGER, 9}
+	R1 ::= R{5}
+
+END

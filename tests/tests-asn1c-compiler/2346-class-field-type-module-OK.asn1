@@ -1,0 +1,35 @@
+
+-- OK: Everything is fine
+
+-- The type of a value field of a class is the type which the module of the
+-- class means by that name, in the table of an object set of another module
+-- as well (X.681 9.5).
+
+ModuleFieldTypeUser2346 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS o, PS{}, CL FROM ModuleFieldTypeOwner2346;
+
+	Id ::= INTEGER (0..18446744073709551615)
+	En ::= ENUMERATED { n, q, m }
+
+	Os CL ::= { o | PS{7} | { ID 3 E m V 2 TYPE NULL } }
+	S ::= SEQUENCE {
+		a	CL.&id({Os}),
+		b	CL.&en({Os}{@a}),
+		v	CL.&vv({Os}{@a}),
+		e	CL.&T({Os}{@a})
+	}
+
+END
+
+ModuleFieldTypeOwner2346 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Id ::= INTEGER (0..7)
+	En ::= ENUMERATED { m, n }
+	CL ::= CLASS { &id Id UNIQUE, &en En, &vv Id, &T }
+		WITH SYNTAX { ID &id E &en V &vv TYPE &T }
+	o CL ::= { ID 1 E n V 1 TYPE BOOLEAN }
+	PS{INTEGER:k} CL ::= { { ID k E n V 3 TYPE OCTET STRING } }
+
+END

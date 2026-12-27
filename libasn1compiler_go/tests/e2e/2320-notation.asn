@@ -1,0 +1,25 @@
+-- KNOWN-ISSUES rows 824, 826, 835: a parameterized object set written in
+-- place in a table constraint (X.682 10.3, 10.7), an extensible object set
+-- as actual parameter (X.681 12.3), TypeFromObject (X.681 15).
+Mod2320v DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL2320 ::= CLASS { &id INTEGER UNIQUE, &v INTEGER DEFAULT 3, &Type }
+		WITH SYNTAX { ID &id [V &v] TYPE &Type }
+
+	PS2320{INTEGER:k} CL2320 ::= { {ID k TYPE BOOLEAN}
+		| {ID 2 TYPE INTEGER (0..255)} }
+	Pt2320 ::= SEQUENCE { id CL2320.&id({PS2320{1}}),
+		v CL2320.&Type({PS2320{1}}{@id}) }
+
+	Mine2320 ::= INTEGER (0..7)
+	S2320 CL2320 ::= { {ID 5 TYPE NULL} }
+	P2320{CL2320:R} ::= SEQUENCE { id CL2320.&id({R}),
+		v CL2320.&Type({R}{@id}) }
+	PP2320{CL2320:R} ::= SEQUENCE { s P2320{{R}} }
+	Ext2320 ::= PP2320{{ {ID 1 TYPE Mine2320} | S2320, ... }}
+
+	obj2320 CL2320 ::= { ID 1 V 5 TYPE INTEGER (0..7) }
+	From2320 ::= SEQUENCE { a obj2320.&Type, b INTEGER (0..obj2320.&v),
+		c INTEGER DEFAULT obj2320.&v }
+
+END

@@ -1,0 +1,40 @@
+
+-- OK: Everything is fine
+
+-- isoIdentifiedOrganization.org.dod.internet.private.enterprise
+-- .spelio.software.asn1c.test
+-- (1.3.6.1.4.1.9363.1.5.1.2306)
+
+-- A component relation on a component of a defined type of a type field
+-- (KNOWN-ISSUES row 831). ModuleDefOpen does not import the class.
+
+ModuleDefOpen DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS DOpenSet, DOpenVal, DOpenIdt FROM ModuleDefOpenDef;
+
+DOpenOne ::= SEQUENCE {
+	id	DOpenIdt ({DOpenSet}),
+	v	DOpenVal ({DOpenSet}{@id}) OPTIONAL
+}
+
+DOpenTag ::= SEQUENCE {
+	v	[5] DOpenVal ({DOpenSet}{@id}),
+	id	DOpenIdt ({DOpenSet})
+}
+
+DOpenList ::= SEQUENCE {
+	id	DOpenIdt ({DOpenSet}),
+	l	SEQUENCE OF DOpenVal ({DOpenSet}{@id})
+}
+
+END
+
+ModuleDefOpenDef DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+DOPEN ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+DOpenSet DOPEN ::= { {1 BOOLEAN} | {2 IA5String} | {3 DOpenSeq}, ... }
+DOpenSeq ::= SEQUENCE { a INTEGER }
+DOpenVal ::= DOpenVal2
+DOpenVal2 ::= DOPEN.&Type
+DOpenIdt ::= DOPEN.&id
+END

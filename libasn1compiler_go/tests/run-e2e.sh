@@ -110,7 +110,7 @@ run_one() {
             2095-default-ref-in-object.asn \
             2235-written-in-object.asn 2236-shared-actual-name.asn 2237-named-open-instance.asn \
             2262-class-field-two-modules.asn 2295-defined-id.asn 2296-defined-inner.asn \
-            2299-alt-names.asn 2300-id-instance.asn 2301-defined-crit.asn
+            2299-alt-names.asn 2300-id-instance.asn 2301-defined-crit.asn 2320-notation.asn
     ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: asn1c failed" >&2; return 1; }
 
 
@@ -192,6 +192,7 @@ run_one() {
        "$here/e2e/2299_alt_names_test.go" \
        "$here/e2e/2300_id_instance_test.go" \
        "$here/e2e/2301_defined_crit_test.go" \
+       "$here/e2e/2320_notation_test.go" \
        "$work/go/"
     # The BMPString / UniversalString helpers are unexported: their test lives
     # in the generated strs package.
@@ -202,6 +203,7 @@ run_one() {
            "$here/e2e/jernullmember_test.go" "$here/e2e/jernametextforms_test.go" \
            "$here/e2e/jerobjectopen_test.go" "$here/e2e/enumkeyopen_jer_test.go" \
            "$here/e2e/outerkeyopen_test.go" "$work/go/"
+        cp "$here/e2e/2320_notation_jer_test.go" "$work/go/"
         cp "$here/e2e/843_home_jer_test.go" "$here/e2e/804_defined_time_jer_test.go" "$here/e2e/880_list_import_jer_test.go" "$here/e2e/885_header_ring_jer_test.go" "$work/go/"
         cp "$here/e2e/1290_parts_jer_test.go" "$here/e2e/1330_contained_jer_test.go" "$here/e2e/1385_open_cycle_jer_test.go" "$work/go/"
         cp "$here/e2e/800_time_jer_test.go" "$here/e2e/jer_test.go" "$here/e2e/jer_faults_test.go" \
@@ -1521,6 +1523,54 @@ run_go_small_shapes() {
     ) || { echo "run-e2e: gosmall: go test failed" >&2; return 1; }
 }
 
+run_xml_names() {
+    work="$tmp/xn-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 2305-xmlnames (XER names of types named XML...) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2305-xmlnames.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: xmlnames: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2305_xml_names_test.go" "$work/go/modulexmltagnames/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: xmlnames: go test failed" >&2; return 1; }
+}
+
+run_defopen() {
+    work="$tmp/do-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 2306-defopen (component relation on a defined type of a type field, two modules) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2306-defopen.asn 2306-defopen-def.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: defopen: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2306_defopen_test.go" "$work/go/moduledefopen/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: defopen: go test failed" >&2; return 1; }
+}
+
 run_pcycle() {
     work="$tmp/pc-go"
     mkdir -p "$work/c"
@@ -1708,6 +1758,8 @@ run_flat_names
 run_pcycle
 run_open_type_modules
 run_go_small_shapes
+run_xml_names
+run_defopen
 run_many_refs_rec
 run_jer_clash
 run_uper_clash

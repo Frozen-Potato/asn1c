@@ -64,8 +64,11 @@ main() {
 		"<M><id>5</id><v><I>1</I></v></M>");
 	xml(&asn_DEF_M, "<M><id>5</id><v><I_2>1</I_2></v></M>",
 		"<M><id>5</id><v><I>1</I></v></M>");
+	/* X.680 14.2: a LOW LINE before "XML"; the form without it is read */
 	xml(&asn_DEF_M, "<M><id>6</id><v><XMLthing>1</XMLthing></v></M>",
-		"<M><id>6</id><v><XMLthing>1</XMLthing></v></M>");
+		"<M><id>6</id><v><_XMLthing>1</_XMLthing></v></M>");
+	xml(&asn_DEF_M, "<M><id>6</id><v><_XMLthing>1</_XMLthing></v></M>",
+		"<M><id>6</id><v><_XMLthing>1</_XMLthing></v></M>");
 	xml(&asn_DEF_M, "<M><id>7</id><v><Far><k>1</k></Far></v></M>",
 		"<M><id>7</id><v><Far><k>1</k></Far></v></M>");
 	xml(&asn_DEF_M, "<M><id>8</id><v><Far><k>1</k></Far></v></M>",

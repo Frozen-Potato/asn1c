@@ -1,0 +1,40 @@
+
+-- OK: Everything is fine
+
+-- In the objects of a parameterized object set, a setting which is an
+-- identifier of the type of its field is not the dummy of that name
+-- (X.680 19.12, 20.11; X.683 8.4 NOTE).
+
+ModuleParamObjectSetIdentifier
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2342 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	En ::= ENUMERATED { m, n }
+	I ::= INTEGER { n(3) }
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &en En, &i I, &p INTEGER, &T }
+		WITH SYNTAX { ID &id E &en I &i P &p TYPE &T }
+	DL ::= CLASS { &id INTEGER UNIQUE, &en En, &T }
+
+	PS{INTEGER:n} CL ::= { { ID n E n I n P n TYPE BOOLEAN } }
+	PT{INTEGER:n} DL ::= { { &id n, &en n, &T BOOLEAN } }
+
+	Os CL ::= { PS{7} }
+	Ot DL ::= { PT{8} }
+
+	S ::= SEQUENCE {
+		a	CL.&id({Os}),
+		b	CL.&en({Os}{@a}),
+		c	CL.&i({Os}{@a}),
+		d	CL.&p({Os}{@a}),
+		e	CL.&T({Os}{@a})
+	}
+	T ::= SEQUENCE {
+		a	DL.&id({Ot}),
+		b	DL.&en({Ot}{@a}),
+		c	DL.&T({Ot}{@a})
+	}
+
+END

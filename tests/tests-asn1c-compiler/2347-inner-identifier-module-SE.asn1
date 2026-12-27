@@ -1,0 +1,24 @@
+
+-- SE: Semantic error
+
+-- n is the identifier of the component's type (3), not the number which a
+-- type of the same name has here (1): the range 3..2 has no values
+-- (X.680 19.12, 51.4).
+
+ModuleInnerEmptyUser2347 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+	IMPORTS B FROM ModuleInnerEmptyOwner2347;
+
+	I ::= INTEGER { n(1) }
+
+	A ::= B (WITH COMPONENTS { ..., e (n..2) })
+
+END
+
+ModuleInnerEmptyOwner2347 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	I ::= INTEGER { n(3) }
+	B ::= SEQUENCE { e I, x INTEGER }
+
+END
