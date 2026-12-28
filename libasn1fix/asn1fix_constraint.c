@@ -1056,12 +1056,6 @@ constraint_pullup(arg_t *arg) {
 	return 0;
 }
 
-/*
- * Inside WITH COMPONENTS of EXTERNAL, EMBEDDED PDV or CHARACTER STRING, where
- * the runtime checks the identification a predefined type fixes.
- */
-static int in_assoc_type;
-
 static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
 		asn1p_expr_type_e etype,
 		enum asn1p_constraint_type_e effective);
@@ -2275,11 +2269,9 @@ inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 			 */
 			asn1p_constraint_t *copy = asn1p_constraint_clone(ct);
 			assert(copy);
-			in_assoc_type++;
 			ret = inner_apply(arg, comp,
 					  assoc_terminal(arg, terminal),
 					  copy, report);
-			in_assoc_type--;
 			asn1p_constraint_free(copy);
 			return ret;
 		}
