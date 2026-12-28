@@ -48,12 +48,12 @@ B ::= SEQUENCE {
 }
 
 C ::= SEQUENCE {
-    i	 [0] IMPLICIT M1412b.CL.&id ({ObjectSet-23-1})
+    i	 [0] IMPLICIT M1412b.CL.&id ({M1412b . SS |  M1412b.SS})
 }
 
 ob M1412b.CL ::= { &id "z", &T NULL }
 
-SB M1412b.CL ::= {({ &id "a", &T BOOLEAN } | { &id "b", &T OCTET STRING }) | { &id "z", &T NULL }}
+SB M1412b.CL ::= { M1412b.SS | { &id "z", &T NULL }}
 
 D ::= SEQUENCE {
     i	 [0] IMPLICIT M1412b.CL.&id ({SB}),
@@ -72,7 +72,5 @@ K ::= CLASS {
     &i	 M1412b.CL.&id,
     &Set	 M1412b.CL
 }
-
-ObjectSet-23-1 M1412b.CL ::= {({ &id "a", &T BOOLEAN } | { &id "b", &T OCTET STRING }) | ({ &id "a", &T BOOLEAN } | { &id "b", &T OCTET STRING })}
 
 END

@@ -72,9 +72,9 @@ Hold ::= SEQUENCE {
         t(0),    
         s(1)
     },
-    x	 [3] IMPLICIT X DEFAULT 1,
-    f	 [4] IMPLICIT Fn DEFAULT 3,
-    g	 [5] IMPLICIT Ex DEFAULT 2,
+    x	 [3] IMPLICIT X DEFAULT t,
+    f	 [4] IMPLICIT Fn DEFAULT free,
+    g	 [5] IMPLICIT Ex DEFAULT t,
     n	 [6] IMPLICIT Ints DEFAULT 1,
     p	 [7] EXPLICIT Pick OPTIONAL
 }

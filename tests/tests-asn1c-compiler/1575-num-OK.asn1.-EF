@@ -29,10 +29,10 @@ Color ::= ENUMERATED {
     silver(6)
 }
 
-Only ::= Color (1)
+Only ::= Color (green)
 
 Box ::= SEQUENCE {
-    shade	 [0] IMPLICIT Color DEFAULT 1
+    shade	 [0] IMPLICIT Color DEFAULT green
 }
 
 END

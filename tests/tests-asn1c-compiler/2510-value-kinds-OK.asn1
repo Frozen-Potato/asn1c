@@ -1,0 +1,45 @@
+
+-- A single value of a constraint is written in the value notation of its
+-- type (X.680 51.2.1, 51.2.2), here and inside WITH COMPONENTS (51.8).
+
+ModuleValueKinds
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2510 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	iv INTEGER ::= 5
+	a BOOLEAN ::= TRUE
+	E ::= ENUMERATED { a, b }
+	ev E ::= b
+
+	T1 ::= BOOLEAN (TRUE)
+	T2 ::= INTEGER { one(1) } (one | iv | 7..9)
+	T3 ::= E (a | ev)
+	T4 ::= REAL (5 | 1.5 | PLUS-INFINITY | { mantissa 1, base 2, exponent 3 })
+	T5 ::= NULL (NULL)
+	T6 ::= UTF8String ({ 0, 0, 0, 65 } | "b")
+	T7 ::= IA5String ({ 4, 1 } | "c")
+	T8 ::= BIT STRING { x(0) } ({ x } | '0A'H | {})
+	T9 ::= OCTET STRING ('0101'B | 'AB'H)
+	T10 ::= OBJECT IDENTIFIER ({ 1 2 3 })
+	T11 ::= CHOICE { x INTEGER, y BOOLEAN } (x : 1)
+	T12 ::= SEQUENCE { m INTEGER } ({ m 1 })
+	T13 ::= SEQUENCE { e E, r REAL, s OBJECT IDENTIFIER }
+		(WITH COMPONENTS { ..., e (a), r (5), s ({ 1 3 }) })
+	T14 ::= UTCTime ("250101000000Z")
+
+	-- A component with PRESENT in a type which may be left out
+	B ::= SEQUENCE { a INTEGER OPTIONAL, b BOOLEAN }
+		(WITH COMPONENTS { ..., a ABSENT })
+	T15 ::= SEQUENCE { p B OPTIONAL }
+		(WITH COMPONENTS { ..., p (WITH COMPONENTS { ..., a PRESENT }) })
+
+	-- A value set taken from an object whose field type is an ENUMERATED
+	-- with numbers (X.681 15)
+	En ::= ENUMERATED { u(0), v(1) }
+	CLe ::= CLASS { &id INTEGER UNIQUE, &Set En }
+	oe CLe ::= { &id 1, &Set { v } }
+	Only ::= En (oe.&Set)
+
+END

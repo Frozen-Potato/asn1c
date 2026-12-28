@@ -2190,6 +2190,23 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 			   || dummy_gets_automatic_tag(expr_to_resolve))
 				nex->_mark |= TM_TYPE_DUMMY;
 		}
+		/* "a < X": the selection is made from the actual (X.683 9.8) */
+		if(expr_to_resolve->selection) {
+			char *old = nex->selection;
+			size_t n = strlen(expr_to_resolve->selection)
+				+ (old ? strlen(old) + 1 : 0) + 1;
+			nex->selection = malloc(n);
+			if(!nex->selection) {
+				free(old);
+				asn1p_expr_free(nex);
+				errno = ENOMEM;
+				return NULL;
+			}
+			snprintf(nex->selection, n, "%s%s%s",
+				expr_to_resolve->selection,
+				old ? " " : "", old ? old : "");
+			free(old);
+		}
 		free(nex->Identifier);
 		nex->Identifier = expr_to_resolve->Identifier
 			? strdup(expr_to_resolve->Identifier) : 0;

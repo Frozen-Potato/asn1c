@@ -18,13 +18,9 @@ Named ::= SEQUENCE {
 }
 
 Inline ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-19-1}),
-    v	 [1] EXPLICIT CL.&Type ({ObjectSet-19-2})
+    id	 [0] IMPLICIT CL.&id ({PSet { 1}}),
+    v	 [1] EXPLICIT CL.&Type ({PSet { 1}})
 }
-
-ObjectSet-19-1 CL ::= {PSet { 1}}
-
-ObjectSet-19-2 CL ::= {PSet { 1}}
 
 END
 

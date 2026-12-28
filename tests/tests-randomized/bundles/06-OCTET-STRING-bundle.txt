@@ -1,6 +1,6 @@
 -- Test encoding/decoding/transcoding of a primitive byte string type
 T ::= OCTET STRING
-T ::= OCTET STRING ("Value Constraint")
+T ::= OCTET STRING ('56616C756520436F6E73747261696E74'H)  -- "Value Constraint"
 T ::= OCTET STRING (SIZE(0))
 T ::= OCTET STRING (SIZE(0,...))
 T ::= OCTET STRING (SIZE(1))

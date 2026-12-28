@@ -4,6 +4,9 @@
 /*
  * Resolve referenced values inside constraints.
  */
+/* Is `v` written as the values of `etype` can be (arg->expr has the type) */
+int asn1f_value_of_kind(arg_t *arg, asn1p_expr_type_e etype,
+	const asn1p_value_t *v);
 int asn1constraint_resolve(
     arg_t *arg, asn1p_constraint_t *ct,
     asn1p_expr_type_e topmost_parent_expression_type,

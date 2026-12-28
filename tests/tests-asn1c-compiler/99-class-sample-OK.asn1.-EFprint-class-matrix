@@ -9,7 +9,7 @@ SAMPLE-CLASS ::= CLASS {
             request(0),        
             response(1),        
             status(2)
-        } DEFAULT 0,
+        } DEFAULT request,
     &Type	 OPTIONAL
 } WITH SYNTAX { [TYPE &Type] [WITH CODE &code] IDENTIFIED BY &id }
 

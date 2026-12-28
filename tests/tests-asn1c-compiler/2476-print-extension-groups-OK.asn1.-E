@@ -43,9 +43,13 @@ C ::= SET {
 D ::= CHOICE {
     a	 BOOLEAN,
     ...,
-    b	 NULL,
-    c	 INTEGER,
-    d	 IA5String
+    [[
+        b	 NULL,
+        c	 INTEGER
+    ]],
+    [[
+        d	 IA5String
+    ]]
 }
 
 E ::= SEQUENCE {
@@ -83,7 +87,7 @@ G ::= SEQUENCE OF SEQUENCE {
         ]]
     }
 
-S CL ::= {pt{ SEQUENCE{a BOOLEAN,...,[[ b [2] NULL]]}, 1} | pt{ SET{a BOOLEAN,...,[[ b NULL,c INTEGER OPTIONAL]]}, 2} | pt{ CHOICE{a BOOLEAN,...,b NULL}, 3} | pt{ SEQUENCE{a BOOLEAN,...,[[ 2: b NULL]]}, 4}}
+S CL ::= {pt{ SEQUENCE{a BOOLEAN,...,[[ b [2] NULL ]]}, 1} | pt{ SET{a BOOLEAN,...,[[ b NULL,c INTEGER OPTIONAL ]]}, 2} | pt{ CHOICE{a BOOLEAN,...,[[ b NULL ]]}, 3} | pt{ SEQUENCE{a BOOLEAN,...,[[ 2: b NULL ]]}, 4}}
 
 H ::= SEQUENCE {
     id	 CL.&id ({S}),

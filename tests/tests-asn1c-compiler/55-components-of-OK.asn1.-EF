@@ -11,9 +11,10 @@ OneType ::= SEQUENCE {
         beta	 [1] IMPLICIT INTEGER,    
         ...
     },
-    one-4	 INTEGER,
     ...,
-    ignored-in-SecondType	 BOOLEAN
+    ignored-in-SecondType	 BOOLEAN,
+    ...,
+    one-4	 INTEGER
 }
 
 SecondType ::= SEQUENCE {

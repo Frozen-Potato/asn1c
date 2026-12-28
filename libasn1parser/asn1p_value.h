@@ -106,6 +106,12 @@ typedef struct asn1p_value_s {
 	 * syntactic significance); -E prints this one.
 	 */
 	char *source_text;
+
+	/*
+	 * ATV_INTEGER made from the name of an enumerator (X.680 20.8): -E
+	 * prints the name, a number is not a value of the ENUMERATED type.
+	 */
+	char *enum_name;
 } asn1p_value_t;
 
 /*

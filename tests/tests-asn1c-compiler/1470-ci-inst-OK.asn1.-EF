@@ -39,7 +39,7 @@ CL ::= CLASS {
     &c	 Pick{ OCTET STRING},
     &l	 Lst{ INTEGER},
     &s	 Sol{ BOOLEAN},
-    &e	 Ens{            ?	 NULL},
+    &e	 Ens{	 NULL},
     &r	 Rng{9},
     &t	 Two{ INTEGER,  BOOLEAN},
     &z	 Rng2{ BOOLEAN, 5}

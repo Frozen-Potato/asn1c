@@ -254,6 +254,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLCOPY(defaults_of);
 	CLCOPY(_type_unique_index);
 	CLCOPY(ext_version);
+	CLCOPY(choice_group);
 	CLCOPY(value_field);
 
 	clone->data = 0;	/* Do not clone this */
@@ -263,6 +264,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	 * Clone complex fields.
 	 */
 	CLCLONE(Identifier, strdup);
+	CLCLONE(selection, strdup);
 	CLCLONE(reference, asn1p_ref_clone);
 	CLVRCLONE(constraints, asn1p_constraint_clone_with_resolver);
 	CLVRCLONE(combined_constraints, asn1p_constraint_clone_with_resolver);
@@ -468,6 +470,7 @@ asn1p_expr_free(asn1p_expr_t *expr) {
 		}
 
 		free(expr->Identifier);
+		free(expr->selection);
         asn1p_jer_clear(&expr->jer_prefix);
         free(expr->jer_name);
         for(size_t i = 0; i < expr->jer_text_count; i++) free(expr->jer_text_names[i]);

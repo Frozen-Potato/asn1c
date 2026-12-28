@@ -902,19 +902,25 @@ struct sov_values {
 };
 
 /* The terminal type of a fixed type value or value set field, or 0. */
-static asn1p_expr_type_e
-field_type(arg_t *arg, const asn1p_expr_t *cls, asn1p_expr_t *field) {
+static asn1p_expr_t *
+field_terminal(arg_t *arg, const asn1p_expr_t *cls, asn1p_expr_t *field) {
 	asn1p_expr_t *type = TQ_FIRST(&field->members);
 	asn1p_expr_t *term;
 	arg_t other = *arg;
 
-	if(!type) return A1TC_INVALID;
+	if(!type) return NULL;
 	other.mod = cls->module;
 	other.ns = asn1_namespace_new_from_module(cls->module, 0);
 	other.expr = type;
 	term = type->expr_type == A1TC_REFERENCE
 		? asn1f_find_terminal_type(&other, type) : type;
 	asn1_namespace_free(other.ns);
+	return term;
+}
+
+static asn1p_expr_type_e
+field_type(arg_t *arg, const asn1p_expr_t *cls, asn1p_expr_t *field) {
+	asn1p_expr_t *term = field_terminal(arg, cls, field);
 	return term ? term->expr_type : A1TC_INVALID;
 }
 
@@ -982,6 +988,22 @@ add_element(arg_t *arg, struct sov_values *v, asn1p_constraint_t *node,
 	other.expr->Identifier = strdup(v->field->Identifier);
 	other.expr->meta_type = AMT_TYPE;
 	other.expr->expr_type = etype;
+	/*
+	 * A value may be an enumerator or a named number of the field's type
+	 * (X.680 19.9, 20.8), which are looked up in it.
+	 */
+	{
+		asn1p_expr_t *term = field_terminal(arg, v->cls, v->field), *m;
+		if(term && term->expr_type == etype) {
+			TQ_FOR(m, &(term->members), next) {
+				asn1p_expr_t *copy;
+				if(m->expr_type != A1TC_UNIVERVAL) continue;
+				copy = asn1p_expr_clone(m, 0);
+				if(!copy) return -1;
+				asn1p_expr_add(other.expr, copy);
+			}
+		}
+	}
 	/* "{ S2.&v }" as a setting */
 	ret = expand_constraint(&other, node, etype);
 	if(!ret) ret = asn1constraint_resolve(&other, node, etype, 0);

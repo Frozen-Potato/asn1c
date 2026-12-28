@@ -10,6 +10,8 @@ enum asn1print_flags {
 	APF_PRINT_XML_DTD	= 0x04,	/* Generate XML DTD */
 	APF_PRINT_CONSTRAINTS	= 0x08,	/* Explain constraints */
 	APF_PRINT_CLASS_MATRIX	= 0x10,	/* Dump class matrix */
+	/* 0x20 is APF_DIAGNOSTIC (asn1print.c) */
+	APF_EXPANDED		= 0x40,	/* The values, not a subtype's name */
 };
 
 /*

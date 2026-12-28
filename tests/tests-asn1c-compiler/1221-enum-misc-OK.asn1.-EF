@@ -88,7 +88,7 @@ S ::= SEQUENCE {
         ...,    
         w(2)
     },
-    z	 [2] IMPLICIT M2 DEFAULT 2,
+    z	 [2] IMPLICIT M2 DEFAULT c,
     l	 [3] IMPLICIT SEQUENCE OF ENUMERATED {
             s(2),        
             t(0)

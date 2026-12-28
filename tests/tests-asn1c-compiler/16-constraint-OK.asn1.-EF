@@ -7,9 +7,9 @@ IMPORTS
 	Type1
     FROM ModuleTestConstraint2;
 
-Type0 ::= IA5String (((SIZE(1..10)) (FROM("a".."z" | "#"))))
+Type0 ::= IA5String ( Type6)
 
-Type6 ::= IA5String ((SIZE(1..10)) (FROM("a".."z" | "#")))
+Type6 ::= IA5String ( Type1)
 
 END
 

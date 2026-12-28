@@ -137,6 +137,13 @@ typedef struct asn1p_expr_s {
 	char *Identifier;
 
 	/*
+	 * SelectionType (X.680 30): the identifiers of "a < b < Type", spaces
+	 * between them; the other fields are those of Type, until the fixer
+	 * puts the type of the alternative in their place.
+	 */
+	char *selection;
+
+	/*
 	 * Meta type of the expression (type, value, value set, etc).
 	 */
 	asn1p_expr_meta_e meta_type;
@@ -212,6 +219,9 @@ typedef struct asn1p_expr_s {
 	 * (X.680 25.1), or -1 without one. Of an alternative of a numbered
 	 * group of a CHOICE: that number. Else 0. */
 	asn1c_integer_t ext_version;
+	/* An alternative of a [[ ]] group of a CHOICE: 1 the first of the
+	 * group, 2 a following one; else 0. For -E (X.680 29.1). */
+	int choice_group;
 	/* The number of "..." among the members, counted by asn1p_expr_add() */
 	unsigned ext_markers;
 	/* Tells this expression from every other one ever made, also from one
@@ -359,9 +369,14 @@ typedef struct asn1p_expr_s {
 	  , TM_AUTOTAG_EXPLICIT = (1<<19) /* An EXPLICIT tag which automatic
 				    * tagging itself chose (X.680 31.2.7):
 				    * not one of a written tag */
+	  , TM_SELECTED = (1<<21) /* The type of a selected alternative
+		* (X.680 30): its tag is not one written here */
 	  , TM_MADE_ACTUAL = (1<<20) /* Set by asn1fix: an assignment made
 				    * of an actual parameter, appended to its
 				    * module, which may have been fixed */
+	  , TM_HOISTED_SET = (1<<21) /* Set by asn1fix: an object set made
+				    * of one written in place, which -E
+				    * prints in its place (X.682 10.3) */
 	} _mark;
 
 	/*

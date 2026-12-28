@@ -15,7 +15,7 @@ ExtensibleDate ::= DATE ("1985-04-12",...)
 
 RangeDate ::= DATE ("1985-01-01".."1985-12-31")
 
-ContainedDate ::= DATE (("1985-01-01".."1985-12-31"))
+ContainedDate ::= DATE ( RangeDate)
 
 FixedInterval ::= DURATION ("P1Y6M")
 

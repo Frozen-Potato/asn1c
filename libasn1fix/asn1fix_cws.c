@@ -3515,6 +3515,9 @@ _asn1f_value_from_list(arg_t *arg, asn1p_expr_t *expr,
            && m->value->type == ATV_INTEGER && strcmp(m->Identifier, id) == 0) {
             asn1p_value_t *nv = asn1p_value_fromint(m->value->value.v_integer);
             if(nv) {
+                /* -E prints the name (X.680 20.8) */
+                if(type->expr_type == ASN_BASIC_ENUMERATED)
+                    nv->enum_name = strdup(m->Identifier);
                 asn1p_value_free(expr->value);
                 expr->value = nv;
             }
@@ -4191,6 +4194,8 @@ _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr) {
 	}
 	/* "obj.&T" as a component's type */
 	ret = asn1f_recurse_expr(arg, asn1f_fix_object_field_type);
+	RET2RVAL(ret, rvalue);
+	ret = asn1f_recurse_expr(arg, asn1f_fix_selection);
 	RET2RVAL(ret, rvalue);
 	ret = asn1f_recurse_expr(arg, _cell_fix_simple);
 	RET2RVAL(ret, rvalue);
@@ -7103,6 +7108,7 @@ _asn1f_hoist_text(arg_t *arg, asn1p_expr_t *expr, const char *intext,
         if(!m) break;
     } while(1);
     set->Identifier = name;
+    set->_mark |= TM_HOISTED_SET;
     asn1p_delete(asn);
     asn1p_module_member_add(arg->mod, set);
     if(notation) {
@@ -7179,6 +7185,15 @@ _asn1f_hoist_one(arg_t *arg, asn1p_expr_t *expr, asn1p_constraint_t *ct,
     ref_ct = asn1p_constraint_new(el->_lineno, arg->mod);
     ref_ct->type = ACT_EL_VALUE;
     ref_ct->value = asn1p_value_fromref(sref, 0);
+    /* -E prints the set where it was written, without the scanner's mark */
+    if(len > sizeof("{ --OBJSET-- }") - 1) {
+        const size_t skip = sizeof("{ --OBJSET-- ") - 1;
+        ref_ct->written = asn1p_value_frombuf(
+            (char *)el->value->value.string.buf + skip,
+            (int)(len - skip - 1), 1);
+        if(!ref_ct->written) return -1;
+        ref_ct->written->type = ATV_UNPARSED;
+    }
     if(ct->type == ACT_CA_CRC && at == 0) {
         /* "({P{a}}{@id})": the set of a component relation constraint */
         crc = ref_ct;

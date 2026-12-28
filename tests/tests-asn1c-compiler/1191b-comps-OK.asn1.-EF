@@ -55,9 +55,10 @@ v8 B1191 ::= { x 1, y 2, z 3, u 5 }
 
 R1191 ::= SEQUENCE {
     r	 [0] IMPLICIT INTEGER,
-    r2	 [1] IMPLICIT INTEGER,
     ...,
-    e	 [2] IMPLICIT INTEGER
+    e	 [2] IMPLICIT INTEGER,
+    ...,
+    r2	 [1] IMPLICIT INTEGER
 }
 
 v9 R1191 ::= { r 1, r2 3 }

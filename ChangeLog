@@ -847,6 +847,35 @@
       ("FROM M id", "FROM M Mod.id", X.680 13.1, 13.9), WITH SUCCESSORS and
       WITH DESCENDANTS (13.16 f) and "value{}" among the symbols (X.683 9.1)
       (KNOWN-ISSUES row 939). Test: check-2502.
+    * Changed: asn1fix: a value of the wrong kind in a constraint is refused,
+      written directly or inside WITH COMPONENTS (BOOLEAN (5), OBJECT
+      IDENTIFIER (5); X.680 51.2.1, 51.2.2; KNOWN-ISSUES rows 610 and 691).
+      Test: check-2510.sh.
+    * Changed: asn1fix: a presence constraint through WITH COMPONENTS of an
+      outer type which contradicts that of the component's own type leaves no
+      value and is refused (X.680 49.7; KNOWN-ISSUES row 609).
+      Test: check-2510.sh.
+    * Fixed: C: asn_random_fill() takes a listed single value which passes
+      the constraint check, also with EXCEPT, an intersection or SIZE, for
+      restricted character strings and for separate INTEGER values
+      (KNOWN-ISSUES row 936). Test: check-2512.
+    * Fixed: asn1fix: a value set taken from an object for an ENUMERATED, or
+      an INTEGER with named numbers, no longer stops asn1c (X.681 15;
+      KNOWN-ISSUES row 942). Test: check-2513.
+    * Changed: asn1fix: a DEFAULT or a value assignment of the wrong kind is
+      refused (X.680 25.12, 16.2; KNOWN-ISSUES row 945). Test: check-2510.sh.
+    * Changed: asn1fix: a value of the wrong kind is refused also in instances
+      of parameterized definitions and in types written in object settings
+      (KNOWN-ISSUES row 944).
+    * Added: selection types, `x < Type`, C and Go (X.680 30; KNOWN-ISSUES
+      row 946). Tests: check-2513.sh, check-2513.
+    * Fixed: asn1c -E -F writes enumerators by name, contained subtypes and
+      value sets in constraints as written (X.680 20.8, 51.3), object sets
+      written in place where they were written (X.682 10.3), no automatic
+      tags for a type without root components (X.680 25.3, 25.7), the
+      components in their written order (25.20), and asn1c -E writes [[ ]]
+      groups of a CHOICE (29.1) and ANY DEFINED BY, so that its output is read again
+      (KNOWN-ISSUES rows 707, 864, 869, 938). Test: check-2520.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

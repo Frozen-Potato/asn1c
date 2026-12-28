@@ -10,25 +10,19 @@ IMPORTS
 
 S1136 CL1136 ::= { ExtPset1136a.A1136{3}}
 
-S1136b CL1136 ::= { ExtPset1136a.P1136{3, 4} | ({ ID 3 TYPE BOOLEAN } | { ID 9 TYPE NULL })}
+S1136b CL1136 ::= { ExtPset1136a.P1136{3, 4} |  B1136}
 
 T1136 ::= SEQUENCE {
-    id	 [0] IMPLICIT CL1136.&id ({ObjectSet-8-1})
+    id	 [0] IMPLICIT CL1136.&id ({ExtPset1136a . A1136 { 3} })
 }
 
 T1136b ::= SEQUENCE {
-    id	 [0] IMPLICIT CL1136.&id ({ObjectSet-9-2})
+    id	 [0] IMPLICIT CL1136.&id ({ExtPset1136a . P1136 {3, 4}  ^ B1136 })
 }
 
 T1136c ::= SEQUENCE {
-    id	 [0] IMPLICIT CL1136.&id ({ObjectSet-10-3})
+    id	 [0] IMPLICIT CL1136.&id ({S1136 |  ExtPset1136a.A1136{5} })
 }
-
-ObjectSet-8-1 CL1136 ::= {{  ID   3  TYPE BOOLEAN }}
-
-ObjectSet-9-2 CL1136 ::= {({  ID  3  TYPE BOOLEAN } | { ID   4  TYPE INTEGER }) ^ ({ ID 3 TYPE BOOLEAN } | { ID 9 TYPE NULL })}
-
-ObjectSet-10-3 CL1136 ::= {( ExtPset1136a.A1136{3}) | ({  ID  5  TYPE BOOLEAN })}
 
 END
 

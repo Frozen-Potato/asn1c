@@ -1716,6 +1716,11 @@ phase_1_1(arg_t *arg, int first_name) {
 	   || is_made_actual(expr))
 		expr->_mark |= A1F_SPEC_PHASE1;
 
+	/* SelectionType (X.680 30), before the type is looked at */
+	ret = asn1f_recurse_expr(arg, asn1f_fix_selection);
+	RET2RVAL(ret, rvalue);
+	if(ret < 0) return rvalue;
+
 	/* ParameterizedValue p{ actuals } (X.683 9.2) written in the tree */
 	ret = asn1f_recurse_expr(arg, asn1f_expand_value_instances);
 	RET2RVAL(ret, rvalue);
@@ -3099,6 +3104,25 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			}
 		}
 		return 0;
+	}
+
+	/*
+	 * The kind of notation, for the types not judged above (X.680 25.12,
+	 * 16.2). Not of an actual parameter, whose governor may be another
+	 * parameter. A REAL number for a simple type is judged where it is
+	 * dereferenced.
+	 */
+	if(!bad && !param_of
+	   && !(dv->type == ATV_REAL && !(etype & ASN_CONSTR_MASK))
+	   && !asn1f_value_of_kind(arg, etype, dv)) {
+		FATAL("The %s %s of \"%s\" at line %d%s is not a value of "
+			"its %s type (X.680 %s)",
+			kind, instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
+			expr->Identifier ? expr->Identifier : "?",
+			expr->_lineno,
+			default_instance_of(expr, instbuf, sizeof(instbuf)),
+			ASN_EXPR_TYPE2STR(etype), is_val ? "16.2" : "25.12");
+		return -1;
 	}
 
 	if(!bad && !expr->combined_constraints

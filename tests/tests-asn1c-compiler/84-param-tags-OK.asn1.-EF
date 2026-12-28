@@ -19,13 +19,13 @@ ModuleTestParameterizationTagsAuto2 { iso org(3) dod(6) internet(1) private(4)
 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
-AutoType{Parameter} ::= SEQUENCE {
-    common	 Parameter (0)
+AutoType{Parameter, Parameter:value} ::= SEQUENCE {
+    common	 Parameter (value)
 }
 
 AutoChoice ::= CHOICE {
-    type1	 [0] IMPLICIT AutoType{ INTEGER (0..1)},
-    type2	 [1] IMPLICIT AutoType{ BOOLEAN}
+    type1	 [0] IMPLICIT AutoType{ INTEGER (0..1), 0},
+    type2	 [1] IMPLICIT AutoType{ BOOLEAN, FALSE}
 }
 
 END

@@ -775,26 +775,82 @@ sv_size(struct sv_build *b, const asn1p_constraint_t *ct) {
 	if(r) asn1constraint_range_free(r);
 	return s;
 }
-
-/* Whether the constraint is a union of single values, "..." allowed */
+/*
+ * A range or FROM, and a part of a union which names no value (SIZE, inner
+ * subtyping), admit values which a list of single values does not have.
+ */
 static int
-sv_union_only(const asn1p_constraint_t *ct) {
+sv_has_range(const asn1p_constraint_t *ct) {
 	unsigned int i;
 
-	switch(ct->type) {
-	case ACT_EL_VALUE:
-	case ACT_EL_EXT:
-		return 1;
-	case ACT_CA_SET:
-		return ct->el_count == 1 && sv_union_only(ct->elements[0]);
-	case ACT_CA_UNI:
-	case ACT_CA_CSV:
-		for(i = 0; i < ct->el_count; i++)
-			if(!sv_union_only(ct->elements[i])) return 0;
-		return 1;
-	default:
+	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_WCOMP
+	   || ct->type == ACT_CT_WCOMPS || ct->type == ACT_CA_CRC)
 		return 0;
+	if(ct->type == ACT_CT_FROM || ct->type == ACT_EL_TYPE
+	   || ct->type == ACT_EL_RANGE || ct->type == ACT_EL_LLRANGE
+	   || ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE)
+		return 1;
+	for(i = 0; i < ct->el_count; i++) {
+		if((ct->type == ACT_CA_UNI || ct->type == ACT_CA_CSV)
+		   && ct->elements[i]->type != ACT_EL_EXT
+		   && !sv_has_value(ct->elements[i]))
+			return 1;
+		if(sv_has_range(ct->elements[i])) return 1;
 	}
+	return 0;
+}
+
+/* The XER text of the value of `ct` as a C array v<N> in b->decls */
+static int
+sv_decl(struct sv_build *b, const asn1p_constraint_t *ct, const char **why) {
+	char *text = asn1c_single_value_xer(b->arg, ct->value, ct->module, why);
+	const unsigned char *p;
+
+	if(!text) return -1;
+	/* one indentation tab: the text is put into the function body */
+	abuf_printf(b->decls, "%sstatic const char v%d[] = \"<d>",
+		b->count ? "\t" : "", b->count);
+	for(p = (const unsigned char *)text; *p; p++) {
+		if(*p == '"' || *p == '\\' || *p == '?' || *p < 0x20
+		   || *p >= 0x7f)
+			abuf_printf(b->decls, "\\%03o", *p);
+		else
+			abuf_printf(b->decls, "%c", *p);
+	}
+	abuf_printf(b->decls, "</d>\";\n");
+	free(text);
+	return b->count++;
+}
+
+/* The single values written, not those of SIZE or inner constraints */
+static void
+sv_collect(struct sv_build *b, const asn1p_constraint_t *ct) {
+	const char *why = NULL;
+	unsigned int i;
+
+	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_WCOMP
+	   || ct->type == ACT_CT_WCOMPS || ct->type == ACT_CA_CRC)
+		return;
+	if(ct->type == ACT_EL_VALUE && ct->value)
+		(void)sv_decl(b, ct, &why);
+	for(i = 0; i < ct->el_count; i++)
+		sv_collect(b, ct->elements[i]);
+}
+
+/* Ends b->decls with the list of the values declared in it */
+static void
+sv_list(struct sv_build *b, abuf **listed) {
+	int i;
+
+	if(!b->count) {
+		abuf_free(b->decls);
+		return;
+	}
+	abuf_printf(b->decls, "static const char *const values[] = {");
+	for(i = 0; i < b->count; i++)
+		abuf_printf(b->decls, "%sv%d", i ? ", " : " ", i);
+	abuf_printf(b->decls, " };\n");
+	*listed = b->decls;
 }
 
 /* As rc_expr(): `upper` admits everything where a part is not known */
@@ -807,30 +863,14 @@ sv_expr(struct sv_build *b, const asn1p_constraint_t *ct, int upper) {
 	switch(ct->type) {
 	case ACT_EL_VALUE: {
 		const char *why = NULL;
-		char *text = asn1c_single_value_xer(b->arg, ct->value,
-			ct->module, &why);
 		char expr[160];
-		const unsigned char *p;
-		if(!text) {
+		int v = sv_decl(b, ct, &why);
+		if(v < 0) {
 			sv_warn(b->arg, ct, why);
 			return rc_dup(unknown);
 		}
-		/* one indentation tab: the text is put into the function body */
-		abuf_printf(b->decls, "%sstatic const char v%d[] = \"<d>",
-			b->count ? "\t" : "", b->count);
-		for(p = (const unsigned char *)text; *p; p++) {
-			if(*p == '"' || *p == '\\' || *p == '?' || *p < 0x20
-			   || *p >= 0x7f)
-				abuf_printf(b->decls, "\\%03o", *p);
-			else
-				abuf_printf(b->decls, "%c", *p);
-		}
-		abuf_printf(b->decls, "</d>\";\n");
-		free(text);
 		snprintf(expr, sizeof(expr), "asn_single_value(td, sptr, &der, "
-			"v%d, sizeof(v%d) - 1) %s 0", b->count, b->count,
-			upper ? "!=" : ">");
-		b->count++;
+			"v%d, sizeof(v%d) - 1) %s 0", v, v, upper ? "!=" : ">");
 		return rc_dup(expr);
 	}
 	case ACT_CT_SIZE:
@@ -884,11 +924,22 @@ sv_emit(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
 	int n = -1;
 
 	*listed = NULL;
-	if(!sv_type(etype) || !sv_has_value(ct)) return -1;
+	if(!sv_has_value(ct)) return -1;
 	b.arg = arg;
 	b.etype = etype;
 	b.decls = abuf_new();
 	b.count = 0;
+	if(!sv_type(etype)) {
+		/*
+		 * Checked elsewhere; random filling takes the values of an
+		 * INTEGER or a string which no range adds to.
+		 */
+		if((etype == ASN_BASIC_INTEGER || (etype & ASN_STRING_MASK))
+		   && !sv_has_range(ct))
+			sv_collect(&b, ct);
+		sv_list(&b, listed);
+		return -1;
+	}
 	e = sv_expr(&b, ct, 1);
 	if(strcmp(e, "1")) {
 		int save_target = arg->target->target;
@@ -915,18 +966,10 @@ sv_emit(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
 		REDIR(save_target);
 	}
 	free(e);
-	if(b.count && sv_union_only(ct)) {
-		/* the texts of the values once more, as a list */
-		int i;
-		abuf_printf(b.decls,
-			"static const char *const values[] = {");
-		for(i = 0; i < b.count; i++)
-			abuf_printf(b.decls, "%sv%d", i ? ", " : " ", i);
-		abuf_printf(b.decls, " };\n");
-		*listed = b.decls;
-	} else {
+	if(sv_has_range(ct))
 		abuf_free(b.decls);
-	}
+	else
+		sv_list(&b, listed);
 	return n;
 }
 

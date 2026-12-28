@@ -3,7 +3,7 @@ BEGIN
 
 PS{INTEGER:x} ::= INTEGER (1 | x)
 
-T ::= INTEGER ((1 | 5))
+T ::= INTEGER ( PS{5})
 
 U ::= PS{5}
 

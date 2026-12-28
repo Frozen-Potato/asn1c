@@ -268,6 +268,11 @@ asn1f_look_value_in_type(arg_t *arg,
 		if(child_expr->value && _asn1f_copy_value(arg,
 				value_expr, child_expr))
 			return -1;
+		/* -E prints the name, not the number (X.680 20.8) */
+		if(type_expr->expr_type == ASN_BASIC_ENUMERATED
+		   && value_expr->value->type == ATV_INTEGER
+		   && !value_expr->value->enum_name)
+			value_expr->value->enum_name = strdup(child_expr->Identifier);
 		/* Fall through */
 	}
 

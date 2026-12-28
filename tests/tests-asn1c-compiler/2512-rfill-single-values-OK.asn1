@@ -1,0 +1,30 @@
+
+-- Random filling takes a listed value which the rest of the constraint
+-- allows: single values with EXCEPT, an intersection or SIZE, of restricted
+-- character strings and of INTEGER (X.680 51.2).
+
+ModuleRandomFillSingleValues
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2512 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	S1 ::= UTF8String ("ab" | "cd")
+	S2 ::= IA5String ("x<y&z" | "q?")
+	S3 ::= BMPString ("ab" | "cd")
+	S4 ::= PrintableString ("ab" | "cde" | "fghi") (SIZE(2..3))
+	S5 ::= VisibleString (("a" | "b" | "c") EXCEPT "b")
+	-- A part of a union which names no value admits others: no list
+	U1 ::= UTF8String (SIZE(1..5) | "abcdefgh")
+	I1 ::= INTEGER (1 | 500)
+	I2 ::= INTEGER ((1 | 500 | 900) EXCEPT 500)
+	I3 ::= INTEGER ((1 | 500 | 900) ^ (500 | 900))
+	O1 ::= OCTET STRING (('01'H | '0203'H | '04'H) EXCEPT '01'H)
+	O2 ::= OCTET STRING (('01'H | '0203'H) ^ SIZE(2))
+	B1 ::= BIT STRING (('1'B | '10'B) EXCEPT '1'B)
+	Q1 ::= SEQUENCE { a INTEGER }
+		(({ a 1 } | { a 900 }) EXCEPT { a 1 })
+	D1 ::= OBJECT IDENTIFIER (({ 1 2 } | { 1 3 }) EXCEPT { 1 2 })
+	M ::= SEQUENCE { s S1, i INTEGER (3 | 3000), j I2 }
+
+END

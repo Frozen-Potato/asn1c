@@ -25,52 +25,36 @@ S4 CL ::= { P{{OA, ...}}}
 S5 CL ::= { Q{{OA}},...}
 
 A ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-15-1}),
+    id	 [0] IMPLICIT CL.&id ({P { {OA}} }),
     v	 [1] EXPLICIT CL.&T ({S1}{@id})
 }
 
 B ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-16-2})
+    id	 [0] IMPLICIT CL.&id ({P { { o1 | { &id 5, &T NULL } }} })
 }
 
 C ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-17-3})
+    id	 [0] IMPLICIT CL.&id ({P { {OA}} | o1 })
 }
 
 D ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-18-4})
+    id	 [0] IMPLICIT CL.&id ({P { {OA, ...}} })
 }
 
 E ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-19-5})
+    id	 [0] IMPLICIT CL.&id ({Q { {OA}}, ... })
 }
 
 F ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-20-6})
+    id	 [0] IMPLICIT CL.&id ({... ,  P{{o1}} })
 }
 
 G ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-21-7})
+    id	 [0] IMPLICIT CL.&id ({P {  {OA} } })
 }
 
 H ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-23-8})
+    id	 [0] IMPLICIT CL.&id ({P { OA} })
 }
-
-ObjectSet-15-1 CL ::= {(({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))}
-
-ObjectSet-16-2 CL ::= {({ &id 1, &T BOOLEAN } | { &id 5, &T NULL })}
-
-ObjectSet-17-3 CL ::= {((({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))) | { &id 1, &T BOOLEAN }}
-
-ObjectSet-18-4 CL ::= { P{{OA, ...}}}
-
-ObjectSet-19-5 CL ::= { Q{{OA}},...}
-
-ObjectSet-20-6 CL ::= {...,(({ &id 1, &T BOOLEAN }))}
-
-ObjectSet-21-7 CL ::= {(({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))}
-
-ObjectSet-23-8 CL ::= {(({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))}
 
 END

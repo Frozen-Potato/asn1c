@@ -309,6 +309,7 @@ asn1print_module(asn1p_t *asn, asn1p_module_t *mod, enum asn1print_flags flags) 
 	asn1print_xports(mod, flags);
 
 	TQ_FOR(tc, &(mod->members), next) {
+		if(tc->_mark & TM_HOISTED_SET) continue;
 		asn1print_expr(asn, mod, tc, flags, 0);
 		if(flags & APF_PRINT_CONSTRAINTS)
 			safe_printf("\n");
@@ -386,6 +387,45 @@ asn1print_ref(const asn1p_ref_t *ref, enum asn1print_flags flags) {
 	}
 
 	return 0;
+}
+
+/*
+ * COMPONENTS OF has copied a component from another module: its type may
+ * have no meaning here, so it is named with that module (X.680 14.6).
+ */
+static int
+foreign_component_type(const asn1p_module_t *mod, const asn1p_expr_t *tc) {
+	const asn1p_expr_t *m;
+
+	if(!(tc->_mark & TM_FROM_COMPONENTS_OF) || !mod || !tc->module
+	   || tc->module == mod || tc->reference->comp_count != 1)
+		return 0;
+	TQ_FOR(m, &tc->module->members, next) {
+		if(m->Identifier && !strcmp(m->Identifier,
+				tc->reference->components[0].name))
+			return 1;
+	}
+	return 0;
+}
+
+/*
+ * The fixer tags the extension additions of a type without root components
+ * automatically (X.680 25.3). Written out, they would be refused when read:
+ * no root component is tagged (25.7).
+ */
+static int
+automatic_tag_of_empty_root(const asn1p_expr_t *tc) {
+	const asn1p_expr_t *parent = tc->parent_expr;
+	const asn1p_expr_t *m;
+	int extension = 0;
+
+	if(parent && asn1f_is_ext_group(parent)) parent = parent->parent_expr;
+	if(!parent || !parent->auto_tags_OK) return 0;
+	TQ_FOR(m, &parent->members, next) {
+		if(m->expr_type == A1TC_EXTENSIBLE) extension = !extension;
+		else if(!extension) return 0;
+	}
+	return 1;
 }
 
 static int
@@ -482,7 +522,10 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 	case ATV_INTEGER: {
 		/* asn1p_itoa() marks large values with a C suffix */
 		const char *num = asn1p_itoa(val->value.v_integer);
-		safe_printf("%.*s", (int)strcspn(num, "U"), num);
+		if(val->enum_name)
+			safe_printf("%s", val->enum_name);
+		else
+			safe_printf("%.*s", (int)strcspn(num, "U"), num);
 		return 0;
 	}
 	case ATV_MIN: safe_printf("MIN"); return 0;
@@ -648,7 +691,11 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 
 	if(ct == 0) return 0;
 	/* "S.&v" as it was written: its values would read back as others */
-	if(ct->written) {
+	if(ct->written && !(ct->_written_subtype
+			    && (flags & (APF_DIAGNOSTIC | APF_EXPANDED)))) {
+		if(ct->written->type == ATV_TYPE && ct->_contained_subtype
+		   && ct->written->value.v_type->jer_base64)
+			safe_printf("INCLUDES ");
 		/* (an EXCEPT which was left out: the whole of it) */
 		if(ct->written->type == ATV_VALUESET)
 			return asn1print_constraint(
@@ -958,30 +1005,45 @@ asn1print_member(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *se,
  * (X.680 25.1): written as an unnamed SEQUENCE it would be another type.
  */
 static void
-asn1print_group(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *group,
-		enum asn1print_flags flags, int level) {
-	asn1p_expr_t *se;
+asn1print_group_open(const asn1p_expr_t *group, enum asn1print_flags flags,
+		int level) {
 	/* asn1p_itoa() writes a U after a large value */
 	const char *number = asn1p_itoa(group->ext_version);
 
 	if(!(flags & APF_NOINDENT))
 		INDENT("");
 	safe_printf("[[");
-	/* (-1: the group has no version number) */
+	/* (-1 or 0: the group has no version number) */
 	if(group->ext_version > 0)
 		safe_printf(" %.*s:", (int)strspn(number, "0123456789"),
 			number);
 	safe_printf((flags & APF_NOINDENT) ? " " : "\n");
+}
+
+static void
+asn1print_group_close(enum asn1print_flags flags, int level) {
+	if(flags & APF_NOINDENT) {
+		safe_printf(" ]]");
+		return;
+	}
+	safe_printf("\n");
+	INDENT("]]");
+}
+
+static void
+asn1print_group(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *group,
+		enum asn1print_flags flags, int level) {
+	asn1p_expr_t *se;
+
+	asn1print_group_open(group, flags, level);
 	TQ_FOR(se, &(group->members), next) {
 		asn1print_member(asn, mod, se, flags, level + 1);
 		if(TQ_NEXT(se, next))
 			safe_printf(",");
-		if(!(flags & APF_NOINDENT))
+		if(!(flags & APF_NOINDENT) && TQ_NEXT(se, next))
 			safe_printf("\n");
 	}
-	if(!(flags & APF_NOINDENT))
-		INDENT("");
-	safe_printf("]]");
+	asn1print_group_close(flags, level);
 }
 
 static int
@@ -1021,7 +1083,9 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 	 * A name with "_" was made up for a component which has none (X.208);
 	 * it is not a name (X.680 12.3), and is made again when read.
 	 */
+	/* and "?" is the parser's mark of an actual parameter without one */
 	if(tc->Identifier
+	&& ((flags & APF_DIAGNOSTIC) || strcmp(tc->Identifier, "?"))
 	&& (level == 0 || !strchr(tc->Identifier, '_'))
 	&& (!(tc->meta_type == AMT_VALUE && tc->expr_type == A1TC_REFERENCE)
 	 || level == 0)) {
@@ -1101,10 +1165,21 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
         WANT_SPACE();
     }
 
-	if(tc->tag.tag_class) {
+	if(tc->tag.tag_class && !automatic_tag_of_empty_root(tc)) {
 		ENSURE_SPACE();
 		asn1print_tag(tc, flags);
         WANT_SPACE();
+	}
+
+	/* SelectionType (X.680 30.1): "a < " before the type, as written */
+	if(tc->selection) {
+		const char *p = tc->selection;
+		ENSURE_SPACE();
+		while(*p) {
+			int n = strcspn(p, " ");
+			safe_printf("%.*s < ", n, p);
+			p += p[n] ? n + 1 : n;
+		}
 	}
 
 	switch(tc->expr_type) {
@@ -1172,12 +1247,17 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 	      || tc->expr_type == A1TC_CLASSFIELD_FTVSFS)
 	     && TQ_FIRST(&tc->members))) {
 		ENSURE_SPACE();
+		/* "ANY DEFINED BY identifier" (X.208): no name of a type */
+		if(tc->expr_type == ASN_TYPE_ANY)
+			safe_printf("DEFINED BY ");
 		if(tc->value_field) {
 			asn1p_ref_t first = *tc->reference;
 			first.comp_count = 1;
 			asn1print_ref(&first, flags);
 			safe_printf(".%s", tc->value_field);
 		} else {
+			if(foreign_component_type(mod, tc))
+				safe_printf("%s.", tc->module->ModuleName);
 			asn1print_ref(tc->reference, flags);
 		}
 		WANT_SPACE();
@@ -1216,7 +1296,32 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 			}
 		}
 
+		/*
+		 * The fixer lists the root components written after the second
+		 * "..." before the first one (X.691 19.9 NOTE 2): print them
+		 * where they were written, which values follow (X.680 25.20).
+		 */
+		int tail = 0, left = 0, pass;
 		TQ_FOR(se, &(tc->members), next) {
+			if(se->_mark & TM_TAILROOT) tail = 1;
+			left++;
+		}
+		left += tail;
+
+		for(pass = 0; pass <= tail; pass++) {
+		if(pass) {
+			if(!(flags & APF_NOINDENT))
+				for(int i = 0; i <= level; i++) safe_printf("    ");
+			safe_printf("...");
+			if(--left) {
+				safe_printf(",");
+				if(!(flags & APF_NOINDENT))
+					INDENT("\n");
+			}
+		}
+		TQ_FOR(se, &(tc->members), next) {
+			if(tail && !(se->_mark & TM_TAILROOT) != !pass)
+				continue;
 			/*
 			 * A type field names no type (X.681 9.3): the ANY
 			 * under it was put there by the fixer.
@@ -1229,17 +1334,29 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 			       || tc->expr_type == ASN_CONSTR_SET))
 				asn1print_group(asn, mod, se, flags, level + 1);
 			else {
+				/* [[ ]] of a CHOICE, as written (X.680 29.1) */
+				int brackets = tc->expr_type == ASN_CONSTR_CHOICE
+					&& !(flags & APF_DIAGNOSTIC);
+				if(brackets && se->choice_group == 1)
+					asn1print_group_open(se, flags, level + 1);
 				/* "SEQUENCE OF item Type" on one line */
 				if(SEQ_OF && (flags & APF_NOINDENT)
 				   && se->Identifier)
 					safe_printf(" ");
-				asn1print_member(asn, mod, se, flags, level + 1);
+				asn1print_member(asn, mod, se, flags, level + 1
+					+ (brackets && se->choice_group));
+				if(brackets && se->choice_group
+				   && (!TQ_NEXT(se, next)
+				       || TQ_NEXT(se, next)->choice_group != 2)) {
+					asn1print_group_close(flags, level + 1);
+				}
 			}
-			if(TQ_NEXT(se, next)) {
+			if(--left) {
 				safe_printf(",");
 				if(!(flags & APF_NOINDENT))
 					INDENT("\n");
 			}
+		}
 		}
 
 		if(put_braces && TQ_FIRST(&tc->members)) {
@@ -1306,7 +1423,8 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 
 		if(tc->combined_constraints) {
 			safe_printf("\n-- Combined constraints: ");
-			asn1print_constraint(tc->combined_constraints, flags);
+			asn1print_constraint(tc->combined_constraints,
+				flags | APF_EXPANDED);
 		}
 
         top_parent = WITH_MODULE_NAMESPACE(

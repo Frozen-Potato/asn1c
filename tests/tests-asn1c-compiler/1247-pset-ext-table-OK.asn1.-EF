@@ -24,51 +24,37 @@ A ::= SEQUENCE {
 }
 
 B ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-15-1}),
+    id	 [0] IMPLICIT CL.&id ({PS { OA} }),
     v	 [1] EXPLICIT CL.&T ({S}{@id})
 }
 
 C ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-16-2}),
+    id	 [0] IMPLICIT CL.&id ({PX { OA} }),
     v	 [1] EXPLICIT CL.&T ({S}{@id})
 }
 
 D ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-17-3})
+    id	 [0] IMPLICIT CL.&id ({PS { OA} | PS{OB} })
 }
 
 E ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-18-4})
+    id	 [0] IMPLICIT CL.&id ({PS { OA} | OB })
 }
 
 F ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-19-5})
+    id	 [0] IMPLICIT CL.&id ({PU { OA} | PX{OB} })
 }
 
 G ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-20-6})
+    id	 [0] IMPLICIT CL.&id ({OB ,  ..., PS{OA} })
 }
 
 H ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-22-7})
+    id	 [0] IMPLICIT CL.&id ({PU { OA} })
 }
 
 K ::= SEQUENCE {
     id	 [0] IMPLICIT CL.&id ({S})
 }
-
-ObjectSet-15-1 CL ::= { PS{ OA}}
-
-ObjectSet-16-2 CL ::= { PX{ OA}}
-
-ObjectSet-17-3 CL ::= { PS{ OA} |  PS{ OB}}
-
-ObjectSet-18-4 CL ::= { PS{ OA} | ({ &id 3, &T OCTET STRING })}
-
-ObjectSet-19-5 CL ::= {((({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))) |  PX{ OB}}
-
-ObjectSet-20-6 CL ::= {({ &id 3, &T OCTET STRING }),..., PS{ OA}}
-
-ObjectSet-22-7 CL ::= {(({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }))}
 
 END

@@ -34,7 +34,7 @@ SeqAllNull ::= SEQUENCE {
     optSeqOf	 [7] IMPLICIT SEQUENCE OF INTEGER OPTIONAL,
     optChoice	 [8] EXPLICIT InnerChoice OPTIONAL,
     optEnum	 [9] IMPLICIT InnerEnum OPTIONAL,
-    defEnum	 [10] IMPLICIT InnerEnum DEFAULT 1,
+    defEnum	 [10] IMPLICIT InnerEnum DEFAULT b,
     optReal	 [11] IMPLICIT REAL OPTIONAL,
     optBit	 [12] IMPLICIT BIT STRING OPTIONAL,
     optOct	 [13] IMPLICIT OCTET STRING OPTIONAL,

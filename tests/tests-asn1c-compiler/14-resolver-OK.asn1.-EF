@@ -10,13 +10,13 @@ IMPORTS
     FROM OtherModuleRenamed { iso org(3) dod(6) internet(1) private(4)
 	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 14 2 };
 
-alpha Enumeration ::= 2
+alpha Enumeration ::= b
 
-other Enumeration ::= 1
+other Enumeration ::= a
 
 Struct ::= SEQUENCE {
     member1	 [1] EXPLICIT ModuleTestResolver3.Enumeration OPTIONAL,
-    member2	 [2] EXPLICIT OtherModuleRenamed.Enumeration DEFAULT 2
+    member2	 [2] EXPLICIT OtherModuleRenamed.Enumeration DEFAULT b
 }
 
 check-alpha INTEGER ::= 2
@@ -40,7 +40,7 @@ IMPORTS
 	HiddenEnum
     FROM HiddenModule;
 
-beta HiddenEnum ::= 2
+beta HiddenEnum ::= b
 
 Enumeration ::= ENUMERATED {
     a(1),
@@ -67,6 +67,6 @@ HiddenEnum ::= ENUMERATED {
     b(2)
 }
 
-gamma Enumeration ::= 1
+gamma Enumeration ::= a
 
 END

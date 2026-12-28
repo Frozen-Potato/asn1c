@@ -29,7 +29,7 @@ B ::= SEQUENCE {
     x	 [1] EXPLICIT MC1413.CL.&T ({SS}{@i})
 }
 
-S2 MC1413.CL ::= {({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER })}
+S2 MC1413.CL ::= { MC1413.SS}
 
 C ::= SEQUENCE {
     i	 [0] IMPLICIT CL.&id ({S2})

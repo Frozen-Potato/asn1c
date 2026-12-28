@@ -31,13 +31,15 @@ ModuleTestParameterizationTagsAuto2
 	DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
-	AutoType {Parameter} ::= SEQUENCE { 
-		common Parameter (0)
+	-- A value of the constraint is a value of the type it is written on
+	-- (X.680 51.2.1): each instance passes one of its own type.
+	AutoType {Parameter, Parameter : value} ::= SEQUENCE { 
+		common Parameter (value)
 	} 
 
 	AutoChoice ::= CHOICE { 
-		type1 AutoType {INTEGER (0..1)},
-		type2 AutoType {BOOLEAN}
+		type1 AutoType {INTEGER (0..1), 0},
+		type2 AutoType {BOOLEAN, FALSE}
 	} 
 
 END

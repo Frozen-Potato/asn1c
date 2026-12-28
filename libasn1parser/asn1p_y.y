@@ -62,6 +62,8 @@ static asn1p_value_t *_convert_bitstring2binary(char *str, int base);
 static int check_version_number(const asn1p_expr_t *list,
 				asn1c_integer_t number);
 static void _fixup_anonymous_identifier(asn1p_expr_t *expr);
+static void _name_selection(asn1p_expr_t *expr);
+static char *_add_selection(asn1p_expr_t *expr, char *name);
 static int wsyntx_reserved_word(const char *word);
 
 static asn1p_module_t *currentModule;
@@ -367,6 +369,7 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %type	<a_expr>		ExtensionAndException
 %type	<a_expr>		Type
 %type	<a_expr>		TaggedType
+%type	<a_expr>		SelectionType ElementSelection
 %type	<a_expr>		MaybeIndirectTaggedType
 %type	<a_expr>		UntaggedType
 %type	<a_expr>		DefinedUntaggedType
@@ -1193,6 +1196,7 @@ ActualParameterList:
 
 ActualParameter:
 	UntaggedType    /* act. Type */
+	| SelectionType
 	| Tag optJerInstructions UntaggedType {
 		$$ = $3;
 		$$->tag = $1;
@@ -1304,6 +1308,20 @@ ComponentType:
 		$$->marker = $3;
 		name_line($$, $1);
 	}
+	| Identifier SelectionType optMarker {
+		$$ = $2;
+		assert($$->Identifier == 0);
+		$$->Identifier = $1;
+		$3.flags |= $$->marker.flags;
+		$$->marker = $3;
+		name_line($$, $1);
+	}
+	| SelectionType optMarker {
+		$$ = $1;
+		$2.flags |= $$->marker.flags;
+		$$->marker = $2;
+		_name_selection($$);
+	}
 	| MaybeIndirectTaggedType optMarker {
 		$$ = $1;
 		$2.flags |= $$->marker.flags;
@@ -1342,6 +1360,7 @@ AlternativeTypeLists:
 	 */
 	| AlternativeTypeLists ',' TOK_VBracketLeft optVersionNumber AlternativeGroupTypes TOK_VBracketRight {
 		asn1p_expr_t *m;
+		int group = 1;
 		$$ = $1;
 		if($$->ext_markers != 1) {
 			fprintf(stderr, "ERROR: a [[ ]] group of a CHOICE at "
@@ -1353,6 +1372,8 @@ AlternativeTypeLists:
 			YYABORT;
 		while((m = TQ_REMOVE(&($5->members), next))) {
 			m->ext_version = $4 < 0 ? 0 : $4;
+			m->choice_group = group;
+			group = 2;
 			asn1p_expr_add($$, m);
 		}
 		asn1p_expr_free($5);
@@ -1388,6 +1409,16 @@ AlternativeType:
 		assert($$->Identifier == 0);
 		$$->Identifier = $1;
 		name_line($$, $1);
+	}
+	| Identifier SelectionType {
+		$$ = $2;
+		assert($$->Identifier == 0);
+		$$->Identifier = $1;
+		name_line($$, $1);
+	}
+	| SelectionType {
+		$$ = $1;
+		_name_selection($$);
 	}
 	| ExtensionAndException {
 		$$ = $1;
@@ -1780,7 +1811,30 @@ ExceptionIdentification:
 	}
 	;
 
-Type: TaggedType;
+Type: TaggedType | SelectionType;
+
+/*
+ * SelectionType (X.680 30.1); the fixer puts the type of the alternative in
+ * its place.
+ */
+SelectionType:
+	TOK_identifier '<' Type {
+		$$ = $3;
+		checkmem($$);
+		checkmem(_add_selection($$, $1));
+	}
+	| Tag optJerInstructions SelectionType {
+		$$ = $3;
+		$$->jer_base64 = $2.base64;
+		$$->jer_prefix = $2.jer;
+		if($$->tag.tag_class != TC_NOCLASS) {
+			fprintf(stderr, "FATAL: %s:%d: a tag written directly "
+				"before another tag (X.680 31.2.1) is not "
+				"supported\n", ASN_FILENAME, yylineno);
+			YYABORT;
+		}
+		$$->tag = $1;
+	};
 
 TaggedType:
     optTag UntaggedType {
@@ -1867,6 +1921,21 @@ NSTD_IndirectMarker:
 	}
 	;
 
+/*
+ * A selection type as the element of a list (X.680 26.1, 28.1): constraints
+ * after it are read as those of any element.
+ */
+ElementSelection:
+	TOK_identifier '<' MaybeIndirectTypeDeclaration {
+		$$ = $3;
+		checkmem(_add_selection($$, $1));
+	}
+	| TOK_identifier '<' ElementSelection {
+		$$ = $3;
+		checkmem(_add_selection($$, $1));
+	}
+	;
+
 MaybeIndirectTypeDeclaration:
     NSTD_IndirectMarker TypeDeclaration {
         $$ = $2;
@@ -1910,6 +1979,39 @@ ConcreteTypeDeclaration:
 		$$->expr_type = ASN_CONSTR_SET;
 		$$->meta_type = AMT_TYPE;
 	}
+	| TOK_SEQUENCE optSizeOrConstraint TOK_OF ElementSelection {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->constraints = $2;
+		$$->expr_type = ASN_CONSTR_SEQUENCE_OF;
+		$$->meta_type = AMT_TYPE;
+		$4->_lineno = $<a_int>3;
+		$4->Identifier = 0;
+		asn1p_expr_add($$, $4);
+	}
+	| TOK_SEQUENCE optSizeOrConstraint TOK_OF Identifier ElementSelection {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->constraints = $2;
+		$$->expr_type = ASN_CONSTR_SEQUENCE_OF;
+		$$->meta_type = AMT_TYPE;
+		$5->_lineno = $<a_int>3;
+		$5->Identifier = $4;
+		asn1p_expr_add($$, $5);
+	}
+	| TOK_SEQUENCE optSizeOrConstraint TOK_OF optIdentifier Tag optJerInstructions ElementSelection {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->constraints = $2;
+		$$->expr_type = ASN_CONSTR_SEQUENCE_OF;
+		$$->meta_type = AMT_TYPE;
+		$7->_lineno = $<a_int>3;
+		$7->Identifier = $4;
+		$7->tag = $5;
+		$7->jer_base64 = $6.base64;
+		$7->jer_prefix = $6.jer;
+		asn1p_expr_add($$, $7);
+	}
 	| TOK_SEQUENCE optSizeOrConstraint TOK_OF optIdentifier optTag MaybeIndirectTypeDeclaration {
 		$$ = NEW_EXPR();
 		checkmem($$);
@@ -1923,6 +2025,39 @@ ConcreteTypeDeclaration:
 		$6->jer_base64 = $5.base64;
         $6->jer_prefix = $5.jer;
 		asn1p_expr_add($$, $6);
+	}
+	| TOK_SET optSizeOrConstraint TOK_OF ElementSelection {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->constraints = $2;
+		$$->expr_type = ASN_CONSTR_SET_OF;
+		$$->meta_type = AMT_TYPE;
+		$4->_lineno = $<a_int>3;
+		$4->Identifier = 0;
+		asn1p_expr_add($$, $4);
+	}
+	| TOK_SET optSizeOrConstraint TOK_OF Identifier ElementSelection {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->constraints = $2;
+		$$->expr_type = ASN_CONSTR_SET_OF;
+		$$->meta_type = AMT_TYPE;
+		$5->_lineno = $<a_int>3;
+		$5->Identifier = $4;
+		asn1p_expr_add($$, $5);
+	}
+	| TOK_SET optSizeOrConstraint TOK_OF optIdentifier Tag optJerInstructions ElementSelection {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->constraints = $2;
+		$$->expr_type = ASN_CONSTR_SET_OF;
+		$$->meta_type = AMT_TYPE;
+		$7->_lineno = $<a_int>3;
+		$7->Identifier = $4;
+		$7->tag = $5;
+		$7->jer_base64 = $6.base64;
+		$7->jer_prefix = $6.jer;
+		asn1p_expr_add($$, $7);
 	}
 	| TOK_SET optSizeOrConstraint TOK_OF optIdentifier optTag MaybeIndirectTypeDeclaration {
 		$$ = NEW_EXPR();
@@ -3581,6 +3716,32 @@ _convert_bitstring2binary(char *str, int base) {
  * generate some sort of interim names, to not to force human being to fix
  * the specification's compliance to modern ASN.1 standards.
  */
+/* An unnamed selection type keeps the identifier selected (X.680 30.4) */
+/* "a < b < T" is kept as "a b"; takes over the name */
+static char *
+_add_selection(asn1p_expr_t *expr, char *name) {
+	if(expr->selection) {
+		size_t n = strlen(name) + strlen(expr->selection) + 2;
+		char *both = malloc(n);
+		if(both)
+			snprintf(both, n, "%s %s", name, expr->selection);
+		free(name);
+		free(expr->selection);
+		expr->selection = both;
+	} else {
+		expr->selection = name;
+	}
+	return expr->selection;
+}
+
+static void
+_name_selection(asn1p_expr_t *expr) {
+	assert(expr->Identifier == 0);
+	expr->Identifier = strdup(expr->selection);
+	if(expr->Identifier)
+		expr->Identifier[strcspn(expr->Identifier, " ")] = '\0';
+}
+
 static void
 _fixup_anonymous_identifier(asn1p_expr_t *expr) {
 	char *p;

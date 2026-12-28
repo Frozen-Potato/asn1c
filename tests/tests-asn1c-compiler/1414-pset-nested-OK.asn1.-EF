@@ -85,27 +85,19 @@ G ::= SEQUENCE {
 }
 
 H ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-35-1})
+    id	 [0] IMPLICIT CL.&id ({PS { PU{OA}} })
 }
 
 K ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-36-2})
+    id	 [0] IMPLICIT CL.&id ({PT { PU{OA}, PU{PU{OB}}} })
 }
 
 L ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-37-3})
+    id	 [0] IMPLICIT CL.&id ({PS { PU{OA}} | OB })
 }
 
 M ::= SEQUENCE {
-    id	 [0] IMPLICIT CL.&id ({ObjectSet-38-4})
+    id	 [0] IMPLICIT CL.&id ({PU { PX{OX}} })
 }
-
-ObjectSet-35-1 CL ::= { PS{ PU{ OA}}}
-
-ObjectSet-36-2 CL ::= {(((({ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER })))) | (((((({ &id 3, &T NULL }))))))}
-
-ObjectSet-37-3 CL ::= { PS{ PU{ OA}} | ({ &id 3, &T NULL })}
-
-ObjectSet-38-4 CL ::= {(((({ &id 9, &T OCTET STRING }))))}
 
 END

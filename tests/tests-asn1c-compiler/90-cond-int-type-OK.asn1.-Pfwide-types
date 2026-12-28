@@ -703,6 +703,14 @@ NO_IntegerOutValue_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	asn_uint_t value;
 	
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>3000000000</d>";
+		static const char *const values[] = { v0 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -852,6 +860,15 @@ OK_IntegerInRange2_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	asn_int_t value;
 	
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>-100</d>";
+		static const char v1[] = "<d>100</d>";
+		static const char *const values[] = { v0, v1 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -996,6 +1013,15 @@ OK_IntegerInRange4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	asn_int_t value;
 	
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>-2147483648</d>";
+		static const char v1[] = "<d>2147483647</d>";
+		static const char *const values[] = { v0, v1 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -1068,6 +1094,15 @@ OK_IntegerInRange5_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const INTEGER_t *st = (const INTEGER_t *)sptr;
 	
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>-2147483648</d>";
+		static const char v1[] = "<d>2147483647</d>";
+		static const char *const values[] = { v0, v1 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",

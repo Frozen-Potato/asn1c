@@ -17,7 +17,7 @@ Param{INTEGER:n} ::= DURATION (WITH COMPONENTS { weeks (n) })
 
 Fortnight ::= Param{2}
 
-Either ::= DURATION ((WITH COMPONENTS { days (3..MAX) }) | WITH COMPONENTS { weeks })
+Either ::= DURATION ( Days | WITH COMPONENTS { weeks })
 
 Short ::= Either (ALL EXCEPT "P4D")
 

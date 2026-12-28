@@ -130,6 +130,7 @@ asn__rfill_listed(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_dec_rval_t dr;
     const char *text;
     void *st = *sptr;
+    size_t i, first;
 
     if(!td->op->xer_decoder) return 0;
     if(constr && constr->general_constraints)
@@ -138,11 +139,24 @@ asn__rfill_listed(const asn_TYPE_descriptor_t *td, void **sptr,
         check(td, 0, asn_value_fill_request, &fill);
     if(!fill.count) return 0;
 
-    text = fill.values[asn_random_between(0, fill.count - 1)];
-    if(st) ASN_STRUCT_RESET(*td, st);
-    memset(&codec_ctx, 0, sizeof(codec_ctx));
-    dr = td->op->xer_decoder(&codec_ctx, td, &st, "d", text, strlen(text));
-    if(dr.code != RC_OK) {
+    /*
+     * A listed value may be excluded by the rest of the constraint (EXCEPT,
+     * an intersection, SIZE): from a random one on, the first which passes.
+     */
+    first = asn_random_between(0, fill.count - 1);
+    for(i = 0; i < fill.count; i++) {
+        text = fill.values[(first + i) % fill.count];
+        if(st) ASN_STRUCT_RESET(*td, st);
+        memset(&codec_ctx, 0, sizeof(codec_ctx));
+        dr = td->op->xer_decoder(&codec_ctx, td, &st, "d", text,
+                                 strlen(text));
+        if(dr.code == RC_OK
+           && (!constr || !constr->general_constraints
+               || constr->general_constraints(td, st, 0, 0) == 0)
+           && (!check || check(td, st, 0, 0) == 0))
+            break;
+    }
+    if(i == fill.count) {
         if(*sptr)
             ASN_STRUCT_RESET(*td, st);
         else

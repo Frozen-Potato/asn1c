@@ -15,8 +15,8 @@ Enum ::= ENUMERATED {
 -- OER-visible constraints (two):   
 -- PER-visible constraints (two):   
 
-} (1 | 0)
--- Combined constraints: (1 | 0)
+} (two | one)
+-- Combined constraints: (two | one)
 -- Practical constraints (Enum): (0..1)  
 -- OER-visible constraints (Enum): (0..1)  
 -- PER-visible constraints (Enum): (0..1)  
@@ -33,8 +33,8 @@ Int ::= INTEGER {
 -- OER-visible constraints (Int): (123)  
 -- PER-visible constraints (Int): (123)  
 
-EnumRef ::= Enum (1)
--- Combined constraints: (1 | 0) (1)
+EnumRef ::= Enum (two)
+-- Combined constraints: (two | one) (two)
 -- Practical constraints (Enum): (1)  
 -- OER-visible constraints (Enum): (1)  
 -- PER-visible constraints (Enum): (1)  

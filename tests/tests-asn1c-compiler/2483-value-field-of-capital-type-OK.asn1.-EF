@@ -16,7 +16,7 @@ CL ::= CLASS {
     &e	 E,
     &s	 S OPTIONAL,
     &Vs	 E OPTIONAL,
-    &d	 E DEFAULT 1
+    &d	 E DEFAULT b
 } WITH SYNTAX { E &e [S &s] [V &Vs] [D &d] }
 
 

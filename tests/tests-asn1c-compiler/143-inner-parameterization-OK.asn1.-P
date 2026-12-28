@@ -108,6 +108,14 @@ memb_id_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	asn_int_t value;
 	
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>13</d>";
+		static const char *const values[] = { v0 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -133,6 +141,14 @@ memb_id_constraint_3(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	asn_int_t value;
 	
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>42</d>";
+		static const char *const values[] = { v0 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",

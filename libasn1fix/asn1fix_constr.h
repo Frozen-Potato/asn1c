@@ -31,6 +31,8 @@ int asn1f_check_constr_tags_distinct(arg_t *);
  * Perform automatic tagging.
  */
 int asn1f_fix_constr_autotag(arg_t *);
+/* Replaces a SelectionType by the type of the alternative (X.680 30) */
+int asn1f_fix_selection(arg_t *arg);
 
 int asn1f_is_ext_group(const asn1p_expr_t *);
 

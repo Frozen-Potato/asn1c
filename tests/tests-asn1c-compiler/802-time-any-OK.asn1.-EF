@@ -35,7 +35,7 @@ Whole ::= DURATION (SETTINGS "Basic=Interval")
 
 Fixed ::= DATE (SETTINGS "Year=Basic")
 
-Contained ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic"))
+Contained ::= TIME ( Dates)
 
 Frame ::= SEQUENCE {
     a	 [0] IMPLICIT AnyTime,

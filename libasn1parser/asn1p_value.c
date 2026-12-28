@@ -877,6 +877,8 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 		case ATV_QUADRUPLE:
 			clone = asn1p_value_fromint(v->value.v_integer);
 			if(clone) clone->type = v->type;
+			if(clone && v->enum_name)
+				clone->enum_name = strdup(v->enum_name);
 			return clone;
 		case ATV_STRING:
 			clone = asn1p_value_frombuf((char *)v->value.string.buf,
@@ -995,7 +997,7 @@ asn1p_value_free(asn1p_value_t *v) {
 		case ATV_TRUE:
 		case ATV_TUPLE:
 		case ATV_QUADRUPLE:
-			/* No freeing necessary */
+			free(v->enum_name);
 			break;
 		case ATV_STRING:
 		case ATV_UNPARSED:

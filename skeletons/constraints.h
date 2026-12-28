@@ -67,7 +67,7 @@ int asn_single_value(const struct asn_TYPE_descriptor_s *type_descriptor,
                      const char *xer, size_t xer_size);
 void asn_value_octets_free(asn_value_octets_t *der);
 
-/* The values of a type which is a union of single values, as XER texts: a
+/* The single values written in the constraint of a type, as XER texts: a
  * constraint check gives them when it is called with this callback, for
  * asn_random_fill(). */
 typedef struct asn_value_fill_s {

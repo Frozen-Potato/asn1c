@@ -1089,6 +1089,173 @@ resolve_real_component(arg_t *arg, asn1p_constraint_t *ct) {
 	return rvalue;
 }
 
+/* Set while the constraints inside WITH COMPONENT(S) are read */
+static int in_inner_constraint;
+
+/*
+ * A SingleValue is a value of the parent type (X.680 51.2.1, 51.2.2), and so
+ * are the ends of a ValueRange (51.4.1). Is `v` written in a notation which
+ * the values of the type `etype` can have? Only the kind of notation is
+ * judged: a type or a notation which is not known here is accepted.
+ */
+int
+asn1f_value_of_kind(arg_t *arg, asn1p_expr_type_e etype, const asn1p_value_t *v) {
+	asn1p_expr_t *type, *m;
+	int brace = v->type == ATV_UNPARSED || v->type == ATV_VALUESET
+		|| v->type == ATV_TUPLE || v->type == ATV_QUADRUPLE;
+
+	switch(v->type) {
+	case ATV_NULL:
+	case ATV_REAL:
+	case ATV_INTEGER:
+	case ATV_TRUE:
+	case ATV_FALSE:
+	case ATV_STRING:
+	case ATV_BITVECTOR:
+	case ATV_TUPLE:
+	case ATV_QUADRUPLE:
+	case ATV_UNPARSED:
+	case ATV_VALUESET:
+	case ATV_CHOICE_IDENTIFIER:
+	case ATV_CONTAINING:
+		break;
+	default:	/* A name which is not resolved, MIN, MAX */
+		return 1;
+	}
+
+	switch(etype) {
+	case ASN_BASIC_BOOLEAN:
+		return v->type == ATV_TRUE || v->type == ATV_FALSE;
+	case ASN_BASIC_NULL:
+		return v->type == ATV_NULL;
+	case ASN_BASIC_INTEGER:
+		return v->type == ATV_INTEGER;
+	case ASN_BASIC_ENUMERATED:
+		/* An enumerator name may have become its number */
+		if(v->type != ATV_INTEGER) return 0;
+		type = asn1f_find_terminal_type(arg, arg->expr);
+		if(!type || type->expr_type != etype) return 1;
+		/* refused only where every number is known and none matches */
+		{
+			int known = 0;
+			TQ_FOR(m, &(type->members), next) {
+				if(m->expr_type != A1TC_UNIVERVAL) continue;
+				if(!m->value || m->value->type != ATV_INTEGER
+				   || m->value->value.v_integer == v->value.v_integer)
+					return 1;
+				known = 1;
+			}
+			return !known;
+		}
+	case ASN_BASIC_REAL:
+		/* An INTEGER value is left to the other checks */
+		return v->type == ATV_REAL || v->type == ATV_INTEGER || brace;
+	case ASN_BASIC_BIT_STRING:
+	case ASN_BASIC_OCTET_STRING:
+		return v->type == ATV_BITVECTOR || v->type == ATV_CONTAINING
+			|| brace;
+	case ASN_BASIC_OBJECT_IDENTIFIER:
+	case ASN_BASIC_RELATIVE_OID:
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SET:
+	case ASN_CONSTR_SEQUENCE_OF:
+	case ASN_CONSTR_SET_OF:
+		return brace;
+	case ASN_CONSTR_CHOICE:
+		return brace || v->type == ATV_CHOICE_IDENTIFIER;
+	case ASN_BASIC_UTCTime:
+	case ASN_BASIC_GeneralizedTime:
+		return v->type == ATV_STRING || brace;
+	default:
+		if(etype & ASN_STRING_MASK)
+			return v->type == ATV_STRING || brace;
+		return 1;
+	}
+}
+
+/*
+ * A constraint is read once for each copy of its type: is this the first
+ * report of this value at this place?
+ */
+static int
+first_report(const arg_t *arg, int lineno, const char *text) {
+	static char last[16][256];
+	static unsigned next;
+	char key[256];
+	unsigned int i;
+
+	snprintf(key, sizeof(key), "%s:%d:%s",
+		 arg->mod->source_file_name, lineno, text);
+	for(i = 0; i < 16; i++)
+		if(!strcmp(last[i], key)) return 0;
+	strcpy(last[next++ % 16], key);
+	return 1;
+}
+
+/*
+ * The values of a single value or a range constraint of the type `etype`.
+ * A parameterized definition is not judged (its names may be its parameters);
+ * its instances are, with the actual parameters in their places.
+ */
+static int
+check_value_kinds(arg_t *arg, const asn1p_constraint_t *ct,
+		  asn1p_expr_type_e etype) {
+	const asn1p_value_t *v[3] = { 0, 0, 0 };
+	const asn1p_expr_t *e;
+	unsigned int i;
+
+	if(ct->type == ACT_EL_VALUE) {
+		v[0] = ct->value;
+	} else if(ct->type == ACT_EL_RANGE || ct->type == ACT_EL_LLRANGE
+		  || ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE) {
+		v[1] = ct->range_start;
+		v[2] = ct->range_stop;
+	}
+	for(e = arg->expr; e; e = e->parent_expr)
+		if(e->lhs_params && e->spec_index < 0) return 0;
+	for(i = 0; i < 3; i++) {
+		if(!v[i] || asn1f_value_of_kind(arg, etype, v[i])) continue;
+		/*
+		 * Written directly, these are refused by the check of the
+		 * values against the parent type, which says more.
+		 */
+		if(!in_inner_constraint
+		   && (etype == ASN_BASIC_BOOLEAN || etype == ASN_BASIC_INTEGER
+		       || etype == ASN_BASIC_ENUMERATED || etype == ASN_BASIC_REAL
+		       || (etype & ASN_STRING_MASK))
+		   && (v[i]->type == ATV_REAL || v[i]->type == ATV_NULL
+		       || v[i]->type == ATV_UNPARSED || v[i]->type == ATV_TUPLE
+		       || v[i]->type == ATV_QUADRUPLE || v[i]->type == ATV_VALUESET
+		       || v[i]->type == ATV_CHOICE_IDENTIFIER))
+			continue;
+		const char *text = asn1f_printable_value(
+			(asn1p_value_t *)(uintptr_t)v[i]);
+		if(first_report(arg, ct->_lineno, text))
+			FATAL("Value %s at line %d is not a value of %s "
+			      "(X.680 51.2.1, 51.2.2)", text, ct->_lineno,
+			      ASN_EXPR_TYPE2STR(etype));
+		return -1;
+	}
+	return 0;
+}
+
+/* check_value_kinds() of the values written in a constraint left unresolved */
+static int
+check_written_kinds(arg_t *arg, const asn1p_constraint_t *ct,
+		    asn1p_expr_type_e etype) {
+	unsigned int i;
+	int rvalue = 0;
+
+	if(!ct || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS
+	   || ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
+	   || ct->type == ACT_CA_CRC)
+		return 0;
+	if(check_value_kinds(arg, ct, etype)) rvalue = -1;
+	for(i = 0; i < ct->el_count; i++)
+		if(check_written_kinds(arg, ct->elements[i], etype)) rvalue = -1;
+	return rvalue;
+}
+
 int
 asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e etype, enum asn1p_constraint_type_e effective_type) {
 	enum asn1p_constraint_type_e real_constraint_type;
@@ -1207,6 +1374,11 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
         ret = constraint_value_resolve(arg, &ct->range_stop,
                                        real_constraint_type);
         RET2RVAL(ret, rvalue);
+	}
+	/* Values in SIZE and FROM are not of this type */
+	if(!effective_type) {
+		ret = check_value_kinds(arg, ct, etype);
+		RET2RVAL(ret, rvalue);
 	}
 	if((etype & ASN_STRING_MASK) && effective_type != ACT_CT_SIZE
 	   && ct->type == ACT_EL_VALUE && ct->value
@@ -1581,6 +1753,16 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
         return -1;
     }
 
+    /*
+     * The values are pulled up below, -E -F prints what was written: the
+     * type or value set (X.680 51.3).
+     */
+    if(ct->containedSubtype && !ct->written) {
+        ct->written = asn1p_value_clone(ct->containedSubtype);
+        if(!ct->written) return -1;
+        ct->_written_subtype = 1;
+    }
+
     if(settings) {
         asn1p_constraint_t *set =
             asn1p_constraint_new(ct->_lineno, ct->module);
@@ -1809,6 +1991,8 @@ inner_is_skipped_type(asn1p_expr_type_e t) {
 	}
 }
 
+static int check_written_kinds(arg_t *arg, const asn1p_constraint_t *ct,
+		      asn1p_expr_type_e etype);
 static int inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 		      asn1p_constraint_t *ct, int report);
 
@@ -2073,7 +2257,11 @@ inner_child_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	/* Of a REAL only named values are looked up (X.680 51.2) */
 	if(inner_is_skipped_type(cterm->expr_type)) {
 		int named = 0;
-		if(!names_values_only(child, &named) || !named) return 0;
+		if(!names_values_only(child, &named) || !named) {
+			carg->expr = comp;
+			return check_written_kinds(carg, child,
+						   cterm->expr_type);
+		}
 	}
 	carg->expr = comp;
 	if(cterm->expr_type == ASN_BASIC_BIT_STRING && TQ_FIRST(&cterm->members)
@@ -2105,7 +2293,9 @@ inner_child_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	int ret;
 
 	inner_enter(&carg, arg, comp);
+	in_inner_constraint++;
 	ret = inner_child_there(&carg, comp, child, report);
+	in_inner_constraint--;
 	asn1_namespace_free(carg.ns);
 	return ret;
 }
@@ -2333,6 +2523,7 @@ range_is_empty(asn1p_expr_t *comp, asn1p_expr_type_e etype,
 static int
 child_is_empty_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	       const char **empty_comp) {
+	static int depth;
 	asn1p_expr_t *cterm;
 
 	cterm = asn1f_find_terminal_type(carg, comp);
@@ -2346,6 +2537,13 @@ child_is_empty_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 
 	if(range_is_empty(comp, cterm->expr_type, child))
 		return 1;
+
+	/* The constraints of its type, also where that type comes later */
+	if(!comp->combined_constraints && comp->expr_type == A1TC_REFERENCE) {
+		carg->expr = comp;
+		if(asn1constraint_pullup(carg))
+			return 0;	/* Reported where the type is read */
+	}
 
 	{
 		asn1p_constraint_t *own = comp->combined_constraints
@@ -2362,6 +2560,21 @@ child_is_empty_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 			ic.el_size = 2;
 			if(range_is_empty(comp, cterm->expr_type, &ic))
 				return 1;
+
+			/*
+			 * The presence constraints of the component's own type
+			 * hold together with these (X.680 49.7). The depth is
+			 * bounded: a type which contains itself has no end.
+			 */
+			if(depth < 8) {
+				int empty;
+				carg->expr = comp;
+				depth++;
+				empty = inner_is_empty(carg, comp, cterm, &ic,
+						       empty_comp);
+				depth--;
+				if(empty) return 1;
+			}
 		}
 	}
 

@@ -43,7 +43,7 @@ DEFINITIONS ::= BEGIN
     RegionalExtension4 MYID ::= {
         {INTEGER IDENTIFIED BY 5},
         ...,
-        {OCTET STRING (5) IDENTIFIED BY 6}
+        {OCTET STRING (SIZE(5)) IDENTIFIED BY 6} -- "(5)" was no OCTET STRING (X.680 51.2.1)
     }
 
     Message1 ::= SEQUENCE {

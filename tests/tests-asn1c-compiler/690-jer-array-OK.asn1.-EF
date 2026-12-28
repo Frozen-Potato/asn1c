@@ -25,9 +25,10 @@ Ext ::= [JER:ARRAY] SEQUENCE {
 
 Tail ::= [JER:ARRAY] SEQUENCE {
     a	 [TAG:0] IMPLICIT INTEGER,
-    c	 [TAG:1] IMPLICIT UTF8String,
     ...,
-    b	 [TAG:2] IMPLICIT BOOLEAN OPTIONAL
+    b	 [TAG:2] IMPLICIT BOOLEAN OPTIONAL,
+    ...,
+    c	 [TAG:1] IMPLICIT UTF8String
 }
 
 WithNull ::= [JER:ARRAY] SEQUENCE {

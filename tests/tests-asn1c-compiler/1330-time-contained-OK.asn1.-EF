@@ -14,13 +14,13 @@ To ::= TIME-OF-DAY
 
 Dt ::= DATE-TIME
 
-TD ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"))
+TD ::= TIME ( D)
 
-TDa ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic"))
+TDa ::= TIME ( Da)
 
-TTo ::= TIME ((SETTINGS "Basic=Time Time=HMS Local-or-UTC=L"))
+TTo ::= TIME ( To)
 
-TDt ::= TIME ((SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L"))
+TDt ::= TIME ( Dt)
 
 XD ::= TIME (SETTINGS "Basic=Interval Interval-type=D")
 
@@ -32,55 +32,55 @@ XDt ::= TIME (SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UT
 
 NotOne ::= DURATION (ALL EXCEPT "P1D")
 
-TNot ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") (ALL EXCEPT "P1D"))
+TNot ::= TIME ( NotOne)
 
 Root ::= DURATION ("P1D",...,"P2D")
 
-TRoot ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") ("P1D"))
+TRoot ::= TIME ( Root)
 
 Two{INTEGER:n} ::= DURATION (WITH COMPONENTS { weeks (n) })
 
-TWeeks ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") (WITH COMPONENTS { weeks (2) }))
+TWeeks ::= TIME ( Two{2})
 
 Some DURATION ::= {"P1D" | "P2D"}
 
-TSome ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") ("P1D" | "P2D") (SETTINGS "Basic=Interval Interval-type=D") ("P1D" | "P2D") (SETTINGS "Basic=Interval Interval-type=D") ("P1D" | "P2D"))
+TSome ::= TIME ( Some)
 
-TIn ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"))
+TIn ::= TIME ( Period)
 
 Other ::= Day
 
-TOther ::= TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic"))
+TOther ::= TIME ( Other)
 
-TT ::= TIME (((SETTINGS "Basic=Interval Interval-type=D")))
+TT ::= TIME ( TD)
 
-NotD ::= TIME (ALL EXCEPT (SETTINGS "Basic=Interval Interval-type=D"))
+NotD ::= TIME (ALL EXCEPT  D)
 
-NotDa ::= TIME (ALL EXCEPT (SETTINGS "Basic=Date Date=YMD Year=Basic"))
+NotDa ::= TIME (ALL EXCEPT  Da)
 
-Either ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") | (SETTINGS "Basic=Date Date=YMD Year=Basic"))
+Either ::= TIME ( D |  Da)
 
-XEither ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") | (SETTINGS "Basic=Date Date=YMD Year=Basic"))
+XEither ::= TIME ( XD |  XDa)
 
-Both ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") ^ SETTINGS "Basic=Interval")
+Both ::= TIME ( D ^ SETTINGS "Basic=Interval")
 
-Less ::= TIME ((SETTINGS "Basic=Interval Interval-type=D") EXCEPT "P1D")
+Less ::= TIME ( D EXCEPT "P1D")
 
-Days ::= TIME ((SETTINGS "Basic=Interval Interval-type=D")) (WITH COMPONENTS { days })
+Days ::= TIME ( D) (WITH COMPONENTS { days })
 
-Range ::= TIME ((SETTINGS "Basic=Interval Interval-type=D")) ("P1D".."P9D")
+Range ::= TIME ( D) ("P1D".."P9D")
 
-Ext ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"),...)
+Ext ::= TIME ( D,...)
 
-XExt ::= TIME ((SETTINGS "Basic=Interval Interval-type=D"),...)
+XExt ::= TIME ( XD,...)
 
 Member ::= SEQUENCE {
-    a	 [0] IMPLICIT TIME ((SETTINGS "Basic=Interval Interval-type=D")),
-    b	 [1] IMPLICIT TIME ((SETTINGS "Basic=Date Date=YMD Year=Basic")) OPTIONAL,
+    a	 [0] IMPLICIT TIME ( D),
+    b	 [1] IMPLICIT TIME ( Da) OPTIONAL,
     c	 [2] IMPLICIT TIME
 }
 
-Within ::= Member (WITH COMPONENTS { ..., c ((SETTINGS "Basic=Time Time=HMS Local-or-UTC=L")) })
+Within ::= Member (WITH COMPONENTS { ..., c ( To) })
 
 d TD ::= "P1D"
 

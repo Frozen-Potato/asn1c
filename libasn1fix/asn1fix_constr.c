@@ -163,14 +163,20 @@ _asn1f_fix_default_tag_mode(arg_t *arg) {
  * have. The referenced type may not be fixed yet, so this is done here,
  * before the copy.
  */
+static int _asn1f_select(arg_t *arg);
+
 static int
 _asn1f_fix_tags_at_home(arg_t *arg, asn1p_expr_t *type) {
 	asn1p_expr_t *saved = arg->expr;
 	int ret;
 
 	arg->expr = type;
+	/* SelectionTypes written in it are read there too (X.680 30) */
 	ret = WITH_MODULE(type->module,
-		asn1f_recurse_expr(arg, _asn1f_fix_default_tag_mode));
+		asn1f_recurse_expr(arg, asn1f_fix_selection));
+	if(!ret)
+		ret = WITH_MODULE(type->module,
+			asn1f_recurse_expr(arg, _asn1f_fix_default_tag_mode));
 	arg->expr = saved;
 
 	return ret;
@@ -202,7 +208,7 @@ _asn1f_has_textual_tag(const asn1p_expr_t *list) {
 
 	TQ_FOR(v, &(list->members), next) {
 		if(v->tag.tag_class != TC_NOCLASS
-		&& !(v->_mark & TM_FROM_COMPONENTS_OF))
+		&& !(v->_mark & (TM_FROM_COMPONENTS_OF | TM_SELECTED)))
 			return 1;
 	}
 
@@ -678,7 +684,8 @@ asn1f_fix_constr_tag(arg_t *arg, int fix_top_level) {
 			continue;
 		}
 
-		if(v->tag.tag_class == TC_NOCLASS) {
+		if(v->tag.tag_class == TC_NOCLASS
+		|| (v->_mark & TM_SELECTED)) {
 			continue;
 		}
 
@@ -741,6 +748,278 @@ _asn1f_fix_type_tag(arg_t *arg, asn1p_expr_t *expr) {
 	}
 
 	return r_value;
+}
+
+/*
+ * The tag which the alternative m (number index) of the CHOICE has, set on
+ * its copy as the module of the CHOICE means it (X.680 29.2, 29.5, 31.2.7).
+ */
+static int
+_asn1f_alternative_tag(arg_t *arg, const asn1p_expr_t *choice,
+		asn1p_expr_t *copy, int index) {
+	int r_value = 0;
+
+	if(choice->auto_tags_OK
+	|| ((asn1p_expr_module_flags(choice, choice->module)
+			& MSF_AUTOMATIC_TAGS)
+		&& !_asn1f_has_textual_tag(choice))) {
+		int must_explicit;
+		copy->tag.tag_class = TC_CONTEXT_SPECIFIC;
+		copy->tag.tag_value = index;
+		copy->tag.tag_mode = TM_DEFAULT;
+		must_explicit = _asn1f_check_if_tag_must_be_explicit(arg, copy);
+		copy->tag.tag_mode = must_explicit ? TM_EXPLICIT : TM_IMPLICIT;
+		if(must_explicit)
+			copy->_mark |= TM_AUTOTAG_EXPLICIT;
+	}
+	if(_asn1f_fix_tags_at_home(arg, copy))
+		r_value = -1;
+
+	return r_value;
+}
+
+/*
+ * SelectionType "a < Type" (X.680 30): the type of the alternative "a" of the
+ * CHOICE which Type denotes takes its place, with the tag it has there (29.5;
+ * Annex C tags automatically before it selects). Constraints of the CHOICE
+ * are ignored (30.2, 49.3).
+ */
+static int
+_asn1f_select(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	asn1p_expr_t *choice, *type, *m, *copy, *v;
+	const char *name;
+	int index = 0;
+	int depth;
+	int foreign;
+	int r_value = 0;
+
+	/* "a < b < Type" selects "b" first */
+	name = strrchr(expr->selection, ' ');
+	name = name ? name + 1 : expr->selection;
+
+	/* A type which Type names may be a selection type itself */
+	for(type = expr, depth = 0; type->expr_type == A1TC_REFERENCE
+			&& depth < 16; depth++) {
+		type = asn1f_lookup_symbol(arg, type->rhs_pspecs,
+			type->reference);
+		if(!type) break;
+		if(type->selection && type != expr) {
+			arg_t targ = *arg;
+			if(_asn1f_fix_tags_at_home(&targ, type))
+				r_value = -1;
+		}
+	}
+
+	choice = asn1f_find_terminal_type(arg, expr);
+	m = NULL;
+	if(choice && choice->expr_type == ASN_CONSTR_CHOICE) {
+		TQ_FOR(v, &(choice->members), next) {
+			if(v->expr_type == A1TC_EXTENSIBLE) continue;
+			if(v->Identifier && !strcmp(v->Identifier, name)) {
+				m = v;
+				break;
+			}
+			index++;
+		}
+	}
+	if(!m) {
+		FATAL("Selection type \"%s\" at line %d: the type is not a "
+			"CHOICE with that alternative (X.680 30.1)",
+			name, expr->_lineno);
+		free(expr->selection);
+		expr->selection = NULL;
+		return -1;
+	}
+
+	{	/* selections written in the alternative itself */
+		arg_t marg = *arg;
+		if(_asn1f_fix_tags_at_home(&marg, m))
+			r_value = -1;
+		if(!expr->selection)	/* it holds this very type */
+			return -1;
+	}
+
+	copy = asn1p_expr_clone_with_actuals(m, 0);
+	if(!copy) return -1;
+	copy->parent_expr = NULL;
+	foreign = choice->module != arg->mod;
+	{
+		arg_t carg = *arg;
+		carg.mod = choice->module;
+		carg.expr = copy;
+		if(_asn1f_alternative_tag(&carg, choice, copy, index))
+			r_value = -1;
+		if(foreign) {
+			if((asn1p_expr_module_flags(choice, choice->module)
+					& MSF_AUTOMATIC_TAGS)
+			&& _asn1f_autotag_at_home(&carg, copy))
+				r_value = -1;
+			carg.expr = copy;
+			if(asn1f_recurse_expr(&carg, _asn1f_mark_foreign))
+				r_value = -1;
+		}
+	}
+
+	/* The node takes the type; its name and place stay */
+	while((v = TQ_REMOVE(&(expr->members), next)))
+		asn1p_expr_free(v);
+	while((v = TQ_REMOVE(&(copy->members), next))) {
+		v->parent_expr = expr;
+		TQ_ADD(&(expr->members), v, next);
+	}
+	expr->expr_type = copy->expr_type;
+	if(expr->meta_type != AMT_VALUE && expr->meta_type != AMT_VALUESET)
+		expr->meta_type = copy->meta_type;
+	asn1p_ref_free(expr->reference);
+	expr->reference = copy->reference;
+	copy->reference = NULL;
+	/*
+	 * A constraint written after the selection is one of the CHOICE type,
+	 * and is ignored (X.680 30.2, 49.3). The set of "Vs a < CH ::= {...}"
+	 * applies on the selected type (16.8).
+	 */
+	if(expr->meta_type != AMT_VALUESET) {
+		asn1p_constraint_free(expr->constraints);
+		expr->constraints = NULL;
+	}
+	if(expr->constraints && copy->constraints) {
+		if(copy->constraints->type != ACT_CA_SET) {
+			asn1p_constraint_t *set = asn1p_constraint_new(
+				expr->_lineno, arg->mod);
+			if(set) set->type = ACT_CA_SET;
+			if(!set || asn1p_constraint_insert(set,
+					copy->constraints)) {
+				asn1p_constraint_free(set);
+				asn1p_expr_free(copy);
+				return -1;
+			}
+			copy->constraints = set;
+		}
+		if(asn1p_constraint_insert(copy->constraints,
+				expr->constraints) == 0)
+			expr->constraints = NULL;
+		else
+			r_value = -1;
+	}
+	if(!expr->constraints) {
+		expr->constraints = copy->constraints;
+		copy->constraints = NULL;
+	}
+	asn1p_expr_free(expr->rhs_pspecs);
+	expr->rhs_pspecs = copy->rhs_pspecs;
+	copy->rhs_pspecs = NULL;
+	if(strchr(expr->selection, ' ')) {
+		/* "a < b < Type": the tag is that of the last one selected */
+	} else if(expr->tag.tag_class == TC_NOCLASS) {
+		expr->tag = copy->tag;
+		expr->_mark |= TM_SELECTED;
+	} else if(copy->tag.tag_class != TC_NOCLASS) {
+		/*
+		 * "[1] a < CH": an IMPLICIT tag takes the place of the
+		 * alternative's (X.680 31.2.6); a second tag around it is not
+		 * supported.
+		 */
+		if(expr->tag.tag_mode == TM_IMPLICIT
+		|| (expr->tag.tag_mode == TM_DEFAULT
+			&& (asn1p_expr_module_flags(expr, arg->mod)
+				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)))) {
+			expr->tag.tag_mode = copy->tag.tag_mode;
+		} else {
+			FATAL("Selection type at line %d: an EXPLICIT tag "
+				"before a tagged alternative is not supported",
+				expr->_lineno);
+			r_value = -1;
+		}
+	}
+	expr->auto_tags_OK = copy->auto_tags_OK;
+	expr->jer_base64 |= copy->jer_base64;
+	if(!strchr(expr->selection, ' '))
+		expr->_mark |= copy->_mark & TM_AUTOTAG_EXPLICIT;
+	if(foreign) {
+		expr->_mark |= TM_COPIED_FOREIGN;
+		expr->module = choice->module;
+	}
+	asn1p_expr_free(copy);
+
+	/* "a < b < Type": now select from the type "b < Type" */
+	{
+		char *space = strrchr(expr->selection, ' ');
+		if(space) {
+			*space = '\0';
+			if(_asn1f_select(arg)) r_value = -1;
+		} else {
+			free(expr->selection);
+			expr->selection = NULL;
+		}
+	}
+
+	return r_value;
+}
+
+/* The types named in constraints: CONTAINING a < CH */
+static int
+_asn1f_constraint_selections(arg_t *arg, asn1p_constraint_t *ct) {
+	asn1p_value_t *v[4];
+	unsigned int i;
+	int r_value = 0;
+
+	if(!ct) return 0;
+	v[0] = ct->value;
+	v[1] = ct->containedSubtype;
+	v[2] = ct->range_start;
+	v[3] = ct->range_stop;
+	for(i = 0; i < 4; i++) {
+		asn1p_expr_t *t;
+		arg_t targ = *arg;
+		if(!v[i] || v[i]->type != ATV_TYPE) continue;
+		t = v[i]->value.v_type;
+		if(!t) continue;
+		if(!t->module) t->module = arg->mod;
+		if(!t->parent_expr) t->parent_expr = arg->expr;
+		targ.expr = t;
+		if(asn1f_recurse_expr(&targ, asn1f_fix_selection))
+			r_value = -1;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		if(_asn1f_constraint_selections(arg, ct->elements[i]))
+			r_value = -1;
+
+	return r_value;
+}
+
+/* Replacements in progress: a type which contains itself has no end */
+int
+asn1f_fix_selection(arg_t *arg) {
+	static int nesting;
+	asn1p_expr_t *expr = arg->expr;
+	int ret;
+
+	const asn1p_expr_t *p;
+	int inside = 0;
+
+	if(!expr->selection)
+		return _asn1f_constraint_selections(arg, expr->constraints);
+	/* inside the types which earlier selections brought */
+	for(p = expr->parent_expr; p; p = p->parent_expr)
+		if(p->_mark & TM_SELECTED) inside++;
+	/* met again while its own type is being read: it contains itself */
+	if(nesting >= 32 || inside >= 8 || (expr->_mark & TM_RECURSION)) {
+		FATAL("Selection type at line %d: a type which contains "
+			"itself through a selection type is not supported",
+			expr->_lineno);
+		free(expr->selection);
+		expr->selection = NULL;
+		return -1;
+	}
+	nesting++;
+	expr->_mark |= TM_RECURSION;
+	ret = _asn1f_select(arg);
+	expr->_mark &= ~TM_RECURSION;
+	if(_asn1f_constraint_selections(arg, expr->constraints))
+		ret = -1;
+	nesting--;
+	return ret;
 }
 
 /*

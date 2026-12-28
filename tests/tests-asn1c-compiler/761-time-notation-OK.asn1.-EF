@@ -23,7 +23,7 @@ S ::= SEQUENCE {
 
 Ranges ::= DATE-TIME (MIN<.."2000-01-01T00:00:00" | "2100-01-01T00:00:00"..<MAX)
 
-Contained ::= Fixed (("2000-01-01" | "2000-01-02"))
+Contained ::= Fixed ( Dates1)
 
 Dates1 ::= DATE ("2000-01-01" | "2000-01-02",...)
 
