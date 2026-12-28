@@ -9,9 +9,9 @@ Good ::= SEQUENCE {
 Bad ::= SEQUENCE {
     a	 INTEGER,
     ...,
- SEQUENCE {
+    [[
         b	 [JER:NAME AS "a"] BOOLEAN
-    } OPTIONAL
+    ]]
 }
 
 END

@@ -26,10 +26,10 @@ Unarrayed ::= [JER:NOT ARRAY] SEQUENCE {
 Group ::= SEQUENCE {
     a	 [TAG:0] IMPLICIT INTEGER,
     ...,
- SEQUENCE {
-        b	 [TAG:1] IMPLICIT INTEGER,    
+    [[
+        b	 [TAG:1] IMPLICIT INTEGER,
         c	 [TAG:2] IMPLICIT BOOLEAN OPTIONAL
-    } OPTIONAL
+    ]]
 }
 
 Settled ::= SET {

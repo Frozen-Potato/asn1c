@@ -2246,8 +2246,9 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
         if(selected.value_cmp == asn_any_permitted_value) return 0;
 #endif
         if(!selected.presence_index
-           || selected.presence_index
-                  == CHOICE_variant_get_presence(elm->type, memb_ptr))
+           || OPEN_TYPE_row_selected(
+                  td, sptr, elm, selected,
+                  CHOICE_variant_get_presence(elm->type, memb_ptr)))
             return 0;
         ASN__CTFAIL(app_key, td, sptr,
             "%s: open type constraint failed, %s is not the alternative "

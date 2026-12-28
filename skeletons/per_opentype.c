@@ -68,7 +68,7 @@ static asn_dec_rval_t
 uper_open_type_get_simple(const asn_codec_ctx_t *ctx,
                           const asn_TYPE_descriptor_t *td,
                           const asn_per_constraints_t *constraints, void **sptr,
-                          asn_per_data_t *pd) {
+                          asn_per_data_t *pd, int strict) {
     asn_dec_rval_t rv;
 	ssize_t chunk_bytes;
 	int repeat;
@@ -142,6 +142,10 @@ uper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 			ASN__PER_FAILED(ctx, ASN_DDR_EXTENSION, td, pd);
 		} else {
 			ASN_DEBUG("No padding");
+			if(strict && padding) {
+				/* the padding bits are not zero */
+				rv.code = RC_FAIL;
+			}
 		}
 	} else {
 		FREEMEM(buf);
@@ -270,7 +274,15 @@ asn_dec_rval_t
 uper_open_type_get(const asn_codec_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
                    const asn_per_constraints_t *constraints, void **sptr,
                    asn_per_data_t *pd) {
-    return uper_open_type_get_simple(ctx, td, constraints, sptr, pd);
+    return uper_open_type_get_simple(ctx, td, constraints, sptr, pd, 0);
+}
+
+asn_dec_rval_t
+uper_open_type_get_strict(const asn_codec_ctx_t *ctx,
+                         const asn_TYPE_descriptor_t *td,
+                         const asn_per_constraints_t *constraints, void **sptr,
+                         asn_per_data_t *pd) {
+    return uper_open_type_get_simple(ctx, td, constraints, sptr, pd, 1);
 }
 
 int
@@ -409,7 +421,7 @@ per_skip_bits(asn_per_data_t *pd, int skip_nbits) {
 static asn_dec_rval_t
 aper_open_type_get_simple(const asn_codec_ctx_t *ctx,
                           const asn_TYPE_descriptor_t *td,
-                          const asn_per_constraints_t *constraints, void **sptr, asn_per_data_t *pd) {
+                          const asn_per_constraints_t *constraints, void **sptr, asn_per_data_t *pd, int strict) {
 	asn_dec_rval_t rv;
 	ssize_t chunk_bytes;
 	int repeat;
@@ -483,6 +495,10 @@ aper_open_type_get_simple(const asn_codec_ctx_t *ctx,
 			ASN__PER_FAILED(ctx, ASN_DDR_EXTENSION, td, pd);
 		} else {
 			ASN_DEBUG("No padding");
+			if(strict && padding) {
+				/* the padding bits are not zero */
+				rv.code = RC_FAIL;
+			}
 		}
 	} else {
 		FREEMEM(buf);
@@ -536,7 +552,15 @@ aper_open_type_get(const asn_codec_ctx_t *ctx,
                    const asn_per_constraints_t *constraints,
                    void **sptr, asn_per_data_t *pd) {
 
-	return aper_open_type_get_simple(ctx, td, constraints, sptr, pd);
+	return aper_open_type_get_simple(ctx, td, constraints, sptr, pd, 0);
+}
+
+asn_dec_rval_t
+aper_open_type_get_strict(const asn_codec_ctx_t *ctx,
+                         const asn_TYPE_descriptor_t *td,
+                         const asn_per_constraints_t *constraints, void **sptr,
+                         asn_per_data_t *pd) {
+    return aper_open_type_get_simple(ctx, td, constraints, sptr, pd, 1);
 }
 
 int

@@ -17,7 +17,7 @@ asn_TYPE_operation_t asn_OP_NULL = {
 	BOOLEAN_free,
 	NULL_print,
 	NULL_compare,
-	BOOLEAN_decode_ber,	/* Implemented in terms of BOOLEAN */
+	NULL_decode_ber,
 	NULL_encode_der,	/* Special handling of DER encoding */
 	NULL_decode_xer,
 	NULL_encode_xer,
@@ -63,6 +63,58 @@ asn_TYPE_descriptor_t asn_DEF_NULL = {
 	0, 0,	/* No members */
 	0	/* No specifics */
 };
+
+/*
+ * Decode NULL type.
+ */
+asn_dec_rval_t
+NULL_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
+                const asn_TYPE_descriptor_t *td, void **sptr,
+                const void *buf_ptr, size_t size, int tag_mode) {
+    NULL_t *st = (NULL_t *)*sptr;
+    asn_dec_rval_t rval;
+    ber_tlv_len_t length;
+    int eocs; /* Outer end-of-contents pairs */
+
+    if(st == NULL) {
+        st = (NULL_t *)asn__struct_new(sptr, sizeof(*st));
+        if(st == NULL) {
+            rval.code = RC_FAIL;
+            rval.consumed = 0;
+            return rval;
+        }
+    }
+
+    ASN_DEBUG("Decoding %s as NULL (tm=%d)", td->name, tag_mode);
+
+    rval = ber_check_tags_eoc(opt_codec_ctx, td, 0, buf_ptr, size, tag_mode,
+                              0, &length, 0, &eocs);
+    if(rval.code != RC_OK)
+        return rval;
+
+    /* No contents octets (X.690 8.8.2) */
+    if(length != 0) {
+        rval.code = RC_FAIL;
+        rval.consumed = 0;
+        return rval;
+    }
+
+    if(eocs) {
+        /* [n] EXPLICIT with an indefinite length: 00 00 follow */
+        ssize_t eoc_len = ber_skip_eocs((const char *)buf_ptr + rval.consumed,
+                                        size - rval.consumed, eocs);
+        if(eoc_len <= 0) {
+            rval.code = eoc_len ? RC_FAIL : RC_WMORE;
+            rval.consumed = 0;
+            return rval;
+        }
+    }
+
+    *st = 0;
+    rval.consumed += 2 * (size_t)eocs;
+
+    return rval;
+}
 
 asn_enc_rval_t
 NULL_encode_der(const asn_TYPE_descriptor_t *td, const void *ptr, int tag_mode,

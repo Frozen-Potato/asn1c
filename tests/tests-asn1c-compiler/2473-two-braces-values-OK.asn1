@@ -1,0 +1,29 @@
+
+-- OK: Everything is fine
+
+-- A value which starts with two braces (X.680 26.3) is an element of a union,
+-- an intersection, an EXCEPT or an extensible constraint like any other value
+-- (50.1, 51.2). Alone in parentheses the braces are read as before.
+
+ModuleTwoBracesValues
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2473 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	L ::= SEQUENCE OF SEQUENCE OF INTEGER
+	S ::= SET OF SET OF INTEGER
+	O ::= SEQUENCE OF SEQUENCE OF IA5String
+
+	Union ::= L ({ {1} } | { {2} } | { {3, 4} })
+	Words ::= L ({ {1} } UNION { {2} })
+	Intersection ::= L ({ {1} } ^ { {1} })
+	Except ::= L ({ {1}, {2} } EXCEPT { {2} })
+	Extensible ::= L ({ {1} }, ...)
+	Additions ::= L ({ {1} }, ..., { {2} })
+	SetOf ::= S ({ {1} } | { {2} })
+	Empty ::= L ({ {} } | { {2} })
+	InStrings ::= O ({ {"}"} } | { {"{ |"} } /* } */)
+	Alone ::= L ({ {1} })
+
+END

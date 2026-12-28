@@ -6,15 +6,15 @@ S1136 CL1136 ::= { ExtPset1136a.A1136{3}}
 S1136b CL1136 ::= { ExtPset1136a.P1136{3, 4} |  B1136}
 
 T1136 ::= SEQUENCE {
-    id	 CL1136.&id (CONSTRAINED BY { --OBJSET-- ExtPset1136a . A1136 { 3} })
+    id	 CL1136.&id ({ExtPset1136a . A1136 {3}})
 }
 
 T1136b ::= SEQUENCE {
-    id	 CL1136.&id (CONSTRAINED BY { --OBJSET-- ExtPset1136a . P1136 {3, 4}  ^ B1136 })
+    id	 CL1136.&id ({ExtPset1136a . P1136 {3, 4}  ^ B1136})
 }
 
 T1136c ::= SEQUENCE {
-    id	 CL1136.&id (CONSTRAINED BY { --OBJSET-- S1136 |  ExtPset1136a.A1136{5} })
+    id	 CL1136.&id ({S1136 |  ExtPset1136a.A1136{5}})
 }
 
 END

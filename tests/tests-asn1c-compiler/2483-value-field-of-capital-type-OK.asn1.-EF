@@ -1,0 +1,25 @@
+ModuleValueFieldOfCapitalType { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2483 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+E ::= ENUMERATED {
+    a(0),
+    b(1)
+}
+
+S ::= SEQUENCE {
+    x	 [0] IMPLICIT INTEGER
+}
+
+CL ::= CLASS {
+    &e	 E,
+    &s	 S OPTIONAL,
+    &Vs	 E OPTIONAL,
+    &d	 E DEFAULT 1
+} WITH SYNTAX { E &e [S &s] [V &Vs] [D &d] }
+
+
+Set CL ::= {{ E a S { x 1 } V { a | b } } | { E b D a }}
+
+END

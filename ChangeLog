@@ -757,6 +757,58 @@
     * Fixed: asn1fix, asn1c: memory which was freed is no longer written after
       a parameterized value took the place of its reference, and no offset is
       added to a null pointer (static and dynamic analysis).
+    * Fixed: C: a component relation which names no field that is UNIQUE may
+      select several objects; the value of an open type may be of the type of
+      any of them (X.682 10.19, 10.20). It is decoded in all encodings,
+      accepted by the constraint check and written in JER (KNOWN-ISSUES row
+      876). Encodings do not change. Test: check-2460.
+    * Fixed: asn1fix: an object set written in place in a type which is written
+      in an object setting is checked (X.682 10.3, 10.6 b; KNOWN-ISSUES row
+      913). Test: check-2461.
+    * Fixed: the BER decoder refuses a BOOLEAN whose contents are not one
+      octet and a NULL with contents (X.690 8.2.1, 8.8.2; KNOWN-ISSUES row
+      920). Test: check-2462.
+    * Fixed: random filling no longer spends its whole work limit where the
+      selected row has no value for any alternative of a CHOICE with
+      component relations; the id is drawn again (KNOWN-ISSUES row 921).
+    * Fixed: C: WITH COMPONENTS of REAL is checked with contained subtypes,
+      unions with gaps, EXCEPT and ALL EXCEPT, and in unions with numbers
+      (X.680 21.5, 50.2, 51.3, 51.8; KNOWN-ISSUES row 919). Values which were
+      accepted are refused by the constraint check now; no encoding changes.
+      A mantissa, base or exponent constraint which names a type that is not
+      defined, or not an INTEGER type, is an error. Two WITH COMPONENTS in an
+      intersection accept the values of both sets. Tests: check-2470, 2471.
+    * Fixed: asn1fix: an object set written in place may start with a dummy
+      reference of an object (X.683 9.7; KNOWN-ISSUES row 914).
+      Test: check-2472.
+    * Fixed: asn1p: a value which begins with two braces may be an element of
+      a union, an intersection, an EXCEPT or an extensible constraint
+      (X.680 26.3, 50.1; KNOWN-ISSUES row 916). Test: 2473.
+    * Fixed: asn1c -E writes the actual parameters of parameterized objects
+      which are types in full (X.683 9.5; KNOWN-ISSUES row 910). Test: 2474.
+    * Changed: asn1fix: object sets in braces joined outside the braces
+      (`({a} | {b})`), which is no ObjectSet (X.682 10.3), give a WARNING
+      that the constraint is not checked (KNOWN-ISSUES row 922). Test: 2475.
+    * Fixed: asn1c -E writes an extension addition group without a version
+      number as a group (X.680 25.1; KNOWN-ISSUES row 923). Test: 2476.
+    * Fixed: asn1c -E writes a value beginning with two braces, and an object
+      set written in place, as written (KNOWN-ISSUES row 924). Test: 2477.
+    * Fixed: Go: a class field named in a type written in an object, also as
+      the element of a list, was refused (X.681 14.1; KNOWN-ISSUES row 909).
+      Test: check-2480.
+    * Fixed: Go: an object set with two objects of one value of an &id which
+      is not UNIQUE was refused or did not compile. Where such objects give
+      different constructors they are New<X><Id><alternative>; other names are
+      unchanged (X.682 10.19; KNOWN-ISSUES rows 917 and 876). Test:
+      check-2481.
+    * Fixed: asn1c -E -F printed the type of a value field twice where its name
+      is in capitals only (X.681 9.6; KNOWN-ISSUES row 928). Test: 2483.
+    * Fixed: a class field of a type written in the class, named as a type
+      written in an object (T CL.&s), did not compile, and an ENUMERATED one
+      was not decoded from PER or JER (X.681 14.1; KNOWN-ISSUES row 926).
+      Test: check-2484.
+    * Fixed: several lists of class field elements in the objects of one set
+      did not compile (KNOWN-ISSUES row 927). Test: check-2485.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

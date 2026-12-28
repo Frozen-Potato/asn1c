@@ -1,0 +1,29 @@
+
+-- OK: Everything is fine
+
+-- WITH COMPONENTS of REAL (X.680 21.5, 51.8) with contained subtypes, with
+-- gaps in the mantissa, under EXCEPT and ALL EXCEPT, and in a union with
+-- numbers. The notation does not include the special values and the zeros
+-- (21.5 NOTE 2), so ALL EXCEPT has them.
+
+ModuleRealInnerParts
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2470 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	M ::= INTEGER (0..10)
+	G ::= INTEGER (0..3 | 8..10)
+
+	Contained ::= REAL (WITH COMPONENTS { ..., mantissa (M) })
+	Gaps ::= REAL (WITH COMPONENTS { ..., mantissa (G) })
+	AllExcept ::= REAL (ALL EXCEPT WITH COMPONENTS { ..., mantissa (11) })
+	Except ::= REAL (WITH COMPONENTS { ..., mantissa (0..20) }
+		EXCEPT WITH COMPONENTS { ..., mantissa (11) })
+	Numbers ::= REAL (WITH COMPONENTS { ..., mantissa (0..10) }
+		| 100.5..200)
+	Both ::= REAL (WITH COMPONENTS { ..., mantissa (1) }
+		^ WITH COMPONENTS { ..., exponent (0..2) })
+	NotBase10 ::= REAL (ALL EXCEPT WITH COMPONENTS { ..., base (10) })
+
+END

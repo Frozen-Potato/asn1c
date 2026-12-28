@@ -1468,14 +1468,37 @@ resolve_classfield_walk(asn1p_t *asn, asn1_namespace_t *ns,
         resolve_classfield_walk(asn, ns, m, 0);
 }
 
+/* A type written in an object (X.681 11.7) is not reached by the walk of the
+ * types: its class fields (X.681 14.1) are resolved here. */
+static void
+resolve_object_types(asn1p_t *asn, asn1p_expr_t *set) {
+    size_t r, c;
+    if(!set->ioc_table) return;
+    for(r = 0; r < set->ioc_table->rows; r++) {
+        asn1p_ioc_row_t *row = set->ioc_table->row[r];
+        for(c = 0; c < row->columns; c++) {
+            asn1p_expr_t *v = row->column[c].value;
+            asn1_namespace_t *ns;
+            if(!v || !v->module
+               || (v->meta_type != AMT_TYPE && v->meta_type != AMT_TYPEREF))
+                continue;
+            ns = asn1_namespace_new_from_module(v->module, 1);
+            resolve_classfield_walk(asn, ns, v, 1);
+            asn1_namespace_free(ns);
+        }
+    }
+}
+
 void
 go_resolve_classfield_types(asn1p_t *asn) {
     asn1p_module_t *mod;
     TQ_FOR(mod, &(asn->modules), mod_next) {
         asn1_namespace_t *ns = asn1_namespace_new_from_module(mod, 1);
         asn1p_expr_t *expr;
-        TQ_FOR(expr, &(mod->members), next)
+        TQ_FOR(expr, &(mod->members), next) {
             resolve_classfield_walk(asn, ns, expr, 1);
+            resolve_object_types(asn, expr);
+        }
         asn1_namespace_free(ns);
     }
 }

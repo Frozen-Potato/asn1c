@@ -1691,6 +1691,37 @@ run_sets() {
     ) || { echo "run-e2e: sets: go test failed" >&2; return 1; }
 }
 
+run_object_types() {
+    echo "== run-e2e: 2480 to 2485 (class fields in object types, objects with one id) =="
+    for m in 2480-class-field-in-object-type-OK:2480_class_field_in_object_test.go:moduleclassfieldinobjecttype \
+             2481-objects-with-one-id-OK:2481_one_id_test.go:moduleobjectswithoneid \
+             2484-constructed-class-field-as-type-OK:2484_constructed_field_test.go:moduleconstructedclassfieldastype \
+             2485-lists-of-class-field-elements-OK:2485_class_field_lists_test.go:modulelistsofclassfieldelements; do
+        asn=${m%%:*}.asn1
+        test=${m#*:}; test=${test%:*}
+        pkg=${m##*:}
+        work="$tmp/ot-go-$pkg"
+        mkdir -p "$work/c"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" \
+            "$repo/tests/tests-asn1c-compiler/$asn" \
+            >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: object types: asn1c failed" >&2; return 1; }
+        cp "$here/e2e/$test" "$work/go/$pkg/"
+        (
+            cd "$work/go"
+            export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+            go vet ./...
+            go test -count=1 ./...
+            if [ "$asan" = 1 ]; then
+                go test -asan -count=1 ./...
+            fi
+        ) || { echo "run-e2e: object types: go test failed" >&2; return 1; }
+    done
+}
+
 run_parameterized() {
     work="$tmp/po-go"
     mkdir -p "$work/c"
@@ -2185,4 +2216,5 @@ run_stdlib_names_drift
 run_rt_fetch
 run_rt_skeleton_sync
 run_fromobjects
+run_object_types
 echo "run-e2e: PASS"

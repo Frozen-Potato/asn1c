@@ -79,7 +79,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.c == 'true'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # gcc on arm64 is the slowest: up to an hour under its sanitizers
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:

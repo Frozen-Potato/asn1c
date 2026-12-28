@@ -170,6 +170,153 @@ open_type_select(const asn_TYPE_member_t *elm,
     return elm->type_selector(td, selptr);
 }
 
+asn_type_rows_f *
+OPEN_TYPE_rows(const asn_ioc_key_t *key) {
+    if(!key || key->set || key->column != 1) return 0;
+    return ((const asn_type_rows_key_t *)(const void *)key)->rows;
+}
+
+int
+OPEN_TYPE_row_selected(const asn_TYPE_descriptor_t *td, const void *holder,
+                       const asn_TYPE_member_t *elm,
+                       asn_type_selector_result_t selected, unsigned present) {
+    asn_type_rows_f *rows =
+        OPEN_TYPE_rows(elm->encoding_constraints.ioc_key);
+    size_t row = 0;
+
+    if(present == selected.presence_index) return 1;
+    if(!rows || !present) return 0;
+    for(;;) {
+        selected = rows(td, holder, &row);
+        if(!selected.presence_index) return 0;
+        if(selected.presence_index == present) return 1;
+    }
+}
+
+/* Free what a decoding left in the member */
+static void
+open_type_drop(const asn_TYPE_member_t *elm, void *sptr, void **slot) {
+    void **pp = slot;
+
+    if(!pp && (elm->flags & ATF_POINTER))
+        pp = (void **)((char *)sptr + elm->memb_offset);
+    if(!pp) {
+        ASN_STRUCT_RESET(*elm->type, (char *)sptr + elm->memb_offset);
+    } else if(*pp) {
+        ASN_STRUCT_FREE(*elm->type, *pp);
+        *pp = NULL;
+    }
+}
+
+/* Whether a row before the one `row` follows has the alternative too */
+static int
+open_type_tried(asn_type_rows_f *rows, const asn_TYPE_descriptor_t *td,
+                const void *holder, unsigned presence, size_t row) {
+    size_t next = 0;
+
+    for(;;) {
+        unsigned p = rows(td, holder, &next).presence_index;
+        if(!p || next >= row) return 0;
+        if(p == presence) return 1;
+    }
+}
+
+/* Whether the decoded value satisfies what can be checked of it here */
+static int
+open_type_fits(const asn_TYPE_descriptor_t *td, const void *sptr,
+               const void *holder, const asn_TYPE_member_t *elm,
+               void *const *slot) {
+    const void *value = slot ? *slot : (const char *)sptr + elm->memb_offset;
+
+    if(!slot && (elm->flags & ATF_POINTER))
+        value = *(void *const *)value;
+    if(elm->type->encoding_constraints.general_constraints
+       && elm->type->encoding_constraints.general_constraints(elm->type, value,
+                                                             0, 0))
+        return 0;
+    return !OPEN_TYPE_check_tables(td, holder, elm, value, 0, 0);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_try_rows(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void *sptr,
+                   const void *holder, const asn_TYPE_member_t *elm,
+                   void **slot, struct asn_bit_data_s *pd,
+                   asn_open_type_try_f *try_f, void *args) {
+    asn_type_rows_f *rows =
+        OPEN_TYPE_rows(elm->encoding_constraints.ioc_key);
+    asn_type_selector_result_t first, selected;
+    asn_type_selector_result_t decoded = {0, 0, 0, 0, 0, 0};
+    asn_dec_rval_t rv, failed = {RC_FAIL, 0};
+#ifndef ASN_DISABLE_PER_SUPPORT
+    asn_per_data_t start;
+    asn_dec_diag_t diag;
+#endif
+    size_t row;
+    unsigned tried = 0;
+    int strict;
+
+    if(!rows || !(elm->flags & ATF_OPEN_TYPE) || !elm->type_selector
+       || holder == (const void *)&OPEN_TYPE_outer_late)
+        return try_f(args, NULL, 0);
+    first = elm->type_selector(td, holder);
+    if(!first.presence_index || first.late) return try_f(args, NULL, 0);
+
+#ifndef ASN_DISABLE_PER_SUPPORT
+    if(pd) start = *pd;
+    if(opt_codec_ctx && opt_codec_ctx->diag) diag = *opt_codec_ctx->diag;
+#else
+    (void)opt_codec_ctx;
+#endif
+
+    /* PER: rows which use the padding bits come after all the others */
+    for(strict = pd != 0; ; strict = 0) {
+        selected = first;
+        row = 0;
+        for(;;) {
+#ifndef ASN_DISABLE_PER_SUPPORT
+            if(pd) *pd = start;
+#endif
+            rv = try_f(args, &selected, strict);
+            if(rv.code == RC_OK) {
+                if(open_type_fits(td, sptr, holder, elm, slot)) goto accept;
+                if(!decoded.presence_index) decoded = selected;
+            } else if(rv.code == RC_WMORE) {
+                /* No row is decided before there is more: nothing is kept
+                 * and all of the value is read again */
+                open_type_drop(elm, sptr, slot);
+                return rv;
+            } else if(!tried) {
+                failed = rv;
+            }
+            open_type_drop(elm, sptr, slot);
+            tried = 1;
+            /* the next alternative which was not tried */
+            do {
+                selected = rows(td, holder, &row);
+            } while(selected.presence_index
+                    && (selected.presence_index == first.presence_index
+                        || open_type_tried(rows, td, holder,
+                                           selected.presence_index, row)));
+            if(!selected.presence_index) break;
+        }
+        if(decoded.presence_index || !strict) break;
+    }
+
+    if(!decoded.presence_index) return failed;
+#ifndef ASN_DISABLE_PER_SUPPORT
+    if(pd) *pd = start;
+#endif
+    rv = try_f(args, &decoded, pd != 0 && strict);
+accept:
+#ifndef ASN_DISABLE_PER_SUPPORT
+    /* what an alternative that was not taken recorded is no failure */
+    if(tried && rv.code == RC_OK && opt_codec_ctx && opt_codec_ctx->diag)
+        *opt_codec_ctx->diag = diag;
+#endif
+    return rv;
+}
+
 /*
  * Decode the value of the selected alternative. An alternative whose type is
  * written with a tag in the object (TYPE [5] INTEGER) has that tag in the
@@ -247,7 +394,8 @@ static asn_dec_rval_t
 open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
                   const void *selptr, const asn_TYPE_member_t *elm,
-                  void **slot, const void *ptr, size_t size) {
+                  void **slot, const void *ptr, size_t size,
+                  const asn_type_selector_result_t *forced) {
     size_t consumed_myself = 0;
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
@@ -267,7 +415,7 @@ open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = open_type_select(elm, td, selptr);
+    selected = forced ? *forced : open_type_select(elm, td, selptr);
     if(selected.late) {
         /* The id may follow: skip the value, it is decoded again later */
         ssize_t tag_len, skip;
@@ -348,7 +496,8 @@ open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
                   const void *selptr, const asn_TYPE_member_t *elm,
                   void **slot, const char *wname, const void *ptr,
-                  size_t size) {
+                  size_t size,
+                  const asn_type_selector_result_t *forced) {
     size_t consumed_myself = 0;
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
@@ -372,7 +521,7 @@ open_type_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = open_type_select(elm, td, selptr);
+    selected = forced ? *forced : open_type_select(elm, td, selptr);
     if(selected.late) {
         /* The id may follow: skip the element, it is decoded again later */
         ssize_t span;
@@ -570,12 +719,81 @@ cb_failed:
     ASN__ENCODE_FAILED;
 }
 
+/* The arguments of one decoding, for OPEN_TYPE_try_rows() */
+struct open_type_args {
+    const asn_codec_ctx_t *ctx;
+    const asn_TYPE_descriptor_t *td;
+    void *sptr;
+    const void *selptr;
+    const asn_TYPE_member_t *elm;
+    void **slot;
+    const char *wname;
+    const void *ptr;
+    size_t size;
+};
+
+static asn_dec_rval_t
+open_type_ber_try(void *args, const asn_type_selector_result_t *selected,
+                  int strict) {
+    struct open_type_args *a = args;
+    (void)strict;
+    return open_type_ber_get(a->ctx, a->td, a->sptr, a->selptr, a->elm,
+                             a->slot, a->ptr, a->size, selected);
+}
+
+static asn_dec_rval_t
+open_type_xer_try(void *args, const asn_type_selector_result_t *selected,
+                  int strict) {
+    struct open_type_args *a = args;
+    (void)strict;
+    return open_type_xer_get(a->ctx, a->td, a->sptr, a->selptr, a->elm,
+                             a->slot, a->wname, a->ptr, a->size, selected);
+}
+
+static asn_dec_rval_t
+open_type_ber_rows(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void *sptr,
+                   const void *selptr, const asn_TYPE_member_t *elm,
+                   void **slot, const void *ptr, size_t size) {
+    struct open_type_args a = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+    a.ctx = opt_codec_ctx;
+    a.td = td;
+    a.sptr = sptr;
+    a.selptr = selptr;
+    a.elm = elm;
+    a.slot = slot;
+    a.ptr = ptr;
+    a.size = size;
+    return OPEN_TYPE_try_rows(opt_codec_ctx, td, sptr, selptr, elm, slot, 0,
+                              open_type_ber_try, &a);
+}
+
+static asn_dec_rval_t
+open_type_xer_rows(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void *sptr,
+                   const void *selptr, const asn_TYPE_member_t *elm,
+                   void **slot, const char *wname, const void *ptr,
+                   size_t size) {
+    struct open_type_args a = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+    a.ctx = opt_codec_ctx;
+    a.td = td;
+    a.sptr = sptr;
+    a.selptr = selptr;
+    a.elm = elm;
+    a.slot = slot;
+    a.wname = wname;
+    a.ptr = ptr;
+    a.size = size;
+    return OPEN_TYPE_try_rows(opt_codec_ctx, td, sptr, selptr, elm, slot, 0,
+                              open_type_xer_try, &a);
+}
+
 asn_dec_rval_t
 OPEN_TYPE_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
                   const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
-    return open_type_ber_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
-                             size);
+    return open_type_ber_rows(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
+                              size);
 }
 
 asn_dec_rval_t
@@ -583,16 +801,16 @@ OPEN_TYPE_ber_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
                        const asn_TYPE_descriptor_t *td, const void *outer,
                        const asn_TYPE_member_t *elm, void **elem,
                        const void *ptr, size_t size) {
-    return open_type_ber_get(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
-                             size);
+    return open_type_ber_rows(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
+                              size);
 }
 
 asn_dec_rval_t
 OPEN_TYPE_xer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
                   const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
-    return open_type_xer_get(opt_codec_ctx, td, sptr, sptr, elm, NULL,
-                             elm->name, ptr, size);
+    return open_type_xer_rows(opt_codec_ctx, td, sptr, sptr, elm, NULL,
+                              elm->name, ptr, size);
 }
 
 asn_dec_rval_t
@@ -604,8 +822,8 @@ OPEN_TYPE_xer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
         asn_dec_rval_t rv = {RC_FAIL, 0};
         return rv;
     }
-    return open_type_xer_get(opt_codec_ctx, td, NULL, outer, elm, elem, wrapper,
-                             ptr, size);
+    return open_type_xer_rows(opt_codec_ctx, td, NULL, outer, elm, elem,
+                              wrapper, ptr, size);
 }
 
 int
@@ -654,6 +872,16 @@ OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
             if(!alt || alt > tc->alternatives || !row || row > tc->rows
                || tc->allowed[(alt - 1) * tc->rows + row - 1])
                 continue;
+            /* another selected row may allow it (X.682 10.19, 10.20) */
+            if(tc->selector && OPEN_TYPE_rows(tc->key)) {
+                asn_type_rows_f *rows = OPEN_TYPE_rows(tc->key);
+                size_t next = 0;
+                do {
+                    row = rows(td, holder, &next).presence_index;
+                } while(row && (row > tc->rows
+                                || !tc->allowed[(alt - 1) * tc->rows + row - 1]));
+                if(row) continue;
+            }
         } else {
             vtd = selected.type_descriptor;
             if(!vtd || !selected.value_sptr)
@@ -731,7 +959,8 @@ OPEN_TYPE_check_elem(const asn_TYPE_descriptor_t *td, const void *outer,
     if(selected.value_cmp == asn_any_permitted_value) return 0;
 #endif
     if(!selected.presence_index
-       || selected.presence_index == CHOICE_variant_get_presence(elm->type, elem))
+       || OPEN_TYPE_row_selected(td, outer, elm, selected,
+                                 CHOICE_variant_get_presence(elm->type, elem)))
         return 0;
     ASN__CTFAIL(app_key, td, elem,
         "%s: open type constraint failed, an element is not the alternative "
@@ -746,7 +975,8 @@ static asn_dec_rval_t
 open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
                    const asn_TYPE_descriptor_t *td, void *sptr,
                    const void *selptr, const asn_TYPE_member_t *elm,
-                   void **slot, asn_per_data_t *pd) {
+                   void **slot, asn_per_data_t *pd,
+                   const asn_type_selector_result_t *forced, int strict) {
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
@@ -765,7 +995,7 @@ open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
-    selected = open_type_select(elm, td, selptr);
+    selected = forced ? *forced : open_type_select(elm, td, selptr);
     if(selected.late) {
         /* The id may follow: skip the value, it is decoded again later */
         if(slot && !open_type_member(elm, sptr, &memb_ptr, slot)) {
@@ -800,7 +1030,8 @@ open_type_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
     /* the selected alternative's own constraints (a constrained type
      * written in the object, TYPE INTEGER (0..7)); NULL for a named type,
      * which then uses its own */
-    rv = uper_open_type_get(opt_codec_ctx, selected.type_descriptor,
+    rv = (strict ? uper_open_type_get_strict : uper_open_type_get)(
+        opt_codec_ctx, selected.type_descriptor,
         elm->type->elements[selected.presence_index - 1]
             .encoding_constraints.per_constraints,
                             inner_ptr2, pd);
@@ -866,7 +1097,8 @@ static asn_dec_rval_t
 open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
                    const asn_TYPE_descriptor_t *td, void *sptr,
                    const void *selptr, const asn_TYPE_member_t *elm,
-                   void **slot, asn_per_data_t *pd) {
+                   void **slot, asn_per_data_t *pd,
+                   const asn_type_selector_result_t *forced, int strict) {
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
@@ -885,7 +1117,7 @@ open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_EXTENSION, td, pd);
     }
 
-    selected = open_type_select(elm, td, selptr);
+    selected = forced ? *forced : open_type_select(elm, td, selptr);
     if(selected.late) {
         /* The id may follow: skip the value, it is decoded again later */
         if(slot && !open_type_member(elm, sptr, &memb_ptr, slot)) {
@@ -920,7 +1152,8 @@ open_type_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
     /* the selected alternative's own constraints (a constrained type
      * written in the object, TYPE INTEGER (0..7)); NULL for a named type,
      * which then uses its own */
-    rv = aper_open_type_get(opt_codec_ctx, selected.type_descriptor,
+    rv = (strict ? aper_open_type_get_strict : aper_open_type_get)(
+        opt_codec_ctx, selected.type_descriptor,
         elm->type->elements[selected.presence_index - 1]
             .encoding_constraints.per_constraints,
                             inner_ptr2, pd);
@@ -982,11 +1215,56 @@ OPEN_TYPE_encode_aper(const asn_TYPE_descriptor_t *td,
     ASN__ENCODED_OK(er);
 }
 
+struct open_type_per_args {
+    const asn_codec_ctx_t *ctx;
+    const asn_TYPE_descriptor_t *td;
+    void *sptr;
+    const void *selptr;
+    const asn_TYPE_member_t *elm;
+    void **slot;
+    asn_per_data_t *pd;
+};
+
+static asn_dec_rval_t
+open_type_uper_try(void *args, const asn_type_selector_result_t *selected,
+                  int strict) {
+    struct open_type_per_args *a = args;
+    return open_type_uper_get(a->ctx, a->td, a->sptr, a->selptr, a->elm,
+                              a->slot, a->pd, selected, strict);
+}
+
+static asn_dec_rval_t
+open_type_aper_try(void *args, const asn_type_selector_result_t *selected,
+                  int strict) {
+    struct open_type_per_args *a = args;
+    return open_type_aper_get(a->ctx, a->td, a->sptr, a->selptr, a->elm,
+                              a->slot, a->pd, selected, strict);
+}
+
+static asn_dec_rval_t
+open_type_per_rows(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void *sptr,
+                   const void *selptr, const asn_TYPE_member_t *elm,
+                   void **slot, asn_per_data_t *pd,
+                   asn_open_type_try_f *try_f) {
+    struct open_type_per_args a;
+    a.ctx = opt_codec_ctx;
+    a.td = td;
+    a.sptr = sptr;
+    a.selptr = selptr;
+    a.elm = elm;
+    a.slot = slot;
+    a.pd = pd;
+    return OPEN_TYPE_try_rows(opt_codec_ctx, td, sptr, selptr, elm, slot, pd,
+                              try_f, &a);
+}
+
 asn_dec_rval_t
 OPEN_TYPE_uper_get(const asn_codec_ctx_t *opt_codec_ctx,
                    const asn_TYPE_descriptor_t *td, void *sptr,
                    const asn_TYPE_member_t *elm, asn_per_data_t *pd) {
-    return open_type_uper_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, pd);
+    return open_type_per_rows(opt_codec_ctx, td, sptr, sptr, elm, NULL, pd,
+                              open_type_uper_try);
 }
 
 asn_dec_rval_t
@@ -994,14 +1272,16 @@ OPEN_TYPE_uper_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
                         const asn_TYPE_descriptor_t *td, const void *outer,
                         const asn_TYPE_member_t *elm, void **elem,
                         asn_per_data_t *pd) {
-    return open_type_uper_get(opt_codec_ctx, td, NULL, outer, elm, elem, pd);
+    return open_type_per_rows(opt_codec_ctx, td, NULL, outer, elm, elem, pd,
+                              open_type_uper_try);
 }
 
 asn_dec_rval_t
 OPEN_TYPE_aper_get(const asn_codec_ctx_t *opt_codec_ctx,
                    const asn_TYPE_descriptor_t *td, void *sptr,
                    const asn_TYPE_member_t *elm, asn_per_data_t *pd) {
-    return open_type_aper_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, pd);
+    return open_type_per_rows(opt_codec_ctx, td, sptr, sptr, elm, NULL, pd,
+                              open_type_aper_try);
 }
 
 asn_dec_rval_t
@@ -1009,7 +1289,8 @@ OPEN_TYPE_aper_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
                         const asn_TYPE_descriptor_t *td, const void *outer,
                         const asn_TYPE_member_t *elm, void **elem,
                         asn_per_data_t *pd) {
-    return open_type_aper_get(opt_codec_ctx, td, NULL, outer, elm, elem, pd);
+    return open_type_per_rows(opt_codec_ctx, td, NULL, outer, elm, elem, pd,
+                              open_type_aper_try);
 }
 
 #endif  /* ASN_DISABLE_PER_SUPPORT */

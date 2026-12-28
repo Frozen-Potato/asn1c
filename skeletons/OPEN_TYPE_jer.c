@@ -21,7 +21,8 @@ static asn_dec_rval_t
 open_type_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
                   const void *selptr, const asn_TYPE_member_t *elm,
-                  void **slot, const void *ptr, size_t size) {
+                  void **slot, const void *ptr, size_t size,
+                  const asn_type_selector_result_t *forced) {
     asn_type_selector_result_t selected;
     const asn_CHOICE_specifics_t *cspecs;
     const asn_TYPE_member_t *ielm;
@@ -38,7 +39,7 @@ open_type_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     /* The identifier member must have been decoded: unknown means failure. */
-    selected = elm->type_selector(td, selptr);
+    selected = forced ? *forced : elm->type_selector(td, selptr);
     if(!selected.presence_index
        || selected.presence_index > elm->type->elements_count
        || !selected.type_descriptor->op->jer_decoder) {
@@ -82,12 +83,51 @@ open_type_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
     return rv;
 }
 
+/* The arguments of one decoding, for OPEN_TYPE_try_rows() */
+struct open_type_jer_args {
+    const asn_codec_ctx_t *ctx;
+    const asn_TYPE_descriptor_t *td;
+    void *sptr;
+    const void *selptr;
+    const asn_TYPE_member_t *elm;
+    void **slot;
+    const void *ptr;
+    size_t size;
+};
+
+static asn_dec_rval_t
+open_type_jer_try(void *args, const asn_type_selector_result_t *selected,
+                  int strict) {
+    struct open_type_jer_args *a = args;
+    (void)strict;
+    return open_type_jer_get(a->ctx, a->td, a->sptr, a->selptr, a->elm,
+                             a->slot, a->ptr, a->size, selected);
+}
+
+static asn_dec_rval_t
+open_type_jer_rows(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void *sptr,
+                   const void *selptr, const asn_TYPE_member_t *elm,
+                   void **slot, const void *ptr, size_t size) {
+    struct open_type_jer_args a;
+    a.ctx = opt_codec_ctx;
+    a.td = td;
+    a.sptr = sptr;
+    a.selptr = selptr;
+    a.elm = elm;
+    a.slot = slot;
+    a.ptr = ptr;
+    a.size = size;
+    return OPEN_TYPE_try_rows(opt_codec_ctx, td, sptr, selptr, elm, slot, 0,
+                              open_type_jer_try, &a);
+}
+
 asn_dec_rval_t
 OPEN_TYPE_jer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
                   const asn_TYPE_member_t *elm, const void *ptr, size_t size) {
-    return open_type_jer_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
-                             size);
+    return open_type_jer_rows(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
+                              size);
 }
 
 asn_dec_rval_t
@@ -95,8 +135,8 @@ OPEN_TYPE_jer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
                        const asn_TYPE_descriptor_t *td, const void *outer,
                        const asn_TYPE_member_t *elm, void **elem,
                        const void *ptr, size_t size) {
-    return open_type_jer_get(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
-                             size);
+    return open_type_jer_rows(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
+                              size);
 }
 
 asn_enc_rval_t
@@ -142,7 +182,8 @@ OPEN_TYPE_jer_check_elem(const asn_TYPE_descriptor_t *td, const void *outer,
     /* The stored value must be the one the identifier selects (as for a
      * member of a SEQUENCE, OPEN_TYPE_jer_put()). */
     if(!selected.presence_index
-       || selected.presence_index != CHOICE_variant_get_presence(elm->type, elem))
+       || !OPEN_TYPE_row_selected(td, outer, elm, selected,
+                                  CHOICE_variant_get_presence(elm->type, elem)))
         return -1;
     return 0;
 }
@@ -167,8 +208,9 @@ OPEN_TYPE_jer_put(const asn_TYPE_descriptor_t *td, const void *sptr,
     if(elm->type_selector) {
         asn_type_selector_result_t selected = elm->type_selector(td, sptr);
         if(!selected.presence_index
-           || selected.presence_index
-                  != CHOICE_variant_get_presence(elm->type, memb_ptr))
+           || !OPEN_TYPE_row_selected(
+                  td, sptr, elm, selected,
+                  CHOICE_variant_get_presence(elm->type, memb_ptr)))
             ASN__ENCODE_FAILED;
     }
 

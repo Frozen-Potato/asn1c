@@ -747,11 +747,22 @@ TESTS += check-src/check-2432.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2433.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2434.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2434.-fcompound-names.-fopen-type-unknown.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2460.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2461.-fcompound-names.c
+TESTS += check-src/check-2462.-fcompound-names.c
 TESTS += check-src/check-2451.-fcompound-names.c
 TESTS += check-src/check-2452.-fcompound-names.c
+TESTS += check-src/check-2470.-fcompound-names.c
+TESTS += check-src/check-2472.-fcompound-names.c
 TESTS += check-src/check-2410.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2411.-fcompound-names.-fall-defs-global.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2411.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2480.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2481.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2482.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2484.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2484.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2485.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 endif
 
 EXTRA_DIST =    \

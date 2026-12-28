@@ -176,15 +176,15 @@ LstX ::= SEQUENCE (SIZE(5..9,...)) OF SEQUENCE {
 Grp ::= SEQUENCE {
     s	 [0] IMPLICIT OCTET STRING,
     ...,
- SEQUENCE {
+    [[
         g	 [1] IMPLICIT SEQUENCE {
             b	 [0] IMPLICIT BOOLEAN
-        },    
+        },
         h	 [2] EXPLICIT CHOICE {
             p	 [0] IMPLICIT NULL,        
             q	 [1] IMPLICIT Grp
         }
-    } OPTIONAL,
+    ]],
     i	 [3] IMPLICIT SEQUENCE {
         b	 [0] IMPLICIT BOOLEAN
     },
@@ -615,12 +615,12 @@ OpenG ::= SEQUENCE {
     s	 [0] IMPLICIT OCTET STRING,
     id	 [1] IMPLICIT C1320.&id ({S1320}),
     ...,
- SEQUENCE {
-        g	 [2] EXPLICIT C1320.&Type ({S1320}{@id}),    
+    [[
+        g	 [2] EXPLICIT C1320.&Type ({S1320}{@id}),
         h	 [3] IMPLICIT SEQUENCE {
             b	 [0] IMPLICIT BOOLEAN
         }
-    } OPTIONAL
+    ]]
 }
 
 OpenC ::= SEQUENCE {

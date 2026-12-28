@@ -253,6 +253,11 @@ static int expr_is_link(const asn1p_expr_t *expr);
  * (from 1), else 0, and the name it got */
 static int further_selector;
 static char *further_selector_name;
+/* The key of the selected rows made with the last selector, when the types of
+ * several rows are permitted (X.682 10.19), and the further checks which it
+ * takes along */
+static char *rows_key_name;
+static char *rows_checks_name;
 /* A type is generated from a copy of it, which has no lists of its own */
 static const asn1p_expr_t *tables_clone, *tables_origin;
 #define	FURTHER_MAX	32
@@ -2488,6 +2493,42 @@ open_type_alt_remember(const asn1p_expr_t *root, const asn1p_expr_t *e) {
 }
 
 /*
+ * The element of a list whose type is a class field type written in the
+ * class (SEQUENCE OF CL.&s) is not numbered either, but has a descriptor of
+ * its own: asn_DEF_Member_0 is defined twice when another list element of
+ * the type has one. The later one gets an index of its own.
+ */
+static void
+open_type_alt_number_elements(arg_t *arg, const asn1p_expr_t *root,
+                              asn1p_expr_t *e) {
+	asn1p_expr_t *v;
+	TQ_FOR(v, &(e->members), next) {
+		if(e->expr_type == ASN_CONSTR_SEQUENCE_OF
+		   || e->expr_type == ASN_CONSTR_SET_OF) {
+			int of_class = class_field_own_type(arg, v) != NULL;
+			if(of_class || (v->expr_type & ASN_CONSTR_MASK)
+			   || v->expr_type == ASN_BASIC_ENUMERATED) {
+				static char any_name[] = "\1element";
+				static char class_name[] = "\1class element";
+				asn1p_expr_t key = *v;
+				key.Identifier = of_class ? any_name : class_name;
+				if(open_type_alt_seen(root, &key))
+					v->_type_unique_index =
+						key._type_unique_index =
+							ot_alt_next_index++;
+				key.Identifier = any_name;
+				open_type_alt_remember(root, &key);
+				if(of_class) {
+					key.Identifier = class_name;
+					open_type_alt_remember(root, &key);
+				}
+			}
+		}
+		open_type_alt_number_elements(arg, root, v);
+	}
+}
+
+/*
  * The alternative itself is a second use if its names were seen: all of it
  * is renumbered. Otherwise its own names stay (the object set's table refers
  * to its descriptor) and only the descendants whose names were seen, or
@@ -2529,6 +2570,7 @@ open_type_alt_make_unique(const arg_t *arg, asn1p_expr_t *alt) {
 		for(i = 0; i < count; i++) open_type_alt_remember(root, nodes[i]);
 	}
 	free(nodes);
+	open_type_alt_number_elements((arg_t *)(uintptr_t)arg, root, alt);
 }
 
 /*
@@ -3756,6 +3798,15 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		table_check_expr = NULL;
 		table_draw_expr = NULL;
 		tables_clone = NULL;
+
+		/* the descriptor of an alternative of an open type is that of
+		 * the copy: the tables of the object set name it */
+		if(arg->expr->parent_expr
+		   && arg->expr->parent_expr->expr_type == ASN_CONSTR_OPEN_TYPE
+		   && ((extract->expr_type & ASN_CONSTR_MASK)
+		       || extract->expr_type == ASN_BASIC_ENUMERATED))
+			arg->expr->_type_unique_index =
+				extract->_type_unique_index;
 
 		asn1p_expr_free(extract);
 
@@ -13236,21 +13287,19 @@ vsets_overlap(const struct vset *vs, size_t i, size_t j) {
 }
 
 /*
- * The type of a component with a relation is taken from the first row the
- * referenced values select. With no field which is UNIQUE several rows may
- * be selected and any of their types is permitted (X.682 10.19, 10.20): warn
- * when two of them differ, the other one is not decoded.
+ * With no field which is UNIQUE a relation may select several rows and any of
+ * their types is permitted (X.682 10.19, 10.20): whether two of them differ.
  */
-static void
-warn_rows_of_other_types(arg_t *arg, const asn1p_expr_t *expr,
-                         const asn1c_ioc_table_and_objset_t *ioc,
-                         const struct selector_key *keys, size_t nkeys,
-                         ssize_t for_column) {
+static int
+rows_of_other_types(arg_t *arg,
+                    const asn1c_ioc_table_and_objset_t *ioc,
+                    const struct selector_key *keys, size_t nkeys,
+                    ssize_t for_column) {
     const asn1p_ioc_table_t *it = ioc->ioct;
     for(size_t i = 0; i < it->rows; i++) {
         const struct asn1p_ioc_cell_s *ta = &it->row[i]->column[for_column];
         for(size_t kn = 0; kn < nkeys; kn++)
-            if(it->row[i]->column[keys[kn].column].field->unique) return;
+            if(it->row[i]->column[keys[kn].column].field->unique) return 0;
         if(!ta->value) continue;
         for(size_t j = i + 1; j < it->rows; j++) {
             const struct asn1p_ioc_cell_s *tb =
@@ -13278,27 +13327,10 @@ warn_rows_of_other_types(arg_t *arg, const asn1p_expr_t *expr,
             if(kn < nkeys
                || asn1c_open_type_same(arg->asn, ta->value, tb->value))
                 continue;
-            if(nkeys == 1) {
-                WARNING("%s at line %d of module %s: %s is not UNIQUE and the "
-                        "object set %s has objects with one value of it and "
-                        "different types; only the type of the first is used "
-                        "(X.682 10.19)",
-                        *expr->Identifier ? expr->Identifier : "A component",
-                        expr->_lineno, ioc->objset->module->ModuleName,
-                        it->row[i]->column[keys[0].column].field->Identifier,
-                        ioc->objset->Identifier);
-            } else {
-                WARNING("%s at line %d of module %s: none of the referenced "
-                        "fields is UNIQUE and the object set %s has objects "
-                        "with the same values of them and different types; "
-                        "only the type of the first is used (X.682 10.19)",
-                        *expr->Identifier ? expr->Identifier : "A component",
-                        expr->_lineno, ioc->objset->module->ModuleName,
-                        ioc->objset->Identifier);
-            }
-            return;
+            return 1;
         }
     }
+    return 0;
 }
 
 /*
@@ -13871,6 +13903,55 @@ emit_selector_row_has_keys(arg_t *arg, const char *name, size_t nkeys) {
 }
 
 /*
+ * The rows function of a selector (asn_type_rows_f) and the ioc_key which
+ * gives it to the decoders and the constraint checks.
+ */
+static void
+emit_selector_rows(arg_t *arg, asn1p_expr_t *expr,
+                   asn1c_ioc_table_and_objset_t *opt_ioc, const char *name, size_t nkeys, ssize_t for_column,
+                   const char *tsfx, int dup) {
+    OUT("static asn_type_selector_result_t\n");
+    OUT("%s_rows(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr, size_t *row) {\n", name);
+    INDENT(+1);
+    OUT("asn_type_selector_result_t result = {0, 0, 0, 0, 0, 0};\n");
+    OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d%s;\n",
+        MKID(opt_ioc->objset), opt_ioc->objset->_type_unique_index, tsfx);
+    OUT("size_t next, presence_index = 0;\n");
+    if(dup) emit_index_to_presence(arg, expr, opt_ioc, (size_t)for_column);
+    OUT("\n");
+    OUT("for(next=0; next < itable->rows_count; next++) {\n");
+    INDENT(+1);
+    OUT("const asn_ioc_cell_t *type_cell = &itable->rows[next * itable->columns_count + %zd];\n",
+        for_column);
+    OUT("if(type_cell->cell_kind == aioc__undefined)\n");
+    OUT("    continue;\n");
+    OUT("presence_index++;\n");
+    OUT("if(next < *row\n");
+    for(size_t kn = 0; kn < nkeys; kn++)
+        OUT("   || !%s_key%zu(parent_sptr, next).presence_index%s\n", name,
+            kn + 1, kn + 1 < nkeys ? "" : ")");
+    OUT("    continue;\n");
+    OUT("result.type_descriptor = type_cell->type_descriptor;\n");
+    OUT("result.presence_index = %s;\n",
+        dup ? "indexToPresence[presence_index]" : "presence_index");
+    OUT("break;\n");
+    INDENT(-1);
+    OUT("}\n");
+    OUT("*row = next + 1;\n");
+    OUT("(void)parent_type;\n");
+    OUT("return result;\n");
+    INDENT(-1);
+    OUT("}\n");
+    OUT("static const asn_type_rows_key_t %s_rows_key = {\n", name);
+    OUT("\t{ { 0, 1 }, 0, %s, 0 }, %s_rows\n",
+        rows_checks_name && !further_selector ? rows_checks_name : "0", name);
+    OUT("};\n");
+    OUT("\n");
+    free(rows_key_name);
+    rows_key_name = asn1c_strprintf("%s_rows_key", name);
+}
+
+/*
  * The selector of a component relation with several "@" (X.682 10.7): the row
  * is the first one which has the value of every referenced component (10.19,
  * 10.20), and one of them absent is told apart from no row (10.18). Each has
@@ -13886,7 +13967,7 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
                       struct selector_key *keys, size_t nkeys,
                       ssize_t for_column, const char *for_field,
                       int value_field, const char *for_cmp, int dup,
-                      int ot_unknown) {
+                      int ot_unknown, int several) {
     int save_target = arg->target->target;
     /* the table of the types and values of the rows */
     const char *tsfx = value_field
@@ -14136,6 +14217,9 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
     OUT("}\n");
     OUT("\n");
     free(rows_cmp);
+    if(several)
+        emit_selector_rows(arg, expr, opt_ioc, name, nkeys, for_column, tsfx,
+                           dup);
 
     REDIR(save_target);
     OUT("%s", name);
@@ -15265,10 +15349,6 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
             return -1;
         }
     }
-    if(!value_field && constraining_column >= 0 && for_column >= 0
-       && !column_is_value_set(opt_ioc->ioct, for_column)
-       && !real_table_emitting && !further_selector)
-        warn_rows_of_other_types(arg, expr, opt_ioc, keys, nkeys, for_column);
     if(for_column < 0) {
         FATAL("Can not find referenced object class column %s\n", for_field);
         return -1;
@@ -15323,15 +15403,19 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     }
 
 
+    int several = !value_field
+                  && rows_of_other_types(arg, opt_ioc, keys, nkeys,
+                                         for_column);
+
     /* a further relation of a value set field, too: the rows it selects */
-    if(nkeys > 1 || keys[0].is_set
+    if(nkeys > 1 || keys[0].is_set || several
        || (value_field && own_value_unique(opt_ioc->ioct, for_column))
        || (further_selector
            && column_is_value_set(opt_ioc->ioct, for_column))) {
         return emit_selector_of_keys(arg, expr, opt_ioc, sel_id, keys, nkeys,
                                      for_column, for_field, value_field,
                                      for_cmp, hasDuplicatedVariable,
-                                     ot_unknown);
+                                     ot_unknown, several);
     }
 
     if (hasDuplicatedVariable != 0) {
@@ -16183,6 +16267,7 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 	ssize_t cols[FURTHER_MAX];
 	struct {
 		char *selector;
+		char *rows_key;
 		int key;
 		int allowed;
 		size_t number, alternatives, rows;
@@ -16295,6 +16380,8 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 				(asn1p_constraint_t *)(uintptr_t)crc;
 			further_selector = (int)i + 1;
 			if(member_table_again) real_table_emitting = 1;
+			free(rows_key_name);
+			rows_key_name = NULL;
 			r = emit_member_type_selector(arg, expr, &tao);
 			real_table_emitting = saved_emitting;
 			further_selector = 0;
@@ -16302,6 +16389,8 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 			if(r < 0 || !further_selector_name) goto out;
 			entry[n].selector = further_selector_name;
 			further_selector_name = NULL;
+			entry[n].rows_key = rows_key_name;
+			rows_key_name = NULL;
 			if(set_field && further_set_name) {
 				REDIR(member_table_again ? OT_IGNORE : OT_CODE);
 				OUT("static const asn_ioc_key_t asn_TC_%s_%d_%zu_key"
@@ -16330,6 +16419,8 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 			if(entry[i].key)
 				OUT("&asn_TC_%s_%d_%zu_key },\n", name,
 					name_index, entry[i].number);
+			else if(entry[i].rows_key)
+				OUT("&%s.table.none },\n", entry[i].rows_key);
 			else
 				OUT("0 },\n");
 		}
@@ -16340,7 +16431,10 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 	}
 	ret = 0;
 out:
-	for(i = 0; i < n; i++) free(entry[i].selector);
+	for(i = 0; i < n; i++) {
+		free(entry[i].selector);
+		free(entry[i].rows_key);
+	}
 	REDIR(save_target);
 	return ret;
 }
@@ -16631,6 +16725,11 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
     OUT(",\n");
 
 selector:
+	free(rows_key_name);
+	rows_key_name = NULL;
+	free(rows_checks_name);
+	rows_checks_name = listed ? asn1c_strprintf("asn_TC_%s_%d",
+		member_name_again(arg, expr), name_index) : NULL;
     if(C99_MODE) OUT(".type_selector = ");
     if(opt_ioc) {
         if(emit_member_type_selector(arg, expr, opt_ioc) < 0)
@@ -16703,7 +16802,11 @@ selector:
 	}
 	/* The column random filling draws the value from, when it is a table;
 	 * with several table constraints a wrapper of it (asn_table_key_t) */
-	if(listed) {
+	if(rows_key_name) {
+		OUT(", ");
+		if(C99_MODE) OUT(".ioc_key = ");
+		OUT("&%s.table.none", rows_key_name);
+	} else if(listed) {
 		OUT(", ");
 		if(C99_MODE) OUT(".ioc_key = ");
 		OUT("&asn_TK_%s_%d.none", member_name_again(arg, expr),

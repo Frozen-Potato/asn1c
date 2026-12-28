@@ -509,10 +509,10 @@ X ::= SEQUENCE {
     c68	 [68] IMPLICIT INTEGER,
     c69	 [69] IMPLICIT INTEGER,
     ...,
- SEQUENCE {
-        x1	 [70] IMPLICIT INTEGER,    
+    [[
+        x1	 [70] IMPLICIT INTEGER,
         x2	 [71] IMPLICIT INTEGER
-    } OPTIONAL,
+    ]],
     x3	 [72] IMPLICIT INTEGER
 }
 

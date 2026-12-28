@@ -48,6 +48,7 @@ static asn1p_wsyntx_chunk_t *asn1f_next_literal_chunk(asn1p_wsyntx_t *root, asn1
 int asn1f_cells_as_written;
 
 static int _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr);
+static int _asn1f_hoist_cell_type(arg_t *arg, asn1p_expr_t *expr);
 static asn1p_expr_t *_asn1f_find_pset(arg_t *arg, asn1p_module_t *from, const char *name, size_t len, asn1p_module_t **pmod);
 static void _asn1f_pset_body(const asn1p_expr_t *pset, const char **btxt, size_t *blen);
 static char *_asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
@@ -4176,6 +4177,10 @@ _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr) {
 	int ret;
 
 	arg->expr = expr;
+	if(_asn1f_hoist_cell_type(arg, expr)) {
+		arg->expr = saved;
+		return -1;
+	}
 	/* a ParameterizedValue p{ actuals } (X.683 9.2) written in it */
 	{
 		/* quietly: what cannot be expanded is reported where it is used */
@@ -6969,6 +6974,41 @@ _asn1f_expand_text(arg_t *arg, asn1p_module_t *ctx, const char *in,
 }
 
 /*
+ * A type written in an object setting is read once for each set the object is
+ * in: the object sets written in place in it become one set each.
+ */
+static int g_hoist_in_cell;
+
+/* The set of the module which was made of the same text, or NULL */
+static const char *
+_asn1f_hoisted_before(arg_t *arg, asn1p_expr_t *set, int lineno) {
+    const asn1p_expr_t *m;
+    char prefix[32];
+    abuf *want = abuf_new();
+    const char *found = NULL;
+
+    snprintf(prefix, sizeof(prefix), "ObjectSet-%d-", lineno);
+    TQ_FOR(m, &(arg->mod->members), next) {
+        char *name = set->Identifier;
+        abuf *have;
+        if(found || !m->Identifier
+           || strncmp(m->Identifier, prefix, strlen(prefix)))
+            continue;
+        set->Identifier = m->Identifier;
+        abuf_clear(want);
+        asn1print_type_append(want, set);
+        set->Identifier = name;
+        have = abuf_new();
+        asn1print_type_append(have, (asn1p_expr_t *)(uintptr_t)m);
+        if(want->buffer && have->buffer && !strcmp(want->buffer, have->buffer))
+            found = m->Identifier;
+        abuf_free(have);
+    }
+    abuf_free(want);
+    return found;
+}
+
+/*
  * The text of an object set expression becomes an information object set of
  * the class of the field of `expr`, a hidden member of the module of the use;
  * its name (owned by the set) is returned, NULL after a message.
@@ -7042,7 +7082,26 @@ _asn1f_hoist_text(arg_t *arg, asn1p_expr_t *expr, const char *intext,
     free(set->Identifier);
     name = malloc(48);
     assert(name);
-    snprintf(name, 48, "ObjectSet-%d-%d", lineno, ++*counter);
+    set->Identifier = NULL;
+    if(g_hoist_in_cell) {
+        const char *before = _asn1f_hoisted_before(arg, set, lineno);
+        if(before) {
+            free(name);
+            asn1p_delete(asn);
+            asn1p_expr_free(set);
+            free(notation);
+            return (char *)(uintptr_t)before;
+        }
+    }
+    do {
+        const asn1p_expr_t *m;
+        snprintf(name, 48, "ObjectSet-%d-%d", lineno, ++*counter);
+        TQ_FOR(m, &(arg->mod->members), next)
+            if(g_hoist_in_cell && m->Identifier
+               && !strcmp(m->Identifier, name))
+                break;
+        if(!m) break;
+    } while(1);
     set->Identifier = name;
     asn1p_delete(asn);
     asn1p_module_member_add(arg->mod, set);
@@ -7195,12 +7254,47 @@ _asn1f_field_type_ref(const arg_t *arg, const asn1p_expr_t *expr) {
 }
 
 /*
+ * The parameter of expr, or of a type which holds it, that "name" is: it
+ * hides any other reference of the name (X.683 8.4). 1 if it is an object, a
+ * lower-case dummy reference with a class as its governor (8.3), -1 if it is
+ * another parameter, 0 if the name is no parameter.
+ */
+static int
+_asn1f_dummy_object(const arg_t *arg, const asn1p_expr_t *expr,
+                    const char *name) {
+    for(const asn1p_expr_t *pe = expr; pe; pe = pe->parent_expr) {
+        const asn1p_paramlist_t *pl = pe->lhs_params;
+        for(int k = 0; pl && k < pl->params_count; k++) {
+            const char *a = pl->params[k].argument;
+            const asn1p_ref_t *gref = pl->params[k].governor;
+            asn1p_module_t *mod = pe->module ? pe->module : arg->mod;
+            const asn1p_expr_t *gov;
+            if(!a || strcmp(a, name)) continue;
+            if(!gref && pl->params[k].governor_expr
+               && pl->params[k].governor_expr->expr_type == A1TC_REFERENCE)
+                gref = pl->params[k].governor_expr->reference;
+            gov = gref ? _asn1f_quiet_type(arg, &mod, gref) : NULL;
+            /* the governor may be a class defined as another one */
+            for(int depth = 0; gov && depth < 32; depth++) {
+                if(gov->meta_type == AMT_OBJECTCLASS)
+                    return islower((unsigned char)name[0]) ? 1 : -1;
+                gov = gov->reference
+                    ? _asn1f_quiet_type(arg, &mod, gov->reference) : NULL;
+            }
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/*
  * Whether "{ a | b }", which the scanner reads as a value, names information
  * objects first: then it is an ObjectSet written in place (X.682 10.3, X.681
  * 12.3).  An identifier list of a value of the field starts with no object.
  */
 static int
-_asn1f_braced_objects(const arg_t *arg, const asn1p_value_t *v) {
+_asn1f_braced_objects(const arg_t *arg, const asn1p_expr_t *expr,
+                      const asn1p_value_t *v) {
     const char *p, *s, *dot = NULL;
     char name[128];
     asn1p_module_t *mod = arg->mod;
@@ -7224,6 +7318,11 @@ _asn1f_braced_objects(const arg_t *arg, const asn1p_value_t *v) {
     if(len >= sizeof(name)) return 0;
     memcpy(name, s, len);
     name[len] = '\0';
+
+    if(!dot) {
+        int dummy = _asn1f_dummy_object(arg, expr, name);
+        if(dummy) return dummy > 0;
+    }
 
     ref = asn1p_ref_new(0, arg->mod);
     if(!ref) return 0;
@@ -7289,6 +7388,31 @@ _asn1f_value_from_objset_text(asn1p_constraint_t *el) {
     return 0;
 }
 
+/* "{ a }" as an operand: an object set in braces, hoisted or not */
+static int
+_asn1f_is_braced_set(const asn1p_constraint_t *el) {
+    return el->type == ACT_CA_CRC
+           || (el->type == ACT_CT_CTDBY && el->value
+               && el->value->type == ATV_UNPARSED
+               && el->value->value.string.size > 14
+               && strncmp((const char *)el->value->value.string.buf + 1,
+                          " --OBJSET-- ", 12) == 0);
+}
+
+/* An operand of | ^ EXCEPT which is an object set in braces, or NULL */
+static const asn1p_constraint_t *
+_asn1f_joined_set(const asn1p_constraint_t *ct) {
+    const asn1p_constraint_t *found = NULL;
+    const int op = ct->type == ACT_CA_UNI || ct->type == ACT_CA_INT
+                   || ct->type == ACT_CA_EXC;
+    for(size_t i = 0; i < ct->el_count && !found; i++) {
+        if(op && _asn1f_is_braced_set(ct->elements[i]))
+            return ct->elements[i];
+        found = _asn1f_joined_set(ct->elements[i]);
+    }
+    return found;
+}
+
 static int
 _asn1f_hoist_in_constraint(arg_t *arg, asn1p_expr_t *expr,
                            asn1p_constraint_t *ct, int *counter, int in_spec) {
@@ -7298,7 +7422,7 @@ _asn1f_hoist_in_constraint(arg_t *arg, asn1p_expr_t *expr,
         asn1p_constraint_t *el = ct->elements[i];
         if(el->type == ACT_EL_VALUE && el->value
            && _asn1f_field_type_ref(arg, expr)
-           && _asn1f_braced_objects(arg, el->value)
+           && _asn1f_braced_objects(arg, expr, el->value)
            && _asn1f_mark_object_set(el))
             return -1;
         if(el->type == ACT_CT_CTDBY && el->value
@@ -7342,9 +7466,50 @@ _asn1f_hoist_walk(arg_t *arg, asn1p_expr_t *expr, int *counter, int in_spec) {
     if(_asn1f_hoist_in_constraint(arg, expr, expr->constraints, counter,
                                   in_spec))
         rvalue = -1;
+    /* "({a} | {b})" is no ObjectSet (X.682 10.3): the operators belong
+     * inside the braces. No table is made of it. */
+    if(!in_spec && expr->constraints && _asn1f_field_type_ref(arg, expr)) {
+        const asn1p_constraint_t *el = _asn1f_joined_set(expr->constraints);
+        if(el)
+            WARNING("Object sets in braces joined outside the braces, in a "
+                    "constraint of %s at line %d in module %s, are no "
+                    "ObjectSet (X.682 10.3): this constraint is not checked",
+                    expr->Identifier ? expr->Identifier : "?", el->_lineno,
+                    arg->mod->ModuleName);
+    }
     TQ_FOR(m, &(expr->members), next) {
         if(_asn1f_hoist_walk(arg, m, counter, in_spec)) rvalue = -1;
     }
+    return rvalue;
+}
+
+/*
+ * A type written in an object setting is parsed after the object sets written
+ * in place (X.682 10.3) in the module became sets of their own: do that for
+ * its table constraints here, and read the objects of the new sets.
+ */
+static int
+_asn1f_hoist_cell_type(arg_t *arg, asn1p_expr_t *expr) {
+    asn1p_expr_t *m;
+    asn1p_expr_t *last = NULL;
+    asn1p_expr_t *saved = arg->expr;
+    int counter = 0;
+    int rvalue = 0;
+    int added = 0;
+
+    TQ_FOR(m, &(arg->mod->members), next) last = m;
+    g_hoist_in_cell++;
+    if(_asn1f_hoist_walk(arg, expr, &counter, 1)) rvalue = -1;
+    g_hoist_in_cell--;
+
+    TQ_FOR(m, &(arg->mod->members), next) {
+        if(added) {
+            arg->expr = m;
+            if(asn1f_parse_class_object(arg)) rvalue = -1;
+        }
+        if(m == last) added = 1;
+    }
+    arg->expr = saved;
     return rvalue;
 }
 
@@ -8102,10 +8267,21 @@ _asn1f_hoist_pspec_exprs(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
     TQ_FOR(a, &rhs->members, next) {
         size_t l = 0;
         if(i >= pl->params_count) break;
-        if(_asn1f_pset_param_raw(arg, orig->module, &pl->params[i])) {
-            /* a value or a type (X.683 9.5) */
-            actual[i] = _asn1f_raw_actual_text(a);
-            values[i] = 1;
+        if(_asn1f_pset_param_raw(arg, orig->module, &pl->params[i])
+           || (a->meta_type != AMT_VALUESET && pl->params[i].argument
+               && _asn1f_dummy_object(arg, orig,
+                                      pl->params[i].argument) > 0)) {
+            /* a value, a type or an object (X.683 9.5) */
+            if(a->meta_type == AMT_VALUE && a->value
+               && a->value->type == ATV_UNPARSED)
+                /* an object written in braces: its notation */
+                actual[i] = strndup((const char *)a->value->value.string.buf,
+                                    a->value->value.string.size);
+            else
+                actual[i] = _asn1f_raw_actual_text(a);
+            /* an object is an element of a set, as a set is */
+            values[i] = _asn1f_pset_param_raw(arg, orig->module,
+                                              &pl->params[i]);
         } else if(a->meta_type == AMT_VALUESET && a->constraints) {
             values[i] = _asn1f_pset_param_valueset(arg, orig->module,
                                                    &pl->params[i]);

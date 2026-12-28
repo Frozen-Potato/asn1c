@@ -178,6 +178,9 @@ int go_conv_ioc_row_null_alt(const conv_ioc_row *r);
 char *go_conv_ioc_row_select(const conv_ioc_row **rows, int nrows,
                              const char *acc, const char *tacc, const char *td,
                              const char *pre);
+/* The case of row i of the switch from an id to its alternative */
+char *go_conv_ioc_want_pr_case(const conv_ioc_row **rows, int nrows, int i,
+                               int pk, const char *prbase);
 /* The descriptor expression of the (named) type of the id member of the
  * spec node t, "0" when its type has no name of its own. */
 char *go_conv_ioc_id_td(void *t, const char *id_member);

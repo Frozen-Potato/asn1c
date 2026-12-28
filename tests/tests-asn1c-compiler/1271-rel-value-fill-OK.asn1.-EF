@@ -79,10 +79,10 @@ ExtAdd ::= SEQUENCE {
 Grp ::= SEQUENCE {
     id	 [0] IMPLICIT CL.&id ({SetA}),
     ...,
- SEQUENCE {
-        n	 [1] IMPLICIT CL.&n ({SetA}{@id}),    
+    [[
+        n	 [1] IMPLICIT CL.&n ({SetA}{@id}),
         b	 [2] IMPLICIT CL.&b ({SetA}{@id})
-    } OPTIONAL
+    ]]
 }
 
 Set ::= SET {

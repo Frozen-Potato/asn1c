@@ -1838,6 +1838,7 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     const asn_TYPE_member_t *elm;
     asn_random_fill_ctx_t *ctx = asn_random_fill_ctx(constr);
     unsigned present;
+    unsigned rel_rejects = 0;
     int finish;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
@@ -1904,6 +1905,9 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                && SEQUENCE_rel_value_set(td, st, elm, *memb_ptr2)) {
                 ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
                 res = result_skipped;
+                /* The selected rows may have a value for no alternative:
+                 * the holder then draws its id again */
+                if(++rel_rejects >= 64) break;
             }
         }
         if(res.code == ARFILL_OK)

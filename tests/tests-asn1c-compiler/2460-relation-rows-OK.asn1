@@ -1,0 +1,61 @@
+
+-- OK: Everything is fine
+
+-- 2460: a component relation which names no UNIQUE field may select several
+-- rows of the object set, with different types (X.682 10.19 "one or more
+-- selected rows", 10.20, 10.6 a).
+
+ModuleRelationRows
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2460 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &k INTEGER, &T } WITH SYNTAX { K &k T &T }
+S CL ::= { {K 5 T BOOLEAN} | {K 5 T INTEGER} | {K 6 T NULL} }
+A ::= SEQUENCE { k CL.&k ({S}), t CL.&T ({S}{@k}) }
+
+-- same kind of type, other constraints
+R CL ::= { {K 1 T INTEGER (0..5)} | {K 1 T INTEGER (10..20)} | {K 1 T INTEGER (10..20)} | {K 1 T INTEGER (30..40)} }
+B ::= SEQUENCE { k CL.&k ({R}), t CL.&T ({R}{@k}) }
+
+-- types which allocate before they fail
+S1 ::= SEQUENCE { a OCTET STRING, b NULL }
+S2 ::= SEQUENCE { a OCTET STRING, b SEQUENCE { c OCTET STRING } }
+S3 ::= SEQUENCE { a OCTET STRING, b SEQUENCE OF UTF8String }
+Q CL ::= { {K 1 T S1} | {K 1 T S2} | {K 1 T S3} }
+C ::= SEQUENCE { k CL.&k ({Q}), t CL.&T ({Q}{@k}) }
+
+-- lists, OPTIONAL
+L ::= SEQUENCE { k CL.&k ({S}), l SEQUENCE OF CL.&T ({S}{@k}), m SET OF CL.&T ({S}{@k}) }
+O ::= SEQUENCE { k CL.&k ({S}), t CL.&T ({S}{@k}) OPTIONAL, z INTEGER OPTIONAL }
+
+-- extensible set
+X CL ::= { {K 5 T BOOLEAN} | {K 5 T INTEGER}, ... }
+E ::= SEQUENCE { k CL.&k ({X}), t CL.&T ({X}{@k}) }
+
+-- two "@"
+CM ::= CLASS { &a INTEGER, &b INTEGER, &T } WITH SYNTAX { &a &b &T }
+W CM ::= { {1 2 BOOLEAN} | {1 3 NULL} | {1 2 INTEGER} }
+D ::= SEQUENCE { a CM.&a ({W}), b CM.&b ({W}), t CM.&T ({W}{@a,@b}) }
+
+-- a value set field selects
+CV ::= CLASS { &Keys INTEGER, &T } WITH SYNTAX { KEYS &Keys T &T }
+V CV ::= { {KEYS {1..5} T BOOLEAN} | {KEYS {3..9} T INTEGER} | {KEYS {8} T NULL} }
+F ::= SEQUENCE { k CV.&Keys ({V}), t CV.&T ({V}{@k}) }
+
+-- a second relation of one component (X.682 10.21)
+CU ::= CLASS { &u INTEGER UNIQUE, &k INTEGER, &T } WITH SYNTAX { U &u K &k T &T }
+G1 CU ::= { {U 1 K 1 T BOOLEAN} | {U 2 K 1 T INTEGER} | {U 3 K 1 T NULL} }
+G2 CL ::= { {K 7 T BOOLEAN} | {K 7 T INTEGER} | {K 8 T NULL} }
+H ::= SEQUENCE { u CU.&u ({G1}), j CL.&k ({G2}), t CU.&T ({G1}{@u}) ({G2}{@j}) }
+
+-- the id after the value, in a type of its own, in a list, in a CHOICE, in
+-- an extension addition group, and a type which holds itself
+RS CL ::= { {K 1 T BOOLEAN} | {K 1 T Rec} }
+Rec ::= SEQUENCE { k CL.&k ({RS}), t CL.&T ({RS}{@k}) OPTIONAL }
+N ::= SEQUENCE { inner SEQUENCE { t CL.&T ({S}{@k}) }, k CL.&k ({S}) }
+P ::= SEQUENCE { l SEQUENCE OF CL.&T ({S}{@k}), k CL.&k ({S}) }
+Ch ::= SEQUENCE { k CL.&k ({S}), c CHOICE { t CL.&T ({S}{@k}), z NULL } }
+G ::= SEQUENCE { k CL.&k ({S}), ..., [[ t CL.&T ({S}{@k}) ]] }
+
+END

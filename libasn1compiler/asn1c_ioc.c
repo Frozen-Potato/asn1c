@@ -2080,6 +2080,9 @@ static struct ioc_renamed *ioc_renamed_list;
  * The tables of the sets of asn1c_ioc_record_unheld(), of the whole run: a
  * file may be saved without having seen such a component itself.
  */
+/* The flag of a cell whose descriptor is only that of an open type member */
+#define IOC_REF_MEMBER_ONLY 2
+
 struct ioc_unheld {
     struct ioc_unheld *next;
     char *table;
@@ -2156,6 +2159,28 @@ ioc_apply_renamed(out_chunk_t *chunk) {
     return 0;
 }
 
+/*
+ * A class field of a type written in the class which has no descriptor but
+ * its own, named as a type (X.681 14.1, "T CL.&s"): the descriptor is that
+ * of the open type member. 2 for a constructed type, which no descriptor is
+ * named after, 1 for an ENUMERATED, 0 else.
+ */
+static int
+ioc_class_field_own(arg_t *arg, asn1p_expr_t *v) {
+    const asn1p_ref_t *ref = v->reference;
+    asn1p_expr_t *t;
+    if(v->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count
+       || ref->components[ref->comp_count - 1].name[0] != '&')
+        return 0;
+    t = WITH_MODULE_NAMESPACE(
+        v->module, ns,
+        asn1f_class_access_ex(arg->asn, v->module, ns, v, v->rhs_pspecs, ref));
+    /* a type which has a name has a descriptor of that name */
+    if(!t || t->expr_type == A1TC_REFERENCE) return 0;
+    if(t->expr_type & ASN_CONSTR_MASK) return 2;
+    return t->expr_type == ASN_BASIC_ENUMERATED;
+}
+
 void
 asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset, size_t column,
                              size_t row, asn1p_expr_t *memb) {
@@ -2165,7 +2190,8 @@ asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset, size_t column,
         alt->table = ioc_table_name(objset);
         alt->column = column;
         alt->row = row;
-        alt->own = asn1c_type_has_inline_desc(arg, memb);
+        alt->own = asn1c_type_has_inline_desc(arg, memb)
+                   || ioc_class_field_own(arg, memb);
         alt->desc = alt->own
             ? asn1c_strprintf("%s_%d", MKID(memb), memb->_type_unique_index)
             : asn1c_strprintf("%s", asn1c_type_name_def(arg, memb));
@@ -2228,7 +2254,7 @@ asn1c_ioc_resolve_tables(compiler_streams_t *cs) {
             const struct ioc_unheld *u = ref->flag ? ioc_unheld_list : NULL;
             while(u && strcmp(u->table, ref->table) != 0)
                 u = u->next;
-            if(u) {
+            if(u || ref->flag == IOC_REF_MEMBER_ONLY) {
                 /* the descriptor is defined nowhere */
                 if(ref->is_decl) {
                     chunk->len = 0;
@@ -2499,7 +2525,9 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         OUT("aioc__type, &asn_DEF_%s, 0",
             asn1c_type_name(arg, cell->value, TNF_SAFE));
         ioc_defer(arg, table, column, row, 0,
-                  asn1c_type_has_inline_desc(arg, cell->value));
+                  ioc_class_field_own(arg, cell->value) == 2
+                      ? IOC_REF_MEMBER_ONLY
+                      : asn1c_type_has_inline_desc(arg, cell->value));
     } else if(cell->value->meta_type == AMT_TYPE) {
         GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
         if(ioc_type_is_always_own(cell->value)) {

@@ -6,6 +6,7 @@
 #define ASN_OPEN_TYPE_H
 
 #include <asn_application.h>
+#include <asn_ioc.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,6 +34,56 @@ extern asn_TYPE_operation_t asn_OP_OPEN_TYPE;
  * open type decoders skip the value. Only its address is used.
  */
 extern const char OPEN_TYPE_outer_late;
+
+/*
+ * A component relation with no UNIQUE field may select several rows of the
+ * object set, with different types (X.682 10.19 "one or more selected
+ * rows", 10.20). The selector of such a member gives the first one; this
+ * gives the next one with a type at or after *row and moves *row past it,
+ * presence_index 0 at the end.
+ */
+typedef asn_type_selector_result_t(asn_type_rows_f)(
+    const asn_TYPE_descriptor_t *parent_type, const void *parent_structure,
+    size_t *row);
+
+/*
+ * The ioc_key of such a member: a key without a set (see asn_table_key_t)
+ * whose column is 1.
+ */
+typedef struct asn_type_rows_key_s {
+    asn_table_key_t table;
+    asn_type_rows_f *rows;
+} asn_type_rows_key_t;
+
+/* The rows function of an ioc_key, or 0 */
+asn_type_rows_f *OPEN_TYPE_rows(const asn_ioc_key_t *key);
+
+/*
+ * Whether the alternative `present` of the member elm is the type of a row
+ * that its component relation selects; `selected` is what its selector gave
+ * for holder.
+ */
+int OPEN_TYPE_row_selected(const asn_TYPE_descriptor_t *td, const void *holder,
+                           const asn_TYPE_member_t *elm,
+                           asn_type_selector_result_t selected,
+                           unsigned present);
+
+/* One decoding of the value as the alternative `selected` says; strict:
+ * PER padding bits have to be zero */
+typedef asn_dec_rval_t(asn_open_type_try_f)(
+    void *args, const asn_type_selector_result_t *selected, int strict);
+
+/*
+ * Decode the value of a member: of the types of the selected rows, in the
+ * order of the objects, take the first which decodes completely and satisfies
+ * the constraints, else the first which decodes. pd is what try_f reads, or 0.
+ */
+asn_dec_rval_t OPEN_TYPE_try_rows(const asn_codec_ctx_t *opt_codec_ctx,
+                                  const asn_TYPE_descriptor_t *td,
+                                  void *sptr, const void *holder,
+                                  const asn_TYPE_member_t *elm, void **slot,
+                                  struct asn_bit_data_s *pd,
+                                  asn_open_type_try_f *try_f, void *args);
 
 /*
  * Decode an Open Type which is potentially constraiend

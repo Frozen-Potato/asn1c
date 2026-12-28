@@ -17,10 +17,10 @@ Ext ::= [JER:ARRAY] SEQUENCE {
     a	 [TAG:0] IMPLICIT INTEGER,
     ...,
     b	 [TAG:1] IMPLICIT BOOLEAN OPTIONAL,
- SEQUENCE {
-        c	 [TAG:2] IMPLICIT INTEGER,    
+    [[
+        c	 [TAG:2] IMPLICIT INTEGER,
         d	 [TAG:3] IMPLICIT UTF8String OPTIONAL
-    } OPTIONAL
+    ]]
 }
 
 Tail ::= [JER:ARRAY] SEQUENCE {

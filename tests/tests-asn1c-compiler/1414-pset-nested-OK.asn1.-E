@@ -77,19 +77,19 @@ G ::= SEQUENCE {
 }
 
 H ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PS { PU{OA}} })
+    id	 CL.&id ({PS {PU{OA}}})
 }
 
 K ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PT { PU{OA}, PU{PU{OB}}} })
+    id	 CL.&id ({PT {PU{OA}, PU{PU{OB}}}})
 }
 
 L ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PS { PU{OA}} | OB })
+    id	 CL.&id ({PS {PU{OA}} | OB})
 }
 
 M ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PU { PX{OX}} })
+    id	 CL.&id ({PU {PX{OX}}})
 }
 
 END

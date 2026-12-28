@@ -1,0 +1,25 @@
+
+-- OK: Everything is fine (with warnings)
+
+-- Object sets in braces joined outside the braces are no ObjectSet (X.682
+-- 10.3): no table is made of them, and the compiler says so.
+
+ModuleJoinedBracedSets
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2475 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE }
+
+	oa CL ::= { &id 1 }
+	ob CL ::= { &id 2 }
+
+	A ::= SEQUENCE { i CL.&id ({oa} | {ob}) }
+	B ::= SEQUENCE { i CL.&id ({oa} ^ {oa | ob}) }
+	C ::= SEQUENCE { i CL.&id ({oa | ob} EXCEPT {ob}) }
+
+	P{CL:o, CL:p} ::= SEQUENCE { i CL.&id ({o} | {p}) }
+	D ::= P{oa, ob}
+
+END

@@ -53,7 +53,7 @@ T1138 ::= SEQUENCE {
 }
 
 T1138b ::= SEQUENCE {
-    id	 CY1138.&id (CONSTRAINED BY { --OBJSET-- OA1138 |  PA1138{5, 6} })
+    id	 CY1138.&id ({OA1138 |  PA1138{5, 6}})
 }
 
 T1138c ::= INTEGER ( VV1138 EXCEPT 3)

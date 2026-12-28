@@ -96,7 +96,7 @@ void asn1constraint_range_free(asn1cnst_range_t *);
  * a constraint that is not understood, too many boxes): then no value is
  * refused, which is always a safe over-approximation of the permitted set.
  */
-#define ASN1CNST_REAL_MAX_BOXES	8
+#define ASN1CNST_REAL_MAX_BOXES	32
 #define ASN1CNST_REAL_BASE2	1
 #define ASN1CNST_REAL_BASE10	2
 #define ASN1CNST_REAL_ZERO	1	/* plus zero */

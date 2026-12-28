@@ -26,67 +26,67 @@ Bk CL1030 ::= {{ ID kk TYPE INTEGER }}
 C17 CL1030 ::= {{ ID 17 TYPE BOOLEAN }}
 
 P1 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A1030 { 3, 17} EXCEPT B1030{kk} })
+    id	 CL1030.&id ({A1030 {3, 17} EXCEPT B1030{kk}})
 }
 
 N1 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A317 EXCEPT  Bk })
+    id	 CL1030.&id ({A317 EXCEPT  Bk})
 }
 
 P2 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A1030 { 3, kk} EXCEPT B1030{17} })
+    id	 CL1030.&id ({A1030 {3, kk} EXCEPT B1030{17}})
 }
 
 N2 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A3k EXCEPT  B17 })
+    id	 CL1030.&id ({A3k EXCEPT  B17})
 }
 
 P3 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A1030 { 3, kk} ^ B1030{17} })
+    id	 CL1030.&id ({A1030 {3, kk} ^ B1030{17}})
 }
 
 N3 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A3k ^  B17 })
+    id	 CL1030.&id ({A3k ^  B17})
 }
 
 P4 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A1030 { 3, kk} EXCEPT B1030{kk} })
+    id	 CL1030.&id ({A1030 {3, kk} EXCEPT B1030{kk}})
 }
 
 N4 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A3k EXCEPT  Bk })
+    id	 CL1030.&id ({A3k EXCEPT  Bk})
 }
 
 P5 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A1030 { 3, 17} ^ B1030{kk} })
+    id	 CL1030.&id ({A1030 {3, 17} ^ B1030{kk}})
 }
 
 N5 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A317 ^  Bk })
+    id	 CL1030.&id ({A317 ^  Bk})
 }
 
 P6 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- (  A1030{3, kk} EXCEPT B1030{17}) | C1030{5} })
+    id	 CL1030.&id ({(  A1030{3, kk} EXCEPT B1030{17}) | C1030{5}})
 }
 
 N6 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- (  A3k EXCEPT B17) | C1030{5} })
+    id	 CL1030.&id ({(  A3k EXCEPT B17) | C1030{5}})
 }
 
 P7 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A1030 { 3, 17} EXCEPT B1030{kk}, ... })
+    id	 CL1030.&id ({A1030 {3, 17} EXCEPT B1030{kk}, ...})
 }
 
 N7 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A317 EXCEPT  Bk, ... })
+    id	 CL1030.&id ({A317 EXCEPT  Bk, ...})
 }
 
 C1 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A1030 { 3, 17} EXCEPT C1030{17} })
+    id	 CL1030.&id ({A1030 {3, 17} EXCEPT C1030{17}})
 }
 
 C2 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A317 EXCEPT  C17 })
+    id	 CL1030.&id ({A317 EXCEPT  C17})
 }
 
 S1 CL1030 ::= { A1030{3, kk} EXCEPT  B1030{17}}
@@ -102,11 +102,11 @@ N8 ::= SEQUENCE {
 }
 
 P9 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A1030 { 3, kk} | B1030{17} })
+    id	 CL1030.&id ({A1030 {3, kk} | B1030{17}})
 }
 
 N9 ::= SEQUENCE {
-    id	 CL1030.&id (CONSTRAINED BY { --OBJSET-- A3k |  B17 })
+    id	 CL1030.&id ({A3k |  B17})
 }
 
 END

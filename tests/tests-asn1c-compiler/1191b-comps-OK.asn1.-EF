@@ -34,10 +34,10 @@ B1191 ::= SEQUENCE {
     x	 [0] IMPLICIT INTEGER,
     ...,
     y	 [1] IMPLICIT INTEGER,
- SEQUENCE {
-        z	 [2] IMPLICIT INTEGER,    
+    [[
+        z	 [2] IMPLICIT INTEGER,
         w	 [3] IMPLICIT INTEGER OPTIONAL
-    } OPTIONAL,
+    ]],
     u	 [4] IMPLICIT INTEGER
 }
 

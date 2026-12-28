@@ -9,7 +9,7 @@
 
 uint8_t buf1[] = {
 	32 | 17,		/* [UNIVERSAL 17], constructed */
-	15,	/* L */
+	16,	/* L */
 
 	/* b CHOICE { b2 ObjectDescriptor }*/
 	7,			/* [UNIVERSAL 7] */
@@ -18,7 +18,8 @@ uint8_t buf1[] = {
 
 	/* c BOOLEAN */
 	1,			/* [UNIVERSAL 1] */
-	0,	/* L */
+	1,	/* L */
+	0,
 
 	/* a NumericString */
 	18,			/* [UNIVERSAL 18] */
@@ -34,6 +35,15 @@ uint8_t buf1[] = {
   85,
   79,
 
+};
+
+/* c BOOLEAN without a contents octet: refused (X.690 8.2.1) */
+uint8_t buf_empty_bool[] = {
+	32 | 17,		/* [UNIVERSAL 17], constructed */
+	5,	/* L */
+	7, 1, 'z',
+	1,			/* [UNIVERSAL 1] */
+	0,	/* L */
 };
 
 uint8_t buf1_reconstr[] = {
@@ -142,6 +152,16 @@ check(T_t *tp, uint8_t *buf, size_t size, size_t consumed) {
 
 	asn_fprint(stderr, &asn_DEF_T, tp);
 	xer_fprint(stderr, &asn_DEF_T, tp);
+}
+
+static void
+check_refused(uint8_t *buf, size_t size) {
+	T_t *tp = 0;
+	asn_dec_rval_t rval;
+
+	rval = ber_decode(0, &asn_DEF_T, (void **)&tp, buf, size);
+	assert(rval.code == RC_FAIL);
+	ASN_STRUCT_FREE(asn_DEF_T, tp);
 }
 
 size_t buf_pos;
@@ -325,6 +345,8 @@ main(int ac, char **av) {
 	compare(&t, buf2_reconstr, sizeof(buf2_reconstr));
 	ASN_STRUCT_RESET(asn_DEF_T, &t);
 	check_xer(buf2, sizeof(buf2), "<T><c><true/></c><b><b1>z</b1></b><a>=&lt;&amp;&gt;</a><d><oid>2.1</oid></d></T>");
+
+	check_refused(buf_empty_bool, sizeof(buf_empty_bool));
 
 	/* Split the buffer in parts and check decoder restartability */
 	partial_read(buf1, sizeof(buf1));

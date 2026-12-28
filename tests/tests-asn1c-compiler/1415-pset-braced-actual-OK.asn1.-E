@@ -25,36 +25,36 @@ S4 CL ::= { P{{OA, ...}}}
 S5 CL ::= { Q{{OA}},...}
 
 A ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- P { {OA}} }),
+    id	 CL.&id ({P {{OA}}}),
     v	 CL.&T ({S1}{@id})
 }
 
 B ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- P { { o1 | { &id 5, &T NULL } }} })
+    id	 CL.&id ({P {{ o1 | { &id 5, &T NULL } }}})
 }
 
 C ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- P { {OA}} | o1 })
+    id	 CL.&id ({P {{OA}} | o1})
 }
 
 D ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- P { {OA, ...}} })
+    id	 CL.&id ({P {{OA, ...}}})
 }
 
 E ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- Q { {OA}}, ... })
+    id	 CL.&id ({Q {{OA}}, ...})
 }
 
 F ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- ... ,  P{{o1}} })
+    id	 CL.&id ({... ,  P{{o1}}})
 }
 
 G ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- P {  {OA} } })
+    id	 CL.&id ({P {{OA} }})
 }
 
 H ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- P { OA} })
+    id	 CL.&id ({P {OA}})
 }
 
 END

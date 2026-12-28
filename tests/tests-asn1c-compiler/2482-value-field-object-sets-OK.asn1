@@ -1,0 +1,42 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2482
+
+ModuleValueFieldSets
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2482 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- The value of a BOOLEAN and an ENUMERATED value field beside its key,
+	-- with a closed and an extensible object set, with a key which is
+	-- UNIQUE (U) and one which is not (N). A closed set permits the values
+	-- of its objects only (X.682 10.19, 10.20); of an extensible set only
+	-- the value of a UNIQUE field selects objects (X.681 12.9, E.2).
+
+	E ::= ENUMERATED { a, b }
+
+	CU ::= CLASS { &k INTEGER UNIQUE, &val BOOLEAN, &e E }
+		WITH SYNTAX { K &k VAL &val E &e }
+	CN ::= CLASS { &k INTEGER, &val BOOLEAN, &e E }
+		WITH SYNTAX { K &k VAL &val E &e }
+
+	SUc CU ::= { {K 1 VAL TRUE E a} | {K 2 VAL FALSE E b} }
+	SUx CU ::= { {K 1 VAL TRUE E a} | {K 2 VAL FALSE E b}, ... }
+	SNc CN ::= { {K 1 VAL TRUE E a} | {K 1 VAL TRUE E a} |
+		{K 2 VAL FALSE E b} }
+	SNx CN ::= { {K 1 VAL TRUE E a} | {K 2 VAL FALSE E b}, ... }
+
+	Uc ::= SEQUENCE { k CU.&k ({SUc}), v CU.&val ({SUc}{@k}),
+		e CU.&e ({SUc}{@k}) }
+	Ux ::= SEQUENCE { k CU.&k ({SUx}), v CU.&val ({SUx}{@k}),
+		e CU.&e ({SUx}{@k}) }
+	Nc ::= SEQUENCE { k CN.&k ({SNc}), v CN.&val ({SNc}{@k}),
+		e CN.&e ({SNc}{@k}) }
+	Nx ::= SEQUENCE { k CN.&k ({SNx}), v CN.&val ({SNx}{@k}),
+		e CN.&e ({SNx}{@k}) }
+
+END

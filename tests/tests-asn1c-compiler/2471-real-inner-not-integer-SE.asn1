@@ -1,0 +1,16 @@
+
+-- SE: Semantic error
+
+-- The mantissa of REAL is an INTEGER (X.680 21.5): a contained subtype of it
+-- is derived from INTEGER (51.3.2).
+
+ModuleRealInnerNotInteger
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2471 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	B ::= BOOLEAN
+	T ::= REAL (WITH COMPONENTS { ..., mantissa (B) })
+
+END

@@ -1765,6 +1765,56 @@ ioc_case_label(const conv_ioc_row *r, int i, int pk) {
               : go_cfmt("%s", asn1p_c_literal((asn1c_integer_t)r->id));
 }
 
+/*
+ * The case of row i of the switch which gives the alternative (want_pr) of an
+ * id. Rows may share the value of an &id which is not UNIQUE: their one case
+ * takes the alternative present if it is that of any of them (X.682 10.19
+ * "one or more selected rows"), else that of the first.
+ */
+char *
+go_conv_ioc_want_pr_case(const conv_ioc_row **rows, int nrows, int i, int pk,
+                         const char *prbase) {
+    char *test, *s, *lb;
+    int alts = 0;
+    /* a second label of one value does not compile; the row numbers of a
+     * table whose id is no INTEGER are all different */
+    for(int j = 0; j < i; j++)
+        if(!pk && rows[j]->id == rows[i]->id) return go_cstrdup("");
+    test = go_cstrdup("");
+    for(int j = 0; j < nrows; j++) {
+        int k, same = pk ? strcmp(rows[j]->id_pred, rows[i]->id_pred) == 0
+                         : rows[j]->id == rows[i]->id;
+        if(!same) continue;
+        for(k = 0; k < j; k++)
+            if((pk ? strcmp(rows[k]->id_pred, rows[i]->id_pred) == 0
+                   : rows[k]->id == rows[i]->id)
+               && strcmp(rows[k]->alt_token, rows[j]->alt_token) == 0)
+                break;
+        if(k < j) continue;
+        {
+            char *_cf = go_cfmt("%sin->value.present == (int32_t)%s_PR_%s",
+                                alts ? " || " : "", prbase, rows[j]->alt_token);
+            test = go_ca(test, _cf);
+            free(_cf);
+        }
+        alts++;
+    }
+    lb = ioc_case_label(rows[i], i, pk);
+    if(alts > 1)
+        s = go_cfmt("        case %s:\n"
+                    "            want_pr = (%s)\n"
+                    "                ? (int32_t)in->value.present : (int32_t)%s_PR_%s;\n"
+                    "            break;\n",
+                    lb, test, prbase, rows[i]->alt_token);
+    else
+        s = go_cfmt("        case %s:\n"
+                    "            want_pr = (int32_t)%s_PR_%s; break;\n",
+                    lb, prbase, rows[i]->alt_token);
+    free(lb);
+    free(test);
+    return s;
+}
+
 /* the statement refusing an id that is in no row */
 static char *
 ioc_unknown_fail(const char *label, const char *id_member, int pk) {
@@ -1978,7 +2028,12 @@ ioc_node_to_body(void *t) {
         for(int i = 0; i < nrows; i++) {
             const conv_ioc_row *r = rows[i];
             { char *_cf = go_cfmt("        case (int32_t)%s_PR_%s:\n", prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
-            if(pk) { char *_cf = go_cfmt("            want_row = %d; break;\n", i); s = go_ca(s, _cf); free(_cf); }
+            if(pk) {
+                /* row_ is the first row with the key */
+                int first = 0;
+                while(strcmp(rows[first]->id_pred, r->id_pred) != 0) first++;
+                char *_cf = go_cfmt("            want_row = %d; break;\n", first); s = go_ca(s, _cf); free(_cf);
+            }
             else { char *_cf = go_cfmt("            want_id = %s; break;\n", asn1p_c_literal((asn1c_integer_t)r->id)); s = go_ca(s, _cf); free(_cf); }
         }
         if(unk_pm) {
@@ -2075,10 +2130,9 @@ ioc_node_to_body(void *t) {
         s = go_ca(s, rowsel);
         s = go_ca(s, idsw);
         for(int i = 0; i < nrows; i++) {
-            const conv_ioc_row *r = rows[i];
-            { char *lb = ioc_case_label(r, i, pk); char *_cf = go_cfmt("        case %s:\n", lb); s = go_ca(s, _cf); free(_cf); free(lb); }
-            { char *_cf = go_cfmt("            want_pr = (int32_t)%s_PR_%s; break;\n",
-                           prbase, r->alt_token); s = go_ca(s, _cf); free(_cf); }
+            char *c = go_conv_ioc_want_pr_case(rows, nrows, i, pk, prbase);
+            s = go_ca(s, c);
+            free(c);
         }
         { char *_cf = go_cfmt("        default:\n"); s = go_ca(s, _cf); free(_cf); }
         if(unk_pm) {

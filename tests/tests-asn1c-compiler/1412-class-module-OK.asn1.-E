@@ -38,7 +38,7 @@ B ::= SEQUENCE {
 }
 
 C ::= SEQUENCE {
-    i	 M1412b.CL.&id (CONSTRAINED BY { --OBJSET-- M1412b . SS |  M1412b.SS})
+    i	 M1412b.CL.&id ({M1412b . SS |  M1412b.SS})
 }
 
 ob M1412b.CL ::= { &id "z", &T NULL }

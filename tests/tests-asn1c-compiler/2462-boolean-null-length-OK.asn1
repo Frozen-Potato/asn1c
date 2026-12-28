@@ -1,0 +1,32 @@
+
+-- OK: Everything is fine
+
+-- 2462: the contents of a BOOLEAN is one octet and that of a NULL is
+-- empty (X.690 8.2.1, 8.8.2).
+
+ModuleBooleanNullLength
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2462 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+B ::= BOOLEAN
+N ::= NULL
+EB ::= [1] EXPLICIT BOOLEAN
+EN ::= [2] EXPLICIT NULL
+IB ::= [3] IMPLICIT BOOLEAN
+I ::= INTEGER
+E ::= ENUMERATED { a, b }
+
+S ::= SEQUENCE { b BOOLEAN, n NULL }
+
+CL ::= CLASS { &id INTEGER, &T } WITH SYNTAX { ID &id T &T }
+Set CL ::= {
+	{ID 6 T SEQUENCE {a BOOLEAN}} |
+	{ID 6 T SEQUENCE {a OCTET STRING}} }
+Set2 CL ::= {
+	{ID 7 T SEQUENCE {a NULL}} |
+	{ID 7 T SEQUENCE {a INTEGER}} }
+O ::= SEQUENCE { id CL.&id ({Set}), t CL.&T ({Set}{@id}) }
+P ::= SEQUENCE { id CL.&id ({Set2}), t CL.&T ({Set2}{@id}) }
+
+END

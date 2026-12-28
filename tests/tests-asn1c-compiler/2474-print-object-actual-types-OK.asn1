@@ -1,0 +1,36 @@
+
+-- OK: Everything is fine
+
+-- asn1c -E writes the types which are actual parameters of parameterized
+-- objects with their tags, constraints and components (X.683 9.5): without
+-- them the output means another thing (9.7).
+
+ModulePrintObjectActualTypes
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2474 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id TYPE &T }
+
+	pt{T, INTEGER:k} CL ::= { ID k TYPE T }
+
+	L ::= SEQUENCE OF INTEGER
+
+	S CL ::= {
+		pt{[5] BOOLEAN, 1}
+		| pt{INTEGER (0..7), 2}
+		| pt{SEQUENCE { x [3] INTEGER (1..2), y BOOLEAN OPTIONAL }, 3}
+		| pt{[APPLICATION 2] EXPLICIT IA5String (SIZE(1..4)), 4}
+		| pt{SEQUENCE (SIZE(2)) OF BOOLEAN, 5}
+		| pt{SEQUENCE OF item [4] BOOLEAN, 6}
+		| pt{ENUMERATED { a, b }, 7}
+		| pt{BIT STRING { z(0) }, 8}
+		| pt{SET OF [1] NULL, 9}
+		| pt{L, 10}
+	}
+
+	A ::= SEQUENCE { id CL.&id ({S}), t CL.&T ({S}{@id}) }
+
+END

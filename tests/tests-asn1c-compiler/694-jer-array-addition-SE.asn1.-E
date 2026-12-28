@@ -10,10 +10,10 @@ Bad1 ::= [JER:ARRAY] SEQUENCE {
 Bad2 ::= [JER:ARRAY] SEQUENCE {
     a	 INTEGER,
     ...,
- SEQUENCE {
-        b	 BOOLEAN,    
+    [[
+        b	 BOOLEAN,
         n	 NULL
-    } OPTIONAL
+    ]]
 }
 
 Bad3 ::= [JER:ARRAY] SEQUENCE {

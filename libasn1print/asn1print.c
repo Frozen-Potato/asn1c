@@ -491,11 +491,12 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 			TQ_FOR(ap, &(val->pspecs->members), next) {
 				if(ap->meta_type == AMT_VALUE && ap->value)
 					asn1print_value(ap->value, flags);
-				else if(ap->reference)
-					asn1print_ref(ap->reference, flags);
-				else if(ap->expr_type != A1TC_INVALID)
-					safe_printf("%s",
-						ASN_EXPR_TYPE2STR(ap->expr_type));
+				else
+					/* a type, with its tag, constraints
+					 * and components (X.683 9.5) */
+					asn1print_expr(NULL, NULL, ap,
+						(flags & ~APF_LINE_COMMENTS)
+							| APF_NOINDENT, 1);
 				if(TQ_NEXT(ap, next)) safe_printf(", ");
 			}
 			safe_printf("}");
@@ -544,6 +545,32 @@ asn1print_type_append(abuf *buf, asn1p_expr_t *expr) {
     output_buffer = buf;
     asn1print_expr(NULL, NULL, expr, APF_NOINDENT, 1);
     output_buffer = old_buffer;
+}
+
+/*
+ * "{P{a}}" or "{ {1} }" as the scanner handed it over:
+ * "{ --OBJSET-- P{a}}".  Print it as it was written.
+ */
+static void
+print_objset_text(const asn1p_value_t *v) {
+	const char *t = (const char *)v->value.string.buf + 13;
+	size_t len = v->value.string.size - 13;
+	const char *b = memchr(t, '{', len);
+	/* the scanner puts a space after this "{", not to be added again */
+	size_t head = b ? (size_t)(b - t) + 1 : 0;
+	safe_printf("{");
+	safe_fwrite(t, head);
+	while(head && head < len && t[head] == ' ')
+		head++;
+	if(len > head && t[len - 1] == '}') {
+		size_t end = len - 1;
+		while(end > head && t[end - 1] == ' ')
+			end--;
+		safe_fwrite(t + head, end - head);
+		safe_printf("}");
+	} else {
+		safe_fwrite(t + head, len - head);
+	}
 }
 
 static int
@@ -628,6 +655,15 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 		}
 		break;
 	case ACT_CT_CTDBY:
+		assert(ct->value->type == ATV_UNPARSED);
+		/* not one of the module: braces the scanner marked, printed
+		 * as such they would be a comment in a CONSTRAINED BY */
+		if(ct->value->value.string.size > 13
+		   && !strncmp((const char *)ct->value->value.string.buf + 1,
+			       " --OBJSET-- ", 12)) {
+			print_objset_text(ct->value);
+			break;
+		}
 		safe_printf("CONSTRAINED BY ");
 		assert(ct->value->type == ATV_UNPARSED);
 		safe_fwrite(ct->value->value.string.buf, ct->value->value.string.size);
@@ -668,32 +704,8 @@ asn1print_constraint(const asn1p_constraint_t *ct, enum asn1print_flags flags) {
 				if(i) safe_printf("%s", symtable[symno]);
 				if(ct->type == ACT_CA_CRC && !i
 				   && ct->elements[i]->type == ACT_CT_CTDBY) {
-					/* "{P{a}}" as the scanner handed it
-					 * over: "{ --OBJSET-- P{a}}" */
-					const asn1p_value_t *v
-						= ct->elements[i]->value;
-					const char *t = (const char *)
-						v->value.string.buf + 13;
-					size_t len = v->value.string.size - 13;
-					const char *b = memchr(t, '{', len);
-					/* the scanner puts a space after
-					 * this "{", not to be added again */
-					size_t head = b ? (size_t)(b - t) + 1
-						: 0;
-					safe_printf("{");
-					safe_fwrite(t, head);
-					if(head < len && t[head] == ' ')
-						head++;
-					if(len > head && t[len - 1] == '}') {
-						size_t end = len - 1;
-						while(end > head
-						      && t[end - 1] == ' ')
-							end--;
-						safe_fwrite(t + head, end - head);
-						safe_printf("}");
-					} else {
-						safe_fwrite(t + head, len - head);
-					}
+					print_objset_text(
+						ct->elements[i]->value);
 					continue;
 				}
 				if(ct->type == ACT_CA_CRC) safe_printf("{");
@@ -874,8 +886,8 @@ asn1print_member(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *se,
 }
 
 /*
- * A [[ ]] extension addition group with a version number (X.680 25.1),
- * which the unnamed SEQUENCE of a group without one cannot hold.
+ * A [[ ]] extension addition group, with or without a version number
+ * (X.680 25.1): written as an unnamed SEQUENCE it would be another type.
  */
 static void
 asn1print_group(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *group,
@@ -886,9 +898,12 @@ asn1print_group(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *group,
 
 	if(!(flags & APF_NOINDENT))
 		INDENT("");
-	safe_printf("[[ %.*s:", (int)strspn(number, "0123456789"), number);
-	if(!(flags & APF_NOINDENT))
-		safe_printf("\n");
+	safe_printf("[[");
+	/* (-1: the group has no version number) */
+	if(group->ext_version > 0)
+		safe_printf(" %.*s:", (int)strspn(number, "0123456789"),
+			number);
+	safe_printf((flags & APF_NOINDENT) ? " " : "\n");
 	TQ_FOR(se, &(group->members), next) {
 		asn1print_member(asn, mod, se, flags, level + 1);
 		if(TQ_NEXT(se, next))
@@ -1069,9 +1084,14 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 	}
 
 	/*
-	 * Put the name of the referred type.
+	 * Put the name of the referred type. The fixer gives a value field
+	 * whose type has a name like a class (X.681 9.6, 7.1) that type as
+	 * its member, and keeps the name here: it is printed once.
 	 */
-	if(tc->reference) {
+	if(tc->reference
+	&& !((tc->expr_type == A1TC_CLASSFIELD_FTVFS
+	      || tc->expr_type == A1TC_CLASSFIELD_FTVSFS)
+	     && TQ_FIRST(&tc->members))) {
 		ENSURE_SPACE();
 		if(tc->value_field) {
 			asn1p_ref_t first = *tc->reference;
@@ -1124,13 +1144,18 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 			 */
 			if(tc->expr_type == A1TC_CLASSFIELD_TFS)
 				break;
-			if(se->ext_version > 0 && !se->Identifier
+			if(se->ext_version != 0 && !se->Identifier
 			   && se->expr_type == ASN_CONSTR_SEQUENCE
 			   && (tc->expr_type == ASN_CONSTR_SEQUENCE
 			       || tc->expr_type == ASN_CONSTR_SET))
 				asn1print_group(asn, mod, se, flags, level + 1);
-			else
+			else {
+				/* "SEQUENCE OF item Type" on one line */
+				if(SEQ_OF && (flags & APF_NOINDENT)
+				   && se->Identifier)
+					safe_printf(" ");
 				asn1print_member(asn, mod, se, flags, level + 1);
+			}
 			if(TQ_NEXT(se, next)) {
 				safe_printf(",");
 				if(!(flags & APF_NOINDENT))

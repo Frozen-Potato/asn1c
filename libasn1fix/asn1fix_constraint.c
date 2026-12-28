@@ -823,15 +823,25 @@ asn1f_warn_single_values(arg_t *arg, const asn1p_constraint_t *ct,
 		arg->expr->_lineno, ASN_EXPR_TYPE2STR(etype), value->_lineno);
 }
 
+static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
+		asn1p_expr_type_e etype,
+		enum asn1p_constraint_type_e effective);
+
 /*
- * The names of values in the constraint of the mantissa, base or exponent of
- * REAL, the components of its associated type (X.680 21.5).
+ * The names of values and of types (contained subtypes, X.680 51.3) in the
+ * constraint of the mantissa, base or exponent of REAL, the INTEGER
+ * components of its associated type (X.680 21.5).
  */
 static int
 resolve_real_component(arg_t *arg, asn1p_constraint_t *ct) {
 	asn1p_value_t **v[3];
 	unsigned int i;
 	int rvalue = 0;
+
+	/* what it names is resolved already */
+	if(ct->containedSubtype)
+		return constraint_type_resolve(arg, ct, ASN_BASIC_INTEGER,
+			ACT_EL_RANGE) ? -1 : 0;
 
 	v[0] = &ct->value;
 	v[1] = &ct->range_start;

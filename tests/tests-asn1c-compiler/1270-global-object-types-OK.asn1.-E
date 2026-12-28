@@ -76,9 +76,9 @@ E1 ::= SEQUENCE {
 E2 ::= SEQUENCE {
     id	 C1270.&id ({S1270}),
     ...,
- SEQUENCE {
+    [[
         o	 C1270.&Type ({S1270}{@id})
-    } OPTIONAL
+    ]]
 }
 
 END

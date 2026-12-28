@@ -27,7 +27,8 @@ static asn_dec_rval_t
 open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
                   const void *selptr, asn_TYPE_member_t *elm, void **slot,
-                  const void *ptr, size_t size) {
+                  const void *ptr, size_t size,
+                  const asn_type_selector_result_t *forced) {
     asn_type_selector_result_t selected;
     void *memb_ptr;   /* Pointer to the member */
     void **memb_ptr2; /* Pointer to that pointer */
@@ -48,7 +49,7 @@ open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
         ASN__DECODE_FAILED;
     }
 
-    selected = open_type_select(elm, td, selptr);
+    selected = forced ? *forced : open_type_select(elm, td, selptr);
     if(selected.late) {
         /* The id may follow: skip the value, it is decoded again later */
         ssize_t skipped = oer_open_type_skip(ptr, size);
@@ -153,12 +154,51 @@ open_type_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
     return rv;
 }
 
+/* The arguments of one decoding, for OPEN_TYPE_try_rows() */
+struct open_type_oer_args {
+    const asn_codec_ctx_t *ctx;
+    const asn_TYPE_descriptor_t *td;
+    void *sptr;
+    const void *selptr;
+    asn_TYPE_member_t *elm;
+    void **slot;
+    const void *ptr;
+    size_t size;
+};
+
+static asn_dec_rval_t
+open_type_oer_try(void *args, const asn_type_selector_result_t *selected,
+                  int strict) {
+    struct open_type_oer_args *a = args;
+    (void)strict;
+    return open_type_oer_get(a->ctx, a->td, a->sptr, a->selptr, a->elm,
+                             a->slot, a->ptr, a->size, selected);
+}
+
+static asn_dec_rval_t
+open_type_oer_rows(const asn_codec_ctx_t *opt_codec_ctx,
+                   const asn_TYPE_descriptor_t *td, void *sptr,
+                   const void *selptr, asn_TYPE_member_t *elm, void **slot,
+                   const void *ptr, size_t size) {
+    struct open_type_oer_args a;
+    a.ctx = opt_codec_ctx;
+    a.td = td;
+    a.sptr = sptr;
+    a.selptr = selptr;
+    a.elm = elm;
+    a.slot = slot;
+    a.ptr = ptr;
+    a.size = size;
+    return OPEN_TYPE_try_rows(opt_codec_ctx, td, sptr, selptr, elm, slot, 0,
+                              open_type_oer_try, &a);
+}
+
 asn_dec_rval_t
 OPEN_TYPE_oer_get(const asn_codec_ctx_t *opt_codec_ctx,
                   const asn_TYPE_descriptor_t *td, void *sptr,
                   asn_TYPE_member_t *elm, const void *ptr, size_t size) {
-    return open_type_oer_get(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
-                             size);
+    return open_type_oer_rows(opt_codec_ctx, td, sptr, sptr, elm, NULL, ptr,
+                              size);
 }
 
 asn_dec_rval_t
@@ -166,8 +206,8 @@ OPEN_TYPE_oer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
                        const asn_TYPE_descriptor_t *td, const void *outer,
                        asn_TYPE_member_t *elm, void **elem, const void *ptr,
                        size_t size) {
-    return open_type_oer_get(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
-                             size);
+    return open_type_oer_rows(opt_codec_ctx, td, NULL, outer, elm, elem, ptr,
+                              size);
 }
 
 #if !defined(ASN_DISABLE_OER_SUPPORT)

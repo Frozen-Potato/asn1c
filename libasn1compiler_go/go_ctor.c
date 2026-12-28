@@ -126,6 +126,103 @@ typedef struct {
                            * pointer field), else "" */
 } ctor_info;
 
+static void
+ctor_free(ctor_info *c) {
+    free(c->fn); free(c->x_go); free(c->module);
+    free(c->id_const); free(c->id_ref);
+    free(c->crit_const); free(c->crit_ref); free(c->present);
+    free(c->alt_field); free(c->alt_type);
+    free(c->id_key); free(c->crit_key);
+}
+
+/* Do two constructors of one name have the same body? */
+static int
+ctor_same(const ctor_info *a, const ctor_info *b) {
+    return strcmp(a->x_go, b->x_go) == 0 && strcmp(a->id_ref, b->id_ref) == 0
+        && strcmp(a->crit_ref ? a->crit_ref : "",
+                  b->crit_ref ? b->crit_ref : "") == 0
+        && strcmp(a->present, b->present) == 0
+        && strcmp(a->alt_type, b->alt_type) == 0
+        && a->null_alt == b->null_alt && a->crit == b->crit;
+}
+
+/* Is fn taken in module: by another constructor, or by a generated name? */
+static int
+ctor_name_taken(const ctor_info *ct, int n, const char *module,
+                const char *fn) {
+    for(int i = 0; i < n; i++)
+        if(strcmp(ct[i].module, module) == 0 && strcmp(ct[i].fn, fn) == 0)
+            return 1;
+    for(int j = 0; j < go_names_rows_n(); j++) {
+        const char *m = go_names_row_module(j), *g = go_names_row_goname(j);
+        if(!m || !g || strcmp(m, module) != 0) continue;
+        /* a type X may have the constructor New<X>() */
+        if(strcmp(g, fn) == 0
+           || (go_names_row_has_ctor(j) && strcmp(g, fn + 3) == 0))
+            return 1;
+    }
+    return 0;
+}
+
+/*
+ * Objects of a set may share the value of an &id which is not UNIQUE
+ * (X.681 9, X.682 10.19 "one or more selected rows"), so two rows may give
+ * one constructor name. Rows which give the same constructor give one. The
+ * others are each named New<X><Id><alternative>, with a number appended (in
+ * the order of the objects) if that name is taken. A name which only one
+ * row gives stays New<X><Id>.
+ */
+static int
+ctor_names_resolve(ctor_info *ct, int *np) {
+    int n = *np;
+    for(int i = 0; i < n; i++) {
+        int k = i + 1;
+        while(k < n) {
+            if(strcmp(ct[i].module, ct[k].module) == 0
+               && strcmp(ct[i].fn, ct[k].fn) == 0
+               && ctor_same(&ct[i], &ct[k])) {
+                ctor_free(&ct[k]);
+                memmove(&ct[k], &ct[k + 1],
+                        (size_t)(n - k - 1) * sizeof(ct[0]));
+                n--;
+            } else {
+                k++;
+            }
+        }
+    }
+    *np = n;
+    for(int i = 0; i < n; i++) {
+        char *base = NULL;
+        int shared = 0;
+        for(int k = i + 1; k < n; k++)
+            if(strcmp(ct[i].module, ct[k].module) == 0
+               && strcmp(ct[i].fn, ct[k].fn) == 0) { shared = 1; break; }
+        if(!shared) continue;
+        base = strdup(ct[i].fn);
+        if(!base) return -1;
+        /* all the rows of this name, in the order of the objects */
+        for(int k = i; k < n; k++) {
+            if(strcmp(ct[i].module, ct[k].module) != 0
+               || (k != i && strcmp(base, ct[k].fn) != 0))
+                continue;
+            /* the alternative: what follows <X>ValuePr in its constant */
+            size_t head = strlen(ct[k].x_go) + strlen("ValuePr");
+            const char *alt = strlen(ct[k].present) > head
+                ? ct[k].present + head : "Null";
+            size_t size = strlen(base) + strlen(alt) + 24;
+            char *fn = malloc(size);
+            if(!fn) { free(base); return -1; }
+            snprintf(fn, size, "%s%s", base, alt);
+            for(int no = 2; ctor_name_taken(ct, n, ct[k].module, fn); no++)
+                snprintf(fn, size, "%s%s%d", base, alt, no);
+            free(ct[k].fn);
+            ct[k].fn = fn;
+        }
+        free(base);
+    }
+    return 0;
+}
+
 /* " crit=<value>" of a constructor's comment */
 static int
 write_crit_note(FILE *f, const ctor_info *c) {
@@ -603,8 +700,7 @@ go_ctor_emit(const char *go_outdir) {
             }
         }
 
-        /* Collision check + append (unique constructor name per module;
-         * two rows minting one name is a generator failure). */
+        /* Append; names which two rows mint are told apart below. */
         {
             size_t n = strlen("New") + strlen(x_go) + strlen(r2i) + 1;
             char *fn = malloc(n);
@@ -613,21 +709,6 @@ go_ctor_emit(const char *go_outdir) {
                       rc = -1; goto out; }
             snprintf(fn, n, "New%s%s", x_go, r2i);
             free(r2i);
-            int dup = 0;
-            for(int k = 0; k < n_ct; k++) {
-                if(strcmp(ct[k].module, sk_module) == 0
-                   && strcmp(ct[k].fn, fn) == 0) { dup = 1; break; }
-            }
-            if(dup) {
-                fprintf(stderr,
-                        "asn1cgo: ctor collision in %s: %s (two rows mint "
-                        "one name)\n", sk_module, fn);
-                free(fn); free(idc); free(critc); free(id_ref);
-                free(crit_ref); free(present);
-                conv_failed_set();
-                rc = -1;
-                goto out;
-            }
             ctor_info *nc =
                 realloc(ct, (size_t)(n_ct + 1) * sizeof(ctor_info));
             if(!nc) { free(fn); free(idc); free(critc); free(id_ref);
@@ -657,6 +738,8 @@ go_ctor_emit(const char *go_outdir) {
             ct[n_ct++].crit = row->criticality;
         }
     }
+
+    if(ctor_names_resolve(ct, &n_ct) < 0) { rc = -1; goto out; }
 
     /* ---- write, grouped by module, one constructors.go per pkg --------- */
     /* Deterministic file order: modules in first-appearance order; fns in
@@ -893,13 +976,7 @@ go_ctor_emit(const char *go_outdir) {
     }
 
 out:
-    for(int k = 0; k < n_ct; k++) {
-        free(ct[k].fn); free(ct[k].x_go); free(ct[k].module);
-        free(ct[k].id_const); free(ct[k].id_ref);
-        free(ct[k].crit_const); free(ct[k].crit_ref); free(ct[k].present);
-        free(ct[k].alt_field); free(ct[k].alt_type);
-        free(ct[k].id_key); free(ct[k].crit_key);
-    }
+    for(int k = 0; k < n_ct; k++) ctor_free(&ct[k]);
     free(ct);
     return rc;
 }

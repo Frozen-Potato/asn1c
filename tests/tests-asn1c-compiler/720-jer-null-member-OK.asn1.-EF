@@ -43,14 +43,14 @@ SeqAllNull ::= SEQUENCE {
     ...,
     extOptInt	 [16] IMPLICIT INTEGER OPTIONAL,
     extDefInt	 [17] IMPLICIT INTEGER DEFAULT 9,
- SEQUENCE {
-        grpOptInt	 [18] IMPLICIT INTEGER OPTIONAL,    
+    [[
+        grpOptInt	 [18] IMPLICIT INTEGER OPTIONAL,
         grpDefInt	 [19] IMPLICIT INTEGER DEFAULT 11
-    } OPTIONAL,
- SEQUENCE {
-        grp2OptInt	 [20] IMPLICIT INTEGER OPTIONAL,    
+    ]],
+    [[
+        grp2OptInt	 [20] IMPLICIT INTEGER OPTIONAL,
         grp2Mand	 [21] IMPLICIT INTEGER
-    } OPTIONAL
+    ]]
 }
 
 SeqOpen ::= SEQUENCE {

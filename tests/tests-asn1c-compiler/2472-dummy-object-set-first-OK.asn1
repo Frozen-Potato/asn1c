@@ -1,0 +1,31 @@
+
+-- OK: Everything is fine
+
+-- An object set written in place which starts with, or is, a dummy reference
+-- of an object (X.683 8.3, 8.4, 9.5, 9.7; X.681 12.10 a). The actual
+-- parameter is a reference or the object itself.
+
+ModuleDummyObjectSetFirst
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2472 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE } WITH SYNTAX { ID &id }
+
+	oa CL ::= { ID 1 }
+	ob CL ::= { ID 2 }
+
+	One{CL:o} ::= SEQUENCE { i CL.&id ({o}) }
+	First{CL:o} ::= SEQUENCE { i CL.&id ({o | ob}) }
+	Last{CL:o} ::= SEQUENCE { i CL.&id ({ob | o}) }
+	-- the dummy reference hides the object of the same name
+	Hides{CL:oa} ::= SEQUENCE { i CL.&id ({oa}) }
+
+	A ::= One{oa}
+	B ::= First{oa}
+	C ::= Last{{ ID 7 }}
+	D ::= One{{ ID 7 }}
+	E ::= Hides{ob}
+
+END

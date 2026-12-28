@@ -24,33 +24,33 @@ A ::= SEQUENCE {
 }
 
 B ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PS { OA} }),
+    id	 CL.&id ({PS {OA}}),
     v	 CL.&T ({S}{@id})
 }
 
 C ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PX { OA} }),
+    id	 CL.&id ({PX {OA}}),
     v	 CL.&T ({S}{@id})
 }
 
 D ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PS { OA} | PS{OB} })
+    id	 CL.&id ({PS {OA} | PS{OB}})
 }
 
 E ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PS { OA} | OB })
+    id	 CL.&id ({PS {OA} | OB})
 }
 
 F ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PU { OA} | PX{OB} })
+    id	 CL.&id ({PU {OA} | PX{OB}})
 }
 
 G ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- OB ,  ..., PS{OA} })
+    id	 CL.&id ({OB ,  ..., PS{OA}})
 }
 
 H ::= SEQUENCE {
-    id	 CL.&id (CONSTRAINED BY { --OBJSET-- PU { OA} })
+    id	 CL.&id ({PU {OA}})
 }
 
 K ::= SEQUENCE {

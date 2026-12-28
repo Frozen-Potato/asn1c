@@ -29,15 +29,15 @@ T1135 ::= SEQUENCE {
 }
 
 T1135b ::= SEQUENCE {
-    id	 CL1135.&id (CONSTRAINED BY { --OBJSET-- ... ,  A1135 ^ B1135 })
+    id	 CL1135.&id ({... ,  A1135 ^ B1135})
 }
 
 T1135c ::= SEQUENCE {
-    id	 CL1135.&id (CONSTRAINED BY { --OBJSET-- ... ,  A1135 })
+    id	 CL1135.&id ({... ,  A1135})
 }
 
 T1135d ::= SEQUENCE {
-    id	 CL1135.&id (CONSTRAINED BY { --OBJSET-- ... ,  PA1135{9} })
+    id	 CL1135.&id ({... ,  PA1135{9}})
 }
 
 T1135e ::= SEQUENCE {

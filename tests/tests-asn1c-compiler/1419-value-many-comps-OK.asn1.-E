@@ -440,10 +440,10 @@ X ::= SEQUENCE {
     c68	 INTEGER,
     c69	 INTEGER,
     ...,
- SEQUENCE {
-        x1	 INTEGER,    
+    [[
+        x1	 INTEGER,
         x2	 INTEGER
-    } OPTIONAL,
+    ]],
     x3	 INTEGER
 }
 

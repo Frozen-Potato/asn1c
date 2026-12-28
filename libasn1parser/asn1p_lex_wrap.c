@@ -309,6 +309,110 @@ push_braced_value_opaque(int t1, YYSTYPE *lv1, const char *raw1,
 }
 
 /*
+ * The strings and comments of a text which is read in pieces (X.680 12.6,
+ * 12.14): a brace inside one of them is not a brace (as _lex_opaque_scan()
+ * of the scanner).  Returns the change in the number of open braces.
+ */
+struct brace_scan { int str, line, comment; };
+
+static int
+braces_of(struct brace_scan *bs, const char *s) {
+	int depth = 0;
+	for(; *s; s++) {
+		char c = s[0], n = s[1];
+		if(bs->str) {
+			if(c == '"') bs->str = 0;
+		} else if(bs->comment) {
+			if(c == '/' && n == '*') {
+				bs->comment++;
+				s++;
+			} else if(c == '*' && n == '/') {
+				bs->comment--;
+				s++;
+			}
+		} else if(c == '-' && n == '-') {
+			bs->line = !bs->line;
+			s++;
+		} else if(bs->line) {
+			if(c == '\n' || c == '\r' || c == '\v' || c == '\f')
+				bs->line = 0;
+		} else if(c == '"') {
+			bs->str = 1;
+		} else if(c == '/' && n == '*') {
+			bs->comment = 1;
+			s++;
+		} else if(c == '{') {
+			depth++;
+		} else if(c == '}') {
+			depth--;
+		}
+	}
+	return depth;
+}
+
+/*
+ * "(" "{" "{" was read, `text` is the hand-over of the set up to the second
+ * brace.  Read to the brace that closes the first one and look behind it: a
+ * table constraint is an ObjectSet alone (X.682 10.3), so before a union,
+ * intersection, EXCEPT or "," the braces are a value of the parent type
+ * which starts with two of them, as "{ {1} } | { {2} }" (X.680 26.3, 50.1,
+ * 51.2).  `line0` is the line of the second brace.
+ */
+static int
+two_braces(char *text, size_t len, int line0) {
+	struct brace_scan bs = { 0, 0, 0 };
+	size_t start = len;
+	int depth = 2;	/* the two braces which were read */
+	YYSTYPE lv, next_lv, none;
+	int next, line_end, line_next, value;
+
+	asn1p_lexer_hack_push_opaque_state();	/* of the first brace */
+	while(depth > 0) {
+		if(asn1p_lex_raw() != TOK_opaque) {
+			free(text);
+			return -1;
+		}
+		append(&text, &len, asn1p_lval.tv_opaque.buf);
+		depth += braces_of(&bs, asn1p_lval.tv_opaque.buf);
+		free(asn1p_lval.tv_opaque.buf);
+	}
+	line_end = asn1p_lineno;
+	next = asn1p_lex_raw();
+	next_lv = asn1p_lval;
+	line_next = asn1p_lineno;
+	value = next == '|' || next == '^' || next == ',' || next == TOK_UNION
+		|| next == TOK_INTERSECTION || next == TOK_EXCEPT;
+
+	memset(&none, 0, sizeof(none));
+	memset(&lv, 0, sizeof(lv));
+	if(value) {
+		/* what follows "{" of a value: the second brace and the rest */
+		size_t n = 1 + (len - start);
+		lv.tv_opaque.buf = malloc(n + 1);
+		if(!lv.tv_opaque.buf) { free(text); return -1; }
+		snprintf(lv.tv_opaque.buf, n + 1, "{%s", text + start);
+		lv.tv_opaque.len = (int)n;
+		free(text);
+	} else {
+		lv.tv_opaque.buf = text;
+		lv.tv_opaque.len = (int)len;
+		q_push(TOK_BY, &none);
+		queue[(q_head + q_count - 1) % QUEUE_SIZE].line = line0;
+		q_push('{', &none);
+		queue[(q_head + q_count - 1) % QUEUE_SIZE].line = line0;
+		objset_open = 1;
+	}
+	q_push(TOK_opaque, &lv);
+	queue[(q_head + q_count - 1) % QUEUE_SIZE].line = line_end;
+	q_push(next, &next_lv);
+	queue[(q_head + q_count - 1) % QUEUE_SIZE].line = line_next;
+	pop_opaque = 1;	/* the state which the grammar pushes after "{" */
+	if(!lexer_line) lexer_line = asn1p_lineno;
+	asn1p_lineno = line0;
+	return value ? '{' : TOK_CONSTRAINED;
+}
+
+/*
  * "(" "{" was read, "{" is the current token. Look at the next one or two
  * tokens: "{" Name "}" is a defined object set (the grammar's own table
  * constraint), anything else that can start an object set expression is
@@ -471,6 +575,7 @@ table_object_set(void) {
 	if(t1 == '{') asn1p_lexer_hack_push_opaque_state();
 	if(t2 == '{' && !t2_closed) asn1p_lexer_hack_push_opaque_state();
 	if(t3 == '{') asn1p_lexer_hack_push_opaque_state();
+	if(t1 == '{' && text) return two_braces(text, len, asn1p_lineno);
 	if(is_refname(t1)) free(lv1.tv_str);
 	if(t2 && is_refname(t2)) free(lv2.tv_str);
 	if(t3 && is_refname(t3)) free(lv3.tv_str);

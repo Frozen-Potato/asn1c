@@ -1,0 +1,49 @@
+ModulePrintTwoBraces { iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2477 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	 OPTIONAL
+} WITH SYNTAX { ID &id [T &T] }
+
+
+oa CL ::= {ID 1}
+
+L ::= SEQUENCE OF SEQUENCE OF INTEGER
+
+A ::= L ({{1}})
+
+B ::= L ({{1, 2}, {3} })
+
+C ::= L ({{1} } | { {2} })
+
+D ::= L ({{1} },...)
+
+E ::= SEQUENCE OF INTEGER
+
+G ::= SEQUENCE {
+    a	 E ({1} | {2}),
+    b	 L ({{}})
+}
+
+H ::= SEQUENCE {
+    i	 CL.&id ({{ID 2}}),
+    j	 CL.&id ({{ID 3} | oa}),
+    k	 CL.&id ({oa | {ID 4} }),
+    l	 CL.&id ({{ID 5}, ...}),
+    m	 CL.&id ({{ID 6 T BOOLEAN}}),
+    n	 CL.&id ({oa}),
+    o	 CL.&id ({ModulePrintTwoBraces.oa}),
+    p	 CL.&id ({{ID 7} | {ID 8}})
+}
+
+P{CL:o} ::= SEQUENCE {
+    i	 CL.&id ({o}),
+    j	 CL.&id ({o | oa })
+}
+
+I ::= P{oa}
+
+END

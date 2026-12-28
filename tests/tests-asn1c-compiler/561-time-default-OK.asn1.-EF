@@ -18,9 +18,9 @@ SeqDef ::= SEQUENCE {
     myUtc	 [7] IMPLICIT MyUTC DEFAULT "240101120000Z",
     ...,
     extGt	 [8] IMPLICIT GeneralizedTime DEFAULT "20240101120000Z",
- SEQUENCE {
+    [[
         grpGt	 [9] IMPLICIT GeneralizedTime DEFAULT "20240101120000Z"
-    } OPTIONAL
+    ]]
 }
 
 SetDef ::= SET {

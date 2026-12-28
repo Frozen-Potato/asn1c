@@ -19,9 +19,9 @@ BEGIN
 
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &v	 P P,
+    &v	 P,
     &w	 Imp OPTIONAL,
-    &d	 P P DEFAULT { a 2 },
+    &d	 P DEFAULT { a 2 },
     &o	 ICL OPTIONAL,
     &s	 Later OPTIONAL,
     &c	 Ch DEFAULT n: 3
@@ -32,7 +32,7 @@ CAL ::= CL
 
 CAL2 ::= CLASS {
     &o	 CAL OPTIONAL,
-    &x	 P P OPTIONAL
+    &x	 P OPTIONAL
 }
 
 P ::= SEQUENCE {
@@ -65,7 +65,7 @@ T ::= SEQUENCE {
 
 DCL ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &v	 P P
+    &v	 P
 }
 
 d1 DCL ::= { &id 1, &v { a 2 } }

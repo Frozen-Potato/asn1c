@@ -34,10 +34,10 @@ B1191 ::= SEQUENCE {
     x	 INTEGER,
     ...,
     y	 INTEGER,
- SEQUENCE {
-        z	 INTEGER,    
+    [[
+        z	 INTEGER,
         w	 INTEGER OPTIONAL
-    } OPTIONAL,
+    ]],
     u	 INTEGER
 }
 

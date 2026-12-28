@@ -1,0 +1,93 @@
+ModulePrintExtensionGroups { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2476 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS {
+    &id	 INTEGER UNIQUE,
+    &T	
+} WITH SYNTAX { ID &id T &T }
+
+
+pt{T, INTEGER:k} CL ::= { ID k T T }
+
+A ::= SEQUENCE {
+    a	 BOOLEAN,
+    ...,
+    [[
+        b	 NULL
+    ]]
+}
+
+B ::= SEQUENCE {
+    a	 BOOLEAN,
+    ...,
+    [[
+        b	 [2] NULL OPTIONAL,
+        c	 INTEGER DEFAULT 3
+    ]],
+    [[
+        d	 BOOLEAN
+    ]]
+}
+
+C ::= SET {
+    a	 BOOLEAN,
+    ...,
+    [[
+        b	 NULL,
+        c	 INTEGER OPTIONAL
+    ]]
+}
+
+D ::= CHOICE {
+    a	 BOOLEAN,
+    ...,
+    b	 NULL,
+    c	 INTEGER,
+    d	 IA5String
+}
+
+E ::= SEQUENCE {
+    a	 BOOLEAN,
+    ...,
+    [[ 2:
+        b	 NULL
+    ]],
+    [[ 3:
+        c	 NULL
+    ]]
+}
+
+F ::= SEQUENCE {
+    a	 BOOLEAN,
+    ...!3,
+    [[
+        b	 SEQUENCE {
+            x	 INTEGER,        
+            ...,        
+            [[
+                y	 NULL
+            ]]
+        }
+    ]],
+    ...,
+    z	 NULL
+}
+
+G ::= SEQUENCE OF SEQUENCE {
+        a	 BOOLEAN,    
+        ...,    
+        [[
+            b	 NULL
+        ]]
+    }
+
+S CL ::= {pt{ SEQUENCE{a BOOLEAN,...,[[ b [2] NULL]]}, 1} | pt{ SET{a BOOLEAN,...,[[ b NULL,c INTEGER OPTIONAL]]}, 2} | pt{ CHOICE{a BOOLEAN,...,b NULL}, 3} | pt{ SEQUENCE{a BOOLEAN,...,[[ 2: b NULL]]}, 4}}
+
+H ::= SEQUENCE {
+    id	 CL.&id ({S}),
+    t	 CL.&T ({S}{@id})
+}
+
+END

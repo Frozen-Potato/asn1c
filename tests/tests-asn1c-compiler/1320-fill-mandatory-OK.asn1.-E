@@ -176,15 +176,15 @@ LstX ::= SEQUENCE (SIZE(5..9,...)) OF SEQUENCE {
 Grp ::= SEQUENCE {
     s	 OCTET STRING,
     ...,
- SEQUENCE {
+    [[
         g	 SEQUENCE {
             b	 BOOLEAN
-        },    
+        },
         h	 CHOICE {
             p	 NULL,        
             q	 Grp
         }
-    } OPTIONAL,
+    ]],
     i	 SEQUENCE {
         b	 BOOLEAN
     },
@@ -615,12 +615,12 @@ OpenG ::= SEQUENCE {
     s	 OCTET STRING,
     id	 C1320.&id ({S1320}),
     ...,
- SEQUENCE {
-        g	 C1320.&Type ({S1320}{@id}),    
+    [[
+        g	 C1320.&Type ({S1320}{@id}),
         h	 SEQUENCE {
             b	 BOOLEAN
         }
-    } OPTIONAL
+    ]]
 }
 
 OpenC ::= SEQUENCE {

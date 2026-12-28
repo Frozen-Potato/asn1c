@@ -16,7 +16,7 @@ C1193 ::= CLASS {
 
 D1193 ::= CLASS {
     &id	 INTEGER UNIQUE,
-    &v	 PI1193 PI1193
+    &v	 PI1193
 } WITH SYNTAX { ID &id V &v }
 
 

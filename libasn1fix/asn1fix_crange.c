@@ -1165,6 +1165,119 @@ _real_set_universe(asn1cnst_real_set_t *s) {
     s->universe = 1;
 }
 
+/*
+ * The integers a mantissa or exponent may be, as intervals: the general case,
+ * a union with gaps or a set difference (X.680 50.2, 51).
+ */
+#define REAL_MAX_PARTS	32
+typedef struct {
+    int has_lo, has_hi;
+    asn1c_integer_t lo, hi;
+} real_part_t;
+
+static int
+_real_has_ext(const asn1p_constraint_t *ct) {
+    unsigned int i;
+    if(ct->type == ACT_EL_EXT) return 1;
+    for(i = 0; i < ct->el_count; i++)
+        if(_real_has_ext(ct->elements[i])) return 1;
+    return 0;
+}
+
+static int
+_real_has_except(const asn1p_constraint_t *ct) {
+    unsigned int i;
+    if(ct->type == ACT_CA_EXC || ct->type == ACT_CA_AEX) return 1;
+    for(i = 0; i < ct->el_count; i++)
+        if(_real_has_except(ct->elements[i])) return 1;
+    return 0;
+}
+
+/* Membership changes only next to a number that the constraint names. */
+static int
+_real_points(const asn1p_constraint_t *ct, asn1c_integer_t **pt, size_t *n,
+             size_t *size) {
+    const asn1p_value_t *v[3];
+    unsigned int i;
+    int k, d;
+
+    v[0] = ct->value;
+    v[1] = ct->range_start;
+    v[2] = ct->range_stop;
+    for(k = 0; k < 3; k++) {
+        if(!v[k] || v[k]->type != ATV_INTEGER) continue;
+        if(v[k]->value.v_integer <= -REAL_BOUND_LIMIT
+           || v[k]->value.v_integer >= REAL_BOUND_LIMIT)
+            return -1;
+        if(*n + 3 > *size) {
+            asn1c_integer_t *p;
+            *size = *size * 2 + 16;
+            p = realloc(*pt, *size * sizeof(**pt));
+            if(!p) return -1;
+            *pt = p;
+        }
+        for(d = -1; d <= 1; d++)
+            (*pt)[(*n)++] = v[k]->value.v_integer + d;
+    }
+    for(i = 0; i < ct->el_count; i++)
+        if(_real_points(ct->elements[i], pt, n, size)) return -1;
+    return 0;
+}
+
+static int
+_real_point_cmp(const void *a, const void *b) {
+    asn1c_integer_t x = *(const asn1c_integer_t *)a;
+    asn1c_integer_t y = *(const asn1c_integer_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+/* The number of intervals in part[], or -1 if they are not known. */
+static int
+_real_intervals(const asn1p_constraint_t *ct, real_part_t *part) {
+    asn1c_integer_t *pt = NULL;
+    size_t n = 0, size = 0, i;
+    int count = 0, open = 0, in;
+
+    if(_real_points(ct, &pt, &n, &size) || !n) goto unknown;
+    qsort(pt, n, sizeof(*pt), _real_point_cmp);
+
+#define	REAL_SEGMENT(value, has_low, low, high)                              \
+    do {                                                                     \
+        in = asn1constraint_int_in_subtype(ct, (value));                     \
+        if(in < 0) goto unknown;                                             \
+        if(!in) {                                                            \
+            open = 0;                                                        \
+            break;                                                           \
+        }                                                                    \
+        if(!open) {                                                          \
+            if(count == REAL_MAX_PARTS) goto unknown;                        \
+            part[count].has_lo = (has_low);                                  \
+            part[count].lo = (low);                                          \
+            count++;                                                         \
+            open = 1;                                                        \
+        }                                                                    \
+        part[count - 1].has_hi = 1;                                          \
+        part[count - 1].hi = (high);                                         \
+    } while(0)
+
+    /* below the first point, the points, the gaps and above the last */
+    REAL_SEGMENT(pt[0] - 1, 0, 0, pt[0] - 1);
+    for(i = 0; i < n; i++) {
+        if(i && pt[i] == pt[i - 1]) continue;
+        if(i && pt[i] > pt[i - 1] + 1)
+            REAL_SEGMENT(pt[i - 1] + 1, 1, pt[i - 1] + 1, pt[i] - 1);
+        REAL_SEGMENT(pt[i], 1, pt[i], pt[i]);
+    }
+    REAL_SEGMENT(pt[n - 1] + 1, 1, pt[n - 1] + 1, 0);
+    if(open) part[count - 1].has_hi = 0;
+#undef	REAL_SEGMENT
+    free(pt);
+    return count;
+unknown:
+    free(pt);
+    return -1;
+}
+
 /* One WITH COMPONENTS { mantissa (..), base (..), exponent (..) }. */
 static void
 _real_set_from_WCOMPS(const asn1p_constraint_t *ct, asn1cnst_real_set_t *s) {
@@ -1177,8 +1290,11 @@ _real_set_from_WCOMPS(const asn1p_constraint_t *ct, asn1cnst_real_set_t *s) {
         {ARE_MIN, 0, 0}, {ARE_MAX, 0, 0}, 0, NULL, 0, 0, 0, 0, 0, 0, 0};
     asn1cnst_range_t base_default = {
         {ARE_VALUE, 0, 2}, {ARE_MAX, 0, 10}, 0, NULL, 0, 0, 0, 0, 0, 0, 0};
-    asn1cnst_real_box_t *box;
+    real_part_t mant[REAL_MAX_PARTS], expo[REAL_MAX_PARTS];
+    int n_mant = 1, n_expo = 1;
+    int bases = ASN1CNST_REAL_BASE2 | ASN1CNST_REAL_BASE10;
     unsigned int i;
+    int m, e;
 
     two_ten[0] = &two;
     two_ten[1] = &ten;
@@ -1187,16 +1303,14 @@ _real_set_from_WCOMPS(const asn1p_constraint_t *ct, asn1cnst_real_set_t *s) {
     base_default.el_size = 2;
 
     memset(s, 0, sizeof(*s));
-    s->n_boxes = 1;
-    box = &s->box[0];
-    box->bases = ASN1CNST_REAL_BASE2 | ASN1CNST_REAL_BASE10;
+    memset(&mant[0], 0, sizeof(mant[0]));
+    memset(&expo[0], 0, sizeof(expo[0]));
 
     for(i = 0; i < ct->el_count; i++) {
         const asn1p_constraint_t *el = ct->elements[i];
         const char *name;
         asn1cnst_range_t *r;
-        int has_lo, has_hi;
-        asn1c_integer_t lo, hi;
+        real_part_t plain;
         int is_base = 0;
         int which = 0;
 
@@ -1212,37 +1326,68 @@ _real_set_from_WCOMPS(const asn1p_constraint_t *ct, asn1cnst_real_set_t *s) {
         else if(!strcmp(name, "base")) is_base = 1;
         else goto unknown;
         if(el->el_count == 0) continue;
+        /* an extensible constraint: any value of the component (X.680 52.1) */
+        if(_real_has_ext(el->elements[0])) continue;
 
         r = asn1constraint_compute_constraint_range(
             "REAL", ASN_BASIC_INTEGER, el->elements[0], ACT_EL_RANGE,
             is_base ? &base_default : &any_int, 0, CPR_noflags);
-        if(!r) goto unknown;
         if(is_base) {
-            int bases = 0;
-            if(r->incompatible || r->extensible || r->empty_constraint) {
-                asn1constraint_range_free(r);
-                goto unknown;
+            int allowed = 0;
+            if(r && !r->incompatible && !r->extensible && !r->empty_constraint
+               && !_real_has_except(el->elements[0])) {
+                if(_real_range_has(r, 2)) allowed |= ASN1CNST_REAL_BASE2;
+                if(_real_range_has(r, 10)) allowed |= ASN1CNST_REAL_BASE10;
+            } else {
+                int in2 = asn1constraint_int_in_subtype(el->elements[0], 2);
+                int in10 = asn1constraint_int_in_subtype(el->elements[0], 10);
+                if(in2 < 0 || in10 < 0) {
+                    if(r) asn1constraint_range_free(r);
+                    goto unknown;
+                }
+                if(in2) allowed |= ASN1CNST_REAL_BASE2;
+                if(in10) allowed |= ASN1CNST_REAL_BASE10;
             }
-            if(_real_range_has(r, 2)) bases |= ASN1CNST_REAL_BASE2;
-            if(_real_range_has(r, 10)) bases |= ASN1CNST_REAL_BASE10;
-            asn1constraint_range_free(r);
-            box->bases &= bases;
+            if(r) asn1constraint_range_free(r);
+            bases &= allowed;
             continue;
         }
-        if(!_real_range_bounds(r, &has_lo, &lo, &has_hi, &hi)) {
-            asn1constraint_range_free(r);
-            goto unknown;
-        }
-        asn1constraint_range_free(r);
-        if(which == 1) {
-            box->has_mant_min = has_lo; box->mant_min = lo;
-            box->has_mant_max = has_hi; box->mant_max = hi;
+        memset(&plain, 0, sizeof(plain));
+        if(r && !_real_has_except(el->elements[0])
+           && _real_range_bounds(r, &plain.has_lo, &plain.lo,
+                                 &plain.has_hi, &plain.hi)) {
+            if(which == 1) mant[0] = plain;
+            else expo[0] = plain;
         } else {
-            box->has_exp_min = has_lo; box->exp_min = lo;
-            box->has_exp_max = has_hi; box->exp_max = hi;
+            int n = _real_intervals(el->elements[0],
+                                    which == 1 ? mant : expo);
+            if(n < 0) {
+                if(r) asn1constraint_range_free(r);
+                goto unknown;
+            }
+            if(which == 1) n_mant = n;
+            else n_expo = n;
+        }
+        if(r) asn1constraint_range_free(r);
+    }
+
+    if(!bases) return;	/* No base is left: an empty set */
+    if(n_mant * n_expo > ASN1CNST_REAL_MAX_BOXES)
+        goto unknown;
+    for(m = 0; m < n_mant; m++) {
+        for(e = 0; e < n_expo; e++) {
+            asn1cnst_real_box_t *box = &s->box[s->n_boxes++];
+            box->bases = bases;
+            box->has_mant_min = mant[m].has_lo;
+            box->mant_min = mant[m].has_lo ? mant[m].lo : 0;
+            box->has_mant_max = mant[m].has_hi;
+            box->mant_max = mant[m].has_hi ? mant[m].hi : 0;
+            box->has_exp_min = expo[e].has_lo;
+            box->exp_min = expo[e].has_lo ? expo[e].lo : 0;
+            box->has_exp_max = expo[e].has_hi;
+            box->exp_max = expo[e].has_hi ? expo[e].hi : 0;
         }
     }
-    if(!box->bases) s->n_boxes = 0;	/* No base is left: an empty set */
     return;
 unknown:
     _real_set_universe(s);

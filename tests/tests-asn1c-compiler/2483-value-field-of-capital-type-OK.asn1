@@ -1,0 +1,29 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2483
+
+ModuleValueFieldOfCapitalType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2483 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- Value and value set fields whose type has a name in capitals only,
+	-- like a class (X.681 9.6): -E -F prints the name once.
+
+	E ::= ENUMERATED { a, b }
+	S ::= SEQUENCE { x INTEGER }
+
+	CL ::= CLASS {
+		&e	E,
+		&s	S OPTIONAL,
+		&Vs	E OPTIONAL,
+		&d	E DEFAULT b
+	} WITH SYNTAX { E &e [S &s] [V &Vs] [D &d] }
+
+	Set CL ::= { { E a S { x 1 } V { a | b } } | { E b D a } }
+
+END

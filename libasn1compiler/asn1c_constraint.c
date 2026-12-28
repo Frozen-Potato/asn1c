@@ -357,6 +357,156 @@ rc_b2_hugeexp(const asn1p_constraint_t *ct) {
 	return NULL;
 }
 
+/*
+ * REAL WITH COMPONENTS in a subtype constraint (X.680 21.5, 50, 51.8).
+ * The one set of asn1constraint_real_set() holds unions and intersections of
+ * special values and of boxes.  It does not hold what is excluded, a union
+ * with numbers, or the intersection of two mantissa or exponent ranges (one
+ * value has more than one mantissa and exponent): such a constraint is
+ * checked part by part in rc_expr(), one set for each WITH COMPONENTS.
+ */
+static struct {
+	int base;		/* 0: not checked part by part */
+	int wide;		/* the value is a REAL_t */
+	int is_float;
+	int count;
+	int size;
+	asn1cnst_real_set_t *set;
+} rc_wc;
+
+static int
+wc_has(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	if(ct->type == ACT_CT_WCOMPS) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(wc_has(ct->elements[i])) return 1;
+	return 0;
+}
+
+static int
+wc_is_extensible_union(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	if(ct->type != ACT_CA_UNI && ct->type != ACT_CA_CSV) return 0;
+	for(i = 0; i < ct->el_count; i++)
+		if(ct->elements[i]->type == ACT_EL_EXT) return 1;
+	return 0;
+}
+
+/* Each value of the box (a) is one of the box (b). */
+static int
+wc_box_within(const asn1cnst_real_box_t *a, const asn1cnst_real_box_t *b) {
+#define	WC_LO(f)	(!b->has_##f || (a->has_##f && a->f >= b->f))
+#define	WC_HI(f)	(!b->has_##f || (a->has_##f && a->f <= b->f))
+	return !(a->bases & ~b->bases) && WC_LO(mant_min) && WC_HI(mant_max)
+		&& WC_LO(exp_min) && WC_HI(exp_max);
+#undef	WC_LO
+#undef	WC_HI
+}
+
+static int
+wc_needs_parts(const asn1p_constraint_t *ct) {
+	asn1cnst_real_set_t set;
+	asn1cnst_real_box_t least;
+	unsigned int i;
+	int ranged = 0;
+	int b;
+
+	if(ct->type == ACT_CT_WCOMPS || !wc_has(ct)) return 0;
+	switch(ct->type) {
+	case ACT_CA_AEX:
+		return 1;
+	case ACT_CA_EXC:
+		if(ct->el_count == 2 && wc_has(ct->elements[1])) return 1;
+		break;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		if(wc_is_extensible_union(ct)) break;
+		asn1constraint_real_set(ct, &set);
+		if(set.universe) return 1;
+		break;
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		for(i = 0; i < ct->el_count; i++) {
+			asn1constraint_real_set(ct->elements[i], &set);
+			if(set.universe) continue;
+			for(b = 0; b < set.n_boxes; b++) {
+				const asn1cnst_real_box_t *x = &set.box[b];
+				if(x->has_mant_min || x->has_mant_max
+				   || x->has_exp_min || x->has_exp_max)
+					break;
+			}
+			if(b == set.n_boxes) continue;
+			/* nested ranges of one box each: the one set is exact */
+			if(ranged++ && (set.n_boxes != 1 || least.bases < 0))
+				return 1;
+			if(!(ranged > 1)) {
+				least = set.box[0];
+				if(set.n_boxes != 1) least.bases = -1;
+			} else if(wc_box_within(&set.box[0], &least)) {
+				least = set.box[0];
+			} else if(!wc_box_within(&least, &set.box[0])) {
+				return 1;
+			}
+		}
+		break;
+	default:
+		break;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		if(wc_needs_parts(ct->elements[i])) return 1;
+	return 0;
+}
+
+/* A WITH COMPONENTS whose values are not known: it is not checked. */
+static int
+wc_unsupported(const asn1p_constraint_t *ct) {
+	asn1cnst_real_set_t set;
+	unsigned int i;
+
+	if(ct->type == ACT_CT_WCOMPS) {
+		asn1constraint_real_set(ct, &set);
+		return set.universe;
+	}
+	if(wc_is_extensible_union(ct)) return 0;
+	for(i = 0; i < ct->el_count; i++)
+		if(wc_unsupported(ct->elements[i])) return 1;
+	return 0;
+}
+
+/* The test of one WITH COMPONENTS, for a value of the base rc_wc.base. */
+static char *
+rc_wcomps(const asn1p_constraint_t *ct, const char *unknown) {
+	asn1cnst_real_set_t set;
+	char call[96];
+	int i, n = 0;
+
+	if(!rc_wc.base) return rc_dup(unknown);
+	asn1constraint_real_set(ct, &set);
+	if(set.universe) return rc_dup(unknown);
+	for(i = 0; i < set.n_boxes; i++) {
+		set.box[n] = set.box[i];
+		set.box[n].bases &= rc_wc.base;
+		if(set.box[n].bases) n++;
+	}
+	set.n_boxes = n;
+	if(!n) return rc_dup("0");
+	if(rc_wc.count == rc_wc.size) {
+		rc_wc.size = rc_wc.size * 2 + 4;
+		rc_wc.set = realloc(rc_wc.set, rc_wc.size * sizeof(*rc_wc.set));
+		if(!rc_wc.set) abort();
+	}
+	rc_wc.set[rc_wc.count] = set;
+	if(rc_wc.wide)
+		snprintf(call, sizeof(call),
+			"asn_REAL_wcomps_REAL(st, &asn_wcomps_%d)", rc_wc.count);
+	else
+		snprintf(call, sizeof(call),
+			"asn_REAL_wcomps_double(value, %d, &asn_wcomps_%d)",
+			rc_wc.is_float, rc_wc.count);
+	rc_wc.count++;
+	return rc_dup(call);
+}
+
 static char *
 rc_expr(const asn1p_constraint_t *ct, int upper) {
 	unsigned int i;
@@ -479,6 +629,8 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 		}
 		return rc_and(lo, hi);
 	}
+	case ACT_CT_WCOMPS:
+		return rc_wcomps(ct, unknown);
 	case ACT_CA_SET:
 	case ACT_CA_INT:
 		r = rc_dup("1");
@@ -1073,6 +1225,46 @@ emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
 	free(iv);
 }
 
+static void
+emit_wcomps_set(arg_t *arg, const asn1cnst_real_set_t *set,
+		const char *suffix) {
+	int b;
+
+	if(set->n_boxes) {
+		OUT("static const asn_REAL_wcomps_box_t "
+			"asn_wcomps_boxes%s[] = {\n", suffix);
+		INDENT(+1);
+		for(b = 0; b < set->n_boxes; b++) {
+			const asn1cnst_real_box_t *x = &set->box[b];
+			OUT("{ %d, %d, ",
+				((x->bases & ASN1CNST_REAL_BASE2) ? 1 : 0)
+				| ((x->bases & ASN1CNST_REAL_BASE10) ? 2 : 0),
+				(x->has_mant_min ? 1 : 0)
+				| (x->has_mant_max ? 2 : 0)
+				| (x->has_exp_min ? 4 : 0)
+				| (x->has_exp_max ? 8 : 0));
+			OINT(x->mant_min); OUT(", ");
+			OINT(x->mant_max); OUT(", ");
+			OINT(x->exp_min); OUT(", ");
+			OINT(x->exp_max);
+			OUT(" }%s\n", (b + 1 < set->n_boxes) ? "," : "");
+		}
+		INDENT(-1);
+		OUT("};\n");
+	}
+	OUT("static const asn_REAL_wcomps_t asn_wcomps%s = { %d, %d, ",
+		suffix,
+		set->special
+		& (ASN1CNST_REAL_ZERO | ASN1CNST_REAL_PINF
+		   | ASN1CNST_REAL_MINF | ASN1CNST_REAL_NAN
+		   | ASN1CNST_REAL_NEGZERO),
+		set->n_boxes);
+	if(set->n_boxes)
+		OUT("asn_wcomps_boxes%s };\n", suffix);
+	else
+		OUT("0 };\n");
+}
+
 int
 asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1cnst_range_t *r_size;
@@ -1095,11 +1287,15 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	int i;
 	asn1cnst_real_set_t real_set;
 	int real_wcomps = 0;	/* A REAL WITH COMPONENTS check is emitted */
+	int wc_parts = 0;	/* ... or one part by part, see rc_wc */
 	int real_wide = 0;	/* ... of a REAL_t, else of a native float */
 	int real_is_float = 0;
 	char *real_vexpr = NULL;	/* REAL value set, see rc_expr() */
+	int real_value = 0;	/* ... which reads the value as a double */
 
 	memset(&wide_bounds, 0, sizeof(wide_bounds));
+	rc_wc.base = 0;
+	rc_wc.count = 0;
 
 	ct = cnst_override ? cnst_override : expr->combined_constraints;
 	if(ct == NULL)
@@ -1160,7 +1356,12 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	 */
 	if(etype == ASN_BASIC_REAL) {
 		asn1constraint_real_set(ct, &real_set);
-		real_wcomps = !real_set.universe;
+		wc_parts = wc_needs_parts(ct);
+		if(wc_unsupported(ct))
+			WARNING("%s at line %d: a WITH COMPONENTS constraint "
+				"of this REAL type is not checked (X.680 21.5, "
+				"51.8)", expr->Identifier, expr->_lineno);
+		real_wcomps = !wc_parts && !real_set.universe;
 		if(real_wcomps) {
 			enum asn1c_fitsfloat_e fits = real_storage_fits(arg);
 			real_wide = (arg->flags & A1C_USE_WIDE_TYPES)
@@ -1172,12 +1373,12 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	 * X.680 51.2, 51.4: a REAL single value or value range with a real
 	 * number, which the integer range above cannot hold.
 	 */
-	if(etype == ASN_BASIC_REAL
-	   && rc_tree_has_real(ct, (arg->flags & A1C_USE_WIDE_TYPES)
-			&& real_storage_fits(arg) == RL_NOTFIT)) {
+	if(etype == ASN_BASIC_REAL && (wc_parts
+	   || rc_tree_has_real(ct, (arg->flags & A1C_USE_WIDE_TYPES)
+			&& real_storage_fits(arg) == RL_NOTFIT))) {
 		rc_wide = (arg->flags & A1C_USE_WIDE_TYPES)
 			&& real_storage_fits(arg) == RL_NOTFIT;
-		rc_base2 = rc_wide && !real_set.universe
+		rc_base2 = rc_wide && !wc_parts && !real_set.universe
 			&& real_set.n_boxes > 0;
 		if(rc_base2) {
 			int bi;
@@ -1208,11 +1409,34 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 				return -1;
 			}
 		}
-		real_vexpr = rc_expr(ct, 1);
+		if(wc_parts) {
+			rc_wc.wide = rc_wide;
+			rc_wc.is_float = !rc_wide
+				&& real_storage_fits(arg) == RL_FITS_FLOAT32;
+			if(rc_wide) {
+				/* a REAL_t tells its base */
+				rc_wc.base = ASN1CNST_REAL_BASE2
+					| ASN1CNST_REAL_BASE10;
+				real_vexpr = rc_expr(ct, 1);
+			} else {
+				/* a native value has no base: that of either */
+				char *two, *ten;
+				rc_wc.base = ASN1CNST_REAL_BASE2;
+				two = rc_expr(ct, 1);
+				rc_wc.base = ASN1CNST_REAL_BASE10;
+				ten = rc_expr(ct, 1);
+				real_vexpr = rc_or(two, ten);
+			}
+			rc_wc.base = 0;
+		} else {
+			real_vexpr = rc_expr(ct, 1);
+		}
 		if(!strcmp(real_vexpr, "1")) {
 			free(real_vexpr);
 			real_vexpr = NULL;
-		} else if(r_value) {
+			rc_wc.count = 0;
+		}
+		if(r_value && (real_vexpr || wc_parts)) {
 			asn1constraint_range_free(r_value);
 			r_value = 0;
 		}
@@ -1285,43 +1509,22 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		OUT("const %s_t *st = (const %s_t *)sptr;\n", tname, tname);
 	}
 
-	if(real_wcomps) {
-		int b;
-		if(real_set.n_boxes) {
-			OUT("static const asn_REAL_wcomps_box_t "
-				"asn_wcomps_boxes[] = {\n");
-			INDENT(+1);
-			for(b = 0; b < real_set.n_boxes; b++) {
-				const asn1cnst_real_box_t *x = &real_set.box[b];
-				OUT("{ %d, %d, ",
-					((x->bases & ASN1CNST_REAL_BASE2)
-						? 1 : 0)
-					| ((x->bases & ASN1CNST_REAL_BASE10)
-						? 2 : 0),
-					(x->has_mant_min ? 1 : 0)
-					| (x->has_mant_max ? 2 : 0)
-					| (x->has_exp_min ? 4 : 0)
-					| (x->has_exp_max ? 8 : 0));
-				OINT(x->mant_min); OUT(", ");
-				OINT(x->mant_max); OUT(", ");
-				OINT(x->exp_min); OUT(", ");
-				OINT(x->exp_max);
-				OUT(" }%s\n",
-					(b + 1 < real_set.n_boxes) ? "," : "");
-			}
-			INDENT(-1);
-			OUT("};\n");
-		}
-		OUT("static const asn_REAL_wcomps_t asn_wcomps = { %d, %d, %s };\n",
-			real_set.special
-			& (ASN1CNST_REAL_ZERO | ASN1CNST_REAL_PINF
-			   | ASN1CNST_REAL_MINF | ASN1CNST_REAL_NAN
-			   | ASN1CNST_REAL_NEGZERO),
-			real_set.n_boxes,
-			real_set.n_boxes ? "asn_wcomps_boxes" : "0");
+	if(real_wcomps)
+		emit_wcomps_set(arg, &real_set, "");
+	for(i = 0; i < rc_wc.count; i++) {
+		char suffix[16];
+		/* a part may have dropped out of the expression */
+		char used[32];
+		snprintf(used, sizeof(used), "&asn_wcomps_%d)", i);
+		if(!real_vexpr || !strstr(real_vexpr, used)) continue;
+		snprintf(suffix, sizeof(suffix), "_%d", i);
+		emit_wcomps_set(arg, &rc_wc.set[i], suffix);
 	}
 
-	if(real_vexpr)
+	/* none if only the WITH COMPONENTS tests of a REAL_t are left */
+	real_value = real_vexpr && !(rc_wc.count && rc_wc.wide
+		&& !strstr(real_vexpr, "value"));
+	if(real_value)
 		OUT("double value;\n");
 
 	if(r_size || need_size || r_value) {
@@ -1401,7 +1604,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	if((r_value) && (!ulong_optimize) && !wide_ab)
 		emit_value_determination_code(arg, etype, r_value);
-	if(real_vexpr)
+	if(real_value)
 		emit_value_determination_code(arg, etype, NULL);
 	if(r_size || need_size)
 		emit_size_determination_code(arg, etype);

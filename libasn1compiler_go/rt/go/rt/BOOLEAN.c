@@ -72,7 +72,6 @@ BOOLEAN_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_dec_rval_t rval;
 	ber_tlv_len_t length;
 	int eocs;	/* Outer end-of-contents pairs */
-	ber_tlv_len_t lidx;
 
 	if(st == NULL) {
 		st = (BOOLEAN_t *)asn__struct_new(bool_value, sizeof(*st));
@@ -96,6 +95,13 @@ BOOLEAN_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 
 	ASN_DEBUG("Boolean length is %d bytes", (int)length);
 
+	/* A single contents octet (X.690 8.2.1) */
+	if(length != 1) {
+		rval.code = RC_FAIL;
+		rval.consumed = 0;
+		return rval;
+	}
+
 	buf_ptr = ((const char *)buf_ptr) + rval.consumed;
 	size -= rval.consumed;
 	if(length > (ber_tlv_len_t)size) {
@@ -114,18 +120,8 @@ BOOLEAN_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		}
 	}
 
-	/*
-	 * Compute boolean value.
-	 */
-	for(*st = 0, lidx = 0;
-		(lidx < length) && *st == 0; lidx++) {
-		/*
-		 * Very simple approach: read bytes until the end or
-		 * value is already TRUE.
-		 * BOOLEAN is not supposed to contain meaningful data anyway.
-		 */
-		*st |= ((const uint8_t *)buf_ptr)[lidx];
-	}
+	/* Any octet which is not zero is TRUE (X.690 8.2.2) */
+	*st = *(const uint8_t *)buf_ptr;
 
 	rval.code = RC_OK;
 	rval.consumed += length + 2 * (size_t)eocs;
