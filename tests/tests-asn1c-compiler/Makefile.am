@@ -16,6 +16,8 @@ dist_check_SCRIPTS += check-default-u64.sh
 dist_check_SCRIPTS += check-named-values.sh
 dist_check_SCRIPTS += check-empty-oid-id.sh
 dist_check_SCRIPTS += check-same-unused.sh
+dist_check_SCRIPTS += check-2501.sh
+dist_check_SCRIPTS += check-2502.sh
 
 EXTRA_DIST = README $(srcdir)/*asn1*
 dist_check_SCRIPTS += check-at-outermost.sh

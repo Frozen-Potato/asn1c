@@ -1510,13 +1510,13 @@ SET_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                 *(const void *const *)((const char *)bptr + elm->memb_offset);
             if(!amemb) {
                 if(!bmemb) continue;
-                /* B is equal to DEFAULT (X.680 25.12) or a [[ ]] group of
-                 * components all absent or equal to DEFAULT (25.13) */
-                if(SEQUENCE_member_is_default(elm, bmemb)) continue;
-                return -1;
+                ret = SEQUENCE_compare_absent(elm, bmemb);
+                if(ret) return ret;
+                continue;
             } else if(!bmemb) {
-                if(SEQUENCE_member_is_default(elm, amemb)) continue;
-                return 1;
+                ret = SEQUENCE_compare_absent(elm, amemb);
+                if(ret) return -ret;
+                continue;
             }
 		} else {
             amemb = (const void *)((const char *)aptr + elm->memb_offset);

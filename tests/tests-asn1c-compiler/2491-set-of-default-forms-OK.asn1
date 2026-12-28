@@ -1,0 +1,31 @@
+
+-- OK: Everything is fine
+
+-- isync:asn1c:-fcompound-names
+
+-- A SET OF DEFAULT value whose elements have DEFAULT components: it is the
+-- DEFAULT whether those are written or left out (X.680 25.12, 28.3), and
+-- DER, PER and OER leave it out. See check-2491.c.
+
+ModuleSetOfDefaultForms
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2491 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Def ::= SEQUENCE { a INTEGER, b INTEGER DEFAULT 5 }
+	Se ::= SET { a INTEGER, b INTEGER DEFAULT 5 }
+	Grp ::= SEQUENCE { a INTEGER, ...,
+		[[ g INTEGER DEFAULT 5, h INTEGER OPTIONAL ]] }
+
+	A ::= SEQUENCE {
+		s SET OF Def DEFAULT { { a 1, b 5 }, { a 1, b 3 } },
+		t SET OF Se DEFAULT { { a 1, b 5 }, { a 1, b 3 } },
+		g SET OF Grp DEFAULT { { a 1, g 5 }, { a 1, g 3 } } }
+
+	-- minus zero is not plus zero (X.680 21.3 NOTE): it is not the DEFAULT
+	Zero ::= SEQUENCE {
+		s SET OF REAL DEFAULT { 0 },
+		q SEQUENCE { r REAL DEFAULT 0 } DEFAULT { r 0 } }
+
+END

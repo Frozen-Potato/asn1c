@@ -1,6 +1,10 @@
 M1472X DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	CX
+    FROM M1472Y;
+
 Use ::= SEQUENCE {
     a	 CX.&v,
     b	 CX.&w,

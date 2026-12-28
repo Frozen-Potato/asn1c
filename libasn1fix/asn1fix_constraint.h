@@ -45,6 +45,9 @@ int asn1f_real_mantissa_value(const asn1p_value_t *dv, double *out,
  * and does other useful transformations.
  */
 int asn1constraint_pullup(arg_t *arg);
+
+/* IMPORTS with a DefinedValue or a SelectionOption (X.680 13.9, 13.16 f) */
+void asn1f_resolve_imports(arg_t *arg);
 void asn1constraint_strip_extensions(arg_t *arg, asn1p_constraint_t *ct);
 
 /*
@@ -65,8 +68,5 @@ int asn1f_check_roid_value_who(arg_t *arg, const asn1p_value_t *value,
 int asn1f_check_roid_constraints(arg_t *arg, const asn1p_constraint_t *ct);
 int asn1f_check_module_oid(arg_t *arg);
 
-/* A WARNING for the single values of a constraint of a constructed type */
-void asn1f_warn_single_values(arg_t *arg, const asn1p_constraint_t *ct,
-                              asn1p_expr_type_e etype);
 
 #endif	/* ASN1FIX_CONSTRAINT_H */

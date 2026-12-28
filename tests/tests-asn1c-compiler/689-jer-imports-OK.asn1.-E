@@ -1,6 +1,11 @@
 JerImports DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	Plain,
+	Wrapped
+    FROM JerExport;
+
 Use ::= SEQUENCE {
     a	 Plain,
     b	 [JER:NOT UNWRAPPED] Plain,
@@ -13,6 +18,10 @@ END
 
 JerExport DEFINITIONS JER INSTRUCTIONS AUTOMATIC TAGS ::=
 BEGIN
+
+EXPORTS
+	Plain,
+	Wrapped;
 
 Plain ::= CHOICE {
     n	 INTEGER,

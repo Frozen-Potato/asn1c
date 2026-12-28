@@ -96,3 +96,65 @@ asn_check_constraints(const asn_TYPE_descriptor_t *type_descriptor,
     return ret;
 }
 
+
+static int
+asn__value_append(const void *data, size_t size, void *key) {
+    asn_value_octets_t *o = key;
+
+    memcpy(o->buf + o->size, data, size);
+    o->size += size;
+    return 0;
+}
+
+/* The DER octets of *sptr into the empty *o */
+static int
+asn__value_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+               asn_value_octets_t *o) {
+    asn_enc_rval_t er =
+        td->op->der_encoder(td, sptr, 0, 0, 0, 0); /* the length */
+
+    if(er.encoded < 0) return -1;
+    o->buf = MALLOC(er.encoded + 1);
+    if(!o->buf) return -1;
+    er = td->op->der_encoder(td, sptr, 0, 0, asn__value_append, o);
+    return er.encoded < 0 ? -1 : 0;
+}
+
+int
+asn_single_value(const asn_TYPE_descriptor_t *td, const void *sptr,
+                 asn_value_octets_t *der, const char *xer, size_t xer_size) {
+    asn_value_octets_t value = {0, 0, 0};
+    asn_codec_ctx_t ctx;
+    asn_dec_rval_t rv;
+    void *vptr = 0;
+    int ret = -1;
+
+    if(!td->op->xer_decoder || !td->op->der_encoder) return -1;
+    if(!der->state) der->state = asn__value_der(td, sptr, der) ? -1 : 1;
+    if(der->state < 0) return -1;
+
+    memset(&ctx, 0, sizeof(ctx));
+    rv = td->op->xer_decoder(&ctx, td, &vptr, "d", xer, xer_size);
+    if(rv.code == RC_OK && !asn__value_der(td, vptr, &value))
+        ret = value.size == der->size
+              && !memcmp(value.buf, der->buf, value.size);
+    FREEMEM(value.buf);
+    ASN_STRUCT_FREE(*td, vptr);
+    return ret;
+}
+
+void
+asn_value_octets_free(asn_value_octets_t *der) {
+    FREEMEM(der->buf);
+    der->buf = 0;
+}
+
+/* A marker: it reports nothing */
+void
+asn_value_fill_request(void *key, const asn_TYPE_descriptor_t *td,
+                       const void *sptr, const char *fmt, ...) {
+    (void)key;
+    (void)td;
+    (void)sptr;
+    (void)fmt;
+}

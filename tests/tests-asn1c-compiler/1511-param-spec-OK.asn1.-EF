@@ -24,6 +24,13 @@ END
 M1511 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	MinMax,
+	Str,
+	NN,
+	NB
+    FROM M1511a;
+
 ThreePlus ::= MinMax{ INTEGER, 3}
 
 Four ::= MinMax{ INTEGER, 4}

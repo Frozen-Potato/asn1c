@@ -151,6 +151,9 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 		return -1;
 	}
 
+	/* before any lookup in an IMPORTS clause */
+	asn1f_resolve_imports(&arg);
+
     TQ_FOR(arg.mod, &asn->modules, mod_next) {
         arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
         ret = asn1f_resolve_parameterized_sets(&arg);
@@ -1857,8 +1860,6 @@ asn1f_resolve_constraints(arg_t *arg) {
 
     ret = asn1constraint_resolve(arg, arg->expr->constraints, etype, 0);
     RET2RVAL(ret, rvalue);
-	if(!ret)
-		asn1f_warn_single_values(arg, arg->expr->constraints, etype);
 
 	return rvalue;
 }

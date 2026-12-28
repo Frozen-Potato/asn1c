@@ -25,7 +25,7 @@ PO ::= SEQUENCE {
 }
 
 PD ::= SEQUENCE {
-    id	 [0] IMPLICIT C.&v ({S}) DEFAULT 2.500000,
+    id	 [0] IMPLICIT C.&v ({S}) DEFAULT 2.5,
     val	 [1] EXPLICIT C.&Type ({S}{@id})
 }
 

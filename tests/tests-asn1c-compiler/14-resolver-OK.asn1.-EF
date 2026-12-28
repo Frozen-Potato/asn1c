@@ -3,6 +3,13 @@ ModuleTestResolver2 { iso org(3) dod(6) internet(1) private(4) enterprise(1)
 DEFINITIONS ::=
 BEGIN
 
+IMPORTS
+	Enumeration,
+	beta,
+	gamma
+    FROM OtherModuleRenamed { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 14 2 };
+
 alpha Enumeration ::= 2
 
 other Enumeration ::= 1
@@ -23,6 +30,16 @@ ModuleTestResolver3 { iso org(3) dod(6) internet(1) private(4) enterprise(1)
 DEFINITIONS ::=
 BEGIN
 
+EXPORTS
+	Enumeration,
+	beta,
+	gamma;
+
+IMPORTS
+	gamma,
+	HiddenEnum
+    FROM HiddenModule;
+
 beta HiddenEnum ::= 2
 
 Enumeration ::= ENUMERATED {
@@ -36,6 +53,14 @@ HiddenModule { iso org(3) dod(6) internet(1) private(4) enterprise(1)
 	spelio(9363) software(1) asn1c(5) test(1) 14 3 }
 DEFINITIONS ::=
 BEGIN
+
+EXPORTS
+	HiddenEnum,
+	gamma;
+
+IMPORTS
+	Enumeration
+    FROM ModuleTestResolver3;
 
 HiddenEnum ::= ENUMERATED {
     a(1),

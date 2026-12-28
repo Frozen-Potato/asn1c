@@ -215,6 +215,51 @@ print_jer_instruction(const struct asn1p_jer_instruction *ins) {
     }
 }
 
+/* The symbols of an EXPORTS or IMPORTS clause (X.680 13.1) */
+static void
+asn1print_symbols(const asn1p_xports_t *xp) {
+	const asn1p_expr_t *tc;
+	TQ_FOR(tc, &(xp->xp_members), next) {
+		safe_printf("%s%s", tc == TQ_FIRST(&(xp->xp_members)) ? "" : ",\n\t",
+			tc->Identifier);
+	}
+}
+
+/* No EXPORTS clause at all, or "EXPORTS ALL", leaves nothing to print */
+static void
+asn1print_xports(asn1p_module_t *mod, enum asn1print_flags flags) {
+	asn1p_xports_t *xp = TQ_FIRST(&(mod->exports));
+
+	if(xp) {
+		safe_printf("EXPORTS");
+		if(TQ_FIRST(&(xp->xp_members))) safe_printf("\n\t");
+		asn1print_symbols(xp);
+		safe_printf(";\n\n");
+	}
+
+	if(!TQ_FIRST(&(mod->imports))) return;
+	safe_printf("IMPORTS");
+	TQ_FOR(xp, &(mod->imports), xp_next) {
+		safe_printf("\n\t");
+		asn1print_symbols(xp);
+		safe_printf("\n    FROM %s", xp->fromModuleName);
+		asn1p_oid_t *oid = xp->identifier.replaced
+			? xp->identifier.written : xp->identifier.oid;
+		if(xp->identifier.value) {
+			safe_printf(" ");
+			asn1print_value(xp->identifier.value, flags);
+		} else if(oid) {
+			safe_printf(" ");
+			asn1print_oid(strlen(xp->fromModuleName) + 9,
+				oid, flags);
+		}
+		if(xp->selection != XPS_NONE)
+			safe_printf(" WITH %s", xp->selection == XPS_SUCCESSORS
+				? "SUCCESSORS" : "DESCENDANTS");
+	}
+	safe_printf(";\n\n");
+}
+
 static int
 asn1print_module(asn1p_t *asn, asn1p_module_t *mod, enum asn1print_flags flags) {
 	asn1p_expr_t *tc;
@@ -260,6 +305,8 @@ asn1print_module(asn1p_t *asn, asn1p_module_t *mod, enum asn1print_flags flags) 
 
 	safe_printf(" ::=\n");
 	safe_printf("BEGIN\n\n");
+
+	asn1print_xports(mod, flags);
 
 	TQ_FOR(tc, &(mod->members), next) {
 		asn1print_expr(asn, mod, tc, flags, 0);
@@ -378,6 +425,39 @@ unparsed_text(const asn1p_value_t *val) {
 	return same ? val->source_text : text;
 }
 
+/*
+ * A REAL value in a form which is read again as the same value: the digits as
+ * written, and a mantissa, base and exponent as such, which is not the value
+ * of a number (X.680 21.3, 21.5).
+ */
+static void
+print_real(const asn1p_value_t *val, enum asn1print_flags flags) {
+	double v = val->value.v_double;
+	char buf[64];
+	int prec;
+
+	if(val->real_b2m) {
+		safe_printf("{ mantissa %s, base 2, exponent %s }",
+			val->real_b2m, val->real_b2e ? val->real_b2e : "0");
+	} else if(val->real_text) {
+		safe_printf("%s", val->real_text);
+	} else if(isnan(v)) {
+		safe_printf("NOT-A-NUMBER");
+	} else if(isinf(v)) {
+		safe_printf(v < 0 ? "MINUS-INFINITY" : "PLUS-INFINITY");
+	} else if(flags & APF_DIAGNOSTIC) {
+		safe_printf("%.17g", v);
+	} else {
+		/* the shortest number which reads back to this double */
+		for(prec = 15; prec <= 17; prec++) {
+			snprintf(buf, sizeof(buf), "%.*g", prec, v);
+			if(strtod(buf, NULL) == v) break;
+		}
+		/* "5" would be an integer */
+		safe_printf("%s%s", buf, strpbrk(buf, ".e") ? "" : ".0");
+	}
+}
+
 static int
 asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 
@@ -391,22 +471,7 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 		safe_printf("NULL");
 		return 0;
 	case ATV_REAL:
-		if(flags & APF_DIAGNOSTIC) {
-			double v = val->value.v_double;
-			if(val->real_b2m)
-				safe_printf("{ mantissa %s, base 2, exponent %s }",
-					val->real_b2m, val->real_b2e ? val->real_b2e : "0");
-			else if(val->real_text)
-				safe_printf("%s", val->real_text);
-			else if(isnan(v))
-				safe_printf("NOT-A-NUMBER");
-			else if(isinf(v))
-				safe_printf(v < 0 ? "MINUS-INFINITY" : "PLUS-INFINITY");
-			else
-				safe_printf("%.17g", v);
-		} else {
-			safe_printf("%f", val->value.v_double);
-		}
+		print_real(val, flags);
 		return 0;
 	case ATV_TYPE:
 		asn1print_expr(val->value.v_type->module
@@ -414,9 +479,12 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 			val->value.v_type->module,
 			val->value.v_type, flags, 0);
 		return 0;
-	case ATV_INTEGER:
-		safe_printf("%s", asn1p_itoa(val->value.v_integer));
+	case ATV_INTEGER: {
+		/* asn1p_itoa() marks large values with a C suffix */
+		const char *num = asn1p_itoa(val->value.v_integer);
+		safe_printf("%.*s", (int)strcspn(num, "U"), num);
 		return 0;
+	}
 	case ATV_MIN: safe_printf("MIN"); return 0;
 	case ATV_MAX: safe_printf("MAX"); return 0;
 	case ATV_FALSE: safe_printf("FALSE"); return 0;
@@ -949,7 +1017,12 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 			INDENT("--<ASN1C.RepresentAsPointer>--\n");
 	}
 
+	/*
+	 * A name with "_" was made up for a component which has none (X.208);
+	 * it is not a name (X.680 12.3), and is made again when read.
+	 */
 	if(tc->Identifier
+	&& (level == 0 || !strchr(tc->Identifier, '_'))
 	&& (!(tc->meta_type == AMT_VALUE && tc->expr_type == A1TC_REFERENCE)
 	 || level == 0)) {
 		INDENT("%s", tc->Identifier);
@@ -1072,6 +1145,12 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
         WANT_SPACE();
 		break;
 	case A1TC_VALUESET:
+		break;
+	case A1TC_INSTANCE:
+		/* "INSTANCE OF" and the class (X.681 C.2) */
+		ENSURE_SPACE();
+		safe_printf("INSTANCE OF");
+		WANT_SPACE();
 		break;
 	default:
 		{

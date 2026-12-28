@@ -1,6 +1,11 @@
 Contents DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	encoding,
+	arc
+    FROM Other;
+
 iso BOOLEAN ::= TRUE
 
 n INTEGER ::= 1

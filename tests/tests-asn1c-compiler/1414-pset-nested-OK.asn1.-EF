@@ -15,6 +15,14 @@ END
 M1414 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	CL
+    FROM M1414a
+	OX
+    FROM M1414a
+	PX
+    FROM M1414a;
+
 OA CL ::= {{ &id 1, &T BOOLEAN } | { &id 2, &T INTEGER }}
 
 OB CL ::= {{ &id 3, &T NULL }}

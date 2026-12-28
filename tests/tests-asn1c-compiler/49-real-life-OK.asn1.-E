@@ -3,6 +3,15 @@ ModuleSetChoiceExtensibility { iso org(3) dod(6) internet(1) private(4)
 DEFINITIONS ::=
 BEGIN
 
+EXPORTS
+	TypeA;
+
+IMPORTS
+	TypeB
+    FROM ModuleB
+	TypeC
+    FROM ModuleC;
+
 Z ::= INTEGER
 
 END

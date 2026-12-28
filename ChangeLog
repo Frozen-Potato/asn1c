@@ -809,6 +809,44 @@
       Test: check-2484.
     * Fixed: several lists of class field elements in the objects of one set
       did not compile (KNOWN-ISSUES row 927). Test: check-2485.
+    * Fixed: C: the single values of a constraint of a SEQUENCE OF, SET OF,
+      SEQUENCE, SET or CHOICE type are checked, with union, intersection,
+      EXCEPT and ALL EXCEPT, in constraints of types, components, list
+      elements and inner subtyping (X.680 51.2, 50; KNOWN-ISSUES row 918).
+      Values which were accepted are refused now. Where a value cannot be
+      converted, or the type holds an open type, asn1c warns and nothing is
+      refused. Encodings do not change. Test: check-2490.
+    * Fixed: C: the same for BIT STRING, OCTET STRING, OBJECT IDENTIFIER and
+      RELATIVE-OID, which were not checked and gave no warning (row 930).
+    * Fixed: C and Go: a SET OF equal to its DEFAULT was written where
+      components of its elements which have a DEFAULT were left out, by a
+      program or with their [[ ]] group (X.680 25.12, 28.3, X.690 11.5; row
+      931). ENCODINGS CHANGE for such values. Test: check-2491, Go e2e 2491.
+    * Fixed: C and Go: minus zero in a float or double component of a
+      constructed DEFAULT, or in a SET OF with a DEFAULT, was taken for zero
+      and left out (X.680 21.3; row 932). ENCODINGS CHANGE for such values.
+      Test: check-2491, Go e2e 2491.
+    * Fixed: asn1fix: a valid constraint which takes away a SIZE together
+      with a single value, as ALL EXCEPT (SIZE (1) | { 1, 2 }), was refused
+      as an empty set (row 933). Test: check-2490.
+    * Fixed: C and Go: NOT-A-NUMBER is above all REAL values in the
+      comparison functions, not below (X.680 51.4.2; row 934). Encodings do
+      not change. Test: check-2491.
+    * Fixed: C: asn_random_fill() takes a listed value where a type of row
+      918 or 930 is a union of single values (row 935). Test: check-2490.
+    * Changed: C: a REAL constraint written with integers is checked as one
+      written with real numbers (X.680 21.8, 51.4.2, 51.4.3, 50.2): minus zero
+      is below a lower end 0, an open end "<" and EXCEPT count, a union does
+      not take the numbers between its ranges, and an extensible constraint
+      refuses nothing (KNOWN-ISSUES row 929). Some values are newly refused and
+      some newly accepted. Test: check-2500.
+    * Fixed: asn1c -E writes IMPORTS and EXPORTS, REAL values as written,
+      integers without a C suffix, INSTANCE OF, and no made-up names, so that
+      its output is read again (KNOWN-ISSUES row 925). Test: check-2501.
+    * Fixed: IMPORTS reads a module identifier written as a value reference
+      ("FROM M id", "FROM M Mod.id", X.680 13.1, 13.9), WITH SUCCESSORS and
+      WITH DESCENDANTS (13.16 f) and "value{}" among the symbols (X.683 9.1)
+      (KNOWN-ISSUES row 939). Test: check-2502.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

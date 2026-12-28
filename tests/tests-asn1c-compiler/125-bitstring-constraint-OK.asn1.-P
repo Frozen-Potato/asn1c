@@ -26,13 +26,42 @@ der_type_encoder_f T_encode_der;
 xer_type_decoder_f T_decode_xer;
 xer_type_encoder_f T_encode_xer;
 
+/*** <<< CTABLES [T] >>> ***/
+
+static int asn_value_set_0(const asn_TYPE_descriptor_t *td, const void *sptr) {
+	static const char v0[] = "<d>000</d>";
+	static const char v1[] = "<d>001</d>";
+	static const char v2[] = "<d>010</d>";
+	static const char v3[] = "<d>011</d>";
+	asn_value_octets_t der = {0, 0, 0};
+	int r;
+	
+	(void)td; (void)sptr;
+	r = (((asn_single_value(td, sptr, &der, v0, sizeof(v0) - 1) != 0) || (asn_single_value(td, sptr, &der, v1, sizeof(v1) - 1) != 0)) || (asn_single_value(td, sptr, &der, v2, sizeof(v2) - 1) != 0)) || (asn_single_value(td, sptr, &der, v3, sizeof(v3) - 1) != 0);
+	asn_value_octets_free(&der);
+	return r;
+}
+
+
 /*** <<< CODE [T] >>> ***/
 
 int
 T_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	const BIT_STRING_t *st = (const BIT_STRING_t *)sptr;
+	(void)st;
 	
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>000</d>";
+		static const char v1[] = "<d>001</d>";
+		static const char v2[] = "<d>010</d>";
+		static const char v3[] = "<d>011</d>";
+		static const char *const values[] = { v0, v1, v2, v3 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -41,12 +70,15 @@ T_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	}
 	
 	
-	if(1 /* No applicable constraints whatsoever */) {
-		(void)st; /* Unused variable */
-		/* Nothing is here. See below */
+	if(asn_value_set_0(td, sptr)) {
+		/* Perform validation of the form of the value */
+		return asn_DEF_BIT_STRING.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
 	}
-	
-	return asn_DEF_BIT_STRING.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*

@@ -8858,6 +8858,13 @@ static asn1p_expr_t *xd_active[XD_MAX_DEPTH];
 static int xd_nactive;
 static int xd_cycle;
 static int xd_fatal;	/* the failure is an error in the DEFAULT, not a limit */
+/*
+ * Set while a single value of a constraint is converted: it need not be in
+ * the other constraints of the type (X.680 50.2), so none is checked.
+ */
+static int xd_unchecked;
+/* ... and a REAL converted there is kept as a REAL_t (-fwide-types) */
+static int xd_wide_real;
 
 static int
 xd_fail(const char *path, const char *fmt, ...) {
@@ -9303,7 +9310,7 @@ xd_int_in_range(asn1p_expr_t *te, const char *p, const char *e,
 		num = strtoimax(tmp, &end, 10);
 		if(errno || *end) return 1;
 	}
-	if(!te->combined_constraints) return 1;
+	if(!te->combined_constraints || xd_unchecked) return 1;
 	r = asn1constraint_compute_constraint_range(te->Identifier,
 		ASN_BASIC_INTEGER, te->combined_constraints, ACT_EL_RANGE, 0, 0,
 		CPR_noflags);
@@ -9326,7 +9333,7 @@ xd_int_in_range(asn1p_expr_t *te, const char *p, const char *e,
 static int
 xd_real_in_range_text(asn1p_expr_t *te, double d, const char *text,
 		const char *path) {
-	if(te->combined_constraints
+	if(te->combined_constraints && !xd_unchecked
 	   && (text ? asn1constraint_real_text_in_subtype(
 			te->combined_constraints, d, text)
 	            : asn1constraint_real_in_subtype(te->combined_constraints, d))
@@ -9340,7 +9347,7 @@ xd_real_in_range_text(asn1p_expr_t *te, double d, const char *text,
 static int
 xd_real_in_range_b2(asn1p_expr_t *te, double d, const char *m, const char *e,
 		const char *path) {
-	if(te->combined_constraints
+	if(te->combined_constraints && !xd_unchecked
 	   && asn1constraint_real_b2_in_subtype(te->combined_constraints, d, m, e)
 	      == 0)
 		return xd_fail_fatal(path, "the REAL value is outside the subtype of "
@@ -9385,7 +9392,7 @@ xd_time_value(asn1p_expr_t *te, asn1p_expr_type_e t, const xv_t *v,
 static int
 xd_size_in_range(asn1p_expr_t *te, asn1c_integer_t size, const uint8_t *s,
 		size_t n, int utf8, const char *path) {
-	if(!te->combined_constraints) return 1;
+	if(!te->combined_constraints || xd_unchecked) return 1;
 	if(asn1constraint_size_in_subtype(te->combined_constraints, size) == 0)
 		return xd_fail_fatal(path, "the length %s of the value is outside the "
 			"SIZE of the member (X.680 25.12, 29.12, 51.5)", asn1p_itoa(size));
@@ -10663,6 +10670,9 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		return xd_fail_fatal(path, "an ENUMERATED value must be an enumerator "
 			"name (X.680 20.4)");
 	case ASN_BASIC_REAL: {
+		if((arg->flags & A1C_USE_WIDE_TYPES)
+		   && asn1c_REAL_storage(arg, te) == RL_NOTFIT)
+			xd_wide_real = 1;
 		/* X.693 8.3.? / REAL_decode_xer(): a number's text, or an element */
 		size_t n = v->e - v->p;
 		if(v->k == XV_IDENT)
@@ -10725,12 +10735,15 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		if(v->k != XV_BITS)
 			return xd_fail(path, "only an hstring/bstring value is converted here");
 		if(t == ASN_BASIC_OCTET_STRING) {
-			if(v->nbits % 8)
+			if(v->nbits % 8 && !xd_unchecked)
 				return xd_fail(path, "an OCTET STRING value must be a whole "
 					"number of octets");
 			if(!xd_size_in_range(te, v->nbits / 8, NULL, 0, 0, path)) return 0;
-			for(i = 0; i < v->nbits / 8; i++) {
-				snprintf(buf, sizeof(buf), "%02X", v->s[i]);
+			for(i = 0; i < (v->nbits + 7) / 8; i++) {
+				/* a bstring is made up to an octet with 0 bits (X.680 23.6) */
+				int left = v->nbits - 8 * i;
+				snprintf(buf, sizeof(buf), "%02X", left < 8
+					? v->s[i] & (0xff00 >> left) & 0xff : v->s[i]);
 				if(!xd_puts(x, buf)) return 0;
 			}
 		} else {
@@ -11032,6 +11045,84 @@ asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
 		return NULL;
 	}
 	return x.b;
+}
+
+/*
+ * NULL if two values of the type are the same value exactly when their DER
+ * octets are the same (X.690 11.5, 11.6, 11.2.2), else why not.
+ */
+static const char *
+sv_type_why(arg_t *arg, asn1p_expr_t *expr, const asn1p_expr_t **seen,
+		int *nseen, int max) {
+	asn1p_expr_t *term, *m;
+	const char *why;
+	int i;
+
+	if(asn1c_is_open_value_type(arg, expr))
+		return "it holds an open type";
+	if(class_field_own_composite(arg, expr)) {
+		asn1p_expr_t *fe = class_field_own_type(arg, expr);
+		if(!fe) return "the type of a class field is not known";
+		expr = fe;
+	}
+	term = xd_terminal(arg, expr);
+	if(!term || (term->expr_type & ASN_CLASSFIELD_MASK)
+	   || term->expr_type == A1TC_REFERENCE)
+		return "a type in it is not known";
+	switch(term->expr_type) {
+	case ASN_TYPE_ANY:
+	case ASN_CONSTR_OPEN_TYPE:
+	case ASN_BASIC_EXTERNAL:
+	case ASN_BASIC_EMBEDDED_PDV:
+	case ASN_BASIC_CHARACTER_STRING:
+		return "it holds an open type";
+	default:
+		break;
+	}
+	if(!(term->expr_type & ASN_CONSTR_MASK)) return NULL;
+	for(i = 0; i < *nseen; i++)
+		if(seen[i] == term) return NULL;
+	if(*nseen >= max) return "its type is too large";
+	seen[(*nseen)++] = term;
+	TQ_FOR(m, &(term->members), next) {
+		if(m->expr_type == A1TC_EXTENSIBLE) continue;
+		if((m->marker.flags & EM_DEFAULT) == EM_DEFAULT) {
+			const char *dwhy;
+			/* without them DER writes a member which is the DEFAULT */
+			if(!asn1c_default_callbacks_supported(arg, m, &dwhy))
+				return "a DEFAULT of its members is not supported";
+		}
+		why = sv_type_why(arg, m, seen, nseen, max);
+		if(why) return why;
+	}
+	return NULL;
+}
+
+char *
+asn1c_single_value_xer(arg_t *arg, const asn1p_value_t *v,
+		asn1p_module_t *writer, const char **why) {
+	const asn1p_expr_t *seen[256];
+	asn1p_expr_t ctx = *arg->expr;
+	int nseen = 0;
+	char *text;
+
+	*why = sv_type_why(arg, arg->expr, seen, &nseen, 256);
+	if(*why) return NULL;
+	if(!v) { *why = "there is no value"; return NULL; }
+	/* the names in a braced value are those of the module which wrote the
+	 * constraint (X.680 14.4) */
+	if(writer) ctx.module = writer;
+	xd_unchecked = 1;
+	xd_wide_real = 0;
+	text = asn1c_value_xer_text(arg, &ctx, arg->expr, v, 0, why);
+	xd_unchecked = 0;
+	if(text && xd_wide_real) {
+		/* a REAL_t tells the base, which the text does not */
+		free(text);
+		*why = "the value holds a REAL kept as REAL_t (-fwide-types)";
+		return NULL;
+	}
+	return text;
 }
 
 /*

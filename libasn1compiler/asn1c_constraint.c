@@ -90,7 +90,7 @@ ulong_optimization(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *r_size
 
 /*
  * The value set of a REAL type given by value notation: single values and
- * value ranges whose ends are real numbers, combined by union, intersection,
+ * value ranges whose ends are numbers, combined by union, intersection,
  * serial application and EXCEPT (X.680 51.2, 51.4, 51.7). For the purpose of
  * subtyping the values are ordered MINUS-INFINITY < negative numbers < minus
  * zero < plus zero < positive numbers < PLUS-INFINITY < NOT-A-NUMBER (51.4.2
@@ -217,24 +217,27 @@ rc_endpoint(const asn1p_value_t *v, char *out, size_t size) {
 }
 
 /*
- * With `ints`, a single value in integer form counts too: a number is a
- * realnumber (X.680 12.9), so REAL (5) names the base 10 value only (21.8),
- * which a REAL_t can tell from the base 2 value. Zero has no base.
+ * A number in integer form is a realnumber too (X.680 12.9, 21.8): 0 is plus
+ * zero, which minus zero is less than (51.4.2 NOTE), and the integer range
+ * arithmetic does not hold for real numbers.
  */
 static int
-rc_tree_has_real(const asn1p_constraint_t *ct, int ints) {
+rc_is_number(const asn1p_value_t *v) {
+	return v && (v->type == ATV_REAL || v->type == ATV_INTEGER);
+}
+
+static int
+rc_tree_has_real(const asn1p_constraint_t *ct) {
 	unsigned int i;
 	switch(ct->type) {
 	case ACT_EL_VALUE:
-		return ct->value && (ct->value->type == ATV_REAL
-			|| (ints && ct->value->type == ATV_INTEGER
-			    && ct->value->value.v_integer != 0));
+		return rc_is_number(ct->value);
 	case ACT_EL_RANGE:
 	case ACT_EL_LLRANGE:
 	case ACT_EL_RLRANGE:
 	case ACT_EL_ULRANGE:
-		return (ct->range_start && ct->range_start->type == ATV_REAL)
-		    || (ct->range_stop && ct->range_stop->type == ATV_REAL);
+		return rc_is_number(ct->range_start)
+		    || rc_is_number(ct->range_stop);
 	case ACT_CA_SET:
 	case ACT_CA_INT:
 	case ACT_CA_UNI:
@@ -242,7 +245,7 @@ rc_tree_has_real(const asn1p_constraint_t *ct, int ints) {
 	case ACT_CA_EXC:
 	case ACT_CA_AEX:
 		for(i = 0; i < ct->el_count; i++)
-			if(rc_tree_has_real(ct->elements[i], ints)) return 1;
+			if(rc_tree_has_real(ct->elements[i])) return 1;
 		return 0;
 	default:
 		return 0;
@@ -664,6 +667,287 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 	default:
 		return rc_dup(unknown);
 	}
+}
+
+/*
+ * The single values (X.680 51.2) of a SEQUENCE OF, SET OF, SEQUENCE, SET,
+ * CHOICE, BIT STRING, OCTET STRING, OBJECT IDENTIFIER or RELATIVE-OID type,
+ * with unions, intersections and EXCEPT (50), as a C expression.  A value is
+ * compared by its DER octets (asn_single_value, constraints.c).
+ */
+static int
+sv_type(asn1p_expr_type_e etype) {
+	switch(etype) {
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SEQUENCE_OF:
+	case ASN_CONSTR_SET:
+	case ASN_CONSTR_SET_OF:
+	case ASN_CONSTR_CHOICE:
+	case ASN_BASIC_BIT_STRING:
+	case ASN_BASIC_OCTET_STRING:
+	case ASN_BASIC_OBJECT_IDENTIFIER:
+	case ASN_BASIC_RELATIVE_OID:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/* A single value of the constraint, not of its SIZE or inner constraints */
+static int
+sv_has_value(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
+	   || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS
+	   || ct->type == ACT_CA_CRC)
+		return 0;
+	if(ct->type == ACT_EL_VALUE) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(sv_has_value(ct->elements[i])) return 1;
+	return 0;
+}
+
+struct sv_build {
+	arg_t *arg;
+	asn1p_expr_type_e etype;
+	abuf *decls;		/* the texts of the values */
+	int count;
+};
+
+/* One warning for each type or member whose values are not all checked */
+static void
+sv_warn(arg_t *arg, const asn1p_constraint_t *ct, const char *why) {
+	static struct warned {
+		const asn1p_module_t *mod;
+		int line;
+		struct warned *next;
+	} *list;
+	struct warned *w;
+
+	for(w = list; w; w = w->next)
+		if(w->mod == arg->expr->module && w->line == arg->expr->_lineno)
+			return;
+	w = malloc(sizeof(*w));
+	if(!w) return;
+	w->mod = arg->expr->module;
+	w->line = arg->expr->_lineno;
+	w->next = list;
+	list = w;
+	WARNING("%s at line %d: the generated code does not check the single "
+		"values of this constraint at line %d (X.680 51.2): %s",
+		arg->expr->Identifier ? arg->expr->Identifier : "A component",
+		arg->expr->_lineno, ct->_lineno, why);
+}
+
+/*
+ * The length of the value in a SIZE constraint (X.680 51.5), as a test of the
+ * number `n`, or NULL where the type or the constraint is not handled.
+ */
+static char *
+sv_size(struct sv_build *b, const asn1p_constraint_t *ct) {
+	const char *n;
+	asn1cnst_range_t *r;
+	char *s = NULL;
+
+	switch(b->etype) {
+	case ASN_CONSTR_SEQUENCE_OF:
+	case ASN_CONSTR_SET_OF:
+		n = "((const asn_anonymous_set_ *)sptr)->count";
+		break;
+	case ASN_BASIC_OCTET_STRING:
+		n = "((const OCTET_STRING_t *)sptr)->size";
+		break;
+	default:
+		return NULL;
+	}
+	r = asn1constraint_compute_constraint_range(b->arg->expr->Identifier,
+		b->etype, ct, ACT_CT_SIZE, 0, 0, 0);
+	if(r && !r->incompatible && !r->empty_constraint && !r->extensible) {
+		abuf *ab = emit_range_comparison_code(r, n, 0, -1, 0);
+		if(ab->length) {
+			s = malloc(ab->length + 3);
+			if(!s) abort();
+			sprintf(s, "(%s)", ab->buffer);
+		}
+		abuf_free(ab);
+	}
+	if(r) asn1constraint_range_free(r);
+	return s;
+}
+
+/* Whether the constraint is a union of single values, "..." allowed */
+static int
+sv_union_only(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	switch(ct->type) {
+	case ACT_EL_VALUE:
+	case ACT_EL_EXT:
+		return 1;
+	case ACT_CA_SET:
+		return ct->el_count == 1 && sv_union_only(ct->elements[0]);
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		for(i = 0; i < ct->el_count; i++)
+			if(!sv_union_only(ct->elements[i])) return 0;
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/* As rc_expr(): `upper` admits everything where a part is not known */
+static char *
+sv_expr(struct sv_build *b, const asn1p_constraint_t *ct, int upper) {
+	const char *unknown = upper ? "1" : "0";
+	unsigned int i;
+	char *r;
+
+	switch(ct->type) {
+	case ACT_EL_VALUE: {
+		const char *why = NULL;
+		char *text = asn1c_single_value_xer(b->arg, ct->value,
+			ct->module, &why);
+		char expr[160];
+		const unsigned char *p;
+		if(!text) {
+			sv_warn(b->arg, ct, why);
+			return rc_dup(unknown);
+		}
+		/* one indentation tab: the text is put into the function body */
+		abuf_printf(b->decls, "%sstatic const char v%d[] = \"<d>",
+			b->count ? "\t" : "", b->count);
+		for(p = (const unsigned char *)text; *p; p++) {
+			if(*p == '"' || *p == '\\' || *p == '?' || *p < 0x20
+			   || *p >= 0x7f)
+				abuf_printf(b->decls, "\\%03o", *p);
+			else
+				abuf_printf(b->decls, "%c", *p);
+		}
+		abuf_printf(b->decls, "</d>\";\n");
+		free(text);
+		snprintf(expr, sizeof(expr), "asn_single_value(td, sptr, &der, "
+			"v%d, sizeof(v%d) - 1) %s 0", b->count, b->count,
+			upper ? "!=" : ">");
+		b->count++;
+		return rc_dup(expr);
+	}
+	case ACT_CT_SIZE:
+		r = sv_size(b, ct);
+		return r ? r : rc_dup(unknown);
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		r = rc_dup("1");
+		for(i = 0; i < ct->el_count; i++)
+			r = rc_and(r, sv_expr(b, ct->elements[i], upper));
+		return r;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		r = rc_dup("0");
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) {
+				/* extensible: the values added are not known */
+				if(upper) {
+					free(r);
+					return rc_dup("1");
+				}
+				continue;
+			}
+			r = rc_or(r, sv_expr(b, ct->elements[i], upper));
+		}
+		return r;
+	case ACT_CA_EXC:
+		if(ct->el_count != 2)
+			return rc_dup(unknown);
+		return rc_and(sv_expr(b, ct->elements[0], upper),
+			rc_not(sv_expr(b, ct->elements[1], !upper)));
+	case ACT_CA_AEX:
+		if(ct->el_count != 1)
+			return rc_dup(unknown);
+		return rc_not(sv_expr(b, ct->elements[0], !upper));
+	default:
+		return rc_dup(unknown);
+	}
+}
+
+/*
+ * Emit "static int asn_value_set_N(td, sptr)" for the single values of the
+ * constraint. Returns N, or -1 where there is nothing to check.
+ */
+static int
+sv_emit(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
+		abuf **listed) {
+	static int next;
+	struct sv_build b;
+	char *e;
+	int n = -1;
+
+	*listed = NULL;
+	if(!sv_type(etype) || !sv_has_value(ct)) return -1;
+	b.arg = arg;
+	b.etype = etype;
+	b.decls = abuf_new();
+	b.count = 0;
+	e = sv_expr(&b, ct, 1);
+	if(strcmp(e, "1")) {
+		int save_target = arg->target->target;
+		n = next++;
+		REDIR(OT_CTABLES);
+		OUT("static int asn_value_set_%d(const asn_TYPE_descriptor_t *td, "
+			"const void *sptr) {\n", n);
+		INDENT(+1);
+		if(b.decls->length) {
+			/* the indentation of the line which follows */
+			abuf_printf(b.decls, "\t");
+			OUT("%s", b.decls->buffer);
+		}
+		OUT("asn_value_octets_t der = {0, 0, 0};\n");
+		OUT("int r;\n");
+		OUT("\n");
+		OUT("(void)td; (void)sptr;\n");
+		OUT("r = %s;\n", e);
+		OUT("asn_value_octets_free(&der);\n");
+		OUT("return r;\n");
+		INDENT(-1);
+		OUT("}\n");
+		OUT("\n");
+		REDIR(save_target);
+	}
+	free(e);
+	if(b.count && sv_union_only(ct)) {
+		/* the texts of the values once more, as a list */
+		int i;
+		abuf_printf(b.decls,
+			"static const char *const values[] = {");
+		for(i = 0; i < b.count; i++)
+			abuf_printf(b.decls, "%sv%d", i ? ", " : " ", i);
+		abuf_printf(b.decls, " };\n");
+		*listed = b.decls;
+	} else {
+		abuf_free(b.decls);
+	}
+	return n;
+}
+
+/* Random filling takes a value of the list which sv_emit() gave */
+static void
+sv_emit_fill(arg_t *arg, abuf *listed) {
+	const char *line, *end;
+
+	OUT("if(ctfailcb == asn_value_fill_request) {\n");
+	INDENT(+1);
+	for(line = listed->buffer; (end = strchr(line, '\n')); line = end + 1) {
+		if(*line == '\t') line++;
+		OUT("%.*s\n", (int)(end - line), line);
+	}
+	OUT("asn_value_fill_t *fill = (asn_value_fill_t *)app_key;\n");
+	OUT("fill->values = values;\n");
+	OUT("fill->count = sizeof(values) / sizeof(values[0]);\n");
+	OUT("return 0;\n");
+	INDENT(-1);
+	OUT("}\n");
+	abuf_free(listed);
 }
 
 /*
@@ -1292,6 +1576,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	int real_is_float = 0;
 	char *real_vexpr = NULL;	/* REAL value set, see rc_expr() */
 	int real_value = 0;	/* ... which reads the value as a double */
+	int sv = -1;		/* The check of single values, see sv_emit() */
+	abuf *sv_listed = NULL;
 
 	memset(&wide_bounds, 0, sizeof(wide_bounds));
 	rc_wc.base = 0;
@@ -1370,12 +1656,10 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		}
 	}
 	/*
-	 * X.680 51.2, 51.4: a REAL single value or value range with a real
-	 * number, which the integer range above cannot hold.
+	 * X.680 51.2, 51.4: a REAL single value or value range with a number,
+	 * which the integer range above cannot hold.
 	 */
-	if(etype == ASN_BASIC_REAL && (wc_parts
-	   || rc_tree_has_real(ct, (arg->flags & A1C_USE_WIDE_TYPES)
-			&& real_storage_fits(arg) == RL_NOTFIT))) {
+	if(etype == ASN_BASIC_REAL && (wc_parts || rc_tree_has_real(ct))) {
 		rc_wide = (arg->flags & A1C_USE_WIDE_TYPES)
 			&& real_storage_fits(arg) == RL_NOTFIT;
 		rc_base2 = rc_wide && !wc_parts && !real_set.universe
@@ -1436,7 +1720,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			real_vexpr = NULL;
 			rc_wc.count = 0;
 		}
-		if(r_value && (real_vexpr || wc_parts)) {
+		/* none either where rc_expr() admits everything */
+		if(r_value) {
 			asn1constraint_range_free(r_value);
 			r_value = 0;
 		}
@@ -1509,6 +1794,10 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		OUT("const %s_t *st = (const %s_t *)sptr;\n", tname, tname);
 	}
 
+	sv = sv_emit(arg, etype, ct, &sv_listed);
+	if(sv >= 0 && produce_st)
+		OUT("(void)st;\n");
+
 	if(real_wcomps)
 		emit_wcomps_set(arg, &real_set, "");
 	for(i = 0; i < rc_wc.count; i++) {
@@ -1580,6 +1869,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	if(etype & ASN_STRING_MASK)
 		emit_string_fill(arg, etype, ct, r_size ? r_size : r_size_ext);
+	if(sv_listed)
+		sv_emit_fill(arg, sv_listed);
 
 	/*
 	 * Protection against null input.
@@ -1745,6 +2036,11 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			string_tree_ab = 0;
 			got_something++;
 		}
+		if(sv >= 0) {
+			if(got_something) { OUT("\n"); OUT(" && "); }
+			OUT("asn_value_set_%d(td, sptr)", sv);
+			got_something++;
+		}
 		if(!got_something) {
 			OUT("1 /* No applicable constraints whatsoever */");
 			OUT(") {\n");
@@ -1764,22 +2060,34 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	INDENT(-1);
 	OUT(") {\n");
 		INDENT(+1);
-		switch(etype) {
-		case ASN_CONSTR_SEQUENCE_OF:
-		case ASN_CONSTR_SET_OF:
+		/*
+		 * The members of a constructed type are checked by the function
+		 * of its base type; so is the form of a string or an identifier
+		 * whose single values are all that is checked here.
+		 */
+		if(etype == ASN_CONSTR_SEQUENCE_OF || etype == ASN_CONSTR_SET_OF
+		   || (sv >= 0 && (got_something == 1
+			|| etype == ASN_CONSTR_SEQUENCE || etype == ASN_CONSTR_SET
+			|| etype == ASN_CONSTR_CHOICE))) {
 			if(cnst_override) {
 				OUT("/* Constraint check succeeded */\n");
 				OUT("return 0;\n");
-				break;
+			} else {
+				OUT("/* Perform validation of the %s */\n",
+					etype == ASN_CONSTR_SEQUENCE_OF
+					|| etype == ASN_CONSTR_SET_OF
+					? "inner elements"
+					: etype == ASN_CONSTR_SEQUENCE
+					|| etype == ASN_CONSTR_SET
+					|| etype == ASN_CONSTR_CHOICE
+					? "inner components" : "form of the value");
+				if(type_level)
+					OUT("return asn_DEF_%s.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);\n",
+						c_name(arg).type.base_name);
+				else
+					OUT("return td->encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);\n");
 			}
-			OUT("/* Perform validation of the inner elements */\n");
-			if(type_level)
-				OUT("return asn_DEF_%s.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);\n",
-					c_name(arg).type.base_name);
-			else
-				OUT("return td->encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);\n");
-			break;
-		default:
+		} else {
 			OUT("/* Constraint check succeeded */\n");
 			OUT("return 0;\n");
 		}

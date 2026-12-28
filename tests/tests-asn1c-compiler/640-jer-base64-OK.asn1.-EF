@@ -1,12 +1,19 @@
 JerSource DEFINITIONS JER INSTRUCTIONS ::=
 BEGIN
 
+EXPORTS
+	ImportedOctets;
+
 ImportedOctets ::= [JER:BASE64] OCTET STRING
 
 END
 
 JerBase64 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
+
+IMPORTS
+	ImportedOctets
+    FROM JerSource;
 
 MyOctetString ::= [JER:BASE64] OCTET STRING
 

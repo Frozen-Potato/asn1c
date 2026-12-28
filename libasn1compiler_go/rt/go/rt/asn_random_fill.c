@@ -118,6 +118,42 @@ asn_random_fill_constraints(const asn_TYPE_descriptor_t *td,
 }
 
 /*
+ * Where the constraint of a type or member lists its values (X.680 51.2),
+ * make *sptr one of them and return 1.
+ */
+static int
+asn__rfill_listed(const asn_TYPE_descriptor_t *td, void **sptr,
+                  const asn_encoding_constraints_t *constr) {
+    asn_constr_check_f *check = td->encoding_constraints.general_constraints;
+    asn_value_fill_t fill = {0, 0};
+    asn_codec_ctx_t codec_ctx;
+    asn_dec_rval_t dr;
+    const char *text;
+    void *st = *sptr;
+
+    if(!td->op->xer_decoder) return 0;
+    if(constr && constr->general_constraints)
+        constr->general_constraints(td, 0, asn_value_fill_request, &fill);
+    if(!fill.count && check)
+        check(td, 0, asn_value_fill_request, &fill);
+    if(!fill.count) return 0;
+
+    text = fill.values[asn_random_between(0, fill.count - 1)];
+    if(st) ASN_STRUCT_RESET(*td, st);
+    memset(&codec_ctx, 0, sizeof(codec_ctx));
+    dr = td->op->xer_decoder(&codec_ctx, td, &st, "d", text, strlen(text));
+    if(dr.code != RC_OK) {
+        if(*sptr)
+            ASN_STRUCT_RESET(*td, st);
+        else
+            ASN_STRUCT_FREE(*td, st);
+        return 0;
+    }
+    *sptr = st;
+    return 1;
+}
+
+/*
  * The state of one random fill, from asn_random_fill() down to the last
  * member. The random_fill operation of a type has no argument for it: it goes
  * with the constraints, which are then the first member of an
@@ -651,6 +687,11 @@ asn__rfill_keyed(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         return res;
     }
     constr = asn_random_fill_constraints(td, constr, &merged);
+    if(!key && asn__rfill_listed(td, sptr, constr)) {
+        res.code = ARFILL_OK;
+        res.length = 1;
+        return res;
+    }
     res = asn__rfill_call(ctx, td, sptr, constr, max_length);
     if(!key || !key->set || res.code != ARFILL_OK || !*sptr) return res;
 

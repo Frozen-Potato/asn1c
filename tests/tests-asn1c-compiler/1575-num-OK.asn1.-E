@@ -10,6 +10,11 @@ END
 Enums DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	one,
+	five
+    FROM Nums;
+
 alias INTEGER ::= five
 
 neg INTEGER ::= -7

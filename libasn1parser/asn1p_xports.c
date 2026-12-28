@@ -29,6 +29,8 @@ asn1p_xports_free(asn1p_xports_t *xp) {
 
 		free(xp->fromModuleName);
 		asn1p_oid_free(xp->identifier.oid);
+		asn1p_oid_free(xp->identifier.written);
+		asn1p_value_free(xp->identifier.value);
 
 		while((expr = TQ_REMOVE(&(xp->xp_members), next)))
 			asn1p_expr_free(expr);

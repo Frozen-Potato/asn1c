@@ -9,7 +9,7 @@ CR ::= CLASS {
 SR CR ::= {{ &v 1.5, &Type BOOLEAN } | { &v 2.5, &Type INTEGER } | { &v 0, &Type UTF8String }}
 
 PR ::= SEQUENCE {
-    id	 [0] IMPLICIT CR.&v ({SR}) DEFAULT 2.500000,
+    id	 [0] IMPLICIT CR.&v ({SR}) DEFAULT 2.5,
     val	 [1] EXPLICIT CR.&Type ({SR}{@id})
 }
 

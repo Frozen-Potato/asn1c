@@ -2190,6 +2190,33 @@ table_dependent(const asn1p_constraint_t *ct) {
 	return 0;
 }
 
+/*
+ * Whether the constraint is made of SIZE constraints only, so that its sizes
+ * are all that it holds. A single value beside them (X.680 51.2) holds some
+ * of the values of its size: that size is not taken away with it (50.2).
+ */
+static int
+sizes_only(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(ct->type == ACT_CT_SIZE) return 1;
+	switch(ct->type) {
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+	case ACT_CA_EXC:
+	case ACT_CA_AEX:
+		for(i = 0; i < ct->el_count; i++)
+			if(ct->elements[i]->type != ACT_EL_EXT
+			   && !sizes_only(ct->elements[i]))
+				return 0;
+		return 1;
+	default:
+		return 0;
+	}
+}
+
 asn1cnst_range_t *
 asn1constraint_compute_constraint_range(
     const char *dbg_name, asn1p_expr_type_e expr_type,
@@ -2630,6 +2657,8 @@ asn1constraint_compute_constraint_range(
 			|| expr_type == ASN_BASIC_REAL
 			|| ((expr_type & ASN_STRING_MASK) && requested_ct_type == ACT_EL_RANGE)
 			|| ct->el_count < 2
+			|| (requested_ct_type == ACT_CT_SIZE
+			    && !sizes_only(ct->elements[1]))
 			|| (cpr_flags & (CPR_strict_PER_visibility | CPR_strict_OER_visibility | CPR_per_range)))
 				return range;
 			el_exmet = orig_exmet;
@@ -2654,6 +2683,7 @@ asn1constraint_compute_constraint_range(
 		assert(ct->el_count >= 1);
 		if(expr_type == ASN_BASIC_REAL
 		|| ((expr_type & ASN_STRING_MASK) && requested_ct_type == ACT_EL_RANGE)
+		|| (requested_ct_type == ACT_CT_SIZE && !sizes_only(ct->elements[0]))
 		|| (cpr_flags & (CPR_strict_PER_visibility | CPR_strict_OER_visibility | CPR_per_range))) {
 			range->incompatible = 1;
 			return range;

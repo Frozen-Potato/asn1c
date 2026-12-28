@@ -90,6 +90,14 @@ char *asn1c_value_xer_text(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te,
                            const char **why);
 
 /*
+ * The XER body of the single value `v` of a constraint of the type of
+ * arg->expr (X.680 51.2), for a check by DER octets. NULL with *why where
+ * the value cannot be written or the octets do not tell the values apart.
+ */
+char *asn1c_single_value_xer(arg_t *arg, const asn1p_value_t *v,
+                             asn1p_module_t *writer, const char **why);
+
+/*
  * The stored form of a BIT STRING / OBJECT IDENTIFIER / RELATIVE-OID DEFAULT
  * (what default_value_set installs), for the Go backend's constants. Each
  * returns 1 and a malloc'ed result, or 0 with *why. Only after

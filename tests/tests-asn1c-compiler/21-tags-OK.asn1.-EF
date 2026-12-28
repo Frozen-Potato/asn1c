@@ -15,6 +15,10 @@ ModuleTestTags2 { iso org(3) dod(6) internet(1) private(4) enterprise(1)
 DEFINITIONS IMPLICIT TAGS ::=
 BEGIN
 
+IMPORTS
+	T1
+    FROM ModuleTestTags1;
+
 T2 ::= SEQUENCE {
     one	 [0] EXPLICIT T1,
     two	 [1] IMPLICIT IA5String

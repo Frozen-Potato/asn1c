@@ -3628,6 +3628,43 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
 
 #endif  /* ASN_DISABLE_PER_SUPPORT */
 
+/*
+ * The order of an absent member against the present value *memb. A member
+ * with a DEFAULT has that value when absent (X.680 25.12), so both forms of
+ * it compare alike: else the order of the elements of a SET OF, and with it
+ * the equality of two SET OFs, depends on the form. A [[ ]] group whose
+ * components may all be absent compares as one with all absent (25.13).
+ * An absent OPTIONAL member comes first.
+ */
+int
+SEQUENCE_compare_absent(const asn_TYPE_member_t *elm, const void *memb) {
+	void *value = 0;
+	int ret = -1;
+	size_t i;
+
+	if(SEQUENCE_member_is_default(elm, memb)) return 0;
+	if(IS_GROUP(elm)) {
+		const asn_SEQUENCE_specifics_t *specs =
+			(const asn_SEQUENCE_specifics_t *)elm->type->specifics;
+		for(i = 0; i < elm->type->elements_count; i++) {
+			const asn_TYPE_member_t *gel = &elm->type->elements[i];
+			if(!gel->optional && !gel->default_value_set) return -1;
+		}
+		value = CALLOC(1, specs->struct_size);
+		if(value)
+			ret = elm->type->op->compare_struct(elm->type, value, memb);
+		FREEMEM(value);
+	} else if(elm->default_value_set) {
+		if(!elm->default_value_set(&value))
+			ret = elm->type->op->compare_struct(elm->type, value, memb);
+		ASN_STRUCT_FREE(*elm->type, value);
+		/* not the DEFAULT, as found above, where compare_struct does
+		 * not tell them apart */
+		if(!ret) ret = -1;
+	}
+	return ret;
+}
+
 int
 SEQUENCE_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                  const void *bptr) {
@@ -3646,19 +3683,13 @@ SEQUENCE_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                 *(const void *const *)((const char *)bptr + elm->memb_offset);
             if(!amemb) {
                 if(!bmemb) continue;
-                if(SEQUENCE_member_is_default(elm, bmemb)) {
-                    /* A is absent, but B is present and equal to DEFAULT
-                     * (or a [[ ]] group of components all such) */
-                    continue;
-                }
-                return -1;
+                ret = SEQUENCE_compare_absent(elm, bmemb);
+                if(ret) return ret;
+                continue;
             } else if(!bmemb) {
-                if(SEQUENCE_member_is_default(elm, amemb)) {
-                    /* B is absent, but A is present and equal to DEFAULT
-                     * (or a [[ ]] group of components all such) */
-                    continue;
-                }
-                return 1;
+                ret = SEQUENCE_compare_absent(elm, amemb);
+                if(ret) return -ret;
+                continue;
             }
 		} else {
             amemb = (const void *)((const char *)aptr + elm->memb_offset);

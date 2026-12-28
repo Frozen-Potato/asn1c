@@ -1,0 +1,168 @@
+
+-- OK: Everything is fine
+
+-- isync:asn1c:-fcompound-names
+
+-- The single values of a subtype constraint (X.680 51.2) of constructed
+-- types, BIT STRING, OCTET STRING, OBJECT IDENTIFIER and RELATIVE-OID,
+-- with the set arithmetic of X.680 50. See check-2490.c.
+
+ModuleSingleValues
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2490 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS Other, OtherP{}, oc
+		FROM ModuleSingleValuesOther
+		{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+			spelio(9363) software(1) asn1c(5) test(1) 2490 other(1) };
+
+	L ::= SEQUENCE OF INTEGER
+	T ::= SET OF INTEGER
+
+	vl L ::= { 5, 6 }
+	vl2 L ::= vl
+	n INTEGER ::= 5
+	vo OCTET STRING ::= 'AB'H
+
+	-- SEQUENCE OF: the elements in their order
+	Union ::= L ({ 1, 2, 3 } | { 4 })
+	ByName ::= L (vl2)
+	Names ::= L ({ n, n })
+	Empty ::= L ({ })
+	Except ::= L (ALL EXCEPT { 1 })
+	Minus ::= L (({ 1 } | { 2 } | { 3 }) EXCEPT { 2 })
+	Twice ::= L (ALL EXCEPT (ALL EXCEPT ({ 1 } | { 2 })))
+	Inter ::= L (({ 1 } | { 2 }) ^ ({ 2 } | { 3 }))
+	Sized ::= L (SIZE (1..2) ^ ({ 1 } | { 1, 2, 3 }))
+	SizeOr ::= L (SIZE (3) | { 1 })
+	NotSize ::= L (ALL EXCEPT (SIZE (1) | { 1, 2 }))
+	SizeMinus ::= L (SIZE (1..3) EXCEPT (SIZE (1) | { 1, 2 }))
+	OctMinus ::= OCTET STRING (SIZE (1..3) EXCEPT (SIZE (1) ^ '01'H))
+	Extended ::= L ({ 1 }, ...)
+	ExtendedAdd ::= L ({ 1 }, ..., { 2 })
+	Serial ::= Except ({ 1 } | { 2 })
+	Sub ::= L (Union | { 7 })
+	Big ::= L ({ 9223372036854775807, -1 })
+	Elements ::= SEQUENCE OF Union
+	Each ::= L (WITH COMPONENT (1 | 2))
+	EachList ::= SEQUENCE (WITH COMPONENT ({ 1 })) OF L
+	InnerOr ::= L ({ 9 } | WITH COMPONENT (1))
+
+	-- SET OF: no order, but the number of equal elements (28.3)
+	Bag ::= T ({ 1, 2, 2 } | { 7 })
+	BagOfSeq ::= SET OF Def
+	BagValue ::= BagOfSeq ({ { a 1 }, { a 2, b FALSE }, { a 1, b FALSE } })
+	BagBag ::= SET OF T
+	BagBagValue ::= BagBag ({ { 1, 2 }, { 3 } })
+
+	-- SEQUENCE and SET: an absent DEFAULT member has its value (25.12)
+	Def ::= SEQUENCE { a INTEGER, b BOOLEAN DEFAULT TRUE }
+	DefLeft ::= Def ({ a 1 })
+	DefGiven ::= Def ({ a 1, b TRUE })
+	DefOther ::= Def ({ a 1, b FALSE } | { a 2 })
+	Opt ::= SEQUENCE { a INTEGER, c L OPTIONAL }
+	OptNone ::= Opt ({ a 1 })
+	OptEmpty ::= Opt ({ a 1, c { } })
+	Deep ::= SEQUENCE { s Def DEFAULT { a 3 }, c Cho }
+	DeepValue ::= Deep ({ c x : 1 } | { s { a 4 }, c y : { a 1, b FALSE } })
+	Se ::= SET { a INTEGER, b BOOLEAN DEFAULT TRUE, c UTF8String OPTIONAL }
+	SeValue ::= Se ({ c "q", a 1 })
+	Grown ::= SEQUENCE { a INTEGER, ..., b INTEGER OPTIONAL }
+	GrownValue ::= Grown ({ a 1 })
+
+	-- CHOICE
+	Cho ::= CHOICE { x INTEGER, y Def, z INTEGER }
+	ChoValue ::= Cho (x : 5 | y : { a 1 })
+	ChoNot ::= Cho (ALL EXCEPT x : 5)
+
+	-- a recursive type
+	Rec ::= SEQUENCE { a INTEGER, next Rec OPTIONAL }
+	RecValue ::= Rec ({ a 1 } | { a 2, next { a 1 } })
+
+	-- OCTET STRING
+	Oct ::= OCTET STRING ('01'H | '02'H | vo | ''H)
+	OctNot ::= OCTET STRING (ALL EXCEPT '01'H)
+	OctSize ::= OCTET STRING (SIZE (2) | '01'H)
+
+	-- a bstring is made up to whole octets (23.6)
+	OctBits ::= OCTET STRING ('101'B | '000000011'B)
+
+	-- BIT STRING: the length counts
+	Bits ::= BIT STRING ('101'B | ''B | 'F0'H)
+	-- ... but not the trailing 0 bits of one with named bits (22.7)
+	Named ::= BIT STRING { p(0), q(1), r(2) }
+	NamedValue ::= Named ({ p, r } | '01000'B)
+	NamedNone ::= Named ({ })
+	NamedSized ::= Named (SIZE (8)) ({ p, r })
+
+	-- OBJECT IDENTIFIER and RELATIVE-OID
+	Oid ::= OBJECT IDENTIFIER ({ 1 2 3 } | { iso 3 4294967000 })
+	Roid ::= RELATIVE-OID ({ 1 2 })
+
+	-- the values of the components
+	Kinds ::= SEQUENCE {
+		r REAL OPTIONAL,
+		s IA5String OPTIONAL,
+		u UniversalString OPTIONAL,
+		m BMPString OPTIONAL,
+		g GeneralizedTime OPTIONAL,
+		t UTCTime OPTIONAL,
+		d DATE OPTIONAL,
+		e ENUMERATED { e0, e1, ... } OPTIONAL,
+		o OCTET STRING OPTIONAL,
+		h BIT STRING { p(0) } OPTIONAL,
+		i OBJECT IDENTIFIER OPTIONAL,
+		z NULL OPTIONAL }
+	RealHalf ::= Kinds ({ r 1.5 })
+	RealBase2 ::= Kinds ({ r { mantissa 3, base 2, exponent -1 } })
+	RealZero ::= Kinds ({ r 0 })
+	RealMinusZero ::= Kinds ({ r -0 })
+	RealSpecial ::= Kinds ({ r PLUS-INFINITY } | { r NOT-A-NUMBER })
+	Text ::= Kinds ({ s "a<b&c>d ""e""? " } | { s "" })
+	Tuple ::= Kinds ({ s { 0, 1 } })
+	Wide ::= Kinds ({ u "A<", m "&B" })
+	Times ::= Kinds ({ g "20260101120000Z", t "260101120000Z",
+		d "2026-01-01" })
+	Rest ::= Kinds ({ e e1, o '00FF'H, h { p }, i { 2 999 1 }, z NULL })
+
+	-- beside the other constraints
+	Holder ::= SEQUENCE {
+		l [0] L ({ 1 }) OPTIONAL,
+		d [1] Def ({ a 1 }) OPTIONAL,
+		c [2] Cho (x : 1) OPTIONAL,
+		o [3] Oid ({ 1 2 3 }) OPTIONAL,
+		q [4] SEQUENCE OF L ({ 1 }) OPTIONAL,
+		k [5] L (vl) OPTIONAL }
+	Inner ::= Holder (WITH COMPONENTS { ..., l ({ 1 }) })
+	InnerDef ::= SEQUENCE { d Def, c Cho, o OCTET STRING, l L }
+	InnerValues ::= InnerDef (WITH COMPONENTS { d ({ a 1 }), c (z : 2),
+		o ('05'H), l ({ 2 }) })
+	InnerUnion ::= Def ({ a 9 } | WITH COMPONENTS { ..., b (TRUE) })
+
+	-- types of class fields
+	KIND ::= CLASS { &Values L, &id INTEGER } WITH SYNTAX { &Values &id }
+	OfClass ::= SEQUENCE { v L ({ 8 }), id KIND.&id }
+
+	-- the names are those of the module which writes them (14.4)
+	Imported ::= Other
+	ImportedValue ::= L (oc)
+	Parameterized ::= OtherP{ { 5, 6 } }
+
+END
+
+ModuleSingleValuesOther
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2490 other(1) }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	L ::= SEQUENCE OF INTEGER
+	n INTEGER ::= 40
+	vl L ::= { n, 41 }
+	oc L ::= vl
+	Other ::= L (vl)
+	OtherP { L : param } ::= L (param | vl | { n })
+
+END

@@ -2295,14 +2295,15 @@ REAL_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                               : REAL__cmp_dec_bin(b, a);
                 if(r != 2) return dec_a ? r : -r;
             }
+            /* NaN is above all values (X.680 51.4.2 NOTE) */
             if(asn_isnan(adbl)) {
                 if(asn_isnan(bdbl)) {
                     return 0;
                 } else {
-                    return -1;
+                    return 1;
                 }
             } else if(asn_isnan(bdbl)) {
-                return 1;
+                return -1;
             }
             /* Value comparison. */
             if(adbl < bdbl) {

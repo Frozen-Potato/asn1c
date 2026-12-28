@@ -150,6 +150,9 @@ static int hdr_enc_kind;	/* candidate encoding reference before INSTRUCTIONS */
 static int ws_depth;		/* brace depth inside WITH SYNTAX { ... } */
 static int ec_pending;		/* push encoding_control before next raw lex */
 
+/* Where in an IMPORTS clause the last token was (X.680 13.1) */
+static enum { IMP_OUT, IMP_SYMBOLS, IMP_FROM, IMP_MODULE } imports_at;
+
 /* The identifier returned after reading behind it, for yyerror(). */
 static char peeked_name[128];
 static int peeked_line;
@@ -163,6 +166,7 @@ asn1p_lex_wrap_reset(void) {
 	mod_enc_ref = ENC_TAG;
 	lexer_line = 0;
 	peeked_name[0] = '\0';
+	imports_at = IMP_OUT;
 	in_mod_hdr = hdr_enc_kind = ws_depth = ec_pending = 0;
 	free(name_lines);
 	name_lines = NULL;
@@ -1519,6 +1523,67 @@ done:
 	}
 }
 
+/*
+ * The token t follows "FROM ModuleName" in IMPORTS. It is the DefinedValue of
+ * an AssignedIdentifier (X.680 13.1), "id" or "Module.id", unless it is the
+ * first symbol of the next clause: a symbol is followed by ",", "FROM" or
+ * the "{}" of a parameterized reference, and has no ".".
+ */
+static int
+assigned_value(int t) {
+	YYSTYPE first = asn1p_lval;
+	const int first_from_queue = from_queue;
+	const int first_line = asn1p_lineno;
+	struct {
+		int token, line, fresh;
+		YYSTYPE lval;
+		char *rtext;
+	} ahead[2];
+	const int external = t == TOK_typereference || t == TOK_capitalreference;
+	int n, i, value;
+
+	if(t != TOK_identifier && !external) return t;
+
+	for(n = 0; n < (external ? 2 : 1); n++) {
+		ahead[n].token = lex_merged();
+		ahead[n].lval = asn1p_lval;
+		ahead[n].rtext = ahead[n].token == TOK_realnumber
+			? asn1p_value_take_real_text() : NULL;
+		ahead[n].line = asn1p_lineno;
+		ahead[n].fresh = !from_queue;
+		if(external && n == 0 && ahead[0].token != '.') {
+			n++;
+			break;
+		}
+	}
+	value = external
+		? n == 2 && ahead[1].token == TOK_identifier
+		: ahead[0].token != ',' && ahead[0].token != TOK_FROM
+		  && ahead[0].token != '{';
+
+	from_queue = first_from_queue;
+	asn1p_lval = first;
+	if(asn1p_lineno != first_line) {
+		if(!lexer_line) lexer_line = asn1p_lineno;
+		asn1p_lineno = first_line;
+	}
+	if(value && external) {
+		char *text = NULL;
+		size_t len = 0;
+		append(&text, &len, first.tv_str);
+		append(&text, &len, ".");
+		append(&text, &len, ahead[1].lval.tv_str);
+		free(first.tv_str);
+		free(ahead[1].lval.tv_str);
+		asn1p_lval.tv_str = text;
+		return TOK_modulevaluereference;
+	}
+	for(i = n; i-- > 0;)
+		q_unshift(ahead[i].token, &ahead[i].lval, ahead[i].rtext,
+			ahead[i].line, ahead[i].fresh);
+	return value ? TOK_modulevaluereference : t;
+}
+
 int
 asn1p_lex(void) {
 	int t;
@@ -1652,6 +1717,20 @@ again:
 			}
 		}
 	}
+	if(imports_at == IMP_MODULE && ws_depth == 0)
+		t = assigned_value(t);
+	if(t == TOK_IMPORTS) {
+		imports_at = IMP_SYMBOLS;
+	} else if(t == ';' || t == TOK_BEGIN || t == TOK_END) {
+		imports_at = IMP_OUT;
+	} else if(imports_at == IMP_SYMBOLS && t == TOK_FROM) {
+		imports_at = IMP_FROM;
+	} else if(imports_at == IMP_FROM) {
+		imports_at = IMP_MODULE;
+	} else if(imports_at == IMP_MODULE) {
+		imports_at = IMP_SYMBOLS;
+	}
+
 	prev_prev = prev_tok;
 	prev_tok = t;
 	return t;

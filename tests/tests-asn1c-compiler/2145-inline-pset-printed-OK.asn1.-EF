@@ -3,6 +3,11 @@ ModuleInlinePSetPrinted { iso org(3) dod(6) internet(1) private(4)
 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	CL,
+	PSet
+    FROM ModuleInlinePSetPrintedLib;
+
 red INTEGER ::= 9
 
 Set CL ::= { PSet{2}}

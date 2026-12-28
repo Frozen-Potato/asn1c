@@ -1692,11 +1692,12 @@ run_sets() {
 }
 
 run_object_types() {
-    echo "== run-e2e: 2480 to 2485 (class fields in object types, objects with one id) =="
+    echo "== run-e2e: 2480 to 2491 (class fields in object types, objects with one id; SET OF DEFAULT) =="
     for m in 2480-class-field-in-object-type-OK:2480_class_field_in_object_test.go:moduleclassfieldinobjecttype \
              2481-objects-with-one-id-OK:2481_one_id_test.go:moduleobjectswithoneid \
              2484-constructed-class-field-as-type-OK:2484_constructed_field_test.go:moduleconstructedclassfieldastype \
-             2485-lists-of-class-field-elements-OK:2485_class_field_lists_test.go:modulelistsofclassfieldelements; do
+             2485-lists-of-class-field-elements-OK:2485_class_field_lists_test.go:modulelistsofclassfieldelements \
+             2491-set-of-default-forms-OK:2491_set_of_default_test.go:modulesetofdefaultforms; do
         asn=${m%%:*}.asn1
         test=${m#*:}; test=${test%:*}
         pkg=${m##*:}

@@ -51,6 +51,33 @@ asn_constr_check_f asn_generic_no_constraint;	/* No constraint whatsoever */
 asn_constr_check_f asn_generic_unknown_constraint; /* Not fully supported */
 
 /*
+ * A single value of a constraint (X.680 51.2), given as XER with the element
+ * name "d", is compared with *sptr by their DER octets. Returns 1 if it is
+ * that value, 0 if it is another one, -1 if that cannot be told. The octets
+ * of *sptr are made once and kept in *der, which starts as all zeros.
+ */
+typedef struct asn_value_octets_s {
+    uint8_t *buf;
+    size_t size;
+    int state;    /* 0: not made yet, 1: made, -1: cannot be made */
+} asn_value_octets_t;
+
+int asn_single_value(const struct asn_TYPE_descriptor_s *type_descriptor,
+                     const void *sptr, asn_value_octets_t *der,
+                     const char *xer, size_t xer_size);
+void asn_value_octets_free(asn_value_octets_t *der);
+
+/* The values of a type which is a union of single values, as XER texts: a
+ * constraint check gives them when it is called with this callback, for
+ * asn_random_fill(). */
+typedef struct asn_value_fill_s {
+	const char *const *values;
+	size_t count;
+} asn_value_fill_t;
+void asn_value_fill_request(void *key, const struct asn_TYPE_descriptor_s *td,
+	const void *sptr, const char *fmt, ...);
+
+/*
  * Invoke the callback with a complete error message.
  */
 #define	ASN__CTFAIL	if(ctfailcb) ctfailcb

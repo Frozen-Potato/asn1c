@@ -1,6 +1,10 @@
 Contents DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	Imported
+    FROM Other;
+
 A ::= OCTET STRING (CONTAINING  Forward)
 
 B ::= OCTET STRING (CONTAINING  Imported)

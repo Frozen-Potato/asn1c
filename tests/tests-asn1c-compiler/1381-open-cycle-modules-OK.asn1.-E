@@ -1,6 +1,10 @@
 OpenCycleA DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	F
+    FROM OpenCycleB;
+
 C ::= CLASS {
     &id	 INTEGER UNIQUE,
     &Type	
@@ -23,6 +27,11 @@ END
 
 OpenCycleB DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
+
+IMPORTS
+	C,
+	S
+    FROM OpenCycleA;
 
 F ::= SEQUENCE {
     id	 C.&id ({S}),

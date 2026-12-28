@@ -21,7 +21,16 @@ typedef struct asn1p_xports_s {
 	struct AssignedIdentifier {
 		asn1p_oid_t *oid;	/* Optional OID of the module */
 		asn1p_value_t *value;	/* DefinedValue */
+		/* the OID as written, when the fixer has put in oid that of
+		 * the module which the clause denotes (X.680 13.16 f) */
+		asn1p_oid_t *written;
+		int replaced;
 	} identifier;
+	enum asn1p_selection {		/* SelectionOption (X.680 13.1) */
+		XPS_NONE,
+		XPS_SUCCESSORS,
+		XPS_DESCENDANTS,
+	} selection;
 
 	/*
 	 * Number of entities to import.

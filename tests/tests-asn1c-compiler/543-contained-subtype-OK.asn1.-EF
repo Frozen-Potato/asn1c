@@ -9,9 +9,9 @@ V2 ::= OCTET STRING ('AABB'H | 'CC'H)
 
 A2 ::= OCTET STRING (SIZE(1)) (('AABB'H | 'CC'H))
 
-V5 ::= REAL (0.500000 | 2.500000)
+V5 ::= REAL (0.5 | 2.5)
 
-A5 ::= REAL (0..1) ((0.500000 | 2.500000))
+A5 ::= REAL (0..1) ((0.5 | 2.5))
 
 V6 ::= IA5String ("abc" | "de")
 

@@ -57,11 +57,6 @@ const char *asn1p_parse_debug_filename;
  */
 extern int asn1p_as_pointer;
 
-/*
- * This temporary variable is used to solve the shortcomings of 1-lookahead
- * parser.
- */
-static struct AssignedIdentifier *saved_aid;
 
 static asn1p_value_t *_convert_bitstring2binary(char *str, int base);
 static int check_version_number(const asn1p_expr_t *list,
@@ -337,6 +332,7 @@ name_line(asn1p_expr_t *expr, const char *name) {
 /* Misc tags */
 %token			TOK_TwoDots		".."
 %token			TOK_ThreeDots	"..."
+%token <tv_str> TOK_modulevaluereference	/* DefinedValue after FROM M */
 %token <a_int> TOK_jer_base64
 %token <jer_instruction> TOK_jer_instruction
 %destructor { asn1p_jer_release($$); } TOK_jer_instruction
@@ -427,6 +423,7 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %type	<a_expr>		ActualParameter
 %type	<a_expr>		ActualParameterList
 %type	<a_aid>			AssignedIdentifier	/* OID/DefinedValue */
+%type	<a_int>			SelectionOption
 %type	<a_oid>			ObjectIdentifier	/* OID */
 %type	<a_oid>			optObjectIdentifier	/* Optional OID */
 %type	<a_oid>			ObjectIdentifierBody
@@ -778,10 +775,6 @@ optImports:
 
 ImportsDefinition:
 	TOK_IMPORTS optImportsBundleSet ';' {
-		if(!saved_aid && 0)
-			return asn1p_report("Unterminated IMPORTS FROM, "
-					"expected semicolon ';'");
-		saved_aid = 0;
 		$$ = $2;
 	}
 	/*
@@ -811,23 +804,60 @@ ImportsBundleSet:
 AssignedIdentifier:
 	{ memset(&$$, 0, sizeof($$)); }
 	| ObjectIdentifier {
-		if($1 && $1->arcs_count == 0) {
-			asn1p_oid_free($1);
-			$$.oid = 0;
-		} else {
-			$$.oid = $1;
+		asn1p_oid_t *oid = $1;
+		/* the other members too: the value on the stack has only $1 */
+		memset(&$$, 0, sizeof($$));
+		if(oid && oid->arcs_count == 0)
+			asn1p_oid_free(oid);
+		else
+			$$.oid = oid;
+	}
+	/*
+	 * DefinedValue: "id" or "Module.id", told from the first symbol of
+	 * the next clause by the token after it (asn1p_lex_wrap.c).
+	 */
+	| TOK_modulevaluereference {
+		asn1p_ref_t *ref = asn1p_ref_new(yylineno, currentModule);
+		char *name = strchr($1, '.');
+		checkmem(ref);
+		if(name) *name++ = '\0';
+		if(name) checkmem(!asn1p_ref_add_component(ref, $1, RLT_UNKNOWN));
+		checkmem(!asn1p_ref_add_component(ref, name ? name : $1,
+			RLT_lowercase));
+		memset(&$$, 0, sizeof($$));
+		$$.value = asn1p_value_fromref(ref, 0);
+		checkmem($$.value);
+		free($1);
+	}
+	;
+
+/* SUCCESSORS and DESCENDANTS are no reserved words (X.680 12.38) */
+SelectionOption:
+	{ $$ = XPS_NONE; }
+	| TOK_WITH TOK_capitalreference {
+		if(!strcmp($2, "SUCCESSORS")) $$ = XPS_SUCCESSORS;
+		else if(!strcmp($2, "DESCENDANTS")) $$ = XPS_DESCENDANTS;
+		else {
+			free($2);
+			return asn1p_report("SUCCESSORS or DESCENDANTS "
+					"expected after WITH (X.680 13.1)");
 		}
-	};
-	/* | DefinedValue { $$.value = $1; }; // Handled through saved_aid */
+		free($2);
+	}
+	;
 
 ImportsBundle:
-	ImportsList TOK_FROM TypeRefName AssignedIdentifier {
+	ImportsList TOK_FROM TypeRefName AssignedIdentifier SelectionOption {
 		$$ = $1;
 		$$->fromModuleName = $3;
 		$$->identifier = $4;
-		/* This stupid thing is used for look-back hack. */
-		saved_aid = $$->identifier.oid ? 0 : &($$->identifier);
+		$$->selection = $5;
 		checkmem($$);
+		if($$->selection != XPS_NONE
+		   && !$$->identifier.oid && !$$->identifier.value)
+			return asn1p_report("WITH SUCCESSORS and WITH "
+					"DESCENDANTS need the object identifier "
+					"of the module (X.680 13.16 f)");
 	}
 	;
 
@@ -857,6 +887,12 @@ ImportsElement:
 		$$->expr_type = A1TC_REFERENCE;
 	}
 	| Identifier {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->expr_type = A1TC_REFERENCE;
+	}
+	| Identifier '{' '}' {		/* ParameterizedReference, X.683 9.1 */
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;
@@ -918,6 +954,12 @@ ExportsElement:
 		$$->expr_type = A1TC_EXPORTVAR;
 	}
 	| Identifier {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = $1;
+		$$->expr_type = A1TC_EXPORTVAR;
+	}
+	| Identifier '{' '}' {		/* ParameterizedReference, X.683 9.1 */
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = $1;

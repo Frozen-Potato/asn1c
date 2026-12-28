@@ -501,6 +501,303 @@ asn1f_check_module_oid(arg_t *arg) {
 	return 0;
 }
 
+/*
+ * The modules which IMPORTS clauses denote by a DefinedValue or with a
+ * SelectionOption (X.680 13.9, 13.16 f). The arcs of an identifier:
+ */
+typedef struct {
+	asn1c_integer_t arc[64];
+	int count;
+} import_oid_t;
+
+/* The number of an arc given by its name alone (X.660 roots), else -1 */
+static asn1c_integer_t
+import_arc_number(const import_oid_t *oid, const uint8_t *p, const uint8_t *end) {
+	static const char *const iso[] = { "standard", "registration-authority",
+		"member-body", "identified-organization" };
+	int i;
+
+	if(!oid->count) return oid_named_root(p, end);
+	if(oid->count == 1 && oid->arc[0] == 1) {
+		for(i = 0; i < 4; i++)
+			if(oid_arc_equals(p, end, iso[i])) return i;
+	}
+	return -1;
+}
+
+static int
+import_oid_add(import_oid_t *oid, asn1c_integer_t arc) {
+	if(arc < 0 || oid->count == (int)(sizeof(oid->arc) / sizeof(oid->arc[0])))
+		return -1;
+	oid->arc[oid->count++] = arc;
+	return 0;
+}
+
+static int import_value_arcs(asn1p_t *asn, asn1p_module_t *mod,
+	const asn1p_value_t *value, import_oid_t *oid, int depth);
+
+/*
+ * The value `name` of the module, or of the module it is imported from
+ * (rules a and b of X.680 13.9)
+ */
+static asn1p_expr_t *
+import_value(asn1p_t *asn, asn1p_module_t *mod, const char *name) {
+	asn1p_expr_t *tc;
+	asn1p_xports_t *xp;
+	asn1p_module_t *from;
+
+	TQ_FOR(tc, &mod->members, next) {
+		if(tc->meta_type == AMT_VALUE && tc->Identifier
+		   && !strcmp(tc->Identifier, name))
+			return tc;
+	}
+	TQ_FOR(xp, &mod->imports, xp_next) {
+		if(xp->identifier.value) continue;
+		TQ_FOR(tc, &xp->xp_members, next) {
+			if(!strcmp(tc->Identifier, name)) break;
+		}
+		if(!tc) continue;
+		TQ_FOR(from, &asn->modules, mod_next) {
+			if(xp->identifier.oid
+			   ? !from->module_oid || asn1p_oid_compare(
+				xp->identifier.oid, from->module_oid)
+			   : strcmp(xp->fromModuleName, from->ModuleName))
+				continue;
+			TQ_FOR(tc, &from->members, next) {
+				if(tc->meta_type == AMT_VALUE && tc->Identifier
+				   && !strcmp(tc->Identifier, name))
+					return tc;
+			}
+		}
+	}
+	return NULL;
+}
+
+/* Append the value of the reference, "name" or "Module.name" */
+static int
+import_ref_arcs(asn1p_t *asn, asn1p_module_t *mod, const char *modname,
+		const char *name, import_oid_t *oid, int depth) {
+	asn1p_expr_t *v;
+
+	if(modname) {
+		TQ_FOR(mod, &asn->modules, mod_next) {
+			if(!strcmp(mod->ModuleName, modname)) break;
+		}
+		if(!mod) return -1;
+	}
+	v = import_value(asn, mod, name);
+	if(!v || !v->value || depth > 16) return -1;
+	return import_value_arcs(asn, v->module, v->value, oid, depth + 1);
+}
+
+/* Append the arcs of a value of the module; -1 if they are not known */
+static int
+import_value_arcs(asn1p_t *asn, asn1p_module_t *mod,
+		const asn1p_value_t *value, import_oid_t *oid, int depth) {
+	const uint8_t *p, *end;
+
+	if(value->type == ATV_INTEGER)
+		return import_oid_add(oid, value->value.v_integer);
+	if(value->type == ATV_REFERENCED) {
+		const asn1p_ref_t *ref = value->value.reference;
+		if(ref->comp_count < 1 || ref->comp_count > 2) return -1;
+		return import_ref_arcs(asn, mod,
+			ref->comp_count == 2 ? ref->components[0].name : NULL,
+			ref->components[ref->comp_count - 1].name, oid, depth);
+	}
+	if(value->type != ATV_UNPARSED || value->value.string.size < 2)
+		return -1;
+	p = value->value.string.buf;
+	end = p + value->value.string.size - 1;
+	if(*p != '{' || *end != '}') return -1;
+	p = oid_skip_space(p + 1, end);
+	while(p && p < end) {
+		int can_have_number;
+		const uint8_t *arc = p;
+		const uint8_t *next = oid_component(p, end, &can_have_number);
+		if(!next) return -1;
+		p = oid_skip_space(next, end);
+		if(p && p < end && can_have_number && *p == '(') {
+			arc = oid_skip_space(p + 1, end);
+			if(!arc) return -1;
+			next = oid_component(arc, end, &can_have_number);
+			if(!next) return -1;
+			p = oid_skip_space(next, end);
+			if(!p || p == end || *p != ')') return -1;
+			p = oid_skip_space(p + 1, end);
+		}
+		if(isdigit(*arc)) {
+			asn1c_integer_t n = 0;
+			for(; arc < next; arc++) {
+				if(n > 0xffffffffL) return -1;
+				n = n * 10 + (*arc - '0');
+			}
+			if(import_oid_add(oid, n)) return -1;
+		} else {
+			asn1c_integer_t n = import_arc_number(oid, arc, next);
+			const uint8_t *dot = memchr(arc, '.', (size_t)(next - arc));
+			const uint8_t *start = dot ? dot + 1 : arc;
+			char *name, *modname;
+			int ret;
+			if(n >= 0) {
+				if(import_oid_add(oid, n)) return -1;
+				continue;
+			}
+			start = oid_skip_space(start, next);
+			if(!start) return -1;
+			name = strndup((const char *)start, (size_t)(next - start));
+			modname = dot ? strndup((const char *)arc, (size_t)
+				(oid_word_end(arc, dot) - arc)) : NULL;
+			ret = name ? import_ref_arcs(asn, mod, modname, name,
+				oid, depth) : -1;
+			free(name);
+			free(modname);
+			if(ret) return -1;
+		}
+	}
+	return p ? 0 : -1;
+}
+
+/* The arcs of an identifier written as numbers and names */
+static int
+import_literal_arcs(const asn1p_oid_t *literal, import_oid_t *oid) {
+	int i;
+
+	oid->count = 0;
+	for(i = 0; i < literal->arcs_count; i++) {
+		asn1c_integer_t n = literal->arcs[i].number;
+		const char *name = literal->arcs[i].name;
+		if(n < 0 && name)
+			n = import_arc_number(oid, (const uint8_t *)name,
+				(const uint8_t *)name + strlen(name));
+		if(import_oid_add(oid, n)) return -1;
+	}
+	return 0;
+}
+
+/* <0, 0, >0: the longer identifier is the larger one (13.16 f ii) */
+static int
+import_oid_order(const import_oid_t *a, const import_oid_t *b) {
+	int i;
+	for(i = 0; i < a->count && i < b->count; i++)
+		if(a->arc[i] != b->arc[i]) return a->arc[i] < b->arc[i] ? -1 : 1;
+	return a->count - b->count;
+}
+
+/* Does the module identifier `has` meet the clause which names `want`? */
+static int
+import_oid_meets(const import_oid_t *has, const import_oid_t *want,
+		enum asn1p_selection selection) {
+	int fixed = want->count;
+	int i;
+
+	if(selection == XPS_SUCCESSORS) {
+		/* the last arc may be incremented */
+		if(has->count != want->count || !fixed) return 0;
+		fixed--;
+		if(has->arc[fixed] < want->arc[fixed]) return 0;
+	} else if(selection == XPS_DESCENDANTS) {
+		if(has->count < want->count) return 0;
+	} else if(has->count != want->count) {
+		return 0;
+	}
+	for(i = 0; i < fixed; i++)
+		if(has->arc[i] != want->arc[i]) return 0;
+	return 1;
+}
+
+static asn1p_oid_t *
+import_oid_new(const import_oid_t *arcs) {
+	asn1p_oid_t *oid = asn1p_oid_new();
+	int i;
+
+	for(i = 0; oid && i < arcs->count; i++) {
+		asn1p_oid_arc_t arc;
+		arc.name = NULL;
+		arc.number = arcs->arc[i];
+		if(asn1p_oid_add_arc(oid, &arc)) {
+			asn1p_oid_free(oid);
+			oid = NULL;
+		}
+	}
+	return oid;
+}
+
+static asn1p_oid_t *
+import_oid_copy(const asn1p_oid_t *from) {
+	asn1p_oid_t *oid = asn1p_oid_new();
+	int i;
+
+	for(i = 0; oid && i < from->arcs_count; i++) {
+		if(asn1p_oid_add_arc(oid, &from->arcs[i])) {
+			asn1p_oid_free(oid);
+			oid = NULL;
+		}
+	}
+	return oid;
+}
+
+/*
+ * Put into each such clause the identifier of the module it denotes, which
+ * the lookups compare. If no module meets it, the identifier stays and the
+ * lookup says so. A DefinedValue which cannot be evaluated leaves the module
+ * to be found by its name.
+ */
+void
+asn1f_resolve_imports(arg_t *arg) {
+	asn1p_module_t *mod, *other;
+	asn1p_xports_t *xp;
+	int pass;
+
+	/* the clauses without a DefinedValue first: the value may be imported
+	 * by one of them (X.680 13.9 b) */
+	for(pass = 0; pass < 2; pass++)
+	TQ_FOR(mod, &arg->asn->modules, mod_next) {
+		TQ_FOR(xp, &mod->imports, xp_next) {
+			import_oid_t want, has, best;
+			asn1p_module_t *found = NULL;
+			asn1p_oid_t *oid;
+
+			if(xp->identifier.replaced
+			   || (xp->identifier.value == NULL) == pass
+			   || (!xp->identifier.value
+			       && xp->selection == XPS_NONE))
+				continue;
+			want.count = 0;
+			if(xp->identifier.value
+			   ? import_value_arcs(arg->asn, mod,
+				xp->identifier.value, &want, 0)
+			   : import_literal_arcs(xp->identifier.oid, &want)) {
+				if(xp->identifier.value && arg->eh)
+					arg->eh(0, "Module %s: the value which "
+						"identifies %s in IMPORTS is not "
+						"known; the module is found by "
+						"its name", mod->ModuleName,
+						xp->fromModuleName);
+				continue;
+			}
+			TQ_FOR(other, &arg->asn->modules, mod_next) {
+				if(other == mod || !other->module_oid
+				   || import_literal_arcs(other->module_oid, &has)
+				   || !import_oid_meets(&has, &want,
+						xp->selection))
+					continue;
+				if(found && import_oid_order(&has, &best) <= 0)
+					continue;
+				found = other;
+				best = has;
+			}
+			if(found) oid = import_oid_copy(found->module_oid);
+			else if(xp->identifier.value) oid = import_oid_new(&want);
+			else continue;
+			if(!oid) continue;
+			xp->identifier.written = xp->identifier.oid;
+			xp->identifier.oid = oid;
+			xp->identifier.replaced = 1;
+		}
+	}
+}
+
 static int
 constraint_encoding_is_oid(arg_t *arg, const asn1p_constraint_t *ct) {
 	const asn1p_value_t *value = ct->encoding;
@@ -764,64 +1061,6 @@ constraint_pullup(arg_t *arg) {
  * the runtime checks the identification a predefined type fixes.
  */
 static int in_assoc_type;
-
-/* The first single value of a constraint, not of its SIZE or components */
-static const asn1p_constraint_t *
-single_value_of(const asn1p_constraint_t *ct) {
-	const asn1p_constraint_t *found = NULL;
-	unsigned int i;
-
-	if(!ct || ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
-	   || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS
-	   || ct->type == ACT_CA_CRC)
-		return NULL;
-	if(ct->type == ACT_EL_VALUE) return ct;
-	for(i = 0; !found && i < ct->el_count; i++)
-		found = single_value_of(ct->elements[i]);
-	return found;
-}
-
-/*
- * The generated code checks no single value of a constructed type (X.680
- * 51.2): say so, once for each type or member which has such a constraint.
- */
-void
-asn1f_warn_single_values(arg_t *arg, const asn1p_constraint_t *ct,
-			 asn1p_expr_type_e etype) {
-	static struct warned {
-		const asn1p_module_t *mod;
-		int line;
-		struct warned *next;
-	} *list;
-	const asn1p_constraint_t *value;
-	struct warned *w;
-
-	switch(etype) {
-	case ASN_CONSTR_SEQUENCE:
-	case ASN_CONSTR_SEQUENCE_OF:
-	case ASN_CONSTR_SET:
-	case ASN_CONSTR_SET_OF:
-	case ASN_CONSTR_CHOICE:
-		break;
-	default:
-		return;
-	}
-	if(in_assoc_type) return;
-	value = single_value_of(ct);
-	if(!value) return;
-	for(w = list; w; w = w->next)
-		if(w->mod == arg->mod && w->line == arg->expr->_lineno) return;
-	w = malloc(sizeof(*w));
-	if(!w) return;
-	w->mod = arg->mod;
-	w->line = arg->expr->_lineno;
-	w->next = list;
-	list = w;
-	WARNING("%s at line %d: the generated code does not check the single "
-		"values of this %s constraint at line %d (X.680 51.2)",
-		arg->expr->Identifier ? arg->expr->Identifier : "A component",
-		arg->expr->_lineno, ASN_EXPR_TYPE2STR(etype), value->_lineno);
-}
 
 static int constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
 		asn1p_expr_type_e etype,
@@ -1855,7 +2094,6 @@ inner_child_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	ret = asn1constraint_resolve(carg, child, cterm->expr_type, 0);
 	RET2RVAL(ret, rvalue);
 	if(rvalue) return rvalue;
-	if(report) asn1f_warn_single_values(carg, child, cterm->expr_type);
 
 	/* The notations of the values of a time type (X.680 38, 51.11, 51.12) */
 	if(report && asn1f_time_kind(cterm->expr_type) >= 0

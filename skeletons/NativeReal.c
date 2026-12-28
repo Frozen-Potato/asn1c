@@ -634,21 +634,27 @@ NativeReal_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
         double a = NativeReal__get_double(td, aptr);
         double b = NativeReal__get_double(td, bptr);
 
-        /* NaN sorted above everything else */
+        /* NaN sorted above everything else (X.680 51.4.2 NOTE) */
         if(asn_isnan(a)) {
             if(asn_isnan(b)) {
                 return 0;
             } else {
-                return -1;
+                return 1;
             }
         } else if(asn_isnan(b)) {
-            return 1;
+            return -1;
         }
         /* Value comparison. */
         if(a < b) {
             return -1;
         } else if(a > b) {
             return 1;
+        } else if(a == 0.0) {
+            /* Minus zero is below plus zero, as in REAL_compare()
+             * (X.680 21.3 NOTE) */
+            int na = copysign(1.0, a) < 0.0;
+            int nb = copysign(1.0, b) < 0.0;
+            return na == nb ? 0 : (na ? -1 : 1);
         } else {
             return 0;
         }

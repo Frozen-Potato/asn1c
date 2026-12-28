@@ -3,7 +3,7 @@
 # A braced value which begins with two braces, in a constraint of a type which
 # is no class field, is a value of the type (X.680 26.3, 51.2), not an object
 # set. An object set of a class field type is read as before. The generated
-# code does not check such a single value, and asn1c says so.
+# code checks such a single value: asn1c warns of none.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -48,22 +48,28 @@ O C ::= { {3 BOOLEAN} }
 B ::= SEQUENCE { id C.&id ({ O }), v C.&T ({ { 4 NULL } }) }'
 run yes "$C $S"
 
-# warns BODY: one warning for each constrained type
-warns() {
+# checks BODY WANTED: the code of the module has a check of single values
+# (yes|no), and there is no warning of one which is not checked
+checks() {
 	printf 'M DEFINITIONS AUTOMATIC TAGS ::= BEGIN\n%s\nEND\n' "$1" \
 		>"$tmp/m.asn1"
-	"$asn1c" -S "$top/skeletons" -E -F "$tmp/m.asn1" \
+	rm -rf "$tmp/c"
+	mkdir "$tmp/c"
+	"$asn1c" -S "$top/skeletons" -no-gen-example -D "$tmp/c" "$tmp/m.asn1" \
 		>"$tmp/out" 2>"$tmp/err"
-	if [ $? != 0 ] \
-	   || [ "$(grep -c 'does not check the single' "$tmp/err")" != $2 ]; then
-		echo "FAIL: not $2 warnings: $1"; cat "$tmp/err"; fail=1
+	rc=$?
+	has=no
+	grep -q '^static int asn_value_set_' "$tmp"/c/*.c && has=yes
+	if [ $rc != 0 ] || [ $has != $2 ] \
+	   || grep -q 'does not check the single' "$tmp/err"; then
+		echo "FAIL: checks $2: $1"; cat "$tmp/err"; fail=1
 	fi
 }
-warns "$L A ::= L ({ {1,2,3} })" 1
-warns 'L ::= SEQUENCE OF INTEGER
-A ::= L ({1,2,3} | {4})' 1
-warns 'S ::= SEQUENCE { a INTEGER, b BOOLEAN } A ::= S ({a 1, b TRUE})' 1
-warns 'C ::= CHOICE { a INTEGER, b BOOLEAN } A ::= C (ALL EXCEPT a : 1)' 1
-warns 'L ::= SEQUENCE OF INTEGER A ::= L (SIZE(1))' 0
+checks "$L A ::= L ({ {1,2,3} })" yes
+checks 'L ::= SEQUENCE OF INTEGER
+A ::= L ({1,2,3} | {4})' yes
+checks 'S ::= SEQUENCE { a INTEGER, b BOOLEAN } A ::= S ({a 1, b TRUE})' yes
+checks 'C ::= CHOICE { a INTEGER, b BOOLEAN } A ::= C (ALL EXCEPT a : 1)' yes
+checks 'L ::= SEQUENCE OF INTEGER A ::= L (SIZE(1))' no
 
 exit $fail

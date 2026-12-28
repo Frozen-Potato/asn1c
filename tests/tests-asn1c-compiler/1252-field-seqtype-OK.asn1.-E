@@ -17,6 +17,12 @@ END
 M1252 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	Imp,
+	ICL,
+	io1
+    FROM M1252a;
+
 CL ::= CLASS {
     &id	 INTEGER UNIQUE,
     &v	 P,

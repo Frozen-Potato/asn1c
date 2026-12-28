@@ -169,9 +169,10 @@ extern int asn1p_debug;
     TOK_UNION = 370,               /* TOK_UNION  */
     TOK_TwoDots = 371,             /* ".."  */
     TOK_ThreeDots = 372,           /* "..."  */
-    TOK_jer_base64 = 373,          /* TOK_jer_base64  */
-    TOK_jer_instruction = 374,     /* TOK_jer_instruction  */
-    TOK_jer_control = 375          /* TOK_jer_control  */
+    TOK_modulevaluereference = 373, /* TOK_modulevaluereference  */
+    TOK_jer_base64 = 374,          /* TOK_jer_base64  */
+    TOK_jer_instruction = 375,     /* TOK_jer_instruction  */
+    TOK_jer_control = 376          /* TOK_jer_control  */
   };
   typedef enum yytokentype yytoken_kind_t;
 #endif
@@ -180,7 +181,7 @@ extern int asn1p_debug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 168 "asn1p_y.y"
+#line 163 "asn1p_y.y"
 
 	asn1p_t			*a_grammar;
 	asn1p_module_flags_e	 a_module_flags;
@@ -224,7 +225,7 @@ union YYSTYPE
 		struct asn1p_type_tag_s tag;
 	} tv_nametag;
 
-#line 228 "asn1p_y.h"
+#line 229 "asn1p_y.h"
 
 };
 typedef union YYSTYPE YYSTYPE;

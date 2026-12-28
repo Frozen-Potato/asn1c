@@ -74,7 +74,6 @@ oer_type_encoder_f WeirdlyConstrainedREAL_encode_oer;
 int
 WeirdlyConstrainedREAL_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
-	double value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -83,17 +82,12 @@ WeirdlyConstrainedREAL_constraint(const asn_TYPE_descriptor_t *td, const void *s
 		return -1;
 	}
 	
-	value = *(const double *)sptr;
 	
-	if((value == 3)) {
-		/* Constraint check succeeded */
-		return 0;
-	} else {
-		ASN__CTFAIL(app_key, td, sptr,
-			"%s: constraint failed (%s:%d)",
-			td->name, __FILE__, __LINE__);
-		return -1;
+	if(1 /* No applicable constraints whatsoever */) {
+		/* Nothing is here. See below */
 	}
+	
+	return asn_DEF_NativeReal.encoding_constraints.general_constraints(td, sptr, ctfailcb, app_key);
 }
 
 /*

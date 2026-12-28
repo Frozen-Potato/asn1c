@@ -237,6 +237,8 @@ int SEQUENCE_groups_complete(const asn_TYPE_descriptor_t *td, const void *st);
  * is encoded as an absent one (X.696 16.5.3, 31.9, X.691 19.5, 19.9). */
 int SEQUENCE_member_is_default(const asn_TYPE_member_t *elm,
                                const void *memb_ptr);
+/* 0 where the absent member elm is equal to memb (X.680 25.12), else -1 */
+int SEQUENCE_compare_absent(const asn_TYPE_member_t *elm, const void *memb);
 /* The random fill of the members of a SEQUENCE or SET structure; an open
  * type member is filled with the type its id component selects, or left
  * absent when it is OPTIONAL. */

@@ -254,6 +254,11 @@ inner_value_ok(arg_t *arg, asn1p_expr_t *comp) {
 	case ASN_BASIC_DURATION:
 	case ASN_CONSTR_SEQUENCE_OF:
 	case ASN_CONSTR_SET_OF:
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SET:
+	case ASN_CONSTR_CHOICE:
+	case ASN_BASIC_OBJECT_IDENTIFIER:
+	case ASN_BASIC_RELATIVE_OID:
 		return 1;
 	default:
 		return (t->expr_type & ASN_STRING_MASK) ? 1 : 0;
@@ -543,6 +548,21 @@ tree_expr(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
 		if(!emit) return e_dup("f");
 		name = emit_leaf(arg, comp, term, ct);
 		if(!name) return e_dup(upper ? "1" : "0");
+		snprintf(buf, sizeof(buf), "%s(td, sptr, 0, 0) == 0", name);
+		free(name);
+		return e_dup(buf);
+	}
+	case ACT_EL_VALUE: {
+		char buf[160];
+		/* a single value beside inner constraints (X.680 51.2) */
+		/* not where it is taken away: a check passes a value which it
+		 * cannot tell */
+		if(!upper || !is_structured_type(term->expr_type)
+		   || !inner_value_ok(arg, comp))
+			return e_dup(upper ? "1" : "0");
+		if(!emit) return e_dup("f");
+		name = new_name();
+		emit_value_check(arg, comp, ct, name);
 		snprintf(buf, sizeof(buf), "%s(td, sptr, 0, 0) == 0", name);
 		free(name);
 		return e_dup(buf);

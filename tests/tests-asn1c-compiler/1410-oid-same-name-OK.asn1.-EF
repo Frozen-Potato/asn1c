@@ -24,6 +24,12 @@ END
 M1410d DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 
+IMPORTS
+	Pr
+    FROM M1410a { 1 2 3 1 }
+	Pr
+    FROM M1410b { iso(1) 2 3 3 };
+
 X ::= SEQUENCE {
     a	 [0] IMPLICIT M1410a.Pr,
     b	 [1] IMPLICIT M1410b.Pr,
