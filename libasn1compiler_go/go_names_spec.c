@@ -31,9 +31,13 @@ go_is_field_shaped_spec(asn1p_expr_t *seq_terminal) {
  * consts owned by it) instead of any name-shape assumption. Malloc'd;
  * NULL when the declared type does not resolve. */
 static char *column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field);
+static int column_literal(struct walk_ctx *ctx, asn1p_expr_t *field,
+                          const asn1p_value_t *v, char *buf, size_t size,
+                          int64_t *num);
 static int column_is_inline(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int spec_type_has_real(struct walk_ctx *ctx, asn1p_expr_t *t, int depth);
 static int cell_id_is_literal(asn1p_expr_t *cv);
+static int ioc_key_given(const asn1p_ioc_table_t *t, size_t col);
 static int cell_id_is_named_number(asn1p_expr_t *cv, const asn1p_value_t *v,
                                    asn1p_expr_t *col_t);
 static int ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field,
@@ -694,6 +698,15 @@ row_id_unheld(struct walk_ctx *ctx, asn1p_expr_t *id_mem, int64_t id) {
     return under && strcmp(under, "uint64") == 0;
 }
 
+/* The types the criticality can have, those of an enumeration or a number:
+ * a value field of another type is an ordinary member */
+static int
+criticality_kind(const asn1p_expr_t *t) {
+    return !t || t->expr_type == ASN_BASIC_INTEGER
+           || t->expr_type == ASN_BASIC_ENUMERATED
+           || t->expr_type == ASN_BASIC_BOOLEAN;
+}
+
 static void
 spec_envelope_members(struct walk_ctx *ctx, asn1p_expr_t *seq,
                       asn1p_expr_t *open_member,
@@ -720,6 +733,7 @@ spec_envelope_members(struct walk_ctx *ctx, asn1p_expr_t *seq,
     int critm_rel = 0;  /* *critm has a component relation */
     TQ_FOR(m, &(seq->members), next) {
         const asn1p_constraint_t *mcr;
+        asn1p_expr_t *t;
         int rel;
         if(m == open_member || m == *idm) continue;
         if(!go_construct_is_classfield_fixedtype(m)
@@ -734,6 +748,9 @@ spec_envelope_members(struct walk_ctx *ctx, asn1p_expr_t *seq,
             mcr = asn1p_get_component_relation_constraint(
                 m->combined_constraints);
         if(!mcr || spec_member_refused_env(seq, m)) continue;
+        /* a value field of another type is an ordinary member */
+        t = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, m);
+        if(!criticality_kind(t)) continue;
         rel = mcr->el_count > 1;
         if(!*critm || rel > critm_rel) {
             *critm = m;
@@ -755,7 +772,9 @@ spec_envelope_members(struct walk_ctx *ctx, asn1p_expr_t *seq,
            || !go_member_class_field(ctx->asn, m))
             continue;
         t = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, m);
-        if(!t || go_member_class_field(ctx->asn, t)) continue;
+        if(!t || go_member_class_field(ctx->asn, t)
+           || !criticality_kind(t))
+            continue;
         if(*critm) { *critm = NULL; return; }
         *critm = m;
     }
@@ -998,7 +1017,9 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
          * ordinary too, and keeps its OPTIONAL) */
         if((!go_construct_is_classfield_ref(mem)
             || several_at
-            || (env_id && mem != env_id && mem != env_crit))
+            || (env_id && mem != env_id && mem != env_crit)
+            /* the id is outside: an OPTIONAL one stays a pointer */
+            || (!env_id && spec_member_refused_env(seq_terminal, mem)))
            && mem->expr_type != A1TC_EXTENSIBLE) {   /* also the inline one */
             const char *save_pgo = ctx->parent_go;
             const char *save_pcid = ctx->parent_cid;
@@ -1296,6 +1317,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
     char *id_field = NULL, *crit_field = NULL;  /* "&code" ... column names */
     char *id_tok = NULL, *crit_tok = NULL, *val_tok = NULL;
     char *id_gonm = NULL, *crit_gonm = NULL;
+    int crit_plain = 0;  /* converted as an ordinary member */
     int env_refused = 0;
     int cross = 0;   /* the id is a member of another struct */
     if(!no_rows && valmember) {
@@ -1305,6 +1327,19 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
          * this struct with the same name is not the id (X.682 10.10 a)) */
         if(id_mem && go_open_at_outer(valmember, 0)) id_mem = NULL;
         const char *what = NULL;
+        /* a value set field selects no single alternative (X.682 10.19 b):
+         * no id dispatch, as for an id of another struct */
+        const char *key_field =
+            id_mem ? go_member_class_field(ctx->asn, id_mem) : NULL;
+        for(size_t c = 0; key_field && !no_rows
+                          && c < ioc.ioct->row[0]->columns; c++) {
+            const asn1p_expr_t *f = ioc.ioct->row[0]->column[c].field;
+            if(f->expr_type == A1TC_CLASSFIELD_FTVSFS
+               && !strcmp(f->Identifier, key_field)) {
+                id_mem = NULL;
+                break;
+            }
+        }
         if(!id_mem) {
             /* an inline SEQUENCE, SET or group whose open type names an
              * id of another struct: no id dispatch in this struct (the id
@@ -1342,6 +1377,13 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                 crit_field = strdup(go_member_class_field(ctx->asn, crit_mem));
                 crit_tok = go_mk_member(crit_mem);
                 crit_gonm = go_cid_to_go_name(GO_MKID(crit_mem));
+                /* the criticality slot is that of an enumeration: a number
+                 * or a BOOLEAN keeps its own width and type */
+                asn1p_expr_t *ct_ = asn1f_find_terminal_type_ex(
+                    ctx->asn, ctx->ns, crit_mem);
+                crit_plain = ct_
+                             && (ct_->expr_type == ASN_BASIC_BOOLEAN
+                                 || ct_->expr_type == ASN_BASIC_INTEGER);
             }
         }
     }
@@ -1408,14 +1450,26 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
             const char *row_id_member = id_tok;
             char *id_gov = NULL;   /* Go name of the id column's declared type */
             char *crit_gov = NULL; /* ... of &criticality; NULL = no column */
+            char crit_lit[32] = ""; /* its value, if no enumerand */
+            int crit_unset = 0;     /* no Go literal: left to the caller */
             int unknown_col = 0;
             int id_literal = 0;    /* the id cell is a bare INTEGER literal */
+            /* the object has no setting for the key field, which is
+             * OPTIONAL (X.681 13.1): no key value selects it, so it has
+             * no dispatch row (X.682 10.19) */
+            int key_absent = 0;
             /* scan every column EXCEPT the value column — procedure-dispatch rows place
              * &procedureCode/&criticality AFTER the &InitiatingMessage col */
             for(size_t oc = 0; oc < ioc.ioct->row[r]->columns; oc++) {
                 if((ssize_t)oc == col) continue;
                 struct asn1p_ioc_cell_s *ocell =
                     &ioc.ioct->row[r]->column[oc];
+                if(!cross && ocell->field && ocell->field->Identifier
+                   && !ocell->value
+                   && strcmp(ocell->field->Identifier, id_field) == 0)
+                    /* a set none of whose objects has the key is
+                     * refused below: it has no dispatch row at all */
+                    key_absent = ioc_key_given(ioc.ioct, oc);
                 if(!ocell->field || !ocell->field->Identifier
                    || !ocell->value || !ocell->value->Identifier)
                     continue;
@@ -1509,6 +1563,11 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                     if(v) row_crit = (int64_t)v->value.v_integer;
                     free(crit_gov);
                     crit_gov = column_governing_go(ctx, ocell->field);
+                    /* the second value field need not be ENUMERATED */
+                    if(v) crit_unset = !column_literal(ctx, ocell->field, v,
+                                                       crit_lit,
+                                                       sizeof crit_lit,
+                                                       &row_crit);
                 }
                 /* any other column (&presence, the sibling message columns
                  * of a procedure-dispatch class, a class field no member
@@ -1560,7 +1619,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                         x_go, ctx->module ? ctx->module : "?");
                 ctx->bag->failed = 1;
             }
-            if(!cross && (unknown_col || !row_id_set)) {
+            if(!cross && (unknown_col || (!row_id_set && !key_absent))) {
                 fprintf(stderr,
                         "asn1cgo: IOC dispatch row of %s (module %s) has an "
                         "unrecognized object-class shape%s — refusing to "
@@ -1576,15 +1635,18 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
               asn1p_expr_t alt_row_tmp = *cell->value;
               alt_row_tmp.Identifier = alt_id;
               char *alt_tok = go_mk_suffix(&alt_row_tmp);
-              if(!row_id_unheld(ctx, id_mem, row_id)) {
+              if(!key_absent && !row_id_unheld(ctx, id_mem, row_id)) {
+              if(crit_unset) { free(crit_gov); crit_gov = NULL; }
               go_conv_record_ioc_row(x_cid, row_id_member, row_id, row_crit,
                                      present_val, alt_tok, amsg, is_env,
                                      id_gov ? id_gov : "", crit_gov,
-                                     id_literal, id_gonm, crit_tok,
-                                     crit_gonm, val_tok,
+                                     id_literal, id_gonm,
+                                     crit_plain ? NULL : crit_tok,
+                                     crit_unset ? NULL : crit_gonm, val_tok,
                                      (valmember->marker.flags & EM_OMITABLE)
                                          == EM_OMITABLE, row_id_pred);
               record_id_type(ctx, id_mem);
+              if(crit_lit[0]) go_conv_record_ioc_crit_lit(crit_lit);
               }
               free(alt_tok); }   /* record copies (go_cstrdup) — owned transcient */
             free(id_gov);
@@ -1799,6 +1861,13 @@ alt_done:
         free(inl_go); free(inl_cid);
         free(altgo);
         free(altcid);
+    }
+    /* no object, or none which gives a type: no dispatch, so the generic
+     * conversion, which needs the C name <cid>__<member> of the union */
+    if(valmember && !cross && !env_refused && !go_conv_ioc_has(x_cid)) {
+        char *vt_ = go_mk_member(valmember);
+        go_conv_record_cross(x_cid, vt_);
+        free(vt_);
     }
     free(id_field); free(crit_field); free(id_tok); free(crit_tok);
     free(val_tok); free(id_gonm); free(crit_gonm);
@@ -2365,6 +2434,44 @@ column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field) {
     return go_type_go(t);
 }
 
+/* The Go literal of value v of an INTEGER or BOOLEAN column, "" for an
+ * ENUMERATED one (its constant is named). False when there is none. *num is
+ * the value as a number. */
+static int
+column_literal(struct walk_ctx *ctx, asn1p_expr_t *field,
+               const asn1p_value_t *v, char *buf, size_t size, int64_t *num) {
+    asn1p_expr_t *ch = TQ_FIRST(&field->members);
+    asn1p_expr_t *t = ch;
+    const char *under;
+    buf[0] = '\0';
+    if(ch && (ch->expr_type == A1TC_REFERENCE || ch->meta_type == AMT_TYPEREF)) {
+        t = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, ch);
+        if(!t) t = ch;
+    }
+    if(!t) return 0;
+    if(t->expr_type == ASN_BASIC_ENUMERATED) return 1;
+    if(t->expr_type == ASN_BASIC_BOOLEAN
+       && (v->type == ATV_TRUE || v->type == ATV_FALSE)) {
+        *num = v->type == ATV_TRUE;
+        snprintf(buf, size, "%s", *num ? "true" : "false");
+        return 1;
+    }
+    if(t->expr_type != ASN_BASIC_INTEGER || v->type != ATV_INTEGER) return 0;
+    under = go_types_leaf_underlying(go_classify_leaf(ctx, t, ""));
+    if(!under) return 0;
+    if(strcmp(under, "int64") == 0) {
+        if(v->value.v_integer < INT64_MIN || v->value.v_integer > INT64_MAX)
+            return 0;
+    } else if(strcmp(under, "uint64") == 0) {
+        if(v->value.v_integer < 0 || v->value.v_integer > UINT64_MAX)
+            return 0;
+    } else {
+        return 0;
+    }
+    snprintf(buf, size, "%s", asn1p_itoa(v->value.v_integer));
+    return 1;
+}
+
 /* Is an IOC column's declared type an inline (unnamed) type, e.g.
  * `&id INTEGER (0..255)`? Its Go type is a bare leaf (int64) and a value
  * assignment governed by it emits no Go const, so every id of such a
@@ -2419,6 +2526,14 @@ cell_id_is_named_number(asn1p_expr_t *cv, const asn1p_value_t *v,
            && m->value->value.v_integer == v->value.v_integer)
             return 1;
     }
+    return 0;
+}
+
+/* Some object of the table has a setting in this column */
+static int
+ioc_key_given(const asn1p_ioc_table_t *t, size_t col) {
+    for(size_t r = 0; r < t->rows; r++)
+        if(col < t->row[r]->columns && t->row[r]->column[col].value) return 1;
     return 0;
 }
 

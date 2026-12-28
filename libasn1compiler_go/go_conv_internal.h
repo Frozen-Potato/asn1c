@@ -93,6 +93,8 @@ typedef struct {
                           * declared type; "" = unresolvable) */
     char *crit_gov;      /* governing Go type of the criticality column, or
                           * NULL when the class declares no &criticality */
+    char *crit_lit;      /* the row's value as a Go literal, for a column with
+                          * no enumerand to name (INTEGER, BOOLEAN) */
     int id_literal;      /* 1 = the id cell was an INTEGER literal (no value
                           * assignment to reference; the ctor body carries a
                           * typed conversion and the name suffix Id<decimal>) */

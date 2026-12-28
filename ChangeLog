@@ -670,6 +670,93 @@
     * Fixed: Go: an OPTIONAL value field, or one without a table constraint,
       beside an open type and its identifier was taken for the criticality and
       the module refused (KNOWN-ISSUES row 884).
+    * Fixed: C: a tagged defined type of an open type (T ::= [7] CL.&T ({S}))
+      writes its tags also for a value which the program filled, and an
+      IMPLICIT tag over it can be encoded and decoded (X.680 31.2.7 c;
+      KNOWN-ISSUES rows 890 and 891). The raw value of a received one holds
+      the TLV inside the tags, see UPGRADING. Test: check-2430.
+    * Fixed: C and Go: a component relation which refers to a value set field
+      (X.682 10.19 b) compiles; such modules were refused (KNOWN-ISSUES row
+      895). Tests: check-2431, run-e2e 2431-vset.
+    * Changed: C and Go: the values of a value set field are checked for the
+      selected rows also with bounds beyond 32 bits, for further component
+      relations and where several components select (X.682 10.19, 10.20;
+      part of KNOWN-ISSUES row 894). Values which were accepted are refused
+      now, with an extensible object set only where a value of a UNIQUE field
+      is found in it (X.681 E.2). Tests: check-2431, check-2432.
+    * Changed: C and Go: in an extensible object set a value of a UNIQUE field
+      which is in the set is permitted only with the values of its object
+      (X.681 12.9, E.2; KNOWN-ISSUES row 901). Random filling draws a value
+      set field which a relation refers to from the objects. Test:
+      check-2433, run-e2e 2433-own.
+    * Fixed: C: a crash on a valid message where an object of the set has no
+      value for the field which a component relation refers to (X.681 13.1,
+      X.682 10.19; KNOWN-ISSUES row 902). Tests: check-2434, run-e2e
+      2434-nokey.
+    * Fixed: asn1c looped without an error on an object which does not match
+      the WITH SYNTAX of its class; one message now names the object, the
+      line, what was expected and what was found. A valid object which uses
+      only the outer part of nested optional groups was refused. A DEFAULT
+      object which does not match is now refused (X.681 9.11, 11.6; KNOWN-ISSUES
+      row 904). Test: check-2435.
+    * Fixed: Go: an open type whose key is an OPTIONAL field which some object
+      lacks was refused; no key value selects that object (X.682 10.19;
+      KNOWN-ISSUES row 903). Test: run-e2e 2435-keyless.
+    * Fixed: asn1fix: the body of a parameterized object may use a type, value
+      set, class or object set parameter (`TYPE Ty`, `TYPE INTEGER (Vs)`,
+      `({Set})`, `C.&id`), the field of an object (`TYPE o.&T`, also without
+      parameters) and names of objects of its own module; a parameterized
+      object set may use a parameterized object `pn{n}` (X.683 9.2, 9.7,
+      KNOWN-ISSUES rows 645, 860 to 863 and 868). These modules were refused.
+      Test: check-2440.
+    * Changed: asn1fix: where the module of a parameterized object has a type
+      of the name of a type dummy, the body means the actual parameter
+      (X.683 8.4), not that type. ENCODINGS CHANGE for such a module.
+    * Fixed: asn1fix: the body of a parameterized object or object set may
+      use what its module does not export (row 907), may name a
+      parameterized object inside an object in braces (row 905), and may
+      have a dummy reference spelled as a word of WITH SYNTAX (row 906).
+      These modules were refused. Test: check-2441.
+    * Fixed: asn1fix: a name in the constraint of a contained subtype
+      ("INTEGER (T)", T imported) and a value set name in the body of a
+      parameterized object, object set or value set mean what they mean in
+      their own module (X.680 13.19, KNOWN-ISSUES row 911), not in the module
+      which uses them. ENCODINGS CHANGE where both modules have the name.
+      Test: check-2442.
+    * Fixed: asn1fix: an object set written in place in a table constraint may
+      start with an object, or be one object, "({a | b})", "({a})" (X.682
+      10.3, row 912). These modules were refused. Test: check-2442.
+    * Fixed: Go: a second value field beside the identifier of an open type
+      which is not ENUMERATED (INTEGER, BOOLEAN, a character string) no longer
+      makes the module refused, and a second INTEGER member is no longer cut to
+      32 bits on decoding (KNOWN-ISSUES row 899); an object set without objects
+      or types no longer gives C glue which does not compile (row 887); an
+      OPTIONAL value field in a SEQUENCE whose open type is selected from
+      outside of it is a pointer (row 888). Test: run-e2e 2450-value-fields.
+    * Changed: C: the macro of a value which the asn_int_t or asn_uint_t of
+      its type does not hold is the string of its digits, with a warning,
+      instead of a cast which changed the value or did not compile
+      (KNOWN-ISSUES rows 94 and 705). Test: check-2451.
+    * Fixed: asn1fix: names in the inner constraint of a component of the type
+      REAL are resolved; an undefined one is refused (X.680 51.2,
+      KNOWN-ISSUES row 854). Test: check-2452, check-2452.sh.
+    * Fixed: asn1fix: "({ {1,2,3} })" of a type which is no class field is a
+      value of the type, not an object set (X.680 26.3, KNOWN-ISSUES row 696).
+      Test: check-2453.sh.
+    * Fixed: asn1p: comments between the numbers of a Tuple or Quadruple
+      (X.680 12.6.1, 41.8, KNOWN-ISSUES row 719). Test: check-2454.sh.
+    * Fixed: asn1fix: names of values in the constraint of the mantissa, base
+      or exponent of REAL are resolved and checked (KNOWN-ISSUES rows 854 and
+      940). Test: check-2452.
+    * Changed: C: asn_constant.h writes a value of INTEGER beyond 64 bits as
+      the string of its digits, with a warning without -fwide-types
+      (KNOWN-ISSUES row 705). Test: check-2451.
+    * Changed: asn1c warns that single values of SEQUENCE OF, SET OF,
+      SEQUENCE, SET and CHOICE types in constraints are not checked
+      (KNOWN-ISSUES row 918). Test: check-2453.sh.
+    * Fixed: asn1fix, asn1c: memory which was freed is no longer written after
+      a parameterized value took the place of its reference, and no offset is
+      added to a null pointer (static and dynamic analysis).
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

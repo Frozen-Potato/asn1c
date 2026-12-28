@@ -4018,6 +4018,33 @@ SEQUENCE__outer_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_member_t *elm,
 }
 
 /*
+ * Make value the value of the row which sel selects. Where value_sptr is no
+ * cell of the column (value_cmp looks for the selected rows itself), try each
+ * cell of it. Returns 0 if it is done.
+ */
+static int
+SEQUENCE__set_selected(const asn_TYPE_descriptor_t *td, void *value,
+                       const asn_ioc_key_t *key,
+                       asn_type_selector_result_t sel) {
+    size_t rows, row, first;
+
+    if(!asn_random_fill_cell(td, value, key, sel.value_sptr)) return 0;
+    if(!sel.value_cmp || !key || !key->set || !key->set->rows_count) return -1;
+    rows = key->set->rows_count;
+    first = asn_random_between(0, rows - 1);
+    for(row = 0; row < rows; row++) {
+        const asn_ioc_cell_t *cell =
+            &key->set->rows[(first + row) % rows * key->set->columns_count
+                            + key->column];
+        if(cell->value_sptr
+           && !asn_random_fill_cell(td, value, key, cell->value_sptr)
+           && !sel.value_cmp(sel.type_descriptor, value, sel.value_sptr))
+            return 0;
+    }
+    return -1;
+}
+
+/*
  * Fill a member typed by a value field with a component relation constraint
  * with the value of the row that the id selects. When no row is selected (an
  * extensible set, a row without a value in the column), no value is required
@@ -4051,15 +4078,23 @@ SEQUENCE__rel_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
     if(res.code == ARFILL_FAILED) return -1;
     if(res.code != ARFILL_OK) return 0;
     if(sel.type_descriptor && sel.value_sptr && *memb_ptr2) {
-        if(asn_random_fill_cell(elm->type, *memb_ptr2,
-                                asn_draw_key(elm->encoding_constraints.ioc_key),
-                                sel.value_sptr)) {
+        if(SEQUENCE__set_selected(elm->type, *memb_ptr2,
+                asn_draw_key(elm->encoding_constraints.ioc_key), sel)) {
             /* Not a value that can be set: a plain random value again */
             ASN_STRUCT_RESET(*elm->type, *memb_ptr2);
             res = SEQUENCE_random_fill_component(
                 ctx, elm, memb_ptr2, st, max_length,
                 SEQUENCE__fill_required(ctx, elm, max_length));
             if(res.code == ARFILL_FAILED) return -1;
+            /* One which the constraint refuses: not made, the ids are
+             * drawn again (as of a UNIQUE field which another object of
+             * the set has, X.681 12.9) */
+            if(res.code == ARFILL_OK && sel.value_cmp && *memb_ptr2
+               && sel.value_cmp(sel.type_descriptor, *memb_ptr2,
+                                sel.value_sptr)) {
+                SEQUENCE__open_clear(elm, st);
+                return 0;
+            }
         }
     }
     return 1;
@@ -4105,8 +4140,11 @@ SEQUENCE_rel_value_set(const asn_TYPE_descriptor_t *td, const void *holder,
     if(!selector) return 0;
     sel = selector(td, holder);
     if(sel.id_absent || sel.value_cmp == asn_no_permitted_value) return -1;
-    if(sel.value_sptr && value && key)
-        (void)asn_random_fill_cell(elm->type, value, key, sel.value_sptr);
+    if(sel.value_sptr && value && key
+       && SEQUENCE__set_selected(elm->type, value, key, sel)
+       && sel.value_cmp
+       && sel.value_cmp(sel.type_descriptor, value, sel.value_sptr))
+        return -1;    /* the random value is not permitted */
     return 0;
 }
 
@@ -4179,8 +4217,8 @@ SEQUENCE__fill_further_values(const asn_TYPE_descriptor_t *td, void *st) {
             if(!tc->selector || tc->allowed) continue;
             sel = tc->selector(td, st);
             if(sel.value_sptr)
-                (void)asn_random_fill_cell(elm->type, memb_ptr, tc->key,
-                                           sel.value_sptr);
+                (void)SEQUENCE__set_selected(elm->type, memb_ptr, tc->key,
+                                             sel);
         }
     }
 }

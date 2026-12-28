@@ -198,7 +198,7 @@ main(void) {
 	chk(&asn_DEF_VsUx, K(1,1) N("1"), 1);
 	chk(&asn_DEF_VsUx, K(9,9) N("3"), 1);
 	chk(&asn_DEF_VmUx, K(1,1) N("2"), 1);
-	chk(&asn_DEF_VmUx, K(1,1) N("3"), 1);
+	chk(&asn_DEF_VmUx, K(1,1) N("3"), 0);
 	chk(&asn_DEF_VmUx, K(2,2) N("2"), 0);
 	chk(&asn_DEF_VmUx, K(1,2) N("2"), 0);
 	chk(&asn_DEF_VmUx, K(9,9) N("2"), 1);

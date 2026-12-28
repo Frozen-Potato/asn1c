@@ -12,6 +12,38 @@ enum ftt_what {
 static asn1p_expr_t *asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what);
 static int asn1f_compatible_with_exports(arg_t *arg, asn1p_module_t *mod, const char *name);
 
+static int
+exports_name(const asn1p_module_t *mod, const char *name, size_t len) {
+	asn1p_xports_t *exports = TQ_FIRST(&(mod->exports));
+	asn1p_expr_t *item;
+
+	/* No EXPORTS section or EXPORTS ALL; */
+	if(exports == NULL) return 1;
+
+	TQ_FOR(item, &(exports->xp_members), next) {
+		if(strlen(item->Identifier) == len
+		   && !memcmp(item->Identifier, name, len))
+			return 1;
+	}
+	return 0;
+}
+
+int
+asn1f_body_name_unexported(asn1p_t *asn, const char *text) {
+	const char *dot = strchr(text, '.');
+	asn1p_module_t *mod;
+	size_t len = 0;
+
+	if(!dot) return 0;
+	while(isalnum((unsigned char)dot[1 + len]) || dot[1 + len] == '-') len++;
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		if(strlen(mod->ModuleName) == (size_t)(dot - text)
+		   && !memcmp(mod->ModuleName, text, dot - text))
+			return !exports_name(mod, dot + 1, len);
+	}
+	return 0;
+}
+
 
 /*
  * Lookup a child by its name.
@@ -302,6 +334,19 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
      * switch namespace to that module.
      */
     if(modulename) {
+        /*
+         * A mark left in place: a name written in the body of a template of
+         * that module, which may use what it does not export.
+         */
+        int body = 0;
+        if(!strncmp(modulename, ASN1F_BODY_TYPE, strlen(ASN1F_BODY_TYPE))) {
+            modulename += strlen(ASN1F_BODY_TYPE);
+            body = 1;
+        } else if(!strncmp(modulename, ASN1F_BODY_VALUE,
+                           strlen(ASN1F_BODY_VALUE))) {
+            modulename += strlen(ASN1F_BODY_VALUE);
+            body = 1;
+        }
         imports_from = asn1f_lookup_module(arg, modulename, 0);
         if(imports_from == NULL) {
             FATAL(
@@ -315,7 +360,8 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
          * Check that the EXPORTS section of this module contains
          * the symbol we care about, or it is EXPORTS ALL.
          */
-        if(asn1f_compatible_with_exports(arg, imports_from, identifier)) {
+        if(!body
+           && asn1f_compatible_with_exports(arg, imports_from, identifier)) {
             errno = EPERM;
             return NULL;
         }
@@ -659,22 +705,11 @@ asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what what) {
  */
 static int
 asn1f_compatible_with_exports(arg_t *arg, asn1p_module_t *mod, const char *name) {
-	asn1p_xports_t *exports;
-	asn1p_expr_t *item;
-
 	assert(mod);
 	assert(name);
 
-	exports = TQ_FIRST(&(mod->exports));
-	if(exports == NULL) {
-		/* No EXPORTS section or EXPORTS ALL; */
+	if(exports_name(mod, name, strlen(name)))
 		return 0;
-	}
-
-	TQ_FOR(item, &(exports->xp_members), next) {
-		if(strcmp(item->Identifier, name) == 0)
-			return 0;
-	}
 
 	/* Conditional debug */
 	if(!(arg->expr->_mark & TM_BROKEN)) {

@@ -203,7 +203,8 @@ typedef struct asn_type_selector_result_s {
     unsigned presence_index; /* Associated choice variant. */
     /* Selector of a value field (not an Open Type): the value the selected
      * row holds (asn_ioc_cell_t.value_sptr, of type_descriptor's type), the
-     * constraint check compares the member with it. 0 when not known. */
+     * constraint check compares the member with it. 0 when not known. With
+     * a value_cmp of its own, what that needs as its second value. */
     const void *value_sptr;
     /* Set by the selector when a component it needs to read, the referenced
      * id, is absent (an OPTIONAL id not present, the extension addition

@@ -2088,6 +2088,7 @@ static int _lex_time_word(const char *s);
 static asn1c_integer_t _lex_atoi(const char *ptr), _lex_digits(const char *ptr);
 static double          _lex_atod(const char *ptr);
 static int           _lex_numtok(int tok, int allow_dot), _lex_minus_zero(void), _lex_empty_bithex(void);
+static int           _lex_commented_tuple(void);
 int		asn1p_lexer_body_is_objects(void);	/* asn1p_lex_wrap.c */
 static int           ec_in_str, ec_in_dash, ec_in_blk;
 static void          _lex_ec_scan(const char *s, int len);
@@ -3529,7 +3530,13 @@ return TOK_VBracketRight;
 case 139:
 YY_RULE_SETUP
 #line 537 "asn1p_l.l"
-return asn1p_text[0];
+{
+		if(yytext[0] == '{') {
+			int rn = _lex_commented_tuple();
+			if(rn) return rn;
+		}
+		return yytext[0];
+	}
 	YY_BREAK
 case 140:
 /* rule 140 can match eol */
@@ -5033,6 +5040,51 @@ asn1p_lexer_body_is_objects(void) {
 	for(i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++)
 		if(!strcmp(word, reserved[i])) return 0;
 	return 1;
+}
+
+/*
+ * A Tuple or Quadruple (X.680 41.8) with comments between its items, which
+ * are white-space (12.6.1): the rules above match the forms without them.
+ * Called after "{". Returns 0 if this is no such notation with a comment.
+ */
+static int
+_lex_commented_tuple(void) {
+	int v[4], n = 0, p = 0, comment = 0, i, lines = 0;
+
+	for(;;) {
+		int q = _lex_skip_blank(p), c;
+		for(; p < q; p++)
+			if(LEX_AHEAD(p) == '-' || LEX_AHEAD(p) == '/')
+				comment = 1;
+		if(n == 4 || !LEX_ISDIGIT(LEX_AHEAD(p))) return 0;
+		for(v[n] = 0; LEX_ISDIGIT(c = LEX_AHEAD(p)); p++)
+			if(v[n] <= 1000)	/* saturates */
+				v[n] = v[n] * 10 + (c - '0');
+		n++;
+		q = _lex_skip_blank(p);
+		for(; p < q; p++)
+			if(LEX_AHEAD(p) == '-' || LEX_AHEAD(p) == '/')
+				comment = 1;
+		c = LEX_AHEAD(p);
+		p++;
+		if(c == '}') break;
+		if(c != ',') return 0;
+	}
+	if(!comment) return 0;
+	if(n == 2 && v[0] <= 7 && v[1] <= 15) {
+		asn1p_lval.a_int = (v[0] << 4) + v[1];
+	} else if(n == 4 && v[0] <= 127 && v[1] <= 255 && v[2] <= 255
+		  && v[3] <= 255) {
+		asn1p_lval.a_int = ((asn1c_integer_t)v[0] << 24)
+				   | (v[1] << 16) | (v[2] << 8) | v[3];
+	} else {
+		return 0;
+	}
+	for(i = 0; i < p; i++)
+		if(LEX_AHEAD(i) == '\n') lines++;
+	yyless(yyleng + p);
+	yylineno += lines;	/* yyless() counts only what it gives back */
+	return n == 2 ? TOK_tuple : TOK_quadruple;
 }
 
 /* A number token `tok` that a realnumber continues (1.5E0, 15e-1, -2e3). */

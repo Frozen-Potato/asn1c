@@ -1,0 +1,67 @@
+
+-- 2431, for Go: the same module as the C test.
+
+-- A component relation which refers to a value set field (X.682 10.19 b): a
+-- row is selected if the value of the referenced component is one of the
+-- values of its value set; the constraint then applies to the selected rows
+-- (10.20). Closed and extensible object sets, with an identifier which is
+-- UNIQUE and one which is not (X.681 12.9, E.2).
+
+M2431 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CU ::= CLASS { &id INTEGER UNIQUE, &Set INTEGER, &n INTEGER OPTIONAL,
+	&Vs INTEGER OPTIONAL, &T }
+	WITH SYNTAX { ID &id VSET &Set [N &n] [OUT &Vs] TYPE &T }
+CN ::= CLASS { &id INTEGER, &Set INTEGER, &n INTEGER OPTIONAL,
+	&Vs INTEGER OPTIONAL, &T }
+	WITH SYNTAX { ID &id VSET &Set [N &n] [OUT &Vs] TYPE &T }
+
+SUc CU ::= { {ID 1 VSET {1|2} N 7 OUT {10|11} TYPE BOOLEAN} | {ID 2 VSET {2|3..5} N 8 OUT {20..22} TYPE NULL} | {ID 3 VSET {9} TYPE INTEGER} }
+YUc ::= SEQUENCE { x CU.&Set ({SUc}), y CU.&id ({SUc}{@x}) }
+FUc ::= SEQUENCE { x CU.&Set ({SUc}), n CU.&n ({SUc}{@x}) }
+ZUc ::= SEQUENCE { x CU.&Set ({SUc}), z CU.&Vs ({SUc}{@x}) }
+TUc ::= SEQUENCE { x CU.&Set ({SUc}), v CU.&T ({SUc}{@x}) }
+MUc ::= SEQUENCE { x CU.&Set ({SUc}), k CU.&id ({SUc}), z CU.&Vs ({SUc}{@x,@k}) }
+WUc ::= SEQUENCE { x CU.&Set ({SUc}), k CU.&id ({SUc}), n CU.&n ({SUc}{@x,@k}) }
+KUc ::= SEQUENCE { x CU.&Set ({SUc}), k CU.&id ({SUc}), v CU.&T ({SUc}{@x,@k}) }
+LUc ::= SEQUENCE { x CU.&Set ({SUc}), l SEQUENCE OF CU.&n ({SUc}{@x}),
+	c CHOICE { n CU.&n ({SUc}{@x}), z CU.&Vs ({SUc}{@x}) } }
+OUc ::= SEQUENCE { x CU.&Set ({SUc}) OPTIONAL, y CU.&id ({SUc}{@x}) OPTIONAL }
+
+SUx CU ::= { {ID 1 VSET {1|2} N 7 OUT {10|11} TYPE BOOLEAN} | {ID 2 VSET {2|3..5} N 8 OUT {20..22} TYPE NULL} | {ID 3 VSET {9} TYPE INTEGER}, ... }
+YUx ::= SEQUENCE { x CU.&Set ({SUx}), y CU.&id ({SUx}{@x}) }
+FUx ::= SEQUENCE { x CU.&Set ({SUx}), n CU.&n ({SUx}{@x}) }
+ZUx ::= SEQUENCE { x CU.&Set ({SUx}), z CU.&Vs ({SUx}{@x}) }
+TUx ::= SEQUENCE { x CU.&Set ({SUx}), v CU.&T ({SUx}{@x}) }
+MUx ::= SEQUENCE { x CU.&Set ({SUx}), k CU.&id ({SUx}), z CU.&Vs ({SUx}{@x,@k}) }
+WUx ::= SEQUENCE { x CU.&Set ({SUx}), k CU.&id ({SUx}), n CU.&n ({SUx}{@x,@k}) }
+KUx ::= SEQUENCE { x CU.&Set ({SUx}), k CU.&id ({SUx}), v CU.&T ({SUx}{@x,@k}) }
+LUx ::= SEQUENCE { x CU.&Set ({SUx}), l SEQUENCE OF CU.&n ({SUx}{@x}),
+	c CHOICE { n CU.&n ({SUx}{@x}), z CU.&Vs ({SUx}{@x}) } }
+OUx ::= SEQUENCE { x CU.&Set ({SUx}) OPTIONAL, y CU.&id ({SUx}{@x}) OPTIONAL }
+
+SNc CN ::= { {ID 1 VSET {1|2} N 7 OUT {10|11} TYPE BOOLEAN} | {ID 2 VSET {2|3..5} N 8 OUT {20..22} TYPE NULL} | {ID 3 VSET {9} TYPE INTEGER} }
+YNc ::= SEQUENCE { x CN.&Set ({SNc}), y CN.&id ({SNc}{@x}) }
+FNc ::= SEQUENCE { x CN.&Set ({SNc}), n CN.&n ({SNc}{@x}) }
+ZNc ::= SEQUENCE { x CN.&Set ({SNc}), z CN.&Vs ({SNc}{@x}) }
+TNc ::= SEQUENCE { x CN.&Set ({SNc}), v CN.&T ({SNc}{@x}) }
+MNc ::= SEQUENCE { x CN.&Set ({SNc}), k CN.&id ({SNc}), z CN.&Vs ({SNc}{@x,@k}) }
+WNc ::= SEQUENCE { x CN.&Set ({SNc}), k CN.&id ({SNc}), n CN.&n ({SNc}{@x,@k}) }
+KNc ::= SEQUENCE { x CN.&Set ({SNc}), k CN.&id ({SNc}), v CN.&T ({SNc}{@x,@k}) }
+LNc ::= SEQUENCE { x CN.&Set ({SNc}), l SEQUENCE OF CN.&n ({SNc}{@x}),
+	c CHOICE { n CN.&n ({SNc}{@x}), z CN.&Vs ({SNc}{@x}) } }
+ONc ::= SEQUENCE { x CN.&Set ({SNc}) OPTIONAL, y CN.&id ({SNc}{@x}) OPTIONAL }
+
+SNx CN ::= { {ID 1 VSET {1|2} N 7 OUT {10|11} TYPE BOOLEAN} | {ID 2 VSET {2|3..5} N 8 OUT {20..22} TYPE NULL} | {ID 3 VSET {9} TYPE INTEGER}, ... }
+YNx ::= SEQUENCE { x CN.&Set ({SNx}), y CN.&id ({SNx}{@x}) }
+FNx ::= SEQUENCE { x CN.&Set ({SNx}), n CN.&n ({SNx}{@x}) }
+ZNx ::= SEQUENCE { x CN.&Set ({SNx}), z CN.&Vs ({SNx}{@x}) }
+TNx ::= SEQUENCE { x CN.&Set ({SNx}), v CN.&T ({SNx}{@x}) }
+MNx ::= SEQUENCE { x CN.&Set ({SNx}), k CN.&id ({SNx}), z CN.&Vs ({SNx}{@x,@k}) }
+WNx ::= SEQUENCE { x CN.&Set ({SNx}), k CN.&id ({SNx}), n CN.&n ({SNx}{@x,@k}) }
+KNx ::= SEQUENCE { x CN.&Set ({SNx}), k CN.&id ({SNx}), v CN.&T ({SNx}{@x,@k}) }
+LNx ::= SEQUENCE { x CN.&Set ({SNx}), l SEQUENCE OF CN.&n ({SNx}{@x}),
+	c CHOICE { n CN.&n ({SNx}{@x}), z CN.&Vs ({SNx}{@x}) } }
+ONx ::= SEQUENCE { x CN.&Set ({SNx}) OPTIONAL, y CN.&id ({SNx}{@x}) OPTIONAL }
+
+END

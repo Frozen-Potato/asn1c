@@ -1,0 +1,56 @@
+-- OK: Everything is fine
+
+-- Value references in unions in inner constraints (X.680 51.2, 51.8) are
+-- those of the module which writes them, and so are those of the mantissa,
+-- base and exponent of REAL (X.680 21.5).
+
+ModuleInnerValueReferences
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2452 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS W FROM ModuleInnerValueReferencesW;
+
+	z REAL ::= { mantissa 5, base 2, exponent -3 }
+	seven INTEGER ::= 7
+	bee IA5String ::= "b"
+	last E ::= third
+	oid OBJECT IDENTIFIER ::= { 1 2 3 }
+	E ::= ENUMERATED { first, second, third }
+
+	A ::= W (WITH COMPONENTS {
+		r (1.5 | z),
+		i (1 | seven),
+		s ("a" | bee),
+		e (first | last),
+		o ({ 1 2 } | oid)
+	})
+
+	two INTEGER ::= 2
+	R1 ::= REAL (WITH COMPONENTS { ..., mantissa (1..seven), base (10) })
+	S ::= SEQUENCE { r REAL }
+	R2 ::= S (WITH COMPONENTS {
+		r (WITH COMPONENTS { mantissa (1..seven), base (two) })
+	})
+
+END
+
+ModuleInnerValueReferencesW
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2452 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	z REAL ::= 4
+	seven INTEGER ::= 4
+
+	W ::= SEQUENCE {
+		r REAL,
+		i INTEGER,
+		s IA5String,
+		e ENUMERATED { first, second, third },
+		o OBJECT IDENTIFIER
+	}
+
+END

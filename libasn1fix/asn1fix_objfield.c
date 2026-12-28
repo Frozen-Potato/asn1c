@@ -32,8 +32,8 @@ object_part(const asn1p_ref_t *ref) {
 	return -1;
 }
 
-static int
-is_object_field_type(const asn1p_expr_t *expr) {
+int
+asn1f_is_object_field_type(const asn1p_expr_t *expr) {
 	return expr->meta_type == AMT_TYPEREF
 		&& expr->expr_type == A1TC_REFERENCE
 		&& object_part(expr->reference) >= 0
@@ -281,6 +281,26 @@ find_object(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *name,
 	return obj;
 }
 
+/*
+ * The module of the object named at *text: for "M.o" the module M, and *text
+ * is moved to "o"; else mod.  NULL when there is no module M.
+ */
+static asn1p_module_t *
+named_module(arg_t *arg, asn1p_module_t *mod, const char **text,
+		const char *end) {
+	const char *dot = memchr(*text, '.', end - *text);
+	char *name;
+
+	if(!dot || !isupper((unsigned char)**text)
+	   || !islower((unsigned char)dot[1]))
+		return mod;
+	name = strndup(*text, dot - *text);
+	mod = name ? asn1f_lookup_module(arg, name, NULL) : NULL;
+	free(name);
+	*text = dot + 1;
+	return mod;
+}
+
 /* The object given for the object field components[i] of user's reference. */
 static asn1p_expr_t *
 object_of_field(arg_t *arg, asn1p_expr_t *obj,
@@ -289,6 +309,7 @@ object_of_field(arg_t *arg, asn1p_expr_t *obj,
 	const char *text = cell->setting;
 	const char *end;
 	asn1p_expr_t *inner;
+	asn1p_module_t *mod;
 
 	/* the object's own row: never the joined texts of merged rows */
 	if(strchr(text, '\1')) goto unsupported;
@@ -313,14 +334,15 @@ object_of_field(arg_t *arg, asn1p_expr_t *obj,
 		return inner;	/* lives as long as the process */
 	}
 
-	if(islower((unsigned char)*text)) {
-		asn1p_ref_t *ref = asn1p_ref_new(obj->_lineno, obj->module);
+	mod = named_module(arg, obj->module, &text, end);
+	if(mod && islower((unsigned char)*text)) {
+		asn1p_ref_t *ref = asn1p_ref_new(obj->_lineno, mod);
 		char *name = strndup(text, end - text);
 		if(!ref || !name
 		   || asn1p_ref_add_component(ref, name, RLT_lowercase))
 			return NULL;
 		free(name);
-		inner = find_object(arg, obj->module, ref, user);
+		inner = find_object(arg, mod, ref, user);
 		asn1p_ref_free(ref);
 		return inner;
 	}
@@ -1767,7 +1789,7 @@ asn1f_resolve_object_field_of(const arg_t *arg, asn1p_module_t *mod,
 	arg_t other = *arg;
 	int ret;
 
-	if(!is_object_field_type(type)) return 0;
+	if(!asn1f_is_object_field_type(type)) return 0;
 	if(type->_mark & TM_RECURSION) {
 		FATAL("%s at line %d in %s: the type of the object's field is "
 			"given by itself",
@@ -1789,7 +1811,7 @@ static int
 resolve_one(arg_t *arg, asn1p_expr_t *user) {
 	int depth;
 
-	for(depth = 0; is_object_field_type(user); depth++) {
+	for(depth = 0; asn1f_is_object_field_type(user); depth++) {
 		asn1p_module_t *smod = NULL;
 		asn1p_expr_t *setting;
 		int named = 0;
@@ -1822,7 +1844,7 @@ asn1f_fix_object_field_type(arg_t *arg) {
 	int ret = 0;
 
 	if(expand_value_sets(arg)) return -1;
-	if(is_object_field_type(expr)) {
+	if(asn1f_is_object_field_type(expr)) {
 		ret = asn1f_resolve_object_field_of(arg, arg->mod, expr);
 		/* a copy brought members of its own along */
 		arg->expr = expr;

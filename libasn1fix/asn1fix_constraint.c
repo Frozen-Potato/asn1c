@@ -759,6 +759,93 @@ constraint_pullup(arg_t *arg) {
 	return 0;
 }
 
+/*
+ * Inside WITH COMPONENTS of EXTERNAL, EMBEDDED PDV or CHARACTER STRING, where
+ * the runtime checks the identification a predefined type fixes.
+ */
+static int in_assoc_type;
+
+/* The first single value of a constraint, not of its SIZE or components */
+static const asn1p_constraint_t *
+single_value_of(const asn1p_constraint_t *ct) {
+	const asn1p_constraint_t *found = NULL;
+	unsigned int i;
+
+	if(!ct || ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
+	   || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS
+	   || ct->type == ACT_CA_CRC)
+		return NULL;
+	if(ct->type == ACT_EL_VALUE) return ct;
+	for(i = 0; !found && i < ct->el_count; i++)
+		found = single_value_of(ct->elements[i]);
+	return found;
+}
+
+/*
+ * The generated code checks no single value of a constructed type (X.680
+ * 51.2): say so, once for each type or member which has such a constraint.
+ */
+void
+asn1f_warn_single_values(arg_t *arg, const asn1p_constraint_t *ct,
+			 asn1p_expr_type_e etype) {
+	static struct warned {
+		const asn1p_module_t *mod;
+		int line;
+		struct warned *next;
+	} *list;
+	const asn1p_constraint_t *value;
+	struct warned *w;
+
+	switch(etype) {
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SEQUENCE_OF:
+	case ASN_CONSTR_SET:
+	case ASN_CONSTR_SET_OF:
+	case ASN_CONSTR_CHOICE:
+		break;
+	default:
+		return;
+	}
+	if(in_assoc_type) return;
+	value = single_value_of(ct);
+	if(!value) return;
+	for(w = list; w; w = w->next)
+		if(w->mod == arg->mod && w->line == arg->expr->_lineno) return;
+	w = malloc(sizeof(*w));
+	if(!w) return;
+	w->mod = arg->mod;
+	w->line = arg->expr->_lineno;
+	w->next = list;
+	list = w;
+	WARNING("%s at line %d: the generated code does not check the single "
+		"values of this %s constraint at line %d (X.680 51.2)",
+		arg->expr->Identifier ? arg->expr->Identifier : "A component",
+		arg->expr->_lineno, ASN_EXPR_TYPE2STR(etype), value->_lineno);
+}
+
+/*
+ * The names of values in the constraint of the mantissa, base or exponent of
+ * REAL, the components of its associated type (X.680 21.5).
+ */
+static int
+resolve_real_component(arg_t *arg, asn1p_constraint_t *ct) {
+	asn1p_value_t **v[3];
+	unsigned int i;
+	int rvalue = 0;
+
+	v[0] = &ct->value;
+	v[1] = &ct->range_start;
+	v[2] = &ct->range_stop;
+	for(i = 0; i < 3; i++) {
+		if(*v[i] && (*v[i])->type == ATV_REFERENCED
+		   && constraint_value_resolve(arg, v[i], ACT_EL_RANGE))
+			rvalue = -1;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		if(resolve_real_component(arg, ct->elements[i])) rvalue = -1;
+	return rvalue;
+}
+
 int
 asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e etype, enum asn1p_constraint_type_e effective_type) {
 	enum asn1p_constraint_type_e real_constraint_type;
@@ -790,6 +877,17 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 		break;
 	case ACT_CT_WCOMP:
 	case ACT_CT_WCOMPS:
+		if(etype == ASN_BASIC_REAL) {
+			/* not the name of the component, its constraint */
+			for(el = 0; el < ct->el_count; el++) {
+				unsigned int i;
+				for(i = 0; i < ct->elements[el]->el_count; i++)
+					if(resolve_real_component(arg,
+						   ct->elements[el]->elements[i]))
+						rvalue = -1;
+			}
+		}
+		return rvalue;
 	case ACT_CA_CRC:
 		return 0;
 	default:
@@ -1176,7 +1274,15 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
         tmparg = *arg;
         tmparg.expr = rtype;
         tmparg.mod = rtype->module;
+        /* the names of its constraint are those of its module, not of the
+         * module which refers to it */
+        if(tmparg.mod != arg->mod)
+            tmparg.ns = asn1_namespace_new_from_module(tmparg.mod, 1);
         ret = asn1constraint_pullup(&tmparg);
+        if(tmparg.ns != arg->ns) {
+            asn1_namespace_free(tmparg.ns);
+            tmparg.ns = arg->ns;
+        }
         if(ret) return ret;
         ret = contained_type_check(arg, ct, rtype, etype, effective);
         if(ret) return ret;
@@ -1356,8 +1462,10 @@ constraint_object_resolve(arg_t *arg, asn1p_value_t *value) {
 	tmp_expr.value = value;
 	arg->expr = &tmp_expr;
 
+	int mismatches = asn1f_mismatches;
 	if (asn1f_check_class_object(arg)) {
 		arg->expr = saved_expr;
+		if (mismatches == asn1f_mismatches)
 		FATAL("Parsing ObjectSet %s failed at %d", arg->expr->Identifier,
 				arg->expr->_lineno);
 		return -1;
@@ -1688,6 +1796,21 @@ inner_enter(arg_t *carg, const arg_t *arg, asn1p_expr_t *comp) {
 	carg->ns = asn1_namespace_new_from_module(carg->mod, 1);
 }
 
+/* Does the constraint name a value, and no type (contained subtype)? */
+static int
+names_values_only(const asn1p_constraint_t *ct, int *named) {
+	unsigned int i;
+
+	if(ct->type == ACT_EL_TYPE) return 0;
+	if((ct->value && ct->value->type == ATV_REFERENCED)
+	   || (ct->range_start && ct->range_start->type == ATV_REFERENCED)
+	   || (ct->range_stop && ct->range_stop->type == ATV_REFERENCED))
+		*named = 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(!names_values_only(ct->elements[i], named)) return 0;
+	return 1;
+}
+
 /*
  * Resolve and validate the constraint `child` of the inner type `comp`.
  */
@@ -1704,9 +1827,11 @@ inner_child_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	   || (cterm->expr_type & ASN_CLASSFIELD_MASK)
 	   || cterm->lhs_params)
 		return 0;	/* The type is not known here: not judged */
-	if(inner_is_skipped_type(cterm->expr_type))
-		return 0;
-
+	/* Of a REAL only named values are looked up (X.680 51.2) */
+	if(inner_is_skipped_type(cterm->expr_type)) {
+		int named = 0;
+		if(!names_values_only(child, &named) || !named) return 0;
+	}
 	carg->expr = comp;
 	if(cterm->expr_type == ASN_BASIC_BIT_STRING && TQ_FIRST(&cterm->members)
 	   && asn1constraint_check_named_bit_contents(carg, child))
@@ -1720,6 +1845,7 @@ inner_child_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	ret = asn1constraint_resolve(carg, child, cterm->expr_type, 0);
 	RET2RVAL(ret, rvalue);
 	if(rvalue) return rvalue;
+	if(report) asn1f_warn_single_values(carg, child, cterm->expr_type);
 
 	/* The notations of the values of a time type (X.680 38, 51.11, 51.12) */
 	if(report && asn1f_time_kind(cterm->expr_type) >= 0
@@ -1901,9 +2027,11 @@ inner_walk(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 			 */
 			asn1p_constraint_t *copy = asn1p_constraint_clone(ct);
 			assert(copy);
+			in_assoc_type++;
 			ret = inner_apply(arg, comp,
 					  assoc_terminal(arg, terminal),
 					  copy, report);
+			in_assoc_type--;
 			asn1p_constraint_free(copy);
 			return ret;
 		}

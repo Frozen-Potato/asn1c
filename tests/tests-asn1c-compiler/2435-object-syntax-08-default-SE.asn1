@@ -1,0 +1,21 @@
+
+-- SE: an object which does not match the syntax of its class: the DEFAULT object of an object field
+
+ModuleObjectSyntax
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2435 8 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C1 ::= CLASS {
+	&id INTEGER UNIQUE,
+	&b  INTEGER OPTIONAL,
+	&c  INTEGER OPTIONAL,
+	&T  OPTIONAL
+} WITH SYNTAX { ID &id [B &b C &c] TYPE &T }
+
+D1 ::= CLASS { &o C1 DEFAULT {ID 1 T BOOLEAN}, &k INTEGER
+} WITH SYNTAX { [OBJ &o] KEY &k }
+X D1 ::= { {KEY 2} }
+A ::= SEQUENCE { k D1.&k ({X}) }
+END

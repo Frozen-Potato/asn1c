@@ -1,0 +1,106 @@
+-- 2434, for Go: the value and value set fields of the C test (no open type:
+-- KNOWN-ISSUES row 903).
+
+M2434 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Color ::= ENUMERATED { red, green, blue }
+Wide ::= INTEGER (0..18446744073709551615)
+
+CL ::= CLASS { &id INTEGER UNIQUE, &b INTEGER OPTIONAL, &e Color OPTIONAL,
+	&s IA5String OPTIONAL, &o OBJECT IDENTIFIER OPTIONAL, &w Wide OPTIONAL,
+	&t UTCTime OPTIONAL, &n INTEGER OPTIONAL, &Z INTEGER OPTIONAL, &T }
+	WITH SYNTAX { ID &id [B &b] [E &e] [S &s] [O &o] [W &w] [U &t] [N &n] [Z &Z] TYPE &T }
+
+Sc CL ::= {
+	{ID 1 N 1 TYPE BOOLEAN} |
+	{ID 2 B 20 E green S "two" O {1 2 2} W 18000000000000000000 U "250101000000Z" N 2 Z {20..29} TYPE NULL} |
+	{ID 3 N 3 Z {30..39} TYPE BOOLEAN} |
+	{ID 4 B 40 E blue S "four" O {1 2 4} W 44 U "260101000000Z" N 4 Z {40..49} TYPE INTEGER} |
+	{ID 5 N 5 TYPE BOOLEAN} }
+Sx CL ::= {
+	{ID 1 N 1 TYPE BOOLEAN} |
+	{ID 2 B 20 E green S "two" O {1 2 2} W 18000000000000000000 U "250101000000Z" N 2 Z {20..29} TYPE NULL} |
+	{ID 3 N 3 Z {30..39} TYPE BOOLEAN} |
+	{ID 4 B 40 E blue S "four" O {1 2 4} W 44 U "260101000000Z" N 4 Z {40..49} TYPE INTEGER} |
+	{ID 5 N 5 TYPE BOOLEAN}, ... }
+Dc CL ::= {
+	{ID 1 N 1 Z {10..19} TYPE BOOLEAN} |
+	{ID 2 B 20 E green S "two" O {1 2 2} W 18000000000000000000 U "250101000000Z" N 2 Z {20..29} TYPE NULL} |
+	{ID 4 B 40 E blue S "four" O {1 2 4} W 44 U "260101000000Z" N 4 Z {40..49} TYPE INTEGER} |
+	{ID 5 N 5 TYPE OCTET STRING} }
+Dx CL ::= {
+	{ID 1 N 1 Z {10..19} TYPE BOOLEAN} |
+	{ID 2 B 20 E green S "two" O {1 2 2} W 18000000000000000000 U "250101000000Z" N 2 Z {20..29} TYPE NULL} |
+	{ID 4 B 40 E blue S "four" O {1 2 4} W 44 U "260101000000Z" N 4 Z {40..49} TYPE INTEGER} |
+	{ID 5 N 5 TYPE OCTET STRING}, ... }
+Ec CL ::= {
+	{ID 1 N 1 TYPE BOOLEAN} |
+	{ID 2 N 2 TYPE NULL} }
+Ex CL ::= {
+	{ID 1 N 1 TYPE BOOLEAN} |
+	{ID 2 N 2 TYPE NULL}, ... }
+
+NScB ::= SEQUENCE { b CL.&b ({Sc}), n CL.&n ({Sc}{@b}) }
+IScB ::= SEQUENCE { b CL.&b ({Sc}), i CL.&id ({Sc}{@b}) }
+NScE ::= SEQUENCE { e CL.&e ({Sc}), n CL.&n ({Sc}{@e}) }
+IScE ::= SEQUENCE { e CL.&e ({Sc}), i CL.&id ({Sc}{@e}) }
+NScS ::= SEQUENCE { s CL.&s ({Sc}), n CL.&n ({Sc}{@s}) }
+IScS ::= SEQUENCE { s CL.&s ({Sc}), i CL.&id ({Sc}{@s}) }
+NScO ::= SEQUENCE { o CL.&o ({Sc}), n CL.&n ({Sc}{@o}) }
+IScO ::= SEQUENCE { o CL.&o ({Sc}), i CL.&id ({Sc}{@o}) }
+NScW ::= SEQUENCE { w CL.&w ({Sc}), n CL.&n ({Sc}{@w}) }
+IScW ::= SEQUENCE { w CL.&w ({Sc}), i CL.&id ({Sc}{@w}) }
+NScT ::= SEQUENCE { t CL.&t ({Sc}), n CL.&n ({Sc}{@t}) }
+IScT ::= SEQUENCE { t CL.&t ({Sc}), i CL.&id ({Sc}{@t}) }
+ZSc ::= SEQUENCE { b CL.&b ({Sc}), z CL.&Z ({Sc}{@b}) }
+JSc ::= SEQUENCE { b CL.&b ({Sc}), e CL.&e ({Sc}), n CL.&n ({Sc}{@b})({Sc}{@e}) }
+MSc ::= SEQUENCE { b CL.&b ({Sc}), e CL.&e ({Sc}), n CL.&n ({Sc}{@b,@e}) }
+NSxB ::= SEQUENCE { b CL.&b ({Sx}), n CL.&n ({Sx}{@b}) }
+ISxB ::= SEQUENCE { b CL.&b ({Sx}), i CL.&id ({Sx}{@b}) }
+NSxE ::= SEQUENCE { e CL.&e ({Sx}), n CL.&n ({Sx}{@e}) }
+ISxE ::= SEQUENCE { e CL.&e ({Sx}), i CL.&id ({Sx}{@e}) }
+NSxS ::= SEQUENCE { s CL.&s ({Sx}), n CL.&n ({Sx}{@s}) }
+ISxS ::= SEQUENCE { s CL.&s ({Sx}), i CL.&id ({Sx}{@s}) }
+NSxO ::= SEQUENCE { o CL.&o ({Sx}), n CL.&n ({Sx}{@o}) }
+ISxO ::= SEQUENCE { o CL.&o ({Sx}), i CL.&id ({Sx}{@o}) }
+NSxW ::= SEQUENCE { w CL.&w ({Sx}), n CL.&n ({Sx}{@w}) }
+ISxW ::= SEQUENCE { w CL.&w ({Sx}), i CL.&id ({Sx}{@w}) }
+NSxT ::= SEQUENCE { t CL.&t ({Sx}), n CL.&n ({Sx}{@t}) }
+ISxT ::= SEQUENCE { t CL.&t ({Sx}), i CL.&id ({Sx}{@t}) }
+ZSx ::= SEQUENCE { b CL.&b ({Sx}), z CL.&Z ({Sx}{@b}) }
+JSx ::= SEQUENCE { b CL.&b ({Sx}), e CL.&e ({Sx}), n CL.&n ({Sx}{@b})({Sx}{@e}) }
+MSx ::= SEQUENCE { b CL.&b ({Sx}), e CL.&e ({Sx}), n CL.&n ({Sx}{@b,@e}) }
+NDcB ::= SEQUENCE { b CL.&b ({Dc}), n CL.&n ({Dc}{@b}) }
+IDcB ::= SEQUENCE { b CL.&b ({Dc}), i CL.&id ({Dc}{@b}) }
+NDcE ::= SEQUENCE { e CL.&e ({Dc}), n CL.&n ({Dc}{@e}) }
+IDcE ::= SEQUENCE { e CL.&e ({Dc}), i CL.&id ({Dc}{@e}) }
+NDcS ::= SEQUENCE { s CL.&s ({Dc}), n CL.&n ({Dc}{@s}) }
+IDcS ::= SEQUENCE { s CL.&s ({Dc}), i CL.&id ({Dc}{@s}) }
+NDcO ::= SEQUENCE { o CL.&o ({Dc}), n CL.&n ({Dc}{@o}) }
+IDcO ::= SEQUENCE { o CL.&o ({Dc}), i CL.&id ({Dc}{@o}) }
+NDcW ::= SEQUENCE { w CL.&w ({Dc}), n CL.&n ({Dc}{@w}) }
+IDcW ::= SEQUENCE { w CL.&w ({Dc}), i CL.&id ({Dc}{@w}) }
+NDcT ::= SEQUENCE { t CL.&t ({Dc}), n CL.&n ({Dc}{@t}) }
+IDcT ::= SEQUENCE { t CL.&t ({Dc}), i CL.&id ({Dc}{@t}) }
+ZDc ::= SEQUENCE { b CL.&b ({Dc}), z CL.&Z ({Dc}{@b}) }
+JDc ::= SEQUENCE { b CL.&b ({Dc}), e CL.&e ({Dc}), n CL.&n ({Dc}{@b})({Dc}{@e}) }
+MDc ::= SEQUENCE { b CL.&b ({Dc}), e CL.&e ({Dc}), n CL.&n ({Dc}{@b,@e}) }
+NDxB ::= SEQUENCE { b CL.&b ({Dx}), n CL.&n ({Dx}{@b}) }
+IDxB ::= SEQUENCE { b CL.&b ({Dx}), i CL.&id ({Dx}{@b}) }
+NDxE ::= SEQUENCE { e CL.&e ({Dx}), n CL.&n ({Dx}{@e}) }
+IDxE ::= SEQUENCE { e CL.&e ({Dx}), i CL.&id ({Dx}{@e}) }
+NDxS ::= SEQUENCE { s CL.&s ({Dx}), n CL.&n ({Dx}{@s}) }
+IDxS ::= SEQUENCE { s CL.&s ({Dx}), i CL.&id ({Dx}{@s}) }
+NDxO ::= SEQUENCE { o CL.&o ({Dx}), n CL.&n ({Dx}{@o}) }
+IDxO ::= SEQUENCE { o CL.&o ({Dx}), i CL.&id ({Dx}{@o}) }
+NDxW ::= SEQUENCE { w CL.&w ({Dx}), n CL.&n ({Dx}{@w}) }
+IDxW ::= SEQUENCE { w CL.&w ({Dx}), i CL.&id ({Dx}{@w}) }
+NDxT ::= SEQUENCE { t CL.&t ({Dx}), n CL.&n ({Dx}{@t}) }
+IDxT ::= SEQUENCE { t CL.&t ({Dx}), i CL.&id ({Dx}{@t}) }
+ZDx ::= SEQUENCE { b CL.&b ({Dx}), z CL.&Z ({Dx}{@b}) }
+JDx ::= SEQUENCE { b CL.&b ({Dx}), e CL.&e ({Dx}), n CL.&n ({Dx}{@b})({Dx}{@e}) }
+MDx ::= SEQUENCE { b CL.&b ({Dx}), e CL.&e ({Dx}), n CL.&n ({Dx}{@b,@e}) }
+NEc ::= SEQUENCE { b CL.&b ({Ec}), n CL.&n ({Ec}{@b}) }
+NEx ::= SEQUENCE { b CL.&b ({Ex}), n CL.&n ({Ex}{@b}) }
+
+END

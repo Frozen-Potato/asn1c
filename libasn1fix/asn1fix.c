@@ -44,6 +44,8 @@ static void asn1f_clear_spec_marks(asn1p_t *asn);
 #define    A1F_SPEC_PHASE1    (1u << 14)
 #define    A1F_SPEC_PHASE2    (1u << 15)
 #define    A1F_IS_SPEC_ROOT(e)    ((e)->spec_index >= 0)
+/* An assignment made of an actual parameter (name_binding()) */
+#define    is_made_actual(e)    (((e)->_mark & TM_MADE_ACTUAL) != 0)
 
 static int a1f_unique_index;
 
@@ -83,7 +85,9 @@ _asn1f_expand_quietly(arg_t *arg) {
         TQ_FOR(t, &(m->members), next)
             if(t->lhs_params && !broken[i++]) t->_mark &= ~TM_BROKEN;
     if(!(mark & TM_BROKEN)) expr->_mark &= ~TM_BROKEN;
-    if(!(psmark & TM_BROKEN)) ps->_mark &= ~TM_BROKEN;
+    /* the value which took the place of the reference has freed them */
+    if(expr->value->pspecs == ps && !(psmark & TM_BROKEN))
+        ps->_mark &= ~TM_BROKEN;
     free(broken);
 }
 
@@ -116,6 +120,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 	memset(&arg, 0, sizeof(arg));
 	arg.asn = asn;
 	arg.eh = error_logger;
+	asn1f_forget_mismatches();
 
 	if(flags & A1F_DEBUG) {
 		arg.debug = arg.eh;
@@ -620,7 +625,9 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 		 * its table is built like that of any other set */
 		while(visited && TQ_NEXT(visited, next)) {
 			visited = TQ_NEXT(visited, next);
-			if(visited->meta_type != AMT_VALUESET) continue;
+			if(visited->meta_type != AMT_VALUESET
+			   && !is_made_actual(visited))
+				continue;
 			arg->expr = visited;
 			ret = phase_1_1(arg, 0);
 			RET2RVAL(ret, rvalue);
@@ -1702,7 +1709,8 @@ phase_1_1(arg_t *arg, int first_name) {
 			return -1;
 		return asn1f_check_dummy_tags(arg, expr, expr->lhs_params);
 	}
-	if(A1F_IS_SPEC_ROOT(expr) || is_hoisted_set(expr))
+	if(A1F_IS_SPEC_ROOT(expr) || is_hoisted_set(expr)
+	   || is_made_actual(expr))
 		expr->_mark |= A1F_SPEC_PHASE1;
 
 	/* ParameterizedValue p{ actuals } (X.683 9.2) written in the tree */
@@ -1849,6 +1857,8 @@ asn1f_resolve_constraints(arg_t *arg) {
 
     ret = asn1constraint_resolve(arg, arg->expr->constraints, etype, 0);
     RET2RVAL(ret, rvalue);
+	if(!ret)
+		asn1f_warn_single_values(arg, arg->expr->constraints, etype);
 
 	return rvalue;
 }
@@ -6808,6 +6818,21 @@ asn1f_fix_late_specializations(arg_t *arg, int with_phase_2) {
                     ret = phase_1_1(arg, 0);
                     RET2RVAL(ret, rvalue);
                 }
+                /* so is an assignment made of an actual parameter */
+                if(is_made_actual(expr)
+                   && !(expr->_mark & A1F_SPEC_PHASE1)) {
+                    progress = 1;
+                    arg->expr = expr;
+                    ret = phase_1_1(arg, 0);
+                    RET2RVAL(ret, rvalue);
+                    ret = asn1f_recurse_expr(arg, asn1f_fix_constr_autotag);
+                    RET2RVAL(ret, rvalue);
+                    ret = asn1f_recurse_expr(arg, asn1f_fix_bit_string);
+                    RET2RVAL(ret, rvalue);
+                    ret = asn1f_recurse_expr(arg,
+                        asn1f_check_constr_tags_distinct);
+                    RET2RVAL(ret, rvalue);
+                }
                 if(!expr->lhs_params || expr->spec_index != -1)
                     continue;
                 for(i = 0; i < expr->specializations.pspecs_count; i++) {
@@ -6865,7 +6890,7 @@ asn1f_clear_spec_marks(asn1p_t *asn) {
     int i;
     TQ_FOR(mod, &(asn->modules), mod_next) {
         TQ_FOR(expr, &(mod->members), next) {
-            if(is_hoisted_set(expr))
+            if(is_hoisted_set(expr) || is_made_actual(expr))
                 expr->_mark &= ~A1F_SPEC_PHASE1;
             for(i = 0; i < expr->specializations.pspecs_count; i++)
                 expr->specializations.pspec[i].my_clone->_mark &=

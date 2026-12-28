@@ -84,4 +84,9 @@ asn1p_expr_t *asn1f_find_terminal_value(arg_t *arg, asn1p_expr_t *tc);
 asn1p_expr_t *asn1f_find_ancestor_type_with_PER_constraint(arg_t *arg, asn1p_expr_t *tc);
 
 
+/*
+ * Whether "M.name" at the text is a name which the module M does not export.
+ */
+int asn1f_body_name_unexported(asn1p_t *asn, const char *text);
+
 #endif	/* ASN1FIX_RETRIEVE_H */

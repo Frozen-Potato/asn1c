@@ -69,6 +69,7 @@
  * OPTIONAL (or an extension addition): a pointer in the C structure and in
  * the Flat structure, a pointer in the Go structure, NULL/nil = absent. */
 void go_conv_record_ioc_id_type(const char *type, const char *module);
+void go_conv_record_ioc_crit_lit(const char *literal);
 void go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
                             int64_t id, int64_t criticality, int present,
                             const char *alt_token, const char *alt_msg,
@@ -92,6 +93,9 @@ char *go_conv_cid_part(const char *member);
  * another struct: the node has no id dispatch, and the C names of its value
  * union carry the open type member's own name. */
 void go_conv_record_cross(const char *spec_cid, const char *value_member);
+
+/* Has the struct node spec_cid a row of an object set? */
+int go_conv_ioc_has(const char *spec_cid);
 
 /* Record an open type of top-level struct node top_cid (in the group vgrp,
  * or in the struct itself when NULL; vopt: a pointer slot) whose id member

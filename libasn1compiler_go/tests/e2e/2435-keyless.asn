@@ -1,0 +1,35 @@
+-- 2435: the key of an open type is a field which some object lacks
+-- (X.681 13.1). No key value selects that object.
+
+M2435 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &b INTEGER OPTIONAL, &T OPTIONAL }
+	WITH SYNTAX { ID &id [B &b] [TYPE &T] }
+
+Sc CL ::= { {ID 1 B 10 TYPE BOOLEAN} | {ID 2 TYPE NULL} |
+	{ID 3 B 30 TYPE INTEGER} | {ID 4 TYPE OCTET STRING} }
+Sx CL ::= { {ID 2 TYPE NULL} | {ID 1 B 10 TYPE BOOLEAN} |
+	{ID 3 B 30 TYPE INTEGER}, ... }
+
+Mc ::= SEQUENCE { b CL.&b ({Sc}), v CL.&T ({Sc}{@b}) }
+Oc ::= SEQUENCE { b CL.&b ({Sc}), v CL.&T ({Sc}{@b}) OPTIONAL }
+Mx ::= SEQUENCE { b CL.&b ({Sx}), v CL.&T ({Sx}{@b}) }
+Ox ::= SEQUENCE { b CL.&b ({Sx}), v CL.&T ({Sx}{@b}) OPTIONAL }
+
+-- other kinds of key; types which only an object without the key has
+Color ::= ENUMERATED { red, green, blue }
+Only ::= SEQUENCE { a INTEGER (0..7), c BOOLEAN }
+
+CK ::= CLASS { &id INTEGER UNIQUE, &s IA5String OPTIONAL, &e Color OPTIONAL,
+	&T }
+	WITH SYNTAX { ID &id [S &s] [E &e] TYPE &T }
+
+Sk CK ::= { {ID 1 TYPE Only} | {ID 2 S "two" E green TYPE BOOLEAN} |
+	{ID 3 TYPE SEQUENCE { x INTEGER }} |
+	{ID 4 S "four" E blue TYPE INTEGER}, ... }
+
+Ss ::= SEQUENCE { s CK.&s ({Sk}), v CK.&T ({Sk}{@s}) }
+Se ::= SEQUENCE { e CK.&e ({Sk}), v CK.&T ({Sk}{@e}) }
+Si ::= SEQUENCE { i CK.&id ({Sk}), v CK.&T ({Sk}{@i}) }
+
+END

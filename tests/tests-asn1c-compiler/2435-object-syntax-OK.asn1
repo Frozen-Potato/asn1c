@@ -1,0 +1,44 @@
+
+-- OK: objects which match the syntax of their class (X.681 11.5, 11.6)
+
+ModuleObjectSyntax
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2435 0 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C1 ::= CLASS {
+	&id INTEGER UNIQUE,
+	&b  INTEGER OPTIONAL,
+	&c  INTEGER OPTIONAL,
+	&T  OPTIONAL
+} WITH SYNTAX { ID &id [B &b C &c] TYPE &T }
+
+S C1 ::= {
+	{ID 1 TYPE BOOLEAN} |
+	{ID 2 B 2 C 3 TYPE NULL} |
+	o,
+	...
+}
+o C1 ::= {ID 3 TYPE NULL}
+-- an optional group, and a literal after it, when the group is there
+C2 ::= CLASS { &id INTEGER UNIQUE, &b INTEGER OPTIONAL, &c INTEGER OPTIONAL,
+	&d INTEGER OPTIONAL, &T OPTIONAL
+} WITH SYNTAX { ID &id [B &b [C &c] [D &d]] TYPE &T }
+S2 C2 ::= {
+	{ID 1 B 2 TYPE BOOLEAN} |
+	{ID 2 B 2 D 4 TYPE BOOLEAN} |
+	{ID 3 B 2 C 3 D 4 TYPE NULL} |
+	{ID 4 TYPE NULL}
+}
+D1 ::= CLASS { &o C1 DEFAULT {ID 9 B 1 C 2 TYPE NULL}, &k INTEGER
+} WITH SYNTAX { [OBJ &o] KEY &k }
+X D1 ::= { {KEY 2} | {OBJ {ID 2 TYPE NULL} KEY 3} }
+B ::= SEQUENCE { j C2.&id ({S2}), w C2.&T ({S2}{@j}), k D1.&k ({X}) }
+
+A ::= SEQUENCE {
+	i C1.&id ({S}),
+	v C1.&T ({S}{@i})
+}
+
+END

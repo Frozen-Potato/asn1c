@@ -114,6 +114,7 @@ typedef struct {
     int null_alt;      /* TYPE NULL: no payload, the ctor takes no value */
     int64_t id;         /* the IOC row's id (wire value, documentation) */
     int64_t crit;       /* the IOC row's criticality (-1 = class has none) */
+    const char *crit_lit; /* its Go literal, if no constant is named */
     char *id_key;      /* "<Go id field>:" padded for the literal */
     char *crit_key;    /* "<Go criticality field>:" padded; NULL = none */
     int has_ctor;      /* X has New<X>(): the constructors start from it, so
@@ -124,6 +125,13 @@ typedef struct {
     const char *val_amp;  /* "&" when the open type member is OPTIONAL (a
                            * pointer field), else "" */
 } ctor_info;
+
+/* " crit=<value>" of a constructor's comment */
+static int
+write_crit_note(FILE *f, const ctor_info *c) {
+    return c->crit_lit ? fprintf(f, " crit=%s", c->crit_lit)
+                       : fprintf(f, " crit=%" PRId64, c->crit);
+}
 
 /* One constructor of a specialization whose struct has New<X>() (it has a
  * DEFAULT member, or a member whose type has a constructor): start from it,
@@ -140,7 +148,7 @@ write_ctor_from_new(FILE *f, const ctor_info *c) {
         if(fprintf(f, "// %s constructs a %s carrying %s (IOC row id=%" PRId64,
                    c->fn, c->x_go, c->alt_field, c->id) < 0)
             return -1;
-        if(crit_on && fprintf(f, " crit=%" PRId64, c->crit) < 0) return -1;
+        if(crit_on && write_crit_note(f, c) < 0) return -1;
         if(fprintf(f, ").\nfunc %s(v %s) %s {\n", c->fn, c->alt_type, c->x_go) < 0)
             return -1;
     }
@@ -474,6 +482,8 @@ go_ctor_emit(const char *go_outdir) {
         if(row->crit_gov) {
             critc = criticality_const2(row->criticality, row->crit_gov,
                                        &crit_mod);
+            /* an INTEGER or BOOLEAN field: the value itself */
+            if(!critc && row->crit_lit) critc = strdup(row->crit_lit);
             if(!critc) {
                 free(id_mod);
                 fprintf(stderr,
@@ -643,6 +653,7 @@ go_ctor_emit(const char *go_outdir) {
             ct[n_ct].crit_go = row->crit_go;
             ct[n_ct].crit_key = row->crit_go ? key_pad(row->crit_go, 13)
                                              : NULL;
+            ct[n_ct].crit_lit = row->crit_lit;
             ct[n_ct++].crit = row->criticality;
         }
     }
@@ -804,7 +815,11 @@ go_ctor_emit(const char *go_outdir) {
             } else if(crit_on) {
               if(fprintf(f,
                        "// %s constructs a %s carrying %s (IOC row "
-                       "id=%" PRId64 " crit=%" PRId64 ").\n"
+                       "id=%" PRId64,
+                       ct[j].fn, ct[j].x_go, ct[j].alt_field, ct[j].id) < 0
+                 || write_crit_note(f, &ct[j]) < 0
+                 || fprintf(f,
+                       ").\n"
                        "func %s(v %s) %s {\n"
                        "\treturn %s{\n"
                        "\t\t%s%s,\n"
@@ -815,9 +830,6 @@ go_ctor_emit(const char *go_outdir) {
                        "\t\t},\n"
                        "\t}\n"
                        "}\n\n",
-                       ct[j].fn,
-                       ct[j].x_go, ct[j].alt_field,
-                       ct[j].id, ct[j].crit,
                        ct[j].fn,
                        ct[j].alt_type, ct[j].x_go,
                        ct[j].x_go,

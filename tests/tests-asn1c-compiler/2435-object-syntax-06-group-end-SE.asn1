@@ -1,0 +1,23 @@
+
+-- SE: an object which does not match the syntax of its class: an optional group without its second part
+
+ModuleObjectSyntax
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2435 6 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C1 ::= CLASS {
+	&id INTEGER UNIQUE,
+	&b  INTEGER OPTIONAL,
+	&c  INTEGER OPTIONAL,
+	&T  OPTIONAL
+} WITH SYNTAX { ID &id [B &b C &c] TYPE &T }
+
+S C1 ::= { {ID 1 B 2 TYPE BOOLEAN} }
+A ::= SEQUENCE {
+	i C1.&id ({S}),
+	v C1.&T ({S}{@i})
+}
+
+END

@@ -87,4 +87,8 @@ static asn1_language_map_t asn1_lang_C[] __attribute__ ((unused)) = {
 };
 
 
+/* The macro of a value as a string of digits, see asn1c_C.c */
+void asn1c_value_string_literal(arg_t *arg, const asn1p_expr_t *expr,
+				const char *unheld, char *buf, size_t size);
+
 #endif	/* ASN1_COMPILER_LANGUAGE_C_H */

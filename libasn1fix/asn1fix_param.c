@@ -1,4 +1,5 @@
 #include "asn1fix_internal.h"
+#include "asn1fix_retrieve.h"
 #include <asn1print.h>
 #include "asn1fix_crange.h"
 
@@ -155,6 +156,221 @@ is_braced_identifier(const resolver_arg_t *rarg, const asn1p_value_t *v,
 	return 0;
 }
 
+static asn1p_expr_t *note_lookup(resolver_arg_t *rarg, asn1p_module_t *mod,
+		const asn1p_ref_t *ref);
+static asn1p_expr_t *reference_actual(asn1p_expr_t *actual, int lineno);
+
+/*
+ * Whether the parameterized assignment being specialized is that of an
+ * information object: its governor is a class, maybe a dummy one.
+ */
+static int
+is_object_template(resolver_arg_t *rarg) {
+	asn1p_expr_t *t = rarg->original_expr;
+	int i;
+
+	if(t->meta_type != AMT_VALUE || !t->reference) return 0;
+	for(i = 0; t->reference->comp_count == 1
+	    && i < rarg->lhs_params->params_count; i++)
+		if(!strcmp(rarg->lhs_params->params[i].argument,
+				t->reference->components[0].name))
+			return 1;
+	for(i = 0; t && i < 16; i++) {
+		if(t->meta_type == AMT_OBJECTCLASS) return 1;
+		t = t->reference
+			? note_lookup(rarg, t->module, t->reference) : NULL;
+	}
+	return 0;
+}
+
+static int
+has_literal(const asn1p_wsyntx_t *syntax, const char *name) {
+	const struct asn1p_wsyntx_chunk_s *c;
+
+	TQ_FOR(c, &syntax->chunks, next) {
+		if(c->type == WC_LITERAL && !strcmp(c->content.token, name))
+			return 1;
+		if(c->type == WC_OPTIONALGROUP
+		   && has_literal(c->content.syntax, name))
+			return 1;
+	}
+	return 0;
+}
+
+/* Whether the text has "name." followed by "&": a field of the dummy */
+static int
+takes_field_of(const asn1p_value_t *v, const char *name) {
+	const char *b = (const char *)v->value.string.buf;
+	const char *e = b + v->value.string.size;
+	size_t len = strlen(name);
+	const char *p;
+
+	for(p = b; p + len + 1 < e; p++)
+		if(!memcmp(p, name, len) && p[len] == '.' && p[len + 1] == '&'
+		   && (p == b || (!isalnum((unsigned char)p[-1])
+				  && p[-1] != '-')))
+			return 1;
+	return 0;
+}
+
+/* Whether a JER instruction is written on the type */
+static int
+has_jer(const asn1p_expr_t *t) {
+	for(int i = 0; i < A1J_KIND_COUNT; i++)
+		if(t->jer_prefix.instructions[i]) return 1;
+	return t->jer_base64 != 0;
+}
+
+/* The name alone, without actual parameters, constraints or a tag */
+static const asn1p_ref_t *
+plain_name(const asn1p_expr_t *t) {
+	const asn1p_ref_t *r = t->reference;
+
+	if(t->expr_type != A1TC_REFERENCE || !r || t->constraints
+	   || t->rhs_pspecs || t->tag.tag_class != TC_NOCLASS
+	   || TQ_FIRST(&t->members) || has_jer(t))
+		return NULL;
+	if(r->comp_count == 1) return r;
+	return r->comp_count == 2 && r->components[1].name[0] != '&' ? r : NULL;
+}
+
+/*
+ * The type or class of a set made of an actual parameter: the governor of the
+ * dummy, or, where that is a dummy itself (X.683 8.3), its actual parameter.
+ */
+static int
+set_governor(resolver_arg_t *rarg, asn1p_expr_t *set,
+		const struct asn1p_param_s *pm) {
+	asn1p_expr_t *actual = TQ_FIRST(&rarg->rhs_pspecs->members);
+	asn1p_ref_t *gov = pm->governor;
+	int i;
+
+	set->expr_type = A1TC_REFERENCE;
+	if(pm->governor_expr
+	   && pm->governor_expr->expr_type != A1TC_REFERENCE) {
+		set->expr_type = pm->governor_expr->expr_type;
+		return 0;
+	}
+	if(!gov) return 0;
+	for(i = 0; actual && i < rarg->lhs_params->params_count;
+	    i++, actual = TQ_NEXT(actual, next)) {
+		if(gov->comp_count != 1
+		   || strcmp(rarg->lhs_params->params[i].argument,
+				gov->components[0].name))
+			continue;
+		if(actual->meta_type != AMT_TYPEREF) {
+			set->expr_type = actual->expr_type;
+			return 0;
+		}
+		if(!actual->reference) return -1;
+		set->reference = asn1p_ref_clone(actual->reference);
+		if(!set->reference) return -1;
+		set->reference->module = actual->module;
+		return 0;
+	}
+	set->reference = asn1p_ref_clone(gov);
+	if(!set->reference) return -1;
+	set->reference->module = rarg->original_expr->module;
+	return 0;
+}
+
+/*
+ * The dummy reference of a type, a class, a set or an object in the body of
+ * a parameterized object stands for the actual parameter (X.683 9.7), which
+ * means what it means where it is written (9.8): the body gets a name for
+ * it, that of the actual parameter itself where it is one, else that of an
+ * assignment made of it in its module.  The binding keeps the name, or the
+ * keyword of a built-in type.  Returns 0, or -1 on no memory.
+ */
+static int
+name_binding(resolver_arg_t *rarg, asn1p_expr_t *binding, int k,
+		asn1p_expr_t *actual) {
+	arg_t *arg = rarg->arg;
+	const struct asn1p_param_s *pm = &rarg->lhs_params->params[k];
+	asn1p_module_t *mod = actual->module ? actual->module : arg->mod;
+	const asn1p_ref_t *name = NULL;
+	asn1p_expr_t *made = NULL;
+	char *text = NULL;
+
+	if(actual->meta_type == AMT_TYPEREF) {
+		name = plain_name(actual);
+	} else if(actual->meta_type == AMT_VALUESET && actual->constraints) {
+		const asn1p_constraint_t *ct = actual->constraints;
+		/* "{S1}" is the set S1 */
+		if(ct->type == ACT_EL_TYPE && ct->containedSubtype
+		   && ct->containedSubtype->type == ATV_TYPE)
+			name = plain_name(ct->containedSubtype->value.v_type);
+	} else if(actual->meta_type == AMT_TYPE && !actual->constraints
+		  && !actual->rhs_pspecs && !TQ_FIRST(&actual->members)
+		  && actual->tag.tag_class == TC_NOCLASS && !has_jer(actual)
+		  && ASN_EXPR_TYPE2STR(actual->expr_type)) {
+		text = ASN_EXPR_TYPE2STR(actual->expr_type);
+	}
+
+	if(name) {
+		if(name->comp_count == 2) {
+			mod = asn1f_lookup_module(arg,
+				name->components[0].name, NULL);
+			if(!mod) mod = actual->module;
+		} else if(name->module) {
+			mod = name->module;
+		}
+		text = name->components[name->comp_count - 1].name;
+	} else if(!text) {
+		if(actual->meta_type == AMT_TYPE
+		   || actual->meta_type == AMT_TYPEREF) {
+			made = asn1p_expr_clone_with_actuals(actual, 0);
+		} else if(actual->meta_type == AMT_VALUESET) {
+			/* a set: "Name Governor ::= { ... }" */
+			made = asn1p_expr_new(actual->_lineno, mod);
+			if(!made) return -1;
+			made->meta_type = AMT_VALUESET;
+			if(set_governor(rarg, made, pm)) goto failed;
+			made->constraints
+				= asn1p_constraint_clone(actual->constraints);
+			if(!made->constraints) goto failed;
+		} else if(actual->meta_type == AMT_VALUE && actual->value
+			  && actual->value->type == ATV_UNPARSED
+			  && pm->governor) {
+			/* an object written in braces, whose field is taken */
+			made = asn1p_expr_new(actual->_lineno, mod);
+			if(!made) return -1;
+			made->meta_type = AMT_VALUE;
+			made->expr_type = A1TC_REFERENCE;
+			made->reference = asn1p_ref_clone(pm->governor);
+			made->value = asn1p_value_clone(actual->value);
+			if(!made->reference || !made->value) goto failed;
+			made->reference->module = rarg->original_expr->module;
+		} else {
+			return 0;
+		}
+		if(!made) return -1;
+		made->module = mod;
+		made->_mark |= TM_MADE_ACTUAL;
+		asn1p_expr_t *ref = reference_actual(made, made->_lineno);
+		if(!ref) goto failed;
+		text = made->Identifier;
+		asn1p_expr_free(ref);
+	}
+
+	binding->meta_type = AMT_TYPEREF;
+	binding->module = mod;
+	/* a dummy of a type: its tags are explicit (name_text()) */
+	binding->tag.tag_value = !pm->governor && !pm->governor_expr;
+	binding->expr_type = !name && !made ? actual->expr_type
+		: A1TC_REFERENCE;
+	binding->value = asn1p_value_fromint(0);
+	if(!binding->value) return -1;
+	binding->value->type = ATV_STRING;
+	binding->value->value.string.buf = (uint8_t *)strdup(text);
+	if(!binding->value->value.string.buf) return -1;
+	binding->value->value.string.size = (int)strlen(text);
+	return 0;
+failed:
+	asn1p_expr_free(made);
+	return -1;
+}
+
 /* Keep the text of a braced value and capture the actual parameters it
  * names, in their source modules. */
 static asn1p_expr_t *
@@ -162,15 +378,26 @@ bind_braced(resolver_arg_t *rarg, asn1p_value_t *v) {
 	asn1p_expr_t *result = NULL;
 	asn1p_expr_t *actual = TQ_FIRST(&rarg->rhs_pspecs->members);
 	asn1p_module_t *module = rarg->original_expr->module;
-	int i;
+	int i, object = -1;
 
 	for(i = 0; i < rarg->lhs_params->params_count; i++) {
 		const char *name = rarg->lhs_params->params[i].argument;
 		asn1p_expr_t *binding;
-		if(!name || !islower((unsigned char)name[0])
-		   || !asn1f_braced_mentions(v, name)
+		int named = 0;
+		if(!name || !asn1f_braced_mentions(v, name)
 		   || is_braced_identifier(rarg, v, name))
 			goto next;
+		/* types, classes and sets, and an object written in braces
+		 * whose field is taken: in the body of an object only */
+		if(!islower((unsigned char)name[0])
+		   || (actual && actual->meta_type == AMT_VALUE && actual->value
+		       && actual->value->type == ATV_UNPARSED
+		       && takes_field_of(v, name))) {
+			if(object < 0) object = is_object_template(rarg);
+			named = object && actual;
+			if(!named && !islower((unsigned char)name[0]))
+				goto next;
+		}
 		if(!result) {
 			result = asn1p_expr_new(rarg->original_expr->_lineno, module);
 			if(!result) return NULL;
@@ -187,7 +414,10 @@ bind_braced(resolver_arg_t *rarg, asn1p_value_t *v) {
 		asn1p_expr_add(result->value->charlist_actuals, binding);
 		binding->Identifier = strdup(name);
 		if(!binding->Identifier) goto failed;
-		if(actual && actual->meta_type == AMT_VALUE && actual->value) {
+		if(named) {
+			if(name_binding(rarg, binding, i, actual)) goto failed;
+		} else if(actual && actual->meta_type == AMT_VALUE
+			  && actual->value) {
 			binding->value = asn1p_value_clone(actual->value);
 			if(!binding->value) goto failed;
 		}
@@ -1301,6 +1531,7 @@ reference_actual(asn1p_expr_t *actual, int lineno) {
 	if(!ref) return NULL;
 	do {
 		snprintf(name, sizeof(name), "%s-%d-%u",
+			actual->meta_type == AMT_VALUE ? "actual" :
 			actual->tag.tag_class == TC_NOCLASS ? "Actual" : "TaggedActual",
 			lineno, ++index);
 	} while(genhash_get(module->members_hash, name));
@@ -2542,7 +2773,12 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 				for(k = j; k < n && isspace((unsigned char)b[k]); k++)
 					;
 				if(k < n && b[k] == '{') {
-					from = i + mark;
+					char full[256];
+					/* kept where M does not export p */
+					snprintf(full, sizeof(full), "%.*s",
+						(int)(j - i - mark), b + i + mark);
+					from = asn1f_body_name_unexported(arg->asn,
+						full) ? i : i + mark;
 					goto braces;
 				}
 			}
@@ -2695,6 +2931,20 @@ lookup_value_in_scope(arg_t *arg, asn1p_module_t *mod, const char *name) {
 	return NULL;
 }
 
+/* Whether the value assignment is that of an information object */
+static int
+is_object(arg_t *arg, const asn1p_expr_t *v) {
+	int hops;
+	for(hops = 0; v && v->reference && v->module && hops < 16; hops++) {
+		const asn1p_ref_t *r = v->reference;
+		asn1p_module_t *m = r->module ? r->module : v->module;
+		v = r->comp_count == 1 ? lookup_value_in_scope(arg, m,
+				r->components[0].name) : NULL;
+		if(v && v->meta_type == AMT_OBJECTCLASS) return 1;
+	}
+	return 0;
+}
+
 /* 0: no value assignment of that name, 1: literal text appended, -1: refused */
 static int
 scope_literal(struct lt_ctx *c, const char *name, size_t nl, char **out,
@@ -2709,6 +2959,31 @@ scope_literal(struct lt_ctx *c, const char *name, size_t nl, char **out,
 	if(!ex || ex->meta_type != AMT_VALUE || ex->lhs_params) {
 		free(nm);
 		return 0;
+	}
+	/*
+	 * An information object has no literal form: it is named, with its
+	 * module when that is not the one the text is read in.
+	 */
+	if(is_object(arg, ex)) {
+		const char *m = ex->module->ModuleName;
+		/* marked: the name of the module may be a word of the class's
+		 * syntax */
+		const char *mark = ex->module != g_dest_mod
+			? ASN1F_BODY_TYPE : "";
+		size_t n = strlen(mark) + strlen(m) + 1;
+		if(vout) {
+			free(nm);
+			return 0;
+		}
+		if(*len + n + nl + 2 > *cap) {
+			char *p = realloc(*out, *cap = (*len + n + nl) * 2 + 64);
+			if(!p) { free(nm); return -1; }
+			*out = p;
+		}
+		*len += snprintf(*out + *len, *cap - *len, "%s%s%s%s",
+				mark, *mark ? m : "", *mark ? "." : "", nm);
+		free(nm);
+		return 1;
 	}
 	for(hops = 0; hops < 30 && ex->value
 	    && ex->value->type == ATV_REFERENCED && !ex->value->pspecs; hops++) {
@@ -2916,6 +3191,16 @@ lt_set(struct lt_ctx *c, size_t s, size_t e) {
 	return 0;
 }
 
+/* Whether the name is that of an information object in the scope */
+static int
+names_object(struct lt_ctx *c, const char *name, size_t nl) {
+	char *nm = strndup(name, nl);
+	int r = nm && is_object(c->arg,
+		lookup_value_in_scope(c->arg, c->scope, nm));
+	free(nm);
+	return r;
+}
+
 /* a token of the value that stands for a value: an identifier or a group */
 static int
 lt_value_token(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
@@ -2932,7 +3217,8 @@ lt_value_token(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
 	if(j < e && t[j] == '{') {		/* name{ actuals }: a nested use */
 		return lt_range(c, j + 1, e - 1, LT_PLAIN, NULL);
 	}
-	if(j < e) return 0;			/* name(1) and the like */
+	if(j < e && !(j + 1 < e && t[j] == '.' && t[j + 1] == '&'))
+		return 0;			/* name(1) and the like */
 	{
 		/* an enumerator, a named number or a named bit of the type */
 		asn1p_expr_t *tt = lt_terminal(c, type), *nm;
@@ -2952,7 +3238,10 @@ lt_value_token(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
 	{
 		char *out = NULL;
 		size_t len = 0, cap = 0;
-		int r = scope_literal(c, t + s, j - s, &out, &len, &cap, NULL);
+		/* "obj.&f": only the object is named */
+		int r = j < e && !names_object(c, t + s, j - s)
+			? 0 : scope_literal(c, t + s, j - s, &out, &len, &cap,
+					NULL);
 		if(r == 1) {
 			char *txt = strndup(out, len);
 			free(out);
@@ -3213,11 +3502,130 @@ actual_text(arg_t *arg, int cross, const asn1p_value_t *bv, char **out,
 	return append_value_text(out, len, cap, bv);
 }
 
+/*
+ * The name of name_binding() at the place b[i] of the body, with the module
+ * in which it is looked up when that is not the one the text is read in.
+ * A tag written on the dummy reference of a type is explicit (X.680 31.2.7),
+ * and so is its automatic tag as a component, which the mark says.
+ */
+static int
+name_text(arg_t *arg, const asn1p_expr_t *tmpl, const asn1p_expr_t *bind,
+		const char *next, char **out, size_t *len, size_t *cap) {
+	const asn1p_module_t *m = bind->module;
+	const char *name = (const char *)bind->value->value.string.buf;
+	const char *tag = "", *dummy = "";
+	const char *mark, *mn;
+	asn1p_expr_t *made = NULL, *ref = NULL;
+	int keyword = bind->expr_type != A1TC_REFERENCE;
+	size_t p = *len, w, n;
+
+	/* "C.&f": a class */
+	if(bind->tag.tag_value && *next != '.') {
+		while(p && isspace((unsigned char)(*out)[p - 1])) p--;
+		for(w = p; w && (isalnum((unsigned char)(*out)[w - 1])
+				 || (*out)[w - 1] == '-'); w--)
+			;
+		if(p && (*out)[p - 1] == ']'
+		   && (tmpl->module->module_flags
+			& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS))) {
+			tag = " EXPLICIT ";
+		} else if(p - w == 8 && !memcmp(*out + w, "IMPLICIT", 8)) {
+			FATAL("IMPLICIT cannot tag the untagged type "
+			      "parameter %s at line %d (X.680 31.2.9)",
+			      bind->Identifier, tmpl->_lineno);
+			return -1;
+		} else if(p > w && islower((unsigned char)(*out)[w])
+			  && (tmpl->module->module_flags
+				& MSF_AUTOMATIC_TAGS)) {
+			dummy = ASN1F_AS_DUMMY;
+			/* a keyword cannot carry the mark: name the type */
+			if(keyword) {
+				made = asn1p_expr_new(tmpl->_lineno,
+					bind->module);
+				if(!made) return -1;
+				made->meta_type = AMT_TYPE;
+				made->expr_type = bind->expr_type;
+				made->_mark |= TM_MADE_ACTUAL;
+				ref = reference_actual(made, made->_lineno);
+				if(!ref) {
+					asn1p_expr_free(made);
+					return -1;
+				}
+				name = made->Identifier;
+				keyword = 0;
+			}
+		}
+	}
+	mark = !keyword && m && (*dummy || m != g_dest_mod)
+		? ASN1F_BODY_TYPE : "";
+	mn = *mark ? m->ModuleName : "";
+	n = strlen(tag) + strlen(mark) + strlen(dummy) + strlen(mn)
+		+ strlen(name) + 1;
+	if(*len + n + 2 > *cap) {
+		char *q = realloc(*out, *cap = (*len + n) * 2 + 64);
+		if(!q) {
+			asn1p_expr_free(ref);
+			return -1;
+		}
+		*out = q;
+	}
+	*len += snprintf(*out + *len, *cap - *len, "%s%s%s%s%s%s", tag, mark,
+			dummy, mn, *mark ? "." : "", name);
+	asn1p_expr_free(ref);
+	return 0;
+}
+
 static void
 free_marks(char **marks, size_t n) {
 	size_t i;
 	for(i = 0; marks && i < n; i++) free(marks[i]);
 	free(marks);
+}
+
+/* Whether the word before b[at] is a word of WITH SYNTAX, or DEFAULT */
+static int
+is_setting(const asn1p_expr_t *cls, const char *b, size_t at) {
+	char word[64];
+	size_t s, e = at;
+
+	while(e && isspace((unsigned char)b[e - 1])) e--;
+	for(s = e; s && (isalnum((unsigned char)b[s - 1]) || b[s - 1] == '-'); )
+		s--;
+	if(e == s || e - s >= sizeof(word)) return 0;
+	memcpy(word, b + s, e - s);
+	word[e - s] = 0;
+	return !strcmp(word, "DEFAULT")
+		|| (cls->with_syntax && has_literal(cls->with_syntax, word));
+}
+
+/*
+ * The mark of a name in the body of a parameterized object which its module
+ * does not export: the body has the names of its module, and
+ * EXPORTS only limits what other modules may import (X.680 13).  A value
+ * name is marked only where a setting or a DEFAULT value is written, as
+ * component and alternative names look the same.
+ */
+static int
+body_name_mark(arg_t *arg, const asn1p_expr_t *tmpl, const asn1p_expr_t *cls,
+		const char *b, size_t at, size_t len, char *mark, size_t size) {
+	const int upper = isupper((unsigned char)b[at]);
+	char name[128], full[256];
+	asn1p_expr_t *there;
+
+	if(!upper && !is_setting(cls, b, at)) return 0;
+	if(len >= sizeof(name)) return 0;
+	memcpy(name, b + at, len);
+	name[len] = 0;
+	if(cls->with_syntax && has_literal(cls->with_syntax, name)) return 0;
+	there = asn1f_lookup_in_module(tmpl->module, name);
+	if(!there || asn1f_lookup_in_module(g_dest_mod, name)
+	   || snprintf(full, sizeof(full), "%s.%s", tmpl->module->ModuleName,
+			name) >= (int)sizeof(full)
+	   || !asn1f_body_name_unexported(arg->asn, full))
+		return 0;
+	return snprintf(mark, size, "%s%s",
+			upper ? ASN1F_BODY_TYPE : ASN1F_BODY_VALUE,
+			tmpl->module->ModuleName) < (int)size;
 }
 
 static void
@@ -3236,6 +3644,7 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 		asn1p_value_t *bv = bind->value;
 		char *probe = NULL;
 		size_t pl = 0, pc = 0;
+		if(bv && bind->meta_type == AMT_TYPEREF) continue;
 		if(!bv || actual_text(arg, cross, bv, &probe, &pl, &pc, 0)) {
 			free(probe);
 			free(out);
@@ -3252,6 +3661,13 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 		? calloc(n + 1, sizeof(*marks)) : NULL;
 	kept = tmpl ? asn1f_template_identifiers(arg, tmpl, b, n,
 			marks ? g_dest_mod : NULL, marks) : NULL;
+	/* the class of an object written in a body of another module */
+	const asn1p_expr_t *cls = NULL;
+	if(marks && tmpl->meta_type == AMT_VALUE) {
+		cls = WITH_MODULE_NAMESPACE(tmpl->module, ns,
+			asn1f_find_terminal_type_ex(arg->asn, ns, tmpl));
+		if(cls && cls->meta_type != AMT_OBJECTCLASS) cls = NULL;
+	}
 	while(i < n) {
 		char c = b[i];
 		size_t j;
@@ -3293,8 +3709,11 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 				while(q < n && isspace((unsigned char)b[q])) q++;
 				in_list = p > 0 && (out[p - 1] == '{' || out[p - 1] == ',')
 					&& q < n && (b[q] == ',' || b[q] == '}');
-				if(actual_text(arg, cross, bind->value, &out, &len,
-				               &cap, in_list)) {
+				if(bind->meta_type == AMT_TYPEREF
+					? name_text(arg, tmpl, bind, b + j,
+						&out, &len, &cap)
+					: actual_text(arg, cross, bind->value,
+						&out, &len, &cap, in_list)) {
 					goto failed;
 				}
 				i = j;
@@ -3312,6 +3731,13 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 			continue;
 		}
 		const char *mark = marks ? marks[i] : NULL;
+		char setmark[256];
+		if(!mark && cls && isalpha((unsigned char)c)
+		   && (j >= n || b[j] != '.' || (j + 1 < n && b[j + 1] == '.'))
+		   && !(kept && kept[i])
+		   && body_name_mark(arg, tmpl, cls, b, i, j - i,
+				setmark, sizeof(setmark)))
+			mark = setmark;
 		size_t ml = mark ? strlen(mark) + 2 : 0;
 		if(len + ml + (j - i) + 2 > cap) {
 			char *p = realloc(out, cap = (len + ml + n) * 2 + 64);
@@ -3393,8 +3819,14 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	{
 		asn1p_ref_t *r = v->value.reference;
 		const size_t n = strlen(ASN1F_BODY_VALUE);
+		char full[256];
+		/* a name M does not export keeps its mark for the lookup */
 		if(r->comp_count == 2
-		   && !strncmp(r->components[0].name, ASN1F_BODY_VALUE, n))
+		   && !strncmp(r->components[0].name, ASN1F_BODY_VALUE, n)
+		   && (snprintf(full, sizeof(full), "%s.%s",
+				r->components[0].name + n,
+				r->components[1].name) >= (int)sizeof(full)
+		       || !asn1f_body_name_unexported(arg->asn, full)))
 			memmove(r->components[0].name,
 				r->components[0].name + n,
 				strlen(r->components[0].name + n) + 1);
@@ -3575,6 +4007,73 @@ expand_constraint_typed(arg_t *arg, asn1p_constraint_t *ct,
 	default:
 		return expand_constraint_instances(arg, ct, depth);
 	}
+}
+
+/*
+ * Whether "p{" in the text of an object names a parameterized object.  Text
+ * in quotes is not read.
+ */
+int
+asn1f_text_has_object_instance(arg_t *arg, const char *text) {
+	const char *p = text;
+
+	while(*p) {
+		const char *s = p;
+		char name[128];
+		asn1p_expr_t *t, *type;
+		asn1p_module_t *mod;
+		int i;
+
+		if(*p == '"') {
+			p++;
+			while(*p && *p != '"') p++;
+			if(*p) p++;
+			continue;
+		}
+		while(isalnum((unsigned char)*p) || *p == '-') p++;
+		if(p == s) {
+			p++;
+			continue;
+		}
+		if(!islower((unsigned char)*s) || (size_t)(p - s) >= sizeof(name))
+			continue;
+		while(isspace((unsigned char)*p)) p++;
+		if(*p != '{') continue;
+		memcpy(name, s, p - s);
+		name[p - s] = 0;
+		name[strcspn(name, " \t\r\n")] = 0;
+		mod = arg->mod;
+		if(s > text + 1 && s[-1] == '.') {	/* "M.p{" */
+			const char *m = s - 1;
+			char mname[128];
+			while(m > text && (isalnum((unsigned char)m[-1])
+					   || m[-1] == '-')) m--;
+			if((size_t)(s - 1 - m) >= sizeof(mname)) continue;
+			memcpy(mname, m, s - 1 - m);
+			mname[s - 1 - m] = 0;
+			if(!strncmp(mname, ASN1F_BODY_VALUE,
+				    strlen(ASN1F_BODY_VALUE)))
+				memmove(mname, mname + strlen(ASN1F_BODY_VALUE),
+					strlen(mname + strlen(ASN1F_BODY_VALUE)) + 1);
+			mod = asn1f_lookup_module(arg, mname, NULL);
+		}
+		t = lookup_value_in_scope(arg, mod, name);
+		if(!t || t->meta_type != AMT_VALUE || !t->lhs_params) continue;
+		for(type = t, i = 0; type && i < 16; i++) {
+			if(type->meta_type == AMT_OBJECTCLASS) return 1;
+			type = type->reference ? WITH_MODULE(type->module,
+				asn1f_lookup_symbol(arg, 0, type->reference)) : NULL;
+		}
+	}
+	return 0;
+}
+
+int
+asn1f_expand_instance(arg_t *arg, asn1p_value_t *v) {
+	/* the object is read in the module of the set which is evaluated */
+	g_dest_mod = arg->expr && arg->expr->module
+		? arg->expr->module : arg->mod;
+	return expand_value_instances(arg, v, 0);
 }
 
 int

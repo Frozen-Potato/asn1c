@@ -1,0 +1,38 @@
+
+-- OK: Everything is fine
+
+-- Tags on a tagged open type. The tag written before an untagged open type is
+-- explicit (X.680 31.2.7 c) and belongs to the defined type which has it. An
+-- IMPLICIT tag over such a type replaces it (X.690 8.14.4).
+
+M2430 DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+Ch ::= CHOICE { b [0] BOOLEAN, s [1] SEQUENCE { b BOOLEAN } }
+S CL ::= { {ID 1 TYPE BOOLEAN} | {ID 4 TYPE Ch} }
+
+-- tag numbers of two and three identifier octets
+Vh ::= [31] Val
+Vi ::= [200] EXPLICIT Vh
+H ::= SEQUENCE { v Vh, w [32] Vh }
+
+Val ::= CL.&T ({S})
+Vt ::= [7] CL.&T ({S})
+Vu ::= [7] Val
+Vx ::= [5] IMPLICIT Vt
+Vy ::= [5] EXPLICIT Vt
+Vz ::= [APPLICATION 100] Vu
+
+A ::= SEQUENCE {
+	a [1] Vt OPTIONAL, b [2] Vu OPTIONAL, c [3] Val OPTIONAL, ...,
+	d [4] Vt OPTIONAL
+}
+B ::= SEQUENCE { v Vt }
+L ::= SEQUENCE OF Vx
+C ::= CHOICE { a [1] Vt, b [2] Vu, d Vt, e Vx }
+W ::= SEQUENCE { x Vx, y Vy, z Vz }
+
+S2 CL ::= { {ID 1 TYPE Vt} | {ID 2 TYPE [3] Vt} }
+R ::= SEQUENCE { id CL.&id ({S2}), v CL.&T ({S2}{@id}) }
+
+END

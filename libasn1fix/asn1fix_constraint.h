@@ -65,4 +65,8 @@ int asn1f_check_roid_value_who(arg_t *arg, const asn1p_value_t *value,
 int asn1f_check_roid_constraints(arg_t *arg, const asn1p_constraint_t *ct);
 int asn1f_check_module_oid(arg_t *arg);
 
+/* A WARNING for the single values of a constraint of a constructed type */
+void asn1f_warn_single_values(arg_t *arg, const asn1p_constraint_t *ct,
+                              asn1p_expr_type_e etype);
+
 #endif	/* ASN1FIX_CONSTRAINT_H */

@@ -720,7 +720,69 @@ OPEN_TYPE_value_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	return 0;
 }
 
-/* DER: the TLV as it is, inside the EXPLICIT tag of the component */
+/*
+ * BER: one TLV inside the tags of the descriptor (a tagged defined type) and
+ * of the component. All are EXPLICIT around the open type (X.680 31.2.7 c);
+ * an IMPLICIT tag of the component replaces the first of the type's.
+ */
+asn_dec_rval_t
+OPEN_TYPE_value_decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
+                           const asn_TYPE_descriptor_t *td, void **sptr,
+                           const void *buf_ptr, size_t size, int tag_mode) {
+	const uint8_t *p = (const uint8_t *)buf_ptr;
+	asn_dec_rval_t rv;
+	ber_tlv_len_t length = 0;
+	ssize_t tlv_len;
+	size_t tags, rest;
+	int outer_eocs = 0;
+	int eocs;
+	int i;
+
+	if(!td->tags_count)
+		return OPEN_TYPE_raw_decode_ber(opt_codec_ctx, td, sptr, buf_ptr,
+		                                size, tag_mode);
+
+	rv = ber_check_tags_eoc(opt_codec_ctx, td, 0, p, size, tag_mode, 1,
+	                        &length, 0, &outer_eocs);
+	if(rv.code != RC_OK) return rv;
+	tags = rv.consumed;
+	rest = size - tags;
+	rv.consumed = 0;
+	if(length >= 0 && (size_t)length < rest) rest = length;
+	tlv_len = raw_ber_tlv_size(opt_codec_ctx, p + tags, rest);
+	if(tlv_len <= 0) {
+		/* the TLV does not fit into the definite length around it */
+		rv.code = tlv_len || (length >= 0 && rest == (size_t)length)
+		              ? RC_FAIL
+		              : RC_WMORE;
+		return rv;
+	}
+	if(length >= 0 && tlv_len != length) {
+		rv.code = RC_FAIL;	/* not exactly one TLV inside */
+		return rv;
+	}
+	eocs = outer_eocs + (length < 0 ? (int)-length : 0);
+	rest = size - tags - tlv_len;
+	for(i = 0; i < eocs; i++) {
+		if(rest < 2 * (size_t)i + 2) {
+			rv.code = RC_WMORE;
+			return rv;
+		}
+		if(p[tags + tlv_len + 2 * i] || p[tags + tlv_len + 2 * i + 1]) {
+			rv.code = RC_FAIL;
+			return rv;
+		}
+	}
+	if(raw_keep(sptr, OPEN_TYPE_RAW_BER, p + tags, tlv_len)) {
+		rv.code = RC_FAIL;
+		return rv;
+	}
+	rv.code = RC_OK;
+	rv.consumed = tags + tlv_len + 2 * (size_t)eocs;
+	return rv;
+}
+
+/* DER: the TLV as it is, inside the tags of the type and the component */
 asn_enc_rval_t
 OPEN_TYPE_value_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                            int tag_mode, ber_tlv_tag_t tag,
@@ -730,8 +792,8 @@ OPEN_TYPE_value_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	asn_enc_rval_t er = {0, 0, 0};
 	ssize_t tags = 0;
 
-	if(!st || tag_mode < 0) goto fail;
-	if(tag_mode > 0) {
+	if(!st || (tag_mode < 0 && !td->tags_count)) goto fail;
+	if(tag_mode || td->tags_count) {
 		tags = der_write_tags(td, st->raw.size, tag_mode, 1, tag, cb, app_key);
 		if(tags < 0) goto fail;
 	}
@@ -1034,7 +1096,7 @@ asn_TYPE_operation_t asn_OP_OPEN_TYPE_value = {
 	OPEN_TYPE_raw_free,
 	OPEN_TYPE_value_print,
 	OPEN_TYPE_raw_compare,
-	OPEN_TYPE_raw_decode_ber,
+	OPEN_TYPE_value_decode_ber,
 	OPEN_TYPE_value_encode_der,
 	OPEN_TYPE_value_decode_xer,
 	OPEN_TYPE_value_encode_xer,

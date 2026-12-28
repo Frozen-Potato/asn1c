@@ -8,6 +8,7 @@
 #include <genhash.h>
 #include "asn1c_out.h"
 #include "asn1c_ioc.h"
+#include "asn1c_C.h"
 #include <asn1_portable.h>	/* Windows: rename() that replaces */
 
 #ifndef HAVE_SYMLINK
@@ -1794,6 +1795,13 @@ constant_name(arg_t *arg, genhash_t *names, enum constant_kind *kind) {
     return name;
 }
 
+/* Is v beyond the 64 bits of every C integer constant? */
+static int
+beyond_c_constant(asn1c_integer_t v) {
+    return v < (asn1c_integer_t)(-9223372036854775807LL - 1)
+           || v > (asn1c_integer_t)18446744073709551615ULL;
+}
+
 static abuf *
 generate_constant_collection(arg_t *arg, const asn1c_dep_chainset *deps,
                              const char *datadir) {
@@ -1816,6 +1824,8 @@ generate_constant_collection(arg_t *arg, const asn1c_dep_chainset *deps,
                     const char *lit = asn1p_c_literal(
                         arg->expr->value->value.v_integer);
                     asn1c_integer_t v = arg->expr->value->value.v_integer;
+                    if(beyond_c_constant(v))
+                        continue; /* written as a string */
                     if(lit && strstr(lit, "INT64_C("))
                         need_stdint = 1;
                     /* int64_t and uint64_t of a `static const` */
@@ -1850,7 +1860,16 @@ generate_constant_collection(arg_t *arg, const asn1c_dep_chainset *deps,
                 const char *lit = asn1p_c_literal(v);
                 if(!names) names = names_of_headers(arg, deps, datadir);
                 name = constant_name(arg, names, &kind);
-                switch(kind) {
+                if(beyond_c_constant(v)) {
+                    /* a plain INTEGER is asn_int_t without -fwide-types;
+                     * the kind of such a value is always CK_MACRO */
+                    char text[256];
+                    asn1c_value_string_literal(
+                        arg, arg->expr,
+                        (arg->flags & A1C_USE_WIDE_TYPES) ? NULL : "asn_int_t",
+                        text, sizeof(text));
+                    abuf_printf(buf, "#define %s %s\n", name, text);
+                } else switch(kind) {
                 case CK_MACRO:
                     abuf_printf(buf, "#define %s (%s)\n", name, lit);
                     break;

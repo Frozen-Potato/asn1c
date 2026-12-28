@@ -1,0 +1,37 @@
+-- OK: Everything is fine
+
+-- The macros of values of types held in INTEGER_t, and of values which a
+-- type held in asn_int_t or asn_uint_t cannot hold (X.680 19.1 sets no
+-- limit): the latter are the string of their digits, with a warning. A value
+-- of plain INTEGER beyond 64 bits is written so in asn_constant.h.
+
+ModuleIntegerValueMacros
+{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2451 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	B ::= INTEGER (0..18446744073709551615)
+	bbig B ::= 18446744073709551615
+	bsmall B ::= 7
+
+	T ::= INTEGER
+	tmax T ::= 9223372036854775807
+	tmin T ::= -9223372036854775808
+	tover T ::= 9223372036854775808
+	tu64 T ::= 18446744073709551615
+	tpast T ::= 18446744073709551616
+	tunder T ::= -9223372036854775809
+
+	H ::= INTEGER (0..MAX)
+	hover H ::= 9223372036854775808
+	hu64 H ::= 18446744073709551615
+	hpast H ::= 18446744073709551616
+
+	vumax INTEGER ::= 18446744073709551615
+	vpast INTEGER ::= 18446744073709551616
+	vunder INTEGER ::= -9223372036854775809
+
+	A ::= SEQUENCE { b B, t T, h H }
+
+END

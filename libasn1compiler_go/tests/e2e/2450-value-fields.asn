@@ -1,0 +1,51 @@
+-- Value fields beside an open type, the Go part of the C tests.
+
+M2450 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type OPTIONAL, &n INTEGER OPTIONAL }
+	WITH SYNTAX { ID &id [TYPE &Type] [N &n] }
+S CL ::= { {ID 1 TYPE BOOLEAN N 5} | {ID 2 TYPE NULL} }
+
+-- the second value field is an INTEGER, a BOOLEAN or a character string
+CI ::= CLASS { &a INTEGER UNIQUE, &b INTEGER, &T }
+	WITH SYNTAX { A &a B &b T &T }
+SI CI ::= { {A 1 B 5 T INTEGER} | {A 2 B 1000000000000 T BOOLEAN} }
+QI ::= SEQUENCE { a CI.&a ({SI}), b CI.&b ({SI}), v CI.&T ({SI}{@a}) }
+
+CB ::= CLASS { &a INTEGER UNIQUE, &b BOOLEAN, &T }
+	WITH SYNTAX { A &a B &b T &T }
+SB CB ::= { {A 1 B TRUE T INTEGER} | {A 2 B FALSE T BOOLEAN} }
+QB ::= SEQUENCE { a CB.&a ({SB}), b CB.&b ({SB}), v CB.&T ({SB}{@a}) }
+
+CS ::= CLASS { &a INTEGER UNIQUE, &b IA5String, &T }
+	WITH SYNTAX { A &a B &b T &T }
+SS CS ::= { {A 1 B "p" T INTEGER} | {A 2 B "q" T BOOLEAN} }
+QS ::= SEQUENCE { a CS.&a ({SS}), b CS.&b ({SS}), v CS.&T ({SS}{@a}) }
+
+-- OPTIONAL value fields where the identifier is outside of the SEQUENCE
+O ::= SEQUENCE {
+	id CL.&id ({S}),
+	in SEQUENCE {
+		n CL.&n ({S}{@id}) OPTIONAL,
+		v CL.&Type ({S}{@id}),
+		o CL.&n OPTIONAL,
+		p CL.&n ({S}) OPTIONAL,
+		...,
+		q CL.&n ({S}{@id}) OPTIONAL
+	}
+}
+
+-- an object set without objects
+E1 CL ::= { ... }
+E ::= SEQUENCE { id CL.&id ({E1}), v CL.&Type ({E1}{@id}) }
+
+-- object sets of which no object gives a type
+SN CL ::= { {ID 1} | {ID 2} }
+XN CL ::= { {ID 1}, ... }
+NA ::= SEQUENCE { id CL.&id ({SN}), v CL.&Type ({SN}{@id}) }
+NB ::= SEQUENCE { id CL.&id ({SN}), v CL.&Type ({SN}{@id}) OPTIONAL }
+NC ::= SEQUENCE { id CL.&id ({XN}), v CL.&Type ({XN}{@id}) }
+ND ::= SEQUENCE { id CL.&id ({XN}), v CL.&Type ({XN}{@id}) OPTIONAL,
+	z BOOLEAN }
+
+END

@@ -1,0 +1,134 @@
+
+-- OK: Everything is fine
+
+-- isp.spec.test.asn1c.2440
+ModuleParameterizedObjects
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2440 }
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	-- Parameterized objects and object sets (X.683). The templates are
+	-- of the second module: its names and its tagging default hold in
+	-- their bodies, those of this module in the actual parameters
+	-- (X.683 9.8).
+
+	IMPORTS CLS, pType, pNest, pTagged, pBody, pUseObj, pOf, pRel,
+		pSet, pValSet, pClass, PsObj, Choice2, pDeep
+		FROM ModuleParameterizedObjectsT
+			{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+				spelio(9363) software(1) asn1c(5) test(1) 2440 1 }
+		pAuto
+		FROM ModuleParameterizedObjectsA
+			{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+				spelio(9363) software(1) asn1c(5) test(1) 2440 2 };
+
+	-- the names of the other module, meaning something else here
+	Foo ::= NULL
+	ob CLS ::= { ID 90 TYPE NULL }
+
+	oa CLS ::= { ID 91 TYPE INTEGER (0..7) }
+
+	S1 CLS ::= { { ID 2 } }
+
+	o1 CLS ::= pType{1, BOOLEAN}
+	o2 CLS ::= pType{2, [5] INTEGER}
+	o3 CLS ::= pTagged{3, BOOLEAN}
+	o4 CLS ::= pBody{4}
+	o5 CLS ::= pType{5, SEQUENCE { x [1] Foo }}
+	o6 CLS ::= pUseObj{oa, 6}
+	o7 CLS ::= pRel{{S1}, 7}
+	o8 CLS ::= pNest{NULL}
+	o10 CLS ::= pOf{10, Foo}
+	o11 CLS ::= pValSet{11, {4..9}}
+	o12 CLS ::= pClass{CLS, 12}
+	o13 CLS ::= pSet{{S1}}
+	o14 CLS ::= pDeep{14}
+	o15 CLS ::= pAuto{15, BOOLEAN}
+
+	S CLS ::= { o1 | o2 | o3 | o4 | o5 | o6 | o7 | o8 | PsObj{9} |
+		o10 | o11 | o12 | o13 | o14 | o15 }
+
+	A ::= SEQUENCE {
+		id	CLS.&id ({S}),
+		v	CLS.&T ({S}{@id})
+	}
+
+	-- a class which is a dummy reference types fields (X.683 8.3)
+	B ::= Choice2{CLS, {S}}
+
+END
+
+ModuleParameterizedObjectsT
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2440 1 }
+DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+	CLS ::= CLASS {
+		&id	INTEGER UNIQUE,
+		&T	OPTIONAL,
+		&Set	CLS OPTIONAL
+	} WITH SYNTAX { ID &id [TYPE &T] [OSET &Set] }
+
+	Foo ::= BOOLEAN
+	ob CLS ::= { ID 92 TYPE BOOLEAN }
+
+	-- a type parameter (X.683 8.3 a)
+	pType{INTEGER:n, Ty} CLS ::= { ID n TYPE Ty }
+
+	pNest{Ty} CLS ::= pType{8, Ty}
+
+	-- a tag on a dummy reference is explicit (X.680 31.2.7)
+	pTagged{INTEGER:n, Ty} CLS ::= { ID n TYPE [0] Ty }
+
+	-- an object of this module, and its field, in the body
+	pBody{INTEGER:n} CLS ::=
+		{ ID n TYPE SEQUENCE { a Foo, b [1] INTEGER, c ob.&T } }
+
+	-- the field of an object dummy (X.681 15)
+	pUseObj{CLS:o, INTEGER:n} CLS ::= { ID n TYPE o.&T }
+
+	-- an object set dummy inside an inline type
+	pRel{CLS:Set, INTEGER:n} CLS ::=
+		{ ID n TYPE SEQUENCE { c CLS.&id ({Set}) } }
+
+	pOf{INTEGER:n, Ty} CLS ::= { ID n TYPE SEQUENCE OF Ty }
+
+	pValSet{INTEGER:n, INTEGER:Vs} CLS ::= { ID n TYPE INTEGER (Vs) }
+
+	pClass{C, INTEGER:n} C ::= { ID n TYPE SEQUENCE { d C.&id } }
+
+	pSet{CLS:Set} CLS ::= { ID 13 OSET {Set} }
+
+	-- a parameterized object in the body of a parameterized object set
+	pn{INTEGER:n} CLS ::= { ID n TYPE BOOLEAN }
+	PsObj{INTEGER:n} CLS ::= { pn{n} }
+
+	-- an actual written in this module, by another template of it
+	pDeep{INTEGER:n} CLS ::=
+		pType{n, SEQUENCE { a [1] Foo, b ENUMERATED { x, y } }}
+
+	Choice2{C, C:Set} ::= SEQUENCE {
+		id	C.&id ({Set}),
+		v	C.&T ({Set}{@id})
+	}
+
+END
+
+ModuleParameterizedObjectsA
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2440 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CLS
+		FROM ModuleParameterizedObjectsT
+			{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+				spelio(9363) software(1) asn1c(5) test(1) 2440 1 };
+
+	-- the automatic tag of a dummy reference is explicit (X.680 31.2.7)
+	pAuto{INTEGER:n, Ty} CLS ::=
+		{ ID n TYPE SEQUENCE { a INTEGER, b Ty } }
+
+END

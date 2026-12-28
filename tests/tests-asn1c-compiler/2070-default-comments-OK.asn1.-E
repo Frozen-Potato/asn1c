@@ -35,10 +35,10 @@ B ::= BIT STRING {
 
 O ::= OBJECT IDENTIFIER
 
-lv L ::= { 1 -- in the value , } --, 2 /* and } , { */ }
+lv L ::= {1, 2}
 
 CL ::= CLASS {
-    &l	 L DEFAULT { 1 /* , */, 2 },
+    &l	 L DEFAULT {1, 2},
     &id	 INTEGER
 } WITH SYNTAX { [L &l] ID &id }
 
@@ -46,12 +46,12 @@ CL ::= CLASS {
 obj CL ::= { L { 1, -- , } -- 2 } ID 1 }
 
 D1 ::= SEQUENCE {
-    l	 L DEFAULT { 1 -- c --, 2 },
+    l	 L DEFAULT {1, 2},
     b	 BOOLEAN
 }
 
 D2 ::= SEQUENCE {
-    l	 S DEFAULT { 1 /* c */, 2 },
+    l	 S DEFAULT {1, 2},
     b	 BOOLEAN
 }
 
@@ -101,7 +101,7 @@ D11 ::= SEQUENCE {
 }
 
 D12 ::= SEQUENCE {
-    l	 L DEFAULT { /* first */ 1, 2 /* last */ },
+    l	 L DEFAULT {1, 2},
     b	 BOOLEAN
 }
 

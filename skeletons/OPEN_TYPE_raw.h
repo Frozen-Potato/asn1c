@@ -72,7 +72,8 @@ jer_type_encoder_f OPEN_TYPE_raw_encode_jer;
  * the value is an OPEN_TYPE_raw_t. Unlike asn_DEF_OPEN_TYPE_raw, which a
  * holder of an open type calls for the contents, asn_DEF_OPEN_TYPE_value
  * reads and writes the whole component: the open type wrapper of PER and
- * OER, the explicit tag of BER, the XML element of the component. Its value
+ * OER, the explicit tags of BER (those of a tagged defined type are in its
+ * descriptor, X.680 31.2.7 c), the XML element of the component. Its value
  * in XER is the content of that element, typed or an xmlhstring (X.693 8.5).
  *
  * The application fills codec and raw with the encoding of the value in the
@@ -92,9 +93,9 @@ extern asn_TYPE_operation_t asn_OP_OPEN_TYPE_value;
 
 #define	OPEN_TYPE_value_free		OPEN_TYPE_raw_free
 #define	OPEN_TYPE_value_compare		OPEN_TYPE_raw_compare
-#define	OPEN_TYPE_value_decode_ber	OPEN_TYPE_raw_decode_ber
 
 asn_struct_print_f OPEN_TYPE_value_print;
+ber_type_decoder_f OPEN_TYPE_value_decode_ber;
 asn_constr_check_f OPEN_TYPE_value_constraint;
 der_type_encoder_f OPEN_TYPE_value_encode_der;
 xer_type_decoder_f OPEN_TYPE_value_decode_xer;

@@ -359,6 +359,9 @@ typedef struct asn1p_expr_s {
 	  , TM_AUTOTAG_EXPLICIT = (1<<19) /* An EXPLICIT tag which automatic
 				    * tagging itself chose (X.680 31.2.7):
 				    * not one of a written tag */
+	  , TM_MADE_ACTUAL = (1<<20) /* Set by asn1fix: an assignment made
+				    * of an actual parameter, appended to its
+				    * module, which may have been fixed */
 	} _mark;
 
 	/*

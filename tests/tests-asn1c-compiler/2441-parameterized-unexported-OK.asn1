@@ -1,0 +1,58 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2441
+
+-- The body of a parameterized object or object set has the names
+-- of its own module.  EXPORTS only limits what other modules may import
+-- (X.680 13), so the body may use what its module does not export.
+
+ModuleParameterizedUnexported
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2441 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS CL, po, Ps, Braced, Word FROM ModuleParameterizedUnexportedB;
+
+S CL ::= { po{5} | Ps{6} | Braced{9} | Word{BOOLEAN, 10} }
+
+A ::= SEQUENCE { id CL.&id ({S}), v CL.&T ({S}{@id}) }
+
+END
+
+ModuleParameterizedUnexportedB DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+EXPORTS CL, po, Ps, Braced, Word;
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T, &o CL OPTIONAL }
+	WITH SYNTAX { ID &id TYPE &T [O &o] }
+
+Flag ::= BOOLEAN
+obj CL ::= { ID 3 TYPE Flag }
+Set CL ::= { { ID 4 TYPE Flag } }
+low INTEGER ::= 7
+Small INTEGER ::= { 1 | 2 }
+
+po{INTEGER:n} CL ::= { ID n TYPE SEQUENCE {
+	a Flag,
+	b INTEGER DEFAULT low,
+	c INTEGER (Small),
+	d INTEGER (low..10),
+	e CL.&id ({Set})
+} }
+
+Ps{INTEGER:n} CL ::= { { ID n TYPE Flag } | Set | obj }
+
+-- X.683 9.2: a parameterized object named inside an object in braces
+pn{INTEGER:n} CL ::= { ID n TYPE Flag }
+Braced{INTEGER:n} CL ::= { { ID n TYPE INTEGER O pn{n} } | pn{12} }
+
+-- X.681 10.6, X.683 8.4: the dummy reference "ID" has the spelling of a
+-- word of the syntax; it is the dummy where a setting stands
+Word{ID, INTEGER:n} CL ::= { { ID n TYPE ID } }
+
+END

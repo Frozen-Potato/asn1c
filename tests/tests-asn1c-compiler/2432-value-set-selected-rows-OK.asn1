@@ -1,0 +1,36 @@
+
+-- OK: Everything is fine
+
+-- The values of a value set field are checked for the selected rows (X.682
+-- 10.20): with bounds beyond 32 bits, and for a further component relation
+-- on the same component. Closed and extensible object sets, with an
+-- identifier which is UNIQUE and one which is not (X.681 12.9, E.2).
+
+M2432 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CU ::= CLASS { &id INTEGER UNIQUE, &Vs INTEGER OPTIONAL }
+	WITH SYNTAX { ID &id [VS &Vs] }
+CN ::= CLASS { &id INTEGER, &Vs INTEGER OPTIONAL }
+	WITH SYNTAX { ID &id [VS &Vs] }
+
+SUc CU ::= { {ID 1 VS {0..5000000000}} | {ID 2 VS {6000000000..7000000000}} | {ID 3} }
+PUc CU ::= { {ID 1 VS {0..10|5000000000}} | {ID 2 VS {20..30|6000000000}} }
+BUc ::= SEQUENCE { a CU.&id ({SUc}), v CU.&Vs ({SUc}{@a}) }
+CUc ::= SEQUENCE { a CU.&id ({SUc}), b CU.&id ({PUc}), v CU.&Vs ({SUc}{@a})({PUc}{@b}) }
+
+SUx CU ::= { {ID 1 VS {0..5000000000}} | {ID 2 VS {6000000000..7000000000}} | {ID 3}, ... }
+PUx CU ::= { {ID 1 VS {0..10|5000000000}} | {ID 2 VS {20..30|6000000000}}, ... }
+BUx ::= SEQUENCE { a CU.&id ({SUx}), v CU.&Vs ({SUx}{@a}) }
+CUx ::= SEQUENCE { a CU.&id ({SUx}), b CU.&id ({PUx}), v CU.&Vs ({SUx}{@a})({PUx}{@b}) }
+
+SNc CN ::= { {ID 1 VS {0..5000000000}} | {ID 2 VS {6000000000..7000000000}} | {ID 3} }
+PNc CN ::= { {ID 1 VS {0..10|5000000000}} | {ID 2 VS {20..30|6000000000}} }
+BNc ::= SEQUENCE { a CN.&id ({SNc}), v CN.&Vs ({SNc}{@a}) }
+CNc ::= SEQUENCE { a CN.&id ({SNc}), b CN.&id ({PNc}), v CN.&Vs ({SNc}{@a})({PNc}{@b}) }
+
+SNx CN ::= { {ID 1 VS {0..5000000000}} | {ID 2 VS {6000000000..7000000000}} | {ID 3}, ... }
+PNx CN ::= { {ID 1 VS {0..10|5000000000}} | {ID 2 VS {20..30|6000000000}}, ... }
+BNx ::= SEQUENCE { a CN.&id ({SNx}), v CN.&Vs ({SNx}{@a}) }
+CNx ::= SEQUENCE { a CN.&id ({SNx}), b CN.&id ({PNx}), v CN.&Vs ({SNx}{@a})({PNx}{@b}) }
+
+END

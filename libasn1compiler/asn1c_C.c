@@ -2935,34 +2935,75 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
 } /* _CHOICE_def() */
 
 /*
+ * The body of the macro of a value which is written as the string of its
+ * decimal digits: `unheld` names the type which does not hold it and gets a
+ * warning, or is null for a value beyond 64 bits, which no C constant holds.
+ */
+void
+asn1c_value_string_literal(arg_t *arg, const asn1p_expr_t *expr,
+			   const char *unheld, char *buf, size_t size) {
+	/* asn1p_itoa() writes a U after a large value */
+	const char *lit = asn1p_itoa(expr->value->value.v_integer);
+	int digits = (int)strspn(lit, "-0123456789");
+
+	if(unheld) {
+		snprintf(buf, size,
+			 "\"%.*s\"\t/* %s cannot hold it, see -fwide-types */",
+			 digits, lit, unheld);
+		WARNING("The value %s at line %d of module %s does not fit its "
+			"type %s: its macro is a string of digits, see "
+			"-fwide-types",
+			expr->Identifier, expr->_lineno,
+			expr->module->ModuleName, unheld);
+	} else {
+		snprintf(buf, size, "\"%.*s\"\t/* beyond 64 bits */",
+			 digits, lit);
+	}
+}
+
+/*
  * What the macro of the value `expr` of the type `type` stands for: the value
  * as that type. The type may be the struct INTEGER_t (or ENUMERATED_t), by its
  * bounds, its named numbers or -fwide-types, which nothing can be cast to: the
  * macro is the integer constant alone, or, for a value beyond 64 bits, which
- * no C constant holds, the string of its decimal digits.
+ * no C constant holds, the string of its decimal digits. A value which the
+ * native type does not hold (INTEGER is not bounded, X.680 19.1) is written
+ * the same way, with a warning: a cast would change it, or not compile.
  */
 static void
 emit_value_macro_body(arg_t *arg, asn1p_expr_t *type, asn1p_expr_t *expr) {
 	asn1c_integer_t v = expr->value->value.v_integer;
-	const char *lit;
+	char text[256];
+	int cast = !c_value_macro_is_bare(arg, type);
+	const char *unheld = NULL;
 
-	if(!c_value_macro_is_bare(arg, type)) {
+	if(cast && (v < (asn1c_integer_t)(-9223372036854775807LL - 1)
+		    || v > (asn1c_integer_t)9223372036854775807LL)) {
+		arg_t tmp = *arg;
+		tmp.expr = type;
+		/* asn_uint_t holds a value up to 2^64-1 */
+		if(!(asn1c_type_fits_long(&tmp, type) == FL_FITS_UNSIGN
+		     && v > 0
+		     && v <= (asn1c_integer_t)18446744073709551615ULL))
+			unheld = asn1c_type_name(arg, expr, TNF_CTYPE);
+	}
+
+	if(!unheld && cast) {
 		OUT("((%s)", asn1c_type_name(arg, expr, TNF_CTYPE));
 		OUT("%s)\n", asn1p_c_literal(v));
 		return;
 	}
 
-	if(v >= (asn1c_integer_t)(-9223372036854775807LL - 1)
+	if(!unheld
+	   && v >= (asn1c_integer_t)(-9223372036854775807LL - 1)
 	   && (v <= (asn1c_integer_t)9223372036854775807LL
 	       || v <= (asn1c_integer_t)18446744073709551615ULL)) {
 		OUT("(%s)\n", asn1p_c_literal(v));
 		return;
 	}
 
-	/* asn1p_itoa() writes a U after a large value */
-	lit = asn1p_itoa(v);
-	OUT("\"%.*s\"\t/* beyond 64 bits */\n",
-	    (int)strspn(lit, "-0123456789"), lit);
+	asn1c_value_string_literal(arg, expr, unheld, text, sizeof(text));
+	OUT("%s\n", text);
 }
 
 int
@@ -4535,16 +4576,22 @@ emit_tags_vectors(arg_t *arg, asn1p_expr_t *expr, int *tags_count_r, int *all_ta
 	int tags_count = 0;
 	int all_tags_count = 0;
 	enum tvm_compat tv_mode = _TVM_SAME;
+	int aft = 0;
 	int i;
 
 	/* Cleanup before proceeding. */
 	*tags_count_r = 0;
 	*all_tags_count_r = 0;
 
+	/* A tagged defined type of an open type has the tags written around it
+	 * (X.680 31.2.7 c): the open type itself has none */
+	if(asn1c_is_open_value_type(arg, expr))
+		aft = AFT_IMAGINARY_ANY;
+
 	/* Fetch a chain of tags */
     tags_count = WITH_MODULE_NAMESPACE(
         expr->module, expr_ns,
-        asn1f_fetch_tags(arg->asn, expr_ns, expr->module, expr, &tags, 0));
+        asn1f_fetch_tags(arg->asn, expr_ns, expr->module, expr, &tags, aft));
     if(tags_count < 0) {
 		DEBUG("fail to fetch tags for %s", expr->Identifier);
 		return -1;
@@ -4554,12 +4601,18 @@ emit_tags_vectors(arg_t *arg, asn1p_expr_t *expr, int *tags_count_r, int *all_ta
     all_tags_count = WITH_MODULE_NAMESPACE(
         expr->module, expr_ns,
         asn1f_fetch_tags(arg->asn, expr_ns, expr->module, expr, &all_tags,
-                         AFT_FULL_COLLECT));
+                         aft | AFT_FULL_COLLECT));
     if(all_tags_count < 0) {
 		free(tags);
 		DEBUG("fail to fetch tags chain for %s", expr->Identifier);
 		return -1;
 	}
+
+	/* the tag which stands for the open type is not one */
+	if(tags_count && tags[tags_count - 1].tag_value == -1)
+		tags_count--;
+	if(all_tags_count && all_tags[all_tags_count - 1].tag_value == -1)
+		all_tags_count--;
 
 	assert(tags_count <= all_tags_count);
 	assert((tags_count?0:1) == (all_tags_count?0:1));
@@ -10757,7 +10810,7 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 				asn1p_value_t list, *text;
 				char one[96];
 				const char *op = v->op, *oe = v->oe;
-				const char *in = op + 1;
+				const char *in = v->k == XV_BRACE ? op + 1 : op;
 				while(v->k == XV_BRACE && in < oe && isspace((unsigned char)*in))
 					in++;
 				if(v->k == XV_BRACE && in < oe && isdigit((unsigned char)*in)
@@ -12477,13 +12530,26 @@ emit_selector_default_or_absent(arg_t *arg, asn1p_expr_t *memb) {
 }
 
 /*
+ * Whether some object has nothing for the field of the column: its cell has
+ * no value to compare with and no descriptor (X.681 13.1), the object is not
+ * selected by it (X.682 10.19)
+ */
+static int
+column_lacks_values(const asn1p_ioc_table_t *ioct, size_t column) {
+    size_t r;
+    for(r = 0; r < ioct->rows; r++)
+        if(!ioct->row[r]->column[column].value) return 1;
+    return 0;
+}
+
+/*
  * -fopen-type-unknown: when no object of the extensible set has the id,
  * select <T>_PR_unknown (OPEN_TYPE_raw). An id that is in the set but whose
  * object has no type keeps the decoding failure.
  */
 static void
 emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name,
-                               const char *cmp, asn1p_expr_t *key) {
+                               const char *cmp, asn1p_expr_t *key, int lacks) {
     char dsc[320];
     int decl;
     OUT("if(!result.presence_index) {\n");
@@ -12491,6 +12557,7 @@ emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name,
     OUT("/* not an id of the extensible set %s: keep the value as received */\n", set_name);
     OUT("for(row=0; row < itable->rows_count; row++) {\n");
     OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];\n");
+    if(lacks) OUT("    if(!constraining_cell->value_sptr) continue;\n");
     OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n", cmp);
     if(selector_dynamic_default(arg, key, dsc, sizeof(dsc), &decl)) {
         OUT("    {\n");
@@ -13112,6 +13179,23 @@ emit_selector_rows_cmp(arg_t *arg, const char *name,
     OUT("\n");
 }
 
+/* The ranges of the values of the value sets of one column, row by row */
+struct vset_range {
+    size_t row;
+    intmax_t lo, hi;
+    int flags;      /* 1: from MIN, 2: to MAX */
+};
+
+struct vset {
+    struct vset_range *range;
+    size_t ranges;
+    unsigned char *any;     /* per row: its values cannot be told */
+};
+
+static int vset_collect(arg_t *arg, const asn1c_ioc_table_and_objset_t *ioc,
+                        size_t column, const asn1p_expr_t *expr,
+                        struct vset *vs, int key);
+
 /*
  * One "@" of a component relation: the component it names, how a selector
  * reaches it, and the column of the table its value is looked up in.
@@ -13129,7 +13213,27 @@ struct selector_key {
     const char *cmp;
     char cmp_buf[300];
     int is_time;
+    int is_set;             /* the column is of a value set field */
+    struct vset vs;         /* its value sets, then */
 };
+
+/* Whether some value may be in the value sets of both rows */
+static int
+vsets_overlap(const struct vset *vs, size_t i, size_t j) {
+    size_t a, b;
+    if(vs->any[i] || vs->any[j]) return 1;
+    for(a = 0; a < vs->ranges; a++) {
+        if(vs->range[a].row != i) continue;
+        for(b = 0; b < vs->ranges; b++) {
+            const struct vset_range *x = &vs->range[a], *y = &vs->range[b];
+            if(y->row == j
+               && ((x->flags & 2) || (y->flags & 1) || x->hi >= y->lo)
+               && ((y->flags & 2) || (x->flags & 1) || y->hi >= x->lo))
+                return 1;
+        }
+    }
+    return 0;
+}
 
 /*
  * The type of a component with a relation is taken from the first row the
@@ -13158,6 +13262,10 @@ warn_rows_of_other_types(arg_t *arg, const asn1p_expr_t *expr,
                     &it->row[i]->column[keys[kn].column];
                 const struct asn1p_ioc_cell_s *kb =
                     &it->row[j]->column[keys[kn].column];
+                if(keys[kn].is_set) {
+                    if(vsets_overlap(&keys[kn].vs, i, j)) continue;
+                    break;
+                }
                 if(!ka->value || !kb->value
                    /* a time is selected by its text first */
                    || (keys[kn].is_time
@@ -13192,9 +13300,6 @@ warn_rows_of_other_types(arg_t *arg, const asn1p_expr_t *expr,
         }
     }
 }
-
-static int column_is_value_set(const asn1p_ioc_table_t *ioct,
-                               ssize_t column);
 
 /*
  * In a selector function, constraining_value: the value of the referenced
@@ -13245,6 +13350,9 @@ emit_selector_value(arg_t *arg, asn1p_expr_t *constraining_memb,
         OUT(", %s%s));\n", sel_pre, MKID_safe(constraining_memb));
       }
 }
+
+static int column_is_value_set(const asn1p_ioc_table_t *ioct,
+                               ssize_t column);
 
 static int
 selector_key(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *parent_expr,
@@ -13427,12 +13535,14 @@ selector_key(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *parent_expr,
     int cm_is_time = cm_term && (cm_term->expr_type == ASN_BASIC_UTCTime
                                  || cm_term->expr_type == ASN_BASIC_GeneralizedTime
                                  || IS_USEFUL_TIME(cm_term->expr_type));
-    if(column_is_value_set(opt_ioc->ioct, constraining_column)) {
-        FATAL("%s at line %d: a component relation which refers to a value "
-              "set field (X.682 10.19 b) is not supported",
-              expr->Identifier, expr->_lineno);
+    /* X.682 10.19 b: a row is selected if the value of the component is
+     * one of the values of its value set */
+    key->is_set = column_is_value_set(opt_ioc->ioct, constraining_column);
+    memset(&key->vs, 0, sizeof(key->vs));
+    if(key->is_set
+       && vset_collect(arg, opt_ioc, (size_t)constraining_column, expr,
+                       &key->vs, 1))
         return -1;
-    }
     key->cmp = sel_cmp;
     if(sel_cmp == sel_cmp_buf) {
         memcpy(key->cmp_buf, sel_cmp_buf, sizeof(key->cmp_buf));
@@ -13584,6 +13694,14 @@ emit_selector_keys_rows_cmp(arg_t *arg, const char *name,
 
 static int column_has_empty_cells(const asn1p_ioc_table_t *ioct,
                                   size_t column);
+static void emit_value_set_ranges(arg_t *arg, const char *name,
+                                  size_t rows, const struct vset *vs);
+static void emit_value_set_has(arg_t *arg, const char *name, size_t ranges);
+static void emit_value_range_samples(arg_t *arg, const char *name,
+                                     const struct vset *vs, int wide);
+static const char *integer_read(arg_t *arg, const asn1p_expr_t *memb,
+                                const char *a, const char *failed, char *buf,
+                                size_t size);
 static void emit_selector_row_values(arg_t *arg, const asn1p_expr_t *expr,
                                      asn1c_ioc_table_and_objset_t *opt_ioc,
                                      size_t id_column, size_t type_column);
@@ -13592,6 +13710,156 @@ static void emit_selector_keys_verdict(arg_t *arg,
                                        const char *name,
                                        const struct selector_key *keys,
                                        size_t nkeys, ssize_t for_column);
+
+/* The sample values of the member whose selector was emitted last */
+static const asn1p_expr_t *value_set_member_of;
+static char *value_set_member_name;
+/* the samples of the further relation emitted last */
+static char *further_set_name;
+
+/*
+ * Whether the column of the constrained component is UNIQUE, in an extensible
+ * set: a value of it which is in the set is that of its object only (X.681
+ * 12.9, E.2)
+ */
+static int
+own_value_unique(const asn1p_ioc_table_t *ioct, ssize_t column) {
+    size_t r;
+    if(!ioct->extensible || !ioct->rows
+       || !ioct->row[0]->column[column].field->unique
+       || ioct->row[0]->column[column].field->expr_type == A1TC_CLASSFIELD_TFS)
+        return 0;
+    for(r = 0; r < ioct->rows; r++)
+        if(ioct->row[r]->column[column].value) return 1;
+    return 0;
+}
+
+/*
+ * value_cmp where a value set field is one of the columns: the member a is a
+ * value of one of the rows which the referenced components of the structure b
+ * select (X.682 10.19, 10.20).
+ */
+static int
+emit_selected_rows_cmp(arg_t *arg, const asn1p_expr_t *expr, const char *name,
+                       const char *keys_name,
+                       const asn1c_ioc_table_and_objset_t *ioc,
+                       const char *tsfx,
+                       const struct selector_key *keys, size_t nkeys,
+                       ssize_t for_column, const char *value_cmp) {
+    int own_unique = own_value_unique(ioc->ioct, for_column);
+    int unique = 0;
+    int set_column = column_is_value_set(ioc->ioct, for_column);
+    struct vset vs;
+    char *set = NULL;
+    char read[200];
+
+    if(set_column) {
+        if(vset_collect(arg, ioc, (size_t)for_column, expr, &vs, 0))
+            return -1;
+        set = asn1c_strprintf("asn_VS_%s", name);
+        if(!set) return -1;
+        emit_value_set_ranges(arg, set, ioc->ioct->rows, &vs);
+        emit_value_set_has(arg, set, vs.ranges);
+        /* random filling draws from the samples */
+        emit_value_range_samples(arg, set, &vs,
+            asn1c_type_fits_long(arg, (asn1p_expr_t *)(uintptr_t)expr)
+                == FL_NOTFIT);
+        /* a further relation: the member keeps the values of its first,
+         * emit_table_checks() takes these for its own */
+        if(further_selector) {
+            free(further_set_name);
+            further_set_name = strdup(set);
+        } else {
+            value_set_member_of = expr;
+            free(value_set_member_name);
+            value_set_member_name = strdup(set);
+        }
+    }
+    OUT("static int\n");
+    OUT("%s(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n",
+        name);
+    INDENT(+1);
+    OUT("const asn_ioc_set_t *itable = asn_IOS_%s_%d%s;\n",
+        MKID(ioc->objset), ioc->objset->_type_unique_index, tsfx);
+    OUT("size_t row;\n");
+    if(set_column && vs.ranges) {
+        OUT("intmax_t value;\n");
+        OUT("%s\n", integer_read(arg, expr, "a", "return 1", read,
+            sizeof(read)));
+    } else if(set_column) {
+        OUT("intmax_t value = 0;\n");
+        OUT("(void)a;\n");
+    }
+    OUT("(void)td;\n");
+    if(own_unique) {
+        for(size_t kn = 0; kn < nkeys; kn++)
+            if(ioc->ioct->row[0]->column[keys[kn].column].field->unique)
+                unique = 1;
+        OUT("int other = 0%s;\n", unique ? ", found = 0" : "");
+    }
+    OUT("for(row=0; row < itable->rows_count; row++) {\n");
+    INDENT(+1);
+    if(own_unique) {
+        OUT("const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + %zd];\n",
+            for_column);
+        OUT("if(cell->value_sptr\n");
+        OUT("   && %s(td, a, cell->value_sptr) == 0) {\n",
+            value_cmp ? value_cmp : "td->op->compare_struct");
+        OUT("    if(%s_key1(b, row).presence_index", keys_name);
+        for(size_t kn = 1; kn < nkeys; kn++) {
+            OUT("\n");
+            OUT("       && %s_key%zu(b, row).presence_index", keys_name, kn + 1);
+        }
+        OUT(")\n");
+        OUT("        return 0;\n");
+        OUT("    other = 1;\t/* its object is not selected */\n");
+        OUT("}\n");
+        for(size_t kn = 0; kn < nkeys; kn++) {
+            if(!ioc->ioct->row[0]->column[keys[kn].column].field->unique)
+                continue;
+            OUT("if(%s_key%zu(b, row).presence_index)\n", keys_name, kn + 1);
+            OUT("    found = 1;\n");
+        }
+        INDENT(-1);
+        OUT("}\n");
+        OUT("/* a new object of the extensible set may have both (X.681 12.9) */\n");
+        OUT("return %s;\n", unique ? "found || other" : "other");
+        INDENT(-1);
+        OUT("}\n");
+        OUT("\n");
+        return 0;
+    }
+    if(!set_column)
+        OUT("const asn_ioc_cell_t *cell = &itable->rows[row * itable->columns_count + %zd];\n",
+            for_column);
+    OUT("if(!%s_key1(b, row).presence_index", keys_name);
+    for(size_t kn = 1; kn < nkeys; kn++) {
+        OUT("\n");
+        OUT("   || !%s_key%zu(b, row).presence_index", keys_name, kn + 1);
+    }
+    OUT(")\n");
+    OUT("    continue;\n");
+    if(set_column) {
+        OUT("if(%s_has(row, value))\n", set);
+    } else {
+        OUT("if(cell->value_sptr\n");
+        OUT("   && %s(td, a, cell->value_sptr) == 0)\n",
+            value_cmp ? value_cmp : "td->op->compare_struct");
+    }
+    OUT("    return 0;\n");
+    INDENT(-1);
+    OUT("}\n");
+    OUT("return 1;\n");
+    INDENT(-1);
+    OUT("}\n");
+    OUT("\n");
+    if(set_column) {
+        free(set);
+        free(vs.range);
+        free(vs.any);
+    }
+    return 0;
+}
 
 /* The condition that the row has the value of every referenced component */
 static void
@@ -13628,11 +13896,20 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
                                  c_name(arg).compound_name, sel_id);
     char *rows_cmp = NULL;
     int unique = 0;
+    /* whether a value set field is one of the columns */
+    int set_column = column_is_value_set(opt_ioc->ioct, for_column);
+    int set_mode = set_column;
+    int own_unique = value_field
+                     && own_value_unique(opt_ioc->ioct, for_column);
 
     if(!name) return -1;
-    for(size_t kn = 0; kn < nkeys; kn++)
+    for(size_t kn = 0; kn < nkeys; kn++) {
         if(opt_ioc->ioct->row[0]->column[keys[kn].column].field->unique)
             unique = 1;
+        if(keys[kn].is_set) set_mode = 1;
+    }
+    /* its comparison looks for the selected rows itself */
+    if(own_unique) set_mode = 1;
 
     /* a second table of the members names the selector made */
     REDIR(real_table_emitting ? OT_IGNORE : OT_CODE);
@@ -13642,6 +13919,13 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
         const char *sel_pre = "";
         const char *sel_base;
 
+        if(key->is_set) {
+            char *kset = asn1c_strprintf("%s_set%zu", name, kn + 1);
+            if(!kset) return -1;
+            emit_value_set_ranges(arg, kset, opt_ioc->ioct->rows, &key->vs);
+            emit_value_set_has(arg, kset, key->vs.ranges);
+            free(kset);
+        }
         emit_selector_default_decls(arg, key->memb);
         OUT("static asn_type_selector_result_t\n");
         OUT("%s_key%zu(const void *parent_sptr, size_t row) {\n", name, kn + 1);
@@ -13663,23 +13947,42 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
         OUT("\n");
         OUT("if(row < itable->rows_count) {\n");
         INDENT(+1);
-        OUT("const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + %zd];\t/* %s */\n",
-            key->column, key->cfield);
-        OUT("if(constraining_cell->value_sptr) {\n");
-        if(key->is_time) {
-            OUT("    if(OCTET_STRING_compare(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n");
-            OUT("        result.presence_index = 2;\n");
-            OUT("    else if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n",
-                key->cmp);
-            OUT("        result.presence_index = 1;\n");
+        if(key->is_set) {
+            /* X.682 10.19 b */
+            char read[200];
+            OUT("intmax_t value;\n");
+            if(key->vs.ranges) {
+                OUT("%s\n", integer_read(arg, key->memb, "constraining_value",
+                    "{ result.presence_index = 1; return result; }",
+                    read, sizeof(read)));
+            } else {
+                /* no range: the value does not matter */
+                OUT("(void)constraining_value;\n");
+                OUT("value = 0;\n");
+            }
+            OUT("result.presence_index = %s_set%zu_has(row, value);\n",
+                name, kn + 1);
+            INDENT(-1);
+            OUT("}\n");
         } else {
-            OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n",
-                key->cmp);
-            OUT("        result.presence_index = 2;\n");
+            OUT("const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + %zd];\t/* %s */\n",
+                key->column, key->cfield);
+            OUT("if(constraining_cell->value_sptr) {\n");
+            if(key->is_time) {
+                OUT("    if(OCTET_STRING_compare(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n");
+                OUT("        result.presence_index = 2;\n");
+                OUT("    else if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n",
+                    key->cmp);
+                OUT("        result.presence_index = 1;\n");
+            } else {
+                OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n",
+                    key->cmp);
+                OUT("        result.presence_index = 2;\n");
+            }
+            OUT("}\n");
+            INDENT(-1);
+            OUT("}\n");
         }
-        OUT("}\n");
-        INDENT(-1);
-        OUT("}\n");
         emit_selector_default_free(arg, key->memb);
         OUT("return result;\n");
         INDENT(-1);
@@ -13688,6 +13991,15 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
         free(sel_cont);
     }
 
+    /* value sets: the comparison looks for the selected rows itself */
+    if(set_mode && value_field) {
+        rows_cmp = asn1c_strprintf("select_%s_%s_rows_cmp",
+                                   c_name(arg).compound_name, sel_id);
+        if(!rows_cmp) return -1;
+        if(emit_selected_rows_cmp(arg, expr, rows_cmp, name, opt_ioc, tsfx,
+                                  keys, nkeys, for_column, for_cmp))
+            return -1;
+    } else
     /* none of the keys is UNIQUE: several rows may be selected */
     if(value_field && !unique) {
         rows_cmp = asn1c_strprintf("select_%s_%s_rows_cmp",
@@ -13720,8 +14032,14 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
     INDENT(+1);
     OUT("const asn_ioc_cell_t *type_cell = &itable->rows[row * itable->columns_count + for_column];\n");
     OUT("\n");
-    OUT("if(type_cell->cell_kind == aioc__undefined)\n");
-    OUT("    continue;\n");
+    if(set_column) {
+        /* a value set field has no cells: the comparison reads the sets */
+        OUT("(void)type_cell;\n");
+        OUT("(void)presence_index;\n");
+    } else {
+        OUT("if(type_cell->cell_kind == aioc__undefined)\n");
+        OUT("    continue;\n");
+    }
     OUT("\n");
     OUT("presence_index++;\n");
     OUT("score = %s_key1(parent_sptr, row).presence_index;\n", name);
@@ -13735,10 +14053,19 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
     OUT("    continue;\n");
     OUT("best = score;\n");
     if(expr->value_field) OUT("taken = row;\n");
-    OUT("result.type_descriptor = type_cell->type_descriptor;\n");
-    OUT("result.presence_index = %s;\n",
-        dup ? "indexToPresence[presence_index]" : "presence_index");
-    if(value_field) {
+    if(set_column) {
+        GEN_INCLUDE_STD("NativeInteger");
+        OUT("result.type_descriptor = &asn_DEF_NativeInteger;\n");
+        OUT("result.presence_index = 1;\n");
+    } else {
+        OUT("result.type_descriptor = type_cell->type_descriptor;\n");
+        OUT("result.presence_index = %s;\n",
+            dup ? "indexToPresence[presence_index]" : "presence_index");
+    }
+    if(value_field && set_mode) {
+        OUT("result.value_sptr = parent_sptr;\n");
+        OUT("result.value_cmp = %s;\n", rows_cmp);
+    } else if(value_field) {
         OUT("result.value_sptr = type_cell->value_sptr;\n");
         if(rows_cmp || for_cmp)
             OUT("result.value_cmp = %s;\n", rows_cmp ? rows_cmp : for_cmp);
@@ -13754,7 +14081,7 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
         OUT("row = taken;\n");
         emit_selector_row_values(arg, expr, opt_ioc, id_column, for_column);
     }
-    if(column_has_empty_cells(opt_ioc->ioct, for_column)) {
+    if(!set_column && column_has_empty_cells(opt_ioc->ioct, for_column)) {
         OUT("if(!result.presence_index) {\n");
         INDENT(+1);
         OUT("/* a selected row without the field permits no value */\n");
@@ -13771,6 +14098,16 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
     }
     emit_selector_keys_verdict(arg, opt_ioc->ioct, name, keys, nkeys,
                                for_column);
+    if(own_unique) {
+        /* also where no row is selected */
+        size_t r = 0;
+        while(!opt_ioc->ioct->row[r]->column[for_column].value) r++;
+        OUT("if(result.value_cmp != asn_no_permitted_value) {\n");
+        OUT("    result.type_descriptor = itable->rows[%zu * itable->columns_count + for_column].type_descriptor;\n", r);
+        OUT("    result.value_sptr = parent_sptr;\n");
+        OUT("    result.value_cmp = %s;\n", rows_cmp);
+        OUT("}\n");
+    }
     if(ot_unknown) {
         /* -fopen-type-unknown: no object of the set has these values */
         OUT("if(!result.presence_index) {\n");
@@ -13961,30 +14298,33 @@ column_is_value_set(const asn1p_ioc_table_t *ioct, ssize_t column) {
                   == A1TC_CLASSFIELD_FTVSFS;
 }
 
-/* The ranges of the values of the value sets of one column, row by row */
-struct vset_range {
-    size_t row;
-    long lo, hi;
-    int flags;      /* 1: from MIN, 2: to MAX */
-};
-
-struct vset {
-    struct vset_range *range;
-    size_t ranges;
-    unsigned char *any;     /* per row: its values cannot be told */
-};
-
 static int
-vset_bound(const asn1cnst_edge_t *e, long *v, int *flags, int flag) {
-    if(e->type == ARE_MIN || e->type == ARE_MAX) {
+vset_bound(const asn1cnst_edge_t *e, intmax_t *v, int *flags, int flag) {
+    *v = 0;
+    if(e->type == ARE_MIN || e->type == ARE_MAX
+       /* no bound beyond what a selector compares (flag 1: the lower) */
+       || (flag == 1 && e->value < INTMAX_MIN)
+       || (flag == 2 && e->value > INTMAX_MAX)) {
         *flags |= flag;
-        *v = 0;
         return 0;
     }
-    /* what a long of 32 bits holds (asn_int_t on Windows) */
-    if(e->value < -2147483647 - 1 || e->value > 2147483647) return -1;
-    *v = (long)e->value;
+    if(e->value < INTMAX_MIN || e->value > INTMAX_MAX) return -1;
+    *v = (intmax_t)e->value;
     return 0;
+}
+
+/* Whether v is within a long of 32 bits (asn_int_t on Windows) */
+static int
+fits_32(intmax_t v) {
+    return v >= -2147483647 - 1 && v <= 2147483647;
+}
+
+/* A value of the range: a bound, one of 32 bits where there is one */
+static intmax_t
+vset_sample(const struct vset_range *r) {
+    intmax_t v = r->flags & 1 ? r->hi : r->lo;
+    if(!fits_32(v) && !(r->flags & 3) && fits_32(r->hi)) v = r->hi;
+    return v;
 }
 
 static int
@@ -14004,7 +14344,8 @@ vset_add_row(struct vset *vs, size_t row, const asn1cnst_range_t *r) {
 
 static int
 vset_collect(arg_t *arg, const asn1c_ioc_table_and_objset_t *ioc,
-             size_t column, const asn1p_expr_t *expr, struct vset *vs) {
+             size_t column, const asn1p_expr_t *expr, struct vset *vs,
+             int key) {
     const asn1p_ioc_table_t *it = ioc->ioct;
     asn1p_expr_t *type = TQ_FIRST(&it->row[0]->column[column].field->members);
     asn1p_expr_t *term = type ? WITH_MODULE_NAMESPACE(type->module, ns,
@@ -14047,14 +14388,16 @@ vset_collect(arg_t *arg, const asn1c_ioc_table_and_objset_t *ioc,
         if(range) asn1constraint_range_free(range);
         asn1p_constraint_free(node);
     }
-    for(r = 0; r < it->rows; r++) {
+    for(r = 0; r < it->rows && key >= 0; r++) {
         if(vs->any[r] == 1) {
             WARNING("%s at line %d: the values of %s in an object of %s "
-                    "cannot be tabled: any value of the field passes for "
-                    "that object (X.682 10.20 is not checked)",
+                    "cannot be tabled: %s (X.682 %s is not checked)",
                     expr->Identifier, expr->_lineno,
                     it->row[r]->column[column].field->Identifier,
-                    ioc->objset->Identifier);
+                    ioc->objset->Identifier,
+                    key ? "that object is selected by any value"
+                        : "any value of the field passes for that object",
+                    key ? "10.19 b" : "10.20");
             break;
         }
     }
@@ -14066,8 +14409,26 @@ vset_collect(arg_t *arg, const asn1c_ioc_table_and_objset_t *ioc,
  * one an INTEGER_t with the DER contents octets.
  */
 static void
-emit_value_sample(arg_t *arg, const char *name, size_t j, long v, int wide) {
-    if(wide) {
+emit_value_sample(arg_t *arg, const char *name, size_t j, intmax_t v,
+                  int wide) {
+    if(wide && !fits_32(v)) {
+        uint64_t u = (uint64_t)v;
+        int skip = 0, k;
+        GEN_INCLUDE_STD("INTEGER");
+        /* (DER has no needless leading octet) */
+        while(skip < 7
+              && ((((u >> (56 - 8 * skip)) & 0xff) == 0
+                   && !((u >> (55 - 8 * skip)) & 1))
+                  || (((u >> (56 - 8 * skip)) & 0xff) == 0xff
+                      && ((u >> (55 - 8 * skip)) & 1))))
+            skip++;
+        OUT("static uint8_t %s_%zub[] = {", name, j);
+        for(k = 56; k >= 0; k -= 8)
+            OUT("%s%u", k < 56 ? ", " : " ", (unsigned)((u >> k) & 0xff));
+        OUT(" };\n");
+        OUT("static const INTEGER_t %s_%zu = { %s_%zub + %d, %d };\n",
+            name, j, name, j, skip, 8 - skip);
+    } else if(wide) {
         uint32_t u = (uint32_t)v;
         GEN_INCLUDE_STD("INTEGER");
         OUT("static uint8_t %s_%zub[] = { %u, %u, %u, %u };\n", name, j,
@@ -14086,15 +14447,14 @@ emit_value_sample(arg_t *arg, const char *name, size_t j, long v, int wide) {
         }
     } else {
         GEN_INCLUDE_STD("NativeInteger");
-        OUT("static const asn_int_t %s_%zu = %ld%s;\n", name, j,
-            v < -2147483647 ? -2147483647 : v,
-            v < -2147483647 ? " - 1" : "");
+        OUT("static const asn_int_t %s_%zu = %s;\n", name, j,
+            asn1p_c_literal(v));
     }
 }
 
 /* The object set table of the sample values, one column */
 static void
-emit_value_sample_set(arg_t *arg, const char *name, const long *values,
+emit_value_sample_set(arg_t *arg, const char *name, const intmax_t *values,
                       size_t n, int wide) {
     size_t j;
     GEN_INCLUDE_STD("asn_ioc");
@@ -14117,25 +14477,23 @@ emit_value_sample_set(arg_t *arg, const char *name, const long *values,
  * 10.6 c, 10.20), and one value of each range for random filling.
  */
 static void
-emit_value_set_tables(arg_t *arg, const char *name,
-                      const asn1c_ioc_table_and_objset_t *ioc,
-                      const struct vset *vs, const char *tsfx,
-                      ssize_t constraining_column, const char *key_cmp,
-                      const char *read, int wide) {
+emit_value_set_ranges(arg_t *arg, const char *name, size_t rows, const struct vset *vs) {
     size_t j;
 
     OUT("static const unsigned char %s_any[] = {", name);
-    for(j = 0; j < ioc->ioct->rows; j++)
+    for(j = 0; j < rows; j++)
         OUT("%s%d", j ? ", " : " ", vs->any[j]);
     OUT(" };\n");
     /* the bounds of each range */
-    OUT("static const asn_int_t %s_v[][2] = {\n", name);
+    int big = 0;
+    for(j = 0; j < vs->ranges; j++)
+        big |= !fits_32(vs->range[j].lo) || !fits_32(vs->range[j].hi);
+    OUT("static const %s %s_v[][2] = {\n", big ? "intmax_t" : "asn_int_t",
+        name);
     for(j = 0; j < vs->ranges; j++) {
         const struct vset_range *r = &vs->range[j];
-        long lo = r->lo < -2147483647 ? -2147483647 : r->lo;
-        long hi = r->hi < -2147483647 ? -2147483647 : r->hi;
-        OUT("\t{ %ld%s, %ld%s },\n", lo, lo == r->lo ? "" : " - 1",
-            hi, hi == r->hi ? "" : " - 1");
+        OUT("\t{ %s, ", asn1p_c_literal(r->lo));
+        OUT("%s },\n", asn1p_c_literal(r->hi));
     }
     if(!vs->ranges) OUT("\t{ 0, 0 }\n");
     OUT("};\n");
@@ -14144,16 +14502,82 @@ emit_value_set_tables(arg_t *arg, const char *name,
         OUT("\t{ %zu, %d },\n", vs->range[j].row, vs->range[j].flags);
     if(!vs->ranges) OUT("\t{ (size_t)-1, 0 }\n");
     OUT("};\n");
+}
+
+/* One value of each range, for random filling */
+static void
+emit_value_range_samples(arg_t *arg, const char *name, const struct vset *vs,
+                         int wide) {
+    size_t j;
     {
-        long *one = malloc((vs->ranges + 1) * sizeof(*one));
+        intmax_t *one = malloc((vs->ranges + 1) * sizeof(*one));
         assert(one);
         for(j = 0; j < vs->ranges; j++)
-            one[j] = vs->range[j].flags & 1 ? vs->range[j].hi
-                                            : vs->range[j].lo;
+            one[j] = vset_sample(&vs->range[j]);
         emit_value_sample_set(arg, name, one, vs->ranges, wide);
         free(one);
     }
     OUT("\n");
+}
+
+/* Reads the integer which a points to into value; else does `failed` */
+static const char *
+integer_read(arg_t *arg, const asn1p_expr_t *memb, const char *a,
+             const char *failed, char *buf, size_t size) {
+    switch(asn1c_type_fits_long(arg, (asn1p_expr_t *)(uintptr_t)memb)) {
+    case FL_NOTFIT:
+        GEN_INCLUDE_STD("INTEGER");
+        snprintf(buf, size, "if(asn_INTEGER2imax((const INTEGER_t *)%s, "
+                 "&value)) %s;", a, failed);
+        break;
+    case FL_FITS_UNSIGN:
+        snprintf(buf, size, "value = *(const asn_uint_t *)%s > "
+                 "(asn_uint_t)INTMAX_MAX ? INTMAX_MAX : "
+                 "(intmax_t)*(const asn_uint_t *)%s;", a, a);
+        break;
+    default:
+        snprintf(buf, size, "value = *(const asn_int_t *)%s;", a);
+        break;
+    }
+    return buf;
+}
+
+/*
+ * The function which tells whether a value is in the value set of a row:
+ * 2 when it is, 1 when the set cannot be told or is extensible, else 0.
+ */
+static void
+emit_value_set_has(arg_t *arg, const char *name, size_t ranges) {
+    OUT("static unsigned\n");
+    OUT("%s_has(size_t row, intmax_t value) {\n", name);
+    INDENT(+1);
+    if(ranges) {
+        OUT("size_t j;\n");
+        OUT("for(j=0; j < %zu; j++) {\n", ranges);
+        OUT("    if(%s_r[j].row == row\n", name);
+        OUT("       && ((%s_r[j].open & 1) || value >= %s_v[j][0])\n", name, name);
+        OUT("       && ((%s_r[j].open & 2) || value <= %s_v[j][1]))\n", name, name);
+        OUT("        return 2;\n");
+        OUT("}\n");
+    } else {
+        OUT("(void)value;\n");
+        OUT("(void)%s_r;\n", name);
+        OUT("(void)%s_v;\n", name);
+    }
+    OUT("return %s_any[row] != 0;\n", name);
+    INDENT(-1);
+    OUT("}\n");
+    OUT("\n");
+}
+
+static void
+emit_value_set_tables(arg_t *arg, const char *name,
+                      const asn1c_ioc_table_and_objset_t *ioc,
+                      const struct vset *vs, const char *tsfx,
+                      ssize_t constraining_column, const char *key_cmp,
+                      const char *read, int wide) {
+    emit_value_set_ranges(arg, name, ioc->ioct->rows, vs);
+    emit_value_range_samples(arg, name, vs, wide);
 
     OUT("static int\n");
     OUT("%s_cmp(const asn_TYPE_descriptor_t *td, const void *a, const void *b) {\n", name);
@@ -14174,6 +14598,8 @@ emit_value_set_tables(arg_t *arg, const char *name,
     OUT("for(j=0; j < %zu; j++) {\n", vs->ranges);
     OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[%s_r[j].row * itable->columns_count + %zd];\n",
         name, constraining_column);
+    if(column_lacks_values(ioc->ioct, constraining_column))
+        OUT("    if(!constraining_cell->value_sptr) continue;\n");
     OUT("    if(%s(constraining_cell->type_descriptor, first->value_sptr, constraining_cell->value_sptr) == 0\n", key_cmp);
     OUT("       && ((%s_r[j].open & 1) || value >= %s_v[j][0])\n", name, name);
     OUT("       && ((%s_r[j].open & 2) || value <= %s_v[j][1]))\n", name, name);
@@ -14470,6 +14896,89 @@ emit_value_set_search(arg_t *arg, const char *name, const char *sel_cmp) {
     OUT("}\n");
 }
 
+/* Whether a component relation in t refers to a component of this name */
+static int
+named_by_relation(const asn1p_expr_t *t, const char *name, int depth) {
+    const asn1p_expr_t *m;
+    if(depth > 32) return 0;
+    TQ_FOR(m, &(t->members), next) {
+        const asn1p_constraint_t *crc =
+            asn1p_get_component_relation_constraint(m->combined_constraints);
+        size_t k, nkeys = crc ? asn1c_relation_keys(crc) : 0;
+        for(k = 0; k < nkeys; k++) {
+            const char *at = asn1c_relation_at(crc, k) + 1;
+            const char *dot;
+            while(*at == '.') at++;
+            dot = strrchr(at, '.');
+            if(strcmp(dot ? dot + 1 : at, name) == 0) return 1;
+        }
+        if(named_by_relation(m, name, depth + 1)) return 1;
+    }
+    return 0;
+}
+
+/*
+ * The key of a value set field which a component relation refers to: the
+ * table of sample values is laid out as blocks of the object set's rows, each
+ * with a value of the value set of its row, so that keys drawn of one row
+ * (asn_random_fill_key_row()) select it, also in an extensible set.
+ * Returns 0 when there is no value to draw.
+ */
+static int
+emit_value_set_row_samples(arg_t *arg, const asn1p_expr_t *expr,
+                           const char *name, int name_index,
+                           const asn1c_ioc_table_and_objset_t *ioc,
+                           size_t column) {
+    int wide = asn1c_type_fits_long(arg, (asn1p_expr_t *)(uintptr_t)expr)
+               == FL_NOTFIT;
+    size_t rows = ioc->ioct->rows;
+    size_t j, r, b, blocks = 0;
+    const struct vset_range **of;    /* [block][row] */
+    struct vset vs;
+    char *set;
+
+    if(vset_collect(arg, ioc, column, expr, &vs, -1) || !vs.ranges) {
+        free(vs.range);
+        free(vs.any);
+        return 0;
+    }
+    of = calloc(4 * rows, sizeof(*of));
+    assert(of);
+    for(r = 0; r < rows; r++) {
+        size_t n = 0;
+        for(j = 0; j < vs.ranges && n < 4; j++)
+            if(vs.range[j].row == r && (vs.range[j].flags & 3) != 3)
+                of[n++ * rows + r] = &vs.range[j];
+        if(n > blocks) blocks = n;
+        for(b = n; n && b < 4; b++) of[b * rows + r] = of[(b % n) * rows + r];
+    }
+    set = asn1c_strprintf("asn_VS_%s_%d", name, name_index);
+    assert(set);
+    GEN_INCLUDE_STD("asn_ioc");
+    for(j = 0; j < blocks * rows; j++)
+        if(of[j]) emit_value_sample(arg, set, j, vset_sample(of[j]), wide);
+    OUT("static const asn_ioc_cell_t %s_cells[] = {\n", set);
+    for(j = 0; j < blocks * rows; j++) {
+        if(of[j])
+            OUT("\t{ \"&v\", aioc__value, &asn_DEF_%s, &%s_%zu, { 0, 0 } },\n",
+                wide ? "INTEGER" : "NativeInteger", set, j);
+        else
+            OUT("\t{ \"&v\", aioc__undefined, 0, 0, { 0, 0 } },\n");
+    }
+    if(!blocks) OUT("\t{ \"&v\", aioc__undefined, 0, 0, { 0, 0 } }\n");
+    OUT("};\n");
+    OUT("static const asn_ioc_set_t %s_set[] = {\n", set);
+    OUT("\t{ %zu, 1, %s_cells }\n", blocks * rows, set);
+    OUT("};\n");
+    OUT("static const asn_ioc_key_t asn_IOK_%s_%d = { %s_set, 0 };\n",
+        name, name_index, set);
+    free(set);
+    free(of);
+    free(vs.range);
+    free(vs.any);
+    return 1;
+}
+
 /*
  * The key of a member of a value set field with no component relation: one
  * value of each range that its constraints leave, for random filling.
@@ -14522,10 +15031,10 @@ emit_value_set_samples(arg_t *arg, const asn1p_expr_t *expr,
         if((vs.range[j].flags & 3) == 3) vs.ranges = 0;
     {
         char *set = asn1c_strprintf("asn_VS_%s_%d", name, name_index);
-        long *one = malloc((vs.ranges + 1) * sizeof(*one));
+        intmax_t *one = malloc((vs.ranges + 1) * sizeof(*one));
         assert(set && one);
         for(j = 0; j < vs.ranges; j++)
-            one[j] = vs.range[j].flags & 1 ? vs.range[j].hi : vs.range[j].lo;
+            one[j] = vset_sample(&vs.range[j]);
         emit_value_sample_set(arg, set, one, vs.ranges,
             asn1c_type_fits_long(arg, (asn1p_expr_t *)(uintptr_t)expr)
                 == FL_NOTFIT);
@@ -14536,10 +15045,6 @@ emit_value_set_samples(arg_t *arg, const asn1p_expr_t *expr,
     }
     free(vs.range);
 }
-
-/* The sample values of the member whose selector was emitted last */
-static const asn1p_expr_t *value_set_member_of;
-static char *value_set_member_name;
 
 static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
@@ -14818,13 +15323,11 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     }
 
 
-    if(nkeys > 1) {
-        if(column_is_value_set(opt_ioc->ioct, for_column)
-           && !real_table_emitting && !further_selector)
-            WARNING("%s at line %d: a value set field which several components "
-                    "select is checked against the sets of all objects only "
-                    "(X.682 10.20 is not checked)",
-                    expr->Identifier, expr->_lineno);
+    /* a further relation of a value set field, too: the rows it selects */
+    if(nkeys > 1 || keys[0].is_set
+       || (value_field && own_value_unique(opt_ioc->ioct, for_column))
+       || (further_selector
+           && column_is_value_set(opt_ioc->ioct, for_column))) {
         return emit_selector_of_keys(arg, expr, opt_ioc, sel_id, keys, nkeys,
                                      for_column, for_field, value_field,
                                      for_cmp, hasDuplicatedVariable,
@@ -14869,6 +15372,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("        continue;\n");
       OUT("\n");
       OUT("    presence_index++;\n");
+      if(column_lacks_values(opt_ioc->ioct, constraining_column))
+        OUT("    if(!constraining_cell->value_sptr) continue;\n");
       if(cm_is_time) {
         OUT("    if(constraining_cell->value_sptr\n");
         OUT("       && OCTET_STRING_compare(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
@@ -14897,7 +15402,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
           open_type_alt_count(arg->asn, opt_ioc, (size_t)for_column),
-          opt_ioc->objset->Identifier, sel_cmp, constraining_memb);
+          opt_ioc->objset->Identifier, sel_cmp, constraining_memb,
+          column_lacks_values(opt_ioc->ioct, constraining_column));
 
       OUT("\n");
       emit_selector_default_free(arg, constraining_memb);
@@ -14925,7 +15431,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         struct vset vs;
         const char *read;
         int wide = asn1c_type_fits_long(arg, expr) == FL_NOTFIT;
-        if(vset_collect(arg, opt_ioc, (size_t)for_column, expr, &vs))
+        if(vset_collect(arg, opt_ioc, (size_t)for_column, expr, &vs, 0))
           return -1;
         switch(asn1c_type_fits_long(arg, expr)) {
         case FL_NOTFIT:
@@ -14999,6 +15505,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("        continue;\n");
       OUT("\n");
       OUT("    presence_index++;\n");
+      if(column_lacks_values(opt_ioc->ioct, constraining_column))
+        OUT("    if(!constraining_cell->value_sptr) continue;\n");
       if(cm_is_time) {
         OUT("    if(constraining_cell->value_sptr\n");
         OUT("       && OCTET_STRING_compare(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0) {\n");
@@ -15045,7 +15553,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       if(ot_unknown)
         emit_selector_unknown_fallback(arg,
           open_type_alt_count(arg->asn, opt_ioc, (size_t)for_column),
-          opt_ioc->objset->Identifier, sel_cmp, constraining_memb);
+          opt_ioc->objset->Identifier, sel_cmp, constraining_memb,
+          column_lacks_values(opt_ioc->ioct, constraining_column));
 
 
       }
@@ -15681,6 +16190,7 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 	int save_target = arg->target->target;
 	int saved_emitting = real_table_emitting;
 	int is_open = is_open_type(arg, expr, opt_ioc);
+	int set_field;
 	const char *field;
 	ssize_t own_col = -1;
 	size_t i, n = 0;
@@ -15708,10 +16218,14 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 	}
 	field = table_field_name(arg, expr);
 	if(!field) return 0;
+	/* a value set field: further relations are checked */
+	set_field = opt_ioc && opt_ioc->ioct && !is_open
+		&& column_is_value_set(opt_ioc->ioct,
+			find_column_index(arg, opt_ioc, field));
 	if(is_open) {
 		own_col = find_column_index(arg, opt_ioc, field);
 		if(own_col < 0) return 0;
-	} else if(field[1] < 'a' || field[1] > 'z') {
+	} else if((field[1] < 'a' || field[1] > 'z') && !set_field) {
 		return 0;
 	}
 	/* the component which holds the list of an element */
@@ -15758,7 +16272,7 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 		}
 		/* the column of the values which random filling takes the
 		 * selected one from */
-		if(crc && !is_open) {
+		if(crc && !is_open && !set_field) {
 			REDIR(OT_IGNORE);
 			if(emit_ioc_table(arg, holder_arg.expr, tao))
 				goto out;
@@ -15788,6 +16302,15 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 			if(r < 0 || !further_selector_name) goto out;
 			entry[n].selector = further_selector_name;
 			further_selector_name = NULL;
+			if(set_field && further_set_name) {
+				REDIR(member_table_again ? OT_IGNORE : OT_CODE);
+				OUT("static const asn_ioc_key_t asn_TC_%s_%d_%zu_key"
+					" = { %s_set, 0 };\n", name,
+					name_index, i + 1, further_set_name);
+				entry[n].key = 1;
+				free(further_set_name);
+				further_set_name = NULL;
+			}
 		}
 		n++;
 	}
@@ -16279,7 +16802,17 @@ selector:
 			REDIR(OT_CODE);
 			const char *tsfx = asn1c_ioc_table_suffix(
 				arg, draw_tao.objset, draw_column, expr);
+			const asn1p_expr_t *top = expr;
+			while(top->parent_expr) top = top->parent_expr;
 			if(column_is_value_set(draw_tao.ioct, draw_column)
+			   && value_set_member_of != expr
+			   && member_rel_column(arg, expr, key_ioc) < 0
+			   && expr->Identifier
+			   && named_by_relation(top, expr->Identifier, 0)
+			   && emit_value_set_row_samples(arg, expr, kname,
+					name_index, &draw_tao, draw_column))
+				;
+			else if(column_is_value_set(draw_tao.ioct, draw_column)
 			   && value_set_member_of != expr)
 				emit_value_set_samples(arg, expr, kname,
 						       name_index,

@@ -1,0 +1,67 @@
+
+-- OK: Everything is fine
+
+-- In an extensible set, a value of a UNIQUE field of the constrained component
+-- which is in the set is that of its object only, and no new object has it
+-- (X.681 12.9, E.2). Closed sets and fields which are not UNIQUE: X.682 10.19,
+-- 10.20. Several "@", further relations, lists, referenced value and value set
+-- fields; random filling draws the keys from the objects.
+
+M2433 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CU ::= CLASS { &id INTEGER UNIQUE, &b INTEGER, &c INTEGER, &u INTEGER UNIQUE,
+	&Set INTEGER, &T }
+	WITH SYNTAX { ID &id B &b C &c U &u VSET &Set TYPE &T }
+CN ::= CLASS { &id INTEGER, &b INTEGER, &c INTEGER, &u INTEGER,
+	&Set INTEGER, &T }
+	WITH SYNTAX { ID &id B &b C &c U &u VSET &Set TYPE &T }
+
+SUc CU ::= {
+	{ID 1 B 10 C 100 U 1000 VSET {1|2} TYPE BOOLEAN} |
+	{ID 2 B 10 C 200 U 2000 VSET {2..4} TYPE BOOLEAN} |
+	{ID 3 B 30 C 300 U 3000 VSET {9} TYPE NULL} }
+VaUc ::= SEQUENCE { x CU.&Set ({SUc}), v CU.&T ({SUc}{@x}) }
+ViUc ::= SEQUENCE { x CU.&Set ({SUc}), i CU.&id ({SUc}{@x}) }
+BiUc ::= SEQUENCE { b CU.&b ({SUc}), i CU.&id ({SUc}{@b}) }
+KiUc ::= SEQUENCE { b CU.&b ({SUc}), x CU.&Set ({SUc}), i CU.&id ({SUc}{@b,@x}) }
+FiUc ::= SEQUENCE { b CU.&b ({SUc}), c CU.&c ({SUc}), i CU.&id ({SUc}{@b})({SUc}{@c}) }
+LiUc ::= SEQUENCE { b CU.&b ({SUc}), l SEQUENCE OF CU.&id ({SUc}{@b}) }
+UuUc ::= SEQUENCE { y CU.&id ({SUc}), u CU.&u ({SUc}{@y}) }
+
+SUx CU ::= {
+	{ID 1 B 10 C 100 U 1000 VSET {1|2} TYPE BOOLEAN} |
+	{ID 2 B 10 C 200 U 2000 VSET {2..4} TYPE BOOLEAN} |
+	{ID 3 B 30 C 300 U 3000 VSET {9} TYPE NULL}, ... }
+VaUx ::= SEQUENCE { x CU.&Set ({SUx}), v CU.&T ({SUx}{@x}) }
+ViUx ::= SEQUENCE { x CU.&Set ({SUx}), i CU.&id ({SUx}{@x}) }
+BiUx ::= SEQUENCE { b CU.&b ({SUx}), i CU.&id ({SUx}{@b}) }
+KiUx ::= SEQUENCE { b CU.&b ({SUx}), x CU.&Set ({SUx}), i CU.&id ({SUx}{@b,@x}) }
+FiUx ::= SEQUENCE { b CU.&b ({SUx}), c CU.&c ({SUx}), i CU.&id ({SUx}{@b})({SUx}{@c}) }
+LiUx ::= SEQUENCE { b CU.&b ({SUx}), l SEQUENCE OF CU.&id ({SUx}{@b}) }
+UuUx ::= SEQUENCE { y CU.&id ({SUx}), u CU.&u ({SUx}{@y}) }
+
+SNc CN ::= {
+	{ID 1 B 10 C 100 U 1000 VSET {1|2} TYPE BOOLEAN} |
+	{ID 2 B 10 C 200 U 2000 VSET {2..4} TYPE BOOLEAN} |
+	{ID 3 B 30 C 300 U 3000 VSET {9} TYPE NULL} }
+VaNc ::= SEQUENCE { x CN.&Set ({SNc}), v CN.&T ({SNc}{@x}) }
+ViNc ::= SEQUENCE { x CN.&Set ({SNc}), i CN.&id ({SNc}{@x}) }
+BiNc ::= SEQUENCE { b CN.&b ({SNc}), i CN.&id ({SNc}{@b}) }
+KiNc ::= SEQUENCE { b CN.&b ({SNc}), x CN.&Set ({SNc}), i CN.&id ({SNc}{@b,@x}) }
+FiNc ::= SEQUENCE { b CN.&b ({SNc}), c CN.&c ({SNc}), i CN.&id ({SNc}{@b})({SNc}{@c}) }
+LiNc ::= SEQUENCE { b CN.&b ({SNc}), l SEQUENCE OF CN.&id ({SNc}{@b}) }
+UuNc ::= SEQUENCE { y CN.&id ({SNc}), u CN.&u ({SNc}{@y}) }
+
+SNx CN ::= {
+	{ID 1 B 10 C 100 U 1000 VSET {1|2} TYPE BOOLEAN} |
+	{ID 2 B 10 C 200 U 2000 VSET {2..4} TYPE BOOLEAN} |
+	{ID 3 B 30 C 300 U 3000 VSET {9} TYPE NULL}, ... }
+VaNx ::= SEQUENCE { x CN.&Set ({SNx}), v CN.&T ({SNx}{@x}) }
+ViNx ::= SEQUENCE { x CN.&Set ({SNx}), i CN.&id ({SNx}{@x}) }
+BiNx ::= SEQUENCE { b CN.&b ({SNx}), i CN.&id ({SNx}{@b}) }
+KiNx ::= SEQUENCE { b CN.&b ({SNx}), x CN.&Set ({SNx}), i CN.&id ({SNx}{@b,@x}) }
+FiNx ::= SEQUENCE { b CN.&b ({SNx}), c CN.&c ({SNx}), i CN.&id ({SNx}{@b})({SNx}{@c}) }
+LiNx ::= SEQUENCE { b CN.&b ({SNx}), l SEQUENCE OF CN.&id ({SNx}{@b}) }
+UuNx ::= SEQUENCE { y CN.&id ({SNx}), u CN.&u ({SNx}{@y}) }
+
+END

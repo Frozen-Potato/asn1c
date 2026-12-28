@@ -154,6 +154,11 @@ typedef struct arg_s {
     } while(0)
 
 #define	DEBUG(fmt, args...)	LOG(-1, fmt, ##args)
+/* How often an object was found not to match the syntax of its class: a
+ * caller which sees this change says nothing more about that object set */
+extern int asn1f_mismatches;
+void asn1f_forget_mismatches(void);
+
 #define	FATAL(fmt, args...)	LOG( 1, fmt, ##args)
 #define	WARNING(fmt, args...)	LOG( 0, fmt, ##args)
 
@@ -177,6 +182,11 @@ typedef struct arg_s {
 #define ASN1F_BODY_VALUE "Asn1cBodyValue-"
 /* "Asn1cBodyType-M.Name": a type name of the body of a parameterized set */
 #define ASN1F_BODY_TYPE "Asn1cBodyType-"
+/*
+ * Before the module name of an ASN1F_BODY_TYPE mark: the type is a dummy
+ * reference of a component, whose automatic tag is explicit (X.680 31.2.7).
+ */
+#define ASN1F_AS_DUMMY "Asn1cAsDummy-"
 /*
  * A comment at the start of the text of an object of a parameterized object
  * of module M, made of this, the name of M and the end of the comment: the

@@ -98,7 +98,7 @@ func TestSets(t *testing.T) {
 	check(t, true, "VsUx 1 1 1", &VsUx{A: 1, B: 1, N: 1}, &VsNx{A: 1, B: 1, N: 1}, DecodeUPERVsUx)
 	check(t, true, "VsUx 9 9 3", &VsUx{A: 9, B: 9, N: 3}, &VsNx{A: 9, B: 9, N: 3}, DecodeUPERVsUx)
 	check(t, true, "VmUx 1 1 2", &VmUx{A: 1, B: 1, N: 2}, &VmNx{A: 1, B: 1, N: 2}, DecodeUPERVmUx)
-	check(t, true, "VmUx 1 1 3", &VmUx{A: 1, B: 1, N: 3}, &VmNx{A: 1, B: 1, N: 3}, DecodeUPERVmUx)
+	check(t, false, "VmUx 1 1 3", &VmUx{A: 1, B: 1, N: 3}, &VmNx{A: 1, B: 1, N: 3}, DecodeUPERVmUx)
 	check(t, false, "VmUx 2 2 2", &VmUx{A: 2, B: 2, N: 2}, &VmNx{A: 2, B: 2, N: 2}, DecodeUPERVmUx)
 	check(t, false, "VmUx 1 2 2", &VmUx{A: 1, B: 2, N: 2}, &VmNx{A: 1, B: 2, N: 2}, DecodeUPERVmUx)
 	check(t, true, "VmUx 9 9 2", &VmUx{A: 9, B: 9, N: 2}, &VmNx{A: 9, B: 9, N: 2}, DecodeUPERVmUx)

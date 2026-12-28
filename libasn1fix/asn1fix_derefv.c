@@ -1,5 +1,6 @@
 #include <math.h>
 #include "asn1fix_internal.h"
+#include "asn1fix_retrieve.h"
 
 /*
  * A realnumber (X.680 12.9) or a special real value is a value of the REAL
@@ -97,9 +98,17 @@ asn1f_fix_dereference_values(arg_t *arg) {
 
 /* The first name of a marked reference becomes the module's */
 static void
-bv_set_module(asn1p_ref_t *ref) {
-	asn1p_ref_t *t = asn1p_ref_new(0, ref->module);
+bv_set_module(arg_t *arg, asn1p_ref_t *ref) {
+	asn1p_ref_t *t;
+	char full[256];
 	int ret;
+	/* a name the module does not export keeps its mark for the lookup */
+	if(snprintf(full, sizeof(full), "%s.%s",
+		    ref->components[0].name + strlen(ASN1F_BODY_VALUE),
+		    ref->components[1].name) < (int)sizeof(full)
+	   && asn1f_body_name_unexported(arg->asn, full))
+		return;
+	t = asn1p_ref_new(0, ref->module);
 	assert(t);
 	/* RLT_UNKNOWN: the kind of the name, which a clone checks */
 	ret = asn1p_ref_add_component(t,
@@ -118,7 +127,7 @@ bv_set_module(asn1p_ref_t *ref) {
  * the module of the body.
  */
 static void
-bv_typed_reference(asn1p_expr_t *type_expr, asn1p_ref_t *ref) {
+bv_typed_reference(arg_t *arg, asn1p_expr_t *type_expr, asn1p_ref_t *ref) {
 	const size_t len = strlen(ASN1F_BODY_VALUE);
 	asn1p_expr_t *m;
 
@@ -139,7 +148,7 @@ bv_typed_reference(asn1p_expr_t *type_expr, asn1p_ref_t *ref) {
 		}
 	}
 
-	bv_set_module(ref);
+	bv_set_module(arg, ref);
 }
 
 static void
@@ -147,7 +156,7 @@ body_value_reference(arg_t *arg, asn1p_expr_t *expr, asn1p_ref_t *ref) {
 	if(ref->comp_count == 2
 	   && !strncmp(ref->components[0].name, ASN1F_BODY_VALUE,
 		       strlen(ASN1F_BODY_VALUE)))
-		bv_typed_reference(asn1f_find_terminal_type(arg, expr), ref);
+		bv_typed_reference(arg, asn1f_find_terminal_type(arg, expr), ref);
 }
 
 /*
@@ -728,7 +737,7 @@ bv_value(arg_t *arg, asn1p_expr_t *te, asn1p_value_t *v, int depth) {
 					r->components[0] = r->components[1];
 					r->comp_count = 1;
 				} else {
-					bv_set_module(r);
+					bv_set_module(arg, r);
 				}
 			}
 		} else {
@@ -770,9 +779,9 @@ bv_set_value(arg_t *arg, asn1p_expr_t *type, asn1p_value_t *v) {
 			       strlen(ASN1F_BODY_VALUE))) {
 			/* an identifier of the constrained type (X.680 19.12) */
 			if(type)
-				bv_typed_reference(bv_terminal(arg, type), ref);
+				bv_typed_reference(arg, bv_terminal(arg, type), ref);
 			else
-				bv_set_module(ref);
+				bv_set_module(arg, ref);
 		}
 	} else if(v->type == ATV_TYPE) {
 		asn1f_set_body_modules(arg, v->value.v_type);
@@ -819,7 +828,7 @@ int
 asn1f_resolve_body_setting(arg_t *arg, asn1p_expr_t *type, asn1p_value_t *v) {
 	if(!v) return 0;
 	if(v->type == ATV_REFERENCED)
-		bv_typed_reference(bv_terminal(arg, type), v->value.reference);
+		bv_typed_reference(arg, bv_terminal(arg, type), v->value.reference);
 	else
 		bv_value(arg, type, v, 0);
 	return 0;
