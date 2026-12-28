@@ -74,6 +74,7 @@ static asn1p_ref_t *qualified_class_field(char *mod, char *cls, asn1p_ref_t *fie
 static asn1p_ref_t *named_field_ref(char *name, enum asn1p_ref_lex_type_e lex,
 	asn1p_ref_t *fields);
 static int parameterized_set_text(const asn1p_constraint_t *ct);
+static int exception_specs_allowed(const asn1p_expr_t *assignment);
 extern const char *asn1p_lex_wrap_peeked(int *line);
 static asn1p_ref_t *object_field_ref(int line, asn1p_module_t *module,
 	char *modname, char *text);
@@ -396,6 +397,7 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %type	<a_value>		NonContainingValue
 %type	<a_value>		SimpleValue
 %type	<a_value>		DefinedValue
+%type	<a_value>		ExceptionIdentification
 %type	<a_value>		SignedNumber
 %type	<a_value>		RealValue
 %type	<a_value>		BitStringValue
@@ -714,6 +716,7 @@ Assignment:
 		checkmem($$);
 		assert($1->expr_type != A1TC_INVALID);
 		assert($1->meta_type != AMT_INVALID);
+		if(!exception_specs_allowed($1)) YYABORT;
 		asn1p_module_member_add($$, $1);
 	}
 	| ValueAssignment {
@@ -721,6 +724,7 @@ Assignment:
 		checkmem($$);
 		assert($1->expr_type != A1TC_INVALID);
 		assert($1->meta_type != AMT_INVALID);
+		if(!exception_specs_allowed($1)) YYABORT;
 		asn1p_module_member_add($$, $1);
 	}
 	/*
@@ -735,6 +739,7 @@ Assignment:
 		checkmem($$);
 		assert($1->expr_type != A1TC_INVALID);
 		assert($1->meta_type != AMT_INVALID);
+		if(!exception_specs_allowed($1)) YYABORT;
 		asn1p_module_member_add($$, $1);
 	}
     | TOK_ENCODING_CONTROL TOK_capitalreference TOK_jer_control {
@@ -1707,7 +1712,7 @@ ExtensionAndException:
 		$$->expr_type = A1TC_EXTENSIBLE;
 		$$->meta_type = AMT_TYPE;
 	}
-	| TOK_ThreeDots '!' DefinedValue {
+	| TOK_ThreeDots '!' ExceptionIdentification {
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->Identifier = strdup("...");
@@ -1716,14 +1721,20 @@ ExtensionAndException:
 		$$->expr_type = A1TC_EXTENSIBLE;
 		$$->meta_type = AMT_TYPE;
 	}
-	| TOK_ThreeDots '!' SignedNumber {
-		$$ = NEW_EXPR();
-		checkmem($$);
-		$$->Identifier = strdup("...");
-		$$->value = $3;
-		checkmem($$->Identifier);
-		$$->expr_type = A1TC_EXTENSIBLE;
-		$$->meta_type = AMT_TYPE;
+	;
+
+/*
+ * X.680 53.4: ExceptionIdentification ::= SignedNumber | DefinedValue
+ * | Type ":" Value. It adds nothing to the code (53.3).
+ */
+ExceptionIdentification:
+	DefinedValue
+	| SignedNumber
+	/* Only the value of a number or a reference is kept. */
+	| UntaggedType ':' Value {
+		asn1p_expr_free($1);
+		asn1p_value_free($3);
+		$$ = 0;
 	}
 	;
 
@@ -2457,6 +2468,13 @@ optSizeOrConstraint:
 Constraint:
     '(' ConstraintSpec ')' {
 		CONSTRAINT_INSERT($$, ACT_CA_SET, $2, 0);
+    }
+	/* X.680 49.6: a Constraint may end with an ExceptionSpec. */
+	| '(' ConstraintSpec '!' ExceptionIdentification ')' {
+		/* Where it may stand is checked with the assignment. */
+		$2->_exception = 1;
+		CONSTRAINT_INSERT($$, ACT_CA_SET, $2, 0);
+		asn1p_value_free($4);
     }
     ;
 
@@ -3196,6 +3214,16 @@ UniverationElement:
 		$$->expr_type = A1TC_EXTENSIBLE;
 		$$->meta_type = AMT_VALUE;
 	}
+	/* X.680 20.1: "..." ExceptionSpec. It adds nothing (53.3). */
+	| TOK_ThreeDots '!' ExceptionIdentification {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->Identifier = strdup("...");
+		checkmem($$->Identifier);
+		$$->expr_type = A1TC_EXTENSIBLE;
+		$$->meta_type = AMT_VALUE;
+		asn1p_value_free($3);
+	}
 	;
 
 SignedNumber:
@@ -3689,6 +3717,142 @@ done:
 	free(modname);
 	free(text);
 	return ref;
+}
+
+/*
+ * X.680 49.6: without an extension marker, an ExceptionSpec of a
+ * constraint is allowed only if the ConstraintSpec has a DummyReference
+ * (X.683 8.3) or is a UserDefinedConstraint (X.682 9).
+ */
+#define	FIND_DUMMY	0	/* a DummyReference */
+#define	FIND_EXTENSION	1	/* an extension marker */
+#define	FIND_WRONG	2	/* an ExceptionSpec which is not allowed */
+
+static int find_in_expr(const asn1p_expr_t *, int,
+	const asn1p_paramlist_t *, int *);
+static int find_in_constraint(const asn1p_constraint_t *, int,
+	const asn1p_paramlist_t *, int *);
+
+static int
+is_dummy(const char *name, size_t len, const asn1p_paramlist_t *params) {
+	int i;
+
+	for(i = 0; params && i < params->params_count; i++)
+		if(strlen(params->params[i].argument) == len
+		   && !memcmp(params->params[i].argument, name, len))
+			return 1;
+	return 0;
+}
+
+static int
+find_in_ref(const asn1p_ref_t *ref, int what,
+		const asn1p_paramlist_t *params) {
+	return what == FIND_DUMMY && ref && ref->comp_count
+		&& is_dummy(ref->components[0].name,
+			strlen(ref->components[0].name), params);
+}
+
+static int
+find_in_value(const asn1p_value_t *v, int what,
+		const asn1p_paramlist_t *params, int *line) {
+	const char *p, *end, *word;
+
+	if(!v) return 0;
+	switch(v->type) {
+	case ATV_REFERENCED:
+		return find_in_ref(v->value.reference, what, params)
+			|| find_in_expr(v->pspecs, what, params, line);
+	case ATV_TYPE:
+		return find_in_expr(v->value.v_type, what, params, line);
+	case ATV_VALUESET:
+		return find_in_constraint(v->value.constraint,
+			what, params, line);
+	case ATV_CHOICE_IDENTIFIER:
+		return find_in_value(v->value.choice_identifier.value,
+			what, params, line);
+	case ATV_CONTAINING:
+		return find_in_value(v->value.v_value, what, params, line);
+	case ATV_UNPARSED:
+		/* "{ ... }" not read yet: look for the names in it. */
+		if(what != FIND_DUMMY) return 0;
+		p = (const char *)v->value.string.buf;
+		end = p + v->value.string.size;
+		while(p < end) {
+			for(word = p; p < end
+				&& (isalnum((unsigned char)*p) || *p == '-'); p++);
+			if(p == word) p++;
+			else if(is_dummy(word, p - word, params)) return 1;
+		}
+		return 0;
+	default:
+		return 0;
+	}
+}
+
+static int
+find_in_constraint(const asn1p_constraint_t *ct, int what,
+		const asn1p_paramlist_t *params, int *line) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	/* The "..." of WITH COMPONENTS is not an extension marker. */
+	if(what == FIND_EXTENSION && ct->type == ACT_CT_WCOMPS) return 0;
+	if(what == FIND_EXTENSION && ct->type == ACT_EL_EXT) return 1;
+	if(what == FIND_WRONG && ct->_exception
+	   /* "{P{a}}" comes as a CONSTRAINED BY text: it is not one. */
+	   && !(ct->type == ACT_CT_CTDBY && !parameterized_set_text(ct))
+	   && !find_in_constraint(ct, FIND_EXTENSION, params, line)
+	   && !find_in_constraint(ct, FIND_DUMMY, params, line)) {
+		*line = ct->_lineno;
+		return 1;
+	}
+	if(find_in_value(ct->containedSubtype, what, params, line)
+	   || find_in_value(ct->value, what, params, line)
+	   || find_in_value(ct->encoding, what, params, line)
+	   || find_in_value(ct->range_start, what, params, line)
+	   || find_in_value(ct->range_stop, what, params, line))
+		return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(find_in_constraint(ct->elements[i], what, params, line))
+			return 1;
+	return 0;
+}
+
+static int
+find_in_expr(const asn1p_expr_t *expr, int what,
+		const asn1p_paramlist_t *params, int *line) {
+	const asn1p_expr_t *memb;
+	int i;
+
+	if(!expr) return 0;
+	if(find_in_ref(expr->reference, what, params)
+	   || find_in_constraint(expr->constraints, what, params, line)
+	   || find_in_value(expr->value, what, params, line)
+	   || find_in_expr(expr->rhs_pspecs, what, params, line))
+		return 1;
+	for(i = 0; what == FIND_WRONG && expr->lhs_params
+			&& i < expr->lhs_params->params_count; i++)
+		if(find_in_expr(expr->lhs_params->params[i].governor_expr,
+				what, params, line))
+			return 1;
+	TQ_FOR(memb, &expr->members, next)
+		if(find_in_expr(memb, what, params, line))
+			return 1;
+	return 0;
+}
+
+static int
+exception_specs_allowed(const asn1p_expr_t *assignment) {
+	int line = 0;
+
+	if(!find_in_expr(assignment, FIND_WRONG, assignment->lhs_params, &line))
+		return 1;
+	fprintf(stderr,
+		"ASN.1 grammar error: an exception specification at line %d: "
+		"a constraint may end with one only if it has an extension "
+		"marker or a dummy reference, or is a CONSTRAINED BY "
+		"(X.680 49.6)\n", line);
+	return 0;
 }
 
 /*

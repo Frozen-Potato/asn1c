@@ -23,6 +23,9 @@ BEGIN
 	Set CL ::= { PSet{1, 4, red} | PSet{2, 5, only} | PSet{3, 6, far} | ASet{9, sred} }
 	PDU ::= SEQUENCE { id CL.&id ({Set}), v CL.&Type ({Set}{@id}) }
 	Inline ::= SEQUENCE { id CL.&id ({BSet{1}}), v CL.&Type ({BSet{1}}) }
+	-- Inline keeps v as its encoding and has no types for what the objects
+	-- write inline; with "{@id}" they are generated
+	Typed ::= SEQUENCE { id CL.&id ({BSet{1}}), v CL.&Type ({BSet{1}}{@id}) }
 END
 
 ModuleActualInPSetConstraintMid DEFINITIONS AUTOMATIC TAGS ::=

@@ -324,7 +324,7 @@ go_collect_module_imports(struct name_bag *b, const char *module,
 
 static char *gfmt_names(const char *fmt, ...);
 
-/* Does a field of this module have an rt type (rt.OpenTypeRaw)? */
+/* Does a type of this module use an rt type (rt.OpenTypeRaw)? */
 static int
 module_uses_rt(struct name_bag *b, const char *module) {
     for(int i = 0; i < b->n_rows; i++) {
@@ -334,6 +334,10 @@ module_uses_rt(struct name_bag *b, const char *module) {
         if(c->module == module && c->kind == GK_DEFAULT_VALUE
            && c->dflt_form == 3 && c->dflt_lit
            && strncmp(c->dflt_lit, "rt.", 3) == 0)
+            return 1;
+        if(c->module == module
+           && (c->leaf_kind == GLEAF_OPENRAW
+               || (c->slice_elem && strncmp(c->slice_elem, "rt.", 3) == 0)))
             return 1;
         if(c->module != module || c->kind != GK_FIELD || !ft) continue;
         if(*ft == '*') ft++;

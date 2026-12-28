@@ -1,0 +1,53 @@
+
+-- OK: Everything is fine
+
+-- A component typed by a fixed-type value set field has the Type of the field
+-- (X.681 14.3). A table constraint permits the values of the value sets of the
+-- rows (X.682 10.6 c), with a component relation those of the rows selected
+-- (10.20). Neither is PER-visible (X.691 10.3.4, 10.3.5): the encodings are
+-- those of the type.
+
+ModuleValueSetFieldMember
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2421 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+
+BEGIN
+
+nine INTEGER ::= 9
+
+CV ::= CLASS { &id INTEGER UNIQUE, &Set INTEGER OPTIONAL,
+	&Def INTEGER DEFAULT { 7 } }
+	WITH SYNTAX { ID &id [S &Set] [D &Def] }
+
+S CV ::= { {ID 1 S {1|2}} | {ID 2 S {3..5} D {8}} | {ID 3}
+	| {ID 4 S {nine | 20..MAX}} }
+Sx CV ::= { {ID 1 S {1|2}} | {ID 2 S {3}}, ... }
+Se CV ::= { {ID 1 S {1, ...}} | {ID 2 S {3}} }
+S2 CV ::= { {ID 1 S {2..4}} }
+
+-- &k is not UNIQUE: a value of any selected row
+NL ::= CLASS { &k INTEGER, &Set INTEGER } WITH SYNTAX { K &k S &Set }
+NS NL ::= { {K 1 S {10}} | {K 1 S {11}} | {K 2 S {12}} }
+
+T ::= SEQUENCE { id CV.&id ({S}), x CV.&Set ({S}{@id}) OPTIONAL }
+U ::= SEQUENCE { x CV.&Set ({S}) }
+V ::= SEQUENCE { x CV.&Set }
+D ::= SEQUENCE { id CV.&id ({S}), d CV.&Def ({S}{@id}) }
+E ::= SEQUENCE { id CV.&id ({Sx}), x CV.&Set ({Sx}{@id}) }
+G ::= SEQUENCE { id CV.&id ({Se}), x CV.&Set ({Se}{@id}) }
+F ::= SEQUENCE { k NL.&k ({NS}), x NL.&Set ({NS}{@k}) }
+H ::= SEQUENCE {
+	id CV.&id ({S}),
+	c CHOICE { a CV.&Set ({S}{@id}), b BOOLEAN }
+}
+L ::= SEQUENCE { id CV.&id ({S}), l SEQUENCE OF CV.&Set ({S}{@id}) }
+M ::= SET { id CV.&id ({S}), x CV.&Set ({S}{@id}) DEFAULT 1 }
+N ::= SEQUENCE { x CV.&Set ({S})({S2}) }
+
+-- the plain types: the octets of T and U are those of these
+Pt ::= SEQUENCE { id INTEGER, x INTEGER OPTIONAL }
+Pu ::= SEQUENCE { x INTEGER }
+
+END

@@ -1619,6 +1619,126 @@ run_tables() {
     ) || { echo "run-e2e: tables: go test failed" >&2; return 1; }
 }
 
+run_severalat() {
+    work="$tmp/sa-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 2401-several-at (a component relation with several \"@\") =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2401-several-at.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: several-at: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2401_several_at_test.go" "$work/go/moduleseveralat/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: several-at: go test failed" >&2; return 1; }
+}
+
+run_rows() {
+    work="$tmp/rw-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 2420-rows (rows without a value, value set fields) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2420-rows.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: rows: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2420_rows_test.go" "$work/go/modulerows/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: rows: go test failed" >&2; return 1; }
+}
+
+run_sets() {
+    work="$tmp/es-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 2424-sets (closed and extensible object sets) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2424-sets.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: sets: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2424_sets_test.go" "$work/go/m2424/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: sets: go test failed" >&2; return 1; }
+}
+
+run_values() {
+    work="$tmp/vv-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 2422-values (variable-type value members) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2422-values.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: values: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2422_values_test.go" "$work/go/modulevalues/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: values: go test failed" >&2; return 1; }
+}
+
+run_openvalue() {
+    work="$tmp/ov-go"
+    mkdir -p "$work/c"
+    echo "== run-e2e: 2410-openvalue (an open type whose type nothing selects) =="
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" \
+            -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2410-openvalue.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: openvalue: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2410_openvalue_test.go" "$work/go/moduleopenvalue/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 ./...
+        fi
+    ) || { echo "run-e2e: openvalue: go test failed" >&2; return 1; }
+}
+
 run_mixedbase() {
     work="$tmp/mb-go"
     mkdir -p "$work/c"
@@ -1858,6 +1978,11 @@ run_xml_names
 run_defopen
 run_defrel
 run_tables
+run_severalat
+run_rows
+run_values
+run_sets
+run_openvalue
 run_mixedbase
 run_many_refs_rec
 run_jer_clash

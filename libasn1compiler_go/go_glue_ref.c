@@ -338,7 +338,10 @@ go_emit_ref(ectx *E, flat_member *m, flat_type *r) {
             szc = go_gfmt("uintptr(%d)", gw0);
         }
         const char *szexpr = szc;
-        if(go_flat_ir_null_leaf(r)) {
+        if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            go_emit_raw(E, slot, acc, ft && *ft ? cast : "rt.OpenTypeRaw",
+                        ft && *ft == '*', stars);
+        } else if(go_flat_ir_null_leaf(r)) {
             /* a member of a NULL type: the Flat slot is an int32 placeholder
              * (the Go value carries nothing but its presence). */
             int ft_ptr = ft && *ft == '*';

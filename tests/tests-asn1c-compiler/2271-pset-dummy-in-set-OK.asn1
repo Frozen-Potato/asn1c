@@ -21,6 +21,14 @@ BEGIN
 	R{D} ::= SEQUENCE { v CL.&T({{&id 1, &T D}}) }
 	S ::= R{INTEGER (0..7)}
 
+	-- Q and S keep v as its encoding; with "{@id}" it has the types of the set
+	PA{INTEGER:x} CL ::= { {&id 1, &T INTEGER (0..x)} }
+	PT{INTEGER:x} ::= SEQUENCE { id CL.&id({PA{x}}), v CL.&T({PA{x}}{@id}) }
+	QT ::= PT{7}
+	RA{D} CL ::= { {&id 1, &T D} }
+	RT{D} ::= SEQUENCE { id CL.&id({RA{D}}), v CL.&T({RA{D}}{@id}) }
+	ST ::= RT{INTEGER (0..7)}
+
 	PI{INTEGER:x} ::= SEQUENCE { id CL.&id({{&id x, &T BOOLEAN}}) }
 	I7 ::= PI{7}
 	I8 ::= PI{8}

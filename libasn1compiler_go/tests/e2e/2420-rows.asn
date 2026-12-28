@@ -1,0 +1,22 @@
+ModuleRows DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- rows without a value for the field (2420), value set fields (2421)
+
+CL ::= CLASS { &id INTEGER UNIQUE, &n INTEGER OPTIONAL, &Type OPTIONAL }
+	WITH SYNTAX { ID &id [N &n] [T &Type] }
+S CL ::= { {ID 1 N 10 T BOOLEAN} | {ID 2 T INTEGER} | {ID 3 N 30} }
+
+CV ::= CLASS { &id INTEGER UNIQUE, &Set INTEGER OPTIONAL }
+	WITH SYNTAX { ID &id [S &Set] }
+SV CV ::= { {ID 1 S {1|2}} | {ID 2 S {3..5}} | {ID 3} }
+
+TRow ::= SEQUENCE {
+	id CL.&id ({S}),
+	n CL.&n ({S}{@id}) OPTIONAL
+}
+TOpen ::= SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@id}) }
+TPlain ::= SEQUENCE { n CL.&n ({S}) }
+TSet ::= SEQUENCE { id CV.&id ({SV}), x CV.&Set ({SV}{@id}) OPTIONAL }
+TAny ::= SEQUENCE { x CV.&Set ({SV}) }
+
+END

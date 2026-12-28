@@ -84,6 +84,37 @@ oid_get_blk(const char *ind, int strz, const char *in_ptr, const char *out_rec,
                 ind, larg, marg, strz == 3 ? "RELATIVE-OID" : "OBJECT IDENTIFIER", ind);
 }
 
+/* An open value kept as its encoding: OPEN_TYPE_raw_t {codec; raw} to
+ * {int64 codec; bytes raw}. stars: in_acc and out_acc are the pointers of an
+ * OPTIONAL member. fail: the two name arguments of asn1cgo_fail(). */
+static char *
+raw_from(int stars, const char *in_acc, const char *out_acc,
+         const char *fail) {
+    char *in = go_cfmt("%s%s", stars ? "" : "&", in_acc);
+    char *head = stars
+        ? go_cfmt("    if (%s) {\n"
+                  "        asn1cgo_raw_flat *rf = asn1cgo_arena_alloc(ar, sizeof(*rf), _Alignof(asn1cgo_raw_flat));\n"
+                  "        if (!rf) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, %s, NULL);\n"
+                  "        %s = rf;\n", in_acc, fail, out_acc)
+        : go_cfmt("    {\n        asn1cgo_raw_flat *rf = &%s;\n", out_acc);
+    char *tail = stars ? go_cfmt("    } else %s = NULL;\n", out_acc)
+                       : go_cstrdup("    }\n");
+    char *s = go_cfmt(
+        "%s"
+        "        const OPEN_TYPE_raw_t *rv = (const OPEN_TYPE_raw_t *)(%s);\n"
+        "        rf->codec = (int64_t)rv->codec;\n"
+        "        rf->raw.len = (size_t)rv->raw.size;\n"
+        "        rf->raw.buf = NULL;\n"
+        "        if (rf->raw.len) {\n"
+        "            rf->raw.buf = (uint8_t *)asn1cgo_arena_alloc(ar, rf->raw.len, 1);\n"
+        "            if (!rf->raw.buf) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, %s, NULL);\n"
+        "            memcpy(rf->raw.buf, rv->raw.buf, rf->raw.len);\n"
+        "        }\n"
+        "%s", head, in, fail, tail);
+    free(in); free(head); free(tail);
+    return s;
+}
+
 static char *
 arm_prim_from(void *t, void *m, const char *in_acc, const char *out_acc) {
     const char *prim = go_flat_ir_member_prim(m);
@@ -122,7 +153,11 @@ arm_prim_from(void *t, void *m, const char *in_acc, const char *out_acc) {
     if(stars) {
         /* OPTIONAL OCTET/BIT STRING member (the pointer bytes slot):
          * arena-alloc the bytes/bits Flat, copy; NULL = absent. */
-        if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
+        if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            char *fa = go_cfmt("\"%s\", \"%s\"", label, mlab);
+            char *_cf = raw_from(1, in_acc, out_acc, fa);
+            s = go_ca(s, _cf); free(_cf); free(fa);
+        } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
             { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        asn1cgo_bytes_flat *b = asn1cgo_arena_alloc(ar, sizeof(*b), _Alignof(asn1cgo_bytes_flat));\n"); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        if (!b) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", label, mlab); s = go_ca(s, _cf); free(_cf); }
@@ -278,6 +313,10 @@ arm_ref_from(void *t, void *m, const char *in_acc, const char *out_acc) {
                 { char *_cf = go_cfmt("            return asn1cgo_fail(err, ASN1CGO_E_INTERNAL, \"%s\", \"%s\", \"%s failed\");\n", label, mlab, fn); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("        %s = (%s)v;\n    }\n", out_acc, ft); s = go_ca(s, _cf); free(_cf); }
             }
+        } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            char *fa = go_cfmt("\"%s\", \"%s\"", label, mlab);
+            char *_cf = raw_from(stars, in_acc, out_acc, fa);
+            s = go_ca(s, _cf); free(_cf); free(fa);
         } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
             if(stars) {
                 { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
@@ -551,7 +590,13 @@ choice_switch_from_deref(void *t, const char *in_sel, const char *out_sel,
                 { char *_cf = go_cfmt("            %s%s%s = (%s)v;\n        }\n", out_sel, deref, tok, ft); s = go_ca(s, _cf); free(_cf); }
             } else if(go_flat_ir_is_leaf(r)) {
                 const char *prim = go_flat_ir_prim(r);
-                if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0 && strz_oid(go_flat_ir_strz(r))) {
+                if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+                    char *ia = go_cfmt("%s%schoice.%s", in_sel, deref, utok);
+                    char *oa = go_cfmt("%s%s%s", out_sel, deref, tok);
+                    char *fa = go_cfmt("\"%s\", \"%s\"", label, mlab);
+                    char *_cf = raw_from(0, ia, oa, fa);
+                    s = go_ca(s, _cf); free(_cf); free(fa); free(ia); free(oa);
+                } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0 && strz_oid(go_flat_ir_strz(r))) {
                     char *la = go_cfmt("\"%s\"", label), *ma = go_cfmt("\"%s\"", mlab);
                     char *ip = go_cfmt("&%s%schoice.%s", in_sel, deref, utok);
                     char *op = go_cfmt("&%s%s%s", out_sel, deref, tok);
@@ -854,6 +899,10 @@ node_from_body(void *t) {
                 "        *out = (%s)v;\n"
                 "    }\n", u ? "uintmax_t" : "intmax_t", fn, label, fn,
                 ft); s = go_ca(s, _cf); free(_cf); }
+        } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            char *fa = go_cfmt("\"%s\", NULL", label);
+            char *_cf = raw_from(0, "*in", "*out", fa);
+            s = go_ca(s, _cf); free(_cf); free(fa);
         } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0 && strz_oid(go_flat_ir_strz(t))) {
             { char *_cf = go_cfmt(
                 "    {\n"

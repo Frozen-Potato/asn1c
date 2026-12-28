@@ -254,6 +254,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLCOPY(defaults_of);
 	CLCOPY(_type_unique_index);
 	CLCOPY(ext_version);
+	CLCOPY(value_field);
 
 	clone->data = 0;	/* Do not clone this */
 	clone->data_free = 0;	/* Do not clone this */

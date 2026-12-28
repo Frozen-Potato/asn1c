@@ -265,32 +265,6 @@ unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 	return 0;
 }
 
-/*
- * The defined types which components were taken through by
- * open_type_of_defined_type().
- */
-static const asn1p_expr_t **open_type_aliases;
-static size_t open_type_alias_count;
-
-int
-asn1c_is_open_type_alias(const asn1p_expr_t *expr) {
-	size_t i;
-	for(i = 0; i < open_type_alias_count; i++)
-		if(open_type_aliases[i] == expr) return 1;
-	return 0;
-}
-
-static void
-open_type_alias_add(asn1p_expr_t *expr) {
-	const asn1p_expr_t **a;
-	if(asn1c_is_open_type_alias(expr)) return;
-	a = realloc(open_type_aliases,
-		    (open_type_alias_count + 1) * sizeof(*a));
-	if(!a) return;
-	open_type_aliases = a;
-	open_type_aliases[open_type_alias_count++] = expr;
-}
-
 /* The reason why the component stays as it was, before it is refused */
 static void
 open_type_two_tags(arg_t *arg, const asn1p_expr_t *m,
@@ -680,8 +654,6 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 		/* an open type is not implicitly tagged (X.681 14.2 c) */
 		m->tag.tag_mode = TM_EXPLICIT;
 	}
-	for(i = 0; i <= depth; i++)
-		open_type_alias_add(chain[i]);
 	arg->expr = holder;
 	several_open_tables(arg, holder, m, saved[0], chain, depth + 1);
 	for(i = 0; i < 2; i++)

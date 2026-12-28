@@ -168,6 +168,7 @@ struct asn_random_fill_ctx_s {
     asn__rfill_bad_t *bad;
     size_t bad_count;
     int redo;           /* bad[] has grown since the last search */
+    size_t key_row;     /* See asn_random_fill_key_row() */
 };
 
 typedef struct asn__rfill_constr_s {
@@ -196,6 +197,11 @@ asn_random_fill_ctx_t *
 asn_random_fill_ctx(const asn_encoding_constraints_t *constr) {
     const asn__rfill_constr_t *carrier = asn__rfill_carrier(constr);
     return carrier ? carrier->ctx : 0;
+}
+
+void
+asn_random_fill_key_row(asn_random_fill_ctx_t *ctx, size_t row) {
+    if(ctx) ctx->key_row = row;
 }
 
 /* Call the operation of the type with the state of the fill */
@@ -606,6 +612,18 @@ asn_random_fill_open_ok(asn_random_fill_ctx_t *ctx,
     return 1;
 }
 
+/* Whether the column of key has rows and no value in any of them */
+static int
+asn__ioc_no_value(const asn_ioc_key_t *key) {
+    size_t row;
+
+    for(row = 0; row < key->set->rows_count; row++)
+        if(key->set->rows[row * key->set->columns_count + key->column]
+               .cell_kind != aioc__undefined)
+            return 0;
+    return key->set->rows_count != 0;
+}
+
 static asn_random_fill_result_t
 asn__rfill_keyed(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
                 void **sptr, const asn_encoding_constraints_t *constr,
@@ -616,12 +634,22 @@ asn__rfill_keyed(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
     size_t row, nrows = 0, pick;
     const asn_ioc_cell_t *chosen = 0;
 
+    const void *given = *sptr;
+
     if(!td->op->random_fill) {
         res.code = ARFILL_SKIPPED;
         res.length = 0;
         return res;
     }
     if(!key) key = asn_draw_key(td->encoding_constraints.ioc_key);
+    if(key && key->set && asn__ioc_no_value(key)) {
+        /* No object has the field: there is no value (X.682 10.6 NOTE),
+         * none is made */
+        if(given) ASN_STRUCT_RESET(*td, *sptr);
+        res.code = ARFILL_SKIPPED;
+        res.length = 0;
+        return res;
+    }
     constr = asn_random_fill_constraints(td, constr, &merged);
     res = asn__rfill_call(ctx, td, sptr, constr, max_length);
     if(!key || !key->set || res.code != ARFILL_OK || !*sptr) return res;
@@ -635,7 +663,13 @@ asn__rfill_keyed(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
     }
     if(!nrows) return res;
     pick = (size_t)asn_random_between(0, (intmax_t)nrows - 1);
-    for(row = 0; row < key->set->rows_count; row++) {
+    if(ctx->key_row) {
+        const asn_ioc_cell_t *cell;
+        row = (ctx->key_row - 1) % key->set->rows_count;
+        cell = &key->set->rows[row * key->set->columns_count + key->column];
+        if(asn__ioc_drawable(cell)) chosen = cell;
+    }
+    for(row = 0; !chosen && row < key->set->rows_count; row++) {
         const asn_ioc_cell_t *cell =
             &key->set->rows[row * key->set->columns_count + key->column];
         if(asn__ioc_drawable(cell)) {

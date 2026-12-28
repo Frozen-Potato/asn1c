@@ -1,0 +1,95 @@
+
+-- OK: Everything is fine
+
+-- isp.2401
+-- A component relation constraint with several "@" (X.682 10.7): the row is
+-- one which has the value of every referenced component (10.19, 10.20), one
+-- of them absent is no row (10.18).
+
+ModuleSeveralAt
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2401 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+
+BEGIN
+
+	CL ::= CLASS {
+		&a INTEGER,
+		&b ENUMERATED { x, y },
+		&c OCTET STRING,
+		&n INTEGER OPTIONAL,
+		&Type OPTIONAL
+	} WITH SYNTAX { A &a B &b C &c [N &n] [T &Type] }
+
+	Set CL ::= {
+		{ A 1 B x C 'AA'H N 10 T BOOLEAN } |
+		{ A 1 B x C 'BB'H N 20 T INTEGER } |
+		{ A 1 B y C 'AA'H N 30 T NULL } |
+		{ A 2 B x C 'AA'H N 40 T IA5String } |
+		{ A 2 B y C 'BB'H T INTEGER },
+		...
+	}
+
+	-- no field is UNIQUE: two objects have the same three values
+	Fixed CL ::= {
+		{ A 1 B x C 'AA'H N 10 T BOOLEAN } |
+		{ A 1 B x C 'AA'H N 11 T BOOLEAN } |
+		{ A 1 B x C 'BB'H N 20 T INTEGER }
+	}
+
+	Three ::= SEQUENCE {
+		a CL.&a ({Set}),
+		b CL.&b ({Set}),
+		c CL.&c ({Set}),
+		n CL.&n ({Set}{@a,@b,@c}) OPTIONAL,
+		v CL.&Type ({Set}{@a,@b,@c})
+	}
+
+	Levels ::= SEQUENCE {
+		a CL.&a ({Set}),
+		in SEQUENCE {
+			b CL.&b ({Set}),
+			d SEQUENCE {
+				c CL.&c ({Set}),
+				v CL.&Type ({Set}{@a,@.c,@..b})
+			}
+		}
+	}
+
+	After ::= SEQUENCE {
+		v CL.&Type ({Set}{@a,@b,@c}),
+		a CL.&a ({Set}),
+		b CL.&b ({Set}),
+		c CL.&c ({Set})
+	}
+
+	Opt ::= SEQUENCE {
+		a CL.&a ({Set}) OPTIONAL,
+		b CL.&b ({Set}) DEFAULT x,
+		c CL.&c ({Set}) DEFAULT 'AA'H,
+		v CL.&Type ({Set}{@a,@b,@c}) OPTIONAL
+	}
+
+	List ::= SEQUENCE {
+		a CL.&a ({Set}),
+		b CL.&b ({Set}),
+		c CL.&c ({Set}),
+		l SEQUENCE OF CL.&Type ({Set}{@a,@b,@c})
+	}
+
+	Unordered ::= SET {
+		a CL.&a ({Set}),
+		b CL.&b ({Set}),
+		c CL.&c ({Set}),
+		v CL.&Type ({Set}{@a,@b,@c})
+	}
+
+	Values ::= SEQUENCE {
+		a CL.&a ({Fixed}),
+		b CL.&b ({Fixed}),
+		c CL.&c ({Fixed}),
+		n CL.&n ({Fixed}{@a,@b,@c}),
+		v CL.&Type ({Fixed}{@a,@b,@c})
+	}
+
+END

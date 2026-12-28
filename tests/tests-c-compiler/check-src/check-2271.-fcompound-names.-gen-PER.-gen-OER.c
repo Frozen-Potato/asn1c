@@ -5,6 +5,8 @@
 #include <asn_application.h>
 #include <Q.h>
 #include <S.h>
+#include <QT.h>
+#include <ST.h>
 #include <I7.h>
 #include <I8.h>
 #include <J5.h>
@@ -72,22 +74,45 @@ int
 main(void) {
 	Q_t q;
 	S_t s;
+	QT_t qt;
+	ST_t st;
+	static uint8_t per[] = { 0xA0 }, oer[] = { 5 };
 	I7_t i7;
 	I8_t i8;
 	J5_t j5;
 	J6_t j6;
 	Jx_t jx;
 
-	/* the member v of Q and S has the one type of its set: 0..7 */
+	/* the member v of QT and ST has the one type of its set: 0..7 */
+	memset(&qt, 0, sizeof(qt));
+	qt.id = 1;
+	qt.v.present = 1;
+	qt.v.choice.INTEGER_0_7_ = 5;
+	encodes(&asn_DEF_QT, &qt, UPER, O(1, 1, 1, 0xA0));
+	encodes(&asn_DEF_QT, &qt, OER, O(1, 1, 1, 5));
+	memset(&st, 0, sizeof(st));
+	st.id = 1;
+	st.v.present = 1;
+	st.v.choice.INTEGER_0_7_ = 5;
+	encodes(&asn_DEF_ST, &st, UPER, O(1, 1, 1, 0xA0));
+	encodes(&asn_DEF_ST, &st, OER, O(1, 1, 1, 5));
+
+	/* v of Q and S is kept as its encoding: the same octets */
 	memset(&q, 0, sizeof(q));
-	q.v.present = 1;
-	q.v.choice.INTEGER_0_7_ = 5;
+	q.v.codec = OPEN_TYPE_RAW_UPER;
+	q.v.raw.buf = per;
+	q.v.raw.size = sizeof(per);
 	encodes(&asn_DEF_Q, &q, UPER, O(1, 0xA0));
+	q.v.codec = OPEN_TYPE_RAW_OER;
+	q.v.raw.buf = oer;
 	encodes(&asn_DEF_Q, &q, OER, O(1, 5));
 	memset(&s, 0, sizeof(s));
-	s.v.present = 1;
-	s.v.choice.INTEGER_0_7_ = 5;
+	s.v.codec = OPEN_TYPE_RAW_UPER;
+	s.v.raw.buf = per;
+	s.v.raw.size = sizeof(per);
 	encodes(&asn_DEF_S, &s, UPER, O(1, 0xA0));
+	s.v.codec = OPEN_TYPE_RAW_OER;
+	s.v.raw.buf = oer;
 	encodes(&asn_DEF_S, &s, OER, O(1, 5));
 
 	ids(&asn_DEF_I7, &i7.id, &i7, 7, 999);

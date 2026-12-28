@@ -171,6 +171,16 @@ asn1f_class_access(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t *ref)
 		expr = asn1f_class_field_as_type(arg, ioclass, classfield);
 		if(expr) return expr;
 		/* Fall through */
+	case A1TC_CLASSFIELD_VTVFS:
+	case A1TC_CLASSFIELD_VTVSFS:
+		/* X.681 14.4: an open type; the type of a row's value is that
+		 * of its type field, the value the object's (X.682 10.6 b) */
+		FATAL("%s.%s: a component of a variable-type value or value "
+			"set field (X.681 14.4) is not supported: it would be "
+			"an open type whose value is checked against the "
+			"object set",
+			ioclass->Identifier, classfield->Identifier);
+		return NULL;
 	default:
 		FATAL("%s.%s: field type not yet supported. "
 			"Consider donation to the asn1c author.",

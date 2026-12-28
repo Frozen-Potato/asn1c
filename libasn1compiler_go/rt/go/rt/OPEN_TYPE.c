@@ -636,7 +636,17 @@ OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
                 return -1;
             }
             row = selected.presence_index;
+            if(selected.value_cmp == asn_no_permitted_value) {
+                ASN__CTFAIL(app_key, td, memb_ptr,
+                    "%s: component relation constraint failed, %s is present "
+                    "and the object set permits no value of it for the "
+                    "referenced components (%s:%d)",
+                    td->name, elm->name, __FILE__, __LINE__);
+                return -1;
+            }
         }
+        if(tc->selector && selected.value_cmp == asn_any_permitted_value)
+            continue;
         if(tc->allowed) {
             /* what is not known (no row, the unknown alternative) cannot
              * be compared */
@@ -685,6 +695,14 @@ OPEN_TYPE_check_elem(const asn_TYPE_descriptor_t *td, const void *outer,
             td->name, __FILE__, __LINE__);
         return -1;
     }
+    if(selected.value_cmp == asn_no_permitted_value) {
+        ASN__CTFAIL(app_key, td, elem,
+            "%s: component relation constraint failed, an element is present "
+            "and the object set permits none for the referenced "
+            "components (%s:%d)",
+            td->name, __FILE__, __LINE__);
+        return -1;
+    }
     /* An id that selects nothing cannot be compared (see
      * SEQUENCE_check_relation()). */
 #ifdef ASN1CGO_OPEN_KEY_STRICT
@@ -694,6 +712,23 @@ OPEN_TYPE_check_elem(const asn_TYPE_descriptor_t *td, const void *outer,
             "an element (%s:%d)", td->name, __FILE__, __LINE__);
         return -1;
     }
+#endif
+    if(selected.value_cmp == asn_xer_value_differs
+       && selected.presence_index
+              == CHOICE_variant_get_presence(elm->type, elem)) {
+        const asn_TYPE_descriptor_t *atd = 0;
+        const void *value = asn_open_type_value(elm, elem, selected, &atd);
+        if(value && asn_xer_value_differs(atd, value, selected.value_sptr)) {
+            ASN__CTFAIL(app_key, td, elem,
+                "%s: component relation constraint failed, an element is not "
+                "the value of the object selected by the referenced component "
+                "(%s:%d)", td->name, __FILE__, __LINE__);
+            return -1;
+        }
+    }
+#ifndef ASN1CGO_OPEN_KEY_STRICT
+    /* E.2 permits another type too; the Go runtime could not decode it */
+    if(selected.value_cmp == asn_any_permitted_value) return 0;
 #endif
     if(!selected.presence_index
        || selected.presence_index == CHOICE_variant_get_presence(elm->type, elem))

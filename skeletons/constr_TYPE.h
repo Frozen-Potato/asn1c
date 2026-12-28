@@ -228,9 +228,46 @@ typedef struct asn_type_selector_result_s {
     int (*value_cmp)(const struct asn_TYPE_descriptor_s *td,
                      const void *a, const void *b);
 } asn_type_selector_result_t;
+/*
+ * A selector gives this as value_cmp, with no value_sptr, when the rows it
+ * selects have nothing for the field: no value of the member is permitted
+ * (X.682 10.6 NOTE, 10.20). Never equal.
+ */
+int asn_no_permitted_value(const struct asn_TYPE_descriptor_s *td,
+                           const void *a, const void *b);
+
+/*
+ * value_cmp of a selector whose constraint the member cannot violate: of an
+ * extensible object set with no value of a UNIQUE field found in it (X.681
+ * 12.9, E.2). For an open type presence_index still says what to decode.
+ * Always equal.
+ */
+int asn_any_permitted_value(const struct asn_TYPE_descriptor_s *td,
+                            const void *a, const void *b);
+
 typedef asn_type_selector_result_t(asn_type_selector_f)(
     const struct asn_TYPE_descriptor_s *parent_type_descriptor,
     const void *parent_structure_ptr);
+
+/*
+ * value_cmp of an open type "CL.&val ({S}{@id})": value_sptr of its selector
+ * is the value of the selected object in XER (X.682 10.6 b, 10.20). Non-zero
+ * if the value of type td differs from it; 0 also if it cannot be read.
+ */
+int asn_xer_value_differs(const struct asn_TYPE_descriptor_s *td,
+                          const void *value, const void *xer);
+
+/*
+ * The alternative of the open type member elm which the structure choice
+ * holds, or 0: the one the selector sel names.
+ */
+void *asn_open_type_value(const struct asn_TYPE_member_s *elm,
+                          const void *choice, asn_type_selector_result_t sel,
+                          const struct asn_TYPE_descriptor_s **td);
+
+/* Random filling: make the alternative the value of the object. 0 if done. */
+int asn_open_type_set_value(const struct asn_TYPE_member_s *elm, void *choice,
+                            asn_type_selector_result_t sel);
 
 /*
  * A further table constraint of a component: the list of a component ends

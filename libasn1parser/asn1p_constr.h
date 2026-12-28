@@ -77,6 +77,7 @@ typedef struct asn1p_constraint_s {
 	 */
 	int _table_values;
 	asn1p_value_t *written;
+	int _exception;		/* has an ExceptionSpec (X.680 49.6) */
 } asn1p_constraint_t;
 
 /* Human-readable constraint type description */

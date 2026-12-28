@@ -1,0 +1,40 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2410
+
+-- An open type whose type nothing selects, "CL.&Type" or "CL.&Type ({S})"
+-- (X.681 14.2, X.682 10.6 a), is kept as its encoding.
+
+ModuleOpenValue
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2410 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id T &Type }
+S CL ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER} | {ID 3 T Big}, ... }
+Big ::= SEQUENCE { a INTEGER, b OCTET STRING }
+Val ::= CL.&Type ({S})
+T ::= SEQUENCE { v CL.&Type ({S}) }
+TO ::= SEQUENCE { a BOOLEAN, v CL.&Type ({S}) OPTIONAL, ..., w CL.&Type ({S}) OPTIONAL,
+                  [[ x CL.&Type ({S}), y INTEGER OPTIONAL ]] }
+TS ::= SET { a BOOLEAN, v CL.&Type ({S}), w Val OPTIONAL }
+TL ::= SEQUENCE { l SEQUENCE OF CL.&Type ({S}), s SET OF Val }
+TC ::= CHOICE { a BOOLEAN, v CL.&Type ({S}), w Val }
+P{CL:Set} ::= SEQUENCE { id CL.&id ({Set}) OPTIONAL, v CL.&Type ({Set}) }
+TP ::= P{{S}}
+TI ::= SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@id}), x CL.&Type ({S}) }
+TV ::= SEQUENCE { v Val }
+TE ::= SEQUENCE { v [3] CL.&Type ({S}) OPTIONAL, z BOOLEAN }
+
+-- without a table constraint
+PM ::= SEQUENCE { v CL.&Type }
+PD ::= CL.&Type
+PL ::= SEQUENCE OF PD
+PI ::= SEQUENCE { v TYPE-IDENTIFIER.&Type OPTIONAL, z BOOLEAN }
+
+
+END

@@ -210,6 +210,7 @@ go_mint_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
         case GLEAF_REAL:   ctype = "double"; break;
         case GLEAF_REAL32: ctype = "float"; break;
         case GLEAF_OCTETS: ctype = "OCTET_STRING_t"; break;
+        case GLEAF_OPENRAW: ctype = "OPEN_TYPE_raw_t"; break;
         case GLEAF_BIGINT: ctype = "INTEGER_t"; break;
         case GLEAF_BIGREAL: ctype = "REAL_t"; break;
         case GLEAF_OID:    ctype = "OBJECT_IDENTIFIER_t"; break;

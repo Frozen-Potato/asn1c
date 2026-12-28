@@ -164,6 +164,12 @@ typedef struct asn_random_fill_holder_s {
     const void *st;
 } asn_random_fill_holder_t;
 
+/*
+ * Draw the next values of object set columns from the row (row - 1), so that
+ * several ids of one component relation (X.682 10.7) agree; 0 for any row.
+ */
+void asn_random_fill_key_row(asn_random_fill_ctx_t *ctx, size_t row);
+
 asn_random_fill_ctx_t *asn_random_fill_ctx(
     const struct asn_encoding_constraints_s *memb_constraints);
 asn_random_fill_result_t asn_random_fill_start(

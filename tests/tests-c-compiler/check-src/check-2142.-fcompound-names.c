@@ -8,6 +8,7 @@
 #include <asn_application.h>
 #include <PDU.h>
 #include <Inline.h>
+#include <Typed.h>
 
 /*
  * An object of the set is read and written through the PDU: "allowed" is what
@@ -89,62 +90,62 @@ main(void) {
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x00 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x00 };
-		check(&asn_DEF_Inline, __LINE__, -1, b, 3, 1, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -1, b, 3, 1, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0xff };
 		static const unsigned char d[] = { 0x80, 0x01, 0xff };
-		check(&asn_DEF_Inline, __LINE__, -1, b, 3, 0, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -1, b, 3, 0, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x08 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x08 };
-		check(&asn_DEF_Inline, __LINE__, -1, b, 3, 1, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -1, b, 3, 1, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x09 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x09 };
-		check(&asn_DEF_Inline, __LINE__, -1, b, 3, 0, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -1, b, 3, 0, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x01 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x01 };
-		check(&asn_DEF_Inline, __LINE__, -4, b, 3, 1, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -4, b, 3, 1, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x00 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x00 };
-		check(&asn_DEF_Inline, __LINE__, -4, b, 3, 0, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -4, b, 3, 0, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x07 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x07 };
-		check(&asn_DEF_Inline, __LINE__, -4, b, 3, 1, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -4, b, 3, 1, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x08 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x08 };
-		check(&asn_DEF_Inline, __LINE__, -4, b, 3, 0, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -4, b, 3, 0, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x02 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x02 };
-		check(&asn_DEF_Inline, __LINE__, -8, b, 3, 1, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -8, b, 3, 1, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x01 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x01 };
-		check(&asn_DEF_Inline, __LINE__, -8, b, 3, 0, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -8, b, 3, 0, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x08 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x08 };
-		check(&asn_DEF_Inline, __LINE__, -8, b, 3, 1, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -8, b, 3, 1, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x09 };
 		static const unsigned char d[] = { 0x80, 0x01, 0x09 };
-		check(&asn_DEF_Inline, __LINE__, -8, b, 3, 0, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -8, b, 3, 0, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x00 };

@@ -325,6 +325,8 @@ arm_nested_to(void *t, void *m, const char *in_acc, const char *out_acc);
  * is_choice). `in_sel`/`out_sel` = accessor of the CHOICE holder ("in" for
  * a node; "in-><tok>" for a nested wrapper). PR token base = the CHOICE
  * node's tree base. */
+static char *raw_to(int stars, const char *in_acc, const char *out_acc,
+                    const char *fail);
 static char *arm_prim_to(void *t, void *m, const char *in_acc,
                          const char *out_acc);
 static char *choice_switch_to_deref(void *t, const char *in_sel,
@@ -488,7 +490,13 @@ choice_switch_to_deref(void *t, const char *in_sel, const char *out_sel,
                 const char *prim = go_flat_ir_prim(r);
                 const char *ct = tree_scalar(prim);
                 if(prim && strcmp(prim, "uint64_t") == 0) ct = "asn_uint_t";
-                if(prim && (strcmp(prim, "asn1cgo_bytes_flat") == 0
+                if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+                    char *ia = go_cfmt("%s%s%s", in_sel, deref, tok);
+                    char *oa = go_cfmt("%s%schoice.%s", out_sel, deref, utok);
+                    char *fa = go_cfmt("\"%s\", \"%s\"", label, mlab);
+                    char *_cf = raw_to(0, ia, oa, fa);
+                    s = go_ca(s, _cf); free(_cf); free(fa); free(ia); free(oa);
+                } else if(prim && (strcmp(prim, "asn1cgo_bytes_flat") == 0
                             || strcmp(prim, "asn1cgo_bits_flat") == 0)) {
                     {
                         char *_len = go_cfmt("%s%s%s.len", in_sel, deref, tok);
@@ -591,6 +599,12 @@ leaf_to_body(void *t, const char *label) {
             fn, u ? "uintmax_t" : "intmax_t", label, fn);
         return s;
     }
+    if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+        char *fa = go_cfmt("\"%s\", NULL", label);
+        char *_cf = raw_to(0, "*in", "*out", fa);
+        free(fa);
+        return _cf;
+    }
     if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
         if(strz_oid(go_flat_ir_strz(t)))
             return go_cfmt(
@@ -682,6 +696,33 @@ leaf_to_body(void *t, const char *label) {
 
 /* FT_PRIM member arm — accessor strings are precomposed by the caller
  * (in_acc/out_acc, e.g. "in->tok" / "out->tok" or a nested-wrapper path). */
+/* The reverse of raw_from() (go_conv_from.c) */
+static char *
+raw_to(int stars, const char *in_acc, const char *out_acc, const char *fail) {
+    char *head = stars
+        ? go_cfmt("    if (%s) {\n"
+                  "        const asn1cgo_raw_flat *rf = %s;\n"
+                  "        OPEN_TYPE_raw_t *rv = asn1cgo_calloc(1, sizeof(*rv));\n"
+                  "        if (!rv) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, %s, NULL);\n"
+                  "        %s = (void *)rv;\n", in_acc, in_acc, fail, out_acc)
+        : go_cfmt("    {\n"
+                  "        const asn1cgo_raw_flat *rf = &%s;\n"
+                  "        OPEN_TYPE_raw_t *rv = (OPEN_TYPE_raw_t *)&%s;\n",
+                  in_acc, out_acc);
+    char *s = go_cfmt(
+        "%s"
+        "        rv->codec = (asn_int_t)rf->codec;\n"
+        "        if (rf->raw.len) {\n"
+        "            rv->raw.buf = (uint8_t *)asn1cgo_calloc(1, rf->raw.len);\n"
+        "            if (!rv->raw.buf) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, %s, NULL);\n"
+        "            memcpy(rv->raw.buf, rf->raw.buf, rf->raw.len);\n"
+        "        }\n"
+        "        rv->raw.size = rf->raw.len;\n"
+        "    }\n", head, fail);
+    free(head);
+    return s;
+}
+
 static char *
 arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
     const char *prim = go_flat_ir_member_prim(m);
@@ -719,7 +760,11 @@ arm_prim_to(void *t, void *m, const char *in_acc, const char *out_acc) {
          * bytes/bits struct (NULL = absent) — calloc the tree's
          * OCTET_STRING_t/BIT_STRING_t slot and copy (the to_tree OCTET
          * STRING rule). */
-        if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
+        if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            char *fa = go_cfmt("\"%s\", \"%s\"", label, mlab);
+            char *_cf = raw_to(1, in_acc, out_acc, fa);
+            s = go_ca(s, _cf); free(_cf); free(fa);
+        } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
             { char *_cf = go_cfmt("    if (%s) {\n", in_acc); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        %s = asn1cgo_calloc(1, sizeof(*%s));\n", out_acc, out_acc); s = go_ca(s, _cf); free(_cf); }
             { char *_cf = go_cfmt("        if (!%s) return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", NULL);\n", out_acc, label, mlab); s = go_ca(s, _cf); free(_cf); }
@@ -875,6 +920,10 @@ arm_ref_to(void *t, void *m, const char *in_acc, const char *out_acc) {
                 { char *_cf = go_cfmt("    if (%s((INTEGER_t *)&%s, (%s)%s) != 0)\n", fn, out_acc, ct, in_acc); s = go_ca(s, _cf); free(_cf); }
                 { char *_cf = go_cfmt("        return asn1cgo_fail(err, ASN1CGO_E_ALLOC, \"%s\", \"%s\", \"%s failed\");\n", label, mlab, fn); s = go_ca(s, _cf); free(_cf); }
             }
+        } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            char *fa = go_cfmt("\"%s\", \"%s\"", label, mlab);
+            char *_cf = raw_to(stars, in_acc, out_acc, fa);
+            s = go_ca(s, _cf); free(_cf); free(fa);
         } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0) {
             /* inline bytes leaf reference: the tree member IS an
              * OCTET_STRING_t; copy in place (a starred slot callocs it). */

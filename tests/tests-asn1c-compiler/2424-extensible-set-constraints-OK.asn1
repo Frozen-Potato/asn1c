@@ -1,0 +1,74 @@
+-- OK: Everything is fine
+
+-- Table and component relation constraints with a closed and an extensible
+-- object set, with an identifier which is UNIQUE and one which is not. A
+-- closed set permits the values of its selected objects only (X.681 12.8,
+-- X.682 10.19, 10.20). Of an extensible set a constraint is an error only if
+-- the value of a UNIQUE field is found in it (X.681 12.9, E.2).
+
+M2424 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CU ::= CLASS { &a INTEGER UNIQUE, &b INTEGER, &n INTEGER OPTIONAL,
+	&Vs INTEGER OPTIONAL, &T, &val &T OPTIONAL }
+	WITH SYNTAX { A &a B &b [N &n] [S &Vs] T &T [V &val] }
+CN ::= CLASS { &a INTEGER, &b INTEGER, &n INTEGER OPTIONAL,
+	&Vs INTEGER OPTIONAL, &T, &val &T OPTIONAL }
+	WITH SYNTAX { A &a B &b [N &n] [S &Vs] T &T [V &val] }
+
+SUc CU ::= { {A 1 B 1 N 7 S {1|2} T INTEGER V 5} | {A 2 B 2 T BOOLEAN} }
+OneUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&n ({SUc}{@a}) }
+TwoUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&n ({SUc}{@a,@b}) }
+VsUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&Vs ({SUc}{@a}) }
+VmUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&Vs ({SUc}{@a,@b}) }
+FuUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&n ({SUc}{@b})({SUc}{@a,@b}) }
+VaUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&val ({SUc}{@a}) }
+VbUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&val ({SUc}{@a,@b}) }
+OpUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&T ({SUc}{@a}) }
+OmUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&T ({SUc}{@a,@b}) }
+LiUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n SEQUENCE OF CU.&n ({SUc}{@a,@b}) }
+SiUc ::= SEQUENCE { n CU.&n ({SUc}) }
+SsUc ::= SEQUENCE { n CU.&Vs ({SUc}) }
+
+SUx CU ::= { {A 1 B 1 N 7 S {1|2} T INTEGER V 5} | {A 2 B 2 T BOOLEAN}, ... }
+OneUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&n ({SUx}{@a}) }
+TwoUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&n ({SUx}{@a,@b}) }
+VsUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&Vs ({SUx}{@a}) }
+VmUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&Vs ({SUx}{@a,@b}) }
+FuUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&n ({SUx}{@b})({SUx}{@a,@b}) }
+VaUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&val ({SUx}{@a}) }
+VbUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&val ({SUx}{@a,@b}) }
+OpUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&T ({SUx}{@a}) }
+OmUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&T ({SUx}{@a,@b}) }
+LiUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n SEQUENCE OF CU.&n ({SUx}{@a,@b}) }
+SiUx ::= SEQUENCE { n CU.&n ({SUx}) }
+SsUx ::= SEQUENCE { n CU.&Vs ({SUx}) }
+
+SNc CN ::= { {A 1 B 1 N 7 S {1|2} T INTEGER V 5} | {A 2 B 2 T BOOLEAN} }
+OneNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&n ({SNc}{@a}) }
+TwoNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&n ({SNc}{@a,@b}) }
+VsNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&Vs ({SNc}{@a}) }
+VmNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&Vs ({SNc}{@a,@b}) }
+FuNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&n ({SNc}{@b})({SNc}{@a,@b}) }
+VaNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&val ({SNc}{@a}) }
+VbNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&val ({SNc}{@a,@b}) }
+OpNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&T ({SNc}{@a}) }
+OmNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&T ({SNc}{@a,@b}) }
+LiNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n SEQUENCE OF CN.&n ({SNc}{@a,@b}) }
+SiNc ::= SEQUENCE { n CN.&n ({SNc}) }
+SsNc ::= SEQUENCE { n CN.&Vs ({SNc}) }
+
+SNx CN ::= { {A 1 B 1 N 7 S {1|2} T INTEGER V 5} | {A 2 B 2 T BOOLEAN}, ... }
+OneNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&n ({SNx}{@a}) }
+TwoNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&n ({SNx}{@a,@b}) }
+VsNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&Vs ({SNx}{@a}) }
+VmNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&Vs ({SNx}{@a,@b}) }
+FuNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&n ({SNx}{@b})({SNx}{@a,@b}) }
+VaNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&val ({SNx}{@a}) }
+VbNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&val ({SNx}{@a,@b}) }
+OpNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&T ({SNx}{@a}) }
+OmNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&T ({SNx}{@a,@b}) }
+LiNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n SEQUENCE OF CN.&n ({SNx}{@a,@b}) }
+SiNx ::= SEQUENCE { n CN.&n ({SNx}) }
+SsNx ::= SEQUENCE { n CN.&Vs ({SNx}) }
+
+END

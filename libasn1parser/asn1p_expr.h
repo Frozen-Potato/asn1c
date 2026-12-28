@@ -370,6 +370,10 @@ typedef struct asn1p_expr_s {
 	/* Set by the generator before it emits a member table */
 	char optional_addition;
 
+	/* "CL.&val" of a variable-type value field (X.681 14.4): the field
+	 * as written, the reference names its type field instead */
+	const char *value_field;
+
 	/*
 	 * Opaque data may be attached to this structure,
 	 * probably by compiler.

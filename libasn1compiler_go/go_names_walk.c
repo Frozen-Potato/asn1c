@@ -26,7 +26,7 @@ go_terminal_is_leaf(const asn1p_expr_t *terminal) {
     case GO_CONSTR_ENUMERATED: case GO_CONSTR_BIT_STRING:
     case GO_CONSTR_OCTET_STRING: case GO_CONSTR_INTEGER:
     case GO_CONSTR_BOOLEAN: case GO_CONSTR_NULL: case GO_CONSTR_REAL:
-    case GO_CONSTR_OID: case GO_CONSTR_STRING:
+    case GO_CONSTR_OID: case GO_CONSTR_STRING: case GO_CONSTR_OPEN_VALUE:
         return 1;
     default:
         return 0;
@@ -717,7 +717,7 @@ plain_clone(struct walk_ctx *ctx, asn1p_expr_t *t) {
     case GO_CONSTR_ENUMERATED: case GO_CONSTR_BIT_STRING:
     case GO_CONSTR_OCTET_STRING: case GO_CONSTR_INTEGER:
     case GO_CONSTR_BOOLEAN: case GO_CONSTR_NULL: case GO_CONSTR_REAL:
-    case GO_CONSTR_OID: case GO_CONSTR_STRING:
+    case GO_CONSTR_OID: case GO_CONSTR_STRING: case GO_CONSTR_OPEN_VALUE:
         return 1;
     default:
         return 0;
@@ -836,7 +836,7 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
     if(expr->lhs_params && expr->spec_index == -1) {
         for(int i = 0; i < expr->specializations.pspecs_count; i++) {
             asn1p_expr_t *clone = expr->specializations.pspec[i].my_clone;
-            if(!clone || asn1c_is_open_type_alias(clone)) continue;
+            if(!clone) continue;
             /* an instance is made in its home module (usually the
              * template's own: go_home_module) */
             const char *save_module = ctx->module;
@@ -1101,7 +1101,8 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
                        || k == GO_CONSTR_BIT_STRING
                        || k == GO_CONSTR_OID
                        || k == GO_CONSTR_STRING
-                       || k == GO_CONSTR_ENUMERATED);
+                       || k == GO_CONSTR_ENUMERATED
+                       || k == GO_CONSTR_OPEN_VALUE);
         if(lang_cb && !expr->lhs_params && expr->spec_index < 0
            && go_pdu_selected(expr)) {
             /* a list of an instance which has no name of its own (TL ::=

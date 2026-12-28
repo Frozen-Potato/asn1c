@@ -2199,6 +2199,15 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
             __LINE__);
         return -1;
     }
+    if(selected.value_cmp == asn_no_permitted_value) {
+        ASN__CTFAIL(app_key, td, sptr,
+            "%s: component relation constraint failed, %s is present and the "
+            "object set permits no value of it for the referenced components "
+            "(%s:%d)",
+            td->name, *elm->name ? elm->name : "an element", __FILE__,
+            __LINE__);
+        return -1;
+    }
     if(elm->flags & ATF_OPEN_TYPE) {
         /*
          * An Open Type: the alternative present must be the one the id
@@ -2217,6 +2226,24 @@ SEQUENCE_check_relation(const asn_TYPE_descriptor_t *td, const void *sptr,
                 "of %s (%s:%d)", td->name, elm->name, __FILE__, __LINE__);
             return -1;
         }
+#endif
+        if(selected.value_cmp == asn_xer_value_differs
+           && selected.presence_index
+                  == CHOICE_variant_get_presence(elm->type, memb_ptr)) {
+            const asn_TYPE_descriptor_t *atd = 0;
+            const void *value = asn_open_type_value(elm, memb_ptr, selected, &atd);
+            if(value && asn_xer_value_differs(atd, value, selected.value_sptr)) {
+                ASN__CTFAIL(app_key, td, sptr,
+                    "%s: component relation constraint failed, %s is not the value "
+                    "of the object selected by the referenced component (%s:%d)",
+                    td->name, *elm->name ? elm->name : "an element", __FILE__,
+                    __LINE__);
+                return -1;
+            }
+        }
+#ifndef ASN1CGO_OPEN_KEY_STRICT
+        /* E.2 permits another type too; the Go runtime could not decode it */
+        if(selected.value_cmp == asn_any_permitted_value) return 0;
 #endif
         if(!selected.presence_index
            || selected.presence_index
@@ -3881,6 +3908,9 @@ SEQUENCE_open_fill(asn_random_fill_ctx_t *ctx,
     if(!sel.presence_index || sel.presence_index > elm->type->elements_count
        || sel.id_absent || sel.late)
         return 0;
+    /* the object permits no value: as no row, the id is drawn again */
+    if(sel.value_cmp == asn_no_permitted_value)
+        return 0;
 
     if(elm->flags & ATF_POINTER) {
         const asn_CHOICE_specifics_t *cspecs =
@@ -3892,7 +3922,8 @@ SEQUENCE_open_fill(asn_random_fill_ctx_t *ctx,
     } else {
         base = (char *)st + elm->memb_offset;
     }
-    if(SEQUENCE_open_alt_fill(ctx, elm, base, sel.presence_index, max_length))
+    if(SEQUENCE_open_alt_fill(ctx, elm, base, sel.presence_index, max_length)
+       && !asn_open_type_set_value(elm, base, sel))
         return 1;
     SEQUENCE__open_clear(elm, st);
     return 0;
@@ -4004,6 +4035,8 @@ SEQUENCE__rel_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
 
     sel = elm->type_selector(td, st);
     if(sel.id_absent || sel.late) return 0;
+    /* a row without the field: absent, or the id is drawn again */
+    if(sel.value_cmp == asn_no_permitted_value) return 0;
 
     if(elm->flags & ATF_POINTER) {
         memb_ptr2 = (void **)((char *)st + elm->memb_offset);
@@ -4071,7 +4104,7 @@ SEQUENCE_rel_value_set(const asn_TYPE_descriptor_t *td, const void *holder,
     }
     if(!selector) return 0;
     sel = selector(td, holder);
-    if(sel.id_absent) return -1;
+    if(sel.id_absent || sel.value_cmp == asn_no_permitted_value) return -1;
     if(sel.value_sptr && value && key)
         (void)asn_random_fill_cell(elm->type, value, key, sel.value_sptr);
     return 0;
@@ -4183,6 +4216,7 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
      * until all hold; the last one stays when none does */
     if(checked) attempts = 64;
     for(attempt = 0; attempt < attempts; attempt++) {
+        size_t key_row = 0;
         int complete = 1;
         size_t ndone = 0;
         size_t round;
@@ -4194,6 +4228,11 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
 
         if(has_open) memset(done, 0, td->elements_count);
         result_ok.length = 0;
+        /* Several ids may select one row (X.682 10.7) and independent ones
+         * then rarely name one: every other attempt takes them from a row */
+        if(has_open)
+            key_row = (attempt & 1) ? (size_t)asn_random_between(1, 1 << 20)
+                                    : 0;
         for(edx = 0; edx < td->elements_count; edx++) {
             const asn_TYPE_member_t *elm = &td->elements[edx];
             void *memb_ptr;   /* Pointer to the member */
@@ -4226,6 +4265,7 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                 memb_ptr2 = &memb_ptr;
             }
 
+            if(has_open) asn_random_fill_key_row(ctx, key_row);
             /* A mandatory one is not left empty for want of room */
             tmpres = SEQUENCE_random_fill_component(
                 ctx, elm, memb_ptr2, st, room,
@@ -4244,6 +4284,7 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
             }
         }
         if(!has_open) goto check;
+        asn_random_fill_key_row(ctx, 0);
 
         /*
          * The deferred members, in rounds: one that needs an id (its own

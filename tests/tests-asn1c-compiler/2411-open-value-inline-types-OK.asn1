@@ -1,0 +1,42 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2411
+
+-- Types written in the objects of a set which only a simple table constraint
+-- takes have no C type: the object set table must not name their descriptors
+-- (with -fall-defs-global the program did not link).
+
+ModuleOpenValueInlineTypes
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2411 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id T &Type }
+
+S CL ::= { {ID 1 T SEQUENCE { m INTEGER (0..9) }} | {ID 2 T SET OF BOOLEAN}
+	| {ID 3 T CHOICE { a INTEGER, b BOOLEAN }} | {ID 4 T ENUMERATED { x, y }}
+	| {ID 5 T SEQUENCE OF INTEGER} | {ID 6 T INTEGER (0..7)} | {ID 7 T SEQUENCE { n BOOLEAN }}
+	| {ID 8 T SEQUENCE { m INTEGER (0..9) }}, ... }
+-- the same type as the first object: one alternative
+
+A ::= SEQUENCE { v CL.&Type ({S}) }
+B ::= SEQUENCE OF CL.&Type ({S})
+-- the table of T is written for its id alone; v is a defined type
+Val ::= CL.&Type ({S})
+T ::= SEQUENCE { id CL.&id ({S}), v Val }
+C ::= SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}) }
+
+-- the set is also taken by components which select the type: its table
+-- keeps the descriptors, in whichever order the components are written
+M1 ::= SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@id}), w CL.&Type ({S}) }
+M2 ::= SEQUENCE { id CL.&id ({S}), w CL.&Type ({S}), v CL.&Type ({S}{@id}) }
+M3 ::= SEQUENCE { id CL.&id ({S}), v SEQUENCE OF CL.&Type ({S}{@id}),
+	w SEQUENCE OF CL.&Type ({S}) }
+M4 ::= SEQUENCE { a SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@id}) },
+	w CL.&Type ({S}) }
+
+END

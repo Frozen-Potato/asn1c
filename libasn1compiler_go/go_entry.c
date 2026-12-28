@@ -673,11 +673,14 @@ conv_spec_include_bits(const char *dir) {
     return bits;
 }
 
-/* Does a Flat member carry the Unknown alternative of an open type? */
+/* Does a Flat member or a leaf type hold a value as its encoding
+ * (OPEN_TYPE_raw_t)? */
 static int
 conv_uses_open_type_raw(void) {
     for(int i = 0; i < go_flat_ir_n_types(); i++) {
         flat_type *t = go_flat_ir_type(i);
+        const char *leaf = go_flat_ir_is_leaf(t) ? go_flat_ir_prim(t) : NULL;
+        if(leaf && strcmp(leaf, "asn1cgo_raw_flat") == 0) return 1;
         for(int j = 0; j < go_flat_ir_members(t); j++) {
             const char *p = go_flat_ir_member_prim(go_flat_ir_member(t, j));
             if(p && strcmp(p, "asn1cgo_raw_flat") == 0) return 1;
@@ -1894,7 +1897,8 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                 return -1;
             }
         }
-        /* OPEN_TYPE_raw.h, only when an open type has the Unknown
+        /* OPEN_TYPE_raw.h, only when a value is kept as its encoding: an
+         * open type whose type nothing selects, or the Unknown
          * alternative (-fopen-type-unknown over an extensible set) */
         if((conv_uses_open_type_raw() || conv_uses_choice_unknown())
            && conv_copy_skel_header(rtdir, "OPEN_TYPE_raw.h") < 0) {

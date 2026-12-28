@@ -1,6 +1,7 @@
 -- The fixer accepts this module; asn1c refuses it (hence -OK, not -SE).
--- The multi-reference form "{@severity,@errorId}" is refused. The refusal
--- is in the element of a SEQUENCE OF: it stops the compiler with the error
+-- "{@severity,@plain}" names a component without a table constraint and is
+-- refused (X.682 10.15). The refusal is in the element of a SEQUENCE OF: it
+-- stops the compiler with the error
 -- message (exit status 70), as in a flat SEQUENCE; it used to abort on an
 -- assertion (exit status 134). See check-seqof-fatal.sh.
 
@@ -14,6 +15,7 @@ Errors ERROR ::= { {SEV 1 ID 1 TYPE BOOLEAN} | {SEV 2 ID 2 TYPE INTEGER} }
 M ::= SEQUENCE { list SEQUENCE OF SEQUENCE {
 	severity ERROR.&severity({Errors}),
 	errorId ERROR.&id({Errors}),
-	value ERROR.&Type({Errors}{@severity,@errorId}) } }
+	plain INTEGER,
+	value ERROR.&Type({Errors}{@severity,@plain}) } }
 
 END

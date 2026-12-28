@@ -1,9 +1,10 @@
 #!/bin/sh
 
 # A FATAL raised while an element of a SEQUENCE OF or SET OF is compiled (an
-# open type with an unknown "@zz", or the refused form "{@severity,@errorId}")
-# stops the compiler with the message and exit status 70, as the same error
-# does in a flat SEQUENCE. It used to abort on an assertion (exit status 134).
+# open type with an unknown "@zz", or an "@" which names a component without a
+# table constraint) stops the compiler with the message and exit status 70, as
+# the same error does in a flat SEQUENCE. It used to abort on an assertion
+# (exit status 134).
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -33,9 +34,9 @@ ERROR ::= CLASS { &severity INTEGER UNIQUE, &id INTEGER, &Type }
 Errors ERROR ::= { {SEV 1 ID 1 TYPE BOOLEAN} | {SEV 2 ID 2 TYPE INTEGER} }'
 inn='severity ERROR.&severity({Errors}), errorId ERROR.&id({Errors}),'
 bad='value ERROR.&Type({Errors}{@zz})'
-multi='value ERROR.&Type({Errors}{@severity,@errorId})'
+multi='plain INTEGER, value ERROR.&Type({Errors}{@severity,@plain})'
 
-run file 'complex IoS constraints' "$srcdir_t/261-seqof-fatal-OK.asn1"
+run file 'has no table constraint' "$srcdir_t/261-seqof-fatal-OK.asn1"
 
 n=0
 while IFS='|' read -r want elem; do
@@ -52,8 +53,8 @@ Can not find|SEQUENCE OF CHOICE { a SEQUENCE { $inn $bad } }
 Can not find|SEQUENCE OF SEQUENCE OF SEQUENCE { $inn $bad }
 Can not find|SEQUENCE { l SEQUENCE OF SEQUENCE { $inn $bad } }
 Can not find|SEQUENCE { l SET OF SEQUENCE { x SEQUENCE { $inn $bad } } }
-complex IoS|SEQUENCE { l SET OF SEQUENCE { $inn $multi } }
-complex IoS|SEQUENCE OF SEQUENCE { s SEQUENCE { $inn $multi } }
+has no table constraint|SEQUENCE { l SET OF SEQUENCE { $inn $multi } }
+has no table constraint|SEQUENCE OF SEQUENCE { s SEQUENCE { $inn $multi } }
 EOF
 
 [ $fail = 0 ] || exit 1

@@ -238,6 +238,52 @@ asn1c_type_name_def(arg_t *arg, asn1p_expr_t *expr) {
 	return n;
 }
 
+/*
+ * An open type whose type nothing selects: "CL.&Type", with a simple table
+ * constraint or without a table constraint, and no component relation
+ * (X.681 14.2, X.682 10.6 a). Its value is kept as its encoding
+ * (OPEN_TYPE_raw.h).
+ */
+int
+asn1c_is_open_value(arg_t *arg, asn1p_expr_t *expr) {
+	const asn1p_constraint_t *crc;
+	asn1p_expr_t *field;
+
+	if(expr->expr_type != A1TC_REFERENCE || !expr->reference
+	   || expr->reference->comp_count != 2
+	   || expr->reference->components[1].lex_type != RLT_AmpUppercase)
+		return 0;
+	crc = asn1p_get_component_relation_constraint(expr->combined_constraints);
+	if(crc && crc->el_count > 1) return 0;	/* an open type CHOICE */
+	/* INSTANCE OF (X.681 C.7) keeps its own form */
+	if(expr->parent_expr && (expr->parent_expr->_mark & TM_INSTANCE_OF))
+		return 0;
+	field = WITH_MODULE_NAMESPACE(
+		expr->module, expr_ns,
+		asn1f_class_access_ex(arg->asn, expr->module, expr_ns, expr,
+				      expr->rhs_pspecs, expr->reference));
+	/* not a value set field (X.681 14.3), which names a type */
+	return field && field->expr_type == ASN_TYPE_ANY;
+}
+
+/* asn1c_is_open_value() of expr, or of the defined type which it names */
+int
+asn1c_is_open_value_type(arg_t *arg, asn1p_expr_t *expr) {
+	int depth;
+
+	for(depth = 0; expr && depth < 100; depth++) {
+		const asn1p_ref_t *ref = expr->reference;
+		if(asn1c_is_open_value(arg, expr)) return 1;
+		if(expr->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count
+		   || ref->components[ref->comp_count - 1].name[0] == '&')
+			return 0;
+		expr = WITH_MODULE_NAMESPACE(
+			expr->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr, ref));
+	}
+	return 0;
+}
+
 asn1p_expr_t *asn1c_include_pspecs;
 
 /* The parameterized type that the instance `inst` is a specialization of */
@@ -273,6 +319,18 @@ asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format) {
 
 	if(0) DEBUG("asn1c_type_name(%s: 0x%x)",
 		expr->Identifier, expr->expr_type);
+
+	if(asn1c_is_open_value(arg, expr)) {
+		switch(_format) {
+		case TNF_CTYPE:
+		case TNF_RSAFE:
+			return "OPEN_TYPE_raw_t";
+		case TNF_INCLUDE:
+			return "<OPEN_TYPE_raw.h>";
+		default:
+			return "OPEN_TYPE_value";
+		}
+	}
 
 	switch(expr->expr_type) {
 	case A1TC_REFERENCE:
@@ -1056,4 +1114,36 @@ asn1c_static_index(const arg_t *arg, const asn1p_expr_t *expr,
 	list[count].k = k;
 	list[count].index = taken ? next_index++ : 0;
 	return list[count++].index;
+}
+
+const char *
+asn1c_relation_at(const asn1p_constraint_t *crc, size_t k) {
+    const asn1p_constraint_t *list, *e;
+
+    if(!crc || crc->type != ACT_CA_CRC || crc->el_count != 2) return NULL;
+    list = crc->elements[1];
+    if(list->type == ACT_CA_CSV) {
+        if(k >= list->el_count) return NULL;
+        e = list->elements[k];
+    } else {
+        if(k) return NULL;
+        e = list;
+    }
+    if(e->type != ACT_EL_VALUE || !e->value || e->value->type != ATV_REFERENCED
+       || e->value->value.reference->comp_count != 1
+       || e->value->value.reference->components[0].name[0] != '@')
+        return NULL;
+    return e->value->value.reference->components[0].name;
+}
+
+size_t
+asn1c_relation_keys(const asn1p_constraint_t *crc) {
+    size_t n = 0;
+
+    while(asn1c_relation_at(crc, n)) n++;
+    /* all of them, or none */
+    if(n && crc->elements[1]->type == ACT_CA_CSV
+       && n != crc->elements[1]->el_count)
+        return 0;
+    return n;
 }

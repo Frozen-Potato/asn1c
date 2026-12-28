@@ -699,6 +699,9 @@ spec_envelope_members(struct walk_ctx *ctx, asn1p_expr_t *seq,
                       asn1p_expr_t *open_member,
                       asn1p_expr_t **idm, asn1p_expr_t **critm, int *many) {
     *idm = NULL; *critm = NULL; *many = 0;
+    /* several "@" (X.682 10.7): no one member selects the type, so no
+     * dispatch on an id; the C tables compare them all */
+    if(go_open_at_keys(open_member) > 1) return;
     const asn1p_constraint_t *cr =
         asn1p_get_component_relation_constraint(open_member->constraints);
     if(cr && cr->el_count >= 2 && cr->elements[1]
@@ -706,7 +709,7 @@ spec_envelope_members(struct walk_ctx *ctx, asn1p_expr_t *seq,
        && cr->elements[1]->value->type == ATV_REFERENCED
        && cr->elements[1]->value->value.reference
        && cr->elements[1]->value->value.reference->comp_count >= 1) {
-        const char *nm = go_open_at_path(open_member);
+        const char *nm = go_open_at_path(open_member, 0);
         asn1p_expr_t *m;
         if(nm && !strchr(nm, '.'))
             TQ_FOR(m, &(seq->members), next)
@@ -714,19 +717,31 @@ spec_envelope_members(struct walk_ctx *ctx, asn1p_expr_t *seq,
                    && m != open_member) { *idm = m; break; }
     }
     asn1p_expr_t *m;
+    int critm_rel = 0;  /* *critm has a component relation */
     TQ_FOR(m, &(seq->members), next) {
+        const asn1p_constraint_t *mcr;
+        int rel;
         if(m == open_member || m == *idm) continue;
         if(!go_construct_is_classfield_fixedtype(m)
            && !go_construct_is_classfield_inl(m)) continue;
         /* the criticality is selected by the row of the id (a component
          * relation constraint, X.682 10.7, 10.20); a member typed by a
-         * class field without one (d CE.&o) is an ordinary member of the
-         * struct */
-        if(!asn1p_get_component_relation_constraint(m->constraints)
-           && !asn1p_get_component_relation_constraint(m->combined_constraints))
-            continue;
-        if(*critm) *many = 1;
-        else *critm = m;
+         * class field without a table constraint (d CE.&o) is an ordinary
+         * member of the struct, and so is one which may be absent
+         * (X.681 14.3 makes it a value of the field type either way) */
+        mcr = asn1p_get_component_relation_constraint(m->constraints);
+        if(!mcr)
+            mcr = asn1p_get_component_relation_constraint(
+                m->combined_constraints);
+        if(!mcr || spec_member_refused_env(seq, m)) continue;
+        rel = mcr->el_count > 1;
+        if(!*critm || rel > critm_rel) {
+            *critm = m;
+            critm_rel = rel;
+            *many = 0;
+        } else if(rel == critm_rel) {
+            *many = 1;
+        }
     }
     if(*critm || !*idm) return;
     /* a criticality of a defined type (TopC ::= CL.&crit) whose class field
@@ -931,6 +946,7 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
     asn1p_expr_t *mem;
     asn1p_expr_t *env_id = NULL, *env_crit = NULL;
     int value_nest = -1;    /* the Flat node of the value union */
+    int several_at = 0;     /* a relation with several "@" (X.682 10.7) */
     {
         /* the id and the criticality of the open type: a member typed by a
          * class field that is neither is an ordinary member */
@@ -938,9 +954,11 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         int env_many = 0;
         TQ_FOR(om, &(seq_terminal->members), next)
             if(go_construct_is_open_type(om)) break;
-        if(om)
+        if(om) {
             spec_envelope_members(ctx, seq_terminal, om, &env_id, &env_crit,
                                   &env_many);
+            several_at = go_open_at_keys(om) > 1;
+        }
     }
     TQ_FOR(mem, &(seq_terminal->members), next) {
         if(go_construct_is_open_type(mem)) {
@@ -976,7 +994,10 @@ emit_spec_impl(struct walk_ctx *ctx, const char *x_go, const char *x_cid,
         /* Any other member that is not a class field reference (the id and
          * the criticality are): an ordinary member, walked as the member of
          * a plain SEQUENCE is (names, Flat member, DEFAULT value). */
+        /* (with several "@" there is no envelope: a class field member is
+         * ordinary too, and keeps its OPTIONAL) */
         if((!go_construct_is_classfield_ref(mem)
+            || several_at
             || (env_id && mem != env_id && mem != env_crit))
            && mem->expr_type != A1TC_EXTENSIBLE) {   /* also the inline one */
             const char *save_pgo = ctx->parent_go;
@@ -1282,7 +1303,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                               &crit_many);
         /* the constraint names a component of an enclosing type: a member of
          * this struct with the same name is not the id (X.682 10.10 a)) */
-        if(id_mem && go_open_at_outer(valmember)) id_mem = NULL;
+        if(id_mem && go_open_at_outer(valmember, 0)) id_mem = NULL;
         const char *what = NULL;
         if(!id_mem) {
             /* an inline SEQUENCE, SET or group whose open type names an
@@ -1303,9 +1324,6 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
         else if(spec_member_refused_env(seq_terminal, id_mem))
             what = "the id member is an extension addition or OPTIONAL "
                    "(not supported by the Go backend)";
-        else if(crit_mem && spec_member_refused_env(seq_terminal, crit_mem))
-            what = "the criticality member is an extension addition or "
-                   "OPTIONAL (not supported by the Go backend)";
         if(cross) {
             /* nothing more to read off the members */
         } else if(what) {
@@ -2507,16 +2525,16 @@ dfmt(const char *fmt, ...) {
  * the component relation constraint of the open type member o, or NULL when
  * it has none. */
 static const char *
-at_path_text(asn1p_expr_t *o) {
-    return go_open_at_path(o);
+at_path_text(asn1p_expr_t *o, size_t k) {
+    return go_open_at_path(o, k);
 }
 
 /* The dotted path (the text after "@" or "@.") of the component relation
  * constraint of the open type member o, or NULL when it has none or names
  * a member only. */
 static const char *
-dotted_id_path(asn1p_expr_t *o) {
-    const char *nm = at_path_text(o);
+dotted_id_path(asn1p_expr_t *o, size_t k) {
+    const char *nm = at_path_text(o, k);
     return nm && strchr(nm, '.') ? nm : NULL;
 }
 
@@ -2623,13 +2641,15 @@ dotted_holder(struct walk_ctx *ctx, asn1p_expr_t *top, const char *top_cid,
               asn1p_expr_t *holder, const char *cid_h, int is_group,
               asn1p_expr_t *group) {
     asn1p_expr_t *o = go_is_field_shaped_spec(holder), *m;
-    const char *path = o ? dotted_id_path(o) : NULL;
-    if(path) {
+    for(size_t k = 0; o && k < go_open_at_keys(o); k++) {
+        const char *path = dotted_id_path(o, k);
+        if(!path) continue;
+        {
         const char *node = NULL;
         char *vc = NULL, *ic = NULL, *tok;
         asn1p_expr_t *first = dotted_member(holder, path, NULL), *cont;
         int oopt = (o->marker.flags & EM_OMITABLE) == EM_OMITABLE;
-        if(first && first != o && !go_open_at_outer(o)) {
+        if(first && first != o && !go_open_at_outer(o, k)) {
             /* the id is in the struct of the open type */
             cont = holder;
             node = cid_h;
@@ -2683,6 +2703,7 @@ dotted_holder(struct walk_ctx *ctx, asn1p_expr_t *top, const char *top_cid,
         free(vc);
         free(ic);
     }
+        }
     (void)group;
     TQ_FOR(m, &(holder->members), next) {
         char *sub, *t;
@@ -2775,15 +2796,15 @@ struct ov_state {
 
 /* The open type member m of the container on top of the frame stack. */
 static void
-outer_open_type(struct ov_state *st, asn1p_expr_t *m, asn1p_expr_t *lab,
-                const char *acc, int acc_ptr, const char *conds) {
+outer_open_key(struct ov_state *st, asn1p_expr_t *m, asn1p_expr_t *lab,
+                const char *acc, int acc_ptr, const char *conds, size_t k) {
     struct walk_ctx *ctx = st->ctx;
-    const char *path = at_path_text(m);
+    const char *path = at_path_text(m, k);
     char *ic = NULL;
     asn1p_expr_t *target;
     int i;
-    if(!path || !go_open_at_outer(m)) return;
-    if(!(target = go_open_at_target(m))) return;
+    if(!path || !go_open_at_outer(m, k)) return;
+    if(!(target = go_open_at_target(m, k))) return;
     for(i = st->depth - 1; i >= 0; i--)
         if(st->fr[i].e == target) {
             ic = outer_id_presence(ctx, target, st->fr[i].acc,
@@ -2809,6 +2830,13 @@ outer_open_type(struct ov_state *st, asn1p_expr_t *m, asn1p_expr_t *lab,
     free(ic);
 }
 
+static void
+outer_open_type(struct ov_state *st, asn1p_expr_t *m, asn1p_expr_t *lab,
+                const char *acc, int acc_ptr, const char *conds) {
+    for(size_t k = 0; k < go_open_at_keys(m); k++)
+        outer_open_key(st, m, lab, acc, acc_ptr, conds, k);
+}
+
 /* Does an open type with a component relation constraint that names a
  * component of an enclosing type (X.682 10.10) stand inside e, the inline
  * types below it included? Only such an open type needs the counters of the
@@ -2817,7 +2845,8 @@ static int
 has_outer_open_below(asn1p_expr_t *e, int depth) {
     asn1p_expr_t *m;
     if(!e || depth > OV_MAXDEPTH) return depth > OV_MAXDEPTH;
-    if(go_construct_is_open_type(e) && go_open_at_outer(e)) return 1;
+    for(size_t k = 0; go_construct_is_open_type(e) && k < go_open_at_keys(e); k++)
+        if(go_open_at_outer(e, k)) return 1;
     TQ_FOR(m, &(e->members), next) {
         if(m->expr_type == A1TC_EXTENSIBLE) continue;
         if(has_outer_open_below(m, depth + 1)) return 1;

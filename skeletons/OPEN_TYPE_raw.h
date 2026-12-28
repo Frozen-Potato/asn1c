@@ -66,6 +66,69 @@ jer_type_decoder_f OPEN_TYPE_raw_decode_jer;
 jer_type_encoder_f OPEN_TYPE_raw_encode_jer;
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 
+/*
+ * A component or a type which is an open type whose type nothing selects
+ * (CL.&Type ({S}) without a component relation, X.681 14.2, X.682 10.6 a):
+ * the value is an OPEN_TYPE_raw_t. Unlike asn_DEF_OPEN_TYPE_raw, which a
+ * holder of an open type calls for the contents, asn_DEF_OPEN_TYPE_value
+ * reads and writes the whole component: the open type wrapper of PER and
+ * OER, the explicit tag of BER, the XML element of the component. Its value
+ * in XER is the content of that element, typed or an xmlhstring (X.693 8.5).
+ *
+ * The application fills codec and raw with the encoding of the value in the
+ * rules in which it is to be sent (OPEN_TYPE_raw_fromType()). It can only be
+ * encoded in those rules: other encoders fail, and nothing converts it.
+ * Except: a value from BER, PER or OER is written in BASIC-XER as an
+ * xmlhstring, and a value read as an xmlhstring is written by the BER, PER
+ * and OER encoders as the octets which it spells (the application is then
+ * responsible for their rules; BER takes one complete TLV only).
+ * That the value is of a type of the object set is not checked. DER does not
+ * check that the octets are DER. There is no random fill.
+ */
+typedef OPEN_TYPE_raw_t OPEN_TYPE_value_t;
+
+extern asn_TYPE_descriptor_t asn_DEF_OPEN_TYPE_value;
+extern asn_TYPE_operation_t asn_OP_OPEN_TYPE_value;
+
+#define	OPEN_TYPE_value_free		OPEN_TYPE_raw_free
+#define	OPEN_TYPE_value_compare		OPEN_TYPE_raw_compare
+#define	OPEN_TYPE_value_decode_ber	OPEN_TYPE_raw_decode_ber
+
+asn_struct_print_f OPEN_TYPE_value_print;
+asn_constr_check_f OPEN_TYPE_value_constraint;
+der_type_encoder_f OPEN_TYPE_value_encode_der;
+xer_type_decoder_f OPEN_TYPE_value_decode_xer;
+xer_type_encoder_f OPEN_TYPE_value_encode_xer;
+#if !defined(ASN_DISABLE_OER_SUPPORT)
+oer_type_decoder_f OPEN_TYPE_value_decode_oer;
+oer_type_encoder_f OPEN_TYPE_value_encode_oer;
+#endif  /* !defined(ASN_DISABLE_OER_SUPPORT) */
+#if !defined(ASN_DISABLE_PER_SUPPORT)
+per_type_decoder_f OPEN_TYPE_value_decode_uper;
+per_type_encoder_f OPEN_TYPE_value_encode_uper;
+per_type_decoder_f OPEN_TYPE_value_decode_aper;
+per_type_encoder_f OPEN_TYPE_value_encode_aper;
+#endif  /* !defined(ASN_DISABLE_PER_SUPPORT) */
+#if !defined(ASN_DISABLE_JER_SUPPORT)
+jer_type_decoder_f OPEN_TYPE_value_decode_jer;
+#define	OPEN_TYPE_value_encode_jer	OPEN_TYPE_raw_encode_jer
+#endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+
+/*
+ * Put the encoding of sptr, of type td, in the rules of syntax into st (which
+ * is zeroed or holds an earlier value). Returns 0, or -1.
+ */
+int OPEN_TYPE_raw_fromType(OPEN_TYPE_raw_t *st,
+                           enum asn_transfer_syntax syntax,
+                           const asn_TYPE_descriptor_t *td, const void *sptr);
+/*
+ * Decode the value of st, in the rules in which it was received, as type td
+ * into a new structure *struct_ptr. Returns 0, or -1 (also for an
+ * xmlhstring: its rules are not known).
+ */
+int OPEN_TYPE_raw_toType(const OPEN_TYPE_raw_t *st,
+                         const asn_TYPE_descriptor_t *td, void **struct_ptr);
+
 #ifdef __cplusplus
 }
 #endif

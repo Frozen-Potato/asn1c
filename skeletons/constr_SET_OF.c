@@ -1993,9 +1993,11 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                 if(sel.presence_index
                    && sel.presence_index <= elm->type->elements_count
                    && !sel.id_absent && !sel.late
+                   && sel.value_cmp != asn_no_permitted_value
                    && (ptr = CALLOC(1, cspecs->struct_size)) != NULL) {
                     if(SEQUENCE_open_alt_fill(ctx, elm, ptr,
-                                              sel.presence_index, room)) {
+                                              sel.presence_index, room)
+                       && !asn_open_type_set_value(elm, ptr, sel)) {
                         tmpres.code = ARFILL_OK;
                     } else {
                         FREEMEM(ptr);

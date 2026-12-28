@@ -1,0 +1,55 @@
+
+-- OK: Everything is fine
+
+-- A row which a table constraint or a component relation selects, but which
+-- has no setting for the field of the constrained component (its cell is
+-- empty, X.681 13.1), permits no value of it (X.682 10.6 NOTE, 10.20). In
+-- the simple table constraint such a row adds no value (10.6 b). A field
+-- with a DEFAULT is not empty (X.681 9.5, 9.6).
+
+ModuleRowWithoutValue
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2420 }
+
+DEFINITIONS AUTOMATIC TAGS ::=
+
+BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &n INTEGER OPTIONAL,
+	&d INTEGER DEFAULT 7, &Type OPTIONAL }
+	WITH SYNTAX { ID &id [N &n] [D &d] [T &Type] }
+
+S CL ::= { {ID 1 N 10 T BOOLEAN} | {ID 2 T INTEGER} | {ID 3 N 30 D 8} }
+Sx CL ::= { {ID 1 N 10} | {ID 2}, ... }
+S2 CL ::= { {ID 1 N 10} | {ID 2 N 20} }
+Sn CL ::= { {ID 1} | {ID 2} }
+Sxn CL ::= { {ID 1} | {ID 2}, ... }
+
+-- &k is not UNIQUE: a value of any selected row is enough
+NL ::= CLASS { &k INTEGER, &n INTEGER OPTIONAL } WITH SYNTAX { K &k [N &n] }
+NS NL ::= { {K 1} | {K 1 N 5} | {K 2} | {K 3 N 6} }
+
+A ::= SEQUENCE {
+	id CL.&id ({S}),
+	n CL.&n ({S}{@id}) OPTIONAL,
+	v CL.&Type ({S}{@id}) OPTIONAL
+}
+B ::= SEQUENCE { id CL.&id ({S}), n CL.&n ({S}{@id}) }
+C ::= SEQUENCE { n CL.&n ({S}) }
+D ::= SEQUENCE { id CL.&id ({S}), d CL.&d ({S}{@id}) }
+E ::= SEQUENCE { id CL.&id ({Sx}), n CL.&n ({Sx}{@id}) OPTIONAL }
+F ::= SEQUENCE { k NL.&k ({NS}), n NL.&n ({NS}{@k}) OPTIONAL }
+G ::= SET { id CL.&id ({S}), n CL.&n ({S}{@id}) OPTIONAL }
+H ::= SEQUENCE {
+	id CL.&id ({S}),
+	c CHOICE { a CL.&n ({S}{@id}), b BOOLEAN }
+}
+L ::= SEQUENCE { id CL.&id ({S}), l SEQUENCE OF CL.&n ({S}{@id}) }
+M ::= SEQUENCE { n CL.&n ({S})({S2}) }
+N ::= SEQUENCE { id CL.&id ({S}), n CL.&n ({S2})({S}{@id}) OPTIONAL }
+M2 ::= SEQUENCE { n CL.&n ({S2})({S}) }
+Z ::= SEQUENCE { n CL.&n ({Sn}) OPTIONAL }
+Zm ::= SEQUENCE { n CL.&n ({Sn}) }
+Zx ::= SEQUENCE { n CL.&n ({Sxn}) OPTIONAL }
+
+END

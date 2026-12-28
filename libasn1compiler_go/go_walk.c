@@ -288,27 +288,26 @@ go_at_resolve(const asn1p_expr_t *om, const char *at, asn1c_at_res_t *r,
     return rc;
 }
 
-/* The AtNotation text of the component relation constraint of the open type
+size_t
+go_open_at_keys(const asn1p_expr_t *open_member) {
+    return asn1c_relation_keys(asn1p_get_component_relation_constraint(
+        open_member->constraints));
+}
+
+/* The AtNotation text k of the component relation constraint of the open type
  * member, or NULL. */
 static const char *
-go_open_at_text(const asn1p_expr_t *open_member) {
-    const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
-        open_member->constraints);
-    if(cr && cr->el_count >= 2 && cr->elements[1]
-       && cr->elements[1]->value
-       && cr->elements[1]->value->type == ATV_REFERENCED
-       && cr->elements[1]->value->value.reference
-       && cr->elements[1]->value->value.reference->comp_count >= 1)
-        return cr->elements[1]->value->value.reference->components[0].name;
-    return NULL;
+go_open_at_text(const asn1p_expr_t *open_member, size_t k) {
+    return asn1c_relation_at(asn1p_get_component_relation_constraint(
+        open_member->constraints), k);
 }
 
 /* The path of the component relation constraint of the open type member (the
  * text after "@" and its dots, and after the alternatives of a CHOICE that the
  * path goes through, see go_at_resolve), or NULL when it has none. */
 const char *
-go_open_at_path(asn1p_expr_t *open_member) {
-    const char *at = go_open_at_text(open_member), *nm;
+go_open_at_path(asn1p_expr_t *open_member, size_t k) {
+    const char *at = go_open_at_text(open_member, k), *nm;
     char msg[600];
     asn1c_at_res_t r;
     if(!at) return NULL;
@@ -323,8 +322,8 @@ go_open_at_path(asn1p_expr_t *open_member) {
 /* The type whose component the constraint of the open type member names
  * (normalised, see go_at_resolve), or NULL. */
 asn1p_expr_t *
-go_open_at_target(asn1p_expr_t *open_member) {
-    const char *at = go_open_at_text(open_member);
+go_open_at_target(asn1p_expr_t *open_member, size_t k) {
+    const char *at = go_open_at_text(open_member, k);
     char msg[600];
     asn1c_at_res_t r;
     if(!at || go_at_resolve(open_member, at, &r, msg, sizeof msg) < 0)
@@ -341,17 +340,11 @@ go_open_at_target(asn1p_expr_t *open_member) {
  * resolves a path the same way (asn1c_C.c, emit_member_type_selector). */
 static asn1p_expr_t *
 open_id_member(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *seq,
-               asn1p_expr_t *open_member, int *dotted) {
-    const asn1p_constraint_t *cr =
-        asn1p_get_component_relation_constraint(open_member->constraints);
+               asn1p_expr_t *open_member, size_t k, int *dotted) {
     asn1p_expr_t *m;
     if(dotted) *dotted = 0;
-    if(cr && cr->el_count >= 2 && cr->elements[1]
-       && cr->elements[1]->value
-       && cr->elements[1]->value->type == ATV_REFERENCED
-       && cr->elements[1]->value->value.reference
-       && cr->elements[1]->value->value.reference->comp_count >= 1) {
-        const char *nm = go_open_at_path(open_member);
+    if(go_open_at_text(open_member, k)) {
+        const char *nm = go_open_at_path(open_member, k);
         size_t len;
         if(!nm || !nm[0]) return NULL;
         len = strcspn(nm, ".");
@@ -404,18 +397,18 @@ open_id_member(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *seq,
  * when the struct itself has none. */
 static asn1p_expr_t *
 open_id_member_outer(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *top,
-                     asn1p_expr_t *seq, asn1p_expr_t *open_member) {
-    asn1p_expr_t *m = open_id_member(asn, ns, seq, open_member, NULL), *g;
+                     asn1p_expr_t *seq, asn1p_expr_t *open_member, size_t k) {
+    asn1p_expr_t *m = open_id_member(asn, ns, seq, open_member, k, NULL), *g;
     if(m || !top) return m;
     if(top != seq && go_is_struct_kind(top->expr_type)
-       && (m = open_id_member(asn, ns, top, open_member, NULL)) != NULL)
+       && (m = open_id_member(asn, ns, top, open_member, k, NULL)) != NULL)
         return m;
     TQ_FOR(g, &(top->members), next) {
         if(g == seq || !go_is_struct_kind(g->expr_type)
            || (g->Identifier != NULL
                && !(g->marker.flags & EM_EXTENSION_GROUP)))
             continue;
-        if((m = open_id_member(asn, ns, g, open_member, NULL)) != NULL)
+        if((m = open_id_member(asn, ns, g, open_member, k, NULL)) != NULL)
             return m;
     }
     return NULL;
@@ -434,8 +427,8 @@ go_at_in_holder(const asn1c_at_res_t *r) {
  * component of an enclosing type, not of the struct that holds the open type
  * (X.682 10.10); the Go struct of the holder then has no id of its own. */
 int
-go_open_at_outer(asn1p_expr_t *open_member) {
-    const char *at = go_open_at_text(open_member);
+go_open_at_outer(asn1p_expr_t *open_member, size_t k) {
+    const char *at = go_open_at_text(open_member, k);
     char msg[600];
     asn1c_at_res_t r;
     if(!at || go_at_resolve(open_member, at, &r, msg, sizeof msg) < 0)
@@ -447,17 +440,17 @@ go_open_at_outer(asn1p_expr_t *open_member) {
  * member names (or of one of its extension addition groups), or NULL. */
 static asn1p_expr_t *
 open_id_member_in_top(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *top,
-                      asn1p_expr_t *open_member) {
+                      asn1p_expr_t *open_member, size_t k) {
     asn1p_expr_t *m, *g;
     if(!top || !go_is_struct_kind(top->expr_type)) return NULL;
-    if((m = open_id_member(asn, ns, top, open_member, NULL)) != NULL)
+    if((m = open_id_member(asn, ns, top, open_member, k, NULL)) != NULL)
         return m;
     TQ_FOR(g, &(top->members), next) {
         if(!go_is_struct_kind(g->expr_type)
            || (g->Identifier != NULL
                && !(g->marker.flags & EM_EXTENSION_GROUP)))
             continue;
-        if((m = open_id_member(asn, ns, g, open_member, NULL)) != NULL)
+        if((m = open_id_member(asn, ns, g, open_member, k, NULL)) != NULL)
             return m;
     }
     return NULL;
@@ -552,6 +545,9 @@ walk_child(struct walk_ctx *ctx, asn1p_expr_t *child,
 
     /* Terminal-type reject. Markers never excuse an unsupported terminal
      * (e.g. a SET OF member is rejected even if OPTIONAL). */
+    if(kind == GO_CONSTR_OPEN_VALUE
+       && !go_construct_is_open_value(asn, ns, child))
+        kind = GO_CONSTR_UNSUPPORTED;
     if(kind == GO_CONSTR_UNSUPPORTED) {
         const char *cs = type_name_or_null(terminal);
         if(cs)
@@ -711,14 +707,9 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
             if(!el) continue;
             cr = asn1p_get_component_relation_constraint(
                 el->combined_constraints);
-            if(!cr->elements[1] || !cr->elements[1]->value
-               || cr->elements[1]->value->type != ATV_REFERENCED
-               || !cr->elements[1]->value->value.reference
-               || cr->elements[1]->value->value.reference->comp_count < 1)
-                continue;
-            at_rc = go_at_resolve(el,
-                cr->elements[1]->value->value.reference->components[0].name,
-                &at_res, at_msg, sizeof at_msg);
+            const char *at_txt;
+            for(size_t k = 0; (at_txt = asn1c_relation_at(cr, k)); k++) {
+            at_rc = go_at_resolve(el, at_txt, &at_res, at_msg, sizeof at_msg);
             if(at_rc != 0)
                 fprintf(stderr, "asn1cgo: %s: open type element of %s %s: %s "
                         "(module %s)\n", at_rc < 0 ? "error" : "warning",
@@ -739,6 +730,7 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                         ctx->module ? ctx->module : "?");
                 return -1;
             }
+            }
         }
         /* a SEQUENCE or SET has one open type; a CHOICE may have several
          * open type alternatives (X.682 10.9, 10.14), each checked */
@@ -752,21 +744,15 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                 break;
             }
         if(!open_m) break;
+        for(size_t k = 0; k == 0 || k < go_open_at_keys(open_m); k++) {
         asn1p_expr_t *idm = NULL;
         int outer_id = 0;   /* the id is a component of an enclosing type */
         asn1p_expr_t *outer_target = NULL;
         if(open_m) {
-            const asn1p_constraint_t *cr = asn1p_get_component_relation_constraint(
-                open_m->constraints);
-            if(cr && cr->el_count >= 2 && cr->elements[1]
-               && cr->elements[1]->value
-               && cr->elements[1]->value->type == ATV_REFERENCED
-               && cr->elements[1]->value->value.reference
-               && cr->elements[1]->value->value.reference->comp_count >= 1) {
+            const char *at_txt = go_open_at_text(open_m, k);
+            if(at_txt) {
                 char at_msg[600];
                 asn1c_at_res_t at_res;
-                const char *at_txt =
-                    cr->elements[1]->value->value.reference->components[0].name;
                 int at_rc = go_at_resolve(open_m, at_txt, &at_res, at_msg,
                                              sizeof at_msg);
                 if(at_rc != 0)
@@ -814,8 +800,8 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                 }
             }
             idm = outer_id
-                ? open_id_member_in_top(asn, ns, outer_target, open_m)
-                : open_id_member_outer(asn, ns, ctx->top, parent, open_m);
+                ? open_id_member_in_top(asn, ns, outer_target, open_m, k)
+                : open_id_member_outer(asn, ns, ctx->top, parent, open_m, k);
         }
         if(open_m && !idm) {
             fprintf(stderr,
@@ -828,6 +814,7 @@ walk_members(struct walk_ctx *ctx, asn1p_expr_t *parent,
                     ctx->toptype ? ctx->toptype : "?",
                     ctx->module ? ctx->module : "?");
             return -1;
+        }
         }
         if(!is_choice) break;
         }
@@ -874,8 +861,7 @@ walk_expr(struct walk_ctx *ctx, asn1p_expr_t *expr,
         int i;
         for(i = 0; i < expr->specializations.pspecs_count; i++) {
             asn1p_expr_t *clone = expr->specializations.pspec[i].my_clone;
-            if(clone && !asn1c_is_open_type_alias(clone)
-               && walk_expr(ctx, clone, ns, asn) < 0)
+            if(clone && walk_expr(ctx, clone, ns, asn) < 0)
                 return -1;
         }
         return 0;
@@ -915,6 +901,9 @@ walk_expr(struct walk_ctx *ctx, asn1p_expr_t *expr,
 
     go_construct_e kind = go_construct_classify(terminal);
     cov_note(kind, ctx->module, ctx->toptype);
+    if(kind == GO_CONSTR_OPEN_VALUE
+       && !go_construct_is_open_value(asn, ns, expr))
+        kind = GO_CONSTR_UNSUPPORTED;
     if(kind == GO_CONSTR_UNSUPPORTED) {
         const char *cs = type_name_or_null(terminal);
         if(cs)
@@ -1162,8 +1151,7 @@ go_walk_recursion(asn1p_module_t *mod, asn1_namespace_t *ns, asn1p_t *asn) {
             int i;
             for(i = 0; i < expr->specializations.pspecs_count; i++) {
                 asn1p_expr_t *clone = expr->specializations.pspec[i].my_clone;
-                if(!clone || !clone->Identifier
-                   || asn1c_is_open_type_alias(clone)) continue;
+                if(!clone || !clone->Identifier) continue;
                 if(n == cap) {
                     cap = cap ? cap * 2 : 32;
                     vtab = realloc(vtab, (size_t)cap * sizeof(struct vertex));
@@ -1309,9 +1297,6 @@ go_walk_asts(asn1p_t *asn) {
         asn1p_expr_t *expr;
         int rc = 0;
         TQ_FOR(expr, &(mod->members), next) {
-            /* named only by components which now have the type of the class
-             * field: no Go type (asn1cgo has none for an open type alone) */
-            if(asn1c_is_open_type_alias(expr)) continue;
             if(walk_expr(&ctx, expr, ns, asn) < 0) { rc = -1; break; }
         }
         /* Recursion coverage runs after a clean inline walk (a failing walk
@@ -1398,6 +1383,15 @@ static void
 resolve_classfield_in_place(asn1p_t *asn, asn1_namespace_t *ns,
                             asn1p_expr_t *e, int member) {
     asn1p_expr_t *r, *d;
+    /* an open type value: the Go node is that of the ANY which the class
+     * field is (C: OPEN_TYPE_raw_t) */
+    if(e->reference && e->reference->comp_count == 2
+       && go_construct_is_open_value(asn, ns, e)) {
+        e->expr_type = ASN_TYPE_ANY;
+        e->meta_type = AMT_TYPE;
+        e->reference = NULL;
+        return;
+    }
     if(!go_construct_is_classfield_fixedtype(e) || !e->reference) return;
     r = asn1f_class_access_ex(asn, NULL, ns, e, NULL, e->reference);
     if(!r) return;

@@ -425,6 +425,7 @@ go_classify_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
         }
     }
     case GO_CONSTR_OCTET_STRING: return GLEAF_OCTETS;
+    case GO_CONSTR_OPEN_VALUE:   return GLEAF_OPENRAW;
     case GO_CONSTR_BIT_STRING:   return GLEAF_BITSTRING;
     case GO_CONSTR_OID:
         return go_oid_is_relative(terminal) ? GLEAF_ROID : GLEAF_OID;

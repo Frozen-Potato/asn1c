@@ -3106,6 +3106,30 @@ _asn1f_separators_bad(const uint8_t *s, const uint8_t *e) {
 }
 
 /*
+ * A value range, "3..5" or "0<..<8" (X.680 51.4): ".." outside of strings and
+ * braces. It is not a value, so it is not read as one.
+ */
+static int
+_asn1f_element_is_range(const uint8_t *s, size_t n) {
+    size_t i;
+    int depth = 0, quote = 0;
+    for(i = 0; i + 1 < n; i++) {
+        if(quote) {
+            if(s[i] == quote) quote = 0;
+        } else if(s[i] == '"' || s[i] == '\'') {
+            quote = s[i];
+        } else if(s[i] == '{') {
+            depth++;
+        } else if(s[i] == '}') {
+            depth--;
+        } else if(!depth && s[i] == '.' && s[i + 1] == '.') {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
  * The setting of a field that is not a type field or a fixed type value field
  * (a variable-type value field, a value set field, an object field, an
  * object set field; X.681 9.4, 9.5, 9.6, 9.8, 9.9, 11.7): no table of
@@ -3212,6 +3236,7 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                         while(start < end && isspace(*start)) start++;
                         while(end > start && isspace(end[-1])) end--;
                         if(start < end
+                           && !_asn1f_element_is_range(start, end - start)
                            && !(end - start == 3 && memcmp(start, "...", 3) == 0)) {
                             size_t elen = (size_t)(end - start);
                             size_t psz = strlen(tname) + elen + 64;

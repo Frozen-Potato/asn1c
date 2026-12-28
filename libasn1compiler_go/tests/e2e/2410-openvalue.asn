@@ -1,0 +1,26 @@
+-- Row 883 and 856: an open type whose type nothing selects, "CL.&Type" or
+-- "CL.&Type ({S})" (X.681 14.2, X.682 10.6 a), is kept as its encoding.
+ModuleOpenValue DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id T &Type }
+S CL ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER} | {ID 3 T Big}, ... }
+Big ::= SEQUENCE { a INTEGER, b OCTET STRING }
+Val ::= CL.&Type ({S})
+T ::= SEQUENCE { v CL.&Type ({S}) }
+TO ::= SEQUENCE { a BOOLEAN, v CL.&Type ({S}) OPTIONAL, ..., w CL.&Type ({S}) OPTIONAL,
+                  [[ x CL.&Type ({S}), y INTEGER OPTIONAL ]] }
+TS ::= SET { a BOOLEAN, v CL.&Type ({S}), w Val OPTIONAL }
+TL ::= SEQUENCE { l SEQUENCE OF CL.&Type ({S}), s SET OF Val }
+TC ::= CHOICE { a BOOLEAN, v CL.&Type ({S}), w Val }
+P{CL:Set} ::= SEQUENCE { id CL.&id ({Set}) OPTIONAL, v CL.&Type ({Set}) }
+TP ::= P{{S}}
+TI ::= SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@id}), x CL.&Type ({S}) }
+TV ::= SEQUENCE { v Val }
+TE ::= SEQUENCE { v [3] CL.&Type ({S}) OPTIONAL, z BOOLEAN }
+
+-- without a table constraint
+PM ::= SEQUENCE { v CL.&Type }
+PD ::= CL.&Type
+PL ::= SEQUENCE OF PD
+PI ::= SEQUENCE { v TYPE-IDENTIFIER.&Type OPTIONAL, z BOOLEAN }
+
+END

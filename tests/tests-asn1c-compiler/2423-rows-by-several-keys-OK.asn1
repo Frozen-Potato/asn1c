@@ -1,0 +1,20 @@
+-- OK: Everything is fine
+
+-- A component relation with several "@" (X.682 10.7): a selected row without
+-- a value for the field permits none (10.6 NOTE, 10.20), and the value of a
+-- "CL.&val" member is that of the selected object (10.6 b) when one of the
+-- referenced fields is UNIQUE. A value set field member which several
+-- components select is checked against the sets of all objects only.
+
+M2423 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+C ::= CLASS { &a INTEGER, &b IA5String, &n INTEGER OPTIONAL, &S INTEGER OPTIONAL, &T OPTIONAL, &val &T OPTIONAL }
+	WITH SYNTAX { A &a B &b [N &n] [S &S] [T &T] [V &val] }
+Os C ::= { {A 1 B "x" N 11 S {1|2} T INTEGER V 5} | {A 1 B "y" T BOOLEAN} | {A 2 B "x"} | {A 2 B "y" S {7}} }
+P ::= SEQUENCE { a C.&a ({Os}), b C.&b ({Os}), n C.&n ({Os}{@a,@b}) OPTIONAL }
+Q ::= SEQUENCE { a C.&a ({Os}), b C.&b ({Os}), s C.&S ({Os}{@a,@b}) OPTIONAL }
+R ::= SEQUENCE { a C.&a ({Os}), b C.&b ({Os}), t C.&T ({Os}{@a,@b}) OPTIONAL }
+V ::= SEQUENCE { a C.&a ({Os}), b C.&b ({Os}), v C.&val ({Os}{@a,@b}) OPTIONAL }
+U ::= CLASS { &a INTEGER UNIQUE, &b IA5String, &T, &val &T OPTIONAL } WITH SYNTAX { A &a B &b T &T [V &val] }
+Us U ::= { {A 1 B "x" T INTEGER V 5} | {A 2 B "x" T INTEGER} }
+W ::= SEQUENCE { a U.&a ({Us}), b U.&b ({Us}), v U.&val ({Us}{@a,@b}) OPTIONAL }
+END

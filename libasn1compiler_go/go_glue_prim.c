@@ -59,6 +59,47 @@ go_strk_read(int strk, const char *recarg, const char *assign_fmt) {
 }
 
 /* ---------------------------------------------------------------------------
+ * go_emit_raw - an open value kept as its encoding: Go rt.OpenTypeRaw (or a
+ * type defined from it) <-> asn1cgo_raw_flat ({int64 codec at 0, bytes raw
+ * at 8}, rt/types.h asserts both). stars: the Flat slot is a pointer (an
+ * OPTIONAL member); go_ptr: the Go field is a pointer.
+ * ------------------------------------------------------------------------- */
+void
+go_emit_raw(ectx *E, const char *slot, const char *acc, const char *type,
+            int go_ptr, int stars) {
+    char *sdn = go_gfmt("sd%d", g_go_tmpseq++);
+    if(stars) {
+        (*E->fill) = go_gam((*E->fill), go_gfmt(
+            "\tif %s != nil {\n"
+            "\t\twv := fa.allocStruct(uintptr(24), alignInt64)\n"
+            "\t\t*(*int64)(wv) = int64(%s.Codec)\n"
+            "\t\twriteBytesField(fa, unsafe.Pointer(uintptr(wv) + 8), %s.Bytes)\n"
+            "\t\tstorePtr(%s, wv)\n\t}\n", acc, acc, acc, slot));
+        (*E->szt) = go_gam((*E->szt), go_gfmt(
+            "\tif %s != nil {\n\t\tfixed += uintptr(24)\n"
+            "\t\tpayload += uintptr(len(%s.Bytes))\n\t}\n", acc, acc));
+        (*E->read) = go_gam((*E->read), go_gfmt(
+            "\tif p := *(**byte)(%s); p != nil {\n"
+            "\t\t%s := %s{Codec: rt.Codec(*(*int64)(unsafe.Pointer(p))), Bytes: readBytesField(unsafe.Pointer(uintptr(unsafe.Pointer(p)) + 8))}\n"
+            "\t\t%s = %s%s\n\t}\n", slot, sdn, type, acc,
+            go_ptr ? "&" : "", sdn));
+    } else {
+        char *raws = go_gfmt("unsafe.Pointer(uintptr(%s) + 8)", slot);
+        (*E->fill) = go_gam((*E->fill), go_gfmt(
+            "\t*(*int64)(%s) = int64(%s.Codec)\n"
+            "\twriteBytesField(fa, %s, %s.Bytes)\n", slot, acc, raws, acc));
+        (*E->szt) = go_gam((*E->szt), go_gfmt(
+            "\tpayload += uintptr(len(%s.Bytes))\n", acc));
+        (*E->read) = go_gam((*E->read), go_gfmt(
+            "\t%s := %s{Codec: rt.Codec(*(*int64)(%s)), Bytes: readBytesField(%s)}\n"
+            "\t%s = %s%s\n", sdn, type, slot, raws, acc,
+            go_ptr ? "&" : "", sdn));
+        free(raws);
+    }
+    free(sdn);
+}
+
+/* ---------------------------------------------------------------------------
  * go_emit_prim — one scalar / bytes / bits member.
  * ------------------------------------------------------------------------- */
 void
@@ -249,22 +290,13 @@ go_emit_prim(ectx *E, flat_member *m) {
             "\t%s = &%s\n", sdn, slot, idxs, raws, acc, sdn));
         free(idxs); free(raws); free(sdn);
     } else if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
-        /* the Unknown alternative of an open type (-fopen-type-unknown):
-         * Go *rt.OpenTypeRaw, an INLINE asn1cgo_raw_flat in the value union
-         * ({int64 codec at 0, asn1cgo_bytes_flat raw at 8}, rt/types.h
-         * asserts both). Selected alternatives are never nil here (the
-         * caller's arm tests that first). */
-        char *raws = go_gfmt("unsafe.Pointer(uintptr(%s) + 8)", slot);
-        char *sdn = go_gfmt("sd%d", g_go_tmpseq++);
-        (*E->fill) = go_gam((*E->fill), go_gfmt(
-            "\t*(*int64)(%s) = int64(%s.Codec)\n"
-            "\twriteBytesField(fa, %s, %s.Bytes)\n", slot, acc, raws, acc));
-        (*E->szt) = go_gam((*E->szt), go_gfmt(
-            "\tpayload += uintptr(len(%s.Bytes))\n", acc));
-        (*E->read) = go_gam((*E->read), go_gfmt(
-            "\t%s := rt.OpenTypeRaw{Codec: rt.Codec(*(*int64)(%s)), Bytes: readBytesField(%s)}\n"
-            "\t%s = &%s\n", sdn, slot, raws, acc, sdn));
-        free(raws); free(sdn);
+        /* an open value kept as its encoding, also the Unknown alternative
+         * of an open type (-fopen-type-unknown), which is never nil here
+         * (the caller's arm tests that first) */
+        const int go_ptr = ft && *ft == '*';
+        const char *type = !ft || !*ft ? "rt.OpenTypeRaw" : go_ptr ? ft + 1 : ft;
+        go_emit_raw(E, slot, acc, type, go_ptr || !ft || !*ft,
+                    go_flat_ir_member_stars(m));
     } else if(prim && strcmp(prim, "asn1cgo_bits_flat") == 0) {
         if(ft && *ft == '*') {
             /* the pointee: the star-stripped field-type spelling; a BARE

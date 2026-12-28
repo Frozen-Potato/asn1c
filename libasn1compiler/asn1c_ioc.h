@@ -72,6 +72,12 @@ int asn1c_ioc_check_composite_ids(arg_t *arg, asn1p_expr_t *objset);
  */
 void asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset,
     size_t column, size_t row, asn1p_expr_t *memb);
+/*
+ * A component kept as its encoding (asn1c_is_open_value()) takes the set
+ * `objset`: no open type of the file holds the types written in its objects,
+ * so a table must not name their descriptors.
+ */
+void asn1c_ioc_record_unheld(arg_t *arg, asn1p_expr_t *objset);
 /* Returns -1 when out of memory: the tables are not complete. */
 int asn1c_ioc_resolve_tables(compiler_streams_t *cs);
 void asn1c_ioc_free(compiler_streams_t *cs);

@@ -1105,6 +1105,10 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	if(ct == NULL)
 		return 1;	/* No additional constraints defined */
 
+	/* a value kept as its encoding: the skeleton checks that it is there */
+	if(asn1c_is_open_value_type(arg, expr))
+		return 1;
+
 	etype = _find_terminal_type(arg);
 
 	if(asn1f_time_kind(etype) >= 0) {

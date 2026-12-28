@@ -34,13 +34,16 @@ asn1p_expr_t *go_open_id_container(asn1p_t *asn, struct asn1_namespace_s *ns,
                                    asn1p_expr_t *m);
 /* 1 when the component relation constraint of the open type member names a
  * component outside the struct that holds it (X.682 10.10). */
-int go_open_at_outer(asn1p_expr_t *open_member);
+/* The number of "@" of the component relation constraint (X.682 10.7);
+ * k below is one of them. */
+size_t go_open_at_keys(const asn1p_expr_t *open_member);
+int go_open_at_outer(asn1p_expr_t *open_member, size_t k);
 /* The path (below the CHOICE alternatives it goes through) and the type that
  * the component relation constraint of the open type member names, as the Go
  * backend reads them: "@a.id" through the alternative a that holds the open
  * type is "@..id" (X.682 10.14). */
-const char *go_open_at_path(asn1p_expr_t *open_member);
-asn1p_expr_t *go_open_at_target(asn1p_expr_t *open_member);
+const char *go_open_at_path(asn1p_expr_t *open_member, size_t k);
+asn1p_expr_t *go_open_at_target(asn1p_expr_t *open_member, size_t k);
 /* go_entry.c: refuse C file names that differ only in case (user types vs
  * each other and vs the skeleton files in skeletons_dir). */
 int go_check_file_case(asn1p_t *asn, const char *skeletons_dir);
@@ -91,6 +94,7 @@ typedef enum go_construct {
     GO_CONSTR_IOC_CLASS,        /* Information Object Class      AMT_OBJECTCLASS / A1TC_CLASSDEF  */
     GO_CONSTR_IOC_OBJSET,       /* object-set {{ }} usage        AMT_VALUESET / AMT_OBJECT  */
     GO_CONSTR_OPEN_TYPE,        /* open type class-field (&F)    lowercase &F reference (asn1c_C.c:305)  */
+    GO_CONSTR_OPEN_VALUE,       /* &Type of a class, no component relation: its encoding */
     GO_CONSTR_RECURSIVE_REF,    /* recursive back-reference      marker EM_UNRECURSE (asn1c_C.c:3483)  */
 
     GO_CONSTR_UNSUPPORTED,
@@ -163,6 +167,9 @@ const char *go_string_hdr_name(int idx);   /* NULL past the end */
  *   go_construct_is_classfield_fixedtype — lowercase "&field" only.
  */
 int go_construct_is_open_type(const asn1p_expr_t *expr);
+/* asn1c_is_open_value_type() of asn1c_misc.c: OPEN_TYPE_raw_t in C */
+int go_construct_is_open_value(asn1p_t *asn, asn1_namespace_t *ns,
+                               asn1p_expr_t *expr);
 int go_construct_is_classfield_ref(const asn1p_expr_t *expr);
 asn1p_expr_t *go_list_open_elem(const asn1p_expr_t *list);
 int go_construct_is_classfield_fixedtype(const asn1p_expr_t *expr);

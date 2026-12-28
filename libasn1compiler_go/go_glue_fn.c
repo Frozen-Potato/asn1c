@@ -289,7 +289,16 @@ go_emit_type_fn(flat_type *t) {
             if(go_flat_ir_go_type(t) || (tm && g_go_emit_mod && strcmp(tm, g_go_emit_mod) == 0)) alq = go_gown(al0);
             else { char *pk = go_gmodule_pkg(tm); alq = go_gfmt("%s.%s", pk, al0); free(pk); }
         }
-        if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0 && go_flat_ir_strk(t)) {
+        if(prim && strcmp(prim, "asn1cgo_raw_flat") == 0) {
+            const char *type = alq && *alq ? alq : "rt.OpenTypeRaw";
+            (*E.fill) = go_ga((*E.fill),
+                "\t*(*int64)(slot) = int64((*v).Codec)\n"
+                "\twriteBytesField(fa, unsafe.Pointer(uintptr(slot) + 8), (*v).Bytes)\n");
+            (*E.szt) = go_ga((*E.szt), "\tpayload += uintptr(len((*v).Bytes))\n");
+            (*E.read) = go_gam((*E.read), go_gfmt(
+                "\t*v = %s{Codec: rt.Codec(*(*int64)(slot)), Bytes: readBytesField(unsafe.Pointer(uintptr(slot) + 8))}\n",
+                type));
+        } else if(prim && strcmp(prim, "asn1cgo_bytes_flat") == 0 && go_flat_ir_strk(t)) {
             /* a BMPString / UniversalString leaf root (or hidden element):
              * UTF-8 <-> UCS-2/UCS-4 at the boundary. */
             const int strk = go_flat_ir_strk(t);

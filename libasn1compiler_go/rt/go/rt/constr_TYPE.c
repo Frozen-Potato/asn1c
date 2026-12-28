@@ -93,3 +93,70 @@ asn_default_cmp(const asn_TYPE_descriptor_t *td, const void *vptr,
 		return td->op->compare_struct(td, vptr, def_ptr);
 	return -1;
 }
+
+int
+asn_xer_value_differs(const asn_TYPE_descriptor_t *td, const void *value,
+                      const void *xer) {
+    void *ptr = 0;
+    asn_dec_rval_t dr;
+    int differs = 0;
+
+    if(!td->op->xer_decoder || !td->op->compare_struct) return 0;
+    dr = td->op->xer_decoder(0, td, &ptr, "d", xer, strlen((const char *)xer));
+    if(dr.code == RC_OK)
+        differs = td->op->compare_struct(td, value, ptr) != 0;
+    ASN_STRUCT_FREE(*td, ptr);
+    return differs;
+}
+
+void *
+asn_open_type_value(const asn_TYPE_member_t *elm, const void *choice,
+                    asn_type_selector_result_t sel,
+                    const asn_TYPE_descriptor_t **td) {
+    const asn_TYPE_member_t *alt;
+    const char *ptr;
+
+    if(!sel.presence_index || sel.presence_index > elm->type->elements_count)
+        return 0;
+    alt = &elm->type->elements[sel.presence_index - 1];
+    ptr = (const char *)choice + alt->memb_offset;
+    if(alt->flags & ATF_POINTER) ptr = *(const char *const *)ptr;
+    *td = alt->type;
+    return (void *)(uintptr_t)ptr;
+}
+
+int
+asn_open_type_set_value(const asn_TYPE_member_t *elm, void *choice,
+                        asn_type_selector_result_t sel) {
+    const asn_TYPE_descriptor_t *td = 0;
+    void *value, *ptr;
+    asn_dec_rval_t dr;
+
+    if(sel.value_cmp != asn_xer_value_differs) return 0;
+    value = asn_open_type_value(elm, choice, sel, &td);
+    if(!value) return -1;
+    if(!td->op->xer_decoder) return 0;
+    ptr = value;
+    ASN_STRUCT_RESET(*td, value);
+    dr = td->op->xer_decoder(0, td, &ptr, "d", sel.value_sptr,
+                             strlen((const char *)sel.value_sptr));
+    return dr.code == RC_OK ? 0 : -1;
+}
+
+int
+asn_any_permitted_value(const asn_TYPE_descriptor_t *td, const void *a,
+                        const void *b) {
+    (void)td;
+    (void)a;
+    (void)b;
+    return 0;
+}
+
+int
+asn_no_permitted_value(const asn_TYPE_descriptor_t *td, const void *a,
+                       const void *b) {
+    (void)td;
+    (void)a;
+    (void)b;
+    return 1;
+}

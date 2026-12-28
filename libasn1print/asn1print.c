@@ -1073,7 +1073,14 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 	 */
 	if(tc->reference) {
 		ENSURE_SPACE();
-		asn1print_ref(tc->reference, flags);
+		if(tc->value_field) {
+			asn1p_ref_t first = *tc->reference;
+			first.comp_count = 1;
+			asn1print_ref(&first, flags);
+			safe_printf(".%s", tc->value_field);
+		} else {
+			asn1print_ref(tc->reference, flags);
+		}
 		WANT_SPACE();
 	}
 

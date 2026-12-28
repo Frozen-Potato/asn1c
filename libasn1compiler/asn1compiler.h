@@ -140,7 +140,6 @@ int asn1c_attach_streams(asn1p_expr_t *expr);
  * does it; the Go backend also before its checks.
  */
 void asn1c_open_types_of_defined_types(asn1p_t *asn, enum asn1c_flags flags);
-int asn1c_is_open_type_alias(const asn1p_expr_t *expr);
 
 /*
  * A table constraint of a component in addition to the one it is generated

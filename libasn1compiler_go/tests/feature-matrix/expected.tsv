@@ -56,7 +56,7 @@ ioc-ext-value	OK
 ioc-ext-set	OK
 ioc-ext-group-plain	OK
 ioc-ext-id	REFUSED	asn1cgo: open type value of ExtId: the id member is an extension addition or OPTIONAL
-ioc-ext-crit	REFUSED	asn1cgo: open type value of ExtCrit: the criticality member is an extension addition or OPTIONAL
+ioc-ext-crit	OK
 ioc-ext-value-group	OK
 ioc-extra-twoopen	REFUSED	asn1cgo: open type value of ExtraTwo: a second open type member value2
 pdu-func-clash	REFUSED	asn1cgo: collision in module Probe
@@ -213,7 +213,7 @@ ioc-defined-crit	OK
 1060-dflt-sel-reloid	OK
 1060-dflt-sel-str	OK
 1060-dflt-sel-u64	OK
-1060-opt-sel-crit	REFUSED	asn1cgo: open type value of P: the criticality member is an extension addition or OPTIONAL
+1060-opt-sel-crit	OK
 1060-opt-sel-id	REFUSED	asn1cgo: open type val of Prm: the id member is an extension addition or OPTIONAL
 1061-class-field-dflt	OK
 1092-param-include	OK

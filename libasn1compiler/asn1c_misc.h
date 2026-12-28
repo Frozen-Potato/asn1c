@@ -40,6 +40,10 @@ const char *asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format);
  * asn_DEF_BIT_STRING_named / asn_SPC_BIT_STRING_named_specs.
  */
 int asn1c_bit_string_has_named_bits(const asn1p_expr_t *expr);
+/* An open type without a component relation: OPEN_TYPE_raw_t */
+int asn1c_is_open_value(arg_t *arg, asn1p_expr_t *expr);
+int asn1c_is_open_value_type(arg_t *arg, asn1p_expr_t *expr);
+
 /* asn1c_type_name(TNF_SAFE) for the asn_DEF_<name> of a member or object
  * type: "BIT_STRING_named" for an inline BIT STRING with named bits. */
 const char *asn1c_type_name_def(arg_t *arg, asn1p_expr_t *expr);
@@ -127,6 +131,14 @@ typedef struct {
 int asn1c_at_resolve(const asn1p_expr_t *open_member, const char *at,
                      asn1c_at_res_t *r, char *msg, size_t msg_size);
 int asn1c_at_is_group(const asn1p_expr_t *e);
+
+/*
+ * X.682 10.7: ComponentRelationConstraint has one AtNotation or more. The
+ * number of them in "crc" (0 when it is no component relation), and the text
+ * of one of them (NULL past the last).
+ */
+size_t asn1c_relation_keys(const asn1p_constraint_t *crc);
+const char *asn1c_relation_at(const asn1p_constraint_t *crc, size_t k);
 
 /*
  * The value "v" of the type T is "#define T_v". Return "_" to be written

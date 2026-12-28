@@ -227,6 +227,14 @@ type_same_constraint(struct type_same *ts, const asn1p_constraint_t *a,
             const asn1p_value_t *va = a->elements[i]->value;
             const asn1p_value_t *vb = b->elements[i]->value;
             if(!va != !vb || (va && asn1p_value_compare(va, vb))) return 0;
+            /* several of them */
+            if(a->elements[i]->type != b->elements[i]->type
+               || a->elements[i]->el_count != b->elements[i]->el_count)
+                return 0;
+            for(unsigned k = 0; k < a->elements[i]->el_count; k++)
+                if(asn1p_value_compare(a->elements[i]->elements[k]->value,
+                                       b->elements[i]->elements[k]->value))
+                    return 0;
         } else if(!type_same_constraint(ts, a->elements[i], ea,
                                         b->elements[i], eb)) {
             return 0;
@@ -2068,6 +2076,29 @@ struct ioc_renamed {
 };
 static struct ioc_renamed *ioc_renamed_list;
 
+/*
+ * The tables of the sets of asn1c_ioc_record_unheld(), of the whole run: a
+ * file may be saved without having seen such a component itself.
+ */
+struct ioc_unheld {
+    struct ioc_unheld *next;
+    char *table;
+};
+static struct ioc_unheld *ioc_unheld_list;
+
+void
+asn1c_ioc_record_unheld(arg_t *arg, asn1p_expr_t *objset) {
+    struct ioc_unheld *u = calloc(1, sizeof(*u));
+    if(u) u->table = ioc_table_name(objset);
+    if(!u || !u->table) {
+        arg->target->ioc_nomem = 1;
+        free(u);
+        return;
+    }
+    u->next = ioc_unheld_list;
+    ioc_unheld_list = u;
+}
+
 static void
 ioc_record_renamed(arg_t *arg, asn1p_expr_t *objset, size_t column,
                    size_t row, asn1p_expr_t *memb) {
@@ -2194,6 +2225,22 @@ asn1c_ioc_resolve_tables(compiler_streams_t *cs) {
                 alt = a;
         }
         if(!alt) {
+            const struct ioc_unheld *u = ref->flag ? ioc_unheld_list : NULL;
+            while(u && strcmp(u->table, ref->table) != 0)
+                u = u->next;
+            if(u) {
+                /* the descriptor is defined nowhere */
+                if(ref->is_decl) {
+                    chunk->len = 0;
+                    continue;
+                }
+                text = strdup("aioc__undefined, 0, 0");
+                if(!text) return -1;
+                free(chunk->buf);
+                chunk->buf = text;
+                chunk->len = strlen(text);
+                continue;
+            }
             if(ref->is_decl && !ref->flag) chunk->len = 0;
             else if(ioc_apply_renamed(chunk)) return -1;
             continue;

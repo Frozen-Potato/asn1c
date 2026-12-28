@@ -19,6 +19,8 @@
 #include <asn1parser.h>         /* asn1p_expr_t, meta/expr_type enums */
 #include <asn1p_list.h>         /* TQ_FIRST */
 #include <asn1_ref.h>           /* asn1p_ref_t, RLT_* (libasn1common) */
+#include <asn1_namespace.h>
+#include <asn1fix_export.h>     /* asn1f_lookup_symbol_ex */
 
 /* ------------------------------------------------------------------------- */
 const char *
@@ -35,6 +37,7 @@ go_construct_name(go_construct_e k) {
     case GO_CONSTR_OCTET_STRING:   return "OCTET STRING";
     case GO_CONSTR_INTEGER:        return "INTEGER";
     case GO_CONSTR_BOOLEAN:        return "BOOLEAN";
+    case GO_CONSTR_OPEN_VALUE:     return "OPEN VALUE";
     case GO_CONSTR_NULL:           return "NULL";
     case GO_CONSTR_REAL:           return "REAL";
     case GO_CONSTR_OID:            return "OBJECT IDENTIFIER";
@@ -249,7 +252,11 @@ go_construct_classify(const asn1p_expr_t *t) {
         return GO_CONSTR_STRING;
 
     /* ANY (deprecated) is not the same as a class open type; reject if seen. */
-    case ASN_TYPE_ANY:           return GO_CONSTR_UNSUPPORTED;
+    case ASN_TYPE_ANY:
+        /* the type of an open type field of a class. The ANY keyword, and
+         * any use which go_construct_is_open_value() does not know, is
+         * refused by the walk */
+        return GO_CONSTR_OPEN_VALUE;
 
     default:
         break;
@@ -267,12 +274,54 @@ go_construct_classify(const asn1p_expr_t *t) {
  */
 int
 go_construct_is_open_type(const asn1p_expr_t *expr) {
-    return expr
-        && expr->meta_type == AMT_TYPEREF
-        && expr->expr_type == A1TC_REFERENCE
-        && expr->reference
-        && expr->reference->comp_count == 2
-        && expr->reference->components[1].lex_type == RLT_AmpUppercase;
+    const asn1p_constraint_t *crc;
+    if(!expr
+       || expr->meta_type != AMT_TYPEREF
+       || expr->expr_type != A1TC_REFERENCE
+       || !expr->reference
+       || expr->reference->comp_count != 2
+       || expr->reference->components[1].lex_type != RLT_AmpUppercase)
+        return 0;
+    /* one without a component relation is a value kept as its encoding
+     * (go_construct_is_open_value) */
+    crc = asn1p_get_component_relation_constraint(expr->combined_constraints);
+    return crc && crc->el_count > 1;
+}
+
+/* asn1c_is_open_value_type() of asn1c_misc.c */
+int
+go_construct_is_open_value(asn1p_t *asn, asn1_namespace_t *ns,
+                           asn1p_expr_t *expr) {
+    int depth;
+
+    for(depth = 0; expr && depth < 100; depth++) {
+        const asn1p_ref_t *ref = expr->reference;
+        if(expr->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count)
+            return 0;
+        if(ref->components[ref->comp_count - 1].name[0] == '&') {
+            const asn1p_constraint_t *crc =
+                asn1p_get_component_relation_constraint(
+                    expr->combined_constraints);
+            asn1p_expr_t *field;
+            if(ref->comp_count != 2
+               || ref->components[1].lex_type != RLT_AmpUppercase
+               || (crc && crc->el_count > 1)
+               || (expr->parent_expr
+                   && (expr->parent_expr->_mark & TM_INSTANCE_OF)))
+                return 0;
+            field = WITH_MODULE_NAMESPACE(
+                expr->module, expr_ns,
+                asn1f_class_access_ex(asn, expr->module, expr_ns, expr,
+                                      expr->rhs_pspecs, expr->reference));
+            /* not a value set field (X.681 14.3), which names a type */
+            return field && field->expr_type == ASN_TYPE_ANY;
+        }
+        expr = WITH_MODULE_NAMESPACE(
+            expr->module, expr_ns,
+            asn1f_lookup_symbol_ex(asn, expr_ns, expr, ref));
+    }
+    (void)ns;
+    return 0;
 }
 
 /*

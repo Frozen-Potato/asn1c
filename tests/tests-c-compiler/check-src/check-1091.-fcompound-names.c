@@ -101,10 +101,11 @@ main(void) {
 	chk("rel-2-wrong-s", &asn_DEF_Rel,
 	    "<Rel><id>2</id><s><a>1</a></s><c><y><false/></y></c>"
 	    "<nm><a>18</a></nm></Rel>", 0);
-	/* the object has no value of the field: nothing to compare with */
+	/* the object has no value of the field: none is permitted
+	 * (X.682 10.6 NOTE) */
 	chk("rel-2-no-value", &asn_DEF_Rel,
 	    "<Rel><id>2</id><s><a>11</a></s><c><y><false/></y></c>"
-	    "<o><a>99</a></o><nm><a>18</a></nm></Rel>", 1);
+	    "<o><a>99</a></o><nm><a>18</a></nm></Rel>", 0);
 
 	/* Rel2: SET, SEQUENCE OF, SET OF, nested SEQUENCE */
 	chk("rel2-1", &asn_DEF_Rel2,

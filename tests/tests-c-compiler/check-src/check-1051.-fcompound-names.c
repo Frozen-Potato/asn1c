@@ -69,7 +69,7 @@ main(void) {
 	    "<bag><INTEGER>3</INTEGER><INTEGER>4</INTEGER></bag>"
 	    "<lst><INTEGER>4</INTEGER><INTEGER>5</INTEGER></lst>"
 	    "<cho><y><true/></y></cho>"
-	    "<inl><p>8</p><q><false/></q></inl></Rec>", 1);
+	    "<inl><p>8</p><q><false/></q></inl></Rec>", 0);
 	chk("row2-wrong-inl",
 	    "<Rec><id>2</id>"
 	    "<bag><INTEGER>3</INTEGER><INTEGER>4</INTEGER></bag>"

@@ -162,6 +162,8 @@ const char *go_strk_gotype(int strk);
 char *go_strk_size(int strk, const char *e, const char *ind);
 char *go_strk_read(int strk, const char *recarg, const char *assign_fmt);
 void go_emit_prim(ectx *E, flat_member *m);
+void go_emit_raw(ectx *E, const char *slot, const char *acc, const char *type,
+                 int go_ptr, int stars);
 const char *go_hdf_fill(ectx *E, flat_type *target);
 const char *go_hdf_size(ectx *E, flat_type *target);
 

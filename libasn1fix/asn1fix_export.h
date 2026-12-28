@@ -51,6 +51,15 @@ asn1p_expr_t *asn1f_find_terminal_type_ex(asn1p_t *asn,
                                           asn1p_expr_t *tc);
 
 /*
+ * The values of a fixed-type value set field in one object of the set: a
+ * union, or NULL when the object has none (*any 0), when they cannot be told
+ * (*any 1) or when the set is extensible, which permits others (*any 2).
+ */
+struct asn1p_ioc_cell_s;
+asn1p_constraint_t *asn1f_row_value_set(asn1p_t *asn, asn1p_expr_t *set,
+		struct asn1p_ioc_cell_s *cell, int *any);
+
+/*
  * The text of a CharacterStringList (X.680 41.8) for a value of the string
  * type etype, or NULL when it is not one or not known.
  */

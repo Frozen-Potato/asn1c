@@ -6,6 +6,7 @@
  */
 #include "asn1fix_internal.h"
 #include "asn1fix_objfield.h"
+#include "asn1fix_export.h"
 #include "asn1fix_cws.h"
 #include "asn1fix_constraint.h"
 #include "asn1fix_tags.h"
@@ -731,6 +732,7 @@ struct sov {
 	asn1p_expr_t *obj;	/* one object, or */
 	asn1p_expr_t *set;	/* an object set */
 	int at;			/* the first "&field" component */
+	int may_be_empty;	/* no object need have the field */
 };
 
 /*
@@ -874,6 +876,7 @@ struct sov_values {
 	asn1p_expr_t *field;		/* its field */
 	int extensible;
 	int empty;			/* no object has the field */
+	int open_values;		/* a value set "{1, ...}" */
 };
 
 /* The terminal type of a fixed type value or value set field, or 0. */
@@ -1152,11 +1155,13 @@ collect_values(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref,
 		}
 
 		v->empty = 0;
+		if(cell->setting && strstr(cell->setting, "..."))
+			v->open_values = 1;
 		if(!v->extensible && checked_type(etype)
 		   && add_setting(arg, v, cell, omod, etype))
 			return -1;
 	}
-	if(v->empty && !v->extensible) {
+	if(v->empty && !v->extensible && !src->may_be_empty) {
 		FATAL("%s at line %d in %s: no object gives a setting for %s "
 			"(X.681 15.13)", asn1f_printable_reference(ref),
 			arg->expr->_lineno, arg->mod->source_file_name, fname);
@@ -1541,6 +1546,176 @@ holds_sov_reference(const asn1p_constraint_t *ct) {
 	return 0;
 }
 
+/*
+ * The fixed-type value set field which the reference "CLASS.&Set" of expr
+ * names (not an object set field), or NULL.
+ */
+static asn1p_expr_t *
+value_set_field(arg_t *arg, const asn1p_expr_t *expr) {
+	const asn1p_ref_t *ref = expr->reference;
+	asn1p_ref_t first;
+	asn1p_expr_t *cls, *field, *type;
+	arg_t other;
+
+	if(expr->expr_type != A1TC_REFERENCE || !ref || ref->comp_count != 2
+	   || (expr->meta_type != AMT_TYPEREF && expr->meta_type != AMT_TYPE)
+	   || ref->components[1].name[0] != '&'
+	   || !isupper((unsigned char)ref->components[1].name[1]))
+		return NULL;
+	first = *ref;
+	first.comp_count = 1;
+	cls = asn1f_lookup_symbol(arg, expr->rhs_pspecs, &first);
+	if(cls) cls = asn1f_class_target(arg, cls);
+	if(!cls || cls->expr_type != A1TC_CLASSDEF) return NULL;
+	field = asn1f_lookup_child(cls, ref->components[1].name);
+	if(!field || field->expr_type != A1TC_CLASSFIELD_FTVSFS) return NULL;
+	type = TQ_FIRST(&field->members);
+	if(!type) return NULL;
+	if(type->reference) {
+		other = *arg;
+		other.mod = cls->module;
+		other.ns = asn1_namespace_new_from_module(cls->module, 0);
+		type = asn1f_lookup_symbol(&other, NULL, type->reference);
+		asn1_namespace_free(other.ns);
+		if(type && (type->expr_type == A1TC_CLASSDEF
+			    || type->meta_type == AMT_OBJECTCLASS))
+			return NULL;
+	}
+	return field;
+}
+
+/* The nodes of the table constraints ({S}) and ({S}{@id}) of ct */
+static void
+table_constraints(const asn1p_constraint_t *ct,
+		const asn1p_constraint_t **list, size_t *n, size_t max) {
+	unsigned int i;
+	if(!ct) return;
+	if(ct->type == ACT_CA_CRC) {
+		if(*n < max) list[(*n)++] = ct;
+		return;
+	}
+	if(ct->type == ACT_CA_SET)
+		for(i = 0; i < ct->el_count; i++)
+			table_constraints(ct->elements[i], list, n, max);
+}
+
+/*
+ * "CLASS.&Set" denotes the Type of the field (X.681 14.3), and a table
+ * constraint on it permits "any one of the values in the value set in any
+ * one of the rows" (X.682 10.6 c): that is the value set "S.&Set", which is
+ * added. It is not PER-visible (X.691 10.3.4). With a component relation the
+ * compiler also checks the rows selected (10.20).
+ */
+static int
+value_set_member(arg_t *arg, asn1p_expr_t *expr) {
+	const asn1p_constraint_t *tc[8];
+	asn1p_expr_t *field = value_set_field(arg, expr);
+	size_t i, n = 0;
+
+	if(!field) return 0;
+	/* from here on a value, not an open type */
+	expr->reference->components[1].lex_type = RLT_Amplowercase;
+	table_constraints(expr->constraints, tc, &n, 8);
+	for(i = 0; i < n; i++) {
+		const asn1p_value_t *v;
+		const asn1p_ref_t *set = NULL;
+		asn1p_ref_t *ref;
+		asn1p_constraint_t *node, *all;
+		struct sov src;
+		struct sov_values values;
+
+		if(!tc[i]->el_count || tc[i]->elements[0]->type != ACT_EL_VALUE)
+			continue;
+		v = tc[i]->elements[0]->value;
+		if(v->type == ATV_REFERENCED)
+			set = v->value.reference;
+		else if(v->type == ATV_VALUESET
+			&& v->value.constraint->type == ACT_EL_TYPE)
+		{
+			const asn1p_value_t *cs
+				= v->value.constraint->containedSubtype;
+			if(cs && cs->type == ATV_REFERENCED)
+				set = cs->value.reference;
+			else if(cs && cs->type == ATV_TYPE && cs->value.v_type)
+				set = cs->value.v_type->reference;
+		}
+		if(!set) continue;
+		ref = asn1p_ref_clone((asn1p_ref_t *)(uintptr_t)set);
+		if(!ref || asn1p_ref_add_component(ref, field->Identifier,
+				RLT_AmpUppercase))
+			return -1;
+		/* a set which is not known here is reported by its use */
+		if(sov_source(arg, ref->module ? ref->module : arg->mod, ref,
+				&src) <= 0 || !src.set) {
+			asn1p_ref_free(ref);
+			continue;
+		}
+		src.may_be_empty = 1;
+		if(collect_values(arg, ref->module ? ref->module : arg->mod,
+				ref, &src, &values))
+			return -1;
+		asn1p_ref_free(ref);
+		/* an extensible value set of a row permits other values: with
+		 * one of them no union is known */
+		if((values.empty && !values.extensible)
+		   || values.open_values) {
+			asn1p_constraint_free(values.list);
+			continue;
+		}
+		node = asn1p_constraint_new(expr->_lineno, arg->mod);
+		all = asn1p_constraint_new(expr->_lineno, arg->mod);
+		if(!node || !all || fill_node(node, &values)) return -1;
+		all->type = ACT_CA_SET;
+		/* -E prints what was written, not the values added */
+		{
+			asn1p_constraint_t *as_written
+				= asn1p_constraint_clone(expr->constraints);
+			if(!as_written) return -1;
+			all->written = asn1p_value_fromconstr(as_written, 0);
+			if(!all->written) return -1;
+		}
+		if(asn1p_constraint_insert(all, expr->constraints)
+		   || asn1p_constraint_insert(all, node))
+			return -1;
+		expr->constraints = all;
+	}
+	return 0;
+}
+
+/*
+ * "CLASS.&val" of a variable-type value or value set field is an open type
+ * (X.681 14.4) of the types which the objects give in the linked type field
+ * (9.8). It is compiled as "CLASS.&Type" of that field.
+ */
+static int
+variable_type_member(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_ref_t *ref = expr->reference;
+	asn1p_ref_t first;
+	asn1p_expr_t *cls, *field;
+	char *name;
+
+	if(expr->expr_type != A1TC_REFERENCE || !ref || ref->comp_count != 2
+	   || (expr->meta_type != AMT_TYPEREF && expr->meta_type != AMT_TYPE)
+	   || ref->components[1].name[0] != '&')
+		return 0;
+	first = *ref;
+	first.comp_count = 1;
+	cls = asn1f_lookup_symbol(arg, expr->rhs_pspecs, &first);
+	if(cls) cls = asn1f_class_target(arg, cls);
+	if(!cls || cls->expr_type != A1TC_CLASSDEF) return 0;
+	field = asn1f_lookup_child(cls, ref->components[1].name);
+	if(!field || (field->expr_type != A1TC_CLASSFIELD_VTVFS
+		      && field->expr_type != A1TC_CLASSFIELD_VTVSFS)
+	   || !field->reference || field->reference->comp_count != 1)
+		return 0;
+	name = strdup(field->reference->components[0].name);
+	if(!name) return -1;
+	expr->value_field = ref->components[1].name;
+	ref->components[1].name = name;
+	ref->components[1].lex_type = RLT_AmpUppercase;
+	return 0;
+}
+
 static int
 expand_value_sets(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1549,6 +1724,8 @@ expand_value_sets(arg_t *arg) {
 
 	if(expr->meta_type == AMT_OBJECTCLASS) return 0;
 	if(expand_type(arg, expr)) return -1;
+	if(value_set_member(arg, expr)) return -1;
+	if(variable_type_member(arg, expr)) return -1;
 	if(expr->constraints) {
 		/* looked for only when needed: the lookup may instantiate */
 		asn1p_expr_t *term = holds_sov_reference(expr->constraints)
@@ -1661,4 +1838,64 @@ asn1f_fix_object_field_type(arg_t *arg) {
 		arg->expr = expr;
 	}
 	return ret;
+}
+
+asn1p_constraint_t *
+asn1f_row_value_set(asn1p_t *asn, asn1p_expr_t *set,
+		struct asn1p_ioc_cell_s *cell, int *any) {
+	extern arg_t a1f_replace_me_with_proper_interface_arg;
+	struct sov_values v;
+	const asn1p_value_t *d = cell->field->marker.default_value;
+	asn1p_constraint_t *node;
+	asn1p_expr_type_e etype;
+	arg_t arg;
+	int ret = 0;
+
+	*any = 0;
+	if(!cell->value && !cell->setting
+	   && (cell->field->marker.flags & EM_DEFAULT) != EM_DEFAULT)
+		return NULL;	/* the cell is empty (X.681 13.1) */
+	/* an extensible value set permits other values too */
+	if(cell->setting && strstr(cell->setting, "...")) {
+		*any = 2;
+		return NULL;
+	}
+	/* a form which is not read here */
+	if((!cell->setting && (!d || d->type != ATV_UNPARSED))) {
+		*any = 1;
+		return NULL;
+	}
+
+	memset(&arg, 0, sizeof(arg));
+	arg.asn = asn;
+	arg.mod = set->module;
+	arg.expr = set;
+	arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
+	arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
+	memset(&v, 0, sizeof(v));
+	v.field = cell->field;
+	v.cls = cell->field->parent_expr;
+	etype = field_type(&arg, v.cls, v.field);
+	v.list = asn1p_constraint_new(set->_lineno, set->module);
+	if(!v.list || !checked_type(etype)) {
+		*any = 1;
+		return NULL;
+	}
+	v.list->type = ACT_CA_UNI;
+	arg.ns = asn1_namespace_new_from_module(set->module, 0);
+	if(cell->setting) {
+		ret = add_setting(&arg, &v, cell, set->module, etype);
+	} else {
+		node = value_set_text(&arg, v.cls->module,
+			(const char *)d->value.string.buf,
+			d->value.string.size, set->_lineno);
+		ret = node ? add_element(&arg, &v, node, v.cls->module,
+				set->_lineno, etype) : -1;
+	}
+	asn1_namespace_free(arg.ns);
+	if(ret) {
+		*any = 1;
+		return NULL;
+	}
+	return v.list;
 }

@@ -5,11 +5,18 @@
 #include <OPEN_TYPE_raw.h>
 #include <ber_tlv_tag.h>
 #include <ber_tlv_length.h>
+#include <asn_application.h>
+#include <errno.h>
 #include <xer_decoder.h>
 #include <ctype.h>
 #if !defined(ASN_DISABLE_PER_SUPPORT)
 #include <per_support.h>
+#include <per_opentype.h>
 #endif  /* !defined(ASN_DISABLE_PER_SUPPORT) */
+#if !defined(ASN_DISABLE_OER_SUPPORT)
+#include <oer_decoder.h>
+#include <oer_encoder.h>
+#endif  /* !defined(ASN_DISABLE_OER_SUPPORT) */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 #include <jer_decoder.h>
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
@@ -102,21 +109,19 @@ raw_codec_name(asn_int_t codec) {
 	}
 }
 
-int
-OPEN_TYPE_raw_print(const asn_TYPE_descriptor_t *td, const void *sptr,
-                    int ilevel, asn_app_consume_bytes_f *cb, void *app_key) {
+static int
+raw_print(const void *sptr, const char *what, asn_app_consume_bytes_f *cb,
+          void *app_key) {
 	const char * const h2c = "0123456789ABCDEF";
 	const OPEN_TYPE_raw_t *st = (const OPEN_TYPE_raw_t *)sptr;
 	const char *name;
 	char scratch[3];
 	size_t i;
 
-	(void)td;
-	(void)ilevel;
 	if(!st) return (cb("<absent>", 8, app_key) < 0) ? -1 : 0;
 
 	name = raw_codec_name(st->codec);
-	if(cb("<unknown ", 9, app_key) < 0
+	if(cb(what, strlen(what), app_key) < 0
 	   || cb(name, strlen(name), app_key) < 0
 	   || cb(":", 1, app_key) < 0)
 		return -1;
@@ -128,6 +133,22 @@ OPEN_TYPE_raw_print(const asn_TYPE_descriptor_t *td, const void *sptr,
 			return -1;
 	}
 	return (cb(">", 1, app_key) < 0) ? -1 : 0;
+}
+
+int
+OPEN_TYPE_raw_print(const asn_TYPE_descriptor_t *td, const void *sptr,
+                    int ilevel, asn_app_consume_bytes_f *cb, void *app_key) {
+	(void)td;
+	(void)ilevel;
+	return raw_print(sptr, "<unknown ", cb, app_key);
+}
+
+int
+OPEN_TYPE_value_print(const asn_TYPE_descriptor_t *td, const void *sptr,
+                      int ilevel, asn_app_consume_bytes_f *cb, void *app_key) {
+	(void)td;
+	(void)ilevel;
+	return raw_print(sptr, "<", cb, app_key);
 }
 
 int
@@ -610,3 +631,538 @@ OPEN_TYPE_raw_encode_jer(const asn_TYPE_descriptor_t *td,
 }
 
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+
+/*
+ * asn_DEF_OPEN_TYPE_value: the value with the wrapper of its component.
+ */
+
+static int
+hex_digit(int c) {
+	if(c >= '0' && c <= '9') return c - '0';
+	if(c >= 'A' && c <= 'F') return c - 'A' + 10;
+	if(c >= 'a' && c <= 'f') return c - 'a' + 10;
+	return -1;
+}
+
+/* A value received in XER as an xmlhstring, not as an XML element */
+static int
+value_is_hex(const OPEN_TYPE_raw_t *st) {
+	return st && st->codec == OPEN_TYPE_RAW_XER
+	       && (!st->raw.size || (st->raw.buf && st->raw.buf[0] != '<'));
+}
+
+/*
+ * What a binary encoder of codec writes for sptr, or NULL. A value received
+ * in XER as an xmlhstring is the octets which it spells (X.693 8.5 NOTE:
+ * which rules made them is not known, the application is responsible for
+ * them); they are put into *tmp, which the caller frees with FREEMEM(
+ * tmp->raw.buf). BER, DER and CER take them only when they are one complete
+ * TLV (X.690 8.15), else the surrounding encoding could not be read.
+ */
+static const OPEN_TYPE_raw_t *
+value_for(const void *sptr, OPEN_TYPE_raw_codec_e codec,
+          OPEN_TYPE_raw_t *tmp) {
+	const OPEN_TYPE_raw_t *st = (const OPEN_TYPE_raw_t *)sptr;
+	size_t i, n = 0;
+	int high = -1;
+
+	memset(tmp, 0, sizeof(*tmp));
+	if(!value_is_hex(st)) return raw_for(sptr, codec);
+
+	tmp->codec = codec;
+	tmp->raw.buf = (uint8_t *)MALLOC(st->raw.size / 2 + 1);
+	if(!tmp->raw.buf) return NULL;
+	for(i = 0; i < st->raw.size; i++) {
+		int d = hex_digit(st->raw.buf[i]);
+		if(d < 0) {
+			if(!isspace(st->raw.buf[i])) return NULL;
+		} else if(high < 0) {
+			high = d;
+		} else {
+			tmp->raw.buf[n++] = (uint8_t)((high << 4) | d);
+			high = -1;
+		}
+	}
+	tmp->raw.size = n;
+	if(high >= 0) return NULL;
+	if(codec == OPEN_TYPE_RAW_BER) {
+		if(!n || raw_ber_tlv_size(0, tmp->raw.buf, n) != (ssize_t)n)
+			return NULL;
+	} else if(codec != OPEN_TYPE_RAW_OER && !n) {
+		return NULL;	/* X.691 11.1, 11.2.1: at least one octet */
+	}
+	return tmp;
+}
+
+/*
+ * An xmlhstring is an even number of hexadecimal digits and white space, and
+ * may be empty; every other value has octets (raw_for()).
+ */
+int
+OPEN_TYPE_value_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
+                           asn_app_constraint_failed_f *ctfailcb,
+                           void *app_key) {
+	const OPEN_TYPE_raw_t *st = (const OPEN_TYPE_raw_t *)sptr;
+	size_t i, digits = 0;
+
+	if(!value_is_hex(st) || (!st->raw.buf && st->raw.size))
+		return OPEN_TYPE_raw_constraint(td, sptr, ctfailcb, app_key);
+	for(i = 0; i < st->raw.size; i++) {
+		if(hex_digit(st->raw.buf[i]) >= 0) digits++;
+		else if(!isspace(st->raw.buf[i])) break;
+	}
+	if(i < st->raw.size || (digits & 1)) {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: not an xmlhstring (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
+	}
+	return 0;
+}
+
+/* DER: the TLV as it is, inside the EXPLICIT tag of the component */
+asn_enc_rval_t
+OPEN_TYPE_value_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
+                           int tag_mode, ber_tlv_tag_t tag,
+                           asn_app_consume_bytes_f *cb, void *app_key) {
+	OPEN_TYPE_raw_t tmp;
+	const OPEN_TYPE_raw_t *st = value_for(sptr, OPEN_TYPE_RAW_BER, &tmp);
+	asn_enc_rval_t er = {0, 0, 0};
+	ssize_t tags = 0;
+
+	if(!st || tag_mode < 0) goto fail;
+	if(tag_mode > 0) {
+		tags = der_write_tags(td, st->raw.size, tag_mode, 1, tag, cb, app_key);
+		if(tags < 0) goto fail;
+	}
+	er = OPEN_TYPE_raw_encode_der(td, st, 0, 0, cb, app_key);
+	if(er.encoded >= 0) er.encoded += tags;
+	FREEMEM(tmp.raw.buf);
+	return er;
+fail:
+	FREEMEM(tmp.raw.buf);
+	ASN__ENCODE_FAILED;
+}
+
+/*
+ * XER (X.693 8.5): the content of the element of the component is the XML
+ * value of the type (elements, kept as received without the white space
+ * around them; only their nesting is checked) or an xmlhstring (hexadecimal
+ * digits and white space, an even number of digits, comments dropped).
+ */
+asn_dec_rval_t
+OPEN_TYPE_value_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
+                           const asn_TYPE_descriptor_t *td, void **sptr,
+                           const char *opt_mname, const void *buf_ptr,
+                           size_t size) {
+	const char *mname = opt_mname ? opt_mname : td->xml_tag;
+	const char *p = (const char *)buf_ptr;
+	asn_dec_rval_t rv = {RC_FAIL, 0};
+	size_t pos = 0;
+	size_t start = 0, end = 0;
+	int state = 0;
+	int depth = -1;	/* -1 before the element of the component */
+	int elements = 0, other = 0, not_hex = 0;
+	size_t digits = 0;
+	char *hex = NULL;	/* the xmlhstring, without the comments */
+	size_t nhex = 0;
+
+	(void)opt_codec_ctx;
+
+	for(;;) {
+		pxer_chunk_type_e ch_type;
+		ssize_t ch_size;
+		xer_check_tag_e tcv;
+
+		ch_size = xer_next_token(&state, p + pos, size - pos, &ch_type);
+		if(ch_size < 0) goto done;
+		if(ch_type == PXER_WMORE) {
+			rv.code = RC_WMORE;
+			goto done;
+		}
+		if(ch_type != PXER_TAG) {
+			if(ch_type == PXER_TEXT && depth <= 0) {
+				size_t k;
+				for(k = 0; k < (size_t)ch_size; k++) {
+					int c = (unsigned char)p[pos + k];
+					if(hex_digit(c) >= 0) digits++;
+					else if(isspace(c)) continue;
+					else not_hex = 1;
+					if(depth < 0) goto done;
+					other = 1;
+				}
+				if(depth == 0) {
+					char *n = (char *)REALLOC(hex, nhex + ch_size);
+					if(!n) goto done;
+					hex = n;
+					memcpy(hex + nhex, p + pos, ch_size);
+					nhex += ch_size;
+				}
+			}
+			pos += ch_size;
+			continue;
+		}
+		tcv = xer_check_tag(p + pos, (int)ch_size, mname);
+		if(depth < 0) {
+			/* an element of a list is <OPEN_TYPE> (X.681 14.11);
+			 * <ANY>, as it was written before, is read too */
+			if(tcv != XCT_OPENING && !strcmp(mname, "OPEN_TYPE")
+			   && xer_check_tag(p + pos, (int)ch_size, "ANY")
+			      == XCT_OPENING) {
+				mname = "ANY";
+				tcv = XCT_OPENING;
+			}
+			if(tcv != XCT_OPENING) goto done;	/* no value */
+			depth = 0;
+			start = pos + ch_size;
+		} else if(tcv == XCT_OPENING || tcv == XCT_UNKNOWN_OP) {
+			depth++;
+			elements = 1;
+		} else if(tcv == XCT_CLOSING || tcv == XCT_UNKNOWN_CL) {
+			if(depth == 0) {
+				if(tcv != XCT_CLOSING) goto done;
+				end = pos;
+				pos += ch_size;
+				break;
+			}
+			depth--;
+		} else if(tcv == XCT_BOTH || tcv == XCT_UNKNOWN_BO) {
+			elements = 1;
+		} else {
+			goto done;
+		}
+		pos += ch_size;
+	}
+
+	if(elements) {
+		if(other) goto done;	/* text beside an element */
+		while(start < end && isspace((unsigned char)p[start])) start++;
+		while(end > start && isspace((unsigned char)p[end - 1])) end--;
+		if(raw_keep(sptr, OPEN_TYPE_RAW_XER, p + start, end - start))
+			goto done;
+	} else {
+		size_t a = 0;
+		if(not_hex || (digits & 1)) goto done;
+		while(a < nhex && isspace((unsigned char)hex[a])) a++;
+		while(nhex > a && isspace((unsigned char)hex[nhex - 1])) nhex--;
+		if(raw_keep(sptr, OPEN_TYPE_RAW_XER, hex ? hex + a : "", nhex - a))
+			goto done;
+	}
+	rv.code = RC_OK;
+	rv.consumed = pos;
+done:
+	FREEMEM(hex);
+	return rv;
+}
+
+/*
+ * The content; the caller writes the element of the component around it. An
+ * element or an xmlhstring as received in XER is written back. A value held
+ * from BER, PER or OER is written as an xmlhstring (X.693 8.5 NOTE), which
+ * CANONICAL-XER does not permit (X.693 9.12).
+ */
+asn_enc_rval_t
+OPEN_TYPE_value_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
+                           int ilevel, enum xer_encoder_flags_e flags,
+                           asn_app_consume_bytes_f *cb, void *app_key) {
+	const OPEN_TYPE_raw_t *st = (const OPEN_TYPE_raw_t *)sptr;
+	asn_enc_rval_t er = {0, 0, 0};
+	int canonical = flags & XER_F_CANONICAL;
+	int element;
+
+	if(!st || st->codec == OPEN_TYPE_RAW_NONE) ASN__ENCODE_FAILED;
+	if(value_is_hex(st)) {
+		if(canonical) ASN__ENCODE_FAILED;
+		if(st->raw.size) ASN__CALLBACK(st->raw.buf, st->raw.size);
+		ASN__ENCODED_OK(er);
+	}
+	if(st->codec != OPEN_TYPE_RAW_XER) {
+		if(canonical || st->codec == OPEN_TYPE_RAW_JER
+		   || !raw_for(sptr, (OPEN_TYPE_raw_codec_e)st->codec))
+			ASN__ENCODE_FAILED;
+		return OCTET_STRING_encode_xer(td, &st->raw, ilevel, flags, cb,
+		                               app_key);
+	}
+	if(!st->raw.buf) ASN__ENCODE_FAILED;
+	/* an element on its own line, as the value of a known type is */
+	element = !canonical;
+	if(element) ASN__TEXT_INDENT(1, ilevel);
+	ASN__CALLBACK(st->raw.buf, st->raw.size);
+	if(element) ASN__TEXT_INDENT(1, ilevel - 1);
+	ASN__ENCODED_OK(er);
+cb_failed:
+	ASN__ENCODE_FAILED;
+}
+
+#if !defined(ASN_DISABLE_OER_SUPPORT)
+
+asn_dec_rval_t
+OPEN_TYPE_value_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
+                           const asn_TYPE_descriptor_t *td,
+                           const asn_oer_constraints_t *constraints,
+                           void **sptr, const void *ptr, size_t size) {
+	asn_dec_rval_t rv = {RC_OK, 0};
+	ssize_t got;
+
+	(void)td;
+	(void)constraints;
+	got = oer_open_type_get(opt_codec_ctx, &asn_DEF_OPEN_TYPE_raw, 0, sptr,
+	                        ptr, size);
+	if(got > 0) {
+		rv.consumed = got;
+	} else {
+		rv.code = got ? RC_FAIL : RC_WMORE;
+	}
+	return rv;
+}
+
+asn_enc_rval_t
+OPEN_TYPE_value_encode_oer(const asn_TYPE_descriptor_t *td,
+                           const asn_oer_constraints_t *constraints,
+                           const void *sptr, asn_app_consume_bytes_f *cb,
+                           void *app_key) {
+	OPEN_TYPE_raw_t tmp;
+	const OPEN_TYPE_raw_t *st = value_for(sptr, OPEN_TYPE_RAW_OER, &tmp);
+	asn_enc_rval_t er = {0, 0, 0};
+
+	(void)constraints;
+	er.encoded = st ? oer_open_type_put(&asn_DEF_OPEN_TYPE_raw, 0, st, cb,
+	                                    app_key)
+	                : -1;
+	FREEMEM(tmp.raw.buf);
+	if(er.encoded < 0) ASN__ENCODE_FAILED;
+	ASN__ENCODED_OK(er);
+}
+
+#endif  /* !defined(ASN_DISABLE_OER_SUPPORT) */
+
+#if !defined(ASN_DISABLE_PER_SUPPORT)
+
+asn_dec_rval_t
+OPEN_TYPE_value_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
+                            const asn_TYPE_descriptor_t *td,
+                            const asn_per_constraints_t *constraints,
+                            void **sptr, asn_per_data_t *pd) {
+	(void)td;
+	(void)constraints;
+	return uper_open_type_get(opt_codec_ctx, &asn_DEF_OPEN_TYPE_raw, 0, sptr,
+	                          pd);
+}
+
+asn_enc_rval_t
+OPEN_TYPE_value_encode_uper(const asn_TYPE_descriptor_t *td,
+                            const asn_per_constraints_t *constraints,
+                            const void *sptr, asn_per_outp_t *po) {
+	OPEN_TYPE_raw_t tmp;
+	const OPEN_TYPE_raw_t *st = value_for(sptr, OPEN_TYPE_RAW_UPER, &tmp);
+	asn_enc_rval_t er = {0, 0, 0};
+	int ret;
+
+	(void)constraints;
+	ret = st ? uper_open_type_put(&asn_DEF_OPEN_TYPE_raw, 0, st, po) : -1;
+	FREEMEM(tmp.raw.buf);
+	if(ret) ASN__ENCODE_FAILED;
+	ASN__ENCODED_OK(er);
+}
+
+asn_dec_rval_t
+OPEN_TYPE_value_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
+                            const asn_TYPE_descriptor_t *td,
+                            const asn_per_constraints_t *constraints,
+                            void **sptr, asn_per_data_t *pd) {
+	(void)td;
+	(void)constraints;
+	return aper_open_type_get(opt_codec_ctx, &asn_DEF_OPEN_TYPE_raw, 0, sptr,
+	                          pd);
+}
+
+asn_enc_rval_t
+OPEN_TYPE_value_encode_aper(const asn_TYPE_descriptor_t *td,
+                            const asn_per_constraints_t *constraints,
+                            const void *sptr, asn_per_outp_t *po) {
+	OPEN_TYPE_raw_t tmp;
+	const OPEN_TYPE_raw_t *st = value_for(sptr, OPEN_TYPE_RAW_APER, &tmp);
+	asn_enc_rval_t er = {0, 0, 0};
+	int ret;
+
+	(void)constraints;
+	ret = st ? aper_open_type_put(&asn_DEF_OPEN_TYPE_raw, 0, st, po) : -1;
+	FREEMEM(tmp.raw.buf);
+	if(ret) ASN__ENCODE_FAILED;
+	ASN__ENCODED_OK(er);
+}
+
+#endif  /* !defined(ASN_DISABLE_PER_SUPPORT) */
+
+#if !defined(ASN_DISABLE_JER_SUPPORT)
+
+/*
+ * JER: the one JSON value of the component (X.697 41). A component is given
+ * exactly its value; a PDU of its own may be followed by white space.
+ */
+asn_dec_rval_t
+OPEN_TYPE_value_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
+                           const asn_TYPE_descriptor_t *td,
+                           const asn_jer_constraints_t *constraints,
+                           void **sptr, const void *buf_ptr, size_t size) {
+	const char *p = (const char *)buf_ptr;
+	asn_dec_rval_t rv = {RC_FAIL, 0};
+	size_t vs = 0, ve = 0;
+	int ret = jer_value_span(buf_ptr, size, &vs, &ve);
+
+	if(ret == 0) {
+		/* a number or a literal may end with the data */
+		vs = jer_whitespace_span(p, size);
+		if(vs == size || p[vs] == '{' || p[vs] == '[' || p[vs] == '"') {
+			rv.code = RC_WMORE;
+			return rv;
+		}
+	}
+	if(ret < 0) return rv;
+	if(ret == 1) size = ve + jer_whitespace_span(p + ve, size - ve);
+	if(OPEN_TYPE_raw_decode_jer(opt_codec_ctx, td, constraints, sptr,
+	                            p + vs, size - vs).code != RC_OK)
+		return rv;
+	rv.code = RC_OK;
+	rv.consumed = size;
+	return rv;
+}
+
+#endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+
+asn_TYPE_operation_t asn_OP_OPEN_TYPE_value = {
+	OPEN_TYPE_raw_free,
+	OPEN_TYPE_value_print,
+	OPEN_TYPE_raw_compare,
+	OPEN_TYPE_raw_decode_ber,
+	OPEN_TYPE_value_encode_der,
+	OPEN_TYPE_value_decode_xer,
+	OPEN_TYPE_value_encode_xer,
+#if !defined(ASN_DISABLE_OER_SUPPORT)
+	OPEN_TYPE_value_decode_oer,
+	OPEN_TYPE_value_encode_oer,
+#else
+	0,
+	0,
+#endif  /* !defined(ASN_DISABLE_OER_SUPPORT) */
+#if !defined(ASN_DISABLE_PER_SUPPORT)
+	OPEN_TYPE_value_decode_uper,
+	OPEN_TYPE_value_encode_uper,
+	OPEN_TYPE_value_decode_aper,
+	OPEN_TYPE_value_encode_aper,
+#else
+	0, 0, 0, 0,
+#endif  /* !defined(ASN_DISABLE_PER_SUPPORT) */
+	0,	/* No random fill: there is no type to fill */
+	0,	/* Use generic outmost tag fetcher */
+#if !defined(ASN_DISABLE_JER_SUPPORT)
+	OPEN_TYPE_value_decode_jer,
+	OPEN_TYPE_raw_encode_jer
+#else
+	0,
+	0
+#endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+};
+
+asn_TYPE_descriptor_t asn_DEF_OPEN_TYPE_value = {
+	"OPEN_TYPE",	/* X.681 14.11 */
+	"OPEN_TYPE",
+	&asn_OP_OPEN_TYPE_value,
+	0, 0, 0, 0,	/* No tags: the value is not a type of its own */
+	{ 0, 0, OPEN_TYPE_value_constraint, 0, 0, 0 },
+	0, 0,	/* No members */
+	0	/* No specifics */
+};
+
+/*
+ * As ANY_fromType() and ANY_to_type(), in the rules asked for.
+ */
+static int
+raw_codec_of(enum asn_transfer_syntax syntax) {
+	switch(syntax) {
+	case ATS_BER:
+	case ATS_DER:
+	case ATS_CER:
+		return OPEN_TYPE_RAW_BER;
+	case ATS_BASIC_OER:
+	case ATS_CANONICAL_OER:
+		return OPEN_TYPE_RAW_OER;
+	case ATS_UNALIGNED_BASIC_PER:
+	case ATS_UNALIGNED_CANONICAL_PER:
+		return OPEN_TYPE_RAW_UPER;
+	case ATS_ALIGNED_BASIC_PER:
+	case ATS_ALIGNED_CANONICAL_PER:
+		return OPEN_TYPE_RAW_APER;
+	case ATS_BASIC_XER:
+	case ATS_CANONICAL_XER:
+		return OPEN_TYPE_RAW_XER;
+	case ATS_JER:
+	case ATS_JER_MINIFIED:
+		return OPEN_TYPE_RAW_JER;
+	default:
+		return OPEN_TYPE_RAW_NONE;
+	}
+}
+
+int
+OPEN_TYPE_raw_fromType(OPEN_TYPE_raw_t *st, enum asn_transfer_syntax syntax,
+                       const asn_TYPE_descriptor_t *td, const void *sptr) {
+	asn_encode_to_new_buffer_result_t res;
+	int codec = raw_codec_of(syntax);
+	size_t size;
+
+	if(!st || !td || !sptr || codec == OPEN_TYPE_RAW_NONE) {
+		errno = EINVAL;
+		return -1;
+	}
+	res = asn_encode_to_new_buffer(0, syntax, td, sptr);
+	if(!res.buffer || res.result.encoded < 0) {
+		FREEMEM(res.buffer);
+		return -1;
+	}
+	size = res.result.encoded;
+	/* the new line after a document is no part of the value */
+	while((codec == OPEN_TYPE_RAW_XER || codec == OPEN_TYPE_RAW_JER) && size
+	      && ((char *)res.buffer)[size - 1] == '\n')
+		size--;
+	FREEMEM(st->raw.buf);
+	st->raw.buf = (uint8_t *)res.buffer;
+	st->raw.size = size;
+	st->codec = codec;
+	return 0;
+}
+
+int
+OPEN_TYPE_raw_toType(const OPEN_TYPE_raw_t *st,
+                     const asn_TYPE_descriptor_t *td, void **struct_ptr) {
+	enum asn_transfer_syntax syntax;
+	asn_dec_rval_t rval;
+	void *newst = 0;
+
+	if(!st || !td || !struct_ptr) {
+		errno = EINVAL;
+		return -1;
+	}
+	switch(st->codec) {
+	case OPEN_TYPE_RAW_BER:  syntax = ATS_BER; break;
+	case OPEN_TYPE_RAW_OER:  syntax = ATS_BASIC_OER; break;
+	case OPEN_TYPE_RAW_UPER: syntax = ATS_UNALIGNED_BASIC_PER; break;
+	case OPEN_TYPE_RAW_APER: syntax = ATS_ALIGNED_BASIC_PER; break;
+	case OPEN_TYPE_RAW_XER:  syntax = ATS_BASIC_XER; break;
+	case OPEN_TYPE_RAW_JER:  syntax = ATS_JER; break;
+	default:
+		errno = EINVAL;
+		return -1;
+	}
+	if(value_is_hex(st)) {
+		errno = EINVAL;	/* which rules made the octets is not known */
+		return -1;
+	}
+	rval = asn_decode(0, syntax, td, &newst, st->raw.buf, st->raw.size);
+	if(rval.code != RC_OK) {
+		ASN_STRUCT_FREE(*td, newst);
+		return -1;
+	}
+	*struct_ptr = newst;
+	return 0;
+}

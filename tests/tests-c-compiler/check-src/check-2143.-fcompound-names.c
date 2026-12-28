@@ -8,6 +8,7 @@
 #include <asn_application.h>
 #include <PDU.h>
 #include <Inline.h>
+#include <Typed.h>
 
 /*
  * An object of the set is read and written through the PDU: "allowed" is what
@@ -109,22 +110,22 @@ main(void) {
 	{
 		static const unsigned char b[] = { 0x80, 0x01, 0x6e, 0x81, 0x0f, 0x78, 0x20, 0x22, 0x6e, 0x22, 0x20, 0x2d, 0x2d, 0x20, 0x6e, 0x20, 0x2f, 0x2a, 0x20, 0x79, 0x82, 0x02, 0x07, 0x80, 0x83, 0x01, 0xaa, 0x84, 0x01, 0x05, 0x85, 0x01, 0x09, 0x86, 0x01, 0x04, 0x87, 0x01, 0x01, 0x88, 0x01, 0x03, 0x89, 0x01, 0x03, 0x8a, 0x02, 0x05, 0x20, 0x8b, 0x01, 0x09 };
 		static const unsigned char d[] = { 0 };
-		check(&asn_DEF_Inline, __LINE__, -1, b, 52, 1, d, 0);
+		check(&asn_DEF_Typed, __LINE__, -1, b, 52, 1, d, 0);
 	}
 	{
 		static const unsigned char b[] = { 0x85, 0x01, 0x0a };
 		static const unsigned char d[] = { 0x85, 0x01, 0x0a };
-		check(&asn_DEF_Inline, __LINE__, -1, b, 3, 0, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -1, b, 3, 0, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x8c, 0x01, 0x6e };
 		static const unsigned char d[] = { 0x8c, 0x01, 0x6e };
-		check(&asn_DEF_Inline, __LINE__, -1, b, 3, 1, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -1, b, 3, 1, d, 3);
 	}
 	{
 		static const unsigned char b[] = { 0x8c, 0x01, 0x39 };
 		static const unsigned char d[] = { 0x8c, 0x01, 0x39 };
-		check(&asn_DEF_Inline, __LINE__, -1, b, 3, 0, d, 3);
+		check(&asn_DEF_Typed, __LINE__, -1, b, 3, 0, d, 3);
 	}
 	return 0;
 }

@@ -607,6 +607,69 @@
       rows 877 and 878).
       Tests: check-2390 to check-2396, Go e2e 2390.
     * Tests: check-2382 and check-2384 failed where a long has 32 bits.
+    * Fixed: asn1p: an exception specification is accepted after a constraint
+      which has an extension marker or a dummy reference, or is a CONSTRAINED
+      BY (X.680 49.6, 53.4), and as Type ":" Value after "..." of a type. It
+      adds nothing to the code (53.3). Elsewhere it is refused with a message
+      which names 49.6 (KNOWN-ISSUES row 880). Test: check-2400.
+    * Fixed: asn1p: an exception specification after "..." of an ENUMERATED
+      (X.680 20.1) (KNOWN-ISSUES row 885). Test: check-2400.
+    * Fixed: asn1c, C and Go: component relations with several "@" (X.682
+      10.7) are compiled; the type or value of a component is that of the row
+      which has the values of all of them (10.19, 10.20) (KNOWN-ISSUES row
+      881). A further relation of this form, which was not checked, is checked
+      now. Tests: check-2401, 2401-several-at.
+    * Changed: skeletons: asn_random_fill takes the ids of every other attempt
+      from one row of their object set, so that several ids agree.
+    * Changed: asn1c, skeletons: a selected row of an object set which has no
+      setting for the field of the constrained component permits no value of it
+      (X.682 10.6 NOTE, 10.20); asn_check_constraints() accepted any. In a
+      simple table constraint such a row adds no value (10.6 b). VALUES ARE
+      REFUSED which were accepted; encodings do not change (KNOWN-ISSUES row
+      875). Test: check-2420.
+    * Changed: asn1c, skeletons: a component relation with several "@" on a
+      closed set refuses values which no object has together (X.682 10.19),
+      also on value and value set fields and in further constraints.
+      Of an extensible set, of any constraint on a field of the class, only
+      the value of a UNIQUE referenced field which is found in it makes wrong
+      values an error (X.681 12.9, E.2): with a relation on fields which are
+      not UNIQUE, asn_check_constraints() accepts values it refused; in C
+      also an open type alternative other than that of the selected object,
+      which Go goes on refusing. What the decoders read does not change. Test: check-2424, Go e2e 2424.
+    * Fixed: asn1c: with an extensible set of which no sample of a value set
+      field can be drawn, the generated table key was read out of bounds by
+      asn_check_constraints().
+    * Fixed: asn1c: -fopen-type-unknown with a component relation on a value
+      field gave C which did not compile.
+    * Fixed: asn1c: a member of a fixed-type value set field (CL.&Set) is of the
+      type of the field (X.681 14.3) and checked against the value sets of the
+      rows (X.682 10.6 c, 10.20); it was an open type which no decoder read
+      (KNOWN-ISSUES row 879). Test: check-2421.
+    * Added: asn1c: a member CL.&val ({S}{@id}) of a variable-type value field
+      is an open type of the types of the linked type field (X.681 14.4),
+      encoded as CL.&Type is. asn_check_constraints refuses a value which is
+      not that of the selected object (X.682 10.6 b, 10.20), limits in
+      KNOWN-ISSUES row 898. Without a component relation it is an
+      OPEN_TYPE_raw_t as below (KNOWN-ISSUES row 882). Test: check-2422.
+    * Changed: asn1c, skeletons: an open type whose type nothing selects
+      (CL.&Type with a table constraint or without one, and no component
+      relation; X.681 14.2, X.682 10.6 a) is an OPEN_TYPE_raw_t: a value is
+      kept as its encoding and written again in the same rules. It was ANY_t,
+      which OER and JER decoders refused, or a CHOICE which no decoder read.
+      C TYPES CHANGE and values of one rule are no longer written in another,
+      see UPGRADING. BER and PER octets do not change (KNOWN-ISSUES row 883).
+      XER reads the XML value of the type or hexadecimal text (X.693 8.5);
+      a list element is <OPEN_TYPE> (X.681 14.11), <ANY> is still read. Types
+      written inline in the objects of such a set have no C type any more.
+      New: OPEN_TYPE_raw_fromType(), OPEN_TYPE_raw_toType(). Test: check-2410, check-2411.
+    * Fixed: Go: a defined type of a type field without a component relation
+      was refused ("ANY in module"); it is rt.OpenTypeRaw, as is every open
+      type whose type nothing selects (KNOWN-ISSUES row 856). A defined type
+      named by a component with a component relation now also has its own Go
+      type. Test: run-e2e 2410-openvalue.
+    * Fixed: Go: an OPTIONAL value field, or one without a table constraint,
+      beside an open type and its identifier was taken for the criticality and
+      the module refused (KNOWN-ISSUES row 884).
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

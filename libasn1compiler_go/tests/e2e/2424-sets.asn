@@ -1,0 +1,53 @@
+-- What closed and extensible object sets permit, the Go part of the C test
+-- 2424 (which also has open types and variable-type value fields).
+
+M2424 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CU ::= CLASS { &a INTEGER UNIQUE, &b INTEGER, &n INTEGER OPTIONAL,
+	&Vs INTEGER OPTIONAL, &T, &val &T OPTIONAL }
+	WITH SYNTAX { A &a B &b [N &n] [S &Vs] T &T [V &val] }
+CN ::= CLASS { &a INTEGER, &b INTEGER, &n INTEGER OPTIONAL,
+	&Vs INTEGER OPTIONAL, &T, &val &T OPTIONAL }
+	WITH SYNTAX { A &a B &b [N &n] [S &Vs] T &T [V &val] }
+
+SUc CU ::= { {A 1 B 1 N 7 S {1|2} T INTEGER} | {A 2 B 2 T BOOLEAN} }
+OneUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&n ({SUc}{@a}) }
+TwoUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&n ({SUc}{@a,@b}) }
+VsUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&Vs ({SUc}{@a}) }
+VmUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&Vs ({SUc}{@a,@b}) }
+FuUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n CU.&n ({SUc}{@b})({SUc}{@a,@b}) }
+LiUc ::= SEQUENCE { a CU.&a ({SUc}), b CU.&b ({SUc}), n SEQUENCE OF CU.&n ({SUc}{@a,@b}) }
+SiUc ::= SEQUENCE { n CU.&n ({SUc}) }
+SsUc ::= SEQUENCE { n CU.&Vs ({SUc}) }
+
+SUx CU ::= { {A 1 B 1 N 7 S {1|2} T INTEGER} | {A 2 B 2 T BOOLEAN}, ... }
+OneUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&n ({SUx}{@a}) }
+TwoUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&n ({SUx}{@a,@b}) }
+VsUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&Vs ({SUx}{@a}) }
+VmUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&Vs ({SUx}{@a,@b}) }
+FuUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n CU.&n ({SUx}{@b})({SUx}{@a,@b}) }
+LiUx ::= SEQUENCE { a CU.&a ({SUx}), b CU.&b ({SUx}), n SEQUENCE OF CU.&n ({SUx}{@a,@b}) }
+SiUx ::= SEQUENCE { n CU.&n ({SUx}) }
+SsUx ::= SEQUENCE { n CU.&Vs ({SUx}) }
+
+SNc CN ::= { {A 1 B 1 N 7 S {1|2} T INTEGER} | {A 2 B 2 T BOOLEAN} }
+OneNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&n ({SNc}{@a}) }
+TwoNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&n ({SNc}{@a,@b}) }
+VsNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&Vs ({SNc}{@a}) }
+VmNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&Vs ({SNc}{@a,@b}) }
+FuNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n CN.&n ({SNc}{@b})({SNc}{@a,@b}) }
+LiNc ::= SEQUENCE { a CN.&a ({SNc}), b CN.&b ({SNc}), n SEQUENCE OF CN.&n ({SNc}{@a,@b}) }
+SiNc ::= SEQUENCE { n CN.&n ({SNc}) }
+SsNc ::= SEQUENCE { n CN.&Vs ({SNc}) }
+
+SNx CN ::= { {A 1 B 1 N 7 S {1|2} T INTEGER} | {A 2 B 2 T BOOLEAN}, ... }
+OneNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&n ({SNx}{@a}) }
+TwoNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&n ({SNx}{@a,@b}) }
+VsNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&Vs ({SNx}{@a}) }
+VmNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&Vs ({SNx}{@a,@b}) }
+FuNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n CN.&n ({SNx}{@b})({SNx}{@a,@b}) }
+LiNx ::= SEQUENCE { a CN.&a ({SNx}), b CN.&b ({SNx}), n SEQUENCE OF CN.&n ({SNx}{@a,@b}) }
+SiNx ::= SEQUENCE { n CN.&n ({SNx}) }
+SsNx ::= SEQUENCE { n CN.&Vs ({SNx}) }
+
+END

@@ -1,0 +1,33 @@
+-- OK: Everything is fine
+
+-- A member "CL.&val ({S}{@id})" of a variable-type value field is an open
+-- type of the types of the linked type field (X.681 14.4, 9.8): encoded as
+-- "CL.&T ({S}{@id})" is. A row which gives the type and no value of &val
+-- permits no value (X.682 10.6 NOTE); the value is that of the object
+-- (10.6 b, 10.20).
+
+M2422 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Str ::= IA5String
+E ::= ENUMERATED { red, green, blue }
+Rec ::= SEQUENCE { a INTEGER, b BOOLEAN }
+CT ::= CLASS { &id INTEGER UNIQUE, &T OPTIONAL, &val &T OPTIONAL }
+	WITH SYNTAX { ID &id [T &T] [V &val] }
+S CT ::= { {ID 1 T INTEGER V 5} | {ID 2 T BOOLEAN V TRUE} | {ID 3 T INTEGER}
+	| {ID 4 T Str V "ab"} | {ID 5 T E V green} | {ID 6 T NULL V NULL}
+	| {ID 7 T OBJECT IDENTIFIER V {1 2 3}} | {ID 8 T Rec V {a 1, b TRUE}}
+	| {ID 9} | {ID 10 T OCTET STRING V 'AB'H} }
+Sx CT ::= { {ID 1 T INTEGER V -7}, ... }
+A ::= SEQUENCE { id CT.&id ({S}), v CT.&val ({S}{@id}) }
+B ::= SEQUENCE { id CT.&id ({S}), v CT.&val ({S}{@id}) OPTIONAL }
+X ::= SEQUENCE { id CT.&id ({Sx}), v CT.&val ({Sx}{@id}) }
+L ::= SEQUENCE { id CT.&id ({S}), l SEQUENCE OF CT.&val ({S}{@id}) }
+H ::= SEQUENCE { id CT.&id ({S}), c CHOICE { a CT.&val ({S}{@id}), b BOOLEAN } }
+TA ::= SEQUENCE { id CT.&id ({S}), v CT.&T ({S}{@id}) }
+TB ::= SEQUENCE { id CT.&id ({S}), v CT.&T ({S}{@id}) OPTIONAL }
+TX ::= SEQUENCE { id CT.&id ({Sx}), v CT.&T ({Sx}{@id}) }
+TL ::= SEQUENCE { id CT.&id ({S}), l SEQUENCE OF CT.&T ({S}{@id}) }
+TH ::= SEQUENCE { id CT.&id ({S}), c CHOICE { a CT.&T ({S}{@id}), b BOOLEAN } }
+
+P{CT:Set} ::= SEQUENCE { id CT.&id ({Set}), v CT.&val ({Set}{@id}) }
+Q ::= P{{S}}
+END
