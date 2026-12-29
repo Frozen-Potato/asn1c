@@ -38,8 +38,8 @@ BEGIN
 	-- A value set taken from an object whose field type is an ENUMERATED
 	-- with numbers (X.681 15)
 	En ::= ENUMERATED { u(0), v(1) }
-	CLe ::= CLASS { &id INTEGER UNIQUE, &Set En }
-	oe CLe ::= { &id 1, &Set { v } }
+	CLE ::= CLASS { &id INTEGER UNIQUE, &Set En }
+	oe CLE ::= { &id 1, &Set { v } }
 	Only ::= En (oe.&Set)
 
 END
