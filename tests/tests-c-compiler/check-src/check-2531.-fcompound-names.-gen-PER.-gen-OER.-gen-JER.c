@@ -143,7 +143,11 @@ random_values(const asn_TYPE_descriptor_t *td,
 
 int
 main(void) {
+#ifdef	_WIN32
+	srand(2531);
+#else
 	srandom(2531);
+#endif
 	PAIR(D, HD);
 	PAIR(PT, HPT);
 	PAIR(Q, HQ);
