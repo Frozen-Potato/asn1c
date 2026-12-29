@@ -86,7 +86,7 @@ unset ASN1CGO_RT_LOCAL ASN1CGO_RT_SRC || true
 gen() {   # gen <workdir>
     mkdir -p "$1/c"
     (
-        cd "$here/e2e"
+        cd "$here/e2e" || exit 1
         ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test \
         "$asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
             -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \

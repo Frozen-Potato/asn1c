@@ -93,6 +93,7 @@ asn1p_module_free(asn1p_module_t *mod) {
 		asn1p_xports_t *xports;
 
 		free(mod->ModuleName);
+		free(mod->OutputName);
 		free(mod->source_file_name);
         asn1p_jer_targets_free(mod->jer_targets);
 

@@ -970,6 +970,51 @@
       Go builds when another module uses its types, and a module named like a
       Go keyword builds; its package and folder end in "_" (KNOWN-ISSUES
       row 965). Test: run-e2e 2581.
+    * Changed: C, Go: a value set field of an object class used in a table
+      constraint is checked for types other than INTEGER too: a value outside
+      the set of the selected object (or, with a simple table, of all objects)
+      is refused by asn_check_constraints (X.682 10.6, 10.19, 10.20;
+      KNOWN-ISSUES row 898). Encodings do not change. Tests: 2590 to 2592.
+    * Changed: C, Go: the type constraint of an open type with a component
+      relation is checked (X.680 51.6.2, X.682 10.7; KNOWN-ISSUES row 963),
+      and random filling draws again where the constraint refuses the value.
+      Test: check-2593.
+    * Fixed: asn1c: chains of types or value sets which reach the next link by
+      two names with different values no longer take exponential time
+      (KNOWN-ISSUES row 962). Test: check-2594.
+    * Fixed: asn1c: a union of thousands of single values no longer takes
+      time which grows with the square of their number (KNOWN-ISSUES row 970).
+      Test: 2595.
+    * Changed: C: XER names the elements of a list whose element is a dummy
+      with a tagged actual parameter after the type written there, not with a
+      name made by asn1c (TaggedActual-<line>-<n>) (X.680 26.10; KNOWN-ISSUES
+      row 950); so is the type of an open type which a parameterized object
+      takes from an actual (<SEQUENCE>, not <Actual-<line>-<n>>, X.680 14.2,
+      X.681 14.9.1). XER output of such types changes, and lists with the old
+      names are no longer read. Test: check-2600.
+    * Fixed: Go: a module named Rt builds when another module uses its types
+      (KNOWN-ISSUES row 966). Test: e2e reserved package names.
+    * Changed: asn1c: the element of a SEQUENCE OF or SET OF written inline in
+      the type field of an object is tagged as in a named type, IMPLICIT under
+      IMPLICIT and AUTOMATIC TAGS, not EXPLICIT (X.680 31.2.7; KNOWN-ISSUES
+      row 971). ENCODINGS CHANGE (BER and DER). Test: check-2601.
+    * Changed: asn1fix, asn1c, Go: two modules of one name with different
+      object identifiers may define types of one name (X.680 13.10); where
+      names meet they carry the arcs of the OID (M_1_2_3). Go builds any two
+      such modules. Imports by the name alone which either could mean are
+      refused (KNOWN-ISSUES row 940). Tests: check-1490.sh, check-2602.
+    * Fixed: asn1c: a table constraint may name its object set through the
+      local name of an imported module (KNOWN-ISSUES row 973).
+    * Changed: asn1p: DEFAULT Type : Value is refused with a clear message,
+      not as a syntax error (KNOWN-ISSUES row 957). Test: 2603.
+    * Fixed: asn1c: list elements with several tags written inline in objects
+      are named apart; the C did not compile (KNOWN-ISSUES row 972).
+      Test: check-2604.
+    * Fixed: asn1c: an inline type with several tags and a permitted alphabet
+      compiles; its check functions were written twice (KNOWN-ISSUES row 974).
+      Test: check-2605.
+    * Fixed: tests: run-e2e.sh and other test scripts did not fail when a
+      command in the middle of a block failed (set -e is off before ||).
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

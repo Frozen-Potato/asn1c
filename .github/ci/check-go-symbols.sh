@@ -10,7 +10,9 @@ if [ ! -f "$1" ]; then
     echo "check-go-symbols: no $dir/go_*.o objects (build first)" >&2
     exit 1
 fi
-bad=$(nm -g --defined-only "$@" | awk 'NF == 3 { print $3 }' \
+# (a failure of nm would be lost in a pipeline)
+syms=$(nm -g --defined-only "$@") || exit 1
+bad=$(printf '%s\n' "$syms" | awk 'NF == 3 { print $3 }' \
       | grep -vE '^(go_|asn1cgo_|g_go_|GO_)' | LC_ALL=C sort -u)
 if [ -n "$bad" ]; then
     echo "Go backend globals without a go_/asn1cgo_/g_go_/GO_ prefix" \

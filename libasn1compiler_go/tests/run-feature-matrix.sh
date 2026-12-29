@@ -39,7 +39,7 @@ if [ "$(go env CGO_ENABLED)" != 1 ]; then
     exit 77
 fi
 
-tmp=$(mktemp -d)
+tmp=$(mktemp -d) || exit 1
 cleanup() { rm -rf "${tmp:?}"; }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -89,6 +89,8 @@ run_case() {
 }
 
 cases=$(cd "$fm" && ls ./*.asn | sed -e 's|^\./||' -e 's|\.asn$||')
+# (there is no set -e: what must not fail silently is tested)
+[ -n "$cases" ] || { echo "run-feature-matrix: no cases in $fm" >&2; exit 1; }
 jobs_max=${FEATURE_MATRIX_JOBS:-8}
 i=0
 for n in $cases; do
@@ -117,7 +119,9 @@ for n in $cases; do
     akind=$(cut -f1 "$tmp/$n.res")
     adet=$(cut -f2- "$tmp/$n.res" | tr -d '\r')
     res=
-    case $ekind in
+    case ${akind:-none}:$ekind in
+    none:*) res="FAIL (the case wrote no result)" ;;
+    *) case $ekind in
     OK)
         if [ "$akind" = OK ]; then res=PASS; else res="FAIL ($akind: $adet)"; fi ;;
     REFUSED)
@@ -135,6 +139,7 @@ for n in $cases; do
         if [ "$akind" != OK ]; then res="XFAIL"
         else res="FAIL (KNOWN-BROKEN case now generates and vets; flip expected.tsv to OK)"; fi ;;
     *) res="FAIL (bad expected kind '$ekind')" ;;
+    esac ;;
     esac
     case $res in
     PASS) npass=$((npass + 1)) ;;

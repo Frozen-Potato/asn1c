@@ -4098,8 +4098,13 @@ SEQUENCE_open_fill(asn_random_fill_ctx_t *ctx,
     } else {
         base = (char *)st + elm->memb_offset;
     }
+    /* The member's constraint may refuse the value, as a type constraint
+     * (X.680 51.6) does: the id and the value are drawn again */
     if(SEQUENCE_open_alt_fill(ctx, elm, base, sel.presence_index, max_length)
-       && !asn_open_type_set_value(elm, base, sel))
+       && !asn_open_type_set_value(elm, base, sel)
+       && (!elm->encoding_constraints.general_constraints
+           || !elm->encoding_constraints.general_constraints(elm->type, base,
+                                                             0, 0)))
         return 1;
     SEQUENCE__open_clear(elm, st);
     return 0;

@@ -737,7 +737,7 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 	if(!ref) goto unchanged;
 	/* CL means what it means in the module which wrote the type */
 	if(!ref->via_module && cur->module != m->module) {
-		ref->via_module = strdup(cur->module->ModuleName);
+		ref->via_module = strdup(asn1p_module_name_of(cur->module));
 		if(!ref->via_module) {
 			asn1p_ref_free(ref);
 			goto unchanged;

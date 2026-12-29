@@ -805,24 +805,74 @@ sv_has_range(const asn1p_constraint_t *ct) {
 	return 0;
 }
 
+/* The value as the C literal "<d>...</d>" of its XER document */
+static void
+sv_literal(abuf *ab, const char *text) {
+	const unsigned char *p;
+
+	abuf_str(ab, "\"<d>");
+	for(p = (const unsigned char *)text; *p; p++) {
+		if(*p == '"' || *p == '\\' || *p == '?' || *p < 0x20
+		   || *p >= 0x7f)
+			abuf_printf(ab, "\\%03o", *p);
+		else
+			abuf_printf(ab, "%c", *p);
+	}
+	abuf_str(ab, "</d>\"");
+}
+
+/*
+ * The literals of the values written in the constraint of a value of the
+ * type of memb, appended to list: random filling takes one of them.
+ */
+void
+asn1c_single_value_literals(arg_t *arg, asn1p_expr_t *memb,
+		const asn1p_constraint_t *ct, char ***list, size_t *count) {
+	unsigned int i;
+
+	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
+	   || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS
+	   || ct->type == ACT_CA_CRC)
+		return;
+	if(ct->type == ACT_EL_VALUE && ct->value) {
+		const char *why = NULL;
+		arg_t at = *arg;
+		char *text, **l;
+		abuf *ab;
+		size_t n;
+
+		at.expr = memb;
+		text = asn1c_single_value_xer(&at, ct->value, ct->module, &why);
+		if(!text) return;
+		ab = abuf_new();
+		sv_literal(ab, text);
+		free(text);
+		for(n = 0; n < *count; n++)
+			if(!strcmp((*list)[n], ab->buffer)) break;
+		l = n == *count ? realloc(*list, (n + 1) * sizeof(*l)) : NULL;
+		if(l) {
+			*list = l;
+			l[n] = strdup(ab->buffer);
+			*count = n + 1;
+		}
+		abuf_free(ab);
+	}
+	for(i = 0; i < ct->el_count; i++)
+		asn1c_single_value_literals(arg, memb, ct->elements[i],
+			list, count);
+}
+
 /* The XER text of the value of `ct` as a C array v<N> in b->decls */
 static int
 sv_decl(struct sv_build *b, const asn1p_constraint_t *ct, const char **why) {
 	char *text = asn1c_single_value_xer(b->arg, ct->value, ct->module, why);
-	const unsigned char *p;
 
 	if(!text) return -1;
 	/* one indentation tab: the text is put into the function body */
-	abuf_printf(b->decls, "%sstatic const char v%d[] = \"<d>",
+	abuf_printf(b->decls, "%sstatic const char v%d[] = ",
 		b->count ? "\t" : "", b->count);
-	for(p = (const unsigned char *)text; *p; p++) {
-		if(*p == '"' || *p == '\\' || *p == '?' || *p < 0x20
-		   || *p >= 0x7f)
-			abuf_printf(b->decls, "\\%03o", *p);
-		else
-			abuf_printf(b->decls, "%c", *p);
-	}
-	abuf_printf(b->decls, "</d>\";\n");
+	sv_literal(b->decls, text);
+	abuf_printf(b->decls, ";\n");
 	free(text);
 	return b->count++;
 }
@@ -2042,6 +2092,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	INDENT(-1);
 	REDIR(OT_CTABLES);
+	out_chunk_t **tables_mark = asn1c_output_mark(arg);
 	/* Emit FROM() tables */
 	alphabet_table_compiled =
 		(asn1c_emit_constraint_tables(arg, (r_size || need_size)?1:0,
@@ -2079,6 +2130,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			goto end;
 		}
 	}
+	/* the type and its component have the same tables and functions */
+	asn1c_drop_repeated_output(arg, tables_mark);
 	REDIR(OT_CODE);
 	INDENT(+1);
 

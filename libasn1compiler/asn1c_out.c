@@ -115,3 +115,35 @@ asn1c_compiled_output(arg_t *arg, const char *source, int lineno, const char *fu
 
 	return 0;
 }
+
+out_chunk_t **
+asn1c_output_mark(arg_t *arg) {
+	return arg->target->destination[arg->target->target].chunks.tq_tail;
+}
+
+void
+asn1c_drop_repeated_output(arg_t *arg, out_chunk_t **mark) {
+	struct compiler_stream_destination_s *dst =
+		&arg->target->destination[arg->target->target];
+	out_chunk_t *first = *mark, *old, *a, *b, *next;
+
+	if(!first) return;
+	for(old = TQ_FIRST(&dst->chunks); old != first;
+	    old = TQ_NEXT(old, next)) {
+		for(a = old, b = first; b && a != first;
+		    a = TQ_NEXT(a, next), b = TQ_NEXT(b, next)) {
+			if(a->unit != b->unit || a->len != b->len
+			   || memcmp(a->buf, b->buf, a->len))
+				break;
+		}
+		if(b) continue;
+		*mark = NULL;
+		dst->chunks.tq_tail = mark;
+		for(b = first; b; b = next) {
+			next = TQ_NEXT(b, next);
+			free(b->buf);
+			free(b);
+		}
+		return;
+	}
+}

@@ -1,4 +1,5 @@
 #include "asn1fix_internal.h"
+#include <ctype.h>
 #include "asn1fix_objfield.h"
 #include "asn1fix.h"
 #include <asn1print.h>
@@ -97,6 +98,172 @@ _asn1f_expand_quietly(arg_t *arg) {
 /*
  * Scan every module defined here in search for inconsistences.
  */
+/* Are the two names one in C or in Go, where "A-1" and "A1" meet? */
+static int
+same_output_name(const char *a, const char *b) {
+	for(;;) {
+		while(*a == '-' || *a == '_') a++;
+		while(*b == '-' || *b == '_') b++;
+		if(!*a || !*b) return !*a && !*b;
+		if(tolower((unsigned char)*a++) != tolower((unsigned char)*b++))
+			return 0;
+	}
+}
+
+/*
+ * A symbol imported by the name alone which two modules of that name define
+ * (X.680 13.10, 13.12): no one can tell which is meant.
+ */
+static int
+import_is_ambiguous(arg_t *arg, asn1p_module_t *mod,
+		const asn1p_xports_t *xp) {
+	asn1p_expr_t *symbol, *e;
+	asn1p_module_t *other;
+
+	TQ_FOR(symbol, &xp->xp_members, next) {
+		int found = 0;
+		TQ_FOR(other, &arg->asn->modules, mod_next) {
+			if(strcmp(other->ModuleName, xp->fromModuleName))
+				continue;
+			TQ_FOR(e, &other->members, next) {
+				if(!strcmp(e->Identifier, symbol->Identifier)) {
+					found++;
+					break;
+				}
+			}
+		}
+		if(found > 1) {
+			arg->mod = mod;
+			FATAL("Module %s imports %s from %s without an OBJECT "
+				"IDENTIFIER, and two modules of that name "
+				"define it (X.680 13.10, 13.12)",
+				mod->ModuleName, symbol->Identifier,
+				xp->fromModuleName);
+			arg->mod = NULL;
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/*
+ * Two modules of one name and different OIDs (X.680 13.10, NOTE) need names
+ * of their own in C and Go: the module name and all the arcs of the OID.  It
+ * does not depend on which modules import them.  "_x" is added while another
+ * module has that name already.
+ */
+struct shared_name {
+	asn1p_module_t *mod;
+	char *name;
+	size_t room;
+};
+
+static int
+shared_name_cmp(const void *a, const void *b) {
+	const struct shared_name *x = a, *y = b;
+	int r = strcmp(x->mod->ModuleName, y->mod->ModuleName);
+	return r ? r : strcmp(x->name, y->name);
+}
+
+static int
+name_shared_modules(arg_t *arg) {
+	asn1p_module_t *mod, *other;
+	struct shared_name *list = NULL;
+	size_t count = 0, k;
+
+	TQ_FOR(mod, &arg->asn->modules, mod_next) {
+		struct shared_name *ns;
+		int shared = 0;
+		size_t size, used;
+		char *name;
+		int i;
+
+		if(!mod->module_oid) continue;
+		TQ_FOR(other, &arg->asn->modules, mod_next) {
+			if(other != mod && other->module_oid
+			   && !strcmp(other->ModuleName, mod->ModuleName)
+			   && asn1p_oid_compare(other->module_oid,
+						mod->module_oid))
+				shared = 1;
+		}
+		if(!shared) continue;
+
+		size = strlen(mod->ModuleName) + 1;
+		for(i = 0; i < mod->module_oid->arcs_count; i++) {
+			const asn1p_oid_arc_t *arc = &mod->module_oid->arcs[i];
+			size += arc->name ? strlen(arc->name) + 1 : 0;
+			size += 24;
+		}
+		name = malloc(size + 64);
+		if(!name) return -1;
+		used = sprintf(name, "%s", mod->ModuleName);
+		for(i = 0; i < mod->module_oid->arcs_count; i++) {
+			const asn1p_oid_arc_t *arc = &mod->module_oid->arcs[i];
+			long long n = arc->number;
+			/* the root arcs may be written by name (X.660) */
+			if(n < 0 && i == 0)
+				n = !strcmp(arc->name, "iso") ? 1
+				    : !strncmp(arc->name, "joint-", 6) ? 2 : 0;
+			if(n >= 0)
+				used += sprintf(name + used, "_%lld", n);
+			else
+				used += sprintf(name + used, "_%s", arc->name);
+		}
+		ns = realloc(list, (count + 1) * sizeof(*list));
+		if(!ns) return -1;
+		list = ns;
+		list[count].mod = mod;
+		list[count].name = name;
+		list[count].room = size + 64;
+		count++;
+	}
+
+	/* the names must not depend on the order of the files */
+	if(count) qsort(list, count, sizeof(*list), shared_name_cmp);
+	for(k = 0; k < count; k++) {
+		char *name = list[k].name;
+		size_t used = strlen(name);
+
+		while(used + 3 <= list[k].room) {
+			TQ_FOR(other, &arg->asn->modules, mod_next) {
+				if(same_output_name(other->ModuleName, name)
+				   || (other->OutputName && same_output_name(
+					other->OutputName, name)))
+					break;
+			}
+			if(!other) break;
+			strcpy(name + used, "_x");
+			used += 2;
+		}
+		list[k].mod->OutputName = name;
+	}
+	free(list);
+
+	/* (a name alone does not say which of them is meant) */
+	TQ_FOR(mod, &arg->asn->modules, mod_next) {
+		asn1p_xports_t *xp;
+		TQ_FOR(xp, &mod->imports, xp_next) {
+			if(xp->identifier.oid || xp->identifier.value) continue;
+			TQ_FOR(other, &arg->asn->modules, mod_next) {
+				if(strcmp(other->ModuleName, xp->fromModuleName))
+					continue;
+				if(!other->OutputName) continue;
+				if(import_is_ambiguous(arg, mod, xp)) return -1;
+				arg->mod = mod;
+				WARNING("Module %s imports from %s without an "
+					"OBJECT IDENTIFIER, and there are two "
+					"modules of that name: the first one is "
+					"meant (X.680 13.12)",
+					mod->ModuleName, xp->fromModuleName);
+				arg->mod = NULL;
+				break;
+			}
+		}
+	}
+
+	return 0;
+}
+
 int
 asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 		error_logger_f error_logger) {
@@ -165,6 +332,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 	/* before anything is copied: one warning for each place written */
 	if(check_notation_as_written(&arg)) warnings++;
 
+	if(name_shared_modules(&arg)) return -1;
 	/* before any lookup in an IMPORTS clause */
 	asn1f_resolve_imports(&arg);
 
@@ -6916,51 +7084,6 @@ asn1f_check_contents_inline_types(arg_t *arg) {
 	return check_contents_ct_inline(arg, arg->expr->constraints);
 }
 
-/* The module identifier "{ a b(3) 4 }" written as in the source, for a message. */
-static const char *
-module_oid_text(const asn1p_oid_t *oid, char *buf, size_t size) {
-	size_t used = 0;
-	int i;
-	if(size < 8) return "";
-	buf[used++] = '{';
-	for(i = 0; oid && i < oid->arcs_count; i++) {
-		const asn1p_oid_arc_t *arc = &oid->arcs[i];
-		int n;
-		if(arc->name && arc->number >= 0)
-			n = snprintf(buf + used, size - used, " %s(%lld)",
-				arc->name, (long long)arc->number);
-		else if(arc->name)
-			n = snprintf(buf + used, size - used, " %s", arc->name);
-		else
-			n = snprintf(buf + used, size - used, " %lld",
-				(long long)arc->number);
-		if(n < 0 || (size_t)n >= size - used - 3) {
-			used += snprintf(buf + used, size - used, " ...");
-			break;
-		}
-		used += (size_t)n;
-	}
-	snprintf(buf + used, size - used, " }");
-	return buf;
-}
-
-/* Was a clash of the types of these two modules (of one name) reported already? */
-static int
-module_clash_reported(arg_t *arg, asn1p_module_t *other) {
-	asn1p_expr_t *e, *o;
-	TQ_FOR(e, &(arg->mod->members), next) {
-		if(e == arg->expr) break;
-		if(e->spec_index != -1) continue;
-		TQ_FOR(o, &(other->members), next) {
-			if(!strcmp(e->Identifier, o->Identifier)
-			   && !asn1f_standard_type_unused(arg->asn, other, o)
-			   && !asn1f_standard_type_unused(arg->asn, arg->mod, e))
-				return 1;
-		}
-	}
-	return 0;
-}
-
 static int
 asn1f_check_duplicate(arg_t *arg) {
 	arg_t tmparg = *arg;
@@ -7005,15 +7128,14 @@ asn1f_check_duplicate(arg_t *arg) {
 			/*
 			 * Modules with an OID are told apart by it (X.680 13.8),
 			 * the others by name (13.7). Modules of one name that
-			 * differ in the OID would give equal generated names:
-			 * the clash is reported.
+			 * differ in the OID have names of their own in what is
+			 * generated (name_shared_modules()).
 			 */
 			int oid_exist = (tmparg.expr->module->module_oid && arg->expr->module->module_oid);
 			int same_name = !strcmp(tmparg.expr->module->ModuleName, arg->expr->module->ModuleName);
-			int same_oid = oid_exist && !asn1p_oid_compare(tmparg.expr->module->module_oid, arg->expr->module->module_oid);
 			/* Two types of one module always clash (one OID). */
 			int other_mod = (tmparg.mod != arg->mod);
-			if (other_mod && (same_oid || !same_name)) {
+			if (other_mod && (oid_exist || !same_name)) {
 
 				tmparg.expr->_mark |= TM_NAMECLASH;
 				arg->expr->_mark |= TM_NAMECLASH;
@@ -7022,32 +7144,6 @@ asn1f_check_duplicate(arg_t *arg) {
 
 			diff_files = strcmp(arg->mod->source_file_name,
 					tmparg.mod->source_file_name) ? 1 : 0;
-
-			/* Only two modules that both have an OID are told apart
-			 * as modules; the other clashes are the types' below. */
-			if(same_name && critical && oid_exist && other_mod) {
-				/*
-				 * Two modules of one name (and two OIDs): the
-				 * module name is the mistake, not the types
-				 * (X.680 13.7). Said once for the two modules.
-				 */
-				char oid1[256], oid2[256];
-				if(module_clash_reported(arg, tmparg.mod))
-					return -1;
-				FATAL("ASN.1 module %s is defined twice with different "
-				"OBJECT IDENTIFIERs, %s%s%s and %s%s%s: a module name "
-				"shall be used only once (X.680 13.7); both define the "
-				"type \"%s\"",
-					arg->mod->ModuleName,
-					module_oid_text(tmparg.mod->module_oid, oid1, sizeof(oid1)),
-					diff_files ? " in " : "",
-					diff_files ? tmparg.mod->source_file_name : "",
-					module_oid_text(arg->mod->module_oid, oid2, sizeof(oid2)),
-					diff_files ? " in " : "",
-					diff_files ? arg->mod->source_file_name : "",
-					arg->expr->Identifier);
-				return -1;
-			}
 
 			LOG(critical,
 			"ASN.1 expression \"%s\" at line %d of module %s\n"

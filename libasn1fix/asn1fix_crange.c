@@ -646,6 +646,72 @@ _range_split(asn1cnst_range_t *ra, const asn1cnst_range_t *rb) {
 	return range;
 }
 
+/* Is each part above the one before it? */
+static int
+_range_parts_sorted(const asn1cnst_range_t *r) {
+	int i;
+
+	for(i = 0; i < r->el_count; i++) {
+		if(_edge_compare(&r->elements[i]->left,
+				 &r->elements[i]->right) > 0
+		|| (i && _edge_compare(&r->elements[i - 1]->right,
+				       &r->elements[i]->left) >= 0))
+			return 0;
+	}
+	return 1;
+}
+
+/*
+ * The intersection of the parts of `range` with `with`, both sorted and not
+ * overlapping, in one pass: what splitting and removing gives, without
+ * comparing each pair, which takes long for unions of thousands of values.
+ */
+static int
+_range_intersect_sorted(asn1cnst_range_t *range, const asn1cnst_range_t *with) {
+	asn1cnst_range_t out;
+	int m = with->el_count ? with->el_count : 1;
+	int i = 0, j = 0;
+
+	memset(&out, 0, sizeof(out));
+	while(i < range->el_count && j < m) {
+		const asn1cnst_range_t *a = range->elements[i];
+		const asn1cnst_range_t *b =
+			with->el_count ? with->elements[j] : with;
+		int rr = _edge_compare(&a->right, &b->right);
+
+		if(_range_overlap(a, b)) {
+			asn1cnst_range_t *r = _range_new();
+			if(!r) break;
+			*r = *a;
+			r->elements = NULL;
+			r->el_count = r->el_size = 0;
+			if(_edge_compare(&a->left, &b->left) < 0)
+				r->left = b->left;
+			if(rr > 0) r->right = b->right;
+			if(_range_insert(&out, r)) {
+				_range_free(r);
+				break;
+			}
+		}
+		if(rr <= 0) i++;
+		if(rr >= 0) j++;
+	}
+	if(i < range->el_count && j < m) {	/* out of memory */
+		while(out.el_count) _range_remove_element(&out, 0);
+		free(out.elements);
+		return -1;
+	}
+	for(i = 0; i < range->el_count; i++)
+		_range_free(range->elements[i]);
+	free(range->elements);
+	range->elements = out.elements;
+	range->el_count = out.el_count;
+	range->el_size = out.el_size;
+	if(range->el_count == 0)
+		range->empty_constraint = 1;
+	return 0;
+}
+
 static int
 _range_intersection(asn1cnst_range_t *range, const asn1cnst_range_t *with, int strict_edge_check, int is_oer) {
 	int ret;
@@ -726,6 +792,11 @@ _range_intersection(asn1cnst_range_t *range, const asn1cnst_range_t *with, int s
 			}
 		}
 	}
+
+	if(_range_parts_sorted(range) && _range_parts_sorted(with)
+	   && (with->el_count
+	       || _edge_compare(&with->left, &with->right) <= 0))
+		return _range_intersect_sorted(range, with);
 
 	/*
 	 * Split range in pieces.

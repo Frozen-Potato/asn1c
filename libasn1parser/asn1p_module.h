@@ -122,6 +122,15 @@ typedef struct asn1p_module_s {
 	char *ModuleName;   /* Must be the first field */
 
 	/*
+	 * The name of the module in the names which the compiler gives, when
+	 * it is not ModuleName: another module has that name, with another
+	 * OID.  NULL: ModuleName.
+	 */
+	char *OutputName;
+	/* ModuleName as written, while OutputName stands in for it (Go) */
+	char *WrittenName;
+
+	/*
 	 * Name of the source file.
 	 */
 	char *source_file_name;
@@ -170,6 +179,18 @@ typedef struct asn1p_module_s {
 	  MT_STANDARD_MODULE = 0x01,	/* Module came from standard-modules */
 	} _tags;
 } asn1p_module_t;
+
+/* The name by which ASN.1 text refers to the module */
+static inline const char *
+asn1p_module_written_name(const asn1p_module_t *mod) {
+	return mod->WrittenName ? mod->WrittenName : mod->ModuleName;
+}
+
+/* The name of the module in the names which the compiler gives (OutputName) */
+static inline const char *
+asn1p_module_name_of(const asn1p_module_t *mod) {
+	return mod->OutputName ? mod->OutputName : mod->ModuleName;
+}
 
 /*
  * Constructor and destructor.

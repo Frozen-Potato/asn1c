@@ -53,7 +53,7 @@ make_clean_before_bundle() {
 
 make_clean_before_test() {
     if [ "${need_clean_before_test}" = "1" ] ; then
-        Make clean
+        Make clean || return 1
     else
         # Low resolution file system mtime prevents rapid testing
         # without recompilation. We have to clean at least the most
@@ -165,8 +165,8 @@ compile_and_test() {
         return 1
     fi
 
-    rm -f random-test-driver.o
-    rm -f random-test-driver
+    rm -f random-test-driver.o || return 2
+    rm -f random-test-driver || return 2
     CFLAGS="${CFLAGS}" Make
     if [ $? -ne 0 ] ; then
         echo "Cannot compile C for $asn in ${RNDTEMP}"
@@ -191,7 +191,7 @@ compile_and_test() {
     fi
 
     echo "Generating new random data"
-    rm -rf random-data
+    rm -rf random-data || return 4
     cmd="${ASAN_ENV_FLAGS} UBSAN_OPTIONS=print_stacktrace=1"
     cmd="${cmd} ./random-test-driver -s ${rmax} ${encodings} -g random-data"
     echo "(${reproduce_make} && ${cmd})" > .test-reproduce
@@ -215,15 +215,15 @@ compile_and_test() {
         echo "fuzz: $fuzz_targets"
         echo "fuzz-%: random-data/% random-test-driver"
         echo "	ASN1_DATA_DIR=\$< ${fuzz_cmd} \$<"
-        } >> Makefile
+        } >> Makefile || return 4
     fi
 
     # If LIBFUZZER_CFLAGS are properly defined, do the fuzz test as well
     if echo "${LIBFUZZER_CFLAGS}" | grep -i "[a-z]" > /dev/null; then
 
         echo "Recompiling for fuzzing..."
-        rm -f random-test-driver.o
-        rm -f random-test-driver
+        rm -f random-test-driver.o || return 4
+        rm -f random-test-driver || return 4
         reproduce_make="cd \"${RNDTEMP}\" && ${CCSTR}CFLAGS=\"${LIBFUZZER_CFLAGS} ${CFLAGS}\" ${MAKE}"
         echo "(${reproduce_make})" > .test-reproduce
         CFLAGS="${LIBFUZZER_CFLAGS} ${CFLAGS}" Make
@@ -254,7 +254,7 @@ asn1c_invoke() {
     echo "Test DEFINITIONS ::= BEGIN $asn"
     echo "-- ${where}"
     echo "END"
-    } > ${tmpfile}
+    } > ${tmpfile} || return 1
     echo "${abs_top_builddir}/asn1c/asn1c -S ${abs_top_srcdir}/skeletons"
     if "${abs_top_builddir}/asn1c/asn1c" -S "${abs_top_srcdir}/skeletons" \
         ${asn1c_flags} $@ ${tmpfile}
@@ -275,15 +275,17 @@ asn_compile() {
         short_asn=`echo "$short_asn" | sed -e 's/.*::= *//'`
     fi
 
-    test ! -f Makefile.am   # Protection from accidental clobbering
+    # Protection from accidental clobbering. (Called under "if", where set -e
+    # does not apply: failures are returned.)
+    test ! -f Makefile.am || return 1
 
     asn1c_invoke "test.asn1" "$asn" "$where" "-flink-skeletons"
     if [ $? != 0 ]; then
         return 1
     fi
 
-    rm -f converter-example.c
-    ln -sf "../${srcdir}/random-test-driver.c" || cp "../${srcdir}/random-test-driver.c" .
+    rm -f converter-example.c || return 1
+    ln -sf "../${srcdir}/random-test-driver.c" || cp "../${srcdir}/random-test-driver.c" . || return 1
     # The skeleton objects (the same for every bundle) are compiled once per
     # key (CC, CFLAGS, ASN_MODULE_CFLAGS) and copied into this directory, see
     # tests/skel-cache.mk. The first bundle compiles them in its own directory
@@ -314,7 +316,7 @@ asn_compile() {
     echo "	@cat .test-reproduce"
     echo "	@exit 1"
     echo
-    } > Makefile
+    } > Makefile || return 1
     echo "converter-example.mk -> Makefile"
 }
 

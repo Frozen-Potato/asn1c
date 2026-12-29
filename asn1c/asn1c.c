@@ -596,9 +596,22 @@ main(int ac, char **av) {
     /* Go backend: only after asn1_compile succeeds, since the name pass
      * reads the EM_INDIRECT/EM_UNRECURSE markers the C pass stamps. */
     if(go_outdir && !exit_code) {
+        /* Go knows its modules by name: two of one name go by the names
+         * of their own (X.680 13.10) */
+        asn1p_module_t *mod;
+        TQ_FOR(mod, &(asn->modules), mod_next) {
+            if(!mod->OutputName) continue;
+            mod->WrittenName = mod->ModuleName;
+            mod->ModuleName = mod->OutputName;
+        }
         if(asn1cgo_generate(asn, go_outdir, asn1_compiler_flags,
                            skeletons_dir, destdir) != 0) {
             exit_code = EX_SOFTWARE;
+        }
+        TQ_FOR(mod, &(asn->modules), mod_next) {
+            if(!mod->WrittenName) continue;
+            mod->ModuleName = mod->WrittenName;
+            mod->WrittenName = NULL;
         }
     }
 

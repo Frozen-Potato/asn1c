@@ -1,4 +1,4 @@
--- SE: one module name for two modules (X.680 13.7), reported once, not for each type
+-- SW: two modules of one name with different OBJECT IDENTIFIERs, which define types of one name (X.680 13.10, NOTE); check-1490.sh
 
 -- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
 -- .spelio.software.asn1c.test (9363.1.5.1)

@@ -337,6 +337,7 @@ void go_clash_reset(void);
 char *go_type_go(asn1p_expr_t *t);
 char *go_value_go(asn1p_expr_t *gov, asn1p_expr_t *val);
 char *go_module_pkg_name(const char *module_name);
+char *go_module_qualifier(const char *module_name);
 void *go_xrealloc(void *p, size_t n);
 void go_reset_field_scope(struct name_bag *b);
 void go_field_scope_push(struct name_bag *b);

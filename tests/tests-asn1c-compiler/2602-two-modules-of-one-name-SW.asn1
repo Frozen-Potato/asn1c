@@ -1,0 +1,37 @@
+
+-- SW: a warning is expected
+
+-- isfixed: two modules of one name with different OBJECT IDENTIFIERs may
+-- define types of one name (X.680 13.10, NOTE); asn1c refused them. Their
+-- names in C carry the arcs of the OID. Test: check-2602.
+
+M	{ 1 3 6 1 4 1 9363 1 5 1 2602 1 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+C ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+T ::= INTEGER (0..255)
+Set C ::= { { 1 T }, ... }
+Msg ::= SEQUENCE { id C.&id({Set}), v C.&Type({Set}{@id}) }
+P{X} ::= SEQUENCE { x X, t T }
+END
+
+M	{ 1 3 6 1 4 1 9363 1 5 1 2602 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS C, T, Msg, P{} FROM Mold { 1 3 6 1 4 1 9363 1 5 1 2602 1 };
+T ::= INTEGER (0..100000)
+Set C ::= { { 1 T } | { 2 Mold.T }, ... }
+Msg ::= SEQUENCE { id C.&id({Set}), v C.&Type({Set}{@id}) }
+K ::= SEQUENCE { a Mold.T, b M.T, c Mold.Msg, d Msg, e Mold.P{T}, f P{BOOLEAN} }
+-- an object set named through the local name of its module
+G ::= SEQUENCE { i C.&id({Mold.Set}), v C.&Type({Mold.Set}{@.i}) }
+END
+
+ModuleTwoOfOneName
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2602 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+IMPORTS K FROM Mnew { 1 3 6 1 4 1 9363 1 5 1 2602 2 };
+A ::= SEQUENCE { k K }
+END

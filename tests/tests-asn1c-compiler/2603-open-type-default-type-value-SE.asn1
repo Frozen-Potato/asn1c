@@ -1,0 +1,14 @@
+
+-- SE: a DEFAULT written as Type : Value is not supported (X.680 25.12); it
+-- was a syntax error
+
+ModuleOpenTypeValue2603
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2603 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+	T ::= SEQUENCE { a CL.&T DEFAULT INTEGER : 5 }
+
+END

@@ -1,0 +1,99 @@
+-- X.682 10.19, 10.20: a value set field (CL.&Vals) with a component relation
+-- holds a value of the sets of the selected objects only.
+
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS IS, COS FROM N;
+
+COCT ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+Vs OCTET STRING ::= { '01'H | '02'H }
+SRef COCT ::= { {ID 1 V {Vs}} | {ID 2 V {Vs | '05'H}} | {ID 3 V {ALL EXCEPT '00'H}} }
+P{INTEGER:x} COCT ::= { {ID x V {'07'H}} }
+SPar COCT ::= { P{4} | {ID 5 V {'08'H}} }
+
+CDEF ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING DEFAULT {'AA'H} } WITH SYNTAX { ID &id [V &Vals] }
+SDef CDEF ::= { {ID 1} | {ID 2 V {'BB'H}} }
+COPT ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING OPTIONAL } WITH SYNTAX { ID &id [V &Vals] }
+SOpt COPT ::= { {ID 1} | {ID 2 V {'BB'H}} }
+CNU ::= CLASS { &id INTEGER, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+SNU CNU ::= { {ID 1 V {'01'H}} | {ID 1 V {'02'H}} | {ID 2 V {'03'H}} }
+
+CI ::= CLASS { &id INTEGER UNIQUE, &Vals IA5String } WITH SYNTAX { ID &id V &Vals }
+SI CI ::= { {ID 1 V {IA5String (SIZE (1..3)) (FROM ("a".."c"))}} | {ID 2 V {"zz"}} }
+CU ::= CLASS { &id INTEGER UNIQUE, &Vals UTF8String } WITH SYNTAX { ID &id V &Vals }
+SU CU ::= { {ID 1 V {"a" | "xy"}} | {ID 2 V {"q"}} }
+CB ::= CLASS { &id INTEGER UNIQUE, &Vals BMPString } WITH SYNTAX { ID &id V &Vals }
+SB CB ::= { {ID 1 V {"a" | "xy"}} | {ID 2 V {"q"}} }
+
+Bits ::= BIT STRING { x(0), y(1), z(2) }
+CBIT ::= CLASS { &id INTEGER UNIQUE, &Vals Bits } WITH SYNTAX { ID &id V &Vals }
+SBit CBIT ::= { {ID 1 V {{x} | {y, z}}} | {ID 2 V {'1'B}} | {ID 3 V {'0000'B}} }
+CPB ::= CLASS { &id INTEGER UNIQUE, &Vals BIT STRING } WITH SYNTAX { ID &id V &Vals }
+SPb CPB ::= { {ID 1 V {'1010'B}} | {ID 2 V {'1'B}} }
+
+CR ::= CLASS { &id INTEGER UNIQUE, &Vals REAL } WITH SYNTAX { ID &id V &Vals }
+SR CR ::= { {ID 1 V {0 | 1}} | {ID 2 V {NOT-A-NUMBER | -0}} }
+
+COID ::= CLASS { &id INTEGER UNIQUE, &Vals OBJECT IDENTIFIER } WITH SYNTAX { ID &id V &Vals }
+SOid COID ::= { {ID 1 V {{1 2 3} | {iso 3}}} | {ID 2 V {{2 100}}} }
+CRO ::= CLASS { &id INTEGER UNIQUE, &Vals RELATIVE-OID } WITH SYNTAX { ID &id V &Vals }
+SRo CRO ::= { {ID 1 V {{1 2} | {3}}} | {ID 2 V {{4}}} }
+CN ::= CLASS { &id INTEGER UNIQUE, &Vals NULL } WITH SYNTAX { ID &id V &Vals }
+SN CN ::= { {ID 1 V {NULL}} }
+En ::= ENUMERATED { a, b, ..., c }
+CE ::= CLASS { &id INTEGER UNIQUE, &Vals En } WITH SYNTAX { ID &id V &Vals }
+SE CE ::= { {ID 1 V {a}} | {ID 2 V {b | c}} | {ID 3 V {a, ...}} }
+
+Sq ::= SEQUENCE { p INTEGER, q BOOLEAN OPTIONAL }
+CS ::= CLASS { &id INTEGER UNIQUE, &Vals Sq } WITH SYNTAX { ID &id V &Vals }
+SS CS ::= { {ID 1 V {{p 1} | {p 2, q TRUE}}} | {ID 2 V {{p 3}}} }
+Ch ::= CHOICE { i INTEGER, b BOOLEAN }
+CC ::= CLASS { &id INTEGER UNIQUE, &Vals Ch } WITH SYNTAX { ID &id V &Vals }
+SC CC ::= { {ID 1 V {i : 1 | b : TRUE}} | {ID 2 V {i : 2}} }
+Lst ::= SEQUENCE OF INTEGER
+CL ::= CLASS { &id INTEGER UNIQUE, &Vals Lst } WITH SYNTAX { ID &id V &Vals }
+SL CL ::= { {ID 1 V {{1, 2} | {}}} | {ID 2 V {{3}}} }
+
+SExt COCT ::= { {ID 1 V {'01'H}} | {ID 2 V {'02'H}}, ... }
+
+Ex OCTET STRING ::= { '03'H, ... }
+CEXT ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+SX CEXT ::= { {ID 1 V {'01'H, ...}} | {ID 2 V {'02'H}} | {ID 3 V {Ex}} }
+CD ::= CLASS { &id INTEGER UNIQUE, &Vals DATE } WITH SYNTAX { ID &id V &Vals }
+SD CD ::= { {ID 1 V {"2020-01-01"}} | {ID 2 V {"2021-01-01"}} }
+-- a value which the check cannot write: its row permits any value
+Tu ::= SEQUENCE { s IA5String }
+CT ::= CLASS { &id INTEGER UNIQUE, &Vals Tu } WITH SYNTAX { ID &id V &Vals }
+ST CT ::= { {ID 1 V {{s {0,7}}}} | {ID 2 V {{s "b"}}} }
+
+A ::= CHOICE {
+  ref SEQUENCE { id COCT.&id ({SRef}), v COCT.&Vals ({SRef}{@.id}) },
+  par SEQUENCE { id COCT.&id ({SPar}), v COCT.&Vals ({SPar}{@.id}) },
+  imp SEQUENCE { id COS.&id ({IS}), v COS.&Vals ({IS}{@.id}) },
+  def SEQUENCE { id CDEF.&id ({SDef}), v CDEF.&Vals ({SDef}{@.id}) },
+  opt SEQUENCE { id COPT.&id ({SOpt}), v COPT.&Vals ({SOpt}{@.id}) },
+  nu  SEQUENCE { id CNU.&id ({SNU}), v CNU.&Vals ({SNU}{@.id}) },
+  ia  SEQUENCE { id CI.&id ({SI}), v CI.&Vals ({SI}{@.id}) },
+  u8  SEQUENCE { id CU.&id ({SU}), v CU.&Vals ({SU}{@.id}) },
+  bmp SEQUENCE { id CB.&id ({SB}), v CB.&Vals ({SB}{@.id}) },
+  bit SEQUENCE { id CBIT.&id ({SBit}), v CBIT.&Vals ({SBit}{@.id}) },
+  pb  SEQUENCE { id CPB.&id ({SPb}), v CPB.&Vals ({SPb}{@.id}) },
+  re  SEQUENCE { id CR.&id ({SR}), v CR.&Vals ({SR}{@.id}) },
+  oid SEQUENCE { id COID.&id ({SOid}), v COID.&Vals ({SOid}{@.id}) },
+  ro  SEQUENCE { id CRO.&id ({SRo}), v CRO.&Vals ({SRo}{@.id}) },
+  nl  SEQUENCE { id CN.&id ({SN}), v CN.&Vals ({SN}{@.id}) },
+  en  SEQUENCE { id CE.&id ({SE}), v CE.&Vals ({SE}{@.id}) },
+  sq  SEQUENCE { id CS.&id ({SS}), v CS.&Vals ({SS}{@.id}) },
+  ch  SEQUENCE { id CC.&id ({SC}), v CC.&Vals ({SC}{@.id}) },
+  ls  SEQUENCE { id CL.&id ({SL}), v CL.&Vals ({SL}{@.id}) },
+  ext SEQUENCE { id COCT.&id ({SExt}), v COCT.&Vals ({SExt}{@.id}) },
+  op  SEQUENCE { id COCT.&id ({SRef}), v COCT.&Vals ({SRef}{@.id}) OPTIONAL },
+  ex2 SEQUENCE { id CEXT.&id ({SX}), v CEXT.&Vals ({SX}{@.id}) },
+  da  SEQUENCE { id CD.&id ({SD}), v CD.&Vals ({SD}{@.id}) },
+  tu  SEQUENCE { id CT.&id ({ST}), v CT.&Vals ({ST}{@.id}) }
+}
+END
+N DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+COS ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+W OCTET STRING ::= { '11'H }
+IS COS ::= { {ID 1 V {W | '12'H}} | {ID 2 V {'13'H}} }
+END

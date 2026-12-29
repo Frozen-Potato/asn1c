@@ -270,8 +270,8 @@ inner_value_ok(arg_t *arg, asn1p_expr_t *comp) {
  * Emit "static int <name>(td, sptr, ctfailcb, app_key)" that checks the
  * constraint `ct` of the value of the type of `comp`. Returns -1 on failure.
  */
-static int
-emit_value_check(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
+int
+asn1c_emit_value_check(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
 		 const char *name) {
 	arg_t tmp_arg = *arg;
 	int idx = inner_counter++;
@@ -516,7 +516,7 @@ emit_leaf(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
 		return emit_wcomps(arg, term, ct);
 	if(ct->type == ACT_CT_SIZE && is_list_type(term->expr_type)) {
 		char *name = new_name();
-		emit_value_check(arg, comp, ct, name);
+		asn1c_emit_value_check(arg, comp, ct, name);
 		return name;
 	}
 	return NULL;
@@ -563,7 +563,7 @@ tree_expr(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
 			return e_dup(upper ? "1" : "0");
 		if(!emit) return e_dup("f");
 		name = new_name();
-		emit_value_check(arg, comp, ct, name);
+		asn1c_emit_value_check(arg, comp, ct, name);
 		snprintf(buf, sizeof(buf), "%s(td, sptr, 0, 0) == 0", name);
 		free(name);
 		return e_dup(buf);
@@ -663,7 +663,7 @@ emit_checks(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
 		/* Not made of inner constraints: only a value check */
 		if(!with_value || !inner_value_ok(arg, comp)) return NULL;
 		r = new_name();
-		emit_value_check(arg, comp, ct, r);
+		asn1c_emit_value_check(arg, comp, ct, r);
 		return r;
 	}
 
@@ -689,7 +689,7 @@ emit_checks(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
 		tmp.elements = rest.leaf;
 		tmp.el_count = rest.count;
 		tmp.el_size = rest.count;
-		emit_value_check(arg, comp, &tmp, vn);
+		asn1c_emit_value_check(arg, comp, &tmp, vn);
 		memmove(names + 1, names, n * sizeof(names[0]));
 		names[0] = vn;
 		n++;
@@ -808,6 +808,9 @@ struct oc {
 	asn1p_expr_t *expr;	/* the component */
 	const char *unchecked;	/* why a part is not checked, for the warning */
 	int checks;		/* the number of OPEN_TYPE_value_is() calls */
+	/* beside a component relation: the type of the row, whose value
+	 * "v" points to; its descriptor is "vtd" */
+	asn1p_expr_t *alt;
 };
 
 static asn1p_expr_t *
@@ -886,6 +889,142 @@ oc_literal(const char *text) {
 	return s;
 }
 
+/* A test of "v", a value of oc->alt, against the constraint `ct` */
+static char *
+oc_alt_check(struct oc *oc, const asn1p_constraint_t *ct) {
+	arg_t tmp = *oc->arg;
+	char check[64];
+
+	tmp.expr = oc->alt;
+	snprintf(check, sizeof(check), "asn_contained_%d", inner_counter++);
+	asn1c_emit_value_check(&tmp, oc->alt,
+		(asn1p_constraint_t *)(uintptr_t)ct, check);
+	return asn1c_strprintf("!%s(vtd, v, 0, 0)", check);
+}
+
+/* TIME and the useful time types, "[UNIVERSAL n] IMPLICIT TIME" (38.4) */
+static int
+oc_is_time(asn1p_expr_type_e t) {
+	return t >= ASN_BASIC_TIME && t <= ASN_BASIC_DURATION;
+}
+
+/* Tagged VisibleString (X.680 46.3, 47.3) */
+static int
+oc_is_clock(asn1p_expr_type_e t) {
+	return t == ASN_BASIC_UTCTime || t == ASN_BASIC_GeneralizedTime;
+}
+
+/* Does `type`, or a type which it is defined from, have a constraint? */
+static int
+oc_constrained(struct oc *oc, asn1p_expr_t *e) {
+	int i;
+
+	for(i = 0; i < 100 && e; i++) {
+		if(e->combined_constraints || e->constraints) return 1;
+		e = e->expr_type == A1TC_REFERENCE && !e->rhs_pspecs
+			? oc_referred(oc->arg, e) : NULL;
+	}
+	return 0;
+}
+
+/*
+ * oc_type() where the type of the value is known: a value of the type of the
+ * row is a value of `type` (and is the value `value`) or not.  Tags and the
+ * constraints of the row do not change what the values are.  "0" where no
+ * value of the row type is one, NULL where every one passes or it cannot be
+ * told (then oc->unchecked says so).
+ */
+static char *
+oc_alt_type(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term,
+	    const asn1p_value_t *value, const asn1p_module_t *writer) {
+	asn1p_expr_t *aterm = term_of(oc->arg, oc->alt);
+	const asn1p_constraint_t *ct = NULL;
+	asn1p_expr_t *e = type;
+	char *a = NULL, *b = NULL, *both;
+	int i;
+
+	if(!aterm || asn1c_is_open_value(oc->arg, aterm)
+	   || aterm->expr_type == ASN_CONSTR_OPEN_TYPE) {
+		oc->unchecked = "the type of a row is an open type";
+		return NULL;
+	}
+	/*
+	 * Tags do not tell values apart: the time types are all TIME, the
+	 * character strings, GeneralizedTime, UTCTime (and ObjectDescriptor,
+	 * X.680 48.3) have their characters in common.
+	 */
+	if(term->expr_type != aterm->expr_type) {
+		asn1p_expr_type_e t = term->expr_type, r = aterm->expr_type;
+
+		/* INSTANCE OF is a SEQUENCE (X.681 C.7) */
+		if((t == A1TC_INSTANCE && (r == ASN_CONSTR_SEQUENCE))
+		   || (r == A1TC_INSTANCE && (t == ASN_CONSTR_SEQUENCE))) {
+			oc->unchecked = "another constructed type";
+			return NULL;
+		}
+		if(!(oc_is_time(t) && oc_is_time(r))
+		   && !(((t & ASN_STRING_MASK) || oc_is_clock(t))
+			&& ((r & ASN_STRING_MASK) || oc_is_clock(r))))
+			return strdup("0");
+		/* which time values or character strings are of the other
+		 * useful type is not checked */
+		if(oc_is_time(t) || oc_is_clock(t) || oc_is_clock(r)) {
+			if(value || oc_constrained(oc, type)
+			   || !(t == ASN_BASIC_TIME
+				|| (oc_is_clock(r) && !oc_is_clock(t))))
+				oc->unchecked = "another time type, or one "
+					"with a constraint";
+			return NULL;
+		}
+	}
+	/* the constraints of the type and of those it is defined from */
+	for(i = 0; i < 100 && e; i++) {
+		const asn1p_constraint_t *c = e->combined_constraints
+			? e->combined_constraints : e->constraints;
+		if(c && !ct) ct = c;
+		if(c && !oc_extensible(c)
+		   && !((term->expr_type & ASN_CONSTR_MASK)
+			|| term->expr_type == ASN_BASIC_ENUMERATED)) {
+			char *one = oc_alt_check(oc, c);
+			both = a ? asn1c_strprintf("%s && %s", a, one) : one;
+			if(a) { free(a); free(one); }
+			a = both;
+		}
+		e = e->expr_type == A1TC_REFERENCE && !e->rhs_pspecs
+			? oc_referred(oc->arg, e) : NULL;
+	}
+	if((term->expr_type & ASN_CONSTR_MASK)
+	   || term->expr_type == ASN_BASIC_ENUMERATED) {
+		/* one definition: its values, whatever their constraints */
+		if(term != aterm || value || (ct && type != term))
+			oc->unchecked = "another constructed or ENUMERATED "
+				"type, or one with a constraint";
+		return NULL;
+	}
+	if(value) {
+		asn1p_constraint_t *one = asn1p_constraint_new(
+			oc->alt->_lineno, oc->alt->module);
+		if(one) {
+			one->type = ACT_EL_VALUE;
+			one->value = asn1p_value_clone(
+				(asn1p_value_t *)(uintptr_t)value);
+			one->module = (asn1p_module_t *)(uintptr_t)writer;
+			b = oc_alt_check(oc, one);
+		}
+	}
+	if(!b) {
+		if(!a) return NULL;
+		both = asn1c_strprintf("(%s)", a);
+		free(a);
+		return both;
+	}
+	if(!a) return b;
+	both = asn1c_strprintf("(%s && %s)", a, b);
+	free(a);
+	free(b);
+	return both;
+}
+
 /*
  * The test of the value against the type `type`, and against the value
  * `value` of it; NULL if every value passes.
@@ -918,6 +1057,7 @@ oc_type(struct oc *oc, asn1p_expr_t *type, const asn1p_value_t *value,
 	}
 	if(asn1c_is_open_value(oc->arg, term))
 		return value ? NULL : oc_expr(oc, term->combined_constraints);
+	if(oc->alt) return oc_alt_type(oc, type, term, value, writer);
 	named = type->expr_type == A1TC_REFERENCE;
 	/* (a tag written here is not in the descriptor of the built-in) */
 	if(!named && ((term->expr_type & ASN_CONSTR_MASK)
@@ -972,7 +1112,7 @@ oc_type(struct oc *oc, asn1p_expr_t *type, const asn1p_value_t *value,
 		}
 		snprintf(check, sizeof(check), "asn_contained_%d",
 			 inner_counter++);
-		emit_value_check(&tmp, type, written, check);
+		asn1c_emit_value_check(&tmp, type, written, check);
 	}
 	r = asn1c_strprintf("OPEN_TYPE_value_is(sptr, &asn_DEF_%s, %s, "
 		"%s, %s%s%s, %d)", name, check, literal ? literal : "0",
@@ -1072,6 +1212,73 @@ oc_warn(arg_t *arg, const asn1p_expr_t *expr, const char *what) {
 	WARNING("%s at line %d: %s", name, expr->_lineno, what);
 }
 
+/* Does the constraint list values of the open type (X.681 14.6)? */
+static int
+oc_has_open_value(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->value && ct->value->type == ATV_OPEN_TYPE) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(oc_has_open_value(ct->elements[i])) return 1;
+	return 0;
+}
+
+/*
+ * The type constraint of an open type beside a component relation (X.680
+ * 51.6.2, X.682 10.7): the row which the id selects gives the type, so what
+ * is a value of the constraint is told from the alternative of the CHOICE.
+ * Writes the functions the test calls and returns the cases of a switch on
+ * the alternative which set "ok"; NULL if nothing is checked.
+ */
+char *
+asn1c_relation_type_cases(arg_t *arg, asn1p_expr_t *expr,
+		const asn1p_ioc_table_t *ioct, size_t column) {
+	abuf *cases = abuf_new();
+	const char *unchecked = NULL;
+	size_t row, prev, alternatives = 0, refused = 0;
+	char *result = NULL;
+
+	if(oc_has_open_value(expr->combined_constraints)) {
+		abuf_free(cases);
+		oc_warn(arg, expr, "the type constraint of an open type with "
+			"a component relation is not checked (X.680 51.6)");
+		return NULL;
+	}
+	for(row = 0; row < ioct->rows; row++) {
+		asn1p_expr_t *type = ioct->row[row]->column[column].value;
+		struct oc oc = { arg, expr, NULL, 0, type };
+		char *test;
+
+		if(!type) continue;
+		for(prev = 0; prev < row; prev++) {
+			asn1p_expr_t *p = ioct->row[prev]->column[column].value;
+			if(p && asn1c_open_type_same(arg->asn, p, type)) break;
+		}
+		if(prev < row) continue;	/* one alternative */
+		alternatives++;
+		test = oc_expr(&oc, expr->combined_constraints);
+		if(oc.unchecked) unchecked = oc.unchecked;
+		if(!test) continue;
+		if(!strcmp(test, "0")) refused++;
+		abuf_printf(cases, "\tcase %zu: ok = %s; break;\n",
+			alternatives, test);
+		free(test);
+	}
+	if(unchecked) {
+		char what[256];
+		snprintf(what, sizeof(what), "a part of the type constraint "
+			 "is not checked (X.680 51.6): %s", unchecked);
+		oc_warn(arg, expr, what);
+	}
+	if(alternatives && refused == alternatives)
+		oc_warn(arg, expr, "no type of the object set is a type of "
+			"the type constraint (X.680 51.6)");
+	if(cases->length) result = strdup(cases->buffer);
+	abuf_free(cases);
+	return result;
+}
+
 /*
  * The test of the type constraint of the open type `expr`, with the functions
  * it calls written to the output: the caller frees it, NULL if nothing is
@@ -1086,13 +1293,7 @@ asn1c_contained_test(arg_t *arg, asn1p_expr_t *expr) {
 	if(!asn1c_has_contained(arg, expr)) return NULL;
 	raw = asn1c_is_open_value_type(arg, expr);
 	if(!raw) {
-		/* beside a component relation (X.682 10.7) */
-		asn1p_expr_t *term = term_of(arg, expr);
-		if(term && (term->expr_type == ASN_TYPE_ANY
-			    || term->expr_type == ASN_CONSTR_OPEN_TYPE))
-			oc_warn(arg, expr, "the type constraint of an open type "
-				"with a component relation is not checked "
-				"(X.680 51.6)");
+		/* beside a component relation: asn1c_relation_type_cases() */
 		return NULL;
 	}
 	test = oc_expr(&oc, expr->combined_constraints);

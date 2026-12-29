@@ -1,0 +1,50 @@
+-- X.680 51.6.2, X.682 10.7: the type constraint of an open type with a
+-- component relation: the value is one of the type also.
+
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+MyInt ::= INTEGER (0..10)
+Small ::= MyInt (2..4)
+Tagged ::= [5] INTEGER
+Sq ::= SEQUENCE { x INTEGER }
+Sq2 ::= SEQUENCE { x INTEGER }
+En ::= ENUMERATED { a, b }
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id T &Type }
+S CL ::= { {ID 1 T INTEGER} | {ID 2 T BOOLEAN} | {ID 3 T MyInt} | {ID 4 T Tagged}
+         | {ID 5 T Sq} | {ID 6 T IA5String} | {ID 7 T OCTET STRING} | {ID 8 T En} }
+E CL ::= { {ID 1 T INTEGER} | {ID 2 T BOOLEAN}, ... }
+N CL ::= { {ID 1 T BOOLEAN} }
+CN ::= CLASS { &id INTEGER, &Type } WITH SYNTAX { ID &id T &Type }
+U CN ::= { {ID 1 T INTEGER} | {ID 1 T BOOLEAN} }
+A ::= CHOICE {
+  plain SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (INTEGER) },
+  range SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (INTEGER (0..5)) },
+  my    SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (MyInt) },
+  small SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (Small) },
+  val   SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (INTEGER : 5) },
+  uni   SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (INTEGER (1) | BOOLEAN) },
+  seq   SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (Sq) },
+  seq2  SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (Sq2) },
+  str   SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (IA5String (SIZE (2))) },
+  en    SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (En) },
+  oct   SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (OCTET STRING (SIZE (1))) },
+  opt   SEQUENCE { id CL.&id ({S}), v CL.&Type ({S}{@.id}) (INTEGER) OPTIONAL },
+  lst   SEQUENCE { id CL.&id ({S}), w SEQUENCE OF CL.&Type ({S}{@id}) (INTEGER) },
+  ext   SEQUENCE { id CL.&id ({E}), v CL.&Type ({E}{@.id}) (INTEGER) },
+  none  SEQUENCE { id CL.&id ({N}), v CL.&Type ({N}{@.id}) (INTEGER) },
+  nu    SEQUENCE { id CN.&id ({U}), v CN.&Type ({U}{@.id}) (INTEGER) }
+}
+	-- X.680 38.4, 46.3, 47.3: the useful types are tagged TIME and
+	-- VisibleString, and tags do not tell values apart
+	UT CL ::= { {ID 1 T DATE} | {ID 2 T TIME} | {ID 3 T INTEGER} }
+	UD CL ::= { {ID 1 T DATE} }
+	UG CL ::= { {ID 1 T GeneralizedTime} | {ID 2 T VisibleString}
+		| {ID 3 T UTCTime} }
+	U1 ::= SEQUENCE { id CL.&id ({UT}), v CL.&Type ({UT}{@id}) (TIME) }
+	U2 ::= SEQUENCE { id CL.&id ({UD}),
+		v CL.&Type ({UD}{@id}) (TIME (SETTINGS "Basic=Date")) }
+	U3 ::= SEQUENCE { id CL.&id ({UG}),
+		v CL.&Type ({UG}{@id}) (VisibleString) }
+	U4 ::= SEQUENCE { id CL.&id ({UT}), v CL.&Type ({UT}{@id}) (DATE) }
+	U5 ::= SEQUENCE { id CL.&id ({UG}), v CL.&Type ({UG}{@id}) (UTCTime) }
+
+END

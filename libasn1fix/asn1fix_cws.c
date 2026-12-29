@@ -4083,6 +4083,10 @@ _cell_fix_constructed(arg_t *arg) {
 	case ASN_CONSTR_SET:
 	case ASN_CONSTR_CHOICE:
 		break;
+	case ASN_CONSTR_SEQUENCE_OF:
+	case ASN_CONSTR_SET_OF:
+		/* the tag of the element (X.680 31.2.7), as in a named type */
+		return asn1f_fix_constr_tag(arg, 0);
 	default:
 		return 0;
 	}

@@ -1551,6 +1551,7 @@ reference_actual(asn1p_expr_t *actual, int lineno) {
 		return NULL;
 	}
 	actual->parent_expr = NULL;
+	actual->_actual = 1;
 	asn1p_module_member_add(module, actual);
 	return ref;
 }
@@ -2085,7 +2086,7 @@ substitute_dummy_class(resolver_arg_t *rarg, asn1p_expr_t *expr) {
 	/* CL means what it means where the actual is written */
 	if(actual->module != expr->module && !copy->reference->via_module) {
 		copy->reference->via_module =
-			strdup(actual->module->ModuleName);
+			strdup(asn1p_module_name_of(actual->module));
 		if(!copy->reference->via_module) {
 			asn1p_expr_free(copy);
 			errno = ENOMEM;

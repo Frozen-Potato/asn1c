@@ -1,0 +1,65 @@
+-- X.682 10.6 c: a value set field with a simple table constraint holds a value
+-- of the set of some object.
+
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Sq ::= SEQUENCE { p INTEGER }
+Ch ::= CHOICE { i INTEGER, b BOOLEAN }
+Lst ::= SEQUENCE OF INTEGER
+Sto ::= SET OF INTEGER
+En ::= ENUMERATED { a, b, c }
+COC ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+SOC COC ::= { {ID 1 V {'01'H|'02'H}} | {ID 2 V {'03'H}} }
+CBS ::= CLASS { &id INTEGER UNIQUE, &Vals BIT STRING } WITH SYNTAX { ID &id V &Vals }
+SBS CBS ::= { {ID 1 V {'1010'B}} | {ID 2 V {'1'B}} }
+COI ::= CLASS { &id INTEGER UNIQUE, &Vals OBJECT IDENTIFIER } WITH SYNTAX { ID &id V &Vals }
+SOI COI ::= { {ID 1 V {{1 2 3}}} | {ID 2 V {{2 100}}} }
+CRO ::= CLASS { &id INTEGER UNIQUE, &Vals RELATIVE-OID } WITH SYNTAX { ID &id V &Vals }
+SRO CRO ::= { {ID 1 V {{1 2}}} | {ID 2 V {{3}}} }
+CNU ::= CLASS { &id INTEGER UNIQUE, &Vals NULL } WITH SYNTAX { ID &id V &Vals }
+SNU CNU ::= { {ID 1 V {NULL}} | {ID 2 V {NULL}} }
+CSQ ::= CLASS { &id INTEGER UNIQUE, &Vals Sq } WITH SYNTAX { ID &id V &Vals }
+SSQ CSQ ::= { {ID 1 V {{p 1}}} | {ID 2 V {{p 2}}} }
+CCH ::= CLASS { &id INTEGER UNIQUE, &Vals Ch } WITH SYNTAX { ID &id V &Vals }
+SCH CCH ::= { {ID 1 V {i : 1}} | {ID 2 V {b : TRUE}} }
+CLS ::= CLASS { &id INTEGER UNIQUE, &Vals Lst } WITH SYNTAX { ID &id V &Vals }
+SLS CLS ::= { {ID 1 V {{1,2}}} | {ID 2 V {{3}}} }
+CSO ::= CLASS { &id INTEGER UNIQUE, &Vals Sto } WITH SYNTAX { ID &id V &Vals }
+SSO CSO ::= { {ID 1 V {{1,2}}} | {ID 2 V {{3}}} }
+CIA ::= CLASS { &id INTEGER UNIQUE, &Vals IA5String } WITH SYNTAX { ID &id V &Vals }
+SIA CIA ::= { {ID 1 V {"a"}} | {ID 2 V {"b"}} }
+CEN ::= CLASS { &id INTEGER UNIQUE, &Vals En } WITH SYNTAX { ID &id V &Vals }
+SEN CEN ::= { {ID 1 V {a}} | {ID 2 V {b}} }
+CBO ::= CLASS { &id INTEGER UNIQUE, &Vals BOOLEAN } WITH SYNTAX { ID &id V &Vals }
+SBO CBO ::= { {ID 1 V {TRUE}} | {ID 2 V {TRUE}} }
+CRE ::= CLASS { &id INTEGER UNIQUE, &Vals REAL } WITH SYNTAX { ID &id V &Vals }
+SRE CRE ::= { {ID 1 V {1}} | {ID 2 V {2}} }
+CIN ::= CLASS { &id INTEGER UNIQUE, &Vals INTEGER } WITH SYNTAX { ID &id V &Vals }
+SIN CIN ::= { {ID 1 V {1}} | {ID 2 V {2}} }
+CDT ::= CLASS { &id INTEGER UNIQUE, &Vals DATE } WITH SYNTAX { ID &id V &Vals }
+SDT CDT ::= { {ID 1 V {"2020-01-01"}} | {ID 2 V {"2021-01-01"}} }
+CE ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+SE CE ::= { {ID 1 V {'01'H}}, ... }
+
+A ::= CHOICE {
+  oc SEQUENCE { v COC.&Vals ({SOC}) },
+  bs SEQUENCE { v CBS.&Vals ({SBS}) },
+  oi SEQUENCE { v COI.&Vals ({SOI}) },
+  ro SEQUENCE { v CRO.&Vals ({SRO}) },
+  nu SEQUENCE { v CNU.&Vals ({SNU}) },
+  sq SEQUENCE { v CSQ.&Vals ({SSQ}) },
+  ch SEQUENCE { v CCH.&Vals ({SCH}) },
+  ls SEQUENCE { v CLS.&Vals ({SLS}) },
+  so SEQUENCE { v CSO.&Vals ({SSO}) },
+  ia SEQUENCE { v CIA.&Vals ({SIA}) },
+  en SEQUENCE { v CEN.&Vals ({SEN}) },
+  bo SEQUENCE { v CBO.&Vals ({SBO}) },
+  re SEQUENCE { v CRE.&Vals ({SRE}) },
+  in SEQUENCE { v CIN.&Vals ({SIN}) },
+  dt SEQUENCE { v CDT.&Vals ({SDT}) },
+  lst SEQUENCE OF COC.&Vals ({SOC}),
+  alt COC.&Vals ({SOC}),
+  opt SEQUENCE { v COC.&Vals ({SOC}) OPTIONAL },
+  set SET { v COC.&Vals ({SOC}) },
+  ext SEQUENCE { v CE.&Vals ({SE}) }
+}
+END

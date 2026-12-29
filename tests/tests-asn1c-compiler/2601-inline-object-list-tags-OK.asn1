@@ -1,0 +1,27 @@
+
+-- OK: Everything is fine
+
+-- isfixed: the tag of the element of a SEQUENCE OF or SET OF which is written
+-- in the type field of an object takes the tagging of the module, as in a
+-- named type (X.680 31.2.7); it was EXPLICIT. Test: check-2601.
+
+ModuleInlineObjectListTags
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2601 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+Ch ::= CHOICE { p INTEGER, q BOOLEAN }
+
+S C ::= {
+	{ 1 SEQUENCE OF [4] INTEGER } |
+	{ 2 SET OF [4] INTEGER } |
+	{ 3 SEQUENCE OF SEQUENCE OF [4] INTEGER } |
+	{ 4 SEQUENCE { a SEQUENCE OF [4] INTEGER } } |
+	{ 5 SEQUENCE OF [4] Ch }
+}
+
+A ::= SEQUENCE { id C.&id({S}), v C.&T({S}{@id}) }
+
+END

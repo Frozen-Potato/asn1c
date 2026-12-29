@@ -1,0 +1,17 @@
+TableValueSets2590 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- value set fields of other types than INTEGER in table constraints
+-- (X.682 10.6 c, 10.19, 10.20)
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+S CL ::= { {ID 1 V {'01'H | '02'H}} | {ID 2 V {'03'H}} }
+
+Rel ::= SEQUENCE { id CL.&id ({S}), v CL.&Vals ({S}{@id}) }
+Simple ::= SEQUENCE { v CL.&Vals ({S}) }
+
+CK ::= CLASS { &Keys OCTET STRING, &val INTEGER } WITH SYNTAX { K &Keys V &val }
+K CK ::= { {K {'01'H} V 5} | {K {'02'H} V 6} }
+
+Keyed ::= SEQUENCE { k CK.&Keys ({K}), v CK.&val ({K}{@k}) }
+
+END

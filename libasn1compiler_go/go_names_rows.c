@@ -355,6 +355,17 @@ go_module_pkg_name(const char *module_name) {
     return out;
 }
 
+/* The name by which another package refers to that of a module.  The package
+ * of a module named Rt is "rt", as that of the runtime is: it is imported as
+ * "rt_" (no other package is named so).  malloc'd. */
+char *
+go_module_qualifier(const char *module_name) {
+    char *pkg = go_module_pkg_name(module_name);
+    if(strcmp(pkg, "rt") != 0) return pkg;
+    free(pkg);
+    return strdup("rt_");
+}
+
 void *
 go_xrealloc(void *p, size_t n) {
     void *r = realloc(p, n);

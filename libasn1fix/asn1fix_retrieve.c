@@ -205,6 +205,11 @@ asn1f_lookup_module(arg_t *arg, const char *module_name, const asn1p_oid_t *oid)
 		}
 	}
 
+	/* A module's own name means itself, though another one has it too */
+	if(!oid && arg->mod && arg->mod->OutputName
+	   && !strcmp(module_name, asn1p_module_written_name(arg->mod)))
+		return arg->mod;
+
 	/*
 	 * Perform lookup using OID or module_name.
 	 */
@@ -224,7 +229,11 @@ asn1f_lookup_module(arg_t *arg, const char *module_name, const asn1p_oid_t *oid)
 			}
 		}
 	
-		if(strcmp(module_name, mod->ModuleName) == 0)
+		/* (its name in generated code: see asn1p_ref_t.via_module) */
+		if(strcmp(module_name, mod->ModuleName) == 0
+		   || strcmp(module_name, asn1p_module_written_name(mod)) == 0
+		   || (mod->OutputName
+		       && strcmp(module_name, mod->OutputName) == 0))
 			return mod;
 	}
 
@@ -232,6 +241,36 @@ asn1f_lookup_module(arg_t *arg, const char *module_name, const asn1p_oid_t *oid)
 
 	errno = ENOENT;
 	return NULL;
+}
+
+/*
+ * Is "name.symbol", written in the module of arg, the symbol of either of two
+ * modules?  Both have that name, and no IMPORTS gives it with an OID.
+ */
+static int
+ambiguous_external(arg_t *arg, const char *name, const char *symbol) {
+	asn1p_module_t *mod;
+	asn1p_xports_t *xp;
+	int found = 0;
+
+	if(!strcmp(name, asn1p_module_written_name(arg->mod))) return 0;
+	TQ_FOR(xp, &(arg->mod->imports), xp_next) {
+		if(xp->identifier.oid && !strcmp(name, xp->fromModuleName))
+			return 0;
+	}
+	TQ_FOR(mod, &(arg->asn->modules), mod_next) {
+		asn1p_expr_t *e;
+		if(!mod->OutputName
+		   || strcmp(name, asn1p_module_written_name(mod)))
+			continue;
+		TQ_FOR(e, &(mod->members), next) {
+			if(!strcmp(e->Identifier, symbol)) {
+				found++;
+				break;
+			}
+		}
+	}
+	return found > 1;
 }
 
 static asn1p_expr_t *
@@ -353,6 +392,14 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
                 "Module \"%s\" "
                 "mentioned at line %d is not found",
                 modulename, ref->_lineno);
+            return NULL;
+        }
+        if(ambiguous_external(arg, modulename, identifier)) {
+            FATAL("\"%s.%s\" at line %d is ambiguous: two modules are "
+                  "named %s and define it; import it with the OBJECT "
+                  "IDENTIFIER of one (X.680 13.10)",
+                  modulename, identifier, ref->_lineno, modulename);
+            errno = ETOOMANYREFS;
             return NULL;
         }
 

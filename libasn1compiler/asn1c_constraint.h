@@ -17,6 +17,9 @@ int asn1c_constraint_has_single_value(const asn1p_constraint_t *ct);
 /* The type constraint of an open type (X.680 51.6), asn1c_inner.c */
 int asn1c_has_contained(arg_t *arg, asn1p_expr_t *expr);
 char *asn1c_contained_test(arg_t *arg, asn1p_expr_t *expr);
+/* The type constraint of an open type beside a component relation */
+char *asn1c_relation_type_cases(arg_t *arg, asn1p_expr_t *expr,
+			const asn1p_ioc_table_t *ioct, size_t column);
 /* Make the test, or none (NULL), in the next emitted function */
 void asn1c_constraint_contained(const char *test);
 /* List the single values of a type for random filling */
@@ -38,6 +41,16 @@ const char *asn1c_inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base);
  * emits them for a type with no constraint of its own (Alias ::= Parent).
  */
 const char *asn1c_inner_name(arg_t *arg, const asn1p_expr_t *expr);
+/* The values of ct as C literals of their XER documents */
+void asn1c_single_value_literals(arg_t *arg, asn1p_expr_t *memb,
+			const asn1p_constraint_t *ct, char ***list,
+			size_t *count);
+
+/* "static int name(td, sptr, ctfailcb, app_key)": the constraint ct on a
+ * value of the type of comp */
+int asn1c_emit_value_check(arg_t *arg, asn1p_expr_t *comp,
+			   asn1p_constraint_t *ct, const char *name);
+
 const char *asn1c_inner_emit_fill(arg_t *arg, asn1p_expr_t *expr);
 
 /*

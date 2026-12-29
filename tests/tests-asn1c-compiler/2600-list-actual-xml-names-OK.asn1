@@ -1,0 +1,38 @@
+
+-- OK: Everything is fine
+
+-- isfixed: the elements of a list whose element is a dummy with a tagged
+-- actual have the XML name of the type written there (X.680 26.10, 26.10.1),
+-- not a name made by the compiler. Test: check-2600.
+
+ModuleListActualXmlNames
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2600 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+L{T} ::= SEQUENCE OF T
+S{T} ::= SET OF T
+Again{T} ::= L{T}
+
+Foo ::= INTEGER
+Sel ::= CHOICE { a BOOLEAN, b INTEGER }
+
+QInt ::= L{[4] INTEGER}
+QTwo ::= S{[4] [5] INTEGER (0..9)}
+QRef ::= Again{[4] Foo}
+QSel ::= L{[4] b < Sel}
+QNul ::= L{[1] NULL}
+QOct ::= L{[1] OCTET STRING}
+QSeq ::= L{[1] SEQUENCE { a INTEGER }}
+QOf  ::= L{[1] SEQUENCE OF INTEGER}
+QNest ::= SEQUENCE OF L{[4] INTEGER}
+
+-- an open type is named so too when a parameterized object takes its type
+-- from the actual (X.680 14.2, X.681 14.9.1)
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+pt{T, INTEGER:k} CL ::= { ID k T T }
+Objs CL ::= { pt{SEQUENCE { a BOOLEAN }, 1} | pt{Foo, 2} }
+QOpen ::= SEQUENCE { id CL.&id ({Objs}), t CL.&T ({Objs}{@id}) }
+
+END

@@ -400,6 +400,9 @@ typedef struct asn1p_expr_s {
 	 * Some tags used by the compiler.
 	 */
 	int _anonymous_type;	/* This type is unnamed */
+	/* The type written as an actual parameter, under a name of the
+	 * compiler ("Actual-n", "TaggedActual-n") */
+	int _actual;
 	int _type_unique_index;	/* A per top-level-type unique index */
 	int _type_referenced;	/* This type is referenced from another place */
 	/* Set by the generator before it emits a member table */
@@ -455,8 +458,10 @@ int asn1p_tag_equal(const struct asn1p_type_tag_s *a,
 #define MODULE_NAME_OF(expr) \
 		((!expr) ? "" : \
 			(!(expr->_mark & TM_NAMECLASH) ? "" : \
-				(expr->name_module ? expr->name_module->ModuleName : \
-				 !expr->module ? "" : expr->module->ModuleName))), \
+				(expr->name_module \
+					? asn1p_module_name_of(expr->name_module) : \
+				 !expr->module ? "" \
+					: asn1p_module_name_of(expr->module)))), \
 		((!expr) ? "" : \
 			(!(expr->_mark & TM_NAMECLASH) ? "" : "_"))
 

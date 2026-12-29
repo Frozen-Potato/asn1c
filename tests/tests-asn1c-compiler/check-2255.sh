@@ -16,7 +16,7 @@ trap 'rm -rf "$tmp"' EXIT
 fail=0
 
 {
-	sed '/^END/d' "$src"
+	sed '/^END/d' "$src" || exit 99
 	cat <<'EOT'
 	W1 ::= SEQUENCE { s I DEFAULT { id 1, v BOOLEAN : TRUE } }
 	W2 ::= SEQUENCE { s I DEFAULT { id 9, v INTEGER : 1 } }

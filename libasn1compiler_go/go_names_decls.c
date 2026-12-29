@@ -201,7 +201,7 @@ qualify_foreign_const_types(struct name_bag *b, const char *module) {
             }
         }
         if(!tmod || tmod == module) continue;
-        char *q = go_module_pkg_name(tmod);
+        char *q = go_module_qualifier(tmod);
         q = go_str_append(q, ".");
         q = go_str_append(q, c->goType);
         free(c->goType);
@@ -384,7 +384,12 @@ go_emit_module_imports(FILE *out, const char *module) {
     }
     if(fputs("\nimport (\n", out) >= 0) {
         for(int j = 0; j < n_paths && rc == 0; j++) {
-            if(!paths[j] || fprintf(out, "\t\"%s\"\n", paths[j]) < 0)
+            /* the package of a module Rt: see go_module_qualifier() */
+            size_t len = paths[j] ? strlen(paths[j]) : 0;
+            int alias = len >= 4 && !strcmp(paths[j] + len - 4, "/rt_");
+            if(alias) paths[j][len - 1] = '\0';
+            if(!paths[j] || fprintf(out, "\t%s\"%s\"\n",
+                                    alias ? "rt_ " : "", paths[j]) < 0)
                 rc = -1;
         }
         if(rc == 0 && fputs(")\n", out) < 0) rc = -1;

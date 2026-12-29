@@ -18,7 +18,7 @@ O ::= TIME (SETTINGS "Basic=Time Time=HMS Local-or-UTC=L")
 B ::= TIME (SETTINGS "Basic=Date-Time Date=YMD Year=Basic Time=HMS Local-or-UTC=L")'
 
 compile() {
-    printf 'M DEFINITIONS AUTOMATIC TAGS ::= BEGIN\n%s\n%s\nEND\n' "$1" "$2" > m.asn1
+    printf 'M DEFINITIONS AUTOMATIC TAGS ::= BEGIN\n%s\n%s\nEND\n' "$1" "$2" > m.asn1 || exit 99
     "$asn1c" -S "$skel" -EF m.asn1 >out 2>err
 }
 

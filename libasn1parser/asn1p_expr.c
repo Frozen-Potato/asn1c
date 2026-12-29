@@ -260,6 +260,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLCOPY(name_module);
 	CLCOPY(defaults_of);
 	CLCOPY(_type_unique_index);
+	CLCOPY(_actual);
 	CLCOPY(ext_version);
 	CLCOPY(choice_group);
 	CLCOPY(value_field);

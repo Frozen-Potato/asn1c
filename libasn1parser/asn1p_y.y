@@ -3350,6 +3350,22 @@ Marker:
 		$$.flags = EM_DEFAULT;
 		$$.default_value = $2;
 	}
+	/*
+	 * Type ":" Value, the value of an open type (X.681 14.6): read so
+	 * that the fixer can say it is not supported as a DEFAULT.
+	 */
+	| TOK_DEFAULT DefinedUntaggedType ':' TypedValue {
+		memset(&$$, 0, sizeof($$));
+		$$.flags = EM_DEFAULT;
+		$$.default_value = open_type_value($2, $4);
+		checkmem($$.default_value);
+	}
+	| TOK_DEFAULT OpenTypeValueType ':' TypedValue {
+		memset(&$$, 0, sizeof($$));
+		$$.flags = EM_DEFAULT;
+		$$.default_value = open_type_value($2, $4);
+		checkmem($$.default_value);
+	}
 	;
 
 IdentifierList:

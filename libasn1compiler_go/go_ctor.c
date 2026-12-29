@@ -390,7 +390,7 @@ go_ctor_qualify(const char *name, const char *sk_module, int *qualified) {
     if(qualified) *qualified = 0;
     if(!nmod || strcmp(nmod, sk_module) == 0)
         return strdup("");
-    char *pkg = go_ctor_pkg_of(nmod);
+    char *pkg = go_module_qualifier(nmod);
     if(!pkg || !*pkg) { free(pkg); return strdup(""); }
     if(qualified) *qualified = 1;
     char *r = cfmt2("%s.", pkg);
@@ -608,7 +608,7 @@ go_ctor_emit(const char *go_outdir) {
                 }
             } else {
                 if(id_mod && strcmp(id_mod, sk_module) != 0)
-                    ipkg = go_ctor_pkg_of(id_mod);
+                    ipkg = go_module_qualifier(id_mod);
                 size_t n1 = (ipkg ? strlen(ipkg) + 1 : 0) + strlen(idc) + 1;
                 id_ref = malloc(n1);
                 if(id_ref) {
@@ -617,7 +617,7 @@ go_ctor_emit(const char *go_outdir) {
                 }
             }
             if(crit_mod && critc && strcmp(crit_mod, sk_module) != 0)
-                cpkg = go_ctor_pkg_of(crit_mod);
+                cpkg = go_module_qualifier(crit_mod);
             if(critc) {
                 size_t n2 = (cpkg ? strlen(cpkg) + 1 : 0) + strlen(critc) + 1;
                 crit_ref = malloc(n2);
@@ -638,7 +638,7 @@ go_ctor_emit(const char *go_outdir) {
         }
         if(row->id_type) {
             char *pkg = strcmp(row->id_type_module, sk_module)
-                ? go_ctor_pkg_of(row->id_type_module) : NULL;
+                ? go_module_qualifier(row->id_type_module) : NULL;
             char *conv = cfmt2("%s%s%s(%s)", pkg ? pkg : "", pkg ? "." : "",
                                row->id_type, id_ref);
             free(pkg);
@@ -839,8 +839,11 @@ go_ctor_emit(const char *go_outdir) {
                     CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out;
                 }
                 for(int q = 0; q < n_imps; q++) {
-                    if(fprintf(f, "\t\"%s/%s\"\n",
-                               mpath ? mpath : "", imps[q]) < 0) {
+                    /* "rt_": the package of a module Rt */
+                    int alias = !strcmp(imps[q], "rt_");
+                    if(fprintf(f, "\t%s\"%s/%s\"\n", alias ? "rt_ " : "",
+                               mpath ? mpath : "",
+                               alias ? "rt" : imps[q]) < 0) {
                         for(int q2 = q; q2 < n_imps; q2++) free(imps[q2]);
                         free(imps);
                         CTOR_WERR(); fclose(f); free(fpath); free(pkg); rc = -1; goto out;

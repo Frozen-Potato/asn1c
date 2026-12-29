@@ -174,4 +174,12 @@ int asn1c_compiled_output(arg_t *arg, const char *file, int lineno,
         OUT("%s%s", (iv >= 0) ? " " : "", asn1p_c_literal(iv));  \
     } while(0)
 
+/*
+ * The end of the current output stream; asn1c_drop_repeated_output() removes
+ * what was written after it if the same text is in the stream already (a
+ * static function or table can be asked for twice).
+ */
+out_chunk_t **asn1c_output_mark(struct arg_s *arg);
+void asn1c_drop_repeated_output(struct arg_s *arg, out_chunk_t **mark);
+
 #endif	/* ASN1_COMPILED_OUTPUT_H */

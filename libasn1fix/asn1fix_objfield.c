@@ -773,6 +773,7 @@ struct sov {
 	asn1p_expr_t *set;	/* an object set */
 	int at;			/* the first "&field" component */
 	int may_be_empty;	/* no object need have the field */
+	int table;		/* for a table constraint: checked by row */
 };
 
 /*
@@ -1260,7 +1261,7 @@ collect_values(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref,
 				return -1;
 		}
 	}
-	if(!v->extensible && !checked_type(etype))
+	if(!v->extensible && !checked_type(etype) && !src->table)
 		WARNING("%s at line %d in %s: the generated code does not "
 			"check single values of this type, so also not these",
 			asn1f_printable_reference(ref), arg->expr->_lineno,
@@ -1713,6 +1714,7 @@ value_set_member(arg_t *arg, asn1p_expr_t *expr) {
 			continue;
 		}
 		src.may_be_empty = 1;
+		src.table = 1;
 		if(collect_values(arg, ref->module ? ref->module : arg->mod,
 				ref, &src, &values))
 			return -1;
@@ -1939,7 +1941,15 @@ asn1f_row_value_set(asn1p_t *asn, asn1p_expr_t *set,
 	v.cls = cell->field->parent_expr;
 	etype = field_type(&arg, v.cls, v.field);
 	v.list = asn1p_constraint_new(set->_lineno, set->module);
-	if(!v.list || !checked_type(etype)) {
+	/* the types which the check of a row is generated for */
+	if(!v.list || (!checked_type(etype)
+	    && etype != ASN_BASIC_OCTET_STRING
+	    && etype != ASN_BASIC_BIT_STRING
+	    && etype != ASN_BASIC_OBJECT_IDENTIFIER
+	    && etype != ASN_BASIC_RELATIVE_OID
+	    && etype != ASN_BASIC_NULL
+	    && asn1f_time_kind(etype) < 0
+	    && !(etype & ASN_CONSTR_MASK))) {
 		*any = 1;
 		return NULL;
 	}

@@ -1,4 +1,5 @@
-
+-- SW: two modules of one name with different OBJECT IDENTIFIERs may define
+-- types of one name (X.680 13.10, NOTE)
 -- SE: Semantic error
 
 -- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)

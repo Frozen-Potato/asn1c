@@ -84,7 +84,7 @@ go_foreign_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
        || elem->expr_type == ASN_CONSTR_CHOICE
        || elem->expr_type == ASN_BASIC_ENUMERATED) {
         char *suffix = name ? go_member_go(elem) : go_own("Member");
-        char *q = go_module_pkg_name(owner->module->ModuleName);
+        char *q = go_module_qualifier(owner->module->ModuleName);
         char *ogo = go_type_go(owner);
         q = go_str_append(q, ".");
         q = go_str_append(q, ogo);
@@ -99,7 +99,7 @@ go_foreign_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
     const char *under = go_types_leaf_underlying(lk);
     if(under && strcmp(under, "BitString") == 0) {
         /* every package has its own BitString: that of the owner */
-        char *q = go_module_pkg_name(owner->module->ModuleName);
+        char *q = go_module_qualifier(owner->module->ModuleName);
         *go_elem = go_str_append(q, ".BitString");
     } else {
         *go_elem = go_own(under ? under : "");

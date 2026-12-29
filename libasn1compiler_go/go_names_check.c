@@ -42,7 +42,7 @@ qualify_type(struct name_bag *b, const char *module, const char *go_name) {
         if(t->kind == GK_TYPE || t->kind == GK_SPEC_KEY) tmod = t->module;
     }
     if(local || !tmod || tmod == module) return go_own(go_name);
-    char *q = go_module_pkg_name(tmod);
+    char *q = go_module_qualifier(tmod);
     q = go_str_append(q, ".");
     q = go_str_append(q, go_name);
     return q;
@@ -223,7 +223,7 @@ go_check_import_cycles(struct name_bag *b) {
     g.pkg = calloc((size_t)n, sizeof(char *));
     g.adj = calloc((size_t)n * (size_t)n, 1);
     if(!g.pkg || !g.adj) { free(g.pkg); free(g.adj); free(mods); return 0; }
-    for(int i = 0; i < n; i++) g.pkg[i] = go_module_pkg_name(mods[i]);
+    for(int i = 0; i < n; i++) g.pkg[i] = go_module_qualifier(mods[i]);
 
     /* types.go edges */
     int retval = 0;
@@ -427,7 +427,7 @@ go_mark_ctors(struct name_bag *b) {
             k = ctor_key(r->module, r->goName, NULL);
             gsmulti_add(&by_mod, k, i);
             free(k);
-            char *pkg = go_module_pkg_name(r->module);
+            char *pkg = go_module_qualifier(r->module);
             k = ctor_key(pkg, r->goName, NULL);
             gsmulti_add(&by_pkg, k, i);
             free(k);
@@ -865,7 +865,7 @@ static int
 sa_reaches(const struct name_bag *b, const char *from, const char *to) {
     const char **seen = malloc(((size_t)b->n_rows + 1) * sizeof *seen);
     int n = 0, found = 0;
-    char *topkg = go_module_pkg_name(to);
+    char *topkg = go_module_qualifier(to);
     size_t len = strlen(topkg);
     if(!seen) abort();
     seen[n++] = from;
@@ -889,7 +889,7 @@ sa_reaches(const struct name_bag *b, const char *from, const char *to) {
                     for(s = 0; s < n && !known; s++)
                         known = !strcmp(seen[s], m);
                     if(known) continue;
-                    char *pkg = go_module_pkg_name(m);
+                    char *pkg = go_module_qualifier(m);
                     if(strlen(pkg) == (size_t)(dot - p)
                        && !strncmp(p, pkg, (size_t)(dot - p)))
                         seen[n++] = m;
@@ -942,7 +942,7 @@ go_spec_alias_add(struct name_bag *b) {
         char *under;
         if(strcmp(t->module, a->module)) {
             if(sa_reaches(b, t->module, a->module)) continue;
-            under = go_module_pkg_name(t->module);
+            under = go_module_qualifier(t->module);
             under = go_str_append(under, ".");
             under = go_str_append(under, t->goName);
         } else {
@@ -1237,7 +1237,7 @@ go_home_analyze(struct name_bag *b) {
     if(!h.pkg || !h.home || !h.scc || !h.sccsz || !h.adj || !order || !cand) {
         rc = -1; goto out;
     }
-    for(int i = 0; i < h.nm; i++) h.pkg[i] = go_module_pkg_name(h.mod[i]);
+    for(int i = 0; i < h.nm; i++) h.pkg[i] = go_module_qualifier(h.mod[i]);
     h.ni = b->n_insts;
     for(int k = 0; k < h.ni; k++) {
         h.home[k] = hx_mod_index(&h, b->insts[k].tmod);

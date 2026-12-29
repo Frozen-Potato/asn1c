@@ -1,0 +1,23 @@
+-- X.682 10.19 b: a component typed by a value set field selects the objects
+-- whose sets hold its value.
+
+M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &Keys OCTET STRING, &val INTEGER, &Type } WITH SYNTAX { K &Keys V &val T &Type }
+S CL ::= { {K {'01'H|'02'H} V 5 T INTEGER} | {K {'02'H|'03'H} V 6 T BOOLEAN} }
+CS ::= CLASS { &Keys IA5String, &Vals OCTET STRING } WITH SYNTAX { K &Keys V &Vals }
+T CS ::= { {K {IA5String (SIZE (1)) (FROM ("a".."c"))} V {'01'H}} | {K {"x"|"yy"} V {'02'H}} }
+CB ::= CLASS { &Keys BIT STRING, &val INTEGER } WITH SYNTAX { K &Keys V &val }
+U CB ::= { {K {'10'B} V 1} | {K {'11'B} V 2} }
+CE ::= CLASS { &Keys BOOLEAN, &Type } WITH SYNTAX { K &Keys T &Type }
+E CE ::= { {K {TRUE} T INTEGER} | {K {FALSE} T BOOLEAN} }
+CX ::= CLASS { &Keys OCTET STRING, &val INTEGER } WITH SYNTAX { K &Keys V &val }
+X CX ::= { {K {'01'H, ...} V 1} | {K {'02'H} V 2} }
+A ::= CHOICE {
+  v SEQUENCE { k CL.&Keys ({S}), v CL.&val ({S}{@.k}) },
+  tt SEQUENCE { k CL.&Keys ({S}), t CL.&Type ({S}{@.k}) },
+  s SEQUENCE { k CS.&Keys ({T}), v CS.&Vals ({T}{@.k}) },
+  b SEQUENCE { k CB.&Keys ({U}), v CB.&val ({U}{@.k}) },
+  e SEQUENCE { k CE.&Keys ({E}), u CE.&Type ({E}{@.k}) },
+  x SEQUENCE { k CX.&Keys ({X}), v CX.&val ({X}{@.k}) }
+}
+END

@@ -25,6 +25,7 @@ const char *go_names_row_leaf_underlying(int i);
 
 /* module pkg dir (malloc'd) + import-path head, for go_ctor.c */
 char *go_ctor_pkg_of(const char *module);
+char *go_module_qualifier(const char *module_name);
 const char *go_ctor_module_path(void);
 
 #endif /* GO_ROWS_H */

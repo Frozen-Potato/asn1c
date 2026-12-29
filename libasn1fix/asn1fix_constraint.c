@@ -918,6 +918,102 @@ same_operand(const asn1p_constraint_t *a, const asn1p_constraint_t *b) {
 	return 1;
 }
 
+/* A value or range written in the constraint itself, not by a name */
+static int
+plain_leaf(const asn1p_constraint_t *ct) {
+	const asn1p_value_t *v[3] = { ct->value, ct->range_start,
+				      ct->range_stop };
+	int i;
+
+	if((ct->type != ACT_EL_VALUE && ct->type != ACT_EL_RANGE
+	    && ct->type != ACT_EL_LLRANGE && ct->type != ACT_EL_RLRANGE
+	    && ct->type != ACT_EL_ULRANGE) || ct->el_count)
+		return 0;
+	for(i = 0; i < 3; i++)
+		if(v[i] && v[i]->type != ATV_INTEGER && v[i]->type != ATV_REAL
+		   && v[i]->type != ATV_STRING && v[i]->type != ATV_TRUE
+		   && v[i]->type != ATV_FALSE && v[i]->type != ATV_MIN
+		   && v[i]->type != ATV_MAX)
+			return 0;
+	return 1;
+}
+
+/*
+ * The values and ranges of a union, through unions and contained subtypes,
+ * each once.  -1 where there is something else in it.
+ */
+static int
+union_leaves(asn1p_constraint_t *ct, asn1p_constraint_t ***list,
+	     size_t *count) {
+	size_t i;
+
+	if(ct->presence != ACPRES_DEFAULT || ct->_exception || ct->_table_values)
+		return -1;
+	if(ct->type == ACT_CA_UNI
+	   || (ct->type == ACT_CA_SET && ct->el_count == 1)) {
+		for(i = 0; i < ct->el_count; i++)
+			if(union_leaves(ct->elements[i], list, count))
+				return -1;
+		return 0;
+	}
+	if(!plain_leaf(ct)) return -1;
+	for(i = 0; i < *count; i++)
+		if(same_operand((*list)[i], ct)) return 0;
+	if(!(*count & (*count + 1))) {	/* room for 2^n - 1 */
+		asn1p_constraint_t **l =
+			realloc(*list, (2 * *count + 1)
+					    * sizeof(*l));
+		if(!l) return -1;
+		*list = l;
+	}
+	(*list)[(*count)++] = ct;
+	return 0;
+}
+
+static size_t
+constraint_nodes(const asn1p_constraint_t *ct) {
+	size_t n = 1;
+	unsigned i;
+
+	for(i = 0; i < ct->el_count; i++)
+		n += constraint_nodes(ct->elements[i]);
+	return n;
+}
+
+/*
+ * A large union of values and ranges is made a flat one.  Without this a
+ * chain which reaches each link by two names with different values doubles
+ * the work with each link.  Small ones stay as they are written.
+ */
+static void
+flatten_union(asn1p_constraint_t *ct) {
+	asn1p_constraint_t **list = NULL, **copies;
+	size_t count = 0, i;
+
+	if(ct->type != ACT_CA_UNI || constraint_nodes(ct) <= 64) return;
+	if(union_leaves(ct, &list, &count) || !count) {
+		free(list);
+		return;
+	}
+	copies = calloc(count, sizeof(*copies));
+	for(i = 0; copies && i < count; i++) {
+		copies[i] = asn1p_constraint_clone(list[i]);
+		if(!copies[i]) break;
+	}
+	free(list);
+	if(!copies || i < count) {
+		while(copies && i > 0) asn1p_constraint_free(copies[--i]);
+		free(copies);
+		return;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		asn1p_constraint_free(ct->elements[i]);
+	free(ct->elements);
+	ct->elements = copies;
+	ct->el_count = count;
+	ct->el_size = count;
+}
+
 /*
  * "T | U" is T where T and U have the same values.  Only in the combined
  * constraints, so that -E prints both names.  Without this a chain which
@@ -945,6 +1041,7 @@ drop_same_values(asn1p_constraint_t *ct) {
 				(--ct->el_count - j) * sizeof(ct->elements[0]));
 		}
 	}
+	flatten_union(ct);
 }
 
 int

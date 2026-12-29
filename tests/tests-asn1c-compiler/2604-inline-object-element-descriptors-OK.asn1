@@ -1,0 +1,26 @@
+
+-- OK: Everything is fine
+
+-- isfixed: list elements written in objects which have descriptors of their
+-- own, here by their tags, are named apart; the C did not compile
+-- ("redefinition of asn_DEF_Member_0"). Test: check-2604.
+
+ModuleInlineObjectElements
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2604 }
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+
+S C ::= {
+	{ 1 SEQUENCE OF CHOICE { x INTEGER } } |
+	{ 2 SEQUENCE OF [4] [5] INTEGER } |
+	{ 3 SET OF [4] [5] IA5String } |
+	{ 4 SEQUENCE OF [6] [7] BOOLEAN } |
+	{ 5 SEQUENCE OF [4] [5] INTEGER (0..3) }
+}
+
+A ::= SEQUENCE { id [0] C.&id({S}), v [1] C.&T({S}{@id}) }
+
+END
