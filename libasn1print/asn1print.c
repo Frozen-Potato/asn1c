@@ -430,16 +430,21 @@ automatic_tag_of_empty_root(const asn1p_expr_t *tc) {
 
 static int
 asn1print_tag(const asn1p_expr_t *tc, enum asn1print_flags flags) {
-	const struct asn1p_type_tag_s *tag = &tc->tag;
+	int n;
 
 	(void)flags;	/* Unused argument */
 
-	if(tc->module && (tc->module->module_flags & MSF_JER_INSTRUCTIONS)) {
-        const char *text = asn1p_tag2string(tag, 0);
-        safe_printf("[TAG:%s", text + 1);
-    } else {
-        safe_printf("%s", asn1p_tag2string(tag, 0));
-    }
+	for(n = 0; n <= tc->tag.inner_count; n++) {
+		struct asn1p_type_tag_s tag = asn1p_tag_nth(&tc->tag, n);
+		const char *text = asn1p_tag2string(&tag, 0);
+
+		if(n) safe_printf(" ");
+		if(tc->module
+		   && (tc->module->module_flags & MSF_JER_INSTRUCTIONS))
+			safe_printf("[TAG:%s", text + 1);
+		else
+			safe_printf("%s", text);
+	}
 
 	return 0;
 }
@@ -621,6 +626,10 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 	case ATV_CONTAINING:
 		safe_printf("CONTAINING ");
 		return asn1print_value(val->value.v_value, flags);
+	case ATV_OPEN_TYPE:
+		asn1print_value(val->value.open_type.type, flags);
+		safe_printf(" : ");
+		return asn1print_value(val->value.open_type.value, flags);
 	}
 
 	assert(val->type || !"Unknown");

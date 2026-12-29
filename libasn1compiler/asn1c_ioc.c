@@ -329,7 +329,17 @@ type_same_tag(const asn1p_expr_t *a, const asn1p_expr_t *b) {
                  || (b->tag.tag_mode == TM_DEFAULT
                      && !(asn1p_expr_module_flags(b, b->module)
                           & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)));
-    return explicit_a == explicit_b;
+    if(a->tag.inner_count != b->tag.inner_count) return 0;
+    if(!a->tag.inner_count) return explicit_a == explicit_b;
+    /* The tags outside are EXPLICIT: compare those inside */
+    for(int n = 1; n <= a->tag.inner_count; n++) {
+        struct asn1p_type_tag_s x = asn1p_tag_nth(&a->tag, n);
+        struct asn1p_type_tag_s y = asn1p_tag_nth(&b->tag, n);
+        if(x.tag_class != y.tag_class || x.tag_value != y.tag_value
+           || x.tag_mode != y.tag_mode)
+            return 0;
+    }
+    return 1;
 }
 
 /* What AUTOMATIC TAGS and EXTENSIBILITY IMPLIED add to the text of a type */

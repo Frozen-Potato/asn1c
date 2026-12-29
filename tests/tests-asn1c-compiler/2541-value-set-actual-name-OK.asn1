@@ -1,0 +1,29 @@
+
+-- OK: Everything is fine
+
+-- isdone: a named value set or type as the actual parameter of a value set
+-- isdone: dummy, when the name is a C type of its own (X.683 9.5)
+
+ModuleTestValueSetActualName
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2541 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	E ::= ENUMERATED { a, b, c }
+
+	-- a value set which is also used as a type
+	V INTEGER ::= { 1 | 5 }
+	-- a type
+	W ::= INTEGER (2 | 6)
+	Ve E ::= { a | b }
+
+	P{INTEGER:S} ::= SEQUENCE { a INTEGER (S) }
+	Q{E:S} ::= SEQUENCE { a E (S) }
+
+	R ::= P{V}
+	R2 ::= P{W}
+	R3 ::= Q{Ve}
+	All ::= SEQUENCE { x V, y P{V}, z P{W}, w Q{Ve}, u Ve }
+
+END

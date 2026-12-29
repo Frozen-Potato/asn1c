@@ -17,6 +17,7 @@ static void _default_error_logger(int _severity, const char *fmt, ...);
  */
 static int asn1f_fix_module__phase_1(arg_t *arg);
 static int asn1f_fix_module__phase_2(arg_t *arg);
+static int asn1f_fix_value_set_types(arg_t *arg);
 static int asn1f_fix_jer(arg_t *arg);
 static int asn1f_check_jer_targets(arg_t *arg);
 static int asn1f_has_jer(asn1p_t *asn);
@@ -240,6 +241,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
     }
     /* Specializations first used from a later module. */
     if(asn1f_fix_late_specializations(&arg, 0) == -1) fatals++;
+    if(asn1f_fix_value_set_types(&arg) == -1) fatals++;
     /* PHASE II. */
     TQ_FOR(arg.mod, &(asn->modules), mod_next) {
         arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
@@ -505,6 +507,136 @@ check_value_set_marker_first(arg_t *arg) {
 	      "X.681 12.3)", expr->Identifier, ct->_lineno);
 	expr->_mark |= TM_BROKEN;
 	return -1;
+}
+
+/*
+ * X.680 16.8: "Vs T ::= { E }" is exactly "Vs ::= T (E)". A value set which
+ * is used as a type becomes that type, and so gets a type of its own in the
+ * generated code; one which only constraints name stays a value set.
+ */
+static int value_set_types_in(arg_t *arg, asn1p_expr_t *expr);
+
+static int
+value_set_to_type(arg_t *arg, asn1p_expr_t *vs) {
+	asn1p_constraint_t *set = vs->type_constraints;
+	asn1p_constraint_t *ct = vs->constraints;
+
+	vs->meta_type = vs->expr_type == A1TC_REFERENCE
+		? AMT_TYPEREF : AMT_TYPE;
+	/* what was computed for it as a set is computed again */
+	asn1p_constraint_free(vs->combined_constraints);
+	vs->combined_constraints = NULL;
+	if(ct && (set || ct->type != ACT_CA_SET)) {
+		if(!set || set->type != ACT_CA_SET) {
+			asn1p_constraint_t *prior = set;
+			set = asn1p_constraint_new(ct->_lineno, vs->module);
+			if(!set) return -1;
+			set->type = ACT_CA_SET;
+			if(prior && asn1p_constraint_insert(set, prior))
+				return -1;
+		}
+		if(asn1p_constraint_insert(set, ct)) return -1;
+		vs->constraints = set;
+		vs->type_constraints = NULL;
+	}
+	return value_set_types_in(arg, vs);
+}
+
+static void
+value_set_unheard(int severity, const char *fmt, ...) {
+	(void)severity;
+	(void)fmt;
+}
+
+/* What "ref" written in "expr" names; the phases report what is wrong */
+static asn1p_expr_t *
+value_set_lookup(arg_t *arg, asn1p_expr_t *expr, const asn1p_ref_t *ref) {
+	arg_t quiet = *arg;
+	asn1p_expr_t *found;
+	int saved = errno;
+
+	quiet.eh = value_set_unheard;
+	quiet.mod = expr->module;
+	quiet.expr = expr;
+	if(expr->module != arg->mod)
+		quiet.ns = asn1_namespace_new_from_module(expr->module, 0);
+	found = asn1f_lookup_symbol(&quiet, expr->rhs_pspecs, ref);
+	if(quiet.ns != arg->ns)
+		asn1_namespace_free(quiet.ns);
+	errno = saved;
+	return found;
+}
+
+/* Convert the value set which "expr" refers to, if it does refer to one */
+static int
+value_set_types_of(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *target = value_set_lookup(arg, expr, expr->reference);
+	if(target && target->meta_type == AMT_VALUESET && !target->ioc_table
+	   && !asn1f_is_class_assignment(target))
+		return value_set_to_type(arg, target);
+	/* "CL.&val": the type of the field (X.681 14.2) */
+	if(target && target != expr && target->parent_expr
+	   && target->parent_expr->meta_type == AMT_OBJECTCLASS)
+		return value_set_types_in(arg, target);
+	return 0;
+}
+
+static int
+value_set_types_in(arg_t *arg, asn1p_expr_t *expr) {
+	const asn1p_constraint_t *crc;
+	asn1p_expr_t *member;
+	int ret = 0;
+
+	if(expr->lhs_params && expr->spec_index == -1) {
+		for(int i = 0; i < expr->specializations.pspecs_count; i++)
+			ret |= value_set_types_in(arg,
+				expr->specializations.pspec[i].my_clone);
+		return ret;
+	}
+	if(expr->reference
+	   && (expr->meta_type == AMT_TYPEREF || expr->meta_type == AMT_TYPE))
+		ret |= value_set_types_of(arg, expr);
+
+	/* The types in the objects of the set which selects an open type */
+	crc = asn1p_get_component_relation_constraint(expr->constraints);
+	if(crc && crc->el_count && crc->elements[0]
+	   && crc->elements[0]->type == ACT_EL_VALUE && crc->elements[0]->value
+	   && crc->elements[0]->value->type == ATV_REFERENCED) {
+		asn1p_expr_t *set = value_set_lookup(arg, expr,
+			crc->elements[0]->value->value.reference);
+		if(set && set->ioc_table) {
+			asn1p_ioc_table_t *t = set->ioc_table;
+			for(size_t r = 0; r < t->rows; r++)
+				for(size_t c = 0; c < t->row[r]->columns; c++) {
+					asn1p_expr_t *v =
+						t->row[r]->column[c].value;
+					if(v)
+						ret |= value_set_types_in(arg, v);
+				}
+		}
+	}
+
+	TQ_FOR(member, &(expr->members), next)
+		ret |= value_set_types_in(arg, member);
+	return ret;
+}
+
+static int
+asn1f_fix_value_set_types(arg_t *arg) {
+	int ret = 0;
+
+	TQ_FOR(arg->mod, &(arg->asn->modules), mod_next) {
+		asn1p_expr_t *expr;
+		arg->ns = asn1_namespace_new_from_module(arg->mod, 0);
+		TQ_FOR(expr, &(arg->mod->members), next) {
+			if(expr->meta_type == AMT_TYPE
+			   || expr->meta_type == AMT_TYPEREF)
+				ret |= value_set_types_in(arg, expr);
+		}
+		asn1_namespace_free(arg->ns);
+		arg->ns = NULL;
+	}
+	return ret ? -1 : 0;
 }
 
 /*
@@ -2723,6 +2855,28 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 	if(!top_parent)
 		return 0;
 	etype = top_parent->expr_type;
+	if(dv->type == ATV_OPEN_TYPE) {
+		if(!is_val && !param_of) {
+			/* DER leaves such a value out (X.690 11.5): not done */
+			FATAL("The DEFAULT of \"%s\" at line %d is a value "
+			      "written as Type : Value, which is not supported",
+			      expr->Identifier ? expr->Identifier : "?",
+			      expr->_lineno);
+			return -1;
+		}
+		/* OpenTypeFieldVal (X.681 14.6) is the notation of a type field
+		 * only; the terminal type of such a field is ANY */
+		if(etype == ASN_TYPE_ANY || etype == A1TC_CLASSFIELD_TFS)
+			return asn1f_check_open_type_value(arg, dv,
+							   expr->_lineno);
+		FATAL("The value of \"%s\" at line %d is written as "
+		      "Type : Value, which is not a value of its %s type "
+		      "(X.680 16.2)",
+		      expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+		      ASN_EXPR_TYPE2STR(etype) ? ASN_EXPR_TYPE2STR(etype)
+					       : "own");
+		return -1;
+	}
 	if(etype == ASN_BASIC_REAL && dv->type == ATV_UNPARSED
 	   && asn1f_resolve_real_components(arg, dv))
 		return -1;
@@ -4150,6 +4304,12 @@ check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
 		tmp_ct = asn1f_parse_valueset_buf(wbuf, rlen + 4, mod, lineno);
 		free(wbuf);
 		if(!tmp_ct) return 0;
+		/* "Type : Value" of a member of an open type is not judged */
+		if(tmp_ct->type == ACT_EL_VALUE && tmp_ct->value
+		   && tmp_ct->value->type == ATV_OPEN_TYPE) {
+			asn1p_constraint_free(tmp_ct);
+			return 0;
+		}
 	} else {
 		return 0;
 	}

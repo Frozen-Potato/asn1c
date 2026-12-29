@@ -30,8 +30,14 @@ asn1f_fetch_tags_impl(arg_t *arg, struct asn1p_type_tag_s **tags, int count, int
 		expr->meta_type, expr->expr_type);
 
 	/* If this type is tagged, add this tag first */
-	if(expr->tag.tag_class != TC_NOCLASS)
-		ADD_TAG(skip, expr->tag);
+	if(expr->tag.tag_class != TC_NOCLASS) {
+		int n;
+		for(n = 0; n <= expr->tag.inner_count; n++) {
+			struct asn1p_type_tag_s t
+				= asn1p_tag_nth(&expr->tag, n);
+			ADD_TAG(skip, t);
+		}
+	}
 
 	/* REMOVE ME */
 	if(expr->expr_type == A1TC_EXTENSIBLE) {

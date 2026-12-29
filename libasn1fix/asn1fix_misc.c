@@ -217,6 +217,8 @@ asn1f_printable_value(asn1p_value_t *v) {
 			free(val);
 			return managedptr;
 		}
+	case ATV_OPEN_TYPE:
+		return "<Type : Value>";
 	case ATV_CONTAINING:
 		{
 			char const *vptr = asn1f_printable_value(v->value.v_value);
@@ -455,7 +457,8 @@ asn1f_parse_valueset_buf(const char *buf, size_t len,
 		"M DEFINITIONS ::=\nBEGIN\nX C ::= %.*s\nEND\n",
 		(int)len, buf);
 	asn = (n > 0) ? asn1p_parse_buffer(text, n,
-		mod ? mod->source_file_name : NULL, lineno, A1P_NOFLAGS) : NULL;
+		mod ? mod->source_file_name : NULL, lineno,
+		mod ? A1P_TAGS_OF(mod) : A1P_NOFLAGS) : NULL;
 	free(text);
 	tmod = asn ? TQ_FIRST(&(asn->modules)) : NULL;
 	set = tmod ? TQ_REMOVE(&(tmod->members), next) : NULL;

@@ -742,6 +742,8 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 		OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", wrap);
 		INDENT(+1);
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+		asn1c_constraint_fill_values(arg, terminal->expr_type,
+			expr->combined_constraints);
 		OUT("if(%s(td, sptr, ctfailcb, app_key))\n", inner);
 		OUT("\treturn -1;\n");
 		OUT("return %s(td, sptr, ctfailcb, app_key);\n", base);

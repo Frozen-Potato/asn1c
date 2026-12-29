@@ -478,9 +478,11 @@ needs_environment(const asn1p_expr_t *expr, const asn1p_module_t *from,
 		const asn1p_module_t *to) {
 	const int differ = from->module_flags ^ to->module_flags;
 	const asn1p_expr_t *m;
+	struct asn1p_type_tag_s tag = expr->tag;
 
-	if(expr->tag.tag_class != TC_NOCLASS
-	   && expr->tag.tag_mode == TM_DEFAULT && (differ & MSF_MASK_TAGS))
+	if(tag.tag_class != TC_NOCLASS
+	   && *asn1p_tag_type_mode(&tag) == TM_DEFAULT
+	   && (differ & MSF_MASK_TAGS))
 		return 1;
 	/* (SEQUENCE OF and SET OF only through their member) */
 	if((expr->expr_type == ASN_CONSTR_SEQUENCE
@@ -571,7 +573,7 @@ resolve_in_module(const arg_t *arg, asn1p_module_t *mod, asn1p_expr_t *copy) {
 static void
 write_tag_mode(arg_t *arg, asn1p_expr_t *expr, asn1p_module_t *from) {
 	if(expr->tag.tag_class != TC_NOCLASS
-	   && expr->tag.tag_mode == TM_DEFAULT) {
+	   && *asn1p_tag_type_mode(&expr->tag) == TM_DEFAULT) {
 		int explicit_tag = (expr->_mark & TM_TYPE_DUMMY)
 			|| !(from->module_flags
 				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS));
@@ -596,7 +598,7 @@ write_tag_mode(arg_t *arg, asn1p_expr_t *expr, asn1p_module_t *from) {
 			expr->tag = save;
 			asn1_namespace_free(ns);
 		}
-		expr->tag.tag_mode = explicit_tag ? TM_EXPLICIT : TM_IMPLICIT;
+		*asn1p_tag_type_mode(&expr->tag) = explicit_tag ? TM_EXPLICIT : TM_IMPLICIT;
 	}
 }
 
@@ -659,15 +661,6 @@ put_type(arg_t *arg, asn1p_expr_t *user, const asn1p_expr_t *setting,
 		return 0;
 	}
 
-	if(user->tag.tag_class != TC_NOCLASS
-	   && setting->tag.tag_class != TC_NOCLASS) {
-		FATAL("%s at line %d in %s: a tag on a type which the object "
-			"gives a tag (two tags, X.680 31.2.1) is not supported",
-			asn1f_printable_reference(user->reference),
-			user->_lineno, arg->mod->source_file_name);
-		return -1;
-	}
-
 	copy = asn1p_expr_clone_with_actuals(
 		(asn1p_expr_t *)(uintptr_t)setting, 0);
 	if(!copy) return -1;
@@ -687,8 +680,33 @@ put_type(arg_t *arg, asn1p_expr_t *user, const asn1p_expr_t *setting,
 		user->rhs_pspecs = copy->rhs_pspecs;
 		copy->rhs_pspecs = NULL;
 	}
-	if(user->tag.tag_class == TC_NOCLASS)
+	if(user->tag.tag_class == TC_NOCLASS) {
 		user->tag = copy->tag;
+	} else if(copy->tag.tag_class != TC_NOCLASS) {
+		/*
+		 * "[1] obj.&Type" where the object writes a tagged type
+		 * (X.680 31.2.1). The Type of the tag written here is tagged:
+		 * without a mode it takes the default of its module (31.2.7).
+		 */
+		struct asn1p_type_tag_s around = user->tag;
+		enum asn1p_tag_mode_e *mode = asn1p_tag_type_mode(&around);
+		if(*mode == TM_DEFAULT)
+			/* (not asn1p_expr_module_flags(): "user" may
+			 * have the defaults of the object already) */
+			*mode = (((user->_mark & TM_COPIED_FOREIGN)
+					? user->module : arg->mod)->module_flags
+				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS))
+				? TM_IMPLICIT : TM_EXPLICIT;
+		/* and that of the object, the default of the object's */
+		write_tag_mode(arg, copy, smod);
+		user->tag = copy->tag;
+		if(asn1p_tag_wrap(&user->tag, &around)) {
+			FATAL("%s at line %d: too many tags",
+				user->Identifier ? user->Identifier : "?",
+				user->_lineno);
+			return -1;
+		}
+	}
 	while((m = TQ_REMOVE(&(copy->members), next)))
 		asn1p_expr_add(user, m);
 	if(copy->constraints) {
@@ -953,7 +971,7 @@ value_set_text(const arg_t *arg, asn1p_module_t *mod, const char *text,
 	if(!buf) return NULL;
 	n = snprintf(buf, size, fmt, len, text);
 	parsed = asn1p_parse_buffer(buf, n, arg->mod->source_file_name, line,
-		A1P_NOFLAGS);
+		A1P_TAGS_OF(arg->mod));
 	free(buf);
 	if(!parsed) return NULL;
 	pm = TQ_FIRST(&(parsed->modules));

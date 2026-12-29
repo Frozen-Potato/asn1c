@@ -1,0 +1,52 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2550
+
+ModuleOpenTypeValue
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2550 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- A value of an open type in a constraint is a type and its value,
+	-- OpenTypeFieldVal (X.681 14.6, 14.8). Such a constraint is not
+	-- checked; a table constraint beside it is.
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+	CN ::= CLASS { &id INTEGER, &T } WITH SYNTAX { &id &T }
+
+	Uc CL ::= { {1 INTEGER} | {2 BOOLEAN} }
+	Ue CL ::= { {1 INTEGER} | {2 BOOLEAN}, ... }
+	Nc CN ::= { {1 INTEGER} | {2 BOOLEAN} }
+	Ne CN ::= { {1 INTEGER} | {2 BOOLEAN}, ... }
+
+	A ::= SEQUENCE {
+		id CL.&id ({Uc}),
+		v CL.&T ({Uc}{@id}) (INTEGER : 5 | BOOLEAN : TRUE)
+	}
+	B ::= SEQUENCE {
+		id CL.&id ({Ue}),
+		v CL.&T ({Ue}{@id}) (INTEGER : 5)
+	}
+	C ::= SEQUENCE {
+		id CN.&id ({Nc}),
+		v CN.&T ({Nc}{@id}) (ALL EXCEPT INTEGER : 7)
+	}
+	D ::= SEQUENCE {
+		id CN.&id ({Ne}),
+		v CN.&T ({Ne}{@id}) (INTEGER : 5)
+	}
+
+	E ::= A (WITH COMPONENTS { ..., v (INTEGER : 5) })
+
+	F ::= SEQUENCE {
+		a CL.&T (SEQUENCE { a INTEGER } : { a 1 } | [1] INTEGER : 5),
+		b CL.&T (CL.&T : INTEGER : 3 | NULL : NULL),
+		c CL.&T (ENUMERATED { x, y } : y | OCTET STRING : 'AB'H),
+		d CL.&T (INTEGER { one(1) } : one | SEQUENCE OF INTEGER : { 1 })
+	}
+
+END

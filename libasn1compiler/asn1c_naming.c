@@ -242,7 +242,8 @@ ord_register_owner(arg_t *arg, asn1p_expr_t *expr, int top_level) {
                 || (expr->expr_type == ASN_BASIC_INTEGER
                     && asn1c_type_fits_long(&tmp, expr) == FL_FITS_UNSIGN)
                 || asn1c_inline_real_base(&tmp, expr)
-                || asn1c_inline_named_bits_padded(&tmp, expr);
+                || asn1c_inline_named_bits_padded(&tmp, expr)
+                || expr->tag.inner_count;
         }
         ord_fixed_type_names(mkid, tok, expr, top_level, functions,
                              (arg->flags & A1C_GEN_OER) != 0,
@@ -984,7 +985,12 @@ c_name_impl2(arg_t *arg, asn1p_expr_t *expr, int avoid_keywords,
         * which has a descriptor of its own when it is predefined: its
         * type is the skeleton's */
        || ((expr_type == ASN_BASIC_EMBEDDED_PDV
-            || expr_type == ASN_BASIC_CHARACTER_STRING) && expr->parent_expr))
+            || expr_type == ASN_BASIC_CHARACTER_STRING) && expr->parent_expr)
+       /* nor does a member of another such type which has a descriptor
+        * only for its tags (X.680 31.2.1) */
+       || (expr->tag.inner_count && expr->parent_expr
+           && !(expr_type & ASN_CONSTR_MASK)
+           && expr_type != ASN_BASIC_ENUMERATED))
         return names;
 
     /* A _subset_ of names is checked against being globally unique */

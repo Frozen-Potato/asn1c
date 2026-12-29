@@ -853,6 +853,43 @@ sv_list(struct sv_build *b, abuf **listed) {
 	*listed = b->decls;
 }
 
+/* A part of the constraint is of the given type */
+static int
+sv_has_part(const asn1p_constraint_t *ct, enum asn1p_constraint_type_e type) {
+	unsigned int i;
+
+	if(ct->type == type) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(sv_has_part(ct->elements[i], type)) return 1;
+	return 0;
+}
+
+/* The ends of the ranges of an INTEGER, as values for random filling */
+static void
+sv_collect_ends(struct sv_build *b, const asn1p_constraint_t *ct) {
+	unsigned int i;
+	int k;
+
+	if(ct->type == ACT_CT_SIZE || ct->type == ACT_CT_WCOMP
+	   || ct->type == ACT_CT_WCOMPS || ct->type == ACT_CA_CRC)
+		return;
+	for(i = 0; i < ct->el_count; i++)
+		sv_collect_ends(b, ct->elements[i]);
+	for(k = 0; k < 2; k++) {
+		const asn1p_value_t *v = k ? ct->range_stop : ct->range_start;
+		asn1c_integer_t n;
+		if(!v || v->type != ATV_INTEGER) continue;
+		n = v->value.v_integer;
+		/* "1<..<9": the end itself is not in the range */
+		if(ct->type == ACT_EL_ULRANGE
+		   || ct->type == (k ? ACT_EL_RLRANGE : ACT_EL_LLRANGE))
+			n += k ? -1 : 1;
+		abuf_printf(b->decls, "%sstatic const char v%d[] = \"<d>%s</d>\";\n",
+			b->count ? "\t" : "", b->count, asn1p_itoa(n));
+		b->count++;
+	}
+}
+
 /* As rc_expr(): `upper` admits everything where a part is not known */
 static char *
 sv_expr(struct sv_build *b, const asn1p_constraint_t *ct, int upper) {
@@ -932,11 +969,24 @@ sv_emit(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
 	if(!sv_type(etype)) {
 		/*
 		 * Checked elsewhere; random filling takes the values of an
-		 * INTEGER or a string which no range adds to.
+		 * INTEGER, an ENUMERATED or a string which no range adds to.
 		 */
-		if((etype == ASN_BASIC_INTEGER || (etype & ASN_STRING_MASK))
-		   && !sv_has_range(ct))
+		if((etype == ASN_BASIC_INTEGER
+		    || etype == ASN_BASIC_ENUMERATED
+		    || (etype & ASN_STRING_MASK))
+		   && !sv_has_range(ct)) {
 			sv_collect(&b, ct);
+		} else if(etype == ASN_BASIC_INTEGER
+			  && !sv_has_part(ct, ACT_EL_EXT)
+			  && !sv_has_part(ct, ACT_CA_CSV)) {
+			/*
+			 * A draw from the bounds of "(1..10 | 500)" would
+			 * mostly be no value: take a value written, or an end
+			 * of a range. An extensible constraint admits any.
+			 */
+			sv_collect(&b, ct);
+			sv_collect_ends(&b, ct);
+		}
 		sv_list(&b, listed);
 		return -1;
 	}
@@ -991,6 +1041,29 @@ sv_emit_fill(arg_t *arg, abuf *listed) {
 	INDENT(-1);
 	OUT("}\n");
 	abuf_free(listed);
+}
+
+/*
+ * A constructed type whose own constraint names single values beside inner
+ * subtyping has no constraint function: random filling gets the values from
+ * the one which checks the inner constraints.
+ */
+void
+asn1c_constraint_fill_values(arg_t *arg, asn1p_expr_type_e etype,
+		const asn1p_constraint_t *ct) {
+	struct sv_build b;
+	abuf *listed = NULL;
+
+	if(!sv_has_value(ct) || sv_has_range(ct) || sv_has_part(ct, ACT_CA_EXC)
+	   || sv_has_part(ct, ACT_CA_AEX))
+		return;
+	b.arg = arg;
+	b.etype = etype;
+	b.decls = abuf_new();
+	b.count = 0;
+	sv_collect(&b, ct);
+	sv_list(&b, &listed);
+	if(listed) sv_emit_fill(arg, listed);
 }
 
 /*

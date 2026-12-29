@@ -1035,6 +1035,16 @@ N_0_5_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
 	asn_int_t value;
 	
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>5</d>";
+		static const char v1[] = "<d>0</d>";
+		static const char v2[] = "<d>4</d>";
+		static const char *const values[] = { v0, v1, v2 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",

@@ -1,0 +1,30 @@
+ModuleTwoTags DEFINITIONS EXPLICIT TAGS ::= BEGIN
+T ::= [9] [10] INTEGER
+HT ::= [9] U10
+U10 ::= [10] INTEGER
+S ::= SEQUENCE {
+	a [1] EXPLICIT [2] INTEGER,
+	b [3] [4] INTEGER OPTIONAL,
+	c [5] [6] INTEGER DEFAULT 7,
+	d [7] [8] [11] BOOLEAN,
+	e [12] [13] CHOICE { x INTEGER, y NULL }
+}
+HS ::= SEQUENCE {
+	a [1] EXPLICIT U2,
+	b [3] U4 OPTIONAL,
+	c [5] U6 DEFAULT 7,
+	d [7] U8,
+	e [12] U13
+}
+U2 ::= [2] INTEGER
+U4 ::= [4] INTEGER
+U6 ::= [6] INTEGER
+U8 ::= [8] U11
+U11 ::= [11] BOOLEAN
+U13 ::= [13] CHOICE { x INTEGER, y NULL }
+L ::= SEQUENCE OF [3] [4] BOOLEAN
+O ::= SET OF [3] [4] BOOLEAN
+C ::= CHOICE { x [2] [1] INTEGER, y [1] [5] NULL }
+Z ::= SET { p [5] [0] INTEGER, q [1] [9] INTEGER }
+R ::= SEQUENCE { v INTEGER, n [1] [2] R OPTIONAL }
+END

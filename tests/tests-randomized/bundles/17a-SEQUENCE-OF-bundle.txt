@@ -1,0 +1,12 @@
+-- Mainly verifies encoding when its size is 0.
+SEQUENCE (SIZE(1)) OF NULL
+SEQUENCE (SIZE(1..MAX)) OF NULL
+SEQUENCE (SIZE(1)) OF BOOLEAN
+SEQUENCE (SIZE(1..MAX)) OF BOOLEAN
+SEQUENCE (SIZE(0)) OF PrintableString (SIZE(1))
+SEQUENCE (SIZE(1)) OF PrintableString (SIZE(1))
+SEQUENCE (SIZE(0..2)) OF PrintableString (SIZE(1))
+SEQUENCE (SIZE(1..2)) OF PrintableString (SIZE(1))
+SEQUENCE (SIZE(1)) OF PrintableString (FROM("A".."Z"))
+SEQUENCE (SIZE(0..2)) OF PrintableString (FROM("A".."Z"))
+SEQUENCE OF PrintableString (SIZE(1))  --RMAX=16384

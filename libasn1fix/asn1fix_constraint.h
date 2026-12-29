@@ -5,6 +5,10 @@
  * Resolve referenced values inside constraints.
  */
 /* Is `v` written as the values of `etype` can be (arg->expr has the type) */
+/* "Type : Value" (X.681 14.8) */
+int asn1f_check_open_type_value(arg_t *arg, const asn1p_value_t *v,
+				int lineno);
+
 int asn1f_value_of_kind(arg_t *arg, asn1p_expr_type_e etype,
 	const asn1p_value_t *v);
 int asn1constraint_resolve(

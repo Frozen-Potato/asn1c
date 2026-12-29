@@ -1,0 +1,52 @@
+-- A tag before a tag (X.680 31.2.1) on the types of the objects of a table
+-- constraint, closed and extensible, UNIQUE or not. The sets with H in
+-- front write the same types by name.
+ModuleTwoTagsTable DEFINITIONS EXPLICIT TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+CN ::= CLASS { &id INTEGER, &T } WITH SYNTAX { &id &T }
+U ::= SEQUENCE { a INTEGER }
+I ::= [9] U10
+U10 ::= [10] INTEGER
+J ::= [3] U4
+U4 ::= [4] U
+SUC CL ::= { {1 [9] [10] INTEGER} | {2 [3] [4] U} }
+HUC CL ::= { {1 I} | {2 J} }
+FUC ::= SEQUENCE {
+	id CL.&id ({SUC}),
+	v [1] IMPLICIT [2] CL.&T ({SUC}{@id})
+}
+GUC ::= SEQUENCE {
+	id CL.&id ({HUC}),
+	v [1] IMPLICIT [2] CL.&T ({HUC}{@id})
+}
+SUE CL ::= { {1 [9] [10] INTEGER} | {2 [3] [4] U}, ... }
+HUE CL ::= { {1 I} | {2 J}, ... }
+FUE ::= SEQUENCE {
+	id CL.&id ({SUE}),
+	v [1] IMPLICIT [2] CL.&T ({SUE}{@id})
+}
+GUE ::= SEQUENCE {
+	id CL.&id ({HUE}),
+	v [1] IMPLICIT [2] CL.&T ({HUE}{@id})
+}
+SNC CN ::= { {1 [9] [10] INTEGER} | {2 [3] [4] U} }
+HNC CN ::= { {1 I} | {2 J} }
+FNC ::= SEQUENCE {
+	id CN.&id ({SNC}),
+	v [1] IMPLICIT [2] CN.&T ({SNC}{@id})
+}
+GNC ::= SEQUENCE {
+	id CN.&id ({HNC}),
+	v [1] IMPLICIT [2] CN.&T ({HNC}{@id})
+}
+SNE CN ::= { {1 [9] [10] INTEGER} | {2 [3] [4] U}, ... }
+HNE CN ::= { {1 I} | {2 J}, ... }
+FNE ::= SEQUENCE {
+	id CN.&id ({SNE}),
+	v [1] IMPLICIT [2] CN.&T ({SNE}{@id})
+}
+GNE ::= SEQUENCE {
+	id CN.&id ({HNE}),
+	v [1] IMPLICIT [2] CN.&T ({HNE}{@id})
+}
+END

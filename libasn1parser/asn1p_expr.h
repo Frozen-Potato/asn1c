@@ -169,6 +169,8 @@ typedef struct asn1p_expr_s {
 	 * parent constraints taken into account.
 	 */
 	asn1p_constraint_t *combined_constraints;
+	/* "Vs T (C) ::= { E }": the (C), see asn1fix.c (X.680 16.8) */
+	asn1p_constraint_t *type_constraints;
 
 	/*
 	 * A REAL component whose base is fixed by an inner type constraint of
@@ -247,19 +249,31 @@ typedef struct asn1p_expr_s {
 	 * A tag.
 	 */
 	struct asn1p_type_tag_s {
-		enum {
+		enum asn1p_tag_class_e {
 			TC_NOCLASS,
 			TC_UNIVERSAL,
 			TC_APPLICATION,
 			TC_CONTEXT_SPECIFIC,
 			TC_PRIVATE,
 		} tag_class;
-		enum {
+		enum asn1p_tag_mode_e {
 			TM_DEFAULT,
 			TM_IMPLICIT,
 			TM_EXPLICIT,
 		} tag_mode;
 		asn1c_integer_t tag_value;
+		/*
+		 * The further tags of "[1] [2] Type" (X.680 31.2.1), outermost
+		 * first. Every tag which has one inside is EXPLICIT: an
+		 * IMPLICIT one takes its place (X.690 8.14.4).
+		 */
+#define	ASN1P_INNER_TAGS_MAX	7
+		unsigned char inner_count;
+		struct asn1p_inner_tag_s {
+			enum asn1p_tag_class_e tag_class;
+			enum asn1p_tag_mode_e tag_mode;
+			asn1c_integer_t tag_value;
+		} inner[ASN1P_INNER_TAGS_MAX];
 	} tag;
     enum asn1p_jer_base64 jer_base64;
     enum asn1p_jer_base64 jer_base64_final;
@@ -421,6 +435,19 @@ asn1p_paramlist_t *asn1p_get_namespace(asn1p_expr_t *);
 
 #define	TAG2STRING_BUFFER_SIZE	64	/* buf should be at least this big */
 const char *asn1p_tag2string(const struct asn1p_type_tag_s *tag, char *opt_buf);
+
+/* The mode of the tag next to the type: the only one which may not be fixed */
+enum asn1p_tag_mode_e *asn1p_tag_type_mode(struct asn1p_type_tag_s *tag);
+/* The n-th tag, from the outermost (0), without the ones inside it */
+struct asn1p_type_tag_s asn1p_tag_nth(const struct asn1p_type_tag_s *tag, int n);
+/*
+ * Puts "outer" around "tag". The modes of the tags of "outer" which get one
+ * inside them shall be known. Returns -1 if there are too many tags.
+ */
+int asn1p_tag_wrap(struct asn1p_type_tag_s *tag,
+		const struct asn1p_type_tag_s *outer);
+int asn1p_tag_equal(const struct asn1p_type_tag_s *a,
+		const struct asn1p_type_tag_s *b);
 
 #define MODULE_NAME_OF(expr) \
 		((!expr) ? "" : \

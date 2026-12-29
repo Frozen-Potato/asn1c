@@ -1208,31 +1208,28 @@ go_walk_names_expr(struct walk_ctx *ctx, asn1p_expr_t *expr) {
              * the chased one for an alias `U ::= T` (the element is reused
              * by the minted-element table). */
             int owner_row = ctx->bag->n_rows - 1;
-            char *ogo, *ocid;
-            const char *opath;
-            if(terminal == expr) {
-                ogo = strdup(type_go); ocid = strdup(type_cid); opath = ident;
-            } else {
-                const char *tmod = terminal->module
-                    ? terminal->module->ModuleName : NULL;
-                if(!tmod || !ctx->module || strcmp(tmod, ctx->module) != 0) {
-                    fprintf(stderr,
-                            "asn1cgo: SEQUENCE OF with an inline element "
-                            "type reached through a type assignment of "
-                            "another module is not supported in module "
-                            "%s: %s\n",
-                            ctx->module ? ctx->module : "?", ident);
-                    ctx->bag->failed = 1;
-                    return -1;
-                }
-                ogo = go_type_go(terminal);
-                ocid = go_own_mkid(terminal);
-                opath = terminal->Identifier ? terminal->Identifier : ident;
-            }
+            const char *tmod = terminal == expr ? ctx->module
+                : terminal->module ? terminal->module->ModuleName : NULL;
             char *ge = NULL, *fc = NULL;
-            int mrc = go_mint_inline_seqof_elem(ctx, elem, opath, ogo, ocid,
-                                             &ge, &fc);
-            free(ogo); free(ocid);
+            int mrc;
+            if(tmod && ctx->module && strcmp(tmod, ctx->module) != 0) {
+                mrc = go_foreign_inline_seqof_elem(ctx, elem, terminal,
+                                                   &ge, &fc);
+            } else {
+                char *ogo, *ocid;
+                const char *opath;
+                if(terminal == expr) {
+                    ogo = strdup(type_go); ocid = strdup(type_cid);
+                    opath = ident;
+                } else {
+                    ogo = go_type_go(terminal);
+                    ocid = go_own_mkid(terminal);
+                    opath = terminal->Identifier ? terminal->Identifier : ident;
+                }
+                mrc = go_mint_inline_seqof_elem(ctx, elem, opath, ogo, ocid,
+                                                &ge, &fc);
+                free(ogo); free(ocid);
+            }
             if(mrc < 0) { free(ge); free(fc); return -1; }
             go_row_set_slice_elem_at(ctx->bag, owner_row, ge);
             (void)go_flat_seqof(type_cid, fc, 0,

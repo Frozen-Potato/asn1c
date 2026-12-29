@@ -427,6 +427,8 @@ int go_mint_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
                            const char *owner_path, const char *owner_go,
                            const char *owner_cid, char **go_elem,
                            char **flat_cid);
+int go_foreign_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
+    asn1p_expr_t *owner, char **go_elem, char **flat_cid);
 char *go_slice_element_type(struct walk_ctx *ctx, asn1p_expr_t *elem,
                          const char *path_for_diag);
 void go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,

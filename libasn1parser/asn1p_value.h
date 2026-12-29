@@ -34,6 +34,7 @@ typedef struct asn1p_value_s {
 		ATV_REFERENCED,	/* Reference to a value defined elsewhere */
 		ATV_CHOICE_IDENTIFIER,	/* ChoiceIdentifier value */
 		ATV_CONTAINING,	/* CONTAINING Value (X.680 22.3, 23.3) */
+		ATV_OPEN_TYPE,	/* Type ":" Value (X.681 14.6) */
 	} type;	/* Value type and location */
 
 	union {
@@ -58,6 +59,10 @@ typedef struct asn1p_value_s {
 			struct asn1p_value_s *value;
 		} choice_identifier;
 		struct asn1p_value_s *v_value;	/* ATV_CONTAINING */
+		struct {
+			struct asn1p_value_s *type;	/* ATV_TYPE */
+			struct asn1p_value_s *value;
+		} open_type;
 	} value;
 
 	/* Lookup scope of references in opaque values copied from another module. */

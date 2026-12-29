@@ -600,6 +600,8 @@ import_value_arcs(asn1p_t *asn, asn1p_module_t *mod,
 		return import_oid_add(oid, value->value.v_integer);
 	if(value->type == ATV_REFERENCED) {
 		const asn1p_ref_t *ref = value->value.reference;
+		/* a parameterized value is not instantiated here */
+		if(value->pspecs) return -1;
 		if(ref->comp_count < 1 || ref->comp_count > 2) return -1;
 		return import_ref_arcs(asn, mod,
 			ref->comp_count == 2 ? ref->components[0].name : NULL,
@@ -969,6 +971,21 @@ constraint_pullup(arg_t *arg) {
 			if(ret) return ret;
 
 			ct_parent = parent_expr->combined_constraints;
+			/* "T ::= Vs (C)" is Vs and then C (X.680 16.8): a
+			 * value set "a | b" is not to be joined by C */
+			if(ct_parent && ct_parent->type != ACT_CA_SET
+			   && expr->meta_type != AMT_VALUESET
+			   && parent_expr->meta_type == AMT_VALUESET
+			   && !parent_expr->ioc_table) {
+				asn1p_constraint_t *set = asn1p_constraint_new(
+					ct_parent->_lineno, parent_expr->module);
+				if(!set) return -1;
+				set->type = ACT_CA_SET;
+				if(asn1p_constraint_insert(set, ct_parent))
+					return -1;
+				parent_expr->combined_constraints = set;
+				ct_parent = set;
+			}
 		}
     } else {
 		ct_parent = 0;
@@ -1118,6 +1135,7 @@ asn1f_value_of_kind(arg_t *arg, asn1p_expr_type_e etype, const asn1p_value_t *v)
 	case ATV_VALUESET:
 	case ATV_CHOICE_IDENTIFIER:
 	case ATV_CONTAINING:
+	case ATV_OPEN_TYPE:	/* a value of an open type only */
 		break;
 	default:	/* A name which is not resolved, MIN, MAX */
 		return 1;
@@ -1193,6 +1211,63 @@ first_report(const arg_t *arg, int lineno, const char *text) {
 }
 
 /*
+ * OpenTypeFieldVal ::= Type ":" Value: the value "shall be any value of that
+ * type" (X.681 14.8). A name which is not defined is an error; what cannot be
+ * told is accepted.
+ */
+int
+asn1f_check_open_type_value(arg_t *arg, const asn1p_value_t *v, int lineno) {
+	asn1p_expr_t *type = v->value.open_type.type->value.v_type;
+	const asn1p_value_t *value = v->value.open_type.value;
+	int depth;
+
+	for(depth = 0; type->expr_type == A1TC_REFERENCE && depth < 64; depth++) {
+		asn1p_ref_t *ref = type->reference;
+		asn1p_expr_t *next = asn1f_lookup_symbol(arg, type->rhs_pspecs, ref);
+		if(!next && ref->module && ref->module != arg->mod)
+			next = WITH_MODULE(ref->module,
+				asn1f_lookup_symbol(arg, type->rhs_pspecs, ref));
+		if(!next) {
+			if(errno == EEXIST) return 0;	/* -fknown-extern-type */
+			FATAL("Type %s at line %d is not defined",
+			      asn1f_printable_reference(ref), lineno);
+			return -1;
+		}
+		if(next->lhs_params) return 0;
+		if(next->module && next->module != arg->mod)
+			return 0;	/* its names are those of that module */
+		type = next;
+	}
+
+	if(!asn1f_value_of_kind(arg, type->expr_type, value)) {
+		FATAL("Value %s at line %d is not a value of %s (X.681 14.8)",
+		      asn1f_printable_value((asn1p_value_t *)(uintptr_t)value),
+		      lineno, ASN_EXPR_TYPE2STR(type->expr_type));
+		return -1;
+	}
+	if(value->type == ATV_OPEN_TYPE)
+		return asn1f_check_open_type_value(arg, value, lineno);
+	/* Where the type names no values of its own, the name must be defined */
+	if(value->type == ATV_REFERENCED && !TQ_FIRST(&(type->members))
+	   && (type->expr_type == ASN_BASIC_BOOLEAN
+	       || type->expr_type == ASN_BASIC_INTEGER
+	       || type->expr_type == ASN_BASIC_REAL
+	       || (type->expr_type & ASN_STRING_MASK))) {
+		asn1p_ref_t *ref = value->value.reference;
+		asn1p_expr_t *found = asn1f_lookup_symbol(arg, NULL, ref);
+		if(!found && ref->module && ref->module != arg->mod)
+			found = WITH_MODULE(ref->module,
+				asn1f_lookup_symbol(arg, NULL, ref));
+		if(!found && errno != EEXIST) {
+			FATAL("Value %s at line %d is not defined",
+			      asn1f_printable_reference(ref), lineno);
+			return -1;
+		}
+	}
+	return 0;
+}
+
+/*
  * The values of a single value or a range constraint of the type `etype`.
  * A parameterized definition is not judged (its names may be its parameters);
  * its instances are, with the actual parameters in their places.
@@ -1235,6 +1310,13 @@ check_value_kinds(arg_t *arg, const asn1p_constraint_t *ct,
 			      "(X.680 51.2.1, 51.2.2)", text, ct->_lineno,
 			      ASN_EXPR_TYPE2STR(etype));
 		return -1;
+	}
+	if(v[0] && v[0]->type == ATV_OPEN_TYPE) {
+		if(asn1f_check_open_type_value(arg, v[0], ct->_lineno)) return -1;
+		if(first_report(arg, ct->_lineno, "open type value"))
+			WARNING("The constraint with an open type value at "
+				"line %d is not checked (X.681 14.6)",
+				ct->_lineno);
 	}
 	return 0;
 }
@@ -1362,6 +1444,7 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 		RET2RVAL(ret, rvalue);
 	}
 	if(ct->value && ct->value->type == ATV_REFERENCED) {
+		if(asn1f_keep_object_name(arg, ct)) return -1;
         ret = constraint_value_resolve(arg, &ct->value, real_constraint_type);
         RET2RVAL(ret, rvalue);
 	}
@@ -1374,6 +1457,13 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
         ret = constraint_value_resolve(arg, &ct->range_stop,
                                        real_constraint_type);
         RET2RVAL(ret, rvalue);
+	}
+	if(effective_type && ct->value && ct->value->type == ATV_OPEN_TYPE) {
+		/* SIZE and FROM are not of an open type (X.680 51.2.2) */
+		FATAL("A value Type : Value at line %d in a %s "
+		      "(X.680 51.2.2)",
+		      ct->_lineno, asn1p_constraint_type2str(effective_type));
+		rvalue = -1;
 	}
 	/* Values in SIZE and FROM are not of this type */
 	if(!effective_type) {
@@ -1614,6 +1704,19 @@ contained_type_check(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_t *rtype,
     return -1;
 }
 
+/* The module of the objects written in braces in a copy of a constraint */
+static void
+note_object_writer(asn1p_constraint_t *ct, asn1p_module_t *mod) {
+	unsigned int i;
+
+	if(!ct) return;
+	if(ct->type == ACT_EL_VALUE && ct->value
+	   && ct->value->type == ATV_UNPARSED && !ct->value->unparsed_module)
+		ct->value->unparsed_module = mod;
+	for(i = 0; i < ct->el_count; i++)
+		note_object_writer(ct->elements[i], mod);
+}
+
 static int
 constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
                         asn1p_expr_type_e etype,
@@ -1779,6 +1882,14 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
     if(ct_expr) {
         ct_expr = asn1p_constraint_clone(ct_expr);
         assert(ct_expr);
+		/* the objects of a set of another module are still written there */
+		if(rtype && rtype->module && rtype->module != arg->mod
+		   && !rtype->lhs_params && !rtype->rhs_pspecs) {
+			const asn1p_expr_t *cls =
+				asn1f_find_terminal_type(arg, arg->expr);
+			if(cls && cls->expr_type == A1TC_CLASSDEF)
+				note_object_writer(ct_expr, rtype->module);
+		}
 
         _remove_extensions(arg, ct_expr, 0);
     }
@@ -1877,6 +1988,29 @@ constraint_real_bound(arg_t *arg, asn1p_value_t *value, int lineno) {
 	return 0;
 }
 
+/*
+ * Is there an "Actual-n" with no module written before it ("N.Actual-n")
+ * which the module mod does not define?
+ */
+static int
+has_foreign_actual(asn1p_module_t *mod, const char *text) {
+	const char *p;
+	for(p = text; (p = strstr(p, "Actual-")); p++) {
+		const char *b = p, *e = p;
+		char name[64];
+		/* the whole name, such as "TaggedActual-35-1" */
+		while(b > text && (isalnum((unsigned char)b[-1]) || b[-1] == '-'))
+			b--;
+		while(isalnum((unsigned char)*e) || *e == '-') e++;
+		if(b > text && b[-1] == '.') continue;
+		if((size_t)(e - b) >= sizeof(name)) return 1;
+		memcpy(name, b, e - b);
+		name[e - b] = '\0';
+		if(!asn1f_lookup_in_module(mod, name)) return 1;
+	}
+	return 0;
+}
+
 static int
 constraint_object_resolve(arg_t *arg, asn1p_value_t *value) {
     asn1p_expr_t tmp_expr = *arg->expr;
@@ -1888,7 +2022,25 @@ constraint_object_resolve(arg_t *arg, asn1p_value_t *value) {
 	arg->expr = &tmp_expr;
 
 	int mismatches = asn1f_mismatches;
-	if (asn1f_check_class_object(arg)) {
+	/*
+	 * The names in the object of another module mean what they mean there,
+	 * exported or not (X.680 13.13 limits only what IMPORTS may name).
+	 */
+	asn1p_module_t *writer = value->type == ATV_UNPARSED
+		? value->unparsed_module : NULL;
+	/*
+	 * Not an object made by a parameterized one for another module: the
+	 * names of its actual parameters ("Actual-n") belong to that module.
+	 */
+	if(writer && writer != arg->mod
+	   && !strstr((const char *)value->value.string.buf, ASN1F_DEFAULTS)
+	   && !has_foreign_actual(writer,
+				  (const char *)value->value.string.buf))
+		tmp_expr.module = writer;
+	else
+		writer = NULL;
+	if (writer ? WITH_MODULE(writer, asn1f_check_class_object(arg))
+		   : asn1f_check_class_object(arg)) {
 		arg->expr = saved_expr;
 		if (mismatches == asn1f_mismatches)
 		FATAL("Parsing ObjectSet %s failed at %d", arg->expr->Identifier,

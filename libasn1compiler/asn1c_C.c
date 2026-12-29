@@ -1817,7 +1817,9 @@ asn1c_lang_C_type_SEx_OF(arg_t *arg) {
 	|| asn1c_inline_predefined(arg, memb)
 	|| class_field_own_type(arg, memb)
 	/* and one with a member table of its own */
-	|| (memb->expr_type == A1TC_REFERENCE && memb->real_variant)) {
+	|| (memb->expr_type == A1TC_REFERENCE && memb->real_variant)
+	/* and one with a tag before a tag, which the member cannot say */
+	|| memb->tag.inner_count) {
 		arg_t tmp;
 		asn1p_expr_t *tmp_memb = memb;
 		enum asn1p_expr_marker_e flags = memb->marker.flags;
@@ -2691,6 +2693,15 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
     arg_t tmp_arg = *arg;
     int ret;
 
+    /* The codecs of an open type chosen by a table give it one tag */
+    if(arg->expr->tag.inner_count) {
+        FATAL("%s at line %d in %s: two tags around an open type with a "
+              "table constraint (X.680 31.2.1) are not supported",
+              arg->expr->Identifier ? arg->expr->Identifier : "element",
+              arg->expr->_lineno, arg->expr->module->source_file_name);
+        return -1;
+    }
+
     ssize_t column_index = find_column_index(arg, opt_ioc, column_name);
     if(column_index < 0) {
         FATAL("Open type generation attempted for %s, incomplete", column_name);
@@ -2924,9 +2935,10 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
     }
     elements += ot_unknown + ch_unknown;   /* the unknown member is the last */
 
-	if(arg->embed) {
+	if(arg->embed && !expr->tag.inner_count) {
 		/*
 		 * Our parent structure has already taken this into account.
+		 * (It cannot, when there is a tag before a tag.)
 		 */
 		tv_mode = _TVM_SAME;
 		tags_count = all_tags_count = 0;
@@ -7051,6 +7063,7 @@ asn1c_type_has_inline_desc(arg_t *arg, asn1p_expr_t *expr) {
 	       || asn1c_inline_real_base(arg, expr)
 	       /* it names another member table of its type */
 	       || (expr->expr_type == A1TC_REFERENCE && expr->real_variant)
+	       || expr->tag.inner_count
 	       /* its decoders need the size lower bound (row 545) */
 	       || asn1c_inline_named_bits_padded(arg, expr)
 	       /* EMBEDDED PDV, CHARACTER STRING with the predefined case */
@@ -16731,6 +16744,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 			&& asn1c_REAL_storage(arg, expr) == RL_FITS_FLOAT32)
 		|| asn1c_inline_real_base(arg, expr)
 		|| expr->real_variant
+		|| expr->tag.inner_count
 		|| asn1c_inline_named_bits_padded(arg, expr)
 		/* (a member typed by a class field is judged below) */
 		|| (!(expr->expr_type == A1TC_REFERENCE && expr->reference
@@ -16746,6 +16760,8 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	if((!(expr->expr_type &  ASN_CONSTR_MASK)
 	   || expr->expr_type == ASN_CONSTR_CHOICE)
 	&& expr->tag.tag_class
+	/* with several tags, the descriptor has them all */
+	&& !expr->tag.inner_count
 	/* the descriptor of a base 10 REAL written in place has the tag
 	 * (also when the member is a reference with a constraint) */
 	&& !(expr->tag.tag_mode == TM_EXPLICIT

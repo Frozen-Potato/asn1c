@@ -876,6 +876,45 @@
       components in their written order (25.20), and asn1c -E writes [[ ]]
       groups of a CHOICE (29.1) and ANY DEFINED BY, so that its output is read again
       (KNOWN-ISSUES rows 707, 864, 869, 938). Test: check-2520.
+    * Changed: asn1p, asn1fix, C: tags written one before the other are
+      supported (X.680 31.2.1): "[9] [10] INTEGER", on components,
+      alternatives and list elements, around a dummy whose actual is tagged,
+      before a selection type and on obj.&Type whose object writes a tagged
+      type. An IMPLICIT tag takes the place of the next one (X.690 8.14.4).
+      Such modules were refused, no encoding changes. Two tags around an open
+      type with a table constraint are still refused (KNOWN-ISSUES rows 714,
+      837 and 841). Tests: check-2530 to 2532.
+    * Fixed: asn1fix, C, Go: a value set type used as a type (a component,
+      an element, an alternative, an alias, an actual parameter, the type in
+      an object) has a type of its own, the same as "T (values)" (X.680
+      16.8). The C code included a header which was not written
+      (KNOWN-ISSUES row 948). Tests: check-2540.
+    * Fixed: C, Go: "P{V}", where V is a type or a value set used as a type,
+      gave two C types of the name V. The instance of P is named P_<line>P<n>
+      then (KNOWN-ISSUES row 867). Test: check-2541.
+    * Fixed: Go: an assignment naming a SEQUENCE OF / SET OF of another
+      module with an element written in place was not supported
+      (KNOWN-ISSUES row 937). Test: 2543-foreign-list-element-OK.
+    * Fixed: C: asn_random_fill() made values which fail the check for single
+      values beside ranges (INTEGER (1..10 | 500)), made no value for a
+      constructed type with single values beside inner subtyping, and made
+      values outside "ENUMERATED (a | b)" (KNOWN-ISSUES rows 943, 954).
+      Encodings do not change. Test: check-2542, check-2540.
+    * asn1c reads an open type value "Type : Value" in a constraint
+      (X.681 14.6), as in CL.&T (INTEGER : 5). Such a constraint is not
+      checked and asn1c says so. A value which is not of its type is refused.
+    * asn1c reads a parameterized value as the module identifier of IMPORTS
+      (X.680 13.1). The module is found by its name.
+    * asn1c -E -F prints an imported object of an object set by its name, so
+      that the output can be read again.
+    * The random tests of SEQUENCE OF and SET OF are split into four bundles
+      each, which make -j runs side by side.
+    * asn1c reads an open type value "Type : Value" in a value assignment.
+    * asn1c accepts an imported object or object set which uses names its
+      module does not export (X.680 13.13), and takes those names from that
+      module.
+    * asn1c accepts an object set of instances of a parameterized object
+      which is used before the module or the line which defines it.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

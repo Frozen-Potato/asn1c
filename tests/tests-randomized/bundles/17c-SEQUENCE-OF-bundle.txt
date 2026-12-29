@@ -1,0 +1,2 @@
+-- Mainly verifies encoding when its size is 0.
+SEQUENCE OF BOOLEAN -- RMAX=70000

@@ -740,6 +740,8 @@ TESTS += check-src/check-2423.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2424.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2512.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-2513.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2550.-fcompound-names.-gen-PER.c
+TESTS += check-src/check-2558.-fcompound-names.-gen-PER.c
 TESTS += check-src/check-2440.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2441.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2442.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
@@ -769,6 +771,12 @@ TESTS += check-src/check-2490.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2491.-fcompound-names.-gen-PER.-gen-OER.c
 TESTS += check-src/check-2500.-fcompound-names.c
 TESTS += check-src/check-2500.-fcompound-names.-fwide-types.c
+TESTS += check-src/check-2530.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2531.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2532.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2540.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2541.-fcompound-names.-gen-PER.-gen-OER.c
+TESTS += check-src/check-2542.-fcompound-names.-gen-PER.c
 endif
 
 EXTRA_DIST =    \

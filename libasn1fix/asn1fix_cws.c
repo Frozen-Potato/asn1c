@@ -894,6 +894,17 @@ _objset_table_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     if(!r->ioc_table || r->ioc_table->state != 2) {
         if(r->meta_type == AMT_VALUESET || r->meta_type == AMT_VALUE) {
             arg->expr = r;
+            /* A set which is read before its turn: the references to
+             * parameterized objects written in it are not yet replaced
+             * (X.683 9.2) */
+            if(r->meta_type == AMT_VALUESET && !r->lhs_params) {
+                if(r->module && r->module != saved_mod) {
+                    (void)WITH_MODULE(r->module,
+                                      asn1f_expand_value_instances(arg));
+                } else {
+                    (void)asn1f_expand_value_instances(arg);
+                }
+            }
             /* An object of another module: its text is read with the names
              * of that module (X.680 13.19), not with those of the set's */
             if(r->module && r->module != saved_mod) {
@@ -1159,7 +1170,7 @@ _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
                      "M DEFINITIONS ::=\nBEGIN\nX C ::= { %s }\nEND\n",
                      inst);
         asn = asn1p_parse_buffer(text, n, pmod->source_file_name,
-                                 line, A1P_NOFLAGS);
+                                 line, A1P_TAGS_OF(pmod));
         free(text);
         tmod = asn ? TQ_FIRST(&(asn->modules)) : NULL;
         body = tmod ? TQ_REMOVE(&(tmod->members), next) : NULL;
@@ -3391,7 +3402,7 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                     if(tn > 0 && (size_t)tn < sizeof tp) {
                         asn1p_t *ta = asn1p_parse_buffer(tp, tn,
                             arg->expr->module->source_file_name,
-                            arg->expr->_lineno, A1P_NOFLAGS);
+                            arg->expr->_lineno, A1P_TAGS_OF(arg->expr->module));
                         if(ta) asn1p_delete(ta); else type_ok = 0;
                     } else type_ok = 0;
                 }
@@ -3429,7 +3440,7 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                                 asn1p_t *asn = (n > 0 && (size_t)n < psz)
                                     ? asn1p_parse_buffer(pp, n,
                                         arg->expr->module->source_file_name,
-                                        arg->expr->_lineno, A1P_NOFLAGS)
+                                        arg->expr->_lineno, A1P_TAGS_OF(arg->expr->module))
                                     : NULL;
                                 free(pp);
                                 if(!asn && type_ok && _asn1f_element_is_plain(start, elen)) {
@@ -3695,7 +3706,7 @@ _asn1f_assign_unmarked(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	psize = ret;
 
 	asn = asn1p_parse_buffer(pp, psize,
-		arg->expr->module->source_file_name, arg->expr->_lineno, A1P_NOFLAGS);
+		arg->expr->module->source_file_name, arg->expr->_lineno, A1P_TAGS_OF(arg->expr->module));
 	free(pp);
 	if(asn == NULL) {
 		_asn1f_mismatch(arg, "a setting of", cell->field->Identifier,
@@ -7051,7 +7062,7 @@ _asn1f_hoist_text(arg_t *arg, asn1p_expr_t *expr, const char *intext,
                    (int)len, expanded);
     free(expanded);
     asn = asn1p_parse_buffer(text, ret, arg->mod->source_file_name,
-                             lineno, A1P_NOFLAGS);
+                             lineno, A1P_TAGS_OF(arg->mod));
     free(text);
     if(!asn) {
         FATAL("Cannot parse the object set in the table constraint at "

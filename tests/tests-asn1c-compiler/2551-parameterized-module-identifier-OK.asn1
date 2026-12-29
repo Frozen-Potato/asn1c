@@ -1,0 +1,48 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2551
+
+ModuleParameterizedIdentifier
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2551 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	-- The DefinedValue of an AssignedIdentifier (X.680 13.1) may be a
+	-- ParameterizedValue. It is not instantiated: the module is found
+	-- by its name, as with a value which is not known.
+
+	IMPORTS
+		A FROM ModuleParameterizedIdentifierB id{2}
+		B FROM ModuleParameterizedIdentifierC oid{1, 2} WITH SUCCESSORS
+		id{}, oid{} FROM ModuleParameterizedIdentifierValues
+		C FROM ModuleParameterizedIdentifierD
+			ModuleParameterizedIdentifierValues.id{ {3} };
+
+	T ::= SEQUENCE { a A, b B, c C }
+
+END
+
+ModuleParameterizedIdentifierB { 1 2 3 } DEFINITIONS ::=
+BEGIN
+	A ::= INTEGER
+END
+
+ModuleParameterizedIdentifierC { 1 2 1 2 } DEFINITIONS ::=
+BEGIN
+	B ::= BOOLEAN
+END
+
+ModuleParameterizedIdentifierD DEFINITIONS ::=
+BEGIN
+	C ::= NULL
+END
+
+ModuleParameterizedIdentifierValues DEFINITIONS ::=
+BEGIN
+	id{INTEGER:n} OBJECT IDENTIFIER ::= { 1 2 n }
+	oid{INTEGER:n, INTEGER:m} OBJECT IDENTIFIER ::= { 1 2 n m }
+END

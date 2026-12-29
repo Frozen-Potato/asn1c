@@ -151,7 +151,7 @@ _asn1f_fix_default_tag_mode(arg_t *arg) {
 
 	/* A mode written with the tag is checked where the type is fixed */
 	if(expr->tag.tag_class == TC_NOCLASS
-	|| expr->tag.tag_mode != TM_DEFAULT)
+	|| *asn1p_tag_type_mode(&expr->tag) != TM_DEFAULT)
 		return 0;
 
 	return _asn1f_fix_type_tag(arg, expr);
@@ -725,25 +725,27 @@ _asn1f_fix_type_tag(arg_t *arg, asn1p_expr_t *expr) {
 	int module_impl_tags = (asn1p_expr_module_flags(expr, arg->mod)
 				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS));
 	int r_value = 0;
+	/* (a tag which has a tag inside is EXPLICIT already) */
+	enum asn1p_tag_mode_e *mode = asn1p_tag_type_mode(&expr->tag);
 
-	if(expr->tag.tag_mode == TM_DEFAULT) {
+	if((*mode) == TM_DEFAULT) {
 		if(must_explicit || module_impl_tags == 0)
-			expr->tag.tag_mode = TM_EXPLICIT;
+			(*mode) = TM_EXPLICIT;
 		else
-			expr->tag.tag_mode = TM_IMPLICIT;
+			(*mode) = TM_IMPLICIT;
 	}
 
 	/*
 	 * Perform a final sanity check.
 	 */
 	if(must_explicit) {
-		if(expr->tag.tag_mode == TM_IMPLICIT) {
+		if((*mode) == TM_IMPLICIT) {
 			FATAL("%s tagged in IMPLICIT mode "
 				"but must be EXPLICIT at line %d (X.680 31.2.9)",
 				expr->Identifier, expr->_lineno);
 			r_value = -1;
 		} else {
-			expr->tag.tag_mode = TM_EXPLICIT;
+			(*mode) = TM_EXPLICIT;
 		}
 	}
 
@@ -916,18 +918,18 @@ _asn1f_select(arg_t *arg) {
 		expr->_mark |= TM_SELECTED;
 	} else if(copy->tag.tag_class != TC_NOCLASS) {
 		/*
-		 * "[1] a < CH": an IMPLICIT tag takes the place of the
-		 * alternative's (X.680 31.2.6); a second tag around it is not
-		 * supported.
+		 * "[1] a < CH": the tag is put around that of the
+		 * alternative (X.680 30, 31.2.1).
 		 */
-		if(expr->tag.tag_mode == TM_IMPLICIT
-		|| (expr->tag.tag_mode == TM_DEFAULT
-			&& (asn1p_expr_module_flags(expr, arg->mod)
-				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)))) {
-			expr->tag.tag_mode = copy->tag.tag_mode;
-		} else {
-			FATAL("Selection type at line %d: an EXPLICIT tag "
-				"before a tagged alternative is not supported",
+		struct asn1p_type_tag_s around = expr->tag;
+		enum asn1p_tag_mode_e *mode = asn1p_tag_type_mode(&around);
+		if(*mode == TM_DEFAULT)
+			*mode = (asn1p_expr_module_flags(expr, arg->mod)
+				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS))
+				? TM_IMPLICIT : TM_EXPLICIT;
+		expr->tag = copy->tag;
+		if(asn1p_tag_wrap(&expr->tag, &around)) {
+			FATAL("Selection type at line %d: too many tags",
 				expr->_lineno);
 			r_value = -1;
 		}

@@ -12,6 +12,10 @@ int asn1c_emit_constraint_checking_code(arg_t *arg, int type_level);
  * the function fname before the check of the next emitted function.
  */
 void asn1c_constraint_override(asn1p_constraint_t *ct, int idx);
+/* List the single values of a type for random filling */
+void asn1c_constraint_fill_values(arg_t *arg, asn1p_expr_type_e etype,
+	const asn1p_constraint_t *ct);
+
 void asn1c_constraint_inner_call(const char *fname);
 
 /*

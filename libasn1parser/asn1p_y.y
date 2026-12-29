@@ -59,8 +59,15 @@ extern int asn1p_as_pointer;
 
 
 static asn1p_value_t *_convert_bitstring2binary(char *str, int base);
+static asn1p_value_t *open_type_value(asn1p_expr_t *type,
+	asn1p_value_t *value);
+static asn1p_constraint_t *open_type_value_element(asn1p_expr_t *type,
+	asn1p_value_t *value);
 static int check_version_number(const asn1p_expr_t *list,
 				asn1c_integer_t number);
+int asn1p_buffer_tags; /* see A1P_IMPLICIT_TAGS */
+static int tag_around(struct asn1p_type_tag_s *tag,
+		struct asn1p_type_tag_s *outer);
 static void _fixup_anonymous_identifier(asn1p_expr_t *expr);
 static void _name_selection(asn1p_expr_t *expr);
 static char *_add_selection(asn1p_expr_t *expr, char *name);
@@ -432,6 +439,12 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %type	<a_oid>			ObjectIdentifierBody
 %type	<a_oid_arc>		ObjectIdentifierElement
 %type	<a_expr>		BuiltinType
+%type	<a_expr>		NamedBuiltinType
+%type	<a_expr>		ConstructedType
+%type	<a_expr>		OpenTypeValueType
+%type	<a_expr>		ValueActuals
+%type	<a_value>		ModuleValueReference
+%type	<a_value>		TypedValue
 %type	<a_type>		BasicTypeId
 %type	<a_type>		BasicTypeIdNotNull
 %type	<a_type>		BasicTypeId_UniverationCompatible
@@ -441,7 +454,6 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %type	<a_tag>			Tag 		/* [UNIVERSAL 0] IMPLICIT */
 %type	<a_tag>			TagClass TagTypeValue TagPlicit
 %type <a_prefix> optTag
-%type <a_prefix> optJerInstructions
 %type	<a_constr>		optConstraint
 %type	<a_constr>		optManyConstraints  /* Only for Type */
 %type	<a_constr>		ManyConstraints
@@ -537,17 +549,19 @@ ModuleDefinition:
 	optObjectIdentifier TOK_DEFINITIONS
 		optModuleDefinitionFlags
 		TOK_PPEQ TOK_BEGIN
+			/* (the tags written in the body need the default) */
+			{ currentModule->module_flags = $5 | asn1p_buffer_tags; }
 		optModuleBody
 		TOK_END {
 
 		$$ = currentModule;
 
-		if($8) {
+		if($9) {
 			asn1p_module_t tmp = *($$);
-			*($$) = *($8);
+			*($$) = *($9);
             $$->has_jer_prefix = tmp.has_jer_prefix;
-			*($8) = tmp;
-			asn1p_module_free($8);
+			*($9) = tmp;
+			asn1p_module_free($9);
 		} else {
 			/* There's a chance that a module is just plain empty */
 		}
@@ -819,7 +833,20 @@ AssignedIdentifier:
 	 * DefinedValue: "id" or "Module.id", told from the first symbol of
 	 * the next clause by the token after it (asn1p_lex_wrap.c).
 	 */
-	| TOK_modulevaluereference {
+	| ModuleValueReference {
+		memset(&$$, 0, sizeof($$));
+		$$.value = $1;
+	}
+	/* ParameterizedValue: id{ ActualParameterList } (X.683 9.2) */
+	| ModuleValueReference ValueActuals {
+		memset(&$$, 0, sizeof($$));
+		$$.value = $1;
+		$$.value->pspecs = $2;
+	}
+	;
+
+ModuleValueReference:
+	TOK_modulevaluereference {
 		asn1p_ref_t *ref = asn1p_ref_new(yylineno, currentModule);
 		char *name = strchr($1, '.');
 		checkmem(ref);
@@ -827,9 +854,8 @@ AssignedIdentifier:
 		if(name) checkmem(!asn1p_ref_add_component(ref, $1, RLT_UNKNOWN));
 		checkmem(!asn1p_ref_add_component(ref, name ? name : $1,
 			RLT_lowercase));
-		memset(&$$, 0, sizeof($$));
-		$$.value = asn1p_value_fromref(ref, 0);
-		checkmem($$.value);
+		$$ = asn1p_value_fromref(ref, 0);
+		checkmem($$);
 		free($1);
 	}
 	;
@@ -979,6 +1005,8 @@ ValueSetTypeAssignment:
 		assert($$->Identifier == 0);
 		$$->Identifier = $1;
 		$$->meta_type = AMT_VALUESET;
+		/* X.680 16.8: kept for a value set used as a type */
+		$$->type_constraints = $$->constraints;
 		$$->constraints = $4;
 		name_line($$, $1);
 	}
@@ -1197,14 +1225,12 @@ ActualParameterList:
 ActualParameter:
 	UntaggedType    /* act. Type */
 	| SelectionType
-	| Tag optJerInstructions UntaggedType {
+	| Tag optTag UntaggedType {
+		if(tag_around(&$2.tag, &$1)) YYABORT;
 		$$ = $3;
-		$$->tag = $1;
+		$$->tag = $2.tag;
 		$$->jer_base64 = $2.base64;
 		$$->jer_prefix = $2.jer;
-	}
-	| TagBeforeTag {
-		YYABORT;
 	}
 	| SimpleValue {
 		$$ = NEW_EXPR();
@@ -1823,17 +1849,15 @@ SelectionType:
 		checkmem($$);
 		checkmem(_add_selection($$, $1));
 	}
-	| Tag optJerInstructions SelectionType {
-		$$ = $3;
+	| Tag optTag TOK_identifier '<' Type {
+		$$ = $5;
+		checkmem($$);
+		checkmem(_add_selection($$, $3));
 		$$->jer_base64 = $2.base64;
 		$$->jer_prefix = $2.jer;
-		if($$->tag.tag_class != TC_NOCLASS) {
-			fprintf(stderr, "FATAL: %s:%d: a tag written directly "
-				"before another tag (X.680 31.2.1) is not "
-				"supported\n", ASN_FILENAME, yylineno);
-			YYABORT;
-		}
-		$$->tag = $1;
+		/* (tags written after "<" are those of the CHOICE type) */
+		if(tag_around(&$2.tag, &$1)) YYABORT;
+		if(tag_around(&$$->tag, &$2.tag)) YYABORT;
 	};
 
 TaggedType:
@@ -1961,7 +1985,11 @@ TypeDeclaration:
 
 ConcreteTypeDeclaration:
 	BuiltinType
-	| TOK_CHOICE '{' AlternativeTypeLists '}' {
+	| ConstructedType
+	;
+
+ConstructedType:
+	TOK_CHOICE '{' AlternativeTypeLists '}' {
 		$$ = $3;
 		assert($$->expr_type == A1TC_INVALID);
 		$$->expr_type = ASN_CONSTR_CHOICE;
@@ -1999,7 +2027,7 @@ ConcreteTypeDeclaration:
 		$5->Identifier = $4;
 		asn1p_expr_add($$, $5);
 	}
-	| TOK_SEQUENCE optSizeOrConstraint TOK_OF optIdentifier Tag optJerInstructions ElementSelection {
+	| TOK_SEQUENCE optSizeOrConstraint TOK_OF optIdentifier Tag optTag ElementSelection {
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->constraints = $2;
@@ -2007,7 +2035,8 @@ ConcreteTypeDeclaration:
 		$$->meta_type = AMT_TYPE;
 		$7->_lineno = $<a_int>3;
 		$7->Identifier = $4;
-		$7->tag = $5;
+		if(tag_around(&$6.tag, &$5)) YYABORT;
+		$7->tag = $6.tag;
 		$7->jer_base64 = $6.base64;
 		$7->jer_prefix = $6.jer;
 		asn1p_expr_add($$, $7);
@@ -2046,7 +2075,7 @@ ConcreteTypeDeclaration:
 		$5->Identifier = $4;
 		asn1p_expr_add($$, $5);
 	}
-	| TOK_SET optSizeOrConstraint TOK_OF optIdentifier Tag optJerInstructions ElementSelection {
+	| TOK_SET optSizeOrConstraint TOK_OF optIdentifier Tag optTag ElementSelection {
 		$$ = NEW_EXPR();
 		checkmem($$);
 		$$->constraints = $2;
@@ -2054,7 +2083,8 @@ ConcreteTypeDeclaration:
 		$$->meta_type = AMT_TYPE;
 		$7->_lineno = $<a_int>3;
 		$7->Identifier = $4;
-		$7->tag = $5;
+		if(tag_around(&$6.tag, &$5)) YYABORT;
+		$7->tag = $6.tag;
 		$7->jer_base64 = $6.base64;
 		$7->jer_prefix = $6.jer;
 		asn1p_expr_add($$, $7);
@@ -2288,7 +2318,7 @@ DefinedObjectClass:
  * === EOF ===
  */
 ValueAssignment:
-	Identifier Type TOK_PPEQ Value {
+	Identifier Type TOK_PPEQ TypedValue {
 		$$ = $2;
 		assert($$->Identifier == NULL);
 		$$->Identifier = $1;
@@ -2297,7 +2327,7 @@ ValueAssignment:
 		name_line($$, $1);
 	}
 	/* ParameterizedValueAssignment (X.683 8.2) */
-	| Identifier '{' ParameterArgumentList '}' Type TOK_PPEQ Value {
+	| Identifier '{' ParameterArgumentList '}' Type TOK_PPEQ TypedValue {
 		$$ = $5;
 		assert($$->Identifier == NULL);
 		$$->Identifier = $1;
@@ -2359,6 +2389,42 @@ SimpleValue:
 	| BitStringValue
 	;
 
+/* The actual parameters of a parameterized value */
+ValueActuals:
+	'{' ActualParameterList '}' { $$ = $2; }
+	/* p{1, 2} and p{1, 2, 3, 4} are scanned as a tuple or a quadruple */
+	| TOK_tuple {
+		$$ = NEW_EXPR();
+		int i;
+		checkmem($$);
+		for(i = 1; i >= 0; i--) {
+			asn1p_expr_t *p = NEW_EXPR();
+			checkmem(p);
+			p->Identifier = strdup("?");
+			p->expr_type = A1TC_REFERENCE;
+			p->meta_type = AMT_VALUE;
+			p->value = asn1p_value_fromint(i ? (($1 >> 4) & 0x7) : ($1 & 0xf));
+			checkmem(p->value);
+			asn1p_expr_add($$, p);
+		}
+	}
+	| TOK_quadruple {
+		$$ = NEW_EXPR();
+		int i;
+		checkmem($$);
+		for(i = 3; i >= 0; i--) {
+			asn1p_expr_t *p = NEW_EXPR();
+			checkmem(p);
+			p->Identifier = strdup("?");
+			p->expr_type = A1TC_REFERENCE;
+			p->meta_type = AMT_VALUE;
+			p->value = asn1p_value_fromint(($1 >> (i * 8)) & 0xff);
+			checkmem(p->value);
+			asn1p_expr_add($$, p);
+		}
+	}
+	;
+
 DefinedValue:
 	IdentifierAsValue
 	/* ValueFromObject (X.681 15.1): "obj.&value", "M.obj.&value" */
@@ -2377,47 +2443,10 @@ DefinedValue:
 		checkmem($$);
 	}
 	/* ParameterizedValue (X.683 9.2): p{ ActualParameterList } */
-	| IdentifierAsReference '{' ActualParameterList '}' {
+	| IdentifierAsReference ValueActuals {
 		$$ = asn1p_value_fromref($1, 0);
 		checkmem($$);
-		$$->pspecs = $3;
-	}
-	/* p{1, 2} and p{1, 2, 3, 4} are scanned as a tuple or a quadruple */
-	| IdentifierAsReference TOK_tuple {
-		asn1p_expr_t *list = NEW_EXPR();
-		int i;
-		checkmem(list);
-		for(i = 1; i >= 0; i--) {
-			asn1p_expr_t *p = NEW_EXPR();
-			checkmem(p);
-			p->Identifier = strdup("?");
-			p->expr_type = A1TC_REFERENCE;
-			p->meta_type = AMT_VALUE;
-			p->value = asn1p_value_fromint(i ? (($2 >> 4) & 0x7) : ($2 & 0xf));
-			checkmem(p->value);
-			asn1p_expr_add(list, p);
-		}
-		$$ = asn1p_value_fromref($1, 0);
-		checkmem($$);
-		$$->pspecs = list;
-	}
-	| IdentifierAsReference TOK_quadruple {
-		asn1p_expr_t *list = NEW_EXPR();
-		int i;
-		checkmem(list);
-		for(i = 3; i >= 0; i--) {
-			asn1p_expr_t *p = NEW_EXPR();
-			checkmem(p);
-			p->Identifier = strdup("?");
-			p->expr_type = A1TC_REFERENCE;
-			p->meta_type = AMT_VALUE;
-			p->value = asn1p_value_fromint(($2 >> (i * 8)) & 0xff);
-			checkmem(p->value);
-			asn1p_expr_add(list, p);
-		}
-		$$ = asn1p_value_fromref($1, 0);
-		checkmem($$);
-		$$->pspecs = list;
+		$$->pspecs = $2;
 	}
 	/*
 	 * ExternalValueReference ::= modulereference "." valuereference. The
@@ -2559,7 +2588,11 @@ BuiltinType:
 		$$->expr_type = $1;
 		$$->meta_type = AMT_TYPE;
 	}
-    | TOK_INTEGER '{' NamedNumberList '}' {
+    | NamedBuiltinType
+	;
+
+NamedBuiltinType:
+    TOK_INTEGER '{' NamedNumberList '}' {
         $$ = $3;
         $$->expr_type = ASN_BASIC_INTEGER;
         $$->meta_type = AMT_TYPE;
@@ -2750,6 +2783,18 @@ SubtypeElements:
     | SizeConstraint    /* SIZE ... */
     /* | TypeConstraint is via ContainedSubtype */
 	/*
+	 * OpenTypeFieldVal ::= Type ":" Value (X.681 14.6). The references have
+	 * an alternative of their own: ContainedSubtype begins with them too.
+	 */
+	| DefinedUntaggedType ':' TypedValue {
+		$$ = open_type_value_element($1, $3);
+		checkmem($$);
+	}
+	| OpenTypeValueType ':' TypedValue {
+		$$ = open_type_value_element($1, $3);
+		checkmem($$);
+	}
+	/*
 	 * "obj.&Set" right after "{", where the scanner does not join it to
 	 * one token (asn1p_lex_wrap.c, object_field_token()).
 	 */
@@ -2915,6 +2960,54 @@ UpperEndValue:
     };
 
 SingleValue: NonContainingValue;
+
+/* The value after ":": in an open type it may be an open type value again */
+TypedValue:
+	Value
+	| DefinedUntaggedType ':' TypedValue {
+		$$ = open_type_value($1, $3);
+		checkmem($$);
+	}
+	| OpenTypeValueType ':' TypedValue {
+		$$ = open_type_value($1, $3);
+		checkmem($$);
+	}
+	;
+
+/* The other types which may stand before ":" in an open type value */
+OpenTypeValueType:
+	BasicTypeIdNotNull optManyConstraints {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->expr_type = $1;
+		$$->meta_type = AMT_TYPE;
+		$$->constraints = $2;
+	}
+	| NamedBuiltinType optManyConstraints {
+		$$ = $1;
+		$$->constraints = $2;
+	}
+	| ConstructedType optManyConstraints {
+		$$ = $1;
+		if($$->constraints)
+			asn1p_constraint_free($2);
+		else
+			$$->constraints = $2;
+	}
+	| TOK_NULL {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->expr_type = ASN_BASIC_NULL;
+		$$->meta_type = AMT_TYPE;
+	}
+	| Tag optTag UntaggedType {
+		if(tag_around(&$2.tag, &$1)) YYABORT;
+		$$ = $3;
+		$$->tag = $2.tag;
+		$$->jer_base64 = $2.base64;
+		$$->jer_prefix = $2.jer;
+	}
+	;
 
 BitStringValue:
 	TOK_bstring {
@@ -3447,13 +3540,9 @@ RealValue:
 
 optTag:
     { memset(&$$, 0, sizeof($$)); }
-    | Tag optJerInstructions {
+    | Tag optTag {
         $$ = $2;
-        $$.tag = $1;
-    }
-    | TagBeforeTag {
-        memset(&$$, 0, sizeof($$));
-        YYABORT;
+        if(tag_around(&$$.tag, &$1)) YYABORT;
     }
     | TOK_jer_base64 optTag {
         currentModule->has_jer_prefix = 1;
@@ -3467,36 +3556,6 @@ optTag:
     }
     ;
 
-optJerInstructions:
-    { memset(&$$, 0, sizeof($$)); }
-    | TOK_jer_base64 optJerInstructions {
-        currentModule->has_jer_prefix = 1;
-        $$ = $2;
-        $$.base64 = $1;
-    }
-    | TOK_jer_instruction optJerInstructions {
-        currentModule->has_jer_prefix = 1;
-        $$ = $2;
-        asn1p_jer_set(&$$.jer, $1);
-    }
-    ;
-
-/*
- * X.680 31.2.1: the Type of a TaggedType may be tagged again. An expression
- * has one tag (asn1p_expr_t), so say what is not supported and what to write.
- */
-TagBeforeTag:
-	Tag optJerInstructions Tag {
-		fprintf(stderr,
-			"FATAL: %s:%d: a tag written directly before another "
-			"tag (X.680 31.2.1) is not supported: give the inner "
-			"tagged type a name of its own, T ::= [1] U with "
-			"U ::= [2] INTEGER\n",
-			ASN_FILENAME, yylineno);
-		asn1p_jer_clear(&$2.jer);
-	}
-	;
-
 Tag:
 	TagTypeValue TagPlicit {
 		$$ = $1;
@@ -3506,7 +3565,8 @@ Tag:
 
 TagTypeValue:
 	'[' TagClass TOK_number ']' {
-		$$ = $2;
+		memset(&$$, 0, sizeof($$));
+		$$.tag_class = $2.tag_class;
 		$$.tag_value = $3;
 	};
 
@@ -3620,6 +3680,31 @@ named_field_ref(char *name, enum asn1p_ref_lex_type_e lex, asn1p_ref_t *ref) {
 /*
  * Convert Xstring ('0101'B or '5'H) to the binary vector.
  */
+/* Type ":" Value (X.681 14.6) */
+static asn1p_value_t *
+open_type_value(asn1p_expr_t *type, asn1p_value_t *value) {
+	asn1p_value_t *v = asn1p_value_fromint(0);
+
+	if(!v) return NULL;
+	v->type = ATV_OPEN_TYPE;
+	memset(&v->value, 0, sizeof(v->value));
+	v->value.open_type.type = asn1p_value_fromtype(type);
+	v->value.open_type.value = value;
+	asn1p_expr_free(type);
+	return v->value.open_type.type ? v : NULL;
+}
+
+/* The same as a single value of a constraint */
+static asn1p_constraint_t *
+open_type_value_element(asn1p_expr_t *type, asn1p_value_t *value) {
+	asn1p_constraint_t *ct = asn1p_constraint_new(yylineno, currentModule);
+
+	if(!ct) return NULL;
+	ct->type = ACT_EL_VALUE;
+	ct->value = open_type_value(type, value);
+	return ct->value ? ct : NULL;
+}
+
 static asn1p_value_t *
 _convert_bitstring2binary(char *str, int base) {
 	asn1p_value_t *val;
@@ -4094,4 +4179,25 @@ parameterized_set_text(const asn1p_constraint_t *ct) {
 	for(p++; p < end; p++)
 		if(!isspace((unsigned char)*p)) return 0;
 	return 1;
+}
+
+/*
+ * Puts the tag "outer", written before "tag", around it. A tag before a tag
+ * (X.680 31.2.1): the Type of the outer one is a tagged type, so it takes the
+ * default of the module (31.2.7).
+ */
+static int
+tag_around(struct asn1p_type_tag_s *tag, struct asn1p_type_tag_s *outer) {
+	if(tag->tag_class != TC_NOCLASS && outer->tag_mode == TM_DEFAULT) {
+		outer->tag_mode = (currentModule->module_flags
+				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS))
+			? TM_IMPLICIT : TM_EXPLICIT;
+	}
+	if(asn1p_tag_wrap(tag, outer)) {
+		fprintf(stderr, "FATAL: %s:%d: more than %d tags on one type "
+			"are not supported\n", ASN_FILENAME, yylineno,
+			ASN1P_INNER_TAGS_MAX + 1);
+		return -1;
+	}
+	return 0;
 }

@@ -1550,6 +1550,33 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             if(go_flat_ir_is_nested_only(t)) continue;
             char *base = go_conv_tree_base(t);
             if(!base || !*base) { free(base); continue; }
+            /* the inline element of a SEQUENCE OF of another module which
+             * an alias here names: no header or typedef of its own */
+            if(go_flat_ir_inline_elem(t)) {
+                for(int j = 0; j < n; j++) {
+                    void *p = go_flat_ir_type(j);
+                    const char *pm = go_flat_ir_module(p);
+                    const char *pe, *cid = go_flat_ir_cid(t);
+                    if(!pm || strcmp(pm, mods[mi]) != 0
+                       || !go_flat_ir_is_seqof(p)
+                       || !(pe = go_flat_ir_elem(p))
+                       || !cid || strcmp(pe, cid) != 0)
+                        continue;
+                    const char *ct = go_flat_ir_tree_ctype(t);
+                    char *cb = ct && strcmp(ct, "struct") == 0
+                        ? go_conv_c_base(t) : NULL;
+                    char *_cf = go_cfmt("typedef %s%s %s_t;\n"
+                        "int %s_to_tree(const %s_flat *, %s_t *, asn1cgo_err *);\n"
+                        "int %s_from_tree(asn1cgo_arena *, const %s_t *, %s_flat *, asn1cgo_err *);\n",
+                        cb ? "struct " : "",
+                        cb && *cb ? cb : ct && !cb && *ct ? ct : base, base,
+                        base, base, base, base, base, base);
+                    s = go_ca(s, _cf);
+                    free(_cf);
+                    free(cb);
+                    break;
+                }
+            }
             char *h = conv_find_header(base);
             if(!h) { free(base); free(h); continue; }
             /* only when the package includes that header (it was probed

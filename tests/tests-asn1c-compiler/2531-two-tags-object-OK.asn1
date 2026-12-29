@@ -1,0 +1,138 @@
+-- A tag written before a tag, the defaults of which module each takes, and
+-- obj.&Type of a tagged type (X.680 31.2, X.681 14); the types with H in front
+-- and with a "-" in their name write the same by hand.
+
+ModuleTwoTagsImp DEFINITIONS IMPLICIT TAGS ::= BEGIN
+IMPORTS E-T{}, E-L{}, o, OT, eo, ev FROM ModuleTwoTagsExp
+	A-T FROM ModuleTwoTagsAuto;
+
+U ::= SEQUENCE { a INTEGER }
+V ::= CHOICE { a INTEGER, b BOOLEAN }
+N ::= ENUMERATED { one, two }
+
+-- collapse: all four combinations, over a primitive type and a SEQUENCE
+D ::= SEQUENCE {
+	ii [1] IMPLICIT [2] IMPLICIT INTEGER,
+	ie [3] IMPLICIT [4] EXPLICIT INTEGER,
+	ei [5] EXPLICIT [6] IMPLICIT INTEGER,
+	ee [7] EXPLICIT [8] EXPLICIT INTEGER,
+	uii [11] IMPLICIT [12] IMPLICIT U,
+	uie [13] IMPLICIT [14] EXPLICIT U,
+	uei [15] EXPLICIT [16] IMPLICIT U,
+	uee [17] EXPLICIT [18] EXPLICIT U,
+	-- the inner tag of a CHOICE is EXPLICIT without a word
+	vi [21] IMPLICIT [22] V,
+	ve [23] EXPLICIT [24] V,
+	-- and the plain default is IMPLICIT: one tag stays
+	dd [25] [26] BOOLEAN
+}
+D-ii ::= [2] IMPLICIT INTEGER
+D-ie ::= [4] EXPLICIT INTEGER
+D-ei ::= [6] IMPLICIT INTEGER
+D-ee ::= [8] EXPLICIT INTEGER
+D-uii ::= [12] IMPLICIT U
+D-uie ::= [14] EXPLICIT U
+D-uei ::= [16] IMPLICIT U
+D-uee ::= [18] EXPLICIT U
+D-vi ::= [22] V
+D-ve ::= [24] V
+D-dd ::= [26] BOOLEAN
+HD ::= SEQUENCE {
+	ii [1] IMPLICIT D-ii,
+	ie [3] IMPLICIT D-ie,
+	ei [5] EXPLICIT D-ei,
+	ee [7] EXPLICIT D-ee,
+	uii [11] IMPLICIT D-uii,
+	uie [13] IMPLICIT D-uie,
+	uei [15] EXPLICIT D-uei,
+	uee [17] EXPLICIT D-uee,
+	vi [21] IMPLICIT D-vi,
+	ve [23] EXPLICIT D-ve,
+	dd [25] D-dd
+}
+
+-- references: the C type stays that of the name; two chains over one type
+F ::= SEQUENCE {
+	u [1] EXPLICIT [2] U,
+	w [3] EXPLICIT [4] U OPTIONAL,
+	v [5] EXPLICIT [6] V OPTIONAL,
+	n [7] EXPLICIT [8] N DEFAULT two,
+	s [9] EXPLICIT [10] SEQUENCE { x INTEGER } OPTIONAL,
+	f [11] EXPLICIT [12] F OPTIONAL,
+	...,
+	[[ g [13] EXPLICIT [14] U OPTIONAL ]],
+	h [15] EXPLICIT [16] N OPTIONAL
+}
+G ::= CHOICE {
+	u [1] EXPLICIT [2] U,
+	w [3] EXPLICIT [4] U,
+	n [5] EXPLICIT [6] N,
+	g [7] EXPLICIT [8] G
+}
+Li ::= SEQUENCE OF [1] EXPLICIT [2] U
+Ls ::= SET OF [1] EXPLICIT [2] N
+Named ::= [1] EXPLICIT [2] U
+
+-- tags written around a dummy are EXPLICIT, whatever the actual is
+P{T} ::= SEQUENCE { x [1] T, y [2] EXPLICIT [3] T }
+PI ::= P{INTEGER}
+PT ::= P{[4] INTEGER}
+PV ::= P{V}
+HPT ::= SEQUENCE { x [1] EXPLICIT PT-t, y [2] EXPLICIT PT-u }
+PT-t ::= [4] INTEGER
+PT-u ::= [3] EXPLICIT PT-t
+-- a template and an actual of modules with other defaults
+Q ::= E-T{[4] INTEGER}
+HQ ::= SEQUENCE { x [1] EXPLICIT Q-t }
+Q-t ::= [2] EXPLICIT Q-u
+Q-u ::= [4] IMPLICIT INTEGER
+R ::= E-T{A-T}
+HR ::= SEQUENCE { x [1] EXPLICIT R-t }
+R-t ::= [2] EXPLICIT A-T
+QL ::= E-L{[4] INTEGER}
+HQL ::= SEQUENCE OF [2] EXPLICIT Q-u
+
+-- COMPONENTS OF and automatic tags are in the other modules; X.680 30
+CH ::= CHOICE { c [2] INTEGER, d BOOLEAN }
+Sel ::= SEQUENCE { s [1] EXPLICIT c < CH, t [3] c < CH }
+Sel-t ::= [2] INTEGER
+HSel ::= SEQUENCE { s [1] EXPLICIT Sel-t, t [3] IMPLICIT Sel-t }
+
+-- obj.&Type (X.681 14) of a tagged type
+K ::= SEQUENCE {
+	k [1] EXPLICIT o.&T,
+	l [3] o.&T OPTIONAL,
+	m [5] EXPLICIT eo.&T OPTIONAL
+}
+HK ::= SEQUENCE {
+	k [1] EXPLICIT K-k,
+	l [3] K-k OPTIONAL,
+	m [5] EXPLICIT K-m OPTIONAL
+}
+K-k ::= [2] EXPLICIT INTEGER
+K-m ::= [6] EXPLICIT INTEGER
+END
+
+ModuleTwoTagsExp DEFINITIONS EXPLICIT TAGS ::= BEGIN
+CL ::= CLASS { &T } WITH SYNTAX { TYPE &T }
+o CL ::= { TYPE [2] INTEGER }
+eo CL ::= { TYPE [6] INTEGER }
+OT ::= INTEGER
+
+ev INTEGER ::= 1
+E-T{T} ::= SEQUENCE { x [1] [2] T }
+E-L{T} ::= SEQUENCE OF [2] T
+END
+
+ModuleTwoTagsAuto DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+A-T ::= [4] INTEGER
+W ::= SEQUENCE {
+	a [1] EXPLICIT [2] INTEGER,
+	b [3] EXPLICIT [4] INTEGER
+}
+-- automatic tags take the place of the outer one (X.680 25.10)
+Y ::= SEQUENCE { COMPONENTS OF W, c BOOLEAN }
+HY ::= SEQUENCE { a [0] EXPLICIT Y-a, b [1] EXPLICIT Y-b, c [2] IMPLICIT BOOLEAN }
+Y-a ::= [2] IMPLICIT INTEGER
+Y-b ::= [4] IMPLICIT INTEGER
+END

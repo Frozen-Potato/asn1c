@@ -1525,9 +1525,10 @@ done:
 
 /*
  * The token t follows "FROM ModuleName" in IMPORTS. It is the DefinedValue of
- * an AssignedIdentifier (X.680 13.1), "id" or "Module.id", unless it is the
- * first symbol of the next clause: a symbol is followed by ",", "FROM" or
- * the "{}" of a parameterized reference, and has no ".".
+ * an AssignedIdentifier (X.680 13.1), "id", "Module.id" or a parameterized
+ * value "id{...}", unless it is the first symbol of the next clause: a symbol
+ * is followed by ",", "FROM" or the "{}" of a parameterized reference, and has
+ * no ".".
  */
 static int
 assigned_value(int t) {
@@ -1544,14 +1545,14 @@ assigned_value(int t) {
 
 	if(t != TOK_identifier && !external) return t;
 
-	for(n = 0; n < (external ? 2 : 1); n++) {
+	for(n = 0; n < 2; n++) {
 		ahead[n].token = lex_merged();
 		ahead[n].lval = asn1p_lval;
 		ahead[n].rtext = ahead[n].token == TOK_realnumber
 			? asn1p_value_take_real_text() : NULL;
 		ahead[n].line = asn1p_lineno;
 		ahead[n].fresh = !from_queue;
-		if(external && n == 0 && ahead[0].token != '.') {
+		if(n == 0 && ahead[0].token != (external ? '.' : '{')) {
 			n++;
 			break;
 		}
@@ -1559,7 +1560,7 @@ assigned_value(int t) {
 	value = external
 		? n == 2 && ahead[1].token == TOK_identifier
 		: ahead[0].token != ',' && ahead[0].token != TOK_FROM
-		  && ahead[0].token != '{';
+		  && (ahead[0].token != '{' || ahead[1].token != '}');
 
 	from_queue = first_from_queue;
 	asn1p_lval = first;

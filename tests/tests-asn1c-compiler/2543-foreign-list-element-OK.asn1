@@ -1,0 +1,43 @@
+
+-- OK: Everything is fine
+
+-- isdone: a type assignment of another module which is a list with an element
+-- isdone: written in place (X.680 13.1); the Go code names that element
+
+ModuleTestForeignListElement
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2543 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS Seqs, Enums, Choices, Nested, Numbers, Bits
+		FROM Lists2543
+		{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+			spelio(9363) software(1) asn1c(5) test(1) 2543 other(1) };
+
+	A ::= Seqs
+	B ::= Enums
+	C ::= Choices
+	D ::= Nested
+	F ::= Numbers
+	G ::= Bits
+	H ::= A
+
+	All ::= SEQUENCE { a A, b B, c C, d D, f F, g G, h H }
+
+END
+
+Lists2543
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2543 other(1) }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Seqs ::= SEQUENCE OF SEQUENCE { x INTEGER, y BOOLEAN OPTIONAL }
+	Enums ::= SET OF ENUMERATED { p, q }
+	Choices ::= SEQUENCE OF CHOICE { i INTEGER, b BOOLEAN }
+	Nested ::= SEQUENCE OF SEQUENCE OF SEQUENCE { z INTEGER (0..7) }
+	Numbers ::= SEQUENCE (SIZE (1..3)) OF INTEGER (0..5)
+	Bits ::= SEQUENCE OF BIT STRING { one (0), two (1) }
+
+END

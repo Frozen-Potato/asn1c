@@ -606,6 +606,10 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 			goto unchanged;
 		cur = next;
 		chain[depth] = cur;
+		if(cur->tag.inner_count) {
+			open_type_two_tags(arg, m, &cur->tag, &cur->tag);
+			goto unchanged;
+		}
 		if(cur->tag.tag_class) {
 			/* An IMPLICIT tag replaces the next one (X.680
 			 * 31.2.7). Two which both remain are two wrappers of
@@ -857,8 +861,35 @@ same_c_name(const asn1p_expr_t *a, const asn1p_expr_t *b) {
 	return same;
 }
 
+/*
+ * Whether the name of an assignment which is a type of its own is that of the
+ * specialization too: "P{V}" where V is a type, or a value set which is one
+ * (X.680 16.8). Other modules' types get apart with -fcompound-names.
+ */
 static int
-unique_specialization_names(asn1p_t *asn) {
+name_of_a_type(asn1p_t *asn, const asn1p_expr_t *clone,
+	       const asn1p_module_t *home, enum asn1c_flags flags) {
+	asn1p_module_t *mod;
+	asn1p_expr_t *expr;
+
+	TQ_FOR(mod, &(asn->modules), mod_next) {
+		if(mod != home && (flags & A1C_COMPOUND_NAMES))
+			continue;
+		TQ_FOR(expr, &(mod->members), next) {
+			if((expr->meta_type == AMT_TYPE
+			    || expr->meta_type == AMT_TYPEREF)
+			   && !expr->lhs_params
+			   && !(expr->_mark & TM_STD_UNUSED)
+			   && !strcmp(expr->Identifier, clone->Identifier)
+			   && same_c_name(expr, clone))
+				return 1;
+		}
+	}
+	return 0;
+}
+
+static int
+unique_specialization_names(asn1p_t *asn, enum asn1c_flags flags) {
 	asn1p_module_t *mod;
 	asn1p_expr_t *expr;
 	struct specialization_name *named = 0;
@@ -894,7 +925,8 @@ unique_specialization_names(asn1p_t *asn) {
 					   && same_c_name(n->clone, c))
 						break;
 				}
-				if(k < count) {
+				if(k < count
+				   || name_of_a_type(asn, c, mod, flags)) {
 					free(c->Identifier);
 					c->Identifier = strdup(expr->Identifier);
 					if(!c->Identifier) goto failed;
@@ -946,7 +978,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 
 	asn1f_mark_unused_standard_types(asn);
 	class_field_instance_names(asn);
-	if(unique_specialization_names(asn)) return -1;
+	if(unique_specialization_names(asn, flags)) return -1;
 	asn1c_open_types_of_defined_types(asn, flags);
 
 	TQ_FOR(mod, &(asn->modules), mod_next) {

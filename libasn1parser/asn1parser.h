@@ -36,8 +36,18 @@ enum asn1p_flags {
     /*
      * Unlock internal helper value types.
      */
-    A1P_EXTENDED_VALUES = 0x04
+    A1P_EXTENDED_VALUES = 0x04,
+    /*
+     * The text is of a module whose tag default is IMPLICIT or AUTOMATIC
+     * (the module header made around it does not say).
+     */
+    A1P_IMPLICIT_TAGS = 0x08
 };
+
+/* A1P_IMPLICIT_TAGS as the module of a text needs it */
+#define	A1P_TAGS_OF(mod)						\
+	(((mod)->module_flags & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)) \
+		? A1P_IMPLICIT_TAGS : A1P_NOFLAGS)
 
 /*
  * Perform low-level parsing of ASN.1 module[s]

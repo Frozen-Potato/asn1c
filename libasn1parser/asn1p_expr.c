@@ -86,9 +86,7 @@ asn1p_expr_compare(const asn1p_expr_t *a, const asn1p_expr_t *b) {
         if(ca || cb) return -1;
     }
 
-    if((a->tag.tag_class != b->tag.tag_class)
-       || (a->tag.tag_mode != b->tag.tag_mode)
-       || (a->tag.tag_value != b->tag.tag_value)) {
+    if(!asn1p_tag_equal(&a->tag, &b->tag)) {
         return -1;
     }
 
@@ -216,12 +214,21 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 			if(clone->tag.tag_class == TC_NOCLASS) {
 				CLCOPY(tag);
 			} else if(expr->tag.tag_class != TC_NOCLASS) {
-				fprintf(stderr, "asn1c does not support "
-					"nested tagging in parameterization, "
-					"necessary at line %d\n",
-					expr->_lineno);
-				asn1p_expr_free(clone);
-				return NULL;
+				/*
+				 * "[1] T" and a tagged actual (X.680 31.2.1).
+				 * A tag written on a dummy reference without
+				 * a mode is EXPLICIT (31.2.7 c).
+				 */
+				struct asn1p_type_tag_s around = expr->tag;
+				enum asn1p_tag_mode_e *mode
+					= asn1p_tag_type_mode(&around);
+				if(*mode == TM_DEFAULT) *mode = TM_EXPLICIT;
+				if(asn1p_tag_wrap(&clone->tag, &around)) {
+					fprintf(stderr, "too many tags at "
+						"line %d\n", expr->_lineno);
+					asn1p_expr_free(clone);
+					return NULL;
+				}
 			}
 			if(expr->jer_base64) CLCOPY(jer_base64);
 			for(unsigned i = 0; i < A1J_KIND_COUNT; i++) {
@@ -267,6 +274,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLCLONE(selection, strdup);
 	CLCLONE(reference, asn1p_ref_clone);
 	CLVRCLONE(constraints, asn1p_constraint_clone_with_resolver);
+	CLVRCLONE(type_constraints, asn1p_constraint_clone_with_resolver);
 	CLVRCLONE(combined_constraints, asn1p_constraint_clone_with_resolver);
 	CLCLONE(lhs_params, asn1p_paramlist_clone);
 	CLVRCLONE(value, asn1p_value_clone_with_resolver);
@@ -479,6 +487,7 @@ asn1p_expr_free(asn1p_expr_t *expr) {
 		asn1p_ref_free(expr->reference);
 		asn1p_constraint_free(expr->constraints);
 		asn1p_constraint_free(expr->combined_constraints);
+		asn1p_constraint_free(expr->type_constraints);
 		asn1p_constraint_free(expr->outer_real_constraints);
 		asn1p_paramlist_free(expr->lhs_params);
 		asn1p_expr_free(expr->rhs_pspecs);
@@ -503,6 +512,70 @@ asn1p_expr_free(asn1p_expr_t *expr) {
 	}
 }
 
+
+enum asn1p_tag_mode_e *
+asn1p_tag_type_mode(struct asn1p_type_tag_s *tag) {
+	return tag->inner_count ? &tag->inner[tag->inner_count - 1].tag_mode
+		: &tag->tag_mode;
+}
+
+struct asn1p_type_tag_s
+asn1p_tag_nth(const struct asn1p_type_tag_s *tag, int n) {
+	struct asn1p_type_tag_s t;
+
+	memset(&t, 0, sizeof(t));
+	t.tag_class = n ? tag->inner[n - 1].tag_class : tag->tag_class;
+	t.tag_mode = n ? tag->inner[n - 1].tag_mode : tag->tag_mode;
+	t.tag_value = n ? tag->inner[n - 1].tag_value : tag->tag_value;
+	return t;
+}
+
+int
+asn1p_tag_wrap(struct asn1p_type_tag_s *tag,
+		const struct asn1p_type_tag_s *outer) {
+	struct asn1p_type_tag_s around = *outer;	/* may be "tag" */
+	int n;
+
+	for(n = around.inner_count; n >= 0; n--) {
+		struct asn1p_type_tag_s o = asn1p_tag_nth(&around, n);
+		if(o.tag_class == TC_NOCLASS) continue;
+		if(tag->tag_class == TC_NOCLASS) {
+			*tag = o;
+		} else if(o.tag_mode == TM_IMPLICIT) {
+			/* X.690 8.14.4: it replaces the tag inside */
+			tag->tag_class = o.tag_class;
+			tag->tag_value = o.tag_value;
+		} else {
+			if(tag->inner_count == ASN1P_INNER_TAGS_MAX) return -1;
+			memmove(&tag->inner[1], &tag->inner[0],
+				tag->inner_count * sizeof(tag->inner[0]));
+			tag->inner[0].tag_class = tag->tag_class;
+			tag->inner[0].tag_mode = tag->tag_mode;
+			tag->inner[0].tag_value = tag->tag_value;
+			tag->inner_count++;
+			tag->tag_class = o.tag_class;
+			tag->tag_value = o.tag_value;
+			tag->tag_mode = TM_EXPLICIT;
+		}
+	}
+	return 0;
+}
+
+int
+asn1p_tag_equal(const struct asn1p_type_tag_s *a,
+		const struct asn1p_type_tag_s *b) {
+	int n;
+
+	if(a->inner_count != b->inner_count) return 0;
+	for(n = 0; n <= a->inner_count; n++) {
+		struct asn1p_type_tag_s x = asn1p_tag_nth(a, n);
+		struct asn1p_type_tag_s y = asn1p_tag_nth(b, n);
+		if(x.tag_class != y.tag_class || x.tag_mode != y.tag_mode
+		   || x.tag_value != y.tag_value)
+			return 0;
+	}
+	return 1;
+}
 
 const char *asn1p_tag2string(const struct asn1p_type_tag_s *tag, char *buf) {
 	static char buf_stat[TAG2STRING_BUFFER_SIZE];

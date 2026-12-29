@@ -1,0 +1,69 @@
+
+-- OK: Everything is fine
+
+-- isdone: a value set type used as a type (X.680 16.6 to 16.8)
+
+ModuleTestValueSetTypes
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2540 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &val Vs, &Type }
+		WITH SYNTAX { &id &val &Type }
+
+	E ::= ENUMERATED { a, b, c }
+	S ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+
+	Vs INTEGER ::= { 1 | 2 }
+	Narrow Vs ::= { 1 }
+	Ve E ::= { a | b }
+	Vt IA5String (SIZE (1..4)) ::= { "a" | "bb" }
+	Vq S ::= { { a 1 } }
+	Vn INTEGER (0..7) ::= { 3 | 5 }
+
+	Objects CL ::= { { 1 2 Vs } | { 2 1 Ve } }
+
+	P{T} ::= SEQUENCE { p T }
+
+	-- the same with ordinary subtypes, to compare the encodings
+	Os ::= INTEGER (1 | 2)
+	Onarrow ::= Os (1)
+	Oe ::= E (a | b)
+	Ot ::= IA5String (SIZE (1..4)) ("a" | "bb")
+	Oq ::= S ({ a 1 })
+	On ::= INTEGER (0..7) (3 | 5)
+
+	BySet ::= SEQUENCE {
+		s	Vs,
+		n	Narrow,
+		e	Ve,
+		t	Vt,
+		q	Vq,
+		m	Vn,
+		d	Vs DEFAULT 2,
+		l	SEQUENCE OF Vs,
+		c	CHOICE { x Vs, y Vt },
+		p	P{Vn},
+		v	CL.&val,
+		id	CL.&id ({Objects}),
+		open	CL.&Type ({Objects}{@id})
+	}
+
+	ByType ::= SEQUENCE {
+		s	Os,
+		n	Onarrow,
+		e	Oe,
+		t	Ot,
+		q	Oq,
+		m	On,
+		d	Os DEFAULT 2,
+		l	SEQUENCE OF Os,
+		c	CHOICE { x Os, y Ot },
+		p	P{On},
+		v	Os,
+		id	CL.&id ({Objects}),
+		open	CL.&Type ({Objects}{@id})
+	}
+
+END

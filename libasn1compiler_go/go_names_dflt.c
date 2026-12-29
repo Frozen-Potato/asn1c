@@ -66,6 +66,47 @@ seqof_elem_name(const asn1p_expr_t *elem) {
     return NULL;
 }
 
+/* The element which `owner`, an assignment of another module, has minted
+ * for itself (go_mint_inline_seqof_elem): an alias in this module names that
+ * one, as it does a reference element, instead of minting it again. */
+int
+go_foreign_inline_seqof_elem(struct walk_ctx *ctx, asn1p_expr_t *elem,
+                             asn1p_expr_t *owner, char **go_elem,
+                             char **flat_cid) {
+    const char *name = seqof_elem_name(elem);
+    char *part = name ? go_own_mkid(elem) : go_own("Member");
+    char *ocid = go_own_mkid(owner);
+    *flat_cid = go_cid_compound(ocid, "__", part);
+    free(part);
+    free(ocid);
+
+    if(go_is_struct_kind(elem->expr_type) || go_is_list_kind(elem->expr_type)
+       || elem->expr_type == ASN_CONSTR_CHOICE
+       || elem->expr_type == ASN_BASIC_ENUMERATED) {
+        char *suffix = name ? go_member_go(elem) : go_own("Member");
+        char *q = go_module_pkg_name(owner->module->ModuleName);
+        char *ogo = go_type_go(owner);
+        q = go_str_append(q, ".");
+        q = go_str_append(q, ogo);
+        *go_elem = go_str_append(q, suffix);
+        free(ogo);
+        free(suffix);
+        return 0;
+    }
+    const char *path = owner->Identifier ? owner->Identifier : "?";
+    int lk = go_classify_leaf(ctx, elem, path);
+    if(ctx->bag->failed) return -1;
+    const char *under = go_types_leaf_underlying(lk);
+    if(under && strcmp(under, "BitString") == 0) {
+        /* every package has its own BitString: that of the owner */
+        char *q = go_module_pkg_name(owner->module->ModuleName);
+        *go_elem = go_str_append(q, ".BitString");
+    } else {
+        *go_elem = go_own(under ? under : "");
+    }
+    return 0;
+}
+
 /* go_mint_inline_seqof_elem: the element of a SEQUENCE OF that is an inline
  * (anonymous) type — `SEQUENCE OF INTEGER (0..3)`, `SEQUENCE OF SEQUENCE
  * {..}`, ... — mirrors the C backend, which synthesizes the element "Member":

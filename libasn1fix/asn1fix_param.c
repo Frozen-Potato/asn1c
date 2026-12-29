@@ -526,7 +526,9 @@ int
 asn1f_check_dummy_tags(arg_t *arg, const asn1p_expr_t *expr,
                       const asn1p_paramlist_t *params) {
 	const asn1p_expr_t *member;
-	if(expr->tag.tag_class != TC_NOCLASS && expr->tag.tag_mode == TM_IMPLICIT
+	struct asn1p_type_tag_s written = expr->tag;
+	if(written.tag_class != TC_NOCLASS
+	   && *asn1p_tag_type_mode(&written) == TM_IMPLICIT
 	   && is_dummy_reference(expr, params)) {
 		for(int i = 0; i < params->params_count; i++) {
 			const struct asn1p_param_s *p = &params->params[i];
@@ -2314,11 +2316,46 @@ find_target_specialization_bystr(resolver_arg_t *rarg, char *refstr) {
  */
 static int expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth);
 
+/*
+ * The text of an object imported from another module, or of its instance,
+ * means other things where the set which names it is: the name is kept for
+ * -E -F to print (X.681 12.3).
+ */
+int
+asn1f_keep_object_name(arg_t *arg, asn1p_constraint_t *ct) {
+	const asn1p_value_t *v = ct->value;
+	const asn1p_module_t *mod = arg->expr->module;
+	const asn1p_ref_t *ref;
+	asn1p_xports_t *xp;
+	asn1p_expr_t *tc;
+	int imported = 0;
+
+	if(ct->type != ACT_EL_VALUE || ct->written || !v
+	   || v->type != ATV_REFERENCED || !mod
+	   || arg->expr->meta_type != AMT_VALUESET)
+		return 0;
+	ref = v->value.reference;
+	if(ref->comp_count == 2) {
+		imported = strcmp(ref->components[0].name, mod->ModuleName) != 0;
+	} else {
+		TQ_FOR(xp, &mod->imports, xp_next) {
+			TQ_FOR(tc, &xp->xp_members, next) {
+				if(!strcmp(tc->Identifier, ref->components[0].name))
+					imported = 1;
+			}
+		}
+	}
+	if(!imported) return 0;
+	ct->written = asn1p_value_clone(ct->value);
+	return ct->written ? 0 : -1;
+}
+
 static int
 expand_constraint_instances(arg_t *arg, asn1p_constraint_t *ct, int depth) {
 	unsigned int i;
 	int ret = 0;
 	if(!ct) return 0;
+	if(asn1f_keep_object_name(arg, ct)) return -1;
 	if(expand_value_instances(arg, ct->containedSubtype, depth)) ret = -1;
 	if(expand_value_instances(arg, ct->value, depth)) ret = -1;
 	if(expand_value_instances(arg, ct->range_start, depth)) ret = -1;
@@ -3817,6 +3854,9 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			v->value.choice_identifier.value, depth);
 	case ATV_CONTAINING:
 		return expand_value_instances(arg, v->value.v_value, depth);
+	case ATV_OPEN_TYPE:
+		return expand_value_instances(arg, v->value.open_type.value,
+					      depth);
 	case ATV_VALUESET:
 		return expand_constraint_instances(arg, v->value.constraint, depth);
 	case ATV_UNPARSED:
@@ -3986,6 +4026,7 @@ expand_constraint_typed(arg_t *arg, asn1p_constraint_t *ct,
 		vv[0] = ct->value;
 		vv[1] = ct->range_start;
 		vv[2] = ct->range_stop;
+		if(asn1f_keep_object_name(arg, ct)) return -1;
 		if(expand_value_instances(arg, ct->containedSubtype, depth))
 			ret = -1;
 		for(k = 0; k < 3; k++) {

@@ -91,6 +91,12 @@ asn1p_value_set_source(asn1p_value_t *value, asn1p_module_t *module,
         case ATV_CONTAINING:
             asn1p_value_set_source(value->value.v_value, module, lineno);
             break;
+        case ATV_OPEN_TYPE:
+            asn1p_value_set_source(value->value.open_type.type, module,
+                                   lineno);
+            asn1p_value_set_source(value->value.open_type.value, module,
+                                   lineno);
+            break;
         default:
             break;
         }
@@ -548,6 +554,12 @@ asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
                                    b->value.choice_identifier.value);
     case ATV_CONTAINING:
         return asn1p_value_compare(a->value.v_value, b->value.v_value);
+    case ATV_OPEN_TYPE:
+        if(asn1p_value_compare(a->value.open_type.type,
+                               b->value.open_type.type))
+            return -1;
+        return asn1p_value_compare(a->value.open_type.value,
+                                   b->value.open_type.value);
     }
 
     return 0;
@@ -968,6 +980,24 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 			clone->value.v_value = sub;
 			return clone;
 		    }
+		case ATV_OPEN_TYPE: {
+			clone = calloc(1, sizeof(*clone));
+			if(!clone) return NULL;
+			clone->type = ATV_OPEN_TYPE;
+			clone->value.open_type.type =
+				asn1p_value_clone_with_resolver(
+					v->value.open_type.type, resolver, rarg);
+			if(clone->value.open_type.type)
+				clone->value.open_type.value =
+					asn1p_value_clone_with_resolver(
+						v->value.open_type.value, resolver,
+						rarg);
+			if(!clone->value.open_type.value) {
+				asn1p_value_free(clone);
+				return NULL;
+			}
+			return clone;
+		    }
 		}
 
 		assert(!"UNREACHABLE");
@@ -1022,6 +1052,10 @@ asn1p_value_free(asn1p_value_t *v) {
 			break;
 		case ATV_CONTAINING:
 			asn1p_value_free(v->value.v_value);
+			break;
+		case ATV_OPEN_TYPE:
+			asn1p_value_free(v->value.open_type.type);
+			asn1p_value_free(v->value.open_type.value);
 			break;
 		}
 		free(v->source_text);
