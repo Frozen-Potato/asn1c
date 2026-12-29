@@ -1,5 +1,5 @@
 /*
- * 2040-choice-ext-groups-OK: the alternatives in the [[ ]] groups of a
+ * 2040-choice-ext-groups-SW: the alternatives in the [[ ]] groups of a
  * CHOICE are encoded as those of the same CHOICE written without brackets,
  * in every encoding, with automatic and with written tags (X.680 29.1,
  * X.691 #23.8, X.696 #20).

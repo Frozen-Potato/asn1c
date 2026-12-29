@@ -108,6 +108,7 @@ static const struct {
 	const char *ber;
 	int valid;
 	const char *what;
+	const char *kept;	/* the DER, if not the input */
 } cases[] = {
 	{ &asn_DEF_RSeq, "3020800105a103800107a20302010983010aa40380010b85014186010ca70380010d", 1,
 	  "valid" },
@@ -121,8 +122,13 @@ static const struct {
 	  "i twice" },
 	{ &asn_DEF_RSeq, "3025800105a103800107a20302010983010aa40380010ba40380010b85014186010ca70380010d", 0,
 	  "j twice" },
-	{ &asn_DEF_RSeq, "3023800105a103800107a20302010983010aa40380010b85014185014186010ca70380010d", 0,
-	  "k twice" },
+	/* A later version may send the tag here (X.680 25.6.3, 52.1) */
+	{ &asn_DEF_RSeq, "3023800105a103800107a20302010983010aa40380010b85014185014186010ca70380010d", 1,
+	  "k twice",
+	  "3018800105a103800107a20302010983010aa40380010b850141" /* what follows the
+	   * second k is of later additions too (X.690 8.9.2): no l, no m */ },
+	{ &asn_DEF_RSeq, "301e800105a103800107a20302010983010aa40380010b85014186010c86010c", 0,
+	  "l again, in the last optional ones" },
 	{ &asn_DEF_RSeq, "3023800105a103800107a20302010983010aa40380010b85014186010c86010ca70380010d", 0,
 	  "l twice" },
 	{ &asn_DEF_RSeq, "3025800105a103800107a20302010983010aa40380010b85014186010ca70380010da70380010d", 0,
@@ -133,8 +139,24 @@ static const struct {
 	  "i twice, another value" },
 	{ &asn_DEF_RSeq, "301d800105a103800107a20302010983010aa103800107a40380010b850141", 0,
 	  "g again after i" },
-	{ &asn_DEF_RSeq, "3025800105a103800107a20302010983010aa40380010b85014186010ca70380010da40380010b", 0,
-	  "j again after m" },
+	/* A later version may send the tag here (X.680 25.6.3, 52.1) */
+	{ &asn_DEF_RSeq, "3025800105a103800107a20302010983010aa40380010b85014186010ca70380010da40380010b", 1,
+	  "j again after m",
+	  "3020800105a103800107a20302010983010aa40380010b85014186010ca70380010d" },
+	{ &asn_DEF_RSeq, "3025800105a103800107a20302010983010aa40380010b85014186010ca70380010da40380010c", 1,
+	  "another j after m",
+	  "3020800105a103800107a20302010983010aa40380010b85014186010ca70380010d" },
+	{ &asn_DEF_RSeq, "3025800105a103800107a20302010983010aa40380010b85014186010ca70380010da103800108", 1,
+	  "another g after m",
+	  "3020800105a103800107a20302010983010aa40380010b85014186010ca70380010d" },
+	{ &asn_DEF_RSeq, "3025800105a103800107a20302010983010aa40380010b85014186010ca70380010da203020108", 1,
+	  "another h after m",
+	  "3020800105a103800107a20302010983010aa40380010b85014186010ca70380010d" },
+	{ &asn_DEF_RSeq, "3023800105a103800107a20302010983010aa40380010b85014186010ca70380010d850142", 1,
+	  "another k after m",
+	  "3020800105a103800107a20302010983010aa40380010b85014186010ca70380010d" },
+	{ &asn_DEF_RSeq, "301a800105a103800107a20302010983010aa40380010ba40380010c", 0,
+	  "j again, k missing (25.15)" },
 };
 
 static void
@@ -158,8 +180,15 @@ check_ber(void) {
 					asn_enc_rval_t er = der_encode_to_buffer(cases[i].td,
 						st, out, sizeof(out));
 					assert(code == RC_OK);
-					assert(er.encoded == (ssize_t)size);
-					assert(memcmp(out, buf, size) == 0);
+					if(cases[i].kept) {	/* without the repeated one */
+						uint8_t kept[256];
+						size_t n = unhex(cases[i].kept, kept, sizeof(kept));
+						assert(er.encoded == (ssize_t)n);
+						assert(memcmp(out, kept, n) == 0);
+					} else {
+						assert(er.encoded == (ssize_t)size);
+						assert(memcmp(out, buf, size) == 0);
+					}
 					ASN_STRUCT_RESET(*cases[i].td, st);
 				} else {
 					assert(code == RC_FAIL);

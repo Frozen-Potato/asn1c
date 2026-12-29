@@ -391,6 +391,9 @@ typedef struct asn1p_expr_s {
 	  , TM_HOISTED_SET = (1<<21) /* Set by asn1fix: an object set made
 				    * of one written in place, which -E
 				    * prints in its place (X.682 10.3) */
+	  , TM_VS_COMPOSED = (1<<22) /* Set by asn1fix: the constraints of
+				    * "Vs T (C) ::= { E }" are (C) (E)
+				    * (X.680 16.8) */
 	} _mark;
 
 	/*

@@ -1,5 +1,5 @@
 
--- OK: Everything is fine
+-- SW: semantic warning: version numbers in some groups only (X.680 25.16)
 
 -- X.680 29.1: the [[ ]] of a CHOICE, with and without version numbers
 -- (X.680 25.1, 25.16). Each alternative of a group stays an alternative of

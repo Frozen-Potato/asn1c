@@ -1,0 +1,16 @@
+
+-- SW: semantic warning
+
+-- X.680 25.16: a module which uses a version number has every extension
+-- addition in a [[ ]] group with one.
+
+ModuleVersionNumbers
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2563 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+A ::= SEQUENCE { a INTEGER, ..., [[2: b INTEGER ]] }
+B ::= SEQUENCE { a INTEGER, ..., b INTEGER }
+
+END

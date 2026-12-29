@@ -442,6 +442,7 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %type	<a_expr>		NamedBuiltinType
 %type	<a_expr>		ConstructedType
 %type	<a_expr>		OpenTypeValueType
+%type	<a_expr>		WrittenType
 %type	<a_expr>		ValueActuals
 %type	<a_value>		ModuleValueReference
 %type	<a_value>		TypedValue
@@ -2983,7 +2984,21 @@ OpenTypeValueType:
 		$$->meta_type = AMT_TYPE;
 		$$->constraints = $2;
 	}
-	| NamedBuiltinType optManyConstraints {
+	| WrittenType
+	| TOK_NULL {
+		$$ = NEW_EXPR();
+		checkmem($$);
+		$$->expr_type = ASN_BASIC_NULL;
+		$$->meta_type = AMT_TYPE;
+	}
+	;
+
+/*
+ * The types which are not a name alone: they may stand before ":" and as the
+ * type of a type constraint or contained subtype (X.680 51.3.1, 51.6.1).
+ */
+WrittenType:
+	NamedBuiltinType optManyConstraints {
 		$$ = $1;
 		$$->constraints = $2;
 	}
@@ -2993,12 +3008,6 @@ OpenTypeValueType:
 			asn1p_constraint_free($2);
 		else
 			$$->constraints = $2;
-	}
-	| TOK_NULL {
-		$$ = NEW_EXPR();
-		checkmem($$);
-		$$->expr_type = ASN_BASIC_NULL;
-		$$->meta_type = AMT_TYPE;
 	}
 	| Tag optTag UntaggedType {
 		if(tag_around(&$2.tag, &$1)) YYABORT;
@@ -3044,6 +3053,11 @@ ContainedSubtype:
 		$$ = asn1p_value_fromtype(t);
 		checkmem($$);
 		asn1p_expr_free(t);
+    }
+    | WrittenType {
+		$$ = asn1p_value_fromtype($1);
+		checkmem($$);
+		asn1p_expr_free($1);
     }
 	;
 

@@ -915,6 +915,61 @@
       module.
     * asn1c accepts an object set of instances of a parameterized object
       which is used before the module or the line which defines it.
+    * Changed: asn1fix, C, Go: "Vs T (C) ::= { E }" keeps the constraint C of
+      T also where the set is only named by constraints, as in
+      "INTEGER (Vs)" (X.680 16.8: it is "Vs ::= T (C) (E)"). Checks, PER and
+      OER of such types change: C bounds them now. A value set with a value
+      outside T (C) is refused, as it already was where the set is used as a
+      type. asn1c -E prints (C) before the "::=". Tests: check-2560
+      (KNOWN-ISSUES row 955).
+    * Fixed: asn1fix: a chain of types, value sets or object sets each naming
+      the next one twice no longer takes time which doubles with each link.
+      A value set named by a constraint was also copied into it two or three
+      times; random filling lists each value once now. Nor where each link is
+      reached by two names with the same values. Tests: check-2561
+      (rows 871 and 961).
+    * Changed: asn1fix: a tag of class UNIVERSAL written in a module
+      (X.680 31.2.5) and a module which numbers some extension addition
+      groups but not every extension addition (X.680 25.16) get a warning;
+      they are compiled as before. Tests: 2562, 2563 (rows 951 and 706).
+    * Fixed: asn1c -E: a value set of a type with components or names
+      (`Vs SEQUENCE { a INTEGER } ::= { {a 1} }`) or of a parameterized type
+      is printed so that it can be read again. Test: 2560 (row 960).
+	* C: single values written in the assignment of a SEQUENCE, SET,
+	  CHOICE, SEQUENCE OF or SET OF type are checked (X.680 51.2).
+	* C: types named like skeleton types (OBJECT-IDENTIFIER, EMBEDDED-PDV,
+	  BIT-STRING) are named with their module and compile.
+	* C: object set tables name no descriptor which is not defined; with
+	  -fall-defs-global such programs link now.
+	* C, Go: the type constraint of an open type (X.680 51.6) is checked
+	  for values received in BER, XER and JER; types with constraints in it
+	  are accepted.
+	* A constructed, ENUMERATED or tagged type written as a type constraint
+	  or contained subtype (X.680 51.3.1, 51.6.1) is accepted.
+    * Changed: C: the BER (DER, CER) and XER decoders no longer store a
+      component of a SEQUENCE which comes late or again (X.690 8.9.2). It is
+      refused where no later version of the type can send such an element,
+      and skipped like an unknown extension where one can, so some repeated
+      components which were refused are accepted, with the first value
+      (X.680 25.6.3,
+      25.14, 25.15; KNOWN-ISSUES row 639). Some input which was accepted is
+      refused now. Also: a later version's element after [[ ]]
+      components which was refused is skipped, and decoding in parts gives
+      the same result as decoding at once after a skipped element.
+      Test: check-2580.
+    * Fixed: Go: modules whose package name glue.go uses itself (N, Math)
+      build when another module uses their types (KNOWN-ISSUES row 952).
+      Test: e2e 2581.
+    * Fixed: C: two or more tags around the open type of a component with a
+      component relation, also through defined types, are compiled and
+      encoded in BER and DER (X.680 31.2.7; KNOWN-ISSUES row 837). Modules
+      which compiled before are encoded as before. Test: check-2583.
+    * Tests: a parameterized type written in objects of two modules which
+      import from each other (KNOWN-ISSUES row 667). Test: check-2582.
+    * Fixed: Go: a module whose package name is a predeclared identifier of
+      Go builds when another module uses its types, and a module named like a
+      Go keyword builds; its package and folder end in "_" (KNOWN-ISSUES
+      row 965). Test: run-e2e 2581.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

@@ -60,6 +60,8 @@ int go_check_outdir(const char *go_outdir);
 
 /* Glue emission (go_glue.c), called by go_generate above after
  * go_conv_emit (flat-extern style: no header churn). */
+int go_alias_predeclared_imports(asn1p_t *asn, const char *dir,
+                                 const char *mpath);
 int go_glue_emit(const char *go_outdir, const char *go_module_basename,
                  const char *go_rt_module);
 

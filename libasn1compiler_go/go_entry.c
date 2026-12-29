@@ -298,19 +298,12 @@ conv_copy_file(const char *src, const char *dst) {
     return 0;
 }
 
-/* module_pkg (lowercase, '-' -> '_'; mirrors go_flat.c's helper). */
+/* module_pkg (lowercase, '-' -> '_'; go_names_rows.c). */
+char *go_module_pkg_name(const char *module_name);
+
 static char *
 conv_module_pkg(const char *module_name) {
-    const char *s = module_name ? module_name : "_";
-    char *out = malloc(strlen(s) + 1);
-    if(!out) { conv_failed_set(); return go_cstrdup(""); }
-    size_t j = 0;
-    for(size_t i = 0; s[i]; i++) {
-        unsigned char c = (unsigned char)s[i];
-        out[j++] = (char)(c == '-' ? '_' : tolower(c));
-    }
-    out[j] = '\0';
-    return out;
+    return go_module_pkg_name(module_name);
 }
 
 /* ---------------------------------------------------------------------------

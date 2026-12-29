@@ -31,6 +31,7 @@
 #include "asn1c_misc.h"
 #include "asn1c_out.h"
 #include "asn1c_naming.h"
+#include "asn1c_ioc.h"
 
 #include <asn1fix_export.h>
 
@@ -715,6 +716,7 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 	asn1p_expr_t *terminal;
 	char *inner, *wrap = NULL;
 	int saved_target;
+	int values;
 
 	named_set(expr, arg->target, NULL);
 	if(arg->flags & A1C_NO_CONSTRAINTS) return NULL;
@@ -725,12 +727,18 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 	if(expr->lhs_params && expr->spec_index == -1) return NULL;
 	terminal = term_of(arg, expr);
 	if(!terminal || !is_structured_type(terminal->expr_type)) return NULL;
-	if(!tree_has_inner(expr->combined_constraints)) return NULL;
+	/* The single values of the type's own assignment (X.680 51.2): those
+	 * written in place are checked with the component or element */
+	values = base && !arg->embed
+		&& asn1c_constraint_has_single_value(expr->combined_constraints);
+	if(!values && !tree_has_inner(expr->combined_constraints))
+		return NULL;
 
 	saved_target = arg->target->target;
 	REDIR(OT_CODE);
-	GEN_INCLUDE_STD("asn_inner_component");
-	inner = emit_checks(arg, expr, expr->combined_constraints, 0);
+	if(tree_has_inner(expr->combined_constraints))
+		GEN_INCLUDE_STD("asn_inner_component");
+	inner = emit_checks(arg, expr, expr->combined_constraints, values);
 	if(!inner) {
 		REDIR(saved_target);
 		return NULL;
@@ -768,4 +776,336 @@ const char *
 asn1c_inner_emit_fill(arg_t *arg, asn1p_expr_t *expr) {
 	inner_emit(arg, expr, NULL, 1);
 	return asn1c_inner_name(arg, expr);
+}
+
+/*
+ * The type constraint of an open type (X.680 51.6): the value is kept as its
+ * encoding (OPEN_TYPE_raw_t), and the check of a value received in BER, XER
+ * or JER decodes it as the type (OPEN_TYPE_value_is(), OPEN_TYPE_raw.c).
+ */
+
+/* Is there a type, or a value of a type, in the set of values `ct` writes? */
+static int
+oc_written(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_CA_CRC) return 0;
+	if(ct->type == ACT_EL_TYPE || ct->type == ACT_EL_VALUE) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(oc_written(ct->elements[i])) return 1;
+	return 0;
+}
+
+int
+asn1c_has_contained(arg_t *arg, asn1p_expr_t *expr) {
+	return !(arg->flags & A1C_NO_CONSTRAINTS) && expr->constraints
+		&& oc_written(expr->combined_constraints);
+}
+
+struct oc {
+	arg_t *arg;
+	asn1p_expr_t *expr;	/* the component */
+	const char *unchecked;	/* why a part is not checked, for the warning */
+	int checks;		/* the number of OPEN_TYPE_value_is() calls */
+};
+
+static asn1p_expr_t *
+oc_referred(arg_t *arg, asn1p_expr_t *e) {
+	asn1p_expr_t *ref = WITH_MODULE_NAMESPACE(e->module, ns,
+		asn1f_lookup_symbol_ex(arg->asn, ns, e, e->reference));
+	return ref;
+}
+
+/*
+ * Does the type hold an open type, whose value could be checked again from
+ * the check of the value, without a bound? (later): it holds an extensible
+ * ENUMERATED, whose values of a later version XER and JER do not decode.
+ */
+static int
+oc_holds_open(arg_t *arg, asn1p_expr_t *e, const asn1p_expr_t **seen,
+	      int *nseen, int *later) {
+	asn1p_expr_t *m;
+	int i;
+
+	for(i = 0; i < *nseen; i++)
+		if(seen[i] == e) return 0;
+	if(*nseen >= 512) return 1;
+	seen[(*nseen)++] = e;
+
+	if(e->expr_type == ASN_CONSTR_OPEN_TYPE
+	   || e->expr_type == ASN_TYPE_ANY || asn1c_is_open_value(arg, e))
+		return 1;
+	if(e->expr_type == A1TC_REFERENCE && e->reference) {
+		const asn1p_ref_t *ref = e->reference;
+		const char *last = ref->components[ref->comp_count - 1].name;
+		/* a type field of a class: an open type */
+		if(last[0] == '&' && last[1] >= 'A' && last[1] <= 'Z') return 1;
+		m = last[0] == '&' ? term_of(arg, e) : oc_referred(arg, e);
+		if(!m || oc_holds_open(arg, m, seen, nseen, later)) return 1;
+	}
+	if(e->expr_type == ASN_BASIC_ENUMERATED) {
+		TQ_FOR(m, &e->members, next)
+			if(m->expr_type == A1TC_EXTENSIBLE) *later = 1;
+		return 0;
+	}
+	TQ_FOR(m, &e->members, next)
+		if(oc_holds_open(arg, m, seen, nseen, later)) return 1;
+	return 0;
+}
+
+static char *oc_expr(struct oc *oc, const asn1p_constraint_t *ct);
+
+static int
+oc_extensible(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_EL_EXT) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(oc_extensible(ct->elements[i])) return 1;
+	return 0;
+}
+
+/* The C string literal of an XER text */
+static char *
+oc_literal(const char *text) {
+	const unsigned char *p = (const unsigned char *)text;
+	char *s = malloc(4 * strlen(text) + 32), *o = s;
+
+	if(!s) return NULL;
+	o += sprintf(o, "\"<d>");
+	for(; *p; p++) {
+		if(*p == '"' || *p == '\\' || *p == '?' || *p < 0x20
+		   || *p >= 0x7f)
+			o += sprintf(o, "\\%03o", *p);
+		else
+			*o++ = *p;
+	}
+	strcpy(o, "</d>\"");
+	return s;
+}
+
+/*
+ * The test of the value against the type `type`, and against the value
+ * `value` of it; NULL if every value passes.
+ */
+static char *
+oc_type(struct oc *oc, asn1p_expr_t *type, const asn1p_value_t *value,
+	const asn1p_module_t *writer) {
+	arg_t tmp = *oc->arg;
+	asn1p_constraint_t *written;
+	const asn1p_expr_t *seen[512];
+	asn1p_expr_t *term, *e = type;
+	char check[64] = "0";
+	char *name, *text = NULL, *literal = NULL, *r;
+	int nseen = 0, later = 0, named, check_skip;
+	int i;
+	arg_t *arg = oc->arg;	/* of OUT() */
+
+	for(i = 0; i < 100 && e && e->expr_type == A1TC_REFERENCE
+		   && !e->rhs_pspecs && !e->combined_constraints
+		   && e->tag.tag_class == TC_NOCLASS; i++)
+		e = oc_referred(oc->arg, e);
+	/* another name of INTEGER: every INTEGER, also beyond a long */
+	if(e && e->expr_type == ASN_BASIC_INTEGER && !e->combined_constraints
+	   && e->tag.tag_class == TC_NOCLASS)
+		type = e;
+	term = term_of(oc->arg, type);
+	if(!term || type->rhs_pspecs) {
+		oc->unchecked = "a parameterized type";
+		return NULL;
+	}
+	if(asn1c_is_open_value(oc->arg, term))
+		return value ? NULL : oc_expr(oc, term->combined_constraints);
+	named = type->expr_type == A1TC_REFERENCE;
+	/* (a tag written here is not in the descriptor of the built-in) */
+	if(!named && ((term->expr_type & ASN_CONSTR_MASK)
+		      || term->expr_type == ASN_BASIC_ENUMERATED
+		      || type->tag.tag_class != TC_NOCLASS)) {
+		oc->unchecked = "a type written in the constraint";
+		return NULL;
+	}
+	if(oc_holds_open(oc->arg, type, seen, &nseen, &later)) {
+		oc->unchecked = "the type holds an open type";
+		return NULL;
+	}
+	/* the types of the skeletons which hold any value of the built-in */
+	if(!named) tmp.flags |= A1C_USE_WIDE_TYPES;
+	tmp.expr = type;
+	/* a range whose values a long of the check may not hold */
+	if(!named && term->expr_type == ASN_BASIC_INTEGER && type->constraints
+	   && asn1c_type_fits_long(&tmp, type) == FL_FITS_UNSIGN) {
+		oc->unchecked = "an unsigned range written in the constraint";
+		return NULL;
+	}
+	if(value) {
+		const char *why = NULL;
+		text = asn1c_single_value_xer(&tmp, value,
+			(asn1p_module_t *)(uintptr_t)writer, &why);
+		if(text) literal = oc_literal(text);
+		free(text);
+		if(!literal) {
+			oc->unchecked = why ? why : "out of memory";
+			return NULL;
+		}
+	}
+	/* "Range (1..3)": the further constraint is not pulled up */
+	written = type->combined_constraints ? type->combined_constraints
+					     : type->constraints;
+	check_skip = !named && oc_extensible(written);
+	name = e_dup(check_skip && term->expr_type == ASN_BASIC_INTEGER
+		     ? "INTEGER" : asn1c_type_name(&tmp, type, TNF_SAFE));
+	if(!named) {
+		if(check_skip && term->expr_type == ASN_BASIC_INTEGER)
+			GEN_INCLUDE_STD("INTEGER");
+		else
+			GEN_INCLUDE(asn1c_type_name(&tmp, type, TNF_INCLUDE));
+	}
+	OUT("extern asn_TYPE_descriptor_t asn_DEF_%s;\n", name);
+	/* an extensible constraint written here has no value to refuse */
+	if(!check_skip && type->constraints) {
+		if(named) {
+			const char *inc = asn1c_type_name(&tmp, type,
+							  TNF_INCLUDE);
+			GEN_INCLUDE(inc);
+		}
+		snprintf(check, sizeof(check), "asn_contained_%d",
+			 inner_counter++);
+		emit_value_check(&tmp, type, written, check);
+	}
+	r = asn1c_strprintf("OPEN_TYPE_value_is(sptr, &asn_DEF_%s, %s, "
+		"%s, %s%s%s, %d)", name, check, literal ? literal : "0",
+		literal ? "sizeof(" : "0", literal ? literal : "",
+		literal ? ") - 1" : "", later);
+	oc->checks++;
+	free(name);
+	free(literal);
+	return r;
+}
+
+static char *
+oc_expr(struct oc *oc, const asn1p_constraint_t *ct) {
+	char *r = NULL, *part;
+	int any = 0;
+	unsigned int i;
+
+	if(!ct) return NULL;
+	switch(ct->type) {
+	case ACT_EL_TYPE:
+		if(ct->containedSubtype && ct->containedSubtype->type == ATV_TYPE)
+			return oc_type(oc, ct->containedSubtype->value.v_type,
+				       NULL, ct->module);
+		oc->unchecked = "a set of values named in it";
+		return NULL;
+	case ACT_EL_VALUE:
+		if(ct->value && ct->value->type == ATV_OPEN_TYPE)
+			return oc_type(oc,
+				ct->value->value.open_type.type->value.v_type,
+				ct->value->value.open_type.value, ct->module);
+		oc->unchecked = "a value not written as Type : value";
+		return NULL;
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		for(i = 0; i < ct->el_count; i++)
+			if(ct->elements[i]->type == ACT_EL_EXT) {
+				/* values of a later version are not known */
+				if(oc_written(ct))
+					oc->unchecked = "an extensible constraint";
+				return NULL;
+			}
+		if(ct->type == ACT_CA_UNI || ct->type == ACT_CA_CSV) any = 1;
+		for(i = 0; i < ct->el_count; i++) {
+			part = oc_expr(oc, ct->elements[i]);
+			if(!part) {
+				if(!any) continue;
+				free(r);	/* a part which admits all */
+				return NULL;
+			}
+			if(!r) {
+				r = part;
+			} else {
+				char *both = asn1c_strprintf("(%s\n\t%s %s)",
+					r, any ? "||" : "&&", part);
+				free(r);
+				free(part);
+				r = both;
+			}
+		}
+		return r;
+	case ACT_CA_EXC:
+	case ACT_CA_AEX:
+		if(oc_written(ct)) oc->unchecked = "EXCEPT";
+		return NULL;
+	default:
+		return NULL;
+	}
+}
+
+/* One warning for each component and reason */
+static void
+oc_warn(arg_t *arg, const asn1p_expr_t *expr, const char *what) {
+	static struct warned {
+		const asn1p_module_t *mod;
+		int line;
+		const char *name;
+		const char *what;
+		struct warned *next;
+	} *list;
+	struct warned *w;
+	const char *name = expr->Identifier ? expr->Identifier : "A component";
+
+	for(w = list; w; w = w->next)
+		if(w->mod == expr->module && w->line == expr->_lineno
+		   && !strcmp(w->name, name) && !strcmp(w->what, what))
+			return;
+	w = malloc(sizeof(*w));
+	if(!w) return;
+	w->mod = expr->module;
+	w->line = expr->_lineno;
+	w->name = strdup(name);
+	w->what = strdup(what);
+	w->next = list;
+	list = w;
+	WARNING("%s at line %d: %s", name, expr->_lineno, what);
+}
+
+/*
+ * The test of the type constraint of the open type `expr`, with the functions
+ * it calls written to the output: the caller frees it, NULL if nothing is
+ * checked.
+ */
+char *
+asn1c_contained_test(arg_t *arg, asn1p_expr_t *expr) {
+	struct oc oc = { arg, expr, NULL, 0 };
+	char *test;
+	int raw;
+
+	if(!asn1c_has_contained(arg, expr)) return NULL;
+	raw = asn1c_is_open_value_type(arg, expr);
+	if(!raw) {
+		/* beside a component relation (X.682 10.7) */
+		asn1p_expr_t *term = term_of(arg, expr);
+		if(term && (term->expr_type == ASN_TYPE_ANY
+			    || term->expr_type == ASN_CONSTR_OPEN_TYPE))
+			oc_warn(arg, expr, "the type constraint of an open type "
+				"with a component relation is not checked "
+				"(X.680 51.6)");
+		return NULL;
+	}
+	test = oc_expr(&oc, expr->combined_constraints);
+	if(oc.unchecked) {
+		char what[256];
+		snprintf(what, sizeof(what), "a part of the type constraint "
+			 "is not checked (X.680 51.6): %s", oc.unchecked);
+		oc_warn(arg, expr, what);
+	}
+	if(test && (arg->flags & (A1C_GEN_PER | A1C_GEN_OER)))
+		oc_warn(arg, expr, "the type constraint is not checked for "
+			"values received in PER or OER "
+			"(X.691 11.2.1, X.681 14.8)");
+	if(test) GEN_INCLUDE_STD("OPEN_TYPE_raw");
+	return test;
 }

@@ -150,25 +150,58 @@ first_of_them(const asn_TYPE_descriptor_t *td, const char *body) {
 #define B2 "020102"
 #define B3 "020103"
 
+/* The last element is skipped: the DER is that of (kept) */
+static void
+skips_body(const asn_TYPE_descriptor_t *td, const char *body,
+		   const char *kept) {
+	unsigned char buf[132], der[132], again[132];
+	int indefinite;
+
+	for(indefinite = 0; indefinite < 2; indefinite++) {
+		size_t size = wrap(body, indefinite, buf);
+		size_t dersize = wrap(kept, 0, der);
+		size_t step;
+		for(step = 1; step <= size; step++) {
+			void *st = 0;
+			asn_enc_rval_t er;
+			if(decode_in_pieces(td, buf, size, step, &st)) {
+				failed(td, "not decoded", body);
+				ASN_STRUCT_FREE(*td, st);
+				return;
+			}
+			er = der_encode_to_buffer(td, st, again, sizeof(again));
+			if(er.encoded != (ssize_t)dersize || memcmp(again, der, dersize))
+				failed(td, "other DER", body);
+			ASN_STRUCT_FREE(*td, st);
+		}
+	}
+}
+
 int
 main() {
 	setvbuf(stdout, 0, _IONBF, 0);
 	accept_body(&asn_DEF_G1, "0500");
 	accept_body(&asn_DEF_G1, "0500" B1 B2);
 	refuse_body(&asn_DEF_G1, "0500" B1);		/* c is missing */
-	refuse_body(&asn_DEF_G1, "0500" B1 B2 B3);
+	/* the third may be of a later version (X.680 25.6.3, 52.1) */
+	skips_body(&asn_DEF_G1, "0500" B1 B2 B3,
+		"0500" B1 B2);
 
 	accept_body(&asn_DEF_G2, "0500");
 	accept_body(&asn_DEF_G2, "0500" B1);
 	accept_body(&asn_DEF_G2, "0500" B1 B2);
-	refuse_body(&asn_DEF_G2, "0500" B1 B2 B3);
+	/* the third may be of a later version (X.680 25.6.3, 52.1) */
+	skips_body(&asn_DEF_G2, "0500" B1 B2 B3,
+		"0500" B1 B2);
 
 	/* z and then v, which is BOOLEAN or INTEGER as id says */
 	accept_body(&asn_DEF_G3, B1);
 	accept_body(&asn_DEF_G3, B1 "020105" "0101ff");
 	accept_body(&asn_DEF_G3, B2 "020105" "020107");
 	refuse_body(&asn_DEF_G3, B2 "020105");
-	refuse_body(&asn_DEF_G3, B2 "020105" "020107" "020109");
+	/* the third may be of a later version (X.680 25.6.3, 52.1) */
+	skips_body(&asn_DEF_G3, B2 "020105" "020107" "020109",
+		B2 "020105" "020107");
 
 	accept_body(&asn_DEF_G4, "0500" B1 B2);
 
@@ -176,12 +209,16 @@ main() {
 	accept_body(&asn_DEF_G5, "0500" B1 B2);
 	accept_body(&asn_DEF_G5, "0500" "a0020500" B1 B2);
 	accept_body(&asn_DEF_G5, "0500" "a9020500" B1 B2);
-	refuse_body(&asn_DEF_G5, "0500" B1 B2 B3);
+	/* the third may be of a later version (X.680 25.6.3, 52.1) */
+	skips_body(&asn_DEF_G5, "0500" B1 B2 B3,
+		"0500" B1 B2);
 
 	accept_body(&asn_DEF_G6, "0500" B1 B2 B3);
 	accept_body(&asn_DEF_G6, "0500" B1 B2 "0101ff" B3);
 	refuse_body(&asn_DEF_G6, "0500" B1 B2);
-	refuse_body(&asn_DEF_G6, "0500" B1 B2 B3 B1);
+	/* A later version may send that tag here (X.680 25.6.3, 52.1) */
+	skips_body(&asn_DEF_G6, "0500" B1 B2 B3 B1, "0500" B1 B2 B3);
+	refuse_body(&asn_DEF_G6, "0500" B1 B2 "0101ff" "0101ff" B3);	/* 25.15 */
 
 	first_of_them(&asn_DEF_G2, "0500" B1);
 	first_of_them(&asn_DEF_G5, "0500" B1);

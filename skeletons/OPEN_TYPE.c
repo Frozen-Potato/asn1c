@@ -322,29 +322,34 @@ accept:
  * written with a tag in the object (TYPE [5] INTEGER) has that tag in the
  * member of the table (tag, tag_mode), not in its type descriptor, and the
  * decoder of the type does not compare it: do that here. The open type itself
- * may have a tag too, always an explicit one (X.680 31.2.7 c): take it off
- * first, as a decoder can be told of one tag only.
+ * may have tags too, always explicit ones (X.680 31.2.7 c): the outermost is
+ * in the member (elm), any others in the descriptor of the open type. Take
+ * them off first (n of them are off already), as a decoder can be told of one
+ * tag only.
  */
 static asn_dec_rval_t
 open_type_ber_value(const asn_codec_ctx_t *opt_codec_ctx,
                     const asn_TYPE_member_t *elm, const asn_TYPE_member_t *ielm,
                     const asn_TYPE_descriptor_t *type, void **inner_ptr2,
-                    const void *ptr, size_t size) {
+                    const void *ptr, size_t size, unsigned n) {
     asn_dec_rval_t rv = {RC_FAIL, 0};
     ber_tlv_tag_t tlv_tag;
     ber_tlv_len_t tlv_len = 0;
     ssize_t tag_len, len_len = 0;
-    size_t outer = 0;    /* Octets of the tag and length of the open type */
+    size_t outer = 0;    /* Octets of the tag and length taken off here */
     int limited = 0;     /* size is the length told by the outer TLV */
+    unsigned tags = elm->tag_mode
+        ? 1 + (unsigned)elm->type->tags_count : 0;
 
-    if(ielm->tag_mode == 0)
+    if(ielm->tag_mode == 0 && tags <= 1)
         return type->op->ber_decoder(opt_codec_ctx, type, inner_ptr2, ptr,
                                      size, elm->tag_mode);
 
-    if(elm->tag_mode != 0) {
+    if(n < tags) {
+        ber_tlv_tag_t tag = n ? elm->type->tags[n - 1] : elm->tag;
         tag_len = ber_fetch_tag(ptr, size, &tlv_tag);
         if(tag_len > 0) {
-            if(tlv_tag != elm->tag || !BER_TLV_CONSTRUCTED(ptr)) return rv;
+            if(tlv_tag != tag || !BER_TLV_CONSTRUCTED(ptr)) return rv;
             len_len = ber_fetch_length(1, (const char *)ptr + tag_len,
                                        size - (size_t)tag_len, &tlv_len);
         }
@@ -360,26 +365,32 @@ open_type_ber_value(const asn_codec_ctx_t *opt_codec_ctx,
             size = (size_t)tlv_len;
             limited = 1;
         }
+        rv = open_type_ber_value(opt_codec_ctx, elm, ielm, type, inner_ptr2,
+                                 ptr, size, n + 1);
+    } else if(ielm->tag_mode == 0) {
+        return type->op->ber_decoder(opt_codec_ctx, type, inner_ptr2, ptr,
+                                     size, 0);
+    } else {
+        tag_len = ber_fetch_tag(ptr, size, &tlv_tag);
+        if(tag_len > 0 && tlv_tag != ielm->tag) return rv;
+        if(tag_len < 0) return rv;
+        if(tag_len == 0) {
+            rv.code = RC_WMORE;
+            return rv;
+        }
+        return type->op->ber_decoder(opt_codec_ctx, type, inner_ptr2, ptr,
+                                     size, ielm->tag_mode);
     }
 
-    tag_len = ber_fetch_tag(ptr, size, &tlv_tag);
-    if(tag_len > 0 && tlv_tag != ielm->tag) return rv;
-    if(tag_len < 0) return rv;
-    if(tag_len > 0) {
-        rv = type->op->ber_decoder(opt_codec_ctx, type, inner_ptr2, ptr, size,
-                                   ielm->tag_mode);
-    } else {
-        rv.code = RC_WMORE;
-    }
     if(rv.code == RC_WMORE && limited) rv.code = RC_FAIL;
     if(rv.code != RC_OK) {
         rv.consumed = 0;
         return rv;
     }
-    if(outer && tlv_len >= 0) {
-        /* The value fills the open type's TLV */
+    if(tlv_len >= 0) {
+        /* The value fills the TLV of the tag */
         if(rv.consumed != (size_t)tlv_len) rv.code = RC_FAIL;
-    } else if(outer) {
+    } else {
         ssize_t eoc_len = ber_skip_eocs((const char *)ptr + rv.consumed,
                                         size - rv.consumed, 1);
         if(eoc_len < 0) rv.code = RC_FAIL;
@@ -464,7 +475,7 @@ open_type_ber_get(const asn_codec_ctx_t *opt_codec_ctx,
     ASN_DEBUG("presence %d\n", selected.presence_index);
 
     rv = open_type_ber_value(opt_codec_ctx, elm, ielm, selected.type_descriptor,
-                             inner_ptr2, ptr, size);
+                             inner_ptr2, ptr, size, 0);
     ADVANCE(rv.consumed);
     rv.consumed = 0;
     switch(rv.code) {

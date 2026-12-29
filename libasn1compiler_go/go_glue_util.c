@@ -261,17 +261,87 @@ int go_gfwrite_all(const char *path, const char *text) {
     return 0;
 }
 
-/* module_pkg — the same rule go_emit.c applies (lowercase, '-'->'_'). */
-char *go_gmodule_pkg(const char *module_name) {
-    const char *s = module_name ? module_name : "_";
-    char *out = malloc(strlen(s) + 1);
-    if(!out) return strdup("");
-    size_t j = 0;
-    for(size_t i = 0; s[i]; i++) {
-        unsigned char c = (unsigned char)s[i];
-        out[j++] = (char)(c == '-' ? '_' : tolower(c));
+/*
+ * Whether glue.go uses the name itself: a variable of its functions (also
+ * with a number), a package of the standard library which it imports, or a
+ * predeclared identifier.
+ */
+static int glue_uses_name(const char *name) {
+    static const char *const used[] = {
+        "a", "addr", "align", "arena", "arr", "b", "base", "bs", "bufPtr",
+        "c", "cbuf", "cerr", "cs", "d", "depth", "e", "end", "err", "f", "fa",
+        "fixed", "fixedEnd", "fixedSize", "flat", "hdr", "i", "it", "items",
+        "j", "mem", "msg", "n", "nb", "out", "p", "payload", "payloadCur",
+        "payloadSize", "r", "rc", "rd", "rec", "recAddr", "rel", "root",
+        "rootSize", "rr", "rs", "s", "sd", "sl", "slot", "stride",
+        "structCur", "ta", "taddr", "tarr", "tb", "tbs", "tbufPtr", "tc",
+        "tcs", "te", "tend", "tf", "tfa", "tfixed", "tgt", "thdr", "the",
+        "tit", "tj", "tn", "tout", "tpayload", "tr", "trc", "trec", "troot",
+        "trr", "trs", "ts", "tsd", "ttgt", "ttyp", "tu", "tucsn", "tucss",
+        "tv", "twv", "typ", "typeName", "u", "ucsn", "ucss", "v", "val",
+        "wv",
+        "math", "rt", "runtime", "strconv", "unsafe",
+        "any", "append", "bool", "byte", "cap", "copy", "error", "false",
+        "float32", "float64", "int", "int32", "int64", "len", "make", "new",
+        "nil", "panic", "string", "true", "uint", "uint16", "uint32",
+        "uint64", "uint8", "uintptr",
+    };
+    for(size_t i = 0; i < sizeof(used) / sizeof(used[0]); i++) {
+        size_t n = strlen(used[i]);
+        if(strncmp(name, used[i], n) != 0) continue;
+        if(!name[n + strspn(name + n, "0123456789")]) return 1;
     }
-    out[j] = '\0';
+    return 0;
+}
+
+/* The name by which glue.go refers to the package of another module: its own,
+ * with "_" added (no package name ends so) when glue.go uses that name. */
+char *go_gmodule_pkg(const char *module_name) {
+    char *pkg = go_module_pkg_name(module_name);
+    if(!glue_uses_name(pkg)) return pkg;
+    char *alias = go_gfmt("%s_", pkg);
+    free(pkg);
+    return alias;
+}
+
+/*
+ * The type text of a name row as glue.go spells it: the rows qualify a type
+ * of another module by its package name, which glue.go may refer to by
+ * another one (go_gmodule_pkg()). "rt" stays: it is the runtime.
+ */
+const char *go_glue_type(const char *type) {
+    static gsmap done;
+    static char **kept;
+    static int n_kept;
+    int k;
+    if(!type || !strchr(type, '.')) return type;
+    if(gsmap_get(&done, type, &k)) return kept[k];
+    char *out = strdup(type);
+    for(int i = 0; i < go_names_rows_n(); i++) {
+        const char *module = go_names_row_module(i);
+        if(!module) continue;
+        char *pkg = go_module_pkg_name(module);
+        size_t n = strlen(pkg);
+        if(strcmp(pkg, "rt") && glue_uses_name(pkg)) {
+            for(char *at = out; (at = strstr(at, pkg)); at += n) {
+                if(at[n] != '.') continue;
+                if(at > out && (isalnum((unsigned char)at[-1]) || at[-1] == '_'))
+                    continue;
+                char *alias = go_gfmt("%.*s%s_%s", (int)(at - out), out, pkg,
+                                      at + n);
+                size_t off = (size_t)(at - out);
+                free(out);
+                out = alias;
+                at = out + off;
+            }
+        }
+        free(pkg);
+    }
+    char **more = realloc(kept, (size_t)(n_kept + 1) * sizeof(*kept));
+    if(!more) return out;
+    kept = more;
+    kept[n_kept] = out;
+    gsmap_put_first(&done, type, n_kept++);
     return out;
 }
 
@@ -755,7 +825,7 @@ const char *go_gf_field_goname(const char *owner, const char *token) {
 /* A FIELD row's field_type text by the same key (package-qualified). */
 const char *go_gf_field_type(const char *owner, const char *token) {
     int i = gf_field_row(owner, token);
-    return i < 0 ? NULL : go_names_row_field_type(i);
+    return i < 0 ? NULL : go_glue_type(go_names_row_field_type(i));
 }
 
 /* The <owner>.Present discriminant's TYPE text (field row `Present`). */
@@ -763,7 +833,8 @@ const char *go_gf_present_type(const char *owner) {
     int v;
     if(!owner) return NULL;
     rows_index();
-    return gsmap_get(&g_ix_present, owner, &v) ? go_names_row_field_type(v) : NULL;
+    return gsmap_get(&g_ix_present, owner, &v)
+               ? go_glue_type(go_names_row_field_type(v)) : NULL;
 }
 
 /* the unqualified base of a possibly qualified name */
@@ -916,7 +987,7 @@ char *go_gtype_q(flat_type *t) {
                   if(!fk || !gsmap_get(&g_ix_fgo, fk, &ri)) ri = -1;
                   free(fk); }
                 if(ri >= 0) {
-                    const char *ft_v = go_names_row_field_type(ri);
+                    const char *ft_v = go_glue_type(go_names_row_field_type(ri));
                     {
                         /* the field row's spelling may already carry the
                          * REFERENCING module's package qualifier; it is
@@ -1011,7 +1082,7 @@ char *go_local_bitstring(void) {
                 size_t pl = strlen(pre);
                 for(int ri = 0; ri < go_names_rows_n() && !used; ri++) {
                     const char *rm = go_names_row_module(ri);
-                    const char *rf = go_names_row_field_type(ri);
+                    const char *rf = go_glue_type(go_names_row_field_type(ri));
                     if(!rm || strcmp(rm, g_go_emit_mod) != 0 || !rf) continue;
                     while(*rf == '*') rf++;
                     if(strncmp(rf, pre, pl) == 0) used = bm;
@@ -1120,4 +1191,95 @@ go_qualify_alias(const char *alias_in) {
     }
     /* local or unresolvable: keep the original spelling (star preserved) */
     return go_gown(alias_in);
+}
+
+/*
+ * Whether the text uses the identifier (name) by itself, and not only as the
+ * qualifier or the selector of another one. With (out), the text is written
+ * there, with the qualifier spelled (name)_.
+ */
+static int go_scan_name(const char *s, const char *name, FILE *out) {
+    size_t len = strlen(name);
+    int bare = 0;
+    char prev = 0;  /* the last character which is not a space */
+    while(*s) {
+        const char *e = s + 1;
+        if(s[0] == '/' && s[1] == '/') {
+            e = s + strcspn(s, "\n");
+        } else if(s[0] == '/' && s[1] == '*') {
+            e = strstr(s + 2, "*/");
+            e = e ? e + 2 : s + strlen(s);
+        } else if(*s == '"' || *s == '\'' || *s == '`') {
+            while(*e && *e != *s) e += (*e == '\\' && *s != '`' && e[1]) ? 2 : 1;
+            if(*e) e++;
+        } else if(isalnum((unsigned char)*s) || *s == '_') {
+            while(isalnum((unsigned char)*e) || *e == '_') e++;
+        }
+        int hit = (size_t)(e - s) == len && !memcmp(s, name, len) && prev != '.';
+        if(hit && *e != '.') bare = 1;
+        if(out) {
+            fwrite(s, 1, (size_t)(e - s), out);
+            if(hit && *e == '.') fputc('_', out);
+        }
+        if(!isspace((unsigned char)*s)) prev = e[-1];
+        s = e;
+    }
+    return bare;
+}
+
+/*
+ * A package named like a predeclared identifier of Go hides it in a file which
+ * imports the package. Where the file also uses the identifier, which would
+ * not build, the package is imported as name_. Returns 0 or -1.
+ */
+int go_alias_predeclared_imports(asn1p_t *asn, const char *dir,
+                                 const char *mpath);
+int go_alias_predeclared_imports(asn1p_t *asn, const char *dir,
+                                 const char *mpath) {
+    static const char *const names[] = {
+        "any", "append", "bool", "byte", "cap", "clear", "close",
+        "comparable", "complex", "complex64", "complex128", "copy", "delete",
+        "error", "false", "float32", "float64", "imag", "int", "int8",
+        "int16", "int32", "int64", "iota", "len", "make", "max", "min", "new",
+        "nil", "panic", "print", "println", "real", "recover", "rune",
+        "string", "true", "uint", "uint8", "uint16", "uint32", "uint64",
+        "uintptr"};
+    static const char *const files[] = {"types.go", "glue.go",
+                                        "constructors.go"};
+    asn1p_module_t *mod;
+    int rc = 0;
+    TQ_FOR(mod, &(asn->modules), mod_next) {
+        char *pkg = go_module_pkg_name(mod->ModuleName);
+        for(size_t f = 0; f < sizeof(files) / sizeof(files[0]) && !rc; f++) {
+            char *path = go_gfmt("%s/%s/%s", dir, pkg, files[f]);
+            FILE *fp = fopen(path, "rb");
+            long size = -1;
+            char *text = NULL;
+            if(fp && !fseek(fp, 0, SEEK_END)) size = ftell(fp);
+            if(size >= 0) text = calloc(1, (size_t)size + 1);
+            if(text && (fseek(fp, 0, SEEK_SET)
+                        || fread(text, 1, (size_t)size, fp) != (size_t)size))
+                rc = -1;
+            if(fp) fclose(fp);
+            for(size_t n = 0;
+                text && !rc && n < sizeof(names) / sizeof(names[0]); n++) {
+                char *line = go_gfmt("\t\"%s/%s\"\n", mpath, names[n]);
+                char *at = strstr(text, line);
+                if(at && go_scan_name(text, names[n], NULL)) {
+                    char *new_text = go_gfmt("%.*s%s_ %s", (int)(at + 1 - text),
+                                             text, names[n], at + 1);
+                    fp = fopen(path, "wb");
+                    if(fp) go_scan_name(new_text, names[n], fp);
+                    if(!fp || fclose(fp)) rc = -1;
+                    free(text);
+                    text = new_text;
+                }
+                free(line);
+            }
+            free(text);
+            free(path);
+        }
+        free(pkg);
+    }
+    return rc;
 }

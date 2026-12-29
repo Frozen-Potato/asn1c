@@ -1,5 +1,5 @@
 
--- OK: Everything is fine
+-- SW: semantic warning: version numbers in some groups only (X.680 25.16)
 
 -- asn1c -E writes an extension addition group without a version number as a
 -- group (X.680 25.1): as a SEQUENCE it would be another type.

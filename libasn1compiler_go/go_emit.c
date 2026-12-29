@@ -164,19 +164,11 @@ mkpath(const char *path) {
 }
 
 /* module_pkg = module identifier lowercased, '-' -> '_'. malloc'd, never NULL. */
+char *go_module_pkg_name(const char *module_name);
+
 static char *
 module_pkg(const char *module_name) {
-    const char *s = module_name ? module_name : "_";
-    char *out = malloc(strlen(s) + 1);
-    if(!out) return strdup("");
-    size_t j = 0;
-    for(size_t i = 0; s[i]; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if(c == '-') out[j++] = '_';
-        else out[j++] = (char)tolower(c);
-    }
-    out[j] = '\0';
-    return out;
+    return go_module_pkg_name(module_name);
 }
 
 /* Join dir + '/' + leaf into a malloc'd path. */

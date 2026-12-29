@@ -117,6 +117,19 @@ int g_go_tmpseq = 0;   /* unique temp names per fn (reset in go_emit_type_fn) */
 static void (*g_dry_cb)(const char *mod, const char *foreign, void *ud) = NULL;
 static void *g_dry_ud = NULL;
 
+/* The line which imports the package of a sibling module, with the name by
+ * which glue.go refers to it when that is not the package's own. */
+static char *glue_import_line(const char *prefix, const char *mod) {
+    char *pkg = go_module_pkg_name(mod);
+    char *name = go_gmodule_pkg(mod);
+    int alias = strcmp(pkg, name) != 0;
+    char *line = go_gfmt("\t%s%s\"%s/%s\"\n", alias ? name : "",
+                         alias ? " " : "", prefix, pkg);
+    free(pkg);
+    free(name);
+    return line;
+}
+
 /* glue_foreign_modules — the ONE place that decides which sibling packages
  * a package's glue.go imports: every module (other than `mod`) owning a
  * type the registry holds a fn for. Returns the count; *out is a malloc'd
@@ -322,7 +335,7 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
     int rc = 0;
     for(int m = 0; m < n_mods && rc == 0; m++) {
         const char *mod = mods[m];
-        char *pkg = go_gmodule_pkg(mod);
+        char *pkg = go_module_pkg_name(mod);
         g_go_emit_mod = mod;
 
         /* fresh fn registry per package (local unexported fns per package) */
@@ -413,7 +426,7 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
             if(!pdus[i].alias || strcmp(pdus[i].module, mod) != 0) continue;
             const char *tm = go_flat_ir_module(pdus[i].root);
             if(!tm || strcmp(tm, mod) == 0) continue;
-            char *tpk = go_gmodule_pkg(tm);
+            char *tpk = go_module_pkg_name(tm);
             char *th = go_gfmt("#include \"%s%s_flat.h\"\n", pfx, tpk);
             free(tpk);
             if(!strstr(flat_incs2, th)) flat_incs2 = go_gam(flat_incs2, th);
@@ -455,6 +468,7 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
             char *cam = go_gcamel_flat(go_flat_ir_name(dr));
             char *flatn = go_gown(go_flat_ir_name(dr));
             char *path = strdup("");
+            const char *ft = go_glue_type(df->field_type);
             for(int q = 0; q < df->ngo; q++)
                 path = go_gam(path, go_gfmt(".%s", df->gopath[q]));
             go_sb_am(&sb, go_gfmt(
@@ -474,9 +488,9 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
                 "\t}\n"
                 "\treturn v%s\n"
                 "}\n\n",
-                df->goname, df->label, df->goname, df->field_type, flatn,
-                df->cname, df->label, df->field_type, cam, df->label,
-                df->field_type, path));
+                df->goname, df->label, df->goname, ft, flatn,
+                df->cname, df->label, ft, cam, df->label,
+                ft, path));
             free(cam); free(flatn); free(path);
         }
 
@@ -696,17 +710,21 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
                 char *bend = blk ? strchr(blk + 8, ')') : NULL;
                 if(blk && bend) {
                     for(int j = 0; j < n_fm; j++) {
-                        char *fp = go_gmodule_pkg(fmods[j]);
-                        char *line = go_gfmt("\t\"%s/%s\"\n", module_name, fp);
-                        const char *lcmp = line + 2;   /* skip \t" */
+                        char *fp = go_module_pkg_name(fmods[j]);
+                        char *line = glue_import_line(module_name, fmods[j]);
+                        /* compared by the path, after the quote */
+                        const char *lcmp = strchr(line, '"') + 1;
                         size_t ll2 = strlen(lcmp) - 1; /* minus \n */
                         char *ins = blk + 8;
                         while(ins < bend) {
                             char *le = strchr(ins, '\n');
                             if(!le || le > bend) le = bend;
-                            if(le > ins + 2 && ins[0] == '\t' && ins[1] == '"') {
-                                size_t el = (size_t)(le - ins) - 2;
-                                if(strncmp(ins + 2, lcmp, el > ll2 ? ll2 : el) > 0)
+                            /* a sibling line, perhaps with an alias */
+                            const char *q = le > ins + 2 && ins[0] == '\t'
+                                ? memchr(ins, '"', (size_t)(le - ins)) : NULL;
+                            if(q && (q == ins + 1 || q[-2] == '_')) {
+                                size_t el = (size_t)(le - q) - 1;
+                                if(strncmp(q + 1, lcmp, el > ll2 ? ll2 : el) > 0)
                                     break;
                             }
                             ins = le + 1;
@@ -734,9 +752,8 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
                     if(ip) {
                         char *ins = strdup("");
                         for(int j = 0; j < n_fm; j++) {
-                            char *fp = go_gmodule_pkg(fmods[j]);
-                            ins = go_gam(ins, go_gfmt("\t\"%s/%s\"\n", module_name, fp));
-                            free(fp);
+                            ins = go_gam(ins,
+                                glue_import_line(module_name, fmods[j]));
                         }
                         size_t off = (size_t)(ip - sb.p) + strlen("\t\"unsafe\"\n");
                         size_t tl = strlen(sb.p), il = strlen(ins);

@@ -50,7 +50,7 @@ grep -q '\[\[ 18446744073709551615:' "$tmp/out" \
 	|| { echo 'FAIL: -E changes a large version number'; fail=1; }
 
 # -E and -E -F of the module read again, and print the same once more
-src="$top/tests/tests-asn1c-compiler/2040-choice-ext-groups-OK.asn1"
+src="$top/tests/tests-asn1c-compiler/2040-choice-ext-groups-SW.asn1"
 for f in -E "-E -F"; do
 	"$asn1c" -S "$top/skeletons" $f "$src" >"$tmp/1.asn1" 2>"$tmp/err" \
 		|| { echo "FAIL: $f"; cat "$tmp/err"; fail=1; }

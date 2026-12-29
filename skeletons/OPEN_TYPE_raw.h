@@ -130,6 +130,18 @@ int OPEN_TYPE_raw_fromType(OPEN_TYPE_raw_t *st,
 int OPEN_TYPE_raw_toType(const OPEN_TYPE_raw_t *st,
                          const asn_TYPE_descriptor_t *td, void **struct_ptr);
 
+/*
+ * The check of a type constraint (X.680 51.6) by generated code: is the value
+ * of sptr a value of td (and passes check), equal to the XER text xer if
+ * given? Also 1 where this cannot be told: values received in PER or OER
+ * (X.691 11.2.1: they do not tell the type of the value, X.681 14.8), an
+ * xmlhstring, a value whose codec is not set; with later, values in XER and
+ * JER which td does not decode.
+ */
+int OPEN_TYPE_value_is(const void *sptr, const asn_TYPE_descriptor_t *td,
+                       asn_constr_check_f *check, const char *xer,
+                       size_t xer_size, int later);
+
 #ifdef __cplusplus
 }
 #endif

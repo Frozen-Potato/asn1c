@@ -230,9 +230,107 @@ SEQUENCE_group_component_next(const asn_TYPE_member_t *group, const void *st,
 	return found >= 0 ? found : (ssize_t)last->el_no;
 }
 
+/* Whether a component after the group's component i is decoded. */
+static int
+SEQUENCE_group_passed(const asn_TYPE_member_t *group, const void *gptr,
+					  size_t i) {
+	for(i++; i < group->type->elements_count; i++)
+		if(SEQUENCE_group_component_isdone(group, gptr, i)) return 1;
+	return 0;
+}
+
+/* Whether the tag is one of those the member can start with. */
+static int
+SEQUENCE_member_has_tag(const asn_SEQUENCE_specifics_t *specs, size_t edx,
+						ber_tlv_tag_t tag) {
+	const asn_TYPE_tag2member_t *t2m, *last;
+	asn_TYPE_tag2member_t key = {0, 0, 0, 0};
+
+	if(!specs->tag2el_count) return 0;
+	key.el_tag = tag;
+	t2m = (const asn_TYPE_tag2member_t *)bsearch(
+		&key, specs->tag2el, specs->tag2el_count, sizeof(specs->tag2el[0]),
+		_t2e_cmp);
+	if(!t2m) return 0;
+	last = t2m + t2m->toff_last;
+	for(t2m += t2m->toff_first; t2m <= last; t2m++)
+		if(t2m->el_no == edx) return 1;
+	return 0;
+}
+
+/*
+ * The components come in the order of the definition (X.690 8.9.2), so one
+ * which comes late or again is wrong, unless it is an addition of a later
+ * version which has the same tag. Such an addition needs a mandatory one
+ * after the component (X.680 25.6.3), which has to be present before it
+ * (25.15): with none known, an unknown element comes first. So this tells
+ * whether a member before (end) has the tag and no component from it to the
+ * last addition is mandatory. An addition outside [[ ]] without a DEFAULT and
+ * without ATF_OPTIONAL_ADDITION may be mandatory (the code of an older asn1c
+ * does not tell it from OPTIONAL): it is taken to be.
+ */
+static int
+SEQUENCE_no_later_tag(const asn_TYPE_descriptor_t *td, size_t end,
+					  ber_tlv_tag_t tag) {
+	const asn_SEQUENCE_specifics_t *specs =
+		(const asn_SEQUENCE_specifics_t *)td->specifics;
+	size_t edx = td->elements_count - SEQUENCE__tail_roots(td);
+
+	while(edx > 0) {
+		const asn_TYPE_member_t *elm = &td->elements[--edx];
+		if(IS_GROUP(elm)) {
+			const asn_SEQUENCE_specifics_t *gspecs =
+				(const asn_SEQUENCE_specifics_t *)elm->type->specifics;
+			size_t i;
+			for(i = elm->type->elements_count; i > 0; i--) {
+				if(!elm->type->elements[i - 1].optional) return 0;
+				if(edx < end && SEQUENCE_member_has_tag(gspecs, i - 1, tag))
+					return 1;
+			}
+		} else {
+			if(specs->first_extension >= 0
+			   && (size_t)specs->first_extension <= edx) {
+				if(!(elm->flags & ATF_OPTIONAL_ADDITION)
+				   && !elm->default_value_set)
+					return 0;
+			} else if(!elm->optional) {
+				return 0;
+			}
+			if(edx < end && SEQUENCE_member_has_tag(specs, edx, tag))
+				return 1;
+		}
+	}
+	return 0;
+}
+
+/*
+ * Whether a mandatory component of a [[ ]] group from member (edx) on is not
+ * decoded yet: an addition of a later version cannot be there before it
+ * (X.680 25.15).
+ */
+static int
+SEQUENCE_group_missing(const asn_TYPE_descriptor_t *td, const void *st,
+					   size_t edx) {
+	for(; edx < td->elements_count; edx++) {
+		const asn_TYPE_member_t *group = &td->elements[edx];
+		const void *gptr = (const char *)st + group->memb_offset;
+		size_t i;
+		if(!IS_GROUP(group)) continue;
+		if(group->flags & ATF_POINTER) gptr = *(const void *const *)gptr;
+		for(i = 0; i < group->type->elements_count; i++) {
+			if(!group->type->elements[i].optional
+			   && !(gptr
+					&& SEQUENCE_group_component_isdone(group, gptr, i)))
+				return 1;
+		}
+	}
+	return 0;
+}
+
 /*
  * Whether the group takes the TLV with the tag: 1, or -1 if the component
  * with the tag is decoded already (a later member may have the same tag), or
+ * -2 if a later one is (it comes late, and is never stored: X.690 8.9.2), or
  * 0 if it has none.
  */
 static int
@@ -242,8 +340,9 @@ SEQUENCE_group_takes(const asn_TYPE_member_t *group, const void *st,
 	ssize_t i = SEQUENCE_group_component_next(group, st, tag);
 	if(i < 0) return 0;
 	if(group->flags & ATF_POINTER) gptr = *(const void *const *)gptr;
-	return gptr && SEQUENCE_group_component_isdone(group, gptr, (size_t)i)
-		? -1 : 1;
+	if(!gptr) return 1;
+	if(SEQUENCE_group_component_isdone(group, gptr, (size_t)i)) return -1;
+	return SEQUENCE_group_passed(group, gptr, (size_t)i) ? -2 : 1;
 }
 
 ssize_t
@@ -870,6 +969,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 
 		/* Fall through */
 	case 1:
+	case 2:	/* The same, an unknown element has been skipped */
 		/*
 		 * PHASE 1.
 		 * From the place where we've left it previously,
@@ -888,6 +988,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		size_t opt_edx_end;	/* Next non-optional element */
 		size_t n;
 		size_t done_group;  /* A group which has the tag, but decoded */
+		int repeated;	/* The component with the tag is decoded */
 		int use_bsearch;
 
 	next_component:    /* The same member again: more of a [[ ]] group */
@@ -962,6 +1063,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 		 */
 		use_bsearch = 0;
 		done_group = td->elements_count;
+		repeated = 0;
 		opt_edx_end = edx + elements[edx].optional + 1;
 		if(opt_edx_end > td->elements_count)
 			opt_edx_end = td->elements_count;	/* Cap */
@@ -997,6 +1099,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 					ctx->step = 1 + 2 * edx;
 					goto microphase2;
 				}
+				if(takes == -1) repeated = 1;
 				if(takes < 0 && done_group == td->elements_count)
 					done_group = n;
 			} else if(n == edx && OPEN_TYPE_takes_any_tag(&elements[n])) {
@@ -1036,12 +1139,15 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				for(t2m = t2m_f; t2m <= t2m_l; t2m++) {
 					if(t2m->el_no > edx_max) break;
 					if(t2m->el_no < edx) continue;
-					if(IS_GROUP(&elements[t2m->el_no])
-					   && SEQUENCE_group_takes(&elements[t2m->el_no], st,
-							tlv_tag) < 0) {
-						if(done_group == td->elements_count)
-							done_group = t2m->el_no;
-						continue;
+					if(IS_GROUP(&elements[t2m->el_no])) {
+						int takes = SEQUENCE_group_takes(
+							&elements[t2m->el_no], st, tlv_tag);
+						if(takes < 0) {
+							if(takes == -1) repeated = 1;
+							if(done_group == td->elements_count)
+								done_group = t2m->el_no;
+							continue;
+						}
 					}
 					best = t2m;
 					break;    /* The first of them */
@@ -1054,11 +1160,15 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			}
 			n = opt_edx_end;
 		}
-		if(n == opt_edx_end && done_group < td->elements_count) {
-			/* No later member has the tag: the group refuses it */
-			edx = done_group;
-			ctx->step = 1 + 2 * edx;
-			goto microphase2;
+		if(n == opt_edx_end && done_group < td->elements_count
+		   && ((repeated && SEQUENCE_group_missing(td, st, done_group))
+			   || !AT_EXTENSION_POINT(td, specs, edx,
+					edx + elements[edx].optional)
+			   || (ctx->phase == 1
+				   && SEQUENCE_no_later_tag(td, done_group + 1, tlv_tag)))) {
+			/* No later member has the tag, and the component comes
+			 * again or no later addition can have it */
+			RETURN(RC_FAIL);
 		}
 		if(n == opt_edx_end) {
 			/*
@@ -1085,7 +1195,9 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			 * or an end of the indefinite-length structure.
 			 */
 			if(!AT_EXTENSION_POINT(td, specs, edx,
-				edx + elements[edx].optional)) {
+				edx + elements[edx].optional)
+			   || (ctx->phase == 1
+				   && SEQUENCE_no_later_tag(td, edx, tlv_tag))) {
 				ASN_DEBUG("Unexpected tag %s (at %" ASN_PRI_SIZE ")",
 					ber_tlv_tag_string(tlv_tag), edx);
 				ASN_DEBUG("Expected tag %s (%s)%s",
@@ -1097,6 +1209,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			} else {
 				/* Skip this tag */
 				ssize_t skip;
+				ctx->phase = 2;
 				edx += elements[edx].optional;
 				if(SEQUENCE__tail_roots(td)
 				   && edx > td->elements_count - SEQUENCE__tail_roots(td)) {
@@ -1119,7 +1232,8 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 				}
 
 				ADVANCE(skip + tag_len);
-				ctx->step -= 2;
+				/* The next call, if more is needed, goes on here */
+				ctx->step = (short)(2 * edx) - 2;
 				edx--;
 				continue;  /* Try again with the next tag */
 			}
@@ -1258,6 +1372,8 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 	  }	/* for(all structure members) */
 
 	phase3:
+		/* Phase 3 has no use for (step): whether one was skipped */
+		ctx->step = (ctx->phase == 2);
 		ctx->phase = 3;
         /* Fall through */
 	case 3:	/* 00 and other tags expected */
@@ -1302,7 +1418,9 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 
 			if(!AT_EXTENSION_POINT(td, specs, td->elements_count,
 				td->elements_count)
-			|| ctx->phase == 4) {
+			|| ctx->phase == 4
+			|| (!ctx->step && SEQUENCE_no_later_tag(td, td->elements_count,
+					tlv_tag))) {
 				ASN_DEBUG("Unexpected continuation "
 					"of a non-extensible type "
 					"%s (SEQUENCE): %s",
@@ -1321,6 +1439,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			}
 
 			ADVANCE(tl + ll);
+			ctx->step = 1;
 		}
 
 		/*
@@ -1506,6 +1625,24 @@ SEQUENCE_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
         size -= num;                     \
         consumed_myself += num;          \
     } while(0)
+
+/* Whether a member before (end) has the name of the tag. */
+static int
+SEQUENCE_has_name(const asn_TYPE_descriptor_t *td, size_t end,
+				  const void *tag_ptr, size_t tag_size) {
+	size_t edx;
+	for(edx = 0; edx < end && edx < td->elements_count; edx++) {
+		const asn_TYPE_member_t *elm = &td->elements[edx];
+		if(IS_GROUP(elm)) {
+			if(SEQUENCE_group_component_xer(elm, tag_ptr, tag_size) >= 0)
+				return 1;
+		} else {
+			xer_check_tag_e tcv = xer_check_tag(tag_ptr, tag_size, elm->name);
+			if(tcv == XCT_OPENING || tcv == XCT_BOTH) return 1;
+		}
+	}
+	return 0;
+}
 
 /*
  * Decode the XER (XML) data.
@@ -1833,10 +1970,11 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 						if(gi < 0) continue;
 						gptr = SEQUENCE_group_struct(elm, st);
 						if(!gptr) RETURN(RC_FAIL);
-						/* A component may appear once */
+						/* A component may appear once, in its place */
 						if(SEQUENCE_group_component_isdone(elm, gptr,
-								(size_t)gi))
-							RETURN(RC_FAIL);    /* Duplicate */
+								(size_t)gi)
+						   || SEQUENCE_group_passed(elm, gptr, (size_t)gi))
+							RETURN(RC_FAIL);
 						((asn_struct_ctx_t *)((char *)gptr
 							+ gspecs->ctx_offset))->step = (int)gi + 1;
 						ctx->step = edx = n;
@@ -1868,6 +2006,12 @@ SEQUENCE__decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 				ASN_DEBUG("Out of defined members: %" ASN_PRI_SIZE "/%u",
 					edx, td->elements_count);
 			}
+
+			/* An addition of a later version has a name of its own
+			 * (X.680 25.14): a known one is late or comes again */
+			if((tcv == XCT_UNKNOWN_OP || tcv == XCT_UNKNOWN_BO)
+			   && SEQUENCE_has_name(td, edx, ptr, ch_size))
+				break;
 
 			/* It is expected extension */
 			if(AT_EXTENSION_POINT(td, specs, edx,

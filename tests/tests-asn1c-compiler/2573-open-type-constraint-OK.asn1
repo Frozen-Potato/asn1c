@@ -1,0 +1,51 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2573
+
+ModuleOpenTypeConstraint
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2573 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+
+BEGIN
+
+-- The type constraint of an open type (X.680 51.6)
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id T &Type }
+
+Range ::= INTEGER (0..5)
+Big ::= INTEGER
+Grown ::= SEQUENCE { a INTEGER, ... }
+Color ::= ENUMERATED { red, green, ... }
+
+TInt ::= CL.&Type (INTEGER)
+TBig ::= CL.&Type (Big)
+TRange ::= CL.&Type (Range)
+TInline ::= CL.&Type (INTEGER (0..5))
+TNarrow ::= CL.&Type (Range (1..3))
+TValue ::= CL.&Type (INTEGER : 5)
+TValues ::= CL.&Type (INTEGER : 5 | INTEGER : 7)
+TEither ::= CL.&Type (INTEGER | BOOLEAN)
+TBoth ::= CL.&Type (Range ^ INTEGER : 3)
+TString ::= CL.&Type (OCTET STRING (SIZE(2)))
+TGrown ::= CL.&Type (Grown)
+TColor ::= CL.&Type (Color)
+TOfOpen ::= CL.&Type (TInt)
+TExcept ::= CL.&Type (ALL EXCEPT INTEGER : 5)
+TExt ::= CL.&Type (INTEGER, ...)
+TExtAdd ::= CL.&Type (INTEGER, ..., BOOLEAN)
+
+Holder ::= SEQUENCE {
+	v	CL.&Type (INTEGER),
+	w	TRange OPTIONAL,
+	l	SEQUENCE OF CL.&Type (BOOLEAN),
+	c	CHOICE {
+		x	CL.&Type (INTEGER : 5),
+		y	TInt (INTEGER (0..5))
+	} OPTIONAL
+}
+
+END

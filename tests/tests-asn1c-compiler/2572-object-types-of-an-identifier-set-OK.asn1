@@ -1,0 +1,37 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2572
+
+ModuleIdentifierSetTypes
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2572 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+
+BEGIN
+
+-- The types written in the objects are used by no open type: the set only
+-- constrains an identifier, and no component takes &Other
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type, &Other OPTIONAL }
+	WITH SYNTAX { ID &id T &Type [O &Other] }
+
+Ids CL ::= {
+	{ ID 1 T SEQUENCE { x INTEGER } O SET { y BOOLEAN } } |
+	{ ID 2 T ENUMERATED { p, q } O CHOICE { c NULL, d BOOLEAN } } |
+	{ ID 3 T SEQUENCE OF INTEGER O INTEGER (0..5) } |
+	{ ID 4 T SET OF BOOLEAN } |
+	{ ID 5 T SEQUENCE OF INTEGER }
+}
+
+Held CL ::= {
+	{ ID 1 T SEQUENCE { z INTEGER } O SET { w BOOLEAN } } |
+	{ ID 2 T SEQUENCE { z INTEGER } }
+}
+
+A ::= SEQUENCE { id CL.&id ({Ids}), id2 CL.&id ({Held}) }
+B ::= SEQUENCE { id CL.&id ({Held}), v CL.&Type ({Held}{@id}) }
+
+END

@@ -18,6 +18,8 @@ static void _default_error_logger(int _severity, const char *fmt, ...);
 static int asn1f_fix_module__phase_1(arg_t *arg);
 static int asn1f_fix_module__phase_2(arg_t *arg);
 static int asn1f_fix_value_set_types(arg_t *arg);
+static int compose_value_set(asn1p_expr_t *vs);
+static int check_notation_as_written(arg_t *arg);
 static int asn1f_fix_jer(arg_t *arg);
 static int asn1f_check_jer_targets(arg_t *arg);
 static int asn1f_has_jer(asn1p_t *asn);
@@ -151,6 +153,17 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 		errno = EINVAL;
 		return -1;
 	}
+
+    /* X.680 16.8: before anything reads the constraints of a value set */
+    TQ_FOR(arg.mod, &asn->modules, mod_next) {
+        asn1p_expr_t *expr;
+        TQ_FOR(expr, &arg.mod->members, next) {
+            if(compose_value_set(expr)) return -1;
+        }
+    }
+
+	/* before anything is copied: one warning for each place written */
+	if(check_notation_as_written(&arg)) warnings++;
 
 	/* before any lookup in an IMPORTS clause */
 	asn1f_resolve_imports(&arg);
@@ -497,7 +510,9 @@ check_value_set_marker_first(arg_t *arg) {
 	if(expr->meta_type != AMT_VALUESET || expr->lhs_params || !ct
 	   || !expr->Identifier)
 		return 0;
-	if(ct->type == ACT_CA_SET && ct->el_count == 1) ct = ct->elements[0];
+	/* { E } is the last of (C) (E) */
+	if(ct->type == ACT_CA_SET && ct->el_count)
+		ct = ct->elements[ct->el_count - 1];
 	if(ct->type != ACT_CA_CSV || ct->el_count < 2
 	   || ct->elements[0]->type != ACT_EL_EXT)
 		return 0;
@@ -509,6 +524,129 @@ check_value_set_marker_first(arg_t *arg) {
 	return -1;
 }
 
+/* What a module shows of the version numbers of X.680 25.16 */
+struct versions {
+	int used;			/* some addition has one */
+	const asn1p_expr_t *without;	/* some addition has none */
+};
+
+static int check_written_expr(arg_t *arg, const asn1p_expr_t *expr,
+	struct versions *v);
+
+static int
+check_written_constraint(arg_t *arg, const asn1p_constraint_t *ct,
+		struct versions *v) {
+	const asn1p_value_t *t;
+	unsigned i;
+	int ret = 0;
+
+	if(!ct) return 0;
+	t = ct->containedSubtype;
+	if(t && t->type == ATV_TYPE && t->value.v_type)
+		ret |= check_written_expr(arg, t->value.v_type, v);
+	t = ct->value;
+	if(t && t->type == ATV_TYPE && t->value.v_type)
+		ret |= check_written_expr(arg, t->value.v_type, v);
+	for(i = 0; i < ct->el_count; i++)
+		ret |= check_written_constraint(arg, ct->elements[i], v);
+	return ret;
+}
+
+static int
+check_written_expr(arg_t *arg, const asn1p_expr_t *expr, struct versions *v) {
+	const asn1p_expr_t *m;
+	int markers = 0;
+	int ret = 0;
+	int n;
+
+	/* X.680 31.2.5: UNIVERSAL is for the types of the Recommendation */
+	for(n = 0; n <= expr->tag.inner_count; n++) {
+		struct asn1p_type_tag_s tag = asn1p_tag_nth(&expr->tag, n);
+		if(tag.tag_class != TC_UNIVERSAL) continue;
+		WARNING("[UNIVERSAL %s] at line %d: only the types of "
+			"X.680 have tags of class UNIVERSAL (X.680 31.2.5)",
+			asn1p_itoa(tag.tag_value), expr->_lineno);
+		ret = 1;
+	}
+
+	TQ_FOR(m, &(expr->members), next) {
+		if(m->expr_type == A1TC_EXTENSIBLE) {
+			markers++;
+		} else if(markers == 1 && expr->meta_type != AMT_OBJECTCLASS
+			  && (expr->expr_type == ASN_CONSTR_SEQUENCE
+			      || expr->expr_type == ASN_CONSTR_SET
+			      || expr->expr_type == ASN_CONSTR_CHOICE)) {
+			if(m->ext_version > 0)
+				v->used = 1;
+			else if(!v->without)
+				v->without = m;
+		}
+		ret |= check_written_expr(arg, m, v);
+	}
+	if(expr->rhs_pspecs)
+		ret |= check_written_expr(arg, expr->rhs_pspecs, v);
+	ret |= check_written_constraint(arg, expr->type_constraints, v);
+	ret |= check_written_constraint(arg, expr->constraints, v);
+	return ret;
+}
+
+/*
+ * X.680 31.2.5 and 25.16 of the modules as written.  Both are warnings:
+ * the meaning of such a module is clear.
+ */
+static int
+check_notation_as_written(arg_t *arg) {
+	int ret = 0;
+
+	TQ_FOR(arg->mod, &(arg->asn->modules), mod_next) {
+		struct versions v = { 0, NULL };
+		const asn1p_expr_t *expr;
+
+		if(arg->mod->_tags & MT_STANDARD_MODULE) continue;
+		TQ_FOR(expr, &(arg->mod->members), next) {
+			ret |= check_written_expr(arg, expr, &v);
+		}
+		/* NOTE 2 of 25.16: within one module */
+		if(v.used && v.without) {
+			WARNING("Module %s uses version numbers, but not "
+				"every extension addition is a [[ ]] group with "
+				"one, such as at line %d (X.680 25.16)",
+				arg->mod->ModuleName, v.without->_lineno);
+			ret = 1;
+		}
+	}
+	return ret;
+}
+
+/*
+ * X.680 16.8: "Vs T (C) ::= { E }" is "Vs ::= T (C) (E)", also where only
+ * constraints name Vs: its constraints are (C) and then (E).  type_constraints
+ * stays for -E, which prints (C) before the "::=".
+ */
+static int
+compose_value_set(asn1p_expr_t *vs) {
+	asn1p_constraint_t *c = vs->type_constraints;
+	asn1p_constraint_t *set;
+	unsigned i, n;
+
+	if(vs->meta_type != AMT_VALUESET || !c || !vs->constraints
+	   || (vs->_mark & TM_VS_COMPOSED))
+		return 0;
+	set = asn1p_constraint_new(vs->constraints->_lineno, vs->module);
+	if(!set) return -1;
+	set->type = ACT_CA_SET;
+	n = c->type == ACT_CA_SET ? c->el_count : 1;
+	for(i = 0; i < n; i++) {
+		asn1p_constraint_t *el = asn1p_constraint_clone(
+			c->type == ACT_CA_SET ? c->elements[i] : c);
+		if(!el || asn1p_constraint_insert(set, el)) return -1;
+	}
+	if(asn1p_constraint_insert(set, vs->constraints)) return -1;
+	vs->constraints = set;
+	vs->_mark |= TM_VS_COMPOSED;
+	return 0;
+}
+
 /*
  * X.680 16.8: "Vs T ::= { E }" is exactly "Vs ::= T (E)". A value set which
  * is used as a type becomes that type, and so gets a type of its own in the
@@ -518,7 +656,6 @@ static int value_set_types_in(arg_t *arg, asn1p_expr_t *expr);
 
 static int
 value_set_to_type(arg_t *arg, asn1p_expr_t *vs) {
-	asn1p_constraint_t *set = vs->type_constraints;
 	asn1p_constraint_t *ct = vs->constraints;
 
 	vs->meta_type = vs->expr_type == A1TC_REFERENCE
@@ -526,18 +663,17 @@ value_set_to_type(arg_t *arg, asn1p_expr_t *vs) {
 	/* what was computed for it as a set is computed again */
 	asn1p_constraint_free(vs->combined_constraints);
 	vs->combined_constraints = NULL;
-	if(ct && (set || ct->type != ACT_CA_SET)) {
-		if(!set || set->type != ACT_CA_SET) {
-			asn1p_constraint_t *prior = set;
-			set = asn1p_constraint_new(ct->_lineno, vs->module);
-			if(!set) return -1;
-			set->type = ACT_CA_SET;
-			if(prior && asn1p_constraint_insert(set, prior))
-				return -1;
-		}
+	/* "constraints" has the (C) already (compose_value_set()) */
+	asn1p_constraint_free(vs->type_constraints);
+	vs->type_constraints = NULL;
+	vs->_mark &= ~TM_VS_COMPOSED;
+	if(ct && ct->type != ACT_CA_SET) {
+		asn1p_constraint_t *set =
+			asn1p_constraint_new(ct->_lineno, vs->module);
+		if(!set) return -1;
+		set->type = ACT_CA_SET;
 		if(asn1p_constraint_insert(set, ct)) return -1;
 		vs->constraints = set;
-		vs->type_constraints = NULL;
 	}
 	return value_set_types_in(arg, vs);
 }

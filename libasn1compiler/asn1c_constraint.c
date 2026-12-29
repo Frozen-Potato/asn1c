@@ -716,6 +716,11 @@ struct sv_build {
 };
 
 /* One warning for each type or member whose values are not all checked */
+int
+asn1c_constraint_has_single_value(const asn1p_constraint_t *ct) {
+	return sv_has_value(ct);
+}
+
 static void
 sv_warn(arg_t *arg, const asn1p_constraint_t *ct, const char *why) {
 	static struct warned {
@@ -1665,6 +1670,13 @@ emit_wcomps_set(arg_t *arg, const asn1cnst_real_set_t *set,
 		OUT("0 };\n");
 }
 
+static const char *contained_test;
+
+void
+asn1c_constraint_contained(const char *test) {
+	contained_test = test;
+}
+
 int
 asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1cnst_range_t *r_size;
@@ -1703,9 +1715,21 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	if(ct == NULL)
 		return 1;	/* No additional constraints defined */
 
-	/* a value kept as its encoding: the skeleton checks that it is there */
-	if(asn1c_is_open_value_type(arg, expr))
+	/* a value kept as its encoding: the skeleton checks that it is there,
+	 * here only a type constraint (X.680 51.6) */
+	if(asn1c_is_open_value_type(arg, expr)) {
+		if(contained_test) {
+			OUT("if(!%s) {\n", contained_test);
+			INDENT(+1);
+			OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+			OUT("\t\"%%s: type constraint failed (%%s:%%d)\",\n");
+			OUT("\ttd->name, __FILE__, __LINE__);\n");
+			OUT("return -1;\n");
+			INDENT(-1);
+			OUT("}\n");
+		}
 		return 1;
+	}
 
 	etype = _find_terminal_type(arg);
 
@@ -2981,6 +3005,7 @@ emit_alphabet_check_loop(arg_t *arg, asn1cnst_range_t *range,
         } else {
             OUT("(void)cv; /* Unused variable */\n");
         }
+        abuf_free(ab);
 	} else {
 		OUT("if(!table[cv]) return -1;\n");
 	}

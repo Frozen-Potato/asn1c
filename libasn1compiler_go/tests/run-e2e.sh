@@ -2166,6 +2166,105 @@ run_flat_names() {
     ) || { echo "run-e2e: 797-flat-names: go test failed" >&2; return 1; }
 }
 
+# Row 955: value sets named only by constraints keep the constraint of their type
+run_value_set_constraint() {
+    echo "== run-e2e: 2560-value-set-constraint =="
+    work="$tmp/valueset"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" 2560-value-set-constraint.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2560-value-set-constraint: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2560_value_set_constraint_test.go" "$work/go/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+    ) || { echo "run-e2e: 2560-value-set-constraint: go test failed" >&2; return 1; }
+}
+
+run_value_set_constraint
+# Rows 953, 611 and 892: single values of a type's own assignment, types
+# named like skeleton types, the type constraint of an open type.
+run_constraints2570() {
+    echo "== run-e2e: 2570-constraints =="
+    work="$tmp/constraints2570"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" 2570-constraints.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2570-constraints: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2570_constraints_test.go" "$work/go/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 .
+        fi
+    ) || { echo "run-e2e: 2570-constraints: go test failed" >&2; return 1; }
+}
+
+# Row 952: modules whose package name glue.go uses itself.
+run_package_names() {
+    echo "== run-e2e: 2581-package-names =="
+    work="$tmp/pkgnames"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-JER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" 2581-package-names.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2581-package-names: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2581_package_names_test.go" "$work/go/"
+    (
+        cd "$work/go"
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types"
+        go vet ./...
+        go test -count=1 ./...
+        if [ "$asan" = 1 ]; then
+            go test -asan -count=1 .
+        fi
+    ) || { echo "run-e2e: 2581-package-names: go test failed" >&2; return 1; }
+
+    # Modules named like a predeclared identifier, a keyword or an imported
+    # package of Go, each imported by a second module.
+    res="$tmp/resnames"
+    mkdir -p "$res/c"
+    for n in any append bool byte cap clear close comparable complex complex64 \
+             complex128 copy delete error false float32 float64 imag int int8 \
+             int16 int32 int64 iota len make max min new nil panic print \
+             println real recover rune string true uint uint8 uint16 uint32 \
+             uint64 uintptr break case chan const continue default defer else \
+             fallthrough for func go goto if import interface map package \
+             range return select struct switch type var math runtime strconv \
+             unsafe; do
+        m=$(printf %s "$n" | cut -c1 | tr a-z A-Z)$(printf %s "$n" | cut -c2-)
+        printf '%s DEFINITIONS ::= BEGIN IMPORTS; T ::= SEQUENCE { a BOOLEAN }\nEND\n' \
+            "$m" | sed 's/IMPORTS; //' >"$res/$m.asn"
+        printf 'Use%s DEFINITIONS AUTOMATIC TAGS ::= BEGIN IMPORTS T FROM %s;\n%s\nEND\n' \
+            "$m" "$m" 'U ::= SEQUENCE { t T, l SEQUENCE OF T, d BOOLEAN DEFAULT TRUE, i INTEGER (0..5) DEFAULT 1, s IA5String }' \
+            >"$res/Use$m.asn"
+    done
+    (
+        cd "$res"
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-JER \
+            -pdu=auto -D "$res/c" -Fgo="$res/go" ./*.asn
+    ) >"$res/asn1c.log" 2>&1 || { tail -5 "$res/asn1c.log" >&2; echo "run-e2e: reserved package names: asn1c failed" >&2; return 1; }
+    (cd "$res/go" && go vet ./...) || { echo "run-e2e: reserved package names: go vet failed" >&2; return 1; }
+}
+
 run_cycle
 run_cycle3
 run_wide_real_id
@@ -2181,6 +2280,8 @@ run_xsize
 run_dopen
 run_no_compound
 run_flat_names
+run_constraints2570
+run_package_names
 run_pcycle
 run_open_type_modules
 run_go_small_shapes

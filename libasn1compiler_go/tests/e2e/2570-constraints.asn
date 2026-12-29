@@ -1,0 +1,25 @@
+Constraints2570 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- single values of a type's own assignment (X.680 51.2), types named like
+-- skeleton types, the type constraint of an open type (X.680 51.6)
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id T &Type }
+
+Own ::= SEQUENCE { a INTEGER } ({a 1} | {a 900})
+
+OBJECT-IDENTIFIER ::= INTEGER
+BIT-STRING ::= SEQUENCE OF INTEGER
+EMBEDDED-PDV ::= SEQUENCE { x INTEGER }
+
+Named ::= SEQUENCE {
+	oid OBJECT-IDENTIFIER,
+	oid2 OBJECT IDENTIFIER,
+	bits BIT-STRING,
+	bits2 BIT STRING,
+	pdv EMBEDDED-PDV,
+	pdv2 EMBEDDED PDV OPTIONAL
+}
+
+Holder ::= SEQUENCE { v CL.&Type (INTEGER) }
+
+END

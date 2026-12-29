@@ -1055,6 +1055,34 @@ asn1print_group(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *group,
 	asn1print_group_close(flags, level);
 }
 
+/*
+ * A value set of a type which asn1print_expr() prints as a type: what
+ * follows the name (and the parameters) of the set, which are printed.
+ */
+static int
+asn1print_value_set(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc,
+		enum asn1print_flags flags) {
+	asn1p_expr_t type = *tc;
+	const asn1p_constraint_t *set = tc->constraints;
+
+	/* "constraints" is (C) (E), see TM_VS_COMPOSED */
+	if(tc->_mark & TM_VS_COMPOSED)
+		set = set->elements[set->el_count - 1];
+	type.meta_type = tc->reference ? AMT_TYPEREF : AMT_TYPE;
+	type.Identifier = NULL;
+	type.lhs_params = NULL;
+	type.constraints = tc->type_constraints;	/* (C) */
+	type.type_constraints = NULL;
+	type._mark &= ~TM_VS_COMPOSED;
+
+	if(asn1print_expr(asn, mod, &type, flags, 0))
+		return -1;
+	safe_printf(" ::= {");
+	asn1print_constraint(set, flags);
+	safe_printf("}");
+	return 0;
+}
+
 static int
 asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1print_flags flags, int level) {
 	int SEQ_OF = 0;
@@ -1144,6 +1172,16 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 			return 0;
 		}
 	}
+
+	/*
+	 * "::= { E }" of a value set follows the whole of its type, which
+	 * may have components or actual parameters: the type is printed as
+	 * any type is (X.680 16.6).
+	 */
+	if(tc->meta_type == AMT_VALUESET && level == 0 && tc->constraints
+	   && (TQ_FIRST(&tc->members) || tc->rhs_pspecs
+	       || (tc->expr_type & ASN_CONSTR_MASK)))
+		return asn1print_value_set(asn, mod, tc, flags);
 
 	if(tc->meta_type != AMT_VALUE
 	&& tc->meta_type != AMT_VALUESET
@@ -1273,6 +1311,11 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 	}
 
 	if(tc->meta_type == AMT_VALUESET && level == 0) {
+		/* "Vs T (C) ::= { E }" (X.680 16.6) */
+		if(tc->type_constraints) {
+			safe_printf(" ");
+			asn1print_constraint(tc->type_constraints, flags);
+		}
 		ENSURE_SPACE();
 		safe_printf("::=");
 		WANT_SPACE();
@@ -1395,10 +1438,14 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 	if(set_notation(tc)) {
 		safe_printf(" {%s}", set_notation(tc));
 	} else if(!SEQ_OF && tc->constraints) {
+		const asn1p_constraint_t *ct = tc->constraints;
+		/* the { E } of (C) (E), see TM_VS_COMPOSED */
+		if(tc->_mark & TM_VS_COMPOSED)
+			ct = ct->elements[ct->el_count - 1];
 		safe_printf(" ");
 		if(tc->meta_type == AMT_VALUESET)
 			safe_printf("{");
-		asn1print_constraint(tc->constraints, flags);
+		asn1print_constraint(ct, flags);
 		if(tc->meta_type == AMT_VALUESET)
 			safe_printf("}");
 	}

@@ -1,0 +1,87 @@
+
+-- OK: Everything is fine
+
+-- The components of a SEQUENCE are read in the order of the definition
+-- (X.690 8.9.2). One which comes late or again is refused unless it can be
+-- an addition of a later version with the same tag (X.680 25.6.3, 25.15).
+
+ModuleExtensionOrder
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2580 }
+DEFINITIONS EXPLICIT TAGS ::= BEGIN
+
+	-- Every component after "a" may be missing
+	All ::= SEQUENCE {
+		a INTEGER,
+		o [0] INTEGER OPTIONAL,
+		...,
+		[[ b BOOLEAN OPTIONAL, c NULL OPTIONAL ]],
+		[[ d REAL OPTIONAL, e [1] INTEGER OPTIONAL ]]
+	}
+
+	-- A later version may add a BOOLEAN after "c"
+	Held ::= SEQUENCE {
+		a INTEGER,
+		...,
+		[[ b BOOLEAN OPTIONAL, c INTEGER ]]
+	}
+
+	-- Additions outside [[ ]], mixed with groups
+	Single ::= SEQUENCE {
+		a INTEGER,
+		...,
+		b BOOLEAN OPTIONAL,
+		[[ c NULL OPTIONAL ]],
+		d REAL OPTIONAL,
+		e [1] INTEGER DEFAULT 0
+	}
+
+	-- "u" is mandatory: a later version may add the tag of "b" after it
+	Must ::= SEQUENCE {
+		a INTEGER,
+		...,
+		b BOOLEAN OPTIONAL,
+		u NULL,
+		c [1] INTEGER OPTIONAL,
+		d REAL OPTIONAL
+	}
+
+	-- "y" is mandatory: the components before it may have later namesakes
+	Two ::= SEQUENCE {
+		a INTEGER,
+		...,
+		[[ x [1] INTEGER OPTIONAL, y [3] INTEGER, z [0] INTEGER OPTIONAL ]]
+	}
+
+	Root ::= SEQUENCE {
+		a INTEGER OPTIONAL,
+		...
+	}
+
+	Tail ::= SEQUENCE {
+		a INTEGER OPTIONAL,
+		...,
+		[[ b BOOLEAN OPTIONAL, c NULL OPTIONAL ]],
+		...,
+		z [2] NULL
+	}
+
+	Pick ::= SEQUENCE {
+		a INTEGER,
+		...,
+		[[ h CHOICE { x [3] NULL, y [4] NULL } OPTIONAL,
+		   c NULL OPTIONAL ]]
+	}
+
+	-- More optional components than are looked at one by one
+	Long ::= SEQUENCE {
+		a INTEGER,
+		...,
+		[[ m0 [10] NULL OPTIONAL, m1 [11] NULL OPTIONAL ]],
+		[[ m2 [12] NULL OPTIONAL ]], [[ m3 [13] NULL OPTIONAL ]],
+		[[ m4 [14] NULL OPTIONAL ]], [[ m5 [15] NULL OPTIONAL ]],
+		[[ m6 [16] NULL OPTIONAL ]], [[ m7 [17] NULL OPTIONAL ]],
+		[[ m8 [18] NULL OPTIONAL ]], [[ m9 [19] NULL OPTIONAL ]]
+	}
+
+END

@@ -885,6 +885,68 @@ static const struct pulling {
 
 static int constraint_pullup(arg_t *arg);
 
+static int
+same_operand_value(const asn1p_value_t *a, const asn1p_value_t *b) {
+	if(!a || !b) return a == b;
+	return !asn1p_value_compare(a, b);
+}
+
+/*
+ * The same values written the same way.  A contained subtype which is
+ * expanded is told by its values, not by the name which gave them.
+ */
+static int
+same_operand(const asn1p_constraint_t *a, const asn1p_constraint_t *b) {
+	unsigned i;
+
+	if(a->type != b->type || a->presence != b->presence
+	   || a->_table_values != b->_table_values
+	   || a->_exception != b->_exception
+	   || a->el_count != b->el_count)
+		return 0;
+	if(!(a->_contained_subtype && b->_contained_subtype && a->el_count)
+	   && !same_operand_value(a->containedSubtype, b->containedSubtype))
+		return 0;
+	if(!same_operand_value(a->value, b->value)
+	   || !same_operand_value(a->encoding, b->encoding)
+	   || !same_operand_value(a->range_start, b->range_start)
+	   || !same_operand_value(a->range_stop, b->range_stop))
+		return 0;
+	for(i = 0; i < a->el_count; i++)
+		if(!same_operand(a->elements[i], b->elements[i]))
+			return 0;
+	return 1;
+}
+
+/*
+ * "T | U" is T where T and U have the same values.  Only in the combined
+ * constraints, so that -E prints both names.  Without this a chain which
+ * reaches each link by two names doubles the work with each link.
+ */
+static void
+drop_same_values(asn1p_constraint_t *ct) {
+	unsigned i, j;
+
+	for(i = 0; i < ct->el_count; i++)
+		drop_same_values(ct->elements[i]);
+	if(ct->type != ACT_CA_UNI && ct->type != ACT_CA_INT
+	   && ct->type != ACT_CA_SET)
+		return;
+	for(i = 0; i < ct->el_count; i++) {
+		if(!ct->elements[i]->_contained_subtype) continue;
+		for(j = i + 1; j < ct->el_count; ) {
+			if(!ct->elements[j]->_contained_subtype
+			   || !same_operand(ct->elements[i], ct->elements[j])) {
+				j++;
+				continue;
+			}
+			asn1p_constraint_free(ct->elements[j]);
+			memmove(&ct->elements[j], &ct->elements[j + 1],
+				(--ct->el_count - j) * sizeof(ct->elements[0]));
+		}
+	}
+}
+
 int
 asn1constraint_pullup(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -914,8 +976,11 @@ asn1constraint_pullup(arg_t *arg) {
 	me.expr = expr;
 	me.up = pulling;
 	pulling = &me;
+	int computed = expr->combined_constraints != NULL;
 	ret = constraint_pullup(arg);
 	pulling = me.up;
+	if(!ret && !computed && expr->combined_constraints)
+		drop_same_values(expr->combined_constraints);
 	return ret;
 }
 
@@ -1313,10 +1378,6 @@ check_value_kinds(arg_t *arg, const asn1p_constraint_t *ct,
 	}
 	if(v[0] && v[0]->type == ATV_OPEN_TYPE) {
 		if(asn1f_check_open_type_value(arg, v[0], ct->_lineno)) return -1;
-		if(first_report(arg, ct->_lineno, "open type value"))
-			WARNING("The constraint with an open type value at "
-				"line %d is not checked (X.681 14.6)",
-				ct->_lineno);
 	}
 	return 0;
 }
@@ -1338,6 +1399,55 @@ check_written_kinds(arg_t *arg, const asn1p_constraint_t *ct,
 	return rvalue;
 }
 
+/* The name in "a | b", where the element is a plain name of a type or set */
+static const asn1p_ref_t *
+plain_element_name(const asn1p_constraint_t *ct) {
+	const asn1p_value_t *v = ct->containedSubtype;
+	const asn1p_expr_t *t;
+
+	if(ct->type != ACT_EL_TYPE || !v) return NULL;
+	if(v->type == ATV_REFERENCED)
+		return v->pspecs ? NULL : v->value.reference;
+	if(v->type != ATV_TYPE) return NULL;
+	t = v->value.v_type;
+	return t->expr_type == A1TC_REFERENCE && !t->rhs_pspecs
+		&& !t->constraints && !t->selection ? t->reference : NULL;
+}
+
+/*
+ * "T | T", "T ^ T" and "(T) (T)" are T.  Each element gets a copy of the values of T,
+ * so a chain of such names would double the work with each link.
+ */
+static void
+drop_repeated_names(asn1p_constraint_t *ct) {
+	unsigned i, j, k;
+
+	for(i = 0; i < ct->el_count; i++) {
+		const asn1p_ref_t *a = plain_element_name(ct->elements[i]);
+		if(!a) continue;
+		for(j = i + 1; j < ct->el_count; ) {
+			const asn1p_ref_t *b =
+				plain_element_name(ct->elements[j]);
+			if(!b || a->module != b->module
+			   || a->comp_count != b->comp_count) {
+				j++;
+				continue;
+			}
+			for(k = 0; k < (unsigned)a->comp_count; k++)
+				if(strcmp(a->components[k].name,
+					  b->components[k].name))
+					break;
+			if(k < (unsigned)a->comp_count) {
+				j++;
+				continue;
+			}
+			asn1p_constraint_free(ct->elements[j]);
+			memmove(&ct->elements[j], &ct->elements[j + 1],
+				(--ct->el_count - j) * sizeof(ct->elements[0]));
+		}
+	}
+}
+
 int
 asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e etype, enum asn1p_constraint_type_e effective_type) {
 	enum asn1p_constraint_type_e real_constraint_type;
@@ -1352,6 +1462,10 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 	/* An object set with set arithmetic is evaluated unresolved */
 	if(asn1f_object_set_is_arithmetic(arg, ct))
 		return 0;
+
+	if(ct->type == ACT_CA_UNI || ct->type == ACT_CA_INT
+	   || ct->type == ACT_CA_SET)
+		drop_repeated_names(ct);
 
 	/* Don't touch information object classes */
 	switch(ct->type) {
@@ -1743,6 +1857,9 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
     } else if(get_reference_from(ct)) {
         arg_t tmparg;
 
+        /* the values of the value set are here already */
+        if(ct->_contained_subtype) return 0;
+
         asn1p_value_t *subtype = ct->containedSubtype;
         {
             /*
@@ -1844,6 +1961,17 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
         if(ret) return ret;
         ret = contained_type_check(arg, ct, rtype, etype, effective);
         if(ret) return ret;
+        /*
+         * X.680 51.3.2: the values of the parent which are also in the type.
+         * Of a constructed type or ENUMERATED written here the components and
+         * items are not compared, which admits more values.
+         */
+        if(etype != ASN_TYPE_ANY && TQ_FIRST(&(rtype->members))
+           && ((rtype->expr_type & ASN_CONSTR_MASK)
+               || rtype->expr_type == ASN_BASIC_ENUMERATED)
+           && first_report(arg, ct->_lineno, "type written"))
+            WARNING("The type written in the constraint at line %d is not "
+                    "checked in full (X.680 51.3.2)", ct->_lineno);
         if(etype == ASN_BASIC_TIME) {
             const char *tset = asn1f_time_type_settings(rtype->expr_type);
             if(tset) settings = tset;
@@ -1854,6 +1982,20 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
         FATAL("Unsupported constraint kind %s at line %d",
               asn1f_printable_value(ct->containedSubtype), ct->_lineno);
         return -1;
+    }
+
+    /*
+     * X.680 51.6: in the constraint of an open type a type which is not one
+     * restricts the values to those of the type (a type constraint): there
+     * are no values to pull up, the type is checked (asn1c_inner.c).
+     */
+    if(etype == ASN_TYPE_ANY && rtype) {
+        arg_t tmparg = *arg;
+        asn1p_expr_t *term;
+        tmparg.expr = rtype;
+        if(rtype->module) tmparg.mod = rtype->module;
+        term = asn1f_find_terminal_type(&tmparg, rtype);
+        if(term && term->expr_type != ASN_TYPE_ANY) return 0;
     }
 
     /*

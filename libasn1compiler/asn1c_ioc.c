@@ -2092,6 +2092,48 @@ static struct ioc_renamed *ioc_renamed_list;
  */
 /* The flag of a cell whose descriptor is only that of an open type member */
 #define IOC_REF_MEMBER_ONLY 2
+/*
+ * The same of a constructed type or an ENUMERATED written in an object; with
+ * -fall-defs-global the member may be in another file.
+ */
+#define IOC_REF_OWN_ONLY 3
+
+/* The cells which have a member somewhere, for -fall-defs-global */
+struct ioc_held {
+    struct ioc_held *next;
+    size_t column, row;
+    char *table;
+};
+static struct ioc_held *ioc_held_list;
+
+static void
+ioc_record_held(arg_t *arg, asn1p_expr_t *objset, size_t column, size_t row) {
+    struct ioc_held *h;
+
+    if(!(arg->flags & A1C_ALL_DEFS_GLOBAL)) return;
+    h = calloc(1, sizeof(*h));
+    if(h) h->table = ioc_table_name(objset);
+    if(!h || !h->table) {
+        arg->target->ioc_nomem = 1;
+        free(h);
+        return;
+    }
+    h->column = column;
+    h->row = row;
+    h->next = ioc_held_list;
+    ioc_held_list = h;
+}
+
+static int
+ioc_is_held(const struct asn1c_ioc_ref *ref) {
+    const struct ioc_held *h;
+
+    for(h = ioc_held_list; h; h = h->next)
+        if(h->column == ref->column && h->row == ref->row
+           && !strcmp(h->table, ref->table))
+            return 1;
+    return 0;
+}
 
 struct ioc_unheld {
     struct ioc_unheld *next;
@@ -2196,6 +2238,7 @@ asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset, size_t column,
                              size_t row, asn1p_expr_t *memb) {
     struct asn1c_ioc_alt *alt = calloc(1, sizeof(*alt));
     ioc_record_renamed(arg, objset, column, row, memb);
+    ioc_record_held(arg, objset, column, row);
     if(alt) {
         alt->table = ioc_table_name(objset);
         alt->column = column;
@@ -2264,7 +2307,8 @@ asn1c_ioc_resolve_tables(compiler_streams_t *cs) {
             const struct ioc_unheld *u = ref->flag ? ioc_unheld_list : NULL;
             while(u && strcmp(u->table, ref->table) != 0)
                 u = u->next;
-            if(u || ref->flag == IOC_REF_MEMBER_ONLY) {
+            if(u || ref->flag == IOC_REF_MEMBER_ONLY
+               || (ref->flag == IOC_REF_OWN_ONLY && !ioc_is_held(ref))) {
                 /* the descriptor is defined nowhere */
                 if(ref->is_decl) {
                     chunk->len = 0;
@@ -2548,7 +2592,9 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                 asn1c_type_name_def(arg, cell->value));
         }
         ioc_defer(arg, table, column, row, 0,
-                  asn1c_type_has_inline_desc(arg, cell->value));
+                  ioc_type_is_always_own(cell->value)
+                      ? IOC_REF_OWN_ONLY
+                      : asn1c_type_has_inline_desc(arg, cell->value));
     } else {
         return -1;
     }
@@ -3057,7 +3103,8 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
                 OUT("%s asn_TYPE_descriptor_t asn_DEF_%s_%d;\n",
                     (arg->flags & A1C_ALL_DEFS_GLOBAL) ? "extern" : "static",
                     MKID(v), v->_type_unique_index);
-                ioc_defer(arg, table, cn, rn, 1, keep);
+                ioc_defer(arg, table, cn, rn, 1,
+                          keep ? IOC_REF_OWN_ONLY : 0);
             }
         }
     }

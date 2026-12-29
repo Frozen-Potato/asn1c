@@ -1,0 +1,85 @@
+
+-- OK: Everything is fine
+
+-- Several tags around the open type of a component with a component relation
+-- (X.680 31.2.1, 31.2.7): all the tags which are written are encoded, an
+-- IMPLICIT or automatic one takes the place of the one inside it.
+
+ModuleOpenTypeTwoTags
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2583 }
+DEFINITIONS EXPLICIT TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T }
+		WITH SYNTAX { ID &id T &T }
+	S CL ::= { {ID 1 T INTEGER} | {ID 2 T BOOLEAN}, ... }
+
+	Val ::= CL.&T
+	Tagged ::= [5] CL.&T
+	Twice ::= [6] Tagged
+
+	-- what the others are written like
+	Hand34 ::= SEQUENCE { id INTEGER, v [3] EXPLICIT [4] EXPLICIT INTEGER }
+	Plain ::= SEQUENCE { id CL.&id ({S}), v CL.&T ({S}{@id}) }
+
+	Ea ::= SEQUENCE { id CL.&id ({S}), v [3] [4] CL.&T ({S}{@id}) }
+	Eb ::= SEQUENCE { id CL.&id ({S}), v [3] EXPLICIT [4] CL.&T ({S}{@id}) }
+	Ec ::= SEQUENCE { id CL.&id ({S}),
+		v [3] IMPLICIT [4] EXPLICIT CL.&T ({S}{@id}) }
+	Ed ::= SEQUENCE { id CL.&id ({S}), v Tagged ({S}{@id}) }
+	Ej ::= SEQUENCE { id CL.&id ({S}), v [3] EXPLICIT Tagged ({S}{@id}) }
+	Ek ::= SEQUENCE { id CL.&id ({S}), v [3] Val ({S}{@id}) }
+	E3 ::= SEQUENCE { id CL.&id ({S}), v [2] [3] [4] CL.&T ({S}{@id}) }
+	Etwice ::= SEQUENCE { id CL.&id ({S}), v Twice ({S}{@id}) }
+
+	P{CL:Set} ::= SEQUENCE {
+		id CL.&id ({Set}),
+		v [3] [4] CL.&T ({Set}{@id})
+	}
+	Epar ::= P{{S}}
+
+	Eset ::= SET { id [0] CL.&id ({S}), v [3] [4] CL.&T ({S}{@id}) }
+	Ech ::= SEQUENCE {
+		id CL.&id ({S}),
+		c CHOICE { v [3] [4] CL.&T ({S}{@id}), w [4] INTEGER }
+	}
+	Elist ::= SEQUENCE {
+		id CL.&id ({S}),
+		l SEQUENCE OF [3] [4] CL.&T ({S}{@id})
+	}
+
+END
+
+ModuleOpenTypeTwoTagsImplicit
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2583 implicit(1) }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+IMPORTS CL, S, Tagged
+	FROM ModuleOpenTypeTwoTags
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2583 };
+
+	Ia ::= SEQUENCE { id CL.&id ({S}), v [3] [4] CL.&T ({S}{@id}) }
+	Ib ::= SEQUENCE { id CL.&id ({S}), v [3] EXPLICIT [4] CL.&T ({S}{@id}) }
+	Ii ::= SEQUENCE { id CL.&id ({S}), v [3] Tagged ({S}{@id}) }
+	Ij ::= SEQUENCE { id CL.&id ({S}), v [3] EXPLICIT Tagged ({S}{@id}) }
+
+END
+
+ModuleOpenTypeTwoTagsAutomatic
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2583 automatic(2) }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS CL, S, Tagged
+	FROM ModuleOpenTypeTwoTags
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2583 };
+
+	Aa ::= SEQUENCE { id CL.&id ({S}), v [3] [4] CL.&T ({S}{@id}) }
+	Ab ::= SEQUENCE { id CL.&id ({S}), v [3] EXPLICIT [4] CL.&T ({S}{@id}) }
+	Ad ::= SEQUENCE { id CL.&id ({S}), v Tagged ({S}{@id}) }
+	Aj ::= SEQUENCE { id CL.&id ({S}), v [3] EXPLICIT Tagged ({S}{@id}) }
+
+END

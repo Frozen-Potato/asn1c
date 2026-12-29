@@ -12,6 +12,13 @@ int asn1c_emit_constraint_checking_code(arg_t *arg, int type_level);
  * the function fname before the check of the next emitted function.
  */
 void asn1c_constraint_override(asn1p_constraint_t *ct, int idx);
+/* Is a single value written, not one of SIZE or inner constraints? */
+int asn1c_constraint_has_single_value(const asn1p_constraint_t *ct);
+/* The type constraint of an open type (X.680 51.6), asn1c_inner.c */
+int asn1c_has_contained(arg_t *arg, asn1p_expr_t *expr);
+char *asn1c_contained_test(arg_t *arg, asn1p_expr_t *expr);
+/* Make the test, or none (NULL), in the next emitted function */
+void asn1c_constraint_contained(const char *test);
 /* List the single values of a type for random filling */
 void asn1c_constraint_fill_values(arg_t *arg, asn1p_expr_type_e etype,
 	const asn1p_constraint_t *ct);

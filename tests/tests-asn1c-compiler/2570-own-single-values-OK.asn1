@@ -1,0 +1,31 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2570
+
+ModuleOwnSingleValues
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2570 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+
+BEGIN
+
+-- The single values (X.680 51.2) written in the assignment of the type
+
+Seq ::= SEQUENCE { a INTEGER } ({a 1} | {a 900})
+SeqOf ::= SEQUENCE ({1} | {2, 3}) OF INTEGER
+SetT ::= SET { a INTEGER, b BOOLEAN } ({a 1, b TRUE})
+SetOf ::= SET ({1, 2}) OF INTEGER
+Cho ::= CHOICE { x INTEGER, y BOOLEAN } (x : 1 | y : TRUE)
+Except ::= SEQUENCE { a INTEGER } (ALL EXCEPT {a 1})
+Minus ::= SEQUENCE { a INTEGER } (({a 1} | {a 2}) EXCEPT {a 2})
+Extended ::= SEQUENCE { a INTEGER } ({a 1}, ...)
+SizeOr ::= SEQUENCE (SIZE(3) | {1}) OF INTEGER
+Inner ::= SEQUENCE { a INTEGER, b INTEGER OPTIONAL }
+	((WITH COMPONENTS { ..., b ABSENT }) ^ ({a 1} | {a 2}))
+ByRef ::= Seq
+Holder ::= SEQUENCE { s Seq, l SeqOf }
+
+END

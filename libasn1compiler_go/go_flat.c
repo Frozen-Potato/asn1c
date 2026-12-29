@@ -116,18 +116,11 @@ fxrealloc(void *p, size_t n) {
 }
 
 /* module_pkg of a module name (lowercase, '-' -> '_'; the output-root rule). */
+char *go_module_pkg_name(const char *module_name);
+
 static char *
 flat_module_pkg(const char *module_name) {
-    const char *s = module_name ? module_name : "_";
-    char *out = malloc(strlen(s) + 1);
-    if(!out) { g_flat_failed_set(); return strdup(""); }
-    size_t j = 0;
-    for(size_t i = 0; s[i]; i++) {
-        unsigned char c = (unsigned char)s[i];
-        out[j++] = (char)(c == '-' ? '_' : tolower(c));
-    }
-    out[j] = '\0';
-    return out;
+    return go_module_pkg_name(module_name);
 }
 
 /* ---------------------------------------------------------------------------

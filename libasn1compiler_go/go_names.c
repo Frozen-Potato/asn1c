@@ -894,6 +894,10 @@ done:
                 g_go_emit_bag = NULL;
                 if(rc < 0) bag.failed = 1;
             }
+            if(rc == 0) {
+                rc = go_alias_predeclared_imports(asn, stage, g_go_module_path);
+                if(rc < 0) bag.failed = 1;
+            }
             /* Publish: compute the new go.work text (no write), swap the
              * tree in, write go.work (atomic replace); a go.work failure
              * rolls the swap back. Nothing outside the staging dir changes

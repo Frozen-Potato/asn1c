@@ -142,6 +142,124 @@ time_types_scan(arg_t *arg, asn1p_expr_t *expr) {
 }
 
 
+/* The skeletons of built-in types that a user type can be named like */
+enum {
+	SK_OID = 1,	/* OBJECT_IDENTIFIER */
+	SK_PDV = 2,	/* EMBEDDED_PDV */
+	SK_CHARSTR = 4,	/* CHARACTER_STRING */
+	SK_RAW = 8	/* OPEN_TYPE_raw */
+};
+
+/* Which of them does the code of the type (expr) use? */
+static unsigned
+skeletons_used(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *member, *term = expr;
+	unsigned used = 0;
+	int i;
+
+	if(expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF
+	   && expr->meta_type != AMT_VALUESET)
+		return 0;
+	if(expr->lhs_params && expr->spec_index == -1) {
+		for(i = 0; i < expr->specializations.pspecs_count; i++)
+			used |= skeletons_used(arg,
+				expr->specializations.pspec[i].my_clone);
+		return used;
+	}
+	if(asn1c_is_open_value(arg, expr)) used |= SK_RAW;
+	if(expr->expr_type == A1TC_REFERENCE)
+		term = asn1f_find_terminal_type_ex(arg->asn, arg->ns, expr);
+	switch(term ? term->expr_type : A1TC_INVALID) {
+	case ASN_BASIC_OBJECT_IDENTIFIER:
+	case ASN_BASIC_RELATIVE_OID:
+	case ASN_BASIC_EXTERNAL:
+		used |= SK_OID;
+		break;
+	case ASN_BASIC_EMBEDDED_PDV:
+		used |= SK_OID | SK_PDV;
+		break;
+	case ASN_BASIC_CHARACTER_STRING:
+		used |= SK_OID | SK_CHARSTR;
+		break;
+	default:
+		break;
+	}
+	if(expr->ioc_table) {
+		size_t r, c;
+		for(r = 0; r < expr->ioc_table->rows; r++) {
+			asn1p_ioc_row_t *row = expr->ioc_table->row[r];
+			for(c = 0; c < row->columns; c++) {
+				asn1p_expr_t *val = row->column[c].value;
+				if(val) used |= skeletons_used(arg, val);
+			}
+		}
+	}
+	TQ_FOR(member, &(expr->members), next) {
+		used |= skeletons_used(arg, member);
+	}
+	return used;
+}
+
+/*
+ * A valid type name (EMBEDDED-PDV) can give the C names of a skeleton that
+ * the output has. Such a type is named with its module, as types of one
+ * name in two modules are.
+ */
+static void
+rename_skeleton_clashes(arg_t *arg) {
+	static const struct {
+		const char *name;
+		unsigned used;	/* 0: always in the output */
+	} skel[] = {
+		{"BIT-STRING", 0},
+		{"OCTET-STRING", 0},
+		{"OBJECT-IDENTIFIER", SK_OID},
+		{"EMBEDDED-PDV", SK_PDV},
+		{"CHARACTER-STRING", SK_CHARSTR},
+		{"OPEN-TYPE-raw", SK_RAW},
+		/* the file names too: the skeleton's replaces the user's */
+		{"NativeInteger", 0},
+		{"NativeEnumerated", 0},
+		{"NativeReal", 0},
+	};
+	unsigned used = (arg->flags & A1C_OPEN_TYPE_UNKNOWN) ? SK_RAW : 0;
+	int scanned = 0;
+	asn1p_module_t *mod;
+	asn1p_expr_t *expr;
+	size_t i;
+
+	TQ_FOR(mod, &(arg->asn->modules), mod_next)
+	TQ_FOR(expr, &(mod->members), next) {
+		if((expr->meta_type != AMT_TYPE && expr->meta_type != AMT_TYPEREF
+		    && expr->meta_type != AMT_VALUESET) || !expr->Identifier
+		   || (expr->_mark & TM_STD_UNUSED))
+			continue;
+		for(i = 0; i < sizeof(skel) / sizeof(skel[0]); i++)
+			if(!strcmp(expr->Identifier, skel[i].name)) break;
+		if(i == sizeof(skel) / sizeof(skel[0])) continue;
+		if(skel[i].used && !scanned) {
+			asn1p_module_t *m;
+			asn1p_expr_t *e;
+			scanned = 1;
+			TQ_FOR(m, &(arg->asn->modules), mod_next) {
+				arg->ns = asn1_namespace_new_from_module(m, 0);
+				TQ_FOR(e, &(m->members), next) {
+					if((e->_mark & TM_STD_UNUSED)
+					   || asn1f_is_class_assignment(e))
+						continue;
+					arg->expr = e;
+					used |= skeletons_used(arg, e);
+				}
+				asn1_namespace_free(arg->ns);
+				arg->ns = 0;
+			}
+		}
+		if(!skel[i].used || (used & skel[i].used))
+			expr->_mark |= TM_NAMECLASH;
+	}
+	arg->expr = 0;
+}
+
 static int
 has_table_constraint(const asn1p_constraint_t *ct) {
 	unsigned int i;
@@ -263,22 +381,6 @@ unsupported_types_scan(arg_t *arg, asn1p_expr_t *expr, const char *name,
 			return -1;
 	}
 	return 0;
-}
-
-/* The reason why the component stays as it was, before it is refused */
-static void
-open_type_two_tags(arg_t *arg, const asn1p_expr_t *m,
-		   const struct asn1p_type_tag_s *outer,
-		   const struct asn1p_type_tag_s *inner) {
-	char first[64];
-
-	/* (asn1p_tag2string() returns the same buffer each time) */
-	asn1p_tag2string(outer, first);
-	WARNING("%s at line %d in %s has two tags around its open type, "
-		"%s and %s (X.680 31.2.7): only one tag is supported",
-		m->Identifier ? m->Identifier : "?", m->_lineno,
-		m->module->source_file_name, first,
-		asn1p_tag2string(inner, NULL));
 }
 
 static int
@@ -556,8 +658,7 @@ static void
 open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 			  int auto_tagged) {
 	asn1c_ioc_table_and_objset_t tao;
-	const struct asn1p_type_tag_s *tag = NULL;
-	int last_mode = 0;	/* of the innermost tag met */
+	struct asn1p_type_tag_s tags;	/* those written by the types */
 	asn1p_expr_t *cur = m;
 	asn1p_expr_t *chain[32];
 	asn1p_ref_t *ref;
@@ -606,22 +707,6 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 			goto unchanged;
 		cur = next;
 		chain[depth] = cur;
-		if(cur->tag.inner_count) {
-			open_type_two_tags(arg, m, &cur->tag, &cur->tag);
-			goto unchanged;
-		}
-		if(cur->tag.tag_class) {
-			/* An IMPLICIT tag replaces the next one (X.680
-			 * 31.2.7). Two which both remain are two wrappers of
-			 * the open type: a component has one tag. */
-			if(!tag) {
-				tag = &cur->tag;
-			} else if(last_mode != TM_IMPLICIT) {
-				open_type_two_tags(arg, m, tag, &cur->tag);
-				goto unchanged;
-			}
-			last_mode = cur->tag.tag_mode;
-		}
 		r = cur->reference;
 		if(r->components[r->comp_count - 1].name[0] == '&') {
 			if(r->comp_count != 2
@@ -630,12 +715,22 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 			break;
 		}
 	}
-	/* A written EXPLICIT tag over one of the type would be two. (An
-	 * automatic tag replaces it, X.680 31.2.7.) */
-	if(tag && m->tag.tag_class && m->tag.tag_mode == TM_EXPLICIT
-	   && !auto_tagged) {
-		open_type_two_tags(arg, m, &m->tag, tag);
-		goto unchanged;
+	/*
+	 * The tags which are written, from the one on the open type: an
+	 * IMPLICIT one takes the place of the one inside it (X.680 31.2.7,
+	 * X.690 8.14.4), and an automatic one does the same.
+	 */
+	memset(&tags, 0, sizeof(tags));
+	for(i = depth; i >= 0; i--) {
+		if(chain[i]->tag.tag_class
+		   && asn1p_tag_wrap(&tags, &chain[i]->tag))
+			goto unchanged;
+	}
+	if(tags.tag_class && m->tag.tag_class) {
+		struct asn1p_type_tag_s around = m->tag;
+		if(auto_tagged)
+			*asn1p_tag_type_mode(&around) = TM_IMPLICIT;
+		if(asn1p_tag_wrap(&tags, &around)) goto unchanged;
 	}
 
 	ref = asn1p_ref_clone(cur->reference);
@@ -653,10 +748,12 @@ open_type_of_defined_type(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *m,
 	/* and no longer the instance of Val{C}, if it was one */
 	asn1p_expr_free(m->rhs_pspecs);
 	m->rhs_pspecs = NULL;
-	if(tag) {
-		if(!m->tag.tag_class) m->tag = *tag;
+	if(tags.tag_class) {
+		m->tag = tags;
 		/* an open type is not implicitly tagged (X.681 14.2 c) */
 		m->tag.tag_mode = TM_EXPLICIT;
+		for(i = 0; i < m->tag.inner_count; i++)
+			m->tag.inner[i].tag_mode = TM_EXPLICIT;
 	}
 	arg->expr = holder;
 	several_open_tables(arg, holder, m, saved[0], chain, depth + 1);
@@ -980,6 +1077,7 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 	class_field_instance_names(asn);
 	if(unique_specialization_names(asn, flags)) return -1;
 	asn1c_open_types_of_defined_types(asn, flags);
+	rename_skeleton_clashes(arg);
 
 	TQ_FOR(mod, &(asn->modules), mod_next) {
 		asn1p_expr_t *expr;

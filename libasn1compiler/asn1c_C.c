@@ -2693,15 +2693,6 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
     arg_t tmp_arg = *arg;
     int ret;
 
-    /* The codecs of an open type chosen by a table give it one tag */
-    if(arg->expr->tag.inner_count) {
-        FATAL("%s at line %d in %s: two tags around an open type with a "
-              "table constraint (X.680 31.2.1) are not supported",
-              arg->expr->Identifier ? arg->expr->Identifier : "element",
-              arg->expr->_lineno, arg->expr->module->source_file_name);
-        return -1;
-    }
-
     ssize_t column_index = find_column_index(arg, opt_ioc, column_name);
     if(column_index < 0) {
         FATAL("Open type generation attempted for %s, incomplete", column_name);
@@ -2721,6 +2712,20 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
     /* An OPTIONAL (or extension) open type is a pointer in the structure,
      * as its member table entry (ATF_POINTER) says */
     open_type_choice->marker.flags |= arg->expr->marker.flags & EM_INDIRECT;
+    /* With "[1] [2] CL.&Type" (X.680 31.2.1) the member has the outermost
+     * tag and the open type itself the others, all of them EXPLICIT */
+    for(int n = 1; n <= arg->expr->tag.inner_count; n++) {
+        struct asn1p_type_tag_s t = asn1p_tag_nth(&arg->expr->tag, n);
+        if(n == 1) {
+            open_type_choice->tag = t;
+        } else {
+            struct asn1p_inner_tag_s *in = &open_type_choice->tag
+                .inner[open_type_choice->tag.inner_count++];
+            in->tag_class = t.tag_class;
+            in->tag_mode = t.tag_mode;
+            in->tag_value = t.tag_value;
+        }
+    }
 
     /* the member of the CHOICE that holds the type of each row */
     asn1p_expr_t **row_memb =
@@ -2935,7 +2940,9 @@ asn1c_lang_C_type_CHOICE_def(arg_t *arg) {
     }
     elements += ot_unknown + ch_unknown;   /* the unknown member is the last */
 
-	if(arg->embed && !expr->tag.inner_count) {
+	/* An open type given tags of its own has the inner ones of its member */
+	if(arg->embed && !expr->tag.inner_count
+	   && !(expr->expr_type == ASN_CONSTR_OPEN_TYPE && expr->tag.tag_class)) {
 		/*
 		 * Our parent structure has already taken this into account.
 		 * (It cannot, when there is a tag before a tag.)
@@ -4023,6 +4030,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		p = pname;
 		/* WITH COMPONENT(S) of this type (X.680 51.8) */
 		inner_name = asn1c_inner_emit(arg, expr, NULL);
+		char *contained = asn1c_contained_test(arg, expr);
 		if(HIDE_INNER_DEFS || tcheck || tchain || nfurther)
 			OUT("static ");
 		OUT("int\n");
@@ -4045,8 +4053,11 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 			}
 		}
 		asn1c_constraint_inner_call(inner_name);
+		asn1c_constraint_contained(contained);
 		ret_cc = asn1c_emit_constraint_checking_code(arg, 1);
+		asn1c_constraint_contained(NULL);
 		asn1c_constraint_inner_call(NULL);
+		free(contained);
 		if(ret_cc < 0) {
 			free(pname);
 			return -1;
@@ -4651,24 +4662,35 @@ emit_tags_vectors(arg_t *arg, asn1p_expr_t *expr, int *tags_count_r, int *all_ta
 	if(asn1c_is_open_value_type(arg, expr))
 		aft = AFT_IMAGINARY_ANY;
 
-	/* Fetch a chain of tags */
-    tags_count = WITH_MODULE_NAMESPACE(
-        expr->module, expr_ns,
-        asn1f_fetch_tags(arg->asn, expr_ns, expr->module, expr, &tags, aft));
-    if(tags_count < 0) {
-		DEBUG("fail to fetch tags for %s", expr->Identifier);
-		return -1;
-	}
+	/* The tags which asn1c_lang_C_OpenType() gave to an open type: they are
+	 * all there is, an open type has none of its own (X.681 14.2) */
+	if(expr->expr_type == ASN_CONSTR_OPEN_TYPE && expr->tag.tag_class) {
+		tags_count = all_tags_count = expr->tag.inner_count + 1;
+		tags = calloc(tags_count, sizeof(*tags));
+		all_tags = calloc(tags_count, sizeof(*all_tags));
+		assert(tags && all_tags);
+		for(i = 0; i < tags_count; i++)
+			tags[i] = all_tags[i] = asn1p_tag_nth(&expr->tag, i);
+	} else {
+		/* Fetch a chain of tags */
+	    tags_count = WITH_MODULE_NAMESPACE(
+	        expr->module, expr_ns,
+	        asn1f_fetch_tags(arg->asn, expr_ns, expr->module, expr, &tags, aft));
+	    if(tags_count < 0) {
+			DEBUG("fail to fetch tags for %s", expr->Identifier);
+			return -1;
+		}
 
-	/* Fetch a chain of tags */
-    all_tags_count = WITH_MODULE_NAMESPACE(
-        expr->module, expr_ns,
-        asn1f_fetch_tags(arg->asn, expr_ns, expr->module, expr, &all_tags,
-                         aft | AFT_FULL_COLLECT));
-    if(all_tags_count < 0) {
-		free(tags);
-		DEBUG("fail to fetch tags chain for %s", expr->Identifier);
-		return -1;
+		/* Fetch a chain of tags */
+	    all_tags_count = WITH_MODULE_NAMESPACE(
+	        expr->module, expr_ns,
+	        asn1f_fetch_tags(arg->asn, expr_ns, expr->module, expr, &all_tags,
+	                         aft | AFT_FULL_COLLECT));
+	    if(all_tags_count < 0) {
+			free(tags);
+			DEBUG("fail to fetch tags chain for %s", expr->Identifier);
+			return -1;
+		}
 	}
 
 	/* the tag which stands for the open type is not one */
@@ -16125,7 +16147,8 @@ member_has_constraints(arg_t *arg, asn1p_expr_t *expr) {
 
 	/* a table constraint only: the check of the value's type (a codec and
 	 * octets, OPEN_TYPE_raw.c) is the check of the member */
-	if(asn1c_is_open_value_type(arg, expr)) return 0;
+	if(asn1c_is_open_value_type(arg, expr))
+		return asn1c_has_contained(arg, expr);
 	if(expr->constraints)
 		return 1;
 	if(expr->expr_type != A1TC_REFERENCE || !expr->reference
@@ -16761,7 +16784,7 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	   || expr->expr_type == ASN_CONSTR_CHOICE)
 	&& expr->tag.tag_class
 	/* with several tags, the descriptor has them all */
-	&& !expr->tag.inner_count
+	&& (!expr->tag.inner_count || is_open_type(arg, expr, opt_ioc))
 	/* the descriptor of a base 10 REAL written in place has the tag
 	 * (also when the member is a reference with a constraint) */
 	&& !(expr->tag.tag_mode == TM_EXPLICIT
@@ -17086,6 +17109,16 @@ selector:
 	 * constraint of its own (m Top (1..3)): the table check of the type
 	 * is made after the constraints of the component */
 	mchain = table_check_holder(arg, expr) != NULL;
+	char *contained;
+	{
+		/* (it reuses the buffer of the name) */
+		char *keep = strdup(p);
+		contained = asn1c_contained_test(arg, expr);
+		p = expr->_anonymous_type && !strcmp(expr->Identifier, "Member")
+			? asn1c_type_name(arg, expr, TNF_SAFE) : MKID(expr);
+		assert(keep && !strcmp(keep, p));
+		free(keep);
+	}
 	OUT("static int\n");
 	OUT("memb_%s_%sconstraint_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n", p, mchain ? "value_" : "", name_index);
 	INDENT(+1);
@@ -17094,8 +17127,11 @@ selector:
 	tmp_arg.expr = expr;
 	DEBUG("member constraint checking code for %s", p);
 	asn1c_constraint_inner_call(inner_name);
+	asn1c_constraint_contained(contained);
 	ret_cc = asn1c_emit_constraint_checking_code(&tmp_arg, 0);
+	asn1c_constraint_contained(NULL);
 	asn1c_constraint_inner_call(NULL);
+	free(contained);
 	if(ret_cc < 0) return -1;
 	if(ret_cc == 1) {
 		OUT("return td->encoding_constraints.general_constraints"

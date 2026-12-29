@@ -1,0 +1,64 @@
+
+-- OK: Everything is fine
+
+-- X.680 16.8: "Vs T (C) ::= { E }" is "Vs ::= T (C) (E)", also where only
+-- constraints name Vs.  Ax is the same as Hx, where the set
+-- is written by hand as the type Yx.
+
+ModuleValueSetTypeConstraint
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2560 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+T10 ::= INTEGER (0..10)
+E ::= ENUMERATED { a, b, c, d }
+
+Vsa INTEGER (0..10) ::= { ALL EXCEPT 5 }
+Aa ::= INTEGER (Vsa)
+Ya ::= INTEGER (0..10) (ALL EXCEPT 5)
+Ha ::= INTEGER (Ya)
+
+Vsb T10 (2..8) ::= { ALL EXCEPT 3 }
+Ab ::= T10 (Vsb)
+Yb ::= T10 (2..8) (ALL EXCEPT 3)
+Hb ::= T10 (Yb)
+
+Vsc INTEGER (0..10, ...) ::= { 1 | 5, ... }
+Ac ::= INTEGER (Vsc)
+Yc ::= INTEGER (0..10, ...) (1 | 5, ...)
+Hc ::= INTEGER (Yc)
+
+Vsd IA5String (SIZE(2)) ::= { FROM("a".."f") }
+Ad ::= IA5String (Vsd)
+Yd ::= IA5String (SIZE(2)) (FROM("a".."f"))
+Hd ::= IA5String (Yd)
+
+Vse E (a | b | c) ::= { ALL EXCEPT b }
+Ae ::= E (Vse)
+Ye ::= E (a | b | c) (ALL EXCEPT b)
+He ::= E (Ye)
+
+-- in another value set, and as an actual parameter
+W INTEGER ::= { Vsa | 30 }
+Af ::= INTEGER (W)
+
+P{INTEGER: Set} ::= SEQUENCE { m INTEGER (Set) }
+Ag ::= P{{Vsa}}
+
+-- value sets of types with components, names or actual parameters: -E
+-- prints the whole type before the "::="
+Va SEQUENCE { a INTEGER } ::= { {a 1} | {a 2} }
+Vb SET { a INTEGER, b BOOLEAN OPTIONAL } ::= { {a 1} }
+Vc CHOICE { a INTEGER, b BOOLEAN } ::= { a : 1 | b : TRUE }
+Vd SEQUENCE SIZE(1..3) OF INTEGER ::= { {1} }
+Vf SET OF INTEGER ::= { {1, 2} }
+Vg ENUMERATED { x, y, z } ::= { x | y }
+Vh INTEGER { one(1), two(2) } (0..10) ::= { ALL EXCEPT one }
+Vi BIT STRING { p(0), q(1) } ::= { {p} | {q} }
+Vj [5] SEQUENCE { a INTEGER } ::= { {a 1} }
+Vk SEQUENCE { a INTEGER } (WITH COMPONENTS { a (1..5) }) ::= { {a 1} }
+Q{T} ::= SEQUENCE { a T }
+Vl Q{INTEGER} ::= { {a 1} }
+
+END

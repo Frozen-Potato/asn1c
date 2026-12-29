@@ -1,0 +1,55 @@
+
+-- OK: Everything is fine
+
+-- A parameterized type written directly in the objects of two modules which
+-- import from each other; the second imports it from the first.
+
+ModuleParameterizedTwoModules
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2582 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS
+	S2, B
+	FROM ModuleParameterizedTwoModulesOther
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2582 other(1) };
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &Type }
+		WITH SYNTAX { ID &id T &Type }
+
+	P{INTEGER:max} ::= SEQUENCE { a INTEGER (0..max) }
+
+	S1 CL ::= { {ID 1 T P{5}} | {ID 3 T P{9}} }
+
+	All CL ::= { S1 | S2 }
+
+	A ::= SEQUENCE {
+		id CL.&id ({All}),
+		v CL.&Type ({All}{@id}),
+		b B OPTIONAL
+	}
+
+END
+
+ModuleParameterizedTwoModulesOther
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2582 other(1) }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS
+	CL, P, S1
+	FROM ModuleParameterizedTwoModules
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2582 };
+
+	S2 CL ::= { {ID 2 T P{7}} | {ID 4 T P{11}} }
+
+	All CL ::= { S1 | S2 }
+
+	B ::= SEQUENCE {
+		id CL.&id ({All}),
+		v CL.&Type ({All}{@id})
+	}
+
+END

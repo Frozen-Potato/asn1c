@@ -7,6 +7,7 @@
 #include <ber_tlv_length.h>
 #include <asn_application.h>
 #include <errno.h>
+#include <constraints.h>
 #include <xer_decoder.h>
 #include <ctype.h>
 #if !defined(ASN_DISABLE_PER_SUPPORT)
@@ -1227,4 +1228,78 @@ OPEN_TYPE_raw_toType(const OPEN_TYPE_raw_t *st,
 	}
 	*struct_ptr = newst;
 	return 0;
+}
+
+int
+OPEN_TYPE_value_is(const void *sptr, const asn_TYPE_descriptor_t *td,
+                   asn_constr_check_f *check, const char *xer,
+                   size_t xer_size, int later) {
+	const OPEN_TYPE_raw_t *st = (const OPEN_TYPE_raw_t *)sptr;
+	enum asn_transfer_syntax syntax;
+	const uint8_t *buf, *end;
+	asn_value_octets_t der = {0, 0, 0};
+	uint8_t *xml = 0;
+	asn_dec_rval_t rv;
+	size_t size;
+	void *value = 0;
+	int ret = 0;
+
+	if(!st || !st->raw.buf || !st->raw.size || value_is_hex(st)) return 1;
+	buf = st->raw.buf;
+	size = st->raw.size;
+	switch(st->codec) {
+	case OPEN_TYPE_RAW_BER:  syntax = ATS_BER; break;
+#if !defined(ASN_DISABLE_XER_SUPPORT)
+	case OPEN_TYPE_RAW_XER: {
+		/* the element is named after the type of the value: the
+		 * content is decoded, whatever the name */
+		size_t n = strlen(td->xml_tag);
+		const uint8_t *open, *close;
+		int empty;
+
+		end = buf + size;
+		open = (const uint8_t *)memchr(buf, '<', size);
+		if(!open) return 1;
+		open = (const uint8_t *)memchr(open, '>', end - open);
+		if(!open) return 1;
+		empty = open[-1] == '/';
+		for(close = end; close > open + 1 && close[-1] != '<'; close--);
+		if(!empty && close <= open + 1) return 1;
+		size = empty ? 0 : (size_t)(close - 1 - (open + 1));
+		xml = (uint8_t *)MALLOC(size + 2 * n + 6);
+		if(!xml) return 1;
+		xml[0] = '<';
+		memcpy(xml + 1, td->xml_tag, n);
+		xml[n + 1] = '>';
+		memcpy(xml + n + 2, open + 1, size);
+		memcpy(xml + n + 2 + size, "</", 2);
+		memcpy(xml + n + 4 + size, td->xml_tag, n);
+		xml[2 * n + 4 + size] = '>';
+		buf = xml;
+		size += 2 * n + 5;
+		syntax = ATS_BASIC_XER;
+		break;
+	}
+#endif
+#if !defined(ASN_DISABLE_JER_SUPPORT)
+	case OPEN_TYPE_RAW_JER:
+		syntax = ATS_JER;
+		while(size && isspace(buf[size - 1])) size--;
+		break;
+#endif
+	default:
+		return 1;
+	}
+
+	rv = asn_decode(0, syntax, td, &value, buf, size);
+	if(rv.code != RC_OK || (syntax != ATS_BASIC_XER && rv.consumed != size)) {
+		ret = later && syntax != ATS_BER;
+	} else if(asn_check_constraints(td, value, 0, 0) == 0
+	          && (!check || check(td, value, 0, 0) == 0)) {
+		ret = !xer || asn_single_value(td, value, &der, xer, xer_size);
+		asn_value_octets_free(&der);
+	}
+	ASN_STRUCT_FREE(*td, value);
+	FREEMEM(xml);
+	return ret != 0;
 }

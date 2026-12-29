@@ -338,6 +338,20 @@ go_module_pkg_name(const char *module_name) {
         out[j++] = (c == '-') ? '_' : (char)tolower(c);
     }
     out[j] = '\0';
+    /* a Go keyword cannot name a package (no package name ends in "_") */
+    static const char *const keywords[] = {
+        "break", "case", "chan", "const", "continue", "default", "defer",
+        "else", "fallthrough", "for", "func", "go", "goto", "if", "import",
+        "interface", "map", "package", "range", "return", "select", "struct",
+        "switch", "type", "var"};
+    for(size_t k = 0; k < sizeof(keywords) / sizeof(keywords[0]); k++) {
+        if(strcmp(out, keywords[k]) == 0) {
+            char *kw = malloc(j + 2);
+            if(kw) sprintf(kw, "%s_", out);
+            free(out);
+            return kw ? kw : strdup("");
+        }
+    }
     return out;
 }
 

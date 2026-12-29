@@ -118,6 +118,8 @@ char *go_expand_oneline_ifs(char *src);
 char *go_reindent_case_blocks(char *src);
 int go_gfwrite_all(const char *path, const char *text);
 char *go_gmodule_pkg(const char *module_name);
+char *go_module_pkg_name(const char *module_name); /* go_names_rows.c */
+const char *go_glue_type(const char *type);
 char *go_gcamel(const char *s);
 char *go_gcamel_tok_in(const char *node_name, const char *tok);
 char *go_gcamel_flat(const char *node_name);
