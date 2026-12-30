@@ -11,6 +11,9 @@ skel="$(cd "${top_srcdir}" && pwd)/skeletons"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-2646.XXXXXX") || exit 99
 trap 'rm -rf "$tmp"' EXIT
 fail=0
+# No "ulimit -t": the shell of MSYS2 (Windows) refuses it
+limit=""
+if command -v timeout >/dev/null 2>&1; then limit="timeout 60"; fi
 
 # $1 type, $2 and $3 the last links, $4 the second link: @ is "(T | U)" of
 # the next link, % its number
@@ -34,7 +37,7 @@ chain() {
 	} >"$tmp/m.asn1"
 	rm -rf "$tmp/out"
 	mkdir "$tmp/out"
-	if ! (cd "$tmp/out" && ulimit -t 60 && "$asn1c" -S "$skel" -gen-PER \
+	if ! (cd "$tmp/out" && $limit "$asn1c" -S "$skel" -gen-PER \
 	      -gen-OER -no-gen-example ../m.asn1 >../log 2>&1); then
 		echo "Not compiled in time: $1 $4"
 		grep FATAL "$tmp/log" | head -5
