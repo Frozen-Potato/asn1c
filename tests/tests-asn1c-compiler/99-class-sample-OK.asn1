@@ -26,10 +26,10 @@ BEGIN
 		::= { IDENTIFIED BY request-whatever }
 
 	respond-Stuff SAMPLE-CLASS
-		::= { WITH CODE 1 IDENTIFIED BY response-stuff }
+		::= { WITH CODE response IDENTIFIED BY response-stuff }
 
 	request-Status SAMPLE-CLASS
-		::= { TYPE SampleType WITH CODE 2 IDENTIFIED BY request-id }
+		::= { TYPE SampleType WITH CODE status IDENTIFIED BY request-id }
 
 	request-Salt SAMPLE-CLASS
 		::= { TYPE Salt IDENTIFIED BY request-salt }

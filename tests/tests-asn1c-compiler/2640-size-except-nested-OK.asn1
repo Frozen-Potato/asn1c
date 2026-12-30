@@ -1,0 +1,20 @@
+
+-- OK: Everything is fine
+
+Module2640
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2640 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A SIZE which EXCEPT takes away may have an EXCEPT of its own
+-- (X.680 50.2 d, 51.5.3): what that one leaves is permitted.
+
+To ::= OCTET STRING (SIZE(1..10) EXCEPT SIZE(1..10 EXCEPT 5))
+Tb ::= BIT STRING (SIZE(1..10) EXCEPT SIZE(1..10 EXCEPT 5))
+Ts ::= IA5String (SIZE(1..20) EXCEPT SIZE(1..10 EXCEPT 5))
+Tl ::= SEQUENCE (SIZE(1..10) EXCEPT SIZE(1..10 EXCEPT (5 | 7))) OF BOOLEAN
+Ta ::= OCTET STRING (SIZE(1..10) EXCEPT SIZE(ALL EXCEPT (3..4)))
+Tn ::= OCTET STRING (ALL EXCEPT SIZE(0..10 EXCEPT 5))
+
+END

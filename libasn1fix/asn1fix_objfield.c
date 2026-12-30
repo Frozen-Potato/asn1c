@@ -1663,6 +1663,143 @@ table_constraints(const asn1p_constraint_t *ct,
 			table_constraints(ct->elements[i], list, n, max);
 }
 
+/* The field "CLASS.&field" which the type of expr denotes, or NULL */
+static asn1p_expr_t *
+denoted_field(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *e = expr;
+	int depth;
+
+	for(depth = 0; e && e->reference && depth < 16; depth++) {
+		asn1p_ref_t *ref = e->reference;
+		asn1p_ref_t first;
+		asn1p_expr_t *cls;
+		arg_t other = *arg;
+
+		if(e->rhs_pspecs) return NULL;
+		other.mod = ref->module ? ref->module : arg->mod;
+		if(ref->comp_count == 2 && ref->components[1].name[0] == '&') {
+			first = *ref;
+			first.comp_count = 1;
+			cls = asn1f_lookup_symbol(&other, NULL, &first);
+			if(cls) cls = asn1f_class_target(&other, cls);
+			if(!cls || cls->expr_type != A1TC_CLASSDEF) return NULL;
+			return asn1f_lookup_child(cls, ref->components[1].name);
+		}
+		e = asn1f_lookup_symbol(&other, NULL, ref);
+	}
+	return NULL;
+}
+
+/* The object set of the table constraint "({S}...)" */
+static const asn1p_ref_t *
+table_set_ref(const asn1p_constraint_t *tc) {
+	const asn1p_value_t *v, *cs;
+
+	if(!tc->el_count || tc->elements[0]->type != ACT_EL_VALUE) return NULL;
+	v = tc->elements[0]->value;
+	if(v->type == ATV_REFERENCED) return v->value.reference;
+	if(v->type != ATV_VALUESET || v->value.constraint->type != ACT_EL_TYPE)
+		return NULL;
+	cs = v->value.constraint->containedSubtype;
+	if(cs && cs->type == ATV_REFERENCED) return cs->value.reference;
+	if(cs && cs->type == ATV_TYPE && cs->value.v_type)
+		return cs->value.v_type->reference;
+	return NULL;
+}
+
+/*
+ * The values which the field has in the objects of a closed set, as a union;
+ * NULL where they are not known.
+ */
+static asn1p_constraint_t *
+set_field_values(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *field) {
+	asn1p_constraint_t *all;
+	size_t r;
+
+	if(!set->ioc_table || set->ioc_table->extensible) return NULL;
+	all = asn1p_constraint_new(set->_lineno, set->module);
+	if(!all) return NULL;
+	all->type = ACT_CA_UNI;
+	for(r = 0; r < set->ioc_table->rows; r++) {
+		struct asn1p_ioc_cell_s *cell = asn1p_ioc_row_cell_fetch(
+			set->ioc_table->row[r], field->Identifier);
+		asn1p_constraint_t *node = NULL;
+
+		if(!cell) goto unknown;
+		if(cell->field->expr_type == A1TC_CLASSFIELD_FTVSFS) {
+			int any = 0;
+			node = asn1f_row_value_set(arg->asn, set, cell, &any);
+			if(any) goto unknown;
+			if(!node) continue;	/* no value set there */
+		} else {
+			const asn1p_value_t *v = NULL;
+			if(cell->value && cell->value->value) {
+				v = cell->value->value;
+				if(v->type == ATV_REFERENCED) {
+					arg_t other = *arg;
+					asn1p_expr_t *term;
+					other.mod = cell->value->module
+						? cell->value->module
+						: set->module;
+					term = asn1f_find_terminal_value(&other,
+						cell->value);
+					v = term ? term->value : NULL;
+				}
+			} else if(cell->value || cell->setting || cell->given) {
+				goto unknown;
+			} else if((cell->field->marker.flags & EM_DEFAULT)
+				  == EM_DEFAULT) {
+				v = cell->field->marker.default_value;
+			} else {
+				continue;	/* OPTIONAL, left out */
+			}
+			if(!v || v->type == ATV_REFERENCED) goto unknown;
+			node = asn1p_constraint_new(set->_lineno, set->module);
+			if(!node) goto unknown;
+			node->type = ACT_EL_VALUE;
+			node->value = asn1p_value_clone(
+				(asn1p_value_t *)(uintptr_t)v);
+			if(!node->value) goto unknown;
+		}
+		if(asn1p_constraint_insert(all, node)) goto unknown;
+	}
+	if(all->el_count) return all;
+unknown:
+	asn1p_constraint_free(all);
+	return NULL;
+}
+
+asn1p_constraint_t *
+asn1f_table_values(arg_t *arg, asn1p_expr_t *expr, const char **set_name) {
+	const asn1p_constraint_t *tc[8];
+	asn1p_expr_t *field;
+	size_t i, n = 0;
+
+	table_constraints(expr->combined_constraints, tc, &n, 8);
+	if(!n) return NULL;
+	field = denoted_field(arg, expr);
+	if(!field || (field->expr_type != A1TC_CLASSFIELD_FTVSFS
+		      && field->expr_type != A1TC_CLASSFIELD_FTVFS))
+		return NULL;
+	for(i = 0; i < n; i++) {
+		const asn1p_ref_t *ref = table_set_ref(tc[i]);
+		asn1p_expr_t *set;
+		arg_t other = *arg;
+		asn1p_constraint_t *values;
+
+		if(!ref) continue;
+		other.mod = ref->module ? ref->module : arg->mod;
+		set = asn1f_lookup_symbol(&other, expr->rhs_pspecs, ref);
+		if(!set) continue;
+		values = set_field_values(&other, set, field);
+		if(values) {
+			*set_name = set->Identifier;
+			return values;
+		}
+	}
+	return NULL;
+}
+
 /*
  * "CLASS.&Set" denotes the Type of the field (X.681 14.3), and a table
  * constraint on it permits "any one of the values in the value set in any

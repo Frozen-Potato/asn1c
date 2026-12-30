@@ -60,6 +60,15 @@ asn1p_constraint_t *asn1f_row_value_set(asn1p_t *asn, asn1p_expr_t *set,
 		struct asn1p_ioc_cell_s *cell, int *any);
 
 /*
+ * The values which the field of the type of expr, "CLASS.&field", has in the
+ * objects of the closed set of its table constraint, as a union; NULL where
+ * there is none or they are not known. set_name gets the name of the set.
+ */
+struct arg_s;
+asn1p_constraint_t *asn1f_table_values(struct arg_s *arg, asn1p_expr_t *expr,
+                                       const char **set_name);
+
+/*
  * The text of a CharacterStringList (X.680 41.8) for a value of the string
  * type etype, or NULL when it is not one or not known.
  */

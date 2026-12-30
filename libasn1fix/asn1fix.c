@@ -3848,6 +3848,33 @@ asn1f_check_ioc_cell_value(arg_t *arg, asn1p_expr_t *fld, asn1p_expr_t *ft,
 			return -1;
 		}
 	}
+	/*
+	 * An enumerator name became its number and was kept with it.  A number
+	 * written in the setting, or taken from an INTEGER value, has no name
+	 * and is no value of an ENUMERATED type (X.680 20.8, X.681 11.7 b).
+	 */
+	if(v->type == ATV_INTEGER && !v->enum_name) {
+		term = WITH_MODULE(ft->module ? ft->module : arg->mod,
+			asn1f_find_terminal_type(arg, ft));
+		if(term && term->expr_type == ASN_BASIC_ENUMERATED) {
+			const char *name = NULL;
+			asn1p_expr_t *m;
+			TQ_FOR(m, &(term->members), next) {
+				if(m->expr_type == A1TC_UNIVERVAL && m->value
+				   && m->value->type == ATV_INTEGER
+				   && m->value->value.v_integer == v->value.v_integer)
+					name = m->Identifier;
+			}
+			FATAL("The value %s of \"%s\" at line %d is not a value of "
+			      "its ENUMERATED type: an enumerator name (X.680 20.8, "
+			      "X.681 11.7)%s%s",
+			      asn1f_printable_value(v), fld->Identifier,
+			      val->_lineno ? val->_lineno : arg->expr->_lineno,
+			      name ? ", write " : "", name ? name : "");
+			asn1p_value_free(cloned);
+			return -1;
+		}
+	}
 	tmp = *ft;
 	tmp.Identifier = fld->Identifier ? fld->Identifier : ft->Identifier;
 	tmp._lineno = val->_lineno ? val->_lineno : arg->expr->_lineno;
@@ -3937,6 +3964,56 @@ asn1f_name_is_imported(asn1p_module_t *mod, const asn1p_ref_t *ref) {
 	return 0;
 }
 
+/* Says nothing: a check whose answer is put in words by its caller */
+static void
+_quiet_log(int severity, const char *fmt, ...) {
+	(void)severity;
+	(void)fmt;
+}
+
+/*
+ * A value outside of every object of a closed set of a table constraint is no
+ * value of the type (X.682 10.6 b, c); an extensible set permits others
+ * (X.681 12.9). Where the values of the set or the comparison are not known,
+ * the value passes.
+ */
+static int
+check_value_in_table(arg_t *arg, const asn1p_value_t *v, int is_val) {
+	asn1p_expr_t *expr = arg->expr;
+	const char *set_name = NULL;
+	asn1p_constraint_t *values;
+	asn1p_expr_t tmp;
+	arg_t quiet = *arg;
+	int ret;
+
+	if(!v || (expr->lhs_params && expr->spec_index == -1)) return 0;
+	values = asn1f_table_values(arg, expr, &set_name);
+	if(!values) return 0;
+	tmp = *expr;
+	tmp.meta_type = AMT_VALUE;
+	tmp.combined_constraints = values;
+	tmp.value = asn1p_value_clone((asn1p_value_t *)(uintptr_t)v);
+	quiet.expr = &tmp;
+	quiet.eh = _quiet_log;
+	ret = tmp.value ? asn1f_check_default_in_subtype_ex(&quiet, NULL, NULL, 1)
+			: 0;
+	/* that check does not compare the values of every type */
+	if(!ret)
+		ret = asn1f_value_is_none_of(arg, expr, v, values);
+	asn1p_value_free(tmp.value);
+	asn1p_constraint_free(values);
+	if(ret) {
+		FATAL("The %s %s of \"%s\" at line %d is in no object of the "
+		      "set %s of its table constraint (X.682 10.6, X.680 %s)",
+		      is_val ? "value" : "DEFAULT",
+		      asn1f_printable_value((asn1p_value_t *)(uintptr_t)v),
+		      expr->Identifier ? expr->Identifier : "?", expr->_lineno,
+		      set_name ? set_name : "?", is_val ? "16.2" : "25.12");
+		return -1;
+	}
+	return 0;
+}
+
 int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	int ret = 0;
@@ -3992,8 +4069,12 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 			}
 		}
 	}
-	if(arg->expr->marker.default_value)
+	if(arg->expr->marker.default_value) {
 		ret = asn1f_check_default_in_subtype_ex(arg, NULL, NULL, 0);
+		if(!ret)
+			ret = check_value_in_table(arg,
+				arg->expr->marker.default_value, 0);
+	}
 	if(!ret && arg->expr->meta_type == AMT_VALUE && arg->expr->value) {
 		asn1p_expr_t *expr = arg->expr;
 		int had_cc = (expr->combined_constraints != NULL);
@@ -4021,6 +4102,8 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 		if(!ret)
 			ret = asn1f_check_default_in_subtype_ex(
 				arg, NULL, NULL, 1);
+		if(!ret)
+			ret = check_value_in_table(arg, expr->value, 1);
 		if(!had_cc && expr->combined_constraints) {
 			asn1p_constraint_free(expr->combined_constraints);
 			expr->combined_constraints = NULL;

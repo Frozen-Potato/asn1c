@@ -118,6 +118,10 @@ typedef struct asn_string_fill_s {
     const size_t (*lengths)[2];
     const uint32_t (*chars)[2];
     size_t nlengths, nchars;
+    /* A union of unlike parts: a fill takes the sizes and the characters
+     * of one of them. */
+    const struct asn_string_fill_s *alts;
+    size_t nalts;
 } asn_string_fill_t;
 
 void asn_string_fill_request(void *, const asn_TYPE_descriptor_t *,

@@ -4252,9 +4252,11 @@ SEQUENCE__rel_fill(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         memb_ptr = (char *)st + elm->memb_offset;
         memb_ptr2 = &memb_ptr;
     }
+    asn_random_fill_replaced(ctx, sel.type_descriptor && sel.value_sptr);
     res = SEQUENCE_random_fill_component(
         ctx, elm, memb_ptr2, st, max_length,
         SEQUENCE__fill_required(ctx, elm, max_length));
+    asn_random_fill_replaced(ctx, 0);
     asn_random_fill_absent(ctx);
     if(res.code == ARFILL_FAILED) return -1;
     if(res.code != ARFILL_OK) return 0;
@@ -4377,6 +4379,105 @@ SEQUENCE__has_table_checks(const asn_TYPE_descriptor_t *td, int depth) {
 }
 
 /*
+ * Whether the value which the row of its set gives a component relation of
+ * td, or of a type inside it which looks outside of itself, is in the other
+ * tables of that component too (X.682 10.6 b, 10.19). *set is the set of
+ * those relations, 0 while none is seen. *unknown is set where the rows do
+ * not tell it. all 0: only of what is in every value of td.
+ */
+static int
+SEQUENCE__row_fits(const asn_TYPE_descriptor_t *td, size_t row,
+                   const asn_ioc_set_t **set, int *unknown, int all,
+                   int depth) {
+    int fits = 1;
+    size_t i;
+
+    for(i = 0; i < td->elements_count; i++) {
+        const asn_TYPE_member_t *elm = &td->elements[i];
+        const asn_table_check_t *tc =
+            asn_table_checks(elm->encoding_constraints.ioc_key);
+        const asn_ioc_key_t *key = 0;
+        int relations = 0;
+
+        if(!all && (elm->optional || td->op != &asn_OP_SEQUENCE)) continue;
+        if((elm->flags & (ATF_OUTER_REF | ATF_GROUP_OUTER)) && depth < 8
+           && !SEQUENCE__row_fits(elm->type, row, set, unknown, all,
+                                  depth + 1))
+            fits = 0;
+        if(!tc) continue;    /* No further tables */
+        if(elm->type_selector) {
+            relations = 1;
+            key = asn_draw_key(elm->encoding_constraints.ioc_key);
+        }
+        for(; tc->selector || tc->allowed; tc++) {
+            if(!tc->selector || tc->allowed) continue;
+            relations++;
+            key = tc->key;
+        }
+        if(!relations) continue;
+        if(relations > 1 || (elm->flags & ATF_OPEN_TYPE) || !key || !key->set
+           || (*set && *set != key->set)) {
+            *unknown = 1;
+            continue;
+        }
+        *set = key->set;
+        if(row < key->set->rows_count) {
+            const asn_ioc_cell_t *cell =
+                &key->set->rows[row * key->set->columns_count + key->column];
+            asn_constr_check_f *check =
+                elm->encoding_constraints.general_constraints
+                    ? elm->encoding_constraints.general_constraints
+                    : elm->type->encoding_constraints.general_constraints;
+            if(cell->cell_kind == aioc__value && cell->value_sptr) {
+                if(check(elm->type, cell->value_sptr, 0, 0)) fits = 0;
+            } else if(cell->cell_kind == aioc__xer_value && cell->value_sptr
+                      && elm->type->op->xer_decoder) {
+                void *value = 0;
+                asn_dec_rval_t dr = elm->type->op->xer_decoder(
+                    &asn_xer_mark_base_ctx, elm->type, &value, "d",
+                    cell->value_sptr, strlen((const char *)cell->value_sptr));
+                if(dr.code != RC_OK || check(elm->type, value, 0, 0)) fits = 0;
+                if(value) ASN_STRUCT_FREE(*elm->type, value);
+            } else {
+                *unknown = 1;
+            }
+        }
+    }
+    return fits;
+}
+
+/*
+ * One of the rows which fit, each as likely, as a key row (its number plus 1,
+ * see asn_random_fill_key_row()); given if that is one. 0: not known. *none
+ * is set where no row fits a component which every value of td has.
+ */
+static size_t
+SEQUENCE__fitting_row(const asn_TYPE_descriptor_t *td, size_t given,
+                      int *none) {
+    const asn_ioc_set_t *set = 0;
+    int unknown = 0;
+    size_t row, rows, count = 0, pick = 0;
+
+    (void)SEQUENCE__row_fits(td, ~(size_t)0, &set, &unknown, 1, 0);
+    if(!set || unknown) return 0;
+    rows = set->rows_count;
+    if(given && SEQUENCE__row_fits(td, (given - 1) % rows, &set, &unknown,
+                                   1, 0))
+        return given;
+    for(row = 0; row < rows; row++) {
+        if(SEQUENCE__row_fits(td, row, &set, &unknown, 1, 0)
+           && asn_random_between(1, ++count) == 1)
+            pick = row + 1;
+    }
+    if(!count) {
+        for(row = 0; row < rows; row++)
+            if(SEQUENCE__row_fits(td, row, &set, &unknown, 0, 0)) break;
+        if(row == rows) *none = 1;
+    }
+    return unknown ? 0 : pick;
+}
+
+/*
  * The value of a component whose further component relation selects one
  * value (X.682 10.19) is that value.
  */
@@ -4414,16 +4515,23 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
     asn_random_fill_result_t result_failed = {ARFILL_FAILED, 0};
     size_t edx;
     int has_open = 0;
+    int has_outer = 0;  /* A relation below refers to a component here */
+    size_t fitting = 0; /* A row which fits the relations with other tables */
+    int no_row = 0;     /* No row does: there is no value to look for */
     int attempt;
     int attempts = 1;
     size_t ndeferred = 0;
     int checked = SEQUENCE__has_table_checks(td, 0);
     int had_value = 0;
+    /* The row the holder took the keys from, which a relation here names */
+    size_t given = asn_random_fill_outer_row(ctx);
 
     for(edx = 0; edx < td->elements_count; edx++)
         if(SEQUENCE__fill_deferred(&td->elements[edx])) {
             has_open = 1;
             ndeferred++;
+            if(td->elements[edx].flags & (ATF_OUTER_REF | ATF_GROUP_OUTER))
+                has_outer = 1;
         }
 
     /* With open types, the id is drawn again when it selects no row, or (in
@@ -4434,6 +4542,12 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
     /* With several table constraints on a component, the values are drawn
      * until all hold; the last one stays when none does */
     if(checked) attempts = 64;
+    /* A value of a relation is that of the row of its ids (X.682 10.19), and
+     * only few rows may be in its other tables: the ids are of such a row */
+    if(checked) {
+        fitting = SEQUENCE__fitting_row(td, given, &no_row);
+        if(no_row) attempts = has_open ? 16 : 1;
+    }
     for(attempt = 0; attempt < attempts; attempt++) {
         size_t key_row = 0;
         int complete = 1;
@@ -4449,9 +4563,14 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
         result_ok.length = 0;
         /* Several ids may select one row (X.682 10.7) and independent ones
          * then rarely name one: every other attempt takes them from a row */
-        if(has_open)
-            key_row = (attempt & 1) ? (size_t)asn_random_between(1, 1 << 20)
-                                    : 0;
+        if(given)
+            key_row = given;
+        else if(has_open)
+            key_row = (attempt & 1) || (has_outer && !(attempt & 2))
+                          ? (size_t)asn_random_between(1, 1 << 20)
+                          : 0;
+        /* (Not every time: the ids of other sets may be of other rows) */
+        if(fitting && !(attempt & 1)) key_row = fitting;
         for(edx = 0; edx < td->elements_count; edx++) {
             const asn_TYPE_member_t *elm = &td->elements[edx];
             void *memb_ptr;   /* Pointer to the member */
@@ -4484,7 +4603,10 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                 memb_ptr2 = &memb_ptr;
             }
 
-            if(has_open) asn_random_fill_key_row(ctx, key_row);
+            if(has_open || given || fitting)
+                asn_random_fill_key_row(ctx, key_row);
+            /* Only what refers outside of itself takes the holder's row */
+            asn_random_fill_set_outer_row(ctx, 0);
             /* A mandatory one is not left empty for want of room */
             tmpres = SEQUENCE_random_fill_component(
                 ctx, elm, memb_ptr2, st, room,
@@ -4554,7 +4676,12 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
                     r = SEQUENCE__rel_fill(ctx, td, st, elm, room);
                     if(r < 0) return result_failed;
                 } else {
+                    /* The keys it holds: of the row of those outside */
+                    asn_random_fill_key_row(ctx, key_row);
+                    asn_random_fill_set_outer_row(ctx, key_row);
                     r = SEQUENCE__outer_fill(ctx, elm, st, room);
+                    asn_random_fill_key_row(ctx, 0);
+                    asn_random_fill_set_outer_row(ctx, 0);
                     /* Its own open type selected no row */
                     if(r < 0) r = 0;
                     else if(r == 0) r = 1;    /* skipped: nothing to add */
@@ -4580,8 +4707,9 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
             if(!checked) break;
             SEQUENCE__fill_further_values(td, st);
             had_value = 1;
-            if(attempt == attempts - 1
-               || !td->encoding_constraints.general_constraints(td, st, 0, 0))
+            if(attempt == attempts - 1 || no_row
+               || !td->encoding_constraints.general_constraints(td, st, 0, 0)
+               || !asn_random_fill_retry(ctx))
                 break;
         } else if(had_value && attempt == attempts - 1 && attempts < 192) {
             attempts += 16;    /* not to fail where a value was made */

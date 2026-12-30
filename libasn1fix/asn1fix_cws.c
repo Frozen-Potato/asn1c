@@ -1006,7 +1006,10 @@ _asn1f_raw_actual_text(const asn1p_expr_t *a) {
             *o = '\0';
             return t;
         }
-        return strdup(asn1f_printable_value(a->value));
+        /* an enumerator stays its name: a number is none (X.680 20.8) */
+        return strdup(a->value->enum_name
+                      ? a->value->enum_name
+                      : asn1f_printable_value(a->value));
     } else if(a->meta_type == AMT_TYPEREF && a->reference && plain) {
         return strdup(asn1f_printable_reference(a->reference));
     } else if(a->meta_type == AMT_TYPE && plain) {
@@ -2269,6 +2272,146 @@ _asn1f_composite_same(arg_t *arg, asn1p_expr_t *field, const asn1p_value_t *va,
     return same;
 }
 
+/*
+ * Whether two values of the type which _cv_canon() writes differently are two
+ * values: not where a leaf is compared as it is written (strings have more
+ * than one notation), and OBJECT IDENTIFIER is read by cv_oid() alone.
+ */
+static int
+cv_faithful(arg_t *arg, asn1p_expr_t *te, int depth) {
+    asn1p_expr_t *term, *m;
+    if(depth > CV_DEPTH) return 0;
+    term = WITH_MODULE(te->module ? te->module : arg->mod,
+                       asn1f_find_terminal_type_ex(arg->asn, arg->ns, te));
+    if(!term) return 0;
+    switch(term->expr_type) {
+    case ASN_BASIC_INTEGER:
+    case ASN_BASIC_ENUMERATED:
+    case ASN_BASIC_BOOLEAN:
+    case ASN_BASIC_NULL:
+    case ASN_BASIC_UTCTime:
+    case ASN_BASIC_GeneralizedTime:
+        return 1;
+    case ASN_CONSTR_SEQUENCE:
+    case ASN_CONSTR_SET:
+    case ASN_CONSTR_CHOICE:
+    case ASN_CONSTR_SEQUENCE_OF:
+    case ASN_CONSTR_SET_OF:
+        TQ_FOR(m, &(term->members), next) {
+            if(m->expr_type != A1TC_EXTENSIBLE
+               && !cv_faithful(arg, m, depth + 1))
+                return 0;
+        }
+        return 1;
+    default:
+        return asn1f_time_kind(term->expr_type) >= 0;
+    }
+}
+
+/*
+ * "{ 1 name(2) 3 }" as "1 2 3"; NULL where an arc is written another way
+ * (X.680 32.3: a name alone needs the OID tree or a value reference).
+ */
+static char *
+cv_oid(const char *p) {
+    char *r = NULL;
+    size_t rl = 0;
+    _asn1f_text_add(&r, &rl, "", 0);
+    while(isspace((unsigned char)*p)) p++;
+    if(*p++ != '{') goto unknown;
+    for(;;) {
+        const char *num;
+        int paren = 0;
+        while(isspace((unsigned char)*p)) p++;
+        if(*p == '}') return r;
+        if(islower((unsigned char)*p)) {
+            while(isalnum((unsigned char)*p) || *p == '-') p++;
+            while(isspace((unsigned char)*p)) p++;
+            if(*p++ != '(') goto unknown;
+            paren = 1;
+            while(isspace((unsigned char)*p)) p++;
+        }
+        num = p;
+        while(isdigit((unsigned char)*p)) p++;
+        if(p == num || _asn1f_text_add(&r, &rl, num, p - num)
+           || _asn1f_text_add(&r, &rl, " ", 1))
+            goto unknown;
+        while(isspace((unsigned char)*p)) p++;
+        if(paren && *p++ != ')') goto unknown;
+    }
+unknown:
+    free(r);
+    return NULL;
+}
+
+/*
+ * The canonical text of a value of the type, an ASN_BASIC_ type kind; NULL
+ * where it is not known.  REAL numbers of base 2 and 10 are not told apart.
+ */
+static char *
+cv_of_value(arg_t *arg, asn1p_expr_t *type, asn1p_expr_type_e kind,
+            const asn1p_value_t *v) {
+    char *text;
+    char *c = NULL;
+    if(kind == ASN_BASIC_REAL) {
+        char num[40];
+        if(v->type == ATV_REAL)
+            snprintf(num, sizeof(num), "%.17g", v->value.v_double);
+        else if(v->type == ATV_INTEGER)
+            snprintf(num, sizeof(num), "%.17g", (double)v->value.v_integer);
+        else
+            return NULL;
+        return strdup(num);
+    }
+    text = _cv_value_text(v);
+    if(text)
+        c = (kind == ASN_BASIC_OBJECT_IDENTIFIER
+             || kind == ASN_BASIC_RELATIVE_OID)
+                ? cv_oid(text)
+                : _cv_canon(arg, type, text, text + strlen(text), 0);
+    free(text);
+    return c;
+}
+
+/* 0 when c is surely no value of the union, 1 where it is or may be */
+static int
+cv_among(arg_t *arg, asn1p_expr_t *type, const asn1p_constraint_t *ct,
+         const char *c, asn1p_expr_type_e kind) {
+    char *other;
+    int same;
+    if(ct->type == ACT_CA_UNI || ct->type == ACT_CA_SET) {
+        if(ct->type == ACT_CA_SET && ct->el_count != 1) return 1;
+        for(unsigned i = 0; i < ct->el_count; i++)
+            if(cv_among(arg, type, ct->elements[i], c, kind)) return 1;
+        return 0;
+    }
+    if(ct->type != ACT_EL_VALUE) return 1;
+    other = cv_of_value(arg, type, kind, ct->value);
+    same = !other || strcmp(other, c) == 0;
+    free(other);
+    return same;
+}
+
+int
+asn1f_value_is_none_of(arg_t *arg, asn1p_expr_t *type, const asn1p_value_t *v,
+                       const asn1p_constraint_t *values) {
+    asn1p_expr_t *term = WITH_MODULE(type->module ? type->module : arg->mod,
+        asn1f_find_terminal_type_ex(arg->asn, arg->ns, type));
+    char *c;
+    int none;
+
+    if(!term) return 0;
+    if(term->expr_type != ASN_BASIC_REAL
+       && term->expr_type != ASN_BASIC_OBJECT_IDENTIFIER
+       && term->expr_type != ASN_BASIC_RELATIVE_OID
+       && !cv_faithful(arg, type, 0))
+        return 0;
+    c = cv_of_value(arg, type, term->expr_type, v);
+    none = c && !cv_among(arg, type, values, c, term->expr_type);
+    free(c);
+    return none;
+}
+
 static int
 _asn1f_unique_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
                    asn1p_expr_t *b) {
@@ -3343,6 +3486,56 @@ _asn1f_element_is_range(const uint8_t *s, size_t n) {
 }
 
 /*
+ * The setting of a value set field is a "ValueSet", "{" ElementSetSpecs "}"
+ * with one value or more (X.681 11.7 c, X.680 16.7, 50.1).  The syntax does
+ * not depend on the governor, so it is read with NULL for a governor.
+ */
+static int
+_asn1f_check_value_set(arg_t *arg, const struct asn1p_ioc_cell_s *cell,
+                       const uint8_t *buf, const uint8_t *bend) {
+    size_t len = bend - buf;
+    size_t wsz = len + 64;
+    char *w = malloc(wsz);
+    asn1p_t *asn;
+    int n;
+
+    if(!w) return 0;
+    n = snprintf(w, wsz, "M DEFINITIONS ::=\nBEGIN\nV NULL ::= %.*s\nEND\n",
+                 (int)len, (const char *)buf);
+    asn = asn1p_parse_buffer(w, n, arg->expr->module->source_file_name,
+                             arg->expr->_lineno,
+                             (enum asn1p_flags)(A1P_TAGS_OF(arg->expr->module)
+                                                | A1P_QUIET));
+    free(w);
+    if(asn) {
+        asn1p_delete(asn);
+        return 0;
+    }
+    /*
+     * An actual parameter put in the place of a dummy reference stands in
+     * " ( " and " ) " (X.683 9), which is not the syntax of every element:
+     * such a text is not refused.
+     */
+    for(n = 0; (size_t)n + 3 <= len; n++) {
+        if(memcmp(buf + n, " ( ", 3) == 0) {
+            if(_asn1f_first_time(arg->expr->module, arg->expr->_lineno,
+                                 cell->field))
+                WARNING("The setting of the value set field %s of %s at "
+                        "line %d does not parse as a value set (X.680 16.7, "
+                        "X.681 11.7); it is not examined",
+                        cell->field->Identifier, arg->expr->Identifier,
+                        arg->expr->_lineno);
+            return 0;
+        }
+    }
+    FATAL("The setting %.*s%s of the value set field %s of %s at line %d is "
+          "not a value set with a value in it (X.680 16.7, 50.1, X.681 11.7)",
+          (int)(len > 60 ? 60 : len), (const char *)buf, len > 60 ? "..." : "",
+          cell->field->Identifier, arg->expr->Identifier, arg->expr->_lineno);
+    return -1;
+}
+
+/*
  * The setting of a field that is not a type field or a fixed type value field
  * (a variable-type value field, a value set field, an object field, an
  * object set field; X.681 9.4, 9.5, 9.6, 9.8, 9.9, 11.7): no table of
@@ -3401,7 +3594,6 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                 asn1p_expr_t *cont = asn1p_expr_new(arg->expr->_lineno,
                                                     arg->expr->module);
                 int type_ok = 1;
-                int unread = 0; /* an element did not parse */
                 enum asn1p_flags trial = (enum asn1p_flags)
                     (A1P_TAGS_OF(arg->expr->module) | A1P_QUIET);
                 char badsep = cont ? _asn1f_separators_bad(p, e) : 0;
@@ -3467,7 +3659,6 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                                         arg->expr->_lineno, trial)
                                     : NULL;
                                 free(pp);
-                                if(!asn) unread = 1;
                                 if(!asn && type_ok && _asn1f_element_is_plain(start, elen)) {
                                     /*
                                      * An element that is no value of the
@@ -3502,38 +3693,12 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                         }
                     }
                     cell->value = cont;
-                    /*
-                     * An operator or a constraint is not read as one value
-                     * (X.680 16.7, 50.1): the setting is read as a whole.
-                     * Where the field is not used, nothing else reads it.
-                     */
-                    if(unread) {
-                        const char *t = type_ok ? tname : "NULL";
-                        size_t wsz = strlen(t) + (bend - buf) + 64;
-                        char *w = malloc(wsz);
-                        if(w) {
-                            int n = snprintf(w, wsz,
-                                "M DEFINITIONS ::=\nBEGIN\nV %s ::= %.*s\nEND\n",
-                                t, (int)(bend - buf), (const char *)buf);
-                            asn1p_t *asn = asn1p_parse_buffer(w, n,
-                                arg->expr->module->source_file_name,
-                                arg->expr->_lineno, trial);
-                            free(w);
-                            if(asn) asn1p_delete(asn);
-                            else if(_asn1f_first_time(arg->expr->module,
-                                    arg->expr->_lineno, cell->field))
-                                WARNING("The setting of the value set "
-                                "field %s of %s at line %d does not parse "
-                                "as a value set (X.680 16.7, X.681 11.7); "
-                                "it is not examined",
-                                cell->field->Identifier,
-                                arg->expr->Identifier, arg->expr->_lineno);
-                        }
-                    }
                 }
             }
         }
     }
+    if(kind == SK_VALSET && _asn1f_check_value_set(arg, cell, buf, bend))
+        return -1;
     cell->given = 1;
     /* an object field: "obj.&o.&T" reads the object's text */
     /* (a value set field: "{obj.&Set}" reads it too) */
@@ -5929,7 +6094,10 @@ _asn1f_tell_actual(arg_t *arg, const char *actual) {
     }
     v = found ? _asn1f_quiet_lookup(arg, arg->mod, name, 0) : NULL;
     free(name);
-    if(!v || v->meta_type != AMT_VALUE || !v->module) return NULL;
+    /* an enumerator is no value reference: its name stays (X.680 20.8) */
+    if(!v || v->meta_type != AMT_VALUE || v->expr_type == A1TC_UNIVERVAL
+       || !v->module)
+        return NULL;
     /* "M.name": an ExternalValueReference is no identifier.  The mark tells
      * it from one which the module wrote. */
     if(_asn1f_text_add(&out, &olen, ASN1F_ACTUAL_VALUE,

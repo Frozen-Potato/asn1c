@@ -1,0 +1,85 @@
+
+-- OK: Everything is fine
+
+Module2642
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2642 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Random filling of a component relation whose "@" components are at
+-- different levels (X.682 10.19, 10.20) takes them from one row.
+
+CL ::= CLASS { &a INTEGER, &b INTEGER, &c INTEGER, &T }
+S CL ::= {
+	{&a 0, &b 0, &c 0, &T INTEGER} |
+	{&a 1, &b 7, &c 11, &T BOOLEAN} |
+	{&a 2, &b 14, &c 22, &T IA5String} |
+	{&a 3, &b 21, &c 33, &T INTEGER} |
+	{&a 4, &b 28, &c 4, &T BOOLEAN} |
+	{&a 5, &b 35, &c 15, &T IA5String} |
+	{&a 6, &b 2, &c 26, &T INTEGER} |
+	{&a 7, &b 9, &c 37, &T BOOLEAN} |
+	{&a 8, &b 16, &c 8, &T IA5String} |
+	{&a 9, &b 23, &c 19, &T INTEGER} |
+	{&a 10, &b 30, &c 30, &T BOOLEAN} |
+	{&a 11, &b 37, &c 1, &T IA5String} |
+	{&a 12, &b 4, &c 12, &T INTEGER} |
+	{&a 13, &b 11, &c 23, &T BOOLEAN} |
+	{&a 14, &b 18, &c 34, &T IA5String} |
+	{&a 15, &b 25, &c 5, &T INTEGER} |
+	{&a 16, &b 32, &c 16, &T BOOLEAN} |
+	{&a 17, &b 39, &c 27, &T IA5String} |
+	{&a 18, &b 6, &c 38, &T INTEGER} |
+	{&a 19, &b 13, &c 9, &T BOOLEAN} |
+	{&a 20, &b 20, &c 20, &T IA5String} |
+	{&a 21, &b 27, &c 31, &T INTEGER} |
+	{&a 22, &b 34, &c 2, &T BOOLEAN} |
+	{&a 23, &b 1, &c 13, &T IA5String} |
+	{&a 24, &b 8, &c 24, &T INTEGER} |
+	{&a 25, &b 15, &c 35, &T BOOLEAN} |
+	{&a 26, &b 22, &c 6, &T IA5String} |
+	{&a 27, &b 29, &c 17, &T INTEGER} |
+	{&a 28, &b 36, &c 28, &T BOOLEAN} |
+	{&a 29, &b 3, &c 39, &T IA5String} |
+	{&a 30, &b 10, &c 10, &T INTEGER} |
+	{&a 31, &b 17, &c 21, &T BOOLEAN} |
+	{&a 32, &b 24, &c 32, &T IA5String} |
+	{&a 33, &b 31, &c 3, &T INTEGER} |
+	{&a 34, &b 38, &c 14, &T BOOLEAN} |
+	{&a 35, &b 5, &c 25, &T IA5String} |
+	{&a 36, &b 12, &c 36, &T INTEGER} |
+	{&a 37, &b 19, &c 7, &T BOOLEAN} |
+	{&a 38, &b 26, &c 18, &T IA5String} |
+	{&a 39, &b 33, &c 29, &T INTEGER} }
+
+Levels ::= SEQUENCE {
+	a CL.&a ({S}),
+	l SEQUENCE {
+		b CL.&b ({S}),
+		m SEQUENCE {
+			c CL.&c ({S}),
+			t CL.&T ({S}{@a,@l.b,@l.m.c}) } } }
+
+Lists ::= SEQUENCE {
+	a CL.&a ({S}),
+	l SEQUENCE (SIZE(1..4)) OF e SEQUENCE {
+		b CL.&b ({S}),
+		t CL.&T ({S}{@a,@.b}) } }
+
+Optionals ::= SEQUENCE {
+	a CL.&a ({S}) OPTIONAL,
+	l SEQUENCE {
+		b CL.&b ({S}) OPTIONAL,
+		m SEQUENCE { t CL.&T ({S}{@a,@l.b}) OPTIONAL } } }
+
+-- The items have ids of their own beside a relation which refers out
+Mixed ::= SEQUENCE {
+	a CL.&a ({S}),
+	in SEQUENCE {
+		m SEQUENCE { t CL.&T ({S}{@a}) },
+		items SEQUENCE (SIZE(3)) OF i SEQUENCE {
+			id CL.&a ({S}),
+			v CL.&T ({S}{@.id}) } } }
+
+END

@@ -169,6 +169,15 @@ typedef struct asn_random_fill_holder_s {
  * several ids of one component relation (X.682 10.7) agree; 0 for any row.
  */
 void asn_random_fill_key_row(asn_random_fill_ctx_t *ctx, size_t row);
+/* The same row for a component whose relations refer to one outside of it
+ * (X.682 10.10): the keys inside of it are of that row too, 0 is none */
+void asn_random_fill_set_outer_row(asn_random_fill_ctx_t *ctx, size_t row);
+size_t asn_random_fill_outer_row(const asn_random_fill_ctx_t *ctx);
+/* Whether another draw of a value with table constraints may be made: their
+ * number is bounded over all levels of a fill */
+int asn_random_fill_retry(asn_random_fill_ctx_t *ctx);
+/* The values drawn next are replaced: not drawn again to be in the tables */
+void asn_random_fill_replaced(asn_random_fill_ctx_t *ctx, int replaced);
 
 asn_random_fill_ctx_t *asn_random_fill_ctx(
     const struct asn_encoding_constraints_s *memb_constraints);

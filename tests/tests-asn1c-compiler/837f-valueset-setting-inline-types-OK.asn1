@@ -20,5 +20,4 @@ C8 ::= CLASS { &id INTEGER UNIQUE, &S OBJECT IDENTIFIER } WITH SYNTAX { ID &id S
 O8 C8 ::= { { ID 1 S { {1 2 3} | {1 2 4}, ... } } }
 C9 ::= CLASS { &id INTEGER UNIQUE, &S INTEGER } WITH SYNTAX { ID &id S &S }
 O9 C9 ::= { { ID 1 S { 1, ..., 2 } } }
-O10 C9 ::= { { ID 1 S { } } }
 END

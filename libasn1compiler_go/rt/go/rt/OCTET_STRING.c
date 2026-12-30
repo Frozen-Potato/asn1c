@@ -2631,6 +2631,20 @@ asn_string_fill_length(const asn_TYPE_descriptor_t *td,
        && constraints->general_constraints != check)
         constraints->general_constraints(td, &empty, asn_string_fill_request,
                                          fill);
+    if(fill->nalts) {
+        /* One of the parts which have a length within the limit */
+        const asn_string_fill_t *alts = fill->alts;
+        size_t i, n = fill->nalts, fit = 0, pick;
+        for(i = 0; i < n; i++)
+            if(!alts[i].nlengths || alts[i].lengths[0][0] <= limit) fit++;
+        pick = asn_random_between(0, (fit ? fit : n) - 1);
+        for(i = 0; fit && i < n; i++) {
+            if(alts[i].nlengths && alts[i].lengths[0][0] > limit) continue;
+            if(!pick) break;
+            pick--;
+        }
+        *fill = alts[fit ? i : pick];
+    }
     if(fill->nlengths) {
         size_t n = fill->nlengths;
         const size_t *range;

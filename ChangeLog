@@ -1075,6 +1075,37 @@
       check-2627.
     * Tests: run-e2e.sh runs a go test -asan once more if, after PASS, only the
       AddressSanitizer runtime itself failed (sanitizer_common.h:522).
+    * Changed: asn1fix: the setting of a value set field which is no value set
+      with a value in it ({1 EXCEPT}, {1..}, {}) is refused, also where
+      nothing uses the field; it was accepted with a warning or without a
+      message (X.681 11.7 c, X.680 16.7, 50.1; KNOWN-ISSUES row 976). Tests:
+      check-2632, 2630.
+    * Changed: asn1fix: a number behind EXCEPT which the parent type does not
+      have (INTEGER (0..10)(3..5 EXCEPT 20)) is refused, as without EXCEPT;
+      the EXCEPT was ignored, with FATAL lines and exit status 0 (X.680 50.7,
+      50.8, 50.10; KNOWN-ISSUES row 977). Test: check-2633.
+    * Changed: asn1fix: a number, or an INTEGER value, is no setting of an
+      ENUMERATED field of an object; the message names the enumerator which
+      has the number (X.680 20.8, X.681 11.7 b; KNOWN-ISSUES row 829). Tests:
+      check-2634, 2631.
+    * Changed: asn1fix: a value or DEFAULT which no object of a set without
+      "..." has in the field of its table constraint
+      (CL.&v ({S}) DEFAULT 9) is refused (X.682 10.6, X.680 16.2, 25.12;
+      KNOWN-ISSUES row 986). Test: check-2635.
+    * Fixed: asn1c: a SIZE which EXCEPT takes away and which has an EXCEPT of
+      its own (SIZE(1..10) EXCEPT SIZE(1..10 EXCEPT 5)) was refused as an empty
+      constraint set; the sizes which it leaves are permitted
+      (X.680 50.2 d, 51.5.3; KNOWN-ISSUES row 979). Test: check-2640.
+    * Fixed: C: random filling of a string or OCTET STRING whose constraint is
+      a union of values and sizes or alphabets takes one of its parts, within
+      the length limit (KNOWN-ISSUES row 980). Test: check-2641.
+    * Fixed: C: random filling of a component relation with "@" components at
+      different levels takes them from one row of the object set
+      (X.682 10.19, 10.20; KNOWN-ISSUES row 889). Test: check-2642.
+    * Fixed: C: random filling of a component relation with further table
+      constraints finds the row whose value is in all of them
+      (X.682 10.6 b, 10.19; KNOWN-ISSUES row 873). Tests: check-2643, 2644.
+      No encoding changes in these four.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

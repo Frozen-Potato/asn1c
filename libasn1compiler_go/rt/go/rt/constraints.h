@@ -73,6 +73,10 @@ void asn_value_octets_free(asn_value_octets_t *der);
 typedef struct asn_value_fill_s {
 	const char *const *values;
 	size_t count;
+	/* The parts of a union beside the values, which a fill also takes:
+	 * the least length of each, and the octets of a character */
+	const size_t *least;
+	size_t others, unit;
 } asn_value_fill_t;
 void asn_value_fill_request(void *key, const struct asn_TYPE_descriptor_s *td,
 	const void *sptr, const char *fmt, ...);

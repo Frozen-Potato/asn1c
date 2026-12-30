@@ -117,15 +117,23 @@ asn_random_fill_constraints(const asn_TYPE_descriptor_t *td,
     return tmp;
 }
 
+/* The first members of OCTET_STRING_t, whose header may not be there */
+struct asn__rfill_octets {
+    uint8_t *buf;
+    size_t size;
+};
+
 /*
  * Where the constraint of a type or member lists its values (X.680 51.2),
  * make *sptr one of them and return 1.
  */
 static int
 asn__rfill_listed(const asn_TYPE_descriptor_t *td, void **sptr,
-                  const asn_encoding_constraints_t *constr) {
+                  const asn_encoding_constraints_t *constr,
+                  size_t max_length) {
     asn_constr_check_f *check = td->encoding_constraints.general_constraints;
-    asn_value_fill_t fill = {0, 0};
+    asn_value_fill_t fill = {0, 0, 0, 0, 0};
+    size_t fit = 0;
     asn_codec_ctx_t codec_ctx;
     asn_dec_rval_t dr;
     const char *text;
@@ -138,6 +146,10 @@ asn__rfill_listed(const asn_TYPE_descriptor_t *td, void **sptr,
     if(!fill.count && check)
         check(td, 0, asn_value_fill_request, &fill);
     if(!fill.count) return 0;
+    for(i = 0; i < fill.others; i++)
+        if(fill.least[i] <= max_length) fit++;
+    if(fit && (size_t)asn_random_between(1, fill.count + fit) > fill.count)
+        return 0;    /* Another part of the union */
 
     /*
      * A listed value may be excluded by the rest of the constraint (EXCEPT,
@@ -153,7 +165,11 @@ asn__rfill_listed(const asn_TYPE_descriptor_t *td, void **sptr,
         if(dr.code == RC_OK
            && (!constr || !constr->general_constraints
                || constr->general_constraints(td, st, 0, 0) == 0)
-           && (!check || check(td, st, 0, 0) == 0))
+           && (!check || check(td, st, 0, 0) == 0)
+           /* Beside other parts (of strings only): within the limit */
+           && (!fit
+               || ((const struct asn__rfill_octets *)st)->size / fill.unit
+                      <= max_length))
             break;
     }
     if(i == fill.count) {
@@ -191,6 +207,7 @@ typedef struct asn__rfill_bad_s {
     const asn_encoding_constraints_t *constr;
 } asn__rfill_bad_t;
 
+#define	ASN__TABLE_RETRIES	4096
 #define	ASN__RFILL_BUCKETS	509
 #define	ASN__RFILL_NONE		(~(size_t)0)
 
@@ -219,6 +236,9 @@ struct asn_random_fill_ctx_s {
     size_t bad_count;
     int redo;           /* bad[] has grown since the last search */
     size_t key_row;     /* See asn_random_fill_key_row() */
+    size_t outer_row;   /* See asn_random_fill_set_outer_row() */
+    size_t retries;     /* See asn_random_fill_retry() */
+    int replaced;       /* See asn_random_fill_replaced() */
 };
 
 typedef struct asn__rfill_constr_s {
@@ -252,6 +272,29 @@ asn_random_fill_ctx(const asn_encoding_constraints_t *constr) {
 void
 asn_random_fill_key_row(asn_random_fill_ctx_t *ctx, size_t row) {
     if(ctx) ctx->key_row = row;
+}
+
+void
+asn_random_fill_set_outer_row(asn_random_fill_ctx_t *ctx, size_t row) {
+    if(ctx) ctx->outer_row = row;
+}
+
+int
+asn_random_fill_retry(asn_random_fill_ctx_t *ctx) {
+    if(!ctx) return 1;
+    if(ctx->retries >= ASN__TABLE_RETRIES) return 0;
+    ctx->retries++;
+    return 1;
+}
+
+void
+asn_random_fill_replaced(asn_random_fill_ctx_t *ctx, int replaced) {
+    if(ctx) ctx->replaced = replaced;
+}
+
+size_t
+asn_random_fill_outer_row(const asn_random_fill_ctx_t *ctx) {
+    return ctx ? ctx->outer_row : 0;
 }
 
 /* Call the operation of the type with the state of the fill */
@@ -701,7 +744,7 @@ asn__rfill_keyed(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         return res;
     }
     constr = asn_random_fill_constraints(td, constr, &merged);
-    if(!key && asn__rfill_listed(td, sptr, constr)) {
+    if(!key && asn__rfill_listed(td, sptr, constr, max_length)) {
         res.code = ARFILL_OK;
         res.length = 1;
         return res;
@@ -781,8 +824,9 @@ asn__rfill_once(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         (constr && constr->general_constraints)
             ? constr->general_constraints
             : td->encoding_constraints.general_constraints;
-    int several = (constr && asn_table_checks(constr->ioc_key))
-                  || asn_table_checks(td->encoding_constraints.ioc_key);
+    int several = !ctx->replaced
+                  && ((constr && asn_table_checks(constr->ioc_key))
+                      || asn_table_checks(td->encoding_constraints.ioc_key));
     asn_random_fill_result_t res =
         asn__rfill_keyed(ctx, td, sptr, constr, max_length);
     int tries;

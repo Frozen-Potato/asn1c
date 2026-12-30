@@ -52,4 +52,9 @@ uint8_t *asn1f_template_identifiers(arg_t *arg, asn1p_expr_t *tmpl,
 int asn1f_unique_values_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
                              asn1p_expr_t *b);
 
+/* Non-zero when v, a value of the type, is surely none of the union */
+int asn1f_value_is_none_of(arg_t *arg, asn1p_expr_t *type,
+                           const asn1p_value_t *v,
+                           const asn1p_constraint_t *values);
+
 #endif	/* ASN1FIX_CLASS_WITH_SYNTAX_H */

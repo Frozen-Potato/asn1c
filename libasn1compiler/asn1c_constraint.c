@@ -2252,6 +2252,358 @@ emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
 	free(iv);
 }
 
+/*
+ * A union of values, sizes and alphabets (X.680 50.2, 51.2, 51.5, 51.7) as a
+ * list of parts for random filling: one size set and one alphabet for all of
+ * the union would mostly make strings which are of none of its parts.
+ */
+#define UF_MAX 1024	/* More parts than this are not told apart */
+struct uf_part {
+	const asn1p_constraint_t *value;	/* A single value, or NULL */
+	struct sizes size;
+	asn1c_integer_t *iv;	/* The alphabet, NULL: any character */
+	size_t niv;
+};
+struct uf {
+	int n, size;
+	struct uf_part *p;
+};
+
+static int uf_dropped;	/* A further constraint left nothing of a part */
+
+static void
+uf_free(struct uf *u) {
+	int i;
+	for(i = 0; i < u->n; i++) free(u->p[i].iv);
+	free(u->p);
+	memset(u, 0, sizeof(*u));
+}
+
+/* Room for one more part; 0 if there is none */
+static int
+uf_room(struct uf *u) {
+	struct uf_part *p;
+	int size;
+	if(u->n < u->size) return 1;
+	if(u->n >= UF_MAX) return 0;
+	size = u->size ? 2 * u->size : 4;
+	p = realloc(u->p, size * sizeof(*p));
+	if(!p) return 0;
+	u->p = p;
+	u->size = size;
+	return 1;
+}
+
+/* The next part: of any size and any character. NULL if there are too many */
+static struct uf_part *
+uf_add(struct uf *u) {
+	struct uf_part *p;
+	if(!uf_room(u)) return NULL;
+	p = &u->p[u->n++];
+	p->value = NULL;
+	p->iv = NULL;
+	p->niv = 0;
+	sz_all(&p->size, 1);
+	return p;
+}
+
+/* What both parts admit; 0 if that is nothing, -1 on failure */
+static int
+uf_meet(struct uf_part *to, const struct uf_part *a, const struct uf_part *b) {
+	const struct uf_part *ch = a->iv ? a : b;
+	size_t i, j;
+
+	to->value = a->value ? a->value : b->value;
+	to->size = a->size;
+	to->niv = 0;
+	to->iv = NULL;
+	if(sz_and(&to->size, &b->size)) return -1;
+	if(ch->iv) {
+		to->iv = malloc(2 * sizeof(*to->iv) * (a->niv + b->niv));
+		if(!to->iv) return -1;
+		if(a->iv && b->iv) {
+			for(i = 0; i < a->niv; i++)
+				for(j = 0; j < b->niv; j++) {
+					asn1c_integer_t lo = a->iv[2*i] > b->iv[2*j]
+						? a->iv[2*i] : b->iv[2*j];
+					asn1c_integer_t hi = a->iv[2*i+1] < b->iv[2*j+1]
+						? a->iv[2*i+1] : b->iv[2*j+1];
+					if(lo > hi || to->niv >= a->niv + b->niv)
+						continue;
+					to->iv[2*to->niv] = lo;
+					to->iv[2*to->niv+1] = hi;
+					to->niv++;
+				}
+		} else {
+			memcpy(to->iv, ch->iv, 2 * sizeof(*to->iv) * ch->niv);
+			to->niv = ch->niv;
+		}
+	}
+	return to->value || (to->size.n && (!to->iv || to->niv));
+}
+
+/* The parts of ct. Returns -1 if they cannot be told */
+static int
+uf_walk(asn1p_expr_type_e type, const asn1p_constraint_t *ct, struct uf *u) {
+	struct uf a, b;
+	struct uf_part *p;
+	unsigned int i;
+	int k, l, r;
+
+	memset(u, 0, sizeof(*u));
+	switch(ct->type) {
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) continue;
+			if(uf_walk(type, ct->elements[i], &a)) goto fail;
+			for(k = 0; k < a.n; k++) {
+				if(!uf_room(u)) {
+					for(; k < a.n; k++) free(a.p[k].iv);
+					free(a.p);
+					goto fail;
+				}
+				u->p[u->n++] = a.p[k];
+			}
+			free(a.p);
+		}
+		return 0;
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		if(!uf_add(u)) goto fail;
+		for(i = 0; i < ct->el_count; i++) {
+			if(ct->elements[i]->type == ACT_EL_EXT) continue;
+			if(uf_walk(type, ct->elements[i], &a)) goto fail;
+			memset(&b, 0, sizeof(b));
+			for(k = 0; k < u->n; k++)
+				for(l = 0; l < a.n; l++) {
+					r = uf_room(&b) ? uf_meet(&b.p[b.n],
+						&u->p[k], &a.p[l]) : -1;
+					if(r > 0) {
+						b.n++;
+					} else if(!r) {
+						uf_dropped = 1;
+						free(b.p[b.n].iv);
+					} else {
+						uf_free(&a);
+						uf_free(&b);
+						goto fail;
+					}
+				}
+			uf_free(&a);
+			uf_free(u);
+			*u = b;
+		}
+		return 0;
+	case ACT_CA_EXC: {	/* Sizes which are taken away are left out */
+		struct sizes left;
+		if(!ct->el_count || uf_walk(type, ct->elements[0], u))
+			return -1;
+		sz_walk(ct, 0, 1, 1, &left);
+		for(k = 0; k < u->n; k++)
+			if(sz_and(&u->p[k].size, &left)) goto fail;
+		for(k = 0, l = 0; k < u->n; k++) {
+			p = &u->p[k];
+			if(p->value || p->size.n) {
+				u->p[l++] = *p;
+			} else {
+				uf_dropped = 1;
+				free(p->iv);
+			}
+		}
+		u->n = l;
+		return 0;	/* The check sorts out the rest */
+	}
+	default:
+		break;
+	}
+	p = uf_add(u);
+	if(!p) goto fail;
+	if(ct->type == ACT_EL_VALUE) {
+		p->value = ct;
+	} else if(ct->type == ACT_CT_SIZE) {
+		sz_walk(ct, 0, 1, 1, &p->size);
+		if(!p->size.n) u->n = 0;
+	} else if(ct->type == ACT_CT_FROM) {
+		int wide = type == ASN_STRING_UTF8String
+			|| type == ASN_STRING_BMPString
+			|| type == ASN_STRING_UniversalString;
+		int maxcp = type == ASN_STRING_UTF8String ? 0x10ffff
+			: type == ASN_STRING_BMPString ? 0xffff
+			: type == ASN_STRING_UniversalString ? 0x7fffffff : 255;
+		if(asn1constraint_alphabet_intervals(ct, wide, maxcp,
+				&p->iv, &p->niv) > 0)
+			iv_clip_to_type(type, &p->iv, &p->niv);
+		if(!p->niv) {
+			free(p->iv);
+			p->iv = NULL;
+		}
+	}
+	return 0;
+fail:
+	uf_free(u);
+	return -1;
+}
+
+static int
+uf_same_chars(const struct uf_part *a, const struct uf_part *b) {
+	return a->niv == b->niv
+		&& (!a->niv
+		    || !memcmp(a->iv, b->iv, 2 * a->niv * sizeof(*a->iv)));
+}
+
+static int
+uf_sized(const struct uf_part *p) {
+	return p->size.n
+		&& !(p->size.r[0].lo == 0 && p->size.r[0].hi == ASN_INTEGER_MAX);
+}
+
+/* The value branch: the listed values, and the parts beside them */
+static void
+uf_emit_values(struct sv_build *b, const struct uf *u, int shapes,
+		asn1p_expr_type_e etype) {
+	arg_t *arg = b->arg;
+	abuf *listed = NULL;
+	const char *line, *end;
+	int i, k;
+
+	sv_list(b, &listed);
+	if(!listed) return;
+	OUT("if(ctfailcb == asn_value_fill_request) {\n");
+	INDENT(+1);
+	for(line = listed->buffer; (end = strchr(line, '\n')); line = end + 1) {
+		if(*line == '\t') line++;
+		OUT("%.*s\n", (int)(end - line), line);
+	}
+	if(shapes) {
+		OUT("static const size_t least[] = {");
+		for(i = 0, k = 0; i < u->n; i++) {
+			const struct uf_part *p = &u->p[i];
+			if(p->value) continue;
+			OUT("%s ", k++ ? "," : "");
+			if(p->size.r[0].lo > 4294967295LL) OUT("(size_t)-1");
+			else OUT("%s", asn1p_itoa(p->size.r[0].lo));
+		}
+		OUT(" };\n");
+	}
+	OUT("asn_value_fill_t *fill = (asn_value_fill_t *)app_key;\n");
+	OUT("fill->values = values;\n");
+	OUT("fill->count = sizeof(values) / sizeof(values[0]);\n");
+	if(shapes) {
+		OUT("fill->least = least;\n");
+		OUT("fill->others = %d;\n", shapes);
+		OUT("fill->unit = %d;\n", etype == ASN_STRING_BMPString ? 2
+			: etype == ASN_STRING_UniversalString ? 4 : 1);
+	}
+	OUT("return 0;\n");
+	INDENT(-1);
+	OUT("}\n");
+	abuf_free(listed);
+}
+
+/*
+ * For a union of values beside sizes or alphabets, or of unlike alphabets,
+ * emits the fill branches of its parts and returns 1. Else emits nothing.
+ */
+static int
+emit_union_fill(arg_t *arg, asn1p_expr_type_e etype,
+		const asn1p_constraint_t *ct) {
+	struct sv_build b;
+	struct uf u;
+	const struct uf_part *first = NULL;
+	int i, k, shapes = 0, unlike = 0;
+
+	uf_dropped = 0;
+	if(uf_walk(etype, ct, &u)) return 0;
+	b.arg = arg;
+	b.etype = etype;
+	b.decls = abuf_new();
+	b.count = 0;
+	for(i = 0; i < u.n; i++) {
+		if(u.p[i].value) {
+			const char *why = NULL;
+			(void)sv_decl(&b, u.p[i].value, &why);
+			continue;
+		}
+		shapes++;
+		if(!first) first = &u.p[i];
+		else if(!uf_same_chars(first, &u.p[i])) unlike = 1;
+	}
+	if(!shapes && b.count && sv_has_range(ct)) {
+		/* A further constraint left the values only: list them, the
+		 * sizes and characters stay as for any string */
+		uf_emit_values(&b, &u, 0, etype);
+		uf_free(&u);
+		return 0;
+	}
+	if(!shapes || (!b.count && !unlike && !uf_dropped)) {
+		abuf_free(b.decls);
+		uf_free(&u);
+		return 0;
+	}
+
+	OUT("if(ctfailcb == asn_string_fill_request) {\n");
+	INDENT(+1);
+	OUT("asn_string_fill_t *fill = (asn_string_fill_t *)app_key;\n");
+	for(i = 0, k = 0; i < u.n; i++) {
+		const struct uf_part *p = &u.p[i];
+		size_t j;
+		int m;
+		if(p->value) continue;
+		if(uf_sized(p)) {
+			OUT("static const size_t lengths%d[][2] = {\n", k);
+			for(m = 0; m < p->size.n
+				   && (!m || p->size.r[m].lo <= 4294967295LL); m++) {
+				if(p->size.r[m].lo > 4294967295LL)
+					OUT("\t{ (size_t)-1, ");
+				else
+					OUT("\t{ %s, ", asn1p_itoa(p->size.r[m].lo));
+				if(p->size.r[m].hi > 4294967295LL)
+					OUT("(size_t)-1 },\n");
+				else
+					OUT("%s },\n", asn1p_itoa(p->size.r[m].hi));
+			}
+			OUT("};\n");
+		}
+		if(p->iv) {
+			OUT("static const uint32_t chars%d[][2] = {\n", k);
+			for(j = 0; j < p->niv; j++)
+				OUT("\t{ %lu, %lu },\n", (unsigned long)p->iv[2*j],
+					(unsigned long)p->iv[2*j+1]);
+			OUT("};\n");
+		}
+		k++;
+	}
+	OUT("static const asn_string_fill_t alts[] = {\n");
+	for(i = 0, k = 0; i < u.n; i++) {
+		const struct uf_part *p = &u.p[i];
+		char ln[64] = "0", cn[64] = "0", lc[96] = "0", cc[96] = "0";
+		if(p->value) continue;
+		if(uf_sized(p)) {
+			snprintf(ln, sizeof(ln), "lengths%d", k);
+			snprintf(lc, sizeof(lc),
+				"sizeof(lengths%d) / sizeof(lengths%d[0])", k, k);
+		}
+		if(p->iv) {
+			snprintf(cn, sizeof(cn), "chars%d", k);
+			snprintf(cc, sizeof(cc),
+				"sizeof(chars%d) / sizeof(chars%d[0])", k, k);
+		}
+		OUT("\t{ %s, %s, %s, %s, 0, 0 },\n", ln, cn, lc, cc);
+		k++;
+	}
+	OUT("};\n");
+	OUT("fill->alts = alts;\n");
+	OUT("fill->nalts = sizeof(alts) / sizeof(alts[0]);\n");
+	OUT("return 0;\n");
+	INDENT(-1);
+	OUT("}\n");
+
+	uf_emit_values(&b, &u, shapes, etype);
+	uf_free(&u);
+	return 1;
+}
+
 static void
 emit_wcomps_set(arg_t *arg, const asn1cnst_real_set_t *set,
 		const char *suffix) {
@@ -2677,7 +3029,11 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	OUT("\n");
 
-	if((etype & ASN_STRING_MASK)
+	if(((etype & ASN_STRING_MASK) || etype == ASN_BASIC_OCTET_STRING)
+	   && emit_union_fill(arg, etype, ct)) {
+		if(sv_listed) abuf_free(sv_listed);
+		sv_listed = NULL;
+	} else if((etype & ASN_STRING_MASK)
 	   || (has_excl && etype == ASN_BASIC_OCTET_STRING))
 		emit_string_fill(arg, etype, ct, r_size ? r_size : r_size_ext,
 			has_excl ? &excl : NULL);

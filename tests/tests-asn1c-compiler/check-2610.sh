@@ -2,7 +2,7 @@
 
 # A value set as the setting of a value set field (X.681 11.7, X.680 16.7) may
 # be any element set: a valid one is read without a message.  A text which is
-# no value set is refused or warned about, never passed over in silence.
+# no value set is refused.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -73,15 +73,14 @@ for junk in '{ALL ALL 5}' '{5 EXCEPT}' '{(5}' '{5 6}' '{"x" 5}' '{SIZE}' \
 	fi
 done
 
-# Where nothing uses the field, the module is accepted with a warning
+# Refused also where nothing uses the field (X.681 11.7 c, X.680 16.7)
 for junk in 'INTEGER@{ALL ALL 5}' 'INTEGER@{5 EXCEPT}' \
 		'SEQUENCE { m INTEGER }@{{m 1} {m 2}}'; do
 	module "${junk%%@*}" "${junk#*@}"
-	if ! run; then
-		echo "refused now: $junk"; fail=1
-	elif [ "$(grep -c 'WARNING.*line 5 does not parse as a value set' \
-			"$tmp/err")" != 1 ]; then
-		echo "not one warning for: $junk"; fail=1
+	if run; then
+		echo "junk accepted: $junk"; fail=1
+	elif ! grep -q 'FATAL.*line 5 is not a value set' "$tmp/err"; then
+		echo "no message with the line for: $junk"; fail=1
 	fi
 done
 

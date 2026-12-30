@@ -2430,6 +2430,8 @@ asn1constraint_compute_constraint_range(
 			return range;
 		}
 		assert(ct->el_count == 1);
+		if(ct->type == ACT_CT_SIZE && (cpr_flags & CPR_exact_sizes))
+			cpr_flags |= CPR_in_size;
 		tmp = asn1constraint_compute_constraint_range(
 			dbg_name, expr_type, ct->elements[0], requested_ct_type, minmax,
 			exmet, cpr_flags);
@@ -2725,37 +2727,51 @@ asn1constraint_compute_constraint_range(
 			range = asn1constraint_compute_constraint_range(dbg_name, expr_type,
 				ct->elements[0], requested_ct_type, minmax, &el_exmet, cpr_flags);
 			if(el_exmet) *exmet = 1;
-			if(!range || range->incompatible || range->empty_constraint
+			if(!range
 			|| expr_type == ASN_BASIC_REAL
 			|| ((expr_type & ASN_STRING_MASK) && requested_ct_type == ACT_EL_RANGE)
 			|| ct->el_count < 2
-			|| (requested_ct_type == ACT_CT_SIZE
-			    && !sizes_only(ct->elements[1]))
 			|| (cpr_flags & (CPR_strict_PER_visibility | CPR_strict_OER_visibility | CPR_per_range)))
 				return range;
+			/*
+			 * The excluded set is read even where nothing is taken away:
+			 * its values are values of the parent too (X.680 50.7, 50.10, 51.4.2).
+			 */
 			el_exmet = orig_exmet;
+			errno = 0;
 			tmp = asn1constraint_compute_constraint_range(dbg_name, expr_type,
-				ct->elements[1], requested_ct_type, minmax, &el_exmet, cpr_flags);
+				ct->elements[1], requested_ct_type, minmax, &el_exmet,
+				requested_ct_type == ACT_CT_SIZE
+				? (cpr_flags | CPR_exact_sizes) : cpr_flags);
 			if(el_exmet) *exmet = 1;
-			if(tmp) {
-				if(el_exmet && !tmp->incompatible && !tmp->empty_constraint) {
-					if(_range_subtract(range, tmp)) {
-						_range_free(tmp);
-						_range_free(range);
-						errno = EPERM;
-						return NULL;
-					}
-					_range_canonicalize(range);
-				}
-				_range_free(tmp);
+			if(!tmp) {
+				if(errno != EPERM) return range;
+				_range_free(range);
+				errno = EPERM;
+				return NULL;
 			}
+			if(el_exmet && !tmp->incompatible && !tmp->empty_constraint
+			&& !range->incompatible && !range->empty_constraint
+			&& (requested_ct_type != ACT_CT_SIZE
+			    || (cpr_flags & CPR_in_size)
+			    || sizes_only(ct->elements[1]))) {
+				if(_range_subtract(range, tmp)) {
+					_range_free(tmp);
+					_range_free(range);
+					errno = EPERM;
+					return NULL;
+				}
+				_range_canonicalize(range);
+			}
+			_range_free(tmp);
 		}
 		return range;
 	case ACT_CA_AEX:	/* ALL EXCEPT ... */
 		assert(ct->el_count >= 1);
 		if(expr_type == ASN_BASIC_REAL
 		|| ((expr_type & ASN_STRING_MASK) && requested_ct_type == ACT_EL_RANGE)
-		|| (requested_ct_type == ACT_CT_SIZE && !sizes_only(ct->elements[0]))
+		|| (requested_ct_type == ACT_CT_SIZE
+		    && !(cpr_flags & CPR_in_size) && !sizes_only(ct->elements[0]))
 		|| (cpr_flags & (CPR_strict_PER_visibility | CPR_strict_OER_visibility | CPR_per_range))) {
 			range->incompatible = 1;
 			return range;
@@ -2763,7 +2779,9 @@ asn1constraint_compute_constraint_range(
 		{
 			int el_exmet = *exmet;
 			tmp = asn1constraint_compute_constraint_range(dbg_name, expr_type,
-				ct->elements[0], requested_ct_type, minmax, &el_exmet, cpr_flags);
+				ct->elements[0], requested_ct_type, minmax, &el_exmet,
+				requested_ct_type == ACT_CT_SIZE
+				? (cpr_flags | CPR_exact_sizes) : cpr_flags);
 			if(el_exmet) *exmet = 1;
 			if(!tmp) {
 				if(errno == ERANGE) return range;

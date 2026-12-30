@@ -1,0 +1,112 @@
+
+-- OK: Everything is fine
+
+ModuleRelationNoRow
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2644 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Random filling of a component relation with further table constraints
+-- takes a row whose value is in them (X.682 10.6 b, 10.19). No row of S1 is
+-- in S2: such a value cannot be made, which is found without many draws.
+
+CL ::= CLASS { &id INTEGER UNIQUE, &v INTEGER }
+S1 CL ::= {
+	{&id 0, &v 0} |
+	{&id 1, &v 1} |
+	{&id 2, &v 2} |
+	{&id 3, &v 3} |
+	{&id 4, &v 4} |
+	{&id 5, &v 5} |
+	{&id 6, &v 6} |
+	{&id 7, &v 7} |
+	{&id 8, &v 8} |
+	{&id 9, &v 9} |
+	{&id 10, &v 10} |
+	{&id 11, &v 11} |
+	{&id 12, &v 12} |
+	{&id 13, &v 13} |
+	{&id 14, &v 14} |
+	{&id 15, &v 15} |
+	{&id 16, &v 16} |
+	{&id 17, &v 17} |
+	{&id 18, &v 18} |
+	{&id 19, &v 19} |
+	{&id 20, &v 20} |
+	{&id 21, &v 21} |
+	{&id 22, &v 22} |
+	{&id 23, &v 23} |
+	{&id 24, &v 24} |
+	{&id 25, &v 25} |
+	{&id 26, &v 26} |
+	{&id 27, &v 27} |
+	{&id 28, &v 28} |
+	{&id 29, &v 29} |
+	{&id 30, &v 30} |
+	{&id 31, &v 31} |
+	{&id 32, &v 32} |
+	{&id 33, &v 33} |
+	{&id 34, &v 34} |
+	{&id 35, &v 35} |
+	{&id 36, &v 36} |
+	{&id 37, &v 37} |
+	{&id 38, &v 38} |
+	{&id 39, &v 39} }
+S2 CL ::= {
+	{&id 0, &v 1000} |
+	{&id 1, &v 1001} |
+	{&id 2, &v 1002} |
+	{&id 3, &v 1003} |
+	{&id 4, &v 1004} |
+	{&id 5, &v 1005} |
+	{&id 6, &v 1006} |
+	{&id 7, &v 1007} |
+	{&id 8, &v 1008} |
+	{&id 9, &v 1009} |
+	{&id 10, &v 1010} |
+	{&id 11, &v 1011} |
+	{&id 12, &v 1012} |
+	{&id 13, &v 1013} |
+	{&id 14, &v 1014} |
+	{&id 15, &v 1015} |
+	{&id 16, &v 1016} |
+	{&id 17, &v 1017} |
+	{&id 18, &v 1018} |
+	{&id 19, &v 1019} |
+	{&id 20, &v 1020} |
+	{&id 21, &v 1021} |
+	{&id 22, &v 1022} |
+	{&id 23, &v 1023} |
+	{&id 24, &v 1024} |
+	{&id 25, &v 1025} |
+	{&id 26, &v 1026} |
+	{&id 27, &v 1027} |
+	{&id 28, &v 1028} |
+	{&id 29, &v 1029} |
+	{&id 30, &v 1030} |
+	{&id 31, &v 1031} |
+	{&id 32, &v 1032} |
+	{&id 33, &v 1033} |
+	{&id 34, &v 1034} |
+	{&id 35, &v 1035} |
+	{&id 36, &v 1036} |
+	{&id 37, &v 1037} |
+	{&id 38, &v 1038} |
+	{&id 39, &v 1039} }
+S3 CL ::= { {&id 1, &v 7} | {&id 2, &v 2000} }
+
+None3 ::= SEQUENCE { id CL.&id ({S1}), v CL.&v ({S1}{@.id})({S2}) }
+None2 ::= SEQUENCE {
+	id CL.&id ({S1}), v CL.&v ({S1}{@.id})({S2}), b None3 }
+None ::= SEQUENCE {
+	id CL.&id ({S1}), v CL.&v ({S1}{@.id})({S2}), b None2 }
+
+One2 ::= SEQUENCE { id CL.&id ({S1}), v CL.&v ({S1}{@.id})({S3}) }
+One1 ::= SEQUENCE {
+	id CL.&id ({S1}), v CL.&v ({S1}{@.id})({S3}), b One2 }
+One ::= SEQUENCE {
+	id CL.&id ({S1}), v CL.&v ({S1}{@.id})({S3}),
+	c One1, l SEQUENCE OF One1 }
+
+END

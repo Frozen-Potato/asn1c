@@ -821,6 +821,30 @@ Str4_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const IA5String_t *st = (const IA5String_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const size_t lengths0[][2] = {
+			{ 4, 4 },
+		};
+		static const asn_string_fill_t alts[] = {
+			{ lengths0, 0, sizeof(lengths0) / sizeof(lengths0[0]), 0, 0, 0 },
+		};
+		fill->alts = alts;
+		fill->nalts = sizeof(alts) / sizeof(alts[0]);
+		return 0;
+	}
+	if(ctfailcb == asn_value_fill_request) {
+		static const char v0[] = "<d>ABCD</d>";
+		static const char *const values[] = { v0 };
+		static const size_t least[] = { 4 };
+		asn_value_fill_t *fill = (asn_value_fill_t *)app_key;
+		fill->values = values;
+		fill->count = sizeof(values) / sizeof(values[0]);
+		fill->least = least;
+		fill->others = 1;
+		fill->unit = 1;
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -1147,6 +1171,25 @@ Not_PER_Visible_1_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const PER_Visible_t *st = (const PER_Visible_t *)sptr;
 	size_t size;
 	
+	if(ctfailcb == asn_string_fill_request) {
+		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
+		static const uint32_t chars0[][2] = {
+			{ 65, 66 },
+		};
+		static const size_t lengths1[][2] = {
+			{ 1, 2 },
+		};
+		static const uint32_t chars1[][2] = {
+			{ 65, 70 },
+		};
+		static const asn_string_fill_t alts[] = {
+			{ 0, chars0, 0, sizeof(chars0) / sizeof(chars0[0]), 0, 0 },
+			{ lengths1, chars1, sizeof(lengths1) / sizeof(lengths1[0]), sizeof(chars1) / sizeof(chars1[0]), 0, 0 },
+		};
+		fill->alts = alts;
+		fill->nalts = sizeof(alts) / sizeof(alts[0]);
+		return 0;
+	}
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: value not given (%s:%d)",
@@ -1705,11 +1748,21 @@ Neither_SIZE_nor_FROM_constraint(const asn_TYPE_descriptor_t *td, const void *sp
 	
 	if(ctfailcb == asn_string_fill_request) {
 		asn_string_fill_t *fill = (asn_string_fill_t *)app_key;
-		static const uint32_t chars[][2] = {
+		static const size_t lengths0[][2] = {
+			{ 1, 4 },
+		};
+		static const uint32_t chars0[][2] = {
 			{ 65, 70 },
 		};
-		fill->chars = chars;
-		fill->nchars = sizeof(chars) / sizeof(chars[0]);
+		static const uint32_t chars1[][2] = {
+			{ 65, 68 },
+		};
+		static const asn_string_fill_t alts[] = {
+			{ lengths0, chars0, sizeof(lengths0) / sizeof(lengths0[0]), sizeof(chars0) / sizeof(chars0[0]), 0, 0 },
+			{ 0, chars1, 0, sizeof(chars1) / sizeof(chars1[0]), 0, 0 },
+		};
+		fill->alts = alts;
+		fill->nalts = sizeof(alts) / sizeof(alts[0]);
 		return 0;
 	}
 	if(!sptr) {

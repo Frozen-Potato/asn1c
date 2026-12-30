@@ -1,0 +1,39 @@
+
+-- OK: Everything is fine
+
+Module2641
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2641 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Random filling of a union of values, sizes and alphabets takes one
+-- of its parts (X.680 50.2, 51.2, 51.5, 51.7).
+
+T1 ::= IA5String ("abc" | SIZE(6..9))
+T2 ::= OCTET STRING ('0102'H | SIZE(6..9))
+T3 ::= IA5String ("abc" | FROM("x".."z"))
+T4 ::= UTF8String (SIZE(2) | FROM("x".."z"))
+T5 ::= BMPString ("abc" | SIZE(6..9) | FROM("x".."z"))
+T6 ::= PrintableString (FROM("a".."f"))("abc" | SIZE(6..9))
+T7 ::= NumericString ("123" | SIZE(1) ^ FROM("7") | SIZE(8))
+T8 ::= IA5String ((SIZE(2) ^ FROM("x")) | (SIZE(5) ^ FROM("y")))
+T9 ::= VisibleString ("abc" | "de" | SIZE(6..9) EXCEPT SIZE(7))
+T10 ::= IA5String ("a1" | "a2" | "a3" | "a4" | "a5" | "a6" | "a7" | "a8" |
+	"a9" | "b1" | "b2" | "b3" | "b4" | "b5" | "b6" | "b7" | "b8" |
+	"b9" | SIZE(6..9))
+
+-- A further constraint leaves values only, one part of them, or both
+P ::= IA5String ("abc" | SIZE(6..9))
+T11 ::= P (SIZE(3))
+T12 ::= P (SIZE(7))
+T13 ::= IA5String ("abc" | "defg" | SIZE(6..9)) (SIZE(3..4))
+T14 ::= IA5String (SIZE(2) | FROM("x".."z")) (SIZE(5))
+T15 ::= OCTET STRING ('0102'H | SIZE(6..9)) (SIZE(2))
+T16 ::= IA5String ("abc") (FROM("a".."c"))
+T17 ::= SEQUENCE {
+	a P,
+	b P (SIZE(3)),
+	c P ("abc" | SIZE(7)),
+	l SEQUENCE OF P }
+END

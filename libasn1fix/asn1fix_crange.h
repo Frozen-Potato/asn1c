@@ -57,6 +57,13 @@ enum cpr_flags {
 	CPR_contained_subtype		= 0x20,
 	CPR_quiet_unparsed		= 0x40,
 	CPR_quiet_real			= 0x80, /* a REAL value in a range */
+	/*
+	 * For what EXCEPT takes away from sizes: it must not be taken for
+	 * larger than it is, so an EXCEPT inside of its SIZE() counts too
+	 * (X.680 50.2 d, 51.5.3).
+	 */
+	CPR_exact_sizes			= 0x100,
+	CPR_in_size			= 0x200
 };
 asn1cnst_range_t *asn1constraint_compute_OER_range(const char *dbg_name,
 	asn1p_expr_type_e expr_type,

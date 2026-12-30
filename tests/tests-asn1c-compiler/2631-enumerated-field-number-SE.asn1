@@ -1,0 +1,18 @@
+
+-- A number is no value of an ENUMERATED type, also not the number of an
+-- enumerator (X.680 20.8, X.681 11.7 b).
+
+ModuleEnumeratedFieldNumber
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2631 }
+DEFINITIONS ::=
+BEGIN
+
+	C ::= CLASS {
+		&id INTEGER UNIQUE,
+		&code ENUMERATED { request, response, status } DEFAULT request
+	} WITH SYNTAX { [CODE &code] ID &id }
+
+	S C ::= { { CODE 1 ID 1 } }
+
+END
