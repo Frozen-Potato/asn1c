@@ -715,6 +715,7 @@ struct sv_build {
 	asn1p_expr_type_e etype;
 	abuf *decls;		/* the texts of the values */
 	int count;
+	int bits;		/* the check needs the size of a BIT STRING */
 };
 
 /* One warning for each type or member whose values are not all checked */
@@ -751,8 +752,11 @@ sv_warn(arg_t *arg, const asn1p_constraint_t *ct, const char *why) {
  * The length of the value in a SIZE constraint (X.680 51.5), as a test of the
  * number `n`, or NULL where the type or the constraint is not handled.
  */
+static char *sv_bits(struct sv_build *b, const asn1p_constraint_t *ct,
+		int upper);
+
 static char *
-sv_size(struct sv_build *b, const asn1p_constraint_t *ct) {
+sv_size(struct sv_build *b, const asn1p_constraint_t *ct, int upper) {
 	const char *n;
 	asn1cnst_range_t *r;
 	char *s = NULL;
@@ -765,6 +769,8 @@ sv_size(struct sv_build *b, const asn1p_constraint_t *ct) {
 	case ASN_BASIC_OCTET_STRING:
 		n = "((const OCTET_STRING_t *)sptr)->size";
 		break;
+	case ASN_BASIC_BIT_STRING:
+		return sv_bits(b, ct, upper);
 	default:
 		return NULL;
 	}
@@ -1118,7 +1124,7 @@ sv_expr(struct sv_build *b, const asn1p_constraint_t *ct, int upper) {
 		return rc_dup(expr);
 	}
 	case ACT_CT_SIZE:
-		r = sv_size(b, ct);
+		r = sv_size(b, ct, upper);
 		return r ? r : rc_dup(unknown);
 	case ACT_CA_SET:
 	case ACT_CA_INT:
@@ -1155,6 +1161,38 @@ sv_expr(struct sv_build *b, const asn1p_constraint_t *ct, int upper) {
 	}
 }
 
+/* The type has a NamedBitList (X.680 22) */
+static int
+sv_named_bits(arg_t *arg) {
+	asn1p_expr_t *t = asn1f_find_terminal_type_ex(arg->asn, arg->ns,
+		arg->expr);
+	asn1p_expr_t *v;
+
+	if(!t) return 0;
+	TQ_FOR(v, &(t->members), next)
+		if(v->expr_type != A1TC_EXTENSIBLE) return 1;
+	return 0;
+}
+
+/* Take the trailing 0 bits off `size` of the BIT STRING st */
+static void
+sv_emit_trim(arg_t *arg) {
+	OUT("/* X.680 22.7: trailing 0 bits of a named bit list may be added"
+		" or removed */\n");
+	OUT("while(size && !(st->buf[(size - 1) / 8] & (0x80 >> ((size - 1) %% 8))))\n");
+	OUT("\tsize--;\n");
+}
+
+/* `size` of a BIT STRING in bits */
+static void
+sv_emit_bits(arg_t *arg) {
+	OUT("const BIT_STRING_t *st = (const BIT_STRING_t *)sptr;\n");
+	OUT("size_t size = st->size ? 8 * st->size - (st->bits_unused & 0x07)"
+		" : 0;\n");
+	OUT("(void)size;\n");
+	if(sv_named_bits(arg)) sv_emit_trim(arg);
+}
+
 /*
  * Emit "static int asn_value_set_N(td, sptr)" for the single values of the
  * constraint. Returns N, or -1 where there is nothing to check.
@@ -1173,6 +1211,7 @@ sv_emit(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
 	b.etype = etype;
 	b.decls = abuf_new();
 	b.count = 0;
+	b.bits = 0;
 	if(!sv_type(etype)) {
 		/*
 		 * Checked elsewhere; random filling takes the values of an
@@ -1212,6 +1251,7 @@ sv_emit(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
 		}
 		OUT("asn_value_octets_t der = {0, 0, 0};\n");
 		OUT("int r;\n");
+		if(b.bits) sv_emit_bits(arg);
 		OUT("\n");
 		OUT("(void)td; (void)sptr;\n");
 		OUT("r = %s;\n", e);
@@ -1473,6 +1513,45 @@ sz_expr(const struct sizes *s, abuf *ab) {
 		abuf_str(ab, ")");
 	}
 	if(!terms) abuf_str(ab, "0");
+}
+
+/* A SIZE of a BIT STRING beside single values (X.680 50.2, 51.5) */
+static char *
+sv_bits(struct sv_build *b, const asn1p_constraint_t *ct, int upper) {
+	struct sizes s;
+	abuf *ab;
+	char *r;
+
+	sz_walk(ct, 0, upper, 1, &s);
+	if(s.n && sv_named_bits(b->arg)) {
+		/*
+		 * X.680 22.7: `size` is the length to the last 1 bit, and the
+		 * value also has each longer one. It is in the set if one of
+		 * these lengths is permitted; it is surely excluded (`upper`
+		 * is 0) only if all of them are.
+		 */
+		if(upper) {
+			s.r[0].hi = s.r[s.n - 1].hi;
+			s.r[0].lo = 0;
+			s.n = 1;
+		} else if(s.r[s.n - 1].hi == ASN_INTEGER_MAX) {
+			s.r[0] = s.r[s.n - 1];
+			s.n = 1;
+		} else {
+			s.n = 0;
+		}
+	}
+	if(s.n == 1 && s.r[0].lo == 0 && s.r[0].hi == ASN_INTEGER_MAX)
+		return rc_dup("1");
+	if(!s.n) return rc_dup("0");
+	b->bits = 1;
+	ab = abuf_new();
+	sz_expr(&s, ab);
+	r = malloc(ab->length + 3);
+	if(!r) abort();
+	sprintf(r, "(%s)", ab->buffer);
+	abuf_free(ab);
+	return r;
 }
 
 static int
@@ -2501,9 +2580,38 @@ uf_emit_values(struct sv_build *b, const struct uf *u, int shapes,
 	abuf_free(listed);
 }
 
+/* The value branch of a BIT STRING: the listed values, and the sizes */
+static void
+uf_emit_bits(struct sv_build *b, asn1c_integer_t least) {
+	arg_t *arg = b->arg;
+	abuf *listed = NULL;
+	const char *line, *end;
+
+	sv_list(b, &listed);
+	if(!listed) return;
+	OUT("if(ctfailcb == asn_value_fill_request) {\n");
+	INDENT(+1);
+	for(line = listed->buffer; (end = strchr(line, '\n')); line = end + 1) {
+		if(*line == '\t') line++;
+		OUT("%.*s\n", (int)(end - line), line);
+	}
+	OUT("static const size_t least[] = { %s };\n", asn1p_itoa(least));
+	OUT("asn_value_fill_t *fill = (asn_value_fill_t *)app_key;\n");
+	OUT("fill->values = values;\n");
+	OUT("fill->count = sizeof(values) / sizeof(values[0]);\n");
+	OUT("fill->least = least;\n");
+	OUT("fill->others = 1;\n");
+	OUT("fill->unit = 1;\n");
+	OUT("return 0;\n");
+	INDENT(-1);
+	OUT("}\n");
+	abuf_free(listed);
+}
+
 /*
  * For a union of values beside sizes or alphabets, or of unlike alphabets,
- * emits the fill branches of its parts and returns 1. Else emits nothing.
+ * or of values beside sizes of a BIT STRING, emits the fill branches of its
+ * parts and returns 1. Else emits nothing.
  */
 static int
 emit_union_fill(arg_t *arg, asn1p_expr_type_e etype,
@@ -2528,6 +2636,40 @@ emit_union_fill(arg_t *arg, asn1p_expr_type_e etype,
 		shapes++;
 		if(!first) first = &u.p[i];
 		else if(!uf_same_chars(first, &u.p[i])) unlike = 1;
+	}
+	if(etype == ASN_BASIC_BIT_STRING) {
+		/* the sizes beside the values, in bits */
+		struct sizes all;
+		/* sizes only: they are drawn from the set of all of them */
+		if(!b.count) {
+			abuf_free(b.decls);
+			uf_free(&u);
+			return 0;
+		}
+		sz_all(&all, 0);
+		for(i = 0; i < u.n; i++) {
+			const struct uf_part *p = &u.p[i];
+			int m;
+			if(p->value) continue;
+			for(m = 0; m < p->size.n; m++)
+				if(sz_add(&all, p->size.r[m].lo, p->size.r[m].hi))
+					sz_all(&all, 1);
+		}
+		/* none where any size fills as well */
+		if(shapes && (!all.n
+		   || (all.r[0].lo == 0 && all.r[0].hi == ASN_INTEGER_MAX)
+		   || all.r[0].lo > 4294967295LL)) {
+			abuf_free(b.decls);
+			uf_free(&u);
+			return 0;
+		}
+		if(shapes) {
+			uf_free(&u);
+			emit_size_fill(arg, &all);
+			uf_emit_bits(&b, all.r[0].lo);
+			return 1;
+		}
+		/* else only the values are left */
 	}
 	if(!shapes && b.count && sv_has_range(ct)) {
 		/* A further constraint left the values only: list them, the
@@ -3029,7 +3171,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	OUT("\n");
 
-	if(((etype & ASN_STRING_MASK) || etype == ASN_BASIC_OCTET_STRING)
+	if(((etype & ASN_STRING_MASK) || etype == ASN_BASIC_OCTET_STRING
+	    || etype == ASN_BASIC_BIT_STRING)
 	   && emit_union_fill(arg, etype, ct)) {
 		if(sv_listed) abuf_free(sv_listed);
 		sv_listed = NULL;
@@ -3133,7 +3276,30 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	OUT("\n");
 	OUT("if(");
 	INDENT(+1);
-		if(r_size) {
+		/*
+		 * A named bit list value has each length from that of its last
+		 * 1 bit on (X.680 22.7), so only the largest permitted size
+		 * counts.
+		 */
+		if(etype == ASN_BASIC_BIT_STRING && !string_tree
+		   && (r_size || has_excl) && sv_named_bits(arg)) {
+			asn1c_integer_t max = ASN_INTEGER_MAX;
+			if(r_size && r_size->right.type == ARE_VALUE)
+				max = r_size->right.value;
+			if(has_excl && !excl.n)
+				max = -1;
+			else if(has_excl && excl.r[excl.n - 1].hi < max)
+				max = excl.r[excl.n - 1].hi;
+			if(max < 0) {
+				OUT("(0)");
+				got_something++;
+			} else if(max < INT64_MAX) {
+				OUT("(%ssize <= %s)",
+					max > 0xffffffffLL ? "(uint64_t)" : "",
+					asn1p_itoa(max));
+				got_something++;
+			}
+		} else if(r_size) {
             abuf *ab = emit_range_comparison_code(r_size, "size", 0, -1, 0);
             if(ab->length)  {
                 OUT("(%s)", ab->buffer);
@@ -3143,6 +3309,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		}
 		/* a tree of string checks has the exclusions in it */
 		if(has_excl && !string_tree
+		   && !(etype == ASN_BASIC_BIT_STRING && sv_named_bits(arg))
 		   && !(r_size && sz_is_range(&excl, r_size))) {
 			abuf *ab = abuf_new();
 			sz_expr(&excl, ab);
@@ -4324,6 +4491,7 @@ emit_size_determination_code(arg_t *arg, asn1p_expr_type_e etype) {
 		OUT("} else {\n");
 		OUT("\tsize = 0;\n");
 		OUT("}\n");
+		if(sv_named_bits(arg)) sv_emit_trim(arg);
 		break;
 	case ASN_STRING_UniversalString:
 		OUT("size = st->size >> 2;\t/* 4 byte per character */\n");

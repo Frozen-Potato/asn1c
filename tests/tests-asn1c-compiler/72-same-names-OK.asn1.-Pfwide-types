@@ -393,8 +393,11 @@ memb_a_constraint_3(const asn_TYPE_descriptor_t *td, const void *sptr,
 	} else {
 		size = 0;
 	}
+	/* X.680 22.7: trailing 0 bits of a named bit list may be added or removed */
+	while(size && !(st->buf[(size - 1) / 8] & (0x80 >> ((size - 1) % 8))))
+		size--;
 	
-	if((size == 2)) {
+	if((size <= 2)) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {
@@ -424,8 +427,11 @@ memb_a_constraint_8(const asn_TYPE_descriptor_t *td, const void *sptr,
 	} else {
 		size = 0;
 	}
+	/* X.680 22.7: trailing 0 bits of a named bit list may be added or removed */
+	while(size && !(st->buf[(size - 1) / 8] & (0x80 >> ((size - 1) % 8))))
+		size--;
 	
-	if((size == 2)) {
+	if((size <= 2)) {
 		/* Constraint check succeeded */
 		return 0;
 	} else {

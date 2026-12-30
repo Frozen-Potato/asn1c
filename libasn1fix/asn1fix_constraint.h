@@ -68,6 +68,9 @@ int asn1constraint_inner(arg_t *arg, asn1p_expr_t *terminal);
 int asn1f_check_oid_value(arg_t *arg, const asn1p_value_t *value, int lineno);
 int asn1f_check_oid_value_who(arg_t *arg, const asn1p_value_t *value,
                               int lineno, const char *who_prefix);
+/* FATAL for each number written in a set of an ENUMERATED type; -1 then */
+int asn1f_check_enumerator_numbers(arg_t *arg, const asn1p_constraint_t *ct);
+
 int asn1f_check_oid_constraints(arg_t *arg, const asn1p_constraint_t *ct);
 int asn1f_check_roid_value(arg_t *arg, const asn1p_value_t *value, int lineno);
 int asn1f_check_roid_value_who(arg_t *arg, const asn1p_value_t *value,

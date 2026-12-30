@@ -7904,7 +7904,7 @@ default_c_literal(asn1c_integer_t v) {
 /*
  * DEFAULT for OCTET STRING / BIT STRING given as a hstring or bstring
  * (ATV_BITVECTOR). Returns 1 if callbacks are (to be) generated, 0 if not.
- *  - OCTET STRING: only whole octets are representable.
+ *  - OCTET STRING: the last octet is filled with 0 bits (X.680 23.6, 23.8).
  *  - BIT STRING: only without named bits (those use ATV_UNPARSED etc).
  */
 static int
@@ -7935,7 +7935,7 @@ try_inline_blob_default(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_type_e etype,
 		OUT("static const uint8_t defv[] = { ");		\
 		for(i = 0; i < nbytes; i++) {				\
 			unsigned v = dv->value.binary_vector.bits[i];	\
-			if(is_bit && i == nbytes - 1)			\
+			if(i == nbytes - 1)				\
 				v &= (0xff << unused) & 0xff;		\
 			OUT("0x%02x, ", v);				\
 		}							\
@@ -8792,18 +8792,19 @@ oid_append(arg_t *arg, asn1p_expr_t *ctx, const asn1p_value_t *dv, int relative,
 				have_num = 1;
 			}
 			if(!have_num) {
-				static const struct { const char *n; int v; } roots[] = {
-					{ "itu-t", 0 }, { "ccitt", 0 }, { "iso", 1 },
-					{ "joint-iso-itu-t", 2 }, { "joint-iso-ccitt", 2 } };
-				size_t k;
 				asn1p_expr_type_e tt;
 				asn1p_expr_t *f;
-				if(!relative && v->n == 0) {
-					for(k = 0; k < sizeof(roots) / sizeof(roots[0]); k++)
-						if(!strcmp(roots[k].n, name)) {
-							val = roots[k].v;
-							have_num = 1;
-						}
+				/* a registered name goes before a value of that
+				 * name (X.680 32.7, 32.8) */
+				if(!relative && v->n <= 2) {
+					long r = asn1p_oid_registered_arc(v->n,
+						v->n > 0 ? v->a[0] : 0,
+						v->n > 1 ? v->a[1] : 0,
+						name, nl);
+					if(r >= 0) {
+						val = (unsigned long long)r;
+						have_num = 1;
+					}
 				}
 				if(!have_num) {
 					f = oid_lookup(arg, ctx, name, NULL, &tt);
@@ -10872,12 +10873,10 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 		if(v->k != XV_BITS)
 			return xd_fail(path, "only an hstring/bstring value is converted here");
 		if(t == ASN_BASIC_OCTET_STRING) {
-			if(v->nbits % 8 && !xd_unchecked)
-				return xd_fail(path, "an OCTET STRING value must be a whole "
-					"number of octets");
-			if(!xd_size_in_range(te, v->nbits / 8, NULL, 0, 0, path)) return 0;
-			for(i = 0; i < (v->nbits + 7) / 8; i++) {
-				/* a bstring is made up to an octet with 0 bits (X.680 23.6) */
+			/* the last octet is filled with 0 bits (X.680 23.6, 23.8) */
+			int octets = (v->nbits + 7) / 8;
+			if(!xd_size_in_range(te, octets, NULL, 0, 0, path)) return 0;
+			for(i = 0; i < octets; i++) {
 				int left = v->nbits - 8 * i;
 				snprintf(buf, sizeof(buf), "%02X", left < 8
 					? v->s[i] & (0xff00 >> left) & 0xff : v->s[i]);
@@ -11394,10 +11393,6 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 		bits = dv->value.binary_vector.size_in_bits;
 		if(bits < 0) {
 			*why = "malformed hstring/bstring DEFAULT value";
-			return 0;
-		}
-		if(bits % 8) {
-			*why = "OCTET STRING DEFAULT must be a whole number of octets";
 			return 0;
 		}
 		if(((bits + 7) / 8) && !dv->value.binary_vector.bits) {
@@ -12756,8 +12751,10 @@ emit_selector_default_or_absent(arg_t *arg, asn1p_expr_t *memb) {
     case ASN_BASIC_OCTET_STRING:
         if(dv->type == ATV_BITVECTOR) {
             int bits = dv->value.binary_vector.size_in_bits;
-            if((bits % 8) == 0) {
-                int nbytes = bits / 8;
+            {
+                /* the last octet is filled with 0 bits (X.680 23.6, 23.8) */
+                int nbytes = (bits + 7) / 8;
+                unsigned last = (0xff << ((8 - bits % 8) % 8)) & 0xff;
                 OUT("if(!memb_ptr) {\n");
                 INDENT(+1);
                 if(nbytes > 0) {
@@ -12765,7 +12762,8 @@ emit_selector_default_or_absent(arg_t *arg, asn1p_expr_t *memb) {
                     OUT("static const uint8_t defv[] = { ");
                     for(i = 0; i < nbytes; i++)
                         OUT("0x%02x%s",
-                            dv->value.binary_vector.bits[i],
+                            dv->value.binary_vector.bits[i]
+                                & (i + 1 < nbytes ? 0xff : last),
                             (i + 1 < nbytes) ? ", " : "");
                     OUT(" };\n");
                     OUT("static const OCTET_STRING_t dfl_val = { (uint8_t *)defv, %d, { 0, 0, 0, 0, 0 } };\n",
@@ -15306,6 +15304,7 @@ value_cell_is_empty(const struct asn1p_ioc_cell_s *c) {
 static int
 oid_arcs_text(const char *p, char *out, size_t size) {
     size_t len = 0, arcs = 0;
+    unsigned long long head[2] = { 0, 0 };    /* the first two arcs */
 
     while(isspace((unsigned char)*p)) p++;
     if(*p++ != '{') return -1;
@@ -15313,10 +15312,23 @@ oid_arcs_text(const char *p, char *out, size_t size) {
         const char *digits;
         while(isspace((unsigned char)*p)) p++;
         if(*p == '}') break;
-        if(isalpha((unsigned char)*p)) {    /* name(number) */
+        if(isalpha((unsigned char)*p)) {    /* name(number), or a name */
+            const char *name = p;
+            size_t name_len;
             while(isalnum((unsigned char)*p) || *p == '-') p++;
+            name_len = (size_t)(p - name);
             while(isspace((unsigned char)*p)) p++;
-            if(*p++ != '(') return -1;
+            if(*p != '(') {    /* registered alone (X.680 32.7) */
+                long r = arcs <= 2 ? asn1p_oid_registered_arc(arcs,
+                             head[0], head[1], name, name_len) : -1;
+                if(r < 0 || len + 24 > size) return -1;
+                if(arcs < 2) head[arcs] = (unsigned long long)r;
+                len += snprintf(out + len, size - len, "%s%ld",
+                                arcs ? "." : "", r);
+                arcs++;
+                continue;
+            }
+            p++;
             while(isspace((unsigned char)*p)) p++;
             digits = p;
             while(isdigit((unsigned char)*p)) p++;
@@ -15324,6 +15336,7 @@ oid_arcs_text(const char *p, char *out, size_t size) {
             if(len + (p - digits) + 2 > size) return -1;
             len += snprintf(out + len, size - len, "%s%.*s", arcs ? "." : "",
                             (int)(p - digits), digits);
+            if(arcs < 2) head[arcs] = strtoull(digits, NULL, 10);
             while(isspace((unsigned char)*p)) p++;
             if(*p++ != ')') return -1;
         } else {
@@ -15333,6 +15346,7 @@ oid_arcs_text(const char *p, char *out, size_t size) {
             if(len + (p - digits) + 2 > size) return -1;
             len += snprintf(out + len, size - len, "%s%.*s", arcs ? "." : "",
                             (int)(p - digits), digits);
+            if(arcs < 2) head[arcs] = strtoull(digits, NULL, 10);
         }
         arcs++;
     }

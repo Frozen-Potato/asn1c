@@ -24,11 +24,13 @@ BEGIN
 	R2 ::= R (WITH COMPONENTS { ..., a (2), b (1) PRESENT })
 	R3 ::= R (WITH COMPONENTS { ..., b PRESENT } | WITH COMPONENTS { ..., c PRESENT })
 	-- R4 is legal (a = 500000001, b = 500000001 satisfies it), but random
-	-- filling over 100..1000000000 cannot hit it in a bounded number of tries.
+	-- filling over 100..1000000000 cannot hit these two ranges in a bounded
+	-- number of tries.
 	R4 ::= SEQUENCE {
 		a INTEGER (100..1000000000),
 		b INTEGER (100..1000000000)
-	} (WITH COMPONENTS { a (500000001), b (500000001) })
+	} (WITH COMPONENTS { a (500000001..500000002),
+		b (500000001..500000002) })
 
 	-- in a member, nested, in a list, in a CHOICE
 	N ::= SEQUENCE {

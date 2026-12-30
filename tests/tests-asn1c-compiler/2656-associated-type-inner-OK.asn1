@@ -1,0 +1,66 @@
+-- OK: Everything is fine
+
+Module2656
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2656 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- WITH COMPONENTS on EXTERNAL, EMBEDDED PDV and CHARACTER STRING constrains
+-- the components of the associated type (X.680 37.5, 36.5, 44.5, 51.8).  The
+-- components of EXTERNAL_t are mapped by X.690 8.18.
+
+T1 ::= EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(1..2))})
+T2 ::= EMBEDDED PDV (WITH COMPONENTS {...,
+	identification (WITH COMPONENTS {syntaxes PRESENT})})
+T3 ::= EMBEDDED PDV (WITH COMPONENTS {...,
+	identification (WITH COMPONENTS {..., syntax ({1 2 3})})})
+T4 ::= CHARACTER STRING (WITH COMPONENTS {..., string-value (SIZE(1..2))})
+T5 ::= EXTERNAL (WITH COMPONENTS {..., data-value-descriptor ABSENT,
+	data-value (SIZE(1..2))})
+T6 ::= EXTERNAL (WITH COMPONENTS {..., identification
+	(WITH COMPONENTS {..., presentation-context-id (1..5)})})
+T7 ::= EMBEDDED PDV (WITH COMPONENTS {..., identification
+	(WITH COMPONENTS {fixed PRESENT}), data-value (SIZE(1..2))})
+T8 ::= SEQUENCE {
+	a EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(1..2))}),
+	b EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(3..4))}),
+	c EXTERNAL (WITH COMPONENTS {..., data-value-descriptor PRESENT}),
+	d EXTERNAL (WITH COMPONENTS {..., data-value (SIZE(1))}) OPTIONAL }
+B ::= EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(1..4))})
+T9 ::= B (WITH COMPONENTS {..., identification
+	(WITH COMPONENTS {..., fixed PRESENT})})
+T10 ::= EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(1..2))} |
+	WITH COMPONENTS {..., identification
+		(WITH COMPONENTS {..., fixed PRESENT})})
+T11 ::= EXTERNAL (ALL EXCEPT WITH COMPONENTS {..., data-value (SIZE(1))})
+T12 ::= EXTERNAL (ALL EXCEPT WITH COMPONENTS {..., identification
+	(WITH COMPONENTS {..., syntax PRESENT})})
+T13 ::= EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(1))}, ...)
+P{INTEGER:n} ::= EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(n))})
+T14 ::= P{2}
+T15 ::= EMBEDDED PDV (WITH COMPONENTS {..., data-value (CONTAINING INTEGER)})
+T16 ::= CHOICE {
+	l SEQUENCE OF EXTERNAL (WITH COMPONENTS {...,
+		data-value (SIZE(1..2))}),
+	e EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(1..2))}) }
+T17 ::= EXTERNAL (WITH COMPONENTS {..., identification (WITH COMPONENTS {...,
+	context-negotiation (WITH COMPONENTS {..., presentation-context-id (7)})})})
+T18 ::= EXTERNAL (WITH COMPONENTS {identification, data-value})
+T19 ::= EXTERNAL (WITH COMPONENTS {...,
+	identification (syntax : {1 2 3})})
+T20 ::= EXTERNAL (WITH COMPONENTS {..., data-value ('AB'H | 'CD'H)})
+T21 ::= EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(1..4))}
+	EXCEPT WITH COMPONENTS {..., data-value (SIZE(2))})
+T22 ::= EXTERNAL (WITH COMPONENTS {..., data-value (SIZE(1..3))})
+	(WITH COMPONENTS {..., data-value (SIZE(2..5))})
+T23 ::= EXTERNAL (WITH COMPONENTS {..., data-value-descriptor (SIZE(2))})
+-- values named by references
+n INTEGER ::= 2
+o OBJECT IDENTIFIER ::= {1 2 3}
+T24 ::= EXTERNAL (WITH COMPONENTS {..., identification
+	(WITH COMPONENTS {..., syntax (o)}), data-value (SIZE(n))})
+-- a union with a single value
+T25 ::= EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(3))} |
+	{identification fixed : NULL, data-value 'AB'H})
+END

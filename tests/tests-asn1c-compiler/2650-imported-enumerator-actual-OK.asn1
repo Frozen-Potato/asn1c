@@ -1,0 +1,41 @@
+
+-- OK: Everything is fine
+
+-- An enumerator of an imported ENUMERATED type is a value of a parameter
+-- which that type governs (X.683 8.12), also where a value of its name exists
+-- in the module of the actual parameter (X.680 20.11).
+
+ModuleImportedEnumeratorActualOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2650 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS E, P, Q FROM ModuleImportedEnumeratorTypes;
+
+	b INTEGER ::= 7
+	c INTEGER ::= 0
+	v E ::= c
+
+	Holder ::= SEQUENCE {
+		name	P{ a },
+		clash	P{ b },
+		ref	P{ v },
+		two	Q{ b },
+		list	SEQUENCE OF Q{ c }
+	}
+
+END
+
+ModuleImportedEnumeratorTypes
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(2) 2650 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	E ::= ENUMERATED { a, b, c }
+
+	P{E:d} ::= SEQUENCE { f E DEFAULT d }
+	Q{E:d} ::= SEQUENCE { g P{d} }
+
+END

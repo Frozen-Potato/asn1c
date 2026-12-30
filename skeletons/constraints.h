@@ -82,6 +82,15 @@ void asn_value_fill_request(void *key, const struct asn_TYPE_descriptor_s *td,
 	const void *sptr, const char *fmt, ...);
 
 /*
+ * The check of inner constraints (X.680 51.8) called with this function
+ * gives the components of *sptr, which it may change, listed values where
+ * they have none of their set: for asn_random_fill().
+ */
+void asn_inner_fill_request(void *key,
+	const struct asn_TYPE_descriptor_s *td,
+	const void *sptr, const char *fmt, ...);
+
+/*
  * The same for the sizes of a list or a BIT STRING whose SIZE constraint has
  * exclusions: called with this function and a null sptr, the check lists
  * the sizes it permits.

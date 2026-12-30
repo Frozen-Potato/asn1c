@@ -64,4 +64,11 @@ void asn1p_oid_free(asn1p_oid_t *);
 int asn1p_oid_compare(const asn1p_oid_t *a, const asn1p_oid_t *b);
 
 
+/*
+ * The number of the arc whose registered name stands alone after count arcs,
+ * of which first and second are the numbers, or -1 (X.680 32.7).
+ */
+long asn1p_oid_registered_arc(size_t count, unsigned long long first,
+	unsigned long long second, const char *name, size_t len);
+
 #endif	/* ASN1_PARSER_OID_H */

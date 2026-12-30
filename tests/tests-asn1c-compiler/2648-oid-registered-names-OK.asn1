@@ -1,0 +1,37 @@
+
+-- OK: Everything is fine
+
+-- X.680 32.7, 32.8: an arc of an OBJECT IDENTIFIER may be written as the name
+-- registered for it, alone. Such a name goes before a value of that name.
+
+ModuleOidRegisteredNamesOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2648 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	standard INTEGER ::= 9
+
+	Arcs ::= SEQUENCE {
+		std	OBJECT IDENTIFIER DEFAULT {iso standard 3},
+		body	OBJECT IDENTIFIER DEFAULT {iso member-body 840},
+		org	OBJECT IDENTIFIER DEFAULT {iso identified-organization 5},
+		rec	OBJECT IDENTIFIER DEFAULT {itu-t recommendation x(24) 5},
+		letter	OBJECT IDENTIFIER DEFAULT {itu-t recommendation h 225},
+		quest	OBJECT IDENTIFIER DEFAULT {ccitt question 7},
+		ref	OBJECT IDENTIFIER DEFAULT v
+	}
+
+	v OBJECT IDENTIFIER ::= {iso registration-authority 2}
+
+	One ::= OBJECT IDENTIFIER ({iso standard 3} | v)
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &v OBJECT IDENTIFIER }
+		WITH SYNTAX { ID &id V &v }
+	S CL ::= { {ID 1 V {iso standard 3}} | {ID 2 V {1 2 4}} }
+	Cell ::= SEQUENCE {
+		id	CL.&id ({S}),
+		v	CL.&v ({S}{@id}) DEFAULT {1 0 3}
+	}
+
+END

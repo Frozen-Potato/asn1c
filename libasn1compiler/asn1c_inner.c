@@ -38,6 +38,11 @@
 /* Numbers the names of the functions and tables; far from the unique indices */
 static int inner_counter = 900000;
 
+/* The associated type of EXTERNAL while its checks are emitted */
+static const asn1p_expr_t *external_assoc;
+/* Is the leaf in the making part of a set which is added (not taken away)? */
+static int inner_upper = 1;
+
 /*
  * The function that makes the inner checks of an expression, as emitted for
  * it last (the descriptor of the type names it for random filling).
@@ -312,8 +317,34 @@ new_name(void) {
 }
 
 /* A function that makes the checks of names[0..n) all, returns its name */
+/* Does the constraint have a SIZE? */
+static int
+inner_has_size(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_CT_SIZE) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(inner_has_size(ct->elements[i])) return 1;
+	return 0;
+}
+
+/* Does the constraint name a single value of a component? */
+static int
+inner_has_values(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct || ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
+	   || ct->type == ACT_CA_CRC)
+		return 0;
+	if(ct->type == ACT_EL_VALUE) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(inner_has_values(ct->elements[i])) return 1;
+	return 0;
+}
+
 static char *
-emit_all(arg_t *arg, char **names, int n) {
+emit_all(arg_t *arg, char **names, int n, int fills) {
 	char *name;
 	int i;
 
@@ -324,6 +355,15 @@ emit_all(arg_t *arg, char **names, int n) {
 	OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", name);
 	INDENT(+1);
 	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+	if(fills) {
+		/* each part fills its components, whatever another says */
+		OUT("if(ctfailcb == asn_inner_fill_request) {\n");
+		for(i = 0; i < n; i++)
+			OUT("\t(void)%s(td, sptr, ctfailcb, app_key);\n",
+			    names[i]);
+		OUT("\treturn 0;\n");
+		OUT("}\n");
+	}
 	for(i = 0; i < n; i++) {
 		OUT("if(%s(td, sptr, ctfailcb, app_key))\n", names[i]);
 		OUT("\treturn -1;\n");
@@ -351,6 +391,17 @@ emit_wcomp(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 	OUT("size_t i;\n");
 	OUT("\n");
 	OUT("(void)td; (void)sptr; (void)ctfailcb; (void)app_key;\n");
+	if(vfn && inner_has_values(ct)) {
+		OUT("if(ctfailcb == asn_inner_fill_request) {\n");
+		INDENT(+1);
+		OUT("for(i = 0; i < asn_inner_list_count(sptr); i++)\n");
+		OUT("\tasn_inner_fill(td->elements[0].type,\n");
+		OUT("\t\tasn_inner_list_element(sptr, i), %s, %d);\n", vfn,
+		    inner_has_size(ct));
+		OUT("return 0;\n");
+		INDENT(-1);
+		OUT("}\n");
+	}
 	if(vfn) {
 		OUT("for(i = 0; i < asn_inner_list_count(sptr); i++) {\n");
 		INDENT(+1);
@@ -375,6 +426,21 @@ emit_wcomp(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 	OUT("\n");
 	free(vfn);
 	return name;
+}
+
+/* Look for the component `name` of the value */
+static void
+emit_find(arg_t *arg, const asn1p_expr_t *terminal, const char *name,
+	  int is_choice) {
+	/* the one component of EXTERNAL_t which the view does not hold */
+	if(terminal == external_assoc && !strcmp(name, "data-value-descriptor")) {
+		OUT("st = asn_inner_component(&asn_DEF_EXTERNAL,\n");
+		OUT("\t((const asn_EXTERNAL_associated_t *)sptr)->external,\n");
+		OUT("\t\"%s\", 0, &elm, &cptr);\n", name);
+	} else {
+		OUT("st = asn_inner_component(td, sptr, \"%s\", %d, &elm, &cptr);\n",
+		    name, is_choice);
+	}
 }
 
 /* WITH COMPONENTS of the SEQUENCE, SET or CHOICE `terminal` */
@@ -413,6 +479,28 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 	OUT("(void)td; (void)sptr; (void)ctfailcb; (void)app_key;\n");
 	OUT("(void)elm; (void)cptr; (void)st;\n");
 
+	/* Random filling: listed values for the components which need one */
+	if(inner_has_values(ct)) {
+		OUT("\n");
+		OUT("if(ctfailcb == asn_inner_fill_request) {\n");
+		INDENT(+1);
+		for(i = first; i < ct->el_count; i++) {
+			const char *n = cname(ct->elements[i]);
+			if(!vfn[i] || !inner_has_values(ct->elements[i]))
+				continue;
+			emit_find(arg, terminal, n, is_choice);
+			OUT("if(st == ASN_INNER_PRESENT");
+			if(terminal == external_assoc && !strcmp(n, "data-value"))
+				OUT(" && asn_EXTERNAL_data_known(cptr)");
+			OUT(")\n");
+			OUT("\tasn_inner_fill(elm->type, cptr, %s, %d);\n",
+			    vfn[i], inner_has_size(ct->elements[i]));
+		}
+		OUT("return 0;\n");
+		INDENT(-1);
+		OUT("}\n");
+	}
+
 	/* The listed components */
 	for(i = first; i < ct->el_count; i++) {
 		asn1p_constraint_t *nc = ct->elements[i];
@@ -431,8 +519,7 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 			require_present = 1;	/* X.680 51.8.10.3 a */
 		if(!require_present && !require_absent && !vfn[i]) continue;
 		OUT("\n");
-		OUT("st = asn_inner_component(td, sptr, \"%s\", %d, &elm, &cptr);\n",
-		    n, is_choice);
+		emit_find(arg, terminal, n, is_choice);
 		if(require_present) {
 			OUT("if(st != ASN_INNER_PRESENT) {\n");
 			INDENT(+1);
@@ -448,7 +535,20 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 			OUT("}\n");
 		}
 		if(vfn[i]) {
+			/*
+			 * The octets of data-value of an EXTERNAL may not be
+			 * known: then it is in the set where the set is added,
+			 * and not in it where the set is taken away.
+			 */
+			int unknown = terminal == external_assoc
+				&& !strcmp(n, "data-value");
+			if(unknown && !inner_upper) {
+				OUT("if(!asn_EXTERNAL_data_known(cptr))\n");
+				OUT("\treturn -1;\n");
+			}
 			OUT("if(st == ASN_INNER_PRESENT\n");
+			if(unknown && inner_upper)
+				OUT("   && asn_EXTERNAL_data_known(cptr)\n");
 			OUT("   && %s(elm->type, cptr, ctfailcb, app_key))\n", vfn[i]);
 			OUT("\treturn -1;\n");
 			if((flags & ASN1F_INNER_DEFAULT) && !is_choice) {
@@ -485,8 +585,7 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 			if(!is_choice && !(flags & ASN1F_INNER_OPTIONAL))
 				continue;
 			OUT("\n");
-			OUT("st = asn_inner_component(td, sptr, \"%s\", %d, &elm, &cptr);\n",
-			    m->Identifier, is_choice);
+			emit_find(arg, terminal, m->Identifier, is_choice);
 			OUT("if(st == ASN_INNER_PRESENT) {\n");
 			INDENT(+1);
 			emit_ctfail(arg, "is present", m->Identifier);
@@ -547,7 +646,12 @@ tree_expr(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
 			: is_list_type(term->expr_type);
 		if(!applies) return e_dup(upper ? "1" : "0");
 		if(!emit) return e_dup("f");
-		name = emit_leaf(arg, comp, term, ct);
+		{
+			int outer = inner_upper;
+			inner_upper = upper;
+			name = emit_leaf(arg, comp, term, ct);
+			inner_upper = outer;
+		}
 		if(!name) return e_dup(upper ? "1" : "0");
 		snprintf(buf, sizeof(buf), "%s(td, sptr, 0, 0) == 0", name);
 		free(name);
@@ -559,7 +663,7 @@ tree_expr(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
 		/* not where it is taken away: a check passes a value which it
 		 * cannot tell */
 		if(!upper || !is_structured_type(term->expr_type)
-		   || !inner_value_ok(arg, comp))
+		   || comp == external_assoc || !inner_value_ok(arg, comp))
 			return e_dup(upper ? "1" : "0");
 		if(!emit) return e_dup("f");
 		name = new_name();
@@ -649,6 +753,9 @@ emit_tree(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *term,
  * constraint of the type of the component). NULL if there is nothing to
  * check. The caller frees the name.
  */
+static char *emit_associated(arg_t *arg, asn1p_expr_t *term,
+	asn1p_expr_t *assoc, asn1p_constraint_t *ct);
+
 static char *
 emit_checks(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
 	    int with_value) {
@@ -659,6 +766,11 @@ emit_checks(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
 	char *r;
 
 	if(!ct || !term) return NULL;
+	if(tree_has_inner(ct)) {
+		asn1p_expr_t *assoc =
+			asn1f_associated_type(arg->expr->module, term);
+		if(assoc) return emit_associated(arg, term, assoc, ct);
+	}
 	if(!is_structured_type(term->expr_type) || !tree_has_inner(ct)) {
 		/* Not made of inner constraints: only a value check */
 		if(!with_value || !inner_value_ok(arg, comp)) return NULL;
@@ -696,9 +808,63 @@ emit_checks(arg_t *arg, asn1p_expr_t *comp, asn1p_constraint_t *ct,
 	}
 	free(items.leaf);
 	free(rest.leaf);
-	r = emit_all(arg, names, n);
+	r = emit_all(arg, names, n, inner_has_values(ct));
 	for(i = 0; i < n; i++) free(names[i]);
 	return r;
+}
+
+/*
+ * The inner constraints of EXTERNAL, EMBEDDED PDV and CHARACTER STRING are
+ * those of the associated type (X.680 37.5, 36.5, 44.5), whose components are
+ * the ones of the C structure.  EXTERNAL_t has others: its check is made of
+ * a view of the value as the associated type.
+ */
+static char *
+emit_associated(arg_t *arg, asn1p_expr_t *term, asn1p_expr_t *assoc,
+		asn1p_constraint_t *ct) {
+	const asn1p_expr_t *outer = external_assoc;
+	asn1p_constraint_t *values;
+	arg_t tmp = *arg;
+	char *inner, *name;
+
+	/* the components are INTEGER_t, not native numbers */
+	tmp.flags |= A1C_USE_WIDE_TYPES;
+	external_assoc = term->expr_type == ASN_BASIC_EXTERNAL ? assoc : NULL;
+	if(external_assoc) GEN_INCLUDE_STD("EXTERNAL_associated");
+	/* the values which the constraint names, by their values */
+	values = asn1f_resolve_associated(arg->asn, arg->ns, arg->expr, assoc,
+		ct);
+	inner = emit_checks(&tmp, assoc, values ? values : ct, 0);
+	asn1p_constraint_free(values);
+	external_assoc = outer;
+	if(!inner || term->expr_type != ASN_BASIC_EXTERNAL) return inner;
+
+	name = new_name();
+	OUT("static int CC_NOTUSED\n");
+	OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", name);
+	INDENT(+1);
+	OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+	OUT("asn_TYPE_descriptor_t type = asn_DEF_EMBEDDED_PDV;\n");
+	OUT("asn_EXTERNAL_associated_t view;\n");
+	OUT("\n");
+	OUT("type.name = td->name;\n");
+	OUT("asn_EXTERNAL_associate(&view, (const EXTERNAL_t *)sptr);\n");
+	if(inner_has_values(ct)) {
+		OUT("if(ctfailcb == asn_inner_fill_request) {\n");
+		INDENT(+1);
+		OUT("(void)%s(&type, &view, ctfailcb, app_key);\n", inner);
+		OUT("asn_EXTERNAL_write_back(&view,\n");
+		OUT("\t(EXTERNAL_t *)(uintptr_t)sptr);\n");
+		OUT("return 0;\n");
+		INDENT(-1);
+		OUT("}\n");
+	}
+	OUT("return %s(&type, &view, ctfailcb, app_key);\n", inner);
+	INDENT(-1);
+	OUT("}\n");
+	OUT("\n");
+	free(inner);
+	return name;
 }
 
 /*
@@ -718,6 +884,7 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 	int saved_target;
 	int values;
 	int sized;	/* a list whose sizes have exclusions */
+	int associated;	/* EXTERNAL, EMBEDDED PDV, CHARACTER STRING */
 
 	named_set(expr, arg->target, NULL);
 	if(arg->flags & A1C_NO_CONSTRAINTS) return NULL;
@@ -727,10 +894,13 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 	if(!expr->constraints && !fill_only) return NULL;
 	if(expr->lhs_params && expr->spec_index == -1) return NULL;
 	terminal = term_of(arg, expr);
-	if(!terminal || !is_structured_type(terminal->expr_type)) return NULL;
+	if(!terminal) return NULL;
+	associated = asn1f_associated_type(expr->module, terminal) != NULL;
+	if(!associated && !is_structured_type(terminal->expr_type))
+		return NULL;
 	/* The single values of the type's own assignment (X.680 51.2): those
 	 * written in place are checked with the component or element */
-	values = base && !arg->embed
+	values = base && !arg->embed && !associated
 		&& asn1c_constraint_has_single_value(expr->combined_constraints);
 	sized = base && asn1c_list_has_excluded_sizes(arg, expr);
 	if(!values && !sized && !tree_has_inner(expr->combined_constraints))

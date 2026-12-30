@@ -112,3 +112,40 @@ asn1p_oid_compare(const asn1p_oid_t *a, const asn1p_oid_t *b) {
 }
 
 
+
+/*
+ * The names which may stand alone in an OBJECT IDENTIFIER value (X.680 32.7,
+ * 32.8), each under the arcs where it is registered: Rec. ITU-T X.660 |
+ * ISO/IEC 9834-1, Annex A.  Below { itu-t recommendation } the letters a to z
+ * are the numbers 1 to 26.
+ */
+long
+asn1p_oid_registered_arc(size_t count, unsigned long long first,
+		unsigned long long second, const char *name, size_t len) {
+	static const struct {
+		unsigned char count, first;
+		unsigned char number;
+		const char *name;
+	} arcs[] = {
+		{ 0, 0, 0, "itu-t" }, { 0, 0, 0, "ccitt" }, { 0, 0, 1, "iso" },
+		{ 0, 0, 2, "joint-iso-itu-t" }, { 0, 0, 2, "joint-iso-ccitt" },
+		{ 1, 0, 0, "recommendation" }, { 1, 0, 1, "question" },
+		{ 1, 0, 2, "administration" }, { 1, 0, 3, "network-operator" },
+		{ 1, 0, 4, "identified-organization" },
+		{ 1, 1, 0, "standard" }, { 1, 1, 1, "registration-authority" },
+		{ 1, 1, 2, "member-body" }, { 1, 1, 3, "identified-organization" },
+	};
+	size_t i;
+
+	if(count == 2 && first == 0 && second == 0)
+		return len == 1 && *name >= 'a' && *name <= 'z'
+			? *name - 'a' + 1 : -1;
+	for(i = 0; i < sizeof(arcs) / sizeof(arcs[0]); i++) {
+		if(arcs[i].count == count
+		   && (!count || arcs[i].first == first)
+		   && strlen(arcs[i].name) == len
+		   && !memcmp(arcs[i].name, name, len))
+			return arcs[i].number;
+	}
+	return -1;
+}

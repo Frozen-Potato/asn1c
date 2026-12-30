@@ -24,7 +24,7 @@ BEGIN
 	constraint A ::= 4
 
 	E ::= ENUMERATED { p, q }
-	one E ::= 1
+	one E ::= q
 
 	S ::= SEQUENCE { a V, b A, c E }
 

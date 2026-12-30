@@ -153,8 +153,10 @@ BIT_STRING_encode_jer(const asn_TYPE_descriptor_t *td,
     const asn_jer_constraints_t *cts = constraints;
     int minified = (flags & JER_F_MINIFIED) != 0;
     ssize_t fixed_bits = -1;
-    size_t bit_count, i, n = 0;
+    size_t bit_count, octets, i, n = 0;
     char scratch[64];
+    BIT_STRING_t tmp;
+    uint8_t *to_free = 0;    /* stays 0: nothing is added to a value here */
 
     if(!cts && td) cts = td->encoding_constraints.jer_constraints;
     if(cts) fixed_bits = cts->size;
@@ -167,10 +169,21 @@ BIT_STRING_encode_jer(const asn_TYPE_descriptor_t *td,
        || (st->size == 0 && st->bits_unused != 0))
         ASN__ENCODE_FAILED;
     bit_count = st->size * 8 - (size_t)st->bits_unused;
+    octets = st->size;
     if(fixed_bits >= 0
        && ((size_t)fixed_bits != bit_count
-           || st->size != ((size_t)fixed_bits + 7) / 8))
-        ASN__ENCODE_FAILED;
+           || st->size != ((size_t)fixed_bits + 7) / 8)) {
+        /* X.680 22.7: with a NamedBitList 0 bits are removed or added to
+         * have the size */
+        if(!td || !td->specifics
+           || !((const asn_OCTET_STRING_specifics_t *)td->specifics)
+                   ->has_named_bits)
+            ASN__ENCODE_FAILED;
+        st = BIT_STRING__named_value(td, NULL, st, &tmp, &to_free, 0);
+        if(!st || st->size * 8 - (size_t)st->bits_unused > (size_t)fixed_bits)
+            ASN__ENCODE_FAILED;
+        octets = ((size_t)fixed_bits + 7) / 8;
+    }
 
     if(fixed_bits < 0) {
         ASN__CALLBACK("{", 1);
@@ -179,8 +192,8 @@ BIT_STRING_encode_jer(const asn_TYPE_descriptor_t *td,
                       minified ? 8 : 9);
     }
     ASN__CALLBACK("\"", 1);
-    for(i = 0; i < st->size; i++) {
-        unsigned int b = st->buf[i];
+    for(i = 0; i < octets; i++) {
+        unsigned int b = i < st->size ? st->buf[i] : 0;
         if(i + 1 == st->size)
             b &= 0xffu << st->bits_unused; /* Zero the padding bits */
         if(n + 2 > sizeof(scratch)) {

@@ -37,6 +37,16 @@ typedef asn_random_fill_result_t(asn_random_fill_f)(
     size_t max_length);
 
 /*
+ * Make *sptr one of the single values which `listing` gives when it is called
+ * with asn_value_fill_request. Returns 1 if it did.
+ */
+int asn_random_fill_listed(const struct asn_TYPE_descriptor_s *td, void *sptr,
+    int (*listing)(const struct asn_TYPE_descriptor_s *, const void *,
+        void (*)(void *, const struct asn_TYPE_descriptor_s *, const void *,
+            const char *, ...),
+        void *));
+
+/*
  * The random fill of a member (or element, or alternative) of a constructed
  * type. It is td->op->random_fill(), except that a value with a simple table
  * constraint (an identifier of a component relation, X.682 10.6, 10.7), which

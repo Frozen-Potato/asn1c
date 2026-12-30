@@ -1,0 +1,43 @@
+-- OK: Everything is fine
+
+Module2655
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2655 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A union of single values and sizes of a BIT STRING has the values of
+-- at least one of them (X.680 50.2 b, 51.2, 51.5).  With a NamedBitList
+-- trailing 0 bits may be added or removed (X.680 22.7).
+
+n INTEGER ::= 2
+N ::= BIT STRING {x(0), y(9)}
+B ::= BIT STRING ('101'B)
+T1 ::= BIT STRING ('101'B | SIZE(6..9))
+T2 ::= BIT STRING (SIZE(6..9) | '101'B)
+T3 ::= BIT STRING (('101'B | SIZE(6..9)) EXCEPT '1010101'B)
+T4 ::= BIT STRING (B | SIZE(n))
+T5 ::= BIT STRING (SIZE(6..9) | (SIZE(3) EXCEPT '111'B))
+T6 ::= BIT STRING (ALL EXCEPT ('101'B | SIZE(6..9)))
+T7 ::= BIT STRING (('1'B | SIZE(2..4)) ^ ('0'B | SIZE(3..5)))
+T8 ::= N ('1'B | SIZE(n..3))
+T9 ::= N ({x} | SIZE(3))
+T10 ::= N (('1'B ^ SIZE(4)) | '11111'B)
+T11 ::= N ('11'B | SIZE(0))
+-- extensible: nothing is refused
+T12 ::= BIT STRING ('101'B | SIZE(6..9), ...)
+P{INTEGER:k} ::= BIT STRING ('1'B | SIZE(k))
+T13 ::= P{3}
+T14 ::= SEQUENCE {
+	a BIT STRING ('101'B | SIZE(6..9)),
+	b SEQUENCE OF BIT STRING ('101'B | SIZE(6..9)),
+	c CHOICE { d N ('1'B | SIZE(3)) } }
+-- random filling: sizes only (the sizes 2 and 3 are left), and listed
+-- values where the size of the other part is taken away
+T15 ::= BIT STRING (((SIZE(5..MAX)) | SIZE(2))
+	EXCEPT (SIZE(5..MAX) EXCEPT SIZE(3)))
+T16 ::= N (((SIZE(5..MAX)) | SIZE(2)) EXCEPT (SIZE(5..MAX) EXCEPT SIZE(3)))
+T17 ::= BIT STRING ((('1'B | SIZE(4)) | ('111'B EXCEPT SIZE(1)))
+	EXCEPT ((SIZE(4..MAX) | SIZE(2)) EXCEPT '010'B))
+
+END

@@ -2120,6 +2120,65 @@ _cv_text_time_canon(int kind, const char *p, const char *e) {
     return out;
 }
 
+/*
+ * Set while a value is compared with those of an object set: a text is then
+ * given only where two different texts are two values.
+ */
+static arg_t *cv_strict;
+
+static char *cv_oid(const char *p, int relative);
+
+/*
+ * A cstring as it is written; NULL for the other notations of a string and
+ * where it has a line break (X.680 12.14.1).
+ */
+static char *
+cv_cstring(const char *p, const char *e) {
+    while(p < e && isspace((unsigned char)*p)) p++;
+    while(e > p && isspace((unsigned char)e[-1])) e--;
+    if(e - p < 2 || *p != '"' || e[-1] != '"' || memchr(p, '\n', e - p))
+        return NULL;
+    return strndup(p, e - p);
+}
+
+/*
+ * The octets of an hstring or a bstring as hexadecimal digits, the last
+ * octet filled with 0 bits (X.680 23.3); NULL for another notation.
+ */
+static char *
+cv_octets(const char *p, const char *e) {
+    char *r, *o;
+    int bits, digits = 0, byte = 0;
+    while(p < e && isspace((unsigned char)*p)) p++;
+    while(e > p && isspace((unsigned char)e[-1])) e--;
+    if(e - p < 3 || *p != '\'' || e[-2] != '\''
+       || (e[-1] != 'H' && e[-1] != 'B'))
+        return NULL;
+    bits = e[-1] == 'H' ? 4 : 1;
+    r = o = malloc((size_t)(e - p) + 3);
+    if(!r) return NULL;
+    for(p++; p < e - 2; p++) {
+        int d;
+        if(isspace((unsigned char)*p)) continue;
+        if(*p >= '0' && *p <= '9') d = *p - '0';
+        else if(*p >= 'A' && *p <= 'F') d = *p - 'A' + 10;
+        else d = 16;
+        if(d >= (1 << bits)) {
+            free(r);
+            return NULL;
+        }
+        byte = (byte << bits) | d;
+        digits += bits;
+        if(digits == 8) {
+            o += sprintf(o, "%02X", byte);
+            digits = byte = 0;
+        }
+    }
+    if(digits) o += sprintf(o, "%02X", byte << (8 - digits));
+    *o = '\0';
+    return r;
+}
+
 static char *
 _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
           int depth) {
@@ -2219,7 +2278,20 @@ _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
         snprintf(out, sizeof(out), "%lld", v);
         return strdup(out);
     }
+    case ASN_BASIC_OBJECT_IDENTIFIER:
+    case ASN_BASIC_RELATIVE_OID:
+        if(cv_strict) {
+            char *t = strndup(p, e - p);
+            r = t ? cv_oid(t, term->expr_type == ASN_BASIC_RELATIVE_OID) : NULL;
+            free(t);
+            return r;
+        }
+        /* FALL THROUGH */
     default:
+        if(cv_strict && term->expr_type == ASN_BASIC_OCTET_STRING)
+            return cv_octets(p, e);
+        if(cv_strict && (term->expr_type & ASN_STRING_MASK))
+            return cv_cstring(p, e);
         /* everything else is compared as it is written, without the spaces */
         for(; p < e; p++)
             if(!strchr(_cv_isws, *p) && _asn1f_text_add(&r, &rl, p, 1))
@@ -2303,7 +2375,12 @@ cv_faithful(arg_t *arg, asn1p_expr_t *te, int depth) {
                 return 0;
         }
         return 1;
+    case ASN_BASIC_OBJECT_IDENTIFIER:
+    case ASN_BASIC_RELATIVE_OID:
+    case ASN_BASIC_OCTET_STRING:
+        return cv_strict != NULL;
     default:
+        if(cv_strict && (term->expr_type & ASN_STRING_MASK)) return 1;
         return asn1f_time_kind(term->expr_type) >= 0;
     }
 }
@@ -2313,9 +2390,11 @@ cv_faithful(arg_t *arg, asn1p_expr_t *te, int depth) {
  * (X.680 32.3: a name alone needs the OID tree or a value reference).
  */
 static char *
-cv_oid(const char *p) {
+cv_oid(const char *p, int relative) {
     char *r = NULL;
     size_t rl = 0;
+    size_t arcs = 0;
+    unsigned long long head[2] = { 0, 0 };    /* the first two arcs */
     _asn1f_text_add(&r, &rl, "", 0);
     while(isspace((unsigned char)*p)) p++;
     if(*p++ != '{') goto unknown;
@@ -2325,9 +2404,23 @@ cv_oid(const char *p) {
         while(isspace((unsigned char)*p)) p++;
         if(*p == '}') return r;
         if(islower((unsigned char)*p)) {
+            const char *name = p;
+            size_t name_len;
             while(isalnum((unsigned char)*p) || *p == '-') p++;
+            name_len = (size_t)(p - name);
             while(isspace((unsigned char)*p)) p++;
-            if(*p++ != '(') goto unknown;
+            if(*p != '(') {    /* registered alone (X.680 32.7, 32.8) */
+                char out[24];
+                long n = !relative && arcs <= 2 ? asn1p_oid_registered_arc(arcs,
+                             head[0], head[1], name, name_len) : -1;
+                if(n < 0) goto unknown;
+                if(arcs < 2) head[arcs] = (unsigned long long)n;
+                arcs++;
+                snprintf(out, sizeof(out), "%ld ", n);
+                if(_asn1f_text_add(&r, &rl, out, strlen(out))) goto unknown;
+                continue;
+            }
+            p++;
             paren = 1;
             while(isspace((unsigned char)*p)) p++;
         }
@@ -2336,6 +2429,8 @@ cv_oid(const char *p) {
         if(p == num || _asn1f_text_add(&r, &rl, num, p - num)
            || _asn1f_text_add(&r, &rl, " ", 1))
             goto unknown;
+        if(arcs < 2) head[arcs] = strtoull(num, NULL, 10);
+        arcs++;
         while(isspace((unsigned char)*p)) p++;
         if(paren && *p++ != ')') goto unknown;
     }
@@ -2359,7 +2454,23 @@ cv_of_value(arg_t *arg, asn1p_expr_t *type, asn1p_expr_type_e kind,
             snprintf(num, sizeof(num), "%.17g", v->value.v_double);
         else if(v->type == ATV_INTEGER)
             snprintf(num, sizeof(num), "%.17g", (double)v->value.v_integer);
-        else
+        else if(v->type == ATV_UNPARSED) {
+            /* { mantissa, base, exponent } which a double holds exactly */
+            double d = 0.0;
+            char *text10 = NULL, *b2m = NULL, *b2e = NULL;
+            int exact = asn1f_real_mantissa_value(v, &d, &text10, &b2m,
+                                                  &b2e) == 1
+                        && !text10
+                        /* base 2: a mantissa and a value which fit */
+                        && (!b2m || (strlen(b2m) <= 15 && d > -1e300
+                                     && d < 1e300
+                                     && (d > 1e-300 || d < -1e-300)));
+            free(text10);
+            free(b2m);
+            free(b2e);
+            if(!exact) return NULL;
+            snprintf(num, sizeof(num), "%.17g", d);
+        } else
             return NULL;
         return strdup(num);
     }
@@ -2367,7 +2478,7 @@ cv_of_value(arg_t *arg, asn1p_expr_t *type, asn1p_expr_type_e kind,
     if(text)
         c = (kind == ASN_BASIC_OBJECT_IDENTIFIER
              || kind == ASN_BASIC_RELATIVE_OID)
-                ? cv_oid(text)
+                ? cv_oid(text, kind == ASN_BASIC_RELATIVE_OID)
                 : _cv_canon(arg, type, text, text + strlen(text), 0);
     free(text);
     return c;
@@ -2401,14 +2512,18 @@ asn1f_value_is_none_of(arg_t *arg, asn1p_expr_t *type, const asn1p_value_t *v,
     int none;
 
     if(!term) return 0;
+    cv_strict = arg;
     if(term->expr_type != ASN_BASIC_REAL
        && term->expr_type != ASN_BASIC_OBJECT_IDENTIFIER
        && term->expr_type != ASN_BASIC_RELATIVE_OID
-       && !cv_faithful(arg, type, 0))
+       && !cv_faithful(arg, type, 0)) {
+        cv_strict = NULL;
         return 0;
+    }
     c = cv_of_value(arg, type, term->expr_type, v);
     none = c && !cv_among(arg, type, values, c, term->expr_type);
     free(c);
+    cv_strict = NULL;
     return none;
 }
 

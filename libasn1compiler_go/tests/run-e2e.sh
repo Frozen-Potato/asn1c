@@ -2191,6 +2191,31 @@ run_flat_names() {
     ) || { echo "run-e2e: 797-flat-names: go test failed" >&2; return 1; }
 }
 
+# Row 582: WITH COMPONENTS on EXTERNAL (read through a view of the value) and
+# EMBEDDED PDV is checked.
+run_associated_inner() {
+    echo "== run-e2e: 2657-associated-inner =="
+    work="$tmp/associatedinner"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER \
+            -pdu=all -D "$work/c" -Fgo="$work/go" 2657-associated-inner.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2657-associated-inner: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2657_associated_inner_test.go" "$work/go/module2657/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan ./...
+        fi
+    ) || { echo "run-e2e: 2657-associated-inner: go test failed" >&2; return 1; }
+}
+
 # Row 967: a defined type over a value set field with a table constraint.
 run_table_value_set() {
     echo "== run-e2e: 2620-table-value-set-type =="
@@ -2398,6 +2423,7 @@ run_xsize
 run_dopen
 run_no_compound
 run_flat_names
+run_associated_inner
 run_table_value_set
 run_constraints2570
 run_valuesets2590

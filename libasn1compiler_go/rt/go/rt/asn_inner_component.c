@@ -3,6 +3,7 @@
  */
 #include <asn_internal.h>
 #include <asn_inner_component.h>
+#include <asn_random_fill.h>
 #include <constr_SEQUENCE.h>
 #include <constr_CHOICE.h>
 #include <asn_SEQUENCE_OF.h>
@@ -81,6 +82,30 @@ asn_inner_default(const asn_TYPE_member_t *elm, void **valp) {
 void
 asn_inner_default_free(const asn_TYPE_member_t *elm, void *val) {
 	if(elm && val) ASN_STRUCT_FREE(*elm->type, val);
+}
+
+void
+asn_inner_fill(const asn_TYPE_descriptor_t *td, const void *ptr,
+	       asn_constr_check_f *check, int sized) {
+	size_t i;
+
+	if(!ptr || !check(td, ptr, 0, 0)) return;
+	/* the value is the caller's own, being filled */
+	(void)check(td, ptr, asn_inner_fill_request, 0);
+	if(!check(td, ptr, 0, 0)) return;
+	if(asn_random_fill_listed(td, (void *)(uintptr_t)ptr, check)
+	   || !sized || td->elements_count)
+		return;
+	/*
+	 * A string is drawn alone, with short lengths first: a SIZE of the
+	 * inner constraint seldom holds for all elements of a list at once.
+	 */
+	for(i = 1; i <= 8 && check(td, ptr, 0, 0); i++) {
+		void *st = (void *)(uintptr_t)ptr;
+
+		ASN_STRUCT_RESET(*td, st);
+		(void)asn_random_fill(td, &st, i);
+	}
 }
 
 size_t

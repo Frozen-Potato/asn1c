@@ -3116,6 +3116,8 @@ static char value_fault_path[200];
 static char value_fault_msg[300];
 /* Set while a DEFAULT is judged: the names of its components and a time component are left to the generator */
 static int value_fault_constraints_only;
+/* The value is the DEFAULT of a member of a type */
+static int value_fault_in_member_default;
 /* Set for an instance of a parameterized value assignment: its type is a parameter */
 static int value_fault_no_names;
 static void
@@ -3131,6 +3133,28 @@ static int constr_val_satisfies_ct(arg_t *arg, asn1p_expr_t *gov_top,
 				   const asn1p_value_t *v,
 				   asn1p_module_t *vs_mod, int lineno);
 static asn1p_value_t *tuple_as_list(const asn1p_value_t *v);
+static void _quiet_log(int severity, const char *fmt, ...);
+
+/* The value which a value reference stands for; v itself where not found */
+static const asn1p_value_t *
+referenced_value(arg_t *arg, asn1p_module_t *mod, const asn1p_value_t *v) {
+	const asn1p_value_t *t = v;
+	int hops;
+	for(hops = 0; t && t->type == ATV_REFERENCED && hops < 8; hops++) {
+		arg_t quiet = *arg;
+		asn1p_expr_t *sym;
+		int saved = errno;
+		if(t->pspecs) break;
+		quiet.eh = _quiet_log;
+		quiet.mod = mod ? mod : arg->mod;
+		sym = asn1f_lookup_symbol(&quiet, NULL, t->value.reference);
+		errno = saved;
+		if(!sym || sym->meta_type != AMT_VALUE || sym->lhs_params) break;
+		t = sym->value;
+		mod = sym->module;
+	}
+	return t && t->type != ATV_REFERENCED ? t : v;
+}
 
 static int
 asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
@@ -3244,13 +3268,16 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			bad = etype == ASN_BASIC_BOOLEAN || etype == ASN_BASIC_NULL;
 			if(etype == ASN_BASIC_ENUMERATED) {
 				/*
-				 * The parser turned the enumerator name into its
-				 * number: some enumerator must have that number.
+				 * An enumerator name became its number and was
+				 * kept with it; a number written here is no
+				 * value (X.680 20.8).  Some enumerator of this
+				 * type must have the number.
 				 */
 				asn1p_expr_t *m;
 				bad = 1;
 				TQ_FOR(m, &(top_parent->members), next) {
-					if(m->expr_type == A1TC_UNIVERVAL && m->value
+					if(dv->enum_name
+					   && m->expr_type == A1TC_UNIVERVAL && m->value
 					   && m->value->type == ATV_INTEGER
 					   && m->value->value.v_integer
 						== dv->value.v_integer)
@@ -3286,6 +3313,10 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			}
 			return -1;
 		}
+		if(bad && !is_val && etype == ASN_BASIC_ENUMERATED
+		   && dv->type == ATV_INTEGER && !dv->enum_name
+		   && (expr->_mark & TM_BROKEN))
+			return -1;
 		if(bad) {
 			if(param_of) {
 				FATAL("The actual parameter %s for \"%s\" of \"%s\" at line %d "
@@ -3711,6 +3742,8 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		value_fault_path[0] = '\0';
 		value_fault_msg[0] = '\0';
 		value_fault_constraints_only = !is_val;
+		value_fault_in_member_default = !is_val && expr->parent_expr
+			&& is_structured_value(expr->parent_expr->expr_type);
 		{
 			const asn1p_expr_t *top = expr;
 			while(top->parent_expr) top = top->parent_expr;
@@ -3721,6 +3754,7 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 				expr->_lineno);
 		value_fault_constraints_only = 0;
 		value_fault_no_names = 0;
+		value_fault_in_member_default = 0;
 		if(cres) {
 			bad = 1;
 			comps_wrong = value_fault_msg[0] != '\0';
@@ -3752,6 +3786,15 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			if(list) asn1p_value_free(list);
 		}
 	}
+	/* the single values of OBJECT IDENTIFIER and RELATIVE-OID: a value
+	 * which is certainly none of them (X.680 51.2) */
+	if(!bad && (etype == ASN_BASIC_OBJECT_IDENTIFIER
+		    || etype == ASN_BASIC_RELATIVE_OID)
+	   && expr->combined_constraints && !value_has_dummy_name(expr, dv)
+	   && asn1f_value_is_none_of(arg, expr,
+				     referenced_value(arg, expr->module, dv),
+				     expr->combined_constraints))
+		bad = 1;
 	if(bad && comps_wrong && !param_of) {
 		FATAL("The %s %s of \"%s\" at line %d%s is not a value of its type: "
 			"%s%s%s",
@@ -4014,6 +4057,43 @@ check_value_in_table(arg_t *arg, const asn1p_value_t *v, int is_val) {
 	return 0;
 }
 
+/*
+ * A number written in the DEFAULT of a value set field of an ENUMERATED type
+ * (X.680 20.8).  The set is kept as text until an object needs it.
+ */
+static int
+check_default_set_numbers(arg_t *arg) {
+	const asn1p_value_t *dv = arg->expr->marker.default_value;
+	asn1p_expr_t *ft = TQ_FIRST(&(arg->expr->members));
+	asn1p_expr_t *term;
+	asn1p_module_t *mod;
+	asn1p_t *asn;
+	char *text;
+	size_t size;
+	int n, ret = 0;
+
+	if(!ft || !dv || dv->type != ATV_UNPARSED) return 0;
+	term = WITH_MODULE(ft->module ? ft->module : arg->mod,
+			   asn1f_find_terminal_type(arg, ft));
+	if(!term || term->expr_type != ASN_BASIC_ENUMERATED) return 0;
+	size = dv->value.string.size + 64;
+	text = malloc(size);
+	if(!text) return -1;
+	n = snprintf(text, size, "M DEFINITIONS ::= BEGIN V INTEGER ::= %.*s END\n",
+		     (int)dv->value.string.size,
+		     (const char *)dv->value.string.buf);
+	asn = asn1p_parse_buffer(text, n, arg->expr->module->source_file_name,
+				 arg->expr->_lineno, A1P_NOFLAGS);
+	free(text);
+	if(!asn) return 0;
+	mod = TQ_FIRST(&(asn->modules));
+	if(mod && TQ_FIRST(&(mod->members)))
+		ret = asn1f_check_enumerator_numbers(
+			arg, TQ_FIRST(&(mod->members))->constraints);
+	asn1p_delete(asn);
+	return ret;
+}
+
 int
 asn1f_check_default_in_subtype(arg_t *arg) {
 	int ret = 0;
@@ -4034,6 +4114,11 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 			if(ret) return ret;
 		}
 	}
+	/* the DEFAULT of a value set field which no object needs */
+	if(arg->expr->meta_type == AMT_OBJECTFIELD
+	   && arg->expr->expr_type == A1TC_CLASSFIELD_FTVSFS
+	   && check_default_set_numbers(arg))
+		return -1;
 	if(arg->expr->ioc_table && arg->expr->meta_type != AMT_OBJECTCLASS) {
 		size_t r, c;
 		for(r = 0; r < arg->expr->ioc_table->rows; r++) {
@@ -6148,6 +6233,76 @@ member_string_outside_alphabet(arg_t *arg, asn1p_expr_type_e etype,
  * component and, when the component is structured, so do its components
  * (X.680 25.12, 51.2, 51.8).
  */
+/*
+ * The name written for an ENUMERATED component is no identifier of the type
+ * and means an INTEGER value, which is no value of it (X.680 20.8).  A name
+ * which is not found is left alone.
+ */
+static int
+names_integer_value(arg_t *arg, const asn1p_expr_t *type,
+		    const asn1p_value_t *parsed, const char *raw, size_t rlen,
+		    asn1p_module_t *vs_mod, int lineno) {
+	asn1p_ref_t *ref;
+	const asn1p_ref_t *given = NULL;
+	asn1p_expr_t *value = NULL, *term, *m;
+	int result = 0;
+
+	if(!vs_mod) vs_mod = arg->mod;
+	if(parsed && parsed->type == ATV_REFERENCED) {
+		given = parsed->value.reference;
+		if(given->comp_count > 2) return 0;
+		ref = asn1p_ref_clone((asn1p_ref_t *)(uintptr_t)given);
+	} else {
+		/* "name" or "Module.name" */
+		const char *p, *end, *dot;
+		char buf[256];
+		if(!raw) return 0;
+		p = skip_value_space(raw, raw + rlen);
+		end = raw + rlen;
+		while(end > p && isspace((unsigned char)end[-1])) end--;
+		if(end - p <= 0 || (size_t)(end - p) >= sizeof(buf)
+		   || !isalpha((unsigned char)*p))
+			return 0;
+		memcpy(buf, p, (size_t)(end - p));
+		buf[end - p] = '\0';
+		if(buf[strspn(buf, "abcdefghijklmnopqrstuvwxyz"
+				  "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.")])
+			return 0;
+		dot = strchr(buf, '.');
+		if(dot) buf[dot - buf] = '\0';
+		ref = asn1p_ref_new(lineno, vs_mod);
+		if(!ref || asn1p_ref_add_component(ref, buf, RLT_UNKNOWN)
+		   || (dot && asn1p_ref_add_component(ref, buf + (dot - buf) + 1,
+						      RLT_UNKNOWN))) {
+			asn1p_ref_free(ref);
+			return 0;
+		}
+	}
+	if(!ref) return 0;
+	if(ref->comp_count == 1) {
+		TQ_FOR(m, &(type->members), next) {
+			if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+			   && !strcmp(m->Identifier, ref->components[0].name)) {
+				asn1p_ref_free(ref);
+				return 0;
+			}
+		}
+	}
+	{
+		arg_t quiet = *arg;
+		quiet.eh = _quiet_log;
+		value = WITH_MODULE(vs_mod,
+			asn1f_lookup_symbol(&quiet, NULL, ref));
+		if(value && value->meta_type == AMT_VALUE) {
+			term = WITH_MODULE(value->module ? value->module : vs_mod,
+				asn1f_find_terminal_type(&quiet, value));
+			result = term && term->expr_type == ASN_BASIC_INTEGER;
+		}
+	}
+	asn1p_ref_free(ref);
+	return result;
+}
+
 static int
 check_member_value(arg_t *arg, asn1p_expr_t *m, const asn1p_constraint_t *m_ct,
 		   const asn1p_value_t *parsed, const char *raw, size_t rlen,
@@ -6177,6 +6332,30 @@ check_member_value(arg_t *arg, asn1p_expr_t *m, const asn1p_constraint_t *m_ct,
 		sh = value_text_shape(raw, rlen, &body);
 	}
 	if(value_shape_not_of_type(cterm->expr_type, sh)) return 1;
+	/* X.680 20.8: a number is no value of an ENUMERATED component */
+	if(cterm->expr_type == ASN_BASIC_ENUMERATED && sh == VS_NUMBER
+	   && !value_fault_in_member_default	/* asn1c -S says it */
+	   && !(parsed && parsed->type == ATV_INTEGER && parsed->enum_name)) {
+		if(!value_fault_msg[0])
+			snprintf(value_fault_msg, sizeof(value_fault_msg),
+				"a number is written for %s, which is not a "
+				"value of its ENUMERATED type: an enumerator "
+				"name (X.680 20.8)",
+				m->Identifier ? m->Identifier : "a list element");
+		return 1;
+	}
+	if(cterm->expr_type == ASN_BASIC_ENUMERATED
+	   && !value_fault_in_member_default
+	   && names_integer_value(arg, cterm, parsed, raw, rlen, vs_mod,
+				  lineno)) {
+		if(!value_fault_msg[0])
+			snprintf(value_fault_msg, sizeof(value_fault_msg),
+				"an INTEGER value is written for %s, which is "
+				"not a value of its ENUMERATED type: an "
+				"enumerator name (X.680 20.8)",
+				m->Identifier ? m->Identifier : "a list element");
+		return 1;
+	}
 	if((cterm->expr_type & ASN_STRING_MASK)
 	   && member_string_outside_alphabet(arg, cterm->expr_type, parsed,
 					     raw, rlen, sh, lineno))

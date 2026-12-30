@@ -2367,7 +2367,9 @@ expand_constraint_instances(arg_t *arg, asn1p_constraint_t *ct, int depth) {
 	return ret;
 }
 
-static int literalize_actual(arg_t *arg, asn1p_expr_t *ap);
+static int literalize_actual(arg_t *arg, asn1p_expr_t *ap,
+                             const asn1p_expr_t *tmpl, int k,
+                             const asn1p_expr_t *pspecs);
 static const asn1p_value_t *g_root_value;
 static asn1p_expr_t *g_root_type;
 static asn1p_expr_t *find_param_template(arg_t *arg, const char *name);
@@ -2494,7 +2496,7 @@ expand_pspecs_instances_of(arg_t *arg, asn1p_expr_t *pspecs, int depth,
 		}
 		if(expand_constraint_instances(arg, ap->constraints, depth))
 			ret = -1;
-		if(literalize_actual(arg, ap))
+		if(literalize_actual(arg, ap, tmpl, k, pspecs))
 			ret = -1;
 		k++;
 	}
@@ -3449,8 +3451,80 @@ fail:
  * than the one the value is put into is replaced by the value it has where
  * it is written (X.683 9.2).
  */
+
+/* The enumerator of that name of the type (X.680 20.8), or NULL */
+static const asn1p_expr_t *
+enumerator_of(const asn1p_expr_t *type, const char *name) {
+	const asn1p_expr_t *m;
+	TQ_FOR(m, &(type->members), next) {
+		if(m->expr_type == A1TC_UNIVERVAL && m->Identifier && m->value
+		   && m->value->type == ATV_INTEGER
+		   && !strcmp(m->Identifier, name))
+			return m;
+	}
+	return NULL;
+}
+
+/* Each enumerator of a is one of b, with the same number */
 static int
-literalize_actual(arg_t *arg, asn1p_expr_t *ap) {
+same_enumerators(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+	const asn1p_expr_t *m;
+	TQ_FOR(m, &(a->members), next) {
+		const asn1p_expr_t *n;
+		if(m->expr_type != A1TC_UNIVERVAL || !m->value
+		   || m->value->type != ATV_INTEGER)
+			continue;
+		n = enumerator_of(b, m->Identifier);
+		if(!n || n->value->value.v_integer != m->value->value.v_integer)
+			return 0;
+	}
+	return 1;
+}
+
+/*
+ * The enumerator which the value reference of that name of the module stands
+ * for, as a value which keeps its identifier; NULL when the value is not one
+ * of the enumerated type, which the check of the governor then refuses.
+ */
+static asn1p_value_t *
+enumerator_value(arg_t *arg, const asn1p_expr_t *type, asn1p_module_t *mod,
+                 const char *name) {
+	int hops;
+	for(hops = 0; hops < 30; hops++) {
+		asn1p_expr_t *ex = lookup_value_in_scope(arg, mod, name);
+		const asn1p_expr_t *t, *m;
+		int saved = errno;
+		if(!ex || ex->meta_type != AMT_VALUE || ex->lhs_params
+		   || ex->expr_type == A1TC_UNIVERVAL || !ex->value)
+			break;
+		t = WITH_MODULE(ex->module, asn1f_find_terminal_type(arg, ex));
+		errno = saved;
+		if(!t || t->expr_type != ASN_BASIC_ENUMERATED) break;
+		/* of this type: the same identifiers with the same numbers */
+		if(!same_enumerators(type, t) || !same_enumerators(t, type))
+			break;
+		if(ex->value->type == ATV_INTEGER && ex->value->enum_name)
+			return asn1p_value_clone(ex->value);
+		if(ex->value->type != ATV_REFERENCED || ex->value->pspecs
+		   || ex->value->value.reference->comp_count != 1)
+			break;
+		mod = ex->module;
+		name = ex->value->value.reference->components[0].name;
+		m = enumerator_of(type, name);
+		if(m) {
+			asn1p_value_t *v =
+				asn1p_value_fromint(m->value->value.v_integer);
+			if(v) v->enum_name = strdup(name);
+			return v;
+		}
+	}
+	return NULL;
+}
+
+static int
+literalize_actual(arg_t *arg, asn1p_expr_t *ap, const asn1p_expr_t *tmpl,
+                  int k, const asn1p_expr_t *pspecs) {
+	const asn1p_expr_t *gov;
 	struct lt_ctx c;
 	const asn1p_ref_t *r;
 	asn1p_value_t *nv = NULL;
@@ -3462,6 +3536,19 @@ literalize_actual(arg_t *arg, asn1p_expr_t *ap) {
 	if(r->comp_count != 1 || !r->module
 	   || (r->module == arg->mod && arg->mod == g_dest_mod))
 		return 0;
+	gov = param_governor_type(arg, tmpl, k, pspecs);
+	/* an identifier of the governor is what the name means, also where a
+	 * value of that name exists (X.680 20.11): it needs no module */
+	if(gov && gov->expr_type == ASN_BASIC_ENUMERATED) {
+		if(enumerator_of(gov, r->components[0].name)) return 0;
+		nv = enumerator_value(arg, gov, r->module,
+		                      r->components[0].name);
+		if(nv) {
+			asn1p_value_free(ap->value);
+			ap->value = nv;
+			return 0;
+		}
+	}
 	memset(&c, 0, sizeof(c));
 	c.arg = arg;
 	c.scope = r->module;
@@ -3469,6 +3556,11 @@ literalize_actual(arg_t *arg, asn1p_expr_t *ap) {
 	                   strlen(r->components[0].name), NULL, NULL, NULL, &nv);
 	if(rc < 0) return -1;
 	if(rc == 1 && nv) {
+		/* a value of another type is no identifier of this one */
+		if(gov && gov->expr_type == ASN_BASIC_ENUMERATED) {
+			free(nv->enum_name);
+			nv->enum_name = NULL;
+		}
 		asn1p_value_free(ap->value);
 		ap->value = nv;
 	}

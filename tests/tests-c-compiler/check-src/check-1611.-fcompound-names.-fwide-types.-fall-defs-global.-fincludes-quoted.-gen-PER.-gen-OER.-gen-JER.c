@@ -332,8 +332,11 @@ check_positions(void) {
 	round_trip(&asn_DEF_Clash, st, 0);
 	ASN_STRUCT_FREE(asn_DEF_Clash, st);
 
-	/* WITH COMPONENTS is of the associated type: not applied */
+	/* WITH COMPONENTS is of the associated type (X.680 51.8) */
 	e = make(1, 1, OCTETS, DER);
+	assert(asn_check_constraints(&asn_DEF_Restricted, e, 0, 0) == -1);
+	ASN_STRUCT_FREE(asn_DEF_Restricted, e);
+	e = make(1, 0, OCTETS, DER);
 	round_trip(&asn_DEF_Restricted, e, 0);
 	ASN_STRUCT_FREE(asn_DEF_Restricted, e);
 }

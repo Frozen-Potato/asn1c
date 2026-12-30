@@ -107,6 +107,7 @@ libasn1cskeletons_la_SOURCES =                  \
     asn_codecs_prim_jer.c                       \
     asn_internal.h asn_internal.c               \
     asn_inner_component.c asn_inner_component.h \
+    EXTERNAL_associated.c EXTERNAL_associated.h \
     asn_bit_data.c asn_bit_data.h               \
     asn_random_fill.c asn_random_fill.h         \
     ber_decoder.c ber_decoder.h                 \

@@ -1,0 +1,23 @@
+
+-- OK: Everything is fine
+
+-- X.680 23.6, 23.8: an OCTET STRING value which is written with fewer than
+-- whole octets is filled with zero bits.
+
+ModuleOctetsPaddedOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2649 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	o OCTET STRING ::= '010'H
+
+	Padded ::= SEQUENCE {
+		hex	OCTET STRING DEFAULT '010'H,
+		bin	OCTET STRING DEFAULT '0101'B,
+		ref	OCTET STRING (SIZE(2)) DEFAULT o,
+		in	SEQUENCE { s OCTET STRING } DEFAULT { s 'ABC'H },
+		list	SEQUENCE OF OCTET STRING DEFAULT { '1'B, 'F'H }
+	}
+
+END

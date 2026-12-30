@@ -1106,6 +1106,51 @@
       constraints finds the row whose value is in all of them
       (X.682 10.6 b, 10.19; KNOWN-ISSUES row 873). Tests: check-2643, 2644.
       No encoding changes in these four.
+    * Fixed: asn1c refuses a number where a value of an ENUMERATED type is
+      needed (values, value sets, constraints, DEFAULTs of class fields,
+      inside of values), the name of an INTEGER value there, and a value
+      range of an ENUMERATED type (X.680 20.8, 51.4.2). No encoding changes
+      (KNOWN-ISSUES row 987). Test: check-2645.
+    * Fixed: asn1c: chains of types which reach each link by two names with
+      different values no longer take exponential time; the check code of such
+      large constraints is shorter. No encoding changes (KNOWN-ISSUES row
+      975). Test: check-2646.
+    * Fixed: asn1c refuses a DEFAULT or value which no object of a closed
+      object set has also for OBJECT IDENTIFIER arcs written as names, for
+      strings, OCTET STRING and OBJECT IDENTIFIER in constructed values and
+      for REAL written as { mantissa, base, exponent } (X.682 10.6,
+      KNOWN-ISSUES row 986). Test: check-2647.
+    * Fixed: asn1c: the names registered for OBJECT IDENTIFIER arcs, such as
+      {iso standard 3}, are accepted in DEFAULTs and tables and checked in
+      constraints; they go before values of the same name (X.680 32.7, 32.8).
+      Encodings of modules which define a value of such a name change
+      (KNOWN-ISSUES row 990). Test: check-2648.
+    * Fixed: asn1c: an OCTET STRING DEFAULT of fewer than whole octets, such
+      as '010'H, is filled with zero bits and generated (X.680 23.6, 23.8).
+      Encodings change: a member equal to it is left out, and an absent one
+      is read as the DEFAULT (KNOWN-ISSUES row 991). Test: check-2649.
+    * Fixed: asn1c: enumerators of an imported ENUMERATED type are accepted as
+      actual parameters (X.683 8.12, KNOWN-ISSUES row 989). Test: check-2650.
+    * Fixed: asn1c refuses a DEFAULT or value of OBJECT IDENTIFIER or
+      RELATIVE-OID which is none of the single values of its type (X.680
+      25.12, 51.2, KNOWN-ISSUES row 992). Test: check-2651.
+    * Fixed: asn1c: a BIT STRING whose constraint is a union of values and
+      sizes, BIT STRING ('101'B | SIZE(6..9)), had no check at all; it is
+      checked now, with the trailing 0 bits of a NamedBitList free (X.680
+      50.2 b, 22.7). Values which passed before are refused. Random filling
+      makes values which pass (KNOWN-ISSUES row 988). Test: check-2655.
+    * Fixed: C: WITH COMPONENTS on EXTERNAL, EMBEDDED PDV and CHARACTER STRING
+      is checked by asn_check_constraints, on the components of the
+      associated type (X.680 36.5, 37.5, 44.5, 51.8), for EXTERNAL_t by X.690
+      8.18. Values which passed before are refused; no encoding changes
+      (KNOWN-ISSUES row 582). Test: check-2656.
+    * Fixed: skeletons: random filling gives a component the listed values
+      which an inner constraint requires of it; it failed for such types
+      (KNOWN-ISSUES row 995). Test: check-2658.
+    * Fixed: asn1c: a SIZE of a BIT STRING with a NamedBitList is satisfied
+      if some number of trailing 0 bits makes the value fit (X.680 22.7);
+      such values were refused. The JER encoder of a fixed size adds or
+      removes the bits (KNOWN-ISSUES row 994). Test: check-2659.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

@@ -759,10 +759,10 @@ BIT_STRING__encode_uper_value(const asn_TYPE_descriptor_t *td,
 
 #endif  /* ASN_DISABLE_PER_SUPPORT */
 
-asn_random_fill_result_t
-BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
-                       const asn_encoding_constraints_t *constraints,
-                       size_t max_length) {
+static asn_random_fill_result_t
+BIT_STRING__draw(const asn_TYPE_descriptor_t *td, void **sptr,
+                 const asn_encoding_constraints_t *constraints,
+                 size_t max_length) {
     const asn_OCTET_STRING_specifics_t *specs =
         td->specifics ? (const asn_OCTET_STRING_specifics_t *)td->specifics
                       : &asn_SPC_BIT_STRING_specs;
@@ -904,4 +904,32 @@ BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
 
     result_ok.length = st->size;
     return result_ok;
+}
+
+/*
+ * A drawn value may be one which the constraint takes away (X.680 50.2),
+ * such as "SIZE(3) EXCEPT '101'B": draw again a few times.
+ */
+asn_random_fill_result_t
+BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
+                       const asn_encoding_constraints_t *constraints,
+                       size_t max_length) {
+    asn_constr_check_f *check = td->encoding_constraints.general_constraints;
+    asn_random_fill_result_t res;
+    int i;
+
+    for(i = 0;; i++) {
+        res = BIT_STRING__draw(td, sptr, constraints, max_length);
+        if(res.code != ARFILL_OK
+           || ((!constraints || !constraints->general_constraints
+                || !constraints->general_constraints(td, *sptr, 0, 0))
+               && (!check || !check(td, *sptr, 0, 0))))
+            return res;
+        if(i == 16) break;
+    }
+    /* No size of the other parts gives a value: take a listed one */
+    (void)asn_random_fill_listed(td, *sptr,
+        constraints && constraints->general_constraints
+            ? constraints->general_constraints : check);
+    return res;
 }

@@ -1939,6 +1939,12 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
             free(rtdir);
             return -1;
         }
+        /* EXTERNAL_associated.h, only for inner constraints of EXTERNAL */
+        if(conv_spec_includes(cspec, "EXTERNAL_associated.h")
+           && conv_copy_skel_header(rtdir, "EXTERNAL_associated.h") < 0) {
+            free(rtdir);
+            return -1;
+        }
         /* the headers of EXTERNAL, EMBEDDED PDV and CHARACTER STRING */
         if(go_builtin_module()
            && (conv_copy_skel_header(rtdir, "EXTERNAL_type.h") < 0

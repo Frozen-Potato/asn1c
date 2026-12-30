@@ -102,6 +102,16 @@ asn1p_expr_t *asn1f_find_ancestor_type_with_PER_constraint_ex(asn1p_t *asn,
 	asn1p_expr_t *expr);
 
 /*
+ * The associated type (X.680 36.5, 37.5, 44.5) whose components the inner
+ * constraints of EXTERNAL, EMBEDDED PDV or CHARACTER STRING name, else NULL.
+ */
+asn1p_expr_t *asn1f_associated_type(asn1p_module_t *mod,
+	asn1p_expr_t *terminal);
+asn1p_constraint_t *asn1f_resolve_associated(asn1p_t *asn,
+	struct asn1_namespace_s *ns, asn1p_expr_t *expr, asn1p_expr_t *assoc,
+	const asn1p_constraint_t *ct);
+
+/*
  * The components of a SEQUENCE, SET or CHOICE as the inner subtyping sees
  * them (X.680 51.8): the members of a [[ ]] group in place of the group.
  * `flags` gets ASN1F_INNER_* (the component may be constrained to be absent:

@@ -41,6 +41,14 @@ int asn_inner_component(const asn_TYPE_descriptor_t *td, const void *sptr,
 int asn_inner_default(const asn_TYPE_member_t *elm, void **valp);
 void asn_inner_default_free(const asn_TYPE_member_t *elm, void *val);
 
+/*
+ * Random filling: where the value *ptr of type td does not pass `check`, give
+ * its parts and then itself the single values which the check lists. With
+ * `sized` (the check has a SIZE) a string is also drawn again alone.
+ */
+void asn_inner_fill(const asn_TYPE_descriptor_t *td, const void *ptr,
+		    asn_constr_check_f *check, int sized);
+
 /* The number of elements of a SEQUENCE OF or SET OF value */
 size_t asn_inner_list_count(const void *sptr);
 

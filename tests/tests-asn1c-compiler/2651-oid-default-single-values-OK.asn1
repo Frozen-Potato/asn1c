@@ -1,0 +1,40 @@
+
+-- OK: Everything is fine
+
+-- DEFAULT values of OBJECT IDENTIFIER and RELATIVE-OID which are one of the
+-- single values of the type, written another way (X.680 25.12, 51.2), and
+-- values of an extensible type.
+
+ModuleOidDefaultSingleValuesOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2651 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	s	OBJECT IDENTIFIER ::= {1 0}
+	n	INTEGER ::= 3
+	v	OBJECT IDENTIFIER ::= {1 0 3}
+	w	OBJECT IDENTIFIER ::= v
+	r	RELATIVE-OID ::= {4 5}
+
+	A ::= OBJECT IDENTIFIER ({iso standard 3} | {itu-t recommendation a 5}
+		| {s 7})
+	E ::= OBJECT IDENTIFIER ({1 0 3}, ...)
+	R ::= RELATIVE-OID (r | {1 2})
+
+	Forms ::= SEQUENCE {
+		names	A DEFAULT {iso standard(0) 3},
+		numbers	A DEFAULT {1 0 3},
+		first	A DEFAULT {s 3},
+		both	A DEFAULT {s n},
+		value	A DEFAULT v,
+		chain	A DEFAULT w,
+		letter	A DEFAULT {0 0 1 5},
+		other	A DEFAULT {1 0 7},
+		ext	E DEFAULT {1 0 4},
+		rel	R DEFAULT {4 5},
+		rname	R DEFAULT {one(1) 2},
+		rvalue	R DEFAULT r
+	}
+
+END

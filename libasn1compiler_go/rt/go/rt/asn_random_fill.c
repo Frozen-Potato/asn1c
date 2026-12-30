@@ -183,6 +183,34 @@ asn__rfill_listed(const asn_TYPE_descriptor_t *td, void **sptr,
     return 1;
 }
 
+int
+asn_random_fill_listed(const asn_TYPE_descriptor_t *td, void *sptr,
+                       asn_constr_check_f *listing) {
+    asn_encoding_constraints_t constr;
+    void *st = sptr;
+
+    memset(&constr, 0, sizeof(constr));
+    constr.general_constraints = listing;
+    return asn__rfill_listed(td, &st, &constr, 0);
+}
+
+/*
+ * A draw which fails its inner constraints: give the components listed
+ * values where they need one. The rest of the value (a table constraint
+ * on an identifier) need not agree with them, so all of it is checked.
+ */
+static int
+asn__rfill_inner_listed(const asn_TYPE_descriptor_t *td, void *sptr,
+                        const asn_encoding_constraints_t *constr,
+                        asn_constr_check_f *inner) {
+    asn_constr_check_f *member = constr ? constr->general_constraints : 0;
+
+    (void)inner(td, sptr, asn_inner_fill_request, 0);
+    return inner(td, sptr, 0, 0) == 0
+           && (!member || member(td, sptr, 0, 0) == 0)
+           && asn_check_constraints(td, sptr, 0, 0) == 0;
+}
+
 /*
  * The state of one random fill, from asn_random_fill() down to the last
  * member. The random_fill operation of a type has no argument for it: it goes
@@ -877,7 +905,8 @@ asn__rfill_draw(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         }
         res = asn__rfill_once(ctx, td, sptr, constr, max_length);
         if(res.code == ARFILL_OK && *sptr) {
-            if(!inner || inner(td, *sptr, 0, 0) == 0) {
+            if(!inner || inner(td, *sptr, 0, 0) == 0
+               || asn__rfill_inner_listed(td, *sptr, constr, inner)) {
                 ctx->spare = spare;
                 ctx->finish = finish;
                 return res;

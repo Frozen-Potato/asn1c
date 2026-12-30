@@ -1,0 +1,27 @@
+-- OK: Everything is fine
+
+Module2659
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2659 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A BIT STRING with a NamedBitList may have trailing 0 bits added or
+-- removed (X.680 22.7): a value satisfies a SIZE if one of the lengths
+-- from that of its last 1 bit on is permitted.
+
+N ::= BIT STRING { a(0), b(1), z(15) }
+T1 ::= N (SIZE(6..9))
+T2 ::= N (SIZE(6))
+T3 ::= N (SIZE(2 | 5..6))
+T4 ::= N (SIZE((1..10) EXCEPT (8..10)))
+T5 ::= N (SIZE(6..MAX))
+T6 ::= N (SIZE(0))
+T7 ::= SEQUENCE { m N (SIZE(4)), n BIT STRING { c(0) } (SIZE(2..3)) OPTIONAL }
+T8 ::= SEQUENCE { m N } (WITH COMPONENTS { m (SIZE(3)) })
+T9 ::= N (SIZE(2..3) ^ SIZE(3..4))
+T10 ::= T1
+-- without a NamedBitList the length is part of the value
+T11 ::= BIT STRING (SIZE(6..9))
+
+END

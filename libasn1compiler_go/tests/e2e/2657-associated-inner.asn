@@ -1,0 +1,12 @@
+-- WITH COMPONENTS on EXTERNAL and EMBEDDED PDV (X.680 37.5, 36.5, 51.8) is
+-- checked by the generated code, so also by Encode and Decode.
+Module2657 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= EXTERNAL (WITH COMPONENTS {..., data-value-descriptor ABSENT,
+	data-value (SIZE(1..2))})
+
+B ::= SEQUENCE {
+	p EMBEDDED PDV (WITH COMPONENTS {..., data-value (SIZE(3))})
+}
+
+END

@@ -890,7 +890,8 @@ asn1f_fix_dereference_defaults_ex(arg_t *arg, const char *param_of,
 		 * name is turned into its number by the dereference below, so
 		 * a number written here is still a literal.
 		 */
-		if(expr->marker.default_value->type == ATV_INTEGER) {
+		if(expr->marker.default_value->type == ATV_INTEGER
+		   && !expr->marker.default_value->enum_name) {
 			asn1p_expr_t *tt = asn1f_find_terminal_type(arg, expr);
 			if(tt && tt->expr_type == ASN_BASIC_ENUMERATED) {
 				if(param_of) {
@@ -908,6 +909,7 @@ asn1f_fix_dereference_defaults_ex(arg_t *arg, const char *param_of,
 						expr->Identifier ? expr->Identifier : "?",
 						expr->_lineno);
 				}
+				expr->_mark |= TM_BROKEN;	/* said */
 				return -1;
 			}
 		}

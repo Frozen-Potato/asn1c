@@ -101,7 +101,7 @@ static int
 asn__value_append(const void *data, size_t size, void *key) {
     asn_value_octets_t *o = key;
 
-    memcpy(o->buf + o->size, data, size);
+    if(size) memcpy(o->buf + o->size, data, size);    /* none: no data */
     o->size += size;
     return 0;
 }
@@ -152,6 +152,15 @@ asn_value_octets_free(asn_value_octets_t *der) {
 /* A marker: it reports nothing */
 void
 asn_value_fill_request(void *key, const asn_TYPE_descriptor_t *td,
+                       const void *sptr, const char *fmt, ...) {
+    (void)key;
+    (void)td;
+    (void)sptr;
+    (void)fmt;
+}
+
+void
+asn_inner_fill_request(void *key, const asn_TYPE_descriptor_t *td,
                        const void *sptr, const char *fmt, ...) {
     (void)key;
     (void)td;

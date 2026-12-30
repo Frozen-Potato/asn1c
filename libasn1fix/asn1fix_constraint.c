@@ -118,12 +118,8 @@ oid_arc_equals(const uint8_t *p, const uint8_t *end, const char *name) {
 
 static int
 oid_named_root(const uint8_t *p, const uint8_t *end) {
-	if(oid_arc_equals(p, end, "iso")) return 1;
-	if(oid_arc_equals(p, end, "itu-t") || oid_arc_equals(p, end, "ccitt"))
-		return 0;
-	if(oid_arc_equals(p, end, "joint-iso-itu-t")
-	   || oid_arc_equals(p, end, "joint-iso-ccitt")) return 2;
-	return -1;
+	return (int)asn1p_oid_registered_arc(0, 0, 0, (const char *)p,
+					     (size_t)(end - p));
 }
 
 static int
@@ -215,19 +211,14 @@ oid_check_arc(arg_t *arg, int lineno, const char *who_prefix,
 	if(!is_roid && !number_form && !*position
 	   && (*root = oid_named_root(p, end)) >= 0)
 		return 1;
-	if(!is_roid && !number_form && *position == 1 && *root == 1
-	   && (oid_arc_equals(p, end, "standard")
-	       || oid_arc_equals(p, end, "registration-authority")
-	       || oid_arc_equals(p, end, "identified-organization")
-	       || oid_arc_equals(p, end, "member-body"))) return 1;
-	if(!is_roid && !number_form && *position == 1 && *root == 0
-	   && oid_arc_equals(p, end, "recommendation")) {
-		*rec = 1;
+	if(!is_roid && !number_form && *root >= 0
+	   && (*position == 1 || (*position == 2 && *rec))
+	   && asn1p_oid_registered_arc(*position, *root, 0, (const char *)p,
+				       (size_t)(end - p)) >= 0) {
+		if(*position == 1 && oid_arc_equals(p, end, "recommendation"))
+			*rec = 1;
 		return 1;
 	}
-	if(!is_roid && !number_form && *position == 2 && *rec
-	   && end - p == 1 && *p >= 'a' && *p <= 'z')
-		return 1;
 
 	assignment = oid_lookup_arc(arg, p, end);
 	if(!assignment && oid_is_dummy_param(arg, p, end))
@@ -481,18 +472,13 @@ asn1f_check_module_oid(arg_t *arg) {
 			}
 			continue;
 		}
-		if(i == 1 && root == 1
-		   && (strcmp(name, "standard") == 0
-		       || strcmp(name, "registration-authority") == 0
-		       || strcmp(name, "identified-organization") == 0
-		       || strcmp(name, "member-body") == 0))
-			continue;
-		if(i == 1 && root == 0 && strcmp(name, "recommendation") == 0) {
-			rec = 1;
+		if(root >= 0 && (i == 1 || (i == 2 && rec))
+		   && asn1p_oid_registered_arc(i, root, 0, name,
+					       strlen(name)) >= 0) {
+			if(i == 1 && strcmp(name, "recommendation") == 0)
+				rec = 1;
 			continue;
 		}
-		if(i == 2 && rec && name[0] >= 'a' && name[0] <= 'z' && name[1] == '\0')
-			continue;
 		WARNING("Module %s DefinitiveIdentifier arc `%s` is not a "
 		        "known registered name (X.680 13.1, 32.7)",
 		        arg->mod->ModuleName ? arg->mod->ModuleName : "?",
@@ -513,16 +499,11 @@ typedef struct {
 /* The number of an arc given by its name alone (X.660 roots), else -1 */
 static asn1c_integer_t
 import_arc_number(const import_oid_t *oid, const uint8_t *p, const uint8_t *end) {
-	static const char *const iso[] = { "standard", "registration-authority",
-		"member-body", "identified-organization" };
-	int i;
-
-	if(!oid->count) return oid_named_root(p, end);
-	if(oid->count == 1 && oid->arc[0] == 1) {
-		for(i = 0; i < 4; i++)
-			if(oid_arc_equals(p, end, iso[i])) return i;
-	}
-	return -1;
+	if(oid->count > 2) return -1;
+	return asn1p_oid_registered_arc((size_t)oid->count,
+		oid->count > 0 ? (unsigned long long)oid->arc[0] : 0,
+		oid->count > 1 ? (unsigned long long)oid->arc[1] : 0,
+		(const char *)p, (size_t)(end - p));
 }
 
 static int
@@ -980,6 +961,9 @@ constraint_nodes(const asn1p_constraint_t *ct) {
 	return n;
 }
 
+/* Constraints below this size stay as they are written */
+#define	LARGE_CONSTRAINT	2048
+
 /*
  * A range of integers, or a single value: its ends (MIN and MAX are ends
  * too), copies of which own nothing, and an element it comes from.
@@ -1170,8 +1154,8 @@ numbers_within(const asn1p_constraint_t *ct, const struct intervals *set) {
  * The values of unions, intersections and EXCEPT (X.680 50.2) of integer
  * values and ranges, also applied serially: act, the values, and vis, those
  * with the exclusions ignored, which PER and OER see (X.691 and X.696).
- * -1 where there is something else in it: an extension marker, ALL EXCEPT,
- * a size or alphabet, a value of another type.
+ * -1 where there is something else in it: an extension marker, a size or
+ * alphabet, a value of another type.
  */
 static int
 integer_set(const asn1p_constraint_t *ct, struct intervals *vis,
@@ -1226,6 +1210,19 @@ integer_set(const asn1p_constraint_t *ct, struct intervals *vis,
 			if(integer_set(ct->elements[i], vis, act))
 				return -1;
 		return 0;
+	case ACT_CA_AEX:	/* all numbers, of which PER sees all */
+		if(ct->el_count != 1
+		   || integer_set(ct->elements[0], &v0, &a0))
+			ret = -1;
+		memset(&iv, 0, sizeof(iv));
+		iv.lo.type = ATV_MIN;
+		iv.hi.type = ATV_MAX;
+		iv.leaf = ct;
+		v1.count = 0;
+		if(!ret) ret = add_interval(&v1, &iv);
+		if(!ret) ret = add_interval(vis, &iv);
+		if(!ret) ret = subtract_intervals(&v1, &a0, act);
+		break;
 	case ACT_CA_EXC:
 		if(ct->el_count != 2
 		   || integer_set(ct->elements[0], &v0, &a0)
@@ -1272,6 +1269,16 @@ integer_set(const asn1p_constraint_t *ct, struct intervals *vis,
 	free(v1.at);
 	free(a1.at);
 	return ret;
+}
+
+static int
+has_all_except(const asn1p_constraint_t *ct) {
+	unsigned i;
+
+	if(ct->type == ACT_CA_AEX) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(has_all_except(ct->elements[i])) return 1;
+	return 0;
 }
 
 /* The interval as an element of a constraint */
@@ -1347,6 +1354,8 @@ evaluate_integer_set(asn1p_constraint_t *ct) {
 	asn1p_constraint_t *u = NULL, *x = NULL, **elements = NULL;
 	int single = has_single_value(ct);
 
+	if(constraint_nodes(ct) <= LARGE_CONSTRAINT && has_all_except(ct))
+		return;
 	if(!integer_set(ct, &vis, &act) && act.count
 	   && !subtract_intervals(&vis, &act, &gone))
 		u = union_of(&vis);
@@ -1425,6 +1434,80 @@ flatten_union(asn1p_constraint_t *ct, int integers) {
 	ct->el_size = count;
 }
 
+static int
+has_extension_marker(const asn1p_constraint_t *ct) {
+	unsigned i;
+
+	if(ct->type == ACT_EL_EXT) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(has_extension_marker(ct->elements[i])) return 1;
+	return 0;
+}
+
+/*
+ * Are the values of b among those of a, as far as the way both are written
+ * tells?  "A ^ B" and "A (B)" have values of A, "A EXCEPT B" too.
+ */
+static int
+written_within(const asn1p_constraint_t *b, const asn1p_constraint_t *a) {
+	unsigned i;
+
+	if(a->presence != ACPRES_DEFAULT || a->_exception || a->_table_values
+	   || b->presence != ACPRES_DEFAULT || b->_exception
+	   || b->_table_values)
+		return 0;
+	/* one operand, or all that is left of "(A, ...)" (X.680 51.3.3) */
+	while((b->type == ACT_CA_CSV || b->type == ACT_CA_SET
+	       || b->type == ACT_CA_UNI) && b->el_count == 1)
+		b = b->elements[0];
+	while((a->type == ACT_CA_CSV || a->type == ACT_CA_SET
+	       || a->type == ACT_CA_UNI) && a->el_count == 1)
+		a = a->elements[0];
+	if(same_operand(a, b)) return 1;
+	if(b->type == ACT_CA_UNI && b->el_count) {
+		for(i = 0; i < b->el_count; i++)
+			if(!written_within(b->elements[i], a)) return 0;
+		return 1;
+	}
+	if(a->type == ACT_CA_UNI) {
+		for(i = 0; i < a->el_count; i++)
+			if(written_within(b, a->elements[i])) return 1;
+	}
+	if(b->type == ACT_CA_INT || b->type == ACT_CA_SET) {
+		for(i = 0; i < b->el_count; i++)
+			if(written_within(b->elements[i], a)) return 1;
+	}
+	if(b->type == ACT_CA_EXC && b->el_count)
+		return written_within(b->elements[0], a);
+	return 0;
+}
+
+/*
+ * "A | (A EXCEPT B)" is A.  Without this a chain in which each link reaches
+ * the next one by two names with different values doubles with each link.
+ */
+static void
+drop_covered_operands(asn1p_constraint_t *ct) {
+	unsigned i, j;
+
+	if(ct->type != ACT_CA_UNI || constraint_nodes(ct) <= LARGE_CONSTRAINT)
+		return;
+	for(i = 0; i < ct->el_count; ) {
+		for(j = 0; j < ct->el_count; j++) {
+			if(j != i && !has_extension_marker(ct->elements[i])
+			   && written_within(ct->elements[i], ct->elements[j]))
+				break;
+		}
+		if(j == ct->el_count) {
+			i++;
+			continue;
+		}
+		asn1p_constraint_free(ct->elements[i]);
+		memmove(&ct->elements[i], &ct->elements[i + 1],
+			(--ct->el_count - i) * sizeof(ct->elements[0]));
+	}
+}
+
 /*
  * "T | U" is T where T and U have the same values.  Only in the combined
  * constraints, so that -E prints both names.  Without this a chain which
@@ -1460,6 +1543,7 @@ drop_same_values(asn1p_constraint_t *ct, int integers) {
 				(--ct->el_count - j) * sizeof(ct->elements[0]));
 		}
 	}
+	drop_covered_operands(ct);
 	flatten_union(ct, integers);
 }
 
@@ -1967,6 +2051,70 @@ drop_repeated_names(asn1p_constraint_t *ct) {
 	}
 }
 
+/* A number written where a value of an ENUMERATED type stands */
+static int
+number_for_enumerator(arg_t *arg, const asn1p_value_t *v, int lineno) {
+	static struct {
+		const asn1p_module_t *mod;
+		int line;
+		asn1c_integer_t number;
+	} said[32];
+	static unsigned int next;
+	unsigned int i;
+	if(!v || v->type != ATV_INTEGER || v->enum_name) return 0;
+	/* a set is resolved more than once: say it once */
+	for(i = 0; i < sizeof(said) / sizeof(said[0]); i++) {
+		if(said[i].mod == arg->mod && said[i].line == lineno
+		   && said[i].number == v->value.v_integer)
+			return 1;
+	}
+	said[next].mod = arg->mod;
+	said[next].line = lineno;
+	said[next].number = v->value.v_integer;
+	next = (next + 1) % (sizeof(said) / sizeof(said[0]));
+	FATAL("%s at line %d: the number %s is written for an ENUMERATED "
+	      "type, whose values are its enumerator names (X.680 20.8)",
+	      arg->expr->Identifier ? arg->expr->Identifier : "A type", lineno,
+	      asn1f_printable_value((asn1p_value_t *)(uintptr_t)v));
+	return 1;
+}
+
+/* A ValueRange is not applicable to an ENUMERATED type (X.680 51.4.2) */
+static int
+range_of_enumerated(arg_t *arg, const asn1p_constraint_t *ct) {
+	static const asn1p_module_t *said_mod;
+	static int said_line;
+	if(ct->type != ACT_EL_RANGE && ct->type != ACT_EL_LLRANGE
+	   && ct->type != ACT_EL_RLRANGE && ct->type != ACT_EL_ULRANGE)
+		return 0;
+	/* a set is resolved more than once: say it once */
+	if(said_mod != arg->mod || said_line != ct->_lineno) {
+		said_mod = arg->mod;
+		said_line = ct->_lineno;
+		FATAL("%s at line %d: a value range is not applicable to an "
+		      "ENUMERATED type (X.680 51.4.2)",
+		      arg->expr->Identifier ? arg->expr->Identifier : "A type",
+		      ct->_lineno);
+	}
+	return 1;
+}
+
+int
+asn1f_check_enumerator_numbers(arg_t *arg, const asn1p_constraint_t *ct) {
+	unsigned int i;
+	int bad = 0;
+	if(!ct || ct->type == ACT_CT_SIZE || ct->type == ACT_CT_WCOMP
+	   || ct->type == ACT_CT_WCOMPS)
+		return 0;
+	bad |= range_of_enumerated(arg, ct);
+	bad |= number_for_enumerator(arg, ct->value, ct->_lineno);
+	bad |= number_for_enumerator(arg, ct->range_start, ct->_lineno);
+	bad |= number_for_enumerator(arg, ct->range_stop, ct->_lineno);
+	for(i = 0; i < ct->el_count; i++)
+		bad |= asn1f_check_enumerator_numbers(arg, ct->elements[i]);
+	return bad ? -1 : 0;
+}
+
 int
 asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e etype, enum asn1p_constraint_type_e effective_type) {
 	enum asn1p_constraint_type_e real_constraint_type;
@@ -2091,6 +2239,18 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
                                        real_constraint_type);
         RET2RVAL(ret, rvalue);
 	}
+	/*
+	 * The value of an enumerated type is an identifier (X.680 20.8).  A
+	 * name which became its number is kept with it.
+	 */
+	if(etype == ASN_BASIC_ENUMERATED && !effective_type
+	   && (number_for_enumerator(arg, ct->value, ct->_lineno)
+	       | number_for_enumerator(arg, ct->range_start, ct->_lineno)
+	       | number_for_enumerator(arg, ct->range_stop, ct->_lineno)))
+		rvalue = -1;
+	if(etype == ASN_BASIC_ENUMERATED && !effective_type
+	   && range_of_enumerated(arg, ct))
+		rvalue = -1;
 	if(effective_type && ct->value && ct->value->type == ATV_OPEN_TYPE) {
 		/* SIZE and FROM are not of an open type (X.680 51.2.2) */
 		FATAL("A value Type : Value at line %d in a %s "
@@ -2895,6 +3055,25 @@ assoc_terminal(arg_t *arg, asn1p_expr_t *terminal) {
 		return parsed[i];
 	}
 	return terminal;
+}
+
+/*
+ * The associated type of EXTERNAL, EMBEDDED PDV or CHARACTER STRING for the
+ * code generator, else NULL.
+ */
+asn1p_expr_t *
+asn1f_associated_type(asn1p_module_t *mod, asn1p_expr_t *terminal) {
+	arg_t arg;
+	asn1p_expr_t *assoc;
+
+	if(terminal->expr_type != ASN_BASIC_EXTERNAL
+	   && terminal->expr_type != ASN_BASIC_EMBEDDED_PDV
+	   && terminal->expr_type != ASN_BASIC_CHARACTER_STRING)
+		return NULL;
+	memset(&arg, 0, sizeof(arg));
+	arg.mod = mod;
+	assoc = assoc_terminal(&arg, terminal);
+	return assoc == terminal ? NULL : assoc;
 }
 
 static int
@@ -4276,4 +4455,30 @@ asn1f_mark_real_base2(arg_t *arg, asn1p_module_t *mod,
 	quiet.eh = NULL;
 	if(real_chain_base2(&quiet, mod, constraints, ref))
 		real_mark_base2(value);
+}
+
+/*
+ * A copy of the inner constraint `ct` of such a type with the values which it
+ * names resolved (the written one is not rewritten), for the code generator.
+ */
+extern arg_t a1f_replace_me_with_proper_interface_arg;
+
+asn1p_constraint_t *
+asn1f_resolve_associated(asn1p_t *asn, asn1_namespace_t *ns,
+		asn1p_expr_t *expr, asn1p_expr_t *assoc,
+		const asn1p_constraint_t *ct) {
+	arg_t arg;
+	asn1p_constraint_t *copy =
+		asn1p_constraint_clone((asn1p_constraint_t *)(uintptr_t)ct);
+
+	if(!copy) return NULL;
+	memset(&arg, 0, sizeof(arg));
+	arg.asn = asn;
+	arg.ns = ns;
+	arg.mod = expr->module;
+	arg.expr = expr;
+	arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
+	arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
+	(void)inner_walk(&arg, expr, assoc, copy, 0);
+	return copy;
 }
