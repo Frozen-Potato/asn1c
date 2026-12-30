@@ -14,10 +14,10 @@
 
 static void
 check(const asn_TYPE_descriptor_t *td, unsigned permitted) {
-	long n;
+	asn_int_t n;	/* not a long: 32 bits on Windows */
 	for(n = 0; n < 3; n++) {
 		const void *st;
-		st = &n;	/* the ENUMERATED types are native: a long */
+		st = &n;	/* the ENUMERATED types are native */
 		assert((asn_check_constraints(td, st, 0, 0) == 0)
 		       == ((permitted >> n) & 1));
 	}
