@@ -1827,9 +1827,10 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     asn_random_fill_result_t result_skipped = {ARFILL_SKIPPED, 0};
     const asn_TYPE_member_t *elm = td->elements;
     void *st = *sptr;
-    long max_elements = 5;
-    long slb = 0;   /* Lower size bound */
-    long sub = 0;   /* Upper size bound */
+    /* (not long: 32 bits on Windows, which cut the bounds of a huge SIZE) */
+    asn_int_t max_elements = 5;
+    asn_int_t slb = 0;  /* Lower size bound */
+    asn_int_t sub = 0;  /* Upper size bound */
     size_t rnd_len;
     size_t required;    /* The elements that the size needs */
     size_t made = 0;
@@ -1967,7 +1968,7 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             slb = range[0];
             sub = range[1] - range[0] > (size_t)max_elements
                       ? slb + max_elements
-                      : (long)range[1];
+                      : (asn_int_t)range[1];
             rnd_len = asn_random_fill_finishing(ctx)
                           ? (size_t)slb
                           : (size_t)asn_random_between(slb, sub);
@@ -1977,7 +1978,7 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     if(asn_random_fill_finishing(ctx)) {
         /* The least list, or a longer one when a constraint needs that */
         rnd_len = slb > 0 ? slb : 0;
-        while((long)rnd_len < sub && asn_random_fill_spare(ctx)) rnd_len++;
+        while((asn_int_t)rnd_len < sub && asn_random_fill_spare(ctx)) rnd_len++;
     }
     required = slb > 0 ? (size_t)slb : 0;
     if(required > rnd_len || asn_random_fill_finishing(ctx))
