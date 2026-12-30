@@ -2516,9 +2516,12 @@ OCTET_STRING_random_length_constrained(
         const asn_per_constraint_t *pc = &constraints->per_constraints->size;
         /* A root that no length reaches does not bound the values */
         if((pc->flags & APC_CONSTRAINED) && !ASN__SIZE_UNREACHABLE(pc)) {
-            long suggested_upper_bound = pc->upper_bound < (ssize_t)max_length
-                                             ? pc->upper_bound
-                                             : (ssize_t)max_length;
+            /* Not more than the limit: an upper bound may be huge (one
+             * beyond INT64_MAX is held as a negative number) */
+            int beyond = pc->upper_bound < 0
+                         || (size_t)pc->upper_bound >= max_length;
+            long suggested_upper_bound =
+                beyond ? (ssize_t)max_length : pc->upper_bound;
             if(max_length <= (size_t)pc->lower_bound) {
                 return pc->lower_bound;
             }
@@ -2531,7 +2534,9 @@ OCTET_STRING_random_length_constrained(
                     }
                     /* Fall through */
                 case 1:
-                    rnd_len = pc->upper_bound + 1;
+                    rnd_len = beyond ? asn_random_between(pc->lower_bound,
+                                                         suggested_upper_bound)
+                                     : pc->upper_bound + 1;
                     break;
                 case 2:
                     /* Keep rnd_len from the table */

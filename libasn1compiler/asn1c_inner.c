@@ -717,6 +717,7 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 	char *inner, *wrap = NULL;
 	int saved_target;
 	int values;
+	int sized;	/* a list whose sizes have exclusions */
 
 	named_set(expr, arg->target, NULL);
 	if(arg->flags & A1C_NO_CONSTRAINTS) return NULL;
@@ -731,7 +732,8 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 	 * written in place are checked with the component or element */
 	values = base && !arg->embed
 		&& asn1c_constraint_has_single_value(expr->combined_constraints);
-	if(!values && !tree_has_inner(expr->combined_constraints))
+	sized = base && asn1c_list_has_excluded_sizes(arg, expr);
+	if(!values && !sized && !tree_has_inner(expr->combined_constraints))
 		return NULL;
 
 	saved_target = arg->target->target;
@@ -739,7 +741,7 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 	if(tree_has_inner(expr->combined_constraints))
 		GEN_INCLUDE_STD("asn_inner_component");
 	inner = emit_checks(arg, expr, expr->combined_constraints, values);
-	if(!inner) {
+	if(!inner && !sized) {
 		REDIR(saved_target);
 		return NULL;
 	}
@@ -752,8 +754,11 @@ inner_emit(arg_t *arg, asn1p_expr_t *expr, const char *base, int fill_only) {
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
 		asn1c_constraint_fill_values(arg, terminal->expr_type,
 			expr->combined_constraints);
-		OUT("if(%s(td, sptr, ctfailcb, app_key))\n", inner);
-		OUT("\treturn -1;\n");
+		if(sized) asn1c_emit_list_size_check(arg, expr);
+		if(inner) {
+			OUT("if(%s(td, sptr, ctfailcb, app_key))\n", inner);
+			OUT("\treturn -1;\n");
+		}
 		OUT("return %s(td, sptr, ctfailcb, app_key);\n", base);
 		INDENT(-1);
 		OUT("}\n");

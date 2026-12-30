@@ -474,11 +474,19 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
                         ref->_lineno);
                 }
                 if(!rhs_pspecs && ref_tc->lhs_params) {
-                    FATAL(
-                        "Type %s expects specialization "
-                        "from %s at line %d",
-                        ref_tc->Identifier, asn1f_printable_reference(ref),
-                        ref->_lineno);
+                    /* one name at one line is looked up again and again */
+                    static const asn1p_expr_t *told;
+                    static int told_line;
+                    if(!(ref_tc->_mark & TM_INSTANCE_FAILED)
+                       && (told != ref_tc || told_line != ref->_lineno)) {
+                        told = ref_tc;
+                        told_line = ref->_lineno;
+                        FATAL(
+                            "Type %s expects specialization "
+                            "from %s at line %d",
+                            ref_tc->Identifier,
+                            asn1f_printable_reference(ref), ref->_lineno);
+                    }
                     errno = EPERM;
                     DISPOSE_OF_MY_NAMESPACE();
                     return NULL;

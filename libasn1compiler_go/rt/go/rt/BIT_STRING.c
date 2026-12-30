@@ -800,9 +800,12 @@ BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             return result_skipped;
         /* A root that no length reaches does not bound the values */
         if((pc->flags & APC_CONSTRAINED) && !ASN__SIZE_UNREACHABLE(pc)) {
-            long suggested_upper_bound = pc->upper_bound < (ssize_t)max_length
-                                             ? pc->upper_bound
-                                             : (ssize_t)max_length;
+            /* Not more than the limit: an upper bound may be huge (one
+             * beyond INT64_MAX is held as a negative number) */
+            int beyond = pc->upper_bound < 0
+                         || (size_t)pc->upper_bound >= max_length;
+            long suggested_upper_bound =
+                beyond ? (ssize_t)max_length : pc->upper_bound;
             if(max_length < (size_t)pc->lower_bound) {
                 return result_skipped;
             }
@@ -815,7 +818,9 @@ BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                     }
                     /* Fall through */
                 case 1:
-                    rnd_bits = pc->upper_bound + 1;
+                    rnd_bits = beyond ? asn_random_between(
+                                   pc->lower_bound, suggested_upper_bound)
+                                      : pc->upper_bound + 1;
                     break;
                 case 2:
                     /* Keep rnd_bits from the table */
@@ -843,6 +848,28 @@ BIT_STRING_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         }
     } else if(rnd_bits >= max_length) {
         rnd_bits = asn_random_between(0, max_length - 1);
+    }
+
+    {
+        /* The sizes of a type with EXCEPT, listed by its check */
+        asn_size_fill_t fill = {0, 0};
+        asn_constr_check_f *check = td->encoding_constraints.general_constraints;
+        if(constraints->general_constraints)
+            constraints->general_constraints(td, 0, asn_size_fill_request,
+                                             &fill);
+        if(!fill.nlengths && check)
+            check(td, 0, asn_size_fill_request, &fill);
+        if(fill.nlengths) {
+            size_t n = fill.nlengths;
+            const size_t *range;
+            while(n > 1 && fill.lengths[n - 1][0] > max_length) n--;
+            range = fill.lengths[asn_random_between(0, n - 1)];
+            if(max_length <= range[0])
+                rnd_bits = range[0];
+            else
+                rnd_bits = asn_random_between(
+                    range[0], range[1] < max_length ? range[1] : max_length);
+        }
     }
 
     rnd_len = (rnd_bits + 7) / 8;

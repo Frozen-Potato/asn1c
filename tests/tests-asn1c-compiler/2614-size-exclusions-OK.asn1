@@ -1,0 +1,31 @@
+-- EXCEPT in a SIZE constraint (X.680 50.2 d, 51.5): the excluded sizes are
+-- refused, PER and OER do not see the exclusion.
+Module DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+O ::= OCTET STRING (SIZE(1..5 EXCEPT 3))
+S ::= IA5String (SIZE(ALL EXCEPT 3))
+U ::= UTF8String (SIZE((1..8 EXCEPT 3) | 10))
+M ::= BMPString (SIZE(1..8) EXCEPT SIZE(3..4))
+B ::= BIT STRING (SIZE(1..9 EXCEPT 3))
+L ::= SEQUENCE (SIZE(1..5 EXCEPT 3)) OF BOOLEAN
+T ::= SET (SIZE(ALL EXCEPT 3)) OF BOOLEAN
+P ::= L (SIZE(2..4))
+
+-- the gaps of a union are refused too (X.680 50.2 b), and filled around
+G ::= SEQUENCE (SIZE(1 | 5)) OF BOOLEAN
+H ::= SET (SIZE(1) | SIZE(5)) OF BOOLEAN
+I ::= IA5String (SIZE((7) | (0..2)) | SIZE((9..MAX) EXCEPT (0)))
+J ::= BIT STRING (SIZE((8..9) | (0)))
+-- a check of several parts, the filled size must be the one permitted
+K ::= UTF8String (SIZE((1) EXCEPT (13..MAX)) EXCEPT SIZE((10..17) | (3)))
+
+-- an extensible SIZE stays unchecked
+X ::= OCTET STRING (SIZE(1..5 EXCEPT 3, ...))
+
+C ::= SEQUENCE {
+	o	OCTET STRING (SIZE(1..5 EXCEPT 3)),
+	l	SEQUENCE (SIZE(1..5 EXCEPT 3)) OF BOOLEAN,
+	n	SEQUENCE OF OCTET STRING (SIZE(1..5 EXCEPT 3))
+}
+
+END

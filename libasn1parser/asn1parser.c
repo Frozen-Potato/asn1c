@@ -19,6 +19,7 @@ void asn1p_lex_wrap_reset(void);
 extern int asn1p_lineno;
 
 extern int asn1p_buffer_tags;
+extern int asn1p_quiet;
 static int _asn1p_set_flags(enum asn1p_flags flags);
 static int _asn1p_fix_modules(asn1p_t *a, const char *fname);
 static int _asn1p_expand_types(asn1p_t *a);
@@ -149,6 +150,7 @@ _asn1p_set_flags(enum asn1p_flags flags) {
 	asn1p__flex_debug = 0;
 	asn1p_debug = 0;
 	asn1p_buffer_tags = 0;
+	asn1p_quiet = 0;
 
 	if(flags & A1P_DEBUG_LEXER) {
 		flags &= ~A1P_DEBUG_LEXER;
@@ -170,6 +172,11 @@ _asn1p_set_flags(enum asn1p_flags flags) {
     if(flags & A1P_IMPLICIT_TAGS) {
         flags &= ~A1P_IMPLICIT_TAGS;
         asn1p_buffer_tags = MSF_IMPLICIT_TAGS;
+    }
+
+    if(flags & A1P_QUIET) {
+        flags &= ~A1P_QUIET;
+        asn1p_quiet = 1;
     }
 
     /*

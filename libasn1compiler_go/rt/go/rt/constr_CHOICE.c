@@ -1896,8 +1896,16 @@ CHOICE_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                 break;
             }
         } else {
+            /* A component of it may be selected by one which the
+             * AtNotation names through this CHOICE (X.682 10.10 a):
+             * the alternative is the chosen one while it is filled */
+            if(elm->flags & ATF_OUTER_REF)
+                _set_present_idx(st, specs->pres_offset, specs->pres_size,
+                                 present);
             res = SEQUENCE_random_fill_component(
                 ctx, elm, memb_ptr2, st, finish ? 0 : max_length, finish);
+            if((elm->flags & ATF_OUTER_REF) && res.code != ARFILL_OK)
+                _set_present_idx(st, specs->pres_offset, specs->pres_size, 0);
             /* A value field with a component relation: the value of the
              * row selected (X.682 10.19), no value when the component it
              * refers to is absent (10.18) */

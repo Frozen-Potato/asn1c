@@ -981,18 +981,427 @@ constraint_nodes(const asn1p_constraint_t *ct) {
 }
 
 /*
+ * A range of integers, or a single value: its ends (MIN and MAX are ends
+ * too), copies of which own nothing, and an element it comes from.
+ */
+struct interval {
+	asn1p_value_t lo, hi;
+	const asn1p_constraint_t *leaf;
+};
+struct intervals {
+	struct interval *at;
+	size_t count, size;
+};
+#define	MAX_INTERVALS	4096
+
+/* Is the lower end a at or below the lower end b? */
+static int
+low_le(const asn1p_value_t *a, const asn1p_value_t *b) {
+	return a->type == ATV_MIN
+	       || (b->type != ATV_MIN
+		   && a->value.v_integer <= b->value.v_integer);
+}
+
+static int
+high_le(const asn1p_value_t *a, const asn1p_value_t *b) {
+	return b->type == ATV_MAX
+	       || (a->type != ATV_MAX
+		   && a->value.v_integer <= b->value.v_integer);
+}
+
+/* Add an interval, unless one of the list holds it; drop those it holds */
+static int
+add_interval(struct intervals *l, const struct interval *iv) {
+	size_t i, n = 0;
+
+	for(i = 0; i < l->count; i++)
+		if(low_le(&l->at[i].lo, &iv->lo)
+		   && high_le(&iv->hi, &l->at[i].hi))
+			return 0;
+	for(i = 0; i < l->count; i++)
+		if(!(low_le(&iv->lo, &l->at[i].lo)
+		     && high_le(&l->at[i].hi, &iv->hi)))
+			l->at[n++] = l->at[i];
+	l->count = n;
+	if(n == l->size) {
+		struct interval *at;
+		if(n >= MAX_INTERVALS) return -1;
+		at = realloc(l->at, (2 * n + 8) * sizeof(*at));
+		if(!at) return -1;
+		l->at = at;
+		l->size = 2 * n + 8;
+	}
+	l->at[l->count++] = *iv;
+	return 0;
+}
+
+/* The values of a which are also in b */
+static int
+intersect_intervals(const struct intervals *a, const struct intervals *b,
+		    struct intervals *out) {
+	size_t j, k;
+
+	for(j = 0; j < a->count; j++)
+		for(k = 0; k < b->count; k++) {
+			const struct interval *x = &a->at[j];
+			const struct interval *y = &b->at[k];
+			struct interval iv = *x;
+			if(low_le(&x->lo, &y->lo)) iv.lo = y->lo;
+			if(high_le(&y->hi, &x->hi)) iv.hi = y->hi;
+			if(iv.lo.type != ATV_MIN && iv.hi.type != ATV_MAX
+			   && iv.lo.value.v_integer > iv.hi.value.v_integer)
+				continue;
+			if(add_interval(out, &iv)) return -1;
+		}
+	return 0;
+}
+
+static asn1p_value_t
+integer_end(asn1c_integer_t n) {
+	asn1p_value_t v;
+
+	memset(&v, 0, sizeof(v));
+	v.type = ATV_INTEGER;
+	v.value.v_integer = n;
+	return v;
+}
+
+/*
+ * The values of a which are not in b (X.680 50.2 d).  -1 where an end of
+ * what is left is not a number which is held.
+ */
+static int
+subtract_intervals(const struct intervals *a, const struct intervals *b,
+		   struct intervals *out) {
+	struct intervals left = { 0, 0, 0 }, rest = { 0, 0, 0 };
+	size_t i, k;
+	int ret = 0;
+
+	for(i = 0; !ret && i < a->count; i++)
+		ret = add_interval(&left, &a->at[i]);
+	for(k = 0; !ret && k < b->count; k++) {
+		const struct interval *y = &b->at[k];
+		rest.count = 0;
+		for(i = 0; !ret && i < left.count; i++) {
+			const struct interval *x = &left.at[i];
+			struct interval iv;
+			/* apart: y ends below x, or starts above it */
+			if((x->lo.type != ATV_MIN && y->hi.type != ATV_MAX
+			    && y->hi.value.v_integer < x->lo.value.v_integer)
+			   || (x->hi.type != ATV_MAX && y->lo.type != ATV_MIN
+			       && y->lo.value.v_integer > x->hi.value.v_integer)) {
+				ret = add_interval(&rest, x);
+				continue;
+			}
+			if(!low_le(&y->lo, &x->lo)) {	/* what is below y */
+				if(y->lo.value.v_integer == ASN_INTEGER_MIN) {
+					ret = -1;
+					break;
+				}
+				iv = *x;
+				iv.hi = integer_end(y->lo.value.v_integer - 1);
+				ret = add_interval(&rest, &iv);
+			}
+			if(!ret && !high_le(&x->hi, &y->hi)) {	/* above y */
+				if(y->hi.value.v_integer == ASN_INTEGER_MAX) {
+					ret = -1;
+					break;
+				}
+				iv = *x;
+				iv.lo = integer_end(y->hi.value.v_integer + 1);
+				ret = add_interval(&rest, &iv);
+			}
+		}
+		{
+			struct intervals t = left;
+			left = rest;
+			rest = t;
+		}
+	}
+	for(i = 0; !ret && i < left.count; i++)
+		ret = add_interval(out, &left.at[i]);
+	free(left.at);
+	free(rest.at);
+	return ret;
+}
+
+static int
+number_within(asn1c_integer_t n, const struct intervals *set) {
+	asn1p_value_t v = integer_end(n);
+	size_t i;
+
+	for(i = 0; i < set->count; i++)
+		if(low_le(&set->at[i].lo, &v) && high_le(&v, &set->at[i].hi))
+			return 1;
+	return 0;
+}
+
+/*
+ * Is each number which is written in the constraint a value of the set?
+ * For an end with "<" the number next to it must be one too.
+ */
+static int
+numbers_within(const asn1p_constraint_t *ct, const struct intervals *set) {
+	const asn1p_value_t *v[3] = { ct->value, ct->range_start,
+				      ct->range_stop };
+	int step[3] = { 0, 0, 0 };
+	size_t i, k;
+
+	if(ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE)
+		step[1] = 1;
+	if(ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE)
+		step[2] = -1;
+	for(k = 0; k < 3; k++) {
+		asn1c_integer_t n;
+		if(!v[k] || v[k]->type != ATV_INTEGER) continue;
+		n = v[k]->value.v_integer;
+		if(!number_within(n, set)) return 0;
+		if((step[k] > 0 && n == ASN_INTEGER_MAX)
+		   || (step[k] < 0 && n == ASN_INTEGER_MIN)
+		   || (step[k] && !number_within(n + step[k], set)))
+			return 0;
+	}
+	for(i = 0; i < ct->el_count; i++)
+		if(!numbers_within(ct->elements[i], set)) return 0;
+	return 1;
+}
+
+/*
+ * The values of unions, intersections and EXCEPT (X.680 50.2) of integer
+ * values and ranges, also applied serially: act, the values, and vis, those
+ * with the exclusions ignored, which PER and OER see (X.691 and X.696).
+ * -1 where there is something else in it: an extension marker, ALL EXCEPT,
+ * a size or alphabet, a value of another type.
+ */
+static int
+integer_set(const asn1p_constraint_t *ct, struct intervals *vis,
+	    struct intervals *act) {
+	struct intervals v0 = { 0, 0, 0 }, a0 = { 0, 0, 0 };
+	struct intervals v1 = { 0, 0, 0 }, a1 = { 0, 0, 0 };
+	struct interval iv;
+	size_t i, j;
+	int ret = 0;
+
+	if(ct->presence != ACPRES_DEFAULT || ct->_exception || ct->_table_values)
+		return -1;
+	switch(ct->type) {
+	case ACT_EL_VALUE:
+		if(ct->el_count || !ct->value || ct->value->type != ATV_INTEGER)
+			return -1;
+		iv.lo = iv.hi = *ct->value;
+		iv.leaf = ct;
+		return add_interval(vis, &iv) || add_interval(act, &iv) ? -1 : 0;
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE:
+		if(ct->el_count || !ct->range_start || !ct->range_stop
+		   || (ct->range_start->type != ATV_INTEGER
+		       && ct->range_start->type != ATV_MIN)
+		   || (ct->range_stop->type != ATV_INTEGER
+		       && ct->range_stop->type != ATV_MAX))
+			return -1;
+		iv.lo = *ct->range_start;
+		iv.hi = *ct->range_stop;
+		iv.leaf = ct;
+		/* "a<..<b" is the range of the integers next to a and b */
+		if(ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE) {
+			if(iv.lo.type != ATV_INTEGER
+			   || iv.lo.value.v_integer == ASN_INTEGER_MAX)
+				return -1;
+			iv.lo = integer_end(iv.lo.value.v_integer + 1);
+		}
+		if(ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE) {
+			if(iv.hi.type != ATV_INTEGER
+			   || iv.hi.value.v_integer == ASN_INTEGER_MIN)
+				return -1;
+			iv.hi = integer_end(iv.hi.value.v_integer - 1);
+		}
+		if(iv.lo.type == ATV_INTEGER && iv.hi.type == ATV_INTEGER
+		   && iv.lo.value.v_integer > iv.hi.value.v_integer)
+			return -1;
+		return add_interval(vis, &iv) || add_interval(act, &iv) ? -1 : 0;
+	case ACT_CA_UNI:
+		for(i = 0; i < ct->el_count; i++)
+			if(integer_set(ct->elements[i], vis, act))
+				return -1;
+		return 0;
+	case ACT_CA_EXC:
+		if(ct->el_count != 2
+		   || integer_set(ct->elements[0], &v0, &a0)
+		   || integer_set(ct->elements[1], &v1, &a1))
+			ret = -1;
+		for(j = 0; !ret && j < v0.count; j++)
+			ret = add_interval(vis, &v0.at[j]);
+		if(!ret) ret = subtract_intervals(&a0, &a1, act);
+		break;
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		if(!ct->el_count || integer_set(ct->elements[0], &v0, &a0))
+			ret = -1;
+		for(i = 1; !ret && i < ct->el_count; i++) {
+			struct intervals v = { 0, 0, 0 }, a = { 0, 0, 0 };
+			v1.count = a1.count = 0;
+			/*
+			 * A serial application (X.680 49) is evaluated only
+			 * where the numbers written in it are values of what
+			 * comes before: else it stays, to be judged as written.
+			 */
+			if(ct->type == ACT_CA_SET
+			   && !numbers_within(ct->elements[i], &a0))
+				ret = -1;
+			else
+				ret = integer_set(ct->elements[i], &v1, &a1);
+			if(!ret) ret = intersect_intervals(&v0, &v1, &v);
+			if(!ret) ret = intersect_intervals(&a0, &a1, &a);
+			free(v0.at);
+			free(a0.at);
+			v0 = v;
+			a0 = a;
+		}
+		for(j = 0; !ret && j < v0.count; j++)
+			ret = add_interval(vis, &v0.at[j]);
+		for(j = 0; !ret && j < a0.count; j++)
+			ret = add_interval(act, &a0.at[j]);
+		break;
+	default:
+		return -1;
+	}
+	free(v0.at);
+	free(a0.at);
+	free(v1.at);
+	free(a1.at);
+	return ret;
+}
+
+/* The interval as an element of a constraint */
+static asn1p_constraint_t *
+interval_element(const struct interval *iv) {
+	asn1p_constraint_t *e =
+		asn1p_constraint_new(iv->leaf->_lineno, iv->leaf->module);
+
+	if(!e) return NULL;
+	if(iv->lo.type == ATV_INTEGER && iv->hi.type == ATV_INTEGER
+	   && iv->lo.value.v_integer == iv->hi.value.v_integer) {
+		e->type = ACT_EL_VALUE;
+		e->value = asn1p_value_clone((asn1p_value_t *)(uintptr_t)&iv->lo);
+		if(e->value) return e;
+	} else {
+		e->type = ACT_EL_RANGE;
+		e->range_start =
+			asn1p_value_clone((asn1p_value_t *)(uintptr_t)&iv->lo);
+		e->range_stop =
+			asn1p_value_clone((asn1p_value_t *)(uintptr_t)&iv->hi);
+		if(e->range_start && e->range_stop) return e;
+	}
+	asn1p_constraint_free(e);
+	return NULL;
+}
+
+/*
+ * Does the constraint name a single value, now or before its ranges were
+ * evaluated?  Random filling takes the values written where one does.
+ */
+static int
+has_single_value(const asn1p_constraint_t *ct) {
+	unsigned i;
+
+	if(ct->type == ACT_EL_VALUE || ct->_evaluated) return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(has_single_value(ct->elements[i])) return 1;
+	return 0;
+}
+
+/* The union of the ranges, as a constraint of its own */
+static asn1p_constraint_t *
+union_of(const struct intervals *set) {
+	asn1p_constraint_t *u, *e;
+	size_t i;
+
+	u = asn1p_constraint_new(set->at[0].leaf->_lineno,
+				 set->at[0].leaf->module);
+	if(!u) return NULL;
+	u->type = ACT_CA_UNI;
+	u->elements = calloc(set->count, sizeof(*u->elements));
+	u->el_size = set->count;
+	for(i = 0; u->elements && i < set->count; i++) {
+		e = interval_element(&set->at[i]);
+		if(!e) break;
+		u->elements[u->el_count++] = e;
+	}
+	if(u->el_count == set->count) return u;
+	asn1p_constraint_free(u);
+	return NULL;
+}
+
+/*
+ * A large constraint of integers with intersections or EXCEPT is made the
+ * union of the ranges which it leaves; with EXCEPT, "all which PER sees"
+ * EXCEPT "what of that is excluded".  Without this a chain whose links have
+ * either doubles the work with each link.  An empty one stays.
+ */
+static void
+evaluate_integer_set(asn1p_constraint_t *ct) {
+	struct intervals vis = { 0, 0, 0 }, act = { 0, 0, 0 };
+	struct intervals gone = { 0, 0, 0 };
+	asn1p_constraint_t *u = NULL, *x = NULL, **elements = NULL;
+	int single = has_single_value(ct);
+
+	if(!integer_set(ct, &vis, &act) && act.count
+	   && !subtract_intervals(&vis, &act, &gone))
+		u = union_of(&vis);
+	if(u && gone.count) {
+		x = union_of(&gone);
+		if(x) elements = calloc(2, sizeof(*elements));
+		if(elements) {
+			elements[0] = u;
+			elements[1] = x;
+		}
+	}
+	if(u && (!gone.count || elements)) {
+		size_t i;
+		for(i = 0; i < ct->el_count; i++)
+			asn1p_constraint_free(ct->elements[i]);
+		free(ct->elements);
+		ct->_evaluated = single;
+		if(gone.count) {
+			ct->type = ACT_CA_EXC;
+			ct->elements = elements;
+			ct->el_count = ct->el_size = 2;
+		} else {	/* u's elements are ct's now */
+			ct->type = ACT_CA_UNI;
+			ct->elements = u->elements;
+			ct->el_count = u->el_count;
+			ct->el_size = u->el_size;
+			u->elements = NULL;
+			u->el_count = 0;
+			asn1p_constraint_free(u);
+		}
+	} else {
+		asn1p_constraint_free(u);
+		asn1p_constraint_free(x);
+	}
+	free(vis.at);
+	free(act.at);
+	free(gone.at);
+}
+
+/*
  * A large union of values and ranges is made a flat one.  Without this a
  * chain which reaches each link by two names with different values doubles
  * the work with each link.  Small ones stay as they are written.
+ * (integers): the values are integers, so that ranges can be cut.
  */
 static void
-flatten_union(asn1p_constraint_t *ct) {
+flatten_union(asn1p_constraint_t *ct, int integers) {
 	asn1p_constraint_t **list = NULL, **copies;
 	size_t count = 0, i;
 
-	if(ct->type != ACT_CA_UNI || constraint_nodes(ct) <= 64) return;
-	if(union_leaves(ct, &list, &count) || !count) {
+	if(constraint_nodes(ct) <= 64) return;
+	if(ct->type != ACT_CA_UNI
+	   || union_leaves(ct, &list, &count) || !count) {
 		free(list);
+		if(integers) evaluate_integer_set(ct);
 		return;
 	}
 	copies = calloc(count, sizeof(*copies));
@@ -1006,6 +1415,8 @@ flatten_union(asn1p_constraint_t *ct) {
 		free(copies);
 		return;
 	}
+	/* the leaves do not tell of a node which was evaluated */
+	ct->_evaluated = has_single_value(ct);
 	for(i = 0; i < ct->el_count; i++)
 		asn1p_constraint_free(ct->elements[i]);
 	free(ct->elements);
@@ -1020,11 +1431,19 @@ flatten_union(asn1p_constraint_t *ct) {
  * reaches each link by two names doubles the work with each link.
  */
 static void
-drop_same_values(asn1p_constraint_t *ct) {
+drop_same_values(asn1p_constraint_t *ct, int integers) {
 	unsigned i, j;
 
+	/* a size is an integer, the characters of an alphabet are not */
+	int inner = ct->type == ACT_CT_SIZE ? 1
+		    : ct->type == ACT_CT_FROM ? 0 : integers;
+
 	for(i = 0; i < ct->el_count; i++)
-		drop_same_values(ct->elements[i]);
+		drop_same_values(ct->elements[i], inner);
+	if(ct->type == ACT_CA_EXC) {	/* its two sides are both kept */
+		flatten_union(ct, integers);
+		return;
+	}
 	if(ct->type != ACT_CA_UNI && ct->type != ACT_CA_INT
 	   && ct->type != ACT_CA_SET)
 		return;
@@ -1041,7 +1460,7 @@ drop_same_values(asn1p_constraint_t *ct) {
 				(--ct->el_count - j) * sizeof(ct->elements[0]));
 		}
 	}
-	flatten_union(ct);
+	flatten_union(ct, integers);
 }
 
 int
@@ -1076,8 +1495,11 @@ asn1constraint_pullup(arg_t *arg) {
 	int computed = expr->combined_constraints != NULL;
 	ret = constraint_pullup(arg);
 	pulling = me.up;
-	if(!ret && !computed && expr->combined_constraints)
-		drop_same_values(expr->combined_constraints);
+	if(!ret && !computed && expr->combined_constraints) {
+		asn1p_expr_t *t = asn1f_find_terminal_type(arg, expr);
+		drop_same_values(expr->combined_constraints,
+				 t && t->expr_type == ASN_BASIC_INTEGER);
+	}
 	return ret;
 }
 

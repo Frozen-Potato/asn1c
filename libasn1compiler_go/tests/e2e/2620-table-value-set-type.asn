@@ -1,0 +1,73 @@
+
+-- OK: Everything is fine
+
+-- isfixed: a defined type which is a value set field with a simple table
+-- constraint (Td ::= CL.&Vals ({S})) did not check that its value is in the
+-- set of one of the objects (X.682 10.6 c) when the field is an OCTET STRING,
+-- a BIT STRING, an OBJECT IDENTIFIER or a constructed type. Of an extensible
+-- object set every value passes (X.681 12.9). Test: check-2620.
+
+ModuleTableValueSetType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2620 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS Ti FROM ModuleTableValueSetImport;
+
+Q ::= SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING, &Bits BIT STRING,
+	&Oids OBJECT IDENTIFIER, &Qs Q, &Lists SEQUENCE OF INTEGER }
+	WITH SYNTAX { ID &id V &Vals B &Bits O &Oids Q &Qs L &Lists }
+
+NU ::= CLASS { &id INTEGER, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+
+S CL ::= {
+	{ ID 1 V {'01'H} B {'01'B} O {{1 2 3}} Q {{a 1}} L {{1}} } |
+	{ ID 2 V {'02'H|'03'H} B {'10'B} O {{1 2 4}} Q {{a 2}} L {{2}|{3,4}} } }
+
+Sx CL ::= { S, ... }
+
+N NU ::= { { ID 1 V {'01'H} } | { ID 1 V {'02'H} } }
+
+Nx NU ::= { N, ... }
+
+Tu ::= CL.&Vals ({S})
+Tux ::= CL.&Vals ({Sx})
+Tn ::= NU.&Vals ({N})
+Tnx ::= NU.&Vals ({Nx})
+
+Tb ::= CL.&Bits ({S})
+To ::= CL.&Oids ({S})
+Tq ::= CL.&Qs ({S})
+Tl ::= CL.&Lists ({S})
+
+Talias ::= Tu
+Ttag ::= [5] CL.&Vals ({S})
+Tsize ::= CL.&Vals ({S}) (SIZE(1))
+
+A ::= SEQUENCE {
+	m	Tu OPTIONAL,
+	s	Tu (SIZE(1)) OPTIONAL,
+	l	SEQUENCE (SIZE(0..3)) OF Tq,
+	c	CHOICE { x Tu, y NULL } OPTIONAL,
+	i	Ti OPTIONAL
+}
+
+END
+
+ModuleTableValueSetImport
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2620 other(1) }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CI ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING }
+	WITH SYNTAX { ID &id V &Vals }
+
+I CI ::= { { ID 1 V {'07'H} } }
+
+Ti ::= CI.&Vals ({I})
+
+END

@@ -1878,7 +1878,9 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
         } else if(pc->flags & APC_CONSTRAINED) {
             slb = pc->lower_bound;
             sub = pc->upper_bound;
-            if(sub - slb > max_elements) sub = slb + max_elements;
+            /* (an upper bound beyond INT64_MAX is held as negative) */
+            if(pc->upper_bound < 0 || sub - slb > max_elements)
+                sub = slb + max_elements;
         }
     }
 
@@ -1946,6 +1948,30 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     case 4:
         rnd_len = asn_random_between(sub, sub);
         break;
+    }
+
+    {
+        /* The sizes of a type with EXCEPT, listed by its check */
+        asn_size_fill_t fill = {0, 0};
+        asn_constr_check_f *check = td->encoding_constraints.general_constraints;
+        if(constraints->general_constraints)
+            constraints->general_constraints(td, 0, asn_size_fill_request,
+                                             &fill);
+        if(!fill.nlengths && check)
+            check(td, 0, asn_size_fill_request, &fill);
+        if(fill.nlengths) {
+            size_t n = fill.nlengths;
+            const size_t *range;
+            while(n > 1 && fill.lengths[n - 1][0] > max_length) n--;
+            range = fill.lengths[asn_random_between(0, n - 1)];
+            slb = range[0];
+            sub = range[1] - range[0] > (size_t)max_elements
+                      ? slb + max_elements
+                      : (long)range[1];
+            rnd_len = asn_random_fill_finishing(ctx)
+                          ? (size_t)slb
+                          : (size_t)asn_random_between(slb, sub);
+        }
     }
 
     if(asn_random_fill_finishing(ctx)) {

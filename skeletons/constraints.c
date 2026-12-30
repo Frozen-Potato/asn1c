@@ -158,3 +158,12 @@ asn_value_fill_request(void *key, const asn_TYPE_descriptor_t *td,
     (void)sptr;
     (void)fmt;
 }
+
+void
+asn_size_fill_request(void *key, const asn_TYPE_descriptor_t *td,
+                      const void *sptr, const char *fmt, ...) {
+    (void)key;
+    (void)td;
+    (void)sptr;
+    (void)fmt;
+}

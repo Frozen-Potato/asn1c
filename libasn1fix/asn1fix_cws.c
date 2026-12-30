@@ -3298,6 +3298,27 @@ _asn1f_separators_bad(const uint8_t *s, const uint8_t *e) {
 }
 
 /*
+ * An object is read more than once: whether nothing was said yet about the
+ * field of the object at this line.  Past the size of the list it is said
+ * again.
+ */
+static int
+_asn1f_first_time(const void *mod, int line, const void *field) {
+    static struct { const void *mod, *field; int line; } told[64];
+    static int count;
+    int i;
+    for(i = 0; i < count; i++)
+        if(told[i].mod == mod && told[i].line == line && told[i].field == field)
+            return 0;
+    if(count < (int)(sizeof(told) / sizeof(told[0]))) {
+        told[count].mod = mod;
+        told[count].line = line;
+        told[count++].field = field;
+    }
+    return 1;
+}
+
+/*
  * A value range, "3..5" or "0<..<8" (X.680 51.4): ".." outside of strings and
  * braces. It is not a value, so it is not read as one.
  */
@@ -3380,6 +3401,9 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                 asn1p_expr_t *cont = asn1p_expr_new(arg->expr->_lineno,
                                                     arg->expr->module);
                 int type_ok = 1;
+                int unread = 0; /* an element did not parse */
+                enum asn1p_flags trial = (enum asn1p_flags)
+                    (A1P_TAGS_OF(arg->expr->module) | A1P_QUIET);
                 char badsep = cont ? _asn1f_separators_bad(p, e) : 0;
                 if(badsep) {
                     FATAL("The setting of the value set field %s of %s at "
@@ -3402,7 +3426,7 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                     if(tn > 0 && (size_t)tn < sizeof tp) {
                         asn1p_t *ta = asn1p_parse_buffer(tp, tn,
                             arg->expr->module->source_file_name,
-                            arg->expr->_lineno, A1P_TAGS_OF(arg->expr->module));
+                            arg->expr->_lineno, trial);
                         if(ta) asn1p_delete(ta); else type_ok = 0;
                     } else type_ok = 0;
                 }
@@ -3440,15 +3464,15 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                                 asn1p_t *asn = (n > 0 && (size_t)n < psz)
                                     ? asn1p_parse_buffer(pp, n,
                                         arg->expr->module->source_file_name,
-                                        arg->expr->_lineno, A1P_TAGS_OF(arg->expr->module))
+                                        arg->expr->_lineno, trial)
                                     : NULL;
                                 free(pp);
+                                if(!asn) unread = 1;
                                 if(!asn && type_ok && _asn1f_element_is_plain(start, elen)) {
                                     /*
                                      * An element that is no value of the
                                      * field's type is no value set (X.681
-                                     * 9.9, 11.7); the parse error printed
-                                     * is not the diagnostic.
+                                     * 9.9, 11.7).
                                      */
                                     FATAL("The setting of the value set "
                                           "field %s of %s at line %d has "
@@ -3478,6 +3502,34 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                         }
                     }
                     cell->value = cont;
+                    /*
+                     * An operator or a constraint is not read as one value
+                     * (X.680 16.7, 50.1): the setting is read as a whole.
+                     * Where the field is not used, nothing else reads it.
+                     */
+                    if(unread) {
+                        const char *t = type_ok ? tname : "NULL";
+                        size_t wsz = strlen(t) + (bend - buf) + 64;
+                        char *w = malloc(wsz);
+                        if(w) {
+                            int n = snprintf(w, wsz,
+                                "M DEFINITIONS ::=\nBEGIN\nV %s ::= %.*s\nEND\n",
+                                t, (int)(bend - buf), (const char *)buf);
+                            asn1p_t *asn = asn1p_parse_buffer(w, n,
+                                arg->expr->module->source_file_name,
+                                arg->expr->_lineno, trial);
+                            free(w);
+                            if(asn) asn1p_delete(asn);
+                            else if(_asn1f_first_time(arg->expr->module,
+                                    arg->expr->_lineno, cell->field))
+                                WARNING("The setting of the value set "
+                                "field %s of %s at line %d does not parse "
+                                "as a value set (X.680 16.7, X.681 11.7); "
+                                "it is not examined",
+                                cell->field->Identifier,
+                                arg->expr->Identifier, arg->expr->_lineno);
+                        }
+                    }
                 }
             }
         }

@@ -1,0 +1,65 @@
+
+-- OK: Everything is fine
+
+-- isfixed: the values of a value set field are checked for the rows which the
+-- component relation selects alone, also with identifiers and values of other
+-- types than INTEGER, several "@" and several relations (X.682 10.19, 10.20).
+-- Test: check-2626.
+
+ModuleSelectedValueSets
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2626 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Q ::= SEQUENCE { x INTEGER }
+
+CL-A ::= CLASS { &a IA5String, &b INTEGER, &Vals INTEGER } WITH SYNTAX { A &a B &b V &Vals }
+SA CL-A ::= { {A "k" B 1 V {1}} | {A "m" B 2 V {2}} }
+OneStrInt ::= SEQUENCE { a CL-A.&a ({SA}), b CL-A.&b ({SA}), v CL-A.&Vals ({SA}{@a}) }
+
+CL-B ::= CLASS { &a OBJECT IDENTIFIER, &b INTEGER, &Vals IA5String } WITH SYNTAX { A &a B &b V &Vals }
+SB CL-B ::= { {A {1 3 1} B 1 V {"a"}} | {A {1 3 2} B 2 V {"b"}} }
+TwoOidStr ::= SEQUENCE { a CL-B.&a ({SB}), b CL-B.&b ({SB}), v CL-B.&Vals ({SB}{@a,@b}) }
+
+CL-C ::= CLASS { &a ENUMERATED {p,q}, &b INTEGER, &Vals OCTET STRING } WITH SYNTAX { A &a B &b V &Vals }
+SC CL-C ::= { {A p B 1 V {'01'H}} | {A q B 2 V {'02'H}} }
+Rel2EnuOct ::= SEQUENCE { a CL-C.&a ({SC}), b CL-C.&b ({SC}), v CL-C.&Vals ({SC}{@a}) ({SC}{@b}) }
+
+CL-D ::= CLASS { &a OCTET STRING, &b INTEGER, &Vals INTEGER } WITH SYNTAX { A &a B &b V &Vals }
+SD CL-D ::= { {A '0A'H B 1 V {1}} | {A '0B'H B 2 V {2}} }
+OneOctInt ::= SEQUENCE { a CL-D.&a ({SD}), b CL-D.&b ({SD}), v CL-D.&Vals ({SD}{@a}) }
+
+CL-E ::= CLASS { &a BOOLEAN, &b INTEGER, &Vals IA5String } WITH SYNTAX { A &a B &b V &Vals }
+SE CL-E ::= { {A TRUE B 1 V {"a"}} | {A FALSE B 2 V {"b"}} }
+TwoBooStr ::= SEQUENCE { a CL-E.&a ({SE}), b CL-E.&b ({SE}), v CL-E.&Vals ({SE}{@a,@b}) }
+
+CL-F ::= CLASS { &a IA5String, &b INTEGER, &Vals IA5String } WITH SYNTAX { A &a B &b V &Vals }
+SF CL-F ::= { {A "k" B 1 V {"a"}} | {A "m" B 2 V {"b"}} }
+Rel2StrStr ::= SEQUENCE { a CL-F.&a ({SF}), b CL-F.&b ({SF}), v CL-F.&Vals ({SF}{@a}) ({SF}{@b}) }
+
+CL-G ::= CLASS { &a INTEGER, &b INTEGER, &Vals OBJECT IDENTIFIER } WITH SYNTAX { A &a B &b V &Vals }
+SG CL-G ::= { {A 1 B 1 V {{1 2 1}}} | {A 2 B 2 V {{1 2 2}}} }
+TwoIntOid ::= SEQUENCE { a CL-G.&a ({SG}), b CL-G.&b ({SG}), v CL-G.&Vals ({SG}{@a,@b}) }
+
+CL-H ::= CLASS { &a INTEGER, &b INTEGER, &Vals Q } WITH SYNTAX { A &a B &b V &Vals }
+SH CL-H ::= { {A 1 B 1 V {{x 1}}} | {A 2 B 2 V {{x 2}}} }
+Rel2IntSeq ::= SEQUENCE { a CL-H.&a ({SH}), b CL-H.&b ({SH}), v CL-H.&Vals ({SH}{@a}) ({SH}{@b}) }
+
+CL-I ::= CLASS { &a INTEGER, &b INTEGER, &Vals SEQUENCE OF INTEGER } WITH SYNTAX { A &a B &b V &Vals }
+SI CL-I ::= { {A 1 B 1 V {{1}}} | {A 2 B 2 V {{2}}} }
+OneIntLst ::= SEQUENCE { a CL-I.&a ({SI}), b CL-I.&b ({SI}), v CL-I.&Vals ({SI}{@a}) }
+
+CL-J ::= CLASS { &a INTEGER, &b INTEGER, &Vals REAL } WITH SYNTAX { A &a B &b V &Vals }
+SJ CL-J ::= { {A 1 B 1 V {1}} | {A 2 B 2 V {2}} }
+TwoIntRea ::= SEQUENCE { a CL-J.&a ({SJ}), b CL-J.&b ({SJ}), v CL-J.&Vals ({SJ}{@a,@b}) }
+
+CL-K ::= CLASS { &a IA5String, &b INTEGER, &Vals Q } WITH SYNTAX { A &a B &b V &Vals }
+SK CL-K ::= { {A "k" B 1 V {{x 1}}} | {A "m" B 2 V {{x 2}}} }
+Rel2StrSeq ::= SEQUENCE { a CL-K.&a ({SK}), b CL-K.&b ({SK}), v CL-K.&Vals ({SK}{@a}) ({SK}{@b}) }
+
+CL-L ::= CLASS { &a OBJECT IDENTIFIER, &b INTEGER, &Vals SEQUENCE OF INTEGER } WITH SYNTAX { A &a B &b V &Vals }
+SL CL-L ::= { {A {1 3 1} B 1 V {{1}}} | {A {1 3 2} B 2 V {{2}}} }
+TwoOidLst ::= SEQUENCE { a CL-L.&a ({SL}), b CL-L.&b ({SL}), v CL-L.&Vals ({SL}{@a,@b}) }
+
+END

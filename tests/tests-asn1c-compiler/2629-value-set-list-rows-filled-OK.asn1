@@ -1,0 +1,25 @@
+
+-- OK: Everything is fine
+
+-- isfixed: random filling did not take the id of a row whose value set of a
+-- SEQUENCE OF or SET OF has only SIZE (X.680 51.5). Test: check-2629.
+
+ModuleListRows
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2629 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Ti ::= INTEGER (3..4)
+CL ::= CLASS { &id INTEGER UNIQUE, &L SEQUENCE OF INTEGER, &M SET OF IA5String, &N SEQUENCE OF Ti, &O SEQUENCE OF OCTET STRING }
+  WITH SYNTAX { ID &id L &L M &M N &N O &O }
+S CL ::= {
+  { ID 1 L {{1}} M {{"a"}} N {{3}} O {{'01'H}} } |
+  { ID 2 L {SEQUENCE (SIZE(2)) OF INTEGER} M {SET (SIZE(2)) OF IA5String} N {SEQUENCE (SIZE(2)) OF Ti} O {SEQUENCE (SIZE(2)) OF OCTET STRING} } |
+  { ID 3 L {SEQUENCE (SIZE(1..3)) OF INTEGER (5..9)} M {SET (SIZE(1)) OF IA5String (SIZE(0..2))} N {{4,4}} O {SEQUENCE (SIZE(1)) OF OCTET STRING} } }
+A ::= SEQUENCE {
+  a SEQUENCE { id CL.&id ({S}), v CL.&L ({S}{@.id}) },
+  b SEQUENCE { id CL.&id ({S}), v CL.&M ({S}{@.id}) },
+  c SEQUENCE { id CL.&id ({S}), v CL.&N ({S}{@.id}) },
+  d SEQUENCE { id CL.&id ({S}), v CL.&O ({S}{@.id}) } }
+END

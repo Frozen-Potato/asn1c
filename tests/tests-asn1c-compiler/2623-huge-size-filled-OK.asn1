@@ -1,0 +1,50 @@
+
+-- OK: Everything is fine
+
+-- isfixed: random filling of a string with an extensible SIZE whose upper
+-- bound is huge asked for upper bound + 1 units of memory. Test: check-2623.
+
+ModuleHugeSizeFill
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2623 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Osa ::= OCTET STRING (SIZE(1..18446744073709551615, ...))
+Bsa ::= BIT STRING (SIZE(1..18446744073709551615, ...))
+Iaa ::= IA5String (SIZE(1..18446744073709551615, ...))
+U8a ::= UTF8String (SIZE(1..18446744073709551615, ...))
+Bma ::= BMPString (SIZE(1..18446744073709551615, ...))
+Una ::= UniversalString (SIZE(1..18446744073709551615, ...))
+Nua ::= NumericString (SIZE(1..18446744073709551615, ...))
+Soa ::= SEQUENCE (SIZE(1..18446744073709551615, ...)) OF INTEGER
+Sea ::= SET (SIZE(1..18446744073709551615, ...)) OF BOOLEAN
+Osb ::= OCTET STRING (SIZE(1..18446744073709551615))
+Bsb ::= BIT STRING (SIZE(1..18446744073709551615))
+Iab ::= IA5String (SIZE(1..18446744073709551615))
+U8b ::= UTF8String (SIZE(1..18446744073709551615))
+Bmb ::= BMPString (SIZE(1..18446744073709551615))
+Unb ::= UniversalString (SIZE(1..18446744073709551615))
+Nub ::= NumericString (SIZE(1..18446744073709551615))
+Sob ::= SEQUENCE (SIZE(1..18446744073709551615)) OF INTEGER
+Seb ::= SET (SIZE(1..18446744073709551615)) OF BOOLEAN
+Osc ::= OCTET STRING (SIZE(2..9223372036854775807, ...))
+Bsc ::= BIT STRING (SIZE(2..9223372036854775807, ...))
+Iac ::= IA5String (SIZE(2..9223372036854775807, ...))
+U8c ::= UTF8String (SIZE(2..9223372036854775807, ...))
+Bmc ::= BMPString (SIZE(2..9223372036854775807, ...))
+Unc ::= UniversalString (SIZE(2..9223372036854775807, ...))
+Nuc ::= NumericString (SIZE(2..9223372036854775807, ...))
+Soc ::= SEQUENCE (SIZE(2..9223372036854775807, ...)) OF INTEGER
+Sec ::= SET (SIZE(2..9223372036854775807, ...)) OF BOOLEAN
+Osd ::= OCTET STRING (SIZE(3..100000000, ...))
+Bsd ::= BIT STRING (SIZE(3..100000000, ...))
+Iad ::= IA5String (SIZE(3..100000000, ...))
+U8d ::= UTF8String (SIZE(3..100000000, ...))
+Bmd ::= BMPString (SIZE(3..100000000, ...))
+Und ::= UniversalString (SIZE(3..100000000, ...))
+Nud ::= NumericString (SIZE(3..100000000, ...))
+Sod ::= SEQUENCE (SIZE(3..100000000, ...)) OF INTEGER
+Sed ::= SET (SIZE(3..100000000, ...)) OF BOOLEAN
+
+END

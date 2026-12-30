@@ -41,7 +41,12 @@ enum asn1p_flags {
      * The text is of a module whose tag default is IMPLICIT or AUTOMATIC
      * (the module header made around it does not say).
      */
-    A1P_IMPLICIT_TAGS = 0x08
+    A1P_IMPLICIT_TAGS = 0x08,
+    /*
+     * A trial parse: a text which does not parse prints nothing, the
+     * caller says what is wrong, if anything is.
+     */
+    A1P_QUIET = 0x10
 };
 
 /* A1P_IMPLICIT_TAGS as the module of a text needs it */

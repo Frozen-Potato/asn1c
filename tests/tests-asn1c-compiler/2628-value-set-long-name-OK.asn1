@@ -1,0 +1,30 @@
+
+-- OK: Everything is fine
+
+-- A constructed type over a value set field with a table constraint and a name
+-- of more than a hundred characters: the C of its check function compiles and
+-- refuses a value which no object permits (X.682 10.6 c). Test: check-2628.
+
+ModuleLongNames
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2628 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Vals SEQUENCE { m INTEGER } }
+	WITH SYNTAX { ID &id V &Vals }
+
+S CL ::= { { ID 1 V {{m 1}} } | { ID 2 V {{m 2}} } }
+
+Top ::= CL.&Vals
+
+Tabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghi ::= CL.&Vals ({S})
+
+Nabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghi ::= Top ({S})
+
+A ::= SEQUENCE {
+	v	Tabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghi,
+	w	Nabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghiabcdefghi OPTIONAL
+}
+
+END

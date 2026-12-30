@@ -1,0 +1,34 @@
+
+-- OK: Everything is fine
+
+-- isfixed: random filling never took the id of a row whose value set has only
+-- SIZE or FROM (X.680 51.5, 51.7): it had no value to take. Test: check-2621.
+
+ModuleValueSetSizeRows
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2621 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CA ::= CLASS { &id INTEGER UNIQUE, &Vals IA5String } WITH SYNTAX { ID &id V &Vals }
+CU ::= CLASS { &id INTEGER UNIQUE, &Vals UTF8String } WITH SYNTAX { ID &id V &Vals }
+CO ::= CLASS { &id INTEGER UNIQUE, &Vals OCTET STRING } WITH SYNTAX { ID &id V &Vals }
+CB ::= CLASS { &id INTEGER UNIQUE, &Vals BIT STRING } WITH SYNTAX { ID &id V &Vals }
+
+Sa CA ::= { { ID 1 V {"a"} } | { ID 2 V {SIZE(2)} } | { ID 3 V {FROM("x".."z")} }
+	| { ID 4 V {SIZE(3..5)} } }
+Su CU ::= { { ID 1 V {SIZE(2)} } | { ID 2 V {FROM("q")} } }
+So CO ::= { { ID 1 V {'AA'H} } | { ID 2 V {SIZE(2)} } | { ID 3 V {SIZE(3..4)} } }
+Sb CB ::= { { ID 1 V {'1'B} } | { ID 2 V {SIZE(2)} } | { ID 3 V {SIZE(5..9)} } }
+
+Ta ::= CA.&Vals ({Sa})
+To ::= CO.&Vals ({So})
+
+A ::= SEQUENCE { id CA.&id ({Sa}), v CA.&Vals ({Sa}{@id}) }
+U ::= SEQUENCE { id CU.&id ({Su}), v CU.&Vals ({Su}{@id}) }
+O ::= SEQUENCE { id CO.&id ({So}), v CO.&Vals ({So}{@id}) }
+B ::= SEQUENCE { id CB.&id ({Sb}), v CB.&Vals ({Sb}{@id}) }
+
+Os ::= SEQUENCE { v CO.&Vals ({So}) (SIZE(1..3)) }
+
+END

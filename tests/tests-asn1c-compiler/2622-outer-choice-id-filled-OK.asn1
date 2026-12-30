@@ -1,0 +1,24 @@
+
+-- OK: Everything is fine
+
+-- isfixed: random filling never made an alternative of the outermost CHOICE
+-- whose open type, nested in it, takes its id through that CHOICE (X.682
+-- 10.10 a). Test: check-2622.
+
+ModuleOuterChoiceIdFilled
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2622 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS { &a INTEGER UNIQUE, &b INTEGER, &Type } WITH SYNTAX { A &a B &b T &Type }
+S CL ::= { {A 1 B 1 T INTEGER} | {A 2 B 2 T BOOLEAN} }
+C ::= CHOICE {
+  one SEQUENCE { a CL.&a ({S}), in1 SEQUENCE { mm SEQUENCE { b CL.&b ({S}), va CL.&Type ({S}{@one.a}), w CL.&b ({S}{@one.a}) } } },
+  lst SEQUENCE { a CL.&a ({S}), l SEQUENCE (SIZE(0..4)) OF SEQUENCE { vb CL.&Type ({S}{@lst.a}), x CL.&b ({S}{@lst.a}) } },
+  opt SEQUENCE { a CL.&a ({S}) OPTIONAL, in2 SEQUENCE { vc CL.&Type ({S}{@opt.a}) OPTIONAL } },
+  ch CHOICE { p SEQUENCE { a CL.&a ({S}), in3 SEQUENCE { vd CL.&Type ({S}{@ch.p.a}) } }, q NULL },
+  two NULL }
+A ::= SEQUENCE { c C, d SEQUENCE (SIZE(0..3)) OF C, e C OPTIONAL }
+
+END

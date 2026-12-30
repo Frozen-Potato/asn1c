@@ -56,6 +56,7 @@ enum cpr_flags {
 	CPR_root_only			= 0x10,
 	CPR_contained_subtype		= 0x20,
 	CPR_quiet_unparsed		= 0x40,
+	CPR_quiet_real			= 0x80, /* a REAL value in a range */
 };
 asn1cnst_range_t *asn1constraint_compute_OER_range(const char *dbg_name,
 	asn1p_expr_type_e expr_type,

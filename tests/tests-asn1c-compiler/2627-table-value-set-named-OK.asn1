@@ -1,0 +1,78 @@
+
+-- OK: Everything is fine
+
+-- isfixed: a table constraint written on a reference to a value set field type
+-- (Top ::= CL.&Vals, Tn ::= Top ({S}) or a component w Top ({S})) did not
+-- check that the value is in the set of one of the objects (X.682 10.1,
+-- 10.6 c; X.681 14.3). Of an extensible object set every value passes
+-- (X.681 12.9). Test: check-2627.
+--
+-- isfixed: random filling did not draw the value of a value field written this
+-- way (Tv ::= CL.&n, v Tv ({S})), so its check refused what was made
+-- (X.682 10.6 b). A row whose value the type's own constraint refuses is not
+-- taken (Rn).
+
+ModuleTableValueSetNamed
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2627 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Q ::= SEQUENCE { m INTEGER }
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Ints INTEGER, &Strs IA5String,
+	&Seqs Q, &Octs OCTET STRING }
+	WITH SYNTAX { ID &id I &Ints S &Strs Q &Seqs O &Octs }
+
+S CL ::= {
+	{ ID 1 I {1|2} S {"ab"} Q {{m 1}} O {'01'H} } |
+	{ ID 2 I {5..9} S {IA5String (SIZE (3))} Q {{m 2}|{m 3}} O {'02'H} } }
+
+Sx CL ::= { S, ... }
+
+Ti ::= CL.&Ints
+Ts ::= CL.&Strs
+Tq ::= CL.&Seqs
+To ::= CL.&Octs
+
+Ni ::= Ti ({S})
+Ns ::= Ts ({S})
+Nq ::= Tq ({S})
+No ::= To ({S})
+Ai ::= Ni
+Aq ::= Nq
+Ri ::= Ti ({S}) (1..1)
+Xi ::= Ti ({Sx})
+
+CV ::= CLASS { &id INTEGER UNIQUE, &num INTEGER, &oct OCTET STRING }
+	WITH SYNTAX { ID &id N &num O &oct }
+
+V CV ::= { { ID 1 N 700 O '0102'H } | { ID 2 N 900 O '030405'H } }
+
+Tnum ::= CV.&num
+Toct ::= CV.&oct
+
+Nv ::= Tnum ({V})
+Nw ::= Toct ({V})
+Av ::= Nv
+Rn ::= Tnum ({V}) (700..800)
+
+W ::= SEQUENCE {
+	v	Tnum ({V}),
+	w	Toct ({V}),
+	l	SEQUENCE (SIZE (2)) OF Tnum ({V}),
+	c	CHOICE { x Toct ({V}), y NULL }
+}
+
+A ::= SEQUENCE {
+	i	Ti ({S}) OPTIONAL,
+	s	Ts ({S}) OPTIONAL,
+	q	Tq ({S}) OPTIONAL,
+	o	To ({S}) OPTIONAL,
+	l	SEQUENCE (SIZE (0..2)) OF Ti ({S}),
+	c	CHOICE { x Ts ({S}), y NULL } OPTIONAL,
+	r	Ri OPTIONAL,
+	e	Ti ({Sx}) OPTIONAL
+}
+
+END

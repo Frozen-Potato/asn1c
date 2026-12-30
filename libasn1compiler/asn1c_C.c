@@ -716,6 +716,48 @@ open_member_tao(arg_t *arg, asn1p_expr_t *v,
     return 0;
 }
 
+static ssize_t find_column_index(arg_t *arg,
+    const asn1c_ioc_table_and_objset_t *opt_ioc, const char *column_name);
+static int column_is_value_set(const asn1p_ioc_table_t *ioct, ssize_t column);
+
+/*
+ * Whether all that the table constraints of the members of holder do is to
+ * limit values to a value set field (CL.&Vals ({S})): their checks and random
+ * filling have tables of their own, that of the object set is not used.
+ */
+static int
+only_value_set_members(arg_t *arg, const asn1p_expr_t *holder) {
+    asn1p_expr_t *v;
+    int found = 0;
+
+    TQ_FOR(v, &(holder->members), next) {
+        const asn1p_constraint_t *crc;
+        const asn1p_ref_t *ref = v->reference;
+        /* a constructed one may have open types of its own */
+        if(v->expr_type & ASN_CONSTR_MASK) return 0;
+        if(!v->combined_constraints) continue;
+        crc = asn1p_get_component_relation_constraint(
+            v->combined_constraints);
+        if(!crc) continue;
+        if(crc->el_count != 1 || v->meta_type != AMT_TYPEREF
+           || v->expr_type != A1TC_REFERENCE || !ref)
+            return 0;
+        {
+            const char *field = ref->comp_count == 2
+                    && ref->components[1].name[0] == '&'
+                ? ref->components[1].name : named_value_field(arg, v);
+            asn1c_ioc_table_and_objset_t tao =
+                asn1c_get_ioc_table_for_member(arg, v);
+            ssize_t column = field && tao.ioct
+                ? find_column_index(arg, &tao, field) : -1;
+            if(column < 0 || !column_is_value_set(tao.ioct, column))
+                return 0;
+        }
+        found = 1;
+    }
+    return found;
+}
+
 /*
  * Put the tables of the object sets of all open types of arg->expr into the
  * file (they may differ from the table asn1c_get_ioc_table_c() returns). The
@@ -724,6 +766,7 @@ open_member_tao(arg_t *arg, asn1p_expr_t *v,
 static int
 emit_open_member_tables(arg_t *arg) {
     asn1p_expr_t *v;
+    if(only_value_set_members(arg, arg->expr)) return 0;
     TQ_FOR(v, &(arg->expr->members), next) {
         asn1p_expr_t *cm = sof_open_element(v);
         asn1c_ioc_table_and_objset_t t;
@@ -777,7 +820,7 @@ asn1c_lang_C_type_SEQUENCE(arg_t *arg) {
 	all_defs_global_unique(arg);
 
     ioc_tao = asn1c_get_ioc_table_c(arg);
-    if(ioc_tao.ioct) {
+    if(ioc_tao.ioct && !only_value_set_members(arg, expr)) {
         if(emit_ioc_table(arg, expr, ioc_tao)) {
             return -1;
         }
@@ -924,6 +967,19 @@ emit_tag2member_reference(arg_t *arg, asn1p_expr_t *expr,
  */
 static asn1p_expr_t *table_check_expr;
 static asn1c_ioc_table_and_objset_t table_check_tao;
+/* A defined type over a value set field (Td ::= CL.&Vals ({S})) whose check
+ * looks the value up in the sets of the rows (X.682 10.6 c), its copy and
+ * the column */
+static asn1p_expr_t *table_vset_expr, *table_vset_origin;
+static asn1c_ioc_table_and_objset_t table_vset_tao;
+static size_t table_vset_column;
+static ssize_t member_vset_column(arg_t *arg, asn1p_expr_t *expr,
+	const asn1c_ioc_table_and_objset_t *ioc);
+static int emit_vset_check(arg_t *arg, asn1p_expr_t *expr, const char *set,
+	const asn1c_ioc_table_and_objset_t *ioc, size_t column);
+static void emit_vset_rows_check(arg_t *arg, const char *name,
+	const char *base, const char *suffix, const char *set,
+	const asn1c_ioc_table_and_objset_t *ioc);
 static ssize_t table_check_column;
 /* The defined type whose descriptor tells random filling the column to draw
  * its value from (a simple table constraint, also of an extensible set) */
@@ -1282,7 +1338,7 @@ asn1c_lang_C_type_SET(arg_t *arg) {
 	 * table, the type selectors and the open type CHOICE, as in SEQUENCE.
 	 */
 	ioc_tao = asn1c_get_ioc_table_c(arg);
-	if(ioc_tao.ioct) {
+	if(ioc_tao.ioct && !only_value_set_members(arg, expr)) {
 		if(emit_ioc_table(arg, expr, ioc_tao)) {
 			return -1;
 		}
@@ -2059,7 +2115,7 @@ asn1c_lang_C_type_CHOICE(arg_t *arg) {
 
 	if(choice_has_open_alt(expr)) {
 		ioc_tao = asn1c_get_ioc_table_c(arg);
-		if(ioc_tao.ioct) {
+		if(ioc_tao.ioct && !only_value_set_members(arg, expr)) {
 			if(emit_ioc_table(arg, expr, ioc_tao)) return -1;
 			if(emit_open_member_tables(arg)) return -1;
 			/* emit_ioc_table() leaves the output at OT_IOC_TABLES */
@@ -3716,6 +3772,12 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		 */
 		table_check_expr = NULL;
 		table_draw_expr = NULL;
+		/* (the members of a constructed type pass here too) */
+		asn1p_expr_t *outer_vset_expr = table_vset_expr;
+		asn1p_expr_t *outer_vset_origin = table_vset_origin;
+		asn1c_ioc_table_and_objset_t outer_vset_tao = table_vset_tao;
+		size_t outer_vset_column = table_vset_column;
+		table_vset_expr = NULL;
 		tables_clone = NULL;
 		if(!arg->embed && asn1c_further_tables(arg->expr)) {
 			tables_clone = extract;
@@ -3737,10 +3799,19 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 					arg->expr->combined_constraints);
 			ssize_t dcol = ttao.ioct
 				? member_draw_column(arg, arg->expr, &ttao) : -1;
+			ssize_t vcol = ttao.ioct
+				? member_vset_column(arg, arg->expr, &ttao) : -1;
+			if(vcol >= 0) {
+				table_vset_expr = extract;
+				table_vset_origin = arg->expr;
+				table_vset_tao = ttao;
+				table_vset_column = vcol;
+			}
 			if(dcol >= 0) {
 				int saved_target = arg->target->target;
 				/* the table of a set that has no check */
-				if(col < 0 && emit_ioc_table(arg, arg->expr, ttao)) {
+				if(col < 0 && !column_is_value_set(ttao.ioct, dcol)
+				   && emit_ioc_table(arg, arg->expr, ttao)) {
 					asn1p_expr_free(extract);
 					return -1;
 				}
@@ -3822,6 +3893,10 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 		if(pushed) cfc_origin_depth--;
 		table_check_expr = NULL;
 		table_draw_expr = NULL;
+		table_vset_expr = outer_vset_expr;
+		table_vset_origin = outer_vset_origin;
+		table_vset_tao = outer_vset_tao;
+		table_vset_column = outer_vset_column;
 		tables_clone = NULL;
 
 		/* the descriptor of an alternative of an open type is that of
@@ -4003,6 +4078,11 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 			table_check_tao = ttao;
 			table_check_column = col;
 			named_check = 1;
+		} else if(ttao.ioct
+			  && (col = member_vset_column(arg, expr, &ttao)) >= 0) {
+			table_vset_expr = table_vset_origin = expr;
+			table_vset_tao = ttao;
+			table_vset_column = col;
 		}
 	}
 
@@ -4019,7 +4099,8 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		/* a type defined as the type with the table check (Alias ::=
 		 * Top, maybe with more constraints) is checked against the
 		 * table too: after its own constraints it calls its parent's */
-		int tchain = !tcheck && !arg->embed
+		int vcheck = expr == table_vset_expr && !arg->embed;
+		int tchain = !tcheck && !vcheck && !arg->embed
 			&& table_check_holder(arg, expr) != NULL;
 		asn1p_expr_t *fsets[FURTHER_MAX];
 		ssize_t fcols[FURTHER_MAX];
@@ -4037,14 +4118,14 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 		/* WITH COMPONENT(S) of this type (X.680 51.8) */
 		inner_name = asn1c_inner_emit(arg, expr, NULL);
 		char *contained = asn1c_contained_test(arg, expr);
-		if(HIDE_INNER_DEFS || tcheck || tchain || nfurther)
+		if(HIDE_INNER_DEFS || tcheck || vcheck || tchain || nfurther)
 			OUT("static ");
 		OUT("int\n");
 		OUT("%s", p);
         /* an inline type's names carry _<index>, -fall-defs-global or not */
         if(arg->embed) OUT("_%d", expr->_type_unique_index);
-		OUT(tcheck || tchain || nfurther ? "_value_constraint"
-						 : "_constraint");
+		OUT(tcheck || vcheck || tchain || nfurther ? "_value_constraint"
+							   : "_constraint");
 		OUT("(const asn_TYPE_descriptor_t *td, const void *sptr,\n");
 		INDENT(+1);
 		OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {");
@@ -4087,6 +4168,18 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 				nfurther ? -2 : -1, vname,
 				table_check_tao.objset, table_check_column, expr);
 			free(vname);
+		} else if(vcheck) {
+			char *set = asn1c_strprintf("asn_VST_%s", p);
+			if(!set || emit_vset_check(arg, table_vset_origin, set,
+					&table_vset_tao, table_vset_column)) {
+				free(set);
+				free(pname);
+				return -1;
+			}
+			OUT("int\n");
+			emit_vset_rows_check(arg, p, p, "_value_constraint",
+				set, &table_vset_tao);
+			free(set);
 		} else if(tchain) {
 			OUT(nfurther ? "static int\n" : "int\n");
 			OUT("%s%s_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
@@ -13993,6 +14086,35 @@ emit_value_set_checks(arg_t *arg, const asn1p_expr_t *memb, const char *name,
 }
 
 /*
+ * The values random filling tries for a row: those written in its value set,
+ * or else some of the sizes and characters it permits (X.680 51.5, 51.7).
+ */
+static void
+emit_row_literals(arg_t *arg, asn1p_expr_t *memb,
+                  const asn1p_constraint_t *node, char ***list,
+                  size_t *count) {
+    char **own = NULL;
+    size_t n = 0, i, j;
+
+    asn1c_single_value_literals(arg, memb, node, &own, &n);
+    if(!n) asn1c_size_from_literals(arg, memb, node, &own, &n);
+    for(i = 0; i < n; i++) {
+        char **l;
+        for(j = 0; j < *count; j++)
+            if(!strcmp((*list)[j], own[i])) break;
+        l = j == *count ? realloc(*list, (j + 1) * sizeof(*l)) : NULL;
+        if(l) {
+            *list = l;
+            l[j] = own[i];
+            (*count)++;
+        } else {
+            free(own[i]);
+        }
+    }
+    free(own);
+}
+
+/*
  * The table of the values written in the sets which are not INTEGER: random
  * filling tries them for the selected row.
  */
@@ -14004,8 +14126,8 @@ emit_value_set_texts(arg_t *arg, const asn1p_expr_t *memb, const char *name,
 
     for(r = 0; r < rows; r++)
         if(vs->node[r])
-            asn1c_single_value_literals(arg,
-                (asn1p_expr_t *)(uintptr_t)memb, vs->node[r], &list, &count);
+            emit_row_literals(arg, (asn1p_expr_t *)(uintptr_t)memb,
+                              vs->node[r], &list, &count);
     GEN_INCLUDE_STD("asn_ioc");
     OUT("static const asn_ioc_cell_t %s_cells[] = {\n", name);
     for(j = 0; j < count; j++) {
@@ -14032,31 +14154,41 @@ member_vset_column(arg_t *arg, asn1p_expr_t *expr,
                    const asn1c_ioc_table_and_objset_t *ioc) {
     const asn1p_constraint_t *crc;
     asn1p_expr_t *type, *term;
+    const char *field;
     ssize_t column;
     struct vset vs;
     size_t r;
+    int named;
 
     if((arg->flags & A1C_NO_CONSTRAINTS) || !ioc || !ioc->ioct
        || !ioc->ioct->rows || ioc->ioct->extensible
        || expr->meta_type != AMT_TYPEREF || expr->expr_type != A1TC_REFERENCE
-       || !expr->reference || expr->reference->comp_count != 2
-       || expr->reference->components[1].name[0] != '&')
+       || !expr->reference)
         return -1;
-    crc = asn1p_get_component_relation_constraint(expr->combined_constraints);
+    named = expr->reference->comp_count != 2
+        || expr->reference->components[1].name[0] != '&';
+    /* a defined type over the field, constrained here (X.682 10.1, X.681
+     * 14.3): its own constraint has no value of the rows */
+    field = named ? named_value_field(arg, expr)
+                  : expr->reference->components[1].name;
+    if(!field || !expr->constraints) {
+        if(named) return -1;
+    }
+    crc = asn1p_get_component_relation_constraint(
+        named ? expr->constraints : expr->combined_constraints);
     if(!crc || crc->el_count != 1) return -1;
-    column = find_column_index(arg, ioc,
-        expr->reference->components[1].name);
+    column = find_column_index(arg, ioc, field);
     if(column < 0 || !column_is_value_set(ioc->ioct, column)) return -1;
     type = TQ_FIRST(&ioc->ioct->row[0]->column[column].field->members);
     term = type ? WITH_MODULE_NAMESPACE(type->module, ns,
         asn1f_find_terminal_type_ex(arg->asn, ns, type)) : NULL;
-    if(!term || term->expr_type == ASN_BASIC_INTEGER
+    if(!term || (!named && (term->expr_type == ASN_BASIC_INTEGER
        || term->expr_type == ASN_BASIC_ENUMERATED
        || term->expr_type == ASN_BASIC_BOOLEAN
        || term->expr_type == ASN_BASIC_REAL
-       || (term->expr_type & ASN_STRING_MASK))
+       || (term->expr_type & ASN_STRING_MASK))))
         return -1;
-    if(vset_collect(arg, ioc, (size_t)column, expr, &vs, -1)) return -1;
+    if(vset_collect(arg, ioc, (size_t)column, expr, &vs, -2)) return -1;
     for(r = 0; r < ioc->ioct->rows; r++) {
         static const asn1p_expr_t *warned;
         if(vs.any[r] == 1 && warned != expr) {
@@ -14076,21 +14208,65 @@ member_vset_column(arg_t *arg, asn1p_expr_t *expr,
 }
 
 /*
+ * <name>_constraint(), from the second line: the checks of <base><suffix>,
+ * then the value sets of all rows (X.682 10.6 c).
+ */
+static void
+emit_vset_rows_check(arg_t *arg, const char *name, const char *base,
+                     const char *suffix, const char *set,
+                     const asn1c_ioc_table_and_objset_t *ioc) {
+    OUT("%s_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
+        name);
+    OUT("\t\tasn_app_constraint_failed_f *ctfailcb, void *app_key) {\n");
+    INDENT(+1);
+    OUT("size_t row;\n");
+    OUT("if(%s%s(td, sptr, ctfailcb, app_key))\n", base, suffix);
+    OUT("\treturn -1;\n");
+    OUT("if(!sptr) return 0;\t/* a request for the values */\n");
+    OUT("for(row = 0; row < %zu; row++)\n", ioc->ioct->rows);
+    OUT("    if(%s_has(row, td, sptr)) return 0;\n", set);
+    OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+    OUT("\t\"%%s: table constraint failed, not a value of the object set %s (%%s:%%d)\",\n",
+        ioc->objset->Identifier);
+    OUT("\ttd->name, __FILE__, __LINE__);\n");
+    OUT("return -1;\n");
+    INDENT(-1);
+    OUT("}\n");
+    OUT("\n");
+}
+
+/*
  * memb_<name>_vset_<index>: the checks of the member itself, then the value
  * sets of all rows (X.682 10.6 c).
  */
+/*
+ * <set>_has(): whether the value is in the value set of a row.
+ */
+static int
+emit_vset_check(arg_t *arg, asn1p_expr_t *expr, const char *set,
+                const asn1c_ioc_table_and_objset_t *ioc, size_t column) {
+    size_t rows = ioc->ioct->rows;
+    struct vset vs;
+    size_t r;
+
+    if(vset_collect(arg, ioc, column, expr, &vs, -2)) return -1;
+    emit_value_set_ranges(arg, set, rows, &vs);
+    if(emit_value_set_checks(arg, expr, set, rows, &vs)) return -1;
+    for(r = 0; r < rows; r++) asn1p_constraint_free(vs.node[r]);
+    free(vs.node);
+    free(vs.range);
+    free(vs.any);
+    return 0;
+}
+
 static int
 emit_member_vset_check(arg_t *arg, asn1p_expr_t *expr, const char *name,
                        int name_index,
                        const asn1c_ioc_table_and_objset_t *ioc, size_t column) {
     size_t rows = ioc->ioct->rows;
-    struct vset vs;
     char *set = asn1c_strprintf("asn_VST_%s_%d", name, name_index);
-    size_t r;
 
-    if(!set || vset_collect(arg, ioc, column, expr, &vs, -1)) return -1;
-    emit_value_set_ranges(arg, set, rows, &vs);
-    if(emit_value_set_checks(arg, expr, set, rows, &vs)) return -1;
+    if(!set || emit_vset_check(arg, expr, set, ioc, column)) return -1;
     OUT("static int\n");
     OUT("memb_%s_vset_%d(const asn_TYPE_descriptor_t *td, const void *sptr,\n",
         name, name_index);
@@ -14111,10 +14287,6 @@ emit_member_vset_check(arg_t *arg, asn1p_expr_t *expr, const char *name,
     INDENT(-1);
     OUT("}\n");
     OUT("\n");
-    for(r = 0; r < rows; r++) asn1p_constraint_free(vs.node[r]);
-    free(vs.node);
-    free(vs.range);
-    free(vs.any);
     free(set);
     return 0;
 }
@@ -14785,6 +14957,48 @@ vset_sample(const struct vset_range *r) {
     return v;
 }
 
+/*
+ * The values for random filling: vset_sample() of each range first (the type
+ * selector takes the value of a row from the range's own place), then the
+ * bounds of each range and some values between them.
+ */
+#define VSET_SAMPLES 5
+static intmax_t *
+vset_samples(const struct vset *vs, size_t *count) {
+    intmax_t *v = malloc((vs->ranges * VSET_SAMPLES + 1) * sizeof(*v));
+    size_t n = 0, j;
+
+    assert(v);
+    for(j = 0; j < vs->ranges; j++)
+        v[n++] = vset_sample(&vs->range[j]);
+    for(j = 0; j < vs->ranges; j++) {
+        const struct vset_range *r = &vs->range[j];
+        intmax_t lo = r->lo, hi = r->hi, more[VSET_SAMPLES];
+        size_t first = n, i, k;
+
+        /* (beside an open end: up to 100 from the other one) */
+        if(r->flags & 1)
+            lo = fits_32(hi) && fits_32(hi - 100) ? hi - 100 : hi;
+        if(r->flags & 2)
+            hi = fits_32(lo) && fits_32(lo + 100) ? lo + 100 : lo;
+        /* (only values which a long of 32 bits holds) */
+        if((r->flags & 3) == 3 || !fits_32(lo) || !fits_32(hi) || lo > hi)
+            continue;
+        more[0] = lo;
+        more[1] = hi;
+        more[2] = lo + (hi - lo) / 2;
+        more[3] = lo < hi ? lo + 1 : lo;
+        more[4] = lo < hi ? hi - 1 : hi;
+        for(i = 0; i < VSET_SAMPLES; i++) {
+            for(k = first; k < n && v[k] != more[i]; k++)
+                ;
+            if(k == n && more[i] != v[j]) v[n++] = more[i];
+        }
+    }
+    *count = n;
+    return v;
+}
+
 static int
 vset_add_row(struct vset *vs, size_t row, const asn1cnst_range_t *r) {
     struct vset_range *n;
@@ -14808,7 +15022,8 @@ vset_collect(arg_t *arg, const asn1c_ioc_table_and_objset_t *ioc,
     asn1p_expr_t *type = TQ_FIRST(&it->row[0]->column[column].field->members);
     asn1p_expr_t *term = type ? WITH_MODULE_NAMESPACE(type->module, ns,
         asn1f_find_terminal_type_ex(arg->asn, ns, type)) : NULL;
-    int integer = term && term->expr_type == ASN_BASIC_INTEGER;
+    /* key -2: a check of each row's constraint, INTEGER too */
+    int integer = key != -2 && term && term->expr_type == ASN_BASIC_INTEGER;
     size_t r;
 
     memset(vs, 0, sizeof(*vs));
@@ -14975,13 +15190,10 @@ emit_value_set_ranges(arg_t *arg, const char *name, size_t rows, const struct vs
 static void
 emit_value_range_samples(arg_t *arg, const char *name, const struct vset *vs,
                          int wide) {
-    size_t j;
     {
-        intmax_t *one = malloc((vs->ranges + 1) * sizeof(*one));
-        assert(one);
-        for(j = 0; j < vs->ranges; j++)
-            one[j] = vset_sample(&vs->range[j]);
-        emit_value_sample_set(arg, name, one, vs->ranges, wide);
+        size_t count;
+        intmax_t *one = vset_samples(vs, &count);
+        emit_value_sample_set(arg, name, one, count, wide);
         free(one);
     }
     OUT("\n");
@@ -15344,7 +15556,8 @@ emit_value_set_search(arg_t *arg, const char *name, const char *sel_cmp) {
     OUT("        continue;\n");
     OUT("    matched = 1;\n");
     OUT("    if(%s_any[row]) any = 1;\n", name);
-    OUT("    for(j=0; !result.value_sptr && j < %s_set->rows_count; j++)\n", name);
+    /* (the set has more values than ranges, for random filling) */
+    OUT("    for(j=0; !result.value_sptr && j < sizeof(%s_r)/sizeof(%s_r[0]); j++)\n", name, name);
     OUT("        if(%s_r[j].row == row) result.value_sptr = %s_cells[j].value_sptr;\n", name, name);
     OUT("}\n");
     OUT("(void)for_column;\n");
@@ -15513,16 +15726,18 @@ emit_value_set_row_samples(arg_t *arg, const asn1p_expr_t *expr,
 static void
 emit_value_set_samples(arg_t *arg, const asn1p_expr_t *expr,
                        const char *name, int name_index, int closed,
-                       const asn1c_ioc_table_and_objset_t *ioc) {
+                       const asn1c_ioc_table_and_objset_t *ioc,
+                       ssize_t drawn) {
+    asn1p_expr_t *t = asn1f_find_terminal_type_ex(arg->asn, arg->ns,
+        (asn1p_expr_t *)(uintptr_t)expr);
+    /* the values of a REAL type are no range of integers, and no error */
     asn1cnst_range_t *range = asn1constraint_compute_constraint_range(
         expr->Identifier, ASN_BASIC_INTEGER, expr->combined_constraints,
-        ACT_EL_RANGE, 0, 0, 0);
+        ACT_EL_RANGE, 0, 0,
+        (t && t->expr_type == ASN_BASIC_REAL) ? CPR_quiet_real : 0);
     struct vset vs;
     size_t j;
     int i;
-
-    asn1p_expr_t *t = asn1f_find_terminal_type_ex(arg->asn, arg->ns,
-        (asn1p_expr_t *)(uintptr_t)expr);
 
     /*
      * No value of another type than INTEGER is made up: of a closed set a
@@ -15535,17 +15750,18 @@ emit_value_set_samples(arg_t *arg, const asn1p_expr_t *expr,
         size_t count = 0, r;
 
         if(range) asn1constraint_range_free(range);
-        /* the values written in the sets of the rows */
-        column = expr->reference && expr->reference->comp_count == 2
+        /* the values written in the sets of the rows; the copy of a
+         * defined type has lost the name of the field */
+        column = drawn >= 0 ? drawn
+            : expr->reference && expr->reference->comp_count == 2
             ? find_column_index(arg, ioc,
                 expr->reference->components[1].name) : -1;
         if(column >= 0
            && !vset_collect(arg, ioc, (size_t)column, expr, &vs, -1)) {
             for(r = 0; r < ioc->ioct->rows; r++) {
                 if(!vs.node[r]) continue;
-                asn1c_single_value_literals(arg,
-                    (asn1p_expr_t *)(uintptr_t)expr, vs.node[r],
-                    &list, &count);
+                emit_row_literals(arg, (asn1p_expr_t *)(uintptr_t)expr,
+                    vs.node[r], &list, &count);
                 asn1p_constraint_free(vs.node[r]);
             }
             free(vs.node);
@@ -15586,7 +15802,38 @@ emit_value_set_samples(arg_t *arg, const asn1p_expr_t *expr,
         return;
     }
     memset(&vs, 0, sizeof(vs));
-    if(range && !range->incompatible && !range->empty_constraint) {
+    /* Top ({S}), Top ::= CL.&Vals: its constraint has no value of the rows,
+     * take the ranges of their sets */
+    if(drawn >= 0 && t && t->expr_type == ASN_BASIC_INTEGER
+       && named_value_field(arg, (asn1p_expr_t *)(uintptr_t)expr)) {
+        if(!vset_collect(arg, ioc, (size_t)drawn, expr, &vs, -1)) {
+            /* within the bounds of the type's own constraints */
+            struct vset_range own = {0, 0, 0, 3};
+            size_t n = 0;
+            if(range && !range->incompatible && !range->empty_constraint) {
+                own.flags = 0;
+                if(vset_bound(&range->left, &own.lo, &own.flags, 1)
+                   || vset_bound(&range->right, &own.hi, &own.flags, 2))
+                    own.flags = 3;
+            }
+            for(j = 0; j < vs.ranges; j++) {
+                struct vset_range v = vs.range[j];
+                v.row = 0;
+                if(!(own.flags & 1) && ((v.flags & 1) || v.lo < own.lo)) {
+                    v.lo = own.lo;
+                    v.flags &= ~1;
+                }
+                if(!(own.flags & 2) && ((v.flags & 2) || v.hi > own.hi)) {
+                    v.hi = own.hi;
+                    v.flags &= ~2;
+                }
+                if((v.flags & 3) || v.lo <= v.hi) vs.range[n++] = v;
+            }
+            vs.ranges = n;
+            free(vs.node);
+            free(vs.any);
+        }
+    } else if(range && !range->incompatible && !range->empty_constraint) {
         if(!range->el_count) (void)vset_add_row(&vs, 0, range);
         for(i = 0; i < range->el_count; i++)
             (void)vset_add_row(&vs, 0, range->elements[i]);
@@ -15600,11 +15847,10 @@ emit_value_set_samples(arg_t *arg, const asn1p_expr_t *expr,
         if((vs.range[j].flags & 3) == 3) vs.ranges = 0;
     {
         char *set = asn1c_strprintf("asn_VS_%s_%d", name, name_index);
-        intmax_t *one = malloc((vs.ranges + 1) * sizeof(*one));
-        assert(set && one);
-        for(j = 0; j < vs.ranges; j++)
-            one[j] = vset_sample(&vs.range[j]);
-        emit_value_sample_set(arg, set, one, vs.ranges,
+        size_t count;
+        intmax_t *one = vset_samples(&vs, &count);
+        assert(set);
+        emit_value_sample_set(arg, set, one, count,
             asn1c_type_fits_long(arg, (asn1p_expr_t *)(uintptr_t)expr)
                 == FL_NOTFIT);
         OUT("static const asn_ioc_key_t asn_IOK_%s_%d = { %s_set, 0 };\n",
@@ -16225,14 +16471,22 @@ member_table_column(arg_t *arg, asn1p_expr_t *expr,
     if(expr->reference->comp_count != 2
        || expr->reference->components[1].lex_type != RLT_Amplowercase) {
         /* a defined type over the field: the check of a table constraint
-         * written on it (X.682 10.1, 10.6 b), no drawing of values */
+         * written on it (X.682 10.1, 10.6).  A value set field: the check
+         * is in the member's constraint, see member_vset_column() */
         const char *field = named_value_field(arg, expr);
-        if(!field || for_draw)
+        ssize_t column;
+        if(!field)
             return -1;
         crc = asn1p_get_component_relation_constraint(expr->constraints);
         if(!crc || crc->el_count != 1)
             return -1;
-        return find_column_index(arg, opt_ioc, field);
+        column = find_column_index(arg, opt_ioc, field);
+        if(!column_is_value_set(opt_ioc->ioct, column))
+            /* (of an extensible set any value may be made: that of the
+             * type's own constraint is left) */
+            return for_draw && opt_ioc->ioct->extensible ? -1 : column;
+        /* drawn from only when the value is checked */
+        return for_draw ? member_vset_column(arg, expr, opt_ioc) : -1;
     }
     crc = asn1p_get_component_relation_constraint(expr->combined_constraints);
     if(!crc || crc->el_count != 1)
@@ -16380,7 +16634,8 @@ table_check_holder(arg_t *arg, asn1p_expr_t *expr) {
 		parg.expr = parent;
 		ref = parent->reference;
 		ttao = member_own_table(&parg, parent);
-		if(ttao.ioct && member_key_column(&parg, parent, &ttao) >= 0)
+		if(ttao.ioct && (member_key_column(&parg, parent, &ttao) >= 0
+				 || member_vset_column(&parg, parent, &ttao) >= 0))
 			return parent;
 		{
 			asn1p_expr_t *sets[FURTHER_MAX];
@@ -16423,14 +16678,18 @@ table_draw_holder(arg_t *arg, asn1p_expr_t *expr,
 			return NULL;
 		parg.expr = parent;
 		ref = parent->reference;
-		if(ref->components[ref->comp_count - 1].name[0] == '&') {
+		if(ref->components[ref->comp_count - 1].name[0] == '&'
+		   || named_value_field(&parg, parent)) {
 			ssize_t col;
 			ttao = member_own_table(&parg, parent);
 			col = ttao.ioct ? member_draw_column(&parg, parent, &ttao) : -1;
-			if(col < 0) return NULL;
-			*tao = ttao;
-			*column = col;
-			return parent;
+			if(col >= 0) {
+				*tao = ttao;
+				*column = col;
+				return parent;
+			}
+			if(ref->components[ref->comp_count - 1].name[0] == '&')
+				return NULL;
 		}
 		expr = parent;
 	}
@@ -17486,7 +17745,8 @@ selector:
 			   && value_set_member_of != expr)
 				emit_value_set_samples(arg, expr, kname,
 						       name_index,
-						       !draw_tao.ioct->extensible, &draw_tao);
+						       !draw_tao.ioct->extensible, &draw_tao,
+						       draw_column);
 			else if(column_is_value_set(draw_tao.ioct, draw_column))
 				OUT("static const asn_ioc_key_t asn_IOK_%s_%d = { %s_set, 0 };\n",
 					kname, name_index,
@@ -17871,6 +18131,38 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		if(iw) snprintf(inner_wrap, sizeof(inner_wrap), "%s", iw);
 	}
 
+	/* A constructed type over a value set field: the check of the
+	 * skeleton, then the value sets of the rows */
+	char *vset_wrap = NULL;
+	if(expr == table_vset_expr && (expr->expr_type & ASN_CONSTR_MASK)) {
+		int saved_target = arg->target->target;
+		char *set = asn1c_strprintf("asn_VST_%s", expr_id);
+		char *base = name_copy(inner_wrap[0] ? inner_wrap
+			: asn1c_type_name(arg, arg->expr, TNF_SAFE));
+		REDIR(OT_CODE);
+		if(!set || !base || emit_vset_check(arg, table_vset_origin, set,
+				&table_vset_tao, table_vset_column)) {
+			free(set);
+			free(base);
+			free(expr_id);
+			return -1;
+		}
+		vset_wrap = asn1c_strprintf("%s_constraint", set);
+		if(!vset_wrap) {
+			free(set);
+			free(base);
+			free(expr_id);
+			return -1;
+		}
+		OUT("static int\n");
+		emit_vset_rows_check(arg, set, base,
+			inner_wrap[0] ? "" : "_constraint", set,
+			&table_vset_tao);
+		REDIR(saved_target);
+		free(set);
+		free(base);
+	}
+
 	/* The same checks alone, for random filling (see asn_random_fill.c) */
 	inner_desc[0] = '\0';
 	if(!(arg->flags & A1C_NO_CONSTRAINTS) && expr->combined_constraints) {
@@ -17907,12 +18199,26 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		draw_tao = table_draw_tao;
 		draw_column = table_draw_column;
 		draw_key = 1;
+	} else if(!arg->embed && named_value_field(arg, expr)
+		  && (draw_tao = member_own_table(arg, expr)).ioct
+		  && (draw_column = member_draw_column(arg, expr,
+						       &draw_tao)) >= 0) {
+		/* T ::= Top ({S}): drawn from the rows as a member is */
+		int saved_target = arg->target->target;
+		if(!column_is_value_set(draw_tao.ioct, draw_column)
+		   && emit_ioc_table(arg, expr, draw_tao)) {
+			free(expr_id);
+			return -1;
+		}
+		REDIR(saved_target);
+		draw_key = 1;
 	} else if(!arg->embed
 		  && table_draw_holder(arg, expr, &draw_tao, &draw_column)) {
 		/* an alias of such a type (Alias ::= Top) draws from the same
 		 * column of the same set; its file has the table too */
 		int saved_target = arg->target->target;
-		if(emit_ioc_table(arg, expr, draw_tao)) {
+		if(!column_is_value_set(draw_tao.ioct, draw_column)
+		   && emit_ioc_table(arg, expr, draw_tao)) {
 			free(expr_id);
 			return -1;
 		}
@@ -17933,7 +18239,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 			first_set = was;
 			first_column = was_column;
 		}
-		if(emit_ioc_table(arg, expr, draw_tao)) {
+		if(!column_is_value_set(draw_tao.ioct, draw_column)
+		   && emit_ioc_table(arg, expr, draw_tao)) {
 			free(expr_id);
 			return -1;
 		}
@@ -17950,7 +18257,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 			assert(kname);
 			emit_value_set_samples(arg, expr, kname,
 				expr->_type_unique_index,
-				!draw_tao.ioct->extensible, &draw_tao);
+				!draw_tao.ioct->extensible, &draw_tao, draw_column);
 			free(kname);
 		} else {
 			OUT("static const asn_ioc_key_t asn_IOK_type_%s_%d = { asn_IOS_%s_%d%s, %zd };\n",
@@ -17998,7 +18305,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 	int variants = 0;
 	if((expr->expr_type & ASN_CONSTR_MASK) && expr->real_variants) {
 		if(emit_real_tables(arg, expr)) {
-			free(expr_id);
+			free(vset_wrap);
+	free(expr_id);
 			return -1;
 		}
 		if(arg->embed)
@@ -18178,6 +18486,8 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 
         if (arg->flags & A1C_NO_CONSTRAINTS) {
 			OUT("0");
+		} else if(vset_wrap) {
+			OUT("%s", vset_wrap);
 		} else {
 			if (is_predefined && !expr->combined_constraints)
 				OUT("PDV_predefined_constraint");

@@ -1,0 +1,57 @@
+
+-- OK: Everything is fine
+
+-- isfixed: random filling of an OPTIONAL component whose field no object of
+-- an extensible set has, with a component relation, gives values which the
+-- checks accept (X.682 10.6, X.681 12.9). Test: check-2625.
+
+ModuleAbsentFieldFilled
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2625 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL-TY ::= CLASS { &id INTEGER UNIQUE, &T OPTIONAL } WITH SYNTAX { ID &id [T &T] }
+STy CL-TY ::= { {ID 1} | {ID 2}, ... }
+Ty ::= SEQUENCE { id CL-TY.&id ({STy}), v CL-TY.&T ({STy}{@id}) OPTIONAL }
+
+CL-VA ::= CLASS { &id INTEGER UNIQUE, &val INTEGER (0..9) OPTIONAL } WITH SYNTAX { ID &id [V &val] }
+SVa CL-VA ::= { {ID 1} | {ID 2 V 5}, ... }
+Va ::= SEQUENCE { id CL-VA.&id ({SVa}), v CL-VA.&val ({SVa}{@id}) OPTIONAL }
+
+CL-VS ::= CLASS { &id INTEGER UNIQUE, &Vals INTEGER OPTIONAL } WITH SYNTAX { ID &id [V &Vals] }
+SVs CL-VS ::= { {ID 1} | {ID 2}, ... }
+Vs ::= SEQUENCE { id CL-VS.&id ({SVs}), v CL-VS.&Vals ({SVs}{@id}) OPTIONAL }
+
+CL-VR ::= CLASS { &id INTEGER UNIQUE, &Vals INTEGER OPTIONAL } WITH SYNTAX { ID &id [V &Vals] }
+SVr CL-VR ::= { {ID 1} | {ID 2 V {1..3}}, ... }
+Vr ::= SEQUENCE { id CL-VR.&id ({SVr}), v CL-VR.&Vals ({SVr}{@id}) OPTIONAL }
+
+CL-BO ::= CLASS { &id INTEGER UNIQUE, &val BOOLEAN OPTIONAL } WITH SYNTAX { ID &id [V &val] }
+SBo CL-BO ::= { {ID 1} | {ID 2}, ... }
+Bo ::= SEQUENCE { id CL-BO.&id ({SBo}), v CL-BO.&val ({SBo}{@id}) OPTIONAL }
+
+CL-ST ::= CLASS { &id INTEGER UNIQUE, &f IA5String OPTIONAL } WITH SYNTAX { ID &id [V &f] }
+SSt CL-ST ::= { {ID 1} | {ID 2 V "ab"}, ... }
+St ::= SEQUENCE { id CL-ST.&id ({SSt}), v CL-ST.&f ({SSt}{@id}) OPTIONAL }
+
+CL-SZ ::= CLASS { &id INTEGER UNIQUE, &Vals IA5String OPTIONAL } WITH SYNTAX { ID &id [V &Vals] }
+SSz CL-SZ ::= { {ID 1} | {ID 2 V {SIZE(2)}}, ... }
+Sz ::= SEQUENCE { id CL-SZ.&id ({SSz}), v CL-SZ.&Vals ({SSz}{@id}) OPTIONAL }
+
+CL-OC ::= CLASS { &id INTEGER UNIQUE, &f OCTET STRING OPTIONAL } WITH SYNTAX { ID &id [V &f] }
+SOc CL-OC ::= { {ID 1} | {ID 2}, ... }
+Oc ::= SEQUENCE { id CL-OC.&id ({SOc}), v CL-OC.&f ({SOc}{@id}) OPTIONAL }
+
+CL-EN ::= CLASS { &id INTEGER UNIQUE, &f ENUMERATED { a, b } OPTIONAL } WITH SYNTAX { ID &id [V &f] }
+SEn CL-EN ::= { {ID 1} | {ID 2}, ... }
+En ::= SEQUENCE { id CL-EN.&id ({SEn}), v CL-EN.&f ({SEn}{@id}) OPTIONAL }
+
+CL-LI ::= CLASS { &id INTEGER UNIQUE, &f SEQUENCE OF INTEGER OPTIONAL } WITH SYNTAX { ID &id [V &f] }
+SLi CL-LI ::= { {ID 1} | {ID 2 V {1,2}}, ... }
+Li ::= SEQUENCE { id CL-LI.&id ({SLi}), v CL-LI.&f ({SLi}{@id}) OPTIONAL }
+
+List ::= SEQUENCE (SIZE(1..3)) OF Va
+Ch ::= CHOICE { one Ty, two NULL }
+
+END

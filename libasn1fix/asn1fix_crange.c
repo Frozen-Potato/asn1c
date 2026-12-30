@@ -406,6 +406,7 @@ static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_ran
 		return RFR_FAIL;
 	case ATV_REAL:
 		/* X.680 51.4.2: the ends of a range of a type other than REAL */
+		if(cpr_flags & CPR_quiet_real) return RFR_FAIL;
 		FATAL("The REAL value %s is invalid in a %s constraint at line %d "
 			"(it is a value of the REAL type only, X.680 21.6)",
 			asn1f_printable_value(val),

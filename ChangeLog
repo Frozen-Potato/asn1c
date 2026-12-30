@@ -1015,6 +1015,66 @@
       Test: check-2605.
     * Fixed: tests: run-e2e.sh and other test scripts did not fail when a
       command in the middle of a block failed (set -e is off before ||).
+    * Fixed: asn1fix: a valid value set given to a value set field (ALL
+      EXCEPT, SIZE, a value set reference, ...) no longer prints "ASN.1
+      grammar parse error" lines, and a REAL value set no longer prints an
+      error with exit 0 (X.680 16.7, X.681 11.7; KNOWN-ISSUES row 457).
+      A junk setting gets one message: the error as before, or a warning
+      where the module is accepted (row 449). Test: check-2610.
+    * Fixed: asn1c: chains of types which reach the next link by two names
+      with different values and hold intersections no longer take
+      exponential time (KNOWN-ISSUES row 969). Test: check-2612.
+    * Fixed: asn1c: such chains of INTEGER types whose links hold EXCEPT,
+      a<..<b or a serial constraint which writes only values of the parent
+      no longer take exponential time (part of KNOWN-ISSUES row 975). Test:
+      check-2613.
+    * Fixed: asn1fix: a refused instance of a parameterized value is no
+      longer followed by "Type p expects specialization" lines
+      (KNOWN-ISSUES row 448). Test: check-2611.
+    * Fixed: asn1c: an EXCEPT in a SIZE constraint is checked (strings, BIT
+      STRING, OCTET STRING, SEQUENCE OF, SET OF; C and Go), and an EXCEPT in
+      what is taken away no longer refuses permitted sizes (X.680 50.2 d,
+      51.5; KNOWN-ISSUES row 978). Random filling takes the permitted sizes.
+      PER and OER are unchanged. Test: check-2614.
+    * Fixed: asn1c: a size in a gap of a union in a SIZE constraint is
+      refused also for SEQUENCE OF and SET OF, and where the sizes run from
+      0 to MAX (C and Go; X.680 50.2 b, 51.5.3; KNOWN-ISSUES row 981).
+      Random filling takes the permitted sizes. PER and OER are unchanged.
+    * Changed: asn1c, C and Go: a value of a type defined as a value set field
+      with a table constraint (Td ::= CL.&Vals ({S})) which no object of the
+      set permits is refused by the constraint check for OCTET STRING, BIT
+      STRING, OBJECT IDENTIFIER and constructed types too, as for a component
+      (X.682 10.6 c; KNOWN-ISSUES row 967). No encoding changes. Test:
+      check-2620.
+    * Fixed: C: random filling takes the rows of an object set whose value set
+      has only SIZE or FROM, and what it takes from a row satisfies the
+      constraint of the component (row 968). Test: check-2621.
+    * Fixed: C: random filling makes the alternative of a CHOICE whose open
+      type takes its id through that CHOICE (X.682 10.10 a; row 886). Test:
+      check-2622.
+    * Fixed: C: random filling of a string or list with a huge upper SIZE bound
+      keeps to the length it is given (row 782). Test: check-2623.
+    * Fixed: asn1c, C: no unused object set table for a value set field, and
+      random filling draws values between the bounds of its ranges (row 896).
+      Test: check-2624.
+    * Rows 894 and 897 did not happen any more; tests check-2625 and 2626.
+    * Changed: asn1c, C and Go: a table constraint written on a reference to a
+      value set field type (Top ::= CL.&Vals, Top ({S})) refuses a value which
+      no object of a set without "..." permits (X.682 10.1, 10.6 c;
+      KNOWN-ISSUES row 982). No encoding changes. Test: check-2627.
+    * Fixed: asn1c, C: the check function of a constructed type over a value
+      set field compiles for names of any length. Test: check-2628.
+    * Fixed: C: random filling takes the rows of an object set whose value set
+      of a SEQUENCE OF or SET OF has only SIZE (row 983). Test: check-2629.
+    * Fixed: C: random filling draws the value of a component or type written
+      as a reference to a value field type with a table constraint
+      (Tv ::= CL.&n, Tv ({S})) from the object set (row 984). Test:
+      check-2627.
+    * Fixed: C: random filling takes from an object set a value which the own
+      constraint of the component or type permits (row 985). Test:
+      check-2627.
+    * Tests: run-e2e.sh runs a go test -asan once more if, after PASS, only the
+      AddressSanitizer runtime itself failed (sanitizer_common.h:522).
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

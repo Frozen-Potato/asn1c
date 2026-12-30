@@ -3841,6 +3841,17 @@ failed:
 	free_marks(marks, n);
 }
 
+/*
+ * An instance of the parameterized value assignment which ref names was
+ * refused: a later lookup of the bare name is no further error.
+ */
+static void
+instance_failed(arg_t *arg, const asn1p_ref_t *ref) {
+	asn1p_expr_t *tmpl = find_param_template(arg,
+		ref->components[ref->comp_count - 1].name);
+	if(tmpl) tmpl->_mark |= TM_INSTANCE_FAILED;
+}
+
 static int
 expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	asn1p_expr_t *inst;
@@ -3892,8 +3903,9 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	line = v->value.reference->_lineno;
 	if(depth > ASN1F_MAX_SPEC_NESTING) {
 		FATAL("The parameterized value %s at line %d is used within "
-		      "its own instances without end (X.683 8.6)",
+		      "its own instances without end (X.683 8.7)",
 		      asn1f_printable_reference(v->value.reference), line);
+		instance_failed(arg, v->value.reference);
 		return -1;
 	}
 	/* an actual parameter may itself be a parameterized value */
@@ -3901,13 +3913,16 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 		const asn1p_ref_t *vr = v->value.reference;
 		asn1p_expr_t *tmpl = vr->comp_count == 1
 			? find_param_template(arg, vr->components[0].name) : NULL;
-		if(expand_pspecs_instances_of(arg, v->pspecs, depth + 1, tmpl))
+		if(expand_pspecs_instances_of(arg, v->pspecs, depth + 1, tmpl)) {
+			instance_failed(arg, v->value.reference);
 			return -1;
+		}
 	}
 
 	errno = 0;
 	inst = asn1f_lookup_symbol(arg, v->pspecs, v->value.reference);
 	if(!inst) {
+		instance_failed(arg, v->value.reference);
 		if(errno == EPERM) return -1;	/* said already */
 		FATAL("The parameterized value %s at line %d is not defined "
 		      "(X.683 9.2)",

@@ -72,6 +72,31 @@ else
     fi
 fi
 
+# go test -asan with the packages given. The AddressSanitizer runtime itself
+# sometimes fails its own CHECK (sanitizer_common.h:522) while the program ends,
+# after the test has printed PASS. Only then the test runs once more; a failed
+# test, a memory error or a second crash is a failure as before.
+go_test_asan() {
+    asanlog=$(mktemp "$tmp/asanlog.XXXXXX") || return 1
+    asanrc=0
+    go test -asan -count=1 "$@" >"$asanlog" 2>&1 || asanrc=$?
+    cat "$asanlog"
+    [ "$asanrc" -ne 0 ] || return 0
+    asan_runtime_crash "$asanlog" || return "$asanrc"
+    echo "run-e2e: the AddressSanitizer runtime crashed after PASS; running go test -asan $* once more"
+    go test -asan -count=1 "$@"
+}
+
+# True if the log shows that crash after PASS and no other failure. The program
+# may also hang after the crash until go test ends it with SIGQUIT: PASS and the
+# single FAIL line tell that no test failed then either.
+asan_runtime_crash() {
+    grep -q '^AddressSanitizer: CHECK failed: sanitizer_common\.h:522 ' "$1" || return 1
+    grep -q '^PASS$' "$1" || return 1
+    [ "$(grep -c '^FAIL[[:space:]]' "$1")" -eq 1 ] || return 1
+    ! grep -qE '^ *--- FAIL|ERROR: (Address|Leak)Sanitizer|runtime error:|\[(build|setup) failed\]' "$1"
+}
+
 run_one() {
     label=$1; shift   # remaining args: extra asn1c flags
     oerdef=
@@ -270,7 +295,7 @@ run_one() {
         # The same under AddressSanitizer (default ASAN_OPTIONS): out-of-bounds
         # accesses in the generated C conversion code or the runtime abort.
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
         # The SEQUENCE OF inline-element, inline SEQUENCE/CHOICE and
         # extension-addition / wide-INTEGER / `present`-alt / restricted string
@@ -676,7 +701,7 @@ run_open_type_unknown() {
             go vet ./... || exit 1
             go test -count=1 ./... || exit 1
             if [ "$asan" = 1 ] && [ "$label" != plain ] && [ "$label" != gplain ]; then
-                go test -asan -count=1 .
+                go_test_asan .
             fi
         ) || { echo "run-e2e: -fopen-type-unknown [$label]: go test failed" >&2; return 1; }
     done
@@ -718,7 +743,7 @@ run_choice_unknown() {
             go vet ./... || exit 1
             go test -count=1 ./... || exit 1
             if [ "$asan" = 1 ] && [ "$label" != plain ]; then
-                go test -asan -count=1 .
+                go_test_asan .
             fi
         ) || { echo "run-e2e: -fopen-type-unknown (CHOICE) [$label]: go test failed" >&2; return 1; }
     done
@@ -1268,7 +1293,7 @@ run_wide_real() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./... || exit 1
+            go_test_asan ./... || exit 1
         fi
         go test -race -count=1 -run 'WideReal' .
     ) || { echo "run-e2e: wide REAL: go test failed" >&2; return 1; }
@@ -1294,7 +1319,7 @@ run_real_base10() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: base 10 REAL: go test failed" >&2; return 1; }
 }
@@ -1320,7 +1345,7 @@ run_class_field_default() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: class-field-default: go test failed" >&2; return 1; }
 }
@@ -1350,7 +1375,7 @@ run_wide_enum() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: wide-enum: go test failed" >&2; return 1; }
 }
@@ -1380,7 +1405,7 @@ run_named_num_id() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: named-num-id: go test failed" >&2; return 1; }
 }
@@ -1410,7 +1435,7 @@ run_zc_names_bits() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: zc: go test failed" >&2; return 1; }
 }
@@ -1440,7 +1465,7 @@ run_xsize() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: xsize: go test failed" >&2; return 1; }
 }
@@ -1470,7 +1495,7 @@ run_dopen() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: dopen: go test failed" >&2; return 1; }
 }
@@ -1494,7 +1519,7 @@ run_open_type_modules() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: openmod: go test failed" >&2; return 1; }
 }
@@ -1518,7 +1543,7 @@ run_go_small_shapes() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: gosmall: go test failed" >&2; return 1; }
 }
@@ -1542,7 +1567,7 @@ run_xml_names() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: xmlnames: go test failed" >&2; return 1; }
 }
@@ -1566,7 +1591,7 @@ run_defopen() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: defopen: go test failed" >&2; return 1; }
 }
@@ -1590,7 +1615,7 @@ run_defrel() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: defrel: go test failed" >&2; return 1; }
 }
@@ -1614,7 +1639,7 @@ run_tables() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: tables: go test failed" >&2; return 1; }
 }
@@ -1638,7 +1663,7 @@ run_severalat() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: several-at: go test failed" >&2; return 1; }
 }
@@ -1662,7 +1687,7 @@ run_rows() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: rows: go test failed" >&2; return 1; }
 }
@@ -1686,7 +1711,7 @@ run_sets() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: sets: go test failed" >&2; return 1; }
 }
@@ -1720,7 +1745,7 @@ run_object_types() {
             go vet ./... || exit 1
             go test -count=1 ./... || exit 1
             if [ "$asan" = 1 ]; then
-                go test -asan -count=1 ./...
+                go_test_asan ./...
             fi
         ) || { echo "run-e2e: object types: go test failed" >&2; return 1; }
     done
@@ -1745,7 +1770,7 @@ run_parameterized() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: parameterized: go test failed" >&2; return 1; }
 }
@@ -1769,7 +1794,7 @@ run_scoped_names() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: scoped names: go test failed" >&2; return 1; }
 }
@@ -1793,7 +1818,7 @@ run_vset() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: vset: go test failed" >&2; return 1; }
 }
@@ -1817,7 +1842,7 @@ run_own() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: own: go test failed" >&2; return 1; }
 }
@@ -1841,7 +1866,7 @@ run_nokey() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: nokey: go test failed" >&2; return 1; }
 }
@@ -1865,7 +1890,7 @@ run_keyless() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: keyless: go test failed" >&2; return 1; }
 }
@@ -1895,7 +1920,7 @@ run_value_fields() {
             go vet ./... || exit 1
             go test -count=1 ./... || exit 1
             if [ "$asan" = 1 ]; then
-                go test -asan -count=1 ./...
+                go_test_asan ./...
             fi
         ) || { echo "run-e2e: value fields: go test failed" >&2; return 1; }
     done
@@ -1920,7 +1945,7 @@ run_values() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: values: go test failed" >&2; return 1; }
 }
@@ -1944,7 +1969,7 @@ run_openvalue() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: openvalue: go test failed" >&2; return 1; }
 }
@@ -1968,7 +1993,7 @@ run_mixedbase() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: mixedbase: go test failed" >&2; return 1; }
 }
@@ -1992,7 +2017,7 @@ run_fromobjects() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: fromobjects: go test failed" >&2; return 1; }
 }
@@ -2022,7 +2047,7 @@ run_pcycle() {
         export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 ./...
+            go_test_asan ./...
         fi
     ) || { echo "run-e2e: pcycle: go test failed" >&2; return 1; }
 }
@@ -2053,7 +2078,7 @@ run_enum64() {
             export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
             go test -count=1 ./... || exit 1
             if [ "$asan" = 1 ]; then
-                go test -asan -count=1 ./...
+                go_test_asan ./...
             fi
         ) || { echo "run-e2e: enum64: go test failed" >&2; return 1; }
     done
@@ -2090,7 +2115,7 @@ run_builtin_types() {
             export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
             go test -count=1 ./... || exit 1
             if [ "$asan" = 1 ]; then
-                go test -asan -count=1 ./...
+                go_test_asan ./...
             fi
         ) || { echo "run-e2e: builtin: go test failed" >&2; return 1; }
     done
@@ -2128,7 +2153,7 @@ run_no_compound() {
             go vet ./... || exit 1
             go test -count=1 ./... || exit 1
             if [ "$asan" = 1 ]; then
-                go test -asan -count=1 .
+                go_test_asan .
             fi
         ) || { echo "run-e2e: without -fcompound-names [$label]: go test failed" >&2; return 1; }
     done
@@ -2161,9 +2186,40 @@ run_flat_names() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 .
+            go_test_asan .
         fi
     ) || { echo "run-e2e: 797-flat-names: go test failed" >&2; return 1; }
+}
+
+# Row 967: a defined type over a value set field with a table constraint.
+run_table_value_set() {
+    echo "== run-e2e: 2620-table-value-set-type =="
+    work="$tmp/tablevalueset"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" 2620-table-value-set-type.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2620-table-value-set-type: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2620_table_value_set_type_test.go" "$work/go/moduletablevaluesettype/"
+    (
+        cd "$work/c" || exit 1
+        # shellcheck disable=SC2046
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_DISABLE_OER_SUPPORT -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+            $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+    ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: 2620-table-value-set-type: converter build failed" >&2; return 1; }
+    (
+        cd "$work/go" || exit 1
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan ./moduletablevaluesettype
+        fi
+    ) || { echo "run-e2e: 2620-table-value-set-type: go test failed" >&2; return 1; }
 }
 
 # Row 940: two modules of one name with different OBJECT IDENTIFIERs
@@ -2192,7 +2248,7 @@ run_two_modules() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 .
+            go_test_asan .
         fi
     ) || { echo "run-e2e: 2602-two-modules: go test failed" >&2; return 1; }
 }
@@ -2240,7 +2296,7 @@ run_constraints2570() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 .
+            go_test_asan .
         fi
     ) || { echo "run-e2e: 2570-constraints: go test failed" >&2; return 1; }
 }
@@ -2263,7 +2319,7 @@ run_valuesets2590() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 .
+            go_test_asan .
         fi
     ) || { echo "run-e2e: 2590-table-value-sets: go test failed" >&2; return 1; }
 }
@@ -2287,7 +2343,7 @@ run_package_names() {
         go vet ./... || exit 1
         go test -count=1 ./... || exit 1
         if [ "$asan" = 1 ]; then
-            go test -asan -count=1 .
+            go_test_asan .
         fi
     ) || { echo "run-e2e: 2581-package-names: go test failed" >&2; return 1; }
 
@@ -2342,6 +2398,7 @@ run_xsize
 run_dopen
 run_no_compound
 run_flat_names
+run_table_value_set
 run_constraints2570
 run_valuesets2590
 run_package_names

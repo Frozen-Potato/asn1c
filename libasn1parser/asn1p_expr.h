@@ -394,6 +394,9 @@ typedef struct asn1p_expr_s {
 	  , TM_VS_COMPOSED = (1<<22) /* Set by asn1fix: the constraints of
 				    * "Vs T (C) ::= { E }" are (C) (E)
 				    * (X.680 16.8) */
+	  , TM_INSTANCE_FAILED = (1<<23) /* A parameterized value
+				    * assignment: an instance of it was
+				    * refused, and it was said */
 	} _mark;
 
 	/*

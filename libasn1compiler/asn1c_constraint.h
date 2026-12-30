@@ -28,6 +28,11 @@ void asn1c_constraint_fill_values(arg_t *arg, asn1p_expr_type_e etype,
 
 void asn1c_constraint_inner_call(const char *fname);
 
+/* A list type whose sizes have exclusions, and the check of them (and the
+ * lengths for random filling) in a function with sptr */
+int asn1c_list_has_excluded_sizes(arg_t *arg, asn1p_expr_t *expr);
+void asn1c_emit_list_size_check(arg_t *arg, asn1p_expr_t *expr);
+
 /*
  * The check of the inner subtyping constraints (WITH COMPONENT(S)) that
  * `expr` writes: the name of the static function emitted, NULL if none. With
@@ -45,6 +50,8 @@ const char *asn1c_inner_name(arg_t *arg, const asn1p_expr_t *expr);
 void asn1c_single_value_literals(arg_t *arg, asn1p_expr_t *memb,
 			const asn1p_constraint_t *ct, char ***list,
 			size_t *count);
+void asn1c_size_from_literals(arg_t *arg, asn1p_expr_t *memb,
+		const asn1p_constraint_t *ct, char ***list, size_t *count);
 
 /* "static int name(td, sptr, ctfailcb, app_key)": the constraint ct on a
  * value of the type of comp */

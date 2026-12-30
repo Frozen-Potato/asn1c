@@ -139,6 +139,7 @@ asn1p_constraint_clone_with_resolver(asn1p_constraint_t *src,
 		clone->_contained_subtype = src->_contained_subtype;
 		clone->_table_values = src->_table_values;
 		clone->_written_subtype = src->_written_subtype;
+		clone->_evaluated = src->_evaluated;
 		CLONE(written,		asn1p_value_clone_with_resolver);
 		CLONE(containedSubtype,	asn1p_value_clone_with_resolver);
 		CLONE(value,		asn1p_value_clone_with_resolver);

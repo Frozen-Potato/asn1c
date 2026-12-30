@@ -80,6 +80,8 @@ typedef struct asn1p_constraint_s {
 	/* written is a contained subtype whose values were pulled up here */
 	int _written_subtype;
 	int _exception;		/* has an ExceptionSpec (X.680 49.6) */
+	/* the ranges which unions and intersections left, see asn1fix */
+	int _evaluated;
 } asn1p_constraint_t;
 
 /* Human-readable constraint type description */

@@ -735,7 +735,33 @@ asn__rfill_keyed(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
             pick--;
         }
     }
-    if(!chosen || asn__ioc_set_value(td, *sptr, chosen) == 0) return res;
+    if(!chosen) return res;
+    if(chosen->cell_kind == aioc__xer_value || !ctx->key_row) {
+        /*
+         * The value of a row may be outside of the rest of the constraint:
+         * from the chosen one on, the first which passes.  (The row which a
+         * component relation has selected is kept.)
+         */
+        asn_constr_check_f *check =
+            (constr && constr->general_constraints)
+                ? constr->general_constraints
+                : td->encoding_constraints.general_constraints;
+        size_t n = key->set->rows_count, i;
+
+        row = (size_t)(chosen - key->set->rows - key->column)
+              / key->set->columns_count;
+        for(i = 0; i < n; i++) {
+            const asn_ioc_cell_t *cell =
+                &key->set->rows[(row + i) % n * key->set->columns_count
+                                + key->column];
+            if(asn__ioc_drawable(cell)
+               && asn__ioc_set_value(td, *sptr, cell) == 0
+               && (!check || check(td, *sptr, 0, 0) == 0))
+                return res;
+        }
+    } else if(asn__ioc_set_value(td, *sptr, chosen) == 0) {
+        return res;
+    }
 
     /* Not a value this can set: a plain random value again */
     ASN_STRUCT_RESET(*td, *sptr);

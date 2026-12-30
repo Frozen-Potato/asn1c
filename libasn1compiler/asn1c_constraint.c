@@ -702,7 +702,9 @@ sv_has_value(const asn1p_constraint_t *ct) {
 	   || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS
 	   || ct->type == ACT_CA_CRC)
 		return 0;
-	if(ct->type == ACT_EL_VALUE) return 1;
+	/* evaluated ranges may have taken the single values in: random
+	 * filling takes their ends */
+	if(ct->type == ACT_EL_VALUE || ct->_evaluated) return 1;
 	for(i = 0; i < ct->el_count; i++)
 		if(sv_has_value(ct->elements[i])) return 1;
 	return 0;
@@ -860,6 +862,156 @@ asn1c_single_value_literals(arg_t *arg, asn1p_expr_t *memb,
 	for(i = 0; i < ct->el_count; i++)
 		asn1c_single_value_literals(arg, memb, ct->elements[i],
 			list, count);
+}
+
+/*
+ * The XER text of one element of a list: an INTEGER (its lower bound, or 0),
+ * an OCTET STRING or a character string without characters. NULL for others.
+ */
+static char *
+sl_element(arg_t *arg, asn1p_expr_t *e) {
+	asn1p_expr_t *t = e ? WITH_MODULE_NAMESPACE(e->module, ns,
+		asn1f_find_terminal_type_ex(arg->asn, ns, e)) : NULL;
+	const char *tag, *value = "";
+	char number[32];
+
+	if(!t) return NULL;
+	if(t->expr_type == ASN_BASIC_INTEGER) {
+		asn1cnst_range_t *range = asn1constraint_compute_constraint_range(
+			e->Identifier, ASN_BASIC_INTEGER, e->combined_constraints,
+			ACT_EL_RANGE, 0, 0, 0);
+		intmax_t v = 0;
+		if(range && !range->incompatible && !range->empty_constraint) {
+			if(range->left.type == ARE_VALUE && range->left.value > 0)
+				v = range->left.value;
+			else if(range->right.type == ARE_VALUE
+				&& range->right.value < 0)
+				v = range->right.value;
+		}
+		if(range) asn1constraint_range_free(range);
+		snprintf(number, sizeof(number), "%jd", v);
+		value = number;
+	} else if(t->expr_type != ASN_BASIC_OCTET_STRING
+		  && !(t->expr_type & ASN_STRING_MASK)) {
+		return NULL;
+	}
+	if(e->Identifier && e->Identifier[0])
+		tag = e->Identifier;
+	else if(e->expr_type == A1TC_REFERENCE && e->reference)
+		tag = e->reference->components[e->reference->comp_count - 1].name;
+	else
+		tag = asn1c_make_identifier(0, 0,
+			ASN_EXPR_TYPE2STR(e->expr_type), 0);
+	return asn1c_strprintf("<%s>%s</%s>", tag, value, tag);
+}
+
+/* A character of the permitted alphabet which XER text holds as it is */
+static int
+sl_char(const asn1cnst_range_t *from, asn1p_expr_type_e etype) {
+	static const char plain[] = "a1A0.";
+	const char *p;
+	unsigned int i, n;
+
+	if(!from || from->incompatible || from->empty_constraint)
+		return etype == ASN_STRING_NumericString ? '1' : 'a';
+	n = from->el_count ? from->el_count : 1;
+	for(p = plain; *p; p++) {
+		for(i = 0; i < n; i++) {
+			const asn1cnst_range_t *r = from->el_count
+				? from->elements[i] : from;
+			if(r->left.type == ARE_VALUE && r->right.type == ARE_VALUE
+			   && *p >= r->left.value && *p <= r->right.value)
+				return *p;
+		}
+	}
+	for(i = 0; i < n; i++) {
+		const asn1cnst_range_t *r = from->el_count
+			? from->elements[i] : from;
+		asn1c_integer_t c;
+		if(r->left.type != ARE_VALUE || r->right.type != ARE_VALUE)
+			continue;
+		for(c = r->left.value; c <= r->right.value && c < 0x7f; c++)
+			if(c > 0x20 && c != '<' && c != '&' && c != '>')
+				return (int)c;
+	}
+	return 0;
+}
+
+/*
+ * The literals of some values of a string whose value set names none, only a
+ * SIZE or a permitted alphabet (X.680 51.5, 51.7): random filling tries them.
+ * The check of the set says which of them it has.
+ */
+void
+asn1c_size_from_literals(arg_t *arg, asn1p_expr_t *memb,
+		const asn1p_constraint_t *ct, char ***list, size_t *count) {
+	asn1p_expr_t *t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, memb);
+	asn1cnst_range_t *size, *from = NULL;
+	intmax_t len[2] = { 1, -1 };
+	const char *unit;
+	char one[2] = { 0, 0 };
+	char *element = NULL;
+	intmax_t longest = 1024;
+	size_t i;
+
+	if(!t) return;
+	if(t->expr_type == ASN_CONSTR_SEQUENCE_OF
+	   || t->expr_type == ASN_CONSTR_SET_OF) {
+		element = sl_element(arg, TQ_FIRST(&t->members));
+		if(!element) return;
+		unit = element;
+		longest = 64;
+	} else if(t->expr_type == ASN_BASIC_OCTET_STRING) {
+		unit = "00";
+	} else if(t->expr_type == ASN_BASIC_BIT_STRING) {
+		unit = "0";
+	} else if(t->expr_type & ASN_STRING_MASK) {
+		/* (UTF8String has the characters of UniversalString) */
+		from = asn1constraint_compute_constraint_range(
+			memb->Identifier,
+			(t->expr_type & ASN_STRING_KM_MASK)
+				? t->expr_type : ASN_STRING_UniversalString,
+			ct, ACT_CT_FROM, 0, 0, 0);
+		one[0] = (char)sl_char(from, t->expr_type);
+		if(from) asn1constraint_range_free(from);
+		if(!one[0]) return;
+		unit = one;
+	} else {
+		return;
+	}
+	size = asn1constraint_compute_constraint_range(memb->Identifier,
+		t->expr_type, ct, ACT_CT_SIZE, 0, 0, 0);
+	if(size && !size->incompatible && !size->empty_constraint) {
+		if(size->left.type == ARE_VALUE) len[0] = size->left.value;
+		if(size->right.type == ARE_VALUE) len[1] = size->right.value;
+	}
+	if(size) asn1constraint_range_free(size);
+
+	for(i = 0; i < 2; i++) {
+		abuf *text, *ab;
+		char **l;
+		intmax_t k;
+		size_t n;
+
+		if(len[i] < 0 || len[i] > longest) continue;
+		text = abuf_new();
+		abuf_str(text, "");
+		for(k = 0; k < len[i]; k++)
+			abuf_str(text, unit);
+		ab = abuf_new();
+		sv_literal(ab, text->buffer);
+		abuf_free(text);
+		for(n = 0; n < *count; n++)
+			if(!strcmp((*list)[n], ab->buffer)) break;
+		l = n == *count ? realloc(*list, (n + 1) * sizeof(*l)) : NULL;
+		if(l) {
+			*list = l;
+			l[n] = strdup(ab->buffer);
+			*count = n + 1;
+		}
+		abuf_free(ab);
+	}
+	free(element);
 }
 
 /* The XER text of the value of `ct` as a C array v<N> in b->decls */
@@ -1096,6 +1248,414 @@ sv_emit_fill(arg_t *arg, abuf *listed) {
 	INDENT(-1);
 	OUT("}\n");
 	abuf_free(listed);
+}
+
+/*
+ * The sizes which a constraint permits (X.680 50.2, 51.5) as ordered ranges.
+ * The computed range (r_size) ignores EXCEPT and does not hold every gap of a
+ * union, the PER range of a list is one range; the check of a value must
+ * hold them all.
+ */
+#define SZ_MAX 128
+struct sizes {
+	int n;
+	struct { asn1c_integer_t lo, hi; } r[SZ_MAX + 1];
+};
+
+static void
+sz_all(struct sizes *s, int all) {
+	s->n = all;
+	s->r[0].lo = 0;
+	s->r[0].hi = ASN_INTEGER_MAX;
+}
+
+/* Add the range to the set; -1 if the set is full */
+static int
+sz_add(struct sizes *s, asn1c_integer_t lo, asn1c_integer_t hi) {
+	int i = 0, j;
+
+	while(i < s->n && s->r[i].hi < lo && s->r[i].hi < lo - 1) i++;
+	for(j = i; j < s->n
+		&& (s->r[j].lo <= hi || s->r[j].lo - 1 <= hi); j++) {
+		if(s->r[j].lo < lo) lo = s->r[j].lo;
+		if(s->r[j].hi > hi) hi = s->r[j].hi;
+	}
+	if(i == j && s->n == SZ_MAX) return -1;
+	memmove(&s->r[i + 1], &s->r[j], (s->n - j) * sizeof(s->r[0]));
+	s->r[i].lo = lo;
+	s->r[i].hi = hi;
+	s->n += i + 1 - j;
+	return 0;
+}
+
+static void
+sz_not(struct sizes *s) {
+	struct sizes in = *s;
+	asn1c_integer_t lo = 0;
+	int i;
+
+	s->n = 0;
+	for(i = 0; i < in.n; i++) {
+		if(in.r[i].lo > lo) {
+			s->r[s->n].lo = lo;
+			s->r[s->n++].hi = in.r[i].lo - 1;
+		}
+		if(in.r[i].hi == ASN_INTEGER_MAX) return;
+		lo = in.r[i].hi + 1;
+	}
+	s->r[s->n].lo = lo;
+	s->r[s->n++].hi = ASN_INTEGER_MAX;
+}
+
+static int
+sz_and(struct sizes *a, const struct sizes *b) {
+	struct sizes out;
+	int i = 0, j = 0;
+
+	out.n = 0;
+	while(i < a->n && j < b->n) {
+		asn1c_integer_t lo = a->r[i].lo > b->r[j].lo ? a->r[i].lo
+							      : b->r[j].lo;
+		asn1c_integer_t hi = a->r[i].hi < b->r[j].hi ? a->r[i].hi
+							      : b->r[j].hi;
+		if(lo <= hi && sz_add(&out, lo, hi)) return -1;
+		if(a->r[i].hi < b->r[j].hi) i++;
+		else j++;
+	}
+	*a = out;
+	return 0;
+}
+
+/*
+ * The sizes of ct, or with `inner` the values of the constraint of a SIZE.
+ * Where ct is not understood (an extension marker, another kind of
+ * constraint) every size is in the set (`upper`), or none is (!upper, for
+ * what follows EXCEPT).  Without `exclude` an EXCEPT is ignored.
+ */
+static void
+sz_walk(const asn1p_constraint_t *ct, int inner, int upper, int exclude,
+	struct sizes *out) {
+	struct sizes part;
+	asn1c_integer_t lo, hi;
+	unsigned int i;
+
+	switch(ct->type) {
+	case ACT_CT_SIZE:
+		if(inner || ct->el_count != 1) break;
+		sz_walk(ct->elements[0], 1, upper, exclude, out);
+		return;
+	case ACT_EL_VALUE:
+		if(!inner || !ct->value || ct->value->type != ATV_INTEGER)
+			break;
+		out->n = 0;
+		lo = ct->value->value.v_integer;
+		if(lo >= 0) sz_add(out, lo, lo);
+		return;
+	case ACT_EL_RANGE:
+	case ACT_EL_LLRANGE:
+	case ACT_EL_RLRANGE:
+	case ACT_EL_ULRANGE:
+		if(!inner || !ct->range_start || !ct->range_stop) break;
+		if(ct->range_start->type == ATV_MIN) {
+			lo = 0;
+		} else if(ct->range_start->type == ATV_INTEGER) {
+			lo = ct->range_start->value.v_integer;
+			if(ct->type == ACT_EL_LLRANGE
+			   || ct->type == ACT_EL_ULRANGE) {
+				if(lo == ASN_INTEGER_MAX) break;
+				lo++;
+			}
+		} else {
+			break;
+		}
+		if(ct->range_stop->type == ATV_MAX) {
+			hi = ASN_INTEGER_MAX;
+		} else if(ct->range_stop->type == ATV_INTEGER) {
+			hi = ct->range_stop->value.v_integer;
+			if(ct->type == ACT_EL_RLRANGE
+			   || ct->type == ACT_EL_ULRANGE) {
+				if(hi == ASN_INTEGER_MIN) break;
+				hi--;
+			}
+		} else {
+			break;
+		}
+		out->n = 0;
+		if(lo < 0) lo = 0;
+		if(lo <= hi) sz_add(out, lo, hi);
+		return;
+	case ACT_CA_SET:
+	case ACT_CA_INT:
+		sz_all(out, 1);
+		for(i = 0; i < ct->el_count; i++) {
+			sz_walk(ct->elements[i], inner, upper, exclude, &part);
+			if(sz_and(out, &part)) goto unknown;
+		}
+		return;
+	case ACT_CA_UNI:
+	case ACT_CA_CSV:
+		for(i = 0; i < ct->el_count; i++)
+			if(ct->elements[i]->type == ACT_EL_EXT) goto unknown;
+		out->n = 0;
+		for(i = 0; i < ct->el_count; i++) {
+			int k;
+			sz_walk(ct->elements[i], inner, upper, exclude, &part);
+			for(k = 0; k < part.n; k++)
+				if(sz_add(out, part.r[k].lo, part.r[k].hi))
+					goto unknown;
+		}
+		return;
+	case ACT_CA_EXC:
+		if(ct->el_count != 2) break;
+		sz_walk(ct->elements[0], inner, upper, exclude, out);
+		if(!exclude) return;
+		sz_walk(ct->elements[1], inner, !upper, exclude, &part);
+		sz_not(&part);
+		if(sz_and(out, &part)) goto unknown;
+		return;
+	case ACT_CA_AEX:
+		if(ct->el_count != 1) break;
+		if(!exclude) {
+			sz_all(out, 1);
+			return;
+		}
+		sz_walk(ct->elements[0], inner, !upper, exclude, out);
+		sz_not(out);
+		if(out->n > SZ_MAX) goto unknown;
+		return;
+	default:
+		break;
+	}
+unknown:
+	sz_all(out, upper);
+}
+
+/* Do the exclusions written in ct change the set of its sizes? Fills `out` */
+static int
+sz_excluded(const asn1p_constraint_t *ct, int inner, int upper,
+	    struct sizes *out) {
+	struct sizes all;
+	int i;
+
+	sz_walk(ct, inner, upper, 1, out);
+	sz_walk(ct, inner, upper, 0, &all);
+	if(out->n != all.n) return 1;
+	for(i = 0; i < all.n; i++)
+		if(out->r[i].lo != all.r[i].lo || out->r[i].hi != all.r[i].hi)
+			return 1;
+	return 0;
+}
+
+/* Is `size` in the set, as a C expression */
+static void
+sz_expr(const struct sizes *s, abuf *ab) {
+	int i, terms = 0;
+
+	for(i = 0; i < s->n; i++) {
+		asn1c_integer_t lo = s->r[i].lo, hi = s->r[i].hi;
+		const char *size;
+		if(lo > INT64_MAX) continue;	/* no value is so long */
+		size = (lo > 0xffffffffLL || (hi > 0xffffffffLL && hi <= INT64_MAX))
+			? "(uint64_t)size" : "size";
+		abuf_str(ab, terms++ ? " || (" : "(");
+		if(lo == hi) {
+			abuf_printf(ab, "%s == %s", size, asn1p_itoa(lo));
+		} else {
+			if(lo > 0)
+				abuf_printf(ab, "%s >= %s", size, asn1p_itoa(lo));
+			if(hi <= INT64_MAX) {
+				if(lo > 0) abuf_str(ab, " && ");
+				abuf_printf(ab, "%s <= %s", size, asn1p_itoa(hi));
+			} else if(lo == 0) {
+				abuf_str(ab, "1");
+			}
+		}
+		abuf_str(ab, ")");
+	}
+	if(!terms) abuf_str(ab, "0");
+}
+
+static int
+sz_same(const struct sizes *a, const struct sizes *b) {
+	int i;
+
+	if(a->n != b->n) return 0;
+	for(i = 0; i < a->n; i++)
+		if(a->r[i].lo != b->r[i].lo || a->r[i].hi != b->r[i].hi)
+			return 0;
+	return 1;
+}
+
+/* Is there an EXCEPT in what an EXCEPT takes away? */
+static int
+sz_nested(const asn1p_constraint_t *ct, int taken) {
+	unsigned int i;
+
+	if(taken && (ct->type == ACT_CA_EXC || ct->type == ACT_CA_AEX))
+		return 1;
+	for(i = 0; i < ct->el_count; i++)
+		if(sz_nested(ct->elements[i],
+			     taken || ct->type == ACT_CA_AEX
+				     || (ct->type == ACT_CA_EXC && i)))
+			return 1;
+	return 0;
+}
+
+/* The sizes of the range which is computed for the check */
+static void
+sz_range(const asn1cnst_range_t *r, struct sizes *s) {
+	int i;
+
+	s->n = 0;
+	for(i = 0; i < (r->el_count ? r->el_count : 1); i++) {
+		const asn1cnst_range_t *e = r->el_count ? r->elements[i] : r;
+		asn1c_integer_t lo = e->left.type == ARE_MIN || e->left.value < 0
+					     ? 0 : e->left.value;
+		asn1c_integer_t hi = e->right.type == ARE_MAX
+					     ? ASN_INTEGER_MAX : e->right.value;
+		if(lo <= hi && sz_add(s, lo, hi)) {
+			sz_all(s, 1);
+			return;
+		}
+	}
+}
+
+/* Is the set that of the range? */
+static int
+sz_is_range(const struct sizes *s, const asn1cnst_range_t *r) {
+	struct sizes c;
+
+	if(r->empty_constraint || r->incompatible) return 0;
+	sz_range(r, &c);
+	return sz_same(&c, s);
+}
+
+/* Is each size of a in b? */
+static int
+sz_within(const struct sizes *a, const struct sizes *b) {
+	int i, k;
+
+	for(i = 0; i < a->n; i++) {
+		for(k = 0; k < b->n; k++)
+			if(b->r[k].lo <= a->r[i].lo && a->r[i].hi <= b->r[k].hi)
+				break;
+		if(k == b->n) return 0;
+	}
+	return 1;
+}
+
+/* Is the set the one range which PER has of the sizes? */
+static int
+sz_is_per_range(arg_t *arg, asn1p_expr_type_e etype,
+		const asn1p_constraint_t *ct, const struct sizes *s) {
+	asn1cnst_range_t *r;
+	struct sizes per;
+	int same = 0;
+
+	r = asn1constraint_compute_PER_range(arg->expr->Identifier, etype, ct,
+		ACT_CT_SIZE, 0, 0, 0);
+	if(r && !r->incompatible && !r->empty_constraint) {
+		if(r->extensible) {
+			same = 1;
+		} else {
+			sz_all(&per, 1);
+			if(r->left.type == ARE_VALUE && r->left.value > 0)
+				per.r[0].lo = r->left.value;
+			if(r->right.type == ARE_VALUE)
+				per.r[0].hi = r->right.value;
+			same = sz_same(&per, s);
+		}
+	}
+	if(r) asn1constraint_range_free(r);
+	return same;
+}
+
+/*
+ * The sizes of a value of the type, where the computed range or the one range
+ * of the skeletons does not say them all, and the SIZE constraint is not
+ * extensible (else the check stays as lenient as for every extensible SIZE).
+ * Returns 0 if there is nothing to add, 2 if the set is to be checked in
+ * place of the computed range: that one ignores an EXCEPT in what is taken
+ * away, and so refuses permitted sizes.
+ */
+static int
+sz_of_type(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
+	   struct sizes *out) {
+	asn1cnst_range_t *r;
+	struct sizes computed, least;
+	int excluded, nested, ret = 0;
+
+	switch(etype) {
+	case ASN_BASIC_BIT_STRING:
+	case ASN_BASIC_OCTET_STRING:
+	case ASN_CONSTR_SEQUENCE_OF:
+	case ASN_CONSTR_SET_OF:
+		break;
+	default:
+		if(!(etype & ASN_STRING_MASK)) return 0;
+	}
+	excluded = sz_excluded(ct, 0, 1, out);
+	nested = sz_nested(ct, 0);
+	/* every size: nothing is known to be refused */
+	if(out->n == 1 && out->r[0].lo == 0 && out->r[0].hi == ASN_INTEGER_MAX
+	   && !nested)
+		return 0;
+	r = asn1constraint_compute_constraint_range(arg->expr->Identifier,
+		etype, ct, ACT_CT_SIZE, 0, 0, 0);
+	if(r && r->extensible) {
+		asn1constraint_range_free(r);
+		return 0;
+	}
+	/* a range from 0 to MAX is dropped with all its gaps, see r_size */
+	if(!r || r->incompatible
+	   || (!r->empty_constraint && r->left.value == 0
+	       && r->right.type == ARE_MAX)) sz_all(&computed, 1);
+	else if(r->empty_constraint) computed.n = 0;
+	else sz_range(r, &computed);
+	/* in place of the range only where the set is known exactly */
+	sz_walk(ct, 0, 0, 1, &least);
+	if(nested && !string_ct_has_kind(ct, ACT_EL_EXT)
+	   && !sz_within(out, &computed) && sz_within(out, &least))
+		ret = 2;
+	/*
+	 * Else random filling needs the list: a list type, a BIT STRING and an
+	 * OCTET STRING are filled within the one range of PER, and so is a
+	 * string with a tree of checks, which has no computed range left to
+	 * fill from; PER has no size for several-octet characters.
+	 */
+	else if(excluded || !sz_within(&computed, out)
+		|| ((!(etype & ASN_STRING_MASK) || string_ct_needs_tree(ct))
+		    && (((etype & ASN_STRING_MASK)
+			 && ((etype & ASN_STRING_NKM_MASK)
+			     || !(arg->flags & A1C_GEN_PER)
+			     || out->r[out->n - 1].hi == ASN_INTEGER_MAX))
+			|| !sz_is_per_range(arg, etype, ct, out))))
+		ret = 1;
+	if(r) asn1constraint_range_free(r);
+	return ret;
+}
+
+/* The lengths random filling takes for a list or a BIT STRING of such a type */
+static void
+emit_size_fill(arg_t *arg, const struct sizes *s) {
+	int i;
+
+	if(!s->n || s->r[0].lo > 4294967295LL) return;
+	OUT("if(ctfailcb == asn_size_fill_request) {\n");
+	INDENT(+1);
+	OUT("asn_size_fill_t *fill = (asn_size_fill_t *)app_key;\n");
+	OUT("static const size_t lengths[][2] = {\n");
+	for(i = 0; i < s->n && s->r[i].lo <= 4294967295LL; i++) {
+		OUT("\t{ %s, ", asn1p_itoa(s->r[i].lo));
+		if(s->r[i].hi > 4294967295LL) OUT("(size_t)-1 },\n");
+		else OUT("%s },\n", asn1p_itoa(s->r[i].hi));
+	}
+	OUT("};\n");
+	OUT("fill->lengths = lengths;\n");
+	OUT("fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);\n");
+	OUT("return 0;\n");
+	INDENT(-1);
+	OUT("}\n");
 }
 
 /*
@@ -1616,7 +2176,7 @@ iv_clip_to_type(asn1p_expr_type_e type, asn1c_integer_t **iv, size_t *ivn) {
  * like the seeds for the time types. No encoder consults these tables. */
 static void
 emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
-                 asn1cnst_range_t *size) {
+                 asn1cnst_range_t *size, const struct sizes *excl) {
 	int wide = type == ASN_STRING_UTF8String || type == ASN_STRING_BMPString
 		|| type == ASN_STRING_UniversalString;
 	int nkm = type & ASN_STRING_NKM_MASK;
@@ -1624,6 +2184,8 @@ emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
 	size_t i, n = 0;
 	int has_size = size && (nkm || size->el_count || size->extensible
 		|| !(arg->flags & A1C_GEN_PER) || size->right.type == ARE_MAX);
+	/* EXCEPT: the permitted sizes, within the root of an extensible one */
+	if(excl && (!excl->n || excl->r[0].lo > 4294967295LL)) excl = NULL;
 
 	if(string_ct_has_kind(ct, ACT_CT_FROM)) {
 		int maxcp = type == ASN_STRING_UTF8String ? 0x10ffff
@@ -1639,7 +2201,7 @@ emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
 		   && !string_ct_has_kind(ct, ACT_CA_EXC)
 		   && !string_ct_has_kind(ct, ACT_CA_AEX)) n = 0;
 	}
-	if(has_size || n) {
+	if(has_size || excl || n) {
 		OUT("if(ctfailcb == asn_string_fill_request) {\n");
 		INDENT(+1);
 		OUT("asn_string_fill_t *fill = (asn_string_fill_t *)app_key;\n");
@@ -1650,7 +2212,15 @@ emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
 					(unsigned long)iv[2*i+1]);
 			OUT("};\n");
 		}
-		if(has_size) {
+		if(excl) {
+			OUT("static const size_t lengths[][2] = {\n");
+			for(i = 0; i < (size_t)excl->n
+				   && excl->r[i].lo <= 4294967295LL; i++) {
+				OUT("\t{ %s, ", asn1p_itoa(excl->r[i].lo));
+				if(excl->r[i].hi > 4294967295LL) OUT("(size_t)-1 },\n");
+				else OUT("%s },\n", asn1p_itoa(excl->r[i].hi));
+			}
+		} else if(has_size) {
 			OUT("static const size_t lengths[][2] = {\n");
 			for(i = 0; i < (size_t)(size->el_count ? size->el_count : 1); i++) {
 				asn1cnst_range_t *r = size->el_count ? size->elements[i] : size;
@@ -1665,6 +2235,8 @@ emit_string_fill(arg_t *arg, asn1p_expr_type_e type, asn1p_constraint_t *ct,
 				else OUT("%s", asn1p_itoa(r->right.value));
 				OUT(" },\n");
 			}
+		}
+		if(excl || has_size) {
 			OUT("};\n");
 			OUT("fill->lengths = lengths;\n");
 			OUT("fill->nlengths = sizeof(lengths) / sizeof(lengths[0]);\n");
@@ -1727,6 +2299,47 @@ asn1c_constraint_contained(const char *test) {
 	contained_test = test;
 }
 
+/*
+ * A SEQUENCE OF or SET OF type whose sizes have exclusions: the check of the
+ * skeletons takes one range, so the type's own function checks them first.
+ */
+int
+asn1c_list_has_excluded_sizes(arg_t *arg, asn1p_expr_t *expr) {
+	struct sizes s;
+	return (expr->expr_type == ASN_CONSTR_SEQUENCE_OF
+		|| expr->expr_type == ASN_CONSTR_SET_OF)
+	    && expr->combined_constraints
+	    && sz_of_type(arg, expr->expr_type, expr->combined_constraints, &s);
+}
+
+void
+asn1c_emit_list_size_check(arg_t *arg, asn1p_expr_t *expr) {
+	struct sizes s;
+	abuf *ab;
+
+	if(!asn1c_list_has_excluded_sizes(arg, expr)) return;
+	sz_of_type(arg, expr->expr_type, expr->combined_constraints, &s);
+	emit_size_fill(arg, &s);
+	ab = abuf_new();
+	sz_expr(&s, ab);
+	OUT("if(sptr) {\n");
+	INDENT(+1);
+	OUT("size_t size = _A_C%s_FROM_VOID(sptr)->count;\n",
+		expr->expr_type == ASN_CONSTR_SET_OF ? "SET" : "SEQUENCE");
+	OUT("(void)size;\n");
+	OUT("if(!(%s)) {\n", ab->buffer);
+	INDENT(+1);
+	OUT("ASN__CTFAIL(app_key, td, sptr,\n");
+	OUT("\t\"%%s: constraint failed (%%s:%%d)\",\n");
+	OUT("\ttd->name, __FILE__, __LINE__);\n");
+	OUT("return -1;\n");
+	INDENT(-1);
+	OUT("}\n");
+	INDENT(-1);
+	OUT("}\n");
+	abuf_free(ab);
+}
+
 int
 asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1cnst_range_t *r_size;
@@ -1756,6 +2369,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	int real_value = 0;	/* ... which reads the value as a double */
 	int sv = -1;		/* The check of single values, see sv_emit() */
 	abuf *sv_listed = NULL;
+	struct sizes excl;	/* the sizes, where EXCEPT takes some away */
+	int has_excl;
 
 	memset(&wide_bounds, 0, sizeof(wide_bounds));
 	rc_wc.base = 0;
@@ -1791,6 +2406,11 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	r_value=asn1constraint_compute_constraint_range(expr->Identifier, etype, ct, ACT_EL_RANGE,0,0,0);
 	r_size =asn1constraint_compute_constraint_range(expr->Identifier, etype, ct, ACT_CT_SIZE, 0,0,0);
+	has_excl = sz_of_type(arg, etype, ct, &excl);
+	if(has_excl == 2 && r_size) {
+		asn1constraint_range_free(r_size);
+		r_size = 0;
+	}
 	if((r_value && r_value->empty_constraint)
 	|| (r_size && r_size->empty_constraint)) {
 		if(r_value) asn1constraint_range_free(r_value);
@@ -2006,8 +2626,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	if(real_value)
 		OUT("double value;\n");
 
-	if(r_size || need_size || r_value) {
-		if(r_size || need_size) {
+	if(r_size || need_size || r_value || has_excl) {
+		if(r_size || need_size || has_excl) {
 			OUT("size_t size;\n");
 		}
 		if(r_value && etype == ASN_BASIC_INTEGER && produce_st
@@ -2057,8 +2677,12 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 	OUT("\n");
 
-	if(etype & ASN_STRING_MASK)
-		emit_string_fill(arg, etype, ct, r_size ? r_size : r_size_ext);
+	if((etype & ASN_STRING_MASK)
+	   || (has_excl && etype == ASN_BASIC_OCTET_STRING))
+		emit_string_fill(arg, etype, ct, r_size ? r_size : r_size_ext,
+			has_excl ? &excl : NULL);
+	else if(has_excl)
+		emit_size_fill(arg, &excl);
 	if(sv_listed)
 		sv_emit_fill(arg, sv_listed);
 
@@ -2087,7 +2711,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		emit_value_determination_code(arg, etype, r_value);
 	if(real_value)
 		emit_value_determination_code(arg, etype, NULL);
-	if(r_size || need_size)
+	if(r_size || need_size || has_excl)
 		emit_size_determination_code(arg, etype);
 
 	INDENT(-1);
@@ -2160,6 +2784,16 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
                 got_something++;
             }
             abuf_free(ab);
+		}
+		/* a tree of string checks has the exclusions in it */
+		if(has_excl && !string_tree
+		   && !(r_size && sz_is_range(&excl, r_size))) {
+			abuf *ab = abuf_new();
+			sz_expr(&excl, ab);
+			if(got_something) { OUT("\n"); OUT(" && "); }
+			OUT("(%s)", ab->buffer);
+			got_something++;
+			abuf_free(ab);
 		}
 		if(r_value) {
 			if(got_something) { OUT("\n"); OUT(" && "); }
@@ -2518,6 +3152,21 @@ emit_string_single_value(arg_t *arg, asn1p_expr_type_e etype,
 	return 0;
 }
 
+/*
+ * Is the SIZE of a tree of string checks to be tested by its set, not by the
+ * computed range: where EXCEPT takes sizes away, or the range is not the set
+ * which is known exactly.
+ */
+static int
+sz_differs(const asn1p_constraint_t *ct, const asn1cnst_range_t *r,
+	   int negated, struct sizes *s) {
+	struct sizes other;
+
+	if(sz_excluded(ct, 0, !negated, s)) return 1;
+	sz_walk(ct, 0, negated, 1, &other);
+	return sz_same(s, &other) && !sz_is_range(s, r);
+}
+
 static int
 emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
                     const asn1p_constraint_t *ct, int root_only, int negated,
@@ -2541,8 +3190,13 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 	case ACT_CT_SIZE: {
 		asn1cnst_range_t *rs = asn1constraint_compute_constraint_range(
 			arg->expr->Identifier, etype, ct, ACT_CT_SIZE, 0, 0, 0);
+		struct sizes s;
 		if(!rs || rs->incompatible || rs->extensible) {
 			abuf_str(ab, "(1)");
+		} else if(sz_differs(ct, rs, negated, &s)) {
+			abuf_str(ab, "(");
+			sz_expr(&s, ab);
+			abuf_str(ab, ")");
 		} else if(rs->empty_constraint) {
 			abuf_str(ab, "(0)");
 		} else if(rs->left.type == ARE_VALUE && rs->left.value == 0

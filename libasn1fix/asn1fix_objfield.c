@@ -971,8 +971,9 @@ value_set_text(const arg_t *arg, asn1p_module_t *mod, const char *text,
 
 	if(!buf) return NULL;
 	n = snprintf(buf, size, fmt, len, text);
+	/* quiet: what is no value set is told where the object is read */
 	parsed = asn1p_parse_buffer(buf, n, arg->mod->source_file_name, line,
-		A1P_TAGS_OF(arg->mod));
+		(enum asn1p_flags)(A1P_TAGS_OF(arg->mod) | A1P_QUIET));
 	free(buf);
 	if(!parsed) return NULL;
 	pm = TQ_FIRST(&(parsed->modules));

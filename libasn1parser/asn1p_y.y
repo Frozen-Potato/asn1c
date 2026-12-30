@@ -66,6 +66,7 @@ static asn1p_constraint_t *open_type_value_element(asn1p_expr_t *type,
 static int check_version_number(const asn1p_expr_t *list,
 				asn1c_integer_t number);
 int asn1p_buffer_tags; /* see A1P_IMPLICIT_TAGS */
+int asn1p_quiet; /* see A1P_QUIET */
 static int tag_around(struct asn1p_type_tag_s *tag,
 		struct asn1p_type_tag_s *outer);
 static void _fixup_anonymous_identifier(asn1p_expr_t *expr);
@@ -3945,6 +3946,7 @@ static int
 yyerror(void **param, const char *msg) {
 	extern char *asn1p_text;
 	(void)param;
+	if(asn1p_quiet) return -1;
 	/*
 	 * The words of the time types are reserved (X.680 12.38): a
 	 * module written before, which defines a type of that name, is
@@ -3989,6 +3991,7 @@ asn1p_report(const char *msg) {
 	int line = yylineno;
 	/* the scanner may be one token past the one in error */
 	const char *peeked = asn1p_lex_wrap_peeked(&line);
+	if(asn1p_quiet) return -1;
 	if(peeked) text = peeked;
 	fprintf(stderr,
 		"ASN.1 grammar parse error "
