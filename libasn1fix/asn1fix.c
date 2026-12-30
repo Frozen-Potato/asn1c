@@ -3336,10 +3336,22 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					etype == ASN_BASIC_BOOLEAN ? "18.3"
 					: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8");
 			} else {
+				/* { x } after a name in lower case is a value,
+				 * not the value set it looks like (X.683 8.2) */
+				const asn1p_expr_t *top = expr;
+				while(top->parent_expr) top = top->parent_expr;
+				const char *text = instance_value_text(expr, dv,
+					vbuf, sizeof(vbuf));
+				const char *hint = is_val && is_value_instance(top)
+					&& text[0] == '{'
+					? "; the name of a parameterized value set "
+					  "begins with an upper-case letter "
+					  "(X.680 12.2.1)"
+					: "";
 				FATAL("The %s %s of \"%s\" at line %d%s is not a value "
-					"of its %s type: %s (X.680 %s, %s)",
+					"of its %s type: %s (X.680 %s, %s)%s",
 					kind,
-					instance_value_text(expr, dv, vbuf, sizeof(vbuf)),
+					text,
 					expr->Identifier ? expr->Identifier : "?",
 					expr->_lineno,
 					default_instance_of(expr, instbuf, sizeof(instbuf)),
@@ -3350,7 +3362,8 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 					: "an enumerator name",
 					is_val ? "16.2" : "25.12",
 					etype == ASN_BASIC_BOOLEAN ? "18.3"
-					: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8");
+					: etype == ASN_BASIC_INTEGER ? "19.9" : "20.8",
+					hint);
 			}
 			return -1;
 		}

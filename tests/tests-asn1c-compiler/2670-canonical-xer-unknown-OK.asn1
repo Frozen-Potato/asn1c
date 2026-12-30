@@ -1,0 +1,32 @@
+
+-- OK: Everything is fine
+
+-- CANONICAL-XER of values of unknown types (X.693 9.1.2, 9.1.3, 9.1.4):
+-- a CHOICE alternative and an open type which are kept as received.
+
+ModuleCanonicalXerUnknown DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+  CLS ::= CLASS {
+    &id INTEGER UNIQUE,
+    &Type
+  } WITH SYNTAX { ID &id TYPE &Type }
+
+  Known CLS ::= { {ID 1 TYPE BOOLEAN}, ... }
+
+  Item ::= SEQUENCE {
+    id CLS.&id ({Known}),
+    v CLS.&Type ({Known}{@id})
+  }
+
+  Items ::= SET OF Item
+
+  Pick ::= SEQUENCE {
+    c CHOICE { a INTEGER, ... }
+  }
+
+  -- no table: the value is kept of any type
+  Loose ::= SEQUENCE {
+    v CLS.&Type
+  }
+
+END

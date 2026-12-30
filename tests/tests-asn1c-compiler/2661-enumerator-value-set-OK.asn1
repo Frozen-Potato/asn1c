@@ -1,0 +1,41 @@
+
+-- OK: Everything is fine
+
+Module2661
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2661 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- An enumerator as actual parameter of a parameterized value set (X.683
+-- 8.12), its name in upper case (X.683 8.2). The reference of the actual
+-- parameter belongs to the module which writes it (X.683 9.8).
+
+IMPORTS E, Vs, Us FROM Module2661-D;
+
+v E ::= b
+a E ::= b
+
+Plain ::= E (Vs{ b })
+-- the enumerator of E, not the value reference a (X.680 20.8)
+Named ::= E (Vs{ a })
+Referred ::= E (Vs{ v })
+Nested ::= E (Us{ b })
+Union ::= E (Vs{ b } | c)
+Itself ::= Vs{ b }
+
+END
+
+Module2661-D
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2661 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+E ::= ENUMERATED { a, b, c }
+v E ::= c
+
+Vs{E:x} E ::= { x }
+Us{E:y} E ::= { Vs{ y } }
+
+END

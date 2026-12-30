@@ -4104,7 +4104,12 @@ SEQUENCE_open_fill(asn_random_fill_ctx_t *ctx,
        && !asn_open_type_set_value(elm, base, sel)
        && (!elm->encoding_constraints.general_constraints
            || !elm->encoding_constraints.general_constraints(elm->type, base,
-                                                             0, 0)))
+                                                             0, 0))
+       /* a further table may limit the value more (X.682 10.20) */
+       && (!OPEN_TYPE_fit_row_value(ctx, td, st, elm, base)
+           || (SEQUENCE_open_alt_fill(ctx, elm, base, sel.presence_index,
+                                      max_length)
+               && !asn_open_type_set_value(elm, base, sel))))
         return 1;
     SEQUENCE__open_clear(elm, st);
     return 0;

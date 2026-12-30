@@ -142,6 +142,15 @@ int OPEN_TYPE_value_is(const void *sptr, const asn_TYPE_descriptor_t *td,
                        asn_constr_check_f *check, const char *xer,
                        size_t xer_size, int later);
 
+/*
+ * Write a kept XER element (content 0) or content of an element (content 1)
+ * in CANONICAL-XER, as far as this is possible without its type (for the
+ * encoders of CHOICE and open type).
+ * Returns the number of bytes, -1 if cb or an allocation fails.
+ */
+ssize_t OPEN_TYPE_raw_canonical_xer(const void *buf, size_t size, int content,
+                                    asn_app_consume_bytes_f *cb, void *app_key);
+
 #ifdef __cplusplus
 }
 #endif

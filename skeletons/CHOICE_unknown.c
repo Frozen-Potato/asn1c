@@ -336,10 +336,15 @@ CHOICE_unknown_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 	(void)td;
 	(void)ilevel;
-	(void)flags;
 	if(!st || st->codec != CHOICE_UNKNOWN_XER || !st->raw.buf
 	   || !st->raw.size)
 		ASN__ENCODE_FAILED;
+	if(flags & XER_F_CANONICAL) {
+		er.encoded = OPEN_TYPE_raw_canonical_xer(st->raw.buf, st->raw.size,
+		                                         0, cb, app_key);
+		if(er.encoded < 0) ASN__ENCODE_FAILED;
+		ASN__ENCODED_OK(er);
+	}
 	if(cb(st->raw.buf, st->raw.size, app_key) < 0) ASN__ENCODE_FAILED;
 	er.encoded = st->raw.size;
 	ASN__ENCODED_OK(er);

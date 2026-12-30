@@ -145,6 +145,14 @@ int OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
                            const asn_TYPE_member_t *elm, const void *memb_ptr,
                            asn_app_constraint_failed_f *ctfailcb,
                            void *app_key);
+/*
+ * Random filling: replace a value which the constraints of the types in a
+ * further table constraint refuse. Returns -1 when it has to be filled again.
+ */
+int OPEN_TYPE_fit_row_value(struct asn_random_fill_ctx_s *ctx,
+                            const asn_TYPE_descriptor_t *td,
+                            const void *holder, const asn_TYPE_member_t *elm,
+                            void *base);
 
 /* The relation check of one element: 0 when it holds or cannot be checked
  * (no outer, an id that selects nothing); -1 when the id is absent

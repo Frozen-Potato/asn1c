@@ -1455,6 +1455,28 @@ asn1c_relation_type_cases(arg_t *arg, asn1p_expr_t *expr,
 }
 
 /*
+ * The test whether "v", a value of the row type `alt`, is a value of `type`,
+ * the type of another row, its constraints included (X.682 10.20); NULL when
+ * every value is one, or when that cannot be told (*unchecked then says why).
+ * Writes the functions the test calls; the caller frees it.
+ */
+char *
+asn1c_row_type_test(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *alt,
+		asn1p_expr_t *type, const char **unchecked) {
+	struct oc oc = { arg, expr, NULL, 0, alt };
+	char *test = oc_type(&oc, type, NULL, type->module);
+
+	*unchecked = oc.unchecked;
+	/* the types agree (table_types_agree()), but oc_type() cannot tell */
+	if(test && !strcmp(test, "0")) {
+		*unchecked = "another type";
+		free(test);
+		return NULL;
+	}
+	return test;
+}
+
+/*
  * The test of the type constraint of the open type `expr`, with the functions
  * it calls written to the output: the caller frees it, NULL if nothing is
  * checked.

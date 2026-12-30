@@ -238,6 +238,8 @@ xer_decode__primitive_body(void *key, const void *chunk_buf, size_t chunk_size, 
 	if(lead_wsp_size) {    /* chunk_buf may be NULL when empty */
 		chunk_buf = (const char *)chunk_buf + lead_wsp_size;
 		chunk_size -= lead_wsp_size;
+		/* White-space before <true/> and the like (X.680 12.1.4) */
+		if(!chunk_size) return lead_wsp_size;
 	}
 
 	bret = arg->prim_body_decoder(arg->type_descriptor,

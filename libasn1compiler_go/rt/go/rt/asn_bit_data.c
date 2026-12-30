@@ -278,6 +278,32 @@ asn_put_few_bits(asn_bit_outp_t *po, uint32_t bits, int obits) {
 
 
 /*
+ * Copy len octets into the buffer of po, which has room for them, at its
+ * present bit offset: as asn_put_few_bits() would, without the calls.
+ */
+static void
+put_octets_in_room(asn_bit_outp_t *po, const uint8_t *src, size_t len) {
+	uint8_t *dst = po->buffer + (po->nboff >> 3);
+	unsigned int off = po->nboff & 0x07;
+
+	if(off) {
+		unsigned int carry = dst[0] & (0xff00 >> off);
+		size_t i;
+		for(i = 0; i < len; i++) {
+			dst[i] = carry | (src[i] >> off);
+			carry = src[i] << (8 - off);
+		}
+		dst[len] = carry;
+	} else {
+		memcpy(dst, src, len);
+	}
+
+	po->buffer = dst + len;
+	po->nbits -= (po->nboff & ~(size_t)0x07) + 8 * len;
+	po->nboff = off;
+}
+
+/*
  * Output a large number of bits.
  */
 int
@@ -285,6 +311,19 @@ asn_put_many_bits(asn_bit_outp_t *po, const uint8_t *src, int nbits) {
 
 	while(nbits) {
 		uint32_t value;
+
+		/*
+		 * Whole groups of 24 bits which need no flush, all but the last
+		 * one: asn_put_few_bits() leaves po as it always did.
+		 */
+		if(nbits >= 48 && po->buffer && po->nbits >= po->nboff + 48) {
+			size_t groups = (po->nbits - po->nboff) / 24;
+			if(groups > (size_t)nbits / 24) groups = nbits / 24;
+			groups--;
+			put_octets_in_room(po, src, 3 * groups);
+			src += 3 * groups;
+			nbits -= 24 * (int)groups;
+		}
 
 		if(nbits >= 24) {
 			value = *src++;

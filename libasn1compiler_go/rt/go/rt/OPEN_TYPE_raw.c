@@ -350,6 +350,322 @@ OPEN_TYPE_raw_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 }
 
 /*
+ * CANONICAL-XER of a value of an unknown type, kept as it was received.
+ * Only what is the same for every type can be made canonical: no XML
+ * comments (X.693 8.1), no white-space inside of tags, <x/> for an empty
+ * element (9.1.4), the character itself instead of an escape sequence
+ * (9.1.3, X.680 12.15) and no white-space between elements (9.1.2).
+ */
+
+#define RX_CHILD 1	/* has child elements */
+#define RX_DATA 2	/* has characters which are no white-space */
+#define RX_CONTROL 4	/* has a child which stands for a control character */
+#define RX_CONTENT 8	/* is not empty */
+
+typedef struct {
+	const char *name;
+	size_t len;
+	int flags;
+} rx_elem_t;
+
+typedef struct {
+	asn_app_consume_bytes_f *cb;	/* NULL: only count */
+	void *app_key;
+	size_t written;
+	int failed;
+} rx_out_t;
+
+/* X.680 12.15.5, Table 3 */
+static const char *const rx_controls[] = {
+	"nul", "soh", "stx", "etx", "eot", "enq", "ack", "bel", "bs",
+	"vt", "ff", "so", "si", "dle", "dc1", "dc2", "dc3", "dc4", "nak",
+	"syn", "etb", "can", "em", "sub", "esc", "is4", "is3", "is2", "is1"};
+
+static int
+rx_is_control(const rx_elem_t *e) {
+	size_t i;
+	for(i = 0; i < sizeof(rx_controls) / sizeof(rx_controls[0]); i++) {
+		if(strlen(rx_controls[i]) == e->len
+		   && memcmp(rx_controls[i], e->name, e->len) == 0)
+			return 1;
+	}
+	return 0;
+}
+
+static int
+rx_space(int c) {
+	return c == 0x09 || c == 0x0a || c == 0x0d || c == 0x20;
+}
+
+static void
+rx_put(rx_out_t *out, const void *buf, size_t size) {
+	if(out->failed || !size) return;
+	if(out->cb && out->cb(buf, size, out->app_key) < 0) out->failed = 1;
+	out->written += size;
+}
+
+/*
+ * The character which the reference at p (p[0] is '&') stands for.
+ * Returns the length of the reference, or 0 if it is not one of XML or
+ * stands for a character which no "xmlcstring" can have directly.
+ */
+static size_t
+rx_reference(const char *p, size_t size, uint32_t *code) {
+	static const struct {
+		const char *ref;
+		uint32_t code;
+	} named[] = {{"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'},
+	             {"&quot;", '"'}, {"&apos;", '\''}};
+	uint32_t v = 0;
+	uint32_t base = 10;
+	size_t i, digits;
+
+	for(i = 0; i < sizeof(named) / sizeof(named[0]); i++) {
+		size_t n = strlen(named[i].ref);
+		if(size >= n && memcmp(p, named[i].ref, n) == 0) {
+			*code = named[i].code;
+			return n;
+		}
+	}
+	if(size < 3 || p[1] != '#') return 0;
+	i = 2;
+	if(p[i] == 'x') {
+		base = 16;
+		i++;
+	}
+	for(digits = 0; i < size && p[i] != ';'; i++, digits++) {
+		int c = (unsigned char)p[i];
+		uint32_t d;
+		if(c >= '0' && c <= '9') d = c - '0';
+		else if(base == 16 && c >= 'a' && c <= 'f') d = c - 'a' + 10;
+		else if(base == 16 && c >= 'A' && c <= 'F') d = c - 'A' + 10;
+		else return 0;
+		if(v <= 0x10ffff) v = v * base + d;	/* no overflow */
+	}
+	if(!digits || i >= size) return 0;
+	/* X.680 12.15.1 */
+	if(!(rx_space(v) || (v > 0x20 && v <= 0xd7ff)
+	     || (v >= 0xe000 && v <= 0xfffd)
+	     || (v >= 0x10000 && v <= 0x10ffff)))
+		return 0;
+	*code = v;
+	return i + 1;
+}
+
+/* The text of an element: look at it (out is NULL), or write it */
+static int
+rx_text(const char *p, size_t size, rx_elem_t *e, rx_out_t *out) {
+	size_t i = 0;
+
+	while(i < size) {
+		unsigned char c = p[i];
+		uint32_t code = c;
+		size_t n = 1;
+
+		if(c == '&') {
+			n = rx_reference(p + i, size - i, &code);
+			if(!n) return -1;
+		} else if(c == '<' || (c < 0x20 && !rx_space(c))) {
+			return -1;
+		}
+		if(!out) {
+			if(!rx_space(code)) e->flags |= RX_DATA;
+		} else if(code == '&') {
+			rx_put(out, "&amp;", 5);
+		} else if(code == '<') {
+			rx_put(out, "&lt;", 4);
+		} else if(code == '>') {
+			rx_put(out, "&gt;", 4);
+		} else if(c != '&') {
+			rx_put(out, p + i, 1);
+		} else {
+			uint8_t u[4];
+			size_t len = 0;
+			if(code < 0x80) {
+				u[len++] = code;
+			} else if(code < 0x800) {
+				u[len++] = 0xc0 | (code >> 6);
+				u[len++] = 0x80 | (code & 0x3f);
+			} else if(code < 0x10000) {
+				u[len++] = 0xe0 | (code >> 12);
+				u[len++] = 0x80 | ((code >> 6) & 0x3f);
+				u[len++] = 0x80 | (code & 0x3f);
+			} else {
+				u[len++] = 0xf0 | (code >> 18);
+				u[len++] = 0x80 | ((code >> 12) & 0x3f);
+				u[len++] = 0x80 | ((code >> 6) & 0x3f);
+				u[len++] = 0x80 | (code & 0x3f);
+			}
+			rx_put(out, u, len);
+		}
+		i += n;
+	}
+	return 0;
+}
+
+/*
+ * A start, end or empty-element tag with nothing but its name and
+ * white-space in it: XCT_OPENING, XCT_CLOSING or XCT_BOTH, else -1.
+ */
+static int
+rx_tag(const char *p, size_t size, rx_elem_t *e) {
+	int kind = XCT_OPENING;
+	size_t i = 1;
+
+	if(size < 3 || p[0] != '<' || p[size - 1] != '>') return -1;
+	size--;
+	if(p[i] == '/') {
+		kind = XCT_CLOSING;
+		i++;
+	} else if(p[size - 1] == '/') {
+		kind = XCT_BOTH;
+		size--;
+	}
+	e->name = p + i;
+	for(; i < size; i++) {
+		unsigned char c = p[i];
+		if(isalpha(c) || c == '_') continue;
+		if(p + i > e->name && (isdigit(c) || c == '-' || c == '.')) continue;
+		break;
+	}
+	e->len = p + i - e->name;
+	e->flags = 0;
+	if(!e->len) return -1;
+	for(; i < size; i++)
+		if(!rx_space((unsigned char)p[i])) return -1;
+	return kind;
+}
+
+/*
+ * One pass over the element, or (base 1) over the content of an element,
+ * which is elems[0] then. Without out the elements are collected in
+ * elems[] (in the order of their start tags) with their flags; with out the
+ * canonical form is written.
+ */
+static int
+rx_walk(const char *buf, size_t size, rx_elem_t *elems, size_t *stack,
+        size_t base, rx_out_t *out) {
+	size_t pos = 0;
+	size_t count = base;
+	size_t depth = base;
+	int state = 0;
+
+	if(base && !out) {
+		memset(&elems[0], 0, sizeof(elems[0]));
+		stack[0] = 0;
+	}
+
+	while(pos < size) {
+		const char *p = buf + pos;
+		pxer_chunk_type_e type;
+		ssize_t n = xer_next_token(&state, p, size - pos, &type);
+		rx_elem_t tag;
+		rx_elem_t *e;
+		int kind;
+
+		if(n <= 0) return -1;
+		pos += n;
+		if(type == PXER_COMMENT) {
+			if(n < 7 || memcmp(p, "<!--", 4) || memcmp(p + n - 3, "-->", 3))
+				return -1;
+			continue;
+		}
+		if(type == PXER_TEXT) {
+			if(!depth) {
+				ssize_t i;
+				for(i = 0; i < n; i++)
+					if(!rx_space((unsigned char)p[i])) return -1;
+				continue;
+			}
+			e = &elems[stack[depth - 1]];
+			if(!out) {
+				e->flags |= RX_CONTENT;
+				if(rx_text(p, n, e, 0)) return -1;
+			} else if(!(e->flags & RX_CHILD)
+			          || (e->flags & (RX_DATA | RX_CONTROL))) {
+				rx_text(p, n, e, out);
+			}
+			continue;
+		}
+		if(type != PXER_TAG) return -1;
+		kind = rx_tag(p, n, &tag);
+		if(kind == XCT_CLOSING) {
+			if(depth <= base) return -1;
+			e = &elems[stack[--depth]];
+			if(e->len != tag.len || memcmp(e->name, tag.name, tag.len))
+				return -1;
+			if(!out) {
+				if(depth && !(e->flags & RX_CONTENT) && rx_is_control(e))
+					elems[stack[depth - 1]].flags |= RX_CONTROL;
+			} else if(e->flags & RX_CONTENT) {
+				rx_put(out, "</", 2);
+				rx_put(out, e->name, e->len);
+				rx_put(out, ">", 1);
+			}
+			continue;
+		}
+		if(kind != XCT_OPENING && kind != XCT_BOTH) return -1;
+		if(!depth && count) return -1;	/* a second element */
+		e = &elems[count];
+		if(!out) {
+			*e = tag;
+			if(depth) {
+				rx_elem_t *parent = &elems[stack[depth - 1]];
+				parent->flags |= RX_CHILD | RX_CONTENT;
+				if(kind == XCT_BOTH && rx_is_control(e))
+					parent->flags |= RX_CONTROL;
+			}
+		} else {
+			rx_put(out, "<", 1);
+			rx_put(out, e->name, e->len);
+			if(kind == XCT_OPENING && (e->flags & RX_CONTENT))
+				rx_put(out, ">", 1);
+			else
+				rx_put(out, "/>", 2);
+		}
+		if(kind == XCT_OPENING) stack[depth++] = count;
+		count++;
+	}
+	return (depth != base || count == base) ? -1 : 0;
+}
+
+ssize_t
+OPEN_TYPE_raw_canonical_xer(const void *buf_ptr, size_t size, int content,
+                            asn_app_consume_bytes_f *cb, void *app_key) {
+	const char *buf = (const char *)buf_ptr;
+	rx_out_t out = {0, 0, 0, 0};
+	rx_elem_t *elems = 0;
+	size_t *stack = 0;
+	size_t base = content ? 1 : 0;
+	size_t tags = base;
+	size_t i;
+
+	out.cb = cb;
+	out.app_key = app_key;
+	for(i = 0; i < size; i++)
+		if(buf[i] == '<') tags++;
+	if(tags > base && tags <= (~(size_t)0) / sizeof(elems[0])) {
+		elems = (rx_elem_t *)MALLOC(tags * sizeof(elems[0]));
+		stack = (size_t *)MALLOC(tags * sizeof(stack[0]));
+		if(!elems || !stack) {
+			FREEMEM(elems);
+			FREEMEM(stack);
+			return -1;
+		}
+	}
+	if(elems && rx_walk(buf, size, elems, stack, base, 0) == 0) {
+		(void)rx_walk(buf, size, elems, stack, base, &out);
+	} else {
+		/* Not an element which is understood: as it is */
+		rx_put(&out, buf, size);
+	}
+	FREEMEM(elems);
+	FREEMEM(stack);
+	return out.failed ? -1 : (ssize_t)out.written;
+}
+
+
+/*
  * XER: the XML element of the value, from its opening tag to the closing one
  * (or the one empty-element tag), kept as it was read and written back as it
  * is. What the received element is made of is not known (X.693 8.5: the
@@ -438,10 +754,15 @@ OPEN_TYPE_raw_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 	(void)td;
 	(void)ilevel;
-	(void)flags;
 	if(!st || st->codec != OPEN_TYPE_RAW_XER || !st->raw.buf
 	   || !st->raw.size)
 		ASN__ENCODE_FAILED;
+	if(flags & XER_F_CANONICAL) {
+		er.encoded = OPEN_TYPE_raw_canonical_xer(st->raw.buf, st->raw.size,
+		                                         0, cb, app_key);
+		if(er.encoded < 0) ASN__ENCODE_FAILED;
+		ASN__ENCODED_OK(er);
+	}
 	if(cb && cb(st->raw.buf, st->raw.size, app_key) < 0)
 		ASN__ENCODE_FAILED;
 	er.encoded = st->raw.size;
@@ -931,7 +1252,6 @@ OPEN_TYPE_value_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const OPEN_TYPE_raw_t *st = (const OPEN_TYPE_raw_t *)sptr;
 	asn_enc_rval_t er = {0, 0, 0};
 	int canonical = flags & XER_F_CANONICAL;
-	int element;
 
 	if(!st || st->codec == OPEN_TYPE_RAW_NONE) ASN__ENCODE_FAILED;
 	if(value_is_hex(st)) {
@@ -947,11 +1267,17 @@ OPEN_TYPE_value_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 		                               app_key);
 	}
 	if(!st->raw.buf) ASN__ENCODE_FAILED;
+	if(canonical) {
+		/* the content of the element of the component */
+		er.encoded = OPEN_TYPE_raw_canonical_xer(st->raw.buf, st->raw.size,
+		                                         1, cb, app_key);
+		if(er.encoded < 0) ASN__ENCODE_FAILED;
+		ASN__ENCODED_OK(er);
+	}
 	/* an element on its own line, as the value of a known type is */
-	element = !canonical;
-	if(element) ASN__TEXT_INDENT(1, ilevel);
+	ASN__TEXT_INDENT(1, ilevel);
 	ASN__CALLBACK(st->raw.buf, st->raw.size);
-	if(element) ASN__TEXT_INDENT(1, ilevel - 1);
+	ASN__TEXT_INDENT(1, ilevel - 1);
 	ASN__ENCODED_OK(er);
 cb_failed:
 	ASN__ENCODE_FAILED;

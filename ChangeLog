@@ -1151,6 +1151,32 @@
       if some number of trailing 0 bits makes the value fit (X.680 22.7);
       such values were refused. The JER encoder of a fixed size adds or
       removes the bits (KNOWN-ISSUES row 994). Test: check-2659.
+    * Fixed: C: the constraints of the type in a row of a further table
+      constraint are checked, not only which type it is (X.682 10.6 a, 10.20):
+      a value outside INTEGER (0..5) of the further set is refused now. A
+      further component relation with an extensible set of a UNIQUE field is
+      checked (X.681 12.9, E.2) (KNOWN-ISSUES row 874). No encoding changes.
+      Random filling makes values which pass them.
+      Test: check-2660.
+    * Fixed: C: valid values were refused by a further table constraint whose
+      object set has a type written in an object before the selected one
+      (KNOWN-ISSUES row 996). Test: check-2660.
+    * Changed: asn1fix: the message which refuses `{ x }` as the value of a
+      parameterized value assignment says that the name of a value set begins
+      with an upper-case letter (KNOWN-ISSUES row 993). Test: check-2661.
+    * Fixed: C: canonical XER of values of unknown types (CHOICE alternatives
+      and open types kept as received) removes comments, white-space inside of
+      tags and between elements, numeric escapes and writes <x/> for empty
+      elements (X.693 9.1.2 to 9.1.4; KNOWN-ISSUES row 662, see there for what
+      needs the type and stays). ENCODINGS CHANGE (canonical XER only).
+      Test: check-2670.
+    * Fixed: C: the XER decoders accept white-space before the empty element
+      of a BOOLEAN or special REAL value and a string control character
+      element named like the string's element (X.680 12.1.4, 12.15.5;
+      KNOWN-ISSUES rows 998, 999). Test: check-2671.
+    * Changed: C: PER encoders copy octets off octet boundaries faster (deeply
+      nested SET OF in UPER and APER takes about half of the time or less); no
+      encoding changes (KNOWN-ISSUES row 672). Test: check-bits.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

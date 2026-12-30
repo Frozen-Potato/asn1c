@@ -2685,13 +2685,21 @@ REAL__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 	 */
 	if(xerdata[0] == 0x3c /* '<' */) {
 		size_t i;
+		size_t len = chunk_size;
+
+		/* "<NOT-A-NUMBER />": white-space before "/>" (X.680 12.1.4) */
+		if(len > 2 && xerdata[len - 2] == '/') {
+			len -= 2;
+			while(len && xer_whitespace_span(xerdata + len - 1, 1)) len--;
+		}
 		for(i = 0; i < sizeof(specialRealValue)
 				/ sizeof(specialRealValue[0]); i++) {
 			struct specialRealValue_s *srv = &specialRealValue[i];
 			double dv;
 
-			if(srv->length != chunk_size
-			|| memcmp(srv->string, chunk_buf, chunk_size))
+			if(len == chunk_size || srv->length != len + 2
+			|| memcmp(srv->string, chunk_buf, len)
+			|| xerdata[chunk_size - 1] != '>')
 				continue;
 
 			/*

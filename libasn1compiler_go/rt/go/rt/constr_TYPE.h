@@ -287,6 +287,10 @@ typedef struct asn_table_check_s {
     unsigned alternatives;
     unsigned rows;
     const struct asn_ioc_key_s *key;
+    /* Whether the value v of the alternative satisfies the constraints of the
+     * type of the row (X.682 10.20); absent: every value does */
+    int (*is)(unsigned alternative, unsigned row,
+              const struct asn_TYPE_descriptor_s *vtd, const void *v);
 } asn_table_check_t;
 
 /*

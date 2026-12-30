@@ -18,6 +18,8 @@ int asn1c_constraint_has_single_value(const asn1p_constraint_t *ct);
 int asn1c_has_contained(arg_t *arg, asn1p_expr_t *expr);
 char *asn1c_contained_test(arg_t *arg, asn1p_expr_t *expr);
 /* The type constraint of an open type beside a component relation */
+char *asn1c_row_type_test(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *alt,
+		asn1p_expr_t *type, const char **unchecked);
 char *asn1c_relation_type_cases(arg_t *arg, asn1p_expr_t *expr,
 			const asn1p_ioc_table_t *ioct, size_t column);
 /* Make the test, or none (NULL), in the next emitted function */

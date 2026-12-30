@@ -8,6 +8,7 @@
 #include <constr_CHOICE.h>
 #include <constr_SEQUENCE.h>
 #include <per_opentype.h>
+#include <asn_random_fill.h>
 #include <errno.h>
 
 asn_TYPE_operation_t asn_OP_OPEN_TYPE = {
@@ -837,6 +838,21 @@ OPEN_TYPE_xer_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
                               wrapper, ptr, size);
 }
 
+/* Whether the row of the further table constraint allows the alternative */
+static int
+OPEN_TYPE_row_allows(const asn_table_check_t *tc, const asn_TYPE_member_t *elm,
+                     const void *memb_ptr, unsigned alt, unsigned row) {
+    const asn_TYPE_member_t *m;
+    const void *v;
+
+    if(!tc->allowed[(alt - 1) * tc->rows + row - 1]) return 0;
+    if(!tc->is || alt > elm->type->elements_count) return 1;
+    m = &elm->type->elements[alt - 1];
+    v = (const char *)memb_ptr + m->memb_offset;
+    if(m->flags & ATF_POINTER) v = *(const void *const *)v;
+    return !v || tc->is(alt, row, m->type, v);
+}
+
 int
 OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
                        const asn_TYPE_member_t *elm, const void *memb_ptr,
@@ -881,7 +897,7 @@ OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
              * be compared */
             if(!tc->selector) row = 1;
             if(!alt || alt > tc->alternatives || !row || row > tc->rows
-               || tc->allowed[(alt - 1) * tc->rows + row - 1])
+               || OPEN_TYPE_row_allows(tc, elm, memb_ptr, alt, row))
                 continue;
             /* another selected row may allow it (X.682 10.19, 10.20) */
             if(tc->selector && OPEN_TYPE_rows(tc->key)) {
@@ -890,7 +906,8 @@ OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
                 do {
                     row = rows(td, holder, &next).presence_index;
                 } while(row && (row > tc->rows
-                                || !tc->allowed[(alt - 1) * tc->rows + row - 1]));
+                                || !OPEN_TYPE_row_allows(tc, elm, memb_ptr,
+                                                         alt, row)));
                 if(row) continue;
             }
         } else {
@@ -913,6 +930,107 @@ OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
         return -1;
     }
     return 0;
+}
+
+/*
+ * Whether the open type passes: its alternative (with the constraints of the
+ * CHOICE member), the member and the further table constraints
+ */
+static int
+OPEN_TYPE_fits(const asn_TYPE_descriptor_t *td, const void *holder,
+               const asn_TYPE_member_t *elm, const void *base) {
+    asn_constr_check_f *check = elm->encoding_constraints.general_constraints;
+
+    return !OPEN_TYPE_check_tables(td, holder, elm, base, 0, 0)
+           && !elm->type->encoding_constraints.general_constraints(elm->type,
+                                                                   base, 0, 0)
+           && (!check || !check(elm->type, base, 0, 0));
+}
+
+/*
+ * The XER text of the value number i which OPEN_TYPE_fit_row_value() tries:
+ * small numbers, those around powers of 2 and of 10, then "0" repeated (the
+ * sizes of strings).
+ */
+#define OPEN_TYPE_CANDIDATES 307
+static size_t
+OPEN_TYPE_candidate(unsigned i, char *buf, size_t size) {
+    long n;
+    int len;
+    size_t k = 0;
+
+    if(i < 80) {
+        n = i < 64 ? (long)i : 63 - (long)i;    /* 0..63, -1..-16 */
+    } else if(i < 250) {
+        unsigned j = i - 80;    /* 2^6..2^30 and 10^2..10^9, 5 each */
+        unsigned e = j / 5;
+        if(e < 25) {
+            n = 1L << (6 + e);
+        } else {
+            unsigned t;
+            for(n = 100, t = 25; t < e && t < 32; t++) n *= 10;
+        }
+        n += (long)(j % 5) - 1;
+        if(e >= 33) n = -n;
+    } else {
+        unsigned zeros = i - 250;    /* 0..56 */
+        len = snprintf(buf, size, "<d>");
+        for(k = len; zeros && k + 5 < size; zeros--) buf[k++] = '0';
+        memcpy(buf + k, "</d>", 5);
+        return k + 4;
+    }
+    len = snprintf(buf, size, "<d>%ld</d>", n);
+    return len;
+}
+
+/*
+ * Random filling: a value of an open type which the constraints of the types
+ * in a further table constraint refuse (X.682 10.20) is replaced by one which
+ * passes, when a simple one does. No type with such a check is constructed,
+ * so nothing is filled again below. Returns -1 when none does: the value is
+ * gone then, and is filled once more.
+ */
+int
+OPEN_TYPE_fit_row_value(asn_random_fill_ctx_t *ctx,
+                        const asn_TYPE_descriptor_t *td, const void *holder,
+                        const asn_TYPE_member_t *elm, void *base) {
+    const asn_table_check_t *tc =
+        asn_table_checks(elm->encoding_constraints.ioc_key);
+    const asn_TYPE_member_t *m;
+    const asn_TYPE_descriptor_t *vtd;
+    void *value;
+    unsigned alt, row, i, first;
+    char xer[80];
+
+    for(; tc && (tc->selector || tc->allowed) && !tc->is; tc++);
+    if(!tc || !tc->is) return 0;
+    if(!OPEN_TYPE_check_tables(td, holder, elm, base, 0, 0)) return 0;
+    alt = CHOICE_variant_get_presence(elm->type, base);
+    if(!alt || alt > elm->type->elements_count) return 0;
+    m = &elm->type->elements[alt - 1];
+    vtd = m->type;
+    if(vtd->elements_count || !vtd->op->xer_decoder) return 0;
+    value = (char *)base + m->memb_offset;
+    if(m->flags & ATF_POINTER) value = *(void **)value;
+    if(!value) return 0;
+    /* the search is the same each time: once is enough where it fails */
+    row = tc->selector ? tc->selector(td, holder).presence_index : 0;
+    if(asn_random_fill_unfit(ctx, tc, alt, row, 0)) return 0;
+
+    first = asn_random_between(0, OPEN_TYPE_CANDIDATES - 1);
+    for(i = 0; i < OPEN_TYPE_CANDIDATES; i++) {
+        size_t len = OPEN_TYPE_candidate((first + i) % OPEN_TYPE_CANDIDATES,
+                                         xer, sizeof(xer));
+        asn_dec_rval_t rv;
+        ASN_STRUCT_RESET(*vtd, value);
+        rv = vtd->op->xer_decoder(0, vtd, &value, "d", xer, len);
+        if(rv.code == RC_OK
+           && OPEN_TYPE_fits(td, holder, elm, base))
+            return 0;
+    }
+    ASN_STRUCT_RESET(*vtd, value);
+    asn_random_fill_unfit(ctx, tc, alt, row, 1);
+    return -1;
 }
 
 int

@@ -2024,7 +2024,11 @@ SET_OF_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                    && (ptr = CALLOC(1, cspecs->struct_size)) != NULL) {
                     if(SEQUENCE_open_alt_fill(ctx, elm, ptr,
                                               sel.presence_index, room)
-                       && !asn_open_type_set_value(elm, ptr, sel)) {
+                       && !asn_open_type_set_value(elm, ptr, sel)
+                       && (!OPEN_TYPE_fit_row_value(ctx, td, outer, elm, ptr)
+                           || (SEQUENCE_open_alt_fill(ctx, elm, ptr,
+                                                      sel.presence_index, room)
+                               && !asn_open_type_set_value(elm, ptr, sel)))) {
                         tmpres.code = ARFILL_OK;
                     } else {
                         FREEMEM(ptr);

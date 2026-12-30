@@ -14434,6 +14434,20 @@ emit_selector_row_has_keys(arg_t *arg, const char *name, size_t nkeys) {
 }
 
 /*
+ * Skips a row without a type and counts the others: presence_index is the
+ * alternative of the open type. The table of a further relation is by all
+ * rows: a type which is defined nowhere makes its cell undefined too.
+ */
+static void
+emit_row_count(arg_t *arg, const char *indent, int blank) {
+    if(further_selector) OUT("%spresence_index++;\n", indent);
+    OUT("%sif(type_cell->cell_kind == aioc__undefined)\n", indent);
+    OUT("%s    continue;\n", indent);
+    if(blank) OUT("\n");
+    if(!further_selector) OUT("%spresence_index++;\n", indent);
+}
+
+/*
  * The rows function of a selector (asn_type_rows_f) and the ioc_key which
  * gives it to the decoders and the constraint checks.
  */
@@ -14454,9 +14468,7 @@ emit_selector_rows(arg_t *arg, asn1p_expr_t *expr,
     INDENT(+1);
     OUT("const asn_ioc_cell_t *type_cell = &itable->rows[next * itable->columns_count + %zd];\n",
         for_column);
-    OUT("if(type_cell->cell_kind == aioc__undefined)\n");
-    OUT("    continue;\n");
-    OUT("presence_index++;\n");
+    emit_row_count(arg, "", 0);
     OUT("if(next < *row\n");
     for(size_t kn = 0; kn < nkeys; kn++)
         OUT("   || !%s_key%zu(parent_sptr, next).presence_index%s\n", name,
@@ -14659,12 +14671,11 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
         /* a value set field has no cells: the comparison reads the sets */
         OUT("(void)type_cell;\n");
         OUT("(void)presence_index;\n");
+        OUT("\n");
+        OUT("presence_index++;\n");
     } else {
-        OUT("if(type_cell->cell_kind == aioc__undefined)\n");
-        OUT("    continue;\n");
+        emit_row_count(arg, "", 1);
     }
-    OUT("\n");
-    OUT("presence_index++;\n");
     OUT("score = %s_key1(parent_sptr, row).presence_index;\n", name);
     for(size_t kn = 1; kn < nkeys; kn++) {
         OUT("if(score) {\n");
@@ -16217,10 +16228,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];\n");
       OUT("    const asn_ioc_cell_t *type_cell = &itable->rows[row * itable->columns_count + for_column];\n");
       OUT("\n");
-      OUT("    if(type_cell->cell_kind == aioc__undefined)\n");
-      OUT("        continue;\n");
-      OUT("\n");
-      OUT("    presence_index++;\n");
+      emit_row_count(arg, "    ", 1);
       if(column_lacks_values(opt_ioc->ioct, constraining_column))
         OUT("    if(!constraining_cell->value_sptr) continue;\n");
       if(cm_is_time) {
@@ -16350,10 +16358,7 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
       OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];\n");
       OUT("    const asn_ioc_cell_t *type_cell = &itable->rows[row * itable->columns_count + for_column];\n");
       OUT("\n");
-      OUT("    if(type_cell->cell_kind == aioc__undefined)\n");
-      OUT("        continue;\n");
-      OUT("\n");
-      OUT("    presence_index++;\n");
+      emit_row_count(arg, "    ", 1);
       if(column_lacks_values(opt_ioc->ioct, constraining_column))
         OUT("    if(!constraining_cell->value_sptr) continue;\n");
       if(cm_is_time) {
@@ -16877,7 +16882,8 @@ further_value_sets(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t **sets,
 
 /* Whether one of the table constraints of the component is of the set */
 static int
-has_table_of(arg_t *arg, asn1p_expr_t *memb, const asn1p_expr_t *set) {
+has_table_of(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *memb,
+	     const asn1p_expr_t *set) {
 	const asn1c_tables_t *list = further_tables_of(memb);
 	int has_set = 0;
 	const asn1p_expr_t *first = member_table_objset(arg, memb, &has_set);
@@ -16889,7 +16895,11 @@ has_table_of(arg_t *arg, asn1p_expr_t *memb, const asn1p_expr_t *set) {
 		const asn1p_expr_t *s = list->item[i].set;
 		if(s && objsets_same(s, set)) return 1;
 	}
-	return 0;
+	for(i = 0;; i++) {
+		asn1p_expr_t *s = asn1c_written_table(arg, holder, memb, i);
+		if(!s) return 0;
+		if(objsets_same(s, set)) return 1;
+	}
 }
 
 /*
@@ -16899,7 +16909,7 @@ has_table_of(arg_t *arg, asn1p_expr_t *memb, const asn1p_expr_t *set) {
  */
 static asn1p_expr_t *
 further_relation_set(arg_t *arg, asn1p_expr_t *expr,
-		     const asn1p_constraint_t *crc) {
+		     const asn1p_constraint_t *crc, const char **why) {
 	asn1p_expr_t *holder = expr->parent_expr, *set, *m = NULL, *g;
 	const asn1p_ref_t *ref;
 	const char *at, *name, *dot, *cfield;
@@ -16935,7 +16945,11 @@ further_relation_set(arg_t *arg, asn1p_expr_t *expr,
 		m = cont ? find_component_or_group(cont, dot + 1, &hop) : NULL;
 	}
 	if(!m) return NULL;
-	if(!has_table_of(arg, m, set)) return NULL;
+	if(!has_table_of(arg, holder, m, set)) {
+		*why = ": a component which it names is not constrained by "
+		       "the same object set, as X.682 10.15 requires";
+		return NULL;
+	}
 	cfield = component_class_value_field(arg, m);
 	tao.objset = set;
 	tao.ioct = set->ioc_table;
@@ -16967,55 +16981,101 @@ table_types_agree(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 /*
  * The table `name` of which types of the column `col` of `set` each
  * alternative of the open type of `opt_ioc` may be: with one entry per row
- * which has a type (a further component relation selects one of them), or one
- * for all of them (a simple table constraint). Returns 0 when nothing is
- * excluded and `always` is 0, else 1 with the two sizes.
+ * (a further component relation selects one of them), or one
+ * for all of them (a simple table constraint). Where the type of a row has
+ * constraints which the alternative does not have, the value has to satisfy
+ * them too (X.682 10.6 a, 10.20): the function <name>_is (*checked) tells.
+ * Returns 0 when nothing is excluded, else 1 with the two sizes.
  */
 static int
 emit_allowed_types(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
-		   size_t own_col, asn1p_expr_t *set, size_t col, int simple,
-		   const char *name, int name_index, size_t number,
-		   size_t *alternatives, size_t *rows) {
+		   asn1p_expr_t *expr, size_t own_col, asn1p_expr_t *set,
+		   size_t col, int simple, const char *name, int name_index,
+		   size_t number, size_t *alternatives, size_t *rows,
+		   int *checked) {
 	const asn1p_ioc_table_t *own = opt_ioc->ioct, *t = set->ioc_table;
 	size_t r, q, prev, alts = 0, width = 0;
 	unsigned char *a;
-	int excluded = 0;
+	char **test;	/* of the value, where the type of a row asks */
+	int excluded = 0, tests = 0;
 
 	for(q = 0; q < t->rows; q++) {
 		if(t->row[q]->column[col].value)
-			width++;
+			width = t->rows;
 		else if(simple && !column_has_empty_cells(t, col))
 			return 0;	/* an object which may have any type */
 	}
 	if(simple) width = 1;
 	if(!own->rows || !width) return 0;
 	a = calloc(own->rows, width);
-	if(!a) return 0;
+	test = calloc(own->rows * width, sizeof(*test));
+	if(!a || !test) {
+		free(a);
+		free(test);
+		return 0;
+	}
 	for(r = 0; r < own->rows; r++) {
 		asn1p_expr_t *v = own->row[r]->column[own_col].value;
-		size_t w = 0;
 		if(!v) continue;
 		for(prev = 0; prev < r; prev++) {
 			asn1p_expr_t *p = own->row[prev]->column[own_col].value;
 			if(p && asn1c_open_type_same(arg->asn, p, v)) break;
 		}
 		if(prev < r) continue;	/* one alternative */
+		int any = 0;	/* a row which every value is of */
 		for(q = 0; q < t->rows; q++) {
 			asn1p_expr_t *u = t->row[q]->column[col].value;
+			const char *why = NULL;
+			char *one = NULL;
+			size_t cell;
 			int same;
 			if(!u) continue;
 			same = table_types_agree(arg, v, u);
-			if(simple)
-				a[alts * width] |= same;
-			else
-				a[alts * width + w++] = same;
+			cell = alts * width + (simple ? 0 : q);
+			a[cell] |= same;
+			if(!same) continue;
+			if(!asn1c_open_type_same(arg->asn, v, u)) {
+				if(xd_same_type(arg, v, u) < 0)
+					why = "types which cannot be compared";
+				else
+					one = asn1c_row_type_test(arg, expr, v,
+								  u, &why);
+			}
+			if(why)
+				WARNING("%s at line %d: a type of the object "
+					"set %s cannot be fully checked, %s: "
+					"a value outside it may pass "
+					"(X.682 10.20)",
+					expr->Identifier ? expr->Identifier
+							 : "?",
+					expr->_lineno, set->Identifier, why);
+			if(!simple) {
+				test[cell] = one;
+			} else if(!one) {
+				any = 1;
+			} else if(!test[cell]) {
+				test[cell] = one;
+			} else {	/* one of them (10.6 a) */
+				char *both = asn1c_strprintf("%s\n\t\t|| %s",
+							     test[cell], one);
+				free(test[cell]);
+				free(one);
+				test[cell] = both;
+			}
+		}
+		if(any) {
+			free(test[alts * width]);
+			test[alts * width] = NULL;
 		}
 		for(q = 0; q < width; q++)
 			if(!a[alts * width + q]) excluded = 1;
 		alts++;
 	}
-	if(!excluded && simple) {
+	for(r = 0; r < alts * width; r++)
+		if(test[r]) tests = 1;
+	if(!excluded && !tests && simple) {
 		free(a);
+		free(test);
 		return 0;
 	}
 	OUT("static const unsigned char asn_TC_%s_%d_%zu[] = {\n", name,
@@ -17027,6 +17087,29 @@ emit_allowed_types(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
 	}
 	OUT("};\n");
 	free(a);
+	if(tests) {
+		OUT("static int\n");
+		OUT("asn_TC_%s_%d_%zu_is(unsigned alternative, unsigned row,\n",
+			name, name_index, number);
+		OUT("\t\tconst asn_TYPE_descriptor_t *vtd, const void *v) {\n");
+		OUT("\t(void)vtd;\n");
+		OUT("\t(void)v;\n");
+		OUT("\tswitch((row - 1) * %zu + alternative) {\n", alts);
+		for(q = 0; q < width; q++) {
+			for(r = 0; r < alts; r++) {
+				if(!test[r * width + q]) continue;
+				OUT("\tcase %zu: return %s;\n", q * alts + r + 1,
+					test[r * width + q]);
+				free(test[r * width + q]);
+			}
+		}
+		OUT("\tdefault: return 1;\n");
+		OUT("\t}\n");
+		OUT("}\n");
+		GEN_INCLUDE_STD("OPEN_TYPE_raw");
+	}
+	free(test);
+	*checked = tests;
 	*alternatives = alts;
 	*rows = width;
 	return 1;
@@ -17049,6 +17132,7 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 		char *rows_key;
 		int key;
 		int allowed;
+		int checked;
 		size_t number, alternatives, rows;
 	} entry[FURTHER_MAX];
 	int save_target = arg->target->target;
@@ -17107,17 +17191,20 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 		memset(&entry[n], 0, sizeof(entry[n]));
 		entry[n].number = i + 1;
 		if(crc) {
+			const char *why = "";
 			if(!holder_arg.expr) continue;
-			set = further_relation_set(&holder_arg, expr, crc);
+			set = further_relation_set(&holder_arg, expr, crc,
+						   &why);
 			if(!set) {
 				if(!member_table_again)
 					WARNING("%s at line %d: the component "
 						"relation constraint at line "
 						"%d, one more, cannot be "
-						"checked",
+						"checked%s",
 						expr->Identifier
 							? expr->Identifier : "?",
-						expr->_lineno, crc->_lineno);
+						expr->_lineno, crc->_lineno,
+						why);
 				continue;
 			}
 		} else if(!is_open) {
@@ -17130,8 +17217,9 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 		if(is_open) {
 			REDIR(member_table_again ? OT_IGNORE : OT_CODE);
 			entry[n].allowed = emit_allowed_types(arg, opt_ioc,
-				own_col, set, col, !crc, name, name_index,
-				i + 1, &entry[n].alternatives, &entry[n].rows);
+				expr, own_col, set, col, !crc, name,
+				name_index, i + 1, &entry[n].alternatives,
+				&entry[n].rows, &entry[n].checked);
 			if(!entry[n].allowed && !crc) continue;
 		}
 		/* the column of the values which random filling takes the
@@ -17196,12 +17284,16 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 			else
 				OUT("0, 0, 0, ");
 			if(entry[i].key)
-				OUT("&asn_TC_%s_%d_%zu_key },\n", name,
+				OUT("&asn_TC_%s_%d_%zu_key", name,
 					name_index, entry[i].number);
 			else if(entry[i].rows_key)
-				OUT("&%s.table.none },\n", entry[i].rows_key);
+				OUT("&%s.table.none", entry[i].rows_key);
 			else
-				OUT("0 },\n");
+				OUT("0");
+			if(entry[i].checked)
+				OUT(", asn_TC_%s_%d_%zu_is", name,
+					name_index, entry[i].number);
+			OUT(" },\n");
 		}
 		OUT("\t{ 0, 0, 0, 0, 0 }\n");
 		OUT("};\n");

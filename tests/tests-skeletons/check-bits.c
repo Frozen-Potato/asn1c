@@ -376,11 +376,65 @@ check_asn_bits_sweep() {
 	}
 }
 
+/* What asn_put_many_bits() gives the output callback */
+static uint8_t many_out[2048];
+static size_t many_len;
+
+static int
+many_output(const void *buf, size_t size, void *key) {
+	(void)key;
+	assert(many_len + size <= sizeof(many_out));
+	memcpy(many_out + many_len, buf, size);
+	many_len += size;
+	return 0;
+}
+
+/* Every bit offset, against the same bits put one by one */
+static void
+check_asn_put_many_bits() {
+	static uint8_t src[600];
+	static uint8_t expect[2048];
+	int off, nbits, i;
+
+	for(i = 0; i < (int)sizeof(src); i++) src[i] = 37 * i + (i >> 3);
+
+	for(off = 0; off < 40; off++) {
+		for(nbits = 0; nbits <= 8 * (int)sizeof(src);
+		    nbits += nbits < 600 ? 1 : 97) {
+			asn_bit_outp_t po;
+			size_t total = off + nbits + 5;
+
+			memset(expect, 0, sizeof(expect));
+			for(i = 0; i < off; i++)
+				expect[i >> 3] |= 0x80 >> (i & 7);
+			for(i = 0; i < nbits; i++)
+				if(src[i >> 3] & (0x80 >> (i & 7)))
+					expect[(off + i) >> 3] |= 0x80 >> ((off + i) & 7);
+			for(i = off + nbits; i < (int)total; i++)
+				expect[i >> 3] |= 0x80 >> (i & 7);
+
+			memset(&po, 0, sizeof(po));
+			po.buffer = po.tmpspace;
+			po.nbits = 8 * sizeof(po.tmpspace);
+			po.output = many_output;
+			many_len = 0;
+			for(i = off; i > 0; i -= 31)
+				assert(!asn_put_few_bits(&po, ~0u, i > 31 ? 31 : i));
+			assert(!asn_put_many_bits(&po, src, nbits));
+			assert(!asn_put_few_bits(&po, ~0u, 5));
+			assert(!asn_put_aligned_flush(&po));
+			assert(many_len == (total + 7) / 8);
+			assert(!memcmp(many_out, expect, many_len));
+		}
+	}
+}
+
 int
 main() {
 	check_asn_bits_decoding();
 	check_asn_bits_encoding();
 	check_asn_bits_encoding_auto();
 	check_asn_bits_sweep();
+	check_asn_put_many_bits();
 	return 0;
 }

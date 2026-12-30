@@ -1,0 +1,105 @@
+
+-- OK: Everything is fine
+
+Module2660
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2660 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- The type of a row of a further table constraint limits the value by its
+-- constraints too (X.682 10.6 a, 10.19, 10.20). An extensible set limits
+-- only what a value of its UNIQUE field selects (X.681 12.9, E.2).
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id T &Type }
+NU ::= CLASS { &id INTEGER, &Type } WITH SYNTAX { ID &id T &Type }
+
+Small ::= INTEGER (0..100)
+
+S1 CL ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER} | {ID 4 T INTEGER} }
+S3 CL ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER (0..5)} }
+S3e CL ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER (0..5)}, ... }
+S3s CL ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER (0..5)} |
+	{ID 3 T INTEGER (8..9)} }
+N1 NU ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER} | {ID 4 T INTEGER} }
+N3 NU ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER (0..5)} |
+	{ID 2 T INTEGER (7..8)} }
+N3e NU ::= { {ID 1 T BOOLEAN} | {ID 2 T INTEGER (0..5)}, ... }
+
+-- the rows which the id selects
+Closed ::= SEQUENCE {
+	id CL.&id ({S1}) ({S3}),
+	v CL.&Type ({S1}{@id}) ({S3}{@id})
+}
+Open ::= SEQUENCE {
+	id CL.&id ({S1}) ({S3e}),
+	v CL.&Type ({S1}{@id}) ({S3e}{@id})
+}
+Many ::= SEQUENCE {
+	id NU.&id ({N1}) ({N3}),
+	v NU.&Type ({N1}{@id}) ({N3}{@id})
+}
+ManyOpen ::= SEQUENCE {
+	id NU.&id ({N1}) ({N3e}),
+	v NU.&Type ({N1}{@id}) ({N3e}{@id})
+}
+-- any row of the column (10.6 a)
+AnyRow ::= SEQUENCE {
+	id CL.&id ({S1}),
+	v CL.&Type ({S1}{@id}) ({S3s})
+}
+AnyOpen ::= SEQUENCE {
+	id CL.&id ({S1}),
+	v CL.&Type ({S1}{@id}) ({S3e})
+}
+
+K1 CL ::= { {ID 1 T Small} | {ID 2 T IA5String} |
+	{ID 3 T SEQUENCE OF INTEGER} | {ID 4 T OCTET STRING} }
+K3 CL ::= { {ID 1 T Small (5..10)} | {ID 2 T IA5String (SIZE(1..2))} |
+	{ID 3 T SEQUENCE (SIZE(1)) OF INTEGER} | {ID 4 T OCTET STRING (SIZE(2))} }
+Kinds ::= SEQUENCE {
+	id CL.&id ({K1}) ({K3}),
+	v CL.&Type ({K1}{@id}) ({K3}{@id})
+}
+
+U1 CL ::= { {ID 1 T SEQUENCE OF INTEGER} | {ID 2 T BOOLEAN} |
+	{ID 3 T INTEGER} }
+Unnamed ::= SEQUENCE {
+	id CL.&id ({U1}) ({U1}),
+	v CL.&Type ({U1}{@id}) ({U1}{@id})
+}
+
+-- random filling: single values and sizes, in the rows of a relation or of
+-- any row
+F1 CL ::= { {ID 1 T UTF8String} | {ID 2 T OCTET STRING} |
+	{ID 3 T BIT STRING} | {ID 4 T INTEGER} }
+F2 NU ::= { {ID 4 T INTEGER (1|3|5..7)} | {ID 3 T BIT STRING (SIZE(2))} |
+	{ID 1 T UTF8String (SIZE(1..3))} | {ID 2 T OCTET STRING (SIZE(0..1))} }
+Filled ::= SEQUENCE {
+	id CL.&id ({F1}) ({F2}),
+	v CL.&Type ({F1}{@id}) ({F2}{@id})
+}
+F3 CL ::= { {ID 1 T INTEGER} | {ID 2 T BOOLEAN} }
+F4 CL ::= { {ID 1 T INTEGER (0..5)} | {ID 3 T INTEGER (1000..1005)} }
+Apart ::= SEQUENCE {
+	id CL.&id ({F3}),
+	v CL.&Type ({F3}{@id}) ({F4})
+}
+-- no value is in both: filling ends, the check refuses it
+F5 CL ::= { {ID 1 T INTEGER (0..5)} }
+F6 CL ::= { {ID 1 T INTEGER (8..9)} }
+None ::= SEQUENCE {
+	id CL.&id ({F5}) ({F6}),
+	v CL.&Type ({F5}{@id}) ({F6}{@id})
+}
+Deep ::= SEQUENCE { a SEQUENCE { b SEQUENCE { c None, d None }, e None },
+	f None }
+
+-- elements and alternatives
+Listed ::= SEQUENCE {
+	id CL.&id ({S1}) ({S3}),
+	l SEQUENCE OF CL.&Type ({S1}{@id}) ({S3}{@id}),
+	c CHOICE { a CL.&Type ({S1}{@id}) ({S3}{@id}), b NULL }
+}
+
+END

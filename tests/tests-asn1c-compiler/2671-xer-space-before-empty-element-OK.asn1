@@ -1,0 +1,17 @@
+
+-- OK: Everything is fine
+
+-- XER decoders: white-space before the empty element of a BOOLEAN or REAL
+-- value (X.680 12.1.4), and a string with a control character element of
+-- the name of its own element (X.680 12.15.5).
+
+ModuleXerSpaceBeforeEmptyElement DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+  T ::= SEQUENCE {
+    b BOOLEAN,
+    r REAL,
+    so UTF8String,
+    bel UTF8String
+  }
+
+END

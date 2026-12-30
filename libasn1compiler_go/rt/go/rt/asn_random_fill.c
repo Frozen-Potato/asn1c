@@ -236,6 +236,9 @@ typedef struct asn__rfill_bad_s {
 } asn__rfill_bad_t;
 
 #define	ASN__TABLE_RETRIES	4096
+#define	ASN__RFILL_UNFIT	16
+/* Fewer once a value has no chance: it may be so in every row */
+#define	ASN__UNFIT_RETRIES	256
 #define	ASN__RFILL_BUCKETS	509
 #define	ASN__RFILL_NONE		(~(size_t)0)
 
@@ -267,6 +270,11 @@ struct asn_random_fill_ctx_s {
     size_t outer_row;   /* See asn_random_fill_set_outer_row() */
     size_t retries;     /* See asn_random_fill_retry() */
     int replaced;       /* See asn_random_fill_replaced() */
+    struct {            /* See asn_random_fill_unfit() */
+        const void *check;
+        unsigned alternative, row;
+    } unfit[ASN__RFILL_UNFIT];
+    size_t unfit_count;
 };
 
 typedef struct asn__rfill_constr_s {
@@ -310,9 +318,31 @@ asn_random_fill_set_outer_row(asn_random_fill_ctx_t *ctx, size_t row) {
 int
 asn_random_fill_retry(asn_random_fill_ctx_t *ctx) {
     if(!ctx) return 1;
-    if(ctx->retries >= ASN__TABLE_RETRIES) return 0;
+    if(ctx->retries >= (ctx->unfit_count ? ASN__UNFIT_RETRIES
+                                          : ASN__TABLE_RETRIES))
+        return 0;
     ctx->retries++;
     return 1;
+}
+
+int
+asn_random_fill_unfit(asn_random_fill_ctx_t *ctx, const void *check,
+                      unsigned alternative, unsigned row, int add) {
+    size_t i;
+
+    if(!ctx) return 0;
+    for(i = 0; i < ctx->unfit_count; i++)
+        if(ctx->unfit[i].check == check
+           && ctx->unfit[i].alternative == alternative
+           && ctx->unfit[i].row == row)
+            return 1;
+    if(add && ctx->unfit_count < ASN__RFILL_UNFIT) {
+        ctx->unfit[i].check = check;
+        ctx->unfit[i].alternative = alternative;
+        ctx->unfit[i].row = row;
+        ctx->unfit_count++;
+    }
+    return 0;
 }
 
 void

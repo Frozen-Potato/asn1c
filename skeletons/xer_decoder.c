@@ -286,7 +286,17 @@ xer_decode_general(const asn_codec_ctx_t *opt_codec_ctx,
 		 */
 		switch(tcv) {
 		case XCT_BOTH:
-			if(ctx->phase) break;
+			if(ctx->phase) {
+				/* In the body: an element which has the name of
+				 * the type, as <so/> in <so> (X.680 12.15.5) */
+				if(opt_unexpected_tag_decoder
+				&& opt_unexpected_tag_decoder(struct_key,
+						buf_ptr, ch_size) >= 0) {
+					ADVANCE(ch_size);
+					continue;
+				}
+				break;
+			}
 			/* Finished decoding of an empty element */
 			XER_GOT_EMPTY();
 			ADVANCE(ch_size);

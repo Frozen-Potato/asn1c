@@ -566,6 +566,31 @@ names_value_field(arg_t *arg, asn1p_expr_t *m) {
 }
 
 /*
+ * The object set of the simple table constraint number `n` written on `m`,
+ * one which is extensible (and so is in no list) too; NULL after the last.
+ */
+asn1p_expr_t *
+asn1c_written_table(arg_t *arg, asn1p_expr_t *context, asn1p_expr_t *m,
+		    size_t n) {
+	const asn1p_constraint_t *ct[TABLES_MAX];
+	size_t i, count = table_constraints(m->constraints, ct, TABLES_MAX, 0);
+
+	for(i = 0; i < count; i++) {
+		const asn1p_ref_t *ref;
+		asn1p_expr_t *set;
+		if(!is_simple_table(ct[i]) || !ct[i]->elements[0]->value)
+			continue;
+		ref = simple_table_set(ct[i]);
+		if(!ref) continue;
+		set = WITH_MODULE_NAMESPACE(context->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, context,
+					       ref));
+		if(set && !n--) return set;
+	}
+	return NULL;
+}
+
+/*
  * A component, element or type of a value field with several table
  * constraints. It is generated with one of them: the component relation when
  * that is the first of all, else the first one written on it (a defined type

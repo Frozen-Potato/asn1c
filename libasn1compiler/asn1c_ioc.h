@@ -128,4 +128,8 @@ uint8_t *default_ucs_convert(asn1p_expr_type_e etype, const asn1p_value_t *v,
 /* Can every value of the table be written? */
 int asn1c_ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct);
 
+/* asn1compiler.c */
+asn1p_expr_t *asn1c_written_table(arg_t *arg, asn1p_expr_t *context,
+				  asn1p_expr_t *m, size_t n);
+
 #endif	/* ASN1_IOC_H */
