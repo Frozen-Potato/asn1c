@@ -2159,6 +2159,31 @@ run_no_compound() {
     done
 }
 
+# Row 1038: open types whose settings are instances of parameterized types,
+# whose generated C did not compile.
+run_open_instance() {
+    echo "== run-e2e: 2780-open-type-instance =="
+    work="$tmp/openinstance"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" 2780-open-type-instance.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2780-open-type-instance: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2780_open_type_instance_test.go" "$work/go/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 2780-open-type-instance: go test failed" >&2; return 1; }
+}
+
 # Row 797: a type X-flat beside a type X, also from another module: the
 # converters of X-flat are its own, so no value is cut or changed.
 run_flat_names() {
@@ -2471,6 +2496,7 @@ run_xsize
 run_dopen
 run_no_compound
 run_flat_names
+run_open_instance
 run_further_set
 run_float_table
 run_associated_inner

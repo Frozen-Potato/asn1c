@@ -1,0 +1,30 @@
+
+-- OK: Everything is fine
+
+-- The decoders which can be resumed store the index of the member being
+-- decoded. The test gives these types 16K and more members.
+
+ModuleTestHugeMemberCount { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2771 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Seq ::= SEQUENCE {
+	r	BOOLEAN,
+	...,
+	a	BOOLEAN OPTIONAL
+}
+
+Set ::= SET {
+	r	BOOLEAN,
+	...,
+	a	BOOLEAN OPTIONAL
+}
+
+Ch ::= CHOICE {
+	r	BOOLEAN,
+	...,
+	a	BOOLEAN
+}
+
+END

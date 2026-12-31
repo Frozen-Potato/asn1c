@@ -102,7 +102,7 @@ asn_SEQUENCE_specifics_t asn_SPC_Flag_P0_specs_1 = {
 };
 asn_TYPE_descriptor_t asn_DEF_Flag_P0 = {
 	"Flag",
-	"Flag",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_Flag_P0_tags_1,
 	sizeof(asn_DEF_Flag_P0_tags_1)
@@ -204,7 +204,7 @@ asn_SEQUENCE_specifics_t asn_SPC_Flag_P1_specs_6 = {
 };
 asn_TYPE_descriptor_t asn_DEF_Flag_P1 = {
 	"Flag",
-	"Flag",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_Flag_P1_tags_6,
 	sizeof(asn_DEF_Flag_P1_tags_6)

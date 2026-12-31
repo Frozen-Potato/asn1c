@@ -18,6 +18,8 @@ const char *asn1p_lexer_yytext(void);
 void asn1p_lexer_hack_enable_with_syntax(void);		/* Used in .y */
 void asn1p_lexer_hack_push_encoding_control(void);	/* Used in .y */
 int asn1p_lex_wrap_after_settings(void);		/* asn1p_lex_wrap.c */
+const char *asn1p_lexer_rest(void);		/* used there too */
+void asn1p_lexer_rest_done(void);
 
 #define	YY_FATAL_ERROR(msg)	do {			\
 		fprintf(stderr,				\
@@ -639,6 +641,16 @@ void asn1p_lexer_hack_push_opaque_state() {
 }
 void asn1p_lexer_hack_pop_state(void) { yy_pop_state(); }
 const char *asn1p_lexer_yytext(void) { return yytext; }
+
+/*
+ * The input which follows the last token, for a look ahead which leaves the
+ * scanner as it is; asn1p_lexer_rest_done() ends it.
+ */
+const char *asn1p_lexer_rest(void) {
+	yytext[yyleng] = yy_hold_char;
+	return yytext + yyleng;
+}
+void asn1p_lexer_rest_done(void) { yytext[yyleng] = '\0'; }
 
 /*
  * Another hack which disables recognizing some tokens when inside WITH SYNTAX.

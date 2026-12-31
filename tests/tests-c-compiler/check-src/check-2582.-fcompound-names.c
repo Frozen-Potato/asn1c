@@ -23,7 +23,7 @@ check(const asn_TYPE_descriptor_t *td, int id, int max) {
 		asn_dec_rval_t rv;
 		asn_enc_rval_t er;
 		int len = snprintf(xml, sizeof(xml),
-			"<%s><id>%d</id><v><P><a>%d</a></P></v></%s>",
+			"<%s><id>%d</id><v><SEQUENCE><a>%d</a></SEQUENCE></v></%s>",
 			td->xml_tag, id, a, td->xml_tag);
 		rv = xer_decode(0, td, &st, xml, (size_t)len);
 		assert(rv.code == RC_OK);

@@ -405,6 +405,8 @@ typedef struct asn1p_expr_s {
 	  , TM_INSTANCE_FAILED = (1<<23) /* A parameterized value
 				    * assignment: an instance of it was
 				    * refused, and it was said */
+	  , TM_INSTANCE_FIELD = (1<<24) /* Set by asn1c: the copy of a class
+					* field's type made for "P{...}" */
 	} _mark;
 
 	/*

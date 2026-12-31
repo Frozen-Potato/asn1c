@@ -1,0 +1,27 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2764: the governor of a dummy object is itself a dummy
+-- reference, "Q{CL, CL:o}" (X.683 8.3 c, 9.8)
+
+ModuleDummyClass DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS D, dob{} FROM ModuleDummyClassOther;
+C ::= CLASS { &id INTEGER UNIQUE, &d INTEGER DEFAULT 9, &TY OPTIONAL } WITH SYNTAX { ID &id [DF &d] [TY &TY] }
+pob{INTEGER:k} C ::= { ID k DF 5 TY BOOLEAN }
+nn C ::= {ID 4 DF 6}
+Q1{CL, CL:o} ::= SEQUENCE { g INTEGER (0..o.&id), t CL.&id }
+R{CL, CL:o} ::= SEQUENCE { q Q1{CL, o} }
+T1 ::= Q1{C, {ID 4 DF 6}}
+T2 ::= Q1{C, pob{5}}
+T3 ::= Q1{C, nn}
+T4 ::= Q1{D, {N 7}}
+T5 ::= Q1{D, dob{8}}
+T6 ::= R{C, {ID 14}}
+T7 ::= R{C, pob{15}}
+T8 ::= R{D, {N 17}}
+
+END
+ModuleDummyClassOther DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+D ::= CLASS { &id INTEGER UNIQUE } WITH SYNTAX { N &id }
+dob{INTEGER:k} D ::= { N k }
+END

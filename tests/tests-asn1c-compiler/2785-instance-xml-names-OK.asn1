@@ -1,0 +1,78 @@
+-- OK: Everything is fine
+
+-- The XML name of a value of an instance "P{...}": it is no typereference
+-- (X.680 14.1), so the element of a list without an identifier and of an
+-- open type value has the name of the built-in type (X.680 26.10, 12.36,
+-- X.681 14.12).
+
+Module2785
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2785 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &T }
+S1 C ::= { {&id 1, &T BOOLEAN} }
+
+P{C:S} ::= SEQUENCE { id C.&id ({S}) }
+Q{T} ::= SEQUENCE { a T }
+W{T} ::= Q{T}
+L{T} ::= SEQUENCE OF T
+I{INTEGER:n} ::= INTEGER (0..n)
+B{INTEGER:n} ::= BOOLEAN
+Ch{T} ::= CHOICE { c T }
+A ::= P{{S1}}
+
+S2 C ::= { {&id 1, &T Q{BOOLEAN}} | {&id 2, &T Q{NULL}}
+	| {&id 3, &T I{3}} | {&id 4, &T Ch{NULL}} | {&id 5, &T B{1}} }
+
+T ::= SEQUENCE {
+	a SEQUENCE OF P{{S1}},
+	b SEQUENCE OF W{BOOLEAN},
+	c SEQUENCE OF I{3},
+	d SEQUENCE OF x P{{S1}},
+	e SEQUENCE OF A,
+	f L{I{3}},
+	g SET OF L{NULL},
+	id C.&id ({S2}),
+	v C.&T ({S2}{@id})
+}
+
+-- A class field type in an instance: the name of the "Type" which the class
+-- gives the field (X.681 14.10), also when a dummy stands for it or a tag is
+-- around it (X.680 12.36.5)
+F ::= SEQUENCE { z NULL }
+D ::= CLASS { &id INTEGER UNIQUE, &v INTEGER, &w F, &x [2] F }
+R D ::= { { &id 1, &v 3, &w { z NULL }, &x { z NULL } } }
+Pv{D:S} ::= D.&v ({S})
+Pw{D:S} ::= D.&w ({S})
+Px{D:S} ::= D.&x ({S})
+Id{X} ::= [3] X
+Id2{X} ::= Id{X}
+
+S3 C ::= { {&id 1, &T Pw{{R}}} | {&id 2, &T Id{D.&w}} | {&id 3, &T Id{F}} }
+
+U ::= SEQUENCE {
+	a SEQUENCE OF Pv{{R}},
+	b SEQUENCE OF Pw{{R}},
+	c SEQUENCE OF Px{{R}},
+	d SEQUENCE OF Id{F},
+	e SEQUENCE OF Id{UTF8String},
+	f SEQUENCE OF Id{D.&v},
+	g SEQUENCE OF Id2{D.&w},
+	h SEQUENCE OF Id2{F},
+	i SEQUENCE OF Id{Q{BOOLEAN}},
+	j SEQUENCE OF Other.Od{F},
+	id C.&id ({S3}),
+	v C.&T ({S3}{@id})
+}
+
+END
+
+Other
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2785 other(1) }
+	DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+Od{X} ::= [4] EXPLICIT X
+END

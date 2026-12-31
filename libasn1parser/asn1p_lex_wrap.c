@@ -34,6 +34,8 @@ void asn1p_lexer_hack_push_opaque_state(void);
 void asn1p_lexer_hack_pop_state(void);
 void asn1p_lexer_hack_reset(void);
 const char *asn1p_lexer_yytext(void);
+const char *asn1p_lexer_rest(void);
+void asn1p_lexer_rest_done(void);
 void asn1p_lexer_hack_push_encoding_control(void);
 void asn1p_lex_wrap_reset(void);
 const char *asn1p_lex_wrap_peeked(int *line);
@@ -1453,6 +1455,79 @@ asn1p_lex_wrap_peeked(int *line) {
 	return peeked_name;
 }
 
+/* The next character of s which is no white-space and in no comment */
+static const char *
+skip_blank(const char *s) {
+	struct brace_scan bs = { 0, 0, 0 };
+	for(; *s; s++) {
+		if(bs.comment) {
+			if(*s == '*' && s[1] == '/') bs.comment--, s++;
+			else if(*s == '/' && s[1] == '*') bs.comment++, s++;
+		} else if(*s == '-' && s[1] == '-') {
+			bs.line = !bs.line;
+			s++;
+		} else if(bs.line) {
+			if(strchr("\n\r\v\f", *s)) bs.line = 0;
+		} else if(*s == '/' && s[1] == '*') {
+			bs.comment = 1;
+			s++;
+		} else if(!strchr(" \t\r\v\f\n", *s)) {
+			break;
+		}
+	}
+	return s;
+}
+
+/*
+ * Whether "{...}.&a.&B", the actual parameters and the field names of a
+ * TypeFromObject of a ParameterizedObject (X.681 15.1, X.683 9.2), follow:
+ * `depth` is 1 after the "{", 0 after actual parameters read as one token.
+ * The last field name starts with a capital then; "p{...}.&v" is a value.
+ */
+static int
+type_field_follows(int depth) {
+	const char *s = asn1p_lexer_rest();
+	struct brace_scan bs = { 0, 0, 0 };
+	int upper = 0;
+
+	for(; depth > 0 && *s; s++) {
+		/* two characters, so that "--" and "/" "*" are seen */
+		char two[3] = { s[0], s[1], 0 };
+		if((two[0] == '-' && two[1] == '-' && !bs.str && !bs.comment)
+		   || (two[0] == '/' && two[1] == '*' && !bs.str && !bs.line)
+		   || (two[0] == '*' && two[1] == '/' && bs.comment)) {
+			depth += braces_of(&bs, two);
+			s++;
+		} else {
+			two[1] = 0;
+			depth += braces_of(&bs, two);
+		}
+	}
+	while(!depth && *(s = skip_blank(s)) == '.') {
+		s = skip_blank(s + 1);
+		if(*s != '&') {
+			upper = 0;
+			break;
+		}
+		upper = s[1] >= 'A' && s[1] <= 'Z';
+		for(s++; *s == '-' ? s[1] != '-'
+			: ((*s | 32) >= 'a' && (*s | 32) <= 'z')
+				|| (*s >= '0' && *s <= '9'); s++)
+			;
+	}
+	asn1p_lexer_rest_done();
+	return upper;
+}
+
+/* Whether ".&" follows: the token is then no start of a braced value */
+static int
+field_follows(void) {
+	const char *s = skip_blank(asn1p_lexer_rest());
+	int r = *s == '.' && *skip_blank(s + 1) == '&';
+	asn1p_lexer_rest_done();
+	return r;
+}
+
 #define	FIELD_CHAIN	32
 /*
  * "obj.&object.&Type", TypeFromObject (X.681 15.1), and "obj.&value",
@@ -1472,6 +1547,7 @@ object_field_token(void) {
 	const int id_from_queue = from_queue;
 	const int id_line = asn1p_lineno;
 	int n = 0, used = 0, i;
+	int parobject = 0;	/* "p{...}.&Type" */
 
 	while(n + 2 <= FIELD_CHAIN) {
 		for(i = 0; i < 2; i++, n++) {
@@ -1482,6 +1558,12 @@ object_field_token(void) {
 			ahead[n].line = asn1p_lineno;
 			ahead[n].fresh = !from_queue;
 			if(i == 0 && ahead[n].token != '.') {
+				if(n == 0 && ahead[0].fresh
+				   && (ahead[0].token == '{'
+				       || ahead[0].token == TOK_tuple
+				       || ahead[0].token == TOK_quadruple))
+					parobject = type_field_follows(
+						ahead[0].token == '{');
 				n++;
 				goto done;
 			}
@@ -1505,7 +1587,7 @@ done:
 	if(!used) {
 		snprintf(peeked_name, sizeof(peeked_name), "%s", id.tv_str);
 		peeked_line = id_line;
-		return TOK_identifier;
+		return parobject ? TOK_parobject : TOK_identifier;
 	}
 
 	{
@@ -1600,7 +1682,8 @@ again:
 	 * to the opaque state, so nothing may be read behind it.
 	 */
 	if(t == TOK_identifier && ws_depth == 0
-	   && (prev_tok != '{' || is_refname(prev_prev)))
+	   && (prev_tok != '{' || is_refname(prev_prev)
+	       || (!from_queue && field_follows())))
 		t = object_field_token();
 
 	if(!from_queue && t == '[' && ws_depth == 0) {

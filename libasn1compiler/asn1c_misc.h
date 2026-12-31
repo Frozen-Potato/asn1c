@@ -33,6 +33,8 @@ enum tnfmt {
  * instance of a parameterized type whose name clashes can name its module.
  */
 extern asn1p_expr_t *asn1c_include_pspecs;
+/* The parameterized type that the instance inst is a specialization of */
+asn1p_expr_t *asn1c_instance_template(arg_t *arg, const asn1p_expr_t *inst);
 const char *asn1c_type_name(arg_t *arg, asn1p_expr_t *expr, enum tnfmt _format);
 /*
  * A BIT STRING type written with a NamedBitList ({ a(0), b(3) }): its

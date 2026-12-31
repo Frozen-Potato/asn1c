@@ -2462,6 +2462,91 @@ INTEGER_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
 
 }
 
+/* The i-th value next to a power of 2 or 10, of either sign */
+static intmax_t
+INTEGER__random_corner(unsigned i) {
+    unsigned k = i / 6;
+    intmax_t v = 1;
+
+    if(k < 63) {
+        v = (intmax_t)1 << k;
+    } else {
+        for(k -= 62; k; k--) v *= 10;
+    }
+    v += (intmax_t)(i % 3) - 1;
+    return (i % 6 < 3) ? v : -v;
+}
+#define	INTEGER__CORNERS	(6 * (63 + 18))
+#define	INTEGER__DRAWS	256
+
+/*
+ * A drawn value which the constraint refuses: draw others until one passes,
+ * first at random and of any magnitude, then next to the bounds and to powers
+ * of 2 and 10. The check alone knows the permitted ranges (X.680 50, 51), as
+ * they are not all visible to PER (X.691 10.3): a narrow range far from these
+ * may not be found. (value) is left in (st) then.
+ */
+void
+INTEGER__random_permitted(const asn_TYPE_descriptor_t *td,
+                          const asn_encoding_constraints_t *constraints,
+                          void *st, int (*put)(void *st, intmax_t v),
+                          intmax_t value, int nonnegative) {
+    asn_constr_check_f *member =
+        constraints ? constraints->general_constraints : 0;
+    asn_constr_check_f *own = td->encoding_constraints.general_constraints;
+    const asn_per_constraints_t *ct;
+    intmax_t lb = 0, ub = 0;
+    int bounded;
+    unsigned i, first;
+
+    /* A value from an object set is drawn from its rows, not here */
+    if((constraints && constraints->ioc_key)
+       || td->encoding_constraints.ioc_key)
+        return;
+    if((!member || !member(td, st, 0, 0)) && (!own || !own(td, st, 0, 0)))
+        return;
+
+    if(!constraints) constraints = &td->encoding_constraints;
+    ct = constraints->per_constraints;
+    bounded = ct && (ct->value.flags & APC_CONSTRAINED)
+              && !(ct->value.flags & (APC_UNSIGNED_BOUNDS | APC_BIG_BOUNDS));
+    if(bounded) {
+        lb = ct->value.lower_bound;
+        ub = ct->value.upper_bound;
+    }
+
+    first = (unsigned)asn_random_between(0, INTEGER__CORNERS - 1);
+    for(i = 0; i < INTEGER__DRAWS + INTEGER__CORNERS; i++) {
+        intmax_t v;
+        if(i < INTEGER__DRAWS) {
+            v = (intmax_t)1 << asn_random_between(0, 62);
+            v = asn_random_between(nonnegative ? 0 : -v, v);
+            if(bounded && (i & 1)) v = asn_random_between(lb, ub);
+        } else {
+            unsigned c = (first + i) % INTEGER__CORNERS;
+            v = INTEGER__random_corner(c);
+            /* Every other one next to a bound */
+            if(bounded && (c & 1)) {
+                /* Not past the other bound, which may be at the end of
+                 * intmax_t: compare with the width */
+                intmax_t off = c / 6;
+                if((uintmax_t)off > (uintmax_t)ub - (uintmax_t)lb) off = 0;
+                v = (c & 2) ? lb + off : ub - off;
+            }
+        }
+        if(nonnegative && v < 0) continue;
+        if(put(st, v)) break;
+        if((!member || !member(td, st, 0, 0)) && (!own || !own(td, st, 0, 0)))
+            return;
+    }
+    (void)put(st, value);
+}
+
+static int
+INTEGER__put(void *st, intmax_t value) {
+    return asn_imax2INTEGER((INTEGER_t *)st, value);
+}
+
 asn_random_fill_result_t
 INTEGER_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                     const asn_encoding_constraints_t *constraints,
@@ -2579,6 +2664,11 @@ INTEGER_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             ASN_STRUCT_FREE(*td, st);
         }
         return result_failed;
+    }
+
+    if(!find_inside_map) {
+        INTEGER__random_permitted(td, constraints, st, INTEGER__put, value,
+                                  specs && specs->field_unsigned);
     }
 
     /* A named value which the constraint refuses (EXCEPT, X.680 50): one of

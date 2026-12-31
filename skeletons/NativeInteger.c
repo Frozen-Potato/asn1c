@@ -539,6 +539,12 @@ NativeInteger_compare(const asn_TYPE_descriptor_t *td, const void *aptr, const v
     }
 }
 
+static int
+NativeInteger__put(void *st, intmax_t value) {
+    *(asn_int_t *)st = (asn_int_t)value;
+    return 0;
+}
+
 asn_random_fill_result_t
 NativeInteger_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
                           const asn_encoding_constraints_t *constraints,
@@ -640,6 +646,11 @@ NativeInteger_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     }
 
     *st = value;
+
+    if(!find_inside_map) {
+        INTEGER__random_permitted(td, constraints, st, NativeInteger__put,
+                                  value, specs && specs->field_unsigned);
+    }
 
     /* A named value which the constraint refuses (EXCEPT, X.680 50): one of
      * those which it permits, each equally likely */

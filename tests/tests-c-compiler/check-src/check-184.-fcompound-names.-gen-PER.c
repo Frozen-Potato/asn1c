@@ -39,20 +39,20 @@ struct vec {
 static const struct vec vecs[] = {
     { &asn_DEF_Message,
       "<Message><protocolIEs>"
-      "<Msg-IEs>" IE(1, "reject", "<Small>5</Small>") "</Msg-IEs>"
-      "<Msg-IEs>" IE(2, "ignore", "<Flag><true/></Flag>") "</Msg-IEs>"
+      "<SEQUENCE>" IE(1, "reject", "<Small>5</Small>") "</SEQUENCE>"
+      "<SEQUENCE>" IE(2, "ignore", "<Flag><true/></Flag>") "</SEQUENCE>"
       "</protocolIEs></Message>",
       "0400010001a00002400180",
       "301ca01a300b800101810100a203020105"
       "300b800102810101a2030101ff" },
     { &asn_DEF_Message2,
       "<Message2><protocolIEs>"
-      "<Msg2-IEs>" IE(1, "ignore", "<Small>3</Small>") "</Msg2-IEs>"
+      "<SEQUENCE>" IE(1, "ignore", "<Small>3</Small>") "</SEQUENCE>"
       "</protocolIEs></Message2>",
       "020001400160",
       "300fa00d300b800101810101a203020103" },
     { &asn_DEF_Holder,
-      "<Holder><pairs><Pair><first>6</first><second>1</second></Pair>"
+      "<Holder><pairs><SEQUENCE><first>6</first><second>1</second></SEQUENCE>"
       "</pairs></Holder>",
       "3880",
       "300ea00c300aa003020106a103020101" },

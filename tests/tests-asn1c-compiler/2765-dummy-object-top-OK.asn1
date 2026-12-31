@@ -1,0 +1,45 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2765: a field of a dummy object at the top of a
+-- parameterized definition and in actual parameters (X.681 15.1, X.683 8.3)
+
+ModuleDummyObjectTop
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2765 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &v INTEGER, &TY OPTIONAL,
+	&o C OPTIONAL, &Vs INTEGER OPTIONAL }
+	WITH SYNTAX { ID &id V &v [TY &TY] [O &o] [VS &Vs] }
+o1 C ::= { ID 1 V 9 TY BOOLEAN VS {1|2} }
+pob{INTEGER:k} C ::= { ID k V k }
+
+P{C:ob} ::= INTEGER (0..ob.&v)
+P2{C:ob} ::= INTEGER (ob.&v | 100)
+P3{C:ob} ::= SEQUENCE (SIZE(ob.&v)) OF BOOLEAN
+P4{C:ob} ::= ob.&TY
+P5{C:ob} ::= INTEGER (ob.&Vs)
+P6{C:ob} ::= INTEGER (0..ob.&o.&v)
+Q{C:ob} ::= P{ob}
+N{INTEGER:n} ::= INTEGER (0..n)
+Q2{C:ob} ::= N{ob.&v}
+R{C:ob} ::= SEQUENCE { a N{ob.&v} }
+x{C:ob} INTEGER ::= ob.&id
+y INTEGER ::= x{o1}
+
+T1 ::= P{o1}
+T2 ::= P2{o1}
+T3 ::= P3{o1}
+T4 ::= P4{o1}
+T5 ::= P5{o1}
+T6 ::= P6{{ID 2 V 4 O o1}}
+T7 ::= Q{o1}
+T8 ::= Q2{pob{5}}
+T9 ::= R{{ID 3 V 6}}
+T10 ::= INTEGER (y)
+T11 ::= P{pob{3}}
+T12 ::= P{{ID 2 V 4}}
+
+END

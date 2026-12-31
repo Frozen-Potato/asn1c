@@ -40,6 +40,8 @@ asn1f_is_object_field_type(const asn1p_expr_t *expr) {
 		&& !asn1f_is_object_field_value(expr->reference);
 }
 
+static int first_field(const asn1p_ref_t *ref);
+
 /* The expressions seen while answering one question */
 struct visited {
 	const asn1p_expr_t **list;
@@ -183,16 +185,19 @@ object_row(arg_t *arg, asn1p_expr_t *obj, const asn1p_expr_t *user) {
 /*
  * "o.&Type" where o is a dummy object of the parameterized type which
  * arg->expr is an instance of (X.683 8.4): the name which the actual
- * parameter gives, and the module it is written in. Dummies are not
- * replaced inside a reference of several names.
+ * parameter gives, with the module it is written in and, of "po{5}", its
+ * actual parameters. An object written out in braces is made into *obj,
+ * its class that of the parameter and its names those of the module of the
+ * actual parameter (9.8).
  */
 static int
 dummy_object(const arg_t *arg, const asn1p_expr_t *user,
-		const asn1p_ref_t **name, asn1p_module_t **mod) {
+		const asn1p_ref_t **name, asn1p_module_t **mod,
+		asn1p_expr_t **actuals, asn1p_expr_t **obj) {
 	const asn1p_expr_t *top = user;
 	const asn1p_expr_t *tmpl, *actual;
 	const asn1p_paramlist_t *params;
-	int i;
+	int i, k;
 
 	while(top->parent_expr) top = top->parent_expr;
 	if(!top->lhs_params || top->spec_index < 0 || !(*name)->comp_count)
@@ -204,42 +209,201 @@ dummy_object(const arg_t *arg, const asn1p_expr_t *user,
 			break;
 	if(i == params->params_count) return 0;
 
+	/*
+	 * By name and number: a constraint at the top of the definition is
+	 * read in a copy of the instance, maybe while the instance is made,
+	 * which the template does not count yet.
+	 */
 	TQ_FOR(tmpl, &(top->module->members), next) {
 		if(tmpl->lhs_params && tmpl->spec_index == -1
-		   && top->spec_index < tmpl->specializations.pspecs_count
-		   && tmpl->specializations.pspec[top->spec_index].my_clone
-			== top)
+		   && top->spec_index <= tmpl->specializations.pspecs_count
+		   && tmpl->specializations.pspec
+		   && !strcmp(tmpl->Identifier, top->Identifier))
 			break;
 	}
 	if(!tmpl) return 0;
 	actual = TQ_FIRST(&(tmpl->specializations.pspec[top->spec_index]
 			.rhs_pspecs->members));
-	while(i-- && actual) actual = TQ_NEXT(actual, next);
-	if(!actual || actual->meta_type != AMT_VALUE || !actual->value
-	   || actual->value->type != ATV_REFERENCED || actual->value->pspecs)
+	for(k = i; k-- && actual;) actual = TQ_NEXT(actual, next);
+	if(!actual || actual->meta_type != AMT_VALUE || !actual->value)
 		return 0;
-	*name = actual->value->value.reference;
-	*mod = (*name)->module ? (*name)->module : arg->mod;
-	return 1;
+	if(actual->value->type == ATV_REFERENCED) {
+		*actuals = actual->value->pspecs;
+		*name = actual->value->value.reference;
+		*mod = (*name)->module ? (*name)->module : arg->mod;
+		return 1;
+	}
+	if(actual->value->type == ATV_UNPARSED && params->params[i].governor) {
+		asn1p_module_t *written = actual->value->unparsed_module
+			? actual->value->unparsed_module
+			: actual->module ? actual->module : arg->mod;
+		asn1p_expr_t *named = asn1p_expr_new(user->_lineno, written);
+		if(!named) return 0;
+		named->Identifier = strdup(params->params[i].argument);
+		named->meta_type = AMT_VALUE;
+		named->expr_type = A1TC_REFERENCE;
+		named->reference = asn1p_ref_clone(params->params[i].governor);
+		named->value = asn1p_value_clone(actual->value);
+		if(!named->Identifier || !named->reference || !named->value)
+			return 0;
+		named->reference->module = top->module;
+		/* "Q{CL, CL:o}" (X.683 8.3 c): the class is the actual
+		 * parameter of CL, read where that is written (9.8) */
+		if(params->params[i].governor->comp_count == 1) {
+			const asn1p_expr_t *cls;
+			cls = TQ_FIRST(&(tmpl->specializations
+				.pspec[top->spec_index].rhs_pspecs->members));
+			for(k = 0; k < params->params_count && cls; k++) {
+				if(k != i && !strcmp(params->params[k].argument,
+						params->params[i].governor
+						->components[0].name))
+					break;
+				cls = TQ_NEXT(cls, next);
+			}
+			if(k < params->params_count && cls && cls->reference) {
+				asn1p_ref_free(named->reference);
+				named->reference =
+					asn1p_ref_clone(cls->reference);
+				if(!named->reference) return 0;
+				if(!named->reference->module)
+					named->reference->module = cls->module
+						? cls->module : arg->mod;
+			}
+		}
+		*obj = named;	/* lives as long as the process */
+		return 2;
+	}
+	return 0;
+}
+
+/*
+ * "p{a}" or "PS{a}" before ".&field" (X.681 15.1, X.683 9.2), as if it had
+ * been assigned to a name of its own, "x CL ::= p{a}" or "X CL ::= {PS{a}}",
+ * in the module of arg, which is that of the actual parameters (9.8).
+ * NULL after a message; *cls is set for a ParameterizedObjectClass.
+ */
+static asn1p_expr_t *
+assigned_instance(arg_t *arg, const asn1p_ref_t *name,
+		asn1p_expr_t *actuals, int *cls) {
+	asn1p_expr_t *tmpl = asn1f_find_param_template(arg, name);
+	asn1p_expr_t *named;
+	asn1p_ref_t *written;
+
+	if(cls) *cls = 0;
+	if(cls && tmpl && tmpl->meta_type == AMT_OBJECTCLASS) {
+		*cls = 1;
+		return NULL;
+	}
+	if(!tmpl || !tmpl->reference
+	   || (cls ? tmpl->meta_type == AMT_VALUE
+		   : tmpl->meta_type != AMT_VALUE)) {
+		FATAL("%s at line %d in %s is written with actual parameters "
+			"and is no parameterized %s (X.683 9.2)",
+			asn1f_printable_reference(name), name->_lineno,
+			arg->mod->source_file_name,
+			cls ? "object set" : "object");
+		return NULL;
+	}
+	named = asn1p_expr_new(name->_lineno, arg->mod);
+	written = asn1p_ref_clone((asn1p_ref_t *)(uintptr_t)name);
+	if(!named || !written) return NULL;
+	named->Identifier = strdup(tmpl->Identifier);
+	named->meta_type = cls ? AMT_VALUESET : AMT_VALUE;
+	named->expr_type = A1TC_REFERENCE;
+	named->reference = asn1p_ref_clone(tmpl->reference);
+	if(!named->Identifier || !named->reference) return NULL;
+	named->reference->module = tmpl->module;
+	written->module = arg->mod;
+	if(!cls) {
+		named->value = asn1p_value_fromref(written, 0);
+		if(!named->value) return NULL;
+		named->value->pspecs = asn1p_expr_clone(actuals, 0);
+		if(!named->value->pspecs) return NULL;
+	} else {
+		asn1p_expr_t *t = asn1p_expr_new(name->_lineno, arg->mod);
+		asn1p_constraint_t *ct = asn1p_constraint_new(name->_lineno,
+			arg->mod);
+		if(!t || !ct) return NULL;
+		t->meta_type = AMT_TYPEREF;
+		t->expr_type = A1TC_REFERENCE;
+		t->reference = written;
+		t->rhs_pspecs = asn1p_expr_clone(actuals, 0);
+		if(!t->rhs_pspecs) return NULL;
+		ct->type = ACT_EL_TYPE;
+		ct->containedSubtype = asn1p_value_fromtype(t);
+		asn1p_expr_free(t);
+		if(!ct->containedSubtype) return NULL;
+		named->constraints = ct;
+	}
+	return named;	/* lives as long as the process */
+}
+
+/*
+ * The actual parameters written before the fields of ref, or NULL: those
+ * which a member has from its own template are not these.
+ */
+static asn1p_expr_t *
+field_actuals(const asn1p_expr_t *expr) {
+	if(!expr->rhs_pspecs
+	   || (expr->rhs_pspecs->_mark & TM_PSPECS_INHERITED)
+	   || first_field(expr->reference) < 0)
+		return NULL;
+	return expr->rhs_pspecs;
 }
 
 /*
  * The object which "name" of the module in arg stands for, following
- * "o2 CL ::= o1". *mod is where the name is looked up.
+ * "o2 CL ::= o1". *mod is where the name is looked up. "actuals" are those
+ * of "po{5}".
  */
 static asn1p_expr_t *
 find_object(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *name,
-		const asn1p_expr_t *user) {
+		asn1p_expr_t *actuals, const asn1p_expr_t *user) {
 	const asn1p_ref_t *ref = name;
 	asn1p_expr_t *obj = NULL;
-	asn1p_expr_t *actuals = NULL;	/* of "po{5}" */
 	int depth;
+
+	if(user) {
+		asn1p_expr_t *written = NULL;
+		if(dummy_object(arg, user, &ref, &mod, &actuals, &written) == 2) {
+			if(make_instances(arg, written)) return NULL;
+			return written;
+		}
+	}
 
 	for(depth = 0; depth < OBJFIELD_DEPTH; depth++) {
 		arg_t look = *arg;
 		const asn1p_value_t *v;
 
 		look.mod = mod;
+		/* "p{a}": read where the actual parameters are written */
+		if(actuals) {
+			/* "p{k} CL ::= { ID p{k}.&id }" has no end; said
+			 * once, then everything inside gives up */
+			static int nested, endless;
+			int failed;
+			if(nested >= OBJFIELD_DEPTH) {
+				if(!endless++)
+					FATAL("The parameterized object %s at "
+						"line %d is used within its own "
+						"instances without end (X.683 "
+						"8.7)",
+						asn1f_printable_reference(ref),
+						user->_lineno);
+				return NULL;
+			}
+			obj = assigned_instance(&look, ref, actuals, NULL);
+			if(!obj) return NULL;
+			nested++;
+			failed = make_instances(arg, obj);
+			nested--;
+			if(failed) return NULL;
+			actuals = NULL;
+			if(!obj->value || obj->value->type != ATV_REFERENCED) break;
+			actuals = obj->value->pspecs;
+			ref = obj->value->value.reference;
+			continue;
+		}
 		look.ns = asn1_namespace_new_from_module(mod, 0);
 		/* a dummy object of the specialization being fixed */
 		/* an enumerator of the name is not the object (X.680 20) */
@@ -342,7 +506,7 @@ object_of_field(arg_t *arg, asn1p_expr_t *obj,
 		   || asn1p_ref_add_component(ref, name, RLT_lowercase))
 			return NULL;
 		free(name);
-		inner = find_object(arg, mod, ref, user);
+		inner = find_object(arg, mod, ref, NULL, user);
 		asn1p_ref_free(ref);
 		return inner;
 	}
@@ -355,14 +519,24 @@ unsupported:
 	return NULL;
 }
 
+/* X.681 15: what an object set field on the way leads to */
+static void
+refuse_set_link(arg_t *arg, const asn1p_ref_t *ref, int line,
+		const char *field) {
+	FATAL("%s at line %d in %s: what is taken by way of the object set "
+		"field %s (X.681 15) is not supported",
+		asn1f_printable_reference(ref), line,
+		arg->mod->source_file_name, field);
+}
+
 /*
  * The setting of the type field which user->reference names, and the module
  * in which it is written. *named is set when the setting is a type of a
  * module (not a copy of the row's own).
  */
 static asn1p_expr_t *
-type_setting(arg_t *arg, const asn1p_expr_t *user, asn1p_module_t **smod,
-		int *named) {
+type_setting(arg_t *arg, const asn1p_expr_t *user, asn1p_expr_t *actuals,
+		asn1p_module_t **smod, int *named) {
 	const int want = isupper((unsigned char)user->reference
 		->components[user->reference->comp_count - 1].name[1])
 		? A1TC_CLASSFIELD_TFS : A1TC_CLASSFIELD_FTVFS;
@@ -375,11 +549,7 @@ type_setting(arg_t *arg, const asn1p_expr_t *user, asn1p_module_t **smod,
 
 	name.comp_count = at + 1;
 	name.module = mod;
-	{
-		const asn1p_ref_t *given = &name;
-		(void)dummy_object(arg, user, &given, &mod);
-		obj = find_object(arg, mod, given, user);
-	}
+	obj = find_object(arg, mod, &name, actuals, user);
 	for(i = at + 1; obj && i < ref->comp_count; i++) {
 		asn1p_ioc_row_t *row = object_row(arg, obj, user);
 		struct asn1p_ioc_cell_s *cell;
@@ -397,6 +567,11 @@ type_setting(arg_t *arg, const asn1p_expr_t *user, asn1p_module_t **smod,
 			return NULL;
 		}
 		kind = cell->field->expr_type;
+		if(!last && kind == A1TC_CLASSFIELD_OSFS) {
+			refuse_set_link(arg, ref, user->_lineno,
+					ref->components[i].name);
+			return NULL;
+		}
 		if(last ? kind != want : kind != A1TC_CLASSFIELD_OFS) {
 			FATAL("%s at line %d in %s: %s is not %s field; %s",
 				asn1f_printable_reference(ref), user->_lineno,
@@ -436,7 +611,8 @@ type_setting(arg_t *arg, const asn1p_expr_t *user, asn1p_module_t **smod,
  * given, as a lookup of a value name would find it.
  */
 asn1p_expr_t *
-asn1f_object_field_value(arg_t *arg, const asn1p_ref_t *ref) {
+asn1f_object_field_value(arg_t *arg, asn1p_expr_t *actuals,
+		const asn1p_ref_t *ref) {
 	asn1p_expr_t user;
 	asn1p_expr_t *setting;
 	asn1p_module_t *smod = NULL;
@@ -446,7 +622,7 @@ asn1f_object_field_value(arg_t *arg, const asn1p_ref_t *ref) {
 	user.reference = (asn1p_ref_t *)(uintptr_t)ref;
 	user._lineno = ref->_lineno;
 	user.parent_expr = arg->expr;	/* for a dummy object, "o.&v" */
-	setting = type_setting(arg, &user, &smod, &named);
+	setting = type_setting(arg, &user, actuals, &smod, &named);
 	if(!setting) return NULL;
 	if(setting->meta_type != AMT_VALUE || !setting->value) {
 		FATAL("%s at line %d in %s: this setting is not supported as "
@@ -761,7 +937,8 @@ sov_reference(const asn1p_value_t *v) {
 		ref = v->value.reference;
 	} else if(v->type == ATV_TYPE && v->value.v_type
 		  && v->value.v_type->expr_type == A1TC_REFERENCE
-		  && !v->value.v_type->rhs_pspecs) {
+		  && (!v->value.v_type->rhs_pspecs
+		      || field_actuals(v->value.v_type))) {
 		ref = v->value.v_type->reference;
 	}
 	return first_field(ref) > 0 ? ref : NULL;
@@ -862,7 +1039,7 @@ in_capitals(const char *name) {
  */
 static int
 sov_source(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref,
-		struct sov *src) {
+		asn1p_expr_t *actuals, struct sov *src) {
 	asn1p_ref_t name = *ref;
 	asn1p_expr_t *s, *cls;
 	arg_t other;
@@ -874,10 +1051,26 @@ sov_source(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref,
 	name.comp_count = at;
 	name.module = mod;
 	if(islower((unsigned char)ref->components[at - 1].name[0])) {
-		src->obj = find_object(arg, mod, &name, arg->expr);
+		src->obj = find_object(arg, mod, &name, actuals, arg->expr);
 		return src->obj ? 1 : -1;
 	}
-	if(ref->via_module) {
+	if(actuals) {
+		/* "PS{a}.&v", "M.PS{a}.&v"; "PC{T}.&id" is the class's */
+		struct asn1p_ref_component_s two[2];
+		arg_t look = *arg;
+		int cls = 0;
+		if(ref->via_module && at == 1) {
+			memset(two, 0, sizeof(two));
+			two[0].name = ref->via_module;
+			two[1] = ref->components[0];
+			name.components = two;
+			name.comp_count = 2;
+		}
+		look.mod = mod;
+		name.module = NULL;
+		s = assigned_instance(&look, &name, actuals, &cls);
+		if(!s) return cls ? 0 : -1;
+	} else if(ref->via_module) {
 		/* "M.CL.&id", or "M.SET.&v" of a set in capitals */
 		struct asn1p_ref_component_s two[2];
 		if(at != 1) return 0;
@@ -1094,6 +1287,11 @@ collect_values(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref,
 		struct asn1p_ioc_cell_s *cell;
 		if(!row) return -1;
 		cell = asn1p_ioc_row_cell_fetch(row, ref->components[last].name);
+		if(cell && cell->field->expr_type == A1TC_CLASSFIELD_OSFS) {
+			refuse_set_link(arg, ref, arg->expr->_lineno,
+					ref->components[last].name);
+			return -1;
+		}
 		if(!cell || cell->field->expr_type != A1TC_CLASSFIELD_OFS
 		   || !cell->setting) {
 			FATAL("%s at line %d in %s: %s is not an object field "
@@ -1422,7 +1620,7 @@ depends_on_values_in(arg_t *arg, asn1p_module_t *mod,
 			if(table_column(arg, mod, cs, &column)) {
 				if(column
 				   && sov_source(arg, column->module
-					? column->module : mod, column, &src) > 0
+					? column->module : mod, column, NULL, &src) > 0
 				   && src.set) {
 					src.may_be_empty = 1;
 					if(!collect_values(arg, column->module
@@ -1439,12 +1637,15 @@ depends_on_values_in(arg_t *arg, asn1p_module_t *mod,
 		if(cs->type == ATV_REFERENCED) ref = cs->value.reference;
 		else if(cs->type == ATV_TYPE && cs->value.v_type
 			&& cs->value.v_type->expr_type == A1TC_REFERENCE
-			&& !cs->value.v_type->rhs_pspecs)
+			&& (!cs->value.v_type->rhs_pspecs
+			    || field_actuals(cs->value.v_type)))
 			ref = cs->value.v_type->reference;
 		if(!ref) return 0;
 		if(first_field(ref) > 0) {
 			struct sov_values v;
-			if(sov_source(arg, mod, ref, &src) <= 0) return 0;
+			if(sov_source(arg, mod, ref, cs->type == ATV_TYPE
+					? field_actuals(cs->value.v_type)
+					: NULL, &src) <= 0) return 0;
 			if(!src.set) return 1;
 			if(collect_values(arg, mod, ref, &src, &v)) return 1;
 			asn1p_constraint_free(v.list);
@@ -1512,7 +1713,7 @@ expand_table_column(arg_t *arg, asn1p_constraint_t *ct, asn1p_ref_t *column,
 	struct sov_values v;
 	asn1p_expr_type_e etype;
 
-	if(sov_source(arg, mod, column, &src) <= 0 || !src.set) return 0;
+	if(sov_source(arg, mod, column, NULL, &src) <= 0 || !src.set) return 0;
 	src.may_be_empty = 1;
 	src.table = 1;
 	if(collect_values(arg, mod, column, &src, &v)) return -1;
@@ -1578,7 +1779,10 @@ expand_constraint(arg_t *arg, asn1p_constraint_t *ct,
 		asn1p_expr_type_e etype;
 
 		if(ref->module) mod = ref->module;
-		ret = sov_source(arg, mod, ref, &src);
+		asn1p_expr_t *actuals = ct->containedSubtype->type == ATV_TYPE
+			? field_actuals(ct->containedSubtype->value.v_type)
+			: NULL;
+		ret = sov_source(arg, mod, ref, actuals, &src);
 		if(ret <= 0) return ret;
 		if(src.obj && islower((unsigned char)ref
 				->components[ref->comp_count - 1].name[1])) {
@@ -1597,6 +1801,11 @@ expand_constraint(arg_t *arg, asn1p_constraint_t *ct,
 				ct->containedSubtype = NULL;
 				ct->type = ACT_EL_VALUE;
 				ct->value = asn1p_value_fromref(r, 0);
+				if(ct->value && actuals) {
+					ct->value->pspecs =
+						asn1p_expr_clone(actuals, 0);
+					if(!ct->value->pspecs) return -1;
+				}
 				return ct->value ? 0 : -1;
 			}
 		}
@@ -1668,12 +1877,13 @@ expand_type(arg_t *arg, asn1p_expr_t *expr) {
 	asn1p_expr_t *t;
 	int ret;
 
-	if(expr->expr_type != A1TC_REFERENCE || expr->rhs_pspecs
+	if(expr->expr_type != A1TC_REFERENCE
 	   || (expr->meta_type != AMT_TYPEREF && expr->meta_type != AMT_TYPE)
-	   || first_field(expr->reference) < 0)
+	   || first_field(expr->reference) < 0
+	   || (expr->rhs_pspecs && !field_actuals(expr)))
 		return 0;
 	mod = expr->reference->module ? expr->reference->module : arg->mod;
-	ret = sov_source(arg, mod, expr->reference, &src);
+	ret = sov_source(arg, mod, expr->reference, field_actuals(expr), &src);
 	if(ret <= 0) return ret;
 	/*
 	 * "SET.&Type" of a set in capitals was taken for a field of a class
@@ -1727,6 +1937,11 @@ expand_type(arg_t *arg, asn1p_expr_t *expr) {
 	t->meta_type = AMT_TYPEREF;
 	t->expr_type = A1TC_REFERENCE;
 	t->reference = expr->reference;
+	if(field_actuals(expr)) {
+		/* written with the reference, not an instance's */
+		t->rhs_pspecs = expr->rhs_pspecs;
+		expr->rhs_pspecs = NULL;
+	}
 	expr->reference = ref;
 	written = asn1p_value_fromtype(t);
 	asn1p_expr_free(t);	/* "written" holds it */
@@ -2002,7 +2217,7 @@ value_set_member(arg_t *arg, asn1p_expr_t *expr) {
 			return -1;
 		/* a set which is not known here is reported by its use */
 		if(sov_source(arg, ref->module ? ref->module : arg->mod, ref,
-				&src) <= 0 || !src.set) {
+				NULL, &src) <= 0 || !src.set) {
 			asn1p_ref_free(ref);
 			continue;
 		}
@@ -2122,10 +2337,13 @@ int
 asn1f_resolve_object_field_of(const arg_t *arg, asn1p_module_t *mod,
 		asn1p_expr_t *type) {
 	arg_t other = *arg;
+	/* each "p{a}.&T" reads an object anew, "ID p{k}.&T" without end */
+	static int nested, endless;
 	int ret;
 
 	if(!asn1f_is_object_field_type(type)) return 0;
-	if(type->_mark & TM_RECURSION) {
+	if((type->_mark & TM_RECURSION) || nested >= OBJFIELD_DEPTH) {
+		if(nested >= OBJFIELD_DEPTH && endless++) return -1;
 		FATAL("%s at line %d in %s: the type of the object's field is "
 			"given by itself",
 			asn1f_printable_reference(type->reference),
@@ -2136,7 +2354,9 @@ asn1f_resolve_object_field_of(const arg_t *arg, asn1p_module_t *mod,
 	other.mod = mod;
 	other.expr = type;
 	other.ns = asn1_namespace_new_from_module(mod, 0);
+	nested++;
 	ret = resolve_one(&other, type);
+	nested--;
 	asn1_namespace_free(other.ns);
 	type->_mark &= ~TM_RECURSION;
 	return ret;
@@ -2149,11 +2369,17 @@ resolve_one(arg_t *arg, asn1p_expr_t *user) {
 	for(depth = 0; asn1f_is_object_field_type(user); depth++) {
 		asn1p_module_t *smod = NULL;
 		asn1p_expr_t *setting;
+		asn1p_expr_t *actuals;
 		int named = 0;
 
 		if(depth == OBJFIELD_DEPTH)
 			break;
-		setting = type_setting(arg, user, &smod, &named);
+		/* "p{a}.&Type": the actuals of the object; those which a
+		 * member has from its own template are not these */
+		actuals = user->rhs_pspecs
+			&& !(user->rhs_pspecs->_mark & TM_PSPECS_INHERITED)
+			? user->rhs_pspecs : NULL;
+		setting = type_setting(arg, user, actuals, &smod, &named);
 		if(!setting) return -1;
 		if(setting == user) {
 			depth = OBJFIELD_DEPTH;
@@ -2161,6 +2387,8 @@ resolve_one(arg_t *arg, asn1p_expr_t *user) {
 		}
 		if(named && asn1f_resolve_object_field_of(arg, smod, setting))
 			return -1;
+		/* the setting brings its own actual parameters, if any */
+		if(actuals) user->rhs_pspecs = NULL;
 		if(put_type(arg, user, setting, smod, named)) return -1;
 	}
 	if(depth == OBJFIELD_DEPTH) {

@@ -1,0 +1,37 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2769: a class written with a module name as the actual
+-- parameter of a dummy class, "P{N.D}" (X.683 9.5, X.681 8)
+
+ModuleClassActualModule
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2769 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS n1, n2 FROM ModuleClassActualModuleN;
+
+P{CL} ::= SEQUENCE { t CL.&id }
+Pobj{CL, CL:o} ::= SEQUENCE { g INTEGER (0..o.&id), t CL.&id }
+Pset{CL, CL:S} ::= SEQUENCE { g CL.&id ({S}) }
+
+T1 ::= P{ModuleClassActualModuleN.D}
+T2 ::= Pobj{ModuleClassActualModuleN.D, n1}
+T3 ::= Pobj{ModuleClassActualModuleN.D, {ID 7}}
+T4 ::= Pset{ModuleClassActualModuleN.D, {n1 | n2}}
+
+END
+
+ModuleClassActualModuleN
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2769 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+D ::= CLASS { &id INTEGER UNIQUE, &d INTEGER DEFAULT 9 }
+	WITH SYNTAX { ID &id [DF &d] }
+n1 D ::= { ID 4 DF 6 }
+n2 D ::= { ID 5 }
+
+END

@@ -1,0 +1,55 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2762: an actual parameter of a dummy object, inside the
+-- braces of an object set, which is a parameterized object or an object
+-- written out (X.683 9.2, 9.5, 9.8)
+
+ModuleObjectActualSet
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2762 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS C, Px{}, pob{} FROM ModuleObjectActualSetBody;
+
+Own ::= IA5String (SIZE(2))
+own-id INTEGER ::= 21
+
+o1 C ::= { ID 1 }
+
+TT{C:S} ::= SEQUENCE { a C.&id ({S}), t C.&TY ({S}{@a}) OPTIONAL }
+
+-- a parameterized object, imported
+T1 ::= TT{{Px{pob{3}}}}
+-- an object written out, with names of this module
+T2 ::= TT{{Px{{ID own-id TY Own}}}}
+-- in an object set assignment, beside a plain object
+S3 C ::= { Px{pob{4}} | o1 }
+T3 ::= TT{{S3}}
+S4 C ::= { Px{{ID 7 TY NULL}} }
+T4 ::= TT{{S4}}
+-- a named object, and nested deeper
+T5 ::= TT{{Px{o1} | {ID 8 TY BOOLEAN}}}
+S6 C ::= { Px{pob{5}} | Px{pob{6}} | {ID 9} }
+T6 ::= TT{{S6}}
+
+END
+
+ModuleObjectActualSetBody
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2762 body(1) }
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &TY OPTIONAL }
+	WITH SYNTAX { ID &id [TY &TY] }
+
+-- the names here mean what they mean in this module
+Own ::= BOOLEAN
+own-id INTEGER ::= 99
+
+pob{INTEGER:k} C ::= { ID k TY Own }
+Px{C:o} C ::= { o | {ID 2 TY NULL} }
+
+END

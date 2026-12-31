@@ -1,0 +1,19 @@
+
+-- ER: A dummy reference in braces of its own in a recursion
+
+-- X.683 8.7: an actual parameter in a recursive path consists solely of a
+-- dummy reference or contains none. Q{{A}} does neither; Q{A} is the way.
+
+ModuleTestParamBracedRecursion { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2773 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Q{INTEGER:A} ::= SEQUENCE {
+	n	Q{{A}} OPTIONAL,
+	x	INTEGER (A)
+}
+
+T ::= Q{{1 | 2}}
+
+END

@@ -75,6 +75,52 @@ asn1f_resolve_class_field_types(arg_t *arg) {
 	return 0;
 }
 
+/*
+ * A type of a field of a field. X.681 9.14: all but the last of the field
+ * names are those of object or object set fields, which lead to a class;
+ * 14.1 takes such a FieldName, but asn1c does not follow it.
+ */
+static void
+refuse_field_path(arg_t *arg, asn1p_expr_t *ioclass, const asn1p_ref_t *ref) {
+	for(int i = 1; i + 1 < (int)ref->comp_count; i++) {
+		asn1p_expr_t *field =
+			asn1f_lookup_child(ioclass, ref->components[i].name);
+		asn1p_expr_t *next = NULL;
+		if(!field
+		   || (field->expr_type != A1TC_CLASSFIELD_OFS
+		       && field->expr_type != A1TC_CLASSFIELD_OSFS)
+		   || asn1f_class_field_as_type(arg, ioclass, field)) {
+			FATAL("%s at line %d: the class %s has no object or "
+			      "object set field %s for a further field name "
+			      "to follow (X.681 9.14, 14.1)",
+			      asn1f_printable_reference(ref), ref->_lineno,
+			      ioclass->Identifier, ref->components[i].name);
+			return;
+		}
+		if(field->reference)
+			next = WITH_MODULE(ioclass->module,
+				asn1f_lookup_symbol(arg, NULL,
+						    field->reference));
+		if(next) next = asn1f_class_target(arg, next);
+		/* a dummy governor of a parameterized class is not read */
+		if(!next || next->expr_type != A1TC_CLASSDEF) goto unsupported;
+		ioclass = next;
+	}
+	if(!asn1f_lookup_child(ioclass,
+			ref->components[ref->comp_count - 1].name)) {
+		FATAL("%s at line %d: the class %s has no field %s "
+		      "(X.681 14.1)", asn1f_printable_reference(ref),
+		      ref->_lineno, ioclass->Identifier,
+		      ref->components[ref->comp_count - 1].name);
+		return;
+	}
+unsupported:
+	FATAL("%s at line %d: a type taken through the link field %s "
+	      "(X.681 14.1, 9.14) is not supported",
+	      asn1f_printable_reference(ref), ref->_lineno,
+	      ref->components[1].name);
+}
+
 asn1p_expr_t *
 asn1f_class_access(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t *ref) {
 	asn1p_expr_t *ioclass;
@@ -132,6 +178,17 @@ asn1f_class_access(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t *ref)
 	DEBUG("CLASS %s -> %s (%d)", ioclass->Identifier,
 		classfield->Identifier, classfield->expr_type);
 
+	/* "CL.&o.&x": a name of a class, then field names */
+	if(ref->comp_count > 2 && ref->components[1].name[0] == '&'
+	   && assignment->meta_type != AMT_VALUE
+	   && assignment->meta_type != AMT_VALUESET) {
+		refuse_field_path(arg, ioclass, ref);
+		assignment->_mark |= TM_BROKEN;
+		if(arg->expr) arg->expr->_mark |= TM_BROKEN;
+		errno = EINVAL;
+		return NULL;
+	}
+
 	switch(classfield->expr_type) {
 	case A1TC_CLASSFIELD_TFS:
 		if(TQ_FIRST(&classfield->members)) {
@@ -170,7 +227,10 @@ asn1f_class_access(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t *ref)
 		 */
 		expr = asn1f_class_field_as_type(arg, ioclass, classfield);
 		if(expr) return expr;
-		/* Fall through */
+		FATAL("%s.%s: an object field or object set field is not "
+			"permitted as a type (X.681 14.5)",
+			ioclass->Identifier, classfield->Identifier);
+		return NULL;
 	case A1TC_CLASSFIELD_VTVFS:
 	case A1TC_CLASSFIELD_VTVSFS:
 		/* X.681 14.4: an open type; the type of a row's value is that

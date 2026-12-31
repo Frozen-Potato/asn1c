@@ -416,7 +416,7 @@ static const ber_tlv_tag_t asn_DEF_UpperLayer_List_P0_tags_1[] = {
 };
 asn_TYPE_descriptor_t asn_DEF_UpperLayer_List_P0 = {
 	"UpperLayer-List",
-	"UpperLayer-List",
+	"SEQUENCE_OF",
 	&asn_OP_SEQUENCE_OF,
 	asn_DEF_UpperLayer_List_P0_tags_1,
 	sizeof(asn_DEF_UpperLayer_List_P0_tags_1)
@@ -491,7 +491,7 @@ asn_SET_OF_specifics_t asn_SPC_LowerLayer_List_P0_specs_1 = {
 };
 asn_TYPE_descriptor_t asn_DEF_LowerLayer_List_P0 = {
 	"LowerLayer-List",
-	"LowerLayer-List",
+	"SEQUENCE_OF",
 	&asn_OP_SEQUENCE_OF,
 	asn_DEF_LowerLayer_List_P0_tags_1,
 	sizeof(asn_DEF_LowerLayer_List_P0_tags_1)
@@ -543,7 +543,7 @@ static const ber_tlv_tag_t asn_DEF_SinglePacket_P0_tags_1[] = {
 };
 asn_TYPE_descriptor_t asn_DEF_SinglePacket_P0 = {
 	"SinglePacket",
-	"SinglePacket",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_SinglePacket_P0_tags_1,
 	sizeof(asn_DEF_SinglePacket_P0_tags_1)
@@ -849,7 +849,7 @@ asn_SEQUENCE_specifics_t asn_SPC_ClassItem_specs_1 = {
 };
 asn_TYPE_descriptor_t asn_DEF_ClassItem = {
 	"ClassItem",
-	"ClassItem",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_ClassItem_tags_1,
 	sizeof(asn_DEF_ClassItem_tags_1)

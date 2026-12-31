@@ -2593,7 +2593,13 @@ emit_ioc_cell(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         OUT("&%s", vname);
 
     } else if(cell->value->meta_type == AMT_TYPEREF) {
-        GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
+        /* An instance of a parameterized type (X.683 9.2) is declared in the
+         * file of its template, whatever the name of its type */
+        if(cell->value->rhs_pspecs) {
+            GEN_POS_INCLUDE_BASE(OT_INCLUDES, cell->value);
+        } else {
+            GEN_INCLUDE(asn1c_type_name(arg, cell->value, TNF_INCLUDE));
+        }
         OUT("aioc__type, &asn_DEF_%s, 0",
             asn1c_type_name(arg, cell->value, TNF_SAFE));
         ioc_defer(arg, table, column, row, 0,

@@ -1661,7 +1661,8 @@ typedef struct {
 
 static int
 SET__extensions(const asn_TYPE_descriptor_t *td, const void *sptr,
-                asn_per_outp_t *po1, asn_per_outp_t *po2, int aper) {
+                asn_per_outp_t *po1, asn_per_outp_t *po2, int aper,
+                size_t count) {
     const asn_SET_specifics_t *specs =
         (const asn_SET_specifics_t *)td->specifics;
     int exts_present = 0;
@@ -1691,7 +1692,9 @@ SET__extensions(const asn_TYPE_descriptor_t *td, const void *sptr,
         exts_count++;
         exts_present += present;
 
-        if(po1 && per_put_few_bits(po1, present, 1)) return -1;
+        if(po1 && per_put_extension_bit(po1, aper, present, exts_count - 1,
+                                        count))
+            return -1;
         if(po2 && present
            && (aper ? aper_open_type_put : uper_open_type_put)(
                   elm->type, elm->encoding_constraints.per_constraints,
@@ -1717,7 +1720,7 @@ SET__encode_per_ordered(const asn_TYPE_descriptor_t *td, const void *sptr,
     size_t i, bit = 0, roms = 0;
 
     if(specs->first_extension >= 0) {
-        n_extensions = SET__extensions(td, sptr, 0, 0, aper);
+        n_extensions = SET__extensions(td, sptr, 0, 0, aper, 0);
         if(n_extensions < 0
            || per_put_few_bits(po, n_extensions ? 1 : 0, 1)) {
             ASN__ENCODE_FAILED;
@@ -1785,9 +1788,9 @@ SET__encode_per_ordered(const asn_TYPE_descriptor_t *td, const void *sptr,
     if((aper ? aper_put_nslength(po, n_extensions)
              : uper_put_nslength(po, n_extensions)))
         ASN__ENCODE_FAILED;
-    if(SET__extensions(td, sptr, po, 0, aper) != n_extensions)
+    if(SET__extensions(td, sptr, po, 0, aper, n_extensions) != n_extensions)
         ASN__ENCODE_FAILED;
-    if(SET__extensions(td, sptr, 0, po, aper) != n_extensions)
+    if(SET__extensions(td, sptr, 0, po, aper, 0) != n_extensions)
         ASN__ENCODE_FAILED;
 
     ASN__ENCODED_OK(er);
@@ -2019,21 +2022,17 @@ SET__decode_per_work(const asn_codec_ctx_t *opt_codec_ctx,
         ssize_t bmlength;
         asn_per_data_t epmd;
 
-        bmlength = aper ? aper_get_nslength(pd) : uper_get_nslength(pd);
+        bmlength = per_get_extension_map(pd, aper, &w->epres);
         if(bmlength == ASN__PER_BAD_NUMBER)
             ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+        if(bmlength == ASN__PER_NO_MEMORY) {
+            ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+            ASN__DECODE_STARVED;
+        }
         if(bmlength < 0) {
             ASN__PER_STARVED(opt_codec_ctx, td, pd);
         }
 
-        w->epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
-        if(!w->epres) {
-            ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
-            ASN__DECODE_STARVED;
-        }
-        if(per_get_many_bits(pd, w->epres, 0, bmlength)) {
-            ASN__PER_STARVED(opt_codec_ctx, td, pd);
-        }
         memset(&epmd, 0, sizeof(epmd));
         epmd.buffer = w->epres;
         epmd.nbits = bmlength;

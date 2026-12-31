@@ -968,6 +968,16 @@ _objset_element_ref(const asn1p_constraint_t *ct) {
     return NULL;
 }
 
+/* Is this a dummy of the parameterized set being read? */
+static int
+_pset_env_has(const char *name) {
+    for(int k = 0; g_pset_env && k < g_pset_env->params->params_count; k++)
+        if(g_pset_env->tables[k]
+           && !strcmp(g_pset_env->params->params[k].argument, name))
+            return 1;
+    return 0;
+}
+
 /* The table of the actual parameter the element names, or NULL. */
 static const asn1p_ioc_table_t *
 _pset_env_table(const asn1p_constraint_t *ct) {
@@ -983,6 +993,13 @@ _pset_env_table(const asn1p_constraint_t *ct) {
 
 static int _asn1f_pset_param_valueset(arg_t *, asn1p_module_t *,
                                       const struct asn1p_param_s *);
+
+/* "C:o", a dummy object: it has a governor and a small first letter */
+static int
+_asn1f_pset_param_object(const struct asn1p_param_s *p) {
+    return (p->governor || p->governor_expr) && p->argument
+           && islower((unsigned char)p->argument[0]);
+}
 
 /*
  * The text of an actual parameter which is a value or a type, as it is
@@ -1031,6 +1048,24 @@ _asn1f_raw_actual_text(const asn1p_expr_t *a) {
         return t;
     }
     return NULL;
+}
+
+/* The table of the object which is an actual parameter (X.683 9.5 Object) */
+static asn1p_ioc_table_t *
+_asn1f_actual_object_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+                           const asn1p_expr_t *a, int line) {
+    asn1p_constraint_t *el = asn1p_constraint_new(line, arg->mod);
+    asn1p_ioc_table_t *t = NULL;
+
+    if(!el) return NULL;
+    el->type = ACT_EL_VALUE;
+    el->value = asn1p_value_clone(a->value);
+    /* "p{a}": the object which the actuals make */
+    if(el->value && (!el->value->pspecs
+                     || !asn1f_expand_instance(arg, el->value)))
+        t = _objset_eval(arg, set, eclass, el);
+    asn1p_constraint_free(el);
+    return t;
 }
 
 /* The instance "P { A, ... }" that the type vt is, written at the given line. */
@@ -1117,12 +1152,24 @@ _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
             k++;
             continue;
         }
-        if(a->meta_type == AMT_TYPEREF && a->reference
-           && a->reference->comp_count == 1 && g_pset_env) {
+        if(_asn1f_pset_param_object(&pset->lhs_params->params[k])
+           && a->meta_type == AMT_VALUE && a->value) {
+            act[k] = _asn1f_actual_object_table(arg, set, eclass, a, line);
+            if(!act[k]) goto done;
+            k++;
+            continue;
+        }
+        /* a name, of an object set or of an object (X.683 9.5) */
+        const asn1p_ref_t *aref =
+            a->meta_type == AMT_TYPEREF && !a->rhs_pspecs ? a->reference
+            : a->meta_type == AMT_VALUE && a->value
+              && a->value->type == ATV_REFERENCED && !a->value->pspecs
+              ? a->value->value.reference : NULL;
+        if(aref && aref->comp_count == 1 && g_pset_env) {
             /* a parameter of the set this instance is written in */
             for(int q = 0; q < g_pset_env->params->params_count; q++) {
                 if(strcmp(g_pset_env->params->params[q].argument,
-                          a->reference->components[0].name) == 0)
+                          aref->components[0].name) == 0)
                     opt = g_pset_env->tables[q];
             }
         }
@@ -1136,6 +1183,12 @@ _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
             opt = _objset_table_of(
                 arg, set, eclass,
                 asn1f_lookup_symbol(arg, NULL, a->reference), line);
+            act[k] = opt ? _ot_copy(opt) : NULL;
+        } else if(aref && a->meta_type == AMT_VALUE
+                  && asn1f_lookup_symbol(arg, NULL, aref)) {
+            /* a named object for an object dummy */
+            opt = _objset_table_of(arg, set, eclass,
+                                   asn1f_lookup_symbol(arg, NULL, aref), line);
             act[k] = opt ? _ot_copy(opt) : NULL;
         } else if(a->meta_type == AMT_VALUESET && a->constraints) {
             act[k] = _objset_eval(arg, set, eclass, a->constraints);
@@ -3322,6 +3375,43 @@ _asn1f_governor_has_name(arg_t *arg, const asn1p_expr_t *field,
     return 0;
 }
 
+/* The end of the braces which start at p, or NULL. */
+static const uint8_t *
+_asn1f_braces_end(const uint8_t *p, const uint8_t *bend) {
+    for(int depth = 0; p < bend; p++) {
+        if(*p == '"' || *p == '\'') {
+            const uint8_t q = *p++;
+            while(p < bend && *p != q) p++;
+        } else if(*p == '{') {
+            depth++;
+        } else if(*p == '}' && !--depth) {
+            return p + 1;
+        }
+    }
+    return NULL;
+}
+
+/* Is "Name{...}" an object set of the class eclass? Says why not. */
+static int
+_asn1f_check_pset_text(arg_t *arg, asn1p_expr_t *eclass, const uint8_t *p,
+                       size_t len) {
+    char *text = malloc(len + 3);
+    asn1p_constraint_t *ct;
+    asn1p_ioc_table_t *table = NULL;
+    assert(text);
+    snprintf(text, len + 3, "{%.*s}", (int)len, (const char *)p);
+    ct = asn1f_parse_valueset_buf(text, len + 2, arg->mod,
+                                  arg->expr->_lineno);
+    if(ct) table = _objset_eval(arg, arg->expr, eclass, ct);
+    else
+        FATAL("Cannot read %s at line %d (X.681 12.3)", text,
+              arg->expr->_lineno);
+    if(table) asn1p_ioc_table_free(table);
+    asn1p_constraint_free(ct);
+    free(text);
+    return table ? 0 : -1;
+}
+
 /*
  * The names in the setting of a field are looked up (X.681 11.7; 12.1 an
  * object is a DefinedObject or an ObjectDefn; 12.3 the elements of an object
@@ -3424,7 +3514,35 @@ _asn1f_check_setting_names(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                     /* the operators */
                 } else {
                     sym = _asn1f_setting_symbol(arg, name);
-                    if(!sym && is_vset
+                    if(sym && sym->lhs_params && is_class && !is_object
+                       && fclass && sym->meta_type != AMT_VALUE
+                       && r < bend && *r == '{') {
+                        /* an instance of a parameterized object set
+                         * (X.681 12.10, X.683 9.2): read as a set of the
+                         * class of the field, which checks its actuals */
+                        const uint8_t *e = _asn1f_braces_end(r, bend);
+                        asn1p_expr_t *oc = WITH_MODULE(
+                            sym->module, asn1f_find_terminal_type(arg, sym));
+                        if(!e) return -1;
+                        if(oc != fclass) {
+                            FATAL("%s in the setting of the field %s of %s "
+                                  "at line %d belongs to the class %s, the "
+                                  "field to the class %s (X.681 11.7)", name,
+                                  cell->field->Identifier,
+                                  arg->expr->Identifier, arg->expr->_lineno,
+                                  oc ? oc->Identifier : "?",
+                                  fclass->Identifier);
+                            return -1;
+                        }
+                        if(_asn1f_check_pset_text(arg, fclass, p, e - p))
+                            return -1;
+                        p = e;
+                        continue;
+                    }
+                    if(!sym && _pset_env_has(name)) {
+                        /* a dummy of the parameterized set whose body this
+                         * is (X.683 8.3): its actual was read above */
+                    } else if(!sym && is_vset
                        && _asn1f_governor_has_name(arg, cell->field, name)) {
                         /* an enumerator or a named number of the type */
                     } else if(!sym) {
@@ -3434,7 +3552,7 @@ _asn1f_check_setting_names(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                               arg->expr->Identifier, arg->expr->_lineno);
                         return -1;
                     }
-                    if(is_class && fclass) {
+                    if(is_class && fclass && sym) {
                         asn1p_expr_t *oc = _asn1f_symbol_class(arg, sym);
                         if(!oc) {
                             FATAL("%s in the setting of the field %s of %s "
@@ -6829,6 +6947,48 @@ _asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
                 free(marked_actual);
                 free(told);
                 free(numbered);
+            } else if(hit >= 0
+                      && _asn1f_pset_param_object(&pset->lhs_params
+                          ->params[hit])) {
+                /*
+                 * An object (X.683 9.5 Object), a name, "p{a}" or
+                 * braces, takes the place of the reference as it is.
+                 * A field is not taken of braces: they get a name.
+                 */
+                const struct asn1p_param_s *pm =
+                    &pset->lhs_params->params[hit];
+                const size_t c = _asn1f_space_end(body, blen, j);
+                const char *at = actual[hit];
+                char *name = NULL;
+                size_t al;
+                while(isspace((unsigned char)*at)) at++;
+                if(*at == '{' && c + 1 < blen && body[c] == '.'
+                   && body[c + 1] != '.' && pm->governor)
+                    name = asn1f_name_braced_object(arg, pm->governor, pmod,
+                        at);
+                at = actual[hit];
+                al = strlen(at);
+                if(name) {
+                    /* read in arg->mod, where the braces are written */
+                    al = strlen(name);
+                    if(!qualify && pmod != there_mod) {
+                        at = NULL;
+                        al += strlen(ASN1F_BODY_VALUE)
+                            + strlen(arg->mod->ModuleName) + 1;
+                    } else {
+                        at = name;
+                    }
+                }
+                out = realloc(out, olen + al + 4);
+                out[olen++] = ' ';
+                if(at)
+                    memcpy(out + olen, at, al);
+                else
+                    snprintf(out + olen, al + 1, "%s%s.%s", ASN1F_BODY_VALUE,
+                        arg->mod->ModuleName, name);
+                olen += al;
+                out[olen++] = ' ';
+                free(name);
             } else if(hit >= 0) {
                 /*
                  * The actual of an object set parameter is the set with its

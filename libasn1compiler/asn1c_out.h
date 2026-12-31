@@ -131,7 +131,12 @@ int asn1c_compiled_output(arg_t *arg, const char *file, int lineno,
 } while(0)
 #define GEN_POS_INCLUDE_BASE(pos, expr) do {			\
 	asn1p_expr_t *rhs_pspecs = expr->rhs_pspecs;		\
-	expr->rhs_pspecs = (asn1p_expr_t *)0;			\
+	/* "PC{T}.&id" (X.681 14.1): the class is found with them */	\
+	if(!(rhs_pspecs && !(rhs_pspecs->_mark & TM_PSPECS_INHERITED)	\
+	     && expr->reference && expr->reference->comp_count > 1	\
+	     && expr->reference->components[expr->reference->comp_count - 1] \
+			.name[0] == '&'))				\
+		expr->rhs_pspecs = (asn1p_expr_t *)0;			\
 	asn1c_include_pspecs = rhs_pspecs;			\
 	int saved_target = arg->target->target;			\
 	REDIR(pos);						\

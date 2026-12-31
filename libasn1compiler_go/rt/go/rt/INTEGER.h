@@ -56,6 +56,11 @@ per_type_encoder_f INTEGER_encode_uper;
 per_type_decoder_f INTEGER_decode_aper;
 per_type_encoder_f INTEGER_encode_aper;
 asn_random_fill_f  INTEGER_random_fill;
+/* For the random fill of INTEGER and of NativeInteger */
+void INTEGER__random_permitted(const asn_TYPE_descriptor_t *td,
+                               const asn_encoding_constraints_t *constraints,
+                               void *st, int (*put)(void *st, intmax_t v),
+                               intmax_t value, int nonnegative);
 
 /***********************************
  * Some handy conversion routines. *

@@ -158,6 +158,20 @@ int per_get_preamble(asn_per_data_t *pd, int aper, uint8_t *dst, size_t n);
 int per_put_preamble_bit(asn_bit_outp_t *po, int aper, int bit, size_t i,
                          size_t n);
 
+/*
+ * X.691 #19.8: the presence bit-map of the extension additions, with its
+ * length. From 16K bits on, it is written in fragments (#11.9.3.8).
+ * per_get_extension_map() allocates (*map), which the caller frees also after
+ * a failure, and returns the number of bits, -1 when the input ends,
+ * ASN__PER_BAD_NUMBER for a length which is not valid, or ASN__PER_NO_MEMORY.
+ * per_put_extension_bit() writes bit (i) of the (n) bits, after
+ * uper_put_nslength() or aper_put_nslength(); it returns 0 or -1.
+ */
+#define ASN__PER_NO_MEMORY (-3)
+ssize_t per_get_extension_map(asn_per_data_t *pd, int aper, uint8_t **map);
+int per_put_extension_bit(asn_bit_outp_t *po, int aper, int bit, size_t i,
+                          size_t n);
+
 /* Align the current bit position to octet bundary */
 int aper_put_align(asn_per_outp_t *po);
 int32_t aper_get_align(asn_per_data_t *pd);

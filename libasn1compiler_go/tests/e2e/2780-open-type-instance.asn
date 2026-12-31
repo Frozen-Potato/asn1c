@@ -1,0 +1,28 @@
+-- OK: Everything is fine
+
+Module2780
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2780 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A setting of a type field which is an instance of a parameterized type
+-- (X.683 9.2): the generated C includes the file of the template.
+
+C ::= CLASS { &id INTEGER UNIQUE, &T }
+
+P{C:S} ::= SEQUENCE { id C.&id ({S}) }
+N{INTEGER:V} ::= INTEGER (V)
+M{INTEGER:n} ::= SEQUENCE { x INTEGER (0..n) }
+
+max INTEGER ::= 5
+Vals INTEGER ::= {1|2}
+S1 C ::= { {&id 1, &T BOOLEAN} }
+S3 C ::= { {&id 3, &T NULL} }
+
+S2 C ::= { {&id 2, &T P{{S1}}} | {&id 4, &T P{{S3}}}
+	| {&id 6, &T N{{Vals}}} | {&id 7, &T M{max}} }
+
+T ::= SEQUENCE { a C.&id ({S2}), b C.&T ({S2}{@a}) }
+
+END

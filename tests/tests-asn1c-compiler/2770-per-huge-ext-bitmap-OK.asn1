@@ -1,0 +1,25 @@
+
+-- OK: Everything is fine
+
+-- X.691 19.8 and 11.9.3.4: the length of the presence bitmap of 16K or more
+-- extension additions is fragmented (11.9.3.8). The test gives these two
+-- types that many additions.
+
+ModuleTestPerHugeExtBitmap { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2770 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Seq ::= SEQUENCE {
+	r	BOOLEAN,
+	...,
+	a	NULL OPTIONAL
+}
+
+Set ::= SET {
+	r	BOOLEAN,
+	...,
+	a	NULL OPTIONAL
+}
+
+END

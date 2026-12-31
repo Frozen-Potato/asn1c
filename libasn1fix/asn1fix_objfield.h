@@ -13,7 +13,8 @@ int asn1f_resolve_object_field_of(const arg_t *arg, asn1p_module_t *mod,
 
 /* ValueFromObject (X.681 15.1), "obj.&value". */
 int asn1f_is_object_field_value(const asn1p_ref_t *ref);
-asn1p_expr_t *asn1f_object_field_value(arg_t *arg, const asn1p_ref_t *ref);
+asn1p_expr_t *asn1f_object_field_value(arg_t *arg, asn1p_expr_t *actuals,
+		const asn1p_ref_t *ref);
 
 /* Whether expr is a reference "obj.&Type", not yet replaced */
 int asn1f_is_object_field_type(const asn1p_expr_t *expr);

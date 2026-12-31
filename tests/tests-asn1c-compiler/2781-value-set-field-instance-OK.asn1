@@ -1,0 +1,21 @@
+-- OK: Everything is fine
+
+Module2781
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2781 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A value set field taken from a parameterized object set written in
+-- place (X.681 14.4, X.683 9.2).
+
+C ::= CLASS { &id INTEGER UNIQUE, &S INTEGER OPTIONAL }
+
+P{INTEGER:Vs} C ::= { {&id 1, &S {Vs}} | {&id 2, &S {Vs | 7}} }
+
+T ::= SEQUENCE {
+	a C.&id ({P{{1|2}}}),
+	b C.&S ({P{{1|2}}}{@a})
+}
+
+END

@@ -1,0 +1,39 @@
+
+-- OK: Everything is fine
+
+-- asn_random_fill() of INTEGER types whose permitted values are not visible
+-- to PER (X.691 10.3), as with EXCEPT (X.680 50.2).
+
+ModuleTestRandomFillHoles { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2774 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Hole ::= INTEGER (ALL EXCEPT (-70000..70000))
+Outer ::= INTEGER (MIN..-70001 | 70001..MAX)
+NotZero ::= INTEGER (ALL EXCEPT 0)
+Wide ::= INTEGER (ALL EXCEPT (-5000000000..5000000000))
+Above ::= INTEGER (0..MAX) (ALL EXCEPT (0..1000000))
+Ends ::= INTEGER (0..1000000) (ALL EXCEPT (5..999995))
+Positive ::= INTEGER (ALL EXCEPT (MIN..70000))
+-- One value in a range at an end of 64 bits
+Top ::= INTEGER (9223372036854775730..9223372036854775807
+	EXCEPT 9223372036854775731..9223372036854775807)
+Bottom ::= INTEGER (-9223372036854775808..-9223372036854775731
+	EXCEPT -9223372036854775808..-9223372036854775732)
+
+Members ::= SEQUENCE {
+	a	INTEGER (ALL EXCEPT (-70000..70000)),
+	b	Hole,
+	c	Outer OPTIONAL,
+	d	SEQUENCE OF Hole,
+	e	SEQUENCE (SIZE (3)) OF INTEGER (ALL EXCEPT (-70000..70000))
+}
+
+Without{INTEGER:Out} ::= SEQUENCE {
+	v	INTEGER (ALL EXCEPT Out)
+}
+
+Param ::= Without{{-70000..70000}}
+
+END

@@ -1,0 +1,59 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2760: the fields of a parameterized object, object set or
+-- object class written with its actual parameters before them (X.681 14.1,
+-- 15.1, X.683 9.2)
+
+ModulePobjectField
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2760 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &d INTEGER DEFAULT 9, &TY OPTIONAL,
+	&o C OPTIONAL, &Vs INTEGER OPTIONAL }
+	WITH SYNTAX { ID &id [DF &d] [TY &TY] [OB &o] [VS &Vs] }
+PC{X} ::= CLASS { &id X UNIQUE, &d X OPTIONAL }
+
+pob{INTEGER:k} C ::= { ID k DF 5 TY BOOLEAN OB {ID 30 TY NULL} VS {1|2|k} }
+pt{T, INTEGER:k} C ::= { ID k TY T }
+pn{C:o} C ::= { ID 11 OB o }
+PS{INTEGER:k} C ::= { {ID k} | {ID 8} }
+o1 C ::= { ID 1 DF 5 }
+
+v1 INTEGER ::= ModulePobjectField.pob{3}.&id
+v2 INTEGER ::= pn{o1}.&o.&id
+v3 INTEGER ::= pn{pob{4}}.&o.&o.&id
+
+T ::= SEQUENCE {
+	a INTEGER (ModulePobjectField.pob{3}.&id),
+	b INTEGER (ModulePobjectField.PS{3}.&id),
+	c ModulePobjectField.PC{INTEGER}.&id,
+	d ModulePobjectField.pob{3}.&TY,
+	e pt{IA5String (SIZE(3)), 7}.&TY,
+	f INTEGER (v1 | v2 | v3 | pob{6}.&id),
+	g pob{3}.&Vs,
+	h INTEGER (pob{3}.&o.&id),
+	i pn{pob{4}}.&o.&TY,
+	j INTEGER (pt{BOOLEAN, v1}.&id),
+	k INTEGER (0..pob{3}.&d),
+	l INTEGER DEFAULT pob{3}.&d,
+	m INTEGER (PS{3}.&id),
+	n INTEGER (pt{NULL, 2}.&id) OPTIONAL
+}
+
+-- with a dummy reference as the actual parameter
+W{INTEGER:n} ::= SEQUENCE {
+	x INTEGER (pob{n}.&id),
+	y pt{INTEGER (0..n), n}.&TY,
+	z INTEGER DEFAULT pob{n}.&id
+}
+U ::= W{5}
+
+-- in the settings of an object and in an object set
+x1 C ::= { ID pob{40}.&id DF pob{3}.&d TY pob{3}.&TY }
+S C ::= { x1 | {ID pob{41}.&id} }
+R ::= SEQUENCE { a C.&id ({S}), t C.&TY ({S}{@a}) }
+
+END

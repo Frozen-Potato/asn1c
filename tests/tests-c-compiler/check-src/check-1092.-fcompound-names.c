@@ -46,7 +46,7 @@ main(void) {
 	rt("IA", &asn_DEF_IA, "<IA><v>5</v></IA>");
 	rt("SA", &asn_DEF_SA,
 	   "<SA><b><v><true/></v></b><c><v>7</v></c></SA>");
-	rt("LA", &asn_DEF_LA, "<LA><Box><v>ab</v></Box></LA>");
+	rt("LA", &asn_DEF_LA, "<LA><SEQUENCE><v>ab</v></SEQUENCE></LA>");
 	rt("CA", &asn_DEF_CA, "<CA><x><v>1</v></x></CA>");
 	rt("NA", &asn_DEF_NA, "<NA><v><v>3</v></v></NA>");
 	rt("IB", &asn_DEF_IB, "<IB><w><false/></w><z>3</z></IB>");

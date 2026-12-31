@@ -5917,18 +5917,19 @@ asn1f_check_param_governors(arg_t *arg) {
 				continue;
 		}
 
-		/* a governor which is an earlier dummy reference is the type
-		 * given for it (X.683 8.3) */
+		/* a governor which is a dummy reference, earlier or later in
+		 * the list, is the type given for it (X.683 8.3, 8.4) */
 		const asn1p_expr_t *given = NULL;
 		if(is_value && ap->value->type == ATV_REFERENCED
 		   && param->governor && param->governor->comp_count == 1
 		   && (!param->governor_expr
 		       || param->governor_expr->expr_type == A1TC_REFERENCE)) {
 			int gi;
-			for(gi = 0; gi < pi; gi++) {
+			for(gi = 0; gi < expr->lhs_params->params_count; gi++) {
 				const char *a = expr->lhs_params->params[gi].argument;
 				int gj;
-				if(!a || strcmp(a, param->governor->components[0].name))
+				if(gi == pi || !a
+				   || strcmp(a, param->governor->components[0].name))
 					continue;
 				given = TQ_FIRST(&expr->rhs_pspecs->members);
 				for(gj = 0; given && gj < gi; gj++)
@@ -7200,6 +7201,14 @@ asn1f_check_constraints(arg_t *arg) {
 				const char *vstr = asn1f_printable_value(
 					(asn1p_value_t *)(uintptr_t)vs);
 				const char *tname = ASN_EXPR_TYPE2STR(etype);
+				if(vstr && vstr[0] == '{' && strstr(vstr, ".&")) {
+					/* "({S.&o})": ObjectSetFromObjects */
+					FATAL("%s at line %d: objects taken by way "
+						"of an object or object set field "
+						"(X.681 15) are not supported here",
+						vstr, vs_line);
+					return -1;
+				}
 				if(!arg->expr->Identifier && arg->expr->parent_expr
 				   && (arg->expr->parent_expr->expr_type == ASN_CONSTR_SET_OF
 				       || arg->expr->parent_expr->expr_type == ASN_CONSTR_SEQUENCE_OF)) {

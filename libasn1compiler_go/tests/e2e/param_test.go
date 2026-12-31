@@ -22,7 +22,7 @@ func paCases() []siCase {
 		siMk("PMsg/all", "PMsg",
 			"<PMsg><i><v>7</v><w><true/></w></i><s><v>abc</v></s>"+
 				"<c><a>ABCD</a></c><l><true/><false/><true/></l>"+
-				"<li><PPair><v><k>3</k></v></PPair><PPair><v><k>9</k></v><w><false/></w></PPair></li>"+
+				"<li><SEQUENCE><v><k>3</k></v></SEQUENCE><SEQUENCE><v><k>9</k></v><w><false/></w></SEQUENCE></li>"+
 				"<r><n>100</n></r><sm>5</sm><o><v><k>0</k></v></o>"+
 				"<nn><v><v><true/></v></v><w><false/></w></nn></PMsg>",
 			&pa.PMsg{
@@ -38,7 +38,7 @@ func paCases() []siCase {
 			}, pa.DecodePMsg),
 		siMk("PMsg/min", "PMsg",
 			"<PMsg><i><v>0</v></i><s><v></v></s><c><b/></c><l><false/></l>"+
-				"<li><PPair><v><k>1</k></v></PPair></li><r><n>0</n></r><sm>0</sm></PMsg>",
+				"<li><SEQUENCE><v><k>1</k></v></SEQUENCE></li><r><n>0</n></r><sm>0</sm></PMsg>",
 			&pa.PMsg{
 				I:  pa.PPairP0{V: 0},
 				S:  pa.PPairP1{V: ""},

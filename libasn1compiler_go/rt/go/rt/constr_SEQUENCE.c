@@ -1234,7 +1234,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 
 				ADVANCE(skip + tag_len);
 				/* The next call, if more is needed, goes on here */
-				ctx->step = (short)(2 * edx) - 2;
+				ctx->step = 2 * (int)edx - 2;
 				edx--;
 				continue;  /* Try again with the next tag */
 			}
@@ -2815,25 +2815,18 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		ssize_t bmlength;
 		asn_per_data_t epmd;
 
-		bmlength = uper_get_nslength(pd);
+		bmlength = per_get_extension_map(pd, 0, &w->epres);
 		if(bmlength == ASN__PER_BAD_NUMBER)
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+		if(bmlength == ASN__PER_NO_MEMORY) {
+			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			ASN__DECODE_STARVED;
+		}
 		if(bmlength < 0) {
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
 		ASN_DEBUG("Extensions %" ASN_PRI_SSIZE " present in %s", bmlength, td->name);
-
-		w->epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
-		if(!w->epres) {
-			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
-			ASN__DECODE_STARVED;
-		}
-
-		/* Get the extensions map */
-		if(per_get_many_bits(pd, w->epres, 0, bmlength)) {
-			ASN__PER_STARVED(opt_codec_ctx, td, pd);
-		}
 
 		memset(&epmd, 0, sizeof(epmd));
 		epmd.buffer = w->epres;
@@ -3022,7 +3015,7 @@ SEQUENCE_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 
 static int
 SEQUENCE__handle_extensions(const asn_TYPE_descriptor_t *td, const void *sptr,
-                            asn_per_outp_t *po1, asn_per_outp_t *po2) {
+                            asn_per_outp_t *po1, asn_per_outp_t *po2, size_t count) {
     const asn_SEQUENCE_specifics_t *specs =
         (const asn_SEQUENCE_specifics_t *)td->specifics;
     int exts_present = 0;
@@ -3061,7 +3054,8 @@ SEQUENCE__handle_extensions(const asn_TYPE_descriptor_t *td, const void *sptr,
         exts_present += present;
 
         /* Encode as presence marker */
-        if(po1 && per_put_few_bits(po1, present, 1)) {
+        if(po1 && per_put_extension_bit(po1, 0, present, exts_count - 1,
+                                        count)) {
             return -1;
         }
         /* Encode as open type field */
@@ -3102,7 +3096,7 @@ SEQUENCE_encode_uper(const asn_TYPE_descriptor_t *td,
     if(specs->first_extension < 0) {
         n_extensions = 0; /* There are no extensions to encode */
     } else {
-        n_extensions = SEQUENCE__handle_extensions(td, sptr, 0, 0);
+        n_extensions = SEQUENCE__handle_extensions(td, sptr, 0, 0, 0);
         if(n_extensions < 0) ASN__ENCODE_FAILED;
         if(per_put_few_bits(po, n_extensions ? 1 : 0, 1)) {
             ASN__ENCODE_FAILED;
@@ -3196,12 +3190,12 @@ SEQUENCE_encode_uper(const asn_TYPE_descriptor_t *td,
 	ASN_DEBUG("Bit-map of %d elements", n_extensions);
 	/* #18.7. Encoding the extensions presence bit-map. */
 	/* TODO: act upon NOTE in #18.7 for canonical PER */
-	if(SEQUENCE__handle_extensions(td, sptr, po, 0) != n_extensions)
+	if(SEQUENCE__handle_extensions(td, sptr, po, 0, n_extensions) != n_extensions)
 		ASN__ENCODE_FAILED;
 
 	ASN_DEBUG("Writing %d extensions", n_extensions);
 	/* #18.9. Encode extensions as open type fields. */
-	if(SEQUENCE__handle_extensions(td, sptr, 0, po) != n_extensions)
+	if(SEQUENCE__handle_extensions(td, sptr, 0, po, 0) != n_extensions)
 		ASN__ENCODE_FAILED;
 
 	ASN__ENCODED_OK(er);
@@ -3371,25 +3365,18 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		ssize_t bmlength;
 		asn_per_data_t epmd;
 
-		bmlength = aper_get_nslength(pd);
+		bmlength = per_get_extension_map(pd, 1, &w->epres);
 		if(bmlength == ASN__PER_BAD_NUMBER)
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+		if(bmlength == ASN__PER_NO_MEMORY) {
+			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
+			ASN__DECODE_STARVED;
+		}
 		if(bmlength < 0) {
 			ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		}
 
 		ASN_DEBUG("Extensions %" ASN_PRI_SSIZE " present in %s", bmlength, td->name);
-
-		w->epres = (uint8_t *)MALLOC((bmlength + 15) >> 3);
-		if(!w->epres) {
-			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
-			ASN__DECODE_STARVED;
-		}
-
-		/* Get the extensions map */
-		if(per_get_many_bits(pd, w->epres, 0, bmlength)) {
-			ASN__PER_STARVED(opt_codec_ctx, td, pd);
-		}
 
 		memset(&epmd, 0, sizeof(epmd));
 		epmd.buffer = w->epres;
@@ -3583,7 +3570,7 @@ SEQUENCE_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 static int
 SEQUENCE_handle_extensions_aper(const asn_TYPE_descriptor_t *td,
                                 const void *sptr,
-                                asn_per_outp_t *po1, asn_per_outp_t *po2) {
+                                asn_per_outp_t *po1, asn_per_outp_t *po2, size_t count) {
 	const asn_SEQUENCE_specifics_t *specs
 	    = (const asn_SEQUENCE_specifics_t *)td->specifics;
 	int exts_present = 0;
@@ -3626,7 +3613,8 @@ SEQUENCE_handle_extensions_aper(const asn_TYPE_descriptor_t *td,
 		exts_present += present;
 
 		/* Encode as presence marker */
-		if(po1 && per_put_few_bits(po1, present, 1))
+		if(po1 && per_put_extension_bit(po1, 1, present, exts_count - 1,
+		                                count))
 			return -1;
 		/* Encode as open type field */
 		if(po2 && present && aper_open_type_put(elm->type,
@@ -3665,7 +3653,7 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
 	if(specs->first_extension < 0) {
 		n_extensions = 0; /* There are no extensions to encode */
 	} else {
-		n_extensions = SEQUENCE_handle_extensions_aper(td, sptr, 0, 0);
+		n_extensions = SEQUENCE_handle_extensions_aper(td, sptr, 0, 0, 0);
 		if(n_extensions < 0) ASN__ENCODE_FAILED;
 		if(per_put_few_bits(po, n_extensions ? 1 : 0, 1)) {
 			ASN__ENCODE_FAILED;
@@ -3762,12 +3750,12 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
 	ASN_DEBUG("Bit-map of %d elements", n_extensions);
 	/* #18.7. Encoding the extensions presence bit-map. */
 	/* TODO: act upon NOTE in #18.7 for canonical PER */
-	if(SEQUENCE_handle_extensions_aper(td, sptr, po, 0) != n_extensions)
+	if(SEQUENCE_handle_extensions_aper(td, sptr, po, 0, n_extensions) != n_extensions)
 		ASN__ENCODE_FAILED;
 
 	ASN_DEBUG("Writing %d extensions", n_extensions);
 	/* #18.9. Encode extensions as open type fields. */
-	if(SEQUENCE_handle_extensions_aper(td, sptr, 0, po) != n_extensions)
+	if(SEQUENCE_handle_extensions_aper(td, sptr, 0, po, 0) != n_extensions)
 		ASN__ENCODE_FAILED;
 
 	ASN__ENCODED_OK(er);

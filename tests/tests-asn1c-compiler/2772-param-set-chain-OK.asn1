@@ -1,0 +1,107 @@
+
+-- OK: Everything is fine
+
+-- X.683 9.7: a set in braces which names a dummy stands for the set with the
+-- actual parameter in its place. Passed on through many templates, it has to
+-- stay as large as it is.
+
+ModuleTestParamSetChain { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2772 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &T OPTIONAL } WITH SYNTAX { ID &id [T &T] }
+o1 C ::= { ID 1 T BOOLEAN }
+o2 C ::= { ID 2 T NULL }
+
+P0{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P1{{V}} OPTIONAL }
+P1{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P2{{V}} OPTIONAL }
+P2{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P3{{V}} OPTIONAL }
+P3{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P4{{V}} OPTIONAL }
+P4{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P5{{V}} OPTIONAL }
+P5{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P6{{V}} OPTIONAL }
+P6{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P7{{V}} OPTIONAL }
+P7{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P8{{V}} OPTIONAL }
+P8{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P9{{V}} OPTIONAL }
+P9{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P10{{V}} OPTIONAL }
+P10{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P11{{V}} OPTIONAL }
+P11{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P12{{V}} OPTIONAL }
+P12{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P13{{V}} OPTIONAL }
+P13{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P14{{V}} OPTIONAL }
+P14{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P15{{V}} OPTIONAL }
+P15{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P16{{V}} OPTIONAL }
+P16{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P17{{V}} OPTIONAL }
+P17{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P18{{V}} OPTIONAL }
+P18{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P19{{V}} OPTIONAL }
+P19{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P20{{V}} OPTIONAL }
+P20{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P21{{V}} OPTIONAL }
+P21{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P22{{V}} OPTIONAL }
+P22{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P23{{V}} OPTIONAL }
+P23{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P24{{V}} OPTIONAL }
+P24{INTEGER:V} ::= SEQUENCE { x INTEGER (V) }
+Plain ::= P0{{1 | 2}}
+
+U0{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U1{{V | 5}} OPTIONAL }
+U1{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U2{{V | 5}} OPTIONAL }
+U2{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U3{{V | 5}} OPTIONAL }
+U3{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U4{{V | 5}} OPTIONAL }
+U4{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U5{{V | 5}} OPTIONAL }
+U5{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U6{{V | 5}} OPTIONAL }
+U6{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U7{{V | 5}} OPTIONAL }
+U7{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U8{{V | 5}} OPTIONAL }
+U8{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U9{{V | 5}} OPTIONAL }
+U9{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U10{{V | 5}} OPTIONAL }
+U10{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U11{{V | 5}} OPTIONAL }
+U11{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U12{{V | 5}} OPTIONAL }
+U12{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U13{{V | 5}} OPTIONAL }
+U13{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U14{{V | 5}} OPTIONAL }
+U14{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U15{{V | 5}} OPTIONAL }
+U15{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U16{{V | 5}} OPTIONAL }
+U16{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U17{{V | 5}} OPTIONAL }
+U17{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U18{{V | 5}} OPTIONAL }
+U18{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U19{{V | 5}} OPTIONAL }
+U19{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U20{{V | 5}} OPTIONAL }
+U20{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U21{{V | 5}} OPTIONAL }
+U21{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U22{{V | 5}} OPTIONAL }
+U22{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U23{{V | 5}} OPTIONAL }
+U23{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n U24{{V | 5}} OPTIONAL }
+U24{INTEGER:V} ::= SEQUENCE { x INTEGER (V) }
+Union ::= U0{{1 | 2}}
+
+S0{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S1{{Set | o2}} OPTIONAL }
+S1{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S2{{Set | o2}} OPTIONAL }
+S2{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S3{{Set | o2}} OPTIONAL }
+S3{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S4{{Set | o2}} OPTIONAL }
+S4{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S5{{Set | o2}} OPTIONAL }
+S5{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S6{{Set | o2}} OPTIONAL }
+S6{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S7{{Set | o2}} OPTIONAL }
+S7{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S8{{Set | o2}} OPTIONAL }
+S8{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S9{{Set | o2}} OPTIONAL }
+S9{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S10{{Set | o2}} OPTIONAL }
+S10{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S11{{Set | o2}} OPTIONAL }
+S11{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S12{{Set | o2}} OPTIONAL }
+S12{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S13{{Set | o2}} OPTIONAL }
+S13{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S14{{Set | o2}} OPTIONAL }
+S14{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S15{{Set | o2}} OPTIONAL }
+S15{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S16{{Set | o2}} OPTIONAL }
+S16{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S17{{Set | o2}} OPTIONAL }
+S17{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S18{{Set | o2}} OPTIONAL }
+S18{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S19{{Set | o2}} OPTIONAL }
+S19{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S20{{Set | o2}} OPTIONAL }
+S20{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S21{{Set | o2}} OPTIONAL }
+S21{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S22{{Set | o2}} OPTIONAL }
+S22{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S23{{Set | o2}} OPTIONAL }
+S23{C:Set} ::= SEQUENCE { x C.&id ({Set}), n S24{{Set | o2}} OPTIONAL }
+S24{C:Set} ::= SEQUENCE { x C.&id ({Set}), t C.&T ({Set}{@x}) }
+Objects ::= S0{{o1}}
+
+
+-- Sets in braces further inside a member (X.683 9.7)
+
+InList{INTEGER:V} ::= SEQUENCE { n SEQUENCE OF Leaf{{V}} }
+InSeq{INTEGER:V} ::= SEQUENCE { n SEQUENCE { m Leaf{{V | 5}} } }
+Leaf{INTEGER:V} ::= SEQUENCE { x INTEGER (V) }
+List ::= InList{{1 | 2}}
+Inner ::= InSeq{{1 | 2}}
+
+END

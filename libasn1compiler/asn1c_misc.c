@@ -288,7 +288,7 @@ asn1c_is_open_value_type(arg_t *arg, asn1p_expr_t *expr) {
 asn1p_expr_t *asn1c_include_pspecs;
 
 /* The parameterized type that the instance `inst` is a specialization of */
-static asn1p_expr_t *
+asn1p_expr_t *
 asn1c_instance_template(arg_t *arg, const asn1p_expr_t *inst) {
 	asn1p_module_t *mod;
 	asn1p_expr_t *e;

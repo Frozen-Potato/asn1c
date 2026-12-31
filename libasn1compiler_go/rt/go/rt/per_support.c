@@ -75,6 +75,8 @@ uper_get_length(asn_per_data_t *pd, int ebits, size_t lower_bound,
  * Get the normally small length "n".
  * This procedure used to decode length of extensions bit-maps
  * for SET and SEQUENCE types.
+ * The SET and SEQUENCE decoders call per_get_extension_map() now; this and
+ * aper_get_nslength() stay for other users. Neither takes 16K or more.
  */
 ssize_t
 uper_get_nslength(asn_per_data_t *pd) {
@@ -237,13 +239,15 @@ uper_put_nslength(asn_per_outp_t *po, size_t length) {
         /* #11.9.3.4 */
         if(length == 0) return -1;
         return per_put_few_bits(po, length - 1, 7) ? -1 : 0;
+    } else if(length >= 16384) {
+        /* The length goes with the bits: per_put_extension_bit() */
+        return per_put_few_bits(po, 1, 1) ? -1 : 0;
     } else {
         int need_eom = 0;
         /* #11.9.3.4: '1' then the length determinant */
         if(per_put_few_bits(po, 1, 1)) return -1;
         if(uper_put_length(po, length, &need_eom) != (ssize_t)length
            || need_eom) {
-            /* This might happen in case of >16K extensions */
             return -1;
         }
     }
@@ -482,11 +486,13 @@ aper_put_nslength(asn_per_outp_t *po, size_t length) {
 		/* #10.9.3.4 */
 		if(length == 0) return -1;
 		return per_put_few_bits(po, length-1, 7) ? -1 : 0;
+	} else if(length >= 16384) {
+		/* The length goes with the bits: per_put_extension_bit() */
+		return per_put_few_bits(po, 1, 1) ? -1 : 0;
 	} else {
 		/* #11.9.3.4: '1' then the (aligned) length determinant */
 		if(per_put_few_bits(po, 1, 1)) return -1;
 		if(aper_put_length(po, -1, length) != (ssize_t)length) {
-			/* This might happen in case of >16K extensions */
 			return -1;
 		}
 	}
@@ -605,17 +611,68 @@ per_put_preamble_length(asn_per_outp_t *po, int aper, size_t left) {
                  : uper_put_length(po, left, 0)) < 0 ? -1 : 0;
 }
 
-int
-per_put_preamble_bit(asn_per_outp_t *po, int aper, int bit, size_t i,
-                     size_t n) {
+/*
+ * Bit (i) of a bit-map of (n) bits, which has length determinants if it has
+ * (min) bits or more.
+ */
+static int
+per_put_map_bit(asn_per_outp_t *po, int aper, int bit, size_t i, size_t n,
+                size_t min) {
     /* Fragments of 64K, one of 16K to 48K, then the rest below 16K */
-    if(n >= 65536 && (i % 65536 == 0 || i == n - n % 16384)
+    if(n >= min && (i % 65536 == 0 || i == n - n % 16384)
        && per_put_preamble_length(po, aper, n - i))
         return -1;
     if(per_put_few_bits(po, bit, 1)) return -1;
     /* #11.9.3.8.3: after a last fragment there is a length of 0 */
-    if(n >= 65536 && i + 1 == n && n % 16384 == 0
+    if(n >= min && i + 1 == n && n % 16384 == 0
        && per_put_preamble_length(po, aper, 0))
         return -1;
     return 0;
+}
+
+int
+per_put_preamble_bit(asn_per_outp_t *po, int aper, int bit, size_t i,
+                     size_t n) {
+    return per_put_map_bit(po, aper, bit, i, n, 65536);
+}
+
+int
+per_put_extension_bit(asn_per_outp_t *po, int aper, int bit, size_t i,
+                      size_t n) {
+    return per_put_map_bit(po, aper, bit, i, n, 16384);
+}
+
+ssize_t
+per_get_extension_map(asn_per_data_t *pd, int aper, uint8_t **map) {
+    size_t done = 0;
+    int repeat = 0;
+    int large = per_get_few_bits(pd, 1);
+    ssize_t len = 0;
+
+    if(large < 0) return -1;
+    if(!large) {
+        /* #11.9.3.4: up to 64 */
+        len = per_get_few_bits(pd, 6) + 1;
+        if(len <= 0) return -1;
+    }
+
+    do {
+        uint8_t *p;
+        if(large) {
+            len = aper ? aper_get_length(pd, -1, -1, &repeat)
+                       : uper_get_length(pd, -1, 0, &repeat);
+            if(len == -1) return -1;
+            /* 0 ends the fragments, it cannot be the whole length */
+            if(len < 0 || (len == 0 && !done)) return ASN__PER_BAD_NUMBER;
+        }
+        /* The map grows with the input: at most 64K bits ahead of it */
+        p = (uint8_t *)REALLOC(*map, (done + len + 15) >> 3);
+        if(!p) return ASN__PER_NO_MEMORY;
+        *map = p;
+        /* A fragment has a multiple of 16K bits: (done) stays on an octet */
+        if(len && per_get_many_bits(pd, p + done / 8, 0, len)) return -1;
+        done += len;
+    } while(repeat);
+
+    return done;
 }

@@ -375,6 +375,53 @@ asn1print_oid(int prior_len, asn1p_oid_t *oid, enum asn1print_flags flags) {
 	return 0;
 }
 
+/* The actual parameters "{a, b}" of a parameterized reference (X.683 9.5) */
+static void
+asn1print_actuals(const asn1p_expr_t *pspecs, enum asn1print_flags flags) {
+	asn1p_expr_t *ap;
+	safe_printf("{");
+	TQ_FOR(ap, &(pspecs->members), next) {
+		if(ap->meta_type == AMT_VALUE && ap->value)
+			asn1print_value(ap->value, flags);
+		else
+			/* a type, with its tag, constraints and components */
+			asn1print_expr(NULL, NULL, ap,
+				(flags & ~APF_LINE_COMMENTS) | APF_NOINDENT, 1);
+		if(TQ_NEXT(ap, next)) safe_printf(", ");
+	}
+	safe_printf("}");
+}
+
+/* The position of the first "&field" of a reference, or 0 */
+static size_t
+first_field_name(const asn1p_ref_t *ref) {
+	size_t i;
+	for(i = 1; i < ref->comp_count; i++)
+		if(ref->components[i].name[0] == '&') return i;
+	return 0;
+}
+
+/* A type "p{a}.&f" as written: not the actuals of an instance's member */
+static int
+written_field_actuals(const asn1p_expr_t *tc) {
+	return tc->rhs_pspecs && tc->reference
+		&& !(tc->rhs_pspecs->_mark & TM_PSPECS_INHERITED)
+		&& first_field_name(tc->reference);
+}
+
+/* "p{a}.&f": the actual parameters stand before the field names */
+static void
+asn1print_field_ref(const asn1p_ref_t *ref, const asn1p_expr_t *pspecs,
+		enum asn1print_flags flags) {
+	asn1p_ref_t part = *ref;
+	size_t i = first_field_name(ref);
+	part.comp_count = i;
+	asn1print_ref(&part, flags);
+	asn1print_actuals(pspecs, flags);
+	for(; i < ref->comp_count; i++)
+		safe_printf(".%s", ref->components[i].name);
+}
+
 static int
 asn1print_ref(const asn1p_ref_t *ref, enum asn1print_flags flags) {
 
@@ -605,25 +652,16 @@ asn1print_value(const asn1p_value_t *val, enum asn1print_flags flags) {
 			return 0;
 		}
 	case ATV_REFERENCED:
+		if(val->pspecs && first_field_name(val->value.reference)) {
+			/* ValueFromObject (X.681 15.1) */
+			asn1print_field_ref(val->value.reference, val->pspecs,
+				flags);
+			return 0;
+		}
 		if(asn1print_ref(val->value.reference, flags) < 0)
 			return -1;
-		if(val->pspecs) {
-			/* ParameterizedValue (X.683 9.2): p{ actuals } */
-			asn1p_expr_t *ap;
-			safe_printf("{");
-			TQ_FOR(ap, &(val->pspecs->members), next) {
-				if(ap->meta_type == AMT_VALUE && ap->value)
-					asn1print_value(ap->value, flags);
-				else
-					/* a type, with its tag, constraints
-					 * and components (X.683 9.5) */
-					asn1print_expr(NULL, NULL, ap,
-						(flags & ~APF_LINE_COMMENTS)
-							| APF_NOINDENT, 1);
-				if(TQ_NEXT(ap, next)) safe_printf(", ");
-			}
-			safe_printf("}");
-		}
+		/* ParameterizedValue (X.683 9.2): p{ actuals } */
+		if(val->pspecs) asn1print_actuals(val->pspecs, flags);
 		return 0;
 	case ATV_VALUESET:
 		return asn1print_constraint(val->value.constraint, flags);
@@ -1312,7 +1350,11 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 		} else {
 			if(foreign_component_type(mod, tc))
 				safe_printf("%s.", tc->module->ModuleName);
-			asn1print_ref(tc->reference, flags);
+			if(written_field_actuals(tc))
+				asn1print_field_ref(tc->reference,
+					tc->rhs_pspecs, flags);
+			else
+				asn1print_ref(tc->reference, flags);
 		}
 		WANT_SPACE();
 	}
@@ -1432,7 +1474,7 @@ asn1print_expr(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *tc, enum asn1pri
 	}
 
 	/* Right hand specialization */
-	if(tc->rhs_pspecs) {
+	if(tc->rhs_pspecs && !written_field_actuals(tc)) {
 		asn1p_expr_t *se;
 		safe_printf("{");
 		TQ_FOR(se, &(tc->rhs_pspecs->members), next) {

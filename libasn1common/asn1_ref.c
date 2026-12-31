@@ -137,14 +137,16 @@ asn1p_ref_clone(asn1p_ref_t *ref) {
 	}
 	if(newref) {
 		for(size_t i = 0; i < ref->comp_count; i++) {
+			/* The fixer changes the kind of a component ("&Set" of a
+			 * value set field is a value, X.681 14.4): it is copied,
+			 * not checked against the name. */
 			if(asn1p_ref_add_component(newref,
-				ref->components[i].name,
-				ref->components[i].lex_type
-			)) {
+				ref->components[i].name, RLT_UNKNOWN)) {
 				asn1p_ref_free(newref);
 				newref = NULL;
 				break;
 			}
+			newref->components[i].lex_type = ref->components[i].lex_type;
 		}
 	}
 

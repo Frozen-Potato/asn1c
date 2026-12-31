@@ -569,7 +569,9 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
 	}
 
 	if(asn1f_is_object_field_value(ref))
-		return asn1f_object_field_value(arg, ref);
+		return asn1f_object_field_value(arg, rhs_pspecs
+			&& !(rhs_pspecs->_mark & TM_PSPECS_INHERITED)
+			? rhs_pspecs : NULL, ref);
 
 	if(ref->comp_count == 1) {
 		/* "M.CL.&f": the class CL of module M (X.681 14.1) */
@@ -712,8 +714,10 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
             if(ref_tc && !(asn1f_looking_for_object
                            && ref_tc->expr_type == A1TC_UNIVERVAL)) {
                 /* "obj.&Type", not yet replaced */
-                if(asn1f_resolve_object_field_of(arg, ns_el->u.space.module,
-                                                 ref_tc)) {
+                /* (the "ob.&Type" of a template is that of its instance) */
+                if(!ref_tc->lhs_params
+                   && asn1f_resolve_object_field_of(arg,
+                        ns_el->u.space.module, ref_tc)) {
                     DISPOSE_OF_MY_NAMESPACE();
                     errno = EPERM;
                     return NULL;
@@ -749,6 +753,11 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
                     /* Specialize the target */
                     ref_tc =
                         asn1f_parameterization_fork(arg, ref_tc, rhs_pspecs);
+                    if(ref_tc && asn1f_resolve_object_field_of(arg,
+                                    ref_tc->module, ref_tc)) {
+                        errno = EPERM;
+                        ref_tc = NULL;
+                    }
                 }
 
                 DISPOSE_OF_MY_NAMESPACE();

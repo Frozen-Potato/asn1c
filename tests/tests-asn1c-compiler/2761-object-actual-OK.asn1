@@ -1,0 +1,38 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2761: the fields of a dummy object whose actual parameter
+-- is a parameterized object or an object written out (X.683 9.2, 9.5)
+
+ModuleObjectActual
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2761 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &d INTEGER DEFAULT 9, &TY OPTIONAL,
+	&o C OPTIONAL, &Vs INTEGER OPTIONAL }
+	WITH SYNTAX { ID &id [DF &d] [TY &TY] [OB &o] [VS &Vs] }
+
+pob{INTEGER:k} C ::= { ID k DF 5 TY BOOLEAN OB {ID 30 TY NULL} VS {1|2|k} }
+o1 C ::= { ID 1 DF 5 TY NULL }
+
+Q{C:o} ::= SEQUENCE { g INTEGER (o.&d), h INTEGER DEFAULT o.&id,
+	t o.&TY, x INTEGER (o.&id) }
+Q2{C:o} ::= SEQUENCE { g INTEGER (o.&o.&id), t o.&o.&TY,
+	v INTEGER (o.&Vs) }
+R{C:o} ::= SEQUENCE { q Q{o} }
+L{C:o} ::= SEQUENCE { g INTEGER (o.&id), next L{o} OPTIONAL }
+
+T1 ::= Q{pob{3}}
+T2 ::= Q{{ID 4 DF 6 TY OCTET STRING}}
+T3 ::= Q2{pob{3}}
+T4 ::= Q2{{ID 5 OB {ID 7 TY IA5String} VS {8|9}}}
+T5 ::= R{pob{13}}
+T6 ::= R{{ID 14 TY REAL}}
+T7 ::= Q{o1}
+T8 ::= Q{ModuleObjectActual.pob{15}}
+T9 ::= L{pob{16}}
+T10 ::= L{{ID 17}}
+
+END

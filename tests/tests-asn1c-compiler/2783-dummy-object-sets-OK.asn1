@@ -1,0 +1,30 @@
+-- OK: Everything is fine
+
+Module2783
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2783 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Dummy objects and object sets named in settings of a parameterized
+-- object set, and a parameterized object set in a setting (X.683 8.3,
+-- 9.2, X.681 12.10).
+
+C ::= CLASS { &id INTEGER UNIQUE, &o C OPTIONAL, &Os C OPTIONAL }
+
+b C ::= { &id 3 }
+B C ::= { { &id 4 } | b }
+
+S{C:x, C:X} C ::= { { &id 1, &o x, &Os {X | x} } | x | X, ... }
+W{C:y, C:Y} C ::= { S{y, {Y}}, ... }
+PS{INTEGER:k} C ::= { { &id k } }
+S2{C:x, C:X} C ::= { { &id 2, &o x, &Os {X | x} } | x | X }
+V C ::= { S2{b, {B}} }
+
+U C ::= { W{b, {B}} | { &id 8, &Os {PS{9} | B} }, ... }
+
+T ::= SEQUENCE { a C.&id ({V}) }
+R ::= SEQUENCE { a C.&id ({U}) }
+Q ::= SEQUENCE { a C.&id ({S{b, {B}}}) }
+
+END

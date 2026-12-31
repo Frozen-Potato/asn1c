@@ -136,6 +136,8 @@ static int real_constraint_base2_only(arg_t *arg, asn1p_expr_t *expr,
 		const asn1p_constraint_t *ct);
 static int is_object_cell_type(const asn1p_expr_t *expr);
 static const char *open_type_alt_type_name(const asn1p_expr_t *expr);
+static const char *builtin_xml_name(arg_t *arg, asn1p_expr_t *expr);
+static int is_instance_type(arg_t *arg, const asn1p_expr_t *expr);
 static void mark_optional_additions(asn1p_expr_t *type);
 static int is_relation_open_type(arg_t *arg, asn1p_expr_t *expr);
 static char *relation_type_cases(arg_t *arg, asn1p_expr_t *expr,
@@ -3641,6 +3643,9 @@ asn1c_lang_C_type_REFERENCE(arg_t *arg) {
 			 * its index, which is in its C name (Name_P<index>) */
 			if(arg->expr->spec_index != -1 && arg->expr->_lineno)
 				extract->spec_index = arg->expr->spec_index;
+			if((arg->expr->_mark & TM_INSTANCE_FIELD)
+			   || is_instance_type(arg, arg->expr))
+				extract->_mark |= TM_INSTANCE_FIELD;
 			/* the element of a list is anonymous, as the inline type */
 			extract->_anonymous_type = arg->expr->_anonymous_type;
 			/* and is named after the member's parent, not the class
@@ -17458,7 +17463,11 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
 	 * constraint names (X.682 10.15: other open types of the holder may
 	 * use other sets).
 	 */
-	if(opt_ioc && is_open_type(arg, expr, opt_ioc)) {
+	/* Each set written in place, "({P{4}})", is a set of its own: a value
+	 * field component relates through the set it names, as an open type */
+	if(opt_ioc && (is_open_type(arg, expr, opt_ioc)
+		   || asn1p_get_component_relation_constraint(
+			      expr->combined_constraints))) {
 		arg_t oarg = *arg;
 		if(expr->_anonymous_type && arg->expr->parent_expr)
 			oarg.expr = arg->expr->parent_expr;
@@ -18215,13 +18224,102 @@ draw_from_closed_set(arg_t *arg, asn1p_expr_t *expr,
 }
 
 /*
+ * X.680 14.1: "P{...}" is a ParameterizedType, neither a typereference nor
+ * an ExternalTypeReference, so X.680 26.10 and X.681 14.12 name the XML
+ * element of its values by the xmlasn1typename of the built-in type
+ * (X.680 12.36, Table 4).  Of a class field type that is the name of the
+ * "Type" written in the class (X.681 14.10), of an open type OPEN_TYPE
+ * (14.11).  NULL: there is none (ANY).
+ */
+static const char *
+builtin_xml_name(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_type_e type;
+	const char *name;
+	int depth;
+	int n;
+
+	for(depth = 0; depth < 64; depth++) {
+		const asn1p_ref_t *ref = expr->reference;
+		asn1p_expr_t *next;
+
+		if(expr->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count
+		   || expr->selection)
+			break;
+		if(ref->components[ref->comp_count - 1].name[0] == '&') {
+			if(asn1c_is_open_value(arg, expr)) return "OPEN_TYPE";
+			next = WITH_MODULE_NAMESPACE(expr->module, expr_ns,
+				asn1f_class_access_ex(arg->asn, expr->module,
+					expr_ns, expr, expr->rhs_pspecs, ref));
+			if(next && next->expr_type == A1TC_REFERENCE
+			   && !next->rhs_pspecs && next->reference
+			   && next->reference->comp_count) {
+				ref = next->reference;
+				name = ref->components[ref->comp_count - 1].name;
+				if(name[0] != '&') return name;
+			}
+		} else {
+			next = WITH_MODULE_NAMESPACE(expr->module, expr_ns,
+				asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr,
+						       ref));
+		}
+		if(!next || next == expr) break;
+		expr = next;
+	}
+
+	type = expr->expr_type;
+	if(type == A1TC_REFERENCE) type = expr_get_type(arg, expr);
+	if(skeleton_sequence(type, &n)) return "SEQUENCE";
+	if(type == ASN_CONSTR_OPEN_TYPE) return "OPEN_TYPE";
+	if(type == A1TC_INVALID || type == ASN_TYPE_ANY) return NULL;
+	name = ASN_EXPR_TYPE2STR(type);
+	return name ? asn1c_make_identifier(0, 0, name, 0) : NULL;
+}
+
+/* Is this the type made for "P{...}", not one inside it? */
+static int
+is_instance_type(arg_t *arg, const asn1p_expr_t *expr) {
+	return expr->spec_index >= 0 && !expr->parent_expr
+		&& asn1c_instance_template(arg, expr) != NULL;
+}
+
+/*
+ * The XML name of the copy of a class field's type which stands for "P{...}":
+ * that of the "Type" written in the class (X.681 14.10).
+ */
+static const char *
+instance_field_xml_name(arg_t *arg, asn1p_expr_t *expr) {
+	const asn1p_ref_t *ref = expr->reference;
+
+	if(expr->expr_type == A1TC_REFERENCE && !expr->rhs_pspecs && ref
+	   && ref->comp_count
+	   && ref->components[ref->comp_count - 1].name[0] != '&')
+		return ref->components[ref->comp_count - 1].name;
+	return builtin_xml_name(arg, expr);
+}
+
+/*
+ * Is the type written here "P{...}"?  An element may keep actual parameters
+ * of the template around it without being so.
+ */
+static int
+writes_instance(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *named;
+
+	if(!expr->rhs_pspecs || !expr->reference) return 0;
+	named = WITH_MODULE_NAMESPACE(expr->module, expr_ns,
+		asn1f_lookup_symbol_ex(arg->asn, expr_ns, expr, expr->reference));
+	return named && (named->lhs_params
+			 || asn1c_instance_template(arg, named));
+}
+
+/*
  * X.680 26.10: the name of an element of a list in XML is the typereference
  * below the tags and constraints, or else that of the built-in type.  The
  * names which the compiler gives to actual parameters are neither.
  * NULL: the type has a name of its own.
  */
 static const char *
-actual_xml_name(const asn1p_expr_t *expr) {
+actual_xml_name(arg_t *arg, asn1p_expr_t *expr) {
 	const char *name = NULL;
 	int depth;
 
@@ -18235,6 +18333,9 @@ actual_xml_name(const asn1p_expr_t *expr) {
 			name = ASN_EXPR_TYPE2STR(expr->expr_type);
 			return name ? asn1c_make_identifier(0, 0, name, 0) : NULL;
 		}
+		/* a dummy for which "P{...}" was given (X.680 14.1) */
+		if(writes_instance(arg, expr))
+			return builtin_xml_name(arg, expr);
 		if(!ref || !ref->comp_count) return NULL;
 		name = ref->components[ref->comp_count - 1].name;
 		if(name[0] == '&' || !ref->module) return NULL;
@@ -18507,7 +18608,10 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 				p = strdup(expr->reference->components[
 					expr->reference->comp_count - 1].name);
 				OUT("\"%s\",\n", p?p:"");
-				OUT("\"%s%s\",\n", xml_name_prefix(p), p ? p : "");
+				const char *xn = writes_instance(arg, expr)
+					? builtin_xml_name(arg, expr) : NULL;
+				if(!xn) xn = p ? p : "";
+				OUT("\"%s%s\",\n", xml_name_prefix(xn), xn);
 			} else {
 				p = strdup(ASN_EXPR_TYPE2STR(expr->expr_type));
 				OUT("\"%s\",\n", p?p:"");
@@ -18521,7 +18625,11 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 			}
 		} else {
 			const char *tn = open_type_alt_type_name(expr);
-			const char *xn = actual_xml_name(expr);
+			const char *xn = (expr->_mark & TM_INSTANCE_FIELD)
+				? instance_field_xml_name(arg, expr)
+				: is_instance_type(arg, expr)
+					? builtin_xml_name(arg, expr)
+					: actual_xml_name(arg, expr);
 			OUT("\"%s\",\n", tn);
 			if(!xn) xn = tn;
 			OUT("\"%s%s\",\n", xml_name_prefix(xn), xn);

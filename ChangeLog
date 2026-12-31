@@ -1320,6 +1320,91 @@
       a name which an object made from a parameterized object takes from the
       using module, are warned of (X.680 14.4; KNOWN-ISSUES row 1005).
       Test: check-2752.
+    * Fixed: a field of a parameterized object, object set or object class
+      written with its actual parameters before it, "pob{3}.&id",
+      "PS{3}.&id", "PC{INTEGER}.&id", was a syntax error (X.681 14.1, 15.1,
+      X.683 9.2; KNOWN-ISSUES row 1025). Test: check-2760.
+    * Fixed: a parameterized object or an object written out in braces as the
+      actual parameter of a dummy object was refused where the definition
+      takes a field of the dummy (KNOWN-ISSUES row 1026). The governor of
+      a dummy may be a dummy, earlier or later in the parameter list
+      (X.683 8.4).
+      Tests: check-2761, check-2766.
+    * Fixed: an actual parameter of a dummy object inside the braces of an
+      object set, "Px{pob{3}}", "Px{{ID 7 TY NULL}}", and in an object set
+      assignment also "Px{o1}", was refused (KNOWN-ISSUES row 1027).
+      Test: check-2762.
+    * Fixed: a field of a dummy object at the top of a parameterized
+      definition, "P{C:ob} ::= INTEGER (0..ob.&v)", as an actual parameter
+      or as a parameterized value was refused: "the object is not found"
+      (X.681 15.1, X.683 8.3; KNOWN-ISSUES row 1028). Test: check-2765.
+    * Fixed: an exception identification of a tagged or selection type,
+      "! [1] INTEGER : 3", was a syntax error (X.680 53.4; KNOWN-ISSUES
+      row 1029). Test: 2768.
+    * Fixed: "x.&v" in a parameterized object set was a syntax error when
+      the actual of the dummy object "x" is written in braces
+      (KNOWN-ISSUES row 1030). Test: check-2767.
+    * Fixed: a class written with a module name, "P{N.D}", as the actual
+      parameter of a dummy class was refused (X.683 9.5, X.681 8;
+      KNOWN-ISSUES row 1031). Test: check-2769.
+    * Fixed: the dummy object of a parameterized type was not replaced by
+      its actual in the braces of the body, "TT{{{ID x.&d TY NULL}}}",
+      "TT{{pob{x.&d}}}", "TT{{S{x}}}" (X.681 15.1, X.683 8.3, 9.8), and
+      "p{ob.&v}" with a value reference "p" was a syntax error
+      (KNOWN-ISSUES row 1032). Test: check-2767.
+    * Fixed: C: PER did not encode a SEQUENCE or SET with 16384 or more
+      extension additions: the length of the presence bitmap is fragmented now
+      (X.691 19.8, 11.9.3.8; KNOWN-ISSUES row 1024). APER wrote bytes for
+      16384, 32768, 49152 and 65536 additions which lacked the final length 0,
+      these change. Fewer additions: no change. Test: check-2770.
+    * Fixed: C: the BER, OER and XER decoders kept the index of a member in a
+      short: types with more than 16384 members (BER in pieces) or 32768
+      members refused valid messages, chose another alternative or read out of
+      bounds (KNOWN-ISSUES row 1034). The members phase and step of
+      asn_struct_ctx_t are bit-fields now; its size is unchanged.
+      Test: check-2771.
+    * Fixed: asn1fix: a chain of parameterized types which pass a set on in
+      braces of its own (P1{{V}}) doubled the set at each step, so that asn1c
+      did not end from about 16 types (KNOWN-ISSUES row 1023). Test:
+      check-2772. Generated code is unchanged for the modules of the tests.
+    * Changed: asn1fix: the message for a recursion with a dummy reference in
+      braces of its own (X.683 8.7) says to pass it alone, and the message
+      "Unknown type" which followed it is gone.
+    * Fixed: C: asn_random_fill() of an INTEGER with EXCEPT or with a union
+      which PER does not see gave values which the constraint refuses
+      (KNOWN-ISSUES row 1014). No generated code changes. Test: check-2774.
+    * Fixed: asn1fix: a value set in braces inside SEQUENCE OF or an inner
+      SEQUENCE (n SEQUENCE OF P{{V}}) was refused (KNOWN-ISSUES row 1035).
+      Test: check-2772.
+    * Fixed: asn1fix: some recursions which X.683 8.7 forbids took more than
+      2.5 GB before they were refused (KNOWN-ISSUES row 1037).
+    * Fixed: C and Go: an open type whose setting is an instance of a
+      parameterized type did not compile, a header named after the actual
+      parameter being missing (KNOWN-ISSUES row 1038). Test: check-2780.
+    * Fixed: asn1c: assertion on a value set field of a parameterized object
+      set written in place, and "Object Set references do not match" on two
+      components of one value field of such a set (rows 1039, 1040).
+      Tests: check-2781, check-2782.
+    * Fixed: asn1fix: dummy objects and object sets in parameterized object
+      sets, and parameterized object sets in settings of object set fields,
+      which were refused (X.683 8.3, X.681 12.10; rows 1041, 1042).
+      Test: check-2783.
+    * Changed: asn1fix: field names after a field which is no object or object
+      set field (`CL.&id.&x`) are refused (X.681 9.14, 14.1); they were
+      dropped. Messages for unsupported uses of field references name the
+      clause (rows 1043, 1044). Test: check-2784.
+    * Changed: C: XER: the element of a SEQUENCE OF / SET OF without an
+      identifier, and the element of an open type value, whose type is written
+      as an instance of a parameterized type (`SEQUENCE OF P{{Set}}`,
+      `TYPE Q{BOOLEAN}`) is named by the built-in type now (`<SEQUENCE>`), not
+      by the template or the actual parameter (X.680 14.1, 26.10, 12.36,
+      X.681 14.12; KNOWN-ISSUES row 796). Where the instance is a class
+      field type, the name is that of the Type which the class gives the
+      field (X.681 14.10: `<INTEGER>`, or `<Foo>` for `&w Foo`).
+      XER ENCODINGS CHANGE: a decoder built by an earlier version does not read them, nor the reverse, so
+      build both ends again. BER, DER, PER, OER, JER and the C and Go names
+      are as before. A type which is referred to by a name (`A ::= P{..}`,
+      `SEQUENCE OF A`) keeps `<A>`. Test: check-2785.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

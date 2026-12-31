@@ -1,0 +1,68 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2767: a field of a dummy object as a setting of an object
+-- written in a parameterized object set (X.681 15.1, X.683 8.3)
+
+ModuleDummyObjectSetting
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2767 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS C, SB{}, W{}, TT{} FROM ModuleDummyObjectSettingBody;
+
+own INTEGER ::= 12
+mine C ::= { &id 3, &v 13, &T BOOLEAN }
+pobm{INTEGER:k} C ::= { &id k, &v k, &T NULL }
+
+N ::= CLASS { &id INTEGER, &v INTEGER OPTIONAL, &T OPTIONAL }
+	WITH SYNTAX { ID &id [V &v] [TY &T] }
+
+b C ::= { &id 3, &v 8, &T BOOLEAN }
+d N ::= { ID 3 V 8 TY BOOLEAN }
+pob{INTEGER:k} C ::= { &id k, &v k, &T BOOLEAN }
+pod{INTEGER:k} N ::= { ID k V k TY BOOLEAN }
+
+SU{C:x} C ::= { {&id 1, &v x.&v, &T x.&T} | {&id x.&id, &T x.&T} }
+SN{N:x} N ::= { {ID 1 V x.&v TY x.&T} | {ID x.&v TY x.&T} }
+
+T1 ::= SEQUENCE { a C.&id ({SU{b}}), t C.&T ({SU{b}}{@a}) OPTIONAL }
+T2 ::= SEQUENCE { a C.&id ({SU{pob{5}}, ...}) }
+T3 ::= SEQUENCE { a N.&id ({SN{d}}), t N.&T ({SN{d}}{@a}) OPTIONAL }
+T4 ::= SEQUENCE { a N.&id ({SN{pod{6}}, ...}) }
+T5 ::= SEQUENCE { a C.&id ({SU{{&id 7, &v 9, &T NULL}}}),
+	t C.&T ({SU{{&id 7, &v 9, &T NULL}}}{@a}) OPTIONAL }
+-- the set of another module, with names of this one in the braces
+T6 ::= SEQUENCE { a C.&id ({SB{{&id own, &v 2}}}) }
+-- the dummy object in the body of a parameterized type of another module
+T7 ::= W{mine}
+T8 ::= W{{&id 4, &v own, &T BOOLEAN}}
+T9 ::= W{pobm{6}}
+
+END
+
+ModuleDummyObjectSettingBody
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2767 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &v INTEGER OPTIONAL, &T OPTIONAL }
+SB{C:x} C ::= { {&id 2, &v x.&v} | {&id x.&id} }
+
+TT{C:S} ::= SEQUENCE { a C.&id ({S}), t C.&T ({S}{@a}) OPTIONAL }
+pob{INTEGER:k} C ::= { &id k, &T BOOLEAN }
+Px{C:o} C ::= { o | {&id 2, &T NULL} }
+
+W{C:x} ::= SEQUENCE {
+	p TT{{{&id x.&v, &T x.&T}}},
+	q TT{{ Px{{&id x.&v, &T NULL}} }},
+	r TT{{ pob{x.&v} }},
+	s TT{{ Px{pob{x.&v}} }},
+	t TT{{x}},
+	u TT{{SB{x}}},
+	...
+}
+
+END

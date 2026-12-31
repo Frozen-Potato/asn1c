@@ -162,7 +162,7 @@ asn_SEQUENCE_specifics_t asn_SPC_T_P0_specs_1 = {
 };
 asn_TYPE_descriptor_t asn_DEF_T_P0 = {
 	"T",
-	"T",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_T_P0_tags_1,
 	sizeof(asn_DEF_T_P0_tags_1)
@@ -203,7 +203,7 @@ asn_SEQUENCE_specifics_t asn_SPC_T_P1_specs_3 = {
 };
 asn_TYPE_descriptor_t asn_DEF_T_P1 = {
 	"T",
-	"T",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_T_P1_tags_3,
 	sizeof(asn_DEF_T_P1_tags_3)
@@ -244,7 +244,7 @@ asn_SEQUENCE_specifics_t asn_SPC_T_P2_specs_5 = {
 };
 asn_TYPE_descriptor_t asn_DEF_T_P2 = {
 	"T",
-	"T",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_T_P2_tags_5,
 	sizeof(asn_DEF_T_P2_tags_5)
@@ -285,7 +285,7 @@ asn_SEQUENCE_specifics_t asn_SPC_T_P3_specs_7 = {
 };
 asn_TYPE_descriptor_t asn_DEF_T_P3 = {
 	"T",
-	"T",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_T_P3_tags_7,
 	sizeof(asn_DEF_T_P3_tags_7)
@@ -326,7 +326,7 @@ asn_SEQUENCE_specifics_t asn_SPC_T_P5_specs_11 = {
 };
 asn_TYPE_descriptor_t asn_DEF_T_P5 = {
 	"T",
-	"T",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_T_P5_tags_11,
 	sizeof(asn_DEF_T_P5_tags_11)
@@ -367,7 +367,7 @@ asn_SEQUENCE_specifics_t asn_SPC_T_P4_specs_9 = {
 };
 asn_TYPE_descriptor_t asn_DEF_T_P4 = {
 	"T",
-	"T",
+	"SEQUENCE",
 	&asn_OP_SEQUENCE,
 	asn_DEF_T_P4_tags_9,
 	sizeof(asn_DEF_T_P4_tags_9)
@@ -442,7 +442,7 @@ asn_SET_OF_specifics_t asn_SPC_L_P0_specs_1 = {
 };
 asn_TYPE_descriptor_t asn_DEF_L_P0 = {
 	"L",
-	"L",
+	"SEQUENCE_OF",
 	&asn_OP_SEQUENCE_OF,
 	asn_DEF_L_P0_tags_1,
 	sizeof(asn_DEF_L_P0_tags_1)

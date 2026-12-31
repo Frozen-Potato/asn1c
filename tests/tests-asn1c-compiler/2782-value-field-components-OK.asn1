@@ -1,0 +1,22 @@
+-- OK: Everything is fine
+
+Module2782
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2782 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Two components take one value field of a parameterized object set
+-- written in place (X.682 10.7, 10.19).
+
+C ::= CLASS { &id INTEGER UNIQUE, &v INTEGER }
+
+P{INTEGER:n} C ::= { {&id n, &v 2} | {&id 5, &v 6} }
+
+T ::= SEQUENCE {
+	a C.&id ({P{4}}),
+	b C.&v ({P{4}}{@a}),
+	c C.&v ({P{4}}{@a})
+}
+
+END

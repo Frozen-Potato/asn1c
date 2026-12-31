@@ -1,0 +1,28 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2768: an exception identification of the form
+-- Type ":" Value, the type tagged or a selection (X.680 53.4)
+
+ModuleExceptionType
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2768 }
+DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+Code ::= [APPLICATION 2] INTEGER
+CL ::= CLASS { &id INTEGER }
+v INTEGER ::= 3
+T1 ::= INTEGER (0..5, ... ! [1] INTEGER : 3)
+T2 ::= INTEGER (0..5, ... ! [1] IMPLICIT INTEGER : v)
+T3 ::= INTEGER (0..5, ... ! [APPLICATION 3] EXPLICIT BOOLEAN : TRUE)
+T4 ::= SEQUENCE { a INTEGER, ... ! [PRIVATE v] ENUMERATED {x, y} : y }
+T5 ::= ENUMERATED { a, ... ! [0] Code : 7 }
+T6 ::= CHOICE { a NULL, ... ! [2] SEQUENCE { b BOOLEAN } : { b TRUE } }
+T7 ::= OCTET STRING (SIZE(1..4, ... ! [3] [4] INTEGER : 1))
+T8 ::= INTEGER (0..5, ... ! CL.&id : 3)
+T9 ::= SEQUENCE { a INTEGER, ... ! alt < CH : 3, ..., b BOOLEAN }
+CH ::= CHOICE { alt INTEGER }
+U ::= SEQUENCE OF INTEGER
+W ::= INTEGER (CONSTRAINED BY { INTEGER : 3 } ! [1] INTEGER : 4)
+END

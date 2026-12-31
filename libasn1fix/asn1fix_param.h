@@ -23,8 +23,12 @@ int asn1f_resolve_parsed_tag_numbers(arg_t *arg, asn1p_expr_t *expr);
 asn1p_expr_t *asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_pspecs);
 
 int asn1f_expand_value_instances(arg_t *);
+asn1p_expr_t *asn1f_find_param_template(arg_t *, const asn1p_ref_t *name);
 /* The same for one reference "p{ actuals }" written in arg->mod */
 int asn1f_expand_instance(arg_t *, asn1p_value_t *);
+/* A name, to be freed, of an object written in braces in arg->mod */
+char *asn1f_name_braced_object(arg_t *, const asn1p_ref_t *governor,
+	asn1p_module_t *governor_module, const char *text);
 
 /* -E -F prints the name of an object of another module */
 int asn1f_keep_object_name(arg_t *, asn1p_constraint_t *);

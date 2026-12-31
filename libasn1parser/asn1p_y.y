@@ -75,6 +75,9 @@ static char *_add_selection(asn1p_expr_t *expr, char *name);
 static int wsyntx_reserved_word(const char *word);
 
 static asn1p_module_t *currentModule;
+static int append_fields(asn1p_ref_t *ref, asn1p_ref_t *fields);
+static asn1p_expr_t *field_of_actuals(asn1p_ref_t *base, asn1p_ref_t *fields,
+		asn1p_expr_t *actuals);
 static asn1p_ref_t *qualified_class_field(char *mod, char *cls, asn1p_ref_t *fields);
 static asn1p_ref_t *named_field_ref(char *name, enum asn1p_ref_lex_type_e lex,
 	asn1p_ref_t *fields);
@@ -227,6 +230,8 @@ name_line(asn1p_expr_t *expr, const char *name) {
 %token	<tv_str>	TOK_identifier "identifier"
 %token	<tv_str>	TOK_typefromobject	/* "obj.&Type" */
 %token	<tv_str>	TOK_valuefromobject	/* "obj.&value" */
+/* "p" of "p{...}.&Type" (asn1p_lex_wrap.c) */
+%token	<tv_str>	TOK_parobject
 %token	<a_int>		TOK_number "number"
 %token	<a_int>		TOK_number_negative "negative number"
 %token	<a_dbl>		TOK_realnumber
@@ -1060,6 +1065,45 @@ DefinedType:
 		$$->expr_type = A1TC_REFERENCE;
 		$$->meta_type = AMT_TYPEREF;
 	}
+	/*
+	 * InformationFromObjects of a ParameterizedObjectSet (X.681 15.1,
+	 * X.683 9.2), ObjectClassFieldType of a ParameterizedObjectClass
+	 * (X.681 14.1): "PS{a}.&v", "PC{T}.&id".
+	 */
+	| ComplexTypeReference ValueActuals '.' ComplexTypeReferenceAmpList {
+		if($1->comp_count > 2 || $1->components[$1->comp_count-1].name[0] == '&') {
+			asn1p_ref_free($1);
+			asn1p_ref_free($4);
+			asn1p_expr_free($2);
+			return asn1p_report("Actual parameters follow the name "
+				"of what is parameterized (X.683 9.2)");
+		}
+		$$ = field_of_actuals($1, $4, $2);
+		checkmem($$);
+	}
+	/* TypeFromObject of a ParameterizedObject: "p{a}.&Type" */
+	| TOK_parobject ValueActuals '.' ComplexTypeReferenceAmpList {
+		asn1p_ref_t *ref = named_field_ref($1, RLT_lowercase, $4);
+		checkmem(ref);
+		$$ = field_of_actuals(NULL, ref, $2);
+		checkmem($$);
+	}
+	| TOK_typereference '.' TOK_parobject ValueActuals '.' ComplexTypeReferenceAmpList {
+		asn1p_ref_t *ref = named_field_ref($3, RLT_lowercase, $6);
+		checkmem(ref);
+		ref = named_field_ref($1, RLT_UNKNOWN, ref);
+		checkmem(ref);
+		$$ = field_of_actuals(NULL, ref, $4);
+		checkmem($$);
+	}
+	| TOK_capitalreference '.' TOK_parobject ValueActuals '.' ComplexTypeReferenceAmpList {
+		asn1p_ref_t *ref = named_field_ref($3, RLT_lowercase, $6);
+		checkmem(ref);
+		ref = named_field_ref($1, RLT_UNKNOWN, ref);
+		checkmem(ref);
+		$$ = field_of_actuals(NULL, ref, $4);
+		checkmem($$);
+	}
 	| ComplexTypeReference TOK_tuple {
 		asn1p_expr_t *list = NEW_EXPR();
 		asn1p_expr_t *p1 = NEW_EXPR();
@@ -1837,6 +1881,17 @@ ExceptionIdentification:
 		asn1p_value_free($3);
 		$$ = 0;
 	}
+	| SelectionType ':' Value {
+		asn1p_expr_free($1);
+		asn1p_value_free($3);
+		$$ = 0;
+	}
+	/* a tagged type is a Type too */
+	| Tag optTag UntaggedType ':' Value {
+		asn1p_expr_free($3);
+		asn1p_value_free($5);
+		$$ = 0;
+	}
 	;
 
 Type: TaggedType | SelectionType;
@@ -2449,6 +2504,35 @@ DefinedValue:
 		$$ = asn1p_value_fromref($1, 0);
 		checkmem($$);
 		$$->pspecs = $2;
+	}
+	/*
+	 * ValueFromObject of a ParameterizedObject (X.681 15.1, X.683 9.2):
+	 * "p{a}.&v", "M.p{a}.&v".
+	 */
+	| IdentifierAsReference ValueActuals '.' ComplexTypeReferenceAmpList {
+		asn1p_ref_t *ref = $1;
+		checkmem(append_fields(ref, $4) == 0);
+		$$ = asn1p_value_fromref(ref, 0);
+		checkmem($$);
+		$$->pspecs = $2;
+	}
+	| TOK_typereference '.' Identifier ValueActuals '.' ComplexTypeReferenceAmpList {
+		asn1p_ref_t *ref = named_field_ref($3, RLT_lowercase, $6);
+		checkmem(ref);
+		ref = named_field_ref($1, RLT_UNKNOWN, ref);
+		checkmem(ref);
+		$$ = asn1p_value_fromref(ref, 0);
+		checkmem($$);
+		$$->pspecs = $4;
+	}
+	| TOK_capitalreference '.' Identifier ValueActuals '.' ComplexTypeReferenceAmpList {
+		asn1p_ref_t *ref = named_field_ref($3, RLT_lowercase, $6);
+		checkmem(ref);
+		ref = named_field_ref($1, RLT_UNKNOWN, ref);
+		checkmem(ref);
+		$$ = asn1p_value_fromref(ref, 0);
+		checkmem($$);
+		$$->pspecs = $4;
 	}
 	/*
 	 * ExternalValueReference ::= modulereference "." valuereference. The
@@ -3676,6 +3760,49 @@ external_pvalue(int line, asn1p_module_t *module, char *mod, char *name,
 	free(mod);
 	free(name);
 	return v;
+}
+
+/* Appends the field names to ref and frees them. */
+static int
+append_fields(asn1p_ref_t *ref, asn1p_ref_t *fields) {
+	size_t i;
+	for(i = 0; i < fields->comp_count; i++)
+		if(asn1p_ref_add_component(ref, fields->components[i].name,
+				fields->components[i].lex_type))
+			return -1;
+	asn1p_ref_free(fields);
+	return 0;
+}
+
+/*
+ * The type "name{actuals}.&field": base is the reference of the name ("PS",
+ * "PC", "M.PS"), or NULL when fields has the name already.  A class of
+ * another module goes to via_module, as in "M.CL.&f".
+ */
+static asn1p_expr_t *
+field_of_actuals(asn1p_ref_t *base, asn1p_ref_t *fields,
+		asn1p_expr_t *actuals) {
+	asn1p_expr_t *expr = NEW_EXPR();
+	if(!expr) return NULL;
+	if(base) {
+		if(base->comp_count == 2
+		   && !strpbrk(base->components[1].name,
+				"abcdefghijklmnopqrstuvwxyz")) {
+			base->via_module = strdup(base->components[0].name);
+			if(!base->via_module) return NULL;
+			free(base->components[0].name);
+			base->components[0] = base->components[1];
+			base->components[0].lex_type = RLT_CAPITALS;
+			base->comp_count = 1;
+		}
+		if(append_fields(base, fields)) return NULL;
+		fields = base;
+	}
+	expr->reference = fields;
+	expr->rhs_pspecs = actuals;
+	expr->expr_type = A1TC_REFERENCE;
+	expr->meta_type = AMT_TYPEREF;
+	return expr;
 }
 
 /*

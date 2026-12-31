@@ -27,8 +27,9 @@ struct asn_TYPE_member_s;	/* Forward declaration */
  * included into certain target language's structures, such as compound types.
  */
 typedef struct asn_struct_ctx_s {
-	short phase;		/* Decoding phase */
-	short step;		/* Elementary step of a phase */
+	signed int phase : 6;	/* Decoding phase */
+	/* Elementary step of a phase: up to twice the number of members */
+	signed int step : 26;
 	int context;		/* Other context information */
 	void *ptr;		/* Decoder-specific stuff (stack elements) */
 	ber_tlv_len_t left;	/* Number of bytes left, -1 for indefinite */

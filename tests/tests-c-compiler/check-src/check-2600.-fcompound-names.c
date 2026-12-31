@@ -51,7 +51,8 @@ main(void) {
 	check(&asn_DEF_QOf,
 	      "<QOf><SEQUENCE_OF><INTEGER>5</INTEGER></SEQUENCE_OF></QOf>", 1);
 	check(&asn_DEF_QNest,
-	      "<QNest><L><INTEGER>5</INTEGER></L></QNest>", 1);
+	      "<QNest><SEQUENCE_OF><INTEGER>5</INTEGER></SEQUENCE_OF>"
+	      "</QNest>", 1);
 	check(&asn_DEF_QOpen,
 	      "<QOpen><id>1</id><t><SEQUENCE><a><true/></a></SEQUENCE></t>"
 	      "</QOpen>", 1);

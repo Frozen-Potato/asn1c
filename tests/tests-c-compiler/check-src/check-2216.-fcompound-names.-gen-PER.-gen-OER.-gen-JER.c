@@ -75,12 +75,12 @@ main() {
 		"<M><id>8</id><v><Far><k>1</k></Far></v></M>");
 	xml(&asn_DEF_M, "<M><id>8</id><v><Far_2><k>1</k></Far_2></v></M>",
 		"<M><id>8</id><v><Far><k>1</k></Far></v></M>");
-	xml(&asn_DEF_M, "<M><id>9</id><v><Par><p>1</p></Par></v></M>",
-		"<M><id>9</id><v><Par><p>1</p></Par></v></M>");
-	xml(&asn_DEF_M, "<M><id>10</id><v><Par><p>1</p></Par></v></M>",
-		"<M><id>10</id><v><Par><p>1</p></Par></v></M>");
+	xml(&asn_DEF_M, "<M><id>9</id><v><SEQUENCE><p>1</p></SEQUENCE></v></M>",
+		"<M><id>9</id><v><SEQUENCE><p>1</p></SEQUENCE></v></M>");
+	xml(&asn_DEF_M, "<M><id>10</id><v><SEQUENCE><p>1</p></SEQUENCE></v></M>",
+		"<M><id>10</id><v><SEQUENCE><p>1</p></SEQUENCE></v></M>");
 	xml(&asn_DEF_M, "<M><id>10</id><v><Par_2><p>1</p></Par_2></v></M>",
-		"<M><id>10</id><v><Par><p>1</p></Par></v></M>");
+		"<M><id>10</id><v><SEQUENCE><p>1</p></SEQUENCE></v></M>");
 	xml(&asn_DEF_M, "<M><id>11</id><v><INTEGER>1</INTEGER></v></M>",
 		"<M><id>11</id><v><INTEGER>1</INTEGER></v></M>");
 	xml(&asn_DEF_M, "<M><id>12</id><v><INTEGER>1</INTEGER></v></M>",

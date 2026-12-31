@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <assert.h>
 #include <errno.h>
+#include <limits.h>
 
 #include "asn1parser.h"
 #include "asn1p_list.h"
@@ -13,7 +14,6 @@ int asn1p_parse(void **param);
 
 void *asn1p__scan_bytes(const char *, int len);
 void *asn1p__delete_buffer(void *);
-void *asn1p_restart(FILE *);
 void asn1p_lex_wrap_reset(void);
 
 extern int asn1p_lineno;
@@ -76,6 +76,38 @@ asn1p_parse_buffer(const char *buffer, int size /* = -1 */, const char *debug_fi
 
 
 /*
+ * The whole of fp, or NULL: the lexer looks ahead in its input (the field
+ * names after actual parameters), so it shall have all of it.
+ */
+static char *
+_asn1p_read_all(FILE *fp, int *size) {
+	size_t len = 0, cap = 65536, n;
+	char *buf = malloc(cap);
+
+	while(buf) {
+		n = fread(buf + len, 1, cap - len, fp);
+		len += n;
+		if(len < cap) {
+			if(ferror(fp)) break;
+			if(feof(fp)) {
+				*size = (int)len;
+				return buf;
+			}
+		} else {
+			char *bigger = cap <= INT_MAX / 4
+				? realloc(buf, cap *= 2) : NULL;
+			if(!bigger) {
+				errno = ENOMEM;
+				break;
+			}
+			buf = bigger;
+		}
+	}
+	free(buf);
+	return NULL;
+}
+
+/*
  * Parse the file identified by its name.
  */
 asn1p_t *
@@ -86,6 +118,9 @@ asn1p_parse_file(const char *filename, enum asn1p_flags flags) {
 	asn1p_t *a = 0;
 	void *ap;
 	FILE *fp;
+	char *text;
+	void *ybuf;
+	int size;
 	int ret;
 
 	if(_asn1p_set_flags(flags)) {
@@ -110,17 +145,26 @@ asn1p_parse_file(const char *filename, enum asn1p_flags flags) {
 	}
 #endif	/* _WIN32 */
 
+	text = _asn1p_read_all(fp, &size);
+	if(!text) {
+		perror(filename);
+		fclose(fp);
+		return NULL;
+	}
+	fclose(fp);
+
+	ybuf = asn1p__scan_bytes(text, size);
+	free(text);	/* the lexer has its own copy */
+	if(!ybuf) return NULL;
 	asn1p_lineno = 1;
 	asn1p_lex_wrap_reset();
-
-	asn1p_restart(fp);
 
 	ap = (void *)&a;
 	asn1p_parse_debug_filename = filename;
 	ret = asn1p_parse(ap);
 	asn1p_parse_debug_filename = NULL;
 
-	fclose(fp);
+	asn1p__delete_buffer(ybuf);
 
 	if(ret == 0) {
 		assert(a);

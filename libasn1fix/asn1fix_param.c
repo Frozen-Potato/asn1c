@@ -3,6 +3,7 @@
 #include "asn1fix_retrieve.h"
 #include <asn1print.h>
 #include "asn1fix_crange.h"
+#include "asn1fix_objfield.h"
 
 /*
  * How deep the specializations of one parameterized type may nest: one made
@@ -17,10 +18,13 @@
  * An actual parameter which holds the one before it, "P{{V, ...}}" in the body
  * of P (not allowed in a recursion, X.683 8.7), about doubles at each nesting
  * and takes all memory long before the limit above.  Both bounds have to be
- * passed: the parts of the actual parameters and the nesting.
+ * passed: the parts of the actual parameters and the nesting.  So many parts
+ * are enough from the second nesting on: with a large set, or a ring of many
+ * templates, memory runs out long before the nesting bound.
  */
 #define	ASN1F_MAX_SPEC_ACTUAL	20000
 #define	ASN1F_SPEC_ACTUAL_NESTING	8
+#define	ASN1F_HUGE_SPEC_ACTUAL	100000
 
 /* The dummies which a type written there may name, and what was handed */
 struct note_scope {
@@ -165,6 +169,165 @@ is_braced_identifier(const resolver_arg_t *rarg, const asn1p_value_t *v,
 		   && !strcmp(rarg->braced_identifiers[k].name, name))
 			return 1;
 	return 0;
+}
+
+static asn1p_expr_t *reference_actual(asn1p_expr_t *actual, int lineno);
+
+/* Whether two written objects are the same: then they get one name */
+static int
+same_object_text(const asn1p_value_t *a, const asn1p_value_t *b) {
+	if(a->type != b->type) return 0;
+	if(a->type == ATV_UNPARSED)
+		return a->unparsed_module == b->unparsed_module
+		    && a->value.string.size == b->value.string.size
+		    && !memcmp(a->value.string.buf, b->value.string.buf,
+				a->value.string.size);
+	if(a->type != ATV_REFERENCED) return 0;
+	if(a->value.reference->module != b->value.reference->module
+	   || asn1p_ref_compare(a->value.reference, b->value.reference))
+		return 0;
+	if(!a->pspecs || !b->pspecs) return a->pspecs == b->pspecs;
+	return !asn1p_expr_compare(a->pspecs, b->pspecs);
+}
+
+/*
+ * A name in arg->mod for the object "value", which is written in
+ * value_module, for a place which needs a name: a field is taken of it
+ * (X.681 15.1, X.683 8.3).  It means what it means where it is written
+ * (X.683 9.8).  Takes "value"; returns the name, to be freed.
+ */
+static char *
+name_object(arg_t *arg, const asn1p_ref_t *governor,
+		asn1p_module_t *governor_module,
+		asn1p_value_t *value, asn1p_module_t *value_module) {
+	int line = arg->expr ? arg->expr->_lineno : 0;
+	asn1p_expr_t *obj = asn1p_expr_new(line, arg->mod);
+	asn1p_expr_t *ref;
+	asn1p_expr_t *old;
+
+	if(!obj || !value) goto failed;
+	obj->meta_type = AMT_VALUE;
+	obj->expr_type = A1TC_REFERENCE;
+	obj->module = arg->mod;
+	obj->reference = asn1p_ref_clone((asn1p_ref_t *)(uintptr_t)governor);
+	if(!obj->reference) goto failed;
+	obj->reference->module = governor_module;
+	if(value->type == ATV_UNPARSED) {
+		if(!value->unparsed_module)
+			value->unparsed_module = value_module;
+	} else if(value->type == ATV_REFERENCED
+		  && !value->value.reference->module) {
+		value->value.reference->module = value_module;
+	}
+	obj->value = value;
+	value = NULL;
+	obj->_mark |= TM_MADE_ACTUAL;	/* not written by -E */
+	TQ_FOR(old, &arg->mod->members, next) {
+		if(old->_actual && old->meta_type == AMT_VALUE && old->value
+		   && old->reference
+		   && old->reference->module == governor_module
+		   && !asn1p_ref_compare(old->reference, obj->reference)
+		   && same_object_text(old->value, obj->value)) {
+			asn1p_expr_free(obj);
+			return strdup(old->Identifier);
+		}
+	}
+	ref = reference_actual(obj, line);
+	if(!ref) goto failed;
+	asn1p_expr_free(ref);
+	return strdup(obj->Identifier);
+failed:
+	asn1p_value_free(value);
+	asn1p_expr_free(obj);
+	return NULL;
+}
+
+/* The same for the braces of an object, as text */
+char *
+asn1f_name_braced_object(arg_t *arg, const asn1p_ref_t *governor,
+		asn1p_module_t *governor_module, const char *text) {
+	asn1p_value_t *v = asn1p_value_frombuf((char *)(uintptr_t)text,
+		strlen(text), 1);
+	if(v) v->type = ATV_UNPARSED;
+	return name_object(arg, governor, governor_module, v, arg->mod);
+}
+
+/* Whether b[at] is in the braces of actual parameters, "S{ ... }" */
+static int
+in_actual_parameters(const char *b, size_t at) {
+	int depth = 0;
+	while(at--) {
+		if(b[at] == '}') {
+			depth++;
+		} else if(b[at] == '{' && !depth--) {
+			while(at && isspace((unsigned char)b[at - 1])) at--;
+			return at && (isalnum((unsigned char)b[at - 1]));
+		}
+	}
+	return 0;
+}
+
+/*
+ * In the braces "v" of the body, write "name" where the dummy object "dummy"
+ * stands: before ".&field" and, as an object of its own, everywhere if
+ * "whole" is 2, or as an actual parameter if it is 1.
+ * -1 on no memory, 1 if it was written.  With no name, 1 if it would be.
+ */
+static int
+write_object_name(asn1p_value_t *v, const char *dummy, const char *name,
+		int whole) {
+	const char *b = (const char *)v->value.string.buf;
+	size_t n = v->value.string.size, len = strlen(dummy);
+	size_t nlen = name ? strlen(name) : 0;
+	size_t i, out_len = 0, hits = 0;
+	char *out = malloc(n * (nlen + 1) + 1);
+	int quoted = 0;
+
+	if(!out) return -1;
+	for(i = 0; i < n; ) {
+		if(b[i] == '"') quoted = !quoted;
+		if(!quoted && i + len <= n && !memcmp(b + i, dummy, len)
+		   && (!i || (!isalnum((unsigned char)b[i - 1])
+			      && b[i - 1] != '-' && b[i - 1] != '&'
+			      && b[i - 1] != '.'))
+		   && (i + len == n || (!isalnum((unsigned char)b[i + len])
+					&& b[i + len] != '-'))) {
+			size_t before = i, after = i + len;
+			int field = after + 1 < n && b[after] == '.'
+				&& b[after + 1] == '&';
+			int alone = 0;
+			if(whole) {
+				while(before
+				      && isspace((unsigned char)b[before - 1]))
+					before--;
+				while(after < n
+				      && isspace((unsigned char)b[after]))
+					after++;
+				alone = (!before || strchr("{,|(", b[before - 1]))
+					&& (after == n
+					    || strchr("},|)", b[after]))
+					&& (whole == 2
+					    || in_actual_parameters(b, i));
+			}
+			if(field || alone) {
+				if(nlen) memcpy(out + out_len, name, nlen);
+				out_len += nlen;
+				i += len;
+				hits++;
+				continue;
+			}
+		}
+		out[out_len++] = b[i++];
+	}
+	out[out_len] = 0;
+	if(!hits || !name) {
+		free(out);
+		return hits != 0;
+	}
+	free(v->value.string.buf);
+	v->value.string.buf = (uint8_t *)out;
+	v->value.string.size = out_len;
+	return 1;
 }
 
 static asn1p_expr_t *note_lookup(resolver_arg_t *rarg, asn1p_module_t *mod,
@@ -382,6 +545,68 @@ failed:
 	return -1;
 }
 
+/*
+ * "TT{{ {ID x.&d} }}" in the body, "x" the dummy object of parameter i: the
+ * instance has in the braces a name of the object given for "x", which is
+ * itself where that is one of the module of the body.
+ */
+static int
+dummy_object_in_text(resolver_arg_t *rarg, int i,
+		const asn1p_expr_t *actual, asn1p_value_t *text) {
+	const struct asn1p_param_s *pm = &rarg->lhs_params->params[i];
+	const asn1p_value_t *v = actual->value;
+	asn1p_module_t *module = rarg->original_expr->module;
+	asn1p_expr_t *cls;
+	char *name;
+	arg_t in;
+	int plain, whole, hops, ret;
+
+	if(text->type != ATV_UNPARSED
+	   || (v->type != ATV_UNPARSED && v->type != ATV_REFERENCED)
+	   || !pm->governor)
+		return 0;
+	cls = note_lookup(rarg, module, pm->governor);
+	for(hops = 0; cls && hops < 16 && cls->meta_type != AMT_OBJECTCLASS
+	    && cls->expr_type == A1TC_REFERENCE && cls->reference
+	    && !cls->lhs_params; hops++)
+		cls = note_lookup(rarg, cls->module, cls->reference);
+	errno = 0;
+	if(!cls || cls->meta_type != AMT_OBJECTCLASS) return 0;
+	plain = v->type == ATV_REFERENCED && !v->pspecs
+		&& v->value.reference->comp_count == 1;
+	/* whether the name is in the braces where it is to be written */
+	whole = actual->module != module ? 2 : !plain;
+	ret = write_object_name(text, pm->argument, NULL, whole);
+	if(ret <= 0) return ret;
+	/* the object is named, or made, where the actual is written */
+	if(plain) {
+		name = strdup(v->value.reference->components[0].name);
+	} else {
+		in = *rarg->arg;
+		in.mod = actual->module;
+		in.expr = rarg->original_expr;
+		name = name_object(&in, pm->governor, module,
+			asn1p_value_clone((asn1p_value_t *)(uintptr_t)v),
+			actual->module);
+	}
+	if(name && actual->module != module) {
+		/* that module need not export it (X.683 9.8) */
+		const char *m = actual->module->ModuleName;
+		size_t size = strlen(ASN1F_BODY_VALUE) + strlen(m)
+			+ strlen(name) + 2;
+		char *marked = malloc(size);
+		if(marked)
+			snprintf(marked, size, "%s%s.%s", ASN1F_BODY_VALUE,
+				m, name);
+		free(name);
+		name = marked;
+	}
+	if(!name) return -1;
+	ret = write_object_name(text, pm->argument, name, whole);
+	free(name);
+	return ret < 0 ? -1 : 0;
+}
+
 /* Keep the text of a braced value and capture the actual parameters it
  * names, in their source modules. */
 static asn1p_expr_t *
@@ -419,6 +644,14 @@ bind_braced(resolver_arg_t *rarg, asn1p_value_t *v) {
 			                                                module);
 			if(!result->value->charlist_actuals) goto failed;
 		}
+		if(!named && islower((unsigned char)name[0]) && actual
+		   && actual->meta_type == AMT_VALUE && actual->value) {
+			if(dummy_object_in_text(rarg, i, actual, result->value))
+				goto failed;
+			/* nothing is left to bind */
+			if(!asn1f_braced_mentions(result->value, name))
+				goto next;
+		}
 		binding = asn1p_expr_new(actual ? actual->_lineno : result->_lineno,
 		                         actual ? actual->module : NULL);
 		if(!binding) goto failed;
@@ -436,14 +669,71 @@ bind_braced(resolver_arg_t *rarg, asn1p_value_t *v) {
 		if(actual) actual = TQ_NEXT(actual, next);
 	}
 	if(!result) errno = ESRCH;
+	else if(!TQ_FIRST(&result->value->charlist_actuals->members)) {
+		asn1p_expr_free(result->value->charlist_actuals);
+		result->value->charlist_actuals = NULL;
+	}
 	return result;
 failed:
 	asn1p_expr_free(result);
 	return NULL;
 }
 
+/* How many parts the constraint (or set) c has, those of sets in it too */
+static size_t
+constraint_parts(const asn1p_constraint_t *c) {
+	size_t n = 1;
+	unsigned i;
+
+	if(!c) return 0;
+	for(i = 0; i < c->el_count; i++)
+		n += constraint_parts(c->elements[i]);
+	if(c->containedSubtype && c->containedSubtype->type == ATV_VALUESET)
+		n += constraint_parts(c->containedSubtype->value.constraint);
+	if(c->value && c->value->type == ATV_VALUESET)
+		n += constraint_parts(c->value->value.constraint);
+	return n;
+}
+
+/* Whether a value or object written in braces is among the parts of c */
+static int
+has_unparsed_value(const asn1p_constraint_t *c) {
+	unsigned i;
+
+	if(c->value && c->value->type == ATV_UNPARSED) return 1;
+	for(i = 0; i < c->el_count; i++)
+		if(has_unparsed_value(c->elements[i])) return 1;
+	return 0;
+}
+
+/*
+ * A set in braces which names a dummy set, "{V}" or "{V | 5}", stands for the
+ * set with the actual parameter in its place (X.683 9.7). The clone below also
+ * adds the set as written to that, a second copy of the actual, so that a set
+ * passed on through n templates grows as 2^n. Past this many parts the set
+ * with the actual in place is taken as it is, except in a recursion, where it
+ * has to grow for the recursion to be refused (X.683 8.7). Not for braces with
+ * an object written in braces, which only the clone binds.
+ */
+#define	ASN1F_MAX_DOUBLED_SET	64
+
+static asn1p_expr_t *
+braced_dummy_actual(resolver_arg_t *rarg, asn1p_expr_t *set) {
+	asn1p_expr_t *actual;
+
+	if(!set->constraints || has_unparsed_value(set->constraints))
+		return NULL;
+	actual = rarg->resolver(set, rarg);
+	if(actual && actual->meta_type == AMT_VALUESET
+	   && constraint_parts(actual->constraints) > ASN1F_MAX_DOUBLED_SET)
+		return actual;
+	asn1p_expr_free(actual);
+	return NULL;
+}
+
 static void
-resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs) {
+resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs,
+		int recursive) {
 	asn1p_expr_t *ap;
 	if(!pspecs || !rarg || !rarg->lhs_params) return;
 	TQ_FOR(ap, &pspecs->members, next) {
@@ -455,7 +745,7 @@ resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs) {
 		int lineno;
 
 		if(ap->rhs_pspecs)
-			resolve_braced_pspecs(rarg, ap->rhs_pspecs);
+			resolve_braced_pspecs(rarg, ap->rhs_pspecs, recursive);
 
 		if(ap->meta_type != AMT_VALUE || !ap->value
 		   || ap->value->type != ATV_UNPARSED
@@ -482,7 +772,10 @@ resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs) {
 		tmp->expr_type = A1TC_VALUESET;
 		tmp->meta_type = AMT_VALUESET;
 		tmp->constraints = ct;
-		resolved = asn1p_expr_clone_with_resolver(tmp, rarg->resolver, rarg);
+		resolved = recursive ? NULL : braced_dummy_actual(rarg, tmp);
+		if(!resolved)
+			resolved = asn1p_expr_clone_with_resolver(tmp,
+				rarg->resolver, rarg);
 		asn1p_expr_free(tmp);
 		if(!resolved || !resolved->constraints) {
 			if(resolved) asn1p_expr_free(resolved);
@@ -498,22 +791,6 @@ resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs) {
 		resolved->constraints = NULL;
 		asn1p_expr_free(resolved);
 	}
-}
-
-/* How many parts the constraint (or set) c has, those of sets in it too */
-static size_t
-constraint_parts(const asn1p_constraint_t *c) {
-	size_t n = 1;
-	unsigned i;
-
-	if(!c) return 0;
-	for(i = 0; i < c->el_count; i++)
-		n += constraint_parts(c->elements[i]);
-	if(c->containedSubtype && c->containedSubtype->type == ATV_VALUESET)
-		n += constraint_parts(c->containedSubtype->value.constraint);
-	if(c->value && c->value->type == ATV_VALUESET)
-		n += constraint_parts(c->value->value.constraint);
-	return n;
 }
 
 /* Whether clone is one of the specializations of expr. */
@@ -699,6 +976,151 @@ set_typed_field(asn1p_expr_t *f, int on) {
 		f->expr_type = f->expr_type == A1TC_CLASSFIELD_FTVFS
 			? A1TC_CLASSFIELD_OFS : A1TC_CLASSFIELD_OSFS;
 	}
+}
+
+/* Whether "name" is a dummy reference of the instance which expr is in */
+static int
+is_own_dummy(const asn1p_expr_t *expr, const char *name) {
+	int i;
+	if(!expr) return 0;
+	while(expr->parent_expr) expr = expr->parent_expr;
+	if(!expr->lhs_params || expr->spec_index < 0) return 0;
+	for(i = 0; i < expr->lhs_params->params_count; i++)
+		if(!strcmp(expr->lhs_params->params[i].argument, name))
+			return 1;
+	return 0;
+}
+
+/*
+ * In the actual parameters "pspecs" of a reference written in an instance,
+ * put the value in the place of "ob.&v" of the instance's dummy object
+ * "ob".  Returns -1 if it cannot be done.
+ */
+static int
+value_actuals_of_dummy(arg_t *arg, asn1p_expr_t *pspecs) {
+	asn1p_expr_t *ap;
+	TQ_FOR(ap, &pspecs->members, next) {
+		asn1p_value_t *v = ap->value, *copy;
+		const asn1p_expr_t *setting;
+		if(ap->meta_type != AMT_VALUE || !v || v->type != ATV_REFERENCED
+		   || v->pspecs
+		   || !asn1f_is_object_field_value(v->value.reference)
+		   || !is_own_dummy(arg->expr,
+				v->value.reference->components[0].name))
+			continue;
+		setting = asn1f_object_field_value(arg, NULL,
+			v->value.reference);
+		if(!setting || !(copy = asn1p_value_clone(setting->value)))
+			return -1;
+		asn1p_value_free(v);
+		ap->value = copy;
+	}
+	return 0;
+}
+
+/* value_actuals_of_dummy() for every reference in "expr" of an instance */
+static int
+body_actuals_of_dummy(arg_t *arg, asn1p_expr_t *expr) {
+	asn1p_expr_t *m;
+	if(expr->rhs_pspecs
+	   && !(expr->rhs_pspecs->_mark & TM_PSPECS_INHERITED)) {
+		arg_t in = *arg;
+		int ret;
+		in.mod = expr->module;
+		in.expr = expr;
+		in.ns = asn1_namespace_new_from_module(expr->module, 0);
+		ret = value_actuals_of_dummy(&in, expr->rhs_pspecs);
+		asn1_namespace_free(in.ns);
+		if(ret) return -1;
+	}
+	TQ_FOR(m, &expr->members, next)
+		if(body_actuals_of_dummy(arg, m))
+			return -1;
+	return 0;
+}
+
+/*
+ * Whether m refers to expr, or to one which the instance "parent" is in. By
+ * name: a namesake in another module counts too, which only keeps the second
+ * copy of braced_dummy_actual().
+ */
+static int
+references_ancestor(const asn1p_expr_t *m, const asn1p_expr_t *expr,
+		const asn1p_expr_t *parent) {
+	const asn1p_expr_t *a;
+	const char *name;
+
+	if(!m->reference) return 0;
+	name = m->reference->components[m->reference->comp_count - 1].name;
+	if(strcmp(name, expr->Identifier) == 0) return 1;
+	for(a = parent; a; a = a->spec_parent)
+		if(a->Identifier && strcmp(name, a->Identifier) == 0)
+			return 1;
+	return 0;
+}
+
+/*
+ * The braced actual parameters written further inside a member of the
+ * instance, as in "SEQUENCE OF P{{V}}" (X.683 9.7).
+ */
+static void
+resolve_braced_inside(resolver_arg_t *rarg, asn1p_expr_t *node,
+		const asn1p_expr_t *expr, const asn1p_expr_t *parent) {
+	asn1p_expr_t *m;
+
+	TQ_FOR(m, &node->members, next) {
+		resolve_braced_pspecs(rarg, m->rhs_pspecs,
+			references_ancestor(m, expr, parent));
+		resolve_braced_inside(rarg, m, expr, parent);
+	}
+}
+
+/* The dummy reference of "lhs" which is alone in the braces of "ap" */
+static const char *
+braced_alone(const asn1p_expr_t *ap, const asn1p_paramlist_t *lhs) {
+	const char *p, *end;
+	int i;
+
+	if(ap->meta_type != AMT_VALUE || !ap->value
+	   || ap->value->type != ATV_UNPARSED || !ap->value->value.string.buf)
+		return NULL;
+	p = (const char *)ap->value->value.string.buf;
+	end = p + ap->value->value.string.size;
+	if(p == end || *p++ != '{') return NULL;
+	while(p < end && isspace((unsigned char)*p)) p++;
+	for(i = 0; i < lhs->params_count; i++) {
+		const char *name = lhs->params[i].argument;
+		size_t len = name ? strlen(name) : 0;
+		const char *q = p + len;
+		if(!len || (size_t)(end - p) < len || memcmp(p, name, len))
+			continue;
+		while(q < end && isspace((unsigned char)*q)) q++;
+		if(q + 1 == end && *q == '}') return name;
+	}
+	return NULL;
+}
+
+/*
+ * The first reference in the definition "expr" which goes back to it, or to a
+ * definition the instance "parent" is in, with a dummy reference alone in
+ * braces. That is not a dummy reference alone (X.683 8.7).
+ */
+static const asn1p_expr_t *
+braced_in_recursion(const asn1p_expr_t *node, const asn1p_expr_t *expr,
+		const asn1p_expr_t *parent, const char **dummy) {
+	const asn1p_expr_t *m, *found;
+
+	if(node->rhs_pspecs && references_ancestor(node, expr, parent)) {
+		TQ_FOR(m, &node->rhs_pspecs->members, next) {
+			*dummy = braced_alone(m, expr->lhs_params);
+			if(*dummy) return node;
+		}
+	}
+	TQ_FOR(m, &node->members, next) {
+		found = braced_in_recursion(m, expr, parent, dummy);
+		if(found) return found;
+	}
+	return NULL;
 }
 
 asn1p_expr_t *
@@ -978,22 +1400,36 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	for(a = parent; a; a = a->spec_parent)
 		if(is_specialization_of(arg, a, expr))
 			nesting++;
-	if(nesting >= ASN1F_SPEC_ACTUAL_NESTING) {
+	if(nesting >= 2) {
 		const asn1p_expr_t *ap;
 		size_t parts = 0;
 		TQ_FOR(ap, &rhs_pspecs->members, next)
 			parts += constraint_parts(ap->constraints);
-		if(parts > ASN1F_MAX_SPEC_ACTUAL) {
+		if(parts > ASN1F_HUGE_SPEC_ACTUAL
+		   || (nesting >= ASN1F_SPEC_ACTUAL_NESTING
+		       && parts > ASN1F_MAX_SPEC_ACTUAL)) {
 			if(!(expr->_mark & TM_BROKEN)) {
+				const char *dummy = NULL;
+				const asn1p_expr_t *ref = braced_in_recursion(
+					expr, expr, parent, &dummy);
+				const char *to = ref ? ref->reference->components[
+					ref->reference->comp_count - 1].name : "";
+
 				expr->_mark |= TM_BROKEN;
 				FATAL("Parameterized type %s at line %d expands "
 					"without end: the actual parameter grows "
 					"in each specialization within its own "
 					"(%d nested specializations, the last one "
-					"at line %d; X.683 8.7)", expr->Identifier,
-					expr->_lineno, nesting,
-					rhs_pspecs->_lineno);
+					"at line %d; X.683 8.7)%s%s%s%s%s",
+					expr->Identifier, expr->_lineno, nesting,
+					rhs_pspecs->_lineno,
+					ref ? ". Way out: pass the dummy "
+						"reference alone, as in " : "",
+					to, ref ? "{" : "", ref ? dummy : "",
+					ref ? "}, not in braces of its own" : "");
 			}
+			/* no "Unknown type" for the same reference */
+			rhs_pspecs->_mark |= TM_BROKEN;
 			errno = EPERM;
 			return NULL;
 		}
@@ -1108,7 +1544,7 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		if(exc->rhs_pspecs)
 			exc->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;
 	}
-	resolve_braced_pspecs(&rarg, exc->rhs_pspecs);
+	resolve_braced_pspecs(&rarg, exc->rhs_pspecs, nesting > 0);
 
 	/* Passing arguments to members and type references */
 
@@ -1129,7 +1565,9 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		if(m->rhs_pspecs)
 			m->rhs_pspecs->_mark |= TM_PSPECS_INHERITED;
 		}
-		resolve_braced_pspecs(&rarg, m->rhs_pspecs);
+		resolve_braced_pspecs(&rarg, m->rhs_pspecs,
+			references_ancestor(m, expr, parent));
+		resolve_braced_inside(&rarg, m, expr, parent);
 		target = TQ_NEXT(target, next);
 	}
 
@@ -1171,6 +1609,16 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 			return NULL;
 		}
 		return exc;
+	}
+
+	/*
+	 * "P{ob.&v}" in the body, "ob" a dummy object (X.681 15.1, X.683
+	 * 8.3): the instance of P shall have the value, "ob" means nothing
+	 * there.
+	 */
+	if(body_actuals_of_dummy(arg, exc)) {
+		errno = EPERM;
+		return NULL;
 	}
 
 	/* Object set expressions of table constraints that name a parameter */
@@ -2125,15 +2573,15 @@ note_actuals(resolver_arg_t *rarg, asn1p_expr_t *use,
 			gs = inner;
 		} else if(pm->governor) {
 			asn1p_expr_t *a = TQ_FIRST(&use->rhs_pspecs->members);
-			/* an earlier dummy of the template (X.683 8.3) */
-			for(j = 0; a && j < k;
+			/* another dummy of the template (X.683 8.3, 8.4) */
+			for(j = 0; a && j < tmpl->lhs_params->params_count;
 			    j++, a = TQ_NEXT(a, next)) {
-				if(pm->governor->comp_count == 1
+				if(j != k && pm->governor->comp_count == 1
 				   && !strcmp(tmpl->lhs_params->params[j].argument,
 						pm->governor->components[0].name))
 					break;
 			}
-			if(a && j < k) {
+			if(a && j < tmpl->lhs_params->params_count) {
 				gt = a;
 				gs = scope;
 			} else {
@@ -2192,6 +2640,7 @@ substitute_dummy_class(resolver_arg_t *rarg, asn1p_expr_t *expr) {
 	asn1p_expr_t *actual = TQ_FIRST(&rarg->rhs_pspecs->members);
 	asn1p_expr_t *cls, *copy;
 	const asn1p_ref_t *cref;
+	const char *mod_name = NULL;	/* "Module.CLASS" */
 	char *name;
 	int i;
 
@@ -2208,8 +2657,12 @@ substitute_dummy_class(resolver_arg_t *rarg, asn1p_expr_t *expr) {
 	if(!actual || i >= rarg->lhs_params->params_count
 	   || actual->meta_type != AMT_TYPEREF
 	   || actual->expr_type != A1TC_REFERENCE || actual->constraints
-	   || !(cref = actual->reference) || cref->comp_count != 1)
+	   || !(cref = actual->reference) || cref->comp_count < 1
+	   || cref->comp_count > 2
+	   || cref->components[cref->comp_count - 1].name[0] == '&')
 		return NULL;
+	/* ExternalObjectClassReference (X.681 8, X.683 9.5) */
+	if(cref->comp_count == 2) mod_name = cref->components[0].name;
 	/* only a class: a type has no fields */
 	cls = note_lookup(rarg, actual->module, cref);
 	/* "CL2 ::= CL" */
@@ -2220,7 +2673,7 @@ substitute_dummy_class(resolver_arg_t *rarg, asn1p_expr_t *expr) {
 	errno = ESRCH;
 	if(!cls || cls->meta_type != AMT_OBJECTCLASS) return NULL;
 	copy = asn1p_expr_clone(expr, 0);
-	name = strdup(cref->components[0].name);
+	name = strdup(cref->components[cref->comp_count - 1].name);
 	if(!copy || !name) {
 		asn1p_expr_free(copy);
 		free(name);
@@ -2229,12 +2682,14 @@ substitute_dummy_class(resolver_arg_t *rarg, asn1p_expr_t *expr) {
 	}
 	free(copy->reference->components[0].name);
 	copy->reference->components[0].name = name;
-	copy->reference->components[0].lex_type = cref->components[0].lex_type;
+	copy->reference->components[0].lex_type =
+		cref->components[cref->comp_count - 1].lex_type;
 	copy->reference->module = actual->module;
 	/* CL means what it means where the actual is written */
-	if(actual->module != expr->module && !copy->reference->via_module) {
-		copy->reference->via_module =
-			strdup(asn1p_module_name_of(actual->module));
+	if((mod_name || actual->module != expr->module)
+	   && !copy->reference->via_module) {
+		copy->reference->via_module = strdup(mod_name ? mod_name
+				: asn1p_module_name_of(actual->module));
 		if(!copy->reference->via_module) {
 			asn1p_expr_free(copy);
 			errno = ENOMEM;
@@ -2581,11 +3036,12 @@ param_governor_type(arg_t *arg, const asn1p_expr_t *tmpl, int k,
 		return NULL;
 	pm = &tmpl->lhs_params->params[k];
 	if(pm->governor && pm->governor->comp_count == 1) {
-		/* the governor is an earlier dummy reference (X.683 8.3) */
+		/* the governor is a dummy reference (X.683 8.3, 8.4) */
 		int j;
-		for(j = 0; j < k; j++) {
+		for(j = 0; j < tmpl->lhs_params->params_count; j++) {
 			const char *a = tmpl->lhs_params->params[j].argument;
-			if(a && !strcmp(a, pm->governor->components[0].name))
+			if(j != k && a
+			   && !strcmp(a, pm->governor->components[0].name))
 				dummy = j;
 		}
 	}
@@ -2686,6 +3142,24 @@ template_of_instance(arg_t *arg, const asn1p_expr_t *inst) {
 		}
 	}
 	return NULL;
+}
+
+/*
+ * The parameterized assignment which "p" or "M.p" names, whatever it
+ * defines, without an instance of it.
+ */
+asn1p_expr_t *
+asn1f_find_param_template(arg_t *arg, const asn1p_ref_t *name) {
+	arg_t look = *arg;
+	if(name->comp_count == 2) {
+		look.mod = asn1f_lookup_module(arg, name->components[0].name,
+			NULL);
+		if(!look.mod) return NULL;
+	} else if(name->comp_count != 1) {
+		return NULL;
+	}
+	return find_param_template(&look,
+		name->components[name->comp_count - 1].name);
 }
 
 /* The parameterized assignment of that name, whatever it defines. */
@@ -2956,6 +3430,28 @@ external_template(arg_t *arg, const char *b, size_t n, size_t at,
 	return 1;
 }
 
+/*
+ * The end of the field names ".&a.&b" which follow text[i], or i; *upper is
+ * set when the last one starts with a capital.
+ */
+static size_t
+field_names_end(const char *b, size_t n, size_t i, int *upper) {
+	size_t end = i, k = i;
+	for(;;) {
+		while(k < n && isspace((unsigned char)b[k])) k++;
+		if(k >= n || b[k] != '.') break;
+		for(k++; k < n && isspace((unsigned char)b[k]); k++)
+			;
+		if(k + 1 >= n || b[k] != '&') break;
+		*upper = isupper((unsigned char)b[k + 1]);
+		for(k++; k < n && (isalnum((unsigned char)b[k]) || b[k] == '-');
+		    k++)
+			;
+		end = k;
+	}
+	return end;
+}
+
 static int
 expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	const char *b = (const char *)v->value.string.buf;
@@ -3076,6 +3572,14 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			}
 		}
 		if(d != 0) goto fail;
+		/* "p{a}.&v" (X.681 15.1) is one value; "p{a}.&T" is a type
+		 * and is read as it is */
+		{
+			int upper = 0;
+			size_t end = field_names_end(b, n, j, &upper);
+			if(upper) { i = end; continue; }
+			j = end;
+		}
 		if(!skip && looks_like_named_values(b, k + 1, j - 1)) {
 			i = k;	/* a component with a braced value */
 			continue;
@@ -4317,23 +4821,39 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	}
 
 	errno = 0;
+	/* "p{a}.&v" (X.681 15.1): what the object p{a} was given */
+	const int of_object =
+		asn1f_is_object_field_value(v->value.reference);
 	inst = asn1f_lookup_symbol(arg, v->pspecs, v->value.reference);
 	if(!inst) {
 		instance_failed(arg, v->value.reference);
-		if(errno == EPERM) return -1;	/* said already */
+		/* said already */
+		if(of_object || errno == EPERM) return -1;
 		FATAL("The parameterized value %s at line %d is not defined "
 		      "(X.683 9.2)",
 		      asn1f_printable_reference(v->value.reference), line);
 		return -1;
 	}
-	if(inst->spec_index < 0 || inst->meta_type != AMT_VALUE) {
+	if((!of_object && inst->spec_index < 0) || inst->meta_type != AMT_VALUE) {
 		FATAL("%s at line %d is written with actual parameters but is "
 		      "not a parameterized value assignment (X.683 8.2, 9.2)",
 		      asn1f_printable_reference(v->value.reference), line);
 		return -1;
 	}
 	if(!inst->value) return -1;
-	asn1p_expr_t *tmpl = template_of_instance(arg, inst);
+	/* "x{C:ob} INTEGER ::= ob.&id": "ob" is the instance's (X.683 8.3) */
+	if(inst->value->type == ATV_REFERENCED && !inst->value->pspecs
+	   && asn1f_is_object_field_value(inst->value->value.reference)
+	   && is_own_dummy(inst,
+			inst->value->value.reference->components[0].name)) {
+		arg_t in = *arg;
+		in.mod = inst->module;
+		in.expr = inst;
+		inst = asn1f_object_field_value(&in, NULL,
+			inst->value->value.reference);
+		if(!inst || !inst->value) return -1;
+	}
+	asn1p_expr_t *tmpl = of_object ? NULL : template_of_instance(arg, inst);
 	copy = NULL;
 	if(inst->module && inst->module != g_dest_mod
 	   && identifier_value(arg, inst, &copy))
